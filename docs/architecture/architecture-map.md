@@ -67,6 +67,7 @@
 | 明细筛选契约 | `src/types.ts`（`DetailFilters`、`EMPTY_DETAIL_FILTERS`） | |
 | 统计查询的纯投影（工具/模型排序、快照键） | `src/utils/statsProjections.ts` | hook 与组件共用同一份 |
 | 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | |
+| 全局样式表的层叠顺序 | `src/styles/app.css`（唯一入口，`main.tsx` 只引它） | 组件私有 CSS 仍随组件 import，不参与全局层叠竞争 |
 | 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | |
 | 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
 | 通用类型守卫（`isRecord`） | `src/utils/typeGuards.ts` | |

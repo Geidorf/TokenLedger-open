@@ -1,11 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
-import './index.css';
-import './styles/shell.css';
-import './styles/surfaces.css';
-import './styles/settings-pages.css';
-import './styles/onboarding.css';
+// 全局样式表的加载顺序只在 `src/styles/app.css` 里声明一处。
+import './styles/app.css';
 import { initializeTheme } from './hooks/useTheme';
 
 async function bootstrap() {

@@ -319,3 +319,33 @@ Cindy 安装一起扫了一遍，数据量大到扫描被判为不完整。CI �
 
 **代价**：契约测试多了两个解析函数（四空格 Rust 字段 / 两空格 TS 字段）。格式变了会解析失败——
 测试会明确报「没能解析」，而不是静默通过。
+
+---
+
+## ADR-ARCH-013 全局样式表的层叠顺序成为显式事实
+
+**背景**：全局样式的层叠顺序此前由三处共同决定——`src/main.tsx` 的五条 import、
+`src/index.css` 内部的 `@import`、以及散落在组件里的 `import './x.css'`。要回答
+「同权重下哪条规则生效」，得同时读入口、25 个 `src/styles/*.css` 和组件的 import。
+
+**决定**：新增 `src/styles/app.css` 作为唯一的全局入口，用五条 `@import` 声明顺序
+（`../index.css` → `shell` → `surfaces` → `settings-pages` → `onboarding`），
+`main.tsx` 只 import 它。新增契约测试钉住这份顺序，并断言 `main.tsx` 不再逐个引入全局样式；
+原有那条「settings-pages 必须晚于 surfaces」的守卫改为读 `app.css`。
+
+**构建产物差异（实测）**：改前改后主 CSS 都是 310,975 字节，唯一的位置变化是 Tailwind 的
+`@property` 注册块从外壳样式之后移到了文件末尾，其余内容相对顺序不变（后续内容整体位移
+3,202 字节，即该块的长度）。`@property` 是全局属性注册，不参与选择器层叠，因此这一步
+对渲染是无害的；已用 Playwright 在本机对照：`dashboard-layout`（1 条既有 Windows 拖拽失败
+保持不变）、`settings-cards` + `onboarding`（13 条全过）。
+
+**放弃的替代方案**：只用注释约定顺序。约定没有执行者——这正是顺序变成隐式的原因。
+也考虑过把 `index.css` 内部的 `tokens.css`/`motion.css` 一并搬进 `app.css`：
+那会改变令牌与产品样式的相对位置（令牌必须在最前），风险远大于收益。
+
+**顺带记录一次失败的尝试**：本想把 64 处契约守卫的 `readSource(index.css)` 一律换成
+「按 app.css 顺序拼接全文」，`test:frontend` 立刻打红 8 条。原因是那些守卫里有
+`css.slice(css.lastIndexOf('@media (max-width: 600px)'))` 这类**位置性**写法——拼接后
+「最后一个 600px 断点」来自另一个文件，切片指向了错误位置。结论：拆分 index.css 时必须
+逐块处理，存在性守卫可以换成拼接读取，位置性守卫必须改成在所属文件内定位。已回滚，
+未提交任何半成品。

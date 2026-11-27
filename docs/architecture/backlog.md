@@ -75,26 +75,24 @@
 **方案**：按域把块迁进 `src/styles/`，`index.css` 变成有序的 `@import` 入口
 （它现在已经是这个写法：先框架、再 tokens、再产品样式）。
 
-**已知障碍（2026-10 实测）**：把守卫改成「读 index.css + src/styles/*.css 的合并文本」会
-立刻打红 12 条断言。它们不是内容断言，而是**层叠顺序断言**，例如
-`global focus-visible and reduced-motion safeguards remain present`：
+**已知障碍与拆分方式（2026-10 两次实测之后）**
 
-```js
-assert.ok(styles.lastIndexOf('@media (prefers-reduced-motion: reduce)') > styles.lastIndexOf('@media (forced-colors: active)'));
-```
-
-也就是说，这些守卫把「减弱动效块排在强制色块之后」当作不变量，而它们只在
-`index.css` **单个文件内**成立。合并读取会让来自其它文件的同名块改变 `lastIndexOf`。
-
-**因此拆分前必须先做一件事**：定义「应用样式表的规范顺序」并让它成为唯一事实
-（例如一个 `styles/index.css` 入口，按显式顺序 `@import`，守卫按该顺序拼接）。
-否则任何拆分都会与守卫互相矛盾，而改守卫的期望值等于把不变量悄悄改掉。
+- 顺序事实已就位：`src/styles/app.css` 声明全局层叠顺序，契约测试钉住（ADR-ARCH-013）。
+  拆分后的文件应当出现在这份声明里，而不是靠 import 顺序推断。
+- 契约守卫分两类，必须分别处理：
+  - **存在性**守卫（「这条规则在样式里存在/不存在」）可以改成按 app.css 顺序拼接读取；
+  - **位置性**守卫（`css.slice(css.lastIndexOf('@media (max-width: 600px)'))` 这类）必须改成
+    在所属文件内定位。一次性把 64 处调用统一换成拼接读取会让 8 条断言指向错误的切片，
+    实测已打红并回滚。
+- 顺序敏感断言：12 条守卫断的是「谁排在谁后面」（例如减弱动效块必须压过强制色块），
+  迁移时必须保证新文件在 app.css 里的位置保持原有相对次序。
 
 **风险**：中-高。CSS 层叠顺序变化会造成视觉回归；本机 `npx playwright test` 可用
 （Chromium/WebKit 已安装），但 `e2e/dashboard-layout.spec.ts` 的拖拽用例在 Windows 上
 本来就有一条失败，只能做「失败集合不变」的对照，不能当严格门槛。
 
-**为什么还没做**：需要一个专门窗口，先立顺序事实，再逐块迁移并逐块跑 Playwright。
+**为什么还没做**：顺序事实本批已立（ADR-ARCH-013），剩下的是一次专门窗口：逐块迁移、
+逐块更新守卫、每块跑一次 Playwright 对照。本批只完成了前置条件，没有搬任何规则块。
 
 ### (3) `src/devMockTauri.ts` 2,716 行
 

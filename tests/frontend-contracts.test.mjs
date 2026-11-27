@@ -4234,6 +4234,36 @@ test('AppSettings 的字段在 Rust 与 TypeScript 两侧一致', () => {
   assert.deepEqual(staleExemptions, [], `字段已在前端出现，请删除豁免：${staleExemptions.join(', ')}`);
 });
 
+test('全局样式表的加载顺序只在 src/styles/app.css 里声明一处', () => {
+  const appCss = readSource(path.join(process.cwd(), 'src', 'styles', 'app.css'));
+  const main = readSource(path.join(process.cwd(), 'src', 'main.tsx'));
+
+  // 顺序即层叠优先级：后引入的覆盖前面的。改动这里等于改视觉表现，必须是有意的。
+  const declared = [...appCss.matchAll(/^@import '([^']+)';$/gm)].map((match) => match[1]);
+  assert.deepEqual(declared, [
+    '../index.css',
+    './shell.css',
+    './surfaces.css',
+    './settings-pages.css',
+    './onboarding.css',
+  ]);
+
+  // 入口只能引一处：main.tsx 再逐个 import 全局样式，顺序就又变成隐式的了。
+  assert.match(main, /^import '\.\/styles\/app\.css';$/m);
+  assert.doesNotMatch(main, /import '\.\/index\.css';/);
+  for (const name of ['shell.css', 'surfaces.css', 'settings-pages.css', 'onboarding.css']) {
+    assert.ok(!main.includes(`./styles/${name}`), `main.tsx 不应直接引入 ${name}，顺序在 app.css 声明`);
+  }
+
+  // 被声明的文件必须真实存在，否则构建会静默少一层样式。
+  for (const specifier of declared) {
+    const resolved = specifier === '../index.css'
+      ? path.join(process.cwd(), 'src', 'index.css')
+      : path.join(process.cwd(), 'src', 'styles', specifier.replace('./', ''));
+    assert.ok(fs.existsSync(resolved), `声明的样式文件不存在：${specifier}`);
+  }
+});
+
 test('quota provider immediate-read actions expose progress while locking duplicate work', () => {
   const quota = readQuotaSectionWithCopy();
   assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<'claude' \| 'antigravity' \| null>\(null\);/);
@@ -7012,9 +7042,9 @@ test('R-30 (T10.177 + T10.187): Android LedgerTokens.kt 的图表 8 槽与「其
 
 test('settings pages draw compact controls inside a 44px target (GLB-03)', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'styles', 'settings-pages.css'));
-  const main = readSource(path.join(process.cwd(), 'src', 'main.tsx'));
+  const appCss = readSource(path.join(process.cwd(), 'src', 'styles', 'app.css'));
   // Loaded after the shared surfaces so it wins over index.css and the lazy section sheets.
-  assert.match(main, /import '\.\/styles\/surfaces\.css';\nimport '\.\/styles\/settings-pages\.css';/);
+  assert.match(appCss, /@import '\.\/surfaces\.css';\n@import '\.\/settings-pages\.css';/);
   assert.match(css, /\.settings-directory-search \{[^}]*height: 44px;/);
   assert.match(css, /\.settings-directory-list > button \{[^}]*min-height: 44px;/);
   assert.match(css, /:is\(\.settings-input, \.settings-number, \.settings-select\) \{[^}]*height: 44px;[^}]*border: 6px solid transparent;/);
