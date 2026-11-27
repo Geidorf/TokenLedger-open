@@ -75,9 +75,12 @@
 **方案**：按域把块迁进 `src/styles/`，`index.css` 变成有序的 `@import` 入口
 （它现在已经是这个写法：先框架、再 tokens、再产品样式）。
 
-**进度**：10,949 → 10,575 行。第一批已迁完（模型费用面板 → `modelCostDistribution.css`，
-含 601/600 两个断点内的规则），并新增「面板样式只住在自己文件里」的防回归守卫
-（ADR-ARCH-015）。
+**进度**：10,949 → 10,068 行，已迁两块：
+
+- 模型费用面板 → `modelCostDistribution.css`（含 601/600 断点），守卫「面板样式只住在
+  自己文件里」（ADR-ARCH-015）。
+- 分享弹窗 → `shareCardModal.css`（含 768/600/340 断点），顺带消灭了一个只放覆盖规则的
+  补丁文件，并补上此前完全缺失的浏览器级回归 `e2e/share-card.spec.ts`（ADR-ARCH-016）。
 
 **可复用流程（每块照做）**
 
@@ -93,8 +96,9 @@
    （`english.spec.ts` 覆盖概览各面板，`dashboard-layout.spec.ts` 有已知的 1 条 Windows
    拖拽失败可作对照）。
 
-**下一批候选**：`Share Card Modal & Preview`（约 1,250 行，`.share-modal-*` 单一特性）、
-`Product insights v2` 内的明细/实体子块。
+**下一批候选**：`Product insights v2` 段内的明细/实体子块（`.detail-*`、`.entity-*`），
+以及 `Sidebar 3-Tier Architecture`（`.app-sidebar *`）。两者都要先确认断点内规则能整段
+跟着走；`AppHeader`/`Sidebar` 组件正被在途分支修改时先跳过。
 
 **风险**：中。每块都要跑一次 Playwright 对照；`e2e/dashboard-layout.spec.ts` 的拖拽用例
 在 Windows 上本来就有一条失败，只能做「失败集合不变」的对照，不能当严格门槛。

@@ -411,3 +411,31 @@ locality 反而更差。因此 601 断点里的 `.model-cost-name`、600 断点�
 
 **代价**：面板样式现在是懒加载 chunk 的一部分。面板首次出现在概览页时样式随组件模块一起
 到位，不会有「先无样式后补样式」的可见阶段（面板本身也是懒加载的）。
+
+---
+
+## ADR-ARCH-016 index.css 第二批：分享弹窗（并消灭一个 CSS 补丁文件）
+
+**背景**：`src/styles/shareCardModal.css` 原本是个**补丁文件**：它只有两条规则
+（`.share-action-digest { min-block-size: 44px }`、`.share-modal-actions { flex-wrap: wrap }`），
+作用是覆盖 `index.css` 里同名规则的挤压问题，理由写在 30 多行注释里。也就是说，
+「分享弹窗长什么样」分散在 `index.css`（主体 407 行 + 两个断点）与一个补丁文件里。
+
+**决定**（`index.css` 10,575 → 10,068 行）
+
+- 分享弹窗主体（`.share-modal-*` / `.share-action-*` / `.share-privacy-*`）与三个断点内的
+  规则（768 纵向堆叠、600 收紧预览、340 收窄布局说明）整体迁入 `shareCardModal.css`。
+- 补丁文件的两条规则并入对应位置：`flex-wrap` 写进顶层 `.share-modal-actions`（并保留
+  「为什么必须无条件生效」那半段解释——768/769 之间曾有开区间缝隙），
+  `.share-action-digest` 的 44px 下限写到其余动作按钮旁。补丁文件不再存在。
+
+**新增一处浏览器级回归** `e2e/share-card.spec.ts`：分享弹窗此前**没有任何 e2e 覆盖**，
+那次挤压事故只靠注释 + 一条 CSS 规则守着。新用例断言三个动作按钮的盒宽不被挤成竖排、
+盒高不低于 44px 且不超过一行（换了行但没被压扁），容器不横向溢出；窄窗另有一条纵向堆叠用例。
+**已验证守卫有效**：把 `flex-wrap: wrap` 删掉后用例立刻失败（盒高 139px，逐字竖排），
+恢复即通过。
+
+**代价与教训**：迁移过程中 `@media (max-width: 600px)` 块的收尾大括号被切掉，`vite build`
+报 `CssSyntaxError`。当时我把 build 输出末尾的 `errors: [Getter/Setter]` 当成了 Tailwind
+的常规提示而没有检查退出码，直到 e2e 报「模块动态导入 500」才定位到。此后本批改为显式检查
+`build exit=0`。契约测试与 vitest 都发现不了 CSS 语法错误，构建退出码才是那道门。

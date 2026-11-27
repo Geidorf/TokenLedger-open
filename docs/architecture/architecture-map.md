@@ -68,7 +68,7 @@
 | 统计查询的纯投影（工具/模型排序、快照键） | `src/utils/statsProjections.ts` | hook 与组件共用同一份 |
 | 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | |
 | 全局样式表的层叠顺序 | `src/styles/app.css`（唯一入口，`main.tsx` 只引它） | 组件私有 CSS 仍随组件 import，不参与全局层叠竞争 |
-| 特性样式（含断点规则） | 由渲染它的组件 import 对应 `src/styles/<feature>.css` | 例：`modelCostDistribution.css`、`quotaHighlights.css`；断点内同类规则要跟着一起搬 |
+| 特性样式（含断点规则） | 由渲染它的组件 import 对应 `src/styles/<feature>.css` | 例：`modelCostDistribution.css`、`shareCardModal.css`、`quotaHighlights.css`；断点内同类规则要跟着一起搬 |
 | 跨特性无障碍不变量（44px 触控下限） | `src/index.css` 的选择器组 | 特性类名出现在这里是对的，别按类拆散 |
 | 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | |
 | 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |

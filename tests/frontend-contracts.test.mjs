@@ -4301,6 +4301,27 @@ test('模型费用面板的样式只住在它自己的文件里', () => {
   assert.deepEqual(leftovers, [], `index.css 里不该再有面板样式：\n${leftovers.join('\n')}`);
 });
 
+test('分享弹窗的样式只住在它自己的文件里', () => {
+  const indexCss = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  const shareStyles = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
+  const component = readSource(
+    path.join(process.cwd(), 'src', 'components', 'ShareCardModal.tsx'));
+
+  assert.match(component, /import '\.\.\/styles\/shareCardModal\.css';/);
+  assert.match(shareStyles, /\.share-modal-backdrop \{/);
+  assert.match(shareStyles, /\.share-privacy-section \{/);
+  // 断点规则跟着特性走：768 改成纵向堆叠，600 收紧预览高度，340 收窄布局说明。
+  assert.match(shareStyles, /@media \(max-width: 768px\) \{/);
+  assert.match(shareStyles, /@media \(max-width: 600px\) \{/);
+  assert.match(shareStyles, /@media \(max-width: 340px\) \{/);
+
+  // 主体规则不能又长回全局样式表（局部命中允许：触控下限与强制色块的选择器组、
+  // 以及 Apple 打磨段里的两条圆角覆盖，它们属于跨特性规则）。
+  assert.doesNotMatch(indexCss, /\.share-modal-backdrop/);
+  assert.doesNotMatch(indexCss, /\.share-privacy-section/);
+  assert.doesNotMatch(indexCss, /\.share-layout-copy/);
+});
+
 test('quota provider immediate-read actions expose progress while locking duplicate work', () => {
   const quota = readQuotaSectionWithCopy();
   assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<'claude' \| 'antigravity' \| null>\(null\);/);
@@ -5331,10 +5352,10 @@ test('share card renderer exposes five stable 1080×1920 layout contracts', () =
 });
 
 test('share modal uses only defined dual-theme surface tokens', () => {
-  const styles = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const tokens = readSource(path.join(process.cwd(), 'src', 'styles', 'tokens.css'));
   const source = readSource(path.join(process.cwd(), 'src', 'components', 'ShareCardModal.tsx'));
-  const shareStyles = styles.slice(styles.indexOf('Share Card Modal & Preview'));
+  // 分享弹窗的样式已整体迁到组件自己的样式表（ADR-ARCH-016），不再从 index.css 切片。
+  const shareStyles = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
   const darkTokens = themeTokenBlock(tokens, 'dark');
   const lightTokens = themeTokenBlock(tokens, 'light');
   assert.doesNotMatch(shareStyles, /var\(--color-surface(?:-[\w-]+)?\s*[,)]/);
@@ -5365,18 +5386,18 @@ test('share modal uses only defined dual-theme surface tokens', () => {
   assert.match(source, /role="radio"[\s\S]*disabled=\{exporting\}/);
   assert.match(source, /role="switch"[\s\S]*disabled=\{exporting\}/);
   assert.match(source, /share-preview-retry[\s\S]*disabled=\{exporting\}/);
-  assert.match(styles, /\.share-modal-footer\s*\{[\s\S]*border-top:\s*1px solid var\(--color-border-subtle\);/);
-  assert.match(styles, /\.share-export-privacy\s*\{[\s\S]*color: var\(--color-text-secondary\);/);
-  assert.match(styles, /\.share-export-privacy\.is-exposed\s*\{[\s\S]*color: var\(--color-warning\);/);
-  assert.match(styles, /\.share-modal-body\s*\{[\s\S]*flex:\s*1 1 auto;/);
-  assert.match(styles, /\.share-modal-preview-stage\s*\{[\s\S]*height:\s*100%;/);
-  assert.match(styles, /\.share-modal-canvas-preview\s*\{[\s\S]*max-height:\s*100%;/);
-  assert.match(styles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.header-controls > \.share-card-toggle\s*\{[\s\S]*position:\s*sticky;[\s\S]*inset-inline-end:\s*44px;[\s\S]*margin-inline-end:\s*44px;/);
-  assert.match(styles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.header-controls > \.segmented:first-child button\s*\{[\s\S]*padding-inline:\s*4px;/);
-  assert.match(styles, /\.share-privacy-mobile\s*\{[\s\S]*display:\s*none;/);
-  assert.match(styles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.share-modal-preview-wrapper\s*\{[\s\S]*min-height:\s*190px;/);
-  assert.match(styles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.share-privacy-section\s*\{[\s\S]*display:\s*none;[\s\S]*\.share-privacy-mobile\s*\{[\s\S]*display:\s*block;[\s\S]*\.share-privacy-toggle-footer\s*\{[\s\S]*min-block-size:\s*44px;/);
-  assert.match(styles, /@media \(max-width: 340px\)\s*\{[\s\S]*\.share-layout-copy small\s*\{[\s\S]*-webkit-line-clamp:\s*2;/);
+  assert.match(shareStyles, /\.share-modal-footer\s*\{[\s\S]*border-top:\s*1px solid var\(--color-border-subtle\);/);
+  assert.match(shareStyles, /\.share-export-privacy\s*\{[\s\S]*color: var\(--color-text-secondary\);/);
+  assert.match(shareStyles, /\.share-export-privacy\.is-exposed\s*\{[\s\S]*color: var\(--color-warning\);/);
+  assert.match(shareStyles, /\.share-modal-body\s*\{[\s\S]*flex:\s*1 1 auto;/);
+  assert.match(shareStyles, /\.share-modal-preview-stage\s*\{[\s\S]*height:\s*100%;/);
+  assert.match(shareStyles, /\.share-modal-canvas-preview\s*\{[\s\S]*max-height:\s*100%;/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'index.css')), /@media \(max-width: 600px\)\s*\{[\s\S]*\.header-controls > \.share-card-toggle\s*\{[\s\S]*position:\s*sticky;[\s\S]*inset-inline-end:\s*44px;[\s\S]*margin-inline-end:\s*44px;/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'index.css')), /@media \(max-width: 600px\)\s*\{[\s\S]*\.header-controls > \.segmented:first-child button\s*\{[\s\S]*padding-inline:\s*4px;/);
+  assert.match(shareStyles, /\.share-privacy-mobile\s*\{[\s\S]*display:\s*none;/);
+  assert.match(shareStyles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.share-modal-preview-wrapper\s*\{[\s\S]*min-height:\s*190px;/);
+  assert.match(shareStyles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.share-privacy-section\s*\{[\s\S]*display:\s*none;[\s\S]*\.share-privacy-mobile\s*\{[\s\S]*display:\s*block;[\s\S]*\.share-privacy-toggle-footer\s*\{[\s\S]*min-block-size:\s*44px;/);
+  assert.match(shareStyles, /@media \(max-width: 340px\)\s*\{[\s\S]*\.share-layout-copy small\s*\{[\s\S]*-webkit-line-clamp:\s*2;/);
 });
 
 test('share modal actions flex-wrap stays unconditional so it leaves no breakpoint gap with index.css (复核修复 R2-4)', () => {
@@ -5388,10 +5409,13 @@ test('share modal actions flex-wrap stays unconditional so it leaves no breakpoi
   // 任何媒体查询里），且 index.css 里的 column 断点仍然是 768px——两者同时
   // 成立时中间才不会再出现缝隙。
   const shareStyles = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
-  const indexStyles = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(shareStyles, /^\.share-modal-actions \{\n {2}flex-wrap: wrap;\n\}$/m);
-  assert.doesNotMatch(shareStyles, /@media[^{]*\{[^}]*\.share-modal-actions/);
-  assert.match(indexStyles, /@media \(max-width: 768px\)\s*\{[\s\S]*?\.share-modal-actions\s*\{[\s\S]*?flex-direction:\s*column;/);
+  // 无条件规则：`flex-wrap` 写进顶层 `.share-modal-actions`，不包在任何媒体查询里。
+  const actionsStart = shareStyles.indexOf('.share-modal-actions {');
+  const actionsRule = shareStyles.slice(actionsStart, shareStyles.indexOf('}', actionsStart));
+  assert.match(actionsRule, /flex-wrap:\s*wrap;/);
+  assert.doesNotMatch(shareStyles, /@media[^{]*\{[^}]*\.share-modal-actions[^}]*flex-wrap/);
+  // 纵向堆叠的断点必须是 768px：两条查询之间不留 (768, 769) 的开区间。
+  assert.match(shareStyles, /@media \(max-width: 768px\)\s*\{[\s\S]*?\.share-modal-actions\s*\{[\s\S]*?flex-direction:\s*column;/);
 });
 
 function themeTokenBlock(tokens, theme) {
