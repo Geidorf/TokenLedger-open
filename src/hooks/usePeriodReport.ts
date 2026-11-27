@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, DataScope, StatsData } from '../types';
 import { beginRequest, isCurrentRequest, normalizeStatsQuery, parseStatsDataContract, queryEchoMatches } from '../utils/frontendContracts';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
-import { parseBudgetSettings, type BudgetRule } from './useBudget';
+import { parseBudgetSettings, type BudgetRule } from '../utils/contracts/budget';
 import type { ReportPeriod } from '../utils/periodReport';
 import { t } from '../i18n';
 

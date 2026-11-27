@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { RefreshCw, Settings, Wallet } from 'lucide-react';
-import { useBudgetSettings, useBudgetStatus, type BudgetRule, type BudgetStatus } from '../../hooks/useBudget';
+import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
+import type { BudgetRule, BudgetStatus } from '../../utils/contracts/budget';
 import { useT } from '../../i18n';
 import { budgetReading, budgetRuleTitle } from '../settings/BudgetSection';
 

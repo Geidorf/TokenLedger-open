@@ -1,14 +1,6 @@
-import type { LogHistoryItem, StatsData, Summary } from '../../types';
-import { summaryEffectiveTokens } from '../../types';
+import type { LogHistoryItem, StatsData } from '../../types';
+import { summaryCacheReuse, summaryEffectiveTokens } from '../../types';
 import { projectActiveTools } from '../../hooks/useStats';
-
-/** 缓存复用率 = 缓存读 ÷（未命中输入 + 缓存读）；来源不能证明读写拆分时不可得，不按 0 显示。 */
-export function summaryCacheReuse(summary: Summary): number | null {
-  const read = summary.cacheReadTokens;
-  if (typeof read !== 'number' || !Number.isFinite(read)) return null;
-  const denominator = summary.inputTokens + read;
-  return denominator > 0 ? read / denominator : null;
-}
 
 export interface UsageConclusion {
   effectiveTokens: number;

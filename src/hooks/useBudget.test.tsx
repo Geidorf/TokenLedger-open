@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BudgetRule } from './useBudget';
+import type { BudgetRule } from '../utils/contracts/budget';
 import { useBudgetSettings, useBudgetStatus } from './useBudget';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));

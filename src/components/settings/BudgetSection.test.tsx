@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { BudgetSection, budgetReading, budgetRuleTitle, phoneSyncHint } from './BudgetSection';
-import { parseBudgetSettings, parseBudgetStatusReport, type BudgetRule } from '../../hooks/useBudget';
+import { parseBudgetSettings, parseBudgetStatusReport, type BudgetRule } from '../../utils/contracts/budget';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 

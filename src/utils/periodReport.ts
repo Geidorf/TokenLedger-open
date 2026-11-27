@@ -1,7 +1,6 @@
 import type { BehaviorAnalysisResponse, DataScope, QuotaProviderEnvelope, QuotaWindowSnapshot, StatsData, ToolStat } from '../types';
-import { summaryEffectiveTokens } from '../types';
-import type { BudgetRule, BudgetLevel } from '../hooks/useBudget';
-import { summaryCacheReuse } from '../components/usage/usageSummary';
+import { summaryCacheReuse, summaryEffectiveTokens } from '../types';
+import type { BudgetRule, BudgetLevel } from './contracts/budget';
 import { toolDisplayName } from './toolDisplayName';
 import { validateQuotaProviderEnvelopeStructure } from './contracts/quota';
 import { providerDisplayName, quotaLevel, readQuotaWindow, type QuotaLevel } from './quotaOverview';

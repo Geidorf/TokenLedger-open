@@ -12,15 +12,14 @@ import {
   MAX_BUDGET_RULES,
   newBudgetRuleId,
   OFF_PHONE_SYNC,
-  useBudgetSettings,
-  useBudgetStatus,
   type BudgetMetric,
   type BudgetPeriod,
   type BudgetRule,
   type BudgetScopeKind,
   type BudgetStatus,
   type PhoneSyncStatus,
-} from '../../hooks/useBudget';
+} from '../../utils/contracts/budget';
+import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
 import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { toolDisplayName } from '../../utils/toolDisplayName';
 import {

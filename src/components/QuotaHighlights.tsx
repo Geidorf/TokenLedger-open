@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { QuotaProviderEnvelope } from '../types';
 import { validateQuotaProviderEnvelopeStructure } from '../utils/contracts/quota';
 import { providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
-import { companyQuotaWindowLabel, formatReset, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from './QuotaPanel';
+import { companyQuotaWindowLabel, formatReset, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
 import { Globe2, Network } from 'lucide-react';
 import { BrandIcon, resolveBrandIconKey } from './brand/BrandIcon';
 import '../styles/quotaHighlights.css';

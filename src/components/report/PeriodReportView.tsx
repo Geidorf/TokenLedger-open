@@ -4,7 +4,7 @@ import type { DataScope, QuotaProviderEnvelope } from '../../types';
 import { selectedZoneDay } from '../../hooks/useBehaviorAnalysis';
 import { usePeriodReport, usePeriodReportSettings } from '../../hooks/usePeriodReport';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
-import { BUDGET_METRIC_LABELS } from '../../hooks/useBudget';
+import { BUDGET_METRIC_LABELS } from '../../utils/contracts/budget';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
 import { t, useLang, type Lang } from '../../i18n';
 import { isRealSessionId, openSessionDetail } from '../../features/sessionDetail/sessionDetailRoute';
@@ -23,7 +23,7 @@ import {
 } from '../../utils/periodReport';
 import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage, printPeriodReport } from '../../utils/periodReportExport';
 import { budgetScopeName } from '../settings/BudgetSection';
-import { companyQuotaWindowLabel, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../QuotaPanel';
+import { companyQuotaWindowLabel, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import '../../styles/periodReport.css';
 
 export interface PeriodReportViewProps {

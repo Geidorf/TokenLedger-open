@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { BudgetRule } from '../hooks/useBudget';
+import type { BudgetRule } from './contracts/budget';
 import { setLangPreference } from '../i18n';
 import type { StatsData } from '../types';
 import { buildPeriodReport, reportPeriod } from './periodReport';

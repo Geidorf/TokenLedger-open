@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import type { StatsData } from '../../types';
 import { isEstimatedLogItem } from '../../types';
 import { UsagePage, usageSubForTab, usageSubLabelForTab, type UsageSub } from './UsagePage';
-import { recordSourceLabel, summaryCacheReuse } from './usageSummary';
+import { summaryCacheReuse } from '../../types';
+import { recordSourceLabel } from './usageSummary';
 
 const stats = {
   summary: {

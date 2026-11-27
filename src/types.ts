@@ -88,6 +88,19 @@ export function summaryEffectiveTokens(summary: Summary): number {
 }
 
 /**
+ * 缓存复用率 = 缓存读 ÷（未命中输入 + 缓存读）；来源不能证明读写拆分时不可得，不按 0 显示。
+ *
+ * 与 `summaryEffectiveTokens` 同属 `Summary` 的派生口径，因此放在契约文件里：
+ * 看板、周期总结都读这一个实现，不再由某个页面自己推导。
+ */
+export function summaryCacheReuse(summary: Summary): number | null {
+  const read = summary.cacheReadTokens;
+  if (typeof read !== 'number' || !Number.isFinite(read)) return null;
+  const denominator = summary.inputTokens + read;
+  return denominator > 0 ? read / denominator : null;
+}
+
+/**
  * Tools whose token figures are heuristics (character counts or coarse log
  * fields), or hybrid (AntGravity legacy App transcripts are estimated while
  * CLI PLANNER_RESPONSE transcripts report real token counters).

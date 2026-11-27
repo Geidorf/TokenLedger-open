@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BehaviorAnalysisResponse, StatsData } from '../types';
-import type { BudgetRule } from '../hooks/useBudget';
+import type { BudgetRule } from './contracts/budget';
 import { budgetSummary, buildPeriodReport, budgetUsed, compareValues, describeDelta, reportPeriod, reportPeriodOptions, weekStart } from './periodReport';
 import { budgetPercentText, generatePeriodReportHtml } from './periodReportExport';
 

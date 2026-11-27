@@ -15,7 +15,7 @@ import type {
   QuotaSourceDetection,
   QuotaSyncStatus,
 } from '../../types';
-import { formatQuotaCurrencyAmount, quotaWindowDisplayLabel } from '../QuotaPanel';
+import { FALLBACK_CLI_NAME, formatQuotaCurrencyAmount, quotaWindowDisplayLabel } from '../../utils/quotaDisplay';
 import { quotaLevel, readQuotaWindow } from '../../utils/quotaOverview';
 import {
   DangerZone,
@@ -147,8 +147,6 @@ const LOGIN_REASON_CODES = new Set([
 ]);
 
 /** 实验来源兜底调用的第三方命令行工具名；文案表里写作 `{cli}`。 */
-export const FALLBACK_CLI_NAME = 'CodexBar';
-
 const SOURCE_REASON_COPY: Record<string, ReasonCopyKeys> = {
   app_server_auth_required: { sentence: 'qs.reason.appServerAuthRequired', action: null, detail: 'qs.reason.appServerAuthRequired.detail' },
   app_server_unavailable: { sentence: 'qs.reason.appServerUnavailable', action: null, detail: 'qs.reason.appServerUnavailable.detail' },

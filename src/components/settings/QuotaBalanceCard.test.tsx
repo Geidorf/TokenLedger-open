@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import balanceFixture from '../../../fixtures/quota-provider-v1/balance-v1.json';
 import type { QuotaBalanceSourceView, QuotaProviderEnvelope } from '../../types';
-import { quotaReasonLabel } from '../QuotaPanel';
+import { quotaReasonLabel } from '../../utils/quotaDisplay';
 import { balanceAmounts, balanceCardView, formatBalanceAmount, QuotaBalanceCard } from './QuotaSection';
 
 vi.mock('@tauri-apps/api/core', () => ({

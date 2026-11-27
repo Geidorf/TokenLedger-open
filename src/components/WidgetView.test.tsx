@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { QuotaProviderEnvelope, QuotaWindowSnapshot, StatsData } from '../types';
 import { providerDisplayName } from '../utils/quotaOverview';
-import { quotaWindowParts, selectCompanyQuotaWindows } from './QuotaPanel';
+import { quotaWindowParts, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
 import WidgetView, { readWidgetMode } from './WidgetView';
 
 vi.mock('@tauri-apps/api/core', () => ({

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLangPreference } from '../../i18n';
-import type { BudgetRule, BudgetSettings, BudgetStatus, BudgetStatusReport } from '../../hooks/useBudget';
+import type { BudgetRule, BudgetSettings, BudgetStatus, BudgetStatusReport } from '../../utils/contracts/budget';
 import { BudgetOverviewCard } from './BudgetOverviewCard';
 
 const hookState = vi.hoisted(() => ({
