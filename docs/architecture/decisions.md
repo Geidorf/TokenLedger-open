@@ -1,0 +1,68 @@
+# 结构决策记录（ADR-ARCH）
+
+只追加。每条记录「当时的真实约束 → 做了什么 → 放弃的替代方案 → 代价」。
+产品与平台决策在 `docs/PROJECT.md` §7 的 `ADR-NNN`，编号互不占用。
+
+---
+
+## ADR-ARCH-001 结构约束必须机器化，而不是写进文档
+
+**背景**：2026-10 的降熵复盘找到三类退化，它们一条测试都不会红：
+`utils/periodReport.ts` 为了拿预算规则类型反向 import `hooks/useBudget.ts`；
+`QuotaPanel.tsx` 与 `settings/QuotaSection.tsx` 互相 import 常量；
+`features/gateway/*` 依赖 `prototypes/prototypeKit.tsx`（原型目录成了生产设计系统的所有者）。
+每次人工修掉，同类退化都会在别的文件重新长出来。
+
+**决定**：新增 `scripts/check-architecture.mjs`，把「依赖方向」「原型目录」「开发 mock」
+「依赖环」四类判据做成门禁，接进 `npm run check`、`npm run check:gates` 与 CI 主路径。
+判据只覆盖**当下真实成立**的约定：不预先规定尚未实现的层级（例如没有强制
+`components` 不得依赖 `features`，因为设置页与挂件确实会引用网关卡片）。
+
+**放弃的替代方案**
+- 只用 ESLint `no-restricted-imports`：无法表达「任意依赖环」，也无法表达原型目录的
+  双向约束（`prototypes` 可以依赖 `components`，反之不行）。
+- 只在评审里看：这正是此前失败的机制。
+- 引入 `dependency-cruiser` 等新依赖：判据很简单，自带 200 行实现比多一个构建依赖更好维护，
+  且测试可以直接钉住每条判据（`scripts/check-architecture.test.mjs`）。
+
+**代价**：新增了一条门禁，改动 `src/**` 的 PR 多跑一次（本机 <1s，CI 同量级）。
+豁免表刻意设计成「失效即失败」，因此修完问题必须回来删豁免，否则门禁红。
+
+---
+
+## ADR-ARCH-002 展示语义归 utils，组件只负责画
+
+**背景**：`QuotaPanel.tsx` 同时拥有「渲染」和「额度展示语义」（窗口标签、币种金额、
+重置时间、分组、速度预测）。设置页与周期总结要显示同一个窗口标签，只能反向 import
+组件，两个组件因此互相 import。
+
+**决定**：把纯展示语义抽到 `src/utils/quotaDisplay.ts`，`FALLBACK_CLI_NAME` 也归位到
+这里。组件保留渲染与本地交互状态。
+
+**放弃的替代方案**：把 `QuotaPanel` 拆成目录 + 多个文件。目录搬家不改变依赖方向，
+设置页仍然会 `import '../../components/QuotaPanel'`；移动纯函数才消除环。
+
+**判断依据（Deletion Test）**：删掉 `quotaDisplay` 这一层，`quotaWindowDisplayLabel`
+这类 40 行的分支会扩散到设置页、周期总结、挂件预览三处 —— 抽象封装的是真实复杂度。
+
+**代价**：`tests/frontend-contracts.test.mjs` 里断言「额度卡片只有一个校验路径」的
+源码守卫改成跨两个文件读取（`readQuotaPanelWithDisplay`），否则拆分会被误判为实现消失。
+
+---
+
+## ADR-ARCH-003 共享数据契约归 `src/types.ts`，不归使用它的组件
+
+**背景**：`DetailFilters` 定义在 `LogsTable.tsx` 里，于是 `useUsageDetails`、
+`useDayDrill`、`useEntityDashboard`、`App.tsx` 都要 import 一个组件文件；
+`DayDrillCopy` 定义在 `useDayDrill.ts` 里，`LogsTable.tsx` 反过来 import hook 文件，
+构成组件 ↔ hook 的环。`UsageSub` 同理，还和 `utils/usageNavigation.ts` 各写了一份
+子页 ↔ Tab 映射。
+
+**决定**：`DetailFilters`、`EMPTY_DETAIL_FILTERS`、`DayDrillCopy` 归 `src/types.ts`；
+用量子页身份、正反查映射与标签全部由 `src/utils/usageNavigation.ts` 一张表派生。
+
+**放弃的替代方案**：新建 `src/contracts/` 目录。`src/types.ts` 已经是 StatsData 与
+`Tab` 等应用级契约的既有归属，再开一个平级目录会得到两个「契约家」。
+
+**代价**：`types.ts` 继续变大。可接受：它是契约文件，读的人按名字查，不按顺序读；
+一旦超过两个维护成本，再按域拆成 `src/types/*.ts`（目录已存在且已被门禁当作契约层）。

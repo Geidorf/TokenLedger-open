@@ -1,0 +1,109 @@
+# 架构地图与所有权
+
+> 版本：v1（2026-10）｜维护：任何结构改动都要同步本文件
+> 判据实现：`scripts/check-architecture.mjs`（`npm run check:architecture`）
+
+## 1. 一眼看懂
+
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ 桌面壳（Tauri 2）+ React 前端（src/）                             │
+│   shell ──> UI(components/features) ──> hooks ──> utils ──> 契约  │
+│                                     prototypes ──┘ (仅设计页)    │
+│                                     infra（图表运行时）任意层可依赖 │
+└───────────────────────────┬─────────────────────────────────────┘
+                            │ IPC（#[tauri::command]）
+┌───────────────────────────▼─────────────────────────────────────┐
+│ Rust 后端（src-tauri/src/）                                       │
+│   commands ──> 领域模块（scanner / quota / gateway / stats_query…）│
+│              领域模块 ──> db / settings / app_paths              │
+└───────────────────────────┬─────────────────────────────────────┘
+                            │ 可选同步（RLS + RPC）
+┌───────────────────────────▼─────────────────────────────────────┐
+│ Supabase（supabase/migrations/ 是唯一权威）                       │
+└───────────────────────────┬─────────────────────────────────────┘
+                            │ 只读
+┌───────────────────────────▼─────────────────────────────────────┐
+│ Android（apps/android/，Compose + Material 3，只读云端看板）       │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+## 2. 前端分层与依赖方向
+
+依赖只能自上而下。同层之间（`components` 与 `features`）视为一个宽带，允许互相引用。
+
+| 层 | 位置 | 职责 | 不得依赖 |
+|---|---|---|---|
+| shell | `src/App.tsx`、`src/main.tsx` | 应用装配、标签页与全局状态编排、bootstrap | 无（只做装配） |
+| prototypes | `src/prototypes/` | 设计验证页，`?view=*` 路由可达 | shell、dev-mock |
+| ui | `src/components/`、`src/features/` | 渲染、交互、页面级编排 | shell、dev-mock |
+| hooks | `src/hooks/` | React 状态、副作用、IPC 调用与竞态处理 | ui、prototypes、shell |
+| utils | `src/utils/` | 纯函数、派生指标、契约解析、展示语义 | ui、hooks、prototypes、shell |
+| contract | `src/types.ts`、`src/types/` | 跨端数据契约（StatsData、额度、设置等） | ui、hooks、prototypes、shell、utils |
+| i18n | `src/i18n/` | 文案表与语言状态 | 除自身外全部 |
+| infra | `src/echartsRuntime.ts` 等根级叶子模块 | 图表运行时注册 | ui、hooks、prototypes、shell |
+| dev-mock | `src/devMock*.ts` | 浏览器里模拟 Tauri IPC，只在 `DEV` 且非 Tauri 时加载 | 被任何非 mock 模块引用 |
+
+**判据（机器执行）**
+
+1. 上表的「不得依赖」出现一条就失败。
+2. `src/prototypes/**` 只能被 prototypes 内部与 `src/App.tsx` 的懒加载路由引用。
+3. `src/devMock*` 只能被 `src/main.tsx` 与同类 mock 引用。
+4. 任意两个模块不得构成依赖环。
+5. 豁免必须登记在脚本的 `KNOWN_EXEMPTIONS`，且问题消失后门禁主动失败（豁免表不许腐烂）。
+
+## 3. 前端模块所有权
+
+| 业务概念 | 唯一权威实现 | 说明 |
+|---|---|---|
+| 有效 Token、缓存复用率等 `Summary` 派生口径 | `src/types.ts` | `effectiveTokens` / `summaryEffectiveTokens` / `summaryCacheReuse` |
+| 看板 JSON 契约解析与规范化 | `src/utils/contracts/statsQuery.ts` | 与 `docs/contracts/dashboard-stats-v2.md` 一一对应 |
+| 云端身份、故障分类、v2 能力探测 | `src/utils/contracts/cloud.ts` | |
+| 额度 Provider 信封与窗口校验 | `src/utils/contracts/quota.ts` | 契约 `quota-provider-v1` |
+| 预算规则与状态 | `src/utils/contracts/budget.ts` | 纯契约；React 状态在 `src/hooks/useBudget.ts` |
+| 额度窗口的标签、金额、重置时间、分组、速度预测 | `src/utils/quotaDisplay.ts` | 组件只负责画 |
+| 用量子页身份与 Tab 映射 | `src/utils/usageNavigation.ts` | 正向映射、反查、标签同源派生 |
+| 明细筛选契约 | `src/types.ts`（`DetailFilters`、`EMPTY_DETAIL_FILTERS`） | |
+| 统计查询的纯投影（工具/模型排序） | `src/hooks/useStats.ts` | **待迁移**，见 `backlog.md` |
+| 图表主题与配色 | `src/utils/chartTheme.ts`、`src/utils/theme` 色板 | |
+| 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
+| 共享 UI 基础件（品牌图标、分段选择、条形/排行/热力图） | `src/components/kit.tsx` | 生产页与设计页共用 |
+| 品牌资产（图标 SVG、标志几何） | `src/assets/brand/` | `tokenLedgerGeometry.ts` 由 `scripts/generate-app-icons.mjs` 生成 |
+
+## 4. Rust 分层与所有权
+
+`src-tauri/src/lib.rs` 声明模块；`commands/` 是唯一的 IPC 边界。
+
+| 层 | 位置 | 职责 |
+|---|---|---|
+| IPC | `src-tauri/src/commands/` | `#[tauri::command]` 入口、参数校验、DTO 组装；统一在 `commands/mod.rs` 注册 |
+| 领域 | `scanner/`、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish.rs`、`budget.rs`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper*.rs`、`widget_window.rs` | 各自业务规则，不直接处理 UI |
+| 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`redact.rs`、`device_identity.rs` | 存储、路径、脱敏、身份 |
+| 平台适配 | `autostart/`、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
+
+已知结构债：`commands/mod.rs` 是单文件巨型模块（命令 + 大量内联测试），见 `backlog.md`。
+
+## 5. 跨端契约的所有权
+
+| 契约 | 权威文件 | 消费方 |
+|---|---|---|
+| 看板统计 JSON | `docs/contracts/dashboard-stats-v2.md` | `src/types.ts`、`src-tauri/src/stats_query.rs`、Supabase RPC、Kotlin `Models.kt` |
+| 额度 Provider 机器字段 | `docs/contracts/quota-provider-v1.md` | `src/utils/contracts/quota.ts`、`src-tauri/src/quota/`、Kotlin `QuotaSnapshots.kt` |
+| 云端数据库对象与 RLS | `supabase/migrations/` | Rust `quota_sync.rs`、`peer_sync/`、Android `SupabaseGateway.kt` |
+| 版本与发布 | `VERSIONING.md`、`package.json` | `npm run version:check` |
+
+**改动规则**：任何字段新增都必须同时改契约文档 + 三个消费端 + 契约测试；跨端契约改动
+由 `scripts/check-required-gates.mjs` 强制跑 `typecheck` / `test:frontend` / `test:unit`。
+
+## 6. 现有机器防线一览
+
+| 防线 | 命令 | 拦什么 |
+|---|---|---|
+| 架构分层 | `npm run check:architecture` | 跨层反向依赖、原型泄漏、mock 泄漏、依赖环 |
+| 前端契约 | `npm run test:frontend` | 源码级结构断言（同一校验路径、禁用旧布局等） |
+| 文档门禁 | `npm run check:docs` | 状态枚举、DoD、台账双向一致 |
+| 必跑门禁推导 | `npm run check:gates` | 改了什么就必须跑什么 |
+| 路径长度 | `npm run check:paths` | Windows runner 检出失败 |
+| 品牌资源 | `npm run icons:check` | 图标与唯一 SVG 源一致 |
+| 包体预算 | `node scripts/check-bundle-budget.mjs` | 图表与聚合 chunk 体积 |
+| 提交语言 | `npm run check:commits` | 中文提交主题 |
