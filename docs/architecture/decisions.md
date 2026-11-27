@@ -212,3 +212,28 @@ Cindy 安装一起扫了一遍，数据量大到扫描被判为不完整。CI �
 **代价**：四个生产调用点多了一个参数；`cindy_*_roots_in` 改名为 `cindy_*_roots`
 （`_in` 后缀原来是「按 home 推导」的标记，现在由参数表达）。修复后该测试从 137 秒
 降到 0.04 秒，Rust 全量测试从 199 秒降到 139 秒。
+
+---
+
+## ADR-ARCH-009 死导出按「无引用」删除，而不是留着当文档
+
+**背景**：用一次性探针（按标识符统计 `src/**`、`tests/**`、`e2e/**` 里的引用）扫出 12 个
+导出在生产与测试里都没有第二处引用。逐条核对后删除 9 个：
+
+| 位置 | 内容 |
+|---|---|
+| `src/utils/shareCardRenderer.ts` | `SHARE_TEXT_FIT_MODES`、`SHARE_LAYOUT_ANCHORS`、`SHARE_PAINT_CALIBRATION_BOXES`（`SHARE_TEXT_BOXES` 的别名）、`getAchievementCardPositions`、`ensureShareCardFontsReady`（`ensureShareCardAssetsReady` 的别名） |
+| `src/types.ts` | `BehaviorAnalysisQuery`（`extends StatsQueryContext {}` 空壳）、`BehaviorAnalysisRequest` |
+| `src/hooks/useDashboardLayouts.ts` | `reloadDashboardLayoutsForTest` |
+| `src/features/gateway/contentSamplingApi.ts` | `SamplingStatusLoader`、`SamplingStatusSetter`、`SampleReader` |
+
+**判据**：别名（`export const x = y`）与空壳接口先删——它们不增加任何信息，只增加「改哪个」
+的歧义。带注释的类型也删：注释写的是**过去**的调用约定，而真正生效的约定在 Rust 命令的
+参数校验与契约测试里；留一个没人用的 `interface` 会让下一个读者以为它在约束什么。
+
+**不做的**：没有把「无引用导出」做成门禁。判据依赖启发式（`export` 后仍可能被本文件使用、
+或跨 `scripts/` 被 Node 脚本按路径直取），误报会让门禁失去信任，而清理是一次性动作。
+探针方法记录在此，需要时按「标识符出现次数」重扫即可。
+
+**代价**：`BehaviorAnalysisRequest` 上那段契约 v1.2 的说明文字不再出现在源码里；对应语义
+仍由 `docs/contracts/`、Rust 侧参数校验与其测试承载。

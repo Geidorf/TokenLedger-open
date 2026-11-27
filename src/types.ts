@@ -855,8 +855,6 @@ export function isUsageTab(tab: Tab): boolean {
   return tab === 'dashboard' || tab === 'logs' || tab === 'behavior' || tab === 'allowances' || tab === 'reports';
 }
 
-export interface BehaviorAnalysisQuery extends StatsQueryContext {}
-
 /**
  * 行为契约 v1.2 的项目维度（T10.182）：本机索引状态，与 `get_project_dimension_status` 同词。
  * `disabled`（未开启）与 `consent_required`（授权版本过低）时响应不含任何项目字段。
@@ -947,17 +945,6 @@ export interface BehaviorUnattributed {
   cost: number | null;
   share: number | null;
   reasons: BehaviorUnattributedReasonRow[];
-}
-
-/**
- * `get_local_behavior_analysis` 的调用参数。`projects` 是契约 v1.2 的可选项目筛选：取值为响应
- * 返回的 `key`，另有保留值 `@unattributed`（全部未归属）；`null`/缺失/空数组都表示不筛选。
- * 项目维度未采集时传非空筛选会得到错误码 `project_dimension_disabled`；本机项目索引读不出来时
- * 传非空筛选得到 `project_dimension_unavailable`。
- */
-export interface BehaviorAnalysisRequest {
-  query: Record<string, unknown>;
-  projects?: string[] | null;
 }
 
 export interface BehaviorAnalysisResponse {

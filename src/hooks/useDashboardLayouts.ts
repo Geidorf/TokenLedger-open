@@ -87,8 +87,3 @@ export function useDashboardLayouts(available?: ReadonlySet<DashboardCardId>) {
   }), [update, available]);
   return { state, layout, ...actions };
 }
-
-/** 只给测试用：丢掉内存里的快照，重新从存储读。 */
-export function reloadDashboardLayoutsForTest() {
-  store.syncExternal();
-}

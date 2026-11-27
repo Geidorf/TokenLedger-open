@@ -23,6 +23,7 @@
 | 两个 hook 各写一套本机存储订阅样板 | `src/utils/localStore.ts` 的 `createLocalStore` | ADR-ARCH-006 |
 | Rust：FNV-1a 4 份、快照判据 3 份、通知标签 3 份、`Retry-After` 2 份 | `stable_hash` / `cloud_snapshot` / `redact::notification_label` / `quota::retry_after_seconds` | ADR-ARCH-007 |
 | Rust：按 home 推导的扫描函数隐藏读取环境变量，测试在装了 Cindy 的机器上必红 | 环境目录改为调用方显式传入 | ADR-ARCH-008 |
+| 9 个在生产与测试里都没有第二处引用的导出（浅别名、空壳接口、死测试钩子） | 删除，判据见决策记录 | ADR-ARCH-009 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

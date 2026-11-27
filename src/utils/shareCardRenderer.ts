@@ -154,14 +154,6 @@ export const SHARE_HERO_RENDERING = {
   scorecard: 'uniform-fit', journal: 'uniform-fit', achievement: 'uniform-fit', receipt: 'uniform-fit', signal: 'uniform-fit',
 } as const satisfies Record<ShareLayoutKey, 'uniform-fit' | 'fit-height-compress-x'>;
 
-export const SHARE_TEXT_FIT_MODES = {
-  scorecard: { title: 'exact-box', hero: 'exact-box' },
-  journal: { title: 'exact-box', hero: 'exact-box' },
-  achievement: { title: 'exact-box', day: 'exact-box' },
-  receipt: { title: 'exact-box', hero: 'exact-box' },
-  signal: { title: 'exact-box', hero: 'exact-box' },
-} as const;
-
 export const SHARE_FOOTER_ANCHORS = {
   scorecard: { brand: [158, 1830, 234, 39], iconX: 78, dividerY: 1796, metaTop: 1838, centered: false },
   journal: { brand: [147, 1816, 290, 49], iconX: 78, dividerY: 1780, metaTop: 1825, centered: false },
@@ -169,14 +161,6 @@ export const SHARE_FOOTER_ANCHORS = {
   receipt: { brand: [164, 1810, 357, 58], iconX: 78, dividerY: 1782, metaTop: 1872, centered: false },
   signal: { brand: [432, 1810, 304, 58], iconX: 352, dividerY: 1782, metaTop: 1872, centered: true },
 } as const satisfies Record<ShareLayoutKey, { brand: ShareVisualBox; iconX: number; dividerY: number; metaTop: number; centered: boolean }>;
-
-export const SHARE_LAYOUT_ANCHORS = {
-  scorecard: { factsHeadingTop: 1392, factsLabelTop: 1472, factsValueTop: 1518, leaderLabelTop: 1656, leaderValueTop: 1656, compositionTop: 1518 },
-  journal: { factsLabelTop: 1682, factsValueTop: 1480, leaderLabelTop: 560, leaderValueTop: 660, leaderCenters: [292, 865] },
-  achievement: { cards: [60, 1400, 960, 306] },
-  receipt: { period: [650, 78, 300, 54], cardsHeader: [106, 1434, 430, 58], cards: [106, 1518, 868, 240] },
-  signal: { facts: [52, 1440, 976, 318], composition: [52, 1668, 976, 70] },
-} as const;
 
 export type ShareVisualBox = readonly [x: number, y: number, width: number, height: number];
 export const SHARE_TEXT_BOXES = {
@@ -186,17 +170,6 @@ export const SHARE_TEXT_BOXES = {
   receipt: { title: [90, 225, 900, 132], hero: [120, 500, 840, 340], rows: [106, 1518, 868, 240] },
   signal: { title: [66, 140, 790, 118], period: [650, 50, 360, 46], hero: [54, 368, 974, 250] },
 } satisfies Record<ShareLayoutKey, Record<string, ShareVisualBox>>;
-
-export const SHARE_PAINT_CALIBRATION_BOXES = SHARE_TEXT_BOXES;
-
-export function getAchievementCardPositions(requestedCount: number) {
-  const count = Math.min(7, Math.max(1, Math.floor(requestedCount)));
-  const cardWidth = 126;
-  const step = count > 1 ? (count < 7 ? (968 - cardWidth) / (count - 1) : 138) : 0;
-  const groupWidth = cardWidth + Math.max(0, count - 1) * step;
-  const startX = 56 + (968 - groupWidth) / 2;
-  return Array.from({ length: count }, (_, index) => startX + index * step);
-}
 
 export const SHARE_FONT_LOAD_SPECS = [
   { font: `400 24px ${FONT_SANS}`, sample: '数据来自本机账本' },
@@ -262,8 +235,6 @@ export function ensureShareCardAssetsReady(layout: ShareLayoutKey = 'scorecard')
   }
   return Promise.all([shareBaseAssetsReady, liquidArchiveReady]).then(() => undefined);
 }
-
-export const ensureShareCardFontsReady = ensureShareCardAssetsReady;
 
 function font(size: number, weight: number | string = 500, family: string = FONT_SANS) { return `${weight} ${size}px ${family}`; }
 function setText(ctx: CanvasRenderingContext2D, color: string, size: number, weight: number | string = 500, family: string = FONT_SANS) {
