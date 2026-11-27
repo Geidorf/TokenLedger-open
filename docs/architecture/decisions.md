@@ -291,3 +291,31 @@ Cindy 安装一起扫了一遍，数据量大到扫描被判为不完整。CI �
 文件。这不是迁就重构——守卫断言的是「设置页里存在这条行为」，一个只读页面主体的守卫在
 拆分后读到的就是搬空的文件，会静默变成永远通过。同理把三个新文件加进
 `src/i18n/messages.test.ts` 的「已完全本地化」清单（实测三者无硬编码中文）。
+
+---
+
+## ADR-ARCH-012 预测三元组格式化与设置字段一致性各守一处
+
+**背景（两件事，同一类问题：同一事实存在两份）**
+
+1. **预测数值格式**：`src/utils/forecast.ts` 里有一份 `formatTokenTriple` 与 `TOKEN_UNITS`，
+   `src/components/TrendPanel.tsx` 里另有一份完全相同的算法与同内容的 `FORECAST_TOKEN_UNITS`。
+   金额那一半在 T10.197 就统一了（注释里还留着记录），Token 这一半没跟上——两侧同时改才不漂移。
+2. **设置字段**：`AppSettings` 在 Rust（`settings.rs` 的 struct + `Default`）与 TypeScript
+   （`types.ts` 的 interface + `DEFAULT_SETTINGS`）各有一份。既有契约测试只覆盖了挂件相关的
+   十几个字段，其余字段加在 Rust 而没加进 TS 时，两端测试都不会红，UI 只是永远看不到那个设置。
+
+**决定**
+
+1. `formatTokenTriple` 与 `FormattedTriple` 由 `utils/forecast.ts` 导出，`TrendPanel.formatForecastTriple`
+   只保留图上特有的一条规则（点值写成 `<$0.01` 时不再叠加 ≈），Token 分支直接委托。删掉
+   组件里的单位表与算法副本。
+2. 新增契约测试「AppSettings 的字段在 Rust 与 TypeScript 两侧一致」：解析两侧字段名做双向比对，
+   并用 `RUST_ONLY` 登记表记录「前端不需要」的字段（当前只有 `widget_panel_version`，一次性迁移
+   标记）。登记表**失效即报**：字段被前端接手后必须删除豁免，否则它会退化成永久白名单。
+
+**验证方式**：把 `types.ts` 的 `cost_cny_per_usd` 改名后，新测试立刻报
+「types.ts 的 AppSettings 缺字段：cost_cny_per_usd」；改回即绿。
+
+**代价**：契约测试多了两个解析函数（四空格 Rust 字段 / 两空格 TS 字段）。格式变了会解析失败——
+测试会明确报「没能解析」，而不是静默通过。

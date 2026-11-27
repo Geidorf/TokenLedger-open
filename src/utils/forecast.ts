@@ -782,7 +782,7 @@ const TOKEN_UNITS: ReadonlyArray<ScaledUnit & { threshold: number }> = [
   { threshold: 999.5, divisor: 1_000, suffix: 'K', decimals: 0 },
 ];
 
-interface FormattedTriple {
+export interface FormattedTriple {
   point: string;
   low: string;
   high: string;
@@ -791,8 +791,12 @@ interface FormattedTriple {
 /**
  * 点值与上下限用同一单位、同一精度。单位按点值取（≥999,500 直接进位到 M，不写“1000K”）；
  * 上下限格式化后相同、或非零下限显示成 0 时多保留一位，最多两位小数。
+ *
+ * 这是 token 三元组格式化的唯一实现：文字行（`describePeriodForecast`）与趋势图上的
+ * 逐日提示（`TrendPanel.formatForecastTriple`）都必须走这里。此前组件里另有一份完全相同的
+ * 算法和一份同内容的单位表，两侧同时改才不漂移。
  */
-function formatTokenTriple(point: number, low: number, high: number): FormattedTriple {
+export function formatTokenTriple(point: number, low: number, high: number): FormattedTriple {
   const unit: ScaledUnit = TOKEN_UNITS.find((candidate) => point >= candidate.threshold)
     ?? { divisor: 1, suffix: '', decimals: 0 };
   let decimals = unit.decimals;

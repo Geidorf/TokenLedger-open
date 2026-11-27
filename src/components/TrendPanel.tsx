@@ -50,8 +50,10 @@ import {
 import {
   describePeriodForecast,
   forecastFromStats,
+  formatTokenTriple,
   formatUsdTriple,
   type ForecastMetricKey,
+  type FormattedTriple,
   type MetricForecast,
   type PeriodForecast,
 } from '../utils/forecast';
@@ -142,36 +144,22 @@ function formatAverageTokens(value: number): string {
   return Math.abs(value) >= 1_000 ? formatTokens(value) : AVERAGE_NUMBER.format(value);
 }
 
-const FORECAST_TOKEN_UNITS = [
-  { threshold: 999_500_000, divisor: 1_000_000_000, suffix: 'B', decimals: 1 },
-  { threshold: 999_500, divisor: 1_000_000, suffix: 'M', decimals: 1 },
-  { threshold: 999.5, divisor: 1_000, suffix: 'K', decimals: 0 },
-] as const;
-
 /**
- * 图上逐日预测点的格式，按 T10.153 规格 §5.1“数值格式”：点值与上下限同单位、同精度，Token 按点值
- * 取单位（≥999,500 进位到 M），金额三个值都走 `forecast.ts` 导出的 `formatUsdTriple`（T10.197 评审
- * P3-1）：文字行与图上提示不再各存一份算法，不会再互相漂移。点值落在 <$0.01 时不再加 ≈——已经是
- * 「小于」的写法，≈ 会变成双重模糊；其余情况仍加 ≈ 表示逐日预测本身就是估算。
+ * 图上逐日预测点的格式，按 T10.153 规格 §5.1“数值格式”：点值与上下限同单位、同精度。
+ *
+ * 两条分支都不在这里实现：金额走 `forecast.ts` 的 `formatUsdTriple`，Token 走同一文件的
+ * `formatTokenTriple`。本函数只加图上特有的那条规则——点值写成 `<$0.01` 时不再加 ≈
+ *（已经是「小于」的写法，再叠一次会变成双重模糊），其余情况加 ≈ 表示逐日预测本身是估算。
  */
 export function formatForecastTriple(
   metric: ForecastMetricKey,
   point: number,
   low: number,
   high: number,
-): { point: string; low: string; high: string } {
-  if (metric === 'cost') {
-    const { point: pointText, low: lowText, high: highText } = formatUsdTriple(point, low, high);
-    return { point: pointText.startsWith('<') ? pointText : `≈${pointText}`, low: lowText, high: highText };
-  }
-  const unit = FORECAST_TOKEN_UNITS.find((candidate) => point >= candidate.threshold)
-    ?? { divisor: 1, suffix: '', decimals: 0 };
-  let decimals: number = unit.decimals;
-  const format = (value: number) => `${(value / unit.divisor).toFixed(decimals)}${unit.suffix}`;
-  const collapsed = () => format(low) === format(high)
-    || (low > 0 && Number((low / unit.divisor).toFixed(decimals)) === 0);
-  while (unit.divisor > 1 && decimals < 2 && collapsed()) decimals += 1;
-  return { point: format(point), low: format(low), high: format(high) };
+): FormattedTriple {
+  if (metric !== 'cost') return formatTokenTriple(point, low, high);
+  const { point: pointText, low: lowText, high: highText } = formatUsdTriple(point, low, high);
+  return { point: pointText.startsWith('<') ? pointText : `≈${pointText}`, low: lowText, high: highText };
 }
 
 export function formatBucketLabel(value: string): string {

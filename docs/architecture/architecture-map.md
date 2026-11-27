@@ -113,7 +113,7 @@
 | 防线 | 命令 | 拦什么 |
 |---|---|---|
 | 架构分层 | `npm run check:architecture` | 跨层反向依赖、原型泄漏、mock 泄漏、依赖环 |
-| 前端契约 | `npm run test:frontend` | 源码级结构断言（同一校验路径、禁用旧布局等） |
+| 前端契约 | `npm run test:frontend` | 源码级结构断言（同一校验路径、禁用旧布局等）；含 `AppSettings` 在 Rust 与 TS 两侧的字段一致性 |
 | 文档门禁 | `npm run check:docs` | 状态枚举、DoD、台账双向一致 |
 | 必跑门禁推导 | `npm run check:gates` | 改了什么就必须跑什么 |
 | 路径长度 | `npm run check:paths` | Windows runner 检出失败 |

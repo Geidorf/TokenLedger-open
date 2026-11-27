@@ -4173,6 +4173,67 @@ test('wallpaper consent and cleanup actions expose progress while locking duplic
   assert.match(wallpaper, /<SettingsActionRow busy=\{actionLocked\}>/);
 });
 
+/**
+ * 从 Rust 的 struct 体里取字段名。只认四空格缩进、以 `pub name:` 开头的行：
+ * 这是本仓库 struct 体的既定写法，注释与嵌套类型不会混进来。
+ */
+function rustStructFields(source, header) {
+  const start = source.indexOf(header);
+  if (start < 0) return null;
+  let depth = 0;
+  let end = start;
+  for (let index = start; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    else if (source[index] === '}') {
+      depth -= 1;
+      if (depth === 0) { end = index; break; }
+    }
+  }
+  const body = source.slice(start, end);
+  return [...body.matchAll(/^ {4}pub ([a-z0-9_]+)\s*:/gm)].map((match) => match[1]).sort();
+}
+
+/** 从 TypeScript 的接口体里取字段名（允许 `readonly` 与可选标记）。 */
+function tsInterfaceFields(source, header) {
+  const start = source.indexOf(header);
+  if (start < 0) return null;
+  let depth = 0;
+  let end = start;
+  for (let index = start; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    else if (source[index] === '}') {
+      depth -= 1;
+      if (depth === 0) { end = index; break; }
+    }
+  }
+  const body = source.slice(start, end);
+  return [...body.matchAll(/^ {2}(?:readonly\s+)?([a-z0-9_]+)\??:/gm)].map((match) => match[1]).sort();
+}
+
+test('AppSettings 的字段在 Rust 与 TypeScript 两侧一致', () => {
+  const rustSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'settings.rs'));
+  const typesSource = readSource(path.join(process.cwd(), 'src', 'types.ts'));
+  const rustFields = rustStructFields(rustSource, 'pub struct AppSettings {');
+  const tsFields = tsInterfaceFields(typesSource, 'export interface AppSettings {');
+  assert.ok(rustFields && rustFields.length > 30, '没能解析 settings.rs 的 AppSettings');
+  assert.ok(tsFields && tsFields.length > 30, '没能解析 types.ts 的 AppSettings');
+
+  // Rust 独有的字段：必须是「前端完全不需要」的，且写明理由。加新字段时若它只在 Rust 侧
+  // 有意义，就在这里登记——否则 UI 会静默地永远看不到这个设置，而两端测试都不会红。
+  const RUST_ONLY = new Map([
+    ['widget_panel_version', '一次性迁移标记：只在 Rust 侧决定托盘挂件要不要换默认板式'],
+  ]);
+
+  const missingInTs = rustFields.filter((field) => !tsFields.includes(field) && !RUST_ONLY.has(field));
+  assert.deepEqual(missingInTs, [], `types.ts 的 AppSettings 缺字段：${missingInTs.join(', ')}`);
+  const missingInRust = tsFields.filter((field) => !rustFields.includes(field));
+  assert.deepEqual(missingInRust, [], `settings.rs 的 AppSettings 缺字段：${missingInRust.join(', ')}`);
+
+  // 登记表失效即报：字段被删或被前端接手后必须一起删掉，避免它变成永久白名单。
+  const staleExemptions = [...RUST_ONLY.keys()].filter((field) => tsFields.includes(field));
+  assert.deepEqual(staleExemptions, [], `字段已在前端出现，请删除豁免：${staleExemptions.join(', ')}`);
+});
+
 test('quota provider immediate-read actions expose progress while locking duplicate work', () => {
   const quota = readQuotaSectionWithCopy();
   assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<'claude' \| 'antigravity' \| null>\(null\);/);

@@ -26,6 +26,8 @@
 | 9 个在生产与测试里都没有第二处引用的导出（浅别名、空壳接口、死测试钩子） | 删除，判据见决策记录 | ADR-ARCH-009 |
 | `QuotaSection.tsx` 2,116 行：九个组件与十余个纯函数混住 | 纯视图模型迁 `src/utils/quotaSourceView.ts`，文件降到 1,711 行 | ADR-ARCH-010 |
 | 同一文件里剩九个组件，改一张卡要在两千行里穿行 | 来源状态卡/余额卡/实验套餐卡各自成文件，页面主体降到 1,196 行 | ADR-ARCH-011 |
+| 预测 Token 三元组格式化在 utils 与 TrendPanel 各一份 | 统一到 `formatTokenTriple`，组件只留图上那条 ≈ 规则 | ADR-ARCH-012 |
+| `AppSettings` 的 Rust/TS 字段只有挂件部分有契约测试 | 新增双向字段一致性测试 + 失效即报的豁免表 | ADR-ARCH-012 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
