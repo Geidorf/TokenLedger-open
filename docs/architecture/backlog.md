@@ -120,3 +120,40 @@ assert.ok(styles.lastIndexOf('@media (prefers-reduced-motion: reduce)') > styles
   FNV 调用点（各 1-2 行），冲突应当可以在合并时手工消解；不要在这三个文件里继续加改动。
 - 结构调整优先选无人占用的路径：`src/utils/**`、`src/hooks/**`、`src/components/**`
   （除 `PeerSharedUsageCard.tsx`）、`src-tauri/src/{scanner,quota,gateway,db,settings}`。
+
+## 待平台验收窗口（本机无 Android 工具链，只记录不实施）
+
+### (A) `LedgerUiLogic.kt` 是 92 个顶层函数的杂货筐
+
+**证据**：`apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerUiLogic.kt`
+1,636 行、92 个顶层 `fun`：金额/百分比/Token 格式化、无障碍描述、粒度与类别标签、
+视图状态推导，全部按「UI 相关」塞在同一个名字不说明归属的文件里。任何新的格式化需求都
+往这里加，文件只增不减。
+
+**方案**（按语义切开，与桌面端 `utils/format.ts` + `utils/*` 的划分对齐）：
+
+| 目标 | 内容 |
+|---|---|
+| `ui/format/MoneyFormat.kt` | `formatCurrencyAmount`、`formatSignedCurrencyAmount`、`formatCompactMonetaryAmount`、`formatCostForDisplay`、`isKnownCost`、`trimTrailingZeros`、`toFixedHalfUp` |
+| `ui/format/TokenFormat.kt` | `formatTokenMagnitude`、`roundTokenUnit`、`v2FormatTokens`、`formatInteger`、`formatSignedTokens`、`formatChangePercent` 系列 |
+| `ui/copy/`（已存在 `ui/foundation`） | 无障碍描述、标题折行上限、空态与错误文案 |
+| domain（`Models.kt` 邻近） | `displayedTokenCount`、`recentDailyActivityRows`、视图状态推导 |
+
+**为什么没做**：本机**没有 Android 工具链**（`ANDROID_HOME` 未设置），
+`node scripts/run-android-gradle.mjs testDebugUnitTest` 与
+`validateDebugScreenshotTest` 都跑不了；而这是主路径渲染逻辑，改完必须由截图回归验收。
+另外 `gemini-c4/settings-gateway-align` 正在改 Android UI（导航与路由），同目录改动会冲突。
+**接手机器条件**：具备 Android SDK 与模拟器，且上述分支已合入。
+
+### (B) 样式有三种并存写法
+
+**证据**：自定义类名（`src/styles/*.css` 与 `index.css`）、Tailwind 原子类
+（组件里 100+ 处 `className="… flex … gap- …"`）、以及 56 处内联 `style={{…}}`。
+
+**判断**：这不是「多套技术方案并存」的缺陷——内联样式集中在 ECharts 容器尺寸与图片尺寸，
+原子类集中在布局壳，其余是产品样式；三者职责其实不重叠。但它没有写成规则，
+下一个人可以选择任意一种。
+
+**方案**：先定一条可执行的约定（例如「内联样式只允许出现在 canvas/图片尺寸与动态计算值」），
+再决定是否机器化。**暂不动**：这类约定改变的是全仓写法，需要产品与设计一致同意，
+不适合由重构顺手决定。
