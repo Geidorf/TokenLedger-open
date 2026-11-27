@@ -20,6 +20,13 @@ test.describe('分享弹窗：页脚动作行', () => {
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
+    // 弹窗样式由它自己的样式表提供，随组件懒加载。先证明它到位了：遮罩层是 fixed，
+    // 否则下面量到的盒子尺寸都不可信。
+    const backdropPosition = await page
+      .locator('.share-modal-backdrop')
+      .evaluate((element) => getComputedStyle(element).position);
+    expect(backdropPosition, '分享弹窗的样式表没生效').toBe('fixed');
+
     const actions = dialog.locator('.share-modal-actions > button');
     await expect(actions).toHaveCount(3);
 
