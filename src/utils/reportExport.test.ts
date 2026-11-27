@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsData, UsageComparison } from '../types';
 import { generateVisualDigestHtml, isCloudComparisonBaselineUnverifiedLocal, resolveEffectiveCustomRange } from './reportExport';
-import { isCloudComparisonBaselineUnverified } from '../components/TrendPanel';
+import { isCloudComparisonBaselineUnverified } from './trendPresentation';
 
 const baseStats: StatsData = {
   summary: {

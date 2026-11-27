@@ -1,10 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UsageComparison } from '../types';
-import {
-  isCloudComparisonBaselineUnverified,
-  TrendPanel,
-} from './TrendPanel';
+import { TrendPanel } from './TrendPanel';
+import { isCloudComparisonBaselineUnverified } from '../utils/trendPresentation';
 
 // Mock EChart to capture the full configuration options and ariaLabel
 let lastCapturedOption: any = null;

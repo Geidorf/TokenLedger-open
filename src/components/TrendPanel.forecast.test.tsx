@@ -3,14 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLangPreference } from '../i18n';
 import type { ComparisonSeriesPoint, DailyCost, DataScope, RangeKey, StatsData, Summary } from '../types';
 import { describePeriodForecast, forecastFromStats, forecastInputFromStats, type MetricForecast } from '../utils/forecast';
+import { TrendPanel, withMetricLabel } from './TrendPanel';
 import {
   buildForecastOverlay,
   formatForecastTriple,
-  TrendPanel,
   trendForecast,
-  withMetricLabel,
   type TrackViewMode,
-} from './TrendPanel';
+} from '../utils/trendPresentation';
 
 // 记录传给图表的完整配置（含 tooltip 函数），便于检查预测叠加层。
 let lastOption: any = null;

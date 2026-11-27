@@ -28,6 +28,8 @@
 | 同一文件里剩九个组件，改一张卡要在两千行里穿行 | 来源状态卡/余额卡/实验套餐卡各自成文件，页面主体降到 1,196 行 | ADR-ARCH-011 |
 | 预测 Token 三元组格式化在 utils 与 TrendPanel 各一份 | 统一到 `formatTokenTriple`，组件只留图上那条 ≈ 规则 | ADR-ARCH-012 |
 | `AppSettings` 的 Rust/TS 字段只有挂件部分有契约测试 | 新增双向字段一致性测试 + 失效即报的豁免表 | ADR-ARCH-012 |
+| 趋势面板的纯展示语义长在组件里，utils 测试要 import 组件 | 迁到 `src/utils/trendPresentation.ts` | ADR-ARCH-018 |
+| 两条门禁脚本各写一份受跟踪文件快照，指纹格式还不同 | 收敛到 `scripts/tracked-files.mjs` + 自己的判据测试 | ADR-ARCH-016 同批次记录 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

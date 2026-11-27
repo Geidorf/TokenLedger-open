@@ -487,3 +487,27 @@ locality 反而更差。因此 601 断点里的 `.model-cost-name`、600 断点�
 结论：**没有**因本轮迁移引入的无意冲突。盘点也说明「重叠 ≠ 重复」——`surfaces.css` 那几组是
 与 `.details-summary` 共享的基础外观，按类拆开会让两个摘要条的外观各自漂移。因此不做
 「组件侧不得与全局重叠」的门禁：宽泛的重叠会淹没真正的冲突，判断仍要人看特异性与上下文。
+
+---
+
+## ADR-ARCH-018 趋势面板的展示语义迁到 utils（组件只负责画）
+
+**背景**：`src/components/TrendPanel.tsx` 1,443 行，除图表渲染外还带着一层纯展示语义：
+口径标签、桶/星期文案、预测叠加层，以及「这次为什么没有预测」的判据。它们不碰 React、
+不读 DOM，只依赖契约类型、文案与 `utils/forecast` 的统计结果。
+
+最直接的证据是 `src/utils/reportExport.test.ts` 里的
+`import { isCloudComparisonBaselineUnverified } from '../components/TrendPanel'`：
+一个 `utils` 层的纯判据，却要 import 整个图表组件（连带 ECharts）才能测。
+
+**决定**：把纯展示语义迁到 `src/utils/trendPresentation.ts`（245 行），TrendPanel 降到
+1,216 行。留在组件里的是 props 形状、`RANGE_COMPARISON_LABELS`、
+`formatAverageTokens`、KPI 单元格与图表配置——即「怎么画」。
+
+**踩到的一个边界**：第一次切分把 `TrendPanelProps`、`RANGE_COMPARISON_LABELS`、
+`formatAverageTokens` 一起带走了，编译立刻报它们在新位置无人使用——因为使用者是组件里的
+渲染代码。这说明切分边界应当按**调用方**而不是按行号：先问「谁在用」，再决定归谁。
+另外 `civilMonthDay` 在两个文件里都有调用方，因此导出共享，而不是复制第二份。
+
+**代价**：三个 TrendPanel 测试文件的 import 拆成「组件从 `./TrendPanel`、纯函数从
+`../utils/trendPresentation`」；`tests/frontend-contracts.test.mjs` 里那处 import 同步改指。

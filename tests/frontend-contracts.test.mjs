@@ -9,7 +9,7 @@ import { validateCommitSubject } from '../scripts/check-commit-message.mjs';
 import { isFullGitSha } from '../scripts/check-docs.mjs';
 import { createVisibleStatsReconciler, subscribeThenReconcile } from '../src/utils/statsRefreshSubscription.ts';
 import { nextThemeMode, resolveEffectiveTheme } from '../src/hooks/useTheme.ts';
-import { isCloudComparisonBaselineUnverified } from '../src/components/TrendPanel.tsx';
+import { isCloudComparisonBaselineUnverified } from '../src/utils/trendPresentation.ts';
 import {
   cloudSyncDisabledReason,
   cloudSyncRecoveryCopy,
