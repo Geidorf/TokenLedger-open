@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { DetailFilters } from '../components/LogsTable';
+import type { DetailFilters } from '../types';
 import type { BehaviorAnalysisResponse, CustomDateRange, UsageDetailsEnvelope } from '../types';
 import type { SessionAnalysisRecord } from '../types/sessionAnalysis';
 import { isUnavailableEnvelope, normalizeStatsQuery } from '../utils/frontendContracts';

@@ -1,39 +1,10 @@
 import type { ReactNode } from 'react';
-import type { CustomDateRange, RangeKey, StatsData, Tab } from '../../types';
+import type { CustomDateRange, RangeKey, StatsData } from '../../types';
+import { usageSubLabel, type UsageSub } from '../../utils/usageNavigation';
 import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { rangeDisplayName } from '../../utils/rangeDisplay';
 import { usageConclusion } from './usageSummary';
 import './usage-page.css';
-import { t } from '../../i18n';
-
-export type UsageSub = 'overview' | 'requests' | 'sessions' | 'allowances' | 'reports';
-
-/**
- * 用量子页：概览 / 请求 / 会话，额度单列一页：
- * 原「记录」与一级入口「活动明细」合并为「请求」，原「行为分析」改名「会话」。
- * 逐请求的 Context 构成需要提示词数据，本机与云端都没有，暂不设入口。
- * 侧栏二级入口共用这份定义。
- */
-export const USAGE_SUB_OPTIONS: { id: UsageSub; label: string }[] = [
-  { id: 'overview', get label() { return t('usage.sub.overview'); } },
-  { id: 'requests', get label() { return t('usage.sub.requests'); } },
-  { id: 'sessions', get label() { return t('usage.sub.sessions'); } },
-  { id: 'allowances', get label() { return t('usage.sub.allowances'); } },
-  { id: 'reports', get label() { return t('usage.sub.reports'); } },
-];
-
-const USAGE_SUB_BY_TAB: Partial<Record<Tab, UsageSub>> = {
-  dashboard: 'overview',
-  logs: 'requests',
-  behavior: 'sessions',
-  allowances: 'allowances',
-  reports: 'reports',
-};
-
-/** 用量 Tab → 子页；非用量页返回 null。 */
-export function usageSubForTab(tab: Tab): UsageSub | null {
-  return USAGE_SUB_BY_TAB[tab] ?? null;
-}
 
 const percent = (value: number | null) => (value === null ? '不可得' : `${(value * 100).toFixed(1)}%`);
 
@@ -51,12 +22,6 @@ function Conclusion({ stats, range, customRange }: { stats: StatsData; range: Ra
       ；缓存复用率 <b>{percent(conclusion.cacheReuse)}</b>（缓存单列，不计入有效 Token）。
     </p>
   );
-}
-
-/** 顶栏面包屑与内容区可访问名称共用的子页名称（U-101）；非用量页返回 null。 */
-export function usageSubLabelForTab(tab: Tab): string | null {
-  const sub = usageSubForTab(tab);
-  return sub ? USAGE_SUB_OPTIONS.find((option) => option.id === sub)!.label : null;
 }
 
 export interface UsagePageProps {
@@ -79,7 +44,7 @@ export interface UsagePageProps {
  * 顶栏面包屑的子页部分对读屏隐藏，两处不重复朗读。
  */
 export function UsagePage({ sub, stats, range, customRange, toolbar, overview, requests, sessions, allowances, reports }: UsagePageProps) {
-  const label = USAGE_SUB_OPTIONS.find((option) => option.id === sub)!.label;
+  const label = usageSubLabel(sub);
   return (
     <div className="usage-page">
       <h1 id="usage-panel-title" className="usage-page-title">{label}</h1>

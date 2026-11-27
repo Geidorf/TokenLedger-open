@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Brain, Check, ChevronDown, Clock3, Copy, GripVertical, Image as ImageIcon, Layers, Minimize2, Plus, RotateCcw, Search, Sparkles, Trash2, UserRound } from 'lucide-react';
-import { BrandIcon, GroupIcon, Seg } from './prototypeKit';
+import { BrandIcon, GroupIcon, Seg } from '../components/kit';
 import {
   AFFINITY_LABEL,
   DECISION_LABEL,

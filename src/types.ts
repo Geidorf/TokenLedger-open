@@ -56,6 +56,36 @@ export interface CacheSavings {
   priceBasis: CacheSavingsPriceBasis;
 }
 
+/**
+ * 明细筛选：请求明细与行为分析下钻共用的一份筛选契约（契约 §2.5/§2.7）。
+ *
+ * 归属 `types.ts` 而不是某一个表格组件：它出现在 App 的状态、`useUsageDetails` 的入参、
+ * 行为分析会话下钻与明细表之间，放在组件里会让 hook 反向依赖 UI。
+ */
+export interface DetailFilters {
+  tools: string[];
+  models: string[];
+  machines: string[];
+  search: string;
+  /** 只看这些供应商账号的网关行（契约 §2.7），仅本机；从概览热力图选中账号点日期时设置。 */
+  providers?: string[];
+}
+
+/** 明细筛选的规范空值：清空筛选、首次加载与测试都只认这一份。 */
+export const EMPTY_DETAIL_FILTERS: DetailFilters = { tools: [], models: [], machines: [], search: '' };
+
+/** 从总览下钻来的单日复盘的展示文案（`dayDrillCopy` 产出，明细表消费）。 */
+export interface DayDrillCopy {
+  /** “9月12日”；不在今年时带年份。 */
+  day: string;
+  /** 来源页，如“总览”。 */
+  origin: string;
+  /** 按钮文字，如“返回本月”。 */
+  returnLabel: string;
+  /** 按钮的完整可访问名称；以可见文字开头（WCAG 2.5.3）。 */
+  returnAriaLabel: string;
+}
+
 export interface ToolStat {
   name: string;
   input: number;

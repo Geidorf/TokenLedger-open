@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { DetailFilters } from '../components/LogsTable';
+import type { DetailFilters } from '../types';
 import {
   beginRequest,
   filtersForEntityDrilldown,

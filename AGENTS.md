@@ -55,6 +55,7 @@ TokenLedger 是跨平台 AI Token 消耗账本：桌面端负责本地扫描、�
 ```bash
 npm run check:docs
 npm run check
+npm run check:architecture
 npm run typecheck
 npx vite build
 cargo test --manifest-path src-tauri/Cargo.toml
@@ -73,6 +74,7 @@ git diff --check
 
 - 桌面开发：`npm run dev`
 - 协作文档门禁：`npm run check:docs`（纯 Node 只读，无工具链依赖，改任何文档后都该跑）
+- 架构分层门禁：`npm run check:architecture`（判据跨层反向依赖、原型泄漏、开发 mock 泄漏与依赖环；改 `src/**` 后必须跑）
 - 中文提交主题批量检查：`npm run check:commits`
 - 可重复全量门禁：`npm run check`（完成后会验证已跟踪文件未变化）
 - 前端类型检查：`npm run typecheck`

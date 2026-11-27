@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
 import type { StatsData } from '../../types';
 import { isEstimatedLogItem } from '../../types';
-import { UsagePage, usageSubForTab, usageSubLabelForTab, type UsageSub } from './UsagePage';
+import { UsagePage } from './UsagePage';
+import { usageSubForTab, usageSubLabelForTab, type UsageSub } from '../../utils/usageNavigation';
 import { summaryCacheReuse } from '../../types';
 import { recordSourceLabel } from './usageSummary';
 

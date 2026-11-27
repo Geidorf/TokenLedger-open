@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Boxes, RefreshCw, Search } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
-import { GroupIcon, Seg } from '../../prototypes/prototypeKit';
+import { GroupIcon, Seg } from '../../components/kit';
 import { formatTokens } from '../../utils/format';
 import { errorText, gatewayStatus, listProviders, listRoutingGroups, recentRequests, recentRouteDecisions, revealLocalToken } from './api';
 import { codeSample, DEFAULT_BASE_URL, effectiveTokens, modelOptions, shortTime, traceHeadline, type ModelOption, type SampleApi, type SampleLang } from './helpers';

@@ -2,9 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocus } from './useModalFocus';
 import { Check, Copy, X } from 'lucide-react';
-import '../../prototypes/model-workspace-prototype.css';
+import '../../styles/model-workspace.css';
 import './gateway.css';
-import { BrandIcon } from '../../prototypes/prototypeKit';
+import { BrandIcon } from '../../components/kit';
 import { presetFor } from './presets';
 import { t, useLang } from '../../i18n';
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_STROKE_WIDTH } from '../components/brand/tokenLedgerGeometry';
+import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_STROKE_WIDTH } from '../assets/brand/tokenLedgerGeometry';
 import type { StatsData } from '../types';
 import {
   SHARE_BACKGROUND_ASSETS,

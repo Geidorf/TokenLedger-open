@@ -170,6 +170,9 @@ const checks = [
   // 一条都跑不到，所以它必须比任何编译型检查更早给出可读的失败原因。
   ['tracked path length', npm, ['run', 'check:paths']],
   ['tracked path length tests', npm, ['run', 'test:paths']],
+  // 架构分层：反向依赖与依赖环不会让任何测试变红，只会让下一批改动越来越难；判据见脚本头。
+  ['architecture layering', npm, ['run', 'check:architecture']],
+  ['architecture layering tests', npm, ['run', 'test:architecture']],
   // JEID-38：run 挂死 1h43m 以前只能靠人工发现。run 健康探针的契约（状态判定、
   // 退出码、缺 CLI 退化为 unknown）必须在门禁里跑，否则它自己也会成为盲区。
   ['run health probe tests', npm, ['run', 'test:run-health']],

@@ -2,7 +2,7 @@ import { emit } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronRight, KeyRound, Plug, Plus, Search, Wallet } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
-import { BrandIcon } from '../../prototypes/prototypeKit';
+import { BrandIcon } from '../../components/kit';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import type { ToastType } from '../../types';
 import { deleteProvider, errorText, listProviders, setProviderKey, upsertProvider } from './api';

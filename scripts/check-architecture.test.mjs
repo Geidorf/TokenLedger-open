@@ -1,0 +1,156 @@
+// 架构分层门禁的判据测试。
+//
+// 门禁本身最容易腐烂的方式是「规则其实没生效，但脚本一直打印通过」。这里用构造出来的
+// 小仓库把每条判据钉住：跨层反向依赖、原型泄漏、开发 mock 泄漏、依赖环、注释误报、
+// 以及豁免表过期。
+//
+// 同时跑一遍真实仓库：真实代码必须满足这些判据，否则本文件也红。
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import {
+  buildGraph,
+  collectSourceFiles,
+  evaluateArchitecture,
+  findCycles,
+  findDevMockLeaks,
+  findLayerViolations,
+  findPrototypeLeaks,
+  layerOf,
+  resolveLocalImports,
+  stripComments,
+} from './check-architecture.mjs';
+
+/** 在临时目录里搭一个最小仓库，返回根目录与用于建图的文件清单。 */
+function fixture(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-gate-'));
+  for (const [relative, source] of Object.entries(files)) {
+    const full = path.join(root, relative);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, source);
+  }
+  return root;
+}
+
+function graphOf(root) {
+  return buildGraph(root, collectSourceFiles(root));
+}
+
+test('注释里的 import 文本不算依赖', () => {
+  const root = fixture({
+    'src/utils/a.ts': `// 曾经 import { X } from './b'，现在不用了\n/* from './b' */\nexport const a = 1;\n`,
+    'src/utils/b.ts': 'export const b = 1;\n',
+  });
+  assert.deepEqual([...resolveLocalImports(path.join(root, 'src/utils/a.ts'), fs.readFileSync(path.join(root, 'src/utils/a.ts'), 'utf8'))], []);
+  assert.equal(stripComments("/**\n * from './b'\n */\nconst x = 1;").includes("'./b'"), false);
+});
+
+test('层归属按目录判定，types.ts 与 types/ 都是契约层', () => {
+  assert.equal(layerOf('src/types.ts'), 'contract');
+  assert.equal(layerOf('src/types/sessionAnalysis.ts'), 'contract');
+  assert.equal(layerOf('src/utils/format.ts'), 'utils');
+  assert.equal(layerOf('src/hooks/useStats.ts'), 'hooks');
+  assert.equal(layerOf('src/components/DashboardTab.tsx'), 'ui');
+  assert.equal(layerOf('src/features/gateway/ui.tsx'), 'ui');
+  assert.equal(layerOf('src/prototypes/UsagePrototype.tsx'), 'prototypes');
+  assert.equal(layerOf('src/i18n/zh.ts'), 'i18n');
+  assert.equal(layerOf('src/App.tsx'), 'shell');
+  assert.equal(layerOf('src/main.tsx'), 'shell');
+  assert.equal(layerOf('src/echartsRuntime.ts'), 'infra');
+  assert.equal(layerOf('src/devMockTauri.ts'), 'dev-mock');
+});
+
+test('utils 反向依赖 component 或 hook 必须报出来', () => {
+  const root = fixture({
+    'src/utils/report.ts': `import type { Rule } from '../hooks/useRule';\nimport { label } from '../components/Label';\nexport type X = Rule;\n`,
+    'src/hooks/useRule.ts': 'export interface Rule { id: string }\n',
+    'src/components/Label.tsx': "export const label = () => 'x';\n",
+  });
+  const violations = findLayerViolations(root, graphOf(root));
+  assert.deepEqual(
+    violations.map((violation) => `${violation.from} -> ${violation.to}`).sort(),
+    ['src/utils/report.ts -> src/components/Label.tsx', 'src/utils/report.ts -> src/hooks/useRule.ts'],
+  );
+});
+
+test('契约层与 i18n 不得反向依赖实现层', () => {
+  const root = fixture({
+    'src/types.ts': `import { helper } from './utils/helper';\nexport interface T { a: number }\n`,
+    'src/utils/helper.ts': 'export const helper = 1;\n',
+    'src/i18n/index.ts': `import { format } from '../utils/format';\nexport const t = (key: string) => key;\n`,
+    'src/utils/format.ts': 'export const format = (value: string) => value;\n',
+  });
+  const signatures = findLayerViolations(root, graphOf(root)).map((violation) => `${violation.from} -> ${violation.to}`);
+  assert.ok(signatures.includes('src/types.ts -> src/utils/helper.ts'));
+  assert.ok(signatures.includes('src/i18n/index.ts -> src/utils/format.ts'));
+});
+
+test('生产代码依赖 src/prototypes 必须报出来，App.tsx 的懒加载路由例外', () => {
+  const root = fixture({
+    'src/features/gateway/Page.tsx': `import { Seg } from '../../prototypes/prototypeKit';\nexport const Page = () => Seg;\n`,
+    'src/App.tsx': `const Usage = lazy(() => import('./prototypes/UsagePrototype'));\nexport default Usage;\n`,
+    'src/prototypes/prototypeKit.tsx': 'export const Seg = () => null;\n',
+    'src/prototypes/UsagePrototype.tsx': 'export const Usage = () => null;\n',
+  });
+  const leaks = findPrototypeLeaks(root, graphOf(root));
+  assert.deepEqual(leaks.map((leak) => `${leak.from} -> ${leak.to}`), [
+    'src/features/gateway/Page.tsx -> src/prototypes/prototypeKit.tsx',
+  ]);
+});
+
+test('开发 mock 只能被 main.tsx 加载', () => {
+  const root = fixture({
+    'src/main.tsx': `const mock = () => import('./devMockTauri');\nexport default mock;\n`,
+    'src/components/Widget.tsx': `import { install } from '../devMockTauri';\nexport const Widget = install;\n`,
+    'src/devMockTauri.ts': 'export const install = () => undefined;\n',
+  });
+  const leaks = findDevMockLeaks(root, graphOf(root));
+  assert.deepEqual(leaks.map((leak) => `${leak.from} -> ${leak.to}`), [
+    'src/components/Widget.tsx -> src/devMockTauri.ts',
+  ]);
+});
+
+test('互相 import 的两个模块构成依赖环', () => {
+  const root = fixture({
+    'src/components/A.ts': `import { b } from './B';\nexport const a = b;\n`,
+    'src/components/B.ts': `import { a } from './A';\nexport const b = a;\n`,
+  });
+  const cycles = findCycles(root, graphOf(root));
+  assert.equal(cycles.length, 1);
+  assert.deepEqual(cycles[0], ['src/components/A.ts', 'src/components/B.ts']);
+});
+
+test('合理方向（UI 依赖 hooks/utils/i18n、hooks 依赖 utils）不报违规', () => {
+  const root = fixture({
+    'src/components/Panel.tsx': `import { useStats } from '../hooks/useStats';\nimport { format } from '../utils/format';\nimport { t } from '../i18n';\nexport const Panel = [useStats, format, t];\n`,
+    'src/hooks/useStats.ts': `import { format } from '../utils/format';\nexport const useStats = () => format('x');\n`,
+    'src/utils/format.ts': `import { t } from '../i18n';\nexport const format = (value: string) => t(value);\n`,
+    'src/i18n/index.ts': 'export const t = (key: string) => key;\n',
+  });
+  const result = evaluateArchitecture(root, graphOf(root));
+  assert.deepEqual(result.violations, []);
+  assert.deepEqual(result.staleExemptions, []);
+});
+
+test('登记的豁免必须失效即报，避免白名单腐烂', () => {
+  const root = fixture({
+    'src/utils/a.ts': `import { b } from '../components/B';\nexport const a = b;\n`,
+    'src/components/B.ts': 'export const b = 1;\n',
+  });
+  const result = evaluateArchitecture(root, graphOf(root), [
+    { signature: 'src/utils/a.ts -> src/components/B.ts', owner: '测试', reason: '夹具' },
+    { signature: 'src/utils/gone.ts -> src/components/B.ts', owner: '测试', reason: '夹具' },
+  ]);
+  assert.deepEqual(result.violations, []);
+  assert.deepEqual(result.staleExemptions.map((entry) => entry.signature), ['src/utils/gone.ts -> src/components/B.ts']);
+});
+
+test('真实仓库满足全部门禁判据', () => {
+  const result = evaluateArchitecture();
+  assert.deepEqual(result.violations, []);
+  assert.deepEqual(result.staleExemptions, []);
+});

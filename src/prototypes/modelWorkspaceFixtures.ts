@@ -1,4 +1,4 @@
-import type { BrandIconId } from './prototypeKit';
+import type { BrandIconId } from '../components/kit';
 
 export type ProviderHealth = 'ok' | 'auth' | 'untested' | 'proxied';
 export type WireApi = 'responses' | 'chat' | 'anthropic';

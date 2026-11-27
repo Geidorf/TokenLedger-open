@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowDownToLine, ChevronDown, Info, RefreshCw, Search } from 'lucide-react';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
-import { BrandIcon, CHART_COLORS, HourHeatmap, RankList, Seg, StackedBars } from './prototypeKit';
+import { BrandIcon, CHART_COLORS, HourHeatmap, RankList, Seg, StackedBars } from '../components/kit';
 import {
   FUNCTION_CALLS,
   HOUR_GRID,

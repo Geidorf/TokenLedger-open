@@ -32,10 +32,10 @@ import {
   type PrototypeAgent,
   type PrototypeProvider,
 } from './modelWorkspaceFixtures';
-import { BrandIcon, GroupIcon } from './prototypeKit';
+import { BrandIcon, GroupIcon } from '../components/kit';
 import { UsageView, type UsageSub } from './UsagePrototype';
 import { GatewayView, RoutingView } from './GatewayRoutingPrototype';
-import './model-workspace-prototype.css';
+import '../styles/model-workspace.css';
 
 type Page = 'usage' | 'agents' | 'providers' | 'gateway' | 'routing';
 type Preset = PresetGroup['presets'][number];

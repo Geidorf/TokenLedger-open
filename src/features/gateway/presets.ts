@@ -1,4 +1,4 @@
-import type { BrandIconId } from '../../prototypes/prototypeKit';
+import type { BrandIconId } from '../../components/kit';
 import type { WireApi } from './types';
 import { t } from '../../i18n';
 

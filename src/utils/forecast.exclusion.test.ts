@@ -188,7 +188,9 @@ describe('import 图守卫本身', () => {
     expect(SOURCES[QUOTA_PACE].length).toBeGreaterThan(1_000);
     expect(reachableFrom(SOURCES, '/src/utils/reportExport.ts').parents.has('/src/utils/insightRules.ts')).toBe(true);
     expect(reachableFrom(SOURCES, '/src/components/ShareCardModal.tsx').parents.has('/src/utils/shareSummary.ts')).toBe(true);
-    expect(reachableFrom(SOURCES, '/src/components/WidgetView.tsx').parents.has('/src/components/QuotaPanel.tsx')).toBe(true);
+    // 挂件读额度的纯语义在 `src/utils/quotaDisplay.ts`（原先长在 QuotaPanel 里，
+    // 拆分后挂件的父节点就是它）。这条断言只用来证明真实 import 图非空且能解析。
+    expect(reachableFrom(SOURCES, '/src/components/WidgetView.tsx').parents.has('/src/utils/quotaDisplay.ts')).toBe(true);
     expect(reachableFrom(SOURCES, FORECAST).parents.has('/src/utils/insightRules.ts')).toBe(true);
   });
 });

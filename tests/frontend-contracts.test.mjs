@@ -44,7 +44,7 @@ import {
   quotaProviderHasRenderableWindows,
   quotaWindowDisplayLabel,
   selectCompanyQuotaWindows,
-} from '../src/components/QuotaPanel.tsx';
+} from '../src/utils/quotaDisplay.ts';
 import { providerDisplayName } from '../src/utils/quotaOverview.ts';
 import { orphanedCustomQuotaProviders } from '../src/components/settings/QuotaSection.tsx';
 import {
@@ -122,6 +122,18 @@ function readSource(target) {
 }
 
 // 订阅额度设置页的文案在 zh.ts 里；只查文字是否还在时，把两份源码拼在一起读。
+/**
+ * 额度面板的「一个校验路径」现在跨两个文件：纯语义在 `src/utils/quotaDisplay.ts`，
+ * 渲染在 `src/components/QuotaPanel.tsx`。断言要跨两者读取，才既能守住语义不回流组件，
+ * 也不会因为拆分而误报「实现消失」。
+ */
+function readQuotaPanelWithDisplay() {
+  return [
+    readSource(path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx')),
+    readSource(path.join(process.cwd(), 'src', 'utils', 'quotaDisplay.ts')),
+  ].join('\n');
+}
+
 function readQuotaSectionWithCopy() {
   return [
     readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx')),
@@ -2932,8 +2944,7 @@ test('quota actions use explicit settings and command allowlists and reject arbi
 });
 
 test('quota cards keep one shared validation path and do not invent percentage progress for balances', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const source = readQuotaPanelWithDisplay();
   const state = source.slice(source.indexOf('function quotaWindowState'), source.indexOf('interface QuotaDisplayGroup'));
   assert.match(state, /validateQuotaWindowValues\(window\)/);
   assert.match(state, /validateQuotaWindowTimeline\(window\)/);
@@ -2969,8 +2980,7 @@ test('quota dashboard is a continuous provider list without legacy hero, rings, 
 });
 
 test('quota providers without displayable windows move into a compact pending group', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const source = readQuotaPanelWithDisplay();
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const baseWindow = {
     providerId: 'openai-codex-local',
@@ -3037,8 +3047,7 @@ test('quota providers without displayable windows move into a compact pending gr
 });
 
 test('quota dashboard keeps normal windows compact while preserving exceptional freshness details', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const source = readQuotaPanelWithDisplay();
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(source, /effectiveStatus !== 'ok'/);
   assert.match(source, /className="sr-only">\{t\('quota\.fresh', \{ observed: formatObserved\(window\.observedAt\) \}\)\}/);
@@ -3121,8 +3130,7 @@ test('all quota sources retain the shared two-column grid without legacy company
 });
 
 test('company quota providers keep their daily/monthly filter while using the shared card path', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const source = readQuotaPanelWithDisplay();
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.equal(isCompanyQuotaProvider('company-openapi-0123456789abcdef01234567'), true);
   assert.equal(isCompanyQuotaProvider('openai-codex-local'), false);
@@ -3237,8 +3245,7 @@ test('quota presentation localizes known provider and window machine labels with
 });
 
 test('quota snapshots become stale in an open window and refresh on a bounded cadence', () => {
-  const panel = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const panel = readQuotaPanelWithDisplay();
   const app = [
     readSource(path.join(process.cwd(), 'src', 'App.tsx')),
     readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts')),
@@ -4349,8 +4356,7 @@ test('Android ambient prototype is a control-free wake-locked data canvas', () =
 });
 
 test('quota backend reason codes have localized user-facing copy', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const source = readQuotaPanelWithDisplay();
   for (const reason of [
     'local_authorization_required',
     'claude_local_authorization_required',
@@ -4409,7 +4415,10 @@ test('Claude enhanced quota prefers the bounded in-process PTY and keeps CodexBa
   assert.match(backend, /claude_fallback_cli_envelope\(app_data_dir, fetched_at\)/);
   assert.doesNotMatch(backend, /api\/oauth\/usage|Claude Code-credentials/);
   // U-107：实验来源收进「高级」，默认不参与；边界说明仍写明不碰凭据。
-  assert.match(settings, /FALLBACK_CLI_NAME = 'CodexBar'/);
+  assert.match(
+    readSource(path.join(process.cwd(), 'src', 'utils', 'quotaDisplay.ts')),
+    /FALLBACK_CLI_NAME = 'CodexBar'/,
+  );
   assert.match(settings, /实验来源：内置 \/usage 与 \{cli\}/);
   assert.match(settings, /不读钥匙串、Cookie 或 OAuth Token/);
 });

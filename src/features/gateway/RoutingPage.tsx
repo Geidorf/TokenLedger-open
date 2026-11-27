@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Plus, Split, Trash2 } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
-import { GroupIcon } from '../../prototypes/prototypeKit';
+import { GroupIcon } from '../../components/kit';
 import type { ToastType } from '../../types';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteRoutingGroup, errorText, listProviders, listRoutingGroups, recentRouteDecisions, routingCooldowns, upsertRoutingGroup } from './api';

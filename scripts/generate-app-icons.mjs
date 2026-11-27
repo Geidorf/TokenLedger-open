@@ -267,7 +267,7 @@ export function expectedOutputs() {
     ...CORE_OUTPUTS.map(([, target]) => target),
     'src-tauri/icons/tray-template.png',
     'src/assets/brand/tokenledger-app-icon.png',
-    'src/components/brand/tokenLedgerGeometry.ts',
+    'src/assets/brand/tokenLedgerGeometry.ts',
     'public/tokenledger-icon.svg',
     'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/TokenLedgerBrand.kt',
     'apps/android/app/src/main/res/values/icon_colors.xml',
@@ -354,7 +354,7 @@ function buildStage(root, tauriCli, stage) {
     copyStage(stage, join(androidRound, `${size}x${size}.png`), `apps/android/app/src/main/res/mipmap-${density}/ic_launcher_round.png`);
   }
 
-  writeStage(stage, 'src/components/brand/tokenLedgerGeometry.ts', typescriptGeometry(mark));
+  writeStage(stage, 'src/assets/brand/tokenLedgerGeometry.ts', typescriptGeometry(mark));
   writeStage(stage, 'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/TokenLedgerBrand.kt', kotlinGeometry(mark));
   writeStage(stage, 'public/tokenledger-icon.svg', faviconSvg(mark));
   writeStage(stage, 'apps/android/app/src/main/res/values/icon_colors.xml', iconColors());

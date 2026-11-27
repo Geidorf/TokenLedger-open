@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { DetailFilters } from '../components/LogsTable';
 import {
   beginRequest,
   hasCloudCapability,
@@ -11,19 +10,20 @@ import {
   queryEchoMatches,
 } from '../utils/frontendContracts';
 import { compareUnsignedUtf8, trimAsciiQueryEdges } from '../utils/contracts/statsQuery';
+export { EMPTY_DETAIL_FILTERS };
 import { collectAllDetails, REQUESTS_CSV_MAX_ROWS, requestsToCsv } from '../utils/requestsCsv';
 import {
   CustomDateRange,
   DataScope,
+  EMPTY_DETAIL_FILTERS,
   RangeKey,
   StatsData,
+  type DetailFilters,
   UsageDetailsEnvelope,
   UsageDetailsQuery,
   UsageDetailsResponse,
 } from '../types';
 import { getLang, localized, t } from '../i18n';
-
-export const EMPTY_DETAIL_FILTERS: DetailFilters = { tools: [], models: [], machines: [], search: '' };
 
 /** 与后端相同的规范形：去掉首尾空白与空值，去重并排序。 */
 export function canonicalProviders(values: readonly string[] | undefined): string[] {

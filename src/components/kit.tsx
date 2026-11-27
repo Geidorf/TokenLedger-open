@@ -1,8 +1,15 @@
+// 共享 UI 基础件：品牌图标、分组图标、分段选择、条形/排行/热力图。
+//
+// 生产页（网关四页）与 `src/prototypes/` 里的设计验证页共用这一份。它原先放在
+// `src/prototypes/prototypeKit.tsx`，于是生产代码一边依赖「原型目录」一边被架构门禁判为
+// 跨层依赖；现在归属 `src/components/`，方向变成 原型 → 组件，与其它生产页一致。
+// 品牌图标资产在 `src/assets/brand/icons/`。
+
 import type { ReactNode } from 'react';
 import { Route } from 'lucide-react';
 import { formatTokens } from '../utils/format';
 
-const ICONS = import.meta.glob('./brand-icons/*.svg', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+const ICONS = import.meta.glob('../assets/brand/icons/*.svg', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 
 export type BrandIconId =
   | 'openai' | 'claude-color' | 'anthropic' | 'deepseek-color' | 'openrouter' | 'moonshot' | 'kimi' | 'ollama'

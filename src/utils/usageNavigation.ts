@@ -1,8 +1,53 @@
-import type { UsageSub } from '../components/usage/UsagePage';
 import type { Tab } from '../types';
+import { t } from '../i18n';
+
+/**
+ * 「用量」子页的身份与去向唯一表。
+ *
+ * 顺序即侧栏二级入口与页内顺序；`USAGE_SUB_TABS` 是子页 → Tab 的正向映射，
+ * `usageSubForTab` 是同一个表的反查。两处都从这一张表派生，避免左右各写一份而漂移。
+ * 概览 / 请求 / 会话、额度单列一页：原「记录」与一级入口「活动明细」合并为「请求」，
+ * 原「行为分析」改名「会话」（U-100）。
+ */
+export type UsageSub = 'overview' | 'requests' | 'sessions' | 'allowances' | 'reports';
 
 /** 用量页子页与侧栏二级入口共用的 子页 → Tab 映射。 */
-export const USAGE_SUB_TABS: Record<UsageSub, Tab> = { overview: 'dashboard', requests: 'logs', sessions: 'behavior', allowances: 'allowances', reports: 'reports' };
+export const USAGE_SUB_TABS: Record<UsageSub, Tab> = {
+  overview: 'dashboard',
+  requests: 'logs',
+  sessions: 'behavior',
+  allowances: 'allowances',
+  reports: 'reports',
+};
+
+/** 用量子页清单：侧栏二级入口与标题共用，标签按界面语言惰性取值。 */
+export const USAGE_SUB_OPTIONS: { id: UsageSub; label: string }[] = [
+  { id: 'overview', get label() { return t('usage.sub.overview'); } },
+  { id: 'requests', get label() { return t('usage.sub.requests'); } },
+  { id: 'sessions', get label() { return t('usage.sub.sessions'); } },
+  { id: 'allowances', get label() { return t('usage.sub.allowances'); } },
+  { id: 'reports', get label() { return t('usage.sub.reports'); } },
+];
+
+const USAGE_SUB_BY_TAB = new Map<Tab, UsageSub>(
+  (Object.keys(USAGE_SUB_TABS) as UsageSub[]).map((sub) => [USAGE_SUB_TABS[sub], sub]),
+);
+
+/** 用量 Tab → 子页；非用量页返回 null。 */
+export function usageSubForTab(tab: Tab): UsageSub | null {
+  return USAGE_SUB_BY_TAB.get(tab) ?? null;
+}
+
+/** 顶栏面包屑与内容区可访问名称共用的子页名称（U-101）；非用量页返回 null。 */
+export function usageSubLabelForTab(tab: Tab): string | null {
+  const sub = usageSubForTab(tab);
+  return sub ? usageSubLabel(sub) : null;
+}
+
+/** 子页的可读名称；未知子页原样返回 id。 */
+export function usageSubLabel(sub: UsageSub): string {
+  return USAGE_SUB_OPTIONS.find((option) => option.id === sub)?.label ?? sub;
+}
 
 /**
  * 「用量」子页可直达的 hash 锚点。合并前的地址必须继续可用：

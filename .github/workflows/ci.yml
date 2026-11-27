@@ -88,12 +88,15 @@ jobs:
 
       # ESLint（react-hooks/exhaustive-deps=error）、vitest 与路径长度检查此前只在
       # 本地 `npm run check` 里跑：T10.60 那类回归的机器防线在 PR 主路径上并不存在。
-      - name: Verify versions, paths, lint, types, contracts, unit tests and production bundle
+      # 架构分层同理由本地门禁搬到 PR 主路径：反向依赖与依赖环不会让任何测试变红。
+      - name: Verify versions, paths, layering, lint, types, contracts, unit tests and production bundle
         run: |
           npm run version:check
           npm run icons:check
           npm run test:icons
           npm run check:paths
+          npm run check:architecture
+          npm run test:architecture
           npm run typecheck
           npm run lint
           npm run test:frontend

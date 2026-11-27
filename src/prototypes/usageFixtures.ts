@@ -1,4 +1,4 @@
-import type { BrandIconId } from './prototypeKit';
+import type { BrandIconId } from '../components/kit';
 
 export type UsageRange = 'today' | 'week' | 'month' | 'last30';
 export type UsageDimension = 'model' | 'tool' | 'project';

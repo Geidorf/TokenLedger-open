@@ -1,8 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, Undo2, X } from 'lucide-react';
 import { EmptyState } from './EmptyState';
-import type { DayDrillCopy } from '../hooks/useDayDrill';
-import type { CustomDateRange, DataScope, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
+import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
 import { colorForTool, isEstimatedLogItem, toolColorMap } from '../types';
 import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
@@ -24,15 +23,6 @@ type SessionCopyState = {
   id: string;
   status: 'copying' | 'copied' | 'failed';
 };
-
-export interface DetailFilters {
-  tools: string[];
-  models: string[];
-  machines: string[];
-  search: string;
-  /** 只看这些供应商账号的网关行（契约 §2.7），仅本机；从概览热力图选中账号点日期时设置。 */
-  providers?: string[];
-}
 
 interface LogsTableProps {
   details: UsageDetailsResponse | null;

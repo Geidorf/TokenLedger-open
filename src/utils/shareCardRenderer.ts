@@ -1,7 +1,7 @@
 import type { DataScope, RangeKey, StatsData } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens } from './format';
 import { buildShareSummary, type ShareLayoutKey, type ShareSummary } from './shareSummary';
-import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_SIZE, TOKEN_LEDGER_STROKE_WIDTH } from '../components/brand/tokenLedgerGeometry';
+import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_SIZE, TOKEN_LEDGER_STROKE_WIDTH } from '../assets/brand/tokenLedgerGeometry';
 
 const liquidArchiveBackgroundUrl = new URL('../assets/share-backgrounds/liquid-archive.png', import.meta.url).href;
 export const SHARE_METRIC_ICON_ASSETS = [

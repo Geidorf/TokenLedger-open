@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react';
-import type { BrandIconId } from '../../prototypes/prototypeKit';
+import type { BrandIconId } from '../kit';
 
 let RAW_BRAND_SVGS: Record<string, string> = {};
 try {
-  RAW_BRAND_SVGS = import.meta.glob('../../prototypes/brand-icons/*.svg', {
+  RAW_BRAND_SVGS = import.meta.glob('../../assets/brand/icons/*.svg', {
     eager: true,
     query: '?raw',
     import: 'default',
@@ -106,7 +106,7 @@ export interface BrandIconProps {
 export function BrandIcon({ name, color, size = 18, className = '' }: BrandIconProps) {
   const iconKey = resolveBrandIconKey(name);
   const svg = iconKey
-    ? CUSTOM_BRAND_SVGS[iconKey] ?? RAW_BRAND_SVGS[`../../prototypes/brand-icons/${iconKey}.svg`]
+    ? CUSTOM_BRAND_SVGS[iconKey] ?? RAW_BRAND_SVGS[`../../assets/brand/icons/${iconKey}.svg`]
     : undefined;
   const style: CSSProperties = {
     width: size,

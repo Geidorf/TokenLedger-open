@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { DetailFilters } from '../components/LogsTable';
-import type { CustomDateRange, DataScope, RangeKey, Tab } from '../types';
+import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, RangeKey, Tab } from '../types';
 import { isoCalendarDayValue } from '../utils/frontendContracts';
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
 import { EMPTY_DETAIL_FILTERS } from './useUsageDetails';
@@ -97,17 +96,6 @@ const ORIGIN_TAB_LABELS: Record<Tab, string> = {
   gatewaylog: '请求日志',
   routing: '路由',
 };
-
-export interface DayDrillCopy {
-  /** “9月12日”；不在今年时带年份。 */
-  day: string;
-  /** 来源页，如“总览”。 */
-  origin: string;
-  /** 按钮文字，如“返回本月”。 */
-  returnLabel: string;
-  /** 按钮的完整可访问名称；以可见文字开头（WCAG 2.5.3）。 */
-  returnAriaLabel: string;
-}
 
 function drillDayLabel(date: string, now: Date): string {
   const [year, month, day] = date.split('-').map(Number);

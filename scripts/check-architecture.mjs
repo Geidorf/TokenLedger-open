@@ -1,0 +1,288 @@
+#!/usr/bin/env node
+// 架构分层门禁：把「谁可以依赖谁」从口头约定变成机器校验。
+//
+// 背景：2026-10 的架构降熵复盘发现三类真实退化，它们都不是 bug，因此没有任何测试会红：
+//   1. `utils/periodReport.ts` 为了拿预算规则类型反向 import `hooks/useBudget.ts`，
+//      纯函数模块因此拖上了 React 侧文件；
+//   2. `QuotaPanel.tsx` 与 `settings/QuotaSection.tsx` 互相 import 常量，形成组件环；
+//   3. 生产页 `features/gateway/*` 依赖 `prototypes/prototypeKit.tsx`，
+//      「原型目录」成了生产设计系统的实际所有者。
+// 同类退化每修一次都会在别处重新长出来，所以判据必须机器化。
+//
+// 本门禁只看 ES 模块的静态 import 关系（含 `import type` 与动态 `import()`），
+// 不看运行时行为。注释不参与判定——本仓库的注释里大量引用路径与 import 语句原文。
+//
+// 用法：
+//   node scripts/check-architecture.mjs            校验，失败退出码 1
+//   node scripts/check-architecture.mjs --json     以 JSON 输出全部问题
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * 分层。依赖只允许从「上层」指向「下层」，同层之间允许互相依赖（UI 是一个宽带）。
+ *
+ * shell       src/App.tsx 与 src/main.tsx：应用装配，可以依赖任何层
+ * prototypes  设计验证页，允许依赖 UI 与 utils，但生产代码不得依赖它
+ * components / features  两个 UI 层：组件库与具体业务页面，互有依赖，视为同层
+ * hooks       React 状态与副作用
+ * utils       纯逻辑与契约解析
+ * contract    src/types.ts 与 src/types/**：跨端数据契约
+ * i18n        文案表，不允许依赖除自身以外的任何层
+ * infra       src 根下的叶子基础设施（图表运行时等），任何层都可以依赖它
+ * dev-mock    开发期 Tauri mock，只在 main.tsx 的 DEV 分支加载
+ */
+export const LAYER_ORDER = ['shell', 'prototypes', 'ui', 'hooks', 'utils', 'contract', 'i18n', 'infra', 'dev-mock'];
+
+/** 各层禁止依赖的层。表里没有的组合即允许。 */
+export const FORBIDDEN_EDGES = {
+  utils: ['ui', 'hooks', 'prototypes', 'shell', 'dev-mock'],
+  hooks: ['ui', 'prototypes', 'shell', 'dev-mock'],
+  contract: ['ui', 'hooks', 'prototypes', 'shell', 'dev-mock', 'utils'],
+  i18n: ['utils', 'contract', 'hooks', 'ui', 'prototypes', 'shell', 'dev-mock'],
+  ui: ['shell', 'dev-mock'],
+  prototypes: ['shell', 'dev-mock'],
+  infra: ['ui', 'hooks', 'prototypes', 'shell', 'dev-mock'],
+};
+
+/**
+ * 已知豁免。每条都必须写明归属与理由，修完后连本行一起删除：门禁会在豁免项
+ * 「已不存在」或「已不再违反」时主动失败，避免豁免表腐烂成一张没人敢动的白名单。
+ */
+export const KNOWN_EXEMPTIONS = [];
+
+const SOURCE_EXTENSIONS = ['.ts', '.tsx'];
+
+/** 去掉块注释与整行注释：注释里出现的路径/import 原文不是依赖。 */
+export function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^[ \t]*\/\/.*$/gm, '');
+}
+
+const IMPORT_PATTERN = /(?:from\s+|import\(\s*)['"]([^'"]+)['"]/g;
+
+/** 解析一个文件的相对依赖，返回真实存在的目标文件绝对路径集合。 */
+export function resolveLocalImports(file, source, exists = fs.existsSync) {
+  const deps = new Set();
+  const cleaned = stripComments(source);
+  let match;
+  IMPORT_PATTERN.lastIndex = 0;
+  while ((match = IMPORT_PATTERN.exec(cleaned))) {
+    const request = match[1];
+    if (!request.startsWith('.')) continue;
+    const base = path.resolve(path.dirname(file), request);
+    const hit = [
+      ...SOURCE_EXTENSIONS.map((extension) => base + extension),
+      ...SOURCE_EXTENSIONS.map((extension) => path.join(base, 'index' + extension)),
+    ].find((candidate) => exists(candidate));
+    if (hit) deps.add(hit);
+  }
+  return deps;
+}
+
+export function isSourceFile(name) {
+  return SOURCE_EXTENSIONS.some((extension) => name.endsWith(extension))
+    && !/\.test\.(ts|tsx)$/.test(name)
+    && !/\.d\.ts$/.test(name);
+}
+
+/** 收集 src 下所有参与判定的源文件（不含测试与类型声明）。 */
+export function collectSourceFiles(root = ROOT, readdir = fs.readdirSync) {
+  const out = [];
+  const walk = (dir) => {
+    for (const entry of readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (isSourceFile(entry.name)) out.push(full);
+    }
+  };
+  walk(path.join(root, 'src'));
+  return out;
+}
+
+/** 仓库内相对路径，统一正斜杠。 */
+export function toRepoPath(root, file) {
+  return path.relative(root, file).split(path.sep).join('/');
+}
+
+/** 文件的层归属。 */
+export function layerOf(repoPath) {
+  if (!repoPath.startsWith('src/')) return null;
+  const parts = repoPath.split('/');
+  if (parts.length === 2) {
+    if (parts[1] === 'types.ts') return 'contract';
+    if (parts[1] === 'App.tsx' || parts[1] === 'main.tsx') return 'shell';
+    if (DEV_MOCK_PATTERN.test(repoPath)) return 'dev-mock';
+    return 'infra';
+  }
+  const top = parts[1];
+  if (top === 'types') return 'contract';
+  if (top === 'i18n') return 'i18n';
+  if (top === 'utils') return 'utils';
+  if (top === 'hooks') return 'hooks';
+  if (top === 'components' || top === 'features') return 'ui';
+  if (top === 'prototypes') return 'prototypes';
+  return null;
+}
+
+/** 建立 file → deps 的依赖图，并附上分层信息。 */
+export function buildGraph(root = ROOT, files = collectSourceFiles(root)) {
+  const graph = new Map();
+  for (const file of files) {
+    graph.set(file, resolveLocalImports(file, fs.readFileSync(file, 'utf8')));
+  }
+  return graph;
+}
+
+/**
+ * 分层违规：被判为「禁止的跨层依赖」的边。
+ */
+export function findLayerViolations(root, graph) {
+  const violations = [];
+  for (const [file, deps] of graph) {
+    const from = layerOf(toRepoPath(root, file));
+    if (!from) continue;
+    const forbidden = FORBIDDEN_EDGES[from] ?? [];
+    for (const dep of deps) {
+      const to = layerOf(toRepoPath(root, dep));
+      if (!to || to === from) continue;
+      if (!forbidden.includes(to)) continue;
+      violations.push({ from: toRepoPath(root, file), to: toRepoPath(root, dep), fromLayer: from, toLayer: to });
+    }
+  }
+  return violations;
+}
+
+/** 生产代码不得依赖设计验证页：只有 prototypes 内部与 App.tsx 的懒加载路由可以引用。 */
+export const PROTOTYPE_IMPORTERS_ALLOWED = new Set(['src/App.tsx']);
+
+export function findPrototypeLeaks(root, graph) {
+  const leaks = [];
+  for (const [file, deps] of graph) {
+    const from = toRepoPath(root, file);
+    if (layerOf(from) === 'prototypes') continue;
+    if (PROTOTYPE_IMPORTERS_ALLOWED.has(from)) continue;
+    for (const dep of deps) {
+      const to = toRepoPath(root, dep);
+      if (layerOf(to) !== 'prototypes') continue;
+      leaks.push({ from, to });
+    }
+  }
+  return leaks;
+}
+
+/**
+ * 开发 mock 只能在 DEV 且非 Tauri 环境加载，因此只允许 main.tsx 与 devMock 系列互相引用。
+ */
+export const DEV_MOCK_PATTERN = /(^|\/)devMock[A-Za-z0-9]*\.tsx?$/;
+
+export function findDevMockLeaks(root, graph) {
+  const leaks = [];
+  for (const [file, deps] of graph) {
+    const from = toRepoPath(root, file);
+    if (from === 'src/main.tsx' || DEV_MOCK_PATTERN.test(from)) continue;
+    for (const dep of deps) {
+      const to = toRepoPath(root, dep);
+      if (DEV_MOCK_PATTERN.test(to)) leaks.push({ from, to });
+    }
+  }
+  return leaks;
+}
+
+/** 依赖环：返回每个环的成员路径（升序去重，便于稳定比较）。 */
+export function findCycles(root, graph) {
+  const state = new Map();
+  const stack = [];
+  const cycles = new Map();
+  const visit = (file) => {
+    state.set(file, 'active');
+    stack.push(file);
+    for (const dep of graph.get(file) ?? []) {
+      const seen = state.get(dep);
+      if (seen === 'active') {
+        const members = stack.slice(stack.indexOf(dep)).map((member) => toRepoPath(root, member)).sort();
+        cycles.set(members.join(' -> '), members);
+      } else if (!seen) {
+        visit(dep);
+      }
+    }
+    stack.pop();
+    state.set(file, 'done');
+  };
+  for (const file of graph.keys()) if (!state.get(file)) visit(file);
+  return [...cycles.values()];
+}
+
+/**
+ * 汇总一次评估：违规 + 豁免使用情况。豁免项失效（问题已消失）也要报出来。
+ */
+export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exemptions = KNOWN_EXEMPTIONS) {
+  const layerViolations = findLayerViolations(root, graph);
+  const prototypeLeaks = findPrototypeLeaks(root, graph);
+  const devMockLeaks = findDevMockLeaks(root, graph);
+  const cycles = findCycles(root, graph);
+  const all = [
+    ...layerViolations.map((violation) => ({
+      kind: 'layer',
+      signature: `${violation.from} -> ${violation.to}`,
+      detail: `${violation.fromLayer} 不得依赖 ${violation.toLayer}`,
+    })),
+    ...prototypeLeaks.map((leak) => ({
+      kind: 'prototype-leak',
+      signature: `${leak.from} -> ${leak.to}`,
+      detail: '生产代码不得依赖 src/prototypes/**',
+    })),
+    ...devMockLeaks.map((leak) => ({
+      kind: 'dev-mock-leak',
+      signature: `${leak.from} -> ${leak.to}`,
+      detail: '开发 mock 只能在 main.tsx 的 DEV 分支加载',
+    })),
+    ...cycles.map((members) => ({
+      kind: 'cycle',
+      signature: members.join(' -> '),
+      detail: '模块依赖环',
+    })),
+  ];
+
+  const exempt = new Map(exemptions.map((entry) => [entry.signature, entry]));
+  const violations = all.filter((problem) => !exempt.has(problem.signature));
+  const usedExemptions = new Set(all.filter((problem) => exempt.has(problem.signature)).map((problem) => problem.signature));
+  const staleExemptions = exemptions.filter((entry) => !usedExemptions.has(entry.signature));
+  return { violations, staleExemptions, graph };
+}
+
+export function formatReport({ violations, staleExemptions }) {
+  const lines = [];
+  for (const problem of violations) {
+    lines.push(`  ✗ [${problem.kind}] ${problem.signature}`);
+    lines.push(`      ${problem.detail}`);
+  }
+  for (const entry of staleExemptions) {
+    lines.push(`  ✗ [过期豁免] ${entry.signature}`);
+    lines.push(`      ${entry.owner}：问题已消失或已不违规，请删除该豁免（${entry.reason}）`);
+  }
+  return lines.join('\n');
+}
+
+const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMainModule) {
+  const result = evaluateArchitecture();
+  const asJson = process.argv.includes('--json');
+  if (asJson) {
+    console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
+  } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
+    const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
+    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环。`);
+  } else {
+    console.error('架构分层门禁失败：');
+    console.error(formatReport(result));
+  }
+  process.exit(result.violations.length === 0 && result.staleExemptions.length === 0 ? 0 : 1);
+}
+
+export { ROOT, pathToFileURL };

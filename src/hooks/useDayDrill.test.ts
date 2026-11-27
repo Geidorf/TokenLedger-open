@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DetailFilters } from '../components/LogsTable';
+import type { DetailFilters } from '../types';
 import { installDevMockTauri } from '../devMockTauri';
 import type { CustomDateRange, DataScope, RangeKey, StatsData, Tab, UsageDetailsResponse } from '../types';
 import {

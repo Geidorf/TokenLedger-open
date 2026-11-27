@@ -5,7 +5,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { AppHeader } from './components/AppHeader';
 import { DashboardTab, dashboardQueryIdentity } from './components/DashboardTab';
 import { BehaviorAnalysisView } from './components/BehaviorAnalysisView';
-import { UsagePage, usageSubForTab } from './components/usage/UsagePage';
+import { UsagePage } from './components/usage/UsagePage';
+import { usageSubForTab } from './utils/usageNavigation';
 import { UsageAllowancesView } from './components/usage/UsageAllowancesView';
 import { UsageToolbar } from './components/usage/UsageToolbar';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
@@ -31,7 +32,7 @@ import {
   UsageDetailsResponse,
   isUsageTab,
 } from './types';
-import type { DetailFilters } from './components/LogsTable';
+import type { DetailFilters } from './types';
 import type { EntitySelection } from './hooks/useEntityDashboard';
 
 import { readPersistedCloudSetup, useCloud } from './hooks/useCloud';

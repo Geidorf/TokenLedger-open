@@ -1,5 +1,5 @@
 import type { SVGProps } from 'react';
-import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_SIZE, TOKEN_LEDGER_STROKE_WIDTH } from './tokenLedgerGeometry';
+import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_SIZE, TOKEN_LEDGER_STROKE_WIDTH } from '../../assets/brand/tokenLedgerGeometry';
 
 export function TokenLedgerIcon({ className = 'h-4 w-4', ...props }: SVGProps<SVGSVGElement>) {
   return (
