@@ -473,3 +473,17 @@ locality 反而更差。因此 601 断点里的 `.model-cost-name`、600 断点�
 
 **教训**：`--radius-md: 8px` 与打磨段写的 `10px` 相差 2px，肉眼在截图里未必分得出来，
 只有「量计算样式」这种断言才靠得住。迁移 CSS 的验证标准应当是浏览器实测，而不是读代码。
+
+### 补充：迁移后的全量重叠盘点（2026-10）
+
+把「组件侧样式文件」与「`app.css` 声明的全局样式表」按选择器 + 属性做重叠比对，当前 6 处：
+
+| 组件侧文件 | 选择器 | 重叠属性 | 判定 |
+|---|---|---|---|
+| `modelCostDistribution.css` | `.model-cost-meter-fill` | `animation` | 全局规则在 `motion.css` 的 `:is(…)` 里（特异性更高），实际由它赢；不冲突 |
+| `settings-navigation.css` | `.settings-directory-list > button:hover` | `background`、`color` | 全局那两条在 `@media` 内，与这里不是同一上下文 |
+| `workbuddyAnalytics.css` | `.behavior-summary-grid` / `.behavior-stat-icon` / `.behavior-stat-text` / `.behavior-stat-label` | 若干 | 有意的分层：`surfaces.css` 给卡片外观（边框/圆角/底色）并与 `.details-summary` 共用，特性文件只细化 `display`/`gap`/排版 |
+
+结论：**没有**因本轮迁移引入的无意冲突。盘点也说明「重叠 ≠ 重复」——`surfaces.css` 那几组是
+与 `.details-summary` 共享的基础外观，按类拆开会让两个摘要条的外观各自漂移。因此不做
+「组件侧不得与全局重叠」的门禁：宽泛的重叠会淹没真正的冲突，判断仍要人看特异性与上下文。
