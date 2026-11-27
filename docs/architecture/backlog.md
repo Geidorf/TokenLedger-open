@@ -3,8 +3,8 @@
 > 更新：2026-10 ｜ 只登记**与产品行为无关、但会持续抬高维护成本**的结构问题。
 > 每项都写明证据、方案、风险与「为什么还没做」。做完即从本表删除，结论进 `decisions.md`。
 
-优先级说明：**P1** = 已在制造真实耦合，下一批功能会踩到；**P2** = 明确重复或错位，
-但当前没有新功能踩；**P3** = 规模问题，收益真实但需要专门窗口。
+优先级说明：**P1** = 已在制造真实耦合，下一批功能会踩到（本轮已清空）；**P2** = 明确重复或
+错位，但当前没有新功能踩；**P3** = 规模问题，收益真实但需要专门窗口。
 
 ## 已完成（留档，避免重复论证）
 
@@ -18,30 +18,11 @@
 | `useStats.ts` 里的 4 个纯投影没有独立归属，纯模块反向依赖 hook | 迁到 `src/utils/statsProjections.ts` | ADR-ARCH-004 |
 | React hook 有两个家（`utils/use*.ts` 与 `hooks/`） | 全部归位 `src/hooks/`，并新增 `react-in-utils` 判据 | ADR-ARCH-004 |
 | `ThemeMode` 在顶栏与 `useTheme` 各写一份 | 收进 `src/types.ts` | ADR-ARCH-004 |
-
-## P1 · 正在制造耦合
-
-### (1) `BrandIcon` 有两份实现，各自 glob 一份 SVG
-
-**证据**：
-`src/components/kit.tsx` 的 `BrandIcon({ id, fallback, size })` 与
-`src/components/brand/BrandIcon.tsx` 的 `BrandIcon` + `resolveBrandIconKey` 都做
-「按名字画品牌图标」，各自 `import.meta.glob` 同一批 SVG（同一份资源进包两次的风险），
-API 与回退行为也不同。前者被网关四页与设计页使用，后者被明细表、工具条、额度面板使用。
-
-**方案**：以 `kit.tsx` 的 `BrandIconId` + `resolveBrandIconKey` 为唯一名字解析，
-把「原始名 → 图标」的解析、`CUSTOM_BRAND_SVGS` 内联图标与唯一的 `glob` 收进
-`src/components/brand/BrandIcon.tsx`，`kit.tsx` 改为从它转出同一个组件；或者反向收口到
-`kit.tsx` 并删除另一份。二者只能留一个。
-
-**风险**：中。图标回退行为有用户可见差异，需要逐页走查网关四页、明细表、工具条、
-额度面板、挂件预览。
-
-**为什么还没做**：需要视觉走查，不能只靠类型检查。
+| `BrandIcon` 两份实现各 glob 同一批 SVG（并在目录搬迁时静默失灵） | 数据层收敛到 `brandIcons.ts`，外观各自保留 | ADR-ARCH-005 |
 
 ## P2 · 错位但暂无新增踩点
 
-### (2) 图表运行时有两个入口但只有一个消费者
+### (1) 图表运行时有两个入口但只有一个消费者
 
 **证据**：`src/components/EChart.tsx` 按 `prototype` 标志在
 `echartsRuntime` 与 `echartsPrototypeRuntime` 之间切换；两个运行时各自注册图表。
@@ -56,7 +37,7 @@ API 与回退行为也不同。前者被网关四页与设计页使用，后者�
 
 ## P3 · 规模问题
 
-### (3) `src-tauri/src/commands/mod.rs` 单文件巨型模块
+### (2) `src-tauri/src/commands/mod.rs` 单文件巨型模块
 
 **证据**：17,761 行；49 个 `#[tauri::command]`；29 个内联 `#[cfg(test)] mod`。
 同目录已经有按域拆出的模块（`anomaly_rows.rs`、`magpie_import.rs`、`price_feed.rs`……），
@@ -70,7 +51,7 @@ API 与回退行为也不同。前者被网关四页与设计页使用，后者�
 **为什么还没做**：需要 Rust 工具链窗口（本机需显式 `cargo +1.96.0`），且与前端批次并行
 更容易出事故。
 
-### (4) `src/index.css` 是 10,948 行单体，同时存在 25 个 `src/styles/*.css`
+### (3) `src/index.css` 是 10,948 行单体，同时存在 25 个 `src/styles/*.css`
 
 **证据**：`src/styles/` 已有按域拆分的 CSS（`quotaHighlights.css`、`widget.css`、
 `settings-pages.css` 等），但主体样式仍全在 `index.css`；`tests/frontend-contracts.test.mjs`
@@ -83,7 +64,7 @@ API 与回退行为也不同。前者被网关四页与设计页使用，后者�
 
 **为什么还没做**：需要专门的视觉验证窗口。
 
-### (5) `src/devMockTauri.ts` 2,716 行
+### (4) `src/devMockTauri.ts` 2,716 行
 
 **证据**：开发期 Tauri IPC mock，只在 `DEV` 且非 Tauri 环境加载，不进生产包。
 

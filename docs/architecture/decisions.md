@@ -92,3 +92,29 @@
 
 **代价**：`tests/frontend-contracts.test.mjs` 里 3 处按路径读 `src/utils/useTheme.ts`
 与读 `useStats.ts` 里 `projectTopModels` 的源码守卫要改读取目标（语义不变）。
+
+---
+
+## ADR-ARCH-005 品牌图标只保留一份登记表
+
+**背景**：品牌图标有两份并行实现，各自 `import.meta.glob` 同一批 SVG，并各自维护
+「原始名 → 图标键」的映射：`components/kit.tsx`（网关页/设计页的 `mw-brand` 外观）与
+`components/brand/BrandIcon.tsx`（明细表/工具条/额度面板的 `tl-brand-badge` 外观）。
+两份的 glob 相对键不同。本轮把图标目录从 `src/prototypes/brand-icons/` 搬到
+`src/assets/brand/icons/` 时，只有其中一份的查询键跟着改了，另一份静默退化成首字母标签：
+TypeScript 查不出字符串键，当时也没有任何测试覆盖图标。
+
+**决定**
+- 新增 `src/components/brand/brandIcons.ts`：唯一的 SVG 资源表、`BrandIconId` 联合类型、
+  内联矢量来源与 `resolveBrandIconKey`。资源按**文件名**建索引，不再按相对路径字符串匹配，
+  目录再搬也不会把查询键搬错。
+- 两个渲染组件保留各自的外观（`mw-brand` / `tl-brand-badge`），只共享数据层：
+  视图外观是产品决策，不该为了去重而统一视觉。
+- 新增 `brandIcons.test.ts`：声明的每个键都必须解析出真实 SVG，资产目录里不允许出现
+  未声明的图标，解析出的键必须可渲染。
+
+**放弃的替代方案**：把两个组件合成一个。两者 DOM、类名、回退字号都不同，合并会改变
+至少一块界面的视觉，需要截图回归；而重复的根源是资源表与名字解析，不是 DOM。
+
+**代价**：`import.meta.glob` 必须写成完整形式，并保留一层 try/catch 供 esbuild 契约测试
+（那里没有 Vite 的 glob 变换）。这条限制写在函数注释里，避免下次有人「优化」成动态调用。

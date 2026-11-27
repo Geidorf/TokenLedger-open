@@ -7,17 +7,19 @@
 
 import type { ReactNode } from 'react';
 import { Route } from 'lucide-react';
+import { brandIconSvg, type BrandIconId } from './brand/brandIcons';
 import { formatTokens } from '../utils/format';
 
-const ICONS = import.meta.glob('../assets/brand/icons/*.svg', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+export type { BrandIconId } from './brand/brandIcons';
 
-export type BrandIconId =
-  | 'openai' | 'claude-color' | 'anthropic' | 'deepseek-color' | 'openrouter' | 'moonshot' | 'kimi' | 'ollama'
-  | 'codex-color' | 'claudecode-color' | 'gemini-color' | 'geminicli-color' | 'qwen-color' | 'zhipu-color'
-  | 'xai' | 'mistral-color' | 'groq' | 'siliconcloud-color' | 'opencode' | 'cursor';
-
+/**
+ * 品牌图标（`mw-brand` 外观）：网关页与设计验证页使用。
+ *
+ * SVG 资产与「名字 → 图标」解析在 `./brand/brandIcons.ts`，与明细表使用的
+ * `tl-brand-badge` 版本（`./brand/BrandIcon.tsx`）共用同一份数据。
+ */
 export function BrandIcon({ id, fallback, size = 20 }: { id?: BrandIconId | null; fallback?: string; size?: number }) {
-  const svg = id ? ICONS[`./brand-icons/${id}.svg`] : undefined;
+  const svg = brandIconSvg(id);
   if (!svg) {
     return <span className="mw-brand is-fallback" style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }} aria-hidden="true">{fallback ?? '?'}</span>;
   }
