@@ -28,6 +28,7 @@ mod budget;
 mod budget_publish;
 mod cache;
 mod cli;
+mod cloud_snapshot;
 mod mcp;
 pub use cli::run_cli;
 mod commands;
@@ -52,6 +53,7 @@ mod routing_publish;
 mod scanner;
 mod session_analysis;
 mod settings;
+mod stable_hash;
 mod stats_query;
 // macOS 把数字写在菜单栏标题位，徽章只在 Windows / Linux 托盘上画；单测在所有平台都跑。
 #[cfg_attr(all(target_os = "macos", not(test)), allow(dead_code))]

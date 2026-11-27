@@ -58,7 +58,6 @@ const RATE_LIMIT_STATE_SCHEMA_VERSION: u8 = 1;
 const MAX_RATE_LIMIT_STATE_BYTES: usize = 1_024;
 const DEFAULT_RATE_LIMIT_BACKOFF_SECONDS: u64 = 60;
 const MAX_EXPONENTIAL_BACKOFF_SECONDS: u64 = 60 * 60;
-const MAX_RETRY_AFTER_SECONDS: u64 = 24 * 60 * 60;
 static KEYRING_READ_FAILURES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -572,7 +571,8 @@ fn load_rate_limit_state_unlocked(
                 .with_timezone(&Utc);
             let valid = state.schema_version == RATE_LIMIT_STATE_SCHEMA_VERSION
                 && state.consecutive_limits > 0
-                && retry_at <= now + chrono::Duration::seconds(MAX_RETRY_AFTER_SECONDS as i64)
+                && retry_at
+                    <= now + chrono::Duration::seconds(super::MAX_RETRY_AFTER_SECONDS as i64)
                 && retry_at >= now - chrono::Duration::days(30);
             valid.then_some((state, retry_at))
         });
@@ -586,18 +586,6 @@ fn rate_limit_is_active(app_data_dir: &Path, provider_id: &str, now: DateTime<Ut
     let _persistence = persistence_guard();
     load_rate_limit_state_unlocked(app_data_dir, provider_id, now)
         .is_some_and(|(_, retry_at)| retry_at > now)
-}
-
-fn retry_after_seconds(value: Option<&str>, now: DateTime<Utc>) -> Option<u64> {
-    let value = value?.trim();
-    if let Ok(seconds) = value.parse::<u64>() {
-        return Some(seconds.min(MAX_RETRY_AFTER_SECONDS));
-    }
-    let retry_at = DateTime::parse_from_rfc2822(value)
-        .ok()?
-        .with_timezone(&Utc);
-    let seconds = retry_at.signed_duration_since(now).num_seconds();
-    (seconds > 0).then_some((seconds as u64).min(MAX_RETRY_AFTER_SECONDS))
 }
 
 fn register_rate_limit(
@@ -615,8 +603,8 @@ fn register_rate_limit(
     let delay = DEFAULT_RATE_LIMIT_BACKOFF_SECONDS
         .saturating_mul(1_u64 << exponent)
         .min(MAX_EXPONENTIAL_BACKOFF_SECONDS)
-        .max(retry_after_seconds(retry_after, now).unwrap_or(0))
-        .min(MAX_RETRY_AFTER_SECONDS);
+        .max(super::retry_after_seconds(retry_after, now).unwrap_or(0))
+        .min(super::MAX_RETRY_AFTER_SECONDS);
     let state = RateLimitState {
         schema_version: RATE_LIMIT_STATE_SCHEMA_VERSION,
         retry_at: format_timestamp(now + chrono::Duration::seconds(delay as i64)),

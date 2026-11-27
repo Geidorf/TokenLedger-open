@@ -1542,7 +1542,7 @@ mod scanner_codex_tests {
     /// The Cindy `userData` directory derived from the fixture home (the
     /// platform's per-user app data directory plus the CN build's name).
     fn cindy_user_data(home: &Path) -> PathBuf {
-        super::super::cindy::cindy_user_data_dirs_in(home)
+        super::super::cindy::cindy_user_data_dirs(home, &[])
             .into_iter()
             .find(|dir| dir.starts_with(home) && dir.ends_with("Cindy"))
             .expect("home-derived Cindy userData directory")
@@ -1566,7 +1566,7 @@ mod scanner_codex_tests {
             .join("openai");
         fs::create_dir_all(account_home.join("sessions")).unwrap();
 
-        let roots = discover_codex_log_roots_in(&home);
+        let roots = discover_codex_log_roots_in(&home, &[]);
 
         assert!(roots.contains(&home.join(".codex").join("sessions")));
         assert!(roots.contains(&default_home.join("sessions")));
@@ -1610,7 +1610,7 @@ mod scanner_codex_tests {
         copy.extend([first, second]);
         write_rollout_values(&rollout_path(&cindy_sessions, ROOT_ID), &copy);
 
-        let roots = discover_codex_log_roots_in(&home)
+        let roots = discover_codex_log_roots_in(&home, &[])
             .into_iter()
             .filter(|root| root.starts_with(&home))
             .collect::<Vec<_>>();
@@ -1675,7 +1675,7 @@ mod scanner_codex_tests {
             ],
         );
 
-        let roots = discover_codex_log_roots_in(&home);
+        let roots = discover_codex_log_roots_in(&home, &[]);
         let batch = scan_codex_roots_checkpointed(&roots, &HashMap::new(), false);
 
         assert!(batch.complete);
@@ -1736,7 +1736,10 @@ mod scanner_codex_tests {
     #[test]
     #[ignore = "requires a real Cindy installation on this machine"]
     fn cindy_real_machine_probe() {
-        let roots = super::super::cindy::cindy_codex_roots_in(&get_home_dir());
+        let roots = super::super::cindy::cindy_codex_roots(
+            &get_home_dir(),
+            &super::super::cindy::cindy_env_app_data_dirs(),
+        );
         let existing: Vec<&PathBuf> = roots.iter().filter(|root| root.is_dir()).collect();
         println!("existing Cindy Codex roots: {}", existing.len());
         if existing.is_empty() {

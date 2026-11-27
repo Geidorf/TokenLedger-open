@@ -176,6 +176,25 @@ async fn get_quota_providers_impl_with_retry_flag(
 }
 
 /// Read saved observations using the current local authorization.
+/** `Retry-After` 的上限：一天。超过一天的重试窗口等价于「今天别再试」，不必照抄上游数值。 */
+pub(crate) const MAX_RETRY_AFTER_SECONDS: u64 = 24 * 60 * 60;
+
+/// 解析 `Retry-After`：秒数或 RFC 2822 时间点，超过上限按上限算，过去的时刻表示不再等待。
+///
+/// 余额 Provider 与自定义额度端点都会读这个响应头，两边此前各写一份相同实现：
+/// 任一处改了上限或对不合法值的处理，同一个上游在两条路径上就会表现出不同的重试节奏。
+pub(crate) fn retry_after_seconds(value: Option<&str>, now: DateTime<Utc>) -> Option<u64> {
+    let value = value?.trim();
+    if let Ok(seconds) = value.parse::<u64>() {
+        return Some(seconds.min(MAX_RETRY_AFTER_SECONDS));
+    }
+    let retry_at = DateTime::parse_from_rfc2822(value)
+        .ok()?
+        .with_timezone(&Utc);
+    let seconds = retry_at.signed_duration_since(now).num_seconds();
+    (seconds > 0).then_some((seconds as u64).min(MAX_RETRY_AFTER_SECONDS))
+}
+
 pub(crate) fn get_local_quota_snapshots_only(
     app: &crate::app_paths::AppContext,
 ) -> Vec<QuotaProviderEnvelope> {

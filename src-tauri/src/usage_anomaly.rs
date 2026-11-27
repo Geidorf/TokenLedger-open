@@ -79,7 +79,6 @@ const GLOBAL_WINDOW_SECONDS: i64 = 60 * 60;
 const GLOBAL_LIMIT: usize = 3;
 const FIRED_RETENTION_DAYS: i64 = 8;
 const MAX_FIRED_ENTRIES: usize = 256;
-const MAX_LABEL_CHARS: usize = 32;
 /// The scheduler and every scan refresh call in; one evaluation per window.
 const CHECK_INTERVAL_SECONDS: i64 = 5 * 60;
 
@@ -546,7 +545,7 @@ fn notification_text(finding: &AnomalyFinding, today: NaiveDate) -> (String, Str
                 .unwrap_or_default(),
             _ => finding.subject.clone().unwrap_or_default(),
         };
-        safe_label(&raw).unwrap_or_else(|| fallback.to_string())
+        crate::redact::notification_label(&raw).unwrap_or_else(|| fallback.to_string())
     };
     let ratio = ratio.unwrap_or_default();
     match finding.kind {
@@ -608,21 +607,6 @@ fn cost_text(finding: &AnomalyFinding) -> Option<String> {
         )),
         _ => Some(format!("预估费用 ${value:.2}，平时约 ${baseline:.2}")),
     }
-}
-
-/// Model names come from logs; reject anything that could carry a path,
-/// URL, account or amount, like the budget notifications do.
-fn safe_label(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > MAX_LABEL_CHARS
-        || trimmed.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '/' | '\\' | '@' | ':' | '$' | '¥' | '€' | '£' | '~')
-        })
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
 }
 
 // ---------------------------------------------------------------------------

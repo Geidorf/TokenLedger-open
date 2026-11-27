@@ -91,15 +91,6 @@ pub(crate) struct SharedMeta {
     pub computers: Vec<SharedComputer>,
 }
 
-fn fnv_hex(text: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:016x}")
-}
-
 /// One call of a shared day; `None` when it isn't counted: unreadable,
 /// refused before reaching a vendor, or without tokens.
 pub(crate) fn parse_call(computer: &str, value: &serde_json::Value) -> Option<SharedCall> {
@@ -143,7 +134,7 @@ pub(crate) fn parse_call(computer: &str, value: &serde_json::Value) -> Option<Sh
     );
     Some(SharedCall {
         computer: computer.to_string(),
-        key: fnv_hex(&identity),
+        key: crate::stable_hash::fnv1a_hex(&identity),
         t,
         agent: record.agent.trim().to_string(),
         provider: record.provider.trim().to_string(),

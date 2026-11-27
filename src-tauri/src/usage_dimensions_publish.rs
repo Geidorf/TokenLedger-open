@@ -533,7 +533,8 @@ pub fn build_chunks(machine: &str, days: &[DayParts]) -> Vec<Chunk> {
         let fits = current.len() < MAX_DATES_PER_CALL && rows + day_rows <= MAX_ROWS_PER_CALL && {
             let mut trial = current.clone();
             trial.push(day);
-            server_text_len(&payload_of(machine, &trial)) <= MAX_PAYLOAD_BYTES
+            crate::cloud_snapshot::server_text_len(&payload_of(machine, &trial))
+                <= MAX_PAYLOAD_BYTES
         };
         if !fits {
             flush(&mut current, &mut chunks);
@@ -544,24 +545,6 @@ pub fn build_chunks(machine: &str, days: &[DayParts]) -> Vec<Chunk> {
     }
     flush(&mut current, &mut chunks);
     chunks
-}
-
-/// Size as the server measures it (`octet_length(jsonb::text)`): the compact form plus
-/// the space jsonb prints after every `:` and every `,` between items.
-fn server_text_len(value: &Value) -> usize {
-    fn separators(value: &Value) -> usize {
-        match value {
-            Value::Array(items) => {
-                items.len().saturating_sub(1) + items.iter().map(separators).sum::<usize>()
-            }
-            Value::Object(map) => {
-                map.len() * 2 - usize::from(!map.is_empty())
-                    + map.values().map(separators).sum::<usize>()
-            }
-            _ => 0,
-        }
-    }
-    value.to_string().len() + separators(value)
 }
 
 /// The backfill window, newest first: up to 90 local days ending today, never older
@@ -1798,7 +1781,7 @@ mod tests {
         assert!(chunks.len() > 1);
         let mut covered = 0;
         for chunk in &chunks {
-            assert!(server_text_len(&chunk.payload) <= MAX_PAYLOAD_BYTES);
+            assert!(crate::cloud_snapshot::server_text_len(&chunk.payload) <= MAX_PAYLOAD_BYTES);
             let mut rows = 0;
             for dimension in Dimension::ALL {
                 let list = chunk.payload[dimension.as_str()]["days"]

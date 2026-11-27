@@ -85,8 +85,13 @@
 |---|---|---|
 | IPC | `src-tauri/src/commands/` | `#[tauri::command]` 入口、参数校验、DTO 组装；统一在 `commands/mod.rs` 注册 |
 | 领域 | `scanner/`、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish.rs`、`budget.rs`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper*.rs`、`widget_window.rs` | 各自业务规则，不直接处理 UI |
-| 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`redact.rs`、`device_identity.rs` | 存储、路径、脱敏、身份 |
+| 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`device_identity.rs` | 存储、路径、身份 |
+| 共享口径 | `stable_hash.rs`（FNV-1a：行 id 与内容指纹）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
 | 平台适配 | `autostart/`、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
+
+**约定（机器与评审共用）**：接受 `home` / 路径参数的函数不得暗中读取环境变量；需要本机
+环境时由生产入口显式取（`cindy_env_app_data_dirs()`），否则测试在装了真实客户端的机器上
+必然与 CI 表现不同。
 
 已知结构债：`commands/mod.rs` 是单文件巨型模块（命令 + 大量内联测试），见 `backlog.md`。
 

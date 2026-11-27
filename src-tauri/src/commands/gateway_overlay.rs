@@ -115,11 +115,7 @@ pub(super) fn model_name_for(upstream_model: &str, requested_model: &str) -> Str
 /// Stable negative id so gateway rows never collide with scanned row ids and
 /// detail cursors stay valid across reloads (FNV-1a of the request id).
 pub(super) fn row_id(request_id: &str) -> i64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in request_id.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
+    let hash = crate::stable_hash::fnv1a(request_id.as_bytes());
     -((hash & 0x3fff_ffff_ffff_ffff) as i64) - 1
 }
 

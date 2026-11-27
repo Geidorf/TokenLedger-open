@@ -178,20 +178,12 @@ pub(crate) fn build_snapshot(
             "budgets": budgets,
         });
         if budgets.is_empty()
-            || crate::routing_publish::server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES
+            || crate::cloud_snapshot::server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES
         {
             return snapshot;
         }
         budgets.pop();
     }
-}
-
-fn content_key(snapshot: &Value) -> String {
-    let mut copy = snapshot.clone();
-    if let Some(object) = copy.as_object_mut() {
-        object.remove("generatedAt");
-    }
-    copy.to_string()
 }
 
 struct Published {
@@ -458,7 +450,7 @@ impl<I: PublishIo> Publisher<I> {
         let device = device_id(&user, &self.machine);
         let statuses = self.io.statuses(&settings).await;
         let snapshot = build_snapshot(&device, &settings, &statuses, Utc::now());
-        let key = content_key(&snapshot);
+        let key = crate::cloud_snapshot::content_key(&snapshot);
         if self
             .published
             .as_ref()
@@ -681,7 +673,10 @@ mod tests {
         assert_eq!(snapshot["budgets"][0]["percent"], 99_999);
         assert_eq!(snapshot["budgets"][0]["label"], "全部用量");
         let later = build_snapshot("d", &settings, &huge, at() + chrono::Duration::minutes(5));
-        assert_eq!(content_key(&snapshot), content_key(&later));
+        assert_eq!(
+            crate::cloud_snapshot::content_key(&snapshot),
+            crate::cloud_snapshot::content_key(&later)
+        );
         assert_ne!(snapshot, later);
     }
 
@@ -710,7 +705,7 @@ mod tests {
         let snapshot = build_snapshot(&"f".repeat(32), &settings, &statuses, at());
         let kept = snapshot["budgets"].as_array().unwrap().len();
         assert!(kept > 0 && kept < MAX_BUDGETS, "kept {kept}");
-        assert!(crate::routing_publish::server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES);
+        assert!(crate::cloud_snapshot::server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES);
 
         // Three-byte labels at the same counts fit whole (contract §2.1).
         let mut cjk = settings.clone();

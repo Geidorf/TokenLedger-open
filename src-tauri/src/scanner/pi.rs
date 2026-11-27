@@ -58,7 +58,10 @@ pub(crate) fn pi_session_roots(home: &Path) -> Vec<PathBuf> {
     let session_dir = std::env::var_os("PI_CODING_AGENT_SESSION_DIR");
     let agent_dir = std::env::var_os("PI_CODING_AGENT_DIR");
     let mut roots = pi_session_roots_from(home, session_dir.as_deref(), agent_dir.as_deref());
-    roots.extend(super::cindy::cindy_pi_roots_in(home));
+    roots.extend(super::cindy::cindy_pi_roots(
+        home,
+        &super::cindy::cindy_env_app_data_dirs(),
+    ));
     roots
 }
 

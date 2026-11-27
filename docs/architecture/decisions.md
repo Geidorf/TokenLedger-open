@@ -154,3 +154,61 @@ TypeScript 查不出字符串键，当时也没有任何测试覆盖图标。
 
 **代价**：新增 5 个很小的模块。判据是调用方数量：分别在 5、9、8、3、3 处，
 每个都超过「值得一个名字」的门槛；只有 2 处的 `finiteNumber` 刻意没有归一。
+
+---
+
+## ADR-ARCH-007 Rust 侧：持久身份与安全口径各归一处
+
+**背景**：用同样的「规范化函数体比对」扫 `src-tauri/src/**`（跳过 `#[cfg(test)]`），
+在纯函数层面找到四组重复，且都不是无关紧要的重复：
+
+| 语义 | 重复处数 | 改错的后果 |
+|---|---|---|
+| FNV-1a 64（行 id 与内容指纹） | 4 | 明细游标指向别的行；一小时/一份快照被判成「变了」反复重传，或被判成「没变」吞掉更新 |
+| 快照 `content_key` / `server_text_len` | 3 | 同一次改动在一个同步模块里重传、在另一个里不传 |
+| 通知标签 `safe_label` | 3 | 新增一个可疑字符时漏改一处，路径/URL/账号/金额就被带进系统通知 |
+| `Retry-After` 解析 | 2 | 同一个上游在两条额度路径上表现出不同的重试节奏 |
+
+**决定**
+- `src-tauri/src/stable_hash.rs`：`fnv1a` / `fnv1a_hex` 的唯一定义，附「旧实现产出的值」
+  断言，算法一变测试先红。
+- `src-tauri/src/cloud_snapshot.rs`：`content_key`（忽略 `generatedAt`）与
+  `server_text_len`（按 `octet_length(jsonb::text)` 估算）的唯一实现。
+- `redact.rs`：`notification_label` + `MAX_NOTIFICATION_LABEL_CHARS`。`redact` 的职责
+  扩写为「不把敏感信息带出去的两处口径」（`Debug` 掩码与通知标签）。
+- `quota/mod.rs`：`retry_after_seconds` + `MAX_RETRY_AFTER_SECONDS`（余额 Provider 与
+  自定义端点共用）。
+
+**放弃的替代方案**：把 `content_key` 放进 `routing_publish`（`budget_publish` 已经在
+`use` 它的 `server_text_len`）。那会让「预算同步」依赖「路由同步」这个无关功能；
+判据属于两者共有的概念，应放在两者之下。
+
+**代价**：新增两个顶层小模块，并以全路径 `crate::…` 引用而不是再引入别名——全路径让
+「这个调用属于哪个口径」在调用点就能读出来。
+
+---
+
+## ADR-ARCH-008 按 home 推导的函数不得读环境变量
+
+**背景**：`cargo test` 在本机（Windows，且本机正跑着 Cindy）红了一条与本轮改动无关的
+测试：`scanner::tests::…cindy_fork_of_a_default_home_thread_skips_the_replayed_history`
+断言 `batch.complete` 失败，单条耗时 137 秒。原因是
+`scanner::cindy::app_data_dirs_for_home(home)` 在读环境变量的同时接受一个 `home` 参数：
+测试传入临时 home，函数却仍然把真实的 `%APPDATA%` 加进来，于是扫描把开发机上真实的
+Cindy 安装一起扫了一遍，数据量大到扫描被判为不完整。CI 在 Linux 上跑，
+`XDG_CONFIG_HOME` 通常未设，所以这个问题在 CI 永远看不到。
+
+**决定**
+- `cindy_user_data_dirs(home, extra_app_data_dirs)`：**只**按 home 推导；
+  额外目录由调用方显式传入。`cindy_env_app_data_dirs()` 负责读环境变量。
+- 生产入口（`scan_codex`、`pi_session_roots`、`project_index`、`session_analysis`）
+  显式传入 `cindy_env_app_data_dirs()`，行为不变；测试传 `&[]`，结果与宿主无关。
+- 新增两条测试：`roots_derived_from_a_home_never_escape_it`（推导结果不得跑出 home）、
+  `extra_app_data_dirs_are_used_only_when_passed_in`。
+
+**判断依据**：接受 `home` 参数的函数读全局环境，属于「看起来是纯函数、实际依赖宿主」
+的隐式耦合——它让同一份代码在 CI 与开发机上行为不同，而这正是测试最不该有的性质。
+
+**代价**：四个生产调用点多了一个参数；`cindy_*_roots_in` 改名为 `cindy_*_roots`
+（`_in` 后缀原来是「按 home 推导」的标记，现在由参数表达）。修复后该测试从 137 秒
+降到 0.04 秒，Rust 全量测试从 199 秒降到 139 秒。

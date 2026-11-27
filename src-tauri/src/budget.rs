@@ -31,7 +31,6 @@ const MAX_STATE_BYTES: usize = 256 * 1024;
 pub(crate) const MAX_RULES: usize = 32;
 const MAX_ID_CHARS: usize = 64;
 const MAX_SCOPE_ID_CHARS: usize = 128;
-const MAX_LABEL_CHARS: usize = 32;
 pub(crate) const DEFAULT_WARN_PERCENT: u8 = 80;
 const MIN_WARN_PERCENT: u8 = 50;
 const MAX_WARN_PERCENT: u8 = 99;
@@ -656,22 +655,7 @@ pub(crate) fn scope_label(rule: &BudgetRule) -> String {
         BudgetScopeKind::Tool => crate::wallpaper::tool_display_name(&rule.scope_id),
         _ => rule.scope_id.clone(),
     };
-    safe_label(&label).unwrap_or_else(|| fallback.to_string())
-}
-
-/// Scope ids are model names or gateway account names typed by the user;
-/// reject anything that could carry a path, URL, account or amount.
-fn safe_label(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > MAX_LABEL_CHARS
-        || trimmed.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '/' | '\\' | '@' | ':' | '$' | '¥' | '€' | '£' | '~')
-        })
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
+    crate::redact::notification_label(&label).unwrap_or_else(|| fallback.to_string())
 }
 
 /// One extra tooltip line when any budget is near or over, e.g.

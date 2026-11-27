@@ -31,7 +31,6 @@ const MAX_FUTURE_CLOCK_SKEW_SECONDS: i64 = 5 * 60;
 const RESET_JITTER_SECONDS: i64 = 10 * 60;
 const FIRED_WITHOUT_RESET_RETENTION_DAYS: i64 = 30;
 const MAX_FIRED_ENTRIES: usize = 512;
-const MAX_LABEL_CHARS: usize = 32;
 
 static EVALUATION_LOCK: Mutex<()> = Mutex::new(());
 static NOTIFIER: OnceLock<Box<dyn AlertNotifier>> = OnceLock::new();
@@ -456,7 +455,8 @@ pub(crate) fn source_name(provider: &QuotaProviderEnvelope) -> String {
         super::CODEX_PROVIDER_ID => "Codex".to_string(),
         super::CLAUDE_PROVIDER_ID => "Claude".to_string(),
         super::ANTIGRAVITY_PROVIDER_ID => "Antigravity".to_string(),
-        _ => safe_label(&provider.display_name).unwrap_or_else(|| "额度来源".to_string()),
+        _ => crate::redact::notification_label(&provider.display_name)
+            .unwrap_or_else(|| "额度来源".to_string()),
     }
 }
 
@@ -473,22 +473,8 @@ pub(crate) fn window_name(window: &QuotaWindowSnapshot) -> String {
         }
         _ => {}
     }
-    safe_label(&window.window_label).unwrap_or_else(|| "额度窗口".to_string())
-}
-
-/// Free-form labels come from user configuration or upstream sources; reject
-/// anything that could carry a path, URL, account or amount.
-fn safe_label(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > MAX_LABEL_CHARS
-        || trimmed.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '/' | '\\' | '@' | ':' | '$' | '¥' | '€' | '£' | '~')
-        })
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
+    crate::redact::notification_label(&window.window_label)
+        .unwrap_or_else(|| "额度窗口".to_string())
 }
 
 fn reset_text(resets_at: DateTime<Utc>) -> String {

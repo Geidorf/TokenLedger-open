@@ -404,7 +404,7 @@ pub fn build_snapshot(
         "flows": flows.iter().map(Flow::to_json).collect::<Vec<_>>(),
     });
     // Long labels can still exceed the server's limit: drop the oldest flows.
-    while server_text_len(&snapshot) > MAX_SNAPSHOT_BYTES {
+    while crate::cloud_snapshot::server_text_len(&snapshot) > MAX_SNAPSHOT_BYTES {
         let Some(list) = snapshot["flows"].as_array_mut() else {
             break;
         };
@@ -413,33 +413,6 @@ pub fn build_snapshot(
         }
     }
     snapshot
-}
-
-/// Size as the server measures it (`octet_length(jsonb::text)`): the compact form plus
-/// the space jsonb prints after every `:` and every `,` between items.
-pub(crate) fn server_text_len(snapshot: &Value) -> usize {
-    fn separators(value: &Value) -> usize {
-        match value {
-            Value::Array(items) => {
-                items.len().saturating_sub(1) + items.iter().map(separators).sum::<usize>()
-            }
-            Value::Object(map) => {
-                map.len() * 2 - usize::from(!map.is_empty())
-                    + map.values().map(separators).sum::<usize>()
-            }
-            _ => 0,
-        }
-    }
-    snapshot.to_string().len() + separators(snapshot)
-}
-
-/// The snapshot minus its timestamp: unchanged content is not re-sent before the heartbeat.
-fn content_key(snapshot: &Value) -> String {
-    let mut copy = snapshot.clone();
-    if let Some(object) = copy.as_object_mut() {
-        object.remove("generatedAt");
-    }
-    copy.to_string()
 }
 
 #[derive(Debug, PartialEq)]
@@ -846,7 +819,7 @@ impl Publisher {
         self.clear_legacy(io, &user, &|| io.enabled()).await;
         let device = device_id(&user, &self.machine);
         let snapshot = io.snapshot(&device).await;
-        let key = content_key(&snapshot);
+        let key = crate::cloud_snapshot::content_key(&snapshot);
         if self
             .published
             .as_ref()
@@ -1185,7 +1158,10 @@ mod tests {
             now() + chrono::Duration::seconds(5),
         );
         assert_eq!(again["flows"][1]["id"], flows[1]["id"]);
-        assert_eq!(content_key(&again), content_key(&snapshot));
+        assert_eq!(
+            crate::cloud_snapshot::content_key(&again),
+            crate::cloud_snapshot::content_key(&snapshot)
+        );
     }
 
     #[test]
@@ -1227,7 +1203,7 @@ mod tests {
     fn server_size_counts_the_spaces_jsonb_prints() {
         let value = json!({ "a": [1, 2], "b": { "c": "x,y:z" }, "d": [], "e": {} });
         // As printed by Postgres: {"a": [1, 2], "b": {"c": "x,y:z"}, "d": [], "e": {}}
-        assert_eq!(server_text_len(&value), 52);
+        assert_eq!(crate::cloud_snapshot::server_text_len(&value), 52);
     }
 
     #[test]
@@ -1252,7 +1228,7 @@ mod tests {
             })
             .collect();
         let snapshot = build_snapshot(DEVICE, &Ok(feed()), Some(&live), now());
-        assert!(server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES);
+        assert!(crate::cloud_snapshot::server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES);
         let flows = snapshot["flows"].as_array().unwrap();
         assert!(!flows.is_empty() && flows.len() <= MAX_FLOWS);
         for flow in flows {

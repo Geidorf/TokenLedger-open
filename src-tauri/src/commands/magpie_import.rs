@@ -110,16 +110,6 @@ pub(crate) struct ParseCounts {
     pub repeated: usize,
 }
 
-/// FNV-1a, hex: the same stable hash the overlay uses for row ids.
-fn fnv_hex(text: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:016x}")
-}
-
 fn model_of(record: &MagpieRecord) -> String {
     for candidate in [&record.model, &record.served] {
         let value = candidate.trim();
@@ -184,7 +174,7 @@ fn parse_line(line: &str) -> Parsed {
         record.cache_write,
     );
     Parsed::Call(ImportedCall {
-        key: fnv_hex(&identity),
+        key: crate::stable_hash::fnv1a_hex(&identity),
         t,
         agent: record.agent.trim().to_string(),
         provider: record.provider.trim().to_string(),
