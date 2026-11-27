@@ -10,6 +10,7 @@ TokenLedger 是跨平台 AI Token 消耗账本：桌面端负责本地扫描、�
 2. 读 `docs/PROJECT.md` §1.2 权威来源矩阵，先定位你要改的事实归哪个文件；再读 §3.2 状态枚举。
 3. 统计/RPC 任务必须读 `docs/contracts/dashboard-stats-v2.md`，额度任务必须读 `docs/contracts/quota-provider-v1.md`。
 4. 涉及额度来源时必须读 `docs/design/quota-source-compliance.md` 与 `docs/integrations/quota-provider-capabilities.md`。
+5. 改 `src/**` 之前读 `docs/architecture/architecture-map.md`：分层方向、模块所有权与「谁可以依赖谁」都在那里，`npm run check:architecture` 会拦住反向依赖与依赖环。
 
 ## 铁律
 
