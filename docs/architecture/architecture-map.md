@@ -68,6 +68,7 @@
 | 统计查询的纯投影（工具/模型排序、快照键） | `src/utils/statsProjections.ts` | hook 与组件共用同一份 |
 | 趋势面板的展示语义（口径标签、桶文案、预测叠加层与「为什么没预测」） | `src/utils/trendPresentation.ts` | 组件只负责画；`reportExport` 的判据同层 |
 | 同期变化文案（新增/持平/百分比/基线缺失） | `src/utils/metricChange.ts` | KPI 卡、趋势卡与挂件纯模型共用 |
+| 年热力图的窗口与覆盖率判据 | `src/utils/heatmapWindow.ts` | 画哪一年、哪天算「今天」、覆盖率怎么说；组件只负责画 |
 | 缓存展示（拆分判定、明细指标、净节省格式化） | `src/utils/cacheDisplay.ts` | 单一模块，不再拆出单函数文件 |
 | 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | |
 | 全局样式表的层叠顺序 | `src/styles/app.css`（唯一入口，`main.tsx` 只引它） | 组件私有 CSS 仍随组件 import，不参与全局层叠竞争 |

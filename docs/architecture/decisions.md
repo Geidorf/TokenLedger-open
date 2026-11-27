@@ -541,3 +541,36 @@ locality 反而更差。因此 601 断点里的 `.model-cost-name`、600 断点�
 
 **代价**：`MetricsGrid.tsx` 从 ~360 行降到 286 行，多了 6 条 import 指向 utils；
 `MetricsGrid.test.tsx` 的 import 拆成「组件从 ./MetricsGrid、纯函数从 utils」。
+
+---
+
+## ADR-ARCH-020 年热力图窗口判据外移，并记录 CSS 剩余的收敛结论
+
+**背景（两件事）**
+
+1. `resolveHeatmapWindow` / `heatmapCoverageNote` / `HeatmapWindow` / `HeatmapSnapshotCutoff`
+   住在 `YearHeatmap.tsx`（图表组件），由同一特性下的 `HeatmapSection` 跨组件 import——
+   组件彼此依赖只为拿一条派生逻辑（画哪一年、哪一天算「今天」、覆盖率怎么说）。
+2. 想继续切 `index.css` 时，先做了一次「无层级区域内、按族统计」的盘点，结论改变了后续计划。
+
+**决定 1**：纯窗口判据迁到 `src/utils/heatmapWindow.ts`（129 行），`YearHeatmap.tsx` 到 141 行。
+`DAY_KEY`（日期键形状）两边都要用，导出共享而不复制；`YearHeatmapProps`、
+`WEEKDAY_KEYS`、`EN_MONTHS`、`formatTokenValue` 属于渲染，留在组件。
+
+**决定 2（记录，不改代码）**：`index.css` 的逐块外迁到这里基本收敛。
+
+- 文件被 `@layer base` / `@layer components` 切成若干段，**层内规则移动会改变层内顺序**
+  （组件侧文件加载更晚 ⇒ 移到层尾）。只有「无层级区域」和「层尾整段」可以机械迁移，
+  其余要先设计层顺序，那是另一个量级的改动。
+- 无层级区域里，按族统计使用者：`.comparison-*`（TrendPanel）、`.tool-*`（ToolStrip）、
+  `.models-*`（ModelsDevImportDialog）是单使用者，但**规则少、守卫密**（这些族在契约测试里
+  有位置性断言）；`.cloud-*`(3)、`.entity-*`(3)、`.detail-*`(8)、`.modal-*`(10)、
+  `.quota-*`(7) 是多使用者，属于**真正的共享样式**，留在全局样式表是正确的，按类拆开会让
+  同一份外观散到多个组件里。
+
+因此本项从「继续按行数切分」改为「只在出现新的单使用者特性块、或决定引入层顺序时继续」，
+避免为了减少行数而做没有架构收益的搬迁。
+
+**顺带记录一次自查**：本批第一次切分把 `YearHeatmapProps`、`WEEKDAY_KEYS`、`EN_MONTHS`、
+`DAY_KEY`、`formatTokenValue` 一起搬走，编译立刻报错——和 ADR-ARCH-018 是同一个错误。
+两次说明这条规则值得写成习惯：**先按调用方划边界，再动行号**。

@@ -32,6 +32,7 @@
 | 两条门禁脚本各写一份受跟踪文件快照，指纹格式还不同 | 收敛到 `scripts/tracked-files.mjs` + 自己的判据测试 | ADR-ARCH-016 同批次记录 |
 | `describeMetricChange` 住在 KPI 卡组件里，挂件纯模型要 import 它 | 迁到 `src/utils/metricChange.ts` | ADR-ARCH-019 |
 | `formatCacheNetSavedUsd` 独占 8 行模块（浅模块） | 并进 `utils/cacheDisplay.ts`，删除原文件 | ADR-ARCH-019 |
+| 年热力图的窗口判据住在图表组件里，`HeatmapSection` 跨组件 import | 迁到 `src/utils/heatmapWindow.ts` | ADR-ARCH-020 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -70,56 +71,21 @@
 **为什么还没做**：需要 Rust 工具链窗口（本机需显式 `cargo +1.96.0`），且与前端批次并行
 更容易出事故。
 
-### (2) `src/index.css` 是 10,948 行单体，同时存在 25 个 `src/styles/*.css`
+### (2) `src/index.css` 的剩余部分基本是「真正的全局样式」（已收敛）
 
-**证据**：`src/styles/` 已有按域拆分的 CSS（`quotaHighlights.css`、`widget.css`、
-`settings-pages.css` 等），但主体样式仍全在 `index.css`；`tests/frontend-contracts.test.mjs`
-里有大量针对 `index.css` 的源码正则守卫。
+**已完成**：10,949 → 10,064 行，迁出两块（模型费用面板、分享弹窗，含各自断点内的规则），
+并消灭了一个只放覆盖规则的补丁文件（ADR-ARCH-013/015/016/017）。
 
-**方案**：按域把块迁进 `src/styles/`，`index.css` 变成有序的 `@import` 入口
-（它现在已经是这个写法：先框架、再 tokens、再产品样式）。
+**为什么停在 10,064 而不是继续切**（2026-10 盘点）：
 
-**进度**：10,949 → 10,068 行，已迁两块：
+- 文件被 `@layer base` / `@layer components` 切成几段。**层内规则迁移会改变层内顺序**
+  （组件侧文件加载更晚 ⇒ 规则落到层尾），只有「无层级区域」和「层尾整段」能机械搬。
+- 无层级区域里，单使用者的族（`.comparison-*`/`.tool-*`/`.models-*`）规则少而守卫密；
+  多使用者的族（`.detail-*` 8 个组件、`.modal-*` 10 个、`.quota-*` 7 个、`.entity-*` 3 个）
+  是**共享外观**，留在全局样式表才是正确归属，按类拆开反而让同一份外观散到多处。
 
-- 模型费用面板 → `modelCostDistribution.css`（含 601/600 断点），守卫「面板样式只住在
-  自己文件里」（ADR-ARCH-015）。
-- 分享弹窗 → `shareCardModal.css`（含 768/600/340 断点），顺带消灭了一个只放覆盖规则的
-  补丁文件，并补上此前完全缺失的浏览器级回归 `e2e/share-card.spec.ts`（ADR-ARCH-016）。
-- 分享弹窗**实际生效**的那组 `.share-modal-surface …` 定稿规则从 `settings-pages.css`
-  搬到同一文件（ADR-ARCH-017）：它们本来就该跟特性走，只是因为弹窗能从设置页打开才
-  落在了设置样式表里。
-
-**可复用流程（每块照做）**
-
-1. 选块：选择器全部带同一特性前缀、单一组件渲染、`tests/frontend-contracts.test.mjs` 里
-   没有位置性（`lastIndexOf('@media …')` 切片）守卫引用。
-2. 主体规则按原顺序迁到 `src/styles/<feature>.css`，由渲染它的组件 import。
-3. **断点内的同类规则一起搬**，在同名 `@media` 里按原顺序重建；只搬主体会让特性样式
-   分裂在两个文件里。
-4. 更新引用该块的守卫：存在性断言改读新文件；位置性断言必须在所属文件内定位。
-   顺手检查有没有 `[\s\S]*` 吃到远处规则而恒真的假通过守卫（第一批就发现一条）。
-4b. **迁移前查「特异性 × 加载顺序」**：同名选择器、以及同一元素上特异性更高的选择器，
-   在 `app.css` 声明的全局文件与所有组件侧文件里都搜一遍。组件侧文件加载更晚，同特异性
-   会翻转胜负；特异性更高的规则则永远赢——第二批在这个维度上栽过一次
-   （ADR-ARCH-017）。迁移后用 Playwright 量计算样式，别用推理代替测量。
-5. 加一条所有权守卫：`index.css` 里不再出现该前缀的选择器（跨特性不变量除外）。
-6. 验证：`npm run test:frontend` + `vite build` + 包体预算 + Playwright
-   （`english.spec.ts` 覆盖概览各面板，`dashboard-layout.spec.ts` 有已知的 1 条 Windows
-   拖拽失败可作对照）。
-
-**下一批候选**：`Product insights v2` 段内的明细/实体子块（`.detail-*`、`.entity-*`），
-以及 `Sidebar 3-Tier Architecture`（`.app-sidebar *`）。两者都要先确认断点内规则能整段
-跟着走；`AppHeader`/`Sidebar` 组件正被在途分支修改时先跳过。
-
-**另有一类待办（组件内纯文案）**：`DashboardTab.tsx` 的 `dashboardQueryIdentity`、
-`heldRangeNoticeCopy` 等纯函数仍住在组件里并被其它模块 import。整组外移要改 `App.tsx`，
-等 `gemini-c4/settings-gateway-align` 合入后再做（ADR-ARCH-019）。
-
-**风险**：中。每块都要跑一次 Playwright 对照；`e2e/dashboard-layout.spec.ts` 的拖拽用例
-在 Windows 上本来就有一条失败，只能做「失败集合不变」的对照，不能当严格门槛。
-
-**状态**：前置条件（顺序事实 ADR-ARCH-013）与流程验证（第一批 ADR-ARCH-015）都已完成，
-剩下是重复执行上面六步。剩余约 10,575 行，按特性前缀还能切出十几块。
+**若要继续，先做这两件事之一**：定义并声明层顺序（让层内追加可控），或等到某个特性块
+明确只剩一个使用者。否则继续按行数搬只会得到「文件更小、理解更差」。
 
 ### (3) `src/devMockTauri.ts` 2,716 行
 
