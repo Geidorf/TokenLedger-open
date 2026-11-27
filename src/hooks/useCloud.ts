@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
@@ -20,7 +21,7 @@ const INITIAL_CLOUD: CloudStatus = { configured: false, authenticated: false, em
 const CLOUD_SETUP_STORAGE_KEY_PREFIX = 'tokenledger:cloud-setup:';
 
 function safeAuthError(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error ?? '');
+  const text = errorMessage(error);
   if (text === 'Supabase authentication timed out. Please retry.') {
     return t('cloudMsg.timeout');
   }

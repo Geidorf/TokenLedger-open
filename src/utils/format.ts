@@ -195,3 +195,22 @@ export function formatLocalDateTime(value: string | Date): string {
     second: '2-digit',
   });
 }
+
+/**
+ * 耗时（明细行、会话详情）：1 秒以内写毫秒，否则一位小数的秒。
+ *
+ * 同一段拼法此前有三份（`LogsTable`、`SessionDetailPage`、`GatewayRequestLog`），
+ * 且三份精度不一致。这里保留两条**已存在**的显示规则，而不是擅自统一：
+ * 网关请求日志要看亚秒差异，明细行看一位小数就够。统一精度属于产品决策，
+ * 记在 `docs/architecture/backlog.md`，不由重构顺手改。
+ */
+export function formatLatency(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** 耗时（网关请求日志）：不可得写破折号；10 秒以内保留两位小数，更长的保留一位。 */
+export function formatLatencyDetailed(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms)) return '—';
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
+}

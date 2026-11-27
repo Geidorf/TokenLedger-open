@@ -5,7 +5,7 @@ import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, LogHistor
 import { colorForTool, isEstimatedLogItem, toolColorMap } from '../types';
 import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
-import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
+import { formatEstimatedUsd, formatLatency, formatNum, formatTokens } from '../utils/format';
 import { cacheHitRate, outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeDisplayName } from '../utils/rangeDisplay';
 import { useTheme } from '../hooks/useTheme';
@@ -86,11 +86,6 @@ function formatTimestamp(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return TIMESTAMP_FORMATTERS[getLang()].format(date);
-}
-
-/** 耗时：1 秒以内写毫秒，否则保留一位小数的秒。 */
-function formatLatency(ms: number): string {
-  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
 /** 每行的回调：父组件里用 ref 取最新值，对象本身一直不变，行组件的 memo 才不会被它打破。 */

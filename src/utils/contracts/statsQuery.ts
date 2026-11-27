@@ -12,7 +12,7 @@ import type {
   UsageComparison,
   UsageDetailsResponse,
 } from '../../types';
-import { isRecord } from './internal';
+import { isRecord } from '../typeGuards';
 import { t } from '../../i18n';
 
 type GenerationRef = { current: number };

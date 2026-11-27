@@ -1,9 +1,6 @@
 import type { PriceTableStatus } from '../types';
 import { formatLocalDateTime } from './format';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
+import { isRecord } from './typeGuards';
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 const isOptionalString = (value: unknown): value is string | null => value === null || typeof value === 'string';

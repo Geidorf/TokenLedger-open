@@ -1,3 +1,4 @@
+import { localDateKey } from '../utils/localDate';
 import type { ReactNode } from 'react';
 import type { CustomDateRange, RangeKey } from '../types';
 import { formatTokens } from '../utils/format';
@@ -47,10 +48,6 @@ const WEEKDAY_KEYS: MessageKey[] = ['heatmap.wd.0', 'heatmap.wd.1', 'heatmap.wd.
 const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
-function isoDay(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 /** 某时区里今天的日期键；时区缺失或无效时退回本机日期。 */
 function civilToday(now: Date, timeZone: string | null | undefined): string {
   if (timeZone) {
@@ -63,7 +60,7 @@ function civilToday(now: Date, timeZone: string | null | undefined): string {
       // 无效时区：退回本机日期。
     }
   }
-  return isoDay(now);
+  return localDateKey(now);
 }
 
 const earliest = (...keys: string[]) => keys.reduce((a, b) => (b < a ? b : a));
@@ -148,7 +145,7 @@ export function heatmapCoverageNote(year: number, coverage: HeatmapCoverage | nu
 }
 
 export function YearHeatmap({ heatmap, onSelectDate, year: yearProp, coverage, today, formatValue }: YearHeatmapProps) {
-  const todayKey = today && DAY_KEY.test(today) ? today : isoDay(new Date());
+  const todayKey = today && DAY_KEY.test(today) ? today : localDateKey(new Date());
   const year = yearProp ?? Number(todayKey.slice(0, 4));
   const inCoverage = (date: string) => !coverage
     || (coverage.end !== null && (coverage.start === null || date >= coverage.start) && date <= coverage.end);

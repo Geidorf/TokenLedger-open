@@ -4,7 +4,7 @@ import type { ToastType } from '../../types';
 import { EmptyState } from '../../components/EmptyState';
 import { InfoTip } from '../../components/InfoTip';
 import { contextComposition } from '../../utils/contextComposition';
-import { formatEstimatedUsd, formatTokens } from '../../utils/format';
+import { formatEstimatedUsd, formatLatencyDetailed, formatTokens } from '../../utils/format';
 import { t, useLang } from '../../i18n';
 import { errorText, exportRequestLog, requestLog } from './api';
 import { DecisionTrace } from './DecisionTrace';
@@ -77,11 +77,6 @@ export function toQuery(filters: LogFilters, offset: number, now: number = Date.
   };
 }
 
-export function formatMs(ms: number | null | undefined): string {
-  if (ms == null || !Number.isFinite(ms)) return '—';
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
-}
 
 export function formatTps(tps: number | null | undefined): string {
   if (tps == null || !Number.isFinite(tps) || tps <= 0) return '—';
@@ -149,8 +144,8 @@ function EntryDetail({ entry, health, sampling }: { entry: RequestLogEntry; heal
               <span className="mw-mono-text mw-log-attempt-member">{memberOf(attempt)}<HealthBadge compact health={health.get(attempt.provider)} /></span>
               <span className={`mw-chip ${attempt.ok ? 'is-success' : 'is-warning'}`}>{attempt.status} · {attemptOutcome(attempt, index, entry.attempts.length)}</span>
               <span className="mw-log-attempt-meta">
-                {t('requestLog.attempt.latency', { value: formatMs(attempt.latencyMs) })}
-                {attempt.firstTokenMs != null && <> · {t('requestLog.attempt.firstToken', { value: formatMs(attempt.firstTokenMs) })}</>}
+                {t('requestLog.attempt.latency', { value: formatLatencyDetailed(attempt.latencyMs) })}
+                {attempt.firstTokenMs != null && <> · {t('requestLog.attempt.firstToken', { value: formatLatencyDetailed(attempt.firstTokenMs) })}</>}
                 {' · '}{formatTokens(effectiveTokens(attempt))} Token · {formatEstimatedUsd(attempt.costUsd, 'record')}
               </span>
               {attempt.error && <span className="mw-log-attempt-error" title={attempt.error}>{attempt.error}</span>}
@@ -173,9 +168,9 @@ function EntryDetail({ entry, health, sampling }: { entry: RequestLogEntry; heal
           <div><dt>{t('requestLog.fact.cacheRead')}</dt><dd>{formatTokens(entry.cacheRead)}</dd></div>
           <div><dt>{t('requestLog.fact.cacheWrite')}</dt><dd>{formatTokens(entry.cacheWrite)}</dd></div>
           <div><dt>{t('requestLog.fact.cost')}</dt><dd>{formatEstimatedUsd(entry.costUsd, 'record')}</dd></div>
-          <div><dt>{t('requestLog.fact.firstToken')}</dt><dd>{formatMs(entry.firstTokenMs)}</dd></div>
+          <div><dt>{t('requestLog.fact.firstToken')}</dt><dd>{formatLatencyDetailed(entry.firstTokenMs)}</dd></div>
           <div><dt>{t('requestLog.fact.speed')}</dt><dd>{formatTps(entry.outputTps)}</dd></div>
-          <div><dt>{t('requestLog.fact.latency')}</dt><dd>{formatMs(entry.latencyMs)}</dd></div>
+          <div><dt>{t('requestLog.fact.latency')}</dt><dd>{formatLatencyDetailed(entry.latencyMs)}</dd></div>
         </dl>
       </section>
       <section aria-label={t('requestLog.section.context')}>
@@ -403,8 +398,8 @@ export function RequestLogPage({ onNotify }: { onNotify?: (type: ToastType, text
                         <td className={entry.ok ? '' : 'is-danger'} title={entry.error ?? undefined}>{entry.status}</td>
                         <td className="is-num">{formatTokens(effectiveTokens(entry))}</td>
                         <td className="is-num">{formatEstimatedUsd(entry.costUsd, 'record')}</td>
-                        <td className="is-num">{formatMs(entry.firstTokenMs)}</td>
-                        <td className="is-num">{formatMs(entry.latencyMs)}</td>
+                        <td className="is-num">{formatLatencyDetailed(entry.firstTokenMs)}</td>
+                        <td className="is-num">{formatLatencyDetailed(entry.latencyMs)}</td>
                         <td className="is-num">{formatTps(entry.outputTps)}</td>
                       </tr>
                       {expanded && (

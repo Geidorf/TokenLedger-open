@@ -1,3 +1,4 @@
+import { localDateKey } from './utils/localDate';
 import { emit } from '@tauri-apps/api/event';
 import { mockUsageAnomalyCommand } from './devMockUsageAnomaly';
 import { mockAlertWebhookCommand, resetMockAlertWebhooks } from './devMockAlertWebhook';
@@ -235,12 +236,8 @@ function startOfMockRange(range: MockRange, bounds: MockCustomBounds | null = nu
   return start;
 }
 
-function formatDateBucket(value: Date) {
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
-}
-
 function formatAlignedThrough(value: Date) {
-  return `${formatDateBucket(value)} ${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+  return `${localDateKey(value)} ${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
 }
 
 function calendarDayDistance(start: Date, end: Date) {
@@ -350,7 +347,7 @@ function comparisonSeries(
     return {
       bucket: bucket === 'hour'
         ? `${String(pointDate.getHours()).padStart(2, '0')}:00`
-        : formatDateBucket(pointDate),
+        : localDateKey(pointDate),
       tokens: 0,
       requests: 0,
       cost: 0,
@@ -491,7 +488,7 @@ function seedTrendBuckets(
     for (let offset = 0; offset < bounds.days; offset += 1) {
       const date = new Date(bounds.start);
       date.setDate(date.getDate() + offset);
-      const key = formatDateBucket(date);
+      const key = localDateKey(date);
       buckets.set(key, emptyTrendBucket(key));
     }
     return buckets;
@@ -516,7 +513,7 @@ function seedTrendBuckets(
     for (let day = 0; day < 7; day += 1) {
       const date = new Date(mockNow);
       date.setDate(date.getDate() - mondayOffset + day);
-      const key = formatDateBucket(date);
+      const key = localDateKey(date);
       buckets.set(key, emptyTrendBucket(key));
     }
     return buckets;
@@ -1416,14 +1413,14 @@ function comparisonDelta(current: number, previous: number): UsageComparison['de
 
 function entityHeatmap(rows: StatsData['history']) {
   return rows.reduce<Record<string, number>>((result, item) => {
-    const date = formatDateBucket(new Date(item.timestamp));
+    const date = localDateKey(new Date(item.timestamp));
     result[date] = (result[date] || 0) + item.inputTokens + item.outputTokens;
     return result;
   }, {});
 }
 
 function entityActivity(rows: StatsData['history']) {
-  const activeDates = [...new Set(rows.map((item) => formatDateBucket(new Date(item.timestamp))))].sort();
+  const activeDates = [...new Set(rows.map((item) => localDateKey(new Date(item.timestamp))))].sort();
   const chronologicalRows = [...rows].sort((left, right) => left.timestamp.localeCompare(right.timestamp));
   return {
     activeDays: activeDates.length,
@@ -1698,7 +1695,7 @@ function saveMockCostProfile(profile: unknown, expectedRevision: unknown): CostP
   if (!isMockRevision(expectedRevision)) return invalidMockArgs('save_cost_profile', 'expectedRevision');
   if (expectedRevision !== mockCostProfile.revision) return { status: 'conflict', currentRevision: mockCostProfile.revision };
   // null 不是订阅设置：与原生端一样报 profile 的 required，不清空（删除全部走 clear_cost_profile）。
-  const checked = checkCostProfileInput(mockIpcJson(profile), mockCostProfile, formatDateBucket(mockNow));
+  const checked = checkCostProfileInput(mockIpcJson(profile), mockCostProfile, localDateKey(mockNow));
   if (!checked.profile) return { status: 'invalid', errors: checked.errors };
   const taken = new Set([...mockCostProfile.plans, ...checked.profile.plans].map((plan) => plan.id));
   const plans = checked.profile.plans.map((plan) => ({ ...plan, id: plan.id ?? nextMockCostPlanId(taken) }));
@@ -2206,7 +2203,7 @@ export function installDevMockTauri() {
         return mockIpcJson(mockCostProfile);
       case 'validate_cost_profile': {
         if (payload.profile === undefined) return invalidMockArgs('validate_cost_profile', 'profile');
-        const { errors } = checkCostProfileInput(mockIpcJson(payload.profile), mockCostProfile, formatDateBucket(mockNow));
+        const { errors } = checkCostProfileInput(mockIpcJson(payload.profile), mockCostProfile, localDateKey(mockNow));
         return { valid: errors.length === 0, errors };
       }
       case 'save_cost_profile':

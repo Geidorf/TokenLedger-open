@@ -1,3 +1,4 @@
+import { errorText } from '../../utils/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-react';
@@ -122,9 +123,6 @@ const INTERVALS: { hours: number; label: MessageKey }[] = [
 ];
 export const MIN_PASSPHRASE = 8;
 
-function errorText(cause: unknown, fallback: string) {
-  return typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : fallback;
-}
 
 function prettyBytes(bytes: number) {
   return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;

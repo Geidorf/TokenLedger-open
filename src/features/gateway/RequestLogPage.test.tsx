@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatMs, formatTps, RequestLogPage, TAIL_INTERVAL_MS, toQuery } from './RequestLogPage';
+import { formatTps, RequestLogPage, TAIL_INTERVAL_MS, toQuery } from './RequestLogPage';
+import { formatLatencyDetailed as formatMs } from '../../utils/format';
 import { groupRecords, mockRequestLog } from './requestLogMock';
 import type { LedgerRecord, RequestLogQuery, RouteDecision } from './types';
 import * as api from './api';

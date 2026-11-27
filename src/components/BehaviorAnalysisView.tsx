@@ -1,3 +1,4 @@
+import { localDateKey } from '../utils/localDate';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from './EmptyState';
@@ -76,11 +77,6 @@ const rangeOptions = (): Array<[QuickRange, string]> => RANGE_OPTION_KEYS.map(([
 // named, never described as "近 7/30/365 天".
 const PRESET_NAMES = localized<Exclude<RangeKey, 'custom'>>({ today: 'behavior.range.today', week: 'behavior.preset.week', month: 'behavior.preset.month', year: 'behavior.preset.year', all: 'behavior.preset.all' });
 
-
-/** Host-local calendar day `YYYY-MM-DD`: the quick picks are host-local day counts. */
-function hostDay(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
 
 /** The page's name for the current selection; dates come from `meta.start/end`. */
 function behaviorRangeName(range: RangeKey, preset: string): string {
@@ -301,13 +297,13 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   // A 近 N 天 pick includes today, so it is judged again on a new local day:
   // after midnight the same dates are a plain custom range (review F10). The
   // check runs on the next render of that day.
-  const hostToday = hostDay(new Date());
+  const hostToday = localDateKey(new Date());
   useEffect(() => {
     if (range !== 'custom') setPreset(range);
     else if (customRange) {
       const [year, month, day] = hostToday.split('-').map(Number);
       const quick = ([3, 7, 30] as const).find(days => (
-        customRange.start === hostDay(new Date(year, month - 1, day - days + 1)) && customRange.end === hostToday
+        customRange.start === localDateKey(new Date(year, month - 1, day - days + 1)) && customRange.end === hostToday
       ));
       setPreset(quick === 3 ? 'threeDays' : quick === 7 ? 'sevenDays' : quick === 30 ? 'thirtyDays' : 'custom');
     }
@@ -512,7 +508,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     const end = new Date();
     const start = new Date(end);
     start.setDate(start.getDate() - days + 1);
-    onRangeChange('custom', { start: hostDay(start), end: hostDay(end) });
+    onRangeChange('custom', { start: localDateKey(start), end: localDateKey(end) });
   };
   return <section className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
     {/* 范围栏是第一行，与概览/记录的页内工具行同一位置；页名由侧栏与子标签给出，这里不再写可见大标题（T10.276）。 */}

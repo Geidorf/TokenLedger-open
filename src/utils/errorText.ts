@@ -1,0 +1,20 @@
+// 把 catch 到的 `unknown` 变成一句能给用户看的话。
+//
+// 这段三分支判断（字符串原样 / Error 取 message / 其余用兜底）在 8 处出现，
+// 其中 `String(cause)` 与「用兜底」是两种不同语义，不能合成一个函数：
+//   - `errorText(cause, fallback)`：非 Error 也不当文本，直接用调用方给的兜底句；
+//   - `errorMessage(cause)`：任何值都转成文本，适合「详情后面还要接一句」的日志式提示。
+// 两处混淆过一次（把 `[object Object]` 显示给用户），因此在这里分开写明。
+
+/** 有意义的错误文本，否则用调用方的兜底句。 */
+export function errorText(cause: unknown, fallback: string): string {
+  if (typeof cause === 'string' && cause.trim() !== '') return cause;
+  if (cause instanceof Error && cause.message) return cause.message;
+  return fallback;
+}
+
+/** 任何值的文本形式；字符串原样，Error 取 message，其余走 `String()`。 */
+export function errorMessage(cause: unknown): string {
+  if (cause instanceof Error) return cause.message;
+  return String(cause ?? '');
+}

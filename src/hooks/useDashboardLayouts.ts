@@ -17,6 +17,7 @@ import {
   type DashboardLayoutCard,
   type DashboardLayoutState,
 } from '../utils/dashboardLayout';
+import { createLocalStore } from '../utils/localStore';
 import { DASHBOARD_DISPLAY_PREFERENCES_KEY, normalizeDashboardDisplayPreferences } from './useDashboardDisplayPreferences';
 
 export const DASHBOARD_LAYOUTS_KEY = 'tokenledger:dashboard-layouts:v2';
@@ -43,36 +44,17 @@ function readStoredState(): DashboardLayoutState {
   return normalizeDashboardLayoutState(null, readLegacyModules());
 }
 
-let snapshot: DashboardLayoutState = readStoredState();
-const subscribers = new Set<() => void>();
-let listenersInstalled = false;
-
-function publish(next: DashboardLayoutState, persist: boolean) {
-  snapshot = next;
-  if (persist && typeof window !== 'undefined') {
+const store = createLocalStore<DashboardLayoutState>({
+  key: DASHBOARD_LAYOUTS_KEY,
+  parse: (raw) => {
     try {
-      window.localStorage.setItem(DASHBOARD_LAYOUTS_KEY, JSON.stringify(next));
+      return normalizeDashboardLayoutState(JSON.parse(raw));
     } catch {
-      // 受限的 WebView 可能拒绝写入；本次会话里布局照样生效。
+      return null;
     }
-  }
-  subscribers.forEach(listener => listener());
-}
-
-function installListeners() {
-  if (listenersInstalled || typeof window === 'undefined') return;
-  listenersInstalled = true;
-  window.addEventListener('storage', (event) => {
-    if (event.key !== DASHBOARD_LAYOUTS_KEY && event.key !== null) return;
-    publish(readStoredState(), false);
-  });
-}
-
-function subscribe(listener: () => void) {
-  installListeners();
-  subscribers.add(listener);
-  return () => subscribers.delete(listener);
-}
+  },
+  fallback: readStoredState,
+});
 
 let layoutSeq = 0;
 function newLayoutId() {
@@ -85,10 +67,11 @@ function newLayoutId() {
  * 异常检测还没接入时不在里面，移动与「至少留一张」都只按能看到的卡片算。
  */
 export function useDashboardLayouts(available?: ReadonlySet<DashboardCardId>) {
-  const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
+  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const update = useCallback((apply: (current: DashboardLayoutState) => DashboardLayoutState) => {
-    const next = apply(snapshot);
-    if (next !== snapshot) publish(next, true);
+    const current = store.getSnapshot();
+    const next = apply(current);
+    if (next !== current) store.set(next);
   }, []);
   const layout = activeDashboardLayout(state);
   const actions = useMemo(() => ({
@@ -105,7 +88,7 @@ export function useDashboardLayouts(available?: ReadonlySet<DashboardCardId>) {
   return { state, layout, ...actions };
 }
 
-/** 只给测试用：清掉内存里的快照，重新从存储读。 */
+/** 只给测试用：丢掉内存里的快照，重新从存储读。 */
 export function reloadDashboardLayoutsForTest() {
-  publish(readStoredState(), false);
+  store.syncExternal();
 }

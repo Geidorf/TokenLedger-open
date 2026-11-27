@@ -1,18 +1,19 @@
+import { localDateKey } from './utils/localDate';
+
 /**
  * 浏览器预览与 E2E 用的用量异常读数（`get_usage_anomalies`）。只给几条有代表性的发现，
  * 让概览「用量异常」卡片可走查；真实判定在 `src-tauri/src/usage_anomaly.rs`。
  */
 let mockAnomalySettings = { notify: false };
 
-const isoDay = (offset: number, now: Date) => {
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
-  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-};
+/** 相对 `now` 往前 `offset` 天的主机本地日期键。 */
+const localDateKeyOffset = (offset: number, now: Date): string =>
+  localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset));
 
 export function mockUsageAnomalyReport(now: Date = new Date()) {
   const hour = String(Math.max(now.getHours() - 1, 0)).padStart(2, '0');
-  const today = isoDay(0, now);
-  const yesterday = isoDay(1, now);
+  const today = localDateKey(now);
+  const yesterday = localDateKeyOffset(1, now);
   const base = { subject: null, tool: null, inProgress: false, sample: null };
   return {
     generatedAt: now.toISOString(),

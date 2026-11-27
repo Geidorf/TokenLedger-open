@@ -118,3 +118,39 @@ TypeScript 查不出字符串键，当时也没有任何测试覆盖图标。
 
 **代价**：`import.meta.glob` 必须写成完整形式，并保留一层 try/catch 供 esbuild 契约测试
 （那里没有 Vite 的 glob 变换）。这条限制写在函数注释里，避免下次有人「优化」成动态调用。
+
+---
+
+## ADR-ARCH-006 通用小工具归一：同类拼法的第二份实现是缺陷
+
+**背景**：用「规范化函数体后比对」扫过 `src/**` 后，找到 6 组完全相同的函数体，
+以及若干处内联的同类拼法：
+
+| 语义 | 重复处数 |
+|---|---|
+| `isRecord`（非 null 对象且非数组） | 5 |
+| 主机本地日历日 `YYYY-MM-DD` | 9 |
+| 「把 catch 到的 unknown 变成一句话」 | 8 |
+| 耗时格式化 | 3（精度不同） |
+
+另外两个 hook（概览布局、概览显示偏好）各自实现了一整套
+「模块级快照 + 订阅者集合 + storage 监听」，约 40 行样板。
+
+**决定**
+- `isRecord` → `src/utils/typeGuards.ts`（原 `contracts/internal.ts` 删除）。
+- 本地日历日 → `src/utils/localDate.ts` 的 `localDateKey`。时区相关的
+  `selectedZoneDay(timeZone, now)` 保持独立：它是「选定时区的今天」，与「主机日历日」
+  是两个概念，混用会让日桶错位。
+- 错误文本 → `src/utils/errorText.ts` 的 `errorText(cause, fallback)` 与
+  `errorMessage(cause)`。两条语义必须分开：前者不允许把 `[object Object]` 显示给用户。
+- 耗时 → `src/utils/format.ts` 的 `formatLatency`（明细/会话，一位小数）与
+  `formatLatencyDetailed`（网关请求日志，亚秒两位小数）。**没有**统一精度：那是产品决策，
+  记在 backlog，不由重构顺手改。
+- 本机存储快照 → `src/utils/localStore.ts` 的 `createLocalStore`，两个 hook 与后续偏好
+  存储都走它。
+
+**放弃的替代方案**：只收「完全字节相同」的 6 组。内联拼法（`${y}-${pad(m)}-${pad(d)}`）
+不是函数，但风险更高——它没有名字，评审时看不出这是同一件事。
+
+**代价**：新增 5 个很小的模块。判据是调用方数量：分别在 5、9、8、3、3 处，
+每个都超过「值得一个名字」的门槛；只有 2 处的 `finiteNumber` 刻意没有归一。

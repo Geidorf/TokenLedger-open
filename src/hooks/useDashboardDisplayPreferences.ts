@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { createLocalStore } from '../utils/localStore';
 
 // 旧版「调整显示」的五个大模块。概览已改为卡片布局（dashboardLayout.ts），这里只保留读取，用来迁移旧设置；
 // 额度来源的顺序与隐藏仍存在这里。
@@ -23,9 +24,17 @@ const DEFAULT_PREFERENCES: DashboardDisplayPreferences = {
   hiddenQuotaSourceIds: [],
 };
 
-let snapshot: DashboardDisplayPreferences = readStoredPreferences();
-const subscribers = new Set<() => void>();
-let listenersInstalled = false;
+const store = createLocalStore<DashboardDisplayPreferences>({
+  key: DASHBOARD_DISPLAY_PREFERENCES_KEY,
+  parse: (raw) => {
+    try {
+      return normalizeDashboardDisplayPreferences(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  },
+  fallback: () => ({ ...DEFAULT_PREFERENCES, moduleOrder: [...DASHBOARD_MODULE_IDS] }),
+});
 
 function uniqueStrings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -50,43 +59,6 @@ export function normalizeDashboardDisplayPreferences(value: unknown): DashboardD
     quotaSourceOrder: uniqueStrings(raw.quotaSourceOrder),
     hiddenQuotaSourceIds: uniqueStrings(raw.hiddenQuotaSourceIds),
   };
-}
-
-function readStoredPreferences(): DashboardDisplayPreferences {
-  if (typeof window === 'undefined') return { ...DEFAULT_PREFERENCES, moduleOrder: [...DASHBOARD_MODULE_IDS] };
-  try {
-    const stored = window.localStorage.getItem(DASHBOARD_DISPLAY_PREFERENCES_KEY);
-    return stored ? normalizeDashboardDisplayPreferences(JSON.parse(stored)) : { ...DEFAULT_PREFERENCES, moduleOrder: [...DASHBOARD_MODULE_IDS] };
-  } catch {
-    return { ...DEFAULT_PREFERENCES, moduleOrder: [...DASHBOARD_MODULE_IDS] };
-  }
-}
-
-function publish(next: DashboardDisplayPreferences, persist: boolean) {
-  snapshot = next;
-  if (persist && typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(DASHBOARD_DISPLAY_PREFERENCES_KEY, JSON.stringify(next));
-    } catch {
-      // A restricted WebView may reject storage. The current session still works.
-    }
-  }
-  subscribers.forEach(listener => listener());
-}
-
-function installListeners() {
-  if (listenersInstalled || typeof window === 'undefined') return;
-  listenersInstalled = true;
-  window.addEventListener('storage', (event) => {
-    if (event.key !== DASHBOARD_DISPLAY_PREFERENCES_KEY && event.key !== null) return;
-    publish(readStoredPreferences(), false);
-  });
-}
-
-function subscribe(listener: () => void) {
-  installListeners();
-  subscribers.add(listener);
-  return () => subscribers.delete(listener);
 }
 
 function moveItem(items: readonly string[], item: string, direction: -1 | 1): string[] {
@@ -115,15 +87,12 @@ export function effectiveVisibleQuotaSourceKeys(sourceKeys: readonly string[], p
 }
 
 export function useDashboardDisplayPreferences() {
-  const preferences = useSyncExternalStore(subscribe, () => snapshot, () => DEFAULT_PREFERENCES);
+  const preferences = useSyncExternalStore(store.subscribe, store.getSnapshot, () => DEFAULT_PREFERENCES);
   const update = useCallback((apply: (current: DashboardDisplayPreferences) => DashboardDisplayPreferences) => {
-    publish(normalizeDashboardDisplayPreferences(apply(snapshot)), true);
+    store.set(normalizeDashboardDisplayPreferences(apply(store.getSnapshot())));
   }, []);
   const reset = useCallback(() => {
-    if (typeof window !== 'undefined') {
-      try { window.localStorage.removeItem(DASHBOARD_DISPLAY_PREFERENCES_KEY); } catch { /* session reset still applies */ }
-    }
-    publish({ ...DEFAULT_PREFERENCES, moduleOrder: [...DASHBOARD_MODULE_IDS] }, false);
+    store.clear();
   }, []);
   return {
     preferences,

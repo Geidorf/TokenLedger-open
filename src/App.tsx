@@ -48,6 +48,7 @@ import { requestProjectDimensionFocus } from './utils/projectDimension';
 import { legacySettingsRedirect } from './utils/settingsNavigation';
 import { directTabFromHash, useHashNavigation } from './hooks/useHashNavigation';
 import { openSessionDetail, useSessionDetailRoute } from './features/sessionDetail/sessionDetailRoute';
+import { errorMessage } from './utils/errorText';
 import { dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
 
@@ -886,7 +887,7 @@ function MainApp() {
                   onExportCsv={() => {
                     usageDetails.exportDetailsCsv()
                       .then((result) => showMessage('success', `${result.message} → ${result.path}`))
-                      .catch((err) => showMessage('error', `导出失败：${err instanceof Error ? err.message : String(err)}`));
+                      .catch((err) => showMessage('error', `导出失败：${errorMessage(err)}`));
                   }}
                 />
                 </Suspense>

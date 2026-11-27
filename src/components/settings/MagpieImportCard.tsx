@@ -1,3 +1,4 @@
+import { errorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Download, RefreshCw, Trash2 } from 'lucide-react';
@@ -38,9 +39,6 @@ function day(value: string | null | undefined) {
   return value ? value.slice(0, 10) : '—';
 }
 
-function errorText(cause: unknown) {
-  return typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : '操作失败，请稍后重试。';
-}
 
 /** 一句话说明导入结果：导入了多少、与本机日志重合多少、有多少因无法确定而未合并。 */
 export function magpieImportSummary(meta: MagpieImportMeta): string {
@@ -66,7 +64,7 @@ export function MagpieImportCard() {
       setStatus(await invoke<MagpieImportStatus>('magpie_import_status'));
       setError('');
     } catch (cause) {
-      setError(errorText(cause));
+      setError(errorText(cause, '操作失败，请稍后重试。'));
     }
   }, []);
 
@@ -81,7 +79,7 @@ export function MagpieImportCard() {
     try {
       await invoke(action === 'import' ? 'magpie_import_run' : 'magpie_import_clear');
     } catch (cause) {
-      setError(errorText(cause));
+      setError(errorText(cause, '操作失败，请稍后重试。'));
     } finally {
       setBusy(null);
       await refresh();

@@ -15,7 +15,7 @@ import type {
   CostSubscriptionPlan,
   CostSubscriptionPlanInput,
 } from '../../types';
-import { isRecord } from './internal';
+import { isRecord } from '../typeGuards';
 
 /**
  * 订阅设置契约（T10.188，docs/contracts/cost-profile-local-v1.md）的前端边界。

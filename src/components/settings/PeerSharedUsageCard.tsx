@@ -1,3 +1,4 @@
+import { errorText } from '../../utils/errorText';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Monitor, RefreshCw, Trash2 } from 'lucide-react';
@@ -31,9 +32,6 @@ export interface PeerSharedListing {
 
 type Busy = 'list' | 'pull' | 'clear';
 
-function errorText(cause: unknown) {
-  return typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : t('peer.error');
-}
 
 function pulledNote(meta: PeerSharedMeta) {
   if (meta.computers.length === 0) return t('peer.none');
@@ -62,7 +60,7 @@ export function PeerSharedUsageCard() {
     try {
       await task();
     } catch (cause) {
-      setError(errorText(cause));
+      setError(errorText(cause, t('peer.error')));
     } finally {
       setBusy(null);
     }

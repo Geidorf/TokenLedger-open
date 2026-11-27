@@ -68,6 +68,11 @@
 | 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | |
 | 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | |
 | 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
+| 通用类型守卫（`isRecord`） | `src/utils/typeGuards.ts` | |
+| 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |
+| 把异常变成一句话 | `src/utils/errorText.ts` | `errorText` 用兜底句，`errorMessage` 转文本 |
+| 耗时格式化 | `src/utils/format.ts` | 两套已存在的精度规则，见 backlog 待确认 (A) |
+| 本机存储的可订阅快照 | `src/utils/localStore.ts` | 概览布局/偏好、后续偏好存储共用 |
 | 共享 UI 基础件（分段选择、条形/排行/热力图） | `src/components/kit.tsx` | 生产页与设计页共用 |
 | 品牌图标资源表与「原始名 → 图标」解析 | `src/components/brand/brandIcons.ts` | 两种外观的渲染组件共享这一份数据 |
 | 品牌资产（图标 SVG、标志几何） | `src/assets/brand/` | `tokenLedgerGeometry.ts` 由 `scripts/generate-app-icons.mjs` 生成 |

@@ -10,6 +10,7 @@ import {
   queryEchoMatches,
 } from '../utils/frontendContracts';
 import { compareUnsignedUtf8, trimAsciiQueryEdges } from '../utils/contracts/statsQuery';
+import { isRecord } from '../utils/typeGuards';
 export { EMPTY_DETAIL_FILTERS };
 import { collectAllDetails, REQUESTS_CSV_MAX_ROWS, requestsToCsv } from '../utils/requestsCsv';
 import {
@@ -44,10 +45,6 @@ const BACKEND_REASON_LABELS: Record<string, string> = localized({
   cloud_entity_dashboard_unavailable: 'detailsMsg.entityMissing',
   'cloud-stats-v2-rpc-unavailable': 'detailsMsg.v2Missing',
 });
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
 
 export function unavailableMessage(value: unknown, fallback: string) {
   if (!isRecord(value) || value.status !== 'unavailable') return null;

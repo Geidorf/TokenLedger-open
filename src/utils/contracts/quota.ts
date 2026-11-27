@@ -4,7 +4,7 @@ import type {
   QuotaSyncStatus,
   QuotaWindowSnapshot,
 } from '../../types';
-import { isRecord } from './internal';
+import { isRecord } from '../typeGuards';
 
 type QuotaValueFields = Pick<
   QuotaWindowSnapshot,

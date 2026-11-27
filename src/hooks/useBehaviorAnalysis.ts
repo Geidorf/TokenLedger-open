@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, CustomDateRange, DataScope, RangeKey } from '../types';
+import { localDateKey } from '../utils/localDate';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
 
 /**
@@ -19,7 +20,7 @@ export function selectedZoneDay(timeZone: string, now = new Date()): string {
     }).formatToParts(now).map((part) => [part.type, part.value]));
     return `${parts.year}-${parts.month}-${parts.day}`;
   } catch {
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return localDateKey(now);
   }
 }
 

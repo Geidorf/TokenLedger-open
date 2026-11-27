@@ -1,3 +1,4 @@
+import { errorText } from '../../utils/errorText';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocus } from './useModalFocus';
@@ -83,7 +84,7 @@ export function RevealCopyButton({ resolve, label, children }: { resolve: () => 
       setError(ok ? '' : t('ui.copy.clipboardFailed'));
       setState(ok ? 'copied' : 'failed');
     } catch (cause) {
-      setError(typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : t('ui.copy.readFailed'));
+      setError(typeof cause === 'string' ? cause : errorText(cause, t('ui.copy.readFailed')));
       setState('failed');
     }
   };

@@ -8,7 +8,7 @@ import type { SessionAnalysisRecord } from '../../types/sessionAnalysis';
 import { getChartAnimation, getChartGrid, getChartThemeTokens, getChartTooltip, lineAreaGradient, type ChartThemeTokens } from '../../utils/chartTheme';
 import { CONTEXT_SEGMENTS } from '../../utils/contextComposition';
 import { escapeHtml } from '../../utils/frontendContracts';
-import { formatAxisTokens, formatEstimatedUsd, formatNum, formatTokens, isKnownCost } from '../../utils/format';
+import { formatAxisTokens, formatEstimatedUsd, formatLatency, formatNum, formatTokens, isKnownCost } from '../../utils/format';
 import { useTheme } from '../../hooks/useTheme';
 import { contextSeries, effectiveTokens, localDay, ratioToAverage, windowTotals, requestCount, topExpensive, type PeerAverage, type SessionSummary, type TimelineEntry } from './sessionDetailData';
 import type { SessionDetailRef } from './sessionDetailRoute';
@@ -39,10 +39,6 @@ function formatTime(value: string | null, lang: Lang): string {
 function formatClock(value: string, lang: Lang): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : CLOCK_FORMAT[lang].format(date);
-}
-
-function formatLatency(ms: number): string {
-  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
 const percent = (value: number) => `${(value * 100).toFixed(value >= 0.1 || value === 0 ? 0 : 1)}%`;

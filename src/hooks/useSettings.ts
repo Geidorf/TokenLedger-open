@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parsePriceTableStatus } from '../utils/priceTableStatus';
+import { isRecord } from '../utils/typeGuards';
 import { invoke } from '@tauri-apps/api/core';
 import {
   resolveWallpaperConsentSettings,
@@ -22,10 +23,6 @@ interface PriceSaveResult {
 }
 
 const PRICE_FIELDS = ['input', 'output', 'cache_input', 'cache_write'] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
 
 function mergePendingSettings(
   loaded: AppSettings,

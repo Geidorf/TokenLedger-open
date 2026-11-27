@@ -1,3 +1,4 @@
+import { errorText } from '../../utils/errorText';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { LogOut, RefreshCw, Stethoscope, Wrench } from 'lucide-react';
@@ -39,9 +40,6 @@ export interface DatabaseRepairOutcome {
 
 type Busy = 'check' | 'repair' | 'quit';
 
-function errorText(cause: unknown, fallback: string) {
-  return typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : fallback;
-}
 
 function megabytes(bytes: number) {
   return `${(bytes / 1_048_576).toFixed(1)} MB`;

@@ -19,25 +19,33 @@
 | React hook 有两个家（`utils/use*.ts` 与 `hooks/`） | 全部归位 `src/hooks/`，并新增 `react-in-utils` 判据 | ADR-ARCH-004 |
 | `ThemeMode` 在顶栏与 `useTheme` 各写一份 | 收进 `src/types.ts` | ADR-ARCH-004 |
 | `BrandIcon` 两份实现各 glob 同一批 SVG（并在目录搬迁时静默失灵） | 数据层收敛到 `brandIcons.ts`，外观各自保留 | ADR-ARCH-005 |
+| `isRecord` / 本地日历日 / 错误文本 / 耗时格式化 各有 3-9 份实现 | 归一到 `typeGuards` / `localDate` / `errorText` / `format` | ADR-ARCH-006 |
+| 两个 hook 各写一套本机存储订阅样板 | `src/utils/localStore.ts` 的 `createLocalStore` | ADR-ARCH-006 |
 
-## P2 · 错位但暂无新增踩点
+## 待确认（需要产品/设计决策，不阻塞其它工作）
 
-### (1) 图表运行时有两个入口但只有一个消费者
+### (A) 耗时格式有三套精度
 
-**证据**：`src/components/EChart.tsx` 按 `prototype` 标志在
-`echartsRuntime` 与 `echartsPrototypeRuntime` 之间切换；两个运行时各自注册图表。
-包体预算已告警（aggregate 余量 0.45%）。
+`formatLatency`（明细、会话：1 秒以内毫秒，更长一位小数）、`formatLatencyDetailed`
+（网关请求日志：10 秒以内两位小数）、`ProviderHealth.formatMs`（本地化文字：
+`820 毫秒` / `1.8 秒` / `25 秒`，10 秒以上取整）。
 
-**方案**：确认设计页是否真的需要独立运行时；若不需要，删掉
-`echartsPrototypeRuntime`，统一到一个运行时并重新测包体。
+三条规则都在用、都有测试，改成一套会改变至少一块界面的显示。需要有人决定
+「同一个耗时在不同页面是否应该精度一致」。本期只做到了「同一套规则只有一份实现」。
 
-**风险**：中（设计页若依赖更大图表集合，删掉会渲染失败）。
+### (B) 设计验证页是否还需要保留
 
-**为什么还没做**：需要先确认设计验证页的实际使用范围。
+`src/prototypes/` 有 4 个设计验证页，经 `?view=android-prototype` 之类的查询参数进入，
+不占常规入口。其中 `AndroidDashboardPrototype.tsx`（1,099 行）为安卓看板定方向，
+而 `apps/android/` 的真实 Compose 实现已经上线。它同时是唯一需要
+`echartsPrototypeRuntime`（Heatmap/VisualMap）的页面，也就是包体预算里
+`prototype-chart-extras` 那个 chunk 的全部理由。
+
+删除会减少约 1.1k 行源码与一个图表 chunk，但可能丢掉设计溯源。需要产品确认。
 
 ## P3 · 规模问题
 
-### (2) `src-tauri/src/commands/mod.rs` 单文件巨型模块
+### (1) `src-tauri/src/commands/mod.rs 单文件巨型模块
 
 **证据**：17,761 行；49 个 `#[tauri::command]`；29 个内联 `#[cfg(test)] mod`。
 同目录已经有按域拆出的模块（`anomaly_rows.rs`、`magpie_import.rs`、`price_feed.rs`……），
@@ -51,7 +59,7 @@
 **为什么还没做**：需要 Rust 工具链窗口（本机需显式 `cargo +1.96.0`），且与前端批次并行
 更容易出事故。
 
-### (3) `src/index.css` 是 10,948 行单体，同时存在 25 个 `src/styles/*.css`
+### (2) `src/index.css` 是 10,948 行单体，同时存在 25 个 `src/styles/*.css`
 
 **证据**：`src/styles/` 已有按域拆分的 CSS（`quotaHighlights.css`、`widget.css`、
 `settings-pages.css` 等），但主体样式仍全在 `index.css`；`tests/frontend-contracts.test.mjs`
@@ -64,7 +72,7 @@
 
 **为什么还没做**：需要专门的视觉验证窗口。
 
-### (4) `src/devMockTauri.ts` 2,716 行
+### (3) `src/devMockTauri.ts` 2,716 行
 
 **证据**：开发期 Tauri IPC mock，只在 `DEV` 且非 Tauri 环境加载，不进生产包。
 

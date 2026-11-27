@@ -1,3 +1,4 @@
+import { errorMessage } from '../../utils/errorText';
 import { useEffect, useMemo, useState } from 'react';
 import { BellRing, Download, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
 import type { DataScope, QuotaProviderEnvelope } from '../../types';
@@ -187,7 +188,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
       else await printPeriodReport(exported, { hideCosts, appVersion });
       onNotify('success', t(target === 'pdf' ? 'periodReport.export.pdfSuccess' : target === 'image' ? 'periodReport.export.imageSuccess' : 'periodReport.export.htmlSuccess'));
     } catch (cause) {
-      onNotify('error', t('periodReport.export.failed', { error: cause instanceof Error ? cause.message : String(cause) }));
+      onNotify('error', t('periodReport.export.failed', { error: errorMessage(cause) }));
     } finally {
       setExporting(null);
     }

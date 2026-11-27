@@ -1,3 +1,4 @@
+import { errorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { CloudDownload, RefreshCw, Save } from 'lucide-react';
@@ -45,9 +46,6 @@ const WIRE_LABEL: Record<string, string> = { chat: 'Chat', responses: 'Responses
 
 type Busy = 'save' | 'preview' | 'import';
 
-function errorText(cause: unknown) {
-  return typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : t('peerSync.error');
-}
 
 /**
  * 「数据与帮助」里的外部网关 WebDAV 同步：读取外部网关放在 WebDAV 上的加密备份，
@@ -77,7 +75,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     try {
       apply(await invoke<PeerSyncConfig>('peer_sync_get_config'));
     } catch (cause) {
-      setError(errorText(cause));
+      setError(errorText(cause, t('peerSync.error')));
     }
   }, []);
 
@@ -100,7 +98,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     try {
       return await task();
     } catch (cause) {
-      setError(errorText(cause));
+      setError(errorText(cause, t('peerSync.error')));
       return undefined;
     } finally {
       setBusy(null);
