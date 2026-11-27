@@ -27,6 +27,15 @@ test.describe('分享弹窗：页脚动作行', () => {
       .evaluate((element) => getComputedStyle(element).position);
     expect(backdropPosition, '分享弹窗的样式表没生效').toBe('fixed');
 
+    // 版式选择按钮的实际圆角由 `.share-modal-surface .share-layout-btn`（特异性 0,2,0）
+    // 决定，定为 8px。这条定稿规则原先住在 settings-pages.css 里（弹窗可以从设置页打开），
+    // 现在与弹窗的基础规则同处一个文件；断言把「用户实际看到的圆角」钉住。
+    const layoutRadius = await page
+      .locator('.share-layout-btn')
+      .first()
+      .evaluate((element) => getComputedStyle(element).borderRadius);
+    expect(layoutRadius, '分享版式按钮的实际圆角应为 8px').toBe('8px');
+
     const actions = dialog.locator('.share-modal-actions > button');
     await expect(actions).toHaveCount(3);
 

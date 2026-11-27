@@ -5515,7 +5515,13 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
   const finalForced = styles.slice(styles.lastIndexOf('@media (forced-colors: active)'));
   assert.match(finalForced, /\.price-import-button,\s*\.data-coverage-banner button \{\s*background: ButtonFace;\s*color: ButtonText;\s*border: 1px solid ButtonText;/);
   // 装饰标记使用 Canvas 底、CanvasText 图形；侧栏与分享品牌的 currentColor 也必须落到系统前景色。
-  assert.match(finalForced, /\.panel-icon\.tone-primary,\s*\.badge-subtle,\s*\.share-modal-icon \{\s*background: Canvas;\s*color: CanvasText;\s*\}/);
+  assert.match(finalForced, /\.panel-icon\.tone-primary,\s*\.badge-subtle \{\s*background: Canvas;\s*color: CanvasText;\s*\}/);
+  // 分享图标的强制色规则随它的样式表迁到组件侧（与其他分享规则相邻），
+  // 否则会被组件里更晚加载的无层级规则盖住。
+  assert.match(
+    readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css')),
+    /@media \(forced-colors: active\) \{\s*\.share-modal-icon \{\s*background: Canvas;\s*color: CanvasText;\s*\}/,
+  );
   assert.match(finalForced, /\.sidebar-logo \{\s*color: CanvasText;\s*\}/);
 });
 
@@ -7112,6 +7118,8 @@ test('settings pages draw compact controls inside a 44px target (GLB-03)', () =>
   assert.match(css, /:is\(\.primary-inline, \.secondary-inline, \.ghost-inline, \.danger-inline\) \{[^}]*min-height: 44px;/);
   assert.match(css, /:is\(\.primary-inline, \.secondary-inline, \.ghost-inline, \.danger-inline\)::before \{[^}]*inset: 6px 0;/);
   assert.match(css, /\.settings-input-affix \{[^}]*width: 44px;[^}]*height: 44px;/);
-  assert.match(css, /\.share-modal-close \{[^}]*width: 44px;[^}]*height: 44px;/);
-  assert.match(css, /\.share-privacy-toggle \{[^}]*min-height: 44px;/);
+  // 分享弹窗的紧凑控件已随它的样式表迁走（ADR-ARCH-016），触控下限仍要 44px。
+  const shareCard = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
+  assert.match(shareCard, /\.share-modal-close \{[^}]*width: 44px;[^}]*height: 44px;/);
+  assert.match(shareCard, /\.share-privacy-toggle \{[^}]*min-height: 44px;/);
 });

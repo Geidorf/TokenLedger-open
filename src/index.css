@@ -9701,8 +9701,7 @@
 
   /* 装饰图形和底色分开使用系统色，避免 currentColor 与背景一起变成 Highlight。 */
   .panel-icon.tone-primary,
-  .badge-subtle,
-  .share-modal-icon {
+  .badge-subtle {
     background: Canvas;
     color: CanvasText;
   }
@@ -10021,8 +10020,6 @@
 .app-shell .comparison-kpi-main b { font-weight: 600; }
 .app-shell .comparison-period-summary { font-size: 12px; gap: 20px; }
 .app-shell .trend-accounting-note { line-height: 1.6; }
-.share-modal-surface { border-radius: var(--radius-modal); overflow: hidden; }
-.share-layout-btn { border-radius: 10px; }
 
 /* 窄桌面旧规则曾把趋势面板压成固定高度，导致摘要塌缩和图表越界。 */
 .app-shell .comparison-trend-panel { height: auto; min-height: 0; }

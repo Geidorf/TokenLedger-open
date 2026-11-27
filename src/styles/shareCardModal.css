@@ -528,3 +528,147 @@
     line-height: 1.2;
   }
 }
+
+/* 强制色模式：装饰图标与底色必须分别取系统色，否则 currentColor 会和背景一起变成
+   Highlight。这条原先在 index.css 的共享强制色分组里；样式表迁到组件侧之后分组里的
+   规则会被这里的无层级规则盖住，所以移到这里与图标自身规则相邻。 */
+@media (forced-colors: active) {
+  .share-modal-icon {
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* ----- 弹窗外观（原在 src/styles/settings-pages.css）------------------------
+   这一组是分享弹窗**实际生效**的视觉定稿：`.share-modal-surface …` 的特异性(0,2,0)
+   高于上面的基础规则，因此圆角、内边距、选择卡的配色都以这里为准。
+   它原先住在设置页样式表里——因为弹窗可以从设置页打开——于是「分享弹窗长什么样」
+   分散在两个特性文件里，改一处必须在另一个文件里找有没有覆盖。现在两者相邻：
+   基础规则在前、定稿覆盖在后，读一遍这个文件就能回答。
+   -------------------------------------------------------------------------- */
+/* ----- Report card dialog --------------------------------------------------
+   The poster stays the hero; the chrome around it is a neutral, tighter frame
+   with the same selection language as the settings directory. */
+.share-modal-surface {
+  border-color: var(--color-border);
+  border-radius: 14px;
+}
+
+.share-modal-surface .share-modal-header {
+  padding: 4px 6px 4px 16px;
+  border-bottom-color: var(--color-border-faint);
+}
+
+.share-modal-surface .share-modal-icon {
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  color: var(--color-text-tertiary);
+}
+
+.share-modal-surface .share-modal-title {
+  font-size: 15px;
+}
+
+.share-modal-surface .share-modal-close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.share-modal-surface .share-modal-close:hover {
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+@media (min-width: 769px) {
+  .share-modal-surface .share-modal-body {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .share-modal-surface .share-modal-footer {
+    padding: 6px 16px;
+  }
+}
+
+.share-modal-surface .share-modal-preview-wrapper {
+  border: 0;
+  border-radius: 10px;
+  background: var(--shell-track);
+}
+
+.share-modal-surface .share-modal-controls {
+  gap: 14px;
+}
+
+.share-modal-surface .share-modal-section {
+  gap: 6px;
+}
+
+.share-modal-surface .share-modal-label {
+  color: var(--color-text-tertiary);
+  font-weight: var(--weight-label);
+}
+
+.share-modal-surface .share-layout-selector {
+  gap: 6px;
+}
+
+.share-modal-surface .share-layout-btn {
+  min-height: 48px;
+  padding: 6px 10px;
+  border-color: var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-panel);
+  transition: border-color var(--motion-hover) var(--easing-standard), background-color var(--motion-hover) var(--easing-standard);
+}
+
+.share-modal-surface .share-layout-btn:hover {
+  border-color: var(--color-border-strong);
+  background: var(--shell-hover);
+}
+
+.share-modal-surface .share-layout-btn.is-active {
+  border-color: var(--color-primary);
+  background: var(--color-bg-panel);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.share-modal-surface .share-layout-index {
+  width: 22px;
+  height: 32px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+.share-modal-surface .share-privacy-toggle {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-color: var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-panel);
+}
+
+.share-modal-surface .share-privacy-toggle.is-active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft-bg);
+}
+
+.share-modal-surface .share-privacy-state {
+  color: var(--color-primary);
+}
+
+.share-modal-surface .share-modal-tip {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--shell-track);
+  font-size: 12px;
+}
+
+.share-modal-surface .share-modal-actions {
+  gap: 6px;
+}
