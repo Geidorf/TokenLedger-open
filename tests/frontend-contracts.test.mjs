@@ -117,6 +117,15 @@ import {
 // 上是绿的、在 Windows 开发机上必红——门禁会因此在半数机器上失信（2026-08-23 实测
 // 本机 5 条失败里有 2 条纯属换行符差异）。断言只表达「源码写成什么样」，不表达
 // 「检出用了哪种换行符」。
+/**
+ * 模型费用分布面板的样式表。`.model-cost-*` / `.model-cache-*` 的规则已从 `index.css`
+ * 迁进这个文件，由组件自己 import（面板出现时样式随之加载）。断点内的规则也在这里，
+ * 因此下面的断言要在这份文本里切片，而不是在全局样式表里找。
+ */
+function readModelCostStyles() {
+  return readSource(path.join(process.cwd(), 'src', 'styles', 'modelCostDistribution.css'));
+}
+
 function readSource(target) {
   return fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n');
 }
@@ -3698,25 +3707,30 @@ test('phone model ranking exposes every drilldown item without a hidden scrollba
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const modelCost = readSource(path.join(process.cwd(), 'src', 'components', 'ModelCostDistributionPanel.tsx'));
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
+  const panelStyles = readModelCostStyles();
+  const panelPhoneBlock = panelStyles.slice(panelStyles.lastIndexOf('@media (max-width: 600px)'));
   assert.match(css, /\.chart-access-list button \{[\s\S]*flex:\s*1 1 0;/);
   assert.match(phoneBlock, /\.chart-access-list \{[\s\S]*display:\s*grid;[\s\S]*overflow-x:\s*visible;/);
   assert.match(phoneBlock, /\.model-ranking-panel \{[\s\S]*height:\s*auto;[\s\S]*min-height:\s*0;/);
   assert.match(phoneBlock, /\.model-ranking-panel \.chart-fill \{[\s\S]*flex:\s*0 0 220px;[\s\S]*min-height:\s*220px;/);
   assert.match(phoneBlock, /\.chart-access-list button \{[\s\S]*width:\s*100%;/);
   assert.match(phoneBlock, /\.chart-access-list button span \{[\s\S]*white-space:\s*normal;/);
-  assert.match(phoneBlock, /\.model-cost-row-btn \{[\s\S]*display:\s*grid;[\s\S]*grid-template-areas:/);
-  assert.match(phoneBlock, /\.model-cost-name \{[\s\S]*overflow-wrap:\s*anywhere;/);
+  assert.match(panelPhoneBlock, /\.model-cost-row-btn \{[\s\S]*display:\s*grid;[\s\S]*grid-template-areas:/);
+  assert.match(panelPhoneBlock, /\.model-cost-name \{[\s\S]*overflow-wrap:\s*anywhere;/);
   // T10.154 D27：副标题换成统一叫法，未知仍排最后、不按 0 处理。
   assert.match(modelCost, /t\('modelCost\.info'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'modelCost\.info': '按预估费用排序 · 不可得的排在最后 · 展开行查看缓存构成'/);
   assert.match(modelCost, /LayoutDashboard[\s\S]*model-cost-drilldown-label/);
-  assert.match(css, /\.model-cost-drilldown-btn \{[\s\S]*min-width:\s*64px;[\s\S]*min-height:\s*44px;/);
-  assert.match(css, /\.model-cost-row-btn\s*\{[\s\S]*min-block-size:\s*44px;/);
-  assert.match(css, /\.model-cost-drilldown-label \{[\s\S]*font-size:\s*11px;/);
-  assert.match(phoneBlock, /\.model-cost-row-btn > svg \{\s*display:\s*none;/);
-  assert.match(phoneBlock, /\.model-cost-row-btn \{[\s\S]*grid-template-columns:\s*20px minmax\(0, 1fr\) auto;[\s\S]*"rank name amount"/);
-  assert.match(phoneBlock, /\.model-cost-drilldown-btn \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*padding:\s*0;/);
-  assert.match(phoneBlock, /\.model-cost-drilldown-label \{\s*display:\s*none;/);
+  assert.match(panelStyles, /\.model-cost-drilldown-btn \{[\s\S]*min-width:\s*64px;[\s\S]*min-height:\s*44px;/);
+  // 展开行本身没有独立规则：它和十几个控件同列在全局 44px 触控下限的选择器组里。
+  // 原先写成 `.model-cost-row-btn { … min-block-size }`，靠通配吃到后面不相关的规则而误过；
+  // 迁移块之后暴露出来，这里改成断那个真实的组。
+  assert.match(css, /\.model-cost-row-btn,[\s\S]{0,200}?\{\s*min-block-size:\s*44px;/);
+  assert.match(panelStyles, /\.model-cost-drilldown-label \{[\s\S]*font-size:\s*11px;/);
+  assert.match(panelPhoneBlock, /\.model-cost-row-btn > svg \{\s*display:\s*none;/);
+  assert.match(panelPhoneBlock, /\.model-cost-row-btn \{[\s\S]*grid-template-columns:\s*20px minmax\(0, 1fr\) auto;[\s\S]*"rank name amount"/);
+  assert.match(panelPhoneBlock, /\.model-cost-drilldown-btn \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*padding:\s*0;/);
+  assert.match(panelPhoneBlock, /\.model-cost-drilldown-label \{\s*display:\s*none;/);
 });
 
 test('desktop model ranking keeps long IDs distinguishable in the drilldown list', () => {
@@ -3726,10 +3740,10 @@ test('desktop model ranking keeps long IDs distinguishable in the drilldown list
 });
 
 test('desktop model cost distribution keeps long IDs readable before drilldown', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  const styles = readModelCostStyles();
   const modelCost = readSource(path.join(process.cwd(), 'src', 'components', 'ModelCostDistributionPanel.tsx'));
-  const desktopBlock = css.slice(css.indexOf('@media (min-width: 601px)'));
-  const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
+  const desktopBlock = styles.slice(styles.indexOf('@media (min-width: 601px)'));
+  const phoneBlock = styles.slice(styles.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.model-cost-name \{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;[\s\S]*line-height:\s*1\.3;/);
   assert.match(phoneBlock, /\.model-cost-name \{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;[\s\S]*-webkit-line-clamp:\s*unset;/);
   assert.match(modelCost, /className="model-cost-name"/);
@@ -4262,6 +4276,29 @@ test('全局样式表的加载顺序只在 src/styles/app.css 里声明一处', 
       : path.join(process.cwd(), 'src', 'styles', specifier.replace('./', ''));
     assert.ok(fs.existsSync(resolved), `声明的样式文件不存在：${specifier}`);
   }
+});
+
+test('模型费用面板的样式只住在它自己的文件里', () => {
+  const indexCss = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  const panelStyles = readModelCostStyles();
+  const component = readSource(
+    path.join(process.cwd(), 'src', 'components', 'ModelCostDistributionPanel.tsx'));
+
+  // 组件自己引入样式表：去掉这行 import，面板会带着无样式的 DOM 渲染出来，而单测仍然通过。
+  assert.match(component, /import '\.\.\/styles\/modelCostDistribution\.css';/);
+  assert.match(panelStyles, /\.model-cost-panel \{/);
+  assert.match(panelStyles, /\.model-cache-segment-fill \{/);
+  // 断点内的规则也要跟着特性走，否则“这条规则的样式在哪”会一半在这里一半在全局表里。
+  assert.match(panelStyles, /@media \(min-width: 601px\) \{[\s\S]*\.model-cost-name \{/);
+  assert.match(panelStyles, /@media \(max-width: 600px\) \{[\s\S]*\.model-cost-drilldown-btn \{/);
+
+  // 全局表里只允许剩下触控下限选择器组里的那一个类名：那是跨特性的无障碍不变量，
+  // 按类拆开会让「44px 清单」不再集中可审。其余 .model-cost-* / .model-cache-* 一律搬回组件。
+  const leftovers = indexCss
+    .split('\n')
+    .filter((line) => /\.model-(cost|cache)-/.test(line))
+    .filter((line) => !/^\.model-cost-row-btn,$/.test(line.trim()));
+  assert.deepEqual(leftovers, [], `index.css 里不该再有面板样式：\n${leftovers.join('\n')}`);
 });
 
 test('quota provider immediate-read actions expose progress while locking duplicate work', () => {

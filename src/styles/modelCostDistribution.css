@@ -1,0 +1,390 @@
+/* 模型费用分布与缓存构成面板（REQ-DRILL-04）。
+ *
+ * 从 `src/index.css`（10,948 行的单体）按块迁出：这 43 条规则全部是 `.model-cost-*` 与
+ * `.model-cache-*` 选择器，只由 `ModelCostDistributionPanel.tsx` 渲染，不参与全局层叠竞争，
+ * 因此由该组件自己 import——面板要出现，样式就随之加载，读代码时也不必再去全局样式表里找。
+ *
+ * 迁移时保持了块内规则的原顺序；动画关键帧 `tl-grow-x` 仍在 `src/styles/motion.css`。
+ * 唯一仍留在 `index.css` 的 `.model-cost-*` 规则是触控下限那一条：`.model-cost-row-btn`
+ * 与十几个不相关控件同列在 `min-block-size: 44px` 的选择器组里，那是全局无障碍不变量，
+ * 按类拆开会让「44px 清单」不再集中可审。
+ */
+/* ----- Model Cost Distribution & Cache Breakdown Panel (REQ-DRILL-04) ---- */
+.model-cost-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.model-cost-panel .panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.model-cost-coverage-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  border-block: 1px solid var(--color-border-faint);
+  padding-block: 8px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.model-cost-coverage-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.model-cost-coverage-summary span::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+.model-cost-coverage-summary .is-zero::before {
+  border: 1px solid var(--color-text-secondary);
+  background: transparent;
+}
+
+.model-cost-coverage-summary .is-unavailable::before {
+  border: 1px dashed var(--color-text-tertiary);
+  background: transparent;
+}
+
+.model-cost-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.model-cost-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.model-cost-item + .model-cost-item {
+  border-top: 1px solid var(--color-border-row);
+}
+
+.model-cost-row-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.model-cost-row-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: background var(--motion-hover) var(--ease-out-quart);
+}
+
+.model-cost-row-btn:hover {
+  background: var(--color-bg-hover-soft);
+}
+
+.model-cost-row-btn:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 1px;
+}
+
+.model-cost-rank {
+  flex: none;
+  width: 20px;
+  font-size: 12px;
+  font-weight: var(--weight-label);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.model-cost-name {
+  flex: 0 1 200px;
+  min-width: 90px;
+  font-size: 13px;
+  font-weight: var(--weight-label);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-cost-meter {
+  position: relative;
+  flex: 1 1 120px;
+  min-width: 60px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-elevated-2);
+  overflow: hidden;
+}
+
+.model-cost-meter-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  transform-origin: left;
+  animation: tl-grow-x var(--motion-enter) var(--ease-out-expo) backwards;
+}
+
+.model-cost-meter.is-zero {
+  border: 1px solid var(--color-border-strong);
+  background: transparent;
+}
+
+.model-cost-amount {
+  display: grid;
+  flex: none;
+  gap: 1px;
+  font-size: 13px;
+  font-weight: var(--weight-title);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.model-cost-amount small {
+  color: var(--color-text-secondary);
+  font-size: 9px;
+  font-weight: var(--weight-label);
+  line-height: 1.1;
+}
+
+.model-cost-amount.is-zero {
+  color: var(--color-text-secondary);
+}
+
+.model-cost-amount.is-unavailable {
+  color: var(--color-text-tertiary);
+  font-weight: 500;
+}
+
+.model-cost-coverage-note {
+  margin: 8px 2px 0;
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.model-cost-share {
+  flex: none;
+  width: 46px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* U-102：复用率是数据，不再画成胶囊。 */
+.model-cost-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-tertiary);
+}
+
+.model-cost-badge.has-savings {
+  color: var(--color-success);
+  background: var(--color-success-subtle);
+}
+
+.model-cost-drilldown-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background var(--motion-hover) var(--ease-out-quart),
+              color var(--motion-hover) var(--ease-out-quart),
+              border-color var(--motion-hover) var(--ease-out-quart);
+}
+
+.model-cost-drilldown-btn:hover {
+  background: var(--color-bg-hover-soft);
+  color: var(--color-primary);
+  border-color: var(--color-border);
+}
+
+.model-cost-drilldown-btn:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 1px;
+}
+
+.model-cost-drilldown-label {
+  font-size: 11px;
+  font-weight: var(--weight-label);
+  line-height: 1;
+}
+
+.model-cache-drawer {
+  margin-left: 28px;
+  margin-right: 38px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: tl-pop-in var(--motion-indicator) var(--ease-out-expo) backwards;
+}
+
+.model-cache-drawer-header {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.model-cache-segment-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.model-cache-segment-label {
+  flex: 0 1 120px;
+  min-width: 84px;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.model-cache-segment-meter {
+  position: relative;
+  flex: 1;
+  min-width: 60px;
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-elevated-2);
+  overflow: hidden;
+}
+
+.model-cache-segment-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: var(--radius-full);
+  transform-origin: left;
+  animation: tl-grow-x var(--motion-enter) var(--ease-out-expo) backwards;
+}
+
+.model-cache-segment-fill.kind-cacheRead {
+  background: var(--color-success);
+}
+
+.model-cache-segment-fill.kind-cacheWrite {
+  background: color-mix(in oklab, var(--color-success) 60%, var(--color-bg-elevated-2));
+}
+
+.model-cache-segment-fill.kind-input,
+.model-cache-segment-fill.kind-output,
+.model-cache-segment-fill.kind-cacheCombined {
+  background: var(--color-primary);
+}
+
+.model-cache-segment-tokens {
+  flex: none;
+  width: 76px;
+  text-align: right;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+@media (min-width: 601px) {
+  .model-cost-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+    line-height: 1.3;
+  }
+}
+
+@media (max-width: 600px) {
+  .model-cost-row-btn {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "rank name amount"
+      "rank meter share"
+      "rank badge badge";
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 6px;
+  }
+
+  .model-cost-rank { grid-area: rank; }
+  .model-cost-name {
+    grid-area: name;
+    display: block;
+    flex: none;
+    min-width: 0;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: initial;
+    -webkit-line-clamp: unset;
+  }
+  .model-cost-meter {
+    grid-area: meter;
+    min-width: 0;
+    width: 100%;
+  }
+  .model-cost-amount { grid-area: amount; }
+  .model-cost-share {
+    grid-area: share;
+    width: auto;
+  }
+  .model-cost-badge {
+    grid-area: badge;
+    min-width: 0;
+    overflow: visible;
+    white-space: normal;
+    line-height: 1.35;
+  }
+  .model-cost-row-btn > svg { display: none; }
+  .model-cost-drilldown-btn {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+  .model-cost-drilldown-label { display: none; }
+}

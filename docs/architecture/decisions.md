@@ -373,3 +373,41 @@ Cindy 安装一起扫了一遍，数据量大到扫描被判为不完整。CI �
 
 **代价**：`QuotaHighlights`/`QuotaPanel` 各多一行 import；`ShareCardModal` 的类型来源
 从渲染器改为摘要模块（更准确：`ShareLayoutKey` 本来就是摘要的布局键）。
+
+---
+
+## ADR-ARCH-015 index.css 逐块外迁：第一批（模型费用面板）
+
+**背景**：`index.css` 10,949 行，25 个 `src/styles/*.css` 里已有按域拆好的样式，主体却仍在
+一个文件里。上一批立好了层叠顺序事实（ADR-ARCH-013），本批做第一块迁移并把它走成一套
+可复用的流程。
+
+**选块标准**：选择器全部带同一个特性前缀、单一组件渲染、无位置性守卫引用。
+
+第一批：`Model Cost Distribution & Cache Breakdown Panel`（43 条 `.model-cost-*` /
+`.model-cache-*` 规则）→ `src/styles/modelCostDistribution.css`，由
+`ModelCostDistributionPanel.tsx` 自己 import。
+
+**关键点：断点内的同类规则要一起搬。** 只搬主体会留下「一半在这里、一半在全局表」的分裂，
+locality 反而更差。因此 601 断点里的 `.model-cost-name`、600 断点里的
+`.model-cost-row-btn` / `-meter` / `-amount` / `-share` / `-badge` / `-drilldown-btn` /
+`-drilldown-label` 也一并搬进面板文件（在同名 `@media` 里按原顺序重建）。
+
+**例外**：`.model-cost-row-btn` 仍在 `index.css` 的 `min-block-size: 44px` 选择器组里。
+那是跨特性的无障碍不变量，按类拆开会让「44px 清单」不再集中可审；面板文件头写明了这件事。
+
+**顺带修掉一条假通过的守卫**：原断言
+`/\.model-cost-row-btn\s*\{[\s\S]*min-block-size:\s*44px;/` 靠 `[\s\S]*` 吃到文件后面
+不相关的规则而恒真——`.model-cost-row-btn` 从来没有独立的 44px 规则。迁移后它暴露出来，
+改成断真实的组：`/\.model-cost-row-btn,[\s\S]{0,200}?\{\s*min-block-size:\s*44px;/`。
+
+**新增防回归守卫**「模型费用面板的样式只住在它自己的文件里」：断言组件 import 了面板样式、
+主体与两个断点规则都在面板文件里，且 `index.css` 除那条 44px 选择器组外不再出现
+`.model-cost-*` / `.model-cache-*`。这样下一块迁移时不会有人把规则又写回全局表。
+
+**验证**：`test:frontend` 335 条全过；`vite build` + 包体预算不变；Playwright 本机跑
+`english.spec.ts` 全量 23 条通过（其中一条专门点击模型费用面板的下钻按钮），
+`dashboard-layout` 保持原有 1 条 Windows 拖拽失败。
+
+**代价**：面板样式现在是懒加载 chunk 的一部分。面板首次出现在概览页时样式随组件模块一起
+到位，不会有「先无样式后补样式」的可见阶段（面板本身也是懒加载的）。

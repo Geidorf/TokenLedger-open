@@ -5,6 +5,7 @@ import { formatEstimatedUsd, formatTokens, formatUsdApprox } from '../utils/form
 import { modelCacheBreakdown, modelCostDistribution, type ModelCostRow } from '../utils/modelDistribution';
 import { InfoTip } from './InfoTip';
 import '../styles/overviewDrill.css';
+import '../styles/modelCostDistribution.css';
 import { localized, t, useLang } from '../i18n';
 
 interface ModelCostDistributionPanelProps {
