@@ -30,6 +30,8 @@
 | `AppSettings` 的 Rust/TS 字段只有挂件部分有契约测试 | 新增双向字段一致性测试 + 失效即报的豁免表 | ADR-ARCH-012 |
 | 趋势面板的纯展示语义长在组件里，utils 测试要 import 组件 | 迁到 `src/utils/trendPresentation.ts` | ADR-ARCH-018 |
 | 两条门禁脚本各写一份受跟踪文件快照，指纹格式还不同 | 收敛到 `scripts/tracked-files.mjs` + 自己的判据测试 | ADR-ARCH-016 同批次记录 |
+| `describeMetricChange` 住在 KPI 卡组件里，挂件纯模型要 import 它 | 迁到 `src/utils/metricChange.ts` | ADR-ARCH-019 |
+| `formatCacheNetSavedUsd` 独占 8 行模块（浅模块） | 并进 `utils/cacheDisplay.ts`，删除原文件 | ADR-ARCH-019 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -108,6 +110,10 @@
 **下一批候选**：`Product insights v2` 段内的明细/实体子块（`.detail-*`、`.entity-*`），
 以及 `Sidebar 3-Tier Architecture`（`.app-sidebar *`）。两者都要先确认断点内规则能整段
 跟着走；`AppHeader`/`Sidebar` 组件正被在途分支修改时先跳过。
+
+**另有一类待办（组件内纯文案）**：`DashboardTab.tsx` 的 `dashboardQueryIdentity`、
+`heldRangeNoticeCopy` 等纯函数仍住在组件里并被其它模块 import。整组外移要改 `App.tsx`，
+等 `gemini-c4/settings-gateway-align` 合入后再做（ADR-ARCH-019）。
 
 **风险**：中。每块都要跑一次 Playwright 对照；`e2e/dashboard-layout.spec.ts` 的拖拽用例
 在 Windows 上本来就有一条失败，只能做「失败集合不变」的对照，不能当严格门槛。

@@ -511,3 +511,33 @@ locality 反而更差。因此 601 断点里的 `.model-cost-name`、600 断点�
 
 **代价**：三个 TrendPanel 测试文件的 import 拆成「组件从 `./TrendPanel`、纯函数从
 `../utils/trendPresentation`」；`tests/frontend-contracts.test.mjs` 里那处 import 同步改指。
+
+---
+
+## ADR-ARCH-019 扫「跨模块导入组件文件里的非组件导出」，两类问题一起收
+
+**背景**：按「谁在 import 组件文件里的纯函数/类型」扫全仓，得到 30 处。多数是
+`anchoredPopover.ts`、`brandIcons.ts`、`SettingsPrimitives.tsx`、`usageSummary.ts` 这类
+**本来就住在 components 下的非组件模块**，属于合理归属。真正的问题是纯逻辑被组件拥有：
+
+1. `describeMetricChange` / `MetricChange` 住在 `MetricsGrid.tsx`（KPI 卡片组件），却被
+   趋势卡、**挂件的纯数据模型** `widget/cardModel.ts` 与挂件卡片使用——一个纯模型为了拿
+   一条文案去 import 一个 UI 面板。
+2. `formatCacheNetSavedUsd` 独占一个 8 行模块 `utils/cacheSavingsDisplay.ts`，而它属于
+   `utils/cacheDisplay.ts` 的缓存展示语义：**浅模块**（一个函数、四个调用方）。
+
+**决定**
+
+- 新增 `src/utils/metricChange.ts`（93 行）：`MetricChange`、`describeMetricChange` 与三个
+  纯助手（`signed`、`incomparableChange`、`baselineMissing`，组件里还有调用方因此导出）。
+  四个消费者改指新模块。
+- 把 `formatCacheNetSavedUsd` 并进 `utils/cacheDisplay.ts`，删除 `cacheSavingsDisplay.ts`。
+  判断依据是 Deletion Test：删掉这层，复杂度没有扩散到调用方（只是 import 路径换一行）。
+
+**没有动的**：`DashboardTab.tsx` 的 `dashboardQueryIdentity`（被 `App.tsx` 使用）与
+`heldRangeNoticeCopy`（被 `BehaviorAnalysisView` 使用）。它们同样属于「纯文案住在组件里」，
+但把整组外移要改 `App.tsx` 的 import，而该文件正被在途分支大改——按「保护并行改动」优先，
+留到分支合入后处理。
+
+**代价**：`MetricsGrid.tsx` 从 ~360 行降到 286 行，多了 6 条 import 指向 utils；
+`MetricsGrid.test.tsx` 的 import 拆成「组件从 ./MetricsGrid、纯函数从 utils」。

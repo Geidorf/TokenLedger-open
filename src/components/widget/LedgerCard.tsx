@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { WidgetLayout } from '../../utils/widgetConfig';
-import type { MetricChange } from '../MetricsGrid';
+import type { MetricChange } from '../../utils/metricChange';
 import {
   QUOTA_OVERVIEW_LIMIT,
   TIER_WORDS,

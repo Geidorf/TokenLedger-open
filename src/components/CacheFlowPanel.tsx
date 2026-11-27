@@ -1,4 +1,4 @@
-import { formatCacheNetSavedUsd } from '../utils/cacheSavingsDisplay';
+import { formatCacheNetSavedUsd } from '../utils/cacheDisplay';
 import { memo } from 'react';
 import { ArrowRight, Database, PiggyBank, TriangleAlert } from 'lucide-react';
 import type { CacheSavings, Summary } from '../types';

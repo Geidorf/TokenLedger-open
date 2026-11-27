@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { EChart } from './EChart';
-import { describeMetricChange, type MetricChange } from './MetricsGrid';
+import { describeMetricChange, type MetricChange } from '../utils/metricChange';
 import {
   formatAxisTokens,
   formatEstimatedUsd,

@@ -6,7 +6,7 @@ import { MetricsGrid } from '../components/MetricsGrid';
 import { CacheFlowPanel } from '../components/CacheFlowPanel';
 import { buildShareSummary } from './shareSummary';
 import { generateVisualDigestHtml } from './reportExport';
-import { formatCacheNetSavedUsd } from './cacheSavingsDisplay';
+import { formatCacheNetSavedUsd } from './cacheDisplay';
 import { formatEstimatedUsd } from './format';
 
 afterEach(cleanup);

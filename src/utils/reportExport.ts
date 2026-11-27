@@ -1,4 +1,4 @@
-import { formatCacheNetSavedUsd } from './cacheSavingsDisplay';
+import { formatCacheNetSavedUsd } from './cacheDisplay';
 import type { ComparisonDeltaMetric, CustomDateRange, DataScope, ModelStat, RangeKey, StatsData, ToolStat, UsageComparison } from '../types';
 import { summaryEffectiveTokens } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens } from './format';

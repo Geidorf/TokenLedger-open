@@ -67,6 +67,8 @@
 | 明细筛选契约 | `src/types.ts`（`DetailFilters`、`EMPTY_DETAIL_FILTERS`） | |
 | 统计查询的纯投影（工具/模型排序、快照键） | `src/utils/statsProjections.ts` | hook 与组件共用同一份 |
 | 趋势面板的展示语义（口径标签、桶文案、预测叠加层与「为什么没预测」） | `src/utils/trendPresentation.ts` | 组件只负责画；`reportExport` 的判据同层 |
+| 同期变化文案（新增/持平/百分比/基线缺失） | `src/utils/metricChange.ts` | KPI 卡、趋势卡与挂件纯模型共用 |
+| 缓存展示（拆分判定、明细指标、净节省格式化） | `src/utils/cacheDisplay.ts` | 单一模块，不再拆出单函数文件 |
 | 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | |
 | 全局样式表的层叠顺序 | `src/styles/app.css`（唯一入口，`main.tsx` 只引它） | 组件私有 CSS 仍随组件 import，不参与全局层叠竞争 |
 | 特性样式（含断点规则） | 由渲染它的组件 import 对应 `src/styles/<feature>.css` | 例：`modelCostDistribution.css`、`shareCardModal.css`、`quotaHighlights.css`；断点内同类规则要跟着一起搬 |

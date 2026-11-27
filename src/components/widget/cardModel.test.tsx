@@ -4,7 +4,8 @@ import type { StatsData, Summary, ToolStat, UsageComparison } from '../../types'
 import { toolColorMap } from '../../types';
 import { formatTokens } from '../../utils/format';
 import { quotaLevel, type QuotaWindowHighlight } from '../../utils/quotaOverview';
-import { MetricsGrid, describeMetricChange } from '../MetricsGrid';
+import { MetricsGrid } from '../MetricsGrid';
+import { describeMetricChange } from '../../utils/metricChange';
 import {
   TOOL_COMPOSITION_TOP,
   buildCardModel,

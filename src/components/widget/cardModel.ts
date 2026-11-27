@@ -5,7 +5,7 @@ import { toolDisplayName } from '../../utils/toolDisplayName';
 import { comparisonClip } from '../../utils/insightRules';
 import type { QuotaLevel, QuotaWindowHighlight } from '../../utils/quotaOverview';
 import { WIDGET_RANGES, selectWidgetQuota, type WidgetLayout, type WidgetRange, type WidgetSurface } from '../../utils/widgetConfig';
-import { describeMetricChange, type MetricChange } from '../MetricsGrid';
+import { describeMetricChange, type MetricChange } from '../../utils/metricChange';
 
 /**
  * 「账本圆环」卡片的显示模型（T10.192，方案 §5.2、§6.3、§6.4）。
