@@ -266,3 +266,28 @@ Cindy 安装一起扫了一遍，数据量大到扫描被判为不完整。CI �
 **代价**：三个测试文件的 import 指向改变（`QuotaSection.test.tsx`、
 `QuotaBalanceCard.test.tsx`、`QuotaExperimentalPlansCard.test.tsx`），以及
 `tests/frontend-contracts.test.mjs` 里 `orphanedCustomQuotaProviders` 的取用路径。
+
+---
+
+## ADR-ARCH-011 额度设置页按来源拆成独立组件文件
+
+**背景**：ADR-ARCH-010 把纯视图模型搬出 `QuotaSection.tsx`（2,116 → 1,711 行）后，剩下九个
+组件仍共处一文件：来源状态卡、余额卡、实验套餐卡、Claude 接入预览弹窗、告警卡与页面主体。
+改任何一张卡都要在同一个文件里穿行，且三张卡各自的测试都要从 `./QuotaSection` 取组件。
+
+**决定**（组件文件 1,711 → 1,196 行）：
+
+| 文件 | 内容 |
+|---|---|
+| `QuotaSourceStatus.tsx`（90 行） | 来源五种状态的状态卡：色调、安装入口、读取按钮 |
+| `QuotaBalanceCard.tsx`（222 行） | API key 供应商与中转站的自有余额读取 |
+| `QuotaExperimentalPlansCard.tsx`（200 行） | 实验套餐卡与「确认风险后才读取」的弹窗 |
+| `QuotaSection.tsx`（1,196 行） | 页面主体、自定义/公司来源、Claude 一键接入 |
+
+`QuotaSourceStatus` 单独成文件而不是复制进两张卡：它同时被页面主体与实验套餐卡使用，
+留在页面里会让「实验套餐卡」反向依赖「页面」。
+
+**代价**：`tests/frontend-contracts.test.mjs` 的 `readQuotaSectionWithCopy()` 改为读取这四个
+文件。这不是迁就重构——守卫断言的是「设置页里存在这条行为」，一个只读页面主体的守卫在
+拆分后读到的就是搬空的文件，会静默变成永远通过。同理把三个新文件加进
+`src/i18n/messages.test.ts` 的「已完全本地化」清单（实测三者无硬编码中文）。

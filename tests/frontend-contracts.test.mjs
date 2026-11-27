@@ -134,9 +134,17 @@ function readQuotaPanelWithDisplay() {
   ].join('\n');
 }
 
+/**
+ * 额度设置界面的全部源码：页面主体、来源状态卡、余额卡、实验套餐卡与中文文案。
+ *
+ * 这些守卫断言的是「设置页里存在这条行为」，不是「它在哪个文件里」。页面按来源拆成多个
+ * 组件之后，只读 `QuotaSection.tsx` 会让守卫静默失效（读到的是搬空后的文件）。
+ */
 function readQuotaSectionWithCopy() {
+  const settingsDir = path.join(process.cwd(), 'src', 'components', 'settings');
   return [
-    readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx')),
+    ...['QuotaSection.tsx', 'QuotaSourceStatus.tsx', 'QuotaBalanceCard.tsx', 'QuotaExperimentalPlansCard.tsx']
+      .map((name) => readSource(path.join(settingsDir, name))),
     readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')),
   ].join('\n');
 }
