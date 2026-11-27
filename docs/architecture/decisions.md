@@ -349,3 +349,27 @@ Cindy 安装一起扫了一遍，数据量大到扫描被判为不完整。CI �
 「最后一个 600px 断点」来自另一个文件，切片指向了错误位置。结论：拆分 index.css 时必须
 逐块处理，存在性守卫可以换成拼接读取，位置性守卫必须改成在所属文件内定位。已回滚，
 未提交任何半成品。
+
+---
+
+## ADR-ARCH-014 转发层只保留有契约理由的那一个
+
+**背景**：`src/**` 里除 `utils/frontendContracts.ts` 的契约 barrel 外，还剩两处纯转发：
+
+- `components/brand/BrandIcon.tsx` 转发 `brandIcons.ts` 的 `CUSTOM_BRAND_SVGS`、
+  `resolveBrandIconKey`（以及一个没人用的 `BrandIconId`）；
+- `utils/shareCardRenderer.ts` 转发 `shareSummary.ts` 的 `ShareLayoutKey`。
+
+两处都是上一轮拆分留下的兼容层：`resolveBrandIconKey` 只有一个调用方从旧路径取，
+`ShareLayoutKey` 只有 `ShareCardModal.tsx` 从旧路径取。转发层不封装任何复杂度，只让
+「这个名字到底归谁」多一个候选答案。
+
+**决定**：删除这两处转发，两个调用方改为从权威模块导入。
+
+**保留的**：`utils/frontendContracts.ts` 的 barrel。它是**契约层对外的稳定导入面**
+（29 个模块依赖它），隐藏了契约子模块的划分；上游按域拆分契约时，调用方不需要跟着改。
+这与「只为兼容旧路径存在的转发」是两件事，判断标准是：删掉它会让调用方被迫知道更多
+实现细节，还是只是迫使他们改一行 import。
+
+**代价**：`QuotaHighlights`/`QuotaPanel` 各多一行 import；`ShareCardModal` 的类型来源
+从渲染器改为摘要模块（更准确：`ShareLayoutKey` 本来就是摘要的布局键）。

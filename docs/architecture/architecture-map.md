@@ -71,6 +71,7 @@
 | 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | |
 | 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
 | 通用类型守卫（`isRecord`） | `src/utils/typeGuards.ts` | |
+| 契约层的对外导入面 | `src/utils/frontendContracts.ts`（barrel） | 有契约理由的转发层，见 ADR-ARCH-014 |
 | 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |
 | 把异常变成一句话 | `src/utils/errorText.ts` | `errorText` 用兜底句，`errorMessage` 转文本 |
 | 耗时格式化 | `src/utils/format.ts` | 两套已存在的精度规则，见 backlog 待确认 (A) |

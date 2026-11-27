@@ -1,9 +1,6 @@
 import type { CSSProperties } from 'react';
 import { brandIconSvg, resolveBrandIconKey } from './brandIcons';
 
-export type { BrandIconId } from './brandIcons';
-export { CUSTOM_BRAND_SVGS, resolveBrandIconKey } from './brandIcons';
-
 /**
  * 品牌徽标（`tl-brand-badge` 外观）：按来源原始名解析图标，找不到时显示首字母。
  *

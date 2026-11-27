@@ -29,7 +29,8 @@ import {
   type QuotaDisplayGroup,
 } from '../utils/quotaDisplay';
 import { EmptyState } from './EmptyState';
-import { BrandIcon, resolveBrandIconKey } from './brand/BrandIcon';
+import { BrandIcon } from './brand/BrandIcon';
+import { resolveBrandIconKey } from './brand/brandIcons';
 import { t, useLang } from '../i18n';
 
 // 额度面板：只做渲染。窗口标签、金额、分组、速度预测等语义在 `src/utils/quotaDisplay.ts`。

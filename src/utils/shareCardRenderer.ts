@@ -12,7 +12,6 @@ export const SHARE_METRIC_ICON_ASSETS = [
 
 export const SHARE_BACKGROUND_ASSETS = [{ key: 'liquid-archive', url: liquidArchiveBackgroundUrl }] as const;
 
-export { type ShareLayoutKey } from './shareSummary';
 
 export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1920;

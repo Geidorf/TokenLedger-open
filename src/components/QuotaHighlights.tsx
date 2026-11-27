@@ -4,7 +4,8 @@ import { validateQuotaProviderEnvelopeStructure } from '../utils/contracts/quota
 import { providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
 import { companyQuotaWindowLabel, formatReset, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
 import { Globe2, Network } from 'lucide-react';
-import { BrandIcon, resolveBrandIconKey } from './brand/BrandIcon';
+import { BrandIcon } from './brand/BrandIcon';
+import { resolveBrandIconKey } from './brand/brandIcons';
 import '../styles/quotaHighlights.css';
 
 /** 与完整额度列表共用契约与标签；仅呈现服务商直接提供的可用百分比。 */

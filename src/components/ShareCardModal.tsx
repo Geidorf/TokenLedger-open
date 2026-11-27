@@ -3,7 +3,7 @@ import { Check, Copy, Download, FileText, Image as ImageIcon, ShieldCheck, X } f
 import '../styles/shareCardModal.css';
 import { TokenLedgerIcon } from './brand/TokenLedgerIcon';
 import type { CustomDateRange, DataScope, RangeKey, StatsData } from '../types';
-import type { ShareLayoutKey } from '../utils/shareCardRenderer';
+import type { ShareLayoutKey } from '../utils/shareSummary';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
 import { buildShareSummary, COSTS_HIDDEN_NOTE, SHARE_DATA_UNAVAILABLE } from '../utils/shareSummary';
 import { downloadVisualDigest } from '../utils/reportExport';
