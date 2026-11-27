@@ -67,12 +67,29 @@
 `settings-pages.css` 等），但主体样式仍全在 `index.css`；`tests/frontend-contracts.test.mjs`
 里有大量针对 `index.css` 的源码正则守卫。
 
-**方案**：按域把块迁进 `src/styles/`，每迁一块同步把对应正则守卫的读取目标改到新文件
-（与 ADR-ARCH-002 里 `readQuotaPanelWithDisplay` 的做法一致）。
+**方案**：按域把块迁进 `src/styles/`，`index.css` 变成有序的 `@import` 入口
+（它现在已经是这个写法：先框架、再 tokens、再产品样式）。
 
-**风险**：中-高。CSS 层叠顺序变化会造成视觉回归，需要 1200×800 / 1280×860 走查。
+**已知障碍（2026-10 实测）**：把守卫改成「读 index.css + src/styles/*.css 的合并文本」会
+立刻打红 12 条断言。它们不是内容断言，而是**层叠顺序断言**，例如
+`global focus-visible and reduced-motion safeguards remain present`：
 
-**为什么还没做**：需要专门的视觉验证窗口。
+```js
+assert.ok(styles.lastIndexOf('@media (prefers-reduced-motion: reduce)') > styles.lastIndexOf('@media (forced-colors: active)'));
+```
+
+也就是说，这些守卫把「减弱动效块排在强制色块之后」当作不变量，而它们只在
+`index.css` **单个文件内**成立。合并读取会让来自其它文件的同名块改变 `lastIndexOf`。
+
+**因此拆分前必须先做一件事**：定义「应用样式表的规范顺序」并让它成为唯一事实
+（例如一个 `styles/index.css` 入口，按显式顺序 `@import`，守卫按该顺序拼接）。
+否则任何拆分都会与守卫互相矛盾，而改守卫的期望值等于把不变量悄悄改掉。
+
+**风险**：中-高。CSS 层叠顺序变化会造成视觉回归；本机 `npx playwright test` 可用
+（Chromium/WebKit 已安装），但 `e2e/dashboard-layout.spec.ts` 的拖拽用例在 Windows 上
+本来就有一条失败，只能做「失败集合不变」的对照，不能当严格门槛。
+
+**为什么还没做**：需要一个专门窗口，先立顺序事实，再逐块迁移并逐块跑 Playwright。
 
 ### (3) `src/devMockTauri.ts` 2,716 行
 
@@ -83,3 +100,18 @@
 **风险**：低（不影响生产），但收益也低。
 
 **为什么还没做**：不影响用户与生产构建，排在最后。
+
+## 并行协调（本仓库同时在跑的分支）
+
+2026-10 实测：`codex-wv/webdav-cloud-usage` 与 `gemini-c4/settings-gateway-align` 两个
+在途分支都改了 `src-tauri/src/commands/mod.rs`、`commands/gateway_cloud.rs`、
+`commands/peer_shared.rs`、`commands/magpie_import.rs`、`src/i18n/{zh,en}.ts` 与
+`components/settings/PeerSharedUsageCard.tsx`。
+
+因此：
+
+- **`commands/mod.rs` 的拆分必须等这两个分支合入**，否则冲突面覆盖整个文件。
+- 本轮的 Rust 归一对 `gateway_cloud.rs`、`peer_shared.rs`、`magpie_import.rs` 只改了
+  FNV 调用点（各 1-2 行），冲突应当可以在合并时手工消解；不要在这三个文件里继续加改动。
+- 结构调整优先选无人占用的路径：`src/utils/**`、`src/hooks/**`、`src/components/**`
+  （除 `PeerSharedUsageCard.tsx`）、`src-tauri/src/{scanner,quota,gateway,db,settings}`。
