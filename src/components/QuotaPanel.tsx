@@ -1,7 +1,7 @@
 import { ChevronDown, Command, Gauge, Globe2, LoaderCircle, Network, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { QuotaProviderEnvelope, QuotaSyncStatus, QuotaWindowSnapshot } from '../types';
-import { effectiveVisibleQuotaSourceKeys } from '../utils/useDashboardDisplayPreferences';
+import { effectiveVisibleQuotaSourceKeys } from '../hooks/useDashboardDisplayPreferences';
 import {
   validateQuotaAction,
   validateQuotaProviderEnvelopeStructure,

@@ -1,7 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-
-export type ThemeMode = 'light' | 'dark' | 'auto';
-export type EffectiveTheme = 'light' | 'dark';
+import type { EffectiveTheme, ThemeMode } from '../types';
 
 const STORAGE_KEY = 'tokenledger:theme';
 

@@ -839,6 +839,13 @@ export type ModelTab = 'agents' | 'providers' | 'gateway' | 'gatewaylog' | 'rout
  * Page surfaces. `dashboard`, `records` and `behavior` are the 概览 / 记录 / 行为分析 sub-views
  * of the single sidebar entry 「用量」 (U-89, U-100); the header still adapts per surface.
  */
+/**
+ * 界面主题身份（`src/hooks/useTheme.ts` 的状态机 + `src/utils/chartTheme.ts` 的图表主题
+ * + 顶栏主题菜单共用）。此前顶栏与 `useTheme` 各写了一份同样的联合类型。
+ */
+export type ThemeMode = 'light' | 'dark' | 'auto';
+export type EffectiveTheme = 'light' | 'dark';
+
 export type Tab = 'dashboard' | 'logs' | 'behavior' | 'allowances' | 'reports' | 'settings' | ModelTab;
 export const MODEL_TABS: readonly ModelTab[] = ['agents', 'providers', 'gateway', 'gatewaylog', 'routing'];
 export const isModelTab = (tab: Tab): tab is ModelTab => (MODEL_TABS as readonly Tab[]).includes(tab);

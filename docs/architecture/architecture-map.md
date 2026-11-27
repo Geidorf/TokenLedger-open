@@ -37,8 +37,8 @@
 | shell | `src/App.tsx`、`src/main.tsx` | 应用装配、标签页与全局状态编排、bootstrap | 无（只做装配） |
 | prototypes | `src/prototypes/` | 设计验证页，`?view=*` 路由可达 | shell、dev-mock |
 | ui | `src/components/`、`src/features/` | 渲染、交互、页面级编排 | shell、dev-mock |
-| hooks | `src/hooks/` | React 状态、副作用、IPC 调用与竞态处理 | ui、prototypes、shell |
-| utils | `src/utils/` | 纯函数、派生指标、契约解析、展示语义 | ui、hooks、prototypes、shell |
+| hooks | `src/hooks/` | React 状态、副作用、IPC 调用与竞态处理 | ui、prototypes、shell、dev-mock |
+| utils | `src/utils/` | 纯函数、派生指标、契约解析、展示语义。**不得 import `react`** | ui、hooks、prototypes、shell、dev-mock |
 | contract | `src/types.ts`、`src/types/` | 跨端数据契约（StatsData、额度、设置等） | ui、hooks、prototypes、shell、utils |
 | i18n | `src/i18n/` | 文案表与语言状态 | 除自身外全部 |
 | infra | `src/echartsRuntime.ts` 等根级叶子模块 | 图表运行时注册 | ui、hooks、prototypes、shell |
@@ -46,7 +46,7 @@
 
 **判据（机器执行）**
 
-1. 上表的「不得依赖」出现一条就失败。
+1. 上表的「不得依赖」出现一条就失败（含「`src/utils/**` 不得直接依赖 `react`」）。
 2. `src/prototypes/**` 只能被 prototypes 内部与 `src/App.tsx` 的懒加载路由引用。
 3. `src/devMock*` 只能被 `src/main.tsx` 与同类 mock 引用。
 4. 任意两个模块不得构成依赖环。
@@ -64,8 +64,9 @@
 | 额度窗口的标签、金额、重置时间、分组、速度预测 | `src/utils/quotaDisplay.ts` | 组件只负责画 |
 | 用量子页身份与 Tab 映射 | `src/utils/usageNavigation.ts` | 正向映射、反查、标签同源派生 |
 | 明细筛选契约 | `src/types.ts`（`DetailFilters`、`EMPTY_DETAIL_FILTERS`） | |
-| 统计查询的纯投影（工具/模型排序） | `src/hooks/useStats.ts` | **待迁移**，见 `backlog.md` |
-| 图表主题与配色 | `src/utils/chartTheme.ts`、`src/utils/theme` 色板 | |
+| 统计查询的纯投影（工具/模型排序、快照键） | `src/utils/statsProjections.ts` | hook 与组件共用同一份 |
+| 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | |
+| 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | |
 | 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
 | 共享 UI 基础件（品牌图标、分段选择、条形/排行/热力图） | `src/components/kit.tsx` | 生产页与设计页共用 |
 | 品牌资产（图标 SVG、标志几何） | `src/assets/brand/` | `tokenLedgerGeometry.ts` 由 `scripts/generate-app-icons.mjs` 生成 |

@@ -6,7 +6,7 @@ import './styles/shell.css';
 import './styles/surfaces.css';
 import './styles/settings-pages.css';
 import './styles/onboarding.css';
-import { initializeTheme } from './utils/useTheme';
+import { initializeTheme } from './hooks/useTheme';
 
 async function bootstrap() {
   // Apply the shared theme before the optional development mock is loaded so

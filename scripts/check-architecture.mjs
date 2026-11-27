@@ -176,6 +176,27 @@ export function findPrototypeLeaks(root, graph) {
 }
 
 /**
+ * `src/utils/**` 只放纯逻辑：React hook 一律住 `src/hooks/`。
+ *
+ * 这条规则是在把 `useTheme`、`useDashboardLayouts`、`useDashboardDisplayPreferences`
+ * 从 `utils/` 迁到 `hooks/` 之后才立起来的——之前三个 hook 住在 utils 里，规则无法成立。
+ */
+export const REACT_PACKAGES = new Set(['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime']);
+
+const EXTERNAL_IMPORT_PATTERN = /(?:from\s+|import\(\s*)['"]([^'"]+)['"]/g;
+
+export function findReactInUtils(root, graph, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const offenders = [];
+  for (const file of graph.keys()) {
+    const from = toRepoPath(root, file);
+    if (layerOf(from) !== 'utils') continue;
+    const requests = [...stripComments(readFile(file)).matchAll(EXTERNAL_IMPORT_PATTERN)].map((match) => match[1]);
+    if (requests.some((request) => REACT_PACKAGES.has(request))) offenders.push({ from });
+  }
+  return offenders;
+}
+
+/**
  * 开发 mock 只能在 DEV 且非 Tauri 环境加载，因此只允许 main.tsx 与 devMock 系列互相引用。
  */
 export const DEV_MOCK_PATTERN = /(^|\/)devMock[A-Za-z0-9]*\.tsx?$/;
@@ -224,6 +245,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const layerViolations = findLayerViolations(root, graph);
   const prototypeLeaks = findPrototypeLeaks(root, graph);
   const devMockLeaks = findDevMockLeaks(root, graph);
+  const reactInUtils = findReactInUtils(root, graph);
   const cycles = findCycles(root, graph);
   const all = [
     ...layerViolations.map((violation) => ({
@@ -240,6 +262,11 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
       kind: 'dev-mock-leak',
       signature: `${leak.from} -> ${leak.to}`,
       detail: '开发 mock 只能在 main.tsx 的 DEV 分支加载',
+    })),
+    ...reactInUtils.map((offender) => ({
+      kind: 'react-in-utils',
+      signature: `${offender.from} -> react`,
+      detail: 'src/utils 只放纯逻辑，React hook 住 src/hooks',
     })),
     ...cycles.map((members) => ({
       kind: 'cycle',

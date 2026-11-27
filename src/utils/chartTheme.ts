@@ -1,4 +1,4 @@
-import type { EffectiveTheme } from './useTheme';
+import type { EffectiveTheme } from '../types';
 
 /**
  * ECharts 统一主题语言（T10.86）。

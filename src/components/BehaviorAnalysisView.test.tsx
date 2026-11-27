@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { setLangPreference } from '../i18n';
 import { behaviorAnalysisForQuery, mockBehaviorLedger } from '../devMockTauri';
 import type { BehaviorAnalysisResponse } from '../types';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import {
   BehaviorAnalysisView,
   formatBehaviorSessionCost,
@@ -15,7 +15,7 @@ import {
 } from './BehaviorAnalysisView';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
-vi.mock('../utils/useTheme', () => ({ useTheme: vi.fn(() => ({ effective: 'dark' })) }));
+vi.mock('../hooks/useTheme', () => ({ useTheme: vi.fn(() => ({ effective: 'dark' })) }));
 
 // The per-turn drawer has its own tests; here it only has to open with the
 // record the behavior page located.

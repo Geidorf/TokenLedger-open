@@ -9,7 +9,7 @@ import { getChartAnimation, getChartGrid, getChartThemeTokens, getChartTooltip, 
 import { CONTEXT_SEGMENTS } from '../../utils/contextComposition';
 import { escapeHtml } from '../../utils/frontendContracts';
 import { formatAxisTokens, formatEstimatedUsd, formatNum, formatTokens, isKnownCost } from '../../utils/format';
-import { useTheme } from '../../utils/useTheme';
+import { useTheme } from '../../hooks/useTheme';
 import { contextSeries, effectiveTokens, localDay, ratioToAverage, windowTotals, requestCount, topExpensive, type PeerAverage, type SessionSummary, type TimelineEntry } from './sessionDetailData';
 import type { SessionDetailRef } from './sessionDetailRoute';
 import { useSessionDetail } from './useSessionDetail';

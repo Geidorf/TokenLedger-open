@@ -4,7 +4,7 @@ import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
 import { formatAxisTokens, formatNum, formatTokens, formatUsdApprox } from '../utils/format';
 import { getChartThemeTokens, getChartTooltip, getChartGrid, getChartAnimation, barSeriesStyle, type ChartThemeTokens } from '../utils/chartTheme';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
   behaviorDrillRange,
@@ -19,7 +19,7 @@ import {
 import { EChart } from './EChart';
 import { heldRangeNoticeCopy } from './DashboardTab';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
-import { useHideProjectNames } from '../utils/projectNamePrivacy';
+import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { InfoTip } from './InfoTip';
 import '../styles/workbuddyAnalytics.css';
 import { localized, t, useLang, type MessageKey } from '../i18n';

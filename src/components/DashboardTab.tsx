@@ -22,17 +22,17 @@ import { DashboardContextBar } from './DashboardContextBar';
 import { DashboardLayoutGrid } from './dashboard/DashboardLayoutGrid';
 import { DashboardLayoutSwitcher, DashboardLayoutToolbar } from './dashboard/DashboardLayoutBar';
 import type { DayDrillUnavailable } from '../hooks/useDayDrill';
-import { projectActiveTools, projectAllModels, projectTopModels } from '../hooks/useStats';
+import { projectActiveTools, projectAllModels, projectTopModels } from '../utils/statsProjections';
 import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaSyncStatus, RangeKey, StatsData, StatsErrorAction, ToolStat } from '../types';
 import { summaryEffectiveTokens, toolColorMap } from '../types';
 import { formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { deriveInsightTimeContext } from '../utils/insightRules';
 import { classifyCloudFailure, customRangeSpanDays, type CloudFailureKind } from '../utils/frontendContracts';
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
-import { useTheme } from '../utils/useTheme';
-import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, useDashboardDisplayPreferences } from '../utils/useDashboardDisplayPreferences';
+import { useTheme } from '../hooks/useTheme';
+import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, useDashboardDisplayPreferences } from '../hooks/useDashboardDisplayPreferences';
 import { DASHBOARD_CARDS, DASHBOARD_CARD_IDS, type DashboardCardId } from '../utils/dashboardLayout';
-import { useDashboardLayouts } from '../utils/useDashboardLayouts';
+import { useDashboardLayouts } from '../hooks/useDashboardLayouts';
 import '../styles/dashboardLayout.css';
 
 // 预算卡片读设置页的预算文案，只在卡片可见时才加载那部分代码。

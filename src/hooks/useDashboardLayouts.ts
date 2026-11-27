@@ -16,7 +16,7 @@ import {
   type DashboardCardWidth,
   type DashboardLayoutCard,
   type DashboardLayoutState,
-} from './dashboardLayout';
+} from '../utils/dashboardLayout';
 import { DASHBOARD_DISPLAY_PREFERENCES_KEY, normalizeDashboardDisplayPreferences } from './useDashboardDisplayPreferences';
 
 export const DASHBOARD_LAYOUTS_KEY = 'tokenledger:dashboard-layouts:v2';

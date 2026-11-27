@@ -25,7 +25,7 @@ import {
 } from '../utils/format';
 import type { DataScope, RangeKey, StatsData, ToolStat, TrendPoint, UsageComparison } from '../types';
 import { colorsForToolsInView } from '../types';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
   CHART_FONT_FAMILY,

@@ -8,7 +8,7 @@ import { evaluateChartBundle } from '../scripts/bundle-budget.mjs';
 import { validateCommitSubject } from '../scripts/check-commit-message.mjs';
 import { isFullGitSha } from '../scripts/check-docs.mjs';
 import { createVisibleStatsReconciler, subscribeThenReconcile } from '../src/utils/statsRefreshSubscription.ts';
-import { nextThemeMode, resolveEffectiveTheme } from '../src/utils/useTheme.ts';
+import { nextThemeMode, resolveEffectiveTheme } from '../src/hooks/useTheme.ts';
 import { isCloudComparisonBaselineUnverified } from '../src/components/TrendPanel.tsx';
 import {
   cloudSyncDisabledReason,
@@ -1875,7 +1875,9 @@ test('overview day drill opens a single-day review and model cost reports use ev
   assert.match(dashboardProps, /allModels=\{statsHook\.allModels\}/);
   const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
   // T10.200：排行算法抽成 project* 供旧画面换 Token 口径时共用；只有 Token 排行限前 8。
-  assert.match(stats, /export function projectTopModels\(allModels: ModelStat\[\]\): ModelStat\[\] \{\n\s*return allModels\.filter\(\(m\) => \(m\.displayTotal \?\? 0\) > 0\)\.slice\(0, 8\);/);
+  // 这些投影是纯函数，归属 `src/utils/statsProjections.ts`；hook 只调用它们。
+  const projections = readSource(path.join(process.cwd(), 'src', 'utils', 'statsProjections.ts'));
+  assert.match(projections, /export function projectTopModels\(allModels: ModelStat\[\]\): ModelStat\[\] \{\n\s*return allModels\.filter\(\(m\) => \(m\.displayTotal \?\? 0\) > 0\)\.slice\(0, 8\);/);
   assert.match(stats, /const topModels = useMemo\(\(\) => projectTopModels\(allModels\), \[allModels\]\);/);
   assert.match(stats, /const allModels = useMemo\(\(\) => projectAllModels\(stats, showTotalTokens\), \[stats, showTotalTokens\]\);/);
   const source = populatedDashboardSource();
@@ -4800,7 +4802,7 @@ test('theme state resolves one shared effective palette and cycles deterministic
 });
 
 test('theme sync ignores incomplete browser-side Tauri markers before importing native APIs', () => {
-  const source = readSource(path.join(process.cwd(), 'src', 'utils', 'useTheme.ts'));
+  const source = readSource(path.join(process.cwd(), 'src', 'hooks', 'useTheme.ts'));
   assert.match(source, /const internals = \(window as Window &/);
   assert.match(source, /if \(!internals\?\.metadata\?\.currentWindow\?\.label\) return;/);
   assert.match(source, /import\('@tauri-apps\/api\/window'\)/);

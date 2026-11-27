@@ -19,6 +19,7 @@ import {
   findCycles,
   findDevMockLeaks,
   findLayerViolations,
+  findReactInUtils,
   findPrototypeLeaks,
   layerOf,
   resolveLocalImports,
@@ -100,6 +101,17 @@ test('生产代码依赖 src/prototypes 必须报出来，App.tsx 的懒加载�
   assert.deepEqual(leaks.map((leak) => `${leak.from} -> ${leak.to}`), [
     'src/features/gateway/Page.tsx -> src/prototypes/prototypeKit.tsx',
   ]);
+});
+
+test('utils 里不得出现 React hook：hook 一律住 src/hooks', () => {
+  const root = fixture({
+    'src/utils/themeStore.ts': "import { useState } from 'react';\nexport const useThing = () => useState(0);\n",
+    'src/utils/pure.ts': "import { format } from './format';\nexport const value = format;\n",
+    'src/utils/format.ts': "export const format = (value: string) => value;\n",
+    'src/hooks/useThing.ts': "import { useState } from 'react';\nexport const useThing = () => useState(0);\n",
+  });
+  const offenders = findReactInUtils(root, graphOf(root));
+  assert.deepEqual(offenders.map((offender) => offender.from), ['src/utils/themeStore.ts']);
 });
 
 test('开发 mock 只能被 main.tsx 加载', () => {

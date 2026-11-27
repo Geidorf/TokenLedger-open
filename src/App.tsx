@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTheme } from './utils/useTheme';
+import { useTheme } from './hooks/useTheme';
 import { invoke } from '@tauri-apps/api/core';
 
 import { AppHeader } from './components/AppHeader';

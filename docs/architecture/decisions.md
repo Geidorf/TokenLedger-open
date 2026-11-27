@@ -66,3 +66,29 @@
 
 **代价**：`types.ts` 继续变大。可接受：它是契约文件，读的人按名字查，不按顺序读；
 一旦超过两个维护成本，再按域拆成 `src/types/*.ts`（目录已存在且已被门禁当作契约层）。
+
+---
+
+## ADR-ARCH-004 纯逻辑与 React 状态分离：`utils` 不许出现 React
+
+**背景**：`src/hooks/useStats.ts` 除 hook 外还导出 4 个纯投影；`src/utils/` 里住着
+4 个 React hook（`useTheme`、`useDashboardLayouts`、`useDashboardDisplayPreferences`、
+`projectNamePrivacy.ts` 里藏着的 `useHideProjectNames`）。后果是依赖方向混乱：
+纯派生模块 `components/usage/usageSummary.ts` 要 import 一个 hook 文件才能拿到
+`projectActiveTools`；`utils/chartTheme.ts` 要从 `hooks/useTheme` 取一个纯类型。
+同一个 `ThemeMode` 在顶栏还另写了一份。
+
+**决定**
+- 4 个纯投影迁到 `src/utils/statsProjections.ts`，`useStats.ts` 只留 hook。
+- 4 个 hook 迁到 `src/hooks/`；`projectNamePrivacy.ts` 只留存储键与读写函数。
+- `ThemeMode` / `EffectiveTheme` 收进 `src/types.ts`，顶栏不再自带一份。
+- 门禁新增 `react-in-utils` 判据：`src/utils/**` 直接依赖 `react` 即失败。
+
+**为什么先做迁移再加判据**：反过来会立刻得到 4 条违规，只能用豁免表盖住，
+而豁免表存在的意义是记录历史遗留，不是记录「我知道但不改」。
+
+**放弃的替代方案**：允许 `utils` 依赖 React，只靠命名约定区分。约定没有执行者，
+这正是此前 4 个 hook 陆续搬进 `utils` 的路径。
+
+**代价**：`tests/frontend-contracts.test.mjs` 里 3 处按路径读 `src/utils/useTheme.ts`
+与读 `useStats.ts` 里 `projectTopModels` 的源码守卫要改读取目标（语义不变）。

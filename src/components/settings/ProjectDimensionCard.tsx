@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EyeOff, FolderTree } from 'lucide-react';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { useProjectDimension } from '../../hooks/useProjectDimension';
-import { useHideProjectNames } from '../../utils/projectNamePrivacy';
+import { useHideProjectNames } from '../../hooks/useHideProjectNames';
 import {
   PROJECT_DIMENSION_CARD_ID,
   consumeProjectDimensionFocus,

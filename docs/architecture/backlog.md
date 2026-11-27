@@ -15,25 +15,13 @@
 | `DetailFilters` / `DayDrillCopy` / `UsageSub` 由组件与 hook 互相持有，构成环 | 收敛到 `src/types.ts` 与 `utils/usageNavigation.ts` | ADR-ARCH-003 |
 | 生产页依赖 `src/prototypes/prototypeKit.tsx` | 迁到 `src/components/kit.tsx`，品牌图标进 `src/assets/brand/icons/` | ADR-ARCH-001 |
 | 跨层反向依赖与依赖环没有机器防线 | `scripts/check-architecture.mjs` | ADR-ARCH-001 |
+| `useStats.ts` 里的 4 个纯投影没有独立归属，纯模块反向依赖 hook | 迁到 `src/utils/statsProjections.ts` | ADR-ARCH-004 |
+| React hook 有两个家（`utils/use*.ts` 与 `hooks/`） | 全部归位 `src/hooks/`，并新增 `react-in-utils` 判据 | ADR-ARCH-004 |
+| `ThemeMode` 在顶栏与 `useTheme` 各写一份 | 收进 `src/types.ts` | ADR-ARCH-004 |
 
 ## P1 · 正在制造耦合
 
-### (1) `useStats.ts` 里的纯投影没有独立归属
-
-**证据**：`src/hooks/useStats.ts` 620 行，除 `useStats()` 外还导出 4 个纯函数：
-`snapshotRangeKey`、`projectActiveTools`、`projectAllModels`、`projectTopModels`。
-`src/components/usage/usageSummary.ts` 是纯派生模块，却要 `import { projectActiveTools }
-from '../../hooks/useStats'` —— 一个纯函数拖上了整个 React hook 模块。
-
-**方案**：把 4 个纯函数迁到 `src/utils/statsProjections.ts`；`useStats.ts` 只留 hook；
-调用方（`DashboardTab.tsx`、`usageSummary.ts`、`useEntityDashboard.ts`、测试）改导入。
-迁完后 `utils` 可以直接使用这些投影，不必反向依赖 hooks。
-
-**风险**：低。纯函数，签名不变。
-
-**为什么还没做**：上一批已聚焦「消除依赖环」，这一项不构成环，只构成依赖错位。
-
-### (2) `BrandIcon` 有两份实现，各自 glob 一份 SVG
+### (1) `BrandIcon` 有两份实现，各自 glob 一份 SVG
 
 **证据**：
 `src/components/kit.tsx` 的 `BrandIcon({ id, fallback, size })` 与
@@ -53,20 +41,7 @@ API 与回退行为也不同。前者被网关四页与设计页使用，后者�
 
 ## P2 · 错位但暂无新增踩点
 
-### (3) React hook 有两个家
-
-**证据**：`src/utils/useTheme.ts`、`src/utils/useDashboardLayouts.ts`、
-`src/utils/useDashboardDisplayPreferences.ts` 都是 React hook，却住在 `utils/`；
-其余 19 个 hook 在 `src/hooks/`。
-
-**方案**：三个文件迁到 `src/hooks/`，更新约 17 处导入；随后把「`utils/**` 不得 import
-`react`」加进 `scripts/check-architecture.mjs`（现在加不了，因为这三个文件会立刻违规）。
-
-**风险**：低-中（纯搬迁，但 `useTheme` 扇入 10）。
-
-**为什么还没做**：会与本轮已改的文件大面积重叠，分批更安全。
-
-### (4) 图表运行时有两个入口但只有一个消费者
+### (2) 图表运行时有两个入口但只有一个消费者
 
 **证据**：`src/components/EChart.tsx` 按 `prototype` 标志在
 `echartsRuntime` 与 `echartsPrototypeRuntime` 之间切换；两个运行时各自注册图表。
@@ -81,7 +56,7 @@ API 与回退行为也不同。前者被网关四页与设计页使用，后者�
 
 ## P3 · 规模问题
 
-### (5) `src-tauri/src/commands/mod.rs` 单文件巨型模块
+### (3) `src-tauri/src/commands/mod.rs` 单文件巨型模块
 
 **证据**：17,761 行；49 个 `#[tauri::command]`；29 个内联 `#[cfg(test)] mod`。
 同目录已经有按域拆出的模块（`anomaly_rows.rs`、`magpie_import.rs`、`price_feed.rs`……），
@@ -95,7 +70,7 @@ API 与回退行为也不同。前者被网关四页与设计页使用，后者�
 **为什么还没做**：需要 Rust 工具链窗口（本机需显式 `cargo +1.96.0`），且与前端批次并行
 更容易出事故。
 
-### (6) `src/index.css` 是 10,948 行单体，同时存在 25 个 `src/styles/*.css`
+### (4) `src/index.css` 是 10,948 行单体，同时存在 25 个 `src/styles/*.css`
 
 **证据**：`src/styles/` 已有按域拆分的 CSS（`quotaHighlights.css`、`widget.css`、
 `settings-pages.css` 等），但主体样式仍全在 `index.css`；`tests/frontend-contracts.test.mjs`
@@ -108,7 +83,7 @@ API 与回退行为也不同。前者被网关四页与设计页使用，后者�
 
 **为什么还没做**：需要专门的视觉验证窗口。
 
-### (7) `src/devMockTauri.ts` 2,716 行
+### (5) `src/devMockTauri.ts` 2,716 行
 
 **证据**：开发期 Tauri IPC mock，只在 `DEV` 且非 Tauri 环境加载，不进生产包。
 

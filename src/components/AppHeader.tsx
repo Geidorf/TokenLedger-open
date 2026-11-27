@@ -8,12 +8,10 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
-import { isUsageTab, type CloudStatus, type DataScope, type Tab } from '../types';
+import { isUsageTab, type CloudStatus, type DataScope, type Tab, type ThemeMode } from '../types';
 import { focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
 import { USAGE_SUB_OPTIONS, USAGE_SUB_TABS, usageSubLabelForTab } from '../utils/usageNavigation';
 import { localized, t, useLang } from '../i18n';
-
-export type ThemeMode = 'auto' | 'light' | 'dark';
 
 const THEME_LABELS: Record<ThemeMode, string> = localized({
   auto: 'header.theme.auto',

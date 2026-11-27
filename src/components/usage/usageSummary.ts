@@ -1,6 +1,6 @@
 import type { LogHistoryItem, StatsData } from '../../types';
 import { summaryCacheReuse, summaryEffectiveTokens } from '../../types';
-import { projectActiveTools } from '../../hooks/useStats';
+import { projectActiveTools } from '../../utils/statsProjections';
 
 export interface UsageConclusion {
   effectiveTokens: number;

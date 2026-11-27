@@ -5,7 +5,7 @@ import type { ModelStat } from '../types';
 import { toolColorMap } from '../types';
 import { formatAxisTokens, formatEstimatedUsd, formatNum, formatTokens, formatUsd } from '../utils/format';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { escapeHtml } from '../utils/frontendContracts';
 import { CHART_FONT_FAMILY, getChartAnimation, getChartGrid, getChartThemeTokens, getChartTooltip } from '../utils/chartTheme';
 import '../styles/overviewDrill.css';

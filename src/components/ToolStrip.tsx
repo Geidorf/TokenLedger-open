@@ -2,7 +2,7 @@ import type { ToolStat } from '../types';
 import { colorsForToolsInView, effectiveTokens, ESTIMATED_TOOLS } from '../types';
 import { formatNum, formatTokens } from '../utils/format';
 import { toolDisplayName } from '../utils/toolDisplayName';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { BrandIcon } from './brand/BrandIcon';
 
 interface ToolStripProps {

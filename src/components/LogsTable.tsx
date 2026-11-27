@@ -8,7 +8,7 @@ import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGran
 import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
 import { cacheHitRate, outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeDisplayName } from '../utils/rangeDisplay';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';
 import { BrandIcon } from './brand/BrandIcon';
 import { recordSourceLabel } from './usage/usageSummary';
