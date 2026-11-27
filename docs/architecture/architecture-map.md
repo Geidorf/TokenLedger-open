@@ -62,6 +62,7 @@
 | 额度 Provider 信封与窗口校验 | `src/utils/contracts/quota.ts` | 契约 `quota-provider-v1` |
 | 预算规则与状态 | `src/utils/contracts/budget.ts` | 纯契约；React 状态在 `src/hooks/useBudget.ts` |
 | 额度窗口的标签、金额、重置时间、分组、速度预测 | `src/utils/quotaDisplay.ts` | 组件只负责画 |
+| 额度**设置页**的视图模型（来源五态、探测结果、余额/实验套餐卡片） | `src/utils/quotaSourceView.ts` | 状态映射与文案口径在这里，`QuotaSection.tsx` 只渲染 |
 | 用量子页身份与 Tab 映射 | `src/utils/usageNavigation.ts` | 正向映射、反查、标签同源派生 |
 | 明细筛选契约 | `src/types.ts`（`DetailFilters`、`EMPTY_DETAIL_FILTERS`） | |
 | 统计查询的纯投影（工具/模型排序、快照键） | `src/utils/statsProjections.ts` | hook 与组件共用同一份 |

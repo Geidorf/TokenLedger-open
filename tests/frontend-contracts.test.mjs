@@ -46,7 +46,7 @@ import {
   selectCompanyQuotaWindows,
 } from '../src/utils/quotaDisplay.ts';
 import { providerDisplayName } from '../src/utils/quotaOverview.ts';
-import { orphanedCustomQuotaProviders } from '../src/components/settings/QuotaSection.tsx';
+import { orphanedCustomQuotaProviders } from '../src/utils/quotaSourceView.ts';
 import {
   capabilityActionLabel,
   firstSyncActionHint,

@@ -237,3 +237,32 @@ Cindy 安装一起扫了一遍，数据量大到扫描被判为不完整。CI �
 
 **代价**：`BehaviorAnalysisRequest` 上那段契约 v1.2 的说明文字不再出现在源码里；对应语义
 仍由 `docs/contracts/`、Rust 侧参数校验与其测试承载。
+
+---
+
+## ADR-ARCH-010 设置页的视图模型与渲染分开
+
+**背景**：`src/components/settings/QuotaSection.tsx` 2,116 行，装着 9 个组件与十余个纯函数：
+来源五态映射、来源探测结果解析、余额卡片视图模型、实验套餐卡片视图模型，与页面组件混住。
+后果是「改一条状态的文案或判定」要打开所有来源共同所在的文件，而纯函数无法脱离整页渲染
+被单独钉住。
+
+**决定**：把纯视图模型迁到 `src/utils/quotaSourceView.ts`（439 行），组件文件降到 1,711 行。
+
+**切分判据**：只搬「不碰 React、不读 DOM、只依赖契约类型与文案表」的部分：
+`quotaOverviewSummary`、`quotaSourceCardView`、`parseQuotaSourceDetections`、
+`orphanedCustomQuotaProviders`、`balanceAmounts`、`balanceCardView`、`formatBalanceAmount`、
+`experimentalPlanCardView`、`experimentalPlanReasonSentence`，以及它们共用的类型与内部小函数
+（`sourceWindows`、`latestObservedAt`、`formatSourceAsOf/Relative/Reset`）。
+
+**留在组件文件的**：`BALANCE_STATE_TONES`、`BALANCE_VENDOR_HINTS`、`emptyRelayDraft`、
+`BalanceSourceStatus`、`QuotaBalanceCard`、`QuotaExperimentalPlansCard` 等——它们是渲染细节
+（DOM 结构、样式类名、图标），搬进 `utils` 只会把 JSX 带到纯逻辑层，并被架构门禁拦住。
+
+**放弃的替代方案**：把 `QuotaSection` 拆成目录 + 每来源一个组件文件。那是第二步，且会与
+在途的 `settings-gateway-align` 分支在设置页目录里冲突；而**纯函数外移**这一步没有冲突面，
+还顺带让三个测试文件从「从组件里 import 纯函数」改成从 `utils` 取，语义更直。
+
+**代价**：三个测试文件的 import 指向改变（`QuotaSection.test.tsx`、
+`QuotaBalanceCard.test.tsx`、`QuotaExperimentalPlansCard.test.tsx`），以及
+`tests/frontend-contracts.test.mjs` 里 `orphanedCustomQuotaProviders` 的取用路径。

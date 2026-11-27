@@ -13,7 +13,7 @@ import {
 } from '../../types';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { ConfirmationRequest, RequestConfirmation } from '../../utils/confirmation';
-import { parseQuotaSourceDetections, quotaOverviewSummary, quotaSourceCardView } from './QuotaSection';
+import { parseQuotaSourceDetections, quotaOverviewSummary, quotaSourceCardView } from '../../utils/quotaSourceView';
 import { QuotaSection } from './QuotaSection';
 
 vi.mock('@tauri-apps/api/core', () => ({
