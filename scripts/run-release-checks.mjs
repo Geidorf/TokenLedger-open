@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { changedTrackedFiles, snapshot } from './tracked-files.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -22,33 +22,6 @@ const strictClippyEnv = {
     '--check-cfg=cfg(feature,values("cargo-clippy"))',
   ].filter(Boolean).join(' '),
 };
-
-function trackedFiles() {
-  return execFileSync(git, ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
-    .split('\0')
-    .filter(Boolean);
-}
-
-function fingerprint(relativePath) {
-  const absolutePath = path.join(root, relativePath);
-  if (!fs.existsSync(absolutePath)) {
-    return 'missing';
-  }
-  const stat = fs.lstatSync(absolutePath);
-  const content = stat.isSymbolicLink()
-    ? Buffer.from(fs.readlinkSync(absolutePath))
-    : fs.readFileSync(absolutePath);
-  return `${(stat.mode & 0o777).toString(8)}:${createHash('sha256').update(content).digest('hex')}`;
-}
-
-function snapshot() {
-  return new Map(trackedFiles().map((file) => [file, fingerprint(file)]));
-}
-
-function changedTrackedFiles(before, after) {
-  const files = new Set([...before.keys(), ...after.keys()]);
-  return [...files].filter((file) => before.get(file) !== after.get(file)).sort();
-}
 
 const checks = [
   ['collaboration documents', process.execPath, ['scripts/check-docs.mjs']],
@@ -100,7 +73,7 @@ const checks = [
   ['staged whitespace errors', git, ['diff', '--cached', '--check']],
 ];
 
-const before = snapshot();
+const before = snapshot(root);
 let failure = null;
 
 for (const [label, command, args, env = process.env] of checks) {
@@ -117,7 +90,7 @@ for (const [label, command, args, env = process.env] of checks) {
   }
 }
 
-const mutations = changedTrackedFiles(before, snapshot());
+const mutations = changedTrackedFiles(before, snapshot(root));
 if (mutations.length > 0) {
   console.error('\nRelease checks modified tracked files:');
   for (const file of mutations) {

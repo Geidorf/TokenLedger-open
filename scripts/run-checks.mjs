@@ -1,45 +1,13 @@
-import { createHash } from 'node:crypto';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { changedTrackedFiles, snapshot } from './tracked-files.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const git = process.platform === 'win32' ? 'git.exe' : 'git';
 
-function trackedFiles() {
-  return execFileSync(git, ['ls-files', '-z'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
-    .split('\0')
-    .filter(Boolean);
-}
-
-function fingerprint(relativePath) {
-  const absolutePath = path.join(root, relativePath);
-  if (!fs.existsSync(absolutePath)) {
-    return 'missing';
-  }
-
-  const stat = fs.lstatSync(absolutePath);
-  const mode = (stat.mode & 0o777).toString(8);
-  const content = stat.isSymbolicLink()
-    ? Buffer.from(fs.readlinkSync(absolutePath))
-    : fs.readFileSync(absolutePath);
-  const digest = createHash('sha256').update(content).digest('hex');
-  return `${mode}:${stat.isSymbolicLink() ? 'link' : 'file'}:${digest}`;
-}
-
-function snapshot() {
-  return new Map(trackedFiles().map((file) => [file, fingerprint(file)]));
-}
-
-function changedTrackedFiles(before, after) {
-  const files = new Set([...before.keys(), ...after.keys()]);
-  return [...files].filter((file) => before.get(file) !== after.get(file)).sort();
-}
 
 // Supabase 本地容器名前缀，与 supabase/README.md「本地验证」章节保持一致
 // （docker exec -i supabase_db_tokenledger psql ...）。
@@ -173,6 +141,8 @@ const checks = [
   // 架构分层：反向依赖与依赖环不会让任何测试变红，只会让下一批改动越来越难；判据见脚本头。
   ['architecture layering', npm, ['run', 'check:architecture']],
   ['architecture layering tests', npm, ['run', 'test:architecture']],
+  // 两条门禁脚本共用「跑完后受跟踪文件没被改动」的快照助手；它的判据自己也要有个门禁。
+  ['tracked file snapshot helper', npm, ['run', 'test:tracked-files']],
   // JEID-38：run 挂死 1h43m 以前只能靠人工发现。run 健康探针的契约（状态判定、
   // 退出码、缺 CLI 退化为 unknown）必须在门禁里跑，否则它自己也会成为盲区。
   ['run health probe tests', npm, ['run', 'test:run-health']],
@@ -211,7 +181,7 @@ const checks = [
 const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMainModule) {
-  const before = snapshot();
+  const before = snapshot(root);
   let failedCheck = null;
 
   for (const check of checks) {
@@ -235,7 +205,7 @@ if (isMainModule) {
     }
   }
 
-  const mutations = changedTrackedFiles(before, snapshot());
+  const mutations = changedTrackedFiles(before, snapshot(root));
   if (mutations.length > 0) {
     console.error('\nCheck pipeline modified tracked files:');
     for (const file of mutations) {

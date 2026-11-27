@@ -36,6 +36,7 @@
     "check:architecture": "node scripts/check-architecture.mjs",
     "test:paths": "node --test scripts/check-path-length.test.mjs",
     "test:architecture": "node --test scripts/check-architecture.test.mjs",
+    "test:tracked-files": "node --test scripts/tracked-files.test.mjs",
     "test:android-perf-probe": "node --test scripts/android-perf-probe.test.mjs",
     "test:run-health": "node --test scripts/check-run-health.test.mjs",
     "branch:audit": "node scripts/branch-audit.mjs --out cleanup-plan.json",
