@@ -1976,3 +1976,34 @@ clippy `--all-targets` 全绿。
 
 **结果**：`npm run test:release-artifact` 接进全量门禁与 CI；脚本索引同步登记（第 9 条判据再次
 咬住新文件）。
+
+---
+
+## ADR-ARCH-068 Android 小组件预览契约补测试
+
+**背景**：`check-widget-preview-assets.mjs` 校验五个 provider 的 `previewImage` / `previewLayout` /
+`targetCellWidth·Height` 是否互相对齐。它守的是 **Play 商店与桌面选择器里显示的那张预览图**：
+比例不一致时预览会被拉伸或裁切，而这种问题只在真机桌面上看得出来。此前它没有测试，且整个文件
+是「import 即执行」，无法被引用。
+
+**决定**：拆成「库 + CLI」——`evaluateWidgetPreviews(root, providerNames)` 接受任意根目录，
+CLI 只负责打印与退出码（与 `check-version`、`verify-release-artifact-clean` 同一模式）。
+补 9 条测试：
+
+| 判据 | 用例 |
+|---|---|
+| 对齐时通过 | 摘要行逐字匹配 |
+| provider 缺失 | 报「缺少文件」而不是静默跳过 |
+| 四个属性缺失 | 逐条报 `android:previewImage/previewLayout/targetCellWidth/targetCellHeight` |
+| 资源引用非法 | `@string/…` 与 `@drawable/…` 两种错位 |
+| PNG 比例不符 | 报出「比例 400×400 不匹配 targetCell 400×200」 |
+| PNG 是假的 | JPEG 头不算 PNG |
+| 布局 src 不一致 | provider 与 layout 指向不同 drawable |
+| 缺 contentDescription | 无障碍缺口单独报 |
+| 残留「previewImage 暂缺」 | 过期说明也算失败 |
+
+测试里的 PNG 是**按 IHDR 现场构造**的（`png(width, height)`），不依赖二进制夹具——这样比例断言
+改起来只需改一个数字。
+
+**结果**：`npm run test:widget-previews` 接进全量门禁与 CI；脚本索引同步登记。判据自测总数
+从 47 条（21+8+7+11）增到 56 条。

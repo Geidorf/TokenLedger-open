@@ -110,6 +110,10 @@ jobs:
       # 发布前最后一道核验（凭据/内网地址不得进产物）也要有自己的测试。
       - name: Verify release artifact scan rule
         run: npm run test:release-artifact
+
+      # Android 小组件预览图与 targetCell 的对齐规则也要有自己的测试。
+      - name: Verify Android widget preview contract
+        run: npm run test:widget-previews
           npm run typecheck
           npm run lint
           npm run test:frontend
