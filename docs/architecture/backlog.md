@@ -75,6 +75,7 @@
 | 同文件开头 216 行是与云端交换的数据形状（契约落点） | 切出 `quota_sync/model.rs`，便于对照契约文档阅读 | ADR-ARCH-060 |
 | `gateway/mod.rs` 1,359 行内联测试 + 133 行界面契约类型 | 测试 → `gateway/tests.rs`、类型 → `gateway/model.rs`；命令留在模块根（宏约束） | ADR-ARCH-061 |
 | 59 个持久化文件只散落在各模块的 `const *_FILE` 里 | `docs/architecture/state-files.md` 成为权威清单，第 8 条判据双向核对 | ADR-ARCH-062 |
+| 62 批改动只有分批验证、没有一次全量 | 完整跑 `npm run check`：全绿，并列出三条「未覆盖」（Supabase/Android/macOS） | ADR-ARCH-063 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -184,6 +185,41 @@
 
 审计脚本是临时的（未入库）：这类扫描的启发式误报率高（如 trait 方法与 `#[ignore]` 用例），
 做成门禁会毁掉门禁的可信度，与 ADR-ARCH-009 的结论一致。
+
+## 验收状态（2026-11-28，第 63 批实测）
+
+分支 `cindy-a1/arch-entropy` 首次在本机跑通**全量门禁** `npm run check`，输出末行：
+`All checks passed; tracked files are unchanged.`
+
+| 门禁 | 结果 |
+|---|---|
+| 版本一致性与升版判据 | 通过 |
+| 路径长度（含判据自测） | 通过 |
+| 架构分层（8 条判据 + 19 条自测） | 通过 |
+| tracked 文件快照助手 | 通过 |
+| 运行健康探测 / Android 挂件预览资源 | 通过 |
+| 品牌资产与生成器 | 通过 |
+| TypeScript / ESLint | 通过 |
+| 前端契约测试（含 TZ=Asia/Kathmandu） | 335 通过 |
+| 前端单测（含 TZ=Pacific/Kiritimati） | 2241 通过 |
+| 生产构建 / 图表包体预算 | 通过 |
+| 原生窗口探针契约 / SQL 容器选择 | 通过 |
+| **Supabase SQL 回归** | **SKIP**：本机未检测到本地 supabase 容器 |
+| Rust clippy（`--all-targets`）/ fmt | 通过 |
+| Rust 测试（含 TZ=Asia/Kathmandu） | 1724 + 5 + 240 通过 |
+| 空白与已跟踪文件未变化校验 | 通过 |
+
+**未覆盖（需外部条件）**：
+
+| 项 | 原因 | 下一步 |
+|---|---|---|
+| Supabase SQL 回归（4 个 regression 文件） | 本机没有带本地栈的 Docker | 在有 Docker 的机器上 `docker ps` 检出 `supabase_db_*` 后重跑 `npm run check` |
+| Android 门禁（单测/lint/截图/assemble） | 本机未设 `ANDROID_HOME` | 标记「待平台验收」，在具备 Android SDK 的机器上跑 `npm run android:verify` |
+| macOS 窗口与锁屏行为 | 非 macOS 主机 | 同上 |
+
+**合入前仍需**：① 等 `codex-wv/webdav-cloud-usage` 与 `gemini-c4/settings-gateway-align` 合入
+`main`；② 把 `main` 合回本分支；③ 重跑 `npm run check`（本条即验证清单）；④ 再动
+`commands/mod.rs`（17,761 行）。
 
 ## 工具链遗留
 

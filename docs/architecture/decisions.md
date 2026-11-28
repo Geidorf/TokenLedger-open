@@ -1827,3 +1827,33 @@ clippy `--all-targets` 全绿。
 
 **结果**：`check-architecture` 8 条判据全绿（231 模块 / 911 依赖 / 0 未锚定切片 / 环境变量一致 /
 持久化文件一致）。
+
+---
+
+## ADR-ARCH-063 全量门禁首次在本分支跑通（并把「未覆盖」写清楚）
+
+**背景**：这一支做了 62 批改动（含构建脚本、工具链、判据脚本），但始终是**分批验证**——
+每批跑该批相关的门禁。分批验证有个盲区：**跨批次的耦合**（例如我改了 `package.json` 的
+clippy 调用、又改了 `check-architecture` 的判据、还改了 CI 工作流，三处只有全量跑才会同时被
+执行到）。
+
+**做法**：完整跑 `npm run check`（它包含版本与升版判据、路径长度、8 条架构判据及其自测、
+TypeScript、ESLint、前端契约（两个时区）、前端单测（两个时区）、生产构建、包体预算、原生窗口
+契约、SQL 容器选择、Rust clippy（`--all-targets`）、Rust fmt、Rust 测试（两个时区）、空白检查）。
+
+**结果**：`All checks passed; tracked files are unchanged.`
+
+**同时把「没跑到的」写成清单**（比"全绿"更重要）：
+
+| 未覆盖 | 原因 | 处理 |
+|---|---|---|
+| Supabase SQL 回归（4 个 regression） | 本机无带本地栈的 Docker | 门禁输出 `SKIP` 提示；在有 Docker 的机器重跑 |
+| Android 单测/lint/截图/assemble | 本机未设 `ANDROID_HOME` | 标「待平台验收」 |
+| macOS 窗口与锁屏实测 | 非 macOS 主机 | 同上 |
+
+**为什么值得单独记**：`npm run check` 是合并门槛，但它**不是验收**。这次跑通说明「本机能验的
+都验了」，而三条 `SKIP`/缺失说明「端到端仍未完成」——两者必须分开记录，否则「CI 绿」会被误读成
+「功能已验证」。
+
+**收尾清单**（写入任务池）：等两条在途分支合入 → 把 `main` 合回本分支 → 重跑 `npm run check`
+→ 再动 `commands/mod.rs`。
