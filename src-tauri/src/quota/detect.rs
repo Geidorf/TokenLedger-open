@@ -75,7 +75,7 @@ fn display_paths(paths: Vec<PathBuf>) -> Vec<String> {
     for path in paths {
         let text = path.to_string_lossy().to_string();
         let text = text
-            .strip_prefix(super::WINDOWS_EXTENDED_PATH_PREFIX)
+            .strip_prefix(super::claude::WINDOWS_EXTENDED_PATH_PREFIX)
             .map(str::to_string)
             .unwrap_or(text);
         if !seen.contains(&text) {

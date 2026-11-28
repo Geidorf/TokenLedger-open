@@ -55,6 +55,7 @@
 | `quota/mod.rs` 7.5k 行里混着「怎么找到 codex 可执行文件」 | 切出 `quota/codex_launch.rs`（353 行），接口按调用方给 | ADR-ARCH-038 |
 | 同文件里还混着「怎么问 codex 要额度」的 598 行进程管理 | 切出 `quota/codex_app_server.rs`（637 行） | ADR-ARCH-039 |
 | 私有 app data 文件原语住在 `quota/mod.rs`（归属错位，50+ 调用点） | 搬 `crate::private_app_data`，暂留转发导出待 commands 拆分后删除 | ADR-ARCH-040 |
+| 同文件里 2,122 行是 Claude 三条额度来源 | 切出 `quota/claude.rs`（2,208 行），Tauri 命令与长路径前缀留在 mod.rs | ADR-ARCH-041 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

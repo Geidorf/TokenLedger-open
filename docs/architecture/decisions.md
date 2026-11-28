@@ -1255,3 +1255,41 @@ clippy `--all-targets` 无告警。
 
 **结果**：`quota/mod.rs` 6,608 → 6,362 行；三批合计 7,515 → 6,362（−15%）。
 `cargo test` 1724 + 5 + 240 全绿，clippy `--all-targets` 无告警。
+
+---
+
+## ADR-ARCH-041 从 `quota/mod.rs` 切出 Claude 族（-2,122 行）
+
+**背景**：三批拆分之后 `quota/mod.rs` 仍有 6,362 行，其中 2,122 行是 Claude 额度来源：
+statusline 文件、兜底状态栏 CLI 探测、原生 CLI 的 PTY 探测与文本解析、窗口角色/来源优先级/
+新鲜度比较、信封合成与合并判断。
+
+**为什么这一块该独立**：三条来源各有自己的失败语义，却都要产出同一种 `QuotaProviderEnvelope`，
+还要能互相比较、合并、判断「本机观测是否可以替换云端缓存」。这套判断（窗口角色、来源优先级、
+完整性）是 Claude 独有的领域知识，不是额度模块的通用职责。
+
+**决定**：新增 `src-tauri/src/quota/claude.rs`（2,208 行，含模块说明）。接口分三层：
+
+- 模块内 `pub(super)`：绝大多数结构与函数（约 90 个）；
+- `quota/mod.rs` 里 `use claude::*`（私有 glob，供本文件及其庞大测试模块使用）；
+- 真正跨模块的入口用 `pub(crate) use` 显式转发（`merge_claude_provider_envelopes`、
+  `claude_cli_candidate_paths`、`claude_local_envelope_may_replace_remote`、
+  `FallbackCliFailure`、兜底 CLI 的四个解析/解析辅助等）；`run_claude_statusline_helper`
+  用 `pub use`，因为 `main.rs` 的子命令要直接调用。
+
+**两个必须留在 `quota/mod.rs` 的东西**（不是风格问题，是机制约束）：
+
+1. **Tauri 命令**（`authorize_claude_native_quota`、`authorize_antigravity_quota`）：
+   `#[tauri::command]` 同时生成 `__cmd__<name>` 宏，`generate_handler!` 按
+   `quota::<command>` 路径展开；把命令搬进子模块会让宏导入变成私有、引用直接失效。
+2. **`WINDOWS_EXTENDED_PATH_PREFIX`**（长路径前缀）：被 `quota::detect` 使用，仍在
+   `claude` 内定义，`detect` 改为 `super::claude::…` 取用即可。
+
+**踩坑（值得单独记）**：用 `cargo fix --lib` 清理未使用导入时，它把四个**只被测试模块使用**的
+导入（`std::env`、`OsString`、`thread`、`AtomicOrdering`）也删了，于是 `cargo check --tests`
+立刻红。正确做法：要么 `cargo fix --tests`，要么把这些导入改成 `#[cfg(test)]`——本批采用后者，
+让「只在测试里用」这件事在代码里显式可见。
+
+**结果**：`quota/mod.rs` 6,362 → 4,240 行（四批合计 7,515 → 4,240，**−44%**），
+新增子模块 `codex_launch`（353）、`codex_app_server`（637）、`claude`（2,208）与
+`crate::private_app_data`（282）。`cargo test` 1724 + 5 + 240 全绿，clippy `--all-targets` 无告警。
