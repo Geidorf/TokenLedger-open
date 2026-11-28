@@ -12,6 +12,8 @@
 
 pub mod experimental;
 mod plan_vendors;
+#[cfg(test)]
+mod test_support;
 mod vendors;
 
 use std::collections::HashSet;
@@ -179,7 +181,7 @@ fn rate_limit_file_name(provider_id: &str) -> String {
     format!("quota_rate_balance_{}.json", file_slug(provider_id))
 }
 
-fn gateway_dir(app_data_dir: &Path) -> PathBuf {
+pub(super) fn gateway_dir(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("gateway")
 }
 
@@ -840,42 +842,10 @@ async fn collect_vendor_balances(
 
 #[cfg(test)]
 mod tests {
+    use super::test_support::{record, serve_once, temporary_dir, write_gateway};
     use super::*;
     use std::fs;
-    use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::thread;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn temporary_dir(name: &str) -> PathBuf {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "tokenledger-balance-{name}-{}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("temp dir");
-        dir
-    }
-
-    fn record(id: &str, base_url: &str) -> ProviderRecord {
-        serde_json::from_value(serde_json::json!({
-            "id": id,
-            "name": format!("{id} 名称"),
-            "baseUrl": base_url,
-            "wire": "chat",
-        }))
-        .expect("provider record")
-    }
-
-    fn write_gateway(dir: &Path, records: &[ProviderRecord]) {
-        let body = serde_json::json!({"schemaVersion": 1, "providers": records});
-        let gateway = gateway_dir(dir);
-        fs::create_dir_all(&gateway).unwrap();
-        fs::write(gateway.join("providers-v1.json"), body.to_string()).unwrap();
-    }
 
     fn relay_plan(base: &str, path: &str) -> RequestPlan {
         let record = record("relay", base);
@@ -892,19 +862,6 @@ mod tests {
     }
 
     /// Serves one canned HTTP response and returns the raw request text.
-    fn serve_once(response: String) -> (String, thread::JoinHandle<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-        let address = listener.local_addr().unwrap();
-        let handle = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept");
-            let mut buffer = vec![0_u8; 8 * 1024];
-            let read = stream.read(&mut buffer).unwrap_or(0);
-            let _ = stream.write_all(response.as_bytes());
-            String::from_utf8_lossy(&buffer[..read]).to_string()
-        });
-        (format!("http://{address}"), handle)
-    }
-
     fn ok_json(body: &str) -> String {
         format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -1003,7 +960,7 @@ mod tests {
 
     #[test]
     fn settings_reuse_gateway_providers_and_require_explicit_relay_config() {
-        let dir = temporary_dir("config");
+        let dir = temporary_dir("balance", "config");
         write_gateway(
             &dir,
             &[
@@ -1119,7 +1076,7 @@ mod tests {
             r#"{"data":{"balance":"12.34","email":"x@example.com","token":"sk-upstream-raw"}}"#,
         ));
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("http");
+        let dir = temporary_dir("balance", "http");
         let envelope =
             tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-test-only", false));
         let request = server.join().unwrap();
@@ -1158,7 +1115,7 @@ mod tests {
         )
         .unwrap();
         plan.url = Url::parse(&format!("{base}/user/balance")).unwrap();
-        let dir = temporary_dir("vendor");
+        let dir = temporary_dir("balance", "vendor");
         let blocked = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         assert_eq!(
             blocked.reason_code.as_deref(),
@@ -1185,7 +1142,7 @@ mod tests {
             "HTTP/1.1 302 Found\r\nLocation: http://{target_address}/api/balance\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         ));
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("redirect");
+        let dir = temporary_dir("balance", "redirect");
         let envelope = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         server.join().unwrap();
         assert_eq!(envelope.status, QuotaStatus::Error);
@@ -1209,7 +1166,7 @@ mod tests {
         );
         let (base, server) = serve_once(ok_json(&body));
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("large");
+        let dir = temporary_dir("balance", "large");
         let envelope = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         let _ = server.join();
         assert_eq!(
@@ -1226,7 +1183,7 @@ mod tests {
             "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 120\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
         );
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("429");
+        let dir = temporary_dir("balance", "429");
         let first = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         server.join().unwrap();
         assert_eq!(first.reason_code.as_deref(), Some("rate_limited"));
@@ -1253,7 +1210,7 @@ mod tests {
             "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
         );
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("auth");
+        let dir = temporary_dir("balance", "auth");
         let denied = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         server.join().unwrap();
         assert_eq!(denied.status, QuotaStatus::AuthRequired);
@@ -1326,7 +1283,7 @@ mod tests {
 
     #[test]
     fn failures_keep_the_last_good_balance_as_stale() {
-        let dir = temporary_dir("lkg");
+        let dir = temporary_dir("balance", "lkg");
         let plan = relay_plan("https://relay.example.com", "/api/balance");
         let ok = parse_plan_response(
             &plan,

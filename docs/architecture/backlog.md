@@ -45,6 +45,7 @@
 | 组件侧样式表 11 条真死规则（其余 40 余个「未引用」是动态拼接） | 逐条核对后删除，含 .tl-spin 关键帧 | ADR-ARCH-029 |
 | quota 侧限流退避与金额解析各写两份 | 提到 `quota/mod.rs` 与 `balance/mod.rs` 共用 | ADR-ARCH-030 |
 | Claude 额度信封五个构造器各抄一遍契约骨架字段 | 收进 `claude_envelope(...)` 构造器 | ADR-ARCH-031 |
+| `quota/balance` 两条测试模块的四个夹具逐字重复 | 收进 `balance/test_support.rs`（`#[cfg(test)]`） | ADR-ARCH-032 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

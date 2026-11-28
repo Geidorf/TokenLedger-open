@@ -927,3 +927,29 @@ Playwright `dashboard-layout` + `usage` 8 条、`english` 23 条通过——这�
 **顺带记录一处不稳定的测试**：`gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded`
 在全量并行跑时偶发失败（超时/准入类真实 HTTP 测试），单独跑与重跑均通过。它不是本批改动引入的，
 已记入任务池「已知不稳定用例」，避免以后被误判成回归。
+
+---
+
+## ADR-ARCH-032 两条余额测试的夹具收成一份
+
+**背景**：`quota/balance/mod.rs` 与 `quota/balance/experimental.rs` 的测试模块各自写了一份
+`temporary_dir`、`record`、`write_gateway`、`serve_once`：前三个逐字相同，最后一个只差临时目录
+前缀（`tokenledger-balance-` / `tokenledger-plan-`）。
+
+**为什么值得合**：这四个夹具描述的是「一份合法的 `ProviderRecord`、一份网关供应商表、一次单次
+HTTP 应答长什么样」。两处各写一份，意味着两条测试可能在**不同形状**的夹具上通过——而它们本该
+测同一件事（余额读取路径）。夹具一旦在一边被放宽（例如 `wire` 字段改成默认值），另一边仍会
+用严格形状，测试覆盖就会悄悄分叉。
+
+**决定**：新增 `src-tauri/src/quota/balance/test_support.rs`（`#[cfg(test)] mod test_support;`），
+四个夹具改为 `pub(super)` 并带 `scope` 参数（`temporary_dir(scope, name)`）；
+两个测试模块改为 `use ... test_support::{...}`，并删掉各自的重复定义与随之失效的 import。
+`gateway_dir` 提升为 `pub(super)`，供夹具写网关文件。
+
+**验证**：`cargo check --tests` 无警告、`cargo fmt --check` 通过、`cargo clippy -D warnings` 通过、
+`cargo test` 全绿（1718 + 5 + 234）。净减约 90 行。
+
+**踩坑**：删夹具时连带删掉了 `use std::fs;` / `io` / `net` / `thread` / `time` 这些**测试模块里
+别处仍在用**的导入，编译报错后才补回；补回后又出现「unused import」，说明两个测试模块对这些
+标准库项的依赖并不一致。教训：删代码块前先看该文件的 import 是否只服务这个块——一次 grep
+就能回答，比来回编译快。

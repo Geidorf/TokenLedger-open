@@ -530,46 +530,13 @@ fn valid_plan_envelope(
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_support::{record, serve_once, temporary_dir, write_gateway};
     use super::*;
     use std::fs;
-    use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::thread;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use serde_json::Value;
-
-    fn temporary_dir(name: &str) -> PathBuf {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "tokenledger-plan-{name}-{}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("temp dir");
-        dir
-    }
-
-    fn record(id: &str, base_url: &str) -> ProviderRecord {
-        serde_json::from_value(serde_json::json!({
-            "id": id,
-            "name": format!("{id} 名称"),
-            "baseUrl": base_url,
-            "wire": "chat",
-        }))
-        .expect("provider record")
-    }
-
-    fn write_gateway(dir: &Path, records: &[ProviderRecord]) {
-        let body = serde_json::json!({"schemaVersion": 1, "providers": records});
-        let gateway = gateway_dir(dir);
-        fs::create_dir_all(&gateway).unwrap();
-        fs::write(gateway.join("providers-v1.json"), body.to_string()).unwrap();
-    }
 
     fn input(provider_id: &str, enabled: bool, accept: Option<u32>) -> SetExperimentalPlanInput {
         SetExperimentalPlanInput {
@@ -596,7 +563,7 @@ mod tests {
 
     #[test]
     fn plans_are_off_by_default_and_listed_with_matching_gateway_hosts() {
-        let dir = temporary_dir("list");
+        let dir = temporary_dir("plan", "list");
         write_gateway(&dir, &[record("glm", "https://api.z.ai/api/anthropic")]);
         let views = list_views_at(&dir, RISK_VERSION).unwrap();
         let ids: Vec<_> = views.iter().map(|view| view.provider_id.as_str()).collect();
@@ -620,7 +587,7 @@ mod tests {
 
     #[test]
     fn enabling_requires_accepting_the_current_risk_version() {
-        let dir = temporary_dir("consent");
+        let dir = temporary_dir("plan", "consent");
         standard_gateway(&dir);
         let now = Utc::now();
         assert!(set_plan_at(&dir, input("zhipu-glm-plan", true, None), 1, now).is_err());
@@ -648,7 +615,7 @@ mod tests {
 
     #[test]
     fn enabling_requires_a_gateway_provider_on_the_vendor_host() {
-        let dir = temporary_dir("nohost");
+        let dir = temporary_dir("plan", "nohost");
         write_gateway(&dir, &[record("relay", "https://relay.example.com/v1")]);
         let error =
             set_plan_at(&dir, input("kimi-code-plan", true, Some(1)), 1, Utc::now()).unwrap_err();
@@ -658,7 +625,7 @@ mod tests {
 
     #[test]
     fn stale_consent_never_reads_the_key_or_sends_a_request() {
-        let dir = temporary_dir("noreq");
+        let dir = temporary_dir("plan", "noreq");
         standard_gateway(&dir);
         set_plan_at(&dir, input("minimax-plan", true, Some(1)), 1, Utc::now()).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -679,7 +646,7 @@ mod tests {
 
     #[test]
     fn consented_plan_reads_only_its_own_gateway_key() {
-        let dir = temporary_dir("key");
+        let dir = temporary_dir("plan", "key");
         write_gateway(
             &dir,
             &[
@@ -722,19 +689,6 @@ mod tests {
         }
     }
 
-    fn serve_once(response: String) -> (String, thread::JoinHandle<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-        let address = listener.local_addr().unwrap();
-        let handle = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept");
-            let mut buffer = vec![0_u8; 8 * 1024];
-            let read = stream.read(&mut buffer).unwrap_or(0);
-            let _ = stream.write_all(response.as_bytes());
-            String::from_utf8_lossy(&buffer[..read]).to_string()
-        });
-        (format!("http://{address}"), handle)
-    }
-
     fn ok_json(body: &str) -> String {
         format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -745,7 +699,7 @@ mod tests {
 
     #[test]
     fn http_path_returns_percent_windows_and_keeps_last_good_on_failure() {
-        let dir = temporary_dir("http");
+        let dir = temporary_dir("plan", "http");
         let reset = (Utc::now() + chrono::Duration::hours(2)).timestamp_millis();
         let body = format!(
             r#"{{"code":200,"success":true,"data":{{"limits":[{{"type":"TOKENS_LIMIT","unit":3,"number":5,"percentage":40,"nextResetTime":{reset}}}],"user":"x@example.com"}}}}"#
@@ -800,7 +754,7 @@ mod tests {
         ));
         let mut plan = base_plan(PlanVendor::Minimax, None);
         plan.url = Url::parse(&format!("{base}/v1/token_plan/remains")).unwrap();
-        let dir = temporary_dir("bad");
+        let dir = temporary_dir("plan", "bad");
         let envelope = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk", true));
         server.join().unwrap();
         assert_eq!(envelope.status, QuotaStatus::Error);
