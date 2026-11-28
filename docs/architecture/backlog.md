@@ -36,6 +36,7 @@
 | 严格 RFC 3339 解析三份（校验强度还不同） | 共用 `src/utils/rfc3339.ts` | ADR-ARCH-021 |
 | 行为页与项目面板各写一份近似费用写法 | 共用 `utils/format.ts::formatApproxCost` | ADR-ARCH-021 |
 | 预算读数文案住在设置页表单组件里，被概览与周报跨组件 import | 迁到 `src/utils/budgetDisplay.ts` | ADR-ARCH-022 |
+| 弹层定位算法两份（帮助气泡与顶栏弹层，算法相同、对齐不同） | 共用 `placeAnchoredPopover`，对齐作为参数 | ADR-ARCH-023 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

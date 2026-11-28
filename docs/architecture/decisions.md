@@ -631,3 +631,34 @@ Rust 那 88 对里绝大多数是 `commands/mod.rs` ↔ `commands/stats_perf_ora
 
 **代价**：三个消费者（`dashboard/BudgetOverviewCard.tsx`、`report/PeriodReportView.tsx`、
 `settings/BudgetSection.test.tsx`）改 import 路径。
+
+---
+
+## ADR-ARCH-023 弹层定位只有一个实现：对齐方式是参数，不是第二份算法
+
+**背景**：两处各写了一份「把弹层放在锚点旁」的算法：
+
+- `components/anchoredPopover.ts::measureAnchoredPopover`（顶栏与范围选择器的弹层）；
+- `components/CostHelpButton.tsx::placeCostHelp`（费用帮助气泡）。
+
+两份都做同一件事：水平夹在视口内、优先放下方、下方放不下且上方够时翻到上方、四舍五入。
+唯一差别是**水平对齐**——一个是右缘对齐（`anchor.right - width`），一个是左缘对齐再左移 12px
+（`anchor.left - 12`，让箭头落在按钮中间），以及边距常量各自定义。这类「算法相同、参数不同」
+的重复最危险：有人只修其中一处的边界条件，两种弹层就会在窄窗口下表现不一致。
+
+**决定**：`anchoredPopover.ts` 新增纯函数 `placeAnchoredPopover(placement)`，
+对齐方式由 `align: { kind: 'start'; offset } | { kind: 'end' }` 表达；两处调用都改成它：
+
+- `measureAnchoredPopover` → `align: { kind: 'end' }`，另外保留自己的 `maxHeight`；
+- `placeCostHelp` → `align: { kind: 'start', offset: -12 }`，签名不变（现有测试的像素断言原样通过）。
+
+**验证**：`MetricsGrid.test.tsx` 里那三条既有像素断言（88/66、872/66、88/662）在合并后原样通过，
+说明左缘对齐路径**逐像素未变**；新增 `anchoredPopover.test.ts` 六条判据覆盖两条对齐方式、
+右缘夹取、上方翻转、上下都放不下时的下沿夹取、贴左缘不出现负坐标。
+
+**判断依据（Deletion Test）**：删掉这个共用函数，两个调用方各自要重写「夹取 + 翻转」十来行，
+且没有地方能同时约束它们；留下它，替代的是两条路径共享的一套规则。
+
+**代价**：`CostHelpButton.tsx` 多一条 import；`placeCostHelp` 从 18 行缩到 12 行的转发。
+转发仍保留是因为它是该组件的公开导出（测试与 `InfoTip` 都在用），且它的名字表达了「帮助
+气泡的定位约定」，而这个约定现在只剩对齐参数一件事。
