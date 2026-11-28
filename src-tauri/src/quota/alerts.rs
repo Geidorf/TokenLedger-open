@@ -23,7 +23,6 @@ const MAX_STATE_BYTES: usize = 256 * 1024;
 pub(crate) const DEFAULT_THRESHOLD: u8 = 20;
 pub(crate) const ALLOWED_THRESHOLDS: [u8; 3] = [50, 20, 5];
 const PER_SOURCE_INTERVAL_SECONDS: i64 = 15 * 60;
-const GLOBAL_WINDOW_SECONDS: i64 = 60 * 60;
 const GLOBAL_LIMIT: usize = 4;
 const MAX_FUTURE_CLOCK_SKEW_SECONDS: i64 = 5 * 60;
 /// Sources such as Codex derive `resetsAt` from "seconds until reset", so the
@@ -318,7 +317,9 @@ pub(crate) fn plan_alerts(
         let global_recent = state
             .sent
             .iter()
-            .filter(|sent| (now - sent.sent_at).num_seconds() < GLOBAL_WINDOW_SECONDS)
+            .filter(|sent| {
+                (now - sent.sent_at).num_seconds() < crate::alert_throttle::ALERT_WINDOW_SECONDS
+            })
             .count();
         // Rate-limited alerts stay unfired so a later fresh read can deliver them.
         if source_recent || global_recent >= GLOBAL_LIMIT {
@@ -361,7 +362,7 @@ pub(crate) fn plan_alerts(
 fn prune(state: &mut AlertState, now: DateTime<Utc>) {
     state.sent.retain(|sent| {
         let age = (now - sent.sent_at).num_seconds();
-        (0..GLOBAL_WINDOW_SECONDS).contains(&age)
+        (0..crate::alert_throttle::ALERT_WINDOW_SECONDS).contains(&age)
     });
     state.fired.retain(|entry| match entry.resets_at {
         Some(resets_at) => resets_at + Duration::seconds(RESET_JITTER_SECONDS) > now,

@@ -34,7 +34,6 @@ const MAX_SCOPE_ID_CHARS: usize = 128;
 pub(crate) const DEFAULT_WARN_PERCENT: u8 = 80;
 const MIN_WARN_PERCENT: u8 = 50;
 const MAX_WARN_PERCENT: u8 = 99;
-const GLOBAL_WINDOW_SECONDS: i64 = 60 * 60;
 const GLOBAL_LIMIT: usize = 4;
 const FIRED_RETENTION_DAYS: i64 = 40;
 const MAX_FIRED_ENTRIES: usize = 256;
@@ -514,12 +513,13 @@ pub(crate) fn plan_alerts(
     statuses: &[BudgetStatus],
     now: DateTime<Utc>,
 ) -> Vec<PlannedAlert> {
-    state
-        .sent
-        .retain(|sent| (0..GLOBAL_WINDOW_SECONDS).contains(&(now - *sent).num_seconds()));
-    state
-        .fired
-        .retain(|entry| now - entry.fired_at < Duration::days(FIRED_RETENTION_DAYS));
+    crate::alert_throttle::retain_sent_in_window(&mut state.sent, now);
+    crate::alert_throttle::retain_recent_fired(
+        &mut state.fired,
+        |entry| entry.fired_at,
+        now,
+        FIRED_RETENTION_DAYS,
+    );
     if !settings.notify {
         return Vec::new();
     }

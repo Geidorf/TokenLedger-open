@@ -1,4 +1,7 @@
 #[allow(dead_code)]
+#[path = "../src/alert_throttle.rs"]
+mod alert_throttle;
+#[allow(dead_code)]
 #[path = "../src/app_paths.rs"]
 mod app_paths;
 #[allow(dead_code)]

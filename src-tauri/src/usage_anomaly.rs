@@ -75,7 +75,6 @@ const MAX_SESSION_FINDINGS: usize = 3;
 const MAX_ENTITY_FINDINGS: usize = 6;
 
 const NOTIFY_RECENT_HOURS: i64 = 3;
-const GLOBAL_WINDOW_SECONDS: i64 = 60 * 60;
 const GLOBAL_LIMIT: usize = 3;
 const FIRED_RETENTION_DAYS: i64 = 8;
 const MAX_FIRED_ENTRIES: usize = 256;
@@ -471,12 +470,13 @@ pub(crate) fn plan_alerts(
     local_now: NaiveDateTime,
     now: DateTime<Utc>,
 ) -> Vec<PlannedAlert> {
-    state
-        .sent
-        .retain(|sent| (0..GLOBAL_WINDOW_SECONDS).contains(&(now - *sent).num_seconds()));
-    state
-        .fired
-        .retain(|entry| now - entry.fired_at < Duration::days(FIRED_RETENTION_DAYS));
+    crate::alert_throttle::retain_sent_in_window(&mut state.sent, now);
+    crate::alert_throttle::retain_recent_fired(
+        &mut state.fired,
+        |entry| entry.fired_at,
+        now,
+        FIRED_RETENTION_DAYS,
+    );
     if !settings.notify {
         return Vec::new();
     }

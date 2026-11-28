@@ -48,6 +48,7 @@
 | `quota/balance` 两条测试模块的四个夹具逐字重复 | 收进 `balance/test_support.rs`（`#[cfg(test)]`） | ADR-ARCH-032 |
 | 测试定位用 `slice(indexOf(a), indexOf(b))`（锚点缺失静默放大成整文件） | 全部换成 `between`/`tailFrom`/`section`，并立为门禁判据 | ADR-ARCH-033 |
 | 三处跨进程 SQLite 状态锁各写一份 60 行加锁流程 | 归 `cross_process_lock.rs`，差异用 spec 表达 | ADR-ARCH-034 |
+| 三套告警各写一份「一小时窗口」常量与两行 `retain` | 窗口与 `retain` 归 `alert_throttle.rs`，策略差异留在各模块 | ADR-ARCH-035 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

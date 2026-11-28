@@ -1024,3 +1024,42 @@ pub(crate) fn with_cross_process_lock<T>(app, spec, action: impl FnOnce() -> Res
 **另一处工具链遗留**：本轮的 clippy 门禁只查 lib target（`cargo clippy -- -D warnings`）。
 一旦加上 `--all-targets`，测试代码里有 15 处既有告警（`useless_vec`-类、`unused_io_amount` 等）
 会让门禁直接红，所以测试目标的 lint 目前没有门禁。已记入任务池，留作独立批次。
+
+---
+
+## ADR-ARCH-035 三套告警共用一个限流窗口，但各自的条数上限与保留期留在原地
+
+**背景**：预算告警（`budget.rs`）、用量异常告警（`usage_anomaly.rs`）、额度告警
+（`quota/alerts.rs`）各自维护 `sent` 时间戳列表做全局限流，并各写一份
+`const GLOBAL_WINDOW_SECONDS: i64 = 60 * 60;` 与两行 `retain`：
+
+```rust
+state.sent.retain(|sent| (0..GLOBAL_WINDOW_SECONDS).contains(&(now - *sent).num_seconds()));
+state.fired.retain(|entry| now - entry.fired_at < Duration::days(FIRED_RETENTION_DAYS));
+```
+
+**判断「哪些该合、哪些不该合」**：三者的**策略**不同，且差异是有意的——
+
+| 告警 | 每小时条数上限 | `fired` 保留期 |
+|---|---|---|
+| 预算 | 4 | 40 天（跨月不重复提醒） |
+| 用量异常 | 3 | 8 天 |
+| 额度 | 4 | 按窗口与重置时间 |
+
+但「窗口是一小时」这个**口径**只有一个答案。三份拷贝的风险不是行数冗余，而是：有人在其中一处
+把窗口改成 2 小时，用户就会收到两套节奏不一致的提醒，而三份代码都不报错。
+
+**决定**：新增 `src-tauri/src/alert_throttle.rs`：
+
+- `ALERT_WINDOW_SECONDS = 3600`（唯一权威口径）；
+- `retain_sent_in_window(&mut Vec<DateTime<Utc>>, now)`；
+- `retain_recent_fired(&mut Vec<T>, fired_at_fn, now, retention_days)`——保留期由调用方给出，
+  把「各处策略不同」显式化。
+
+条数上限与保留期**保持在各模块**：它们是按告警类型定的策略，合到一处反而会让读者以为可以统一调。
+补三条判据测试：窗口左闭右开（差 3599 秒在、差整 3600 秒出局）、未来时间戳也要丢弃（时钟回拨后
+否则会永久占满限流额度）、`fired` 按保留期过期。
+
+**同类踩坑第二次**：`tests/quota_parser.rs` 用 `#[path]` 单独编译 `quota/mod.rs`，所以 `quota/alerts.rs`
+新引入的 `crate::alert_throttle` 在那份清单里也要登记一次（上一次是 `cross_process_lock`，ADR-ARCH-034）。
+规则补一句：**改动任何被 `#[path]` 复用的文件时，先看 `src-tauri/tests/*.rs` 有没有引用它。**
