@@ -107,3 +107,6 @@
 | `quota_sync/mod.rs` 2,825 行混着五件事 | 先切 `projection.rs`(409) 与 `persistence.rs`(225)，mod.rs → 2,246 | ADR-ARCH-094 |
 | 「可见才轮询」手写多份，形状其实只有 3 处相同 | `hooks/useVisiblePoll` 收掉 3 处；16 处差异逐条写清为何不合 | ADR-ARCH-095 |
 | 实体占比的四个可比性判定与跨页文案函数住在组件里 | 判定移 `utils/entityComparability.ts`、时区日切移 `utils/civilDate.ts`、文案移 `utils/heldRangeNotice.ts`；补 10 条单元测试 | ADR-ARCH-096 |
+| `widget_window.rs` 1,810 行（测试 527） | 测试外迁 `widget_window_tests.rs` + `#[path]`，生产 1,285 行 | ADR-ARCH-097 |
+| `quota/claude.rs` 2,208 行混着「找不到 CLI」与「解析不对」两类问题 | 切出 `claude_cli.rs`(535)，`claude.rs` 1,670 并用再导出保持门牌；契约测试改扫 `quota/` 目录 | ADR-ARCH-098 |
+| `QuotaSection.tsx` 1,188 行 / 21 state / 9 effect 管四摊资源 | 按资源拆五个 hook（194/179/100/37/33），组件 896 行；三处「不拆」写明理由 | ADR-ARCH-099 |
