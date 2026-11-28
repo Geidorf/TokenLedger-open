@@ -2070,3 +2070,33 @@ tag 必须等于 `v<package.json version>`、checkout 必须干净、客户端�
 再有自己的测试」。这类**规则自己咬自己**的错误，只有跑起来才会暴露。
 
 **结果**：`check-architecture` 10 条判据、自测 23 条；判据自测总数 68 条。
+
+---
+
+## ADR-ARCH-071 `scanner/other_tools.rs`（1,838 行）按工具拆成八个文件
+
+**背景**：`scanner/other_tools.rs` 是字面意义上的**堆放场**——文件名叫「其他工具」，里面是八个
+互不相干的扫描器：OpenCode 系（312 行）、Marvis（168）、WorkBuddy（354）、QClaw（177）、
+Hermes（91）、Trae（184）、ZCode（115 + 两个测试模块）、DeepSeek GUI（285）。改任何一个工具的
+解析规则，都要在一堆别人的代码里找位置。
+
+**决定**：`other_tools.rs` → `other_tools/mod.rs`（31 行）+ 八个 `<tool>.rs`。`mod.rs` 只做两件事：
+声明子模块、把各子模块的 `pub(crate)` 项再导出。因此
+`scanner::other_tools::scan_zcode_db` 等既有路径全部不变（`runner`、`project_index`、
+`scanner/fuzz_tests` 都按这些路径调用）。
+
+**为什么这次值得拆**：判据是「文件名说得出职责」。`other_tools` 这个名字本身就是职责缺失的
+证据——它不是「其他工具的公共逻辑」，而是「暂时没地方放的八个工具」。拆开后新增一个工具只需
+新建一个文件加一行声明。
+
+**踩坑（三处，都是搬移工具的边界问题）**：
+
+1. **首段把原文件的 import 块一起搬走了**，与新的公共 import 重复，一次报 15 个
+   「defined multiple times」。修法：首段从「第一个函数」开始，而不是从第 0 行。
+2. **片段边界按「下一个起点」而不是「各自算结尾」**：先按锚点算出所有起点（并把上方文档注释
+   纳入），再让每段终点等于下一段起点。第一版分别算起点与终点，结果注释被两段抢，出现重叠。
+3. **测试模块里的 `super::super::` 深度变了**：`other_tools::zcode::tests` 比原来的
+   `other_tools::tests` 深一层，`temp_root` 的路径要变成 `super::super::super::`。
+
+**结果**：最大文件从 1,838 降到 371（workbuddy）；`cargo test` 1724 + 5 + 240、`test:frontend` 335、
+clippy `--all-targets` 全绿。

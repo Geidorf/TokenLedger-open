@@ -101,7 +101,7 @@
 | 层 | 位置 | 职责 |
 |---|---|---|
 | IPC | `src-tauri/src/commands/` | `#[tauri::command]` 入口、参数校验、DTO 组装；统一在 `commands/mod.rs` 注册 |
-| 领域 | `scanner/`、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish.rs`、`budget.rs`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs` | 各自业务规则，不直接处理 UI |
+| 领域 | `scanner/`（含 `other_tools/` 按工具分文件）、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish.rs`、`budget.rs`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs` | 各自业务规则，不直接处理 UI |
 | 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`device_identity.rs` | 存储、路径、身份 |
 | 共享口径 | `stable_hash.rs`（FNV-1a：行 id 与内容指纹）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
 | 共享机制 | `private_app_data.rs`（私有文件：路径安全/有界读取/原子写）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥）、`alert_throttle.rs`（告警一小时窗口与 `retain`） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040） |
