@@ -6320,7 +6320,13 @@ test('Android 挂件与正文共用同一套配色', () => {
       else if (entry.name.endsWith('.kt')) mobileFiles.push(child);
     }
   })(ANDROID_MOBILE_DIR);
-  const COLOR_SOURCE_EXEMPT = new Set(['ui/foundation/LedgerTokens.kt', 'SharePosterRenderer.kt']);
+  // 海报渲染器有自己的一套「印刷」配色（纸/墨/印金），与 App 主题无关；
+  // ADR-ARCH-080 把它的画布原语拆到 SharePosterCanvasPrimitives.kt，豁免要跟着扩。
+  const COLOR_SOURCE_EXEMPT = new Set([
+    'ui/foundation/LedgerTokens.kt',
+    'SharePosterRenderer.kt',
+    'SharePosterCanvasPrimitives.kt',
+  ]);
   const stripComments = (source) => source
     .replace(/\/\*[\s\S]*?\*\//gu, (block) => block.replace(/[^\n]/gu, ' '))
     .replace(/\/\/[^\n]*/gu, (line) => ' '.repeat(line.length));
@@ -6753,7 +6759,13 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   assert.match(widgetModel,
     /internal fun formatCny\(value: Double\?, masked: Boolean = false\): String =\s*if \(masked\) "¥\*\*\*\.\*" else formatCurrencyAmount\(value, CurrencyUnit\.CNY\)/u,
     '小组件金额没走共用出口');
-  const poster = readSource(path.join(ANDROID_MOBILE_DIR, 'SharePosterRenderer.kt'));
+  // 海报的文案/格式化按 ADR-ARCH-080 拆到 SharePosterCopyFormatting.kt：读 SharePoster*.kt 全集，
+  // 免得下次再拆一次就假失败。
+  const poster = fs.readdirSync(ANDROID_MOBILE_DIR)
+    .filter((name) => /^SharePoster.*\.kt$/.test(name))
+    .sort()
+    .map((name) => readSource(path.join(ANDROID_MOBILE_DIR, name)))
+    .join('\n');
   assert.match(poster, /internal fun formatNetSavedCny\(value: Double\): String = formatCurrencyAmount\(value, CurrencyUnit\.CNY\)/u,
     '海报金额没走共用出口');
   assert.doesNotMatch(withoutComments(widgetModel + poster), /String\.format\([^)]*"¥%/u, '小组件或海报又自己格式化人民币');
