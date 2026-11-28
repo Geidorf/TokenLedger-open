@@ -104,11 +104,30 @@
 | 领域 | `scanner/`、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish.rs`、`budget.rs`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper*.rs`、`widget_window.rs` | 各自业务规则，不直接处理 UI |
 | 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`device_identity.rs` | 存储、路径、身份 |
 | 共享口径 | `stable_hash.rs`（FNV-1a：行 id 与内容指纹）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
+| 共享机制 | `private_app_data.rs`（私有文件：路径安全/有界读取/原子写）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥）、`alert_throttle.rs`（告警一小时窗口与 `retain`） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040） |
 | 平台适配 | `autostart/`、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
 
 **约定（机器与评审共用）**：接受 `home` / 路径参数的函数不得暗中读取环境变量；需要本机
 环境时由生产入口显式取（`cindy_env_app_data_dirs()`），否则测试在装了真实客户端的机器上
 必然与 CI 表现不同。
+
+### `quota/` 的内部所有权
+
+`quota/mod.rs` 是**协调器**：缓存、单飞、陈旧判定、命令入口。各 provider 与机制各有文件：
+
+| 文件 | 职责 |
+|---|---|
+| `quota/mod.rs` | 协调器、`get_*_quota_providers` 命令、`clear_*` 清理入口 |
+| `quota/envelopes.rs` | 观测 → 信封、失败 → 空信封（三条来源共用） |
+| `quota/persisted_envelope.rs` | last-good 的写入/校验/降级 |
+| `quota/codex_launch.rs` | 找 Codex 可执行文件（PATH / npm / 打包布局 / 可信路径） |
+| `quota/codex_app_server.rs` | Codex app-server 子进程协议与进程管理 |
+| `quota/codex_sessions.rs` | 本地会话文件的安全扫描（有界尾巴、身份校验、字节预筛） |
+| `quota/claude.rs` | Claude 三条来源（statusline / 兜底 CLI / 原生 PTY）与合并判断 |
+| `quota/antigravity.rs`、`quota/custom.rs`、`quota/balance/`、`quota/detect.rs`、`quota/types.rs` | 其余 provider 与契约类型 |
+
+**Tauri 命令不出现在子模块里**：`#[tauri::command]` 生成的 `__cmd__` 宏被 `generate_handler!`
+按 `quota::<command>` 引用，搬进子模块会让宏导入变私有、引用失效（ADR-ARCH-041）。
 
 已知结构债：`commands/mod.rs` 是单文件巨型模块（命令 + 大量内联测试），见 `backlog.md`。
 
@@ -128,7 +147,7 @@
 
 | 防线 | 命令 | 拦什么 |
 |---|---|---|
-| 架构分层 | `npm run check:architecture` | 跨层反向依赖、原型泄漏、mock 泄漏、依赖环 |
+| 架构分层 | `npm run check:architecture` | 跨层反向依赖、原型泄漏、mock 泄漏、依赖环、未锚定切片、环境变量清单漂移 |
 | 前端契约 | `npm run test:frontend` | 源码级结构断言（同一校验路径、禁用旧布局等）；含 `AppSettings` 在 Rust 与 TS 两侧的字段一致性 |
 | 文档门禁 | `npm run check:docs` | 状态枚举、DoD、台账双向一致 |
 | 必跑门禁推导 | `npm run check:gates` | 改了什么就必须跑什么 |
@@ -137,7 +156,7 @@
 | 包体预算 | `node scripts/check-bundle-budget.mjs` | 图表与聚合 chunk 体积 |
 | 提交语言 | `npm run check:commits` | 中文提交主题 |
 
-## 测试卫生判据（`scripts/check-architecture.mjs`）
+## 门禁判据（`scripts/check-architecture.mjs`，共 7 条）
 
 | 判据 | 拦什么 |
 |---|---|
@@ -147,3 +166,4 @@
 | `react-in-utils` | `src/utils/**` 引入 React |
 | `cycle` | 模块依赖环 |
 | `unanchored-slice` | 测试里 `x.slice(x.indexOf(...))` 定位（锚点缺失会被吞成空串或整份文件） |
+| `undocumented-env` | 环境变量读取点与 `docs/architecture/environment.md` 清单不一致（双向：漏登记与过期都报） |
