@@ -1126,3 +1126,33 @@ read_private_app_data_file(dir, STATE_FILE, MAX_STATE_BYTES)
 `quota/mod.rs`，尽管「私有文件 I/O」本不该是额度模块的职责——它们有 50+ 调用点、其中 6 处在
 `commands/mod.rs`（当前被在途分支占用）。本轮只在 `private_state` 里复用它们；等 `commands/mod.rs`
 拆分时再把这两个原语搬到中性位置，届时只需改 `private_state` 一个文件。
+
+---
+
+## ADR-ARCH-037 clippy 覆盖全部目标，并钉住工具链版本
+
+**背景一（lint 覆盖面）**：门禁一直只跑 `cargo clippy -- -D warnings`，即只查 lib target。
+测试代码因此从不被 lint 检查——加上 `--all-targets` 后立刻暴露 8 处既有告警（`useless_vec`、
+`unused_io_amount`、`single_match`、`sort_by` 可换 `sort_by_key` 等）。也就是说测试代码的
+lint 一直在腐烂，只是没人看。
+
+**背景二（工具链漂移，更严重）**：仓库没有任何工具链声明。CI 用 `dtolnay/rust-toolchain@1.96.0`，
+本机 `cargo` 用系统默认 **1.94.0**。两者对 `scanner/fuzz_tests.rs` 里一处
+`rng.pick(&[&b"ÿ"[..], b"Ã", ...])` 的类型推断不同：1.94 报 `E0308/E0277`，1.96 通过。
+于是 `npm run lint:rust:clippy` 在**本机红、CI 绿**——同一道门禁两种结论，而且失败原因与本机改动无关。
+
+**决定**：
+
+1. 新增 `rust-toolchain.toml`（`channel = "1.96.0"`，`components = ["rustfmt", "clippy"]`，
+   `profile = "minimal"`）。rustup 读到即自动切版本，把 AGENTS.md 里「Rust 固定 1.96.0」从
+   文档约定变成机器约束。验证：`cargo --version` 由 1.94.0 变为 1.96.0，`npm run lint:rust:clippy`
+   随即通过。
+2. 修掉 8 处既有告警（全部是测试代码里的写法问题，不改任何断言语义）：
+   `&[x.clone()]` → `std::slice::from_ref(&x)`（2 处）、单分支 `match` → `if let`、
+   `sort_by(|a,b| b.1.cmp(&a.1))` → `sort_by_key(Reverse)`、`stream.read(..)` 未处理返回值 → `let _read =`（4 处）。
+3. 门禁全部切到 `--all-targets`：`package.json` 的 `lint:rust:clippy`、`run-release-checks.mjs`、
+   `ci.yml` 两处、`release-rc.yml`、`unsigned-macos-dmg.yml`。
+
+**为什么值得**：测试代码是「验证其它代码的代码」，它自身的死代码、误用与过时写法同样会腐烂，
+而且腐烂后往往表现为「测试还在跑、但已经测不到东西」。覆盖面与工具链版本这两件事都属于
+「机器能查的就不该靠人记」。

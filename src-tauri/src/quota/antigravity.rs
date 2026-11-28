@@ -1719,7 +1719,7 @@ mod tests {
         let server = thread::spawn(move || {
             let (mut stream, _) = source.accept().expect("source request");
             let mut request = [0_u8; 2048];
-            stream.read(&mut request).expect("read source request");
+            let _read = stream.read(&mut request).expect("read source request");
             write!(
                 stream,
                 "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{destination_port}/redirected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"

@@ -201,7 +201,7 @@ jobs:
       - name: Reject every Rust warning
         env:
           RUSTFLAGS: '--check-cfg=cfg(feature,values("cargo-clippy"))'
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Run Cargo tests
         run: cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
@@ -250,7 +250,7 @@ jobs:
       - name: Reject every Rust warning on Windows
         env:
           RUSTFLAGS: '--check-cfg=cfg(feature,values("cargo-clippy"))'
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Run Cargo tests on Windows
         run: cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1

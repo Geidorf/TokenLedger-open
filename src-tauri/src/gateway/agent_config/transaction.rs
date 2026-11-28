@@ -407,7 +407,9 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        assert!(recover(&dir, &[a.clone()]).unwrap_err().contains("不匹配"));
+        assert!(recover(&dir, std::slice::from_ref(&a))
+            .unwrap_err()
+            .contains("不匹配"));
         assert_eq!(fs::read(a).unwrap(), b"before-a");
         assert_eq!(fs::read(b).unwrap(), b"external-b");
         fs::remove_dir_all(dir).unwrap();

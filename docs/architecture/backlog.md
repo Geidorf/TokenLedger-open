@@ -51,6 +51,7 @@
 | 三套告警各写一份「一小时窗口」常量与两行 `retain` | 窗口与 `retain` 归 `alert_throttle.rs`，策略差异留在各模块 | ADR-ARCH-035 |
 | 扫描器十个测试模块各写一份 `temp_root()`（三种写法，两份是撞名后的加固版） | 归 `scanner/test_support.rs`，统一到加固版 | ADR-ARCH-036 |
 | 三套告警状态文件的 load/save 逐字重复 | 归 `private_state.rs`（读不出来用默认值、写不进去记警告） | ADR-ARCH-036b |
+| clippy 只查 lib target；仓库无工具链声明导致本机 1.94 与 CI 1.96 结论不同 | 门禁切 `--all-targets`、修 8 处既有告警、加 `rust-toolchain.toml` 钉版本 | ADR-ARCH-037 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -143,7 +144,6 @@
 
 | 项 | 现状 | 下一步 |
 |---|---|---|
-| clippy 只查 lib target | `cargo clippy --all-targets -- -D warnings` 在测试目标上有 15 处既有告警（`agent_config/transaction.rs` 的 `useless_vec`、`quota/{antigravity,custom}.rs` 的 `unused_io_amount` 等） | 先修这 15 处，再把 CI 与门禁的 clippy 调用加 `--all-targets`；否则测试代码的 lint 会持续腐烂 |
 | 按路径复用生产文件 | `tests/quota_parser.rs` 用 `#[path]` 编译 `settings.rs`、`quota/mod.rs` 等；新模块必须同步登记 | 属于既有设计，不做重构；改这些文件时记得双份清单 |
 
 ### 已删除：`scripts/render-share-fixtures.mjs`（194 行）

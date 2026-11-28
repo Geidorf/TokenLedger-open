@@ -1464,7 +1464,7 @@ mod tests {
         let server = thread::spawn(move || {
             let (mut stream, _) = source.accept().expect("old request");
             let mut request = [0_u8; 2048];
-            stream.read(&mut request).expect("read request");
+            let _read = stream.read(&mut request).expect("read request");
             seen_tx.send(()).unwrap();
             release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
             write!(stream, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
@@ -1503,7 +1503,7 @@ mod tests {
         let server = thread::spawn(move || {
             let (mut stream, _) = server_listener.accept().expect("first request");
             let mut request = [0_u8; 2048];
-            stream.read(&mut request).expect("read request");
+            let _read = stream.read(&mut request).expect("read request");
             write!(stream, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
         });
         let raw = encode_bound_key(&config.url, "fixture-key").unwrap();
@@ -1543,7 +1543,7 @@ mod tests {
         let server = thread::spawn(move || {
             let (mut stream, _) = source.accept().expect("old request");
             let mut request = [0_u8; 2048];
-            stream.read(&mut request).expect("read request");
+            let _read = stream.read(&mut request).expect("read request");
             seen_tx.send(()).unwrap();
             release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
             let body = r#"{"key_day_cost_cny":1,"key_daily_limit_effective_cny":10}"#;

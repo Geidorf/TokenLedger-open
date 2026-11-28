@@ -1100,9 +1100,9 @@ fn real_http_stopped_generation_rejects_keepalive_and_preflight() {
         assert_eq!(upstream.hits.load(Ordering::SeqCst), 1);
         gateway.set_enabled(false);
         assert!(!gate.load(Ordering::SeqCst));
-        match sender.send_request(request()).await {
-            Ok(response) => assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE),
-            Err(_) => (), // stop also closes every owned connection.
+        // stop 也会关闭它拥有的全部连接，所以这里只关心「还活着的连接必须被拒」。
+        if let Ok(response) = sender.send_request(request()).await {
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         }
         assert_eq!(upstream.hits.load(Ordering::SeqCst), 1);
         let mut ctx = request_ctx(&HeaderMap::new(), Endpoint::Chat, "a/m".into(), false);

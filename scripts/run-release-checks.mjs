@@ -50,7 +50,7 @@ const checks = [
   [
     'Rust clippy with warnings denied',
     'cargo',
-    ['clippy', '--manifest-path', 'src-tauri/Cargo.toml', '--', '-D', 'warnings'],
+    ['clippy', '--manifest-path', 'src-tauri/Cargo.toml', '--all-targets', '--', '-D', 'warnings'],
     strictClippyEnv,
   ],
   ['Rust tests', 'cargo', ['test', '--manifest-path', 'src-tauri/Cargo.toml', '--', '--test-threads=1']],
