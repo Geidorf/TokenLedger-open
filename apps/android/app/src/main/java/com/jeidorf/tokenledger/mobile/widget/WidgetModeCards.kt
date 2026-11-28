@@ -1,0 +1,373 @@
+package com.jeidorf.tokenledger.mobile.widget
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.compose.ui.graphics.toArgb
+import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import com.jeidorf.tokenledger.mobile.MainActivity
+import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
+
+// 挂件的五种模式卡：环组 / 单指标 / 多环 / 条形组合 / 纯条形。
+//
+// 从 `TokenLedgerWidget.kt` 拆出。每张卡只消费 `WidgetBody` 传入的 provider 列表与尺寸，
+// 与 Glance 入口、状态装载、色板派生分开后，「改某一种挂件长什么样」只需要打开这一个文件。
+
+@Composable
+internal fun MultiRingQuotaCard(
+    providers: List<WidgetQuotaProvider>,
+    size: DpSize,
+    fontScale: Float
+) {
+    if (providers.isEmpty()) {
+        CenterMessage("额度未同步", "打开应用完成一次同步")
+        return
+    }
+    val plan = widgetRingLayout(size.width.value, size.height.value, fontScale, providers.size)
+    if (plan.visibleCount == 0) {
+        // 不复用通用长提示的额外padding/15sp标题，避免大字窄宿主产生省略号。
+        Column(GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalAlignment = Alignment.CenterVertically) {
+            WidgetText("尺寸不足", LocalWidgetColors.current.text, 11.sp, align = TextAlign.Center)
+            WidgetText("请放大", LocalWidgetColors.current.muted, 11.sp, align = TextAlign.Center)
+        }
+        return
+    }
+    val visible = providers.take(plan.visibleCount)
+    val hidden = providers.size - visible.size
+    if (plan.compactOverflow) {
+        val provider = visible.single()
+        Column(GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalAlignment = Alignment.CenterVertically) {
+            WidgetText(shortProviderName(provider.name) + if (hidden > 0) " · +$hidden" else "",
+                LocalWidgetColors.current.text, 11.sp, FontWeight.Bold, align = TextAlign.Center)
+            Spacer(GlanceModifier.height(2.dp))
+            // 最终布局服从RemoteViews父容器，不把options中的宽度再写成固定子View宽度。
+            Row(GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalAlignment = Alignment.CenterVertically) {
+                QuotaRingGauge(provider, plan.diameterDp.dp)
+                Spacer(GlanceModifier.width(6.dp))
+                Column() {
+                    WidgetText(widgetQuotaCaption(provider), providerCaptionColor(provider), 11.sp, maxLines = 2)
+                    WidgetText("${widgetQuotaStatusSymbol(provider)} ${statusLabel(provider.status)}",
+                        providerAccentColor(LocalWidgetColors.current, provider), 11.sp)
+                }
+            }
+        }
+        return
+    }
+    Column(GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(GlanceModifier.defaultWeight().fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically) {
+            visible.forEach { provider ->
+                Column(GlanceModifier.defaultWeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    QuotaRingGauge(provider, plan.diameterDp.dp)
+                    WidgetText(shortProviderName(provider.name) +
+                        if (plan.compactOverflow && hidden > 0) " · +$hidden" else "", LocalWidgetColors.current.text,
+                        11.sp, FontWeight.Bold, align = TextAlign.Center)
+                    WidgetText(widgetQuotaCaption(provider), providerCaptionColor(provider),
+                        11.sp, align = TextAlign.Center)
+                    WidgetText("${widgetQuotaStatusSymbol(provider)} ${statusLabel(provider.status)}",
+                        providerAccentColor(LocalWidgetColors.current, provider), 11.sp,
+                        align = TextAlign.Center)
+                }
+            }
+        }
+        if (hidden > 0 && !plan.compactOverflow) WidgetText("+$hidden 来源", LocalWidgetColors.current.muted, 11.sp)
+    }
+}
+
+
+@Composable
+internal fun SingleUsageCard(
+    usage: WidgetUsage?,
+    size: DpSize,
+    fontScale: Float,
+    isCostMasked: Boolean
+) {
+    val colors = LocalWidgetColors.current
+    if (usage == null) {
+        CenterMessage("用量未同步", "打开应用完成一次同步")
+        return
+    }
+    val description = widgetUsageDescription(usage, isCostMasked)
+    val modifier = GlanceModifier.fillMaxSize().semantics { contentDescription = description }
+    when (widgetUsageLayout(size.width.value, size.height.value, fontScale)) {
+        WidgetUsageLayout.PrimaryOnly -> Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            WidgetText(
+                "${usage.range.label} ${formatCompactTokens(usage.effectiveTokens)}",
+                colors.text,
+                if (WidgetMetrics.isNarrow(size.width)) 15.sp else 17.sp,
+                FontWeight.Bold,
+                modifier = GlanceModifier.defaultWeight()
+            )
+        }
+
+        WidgetUsageLayout.Stacked -> Column(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WidgetText(
+                    "${usage.range.label}有效 Token",
+                    colors.muted,
+                    9.sp,
+                    modifier = GlanceModifier.defaultWeight()
+                )
+                WidgetText(
+                    formatCompactTokens(usage.effectiveTokens),
+                    colors.text,
+                    17.sp,
+                    FontWeight.Bold,
+                    align = TextAlign.End
+                )
+            }
+            Spacer(GlanceModifier.height(2.dp))
+            WidgetText(
+                "预估费用 ${formatCny(usage.costCny, isCostMasked)}",
+                colors.text, 10.sp, FontWeight.Bold,
+                modifier = GlanceModifier.fillMaxWidth()
+            )
+            WidgetText("更新于 ${usage.freshnessText}", colors.muted, 8.sp,
+                align = TextAlign.End, modifier = GlanceModifier.fillMaxWidth())
+        }
+
+        WidgetUsageLayout.Split -> Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                WidgetText("${usage.range.label}有效 Token", colors.muted, 9.sp)
+                WidgetText(
+                    formatCompactTokens(usage.effectiveTokens),
+                    colors.text,
+                    if (WidgetMetrics.isNarrow(size.width)) 17.sp else 21.sp,
+                    FontWeight.Bold
+                )
+            }
+            Spacer(GlanceModifier.width(10.dp))
+            Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.End) {
+                WidgetText("预估费用", colors.muted, 8.sp, align = TextAlign.End)
+                WidgetText(formatCny(usage.costCny, isCostMasked), colors.text, 11.sp, FontWeight.Bold)
+                if (size.width >= 210.dp) {
+                    WidgetText("更新于 ${usage.freshnessText}", colors.faint, 8.sp, align = TextAlign.End)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+internal fun MultiBarQuotaCard(
+    providers: List<WidgetQuotaProvider>,
+    size: DpSize,
+    fontScale: Float
+) {
+    if (providers.isEmpty()) {
+        CenterMessage("额度未同步", "打开应用完成一次同步")
+        return
+    }
+    val compact = WidgetMetrics.isShort(size.height) || fontScale >= 1.4f
+    val visibleProviders = providers.take(
+        visibleWidgetProviderCount(
+            providerCount = providers.size,
+            widthDp = size.width.value,
+            heightDp = if (fontScale < 1.4f) 100f else size.height.value,
+            fontScale = fontScale
+        )
+    )
+    Column(
+        modifier = GlanceModifier.fillMaxSize(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (!compact) {
+            WidgetHeaderRow()
+        }
+        visibleProviders.forEachIndexed { index, provider ->
+            if (index > 0) {
+                Spacer(GlanceModifier.height(if (compact) 2.dp else 6.dp))
+            }
+            ProviderBarRow(provider, compact)
+        }
+        val hiddenCount = providers.size - visibleProviders.size
+        if (hiddenCount > 0) {
+            Spacer(GlanceModifier.height(2.dp))
+            WidgetText("+$hiddenCount 来源", LocalWidgetColors.current.muted, 8.sp)
+        }
+        providers.firstOrNull { it.status == QuotaProviderStatus.Stale }?.let { stale ->
+            Spacer(GlanceModifier.height(2.dp))
+            WidgetText(
+                "更新于 ${stale.freshnessText}",
+                LocalWidgetColors.current.amber,
+                8.sp
+            )
+        }
+    }
+}
+
+
+@Composable
+internal fun BarUsageComboCard(
+    providers: List<WidgetQuotaProvider>,
+    usage: WidgetUsage?,
+    size: DpSize,
+    fontScale: Float,
+    costMasked: Boolean
+) {
+    val colors = LocalWidgetColors.current
+    val plan = widgetComboLayout(size.width.value, size.height.value, fontScale, providers.size)
+    if (!plan.sufficient) {
+        CenterMessage("尺寸不足", "请放大以同时显示消耗与额度")
+        return
+    }
+    Column(GlanceModifier.fillMaxSize()) {
+        Column(GlanceModifier.fillMaxWidth().height(plan.usageHeightDp.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (usage == null) {
+                WidgetText("— 用量未同步", colors.text, 12.sp, FontWeight.Bold)
+            } else if (plan.stackedUsage) {
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    WidgetText("${usage.range.label}有效 Token", colors.muted, 9.sp,
+                        modifier = GlanceModifier.defaultWeight())
+                    WidgetText(formatCompactTokens(usage.effectiveTokens),
+                        colors.text, 17.sp, FontWeight.Bold, align = TextAlign.End)
+                }
+                WidgetText("预估 ${formatCny(usage.costCny, costMasked)}", colors.muted, 12.sp)
+            } else {
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(GlanceModifier.defaultWeight()) {
+                        WidgetText("${usage.range.label}有效 Token", colors.muted, 11.sp)
+                        WidgetText(formatCompactTokens(usage.effectiveTokens), colors.text, 22.sp, FontWeight.Bold)
+                    }
+                    Spacer(GlanceModifier.width(12.dp))
+                    Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.End) {
+                        WidgetText("预估费用", colors.muted, 11.sp, align = TextAlign.End)
+                        WidgetText(formatCny(usage.costCny, costMasked), colors.text, 15.sp, FontWeight.Bold,
+                            align = TextAlign.End)
+                    }
+                }
+            }
+        }
+        Spacer(GlanceModifier.height(4.dp))
+        Box(GlanceModifier.fillMaxWidth().height(1.dp).background(colors.divider)) {}
+        Spacer(GlanceModifier.height(6.dp))
+        if (providers.isEmpty()) {
+            WidgetText("— 额度未同步", colors.text, 12.sp, FontWeight.Bold)
+        } else {
+            val hidden = providers.size - plan.visibleCount
+            providers.take(plan.visibleCount).forEachIndexed { index, provider ->
+                ComboQuotaRow(provider, plan.quotaRowHeightDp,
+                    hiddenSources = if (index == plan.visibleCount - 1) hidden else 0)
+            }
+        }
+    }
+}
+
+
+/**
+ * 额度条（[WidgetMode.QuotaBars]）：卡头左边写「订阅额度」（钉住来源时写来源名），右边写当前范围的
+ * 有效 Token 与预估费用；下面一个额度窗口一行，「来源 · 窗口」在左，重置倒计时与可用百分比在右，
+ * 一条细进度条按可用长度画。开了路由行时，底部再写最近一条网关调用。
+ */
+@Composable
+internal fun QuotaBarsCard(
+    state: WidgetState.Ready,
+    config: WidgetConfig,
+    size: DpSize,
+    fontScale: Float,
+    costMasked: Boolean
+) {
+    val colors = LocalWidgetColors.current
+    val allRows = state.quota?.rows.orEmpty()
+    val rows = widgetQuotaBarRowsFor(allRows, config.providerId)
+    val pinned = config.providerId != null
+    val plan = widgetQuotaBarsLayout(size.width.value, size.height.value, fontScale, rows, config.showRouting)
+    if (!plan.sufficient) {
+        CenterMessage("尺寸不足", "请放大以显示额度条")
+        return
+    }
+    val usage = state.usage
+    Column(GlanceModifier.fillMaxSize()) {
+        Row(
+            GlanceModifier.fillMaxWidth().height(WidgetQuotaBarsMetrics.HEADER_DP.dp * fontScale.coerceAtLeast(1f)),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val title = rows.firstOrNull()?.providerName?.takeIf { pinned }?.let(::widgetShortProviderName) ?: "订阅额度"
+            WidgetText(
+                formatHiddenQuotaWindows(plan.hiddenCount)?.let { "$title · $it" } ?: title,
+                colors.muted, 11.sp, FontWeight.Medium, modifier = GlanceModifier.defaultWeight()
+            )
+            if (plan.showUsage) {
+                WidgetText(
+                    usage?.let { "${it.range.label} ${formatCompactTokens(it.effectiveTokens)} · ${formatCny(it.costCny, costMasked)}" }
+                        ?: "用量未同步",
+                    colors.text, 11.sp, FontWeight.Bold, align = TextAlign.End
+                )
+            }
+        }
+        when {
+            rows.isEmpty() && allRows.isNotEmpty() ->
+                WidgetText("— 所选来源暂时读不到，可在重新配置里换源", colors.amber, 11.sp, maxLines = 2)
+            rows.isEmpty() -> WidgetText("— 额度未同步，打开应用同步一次", colors.text, 11.sp, FontWeight.Bold, maxLines = 2)
+            else -> plan.visible.forEach { row -> QuotaBarRow(row, plan, pinned) }
+        }
+        if (plan.showRouting) {
+            Spacer(GlanceModifier.defaultWeight())
+            RoutingFooterLine(widgetRoutingLine(state.routing, System.currentTimeMillis()), fontScale)
+        }
+    }
+}
+
