@@ -1768,24 +1768,45 @@ fn codex_error(reason_code: &str) -> QuotaProviderEnvelope {
     }
 }
 
-#[cfg(test)]
-fn claude_unsupported() -> QuotaProviderEnvelope {
+/// Claude 消费者额度信封的公共骨架：`provider_id`、显示名、作用域与 `schema_version`
+/// 五处固定字段只在这里写一次，五个构造器只声明各自的差异（模式、能力、状态、原因码、动作）。
+///
+/// 这些字段此前在每个构造器里各抄一遍：新增一个信封字段（例如抓取时间）必须记得改五处，
+/// 漏一处就会让某一个失败分支的响应形状与契约不符。
+fn claude_envelope(
+    mode: QuotaMode,
+    capability: QuotaCapability,
+    status: QuotaStatus,
+    reason_code: &str,
+    action: QuotaAction,
+) -> QuotaProviderEnvelope {
     QuotaProviderEnvelope {
         schema_version: 1,
         provider_id: CLAUDE_PROVIDER_ID.to_string(),
         display_name: "Claude consumer usage".to_string(),
         scope: QuotaScope::ConsumerSubscription,
-        mode: QuotaMode::Unsupported,
-        capability: QuotaCapability::Unsupported,
-        status: QuotaStatus::Unsupported,
+        mode,
+        capability,
+        status,
         windows: Vec::new(),
-        reason_code: Some("consumer_api_unavailable".to_string()),
-        action: Some(QuotaAction {
+        reason_code: Some(reason_code.to_string()),
+        action: Some(action),
+    }
+}
+
+#[cfg(test)]
+fn claude_unsupported() -> QuotaProviderEnvelope {
+    claude_envelope(
+        QuotaMode::Unsupported,
+        QuotaCapability::Unsupported,
+        QuotaStatus::Unsupported,
+        "consumer_api_unavailable",
+        QuotaAction {
             kind: QuotaActionKind::ShowCommand,
             label_key: "quota.action.showClaudeUsage".to_string(),
             value: "/usage".to_string(),
-        }),
-    }
+        },
+    )
 }
 
 fn codex_envelope_from_app_server(
@@ -4078,41 +4099,31 @@ fn claude_statusline_display(snapshot: &ClaudeStatuslineSnapshot) -> String {
 }
 
 fn claude_authorization_required() -> QuotaProviderEnvelope {
-    QuotaProviderEnvelope {
-        schema_version: 1,
-        provider_id: CLAUDE_PROVIDER_ID.to_string(),
-        display_name: "Claude consumer usage".to_string(),
-        scope: QuotaScope::ConsumerSubscription,
-        mode: QuotaMode::Automatic,
-        capability: QuotaCapability::PlanDependent,
-        status: QuotaStatus::AuthRequired,
-        windows: Vec::new(),
-        reason_code: Some("claude_local_authorization_required".to_string()),
-        action: Some(QuotaAction {
+    claude_envelope(
+        QuotaMode::Automatic,
+        QuotaCapability::PlanDependent,
+        QuotaStatus::AuthRequired,
+        "claude_local_authorization_required",
+        QuotaAction {
             kind: QuotaActionKind::OpenSettings,
             label_key: "quota.action.enableClaudeLocal".to_string(),
             value: "claude-local".to_string(),
-        }),
-    }
+        },
+    )
 }
 
 fn claude_fallback_cli_error(reason_code: &str) -> QuotaProviderEnvelope {
-    QuotaProviderEnvelope {
-        schema_version: 1,
-        provider_id: CLAUDE_PROVIDER_ID.to_string(),
-        display_name: "Claude consumer usage".to_string(),
-        scope: QuotaScope::ConsumerSubscription,
-        mode: QuotaMode::Automatic,
-        capability: QuotaCapability::Experimental,
-        status: QuotaStatus::Error,
-        windows: Vec::new(),
-        reason_code: Some(reason_code.to_string()),
-        action: Some(QuotaAction {
+    claude_envelope(
+        QuotaMode::Automatic,
+        QuotaCapability::Experimental,
+        QuotaStatus::Error,
+        reason_code,
+        QuotaAction {
             kind: QuotaActionKind::OpenSettings,
             label_key: "quota.action.reviewClaudeCodexBar".to_string(),
             value: "claude-local".to_string(),
-        }),
-    }
+        },
+    )
 }
 
 fn claude_native_error(failure: ClaudeNativeFailure) -> QuotaProviderEnvelope {
@@ -4121,45 +4132,35 @@ fn claude_native_error(failure: ClaudeNativeFailure) -> QuotaProviderEnvelope {
 
 fn claude_native_error_code(reason_code: &str) -> QuotaProviderEnvelope {
     let auth_required = reason_code == "claude_native_authorization_required";
-    QuotaProviderEnvelope {
-        schema_version: 1,
-        provider_id: CLAUDE_PROVIDER_ID.to_string(),
-        display_name: "Claude consumer usage".to_string(),
-        scope: QuotaScope::ConsumerSubscription,
-        mode: QuotaMode::Automatic,
-        capability: QuotaCapability::Experimental,
-        status: if auth_required {
+    claude_envelope(
+        QuotaMode::Automatic,
+        QuotaCapability::Experimental,
+        if auth_required {
             QuotaStatus::AuthRequired
         } else {
             QuotaStatus::Error
         },
-        windows: Vec::new(),
-        reason_code: Some(reason_code.to_string()),
-        action: Some(QuotaAction {
+        reason_code,
+        QuotaAction {
             kind: QuotaActionKind::OpenSettings,
             label_key: "quota.action.reviewClaudeNative".to_string(),
             value: "claude-local".to_string(),
-        }),
-    }
+        },
+    )
 }
 
 fn claude_error(reason_code: &str) -> QuotaProviderEnvelope {
-    QuotaProviderEnvelope {
-        schema_version: 1,
-        provider_id: CLAUDE_PROVIDER_ID.to_string(),
-        display_name: "Claude consumer usage".to_string(),
-        scope: QuotaScope::ConsumerSubscription,
-        mode: QuotaMode::Automatic,
-        capability: QuotaCapability::PlanDependent,
-        status: QuotaStatus::Error,
-        windows: Vec::new(),
-        reason_code: Some(reason_code.to_string()),
-        action: Some(QuotaAction {
+    claude_envelope(
+        QuotaMode::Automatic,
+        QuotaCapability::PlanDependent,
+        QuotaStatus::Error,
+        reason_code,
+        QuotaAction {
             kind: QuotaActionKind::OpenSettings,
             label_key: "quota.action.reviewClaudeStatusline".to_string(),
             value: "claude-statusline".to_string(),
-        }),
-    }
+        },
+    )
 }
 
 fn claude_envelope_from_app_data(

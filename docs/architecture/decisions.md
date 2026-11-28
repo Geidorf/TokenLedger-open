@@ -902,3 +902,28 @@ Playwright `dashboard-layout` + `usage` 8 条、`english` 23 条通过——这�
 **顺带记录**：`quota/balance/{mod,experimental}.rs` 的测试模块里 `record` / `write_gateway` /
 `serve_once` / `temporary_dir` 四组夹具逐字相同。它们属于测试支撑，合并需要一个
 `#[cfg(test)] mod test_support`；价值不高、且会牵动两个大文件的测试结构，暂不做。
+
+---
+
+## ADR-ARCH-031 Claude 额度信封的五处骨架字段收进一个构造器
+
+**背景**：`quota/mod.rs` 里有五个「Claude 消费者额度」信封构造器（`claude_unsupported`、
+`claude_authorization_required`、`claude_fallback_cli_error`、`claude_native_error_code`、
+`claude_error`）。每个都把 `schema_version`、`provider_id`、`display_name`、`scope`、`windows`
+这五个固定字段各抄一遍，只有模式、能力、状态、原因码与动作不同。
+
+**为什么值得合**：这五个字段是**契约形状**（`quota-provider-v1`）。将来新增一个字段（例如抓取
+时间或 last-good 标记）必须记得改五处，漏一处就会让某一个失败分支的响应形状与契约不符——
+而失败分支恰恰是最少被真实跑到的路径。
+
+**决定**：新增 `claude_envelope(mode, capability, status, reason_code, action)`，五个构造器各变成
+一次调用（3–8 行）。
+
+**踩坑**：`claude_unsupported` 原本带 `#[cfg(test)]`，我的脚本把新构造器插在它前面，
+`#[cfg(test)]` 就把**构造器**吞成了测试专用函数，编译报「找不到 claude_envelope」。
+已把构造器移到该属性之前。教训与 ADR-ARCH-030 同源：**用脚本改 Rust 时，落点必须核对上下文
+属性**（`#[cfg(test)]`、`#[cfg(target_os)]` 会改变插入项的可见性）。
+
+**顺带记录一处不稳定的测试**：`gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded`
+在全量并行跑时偶发失败（超时/准入类真实 HTTP 测试），单独跑与重跑均通过。它不是本批改动引入的，
+已记入任务池「已知不稳定用例」，避免以后被误判成回归。

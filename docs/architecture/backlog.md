@@ -44,6 +44,7 @@
 | 概览栅栏旧 CSS 全死（23 段）且 4 条契约测试在守死代码 | 删除死规则，守卫改断生效的 `dashboardLayout.css` | ADR-ARCH-028 |
 | 组件侧样式表 11 条真死规则（其余 40 余个「未引用」是动态拼接） | 逐条核对后删除，含 .tl-spin 关键帧 | ADR-ARCH-029 |
 | quota 侧限流退避与金额解析各写两份 | 提到 `quota/mod.rs` 与 `balance/mod.rs` 共用 | ADR-ARCH-030 |
+| Claude 额度信封五个构造器各抄一遍契约骨架字段 | 收进 `claude_envelope(...)` 构造器 | ADR-ARCH-031 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -116,6 +117,15 @@
 教训：**门禁脚本的规则表同时被生产代码和它自己的测试消费**，改规则必须跑
 `npm run test:release-security`（或直接 `node --test scripts/check-required-gates.test.mjs`）。
 单跑 `check:gates` 只打印推导结果，不会发现判据过期。
+
+## 已知不稳定用例（不是回归）
+
+| 用例 | 现象 | 判定 |
+|---|---|---|
+| `gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded` | 全量并行跑 Rust 测试时偶发失败（真实 HTTP 超时/准入），单独跑与重跑均通过 | 时间敏感，与本轮改动无关；遇到它先单跑确认 |
+
+**遇到时的处理**：先 `cargo test <name>` 单跑；通过即记为抖动，不要为它改业务代码。
+若要根治，需要把该用例的时间断言改成可控时钟或更大的容差——那是独立任务。
 
 ## 工具链遗留（已清空：一处删除、一处已接入门禁）
 
