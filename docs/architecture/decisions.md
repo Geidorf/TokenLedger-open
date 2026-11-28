@@ -2732,3 +2732,34 @@ ADR-ARCH-046/077 同一条原则。
 
 **这条 ADR 的方法论价值**：「先调查、把不合的写清楚为什么不合」本身就是交付物。审计报告里
 16 条「不改」的差异清单，比强行统一的 16 处更有用——下一个想动手的人能直接看到边界。
+
+---
+
+## ADR-ARCH-096 规则与文案移出组件：搬出去之后才写得出边界用例
+
+两处「规则住在组件里」：
+
+| 从 | 到 | 内容 |
+|---|---|---|
+| `EntityDashboardModal.tsx`（81 行私有函数） | `utils/entityComparability.ts` | `sameStringSet`、`sameCostQueryScope`、`sameFreshnessWindow` |
+| 同上 | `utils/civilDate.ts` | `civilDateInZone` |
+| `DashboardTab.tsx` | `utils/heldRangeNotice.ts` | `heldRangeNoticeCopy` |
+
+**为什么 `civilDateInZone` 归 `civilDate.ts`**：它就是「某时区里的公历日」，与那里既有的
+UTC 日切函数（`civilDayFromValue`/`monthBounds`/`weekBounds`）是同一类概念的两种口径。
+放在一起才看得出区别——分开放，下一个人会以为仓库里只有一种日切。
+
+**为什么 `heldRangeNoticeCopy` 要搬**：它被明细页（`BehaviorAnalysisView`）跨页 import，
+组件文件之间的 import 会把两个页面的模块图连起来。
+
+**这批的真正价值不是行数**：这些判定的错误后果是「界面照常显示一个精确到小数点后的百分比」，
+用户无从发现分子分母对不上，所以它们此前只在组件集成测试里被间接覆盖。搬到 utils 后可以直接
+写 8 条单元测试，其中两条是**搬出来才发现的边界**：
+
+1. 「只有一侧被收窄」也要拦下——单向判定（只检查实体一侧没被额外收窄）在「全局反而被收窄」
+   时漏掉，那时分子分母同样不可比。
+2. 「相差 2 分钟但在查询时区跨了午夜」必须判不可比，而**同一对时间戳在 UTC 下是可比**。
+   这条证明判定确实按查询时区算，而不是拿时间差糊过去。
+
+写第二条时第一版参数取错（用了 30 分钟差，超过 5 分钟阈值，失败在时间差而不是日期上）——
+**一个看似通过的边界用例，可能测的根本不是你想测的那条规则**。

@@ -106,3 +106,4 @@
 | `settings.rs` 1,909 行（测试 932）、`gateway/routing.rs` 1,943 行（测试 749）测试内联 | 测试外迁同级文件 + `#[path]`，两文件降到 979 / 1,196 | ADR-ARCH-093 |
 | `quota_sync/mod.rs` 2,825 行混着五件事 | 先切 `projection.rs`(409) 与 `persistence.rs`(225)，mod.rs → 2,246 | ADR-ARCH-094 |
 | 「可见才轮询」手写多份，形状其实只有 3 处相同 | `hooks/useVisiblePoll` 收掉 3 处；16 处差异逐条写清为何不合 | ADR-ARCH-095 |
+| 实体占比的四个可比性判定与跨页文案函数住在组件里 | 判定移 `utils/entityComparability.ts`、时区日切移 `utils/civilDate.ts`、文案移 `utils/heldRangeNotice.ts`；补 10 条单元测试 | ADR-ARCH-096 |
