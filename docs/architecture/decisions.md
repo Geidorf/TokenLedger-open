@@ -1063,3 +1063,32 @@ state.fired.retain(|entry| now - entry.fired_at < Duration::days(FIRED_RETENTION
 **同类踩坑第二次**：`tests/quota_parser.rs` 用 `#[path]` 单独编译 `quota/mod.rs`，所以 `quota/alerts.rs`
 新引入的 `crate::alert_throttle` 在那份清单里也要登记一次（上一次是 `cross_process_lock`，ADR-ARCH-034）。
 规则补一句：**改动任何被 `#[path]` 复用的文件时，先看 `src-tauri/tests/*.rs` 有没有引用它。**
+
+---
+
+## ADR-ARCH-036 扫描器测试的临时目录夹具收成一份（并统一到加固版）
+
+**背景**：`src-tauri/src/scanner/**` 的十个测试模块各写一份 `fn temp_root()`：
+
+| 写法 | 份数 | 唯一性依据 |
+|---|---|---|
+| 只用纳秒时间戳 | 8 | `temp_dir()/tokenledger_<工具>_test_<nanos>` |
+| 纳秒 + 进程 id + 进程内原子序号 | 2（Kimi、Pi） | 同上 + `_<pid>_<seq>` |
+| Claude 变体 | （含在上面） | 额外 `create_dir_all(root/proj)` |
+
+**为什么值得合**：第三种写法不是风格差异，是**教训的落点**——Kimi 与 Pi 因为并行跑时撞了同名
+目录互相覆盖文件，才加了 pid 与序号。这条教训只落在两个模块里，其它八个模块下次并行跑仍会
+偶发同名，表现为「与本次改动无关的断言失败」，最容易被误判成 flaky。
+
+**决定**：新增 `src-tauri/src/scanner/test_support.rs`（`#[cfg(test)]`），
+`temp_root(label: &str) -> PathBuf` 采用加固版（纳秒 + pid + 进程内序号），只有 26 行。
+十个模块的 90 处调用改成 `temp_root("<工具名>")`，各模块删掉自己的拷贝。
+
+**一处不能顺带统一**：Claude 的旧夹具顺带建了 `proj/` 子目录。共享助手只建根目录——夹具布局
+属于测试自己的事，改成在用到它的两个用例里显式 `fs::create_dir_all(root.join("proj"))`。
+第一次全量跑就有 2 条 Claude 去重用例因此失败（`File::create` 找不到目录），改为显式建目录后全绿。
+
+**教训**：合夹具时不能只看「函数体像不像」，要看**它顺带做了什么**。`temp_root` 这个名字掩盖了
+「它还建子目录」这一副作用；名字越通用，越要逐行读旧实现。
+
+**顺带**：`cargo fix --tests` 清掉了迁移后失效的 16 处 `SystemTime`/`UNIX_EPOCH` 导入。

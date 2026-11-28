@@ -1694,20 +1694,10 @@ pub(crate) fn scan_deepseekgui_dir_checkpointed(
 
 #[cfg(test)]
 mod scanner_zcode_tests {
+    use super::super::test_support::temp_root;
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     type ZcodeFixtureRow<'a> = (i64, &'a str, &'a str, i64, i64, i64, i64, i64, i64);
-
-    fn temp_root() -> PathBuf {
-        let suffix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("tokenledger_zcode_test_{suffix}"));
-        fs::create_dir_all(&root).expect("create zcode test root");
-        root
-    }
 
     fn write_zcode_db(db_path: &Path, rows: &[ZcodeFixtureRow<'_>]) {
         let conn = Connection::open(db_path).expect("create zcode fixture db");
@@ -1750,7 +1740,7 @@ mod scanner_zcode_tests {
 
     #[test]
     fn nets_cache_out_of_inclusive_input() {
-        let root = temp_root();
+        let root = temp_root("zcode");
         let db_path = root.join("db.sqlite");
         // Real-world shape: input is inclusive of cache reads (computed_total
         // == input + output), so 126005 - 125568 = 437 fresh tokens.
@@ -1781,7 +1771,7 @@ mod scanner_zcode_tests {
 
     #[test]
     fn cache_larger_than_input_is_clamped_to_zero() {
-        let root = temp_root();
+        let root = temp_root("zcode");
         let db_path = root.join("db.sqlite");
         write_zcode_db(
             &db_path,
@@ -1796,7 +1786,7 @@ mod scanner_zcode_tests {
 
     #[test]
     fn all_zero_rows_are_dropped() {
-        let root = temp_root();
+        let root = temp_root("zcode");
         let db_path = root.join("db.sqlite");
         write_zcode_db(
             &db_path,
@@ -1810,7 +1800,7 @@ mod scanner_zcode_tests {
 
     #[test]
     fn missing_db_yields_zero() {
-        let root = temp_root();
+        let root = temp_root("zcode");
         let mut logs = Vec::new();
         assert_eq!(scan_zcode_db(&root.join("absent.sqlite"), &mut logs), 0);
         fs::remove_dir_all(&root).expect("remove zcode test root");

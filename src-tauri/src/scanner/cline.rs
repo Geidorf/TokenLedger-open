@@ -298,23 +298,13 @@ fn cline_net_input(
 
 #[cfg(test)]
 mod scanner_cline_tests {
+    use super::super::test_support::temp_root;
     use super::*;
     use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     const UI_MESSAGES: &str = include_str!("../../tests/fixtures/cline-family/ui_messages.json");
     const TASK_METADATA: &str =
         include_str!("../../tests/fixtures/cline-family/task_metadata.json");
-
-    fn temp_root() -> PathBuf {
-        let suffix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("tokenledger_cline_test_{suffix}"));
-        fs::create_dir_all(&root).expect("create cline test root");
-        root
-    }
 
     fn write_task(root: &Path, task: &str, metadata: bool) {
         let dir = root.join(task);
@@ -334,7 +324,7 @@ mod scanner_cline_tests {
 
     #[test]
     fn parses_requests_with_models_from_task_metadata() {
-        let root = temp_root();
+        let root = temp_root("cline");
         write_task(&root, "1760000000000", true);
         let logs = scan("cline", &root);
         // Partial, unfinished, failed and non-request messages are skipped.
@@ -367,7 +357,7 @@ mod scanner_cline_tests {
 
     #[test]
     fn forks_without_metadata_get_a_placeholder_model() {
-        let root = temp_root();
+        let root = temp_root("cline");
         write_task(&root, "task-a", false);
         let logs = scan("roo", &root);
         assert_eq!(logs.len(), 3);
@@ -379,7 +369,7 @@ mod scanner_cline_tests {
 
     #[test]
     fn half_written_file_is_retried_and_not_checkpointed() {
-        let root = temp_root();
+        let root = temp_root("cline");
         let dir = root.join("t");
         fs::create_dir_all(&dir).expect("create task dir");
         fs::write(
@@ -397,7 +387,7 @@ mod scanner_cline_tests {
 
     #[test]
     fn half_written_metadata_is_retried_instead_of_freezing_unknown_models() {
-        let root = temp_root();
+        let root = temp_root("cline");
         write_task(&root, "t", false);
         fs::write(
             root.join("t").join("task_metadata.json"),
@@ -421,7 +411,7 @@ mod scanner_cline_tests {
 
     #[test]
     fn unchanged_file_is_skipped_and_keys_are_stable() {
-        let root = temp_root();
+        let root = temp_root("cline");
         write_task(&root, "t", true);
         let mut pending = Vec::new();
         let mut first = Vec::new();

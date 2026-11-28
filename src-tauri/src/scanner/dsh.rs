@@ -15,8 +15,6 @@ use walkdir::WalkDir;
 use super::runner::persist_scan_batch;
 #[cfg(test)]
 use std::fs;
-#[cfg(test)]
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const DSH_CHECKPOINT_SOURCE_KIND: &str = "dsh-session-zstd-v1";
 
@@ -312,19 +310,10 @@ pub(crate) fn scan_dsh(
 
 #[cfg(test)]
 mod scanner_dsh_tests {
+    use super::super::test_support::temp_root;
     use super::*;
     use serde_json::json;
     use std::io::Write;
-
-    fn temp_root() -> PathBuf {
-        let suffix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("tokenledger_dsh_test_{suffix}"));
-        fs::create_dir_all(&root).expect("create DSH test root");
-        root
-    }
 
     fn message_event(id: &str, seq: i64, time: i64, input: i64) -> Value {
         json!({
@@ -414,7 +403,7 @@ mod scanner_dsh_tests {
 
     #[test]
     fn parses_canonical_messages_without_double_counting_chunk_or_reasoning() {
-        let root = temp_root();
+        let root = temp_root("dsh");
         let filepath = root.join(
             "--fixture-workspace--/session-00000000-0000-4000-8000-000000000028/session.jsonl.zstd",
         );
@@ -497,7 +486,7 @@ mod scanner_dsh_tests {
     /// 旧版精确相等匹配会让新版会话整目录静默跳过。该用例在修复前为红。
     #[test]
     fn v3_renamed_session_log_is_scanned_and_matches_legacy_semantics() {
-        let root = temp_root();
+        let root = temp_root("dsh");
         let v3_path = root.join(
             "--fixture-workspace--/session-00000000-0000-4000-8000-000000000031/session.v3.jsonl.zstd",
         );
@@ -527,7 +516,7 @@ mod scanner_dsh_tests {
     /// 两代命名混存时都应被扫描，且去重键空间一致（不得因文件名差异重复计账）。
     #[test]
     fn legacy_and_v3_named_logs_are_both_scanned() {
-        let root = temp_root();
+        let root = temp_root("dsh");
         let legacy_path = root.join(
             "--fixture-workspace--/session-00000000-0000-4000-8000-000000000032/session.jsonl.zstd",
         );
@@ -564,7 +553,7 @@ mod scanner_dsh_tests {
 
     #[test]
     fn unchanged_file_is_checkpointed_and_rewrite_is_safely_rescanned() {
-        let root = temp_root();
+        let root = temp_root("dsh");
         let filepath = root.join(
             "--fixture-workspace--/session-00000000-0000-4000-8000-000000000028/session.jsonl.zstd",
         );
@@ -624,7 +613,7 @@ mod scanner_dsh_tests {
 
     #[test]
     fn corrupt_zstd_is_not_partially_ledgered_or_checkpointed() {
-        let root = temp_root();
+        let root = temp_root("dsh");
         let filepath = root.join(
             "--fixture-workspace--/session-00000000-0000-4000-8000-000000000028/session.jsonl.zstd",
         );
@@ -646,7 +635,7 @@ mod scanner_dsh_tests {
 
     #[test]
     fn persists_rows_and_checkpoint_in_one_scan_batch() {
-        let root = temp_root();
+        let root = temp_root("dsh");
         let filepath = root.join(
             "--fixture-workspace--/session-00000000-0000-4000-8000-000000000028/session.jsonl.zstd",
         );
@@ -748,7 +737,7 @@ mod scanner_dsh_tests {
     /// 只取世代最高的一个，不得对同一 message id 重复计账。
     #[test]
     fn coexisting_generations_in_one_directory_are_not_double_counted() {
-        let root = temp_root();
+        let root = temp_root("dsh");
         let directory = "--fixture-workspace--/session-00000000-0000-4000-8000-000000000034";
         // 同名 id / 同 seq / 同时间戳 = 同一消息，仅文件名世代不同。
         let shared = message_event("message-shared", 53, 1786629979947, 12_553);

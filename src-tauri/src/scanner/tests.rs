@@ -1,3 +1,5 @@
+use super::test_support::temp_root;
+
 use super::checkpoints::*;
 use super::claude::*;
 use super::codex::*;
@@ -176,22 +178,11 @@ mod scanner_codex_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::thread;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     const ROOT_ID: &str = "00000000-0000-4000-8000-000000000001";
     const PARENT_ID: &str = "00000000-0000-4000-8000-000000000002";
     const CHILD_ID: &str = "00000000-0000-4000-8000-000000000003";
     const OTHER_ID: &str = "00000000-0000-4000-8000-000000000004";
-
-    fn temp_root() -> PathBuf {
-        let now_nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("tokenledger_codex_test_{now_nanos}"));
-        fs::create_dir_all(&root).unwrap();
-        root
-    }
 
     fn write_json_line(file: &mut File, value: Value) {
         writeln!(file, "{}", serde_json::to_string(&value).unwrap()).unwrap();
@@ -318,7 +309,7 @@ mod scanner_codex_tests {
 
     impl CheckpointFixture {
         fn new(label: &str) -> Self {
-            let root = temp_root().join(label);
+            let root = temp_root("codex").join(label);
             fs::create_dir_all(&root).expect("create checkpoint fixture root");
             let db_path = root.join("tokenboard.db");
             crate::db::init_test_db(&db_path).expect("initialize checkpoint fixture db");
@@ -496,7 +487,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn frozen_snapshot_rejects_truncation_replacement_and_same_size_mtime_change() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let path = rollout_path(&root, ROOT_ID);
 
         write_rollout(&path, 1);
@@ -554,7 +545,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn frozen_prefix_must_end_at_a_jsonl_boundary() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let path = rollout_path(&root, ROOT_ID);
         write_rollout(&path, 1);
         let length = fs::metadata(&path).expect("stat rollout").len();
@@ -579,7 +570,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn empty_rollout_defers_without_advancing_checkpoint() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let path = rollout_path(&root, ROOT_ID);
         File::create(&path)
             .expect("create empty rollout")
@@ -598,7 +589,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn rebuild_requires_an_active_sessions_root_but_normal_scan_allows_missing_roots() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let missing_primary = root.join("sessions");
         let archived = root.join("archived_sessions");
         fs::create_dir_all(&archived).expect("create optional archive root");
@@ -632,7 +623,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn rebuild_accepts_multica_sessions_when_global_sessions_are_missing() {
-        let home = temp_root();
+        let home = temp_root("codex");
         let global_sessions = home.join(".codex").join("sessions");
         let global_archive = home.join(".codex").join("archived_sessions");
         let multica_sessions =
@@ -816,7 +807,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn null_or_missing_token_info_is_skipped_but_non_null_invalid_shape_defers() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let path = rollout_path(&root, ROOT_ID);
         write_rollout_values(
             &path,
@@ -891,7 +882,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn normalizes_cached_input_and_dedupes_repeated_snapshots() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let path = rollout_path(&root, ROOT_ID);
         let mut file = File::create(&path).unwrap();
 
@@ -1049,7 +1040,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn parented_rollout_without_replay_keeps_first_usage() {
-        let root = temp_root();
+        let root = temp_root("codex");
         write_rollout_values(
             &rollout_path(&root, PARENT_ID),
             &[
@@ -1098,7 +1089,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn replay_past_parent_snapshot_waits_until_the_missing_usage_arrives() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let parent_path = rollout_path(&root, PARENT_ID);
         let child_path = rollout_path(&root, CHILD_ID);
         let parent_meta = session_meta(PARENT_ID, "2026-07-15T00:00:00Z", None, None, None);
@@ -1153,7 +1144,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn lane_dedupe_uses_full_total_and_last_signature() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let first = token_event_with(
             Some("2026-07-15T00:00:01Z"),
             (1_000, 800, 100),
@@ -1188,7 +1179,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn adjacent_cross_lane_replay_is_deduped_but_non_adjacent_recurrence_is_kept() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let signature = token_event_with(
             Some("2026-07-15T00:00:01Z"),
             (1_000, 800, 100),
@@ -1229,7 +1220,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn archive_only_rollout_is_scanned_and_later_meta_cannot_replace_root() {
-        let root = temp_root();
+        let root = temp_root("codex");
         write_rollout_values(
             &rollout_path(&root, ROOT_ID),
             &[
@@ -1259,7 +1250,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn same_uuid_candidates_with_different_event_timestamps_defer() {
-        let root = temp_root();
+        let root = temp_root("codex");
         let active = root.join("sessions");
         let archived = root.join("archived_sessions");
         fs::create_dir_all(&active).expect("create active fixture root");
@@ -1288,7 +1279,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn missing_timestamp_and_parent_conflict_defer_without_checkpoint() {
-        let root = temp_root();
+        let root = temp_root("codex");
         write_rollout_values(
             &rollout_path(&root, ROOT_ID),
             &[
@@ -1312,7 +1303,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn standalone_billable_event_without_timestamp_is_deferred() {
-        let root = temp_root();
+        let root = temp_root("codex");
         write_rollout_values(
             &rollout_path(&root, ROOT_ID),
             &[
@@ -1330,7 +1321,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn total_only_events_use_high_water_fallback() {
-        let root = temp_root();
+        let root = temp_root("codex");
         write_rollout_values(
             &rollout_path(&root, ROOT_ID),
             &[
@@ -1366,7 +1357,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn discovers_multica_task_scoped_codex_homes_in_both_directory_shapes() {
-        let home = temp_root();
+        let home = temp_root("codex");
         // Current daemon layout uses `task-<hex>` names.
         let current = multica_task_home(
             &home,
@@ -1396,7 +1387,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn ignores_unrelated_home_directories() {
-        let home = temp_root();
+        let home = temp_root("codex");
         // A `.codex` home is handled by the caller's static roots, not here.
         fs::create_dir_all(home.join(".codex").join("sessions")).unwrap();
         // Any other product that happens to ship a `codex-home` is not ours.
@@ -1420,7 +1411,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn missing_or_empty_multica_workspace_yields_no_roots() {
-        let home = temp_root();
+        let home = temp_root("codex");
         // Present but containing no prepared task yet.
         fs::create_dir_all(home.join(MULTICA_HOST_DIR)).unwrap();
 
@@ -1432,7 +1423,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn multica_rollouts_are_scanned_through_the_standard_codex_parser() {
-        let home = temp_root();
+        let home = temp_root("codex");
         let codex_home = multica_task_home(
             &home,
             "608dca51-1217-4d88-ae77-375428355246",
@@ -1481,7 +1472,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn vanished_multica_task_directory_is_not_a_scan_failure() {
-        let home = temp_root();
+        let home = temp_root("codex");
         let codex_home =
             multica_task_home(&home, "608dca51-1217-4d88-ae77-375428355246", "task-gone");
         fs::create_dir_all(codex_home.join("sessions")).unwrap();
@@ -1556,7 +1547,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn discovers_cindy_default_and_account_codex_homes() {
-        let home = temp_root();
+        let home = temp_root("codex");
         let user_data = cindy_user_data(&home);
         let default_home = user_data.join("codex-home");
         fs::create_dir_all(default_home.join("sessions")).unwrap();
@@ -1581,7 +1572,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn cindy_rollouts_take_deltas_and_count_copied_threads_once() {
-        let home = temp_root();
+        let home = temp_root("codex");
         let codex_sessions = sessions_day(&home.join(".codex").join("sessions"));
         let cindy_sessions =
             sessions_day(&cindy_user_data(&home).join("codex-home").join("sessions"));
@@ -1631,7 +1622,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn cindy_fork_of_a_default_home_thread_skips_the_replayed_history() {
-        let home = temp_root();
+        let home = temp_root("codex");
         let codex_sessions = sessions_day(&home.join(".codex").join("sessions"));
         let cindy_sessions =
             sessions_day(&cindy_user_data(&home).join("codex-home").join("sessions"));
@@ -1697,7 +1688,7 @@ mod scanner_codex_tests {
 
     #[test]
     fn configured_codex_dirs_accept_homes_and_session_dirs() {
-        let home = temp_root();
+        let home = temp_root("codex");
         let codex_home = home.join("custom-codex-home");
         fs::create_dir_all(codex_home.join("sessions")).unwrap();
         let sessions_only = home.join("other").join("sessions");
@@ -1769,25 +1760,6 @@ mod scanner_claude_tests {
     use super::*;
     use std::fs::{self, File, OpenOptions};
     use std::io::Write;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn temp_root() -> PathBuf {
-        static NEXT_TEMP_ROOT: AtomicU64 = AtomicU64::new(0);
-        let now_nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let sequence = NEXT_TEMP_ROOT.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "tokenledger_claude_test_{}_{}_{}",
-            std::process::id(),
-            now_nanos,
-            sequence
-        ));
-        fs::create_dir_all(root.join("proj")).unwrap();
-        root
-    }
 
     fn write_assistant_line(
         file: &mut File,
@@ -1831,7 +1803,7 @@ mod scanner_claude_tests {
 
     #[test]
     fn discovers_cli_macos_windows_msix_and_xdg_candidates() {
-        let root = temp_root();
+        let root = temp_root("claude");
         let home = root.join("home");
         let appdata = root.join("roaming");
         let local_appdata = root.join("local");
@@ -1871,7 +1843,9 @@ mod scanner_claude_tests {
 
     #[test]
     fn dedupes_entries_of_same_message_keeping_final_snapshot() {
-        let root = temp_root();
+        let root = temp_root("claude");
+        // 夹具布局是测试自己的事：共享助手只建根目录，子目录在这里显式声明。
+        fs::create_dir_all(root.join("proj")).unwrap();
         let mut file = File::create(root.join("proj/session-abc.jsonl")).unwrap();
         // One API response split into three content-block entries: usage is
         // repeated, output_tokens grows from the streaming placeholder (1)
@@ -1909,7 +1883,8 @@ mod scanner_claude_tests {
 
     #[test]
     fn dedupes_history_entries_copied_across_session_files() {
-        let root = temp_root();
+        let root = temp_root("claude");
+        fs::create_dir_all(root.join("proj")).unwrap();
         let mut a = File::create(root.join("proj/session-a.jsonl")).unwrap();
         write_assistant_line(&mut a, "msg_1", "req_1", "u1", 200);
         drop(a);
@@ -1927,7 +1902,7 @@ mod scanner_claude_tests {
 
     #[test]
     fn dedupes_across_cli_and_cowork_roots_before_persisting() {
-        let root = temp_root();
+        let root = temp_root("claude");
         let cli_root = root.join("cli");
         let cowork_root = root.join("cowork/deep/sandbox");
         fs::create_dir_all(&cli_root).unwrap();
@@ -1962,7 +1937,7 @@ mod scanner_claude_tests {
 
     #[test]
     fn appended_final_snapshot_updates_row_and_unchanged_file_is_skipped() {
-        let root = temp_root();
+        let root = temp_root("claude");
         let source_root = root.join("cowork");
         fs::create_dir_all(&source_root).unwrap();
         let db_path = root.join("tokenboard.db");
@@ -2942,25 +2917,6 @@ mod scanner_deepseekgui_tests {
 mod scanner_reasonix_tests {
     use super::*;
     use std::fs;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn temp_root() -> PathBuf {
-        static NEXT_TEMP_ROOT: AtomicU64 = AtomicU64::new(0);
-        let now_nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let sequence = NEXT_TEMP_ROOT.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "tokenledger_reasonix_test_{}_{}_{}",
-            std::process::id(),
-            now_nanos,
-            sequence
-        ));
-        fs::create_dir_all(&root).unwrap();
-        root
-    }
 
     fn write_json(path: &Path, value: &serde_json::Value) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -3010,7 +2966,7 @@ mod scanner_reasonix_tests {
 
     #[test]
     fn reasonix_legacy_meta_and_new_telemetry_are_both_scanned() {
-        let root = temp_root();
+        let root = temp_root("reasonix");
         let sessions = root.join(".reasonix/sessions");
         fs::create_dir_all(&sessions).unwrap();
         write_json(
@@ -3112,7 +3068,7 @@ mod scanner_reasonix_tests {
 
     #[test]
     fn reasonix_relay_usage_recovers_prompt_tokens_and_leaves_cost_repriceable() {
-        let root = temp_root();
+        let root = temp_root("reasonix");
         let ws_sessions = root.join(".reasonix/projects/e--relay/sessions");
         fs::create_dir_all(&ws_sessions).unwrap();
         // Real shape from a relay provider configured without prices: the
@@ -3171,7 +3127,7 @@ mod scanner_reasonix_tests {
 
     #[test]
     fn reasonix_recovery_forks_collapse_into_one_root_session() {
-        let root = temp_root();
+        let root = temp_root("reasonix");
         let ws_sessions = root.join(".reasonix/projects/e--forked/sessions");
         fs::create_dir_all(&ws_sessions).unwrap();
         let base = "20260806-033150.212737500-deepseek-deepseek-v4-pro";
@@ -3253,7 +3209,7 @@ mod scanner_reasonix_tests {
 
     #[test]
     fn reasonix_default_model_prefers_config_toml() {
-        let root = temp_root();
+        let root = temp_root("reasonix");
         let base = root.join(".reasonix");
         fs::create_dir_all(&base).unwrap();
         // A stale pre-TOML config.json must not win over the current one.
@@ -3285,7 +3241,7 @@ mod scanner_reasonix_tests {
 
     #[test]
     fn reasonix_cumulative_reset_rebaselines_instead_of_swallowing_tokens() {
-        let root = temp_root();
+        let root = temp_root("reasonix");
         let db_path = root.join("reasonix-reset.db");
         crate::db::init_db(&db_path).unwrap();
         let sessions = root.join(".reasonix/sessions");
@@ -3377,7 +3333,7 @@ mod scanner_reasonix_tests {
 
     #[test]
     fn reasonix_cumulative_delta_persists_increments() {
-        let root = temp_root();
+        let root = temp_root("reasonix");
         let db_path = root.join("reasonix-test.db");
         crate::db::init_db(&db_path).unwrap();
 
