@@ -1747,3 +1747,28 @@ ADR-ARCH-046 的规则清单）。
 
 **下一个可切**：DTO 定义（约 280 行，与 `quota-provider-v1` 契约一一对应，单独一份便于对照
 契约文档阅读）。
+
+---
+
+## ADR-ARCH-060 `quota_sync` 的线上数据形状独立成 `quota_sync/model.rs`
+
+**背景**：`quota_sync/mod.rs` 3,043 行开头 216 行是**与云端交换的数据形状**：同步状态枚举、
+状态报告、绑定、$	ext{SyncedQuota}$ 的 provider/window、远端缓存、RPC 请求与响应、
+PostgREST 错误体、身份、以及两份本机状态文件的结构。
+
+**为什么单独成文件**：这些类型是**契约的落点**——字段名用 `camelCase` 与
+`docs/contracts/quota-provider-v1.md` 及 Supabase RPC 对齐，`deny_unknown_fields` 让服务端多
+返回一个字段就成为显式错误而不是静默忽略。想知道「我们往云端写了什么、从云端读了什么」，
+打开这一份就够，不必在 3,000 行同步逻辑里翻结构体定义。
+
+**踩着同一个洞两次**：脚本用「最后一行以 `use ` 开头的行」找顶部 use 块，结果命中的是文件
+中段的 `use local_state::*;`（上一批插入的），模块声明被插到了文件中间，变成重复声明。
+修法是**把声明全部删除后重新插入**，锚点改成「前 40 行内的最后一条 `use`」。
+教训：**「最后一条 use」这种锚点在文件内部有多个 use 块时必然出错**，要用结构锚点
+（例如「紧跟在 `use std::time::Duration;` 之后」或「第一个 `const` 之前」）。
+
+**结果**：`quota_sync/mod.rs` 3,043 → **2,825 行**（三批合计 3,629 → 2,825，−22%）。
+`cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets` 全绿。
+
+**`quota_sync/` 现在的形状**：`mod.rs`（2,825，同步编排与 RPC 调用）、`model.rs`（232，契约类型）、
+`local_state.rs`（424，本机状态与锁）、`rpc.rs`（207，传输机制）、`tests.rs`（3,316）。

@@ -72,6 +72,7 @@
 | 同文件里 800 行桌面面板 + 2,100 行内联测试 | 面板 → `panels.rs`、测试 → `tests/`；`mod.rs` 只剩 821 行入口 | ADR-ARCH-057 |
 | `quota_sync/mod.rs` 401 行是本机状态（清除待办、停止标记、两把跨进程锁） | 切出 `quota_sync/local_state.rs` | ADR-ARCH-058 |
 | 同文件里 191 行是 RPC 机制（会话围栏、有界读、错误分类） | 切出 `quota_sync/rpc.rs`；可见性要分「函数/方法/字段」三层一次改完 | ADR-ARCH-059 |
+| 同文件开头 216 行是与云端交换的数据形状（契约落点） | 切出 `quota_sync/model.rs`，便于对照契约文档阅读 | ADR-ARCH-060 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

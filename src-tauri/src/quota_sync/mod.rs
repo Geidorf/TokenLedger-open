@@ -15,12 +15,19 @@ use crate::quota::{
 };
 use crate::settings::{self, AppSettings};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
+
+mod local_state;
+mod model;
+mod rpc;
+
+use local_state::*;
+use model::*;
+use rpc::*;
 
 /// Epoch/generation stream shared by every transport. Binding, delete and
 /// global clear always use the v2 functions (contract §6.1).
@@ -58,227 +65,6 @@ const MAX_STABLE_ID_BYTES: usize = 128;
 const MAX_TIMELINE_INTEGER: u64 = i32::MAX as u64;
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 const REMOTE_CLEAR_INCOMPLETE: &str = "quota_sync_remote_clear_incomplete";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum QuotaSyncState {
-    Disabled,
-    Active,
-    Syncing,
-    Paused,
-    AuthRequired,
-    Unavailable,
-    Error,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuotaSyncStatus {
-    pub enabled: bool,
-    pub state: QuotaSyncState,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_synced_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason_code: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct QuotaSyncBinding {
-    schema_version: u8,
-    transport_version: u8,
-    supabase_origin: String,
-    user_id: String,
-    epoch: u64,
-    revision: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    last_synced_at: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct SyncedQuotaWindow {
-    provider_id: String,
-    window_id: String,
-    window_label: String,
-    scope: QuotaScope,
-    source: QuotaSource,
-    status: QuotaWindowStatus,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    used: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    limit: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    remaining: Option<f64>,
-    unit: QuotaUnit,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    currency: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    window_minutes: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    resets_at: Option<String>,
-    observed_at: String,
-    fetched_at: String,
-    stale_after_seconds: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reason_code: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct SyncedQuotaProvider {
-    schema_version: u8,
-    provider_id: String,
-    display_name: String,
-    scope: QuotaScope,
-    mode: QuotaMode,
-    capability: QuotaCapability,
-    status: QuotaStatus,
-    windows: Vec<SyncedQuotaWindow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reason_code: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct QuotaProviderState {
-    provider_id: String,
-    scope: QuotaScope,
-    generation: u64,
-    deleted: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    source_observed_at: Option<String>,
-    received_at: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RemoteQuotaCache {
-    schema_version: u8,
-    transport_version: u8,
-    supabase_origin: String,
-    user_id: String,
-    epoch: u64,
-    revision: u64,
-    generated_at: String,
-    providers: Vec<SyncedQuotaProvider>,
-    provider_states: Vec<QuotaProviderState>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct QuotaUpsertEntry {
-    generation: u64,
-    envelope: SyncedQuotaProvider,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct GetQuotaSnapshotsResponse {
-    status: String,
-    transport_version: u8,
-    epoch: u64,
-    revision: u64,
-    generated_at: String,
-    providers: Vec<SyncedQuotaProvider>,
-    provider_states: Vec<QuotaProviderState>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ClearQuotaMetadata {
-    status: String,
-    transport_version: u8,
-    epoch: u64,
-    revision: u64,
-    generated_at: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct UpsertQuotaSnapshotsResponse {
-    status: String,
-    transport_version: u8,
-    epoch: u64,
-    revision: u64,
-    upserted_provider_count: usize,
-    ignored_provider_count: usize,
-    generated_at: String,
-    providers: Vec<SyncedQuotaProvider>,
-    provider_states: Vec<QuotaProviderState>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ClearQuotaSnapshotsResponse {
-    status: String,
-    transport_version: u8,
-    epoch: u64,
-    revision: u64,
-    cleared_provider_count: usize,
-    generated_at: String,
-    providers: Vec<SyncedQuotaProvider>,
-    provider_states: Vec<QuotaProviderState>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct DeleteQuotaProviderResponse {
-    status: String,
-    transport_version: u8,
-    epoch: u64,
-    revision: u64,
-    generated_at: String,
-    providers: Vec<SyncedQuotaProvider>,
-    provider_states: Vec<QuotaProviderState>,
-    deleted_provider_id: String,
-    deleted_scope: QuotaScope,
-    provider_generation: u64,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PostgrestErrorBody {
-    code: String,
-    message: String,
-    details: Option<Value>,
-    hint: Option<Value>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct CloudIdentity {
-    origin: String,
-    user_id: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RemoteClearPendingEntry {
-    supabase_origin: String,
-    user_id: String,
-    #[serde(default)]
-    intent_id: String,
-    pending_since: String,
-    expires_at: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RemoteClearPendingStore {
-    schema_version: u8,
-    entries: Vec<RemoteClearPendingEntry>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct LocalStopStore {
-    schema_version: u8,
-    active: bool,
-}
-
-mod rpc;
-
-use rpc::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct OperationClaim {
@@ -776,10 +562,6 @@ fn coordinator() -> &'static QuotaSyncCoordinator {
 pub(crate) fn background_sync_is_suppressed() -> bool {
     coordinator().background_sync_is_suppressed()
 }
-
-mod local_state;
-
-use local_state::*;
 
 fn reason_code_registered(value: &str) -> bool {
     if quota::BALANCE_REASON_CODES.contains(&value) {
