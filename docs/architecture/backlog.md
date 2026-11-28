@@ -147,6 +147,22 @@
 |---|---|---|
 | `crate::quota::` 上的私有文件转发导出 | 原语已搬到 `crate::private_app_data`（ADR-ARCH-040），`quota/mod.rs` 暂留 `pub(crate) use` 转发，只因 6 处调用点在 `commands/mod.rs`（在途分支占用） | `commands/mod.rs` 拆分后把这 6 处改成 `crate::private_app_data::…`，随后删掉转发层 |
 
+## 死代码审计（2026-11-28，第 45 批）
+
+对 `src-tauri/**` 全量扫「定义存在但文件内外都没有引用点」（排除测试文件与 `#[test]` 函数）：
+**15 个命中，逐个核对后全部是有意保留的**，没有发现拆分遗留的孤儿代码。
+
+| 命中 | 判定 |
+|---|---|
+| 8 个 `#[ignore]` 的诊断用例（`reads_authorized_real_*`、`*_diagnostic` 等） | 需要真机/真账号时手工跑，保留 |
+| `cache.rs::age_secs` | 注释写明「诊断辅助，等设置面板接线」，保留 |
+| `project_index/sources.rs::visit_some` | serde visitor 方法，经 trait 调用，扫描误报 |
+| `wallpaper.rs::draw_lockscreen_{main_trend,kpi_panel,tool_distribution_panel}` | **待维护者决定**：336 行未用的锁屏布局，注释写明「留给未来的可选锁屏模式」 |
+| `commands/mod.rs::{append_stats_filters, get_cloud_stats_impl}` | **待清理**：在途分支占用的文件，等拆分时一并处理 |
+
+审计脚本是临时的（未入库）：这类扫描的启发式误报率高（如 trait 方法与 `#[ignore]` 用例），
+做成门禁会毁掉门禁的可信度，与 ADR-ARCH-009 的结论一致。
+
 ## 工具链遗留
 
 | 项 | 现状 | 下一步 |
