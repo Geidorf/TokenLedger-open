@@ -2883,3 +2883,28 @@ between(backend, 'fn view_for(', 'fn list_views(')   // ← 撞上 balance/mod.r
    `use xxx::*` 的 glob 带不出来（glob 只导入可见项）。
 3. 测试里的 `seal::` 这类「模块别名」引用，要在原模块保留一条
    `pub(crate) use ... as seal`，否则测试跟着碎。
+
+---
+
+## ADR-ARCH-102 格式层与策略层分开；`#[path]` 复用的父文件子模块必须显式带 `#[path]`
+
+`gateway/agent_config.rs` 1,767 → 1,476 + `agent_config/format.rs` 317。判据是**格式与策略分开**：
+
+| 层 | 知道什么 | 不知道什么 |
+|---|---|---|
+| `format.rs` | `.env`/TOML/YAML/JSONC 怎么解析与回写，怎么保留注释与引号风格 | 哪些键归 TokenLedger 管 |
+| `agent_config.rs` | 受管键、快照/预览/应用、备份清单 | 文件是 TOML 还是 YAML |
+
+**一条关键区别写在 `format.rs` 的文件头**：读不到的文件返回 `Ok(None)`，读得到但解析失败才是
+`Err`。这是「用户没装这个工具」与「用户装了但配置写坏了」的分界——混在一起会把前者报成错误，
+于是界面上每个没装的工具都亮红灯。
+
+### 第 8 次同类踩坑：`#[path]` 复用的父文件
+
+`src-tauri/tests/quota_parser.rs` 用 `#[path = "../src/gateway/agent_config.rs"]` 直接包含这个文件。
+因此新子模块**必须**写成 `#[path = "agent_config/format.rs"] mod format;`（与既有的
+`jsonc`/`preview`/`transaction` 一致）；只写 `mod format;` 时，`mod` 相对于**包含者**的位置解析，
+集成测试立刻找不到文件。
+
+**规则**（ADR-ARCH-053 的加强版）：凡是被 `#[path]` 复用的父文件，它的每个子模块声明都必须
+显式带 `#[path]`。判断方法：`grep '#\[path.*<文件名>' src-tauri/tests` 有命中就按这条办。
