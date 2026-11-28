@@ -1293,3 +1293,33 @@ statusline 文件、兜底状态栏 CLI 探测、原生 CLI 的 PTY 探测与文
 **结果**：`quota/mod.rs` 6,362 → 4,240 行（四批合计 7,515 → 4,240，**−44%**），
 新增子模块 `codex_launch`（353）、`codex_app_server`（637）、`claude`（2,208）与
 `crate::private_app_data`（282）。`cargo test` 1724 + 5 + 240 全绿，clippy `--all-targets` 无告警。
+
+---
+
+## ADR-ARCH-042 从 `quota/mod.rs` 切出 Codex 本地会话扫描（-765 行）
+
+**背景**：四批拆分后 `quota/mod.rs` 仍有 4,240 行，其中约 765 行是「读 `sessions/**/*.jsonl` 的
+有界尾巴、取出最新 `rate_limits` 事件」。这是本项目「不碰私有接口」原则的落点：不抓包、不逆向，
+只在用户开启本地额度读取时读**有界尾部**，做字节级预筛（先找 `rate_limits` 字面量再反序列化），
+只保留归一化后的窗口数字，从不返回或记录会话路径、原始 JSON、提示词、响应或凭据。
+
+**为什么这一块该独立**：安全约束全部集中在这里——目录/文件身份校验（拒符号链接、拒
+`nlink > 1`、读前读后 `same_object_identity`）、每条记录字节上限、文件数与目录深度上限、
+时间戳与窗口数值合理性（不接受未来时钟、不接受超长窗口）。把它埋在额度模块里，等于让
+「额度语义」和「本地文件扫描的安全边界」共用同一个 4000 行文件。
+
+**决定**：新增 `src-tauri/src/quota/codex_sessions.rs`（820 行，含模块说明），块内 `pub(super)`；
+`quota/mod.rs` 用私有 glob 引入（本文件与两个测试模块大量引用其中细节）。
+
+**留在 `quota/mod.rs` 的四个 `*_for_test` 入口**：`codex_envelope_from_root_for_test` 等函数
+构造的是**整条 envelope**（含扫描失败时降级为 `codex_error`、以及三家 provider 的未授权信封），
+属于协调器层的测试 API，不属于会话扫描。搬走后编译立刻报「找不到 `DEFAULT_SCAN_LIMITS`」——
+这正是「按调用方划边界」该拦下的地方。
+
+**踩坑（新的，值得记）**：被搬的块起点紧跟在 `#[cfg(test)]` 之后，而我的提取脚本只向上吞了
+`///` 注释、没吞 `#[...]` 属性——属性留在原处变成悬空的 `#[cfg(test)]`（编译错误），而
+`codex_envelope_from_root_for_test` 因为丢了 `#[cfg(test)]` 在 lib 构建里调用了 cfg(test) 才存在的
+函数。教训：**搬移前先看块首上方是否有属性行，属性属于被搬的项，不是它前面的项**。
+
+**结果**：`quota/mod.rs` 4,240 → 3,475 行（五批合计 7,515 → 3,475，**−54%**）。
+`cargo test` 1724 + 5 + 240 全绿，clippy `--all-targets` 无告警。
