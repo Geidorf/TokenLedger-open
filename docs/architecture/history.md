@@ -110,3 +110,4 @@
 | `widget_window.rs` 1,810 行（测试 527） | 测试外迁 `widget_window_tests.rs` + `#[path]`，生产 1,285 行 | ADR-ARCH-097 |
 | `quota/claude.rs` 2,208 行混着「找不到 CLI」与「解析不对」两类问题 | 切出 `claude_cli.rs`(535)，`claude.rs` 1,670 并用再导出保持门牌；契约测试改扫 `quota/` 目录 | ADR-ARCH-098 |
 | `QuotaSection.tsx` 1,188 行 / 21 state / 9 effect 管四摊资源 | 按资源拆五个 hook（194/179/100/37/33），组件 896 行；三处「不拆」写明理由 | ADR-ARCH-099 |
+| `quota/custom.rs` 1,822 行混着端点管理与响应解析 | 按「面对谁」切出 `custom_response.rs`(402)；互相引用经判断保留并写明理由；补记「扫集合后锚点必须全局唯一」 | ADR-ARCH-100 |
