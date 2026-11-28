@@ -574,3 +574,40 @@ locality 反而更差。因此 601 断点里的 `.model-cost-name`、600 断点�
 **顺带记录一次自查**：本批第一次切分把 `YearHeatmapProps`、`WEEKDAY_KEYS`、`EN_MONTHS`、
 `DAY_KEY`、`formatTokenValue` 一起搬走，编译立刻报错——和 ADR-ARCH-018 是同一个错误。
 两次说明这条规则值得写成习惯：**先按调用方划边界，再动行号**。
+
+---
+
+## ADR-ARCH-021 近似重复扫描：先判定「为什么有两份」，再决定合不合
+
+**背景**：精确函数体比对只能抓逐字相同的副本。这次改用「6-token 滑窗 + Jaccard ≥ 0.72」扫近似重复，
+前端 1,045 个函数里 3 对，Rust 4,288 个函数里 88 对。逐对判定后得到三类，结论完全不同：
+
+**类 A：应当合并（本批已做）**
+
+| 位置 | 情况 | 处理 |
+|---|---|---|
+| `quotaReset.ts::parseResetAt` ↔ `contracts/quota.ts::parseQuotaTimestamp` ↔ `quotaPace.ts::parseTimestamp` | 三份严格 RFC 3339 解析，**校验强度不同** | 新增 `src/utils/rfc3339.ts` 的 `parseRfc3339`，三处改为共用 |
+| `BehaviorAnalysisView.tsx::formatBehaviorSessionCost` ↔ `BehaviorProjectPanel.tsx::formatCost` | 同一套「≈$0.00 / <$0.01 / 近似值」写法，只有「不可得」文案不同 | 新增 `utils/format.ts::formatApproxCost(cost, unavailable)`，文案仍由调用方给 |
+
+第三份解析（`quotaPace`）此前把 `2026-02-30` 交给 `Date.parse`，V8 会顺延成 3 月 2 日并返回时间戳，
+于是「不存在的时刻」也能算出一段消耗速度。共用严格实现后这类输入返回 `null`（不显示速度）。
+这是行为变化，方向是修正：契约层的校验强度应当一致。
+
+**类 B：看起来该合、其实不能合（一次被门禁拦下的合并）**
+
+上一批把 `isCloudComparisonBaselineUnverified` 从组件迁到 `utils/trendPresentation.ts` 时，我顺手让
+`reportExport.ts` 删掉本地副本、改 import 权威实现——`test:frontend` 立刻红：
+`forecast.exclusion.test.ts` 的导入图检查发现 `reportExport → trendPresentation → forecast`。
+那份「重复」是**契约边界**：HTML 简报 / 导出路径不得进入预测与额度速度，副本是当年为了避开这条
+依赖而写的。正确做法不是删副本，而是把判据放进一个不依赖 forecast 的模块——
+新增 `src/utils/comparisonBaseline.ts`（只依赖类型），两边共用同一实现，导出路径仍然够不到预测。
+
+**类 C：不该动**
+
+Rust 那 88 对里绝大多数是 `commands/mod.rs` ↔ `commands/stats_perf_oracle.rs` 的同名函数，
+以及 `quota/balance/{mod,experimental}.rs` 测试模块里的 `record` / `write_gateway` / `serve_once`。
+前者是**性能对拍的独立实现**（用第二份实现验证第一份的结果与耗时），后者是**测试夹具**。
+把它们「去重」会消灭验证本身，属于把一致性误当重复。
+
+**结论（流程）**：近似重复比对是发现手段，判定要回答三个问题——两份的语义是否相同、为什么当初
+有两份、合并会不会破坏导入图或验证独立性。只有第一问为「相同」且第二问的约束已消失时，才合并。

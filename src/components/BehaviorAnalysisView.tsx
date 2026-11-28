@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type React
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
-import { formatAxisTokens, formatNum, formatTokens, formatUsdApprox } from '../utils/format';
+import { formatApproxCost, formatAxisTokens, formatNum, formatTokens } from '../utils/format';
 import { getChartThemeTokens, getChartTooltip, getChartGrid, getChartAnimation, barSeriesStyle, type ChartThemeTokens } from '../utils/chartTheme';
 import { useTheme } from '../hooks/useTheme';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
@@ -136,10 +136,7 @@ export function formatBehaviorSessionSpan(firstAt: string | null | undefined, la
  * zero stays ≈$0.00 (GLB-01, T10.154 §4.1).
  */
 export function formatBehaviorSessionCost(cost: number | null | undefined): string {
-  if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) return t('behavior.unavailable');
-  if (cost === 0) return '≈$0.00';
-  if (cost < 0.01) return '<$0.01';
-  return formatUsdApprox(cost);
+  return formatApproxCost(cost, t('behavior.unavailable'));
 }
 
 /** When the shown result was received: `HH:mm` today, `M/D HH:mm` on an earlier day. */

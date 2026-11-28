@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import type { BehaviorAnalysisResponse, BehaviorProject, BehaviorProjectKind } from '../../types';
-import { formatNum, formatTokens, formatUsdApprox } from '../../utils/format';
+import { formatApproxCost, formatNum, formatTokens } from '../../utils/format';
 import {
   projectAliasMap,
   projectDisplayName,
@@ -24,12 +24,7 @@ function formatShare(share: number | null | undefined): string {
   return `${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`;
 }
 
-function formatCost(cost: number | null | undefined): string {
-  if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) return t('projectPanel.unavailable');
-  if (cost === 0) return '≈$0.00';
-  if (cost < 0.01) return '<$0.01';
-  return formatUsdApprox(cost);
-}
+
 
 export interface BehaviorProjectPanelProps {
   data: BehaviorAnalysisResponse;
@@ -205,7 +200,7 @@ function ProjectRow({
         <span className="behavior-rank-name">{name}</span>
         <strong className="behavior-rank-value">{formatTokens(project.tokens)}<span className="sr-only">{t('projectPanel.tokensSr')}</span></strong>
         <span className="behavior-rank-meta">
-          {share} · {t('projectPanel.sessions', { count: formatNum(project.sessionCount) })}{tool ? ` · ${tool}` : ''} · {t('projectPanel.cost', { cost: formatCost(project.cost) })}
+          {share} · {t('projectPanel.sessions', { count: formatNum(project.sessionCount) })}{tool ? ` · ${tool}` : ''} · {t('projectPanel.cost', { cost: formatApproxCost(project.cost, t('projectPanel.unavailable')) })}
         </span>
         <span className="behavior-project-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.round((project.share ?? 0) * 100))}%` }} /></span>
       </button>

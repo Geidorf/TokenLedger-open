@@ -54,13 +54,13 @@ import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostDescription, unitCostLabel, unitCostUnavailable } from '../utils/unitCost';
 import { InfoTip } from './InfoTip';
 import { t, useLang, type MessageKey } from '../i18n';
+import { isCloudComparisonBaselineUnverified } from '../utils/comparisonBaseline';
 import {
   buildForecastOverlay,
   civilMonthDay,
   formatBucketLabel,
   formatForecastTriple,
   getWeekdayName,
-  isCloudComparisonBaselineUnverified,
   overviewTrendWindowNote,
   trendForecast,
   trendPresentationLabels,

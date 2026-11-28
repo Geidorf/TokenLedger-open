@@ -43,16 +43,6 @@ export function trendPresentationLabels(
 
 const WEEKDAY_KEYS = ['trend.weekday.0', 'trend.weekday.1', 'trend.weekday.2', 'trend.weekday.3', 'trend.weekday.4', 'trend.weekday.5', 'trend.weekday.6'] as const;
 
-export function isCloudComparisonBaselineUnverified(
-  scope: DataScope,
-  comparison?: UsageComparison | null,
-): boolean {
-  return scope === 'cloud'
-    && !!comparison
-    && comparison.previous.summary.totalRequests === 0
-    && comparison.previous.summary.totalTokens === 0;
-}
-
 /**
  * 图上逐日预测点的格式，按 T10.153 规格 §5.1“数值格式”：点值与上下限同单位、同精度。
  *

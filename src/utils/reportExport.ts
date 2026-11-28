@@ -1,4 +1,5 @@
 import { formatCacheNetSavedUsd } from './cacheDisplay';
+import { isCloudComparisonBaselineUnverified } from './comparisonBaseline';
 import type { ComparisonDeltaMetric, CustomDateRange, DataScope, ModelStat, RangeKey, StatsData, ToolStat, UsageComparison } from '../types';
 import { summaryEffectiveTokens } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens } from './format';
@@ -44,22 +45,6 @@ function isNonNegativeFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
-/**
- * 云端基线未验证时的判定必须与看板逐位一致（复核修复 P1-2）：不能把「没有可信
- * 基线」当成「基线为 0」显示「新增」。本文件坚持零 React 依赖，不从
- * TrendPanel.tsx 导入，原样复刻同一条件；reportExport.test.ts 有一条对拍测试，
- * 用 TrendPanel 导出的同名函数核对两处结果不会静默分叉。本地 scope 的零基线是
- * 真零，不受此判定影响，继续显示「新增」。
- */
-export function isCloudComparisonBaselineUnverifiedLocal(
-  scope: DataScope,
-  comparison?: UsageComparison | null,
-): boolean {
-  return scope === 'cloud'
-    && !!comparison
-    && comparison.previous.summary.totalRequests === 0
-    && comparison.previous.summary.totalTokens === 0;
-}
 
 /**
  * 同期变化文案：只在有可信百分比或 new/flat 语义时给出结论，其余一律返回
@@ -153,7 +138,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   const expectedKinds: Partial<Record<RangeKey, UsageComparison['window']['kind']>> = { today: 'dayOverDay', week: 'weekOverWeek', month: 'monthOverMonth', custom: 'periodOverPeriod' };
   const expectedKind = expectedKinds[range];
   const comparison = stats.comparison?.window.kind === expectedKind ? stats.comparison : null;
-  const baselineUnverified = isCloudComparisonBaselineUnverifiedLocal(scope, comparison);
+  const baselineUnverified = isCloudComparisonBaselineUnverified(scope, comparison);
   const tokenDeltaText = describePeriodDelta(comparison?.delta.tokens, baselineUnverified);
   const requestDeltaText = describePeriodDelta(comparison?.delta.requests, baselineUnverified);
   const costKnown = comparison && isNonNegativeFinite(comparison.current.summary.totalCost) && isNonNegativeFinite(comparison.previous.summary.totalCost);

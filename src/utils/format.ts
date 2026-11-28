@@ -214,3 +214,17 @@ export function formatLatencyDetailed(ms: number | null | undefined): string {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
 }
+
+/**
+ * 会话 / 项目费用的近似写法：0 写 `≈$0.00`，小于 1 分写 `<$0.01`，其余走 `formatUsdApprox`；
+ * 缺失、非有限或负数用调用方给的「不可得」文案。
+ *
+ * 行为分析页与项目面板此前各写一份同样的函数（只有「不可得」的文案键不同），
+ * 一处改了 0 的写法另一处不会跟着变。文案仍由调用方决定——两处的措辞不同是有意的。
+ */
+export function formatApproxCost(cost: number | null | undefined, unavailable: string): string {
+  if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) return unavailable;
+  if (cost === 0) return '≈$0.00';
+  if (cost < 0.01) return '<$0.01';
+  return formatUsdApprox(cost);
+}

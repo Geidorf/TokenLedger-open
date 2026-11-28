@@ -1,11 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComparisonSeriesPoint, ToolStat, TrendPoint, UsageComparison } from '../types';
-import { TrendPanel } from './TrendPanel';
+import { TrendPanel } from './TrendPanel';import { isCloudComparisonBaselineUnverified } from '../utils/comparisonBaseline';
+
 import {
   formatBucketLabel,
   getWeekdayName,
-  isCloudComparisonBaselineUnverified,
   trendPresentationLabels,
 } from '../utils/trendPresentation';
 

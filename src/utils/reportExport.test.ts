@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsData, UsageComparison } from '../types';
-import { generateVisualDigestHtml, isCloudComparisonBaselineUnverifiedLocal, resolveEffectiveCustomRange } from './reportExport';
-import { isCloudComparisonBaselineUnverified } from './trendPresentation';
+import { generateVisualDigestHtml, resolveEffectiveCustomRange } from './reportExport';
+import { isCloudComparisonBaselineUnverified } from './comparisonBaseline';
 
 const baseStats: StatsData = {
   summary: {
@@ -354,24 +354,16 @@ describe('generateVisualDigestHtml', () => {
       };
     }
 
-    it('本文件的判定函数与 TrendPanel 导出的同名函数在同一组输入下逐项一致（对拍测试）', () => {
+    it('判定只看云端零基线，不看本地（本地零基线是真零）', () => {
       const zeroPrevious = comparisonWithZeroPrevious();
-      const nonZeroPrevious: UsageComparison = {
-        ...zeroPrevious,
-        previous: { summary: baseStats.summary, series: [] },
-      };
-      const cases: Array<['local' | 'cloud', UsageComparison | null | undefined]> = [
-        ['cloud', zeroPrevious],
-        ['cloud', nonZeroPrevious],
-        ['cloud', null],
-        ['cloud', undefined],
-        ['local', zeroPrevious],
-        ['local', nonZeroPrevious],
-      ];
-      for (const [scope, comparison] of cases) {
-        expect(isCloudComparisonBaselineUnverifiedLocal(scope, comparison))
-          .toBe(isCloudComparisonBaselineUnverified(scope, comparison));
-      }
+      const nonZeroPrevious = { ...zeroPrevious, previous: { summary: baseStats.summary, series: [] } };
+      expect(isCloudComparisonBaselineUnverified('cloud', zeroPrevious)).toBe(true);
+      expect(isCloudComparisonBaselineUnverified('cloud', nonZeroPrevious)).toBe(false);
+      // 缺读数不是「基线为 0」：缺 comparison 时判为不可比，交给调用处整行省略。
+      expect(isCloudComparisonBaselineUnverified('cloud', null)).toBe(false);
+      expect(isCloudComparisonBaselineUnverified('cloud', undefined)).toBe(false);
+      expect(isCloudComparisonBaselineUnverified('local', zeroPrevious)).toBe(false);
+      expect(isCloudComparisonBaselineUnverified('local', nonZeroPrevious)).toBe(false);
     });
 
     it('云端零基线：三行同期变化都显示"基线缺失"，不是"新增"（GLB-01，看板/简报口径必须一致）', () => {
