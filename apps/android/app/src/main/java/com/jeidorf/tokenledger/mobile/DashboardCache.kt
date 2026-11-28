@@ -2,8 +2,6 @@ package com.jeidorf.tokenledger.mobile
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -11,10 +9,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.KeyStore
 import java.security.MessageDigest
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
@@ -267,23 +263,7 @@ internal class DashboardCache internal constructor(
         editor.commit()
     }
 
-    private fun getOrCreateSecretKey(): SecretKey = synchronized(KEY_LOCK) {
-        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-        if (existing != null) return@synchronized existing.secretKey
-
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setRandomizedEncryptionRequired(true)
-            .build()
-        generator.init(spec)
-        generator.generateKey()
-    }
+    private fun getOrCreateSecretKey(): SecretKey = KeystoreAesGcm.getOrCreate(KEY_ALIAS)
 
     private companion object {
         const val PREFS_NAME = "tokenledger_dashboard_cache"
@@ -293,7 +273,6 @@ internal class DashboardCache internal constructor(
         const val KEY_ALIAS = "tokenledger_dashboard_cache_key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val GCM_TAG_BITS = 128
-        val KEY_LOCK = Any()
         val OPERATION_MUTEX = Mutex()
     }
 }

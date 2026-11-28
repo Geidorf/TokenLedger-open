@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.LedgerDashboardV2Screen
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.view.KeyEvent

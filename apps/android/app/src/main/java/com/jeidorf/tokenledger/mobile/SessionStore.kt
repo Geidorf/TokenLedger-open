@@ -2,14 +2,10 @@ package com.jeidorf.tokenledger.mobile
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
-import java.security.KeyStore
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
@@ -157,23 +153,9 @@ internal class SessionStore internal constructor(
         check(!uncommittedState) { "会话存储落盘失败，请重新登录或重试退出" }
     }
 
-    private fun getOrCreateSecretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-        if (existing != null) return existing.secretKey
-
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setRandomizedEncryptionRequired(true)
-            .build()
-        generator.init(spec)
-        return generator.generateKey()
-    }
+    // 此前这份实现没有加锁：并发首次调用可能各生成一把密钥，后写的覆盖前一把，
+    // 旧密文就再也解不开了。共享实现里带进程级锁（见 KeystoreAesGcm）。
+    private fun getOrCreateSecretKey(): SecretKey = KeystoreAesGcm.getOrCreate(KEY_ALIAS)
 
     private companion object {
         val STORE_LOCK = Any()

@@ -3,7 +3,6 @@ package com.jeidorf.tokenledger.mobile
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import com.jeidorf.tokenledger.mobile.ui.LedgerDashboardV2Screen as ModularLedgerDashboardV2Screen
 import com.jeidorf.tokenledger.mobile.ui.ambient.FullScreenWidgetV2 as ModularFullScreenWidgetV2
 import com.jeidorf.tokenledger.mobile.ui.charts.ChartQuotaControlState as ModularChartQuotaControlState
 import com.jeidorf.tokenledger.mobile.ui.charts.ChartQuotaPreviewSurface as ModularChartQuotaPreviewSurface
@@ -295,79 +294,6 @@ internal fun V2FilterSheetPreviewContent(
     displayedStats: StatsData? = state.visibleData
 ) {
     ModularV2FilterSheetPreviewContent(appearance, state, displayedStats)
-}
-
-@Composable
-internal fun LedgerDashboardV2Screen(
-    state: DashboardUiState,
-    appearance: LedgerAppearance,
-    forceLandscape: Boolean,
-    tokenDisplayMode: TokenDisplayMode,
-    ambientMode: AmbientMode,
-    onForceLandscapeChange: (Boolean) -> Unit,
-    onTokenDisplayModeChange: (TokenDisplayMode) -> Unit,
-    onAmbientModeChange: (AmbientMode) -> Unit,
-    onRangeChange: (RangeKey) -> Unit,
-    onMachineChange: (String) -> Unit,
-    onToolChange: (String?) -> Unit,
-    onModelChange: (String?) -> Unit,
-    onSearchChange: (String?) -> Unit = {},
-    onClearFilters: () -> Unit,
-    onSectionChange: (DashboardSection) -> Unit,
-    onContributionModeChange: (ContributionMode) -> Unit,
-    onOpenTool: (String) -> Unit,
-    onOpenModel: (String) -> Unit,
-    onBack: () -> Unit,
-    onLoadMore: () -> Unit,
-    onAppearanceChange: (LedgerAppearance) -> Unit,
-    onOpenLowPowerDisplay: () -> Unit,
-    onRefresh: () -> Unit,
-    onSignOut: () -> Unit,
-    onCustomRangeChange: (String, String) -> Unit = { _, _ -> },
-    onOpenDay: (String) -> Boolean = { false },
-    onOpenTrendBucket: (String, DashboardSection) -> Boolean = { _, _ -> false },
-    onReturnFromDay: () -> Unit = {},
-    initialDestination: MobileDestination = MobileDestination.Usage,
-    initialInsightPane: InsightPane = InsightPane.Overview,
-    initialSettingsVisible: Boolean = false,
-    initialMePage: V2MePage = V2MePage.Root,
-    initialGuideVisible: Boolean = false
-) {
-    ModularLedgerDashboardV2Screen(
-        state = state,
-        appearance = appearance,
-        forceLandscape = forceLandscape,
-        tokenDisplayMode = tokenDisplayMode,
-        ambientMode = ambientMode,
-        onForceLandscapeChange = onForceLandscapeChange,
-        onTokenDisplayModeChange = onTokenDisplayModeChange,
-        onAmbientModeChange = onAmbientModeChange,
-        onRangeChange = onRangeChange,
-        onMachineChange = onMachineChange,
-        onToolChange = onToolChange,
-        onModelChange = onModelChange,
-        onSearchChange = onSearchChange,
-        onClearFilters = onClearFilters,
-        onSectionChange = onSectionChange,
-        onContributionModeChange = onContributionModeChange,
-        onOpenTool = onOpenTool,
-        onOpenModel = onOpenModel,
-        onBack = onBack,
-        onLoadMore = onLoadMore,
-        onAppearanceChange = onAppearanceChange,
-        onOpenLowPowerDisplay = onOpenLowPowerDisplay,
-        onRefresh = onRefresh,
-        onSignOut = onSignOut,
-        onCustomRangeChange = onCustomRangeChange,
-        onOpenDay = onOpenDay,
-        onOpenTrendBucket = onOpenTrendBucket,
-        onReturnFromDay = onReturnFromDay,
-        initialDestination = initialDestination,
-        initialInsightPane = initialInsightPane,
-        initialSettingsVisible = initialSettingsVisible,
-        initialMePage = initialMePage,
-        initialGuideVisible = initialGuideVisible
-    )
 }
 
 @Composable

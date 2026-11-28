@@ -2343,3 +2343,33 @@ clippy `--all-targets` 全绿。
 读取的源文件后，必须同步改那些测试，且优先改成「扫整个语义集合」。
 
 **结果**：最大 Kotlin 文件从 1,636 降到 711；离线编译、JVM 单测、lint、assemble 全绿。
+
+---
+
+## ADR-ARCH-076 Android 侧两处平行实现：删除 40 参数转发层、密钥创建归一处
+
+**背景**：Android 现在可本地验证（ADR-ARCH-075）后，第一次对 Kotlin 做近似重复扫描（阈值 0.6），
+7 对命中里有两对是**真重复**：
+
+| 命中 | 判定 |
+|---|---|
+| `LedgerDashboardV2Screen` 在 `LedgerDashboardV2Ui.kt` 与 `ui/LedgerDashboardV2Screen.kt` 各有一份 | 前者是 72 行的**参数镜像转发层**（`import … as ModularLedgerDashboardV2Screen`），只有注解与 `@OptIn` 不同 |
+| `getOrCreateSecretKey` 在 `DashboardCache`/`SessionStore`/`QuotaCache` 各一份 | 同一段「取或生成 AES-GCM 密钥」，只有别名不同 |
+| `summaryToJson` 在 `DashboardCache`/`Models` 各一份（91%） | 缓存编解码的两个方向，暂留（见下） |
+| `donutSliceAtOffset` 与 `donutSliceAtOffsetDouble`（78%） | 同一算法两套数值类型，暂留 |
+| `count(...)`（`dimensions` 与 `rhythm`，76%）、`LiveText`/`WidgetText`（77%） | 各自领域的同名小函数，暂留 |
+
+**决定**：
+
+1. **删掉转发层**：调用方（`MainActivity`、debug 预览、两个 androidTest 夹具）改为
+   `import com.jeidorf.tokenledger.mobile.ui.LedgerDashboardV2Screen`，直接引用实现。
+   转发层的唯一理由是「让调用方少写一个 import」，代价是**每加一个参数要改两处 40 参数签名**
+   ——按 ADR-ARCH-014 的判据（转发层只保留有契约理由的），它该删。
+2. **密钥创建归 `KeystoreAesGcm.getOrCreate(alias)`**。三份实现里还有一处**真实缺陷**：
+   `SessionStore` 那份**没有加锁**，并发首次调用可能各生成一把密钥、后写的覆盖前一把，
+   用旧密钥加密的数据再也解不开。共享实现带进程级锁；算法（AES/GCM/NoPadding）、用途与
+   随机 IV 要求写成常量而不开放给调用方覆盖——安全口径不该被"兼容"放宽。
+
+**结果**：`LedgerDashboardV2Ui.kt` 390 → 317 行（转发层 72 行删除）；三份密钥实现合成一份。
+离线 Kotlin 编译（main 167 + test 93）、JVM 单测 86 类、`testDebugUnitTest`、`lintDebug`、
+`compileDebugAndroidTestKotlin` 全绿。
