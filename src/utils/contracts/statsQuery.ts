@@ -14,6 +14,7 @@ import type {
 } from '../../types';
 import { isRecord } from '../typeGuards';
 import { t } from '../../i18n';
+import { localDateKey } from '../localDate';
 
 type GenerationRef = { current: number };
 
@@ -156,6 +157,8 @@ const QUERY_RANGES = new Set(['today', 'week', 'month', 'year', 'all', 'custom']
 const ISO_DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** 与 Rust `MAX_CUSTOM_RANGE_DAYS` 一致：日桶轴最多 731 个，够复盘一整年并对比上一年。 */
 export const MAX_CUSTOM_RANGE_DAYS = 731;
+export type CustomRangeErrorCode = 'missing' | 'format' | 'order' | 'future' | 'too-long';
+export type CustomRangeValidation = { ok: true } | { ok: false; code: CustomRangeErrorCode };
 const utf8Encoder = new TextEncoder();
 
 /** `YYYY-MM-DD` 且是真实存在的公历日期时返回其 UTC 零点毫秒数，否则 null。 */
@@ -172,6 +175,17 @@ export function isoCalendarDayValue(value: unknown): number | null {
   return time;
 }
 
+/** 校验自定义范围；todayIso 是允许的最晚开始日期（与 UI 历史行为一致）。 */
+export function validateCustomRange({ start, end, todayIso }: { start: unknown; end: unknown; todayIso: string }): CustomRangeValidation {
+  if (typeof start !== 'string' || typeof end !== 'string' || !start || !end) return { ok: false, code: 'missing' };
+  if (isoCalendarDayValue(start) === null || isoCalendarDayValue(end) === null) return { ok: false, code: 'format' };
+  if (start > todayIso) return { ok: false, code: 'future' };
+  const span = customRangeSpanDays(start, end);
+  if (span === null) return { ok: false, code: 'order' };
+  if (span > MAX_CUSTOM_RANGE_DAYS) return { ok: false, code: 'too-long' };
+  return { ok: true };
+}
+
 /** 闭区间天数（两端都算）；任一端无效或 end 早于 start 时返回 null。 */
 export function customRangeSpanDays(start: unknown, end: unknown): number | null {
   const startValue = isoCalendarDayValue(start);
@@ -183,14 +197,17 @@ export function customRangeSpanDays(start: unknown, end: unknown): number | null
 function normalizeCustomBounds(value: Record<string, unknown>): { start: string; end: string } {
   const start = typeof value.start === 'string' ? trimAsciiQueryEdges(value.start) : '';
   const end = typeof value.end === 'string' ? trimAsciiQueryEdges(value.end) : '';
-  if (!start || !end) queryFailure('invalid-custom-range', '自定义范围需要开始与结束日期');
-  if (isoCalendarDayValue(start) === null || isoCalendarDayValue(end) === null) {
-    queryFailure('invalid-custom-range', '自定义范围日期必须是有效的 YYYY-MM-DD');
-  }
-  const span = customRangeSpanDays(start, end);
-  if (span === null) queryFailure('invalid-custom-range', '自定义范围的结束日期不能早于开始日期');
-  if (span > MAX_CUSTOM_RANGE_DAYS) {
-    queryFailure('invalid-custom-range', `自定义范围最多 ${MAX_CUSTOM_RANGE_DAYS} 天`);
+  // 主机本地日历日只有一个实现（`localDateKey`）：拼错一处就会让「未来日期」判定错一天。
+  const validation = validateCustomRange({ start, end, todayIso: localDateKey(new Date()) });
+  if (!validation.ok) {
+    const message: Record<CustomRangeErrorCode, string> = {
+      missing: '自定义范围需要开始与结束日期',
+      format: '自定义范围日期必须是有效的 YYYY-MM-DD',
+      order: '自定义范围的结束日期不能早于开始日期',
+      future: '自定义范围不能晚于今天',
+      'too-long': `自定义范围最多 ${MAX_CUSTOM_RANGE_DAYS} 天`,
+    };
+    queryFailure('invalid-custom-range', message[validation.code]);
   }
   return { start, end };
 }

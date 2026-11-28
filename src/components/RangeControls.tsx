@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { deviceOptionLabel, useLocalDeviceId } from '../hooks/useLocalDeviceId';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import type { CustomDateRange, RangeKey } from '../types';
-import { customRangeSpanDays, isoCalendarDayValue, MAX_CUSTOM_RANGE_DAYS } from '../utils/frontendContracts';
+import { MAX_CUSTOM_RANGE_DAYS, validateCustomRange } from '../utils/frontendContracts';
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
 import { FOCUSABLE_SELECTOR, focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
 import { t, useLang, type MessageKey } from '../i18n';
@@ -84,13 +84,15 @@ export const CUSTOM_RANGE_PRESETS: ReadonlyArray<CustomRangePreset> = [
 
 /** 返回给用户看的校验错误；通过时返回 null。规则与 `normalizeStatsQuery` / Rust 一致。 */
 export function validateCustomRangeInput(start: string, end: string, todayIso: string): string | null {
-  if (!start || !end) return t('range.error.missing');
-  if (isoCalendarDayValue(start) === null || isoCalendarDayValue(end) === null) return t('range.error.format');
-  if (start > todayIso) return t('range.error.future');
-  const span = customRangeSpanDays(start, end);
-  if (span === null) return t('range.error.order');
-  if (span > MAX_CUSTOM_RANGE_DAYS) return t('range.error.tooLong', { days: MAX_CUSTOM_RANGE_DAYS });
-  return null;
+  const result = validateCustomRange({ start, end, todayIso });
+  if (result.ok) return null;
+  switch (result.code) {
+    case 'missing': return t('range.error.missing');
+    case 'format': return t('range.error.format');
+    case 'order': return t('range.error.order');
+    case 'future': return t('range.error.future');
+    case 'too-long': return t('range.error.tooLong', { days: MAX_CUSTOM_RANGE_DAYS });
+  }
 }
 
 interface RangeControlProps {

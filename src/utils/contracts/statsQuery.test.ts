@@ -13,6 +13,7 @@ import {
   QueryContractError,
   queryEchoMatches,
   statsQueryKey,
+  validateCustomRange,
 } from './statsQuery';
 
 const base = { timezone: 'Asia/Shanghai', machines: [], tools: [], models: [], search: null, tokenMode: 'effective' };
@@ -49,6 +50,13 @@ describe('normalizeStatsQuery 自定义日期区间（T10.108）', () => {
     expect(outcome({ start: '2026-08-31', end: '2026-08-01' })).toBe('invalid-custom-range');
     expect(outcome({ start: '2024-01-01', end: '2026-09-05' })).toBe('invalid-custom-range');
     expect(outcome({ start: '2024-09-05', end: '2026-09-05' })).toBe('passed');
+  });
+
+  it('统一校验未来边界：今天与前一天通过，后一天拒绝', () => {
+    const todayIso = '2026-09-05';
+    expect(validateCustomRange({ start: '2026-09-05', end: todayIso, todayIso })).toEqual({ ok: true });
+    expect(validateCustomRange({ start: '2026-09-04', end: todayIso, todayIso })).toEqual({ ok: true });
+    expect(validateCustomRange({ start: '2026-09-06', end: '2026-09-06', todayIso })).toEqual({ ok: false, code: 'future' });
   });
 
   it('日期工具按公历闭区间计数', () => {
@@ -274,7 +282,11 @@ describe('parseStatsDataContract 的 tools/models 逐条目 input/output 校验�
     delete source.tools.codex.output;
     delete source.models['gpt-5'].input;
     delete source.models['gpt-5'].output;
-    expect(() => parseStatsDataContract(source)).not.toThrow();
+    const parsed = parseStatsDataContract(source);
+    expect(parsed.tools.codex).not.toHaveProperty('input');
+    expect(parsed.tools.codex).not.toHaveProperty('output');
+    expect(parsed.models['gpt-5']).not.toHaveProperty('input');
+    expect(parsed.models['gpt-5']).not.toHaveProperty('output');
   });
 
   it.each([-1, NaN, Infinity, -Infinity, '900', null, true, {}])(
