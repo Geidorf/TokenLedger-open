@@ -70,6 +70,7 @@
 | 同文件里 430 行是「读什么 + 怎么念」（哨兵值、昨日同期、变化胶囊） | 切出 `wallpaper/stats.rs`；跨文件后私有项可见性需重划 | ADR-ARCH-055 |
 | 同文件里 315 行是刻度与曲线数学（单调插值防假峰） | 切出 `wallpaper/curve.rs` | ADR-ARCH-056 |
 | 同文件里 800 行桌面面板 + 2,100 行内联测试 | 面板 → `panels.rs`、测试 → `tests/`；`mod.rs` 只剩 821 行入口 | ADR-ARCH-057 |
+| `quota_sync/mod.rs` 401 行是本机状态（清除待办、停止标记、两把跨进程锁） | 切出 `quota_sync/local_state.rs` | ADR-ARCH-058 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

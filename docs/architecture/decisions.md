@@ -1698,3 +1698,28 @@ ADR-ARCH-046 的规则清单）。
 在 `src-tauri/` 下，实际在仓库根，于是第一次调整把 3 层 `../` 写成了「够用」的 3 层，
 编译报「file not found」并提示 `../../../../fixtures` 才纠正。**教训：相对路径不要靠推理，
 让编译器说；或者先 `ls` 一下目标目录的真实位置再改。**
+
+---
+
+## ADR-ARCH-058 `quota_sync` 的本机状态独立成 `quota_sync/local_state.rs`
+
+**背景**：`quota_sync/mod.rs` 3,629 行。其中 401 行是**本机状态**：两份持久文件与三把锁。
+
+- **云端清除待办**（`quota_remote_clear_pending_v1.json`）：用户点了「从云端删除额度数据」，
+  这次没做完就记待办，重启后接着做；带 25 小时 TTL 与 intent id，避免过期意图被重放；
+- **本机停止标记**（`quota_local_stop_v1.json`）：本机已停止同步，必须足够"粘"——崩溃恢复后
+  仍要挡住重启，直到真的清干净；
+- 两份状态各自的跨进程锁（复用 `crate::cross_process_lock`），锁序统一为
+  「进程内 mutex → 跨进程 SQLite 锁」，action 里只做本地文件读写。
+
+**决定**：新增 `quota_sync/local_state.rs`（424 行，含模块说明）。`mod.rs` 用 `use local_state::*;`。
+
+**为什么这三块要在一起**：它们共同回答「重启之后，这台机器还欠云端什么」。分开看任何一份文件
+都读不出「为什么崩溃后不能直接重试」——这条规则横跨待办、停止标记与清理判定。
+
+**结果**：`quota_sync/mod.rs` 3,629 → **3,231 行**。`cargo test` 1724 + 5 + 240、
+`test:frontend` 335、clippy `--all-targets` 全绿。
+
+**下一个可切**：RPC 传输层（`QuotaRpcContext`/`QuotaRpcError`/`QuotaRpcSessionFence`/有界读，
+约 200 行）与 DTO 定义（约 280 行），后者与 `quota-provider-v1` 契约直接相关，适合单独一份
+便于对照契约文档阅读。
