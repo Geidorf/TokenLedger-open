@@ -1943,3 +1943,36 @@ clippy `--all-targets` 全绿。
 
 **结果**：`scripts/check-version.mjs` 从 82 行变成「82 行库 + CLI」；两条判据从"跑得动但没人守"
 变成"有 15 条判据测试"。全量门禁步骤 +2。
+
+---
+
+## ADR-ARCH-067 发布产物洁净判据补测试，并修掉一个「整类漏扫」的规则
+
+**背景**：`verify-release-artifact-clean.mjs` 是发布前的最后一道核验——安装包会把
+`cloud.defaults.json` 编译进二进制，凭据与内网地址会随产物一起分发。它此前**没有任何测试**，
+且整个文件是「import 即执行」的脚本，无法被测试引用。
+
+**做法**：
+
+1. **拆成「库 + CLI」**：导出 `GENERIC_RULES`、`ALLOWED_PLACEHOLDERS`、`opaqueFormat`、
+   `readZipEntries`、`readScannable`、`loadLocalList(env, defaultFile)` 与
+   `evaluateArtifacts(files, options)`；CLI 尾部收进 `main()` 并加执行守卫。清单来源改为可注入
+   （`env` 与 `defaultListFile` 参数），测试因此不读开发者本机的
+   `~/.config/tokenledger/release-forbidden.json`。
+2. **11 条测试**：清单缺失/结构非法/文件不存在、通用规则命中真实凭据、占位符白名单放行、
+   MSI/DMG/NSIS 判为「无法检查」、ZIP 的 stored 与 deflate 两条路径、ZIP 损坏时不放行、
+   `--require-list` 语义、产物不存在不静默跳过、本机清单条目参与匹配。
+
+**测试直接抓出一个真 bug**：「本机用户路径」规则写的是 `/C:\\Users\\…/`
+（正则里 `\` 表示**两个**字面反斜杠），所以它只匹配 `C:\Users\alice` 这种**双反斜杠**
+形式——也就是只覆盖了「JSON 文本里转义过的路径」，而直接拼接进二进制的单反斜杠路径整类漏扫。
+注释里那句「匹配一个反斜杠须写四个」恰好说反了。
+
+修法：允许 1–2 个反斜杠（`C:\{1,2}Users\{1,2}`），并把占位账号的负向断言放宽到 0–2 个
+反斜杠（否则 `C:\Users\Administrator` 不带尾斜杠时会被误报）。测试同时覆盖两种形式。
+
+**为什么这条比"补测试"本身重要**：这条规则的失效模式是**静默放行**——发布照常，泄露照常，
+没有任何信号。补测试的价值不在覆盖率，而在于**它逼着人去逐条读规则**，从而发现规则本身写错了。
+
+**结果**：`npm run test:release-artifact` 接进全量门禁与 CI；脚本索引同步登记（第 9 条判据再次
+咬住新文件）。

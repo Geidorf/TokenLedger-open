@@ -79,6 +79,7 @@
 | `verify-android-upgrade-artifacts.mjs` | Android 升级产物（签名、R8、版本）校验 | `npm run android:verify-upgrade-artifacts`、CI 工作流、被 verify-android-upgrade-artifacts.test.mjs 引用 |
 | `verify-android-upgrade-artifacts.test.mjs` | Android 升级产物校验的判据测试 | `npm run test:release-security` |
 | `verify-release-artifact-clean.mjs` | 扫描构建产物，确认不含发布前禁止外泄的字符串。 | CI 工作流 |
+| `verify-release-artifact-clean.test.mjs` | `verify-release-artifact-clean.mjs` 的判据测试：凭据/用户路径规则、占位符白名单、MSI/DMG/NSIS 判为无法检查、ZIP 解包、清单来源与 --require-list | `npm run test:release-artifact` |
 
 ## 机器校验的清单
 
@@ -149,4 +150,5 @@
 - `verify-android-upgrade-artifacts.mjs`
 - `verify-android-upgrade-artifacts.test.mjs`
 - `verify-release-artifact-clean.mjs`
+- `verify-release-artifact-clean.test.mjs`
 <!-- scripts:end -->

@@ -38,6 +38,7 @@
     "test:architecture": "node --test scripts/check-architecture.test.mjs",
     "test:commit-message": "node --test scripts/check-commit-message.test.mjs",
     "test:version": "node --test scripts/check-version.test.mjs",
+    "test:release-artifact": "node --test scripts/verify-release-artifact-clean.test.mjs",
     "test:tracked-files": "node --test scripts/tracked-files.test.mjs",
     "test:version-bump": "node --test scripts/increment-version.test.mjs",
     "test:android-perf-probe": "node --test scripts/android-perf-probe.test.mjs",

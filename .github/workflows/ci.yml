@@ -106,6 +106,10 @@ jobs:
       # 版本身份是发布关键路径：六个位置必须与根 package.json 一致，判据本身也要有测试。
       - name: Verify version consistency rule
         run: npm run test:version
+
+      # 发布前最后一道核验（凭据/内网地址不得进产物）也要有自己的测试。
+      - name: Verify release artifact scan rule
+        run: npm run test:release-artifact
           npm run typecheck
           npm run lint
           npm run test:frontend
