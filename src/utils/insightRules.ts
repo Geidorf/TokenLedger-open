@@ -4,6 +4,7 @@
  * 诚实边界见各函数文档；输入均为 `trends[]` 契约桶（{date, [工具名]: tokens}）。
  */
 import type { ComparisonDeltaMetric, ComparisonSeriesPoint, DataScope, RangeKey, StatsData, TrendPoint, UsageComparison } from '../types';
+import { addCivilDays, civilDayFromValue, DAY_MS, monthBounds, weekBounds } from './civilDate';
 import { isoCalendarDayValue } from './contracts/statsQuery';
 import { formatTokens, formatUsdApprox } from './format';
 import { t } from '../i18n';
@@ -121,39 +122,21 @@ interface CivilCutoff {
   hour: number;
 }
 
-const DAY_MS = 86_400_000;
-
-function civilDayFromValue(value: number): string {
-  return new Date(value).toISOString().slice(0, 10);
-}
-
-function addCivilDays(date: string, days: number): string | null {
-  const value = isoCalendarDayValue(date);
-  return value === null ? null : civilDayFromValue(value + days * DAY_MS);
-}
-
 /** 截止日所在范围的日历窗口；只有日桶范围才有，今天、今年、全部与单日自定义返回 null。 */
 function dayWindowOf(
   range: RangeKey,
   cutoffDate: string,
   query: { start?: string | null; end?: string | null } | undefined,
 ): { windowStart: string; windowEnd: string } | null {
-  const cutoff = isoCalendarDayValue(cutoffDate);
-  if (cutoff === null) return null;
-  const probe = new Date(cutoff);
+  if (isoCalendarDayValue(cutoffDate) === null) return null;
+  // 自然周从周一开始（DESIGN §3）：与预测同一个实现，见 utils/civilDate.ts。
   if (range === 'week') {
-    // 周一开始的自然周（DESIGN §3）。
-    const offset = (probe.getUTCDay() + 6) % 7;
-    return {
-      windowStart: civilDayFromValue(cutoff - offset * DAY_MS),
-      windowEnd: civilDayFromValue(cutoff + (6 - offset) * DAY_MS),
-    };
+    const bounds = weekBounds(cutoffDate);
+    return bounds ? { windowStart: bounds.start, windowEnd: bounds.end } : null;
   }
   if (range === 'month') {
-    return {
-      windowStart: civilDayFromValue(Date.UTC(probe.getUTCFullYear(), probe.getUTCMonth(), 1)),
-      windowEnd: civilDayFromValue(Date.UTC(probe.getUTCFullYear(), probe.getUTCMonth() + 1, 0)),
-    };
+    const bounds = monthBounds(cutoffDate);
+    return bounds ? { windowStart: bounds.start, windowEnd: bounds.end } : null;
   }
   if (range === 'custom') {
     const start = query?.start;

@@ -23,6 +23,7 @@
  */
 import type { DataScope, RangeKey, StatsData } from '../types';
 import { isoCalendarDayValue } from './contracts/statsQuery';
+import { addCivilDays, civilDaysBetween, monthBounds, weekBounds } from './civilDate';
 import { deriveInsightTimeContext } from './insightRules';
 import { getLang, t } from '../i18n';
 
@@ -214,8 +215,6 @@ const WEEKDAY_EFFECT_RATIO = 1.5;
 /** 相关系数的偏差校正至少需要这么多天；更少时不放宽。 */
 const AUTOCORRELATION_MIN_DAYS = 5;
 
-const DAY_MS = 86_400_000;
-
 const FORECAST_METHOD: ForecastMethod = {
   kind: 'linear-mean',
   nominalLevel: FORECAST_NOMINAL_LEVEL,
@@ -248,44 +247,7 @@ export function tQuantile90(df: number): number {
   return value;
 }
 
-function civilDate(value: number): string {
-  return new Date(value).toISOString().slice(0, 10);
-}
-
-function addCivilDays(date: string, days: number): string | null {
-  const value = isoCalendarDayValue(date);
-  return value === null ? null : civilDate(value + days * DAY_MS);
-}
-
-/** 两个公历日期之间相差的天数；按 UTC 公历计算，与宿主时区和夏令时无关。 */
-export function civilDaysBetween(from: string, to: string): number | null {
-  const start = isoCalendarDayValue(from);
-  const end = isoCalendarDayValue(to);
-  if (start === null || end === null) return null;
-  return Math.round((end - start) / DAY_MS);
-}
-
-export function monthBounds(date: string): { start: string; end: string } | null {
-  const value = isoCalendarDayValue(date);
-  if (value === null) return null;
-  const probe = new Date(value);
-  const year = probe.getUTCFullYear();
-  const month = probe.getUTCMonth();
-  return {
-    start: civilDate(Date.UTC(year, month, 1)),
-    end: civilDate(Date.UTC(year, month + 1, 0)),
-  };
-}
-
 /** 周一开始的自然周（DESIGN §3）。 */
-export function weekBounds(date: string): { start: string; end: string } | null {
-  const value = isoCalendarDayValue(date);
-  if (value === null) return null;
-  const offset = (new Date(value).getUTCDay() + 6) % 7;
-  const start = civilDate(value - offset * DAY_MS);
-  return { start, end: civilDate(value + (6 - offset) * DAY_MS) };
-}
-
 function isWeekend(date: string): boolean {
   const value = isoCalendarDayValue(date);
   if (value === null) return false;

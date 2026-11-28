@@ -714,3 +714,40 @@ ${REPORT_EXTRA_STYLES}`，简报是 `${DIGEST_STYLES}`）。
 **防回归**：`tests/frontend-contracts.test.mjs` 新增一条源码守卫——两份导出一律
 `import { reportDocumentOpen }` 并调用它，且不得再出现 `Content-Security-Policy` 或
 `<!DOCTYPE html>` 字面量。这样「再加一个导出」时也不会偷偷长出第三个头。
+
+---
+
+## ADR-ARCH-026 公历日算术只有一个实现（周起点是产品规则）
+
+**背景**：近似重复扫描（6-token 滑窗）在 `utils/forecast.ts` 与 `utils/insightRules.ts`
+之间抓到 73% 相似的 `addCivilDays`。顺着看下去是整整一组重复：
+
+| 名字（两处各自的叫法） | 实际是同一件事 |
+|---|---|
+| `civilDate` / `civilDayFromValue` | 公历日毫秒值 → `YYYY-MM-DD` 键 |
+| `addCivilDays` | 加减天数 |
+| `civilDaysBetween` | 两个公历日相差的天数 |
+| `monthBounds` | 所在公历月的起止 |
+| `weekBounds` / `dayWindowOf` 的 week 分支 | 所在自然周，**周一开始**（DESIGN §3） |
+| `DAY_MS` | 一天的毫秒数（两份常量） |
+
+其中「自然周从周一开始」是**产品规则**，两处实现相同纯属巧合。任何一处改了边界，预测与
+用量分析就会对不上同一周——而这两种视图经常并列显示在同一个看板上。
+
+**决定**：新增 `src/utils/civilDate.ts`，把上述六个导出收成一份；`forecast.ts` 与
+`insightRules.ts` 改为引入。`insightRules.dayWindowOf` 的 week/month 分支现在直接调用
+`weekBounds` / `monthBounds`，不再是第二份公式。
+
+**三处「日期」概念在文档里分清**（此前只在代码里隐含）：
+
+| 概念 | 归属 | 含义 |
+|---|---|---|
+| 公历日 | `utils/civilDate.ts` | 与时区无关的日历日，`2026-09-24` 就是那一天 |
+| 主机本地日历日 | `utils/localDate.ts` | 按运行机器的时区取「今天」 |
+| 选定时区的今天 | `useBehaviorAnalysis.selectedZoneDay` | 按用户选的统计时区取 |
+
+**测试**：`civilDate.test.ts` 五条判据覆盖闰年、大小月、周起点、夏令时切换、跨年加减与非法
+日期（`addCivilDays` 此前**没有任何直接测试**）；原 `forecast.test.ts` 里那三条日期用例迁到
+新文件，`forecast.test.ts` 只剩一条跨模块断言需要的 `civilDaysBetween` 引入。
+
+**代价**：`forecast.ts` 少了约 45 行、`insightRules.ts` 少了约 40 行；两个模块各多一条 import。
