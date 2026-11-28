@@ -2301,3 +2301,38 @@ clippy `--all-targets` 全绿。
 
 **结果**：逐字重复从 16 组降到 12 组，剩下的都是「已判定不该合」或「被在途分支阻塞」。
 `cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets` 全绿。
+
+---
+
+## ADR-ARCH-075 Android 的 `LedgerUiLogic.kt` 按语义切成四块，并纠正「本机没有 Android 工具链」
+
+**背景**：`LedgerUiLogic.kt` 1,636 行、92 个顶层 `fun`，按「UI 相关」塞在一起：金额/百分比/Token
+格式化、无障碍描述、额度严重度与窗口排序、曲线插值、布局适配、趋势与 scrub。任务池里这条
+一直标着「本机无 Android 工具链，只记录不实施」。
+
+**先纠正前提**（这批最重要的发现）：Android 门禁在本机**大部分可跑**。
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run android:check:offline` | 通过（main 166 + test 93 源文件、86 个测试类） |
+| `:app:compileDebugKotlin` | 通过（`ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk`） |
+| `testDebugUnitTest` / `lintDebug` / `assembleDebug` | 通过 |
+| `:app:validateDebugScreenshotTest` | 失败 29 条——**在未改动的 HEAD 上同样失败**，是环境差异（字体/渲染）而非回归 |
+
+也就是说：**Android 的逻辑重构可以本地验证**，只有像素级截图回归要等 CI 或匹配的渲染环境。
+
+**决定**：按语义切成四块。Kotlin 同包顶层函数之间不需要 import，所以**调用方零改动**——这让
+「切文件」成为真正的零风险操作：
+
+| 文件 | 行数 | 职责 |
+|---|---|---|
+| `LedgerFormatting.kt` | 403 | Token/金额/百分比格式化、无障碍描述、标题折行 |
+| `LedgerQuotaLogic.kt` | 352 | 额度严重度分档、供应商与窗口排序/选择 |
+| `LedgerChartCurves.kt` | 209 | 单调三次插值、Catmull-Rom、路径构建 |
+| `LedgerUiLogic.kt` | 711 | 布局适配、额度卡呈现、趋势与 scrub、筛选 |
+
+**踩坑**：一条守卫测试（`RetiredWordingGuardTest`）把「新叫法必须出现」钉在
+`LedgerUiLogic.kt` 这一个文件上，拆完立刻假失败。改成扫**整个 main 源集**——文案会随重构在文件
+之间移动，钉死文件名会让「拆文件」变成假失败。这是本仓库第四次遇到「源码扫描型测试绑定路径」。
+
+**结果**：最大 Kotlin 文件从 1,636 降到 711；离线编译、JVM 单测、lint、assemble 全绿。

@@ -92,9 +92,11 @@ class RetiredWordingGuardTest {
     fun `扫描范围是真实的 main 源集，且读得到新叫法`() {
         val sources = mainKotlinSources()
         assertTrue("main 源集文件数 ${sources.size}", sources.size > 80)
-        val ledger = KotlinStringLiterals.of(sources.getValue("LedgerUiLogic.kt"))
+        // 断言整个 main 源集而不是某一个文件：文案会随重构在文件之间移动
+        // （例如格式化与展示文案拆到 LedgerFormatting.kt），钉死文件名会让「拆文件」变成假失败。
+        val allLiterals = sources.values.flatMap { KotlinStringLiterals.of(it) }.toSet()
         listOf("含缓存", "预估费用已隐藏，双击显示", "隐藏预估费用", "不可得", "预估费用不可得", "当前范围暂无费用趋势")
-            .forEach { assertTrue("LedgerUiLogic.kt 应含「$it」", it in ledger) }
+            .forEach { assertTrue("main 源集应含「$it」", it in allLiterals) }
         assertTrue(
             "strings.xml 应含预估费用",
             stringResources().values.flatten().any { it.contains("预估费用") }

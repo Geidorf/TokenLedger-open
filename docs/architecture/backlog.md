@@ -259,29 +259,27 @@
 - 结构调整优先选无人占用的路径：`src/utils/**`、`src/hooks/**`、`src/components/**`
   （除 `PeerSharedUsageCard.tsx`）、`src-tauri/src/{scanner,quota,gateway,db,settings}`。
 
-## 待平台验收窗口（本机无 Android 工具链，只记录不实施）
+## 待平台验收窗口（本机 Android 门禁：编译/单测/lint/打包可跑，截图回归不可）
 
-### (E) `LedgerUiLogic.kt` 是 92 个顶层函数的杂货筐
+### (E) 已修：`LedgerUiLogic.kt` 是 92 个顶层函数的杂货筐
 
-**证据**：`apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerUiLogic.kt`
-1,636 行、92 个顶层 `fun`：金额/百分比/Token 格式化、无障碍描述、粒度与类别标签、
-视图状态推导，全部按「UI 相关」塞在同一个名字不说明归属的文件里。任何新的格式化需求都
-往这里加，文件只增不减。
+1,636 行、92 个顶层 `fun` 按「UI 相关」塞在一起。第 75 批按语义切成四块（同包顶层函数
+不需要 import，调用方零改动）：`LedgerFormatting.kt`（403 行：Token/金额/百分比/无障碍文案）、
+`LedgerQuotaLogic.kt`（352 行：额度严重度、供应商与窗口排序）、`LedgerChartCurves.kt`（209 行：
+单调插值与 Catmull-Rom）、`LedgerUiLogic.kt`（711 行：布局适配、额度卡呈现、趋势与 scrub）。
+见 ADR-ARCH-075。
 
-**方案**（按语义切开，与桌面端 `utils/format.ts` + `utils/*` 的划分对齐）：
+**顺带纠正一条过时结论**：本任务池曾写「本机没有 Android 工具链」。实测（2026-11-28）：
 
-| 目标 | 内容 |
+| 门禁 | 结果 |
 |---|---|
-| `ui/format/MoneyFormat.kt` | `formatCurrencyAmount`、`formatSignedCurrencyAmount`、`formatCompactMonetaryAmount`、`formatCostForDisplay`、`isKnownCost`、`trimTrailingZeros`、`toFixedHalfUp` |
-| `ui/format/TokenFormat.kt` | `formatTokenMagnitude`、`roundTokenUnit`、`v2FormatTokens`、`formatInteger`、`formatSignedTokens`、`formatChangePercent` 系列 |
-| `ui/copy/`（已存在 `ui/foundation`） | 无障碍描述、标题折行上限、空态与错误文案 |
-| domain（`Models.kt` 邻近） | `displayedTokenCount`、`recentDailyActivityRows`、视图状态推导 |
+| `npm run android:check:offline`（离线 Kotlin 编译 + JVM 单测） | **通过**（main 166 + test 93 源文件、86 个测试类） |
+| `node scripts/run-android-gradle.mjs :app:compileDebugKotlin` | **通过**（需 `ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk`） |
+| `... testDebugUnitTest` / `lintDebug` / `assembleDebug` | **通过** |
+| `... :app:validateDebugScreenshotTest` | **失败 29 条**，且在未改动的 HEAD 上同样失败 → 环境差异（字体/渲染），不是回归 |
 
-**为什么没做**：本机**没有 Android 工具链**（`ANDROID_HOME` 未设置），
-`node scripts/run-android-gradle.mjs testDebugUnitTest` 与
-`validateDebugScreenshotTest` 都跑不了；而这是主路径渲染逻辑，改完必须由截图回归验收。
-另外 `gemini-c4/settings-gateway-align` 正在改 Android UI（导航与路由），同目录改动会冲突。
-**接手机器条件**：具备 Android SDK 与模拟器，且上述分支已合入。
+所以 Android 侧的**逻辑重构现在可验证**（编译 + 单测 + lint），只有像素级截图回归仍需
+CI 或具备匹配渲染环境的机器。
 
 ### (F) 样式有三种并存写法
 

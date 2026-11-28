@@ -1,0 +1,403 @@
+package com.jeidorf.tokenledger.mobile
+
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.roundToInt
+
+// 展示层文案与数值格式化：Token 口径、金额、百分比、无障碍描述、标题截断。
+//
+// 从 `LedgerUiLogic.kt` 拆出的第一块。这些函数是**同一个语义在界面上的唯一写法**：
+// 「有效 Token 怎么数」「金额保留几位」「变化百分比带不带正负号」都只在这里定义一次。
+// 桌面端的对应物是 `src/utils/format.ts` 与 `quotaDisplay.ts`。
+//
+// 同包顶层函数之间不需要 import，所以拆出来对调用方零改动。
+
+/** 「含缓存」是展示口径：有效 Token 加缓存，不会被写回 Stats v2 的 query.tokenMode。 */
+internal fun displayedTokenCount(
+    mode: TokenDisplayMode,
+    effectiveTokens: Long,
+    cachedTokens: Long
+): Long = when (mode) {
+    TokenDisplayMode.Effective -> effectiveTokens
+    TokenDisplayMode.All -> effectiveTokens + cachedTokens
+}
+
+// 隐藏费用开关的三句读屏文案（T10.154 §4.11、A02）：动作名、整体描述与状态只在这里写一次。
+internal fun costMaskAccessibilityDescription(masked: Boolean): String =
+    if (masked) "预估费用已隐藏，双击显示" else "预估费用已显示，双击隐藏"
+
+internal fun costMaskStateDescription(masked: Boolean): String =
+    if (masked) "已隐藏" else "已显示"
+
+internal fun costMaskActionLabel(masked: Boolean): String =
+    if (masked) "显示预估费用" else "隐藏预估费用"
+
+/**
+ * 读不到、非有限或为负的金额，以及读不到的变化率，一律写「不可得」，绝不画成 0
+ * （GLB-01、T10.154 §2.8；桌面 `COST_UNAVAILABLE`）。
+ */
+internal const val VALUE_UNAVAILABLE = "不可得"
+
+/** 费用不可得时读屏念全称（T10.154 §4.1 末行）。 */
+internal const val COST_UNAVAILABLE_SPOKEN = "预估费用不可得"
+
+/** 差值与变化率的负号统一用 U+2212，与桌面 `formatSignedUsd`、`formatChangePercent` 相同。 */
+internal const val MINUS_SIGN = "−"
+
+enum class CurrencyUnit(
+    val symbol: String,
+    val code: String,
+    val label: String
+) {
+    USD("$", "USD", "美元"),
+    CNY("¥", "CNY", "人民币");
+
+    /**
+     * 美元金额换算到本币种。美元金额非有限、人民币汇率非有限或不为正、或乘积溢出时返回 null
+     * （不可得）；此前一律返回 0.0，未知就被画成了 ¥0.00（T10.154 A03）。负数照常换算，
+     * 由格式化那一层决定：单个金额为负是不可得，差值为负带 −。
+     */
+    fun convertFromUsd(
+        usdAmount: Double,
+        exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE
+    ): Double? {
+        if (!usdAmount.isFinite()) return null
+        val converted = when (this) {
+            USD -> usdAmount
+            CNY -> if (exchangeRate.isFinite() && exchangeRate > 0.0) usdAmount * exchangeRate else return null
+        }
+        return converted.takeIf { it.isFinite() }
+    }
+
+    /** 汇总精度的金额（§4.1 Android 行）；隐藏费用时只给掩码，读不到写「不可得」。 */
+    fun format(
+        usdAmount: Double?,
+        exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+        masked: Boolean = false
+    ): String = formatCostForDisplay(usdAmount, exchangeRate, masked, this)
+
+    fun formatCompact(
+        usdAmount: Double,
+        exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+        masked: Boolean = false
+    ): String {
+        if (masked) return "${symbol}***"
+        val converted = convertFromUsd(usdAmount, exchangeRate) ?: return VALUE_UNAVAILABLE
+        return formatCompactMonetaryAmount(converted, this)
+    }
+
+    companion object {
+        val DEFAULT: CurrencyUnit = CNY
+
+        fun fromStored(value: String?, fallback: CurrencyUnit = DEFAULT): CurrencyUnit =
+            entries.firstOrNull {
+                it.name.equals(value, ignoreCase = true) ||
+                it.code.equals(value, ignoreCase = true) ||
+                it.label.equals(value, ignoreCase = true)
+            } ?: fallback
+    }
+}
+
+internal fun formatCompactMonetaryAmount(value: Double, unit: CurrencyUnit): String {
+    if (!value.isFinite() || value <= 0.0) return "${unit.symbol}0"
+
+    val symbol = unit.symbol
+    return when (unit) {
+        CurrencyUnit.USD -> when {
+            value >= 1_000_000_000.0 -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.1f", value / 1_000_000_000.0))}B"
+            value >= 1_000_000.0 -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.1f", value / 1_000_000.0))}M"
+            value >= 1_000.0 -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.1f", value / 1_000.0))}K"
+            value >= 100.0 -> "${symbol}${String.format(Locale.US, "%.0f", value)}"
+            value >= 10.0 -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.1f", value))}"
+            else -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.2f", value))}"
+        }
+        CurrencyUnit.CNY -> when {
+            value >= 100_000_000.0 -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.1f", value / 100_000_000.0))}亿"
+            value >= 10_000.0 -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.1f", value / 10_000.0))}W"
+            value >= 1_000.0 -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.1f", value / 1_000.0))}K"
+            value >= 100.0 -> "${symbol}${String.format(Locale.US, "%.0f", value)}"
+            value >= 10.0 -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.1f", value))}"
+            else -> "${symbol}${trimTrailingZeros(String.format(Locale.US, "%.2f", value))}"
+        }
+    }
+}
+
+private fun trimTrailingZeros(formatted: String): String {
+    if (!formatted.contains('.')) return formatted
+    return formatted.trimEnd('0').trimEnd('.')
+}
+
+/** 金额精度（T10.154 §4.1）：汇总两位；明细单条记录不足 1 个币种单位时保留 4 位。 */
+internal enum class CostPrecision { Summary, Record }
+
+/** 可以当作已知费用展示的值：有限且不为负（桌面 `isKnownCost`）。 */
+internal fun isKnownCost(value: Double?): Boolean = value != null && value.isFinite() && value >= 0.0
+
+/**
+ * 应用、摆件、小组件与海报共用的**唯一**金额写法（T10.154 §4.1 Android 行，T10.207）：
+ * `¥` 或 `$`、千分位、两位小数、不带 ≈；0 < v < 0.01 写 `<¥0.01`；已知为 0（含 −0）写
+ * `¥0.00`；读不到、非有限或为负写「不可得」。明细单条记录（[CostPrecision.Record]）
+ * 不足 1 时保留 4 位，0 < v < 0.00005 写 `<¥0.0001`。
+ *
+ * [amount] 已经换算成 [currency]，阈值按显示币种判断。舍入与桌面 `Intl.NumberFormat` 相同：
+ * `String.format` 的 `%f` 在最短十进制串上四舍五入（1.005 写 1.01、999.995 写 1,000.00）。
+ */
+internal fun formatCurrencyAmount(
+    amount: Double?,
+    currency: CurrencyUnit,
+    precision: CostPrecision = CostPrecision.Summary
+): String {
+    if (!isKnownCost(amount)) return VALUE_UNAVAILABLE
+    val value = amount!!
+    val symbol = currency.symbol
+    if (value == 0.0) return "${symbol}0.00"
+    if (precision == CostPrecision.Record && value < 1.0) {
+        return if (value < 0.00005) "<${symbol}0.0001" else String.format(Locale.US, "%s%.4f", symbol, value)
+    }
+    if (value < 0.01) return "<${symbol}0.01"
+    return String.format(Locale.US, "%s%,.2f", symbol, value)
+}
+
+/**
+ * 金额差值（§4.1「差值」行）：带正负号、不带 ≈，负号 U+2212（`+¥3.20`、`−¥1.05`）；
+ * 0 < |v| < 0.01 写 `+<¥0.01` / `−<¥0.01`；0 写 `¥0.00`；读不到或非有限写「不可得」。
+ */
+internal fun formatSignedCurrencyAmount(amount: Double?, currency: CurrencyUnit): String {
+    if (amount == null || !amount.isFinite()) return VALUE_UNAVAILABLE
+    if (amount == 0.0) return "${currency.symbol}0.00"
+    return (if (amount > 0.0) "+" else MINUS_SIGN) + formatCurrencyAmount(kotlin.math.abs(amount), currency)
+}
+
+/** 美元金额 → 本币种文案；看板、趋势、来源、明细、摆件都经过这里（[formatCurrencyAmount]）。 */
+internal fun formatCostForDisplay(
+    value: Double?,
+    exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+    masked: Boolean = false,
+    currency: CurrencyUnit = CurrencyUnit.CNY,
+    precision: CostPrecision = CostPrecision.Summary
+): String {
+    if (masked) return "${currency.symbol}***.*"
+    return formatCurrencyAmount(value?.let { currency.convertFromUsd(it, exchangeRate) }, currency, precision)
+}
+
+/** Display-only projection: hidden costs never reach visible or accessibility strings. */
+internal data class DailyAmountLabel(val text: String, val accessibility: String)
+
+internal fun dailyAmountLabel(
+    amountUsd: Double?,
+    masked: Boolean,
+    currency: CurrencyUnit = CurrencyUnit.CNY,
+    exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE
+): DailyAmountLabel {
+    if (masked) return DailyAmountLabel("${currency.symbol}***.*", "预估费用已隐藏")
+    val unavailable = DailyAmountLabel(VALUE_UNAVAILABLE, COST_UNAVAILABLE_SPOKEN)
+    // 单日费用的 0 按不可得处理：旧 RPC 用 0 表示「没有算」，这是数据口径（T10.118b），不是格式。
+    if (amountUsd == null || !amountUsd.isFinite() || amountUsd <= 0.0) return unavailable
+    val amount = currency.convertFromUsd(amountUsd, exchangeRate)?.takeIf { it > 0.0 } ?: return unavailable
+    val unit = if (currency == CurrencyUnit.CNY) "元" else "美元"
+    val text = formatCurrencyAmount(amount, currency)
+    if (amount < 0.01) return DailyAmountLabel(text, "预估费用不足0.01$unit")
+    return DailyAmountLabel(text, "预估费用${text.removePrefix(currency.symbol)}$unit")
+}
+
+internal data class RecentDailyActivityRow(
+    val date: String,
+    val effectiveTokens: Long,
+    val tokenLabel: String,
+    val amount: DailyAmountLabel,
+    val fraction: Float
+)
+
+/** Reuse the current response and calendar coverage; never infer costs from history or totals. */
+internal fun recentDailyActivityRows(
+    stats: StatsData,
+    query: DashboardQuery,
+    masked: Boolean,
+    currency: CurrencyUnit = CurrencyUnit.CNY,
+    exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE
+): List<RecentDailyActivityRow> {
+    val axis = buildInsightCalendarAxis(stats, query)
+    if (!axis.isTrusted) return emptyList()
+    val active = axis.cells.asSequence().filter { it.selectable && it.inQueryRange && it.tokens > 0L }
+        .sortedByDescending { it.date }.take(10).toList()
+    val maximum = active.maxOfOrNull { it.tokens } ?: 0L
+    val echo = stats.meta?.query
+    val matchesQuery = !stats.legacyRpc && stats.meta?.entity == null && echo != null && runCatching {
+        DashboardQueryContract.canonical(echo) ==
+            DashboardQueryContract.canonical(query, requireNotNull(axis.timezone))
+    }.getOrDefault(false)
+    val costs = stats.dailyCosts?.takeIf {
+        matchesQuery && it.coverage.state == DailyCostsCoverageState.Complete &&
+            it.coverage.timezone == axis.timezone
+    }
+    return active.map { cell ->
+        val date = cell.date.toString()
+        val day = costs?.let { bundle ->
+            bundle.days.singleOrNull { it.date == date }?.takeIf {
+                date <= bundle.coverage.end && (bundle.coverage.start == null || date >= bundle.coverage.start)
+            }
+        }
+        val amount = day?.takeIf {
+            it.status == DailyCostStatus.RecordedEstimate && it.reason == null
+        }?.amountUsd
+        RecentDailyActivityRow(date, cell.tokens, formatInteger(cell.tokens),
+            dailyAmountLabel(amount, masked, currency, exchangeRate),
+            normalizedDataBarFraction(cell.tokens, maximum))
+    }
+}
+
+/**
+ * Details are a contract-level concept, but raw values such as `hour` and `request` are not
+ * user-facing copy. Keep the label aligned with the desktop dashboard and make unknown future
+ * values safe instead of leaking protocol text into the Chinese UI.
+ */
+internal fun detailGranularityLabel(granularity: String, items: List<LogHistoryItem>): String = when {
+    granularity.equals("hour", ignoreCase = true) -> "云端小时聚合"
+    items.any { it.requests > 1 } -> "日志聚合"
+    granularity.equals("request", ignoreCase = true) -> "逐次请求"
+    else -> "聚合明细"
+}
+
+/** Protocol entity kinds are stable transport values, not copy for the Chinese UI. */
+internal fun entityKindLabel(kind: String): String = when (kind.lowercase(Locale.ROOT)) {
+    "tool" -> "工具"
+    "model" -> "模型"
+    else -> "来源"
+}
+
+private val US_INTEGER_FORMAT: ThreadLocal<NumberFormat> = ThreadLocal.withInitial {
+    NumberFormat.getIntegerInstance(Locale.US)
+}
+
+/** Formats an integer value with US grouping separators (e.g. 2,206) in a thread-safe manner without per-call allocations. */
+internal fun formatInteger(value: Long): String =
+    checkNotNull(US_INTEGER_FORMAT.get()).format(value)
+
+private class TokenUnit(base: Long, val suffix: String, val digits: Int) {
+    val base: java.math.BigDecimal = java.math.BigDecimal.valueOf(base)
+}
+
+/** DESIGN §4.4 与桌面 `formatTokens`：K 一位、M 与 B 两位（A-Q1）。 */
+private val APP_TOKEN_UNITS =
+    listOf(TokenUnit(1_000L, "K", 1), TokenUnit(1_000_000L, "M", 2), TokenUnit(1_000_000_000L, "B", 2))
+
+/** 小组件 M、B 也只留一位（REQ-WIDGET-03），进位规则与应用相同。 */
+private val WIDGET_TOKEN_UNITS =
+    listOf(TokenUnit(1_000L, "K", 1), TokenUnit(1_000_000L, "M", 1), TokenUnit(1_000_000_000L, "B", 1))
+
+/** JS `Number.prototype.toFixed`：对二进制精确值舍入，恰好居中取较大者（输入非负）。 */
+private fun toFixedHalfUp(value: Double, digits: Int): String =
+    java.math.BigDecimal(value).setScale(digits, java.math.RoundingMode.HALF_UP).toPlainString()
+
+/**
+ * Token 量级缩写的唯一实现（T10.207），应用、摆件、海报与小组件共用，与桌面
+ * `src/utils/format.ts` 的 `formatTokens` 和托盘 `widget_window::format_tokens` 逐字相同
+ * （`fixtures/token-format-v1/cases.json`，`FormatLayerBoundaryTest` 直接读这份文件）：
+ * 绝对值不足 1,000 写千分位整数；按绝对值选单位，先按该单位的小数位舍入，舍入后达到 1000
+ * 就进位到下一单位（999,999 写 `1.00M`，不再是旧版的 `1000K`）；B 是最高单位；负数前加 `-`。
+ * 小数位按显示值（十进制）四舍五入、半数远离 0，与桌面同规则（T10.204）：用 `BigDecimal`
+ * 对整数精确相除，1,150 写 `1.2K`、1,005,000 写 `1.01M`，不受 1.15 的二进制值 1.1499… 影响。
+ * [widget] 为 true 时 M、B 也只留一位小数（REQ-WIDGET-03）。
+ */
+internal fun formatTokenMagnitude(value: Long, widget: Boolean = false): String {
+    val magnitude = java.math.BigDecimal.valueOf(value).abs()
+    val units = if (widget) WIDGET_TOKEN_UNITS else APP_TOKEN_UNITS
+    var unit = units.indexOfLast { magnitude >= it.base }
+    if (unit < 0) return formatInteger(value)
+    var text = roundTokenUnit(magnitude, units[unit])
+    if (text.toDouble() >= 1_000.0 && unit < units.lastIndex) {
+        unit += 1
+        text = roundTokenUnit(magnitude, units[unit])
+    }
+    return "${if (value < 0L) "-" else ""}$text${units[unit].suffix}"
+}
+
+/** `magnitude ÷ unit.base` 保留 `unit.digits` 位，十进制半数远离 0（输入非负，HALF_UP 即远离 0）。 */
+private fun roundTokenUnit(magnitude: java.math.BigDecimal, unit: TokenUnit): String =
+    magnitude.divide(unit.base, unit.digits, java.math.RoundingMode.HALF_UP).toPlainString()
+
+/** 应用与海报的 Token 写法（A-Q1）：见 [formatTokenMagnitude]。 */
+internal fun v2FormatTokens(value: Long): String = formatTokenMagnitude(value)
+
+internal fun v2FormatNumber(value: Long): String = formatInteger(value)
+
+/**
+ * Token 差值：正数 `+`、负数 `−`（U+2212）加缩写，与桌面 `describeMetricChange` 的
+ * `signed(absolute, formatTokens)` 相同；0 不带符号。
+ */
+internal fun formatSignedTokens(value: Long): String = when {
+    value > 0L -> "+${formatTokenMagnitude(value)}"
+    value < 0L -> "$MINUS_SIGN${formatTokenMagnitude(value).removePrefix("-")}"
+    else -> formatTokenMagnitude(0L)
+}
+
+/** 整数差值（记录数等）：`+348`、`−12`，千分位；0 不带符号。 */
+internal fun formatSignedInteger(value: Long): String = when {
+    value > 0L -> "+${formatInteger(value)}"
+    value < 0L -> "$MINUS_SIGN${formatInteger(value).removePrefix("-")}"
+    else -> formatInteger(0L)
+}
+
+/**
+ * 变化率的唯一写法（root 决定 R-11，与桌面 `MetricsGrid.formatChangePercent` 同式）：
+ * |x| ≥ 10 取整（`Math.round`），否则一位小数（`toFixed(1)`）；正数带 `+`，负数带 `−`
+ * （U+2212）；舍入后为 0 的写 `0.0%`，不带符号（不把 0.04% 说成「上涨」）；非有限写「不可得」。
+ * 与桌面一样，9.96 写 `+10.0%`（先按原值判断 ≥ 10，再舍入）。
+ */
+internal fun formatChangePercent(percent: Double): String {
+    if (!percent.isFinite()) return VALUE_UNAVAILABLE
+    val magnitude = kotlin.math.abs(percent)
+    val text = if (magnitude >= 10.0) Math.round(magnitude).toString() else toFixedHalfUp(magnitude, 1)
+    if (text.toDouble() == 0.0) return "0.0%"
+    return "${if (percent > 0.0) "+" else MINUS_SIGN}$text%"
+}
+
+/** 小组件的变化率一律取整（R-11 允许），符号规则同 [formatChangePercent]；舍入后为 0 写 `0%`。 */
+internal fun formatWidgetChangePercent(percent: Double): String {
+    if (!percent.isFinite()) return VALUE_UNAVAILABLE
+    val rounded = Math.round(kotlin.math.abs(percent))
+    if (rounded == 0L) return "0%"
+    return "${if (percent > 0.0) "+" else MINUS_SIGN}$rounded%"
+}
+
+/** 占比（构成占比、费用占比、缓存复用率等）：四舍五入到整数百分比，与桌面 `Math.round` 同式。 */
+internal fun formatSharePercent(percent: Double): String =
+    if (!percent.isFinite()) VALUE_UNAVAILABLE else "${Math.round(percent)}%"
+
+/**
+ * 明细行的记录数（T10.156 IA v2：记录数是账本行数，云端一行是一小时的聚合，不是一次请求）。
+ * 旧行为 0 表示来源没给，不显示。
+ */
+internal fun detailRequestCountLabel(requests: Long): String? =
+    requests.takeIf { it > 0 }?.let { "${formatInteger(it)} 条记录" }
+
+/**
+ * Loading copy is kept in one place so the visual spinner and the accessibility tree announce
+ * the same state. A retained snapshot is not an empty loading screen: it is a refresh over a
+ * still-trustworthy frame and must be described as such.
+ */
+internal fun dashboardLoadingAccessibilityDescription(showingCachedData: Boolean): String =
+    if (showingCachedData) {
+        "正在刷新看板，当前仍显示上一次可验证快照"
+    } else {
+        "正在加载看板"
+    }
+
+/** Large text needs one extra line for freshness/error status before compact actions begin. */
+internal fun dashboardStatusMaxLines(fontScale: Float): Int =
+    if (fontScale >= 1.5f) 2 else 1
+
+/**
+ * Entity and settings titles are user/source supplied strings. Keep them bounded at normal size,
+ * while allowing one additional line at large text so the title remains readable without pushing
+ * the fixed top-bar actions off the usable row.
+ */
+internal fun dashboardTitleMaxLines(fontScale: Float): Int =
+    if (fontScale >= 1.5f) 2 else 1
+
+/**
+ * Top-bar titles can be visually shortened at large text, but source/model identities must remain
+ * available as one complete accessibility value instead of exposing the rendered ellipsis.
+ */
+internal fun dashboardTitleAccessibilityDescription(title: String): String = title.trim()
