@@ -4603,11 +4603,9 @@ test('quota backend reason codes have localized user-facing copy', () => {
 
 test('Claude enhanced quota prefers the bounded in-process PTY and keeps CodexBar as fallback', () => {
   // 这条契约横跨协调器（命令入口、缓存失效）与 Claude 族模块（PTY 探测、兜底 CLI）。
-  // ADR-ARCH-041 把后者拆成 quota/claude.rs，因此这里两份源码拼起来读。
-  const backend = [
-    readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'mod.rs')),
-    readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'claude.rs')),
-  ].join('\n');
+  // ADR-ARCH-041/098 把后者继续拆成 quota/claude.rs 与 quota/claude_cli.rs，所以这里读整个
+  // quota 目录而不是一份清单。
+  const backend = readQuotaBackendSources();
   const settings = readQuotaSectionWithCopy();
   assert.match(backend, /capture_claude_cli_usage/);
   assert.match(backend, /native_pty_system/);
@@ -6047,6 +6045,22 @@ const ANDROID_MOBILE_DIR = path.join(process.cwd(), 'apps', 'android', 'app', 's
  * ADR-ARCH-075 把这四类拆成四个文件。契约测试关心的是「这套规则还在、只写一次」，
  * 不关心它住在哪个文件——所以这里把四份拼起来读，避免下次再拆时假失败。
  */
+/**
+ * 读 `src-tauri/src/quota/` 下的全部 Rust 源（含子目录）。
+ *
+ * 为什么不写死文件清单：这个目录一直在按语义拆分（`claude.rs` → `claude_cli.rs`，
+ * ADR-ARCH-041/098），清单写死一次就多一次假失败——而假失败会让人去改断言，不是改代码。
+ */
+function readQuotaBackendSources() {
+  const root = path.join(process.cwd(), 'src-tauri', 'src', 'quota');
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const target = path.join(dir, entry.name);
+    if (entry.isDirectory()) return walk(target);
+    return entry.name.endsWith('.rs') ? [readSource(target)] : [];
+  });
+  return walk(root).join('\n');
+}
+
 function readAndroidLogicSources() {
   // 读 `Ledger*.kt` 全集而不是一份固定清单：这些文件会继续按语义拆分
   // （ADR-ARCH-075/077），清单写死一次就多一次假失败。
