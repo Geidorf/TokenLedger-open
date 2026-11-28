@@ -12,6 +12,7 @@ import {
   parseStatsDataContract,
   QueryContractError,
   queryEchoMatches,
+  sameCustomRange,
   statsQueryKey,
   validateCustomRange,
 } from './statsQuery';
@@ -317,5 +318,25 @@ describe('parseStatsDataContract 的 tools/models 逐条目 input/output 校验�
     const source = dailyFixture('complete-v2.json');
     source.models['gpt-5'] = null;
     expect(() => parseStatsDataContract(source)).toThrow(/models\.gpt-5 不是对象/);
+  });
+});
+
+describe('sameCustomRange：范围切换是否复用屏幕上那一帧（T10.200/T10.201）', () => {
+  const a = { start: '2026-10-01', end: '2026-10-07' };
+  const b = { start: '2026-10-01', end: '2026-10-08' };
+
+  it('两端都相同才算同一范围', () => {
+    expect(sameCustomRange(a, { ...a })).toBe(true);
+    expect(sameCustomRange(a, b)).toBe(false);
+    expect(sameCustomRange({ start: '2026-10-02', end: '2026-10-07' }, a)).toBe(false);
+  });
+
+  it('都没选范围时视为相同（自定义 → 预设 的切换不该保留旧帧）', () => {
+    expect(sameCustomRange(null, null)).toBe(true);
+  });
+
+  it('一边有一边没有时视为不同', () => {
+    expect(sameCustomRange(null, a)).toBe(false);
+    expect(sameCustomRange(a, null)).toBe(false);
   });
 });

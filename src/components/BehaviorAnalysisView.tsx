@@ -19,6 +19,7 @@ import {
 } from '../hooks/useBehaviorAnalysisSession';
 import { EChart } from './EChart';
 import { heldRangeNoticeCopy } from './DashboardTab';
+import { sameCustomRange } from '../utils/frontendContracts';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { InfoTip } from './InfoTip';
@@ -82,10 +83,6 @@ const PRESET_NAMES = localized<Exclude<RangeKey, 'custom'>>({ today: 'behavior.r
 function behaviorRangeName(range: RangeKey, preset: string): string {
   if (range !== 'custom') return PRESET_NAMES[range];
   return rangeOptions().find(([id]) => id === preset)?.[1] ?? t('behavior.customRange');
-}
-
-function sameCustomRange(left: CustomDateRange | null, right: CustomDateRange | null): boolean {
-  return left?.start === right?.start && left?.end === right?.end;
 }
 
 /**

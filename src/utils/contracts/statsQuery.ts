@@ -1,5 +1,6 @@
 import type {
   CacheSavings,
+  CustomDateRange,
   CacheSavingsPriceBasis,
   ComparisonDeltaMetric,
   ComparisonSeriesPoint,
@@ -157,6 +158,19 @@ const QUERY_RANGES = new Set(['today', 'week', 'month', 'year', 'all', 'custom']
 const ISO_DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** 与 Rust `MAX_CUSTOM_RANGE_DAYS` 一致：日桶轴最多 731 个，够复盘一整年并对比上一年。 */
 export const MAX_CUSTOM_RANGE_DAYS = 731;
+/**
+ * 两个自定义范围是否相同（含「都没选」）。
+ *
+ * 这段判等此前在 `useStats`、`DashboardTab`、`BehaviorAnalysisView` 各写一份。三份**目前**等价，
+ * 但 `null` 的处理写法不同（`!left || !right` 早退 vs `left?.start === right?.start`），
+ * 而它决定的是「范围切换时是否复用屏幕上那一帧」——一次手滑改成 `left?.start === right?.start ||
+ * !left` 就会让「从自定义切回预设」保留旧帧。判等归契约层，三处只 import。
+ */
+export function sameCustomRange(left: CustomDateRange | null, right: CustomDateRange | null): boolean {
+  if (!left || !right) return left === right;
+  return left.start === right.start && left.end === right.end;
+}
+
 export type CustomRangeErrorCode = 'missing' | 'format' | 'order' | 'future' | 'too-long';
 export type CustomRangeValidation = { ok: true } | { ok: false; code: CustomRangeErrorCode };
 const utf8Encoder = new TextEncoder();

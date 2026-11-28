@@ -27,7 +27,7 @@ import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaSyncStatus
 import { summaryEffectiveTokens, toolColorMap } from '../types';
 import { formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { deriveInsightTimeContext } from '../utils/insightRules';
-import { classifyCloudFailure, customRangeSpanDays, type CloudFailureKind } from '../utils/frontendContracts';
+import { classifyCloudFailure, customRangeSpanDays, sameCustomRange, type CloudFailureKind } from '../utils/frontendContracts';
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
 import { useTheme } from '../hooks/useTheme';
 import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, useDashboardDisplayPreferences } from '../hooks/useDashboardDisplayPreferences';
@@ -276,10 +276,6 @@ interface DashboardFrame {
   showTotalTokens: boolean;
 }
 
-function sameBounds(left: CustomDateRange | null, right: CustomDateRange | null) {
-  return left?.start === right?.start && left?.end === right?.end;
-}
-
 /** 顶栏范围控件上的写法（AppHeader 的 RANGE_OPTIONS 与自定义按钮文字）；frontend-contracts 逐项比对。 */
 const RANGE_CONTROL_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = {
   today: '今日',
@@ -428,7 +424,7 @@ export function DashboardTab({
     && shownFrame !== null
     && shownFrame.scope === scope
     && shownFrame.queryIdentity === queryIdentity
-    && (shownFrame.range !== rangeProp || !sameBounds(shownFrame.customRange, customRangeProp));
+    && (shownFrame.range !== rangeProp || !sameCustomRange(shownFrame.customRange, customRangeProp));
   const heldFrame = rangeSwitchPending ? shownFrame : null;
   // 与 useStats 同一套 project* 算法：同一份旧 stats 按当前 Token 口径重排，排行、分布与 KPI 口径一致。
   const reprojectedHeldFrame = useMemo<DashboardFrame | null>(() => {

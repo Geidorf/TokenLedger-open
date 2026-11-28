@@ -10,6 +10,7 @@ import {
   normalizeStatsQuery,
   parseStatsDataContract,
   queryEchoMatches,
+  sameCustomRange,
   sameStatsSnapshot,
   scopeMachineSelection,
   statsSnapshotKey,
@@ -68,11 +69,6 @@ export interface UseStatsProps {
 
 interface LoadStatsOptions {
   notifyOnError?: boolean;
-}
-
-function sameCustomRange(left: CustomDateRange | null, right: CustomDateRange | null): boolean {
-  if (!left || !right) return left === right;
-  return left.start === right.start && left.end === right.end;
 }
 
 export function useStats({
