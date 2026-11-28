@@ -415,6 +415,56 @@ export function findStateFileDrift(root, files = collectRustFiles(root), readFil
 }
 
 /**
+ * 开发脚本索引必须与 `scripts/` 目录一致。
+ *
+ * 仓库有 60+ 个 Node 脚本：判据、编排、发布、迁移、一次性手工工具混在一起。没有索引时，
+ * 「这个脚本还有用吗、谁在跑它」只能靠猜——而删错一个发布脚本的代价很高。
+ * 权威索引在 `docs/architecture/scripts.md`，判据双向比对目录与清单。
+ */
+export const SCRIPT_DOC_PATH = 'docs/architecture/scripts.md';
+export const SCRIPT_MARKER_START = '<!-- scripts:start -->';
+export const SCRIPT_MARKER_END = '<!-- scripts:end -->';
+
+export function collectScriptNames(root = ROOT, readdir = fs.readdirSync) {
+  let entries;
+  try {
+    entries = readdir(path.join(root, 'scripts'));
+  } catch {
+    return [];
+  }
+  return entries.filter((name) => name.endsWith('.mjs') && !name.startsWith('.')).sort();
+}
+
+export function documentedScriptNames(docText) {
+  const start = docText.indexOf(SCRIPT_MARKER_START);
+  const end = docText.indexOf(SCRIPT_MARKER_END);
+  if (start < 0 || end < start) return null;
+  const block = docText.slice(start + SCRIPT_MARKER_START.length, end);
+  return new Set([...block.matchAll(/`([^`]+)`/g)].map((match) => match[1]));
+}
+
+export function findScriptDrift(root, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const onDisk = collectScriptNames(root);
+  if (onDisk.length === 0) return [];
+  const documented = documentedScriptNames(readFile(path.join(root, SCRIPT_DOC_PATH)));
+  if (documented === null) {
+    return [{ kind: 'scripts-doc-missing', signature: SCRIPT_DOC_PATH, detail: `索引缺少 ${SCRIPT_MARKER_START} / ${SCRIPT_MARKER_END} 标记` }];
+  }
+  const drift = [];
+  for (const name of onDisk) {
+    if (!documented.has(name)) {
+      drift.push({ kind: 'script-undocumented', signature: name, detail: `scripts/${name} 不在 ${SCRIPT_DOC_PATH} 的索引里` });
+    }
+  }
+  for (const name of [...documented].sort()) {
+    if (!onDisk.includes(name)) {
+      drift.push({ kind: 'script-stale', signature: name, detail: `索引里的 ${name} 在 scripts/ 下不存在，请删除该条目` });
+    }
+  }
+  return drift;
+}
+
+/**
  * 汇总一次评估：违规 + 豁免使用情况。豁免项失效（问题已消失）也要报出来。
  */
 export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exemptions = KNOWN_EXEMPTIONS) {
@@ -426,6 +476,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const unanchoredSlices = findUnanchoredSlices(root, collectTestFiles(root));
   const environmentDrift = findEnvironmentDrift(root);
   const stateFileDrift = findStateFileDrift(root);
+  const scriptDrift = findScriptDrift(root);
   const all = [
     ...layerViolations.map((violation) => ({
       kind: 'layer',
@@ -454,6 +505,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     })),
     ...environmentDrift,
     ...stateFileDrift,
+    ...scriptDrift,
     ...unanchoredSlices.map((offender) => ({
       kind: 'unanchored-slice',
       signature: `${offender.from}:${offender.line}`,
@@ -490,7 +542,7 @@ if (isMainModule) {
     console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
   } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
     const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
-    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量与持久化文件清单与代码一致。`);
+    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件与脚本索引与代码一致。`);
   } else {
     console.error('架构分层门禁失败：');
     console.error(formatReport(result));

@@ -147,7 +147,7 @@
 
 | 防线 | 命令 | 拦什么 |
 |---|---|---|
-| 架构分层 | `npm run check:architecture` | 跨层反向依赖、原型泄漏、mock 泄漏、依赖环、未锚定切片、环境变量与持久化文件清单漂移 |
+| 架构分层 | `npm run check:architecture` | 跨层反向依赖、原型泄漏、mock 泄漏、依赖环、未锚定切片、环境变量/持久化文件/脚本索引清单漂移 |
 | 前端契约 | `npm run test:frontend` | 源码级结构断言（同一校验路径、禁用旧布局等）；含 `AppSettings` 在 Rust 与 TS 两侧的字段一致性 |
 | 文档门禁 | `npm run check:docs` | 状态枚举、DoD、台账双向一致 |
 | 必跑门禁推导 | `npm run check:gates` | 改了什么就必须跑什么 |
@@ -156,7 +156,7 @@
 | 包体预算 | `node scripts/check-bundle-budget.mjs` | 图表与聚合 chunk 体积 |
 | 提交语言 | `npm run check:commits` | 中文提交主题 |
 
-## 门禁判据（`scripts/check-architecture.mjs`，共 8 条）
+## 门禁判据（`scripts/check-architecture.mjs`，共 9 条）
 
 | 判据 | 拦什么 |
 |---|---|
@@ -168,3 +168,4 @@
 | `unanchored-slice` | 测试里 `x.slice(x.indexOf(...))` 定位（锚点缺失会被吞成空串或整份文件） |
 | `undocumented-env` | 环境变量读取点与 `docs/architecture/environment.md` 清单不一致（双向：漏登记与过期都报） |
 | `undocumented-state` | 持久化文件与 `docs/architecture/state-files.md` 清单不一致（双向：漏登记与过期都报） |
+| `undocumented-script` | `scripts/` 目录与 `docs/architecture/scripts.md` 索引不一致（双向） |

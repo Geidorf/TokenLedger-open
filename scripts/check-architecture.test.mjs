@@ -18,10 +18,13 @@ import {
   collectEnvironmentNames,
   collectRustFiles,
   collectTestFiles,
+  collectScriptNames,
   collectStateFileNames,
   documentedEnvironmentNames,
+  documentedScriptNames,
   documentedStateFileNames,
   findEnvironmentDrift,
+  findScriptDrift,
   findStateFileDrift,
   findUnanchoredSlices,
   evaluateArchitecture,
@@ -295,4 +298,34 @@ test('持久化文件清单缺少标记直接报错', () => {
 
 test('真实仓库的持久化文件清单与代码一致', () => {
   assert.deepEqual(findStateFileDrift(process.cwd()), []);
+});
+
+test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚本都要报', () => {
+  const root = fixture({});
+  const scriptsDir = path.join(root, 'scripts');
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  fs.writeFileSync(path.join(scriptsDir, 'check-a.mjs'), 'export const a = 1;\n');
+  fs.writeFileSync(path.join(scriptsDir, 'helper-b.mjs'), 'export const b = 1;\n');
+  fs.writeFileSync(path.join(scriptsDir, '.temp.mjs'), '// 临时文件不该进索引\n');
+  const docPath = path.join(root, 'docs', 'architecture', 'scripts.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, [
+    '# 脚本索引',
+    '<!-- scripts:start -->',
+    '- `check-a.mjs`',
+    '- `gone.mjs`',
+    '<!-- scripts:end -->',
+    '',
+  ].join('\n'));
+
+  assert.deepEqual(collectScriptNames(root), ['check-a.mjs', 'helper-b.mjs']);
+  assert.deepEqual([...documentedScriptNames(fs.readFileSync(docPath, 'utf8'))].sort(), ['check-a.mjs', 'gone.mjs']);
+  assert.deepEqual(findScriptDrift(root).map((entry) => `${entry.kind}:${entry.signature}`).sort(), [
+    'script-stale:gone.mjs',
+    'script-undocumented:helper-b.mjs',
+  ]);
+});
+
+test('真实仓库的脚本索引与目录一致', () => {
+  assert.deepEqual(findScriptDrift(process.cwd()), []);
 });

@@ -1,0 +1,148 @@
+# 开发脚本索引
+
+`scripts/` 下有 62 个 Node 脚本。**本文件是唯一索引**：每个脚本做什么、由谁触发。
+新增或删除脚本必须同步改这里——`npm run check:architecture` 的第 9 条判据会比对目录与本表，
+漏改即失败。
+
+## 约定
+
+- **门禁类**脚本一律返回非零退出码表示失败，由 `npm run check` 或 CI 调用；不要写成"打印异常但返回 0"。
+- **编排类**脚本（`run-*`）只负责子进程与超时，不实现判据本身。
+- **手工类**脚本在文件头写 `用法：` 一行；它们不进任何门禁。
+- 判据脚本必须有配套的 `.test.mjs`，且接进 `npm run check`——否则判据失效时没人知道。
+
+## 清单
+
+| 脚本 | 作用 | 触发 |
+|---|---|---|
+| `android-perf-probe.mjs` | 在已开机的模拟器（或真机）上量 Android 性能：冷启动首帧、明细列表滚动掉帧、路由动画帧率。 | CI 工作流、被 android-perf-probe.test.mjs 引用 |
+| `android-perf-probe.test.mjs` | android-perf-probe 的解析与统计判据测试 | `npm run test:android-perf-probe`、CI 工作流 |
+| `archive-tasks.mjs` | docs/TASKS.md 归档器（T10.211）。 | 手工执行 |
+| `archive-tasks.test.mjs` | `archive-tasks.mjs` 的判据测试 | `npm run test:release-security` |
+| `branch-audit.mjs` | 无头分支只读审计器（runbook：docs/runbooks/branch-hygiene.md） | `npm run branch:audit`、被 branch-audit.test.mjs 引用 |
+| `branch-audit.test.mjs` | `branch-audit.mjs` 的判据测试 | 手工执行 |
+| `build-guide-site.mjs` | 把 docs/guide/ 整理成 GitHub Pages 用的 Jekyll 源目录（只发布用户手册，不发布 docs/ 其余内容）。 | CI 工作流、被 build-guide-site.test.mjs 引用 |
+| `build-guide-site.test.mjs` | build-guide-site 的链接重写判据测试 | CI 工作流 |
+| `bundle-budget.mjs` | 包体预算的判据库（分组上限、余量计算）；CLI 包装是 check-bundle-budget.mjs | CI 工作流、被 check-bundle-budget.mjs、tests/frontend-contracts.test.mjs 引用 |
+| `check-android-kotlin.mjs` | 本机 Gradle 跑不了任何真实 task（Windows 上的 AF_UNIX/NIO 全局故障，见 | `npm run android:check:offline` |
+| `check-architecture.mjs` | 架构判据（8 条）：分层方向、原型/mock 泄漏、依赖环、未锚定切片、环境变量与持久化文件清单漂移 | `npm run check:architecture`、被 check-architecture.test.mjs 引用 |
+| `check-architecture.test.mjs` | `check-architecture.mjs` 的判据测试 | `npm run test:architecture` |
+| `check-bundle-budget.mjs` | 图表与聚合 chunk 的体积预算（余量低于 5% 时告警） | CI 工作流 |
+| `check-commit-message.mjs` | 单条提交信息的中文主题检查（run-checks 前的自检） | `npm run check:commits`、CI 工作流、被 tests/frontend-contracts.test.mjs 引用 |
+| `check-docs.mjs` | 协作文档门禁：状态枚举、DoD、台账双向一致 | `npm run check:docs`、CI 工作流、被 archive-tasks.mjs、branch-audit.mjs、check-docs.test.mjs、tests/frontend-contracts.test.mjs 引用 |
+| `check-docs.test.mjs` | `check-docs.mjs` 的判据测试 | `npm run test:release-security` |
+| `check-macos-window-launch.mjs` | macOS 窗口启动契约检查（CI 的 macOS job） | `npm run check:native:macos`、`npm run check:native:macos:single-instance`、`npm run check:native:macos:reopen`、被 check-macos-window-launch.test.mjs 引用 |
+| `check-macos-window-launch.test.mjs` | `check-macos-window-launch.mjs` 的判据测试 | `npm run test:native:contract` |
+| `check-path-length.mjs` | 跟踪路径长度门禁。 | `npm run check:paths`、被 check-path-length.test.mjs 引用 |
+| `check-path-length.test.mjs` | check-paths 的路径长度判据测试 | `npm run test:paths` |
+| `check-public-rc-readiness.mjs` | 公开发布前的就绪检查（版本、安装包与说明） | `npm run release:preflight` |
+| `check-required-gates.mjs` | 按改动范围推导必须跑哪些门禁 | `npm run check:gates`、被 check-required-gates.test.mjs 引用 |
+| `check-required-gates.test.mjs` | `check-required-gates.mjs` 的判据测试 | `npm run test:release-security` |
+| `check-run-health.mjs` | run 健康探针：把「这条 run 是不是已经不再产出」从人工发现变成可执行判定。 | 被 check-run-health.test.mjs 引用 |
+| `check-run-health.test.mjs` | `check-run-health.mjs` 的判据测试 | `npm run test:run-health` |
+| `check-sensitive-terms.mjs` | 竞品与敏感词扫描（提交、文档与产物） | CI 工作流、被 check-sensitive-terms.test.mjs 引用 |
+| `check-sensitive-terms.test.mjs` | `check-sensitive-terms.mjs` 的判据测试 | CI 工作流 |
+| `check-version.mjs` | 跨端版本一致性检查（`npm run version:check`） | `npm run version:check` |
+| `check-widget-preview-assets.mjs` | Android 挂件预览资源与配置的一致性检查 | `npm run check:android:widget-previews` |
+| `codex-config-rpc-smoke.mjs` | 对真实 codex 可执行文件做一次 JSON-RPC 冒烟（手工，需绝对路径） | 手工执行 |
+| `extract-apk-dex.mjs` | 从 APK 提取 dex，用于核对编译进包的实际配置（手工） | 手工执行 |
+| `find-private-android-release-run.mjs` | 在 CI 运行记录里找回私有 Android 发布产物的来源 | CI 工作流、被 find-private-android-release-run.test.mjs 引用 |
+| `find-private-android-release-run.test.mjs` | find-private-android-release-run 的选择判据测试 | `npm run test:release-security` |
+| `generate-app-icons.mjs` | 品牌图标生成（唯一 SVG 源 → 各平台产物） | `npm run icons:generate`、`npm run icons:check`、被 generate-app-icons.test.mjs 引用 |
+| `generate-app-icons.test.mjs` | 图标生成器的确定性判据测试 | `npm run test:icons` |
+| `increment-version.mjs` | 显式发布升版（含跨端版本一致性） | `npm run release:bump` |
+| `increment-version.test.mjs` | `increment-version.mjs` 的判据测试 | `npm run test:version-bump` |
+| `list-apk-entries.mjs` | 列出 APK 条目与体积分组，核对产物完整性（手工） | 手工执行 |
+| `m10-public-rc-exit.mjs` | M10 公开发布里程碑的退出判据汇总 | 被 check-public-rc-readiness.mjs、m10-public-rc-exit.test.mjs 引用 |
+| `m10-public-rc-exit.test.mjs` | `m10-public-rc-exit.mjs` 的判据测试 | `npm run test:release-security` |
+| `production-migration-evidence.mjs` | 收集生产迁移证据（哈希与来源提交），供发布记录引用 | `npm run release:production-migration-evidence`、被 production-migration-evidence.test.mjs 引用 |
+| `production-migration-evidence.test.mjs` | 生产迁移证据收集的判据测试 | `npm run test:release-security` |
+| `release-lineage.mjs` | 发布物的血缘：来源提交、构建环境与哈希记录 | CI 工作流、被 release-lineage.test.mjs、release-manifest.mjs 引用 |
+| `release-lineage.test.mjs` | release-lineage 的血缘判据测试 | `npm run test:release-security` |
+| `release-manifest.mjs` | 发布清单的生成与校验 | `npm run release:manifest`、CI 工作流、被 release-manifest.test.mjs 引用 |
+| `release-manifest.test.mjs` | `release-manifest.mjs` 的判据测试 | `npm run test:release-manifest` |
+| `run-android-gradle.mjs` | Android Gradle 门禁的统一入口（固定 JDK/SDK 环境） | `npm run android:build:debug`、`npm run android:gradle`、`npm run android:screenshot`、`npm run android:screenshot:update`、`npm run android:lint`、`npm run android:apk`、`npm run android:test`、`npm run android:verify`、CI 工作流 |
+| `run-build-all-local.mjs` | 本机全量构建（`npm run build:all:local`），不发布 | `npm run build:local`、被 tests/frontend-contracts.test.mjs 引用 |
+| `run-checks.mjs` | 全量门禁编排（`npm run check`） | `npm run check`、被 run-checks.test.mjs 引用 |
+| `run-checks.test.mjs` | run-checks 的 SQL 容器选择判据测试 | 手工执行 |
+| `run-frontend-tests.mjs` | 前端契约测试打包与执行 | `npm run test:frontend` |
+| `run-release-checks.mjs` | 发布门禁编排 | `npm run check:release` |
+| `run-scan-scale-gate.mjs` | 扫描规模门禁（大账本下的耗时与内存） | 手工执行 |
+| `run-supabase-release-gate.mjs` | 发布前 Supabase 迁移与 RLS 门禁 | `npm run supabase:verify:release` |
+| `run-supabase-release-gate.test.mjs` | `run-supabase-release-gate.mjs` 的判据测试 | `npm run test:release-security` |
+| `supabase-client-key.mjs` | 从 Supabase 配置解出客户端可用的 anon key（只解码，不外发） | 被 check-public-rc-readiness.mjs、supabase-client-key.test.mjs 引用 |
+| `supabase-client-key.test.mjs` | Supabase 客户端密钥解码的判据测试 | `npm run test:release-security` |
+| `tracked-files.mjs` | 已跟踪文件快照与指纹（供「门禁未改动仓库」校验） | 被 run-checks.mjs、run-release-checks.mjs、tracked-files.test.mjs 引用 |
+| `tracked-files.test.mjs` | `tracked-files.mjs` 的判据测试 | `npm run test:tracked-files` |
+| `verify-android-upgrade-artifacts.mjs` | Android 升级产物（签名、R8、版本）校验 | `npm run android:verify-upgrade-artifacts`、CI 工作流、被 verify-android-upgrade-artifacts.test.mjs 引用 |
+| `verify-android-upgrade-artifacts.test.mjs` | Android 升级产物校验的判据测试 | `npm run test:release-security` |
+| `verify-release-artifact-clean.mjs` | 扫描构建产物，确认不含发布前禁止外泄的字符串。 | CI 工作流 |
+
+## 机器校验的清单
+
+下面这段是判据读取的权威集合。格式固定为反引号包裹的文件名，**不要改格式**，只增删条目。
+
+<!-- scripts:start -->
+- `android-perf-probe.mjs`
+- `android-perf-probe.test.mjs`
+- `archive-tasks.mjs`
+- `archive-tasks.test.mjs`
+- `branch-audit.mjs`
+- `branch-audit.test.mjs`
+- `build-guide-site.mjs`
+- `build-guide-site.test.mjs`
+- `bundle-budget.mjs`
+- `check-android-kotlin.mjs`
+- `check-architecture.mjs`
+- `check-architecture.test.mjs`
+- `check-bundle-budget.mjs`
+- `check-commit-message.mjs`
+- `check-docs.mjs`
+- `check-docs.test.mjs`
+- `check-macos-window-launch.mjs`
+- `check-macos-window-launch.test.mjs`
+- `check-path-length.mjs`
+- `check-path-length.test.mjs`
+- `check-public-rc-readiness.mjs`
+- `check-required-gates.mjs`
+- `check-required-gates.test.mjs`
+- `check-run-health.mjs`
+- `check-run-health.test.mjs`
+- `check-sensitive-terms.mjs`
+- `check-sensitive-terms.test.mjs`
+- `check-version.mjs`
+- `check-widget-preview-assets.mjs`
+- `codex-config-rpc-smoke.mjs`
+- `extract-apk-dex.mjs`
+- `find-private-android-release-run.mjs`
+- `find-private-android-release-run.test.mjs`
+- `generate-app-icons.mjs`
+- `generate-app-icons.test.mjs`
+- `increment-version.mjs`
+- `increment-version.test.mjs`
+- `list-apk-entries.mjs`
+- `m10-public-rc-exit.mjs`
+- `m10-public-rc-exit.test.mjs`
+- `production-migration-evidence.mjs`
+- `production-migration-evidence.test.mjs`
+- `release-lineage.mjs`
+- `release-lineage.test.mjs`
+- `release-manifest.mjs`
+- `release-manifest.test.mjs`
+- `run-android-gradle.mjs`
+- `run-build-all-local.mjs`
+- `run-checks.mjs`
+- `run-checks.test.mjs`
+- `run-frontend-tests.mjs`
+- `run-release-checks.mjs`
+- `run-scan-scale-gate.mjs`
+- `run-supabase-release-gate.mjs`
+- `run-supabase-release-gate.test.mjs`
+- `supabase-client-key.mjs`
+- `supabase-client-key.test.mjs`
+- `tracked-files.mjs`
+- `tracked-files.test.mjs`
+- `verify-android-upgrade-artifacts.mjs`
+- `verify-android-upgrade-artifacts.test.mjs`
+- `verify-release-artifact-clean.mjs`
+<!-- scripts:end -->
