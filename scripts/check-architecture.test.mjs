@@ -15,7 +15,11 @@ import test from 'node:test';
 import {
   buildGraph,
   collectSourceFiles,
+  collectEnvironmentNames,
+  collectRustFiles,
   collectTestFiles,
+  documentedEnvironmentNames,
+  findEnvironmentDrift,
   findUnanchoredSlices,
   evaluateArchitecture,
   findCycles,
@@ -184,4 +188,57 @@ test('测试里的「先 indexOf 再 slice」定位一律报出，并按行定�
 
 test('真实仓库的测试定位不再出现未锚定切片', () => {
   assert.deepEqual(findUnanchoredSlices(process.cwd(), collectTestFiles(process.cwd())), []);
+});
+
+test('环境变量判据双向比对：漏登记与过期条目都要报', () => {
+  const root = fixture({});
+  const rust = path.join(root, 'src-tauri', 'src');
+  fs.mkdirSync(rust, { recursive: true });
+  fs.writeFileSync(path.join(rust, 'a.rs'), [
+    "let home = env::var_os(\"HOME\");",
+    "let codex = env::var(\"CODEX_HOME\");",
+    "let custom = env_dir(\"MAVIS_DATA_DIR\");",
+    "const WORKER: &str = \"TOKENLEDGER_LOCK_WORKER_ROOT\";",
+  ].join('\n'));
+  const docPath = path.join(root, 'docs', 'architecture', 'environment.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, [
+    '# 环境变量',
+    '<!-- env-vars:start -->',
+    '- `HOME`',
+    '- `CODEX_HOME`',
+    '- `MAVIS_DATA_DIR`',
+    '- `TOKENLEDGER_LOCK_WORKER_ROOT`',
+    '- `TOKENLEDGER_GONE`',
+    '<!-- env-vars:end -->',
+    '',
+  ].join('\n'));
+
+  const files = collectRustFiles(root);
+  assert.deepEqual([...collectEnvironmentNames(files)].sort(), [
+    'CODEX_HOME', 'HOME', 'MAVIS_DATA_DIR', 'TOKENLEDGER_LOCK_WORKER_ROOT',
+  ]);
+  assert.deepEqual([...documentedEnvironmentNames(fs.readFileSync(docPath, 'utf8'))].sort(), [
+    'CODEX_HOME', 'HOME', 'MAVIS_DATA_DIR', 'TOKENLEDGER_GONE', 'TOKENLEDGER_LOCK_WORKER_ROOT',
+  ]);
+
+  const drift = findEnvironmentDrift(root, files);
+  assert.deepEqual(drift.map((entry) => `${entry.kind}:${entry.signature}`).sort(), ['env-stale:TOKENLEDGER_GONE']);
+});
+
+test('环境变量清单缺少标记直接报错，而不是静默通过', () => {
+  const root = fixture({});
+  const rust = path.join(root, 'src-tauri', 'src');
+  fs.mkdirSync(rust, { recursive: true });
+  fs.writeFileSync(path.join(rust, 'a.rs'), 'fn f() { let _ = env::var("HOME"); }\n');
+  const docPath = path.join(root, 'docs', 'architecture', 'environment.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, '# 没有标记\n');
+  const drift = findEnvironmentDrift(root, []);
+  assert.equal(drift.length, 1);
+  assert.equal(drift[0].kind, 'env-doc-missing');
+});
+
+test('真实仓库的环境变量清单与代码一致', () => {
+  assert.deepEqual(findEnvironmentDrift(process.cwd()), []);
 });

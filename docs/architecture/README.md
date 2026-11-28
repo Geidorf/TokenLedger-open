@@ -37,3 +37,12 @@
 
 平时不逐批打扰；每个批次的结论与证据写在本目录的 `decisions.md` 与 `backlog.md`，
 以及对应 commit message 里。
+
+## 目录
+
+| 文件 | 内容 |
+|---|---|
+| `architecture-map.md` | 分层、模块边界、门禁判据一览 |
+| `decisions.md` | 架构决策记录（ADR-ARCH-###） |
+| `backlog.md` | 已完成表、待确认事项、已知不稳定用例、工具链遗留 |
+| `environment.md` | **环境变量与目录约定的唯一权威清单**（判据双向核对） |

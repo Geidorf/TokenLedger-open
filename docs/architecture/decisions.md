@@ -1437,3 +1437,41 @@ model-discovery 70、singleflight 74），外加共享导入与一个顶层用�
 **结果**：最大的测试文件从 3,898 行降到 1,581（codex 分片），其余分片 70–499 行。
 `cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets`、`check:paths` 全绿——
 按 ADR-ARCH-046 的新规则，本批同时跑了前端契约测试。
+
+---
+
+## ADR-ARCH-048 环境变量清单成为唯一权威，并由判据双向核对
+
+**背景**：应用读了 **65 个**环境变量，此前它们只散落在各文件的 `env::var` 调用点里。按性质分成
+四类，每类的含义完全不同：
+
+| 类别 | 例子 | 数量级 |
+|---|---|---|
+| 用户可配（我们拥有的开关） | `TOKENLEDGER_APPDATA`、`TOKENLEDGER_CODEX_BIN`、`CODEX_HOME` | 6 |
+| 外部工具自己的目录约定（只读） | `GEMINI_CLI_HOME`、`XDG_*`、`QWEN_HOME`、`PI_CONFIG_DIR` | 22 |
+| 测试与诊断开关 | `*_WORKER_ROOT/ROLE`、`T167_BENCH_*`、`TOKENLEDGER_*_REAL_*`、`TOKENLEDGER_FUZZ_*` | 34 |
+| 构建期（cargo 注入 `build.rs`） | `CARGO_CFG_TARGET_OS`、`OUT_DIR` | 3 |
+
+**为什么值得做成权威清单**：多读一个来自环境的输入，就是多一条用户看不见的影响路径；
+而「我们到底读哪些变量」此前没人能一次说清。反过来，清单过期（代码删了、文档还留着）
+会让人以为某个开关仍然有效。
+
+**决定**：新增 `docs/architecture/environment.md`，分四节说明每类的含义与判断标准；
+末尾 `<!-- env-vars:start -->` … `<!-- env-vars:end -->` 区间是**机器校验的权威集合**。
+`scripts/check-architecture.mjs` 新增第 7 条判据 `undocumented-env`，双向比对：
+
+- 代码里有、文档里没有 → `env-undocumented`（新读一个变量必须登记）；
+- 文档里有、代码里没有 → `env-stale`（清单过期同样失败）；
+- 缺标记 → `env-doc-missing`（不允许静默通过）。
+
+采集方式是三种字面量（`env::var("X")`、`env::var_os("X")`、`env_dir("X")`）加上
+`TOKENLEDGER_`/`TL_`/`T167_` 前缀的字面量常量——间接形式（名字放进变量再传）无法静态识别，
+这一局限写在文档末尾，不假装覆盖。
+
+**判据只在真实仓库生效**：合成夹具（判据自测）没有 `src-tauri`，若一并核对会让 3 条既有
+自测变红。加了一条作用域规则，并为新判据补 3 条测试（双向漂移、缺标记、真实仓库一致）。
+
+**顺带收获**：判据第一次跑就抓出 3 个我漏掉的构建期变量——写文档时按「运行时」思维梳理，
+正好漏掉 `build.rs`。这说明**机器核对写文档，比人肉梳理更可靠**。
+
+**结果**：清单 65 条与代码完全一致；`check-architecture` 的 7 条判据全绿。

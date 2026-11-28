@@ -285,6 +285,83 @@ export function findUnanchoredSlices(root, files, readFile = (file) => fs.readFi
 }
 
 /**
+ * 环境变量清单必须与代码一致。
+ *
+ * 应用读 60+ 个环境变量：少数是自己的开关，多数是**外部工具自己的目录约定**（`CODEX_HOME`、
+ * `XDG_*`、`GEMINI_CLI_HOME`…），还有一批只在测试里出现。这份名单此前只散落在各文件的
+ * `env::var` 调用点里，没人能一次说清「我们到底读哪些变量」——而多读一个来自环境的输入，
+ * 就意味着多一条用户看不见的影响路径。
+ *
+ * 权威清单在 `docs/architecture/environment.md` 的 `<!-- env-vars:start -->` 区间内；
+ * 判据双向比对：代码里有、文档里没有 → 漏登记；文档里有、代码里没有 → 过期条目。
+ */
+export const ENV_DOC_PATH = 'docs/architecture/environment.md';
+export const ENV_MARKER_START = '<!-- env-vars:start -->';
+export const ENV_MARKER_END = '<!-- env-vars:end -->';
+export const ENV_CALL_PATTERN = /env::var(?:_os)?\("([A-Za-z_0-9]+)"\)|env_dir\("([A-Za-z_0-9]+)"\)/g;
+export const ENV_CONST_PATTERN = /"((?:TOKENLEDGER_|TL_|T167_)[A-Z_0-9]+)"/g;
+
+export function collectRustFiles(root = ROOT, readdir = fs.readdirSync) {
+  const found = [];
+  const walk = (directory) => {
+    let entries;
+    try {
+      entries = readdir(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.') || entry.name === 'target') continue;
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.rs')) found.push(full);
+    }
+  };
+  walk(path.join(root, 'src-tauri'));
+  return found.sort();
+}
+
+export function collectEnvironmentNames(files, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const names = new Set();
+  for (const file of files) {
+    const source = readFile(file);
+    for (const match of source.matchAll(ENV_CALL_PATTERN)) names.add(match[1] ?? match[2]);
+    for (const match of source.matchAll(ENV_CONST_PATTERN)) names.add(match[1]);
+  }
+  return names;
+}
+
+export function documentedEnvironmentNames(docText) {
+  const start = docText.indexOf(ENV_MARKER_START);
+  const end = docText.indexOf(ENV_MARKER_END);
+  if (start < 0 || end < start) return null;
+  const block = docText.slice(start + ENV_MARKER_START.length, end);
+  return new Set([...block.matchAll(/`([A-Za-z_0-9]+)`/g)].map((match) => match[1]));
+}
+
+export function findEnvironmentDrift(root, files = collectRustFiles(root), readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  // 只在真实应用仓库里生效：合成夹具（判据自测）没有 `src-tauri`，不该被这条判据牵连。
+  if (files.length === 0 && !fs.existsSync(path.join(root, 'src-tauri'))) return [];
+  const documented = documentedEnvironmentNames(readFile(path.join(root, ENV_DOC_PATH)));
+  if (documented === null) {
+    return [{ kind: 'env-doc-missing', signature: ENV_DOC_PATH, detail: `清单缺少 ${ENV_MARKER_START} / ${ENV_MARKER_END} 标记` }];
+  }
+  const used = collectEnvironmentNames(files, readFile);
+  const drift = [];
+  for (const name of [...used].sort()) {
+    if (!documented.has(name)) {
+      drift.push({ kind: 'env-undocumented', signature: name, detail: `代码读取了 ${name}，但 ${ENV_DOC_PATH} 的清单里没有它` });
+    }
+  }
+  for (const name of [...documented].sort()) {
+    if (!used.has(name)) {
+      drift.push({ kind: 'env-stale', signature: name, detail: `清单里的 ${name} 在代码里已经没有读取点，请删除该条目` });
+    }
+  }
+  return drift;
+}
+
+/**
  * 汇总一次评估：违规 + 豁免使用情况。豁免项失效（问题已消失）也要报出来。
  */
 export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exemptions = KNOWN_EXEMPTIONS) {
@@ -294,6 +371,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const reactInUtils = findReactInUtils(root, graph);
   const cycles = findCycles(root, graph);
   const unanchoredSlices = findUnanchoredSlices(root, collectTestFiles(root));
+  const environmentDrift = findEnvironmentDrift(root);
   const all = [
     ...layerViolations.map((violation) => ({
       kind: 'layer',
@@ -320,6 +398,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
       signature: members.join(' -> '),
       detail: '模块依赖环',
     })),
+    ...environmentDrift,
     ...unanchoredSlices.map((offender) => ({
       kind: 'unanchored-slice',
       signature: `${offender.from}:${offender.line}`,
@@ -356,7 +435,7 @@ if (isMainModule) {
     console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
   } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
     const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
-    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片。`);
+    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量清单与代码一致。`);
   } else {
     console.error('架构分层门禁失败：');
     console.error(formatReport(result));
