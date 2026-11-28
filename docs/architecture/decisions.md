@@ -1500,3 +1500,29 @@ model-discovery 70、singleflight 74），外加共享导入与一个顶层用�
 
 **结果**：最大 Rust 文件排名里 `quota_sync` 从 6,947 降到 3,629。`cargo test` 1724 + 5 + 240、
 `test:frontend` 335、clippy `--all-targets` 全绿。
+
+---
+
+## ADR-ARCH-051 `quota/mod.rs` 的测试外迁：协调器终于只有协调器（2,946 → 969 行）
+
+**背景**：九批拆分之后 `quota/mod.rs` 剩 2,946 行，其中 **1,953 行是内联测试**
+（`coordinator_tests` 1,845 行 + `claude_statusline_chain_tests` 106 行）——测试比协调器本身还长。
+编辑缓存/单飞逻辑要先滚过近两千行用例。
+
+**决定**：两个测试模块搬到 `quota/tests/`（`coordinator.rs`、`claude_statusline_chain.rs`），
+`quota/tests/mod.rs` 只放「只服务测试的导入」（原本以 `#[cfg(test)]` 标注在 `quota/mod.rs` 顶部）
+与两个 `mod` 声明；`quota/mod.rs` 末尾留 `#[cfg(test)] mod tests;`。
+
+**为什么这不是「无价值的目录搬迁」**：判据是同一条——**测试占据了文件的一半以上**，
+且它们是「用例清单」而不是「模块接口」。Rust 惯例把单元测试放在同文件，前提是文件不大；
+一旦测试长到要让读者滚动，惯例的收益（就地可读）就已经被成本（找代码困难）超过。
+按这条判据，全仓只有 `quota/mod.rs`（66%）与 `db.rs`（57%）越线；其余文件保持内联，
+不做批量清洗。
+
+**踩坑**：脚本把「`#[cfg(test)]` + 紧随其后的 `use` 行」当成**单行导入**删除，而其中一条是
+多行导入（`use codex_app_server::{ … };`）——只删掉头两行，留下悬空的续行与一个 `}`，
+编译报「unexpected closing delimiter」，位置在生产代码中段，与测试无关，第一眼很容易误判。
+教训：**按「两行」删除前要先确认第二行是不是以 `{` 结尾的块状导入**。
+
+**结果**：`quota/mod.rs` 2,946 → **969 行**（十批合计 **7,515 → 969，−87%**）。
+`cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets`、`check:paths` 全绿。

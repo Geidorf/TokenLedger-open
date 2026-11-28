@@ -63,6 +63,7 @@
 | `scanner/tests.rs` 3,898 行塞着九个工具的用例 | 切成 `scanner/tests/` 九个分片，层级不变故 `super::super::` 无需改动 | ADR-ARCH-047 |
 | 65 个环境变量只散落在调用点里，无人能一次说清 | `docs/architecture/environment.md` 成为权威清单，第 7 条判据双向核对 | ADR-ARCH-048 |
 | `quota_sync.rs` 6,947 行里 3,300 行是内联测试 | 拆成 `quota_sync/{mod,tests}.rs`，`include_str!` 相对路径同步调整 | ADR-ARCH-050 |
+| `quota/mod.rs` 2,946 行里 1,953 行是内联测试（比协调器还长） | 测试迁 `quota/tests/`，协调器只剩 969 行 | ADR-ARCH-051 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -150,6 +151,12 @@
 | 项 | 现状 | 计划 |
 |---|---|---|
 | `crate::quota::` 上的私有文件转发导出 | 原语已搬到 `crate::private_app_data`（ADR-ARCH-040），`quota/mod.rs` 暂留 `pub(crate) use` 转发，只因 6 处调用点在 `commands/mod.rs`（在途分支占用） | `commands/mod.rs` 拆分后把这 6 处改成 `crate::private_app_data::…`，随后删掉转发层 |
+
+## 待确认
+
+| 项 | 现状 | 判定依据 |
+|---|---|---|
+| `db.rs` 3,510 行里 1,998 行是内联测试（57%） | 按 ADR-ARCH-051 的判据「测试过半」越线，可照同样方法外迁 | 优先级低于功能改动；下轮可视情况处理 |
 
 ## 死代码审计（2026-11-28，第 45 批）
 
