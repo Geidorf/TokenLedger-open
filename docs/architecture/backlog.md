@@ -50,6 +50,7 @@
 | 三处跨进程 SQLite 状态锁各写一份 60 行加锁流程 | 归 `cross_process_lock.rs`，差异用 spec 表达 | ADR-ARCH-034 |
 | 三套告警各写一份「一小时窗口」常量与两行 `retain` | 窗口与 `retain` 归 `alert_throttle.rs`，策略差异留在各模块 | ADR-ARCH-035 |
 | 扫描器十个测试模块各写一份 `temp_root()`（三种写法，两份是撞名后的加固版） | 归 `scanner/test_support.rs`，统一到加固版 | ADR-ARCH-036 |
+| 三套告警状态文件的 load/save 逐字重复 | 归 `private_state.rs`（读不出来用默认值、写不进去记警告） | ADR-ARCH-036b |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -131,6 +132,12 @@
 
 **遇到时的处理**：先 `cargo test <name>` 单跑；通过即记为抖动，不要为它改业务代码。
 若要根治，需要把该用例的时间断言改成可控时钟或更大的容差——那是独立任务。
+
+## 归属待纠正（等外部条件）
+
+| 项 | 现状 | 计划 |
+|---|---|---|
+| 私有文件原语住在 `quota/mod.rs` | `read_private_app_data_file` / `write_private_app_data_file` 有 50+ 调用点，其中 6 处在 `commands/mod.rs` | 「私有 app data 文件 I/O」不属于额度语义；等 `commands/mod.rs` 拆分时搬到中性模块，届时只需改 `private_state.rs` 一个引用点 |
 
 ## 工具链遗留
 

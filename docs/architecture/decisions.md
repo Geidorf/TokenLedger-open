@@ -1092,3 +1092,37 @@ state.fired.retain(|entry| now - entry.fired_at < Duration::days(FIRED_RETENTION
 「它还建子目录」这一副作用；名字越通用，越要逐行读旧实现。
 
 **顺带**：`cargo fix --tests` 清掉了迁移后失效的 16 处 `SystemTime`/`UNIX_EPOCH` 导入。
+
+---
+
+## ADR-ARCH-036b 三套告警状态文件的读写语义收成一份（`private_state`）
+
+> 编号说明：本条与上一条同日落地，顺序上排在「扫描器夹具」之后，沿用同一个批次编号序列，
+> 记为 036b 以免重排既有引用。
+
+**背景**：预算、用量异常、额度三套告警各写一份 `load_state`/`save_state`，逐字相同：
+
+```rust
+read_private_app_data_file(dir, STATE_FILE, MAX_STATE_BYTES)
+    .ok().flatten()
+    .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+    .unwrap_or_default()
+```
+
+**为什么值得合**：这段语义是**一条策略**——「状态文件只用来别重复提醒，读不出来就当没提醒过，
+绝不因此让告警流程失败」。三份实现的风险不是行数，而是有人把其中一处改成「读失败就报错」，
+用户会在状态文件损坏后再也收不到任何告警，而另外两套行为照旧，排查时几乎看不出差异。
+
+**决定**：新增 `src-tauri/src/private_state.rs`：
+
+- `load_json<T: DeserializeOwned + Default>(dir, file, max_bytes) -> T`
+- `save_json<T: Serialize>(dir, file, state, label)`，`label` 只进日志（`budget alert state` 等，
+  日志文案逐字保持不变）
+
+三处调用各缩成 1 行，净减约 40 行。补三条判据测试：缺失文件读成默认值、写读往返、**损坏与超限
+都读成默认值**（超限不能截断后解析出半个状态）。
+
+**刻意没做的事**：底层 `read_private_app_data_file`/`write_private_app_data_file` 仍住在
+`quota/mod.rs`，尽管「私有文件 I/O」本不该是额度模块的职责——它们有 50+ 调用点、其中 6 处在
+`commands/mod.rs`（当前被在途分支占用）。本轮只在 `private_state` 里复用它们；等 `commands/mod.rs`
+拆分时再把这两个原语搬到中性位置，届时只需改 `private_state` 一个文件。

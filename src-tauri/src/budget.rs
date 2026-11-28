@@ -344,24 +344,11 @@ pub(crate) fn save_settings(app_data_dir: &Path, settings: &BudgetSettings) -> R
 }
 
 fn load_state(app_data_dir: &Path) -> AlertState {
-    crate::quota::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<AlertState>(&bytes).ok())
-        .unwrap_or_default()
+    crate::private_state::load_json(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
 }
 
 fn save_state(app_data_dir: &Path, state: &AlertState) {
-    match serde_json::to_vec(state) {
-        Ok(bytes) => {
-            if let Err(error) =
-                crate::quota::write_private_app_data_file(app_data_dir, STATE_FILE, &bytes)
-            {
-                log::warn!("budget alert state not saved: {error}");
-            }
-        }
-        Err(error) => log::warn!("budget alert state not serialized: {error}"),
-    }
+    crate::private_state::save_json(app_data_dir, STATE_FILE, state, "budget alert state");
 }
 
 pub(crate) fn evaluate_report(app: &AppContext, settings: &BudgetSettings) -> BudgetStatusReport {

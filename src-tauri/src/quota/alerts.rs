@@ -175,23 +175,11 @@ pub(crate) fn save_settings(
 }
 
 fn load_state(app_data_dir: &Path) -> AlertState {
-    super::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<AlertState>(&bytes).ok())
-        .unwrap_or_default()
+    crate::private_state::load_json(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
 }
 
 fn save_state(app_data_dir: &Path, state: &AlertState) {
-    match serde_json::to_vec(state) {
-        Ok(bytes) => {
-            if let Err(error) = super::write_private_app_data_file(app_data_dir, STATE_FILE, &bytes)
-            {
-                log::warn!("quota alert state not saved: {error}");
-            }
-        }
-        Err(error) => log::warn!("quota alert state not serialized: {error}"),
-    }
+    crate::private_state::save_json(app_data_dir, STATE_FILE, state, "quota alert state");
 }
 
 /// Hook called after every envelope production. No-op until a notifier is
