@@ -58,6 +58,7 @@
 | 同文件里 2,122 行是 Claude 三条额度来源 | 切出 `quota/claude.rs`（2,208 行），Tauri 命令与长路径前缀留在 mod.rs | ADR-ARCH-041 |
 | 同文件里 765 行是 Codex 本地会话扫描（安全边界集中处） | 切出 `quota/codex_sessions.rs`（820 行），`*_for_test` 留在协调器 | ADR-ARCH-042 |
 | 同文件里 174 行是 last-good 快照读写与校验 | 切出 `quota/persisted_envelope.rs`（207 行） | ADR-ARCH-043 |
+| 同文件里 365 行是「观测 → 信封」的归一化与空信封 | 切出 `quota/envelopes.rs`（393 行）；mod.rs 拆分到此收敛 | ADR-ARCH-044 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

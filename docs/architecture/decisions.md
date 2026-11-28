@@ -1353,3 +1353,38 @@ stale_from_last_good, currency_fields_valid, sanitize_plan_type}`——这些依
 **下一步**（任务池）：`quota/mod.rs` 剩下的主体是协调器（`QuotaCoordinator`：缓存、单飞、
 最近结果复用、陈旧判定）与六个命令/清理入口，以及约 1,800 行测试；下一个可切的是
 「envelope 构造与归一化」（`codex_*`/`claude_envelope`/`normalize_*`，约 400 行）。
+
+---
+
+## ADR-ARCH-044 从 `quota/mod.rs` 切出信封构造与归一化（-360 行）
+
+**背景**：七批拆分后 `quota/mod.rs` 3,305 行，其中 365 行是「观测 → 信封」的转换：app-server 快照、
+本地会话事件、statusline 三条路径各有 `normalize_*`，再做窗口去重/排序、补齐 `stale` 与
+`reason_code`；另有 `codex_error` / `codex_authorization_required` / `claude_unsupported` 这类
+「空信封」，它们是 UI 的分支输入，字段一旦缺失或被猜改，界面就会给出错误的引导文案。
+
+**决定**：新增 `src-tauri/src/quota/envelopes.rs`（393 行，含模块说明）。归一化的每条规则都对应
+过一次线上问题（超长窗口、未来时钟、重复窗口、缓存读数被重复计入有效 Token），集中一处比散落
+在协调器里更安全。
+
+**刻意留下的**：`format_timestamp` 仍是 `quota/mod.rs` 的叶子工具（被 claude、codex_app_server、
+persisted_envelope 四处使用）；`stale_from_last_good` 搬进 `envelopes`，`persisted_envelope`
+经 `super::stale_from_last_good` 取用——两者都通过 `use envelopes::*;` 保持原有路径可用。
+
+**结果**：`quota/mod.rs` 3,305 → **2,945 行**（七批合计 **7,515 → 2,945，−61%**）。
+`cargo test` 1724 + 5 + 240 全绿，clippy `--all-targets` 无告警。
+
+**现在的 `quota` 目录形状**（每一块都能一句话说清职责）：
+
+| 文件 | 行数 | 职责 |
+|---|---|---|
+| `mod.rs` | 2,945 | 协调器（缓存/单飞/陈旧判定）+ 命令入口 + 测试 |
+| `claude.rs` | 2,208 | Claude 三条来源与合并判断 |
+| `codex_sessions.rs` | 820 | 本地会话文件的安全扫描 |
+| `codex_app_server.rs` | 637 | 子进程协议与进程管理 |
+| `envelopes.rs` | 393 | 观测 → 信封、失败 → 空信封 |
+| `codex_launch.rs` | 353 | 找可执行文件 |
+| `model`/… | — | （既有）`types`、`alerts`、`balance`、`custom`、`detect`、`claude_setup`、`antigravity` |
+
+`mod.rs` 剩下的主体是协调器与约 1,800 行测试；再切「协调器」意义不大（它本来就是这些模块的
+编排者），**本轮对该文件的拆分到此收敛**。
