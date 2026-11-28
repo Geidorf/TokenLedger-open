@@ -2614,3 +2614,68 @@ oracle 用例（把旧实现抄成参照实现，同进程同时区逐字符 `to
 
 **沉淀**（合并进 ADR-ARCH-082 的规则表）：文件域互斥、子代理只跑本域快验、跨域门禁由主控串行跑、
 架构判据人工复核、**临时取证文件必须自清**、**契约测试断言行为而非签名**。
+
+---
+
+## ADR-ARCH-087 自定义范围判等收进契约层
+
+**背景**：`sameCustomRange` 在 `useStats`、`DashboardTab`（叫 `sameBounds`）、`BehaviorAnalysisView`
+各写一份。三份目前等价，但 `null` 的处理写法不同（早退 vs 可选链）。
+
+**决定**：契约层导出 `sameCustomRange(left, right)`；三处改为 import，`sameBounds` 这个同义异名一并删除。
+补三条判据：两端相同、都没选（`null/null` 视为相同）、一边有一边没有。
+
+**为什么值得**：它决定「范围切换时是否复用屏幕上那一帧」。一次手滑改成 `left?.start === right?.start ||
+!left`，就会让「从自定义切回预设」保留旧帧——而这类 bug 只在用户连续切范围时出现。判等归契约层，
+三处只 import。
+
+---
+
+## ADR-ARCH-088～090 安卓三个大文件按语义切分（1,195 + 1,033 + 906 行）
+
+**统一原则**（承 ADR-ARCH-075/077/078）：**同包顶层声明之间不需要 import**，所以「按语义切文件」
+是零调用点改动的操作；把东西搬进子包才需要付 import 与可见性的账（`Models.kt` 符号约 121 行
+import / 45 文件，`QuotaSnapshots.kt` 约 131 行 / 40 文件）。
+
+| 文件 | 结果 | 保留在原文件的部分与理由 |
+|---|---|---|
+| `widget/TokenLedgerWidget.kt` | 906 → 230 + 模式卡 363 / 卡片行 224 / 图形 163 / 原语 160 | Glance 入口与 `WidgetBody`（尺寸预算 + 分派是一个原子）；`faintArgb`/`providerAccentColor`（两条前端契约测试按文件名 + 原文锚定） |
+| `QuotaSnapshots.kt` | 1,033 → 578 + 契约 210 / 标签 206 / 展示裁决 118 | `QuotaSnapshotJson` 的 20 个私有校验原语与 4 个字段白名单是 `quota-provider-v1` 的防线；`QuotaTransportSnapshot` 与解析器互相引用，**必须同包** |
+| `Models.kt` | 1,195 → 825 + 契约 424 | `object StatsJson`（685 行）本身就是「看板 JSON 的解析与编码器」；5 处 `StatsJson::x` 方法引用把门面性写进编译期 |
+
+**实测撞上的两个坑（都记进 `android-split-plan.md`）**：
+
+1. **按「连续区间」搬会把区间里的东西一起带走**：`usage_dimensions_publish` 的三段切分带走了
+   区间内的 trait 与辅助函数，导致 mod.rs 反过来找不到它们、兄弟模块之间又互相引用。教训：
+   **一次只切一个目标文件并立刻编译**，不要一次切三段；切完先看「谁引用了我」再动导入。
+2. **同包私有扩展函数是隐式命名空间**：`Models.kt` 的 `putNullable`/`requiredString` 与
+   `QueryContract.kt`、`SupabaseGateway.kt` 各有一份同名但语义不同的实现，提成 `internal` 后
+   调用点立刻 `overload resolution ambiguity`。搬动前必须先 `grep` 同包同名函数。
+
+**功能卡壳的记录**：本批第一个子代理在「按名称抓块」上失败（参数默认值是 lambda 时，行尾的 `{`
+会被当成函数体开头），我改为「以声明行为锚、向上吞注解、按下一锚点定尾」，一次通过。
+
+---
+
+## ADR-ARCH-091 `usage_dimensions_publish` 的测试外迁
+
+`mod.rs` 2,501 行里 1,102 行是内联测试（44%）。按 ADR-ARCH-050/051 外迁到 `tests.rs`，
+`mod.rs` 2,501 → 1,399 行，测试一行未改（子模块仍可访问父模块私有项）。
+
+---
+
+## ADR-ARCH-092 前端失败上报收成一处
+
+**背景**：同一类失败有三种可见性——有的走 toast、有的只写 `console`、有的 `catch(() => {})` 还让
+界面显示旧值。用户与支持人员都无法判断「数据不可得」还是「操作没生效」。
+
+**决定**：新增 `utils/reportError.ts`，把 unknown 归一成 `{ message, context }`（复用 `errorText`
+的口径），开发构建下统一 `console.warn('[context]', cause)`。**不引入全局 toast**——用户可见通道
+仍是各 hook 自己的 error 状态；统一的是「错误文本怎么整理」，不是「弹在哪」。
+
+七个 hook 与 `shareCardRenderer` 改为调用它；两处会误导界面状态的静默 catch（`useAlertWebhooks`
+测试后刷新、`useBudget` 状态监听）改为「记录诊断 + 保留原状态语义」，并在注释里写明为什么不能静默。
+
+**契约测试的写法**：扫描失败那条断言原本钉死单个表达式 `t('statsMsg.scanFailed', { error: String(err) })`，
+改造后改为断言「经 reportError 归一 + 文案模板不变」。**断言行为与文案，不钉实现形状**——与
+ADR-ARCH-046/077 同一条原则。

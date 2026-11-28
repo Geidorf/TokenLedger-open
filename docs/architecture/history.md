@@ -97,3 +97,9 @@
 | 时间戳本地化 6 份、60 秒 tick 4 份 | `formatLocalDateTime` 六条预设 + `useNowTick`；用前后全量 diff 与 oracle 用例证明输出逐字相同 | ADR-ARCH-084 |
 | 三处「存在即通过」的断言（任意破折号、truthy、not.toThrow） | 改为定位字段的断言，并用「改坏实现→看红→恢复」证明有效 | ADR-ARCH-085 |
 | 并行子代理第二轮：跨 worker 临时文件干扰、契约测试钉死签名 | 沉淀「临时文件自清」「断言行为而非签名」两条规则；安卓方案落盘 | ADR-ARCH-086 |
+| 自定义范围判等三份（`sameCustomRange` / `sameBounds`），null 语义写法不同 | 收进契约层 `sameCustomRange`，三处只 import | ADR-ARCH-087 |
+| 挂件 `TokenLedgerWidget.kt` 906 行混着模式卡/行/图形/原语 | 拆四个同包文件（230 + 363 + 224 + 163 + 160）；Glance 入口与色板派生留原处 | ADR-ARCH-088 |
+| `QuotaSnapshots.kt` 1,033 行混着契约/标签/展示裁决 | 拆三个同包文件（578 + 210 + 206 + 118）；`QuotaSnapshotJson` 防线不动 | ADR-ARCH-089 |
+| `Models.kt` 1,195 行混着契约与 JSON 编解码器 | 契约 424 行独立成 `StatsContracts.kt`；JSON 基元因同包同名私有扩展冲突留下（§1b） | ADR-ARCH-090 |
+| `usage_dimensions_publish/mod.rs` 2,501 行里 1,102 行是内联测试 | 测试外迁 `tests.rs`，mod.rs → 1,399 行 | ADR-ARCH-091 |
+| 前端失败上报三种可见性（toast / console / 静默吞掉） | `utils/reportError.ts` 统一错误文本与开发诊断；两处会误导状态的静默 catch 改为记录 | ADR-ARCH-092 |
