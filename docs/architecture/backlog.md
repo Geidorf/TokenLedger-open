@@ -105,6 +105,16 @@
 **为什么没动**：与 (C) 是同一个问题的一半——先决定「产品要不要有可导出的诊断」，再决定
 前端是把 `console` 换成统一上报函数，还是继续只给开发看。现在改成统一函数只是换了个名字。
 
+### 已修：门禁推导规则变化后没同步更新它的判据
+
+2026-11 全量 `npm run check` 在 `release security tests` 处失败：
+`scripts/check-required-gates.test.mjs` 里写死了「前端改动必跑门禁」的期望列表，
+而本任务池早期把 `check:architecture` 加进了 `frontend` 规则却没有更新该期望。
+
+教训：**门禁脚本的规则表同时被生产代码和它自己的测试消费**，改规则必须跑
+`npm run test:release-security`（或直接 `node --test scripts/check-required-gates.test.mjs`）。
+单跑 `check:gates` 只打印推导结果，不会发现判据过期。
+
 ## 工具链遗留（已清空：一处删除、一处已接入门禁）
 
 ### 已删除：`scripts/render-share-fixtures.mjs`（194 行）

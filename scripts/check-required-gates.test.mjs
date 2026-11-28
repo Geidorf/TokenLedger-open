@@ -29,7 +29,7 @@ test('小组件路径在安卓源码门禁之外再要预览资源门禁', () =>
 test('前端、Rust、云端与文档各自命中自己的门禁集合', () => {
   assert.deepEqual(
     gatesOf(['src/utils/contracts/statsQuery.ts']).filter((gate) => gate !== 'check:paths' && gate !== 'diff-check'),
-    ['typecheck', 'lint', 'test:unit', 'test:frontend', 'build:web'],
+    ['typecheck', 'lint', 'test:unit', 'test:frontend', 'build:web', 'check:architecture'],
   );
   assert.ok(gatesOf(['src-tauri/src/commands/mod.rs']).includes('lint:rust:clippy'));
   assert.ok(gatesOf(['supabase/migrations/20260906080642_add_dashboard_daily_costs.sql'])
