@@ -2530,3 +2530,87 @@ GPT-6 Luna 之间）。目的是验证「同一 worktree 内按文件域分工�
   `test:frontend`、Gradle、`npm run check`）由主控串行跑。
 - **架构判据不复核不可信**：合并前主控必须自己看依赖方向、可见性、是否留下孤立注释。
 - **scout 的产出必须落盘**，否则等于没做（本批两篇都进了仓库）。
+
+---
+
+## ADR-ARCH-083 自定义范围校验收成一份：UI 与契约层不再各一套
+
+**背景**：自定义范围的合法性有两条路径。契约层 `normalizeCustomBounds` 校验缺失/格式/顺序/≤731 天，
+错误文案是中文常量；UI 层 `RangeControls.validateCustomRangeInput` 复写同一组规则，**多一条「不得晚于
+今天」**，文案走 i18n。结果：同一天范围在一次调用里合法、在另一条里非法，而英文界面必然漏中文。
+
+**决定**：契约层导出 `validateCustomRange({start,end,todayIso})` 返回**错误码**
+（`missing|format|order|future|too-long`），中文映射保留给非 UI 调用方；`RangeControls` 只做
+「错误码 → i18n key → 文案」。用户可见文案逐字不变；「今天」用既有 `localDateKey()`（ADR-ARCH-026：
+公历日算术只有一份），不新拼日历日。
+
+**唯一的行为差异**（也是目的）：契约层现在也拒绝晚于今天的范围。UI 早就在拦，所以不存在用户可达的
+合法路径；但**这是行为变更**，必须写在这里而不是当成纯重构。
+
+**结果**：`typecheck`、`eslint`、`vitest` 2256、`test:frontend` 335 全绿。
+
+---
+
+## ADR-ARCH-084 时间戳本地化与 60 秒时钟各收成一处
+
+**背景**：时间戳本地化有六份各自 `new Intl.DateTimeFormat`（明细表、实体面板、额度重置/读数/来源
+截至），60 秒 tick 有四份各自 `setInterval`。两处都是「同一语义多份实现」，改一处不会同步其余
+——而时间格式的差异只在「少一个零 / 多一个空格 / 差一秒」时才被看见。
+
+**决定**：
+
+1. `format.ts` 提供 `formatLocalDateTime(value, lang, preset, fallback)` 与六条预设
+   （`full`/`compact`/`minute`/`weekdayTime`/`monthDayTime`/`monthDayTime24`）。每条预设都是既有
+   调用点原选项**逐字搬运**；默认值保持旧签名行为（既有五个调用方一行不改）。`Intl` 实例按
+   `locale + 选项` 缓存——格式化发生在每行明细、每张额度卡上。
+2. `hooks/useNowTick(ms)`：可见才走表，转可见时立即对齐，卸载清理；`QuotaHighlights` 与
+   `QuotaPanel` 改用它。
+
+**刻意不合并**：`monthDayTime` 与 `monthDayTime24` 只差 `hour12`，en-US 下分别是 `04:05 PM` 与
+`16:05`——两处界面确实显示不同，**不为了形式统一改文案**。
+
+**「输出逐字相同」的两道证据**（这类纯搬运最需要证明的就是它）：① 一次性的重构前后全量 diff
+（7 个时刻 × zh/en × 6 预设 + 非法值 + 空值 + `formatReset` 的 7 个分支，diff 为空）；② 进仓库的
+oracle 用例（把旧实现抄成参照实现，同进程同时区逐字符 `toBe`，期望值由 `Intl` 现算因此不依赖跑测
+机器时区）。
+
+**刻意没改**：`WidgetView`（在途分支占用）、`QuotaSection` 的 30 秒 tick（与 `invoke` 清理同 effect，
+拆开要动副作用路径）、`LiveWallpaperView`（固定 `zh-CN`，单列待定）。
+
+---
+
+## ADR-ARCH-085 三处「存在即通过」的断言换成能定位到字段的写法
+
+**背景**：`WidgetView.test.tsx` 三处 `expect(screen.getAllByText('—').length).toBeGreaterThan(0)`
+——页面任意破折号都能过，无法证明是「未知费用没伪装成 0」；`costProfile.test.ts` 的
+`expect(PARSER_SOURCE).toBeTruthy()` 永远成立；`statsQuery.test.ts` 的 `not.toThrow()` 没有断言形状。
+这三处正好覆盖「未知不得存成 0」这条铁律。
+
+**决定与**方法**：改为定位具体容器/字段（`.wl-hero-cost` 等）、断言完整导出签名、断言解析后的
+关键字段。**每处都用「临时改坏实现 → 看到红 → 恢复」证明断言真的有效**——这是判断断言是否有效的
+最低成本方法。其中 `costProfile` 首次的较宽断言（只查导出名）仍然通过，因此才改成完整签名。
+
+**结果**：三个文件 200 条用例全绿，生产代码最终无改动（`git status` 仅含测试文件）。
+
+---
+
+## ADR-ARCH-086 并行子代理第二轮：把「跨域门禁」明确交给主控
+
+**背景**：第二轮并行（3 worker + 1 scout，模型限定 DeepSeek Flash / GPT-6 Luna）跑前端三项治理
+与安卓拆分方案。
+
+**结果**：三项代码治理（ADR-ARCH-083/084/085）全部完成并自验；scout 产出
+[`android-split-plan.md`](android-split-plan.md)。
+
+**这一轮暴露的两个新问题**：
+
+1. **跨 worker 干扰**：worker B 建了临时用例 `timestampCapture.tmp.test.ts` 做 before/after 取证，
+   而 worker A 在同一时刻跑 `npm run typecheck` 直接红（临时文件用了 Node 类型）。子代理各自「自验
+   通过」，但**验证是共享环境的**。规则补充：临时文件必须放在 `tmp-*` 目录并**在自验前删除**；
+   或者用只读分析代替「造临时用例取证」。
+2. **契约测试按签名钉死**：`formatLocalDateTime` 加参数后，`frontend-contracts.test.mjs` 里
+   `export function formatLocalDateTime(value: string | Date)` 的断言立刻红。改成「断言 full 预设仍带
+   年月日与秒」——**断言行为而不是签名**，与 ADR-ARCH-046/077 同一条原则。
+
+**沉淀**（合并进 ADR-ARCH-082 的规则表）：文件域互斥、子代理只跑本域快验、跨域门禁由主控串行跑、
+架构判据人工复核、**临时取证文件必须自清**、**契约测试断言行为而非签名**。

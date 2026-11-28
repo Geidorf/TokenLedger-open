@@ -93,3 +93,7 @@
 | 网关内容采样 2,065 行混着 SSE 累积、正文捕获与脱敏原语（两模块互引） | 拆成 `content_{capture,stream,sanitize}.rs` 单向依赖 | ADR-ARCH-080 |
 | `SharePosterRenderer.kt` 948 行混着画布原语、文案与版面几何 | 拆出三个同包文件；绘图原语与版式主体因共享 `Paint` 状态留在原处 | ADR-ARCH-081 |
 | 首次并行子代理：两条代码改动 + 两份审计 | 结果入库；沉淀「文件域互斥、跨域门禁由主控跑、架构判据必须人工复核」三条规则 | ADR-ARCH-082 |
+| 自定义范围校验 UI 与契约层各一套且已不一致（一样范围两边结论不同） | 契约层 `validateCustomRange` 返回错误码，UI 只做映射；「今天」用既有 `localDateKey` | ADR-ARCH-083 |
+| 时间戳本地化 6 份、60 秒 tick 4 份 | `formatLocalDateTime` 六条预设 + `useNowTick`；用前后全量 diff 与 oracle 用例证明输出逐字相同 | ADR-ARCH-084 |
+| 三处「存在即通过」的断言（任意破折号、truthy、not.toThrow） | 改为定位字段的断言，并用「改坏实现→看红→恢复」证明有效 | ADR-ARCH-085 |
+| 并行子代理第二轮：跨 worker 临时文件干扰、契约测试钉死签名 | 沉淀「临时文件自清」「断言行为而非签名」两条规则；安卓方案落盘 | ADR-ARCH-086 |
