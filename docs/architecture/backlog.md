@@ -52,6 +52,7 @@
 | 扫描器十个测试模块各写一份 `temp_root()`（三种写法，两份是撞名后的加固版） | 归 `scanner/test_support.rs`，统一到加固版 | ADR-ARCH-036 |
 | 三套告警状态文件的 load/save 逐字重复 | 归 `private_state.rs`（读不出来用默认值、写不进去记警告） | ADR-ARCH-036b |
 | clippy 只查 lib target；仓库无工具链声明导致本机 1.94 与 CI 1.96 结论不同 | 门禁切 `--all-targets`、修 8 处既有告警、加 `rust-toolchain.toml` 钉版本 | ADR-ARCH-037 |
+| `quota/mod.rs` 7.5k 行里混着「怎么找到 codex 可执行文件」 | 切出 `quota/codex_launch.rs`（353 行），接口按调用方给 | ADR-ARCH-038 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

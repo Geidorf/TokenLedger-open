@@ -1156,3 +1156,40 @@ lint 一直在腐烂，只是没人看。
 **为什么值得**：测试代码是「验证其它代码的代码」，它自身的死代码、误用与过时写法同样会腐烂，
 而且腐烂后往往表现为「测试还在跑、但已经测不到东西」。覆盖面与工具链版本这两件事都属于
 「机器能查的就不该靠人记」。
+
+---
+
+## ADR-ARCH-038 从 `quota/mod.rs` 切出「怎么找到 codex」：`codex_launch`
+
+**背景**：`quota/mod.rs` 当时 7,515 行。它前半段（约 581–914 行）是一整块与额度语义无关的逻辑：
+解析 `TOKENLEDGER_CODEX_BIN`、扫 `PATH`、npm 前缀、打包布局（6 个 `#[cfg]` 变体）、
+判定 `node` 脚本、解析绝对 node、校验可信子路径、`canonical_executable`、可执行文件名回退表。
+它只做路径探测与 `metadata` 判断，没有任何 I/O 副作用，也不认识 envelope。
+
+**为什么切这一块**：它是「按调用方划边界」的最清晰一刀——块内**没有** `crate::`/`super::` 引用，
+外部只被三处使用：`quota/mod.rs` 自身的 app-server 启动、`quota::detect`（列出可用工具）、
+`quota::antigravity`（复用 `canonical_executable`）。行数不是理由，理由是**职责**：
+额度模块此前把「找可执行文件」和「读额度」混在一个 7500 行文件里，改任何一侧都要在同一个文件里
+翻页。
+
+**决定**：新增 `src-tauri/src/quota/codex_launch.rs`（353 行，含模块级说明），搬走整段。
+接口按真实调用方给：块内函数/结构体 `pub(super)`，`CodexLaunchPlan` 的字段也 `pub(super)`
+（app-server 侧要读 `program`/`prefix_args`）；`quota/mod.rs` 保留两条显式导入——
+生产用的四个名字，以及**只在「测试 + Unix」下编译**的四个名字（它们的调用点本身就是
+`#[cfg(all(test, unix))]`，否则在 Windows 上会变成未使用导入）。
+
+**踩坑记录**：
+
+1. `findIndex((l) => ... lines[l + 1] ...)` —— `l` 是元素不是下标，`l + 1` 变成字符串拼接，
+   谓词恒假。改为 `(l, i) => ... lines[i + 1]`。
+2. 搬移后第一轮编译暴露 4 处隐含依赖：`File`、`std::io::Read`（`file.take(512)`）、
+   `contains_bytes`（留在 `quota/mod.rs`），以及 `CodexLaunchPlan` 字段可见性。这说明**被搬块
+   的「自包含」要用编译器确认，不能靠 grep**。
+
+**结果**：`quota/mod.rs` 7,515 → 7,195 行；`cargo test` 1724 + 5 + 240 全绿，clippy
+`--all-targets` 无告警。
+
+**下一步**（同一方向，下一批）：`quota/mod.rs` 里紧邻的 app-server 协议与子进程管理族
+（`AppServerFailure`、`AppServerReader`、`ChildGuard`、`terminate_process_tree`、
+`query_codex_app_server*`、`APP_SERVER_*` 常量，约 500 行）同样只服务 Codex 本地额度，
+可再切一个 `codex_app_server` 子模块。
