@@ -1552,3 +1552,35 @@ antigravity_provenance_v16}.rs`（1,647 + 126 + 225 行），`db/tests/mod.rs` �
 是**「字符串里的路径与名字」**（子进程过滤名、源码扫描白名单、`include_str!` 相对路径）。
 搬之前先 `grep` 三样东西：`#[cfg(test)]` 里出现的 `--exact`、`include_str!`、以及会遍历
 `src/**` 的守卫测试。
+
+---
+
+## ADR-ARCH-053 壁纸绘制原语独立成 `wallpaper/canvas.rs`
+
+**背景**：`wallpaper.rs` 6,496 行，开头 563 行是纯粹的像素绘制工具：渐变背景、圆角卡片、
+折线/虚线/点线、圆环、多边形、文字测量与截断、系统字体加载。它们不认识任何业务概念，
+却和「读统计、算环比、排版面板」混在一个文件里——想调一处抗锯齿，要先在 6,000 行里找绘制代码。
+
+**决定**：`src-tauri/src/wallpaper.rs` → `wallpaper/mod.rs`（5,941 行）+ `wallpaper/canvas.rs`
+（590 行）。模块内 `pub(super)`，`mod.rs` 用 `use canvas::*;`；`system_font_available`
+（只在测试里用）单独 `#[cfg(test)] pub(crate) use` 转发给 `commands::wallpaper_preview` 的测试。
+
+**关键约束（本批真正的难点）**：`wallpaper.rs` 被 `examples/render_wallpaper.rs` 以
+`#[path = "../src/wallpaper.rs"]` **独立编译**。这带来两个连锁反应：
+
+1. **`#[path]` 引入的文件，子模块解析基准会变**：把子模块放 `wallpaper/canvas.rs` 后，
+   `cargo check --examples` 报「file not found for module canvas」，`cargo fmt` 也解析失败。
+   解法是把父文件变成目录形态（`wallpaper/mod.rs`），示例侧改成
+   `#[path = "../src/wallpaper/mod.rs"]`——`mod.rs` 的子模块就在同目录，两种编译方式都能解析。
+2. **相对路径整体上移一层**：`include_str!("../../fixtures/…")`（4 处）、
+   `include_bytes!("../assets/lockscreen-bg-v2.png")`（1 处）都要多一层 `../`。
+
+**教训**：`cargo test` 不编译 examples。这次是 `cargo fmt` 先报错才暴露的；**凡是可能被
+example / bench / `#[path]` 复用的文件，搬动后必须跑 `cargo check --examples`**（本条补充进
+ADR-ARCH-046 的规则清单）。
+
+**结果**：最大 Rust 文件排名里 `wallpaper/mod.rs` 从 6,496 降到 5,941；`cargo test` 1724 + 5 + 240、
+`cargo check --examples`、`test:frontend` 335、clippy `--all-targets`、`check:paths` 全绿。
+
+**下一步**：`wallpaper/mod.rs` 剩下的 5,941 行可按「渲染目标」切分——桌面壁纸、锁屏壁纸、组件
+面板各一块，取数与展示文案再各一块；本轮只完成了最底层的绘制原语。
