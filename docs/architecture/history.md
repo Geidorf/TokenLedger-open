@@ -113,3 +113,4 @@
 | `quota/custom.rs` 1,822 行混着端点管理与响应解析 | 按「面对谁」切出 `custom_response.rs`(402)；互相引用经判断保留并写明理由；补记「扫集合后锚点必须全局唯一」 | ADR-ARCH-100 |
 | `local_backup/mod.rs` 1,701 行混着备份包格式与预览/应用 | 切出 `bundle.rs`(355)，跨版本兼容的三条约束集中一屏 | ADR-ARCH-101 |
 | `gateway/agent_config.rs` 1,767 行混着四种配置格式的读写与受管键策略 | 切出 `agent_config/format.rs`(317)；补记「`#[path]` 复用的父文件子模块必须显式带 `#[path]`」 | ADR-ARCH-102 |
+| `routing_publish.rs` 1,488 行混着快照构建与发布循环 | 切出 `routing_publish/snapshot.rs`(391)；把二十余次切分的踩坑收成「切前/切后检查清单」 | ADR-ARCH-103 |
