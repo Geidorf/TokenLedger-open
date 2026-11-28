@@ -1584,3 +1584,29 @@ ADR-ARCH-046 的规则清单）。
 
 **下一步**：`wallpaper/mod.rs` 剩下的 5,941 行可按「渲染目标」切分——桌面壁纸、锁屏壁纸、组件
 面板各一块，取数与展示文案再各一块；本轮只完成了最底层的绘制原语。
+
+---
+
+## ADR-ARCH-054 壁纸的工具配色与显示名独立成 `wallpaper/tool_chart.rs`
+
+**背景**：`wallpaper/mod.rs` 5,941 行里的第二块是「工具身份 → 颜色与名字」：槽位表（18 个工具 →
+1–8 号色）、别名表、9 名以后的中性色、ECMAScript 语义的 trim、显示名表（读
+`fixtures/tool-display-names-v1/names.json`）、槽位冲突移位算法、`hud_tool_color*`。
+
+**为什么这一块该独立**：它是**同一份契约的第二个实现**——`src/types.ts` 的 `TOOL_CHART_SLOT`
+是桌面前端那份，这里是壁纸渲染那份，两边必须逐条一致（契约测试会比对）。这份耦合不该埋在
+5,900 行里；放在一个只有 285 行的文件里，改动时一眼能看出「这是要同步两端的表」。
+
+**决定**：`wallpaper/tool_chart.rs`（285 行）。`tool_display_name` 被 `budget`、`cli`、
+`usage_anomaly` 直接调用，所以在 `mod.rs` 里显式 `pub(crate) use`（私有 glob 导入的绑定
+不能被兄弟模块访问——这是第三次遇到同一个模式，已写进 ADR-ARCH-034 的注释里）。
+
+**踩坑（脚本按分号截断）**：第一个片段的结尾用「找到以 `;` 结尾的行」定位，而文档注释里
+恰好有一句以 `(T10.187);` 结尾——于是切割点落在**注释中间**，把 `ACCENT_PRIMARY` 的文档注释
+劈成两半：一半留在 `mod.rs` 悬空（clippy 报 empty line after doc comment），一半搬进新文件。
+教训：**按行扫描做切割时，定位锚点必须是结构（`const X: … = …;` 的完整行）而不是「以某字符
+结尾」**；注释与字符串里什么都可能出现。
+
+**结果**：`wallpaper/mod.rs` 5,941 → 5,685；`canvas.rs` 590 + `tool_chart.rs` 285。
+`cargo test` 1724 + 5 + 240、`cargo check --examples`、`test:frontend` 335、clippy
+`--all-targets` 全绿。
