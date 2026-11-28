@@ -1097,8 +1097,7 @@ test('Android token and cost switches expose action-specific TalkBack labels', (
   assert.match(androidUi, /"\$\{current\.label\} Token，双击切换为\$\{next\.label\} Token"[\s\S]*?onClick\("切换为\$\{next\.label\} Token", null\)/);
   assert.match(androidUi, /contentDescription = costMaskAccessibilityDescription\(isCostMasked\)[\s\S]*?onClick\(costMaskActionLabel\(isCostMasked\), null\)/);
   // T10.207（T10.154 A02）：隐藏费用开关的动作名与描述只在 LedgerUiLogic 写一次，叫法「显示 / 隐藏预估费用」。
-  const logic = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'LedgerUiLogic.kt'));
+  const logic = readAndroidLogicSources();
   assert.match(logic, /internal fun costMaskActionLabel\(masked: Boolean\): String =\s*if \(masked\) "显示预估费用" else "隐藏预估费用"/);
   assert.match(logic, /internal fun costMaskAccessibilityDescription\(masked: Boolean\): String =\s*if \(masked\) "预估费用已隐藏，双击显示" else "预估费用已显示，双击隐藏"/);
   assert.doesNotMatch(androidUi, /"(?:显示|隐身|隐藏)预估成本"/u, '隐藏费用开关又写回了旧叫法');
@@ -1260,8 +1259,7 @@ test('Android quota windows and quota wall preserve long identities at every den
 });
 
 test('Android trend scrub never invents a cost and never reads another series', () => {
-  const logic = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'LedgerUiLogic.kt'));
+  const logic = readAndroidLogicSources();
   const androidUi = readAndroidDashboardUi();
 
   // 费用未知必须是 null。写 0.0 会让提示卡显示「费用: ¥0.00」这个从未观测到的数字。
@@ -6038,6 +6036,18 @@ test('Android 三套配色的正文色都过 WCAG AA', () => {
 const ANDROID_MOBILE_DIR = path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile');
 
 /**
+ * Android 的展示逻辑：格式化 / 额度 / 曲线 / 其余编排。
+ *
+ * ADR-ARCH-075 把这四类拆成四个文件。契约测试关心的是「这套规则还在、只写一次」，
+ * 不关心它住在哪个文件——所以这里把四份拼起来读，避免下次再拆时假失败。
+ */
+function readAndroidLogicSources() {
+  return ['LedgerFormatting.kt', 'LedgerQuotaLogic.kt', 'LedgerChartCurves.kt', 'LedgerUiLogic.kt']
+    .map((name) => readSource(path.join(ANDROID_MOBILE_DIR, name)))
+    .join('\n');
+}
+
+/**
  * 去掉整行注释再做「两个片段挨得够近」这类断言。
  *
  * 注入验证时踩到过：`current.isEmpty()` 与 `drawLine(palette.divider` 之间隔着三行
@@ -6394,8 +6404,7 @@ test('Android 挂件与正文共用同一套配色', () => {
 });
 
 test('Android 额度条按剩余量着色，与原型同一套阈值', () => {
-  const logic = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'LedgerUiLogic.kt'));
+  const logic = readAndroidLogicSources();
   const androidUi = readAndroidDashboardUi();
 
   // 原型 T10.79 就改成按剩余量分档了，Compose 一直停在厂商状态色：
@@ -6721,7 +6730,7 @@ test('Android 空图表说人话，不画占位横线', () => {
 });
 
 test('Android 金额千分位与整数一致，只有一份金额格式化', () => {
-  const logic = readSource(path.join(ANDROID_MOBILE_DIR, 'LedgerUiLogic.kt'));
+  const logic = readAndroidLogicSources();
 
   // 首屏同一张卡里并排出现 `4,321` 和 `¥128640.34`——App 里两个金额格式化器分叉了：
   // dailyAmountLabel 走 %,.2f，CurrencyUnit.format 走 %.2f。

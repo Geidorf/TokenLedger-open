@@ -2331,8 +2331,15 @@ clippy `--all-targets` 全绿。
 | `LedgerChartCurves.kt` | 209 | 单调三次插值、Catmull-Rom、路径构建 |
 | `LedgerUiLogic.kt` | 711 | 布局适配、额度卡呈现、趋势与 scrub、筛选 |
 
-**踩坑**：一条守卫测试（`RetiredWordingGuardTest`）把「新叫法必须出现」钉在
-`LedgerUiLogic.kt` 这一个文件上，拆完立刻假失败。改成扫**整个 main 源集**——文案会随重构在文件
-之间移动，钉死文件名会让「拆文件」变成假失败。这是本仓库第四次遇到「源码扫描型测试绑定路径」。
+**踩坑（两次，同一类）**：拆完先红了 5 条——
+
+1. Kotlin 侧的 `RetiredWordingGuardTest` 把「新叫法必须出现」钉在 `LedgerUiLogic.kt` 一个文件上；
+2. 前端契约测试有 **4 条**按路径读 `LedgerUiLogic.kt`（金额千分位、额度条着色、scrub 不造假、
+   TalkBack 文案）。
+
+修法统一成「扫集合而不是扫文件」：Kotlin 守卫改扫整个 main 源集；前端契约测试新增
+`readAndroidLogicSources()`，把 `Ledger{Formatting,QuotaLogic,ChartCurves,UiLogic}.kt` 拼起来读。
+**这是本仓库第五次遇到「源码扫描型测试绑定路径」**——规则已写进 ADR-ARCH-046：搬动被契约测试
+读取的源文件后，必须同步改那些测试，且优先改成「扫整个语义集合」。
 
 **结果**：最大 Kotlin 文件从 1,636 降到 711；离线编译、JVM 单测、lint、assemble 全绿。
