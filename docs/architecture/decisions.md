@@ -1475,3 +1475,28 @@ model-discovery 70、singleflight 74），外加共享导入与一个顶层用�
 正好漏掉 `build.rs`。这说明**机器核对写文档，比人肉梳理更可靠**。
 
 **结果**：清单 65 条与代码完全一致；`check-architecture` 的 7 条判据全绿。
+
+---
+
+## ADR-ARCH-050 `quota_sync` 的生产代码与测试分开（6,947 行 → 3,629 + 3,300）
+
+**背景**：`src-tauri/src/quota_sync.rs` 6,947 行，其中 **3,300 行是内联测试**——比被测代码还长。
+改一行传输层或本地状态机，要在三千行用例前面翻页才找得到位置。
+
+**决定**：`quota_sync.rs` → `quota_sync/mod.rs`（生产代码 3,629 行）+ `quota_sync/tests.rs`
+（测试 3,300 行）。模块层级未变（`crate::quota_sync::…` 的所有路径保持有效），
+`#[cfg(test)] mod tests;` 指向新文件，测试里的 `use super::*` 仍指向 `quota_sync`。
+
+**踩坑（文件级路径的两类）**：
+
+1. **`include_str!` 的相对路径按「声明它的文件」解析**：原来 `../../fixtures/quota-provider-v1/*.json`
+   指向 `src-tauri/fixtures/`，搬到子目录后多了一层，9 处全部要变成 `../../../fixtures/`。
+2. **一条测试对自身源码做断言**（`include_str!("quota_sync.rs")` 后找函数体）：文件改名后路径失效，
+   改成 `include_str!("mod.rs")`。
+
+**顺带修正了一处过宽的断言**：那条源码断言的切片原来是 `&source[body_start..]`（到文件末尾），
+即**包含整个测试模块**；`upsert_function_name(` 之类的标记有可能在测试里先命中。分开之后
+`mod.rs` 只含生产代码，切片自然收窄到生产源码——这正是它本该的语义。
+
+**结果**：最大 Rust 文件排名里 `quota_sync` 从 6,947 降到 3,629。`cargo test` 1724 + 5 + 240、
+`test:frontend` 335、clippy `--all-targets` 全绿。

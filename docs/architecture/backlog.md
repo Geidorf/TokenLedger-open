@@ -62,6 +62,7 @@
 | 拆分后 3 条按路径读取 Rust 源码的前端契约测试失效 | 改读新模块（一条拼接两份源码） | ADR-ARCH-046 |
 | `scanner/tests.rs` 3,898 行塞着九个工具的用例 | 切成 `scanner/tests/` 九个分片，层级不变故 `super::super::` 无需改动 | ADR-ARCH-047 |
 | 65 个环境变量只散落在调用点里，无人能一次说清 | `docs/architecture/environment.md` 成为权威清单，第 7 条判据双向核对 | ADR-ARCH-048 |
+| `quota_sync.rs` 6,947 行里 3,300 行是内联测试 | 拆成 `quota_sync/{mod,tests}.rs`，`include_str!` 相对路径同步调整 | ADR-ARCH-050 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
