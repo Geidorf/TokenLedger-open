@@ -4,7 +4,8 @@
 //! 三千行用例。`use super::*` 仍指向 `quota_sync`（模块层级未变）。
 
 use super::*;
-use crate::quota::QuotaWindowSnapshot;
+use crate::quota::{QuotaCapability, QuotaMode, QuotaSource, QuotaWindowSnapshot};
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
