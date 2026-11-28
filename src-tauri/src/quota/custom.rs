@@ -11,46 +11,46 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
-use reqwest::header::{ACCEPT, RETRY_AFTER};
-use reqwest::{redirect, StatusCode, Url};
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::app_paths::AppContext;
 use crate::settings::{self, CustomQuotaEndpointConfig};
 
+// `custom_response` 是从本模块切出的「解析别人接口」那一半；外部按 `custom::*` 取用，
+// 所以在这里再导出一次，保持模块表面不变。
+pub(crate) use super::custom_response::*;
+
 use super::{
-    atomic_write_private, finalize_with_persisted_last_good, format_timestamp, persistence_guard,
-    read_bounded_private_file, remove_persisted_snapshot, QuotaCapability, QuotaMode,
-    QuotaProviderEnvelope, QuotaScope, QuotaSource, QuotaStatus, QuotaUnit, QuotaWindowSnapshot,
-    QuotaWindowStatus,
+    atomic_write_private, format_timestamp, persistence_guard, read_bounded_private_file,
+    remove_persisted_snapshot, QuotaCapability, QuotaProviderEnvelope, QuotaStatus,
 };
 
 pub(crate) const PROVIDER_PREFIX: &str = "company-openapi-";
-const KEYRING_SERVICE: &str = "com.jeidorf.tokenledger.custom-quota";
-const KEYRING_ACCOUNT_PREFIX: &str = "api-key:";
-const BOUND_KEY_PREFIX: &str = "tokenledger-custom-quota-key:v1:";
-const BOUND_KEY_MARKER: &str = "tokenledger-custom-quota-key";
-const DEFAULT_QUOTA_PATH: &str = "/v1/me/quota";
-const MAX_ENDPOINTS: usize = 5;
-const MAX_DISPLAY_NAME_BYTES: usize = 80;
-const MAX_URL_BYTES: usize = 2_048;
-const MAX_API_KEY_BYTES: usize = 8 * 1_024;
-const MAX_RESPONSE_BYTES: usize = 256 * 1_024;
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-const STALE_AFTER_SECONDS: u64 = 5 * 60;
-const RATE_LIMIT_STATE_SCHEMA_VERSION: u8 = 1;
-const MAX_RATE_LIMIT_STATE_BYTES: usize = 1_024;
-static KEYRING_READ_FAILURES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
-static ENDPOINT_MUTATIONS: OnceLock<Mutex<()>> = OnceLock::new();
+pub(super) const KEYRING_SERVICE: &str = "com.jeidorf.tokenledger.custom-quota";
+pub(super) const KEYRING_ACCOUNT_PREFIX: &str = "api-key:";
+pub(super) const BOUND_KEY_PREFIX: &str = "tokenledger-custom-quota-key:v1:";
+pub(super) const BOUND_KEY_MARKER: &str = "tokenledger-custom-quota-key";
+pub(super) const DEFAULT_QUOTA_PATH: &str = "/v1/me/quota";
+pub(super) const MAX_ENDPOINTS: usize = 5;
+pub(super) const MAX_DISPLAY_NAME_BYTES: usize = 80;
+pub(super) const MAX_URL_BYTES: usize = 2_048;
+pub(super) const MAX_API_KEY_BYTES: usize = 8 * 1_024;
+pub(super) const MAX_RESPONSE_BYTES: usize = 256 * 1_024;
+pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const STALE_AFTER_SECONDS: u64 = 5 * 60;
+pub(super) const RATE_LIMIT_STATE_SCHEMA_VERSION: u8 = 1;
+pub(super) const MAX_RATE_LIMIT_STATE_BYTES: usize = 1_024;
+pub(super) static KEYRING_READ_FAILURES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+pub(super) static ENDPOINT_MUTATIONS: OnceLock<Mutex<()>> = OnceLock::new();
 
 // Two independently configured live endpoints returned the same
 // type-only HTTP 200 shape. T10.22b freezes only the CNY cost/limit fields
 // needed for percentages; balance, expiry, status flags, and the upstream
 // aggregate ratio remain outside the normalized quota contract.
-const RESPONSE_SCHEMA_VERIFIED: bool = true;
+pub(super) const RESPONSE_SCHEMA_VERIFIED: bool = true;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,7 +66,7 @@ pub struct CustomQuotaEndpointView {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RateLimitState {
+pub(super) struct RateLimitState {
     schema_version: u8,
     retry_at: String,
     consecutive_limits: u8,
@@ -74,7 +74,7 @@ struct RateLimitState {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct BoundApiKey {
+pub(super) struct BoundApiKey {
     marker: String,
     version: u8,
     origin: String,
@@ -106,7 +106,7 @@ impl std::fmt::Debug for UpsertCustomQuotaEndpointInput {
     }
 }
 
-fn default_enabled() -> bool {
+pub(super) fn default_enabled() -> bool {
     true
 }
 
@@ -119,14 +119,14 @@ pub(crate) fn config_id_from_provider_id(value: &str) -> Option<&str> {
     valid_config_id(id).then_some(id)
 }
 
-fn valid_config_id(value: &str) -> bool {
+pub(super) fn valid_config_id(value: &str) -> bool {
     (8..=32).contains(&value.len())
         && value
             .chars()
             .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit())
 }
 
-fn generate_config_id(name: &str, url: &str) -> String {
+pub(super) fn generate_config_id(name: &str, url: &str) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -145,7 +145,7 @@ fn generate_config_id(name: &str, url: &str) -> String {
         .collect()
 }
 
-fn validate_display_name(value: &str) -> Result<String, String> {
+pub(super) fn validate_display_name(value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty()
         || value.len() > MAX_DISPLAY_NAME_BYTES
@@ -156,7 +156,7 @@ fn validate_display_name(value: &str) -> Result<String, String> {
     Ok(value.to_string())
 }
 
-fn normalize_endpoint_url(value: &str) -> Result<String, String> {
+pub(super) fn normalize_endpoint_url(value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty() || value.len() > MAX_URL_BYTES {
         return Err("额度接口地址为空或过长。".to_string());
@@ -186,7 +186,7 @@ fn normalize_endpoint_url(value: &str) -> Result<String, String> {
     Ok(url.to_string())
 }
 
-fn validate_api_key(value: &str) -> Result<(), String> {
+pub(super) fn validate_api_key(value: &str) -> Result<(), String> {
     if value.is_empty()
         || value.len() > MAX_API_KEY_BYTES
         || value.trim() != value
@@ -197,14 +197,14 @@ fn validate_api_key(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn endpoint_origin(url: &str) -> Option<String> {
+pub(super) fn endpoint_origin(url: &str) -> Option<String> {
     let url = Url::parse(url).ok()?;
     let host = url.host()?;
     let port = url.port_or_known_default()?;
     Some(format!("{}|{host}|{port}", url.scheme()))
 }
 
-fn encode_bound_key(url: &str, key: &str) -> Result<String, String> {
+pub(super) fn encode_bound_key(url: &str, key: &str) -> Result<String, String> {
     validate_api_key(key)?;
     let origin = endpoint_origin(url).ok_or_else(|| "额度接口来源无效。".to_string())?;
     let value = BoundApiKey {
@@ -218,7 +218,7 @@ fn encode_bound_key(url: &str, key: &str) -> Result<String, String> {
         .map_err(|_| "无法编码公司额度凭据。".to_string())
 }
 
-fn decode_bound_key(raw: &str, url: &str) -> Option<String> {
+pub(super) fn decode_bound_key(raw: &str, url: &str) -> Option<String> {
     let value: BoundApiKey = serde_json::from_str(raw.strip_prefix(BOUND_KEY_PREFIX)?).ok()?;
     if value.marker != BOUND_KEY_MARKER
         || value.version != 1
@@ -230,7 +230,7 @@ fn decode_bound_key(raw: &str, url: &str) -> Option<String> {
     Some(value.key)
 }
 
-fn credential_entry(id: &str) -> Result<keyring::Entry, String> {
+pub(super) fn credential_entry(id: &str) -> Result<keyring::Entry, String> {
     if !valid_config_id(id) {
         return Err("公司额度配置 ID 无效。".to_string());
     }
@@ -238,7 +238,7 @@ fn credential_entry(id: &str) -> Result<keyring::Entry, String> {
         .map_err(|_| "无法访问系统安全存储。".to_string())
 }
 
-fn load_api_key(id: &str) -> Result<Option<String>, String> {
+pub(super) fn load_api_key(id: &str) -> Result<Option<String>, String> {
     match credential_entry(id)?.get_password() {
         Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
@@ -246,18 +246,18 @@ fn load_api_key(id: &str) -> Result<Option<String>, String> {
     }
 }
 
-fn keyring_read_failures() -> &'static Mutex<HashMap<String, String>> {
+pub(super) fn keyring_read_failures() -> &'static Mutex<HashMap<String, String>> {
     KEYRING_READ_FAILURES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn clear_keyring_read_failure(id: &str) {
+pub(super) fn clear_keyring_read_failure(id: &str) {
     let mut failures = keyring_read_failures()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     failures.remove(id);
 }
 
-fn load_api_key_with_failure_cache<F>(
+pub(super) fn load_api_key_with_failure_cache<F>(
     id: &str,
     retry: bool,
     read: F,
@@ -290,11 +290,11 @@ where
     result
 }
 
-fn load_api_key_for_read(id: &str, retry: bool) -> Result<Option<String>, String> {
+pub(super) fn load_api_key_for_read(id: &str, retry: bool) -> Result<Option<String>, String> {
     load_api_key_with_failure_cache(id, retry, || load_api_key(id))
 }
 
-fn store_api_key(id: &str, raw: &str) -> Result<(), String> {
+pub(super) fn store_api_key(id: &str, raw: &str) -> Result<(), String> {
     credential_entry(id)?
         .set_password(raw)
         .map_err(|_| "无法把公司 API key 写入系统安全存储。".to_string())?;
@@ -302,7 +302,7 @@ fn store_api_key(id: &str, raw: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn delete_api_key(id: &str) -> Result<(), String> {
+pub(super) fn delete_api_key(id: &str) -> Result<(), String> {
     match credential_entry(id)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(_) => Err("无法从系统安全存储删除公司 API key。".to_string()),
@@ -311,7 +311,9 @@ fn delete_api_key(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn view_for(config: &CustomQuotaEndpointConfig) -> Result<CustomQuotaEndpointView, String> {
+pub(super) fn view_for(
+    config: &CustomQuotaEndpointConfig,
+) -> Result<CustomQuotaEndpointView, String> {
     Ok(CustomQuotaEndpointView {
         id: config.id.clone(),
         provider_id: provider_id(&config.id),
@@ -329,7 +331,7 @@ fn view_for(config: &CustomQuotaEndpointConfig) -> Result<CustomQuotaEndpointVie
     })
 }
 
-fn list_views(app: &AppContext) -> Result<Vec<CustomQuotaEndpointView>, String> {
+pub(super) fn list_views(app: &AppContext) -> Result<Vec<CustomQuotaEndpointView>, String> {
     settings::load_settings_result(app)?
         .quota_custom_endpoints
         .iter()
@@ -352,22 +354,22 @@ pub fn upsert_custom_quota_endpoint(
     upsert_custom_quota_endpoint_impl(app_state.inner().as_ref(), input)
 }
 
-fn endpoint_requires_api_key(existing: bool, enabled: bool) -> bool {
+pub(super) fn endpoint_requires_api_key(existing: bool, enabled: bool) -> bool {
     !existing || enabled
 }
 
-fn lock_endpoint_mutations() -> MutexGuard<'static, ()> {
+pub(super) fn lock_endpoint_mutations() -> MutexGuard<'static, ()> {
     ENDPOINT_MUTATIONS
         .get_or_init(|| Mutex::new(()))
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn same_endpoint_origin(previous: &str, next: &str) -> bool {
+pub(super) fn same_endpoint_origin(previous: &str, next: &str) -> bool {
     endpoint_origin(previous).is_some_and(|origin| Some(origin) == endpoint_origin(next))
 }
 
-fn restore_previous_key(
+pub(super) fn restore_previous_key(
     credentials: &mut impl CustomQuotaCredentialStore,
     id: &str,
     previous_raw: Option<&str>,
@@ -378,13 +380,13 @@ fn restore_previous_key(
     }
 }
 
-trait CustomQuotaCredentialStore {
+pub(super) trait CustomQuotaCredentialStore {
     fn load(&mut self, id: &str) -> Result<Option<String>, String>;
     fn store(&mut self, id: &str, key: &str) -> Result<(), String>;
     fn delete(&mut self, id: &str) -> Result<(), String>;
 }
 
-struct SystemCredentialStore;
+pub(super) struct SystemCredentialStore;
 
 impl CustomQuotaCredentialStore for SystemCredentialStore {
     fn load(&mut self, id: &str) -> Result<Option<String>, String> {
@@ -400,14 +402,14 @@ impl CustomQuotaCredentialStore for SystemCredentialStore {
     }
 }
 
-fn upsert_custom_quota_endpoint_impl(
+pub(super) fn upsert_custom_quota_endpoint_impl(
     app: &AppContext,
     input: UpsertCustomQuotaEndpointInput,
 ) -> Result<Vec<CustomQuotaEndpointView>, String> {
     upsert_custom_quota_endpoint_with_store(app, input, &mut SystemCredentialStore)
 }
 
-fn upsert_custom_quota_endpoint_with_store(
+pub(super) fn upsert_custom_quota_endpoint_with_store(
     app: &AppContext,
     input: UpsertCustomQuotaEndpointInput,
     credentials: &mut impl CustomQuotaCredentialStore,
@@ -417,7 +419,7 @@ fn upsert_custom_quota_endpoint_with_store(
     })
 }
 
-fn upsert_custom_quota_endpoint_with_store_and_save(
+pub(super) fn upsert_custom_quota_endpoint_with_store_and_save(
     app: &AppContext,
     input: UpsertCustomQuotaEndpointInput,
     credentials: &mut impl CustomQuotaCredentialStore,
@@ -531,7 +533,7 @@ pub fn delete_custom_quota_endpoint(
     delete_custom_quota_endpoint_impl(app_state.inner().as_ref(), &id)
 }
 
-fn delete_custom_quota_endpoint_impl(
+pub(super) fn delete_custom_quota_endpoint_impl(
     app: &AppContext,
     id: &str,
 ) -> Result<Vec<CustomQuotaEndpointView>, String> {
@@ -557,7 +559,7 @@ fn delete_custom_quota_endpoint_impl(
     list_views(app)
 }
 
-fn source_file_suffix(config: &CustomQuotaEndpointConfig) -> String {
+pub(super) fn source_file_suffix(config: &CustomQuotaEndpointConfig) -> String {
     let source = endpoint_origin(&config.url).unwrap_or_else(|| config.url.clone());
     let digest = Sha256::digest(source.as_bytes());
     digest[..12]
@@ -566,7 +568,7 @@ fn source_file_suffix(config: &CustomQuotaEndpointConfig) -> String {
         .collect()
 }
 
-fn last_good_file_name(config: &CustomQuotaEndpointConfig) -> String {
+pub(super) fn last_good_file_name(config: &CustomQuotaEndpointConfig) -> String {
     format!(
         "quota_lkg_custom_{}_{}.json",
         config.id,
@@ -594,7 +596,7 @@ pub(super) fn read_saved_providers(
         .collect()
 }
 
-fn rate_limit_file_name(config: &CustomQuotaEndpointConfig) -> String {
+pub(super) fn rate_limit_file_name(config: &CustomQuotaEndpointConfig) -> String {
     format!(
         "quota_rate_custom_{}_{}.json",
         config.id,
@@ -602,19 +604,19 @@ fn rate_limit_file_name(config: &CustomQuotaEndpointConfig) -> String {
     )
 }
 
-fn remove_endpoint_snapshots(app_data_dir: &Path, config: &CustomQuotaEndpointConfig) {
+pub(super) fn remove_endpoint_snapshots(app_data_dir: &Path, config: &CustomQuotaEndpointConfig) {
     remove_persisted_snapshot(app_data_dir, &last_good_file_name(config));
     remove_persisted_snapshot(app_data_dir, &rate_limit_file_name(config));
     remove_legacy_endpoint_snapshots(app_data_dir, &config.id);
 }
 
-fn remove_legacy_endpoint_snapshots(app_data_dir: &Path, id: &str) {
+pub(super) fn remove_legacy_endpoint_snapshots(app_data_dir: &Path, id: &str) {
     // Older builds used ID-only names; they cannot prove the source identity.
     remove_persisted_snapshot(app_data_dir, &format!("quota_lkg_custom_{id}.json"));
     remove_persisted_snapshot(app_data_dir, &format!("quota_rate_custom_{id}.json"));
 }
 
-fn load_rate_limit_state_unlocked(
+pub(super) fn load_rate_limit_state_unlocked(
     app_data_dir: &Path,
     config: &CustomQuotaEndpointConfig,
     now: DateTime<Utc>,
@@ -649,7 +651,7 @@ fn load_rate_limit_state_unlocked(
     Some((state, retry_at))
 }
 
-fn rate_limit_is_active(
+pub(super) fn rate_limit_is_active(
     app_data_dir: &Path,
     config: &CustomQuotaEndpointConfig,
     now: DateTime<Utc>,
@@ -659,7 +661,7 @@ fn rate_limit_is_active(
         .is_some_and(|(_, retry_at)| retry_at > now)
 }
 
-fn register_rate_limit(
+pub(super) fn register_rate_limit(
     app_data_dir: &Path,
     config: &CustomQuotaEndpointConfig,
     retry_after: Option<&str>,
@@ -683,388 +685,9 @@ fn register_rate_limit(
     }
 }
 
-fn clear_rate_limit(app_data_dir: &Path, config: &CustomQuotaEndpointConfig) {
+pub(super) fn clear_rate_limit(app_data_dir: &Path, config: &CustomQuotaEndpointConfig) {
     let _persistence = persistence_guard();
     remove_persisted_snapshot(app_data_dir, &rate_limit_file_name(config));
-}
-
-fn error_envelope(
-    config: &CustomQuotaEndpointConfig,
-    status: QuotaStatus,
-    reason: &str,
-) -> QuotaProviderEnvelope {
-    QuotaProviderEnvelope {
-        schema_version: 1,
-        provider_id: provider_id(&config.id),
-        display_name: config.display_name.clone(),
-        scope: QuotaScope::ApiOrganization,
-        mode: QuotaMode::Automatic,
-        capability: QuotaCapability::PlanDependent,
-        status,
-        windows: Vec::new(),
-        reason_code: Some(reason.to_string()),
-        action: None,
-    }
-}
-
-fn value_at<'a>(root: &'a Value, path: &[&str]) -> Option<&'a Value> {
-    path.iter().try_fold(root, |value, key| value.get(*key))
-}
-
-fn number_at(root: &Value, paths: &[&[&str]]) -> Result<Option<f64>, ()> {
-    let mut selected = None;
-    let mut saw_null = false;
-    for path in paths {
-        let Some(value) = value_at(root, path) else {
-            continue;
-        };
-        let number = match value {
-            Value::Number(number) => number.as_f64(),
-            Value::String(text) => text.parse::<f64>().ok(),
-            Value::Null => {
-                saw_null = true;
-                continue;
-            }
-            _ => None,
-        }
-        .ok_or(())?;
-        if !number.is_finite() || number < 0.0 {
-            return Err(());
-        }
-        if saw_null || selected.is_some_and(|current: f64| (current - number).abs() > 0.000_001) {
-            return Err(());
-        }
-        selected = Some(number);
-    }
-    if saw_null && selected.is_some() {
-        return Err(());
-    }
-    Ok(selected)
-}
-
-fn observed_at(root: &Value, fetched_at: DateTime<Utc>) -> String {
-    for path in [
-        &["observed_at"][..],
-        &["observedAt"][..],
-        &["generated_at"][..],
-        &["generatedAt"][..],
-        &["timestamp"][..],
-    ] {
-        let Some(text) = value_at(root, path).and_then(Value::as_str) else {
-            continue;
-        };
-        let Ok(parsed) = DateTime::parse_from_rfc3339(text) else {
-            continue;
-        };
-        let parsed = parsed.with_timezone(&Utc);
-        if parsed <= fetched_at + chrono::Duration::minutes(5) {
-            return format_timestamp(parsed);
-        }
-    }
-    format_timestamp(fetched_at)
-}
-
-struct PercentWindowSpec<'a> {
-    id: &'a str,
-    label: &'a str,
-    window_minutes: Option<u64>,
-    used_paths: &'a [&'a [&'a str]],
-    limit_paths: &'a [&'a [&'a str]],
-}
-
-fn percent_window(
-    root: &Value,
-    provider: &str,
-    observed_at: &str,
-    fetched_at: &str,
-    spec: PercentWindowSpec<'_>,
-) -> Result<Option<QuotaWindowSnapshot>, ()> {
-    let used = number_at(root, spec.used_paths)?;
-    let limit = number_at(root, spec.limit_paths)?;
-    let (Some(used), Some(limit)) = (used, limit) else {
-        return if used.is_none() && limit.is_none() {
-            Ok(None)
-        } else {
-            Err(())
-        };
-    };
-    if limit <= 0.0 || used > limit {
-        return Err(());
-    }
-    let used_percent = used / limit * 100.0;
-    Ok(Some(QuotaWindowSnapshot {
-        provider_id: provider.to_string(),
-        window_id: spec.id.to_string(),
-        window_label: spec.label.to_string(),
-        account_label: None,
-        scope: QuotaScope::ApiOrganization,
-        source: QuotaSource::OfficialApi,
-        status: QuotaWindowStatus::Ok,
-        used: Some(used_percent),
-        limit: Some(100.0),
-        remaining: Some(100.0 - used_percent),
-        unit: QuotaUnit::Percent,
-        currency: None,
-        window_minutes: spec.window_minutes,
-        resets_at: None,
-        observed_at: observed_at.to_string(),
-        fetched_at: fetched_at.to_string(),
-        stale_after_seconds: STALE_AFTER_SECONDS,
-        reason_code: None,
-    }))
-}
-
-fn parse_quota_response(
-    config: &CustomQuotaEndpointConfig,
-    root: &Value,
-    fetched_at: DateTime<Utc>,
-) -> Result<QuotaProviderEnvelope, ()> {
-    let root = root
-        .get("data")
-        .filter(|value| value.is_object())
-        .unwrap_or(root);
-    if !root.is_object() {
-        return Err(());
-    }
-    let provider = provider_id(&config.id);
-    let observed_at = observed_at(root, fetched_at);
-    let fetched_at = format_timestamp(fetched_at);
-    let mut windows = Vec::new();
-
-    let specs = [
-        PercentWindowSpec {
-            id: "key-daily",
-            label: "API Key 今日限额",
-            window_minutes: Some(1_440),
-            used_paths: &[&["key_day_cost_cny"]],
-            limit_paths: &[&["key_daily_limit_effective_cny"]],
-        },
-        PercentWindowSpec {
-            id: "user-daily",
-            label: "用户今日限额",
-            window_minutes: Some(1_440),
-            used_paths: &[&["user_quota", "day_cost_cny"]],
-            limit_paths: &[&["user_quota", "day_limit_cny"]],
-        },
-        PercentWindowSpec {
-            id: "user-monthly",
-            label: "用户本月限额",
-            window_minutes: None,
-            used_paths: &[&["user_quota", "month_cost_cny"]],
-            limit_paths: &[&["user_quota", "month_limit_cny"]],
-        },
-    ];
-    for spec in specs {
-        if let Some(window) = percent_window(root, &provider, &observed_at, &fetched_at, spec)? {
-            windows.push(window);
-        }
-    }
-    if windows.is_empty() {
-        return Err(());
-    }
-    Ok(QuotaProviderEnvelope {
-        schema_version: 1,
-        provider_id: provider,
-        display_name: config.display_name.clone(),
-        scope: QuotaScope::ApiOrganization,
-        mode: QuotaMode::Automatic,
-        capability: QuotaCapability::PlanDependent,
-        status: QuotaStatus::Ok,
-        windows,
-        reason_code: None,
-        action: None,
-    })
-}
-
-fn with_matching_current_config<R>(
-    app: &AppContext,
-    config: &CustomQuotaEndpointConfig,
-    action: impl FnOnce() -> R,
-) -> Option<R> {
-    let _mutation = lock_endpoint_mutations();
-    let current = settings::load_settings_result(app).ok()?;
-    current
-        .quota_custom_endpoints
-        .iter()
-        .any(|saved| saved.id == config.id && saved.enabled && saved.url == config.url)
-        .then(action)
-}
-
-fn capture_current_key<F>(
-    app: &AppContext,
-    expected: &CustomQuotaEndpointConfig,
-    retry: bool,
-    read: &F,
-) -> Option<(CustomQuotaEndpointConfig, Result<Option<String>, String>)>
-where
-    F: Fn(&str, bool) -> Result<Option<String>, String>,
-{
-    let _mutation = lock_endpoint_mutations();
-    let current = settings::load_settings_result(app).ok()?;
-    let config = current
-        .quota_custom_endpoints
-        .into_iter()
-        .find(|config| config.id == expected.id && config.enabled)?;
-    if !same_endpoint_origin(&expected.url, &config.url) {
-        return None;
-    }
-    let key =
-        read(&config.id, retry).map(|raw| raw.and_then(|raw| decode_bound_key(&raw, &config.url)));
-    Some((config, key))
-}
-
-async fn request_provider(
-    app: &AppContext,
-    config: &CustomQuotaEndpointConfig,
-    api_key: &str,
-) -> QuotaProviderEnvelope {
-    let now = Utc::now();
-    if with_matching_current_config(app, config, || ()).is_none() {
-        return error_envelope(config, QuotaStatus::Error, "source_temporarily_unavailable");
-    }
-    let app_data_dir = app.app_data_dir();
-    if rate_limit_is_active(app_data_dir, config, now) {
-        return error_envelope(config, QuotaStatus::Error, "rate_limited");
-    }
-    let client = match reqwest::Client::builder()
-        .redirect(redirect::Policy::none())
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(REQUEST_TIMEOUT)
-        .build()
-    {
-        Ok(client) => client,
-        Err(_) => return error_envelope(config, QuotaStatus::Error, "upstream_unavailable"),
-    };
-    let response = match client
-        .get(&config.url)
-        .header(ACCEPT, "application/json")
-        .bearer_auth(api_key)
-        .send()
-        .await
-    {
-        Ok(response) => response,
-        Err(_) => return error_envelope(config, QuotaStatus::Error, "upstream_unavailable"),
-    };
-    let status = response.status();
-    if status == StatusCode::TOO_MANY_REQUESTS {
-        let retry_after = response
-            .headers()
-            .get(RETRY_AFTER)
-            .and_then(|value| value.to_str().ok());
-        let _ = with_matching_current_config(app, config, || {
-            register_rate_limit(app_data_dir, config, retry_after, Utc::now());
-        });
-        return error_envelope(config, QuotaStatus::Error, "rate_limited");
-    }
-    let _ = with_matching_current_config(app, config, || clear_rate_limit(app_data_dir, config));
-    match status {
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            return error_envelope(config, QuotaStatus::AuthRequired, "api_key_required");
-        }
-        status if status.is_server_error() => {
-            return error_envelope(config, QuotaStatus::Error, "upstream_unavailable");
-        }
-        status if !status.is_success() => {
-            return error_envelope(config, QuotaStatus::Error, "source_temporarily_unavailable");
-        }
-        _ => {}
-    }
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
-    {
-        return error_envelope(config, QuotaStatus::Error, "source_schema_unsupported");
-    }
-    let mut response = response;
-    let mut bytes = Vec::new();
-    loop {
-        match response.chunk().await {
-            Ok(Some(chunk)) => {
-                if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-                    return error_envelope(config, QuotaStatus::Error, "source_schema_unsupported");
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            Ok(None) => break,
-            Err(_) => return error_envelope(config, QuotaStatus::Error, "upstream_unavailable"),
-        }
-    }
-    let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
-        return error_envelope(config, QuotaStatus::Error, "source_schema_unsupported");
-    };
-    parse_quota_response(config, &value, now)
-        .unwrap_or_else(|_| error_envelope(config, QuotaStatus::Error, "source_schema_unsupported"))
-}
-
-pub(crate) async fn collect_custom_providers(
-    app: &AppContext,
-    configs: &[CustomQuotaEndpointConfig],
-    retry_keyring_read: bool,
-) -> Vec<QuotaProviderEnvelope> {
-    collect_custom_providers_with_reader(app, configs, retry_keyring_read, &load_api_key_for_read)
-        .await
-}
-
-async fn collect_custom_providers_with_reader<F>(
-    app: &AppContext,
-    configs: &[CustomQuotaEndpointConfig],
-    retry_keyring_read: bool,
-    read: &F,
-) -> Vec<QuotaProviderEnvelope>
-where
-    F: Fn(&str, bool) -> Result<Option<String>, String>,
-{
-    let mut tasks = Vec::new();
-    for config in configs.iter().filter(|config| config.enabled) {
-        remove_legacy_endpoint_snapshots(app.app_data_dir(), &config.id);
-        let Some((config, api_key)) = capture_current_key(app, config, retry_keyring_read, read)
-        else {
-            continue;
-        };
-        let worker_app = app.clone();
-        tasks.push((
-            config.clone(),
-            tauri::async_runtime::spawn(async move {
-                match api_key {
-                    Ok(Some(api_key)) => request_provider(&worker_app, &config, &api_key).await,
-                    Ok(None) => {
-                        error_envelope(&config, QuotaStatus::AuthRequired, "api_key_required")
-                    }
-                    Err(_) => {
-                        error_envelope(&config, QuotaStatus::Error, "secure_storage_unavailable")
-                    }
-                }
-            }),
-        ));
-    }
-    let mut providers = Vec::with_capacity(tasks.len());
-    for (config, task) in tasks {
-        let envelope = task.await.unwrap_or_else(|_| {
-            error_envelope(&config, QuotaStatus::Error, "provider_worker_failed")
-        });
-        let provider = provider_id(&config.id);
-        if let Some(envelope) = with_matching_current_config(app, &config, || {
-            if RESPONSE_SCHEMA_VERIFIED {
-                finalize_with_persisted_last_good(
-                    app.app_data_dir(),
-                    &last_good_file_name(&config),
-                    &provider,
-                    envelope,
-                    Utc::now(),
-                )
-            } else {
-                remove_persisted_snapshot(app.app_data_dir(), &last_good_file_name(&config));
-                remove_persisted_snapshot(
-                    app.app_data_dir(),
-                    &format!("quota_lkg_custom_{}.json", config.id),
-                );
-                envelope
-            }
-        }) {
-            providers.push(envelope);
-        }
-    }
-    providers
 }
 
 pub(crate) fn is_enabled_provider(provider: &str, configs: &[CustomQuotaEndpointConfig]) -> bool {
@@ -1107,6 +730,7 @@ pub(crate) fn remove_disabled_last_good(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::quota::QuotaScope;
     use std::fs;
     use std::io::{Read, Write};
     use std::net::TcpListener;

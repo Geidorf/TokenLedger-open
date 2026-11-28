@@ -2582,8 +2582,9 @@ test('verified company OpenAPI quota uses CNY ratios and stays secret-free', () 
   assert.ok(providers[0].windows.every((window) => window.source === 'official-api'));
   assert.ok(providers[0].windows.every((window) => validateQuotaWindowValues(window) !== null));
 
-  const backend = readSource(
-    path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'custom.rs'));
+  // 公司端点已拆成 custom.rs（端点与凭据）与 custom_response.rs（响应解析，ADR-ARCH-100），
+  // 所以这里读整个 quota 目录的语义集合而不是一份文件。
+  const backend = readQuotaBackendSources();
   const settings = readSource(
     path.join(process.cwd(), 'src-tauri', 'src', 'settings.rs'));
   const quotaSettings = readQuotaSectionWithCopy();
@@ -2611,7 +2612,11 @@ test('verified company OpenAPI quota uses CNY ratios and stays secret-free', () 
   assert.match(settings, /api_key_configured/);
   // Presence metadata no longer proves an origin-bound credential is usable.
   // Keep this guard on the read-only listing boundary; Rust tests exercise its tri-state values.
-  const viewProjection = between(backend, 'fn view_for(', 'fn list_views(');
+  const viewProjection = between(
+    backend,
+    'pub(super) fn view_for(',
+    'pub(super) fn list_views(app: &AppContext)',
+  );
   assert.match(viewProjection, /has_api_key:/);
   assert.doesNotMatch(viewProjection, /load_api_key|credential_entry|decode_bound_key/);
   assert.match(quotaSettings, /只写入当前电脑的系统安全存储/);

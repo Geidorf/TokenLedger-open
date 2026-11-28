@@ -886,6 +886,7 @@ fn format_timestamp(timestamp: DateTime<Utc>) -> String {
 
 mod claude;
 mod claude_cli;
+mod custom_response;
 
 // Claude 族现在住在 `quota/claude.rs`。本模块内部（含本文件庞大的测试模块）大量引用其中的
 // 私有细节，用 glob 引入；对外只转发真正跨模块使用的入口，见下方 `pub(crate) use`。
