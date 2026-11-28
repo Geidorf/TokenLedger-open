@@ -79,6 +79,7 @@
 | 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
 | 通用类型守卫（`isRecord`） | `src/utils/typeGuards.ts` | |
 | 严格 RFC 3339 解析 | `src/utils/rfc3339.ts` | 契约校验、重置时间与速度推断共用同一份强度 |
+| 单文件报告的文档头（doctype/charset/CSP/color-scheme） | `src/utils/reportHtml.ts` | 周期总结与消耗简报共用；CSP 不得有第二份 |
 | 弹层定位（夹视口、上下翻转） | `src/components/anchoredPopover.ts::placeAnchoredPopover` | 对齐方式是参数；帮助气泡与顶栏弹层共用 |
 | 云端基线可信性判定 | `src/utils/comparisonBaseline.ts` | 单独成文件是为了让导出路径够不到预测模块（导入图不变量） |
 | 契约层的对外导入面 | `src/utils/frontendContracts.ts`（barrel） | 有契约理由的转发层，见 ADR-ARCH-014 |

@@ -1,7 +1,7 @@
 import { escapeHtml } from './frontendContracts';
 import { formatEstimatedUsd, formatNum, formatTokens } from './format';
 import { estimatedCostNote } from './costCopy';
-import { DIGEST_STYLES } from './reportTheme';
+import { reportDocumentOpen } from './reportHtml';
 import { t } from '../i18n';
 import { toolDisplayName } from './toolDisplayName';
 import { ensureShareCardAssetsReady, SHARE_FONT_FAMILIES } from './shareCardRenderer';
@@ -135,19 +135,12 @@ export function generatePeriodReportHtml(report: PeriodReport, options: PeriodRe
           <td class="num">${BUDGET_LEVEL_TEXT[budget.level]}</td>
         </tr>`).join('');
 
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TokenLedger ${escapeHtml(title)}</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-  <meta name="color-scheme" content="light">
-  <style>:root { --paper: #f4f4f6; --text: #18181b; --accent: #4f46e5; --cover: #4f46e5; --cover-ink: #ffffff; }
-${DIGEST_STYLES}
-${REPORT_EXTRA_STYLES}</style>
-</head>
-<body data-layout="report">
+  return `${reportDocumentOpen({
+    title: `TokenLedger ${escapeHtml(title)}`,
+    rootVariables: '--paper: #f4f4f6; --text: #18181b; --accent: #4f46e5; --cover: #4f46e5; --cover-ink: #ffffff;',
+    extraStyles: REPORT_EXTRA_STYLES,
+    layout: 'report',
+  })}
   <div class="report-container">
     <div class="file-note"><span>${period.kind === 'week' ? 'WEEKLY' : 'MONTHLY'} REPORT</span><span>单文件报告 · 可离线阅读 · 可打印为 PDF</span></div>
     <header class="report-header">

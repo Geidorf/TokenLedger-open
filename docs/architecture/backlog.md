@@ -38,6 +38,7 @@
 | 预算读数文案住在设置页表单组件里，被概览与周报跨组件 import | 迁到 `src/utils/budgetDisplay.ts` | ADR-ARCH-022 |
 | 弹层定位算法两份（帮助气泡与顶栏弹层，算法相同、对齐不同） | 共用 `placeAnchoredPopover`，对齐作为参数 | ADR-ARCH-023 |
 | 升版脚本的 14 条测试没接进任何门禁，其中一条依赖 npm 启动速度而超时 | 拆成「入口带显式标记」+「脚本自检」两条断言，接入 run-checks 与 CI | ADR-ARCH-024 |
+| 两份导出各自内联报告文档头（CSP 有两份） | 收进 `src/utils/reportHtml.ts`，加源码防回归守卫 | ADR-ARCH-025 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

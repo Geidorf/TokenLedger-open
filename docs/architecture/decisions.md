@@ -688,3 +688,29 @@ Rust 那 88 对里绝大多数是 `commands/mod.rs` ↔ `commands/stats_perf_ora
 
 **推广**：`scripts/*.test.mjs` 里凡是 `spawnSync('npm', …)` 的用例，都应当先问「我到底要断言
 npm 做了什么」——转发的参数可以读源码断言，真正的行为应当直接调用被测脚本。
+
+---
+
+## ADR-ARCH-025 报告文档头收进一处：CSP 不是可以有两份的东西
+
+**背景**：两份导出各内联了一份几乎相同的 `<!DOCTYPE html>` … `<body data-layout>`：
+周期总结（`periodReportExport.ts`）与消耗分析简报（`reportExport.ts`）。相同的是 charset、
+viewport、`Content-Security-Policy: default-src 'none'`、`color-scheme`、以及 `<style>` 里
+`:root` 变量行的位置；不同的是标题、主题变量与周期报告额外的打印/分页样式。
+
+**为什么不能留两份**：CSP 是安全边界。收紧或放宽时只改一处，另一份导出就会带着旧策略被用户
+下载、转发、长期离线保存。共享版式（`DIGEST_STYLES`）早就在 `reportTheme.ts` 里统一了，
+唯独最该统一、也最容易被忘的这段头还是两份。
+
+**决定**：新增 `src/utils/reportHtml.ts::reportDocumentOpen({ title, rootVariables, extraStyles?, layout })`
+产出从 doctype 到 `<body data-layout>` 的开头部分；两侧只传各自的差异。
+
+**逐字保持输出**：这不是「换个写法」，生成结果必须一模一样。`extraStyles` 为空时不产生多余
+换行（周期报告那段是 `${DIGEST_STYLES}
+${REPORT_EXTRA_STYLES}`，简报是 `${DIGEST_STYLES}`）。
+`reportHtml.test.ts` 三条判据钉住逐字输出（含 CSP 全文、`data-layout`、无附加样式时不多空行）；
+`reportExport.test.ts`（59 条）与 `periodReport.test.ts` 里既有的 HTML 断言全部原样通过。
+
+**防回归**：`tests/frontend-contracts.test.mjs` 新增一条源码守卫——两份导出一律
+`import { reportDocumentOpen }` 并调用它，且不得再出现 `Content-Security-Policy` 或
+`<!DOCTYPE html>` 字面量。这样「再加一个导出」时也不会偷偷长出第三个头。

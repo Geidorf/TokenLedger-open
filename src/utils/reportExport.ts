@@ -10,7 +10,8 @@ import { resolveCacheBreakdown } from './cacheDisplay';
 import { modelCostDistribution, splitModelCacheRead } from './modelDistribution';
 import { rangeDisplayName } from './rangeDisplay';
 import { buildShareSummary, type ShareLayoutKey } from './shareSummary';
-import { DIGEST_STYLES, DIGEST_THEMES } from './reportTheme';
+import { DIGEST_THEMES } from './reportTheme';
+import { reportDocumentOpen } from './reportHtml';
 import { parseCacheSavings } from './contracts/statsQuery';
 
 export interface VisualDigestOptions {
@@ -246,18 +247,11 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
     `;
   }).join('');
 
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TokenLedger 消耗分析简报 - ${escapeHtml(rangeName)}</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-  <meta name="color-scheme" content="light">
-  <style>:root { --paper: ${theme.paper}; --text: ${theme.ink}; --accent: ${theme.accent}; --cover: ${theme.cover}; --cover-ink: ${theme.coverInk}; }
-${DIGEST_STYLES}</style>
-</head>
-<body data-layout="${layout}">
+  return `${reportDocumentOpen({
+    title: `TokenLedger 消耗分析简报 - ${escapeHtml(rangeName)}`,
+    rootVariables: `--paper: ${theme.paper}; --text: ${theme.ink}; --accent: ${theme.accent}; --cover: ${theme.cover}; --cover-ink: ${theme.coverInk};`,
+    layout,
+  })}
   <div class="report-container">
     <div class="file-note"><span>OFFLINE EDITION / ${theme.name}</span><span>单文件简报 · 可离线阅读</span></div>
 

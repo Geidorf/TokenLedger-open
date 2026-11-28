@@ -4322,6 +4322,19 @@ test('分享弹窗的样式只住在它自己的文件里', () => {
   assert.doesNotMatch(indexCss, /\.share-layout-copy/);
 });
 
+test('报告文档头只有一个实现：两份导出都走 reportDocumentOpen', () => {
+  const periodReport = readSource(path.join(process.cwd(), 'src', 'utils', 'periodReportExport.ts'));
+  const digest = readSource(path.join(process.cwd(), 'src', 'utils', 'reportExport.ts'));
+
+  for (const [name, source] of [['periodReportExport.ts', periodReport], ['reportExport.ts', digest]]) {
+    assert.match(source, /import \{ reportDocumentOpen \} from '\.\/reportHtml';/, `${name} 应引用共享外壳`);
+    assert.match(source, /reportDocumentOpen\(\{/, `${name} 应调用共享外壳`);
+    // 头部约束（CSP / charset / color-scheme）不得再内联一份：那正是两份导出会各自漂移的地方。
+    assert.doesNotMatch(source, /Content-Security-Policy/, `${name} 不应自带 CSP`);
+    assert.doesNotMatch(source, /<!DOCTYPE html>/, `${name} 不应自带 doctype`);
+  }
+});
+
 test('quota provider immediate-read actions expose progress while locking duplicate work', () => {
   const quota = readQuotaSectionWithCopy();
   assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<'claude' \| 'antigravity' \| null>\(null\);/);
