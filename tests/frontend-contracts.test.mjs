@@ -328,7 +328,9 @@ test('窄屏额度连续列表把指标移到来源身份下方，并在最窄�
 
 test('本地扫描失败写入看板恢复状态而不是只显示一次性 Toast', () => {
   const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  assert.match(stats, /const errorMessage = t\('statsMsg\.scanFailed', \{ error: String\(err\) \}\);/);
+  // 错误文本现在统一经 reportError 归一（fallback 仍是 String(err)，所以用户可见文案不变）。
+  assert.match(stats, /const \{ message \} = reportError\(err, 'stats', String\(err\)\);/);
+  assert.match(stats, /const errorMessage = t\('statsMsg\.scanFailed', \{ error: message \}\);/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'statsMsg\.scanFailed': '扫描失败: \{error\}'/);
   assert.match(stats, /setStatsErrorAction\('scan'\);/);
   assert.match(stats, /setStatsError\(errorMessage\);[\s\S]*showMessage\('error', errorMessage\);/);

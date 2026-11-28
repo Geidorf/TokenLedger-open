@@ -36,6 +36,7 @@ import {
   ToastType,
 } from '../types';
 import { t } from '../i18n';
+import { reportError } from '../utils/reportError';
 
 export interface UseStatsProps {
   showMessage: (type: ToastType, text: string) => void;
@@ -194,10 +195,11 @@ export function useStats({
       });
     } catch (err) {
       if (!isCurrentRequest(statsRequestId, requestId)) return;
+      const { message: causeMessage } = reportError(err, 'stats', String(err));
       const failure = classifyCloudFailure(err);
       const errorMessage = dataScope === 'cloud'
         ? t('cloudMsg.failure', { label: failure.label, message: failure.message || t('cloudMsg.retryLater') })
-        : t('statsMsg.loadLocalFailed', { error: String(err) });
+        : t('statsMsg.loadLocalFailed', { error: causeMessage });
       setStatsError(errorMessage);
       setStatsErrorAction('load');
       if (notifyOnError) showMessage('error', errorMessage);
@@ -240,7 +242,8 @@ export function useStats({
       showMessage('success', t('statsMsg.completedAt', { message: res.message, time: formatLocalDateTime(completedAt) }));
       setRefreshCompletedAt(completedAt.toISOString());
     } catch (err) {
-      const errorMessage = t('statsMsg.scanFailed', { error: String(err) });
+      const { message } = reportError(err, 'stats', String(err));
+      const errorMessage = t('statsMsg.scanFailed', { error: message });
       setStatsError(errorMessage);
       setStatsErrorAction('scan');
       showMessage('error', errorMessage);
@@ -293,6 +296,7 @@ export function useStats({
       await Promise.all([refreshCloudStatus(), loadDbInfo()]);
       await loadQuotaSyncStatus();
     } catch (err) {
+      reportError(err, 'stats');
       const failure = classifyCloudFailure(err);
       const text = t('cloudMsg.failure', { label: failure.label, message: failure.message || t('statsMsg.syncIncomplete') });
       setCloudSetup((previous) => ({ ...previous, lastError: text }));
@@ -321,7 +325,8 @@ export function useStats({
       if (!applied) throw new Error(t('statsMsg.wallpaperNotApplied', { target }));
       showMessage('success', res.message);
     } catch (err) {
-      showMessage('error', t('statsMsg.wallpaperFailed', { error: String(err) }));
+      const { message } = reportError(err, 'stats', String(err));
+      showMessage('error', t('statsMsg.wallpaperFailed', { error: message }));
     } finally {
       setBusy((p: any) => ({ ...p, wallpaper: false }));
     }
@@ -495,8 +500,8 @@ export function useStats({
     ).then((unlisten) => {
       if (disposed) unlisten?.();
       else unlistenStats = unlisten;
-    }).catch((error) => {
-      console.error('统计刷新监听注册失败:', error);
+    }).catch((error: unknown) => {
+      reportError(error, 'stats-refresh-listener');
       if (!disposed) void loadStatsRef.current?.({ notifyOnError: false });
     });
     const unlistenWallpaper = listen('wallpaper-updated', () => showMessageRef.current('success', t('statsMsg.wallpaperUpdated')));

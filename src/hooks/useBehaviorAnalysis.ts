@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, CustomDateRange, DataScope, RangeKey } from '../types';
 import { localDateKey } from '../utils/localDate';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
+import { reportError } from '../utils/reportError';
 
 /**
  * Debounce for background refreshes. One scan or sync can emit several
@@ -160,7 +161,8 @@ export function useBehaviorAnalysis({
       setUpdatedAt(new Date().toISOString());
       setError('');
     } catch (cause) {
-      if (id === requestId.current) setError(`加载本机行为分析失败：${String(cause)}`);
+      const { message } = reportError(cause, 'behavior-analysis', String(cause));
+      if (id === requestId.current) setError(`加载本机行为分析失败：${message}`);
     } finally {
       if (id === requestId.current) {
         inFlight.current = false;
@@ -235,7 +237,7 @@ export function useBehaviorAnalysis({
       .catch((cause: unknown) => {
         // Without the event, every return to the window reloads instead.
         eventsUnavailable = true;
-        console.warn('行为分析未能监听账本更新，改为窗口重新可见时重新读取：', cause);
+        reportError(cause, 'behavior-analysis-ledger-listener');
       });
     // 关闭或授权过期时先丢掉筛选，避免下一次请求带上 projects 得到 project_dimension_disabled。
     void listen<{ state?: string }>('project-index-updated', (event) => {
@@ -246,7 +248,7 @@ export function useBehaviorAnalysis({
       }
       onStatsUpdated();
     }).then(track).catch((cause: unknown) => {
-      console.warn('行为分析未能监听项目索引更新：', cause);
+      reportError(cause, 'behavior-analysis-project-listener');
     });
     return () => {
       disposed = true;

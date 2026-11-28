@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { t } from '../i18n';
+import { reportError } from '../utils/reportError';
 
 /** Mirrors `src-tauri/src/alert_webhook`. Addresses and secrets never come back from Rust. */
 export const WEBHOOK_PLATFORMS = ['feishu', 'dingtalk', 'wecom', 'slack', 'discord', 'generic'] as const;
@@ -116,9 +117,6 @@ export function parseWebhookView(value: unknown): AlertWebhookView {
   };
 }
 
-const errorText = (error: unknown, fallback: string) =>
-  typeof error === 'string' && error.trim() ? error : fallback;
-
 /** Settings budget section, webhook card state. Every write returns the fresh view from Rust. */
 export function useAlertWebhooks() {
   const [view, setView] = useState<AlertWebhookView>(EMPTY_WEBHOOK_VIEW);
@@ -133,7 +131,8 @@ export function useAlertWebhooks() {
       .then((value) => {
         if (active) setView(parseWebhookView(value));
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
+        reportError(cause, 'alert-webhooks');
         if (active) setError(t('webhook.error.load'));
       })
       .finally(() => {
@@ -151,7 +150,7 @@ export function useAlertWebhooks() {
       setView(parseWebhookView(await invoke<unknown>(command, args)));
       return true;
     } catch (caught) {
-      setError(errorText(caught, fallback));
+      setError(reportError(caught, 'alert-webhooks', fallback).message);
       return false;
     } finally {
       setBusy(false);
@@ -179,10 +178,13 @@ export function useAlertWebhooks() {
         ? { ok: value.ok, error: typeof value.error === 'string' ? value.error : undefined }
         : { ok: false, error: t('webhook.error.test') };
       // The test result is also stored as the endpoint's last delivery.
-      invoke<unknown>('get_alert_webhooks').then((next) => setView(parseWebhookView(next))).catch(() => {});
+      // Keep the last known view on refresh failure, but never hide the failure in diagnostics.
+      invoke<unknown>('get_alert_webhooks').then((next) => setView(parseWebhookView(next))).catch((cause: unknown) => {
+        reportError(cause, 'alert-webhooks-refresh');
+      });
       return result;
     } catch (caught) {
-      return { ok: false, error: errorText(caught, t('webhook.error.test')) };
+      return { ok: false, error: reportError(caught, 'alert-webhooks-test', t('webhook.error.test')).message };
     } finally {
       setTesting(null);
     }

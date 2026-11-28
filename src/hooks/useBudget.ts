@@ -10,6 +10,7 @@ import {
   type BudgetStatusReport,
 } from '../utils/contracts/budget';
 import { t } from '../i18n';
+import { reportError } from '../utils/reportError';
 
 /**
  * 预算与超支提醒的 React 侧：读设置、存设置、按周期重读当前用量。
@@ -37,7 +38,8 @@ export function useBudgetSettings() {
       .then((value) => {
         if (isCurrentRequest(loadId, requestId)) setSettings(parseBudgetSettings(value));
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
+        reportError(cause, 'budget-settings');
         if (isCurrentRequest(loadId, requestId)) setError(t('budget.error.load'));
       })
       .finally(() => {
@@ -66,7 +68,8 @@ export function useBudgetSettings() {
       const response = await invoke<unknown>('set_budget_settings', { settings: next });
       if (isCurrentRequest(saveId, requestId)) setSettings(parseBudgetSettings(response));
       return true;
-    } catch {
+    } catch (cause) {
+      reportError(cause, 'budget-settings');
       if (!isCurrentRequest(saveId, requestId)) return false;
       setSettings(previous);
       setError(t('budget.error.save'));
@@ -105,7 +108,8 @@ export function useBudgetStatus(revision: unknown) {
         const parsed = parseBudgetStatusReport(value);
         setState({ revision, report: parsed, pending: false, error: parsed ? '' : t('budget.error.status') });
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
+        reportError(cause, 'budget-status');
         if (!mounted.current || !isCurrentRequest(loadId, requestId)) return;
         setState({ revision, report: null, pending: false, error: t('budget.error.status') });
       });
@@ -128,7 +132,10 @@ export function useBudgetStatus(revision: unknown) {
         if (disposed) stop();
         else unlisten = stop;
       })
-      .catch(() => {});
+      .catch((cause: unknown) => {
+        // The status refresh has polling and visibility fallbacks, but a missing event subscription must remain diagnosable.
+        reportError(cause, 'budget-status-listener');
+      });
     return () => {
       disposed = true;
       unlisten?.();

@@ -13,6 +13,7 @@ import {
   SHARE_TEXT_BOXES,
   SHARE_TYPOGRAPHY,
   buildShareCardScene,
+  copyShareCardToClipboard,
   ensureShareCardAssetsReady,
   exportShareCardBlob,
   renderShareCardToCanvas,
@@ -125,6 +126,25 @@ function renderedText(options: Parameters<typeof renderShareCardToCanvas>[0]) {
 }
 
 describe('shareCardRenderer scene contract', () => {
+  it('复制渲染失败仍返回失败结果并统一记录开发诊断', async () => {
+    const OriginalImage = globalThis.Image;
+    class ImmediateImage {
+      complete = false;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) { this.complete = true; queueMicrotask(() => this.onload?.()); }
+    }
+    vi.stubGlobal('Image', ImmediateImage);
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    try {
+      await expect(copyShareCardToClipboard({ stats: MOCK_STATS, range: 'week', scope: 'local' })).resolves.toBe(false);
+      expect(warning).toHaveBeenCalledWith('[share-card-clipboard]', expect.any(Error));
+    } finally {
+      getContext.mockRestore();
+      vi.stubGlobal('Image', OriginalImage);
+    }
+  });
   it.each(LAYOUT_KEYS)('%s 的页脚使用统一矢量，并跟随海报文字前景色', (layout) => {
     const context = renderRecordingContext({ stats: MOCK_STATS, range: 'week', scope: 'local', layout });
     const wordmark = context.draws.find(({ text }) => text === 'TokenLedger');

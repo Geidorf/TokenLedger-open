@@ -1,6 +1,7 @@
 import type { DataScope, RangeKey, StatsData } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens } from './format';
 import { buildShareSummary, type ShareLayoutKey, type ShareSummary } from './shareSummary';
+import { reportError } from './reportError';
 import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_SIZE, TOKEN_LEDGER_STROKE_WIDTH } from '../assets/brand/tokenLedgerGeometry';
 
 const liquidArchiveBackgroundUrl = new URL('../assets/share-backgrounds/liquid-archive.png', import.meta.url).href;
@@ -889,7 +890,7 @@ export async function copyShareCardToClipboard(options: ShareCardOptions): Promi
     }
     return false;
   } catch (error) {
-    console.error('Failed to copy share card to clipboard:', error);
+    reportError(error, 'share-card-clipboard');
     return false;
   }
 }

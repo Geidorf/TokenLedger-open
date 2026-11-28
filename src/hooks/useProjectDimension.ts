@@ -7,6 +7,7 @@ import {
   projectCommandError,
   type ProjectDimensionStatus,
 } from '../utils/projectDimension';
+import { reportError } from '../utils/reportError';
 
 /**
  * 本机项目索引的开关与进度。不走 `save_settings`：开启、关闭与清除在数据库事务里完成
@@ -33,7 +34,8 @@ export function useProjectDimension(active = true) {
     try {
       apply(await invoke('get_project_dimension_status'));
     } catch (cause) {
-      setError(projectCommandError(cause));
+      const { message } = reportError(cause, 'project-dimension', String(cause));
+      setError(projectCommandError(message));
     } finally {
       setLoaded(true);
     }
@@ -49,7 +51,7 @@ export function useProjectDimension(active = true) {
     }).then((stop) => {
       if (disposed) stop();
       else stops.push(stop);
-    }).catch(() => undefined);
+    }).catch((cause: unknown) => { reportError(cause, 'project-dimension-status-listener'); });
     void listen<{ done?: number; total?: number }>('project-index-progress', (event) => {
       if (disposed) return;
       const done = event.payload?.done;
@@ -59,7 +61,7 @@ export function useProjectDimension(active = true) {
     }).then((stop) => {
       if (disposed) stop();
       else stops.push(stop);
-    }).catch(() => undefined);
+    }).catch((cause: unknown) => { reportError(cause, 'project-dimension-progress-listener'); });
     return () => {
       disposed = true;
       stops.forEach((stop) => stop());
@@ -77,7 +79,8 @@ export function useProjectDimension(active = true) {
       if (!next) return null;
       return next;
     } catch (cause) {
-      setError(projectCommandError(cause));
+      const { message } = reportError(cause, 'project-dimension', String(cause));
+      setError(projectCommandError(message));
       return null;
     } finally {
       setBusy(false);
@@ -92,7 +95,8 @@ export function useProjectDimension(active = true) {
       if (!next) return null;
       return next;
     } catch (cause) {
-      setError(projectCommandError(cause));
+      const { message } = reportError(cause, 'project-dimension', String(cause));
+      setError(projectCommandError(message));
       return null;
     } finally {
       setBusy(false);

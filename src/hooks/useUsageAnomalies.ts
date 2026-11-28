@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { t } from '../i18n';
+import { reportError } from '../utils/reportError';
 import {
   parseAnomalyReport,
   parseAnomalySettings,
@@ -29,7 +30,8 @@ export function useUsageAnomalies(enabled: boolean) {
         setReport(parsed);
         setError(parsed ? '' : t('usageAnomaly.error.read'));
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
+        reportError(cause, 'usage-anomalies');
         if (isCurrentRequest(loadId, requestId)) setError(t('usageAnomaly.error.read'));
       });
   }, [enabled]);
@@ -47,7 +49,7 @@ export function useUsageAnomalies(enabled: boolean) {
         if (disposed) stop();
         else unlisten = stop;
       })
-      .catch(() => {});
+      .catch((cause: unknown) => { reportError(cause, 'usage-anomalies-listener'); });
     return () => {
       disposed = true;
       unlisten?.();
@@ -90,7 +92,7 @@ export function useUsageAnomalySettings(enabled: boolean) {
       .then((value) => {
         if (active) setSettings(parseAnomalySettings(value));
       })
-      .catch(() => {});
+      .catch((cause: unknown) => { reportError(cause, 'usage-anomaly-settings'); });
     return () => {
       active = false;
     };
@@ -105,7 +107,8 @@ export function useUsageAnomalySettings(enabled: boolean) {
     try {
       const response = await invoke<unknown>('set_usage_anomaly_settings', { settings: next });
       if (isCurrentRequest(saveId, requestId)) setSettings(parseAnomalySettings(response));
-    } catch {
+    } catch (cause) {
+      reportError(cause, 'usage-anomaly-settings');
       if (!isCurrentRequest(saveId, requestId)) return;
       setSettings(previous);
       setError(t('usageAnomaly.error.notifySave'));

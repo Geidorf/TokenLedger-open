@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import type { EffectiveTheme, ThemeMode } from '../types';
+import { reportError } from '../utils/reportError';
 
 const STORAGE_KEY = 'tokenledger:theme';
 
@@ -59,7 +60,7 @@ function syncNativeWindowTheme(theme: EffectiveTheme) {
   if (!internals?.metadata?.currentWindow?.label) return;
   void import('@tauri-apps/api/window')
     .then(({ getCurrentWindow }) => getCurrentWindow().setTheme(theme))
-    .catch((error) => console.warn('无法同步原生窗口主题:', error));
+    .catch((error: unknown) => { reportError(error, 'native-window-theme'); });
 }
 
 function publish(next: ThemeSnapshot, persist: boolean) {
