@@ -2,6 +2,8 @@
 // free so they can be imported from any component without dragging in
 // React or chart code.
 
+import type { Lang } from '../i18n';
+
 const ZH_NUMBER = new Intl.NumberFormat('zh-CN');
 
 export function formatNum(num: number): string {
@@ -183,17 +185,66 @@ export function formatAxisTokens(value: number): string {
   return `${value < 0 ? '-' : ''}${scaled}${TOKEN_UNITS[unit].suffix}`;
 }
 
-export function formatLocalDateTime(value: string | Date): string {
+// 时间戳本地化的预设集合。每一条都是**既有**调用点逐字保留下来的选项组合，
+// 不是重新设计的样式：改任何一条都会改掉某个界面上已经显示过的时间串。
+//   full          设置页、简报、价目表、统计完成时间（原 formatLocalDateTime）
+//   compact       明细表行时间（原 LogsTable.formatTimestamp）
+//   minute        实体面板首次/最近出现与记录时间（原 EntityDashboardModal.formatDateTime）
+//   weekdayTime   额度重置的绝对时间（原 quotaDisplay.formatReset）
+//   monthDayTime  额度读数时间（原 quotaDisplay.observedTime）——en 保留 AM/PM
+//   monthDayTime24 额度来源「截至」（原 quotaSourceView.formatSourceAsOf）——24 小时制
+// monthDayTime 与 monthDayTime24 只差 hour12，en-US 下前者是 `10/06, 04:05 PM`、
+// 后者是 `10/06, 16:05`，两处界面确实不同，不合并。
+const DATE_TIME_PRESETS = {
+  full: { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' },
+  compact: { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' },
+  minute: { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
+  weekdayTime: { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false },
+  monthDayTime: { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
+  monthDayTime24: { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+export type LocalDateTimePreset = keyof typeof DATE_TIME_PRESETS;
+
+/** UI 语言 → Intl locale。额度展示层原先各写一份，现统一从这里取。 */
+export function localeForLang(lang: Lang): string {
+  return lang === 'en' ? 'en-US' : 'zh-CN';
+}
+
+// Intl.DateTimeFormat 的构造比 format() 贵一到两个数量级，而时间戳格式化发生在
+// 每行明细、每张额度卡片上。按「locale + 选项」缓存实例：键来自上面的常量预设，
+// 键序固定，不会因为对象字面量的书写顺序变化而漏命中。
+const DATE_TIME_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function dateTimeFormatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  const cached = DATE_TIME_FORMATTERS.get(key);
+  if (cached) return cached;
+  const created = new Intl.DateTimeFormat(locale, options);
+  DATE_TIME_FORMATTERS.set(key, created);
+  return created;
+}
+
+/**
+ * 本地化时间戳，全前端唯一实现（此前有六份各自 new Intl.DateTimeFormat）。
+ *
+ * `lang` 缺省 `'zh'`：既有调用方（设置页、简报、价目表、统计完成时间）一直硬编码
+ * zh-CN，保持它们逐字不变。`preset` 缺省 `'full'` 同样是为兼容旧签名。
+ * `fallback` 是解析失败时的返回值，缺省沿用旧的「时间未知」；明细表与额度来源卡片
+ * 要回显原始串，就把它自己传进来。
+ */
+export function formatLocalDateTime(
+  value: string | Date,
+  lang: Lang = 'zh',
+  preset: LocalDateTimePreset = 'full',
+  fallback = '时间未知',
+): string {
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '时间未知';
-  return date.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  if (Number.isNaN(date.getTime())) return fallback;
+  const text = dateTimeFormatter(localeForLang(lang), DATE_TIME_PRESETS[preset]).format(date);
+  // zh-CN 的短星期与时分之间没有空格（`周二16:05`），en-US 自带（`Tue 16:05`）。
+  // 旧实现（quotaDisplay.formatReset）在这里补一个空格，行为原样保留。
+  return preset === 'weekdayTime' ? text.replace(/^(周.)/, '$1 ') : text;
 }
 
 /**

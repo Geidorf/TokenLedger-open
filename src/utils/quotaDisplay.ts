@@ -8,6 +8,7 @@
 
 import type { QuotaProviderEnvelope, QuotaWindowSnapshot } from '../types';
 import { format, getLang, t, localized, type MessageKey } from '../i18n';
+import { formatLocalDateTime, localeForLang } from './format';
 import {
   quotaStatusAllowsValues,
   validateQuotaAction,
@@ -241,18 +242,18 @@ export function formatReset(value: string | undefined, now: number) {
   if (diffMinutes <= 0) return t('quota.reset.now');
   if (diffMinutes < 120) return t('quota.reset.minutes', { n: Math.max(1, diffMinutes) });
   if (diffMinutes < 1_440) return t('quota.reset.hours', { n: Math.round(diffMinutes / 60) });
-  const absolute = new Intl.DateTimeFormat(intlLocale(), {
-    weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(date).replace(/^(周.)/, '$1 ');
+  const absolute = formatLocalDateTime(date, getLang(), 'weekdayTime');
   return t('quota.reset.at', { time: absolute });
 }
 
 export function intlLocale(): string {
-  return getLang() === 'en' ? 'en-US' : 'zh-CN';
+  return localeForLang(getLang());
 }
 
+// 读数是 Date（`observedTimeOf` 已经把非法值拦在前面）；非法 Date 现在得到
+// 「时间未知」而不是 Intl 抛的 RangeError——只会发生在上游漏校验时。
 export function observedTime(date: Date): string {
-  return new Intl.DateTimeFormat(intlLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(date);
+  return formatLocalDateTime(date, getLang(), 'monthDayTime');
 }
 
 export function observedTimeOf(value: string): string {

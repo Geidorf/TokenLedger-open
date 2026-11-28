@@ -17,6 +17,7 @@ import type {
   AppSettings,
 } from '../types';
 import { getLang, localized, t, type MessageKey } from '../i18n';
+import { formatLocalDateTime } from './format';
 import { FALLBACK_CLI_NAME, formatQuotaCurrencyAmount, quotaWindowDisplayLabel } from './quotaDisplay';
 import { readQuotaWindow } from './quotaOverview';
 
@@ -166,9 +167,9 @@ function formatSourceReset(resetsAt: string | undefined, now: number): string | 
 }
 
 export function formatSourceAsOf(observedAt: string): string {
-  const date = new Date(observedAt);
-  if (Number.isNaN(date.getTime())) return observedAt;
-  return new Intl.DateTimeFormat(getLang() === 'en' ? 'en-US' : 'zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+  // 24 小时制与 `quotaDisplay.observedTime` 的 AM/PM 是两处不同的界面，不合并。
+  // 解析失败时回显原始串（视图模型不做兜底文案）。
+  return formatLocalDateTime(observedAt, getLang(), 'monthDayTime24', observedAt);
 }
 
 function latestObservedAt(provider: QuotaProviderEnvelope | undefined): string | undefined {

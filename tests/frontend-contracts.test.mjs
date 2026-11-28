@@ -3471,9 +3471,13 @@ test('dashboard completion and freshness labels share a full local date-time for
   const format = readSource(path.join(process.cwd(), 'src', 'utils', 'format.ts'));
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  assert.match(format, /export function formatLocalDateTime\(value: string \| Date\)/);
-  assert.match(format, /year: 'numeric'/);
-  assert.match(format, /second: '2-digit'/);
+  // 唯一实现现在带 lang/preset/fallback 三个可选参数（默认值保持旧签名的行为）；
+  // 预设表把各调用点的原选项逐字搬了过来，所以这里断言的是「full 预设仍是年月日+秒」。
+  assert.match(format, /export function formatLocalDateTime\(/);
+  assert.match(format, /preset: LocalDateTimePreset = 'full'/);
+  const fullPreset = between(format, 'full: {', '}');
+  assert.match(fullPreset, /year: 'numeric'/);
+  assert.match(fullPreset, /second: '2-digit'/);
   assert.match(dashboard, /formatLocalDateTime\(value\)/);
   assert.match(dashboard, /完成于 \{formatLocalDateTime\(refreshCompletedAt\)\}/);
   assert.match(stats, /formatLocalDateTime\(completedAt\)/);

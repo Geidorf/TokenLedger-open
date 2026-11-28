@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
 import type { QuotaProviderEnvelope } from '../types';
+import { useNowTick } from '../hooks/useNowTick';
 import { validateQuotaProviderEnvelopeStructure } from '../utils/contracts/quota';
 import { providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
 import { companyQuotaWindowLabel, formatReset, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
@@ -14,11 +14,7 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
   refreshFailed: boolean;
   onOpen: () => void;
 }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const now = useNowTick();
   const highlights = providers.flatMap(provider => {
     if (!validateQuotaProviderEnvelopeStructure(provider) || !['ok', 'stale'].includes(provider.status)) return [];
     const company = isCompanyQuotaProvider(provider.providerId);

@@ -5,7 +5,7 @@ import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, LogHistor
 import { colorForTool, isEstimatedLogItem, toolColorMap } from '../types';
 import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
-import { formatEstimatedUsd, formatLatency, formatNum, formatTokens } from '../utils/format';
+import { formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { cacheHitRate, outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeDisplayName } from '../utils/rangeDisplay';
 import { useTheme } from '../hooks/useTheme';
@@ -17,7 +17,7 @@ import type { SessionAnalysisRecord } from '../types/sessionAnalysis';
 import { ContextComposition } from './usage/ContextComposition';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
 import '../styles/overviewDrill.css';
-import { getLang, t, useLang, type Lang } from '../i18n';
+import { getLang, t, useLang } from '../i18n';
 
 type SessionCopyState = {
   id: string;
@@ -74,18 +74,9 @@ export function detailActionCopy(action: 'retry' | 'search' | 'loadMore', busy: 
     : { busy: false, label: t('logs.more.label'), ariaLabel: t('logs.more.aria') };
 }
 
-const TIMESTAMP_OPTIONS: Intl.DateTimeFormatOptions = {
-  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-};
-const TIMESTAMP_FORMATTERS: Record<Lang, Intl.DateTimeFormat> = {
-  zh: new Intl.DateTimeFormat('zh-CN', TIMESTAMP_OPTIONS),
-  en: new Intl.DateTimeFormat('en-US', TIMESTAMP_OPTIONS),
-};
-
+// 解析失败时回显原始串（明细表宁可显示脏数据也不隐藏行）；格式化本身归 format.ts。
 function formatTimestamp(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return TIMESTAMP_FORMATTERS[getLang()].format(date);
+  return formatLocalDateTime(value, getLang(), 'compact', value);
 }
 
 /** 每行的回调：父组件里用 ref 取最新值，对象本身一直不变，行组件的 memo 才不会被它打破。 */

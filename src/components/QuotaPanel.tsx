@@ -1,7 +1,8 @@
 import { ChevronDown, Command, Gauge, Globe2, LoaderCircle, Network, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import type { QuotaProviderEnvelope, QuotaSyncStatus, QuotaWindowSnapshot } from '../types';
 import { effectiveVisibleQuotaSourceKeys } from '../hooks/useDashboardDisplayPreferences';
+import { useNowTick } from '../hooks/useNowTick';
 import {
   validateQuotaAction,
   validateQuotaProviderEnvelopeStructure,
@@ -283,11 +284,7 @@ export function QuotaPanel({
   hiddenSourceIds = [],
 }: QuotaPanelProps) {
   useLang();
-  const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setClock(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const clock = useNowTick();
   // Sync status is owned by App (single source of truth); the refresh button
   // reloads providers and, when cross-device sync is enabled, delegates the
   // upload to App's handler. App keeps the sole quota-sync-updated listener.

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, DollarSign, Layers3, LoaderCircle, Monitor, PieChart, TableProperties, X } from 'lucide-react';
 import type { CompositionItem, CustomDateRange, DataScope, EntityDashboard, RangeKey, StatsQueryContext } from '../types';
-import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
+import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { rangeDisplayName } from '../utils/rangeDisplay';
 import { detailGranularityLabel } from '../utils/detailGranularity';
 import { MetricsGrid } from './MetricsGrid';
@@ -130,13 +130,11 @@ function CompositionList({ title, icon: Icon, items, metric, onSelect, labelFor 
   );
 }
 
+// 空值写破折号是这个面板自己的展示选择；解析与格式化归 format.ts，
+// 解析失败时回显原始串。
 function formatDateTime(value?: string | null) {
   if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(getLang() === 'en' ? 'en-US' : 'zh-CN', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-  }).format(date);
+  return formatLocalDateTime(value, getLang(), 'minute', value);
 }
 
 function sameStringSet(a: string[] = [], b: string[] = []): boolean {
