@@ -90,3 +90,6 @@
 | `LedgerUiLogic.kt` 仍混着额度卡文案、趋势/scrub、图表几何 | 再切成 `Ledger{QuotaCardLogic,TrendLogic,ChartGeometry}.kt`；测试去掉反射与按文件豁免 | ADR-ARCH-077 |
 | 环境屏组件文件 1,278 行混着 token/额度/对比表/水印 | 额度 7 个组件 → `V2AmbientQuotaComponents.kt`（678 行）；顺带修正按函数名抓块的脚本坑 | ADR-ARCH-078 |
 | 缓存与 IPC 各写一份 `summaryToJson`/`historyToJson`（加字段会静默丢） | 缓存改为复用 `StatsJson`；缓存独有的 tool/model/trend/meta 编码器保留 | ADR-ARCH-079 |
+| 网关内容采样 2,065 行混着 SSE 累积、正文捕获与脱敏原语（两模块互引） | 拆成 `content_{capture,stream,sanitize}.rs` 单向依赖 | ADR-ARCH-080 |
+| `SharePosterRenderer.kt` 948 行混着画布原语、文案与版面几何 | 拆出三个同包文件；绘图原语与版式主体因共享 `Paint` 状态留在原处 | ADR-ARCH-081 |
+| 首次并行子代理：两条代码改动 + 两份审计 | 结果入库；沉淀「文件域互斥、跨域门禁由主控跑、架构判据必须人工复核」三条规则 | ADR-ARCH-082 |

@@ -131,6 +131,37 @@
 
 已知结构债：`commands/mod.rs` 是单文件巨型模块（命令 + 大量内联测试），见 `backlog.md`。
 
+## 7. Android 分层与所有权
+
+`apps/android/` 是独立的 Gradle 工程（Compose + Material 3，只读云端看板）。
+包根 `com.jeidorf.tokenledger.mobile` 放模型、契约、网络、缓存与 ViewModel；界面按职责分目录。
+
+| 目录 / 文件 | 职责 | 不得做 |
+|---|---|---|
+| `Models.kt` | `StatsData` 等数据契约的 Kotlin 声明，以及 **`StatsJson`**：所有 `*ToJson` 编码器的唯一实现（缓存也复用它，见 ADR-ARCH-079） | 不画图、不发请求 |
+| `QuotaSnapshots.kt` | 额度契约与解析（与 `quota-provider-v1` 对齐） | 不持有 UI 状态 |
+| `SupabaseGateway.kt` / `SessionStore.kt` | 云端 RPC、会话与钥匙串 | 不直接拼界面文案 |
+| `DashboardViewModel.kt` / `DashboardCache.kt` / `QuotaCache.kt` | 状态编排、磁盘缓存（AES-GCM，密钥经 `KeystoreAesGcm`） | 不写 Compose |
+| `Ledger*.kt`（9 个文件） | **纯逻辑层**：格式化、额度领域、趋势/scrub、图表几何、布局适配、曲线数学、应用外观枚举 | 不持有可变状态、不调用系统 API |
+| `ui/**` | Compose 屏幕与组件（`ui/ambient/` 环境屏、`ui/foundation/` 原子组件、`ui/navigation/`） | 不直接读磁盘或网络 |
+| `widget/**` | 桌面小组件（含预览资源契约） | 不复用屏幕级组件 |
+| `dimensions/**`、`rhythm/**` | 云端维度的上传载荷与节奏聚合 | 不含 UI |
+
+**逻辑层的拆分原则**（ADR-ARCH-075/077/078）：同包顶层声明之间不需要 import，所以「按语义切文件」
+是零风险操作；切分判据是「这个文件能否用一句话说清职责」。当前 `Ledger*.kt` 最大 403 行。
+
+**验证方式**（本机即可，见 ADR-ARCH-075）：
+
+```bash
+npm run android:check:offline                 # 离线 kotlinc 编译 main+test 并跑 JVM 单测（无 Gradle）
+ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk   node scripts/run-android-gradle.mjs testDebugUnitTest lintDebug assembleDebug
+node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹配的渲染环境
+```
+
+**测试对文件布局的依赖**：本仓库有四处守卫测试按路径读源码（`RetiredWordingGuardTest`、
+`QuotaWindowConsistencyTest`、前端 `readAndroidLogicSources()`、`tauri-command-acl`）。
+搬文件后必须一起改，优先改成「扫语义集合」而不是「扫单个文件」（ADR-ARCH-046/077）。
+
 ## 5. 跨端契约的所有权
 
 | 契约 | 权威文件 | 消费方 |

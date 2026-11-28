@@ -84,6 +84,21 @@
 `npm run test:release-security`（或直接 `node --test scripts/check-required-gates.test.mjs`）。
 单跑 `check:gates` 只打印推导结果，不会发现判据过期。
 
+## 前端待治理（2026-11-28 子代理审计，按价值排序）
+
+每条都有证据文件与行号，可直接开工；已完成的 CSS/utils/近似重复不在本表。
+
+| # | 问题 | 证据 | 最低成本方案 |
+|---|---|---|---|
+| 1 | 失败上报分裂：同一类失败有的 toast、有的只写 console、有的 `catch(() => {})` 还让界面显示旧值 | `App.tsx:484,101`、`AppHeader.tsx:112,124`、`useStats.ts:503`、`useBehaviorAnalysis.ts:238,249`、`useTheme.ts:62`、`shareCardRenderer.ts:892`；会误导界面的：`useAlertWebhooks.ts:182`、`WidgetView.tsx:131,299-314`、`useBudget.ts:131` | 统一 `reportError(cause, {surface})`，先替换 8 处 console-only 与 3 处会误导状态的静默 catch |
+| 2 | 「可见才轮询」手写 5 份、失败语义已分叉；两个轮询 hook 住在组件文件里 | `features/gateway/ProviderHealth.tsx:13-27`、`RequestLogPage.tsx:277-284`、`ContentSamplingPanel.tsx:53-58`、`settings/RoutingPublishCard.tsx:50-67`、`settings/UsageDimensionsCard.tsx:103-130`；共享原语 `utils/statsRefreshSubscription.ts:3-25` 被 `WidgetView.tsx:207-215` 绕开 | 抽 `hooks/useVisiblePoll(read, ms)`（带 requestId 与失败策略）；两个 hook 迁 `src/hooks/` |
+| 3 | 自定义范围校验两套规则且已不一致：UI 多一条「不得晚于今天」，文案一半 i18n 一半中文常量 | 契约 `utils/contracts/statsQuery.ts:184-198`；UI `components/RangeControls.tsx:85-96`（:92 future 检查） | 规则收进契约层返回错误码，两处只做错误码 → 文案映射 |
+| 4 | 规则层藏在组件里：可比性判定、跨页文案 import | `EntityDashboardModal.tsx:142-221`（`sameStringSet`/`sameCostQueryScope`/`civilDateInZone`/`sameFreshnessWindow` 全未导出）；`BehaviorAnalysisView.tsx:21` 从 `DashboardTab.tsx:298-300` 引入文案 | 判定移到 `src/utils/`，文案函数改收 `translate` 参数 |
+| 5 | 千行组件状态密度：`QuotaSection` 1,189 行 / 24 个 `useState` / 8 个 `useEffect`；`MainApp` 近 1,100 行 | `settings/QuotaSection.tsx:253-278`、`:112,116,358,362,366,382,395,410,437`；`App.tsx:83-1178` | 按资源拆 hook（claude 状态栏 / 自定义端点 / 快照动作）；`MainApp` 先抽 `useSessionActions` |
+| 6 | i18n：`FULLY_LOCALIZED` 名单外仍有中英硬编码；`lang` 进依赖数组 20 处 | `DashboardTab.tsx` ≈64 处、`App.tsx` 12 处、`ShareCardModal.tsx` ≈30 处、`LiveWallpaperView.tsx` ≈20 处；`TrendPanel.tsx:277,323,375,485,1029,1073` 等 | 按现有门禁增量移入名单，先做 `DashboardTab` 的范围标签与恢复文案 |
+| 7 | 同一派生值写 2+ 份且语义不同：自定义范围相等 3 份（null 语义不同）、时间戳本地化 6+ 份、60s tick 4 份 | `BehaviorAnalysisView.tsx:87-89`、`DashboardTab.tsx:279-281`、`useStats.ts:73-76`；`LogsTable.tsx:79-89`、`EntityDashboardModal.tsx:133-141`、`quotaDisplay.ts:244,255` 等 | 以 `useStats` 的严格语义为准收进 `utils/`；`formatLocalDateTime(value, lang)`；`useNowTick(ms)` |
+| 8 | 断言过宽（「存在即通过」）：3 处「页面出现任意破折号」被用来证明「未知费用没伪装成 0」 | `WidgetView.test.tsx:516,751,833`；另 `contracts/costProfile.test.ts:185-188` 的 `toBeTruthy()`、`statsQuery.test.ts:277` 的 `not.toThrow()` | 改成对具体字段容器断言；先手改实现让测试变红以证明其有效 |
+
 ## 已知不稳定用例（不是回归）
 
 | 用例 | 现象 | 判定 |

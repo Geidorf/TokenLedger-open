@@ -2453,3 +2453,80 @@ clippy `--all-targets` 全绿。
 **结果**：Android 侧逐字重复只剩「已判定不该合」的几组（`donutSliceAtOffset` 两套数值类型、
 `dimensions`/`rhythm` 各自的 `count`、`LiveText`/`WidgetText`）。离线 Kotlin 编译（main 171 +
 test 93）、JVM 单测 86 类、`testDebugUnitTest` 全绿。
+
+---
+
+## ADR-ARCH-080 网关内容采样拆成「捕获 / 流式 / 脱敏」三个单向模块
+
+**背景**：`gateway/content_capture.rs` 2,065 行，混着三件事：SSE 流式累积、整体正文捕获、
+JSON 脱敏原语。
+
+**决定**：`content_stream.rs`（841 行，SSE 上限 + `StreamAccumulator` + 协议识别与渲染）、
+`content_capture.rs`（780 行，对外入口 `sanitize_body` / `ContentCapture`）、
+`content_sanitize.rs`（475 行，`JsonSink` + 递归脱敏 + 附件/媒体类型判定 + `sanitize_argument`）。
+
+**为什么是三个而不是两个**：第一版按「捕获 / 流式」拆开后，两个模块**互相引用**——捕获用流式的
+累积器，流式用捕获的 `sanitize_argument`（进而用 `JsonSink`）。把脱敏原语单独成模块后依赖变成
+单向：`capture → {stream, sanitize}`、`stream → sanitize`。两模块互引是 Rust 允许、架构原则不
+允许的形态，也是「拆分时最容易悄悄制造」的耦合。
+
+**踩坑（脱敏原语搬移的连锁）**：脱敏簇被正文捕获与流式两边共用，连带搬走的东西比预想多——
+`JsonSink` 的字段/方法可见性、`payload_size`（原本留在捕获侧）、以及三个提示文案常量
+（`NONSTREAM_INVALID` / `SANITIZE_OVERSIZE` / `STREAM_OVERSIZE`，两边都用）。另外两段文档注释
+因为切割点落在函数行而不是注释行，留在了原文件变成孤立 doc comment（clippy 直接报
+`empty lines after doc comment`）——搬完要把注释一起补到新位置。
+
+**结果**：capture 2,065 → 780；三个模块都 <900 行。`cargo check --tests` 0 error 0 warning、
+clippy `--all-targets -D warnings`、fmt、`cargo test`（1724 + 5 + 240）全绿。
+
+---
+
+## ADR-ARCH-081 `SharePosterRenderer.kt` 拆出画布原语、文案格式化与版面几何
+
+**背景**：948 行里，除五个版式主体还塞着三类与「画」无关的东西。
+
+**决定**：`SharePosterCanvasPrimitives.kt`（50 行：五版式共用色板、Lucide 路径、两色插值）、
+`SharePosterCopyFormatting.kt`（27 行：金额与小票标签）、`SharePosterLayoutMetrics.kt`（60 行：
+下缘丝带、字形计数、记分卡趋势点、等距左边距）、原文件 829 行（`Paint` 状态与五个版式主体）。
+
+**刻意留下的**：所有绘图原语（`resetPaint`/`text`/`rule`/`circle`/`roundRect`…）与五个版式主体
+都读写同一个 `Paint` 实例。抽成 `Canvas.xxx(...)` 会改数百个调用点——那已经不是「搬文件」而是
+「改设计」，且会牺牲可读性。**行的归属由「共享什么状态」决定，不由行数决定。**
+
+**测试跟进**：两条契约测试按路径读这个文件——海报艺术色豁免扩到画布原语文件；金额格式化改为读
+`SharePoster*.kt` 全集，下次再拆不假失败。
+
+**结果**：最大文件 948 → 829；离线 Kotlin 编译（main 174 + test 93）、86 个 JVM 测试类、
+`testDebugUnitTest`、`lintDebug`、`test:frontend` 335 全绿。
+
+---
+
+## ADR-ARCH-082 并行子代理：两条审计入库、两条代码改动由子代理完成
+
+**背景**：这批第一次用并行子代理（2 个 worker + 2 个 scout，模型限定在 DeepSeek Flash 与
+GPT-6 Luna 之间）。目的是验证「同一 worktree 内按文件域分工」是否可安全加速。
+
+**做法与结果**：
+
+| 角色 | 任务 | 结果 |
+|---|---|---|
+| worker（Flash） | Android `SharePosterRenderer.kt` 拆分 | 完成，`android:check:offline` 自验通过（ADR-ARCH-081） |
+| worker（Luna） | Rust `content_capture.rs` 机制拆分 | 完成，`cargo check/clippy/fmt` 自验通过（ADR-ARCH-080 前两模块） |
+| scout（Luna） | `commands/mod.rs` 拆分方案 | 产出可执行方案，落盘 [`commands-split-plan.md`](commands-split-plan.md) |
+| scout（Flash） | 前端剩余熵审计 | 产出 8 项带行号的清单，落盘 `backlog.md`「前端待治理」 |
+
+**复审发现的两件事（都靠人工复查，子代理不会自己报）**：
+
+1. **Rust worker 的拆法制造了双向依赖**（capture ↔ stream）。子代理在报告里诚实写了「两模块间
+   存在这项共享依赖」，但它按「能编译通过」验收——编译当然通过。**架构判据（单向依赖）必须由
+   主控复核**，我据此追加第三个模块 `content_sanitize`。
+2. **两条契约测试因文件搬家而假失败**（海报艺术色豁免、金额格式化路径）。子代理按约定不跑
+   `test:frontend`，这类失败只能由主控跑全量时发现——**分工时必须把「谁跑跨域门禁」说清**。
+
+**分工规则（沉淀）**：
+
+- **文件域互斥**：两个 worker 不得碰同一个包/目录；同一语言的重构建（cargo、Gradle）不能并行。
+- **子代理只跑本域快验**（`android:check:offline`、`cargo check --tests`），跨域门禁（`cargo test`、
+  `test:frontend`、Gradle、`npm run check`）由主控串行跑。
+- **架构判据不复核不可信**：合并前主控必须自己看依赖方向、可见性、是否留下孤立注释。
+- **scout 的产出必须落盘**，否则等于没做（本批两篇都进了仓库）。

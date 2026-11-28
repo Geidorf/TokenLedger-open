@@ -49,6 +49,8 @@
 | 最大的 Rust 文件 | `commands/mod.rs` 17,761 行（唯一剩余巨型文件，等两条在途分支合入） |
 | 其次 | `quota_sync/{tests,mod}.rs` 3,288 / 2,825；`usage_dimensions_publish/mod.rs` 2,501；`quota/claude.rs` 2,208 |
 | 前端最大源文件 | `i18n/{zh,en}.ts` 3,157 / 3,105（词表，不拆）；`devMockTauri.ts` 2,713；`types.ts` 1,438 |
+| Android 最大源文件 | `ui/ambient/V2AmbientComponents.kt` 726（其余 <700）；逻辑层 `Ledger*.kt` 最大 403 |
+| Android 本地可验证 | 离线 Kotlin 编译 + JVM 单测、`testDebugUnitTest`、`lintDebug`、`assembleDebug`（需 `ANDROID_HOME`）；截图回归需匹配渲染环境 |
 
 **已经稳定的不变量**（改动时不要破坏）：
 
@@ -69,3 +71,4 @@
 | `state-files.md` | **持久化文件与状态所有权**（哪些文件、谁写、是否跨进程锁；判据双向核对） |
 | `scripts.md` | **开发脚本索引**（60+ 个脚本各自做什么、由谁触发；判据双向核对） |
 | `history.md` | **已完成项的留档**（做过什么、为什么；开放事项在 `backlog.md`） |
+| `commands-split-plan.md` | `commands/mod.rs`（17.7k 行）的拆分方案与不可搬清单（等在途分支合入） |
