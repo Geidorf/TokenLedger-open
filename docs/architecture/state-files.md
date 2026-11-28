@@ -1,0 +1,154 @@
+# 持久化文件与状态所有权
+
+本文件是**唯一权威清单**：应用往磁盘写了哪些文件、每个文件归哪个模块所有、是不是跨进程敏感。
+新增或删除一个 `const X_FILE: &str = "..."` 必须同步改这里——
+`npm run check:architecture` 的第 8 条判据会比对代码与本节清单，漏改即失败。
+
+## 写入规则（所有文件共用）
+
+1. **只经 `crate::private_app_data` 读写**：路径限定在应用数据目录下，拒绝符号链接与硬链接，
+   有字节上限，写入是「临时文件 + 原子替换」。**不要直接 `fs::write` 一个状态文件。**
+2. **JSON 状态用 `crate::private_state`**：读不出来就用默认值（状态文件只用来避免重复提醒，
+   绝不能因为读失败而让主流程失败），写不进去只记一条警告。
+3. **可能被多个进程/多个窗口同时写的文件必须配一把跨进程锁**：用
+   `crate::cross_process_lock`（SQLite `BEGIN EXCLUSIVE`），锁序固定为
+   「进程内 mutex → 跨进程 SQLite 锁」，持锁期间只做本地文件 I/O。
+4. **外部工具自己的文件只读不改**：`claude_statusline_quota.json`、被接管的 `config.toml` /
+   `settings.json` / `manifest.json` 属于别的应用，我们读它、最多在用户明确操作后备份再改。
+5. **schema 版本写在文件里**（`schema_version` 字段或 `-v1`/`-v2` 文件名后缀），
+   升级时读旧写新，不做原地修改。
+
+## 清单
+
+| 文件 | 归属模块 | 内容 | 备注 |
+|---|---|---|---|
+| `alert_webhook_settings.json` | `src-tauri\src\alert_webhook\mod.rs` | 告警 Webhook 端点与开关 |  |
+| `alert_webhook_state.json` | `src-tauri\src\alert_webhook\mod.rs` | 告警 Webhook 的发送状态（限流与去重） |  |
+| `budget_alert_state.json` | `src-tauri\src\budget.rs` | 预算告警的已触发记录与发送时间戳 |  |
+| `budget_settings.json` | `src-tauri\src\budget.rs` | 预算规则与通知开关 |  |
+| `cloud-sync-v1.json` | `src-tauri\src\commands\gateway_cloud.rs` | 网关云同步的本地状态 |  |
+| `tokenledger_gateway_requests.csv` | `src-tauri\src\commands\gateway_request_log.rs` | 网关请求日志的导出文件（用户触发） |  |
+| `magpie-import-v1.json` | `src-tauri\src\commands\magpie_import.rs` | 外部账本导入的元信息 |  |
+| `magpie-usage-v1.jsonl` | `src-tauri\src\commands\magpie_import.rs` | 外部账本导入后的本机记录 |  |
+| `usage.jsonl` | `src-tauri\src\commands\magpie_import.rs` | 被导入的源账本（只读） |  |
+| `cloud_config.json` | `src-tauri\src\commands\mod.rs` | 云端账户配置（不含令牌） |  |
+| `cloud_session_gate.json` | `src-tauri\src\commands\mod.rs` | 云端会话闸门（读云端前的授权状态） |  |
+| `cloud_session_gate.lock.sqlite3` | `src-tauri\src\commands\mod.rs` | 云端会话闸门的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `cloud_session_keyring_failure.json` | `src-tauri\src\commands\mod.rs` | 钥匙串读取失败标记（存在即抑制后台读取） |  |
+| `prices.json` | `src-tauri\src\commands\mod.rs` | 用户覆盖的模型价目 |  |
+| `prices.migration-notice.json` | `src-tauri\src\commands\mod.rs` | 价目迁移提示的已读标记 |  |
+| `prices.overrides-state.json` | `src-tauri\src\commands\mod.rs` | 价目覆盖的校验状态 |  |
+| `peer-shared-v1.json` | `src-tauri\src\commands\peer_shared.rs` | 点对点共享的配置 |  |
+| `peer-shared-v1.jsonl` | `src-tauri\src\commands\peer_shared.rs` | 点对点共享同步的记录 |  |
+| `prices.feed-state.json` | `src-tauri\src\commands\price_feed.rs` | 价目订阅源的抓取状态 |  |
+| `prices.feed.json` | `src-tauri\src\commands\price_feed.rs` | 价目订阅源的缓存 |  |
+| `prices.repricing-intent-v1.json` | `src-tauri\src\commands\price_repricing.rs` | 重新计价的进行中意图 |  |
+| `app_settings.json` | `src-tauri\src\cost_profile\tests.rs` | 应用设置（唯一权威，云端账户不含令牌） |  |
+| `app_settings.lock.sqlite3` | `src-tauri\src\cost_profile\tests.rs` | 设置文件的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `device-id` | `src-tauri\src\device_identity.rs` | 本机稳定标识（跨重装保留） |  |
+| `manifest.json` | `src-tauri\src\gateway\agent_config.rs` | 被接管的外部工具配置的清单（按工具分别存放） |  |
+| `config.toml` | `src-tauri\src\gateway\codex_config.rs` | 被改写前的原生配置文件备份 |  |
+| `manifest.json` | `src-tauri\src\gateway\codex_config.rs` | 被接管的外部工具配置的清单（按工具分别存放） |  |
+| `sampling-state-v1.json` | `src-tauri\src\gateway\content_sampling.rs` | 内容采样的开关状态 |  |
+| `usage-v1.jsonl` | `src-tauri\src\gateway\ledger.rs` | 网关的用量账本（本地账本之一） |  |
+| `health-probe-v1.json` | `src-tauri\src\gateway\probe.rs` | 成员健康探测的配置 |  |
+| `route-decisions-v1.jsonl` | `src-tauri\src\gateway\request_log.rs` | 路由决策流水（只看最近若干条） |  |
+| `routing-v1.json` | `src-tauri\src\gateway\routing.rs` | 路由组与成员的配置 |  |
+| `providers-v1.json` | `src-tauri\src\gateway\store.rs` | 网关供应商表（密钥另存钥匙串） |  |
+| `local-backup-v1.json` | `src-tauri\src\local_backup\auto.rs` | 自动备份的配置与轮转状态 |  |
+| `db-repair-pending-v1.json` | `src-tauri\src\local_backup\health.rs` | 数据库修复的待办 |  |
+| `db-repair-v1.json` | `src-tauri\src\local_backup\health.rs` | 数据库修复结果提示 |  |
+| `models-dev-catalog.json` | `src-tauri\src\models_dev.rs` | 模型目录缓存 |  |
+| `peer-sync-v1.json` | `src-tauri\src\peer_sync\mod.rs` | 设备间同步的配置 |  |
+| `usage-computer.json` | `src-tauri\src\peer_wire.rs` | 跨设备推送来的用量快照 |  |
+| `period_report_settings.json` | `src-tauri\src\period_report.rs` | 周期报告的订阅设置 |  |
+| `period_report_state.json` | `src-tauri\src\period_report.rs` | 周期报告的发送状态 |  |
+| `quota_local_state.lock.sqlite3` | `src-tauri\src\quota_sync\mod.rs` | 本机停止标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `quota_local_stop_v1.json` | `src-tauri\src\quota_sync\mod.rs` | 本机已停止同步的标记（崩溃后仍需挡住重启） |  |
+| `quota_remote_cache_v2.json` | `src-tauri\src\quota_sync\mod.rs` | 云端额度快照的本地镜像 |  |
+| `quota_remote_clear_pending_v1.json` | `src-tauri\src\quota_sync\mod.rs` | 云端清除待办（25h TTL + intent id） |  |
+| `quota_remote_clear_pending_v1.lock.sqlite3` | `src-tauri\src\quota_sync\mod.rs` | 云端清除待办的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `quota_sync_binding_v2.json` | `src-tauri\src\quota_sync\mod.rs` | 本机与云端 epoch/revision 的绑定 |  |
+| `quota_alert_settings.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的阈值与开关 |  |
+| `quota_alert_state.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的已发送记录 |  |
+| `quota_experimental_plans_v1.json` | `src-tauri\src\quota\balance\experimental.rs` | 实验性套餐来源的开关与风险确认 |  |
+| `quota_balance_sources_v1.json` | `src-tauri\src\quota\balance\mod.rs` | 余额来源的手工配置 |  |
+| `claude-statusline-chain-v1.json` | `src-tauri\src\quota\claude_setup.rs` | Claude statusline 链路的安装状态 |  |
+| `manifest.json` | `src-tauri\src\quota\claude_setup.rs` | 被接管的外部工具配置的清单（按工具分别存放） |  |
+| `settings.json.bak` | `src-tauri\src\quota\claude_setup.rs` | 被改写前的 Claude 设置备份 |  |
+| `claude_statusline_quota.json` | `src-tauri\src\quota\mod.rs` | Claude Code 写入的窗口快照（我们只读这条、只写归一化结果） |  |
+| `quota_lkg_antigravity.json` | `src-tauri\src\quota\mod.rs` | Antigravity 额度的最后一次好观测 |  |
+| `quota_lkg_claude.json` | `src-tauri\src\quota\mod.rs` | Claude 额度的最后一次好观测 |  |
+| `quota_lkg_codex.json` | `src-tauri\src\quota\mod.rs` | Codex 额度的最后一次好观测 |  |
+| `app_settings.json` | `src-tauri\src\settings.rs` | 应用设置（唯一权威，云端账户不含令牌） |  |
+| `app_settings.lock.sqlite3` | `src-tauri\src\settings.rs` | 设置文件的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `usage_anomaly_alert_state.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的已发送记录 |  |
+| `usage_anomaly_settings.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的阈值与开关 |  |
+| `usage-dimensions-publish-v1.json` | `src-tauri\src\usage_dimensions_publish.rs` | 用量维度发布的本地状态 |  |
+
+## 机器校验的清单
+
+下面这段是判据读取的权威集合（按文件名去重）。格式固定为反引号包裹，**不要改格式**，
+只增删条目。多一个、少一个都会失败。
+
+<!-- state-files:start -->
+- `alert_webhook_settings.json`
+- `alert_webhook_state.json`
+- `app_settings.json`
+- `app_settings.lock.sqlite3`
+- `budget_alert_state.json`
+- `budget_settings.json`
+- `claude-statusline-chain-v1.json`
+- `claude_statusline_quota.json`
+- `cloud-sync-v1.json`
+- `cloud_config.json`
+- `cloud_session_gate.json`
+- `cloud_session_gate.lock.sqlite3`
+- `cloud_session_keyring_failure.json`
+- `config.toml`
+- `db-repair-pending-v1.json`
+- `db-repair-v1.json`
+- `device-id`
+- `health-probe-v1.json`
+- `local-backup-v1.json`
+- `magpie-import-v1.json`
+- `magpie-usage-v1.jsonl`
+- `manifest.json`
+- `models-dev-catalog.json`
+- `peer-shared-v1.json`
+- `peer-shared-v1.jsonl`
+- `peer-sync-v1.json`
+- `period_report_settings.json`
+- `period_report_state.json`
+- `prices.feed-state.json`
+- `prices.feed.json`
+- `prices.json`
+- `prices.migration-notice.json`
+- `prices.overrides-state.json`
+- `prices.repricing-intent-v1.json`
+- `providers-v1.json`
+- `quota_alert_settings.json`
+- `quota_alert_state.json`
+- `quota_balance_sources_v1.json`
+- `quota_experimental_plans_v1.json`
+- `quota_lkg_antigravity.json`
+- `quota_lkg_claude.json`
+- `quota_lkg_codex.json`
+- `quota_local_state.lock.sqlite3`
+- `quota_local_stop_v1.json`
+- `quota_remote_cache_v2.json`
+- `quota_remote_clear_pending_v1.json`
+- `quota_remote_clear_pending_v1.lock.sqlite3`
+- `quota_sync_binding_v2.json`
+- `route-decisions-v1.jsonl`
+- `routing-v1.json`
+- `sampling-state-v1.json`
+- `settings.json.bak`
+- `tokenledger_gateway_requests.csv`
+- `usage-computer.json`
+- `usage-dimensions-publish-v1.json`
+- `usage-v1.jsonl`
+- `usage.jsonl`
+- `usage_anomaly_alert_state.json`
+- `usage_anomaly_settings.json`
+<!-- state-files:end -->

@@ -362,6 +362,59 @@ export function findEnvironmentDrift(root, files = collectRustFiles(root), readF
 }
 
 /**
+ * 持久化文件清单必须与代码一致。
+ *
+ * 应用往磁盘写了 59 个文件：设置、缓存、last-good 快照、跨进程锁、外部工具的接管备份……
+ * 它们此前只散落在各模块的 `const X_FILE: &str = "..."` 里。谁能写哪个文件、是否需要跨进程锁，
+ * 是排查「状态不一致」时最先要回答的问题，而此前没人能一次说清。
+ *
+ * 权威清单在 `docs/architecture/state-files.md` 的 `<!-- state-files:start -->` 区间内；
+ * 判据双向比对：代码里有、文档里没有 → 漏登记；文档里有、代码里没有 → 过期条目。
+ */
+export const STATE_DOC_PATH = 'docs/architecture/state-files.md';
+export const STATE_MARKER_START = '<!-- state-files:start -->';
+export const STATE_MARKER_END = '<!-- state-files:end -->';
+export const STATE_FILE_PATTERN = /const [A-Z_0-9]+_FILE: &str = "([^"]+)";/g;
+
+export function collectStateFileNames(files, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const names = new Set();
+  for (const file of files) {
+    for (const match of readFile(file).matchAll(STATE_FILE_PATTERN)) names.add(match[1]);
+  }
+  return names;
+}
+
+export function documentedStateFileNames(docText) {
+  const start = docText.indexOf(STATE_MARKER_START);
+  const end = docText.indexOf(STATE_MARKER_END);
+  if (start < 0 || end < start) return null;
+  const block = docText.slice(start + STATE_MARKER_START.length, end);
+  return new Set([...block.matchAll(/`([^`]+)`/g)].map((match) => match[1]));
+}
+
+export function findStateFileDrift(root, files = collectRustFiles(root), readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  // 只在真实应用仓库里生效（与环境变量判据同一条作用域规则）。
+  if (files.length === 0 && !fs.existsSync(path.join(root, 'src-tauri'))) return [];
+  const documented = documentedStateFileNames(readFile(path.join(root, STATE_DOC_PATH)));
+  if (documented === null) {
+    return [{ kind: 'state-doc-missing', signature: STATE_DOC_PATH, detail: `清单缺少 ${STATE_MARKER_START} / ${STATE_MARKER_END} 标记` }];
+  }
+  const used = collectStateFileNames(files, readFile);
+  const drift = [];
+  for (const name of [...used].sort()) {
+    if (!documented.has(name)) {
+      drift.push({ kind: 'state-undocumented', signature: name, detail: `代码写入了 ${name}，但 ${STATE_DOC_PATH} 的清单里没有它` });
+    }
+  }
+  for (const name of [...documented].sort()) {
+    if (!used.has(name)) {
+      drift.push({ kind: 'state-stale', signature: name, detail: `清单里的 ${name} 在代码里已经没有定义，请删除该条目` });
+    }
+  }
+  return drift;
+}
+
+/**
  * 汇总一次评估：违规 + 豁免使用情况。豁免项失效（问题已消失）也要报出来。
  */
 export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exemptions = KNOWN_EXEMPTIONS) {
@@ -372,6 +425,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const cycles = findCycles(root, graph);
   const unanchoredSlices = findUnanchoredSlices(root, collectTestFiles(root));
   const environmentDrift = findEnvironmentDrift(root);
+  const stateFileDrift = findStateFileDrift(root);
   const all = [
     ...layerViolations.map((violation) => ({
       kind: 'layer',
@@ -399,6 +453,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
       detail: '模块依赖环',
     })),
     ...environmentDrift,
+    ...stateFileDrift,
     ...unanchoredSlices.map((offender) => ({
       kind: 'unanchored-slice',
       signature: `${offender.from}:${offender.line}`,
@@ -435,7 +490,7 @@ if (isMainModule) {
     console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
   } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
     const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
-    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量清单与代码一致。`);
+    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量与持久化文件清单与代码一致。`);
   } else {
     console.error('架构分层门禁失败：');
     console.error(formatReport(result));

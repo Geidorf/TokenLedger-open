@@ -18,8 +18,11 @@ import {
   collectEnvironmentNames,
   collectRustFiles,
   collectTestFiles,
+  collectStateFileNames,
   documentedEnvironmentNames,
+  documentedStateFileNames,
   findEnvironmentDrift,
+  findStateFileDrift,
   findUnanchoredSlices,
   evaluateArchitecture,
   findCycles,
@@ -241,4 +244,55 @@ test('环境变量清单缺少标记直接报错，而不是静默通过', () =>
 
 test('真实仓库的环境变量清单与代码一致', () => {
   assert.deepEqual(findEnvironmentDrift(process.cwd()), []);
+});
+
+test('持久化文件判据双向比对：漏登记与过期条目都要报', () => {
+  const root = fixture({});
+  const rust = path.join(root, 'src-tauri', 'src');
+  fs.mkdirSync(rust, { recursive: true });
+  fs.writeFileSync(path.join(rust, 'a.rs'), [
+    'const SETTINGS_FILE: &str = "app_settings.json";',
+    'const STATE_FILE: &str = "budget_alert_state.json";',
+    'const LOCK_FILE: &str = "app_settings.lock.sqlite3";',
+  ].join('\n'));
+  const docPath = path.join(root, 'docs', 'architecture', 'state-files.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, [
+    '# 持久化文件',
+    '<!-- state-files:start -->',
+    '- `app_settings.json`',
+    '- `budget_alert_state.json`',
+    '- `gone.json`',
+    '<!-- state-files:end -->',
+    '',
+  ].join('\n'));
+
+  const files = collectRustFiles(root);
+  assert.deepEqual([...collectStateFileNames(files)].sort(), [
+    'app_settings.json', 'app_settings.lock.sqlite3', 'budget_alert_state.json',
+  ]);
+  assert.equal(documentedStateFileNames(fs.readFileSync(docPath, 'utf8')).size, 3);
+
+  const drift = findStateFileDrift(root, files);
+  assert.deepEqual(drift.map((entry) => `${entry.kind}:${entry.signature}`).sort(), [
+    'state-stale:gone.json',
+    'state-undocumented:app_settings.lock.sqlite3',
+  ]);
+});
+
+test('持久化文件清单缺少标记直接报错', () => {
+  const root = fixture({});
+  const rust = path.join(root, 'src-tauri', 'src');
+  fs.mkdirSync(rust, { recursive: true });
+  fs.writeFileSync(path.join(rust, 'a.rs'), 'const A_FILE: &str = "a.json";\n');
+  const docPath = path.join(root, 'docs', 'architecture', 'state-files.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, '# 没有标记\n');
+  const drift = findStateFileDrift(root, collectRustFiles(root));
+  assert.equal(drift.length, 1);
+  assert.equal(drift[0].kind, 'state-doc-missing');
+});
+
+test('真实仓库的持久化文件清单与代码一致', () => {
+  assert.deepEqual(findStateFileDrift(process.cwd()), []);
 });

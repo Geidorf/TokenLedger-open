@@ -74,6 +74,7 @@
 | 同文件里 191 行是 RPC 机制（会话围栏、有界读、错误分类） | 切出 `quota_sync/rpc.rs`；可见性要分「函数/方法/字段」三层一次改完 | ADR-ARCH-059 |
 | 同文件开头 216 行是与云端交换的数据形状（契约落点） | 切出 `quota_sync/model.rs`，便于对照契约文档阅读 | ADR-ARCH-060 |
 | `gateway/mod.rs` 1,359 行内联测试 + 133 行界面契约类型 | 测试 → `gateway/tests.rs`、类型 → `gateway/model.rs`；命令留在模块根（宏约束） | ADR-ARCH-061 |
+| 59 个持久化文件只散落在各模块的 `const *_FILE` 里 | `docs/architecture/state-files.md` 成为权威清单，第 8 条判据双向核对 | ADR-ARCH-062 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
