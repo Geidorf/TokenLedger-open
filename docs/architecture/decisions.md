@@ -1526,3 +1526,29 @@ model-discovery 70、singleflight 74），外加共享导入与一个顶层用�
 
 **结果**：`quota/mod.rs` 2,946 → **969 行**（十批合计 **7,515 → 969，−87%**）。
 `cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets`、`check:paths` 全绿。
+
+---
+
+## ADR-ARCH-052 `db` 的测试外迁，以及「搬测试」会碰到的两类隐藏依赖
+
+**背景**：按 ADR-ARCH-051 的判据（测试占文件一半以上），`db.rs` 是第二个越线文件：
+3,510 行里 1,998 行是内联测试（57%）。
+
+**决定**：`db.rs` 3,510 → **1,507 行**；三个测试模块搬到 `db/tests/{schema_upgrade,storage,
+antigravity_provenance_v16}.rs`（1,647 + 126 + 225 行），`db/tests/mod.rs` 只放 `use super::*;`
+与三个声明。
+
+**两类隐藏依赖（第一次跑就红了 3 条，都不是语法问题）**：
+
+1. **子进程按「完整测试路径」过滤**：`run_legacy_migration_test_child` 用
+   `--exact db::schema_upgrade_tests::…` 拉起同名的子进程；模块路径一变（`db::tests::schema_upgrade::…`），
+   子进程跑 0 个用例，父进程断言「running 1 test」失败。**测试名是接口的一部分**。
+2. **源码扫描型守卫按路径白名单**：`project_dimension_guard_tests` 遍历 `src/**`，断言只有
+   `db.rs` / `project_index*` 碰项目表。搬出来的 `db/tests/schema_upgrade.rs` 里有项目表夹具，
+   立刻被判违规。修法是**收紧而不是放宽**：白名单加 `db/tests/` 前缀，语义仍是「只有 db 自己的
+   测试与 project_index 能碰项目表」。
+
+**通用结论**：搬移测试比搬移生产代码更容易漏——生产代码的依赖由编译器检查，测试的依赖里有一类
+是**「字符串里的路径与名字」**（子进程过滤名、源码扫描白名单、`include_str!` 相对路径）。
+搬之前先 `grep` 三样东西：`#[cfg(test)]` 里出现的 `--exact`、`include_str!`、以及会遍历
+`src/**` 的守卫测试。

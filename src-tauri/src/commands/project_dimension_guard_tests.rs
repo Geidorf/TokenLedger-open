@@ -417,6 +417,8 @@ fn only_the_project_index_and_its_migration_touch_the_project_tables() {
     // deliberately, e.g. the behavior aggregation of PD-6.
     let allowed = |path: &str| {
         path == "db.rs"
+            // db 的测试分片会构造项目表夹具（ADR-ARCH-052 把内联测试搬到 db/tests/）。
+            || path.starts_with("db/tests/")
             || path == "project_index.rs"
             || path.starts_with("project_index/")
             || path == "commands/project_dimension_guard_tests.rs"
