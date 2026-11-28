@@ -77,6 +77,7 @@
 | 59 个持久化文件只散落在各模块的 `const *_FILE` 里 | `docs/architecture/state-files.md` 成为权威清单，第 8 条判据双向核对 | ADR-ARCH-062 |
 | 62 批改动只有分批验证、没有一次全量 | 完整跑 `npm run check`：全绿，并列出三条「未覆盖」（Supabase/Android/macOS） | ADR-ARCH-063 |
 | 62 个开发脚本没有索引，不知道谁在跑、能不能删 | `docs/architecture/scripts.md` 成为权威索引，第 9 条判据双向核对 | ADR-ARCH-064 |
+| `usage_dimensions_publish.rs` 里隐私规则与发布循环混在一起 | 载荷构造（白名单/打码/聚合）切出 `payload.rs`，217 行一屏可审计 | ADR-ARCH-065 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

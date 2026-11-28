@@ -1884,3 +1884,31 @@ TypeScript、ESLint、前端契约（两个时区）、前端单测（两个时�
 真实仓库**。
 
 **结果**：`check-architecture` 9 条判据全绿，自测 21 条通过。
+
+---
+
+## ADR-ARCH-065 用量维度上传的载荷构造独立成 `usage_dimensions_publish/payload.rs`
+
+**背景**：`usage_dimensions_publish.rs` 2,692 行。其中约 200 行是**唯一会把用户数据送出本机**的
+地方：provider 白名单、会话标识打码、按当地日期聚合、只保留计数与结构性字段。
+
+**决定**：`usage_dimensions_publish.rs` → `usage_dimensions_publish/mod.rs`（2,501 行）+
+`payload.rs`（217 行）。模块头把四条隐私规则写成可核对的清单：
+
+1. **只认白名单**（`PROVIDER_WHITELIST`）：不在表里的供应商一律归 `other`，绝不把原始 provider
+   字符串上传；
+2. **会话标识必须打码**（`session_key`）：用本机钥匙串里的会话密钥对 `tool + session_id` 做 HMAC，
+   上传摘要而不是 id；
+3. **只上传计数与结构**：不传提示词、响应、文件路径、模型原话；
+4. **日切以当地日期为准**：三个 `*_day` 都接 `date` 参数。
+
+**为什么值得单独成文件**：隐私边界应当**一屏读完并逐条核对**。埋在 2,700 行的发布循环里时，
+审计只能靠搜索。现在「哪些字段会出门」集中在 217 行内。
+
+**踩坑**：搬移后 `README`/`MAX_LABEL_CHARS` 之类的依赖由编译器报出，但额外暴露了一个类别——
+**测试里用到的私有常量**（`OTHER_PROVIDER`、`hh_mm`）在 `mod.rs` 必须保留 `#[cfg(test)]` 或
+`#[allow(unused_imports)]` 的再导出，否则生产构建报未使用、测试构建又找不到。这次按「对外契约
+/ 仅测试」两档分别标注。
+
+**结果**：`mod.rs` 2,692 → 2,501 行。`cargo test` 1724 + 5 + 240、`test:frontend` 335、
+clippy `--all-targets` 全绿。
