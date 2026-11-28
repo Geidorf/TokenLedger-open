@@ -1,4 +1,4 @@
-# 安卓剩余三个大文件的拆分方案（待执行）
+# 安卓剩余三个大文件的拆分方案（已执行 3/3）
 
 > 状态：只读准备完成。基线：`Models.kt` 1,195 行 / `QuotaSnapshots.kt` 1,033 行 /
 > `widget/TokenLedgerWidget.kt` 906 行。行号随上一批（ADR-ARCH-081）之后的状态，执行前需复核。
@@ -10,9 +10,9 @@
 
 | 文件 | 推荐拆法 | 调用点改动 | 需同步改的测试 | 净风险 |
 |---|---|---|---|---|
-| `Models.kt` | 4 刀全在同包（契约 / 编码 / 日费用解析 / JSON 基元） | 0（前提：`object StatsJson` 留门面） | 0 | 中（6 个 `private` 需升 `internal`） |
-| `QuotaSnapshots.kt` | 3 刀全在同包（契约 / 标签 / 展示裁决），`QuotaSnapshotJson` 不动 | 0 | 0 | 低 |
-| `widget/TokenLedgerWidget.kt` | 4 刀全在同包 `widget`（模式卡 / 卡片行 / 图形 / 原语） | 0 | 2 条前端断言（仅当搬走 `faintArgb`/`providerAccentColor`） | 低 |
+| `Models.kt` | **只切契约类型**（ADR-ARCH-090）：1,195 → 825。JSON 基元与日费用解析**不能**单独成文件（见 §1b） | 0 | 0 | 低 |
+| `QuotaSnapshots.kt` | **已完成**（ADR-ARCH-089）：契约 / 标签 / 展示裁决三刀，`QuotaSnapshotJson` 不动 | 0 | 0 | 低 |
+| `widget/TokenLedgerWidget.kt` | **已完成**（ADR-ARCH-088）：模式卡 / 卡片行 / 图形 / 原语四刀 | 0 | 0（`faintArgb`/`providerAccentColor` 留在原文件） | 低 |
 
 **不推荐**：把任何一块搬进子包（`mobile.stats` / `mobile.quota` / `widget.cards`）。
 代价：`Models.kt` 符号约 121 行 import / 45 个文件；`QuotaSnapshots.kt` 约 131 行 / 40 个文件；
@@ -30,6 +30,19 @@
 **不可拆**：`object StatsJson` 的门面性（`DashboardCache.kt:420–433` 有 5 处 `StatsJson::x` 方法
 引用，把它写进了编译期——ADR-ARCH-079 的防线）；`parseSummary` + `parseCacheSavings` +
 `requireCoreSummary` 三者共享严格口径（GLB-01）；`StatsData` 字段顺序与默认值（6 处按位置构造）。
+
+### 1b. 实测：JSON 基元与日费用解析不能单独成文件
+
+计划里的 P3/P4 实做时撞上真实冲突：`Models.kt` 的 `putNullable` / `requiredString` /
+`optionalString` 是**文件私有**扩展，而同包 `QueryContract.kt`、`SupabaseGateway.kt` 各有一份
+**同名但语义不同**的实现（例如 `requiredString` 抛的是 `DashboardQueryContractException`）。
+把 Models 那份提成 `internal` 后，同包出现两个同签名扩展 → 调用点 `overload resolution ambiguity`。
+
+结论：这些 JSON 基元只服务 `object StatsJson`，不具备独立语义，留在 `Models.kt`；
+`StatsJson`（685 行）本身就是「看板 JSON 的解析与编码器」这一句话能说清的职责。
+因此本文件只搬契约类型：**1,195 → 825 行**（契约 424 行进 `StatsContracts.kt`）。
+
+顺带一条通用教训：**同包私有扩展函数是隐式命名空间**，跨文件搬动前必须先 `grep` 同包同名函数。
 
 ## 2. `QuotaSnapshots.kt`（1,033 → ≈546）
 
