@@ -29,6 +29,7 @@
 | `check-architecture.test.mjs` | `check-architecture.mjs` 的判据测试 | `npm run test:architecture` |
 | `check-bundle-budget.mjs` | 图表与聚合 chunk 的体积预算（余量低于 5% 时告警） | CI 工作流 |
 | `check-commit-message.mjs` | 单条提交信息的中文主题检查（run-checks 前的自检） | `npm run check:commits`、CI 工作流、被 tests/frontend-contracts.test.mjs 引用 |
+| `check-commit-message.test.mjs` | `check-commit-message.mjs` 的判据测试：空主题、纯英文、含单个汉字、注释行与首行语义、PR 标题复用、用法错误 | `npm run test:commit-message` |
 | `check-docs.mjs` | 协作文档门禁：状态枚举、DoD、台账双向一致 | `npm run check:docs`、CI 工作流、被 archive-tasks.mjs、branch-audit.mjs、check-docs.test.mjs、tests/frontend-contracts.test.mjs 引用 |
 | `check-docs.test.mjs` | `check-docs.mjs` 的判据测试 | `npm run test:release-security` |
 | `check-macos-window-launch.mjs` | macOS 窗口启动契约检查（CI 的 macOS job） | `npm run check:native:macos`、`npm run check:native:macos:single-instance`、`npm run check:native:macos:reopen`、被 check-macos-window-launch.test.mjs 引用 |
@@ -43,6 +44,7 @@
 | `check-sensitive-terms.mjs` | 竞品与敏感词扫描（提交、文档与产物） | CI 工作流、被 check-sensitive-terms.test.mjs 引用 |
 | `check-sensitive-terms.test.mjs` | `check-sensitive-terms.mjs` 的判据测试 | CI 工作流 |
 | `check-version.mjs` | 跨端版本一致性检查（`npm run version:check`） | `npm run version:check` |
+| `check-version.test.mjs` | `check-version.mjs` 的判据测试：六处一致、预发布号、非语义化版本、单处落后、字段缺失、Cargo.lock 只认本包、Android 三条接线 | `npm run test:version` |
 | `check-widget-preview-assets.mjs` | Android 挂件预览资源与配置的一致性检查 | `npm run check:android:widget-previews` |
 | `codex-config-rpc-smoke.mjs` | 对真实 codex 可执行文件做一次 JSON-RPC 冒烟（手工，需绝对路径） | 手工执行 |
 | `extract-apk-dex.mjs` | 从 APK 提取 dex，用于核对编译进包的实际配置（手工） | 手工执行 |
@@ -97,6 +99,7 @@
 - `check-architecture.test.mjs`
 - `check-bundle-budget.mjs`
 - `check-commit-message.mjs`
+- `check-commit-message.test.mjs`
 - `check-docs.mjs`
 - `check-docs.test.mjs`
 - `check-macos-window-launch.mjs`
@@ -111,6 +114,7 @@
 - `check-sensitive-terms.mjs`
 - `check-sensitive-terms.test.mjs`
 - `check-version.mjs`
+- `check-version.test.mjs`
 - `check-widget-preview-assets.mjs`
 - `codex-config-rpc-smoke.mjs`
 - `extract-apk-dex.mjs`

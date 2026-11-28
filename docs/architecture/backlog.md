@@ -78,6 +78,7 @@
 | 62 批改动只有分批验证、没有一次全量 | 完整跑 `npm run check`：全绿，并列出三条「未覆盖」（Supabase/Android/macOS） | ADR-ARCH-063 |
 | 62 个开发脚本没有索引，不知道谁在跑、能不能删 | `docs/architecture/scripts.md` 成为权威索引，第 9 条判据双向核对 | ADR-ARCH-064 |
 | `usage_dimensions_publish.rs` 里隐私规则与发布循环混在一起 | 载荷构造（白名单/打码/聚合）切出 `payload.rs`，217 行一屏可审计 | ADR-ARCH-065 |
+| 中文提交主题与跨端版本两条判据没有测试（改坏无信号） | 补 15 条判据测试；`check-version` 拆成库 + CLI；两条接进全量门禁与 CI | ADR-ARCH-066 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

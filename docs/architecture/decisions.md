@@ -1912,3 +1912,34 @@ TypeScript、ESLint、前端契约（两个时区）、前端单测（两个时�
 
 **结果**：`mod.rs` 2,692 → 2,501 行。`cargo test` 1724 + 5 + 240、`test:frontend` 335、
 clippy `--all-targets` 全绿。
+
+---
+
+## ADR-ARCH-066 两条高风险判据补上测试：中文提交主题与跨端版本一致
+
+**背景**：ADR-ARCH-064 在脚本索引里写下一条约定——**判据脚本必须有配套 `.test.mjs`**。按这条
+约定回头审，发现两条最要害的判据没有测试：
+
+| 判据 | 守什么 | 坏掉的后果 |
+|---|---|---|
+| `check-commit-message.mjs` | 提交主题（含 squash 后的 PR 标题）必须含中文 | 英文提交悄悄进主干，`npm run check:commits` 形同虚设 |
+| `check-version.mjs` | 六个位置（package.json / lock / Cargo.toml / Cargo.lock / 两个 tauri.conf）与 Android 接线必须一致 | 发布出两个版本的安装包 |
+
+两条都在 CI 里跑，但没有测试——**改坏它们不会有任何信号**。
+
+**决定**：
+
+1. `check-commit-message.test.mjs`（8 条）：空/空白主题、纯英文、含单个汉字、`---file` 的
+   "首条非注释行"语义（正文有中文也不算）、PR 标题复用、用法错误退出码。
+2. `check-version.mjs` 先重构成「库 + CLI」：`evaluateVersions(root)` 接受任意根目录，CLI 只负责
+   打印与退出码——与 `bundle-budget`/`check-bundle-budget` 同一个模式。然后
+   `check-version.test.mjs`（7 条）：六处一致、预发布号 `2.0.0-rc.3`、`2.0` 被拒、单处落后时
+   报出具体位置、字段缺失按"没找到"报错、**Cargo.lock 只认 `tokenledger` 这个包**（不被
+   serde 之类同名字段带偏）、Android 三条接线缺失。
+3. 两条都接进 `npm run check`（`test:commit-message` / `test:version`）与 CI。
+
+**副作用（好的那种）**：新加的两个 `.test.mjs` 立刻被第 9 条判据（脚本索引）拦下，要求登记进
+`docs/architecture/scripts.md`——**判据咬到了自己的新文件**，这就是「机器约束」该有的样子。
+
+**结果**：`scripts/check-version.mjs` 从 82 行变成「82 行库 + CLI」；两条判据从"跑得动但没人守"
+变成"有 15 条判据测试"。全量门禁步骤 +2。

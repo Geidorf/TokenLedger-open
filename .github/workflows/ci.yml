@@ -98,6 +98,14 @@ jobs:
           npm run check:paths
           npm run check:architecture
           npm run test:architecture
+
+      # 中文提交主题的可执行判据：此前只在 CI 里调用脚本本身，脚本改坏没人拦。
+      - name: Verify commit subject rule
+        run: npm run test:commit-message
+
+      # 版本身份是发布关键路径：六个位置必须与根 package.json 一致，判据本身也要有测试。
+      - name: Verify version consistency rule
+        run: npm run test:version
           npm run typecheck
           npm run lint
           npm run test:frontend
