@@ -41,6 +41,7 @@
 | 两份导出各自内联报告文档头（CSP 有两份） | 收进 `src/utils/reportHtml.ts`，加源码防回归守卫 | ADR-ARCH-025 |
 | 公历日算术两份（含「自然周从周一开始」这条产品规则） | 收进 `src/utils/civilDate.ts`，补齐加减天判据 | ADR-ARCH-026 |
 | 三个对话框各抄一份可聚焦元素选择器字面量 | 统一为 `focusablesWithin`；六处模态框的交互策略经评估**不合并** | ADR-ARCH-027 |
+| 概览栅栏旧 CSS 全死（23 段）且 4 条契约测试在守死代码 | 删除死规则，守卫改断生效的 `dashboardLayout.css` | ADR-ARCH-028 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -129,7 +130,22 @@
 新增 `test:version-bump`，同时接进 `run-checks.mjs`（放在 `version:check` 之后）与 CI 主路径。
 14 条判据现在在本机秒级通过。
 
+### 已修：用「不存在的字面量」定位会让断言恒真
+
+`tests/frontend-contracts.test.mjs::populated dashboard groups insight panels…` 原先用
+`source.indexOf('className={\`dashboard-grid')` 取栅栏起点。该字面量早随卡片布局消失，
+`indexOf` 返回 `-1`，于是后面所有「A 在 B 之前」的比较因 `-1` 最小而恒真——守卫没有度量任何东西。
+
+已改为用仍生效的 `<DashboardLayoutGrid` 作锚点，并对每个下标加 `index >= 0` 断言，
+锚点消失时用例会明确报「定位锚点不存在」（ADR-ARCH-028）。
+
+**推广（同批已做）**：新增测试助手 `anchorIndex(haystack, marker)`——取下标前先断言锚点存在。
+除了上面那处，`temporalSource` 里节奏/异常面板的先后、以及导出 HTML 里工具与模型的排序断言
+也改用它；其余用 `indexOf` 做比较的位置逐个看过，要么已有存在性断言，要么被「-1 时更小/更大」
+的方向天然拦住（例如 `> guard`）。
+
 ## P3 · 规模问题
+
 
 ### (1) `src-tauri/src/commands/mod.rs` 单文件巨型模块
 

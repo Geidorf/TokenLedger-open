@@ -791,3 +791,49 @@ focusablesWithin(root: Element, selector = FOCUSABLE_SELECTOR): HTMLElement[]
 覆盖默认集合与自定义集合。
 
 **记录这件事的价值**：下次有人看到六个对话框又开始想「抽个通用模态框」时，这张表就是答案。
+
+---
+
+## ADR-ARCH-028 概览栅栏的旧 CSS 早已失效，而守卫还在守它
+
+**背景**：做「未使用 CSS 类」盘点时发现 `index.css` 里还留着整套旧概览栅栏的样式：
+`.dashboard-grid`、`.dashboard-grid-with-devices`、`.chart-panel`（含 `.modal-content .chart-panel`）、
+`.chart-access-list`（10 条规则）、`.model-ranking-panel`（5 条）。这些类名在 `src/**/*.tsx` 里
+**一次都没有出现**——概览早已改成卡片布局（`.dashboard-layout*`，样式在 `styles/dashboardLayout.css`），
+模型排行也并入了用量拆分。
+
+更要紧的是：**有 4 条契约测试在断言这些已失效的样式**。
+
+| 守卫 | 它「保证」的事 | 实情 |
+|---|---|---|
+| `dashboard visual hierarchy keeps contributor panels aligned` | `.dashboard-grid > .chart-panel` 有 min-height | 该类不存在于 DOM |
+| `phone model ranking exposes every drilldown item…` | `.chart-access-list` / `.model-ranking-panel` 的窄屏布局 | 组件已被用量拆分取代 |
+| `desktop model ranking keeps long IDs distinguishable…` | `.chart-access-list button span` 两行截断 | 同上 |
+| `design-tokens.test.mjs::模型排行快捷入口…` | `.chart-access-list` 网格与 44px | 同上 |
+
+还有一处更隐蔽：`populated dashboard groups insight panels…` 里用
+`source.indexOf('className={\`dashboard-grid')` 定位栅栏起点。该类不存在，`indexOf` 返回 `-1`，
+于是后面所有「A 在 B 之前」的断言因为 `-1` 最小而**恒真**——守卫变成断言空字符串。
+
+**决定**
+
+- 删除 23 段死规则（`index.css` 10,065 → 9,947 行），并从两处 `.chart-panel, .trend-panel`
+  选择器组、44px 触控下限列表里摘掉失效的 `.chart-panel` / `.chart-access-list button`（其余成员仍生效）。
+- 删除两条只断死代码的用例；`phone model ranking` 改名并只保留仍生效的 `.model-cost-*` 判据。
+- `dashboard visual hierarchy` 改为断**现在生效**的 `dashboardLayout.css`（`.dashboard-layout-grid`
+  的六列栅栏、`.dashboard-layout-card` 的 `span 6` 与 `min-width: 0`），并加一条
+  `assert.doesNotMatch(css, /\.dashboard-grid|\.chart-panel/)` 防它们回来。
+- 任务池记录「`populated dashboard groups insight panels…` 的 -1 定位问题」——它属于测试写法，
+  不在本批范围，但同类写法（用不存在的字面量定位）会静默变成恒真断言。
+
+**验证**：`test:frontend` 335（少了一条重复用例）、`vitest` 2241、`vite build`、包体预算不变；
+Playwright `dashboard-layout` + `usage` 8 条、`english` 23 条通过——这些类在 DOM 里不存在，
+删除对渲染没有影响，e2e 的结果也印证了这一点。
+
+**方法论**：CSS 守卫要盯「现在生效的那份样式表 + 真实类名」。断言一个已不存在的类，比没有断言
+更糟——它会让人以为这块有守卫。
+
+**同一批的连带修复**：新增测试助手 `anchorIndex()`，把「用 `indexOf` 取下标再比较先后」的写法
+统一成「先断言锚点存在」。仓库里这类写法还有若干处（导出 HTML 的工具/模型排序、定时区面板的
+先后），逐一看过并改掉没有存在性检查的那几处——`-1` 是「最小的下标」，`a < b` 遇到它时
+会静默恒真，这正是上面那条守卫失效的原因。

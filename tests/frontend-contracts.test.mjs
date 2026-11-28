@@ -130,6 +130,19 @@ function readSource(target) {
   return fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n');
 }
 
+/**
+ * 取锚点下标，锚点不存在时直接失败。
+ *
+ * `indexOf` 找不到返回 -1，而「A 在 B 之前」（`a < b`）在 a 或 b 为 -1 时**可能恒真**——
+ * 锚点一改名，断言就静默变成永远通过：ADR-ARCH-028 里那处 `dashboard-grid` 就是这样失效的。
+ * 任何用 `indexOf` 结果做先后比较的地方都应先经过这个助手。
+ */
+function anchorIndex(haystack, marker, label = marker) {
+  const index = haystack.indexOf(marker);
+  assert.ok(index >= 0, `定位锚点不存在：${label}`);
+  return index;
+}
+
 // 订阅额度设置页的文案在 zh.ts 里；只查文字是否还在时，把两份源码拼在一起读。
 /**
  * 额度面板的「一个校验路径」现在跨两个文件：纯语义在 `src/utils/quotaDisplay.ts`，
@@ -1908,17 +1921,21 @@ test('populated dashboard groups insight panels in a cache-economics then time-b
   const source = populatedDashboardSource();
   // 贡献者网格之后才是「消费洞察」组，缓存流向先于模型金额，
   // 模型金额先于探索性象限，时段节奏先于异常侦测。
-  const grid = source.indexOf('className={`dashboard-grid');
-  const cacheFlow = source.indexOf('<CacheFlowPanel');
-  const modelCost = source.indexOf('<ModelCostDistributionPanel');
-  const quadrant = source.indexOf('<CostEfficiencyQuadrantPanel');
-  const temporal = source.indexOf('<TemporalInsightsSection');
+  //
+  // 定位锚点必须断言存在：此前用 `className={`dashboard-grid`（该类早随卡片布局消失）取下标，
+  // `indexOf` 返回 -1，于是下面所有「A 在 B 之前」的比较因为 -1 最小而恒真，守卫等于没度量
+  // （ADR-ARCH-028）。现在用仍然生效的卡片栅栏做锚点，并显式检查每个下标。
+  const grid = anchorIndex(source, '<DashboardLayoutGrid');
+  const cacheFlow = anchorIndex(source, '<CacheFlowPanel');
+  const modelCost = anchorIndex(source, '<ModelCostDistributionPanel');
+  const quadrant = anchorIndex(source, '<CostEfficiencyQuadrantPanel');
+  const temporal = anchorIndex(source, '<TemporalInsightsSection');
   assert.ok(grid < cacheFlow, 'cache flow moves below the contributor grid');
   assert.ok(cacheFlow < modelCost && modelCost < quadrant, 'cache economics precedes model cost then the exploratory quadrant');
   assert.ok(quadrant < temporal, 'the combined time-behavior section follows cache economics');
   const temporalSource = readSource(path.join(process.cwd(), 'src', 'components', 'TemporalInsightsSection.tsx'));
   assert.match(temporalSource, /if \(!rhythm && !detection\) return null/);
-  assert.ok(temporalSource.indexOf('<UsageRhythmPanel') < temporalSource.indexOf('<AnomalySpikePanel'));
+  assert.ok(anchorIndex(temporalSource, '<UsageRhythmPanel') < anchorIndex(temporalSource, '<AnomalySpikePanel'));
   // T10.111：分时段节奏的详情卡与相对色阶。成本/请求/同期只来自小时桶的同期序列，
   // 格子颜色按“与本期峰值的比值”单色相渐进，不再按 K/M/B 数量级跳色相。
   assert.match(temporalSource, /buildRhythm\(trends, context, comparison\)/);
@@ -1983,8 +2000,12 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const trend = readSource(path.join(process.cwd(), 'src', 'components', 'TrendPanel.tsx'));
   const entity = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  assert.match(css, /\.dashboard-grid > \.chart-panel \{[\s\S]*height: auto;[\s\S]*min-height: 320px;/);
-  assert.doesNotMatch(css, /\.chart-panel\.model-ranking-panel\s*\{[\s\S]*height:/);
+  // 概览栅栏已改为卡片布局（dashboard-layout-*）：断言现在生效的那份样式，而不是已删除的
+  // .dashboard-grid / .chart-panel（它们的 DOM 早已不存在，旧断言等于在守死代码）。
+  const layoutCss = readSource(path.join(process.cwd(), 'src', 'styles', 'dashboardLayout.css'));
+  assert.match(layoutCss, /\.dashboard-layout-grid \{[^}]*grid-template-columns:\s*repeat\(6, minmax\(0, 1fr\)\)/);
+  assert.match(layoutCss, /\.dashboard-layout-card \{[^}]*grid-column:\s*span 6;[^}]*min-width:\s*0;/);
+  assert.doesNotMatch(css, /\.dashboard-grid|\.chart-panel/);
   assert.match(css, /\.comparison-kpis \{[\s\S]*border:[\s\S]*background:/);
   assert.match(css, /\.chart-fill \{[\s\S]*width:\s*100%;[\s\S]*min-width:\s*0;[\s\S]*overflow:\s*hidden;/);
   assert.match(css, /\.comparison-trend-panel \{\s*height:\s*auto;\s*grid-template-rows:\s*auto auto auto auto;/);
@@ -3703,18 +3724,11 @@ test('phone trend comparison cards keep current values readable', () => {
   assert.match(phoneBlock, /\.comparison-kpi small \{[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;/);
 });
 
-test('phone model ranking exposes every drilldown item without a hidden scrollbar', () => {
+test('phone model cost panel exposes every drilldown item without a hidden scrollbar', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const modelCost = readSource(path.join(process.cwd(), 'src', 'components', 'ModelCostDistributionPanel.tsx'));
-  const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   const panelStyles = readModelCostStyles();
   const panelPhoneBlock = panelStyles.slice(panelStyles.lastIndexOf('@media (max-width: 600px)'));
-  assert.match(css, /\.chart-access-list button \{[\s\S]*flex:\s*1 1 0;/);
-  assert.match(phoneBlock, /\.chart-access-list \{[\s\S]*display:\s*grid;[\s\S]*overflow-x:\s*visible;/);
-  assert.match(phoneBlock, /\.model-ranking-panel \{[\s\S]*height:\s*auto;[\s\S]*min-height:\s*0;/);
-  assert.match(phoneBlock, /\.model-ranking-panel \.chart-fill \{[\s\S]*flex:\s*0 0 220px;[\s\S]*min-height:\s*220px;/);
-  assert.match(phoneBlock, /\.chart-access-list button \{[\s\S]*width:\s*100%;/);
-  assert.match(phoneBlock, /\.chart-access-list button span \{[\s\S]*white-space:\s*normal;/);
   assert.match(panelPhoneBlock, /\.model-cost-row-btn \{[\s\S]*display:\s*grid;[\s\S]*grid-template-areas:/);
   assert.match(panelPhoneBlock, /\.model-cost-name \{[\s\S]*overflow-wrap:\s*anywhere;/);
   // T10.154 D27：副标题换成统一叫法，未知仍排最后、不按 0 处理。
@@ -3731,12 +3745,6 @@ test('phone model ranking exposes every drilldown item without a hidden scrollba
   assert.match(panelPhoneBlock, /\.model-cost-row-btn \{[\s\S]*grid-template-columns:\s*20px minmax\(0, 1fr\) auto;[\s\S]*"rank name amount"/);
   assert.match(panelPhoneBlock, /\.model-cost-drilldown-btn \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*padding:\s*0;/);
   assert.match(panelPhoneBlock, /\.model-cost-drilldown-label \{\s*display:\s*none;/);
-});
-
-test('desktop model ranking keeps long IDs distinguishable in the drilldown list', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const desktopBlock = css.slice(css.indexOf('@media (min-width: 601px)'));
-  assert.match(desktopBlock, /\.chart-access-list button span \{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;[\s\S]*line-height:\s*1\.25;/);
 });
 
 test('desktop model cost distribution keeps long IDs readable before drilldown', () => {
@@ -5161,8 +5169,8 @@ test('visual digest normalizes production Record shapes and ranks by effective t
   // state — the old array-only check left both tables empty in the shipped app.
   assert.doesNotMatch(html, /暂无工具消耗记录/);
   assert.doesNotMatch(html, /暂无模型消耗记录/);
-  assert.ok(html.indexOf('claude') < html.indexOf('codex'), 'tools ranked by effective tokens');
-  assert.ok(html.indexOf('sonnet-y') < html.indexOf('gpt-x'), 'models ranked by effective tokens');
+  assert.ok(anchorIndex(html, 'claude') < anchorIndex(html, 'codex'), 'tools ranked by effective tokens');
+  assert.ok(anchorIndex(html, 'sonnet-y') < anchorIndex(html, 'gpt-x'), 'models ranked by effective tokens');
   assert.match(html, /命中读 48\.0K · 写 12\.0K/);
   assert.match(html, /缓存观察/);
   assert.doesNotMatch(html, /缓存能效评估：/);

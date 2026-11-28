@@ -48,17 +48,6 @@ for (const theme of ['dark', 'light']) {
 
 // T10.251: keep filesystem-based CSS contracts in this Node gate, not src TS tests.
 // This checks source layout rules only; two-size browser pixel QA remains separate.
-test('模型排行快捷入口按可用宽度换行，名称与数值保留独立可读列', async () => {
-  const css = await readFile(path.resolve('src/index.css'), 'utf8');
-  const list = css.match(/\.chart-access-list \{([^}]+)\}/)?.[1] ?? '';
-  assert.ok(list.includes('display: grid'));
-  assert.ok(list.includes('grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr))'));
-  assert.ok(list.includes('overflow-x: visible'));
-  const button = css.match(/\.chart-access-list button \{([^}]+)\}/)?.[1] ?? '';
-  assert.ok(button.includes('grid-template-columns: minmax(0, 1fr) max-content'));
-  assert.ok(button.includes('min-height: 44px'));
-});
-
 // Multi-row model shortcuts can stretch the shared grid row. Keep the donut
 // canvas bounded by its own width so its 30% x-center cannot clip the 78% ring.
 test('相邻模型卡增高时，工具圆环画布按宽度约束并保留 hover 半径空间', async () => {

@@ -1510,24 +1510,8 @@
   }
 
   /* ----- Dashboard grid + chart panels --------------------------------- */
-  .dashboard-grid {
-    display: grid;
-    grid-template-columns: minmax(280px, 0.85fr) minmax(440px, 1.55fr);
-    align-items: stretch;
-    gap: 14px;
-  }
 
-  .dashboard-grid-with-devices {
-    grid-template-columns:
-      minmax(260px, 0.78fr)
-      minmax(300px, 0.92fr)
-      minmax(440px, 1.5fr);
-  }
 
-  .dashboard-grid > .chart-panel {
-    height: auto;
-    min-height: 320px;
-  }
 
   .panel {
     min-width: 0;
@@ -1536,7 +1520,6 @@
                 box-shadow var(--dur-base) var(--ease-spring);
   }
 
-  .chart-panel,
   .trend-panel {
     display: flex;
     height: 274px;
@@ -4375,13 +4358,7 @@
    ========================================================================== */
 
 @media (max-width: 1500px) {
-  .dashboard-grid-with-devices {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 
-  .dashboard-grid-with-devices .model-ranking-panel {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 1240px) {
@@ -4406,19 +4383,12 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .dashboard-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 
-  .dashboard-grid .trend-panel {
-    grid-column: 1 / -1;
-  }
 
   .settings-page {
     width: min(100%, 900px);
   }
 
-  .chart-panel,
   .trend-panel {
     height: 260px;
   }
@@ -4561,9 +4531,6 @@
     grid-template-columns: 1fr;
   }
 
-  .dashboard-grid {
-    grid-template-columns: 1fr;
-  }
 
   .settings-row {
     align-items: flex-start;
@@ -5456,9 +5423,6 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.modal-content .chart-panel {
-  height: 310px;
-}
 
 .modal-grid-2 {
   display: grid;
@@ -7561,60 +7525,12 @@
   max-width: 68ch;
 }
 
-.chart-access-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  flex: 0 0 auto;
-  min-height: 0;
-  align-items: stretch;
-  gap: 0.5rem;
-  overflow-x: visible;
-  overscroll-behavior-inline: contain;
-  border-top: 1px solid var(--color-border-faint);
-  padding: 8px 0 0;
-}
 
-.chart-access-list button {
-  min-width: 0;
-  min-height: 44px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-subtle);
-  color: var(--color-text-secondary);
-  padding: 0.35rem 0.55rem;
-  cursor: pointer;
-  transition: background-color var(--motion-hover) var(--ease-out-quart), border-color var(--motion-hover) var(--ease-out-quart);
-}
 
-.chart-access-list button:hover {
-  border-color: var(--color-primary-soft-border);
-  background: var(--color-primary-soft-bg);
-  color: var(--color-text-primary);
-}
 
-.chart-access-list button span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-}
 
-.chart-access-list button strong {
-  flex: 0 0 auto;
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
 
 /* Readable model shortcuts may wrap to several rows; never squeeze out the bars. */
-.model-ranking-panel { height: auto; }
-.model-ranking-panel .chart-fill { flex: 1 0 220px; min-height: 220px; }
 
 /* Keep the neighboring donut canvas proportional when multi-row model
    shortcuts stretch the shared grid row; the panel itself stays equal-height. */
@@ -7630,16 +7546,6 @@
    the card height bounded while exposing a useful two-line identity; the
    title/ARIA label continues to provide the complete value on demand. */
 @media (min-width: 601px) {
-  .chart-access-list button span {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    text-overflow: clip;
-    white-space: normal;
-    line-height: 1.25;
-  }
 
 }
 
@@ -7659,7 +7565,6 @@
 .machine-filter-button,
 .log-detail-toggle,
 .model-cost-row-btn,
-.chart-access-list button,
 .quota-provider-empty button {
   min-block-size: 44px;
 }
@@ -8089,9 +7994,6 @@
     padding-inline: var(--space-4);
   }
 
-  .dashboard-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 860px) {
@@ -8912,22 +8814,8 @@
 
   /* The chart already exposes every bar; keep its keyboard drill-down list
      equally complete on phones instead of hiding models behind a scrollbar. */
-  .chart-access-list {
-    display: grid;
-    min-height: 0;
-    align-items: stretch;
-    overflow-x: visible;
-  }
 
-  .model-ranking-panel {
-    height: auto;
-    min-height: 0;
-  }
 
-  .model-ranking-panel .chart-fill {
-    flex: 0 0 220px;
-    min-height: 220px;
-  }
 
   /* The ECharts legend moves below the donut on narrow phones so the color
      mapping stays visible instead of requiring a hover tooltip. */
@@ -8983,16 +8871,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .chart-access-list button {
-    width: 100%;
-    flex: none;
-  }
 
-  .chart-access-list button span {
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-  }
 
 
   .entity-composition-row strong {
