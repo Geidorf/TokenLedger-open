@@ -88,3 +88,4 @@
 | `LedgerUiLogic.kt` 1,636 行、92 个顶层函数混住六类关注点 | 切成 `Ledger{Formatting,QuotaLogic,ChartCurves,UiLogic}.kt`；顺带纠正「本机无 Android 工具链」的过时结论 | ADR-ARCH-075 |
 | Android：40 参数转发层重复实现整个屏幕入口；三份密钥创建（其中一份未加锁） | 删转发层让调用方直接引用实现；`KeystoreAesGcm.getOrCreate(alias)` 统一并补锁 | ADR-ARCH-076 |
 | `LedgerUiLogic.kt` 仍混着额度卡文案、趋势/scrub、图表几何 | 再切成 `Ledger{QuotaCardLogic,TrendLogic,ChartGeometry}.kt`；测试去掉反射与按文件豁免 | ADR-ARCH-077 |
+| 环境屏组件文件 1,278 行混着 token/额度/对比表/水印 | 额度 7 个组件 → `V2AmbientQuotaComponents.kt`（678 行）；顺带修正按函数名抓块的脚本坑 | ADR-ARCH-078 |

@@ -209,7 +209,8 @@ class QuotaWindowConsistencyTest {
                 listOf("quotaValueLabel(", "quotaAvailablePercent("),
                 listOf("quotaSeverityForFraction(", "quotaSeverityForAvailablePercent(")
             ),
-            "$base/ui/ambient/V2AmbientComponents.kt" to listOf(
+            // 额度组件按 ADR-ARCH-078 拆到独立文件；这里跟着搬家，断言的内容不变。
+            "$base/ui/ambient/V2AmbientQuotaComponents.kt" to listOf(
                 listOf("effectiveQuotaProgressPresentation"),
                 listOf("presentation.availablePercent"),
                 listOf("quotaAvailableAccessibilityLabel")

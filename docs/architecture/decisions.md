@@ -2405,3 +2405,28 @@ clippy `--all-targets` 全绿。
 **结果**：`Ledger*.kt` 现在是 9 个文件、最大 403 行（`LedgerFormatting.kt`），职责一目了然。
 离线 Kotlin 编译（main 170 + test 93）、JVM 单测 86 类、`testDebugUnitTest`、`lintDebug`、
 `test:frontend` 335 全绿。
+
+---
+
+## ADR-ARCH-078 环境屏的额度组件独立成 `V2AmbientQuotaComponents.kt`
+
+**背景**：`ui/ambient/V2AmbientComponents.kt` 1,278 行、约 20 个 composable，混着三类互不相干的
+东西：token 块与节奏图、**额度环形/聚合簇/面板/行/进度轨/新鲜度/条卡**、以及对比表、水印、
+通用规则线。改「额度在环境屏上长什么样」要在别人的组件之间翻找。
+
+**决定**：把 7 个额度组件搬到 `V2AmbientQuotaComponents.kt`（678 行），原文件剩 726 行
+（token 块、节奏图、对比表、水印与通用规则线）。同包 `internal` 组件之间不需要 import，
+调用方零改动。
+
+**踩坑**：
+
+1. **按函数名抓块的脚本不可靠**：参数默认值是 lambda 时，行尾的 `{` 会被当成函数体开头，
+   花括号计数仍然平衡、却把下一个函数包进了上一个，编译报 16 条
+   「modifier 'internal' is not applicable to 'local function'」。改为**先按函数名算出区间、
+   再按区间搬**（三段连续区间），一次通过。
+2. **又一条按路径扫描的守卫**：`QuotaWindowConsistencyTest` 的 `wiring` 表写死了
+   `ui/ambient/V2AmbientComponents.kt` 必须出现 `presentation.availablePercent`。跟着搬家改路径，
+   断言内容不变。
+
+**结果**：`ui/ambient/` 现在 7 个文件、最大 726 行，每个文件对应一类环境屏内容。离线 Kotlin
+编译（main 171 + test 93）、JVM 单测 86 类、`testDebugUnitTest`、`lintDebug`、`test:frontend` 335 全绿。
