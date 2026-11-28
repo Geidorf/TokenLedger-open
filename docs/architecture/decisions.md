@@ -5,6 +5,107 @@
 
 ---
 
+## 索引
+
+按主题分组；编号是时间顺序，主题内也按编号排列。新增一条 ADR 后必须同时加进这里
+（`npm run check:docs` 不校验本索引，但它是本文件唯一的导航入口）。
+
+
+### 结构约束与机器判据
+
+- [ADR-ARCH-001](#adr-arch-001) 结构约束必须机器化，而不是写进文档
+- [ADR-ARCH-037](#adr-arch-037) clippy 覆盖全部目标，并钉住工具链版本
+- [ADR-ARCH-046](#adr-arch-046) Rust 模块搬移必须同时跑前端契约测试
+- [ADR-ARCH-048](#adr-arch-048) 环境变量清单成为唯一权威，并由判据双向核对
+- [ADR-ARCH-062](#adr-arch-062) 持久化文件清单成为唯一权威，并立为第 8 条判据
+- [ADR-ARCH-063](#adr-arch-063) 全量门禁首次在本分支跑通（并把「未覆盖」写清楚）
+- [ADR-ARCH-064](#adr-arch-064) 开发脚本索引成为唯一权威，并立为第 9 条判据
+- [ADR-ARCH-070](#adr-arch-070) 「判据必须有测试」从约定变成第 10 条判据
+- [ADR-ARCH-066](#adr-arch-066) 两条高风险判据补上测试：中文提交主题与跨端版本一致
+- [ADR-ARCH-067](#adr-arch-067) 发布产物洁净判据补测试，并修掉一个「整类漏扫」的规则
+- [ADR-ARCH-068](#adr-arch-068) Android 小组件预览契约补测试
+- [ADR-ARCH-069](#adr-arch-069) 发布前置判据拆成可注入的库，并补 12 条测试
+- [ADR-ARCH-024](#adr-arch-024) 把「依赖外部进程的测试」拆成可断言的片段
+- [ADR-ARCH-033](#adr-arch-033) 测试里的「先 indexOf 再 slice」定位改成硬锚点，并立成门禁
+- [ADR-ARCH-016](#adr-arch-016) index.css 第二批：分享弹窗（并消灭一个 CSS 补丁文件）
+
+### 单一权威实现（前端）
+
+- [ADR-ARCH-002](#adr-arch-002) 展示语义归 utils，组件只负责画
+- [ADR-ARCH-003](#adr-arch-003) 共享数据契约归 `src/types.ts`，不归使用它的组件
+- [ADR-ARCH-004](#adr-arch-004) 纯逻辑与 React 状态分离：`utils` 不许出现 React
+- [ADR-ARCH-005](#adr-arch-005) 品牌图标只保留一份登记表
+- [ADR-ARCH-006](#adr-arch-006) 通用小工具归一：同类拼法的第二份实现是缺陷
+- [ADR-ARCH-010](#adr-arch-010) 设置页的视图模型与渲染分开
+- [ADR-ARCH-011](#adr-arch-011) 额度设置页按来源拆成独立组件文件
+- [ADR-ARCH-012](#adr-arch-012) 预测三元组格式化与设置字段一致性各守一处
+- [ADR-ARCH-018](#adr-arch-018) 趋势面板的展示语义迁到 utils（组件只负责画）
+- [ADR-ARCH-019](#adr-arch-019) 扫「跨模块导入组件文件里的非组件导出」，两类问题一起收
+- [ADR-ARCH-022](#adr-arch-022) 预算读数文案归 utils（同一句预算话在三个页面）
+- [ADR-ARCH-023](#adr-arch-023) 弹层定位只有一个实现：对齐方式是参数，不是第二份算法
+- [ADR-ARCH-025](#adr-arch-025) 报告文档头收进一处：CSP 不是可以有两份的东西
+- [ADR-ARCH-026](#adr-arch-026) 公历日算术只有一个实现（周起点是产品规则）
+- [ADR-ARCH-027](#adr-arch-027) 对话框焦点管理：只共享能共享的那一半
+
+### 单一权威实现（Rust）
+
+- [ADR-ARCH-007](#adr-arch-007) Rust 侧：持久身份与安全口径各归一处
+- [ADR-ARCH-008](#adr-arch-008) 按 home 推导的函数不得读环境变量
+- [ADR-ARCH-030](#adr-arch-030) quota 侧两处「同一策略两份实现」
+- [ADR-ARCH-031](#adr-arch-031) Claude 额度信封的五处骨架字段收进一个构造器
+- [ADR-ARCH-032](#adr-arch-032) 两条余额测试的夹具收成一份
+- [ADR-ARCH-034](#adr-arch-034) 三把跨进程状态锁归一个实现
+- [ADR-ARCH-035](#adr-arch-035) 三套告警共用一个限流窗口，但各自的条数上限与保留期留在原地
+- [ADR-ARCH-036](#adr-arch-036) 扫描器测试的临时目录夹具收成一份（并统一到加固版）
+- [ADR-ARCH-036b](#adr-arch-036b) 三套告警状态文件的读写语义收成一份（`private_state`）
+- [ADR-ARCH-040](#adr-arch-040) 私有 app data 文件原语搬出额度模块（归属纠正）
+
+### 样式表治理
+
+- [ADR-ARCH-013](#adr-arch-013) 全局样式表的层叠顺序成为显式事实
+- [ADR-ARCH-015](#adr-arch-015) index.css 逐块外迁：第一批（模型费用面板）
+- [ADR-ARCH-017](#adr-arch-017) 迁移样式块时必须查「特异性 × 加载顺序」，不能只比对同名选择器
+- [ADR-ARCH-028](#adr-arch-028) 概览栅栏的旧 CSS 早已失效，而守卫还在守它
+- [ADR-ARCH-029](#adr-arch-029) 组件侧样式表里的死类：先排除「动态拼接」再删
+
+### 近似重复的判定
+
+- [ADR-ARCH-021](#adr-arch-021) 近似重复扫描：先判定「为什么有两份」，再决定合不合
+
+### 大文件拆分
+
+- [ADR-ARCH-038](#adr-arch-038) 从 `quota/mod.rs` 切出「怎么找到 codex」：`codex_launch`
+- [ADR-ARCH-039](#adr-arch-039) 再切出 `codex_app_server`：进程管理不再住在额度语义里
+- [ADR-ARCH-041](#adr-arch-041) 从 `quota/mod.rs` 切出 Claude 族（-2,122 行）
+- [ADR-ARCH-042](#adr-arch-042) 从 `quota/mod.rs` 切出 Codex 本地会话扫描（-765 行）
+- [ADR-ARCH-043](#adr-arch-043) 从 `quota/mod.rs` 切出 last-good 持久化（-170 行）
+- [ADR-ARCH-044](#adr-arch-044) 从 `quota/mod.rs` 切出信封构造与归一化（-360 行）
+- [ADR-ARCH-047](#adr-arch-047) 扫描器测试按被测工具切分（3,898 行 → 九个分片）
+- [ADR-ARCH-050](#adr-arch-050) `quota_sync` 的生产代码与测试分开（6,947 行 → 3,629 + 3,300）
+- [ADR-ARCH-051](#adr-arch-051) `quota/mod.rs` 的测试外迁：协调器终于只有协调器（2,946 → 969 行）
+- [ADR-ARCH-052](#adr-arch-052) `db` 的测试外迁，以及「搬测试」会碰到的两类隐藏依赖
+- [ADR-ARCH-053](#adr-arch-053) 壁纸绘制原语独立成 `wallpaper/canvas.rs`
+- [ADR-ARCH-054](#adr-arch-054) 壁纸的工具配色与显示名独立成 `wallpaper/tool_chart.rs`
+- [ADR-ARCH-055](#adr-arch-055) 壁纸取数与文案独立成 `wallpaper/stats.rs`
+- [ADR-ARCH-056](#adr-arch-056) 壁纸的曲线与坐标轴数学独立成 `wallpaper/curve.rs`
+- [ADR-ARCH-057](#adr-arch-057) 壁纸拆分收尾：面板与测试外迁，`mod.rs` 只剩入口（4,946 → 821）
+- [ADR-ARCH-058](#adr-arch-058) `quota_sync` 的本机状态独立成 `quota_sync/local_state.rs`
+- [ADR-ARCH-059](#adr-arch-059) `quota_sync` 的 RPC 传输层独立成 `quota_sync/rpc.rs`
+- [ADR-ARCH-060](#adr-arch-060) `quota_sync` 的线上数据形状独立成 `quota_sync/model.rs`
+- [ADR-ARCH-061](#adr-arch-061) `gateway` 拆分：测试外迁 + 契约类型独立（2,596 → 1,103）
+- [ADR-ARCH-065](#adr-arch-065) 用量维度上传的载荷构造独立成 `usage_dimensions_publish/payload.rs`
+- [ADR-ARCH-071](#adr-arch-071) `scanner/other_tools.rs`（1,838 行）按工具拆成八个文件
+
+### 删除与归属纠正
+
+- [ADR-ARCH-009](#adr-arch-009) 死导出按「无引用」删除，而不是留着当文档
+- [ADR-ARCH-014](#adr-arch-014) 转发层只保留有契约理由的那一个
+- [ADR-ARCH-020](#adr-arch-020) 年热力图窗口判据外移，并记录 CSS 剩余的收敛结论
+- [ADR-ARCH-045](#adr-arch-045) 死代码审计：15 个「零引用」命中，逐个核对后全部保留
+- [ADR-ARCH-049](#adr-arch-049) 架构地图跟上九批拆分后的实际边界
+
+---
+
 ## ADR-ARCH-001 结构约束必须机器化，而不是写进文档
 
 **背景**：2026-10 的降熵复盘找到三类退化，它们一条测试都不会红：
@@ -1391,6 +1492,29 @@ persisted_envelope 四处使用）；`stale_from_last_good` 搬进 `envelopes`�
 
 ---
 
+## ADR-ARCH-045 死代码审计：15 个「零引用」命中，逐个核对后全部保留
+
+> 补记：本批当时只写了任务池条目，没有单独的 ADR。ADR 日志缺号会让人以为记录丢了，所以按当时的
+> 证据补写——内容取自 `backlog.md` 的「死代码审计」一节，未新增结论。
+
+**背景**：九批拆分之后需要确认「有没有拆分遗留的孤儿代码」。对 `src-tauri/**` 全量扫
+「定义存在但文件内外都没有引用点」（排除测试文件与 `#[test]` 函数）。
+
+**结果**：15 个命中，逐个核对后**全部是有意保留的**：
+
+| 命中 | 判定 |
+|---|---|
+| 8 个 `#[ignore]` 诊断用例（`reads_authorized_real_*`、`*_diagnostic` 等） | 需要真机/真账号时手工跑 |
+| `cache.rs::age_secs` | 注释写明「诊断辅助，等设置面板接线」 |
+| `project_index/sources.rs::visit_some` | serde visitor 方法，经 trait 调用，扫描误报 |
+| `wallpaper.rs::draw_lockscreen_{main_trend,kpi_panel,tool_distribution_panel}` | **待维护者决定**：336 行未用的锁屏布局，注释写明「留给未来的可选锁屏模式」 |
+| `commands/mod.rs::{append_stats_filters, get_cloud_stats_impl}` | 在途分支占用的文件，等拆分时处理 |
+
+**为什么不做成门禁**：这类扫描的启发式误报率高（trait 方法、`#[ignore]` 用例都会被误判），
+做成门禁会毁掉门禁的可信度——与 ADR-ARCH-009 同一条判断。审计脚本因此不入库。
+
+---
+
 ## ADR-ARCH-046 Rust 模块搬移必须同时跑前端契约测试
 
 **发现**：第 41–44 批把 `quota/mod.rs` 逐块拆开，每批只跑了 `cargo test` 与 clippy。
@@ -1475,6 +1599,28 @@ model-discovery 70、singleflight 74），外加共享导入与一个顶层用�
 正好漏掉 `build.rs`。这说明**机器核对写文档，比人肉梳理更可靠**。
 
 **结果**：清单 65 条与代码完全一致；`check-architecture` 的 7 条判据全绿。
+
+---
+
+## ADR-ARCH-049 架构地图跟上九批拆分后的实际边界
+
+> 补记：本批当时只更新了文档、没有写 ADR。补写以免日志缺号被误认为记录丢失。
+
+**背景**：第 32–48 批把 `quota`、`quota_sync`、`scanner`、`wallpaper` 逐块拆开之后，
+`architecture-map.md` 仍在描述拆分前的形状——「`wallpaper*.rs`」「`quota/` 一个目录」这类说法
+已经对不上代码。
+
+**决定**：更新三处——
+
+1. Rust 分层表新增「共享机制」一行：`private_app_data`（私有文件路径安全/有界读取/原子写）、
+   `private_state`（私有 JSON 状态）、`cross_process_lock`（SQLite `BEGIN EXCLUSIVE` 互斥）、
+   `alert_throttle`（告警一小时窗口）；
+2. 新增「`quota/` 的内部所有权」小节：协调器与六个子模块各自的职责，并写明
+   **Tauri 命令不得搬进子模块**（宏被 `generate_handler!` 按 `quota::<command>` 引用）；
+3. 机器防线表与判据表同步补条目。
+
+**为什么值得单独记**：架构地图的价值全在「与代码一致」。一份落后两个月的图比没有图更糟——
+它会让读者按错误的心智模型去找代码。这条也解释了为什么后续几批都坚持「拆完就更新图」。
 
 ---
 

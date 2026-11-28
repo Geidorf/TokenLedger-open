@@ -1,89 +1,16 @@
 # 结构优化任务池
 
-> 更新：2026-10 ｜ 只登记**与产品行为无关、但会持续抬高维护成本**的结构问题。
-> 每项都写明证据、方案、风险与「为什么还没做」。做完即从本表删除，结论进 `decisions.md`。
+> 更新：2026-11-28 ｜ 只登记**与产品行为无关、但会持续抬高维护成本**的结构问题。
+> 每项都写明证据、方案、风险与「为什么还没做」。做完即从本表删除，结论进 `decisions.md`，
+> 完成项留档到 [`history.md`](history.md)。
 
 优先级说明：**P1** = 已在制造真实耦合，下一批功能会踩到（本轮已清空）；**P2** = 明确重复或
 错位，但当前没有新功能踩；**P3** = 规模问题，收益真实但需要专门窗口。
 
-## 已完成（留档，避免重复论证）
+## 已完成项去哪了
 
-| 问题 | 结论 | 记录 |
-|---|---|---|
-| 额度展示语义长在 `QuotaPanel.tsx` 里，导致两个组件互相 import | 抽到 `src/utils/quotaDisplay.ts` | ADR-ARCH-002 |
-| 预算规则契约长在 `hooks/useBudget.ts` 里，纯函数模块反向依赖 hook | 抽到 `src/utils/contracts/budget.ts` | ADR-ARCH-002 |
-| `DetailFilters` / `DayDrillCopy` / `UsageSub` 由组件与 hook 互相持有，构成环 | 收敛到 `src/types.ts` 与 `utils/usageNavigation.ts` | ADR-ARCH-003 |
-| 生产页依赖 `src/prototypes/prototypeKit.tsx` | 迁到 `src/components/kit.tsx`，品牌图标进 `src/assets/brand/icons/` | ADR-ARCH-001 |
-| 跨层反向依赖与依赖环没有机器防线 | `scripts/check-architecture.mjs` | ADR-ARCH-001 |
-| `useStats.ts` 里的 4 个纯投影没有独立归属，纯模块反向依赖 hook | 迁到 `src/utils/statsProjections.ts` | ADR-ARCH-004 |
-| React hook 有两个家（`utils/use*.ts` 与 `hooks/`） | 全部归位 `src/hooks/`，并新增 `react-in-utils` 判据 | ADR-ARCH-004 |
-| `ThemeMode` 在顶栏与 `useTheme` 各写一份 | 收进 `src/types.ts` | ADR-ARCH-004 |
-| `BrandIcon` 两份实现各 glob 同一批 SVG（并在目录搬迁时静默失灵） | 数据层收敛到 `brandIcons.ts`，外观各自保留 | ADR-ARCH-005 |
-| `isRecord` / 本地日历日 / 错误文本 / 耗时格式化 各有 3-9 份实现 | 归一到 `typeGuards` / `localDate` / `errorText` / `format` | ADR-ARCH-006 |
-| 两个 hook 各写一套本机存储订阅样板 | `src/utils/localStore.ts` 的 `createLocalStore` | ADR-ARCH-006 |
-| Rust：FNV-1a 4 份、快照判据 3 份、通知标签 3 份、`Retry-After` 2 份 | `stable_hash` / `cloud_snapshot` / `redact::notification_label` / `quota::retry_after_seconds` | ADR-ARCH-007 |
-| Rust：按 home 推导的扫描函数隐藏读取环境变量，测试在装了 Cindy 的机器上必红 | 环境目录改为调用方显式传入 | ADR-ARCH-008 |
-| 9 个在生产与测试里都没有第二处引用的导出（浅别名、空壳接口、死测试钩子） | 删除，判据见决策记录 | ADR-ARCH-009 |
-| `QuotaSection.tsx` 2,116 行：九个组件与十余个纯函数混住 | 纯视图模型迁 `src/utils/quotaSourceView.ts`，文件降到 1,711 行 | ADR-ARCH-010 |
-| 同一文件里剩九个组件，改一张卡要在两千行里穿行 | 来源状态卡/余额卡/实验套餐卡各自成文件，页面主体降到 1,196 行 | ADR-ARCH-011 |
-| 预测 Token 三元组格式化在 utils 与 TrendPanel 各一份 | 统一到 `formatTokenTriple`，组件只留图上那条 ≈ 规则 | ADR-ARCH-012 |
-| `AppSettings` 的 Rust/TS 字段只有挂件部分有契约测试 | 新增双向字段一致性测试 + 失效即报的豁免表 | ADR-ARCH-012 |
-| 趋势面板的纯展示语义长在组件里，utils 测试要 import 组件 | 迁到 `src/utils/trendPresentation.ts` | ADR-ARCH-018 |
-| 两条门禁脚本各写一份受跟踪文件快照，指纹格式还不同 | 收敛到 `scripts/tracked-files.mjs` + 自己的判据测试 | ADR-ARCH-016 同批次记录 |
-| `describeMetricChange` 住在 KPI 卡组件里，挂件纯模型要 import 它 | 迁到 `src/utils/metricChange.ts` | ADR-ARCH-019 |
-| `formatCacheNetSavedUsd` 独占 8 行模块（浅模块） | 并进 `utils/cacheDisplay.ts`，删除原文件 | ADR-ARCH-019 |
-| 年热力图的窗口判据住在图表组件里，`HeatmapSection` 跨组件 import | 迁到 `src/utils/heatmapWindow.ts` | ADR-ARCH-020 |
-| 严格 RFC 3339 解析三份（校验强度还不同） | 共用 `src/utils/rfc3339.ts` | ADR-ARCH-021 |
-| 行为页与项目面板各写一份近似费用写法 | 共用 `utils/format.ts::formatApproxCost` | ADR-ARCH-021 |
-| 预算读数文案住在设置页表单组件里，被概览与周报跨组件 import | 迁到 `src/utils/budgetDisplay.ts` | ADR-ARCH-022 |
-| 弹层定位算法两份（帮助气泡与顶栏弹层，算法相同、对齐不同） | 共用 `placeAnchoredPopover`，对齐作为参数 | ADR-ARCH-023 |
-| 升版脚本的 14 条测试没接进任何门禁，其中一条依赖 npm 启动速度而超时 | 拆成「入口带显式标记」+「脚本自检」两条断言，接入 run-checks 与 CI | ADR-ARCH-024 |
-| 两份导出各自内联报告文档头（CSP 有两份） | 收进 `src/utils/reportHtml.ts`，加源码防回归守卫 | ADR-ARCH-025 |
-| 公历日算术两份（含「自然周从周一开始」这条产品规则） | 收进 `src/utils/civilDate.ts`，补齐加减天判据 | ADR-ARCH-026 |
-| 三个对话框各抄一份可聚焦元素选择器字面量 | 统一为 `focusablesWithin`；六处模态框的交互策略经评估**不合并** | ADR-ARCH-027 |
-| 概览栅栏旧 CSS 全死（23 段）且 4 条契约测试在守死代码 | 删除死规则，守卫改断生效的 `dashboardLayout.css` | ADR-ARCH-028 |
-| 组件侧样式表 11 条真死规则（其余 40 余个「未引用」是动态拼接） | 逐条核对后删除，含 .tl-spin 关键帧 | ADR-ARCH-029 |
-| quota 侧限流退避与金额解析各写两份 | 提到 `quota/mod.rs` 与 `balance/mod.rs` 共用 | ADR-ARCH-030 |
-| Claude 额度信封五个构造器各抄一遍契约骨架字段 | 收进 `claude_envelope(...)` 构造器 | ADR-ARCH-031 |
-| `quota/balance` 两条测试模块的四个夹具逐字重复 | 收进 `balance/test_support.rs`（`#[cfg(test)]`） | ADR-ARCH-032 |
-| 测试定位用 `slice(indexOf(a), indexOf(b))`（锚点缺失静默放大成整文件） | 全部换成 `between`/`tailFrom`/`section`，并立为门禁判据 | ADR-ARCH-033 |
-| 三处跨进程 SQLite 状态锁各写一份 60 行加锁流程 | 归 `cross_process_lock.rs`，差异用 spec 表达 | ADR-ARCH-034 |
-| 三套告警各写一份「一小时窗口」常量与两行 `retain` | 窗口与 `retain` 归 `alert_throttle.rs`，策略差异留在各模块 | ADR-ARCH-035 |
-| 扫描器十个测试模块各写一份 `temp_root()`（三种写法，两份是撞名后的加固版） | 归 `scanner/test_support.rs`，统一到加固版 | ADR-ARCH-036 |
-| 三套告警状态文件的 load/save 逐字重复 | 归 `private_state.rs`（读不出来用默认值、写不进去记警告） | ADR-ARCH-036b |
-| clippy 只查 lib target；仓库无工具链声明导致本机 1.94 与 CI 1.96 结论不同 | 门禁切 `--all-targets`、修 8 处既有告警、加 `rust-toolchain.toml` 钉版本 | ADR-ARCH-037 |
-| `quota/mod.rs` 7.5k 行里混着「怎么找到 codex 可执行文件」 | 切出 `quota/codex_launch.rs`（353 行），接口按调用方给 | ADR-ARCH-038 |
-| 同文件里还混着「怎么问 codex 要额度」的 598 行进程管理 | 切出 `quota/codex_app_server.rs`（637 行） | ADR-ARCH-039 |
-| 私有 app data 文件原语住在 `quota/mod.rs`（归属错位，50+ 调用点） | 搬 `crate::private_app_data`，暂留转发导出待 commands 拆分后删除 | ADR-ARCH-040 |
-| 同文件里 2,122 行是 Claude 三条额度来源 | 切出 `quota/claude.rs`（2,208 行），Tauri 命令与长路径前缀留在 mod.rs | ADR-ARCH-041 |
-| 同文件里 765 行是 Codex 本地会话扫描（安全边界集中处） | 切出 `quota/codex_sessions.rs`（820 行），`*_for_test` 留在协调器 | ADR-ARCH-042 |
-| 同文件里 174 行是 last-good 快照读写与校验 | 切出 `quota/persisted_envelope.rs`（207 行） | ADR-ARCH-043 |
-| 同文件里 365 行是「观测 → 信封」的归一化与空信封 | 切出 `quota/envelopes.rs`（393 行）；mod.rs 拆分到此收敛 | ADR-ARCH-044 |
-| 拆分后 3 条按路径读取 Rust 源码的前端契约测试失效 | 改读新模块（一条拼接两份源码） | ADR-ARCH-046 |
-| `scanner/tests.rs` 3,898 行塞着九个工具的用例 | 切成 `scanner/tests/` 九个分片，层级不变故 `super::super::` 无需改动 | ADR-ARCH-047 |
-| 65 个环境变量只散落在调用点里，无人能一次说清 | `docs/architecture/environment.md` 成为权威清单，第 7 条判据双向核对 | ADR-ARCH-048 |
-| `quota_sync.rs` 6,947 行里 3,300 行是内联测试 | 拆成 `quota_sync/{mod,tests}.rs`，`include_str!` 相对路径同步调整 | ADR-ARCH-050 |
-| `quota/mod.rs` 2,946 行里 1,953 行是内联测试（比协调器还长） | 测试迁 `quota/tests/`，协调器只剩 969 行 | ADR-ARCH-051 |
-| `db.rs` 3,510 行里 1,998 行是内联测试（57%） | 测试迁 `db/tests/`，db.rs 只剩 1,507 行；子进程过滤名与源码扫描白名单同步修正 | ADR-ARCH-052 |
-| `wallpaper.rs` 6,496 行里 563 行是与业务无关的绘制原语 | 先切 `wallpaper/canvas.rs`；父文件改目录形态以配合 example 的 `#[path]` 复用 | ADR-ARCH-053 |
-| 同文件里 269 行是「工具身份 → 颜色/显示名」（与 `src/types.ts` 同一契约的第二实现） | 切出 `wallpaper/tool_chart.rs` | ADR-ARCH-054 |
-| 同文件里 430 行是「读什么 + 怎么念」（哨兵值、昨日同期、变化胶囊） | 切出 `wallpaper/stats.rs`；跨文件后私有项可见性需重划 | ADR-ARCH-055 |
-| 同文件里 315 行是刻度与曲线数学（单调插值防假峰） | 切出 `wallpaper/curve.rs` | ADR-ARCH-056 |
-| 同文件里 800 行桌面面板 + 2,100 行内联测试 | 面板 → `panels.rs`、测试 → `tests/`；`mod.rs` 只剩 821 行入口 | ADR-ARCH-057 |
-| `quota_sync/mod.rs` 401 行是本机状态（清除待办、停止标记、两把跨进程锁） | 切出 `quota_sync/local_state.rs` | ADR-ARCH-058 |
-| 同文件里 191 行是 RPC 机制（会话围栏、有界读、错误分类） | 切出 `quota_sync/rpc.rs`；可见性要分「函数/方法/字段」三层一次改完 | ADR-ARCH-059 |
-| 同文件开头 216 行是与云端交换的数据形状（契约落点） | 切出 `quota_sync/model.rs`，便于对照契约文档阅读 | ADR-ARCH-060 |
-| `gateway/mod.rs` 1,359 行内联测试 + 133 行界面契约类型 | 测试 → `gateway/tests.rs`、类型 → `gateway/model.rs`；命令留在模块根（宏约束） | ADR-ARCH-061 |
-| 59 个持久化文件只散落在各模块的 `const *_FILE` 里 | `docs/architecture/state-files.md` 成为权威清单，第 8 条判据双向核对 | ADR-ARCH-062 |
-| 62 批改动只有分批验证、没有一次全量 | 完整跑 `npm run check`：全绿，并列出三条「未覆盖」（Supabase/Android/macOS） | ADR-ARCH-063 |
-| 62 个开发脚本没有索引，不知道谁在跑、能不能删 | `docs/architecture/scripts.md` 成为权威索引，第 9 条判据双向核对 | ADR-ARCH-064 |
-| `usage_dimensions_publish.rs` 里隐私规则与发布循环混在一起 | 载荷构造（白名单/打码/聚合）切出 `payload.rs`，217 行一屏可审计 | ADR-ARCH-065 |
-| 中文提交主题与跨端版本两条判据没有测试（改坏无信号） | 补 15 条判据测试；`check-version` 拆成库 + CLI；两条接进全量门禁与 CI | ADR-ARCH-066 |
-| 发布产物洁净判据没有测试，且「本机用户路径」规则只匹配双反斜杠（单反斜杠整类漏扫） | 拆成库 + CLI，补 11 条测试；规则改为允许 1–2 个反斜杠 | ADR-ARCH-067 |
-| Android 小组件预览契约判据没有测试（比例不符只在真机可见） | 拆成库 + CLI，补 9 条测试（含现场构造 PNG 校验比例） | ADR-ARCH-068 |
-| 发布前置判据（阻断性）没有测试，且 import 即执行 | 拆成可注入 env/git 的库，补 12 条测试；两处异常路径改为失败项 | ADR-ARCH-069 |
-| 「判据必须有测试」只是文档约定，没有机器守 | 第 10 条判据 `judge-untested`：缺测试必须在索引里逐条登记原因（当前 2 条例外） | ADR-ARCH-070 |
-| `scanner/other_tools.rs` 1,838 行是八个工具的堆放场 | 按工具拆成 `other_tools/` 八个文件，`mod.rs` 只做声明与再导出 | ADR-ARCH-071 |
+历史完成项（74 条）在 [`history.md`](history.md)：那里只放「做过什么、为什么这么做」。
+本文件只保留**还没做或需要拍板**的事项。
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -171,12 +98,6 @@
 | 项 | 现状 | 计划 |
 |---|---|---|
 | `crate::quota::` 上的私有文件转发导出 | 原语已搬到 `crate::private_app_data`（ADR-ARCH-040），`quota/mod.rs` 暂留 `pub(crate) use` 转发，只因 6 处调用点在 `commands/mod.rs`（在途分支占用） | `commands/mod.rs` 拆分后把这 6 处改成 `crate::private_app_data::…`，随后删掉转发层 |
-
-## 待确认
-
-| 项 | 现状 | 判定依据 |
-|---|---|---|
-| （空） | ADR-ARCH-051/052 之后，测试占比过半的 Rust 文件已清零 | — |
 
 ## 死代码审计（2026-11-28，第 45 批）
 
