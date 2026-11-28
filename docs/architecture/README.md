@@ -72,3 +72,4 @@
 | `scripts.md` | **开发脚本索引**（60+ 个脚本各自做什么、由谁触发；判据双向核对） |
 | `history.md` | **已完成项的留档**（做过什么、为什么；开放事项在 `backlog.md`） |
 | `commands-split-plan.md` | `commands/mod.rs`（17.7k 行）的拆分方案与不可搬清单（等在途分支合入） |
+| `android-split-plan.md` | 安卓剩余三个大文件的拆分方案（同包切分、调用点 0 改动、不可拆清单） |
