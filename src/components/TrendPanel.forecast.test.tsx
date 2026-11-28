@@ -512,19 +512,32 @@ describe('云端费用格按逐日费用核实（T10.159 P3-2：未知费用不�
     expect(within(unit).getByText('有 1 天的费用未知，不按 $0 计算')).toBeInTheDocument();
   });
 
+  /** tooltip 片段：两个锚点都必须存在（`slice(indexOf(…))` 在锚点缺失时会被吞成空串或整串）。 */
+  const between = (text: string, start: string, end: string) => {
+    const from = text.indexOf(start);
+    const to = text.indexOf(end, from + start.length);
+    if (from < 0 || to < 0) throw new Error(`tooltip 片段锚点缺失：${start} … ${end}`);
+    return text.slice(from, to);
+  };
+  const after = (text: string, start: string) => {
+    const from = text.indexOf(start);
+    if (from < 0) throw new Error(`tooltip 缺少锚点：${start}`);
+    return text.slice(from);
+  };
+
   it('云端逐日费用判为不可得的桶在 tooltip 里写「不可得」、不算差值，累计从此中断（T10.197 评审 P3-8）', () => {
     renderTrend(julyStats({ dailyCosts: julyDailyCosts(['2026-07-05']) }), 'month', 0, { scope: 'cloud', initialTrack: 'dual' });
     const tooltip = (dataIndex: number) => lastOption.tooltip.formatter([{ dataIndex }]);
     const day5 = tooltip(4); // 2026-07-05：dailyCosts 判为不可得，序列里仍有数值也不当真。
-    const day5Cost = day5.slice(day5.indexOf('预估费用:'), day5.indexOf('截至此时累计'));
+    const day5Cost = between(day5, '预估费用:', '截至此时累计');
     expect(day5Cost).toContain('不可得');
     expect(day5Cost).not.toContain('≈$1.00');
     expect(day5Cost).not.toContain('−100.0%'); // 复评探针 C 报的假跌幅。
-    expect(day5.slice(day5.indexOf('截至此时累计'))).toContain('不可得'); // 累计从这一桶起中断。
+    expect(after(day5, '截至此时累计')).toContain('不可得'); // 累计从这一桶起中断。
     const day6 = tooltip(5); // 2026-07-06：自身费用未受影响，但累计仍延续中断。
-    const day6Cost = day6.slice(day6.indexOf('预估费用:'), day6.indexOf('截至此时累计'));
+    const day6Cost = between(day6, '预估费用:', '截至此时累计');
     expect(day6Cost).toContain('≈$1.00');
-    expect(day6.slice(day6.indexOf('截至此时累计'))).toContain('不可得');
+    expect(after(day6, '截至此时累计')).toContain('不可得');
   });
 
   it('只有进行中的今天费用未知：日均照常，单位费用含今天所以不可得', () => {

@@ -15,6 +15,8 @@ import test from 'node:test';
 import {
   buildGraph,
   collectSourceFiles,
+  collectTestFiles,
+  findUnanchoredSlices,
   evaluateArchitecture,
   findCycles,
   findDevMockLeaks,
@@ -165,4 +167,21 @@ test('真实仓库满足全部门禁判据', () => {
   const result = evaluateArchitecture();
   assert.deepEqual(result.violations, []);
   assert.deepEqual(result.staleExemptions, []);
+});
+
+test('测试里的「先 indexOf 再 slice」定位一律报出，并按行定位', () => {
+  const root = fixture({});
+  const file = path.join(root, 'tests', 'sample.test.mjs');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, [
+    "const a = css.slice(css.indexOf('.a {'));",
+    "const b = html.slice(html.indexOf('x'), html.indexOf('y'));",
+    "const ok = html.slice(anchored, anchored + 10);",
+  ].join('\n'));
+  const offenders = findUnanchoredSlices(root, collectTestFiles(root));
+  assert.deepEqual(offenders.map((entry) => entry.line), [1, 2]);
+});
+
+test('真实仓库的测试定位不再出现未锚定切片', () => {
+  assert.deepEqual(findUnanchoredSlices(process.cwd(), collectTestFiles(process.cwd())), []);
 });

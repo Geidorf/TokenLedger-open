@@ -46,6 +46,7 @@
 | quota 侧限流退避与金额解析各写两份 | 提到 `quota/mod.rs` 与 `balance/mod.rs` 共用 | ADR-ARCH-030 |
 | Claude 额度信封五个构造器各抄一遍契约骨架字段 | 收进 `claude_envelope(...)` 构造器 | ADR-ARCH-031 |
 | `quota/balance` 两条测试模块的四个夹具逐字重复 | 收进 `balance/test_support.rs`（`#[cfg(test)]`） | ADR-ARCH-032 |
+| 测试定位用 `slice(indexOf(a), indexOf(b))`（锚点缺失静默放大成整文件） | 全部换成 `between`/`tailFrom`/`section`，并立为门禁判据 | ADR-ARCH-033 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

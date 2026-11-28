@@ -238,6 +238,52 @@ export function findCycles(root, graph) {
   return [...cycles.values()];
 }
 
+
+/**
+ * 测试里的「切片定位」不得用 `text.slice(text.indexOf(a), text.indexOf(b))`。
+ *
+ * `indexOf` 找不到返回 -1，而 `slice(-1, ...)` 会把它当成「从倒数第一个字符开始」，
+ * `slice(a, -1)` 则「切到倒数第一个字符」——锚点一改名，切片就悄悄变成空串或整份文件，
+ * 后面的 `includes` / `toContain` 断言照样能过。实测踩到过：一条 Android 分享海报的断言
+ * 因为终点锚点缩进写错 4 个空格，实际比对的是整份文件，一年多都是假通过。
+ *
+ * 正确的写法是先 `indexOf` 再断言 `>= 0`（或使用测试里的 `anchorIndex` / `between` 助手）。
+ */
+export const UNANCHORED_SLICE_PATTERN = /\.slice\(\s*[A-Za-z_$][\w.$]*\.indexOf\(/;
+
+export function collectTestFiles(root = ROOT, readdir = fs.readdirSync) {
+  const found = [];
+  const walk = (directory) => {
+    let entries;
+    try {
+      entries = readdir(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.test\.(mjs|ts|tsx|js)$/.test(entry.name)) found.push(full);
+    }
+  };
+  for (const relative of ['tests', 'src']) walk(path.join(root, relative));
+  return found.sort();
+}
+
+export function findUnanchoredSlices(root, files, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const offenders = [];
+  for (const file of files) {
+    const source = readFile(file).replace(/\r\n/g, '\n');
+    source.split('\n').forEach((line, index) => {
+      if (UNANCHORED_SLICE_PATTERN.test(line)) {
+        offenders.push({ from: toRepoPath(root, file), line: index + 1 });
+      }
+    });
+  }
+  return offenders;
+}
+
 /**
  * 汇总一次评估：违规 + 豁免使用情况。豁免项失效（问题已消失）也要报出来。
  */
@@ -247,6 +293,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const devMockLeaks = findDevMockLeaks(root, graph);
   const reactInUtils = findReactInUtils(root, graph);
   const cycles = findCycles(root, graph);
+  const unanchoredSlices = findUnanchoredSlices(root, collectTestFiles(root));
   const all = [
     ...layerViolations.map((violation) => ({
       kind: 'layer',
@@ -272,6 +319,11 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
       kind: 'cycle',
       signature: members.join(' -> '),
       detail: '模块依赖环',
+    })),
+    ...unanchoredSlices.map((offender) => ({
+      kind: 'unanchored-slice',
+      signature: `${offender.from}:${offender.line}`,
+      detail: '测试定位不用 slice(indexOf(...))：锚点缺失会被 slice 吞成空串或整份文件（改用 anchorIndex/between）',
     })),
   ];
 
@@ -304,7 +356,7 @@ if (isMainModule) {
     console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
   } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
     const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
-    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环。`);
+    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片。`);
   } else {
     console.error('架构分层门禁失败：');
     console.error(formatReport(result));

@@ -131,6 +131,24 @@ function readSource(target) {
 }
 
 /**
+ * 取 `startMarker` 与 `endMarker` 之间的文本。
+ *
+ * 为什么不用「先 indexOf 再 slice」的写法：任一锚点缺失时 `indexOf` 返回 -1，
+ * `slice` 会把它当成「从倒数第一个字符开始」或「切到倒数第一个字符」——切片悄悄变成空串或整段，
+ * 后面的 `includes` 断言照样能过。这里把两个锚点都变成硬前提。
+ */
+function between(text, startMarker, endMarker) {
+  const start = anchorIndex(text, startMarker);
+  const end = anchorIndex(text.slice(start), endMarker) + start;
+  return text.slice(start, end);
+}
+
+/** 同上，但从 `marker` 一直取到文本末尾。 */
+function tailFrom(text, marker) {
+  return text.slice(anchorIndex(text, marker));
+}
+
+/**
  * 取锚点下标，锚点不存在时直接失败。
  *
  * `indexOf` 找不到返回 -1，而「A 在 B 之前」（`a < b`）在 a 或 b 为 -1 时**可能恒真**——
@@ -1136,14 +1154,18 @@ test('Android share poster exposes period and layout groups as TalkBack headings
   const shareUi = readSource(
     path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'SharePosterUi.kt'));
   assert.match(shareUi, /Text\(\s*"选择布局"[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
-  const periodSelector = shareUi.slice(shareUi.indexOf('private fun SharePeriodSelector'), shareUi.indexOf('private fun SharePeriodOption'));
+  const periodSelector = between(shareUi, 'private fun SharePeriodSelector', 'private fun SharePeriodOption');
   assert.match(periodSelector, /Text\(\s*"总结周期"[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
 });
 
 test('Android share poster announces generation failures assertively', () => {
   const shareUi = readSource(
     path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'SharePosterUi.kt'));
-  const errorBlock = shareUi.slice(shareUi.indexOf('generationError?.let'), shareUi.indexOf('Button(\n                onClick = { onShare'));
+  const errorBlock = between(shareUi, 'generationError?.let', '\n                    Button(');
+  // 这条断言原来用 `slice(indexOf(a), indexOf(b))`，而 b 的缩进写错了 4 个空格：`indexOf` 返回 -1，
+  // 切片取到倒数第二个字符，等于「整份文件」，`assert.match` 永远能过。现在两端都是硬锚点，
+  // 再加一条范围断言，避免以后又被放大成整文件。
+  assert.ok(errorBlock.length < 1200, `错误提示块范围异常：${errorBlock.length}`);
   assert.match(errorBlock, /Text\(\s*error,[\s\S]{0,320}?semantics\s*\{\s*liveRegion = LiveRegionMode\.Assertive\s*\}/);
 });
 
@@ -1193,8 +1215,8 @@ test('Android quota windows and quota wall preserve long identities at every den
   // 完整时间戳并区分「上次记录重置」。断言跟着结构走，行数上限一条都不放。
   assert.match(quotaWindow, /val name = window\.localizedWindowLabel\(provider\.localizedDisplayName\(\)\)/);
   assert.match(quotaWindow, /val resetText = [\s\S]{0,160}?quotaFullTimestamp\(window\.resetsAt\)/);
-  const narrowQuotaRow = quotaWindow.slice(quotaWindow.indexOf('Column(verticalArrangement'), quotaWindow.indexOf('} else {'));
-  const regularQuotaRow = quotaWindow.slice(quotaWindow.indexOf('} else {'));
+  const narrowQuotaRow = between(quotaWindow, 'Column(verticalArrangement', '} else {');
+  const regularQuotaRow = tailFrom(quotaWindow, '} else {');
   for (const row of [narrowQuotaRow, regularQuotaRow]) {
     // T10.143f 把 Text(...) 改成括号内换行的写法，容许 `Text(` 后与收尾 `)` 前的空白。
     assert.match(row, /Text\(\s*name,[\s\S]{0,220}?maxLines = 2, overflow = TextOverflow\.Ellipsis\s*\)/);
@@ -1244,7 +1266,7 @@ test('Android trend scrub never invents a cost and never reads another series', 
 
   // 费用未知必须是 null。写 0.0 会让提示卡显示「费用: ¥0.00」这个从未观测到的数字。
   assert.match(logic, /internal data class ScrubReadout\([\s\S]{0,400}?val cost: Double\?,/);
-  const scrubReadout = logic.slice(logic.indexOf('internal fun scrubReadout('), logic.indexOf('private val SCRUB_HOUR_REGEX'));
+  const scrubReadout = between(logic, 'internal fun scrubReadout(', 'private val SCRUB_HOUR_REGEX');
   assert.match(scrubReadout, /if \(comparison != null\) return scrubReadoutForIndex\(comparison, index\)/);
   assert.match(scrubReadout, /cost = null,/);
   // comparison 存在时不得再落到 fallback：诚实空态下槽位数取两条序列的较大值，
@@ -1262,7 +1284,7 @@ test('Android trend scrub never invents a cost and never reads another series', 
 
   // 额度数值按单位取整：remaining 常是 limit - used 的浮点差，
   // used = 99.9 曾经显示成「可用 0.09999999999999432%」。
-  const quotaValue = logic.slice(logic.indexOf('internal fun quotaValueLabel('), logic.indexOf('internal fun quotaProviderHeadlineLabel('));
+  const quotaValue = between(logic, 'internal fun quotaValueLabel(', 'internal fun quotaProviderHeadlineLabel(');
   assert.match(quotaValue, /fun number\(amount: Double, unit: QuotaUnit\): String/);
   assert.match(quotaValue, /\.setScale\(scale, java\.math\.RoundingMode\.HALF_UP\)/);
   assert.doesNotMatch(quotaValue, /BigDecimal\.valueOf\(value\)\.stripTrailingZeros/);
@@ -1889,7 +1911,7 @@ test('overview day drill opens a single-day review and model cost reports use ev
   // date into it always returned zero rows. The drill goes through the
   // single-day hook, which is disabled under cloud scope.
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const dashboardProps = app.slice(app.indexOf('<DashboardTab'), app.indexOf('<BehaviorAnalysisView'));
+  const dashboardProps = between(app, '<DashboardTab', '<BehaviorAnalysisView');
   assert.doesNotMatch(app, /search: date/);
   assert.match(dashboardProps, /onSelectDate=\{dayDrill\.drillIntoDay\}/);
   assert.match(dashboardProps, /dateDrillUnavailable=\{dayDrill\.dayDrillUnavailable\}/);
@@ -2059,7 +2081,7 @@ test('effective-token wording never regresses to the plural "有效 Tokens" (T10
 test('metric accounting explanations remain readable instead of being clipped', () => {
   const source = readSource(path.join(process.cwd(), 'src', 'components', 'MetricsGrid.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const metricSub = css.slice(css.indexOf('.metric-sub {'), css.indexOf('.page-heading {'));
+  const metricSub = between(css, '.metric-sub {', '.page-heading {');
 
   // U-102（T10.278）：副行只留一行短文本，补充说明（如 I/O 比）进 title，不靠省略号截断。
   assert.match(source, /className="metric-sub" title=\{card\.subTitle \? `\$\{card\.sub\} · \$\{card\.subTitle\}` : card\.sub\}/);
@@ -2582,7 +2604,7 @@ test('verified company OpenAPI quota uses CNY ratios and stays secret-free', () 
   assert.match(settings, /api_key_configured/);
   // Presence metadata no longer proves an origin-bound credential is usable.
   // Keep this guard on the read-only listing boundary; Rust tests exercise its tri-state values.
-  const viewProjection = backend.slice(backend.indexOf('fn view_for('), backend.indexOf('fn list_views('));
+  const viewProjection = between(backend, 'fn view_for(', 'fn list_views(');
   assert.match(viewProjection, /has_api_key:/);
   assert.doesNotMatch(viewProjection, /load_api_key|credential_entry|decode_bound_key/);
   assert.match(quotaSettings, /只写入当前电脑的系统安全存储/);
@@ -2985,7 +3007,7 @@ test('quota actions use explicit settings and command allowlists and reject arbi
 
 test('quota cards keep one shared validation path and do not invent percentage progress for balances', () => {
   const source = readQuotaPanelWithDisplay();
-  const state = source.slice(source.indexOf('function quotaWindowState'), source.indexOf('interface QuotaDisplayGroup'));
+  const state = between(source, 'function quotaWindowState', 'interface QuotaDisplayGroup');
   assert.match(state, /validateQuotaWindowValues\(window\)/);
   assert.match(state, /validateQuotaWindowTimeline\(window\)/);
   assert.match(source, /validateQuotaProviderEnvelopeStructure\(provider\)/);
@@ -3150,13 +3172,13 @@ test('额度待处理来源的复制动作暴露进行中状态并禁用重复�
 
 test('quota dashboard uses one continuous provider list with a shared two-column window grid', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const dashboard = css.slice(css.indexOf('  .quota-dashboard {'), css.indexOf('  .quota-pending-providers {'));
+  const dashboard = between(css, '  .quota-dashboard {', '  .quota-pending-providers {');
   assert.match(dashboard, /grid-template-columns: 1fr;/);
   assert.doesNotMatch(dashboard, /data-view-mode|rings|grid-column: span/);
   assert.match(css, /container: quota-panel \/ inline-size/);
-  const windows = css.slice(css.indexOf('  .quota-window-list {'), css.indexOf('  .quota-window-gauge {'));
+  const windows = between(css, '  .quota-window-list {', '  .quota-window-gauge {');
   assert.match(windows, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
-  const names = css.slice(css.indexOf('  .quota-window-head strong {'), css.indexOf('  .quota-window-meta {'));
+  const names = between(css, '  .quota-window-head strong {', '  .quota-window-meta {');
   assert.match(names, /min-width: 0;[\s\S]*overflow-wrap: anywhere;[\s\S]*white-space: normal;/);
   assert.doesNotMatch(names, /line-clamp|overflow: hidden|max-height/);
   assert.doesNotMatch(css, /\.quota-dashboard\[data-view-mode='rings'\] \.quota-window-list/);
@@ -3164,7 +3186,7 @@ test('quota dashboard uses one continuous provider list with a shared two-column
 
 test('all quota sources retain the shared two-column grid without legacy company-only truncation', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const windows = css.slice(css.indexOf('  .quota-window-list {'), css.indexOf('  .quota-window-gauge {'));
+  const windows = between(css, '  .quota-window-list {', '  .quota-window-gauge {');
   assert.match(windows, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.doesNotMatch(css, /\.quota-company-window-list|\.quota-company-window-head|\.quota-company-window-value/);
 });
@@ -3311,7 +3333,7 @@ test('quota snapshots become stale in an open window and refresh on a bounded ca
 test('settings switches expose their visible labels to assistive technology', () => {
   const source = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'SettingsPrimitives.tsx'));
-  const toggle = source.slice(source.indexOf('function SettingsToggleRow'), source.indexOf('function SettingsActionRow'));
+  const toggle = between(source, 'function SettingsToggleRow', 'function SettingsActionRow');
   assert.match(toggle, /const actionLabel = busy \? t\('settings\.toggle\.savingAria', \{ label \}\) : label/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'settings\.toggle\.savingAria': '\{label\}，保存中'[\s\S]*'settings\.toggle\.saving': '保存中…'/);
   assert.match(toggle, /role="switch"[\s\S]*aria-label=\{actionLabel\}[\s\S]*aria-describedby=\{hint \? hintId : undefined\}[\s\S]*aria-checked=\{checked\}/);
@@ -3590,7 +3612,7 @@ test('保留旧画面时页头提示的范围写法与顶栏范围控件一致�
 
 test('看板查询身份由 App 按口径、设备与云端账户接给 DashboardTab（T10.200，T10.181 R-46 P3-4）', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const dashboardProps = app.slice(app.indexOf('<DashboardTab'), app.indexOf('<BehaviorAnalysisView'));
+  const dashboardProps = between(app, '<DashboardTab', '<BehaviorAnalysisView');
   assert.match(dashboardProps, /queryIdentity=\{dashboardQueryIdentity\(statsHook\.dataScope, statsHook\.deviceFilter, cloud\.cloudIdentity\)\}/);
   assert.match(app, /import \{ DashboardTab, dashboardQueryIdentity \} from '\.\/components\/DashboardTab';/);
 });
@@ -3710,7 +3732,7 @@ test('price search inputs preserve the shared 44px hit target', () => {
 
 test('phone page actions do not squeeze into vertical labels beside the heading', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
   assert.match(phoneBlock, /\.page-heading \{[\s\S]*align-items:\s*stretch;[\s\S]*flex-direction:\s*column;/);
   assert.match(phoneBlock, /\.dashboard-refresh-status \{[\s\S]*display:\s*flex;[\s\S]*width:\s*100%;/);
   assert.match(phoneBlock, /\.dashboard-refresh-status \.secondary-inline \{[\s\S]*white-space:\s*nowrap;/);
@@ -3718,7 +3740,7 @@ test('phone page actions do not squeeze into vertical labels beside the heading'
 
 test('phone trend comparison cards keep current values readable', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
   assert.match(phoneBlock, /\.comparison-kpi-main \{[\s\S]*align-items:\s*flex-start;[\s\S]*flex-direction:\s*column;/);
   assert.match(phoneBlock, /\.comparison-kpi-main > b \{[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.comparison-kpi small \{[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;/);
@@ -3750,7 +3772,7 @@ test('phone model cost panel exposes every drilldown item without a hidden scrol
 test('desktop model cost distribution keeps long IDs readable before drilldown', () => {
   const styles = readModelCostStyles();
   const modelCost = readSource(path.join(process.cwd(), 'src', 'components', 'ModelCostDistributionPanel.tsx'));
-  const desktopBlock = styles.slice(styles.indexOf('@media (min-width: 601px)'));
+  const desktopBlock = tailFrom(styles, '@media (min-width: 601px)');
   const phoneBlock = styles.slice(styles.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.model-cost-name \{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;[\s\S]*line-height:\s*1\.3;/);
   assert.match(phoneBlock, /\.model-cost-name \{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;[\s\S]*-webkit-line-clamp:\s*unset;/);
@@ -3760,7 +3782,7 @@ test('desktop model cost distribution keeps long IDs readable before drilldown',
 test('entity recent records keep long model IDs readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const entityModal = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const desktopBlock = css.slice(css.indexOf('.entity-recent-model'));
+  const desktopBlock = tailFrom(css, '.entity-recent-model');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-recent-model\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;[\s\S]*line-height:\s*1\.3;/);
   assert.match(phoneBlock, /\.entity-recent-model\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;[\s\S]*-webkit-line-clamp:\s*unset;/);
@@ -3770,7 +3792,7 @@ test('entity recent records keep long model IDs readable across viewport sizes',
 test('entity composition lists keep long identity values readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const entityModal = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const desktopBlock = css.slice(css.indexOf('.entity-composition-row strong'));
+  const desktopBlock = tailFrom(css, '.entity-composition-row strong');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-composition-row strong\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*min-width:\s*0;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*line-height:\s*1\.3;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.entity-composition-row strong\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;[\s\S]*-webkit-line-clamp:\s*unset;/);
@@ -3850,7 +3872,7 @@ test('detail model links and expanded IDs remain readable and selectable', () =>
 test('entity dashboard titles keep long identities readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const entityModal = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const desktopBlock = css.slice(css.indexOf('.entity-heading-line h2'));
+  const desktopBlock = tailFrom(css, '.entity-heading-line h2');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-heading-line h2\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.entity-heading-line h2\s*\{[\s\S]*display:\s*block;[\s\S]*max-width:\s*none;[\s\S]*overflow:\s*visible;[\s\S]*-webkit-line-clamp:\s*unset;[\s\S]*overflow-wrap:\s*anywhere;/);
@@ -3859,7 +3881,7 @@ test('entity dashboard titles keep long identities readable across viewport size
 
 test('entity dashboard insight values keep peak and freshness text readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const desktopBlock = css.slice(css.indexOf('.entity-insight-strip strong'));
+  const desktopBlock = tailFrom(css, '.entity-insight-strip strong');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-insight-strip strong\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.entity-insight-strip strong\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*-webkit-line-clamp:\s*unset;[\s\S]*overflow-wrap:\s*anywhere;/);
@@ -3867,7 +3889,7 @@ test('entity dashboard insight values keep peak and freshness text readable acro
 
 test('detail filter options keep long identities readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const desktopBlock = css.slice(css.indexOf('.detail-option-name'));
+  const desktopBlock = tailFrom(css, '.detail-option-name');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.detail-option-name\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.detail-option-name\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*-webkit-line-clamp:\s*unset;[\s\S]*overflow-wrap:\s*anywhere;/);
@@ -3893,7 +3915,7 @@ test('detail granularity distinguishes aggregated rows from per-request rows', (
 test('phone detail tables announce horizontally hidden fields and expose a keyboard scroll region', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
   assert.match(logs, /role="region"[\s\S]*aria-label=\{t\('logs\.table\.aria'\)\}[\s\S]*tabIndex=\{0\}/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.table\.aria': '明细记录表格，可横向滚动查看更多字段'/);
   assert.match(logs, /scrollWidth - element\.clientWidth - element\.scrollLeft > 2/);
@@ -3912,8 +3934,8 @@ test('phone detail tables announce horizontally hidden fields and expose a keybo
 test('phone detail rows surface effective tokens, cost and time before expansion', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
-  const narrowPhoneBlock = css.slice(css.indexOf('@media (max-width: 340px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
+  const narrowPhoneBlock = tailFrom(css, '@media (max-width: 340px)');
   // T10.154 D46：窄屏摘要的「成本」改为「费用」，金额按单条记录精度，未知写「不可得」。
   assert.match(logs, /className="log-mobile-summary"[\s\S]*?t\('logs\.effectiveTokens'\)[\s\S]*?formatEstimatedUsd\(log\.cost, 'record'\)[\s\S]*?t\('logs\.row\.cost'\)[\s\S]*?t\('logs\.row\.cache'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.effectiveTokens': '有效 Token'[\s\S]*'logs\.row\.cost': '费用'[\s\S]*'logs\.row\.cache': '缓存'/);
@@ -3933,7 +3955,7 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const tokens = readSource(path.join(process.cwd(), 'src', 'styles', 'tokens.css'));
   const header = readSource(path.join(process.cwd(), 'src', 'components', 'AppHeader.tsx'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
   const mediumDesktopBlock = css.slice(css.lastIndexOf('@media (min-width: 601px) and (max-width: 1080px), (min-width: 601px) and (max-height: 640px)'));
   assert.match(phoneBlock, /\.header-controls \{[\s\S]*flex-wrap:\s*nowrap;[\s\S]*overflow-x:\s*auto;/);
   assert.match(phoneBlock, /\.header-controls > \* \{[\s\S]*flex:\s*0 0 auto;/);
@@ -4004,7 +4026,7 @@ test('medium-width detail filters keep the clear action beside its heading', () 
 
 test('narrow activity tables keep row actions visible while columns scroll', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const narrowTableBlock = css.slice(css.indexOf('@media (max-width: 1100px)'));
+  const narrowTableBlock = tailFrom(css, '@media (max-width: 1100px)');
   assert.match(narrowTableBlock, /\.log-table th:last-child,[\s\S]*\.log-table td:last-child/);
   assert.match(narrowTableBlock, /position:\s*sticky/);
   assert.match(narrowTableBlock, /right:\s*0/);
@@ -4519,7 +4541,7 @@ test('Android ambient prototype is a control-free wake-locked data canvas', () =
     path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
   const styles = readSource(
     path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-  const ambient = source.slice(source.indexOf('function AmbientWidgetScreen'), source.indexOf('function AmbientQuota'));
+  const ambient = between(source, 'function AmbientWidgetScreen', 'function AmbientQuota');
   assert.match(source, /new URLSearchParams\(window\.location\.search\)\.get\('widget'\) === 'fullscreen'/);
   assert.match(source, /wakeLock\.request\('screen'\)/);
   assert.match(source, /sentinel\.release\(\)/);
@@ -5527,7 +5549,7 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
   assert.match(styles, /\.nav-item-active,[\s\S]*\.settings-nav-link\[aria-current='true'\][\s\S]*background:\s*Highlight !important;/);
   assert.match(styles, /:where\(button, select, input, textarea, a\):focus-visible,[\s\S]*outline:\s*2px solid Highlight !important;/);
   // T10.181：MarkText 在所有 Chromium 强制配色里都是黑色，黑底高对比下警示与危险的文字、图标、边框会整片消失。
-  const forcedTokens = tokens.slice(tokens.indexOf('@media (forced-colors: active)'));
+  const forcedTokens = tailFrom(tokens, '@media (forced-colors: active)');
   assert.doesNotMatch(forcedTokens, /:\s*MarkText;/, 'forced-colors tokens must not map a foreground to MarkText');
   assert.match(forcedTokens, /--color-warning:\s*CanvasText;/);
   assert.match(forcedTokens, /--color-text-danger:\s*CanvasText;/);
@@ -5718,7 +5740,7 @@ test('Compose 主看板字阶与原型 --type-* 逐个对齐，且不留裸 sp',
       return [ROLE_ALIAS[camel] ?? camel, Number(px)];
     }),
   );
-  const ledgerFont = theme.slice(theme.indexOf('internal object LedgerFont'), theme.indexOf('internal object AmbientFont'));
+  const ledgerFont = between(theme, 'internal object LedgerFont', 'internal object AmbientFont');
   const composeRoles = Object.fromEntries(
     [...ledgerFont.matchAll(/val (\w+): TextUnit = (\d+)\.sp/gu)].map(([, role, sp]) => [role, Number(sp)]),
   );
@@ -5786,7 +5808,7 @@ test('Android 原型动效覆盖「因果需要被看见」的位置，并真正
   assert.match(css, /\.prototype-source-detail \{[\s\S]*?grid-template-rows: 0fr;/);
 
   // 只关 transition 而不关 animation，对前庭敏感用户等于没关。
-  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+  const reduced = tailFrom(css, '@media (prefers-reduced-motion: reduce)');
   assert.match(reduced, /transition: none !important;/);
   assert.match(reduced, /animation: none !important;/);
 });
@@ -6408,16 +6430,16 @@ test('Android 原型趋势图带真实时间刻度，单值指标走网格', () 
   assert.match(tsx, /axisLabels: \['00:00',/);
   // 只约束手机端的同期趋势图。摆件的迷你走势（makeAmbientTrendOption）是远看的
   // 装饰性 sparkline，本来就不该有刻度，不在此列。
-  const trendOption = tsx.slice(tsx.indexOf('function makeTrendOption'), tsx.indexOf('function makeSourceOption'));
+  const trendOption = between(tsx, 'function makeTrendOption', 'function makeSourceOption');
   // 只看 xAxis 自身有没有被整体隐藏；axisTick 与 yAxis 的 show:false 是有意的。
-  const xAxisBlock = trendOption.slice(trendOption.indexOf('xAxis: {'), trendOption.indexOf('yAxis:'));
+  const xAxisBlock = between(trendOption, 'xAxis: {', 'yAxis:');
   assert.doesNotMatch(xAxisBlock, /^\s{6}show: false,/mu, '同期趋势图不得再隐藏 X 轴');
   assert.match(xAxisBlock, /data: fixture\.axisLabels,/);
   assert.match(xAxisBlock, /interval:/u, '手机宽度放不下 12 个刻度，必须有抽稀策略');
   assert.match(trendOption, /bottom: 18/u, '需要给刻度留出行高');
 
   // 洞察页三个单值指标必须在同一个 2 列网格里，而不是三张整宽卡片。
-  const grid = tsx.slice(tsx.indexOf('<div className="prototype-kpi-grid">'), tsx.indexOf('</div>', tsx.indexOf('<div className="prototype-kpi-grid">')));
+  const grid = between(tsx, '<div className="prototype-kpi-grid">', '</div>', tsx.indexOf('<div className="prototype-kpi-grid">'));
   assert.equal((grid.match(/<KpiCard /gu) || []).length, 3);
 });
 
@@ -6699,15 +6721,13 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   // 首屏同一张卡里并排出现 `4,321` 和 `¥128640.34`——App 里两个金额格式化器分叉了：
   // dailyAmountLabel 走 %,.2f，CurrencyUnit.format 走 %.2f。
   // T10.207：应用、摆件、小组件与海报收成一个出口 formatCurrencyAmount（T10.154 §4.1 Android 行）。
-  const amount = logic.slice(
-    logic.indexOf('internal fun formatCurrencyAmount('), logic.indexOf('internal fun formatSignedCurrencyAmount('));
+  const amount = between(logic, 'internal fun formatCurrencyAmount(', 'internal fun formatSignedCurrencyAmount(');
   assert.match(amount, /String\.format\(Locale\.US, "%s%,\.2f", symbol, value\)/u, '唯一的金额格式化丢了千分位');
   assert.doesNotMatch(logic, /String\.format\(Locale\.US, "%s%\.2f"/u, '又出现了不带千分位的金额格式化');
   assert.equal((logic.match(/"%s%,\.2f"/gu) || []).length, 1, '金额格式化又分叉成了多份');
   assert.match(logic, /fun format\([\s\S]{0,200}?\): String = formatCostForDisplay\(usdAmount, exchangeRate, masked, this\)/u,
     'CurrencyUnit.format 没走共用出口');
-  const daily = logic.slice(
-    logic.indexOf('internal fun dailyAmountLabel('), logic.indexOf('internal data class RecentDailyActivityRow('));
+  const daily = between(logic, 'internal fun dailyAmountLabel(', 'internal data class RecentDailyActivityRow(');
   assert.match(daily, /val text = formatCurrencyAmount\(amount, currency\)/u, 'dailyAmountLabel 没走共用出口');
   assert.doesNotMatch(daily, /String\.format/u, 'dailyAmountLabel 又自己格式化金额');
   // 小组件与海报不再各写一份不带千分位的 ¥%.2f。
@@ -6734,7 +6754,7 @@ test('Android 额度行副标题写窗口，不复述状态词', () => {
   assert.doesNotMatch(row, /\} else \{\s*statusText\s*\},/u, '额度行副标题又开始复述状态词');
   // 状态词只许出现在语义描述与元数据行；副标题那一段里不许有。
   const subtitle = withoutComments(
-    row.slice(row.indexOf('Column(Modifier.weight(1f))'), row.indexOf('if (remainingFraction != null)')));
+    between(row, 'Column(Modifier.weight(1f))', 'if (remainingFraction != null)'));
   assert.ok(subtitle.length > 0, '找不到额度行副标题那一段');
   assert.doesNotMatch(subtitle, /statusText/u, '额度行副标题又开始复述状态词');
 });
@@ -6801,9 +6821,7 @@ test('Android 额度页外层只写到分钟，完整时间戳留在详情', () 
   // 详情抽屉那三处必须还在，别把「挪进详情」做成「两处都删」。
   // 详情抽屉自 T10.143f 起是 ui/quota/V2ProviderCard.kt 的 V2QuotaProviderDetails。
   const detailsSource = androidUiDeclaration('V2QuotaProviderDetails');
-  const details = detailsSource.slice(
-    detailsSource.indexOf('Text("云端投影'),
-    detailsSource.indexOf('if (provider.windows.isEmpty())'));
+  const details = between(detailsSource, 'Text("云端投影', 'if (provider.windows.isEmpty())');
   assert.equal((details.match(/quotaFullTimestamp\(/gu) || []).length, 4,
     '详情抽屉里的完整时间戳数量变了');
 });

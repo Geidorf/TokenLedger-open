@@ -38,7 +38,11 @@ for (const theme of ['dark', 'light']) {
   test(`API 主按钮 ${theme} 启用态 token 对比至少 4.5:1`, async () => {
     const tokens = await readFile(path.resolve('src/styles/tokens.css'), 'utf8');
     const selector = theme === 'dark' ? ':root[data-theme="auto"]' : ':root[data-theme="light"]';
-    const block = tokens.slice(tokens.indexOf(selector + ' {')).split('}')[0];
+    // 锚点缺失时 `indexOf` 返回 -1，`slice(-1)` 只剩一个字符，随后 `token()` 的 `[1]` 会抛错——
+    // 那种失败信息读不出原因。这里显式报出「选择器不存在」。
+    const start = tokens.indexOf(selector + ' {');
+    assert.ok(start >= 0, `tokens.css 缺少选择器：${selector}`);
+    const block = tokens.slice(start).split('}')[0];
     const token = (name) => block.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))[1];
     const fill = apiPrimaryButtonLuminance(token('--color-primary-fill'));
     const foreground = apiPrimaryButtonLuminance(token('--color-text-on-primary'));

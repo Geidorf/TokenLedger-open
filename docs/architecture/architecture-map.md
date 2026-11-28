@@ -136,3 +136,14 @@
 | 品牌资源 | `npm run icons:check` | 图标与唯一 SVG 源一致 |
 | 包体预算 | `node scripts/check-bundle-budget.mjs` | 图表与聚合 chunk 体积 |
 | 提交语言 | `npm run check:commits` | 中文提交主题 |
+
+## 测试卫生判据（`scripts/check-architecture.mjs`）
+
+| 判据 | 拦什么 |
+|---|---|
+| `layer` | 跨层反向依赖 |
+| `prototype-leak` | 生产代码引用 `src/prototypes/**` |
+| `dev-mock-leak` | 除 `main.tsx` 外引用开发 mock |
+| `react-in-utils` | `src/utils/**` 引入 React |
+| `cycle` | 模块依赖环 |
+| `unanchored-slice` | 测试里 `x.slice(x.indexOf(...))` 定位（锚点缺失会被吞成空串或整份文件） |

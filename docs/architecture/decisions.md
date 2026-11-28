@@ -953,3 +953,33 @@ HTTP 应答长什么样」。两处各写一份，意味着两条测试可能在
 别处仍在用**的导入，编译报错后才补回；补回后又出现「unused import」，说明两个测试模块对这些
 标准库项的依赖并不一致。教训：删代码块前先看该文件的 import 是否只服务这个块——一次 grep
 就能回答，比来回编译快。
+
+---
+
+## ADR-ARCH-033 测试里的「先 indexOf 再 slice」定位改成硬锚点，并立成门禁
+
+**背景**：契约测试里有 40 处 `text.slice(text.indexOf(a), text.indexOf(b))`、16 处同类写法在
+`reportExport.test.ts`、4 处在 `TrendPanel.forecast.test.tsx`。这个写法的失效模式是**静默通过**：
+
+- `indexOf` 找不到返回 -1；
+- `slice(-1)` 是「最后 1 个字符」，`slice(from, -1)` 是「切到倒数第二个字符」；
+- 于是锚点一改名，切片就悄悄变成空串或**整份文件**，后面的 `includes` / `toContain` 断言照样能过。
+
+实测已经中过一次：一条 Android 分享海报的断言，终点锚点缩进写少 4 个空格，实际比对的是整份
+`SharePosterUi.kt`——`assert.match` 永远成立。这不是「可能的隐患」，是**正在发生的假通过**。
+
+**决定**：
+
+1. `tests/frontend-contracts.test.mjs` 新增 `between(text, start, end)` 与 `tailFrom(text, start)`，
+   两端都过 `anchorIndex`（缺失即失败），40 处全部迁移；
+2. `src/utils/reportExport.test.ts` 新增同类 `section(html, start, end?)`，16 处迁移；
+3. `src/components/TrendPanel.forecast.test.tsx` 新增 `between` / `after`（针对 tooltip 运行时字符串），
+   4 处迁移；
+4. 把「测试文件里不得出现 `x.slice(x.indexOf(`」写进 `scripts/check-architecture.mjs` 作为第 6 条判据
+   （`unanchored-slice`，按 `文件:行` 报出），并补两条判据测试（夹具命中 2 行 + 真实仓库 0 处）。
+
+**为什么不只靠人看**：这类写法每抄一次就复活一次，而它的坏处不在编译期、不在运行时，只在
+「某天有人改了锚点之后，测试还是绿」。只有机器判据能挡住。
+
+**为什么不检查源码里的同类写法**：业务代码里 `slice` 的起点通常来自已校验的偏移量，规则会大面积
+误报；本轮只覆盖测试定位（唯一目的就是「取一段文本再断言」）。
