@@ -100,6 +100,34 @@
 **为什么没动**：与 (C) 是同一个问题的一半——先决定「产品要不要有可导出的诊断」，再决定
 前端是把 `console` 换成统一上报函数，还是继续只给开发看。现在改成统一函数只是换了个名字。
 
+## 工具链遗留（本批清理一处，登记一处）
+
+### 已删除：`scripts/render-share-fixtures.mjs`（194 行）
+
+**为什么删**：`package.json`、CI 工作流、其它脚本与文档里都没有引用它；脚本第一件事是
+`require.resolve('@napi-rs/canvas')`，而 `@napi-rs/canvas` **不在依赖里**（`package-lock.json`
+只有传递依赖 `@napi-rs/wasm-runtime`），也就是说它在这份仓库里根本跑不起来。它默认把产物写到
+`artifacts/T10.223-share-templates`——一个带任务编号的私有路径。留着它只会让下一个人以为
+「海报模板有离线渲染工具」而实际一跑就崩。
+
+**若要恢复**：需要先决定海报模板是否需要离线渲染（以及谁维护 `@napi-rs/canvas` 这个原生依赖），
+再把脚本作为正式工具接入门禁或文档，而不是把一份跑不起来的脚本放回 `scripts/`。
+
+### 待接门禁：`scripts/increment-version.test.mjs`（14 条判据，目前无人跑）
+
+**证据**：`npm run release:bump` 会调用 `scripts/increment-version.mjs`（发布升版），该脚本有
+14 条测试，但没有出现在 `package.json` 的 test 脚本、CI 工作流或任何门禁里。
+
+**为什么没直接接上**：本机（Windows）实跑，第 12 条
+「npm release entry forwards the major target and performs consistency checks」失败——
+它在一个临时目录里 `spawnSync('npm.cmd', ['run', 'release:bump'])`，10 秒超时后 `status` 为
+`null`。也就是说这条用例依赖 npm 子进程的启动速度，在慢机器上必然超时；此前没人发现，正是
+因为它从未进过门禁。
+
+**接门禁前先改**：把那条用例从「spawn npm」改成「spawn node 并断言脚本内部的版本一致性检查
+被调用」，给其余用例保留 fixture 方式；然后新增 `test:version-bump` 并同时接进
+`run-checks.mjs` 与 CI。升版是发布关键路径，这 14 条判据值得跑。
+
 ## P3 · 规模问题
 
 ### (1) `src-tauri/src/commands/mod.rs` 单文件巨型模块
