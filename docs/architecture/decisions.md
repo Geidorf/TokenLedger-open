@@ -1221,3 +1221,37 @@ lint 一直在腐烂，只是没人看。
 **结果**：`quota/mod.rs` 7,195 → 6,608 行（两批合计 7,515 → 6,608，−12%）；新增两个子模块
 （`codex_launch` 353 行、`codex_app_server` 637 行），`cargo test` 1724 + 5 + 240 全绿，
 clippy `--all-targets` 无告警。
+
+---
+
+## ADR-ARCH-040 私有 app data 文件原语搬出额度模块（归属纠正）
+
+**背景**：ADR-ARCH-036b 记过一笔欠账——`read_private_app_data_file` / `write_private_app_data_file`
+等原语住在 `quota/mod.rs`，但「应用私有数据目录里怎么安全地读写一个文件」与额度毫无关系，
+只是第一个需要它的模块恰好是额度。它被十余个模块使用（账本导出、自动备份、设置、网关凭据、
+额度同步、预算、异常检测……合计 50+ 调用点，其中 6 处在 `commands/mod.rs`）。
+
+**决定**：新增 `src-tauri/src/private_app_data.rs`（282 行），搬走三块：
+
+1. `SnapshotFailure`（`Missing` / `Invalid`）；
+2. 文件原语：`secure_app_data_root`、`secure_snapshot_path`、`read_bounded_private_file`、
+   `atomic_write_private`、`atomic_replace`（Unix/Windows 两个变体）、`write_private_app_data_file`、
+   `private_app_data_path`、`replace_private_app_data_file`、`read_private_app_data_file`、
+   `remove_private_app_data_file`、`remove_private_app_data_file_checked`、`remove_persisted_snapshot`；
+3. `same_object_identity`（被文件原语与扫描器的会话文件校验共用）与 `ATOMIC_FILE_COUNTER`。
+
+**迁移策略（重要）**：`quota/mod.rs` 保留一层 `#[allow(unused_imports)]` 的 `pub(crate) use`
+转发导出，让既有 `crate::quota::read_private_app_data_file` 调用点（含被在途分支占用的
+`commands/mod.rs`）**本批不动**。`private_state.rs` 已经改指中性路径。移除条件写进了任务池：
+`commands/mod.rs` 拆分完成、调用点迁移完毕后删除这层转发（ADR-ARCH-014 的例外理由正是「有在途
+改动占用调用点」）。
+
+**顺带**：`private_state` 不再依赖 `quota`，两个模块的依赖方向从「格式化语义 → 额度」变成
+「格式化语义 → 文件原语」，层级更浅。
+
+**踩坑**：搬移时漏了两个「块外但块内用」的项——`same_object_identity` 与
+`ATOMIC_FILE_COUNTER`（后者在文件头部的 `static`）。编译器立刻报出，但这说明**按行区间搬移时
+必须把「块内引用的所有符号」当成清单核对**，而不是指望块看起来完整。
+
+**结果**：`quota/mod.rs` 6,608 → 6,362 行；三批合计 7,515 → 6,362（−15%）。
+`cargo test` 1724 + 5 + 240 全绿，clippy `--all-targets` 无告警。

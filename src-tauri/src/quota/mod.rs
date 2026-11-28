@@ -17,7 +17,7 @@ use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+use std::sync::atomic::Ordering as AtomicOrdering;
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread;
@@ -67,7 +67,6 @@ const CODEX_MAX_WINDOW_MINUTES: u64 = 8 * 24 * 60;
 const CODEX_MAX_RESET_SECONDS: i64 = 8 * 24 * 60 * 60;
 const CLAUDE_FIVE_HOUR_MAX_RESET_SECONDS: i64 = 8 * 60 * 60;
 const CLAUDE_SEVEN_DAY_MAX_RESET_SECONDS: i64 = 8 * 24 * 60 * 60;
-static ATOMIC_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 static QUOTA_PERSISTENCE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static CLAUDE_NATIVE_PROBE_STATE: OnceLock<Mutex<ClaudeNativeProbeState>> = OnceLock::new();
 
@@ -589,6 +588,20 @@ use codex_launch::{canonical_executable, configured_codex_home, resolve_codex_la
 use codex_launch::{
     codex_launch_plan_for_candidate, codex_native_package_layout, resolve_codex_launch_plan_from,
     resolve_codex_launch_plans_from,
+};
+
+// 私有 app data 文件的原语已搬到 `crate::private_app_data`；这里保留转发导出，
+// 让既有调用点（`crate::quota::read_private_app_data_file` 等，含 `crate::commands`）
+// 不必同时改动。等 `commands/mod.rs` 拆分完成、调用点迁移完毕后删除这层转发。
+use crate::private_app_data::{
+    atomic_replace, read_bounded_private_file, remove_persisted_snapshot, same_object_identity,
+    secure_app_data_root, ATOMIC_FILE_COUNTER,
+};
+#[allow(unused_imports)] // 转发导出：外部调用方仍走 `crate::quota::…`（ADR-ARCH-040）
+pub(crate) use crate::private_app_data::{
+    atomic_write_private, private_app_data_path, read_private_app_data_file,
+    remove_private_app_data_file, remove_private_app_data_file_checked,
+    replace_private_app_data_file, write_private_app_data_file, SnapshotFailure,
 };
 
 mod codex_app_server;
@@ -1194,12 +1207,6 @@ struct RawClaudeRateLimits {
 struct RawClaudeWindow {
     used_percentage: f64,
     resets_at: RawTimestamp,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SnapshotFailure {
-    Missing,
-    Invalid,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3570,245 +3577,6 @@ fn valid_persisted_timestamp(value: &str, now: DateTime<Utc>, max_future_seconds
         .unwrap_or(false)
 }
 
-fn secure_app_data_root(app_data_dir: &Path, create: bool) -> Result<PathBuf, SnapshotFailure> {
-    if create {
-        fs::create_dir_all(app_data_dir).map_err(|_| SnapshotFailure::Invalid)?;
-    }
-    let metadata = fs::symlink_metadata(app_data_dir).map_err(|error| {
-        if error.kind() == io::ErrorKind::NotFound {
-            SnapshotFailure::Missing
-        } else {
-            SnapshotFailure::Invalid
-        }
-    })?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-        return Err(SnapshotFailure::Invalid);
-    }
-    fs::canonicalize(app_data_dir).map_err(|_| SnapshotFailure::Invalid)
-}
-
-fn secure_snapshot_path(
-    app_data_dir: &Path,
-    file_name: &str,
-    create_root: bool,
-) -> Result<(PathBuf, PathBuf), SnapshotFailure> {
-    if file_name.is_empty()
-        || file_name.len() > 96
-        || !file_name
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || "-_.".contains(character))
-    {
-        return Err(SnapshotFailure::Invalid);
-    }
-    let root = secure_app_data_root(app_data_dir, create_root)?;
-    Ok((root.join(file_name), root))
-}
-
-fn read_bounded_private_file(
-    app_data_dir: &Path,
-    file_name: &str,
-    max_bytes: usize,
-) -> Result<Vec<u8>, SnapshotFailure> {
-    let (path, root) = secure_snapshot_path(app_data_dir, file_name, false)?;
-    let before = fs::symlink_metadata(&path).map_err(|error| {
-        if error.kind() == io::ErrorKind::NotFound {
-            SnapshotFailure::Missing
-        } else {
-            SnapshotFailure::Invalid
-        }
-    })?;
-    if before.file_type().is_symlink() || !before.is_file() || before.len() > max_bytes as u64 {
-        return Err(SnapshotFailure::Invalid);
-    }
-    let canonical = fs::canonicalize(&path).map_err(|_| SnapshotFailure::Invalid)?;
-    if canonical.parent() != Some(root.as_path()) {
-        return Err(SnapshotFailure::Invalid);
-    }
-    let mut file = File::open(&path).map_err(|_| SnapshotFailure::Invalid)?;
-    let opened = file.metadata().map_err(|_| SnapshotFailure::Invalid)?;
-    if !same_object_identity(&before, &opened) {
-        return Err(SnapshotFailure::Invalid);
-    }
-    let mut bytes = Vec::with_capacity(opened.len() as usize);
-    Read::by_ref(&mut file)
-        .take((max_bytes + 1) as u64)
-        .read_to_end(&mut bytes)
-        .map_err(|_| SnapshotFailure::Invalid)?;
-    let after = file.metadata().map_err(|_| SnapshotFailure::Invalid)?;
-    let path_after = fs::symlink_metadata(&path).map_err(|_| SnapshotFailure::Invalid)?;
-    if bytes.len() > max_bytes
-        || !same_object_identity(&opened, &after)
-        || !same_object_identity(&after, &path_after)
-    {
-        return Err(SnapshotFailure::Invalid);
-    }
-    Ok(bytes)
-}
-
-fn atomic_write_private(
-    app_data_dir: &Path,
-    file_name: &str,
-    bytes: &[u8],
-) -> Result<(), SnapshotFailure> {
-    let (target, root) = secure_snapshot_path(app_data_dir, file_name, true)?;
-    if let Ok(metadata) = fs::symlink_metadata(&target) {
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
-            return Err(SnapshotFailure::Invalid);
-        }
-    }
-
-    let mut temp = None;
-    let mut file = None;
-    for _ in 0..8 {
-        let counter = ATOMIC_FILE_COUNTER.fetch_add(1, AtomicOrdering::Relaxed);
-        let candidate = root.join(format!(
-            ".{file_name}.tmp.{}.{}",
-            std::process::id(),
-            counter
-        ));
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        match options.open(&candidate) {
-            Ok(opened) => {
-                temp = Some(candidate);
-                file = Some(opened);
-                break;
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(_) => return Err(SnapshotFailure::Invalid),
-        }
-    }
-    let temp = temp.ok_or(SnapshotFailure::Invalid)?;
-    let result = (|| {
-        let mut file = file.ok_or(SnapshotFailure::Invalid)?;
-        file.write_all(bytes)
-            .and_then(|_| file.sync_all())
-            .map_err(|_| SnapshotFailure::Invalid)?;
-        drop(file);
-        atomic_replace(&temp, &target)?;
-        #[cfg(unix)]
-        File::open(&root)
-            .and_then(|directory| directory.sync_all())
-            .map_err(|_| SnapshotFailure::Invalid)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temp);
-    }
-    result
-}
-
-pub(crate) fn write_private_app_data_file(
-    app_data_dir: &Path,
-    file_name: &str,
-    bytes: &[u8],
-) -> Result<(), String> {
-    atomic_write_private(app_data_dir, file_name, bytes)
-        .map_err(|_| "Unable to save app settings safely.".to_string())
-}
-
-pub(crate) fn private_app_data_path(dir: &Path, file: &str) -> Result<(PathBuf, PathBuf), String> {
-    secure_snapshot_path(dir, file, false).map_err(|_| "无法定位私有应用数据。".into())
-}
-
-pub(crate) fn replace_private_app_data_file(source: &Path, target: &Path) -> Result<(), String> {
-    atomic_replace(source, target).map_err(|_| "无法发布私有应用数据。".into())
-}
-
-pub(crate) fn read_private_app_data_file(
-    app_data_dir: &Path,
-    file_name: &str,
-    max_bytes: usize,
-) -> Result<Option<Vec<u8>>, String> {
-    match read_bounded_private_file(app_data_dir, file_name, max_bytes) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(SnapshotFailure::Missing) => Ok(None),
-        Err(_) => Err("Unable to read private app data safely.".to_string()),
-    }
-}
-
-pub(crate) fn remove_private_app_data_file(app_data_dir: &Path, file_name: &str) {
-    remove_persisted_snapshot(app_data_dir, file_name);
-}
-
-/// Same removal, but reports failure instead of swallowing it.
-///
-/// Best-effort deletion is fine for caches that will simply be rebuilt. It is
-/// not fine for a file that *gates* behaviour: the Keychain failure marker
-/// suppresses every background read until it is deleted, so a silent failure
-/// leaves the user pressing a retry button that can never work, with nothing
-/// on screen to explain why.
-pub(crate) fn remove_private_app_data_file_checked(
-    app_data_dir: &Path,
-    file_name: &str,
-) -> Result<(), String> {
-    let (path, _) = secure_snapshot_path(app_data_dir, file_name, false)
-        .map_err(|_| "Unable to resolve private app data path safely.".to_string())?;
-    match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.is_file() || metadata.file_type().is_symlink() => {
-            fs::remove_file(&path).map_err(|error| error.to_string())
-        }
-        // Nothing to remove is the desired end state, not a failure.
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.to_string()),
-    }
-}
-
-#[cfg(not(windows))]
-fn atomic_replace(source: &Path, target: &Path) -> Result<(), SnapshotFailure> {
-    fs::rename(source, target).map_err(|_| SnapshotFailure::Invalid)
-}
-
-#[cfg(windows)]
-fn atomic_replace(source: &Path, target: &Path) -> Result<(), SnapshotFailure> {
-    use std::os::windows::ffi::OsStrExt;
-
-    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
-    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
-    }
-
-    let source = source
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect::<Vec<_>>();
-    let target = target
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect::<Vec<_>>();
-    let replaced = unsafe {
-        MoveFileExW(
-            source.as_ptr(),
-            target.as_ptr(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    };
-    (replaced != 0)
-        .then_some(())
-        .ok_or(SnapshotFailure::Invalid)
-}
-
-fn remove_persisted_snapshot(app_data_dir: &Path, file_name: &str) {
-    let Ok((path, _)) = secure_snapshot_path(app_data_dir, file_name, false) else {
-        return;
-    };
-    if let Ok(metadata) = fs::symlink_metadata(&path) {
-        if metadata.is_file() || metadata.file_type().is_symlink() {
-            let _ = fs::remove_file(path);
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ScanFailure {
     AppServerUnavailable,
@@ -3877,20 +3645,6 @@ impl FileIdentity {
             #[cfg(unix)]
             inode: metadata.ino(),
         }
-    }
-}
-
-fn same_object_identity(left: &Metadata, right: &Metadata) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        left.dev() == right.dev() && left.ino() == right.ino()
-    }
-    #[cfg(not(unix))]
-    {
-        left.file_type() == right.file_type()
-            && left.len() == right.len()
-            && left.modified().ok() == right.modified().ok()
     }
 }
 

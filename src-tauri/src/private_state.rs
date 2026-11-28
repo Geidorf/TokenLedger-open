@@ -15,7 +15,7 @@
 //! 让告警流程失败。但它是**一条策略**，不该有三份实现——其中一处哪天改成「读失败就报错」，
 //! 用户就会在状态文件损坏后再也收不到任何告警，而另外两套行为依旧，排查时极难看出差异。
 //!
-//! 底层仍复用 `quota` 里的私有文件原语（尺寸上限、权限、原子写）；这里只补上
+//! 底层复用 `crate::private_app_data` 的文件原语（尺寸上限、权限、原子写）；这里只补上
 //! 「JSON + 默认值 + 警告」这层语义。
 
 use std::path::Path;
@@ -23,7 +23,7 @@ use std::path::Path;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use crate::quota::{read_private_app_data_file, write_private_app_data_file};
+use crate::private_app_data::{read_private_app_data_file, write_private_app_data_file};
 
 /// 读取一份私有 JSON 状态。文件缺失、超限、损坏都退回 `T::default()`。
 pub(crate) fn load_json<T: DeserializeOwned + Default>(

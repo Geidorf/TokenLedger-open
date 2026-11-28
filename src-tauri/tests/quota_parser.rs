@@ -26,6 +26,9 @@ mod cross_process_lock;
 #[path = "../src/gateway/store.rs"]
 mod gateway_store;
 #[allow(dead_code)]
+#[path = "../src/private_app_data.rs"]
+mod private_app_data;
+#[allow(dead_code)]
 #[path = "../src/private_state.rs"]
 mod private_state;
 #[allow(dead_code)]

@@ -54,6 +54,7 @@
 | clippy 只查 lib target；仓库无工具链声明导致本机 1.94 与 CI 1.96 结论不同 | 门禁切 `--all-targets`、修 8 处既有告警、加 `rust-toolchain.toml` 钉版本 | ADR-ARCH-037 |
 | `quota/mod.rs` 7.5k 行里混着「怎么找到 codex 可执行文件」 | 切出 `quota/codex_launch.rs`（353 行），接口按调用方给 | ADR-ARCH-038 |
 | 同文件里还混着「怎么问 codex 要额度」的 598 行进程管理 | 切出 `quota/codex_app_server.rs`（637 行） | ADR-ARCH-039 |
+| 私有 app data 文件原语住在 `quota/mod.rs`（归属错位，50+ 调用点） | 搬 `crate::private_app_data`，暂留转发导出待 commands 拆分后删除 | ADR-ARCH-040 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -140,7 +141,7 @@
 
 | 项 | 现状 | 计划 |
 |---|---|---|
-| 私有文件原语住在 `quota/mod.rs` | `read_private_app_data_file` / `write_private_app_data_file` 有 50+ 调用点，其中 6 处在 `commands/mod.rs` | 「私有 app data 文件 I/O」不属于额度语义；等 `commands/mod.rs` 拆分时搬到中性模块，届时只需改 `private_state.rs` 一个引用点 |
+| `crate::quota::` 上的私有文件转发导出 | 原语已搬到 `crate::private_app_data`（ADR-ARCH-040），`quota/mod.rs` 暂留 `pub(crate) use` 转发，只因 6 处调用点在 `commands/mod.rs`（在途分支占用） | `commands/mod.rs` 拆分后把这 6 处改成 `crate::private_app_data::…`，随后删掉转发层 |
 
 ## 工具链遗留
 
