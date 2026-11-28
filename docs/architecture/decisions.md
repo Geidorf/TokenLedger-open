@@ -865,3 +865,40 @@ Playwright `dashboard-layout` + `usage` 8 条、`english` 23 条通过——这�
 它报出 28 个「未使用」的关键帧——其中 `tl-enter-fade`、`tl-pop-in` 明明被大量引用。
 原因是那个脚本的正则经 shell 转义后失效了。**结论：扫描脚本报出「未使用」时，先手工
 `grep` 抽查两三条**，再决定是否采信批量结果。
+
+---
+
+## ADR-ARCH-030 quota 侧两处「同一策略两份实现」
+
+**背景**：把近似重复扫描限定在 `src-tauri/src/quota/` 上跑，22 对高相似里有两对是**生产代码**：
+
+1. `balance/mod.rs::register_rate_limit` ↔ `custom.rs::register_rate_limit`（73%）：两份相同的
+   限流退避计算，连带两份 `DEFAULT_RATE_LIMIT_BACKOFF_SECONDS` / `MAX_EXPONENTIAL_BACKOFF_SECONDS`
+   常量。两份只差「服务商 id 从哪来」（一个直接传 `&str`，一个从 `CustomQuotaEndpointConfig` 取）。
+2. `balance/vendors.rs::non_negative_amount` ↔ `balance/plan_vendors.rs::amount`（96%）：
+   两份相同的「JSON 数字或数字字符串 → 非负有限金额」。
+
+这两处都属于**策略**而不是各自模块的细节：退避上限、金额合法性判断一旦只改一边，余额 Provider
+与自定义端点就会对同一个上游表现出不同的重试节奏或不同的金额接受范围。
+
+**决定**
+
+- `quota/mod.rs` 新增 `rate_limit_backoff_seconds(consecutive: u8, retry_after, now)` 与两个常量；
+  `balance/mod.rs`、`custom.rs` 改为调用它，各自的持久化/文件命名保持不变。
+- `balance/mod.rs` 新增 `pub(super) fn non_negative_amount(&Value) -> Option<f64>`；
+  `vendors.rs` 与 `plan_vendors.rs` 改为共用（后者原来的私有名 `amount` 直接改调共用函数）。
+
+**踩到的两个小坑（记录以便下次更快）**
+
+- 退避函数的 `consecutive` 在两处调用点其实是 `u8`（来自 `RateLimitState.consecutive_limits`），
+  第一版签名写成 `u32` 编译不过；保留 `u8` 并在内部 `u32::from`，与原实现一致。
+- 用脚本插入 `use super::non_negative_amount;` 时，落点是文件里第一个 `use super::`——
+  那是**测试模块里的 `use super::*;`**。已改到文件顶层 use 块之后。
+  继续用脚本改 Rust 时，落点断言要写成「顶层 use 块的最后一行」，而不是「第一个 use」。
+
+**验证**：`cargo check` 干净、`cargo clippy -D warnings` 通过、`cargo fmt --check` 通过、
+`cargo test` 全绿（lib 1718 + 集成 5 + 234）。
+
+**顺带记录**：`quota/balance/{mod,experimental}.rs` 的测试模块里 `record` / `write_gateway` /
+`serve_once` / `temporary_dir` 四组夹具逐字相同。它们属于测试支撑，合并需要一个
+`#[cfg(test)] mod test_support`；价值不高、且会牵动两个大文件的测试结构，暂不做。

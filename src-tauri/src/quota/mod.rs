@@ -176,6 +176,31 @@ async fn get_quota_providers_impl_with_retry_flag(
 }
 
 /// Read saved observations using the current local authorization.
+/** 首次被限流后的基础退避：1 分钟。 */
+pub(crate) const DEFAULT_RATE_LIMIT_BACKOFF_SECONDS: u64 = 60;
+/** 指数退避的上限：1 小时。超过就交给 `Retry-After`，不无限翻倍。 */
+pub(crate) const MAX_EXPONENTIAL_BACKOFF_SECONDS: u64 = 60 * 60;
+
+/**
+ * 连续被限流 `consecutive` 次后的等待秒数：基础值按 2^n 翻倍（最多翻 6 次），
+ * 取 `Retry-After` 与指数退避中较大的一个，再统一夹在 `MAX_RETRY_AFTER_SECONDS` 以内。
+ *
+ * 余额 Provider 与自定义额度端点此前各写一份这个计算（连同两个常量），只差在「服务商 id 从哪来」；
+ * 把策略抽出来，两条路径就不会出现一个改了上限而另一个没改的情况。
+ */
+pub(crate) fn rate_limit_backoff_seconds(
+    consecutive: u8,
+    retry_after: Option<&str>,
+    now: DateTime<Utc>,
+) -> u64 {
+    let exponent = u32::from(consecutive.saturating_sub(1).min(6));
+    DEFAULT_RATE_LIMIT_BACKOFF_SECONDS
+        .saturating_mul(1_u64 << exponent)
+        .min(MAX_EXPONENTIAL_BACKOFF_SECONDS)
+        .max(retry_after_seconds(retry_after, now).unwrap_or(0))
+        .min(MAX_RETRY_AFTER_SECONDS)
+}
+
 /** `Retry-After` 的上限：一天。超过一天的重试窗口等价于「今天别再试」，不必照抄上游数值。 */
 pub(crate) const MAX_RETRY_AFTER_SECONDS: u64 = 24 * 60 * 60;
 

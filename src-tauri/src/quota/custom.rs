@@ -43,8 +43,6 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const STALE_AFTER_SECONDS: u64 = 5 * 60;
 const RATE_LIMIT_STATE_SCHEMA_VERSION: u8 = 1;
 const MAX_RATE_LIMIT_STATE_BYTES: usize = 1_024;
-const DEFAULT_RATE_LIMIT_BACKOFF_SECONDS: u64 = 60;
-const MAX_EXPONENTIAL_BACKOFF_SECONDS: u64 = 60 * 60;
 static KEYRING_READ_FAILURES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 static ENDPOINT_MUTATIONS: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -672,13 +670,7 @@ fn register_rate_limit(
         .map(|(state, _)| state.consecutive_limits.saturating_add(1))
         .unwrap_or(1)
         .min(16);
-    let exponent = u32::from(consecutive.saturating_sub(1).min(6));
-    let exponential = DEFAULT_RATE_LIMIT_BACKOFF_SECONDS
-        .saturating_mul(1_u64 << exponent)
-        .min(MAX_EXPONENTIAL_BACKOFF_SECONDS);
-    let delay = exponential
-        .max(super::retry_after_seconds(retry_after, now).unwrap_or(0))
-        .min(super::MAX_RETRY_AFTER_SECONDS);
+    let delay = super::rate_limit_backoff_seconds(consecutive, retry_after, now);
     let state = RateLimitState {
         schema_version: RATE_LIMIT_STATE_SCHEMA_VERSION,
         retry_at: format_timestamp(now + chrono::Duration::seconds(delay as i64)),

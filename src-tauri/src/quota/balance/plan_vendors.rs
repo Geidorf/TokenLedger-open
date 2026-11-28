@@ -7,6 +7,7 @@
 //! `docs/design/quota-source-compliance.md` for the sourcing rules these
 //! endpoints are allowed to operate under.
 
+use super::non_negative_amount;
 use chrono::{DateTime, Duration, Utc};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -136,15 +137,6 @@ pub(crate) struct PlanWindow {
 fn percent(value: &Value) -> Option<f64> {
     let number = value.as_f64()?;
     (number.is_finite() && (0.0..=100.0).contains(&number)).then_some(number)
-}
-
-fn amount(value: &Value) -> Option<f64> {
-    let number = match value {
-        Value::Number(number) => number.as_f64(),
-        Value::String(text) => text.trim().parse::<f64>().ok(),
-        _ => None,
-    }?;
-    (number.is_finite() && number >= 0.0).then_some(number)
 }
 
 fn reset_in_range(at: DateTime<Utc>, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
@@ -377,13 +369,13 @@ fn kimi_row(row: &Value, now: DateTime<Utc>) -> Result<(f64, Option<DateTime<Utc
     if !row.is_object() {
         return Err(());
     }
-    let limit = row.get("limit").and_then(amount).ok_or(())?;
+    let limit = row.get("limit").and_then(non_negative_amount).ok_or(())?;
     if limit <= 0.0 {
         return Err(());
     }
     let used = match (
-        row.get("used").and_then(amount),
-        row.get("remaining").and_then(amount),
+        row.get("used").and_then(non_negative_amount),
+        row.get("remaining").and_then(non_negative_amount),
     ) {
         (Some(used), _) => used,
         (None, Some(remaining)) if remaining <= limit => limit - remaining,

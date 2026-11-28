@@ -56,8 +56,6 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const STALE_AFTER_SECONDS: u64 = 60 * 60;
 const RATE_LIMIT_STATE_SCHEMA_VERSION: u8 = 1;
 const MAX_RATE_LIMIT_STATE_BYTES: usize = 1_024;
-const DEFAULT_RATE_LIMIT_BACKOFF_SECONDS: u64 = 60;
-const MAX_EXPONENTIAL_BACKOFF_SECONDS: u64 = 60 * 60;
 static KEYRING_READ_FAILURES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -588,6 +586,22 @@ fn rate_limit_is_active(app_data_dir: &Path, provider_id: &str, now: DateTime<Ut
         .is_some_and(|(_, retry_at)| retry_at > now)
 }
 
+/**
+ * 把余额字段解析成非负有限金额：接受 JSON 数字，也接受去掉首尾空白后能解析的数字字符串；
+ * NaN、无穷与负数一律返回 `None`（不把畸形上游值当成 0）。
+ *
+ * `vendors.rs`（官方余额）与 `plan_vendors.rs`（编码套餐）此前各写一份同样的实现，
+ * 金额口径因此有两个可能漂移的地方。
+ */
+pub(super) fn non_negative_amount(value: &Value) -> Option<f64> {
+    let number = match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text.trim().parse::<f64>().ok(),
+        _ => None,
+    }?;
+    (number.is_finite() && number >= 0.0).then_some(number)
+}
+
 fn register_rate_limit(
     app_data_dir: &Path,
     provider_id: &str,
@@ -599,12 +613,7 @@ fn register_rate_limit(
         .map(|(state, _)| state.consecutive_limits.saturating_add(1))
         .unwrap_or(1)
         .min(16);
-    let exponent = u32::from(consecutive.saturating_sub(1).min(6));
-    let delay = DEFAULT_RATE_LIMIT_BACKOFF_SECONDS
-        .saturating_mul(1_u64 << exponent)
-        .min(MAX_EXPONENTIAL_BACKOFF_SECONDS)
-        .max(super::retry_after_seconds(retry_after, now).unwrap_or(0))
-        .min(super::MAX_RETRY_AFTER_SECONDS);
+    let delay = super::rate_limit_backoff_seconds(consecutive, retry_after, now);
     let state = RateLimitState {
         schema_version: RATE_LIMIT_STATE_SCHEMA_VERSION,
         retry_at: format_timestamp(now + chrono::Duration::seconds(delay as i64)),
