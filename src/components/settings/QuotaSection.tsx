@@ -1,24 +1,28 @@
-import { invoke } from '@tauri-apps/api/core';
-import { type FormEvent, type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
+import { type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Cloud, FileDiff, FlaskConical, Gauge, KeyRound, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type {
   AppSettings,
   BusyState,
   CloudStatus,
-  CustomQuotaEndpointView,
   QuotaProviderEnvelope,
-  QuotaSourceDetection,
   QuotaSyncStatus,
 } from '../../types';
 import { FALLBACK_CLI_NAME } from '../../utils/quotaDisplay';
 import {
   orphanedCustomQuotaProviders,
-  parseQuotaSourceDetections,
   quotaOverviewSummary,
   quotaSourceCardView,
   type QuotaSourceCardView,
 } from '../../utils/quotaSourceView';
+import {
+  type ClaudeStatuslinePreview,
+  useQuotaClaudeStatusline,
+} from '../../hooks/useQuotaClaudeStatusline';
+import { useQuotaCustomEndpoints } from '../../hooks/useQuotaCustomEndpoints';
+import { useQuotaSnapshotActions } from '../../hooks/useQuotaSnapshotActions';
+import { useQuotaSourceDetections } from '../../hooks/useQuotaSourceDetections';
+import { useQuotaSourceRead } from '../../hooks/useQuotaSourceRead';
 import { QuotaBalanceCard } from './QuotaBalanceCard';
 import { QuotaExperimentalPlansCard } from './QuotaExperimentalPlansCard';
 import { QuotaSourceStatus } from './QuotaSourceStatus';
@@ -58,46 +62,7 @@ export interface QuotaSectionProps {
   onCustomQuotaChanged: () => void;
 }
 
-type CustomEndpointAction = { kind: 'toggle' | 'delete'; id: string } | null;
-type QuotaSnapshotAction = { kind: 'provider'; providerId: string } | { kind: 'all' } | null;
-
-/** `get_claude_quota_setup` 的返回值。用来让设置页能直说「接没接上」。 */
-interface ClaudeQuotaSetup {
-  /** 完整的 statusLine 对象，可直接合并进 settings.json。 */
-  settingsBlock: string;
-  /** 兼容旧界面的 "command": … 单行片段。 */
-  commandProperty: string;
-  /** Claude Code settings.json 的绝对路径。 */
-  settingsPath: string;
-  /** statusLine 是否已指向本应用。 */
-  statusLineWired: boolean;
-  /** 是否已收到过至少一次快照。 */
-  snapshotPresent: boolean;
-  /** 内置 /usage 探针会依次尝试的 CLI。 */
-  cliCandidates: string[];
-  /** 一键接入留下的备份；没有写入过则为空。 */
-  backup?: ClaudeStatuslineBackup | null;
-  /** 原有 status line 是否由 TokenLedger 继续执行。 */
-  chainPresent?: boolean;
-}
-
-interface ClaudeStatuslineBackup {
-  createdAt: string;
-  originalExisted: boolean;
-  restorableWithoutForce: boolean;
-}
-
-/** `preview_claude_statusline_setup` 的返回值：只含 statusLine 的改动。 */
-export interface ClaudeStatuslinePreview {
-  settingsPath: string;
-  fileExists: boolean;
-  changed: boolean;
-  keepsOriginal: boolean;
-  beforeVersion: string;
-  diff: string;
-}
-
-type ClaudeSetupAction = 'preview' | 'apply' | 'restore' | null;
+export type { ClaudeStatuslinePreview };
 
 function ClaudeSetupPreviewDialog({ preview, busy, onCancel, onConfirm }: {
   preview: ClaudeStatuslinePreview;
@@ -250,32 +215,78 @@ function QuotaAlertsCard() {
 export function QuotaSection(props: QuotaSectionProps) {
   useLang();
   const { appSettings, busy, cloudStatus, quotaSyncStatus } = props;
-  const [claudeStatuslineCommand, setClaudeStatuslineCommand] = useState(t('qs.claude.readingPath'));
-  const [claudeSetup, setClaudeSetup] = useState<ClaudeQuotaSetup | null>(null);
-  const [claudeSetupReloadKey, setClaudeSetupReloadKey] = useState(0);
-  const [statuslineCopyState, setStatuslineCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
-  const [claudePreview, setClaudePreview] = useState<ClaudeStatuslinePreview | null>(null);
-  const [claudeSetupAction, setClaudeSetupAction] = useState<ClaudeSetupAction>(null);
-  const [claudeSetupError, setClaudeSetupError] = useState('');
-  const [claudeSetupNotice, setClaudeSetupNotice] = useState('');
-  const [customEndpoints, setCustomEndpoints] = useState<CustomQuotaEndpointView[]>([]);
-  const [customEndpointError, setCustomEndpointError] = useState('');
-  const [customEndpointBusy, setCustomEndpointBusy] = useState(false);
-  const [activeCustomEndpointAction, setActiveCustomEndpointAction] = useState<CustomEndpointAction>(null);
-  const [activeQuotaSnapshotAction, setActiveQuotaSnapshotAction] = useState<QuotaSnapshotAction>(null);
-  const [quotaSnapshotFocusRestoreVersion, setQuotaSnapshotFocusRestoreVersion] = useState(0);
-  const quotaSnapshotActionInFlightRef = useRef(false);
-  const quotaSnapshotFocusTargetRef = useRef<HTMLButtonElement | null>(null);
-  const quotaSectionMountedRef = useRef(true);
-  const [customEditingId, setCustomEditingId] = useState<string | null>(null);
-  const [customName, setCustomName] = useState('');
-  const [customUrl, setCustomUrl] = useState('https://your-gateway.example.com/v1/me/quota');
-  const [customApiKey, setCustomApiKey] = useState('');
-  const [activeQuotaRead, setActiveQuotaRead] = useState<'claude' | 'antigravity' | null>(null);
+  const {
+    setup: claudeSetup,
+    statuslineCommand: claudeStatuslineCommand,
+    statuslineBlock: claudeStatuslineBlock,
+    statuslineReady: claudeStatuslineReady,
+    backup: claudeBackup,
+    action: claudeSetupAction,
+    preview: claudePreview,
+    error: claudeSetupError,
+    notice: claudeSetupNotice,
+    copyState: statuslineCopyState,
+    reload: reloadClaudeSetup,
+    copyStatusline: copyClaudeStatuslineCommand,
+    previewSetup: previewClaudeSetup,
+    applySetup: applyClaudeSetup,
+    restoreSetup: restoreClaudeSetup,
+    cancelPreview: cancelClaudePreview,
+  } = useQuotaClaudeStatusline({ confirm: props.onConfirm });
+
+  const {
+    endpoints: customEndpoints,
+    error: customEndpointError,
+    busy: customEndpointBusy,
+    editingId: customEditingId,
+    name: customName,
+    url: customUrl,
+    apiKey: customApiKey,
+    setName: setCustomName,
+    setUrl: setCustomUrl,
+    setApiKey: setCustomApiKey,
+    actionBusy: customEndpointActionBusy,
+    saveBusy: customEndpointSaveBusy,
+    save: saveCustomEndpoint,
+    edit: editCustomEndpoint,
+    cancelEdit: resetCustomEditor,
+    toggle: toggleCustomEndpoint,
+    remove: deleteCustomEndpoint,
+  } = useQuotaCustomEndpoints({
+    isActive: props.isActive,
+    settingsBusy: busy.settings,
+    confirm: props.onConfirm,
+    onChanged: props.onCustomQuotaChanged,
+  });
+
+  const {
+    busy: quotaSnapshotBusy,
+    allBusy: quotaSnapshotAllBusy,
+    providerBusy: quotaSnapshotProviderBusy,
+    runDelete: runDeleteQuotaSnapshot,
+    runClear: runClearQuotaSnapshots,
+  } = useQuotaSnapshotActions({
+    settingsBusy: busy.settings,
+    onDeleteQuotaProvider: props.onDeleteQuotaProvider,
+    onClearQuotaSnapshots: props.onClearQuotaSnapshots,
+  });
+
+  const { busyFor: quotaSourceBusyFor, read: runQuotaRead } = useQuotaSourceRead({
+    settingsBusy: busy.settings,
+    onReadClaude: props.onAuthorizeClaudeNativeQuota,
+    onReadAntigravity: props.onAuthorizeAntigravityQuota,
+  });
+
+  const { installedById } = useQuotaSourceDetections();
+
   const orphanedCustomProviders = orphanedCustomQuotaProviders(customEndpoints, props.quotaProviders);
 
-  const [sourceDetections, setSourceDetections] = useState<Map<string, QuotaSourceDetection>>(() => new Map());
+  // 只服务于「N 分钟前 / N 分钟后重置」这类相对文案，不参与任何请求。
   const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const codexSignal = useFirstEnableSignal(appSettings.quota_codex_local_enabled);
   const claudeSignal = useFirstEnableSignal(appSettings.quota_claude_enabled);
@@ -314,10 +325,9 @@ export function QuotaSection(props: QuotaSectionProps) {
   const quotaSyncButtonTitle = quotaSyncActionDisabledReason
     ? t('qs.sync.ariaWithReason', { label: quotaSyncButtonAriaLabel, reason: quotaSyncActionDisabledReason })
     : t('qs.sync.nowAria');
-  const claudeReadBusy = activeQuotaRead === 'claude' && busy.settings;
-  const antigravityReadBusy = activeQuotaRead === 'antigravity' && busy.settings;
+  const claudeReadBusy = quotaSourceBusyFor('claude');
+  const antigravityReadBusy = quotaSourceBusyFor('antigravity');
   const providerById = (providerId: string) => props.quotaProviders.find((provider) => provider.providerId === providerId);
-  const installedById = (providerId: string) => sourceDetections.get(providerId)?.installed ?? null;
   const codexInstalled = installedById('openai-codex-local');
   const claudeInstalled = installedById('anthropic-claude-consumer');
   const antigravityInstalled = installedById('google-antigravity-consumer');
@@ -355,314 +365,12 @@ export function QuotaSection(props: QuotaSectionProps) {
     [codexView.state, claudeView.state, antigravityView.state],
   );
 
-  useEffect(() => {
-    if (props.isActive === false) setCustomApiKey('');
-  }, [props.isActive]);
-
-  useEffect(() => {
-    if (!busy.settings) setActiveQuotaRead(null);
-  }, [busy.settings]);
-
-  useEffect(() => {
-    let active = true;
-    invoke<unknown>('detect_quota_sources')
-      .then((value) => {
-        if (active) setSourceDetections(parseQuotaSourceDetections(value));
-      })
-      .catch(() => {
-        // 检测失败只意味着不置灰开关，不影响读取。
-      });
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (busy.settings || activeQuotaSnapshotAction !== null) return;
-
-    const target = quotaSnapshotFocusTargetRef.current;
-    quotaSnapshotFocusTargetRef.current = null;
-    if (!target?.isConnected || target.disabled) return;
-
-    const activeElement = document.activeElement;
-    if (activeElement === document.body || activeElement === document.documentElement || activeElement === null) {
-      target.focus({ preventScroll: true });
-    }
-  }, [activeQuotaSnapshotAction, busy.settings, quotaSnapshotFocusRestoreVersion]);
-
-  useEffect(() => {
-    quotaSectionMountedRef.current = true;
-    return () => {
-      quotaSectionMountedRef.current = false;
-      quotaSnapshotFocusTargetRef.current = null;
-    };
-  }, []);
-
-  const runQuotaRead = (provider: 'claude' | 'antigravity') => {
-    if (busy.settings) return;
-    setActiveQuotaRead(provider);
-    if (provider === 'claude') props.onAuthorizeClaudeNativeQuota();
-    else props.onAuthorizeAntigravityQuota();
-  };
-
-  useEffect(() => {
-    let active = true;
-    invoke<ClaudeQuotaSetup>('get_claude_quota_setup')
-      .then((setup) => {
-        if (!active) return;
-        setClaudeStatuslineCommand(setup.commandProperty);
-        setClaudeSetup(setup);
-      })
-      .catch(() => {
-        if (active) setClaudeStatuslineCommand(t('qs.claude.pathUnreadable'));
-      });
-    return () => {
-      active = false;
-    };
-    // claudeSetupReloadKey 在「立即读取」之后自增，用来重新确认接入状态。
-  }, [claudeSetupReloadKey]);
-
-  const loadCustomEndpoints = async () => {
-    try {
-      const endpoints = await invoke<CustomQuotaEndpointView[]>('list_custom_quota_endpoints');
-      setCustomEndpoints(endpoints);
-      setCustomEndpointError('');
-    } catch (error) {
-      setCustomEndpointError(String(error));
-    }
-  };
-
-  useEffect(() => {
-    void loadCustomEndpoints();
-  }, []);
-
-  const resetCustomEditor = () => {
-    setCustomEditingId(null);
-    setCustomName('');
-    setCustomUrl('https://your-gateway.example.com/v1/me/quota');
-    setCustomApiKey('');
-  };
-
-  const saveCustomEndpoint = async (event: FormEvent) => {
-    event.preventDefault();
-    if (props.isActive === false || customEndpointBusy || busy.settings) return;
-    setCustomEndpointBusy(true);
-    setCustomEndpointError('');
-    setCustomApiKey('');
-    try {
-      const endpoints = await invoke<CustomQuotaEndpointView[]>('upsert_custom_quota_endpoint', {
-        input: {
-          ...(customEditingId ? { id: customEditingId } : {}),
-          displayName: customName,
-          url: customUrl,
-          ...(customApiKey ? { apiKey: customApiKey } : {}),
-          enabled: customEditingId
-            ? customEndpoints.find((endpoint) => endpoint.id === customEditingId)?.enabled ?? true
-            : true,
-        },
-      });
-      setCustomEndpoints(endpoints);
-      resetCustomEditor();
-      props.onCustomQuotaChanged();
-    } catch (error) {
-      setCustomEndpointError(String(error));
-    } finally {
-      setCustomEndpointBusy(false);
-    }
-  };
-
-  const editCustomEndpoint = (endpoint: CustomQuotaEndpointView) => {
-    setCustomEditingId(endpoint.id);
-    setCustomName(endpoint.displayName);
-    setCustomUrl(endpoint.url);
-    setCustomApiKey('');
-    setCustomEndpointError('');
-  };
-
-  const toggleCustomEndpoint = async (endpoint: CustomQuotaEndpointView) => {
-    setActiveCustomEndpointAction({ kind: 'toggle', id: endpoint.id });
-    setCustomEndpointBusy(true);
-    setCustomEndpointError('');
-    try {
-      const endpoints = await invoke<CustomQuotaEndpointView[]>('upsert_custom_quota_endpoint', {
-        input: {
-          id: endpoint.id,
-          displayName: endpoint.displayName,
-          url: endpoint.url,
-          enabled: !endpoint.enabled,
-        },
-      });
-      setCustomEndpoints(endpoints);
-      props.onCustomQuotaChanged();
-    } catch (error) {
-      setCustomEndpointError(String(error));
-    } finally {
-      setCustomEndpointBusy(false);
-      setActiveCustomEndpointAction(null);
-    }
-  };
-
-  const deleteCustomEndpoint = async (endpoint: CustomQuotaEndpointView) => {
-    if (!(await props.onConfirm({
-      title: t('qs.custom.deleteTitle', { name: endpoint.displayName }),
-      description: t('qs.custom.deleteBody'),
-      confirmLabel: t('qs.custom.deleteConfirm'),
-      tone: 'danger',
-    }))) return;
-    setActiveCustomEndpointAction({ kind: 'delete', id: endpoint.id });
-    setCustomEndpointBusy(true);
-    setCustomEndpointError('');
-    try {
-      const endpoints = await invoke<CustomQuotaEndpointView[]>('delete_custom_quota_endpoint', {
-        id: endpoint.id,
-      });
-      setCustomEndpoints(endpoints);
-      if (customEditingId === endpoint.id) resetCustomEditor();
-      props.onCustomQuotaChanged();
-    } catch (error) {
-      setCustomEndpointError(String(error));
-    } finally {
-      setCustomEndpointBusy(false);
-      setActiveCustomEndpointAction(null);
-    }
-  };
-
-  const customEndpointActionBusy = (kind: Exclude<CustomEndpointAction, null>['kind'], id: string) =>
-    customEndpointBusy && activeCustomEndpointAction?.kind === kind && activeCustomEndpointAction.id === id;
-  const customEndpointSaveBusy = customEndpointBusy && activeCustomEndpointAction === null;
   const customEndpointSaveLabel = customEndpointSaveBusy
     ? customEditingId ? t('qs.custom.savingBusy') : t('qs.custom.addingBusy')
     : customEditingId ? t('qs.custom.saveRefresh') : t('qs.custom.addRefresh');
   const customEndpointSaveTitle = customEndpointSaveBusy
     ? t('qs.custom.pleaseWait', { label: customEndpointSaveLabel })
     : customEndpointSaveLabel;
-
-  const beginQuotaSnapshotAction = (trigger: HTMLButtonElement) => {
-    if (busy.settings || quotaSnapshotActionInFlightRef.current) return false;
-    quotaSnapshotActionInFlightRef.current = true;
-    quotaSnapshotFocusTargetRef.current = document.activeElement === trigger ? trigger : null;
-    return true;
-  };
-
-  const runDeleteQuotaSnapshot = async (providerId: string, scope: string, trigger: HTMLButtonElement) => {
-    if (!beginQuotaSnapshotAction(trigger)) return;
-    setActiveQuotaSnapshotAction({ kind: 'provider', providerId });
-    try {
-      await props.onDeleteQuotaProvider(providerId, scope);
-    } catch {
-      // 失败提示由上层删除流程负责，本地只需释放动作锁与恢复入口。
-    } finally {
-      quotaSnapshotActionInFlightRef.current = false;
-      if (quotaSectionMountedRef.current) {
-        setActiveQuotaSnapshotAction(null);
-        setQuotaSnapshotFocusRestoreVersion((version) => version + 1);
-      }
-    }
-  };
-
-  const runClearQuotaSnapshots = async (trigger: HTMLButtonElement) => {
-    if (!beginQuotaSnapshotAction(trigger)) return;
-    setActiveQuotaSnapshotAction({ kind: 'all' });
-    try {
-      await props.onClearQuotaSnapshots();
-    } catch {
-      // 失败提示由上层删除流程负责，本地只需释放动作锁与恢复入口。
-    } finally {
-      quotaSnapshotActionInFlightRef.current = false;
-      if (quotaSectionMountedRef.current) {
-        setActiveQuotaSnapshotAction(null);
-        setQuotaSnapshotFocusRestoreVersion((version) => version + 1);
-      }
-    }
-  };
-
-  const quotaSnapshotProviderBusy = (providerId: string) =>
-    activeQuotaSnapshotAction?.kind === 'provider' && activeQuotaSnapshotAction.providerId === providerId;
-  const quotaSnapshotBusy = activeQuotaSnapshotAction !== null;
-  const quotaSnapshotAllBusy = activeQuotaSnapshotAction?.kind === 'all';
-
-  // 复制的是完整的 statusLine 对象，不是 "command" 单行片段——片段无法直接使用，
-  // 是「照着做了却接不上」的直接原因。
-  const claudeStatuslineBlock = claudeSetup?.settingsBlock ?? '';
-  const claudeStatuslineReady = claudeStatuslineBlock.includes('--claude-statusline');
-
-  const copyClaudeStatuslineCommand = async () => {
-    if (!claudeStatuslineReady) return;
-    try {
-      await navigator.clipboard.writeText(claudeStatuslineBlock);
-      setStatuslineCopyState('copied');
-      window.setTimeout(() => setStatuslineCopyState('idle'), 1_800);
-    } catch {
-      setStatuslineCopyState('manual');
-      window.setTimeout(() => setStatuslineCopyState('idle'), 2_400);
-    }
-  };
-
-  const claudeBackup = claudeSetup?.backup ?? null;
-
-  const previewClaudeSetup = async () => {
-    if (claudeSetupAction) return;
-    setClaudeSetupAction('preview');
-    setClaudeSetupError('');
-    setClaudeSetupNotice('');
-    try {
-      setClaudePreview(await invoke<ClaudeStatuslinePreview>('preview_claude_statusline_setup'));
-    } catch (error) {
-      setClaudeSetupError(String(error));
-    } finally {
-      setClaudeSetupAction(null);
-    }
-  };
-
-  const applyClaudeSetup = async () => {
-    if (!claudePreview || claudeSetupAction) return;
-    setClaudeSetupAction('apply');
-    setClaudeSetupError('');
-    try {
-      await invoke('apply_claude_statusline_setup', { expectedVersion: claudePreview.beforeVersion });
-      setClaudeSetupNotice(t('qs.claude.written'));
-    } catch (error) {
-      setClaudeSetupError(String(error));
-    } finally {
-      setClaudePreview(null);
-      setClaudeSetupAction(null);
-      setClaudeSetupReloadKey((key) => key + 1);
-    }
-  };
-
-  const restoreClaudeSetup = async () => {
-    if (!claudeBackup || claudeSetupAction) return;
-    const force = !claudeBackup.restorableWithoutForce;
-    const confirmed = await props.onConfirm(force
-      ? {
-          title: t('qs.claude.forceRestoreTitle'),
-          description: t('qs.claude.forceRestoreBody'),
-          confirmLabel: t('qs.claude.forceRestore'),
-          tone: 'danger',
-        }
-      : {
-          title: t('qs.claude.restoreTitle'),
-          description: claudeBackup.originalExisted
-            ? t('qs.claude.restoreBodyChained')
-            : t('qs.claude.restoreBody'),
-          confirmLabel: t('qs.claude.restore'),
-        });
-    if (!confirmed) return;
-    setClaudeSetupAction('restore');
-    setClaudeSetupError('');
-    setClaudeSetupNotice('');
-    try {
-      await invoke('restore_claude_statusline_setup', { force });
-      setClaudeSetupNotice(t('qs.claude.restored'));
-    } catch (error) {
-      setClaudeSetupError(String(error));
-    } finally {
-      setClaudeSetupAction(null);
-      setClaudeSetupReloadKey((key) => key + 1);
-    }
-  };
 
   return (
     <SettingsSection id="quota" title={t('qs.title')}>
@@ -737,7 +445,7 @@ export function QuotaSection(props: QuotaSectionProps) {
           readBusy={claudeReadBusy}
           readDisabled={busy.settings}
           onRead={appSettings.quota_claude_codexbar_enabled
-            ? () => { setClaudeSetupReloadKey((key) => key + 1); runQuotaRead('claude'); }
+            ? () => { reloadClaudeSetup(); runQuotaRead('claude'); }
             : undefined}
         />
         <SettingsGroup>
@@ -839,7 +547,7 @@ export function QuotaSection(props: QuotaSectionProps) {
         <ClaudeSetupPreviewDialog
           preview={claudePreview}
           busy={claudeSetupAction === 'apply'}
-          onCancel={() => { if (claudeSetupAction !== 'apply') setClaudePreview(null); }}
+          onCancel={cancelClaudePreview}
           onConfirm={() => void applyClaudeSetup()}
         />
       )}

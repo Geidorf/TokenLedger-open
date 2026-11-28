@@ -182,9 +182,16 @@ function readQuotaPanelWithDisplay() {
  */
 function readQuotaSectionWithCopy() {
   const settingsDir = path.join(process.cwd(), 'src', 'components', 'settings');
+  const hooksDir = path.join(process.cwd(), 'src', 'hooks');
   return [
     ...['QuotaSection.tsx', 'QuotaSourceStatus.tsx', 'QuotaBalanceCard.tsx', 'QuotaExperimentalPlansCard.tsx']
       .map((name) => readSource(path.join(settingsDir, name))),
+    // 额度设置的状态已按资源拆进 hooks（ADR-ARCH-099）。这里断言的是「界面会怎样」，
+    // 而实现可能落在组件里也可能落在 hook 里，所以读整个语义集合而不是一份清单。
+    ...fs.readdirSync(hooksDir)
+      .filter((name) => /^useQuota.*\.ts$/.test(name) && !name.endsWith('.test.ts'))
+      .sort()
+      .map((name) => readSource(path.join(hooksDir, name))),
     readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')),
   ].join('\n');
 }
@@ -2765,8 +2772,9 @@ test('设置页额度同步在进行中暴露状态并禁用重复点击', () =>
 });
 
 test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重复点击', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
+  // 动作已按资源拆进 `useQuotaSnapshotActions`（ADR-ARCH-099）。断言的是「界面会怎样」与
+  // 「动作在途时会被锁住」，所以读组件 + 额度 hooks 的语义集合，而不是某一行实现。
+  const source = readQuotaSectionWithCopy();
   const hook = readSource(
     path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   assert.match(source, /const runDeleteQuotaSnapshot = async/);
@@ -4371,9 +4379,9 @@ test('报告文档头只有一个实现：两份导出都走 reportDocumentOpen'
 
 test('quota provider immediate-read actions expose progress while locking duplicate work', () => {
   const quota = readQuotaSectionWithCopy();
-  assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<'claude' \| 'antigravity' \| null>\(null\);/);
-  assert.match(quota, /const claudeReadBusy = activeQuotaRead === 'claude' && busy\.settings;/);
-  assert.match(quota, /const antigravityReadBusy = activeQuotaRead === 'antigravity' && busy\.settings;/);
+  assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<QuotaSourceReadTarget \| null>\(null\);/);
+  assert.match(quota, /busyFor: \(provider: QuotaSourceReadTarget\) => activeQuotaRead === provider && settingsBusy/);
+  assert.match(quota, /const antigravityReadBusy = quotaSourceBusyFor\('antigravity'\);/);
   assert.match(quota, /正在读取 Claude 订阅额度/);
   assert.match(quota, /正在读取 Antigravity 额度/);
   assert.match(quota, /读取中…/);
@@ -4383,7 +4391,7 @@ test('quota provider immediate-read actions expose progress while locking duplic
   assert.match(quota, /readBusy=\{antigravityReadBusy\}/);
   // Claude 那一路在读取的同时刷新接入状态（T10.83）：读完要能立刻反映出
   // 「是否已收到首个快照」，否则用户点了「立即读取」仍然只看到旧判断。
-  assert.match(quota, /setClaudeSetupReloadKey\(\(key\) => key \+ 1\); runQuotaRead\('claude'\);/u);
+  assert.match(quota, /reloadClaudeSetup\(\); runQuotaRead\('claude'\);/u);
   assert.match(quota, /\(\) => runQuotaRead\('antigravity'\)/);
 });
 
@@ -4393,7 +4401,7 @@ test('custom quota endpoint actions expose provider-specific progress while lock
   assert.match(quota, /正在启用/);
   assert.match(quota, /正在停用/);
   assert.match(quota, /正在删除本机配置/);
-  assert.match(quota, /const customEndpointSaveBusy = customEndpointBusy && activeCustomEndpointAction === null;/);
+  assert.match(quota, /saveBusy: customEndpointSaveBusy,/);
   assert.match(quota, /aria-busy=\{customEndpointSaveBusy \|\| undefined\}/);
   assert.match(quota, /aria-label=\{customEndpointSaveLabel\}/);
   assert.match(quota, /正在添加公司额度来源/);
@@ -4672,8 +4680,9 @@ test('Windows lock-screen refresh uses a fresh setter file and never reports a r
 });
 
 test('Claude status-line setup uses the current installed executable instead of assuming PATH', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
+  // 读取动作已移进 `useQuotaClaudeStatusline`（ADR-ARCH-099），界面仍在组件里，
+  // 所以读组件 + 额度 hooks 的语义集合。
+  const source = readQuotaSectionWithCopy();
   // T10.83 起改用 get_claude_quota_setup：它在可执行路径之外还带回目标设置文件、
   // 接入状态与 CLI 候选，把「照着做了却接不上」变成界面能自己说清的事。
   assert.match(source, /invoke<ClaudeQuotaSetup>\('get_claude_quota_setup'\)/);
@@ -6527,7 +6536,7 @@ test('额度来源状态卡五种状态各有文案与色调，Claude 没接上�
 });
 
 test('内置 /usage 探针在 Windows 上认得 npm 生成的 shim 并列出实际候选', () => {
-  const rust = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'claude.rs'));
+  const rust = readQuotaBackendSources();
   const quota = readQuotaSectionWithCopy();
 
   // npm 在 Windows 上只生成 claude / claude.cmd / claude.ps1，没有 .exe；
