@@ -60,6 +60,7 @@
 | 同文件里 174 行是 last-good 快照读写与校验 | 切出 `quota/persisted_envelope.rs`（207 行） | ADR-ARCH-043 |
 | 同文件里 365 行是「观测 → 信封」的归一化与空信封 | 切出 `quota/envelopes.rs`（393 行）；mod.rs 拆分到此收敛 | ADR-ARCH-044 |
 | 拆分后 3 条按路径读取 Rust 源码的前端契约测试失效 | 改读新模块（一条拼接两份源码） | ADR-ARCH-046 |
+| `scanner/tests.rs` 3,898 行塞着九个工具的用例 | 切成 `scanner/tests/` 九个分片，层级不变故 `super::super::` 无需改动 | ADR-ARCH-047 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 

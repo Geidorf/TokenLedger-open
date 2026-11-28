@@ -1412,3 +1412,28 @@ persisted_envelope 四处使用）；`stale_from_last_good` 搬进 `envelopes`�
 可以省——`npm run check` 两端都跑，是唯一不会漏的组合。
 
 **修复后**：`test:frontend` 335 通过；这批修复独立成提交，不掺进拆分批次。
+
+---
+
+## ADR-ARCH-047 扫描器测试按被测工具切分（3,898 行 → 九个分片）
+
+**背景**：`src-tauri/src/scanner/tests.rs` 3,898 行，里面是**九个工具**的用例（codex 1,581 行、
+reasonix 499、scale-gate 469、antigravity 459、deepseekgui 278、claude 255、cumulative 140、
+model-discovery 70、singleflight 74），外加共享导入与一个顶层用例。改 codex 的解析规则时，
+要在深研 gui、reasonix、antigravity 的用例之间翻页找上下文——这正是「一个业务概念应当只有一处
+可以改」的反面。
+
+**决定**：`scanner/tests.rs` → `scanner/tests/mod.rs` + 九个分片文件（名与被测工具对应）。
+`mod.rs` 只保留共享导入、九个 `mod` 声明与那个顶层用例；各分片保留自己的 `use super::*;`。
+
+**为什么 `super::super::` 不用改**：拆分没有改变层级深度——原来 `scanner::tests::scanner_codex_tests`
+是两层，现在 `scanner::tests::codex` 也是两层，所以分片里 4 处 `super::super::cindy::…` 原样可用。
+这是「按模块层级搬移」与「按文件路径搬移」的区别：**只有层级变了才需要改路径**。
+
+**踩坑**：第一版脚本用花括号计数找模块结尾，结果只认出 3 个模块——文件里字符串与格式串中的
+花括号把深度算乱了。改成「顶层模块的收尾花括号一定在第 0 列」后一次通过。这类结构性搬移，
+**用列位置判定比用括号配对更稳**（Rust 里模块体一定被缩进）。
+
+**结果**：最大的测试文件从 3,898 行降到 1,581（codex 分片），其余分片 70–499 行。
+`cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets`、`check:paths` 全绿——
+按 ADR-ARCH-046 的新规则，本批同时跑了前端契约测试。
