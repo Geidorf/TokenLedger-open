@@ -15,11 +15,9 @@ use crate::quota::{
 };
 use crate::settings::{self, AppSettings};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
-use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, OpenOptions};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
@@ -978,62 +976,17 @@ fn with_remote_clear_pending_cross_process_lock<T>(
     app: &AppContext,
     action: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
-    const LOCK_ERROR: &str = "quota_sync_pending_lock_unavailable";
-    const RELEASE_ERROR: &str = "quota_sync_pending_lock_release_failed";
-
-    fs::create_dir_all(app.app_data_dir()).map_err(|_| LOCK_ERROR.to_string())?;
-    let lock_path = app.app_data_dir().join(REMOTE_CLEAR_PENDING_LOCK_FILE);
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    drop(
-        options
-            .open(&lock_path)
-            .map_err(|_| LOCK_ERROR.to_string())?,
-    );
-
-    let metadata = fs::symlink_metadata(&lock_path).map_err(|_| LOCK_ERROR.to_string())?;
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err(LOCK_ERROR.to_string());
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        if metadata.nlink() != 1 {
-            return Err(LOCK_ERROR.to_string());
-        }
-        fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o600))
-            .map_err(|_| LOCK_ERROR.to_string())?;
-    }
-
-    let connection = Connection::open(&lock_path).map_err(|_| LOCK_ERROR.to_string())?;
-    connection
-        .busy_timeout(Duration::from_millis(
-            REMOTE_CLEAR_PENDING_LOCK_TIMEOUT_MILLIS,
-        ))
-        .map_err(|_| LOCK_ERROR.to_string())?;
-    connection
-        .execute_batch(
-            "BEGIN EXCLUSIVE; CREATE TABLE IF NOT EXISTS pending_lock (id INTEGER PRIMARY KEY);",
-        )
-        .map_err(|_| LOCK_ERROR.to_string())?;
-
-    match action() {
-        Ok(value) => {
-            connection
-                .execute_batch("COMMIT")
-                .map_err(|_| RELEASE_ERROR.to_string())?;
-            Ok(value)
-        }
-        Err(error) => {
-            let _ = connection.execute_batch("ROLLBACK");
-            Err(error)
-        }
-    }
+    crate::cross_process_lock::with_cross_process_lock(
+        app,
+        crate::cross_process_lock::CrossProcessLockSpec {
+            file_name: REMOTE_CLEAR_PENDING_LOCK_FILE,
+            table: "pending_lock",
+            timeout_millis: REMOTE_CLEAR_PENDING_LOCK_TIMEOUT_MILLIS,
+            acquire_error: "quota_sync_pending_lock_unavailable",
+            release_error: "quota_sync_pending_lock_release_failed",
+        },
+        action,
+    )
 }
 
 fn with_remote_clear_pending_store_lock<T>(
@@ -1059,53 +1012,18 @@ fn with_local_state_cross_process_lock<T>(
     app: &AppContext,
     action: impl FnOnce() -> T,
 ) -> Result<T, String> {
-    const LOCK_ERROR: &str = "quota_sync_local_state_lock_unavailable";
-    const RELEASE_ERROR: &str = "quota_sync_local_state_lock_release_failed";
-
-    fs::create_dir_all(app.app_data_dir()).map_err(|_| LOCK_ERROR.to_string())?;
-    let lock_path = app.app_data_dir().join(LOCAL_STATE_LOCK_FILE);
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    drop(
-        options
-            .open(&lock_path)
-            .map_err(|_| LOCK_ERROR.to_string())?,
-    );
-
-    let metadata = fs::symlink_metadata(&lock_path).map_err(|_| LOCK_ERROR.to_string())?;
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err(LOCK_ERROR.to_string());
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        if metadata.nlink() != 1 {
-            return Err(LOCK_ERROR.to_string());
-        }
-        fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o600))
-            .map_err(|_| LOCK_ERROR.to_string())?;
-    }
-
-    let connection = Connection::open(&lock_path).map_err(|_| LOCK_ERROR.to_string())?;
-    connection
-        .busy_timeout(Duration::from_millis(LOCAL_STATE_LOCK_TIMEOUT_MILLIS))
-        .map_err(|_| LOCK_ERROR.to_string())?;
-    connection
-        .execute_batch(
-            "BEGIN EXCLUSIVE; CREATE TABLE IF NOT EXISTS local_state_lock (id INTEGER PRIMARY KEY);",
-        )
-        .map_err(|_| LOCK_ERROR.to_string())?;
-
-    let value = action();
-    connection
-        .execute_batch("COMMIT")
-        .map_err(|_| RELEASE_ERROR.to_string())?;
-    Ok(value)
+    // 这里的动作不可失败：读改写要么完成要么 panic 之外没有半途结果，所以恒 COMMIT。
+    crate::cross_process_lock::with_cross_process_lock(
+        app,
+        crate::cross_process_lock::CrossProcessLockSpec {
+            file_name: LOCAL_STATE_LOCK_FILE,
+            table: "local_state_lock",
+            timeout_millis: LOCAL_STATE_LOCK_TIMEOUT_MILLIS,
+            acquire_error: "quota_sync_local_state_lock_unavailable",
+            release_error: "quota_sync_local_state_lock_release_failed",
+        },
+        || Ok(action()),
+    )
 }
 
 fn with_local_state_lock<T>(app: &AppContext, action: impl FnOnce() -> T) -> Result<T, String> {

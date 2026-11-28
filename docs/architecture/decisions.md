@@ -983,3 +983,44 @@ HTTP 应答长什么样」。两处各写一份，意味着两条测试可能在
 
 **为什么不检查源码里的同类写法**：业务代码里 `slice` 的起点通常来自已校验的偏移量，规则会大面积
 误报；本轮只覆盖测试定位（唯一目的就是「取一段文本再断言」）。
+
+---
+
+## ADR-ARCH-034 三把跨进程状态锁归一个实现
+
+**背景**：仓库里有三段几乎相同的加锁流程（约 60 行/段），都以 SQLite `BEGIN EXCLUSIVE` 当互斥体：
+
+| 调用点 | 锁文件 | 表名 | 超时 |
+|---|---|---|---|
+| `settings::with_settings_cross_process_lock` | `app_settings.lock.sqlite3` | `settings_lock` | 2 s |
+| `quota_sync::with_remote_clear_pending_cross_process_lock` | `quota_remote_clear_pending_v1.lock.sqlite3` | `pending_lock` | 2 s |
+| `quota_sync::with_local_state_cross_process_lock` | `quota_local_state.lock.sqlite3` | `local_state_lock` | 2 s |
+
+**为什么必须归一处**：这段流程的价值全在细节里——拒绝符号链接、拒绝 `nlink() != 1` 的硬链接、
+在 Unix 上强制 `0o600`、失败即 `ROLLBACK`。少一条检查不会报错，只会在某个平台上偶尔丢一次写入；
+三份拷贝意味着每次加固都要改三遍，迟早漏一处。
+
+**决定**：新增 `src-tauri/src/cross_process_lock.rs`：
+
+```rust
+pub(crate) struct CrossProcessLockSpec<'a> {
+    pub file_name: &'a str,
+    pub table: &'a str,
+    pub timeout_millis: u64,
+    pub acquire_error: &'a str,
+    pub release_error: &'a str,
+}
+pub(crate) fn with_cross_process_lock<T>(app, spec, action: impl FnOnce() -> Result<T, String>) -> Result<T, String>
+```
+
+三处调用各保留自己的文件名、表名、超时与**错误文案**（文案已是对外契约，逐字不变）；
+第三处的动作不可失败，用 `|| Ok(action())` 表达，语义仍是恒 `COMMIT`。
+净减约 130 行，`settings.rs` 缩减 70 → 约 20 行。
+
+**顺带发现（记入任务池）**：`settings.rs` 被 `tests/quota_parser.rs` 以 `#[path]` 单独编译进另一个
+测试 crate，所以新模块必须在那份清单里也声明一次；否则主 crate 绿、测试 crate 红。这是本仓库
+「按路径复用生产文件」的固定成本，改动被复用的文件时必须想到这里。
+
+**另一处工具链遗留**：本轮的 clippy 门禁只查 lib target（`cargo clippy -- -D warnings`）。
+一旦加上 `--all-targets`，测试代码里有 15 处既有告警（`useless_vec`-类、`unused_io_amount` 等）
+会让门禁直接红，所以测试目标的 lint 目前没有门禁。已记入任务池，留作独立批次。

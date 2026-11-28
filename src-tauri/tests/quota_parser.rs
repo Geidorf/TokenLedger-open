@@ -17,6 +17,9 @@ mod agents {
     pub(crate) use crate::gateway_yaml as yaml;
 }
 #[allow(dead_code)]
+#[path = "../src/cross_process_lock.rs"]
+mod cross_process_lock;
+#[allow(dead_code)]
 #[path = "../src/gateway/store.rs"]
 mod gateway_store;
 #[allow(dead_code)]

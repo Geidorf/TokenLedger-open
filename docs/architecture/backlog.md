@@ -47,6 +47,7 @@
 | Claude 额度信封五个构造器各抄一遍契约骨架字段 | 收进 `claude_envelope(...)` 构造器 | ADR-ARCH-031 |
 | `quota/balance` 两条测试模块的四个夹具逐字重复 | 收进 `balance/test_support.rs`（`#[cfg(test)]`） | ADR-ARCH-032 |
 | 测试定位用 `slice(indexOf(a), indexOf(b))`（锚点缺失静默放大成整文件） | 全部换成 `between`/`tailFrom`/`section`，并立为门禁判据 | ADR-ARCH-033 |
+| 三处跨进程 SQLite 状态锁各写一份 60 行加锁流程 | 归 `cross_process_lock.rs`，差异用 spec 表达 | ADR-ARCH-034 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -129,7 +130,12 @@
 **遇到时的处理**：先 `cargo test <name>` 单跑；通过即记为抖动，不要为它改业务代码。
 若要根治，需要把该用例的时间断言改成可控时钟或更大的容差——那是独立任务。
 
-## 工具链遗留（已清空：一处删除、一处已接入门禁）
+## 工具链遗留
+
+| 项 | 现状 | 下一步 |
+|---|---|---|
+| clippy 只查 lib target | `cargo clippy --all-targets -- -D warnings` 在测试目标上有 15 处既有告警（`agent_config/transaction.rs` 的 `useless_vec`、`quota/{antigravity,custom}.rs` 的 `unused_io_amount` 等） | 先修这 15 处，再把 CI 与门禁的 clippy 调用加 `--all-targets`；否则测试代码的 lint 会持续腐烂 |
+| 按路径复用生产文件 | `tests/quota_parser.rs` 用 `#[path]` 编译 `settings.rs`、`quota/mod.rs` 等；新模块必须同步登记 | 属于既有设计，不做重构；改这些文件时记得双份清单 |
 
 ### 已删除：`scripts/render-share-fixtures.mjs`（194 行）
 

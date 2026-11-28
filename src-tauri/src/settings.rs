@@ -1,10 +1,8 @@
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
 
-use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::app_paths::AppContext;
@@ -46,60 +44,18 @@ fn with_settings_cross_process_lock<T>(
     app: &AppContext,
     action: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
-    const LOCK_ERROR: &str = "Unable to acquire settings persistence lock.";
-    const RELEASE_ERROR: &str = "Unable to release settings persistence lock.";
-
-    fs::create_dir_all(app.app_data_dir()).map_err(|_| LOCK_ERROR.to_string())?;
-    let lock_path = app.app_data_dir().join(SETTINGS_LOCK_FILE);
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    drop(
-        options
-            .open(&lock_path)
-            .map_err(|_| LOCK_ERROR.to_string())?,
-    );
-
-    let metadata = fs::symlink_metadata(&lock_path).map_err(|_| LOCK_ERROR.to_string())?;
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err(LOCK_ERROR.to_string());
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        if metadata.nlink() != 1 {
-            return Err(LOCK_ERROR.to_string());
-        }
-        fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o600))
-            .map_err(|_| LOCK_ERROR.to_string())?;
-    }
-
-    let connection = Connection::open(&lock_path).map_err(|_| LOCK_ERROR.to_string())?;
-    connection
-        .busy_timeout(Duration::from_millis(SETTINGS_LOCK_TIMEOUT_MILLIS))
-        .map_err(|_| LOCK_ERROR.to_string())?;
-    connection
-        .execute_batch(
-            "BEGIN EXCLUSIVE; CREATE TABLE IF NOT EXISTS settings_lock (id INTEGER PRIMARY KEY);",
-        )
-        .map_err(|_| LOCK_ERROR.to_string())?;
-
-    match action() {
-        Ok(value) => {
-            connection
-                .execute_batch("COMMIT")
-                .map_err(|_| RELEASE_ERROR.to_string())?;
-            Ok(value)
-        }
-        Err(error) => {
-            let _ = connection.execute_batch("ROLLBACK");
-            Err(error)
-        }
-    }
+    // 加锁流程与另外两把状态锁共用 `cross_process_lock`：加固只有一份。
+    crate::cross_process_lock::with_cross_process_lock(
+        app,
+        crate::cross_process_lock::CrossProcessLockSpec {
+            file_name: SETTINGS_LOCK_FILE,
+            table: "settings_lock",
+            timeout_millis: SETTINGS_LOCK_TIMEOUT_MILLIS,
+            acquire_error: "Unable to acquire settings persistence lock.",
+            release_error: "Unable to release settings persistence lock.",
+        },
+        action,
+    )
 }
 
 fn with_settings_write_lock<T>(
