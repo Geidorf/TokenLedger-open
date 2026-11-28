@@ -2373,3 +2373,35 @@ clippy `--all-targets` 全绿。
 **结果**：`LedgerDashboardV2Ui.kt` 390 → 317 行（转发层 72 行删除）；三份密钥实现合成一份。
 离线 Kotlin 编译（main 167 + test 93）、JVM 单测 86 类、`testDebugUnitTest`、`lintDebug`、
 `compileDebugAndroidTestKotlin` 全绿。
+
+---
+
+## ADR-ARCH-077 `LedgerUiLogic.kt` 二拆：额度卡文案、趋势与 scrub、图表几何各自成文件
+
+**背景**：ADR-ARCH-075 之后 `LedgerUiLogic.kt` 仍有 711 行，装着三类互不相干的东西：额度卡的
+文案与状态（谁先显示是 `LedgerQuotaLogic.kt` 的事）、趋势与 scrub 的判定、图表命中几何。
+
+**决定**：再切成三块，`LedgerUiLogic.kt` 只留「应用外观枚举 + 布局适配」（90 行）：
+
+| 文件 | 行数 | 职责 |
+|---|---|---|
+| `LedgerQuotaCardLogic.kt` | 209 | 一张额度卡上写什么：状态、标题、窗口行、时间戳、引导文案、金额 |
+| `LedgerTrendLogic.kt` | 288 | 口径文案、表格行、缺失态说明、scrub 读数 |
+| `LedgerChartGeometry.kt` | 160 | 热力格命中、环形扇区命中、tooltip 贴边、桶切分（纯几何） |
+| `LedgerUiLogic.kt` | 90 | `LedgerAppearance` / `TokenDisplayMode` 与布局适配 |
+
+**踩坑（又是「测试绑定实现细节」，但这次抓到两处更隐蔽的）**：
+
+1. `RetiredWordingGuardTest` 的豁免表按**文件**写（`"LedgerUiLogic.kt" to setOf("次请求")`），
+   文案一搬家豁免就失效。改成**按词条**豁免——豁免的理由是语义（额度单位「次请求」本来就是
+   请求次数），与它住在哪个文件无关。
+2. `LedgerM2RemediationChallengeTest` 用**反射**读 `LedgerUiLogicKt` 的私有正则常量（18 处）。
+   搬家后 facade 类名变了，18 条断言一起红。改成把四个正则声明为 `internal` 并直接引用——
+   反射取私有常量本身就是「测试依赖文件布局」的最强形式，一次搬家就碎。
+
+**顺带**：前端契约测试的 `readAndroidLogicSources()` 也从固定清单改成读 `Ledger*.kt` 全集，
+下次再拆不会假失败。
+
+**结果**：`Ledger*.kt` 现在是 9 个文件、最大 403 行（`LedgerFormatting.kt`），职责一目了然。
+离线 Kotlin 编译（main 170 + test 93）、JVM 单测 86 类、`testDebugUnitTest`、`lintDebug`、
+`test:frontend` 335 全绿。

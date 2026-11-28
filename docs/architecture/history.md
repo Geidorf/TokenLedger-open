@@ -87,3 +87,4 @@
 | 三套告警的测试替身逐字重复；文档缺「当前状态」总览 | `quota::alerts::test_support` 提供 `RecordingNotifier`/`FailingNotifier`；README 补当前状态与五条不变量 | ADR-ARCH-074 |
 | `LedgerUiLogic.kt` 1,636 行、92 个顶层函数混住六类关注点 | 切成 `Ledger{Formatting,QuotaLogic,ChartCurves,UiLogic}.kt`；顺带纠正「本机无 Android 工具链」的过时结论 | ADR-ARCH-075 |
 | Android：40 参数转发层重复实现整个屏幕入口；三份密钥创建（其中一份未加锁） | 删转发层让调用方直接引用实现；`KeystoreAesGcm.getOrCreate(alias)` 统一并补锁 | ADR-ARCH-076 |
+| `LedgerUiLogic.kt` 仍混着额度卡文案、趋势/scrub、图表几何 | 再切成 `Ledger{QuotaCardLogic,TrendLogic,ChartGeometry}.kt`；测试去掉反射与按文件豁免 | ADR-ARCH-077 |

@@ -39,9 +39,11 @@ class RetiredWordingGuardTest {
      * 暂不归本任务改的命中（文件相对 `com/jeidorf/tokenledger/mobile/`，值为命中的词）。
      * 不校验「条目已失效」：并行任务先合入改掉后，这里只是多了一条无害的豁免，由 root 顺手删。
      */
-    private val tolerated = mapOf(
+    // 按词条而不是按文件豁免：豁免的理由是语义（下面这条是额度单位），与它住在哪个文件无关。
+    // 之前按文件豁免，一次纯搬家（LedgerUiLogic.kt 拆分）就会让它变成假失败。
+    private val tolerated = setOf(
         // QuotaUnit.Requests：供应商按请求计的额度单位，本来就是请求次数，不是账本记录数。
-        "LedgerUiLogic.kt" to setOf("次请求")
+        "次请求"
     )
 
     private data class Hit(val file: String, val text: String, val term: String, val rule: Int)
@@ -111,7 +113,7 @@ class RetiredWordingGuardTest {
         val found = mainKotlinSources().flatMap { (file, source) -> hits(file, KotlinStringLiterals.of(source)) } +
             stringResources().flatMap { (file, texts) -> hits(file, texts) }
         val offending = found
-            .filterNot { hit -> tolerated[hit.file]?.contains(hit.term) == true }
+            .filterNot { hit -> tolerated.contains(hit.term) }
             .map { "${it.file}：「${it.text}」→ 改用 ${rules[it.rule].use}" }
         assertEquals(emptyList<String>(), offending)
     }

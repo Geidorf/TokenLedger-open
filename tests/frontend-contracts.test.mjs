@@ -1264,7 +1264,7 @@ test('Android trend scrub never invents a cost and never reads another series', 
 
   // 费用未知必须是 null。写 0.0 会让提示卡显示「费用: ¥0.00」这个从未观测到的数字。
   assert.match(logic, /internal data class ScrubReadout\([\s\S]{0,400}?val cost: Double\?,/);
-  const scrubReadout = between(logic, 'internal fun scrubReadout(', 'private val SCRUB_HOUR_REGEX');
+  const scrubReadout = between(logic, 'internal fun scrubReadout(', 'internal val SCRUB_HOUR_REGEX');
   assert.match(scrubReadout, /if \(comparison != null\) return scrubReadoutForIndex\(comparison, index\)/);
   assert.match(scrubReadout, /cost = null,/);
   // comparison 存在时不得再落到 fallback：诚实空态下槽位数取两条序列的较大值，
@@ -6042,7 +6042,11 @@ const ANDROID_MOBILE_DIR = path.join(process.cwd(), 'apps', 'android', 'app', 's
  * 不关心它住在哪个文件——所以这里把四份拼起来读，避免下次再拆时假失败。
  */
 function readAndroidLogicSources() {
-  return ['LedgerFormatting.kt', 'LedgerQuotaLogic.kt', 'LedgerChartCurves.kt', 'LedgerUiLogic.kt']
+  // 读 `Ledger*.kt` 全集而不是一份固定清单：这些文件会继续按语义拆分
+  // （ADR-ARCH-075/077），清单写死一次就多一次假失败。
+  return fs.readdirSync(ANDROID_MOBILE_DIR)
+    .filter((name) => /^Ledger.*\.kt$/.test(name))
+    .sort()
     .map((name) => readSource(path.join(ANDROID_MOBILE_DIR, name)))
     .join('\n');
 }
