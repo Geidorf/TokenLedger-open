@@ -18,7 +18,7 @@ import {
   type BehaviorSessionRef,
 } from '../hooks/useBehaviorAnalysisSession';
 import { EChart } from './EChart';
-import { heldRangeNoticeCopy } from './DashboardTab';
+import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { sameCustomRange } from '../utils/frontendContracts';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
 import { useHideProjectNames } from '../hooks/useHideProjectNames';

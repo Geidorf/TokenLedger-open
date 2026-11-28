@@ -29,6 +29,7 @@ import { formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { deriveInsightTimeContext } from '../utils/insightRules';
 import { classifyCloudFailure, customRangeSpanDays, sameCustomRange, type CloudFailureKind } from '../utils/frontendContracts';
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
+import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { useTheme } from '../hooks/useTheme';
 import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, useDashboardDisplayPreferences } from '../hooks/useDashboardDisplayPreferences';
 import { DASHBOARD_CARDS, DASHBOARD_CARD_IDS, type DashboardCardId } from '../utils/dashboardLayout';
@@ -290,10 +291,6 @@ export function rangeControlLabel(range: RangeKey, customRange: CustomDateRange 
   return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : '自定义';
 }
 
-/** 保留旧画面时页头标题下的那一行（T10.181 R-46，GLB-01）：正在加载哪一段，下方仍是哪一段。 */
-export function heldRangeNoticeCopy(loadingLabel: string, shownLabel: string): string {
-  return `正在加载「${loadingLabel}」，下方暂为「${shownLabel}」的数据`;
-}
 
 function QuotaRecoveryCue({
   busy,

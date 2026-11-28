@@ -57,3 +57,31 @@ export function weekBounds(date: string): { start: string; end: string } | null 
     end: civilDayFromValue(value + (6 - offset) * DAY_MS),
   };
 }
+
+/**
+ * 把 ISO 时间戳换算成给定时区下的公历日期（`YYYY-MM-DD`）。
+ *
+ * 与上面那些「按 UTC 日切」的函数的区别：这里要的是**某个时区里的自然日**，
+ * 所以必须走 `Intl.DateTimeFormat` 的 `timeZone`。用途是判断两个时间戳是否落在
+ * 同一自然日——例如「entity 与全局两次抓取相隔不到 5 分钟，但恰好跨过了查询时区
+ * 的午夜边界」，此时两者的日聚合口径已经不同。
+ *
+ * 解析失败、时区名非法或 `Intl` 抛错一律返回 `null`，由调用方决定怎么处理；
+ * 不猜、不回退到本地时区。
+ */
+export function civilDateInZone(iso: string, timezone: string): string | null {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(ms);
+    const part = (type: string) => parts.find((item) => item.type === type)?.value;
+    const year = part('year');
+    const month = part('month');
+    const day = part('day');
+    return year && month && day ? `${year}-${month}-${day}` : null;
+  } catch {
+    return null;
+  }
+}

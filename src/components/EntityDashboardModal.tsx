@@ -13,6 +13,7 @@ import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { getLang, t, useLang } from '../i18n';
+import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparability';
 
 interface EntitySelection {
   kind: 'tool' | 'model';
@@ -135,87 +136,6 @@ function CompositionList({ title, icon: Icon, items, metric, onSelect, labelFor 
 function formatDateTime(value?: string | null) {
   if (!value) return '—';
   return formatLocalDateTime(value, getLang(), 'minute', value);
-}
-
-function sameStringSet(a: string[] = [], b: string[] = []): boolean {
-  if (a.length !== b.length) return false;
-  const left = [...a].sort();
-  const right = [...b].sort();
-  return left.every((value, index) => value === right[index]);
-}
-
-/**
- * Q10：占比的分母必须来自与实体查询逐字段相同的 canonical 查询，否则两个
- * 不同口径的总数拼出的百分比只会误导用户。复核修复 P2-2：改成双向逐字段相等
- * （range、自定义起止、时区、machines/tools/models/search 全部一致），而不是
- * 只检查“实体一侧没有被额外收窄”——原判定是单向的，如果将来全局统计反而被
- * 收窄，分子分母会变得同样不可比，但旧代码不会拦下来。任意一侧缺失或任一
- * 字段不同，调用方一律隐藏整项，绝不回退成 0 或用“不可得”掩饰“其实不可
- * 比较”的事实。
- */
-function sameCostQueryScope(
-  entityQuery: StatsQueryContext | null | undefined,
-  globalQuery: StatsQueryContext | null | undefined,
-): boolean {
-  if (!entityQuery || !globalQuery) return false;
-  if (entityQuery.range !== globalQuery.range) return false;
-  if (entityQuery.range === 'custom' && (entityQuery.start !== globalQuery.start || entityQuery.end !== globalQuery.end)) return false;
-  if (entityQuery.timezone !== globalQuery.timezone) return false;
-  if (!sameStringSet(entityQuery.machines, globalQuery.machines)) return false;
-  if (!sameStringSet(entityQuery.tools, globalQuery.tools)) return false;
-  if (!sameStringSet(entityQuery.models, globalQuery.models)) return false;
-  if ((entityQuery.search?.trim() || '') !== (globalQuery.search?.trim() || '')) return false;
-  return true;
-}
-
-const GENERATED_AT_FRESHNESS_MS = 5 * 60 * 1000;
-
-/**
- * 复核修复 R2-2：把 ISO 时间戳换算成给定时区下的公历日期（YYYY-MM-DD）。
- * 目的是发现"entity 和全局两次抓取相隔没多久，但恰好跨过了 today 范围的
- * 午夜边界"这类场景——单看时间差可能小于阈值，但两侧其实已经落在不同自然
- * 日，分子分母依然不可比。
- */
-function civilDateInZone(iso: string, timezone: string): string | null {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return null;
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
-    }).formatToParts(ms);
-    const part = (type: string) => parts.find((item) => item.type === type)?.value;
-    const year = part('year');
-    const month = part('month');
-    const day = part('day');
-    return year && month && day ? `${year}-${month}-${day}` : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 复核修复 R2-2：`globalCostContext.stale` 在生产环境恒为 `false`——Rust 只写
- * `false`（`mod.rs:5021`），缓存命中原样返回旧快照里同样是 `false` 的值
- * （`cache.rs`，5 分钟 TTL），云端迁移里的 `'stale', true` 是刷新函数的返回
- * 值、不是统计 meta；因此单靠 `!stale` 从未真正拦下过缓存快照。真正能判断
- * 新鲜度的是 `generatedAt`：entity 看板与全局统计各自独立抓取，只要一侧
- * 缺失、两者相差超过阈值，或在查询时区下已经不是同一个自然日，就说明分子
- * 分母可能来自不同快照——宁可隐藏也不拼一个看似精确、实则可能对不上的
- * 百分比。阈值取 5 分钟，对齐后端统计缓存的 TTL（`cache.rs`）。
- */
-function sameFreshnessWindow(
-  entityGeneratedAt: string | null | undefined,
-  globalGeneratedAt: string | null | undefined,
-  timezone: string | undefined,
-): boolean {
-  if (!entityGeneratedAt || !globalGeneratedAt || !timezone) return false;
-  const entityMs = Date.parse(entityGeneratedAt);
-  const globalMs = Date.parse(globalGeneratedAt);
-  if (!Number.isFinite(entityMs) || !Number.isFinite(globalMs)) return false;
-  if (Math.abs(entityMs - globalMs) > GENERATED_AT_FRESHNESS_MS) return false;
-  const entityDay = civilDateInZone(entityGeneratedAt, timezone);
-  const globalDay = civilDateInZone(globalGeneratedAt, timezone);
-  return entityDay !== null && entityDay === globalDay;
 }
 
 export function EntityDashboardModal({
