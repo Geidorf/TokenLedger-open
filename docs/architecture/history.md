@@ -103,3 +103,6 @@
 | `Models.kt` 1,195 行混着契约与 JSON 编解码器 | 契约 424 行独立成 `StatsContracts.kt`；JSON 基元因同包同名私有扩展冲突留下（§1b） | ADR-ARCH-090 |
 | `usage_dimensions_publish/mod.rs` 2,501 行里 1,102 行是内联测试 | 测试外迁 `tests.rs`，mod.rs → 1,399 行 | ADR-ARCH-091 |
 | 前端失败上报三种可见性（toast / console / 静默吞掉） | `utils/reportError.ts` 统一错误文本与开发诊断；两处会误导状态的静默 catch 改为记录 | ADR-ARCH-092 |
+| `settings.rs` 1,909 行（测试 932）、`gateway/routing.rs` 1,943 行（测试 749）测试内联 | 测试外迁同级文件 + `#[path]`，两文件降到 979 / 1,196 | ADR-ARCH-093 |
+| `quota_sync/mod.rs` 2,825 行混着五件事 | 先切 `projection.rs`(409) 与 `persistence.rs`(225)，mod.rs → 2,246 | ADR-ARCH-094 |
+| 「可见才轮询」手写多份，形状其实只有 3 处相同 | `hooks/useVisiblePoll` 收掉 3 处；16 处差异逐条写清为何不合 | ADR-ARCH-095 |
