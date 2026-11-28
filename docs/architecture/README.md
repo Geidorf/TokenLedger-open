@@ -38,6 +38,26 @@
 平时不逐批打扰；每个批次的结论与证据写在本目录的 `decisions.md` 与 `backlog.md`，
 以及对应 commit message 里。
 
+## 当前状态（第 74 批后）
+
+| 指标 | 值 |
+|---|---|
+| 结构决策 | 74 条 ADR（`decisions.md`，带主题索引） |
+| 机器判据 | 10 条（`scripts/check-architecture.mjs`），判据自测 68 条 |
+| 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
+| 全量门禁 | `npm run check` 通过（Supabase SQL 与 Android 门禁需外部条件，见 `backlog.md`） |
+| 最大的 Rust 文件 | `commands/mod.rs` 17,761 行（唯一剩余巨型文件，等两条在途分支合入） |
+| 其次 | `quota_sync/{tests,mod}.rs` 3,288 / 2,825；`usage_dimensions_publish/mod.rs` 2,501；`quota/claude.rs` 2,208 |
+| 前端最大源文件 | `i18n/{zh,en}.ts` 3,157 / 3,105（词表，不拆）；`devMockTauri.ts` 2,713；`types.ts` 1,438 |
+
+**已经稳定的不变量**（改动时不要破坏）：
+
+1. 统计口径：有效 Token = 输入 + 输出，缓存读写单列（`docs/PROJECT.md` 与 scanner 为准）。
+2. 跨端契约：`StatsData` / `quota-provider-v1` 的字段在 React、Rust、Supabase、Kotlin 同步演进。
+3. 依赖方向：`utils` 不含 React；生产代码不引用 `prototypes/`；模块无环（判据 1–5 守）。
+4. 状态与配置：新状态文件与新环境变量必须同时登记进两份权威清单，否则门禁失败。
+5. 测试卫生：判据必须有配套测试（缺测试要在 `scripts.md` 逐条说明原因）。
+
 ## 目录
 
 | 文件 | 内容 |

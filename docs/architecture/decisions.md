@@ -2278,3 +2278,26 @@ clippy `--all-targets` 全绿。
 
 **结果**：`cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets` 全绿。
 逐字重复从 16 组降到 13 组（其余 3 组已判定为「不该合」或「被阻塞」）。
+
+---
+
+## ADR-ARCH-074 三套告警的测试替身收成一份，并给文档补「当前状态」一页
+
+**背景**：逐字重复扫描（ADR-ARCH-073）剩下的最后一组是**测试替身**：预算、周期报告、额度三套
+告警的测试各自写了一份「记录通知」的 `AlertNotifier` 实现，逐字相同；周期报告还多一份
+`FailingNotifier`。
+
+**决定**：
+
+1. `quota::alerts::test_support`（`#[cfg(test)]`）提供 `RecordingNotifier`（带 `notified()` 快照）
+   与 `FailingNotifier`；三处测试改为引用它。通知器的语义只有一条——「拿到标题与正文」——
+   所以替身也只该有一份：改断言方式时三处一起跟上，而不是各自演化。
+2. `docs/architecture/README.md` 新增「当前状态」一页：74 条 ADR、10 条判据、68 条判据自测、
+   三份权威清单、最大文件排行、以及**五条已经稳定的不变量**（统计口径、跨端契约、依赖方向、
+   状态与配置登记、判据测试覆盖）。新接手的 agent 读这一页就能知道「哪些东西不能碰」。
+
+**顺带的验证补跑**：`npm run check` 的其余步骤（版本一致、release security 68 条、run health
+22 条、品牌图标、原生窗口契约 31 条、SQL 容器选择 3 条）逐一补跑，全绿。
+
+**结果**：逐字重复从 16 组降到 12 组，剩下的都是「已判定不该合」或「被在途分支阻塞」。
+`cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets` 全绿。

@@ -41,6 +41,46 @@ pub(crate) trait AlertNotifier: Send + Sync {
 
 pub(crate) struct TauriNotifier(pub tauri::AppHandle);
 
+/// 测试替身：告警通知的两种固定行为。
+///
+/// 三套告警（预算、周期报告、额度）的测试各自写了一份「记录通知」的实现，逐字相同。
+/// 通知器的语义只有一条——「拿到标题与正文」——所以替身也只该有一份：改断言方式时
+/// 三处测试一起跟上，而不是各自演化。
+#[cfg(test)]
+pub(crate) mod test_support {
+    use super::AlertNotifier;
+    use std::sync::Mutex;
+
+    /// 记录每次通知的标题与正文；`notified()` 取一份快照用于断言。
+    #[derive(Default)]
+    pub(crate) struct RecordingNotifier(Mutex<Vec<(String, String)>>);
+
+    impl RecordingNotifier {
+        pub(crate) fn notified(&self) -> Vec<(String, String)> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    impl AlertNotifier for RecordingNotifier {
+        fn notify(&self, title: &str, body: &str) -> Result<(), String> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((title.to_string(), body.to_string()));
+            Ok(())
+        }
+    }
+
+    /// 永远失败的通知器：用来验证「发送失败不会推进去重状态」。
+    pub(crate) struct FailingNotifier;
+
+    impl AlertNotifier for FailingNotifier {
+        fn notify(&self, _title: &str, _body: &str) -> Result<(), String> {
+            Err("notification failed".to_string())
+        }
+    }
+}
+
 impl AlertNotifier for TauriNotifier {
     fn notify(&self, title: &str, body: &str) -> Result<(), String> {
         use tauri_plugin_notification::NotificationExt;
@@ -481,23 +521,9 @@ mod tests {
     use super::super::{QuotaCapability, QuotaMode, QuotaScope, QuotaSource};
     use super::*;
     use chrono::SecondsFormat;
-    use std::sync::Mutex as StdMutex;
 
     fn rfc3339(value: DateTime<Utc>) -> String {
         value.to_rfc3339_opts(SecondsFormat::Secs, true)
-    }
-
-    #[derive(Default)]
-    struct RecordingNotifier(StdMutex<Vec<(String, String)>>);
-
-    impl AlertNotifier for RecordingNotifier {
-        fn notify(&self, title: &str, body: &str) -> Result<(), String> {
-            self.0
-                .lock()
-                .unwrap()
-                .push((title.to_string(), body.to_string()));
-            Ok(())
-        }
     }
 
     fn now() -> DateTime<Utc> {
@@ -820,7 +846,7 @@ mod tests {
         }
         let dir = Cleanup(root);
         let dir = &dir.0;
-        let notifier = RecordingNotifier::default();
+        let notifier = super::test_support::RecordingNotifier::default();
         let providers = vec![provider(CODEX, vec![window(CODEX, "primary", 90.0)])];
 
         // Disabled: nothing is read, written or sent.
@@ -830,14 +856,14 @@ mod tests {
         let bytes = serde_json::to_vec(&enabled(&[20])).unwrap();
         super::super::write_private_app_data_file(dir, SETTINGS_FILE, &bytes).unwrap();
         assert_eq!(run_alerts(dir, &providers, now(), &notifier).len(), 1);
-        assert_eq!(notifier.0.lock().unwrap().len(), 1);
+        assert_eq!(notifier.notified().len(), 1);
 
         // A new process instance reads the persisted dedup state.
         let t1 = now() + Duration::hours(1);
         let mut refreshed = providers.clone();
         refreshed[0].windows[0].observed_at = rfc3339(t1);
         assert!(run_alerts(dir, &refreshed, t1, &notifier).is_empty());
-        assert_eq!(notifier.0.lock().unwrap().len(), 1);
+        assert_eq!(notifier.notified().len(), 1);
         let state = std::fs::read_to_string(dir.join(STATE_FILE)).unwrap();
         assert!(!state.contains("someone"));
     }

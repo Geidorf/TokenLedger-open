@@ -668,7 +668,6 @@ pub(crate) fn tray_summary(statuses: &[BudgetStatus]) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::sync::Mutex as StdMutex;
 
     fn rule(id: &str, period: BudgetPeriod, metric: BudgetMetric, limit: f64) -> BudgetRule {
         BudgetRule {
@@ -1182,18 +1181,6 @@ mod tests {
         assert_eq!(choices_from(None), BudgetChoices::default());
     }
 
-    struct Recorder(StdMutex<Vec<(String, String)>>);
-
-    impl AlertNotifier for Recorder {
-        fn notify(&self, title: &str, body: &str) -> Result<(), String> {
-            self.0
-                .lock()
-                .unwrap()
-                .push((title.to_string(), body.to_string()));
-            Ok(())
-        }
-    }
-
     #[test]
     fn run_alerts_persists_dedup_state_across_calls() {
         let dir =
@@ -1209,14 +1196,14 @@ mod tests {
         save_settings(&dir, &settings).unwrap();
         assert_eq!(load_settings(&dir), settings);
         let statuses = statuses_for(&[budget], &[10.5], "2026-10-24");
-        let recorder = Recorder(StdMutex::new(Vec::new()));
+        let recorder = crate::quota::alerts::test_support::RecordingNotifier::default();
         let now = at("2026-10-24T08:00:00Z");
         assert_eq!(
             run_alerts(&dir, &settings, &statuses, now, &recorder).len(),
             1
         );
         assert!(run_alerts(&dir, &settings, &statuses, now, &recorder).is_empty());
-        assert_eq!(recorder.0.lock().unwrap().len(), 1);
+        assert_eq!(recorder.notified().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
