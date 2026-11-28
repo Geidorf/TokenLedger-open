@@ -1772,3 +1772,29 @@ PostgREST 错误体、身份、以及两份本机状态文件的结构。
 
 **`quota_sync/` 现在的形状**：`mod.rs`（2,825，同步编排与 RPC 调用）、`model.rs`（232，契约类型）、
 `local_state.rs`（424，本机状态与锁）、`rpc.rs`（207，传输机制）、`tests.rs`（3,316）。
+
+---
+
+## ADR-ARCH-061 `gateway` 拆分：测试外迁 + 契约类型独立（2,596 → 1,103）
+
+**背景**：`gateway/mod.rs` 2,596 行，其中 1,359 行是内联测试（52%），另有 133 行是「界面看到的
+数据形状」（`GatewayStatus`、`RoutingFeed*`、`ProviderView`、写操作入参）。
+
+**决定**（两刀，一个批次）：
+
+1. **测试** → `gateway/tests.rs`（1,364 行）：覆盖启动/停止监听、供应商密钥、路由与冷却、
+   请求日志与采样、代理转发时的头与体积处理。依据 ADR-ARCH-051 的判据（测试过半即外迁）。
+2. **契约类型** → `gateway/model.rs`（148 行）：字段一律 `camelCase`，与 `src/types.ts` 及设置页
+   展示逻辑联动。理由与 `quota_sync/model.rs` 相同——想问「界面上那片数据从哪来」，打开一份就够。
+
+**刻意没做的事**：把 40 多个 `gateway_*` 命令搬进子模块。它们由
+`tauri::generate_handler![gateway::gateway_status, …]` 按 `gateway::<command>` 引用，
+`#[tauri::command]` 生成的 `__cmd__<name>` 宏必须与该命令同处一个模块才能被宏展开找到
+（ADR-ARCH-041 的同一个约束）。**命令留在模块根是机制要求，不是偷懒。**
+
+**结果**：`gateway/mod.rs` 2,596 → **1,103 行**（现在只含模块声明与再导出、`Gateway` 核心实现、
+窗口/事件辅助、命令封装）。`cargo test` 1724 + 5 + 240、`test:frontend` 335、
+clippy `--all-targets` 全绿。
+
+**现在全仓超过 3,000 行的 Rust 文件只剩一个**：`commands/mod.rs`（17,761 行），它被两条在途
+分支占用，是唯一还没动的大文件。
