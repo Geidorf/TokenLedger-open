@@ -55,9 +55,50 @@
 
 删除会减少约 1.1k 行源码与一个图表 chunk，但可能丢掉设计溯源。需要产品确认。
 
+### (C) Rust 侧的 198 条日志目前没有接收者
+
+**证据**：`src-tauri/src` 里有 198 处 `log::debug!/info!/warn!/error!`，但整个 crate
+**没有安装任何 logger backend**：`Cargo.toml` 只有 `log = "0.4"`，`Cargo.lock` 里没有
+`env_logger` / `simple_logger` / `tauri-plugin-log` / `fern`，源码里也没有
+`set_logger` / `set_max_level`。没有 backend 时 `log` 宏是空操作，于是后台扫描失败、
+配额同步失败、云同步失败、macOS 壁纸失败这类诊断在真实运行里**一条都不落盘**。
+
+生产路径上还能看到的只有 4 处 `eprintln!`（`report_fatal` 的启动失败、云端 HTTP 重试、
+会话闸门自愈失败、内容采样通知失败）——而 Windows 的 GUI 构建没有控制台，stderr 也看不到。
+
+**为什么没直接修**：加 backend 不是纯技术选择，牵涉三件需要拍板的事：
+
+1. **落盘位置与保留期**：Tauri 应用数据目录下的 `logs/`？按天滚动还是按大小？
+   托盘与后台任务每天会产生多少行？
+2. **隐私边界**：本仓库对隐私的处理很严格（`redact.rs` 遮蔽密钥、项目名默认不上传、
+   日志里不得出现路径/账号/金额）。日志文件一旦落盘，`log::warn!` 里现存的
+   `{error}` 是否可能带上路径或密钥必须逐条复核，不能靠约定。
+3. **默认级别与用户可见性**：默认 `info` 还是 `warn`？用户能否在设置页看到「打开日志目录」？
+
+**可选方案**（按复杂度从低到高）：
+
+| 方案 | 说明 | 代价 |
+|---|---|---|
+| 只装 `tauri-plugin-log`，默认 `warn`，滚写到应用数据目录 | 改动最小，立刻让现有 198 条生效 | 需要逐条复核 `{error}` 是否可能泄露路径/密钥 |
+| 开发期 `env_logger` + 发布期文件 | 开发体验好 | 两套配置，容易「只在开发机有日志」 |
+| 换成 `tracing` + subscriber | 结构化字段、可分层过滤 | 一次性改写 198 处调用 |
+
+**建议**：先做第一种，并把「日志内容不得含路径/账号/金额」写入 `redact.rs` 的模块文档，
+再加一条只扫描 `log::` 调用参数里是否出现 `path`/`key`/`token` 变量的粗筛测试。
+
+### (D) 前端 9 处 `console.*` 是唯一的诊断出口，且中英文混用
+
+**证据**：`src/App.tsx`、`AppHeader.tsx`、`useStats.ts`、`useBehaviorAnalysis.ts`、
+`useTheme.ts`、`shareCardRenderer.ts` 共 9 处 `console.error/warn`，消息有中文也有英文
+（`'统计刷新监听注册失败:'` 与 `'Failed to copy share card to clipboard:'` 并存）。
+它们只在 WebView 控制台可见，用户与支持人员都拿不到。
+
+**为什么没动**：与 (C) 是同一个问题的一半——先决定「产品要不要有可导出的诊断」，再决定
+前端是把 `console` 换成统一上报函数，还是继续只给开发看。现在改成统一函数只是换了个名字。
+
 ## P3 · 规模问题
 
-### (1) `src-tauri/src/commands/mod.rs 单文件巨型模块
+### (1) `src-tauri/src/commands/mod.rs` 单文件巨型模块
 
 **证据**：17,761 行；49 个 `#[tauri::command]`；29 个内联 `#[cfg(test)] mod`。
 同目录已经有按域拆出的模块（`anomaly_rows.rs`、`magpie_import.rs`、`price_feed.rs`……），
@@ -122,7 +163,7 @@
 
 ## 待平台验收窗口（本机无 Android 工具链，只记录不实施）
 
-### (A) `LedgerUiLogic.kt` 是 92 个顶层函数的杂货筐
+### (E) `LedgerUiLogic.kt` 是 92 个顶层函数的杂货筐
 
 **证据**：`apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerUiLogic.kt`
 1,636 行、92 个顶层 `fun`：金额/百分比/Token 格式化、无障碍描述、粒度与类别标签、
@@ -144,7 +185,7 @@
 另外 `gemini-c4/settings-gateway-align` 正在改 Android UI（导航与路由），同目录改动会冲突。
 **接手机器条件**：具备 Android SDK 与模拟器，且上述分支已合入。
 
-### (B) 样式有三种并存写法
+### (F) 样式有三种并存写法
 
 **证据**：自定义类名（`src/styles/*.css` 与 `index.css`）、Tailwind 原子类
 （组件里 100+ 处 `className="… flex … gap- …"`）、以及 56 处内联 `style={{…}}`。
