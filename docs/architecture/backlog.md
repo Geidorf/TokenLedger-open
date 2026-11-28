@@ -37,6 +37,7 @@
 | 行为页与项目面板各写一份近似费用写法 | 共用 `utils/format.ts::formatApproxCost` | ADR-ARCH-021 |
 | 预算读数文案住在设置页表单组件里，被概览与周报跨组件 import | 迁到 `src/utils/budgetDisplay.ts` | ADR-ARCH-022 |
 | 弹层定位算法两份（帮助气泡与顶栏弹层，算法相同、对齐不同） | 共用 `placeAnchoredPopover`，对齐作为参数 | ADR-ARCH-023 |
+| 升版脚本的 14 条测试没接进任何门禁，其中一条依赖 npm 启动速度而超时 | 拆成「入口带显式标记」+「脚本自检」两条断言，接入 run-checks 与 CI | ADR-ARCH-024 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
@@ -100,7 +101,7 @@
 **为什么没动**：与 (C) 是同一个问题的一半——先决定「产品要不要有可导出的诊断」，再决定
 前端是把 `console` 换成统一上报函数，还是继续只给开发看。现在改成统一函数只是换了个名字。
 
-## 工具链遗留（本批清理一处，登记一处）
+## 工具链遗留（已清空：一处删除、一处已接入门禁）
 
 ### 已删除：`scripts/render-share-fixtures.mjs`（194 行）
 
@@ -113,20 +114,17 @@
 **若要恢复**：需要先决定海报模板是否需要离线渲染（以及谁维护 `@napi-rs/canvas` 这个原生依赖），
 再把脚本作为正式工具接入门禁或文档，而不是把一份跑不起来的脚本放回 `scripts/`。
 
-### 待接门禁：`scripts/increment-version.test.mjs`（14 条判据，目前无人跑）
+### 已接入门禁：`scripts/increment-version.test.mjs`（14 条判据）
 
-**证据**：`npm run release:bump` 会调用 `scripts/increment-version.mjs`（发布升版），该脚本有
-14 条测试，但没有出现在 `package.json` 的 test 脚本、CI 工作流或任何门禁里。
+**做了什么**：原先那条「npm release entry forwards the major target」用例在临时目录里
+`spawnSync('npm.cmd', ['run', 'release:bump'])`，10 秒超时后 `status` 为 `null`——它依赖 npm
+的启动速度，因此从没进过门禁也没人发现它红。现在拆成两件可独立断言的事：
 
-**为什么没直接接上**：本机（Windows）实跑，第 12 条
-「npm release entry forwards the major target and performs consistency checks」失败——
-它在一个临时目录里 `spawnSync('npm.cmd', ['run', 'release:bump'])`，10 秒超时后 `status` 为
-`null`。也就是说这条用例依赖 npm 子进程的启动速度，在慢机器上必然超时；此前没人发现，正是
-因为它从未进过门禁。
+1. 仓库 `package.json` 的 `release:bump` 入口必须带 `--explicit-release`（读源码断言，不 spawn npm）；
+2. 脚本本身前后各跑一次 `check-version.mjs`，断言输出 `Version check passed: 2.0.0` 与文件落盘。
 
-**接门禁前先改**：把那条用例从「spawn npm」改成「spawn node 并断言脚本内部的版本一致性检查
-被调用」，给其余用例保留 fixture 方式；然后新增 `test:version-bump` 并同时接进
-`run-checks.mjs` 与 CI。升版是发布关键路径，这 14 条判据值得跑。
+新增 `test:version-bump`，同时接进 `run-checks.mjs`（放在 `version:check` 之后）与 CI 主路径。
+14 条判据现在在本机秒级通过。
 
 ## P3 · 规模问题
 

@@ -134,6 +134,8 @@ export function runSupabaseRegressionGate() {
 
 const checks = [
   ['version consistency', npm, ['run', 'version:check']],
+  // 升版是发布关键路径：14 条判据此前没有接进任何门禁（见 tasks pool「工具链遗留」）。
+  ['version bump tests', npm, ['run', 'test:version-bump']],
   // 排在最前：超长路径会让 Windows runner 在 checkout 阶段就失败，后面的门禁
   // 一条都跑不到，所以它必须比任何编译型检查更早给出可读的失败原因。
   ['tracked path length', npm, ['run', 'check:paths']],

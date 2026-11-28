@@ -662,3 +662,29 @@ Rust 那 88 对里绝大多数是 `commands/mod.rs` ↔ `commands/stats_perf_ora
 **代价**：`CostHelpButton.tsx` 多一条 import；`placeCostHelp` 从 18 行缩到 12 行的转发。
 转发仍保留是因为它是该组件的公开导出（测试与 `InfoTip` 都在用），且它的名字表达了「帮助
 气泡的定位约定」，而这个约定现在只剩对齐参数一件事。
+
+---
+
+## ADR-ARCH-024 把「依赖外部进程的测试」拆成可断言的片段
+
+**背景**：`scripts/increment-version.test.mjs` 有 14 条判据，测的是发布升版脚本
+（`npm run release:bump` → `scripts/increment-version.mjs`），却从未接进任何门禁。上一轮盘点
+发现它在本机（Windows）就是红的：那条用例在临时目录 `spawnSync('npm.cmd', ['run', 'release:bump'])`，
+10 秒超时后 `status` 为 `null`。也就是说，一条**依赖 npm 启动速度**的用例既让门禁无法接入，
+又因为没接门禁而没人发现它坏了——两层沉默叠在一起。
+
+**决定**：把那条用例拆成两件可独立断言的事。
+
+1. 仓库入口是否转发显式标记：直接读仓库 `package.json`，断言 `scripts['release:bump']` 含
+   `--explicit-release`。这是**源码事实**，不该靠跑一次 npm 来证明。
+2. 脚本自身是否自检：用 fixture 里已有的 `run()`（直接 `spawn node`）跑
+   `--explicit-release --version 2.0.0`，断言输出 `Version check passed: 2.0.0` 且文件落盘。
+
+随后新增 `test:version-bump`，同时接入 `run-checks.mjs`（紧跟 `version:check`）与 CI 主路径。
+14 条判据现在秒级通过。
+
+**为什么不是简单加长超时**：超时长短取决于机器，加长只是把「必然失败的慢机器」换成「偶尔
+失败的随机机器」。判据应当只依赖被测代码，不依赖工具链的启动速度。
+
+**推广**：`scripts/*.test.mjs` 里凡是 `spawnSync('npm', …)` 的用例，都应当先问「我到底要断言
+npm 做了什么」——转发的参数可以读源码断言，真正的行为应当直接调用被测脚本。

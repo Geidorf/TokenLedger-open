@@ -63,9 +63,16 @@ test('missing Rust lock entry is rejected before changing any version', t => {
   assertUnchanged(root, files);
 });
 
-test('npm release entry forwards the major target and performs consistency checks', t => {
-  const { root } = fixture(t);
-  const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'release:bump', '--', '--version', '2.0.0'], { cwd: root, encoding: 'utf8', timeout: 10000 });
+test('仓库的 release:bump 入口转发 --explicit-release，且脚本前后各跑一次一致性检查', t => {
+  // 这里不 spawn npm：它依赖 npm 的启动速度（慢机器上 10 秒超时），而且 npm 只做一层转发。
+  // 拆成两件可独立断言的事：仓库入口是否带显式发布标记，脚本本身是否真的自检。
+  const repositoryPackage = JSON.parse(
+    fs.readFileSync(path.join(path.dirname(source), '..', 'package.json'), 'utf8'),
+  );
+  assert.match(repositoryPackage.scripts['release:bump'], /--explicit-release/);
+
+  const { root, run } = fixture(t);
+  const result = run(['--explicit-release', '--version', '2.0.0']);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Version check passed: 2\.0\.0/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version, '2.0.0');

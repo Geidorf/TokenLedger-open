@@ -92,6 +92,7 @@ jobs:
       - name: Verify versions, paths, layering, lint, types, contracts, unit tests and production bundle
         run: |
           npm run version:check
+          npm run test:version-bump
           npm run icons:check
           npm run test:icons
           npm run check:paths
