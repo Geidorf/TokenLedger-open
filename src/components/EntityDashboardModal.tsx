@@ -8,6 +8,7 @@ import { MetricsGrid } from './MetricsGrid';
 import { TrendPanel } from './TrendPanel';
 import { YearHeatmap } from './YearHeatmap';
 import { focusWrapTarget } from '../utils/frontendContracts';
+import { focusablesWithin } from './anchoredPopover';
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
@@ -288,9 +289,7 @@ export function EntityDashboardModal({
       if (event.key !== 'Tab') return;
       const dialog = closeRef.current?.closest('[role="dialog"]');
       if (!dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )).filter((element) => !element.hasAttribute('hidden'));
+      const focusable = focusablesWithin(dialog);
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];

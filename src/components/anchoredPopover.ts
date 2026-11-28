@@ -9,6 +9,18 @@ export const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+/**
+ * 弹层/对话框内可聚焦的元素。选择器只有 `FOCUSABLE_SELECTOR` 一份；这里额外做两件每处都要做的事：
+ * 过滤 `hidden`（隐藏按钮不该进 Tab 序列），以及只在给定根节点内查找。
+ *
+ * 此前三个对话框各自把同一串选择器字面量抄了一遍（与 `FOCUSABLE_SELECTOR` 内容相同、顺序不同），
+ * 另有两处只取按钮或加 `pre[tabindex]`——那些是**有意收窄**，继续传自定义选择器即可。
+ */
+export function focusablesWithin(root: Element, selector: string = FOCUSABLE_SELECTOR): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(selector))
+    .filter((element) => !element.hasAttribute('hidden'));
+}
+
 export function focusAfterPopoverTrigger(trigger: HTMLElement) {
   const focusable = [...document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter((element) => (
     element.tabIndex >= 0

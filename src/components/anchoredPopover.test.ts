@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { placeAnchoredPopover } from './anchoredPopover';
+import { afterEach, describe, expect, it } from 'vitest';
+import { focusablesWithin, placeAnchoredPopover } from './anchoredPopover';
 
 /**
  * 弹层定位的唯一实现。此前帮助气泡（左缘对齐 −12）与顶栏弹层（右缘对齐）各写一份
@@ -75,5 +75,37 @@ describe('placeAnchoredPopover', () => {
       align: { kind: 'start', offset: -12 },
     });
     expect(placement.left).toBe(8);
+  });
+});
+
+describe('focusablesWithin', () => {
+  function makeDialog(html: string): HTMLElement {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    return container;
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('默认取按钮、表单控件与显式 tabindex，跳过 disabled 与 hidden', () => {
+    const root = makeDialog(`
+      <button id="a">a</button>
+      <button id="b" disabled>b</button>
+      <button id="c" hidden>c</button>
+      <a id="d" href="#">d</a>
+      <input id="e" />
+      <div id="f" tabindex="-1">f</div>
+      <div id="g" tabindex="0">g</div>
+    `);
+    expect(focusablesWithin(root).map((element) => element.id)).toEqual(['a', 'd', 'e', 'g']);
+  });
+
+  it('传自定义选择器时只取该范围（例如预览区可聚焦的 pre）', () => {
+    const root = makeDialog('<button id="a">a</button><pre id="b" tabindex="0">b</pre>');
+    expect(focusablesWithin(root, 'button:not([disabled]), pre[tabindex]').map((element) => element.id))
+      .toEqual(['a', 'b']);
   });
 });

@@ -751,3 +751,43 @@ ${REPORT_EXTRA_STYLES}`，简报是 `${DIGEST_STYLES}`）。
 新文件，`forecast.test.ts` 只剩一条跨模块断言需要的 `civilDaysBetween` 引入。
 
 **代价**：`forecast.ts` 少了约 45 行、`insightRules.ts` 少了约 40 行；两个模块各多一条 import。
+
+---
+
+## ADR-ARCH-027 对话框焦点管理：只共享能共享的那一半
+
+**背景**：近似重复扫描在第 25 批之后只剩两对，其一是两个额度对话框
+（`ClaudeSetupPreviewDialog` ↔ `ExperimentalPlanRiskDialog`，64% 相似）。顺着看下去，
+全仓有 **六个**组件各写一遍模态框的键盘交互：`ConfirmDialog`、`EntityDashboardModal`、
+`ModelsDevImportDialog`、两个额度对话框、`FirstRunGuide`。
+
+**先评估了「抽一个 useModalDialog」**：把六处并排看过后否掉了。它们的差异是**承载信息的**，
+不是可以抹平的历史包袱：
+
+| 组件 | 首焦点 | Escape 条件 | 可聚焦范围 | 关闭后落点 |
+|---|---|---|---|---|
+| ConfirmDialog | 取消按钮 | 总是 | 完整可聚焦集合 | 原锚点 |
+| EntityDashboardModal | 关闭按钮（同步） | 总是 | 完整可聚焦集合 | 锚点已卸载时落到 `#main-content` |
+| ModelsDevImportDialog | 关闭按钮或对话框（禁用时） | 保存中不响应 | 完整可聚焦集合 | 原锚点 |
+| QuotaSection（Claude 接入） | 取消按钮 | 总是 | 按钮 + 预览 `pre` | 原锚点 |
+| QuotaExperimentalPlansCard | 取消按钮 | 总是 | 只有按钮 | 原锚点 |
+| FirstRunGuide | 当前步骤的主按钮 | 总是 | 按钮 + 下拉 | 原锚点 |
+
+一个能吃下这六行的 hook 需要六个开关，等于把同一段代码换个地方写，还多一层间接
+（这正是 Ousterhout 说的「浅模块」）。而**环绕算法本身就是共享的**：
+`focusWrapTarget` 是纯函数，各处只是应用它的结果。
+
+**决定**：只抽出真正相同的那一件——「对话框里哪些元素算可聚焦」：
+
+```ts
+focusablesWithin(root: Element, selector = FOCUSABLE_SELECTOR): HTMLElement[]
+```
+
+`FOCUSABLE_SELECTOR` 早已存在于 `components/anchoredPopover.ts`，但三个对话框把同一串选择器
+**字面量**又抄了一遍（内容相同、顺序不同），另加 `hidden` 过滤。现在三处改为调用该函数；
+另外三处（只取按钮、按钮 + `pre`、按钮 + `select`）保留自定义选择器——它们是有意收窄。
+
+**代价**：无行为变化（选择器集合逐个比对过，`querySelectorAll` 与顺序无关）；新增两条判据
+覆盖默认集合与自定义集合。
+
+**记录这件事的价值**：下次有人看到六个对话框又开始想「抽个通用模态框」时，这张表就是答案。

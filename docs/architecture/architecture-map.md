@@ -81,6 +81,7 @@
 | 严格 RFC 3339 解析 | `src/utils/rfc3339.ts` | 契约校验、重置时间与速度推断共用同一份强度 |
 | 单文件报告的文档头（doctype/charset/CSP/color-scheme） | `src/utils/reportHtml.ts` | 周期总结与消耗简报共用；CSP 不得有第二份 |
 | 弹层定位（夹视口、上下翻转） | `src/components/anchoredPopover.ts::placeAnchoredPopover` | 对齐方式是参数；帮助气泡与顶栏弹层共用 |
+| 对话框内「可聚焦元素」的定义 | `anchoredPopover.ts::focusablesWithin` + `FOCUSABLE_SELECTOR` | 焦点环绕算法（`focusWrapTarget`）共享，六处模态框的交互策略各自保留（ADR-ARCH-027） |
 | 云端基线可信性判定 | `src/utils/comparisonBaseline.ts` | 单独成文件是为了让导出路径够不到预测模块（导入图不变量） |
 | 契约层的对外导入面 | `src/utils/frontendContracts.ts`（barrel） | 有契约理由的转发层，见 ADR-ARCH-014 |
 | 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |

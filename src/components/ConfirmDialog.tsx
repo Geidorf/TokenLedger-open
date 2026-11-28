@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ConfirmationRequest } from '../utils/confirmation';
 import { focusWrapTarget } from '../utils/frontendContracts';
+import { focusablesWithin } from './anchoredPopover';
 
 interface ConfirmDialogProps extends ConfirmationRequest {
   onCancel: () => void;
@@ -39,9 +40,7 @@ export function ConfirmDialog({
       }
       if (event.key !== 'Tab' || !dialog) return;
 
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )).filter((element) => !element.hasAttribute('hidden'));
+      const focusable = focusablesWithin(dialog);
       if (focusable.length === 0) {
         event.preventDefault();
         dialog.focus();

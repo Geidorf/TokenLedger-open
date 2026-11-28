@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, Check, Database, RefreshCw, Search, X } from 'lucide-react';
 import type { ModelsDevCandidate, ModelsDevSearchResponse } from '../types';
 import { focusWrapTarget } from '../utils/frontendContracts';
+import { focusablesWithin } from './anchoredPopover';
 
 type CurrentPrice = Record<'input' | 'output' | 'cache_input' | 'cache_write', number>;
 type SearchAction = 'initial' | 'search' | 'refresh' | null;
@@ -115,9 +116,7 @@ export function ModelsDevImportDialog({
 
       const dialog = closeRef.current?.closest('[role="dialog"]');
       if (!dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )).filter((element) => !element.hasAttribute('hidden'));
+      const focusable = focusablesWithin(dialog);
       if (focusable.length === 0) {
         event.preventDefault();
         dialogRef.current?.focus();
