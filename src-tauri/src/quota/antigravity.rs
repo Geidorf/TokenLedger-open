@@ -1325,7 +1325,7 @@ fn capture_command_stdout(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    super::configure_app_server_command(command);
+    super::codex_app_server::configure_app_server_command(command);
     let mut child = command
         .spawn()
         .map_err(|_| AntigravityFailure::SourceNotFound)?;
@@ -1351,9 +1351,12 @@ fn capture_command_stdout(
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
             Ok(None) => {
-                super::terminate_process_tree(tree_id);
+                super::codex_app_server::terminate_process_tree(tree_id);
                 let _ = child.kill();
-                let _ = super::wait_for_child_exit(&mut child, Duration::from_millis(250));
+                let _ = super::codex_app_server::wait_for_child_exit(
+                    &mut child,
+                    Duration::from_millis(250),
+                );
                 return Err(AntigravityFailure::Timeout);
             }
             Err(_) => return Err(AntigravityFailure::SourceNotFound),

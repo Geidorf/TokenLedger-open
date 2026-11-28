@@ -1193,3 +1193,31 @@ lint 一直在腐烂，只是没人看。
 （`AppServerFailure`、`AppServerReader`、`ChildGuard`、`terminate_process_tree`、
 `query_codex_app_server*`、`APP_SERVER_*` 常量，约 500 行）同样只服务 Codex 本地额度，
 可再切一个 `codex_app_server` 子模块。
+
+---
+
+## ADR-ARCH-039 再切出 `codex_app_server`：进程管理不再住在额度语义里
+
+**背景**：ADR-ARCH-038 之后 `quota/mod.rs` 仍有 7,195 行，其中 598 行（`enum AppServerFailure`
+到 `sanitize_stable_id`）是「怎么问 codex 要额度」：JSON-RPC 协议消息、有界读行、读线程与
+`ChildGuard`、跨平台结束进程树、握手超时、错误分类、响应归一化。它与额度**语义**
+（envelope、窗口含义、状态码）无关，只负责「把一次查询安全地做完」。
+
+**决定**：新增 `src-tauri/src/quota/codex_app_server.rs`（637 行含模块说明），整段搬走。
+`APP_SERVER_*` 常量暂留 `quota/mod.rs`（其中 `APP_SERVER_TIMEOUT` 仍被协调器使用），
+新模块经 `use super::{...}` 取用；`quota::antigravity` 复用子进程守卫的三处改为
+`super::codex_app_server::…`。
+
+**踩坑（都是脚本与可见性，不是逻辑）**：
+
+1. 块尾定位：`static QUOTA_COORDINATOR` 与 `fn quota_coordinator` 之间隔着静态项，按函数名找
+   边界会把静态项一起搬走——改为按 `static QUOTA_COORDINATOR:` 定位。
+2. 用正则给「结构体字段」补 `pub(super)` 时误伤了函数参数（`request_id: u64,` 变成
+   `pub(super) request_id: u64,`）。正确做法是**只处理结构体花括号内的行**；顺带发现第一版
+   正则只覆盖了部分字段类型（`Option<NormalizedWindow>` 之类漏掉），改为按结构体块统一处理。
+3. `#[cfg(all(test, unix))]` 的入口（`query_codex_app_server`）与只在测试里用的协议消息构造器，
+   导入必须带同样的 cfg，否则在 Windows 上要么找不到、要么变成未使用导入。
+
+**结果**：`quota/mod.rs` 7,195 → 6,608 行（两批合计 7,515 → 6,608，−12%）；新增两个子模块
+（`codex_launch` 353 行、`codex_app_server` 637 行），`cargo test` 1724 + 5 + 240 全绿，
+clippy `--all-targets` 无告警。
