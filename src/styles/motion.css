@@ -88,12 +88,6 @@
   }
 }
 
-@keyframes tl-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes tl-shimmer {
   from {
     background-position: 180% 0;
@@ -163,9 +157,6 @@
     animation: tl-pulse-ring 1.8s var(--ease-out-quart) infinite;
   }
 
-  .tl-spin {
-    animation: tl-spin 0.9s linear infinite;
-  }
 }
 
 /* The one-time reveal (KPI rise, bar growth) belongs to page switches. A scope,

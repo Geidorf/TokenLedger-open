@@ -13,7 +13,6 @@
   border: 0;
 }
 .usage-flex { flex: 1; }
-.usage-faint { color: var(--color-text-faint); }
 
 /* 子页面板：首行是统一工具栏，紧随其后是 AI 账本洞察横幅与主视图。 */
 .usage-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -82,8 +81,6 @@
 .usage-conclusion b.is-up { color: var(--color-warning-text); }
 
 .usage-body { display: grid; gap: 12px; }
-.usage-card { border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-bg-panel); box-shadow: var(--shadow-card); }
-.usage-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px; color: var(--color-text-tertiary); font-size: var(--font-size-sm); }
 
 .usage-btn {
   display: inline-flex;
@@ -105,7 +102,6 @@
   color: var(--color-text-primary);
 }
 .usage-btn:disabled { opacity: 0.6; cursor: default; }
-.usage-more { justify-self: center; }
 
 /* 统一按维度拆分（Split by）：维度与指标两组分段、可点选的排行，选中项让其他维度与热力图收窄。 */
 .usage-split { display: grid; gap: 12px; }

@@ -72,7 +72,6 @@
 .mw-field textarea:focus,
 .mw-native-select:focus { border-color: var(--color-primary-focus); box-shadow: 0 0 0 3px var(--color-primary-focus-soft); }
 .mw-native-select.is-compact { padding: 5px 8px; font-family: inherit; font-size: var(--font-size-xs); }
-.mw-empty { padding: 20px; color: var(--color-text-tertiary); font-size: var(--font-size-sm); }
 .mw-note.is-danger .mw-btn { margin-left: 8px; }
 .mw-warning-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .mw-diff-lines { white-space: pre; }

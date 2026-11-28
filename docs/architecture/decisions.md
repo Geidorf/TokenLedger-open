@@ -837,3 +837,31 @@ Playwright `dashboard-layout` + `usage` 8 条、`english` 23 条通过——这�
 统一成「先断言锚点存在」。仓库里这类写法还有若干处（导出 HTML 的工具/模型排序、定时区面板的
 先后），逐一看过并改掉没有存在性检查的那几处——`-1` 是「最小的下标」，`a < b` 遇到它时
 会静默恒真，这正是上面那条守卫失效的原因。
+
+---
+
+## ADR-ARCH-029 组件侧样式表里的死类：先排除「动态拼接」再删
+
+**背景**：`index.css` 的死规则清完（ADR-ARCH-028）后，把同样的盘点做到组件侧样式表，
+报告 14 个文件里共 50 余个「未见引用」的类。逐个核对后大部分是**动态拼接**的假阳性：
+
+| 类名 | 实际来源 |
+|---|---|
+| `is-l1`…`is-l4`、`is-rule`、`is-failover`、`is-affinity` | `` `is-${level}` `` |
+| `kind-cacheRead`、`kind-input`… | `` `kind-${kind}` `` |
+| `is-scorecard`…`is-signal` | `` `is-${key}` `` |
+| `is-systemBytes`…`is-attachmentsBytes` | `` `is-${metric}Bytes` `` |
+| `is-not_reached`、`is-excluded`、`is-down` | `` `is-${verdict}` `` / `` `is-${status}` `` |
+| `tl-empty-card`/`-inset`/`-banner` | `` `tl-empty-${variant}` `` |
+
+删除前必须对每个候选做「这个组件里有没有 `` `${…}` `` 拼出它」的核对，否则删掉的是活样式。
+
+**实际删除 11 条真死规则**：`usage-faint` / `usage-card` / `usage-empty` / `usage-more`、
+`mw-empty`、`behavior-empty`、`.rs-agent .rs-node-label` / `.rs-node-dot`、
+`budget-overview-error`（同组的 `budget-overview-empty` 仍在用，只摘掉 error 这一半）、
+`.tl-spin` 及其 `@keyframes tl-spin`。
+
+**顺带记一条教训**：我先是写了一个「未被任何 animation 引用的 keyframes」扫描，
+它报出 28 个「未使用」的关键帧——其中 `tl-enter-fade`、`tl-pop-in` 明明被大量引用。
+原因是那个脚本的正则经 shell 转义后失效了。**结论：扫描脚本报出「未使用」时，先手工
+`grep` 抽查两三条**，再决定是否采信批量结果。

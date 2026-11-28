@@ -21,9 +21,7 @@
 
 .rs-node-box { fill: var(--color-bg-elevated); stroke: var(--color-border); stroke-width: 1; }
 .rs-node-label { fill: var(--color-text-primary); font-size: 12px; font-family: var(--font-mono); }
-.rs-agent .rs-node-label { font-family: inherit; font-weight: 600; }
 .rs-node-dot { fill: var(--color-text-faint); }
-.rs-agent .rs-node-dot { fill: var(--agent, var(--color-primary)); }
 .rs-node.is-ok .rs-node-dot { fill: var(--color-success); }
 .rs-node.is-failed .rs-node-dot { fill: var(--color-danger); }
 .rs-node.is-failed .rs-node-box { stroke: var(--color-danger-soft-border); }
