@@ -3,7 +3,7 @@ import { RefreshCw, Settings, Wallet } from 'lucide-react';
 import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
 import type { BudgetRule, BudgetStatus } from '../../utils/contracts/budget';
 import { useT } from '../../i18n';
-import { budgetReading, budgetRuleTitle } from '../settings/BudgetSection';
+import { budgetReading, budgetRuleTitle } from '../../utils/budgetDisplay';
 
 interface Reading {
   status: BudgetStatus | undefined;

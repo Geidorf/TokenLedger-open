@@ -17,11 +17,10 @@ import {
   type BudgetRule,
   type BudgetScopeKind,
   type BudgetStatus,
-  type PhoneSyncStatus,
 } from '../../utils/contracts/budget';
 import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
-import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { toolDisplayName } from '../../utils/toolDisplayName';
+import { budgetReading, budgetRuleTitle, phoneSyncHint } from '../../utils/budgetDisplay';
 import {
   SettingsActionRow,
   SettingsCard,
@@ -32,7 +31,7 @@ import {
 } from './SettingsPrimitives';
 import { AlertWebhookCard } from './AlertWebhookCard';
 import '../../styles/budget.css';
-import { getLang, localized, t, useLang } from '../../i18n';
+import { localized, t, useLang } from '../../i18n';
 
 interface Draft {
   id: string | null;
@@ -53,55 +52,6 @@ const EMPTY_DRAFT: Draft = {
   limit: '',
   warnPercent: 80,
 };
-
-export function budgetScopeName(rule: Pick<BudgetRule, 'scopeKind' | 'scopeId'>): string {
-  if (rule.scopeKind === 'all') return BUDGET_SCOPE_LABELS.all;
-  const name = rule.scopeKind === 'tool' ? toolDisplayName(rule.scopeId) : rule.scopeId;
-  return `${BUDGET_SCOPE_LABELS[rule.scopeKind]} · ${name}`;
-}
-
-/** 「同步到手机」开关下面的说明：开着时说清现在有没有送到云端。 */
-export function phoneSyncHint(enabled: boolean, status: PhoneSyncStatus): string {
-  const base = t('budget.phone.base');
-  if (!enabled) return base;
-  switch (status.state) {
-    case 'ok':
-      return status.lastPublishedAt
-        ? t('budget.phone.okAt', { time: new Date(status.lastPublishedAt).toLocaleTimeString(getLang() === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' }) })
-        : t('budget.phone.ok');
-    case 'signed-out':
-      return t('budget.phone.signedOut');
-    case 'not-deployed':
-      return t('budget.phone.notDeployed');
-    case 'error':
-      return t('budget.phone.error', { error: status.error ?? t('budget.phone.errorUnknown') });
-    default:
-      return t('budget.phone.pending');
-  }
-}
-
-export function budgetRuleTitle(rule: BudgetRule): string {
-  return `${BUDGET_PERIOD_LABELS[rule.period]} · ${budgetScopeName(rule)} · ${BUDGET_METRIC_LABELS[rule.metric]}`;
-}
-
-function formatAmount(metric: BudgetMetric, value: number | null): string {
-  return metric === 'cost' ? formatEstimatedUsd(value) : formatTokens(value);
-}
-
-/** 读数文案：已用 / 上限 · 百分比；读不到时说明原因，不当成 0。 */
-export function budgetReading(rule: BudgetRule, status: BudgetStatus | undefined, uncappedPercent = false): string {
-  if (!rule.enabled) return t('budget.reading.disabled', { limit: formatAmount(rule.metric, rule.limit) });
-  if (!status) return t('budget.reading.loading', { limit: formatAmount(rule.metric, rule.limit) });
-  if (status.level === 'unavailable' || status.used === null) {
-    const reason = rule.scopeKind === 'provider'
-      ? t('budget.reason.provider')
-      : rule.metric === 'cost' ? t('budget.reason.unpriced') : t('budget.reason.unreadable');
-    return t('budget.reading.unavailable', { limit: formatAmount(rule.metric, rule.limit), reason });
-  }
-  const percent = Math.floor(status.percent ?? 0);
-  const shown = percent > 999 && !uncappedPercent ? '>999%' : `${percent}%`;
-  return t('budget.reading.used', { used: formatAmount(rule.metric, status.used), limit: formatAmount(rule.metric, rule.limit), percent: shown });
-}
 
 const LEVEL_LABELS = localized<BudgetStatus['level']>({
   ok: 'budget.level.ok',

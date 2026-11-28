@@ -61,6 +61,7 @@
 | 云端身份、故障分类、v2 能力探测 | `src/utils/contracts/cloud.ts` | |
 | 额度 Provider 信封与窗口校验 | `src/utils/contracts/quota.ts` | 契约 `quota-provider-v1` |
 | 预算规则与状态 | `src/utils/contracts/budget.ts` | 纯契约；React 状态在 `src/hooks/useBudget.ts` |
+| 预算读数文案（范围名、规则标题、已用/上限、手机同步说明） | `src/utils/budgetDisplay.ts` | 设置页、概览预算卡与周期总结共用同一句话 |
 | 额度窗口的标签、金额、重置时间、分组、速度预测 | `src/utils/quotaDisplay.ts` | 组件只负责画 |
 | 额度**设置页**的视图模型（来源五态、探测结果、余额/实验套餐卡片） | `src/utils/quotaSourceView.ts` | 状态映射与文案口径在这里，`QuotaSection.tsx` 只渲染 |
 | 用量子页身份与 Tab 映射 | `src/utils/usageNavigation.ts` | 正向映射、反查、标签同源派生 |

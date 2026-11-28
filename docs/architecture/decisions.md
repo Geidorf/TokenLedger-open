@@ -611,3 +611,23 @@ Rust 那 88 对里绝大多数是 `commands/mod.rs` ↔ `commands/stats_perf_ora
 
 **结论（流程）**：近似重复比对是发现手段，判定要回答三个问题——两份的语义是否相同、为什么当初
 有两份、合并会不会破坏导入图或验证独立性。只有第一问为「相同」且第二问的约束已消失时，才合并。
+
+---
+
+## ADR-ARCH-022 预算读数文案归 utils（同一句预算话在三个页面）
+
+**背景**：`budgetScopeName` / `budgetRuleTitle` / `budgetReading` / `phoneSyncHint` 四条纯函数
+住在 `src/components/settings/BudgetSection.tsx`（设置页的预算编辑表单），却被概览页的预算卡
+与周期总结跨组件 import。同一个预算要在三个页面里说同一句话，而「同一句话」的实现落在一个
+表单组件里。
+
+**决定**：迁到 `src/utils/budgetDisplay.ts`（62 行），`BudgetSection.tsx` 385 → 335 行。
+表单专用的一对（`LEVEL_LABELS` 级别标签、`parseLimit` 用户输入校验）留在组件——它们只服务
+编辑表单，属于交互而不是读数语义。
+
+**这是第三次踩同一个边界**（前两次见 ADR-ARCH-018/020）：第一次切分把 `parseLimit` 与
+`LEVEL_LABELS` 一起带走了，编译立刻报组件里无人定义。三次都说明同一条规则值得写成检查项：
+**按调用方划边界**——先问「谁在用这个函数」，再决定它归谁；行号只是搬运工具。
+
+**代价**：三个消费者（`dashboard/BudgetOverviewCard.tsx`、`report/PeriodReportView.tsx`、
+`settings/BudgetSection.test.tsx`）改 import 路径。

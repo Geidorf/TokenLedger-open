@@ -23,7 +23,7 @@ import {
   type ReportPeriod,
 } from '../../utils/periodReport';
 import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage, printPeriodReport } from '../../utils/periodReportExport';
-import { budgetScopeName } from '../settings/BudgetSection';
+import { budgetScopeName } from '../../utils/budgetDisplay';
 import { companyQuotaWindowLabel, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import '../../styles/periodReport.css';
 

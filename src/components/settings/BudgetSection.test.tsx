@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { BudgetSection, budgetReading, budgetRuleTitle, phoneSyncHint } from './BudgetSection';
+import { BudgetSection } from './BudgetSection';
+import { budgetReading, budgetRuleTitle, phoneSyncHint } from '../../utils/budgetDisplay';
 import { parseBudgetSettings, parseBudgetStatusReport, type BudgetRule } from '../../utils/contracts/budget';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
