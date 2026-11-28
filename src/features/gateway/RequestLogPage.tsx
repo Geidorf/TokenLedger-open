@@ -6,6 +6,7 @@ import { InfoTip } from '../../components/InfoTip';
 import { contextComposition } from '../../utils/contextComposition';
 import { formatEstimatedUsd, formatLatencyDetailed, formatTokens } from '../../utils/format';
 import { t, useLang } from '../../i18n';
+import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { errorText, exportRequestLog, requestLog } from './api';
 import { DecisionTrace } from './DecisionTrace';
 import { HealthBadge, useProviderHealth } from './ProviderHealth';
@@ -273,14 +274,9 @@ export function RequestLogPage({ onNotify }: { onNotify?: (type: ToastType, text
 
   useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
-    if (!tail) return undefined;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'hidden' || inFlight.current) return;
-      void load();
-    }, TAIL_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [tail, load]);
+  useVisiblePoll(() => {
+    if (!inFlight.current) void load();
+  }, { intervalMs: TAIL_INTERVAL_MS, enabled: tail });
 
   const update = (patch: Partial<LogFilters>) => {
     setFilters((current) => ({ ...current, ...patch }));

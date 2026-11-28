@@ -68,6 +68,7 @@ function sample(overrides: Partial<ContentSample> = {}): ContentSample {
 beforeEach(() => {
   vi.clearAllMocks();
   mockStatus.mockResolvedValue(off);
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -193,6 +194,22 @@ describe('采样内容展示', () => {
     await act(async () => { releaseSwitch(sample({ id: 'L1' })); });
     expect(screen.queryByLabelText('采样请求正文')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '读取样本' })).toBeInTheDocument();
+  });
+
+  it('窗口隐藏时状态轮询跳过，回到可见立刻补读', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<ContentSamplingPanel onNotify={vi.fn()} />);
+    await waitFor(() => expect(mockStatus).toHaveBeenCalledTimes(1));
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    // 隐藏的三个 5 秒间隔都没有读。
+    expect(mockStatus).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    // 回到可见不等下一个间隔，立刻补读。
+    await waitFor(() => expect(mockStatus).toHaveBeenCalledTimes(2));
   });
 
   it('状态轮询迟到结果不能覆盖刚完成的开关操作', async () => {

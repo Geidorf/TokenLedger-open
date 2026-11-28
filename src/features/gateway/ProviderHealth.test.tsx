@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import * as api from './api';
-import { formatMs, formatRate, HealthBadge, HealthDetail, HealthSpark, healthSummary, ProbeBar } from './ProviderHealth';
+import { formatMs, formatRate, HealthBadge, HealthDetail, HealthSpark, healthSummary, ProbeBar, useHealthReport } from './ProviderHealth';
 
 vi.mock('./api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api')>();
@@ -105,5 +105,36 @@ describe('ProviderHealth', () => {
     fireEvent.click(screen.getByRole('button', { name: '立即探活' }));
     await waitFor(() => expect(onNotify).toHaveBeenCalledWith('success', '已探活一次'));
     expect(onReport).toHaveBeenLastCalledWith(report);
+  });
+});
+
+describe('useHealthReport 轮询', () => {
+  it('可见时挂载即读、隐藏时跳过、回到可见立刻补读、卸载后不再读', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const report = { generatedAt: 't', windowHours: 24, providers: [] };
+    vi.mocked(api.providerHealth).mockClear();
+    vi.mocked(api.providerHealth).mockResolvedValue(report);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+
+    const { result, unmount } = renderHook(() => useHealthReport());
+    await waitFor(() => expect(result.current[0]).toEqual(report));
+    expect(api.providerHealth).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+    // 隐藏的三个 30 秒间隔都没有读。
+    expect(api.providerHealth).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    // 回到可见不等下一个间隔，立刻补读。
+    expect(api.providerHealth).toHaveBeenCalledTimes(2);
+
+    unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+    expect(api.providerHealth).toHaveBeenCalledTimes(2);
+
+    vi.useRealTimers();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
   });
 });

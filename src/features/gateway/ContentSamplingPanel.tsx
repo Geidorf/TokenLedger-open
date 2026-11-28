@@ -1,8 +1,9 @@
 import { EyeOff, ShieldCheck, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t, useLang } from '../../i18n';
 import type { ToastType } from '../../types';
+import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { errorText } from './api';
 import { contentSamplingApi } from './contentSamplingApi';
 import type { ContentSamplingInput, ContentSamplingMode, ContentSamplingStatus } from './types';
@@ -48,14 +49,7 @@ export function useContentSamplingStatus(enabled = true): SamplingController {
     setError(next.error);
   }, []);
 
-  useEffect(() => {
-    if (!enabled) return undefined;
-    void refresh();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') void refresh();
-    }, CONTENT_SAMPLING_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [enabled, refresh]);
+  useVisiblePoll(refresh, { intervalMs: CONTENT_SAMPLING_POLL_MS, enabled, immediate: true });
 
   return { status, error, refresh, replace };
 }

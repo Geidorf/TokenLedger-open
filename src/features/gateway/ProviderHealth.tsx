@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { errorText, probeProviders, providerHealth, setHealthProbe } from './api';
 import { traceReasonLabel } from './helpers';
 import type { HealthBucket, HealthReport, HealthStats, HealthStatus, ProbeResult, ProbeSettings, ProviderHealth } from './types';
@@ -12,16 +13,15 @@ const POLL_MS = 30_000;
 /** The health report, refreshed every 30 s while the window is visible. */
 export function useHealthReport(): [HealthReport | null, (next: HealthReport) => void] {
   const [report, setReport] = useState<HealthReport | null>(null);
-  useEffect(() => {
-    let alive = true;
-    // A failed refresh drops the old report instead of showing it as current.
-    const load = () => providerHealth().then((next) => { if (alive) setReport(next); }).catch(() => { if (alive) setReport(null); });
-    void load();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') void load();
-    }, POLL_MS);
-    return () => { alive = false; window.clearInterval(timer); };
-  }, []);
+  // `alive` guards the in-flight read only; the timer and the visibility listener
+  // belong to the hook, which stops issuing reads on unmount.
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  // A failed refresh drops the old report instead of showing it as current.
+  const load = () => providerHealth()
+    .then((next) => { if (alive.current) setReport(next); })
+    .catch(() => { if (alive.current) setReport(null); });
+  useVisiblePoll(load, { intervalMs: POLL_MS, immediate: true });
   return [report, setReport];
 }
 
