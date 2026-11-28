@@ -1723,3 +1723,27 @@ ADR-ARCH-046 的规则清单）。
 **下一个可切**：RPC 传输层（`QuotaRpcContext`/`QuotaRpcError`/`QuotaRpcSessionFence`/有界读，
 约 200 行）与 DTO 定义（约 280 行），后者与 `quota-provider-v1` 契约直接相关，适合单独一份
 便于对照契约文档阅读。
+
+---
+
+## ADR-ARCH-059 `quota_sync` 的 RPC 传输层独立成 `quota_sync/rpc.rs`
+
+**背景**：`quota_sync/mod.rs` 3,231 行里 191 行是「怎么把一次 HTTP 调用做完而不出错」：
+会话围栏（每次登录一个代号，迟到响应必须丢弃而不是写进新账号的缓存）、有界读取
+（响应体上限、`Content-Length` 先行判断、分块累积）、错误分类（网络 / 未授权 / 服务端拒绝 /
+响应损坏分开，上层据此决定重试、重新授权还是标记不可得）。
+
+**决定**：`quota_sync/rpc.rs`（207 行，含模块说明）。这些是**机制**而不是业务：它们唯一的
+目标是「不越权、不越界、不误判」。
+
+**踩坑（可见性第三类）**：这一轮的编译错误分三批出现，因为**可见性有三个层次**：
+自由函数（`read_response_bounded`，`async fn` 开头，我第一版的 `expose()` 只匹配 `fn `，
+漏掉了 `async`）、trait/impl 内的方法（`ensure_session_current`、`commit_if_session_current`、
+`safe_message`、`reason_code`）、以及**结构体字段**（`QuotaRpcSessionFence` 的 `app`/`lease`）。
+按「函数 → 方法 → 字段」的顺序一次处理完，比编译器报一批改一批快得多。
+
+**结果**：`quota_sync/mod.rs` 3,231 → **3,043 行**（两批合计 3,629 → 3,043，−16%）。
+`cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets` 全绿。
+
+**下一个可切**：DTO 定义（约 280 行，与 `quota-provider-v1` 契约一一对应，单独一份便于对照
+契约文档阅读）。
