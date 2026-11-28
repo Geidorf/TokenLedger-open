@@ -4,6 +4,7 @@
 //! classify intent. Groups live in `routing-v1.json`; decisions are kept in a
 //! small in-memory ring for the UI.
 
+use super::lock;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, RwLock};
@@ -722,12 +723,6 @@ pub struct Router {
     cooldown: Mutex<HashMap<String, (Instant, u32)>>,
     decisions: Mutex<VecDeque<RouteDecision>>,
     pub load_error: Option<String>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl Router {

@@ -59,6 +59,17 @@ pub use store::{
     valid_id, validate_provider, AuthMode, KeyringSecrets, ProviderRecord, SecretStore, WireApi,
 };
 
+/// 取互斥锁，忽略"中毒"状态：网关的状态锁只在写坏内部不变式时才可能中毒，而那是 bug 而不是
+/// 需要向上传播的错误——继续用内部值比 panic 更能保住用户正在跑的代理。
+///
+/// 这段实现曾在 `probe`、`routing`、`routing_health` 各写一份；它定义的是**网关的锁语义**，
+/// 所以归到模块根。
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub const DEFAULT_PORT: u16 = 3462;
 const MAX_KEY_LENGTH: usize = 4096;
 /// Providers probed at the same time in one round.

@@ -2246,3 +2246,35 @@ Hermes（91）、Trae（184）、ZCode（115 + 两个测试模块）、DeepSeek 
 
 **结果**：最大文件从 1,838 降到 371（workbuddy）；`cargo test` 1724 + 5 + 240、`test:frontend` 335、
 clippy `--all-targets` 全绿。
+
+---
+
+## ADR-ARCH-073 逐字重复扫描收尾：网关的锁语义与崩溃恢复各归一处
+
+**背景**：全仓扫「函数体逐字相同」共 16 组。逐组判定后，只有两组是**该合的**（其余是测试夹具、
+被阻塞文件、或刻意保留的平行结构）：
+
+| 组 | 判定 |
+|---|---|
+| `gateway::{probe,routing,routing_health}::lock` | **合**：同一段「忽略中毒状态的取锁」写三遍 |
+| `gateway::{agent_config,codex_config}::recover_pending` | **合**：崩溃恢复策略（加锁 → 检查 pending → 恢复）写两遍 |
+| 三个告警模块的 `load_state` | **不合**：它们只是对 `private_state::load_json` 的具名薄包装，删除会让每个调用点重复三个常量——按 Deletion Test，删了复杂度只会扩散 |
+| 三处 `Recorder`/`RecordingNotifier` | 测试替身，价值低，暂不动 |
+| `local_storage_time`（3 份） | 两份所在文件被在途分支占用，等合入后一起处理 |
+| `stats_perf_oracle` 与 `commands/mod.rs` 的 6 组 | 等价性基准的刻意副本，见任务池「待确认」 |
+
+**决定**：
+
+1. `gateway/mod.rs` 新增 `pub(super) fn lock<T>(&Mutex<T>) -> MutexGuard<'_, T>`——它定义的是
+   **网关的锁语义**（中毒后继续用内部值而不是 panic，因为让正在跑的代理挂掉更糟），归模块根。
+   三个子模块改为 `use super::lock;`。
+2. `transaction::recover_pending(dir, allowed)` 承载崩溃恢复策略；两个配置写入器各变成一行委托。
+   这段是**正确性规则**而不是便利函数：任一处改成「先恢复再检查」或「不加锁」，另一个写入器的
+   崩溃恢复就会悄悄失效。
+
+**为什么不把 114 处内联的 `poisoned.into_inner()` 全改掉**：那是同一个惯用法的重复书写，不是
+两套实现；其中一部分落在被在途分支占用的文件里。把「网关的锁」收敛到一处已经足够，剩下的
+按需在各自模块内演进——批量改写 100+ 调用点的风险远大于收益。
+
+**结果**：`cargo test` 1724 + 5 + 240、`test:frontend` 335、clippy `--all-targets` 全绿。
+逐字重复从 16 组降到 13 组（其余 3 组已判定为「不该合」或「被阻塞」）。

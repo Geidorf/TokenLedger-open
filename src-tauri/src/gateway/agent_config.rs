@@ -729,11 +729,7 @@ impl AgentConfig {
 
     /// Startup integration may call this without parsing unrelated configs.
     pub(crate) fn recover_pending(&self) -> Result<(), String> {
-        let _lock = transaction::lock();
-        if transaction::pending(&self.backup_dir)? {
-            transaction::recover(&self.backup_dir, &self.transaction_paths())?;
-        }
-        Ok(())
+        transaction::recover_pending(&self.backup_dir, &self.transaction_paths())
     }
 
     pub fn inspect(&self, base_url: &str) -> Result<AgentInspection, String> {

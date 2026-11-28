@@ -83,3 +83,4 @@
 | 发布前置判据（阻断性）没有测试，且 import 即执行 | 拆成可注入 env/git 的库，补 12 条测试；两处异常路径改为失败项 | ADR-ARCH-069 |
 | 「判据必须有测试」只是文档约定，没有机器守 | 第 10 条判据 `judge-untested`：缺测试必须在索引里逐条登记原因（当前 2 条例外） | ADR-ARCH-070 |
 | `scanner/other_tools.rs` 1,838 行是八个工具的堆放场 | 按工具拆成 `other_tools/` 八个文件，`mod.rs` 只做声明与再导出 | ADR-ARCH-071 |
+| 网关三处 `lock` 与两处 `recover_pending` 逐字重复 | `gateway::lock` 与 `transaction::recover_pending` 各归一处 | ADR-ARCH-073 |

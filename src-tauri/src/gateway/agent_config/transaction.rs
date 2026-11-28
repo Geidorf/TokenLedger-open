@@ -132,6 +132,19 @@ pub(crate) fn pending(dir: &Path) -> Result<bool, String> {
     Ok(read(&dir.join(JOURNAL))?.is_some() || read(&dir.join(COMMIT))?.is_some())
 }
 /// Caller holds lock. The allowed list comes from the Agent spec, never journal.
+/// 崩溃恢复的统一入口：加锁 → 有未完成事务就恢复 → 释放。
+///
+/// 这段策略（锁的范围、`pending` 与 `recover` 的先后）在 Codex 与 Agent 两个配置写入器里
+/// 曾经各写一份。它是**正确性规则**而不是便利函数：任何一处改成"先恢复再检查"或"不加锁"，
+/// 崩溃恢复就会在另一个写入器上悄悄失效。
+pub(crate) fn recover_pending(dir: &Path, allowed: &[PathBuf]) -> Result<(), String> {
+    let _lock = lock();
+    if pending(dir)? {
+        recover(dir, allowed)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn recover(dir: &Path, allowed: &[PathBuf]) -> Result<(), String> {
     let Some(bytes) = read(&dir.join(JOURNAL))? else {
         if read(&dir.join(COMMIT))?.is_some() {

@@ -5,6 +5,7 @@
 //! tokens. Results stay in memory and only feed the health report; they are
 //! never written to the usage ledger.
 
+use super::lock;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -83,12 +84,6 @@ pub struct Prober {
 struct Results {
     generation: u64,
     by_provider: HashMap<String, VecDeque<ProbeResult>>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl Prober {
