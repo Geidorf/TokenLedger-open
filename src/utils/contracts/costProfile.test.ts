@@ -183,7 +183,7 @@ describe('parseCostProfile：失败即关闭', () => {
   });
 
   it('解析器从不打印响应内容', () => {
-    expect(PARSER_SOURCE).toBeTruthy();
+    expect(PARSER_SOURCE).toContain('export function parseCostProfile(value: unknown): CostProfile {');
     expect(PARSER_SOURCE).not.toMatch(/console\./);
   });
 });
