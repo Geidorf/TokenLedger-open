@@ -1388,3 +1388,27 @@ persisted_envelope 四处使用）；`stale_from_last_good` 搬进 `envelopes`�
 
 `mod.rs` 剩下的主体是协调器与约 1,800 行测试；再切「协调器」意义不大（它本来就是这些模块的
 编排者），**本轮对该文件的拆分到此收敛**。
+
+---
+
+## ADR-ARCH-046 Rust 模块搬移必须同时跑前端契约测试
+
+**发现**：第 41–44 批把 `quota/mod.rs` 逐块拆开，每批只跑了 `cargo test` 与 clippy。
+收尾跑 `npm run test:frontend` 时红了 **3 条**——它们按**文件路径**读取 Rust 源码做断言：
+
+| 用例 | 断言的实现已经搬到 | 修法 |
+|---|---|---|
+| Claude 内置 PTY 优先、兜底 CLI 兜底 | `quota/claude.rs`（PTY 探测、CLI 候选、兜底信封） | 该用例改为把 `quota/mod.rs` 与 `quota/claude.rs` 两份源码拼起来读（它同时断言协调器的缓存失效与命令入口） |
+| 钥匙串闸门清除失败必须向上暴露 | `crate::private_app_data`（第 40 批） | 改读 `src-tauri/src/private_app_data.rs` |
+| 内置 `/usage` 探针认得 npm shim | `quota/claude.rs` | 改读 `quota/claude.rs` |
+
+**为什么值得单独记**：这三条测试守的是**行为契约**（「失败必须暴露」「必须认得 .cmd/.ps1」），
+它们读源码只是手段。文件一搬，手段失效，测试就红——这本身是好事（说明它没被绕过），但它
+只在跑前端契约测试时才出现，而 `cargo test` 与 clippy 都不会提示。
+
+**规则（写入工作守则）**：任何搬动 `src-tauri/src/**` 文件或代码块的批次，收尾必须同时跑
+`npm run test:frontend`（`tests/frontend-contracts.test.mjs` 与 `tauri-command-acl.test.mjs`
+都按路径读 Rust 源）。反之亦然：搬前端文件要跑 `cargo test` 吗？不需要，但没有对应关系不代表
+可以省——`npm run check` 两端都跑，是唯一不会漏的组合。
+
+**修复后**：`test:frontend` 335 通过；这批修复独立成提交，不掺进拆分批次。

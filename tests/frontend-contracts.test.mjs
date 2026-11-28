@@ -4598,8 +4598,12 @@ test('quota backend reason codes have localized user-facing copy', () => {
 });
 
 test('Claude enhanced quota prefers the bounded in-process PTY and keeps CodexBar as fallback', () => {
-  const backend = readSource(
-    path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'mod.rs'));
+  // 这条契约横跨协调器（命令入口、缓存失效）与 Claude 族模块（PTY 探测、兜底 CLI）。
+  // ADR-ARCH-041 把后者拆成 quota/claude.rs，因此这里两份源码拼起来读。
+  const backend = [
+    readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'mod.rs')),
+    readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'claude.rs')),
+  ].join('\n');
   const settings = readQuotaSectionWithCopy();
   assert.match(backend, /capture_claude_cli_usage/);
   assert.match(backend, /native_pty_system/);
@@ -5654,7 +5658,8 @@ test('额度面板说明冷启动空窗，而不是留一片空白', () => {
 });
 
 test('钥匙串闸门清除失败必须向上暴露，而不是静默吞掉', () => {
-  const quota = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'mod.rs'));
+  // 原语住在 crate::private_app_data（ADR-ARCH-040 从 quota/mod.rs 搬出）。
+  const quota = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'private_app_data.rs'));
   const commands = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
   // 删除这个标记是「停止再向系统要钥匙串」状态的唯一出口。删除失败却继续往下走，
   // 界面表现就是「点了重试，什么都没发生」，而闸门继续生效。
@@ -6483,7 +6488,7 @@ test('额度来源状态卡五种状态各有文案与色调，Claude 没接上�
 });
 
 test('内置 /usage 探针在 Windows 上认得 npm 生成的 shim 并列出实际候选', () => {
-  const rust = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'mod.rs'));
+  const rust = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'claude.rs'));
   const quota = readQuotaSectionWithCopy();
 
   // npm 在 Windows 上只生成 claude / claude.cmd / claude.ps1，没有 .exe；
