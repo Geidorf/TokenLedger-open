@@ -2042,3 +2042,31 @@ tag 必须等于 `v<package.json version>`、checkout 必须干净、客户端�
 
 **结果**：判据自测从 56 条增到 68 条；`npm run test:release-readiness` 接进全量门禁与 CI，
 脚本索引同步登记。
+
+---
+
+## ADR-ARCH-070 「判据必须有测试」从约定变成第 10 条判据
+
+**背景**：ADR-ARCH-064 在脚本索引里写下了约定——「判据脚本必须有配套 `.test.mjs`」。之后四批
+（066–069）就是照这条约定把 5 条判据补到 68 条测试。但**约定本身没有机器守**：下次有人加一个
+`check-foo.mjs` 而不写测试，没有任何东西会拦。
+
+**决定**：新增第 10 条判据 `judge-untested`：
+
+- 对每个 `scripts/check-*.mjs`（排除 `.test.mjs` 自身）检查是否存在同名 `.test.mjs`；
+- 没有测试的，必须登记进 `docs/architecture/scripts.md` 的
+  `<!-- untested-judges:start -->` 区间**并逐条说明原因**；
+- 双向比对：登记了但已经有测试 → 过期条目；登记的名字不是 `check-*.mjs` → 未知条目。
+
+**当前的两条例外**（都是「不是纯判据」）：
+
+| 脚本 | 为什么没有测试 |
+|---|---|
+| `check-android-kotlin.mjs` | 编译器驱动：本机拼 classpath 直接调 kotlin-compiler-embeddable 编 `:app` 源集，靠「编译是否通过」自证。为它写单测等于再造一套 Gradle 缓存与 SDK 夹具。 |
+| `check-bundle-budget.mjs` | 只是 CLI 包装；判据在 `bundle-budget.mjs`，已被 `tests/frontend-contracts.test.mjs` 直接覆盖。 |
+
+**踩坑**：第一版判据把 `check-x.test.mjs` 也当成了「判据脚本」，于是要求 `check-x.test.test.mjs`
+——11 条误报一次全出来。修法是过滤 `.test.mjs`，并在注释里写清「测试文件是被测对象，不需要
+再有自己的测试」。这类**规则自己咬自己**的错误，只有跑起来才会暴露。
+
+**结果**：`check-architecture` 10 条判据、自测 23 条；判据自测总数 68 条。

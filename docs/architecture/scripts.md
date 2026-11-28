@@ -11,6 +11,37 @@
 - **手工类**脚本在文件头写 `用法：` 一行；它们不进任何门禁。
 - 判据脚本必须有配套的 `.test.mjs`，且接进 `npm run check`——否则判据失效时没人知道。
 
+## 判据脚本的测试覆盖
+
+约定：**每个 `check-*.mjs` 都必须有配套的 `<name>.test.mjs`**，且该测试要接进 `npm run check`
+——否则判据失效时没人知道。第 10 条判据会比对目录，缺测试又没登记的脚本直接失败。
+
+无法写测试的判据必须在下表逐条说明原因，并登记进机器校验块。
+
+| 判据 | 配套测试 | 状态 |
+|---|---|---|
+| `check-architecture.mjs` | `check-architecture.test.mjs` | 21 条 |
+| `check-commit-message.mjs` | `check-commit-message.test.mjs` | 8 条 |
+| `check-version.mjs` | `check-version.test.mjs` | 7 条 |
+| `check-widget-preview-assets.mjs` | `check-widget-preview-assets.test.mjs` | 9 条 |
+| `check-public-rc-readiness.mjs` | `check-public-rc-readiness.test.mjs` | 12 条 |
+| `verify-release-artifact-clean.mjs` | `verify-release-artifact-clean.test.mjs` | 11 条 |
+| `check-android-kotlin.mjs` | —（见下） | 工具型 |
+| `check-bundle-budget.mjs` | —（见下） | CLI 包装 |
+
+### 两条没有配套测试的判据（原因）
+
+- **`check-android-kotlin.mjs`** 不是纯判据而是**编译器驱动**：它在本机拼 classpath、直接调
+  kotlin-compiler-embeddable 编 `:app` 的 main 源集，靠「编译是否通过」自证。为它写单元测试
+  等于再造一套 Gradle 缓存与 Android SDK 夹具；它的真实回归由「跑一次」暴露。
+- **`check-bundle-budget.mjs`** 只是 CLI 包装：判据（分组上限、余量计算）在 `bundle-budget.mjs`
+  里，已被 `tests/frontend-contracts.test.mjs` 直接调用覆盖；包装层只做打印与退出码。
+
+<!-- untested-judges:start -->
+- `check-android-kotlin.mjs`
+- `check-bundle-budget.mjs`
+<!-- untested-judges:end -->
+
 ## 清单
 
 | 脚本 | 作用 | 触发 |

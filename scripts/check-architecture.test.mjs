@@ -22,9 +22,11 @@ import {
   collectStateFileNames,
   documentedEnvironmentNames,
   documentedScriptNames,
+  documentedUntestedJudges,
   documentedStateFileNames,
   findEnvironmentDrift,
   findScriptDrift,
+  findUntestedJudges,
   findStateFileDrift,
   findUnanchoredSlices,
   evaluateArchitecture,
@@ -328,4 +330,46 @@ test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚�
 
 test('真实仓库的脚本索引与目录一致', () => {
   assert.deepEqual(findScriptDrift(process.cwd()), []);
+});
+
+test('判据测试覆盖判据：缺测试且未登记、登记了但已有测试、登记了不存在的脚本，三种都要报', () => {
+  const root = fixture({});
+  const scriptsDir = path.join(root, 'scripts');
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  for (const name of ['check-tested.mjs', 'check-tested.test.mjs', 'check-untested.mjs', 'check-exempt.mjs', 'run-other.mjs']) {
+  fs.writeFileSync(path.join(scriptsDir, name), 'export const x = 1;\n');
+  }
+  const docPath = path.join(root, 'docs', 'architecture', 'scripts.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, [
+    '# 脚本索引',
+    '<!-- scripts:start -->',
+    '- `check-tested.mjs`',
+    '- `check-tested.test.mjs`',
+    '- `check-untested.mjs`',
+    '- `check-exempt.mjs`',
+    '- `run-other.mjs`',
+    '<!-- scripts:end -->',
+    '',
+    '<!-- untested-judges:start -->',
+    '- `check-exempt.mjs`',
+    '- `check-tested.mjs`',
+    '- `gone-judge.mjs`',
+    '<!-- untested-judges:end -->',
+    '',
+  ].join('\n'));
+
+  const drift = findUntestedJudges(root).map((entry) => `${entry.kind}:${entry.signature}`).sort();
+  assert.deepEqual(drift, [
+    'judge-exception-stale:check-tested.mjs',
+    'judge-exception-unknown:gone-judge.mjs',
+    'judge-untested:check-untested.mjs',
+  ]);
+  assert.deepEqual([...documentedUntestedJudges(fs.readFileSync(docPath, 'utf8'))].sort(), [
+    'check-exempt.mjs', 'check-tested.mjs', 'gone-judge.mjs',
+  ]);
+});
+
+test('真实仓库的判据测试覆盖与索引一致', () => {
+  assert.deepEqual(findUntestedJudges(process.cwd()), []);
 });

@@ -156,7 +156,7 @@
 | 包体预算 | `node scripts/check-bundle-budget.mjs` | 图表与聚合 chunk 体积 |
 | 提交语言 | `npm run check:commits` | 中文提交主题 |
 
-## 门禁判据（`scripts/check-architecture.mjs`，共 9 条）
+## 门禁判据（`scripts/check-architecture.mjs`，共 10 条）
 
 | 判据 | 拦什么 |
 |---|---|
@@ -169,3 +169,4 @@
 | `undocumented-env` | 环境变量读取点与 `docs/architecture/environment.md` 清单不一致（双向：漏登记与过期都报） |
 | `undocumented-state` | 持久化文件与 `docs/architecture/state-files.md` 清单不一致（双向：漏登记与过期都报） |
 | `undocumented-script` | `scripts/` 目录与 `docs/architecture/scripts.md` 索引不一致（双向） |
+| `judge-untested` | `check-*.mjs` 没有配套测试，也没在索引里说明原因（双向：登记了却已有测试也算过期） |

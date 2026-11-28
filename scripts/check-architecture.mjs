@@ -465,6 +465,54 @@ export function findScriptDrift(root, readFile = (file) => fs.readFileSync(file,
 }
 
 /**
+ * 判据脚本必须有配套测试，除非在索引里逐条说明原因。
+ *
+ * 判据的价值全在「它还在生效」这一件事上：一条没人守的判据，改坏后只会表现为不再拦，
+ * 而不会有人发现。所以约定是「每个 `check-*.mjs` 都有 `<name>.test.mjs`」。
+ *
+ * 确实无法写测试的（例如 `check-android-kotlin.mjs` 是编译器驱动、靠「能不能编过」自证），
+ * 必须在 `docs/architecture/scripts.md` 的 `<!-- untested-judges:start -->` 区间里登记原因。
+ * 判据双向比对：缺测试又没登记 → 失败；登记了但已经有了测试 → 过期条目。
+ */
+export const UNTESTED_JUDGES_MARKER_START = '<!-- untested-judges:start -->';
+export const UNTESTED_JUDGES_MARKER_END = '<!-- untested-judges:end -->';
+
+export function documentedUntestedJudges(docText) {
+  const start = docText.indexOf(UNTESTED_JUDGES_MARKER_START);
+  const end = docText.indexOf(UNTESTED_JUDGES_MARKER_END);
+  if (start < 0 || end < start) return null;
+  const block = docText.slice(start + UNTESTED_JUDGES_MARKER_START.length, end);
+  return new Set([...block.matchAll(/`([^`]+)`/g)].map((match) => match[1]));
+}
+
+export function findUntestedJudges(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8'), readdir = fs.readdirSync) {
+  // 判据脚本本身不是测试文件：`check-x.test.mjs` 是被测对象，不需要再有自己的测试。
+  const judges = collectScriptNames(root, readdir).filter((name) => /^check-.*\.mjs$/.test(name) && !name.endsWith('.test.mjs'));
+  if (judges.length === 0) return [];
+  const documented = documentedUntestedJudges(readFile(path.join(root, SCRIPT_DOC_PATH)));
+  if (documented === null) {
+    return [{ kind: 'judges-doc-missing', signature: SCRIPT_DOC_PATH, detail: `索引缺少 ${UNTESTED_JUDGES_MARKER_START} / ${UNTESTED_JUDGES_MARKER_END} 标记` }];
+  }
+  const drift = [];
+  for (const judge of judges) {
+    const testName = `${judge.replace(/\.mjs$/, '')}.test.mjs`;
+    const hasTest = collectScriptNames(root, readdir).includes(testName);
+    if (!hasTest && !documented.has(judge)) {
+      drift.push({ kind: 'judge-untested', signature: judge, detail: `scripts/${judge} 没有配套 ${testName}，也没在索引里说明原因` });
+    }
+    if (hasTest && documented.has(judge)) {
+      drift.push({ kind: 'judge-exception-stale', signature: judge, detail: `${judge} 已经有测试了，请从「没有配套测试」清单里删除` });
+    }
+  }
+  for (const name of [...documented].sort()) {
+    if (!judges.includes(name)) {
+      drift.push({ kind: 'judge-exception-unknown', signature: name, detail: `清单里的 ${name} 不是 check-*.mjs 脚本，请删除该条目` });
+    }
+  }
+  return drift;
+}
+
+/**
  * 汇总一次评估：违规 + 豁免使用情况。豁免项失效（问题已消失）也要报出来。
  */
 export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exemptions = KNOWN_EXEMPTIONS) {
@@ -477,6 +525,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const environmentDrift = findEnvironmentDrift(root);
   const stateFileDrift = findStateFileDrift(root);
   const scriptDrift = findScriptDrift(root);
+  const untestedJudges = findUntestedJudges(root);
   const all = [
     ...layerViolations.map((violation) => ({
       kind: 'layer',
@@ -506,6 +555,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...environmentDrift,
     ...stateFileDrift,
     ...scriptDrift,
+    ...untestedJudges,
     ...unanchoredSlices.map((offender) => ({
       kind: 'unanchored-slice',
       signature: `${offender.from}:${offender.line}`,
@@ -542,7 +592,7 @@ if (isMainModule) {
     console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
   } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
     const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
-    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件与脚本索引与代码一致。`);
+    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件、脚本索引与判据测试覆盖与代码一致。`);
   } else {
     console.error('架构分层门禁失败：');
     console.error(formatReport(result));
