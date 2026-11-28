@@ -1610,3 +1610,33 @@ ADR-ARCH-046 的规则清单）。
 **结果**：`wallpaper/mod.rs` 5,941 → 5,685；`canvas.rs` 590 + `tool_chart.rs` 285。
 `cargo test` 1724 + 5 + 240、`cargo check --examples`、`test:frontend` 335、clippy
 `--all-targets` 全绿。
+
+---
+
+## ADR-ARCH-055 壁纸取数与文案独立成 `wallpaper/stats.rs`
+
+**背景**：`wallpaper/mod.rs` 里第三块是「读到什么 + 怎么念出来」：`WallStats` 结构、昨日同期窗口、
+读库、`format_tokens`/`format_known_*`、`ChangeBadge`（差值 → 中性胶囊文案）、`MetricTexts`。
+430 行，与绘制无关，也不认识像素。
+
+**两条业务规则写进了模块头**（它们各自对应一次显示事故）：
+
+1. **读失败必须画「不可得」**，不能退化成 0——`STAT_UNKNOWN` / `STAT_BASELINE_MISSING` 两个哨兵
+   存在的唯一理由就是这个；
+2. **比较基准是昨日同一时刻**（`yesterday_same_time_window`），不是昨日全天（GLB-01 同口径）。
+
+**决定**：`wallpaper/stats.rs`（447 行）。`WallStats` 用 `pub use` 真正公开（`commands` 侧构造云
+备份的 `WallStats`），两个哨兵常量用 `#[allow(unused_imports)] pub(crate) use` 转发
+（`commands` 要用，example 构建不需要）。
+
+**踩坑**：`MetricTexts` 的字段与 `ChangeBadge` 的方法原来是「同文件私有」，搬到子模块后
+`mod.rs` 的绘制代码读不到——一次编译报了 8 处。这不是遗漏，而是**可见性随文件边界重新划定**
+这一事实的体现：跨文件后，每个被外部使用的私有项都要显式升级为 `pub(super)`。
+
+**结果**：`wallpaper/mod.rs` 5,685 → **5,260 行**（三批合计 6,496 → 5,260，−19%）；
+子模块 `canvas.rs` 590、`tool_chart.rs` 285、`stats.rs` 447。
+`cargo test` 1724 + 5 + 240、`cargo check --examples`、`test:frontend` 335、clippy 全绿。
+
+**剩余**：`wallpaper/mod.rs` 现在的 5,260 行里约 3,000 行是**各个面板的绘制**（桌面趋势/模型排行/
+工具分布/热力图/锁屏摘要/小时节奏），可按「渲染目标 × 面板」继续切；两条纯数学（曲线与面积填充）
+也可独立。下一轮视优先级继续。

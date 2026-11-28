@@ -67,6 +67,7 @@
 | `db.rs` 3,510 行里 1,998 行是内联测试（57%） | 测试迁 `db/tests/`，db.rs 只剩 1,507 行；子进程过滤名与源码扫描白名单同步修正 | ADR-ARCH-052 |
 | `wallpaper.rs` 6,496 行里 563 行是与业务无关的绘制原语 | 先切 `wallpaper/canvas.rs`；父文件改目录形态以配合 example 的 `#[path]` 复用 | ADR-ARCH-053 |
 | 同文件里 269 行是「工具身份 → 颜色/显示名」（与 `src/types.ts` 同一契约的第二实现） | 切出 `wallpaper/tool_chart.rs` | ADR-ARCH-054 |
+| 同文件里 430 行是「读什么 + 怎么念」（哨兵值、昨日同期、变化胶囊） | 切出 `wallpaper/stats.rs`；跨文件后私有项可见性需重划 | ADR-ARCH-055 |
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
