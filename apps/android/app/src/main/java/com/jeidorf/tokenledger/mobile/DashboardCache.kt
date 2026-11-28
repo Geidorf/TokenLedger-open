@@ -398,7 +398,7 @@ internal object DashboardSnapshotJson {
     }
 
     private fun statsToJson(stats: StatsData): JSONObject = JSONObject()
-        .put("summary", summaryToJson(stats.summary))
+        .put("summary", StatsJson.summaryToJson(stats.summary))
         .put("tools", JSONObject().apply {
             stats.tools.forEach { (key, value) -> put(key, toolToJson(value)) }
         })
@@ -410,7 +410,7 @@ internal object DashboardSnapshotJson {
         })
         .put("heatmap", longMapToJson(stats.heatmap))
         .put("history", JSONArray().apply {
-            stats.history.forEach { item -> put(historyToJson(item)) }
+            stats.history.forEach { item -> put(StatsJson.historyToJson(item)) }
         })
         .put("machines", JSONArray().apply {
             stats.machines.forEach { machine -> put(machine) }
@@ -433,25 +433,6 @@ internal object DashboardSnapshotJson {
             stats.entityDashboard?.let(StatsJson::entityDashboardToJson) ?: JSONObject.NULL
         )
         .put("capabilities", StatsJson.capabilitiesToJson(stats.capabilities))
-
-    private fun summaryToJson(summary: Summary): JSONObject = JSONObject()
-        .put("totalTokens", summary.totalTokens)
-        .put("inputTokens", summary.inputTokens)
-        .put("outputTokens", summary.outputTokens)
-        .put("cachedTokens", summary.cachedTokens)
-        .put("totalCost", summary.totalCost)
-        .put("totalRequests", summary.totalRequests)
-        .put("avgTokensPerReq", summary.avgTokensPerReq)
-        .apply {
-            // 未知一律不写键，而不是写 JSON null 或 0（修 D2：GLB-01 不可得不得存成 0）。
-            summary.cacheSavedUsd?.let { put("cacheSavedUsd", it) }
-            if (summary.cacheSplitKnown) {
-                put("cacheReadTokens", summary.cacheReadTokens)
-                put("cacheWriteTokens", summary.cacheWriteTokens)
-                // 与解析侧对称：只有拆分成立时才可能写出 cacheSavings。
-                summary.cacheSavings?.let { put("cacheSavings", StatsJson.cacheSavingsToJson(it)) }
-            }
-        }
 
     private fun toolToJson(tool: ToolStat): JSONObject = JSONObject()
         .put("name", tool.name)
@@ -488,20 +469,6 @@ internal object DashboardSnapshotJson {
             point.values.forEach { (key, value) -> put(key, value) }
             put("__requests", point.requests)
         }
-
-    private fun historyToJson(item: LogHistoryItem): JSONObject = JSONObject()
-        .put("id", item.id)
-        .put("tool", item.tool)
-        .put("model", item.model)
-        .put("inputTokens", item.inputTokens)
-        .put("outputTokens", item.outputTokens)
-        .put("cachedTokens", item.cachedTokens)
-        .put("cacheWriteTokens", item.cacheWriteTokens)
-        .put("cost", item.cost)
-        .put("timestamp", item.timestamp)
-        .put("sessionId", item.sessionId)
-        .put("machineId", item.machineId)
-        .put("requests", item.requests)
 
     private fun metaToJson(meta: StatsMeta): JSONObject = JSONObject()
         .putNullable("generatedAt", meta.generatedAt)

@@ -2430,3 +2430,26 @@ clippy `--all-targets` 全绿。
 
 **结果**：`ui/ambient/` 现在 7 个文件、最大 726 行，每个文件对应一类环境屏内容。离线 Kotlin
 编译（main 171 + test 93）、JVM 单测 86 类、`testDebugUnitTest`、`lintDebug`、`test:frontend` 335 全绿。
+
+---
+
+## ADR-ARCH-079 缓存的 summary/history 编码器改为复用 `StatsJson`
+
+**背景**：Kotlin 近似重复扫描里有一对 91% 的命中：`DashboardSnapshotJson.summaryToJson`
+（缓存格式）与 `StatsJson.summaryToJson`（IPC 格式）——两份实现的**逐字相同**，只有注释措辞和
+`cacheSavingsToJson` 的调用前缀不同。`historyToJson` 同样是两份。
+
+**为什么这是缺陷而不是巧合**：两者编码的是**同一个领域类型**（`Summary`、`LogHistoryItem`），
+字段名也相同。缓存把「刚从 IPC 收到的 stats」原样存下来，所以两份编码器必须永远一致——
+而两份实现意味着：给 `Summary` 加一个字段时，只改 IPC 那份，缓存就会**静默丢掉该字段**，
+表现为「刷新后有值、重启后归零」。`DashboardSnapshotJson` 早就在调用
+`StatsJson.cacheSavingsToJson`，说明共用本来就是设计意图。
+
+**决定**：删掉 `DashboardSnapshotJson` 里的 `summaryToJson` / `historyToJson`，调用点改为
+`StatsJson.summaryToJson(...)` / `StatsJson.historyToJson(...)`。缓存格式因此与 IPC 共用同一份
+字段定义；`DashboardSnapshotJson` 保留自己的 `statsToJson`/`toolToJson`/`modelToJson`/
+`trendToJson`/`metaToJson`——缓存存的是比 IPC 更完整的 `StatsData` 形状，这些没有对应实现。
+
+**结果**：Android 侧逐字重复只剩「已判定不该合」的几组（`donutSliceAtOffset` 两套数值类型、
+`dimensions`/`rhythm` 各自的 `count`、`LiveText`/`WidgetText`）。离线 Kotlin 编译（main 171 +
+test 93）、JVM 单测 86 类、`testDebugUnitTest` 全绿。
