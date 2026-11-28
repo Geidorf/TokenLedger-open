@@ -1323,3 +1323,33 @@ statusline 文件、兜底状态栏 CLI 探测、原生 CLI 的 PTY 探测与文
 
 **结果**：`quota/mod.rs` 4,240 → 3,475 行（五批合计 7,515 → 3,475，**−54%**）。
 `cargo test` 1724 + 5 + 240 全绿，clippy `--all-targets` 无告警。
+
+---
+
+## ADR-ARCH-043 从 `quota/mod.rs` 切出 last-good 持久化（-170 行）
+
+**背景**：云端读取失败时，界面要显示「上一次成功观测到的额度」并标注陈旧，而不是空白。
+这份缓存（`quota_lkg_{codex,claude,antigravity}.json`）的读写与校验共 174 行，此前埋在额度模块里。
+
+**为什么这三件事要放在一个模块**：
+
+1. **写入**：只有「直接来源的观测」才值得持久化（`is_direct_source_observation`）——
+   从缓存读出来又原样写回去，会让陈旧数据永远看起来新鲜；
+2. **读取与校验**（`validate_persisted_envelope`）：磁盘文件必须当作不可信输入——字段合法性、
+   窗口 id 形状、时间戳不得远超当前时钟、保留期；
+3. **降级**（`finalize_with_persisted_last_good`）：把「刚拿到的失败」与「上次的好观测」合成
+   最终交给 UI 的信封。
+
+三者是同一个策略的三个阶段，拆开任何一段都读不出完整规则。
+
+**决定**：新增 `src-tauri/src/quota/persisted_envelope.rs`（207 行，含模块说明）。
+它显式依赖 `crate::private_app_data` 的文件原语，以及 `super::{balance, custom, claude,
+stale_from_last_good, currency_fields_valid, sanitize_plan_type}`——这些依赖正是「校验要知道
+哪些 scope/来源算可信」的体现，写进导入表比藏在 4000 行文件里更清楚。
+
+**结果**：`quota/mod.rs` 3,475 → 3,305 行（六批合计 **7,515 → 3,305，−56%**）。
+`cargo test` 1724 + 5 + 240 全绿，clippy `--all-targets` 无告警。
+
+**下一步**（任务池）：`quota/mod.rs` 剩下的主体是协调器（`QuotaCoordinator`：缓存、单飞、
+最近结果复用、陈旧判定）与六个命令/清理入口，以及约 1,800 行测试；下一个可切的是
+「envelope 构造与归一化」（`codex_*`/`claude_envelope`/`normalize_*`，约 400 行）。
