@@ -114,6 +114,10 @@ jobs:
       # Android 小组件预览图与 targetCell 的对齐规则也要有自己的测试。
       - name: Verify Android widget preview contract
         run: npm run test:widget-previews
+
+      # 发布前置判据是阻断性的：tag/干净 checkout/密钥/三平台签名材料，规则本身也要有测试。
+      - name: Verify release readiness rule
+        run: npm run test:release-readiness
           npm run typecheck
           npm run lint
           npm run test:frontend

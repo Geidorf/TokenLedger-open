@@ -2007,3 +2007,38 @@ CLI 只负责打印与退出码（与 `check-version`、`verify-release-artifact
 
 **结果**：`npm run test:widget-previews` 接进全量门禁与 CI；脚本索引同步登记。判据自测总数
 从 47 条（21+8+7+11）增到 56 条。
+
+---
+
+## ADR-ARCH-069 发布前置判据拆成可注入的库，并补 12 条测试
+
+**背景**：`check-public-rc-readiness.mjs` 是**阻断性**判据——它失败就意味着不能发。它检查：
+tag 必须等于 `v<package.json version>`、checkout 必须干净、客户端发布环境不得出现 service role
+密钥、Supabase URL 必须 HTTPS、三个平台各自的签名材料齐全、Android `applicationId` 未被改动。
+此前它没有测试，且「import 即执行」，无法在临时目录上演练。
+
+**决定**：`evaluateReleaseReadiness({ channel, platform, env, root, runGit })` 接受注入的
+环境、根目录与 git 调用，返回失败清单；CLI 只负责解析参数、打印与退出码。补 12 条测试：
+
+| 组 | 覆盖 |
+|---|---|
+| 材料齐全 | common / android / macos / windows 四个平台各自零失败 |
+| 参数 | 缺 `--channel`/`--platform`；`--flag value` 必须成对 |
+| 版本与仓库 | tag 不等于 `v<version>`（含 `<missing>`）、checkout 不干净、拿不到 40 位提交号 |
+| 客户端密钥 | 三种 service role 变量名逐一拒绝、非 HTTPS URL、非客户端密钥 |
+| Android | keystore 文件不可读、密码/别名缺失、指纹不是 64 位十六进制、缺 `applicationIdSuffix = ".debug"` |
+| macOS / Windows | 变量逐项缺失、时间戳 URL 非 HTTPS、证书文件不可读 |
+| 其他 | 未知平台、开源发行版没有任务台账时跳过台账门禁但其余仍强制 |
+
+**关键设计**：`runGit` 可注入。发布前置里最难测的两条（「提交号必须 40 位」与「checkout 必须
+干净」）此前只能靠真实 git 状态碰运气；现在测试直接给定返回值，还能构造「git 命令失败」的分支。
+
+**顺带修正的两处行为**（不是风格调整，是让判据更严格而不是更松）：
+
+1. `new URL()` 抛错时原本会冒泡成未捕获异常（输出成 `Formal release blocked: Invalid URL`），
+   现在归入同一条 `must be an HTTPS production endpoint` 失败项；
+2. `git rev-parse` / `git status` 失败时原本会以异常终止，现在归入
+   `release source commit could not be resolved`，与其它失败项一起列出，便于一次看全。
+
+**结果**：判据自测从 56 条增到 68 条；`npm run test:release-readiness` 接进全量门禁与 CI，
+脚本索引同步登记。

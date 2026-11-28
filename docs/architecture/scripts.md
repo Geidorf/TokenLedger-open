@@ -37,6 +37,7 @@
 | `check-path-length.mjs` | 跟踪路径长度门禁。 | `npm run check:paths`、被 check-path-length.test.mjs 引用 |
 | `check-path-length.test.mjs` | check-paths 的路径长度判据测试 | `npm run test:paths` |
 | `check-public-rc-readiness.mjs` | 公开发布前的就绪检查（版本、安装包与说明） | `npm run release:preflight` |
+| `check-public-rc-readiness.test.mjs` | `check-public-rc-readiness.mjs` 的判据测试：tag 与版本、干净 checkout、service role 禁令、HTTPS 与客户端密钥、三平台签名材料、未知平台、台账缺席 | `npm run test:release-readiness` |
 | `check-required-gates.mjs` | 按改动范围推导必须跑哪些门禁 | `npm run check:gates`、被 check-required-gates.test.mjs 引用 |
 | `check-required-gates.test.mjs` | `check-required-gates.mjs` 的判据测试 | `npm run test:release-security` |
 | `check-run-health.mjs` | run 健康探针：把「这条 run 是不是已经不再产出」从人工发现变成可执行判定。 | 被 check-run-health.test.mjs 引用 |
@@ -109,6 +110,7 @@
 - `check-path-length.mjs`
 - `check-path-length.test.mjs`
 - `check-public-rc-readiness.mjs`
+- `check-public-rc-readiness.test.mjs`
 - `check-required-gates.mjs`
 - `check-required-gates.test.mjs`
 - `check-run-health.mjs`

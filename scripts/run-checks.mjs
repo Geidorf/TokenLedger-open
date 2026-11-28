@@ -147,6 +147,7 @@ const checks = [
   ['version consistency tests', npm, ['run', 'test:version']],
   ['release artifact scan tests', npm, ['run', 'test:release-artifact']],
   ['Android widget preview contract tests', npm, ['run', 'test:widget-previews']],
+  ['release readiness rule tests', npm, ['run', 'test:release-readiness']],
   // 两条门禁脚本共用「跑完后受跟踪文件没被改动」的快照助手；它的判据自己也要有个门禁。
   ['tracked file snapshot helper', npm, ['run', 'test:tracked-files']],
   // JEID-38：run 挂死 1h43m 以前只能靠人工发现。run 健康探针的契约（状态判定、
