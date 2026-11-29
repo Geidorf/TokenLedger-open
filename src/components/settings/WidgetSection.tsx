@@ -21,6 +21,7 @@ import {
 } from "../../utils/widgetConfig";
 import { WidgetPreview } from "../widget/WidgetPreview";
 import { RoutingPublishCard } from "./RoutingPublishCard";
+import { t } from "../../i18n";
 import {
   SettingsCard,
   SettingsGroup,
@@ -77,13 +78,13 @@ function TrayHoverDelayRow(props: WidgetSectionProps) {
   const choice = TRAY_HOVER_DELAY_CHOICES.find((item) => item.ms === delay);
   return (
     <SettingsRow
-      label="停留多久才弹出"
-      hint={choice?.hint ?? `停留 ${delay} 毫秒后弹出。`}
+      label={t('widgetSection.popoverDelay.label')}
+      hint={choice?.hint ?? t('widgetSection.popoverDelay.hint', { delay })}
       icon={Hourglass}
     >
       <select
         className="settings-select"
-        aria-label="托盘挂件停留多久才弹出"
+        aria-label={t('widgetSection.popoverDelay.aria')}
         value={String(delay)}
         disabled={busy.settings || !appSettings.tray_hover_widget_enabled}
         onChange={(event) =>
@@ -95,7 +96,7 @@ function TrayHoverDelayRow(props: WidgetSectionProps) {
             {item.label}
           </option>
         ))}
-        {!choice && <option value={delay}>{`自定义（${delay} 毫秒）`}</option>}
+        {!choice && <option value={delay}>{t('widgetSection.popoverDelay.custom', { delay })}</option>}
       </select>
     </SettingsRow>
   );
@@ -114,13 +115,13 @@ function WidgetContentGroup(props: ContentGroupProps) {
   return (
     <SettingsGroup>
       <SettingsRow
-        label="板式"
+        label={t('widgetSection.layout.label')}
         hint={layout?.description}
         icon={LayoutGrid}
       >
         <select
           className="settings-select"
-          aria-label={`${surfaceName}板式`}
+          aria-label={t('widgetSection.layout.aria', { surface: surfaceName })}
           value={config.layout}
           disabled={busy.settings}
           onChange={(event) =>
@@ -134,10 +135,10 @@ function WidgetContentGroup(props: ContentGroupProps) {
           ))}
         </select>
       </SettingsRow>
-      <SettingsRow label="主题" icon={Palette}>
+      <SettingsRow label={t('widgetSection.theme.label')} icon={Palette}>
         <select
           className="settings-select"
-          aria-label={`${surfaceName}主题`}
+          aria-label={t('widgetSection.theme.aria', { surface: surfaceName })}
           value={config.theme}
           disabled={busy.settings}
           onChange={(event) =>
@@ -152,13 +153,13 @@ function WidgetContentGroup(props: ContentGroupProps) {
         </select>
       </SettingsRow>
       <SettingsRow
-        label="默认范围"
-        hint="挂件顶部的按钮只临时生效，关掉后回到这里"
+        label={t('widgetSection.defaultRange.label')}
+        hint={t('widgetSection.defaultRange.hint')}
         icon={Timer}
       >
         <select
           className="settings-select"
-          aria-label={`${surfaceName}默认范围`}
+          aria-label={t('widgetSection.defaultRange.aria', { surface: surfaceName })}
           value={config.range}
           disabled={busy.settings}
           onChange={(event) =>
@@ -173,24 +174,24 @@ function WidgetContentGroup(props: ContentGroupProps) {
         </select>
       </SettingsRow>
       <SettingsRow
-        label="额度来源"
+        label={t('widgetSection.quotaSource.label')}
         hint={
           pinnedMissing
-            ? "这个来源当前读不到；挂件会直说，不会改显示别人的额度"
-            : "默认自动挑最吃紧的一条"
+            ? t('widgetSection.quotaSource.unreadableHint')
+            : t('widgetSection.quotaSource.autoHint')
         }
         icon={Filter}
       >
         <select
           className="settings-select"
-          aria-label={`${surfaceName}额度来源`}
+          aria-label={t('widgetSection.quotaSource.aria', { surface: surfaceName })}
           value={config.providerId ?? ""}
           disabled={busy.settings}
           onChange={(event) =>
             props.onSettingChange(keys.provider, event.target.value || null)
           }
         >
-          <option value="">全部来源（自动挑最紧的）</option>
+          <option value="">{t('widgetSection.quotaSource.all')}</option>
           {quotaProviders.map((item) => (
             <option key={item.providerId} value={item.providerId}>
               {providerDisplayName(item)}
@@ -198,7 +199,7 @@ function WidgetContentGroup(props: ContentGroupProps) {
           ))}
           {pinnedMissing && (
             <option value={config.providerId ?? ""}>
-              {config.providerId}（当前读不到）
+              {t('widgetSection.quotaSource.unreadable', { provider: config.providerId ?? '' })}
             </option>
           )}
         </select>
@@ -210,15 +211,15 @@ function WidgetContentGroup(props: ContentGroupProps) {
 export function WidgetSection(props: WidgetSectionProps) {
   const { appSettings, busy } = props;
   return (
-    <SettingsSection id="widget" title="桌面挂件">
+    <SettingsSection id="widget" title={t('widgetSection.section.title')}>
       <SettingsCard
-        title="托盘挂件"
-        description="从托盘图标旁弹出的小窗，不占任务栏、不抢焦点。"
+        title={t('widgetSection.popover.cardTitle')}
+        description={t('widgetSection.popover.cardDescription')}
       >
         <SettingsGroup>
           <SettingsToggleRow
-            label="指向托盘图标时弹出"
-            hint="移开后自动收起；单击可钉住不收。"
+            label={t('widgetSection.popover.showOnHover.label')}
+            hint={t('widgetSection.popover.showOnHover.hint')}
             icon={MousePointerClick}
             checked={appSettings.tray_hover_widget_enabled}
             disabled={busy.settings}
@@ -229,8 +230,8 @@ export function WidgetSection(props: WidgetSectionProps) {
           />
           <TrayHoverDelayRow {...props} />
           <SettingsToggleRow
-            label="启动时直接钉住托盘挂件"
-            hint="开机后直接显示，不必先点托盘图标。"
+            label={t('widgetSection.popover.pinOnLaunch.label')}
+            hint={t('widgetSection.popover.pinOnLaunch.hint')}
             icon={Rocket}
             checked={appSettings.widget_open_at_startup}
             disabled={busy.settings}
@@ -240,18 +241,18 @@ export function WidgetSection(props: WidgetSectionProps) {
             }
           />
         </SettingsGroup>
-        <WidgetContentGroup {...props} surface="popover" surfaceName="托盘挂件" />
+        <WidgetContentGroup {...props} surface="popover" surfaceName={t('widgetSection.popover.surfaceName')} />
         {/* 静态预览（T10.192，P12）：复用挂件的同一张卡片，按这块挂件当前的板式、主题与默认范围画示例数据。 */}
         <WidgetPreview surface="popover" config={widgetConfigFromSettings(appSettings, "popover")} />
       </SettingsCard>
       <SettingsCard
-        title="桌面小组件"
-        description="常驻桌面的一块卡片，可拖动，位置会记住。内容与托盘挂件各配各的。"
+        title={t('widgetSection.desktop.cardTitle')}
+        description={t('widgetSection.desktop.cardDescription')}
       >
         <SettingsGroup>
           <SettingsToggleRow
-            label="在桌面上常驻小组件"
-            hint="与小组件悬停工具条里的“从桌面移除”同源；不影响托盘挂件。"
+            label={t('widgetSection.desktop.enabled.label')}
+            hint={t('widgetSection.desktop.enabled.hint')}
             icon={LayoutGrid}
             checked={appSettings.desktop_widget_enabled}
             disabled={busy.settings}
@@ -261,7 +262,7 @@ export function WidgetSection(props: WidgetSectionProps) {
             }
           />
         </SettingsGroup>
-        <WidgetContentGroup {...props} surface="desktop" surfaceName="桌面小组件" />
+        <WidgetContentGroup {...props} surface="desktop" surfaceName={t('widgetSection.desktop.surfaceName')} />
         <WidgetPreview surface="desktop" config={widgetConfigFromSettings(appSettings, "desktop")} />
       </SettingsCard>
       {/* 常驻：路由同步是从「手机动态壁纸」里发现的功能，藏起来只会让人以为没有。

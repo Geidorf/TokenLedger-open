@@ -6657,9 +6657,10 @@ test('两块桌面挂件有唯一的名字，侧栏不再重复托盘的点击�
 
   // 命名收口：弹层一律叫「托盘挂件」，常驻那块一律叫「桌面小组件」。
   // widget_open_at_startup 打开的是前者，旧文案「启动时显示桌面挂件」指错了对象。
-  assert.match(widgetSection, /title="托盘挂件"/);
-  assert.match(widgetSection, /title="桌面小组件"/);
-  assert.match(widgetSection, /label="启动时直接钉住托盘挂件"/);
+  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
+  assert.match(widgetSection, /widgetSection\.popover\.cardTitle/);
+  assert.match(widgetSection, /widgetSection\.desktop\.cardTitle/);
+  assert.match(widgetSection, /widgetSection\.popover\.pinOnLaunch\.label/);
   // 只禁 JSX 上的旧标签；正文注释里为了说明这次改名，仍要允许提到旧文案。
   assert.doesNotMatch(widgetSection, /label="启动时显示桌面挂件"/);
   assert.match(nativeSource, /"显示 \/ 隐藏托盘挂件"/);
@@ -6782,7 +6783,7 @@ test('托盘悬停要先停留才弹出，停留时长两端同源', () => {
   // 默认值必须落在给出的选项里，否则下拉框一打开就是「自定义」。
   assert.ok(TRAY_HOVER_DELAY_CHOICES.some((item) => item.ms === DEFAULT_TRAY_HOVER_DELAY_MS));
   assert.deepEqual(TRAY_HOVER_DELAY_CHOICES.map((item) => item.ms), [0, 250, 450, 900]);
-  assert.ok(widgetSection.includes('aria-label="托盘挂件停留多久才弹出"'));
+  assert.ok(widgetSection.includes("widgetSection.popoverDelay.aria"));
 });
 
 test('Android 空图表说人话，不画占位横线', () => {

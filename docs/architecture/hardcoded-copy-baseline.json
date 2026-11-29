@@ -15,7 +15,6 @@
   "src/components/settings/MagpieImportCard.tsx": 25,
   "src/components/settings/PricingSection.tsx": 48,
   "src/components/settings/WallpaperPreview.tsx": 8,
-  "src/components/settings/WidgetSection.tsx": 32,
   "src/components/usage/UsagePage.tsx": 9,
   "src/components/usage/usageSummary.ts": 8,
   "src/components/widget/LedgerCard.tsx": 26,
