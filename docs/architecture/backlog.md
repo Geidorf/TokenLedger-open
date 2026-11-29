@@ -95,7 +95,7 @@
 | 3 | ~~自定义范围校验两套规则且已不一致~~ **已修（ADR-ARCH-083）**：契约层 `validateCustomRange` 返回错误码，UI 只做映射 |
 | 4 | ~~规则层藏在组件里~~ **已修（ADR-ARCH-096）**：四个判定移 `utils/entityComparability.ts`、`civilDateInZone` 归 `utils/civilDate.ts`、跨页文案移 `utils/heldRangeNotice.ts` | `EntityDashboardModal.tsx:142-221`（`sameStringSet`/`sameCostQueryScope`/`civilDateInZone`/`sameFreshnessWindow` 全未导出）；`BehaviorAnalysisView.tsx:21` 从 `DashboardTab.tsx:298-300` 引入文案 | 判定移到 `src/utils/`，文案函数改收 `translate` 参数 |
 | 5 | ~~`QuotaSection` 状态密度~~ **已修（ADR-ARCH-099）**：按资源拆五个 hook，组件 1,188 → 896 行、只剩 1 个 `useState`。`MainApp`（`App.tsx` 近 1,100 行）**被在途分支占用**，等合并后单独一条 | `settings/QuotaSection.tsx:253-278`、`:112,116,358,362,366,382,395,410,437`；`App.tsx:83-1178` | 按资源拆 hook（claude 状态栏 / 自定义端点 / 快照动作）；`MainApp` 先抽 `useSessionActions` |
-| 6 | i18n：`FULLY_LOCALIZED` 名单外仍有中英硬编码；`lang` 进依赖数组 20 处 | `DashboardTab.tsx` ≈64 处、`App.tsx` 12 处、`ShareCardModal.tsx` ≈30 处、`LiveWallpaperView.tsx` ≈20 处；`TrendPanel.tsx:277,323,375,485,1029,1073` 等 | 按现有门禁增量移入名单，先做 `DashboardTab` 的范围标签与恢复文案 |
+| 6 | i18n：`FULLY_LOCALIZED` 名单外仍有中英硬编码；`lang` 进依赖数组 20 处。**`App.tsx` 已清零（ADR-ARCH-115）** | `DashboardTab.tsx` ≈64 处、`ShareCardModal.tsx` ≈30 处、`LiveWallpaperView.tsx` ≈20 处；`TrendPanel.tsx:277,323,375,485,1029,1073` 等 | 按现有门禁增量移入名单，先做 `DashboardTab` 的范围标签与恢复文案 |
 | 7 | ~~同一派生值写 2+ 份且语义不同~~ **已修（ADR-ARCH-084）**：`formatLocalDateTime` 六条预设 + `useNowTick`；余下 `sameCustomRange` 三份待处理 |
 | 8 | ~~断言过宽~~ **已修（ADR-ARCH-085）**：三处改成能定位到字段的断言，并用「改坏实现→看红→恢复」验证有效 |
 

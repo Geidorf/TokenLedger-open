@@ -126,3 +126,4 @@
 | 同上：统计域 | 切出 `stats_model.rs`(655) 与 `stats_rows.rs`(643)；口径三条与时间解析约定写进文件头 | ADR-ARCH-107 |
 | 同上：8 个内联测试模块（4,227 行） | 外迁 `commands/tests/` + `#[path]`；踩了「花括号计数」与 `include_str!` 两个坑 | ADR-ARCH-107 |
 | `commands/mod.rs` 剩余 10k 行的并发面不可见 | 产出 `concurrency-invariants.md`（锁/世代/获取顺序/切分验收清单），并据此判定文件级拆分已到上限 | ADR-ARCH-114 |
+| `App.tsx` 是唯一没接 i18n 的顶层组件（14 处硬编码中文） | 新增 `app.*` 命名空间并全部接上；连带修正切片式测试注入表与一条钉死文案的结构契约 | ADR-ARCH-115 |
