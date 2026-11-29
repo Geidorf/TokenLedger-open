@@ -49,7 +49,7 @@
   "src/utils/rangeDisplay.ts": 5,
   "src/utils/reportExport.ts": 107,
   "src/utils/reportTheme.ts": 5,
-  "src/utils/settingsNavigation.ts": 148,
+  "src/utils/settingsNavigation.ts": 130,
   "src/utils/shareCardRenderer.ts": 107,
   "src/utils/shareSummary.ts": 51,
   "src/utils/widgetConfig.ts": 31,

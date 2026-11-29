@@ -4,6 +4,7 @@ import type {
   QuotaProviderEnvelope,
   QuotaSyncStatus,
 } from "../types";
+import { t, type MessageKey } from "../i18n";
 
 export type SettingsNavigationStatusTone = "attention" | "ready" | "neutral";
 
@@ -16,8 +17,9 @@ export type SettingsDestinationIcon =
   "Cloud" | "CircleGauge" | "Sliders" | "ImageIcon" | "DollarSign" | "Database" | "AppWindow" | "Route" | "Wallet";
 export interface SettingsDestination {
   id: string;
-  label: string;
-  description: string;
+  /** 分组名与说明的消息键：侧栏渲染与搜索都取当前语言的译文，不再各存一份中文。 */
+  labelKey: MessageKey;
+  descriptionKey: MessageKey;
   keywords: string[];
   /**
    * 分区里那些设置项自己印着的字。搜索原来只看 label/description/keywords，
@@ -36,8 +38,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     "扫描本地日志", "扫描间隔", "开机自动启动", "启动时最小化到托盘",
     "在菜单栏 / 托盘上显示数字", "今天的预估费用",
     ],
-    label: "扫描与启动",
-    description: "扫描频率、启动与菜单栏",
+    labelKey: 'settingsNav.scan.label',
+    descriptionKey: 'settingsNav.scan.description',
     keywords: ["常用", "日志", "托盘", "菜单栏", "开机"],
     icon: "Sliders",
   },
@@ -47,8 +49,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     "指向托盘图标时弹出", "停留多久才弹出", "启动时直接钉住托盘挂件", "在桌面上常驻小组件", "板式", "主题", "默认范围",
     "额度来源",
     ],
-    label: "桌面挂件",
-    description: "托盘挂件与桌面小组件",
+    labelKey: 'settingsNav.widget.label',
+    descriptionKey: 'settingsNav.widget.description',
     keywords: ["常用", "托盘", "挂件", "小组件", "悬停", "常驻"],
     icon: "AppWindow",
   },
@@ -58,8 +60,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     "启用桌面壁纸", "桌面壁纸刷新间隔", "自动更新锁屏壁纸", "锁屏壁纸刷新", "壁纸效果预览", "壁纸用量来源",
     "壁纸统计设备范围",
     ],
-    label: "桌面壁纸",
-    description: "桌面与锁屏自动化",
+    labelKey: 'settingsNav.wallpaper.label',
+    descriptionKey: 'settingsNav.wallpaper.description',
     keywords: ["常用", "动态背景", "锁屏", "预览"],
     icon: "ImageIcon",
   },
@@ -69,8 +71,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     "Supabase URL", "Publishable Key", "邮箱", "密码", "登录状态", "修改连接配置",
     "跨设备同步状态",
     ],
-    label: "云端账户",
-    description: "连接、登录与同步",
+    labelKey: 'settingsNav.cloud.label',
+    descriptionKey: 'settingsNav.cloud.description',
     keywords: ["账户", "同步", "supabase"],
     icon: "Cloud",
   },
@@ -81,8 +83,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     "statusLine 配置", "内置 /usage 探针",     "公司额度来源名称",
     "公司额度查询接口地址", "公司额度 API key", "同步脱敏额度快照到我的设备", "云端额度快照管理",
     ],
-    label: "订阅额度",
-    description: "本地授权与额度同步",
+    labelKey: 'settingsNav.quota.label',
+    descriptionKey: 'settingsNav.quota.description',
     keywords: ["账户", "codex", "claude", "antigravity"],
     icon: "CircleGauge",
   },
@@ -92,16 +94,16 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     "接近或超出预算时提醒", "新增预算", "预算周期", "预算范围", "预算上限", "接近提醒比例",
     "推送提醒到 Webhook", "添加 Webhook", "测试发送",
     ],
-    label: "预算提醒",
-    description: "费用与 Token 预算、超支提醒",
+    labelKey: 'settingsNav.budget.label',
+    descriptionKey: 'settingsNav.budget.description',
     keywords: ["预算", "超支", "告警", "通知", "费用", "token", "webhook", "飞书", "钉钉", "企业微信", "slack", "discord", "群机器人"],
     icon: "Wallet",
   },
   {
     id: "settings-model-access",
     items: ["模型接入"],
-    label: "模型接入",
-    description: "网关、供应商、Agent 与路由",
+    labelKey: 'settingsNav.modelAccess.label',
+    descriptionKey: 'settingsNav.modelAccess.description',
     keywords: ["网关", "供应商", "路由", "Agent", "CC Switch"],
     icon: "Route",
   },
@@ -110,8 +112,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     items: [
     "模型价格 JSON", "价格表显示方式", "模型价格",
     ],
-    label: "模型价格",
-    description: "价格表与核价",
+    labelKey: 'settingsNav.pricing.label',
+    descriptionKey: 'settingsNav.pricing.description',
     keywords: ["数据", "费用", "美元", "models.dev"],
     icon: "DollarSign",
   },
@@ -121,8 +123,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     "清理截止日期", "可回收空间", "数据库体积", "总记录", "时间跨度",
     "按项目统计本机用量", "隐藏项目名",
     ],
-    label: "数据与帮助",
-    description: "导出、清理与数据库",
+    labelKey: 'settingsNav.data.label',
+    descriptionKey: 'settingsNav.data.description',
     keywords: ["数据", "csv", "回收", "战报", "项目", "工作目录", "隐私"],
     icon: "Database",
   },
@@ -148,8 +150,8 @@ export function findSettingsDestinations(query: string): SettingsDestination[] {
   if (!normalized) return SETTINGS_DESTINATIONS;
   return SETTINGS_DESTINATIONS.filter((destination) =>
     [
-      destination.label,
-      destination.description,
+      t(destination.labelKey),
+      t(destination.descriptionKey),
       ...destination.keywords,
       ...destination.items,
     ]

@@ -208,8 +208,8 @@ export function SettingsTab(props: SettingsTabProps) {
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  <strong>{destination.label}</strong>
-                  <small>{destination.description}</small>
+                  <strong>{t(destination.labelKey)}</strong>
+                  <small>{t(destination.descriptionKey)}</small>
                 </span>
                 {status && (
                   <em
