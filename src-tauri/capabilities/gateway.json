@@ -7,6 +7,9 @@
   ],
   "permissions": [
     "allow-gateway-set-model-access",
+    "allow-gateway-set-paused",
+    "allow-gateway-set-port",
+    "allow-gateway-restore-connected-agents",
     "allow-gateway-status",
     "allow-gateway-list-providers",
     "allow-gateway-upsert-provider",

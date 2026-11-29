@@ -19,6 +19,7 @@
     "allow-get-claude-statusline-command",
     "allow-get-claude-quota-setup",
     "allow-detect-quota-sources",
+    "allow-detect-scan-agents",
     "allow-list-quota-balance-sources",
     "allow-set-quota-balance-source",
     "allow-list-quota-experimental-plans",

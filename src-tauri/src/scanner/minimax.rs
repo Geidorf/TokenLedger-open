@@ -1123,7 +1123,7 @@ mod scanner_minimax_tests {
             *by_model.entry(record.model.as_str()).or_default() += 1;
         }
         let mut distribution: Vec<(&str, usize)> = by_model.into_iter().collect();
-        distribution.sort_by(|a, b| b.1.cmp(&a.1));
+        distribution.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
         println!("authorized MiniMaxCode v2 model distribution:");
         for (model, count) in &distribution {
             println!("  {count:>6}  {model}");

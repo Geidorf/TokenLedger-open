@@ -23,7 +23,7 @@ describe('GatewayPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Object.assign(navigator, { clipboard: { writeText } });
-    vi.mocked(api.gatewayStatus).mockResolvedValue({ running: true, port: 3462, baseUrl: 'http://127.0.0.1:3462/v1', tokenHint: 'tl-…9e1a', error: null, providerCount: 1, enabledCount: 1 });
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ paused: false, running: true, port: 3462, baseUrl: 'http://127.0.0.1:3462/v1', tokenHint: 'tl-…9e1a', error: null, providerCount: 1, enabledCount: 1 });
     vi.mocked(api.listProviders).mockResolvedValue([{ id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', wire: 'chat', models: ['deepseek-chat'], enabled: true, hasKey: true }]);
     vi.mocked(api.listRoutingGroups).mockResolvedValue([{ id: 'coding', name: '编码', strategy: 'failover', members: ['deepseek/deepseek-chat'], rules: [], sessionTtlSecs: 3600, enabled: true }]);
     vi.mocked(api.recentRequests).mockResolvedValue([{ ts: '2026-10-03T16:00:00Z', requestId: 'r1', agent: 'codex', session: null, endpoint: '/v1/responses', provider: 'deepseek', requestedModel: 'group/coding', upstreamModel: 'deepseek-chat', wire: 'chat', stream: true, status: 200, ok: true, input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, latencyMs: 1200, group: 'coding', member: 'deepseek/deepseek-chat' }]);
@@ -117,7 +117,7 @@ describe('GatewayPage', () => {
   });
 
   it('网关未运行时提示自动启动条件', async () => {
-    vi.mocked(api.gatewayStatus).mockResolvedValue({ running: false, port: 3462, baseUrl: null, tokenHint: null, error: null, providerCount: 0, enabledCount: 0 });
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ paused: false, running: false, port: 3462, baseUrl: null, tokenHint: null, error: null, providerCount: 0, enabledCount: 0 });
     render(<GatewayPage onOpenRouting={vi.fn()} />);
     expect(await screen.findByText(/启用至少一个供应商后自动启动/)).toBeInTheDocument();
   });

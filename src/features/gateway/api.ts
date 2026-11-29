@@ -7,6 +7,16 @@ export const gatewayStatus = () => invoke<GatewayStatus>('gateway_status');
 /** 模型接入总开关（U-112）：落盘并启停网关监听，返回最新设置；不改任何 Agent 配置。 */
 export const setModelAccess = (enabled: boolean) => invoke<AppSettings>('gateway_set_model_access', { enabled });
 
+/** 临时暂停：停止监听但不改总开关，恢复时按当前总开关重新起监听。返回落盘后的设置。 */
+export const setGatewayPaused = (paused: boolean) =>
+  invoke<AppSettings>('gateway_set_paused', { paused });
+
+/** 改端口：落盘并重启监听，返回落盘后的设置（`gateway_port` 即实际端口）；被占用时抛错。 */
+export const setGatewayPort = (port: number) => invoke<AppSettings>('gateway_set_port', { port });
+
+/** 把仍有网关备份清单的 Agent 配置恢复原样，返回恢复的个数。 */
+export const restoreConnectedAgents = () => invoke<number>('gateway_restore_connected_agents');
+
 export const listProviders = () => invoke<ProviderView[]>('gateway_list_providers');
 
 export const upsertProvider = (provider: ProviderRecord) =>

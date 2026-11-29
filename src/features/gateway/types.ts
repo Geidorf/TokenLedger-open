@@ -7,6 +7,8 @@ export type WireApi = 'responses' | 'chat' | 'anthropic';
 
 export interface GatewayStatus {
   running: boolean;
+  /** 临时暂停：停监听但不动总开关。 */
+  paused: boolean;
   port: number;
   baseUrl?: string | null;
   tokenHint?: string | null;

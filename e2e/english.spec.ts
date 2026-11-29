@@ -245,8 +245,9 @@ test.describe('英文界面', () => {
     await openEnglish(page, 'settings-data');
     await expect(page.getByText('Shared usage from other computers')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show computers sharing usage' })).toBeVisible();
-    // 重复计数警示在英文下也要保留。
-    await expect(page.getByText(/Only tick computers without TokenLedger installed/)).toBeVisible();
+    // 说明文案在英文下也要保留。旧的「只勾选没装 TokenLedger 的电脑，否则算两遍」警示
+    // 随共享用量去重上线而失效（按来源电脑去重 + 直接写入接管同日中转行），故改为断言现状。
+    await expect(page.getByText(/Read the usage the external gateway has synced to this computer/)).toBeVisible();
   });
 
   test('设置：预算提醒、外部网关同步与按项目统计是英文', async ({ page }) => {

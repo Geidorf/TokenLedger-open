@@ -65,12 +65,20 @@ describe('Sidebar（顶栏）', () => {
     expect(onTabChange).toHaveBeenLastCalledWith('settings');
   });
 
-  it('模型接入关闭时只剩「用量」一段（U-112）', () => {
-    render(<Sidebar {...baseProps} activeTab="dashboard" onTabChange={vi.fn()} modelAccessEnabled={false} />);
+  // 一级入口常驻：总开关关闭时这四个页面仍然可达，页内自己说明「模型接入已关闭」。
+  // 曾按总开关把它们从导航里整段摘掉，用户因此无从发现这些功能，深链也会落回概览。
+  it('不按模型接入总开关删减一级入口，四页始终在导航里', () => {
+    const onTabChange = vi.fn();
+    render(<Sidebar {...baseProps} activeTab="dashboard" onTabChange={onTabChange} />);
     const nav = screen.getByRole('navigation', { name: '主要页面导航' });
-    expect(Array.from(nav.querySelectorAll('button')).map((button) => button.textContent)).toEqual(['用量']);
-    for (const name of ['Agent', '供应商', '网关', '路由']) expect(screen.queryByRole('button', { name })).toBeNull();
-    expect(screen.getByRole('button', { name: '设置与云端' })).toBeInTheDocument();
+    expect(Array.from(nav.querySelectorAll('button')).map((button) => button.textContent))
+      .toEqual(['Agent', '供应商', '网关', '路由', '用量']);
+    for (const name of ['Agent', '供应商', '网关', '路由']) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+    // 关闭状态下仍能点进网关页：入口不依赖总开关。
+    fireEvent.click(screen.getByRole('button', { name: '网关' }));
+    expect(onTabChange).toHaveBeenCalledWith('gateway');
   });
 
   it('四个用量子页都高亮「用量」；在用量页再点不换子页，从别处点回到概览', () => {
