@@ -145,3 +145,4 @@
 | `ModelsDevImportDialog` 45 处、`DashboardDisplayPreferencesDialog` 29 处中文 | 分别接入 `modelsDev.*`(40) 与 `displayPref.*`(24)；后者把「用中文当枚举值」的 `kind` 改成 `card/source`；基线 1,127→1,054 | ADR-ARCH-116 |
 | 开发 mock 只排除了 `devMockTauri`，另三处同类未排除（27 条） | 统一按 `src/devMock*.ts` 与 `src/**/devMock.ts` 排除，基线 1,054/51 → 1,027/48 | ADR-ARCH-116 |
 | `utils/dashboardLayout.ts` 19 处中文（宽度/卡片名/预设名） | 接入 i18n（`layout.*`），基线 1,027/48 → 1,008/47 | ADR-ARCH-116 |
+| 54 个函数/常量被 `export` 但无任何外部 import（34 个文件） | 去掉多余的 `export`；判断依据是含 `tests/` 与 `e2e/` 的全量扫描 | ADR-ARCH-135 |
