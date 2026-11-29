@@ -23,6 +23,8 @@ declare
   rows constant jsonb := '[{"tool":"claude","model":"example","timestamp":"2026-11-16 23:00:00","input_tokens":3,"output_tokens":1,"cached_tokens":0,"cache_write_tokens":0,"cost_usd":0,"requests":1}, {"tool":"claude","model":"example","timestamp":"2026-11-17 10:00:00","input_tokens":10,"output_tokens":2,"cached_tokens":5,"cache_write_tokens":1,"cost_usd":0,"requests":2}, {"tool":"codex","model":"other-model","timestamp":"2026-11-17 11:00:00","input_tokens":5,"output_tokens":2,"cached_tokens":0,"cache_write_tokens":0,"cost_usd":0,"requests":1}]';
   day18_rows constant jsonb := '[{"tool":"codex","model":"alias-model","timestamp":"2026-11-18 14:00:00","input_tokens":6,"output_tokens":1,"cached_tokens":0,"cache_write_tokens":0,"cost_usd":0,"requests":1}]';
   day19_rows constant jsonb := '[{"tool":"codex","model":"alias-model","timestamp":"2026-11-19 20:00:00","input_tokens":9,"output_tokens":1,"cached_tokens":0,"cache_write_tokens":0,"cost_usd":0,"requests":1}]';
+  v_registered integer;
+  v_relay_left integer;
 begin
   if public.sync_shared_usage_v1('ab', relay, rows, false) <> 3
      then raise exception 'Initial relay failed'; end if;
@@ -57,9 +59,15 @@ begin
      then raise exception 'Relay failed for second source'; end if;
   insert into public.token_logs (tool, model, input_tokens, output_tokens, timestamp, session_id, unique_key, machine_id)
   values ('claude', 'example', 4, 1, '2026-11-19 08:00:00', 'agg', 'direct-cd', other_relay);
-  if public.sync_shared_usage_v1('cd', other_relay, '[]', true) <> 1
-     or exists (select 1 from public.token_logs where machine_id = 'peer:cd')
-     then raise exception 'Direct registration did not remove existing same-day relay row'; end if;
+  -- 复合断言拆开：条件揉在一起时，失败信息只说明「其中之一不成立」，排查的人还得再猜。
+  v_registered := public.sync_shared_usage_v1('cd', other_relay, '[]', true);
+  v_relay_left := (select count(*) from public.token_logs where machine_id = 'peer:cd');
+  if v_registered <> 1 then
+    raise exception 'Direct registration removed % row(s), expected 1', v_registered;
+  end if;
+  if v_relay_left <> 0 then
+    raise exception 'Direct registration left % same-day relay row(s)', v_relay_left;
+  end if;
 
   perform set_config('request.jwt.claim.sub', '10a00000-0000-4000-8000-000000000002', true);
   if exists (select 1 from public.token_logs) then raise exception 'Cross-account read'; end if;
