@@ -143,3 +143,5 @@
 | `DashboardTab.tsx` 剩余 82 处（JSX 与动作文案） | 整节接入 i18n（`dashboard.*` 67 条键），基线 1,240→1,158，该文件清零；7 条契约改为断言键 | ADR-ARCH-116 |
 | `widgetConfig.ts` 31 处文案；且棘轮基线被写坏时静默放行 | 文案接入 i18n（getter 形式）；新增 `validateBaseline()` 校验基线形状（7 条测试） | ADR-ARCH-116 |
 | `ModelsDevImportDialog` 45 处、`DashboardDisplayPreferencesDialog` 29 处中文 | 分别接入 `modelsDev.*`(40) 与 `displayPref.*`(24)；后者把「用中文当枚举值」的 `kind` 改成 `card/source`；基线 1,127→1,054 | ADR-ARCH-116 |
+| 开发 mock 只排除了 `devMockTauri`，另三处同类未排除（27 条） | 统一按 `src/devMock*.ts` 与 `src/**/devMock.ts` 排除，基线 1,054/51 → 1,027/48 | ADR-ARCH-116 |
+| `utils/dashboardLayout.ts` 19 处中文（宽度/卡片名/预设名） | 接入 i18n（`layout.*`），基线 1,027/48 → 1,008/47 | ADR-ARCH-116 |
