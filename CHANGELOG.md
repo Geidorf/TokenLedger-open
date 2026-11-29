@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Shared usage from another computer's local gateway can now reach the cloud dashboard: the selected
+  WebDAV folders are read per source computer, de-duplicated by origin, and uploaded so Android shows
+  the same numbers. Re-pulling or re-syncing never counts the same usage twice, and unselecting a
+  computer keeps what was already uploaded. See `docs/contracts/peer-sync-v1.md` §6.
+- Settings › Data › Start of day: choose when a day begins (0–6). It only changes which day dashboard
+  and detail rows belong to, which matters when work continues past midnight; no stored record is
+  modified.
 - Weekly and monthly usage reports under Usage › Reports: totals, cache reuse, splits by Agent, model and account, change against the previous period, the most expensive sessions, quota readings and budget results. Reports export as a share image, a single-file HTML page or a PDF via print, and an optional reminder posts a system notification every Monday (or on the 1st) at 09:00.
 - Unsigned Linux x64 packages (AppImage, deb, rpm) built by `unsigned-linux-packages.yml`, with `tokenledger-cli` bundled. Every build installs the deb and runs the AppImage under Xvfb to check the main window, tray registration, start-at-login entry, XDG data folder, first scan and single-instance handoff.
 - Start at login on Linux: the toggle in Settings › Scan & startup writes an XDG autostart entry (for the AppImage it points at the image file and follows it when moved). Windows and macOS still show it as unsupported.
@@ -25,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The built-in model gateway now starts off on a fresh install instead of listening as soon as a
+  provider exists, and Settings › Model access gains a runtime section: pause the listener without
+  touching the master switch, change the listen port (1024–65535, listener restarts), and restore any
+  agent configuration that still has a gateway backup manifest.
 - Cloud sync tells computers apart by a random device ID (`tl-` plus 16 hex digits, kept in `device-id` in the app data folder) instead of the computer's host name. On the first sync of each account, rows uploaded under the host name are moved to the device ID unchanged, so history is kept and nothing is counted twice. Device pickers mark this computer as "This device"; the wallpaper device filter and subscription device scopes follow the move.
 - Linux secrets (cloud sign-in, provider API keys) are now kept in the Secret Service instead of only the kernel session keyring, so they survive logout and reboot.
 - Linux scan paths honour `XDG_DATA_HOME` and `XDG_CONFIG_HOME` (OpenCode, Kilo, Hermes, Kimi Desktop, Trae, DeepSeek GUI, WorkBuddy), and the Marvis path on Linux no longer points at a macOS-style folder.
