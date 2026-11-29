@@ -392,7 +392,7 @@ fn permanent_stats_survive_diagnostic_rotation_and_revision_invalidates_cache() 
     let (app, root) = test_app();
     let db_path = db::get_db_path(&app);
     let line = ledger_line("durable-first", None, local_ts(10, 0, 10), 10, 2);
-    write_ledger(&app, &[line.clone()]);
+    write_ledger(&app, std::slice::from_ref(&line));
     let first_signature = ledger_signature(&db_path).unwrap();
     assert_eq!(
         gateway_rows_cached(&db_path, &first_signature)
