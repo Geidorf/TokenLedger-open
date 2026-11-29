@@ -393,7 +393,8 @@ test('数据库信息失败保留上次快照并明确刷新恢复路径', () =>
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(settings, /const \[dbInfoError, setDbInfoError\] = useState\(''\);/);
   assert.match(settings, /setDbInfoError\(''\);[\s\S]*setDbInfo\(await invoke<DbInfo>\('get_db_info'\)\)/);
-  assert.match(settings, /const errorMessage = `读取数据库信息失败: \$\{err\}`;[\s\S]*setDbInfoError\(errorMessage\);/);
+  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
+  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.dbFailed', \{ error: String\(err\) \}\);[\s\S]*setDbInfoError\(errorMessage\);/);
   assert.match(dataHelp, /dbInfoError: string;/);
   assert.match(dataHelp, /const hasDbInfoSnapshot = dbInfo !== null;/);
   assert.match(dataHelp, /className="settings-data-error" role="alert"[\s\S]*仍显示上次读取到的本地数据库信息，可点击“刷新信息”重试/);
@@ -4211,7 +4212,7 @@ test('pricing load failures retain the editor snapshot and expose a retry action
   assert.match(settings, /const \[pricesLoading, setPricesLoading\] = useState\(false\);/);
   assert.match(settings, /const pricesRequestId = useRef\(0\);/);
   assert.match(settings, /const requestId = \+\+pricesRequestId\.current;[\s\S]*setPricesLoadError\(''\);/);
-  assert.match(settings, /const errorMessage = `读取价格表失败: \$\{err\}`;[\s\S]*setPricesLoadError\(errorMessage\);/);
+  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.pricesFailed', \{ error: String\(err\) \}\);[\s\S]*setPricesLoadError\(errorMessage\);/);
   assert.match(pricing, /pricesLoadError: string;/);
   assert.match(pricing, /pricesLoading: boolean;/);
   assert.match(pricing, /onReloadPrices: \(\) => void \| Promise<void>;/);

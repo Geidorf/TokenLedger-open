@@ -14,6 +14,7 @@ import {
   ToastType,
 } from '../types';
 import type { RequestConfirmation } from '../utils/confirmation';
+import { t } from '../i18n';
 
 interface PriceSaveResult {
   message: string;
@@ -40,15 +41,15 @@ function mergePendingSettings(
 }
 
 function validatePricesConfig(value: unknown): string | null {
-  if (!isRecord(value)) return '价格表必须是 JSON 对象';
+  if (!isRecord(value)) return t('settingsHook.invalid.notObject');
 
   for (const [model, config] of Object.entries(value)) {
-    if (!model.trim()) return '价格表包含空模型名';
-    if (!isRecord(config)) return `${model} 的价格配置必须是对象`;
+    if (!model.trim()) return t('settingsHook.invalid.emptyModel');
+    if (!isRecord(config)) return t('settingsHook.invalid.modelNotObject', { model });
 
     for (const required of ['input', 'output'] as const) {
       if (typeof config[required] !== 'number' || !Number.isFinite(config[required])) {
-        return `${model}.${required} 必须是数字`;
+        return t('settingsHook.invalid.mustBeNumber', { model, field: required });
       }
     }
 
@@ -56,7 +57,7 @@ function validatePricesConfig(value: unknown): string | null {
       const fieldValue = config[field];
       if (fieldValue === undefined) continue;
       if (typeof fieldValue !== 'number' || !Number.isFinite(fieldValue) || fieldValue < 0) {
-        return `${model}.${field} 必须是大于等于 0 的数字`;
+        return t('settingsHook.invalid.mustBeNonNegative', { model, field });
       }
     }
   }
@@ -133,7 +134,7 @@ export function useSettings({
       );
       return true;
     } catch (err) {
-      if (!silent) showMessage('error', `读取设置失败: ${err}`);
+      if (!silent) showMessage('error', t('settingsHook.read.settingsFailed', { error: String(err) }));
       return false;
     }
   }, [showMessage]);
@@ -167,7 +168,7 @@ export function useSettings({
       setPricesDirty(false);
     } catch (err) {
       if (requestId !== pricesRequestId.current) return;
-      const errorMessage = `读取价格表失败: ${err}`;
+      const errorMessage = t('settingsHook.read.pricesFailed', { error: String(err) });
       setPricesLoadError(errorMessage);
       showMessage('error', errorMessage);
     } finally {
@@ -214,7 +215,7 @@ export function useSettings({
     try {
       setDbInfo(await invoke<DbInfo>('get_db_info'));
     } catch (err) {
-      const errorMessage = `读取数据库信息失败: ${err}`;
+      const errorMessage = t('settingsHook.read.dbFailed', { error: String(err) });
       setDbInfoError(errorMessage);
       showMessage('error', errorMessage);
     }
@@ -240,7 +241,7 @@ export function useSettings({
       }
       return true;
     } catch (err) {
-      showMessage('error', `保存设置失败: ${err}`);
+      showMessage('error', t('settingsHook.save.settingsFailed', { error: String(err) }));
       await loadSettings();
       return false;
     } finally {
@@ -267,10 +268,10 @@ export function useSettings({
       setAppSettings(
         mergePendingSettings(saved, pendingSettingsRef.current, pendingSettingsBaseRef.current),
       );
-      showMessage('success', enabled ? '已开启系统登录自启' : '已关闭系统登录自启');
+      showMessage('success', enabled ? t('settingsHook.autostart.on') : t('settingsHook.autostart.off'));
       return true;
     } catch (err) {
-      showMessage('error', `保存系统登录自启失败: ${err}`);
+      showMessage('error', t('settingsHook.autostart.failed', { error: String(err) }));
       await loadSettings(true, true);
       return false;
     } finally {
@@ -288,7 +289,7 @@ export function useSettings({
       && value === true
       && !(cloudStatus.authenticated && cloudSetup.capabilityVerified && cloudSetup.firstSyncCompleted)
     ) {
-      showMessage('warning', '请先完成登录、Stats v2 验证和首次同步');
+      showMessage('warning', t('settingsHook.sync.notReady'));
       return false;
     }
     clearPendingSettings();
@@ -329,7 +330,7 @@ export function useSettings({
       try {
         parsed = JSON.parse(pricesText);
       } catch {
-        throw new Error('JSON 格式无效，请检查后重试');
+        throw new Error(t('settingsHook.price.invalidJson'));
       }
       const validationError = validatePricesConfig(parsed);
       if (validationError) {
@@ -344,7 +345,7 @@ export function useSettings({
       showMessage(res.warning || res.repricing_pending ? 'warning' : 'success', res.warning || res.message);
       await Promise.all([loadPrices(), loadStats()]);
     } catch (err) {
-      const message = `保存价格表失败: ${err}`;
+      const message = t('settingsHook.save.pricesFailed', { error: String(err) });
       // 编辑器载入后价格表已在线更新：亮出「重新读取」，草稿之外的自定义价格都保留。
       if (isStalePriceTableError(err)) setPricesLoadError(message);
       showMessage('error', message);
@@ -355,13 +356,13 @@ export function useSettings({
 
   const importModelsDevPrice = useCallback(async (modelKey: string, candidate: ModelsDevCandidate) => {
     if (!candidate.importable || candidate.input == null || candidate.output == null) {
-      showMessage('error', '该 models.dev 候选项缺少输入或输出价格，无法导入');
+      showMessage('error', t('settingsHook.price.missingRates'));
       return false;
     }
     if (pricesDirty && !(await confirm({
-      title: '价格表尚未保存',
-      description: '继续导入会同时保存当前修改。确认继续导入这个 models.dev 候选项吗？',
-      confirmLabel: '继续导入',
+      title: t('settingsHook.price.unsavedTitle'),
+      description: t('settingsHook.price.unsavedDescription'),
+      confirmLabel: t('settingsHook.price.unsavedConfirm'),
     }))) {
       return false;
     }
@@ -369,9 +370,9 @@ export function useSettings({
     setBusy((previous: any) => ({ ...previous, prices: true }));
     try {
       const parsed = JSON.parse(pricesText) as unknown;
-      if (!isRecord(parsed)) throw new Error('当前价格表格式无效');
+      if (!isRecord(parsed)) throw new Error(t('settingsHook.price.formatInvalid'));
       const current = parsed[modelKey];
-      if (!isRecord(current)) throw new Error(`未找到待核价模型 ${modelKey}`);
+      if (!isRecord(current)) throw new Error(t('settingsHook.price.modelNotFound', { model: modelKey }));
 
       const currentInput = typeof current.input === 'number' && Number.isFinite(current.input)
         ? current.input
@@ -423,13 +424,13 @@ export function useSettings({
       setPricesText(JSON.stringify(next, null, 2));
       setPricesError('');
       setPricesDirty(false);
-      const estimateNote = estimatedFields.length > 0 ? '，缺失的缓存价格继续使用原兜底估算' : '';
-      showMessage(res.warning || res.repricing_pending ? 'warning' : 'success', res.warning || (res.repricing_pending ? res.message : `已从 ${candidate.providerName} 导入 ${candidate.modelName}${estimateNote}`));
+      const estimateNote = estimatedFields.length > 0 ? t('settingsHook.price.estimateNote') : '';
+      showMessage(res.warning || res.repricing_pending ? 'warning' : 'success', res.warning || (res.repricing_pending ? res.message : t('settingsHook.price.imported', { provider: candidate.providerName, model: candidate.modelName, note: estimateNote })));
       await Promise.all([loadPrices(), loadStats()]);
       return true;
     } catch (error) {
-      if (isStalePriceTableError(error)) setPricesLoadError(`保存价格表失败: ${error}`);
-      showMessage('error', `导入 models.dev 价格失败: ${error}`);
+      if (isStalePriceTableError(error)) setPricesLoadError(t('settingsHook.save.pricesFailed', { error: String(error) }));
+      showMessage('error', t('settingsHook.price.importFailed', { error: String(error) }));
       return false;
     } finally {
       setBusy((previous: any) => ({ ...previous, prices: false }));
@@ -438,13 +439,13 @@ export function useSettings({
 
   const resetPrices = useCallback(async () => {
     const confirmed = await confirm({
-      title: '恢复默认价格表？',
-      description: '手动编辑或从 models.dev 导入的价格都会被覆盖，此操作不可撤销。',
-      confirmLabel: '恢复默认',
+      title: t('settingsHook.reset.title'),
+      description: t('settingsHook.reset.description'),
+      confirmLabel: t('settingsHook.reset.confirm'),
       tone: 'danger',
     });
     if (!confirmed) {
-      showMessage('info', '已取消恢复默认');
+      showMessage('info', t('settingsHook.reset.cancelled'));
       return;
     }
     setBusy((p: any) => ({ ...p, prices: true }));
@@ -456,7 +457,7 @@ export function useSettings({
       // 重新读表，连同修订号一起更新：编辑框有改动时在线更新不会重载，恢复默认后修订号要跟上，否则再保存会被当成旧表拒收。
       await Promise.all([loadPrices(), loadStats()]);
     } catch (err) {
-      showMessage('error', `重置价格表失败: ${err}`);
+      showMessage('error', t('settingsHook.reset.failed', { error: String(err) }));
     } finally {
       setBusy((p: any) => ({ ...p, prices: false }));
     }
@@ -468,7 +469,7 @@ export function useSettings({
       const res = await invoke<{ message: string; path: string }>('export_db_csv');
       showMessage('success', `${res.message} → ${res.path}`);
     } catch (err) {
-      showMessage('error', `导出失败: ${err}`);
+      showMessage('error', t('settingsHook.export.failed', { error: String(err) }));
     } finally {
       setBusy((p: any) => ({ ...p, db: false }));
     }
@@ -476,13 +477,13 @@ export function useSettings({
 
   const resetSyncStatus = useCallback(async () => {
     const confirmed = await confirm({
-      title: '重置本机同步状态？',
-      description: '本机所有记录会重新标记为未同步，下次同步将重新向云端上传全部数据，可能耗时较长。',
-      confirmLabel: '重置同步',
+      title: t('settingsHook.syncReset.title'),
+      description: t('settingsHook.syncReset.description'),
+      confirmLabel: t('settingsHook.syncReset.confirm'),
       tone: 'danger',
     });
     if (!confirmed) {
-      showMessage('info', '已取消重置同步');
+      showMessage('info', t('settingsHook.syncReset.cancelled'));
       return;
     }
     setBusy((p: any) => ({ ...p, db: true }));
@@ -491,7 +492,7 @@ export function useSettings({
       showMessage('success', res.message);
       await loadDbInfo();
     } catch (err) {
-      showMessage('error', `重置同步状态失败: ${err}`);
+      showMessage('error', t('settingsHook.syncReset.failed', { error: String(err) }));
     } finally {
       setBusy((p: any) => ({ ...p, db: false }));
     }
@@ -499,19 +500,19 @@ export function useSettings({
 
   const runCleanup = useCallback(async () => {
     if (!cleanupDate) {
-      showMessage('error', '请先选择截止日期');
+      showMessage('error', t('settingsHook.cleanup.noDate'));
       return;
     }
-    const earliest = dbInfo?.earliest ? dbInfo.earliest.slice(0, 10) : '未知';
-    const latest = dbInfo?.latest ? dbInfo.latest.slice(0, 10) : '未知';
+    const earliest = dbInfo?.earliest ? dbInfo.earliest.slice(0, 10) : t('settingsHook.cleanup.unknown');
+    const latest = dbInfo?.latest ? dbInfo.latest.slice(0, 10) : t('settingsHook.cleanup.unknown');
     const confirmed = await confirm({
-      title: `永久清理 ${cleanupDate} 之前的本地记录？`,
-      description: `预计影响范围：${earliest} ~ ${cleanupDate} 前；当前数据范围：${earliest} ~ ${latest}。此操作不可撤销，建议先导出 CSV。`,
-      confirmLabel: '永久删除',
+      title: t('settingsHook.cleanup.title', { date: cleanupDate }),
+      description: t('settingsHook.cleanup.description', { earliest, date: cleanupDate, latest }),
+      confirmLabel: t('settingsHook.cleanup.confirm'),
       tone: 'danger',
     });
     if (!confirmed) {
-      showMessage('info', '已取消清理');
+      showMessage('info', t('settingsHook.cleanup.cancelled'));
       return;
     }
     setBusy((p: any) => ({ ...p, db: true }));
@@ -521,7 +522,7 @@ export function useSettings({
       await loadDbInfo();
       await loadStats();
     } catch (err) {
-      showMessage('error', `清理失败: ${err}`);
+      showMessage('error', t('settingsHook.cleanup.failed', { error: String(err) }));
     } finally {
       setBusy((p: any) => ({ ...p, db: false }));
     }
@@ -530,9 +531,9 @@ export function useSettings({
   const reclaimDbSpace = useCallback(async () => {
     const reclaimableMb = ((dbInfo?.reclaimableBytes ?? 0) / 1_048_576).toFixed(1);
     const confirmed = await confirm({
-      title: '回收数据库空闲空间？',
-      description: `会重写本地数据库文件以释放约 ${reclaimableMb} MB 空闲页；期间扫描与同步会短暂等待，通常几秒内完成，不会删除任何记录。`,
-      confirmLabel: '开始回收',
+      title: t('settingsHook.reclaim.title'),
+      description: t('settingsHook.reclaim.description', { size: reclaimableMb }),
+      confirmLabel: t('settingsHook.reclaim.confirm'),
       tone: 'primary',
     });
     if (!confirmed) return;
@@ -542,7 +543,7 @@ export function useSettings({
       showMessage('success', res.message);
       await loadDbInfo();
     } catch (err) {
-      showMessage('error', `空间回收失败: ${err}`);
+      showMessage('error', t('settingsHook.reclaim.failed', { error: String(err) }));
     } finally {
       setBusy((p: any) => ({ ...p, db: false }));
     }
@@ -552,11 +553,11 @@ export function useSettings({
     setBusy((previous: any) => ({ ...previous, wallpaper: true }));
     try {
       const result = await invoke<{ desktop: boolean; message: string }>('update_wallpaper', { target: 'desktop' });
-      if (!result.desktop) throw new Error('系统尚未应用桌面壁纸');
+      if (!result.desktop) throw new Error(t('settingsHook.wallpaper.notApplied'));
       setWallpaperError('');
       showMessage('success', result.message);
     } catch (error) {
-      const message = `壁纸应用失败：${error}`;
+      const message = t('settingsHook.wallpaper.applyFailed', { error: String(error) });
       setWallpaperError(message);
       showMessage('error', message);
     } finally {
@@ -566,13 +567,13 @@ export function useSettings({
 
   const cleanupWallpaper = useCallback(async () => {
     const confirmed = await confirm({
-      title: '清理历史壁纸？',
-      description: '仅删除 TokenLedger 生成的历史图片，保留当前使用的图片和壁纸设置，不会重置系统桌面或重启 Dock。',
-      confirmLabel: '开始清理',
+      title: t('settingsHook.wallpaper.cleanupTitle'),
+      description: t('settingsHook.wallpaper.cleanupDescription'),
+      confirmLabel: t('settingsHook.wallpaper.cleanupConfirm'),
       tone: 'danger',
     });
     if (!confirmed) {
-      showMessage('info', '已取消清理');
+      showMessage('info', t('settingsHook.wallpaper.cleanupCancelled'));
       return;
     }
     setBusy((p: any) => ({ ...p, settings: true }));
@@ -581,7 +582,7 @@ export function useSettings({
       showMessage('success', res.message);
       await loadSettings();
     } catch (err) {
-      showMessage('error', `清理失败: ${err}`);
+      showMessage('error', t('settingsHook.wallpaper.cleanupFailed', { error: String(err) }));
     } finally {
       setBusy((p: any) => ({ ...p, settings: false }));
     }
@@ -608,7 +609,7 @@ export function useSettings({
     if (saved) {
       showMessage(
         'success',
-        restoreHistoricalChoices ? '已确认并恢复历史壁纸设置' : '壁纸自动化已全部保持关闭',
+        restoreHistoricalChoices ? t('settingsHook.wallpaper.consentRestored') : t('settingsHook.wallpaper.consentAllOff'),
       );
     }
   }, [appSettings, clearPendingSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveAppSettings, setSettingsAnchor, showMessage]);

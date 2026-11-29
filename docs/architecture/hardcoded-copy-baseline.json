@@ -32,7 +32,7 @@
   "src/hooks/useDayDrill.ts": 25,
   "src/hooks/useEntityDashboard.ts": 5,
   "src/hooks/useQuota.ts": 18,
-  "src/hooks/useSettings.ts": 63,
+  "src/hooks/useSettings.ts": 1,
   "src/utils/cacheDisplay.ts": 10,
   "src/utils/contracts/cloud.ts": 15,
   "src/utils/contracts/costProfile.ts": 53,
