@@ -38,7 +38,6 @@ import type { EntitySelection } from './hooks/useEntityDashboard';
 import { readPersistedCloudSetup, useCloud } from './hooks/useCloud';
 import { useQuota } from './hooks/useQuota';
 import { useSettings } from './hooks/useSettings';
-import { useModelAccessRedirect } from './features/gateway/useModelAccessRedirect';
 import { EMPTY_DETAIL_FILTERS, useUsageDetails } from './hooks/useUsageDetails';
 import { useEntityDashboard } from './hooks/useEntityDashboard';
 import { useStats } from './hooks/useStats';
@@ -723,7 +722,8 @@ function MainApp() {
   const localLedgerEmpty = localRecordCount === 0;
   // 模型接入总开关（U-112）；undefined 表示设置还没读到，不据此跳页。
   const modelAccessEnabled = settings.appSettings.model_access_enabled;
-  const modelPageVisible = useModelAccessRedirect(activeTab, modelAccessEnabled, changeTab);
+  // 一级入口常驻：这四个页面始终可进入，页内自己说明「模型接入已关闭」。
+  // 曾经在总开关关闭时把 tab 重定向回概览，导致深链失效、也让这些功能无法被发现。
   const { setAppSettings } = settings;
   const handleModelAccessChanged = useCallback((next: AppSettings) => {
     setAppSettings((current) => ({
@@ -760,10 +760,9 @@ function MainApp() {
         onOpenShareCard={handleOpenShareCard}
         wallpaperBusy={busy.wallpaper}
         appVersion={settings.appVersion}
-        modelAccessEnabled={modelAccessEnabled === true}
       />
       <main className="app-main">
-        {modelPageVisible && isModelTab(activeTab) ? (
+        {isModelTab(activeTab) ? (
           <Suspense fallback={null}>
             <ModelWorkspaceHeader page={activeTab} onOpenGateway={() => changeTab('gateway')} refreshKey={gatewayRefreshKey} />
           </Suspense>
@@ -961,7 +960,7 @@ function MainApp() {
               )}
             />
           )}
-          {modelPageVisible && isModelTab(activeTab) && (
+          {isModelTab(activeTab) && (
             <Suspense fallback={<LoadingSkeleton className="h-64" />}>
               <ModelWorkspaceContent
                 page={activeTab}
@@ -979,6 +978,8 @@ function MainApp() {
                   enabled: modelAccessEnabled,
                   onChanged: handleModelAccessChanged,
                   onNotify: (text) => showMessage('error', text),
+                  // 运行时三件套要区分「已保存/已恢复」与「失败」，否则成功也弹红条。
+                  onNotifyResult: (type, text) => showMessage(type, text),
                 }}
                 settingsAnchor={settingsAnchor}
                 onSettingsAnchorHandled={() => setSettingsAnchor(null)}
@@ -1064,6 +1065,11 @@ function MainApp() {
                   onSettingChange: settings.updateSetting,
                   onSettingChangeDebounced: settings.updateSettingDebounced,
                   onFlushSettingChange: settings.flushSettingsDebounced,
+                }}
+                dayRollover={{
+                  value: settings.appSettings.day_rollover_hour,
+                  disabled: busy.settings,
+                  onChange: (hour) => settings.updateSetting('day_rollover_hour', hour),
                 }}
                 widget={{
                   appSettings: settings.appSettings,

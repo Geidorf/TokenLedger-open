@@ -28,7 +28,7 @@ const base: AgentInspection = { configPath: '/tmp/.codex/config.toml', exists: t
 describe('AgentsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(api.gatewayStatus).mockResolvedValue({ running: false, port: 3462, providerCount: 0, enabledCount: 0 });
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ paused: false, running: false, port: 3462, providerCount: 0, enabledCount: 0 });
     vi.mocked(api.listProviders).mockResolvedValue([{ id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', wire: 'chat', models: ['deepseek-chat'], enabled: true, hasKey: true }]);
     vi.mocked(api.listRoutingGroups).mockResolvedValue([{ id: 'coding', name: '编码', strategy: 'failover', members: ['deepseek/deepseek-chat'], rules: [], sessionTtlSecs: 3600, enabled: true }]);
   });
@@ -73,7 +73,7 @@ describe('AgentsPage', () => {
 
   it('Cline 手动配置：列出网关地址与模型，token 只在点击时读取进剪贴板', async () => {
     const token = 'tl-secret-token-1234';
-    vi.mocked(api.gatewayStatus).mockResolvedValue({ running: true, port: 3999, baseUrl: 'http://127.0.0.1:3999/v1', tokenHint: '…1234', providerCount: 1, enabledCount: 1 });
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ paused: false, running: true, port: 3999, baseUrl: 'http://127.0.0.1:3999/v1', tokenHint: '…1234', providerCount: 1, enabledCount: 1 });
     vi.mocked(api.revealLocalToken).mockResolvedValue(token);
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -93,7 +93,7 @@ describe('AgentsPage', () => {
 
   it('Claude Desktop 手动配置：列出步骤、根地址与局限，token 走命令复制且不显示', async () => {
     const token = 'tl-secret-token-5678';
-    vi.mocked(api.gatewayStatus).mockResolvedValue({ running: true, port: 3999, baseUrl: 'http://127.0.0.1:3999/v1', tokenHint: '…5678', providerCount: 1, enabledCount: 1 });
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ paused: false, running: true, port: 3999, baseUrl: 'http://127.0.0.1:3999/v1', tokenHint: '…5678', providerCount: 1, enabledCount: 1 });
     vi.mocked(api.revealLocalToken).mockResolvedValue(token);
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });

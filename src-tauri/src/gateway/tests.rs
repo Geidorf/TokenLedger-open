@@ -1,8 +1,3 @@
-//! `gateway` 的测试（原文件内联的 `mod tests`，约 1,360 行）。
-//!
-//! 拆分依据 ADR-ARCH-051：测试占文件一半以上即外迁。这里覆盖的是网关的真实行为——
-//! 启动/停止监听、供应商密钥、路由与冷却、请求日志与采样、代理转发时的头与体积处理。
-
 use super::store::{MemorySecrets, WireApi, LOCAL_TOKEN_ACCOUNT};
 use super::*;
 use bytes::Bytes;
@@ -56,33 +51,33 @@ async fn spawn_upstream(seen: Arc<Seen>) -> u16 {
                         let stream = body["stream"] == true;
                         *seen.body.lock().unwrap() = Some(body);
                         let reply = match (path.as_str(), stream) {
-                            ("/v1/responses", _) => json!({"id": "resp_up", "object": "response", "status": "completed", "output": [],
-                                "usage": {"input_tokens": 30, "output_tokens": 3, "input_tokens_details": {"cached_tokens": 20}}}).to_string(),
-                            ("/v1/chat/completions", false) => json!({"choices": [{"finish_reason": "stop", "message": {"content": "hi"}}],
-                                "usage": {"prompt_tokens": 12, "completion_tokens": 2, "prompt_cache_hit_tokens": 8}}).to_string(),
-                            ("/v1/messages", false) => json!({"id": "msg_up", "type": "message", "role": "assistant",
-                                "content": [{"type": "text", "text": "hi"}], "stop_reason": "end_turn",
-                                "usage": {"input_tokens": 7, "output_tokens": 2, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 60}}).to_string(),
-                            ("/v1/messages", true) => [
-                                ("message_start", json!({"type": "message_start", "message": {"id": "msg_up", "usage":
-                                    {"input_tokens": 9, "output_tokens": 1, "cache_read_input_tokens": 700, "cache_creation_input_tokens": 0}}})),
-                                ("content_block_delta", json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "yo"}})),
-                                ("message_delta", json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 15}})),
-                                ("message_stop", json!({"type": "message_stop"})),
-                            ]
-                            .iter()
-                            .map(|(name, data)| format!("event: {name}\ndata: {data}\n\n"))
-                            .collect(),
-                            _ => [
-                                json!({"choices": [{"delta": {"content": "he"}}]}),
-                                json!({"choices": [{"delta": {"content": "llo"}, "finish_reason": "stop"}]}),
-                                json!({"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 4, "prompt_tokens_details": {"cached_tokens": 32}}}),
-                            ]
-                            .iter()
-                            .map(|chunk| format!("data: {chunk}\n\n"))
-                            .chain(std::iter::once("data: [DONE]\n\n".to_string()))
-                            .collect(),
-                        };
+                                ("/v1/responses", _) => json!({"id": "resp_up", "object": "response", "status": "completed", "output": [],
+                                    "usage": {"input_tokens": 30, "output_tokens": 3, "input_tokens_details": {"cached_tokens": 20}}}).to_string(),
+                                ("/v1/chat/completions", false) => json!({"choices": [{"finish_reason": "stop", "message": {"content": "hi"}}],
+                                    "usage": {"prompt_tokens": 12, "completion_tokens": 2, "prompt_cache_hit_tokens": 8}}).to_string(),
+                                ("/v1/messages", false) => json!({"id": "msg_up", "type": "message", "role": "assistant",
+                                    "content": [{"type": "text", "text": "hi"}], "stop_reason": "end_turn",
+                                    "usage": {"input_tokens": 7, "output_tokens": 2, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 60}}).to_string(),
+                                ("/v1/messages", true) => [
+                                    ("message_start", json!({"type": "message_start", "message": {"id": "msg_up", "usage":
+                                        {"input_tokens": 9, "output_tokens": 1, "cache_read_input_tokens": 700, "cache_creation_input_tokens": 0}}})),
+                                    ("content_block_delta", json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "yo"}})),
+                                    ("message_delta", json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 15}})),
+                                    ("message_stop", json!({"type": "message_stop"})),
+                                ]
+                                .iter()
+                                .map(|(name, data)| format!("event: {name}\ndata: {data}\n\n"))
+                                .collect(),
+                                _ => [
+                                    json!({"choices": [{"delta": {"content": "he"}}]}),
+                                    json!({"choices": [{"delta": {"content": "llo"}, "finish_reason": "stop"}]}),
+                                    json!({"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 4, "prompt_tokens_details": {"cached_tokens": 32}}}),
+                                ]
+                                .iter()
+                                .map(|chunk| format!("data: {chunk}\n\n"))
+                                .chain(std::iter::once("data: [DONE]\n\n".to_string()))
+                                .collect(),
+                            };
                         Ok::<_, Infallible>(hyper::Response::new(Full::new(Bytes::from(reply))))
                     }
                 });
@@ -509,8 +504,8 @@ fn anthropic_messages_end_to_end() {
     };
     let message = |model: &str, stream: bool| {
         json!({"model": model, "max_tokens": 64, "stream": stream,
-            "system": [{"type": "text", "text": "sys", "cache_control": {"type": "ephemeral"}}],
-            "messages": [{"role": "user", "content": "hi"}]})
+                "system": [{"type": "text", "text": "sys", "cache_control": {"type": "ephemeral"}}],
+                "messages": [{"role": "user", "content": "hi"}]})
     };
     let chat_message = |stream: bool| {
         let mut request = message("chat/m1", stream);
@@ -872,8 +867,8 @@ async fn spawn_scripted(behave: Behave, hits: Arc<std::sync::atomic::AtomicUsize
                 let reply = match behave {
                     Behave::Ok => {
                         let body = json!({"id": "resp_ok", "object": "response", "status": "completed", "output": [],
-                            "usage": {"input_tokens": 5, "output_tokens": 2}})
-                        .to_string();
+                                "usage": {"input_tokens": 5, "output_tokens": 2}})
+                            .to_string();
                         format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len())
                     }
                     Behave::Status(code) => {
@@ -1117,7 +1112,7 @@ fn routing_group_keeps_sessions_and_applies_rules() {
             "a body cache key pins without a session header"
         );
         let image = json!({"model": "group/mix", "input": [{"role": "user", "content": [
-            {"type": "input_image", "image_url": "data:image/png;base64,AAAA"}]}]});
+                {"type": "input_image", "image_url": "data:image/png;base64,AAAA"}]}]});
         let b_before = h.hits("b");
         send(&h, image, Some("s1")).await;
         assert_eq!(h.hits("b"), b_before + 1, "image rule beats affinity");
@@ -1195,9 +1190,12 @@ fn switched_off_gateway_never_listens_and_stopping_frees_the_port() {
 }
 
 #[test]
-fn previous_use_counts_enabled_providers_and_unrestored_agent_backups() {
+fn was_in_use_requires_unrestored_agent_backups() {
     let h = harness("in-use");
-    assert!(h.gateway.was_in_use());
+    assert!(
+        !h.gateway.was_in_use(),
+        "enabled providers alone do not count as in use without agent backups"
+    );
 
     let dir = temp_dir("in-use-agent");
     let gateway = Gateway::new(&dir, Arc::new(MemorySecrets::default()), 0);
@@ -1210,22 +1208,7 @@ fn previous_use_counts_enabled_providers_and_unrestored_agent_backups() {
     );
 
     let codex = CodexConfig::new(h.dir.join("codex-home/config.toml"), &h.dir);
-    h.gateway
-        .upsert_provider(ProviderRecord {
-            enabled: false,
-            ..provider("resp", 1, WireApi::Responses)
-        })
-        .unwrap();
-    h.gateway
-        .upsert_provider(ProviderRecord {
-            enabled: false,
-            ..provider("chat", 1, WireApi::Chat)
-        })
-        .unwrap();
     assert!(!h.gateway.was_in_use());
-    h.gateway
-        .upsert_provider(provider("resp", 1, WireApi::Responses))
-        .unwrap();
     h.gateway
         .codex_apply(
             &codex,
@@ -1235,6 +1218,10 @@ fn previous_use_counts_enabled_providers_and_unrestored_agent_backups() {
             },
         )
         .unwrap();
+    assert!(
+        h.gateway.was_in_use(),
+        "Codex backup manifest marks gateway as in use"
+    );
     h.gateway
         .upsert_provider(ProviderRecord {
             enabled: false,

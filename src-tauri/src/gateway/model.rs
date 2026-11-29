@@ -17,6 +17,8 @@ use super::store::ProviderRecord;
 #[serde(rename_all = "camelCase")]
 pub struct GatewayStatus {
     pub running: bool,
+    /// 临时暂停：停监听但不动总开关。
+    pub paused: bool,
     pub port: u16,
     pub base_url: Option<String>,
     pub token_hint: Option<String>,

@@ -128,9 +128,9 @@ function validatePolicy(policy) {
   }
 }
 
-test('all 152 registered commands have generated permissions and exact per-window grants', () => {
+test('all 156 registered commands have generated permissions and exact per-window grants', () => {
   const policy = productionPolicy();
-  assert.equal(policy.registered.length, 152, 'review the surface matrix when adding or removing an application command');
+  assert.equal(policy.registered.length, 156, 'review the surface matrix when adding or removing an application command');
   validatePolicy(policy);
 });
 
@@ -185,6 +185,8 @@ const gatewayCommands = [
   'gateway_list_routing_groups', 'gateway_upsert_routing_group', 'gateway_delete_routing_group',
   'gateway_recent_route_decisions', 'gateway_routing_cooldowns', 'gateway_provider_health', 'gateway_set_health_probe', 'gateway_probe_providers', 'gateway_reveal_local_token',
   'gateway_request_log', 'gateway_request_log_export',
+  // 分支新增的三条：临时暂停、端口设置、恢复已接管 Agent 配置。都属于「只允许主窗口」的网关治理。
+  'gateway_set_paused', 'gateway_set_port', 'gateway_restore_connected_agents',
 ];
 
 test('gateway provider and key management stays main-only', () => {

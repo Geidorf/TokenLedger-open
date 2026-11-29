@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use chrono::{
     DateTime, Datelike, Duration, Local, LocalResult, NaiveDate, NaiveDateTime, NaiveTime,
-    TimeZone, Utc,
+    TimeZone, Timelike, Utc,
 };
 use chrono_tz::Tz;
 use reqwest::Url;
@@ -799,6 +799,11 @@ pub fn cleanup_wallpaper(state: tauri::State<'_, Arc<AppContext>>) -> Result<Val
         "wallpaperRemoved": wallpaper_removed,
         "lockscreenRemoved": lockscreen_removed
     }))
+}
+
+#[tauri::command]
+pub fn detect_scan_agents() -> Vec<scanner::DetectedScanAgent> {
+    scanner::detect_local_agents()
 }
 
 #[tauri::command]
@@ -6114,11 +6119,36 @@ fn resolve_wall_time(
 }
 
 fn query_bounds(range: StatsRange, now: DateTime<Tz>) -> Result<QueryBounds, String> {
+    query_bounds_with_rollover(range, now, 0)
+}
+
+fn query_bounds_with_rollover(
+    range: StatsRange,
+    now: DateTime<Tz>,
+    rollover_hour: u8,
+) -> Result<QueryBounds, String> {
     let timezone = now.timezone();
-    let today_start = resolve_wall_time(timezone, midnight(now.date_naive()), BoundarySide::Start)?;
+    let rollover = rollover_hour.min(6);
+    let (logical_today, day_start_time) = if rollover == 0 {
+        (now.date_naive(), NaiveTime::MIN)
+    } else {
+        let day_start =
+            NaiveTime::from_hms_opt(u32::from(rollover), 0, 0).expect("valid rollover hour");
+        let date = if now.time().hour() < u32::from(rollover) {
+            now.date_naive() - Duration::days(1)
+        } else {
+            now.date_naive()
+        };
+        (date, day_start)
+    };
+    let today_start = resolve_wall_time(
+        timezone,
+        logical_today.and_time(day_start_time),
+        BoundarySide::Start,
+    )?;
     let bounds = match range {
         StatsRange::Today => {
-            let previous_date = now.date_naive() - Duration::days(1);
+            let previous_logical_date = logical_today - Duration::days(1);
             QueryBounds {
                 current_start: Some(today_start),
                 current_end: now,
@@ -6130,29 +6160,29 @@ fn query_bounds(range: StatsRange, now: DateTime<Tz>) -> Result<QueryBounds, Str
                     current_end: now,
                     previous_start: resolve_wall_time(
                         timezone,
-                        midnight(previous_date),
+                        previous_logical_date.and_time(day_start_time),
                         BoundarySide::Start,
                     )?,
                     // Calendar-wall-clock alignment deliberately avoids
                     // subtracting a fixed 24 hours across DST changes.
                     previous_end: resolve_wall_time(
                         timezone,
-                        previous_date.and_time(now.time()),
+                        (now.date_naive() - Duration::days(1)).and_time(now.time()),
                         BoundarySide::End,
                     )?,
                 }),
             }
         }
         StatsRange::Week => {
-            let days_since_monday = now.weekday().num_days_from_monday() as i64;
+            let days_since_monday = logical_today.weekday().num_days_from_monday() as i64;
             let current_start = resolve_wall_time(
                 timezone,
-                midnight(now.date_naive() - Duration::days(days_since_monday)),
+                (logical_today - Duration::days(days_since_monday)).and_time(day_start_time),
                 BoundarySide::Start,
             )?;
             let previous_start = resolve_wall_time(
                 timezone,
-                midnight(now.date_naive() - Duration::days(days_since_monday + 7)),
+                (logical_today - Duration::days(days_since_monday + 7)).and_time(day_start_time),
                 BoundarySide::Start,
             )?;
             QueryBounds {
@@ -6981,6 +7011,7 @@ pub(crate) use gateway_overlay::publish_query_snapshot;
 pub mod gateway_request_log;
 pub mod magpie_import;
 pub mod peer_shared;
+mod peer_shared_cloud;
 mod price_feed;
 mod price_memo;
 mod price_repricing;
@@ -7340,7 +7371,13 @@ fn get_local_stats_v2_snapshot_with_entity_at_mode(
     snapshot: Option<&QueryLedger>,
 ) -> Result<LocalStatsSnapshot, String> {
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now)?;
+    // 合并说明：两侧改动互不冲突，只是恰好落在同一段。
+    // - 分支侧引入「日切小时」（用户可配置一天从几点开始），只影响**区间计算**；
+    // - 主线侧引入「查询快照」（复用同一份只读连接与价目表），只影响**怎么读行**。
+    // 两者正交：区间仍按日切小时算，行仍走快照连接。分支侧的 `read_local_rows_filtered`
+    // 是主线 `read_local_rows_on` 重构前的同义内联版本（内部实现逐字相同），故取主线版本。
+    let rollover_hour = settings::load_settings(app).day_rollover_hour;
+    let bounds = query_bounds_with_rollover(query.range, zoned_now, rollover_hour)?;
     let db_path = db::existing_db_path(app);
     let desktop_connection;
     let (conn, prices) = if let Some(snapshot) = snapshot {
@@ -15750,6 +15787,25 @@ async fn sync_to_supabase_locked(
     let moved_count =
         device_cloud_move::move_legacy_cloud_rows(app, &db_path, &config, &session, &session_lease)
             .await?;
+    let shared = match peer_shared_cloud::sync(
+        app,
+        &db_path,
+        &config,
+        &session,
+        &session_lease,
+        &fallback_machine,
+    )
+    .await
+    {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            session_lease.ensure_current(app)?;
+            peer_shared_cloud::Outcome {
+                changed: 0,
+                warning: Some(error),
+            }
+        }
+    };
     let has_pending_work = {
         let conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
         conn.query_row(
@@ -15777,7 +15833,7 @@ async fn sync_to_supabase_locked(
             &|_| 0.0,
         )
         .has_work();
-    if !has_pending_work && !gateway_dirty && moved_count == 0 {
+    if !has_pending_work && !gateway_dirty && moved_count == 0 && shared.changed == 0 {
         session_lease.ensure_current(app)?;
         return Ok(json!({
             "success": true,
@@ -15786,7 +15842,7 @@ async fn sync_to_supabase_locked(
             "purged_count": 0,
             "summary_refreshed": false,
             "history_pending": history_guard.pending(),
-            "warning": history_guard.warning(None)
+            "warning": history_guard.warning(shared.warning.as_deref())
         }));
     }
     let prices = load_prices(app);
@@ -16056,6 +16112,7 @@ async fn sync_to_supabase_locked(
     if sync_logs.is_empty()
         && purged_count == 0
         && moved_count == 0
+        && shared.changed == 0
         && gateway_deletes.is_empty()
         && gateway_mark_ids.is_empty()
     {
@@ -16070,7 +16127,7 @@ async fn sync_to_supabase_locked(
             "purged_count": 0,
             "summary_refreshed": true,
             "history_pending": history_guard.pending(),
-            "warning": history_guard.warning(None)
+            "warning": history_guard.warning(shared.warning.as_deref())
         }));
     }
 
@@ -16212,14 +16269,18 @@ async fn sync_to_supabase_locked(
         }
     };
     let summary_refreshed = refresh_warning.is_none();
+    let warning = match (shared.warning, refresh_warning) {
+        (Some(shared), Some(refresh)) => Some(format!("{shared} {refresh}")),
+        (shared, refresh) => shared.or_else(|| refresh.map(str::to_owned)),
+    };
+    let synced_count = sync_logs.len() + shared.changed;
     let mut message = if purged_count > 0 {
         format!(
             "已同步 {} 个云端小时聚合组，并完成 {} 项历史清理。",
-            sync_logs.len(),
-            purged_count
+            synced_count, purged_count
         )
     } else {
-        format!("已同步 {} 个云端小时聚合组。", sync_logs.len())
+        format!("已同步 {synced_count} 个云端小时聚合组。")
     };
     if moved_count > 0 {
         message.push_str(&format!(
@@ -16230,11 +16291,11 @@ async fn sync_to_supabase_locked(
     Ok(json!({
         "success": true,
         "message": message,
-        "synced_count": sync_logs.len(),
+        "synced_count": synced_count,
         "purged_count": purged_count,
         "moved_count": moved_count,
         "summary_refreshed": summary_refreshed,
-        "warning": history_guard.warning(refresh_warning),
+        "warning": history_guard.warning(warning.as_deref()),
         "history_pending": history_guard.pending()
     }))
 }
@@ -17724,7 +17785,17 @@ async fn get_cached_stats_query_impl(
             }
         },
     };
-    let key = cache::CacheKey::for_query(scope.as_str(), query.range.as_str(), &fingerprint);
+    let rollover_hour = if scope == StatsScope::Local {
+        settings::load_settings(app).day_rollover_hour
+    } else {
+        0
+    };
+    let cache_scope = if scope == StatsScope::Local && rollover_hour > 0 {
+        format!("local_v2_r{rollover_hour}")
+    } else {
+        scope.as_str().to_string()
+    };
+    let key = cache::CacheKey::for_query(&cache_scope, query.range.as_str(), &fingerprint);
 
     if let Some(cached) = cache::read(&db_path, &key) {
         if let Some((_, lease)) = cloud_partition.as_ref() {

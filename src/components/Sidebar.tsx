@@ -27,7 +27,6 @@ interface SidebarProps {
   wallpaperBusy: boolean;
   appVersion: string;
   /** 模型接入总开关（U-112）；关闭时不显示 Agent、供应商、网关、路由四个入口。 */
-  modelAccessEnabled?: boolean;
 }
 
 export interface CloudSidebarStatusCopy {
@@ -120,7 +119,6 @@ export function Sidebar({
   onOpenShareCard,
   wallpaperBusy,
   appVersion,
-  modelAccessEnabled = true,
 }: SidebarProps) {
   const showLockscreenControls = showsWindowsLockscreenControls();
   // The active page's thumb slides between segments (T10.150); items keep aria-current.
@@ -170,7 +168,9 @@ export function Sidebar({
     : t('shell.sync.recoverVerify');
   const syncRecoveryLabel = t(!cloudStatusKnown ? 'shell.sync.recoverCheckShort' : !cloudAuthenticated ? 'shell.sync.recoverSignInShort' : 'shell.sync.recoverVerifyShort');
   const settingsActive = activeTab === 'settings';
-  const navItems = modelAccessEnabled ? [...MODEL_NAV_ITEMS, USAGE_NAV_ITEM] : [USAGE_NAV_ITEM];
+  // 一级入口常驻：总开关关闭时这些页面仍然可达，页内自己说明「模型接入已关闭」以及怎么打开。
+  // 曾按总开关把四个页面从导航里整段摘掉，结果是用户无从发现这些功能，且深链会落回概览。
+  const navItems = [...MODEL_NAV_ITEMS, USAGE_NAV_ITEM];
 
   return (
     <header

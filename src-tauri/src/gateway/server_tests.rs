@@ -1100,7 +1100,7 @@ fn real_http_stopped_generation_rejects_keepalive_and_preflight() {
         assert_eq!(upstream.hits.load(Ordering::SeqCst), 1);
         gateway.set_enabled(false);
         assert!(!gate.load(Ordering::SeqCst));
-        // stop 也会关闭它拥有的全部连接，所以这里只关心「还活着的连接必须被拒」。
+        // stop 会关掉已建立的连接，所以两种结果都算「没打到上游」。
         if let Ok(response) = sender.send_request(request()).await {
             assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         }

@@ -45,13 +45,7 @@ const SYNTHETIC_SESSION_PREFIX: &str = "magpie:";
 /// `appdir.Config`). A portable magpie keeps its folder beside its binary and
 /// is not found here.
 pub(crate) fn magpie_config_dir() -> Option<PathBuf> {
-    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-        let xdg = PathBuf::from(xdg);
-        if xdg.is_absolute() {
-            return Some(xdg.join("magpie"));
-        }
-    }
-    dirs::home_dir().map(|home| home.join(".config").join("magpie"))
+    crate::peer_wire::resolve_config_dir(None)
 }
 
 /// One magpie `usage.jsonl` line, only the fields TokenLedger reads.
@@ -389,6 +383,22 @@ pub(crate) struct ImportMeta {
     pub matched_scans: usize,
     /// Imported calls left out because more than one scanned row fit.
     pub held: usize,
+    #[serde(default)]
+    pub source_len: Option<u64>,
+    #[serde(default)]
+    pub source_mtime_ms: Option<u128>,
+}
+
+fn source_stamp(source: &Path) -> (Option<u64>, Option<u128>) {
+    let Ok(meta) = fs::metadata(source) else {
+        return (None, None);
+    };
+    let mtime_ms = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis());
+    (Some(meta.len()), mtime_ms)
 }
 
 fn read_meta(db_path: &Path) -> Option<ImportMeta> {
@@ -430,9 +440,10 @@ fn merge_report(db_path: &Path) -> Result<(usize, usize, usize), String> {
     ))
 }
 
-/// Reads `source` (a magpie `usage.jsonl`) into the imported store, replacing
-/// any earlier import, and reports how it merges.
+/// Reads `source` (an external gateway `usage.jsonl`) into the imported store,
+/// replacing any earlier import, and reports how it merges.
 pub(crate) fn import_from(db_path: &Path, source: &Path) -> Result<ImportMeta, String> {
+    let (source_len, source_mtime_ms) = source_stamp(source);
     let (calls, counts) = parse_usage(source)?;
     write_store(db_path, &calls)?;
     let (duplicate_of_gateway, matched_scans, held) = merge_report(db_path)?;
@@ -444,6 +455,8 @@ pub(crate) fn import_from(db_path: &Path, source: &Path) -> Result<ImportMeta, S
         duplicate_of_gateway,
         matched_scans,
         held,
+        source_len,
+        source_mtime_ms,
     };
     let body = serde_json::to_vec_pretty(&meta).map_err(|error| error.to_string())?;
     write_atomic(&meta_path(db_path), &body)?;

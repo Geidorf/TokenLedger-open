@@ -7,12 +7,15 @@ import { SettingsCard, SettingsGroup, SettingsToggleRow } from '../../components
 import { errorText, setModelAccess } from './api';
 import { SUPPORTED_AGENTS, type AgentAdapter } from './agents';
 import { t, useLang } from '../../i18n';
+import { GatewayRuntimeCard } from './GatewayRuntimeCard';
 
 export interface ModelAccessCardProps {
   /** undefined：设置还没读到，开关先禁用。 */
   enabled: boolean | undefined;
   onChanged: (settings: AppSettings) => void;
   onNotify: (message: string) => void;
+  /** 运行时三件套需要能报成功与失败两种语气；未提供时退回单参数版本。 */
+  onNotifyResult?: (type: 'success' | 'error', message: string) => void;
   agents?: AgentAdapter[];
 }
 
@@ -31,7 +34,7 @@ export async function inspectCloseAgents(agents: AgentAdapter[]): Promise<AgentC
   }));
 }
 
-export function ModelAccessCard({ enabled, onChanged, onNotify, agents = SUPPORTED_AGENTS }: ModelAccessCardProps) {
+export function ModelAccessCard({ enabled, onChanged, onNotify, onNotifyResult, agents = SUPPORTED_AGENTS }: ModelAccessCardProps) {
   useLang();
   const triggerRef = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
@@ -114,6 +117,10 @@ export function ModelAccessCard({ enabled, onChanged, onNotify, agents = SUPPORT
           onChange={(next) => void toggle(next)}
         />
       </SettingsGroup>
+      <GatewayRuntimeCard
+        enabled={enabled === true}
+        onNotify={onNotifyResult ?? ((_type, message) => onNotify(message))}
+      />
       {pending && (
         <ModelAccessCloseDialog
           items={pending}

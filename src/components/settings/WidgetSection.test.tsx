@@ -239,4 +239,19 @@ describe("WidgetSection", () => {
     expect(provider.value).toBe("google-antigravity-consumer");
     expect(screen.getByText(/这个来源当前读不到/)).toBeInTheDocument();
   });
+
+  // 路由同步卡片常驻：关闭总开关时卡片仍在，用卡片自己的开关说明「现在没在同步」。
+  // 藏在容器层判断后面，用户根本不知道手机动态壁纸还能同步路由。
+  it("路由同步卡片始终渲染，与模型接入总开关无关", () => {
+    renderSection({ model_access_enabled: false, routing_publish_enabled: false });
+    expect(screen.getByRole("heading", { name: "手机动态壁纸" })).toBeInTheDocument();
+
+    cleanup();
+    renderSection({ model_access_enabled: true, routing_publish_enabled: false });
+    expect(screen.getByRole("heading", { name: "手机动态壁纸" })).toBeInTheDocument();
+
+    cleanup();
+    renderSection({ model_access_enabled: false, routing_publish_enabled: true });
+    expect(screen.getByRole("heading", { name: "手机动态壁纸" })).toBeInTheDocument();
+  });
 });

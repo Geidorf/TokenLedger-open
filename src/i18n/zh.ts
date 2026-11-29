@@ -1,6 +1,33 @@
 // 界面文案的中文原文，也是键的唯一来源：en.ts 必须逐键对应（类型检查与
 // src/i18n/messages.test.ts 都会拦）。键按页面分组，占位符写成 {name}。
 export const zh = {
+  // 设置 › 模型接入 › 运行时（临时暂停 / 端口 / 恢复接管）
+  'gatewayRuntime.title': '网关运行时',
+  'gatewayRuntime.hint': '这三项只影响本机监听，不修改任何 Agent 配置。',
+  'gatewayRuntime.paused.label': '临时暂停',
+  'gatewayRuntime.paused.hint': '暂停后不再监听端口，但总开关保持开启；取消暂停会按当前端口重新起监听。',
+  'gatewayRuntime.port.label': '监听端口',
+  'gatewayRuntime.port.hint': '1024–65535。改端口会重启监听，正在进行的请求会断开。',
+  'gatewayRuntime.port.save': '保存端口',
+  'gatewayRuntime.port.invalid': '端口必须是 1024 到 65535 之间的整数。',
+  'gatewayRuntime.port.saved': '已改用端口 {port}。',
+  'gatewayRuntime.restore.label': '恢复已接管的 Agent 配置',
+  'gatewayRuntime.restore.hint': '把仍留着网关备份清单的 Agent 配置改回接入前的样子，用于彻底弃用内置网关。',
+  'gatewayRuntime.restore.action': '恢复全部',
+  'gatewayRuntime.restore.done': '已恢复 {count} 个 Agent 配置。',
+  'gatewayRuntime.restore.none': '没有残留的网关备份清单，不需要恢复。',
+  'gatewayRuntime.status.running': '正在监听 {baseUrl}',
+  'gatewayRuntime.status.paused': '已暂停（端口 {port} 空闲）',
+  'gatewayRuntime.status.stopped': '未在监听',
+  'gatewayRuntime.status.failed': '监听失败：{error}',
+  // 设置 › 数据与帮助 › 每日起始时刻（day_rollover_hour）
+  'dayRollover.card.title': '每天的起始时刻',
+  'dayRollover.card.hint': '决定「今天」从几点开始算。设为 0 就是零点，符合大多数人的习惯；'
+    + '如果你习惯熬夜工作、希望凌晨的用量仍算在前一天，就把它调大。',
+  'dayRollover.select.aria': '每天的起始时刻',
+  'dayRollover.option.zero': '0 点（自然日）',
+  'dayRollover.option.hour': '{hour} 点',
+  'dayRollover.note': '改动只影响看板与明细的日期归属，不修改任何已存记录。',
   // 设置 › 数据与帮助 › 界面语言
   'language.card.title': '界面语言',
   'language.card.hint': '英文界面正在逐页补齐，尚未覆盖的页面暂时显示中文。',
@@ -603,7 +630,7 @@ export const zh = {
   'peer.emptyRemote': 'WebDAV 上还没有其他电脑共享的用量。',
   'peer.cleared': '已停止统计其他电脑的用量，并删除了本机保存的副本。',
   'peer.title': '其他电脑的共享用量',
-  'peer.intro': '外部网关会把每台电脑的调用加密放在同一个 WebDAV 文件夹里。只勾选没有安装 TokenLedger 的电脑，否则同一次调用会算两遍。',
+  'peer.intro': '优先读取外部网关已同步到本机的用量。请在一台桌面端勾选需要代传的电脑。',
   'peer.listing': '读取中…',
   'peer.list': '查看共享用量的电脑',
   'peer.clearing': '清除中…',
@@ -614,10 +641,10 @@ export const zh = {
   'peer.pullSome': '统计选中的 {count} 台电脑',
   'peer.pullNone': '不统计任何电脑',
   'peer.details': '了解详情：共享用量',
-  'peer.detail1': '使用上方「外部网关 WebDAV 同步」里保存的地址和同步密码，只读取，不改动服务器上的文件。',
+  'peer.detail1': '同一台电脑上的外部网关同步完成后，这里可以直接读取用量。没有本机缓存时，也可以使用上方已配置的 WebDAV。',
   'peer.detail2': '默认不统计任何电脑；本机自己的那份会自动跳过。外部网关在服务器上保留最近 90 天。',
-  'peer.detail3': '这些调用按电脑分开记入本机的统计，不会替换本机扫描到的记录，也不会上传到云端。',
-  'peer.detail4': '需要更新时再点一次「统计选中的电脑」。',
+  'peer.detail3': '这些调用按原始电脑计入本机统计。登录后，云同步会上传去重后的小时用量，可在手机上查看。',
+  'peer.detail4': '更新时再点一次「统计选中的电脑」。取消勾选会停止代传并保留已上传的历史。',
 
   // 请求明细列表
   'logs.loading': '加载中…',
