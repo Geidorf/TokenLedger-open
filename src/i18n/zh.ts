@@ -20,6 +20,20 @@ export const zh = {
   'gatewayRuntime.status.paused': '已暂停（端口 {port} 空闲）',
   'gatewayRuntime.status.stopped': '未在监听',
   'gatewayRuntime.status.failed': '监听失败：{error}',
+  // 应用外壳：顶栏/壁纸提示与各类一次性提示（App.tsx）
+  'app.aria.mainContent': '主要内容',
+  'app.reportReady.month': '上月月报已生成，在「用量 › 报告」查看并导出',
+  'app.reportReady.week': '上周周报已生成，在「用量 › 报告」查看并导出',
+  'app.info.noStats': '当前暂无可用统计数据，请先刷新',
+  'app.info.signInFirst': '请先登录云端账户',
+  'app.info.verifyStats': '请先验证 Stats v2',
+  'app.info.switchedLocal': '已临时切换到本机数据；云端恢复后可手动切回',
+  'app.error.cloudConfigRead': '读取 Supabase 配置失败: {error}',
+  'app.error.signOut': '退出失败: {error}',
+  'app.error.exportCsv': '导出失败：{error}',
+  'app.wallpaperHint.signIn': '请先检查云端账户并完成首次同步',
+  'app.wallpaperHint.verify': '请先在云端账户页检查数据连接',
+  'app.wallpaperHint.firstSync': '先完成首次同步，之后才可启用云端壁纸数据',
   // 设置 › 数据与帮助 › 每日起始时刻（day_rollover_hour）
   'dayRollover.card.title': '每天的起始时刻',
   'dayRollover.card.hint': '决定「今天」从几点开始算。设为 0 就是零点，符合大多数人的习惯；'

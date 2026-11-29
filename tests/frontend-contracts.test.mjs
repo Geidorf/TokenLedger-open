@@ -3421,7 +3421,9 @@ test('persistent shell exposes a keyboard skip link to the scrollable main conte
   assert.match(app, /content\.scrollTo\(\{ top: 0, left: 0, behavior: 'auto' \}\)/);
   assert.match(app, /content\.focus\(\{ preventScroll: true \}\)/);
   assert.match(app, /event\.key !== 'Enter' && event\.key !== ' '/);
-  assert.match(app, /<section id="main-content" ref=\{contentRef\} className="app-content tl-scrollbar" tabIndex=\{-1\} aria-label="主要内容">/);
+  // aria-label 现在由 i18n 提供：断言「这个 section 有一个计算出来的 aria-label」，
+  // 而不是钉死某一句中文——文案归 en.ts/zh.ts，不归这条结构契约。
+  assert.match(app, /<section id="main-content" ref=\{contentRef\} className="app-content tl-scrollbar" tabIndex=\{-1\} aria-label=\{[^}]+\}>/);
   assert.match(css, /\.skip-link \{[\s\S]*position: fixed;[\s\S]*transform: translateY\(calc\(-100% - 16px\)\);/);
   assert.match(css, /\.skip-link:focus-visible \{[\s\S]*transform: translateY\(0\);/);
 });

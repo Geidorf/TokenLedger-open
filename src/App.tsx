@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from './hooks/useTheme';
+import { t, useLang } from './i18n';
+import { reportError } from './utils/reportError';
 import { invoke } from '@tauri-apps/api/core';
 
 import { AppHeader } from './components/AppHeader';
@@ -80,6 +82,9 @@ function initialTabFromLocation(): Tab {
 }
 
 function MainApp() {
+  // 订阅界面语言：本组件里既有一次性提示（回调里取当前语言即可），
+  // 也有渲染期文案（aria-label 与壁纸提示），后者需要语言变化时重渲染。
+  useLang();
   const theme = useTheme();
 
   useEffect(() => {
@@ -138,7 +143,7 @@ function MainApp() {
     let unlisten: (() => void) | undefined;
     import('@tauri-apps/api/event')
       .then(({ listen }) => listen<{ kind?: string }>('period-report-ready', (event) => {
-        showMessage('info', `${event.payload?.kind === 'month' ? '上月月报' : '上周周报'}已生成，在「用量 › 报告」查看并导出`);
+        showMessage('info', t(event.payload?.kind === 'month' ? 'app.reportReady.month' : 'app.reportReady.week'));
       }))
       .then((cleanup) => {
         if (cancelled) cleanup();
@@ -470,7 +475,7 @@ function MainApp() {
         cloud.setActiveCloudConfig(normalizedConfig);
       })
       .catch((err) => {
-        if (!cancelled) showMessage('error', `读取 Supabase 配置失败: ${err}`);
+        if (!cancelled) showMessage('error', t('app.error.cloudConfigRead', { error: String(err) }));
       })
       .finally(() => {
         if (!cancelled) setInitialCloudConfigSettled(true);
@@ -480,7 +485,7 @@ function MainApp() {
     void settings.loadDbInfo();
     invoke<string>('get_app_version')
       .then(settings.setAppVersion)
-      .catch((err) => console.error('获取应用版本失败:', err));
+      .catch((err) => { reportError(err, 'app-version'); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -600,7 +605,7 @@ function MainApp() {
     if (statsHook.stats) {
       setShareCardOpen(true);
     } else {
-      showMessage('warning', '当前暂无可用统计数据，请先刷新');
+      showMessage('warning', t('app.info.noStats'));
     }
   }, [showMessage, statsHook.stats]);
 
@@ -662,7 +667,7 @@ function MainApp() {
     }
     if (!currentStatus.authenticated) {
       openCloudSettings();
-      showMessage('info', '请先登录云端账户');
+      showMessage('info', t('app.info.signInFirst'));
       return;
     }
     const capabilityVerified = syncCloudStatusKnown
@@ -670,7 +675,7 @@ function MainApp() {
       : readPersistedCloudSetup(cloudStatsIdentity(syncCloudConfig.supabase_url, currentStatus.userId)).capabilityVerified;
     if (!capabilityVerified) {
       openCloudSettings();
-      showMessage('info', '请先验证 Stats v2');
+      showMessage('info', t('app.info.verifyStats'));
       return;
     }
     void triggerSync();
@@ -706,7 +711,7 @@ function MainApp() {
       cloud.setCloudSetup({ capabilityVerified: false, firstSyncCompleted: false, validating: false, lastError: '' });
       await Promise.all([cloud.refreshCloudStatus(), settings.loadSettings(), quota.loadQuotas(), quota.loadQuotaSyncStatus()]);
     } catch (err) {
-      showMessage('error', `退出失败: ${err}`);
+      showMessage('error', t('app.error.signOut', { error: String(err) }));
     } finally {
       cloud.setAuthForm((previous) => ({ ...previous, password: '' }));
       cloud.setCloudAuthError('');
@@ -787,7 +792,7 @@ function MainApp() {
         <div className="toast-region" aria-live="polite" aria-atomic="true">
           {message && <Toast message={message} />}
         </div>
-        <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label="主要内容">
+        <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
           {isUsageTab(activeTab) && (
             <UsagePage
               sub={usageSubForTab(activeTab) ?? 'overview'}
@@ -848,7 +853,7 @@ function MainApp() {
                   })()}
                   onViewLocal={() => {
                     statsHook.selectLocalScope();
-                    showMessage('info', '已临时切换到本机数据；云端恢复后可手动切回');
+                    showMessage('info', t('app.info.switchedLocal'));
                   }}
                   onRefreshQuotas={() => void quota.loadQuotas(cloud.cloudStatusKnown && cloud.cloudStatus.authenticated, true)}
                   onOpenQuotaSettings={openQuotaSettings}
@@ -886,7 +891,7 @@ function MainApp() {
                   onExportCsv={() => {
                     usageDetails.exportDetailsCsv()
                       .then((result) => showMessage('success', `${result.message} → ${result.path}`))
-                      .catch((err) => showMessage('error', `导出失败：${errorMessage(err)}`));
+                      .catch((err) => showMessage('error', t('app.error.exportCsv', { error: errorMessage(err) })));
                   }}
                 />
                 </Suspense>
@@ -1046,10 +1051,10 @@ function MainApp() {
                     && cloud.cloudSetup.capabilityVerified
                     && cloud.cloudSetup.firstSyncCompleted,
                   cloudWallpaperHint: !cloud.cloudStatus.authenticated
-                    ? '请先检查云端账户并完成首次同步'
+                    ? t('app.wallpaperHint.signIn')
                     : !cloud.cloudSetup.capabilityVerified
-                      ? '请先在云端账户页检查数据连接'
-                      : '先完成首次同步，之后才可启用云端壁纸数据',
+                      ? t('app.wallpaperHint.verify')
+                      : t('app.wallpaperHint.firstSync'),
                   onSettingChange: settings.updateSetting,
                   onSettingChangeDebounced: settings.updateSettingDebounced,
                   onFlushSettingChange: settings.flushSettingsDebounced,
