@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { chineseLiterals, compareBaseline, scanDirectory } from './check-hardcoded-copy.mjs';
+import { chineseLiterals, compareBaseline, scanDirectory, validateBaseline } from './check-hardcoded-copy.mjs';
 
 // 这个判据是棘轮：基线记录当前每个文件的中文字面量条数，只拦「超过基线」。
 // 为什么不是「必须为零」：一次性清零要给 100+ 条文案补英文，不适合与结构治理混在一批；
@@ -58,6 +58,17 @@ test('目录扫描跳过文案表、测试、开发 mock 与设计验证页', ()
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('基线键写成数组下标时判为损坏，棘轮不会静默失效', () => {
+  // 真出过：`Object.fromEntries(Object.entries(array))` 让键变成 `src/App.tsx,1`、值变成 0..7，
+  // 门禁照样通过——因为棘轮只拦「超过基线」，而基线已经被写成了个位数。
+  // 两个坏键 + 其中一个条数为 0，共 3 条问题。
+  assert.deepEqual(validateBaseline({ 'src/App.tsx,1': 0, 'src/App.tsx,2': 1 }).length, 3);
+  assert.deepEqual(validateBaseline({ 'src/a.tsx': 3 }), []);
+  assert.deepEqual(validateBaseline({ 'src/a.tsx': 0 }), ['基线里的条数必须是正整数：src/a.tsx = 0']);
+  assert.deepEqual(validateBaseline({ 'src/a.tsx': 1.5 }).length, 1);
+  assert.deepEqual(validateBaseline(null), ['基线必须是一个对象']);
 });
 
 test('仓库当前不超过基线', () => {

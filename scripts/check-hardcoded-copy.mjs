@@ -89,6 +89,29 @@ export function compareBaseline(current, baseline) {
   return { regressions, improvements };
 }
 
+/**
+ * 校验基线文件本身是否合法。
+ *
+ * 起因：一次手误把基线的键写成了 `src/App.tsx,1` 这种 `Object.entries(array)` 的产物，
+ * 值变成 0..7。门禁当时**照样通过**——因为每个文件的「基线」都变成了 0 或个位数，
+ * 而棘轮只拦「超过基线」。**基线坏了，棘轮就静默失效**，比不装还危险。
+ */
+export function validateBaseline(baseline) {
+  const problems = [];
+  if (!baseline || typeof baseline !== 'object' || Array.isArray(baseline)) {
+    return ['基线必须是一个对象'];
+  }
+  for (const [file, count] of Object.entries(baseline)) {
+    if (!file.startsWith('src/') || !/\.(tsx?)$/.test(file) || file.includes(',')) {
+      problems.push(`基线里的键不像源码路径：${file}`);
+    }
+    if (!Number.isInteger(count) || count <= 0) {
+      problems.push(`基线里的条数必须是正整数：${file} = ${count}`);
+    }
+  }
+  return problems;
+}
+
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const current = scanDirectory(root);
@@ -96,6 +119,12 @@ function main() {
   const baseline = fs.existsSync(baselineFile)
     ? JSON.parse(fs.readFileSync(baselineFile, 'utf8'))
     : {};
+  const baselineProblems = validateBaseline(baseline);
+  if (baselineProblems.length) {
+    for (const problem of baselineProblems) console.error(`${BASELINE_PATH}: ${problem}`);
+    console.error('基线文件已损坏——棘轮会因此静默失效，请先修好它。');
+    return 1;
+  }
   const { regressions, improvements } = compareBaseline(current, baseline);
 
   const total = Object.values(current).reduce((sum, count) => sum + count, 0);
