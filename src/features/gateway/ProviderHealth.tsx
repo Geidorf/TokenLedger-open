@@ -15,8 +15,14 @@ export function useHealthReport(): [HealthReport | null, (next: HealthReport) =>
   const [report, setReport] = useState<HealthReport | null>(null);
   // `alive` guards the in-flight read only; the timer and the visibility listener
   // belong to the hook, which stops issuing reads on unmount.
+  // 必须在挂载时把它**重新置为 true**：StrictMode 下 effect 会「挂载 → 清理 → 再挂载」，
+  // 只写清理不写复位的话，第二次挂载后这个标记永远是 false，读取结果一律被丢掉——
+  // 表现就是「开发模式下永远没有数据」，而生产构建恰好正常。
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   // A failed refresh drops the old report instead of showing it as current.
   const load = () => providerHealth()
     .then((next) => { if (alive.current) setReport(next); })

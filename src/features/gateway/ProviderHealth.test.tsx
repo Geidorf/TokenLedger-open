@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import * as api from './api';
@@ -133,6 +134,29 @@ describe('useHealthReport 轮询', () => {
     unmount();
     await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
     expect(api.providerHealth).toHaveBeenCalledTimes(2);
+
+    vi.useRealTimers();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  });
+
+  // StrictMode 会把 effect 跑成「挂载 → 清理 → 再挂载」。如果卸载标记只在清理里置 false、
+  // 挂载时不复位，那么第二次挂载之后读回来的报告全被丢掉——开发模式下永远没有数据，
+  // 生产构建却正常。这条用例专门钉住「同一份报告在双重挂载后仍然落到 state 上」。
+  it('StrictMode 双重挂载后仍然把读到的报告落到 state 上', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const report = { generatedAt: 'strict', windowHours: 24, providers: [] };
+    vi.mocked(api.providerHealth).mockClear();
+    vi.mocked(api.providerHealth).mockResolvedValue(report);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+
+    const { result } = renderHook(() => useHealthReport(), { wrapper: StrictMode });
+    await waitFor(() => expect(result.current[0]).toEqual(report));
+
+    // 下一个间隔读到的仍然是同一份报告，而不是被丢弃。
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(result.current[0]).toEqual(report);
+    // StrictMode 会把挂载时的立即读跑两次，之后每个间隔再读一次，所以只断言「还在读」。
+    expect(vi.mocked(api.providerHealth).mock.calls.length).toBeGreaterThanOrEqual(2);
 
     vi.useRealTimers();
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
