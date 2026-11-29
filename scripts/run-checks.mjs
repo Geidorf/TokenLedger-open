@@ -145,6 +145,9 @@ const checks = [
   // CI 的 `run:` 写成裸多行值时，YAML 会把后续命令折叠进同一条命令——
   // ci.yml 里曾因此让 8 条门禁从未执行（见 check-workflow-runs.mjs 头）。
   ['workflow run syntax', npm, ['run', 'check:workflows']],
+  // 界面文案不得继续硬编码：棘轮只拦「超过基线」，迁移后把基线调低（ADR-ARCH-116）。
+  ['hardcoded copy ratchet', npm, ['run', 'check:copy']],
+  ['hardcoded copy ratchet tests', npm, ['run', 'test:copy']],
   ['workflow run syntax tests', npm, ['run', 'test:workflows']],
   ['architecture layering tests', npm, ['run', 'test:architecture']],
   ['commit subject rule tests', npm, ['run', 'test:commit-message']],

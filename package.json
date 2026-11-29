@@ -35,6 +35,8 @@
     "check:paths": "node scripts/check-path-length.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",
     "check:workflows": "node scripts/check-workflow-runs.mjs",
+    "check:copy": "node scripts/check-hardcoded-copy.mjs",
+    "test:copy": "node --test scripts/check-hardcoded-copy.test.mjs",
     "test:workflows": "node --test scripts/check-workflow-runs.test.mjs",
     "test:paths": "node --test scripts/check-path-length.test.mjs",
     "test:architecture": "node --test scripts/check-architecture.test.mjs",

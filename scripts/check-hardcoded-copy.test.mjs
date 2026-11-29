@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import { chineseLiterals, compareBaseline, scanDirectory } from './check-hardcoded-copy.mjs';
+
+// 这个判据是棘轮：基线记录当前每个文件的中文字面量条数，只拦「超过基线」。
+// 为什么不是「必须为零」：一次性清零要给 100+ 条文案补英文，不适合与结构治理混在一批；
+// 但继续增长必须被拦住。迁移后把基线调低，棘轮就再也退不回去。
+
+test('只统计含中文的字符串字面量，注释与英文不算', () => {
+  const source = [
+    'const a = "设置";',
+    'const b = "Settings";',
+    '// 这是注释，不算',
+    '/* 块注释也不算 */',
+    'const c = `共 ${n} 条`;',
+  ].join('\n');
+  assert.deepEqual(chineseLiterals(source, 'x.tsx'), ['设置', '共 ', ' 条']);
+});
+
+test('JSX 文本节点里的中文也算', () => {
+  const source = 'export const X = () => <p>暂无数据</p>;';
+  assert.deepEqual(chineseLiterals(source, 'x.tsx'), ['暂无数据']);
+});
+
+test('正则字面量与模板表达式里的代码不算', () => {
+  const source = 'const r = /[一-龥]/; const t = `${count}`;';
+  assert.deepEqual(chineseLiterals(source, 'x.tsx'), []);
+});
+
+test('基线只拦新增：等于基线放行，超过报出，减少记为可收紧', () => {
+  const current = { 'src/a.tsx': 2, 'src/b.tsx': 5, 'src/c.tsx': 1 };
+  const baseline = { 'src/a.tsx': 2, 'src/b.tsx': 3, 'src/c.tsx': 1, 'src/d.tsx': 4 };
+  const { regressions, improvements } = compareBaseline(current, baseline);
+  assert.deepEqual(regressions, [{ file: 'src/b.tsx', count: 5, baseline: 3 }]);
+  assert.deepEqual(improvements, ['src/d.tsx']);
+  // 基线里没有的新文件，任何一条中文都算新增。
+  assert.deepEqual(
+    compareBaseline({ 'src/new.tsx': 1 }, {}).regressions,
+    [{ file: 'src/new.tsx', count: 1, baseline: 0 }],
+  );
+});
+
+test('目录扫描跳过文案表、测试、开发 mock 与设计验证页', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'copy-'));
+  try {
+    fs.mkdirSync(path.join(root, 'src', 'i18n'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'src', 'prototypes'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'src', 'i18n', 'zh.ts'), 'const a = "设置";\n');
+    fs.writeFileSync(path.join(root, 'src', 'prototypes', 'P.tsx'), 'const a = "原型";\n');
+    fs.writeFileSync(path.join(root, 'src', 'devMockTauri.ts'), 'const a = "样例";\n');
+    fs.writeFileSync(path.join(root, 'src', 'a.test.tsx'), 'const a = "测试";\n');
+    fs.writeFileSync(path.join(root, 'src', 'Widget.tsx'), 'const a = "设置";\nconst b = "Settings";\n');
+    assert.deepEqual(scanDirectory(root), { 'src/Widget.tsx': 1 });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('仓库当前不超过基线', () => {
+  const root = process.cwd();
+  const current = scanDirectory(root);
+  const baseline = JSON.parse(fs.readFileSync(path.join(root, 'docs/architecture/hardcoded-copy-baseline.json'), 'utf8'));
+  assert.deepEqual(compareBaseline(current, baseline).regressions, []);
+});

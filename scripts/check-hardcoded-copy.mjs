@@ -1,0 +1,124 @@
+// 硬编码文案门禁：`src/**` 里不得**新增**含中文的字符串字面量。
+//
+// 为什么是「不得新增」而不是「必须为零」：`FULLY_LOCALIZED` 是白名单制，新文件默认不在里面，
+// 于是漏掉了最顶层与最边缘的文件（`App.tsx` 就是这样漏了 14 处，见 ADR-ARCH-115）。
+// 一次性清零需要给 100+ 条文案补英文，不适合和结构治理混在一批；但**继续增长**必须被拦住。
+//
+// 做法是棘轮（ratchet）：基线文件记录每个文件当前的条数，门禁只拦「超过基线」。
+// 迁移某个文件后把它的基线调低（或删掉该条目），棘轮就再也退不回去。
+//
+// 用 TypeScript 编译器取字符串字面量而不是正则：注释里的中文、正则字面量、模板串的
+// 静态片段要区别对待，正则做不到这一点。
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+export const BASELINE_PATH = 'docs/architecture/hardcoded-copy-baseline.json';
+const CJK = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
+
+/**
+ * 不参与统计的路径。
+ *
+ * - `src/i18n/`：文案表本身；
+ * - `*.test.ts(x)`：测试夹具；
+ * - `src/devMockTauri.ts`：开发 mock 的样例数据；
+ * - `src/prototypes/`：设计验证页，其去留本身是待拍板项（backlog「设计验证页是否保留」），
+ *   在它定下来之前不该被文案门禁绑住。
+ */
+const SKIP = [
+  /^src\/i18n\//u,
+  /\.test\.tsx?$/u,
+  /^src\/devMockTauri\.ts$/u,
+  /^src\/prototypes\//u,
+];
+
+/** 收集一个文件里所有含中文的字符串字面量（含模板串的静态片段）。 */
+export function chineseLiterals(source, fileName = 'x.tsx') {
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const hits = [];
+  const visit = (node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      if (CJK.test(node.text)) hits.push(node.text);
+    } else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      if (CJK.test(node.text)) hits.push(node.text);
+    } else if (ts.isJsxText(node)) {
+      if (CJK.test(node.text)) hits.push(node.text.trim());
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return hits;
+}
+
+/** 走目录，收集所有参与统计的源文件（相对 root 的 posix 路径 → 条数）。 */
+export function scanDirectory(root) {
+  const counts = {};
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!/\.tsx?$/u.test(entry.name)) continue;
+      const relative = path.relative(root, full).replaceAll('\\', '/');
+      if (SKIP.some((pattern) => pattern.test(relative))) continue;
+      const hits = chineseLiterals(fs.readFileSync(full, 'utf8'), relative);
+      if (hits.length) counts[relative] = hits.length;
+    }
+  };
+  walk(path.join(root, 'src'));
+  return counts;
+}
+
+/**
+ * 比对当前计数与基线。
+ *
+ * @returns {{regressions: {file: string, count: number, baseline: number}[], improvements: string[]}}
+ */
+export function compareBaseline(current, baseline) {
+  const regressions = [];
+  const improvements = [];
+  for (const [file, count] of Object.entries(current)) {
+    const allowed = baseline[file] ?? 0;
+    if (count > allowed) regressions.push({ file, count, baseline: allowed });
+  }
+  for (const [file, allowed] of Object.entries(baseline)) {
+    const count = current[file] ?? 0;
+    if (count < allowed) improvements.push(file);
+  }
+  return { regressions, improvements };
+}
+
+function main() {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const current = scanDirectory(root);
+  const baselineFile = path.join(root, BASELINE_PATH);
+  const baseline = fs.existsSync(baselineFile)
+    ? JSON.parse(fs.readFileSync(baselineFile, 'utf8'))
+    : {};
+  const { regressions, improvements } = compareBaseline(current, baseline);
+
+  const total = Object.values(current).reduce((sum, count) => sum + count, 0);
+  if (improvements.length) {
+    console.log(
+      `硬编码文案比基线少了 ${improvements.length} 个文件（${improvements.join('、')}）——`
+      + `请把 ${BASELINE_PATH} 里对应条目调低或删除，棘轮才会真正收紧。`,
+    );
+  }
+  if (!regressions.length) {
+    console.log(`硬编码文案门禁通过：${Object.keys(current).length} 个文件、${total} 条，均未超过基线。`);
+    return 0;
+  }
+  for (const { file, count, baseline: allowed } of regressions) {
+    console.error(`${file}: ${count} 条含中文的字面量，基线是 ${allowed} 条。`);
+  }
+  console.error(
+    `硬编码文案门禁失败：${regressions.length} 个文件新增了中文文案。`
+    + '界面文案请走 src/i18n（中英两表都要加），不要写在组件里。',
+  );
+  return 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main();
+}
