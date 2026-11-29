@@ -33,7 +33,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   {
     id: "settings-scan",
     items: [
-    "扫描本地日志", "扫描间隔", "开机自动启动", "启动时最小化到托盘", "菜单栏显示今日预估费用",
+    "扫描本地日志", "扫描间隔", "开机自动启动", "启动时最小化到托盘",
+    "在菜单栏 / 托盘上显示数字", "今天的预估费用",
     ],
     label: "扫描与启动",
     description: "扫描频率、启动与菜单栏",
@@ -76,9 +77,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   {
     id: "settings-quota",
     items: [
-    "Claude 接入方式", "允许读取 Claude Code 额度快照", "授权读取 Claude 订阅额度",
-    "statusLine 配置", "内置 /usage 探针", "允许读取本机 Codex 额度",
-    "允许读取本机 Antigravity 额度", "Antigravity 使用 CodexBar 兜底", "公司额度来源名称",
+    "允许读取 Claude Code 额度快照", "授权读取 Claude 订阅额度",
+    "statusLine 配置", "内置 /usage 探针",     "公司额度来源名称",
     "公司额度查询接口地址", "公司额度 API key", "同步脱敏额度快照到我的设备", "云端额度快照管理",
     ],
     label: "订阅额度",
@@ -118,7 +118,7 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   {
     id: "settings-data",
     items: [
-    "删除该日期之前的记录", "清理截止日期", "可回收空间", "数据库体积", "总记录", "时间跨度",
+    "清理截止日期", "可回收空间", "数据库体积", "总记录", "时间跨度",
     "按项目统计本机用量", "隐藏项目名",
     ],
     label: "数据与帮助",
