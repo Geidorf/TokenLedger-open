@@ -123,3 +123,5 @@
 | 同上：价格编辑与持久化 | 切出 `prices.rs`(252)；「只落用户覆盖项 / 原子替换 / 改价必重算」写成文件头 | ADR-ARCH-107 |
 | 同上：云端 HTTP 公共管道 | 切出 `cloud_http.rs`(159)；契约测试第 8 次改为扫 `commands/` 目录 | ADR-ARCH-107 |
 | 同上：云会话与云配置的存储层 | 切出 `cloud_session_store.rs`(768)；协调器留在原处，只搬「东西放哪、怎么读回来」 | ADR-ARCH-107 |
+| 同上：统计域 | 切出 `stats_model.rs`(655) 与 `stats_rows.rs`(643)；口径三条与时间解析约定写进文件头 | ADR-ARCH-107 |
+| 同上：8 个内联测试模块（4,227 行） | 外迁 `commands/tests/` + `#[path]`；踩了「花括号计数」与 `include_str!` 两个坑 | ADR-ARCH-107 |
