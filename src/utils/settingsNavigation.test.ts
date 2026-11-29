@@ -9,6 +9,7 @@ import {
   SETTINGS_DESTINATIONS,
   type SettingsNavigationState,
 } from "./settingsNavigation";
+import { t } from "../i18n";
 
 function pricingState(pricing: Partial<SettingsNavigationState["pricing"]>): SettingsNavigationState {
   return {
@@ -100,11 +101,11 @@ describe("settings destinations", () => {
   });
 
   it("每个分区都登记了自己的设置项，新增分区不能空着", () => {
-    // items 是手工维护的：漏登记就等于那一节的控件在搜索里不存在。
+    // itemKeys 是手工维护的：漏登记就等于那一节的控件在搜索里不存在。
     for (const destination of SETTINGS_DESTINATIONS) {
-      expect(destination.items.length).toBeGreaterThan(0);
-      for (const item of destination.items) {
-        expect(findSettingsDestinations(item).map((entry) => entry.id))
+      expect(destination.itemKeys.length).toBeGreaterThan(0);
+      for (const key of destination.itemKeys) {
+        expect(findSettingsDestinations(t(key)).map((entry) => entry.id))
           .toContain(destination.id);
       }
     }
@@ -136,8 +137,9 @@ describe("settings destinations", () => {
     };
     walk(root);
     const corpus = files.map((file) => readFileSync(file, "utf8")).join("\n");
+    // 只有 extraTerms 还是字面量；itemKeys 已经是消息键，不会再过期。
     const stale = SETTINGS_DESTINATIONS
-      .flatMap((destination) => destination.items)
+      .flatMap((destination) => destination.extraTerms ?? [])
       .filter((item) => !corpus.includes(item));
     expect(stale).toEqual([]);
   });

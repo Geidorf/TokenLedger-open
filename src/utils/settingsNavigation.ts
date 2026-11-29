@@ -24,9 +24,14 @@ export interface SettingsDestination {
   /**
    * 分区里那些设置项自己印着的字。搜索原来只看 label/description/keywords，
    * 于是「停留」搜不到「停留多久才弹出」——用户按控件上的字去搜是最自然的做法，
-   * 却什么都搜不出来（T10.128 P1）。新增设置项时请把它的 label 加进来。
+   * 却什么都搜不出来（T10.128 P1）。
+   *
+   * 这些设置项自己已经有消息键，所以这里存**键**而不是中文副本：界面改名时搜索自动跟上，
+   * 不会出现「界面换了词、搜索找不到」（backlog 1c 的正解）。
    */
-  items: string[];
+  itemKeys: MessageKey[];
+  /** 少数没有独立消息键的检索词（如「扫描间隔」这类说法），仍然写字面量。 */
+  extraTerms?: string[];
   icon: SettingsDestinationIcon;
 }
 
@@ -34,10 +39,10 @@ export interface SettingsDestination {
 export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   {
     id: "settings-scan",
-    items: [
-    "扫描本地日志", "扫描间隔", "开机自动启动", "启动时最小化到托盘",
-    "在菜单栏 / 托盘上显示数字", "今天的预估费用",
+    itemKeys: [
+      "shell.scan.aria", "scanStartup.autostart.label", "scanStartup.startMinimized.label", "scanStartup.trayNumber.label",
     ],
+    extraTerms: ["扫描间隔", "今天的预估费用"],
     labelKey: 'settingsNav.scan.label',
     descriptionKey: 'settingsNav.scan.description',
     keywords: ["常用", "日志", "托盘", "菜单栏", "开机"],
@@ -45,9 +50,9 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   },
   {
     id: "settings-widget",
-    items: [
-    "指向托盘图标时弹出", "停留多久才弹出", "启动时直接钉住托盘挂件", "在桌面上常驻小组件", "板式", "主题", "默认范围",
-    "额度来源",
+    itemKeys: [
+      "widgetSection.popover.showOnHover.label", "widgetSection.popoverDelay.label", "widgetSection.popover.pinOnLaunch.label", "widgetSection.desktop.enabled.label",
+      "widgetSection.layout.label", "widgetSection.theme.label", "widgetSection.defaultRange.label", "widgetSection.quotaSource.label",
     ],
     labelKey: 'settingsNav.widget.label',
     descriptionKey: 'settingsNav.widget.description',
@@ -56,10 +61,11 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   },
   {
     id: "settings-wallpaper",
-    items: [
-    "启用桌面壁纸", "桌面壁纸刷新间隔", "自动更新锁屏壁纸", "锁屏壁纸刷新", "壁纸效果预览", "壁纸用量来源",
-    "壁纸统计设备范围",
+    itemKeys: [
+      "wall.desktop.enable", "wall.lock.enable", "wall.lock.interval", "wall.source",
+      "wall.devices",
     ],
+    extraTerms: ["桌面壁纸刷新间隔", "壁纸效果预览"],
     labelKey: 'settingsNav.wallpaper.label',
     descriptionKey: 'settingsNav.wallpaper.description',
     keywords: ["常用", "动态背景", "锁屏", "预览"],
@@ -67,10 +73,11 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   },
   {
     id: "settings-cloud",
-    items: [
-    "Supabase URL", "Publishable Key", "邮箱", "密码", "登录状态", "修改连接配置",
-    "跨设备同步状态",
+    itemKeys: [
+      "cloud.email", "cloud.password", "cloud.signInStatus", "cloud.config.edit",
+      "qs.sync.status",
     ],
+    extraTerms: ["Supabase URL", "Publishable Key"],
     labelKey: 'settingsNav.cloud.label',
     descriptionKey: 'settingsNav.cloud.description',
     keywords: ["账户", "同步", "supabase"],
@@ -78,11 +85,11 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   },
   {
     id: "settings-quota",
-    items: [
-    "允许读取 Claude Code 额度快照", "授权读取 Claude 订阅额度",
-    "statusLine 配置", "内置 /usage 探针",     "公司额度来源名称",
-    "公司额度查询接口地址", "公司额度 API key", "同步脱敏额度快照到我的设备", "云端额度快照管理",
+    itemKeys: [
+      "qs.claude.configAria", "qs.claude.probe", "qs.custom.nameAria", "qs.custom.urlAria",
+      "qs.custom.keyAria", "qs.sync.toggle", "qs.snapshots.title",
     ],
+    extraTerms: ["允许读取 Claude Code 额度快照", "授权读取 Claude 订阅额度"],
     labelKey: 'settingsNav.quota.label',
     descriptionKey: 'settingsNav.quota.description',
     keywords: ["账户", "codex", "claude", "antigravity"],
@@ -90,9 +97,10 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   },
   {
     id: "settings-budget",
-    items: [
-    "接近或超出预算时提醒", "新增预算", "预算周期", "预算范围", "预算上限", "接近提醒比例",
-    "推送提醒到 Webhook", "添加 Webhook", "测试发送",
+    itemKeys: [
+      "budget.notify.label", "budget.form.addTitle", "budget.form.periodAria", "budget.form.scopeAria",
+      "budget.form.limitAria", "budget.form.warnAria", "webhook.enabled.label", "webhook.form.addTitle",
+      "webhook.action.test",
     ],
     labelKey: 'settingsNav.budget.label',
     descriptionKey: 'settingsNav.budget.description',
@@ -101,7 +109,9 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   },
   {
     id: "settings-model-access",
-    items: ["模型接入"],
+    itemKeys: [
+      "settingsNav.modelAccess.label",
+    ],
     labelKey: 'settingsNav.modelAccess.label',
     descriptionKey: 'settingsNav.modelAccess.description',
     keywords: ["网关", "供应商", "路由", "Agent", "CC Switch"],
@@ -109,8 +119,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   },
   {
     id: "settings-pricing",
-    items: [
-    "模型价格 JSON", "价格表显示方式", "模型价格",
+    itemKeys: [
+      "pricing.json.aria", "pricing.mode.aria", "settingsNav.pricing.label",
     ],
     labelKey: 'settingsNav.pricing.label',
     descriptionKey: 'settingsNav.pricing.description',
@@ -119,9 +129,9 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   },
   {
     id: "settings-data",
-    items: [
-    "清理截止日期", "可回收空间", "数据库体积", "总记录", "时间跨度",
-    "按项目统计本机用量", "隐藏项目名",
+    itemKeys: [
+      "dataHelp.cleanup.dateAria", "dataHelp.db.reclaimable", "dataHelp.db.size", "dataHelp.db.total",
+      "dataHelp.db.span", "project.toggle", "project.hide",
     ],
     labelKey: 'settingsNav.data.label',
     descriptionKey: 'settingsNav.data.description',
@@ -153,7 +163,8 @@ export function findSettingsDestinations(query: string): SettingsDestination[] {
       t(destination.labelKey),
       t(destination.descriptionKey),
       ...destination.keywords,
-      ...destination.items,
+      ...destination.itemKeys.map((key) => t(key)),
+      ...(destination.extraTerms ?? []),
     ]
       .join(" ")
       .toLocaleLowerCase()
