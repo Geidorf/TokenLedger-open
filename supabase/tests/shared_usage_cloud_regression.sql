@@ -71,7 +71,11 @@ begin
 
   perform set_config('request.jwt.claim.sub', '10a00000-0000-4000-8000-000000000002', true);
   if exists (select 1 from public.token_logs) then raise exception 'Cross-account read'; end if;
-  if public.sync_shared_usage_v1('ab', other_relay, rows, false) <> 2
+  -- 账号 B 的 'ab' 是独立来源：设备表按 (user_id, source_id) 建键，A 的选择不该影响它。
+  -- 这里必须按「全新来源插入 rows 的全部 3 行」来断言；写成 2 是因为这行是从账号 A 的
+  -- 场景（那里 day17 的两行已被同日的直接写入占位、只插入 2 行）里抄过来的，
+  -- 于是这条账号隔离校验其实一直在比对错误的数字。
+  if public.sync_shared_usage_v1('ab', other_relay, rows, false) <> 3
      then raise exception 'Relay choice leaked across accounts'; end if;
 end $$;
 
