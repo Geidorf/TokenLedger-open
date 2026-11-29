@@ -14,7 +14,6 @@
   "src/components/settings/DataHelpSection.tsx": 76,
   "src/components/settings/MagpieImportCard.tsx": 25,
   "src/components/settings/PricingSection.tsx": 48,
-  "src/components/settings/ScanStartupSection.tsx": 36,
   "src/components/settings/WallpaperPreview.tsx": 8,
   "src/components/settings/WidgetSection.tsx": 32,
   "src/components/usage/UsagePage.tsx": 9,

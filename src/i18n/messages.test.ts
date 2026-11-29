@@ -132,7 +132,11 @@ describe('界面文案表', () => {
       .filter(([path]) => path !== '/src/i18n/zh.ts' && path !== '/src/i18n/en.ts')
       .map(([, text]) => text)
       .join('\n');
-    const unused = Object.keys(zh).filter((key) => !corpus.includes(`'${key}'`));
+    // 不限定引号风格：有的组件文件统一用双引号（如 settings 下的几节），
+    // 判据只该关心「这条键有没有被代码用到」。
+    const unused = Object.keys(zh).filter(
+      (key) => !corpus.includes(`'${key}'`) && !corpus.includes(`"${key}"`),
+    );
     expect(unused).toEqual([]);
   });
 

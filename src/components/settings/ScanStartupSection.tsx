@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../../i18n";
 import { Coins, FolderSearch, Gauge, Power, Rocket, Timer } from "lucide-react";
 import type { AppSettings, BusyState } from "../../types";
 import { TRAY_TEXT_METRICS, parseTrayTextMetric } from "../../utils/widgetConfig";
@@ -29,9 +30,9 @@ export function scanFrequencyHint(seconds: number): string {
   const minutes = seconds / 60;
   const frequency =
     minutes >= 60
-      ? `约每 ${(minutes / 60).toFixed(minutes % 60 ? 1 : 0)} 小时`
-      : `约每 ${Math.max(1, Math.round(minutes))} 分钟`;
-  return `${frequency}扫描一次；最短 1 分钟。`;
+      ? t('scanStartup.frequency.hours', { hours: (minutes / 60).toFixed(minutes % 60 ? 1 : 0) })
+      : t('scanStartup.frequency.minutes', { minutes: Math.max(1, Math.round(minutes)) });
+  return t('scanStartup.frequency.hint', { frequency });
 }
 
 /** 每行一个目录；去掉首尾空白、空行与重复项。 */
@@ -94,7 +95,7 @@ function useAutostartStatus(busy: boolean) {
       if (!status) {
         setState({
           phase: "error",
-          message: "系统返回了无法识别的登录自启状态。",
+          message: t("scanStartup.autostart.unknownStatus"),
         });
         return;
       }
@@ -107,14 +108,14 @@ function useAutostartStatus(busy: boolean) {
       } else {
         setState({
           phase: "error",
-          message: "系统没有返回登录自启的启用状态。",
+          message: t("scanStartup.autostart.missingState"),
         });
       }
     } catch (error) {
       if (requestId === requestIdRef.current) {
         setState({
           phase: "error",
-          message: `读取系统登录自启状态失败：${String(error)}`,
+          message: t("scanStartup.autostart.readFailed", { error: String(error) }),
         });
       }
     }
@@ -183,8 +184,8 @@ function CodexExtraDirsRow(props: ScanStartupSectionProps) {
   };
   return (
     <SettingsRow
-      label="额外的 Codex 日志目录"
-      hint="已自动扫描默认目录与 Cindy 的 Codex 目录。其他把 Codex 装在别处的应用，在这里每行填一个 Codex 主目录或 sessions 目录，可写 ~ 或 %APPDATA%。"
+      label={t("scanStartup.codexDirs.label")}
+      hint={t("scanStartup.codexDirs.hint")}
       icon={FolderSearch}
       wideControl
     >
@@ -194,7 +195,7 @@ function CodexExtraDirsRow(props: ScanStartupSectionProps) {
         spellCheck={false}
         value={draft}
         placeholder={"%APPDATA%\\Example\\codex-home\n~/example/codex-home"}
-        aria-label="额外的 Codex 日志目录"
+        aria-label={t("scanStartup.codexDirs.label")}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         disabled={props.busy.settings}
@@ -211,23 +212,23 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
   let autostartControl: React.ReactNode;
   if (autostart.state.phase === "loading") {
     autostartControl = (
-      <SettingsRow label="开机自动启动" icon={Power} busy>
+      <SettingsRow label={t("scanStartup.autostart.label")} icon={Power} busy>
         <span className="settings-value" role="status" aria-live="polite">
-          正在读取系统状态…
+          {t("scanStartup.autostart.reading")}
         </span>
       </SettingsRow>
     );
   } else if (autostart.state.phase === "unsupported") {
     autostartControl = (
-      <SettingsRow label="开机自动启动" icon={Power}>
-        <span className="settings-value">应用内暂不支持</span>
+      <SettingsRow label={t("scanStartup.autostart.label")} icon={Power}>
+        <span className="settings-value">{t("scanStartup.autostart.unsupported")}</span>
       </SettingsRow>
     );
   } else if (autostart.state.phase === "error") {
     autostartControl = (
       <SettingsRow
-        label="开机自动启动"
-        hint="无法确认系统登录自启状态；重新启用会以当前程序位置登记启动项。"
+        label={t("scanStartup.autostart.label")}
+        hint={t("scanStartup.autostart.unknownHint")}
         icon={Power}
         wideControl
       >
@@ -238,11 +239,11 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
           <button
             className="secondary-inline"
             type="button"
-            aria-label="重试读取系统登录自启状态"
+            aria-label={t("scanStartup.autostart.retryAria")}
             disabled={busy.settings || autostart.busy}
             onClick={() => void autostart.reload()}
           >
-            重试
+            {t("scanStartup.autostart.retry")}
           </button>
           <button
             className="secondary-inline"
@@ -254,7 +255,7 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
               )
             }
           >
-            按当前位置重新启用
+            {t("scanStartup.autostart.reEnable")}
           </button>
         </div>
       </SettingsRow>
@@ -262,8 +263,8 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
   } else {
     autostartControl = (
       <SettingsToggleRow
-        label="开机自动启动"
-        hint="登录桌面后自动打开 TokenLedger；想让它只留在托盘，再打开下面的「启动时最小化到托盘」。"
+        label={t("scanStartup.autostart.label")}
+        hint={t("scanStartup.autostart.hint")}
         icon={Power}
         checked={autostart.state.enabled}
         disabled={busy.settings || autostart.busy}
@@ -278,11 +279,11 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
   }
 
   return (
-    <SettingsSection id="scan" title="扫描与启动">
-      <SettingsCard title="扫描">
+    <SettingsSection id="scan" title={t("scanStartup.section.title")}>
+      <SettingsCard title={t("scanStartup.scanCard.title")}>
         <SettingsGroup>
           <SettingsRow
-            label="扫描本地日志（间隔：秒）"
+            label={t("scanStartup.scan.label")}
             hint={scanFrequencyHint(appSettings.scan_interval_secs)}
             icon={Timer}
           >
@@ -291,7 +292,7 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
               type="number"
               min={60}
               value={appSettings.scan_interval_secs}
-              aria-label="扫描间隔（秒）"
+              aria-label={t("scanStartup.scan.intervalAria")}
               onChange={(event) =>
                 props.onSettingChangeDebounced(
                   "scan_interval_secs",
@@ -305,12 +306,12 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
           <CodexExtraDirsRow {...props} />
         </SettingsGroup>
       </SettingsCard>
-      <SettingsCard title="启动">
+      <SettingsCard title={t("scanStartup.startCard.title")}>
         <SettingsGroup>
           {autostartControl}
           <SettingsToggleRow
-            label="启动时最小化到托盘"
-            hint="开启后启动时不显示主窗口，可从菜单栏或托盘打开它。"
+            label={t("scanStartup.startMinimized.label")}
+            hint={t("scanStartup.startMinimized.hint")}
             icon={Rocket}
             checked={appSettings.start_minimized}
             disabled={busy.settings}
@@ -323,11 +324,11 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
       </SettingsCard>
       {/* 两块挂件的开关已迁到独立的「桌面挂件」分区（T10.123）；这里只剩
           菜单栏文字，它是托盘图标本身的呈现，不是挂件窗口。 */}
-      <SettingsCard title="菜单栏与托盘">
+      <SettingsCard title={t("scanStartup.trayCard.title")}>
         <SettingsGroup>
           <SettingsToggleRow
-            label="在菜单栏 / 托盘上显示数字"
-            hint="macOS 写在菜单栏图标旁；Windows 把托盘图标换成带数字的徽章。悬停提示始终显示今日费用与最紧额度。"
+            label={t("scanStartup.trayNumber.label")}
+            hint={t("scanStartup.trayNumber.hint")}
             icon={Coins}
             checked={appSettings.tray_text_enabled}
             disabled={busy.settings}
@@ -337,17 +338,17 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
             }
           />
           <SettingsRow
-            label="显示哪个数字"
+            label={t("scanStartup.trayMetric.label")}
             hint={
               metric === "quota"
-                ? "所有额度来源里可用比例最低的那条窗口，与额度看板同一口径；读不到额度时显示「—」。"
-                : "今天的预估费用，与看板同一个数。"
+                ? t("scanStartup.trayMetric.quotaHint")
+                : t("scanStartup.trayMetric.costHint")
             }
             icon={Gauge}
           >
             <select
               className="settings-select"
-              aria-label="菜单栏与托盘显示哪个数字"
+              aria-label={t("scanStartup.trayMetric.aria")}
               value={metric}
               disabled={busy.settings || !appSettings.tray_text_enabled}
               onChange={(event) =>

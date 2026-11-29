@@ -3395,7 +3395,9 @@ test('settings form fields expose explicit accessible names', () => {
     const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const key = zhMessages.match(new RegExp(`'([\\w.]+)': '${escaped}',`))?.[1];
     const literal = new RegExp(`aria-label="${escaped}"`).test(source);
-    const viaKey = key !== undefined && source.includes(`aria-label={t('${key}')}`);
+    // 不限定引号风格：settings 下有几个文件统一用双引号。
+    const viaKey = key !== undefined
+      && (source.includes(`aria-label={t('${key}')}`) || source.includes(`aria-label={t("${key}")}`));
     assert.ok(literal || viaKey, `missing accessible name: ${label}`);
   }
 });
@@ -4061,7 +4063,8 @@ test('background scan defaults to fifteen minutes and prevents sub-minute pollin
   assert.equal(DEFAULT_SETTINGS.scan_interval_secs, 900);
   assert.equal(DEFAULT_SETTINGS.scan_policy_version, 1);
   assert.match(source, /scanFrequencyHint\(appSettings.scan_interval_secs\)/);
-  assert.match(source, /可从菜单栏或托盘打开它/);
+  // 文案归 i18n：断言用的是哪条键（ADR-ARCH-115）。
+  assert.match(source, /scanStartup\.startMinimized\.hint/);
   assert.match(source, /min=\{60\}/);
 });
 
