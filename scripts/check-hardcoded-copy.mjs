@@ -23,14 +23,16 @@ const CJK = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
  *
  * - `src/i18n/`：文案表本身；
  * - `*.test.ts(x)`：测试夹具；
- * - `src/devMockTauri.ts`：开发 mock 的样例数据；
+ * - `src/devMock*.ts`、`src/features/gateway/devMock.ts`：开发 mock 的样例数据
+ *   （它们模拟的是后端返回，不是界面文案；真要说语言，也由被模拟的那一侧决定）；
  * - `src/prototypes/`：设计验证页，其去留本身是待拍板项（backlog「设计验证页是否保留」），
  *   在它定下来之前不该被文案门禁绑住。
  */
 const SKIP = [
   /^src\/i18n\//u,
   /\.test\.tsx?$/u,
-  /^src\/devMockTauri\.ts$/u,
+  /^src\/devMock[^/]*\.ts$/u,
+  /^src\/features\/[^/]+\/devMock\.ts$/u,
   /^src\/prototypes\//u,
 ];
 

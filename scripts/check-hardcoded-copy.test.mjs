@@ -44,7 +44,7 @@ test('基线只拦新增：等于基线放行，超过报出，减少记为可�
   );
 });
 
-test('目录扫描跳过文案表、测试、开发 mock 与设计验证页', () => {
+test('目录扫描跳过文案表、测试、开发 mock（含子目录里的）与设计验证页', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'copy-'));
   try {
     fs.mkdirSync(path.join(root, 'src', 'i18n'), { recursive: true });
