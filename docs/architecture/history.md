@@ -114,3 +114,6 @@
 | `local_backup/mod.rs` 1,701 行混着备份包格式与预览/应用 | 切出 `bundle.rs`(355)，跨版本兼容的三条约束集中一屏 | ADR-ARCH-101 |
 | `gateway/agent_config.rs` 1,767 行混着四种配置格式的读写与受管键策略 | 切出 `agent_config/format.rs`(317)；补记「`#[path]` 复用的父文件子模块必须显式带 `#[path]`」 | ADR-ARCH-102 |
 | `routing_publish.rs` 1,488 行混着快照构建与发布循环 | 切出 `routing_publish/snapshot.rs`(391)；把二十余次切分的踩坑收成「切前/切后检查清单」 | ADR-ARCH-103 |
+| `ci.yml` 的裸多行 `run:` 让 8 条门禁变成参数、从未执行 | 拆成 8 个独立步骤 + 新判据 `check-workflow-runs.mjs`（7 条测试） | ADR-ARCH-104 |
+| `useHealthReport` 的 ref 守卫在 StrictMode 下不复位，开发模式永远无数据 | 挂载时复位 + `StrictMode` 包裹的回归用例（已做敏感性验证） | ADR-ARCH-105 |
+| 公开文档残留工位分支名与私有产物路径 | 换成中性描述并指向内部材料文档；人工复核项（模式扫描误报过高） | ADR-ARCH-104 关联 |

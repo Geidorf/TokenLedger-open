@@ -2940,3 +2940,57 @@ between(backend, 'fn view_for(', 'fn list_views(')   // ← 撞上 balance/mod.r
 
 这七条没有一条需要「聪明」，全都只需要**记得**。二十余次切分里，真正花时间的不是切分本身，
 而是「忘了其中一条 → 编译红 → 定位 → 修」。清单把这类返工从每次 2–3 轮压到 0–1 轮。
+
+---
+
+## ADR-ARCH-104 合法的 YAML 也能让门禁静默失效：`run:` 只允许单行或块标量
+
+`ci.yml` 里一个步骤写成了：
+
+```yaml
+- name: Verify release readiness rule
+  run: npm run test:release-readiness
+    npm run typecheck
+    npm run lint
+    ...
+```
+
+YAML 把后面 8 行折叠成**同一个普通标量**，于是 `run` 的值是
+`npm run test:release-readiness npm run typecheck npm run lint ...`——那 8 条门禁变成前一条的
+**参数**，再也没有作为命令执行过。YAML 合法、步骤名正常渲染、CI 日志全绿。
+
+**这类错误为什么最危险**：它不会报错，只会让「门禁通过」这句话开始说谎。发现它的途径只有
+「有人真的去读 ci.yml」或「有人统计过 CI 实际执行了哪些命令」。
+
+**决定**：
+1. `run:` 的值**只能**是单行或 `|`/`>` 块标量；想写多条命令就用块标量，想分步就拆 step（拆 step
+   才能让 CI 页面逐条显示结果）。
+2. 立为判据 `check-workflow-runs.mjs`（7 条测试），接入 `npm run check`。它在本仓库只命中那一处，
+   其余 11 个工作流零误报——**误报率是判据能否长期存活的唯一标准**（与 ADR-ARCH-009 一致）。
+
+**一般化**：凡是「配置文件里的一种合法写法会让程序静默少做事」的地方，都值得一条判据。
+这类 bug 的特征是**没有异常、没有日志、结论为真但事实为假**。
+
+---
+
+## ADR-ARCH-105 StrictMode 是 effect 的「双重挂载」测试，ref 守卫必须自复位
+
+把「卸载后不再 setState」的守卫从 effect 内的 `let alive = true` 改成组件级 `useRef` 时，很容易
+只写清理：
+
+```ts
+const alive = useRef(true);
+useEffect(() => () => { alive.current = false; }, []);
+```
+
+StrictMode 下 effect 会「挂载 → 清理 → 再挂载」。清理置 `false` 后**没有地方复位**，第二次挂载
+之后所有异步回写都被丢掉——表现是开发模式下永远没有数据，生产构建恰好正常（生产不双挂载）。
+
+**规则**：
+1. 用 ref 做卸载守卫时，**复位必须写在挂载分支里**，与清理成对；
+2. 这类守卫的测试要**用 `StrictMode` 包裹** `renderHook`，否则测不到；
+3. 更一般地：`useEffect` 里的局部 `let alive = true` 是天然正确的（每次执行都是新变量）；
+   改成 ref 就丢掉了这个性质，改的时候必须显式补回来。
+
+**敏感性验证**（本次照做）：把代码改回旧写法，新用例转红；恢复后全绿。没有这一步，
+「加了一条测试」只是增加了行数。
