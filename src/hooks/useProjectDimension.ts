@@ -8,6 +8,7 @@ import {
   type ProjectDimensionStatus,
 } from '../utils/projectDimension';
 import { reportError } from '../utils/reportError';
+import { t } from '../i18n';
 
 /**
  * 本机项目索引的开关与进度。不走 `save_settings`：开启、关闭与清除在数据库事务里完成
@@ -22,7 +23,7 @@ export function useProjectDimension(active = true) {
   const apply = useCallback((raw: unknown) => {
     const next = parseProjectDimensionStatus(raw);
     if (!next) {
-      setError('项目索引状态无法识别，开关保持关闭。');
+      setError(t('projectDim.statusUnknown'));
       return null;
     }
     setStatus(next);

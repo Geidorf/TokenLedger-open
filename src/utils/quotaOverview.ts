@@ -4,6 +4,7 @@ import {
   validateQuotaWindowTimeline,
   validateQuotaWindowValues,
 } from './contracts/quota';
+import { t } from '../i18n';
 
 /**
  * 额度可用等级：只用于着色与摘要排序，不改变任何数值。阈值与壁纸/Android 的
@@ -25,7 +26,7 @@ export function providerDisplayName(
   provider: Pick<QuotaProviderEnvelope, 'providerId' | 'displayName'> & Partial<Pick<QuotaProviderEnvelope, 'scope'>>,
 ): string {
   return PROVIDER_DISPLAY_LABELS[provider.providerId]
-    || (provider.scope === 'manual-budget' ? '手动预算' : provider.displayName);
+    || (provider.scope === 'manual-budget' ? t('quota.manualBudget') : provider.displayName);
 }
 
 export function quotaLevel(remainingPercent: number): QuotaLevel {

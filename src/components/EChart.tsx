@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { EChartsCoreOption, EChartsType } from 'echarts/core';
+import { t } from '../i18n';
 
 interface EChartProps {
   option: unknown;
@@ -12,7 +13,7 @@ interface EChartProps {
 // Thin ECharts wrapper. Sets the option on mount/update and resizes
 // on window resize. The caller (App.tsx) memoizes the `option` so we
 // only re-set when the data changes.
-export function EChart({ option, className = 'h-full w-full', onEvents, ariaLabel = '数据图表', runtime = 'dashboard' }: EChartProps) {
+export function EChart({ option, className = 'h-full w-full', onEvents, ariaLabel = t('ui.chartAria'), runtime = 'dashboard' }: EChartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
   const boundEvents = useRef<Record<string, (params: any) => void> | null>(null);

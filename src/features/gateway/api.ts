@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppSettings } from '../../types';
 import type { AgentApplyResult, AgentInspection, AgentPreview, AgentRestoreResult, CodexInspection, CoolingMember, GatewayStatus, HealthReport, LedgerRecord, ProbeSettings, ProviderRecord, ProviderView, RequestLogPage, RequestLogQuery, RouteDecision, RoutingGroup } from './types';
+import { t } from '../../i18n';
 
 export const gatewayStatus = () => invoke<GatewayStatus>('gateway_status');
 
@@ -80,7 +81,7 @@ export const agentRestore = (agent: string, force = false) => invoke<AgentRestor
 export function errorText(error: unknown): string {
   if (typeof error === 'string') return error;
   if (error instanceof Error) return error.message;
-  return '操作失败，请重试。';
+  return t('ui.actionFailedRetry');
 }
 
 export const legacyInspect = () => invoke<import('./types').LegacyInspection>('gateway_legacy_inspect');
