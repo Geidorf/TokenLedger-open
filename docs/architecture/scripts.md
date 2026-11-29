@@ -21,6 +21,7 @@
 | 判据 | 配套测试 | 状态 |
 |---|---|---|
 | `check-architecture.mjs` | `check-architecture.test.mjs` | 21 条 |
+| `check-workflow-runs.mjs` | `check-workflow-runs.test.mjs` | 7 条 |
 | `check-commit-message.mjs` | `check-commit-message.test.mjs` | 8 条 |
 | `check-version.mjs` | `check-version.test.mjs` | 7 条 |
 | `check-widget-preview-assets.mjs` | `check-widget-preview-assets.test.mjs` | 9 条 |
@@ -57,6 +58,8 @@
 | `bundle-budget.mjs` | 包体预算的判据库（分组上限、余量计算）；CLI 包装是 check-bundle-budget.mjs | CI 工作流、被 check-bundle-budget.mjs、tests/frontend-contracts.test.mjs 引用 |
 | `check-android-kotlin.mjs` | 本机 Gradle 跑不了任何真实 task（Windows 上的 AF_UNIX/NIO 全局故障，见 | `npm run android:check:offline` |
 | `check-architecture.mjs` | 架构判据（8 条）：分层方向、原型/mock 泄漏、依赖环、未锚定切片、环境变量与持久化文件清单漂移 | `npm run check:architecture`、被 check-architecture.test.mjs 引用 |
+| `check-workflow-runs.mjs` | 工作流写法判据：`run:` 不得是裸多行值（YAML 会把它折叠成一条命令，让后续门禁变成参数） | `npm run check:workflows` |
+| `check-workflow-runs.test.mjs` | 上面那条判据的测试 | `npm run test:workflows` |
 | `check-architecture.test.mjs` | `check-architecture.mjs` 的判据测试 | `npm run test:architecture` |
 | `check-bundle-budget.mjs` | 图表与聚合 chunk 的体积预算（余量低于 5% 时告警） | CI 工作流 |
 | `check-commit-message.mjs` | 单条提交信息的中文主题检查（run-checks 前的自检） | `npm run check:commits`、CI 工作流、被 tests/frontend-contracts.test.mjs 引用 |
@@ -152,6 +155,8 @@
 - `check-version.test.mjs`
 - `check-widget-preview-assets.mjs`
 - `check-widget-preview-assets.test.mjs`
+- `check-workflow-runs.mjs`
+- `check-workflow-runs.test.mjs`
 - `codex-config-rpc-smoke.mjs`
 - `extract-apk-dex.mjs`
 - `find-private-android-release-run.mjs`

@@ -118,14 +118,33 @@ jobs:
       # 发布前置判据是阻断性的：tag/干净 checkout/密钥/三平台签名材料，规则本身也要有测试。
       - name: Verify release readiness rule
         run: npm run test:release-readiness
-          npm run typecheck
-          npm run lint
-          npm run test:frontend
-          npm run test:unit
-          npm run test:release-manifest
-          npm run test:release-security
-          npm run build:web
-          node scripts/check-bundle-budget.mjs
+
+      # 以下 8 条曾因 YAML 折叠而**从未执行**：它们被写成了 `run:` 的续行，
+      # 于是全被当成参数传给了上一条 npm 脚本，步骤名与「全绿」结论一起说谎。
+      # 拆成独立步骤后 CI 页面能逐条看到结果；写法本身由 `npm run check:workflows` 守住。
+      - name: Verify release manifest rule
+        run: npm run test:release-manifest
+
+      - name: Verify release security rules
+        run: npm run test:release-security
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Frontend contracts
+        run: npm run test:frontend
+
+      - name: Frontend unit tests
+        run: npm run test:unit
+
+      - name: Frontend production build
+        run: npm run build:web
+
+      - name: Chart bundle budget
+        run: node scripts/check-bundle-budget.mjs
 
       # 今日/本周/本月按本地零点切分是本项目的高频事故区（跨时区丢数、月末截断）。
       # 在两个远离 UTC、且带非整点偏移的时区下重跑单测与契约，避免只在 UTC runner

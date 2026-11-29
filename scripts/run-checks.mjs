@@ -142,6 +142,10 @@ const checks = [
   ['tracked path length tests', npm, ['run', 'test:paths']],
   // 架构分层：反向依赖与依赖环不会让任何测试变红，只会让下一批改动越来越难；判据见脚本头。
   ['architecture layering', npm, ['run', 'check:architecture']],
+  // CI 的 `run:` 写成裸多行值时，YAML 会把后续命令折叠进同一条命令——
+  // ci.yml 里曾因此让 8 条门禁从未执行（见 check-workflow-runs.mjs 头）。
+  ['workflow run syntax', npm, ['run', 'check:workflows']],
+  ['workflow run syntax tests', npm, ['run', 'test:workflows']],
   ['architecture layering tests', npm, ['run', 'test:architecture']],
   ['commit subject rule tests', npm, ['run', 'test:commit-message']],
   ['version consistency tests', npm, ['run', 'test:version']],
