@@ -5439,17 +5439,23 @@ test('share modal uses only defined dual-theme surface tokens', () => {
     assert.match(darkTokens, new RegExp(`${token}:`));
     assert.match(lightTokens, new RegExp(`${token}:`));
   }
-  assert.match(source, /<footer className="share-modal-footer">[\s\S]*复制图片[\s\S]*保存高清图片/);
+  // 文案归 i18n（ADR-ARCH-115/116）：断言用的是哪条键，而不是键里的中文。
+  assert.match(source, /<footer className="share-modal-footer">[\s\S]*shareCard\.action\.copy[\s\S]*shareCard\.action\.save/);
   // T10.163 复核修复 P2-3：披露摘要文案改为覆盖三个导出动作（图片与 HTML
   // 简报），「导出 HTML 简报」按钮也关联上同一条摘要，不再只在 title 里
   // 提金额——读屏、键盘和触屏用户都要能看到这句披露，不只是鼠标悬停可见。
-  assert.match(source, /id="share-privacy-export-summary"[\s\S]*分享与导出前：费用已隐藏/);
+  assert.match(source, /id="share-privacy-export-summary"[\s\S]*shareCard\.footer\.hidden/);
   // T10.154 D54、D56：开关叫「隐藏费用」；关闭时按布局写这张图实际画了哪些费用，不再笼统写「会包含金额」。
-  assert.match(source, /<strong>隐藏费用<\/strong>/);
-  assert.match(source, /shareCardCostFacts\(layout,[\s\S]*这张图包含：[\s\S]*这张图不含费用[\s\S]*HTML 简报包含预估费用/);
+  assert.match(source, /<strong>\{t\('shareCard\.privacy\.hideCosts'\)\}<\/strong>/);
+  // 披露摘要要覆盖三个导出动作（图片与 HTML 简报），三条键缺一不可；
+  // 顺序在实现里是 html → included/excluded 嵌套，所以不按顺序断言。
+  const costFacts = source.slice(source.indexOf('shareCardCostFacts(layout,'));
+  for (const key of ['shareCard.costFacts.html', 'shareCard.costFacts.included', 'shareCard.costFacts.excluded']) {
+    assert.ok(costFacts.includes(key), `披露摘要缺少 ${key}`);
+  }
   assert.doesNotMatch(source, /隐藏金额|会包含金额|金额已隐藏/);
   assert.equal((source.match(/aria-describedby="share-privacy-export-summary"/g) || []).length, 3);
-  assert.match(source, /<button ref=\{closeButtonRef\}[^>]*type="button"[^>]*aria-label="关闭弹窗"/);
+  assert.match(source, /<button ref=\{closeButtonRef\}[^>]*type="button"[^>]*aria-label=\{t\('shareCard\.close'\)\}/);
   assert.match(source, /role="dialog"[\s\S]*aria-busy=\{exporting \|\| undefined\}/);
   assert.match(source, /role="radio"[\s\S]*disabled=\{exporting\}/);
   assert.match(source, /role="switch"[\s\S]*disabled=\{exporting\}/);

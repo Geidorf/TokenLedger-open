@@ -7,6 +7,7 @@ import type { ShareLayoutKey } from '../utils/shareSummary';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
 import { buildShareSummary, COSTS_HIDDEN_NOTE, SHARE_DATA_UNAVAILABLE } from '../utils/shareSummary';
 import { downloadVisualDigest } from '../utils/reportExport';
+import { t } from '../i18n';
 import {
   SHARE_LAYOUTS,
   copyShareCardToClipboard,
@@ -44,16 +45,16 @@ function buildSharePreviewAriaLabel({
   const costLabel = hideCosts
     ? COSTS_HIDDEN_NOTE
     : summary.totalCostUsd === null
-      ? '预估费用不可得'
-      : `预估费用 ${formatEstimatedUsd(summary.totalCostUsd)}`;
+      ? t('shareCard.costUnavailable')
+      : t('shareCard.costLine', { amount: formatEstimatedUsd(summary.totalCostUsd) });
   const boundaryNotes = summary.boundaryNotes.filter((note) => note !== COSTS_HIDDEN_NOTE);
   const parts = [
     `${layoutName}，${summary.title}`,
     `${summary.periodLabel}，${summary.sourceLabel}`,
-    `有效 Token ${formatTokens(summary.effectiveTokens)}，${formatNum(summary.totalRequests)} 条记录`,
+    t('shareCard.tokenLine', { tokens: formatTokens(summary.effectiveTokens), count: formatNum(summary.totalRequests) }),
     costLabel,
   ];
-  if (boundaryNotes.length > 0) parts.push(`提示：${boundaryNotes.join('、')}`);
+  if (boundaryNotes.length > 0) parts.push(t('shareCard.boundaryNote', { notes: boundaryNotes.join('、') }));
   return `${parts.join('。')}。`;
 }
 
@@ -72,7 +73,7 @@ export function ShareCardModal({
   const [copied, setCopied] = useState(false);
   const [exportAction, setExportAction] = useState<'copy' | 'download' | null>(null);
   const [previewState, setPreviewState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [previewError, setPreviewError] = useState('字体、品牌或艺术底图加载失败。');
+  const [previewError, setPreviewError] = useState(t('shareCard.assetsFailed'));
   const [previewRetry, setPreviewRetry] = useState(0);
   const exporting = exportAction !== null;
   const layoutKeys = Object.keys(SHARE_LAYOUTS) as ShareLayoutKey[];
@@ -162,8 +163,8 @@ export function ShareCardModal({
         if (!cancelled) {
           const dataUnavailable = error instanceof Error && error.message === SHARE_DATA_UNAVAILABLE;
           setPreviewState('error');
-          setPreviewError(dataUnavailable ? SHARE_DATA_UNAVAILABLE : '字体、品牌或艺术底图加载失败。');
-          onNotify?.('error', dataUnavailable ? SHARE_DATA_UNAVAILABLE : '海报资源加载失败，请重试');
+          setPreviewError(dataUnavailable ? SHARE_DATA_UNAVAILABLE : t('shareCard.assetsFailed'));
+          onNotify?.('error', dataUnavailable ? SHARE_DATA_UNAVAILABLE : t('shareCard.assetsLoadFailed'));
         }
       }
     };
@@ -177,7 +178,7 @@ export function ShareCardModal({
   let currentSummary: ReturnType<typeof buildShareSummary> | null = null;
   try { currentSummary = buildShareSummary({ stats, range, scope, hideCosts }); } catch { /* Invalid core values must not crash the dialog. */ }
   const posterCostFacts = hideCosts || !currentSummary ? [] : shareCardCostFacts(layout, currentSummary);
-  const exposedCostNote = `${posterCostFacts.length > 0 ? `这张图包含：${posterCostFacts.join('、')}` : '这张图不含费用'}；HTML 简报包含预估费用`;
+  const exposedCostNote = t('shareCard.costFacts.html', { base: posterCostFacts.length > 0 ? t('shareCard.costFacts.included', { items: posterCostFacts.join('、') }) : t('shareCard.costFacts.excluded') });
 
   const handleCopy = async () => {
     setExportAction('copy');
@@ -192,13 +193,13 @@ export function ShareCardModal({
       });
       if (success) {
         setCopied(true);
-        onNotify?.('success', '战报图片已复制到剪贴板，可直接粘贴发送');
+        onNotify?.('success', t('shareCard.copied'));
         setTimeout(() => setCopied(false), 2500);
       } else {
-        onNotify?.('warning', '复制到剪贴板失败，请使用保存图片');
+        onNotify?.('warning', t('shareCard.copyFailedSave'));
       }
     } catch {
-      onNotify?.('warning', '复制到剪贴板失败，请重试或保存图片');
+      onNotify?.('warning', t('shareCard.copyFailedRetry'));
     } finally {
       setExportAction(null);
     }
@@ -216,9 +217,9 @@ export function ShareCardModal({
         appVersion,
       });
       // <a download> 只能确认已发起，无法获知下载目录写入是否成功。
-      onNotify?.('success', '已发起高清周期总结 PNG 图片下载，请在下载文件夹确认');
+      onNotify?.('success', t('shareCard.downloadStarted'));
     } catch {
-      onNotify?.('error', '图片生成失败，已保留当前选择，请重试');
+      onNotify?.('error', t('shareCard.imageFailed'));
     } finally {
       setExportAction(null);
     }
@@ -238,7 +239,7 @@ export function ShareCardModal({
     });
     onNotify?.(
       exported ? 'success' : 'error',
-      exported ? '已发起 HTML 简报下载，请在下载文件夹确认' : 'HTML 简报导出失败，请重试',
+      exported ? t('shareCard.htmlStarted') : t('shareCard.htmlFailed'),
     );
   };
 
@@ -274,10 +275,10 @@ export function ShareCardModal({
     >
       <ShieldCheck className="h-4 w-4" aria-hidden="true" />
       <span>
-        <strong>隐藏费用</strong>
-        <small>预览、复制、保存与 HTML 简报导出始终使用同一设置</small>
+        <strong>{t('shareCard.privacy.hideCosts')}</strong>
+        <small>{t('shareCard.privacy.hint')}</small>
       </span>
-      <span className="share-privacy-state">{hideCosts ? '已开启' : '已关闭'}</span>
+      <span className="share-privacy-state">{hideCosts ? t('shareCard.privacy.on') : t('shareCard.privacy.off')}</span>
     </button>
   );
 
@@ -296,10 +297,10 @@ export function ShareCardModal({
               <TokenLedgerIcon className="h-4 w-4" />
             </div>
             <div>
-              <h2 id="share-modal-title" className="share-modal-title">周期总结海报</h2>
+              <h2 id="share-modal-title" className="share-modal-title">{t('shareCard.dialogTitle')}</h2>
             </div>
           </div>
-          <button ref={closeButtonRef} className="icon-command share-modal-close" type="button" onClick={onClose} aria-label="关闭弹窗">
+          <button ref={closeButtonRef} className="icon-command share-modal-close" type="button" onClick={onClose} aria-label={t('shareCard.close')}>
             <X className="h-4 w-4" />
           </button>
         </header>
@@ -312,12 +313,12 @@ export function ShareCardModal({
             </div>
             {previewState === 'loading' && (
               <div className="share-preview-state" role="status" aria-live="polite">
-                正在生成海报预览…
+                {t('shareCard.previewGenerating')}
               </div>
             )}
             {previewState === 'error' && (
               <div className="share-preview-state share-preview-error" role="alert">
-                <strong>海报预览暂不可用</strong>
+                <strong>{t('shareCard.previewUnavailable')}</strong>
                 <span>{previewError}</span>
                 <button
                   type="button"
@@ -325,7 +326,7 @@ export function ShareCardModal({
                   onClick={() => setPreviewRetry((value) => value + 1)}
                   disabled={exporting}
                 >
-                  重试生成预览
+                  {t('shareCard.previewRetry')}
                 </button>
               </div>
             )}
@@ -334,8 +335,8 @@ export function ShareCardModal({
           {/* Right Controls */}
           <div className="share-modal-controls">
             <div className="share-modal-section">
-              <span className="share-modal-label">海报布局</span>
-              <div className="share-layout-selector" role="radiogroup" aria-label="海报布局">
+              <span className="share-modal-label">{t('shareCard.layout')}</span>
+              <div className="share-layout-selector" role="radiogroup" aria-label={t('shareCard.layout')}>
                 {layoutKeys.map((key, index) => {
                   const item = SHARE_LAYOUTS[key];
                   const active = layout === key;
@@ -365,20 +366,20 @@ export function ShareCardModal({
             </div>
 
             <div className="share-modal-section share-privacy-section">
-              <span className="share-modal-label">隐私</span>
+              <span className="share-modal-label">{t('shareCard.privacy')}</span>
               {renderPrivacyToggle()}
             </div>
 
             <div className="share-modal-section share-modal-tip">
               <ImageIcon className="h-4 w-4 text-accent" />
-              <span>不含账号、设备或会话标识；复制失败时可保存图片。</span>
+              <span>{t('shareCard.privacyDetail')}</span>
             </div>
           </div>
         </div>
         <footer className="share-modal-footer">
           {exportAction && (
             <p className="share-export-status" role="status" aria-live="polite">
-              {exportAction === 'copy' ? '正在复制图片…' : '正在生成高清图片…'}
+              {exportAction === 'copy' ? t('shareCard.action.copying') : t('shareCard.action.rendering')}
             </p>
           )}
           <p
@@ -387,7 +388,7 @@ export function ShareCardModal({
             aria-live="polite"
           >
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            <span>{hideCosts ? '分享与导出前：费用已隐藏' : exposedCostNote}</span>
+            <span>{hideCosts ? t('shareCard.footer.hidden') : exposedCostNote}</span>
           </p>
           <div className="share-privacy-mobile">
             {renderPrivacyToggle('share-privacy-toggle-footer')}
@@ -402,7 +403,7 @@ export function ShareCardModal({
               aria-describedby="share-privacy-export-summary"
             >
               {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-              <span>{copied ? '已复制到剪贴板' : exportAction === 'copy' ? '正在复制图片…' : '复制图片'}</span>
+              <span>{copied ? t('shareCard.action.copied') : exportAction === 'copy' ? t('shareCard.action.copying') : t('shareCard.action.copy')}</span>
             </button>
 
             <button
@@ -414,7 +415,7 @@ export function ShareCardModal({
               aria-describedby="share-privacy-export-summary"
             >
               <Download className="h-4 w-4" />
-              <span>{exportAction === 'download' ? '正在生成高清图片…' : '保存高清图片'}</span>
+              <span>{exportAction === 'download' ? t('shareCard.action.rendering') : t('shareCard.action.save')}</span>
             </button>
 
             <button
@@ -425,7 +426,7 @@ export function ShareCardModal({
               aria-describedby="share-privacy-export-summary"
             >
               <FileText className="h-4 w-4" />
-              <span>导出 HTML 简报</span>
+              <span>{t('shareCard.action.html')}</span>
             </button>
           </div>
         </footer>
