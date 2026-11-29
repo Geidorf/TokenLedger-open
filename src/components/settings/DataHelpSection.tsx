@@ -20,7 +20,7 @@ import { PeerSharedUsageCard } from './PeerSharedUsageCard';
 import { PeerSyncCard } from './PeerSyncCard';
 import { LanguageCard } from './LanguageCard';
 import { UsageDimensionsCard } from './UsageDimensionsCard';
-import { useT } from '../../i18n';
+import { t, useT } from '../../i18n';
 
 export interface DataHelpSectionProps {
   /** 设置分区是否当前可见；隐藏时清理敏感表单草稿。 */
@@ -64,13 +64,13 @@ function prettyBytes(bytes?: number) {
 /** 清理/去重后 SQLite 只把页挂到空闲链表，文件不会自己变小；这里把它翻译成用户能决策的数字。 */
 export function reclaimableSummary(dbInfo: DbInfo | null): { value: string; hint: string } {
   if (!dbInfo || typeof dbInfo.reclaimableBytes !== 'number') {
-    return { value: '—', hint: '刷新信息后显示清理留下的空闲页' };
+    return { value: '—', hint: t('dataHelp.reclaim.refreshHint') };
   }
   if (dbInfo.reclaimableBytes < 1_048_576) {
-    return { value: '不足 1 MB', hint: '无需回收' };
+    return { value: t('dataHelp.reclaim.nothing'), hint: t('dataHelp.reclaim.none') };
   }
   const ratio = dbInfo.sizeBytes ? Math.round((dbInfo.reclaimableBytes / dbInfo.sizeBytes) * 100) : 0;
-  return { value: prettyBytes(dbInfo.reclaimableBytes), hint: `占体积 ${ratio}%，清理后未归还系统的空闲页` };
+  return { value: prettyBytes(dbInfo.reclaimableBytes), hint: t('dataHelp.reclaim.hint', { ratio }) };
 }
 
 export function getDataSyncGuidance(
@@ -82,40 +82,40 @@ export function getDataSyncGuidance(
   if (!cloudSetup.configured) {
     return {
       tone: 'attention',
-      title: '同步暂不可用',
-      message: `先完成云端连接配置，才能同步 ${countLabel} 条本地记录。`,
-      actionLabel: '去连接配置',
+      title: t('dataHelp.sync.unavailable'),
+      message: t('dataHelp.sync.needsCloudConfig', { count: countLabel }),
+      actionLabel: t('dataHelp.sync.goCloudConfig'),
     };
   }
   if (!cloudSetup.authenticated) {
     return {
       tone: 'attention',
-      title: '同步暂不可用',
-      message: `先登录云端账户，才能同步 ${countLabel} 条本地记录。`,
-      actionLabel: '去登录云端',
+      title: t('dataHelp.sync.unavailable'),
+      message: t('dataHelp.sync.needsSignIn', { count: countLabel }),
+      actionLabel: t('dataHelp.sync.goSignIn'),
     };
   }
   if (!cloudSetup.capabilityVerified) {
     return {
       tone: 'attention',
-      title: '同步暂不可用',
-      message: `先验证 Stats v2，才能同步 ${countLabel} 条本地记录。`,
-      actionLabel: '去验证 Stats v2',
+      title: t('dataHelp.sync.unavailable'),
+      message: t('dataHelp.sync.needsVerify', { count: countLabel }),
+      actionLabel: t('dataHelp.sync.goVerify'),
     };
   }
   if (!cloudSetup.firstSyncCompleted) {
     return {
       tone: 'attention',
-      title: '同步暂不可用',
-      message: `先完成首次同步，才能上传 ${countLabel} 条本地记录。`,
-      actionLabel: '去首次同步',
+      title: t('dataHelp.sync.unavailable'),
+      message: t('dataHelp.sync.needsFirstSync', { count: countLabel }),
+      actionLabel: t('dataHelp.sync.goFirstSync'),
     };
   }
   return {
     tone: 'ready',
-    title: '数据已准备好同步',
-    message: `有 ${countLabel} 条本地记录等待同步。`,
-    actionLabel: '去云端同步',
+    title: t('dataHelp.sync.readyTitle'),
+    message: t('dataHelp.sync.readyMessage', { count: countLabel }),
+    actionLabel: t('dataHelp.sync.goSync'),
   };
 }
 
@@ -141,25 +141,25 @@ export function DataHelpSection(props: DataHelpSectionProps) {
   const actionBusy = (action: DataAction) => activeAction === action;
   const actionLocked = busy.db || activeAction !== null;
   return (
-    <SettingsSection id="data" title="数据与帮助">
-      <SettingsCard title="数据库概览">
+    <SettingsSection id="data" title={t('dataHelp.section.title')}>
+      <SettingsCard title={t('dataHelp.dbCard.title')}>
         {props.dbInfoError && (
           <div className="settings-data-error" role="alert">
             <span>{props.dbInfoError}</span>
             {hasDbInfoSnapshot && (
-              <span className="settings-data-error-detail">仍显示上次读取到的本地数据库信息，可点击“刷新信息”重试。</span>
+              <span className="settings-data-error-detail">{t('dataHelp.dbCard.staleHint')}</span>
             )}
           </div>
         )}
         <div className="settings-info-grid">
-          <InfoStatRow label="总记录" value={dbInfo ? formatNum(dbInfo.totalRecords) : '—'} icon={Database} />
-          <InfoStatRow label="未同步" value={dbInfo ? formatNum(dbInfo.unsyncedRecords) : '—'} icon={Cloud} />
-          <InfoStatRow label="数据库体积" value={prettyBytes(dbInfo?.sizeBytes)} icon={Database} />
-          <InfoStatRow label="可回收空间" value={reclaimable.value} hint={reclaimable.hint} icon={HardDrive} />
+          <InfoStatRow label={t('dataHelp.db.total')} value={dbInfo ? formatNum(dbInfo.totalRecords) : '—'} icon={Database} />
+          <InfoStatRow label={t('dataHelp.db.unsynced')} value={dbInfo ? formatNum(dbInfo.unsyncedRecords) : '—'} icon={Cloud} />
+          <InfoStatRow label={t('dataHelp.db.size')} value={prettyBytes(dbInfo?.sizeBytes)} icon={Database} />
+          <InfoStatRow label={t('dataHelp.db.reclaimable')} value={reclaimable.value} hint={reclaimable.hint} icon={HardDrive} />
           <InfoStatRow
-            label="时间跨度"
+            label={t('dataHelp.db.span')}
             value={dbInfo ? `${(dbInfo.earliest || '—').slice(0, 10)} ~ ${(dbInfo.latest || '—').slice(0, 10)}` : '—'}
-            hint="当前本地数据库覆盖范围"
+            hint={t('dataHelp.db.spanHint')}
             icon={Timer}
           />
         </div>
@@ -206,13 +206,13 @@ export function DataHelpSection(props: DataHelpSectionProps) {
         <UsageDimensionsCard appSettings={props.appSettings} busy={busy} onSettingChange={props.onSettingChange} />
       )}
 
-      <SettingsCard title="导出与分享">
+      <SettingsCard title={t('dataHelp.exportCard.title')}>
         <SettingsGroup>
           <SettingsActionRow busy={busy.db || activeAction !== null}>
             {props.onOpenShareCard && (
               <button className="primary-inline" type="button" onClick={props.onOpenShareCard} disabled={actionLocked}>
                 <Share2 className="h-4 w-4" />
-                生成数据战报
+                {t('dataHelp.export.shareCard')}
               </button>
             )}
             <button
@@ -221,20 +221,20 @@ export function DataHelpSection(props: DataHelpSectionProps) {
               onClick={() => void runDataAction('export', props.onExport)}
               disabled={actionLocked}
               aria-busy={actionBusy('export') || undefined}
-              aria-label={activeAction === 'export' ? '正在导出 CSV' : '导出 CSV'}
-              title={activeAction === 'export' ? '正在导出 CSV' : '导出 CSV'}
+              aria-label={activeAction === 'export' ? t('dataHelp.export.csvBusy') : t('dataHelp.export.csv')}
+              title={activeAction === 'export' ? t('dataHelp.export.csvBusy') : t('dataHelp.export.csv')}
             >
               {activeAction === 'export' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              {activeAction === 'export' ? '导出中…' : '导出 CSV'}
+              {activeAction === 'export' ? t('dataHelp.export.csvBusyShort') : t('dataHelp.export.csv')}
             </button>
           </SettingsActionRow>
           {props.onOpenShareCard && (
-            <p className="settings-action-hint">HTML 简报在“生成数据战报”弹窗内导出。</p>
+            <p className="settings-action-hint">{t('dataHelp.export.htmlHint')}</p>
           )}
         </SettingsGroup>
       </SettingsCard>
 
-      <SettingsCard title="维护">
+      <SettingsCard title={t('dataHelp.maintCard.title')}>
         <SettingsGroup>
           <SettingsActionRow busy={actionLocked}>
             <button
@@ -243,11 +243,11 @@ export function DataHelpSection(props: DataHelpSectionProps) {
               onClick={() => void runDataAction('refresh', props.onRefreshDb)}
               disabled={actionLocked}
               aria-busy={actionBusy('refresh') || undefined}
-              aria-label={activeAction === 'refresh' ? '正在刷新数据库信息' : '刷新信息'}
-              title={activeAction === 'refresh' ? '正在刷新数据库信息' : '重新读取上方的数据库概览'}
+              aria-label={activeAction === 'refresh' ? t('dataHelp.refresh.busy') : t('dataHelp.refresh.label')}
+              title={activeAction === 'refresh' ? t('dataHelp.refresh.busy') : t('dataHelp.refresh.title')}
             >
               <RefreshCw className={`h-4 w-4 ${activeAction === 'refresh' ? 'animate-spin' : ''}`} />
-              {activeAction === 'refresh' ? '刷新中…' : '刷新信息'}
+              {activeAction === 'refresh' ? t('dataHelp.refresh.busyShort') : t('dataHelp.refresh.label')}
             </button>
             <button
               className="secondary-inline"
@@ -255,11 +255,11 @@ export function DataHelpSection(props: DataHelpSectionProps) {
               onClick={() => void runDataAction('reset', props.onResetSync)}
               disabled={actionLocked}
               aria-busy={actionBusy('reset') || undefined}
-              aria-label={activeAction === 'reset' ? '正在重置同步' : '重置同步'}
-              title={activeAction === 'reset' ? '正在重置同步' : '把本机记录全部标记为未同步，下次同步重新上传'}
+              aria-label={activeAction === 'reset' ? t('dataHelp.resetSync.busy') : t('dataHelp.resetSync.label')}
+              title={activeAction === 'reset' ? t('dataHelp.resetSync.busy') : t('dataHelp.resetSync.title')}
             >
               {activeAction === 'reset' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-              {activeAction === 'reset' ? '重置中…' : '重置同步'}
+              {activeAction === 'reset' ? t('dataHelp.resetSync.busyShort') : t('dataHelp.resetSync.label')}
             </button>
             {onReclaimSpace && (
               <button
@@ -268,19 +268,19 @@ export function DataHelpSection(props: DataHelpSectionProps) {
                 onClick={() => void runDataAction('reclaim', onReclaimSpace)}
                 disabled={actionLocked}
                 aria-busy={actionBusy('reclaim') || undefined}
-                aria-label={activeAction === 'reclaim' ? '正在回收空间' : '回收空间'}
-                title={activeAction === 'reclaim' ? '正在回收数据库空闲空间' : '重写数据库文件，归还清理后留下的空闲页'}
+                aria-label={activeAction === 'reclaim' ? t('dataHelp.reclaim.busy') : t('dataHelp.reclaim.label')}
+                title={activeAction === 'reclaim' ? t('dataHelp.reclaim.titleBusy') : t('dataHelp.reclaim.title')}
               >
                 {activeAction === 'reclaim' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <HardDrive className="h-4 w-4" />}
-                {activeAction === 'reclaim' ? '回收中…' : '回收空间'}
+                {activeAction === 'reclaim' ? t('dataHelp.reclaim.busyShort') : t('dataHelp.reclaim.label')}
               </button>
             )}
           </SettingsActionRow>
-          <p className="settings-action-hint">重置同步会在下次同步时重新上传全部记录，执行前会确认；回收空间不改动数据。</p>
+          <p className="settings-action-hint">{t('dataHelp.maint.hint')}</p>
         </SettingsGroup>
       </SettingsCard>
 
-      <SettingsCard title="清理旧数据">
+      <SettingsCard title={t('dataHelp.cleanupCard.title')}>
         <SettingsGroup>
           <DangerZone>
             <SettingsActionRow busy={busy.db || activeAction !== null}>
@@ -288,7 +288,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
                 className="settings-input settings-date-input"
                 type="date"
                 value={props.cleanupDate}
-                aria-label="清理截止日期"
+                aria-label={t('dataHelp.cleanup.dateAria')}
                 onChange={(event) => props.onCleanupDateChange(event.target.value)}
                 disabled={busy.db}
               />
@@ -298,23 +298,23 @@ export function DataHelpSection(props: DataHelpSectionProps) {
                 onClick={() => void runDataAction('cleanup', props.onCleanup)}
                 disabled={actionLocked || !props.cleanupDate}
                 aria-busy={actionBusy('cleanup') || undefined}
-                aria-label={activeAction === 'cleanup' ? '正在清理旧数据' : '清理旧数据'}
-                title={activeAction === 'cleanup' ? '正在清理旧数据' : '清理旧数据'}
+                aria-label={activeAction === 'cleanup' ? t('dataHelp.cleanup.busy') : t('dataHelp.cleanup.label')}
+                title={activeAction === 'cleanup' ? t('dataHelp.cleanup.busy') : t('dataHelp.cleanup.label')}
               >
                 {activeAction === 'cleanup' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                {activeAction === 'cleanup' ? '清理中…' : '清理旧数据'}
+                {activeAction === 'cleanup' ? t('dataHelp.cleanup.busyShort') : t('dataHelp.cleanup.label')}
               </button>
             </SettingsActionRow>
-            <p className="settings-action-hint">删除所选日期之前的记录，执行前会再次确认，不可撤销。</p>
+            <p className="settings-action-hint">{t('dataHelp.cleanup.hint')}</p>
           </DangerZone>
         </SettingsGroup>
       </SettingsCard>
 
-      <SettingsCard title="关于 TokenLedger">
+      <SettingsCard title={t('dataHelp.aboutCard.title')}>
         <SettingsGroup>
-          <DisclosurePanel title="支持的本地扫描源与契约说明">
+          <DisclosurePanel title={t('dataHelp.about.panel')}>
             <p className="settings-text">
-              TokenLedger 支持本地扫描 Claude Code、Codex CLI、OpenCode Interpreter、Cursor、Antigravity 等主流 AI 开发工具的日志文件，采用统一的 <code>Effective Tokens = Input + Output</code> 与独立缓存读写契约规范进行精确统计。
+              {t('dataHelp.about.before')}<code>Effective Tokens = Input + Output</code>{t('dataHelp.about.after')}
             </p>
           </DisclosurePanel>
         </SettingsGroup>

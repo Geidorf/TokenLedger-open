@@ -397,7 +397,7 @@ test('数据库信息失败保留上次快照并明确刷新恢复路径', () =>
   assert.match(settings, /const errorMessage = t\('settingsHook\.read\.dbFailed', \{ error: String\(err\) \}\);[\s\S]*setDbInfoError\(errorMessage\);/);
   assert.match(dataHelp, /dbInfoError: string;/);
   assert.match(dataHelp, /const hasDbInfoSnapshot = dbInfo !== null;/);
-  assert.match(dataHelp, /className="settings-data-error" role="alert"[\s\S]*仍显示上次读取到的本地数据库信息，可点击“刷新信息”重试/);
+  assert.match(dataHelp, /className="settings-data-error" role="alert"[\s\S]*dataHelp\.dbCard\.staleHint/);
   assert.match(css, /\.settings-data-error \{[\s\S]*overflow-wrap: anywhere;/);
   assert.match(css, /\.settings-data-error-detail \{[\s\S]*color: var\(--color-text-secondary\)/);
 });
@@ -3459,11 +3459,11 @@ test('data management actions expose action-specific busy feedback', () => {
   assert.match(dataHelp, /if \(activeAction !== null \|\| busy\.db\) return;/);
   // T10.105c：空间回收与其它数据库动作共用同一把互斥锁与忙碌反馈。
   assert.match(dataHelp, /aria-busy=\{actionBusy\('reclaim'\) \|\| undefined\}/);
-  assert.match(dataHelp, /activeAction === 'reclaim' \? '回收中…' : '回收空间'/);
+  assert.match(dataHelp, /activeAction === 'reclaim' \? t\('dataHelp\.reclaim\.busyShort'\) : t\('dataHelp\.reclaim\.label'\)/);
   assert.match(dataHelp, /<SettingsActionRow busy=\{busy\.db \|\| activeAction !== null\}>/);
   assert.match(dataHelp, /aria-busy=\{actionBusy\('export'\) \|\| undefined\}/);
-  assert.match(dataHelp, /activeAction === 'export' \? '导出中…' : '导出 CSV'/);
-  assert.match(dataHelp, /activeAction === 'cleanup' \? '清理中…' : '清理旧数据'/);
+  assert.match(dataHelp, /activeAction === 'export' \? t\('dataHelp\.export\.csvBusyShort'\) : t\('dataHelp\.export\.csv'\)/);
+  assert.match(dataHelp, /activeAction === 'cleanup' \? t\('dataHelp\.cleanup\.busyShort'\) : t\('dataHelp\.cleanup\.label'\)/);
 });
 
 test('detail filter actions preserve the shared 44px touch target', () => {
