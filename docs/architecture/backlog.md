@@ -245,8 +245,9 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 
 **风险**：中-高。改动面大，必须 `cargo test` 全绿；命令名与签名不得变化（IPC 契约）。
 
-**进度**（2026-11-29）：阻塞已解除，**已执行 4 批**：`17,832 → 16,309` 行，
-切出 `ledger_export.rs`(1,014)、`maintenance.rs`(110)、`prices.rs`(252)、`cloud_http.rs`(159)。
+**进度**（2026-11-29）：阻塞已解除，**已执行 5 批**：`17,832 → 15,562` 行，切出
+`ledger_export.rs`(1,027)、`maintenance.rs`(114)、`prices.rs`(267)、`cloud_http.rs`(174)、
+`cloud_session_store.rs`(768)。剩统计域（约 4,000 行）单独一轮。
 剩余批次见 [`commands-split-plan.md`](commands-split-plan.md)。注意合并带入的「日切小时」让
 `get_local_stats_v2_snapshot_with_entity_at_mode` 同时承载「区间按日切小时算」与「行走快照连接」，
 拆分时这两者要一起搬走，不要只搬一半。
