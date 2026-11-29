@@ -83,7 +83,7 @@ export const CUSTOM_RANGE_PRESETS: ReadonlyArray<CustomRangePreset> = [
 ];
 
 /** 返回给用户看的校验错误；通过时返回 null。规则与 `normalizeStatsQuery` / Rust 一致。 */
-export function validateCustomRangeInput(start: string, end: string, todayIso: string): string | null {
+function validateCustomRangeInput(start: string, end: string, todayIso: string): string | null {
   const result = validateCustomRange({ start, end, todayIso });
   if (result.ok) return null;
   switch (result.code) {

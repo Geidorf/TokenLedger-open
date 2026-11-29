@@ -18,7 +18,7 @@ import { ChangeChip, QuotaNotice, Status, type QuotaNoticeActions } from './Ledg
 /** 面板里最多画几条额度横条；再多写「另有 N 条」。 */
 export const PANEL_QUOTA_LIMIT = 4;
 /** 最近路由最多列几条。 */
-export const PANEL_RECENT_LIMIT = 3;
+const PANEL_RECENT_LIMIT = 3;
 
 export type PanelToggleTarget = 'gateway' | 'sync' | 'scan';
 

@@ -47,7 +47,7 @@ export const SPLIT_DIMENSION_LABELS: Record<SplitDimension, string> = localized(
   account: 'split.dim.account',
 });
 
-export const SPLIT_METRIC_LABELS: Record<SplitMetric, string> = localized({
+const SPLIT_METRIC_LABELS: Record<SplitMetric, string> = localized({
   tokens: 'split.metric.tokens',
   requests: 'split.metric.requests',
   cost: 'split.metric.cost',

@@ -149,7 +149,7 @@ interface ModelAccessCloseDialogProps {
   onCancel: () => void;
 }
 
-export function ModelAccessCloseDialog({ items, triggerRef, busy, onRetry, onRestore, onCloseOnly, onCancel }: ModelAccessCloseDialogProps) {
+function ModelAccessCloseDialog({ items, triggerRef, busy, onRetry, onRestore, onCloseOnly, onCancel }: ModelAccessCloseDialogProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const summaryRef = useRef<HTMLParagraphElement>(null);
   useModalFocus(dialogRef, onCancel, triggerRef);

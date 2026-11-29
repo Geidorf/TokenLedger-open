@@ -116,7 +116,7 @@ export const FIXED_PROJECT_LABELS = localized<Exclude<BehaviorProjectKind, 'name
   managed: 'projectDim.fixed.managed',
 });
 
-export const UNATTRIBUTED_REASON_LABELS = localized<BehaviorUnattributedReason>({
+const UNATTRIBUTED_REASON_LABELS = localized<BehaviorUnattributedReason>({
   unsupported_source: 'projectDim.reason.unsupported',
   unresolved: 'projectDim.reason.unresolved',
   pending: 'projectDim.reason.pending',

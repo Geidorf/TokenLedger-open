@@ -202,7 +202,7 @@ export const FORECAST_RECENT_DAYS = 7;
 /** 最近 7 天日均相对此前变化到这个倍数（或其倒数）时附注。 */
 export const FORECAST_RECENT_SHIFT_RATIO = 1.5;
 /** 去掉最高一天后典型日至少下降这个比例时，附注单日高峰的影响。 */
-export const FORECAST_PEAK_INFLUENCE = 0.25;
+const FORECAST_PEAK_INFLUENCE = 0.25;
 /** 速率只看最近 31 个已完成日，长自定义区间不被早期旧习惯拖住。 */
 export const FORECAST_BASELINE_MAX_DAYS = 31;
 /** 剩余天数不超过基线天数的 4 倍，不做远距离外推。 */

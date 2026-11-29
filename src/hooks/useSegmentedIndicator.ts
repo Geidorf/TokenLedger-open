@@ -64,7 +64,7 @@ export function placeSegmentIndicator(container: HTMLElement, activeSelector = S
  * Keeps the sliding indicator of one container in sync with selection,
  * content and size changes. Returns the teardown function.
  */
-export function attachSegmentIndicator(container: HTMLElement, activeSelector = SEGMENT_ACTIVE_SELECTOR): () => void {
+function attachSegmentIndicator(container: HTMLElement, activeSelector = SEGMENT_ACTIVE_SELECTOR): () => void {
   let frame: FrameHandle | null = null;
   const schedule = () => {
     if (frame !== null) cancelFrame(frame);

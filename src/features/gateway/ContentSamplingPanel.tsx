@@ -10,7 +10,7 @@ import type { ContentSamplingInput, ContentSamplingMode, ContentSamplingStatus }
 import { useModalFocus } from './useModalFocus';
 import './contentSampling.css';
 
-export const CONTENT_SAMPLING_POLL_MS = 5000;
+const CONTENT_SAMPLING_POLL_MS = 5000;
 
 export interface SamplingController {
   status: ContentSamplingStatus | null;

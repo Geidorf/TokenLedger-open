@@ -11,7 +11,7 @@ export interface WallpaperPreviewImage {
   screenHeight: number;
 }
 
-export const WALLPAPER_PREVIEW_DEBOUNCE_MS = 400;
+const WALLPAPER_PREVIEW_DEBOUNCE_MS = 400;
 const FALLBACK_SCREEN = { width: 1440, height: 900 };
 
 function primaryScreenSize(): { width: number; height: number } {

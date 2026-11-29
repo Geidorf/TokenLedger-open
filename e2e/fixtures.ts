@@ -116,7 +116,7 @@ export async function enableModelAccess(page: Page) {
 }
 
 /** 站点内切页：只改 hash，不重新加载 mock 状态。 */
-export async function switchPage(page: Page, hash: string) {
+async function switchPage(page: Page, hash: string) {
   await page.evaluate((next) => { window.location.hash = `#${next}`; }, hash);
   await expect(page.locator('main').first()).toBeVisible();
 }

@@ -15,7 +15,7 @@ export const TREND_HEIGHT = 74;
 /** 刻度占的高度；曲线区 = 74 − 16。 */
 const AXIS_HEIGHT = 16;
 /** 挂件内容区宽度（364 − 2 × 18）；量不到宽度（测试、首帧）时用它。 */
-export const TREND_FALLBACK_WIDTH = 328;
+const TREND_FALLBACK_WIDTH = 328;
 
 export interface TrendGeometry {
   line: string;

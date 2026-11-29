@@ -69,7 +69,7 @@ export function readPersistedCloudSetup(identity: string | null): PersistedCloud
   }
 }
 
-export function writePersistedCloudSetup(identity: string | null, setup: Partial<PersistedCloudSetup>): void {
+function writePersistedCloudSetup(identity: string | null, setup: Partial<PersistedCloudSetup>): void {
   if (!identity || typeof window === 'undefined') return;
   try {
     const current = readPersistedCloudSetup(identity);

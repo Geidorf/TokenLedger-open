@@ -66,7 +66,7 @@ async function loadBudgetRules(): Promise<BudgetRule[]> {
   }
 }
 
-export async function loadPeriodReportData(scope: DataScope, period: ReportPeriod, timezone: string): Promise<PeriodReportData> {
+async function loadPeriodReportData(scope: DataScope, period: ReportPeriod, timezone: string): Promise<PeriodReportData> {
   const [current, previous, behavior, budgetRules] = await Promise.all([
     loadRange(scope, period.start, period.end, timezone),
     // 上一期读不到只影响「与上期对比」，不让整份报告失败。

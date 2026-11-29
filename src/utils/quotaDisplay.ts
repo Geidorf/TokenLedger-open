@@ -390,7 +390,7 @@ const RESET_PRECISION_UNIT_LABELS: Readonly<Record<number, MessageKey>> = { 86_4
  * 规则层判定不预测、而额度面板别处还没说明的原因（T10.153 §3.1）。只说为什么不算，不给任何数字；
  * 已用完、历史数据、缺少重置时间与非百分比窗口已有额度条、历史标记或“重置时间未知”说明，不重复。
  */
-export function quotaPaceReasonLabel(pace: QuotaPace): string | null {
+function quotaPaceReasonLabel(pace: QuotaPace): string | null {
   if (pace.exhausted || (pace.usedPercent !== null && pace.usedPercent >= 100)) return null;
   switch (pace.reason) {
     case 'reset-imprecise': {

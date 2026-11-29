@@ -23,7 +23,7 @@ export const USAGE_TOOLS: UsageEntity[] = [
   { id: 'cursor', label: 'Cursor', icon: 'cursor' },
 ];
 
-export const USAGE_PROJECTS: UsageEntity[] = [
+const USAGE_PROJECTS: UsageEntity[] = [
   { id: 'tokenledger', label: 'TokenLedger', fallback: 'T' },
   { id: 'harbor', label: 'harbor', fallback: 'H' },
   { id: 'bang', label: 'bang', fallback: 'B' },

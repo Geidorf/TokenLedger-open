@@ -35,7 +35,7 @@ export const COST_PROFILE_DEFAULT_CNY_PER_USD = 7.2;
 export const COST_PROFILE_MAX_PLANS = 12;
 export const COST_PROVIDERS: readonly CostProvider[] = ['anthropic', 'openai', 'google', 'moonshot', 'zhipu', 'minimax', 'deepseek', 'other'];
 export const COST_CURRENCIES: readonly CostCurrency[] = ['USD', 'CNY'];
-export const COST_BILLING_CYCLES: readonly CostBillingCycle[] = ['monthly', 'yearly'];
+const COST_BILLING_CYCLES: readonly CostBillingCycle[] = ['monthly', 'yearly'];
 
 const ERROR_CODES = new Set<string>([
   'required', 'invalid', 'too_long', 'too_many', 'duplicate', 'out_of_range', 'precision', 'in_future', 'before_start', 'overlap',

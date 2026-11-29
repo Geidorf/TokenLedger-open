@@ -101,7 +101,7 @@ interface LogRowProps {
   actions: LogRowActions;
 }
 
-export function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>): string {
+function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>): string {
   return `${log.id}-${log.sessionId}-${log.timestamp}`;
 }
 

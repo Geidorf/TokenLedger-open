@@ -34,7 +34,7 @@ interface DimensionSpec {
   icon: LucideIcon;
 }
 
-export const USAGE_DIMENSIONS: DimensionSpec[] = [
+const USAGE_DIMENSIONS: DimensionSpec[] = [
   { key: 'sessions', setting: 'usage_dimension_sessions_enabled', labelKey: 'usageDimensions.sessions.label', fieldsKey: 'usageDimensions.sessions.fields', icon: MessagesSquare },
   { key: 'providers', setting: 'usage_dimension_providers_enabled', labelKey: 'usageDimensions.providers.label', fieldsKey: 'usageDimensions.providers.fields', icon: Layers },
   { key: 'context', setting: 'usage_dimension_context_enabled', labelKey: 'usageDimensions.context.label', fieldsKey: 'usageDimensions.context.fields', icon: Gauge },

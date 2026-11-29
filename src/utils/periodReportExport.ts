@@ -317,7 +317,7 @@ function deltaColor(delta: ReportDelta): string {
   return delta.percent > 0 ? IMAGE_PALETTE.up : IMAGE_PALETTE.down;
 }
 
-export function renderPeriodReportImage(report: PeriodReport, options: PeriodReportExportOptions = {}): HTMLCanvasElement {
+function renderPeriodReportImage(report: PeriodReport, options: PeriodReportExportOptions = {}): HTMLCanvasElement {
   const hideCosts = options.hideCosts ?? true;
   const canvas = document.createElement('canvas');
   canvas.width = REPORT_IMAGE_WIDTH;

@@ -10,7 +10,7 @@ let mockAnomalySettings = { notify: false };
 const localDateKeyOffset = (offset: number, now: Date): string =>
   localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset));
 
-export function mockUsageAnomalyReport(now: Date = new Date()) {
+function mockUsageAnomalyReport(now: Date = new Date()) {
   const hour = String(Math.max(now.getHours() - 1, 0)).padStart(2, '0');
   const today = localDateKey(now);
   const yesterday = localDateKeyOffset(1, now);

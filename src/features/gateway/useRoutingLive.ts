@@ -7,7 +7,7 @@ import { buildRoutingScene, type ExternalLiveSnapshot, type RoutingScene, type S
 
 export const ROUTING_POLL_MS = 1_500;
 /** The ledger is read whole on the Rust side (up to 16 MB before rotation), so it is read less often than decisions. */
-export const LEDGER_POLL_MS = 6_000;
+const LEDGER_POLL_MS = 6_000;
 const DECISION_LIMIT = 30;
 
 export interface RoutingLiveOptions {

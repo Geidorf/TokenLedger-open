@@ -109,7 +109,7 @@ export function presetDashboardCards(preset: DashboardLayoutPreset | null): Dash
   return [...shown, ...hidden];
 }
 
-export function presetDashboardLayout(preset: DashboardLayoutPreset): DashboardLayout {
+function presetDashboardLayout(preset: DashboardLayoutPreset): DashboardLayout {
   return { id: preset, name: PRESET_NAMES[preset], preset, cards: presetDashboardCards(preset) };
 }
 

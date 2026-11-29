@@ -41,7 +41,7 @@ export function useProviderHealth(): Map<string, ProviderHealth> {
   return useMemo(() => healthByProvider(report), [report]);
 }
 
-export const PROBE_INTERVALS = [5, 15, 30, 60, 120];
+const PROBE_INTERVALS = [5, 15, 30, 60, 120];
 
 /** Optional active probe: off by default; a click probes once even while off. */
 export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSettings | undefined; onReport: (next: HealthReport) => void; onNotify: (type: 'success' | 'error', text: string) => void }) {

@@ -86,7 +86,7 @@ export function effectiveTokens(item: Pick<LogHistoryItem, 'inputTokens' | 'outp
 }
 
 /** 只在读写拆分可证明时给命中率，与「请求」子页的展开行一致。 */
-export function rowCacheHit(item: LogHistoryItem): number | null {
+function rowCacheHit(item: LogHistoryItem): number | null {
   const split = resolveCacheBreakdown(item);
   return split.kind === 'split' ? cacheHitRate(item.inputTokens, split.read) : null;
 }

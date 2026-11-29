@@ -42,7 +42,7 @@ export function parseSessionDetailHash(hash: string | null | undefined): Session
   }
 }
 
-export function sameSessionRef(left: SessionDetailRef | null, right: SessionDetailRef | null): boolean {
+function sameSessionRef(left: SessionDetailRef | null, right: SessionDetailRef | null): boolean {
   if (!left || !right) return left === right;
   return left.sessionId === right.sessionId && (left.tool ?? '').toLowerCase() === (right.tool ?? '').toLowerCase();
 }

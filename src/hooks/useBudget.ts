@@ -179,4 +179,4 @@ export function useBudgetStatus(revision: unknown) {
   };
 }
 
-export const BUDGET_STATUS_REFRESH_MS = 5 * 60_000;
+const BUDGET_STATUS_REFRESH_MS = 5 * 60_000;

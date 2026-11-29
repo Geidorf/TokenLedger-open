@@ -115,7 +115,7 @@ export const PACE_MULTI_DAY_MIN_ELAPSED_MINUTES = 1_440;
 /** 敏感度范围：剩余时间速度为平均的 0.5–1.5 倍。 */
 export const PACE_RATE_BAND = { slower: 0.5, faster: 1.5 } as const;
 /** resetsAt 误差超过窗口时长的 5% 时不预测。 */
-export const PACE_MAX_RESET_PRECISION_FRACTION = 0.05;
+const PACE_MAX_RESET_PRECISION_FRACTION = 0.05;
 /** 推断精度时依次检查的单位（秒）：整天、整小时、整分钟。 */
 const RESET_PRECISION_UNITS_SECONDS = [86_400, 3_600, 60] as const;
 

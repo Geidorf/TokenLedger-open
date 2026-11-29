@@ -28,7 +28,7 @@ function attemptWhy(record: LedgerRecord, decision: RouteDecision | undefined): 
   return item ? traceHeadline(item.reasons) : null;
 }
 
-export function GatewayStatusBar({ status }: { status: GatewayStatus | null }) {
+function GatewayStatusBar({ status }: { status: GatewayStatus | null }) {
   useLang();
   if (!status) return <span className="mw-caption">{t('gateway.status.loading')}</span>;
   if (status.running) {

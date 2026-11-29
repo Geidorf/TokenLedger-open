@@ -90,7 +90,7 @@ export function quadrantEmptyRequirement(): string {
 }
 
 /** 少于 2 个模型可进图时的空态细节：不整卡消失，如实写出数量与未纳入原因（评审 P3-6）。 */
-export function quadrantEmptyNote(total: number, plottable: number, excluded: QuadrantExclusions): string {
+function quadrantEmptyNote(total: number, plottable: number, excluded: QuadrantExclusions): string {
   const reasons = exclusionReasons(excluded);
   const count = plottable === 0
     ? t('quadrant.empty.none', { total })

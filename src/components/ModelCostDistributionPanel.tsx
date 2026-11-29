@@ -69,7 +69,7 @@ export function hiddenRowsSummary(hiddenRows: ModelCostRow[], denominator: numbe
  * 真正无法归属到任何模型的费用：汇总费用减去全部模型行的已知费用。
  * 有模型费用不可得时，这部分余额可能属于它们，文案须如实说明。
  */
-export function unattributedCostNote(rows: ModelCostRow[], totalCost: number | undefined): string | null {
+function unattributedCostNote(rows: ModelCostRow[], totalCost: number | undefined): string | null {
   if (typeof totalCost !== 'number' || !Number.isFinite(totalCost)) return null;
   const remainder = totalCost - knownCostOf(rows);
   if (remainder < UNATTRIBUTED_MIN_USD) return null;

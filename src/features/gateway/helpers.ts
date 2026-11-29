@@ -2,7 +2,7 @@ import type { LedgerRecord, ProviderView, RoutingGroup, RuleCondition, RuleKind 
 import { formatCount, localized, MESSAGES, t } from '../../i18n';
 import { isRealSessionId, type SessionDetailRef } from '../sessionDetail/sessionDetailRoute';
 
-export const GATEWAY_PORT = 3462;
+const GATEWAY_PORT = 3462;
 export const DEFAULT_BASE_URL = `http://127.0.0.1:${GATEWAY_PORT}/v1`;
 export const GROUP_PREFIX = 'group/';
 /** Placeholder shown wherever a client needs the local token. */
