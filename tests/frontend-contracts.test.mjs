@@ -4199,7 +4199,8 @@ test('pricing settings default to a compact disclosure and reveal errors', () =>
   assert.match(source, /aria-expanded=\{pricingExpanded\}/);
   assert.match(source, /pricingExpanded && <div className="settings-pricing-expanded"/);
   assert.match(source, /if \(props\.pricesError \|\| props\.pricesLoadError\) setPricingExpanded\(true\)/);
-  assert.match(source, /pendingPriceCount[\s\S]*个待核价/);
+  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
+  assert.match(source, /pendingPriceCount[\s\S]*pricing\.summary\.pending/);
 });
 
 test('pricing load failures retain the editor snapshot and expose a retry action', () => {
@@ -4214,8 +4215,8 @@ test('pricing load failures retain the editor snapshot and expose a retry action
   assert.match(pricing, /pricesLoadError: string;/);
   assert.match(pricing, /pricesLoading: boolean;/);
   assert.match(pricing, /onReloadPrices: \(\) => void \| Promise<void>;/);
-  assert.match(pricing, /className="settings-pricing-load-error"[\s\S]*重新读取价格表/);
-  assert.match(pricing, /仍显示上次读取到的价格表，可点击“重新读取”重试/);
+  assert.match(pricing, /className="settings-pricing-load-error"[\s\S]*pricing\.reload\.aria/);
+  assert.match(pricing, /pricing\.load\.failedHint/);
   assert.match(css, /\.settings-pricing-load-error \{[\s\S]*overflow-wrap: anywhere;/);
   assert.match(css, /\.settings-pricing-load-error \{\n    flex-direction: column;/);
 });
@@ -4225,8 +4226,8 @@ test('pricing save and reset actions expose progress while locking duplicate wor
     path.join(process.cwd(), 'src', 'components', 'settings', 'PricingSection.tsx'));
   assert.match(source, /const pricesBusy = props\.busy\.prices/);
   assert.match(source, /aria-busy=\{pricesBusy \|\| undefined\}/);
-  assert.match(source, /pricesBusy \? '恢复中…' : '恢复默认'/);
-  assert.match(source, /pricesBusy \? '保存中…' : '保存价格表'/);
+  assert.match(source, /pricesBusy \? t\('pricing\.action\.resetting'\) : t\('pricing\.action\.reset'\)/);
+  assert.match(source, /pricesBusy \? t\('pricing\.action\.saving'\) : t\('pricing\.action\.save'\)/);
   assert.match(source, /<SettingsActionRow busy=\{pricesBusy\}>/);
 });
 
