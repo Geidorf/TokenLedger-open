@@ -3850,7 +3850,7 @@ test('models.dev actions expose action-level progress while locking duplicate wo
   assert.match(importSource, /loadingAction === 'search'/);
   assert.match(importSource, /loadingAction === 'refresh'/);
   assert.match(importSource, /aria-busy=\{saving \|\| loading\}/);
-  assert.match(importSource, /saving \? '保存中…' : '导入并保存'/);
+  assert.match(importSource, /saving \? t\('modelsDev\.save\.busy'\) : t\('modelsDev\.save\.label'\)/);
   assert.match(importTest, /搜索和保存进行中显示动作级反馈并阻止重复触发/);
 });
 

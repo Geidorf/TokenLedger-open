@@ -5,6 +5,7 @@ import { AlertTriangle, Check, Database, RefreshCw, Search, X } from 'lucide-rea
 import type { ModelsDevCandidate, ModelsDevSearchResponse } from '../types';
 import { focusWrapTarget } from '../utils/frontendContracts';
 import { focusablesWithin } from './anchoredPopover';
+import { t } from '../i18n';
 
 type CurrentPrice = Record<'input' | 'output' | 'cache_input' | 'cache_write', number>;
 type SearchAction = 'initial' | 'search' | 'refresh' | null;
@@ -21,10 +22,10 @@ interface ModelsDevImportDialogProps {
 }
 
 const PRICE_ROWS = [
-  { key: 'input', currentKey: 'input', label: '输入' },
-  { key: 'output', currentKey: 'output', label: '输出' },
-  { key: 'cacheInput', currentKey: 'cache_input', label: '缓存读' },
-  { key: 'cacheWrite', currentKey: 'cache_write', label: '缓存写' },
+  { key: 'input', currentKey: 'input', get label() { return t('modelsDev.field.input'); } },
+  { key: 'output', currentKey: 'output', get label() { return t('modelsDev.field.output'); } },
+  { key: 'cacheInput', currentKey: 'cache_input', get label() { return t('modelsDev.field.cacheInput'); } },
+  { key: 'cacheWrite', currentKey: 'cache_write', get label() { return t('modelsDev.field.cacheWrite'); } },
 ] as const;
 
 function formatPrice(value: number | null | undefined) {
@@ -67,8 +68,8 @@ export function ModelsDevImportDialog({
   const estimatedFields = useMemo(() => {
     if (!selected) return [];
     return [
-      selected.cacheInput == null ? '缓存读' : null,
-      selected.cacheWrite == null ? '缓存写' : null,
+      selected.cacheInput == null ? t('modelsDev.field.cacheInput') : null,
+      selected.cacheWrite == null ? t('modelsDev.field.cacheWrite') : null,
     ].filter((field): field is string => !!field);
   }, [selected]);
 
@@ -76,7 +77,7 @@ export function ModelsDevImportDialog({
     if (!isInitialLoad && (loading || saving)) return;
     const normalized = query.trim();
     if (!normalized) {
-      setError('请输入要搜索的模型 ID');
+      setError(t('modelsDev.error.queryRequired'));
       return;
     }
     setLoadingAction(isInitialLoad ? 'initial' : forceRefresh ? 'refresh' : 'search');
@@ -166,12 +167,12 @@ export function ModelsDevImportDialog({
         <header className="modal-header models-dev-header">
           <div>
             <div className="models-dev-eyebrow">MODELS.DEV PRICE IMPORT</div>
-            <h2 className="modal-title models-dev-title" id="models-dev-dialog-title">选择计费来源</h2>
+            <h2 className="modal-title models-dev-title" id="models-dev-dialog-title">{t('modelsDev.title')}</h2>
             <p className="modal-subtitle">
-              待核价模型 <code>{observedModel}</code> · 单位 USD / 百万 Token
+              {t('modelsDev.subtitle.before')}<code>{observedModel}</code>{t('modelsDev.subtitle.after')}
             </p>
           </div>
-          <button ref={closeRef} className="modal-close" type="button" onClick={onClose} disabled={saving} aria-label="关闭">
+          <button ref={closeRef} className="modal-close" type="button" onClick={onClose} disabled={saving} aria-label={t('modelsDev.close')}>
             <X className="h-5 w-5" />
           </button>
         </header>
@@ -190,7 +191,7 @@ export function ModelsDevImportDialog({
                 }
               }}
               disabled={loading || saving}
-              aria-label="搜索 models.dev 模型"
+              aria-label={t('modelsDev.search.aria')}
             />
           </div>
           <button
@@ -199,10 +200,10 @@ export function ModelsDevImportDialog({
             onClick={() => void runSearch(false)}
             disabled={loading || saving}
             aria-busy={loadingAction === 'search'}
-            title={loadingAction === 'search' ? '正在搜索模型目录' : '搜索模型目录'}
+            title={loadingAction === 'search' ? t('modelsDev.search.busyTitle') : t('modelsDev.search.title')}
           >
             <Search className={`h-4 w-4 ${loadingAction === 'search' ? 'animate-spin' : ''}`} />
-            {loadingAction === 'search' ? '搜索中…' : '搜索'}
+            {loadingAction === 'search' ? t('modelsDev.search.busy') : t('modelsDev.search.label')}
           </button>
           <button
             className="ghost-inline"
@@ -210,10 +211,10 @@ export function ModelsDevImportDialog({
             onClick={() => void runSearch(true)}
             disabled={loading || saving}
             aria-busy={loadingAction === 'refresh'}
-            title={loadingAction === 'refresh' ? '正在刷新模型目录' : '刷新模型目录缓存'}
+            title={loadingAction === 'refresh' ? t('modelsDev.refresh.busyTitle') : t('modelsDev.refresh.title')}
           >
             <RefreshCw className={`h-4 w-4 ${loadingAction === 'refresh' ? 'animate-spin' : ''}`} />
-            {loadingAction === 'refresh' ? '刷新中…' : '刷新目录'}
+            {loadingAction === 'refresh' ? t('modelsDev.refresh.busy') : t('modelsDev.refresh.label')}
           </button>
         </div>
 
@@ -222,7 +223,7 @@ export function ModelsDevImportDialog({
         {pricesDirty && (
           <div className="models-dev-notice models-dev-notice-warning">
             <AlertTriangle className="h-4 w-4" />
-            导入时会一并保存价格表中尚未保存的修改。
+            {t('modelsDev.saveHint')}
           </div>
         )}
 
@@ -231,7 +232,7 @@ export function ModelsDevImportDialog({
             {loading ? (
               <div className="models-dev-empty">
                 <RefreshCw className="h-5 w-5 animate-spin" />
-                正在获取模型目录…
+                {t('modelsDev.loading')}
               </div>
             ) : result && result.candidates.length > 0 ? (
               result.candidates.map((candidate, index) => (
@@ -256,13 +257,13 @@ export function ModelsDevImportDialog({
                   </span>
                   <span className="models-dev-candidate-cost">
                     <strong>{formatPrice(candidate.input)} / {formatPrice(candidate.output)}</strong>
-                    <small>输入 / 输出</small>
-                    {!candidate.importable && <em>价格不完整</em>}
+                    <small>{t('modelsDev.pairHint')}</small>
+                    {!candidate.importable && <em>{t('modelsDev.incomplete')}</em>}
                   </span>
                 </button>
               ))
             ) : result ? (
-              <div className="models-dev-empty">没有找到匹配模型，可以修改关键词后重新搜索。</div>
+              <div className="models-dev-empty">{t('modelsDev.noMatches')}</div>
             ) : null}
           </div>
 
@@ -271,16 +272,16 @@ export function ModelsDevImportDialog({
               <>
                 <div className="models-dev-preview-heading">
                   <div>
-                    <span>价格对比 · {selected.providerName}</span>
+                    <span>{t('modelsDev.compare', { provider: selected.providerName })}</span>
                     <strong title={selected.modelName}>{selected.modelName}</strong>
                     <code className="models-dev-preview-model-id" title={selected.modelId}>{selected.modelId}</code>
                   </div>
-                  {selected.lastUpdated && <small>数据更新：{selected.lastUpdated}</small>}
+                  {selected.lastUpdated && <small>{t('modelsDev.updatedAt', { at: selected.lastUpdated })}</small>}
                 </div>
                 <div className="models-dev-price-grid">
-                  <div className="models-dev-price-grid-head">项目</div>
-                  <div className="models-dev-price-grid-head">当前兜底价</div>
-                  <div className="models-dev-price-grid-head">导入价格</div>
+                  <div className="models-dev-price-grid-head">{t('modelsDev.grid.project')}</div>
+                  <div className="models-dev-price-grid-head">{t('modelsDev.grid.current')}</div>
+                  <div className="models-dev-price-grid-head">{t('modelsDev.grid.imported')}</div>
                   {PRICE_ROWS.map((row) => {
                     const imported = selected[row.key];
                     return (
@@ -288,7 +289,7 @@ export function ModelsDevImportDialog({
                         <span>{row.label}</span>
                         <span>{formatPrice(currentPrice[row.currentKey])}</span>
                         <strong className={imported == null ? 'estimated' : ''}>
-                          {imported == null ? `${formatPrice(currentPrice[row.currentKey])}（估算）` : formatPrice(imported)}
+                          {imported == null ? t('modelsDev.estimated', { price: formatPrice(currentPrice[row.currentKey]) }) : formatPrice(imported)}
                         </strong>
                       </div>
                     );
@@ -297,23 +298,23 @@ export function ModelsDevImportDialog({
                 {estimatedFields.length > 0 && (
                   <div className="models-dev-inline-warning">
                     <AlertTriangle className="h-4 w-4" />
-                    models.dev 未提供{estimatedFields.join('、')}价格，将保留当前兜底估算值并记录来源。
+                    {t('modelsDev.missingFields', { fields: estimatedFields.join('、') })}
                   </div>
                 )}
                 {selected.hasTieredPricing && (
                   <div className="models-dev-inline-warning">
                     <AlertTriangle className="h-4 w-4" />
-                    该来源存在上下文分档价格，本次仅导入标准档。
+                    {t('modelsDev.tieredOnly')}
                   </div>
                 )}
                 {!selected.importable && (
                   <div className="models-dev-inline-warning danger">
-                    此候选项缺少输入或输出价格，不能导入。
+                    {t('modelsDev.notImportable')}
                   </div>
                 )}
               </>
             ) : (
-              <div className="models-dev-empty">选择一个候选项后可查看价格差异。</div>
+              <div className="models-dev-empty">{t('modelsDev.pickCandidate')}</div>
             )}
           </aside>
         </div>
@@ -321,20 +322,20 @@ export function ModelsDevImportDialog({
         <footer className="models-dev-footer">
           <div className="models-dev-cache-state">
             <Database className="h-4 w-4" />
-            {result ? `目录时间 ${new Date(result.fetchedAt).toLocaleString()}${result.cacheStatus === 'stale' ? '（离线缓存）' : ''}` : '目录尚未加载'}
+            {result ? `${t('modelsDev.catalogAt', { at: new Date(result.fetchedAt).toLocaleString() })}${result.cacheStatus === 'stale' ? t('modelsDev.catalogStale') : ''}` : t('modelsDev.catalogMissing')}
           </div>
           <div className="models-dev-footer-actions">
-            <button className="ghost-inline" type="button" onClick={onClose} disabled={saving}>取消</button>
+            <button className="ghost-inline" type="button" onClick={onClose} disabled={saving}>{t('modelsDev.cancel')}</button>
             <button
               className="primary-inline"
               type="button"
               onClick={() => void confirmImport()}
               disabled={!selected?.importable || saving || loading}
               aria-busy={saving}
-              title={saving ? '正在保存价格配置' : '导入并保存价格配置'}
+              title={saving ? t('modelsDev.save.busyTitle') : t('modelsDev.save.title')}
             >
               {saving && <RefreshCw className="h-4 w-4 animate-spin" />}
-              {saving ? '保存中…' : '导入并保存'}
+              {saving ? t('modelsDev.save.busy') : t('modelsDev.save.label')}
             </button>
           </div>
         </footer>
