@@ -1561,7 +1561,9 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
 
   // T10.200（root R-60）：桌面端交给前端的云端错误原文，逐字从 Rust 源码里读出来再归类。Rust 改了
   // 措辞、加了新的失败种类而 classifyCloudFailure 没跟上时，这里变红，不会悄悄落进关键词兜底。
-  const rust = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 读整个 commands 目录而不是 mod.rs：这个模块正在按域拆分（ADR-ARCH-107），
+  // 清单写死一次就多一次假失败。
+  const rust = readCommandSources();
   const rustLiteral = (literal) => {
     assert.ok(rust.includes(`"${literal}"`), `Rust 源码里已找不到这句错误原文，请同步 classifyCloudFailure：${literal}`);
     return literal;
@@ -6065,6 +6067,22 @@ const ANDROID_MOBILE_DIR = path.join(process.cwd(), 'apps', 'android', 'app', 's
  * 为什么不写死文件清单：这个目录一直在按语义拆分（`claude.rs` → `claude_cli.rs`，
  * ADR-ARCH-041/098），清单写死一次就多一次假失败——而假失败会让人去改断言，不是改代码。
  */
+/**
+ * 读 `src-tauri/src/commands/` 下的全部 Rust 源（含子目录）。
+ *
+ * 为什么不写死文件清单：这个目录正在按域拆分（`ledger_export`/`maintenance`/`prices`/`cloud_http`…，
+ * 见 `docs/architecture/commands-split-plan.md`），清单写死一次就多一次假失败。
+ */
+function readCommandSources() {
+  const root = path.join(process.cwd(), 'src-tauri', 'src', 'commands');
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const target = path.join(dir, entry.name);
+    if (entry.isDirectory()) return walk(target);
+    return entry.name.endsWith('.rs') ? [readSource(target)] : [];
+  });
+  return walk(root).join('\n');
+}
+
 function readQuotaBackendSources() {
   const root = path.join(process.cwd(), 'src-tauri', 'src', 'quota');
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

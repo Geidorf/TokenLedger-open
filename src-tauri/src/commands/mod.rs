@@ -32,166 +32,6 @@ static WALLPAPER_UPDATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 #[cfg(target_os = "windows")]
 static EVENT_LOCKSCREEN_REFRESH_PENDING: AtomicBool = AtomicBool::new(false);
 
-fn emit_app_event(app_handle: &tauri::AppHandle, event: &str) {
-    let _ = app_handle.emit(event, json!({ "source": "backend" }));
-}
-
-fn is_missing_rpc_signature(status: reqwest::StatusCode, body: &str, function_name: &str) -> bool {
-    status == reqwest::StatusCode::NOT_FOUND
-        && body
-            .to_ascii_lowercase()
-            .contains(&function_name.to_ascii_lowercase())
-        && (body.contains("PGRST202")
-            || body
-                .to_ascii_lowercase()
-                .contains("could not find the function")
-            || body.to_ascii_lowercase().contains("schema cache"))
-}
-
-/// T10.185: a Stats v2 RPC signature can exist while the specific database has
-/// not yet run migration `20260905162953_android_custom_date_ranges.sql`. On
-/// such a project every v2 RPC still shares `private.tokenledger_normalize_query_v2`,
-/// whose pre-custom form raises this exact, stable diagnostic for any `range`
-/// it does not recognise — `custom` included: HTTP 400, SQLSTATE `22023`, and
-/// the literal message `query-v2: invalid range custom`.
-///
-/// T10.185 review P3-2: matches Android's
-/// `SupabaseHttpException.isLegacyCustomRangeRejection` (`SupabaseGateway.kt`)
-/// field-for-field rather than "22023 and the words somewhere in the body" —
-/// a parsed `code` of exactly `22023` (not merely present as a substring),
-/// plus the `message` field containing both the `query-v2:` prefix and the
-/// contiguous `invalid range custom` phrase. This matters because a
-/// different, equally real `22023` — e.g. `query-v2: custom range exceeds
-/// 731 days` — must not be misread as the migration-not-run signal; Android
-/// has an explicit test for exactly that (`SupabaseGatewayTest.kt`).
-fn is_custom_range_rejected_by_schema(status: reqwest::StatusCode, body: &str) -> bool {
-    if status != reqwest::StatusCode::BAD_REQUEST {
-        return false;
-    }
-    let Ok(parsed) = serde_json::from_str::<Value>(body) else {
-        return false;
-    };
-    if parsed.get("code").and_then(Value::as_str) != Some("22023") {
-        return false;
-    }
-    let message = parsed
-        .get("message")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    message.contains("query-v2:") && message.contains("invalid range custom")
-}
-
-fn supabase_api_error(status: reqwest::StatusCode, _body: String) -> String {
-    format!("Supabase API request failed (HTTP {}).", status.as_u16())
-}
-
-// =============================================================================
-// Bounded retry for cloud HTTP sends
-// =============================================================================
-// T10.18: a transient connect/timeout blip (e.g. proxy egress jitter) used to
-// bubble straight up as a one-shot `error sending request` failure. These
-// helpers classify reqwest send errors and retry only the network-layer kinds
-// that are safe to retry — never an HTTP response, and never a request body
-// error. Each attempt rebuilds the `RequestBuilder` via the supplied closure,
-// because a consumed builder cannot be re-sent.
-
-/// How many times a network-layer send error is retried (so total attempts =
-/// 1 + this value).
-const CLOUD_HTTP_MAX_RETRIES: usize = 3;
-/// Base backoff; attempt `n` waits `base * 2^n` plus a small deterministic
-/// jitter derived from the attempt index (no `rand` dependency needed).
-const CLOUD_HTTP_RETRY_BASE_MILLIS: u64 = 200;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CloudSendErrorKind {
-    Connect,
-    Timeout,
-    /// Network-level failure that is neither connect nor timeout (e.g.
-    /// connection reset mid-request). Still safe to retry.
-    Network,
-    /// Not retryable: request construction, redirect policy, body, or a
-    /// decoded/HTTP-layer error.
-    Other,
-}
-
-fn classify_reqwest_send_error(error: &reqwest::Error) -> CloudSendErrorKind {
-    if error.is_timeout() {
-        CloudSendErrorKind::Timeout
-    } else if error.is_connect() {
-        CloudSendErrorKind::Connect
-    } else if error.is_request() || error.is_body() || error.is_decode() || error.is_redirect() {
-        CloudSendErrorKind::Other
-    } else {
-        // reqwest exposes no finer variant for mid-stream connection resets;
-        // those surface here and are safe to retry.
-        CloudSendErrorKind::Network
-    }
-}
-
-impl CloudSendErrorKind {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Connect => "connect",
-            Self::Timeout => "timeout",
-            Self::Network => "network",
-            Self::Other => "other",
-        }
-    }
-
-    fn is_retryable(self) -> bool {
-        !matches!(self, Self::Other)
-    }
-}
-
-fn cloud_http_retry_backoff(attempt: usize) -> std::time::Duration {
-    let shift = attempt.min(10) as u32;
-    let base = CLOUD_HTTP_RETRY_BASE_MILLIS.saturating_mul(1u64 << shift);
-    // Deterministic jitter (0..=base/2) without a RNG dependency.
-    let jitter = if attempt == 0 {
-        0
-    } else {
-        (base / 2) / (attempt as u64).saturating_add(1)
-    };
-    std::time::Duration::from_millis(base.saturating_add(jitter))
-}
-
-/// Send a cloud request with bounded exponential backoff, retrying only
-/// retryable network-layer errors. `build` must return a fresh
-/// `RequestBuilder` on every call. `context` labels the operation in logs and
-/// the final error message.
-async fn send_cloud_request_with_retry<F>(
-    context: &str,
-    build: F,
-) -> Result<reqwest::Response, String>
-where
-    F: Fn() -> reqwest::RequestBuilder,
-{
-    let mut attempt = 0usize;
-    loop {
-        let result = build().send().await;
-        match result {
-            Ok(response) => return Ok(response),
-            Err(error) => {
-                let kind = classify_reqwest_send_error(&error);
-                if !kind.is_retryable() || attempt >= CLOUD_HTTP_MAX_RETRIES {
-                    return Err(format!("{context} failed [{}]: {error}", kind.label()));
-                }
-                let backoff = cloud_http_retry_backoff(attempt);
-                eprintln!(
-                    "{context} send failed [{}] (attempt {}/{}), retrying in {}ms: {error}",
-                    kind.label(),
-                    attempt + 1,
-                    CLOUD_HTTP_MAX_RETRIES + 1,
-                    backoff.as_millis()
-                );
-                tokio::time::sleep(backoff).await;
-                attempt += 1;
-            }
-        }
-    }
-}
-
 // =============================================================================
 // Tauri command wrappers
 // =============================================================================
@@ -7003,9 +6843,12 @@ fn read_local_rows_on(
 }
 
 pub(crate) mod anomaly_rows;
+mod cloud_http;
 mod ledger_export;
 mod maintenance;
 mod prices;
+#[allow(unused_imports)]
+pub(crate) use cloud_http::*;
 #[allow(unused_imports)]
 pub(crate) use ledger_export::*;
 #[allow(unused_imports)]
