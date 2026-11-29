@@ -32,7 +32,6 @@
   "src/utils/contracts/costProfile.ts": 53,
   "src/utils/contracts/quota.ts": 23,
   "src/utils/contracts/statsQuery.ts": 33,
-  "src/utils/dashboardLayout.ts": 19,
   "src/utils/format.ts": 2,
   "src/utils/heldRangeNotice.ts": 3,
   "src/utils/insightRules.ts": 43,
