@@ -138,7 +138,7 @@
 
 ## 验收状态（2026-11-28，第 63 批实测）
 
-分支 `cindy-a1/arch-entropy` 首次在本机跑通**全量门禁** `npm run check`，输出末行：
+本分支首次在本机跑通**全量门禁** `npm run check`，输出末行：
 `All checks passed; tracked files are unchanged.`
 
 | 门禁 | 结果 |
@@ -167,9 +167,8 @@
 | Android 门禁（单测/lint/截图/assemble） | 本机未设 `ANDROID_HOME` | 标记「待平台验收」，在具备 Android SDK 的机器上跑 `npm run android:verify` |
 | macOS 窗口与锁屏行为 | 非 macOS 主机 | 同上 |
 
-**合入前仍需**：① 等 `codex-wv/webdav-cloud-usage` 与 `gemini-c4/settings-gateway-align` 合入
-`main`；② 把 `main` 合回本分支；③ 重跑 `npm run check`（本条即验证清单）；④ 再动
-`commands/mod.rs`（17,761 行）。
+**合入前仍需**：① 等两条在途分支合入 `main`（谁占用了哪些文件见下节）；② 把 `main` 合回
+本分支；③ 重跑 `npm run check`（本条即验证清单）；④ 再动 `commands/mod.rs`（17,761 行）。
 
 ## 工具链遗留
 
@@ -182,8 +181,8 @@
 **为什么删**：`package.json`、CI 工作流、其它脚本与文档里都没有引用它；脚本第一件事是
 `require.resolve('@napi-rs/canvas')`，而 `@napi-rs/canvas` **不在依赖里**（`package-lock.json`
 只有传递依赖 `@napi-rs/wasm-runtime`），也就是说它在这份仓库里根本跑不起来。它默认把产物写到
-`artifacts/T10.223-share-templates`——一个带任务编号的私有路径。留着它只会让下一个人以为
-「海报模板有离线渲染工具」而实际一跑就崩。
+一个带内部任务编号的私有产物目录。留着它只会让下一个人以为「海报模板有离线渲染工具」
+而实际一跑就崩。
 
 **若要恢复**：需要先决定海报模板是否需要离线渲染（以及谁维护 `@napi-rs/canvas` 这个原生依赖），
 再把脚本作为正式工具接入门禁或文档，而不是把一份跑不起来的脚本放回 `scripts/`。
@@ -282,10 +281,41 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 
 **为什么还没做**：不影响用户与生产构建，排在最后。
 
+## 在途分支的整合状态（2026-11-28 复核，待外部动作）
+
+外部评审提出「两条分支内容已整合，可删除」。**实测不是这样**，记下来避免下一个人照着删：
+
+| 检查 | 结果 |
+|---|---|
+| `main` 是否有 `sync_shared_usage_v1` | 没有（0 处引用） |
+| `main` 是否有 `day_rollover_hour` | 没有（0 处引用） |
+| `main` 是否有 `supabase/migrations/*shared_usage*` | 没有 |
+
+两条分支的 merge-base 是 `bb84353`，落后 `main` 19 个提交；`gemini-c4` 的历史**包含**
+`codex-wv`，所以**合并 `gemini-c4` 就等于合并两条**，`codex-wv` 不需要单独处理，
+也**不能删**——删掉就丢了 2 个功能（共享用量的云端同步、日切小时）。
+
+### 与主线的冲突面（3 处，其中 1 处是语义冲突）
+
+| 文件 | 冲突块 | 谁的 | 处理 |
+|---|---|---|---|
+| `src-tauri/src/commands/mod.rs` | 1 | 分支 owner | 语义：分支新增 `query_bounds_with_rollover` + `day_rollover_hour`，`main` 已改成快照式 `read_local_rows_on`。两者如何共存只有做日切的人能判断 |
+| `src-tauri/src/gateway/mod.rs` | 2 | 本分支 | 机械：分支加 `GatewayStatus`，本分支把 `mod model;` 移到同一位置 → 两段并存 |
+| `src-tauri/src/settings.rs` | 1 | 本分支 | 机械：分支在文件末尾加代码，本分支把内联测试换成 `#[path]` → 保留 `#[path]` 与他们的代码 |
+
+### 分支侧 SQL 回归待核对的一处
+
+分支新增的 `supabase/tests/shared_usage_cloud_regression.sql` 第 43–45 行与第 52–54 行断言了
+`token_logs` 的**全局行数**（不带 `machine_id` 过滤的 `count(*)`）。这类断言只有在「直接写入会
+清掉同日 relay 行」由触发器保证时才成立；本机没有带本地栈的 Docker，无法执行验证。
+分支合并后必须在有 Docker 的机器上跑 `npm run supabase:verify:release`，确认这两组行数断言
+与 fixture 一致——外部评审提到的「行数不匹配」应落在这里。
+
 ## 并行协调（本仓库同时在跑的分支）
 
-2026-10 实测：`codex-wv/webdav-cloud-usage` 与 `gemini-c4/settings-gateway-align` 两个
-在途分支都改了 `src-tauri/src/commands/mod.rs`、`commands/gateway_cloud.rs`、
+2026-10 实测：两条在途分支（分支名属内部协作材料，见
+[`docs/internal-collaboration-materials.md`](../internal-collaboration-materials.md)）
+都改了 `src-tauri/src/commands/mod.rs`、`commands/gateway_cloud.rs`、
 `commands/peer_shared.rs`、`commands/magpie_import.rs`、`src/i18n/{zh,en}.ts` 与
 `components/settings/PeerSharedUsageCard.tsx`。
 
