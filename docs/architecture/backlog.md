@@ -167,8 +167,9 @@
 | Android 门禁（单测/lint/截图/assemble） | 本机未设 `ANDROID_HOME` | 标记「待平台验收」，在具备 Android SDK 的机器上跑 `npm run android:verify` |
 | macOS 窗口与锁屏行为 | 非 macOS 主机 | 同上 |
 
-**合入前仍需**：① 等两条在途分支合入 `main`（谁占用了哪些文件见下节）；② 把 `main` 合回
-本分支；③ 重跑 `npm run check`（本条即验证清单）；④ 再动 `commands/mod.rs`（17,761 行）。
+**已完成**：① 两条在途分支已合入 `main`（PR #217）；② `main` 已合回本分支；
+③ 合并后重跑各项门禁全绿。原先被它们占用的 `commands/mod.rs`（17,761 行）**现已解封**，
+见下方 P3(1)。
 
 ## 工具链遗留
 
@@ -244,8 +245,11 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 
 **风险**：中-高。改动面大，必须 `cargo test` 全绿；命令名与签名不得变化（IPC 契约）。
 
-**为什么还没做**：需要 Rust 工具链窗口（本机需显式 `cargo +1.96.0`），且与前端批次并行
-更容易出事故。
+**为什么还没做**（2026-11-29 更新）：原先唯一的阻塞——两条在途分支占用该文件——已经解除，
+PR #217 合入后 `commands/mod.rs` 只剩主线自己的内容。现在可以直接按
+[`commands-split-plan.md`](commands-split-plan.md) 执行。注意合并带入的「日切小时」让
+`get_local_stats_v2_snapshot_with_entity_at_mode` 同时承载「区间按日切小时算」与「行走快照连接」，
+拆分时这两者要一起搬走，不要只搬一半。
 
 ### (2) `src/index.css` 的剩余部分基本是「真正的全局样式」（已收敛）
 
@@ -281,35 +285,26 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 
 **为什么还没做**：不影响用户与生产构建，排在最后。
 
-## 在途分支的整合状态（2026-11-28 复核，待外部动作）
+## 在途分支整合（2026-11-29 已完成）
 
-外部评审提出「两条分支内容已整合，可删除」。**实测不是这样**，记下来避免下一个人照着删：
+两条分支的真实关系是**一条链**：`gemini-c4/settings-gateway-align` 的历史包含
+`codex-wv/webdav-cloud-usage`。合并 `gemini-c4` 即覆盖两者，`codex-wv` 无需单独处理。
 
-| 检查 | 结果 |
-|---|---|
-| `main` 是否有 `sync_shared_usage_v1` | 没有（0 处引用） |
-| `main` 是否有 `day_rollover_hour` | 没有（0 处引用） |
-| `main` 是否有 `supabase/migrations/*shared_usage*` | 没有 |
+整合结果见 PR #217（2026-11-29 已 squash 合入 `main`），要点：
 
-两条分支的 merge-base 是 `bb84353`，落后 `main` 19 个提交；`gemini-c4` 的历史**包含**
-`codex-wv`，所以**合并 `gemini-c4` 就等于合并两条**，`codex-wv` 不需要单独处理，
-也**不能删**——删掉就丢了 2 个功能（共享用量的云端同步、日切小时）。
+- 分支是未完成的 WIP：`settings.rs` 里两个函数各定义两次（其中一份调用不存在的函数）、
+  `Gateway::new` 把端口 `0` 夹成固定端口导致 11 条网关用例 EADDRINUSE、4 条新命令没进
+  ACL 清单与 capabilities、clippy 未过、`panel_shortcut` 的用例与实现互相矛盾。
+- `commands/mod.rs` 唯一语义冲突：分支的「日切小时」只改**区间计算**，主线的「查询快照」
+  只改**怎么读行**，两者正交，合并为「区间按日切小时算 + 行走快照连接」。
+- 按拍板结论：删除三个从未被调用的函数；补上日切小时与网关运行时（暂停/端口/恢复）的 UI。
+- 导航**不随总开关隐藏**：Agent / 供应商 / 网关 / 路由 常驻，关闭状态由页内说明。
 
-### 与主线的冲突面（3 处，其中 1 处是语义冲突）
+**留给后续的两件事**：
 
-| 文件 | 冲突块 | 谁的 | 处理 |
-|---|---|---|---|
-| `src-tauri/src/commands/mod.rs` | 1 | 分支 owner | 语义：分支新增 `query_bounds_with_rollover` + `day_rollover_hour`，`main` 已改成快照式 `read_local_rows_on`。两者如何共存只有做日切的人能判断 |
-| `src-tauri/src/gateway/mod.rs` | 2 | 本分支 | 机械：分支加 `GatewayStatus`，本分支把 `mod model;` 移到同一位置 → 两段并存 |
-| `src-tauri/src/settings.rs` | 1 | 本分支 | 机械：分支在文件末尾加代码，本分支把内联测试换成 `#[path]` → 保留 `#[path]` 与他们的代码 |
-
-### 分支侧 SQL 回归待核对的一处
-
-分支新增的 `supabase/tests/shared_usage_cloud_regression.sql` 第 43–45 行与第 52–54 行断言了
-`token_logs` 的**全局行数**（不带 `machine_id` 过滤的 `count(*)`）。这类断言只有在「直接写入会
-清掉同日 relay 行」由触发器保证时才成立；本机没有带本地栈的 Docker，无法执行验证。
-分支合并后必须在有 Docker 的机器上跑 `npm run supabase:verify:release`，确认这两组行数断言
-与 fixture 一致——外部评审提到的「行数不匹配」应落在这里。
+1. 「外部网关本机共享用量」（本次删除的三个函数所服务的功能）需要产品侧定触发时机。
+2. Supabase 迁移需在有本地栈的机器上跑 `npm run supabase:verify:release` 复核（CI 已跑通，
+   本机没有 Docker）。
 
 ## 并行协调（本仓库同时在跑的分支）
 
