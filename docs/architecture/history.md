@@ -139,3 +139,4 @@
 | `hooks/useSettings.ts` 63 处中文字面量 | 全部接入 i18n（`settingsHook.*` 55 条键），基线 1,448→1,386；保留一处匹配 Rust 错误原文的「中文作为数据」 | ADR-ARCH-116 |
 | `DataHelpSection.tsx` 76 处中文字面量 | 整节接入 i18n（`dataHelp.*` 56 条键，长说明按 `<code>` 前后拆两条），基线 1,386/55 → 1,310/54；6 组契约改为断言键 | ADR-ARCH-116 |
 | 设置搜索索引手抄了 148 条界面标签（其中 6 条已过期） | 名称/说明改消息键、设置项改 `itemKeys`（49 条）；余 81 条全是检索用数据；基线 1,310→1,261 | ADR-ARCH-116 / backlog 1c |
+| `DashboardTab.tsx` 的同步前置与恢复文案 | 纯函数与顶层常量接完 i18n（`dashboard.*` 20 条键），基线 1,261→1,240，该文件 103→82 | ADR-ARCH-116 |

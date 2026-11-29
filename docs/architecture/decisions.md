@@ -3174,6 +3174,16 @@ skip-link 那条契约原本断言 `aria-label="主要内容"`。文案接进 i1
 `devMockTauri.ts` 是样例数据；`src/prototypes/` 的去留是待拍板项（backlog「设计验证页是否
 保留」），在它定下来之前不该被文案门禁绑住。
 
+### 迁移时：断言源码文本的要改，断言运行时值的不用改
+
+迁 `DashboardTab` 时同一份契约文件里出现两类断言：
+
+- `assert.match(source, /'本地扫描失败…'/)` —— 读源码文本，**必须**改成断言键；
+- `assert.deepEqual(cloudSyncRecoveryCopy(...), { title: '先验证 Stats v2…' })` —— 比函数
+  返回值，而测试环境默认语言是中文，值仍是同一句话，**不用改**。
+
+判断方法：看这条断言读的是文件内容还是运行结果。前者绑实现形状，后者绑行为。
+
 ### 判据不该规定引号风格
 
 迁移 `ScanStartupSection` 时撞上一条隐式耦合：两条判据把「键被用到」写成只认单引号
