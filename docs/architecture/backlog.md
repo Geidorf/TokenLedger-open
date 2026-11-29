@@ -255,6 +255,20 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 `get_local_stats_v2_snapshot_with_entity_at_mode` 同时承载「区间按日切小时算」与「行走快照连接」，
 拆分时这两者要一起搬走，不要只搬一半。
 
+### (1b) 云端同步：把「一次同步」显式化为契约
+
+**证据**：`commands/mod.rs` 里 `sync_to_supabase` 主体约 4,000 行，与 `gateway_cloud`、
+`usage_dimensions_publish`、`peer_shared_cloud` 共享同一个「一次同步」边界；单飞
+（`CLOUD_SYNC_SINGLEFLIGHT`）覆盖整个生命周期，任何「准备阶段」都不许自己再拿锁
+（见 [`concurrency-invariants.md`](concurrency-invariants.md) 第 5 节第 5 条）。
+
+**方案**：定义 `SyncSession`（持有单飞守卫、当前会话、修订号基线、本次触碰的小时集合），
+把四个域的上传都改成「接收 `&SyncSession`」，主体只剩编排。**这是设计工作，不是搬文件**。
+
+**风险**：高。改的是并发边界，错误不会让测试立刻红，只会在特定时序下丢一次上传。
+
+**为什么还没做**：`commands/mod.rs` 的文件级拆分已到安全上限，继续降熵需要先有这层抽象。
+
 ### (2) `src/index.css` 的剩余部分基本是「真正的全局样式」（已收敛）
 
 **已完成**：10,949 → 10,064 行，迁出两块（模型费用面板、分享弹窗，含各自断点内的规则），

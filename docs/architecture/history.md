@@ -125,3 +125,4 @@
 | 同上：云会话与云配置的存储层 | 切出 `cloud_session_store.rs`(768)；协调器留在原处，只搬「东西放哪、怎么读回来」 | ADR-ARCH-107 |
 | 同上：统计域 | 切出 `stats_model.rs`(655) 与 `stats_rows.rs`(643)；口径三条与时间解析约定写进文件头 | ADR-ARCH-107 |
 | 同上：8 个内联测试模块（4,227 行） | 外迁 `commands/tests/` + `#[path]`；踩了「花括号计数」与 `include_str!` 两个坑 | ADR-ARCH-107 |
+| `commands/mod.rs` 剩余 10k 行的并发面不可见 | 产出 `concurrency-invariants.md`（锁/世代/获取顺序/切分验收清单），并据此判定文件级拆分已到上限 | ADR-ARCH-114 |
