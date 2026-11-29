@@ -135,3 +135,4 @@
 | `ScanStartupSection.tsx` 36 处中文字面量 | 整节接入 i18n（`scanStartup.*` 31 条键），基线 1,582/58 → 1,546/57；三条判据去掉引号风格耦合 | ADR-ARCH-116 |
 | `WidgetSection.tsx` 32 处中文字面量 | 整节接入 i18n（`widgetSection.*` 30 条键），基线 1,546/57 → 1,514/56；4 条结构契约改为断言键 | ADR-ARCH-116 |
 | `PricingSection.tsx` 48 处中文字面量 | 整节接入 i18n（`pricing.*` 39 条键），基线 1,514/56 → 1,466/55；3 组结构契约改为断言键 | ADR-ARCH-116 |
+| 设置侧栏 7 个目的地的名称与说明是手写中文 | 改为 `labelKey`/`descriptionKey`，渲染与搜索都走 `t()`；基线 1,466→1,448 | ADR-ARCH-116 / backlog 1c |
