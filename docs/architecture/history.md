@@ -142,3 +142,4 @@
 | `DashboardTab.tsx` 的同步前置与恢复文案 | 纯函数与顶层常量接完 i18n（`dashboard.*` 20 条键），基线 1,261→1,240，该文件 103→82 | ADR-ARCH-116 |
 | `DashboardTab.tsx` 剩余 82 处（JSX 与动作文案） | 整节接入 i18n（`dashboard.*` 67 条键），基线 1,240→1,158，该文件清零；7 条契约改为断言键 | ADR-ARCH-116 |
 | `widgetConfig.ts` 31 处文案；且棘轮基线被写坏时静默放行 | 文案接入 i18n（getter 形式）；新增 `validateBaseline()` 校验基线形状（7 条测试） | ADR-ARCH-116 |
+| `ModelsDevImportDialog` 45 处、`DashboardDisplayPreferencesDialog` 29 处中文 | 分别接入 `modelsDev.*`(40) 与 `displayPref.*`(24)；后者把「用中文当枚举值」的 `kind` 改成 `card/source`；基线 1,127→1,054 | ADR-ARCH-116 |
