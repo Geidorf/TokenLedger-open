@@ -137,3 +137,4 @@
 | `PricingSection.tsx` 48 处中文字面量 | 整节接入 i18n（`pricing.*` 39 条键），基线 1,514/56 → 1,466/55；3 组结构契约改为断言键 | ADR-ARCH-116 |
 | 设置侧栏 7 个目的地的名称与说明是手写中文 | 改为 `labelKey`/`descriptionKey`，渲染与搜索都走 `t()`；基线 1,466→1,448 | ADR-ARCH-116 / backlog 1c |
 | `hooks/useSettings.ts` 63 处中文字面量 | 全部接入 i18n（`settingsHook.*` 55 条键），基线 1,448→1,386；保留一处匹配 Rust 错误原文的「中文作为数据」 | ADR-ARCH-116 |
+| `DataHelpSection.tsx` 76 处中文字面量 | 整节接入 i18n（`dataHelp.*` 56 条键，长说明按 `<code>` 前后拆两条），基线 1,386/55 → 1,310/54；6 组契约改为断言键 | ADR-ARCH-116 |
