@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import type { ConfirmationRequest } from '../utils/confirmation';
 import { focusWrapTarget } from '../utils/frontendContracts';
 import { focusablesWithin } from './anchoredPopover';
+import { t } from '../i18n';
 
 interface ConfirmDialogProps extends ConfirmationRequest {
   onCancel: () => void;
@@ -13,8 +14,8 @@ interface ConfirmDialogProps extends ConfirmationRequest {
 export function ConfirmDialog({
   title,
   description,
-  confirmLabel = '确认',
-  cancelLabel = '取消',
+  confirmLabel = t('ui.confirm'),
+  cancelLabel = t('ui.cancel'),
   tone = 'primary',
   onCancel,
   onConfirm,

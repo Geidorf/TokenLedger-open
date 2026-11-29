@@ -8,6 +8,7 @@ import {
   parsePriceTableStatus,
 } from '../../utils/priceTableStatus';
 import { SettingsRow, SettingsToggleRow } from './SettingsPrimitives';
+import { t } from '../../i18n';
 
 /**
  * 设置 → 模型价格：默认价格表的出处（内置或在线更新）、修订与核验日期，以及每日在线
@@ -81,7 +82,7 @@ export function PriceTableStatusRow({ refreshKey = '' }: {
   if (!status) return null;
   return (
     <>
-      <SettingsRow label="价格来源" hint={describePriceTableSource(status)} icon={CloudDownload}>
+      <SettingsRow label={t('priceTable.source')} hint={describePriceTableSource(status)} icon={CloudDownload}>
         <button
           className="secondary-inline"
           type="button"
@@ -91,12 +92,12 @@ export function PriceTableStatusRow({ refreshKey = '' }: {
           title={describePriceTableCheck(status)}
         >
           <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
-          {checking ? '检查中…' : '检查更新'}
+          {checking ? t('priceTable.checking') : t('priceTable.checkUpdate')}
         </button>
       </SettingsRow>
       <SettingsToggleRow
-        label="每天自动更新价格表"
-        hint={`只下载公开的价格表，不上传任何数据；调价只作用于生效日之后的记录。${describePriceTableCheck(status)}`}
+        label={t('priceTable.autoUpdateLabel')}
+        hint={t('priceTable.autoUpdateHint', { status: describePriceTableCheck(status) })}
         icon={RefreshCw}
         checked={status.autoUpdate}
         busy={saving}
