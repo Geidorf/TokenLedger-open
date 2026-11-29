@@ -1,10 +1,13 @@
-# `commands/mod.rs` 拆分方案（待执行）
+# `commands/mod.rs` 拆分方案（执行中）
 
-> 状态：**只读准备完成，未开始执行**。原因：该文件正被两条在途分支占用
-> （两条在途分支，分支名见内部协作材料）。两条分支合入 `main`、
-> 本分支合回 `main` 之后，按本文的批次顺序执行，每批一个独立提交。
+> 状态：**执行中，已完成 2 批**。`17,832 → 16,714` 行。
 >
-> 依据：子代理只读审计（2026-11-28），行号对应 `main@c18c9a6` 之后的 80 批状态，执行前需重新核对。
+> | 批次 | 内容 | 结果 |
+> |---|---|---|
+> | 1 | 账本导出与库体检 | `commands/ledger_export.rs`（1,014 行）：CSV/JSON 同源取值、逐行估价、用量 CSV 落盘、`export_ledger_impl` + 两个内联测试模块 |
+> | 2 | 本机库维护 | `commands/maintenance.rs`（约 110 行）：按日期清理、回收空间、清除本地同步状态 |
+>
+> 剩余批次按下方顺序继续。行号会随每批变化，执行前重新核对。
 
 ## 0. 硬约束（先记住，别踩）
 
@@ -55,8 +58,8 @@
 
 | 顺序 | 搬什么 → 目标 | 同步改 | 风险 |
 |---|---|---|---|
-| 0 | 建 `commands/{stats,prices,cloud_auth,sync,wallpaper,settings,maintenance}.rs` 空壳与 `mod` 声明 | `mod.rs` 的 `use` | 现文件被占用，先等合并 |
-| 1 | 维护/导出：`get_db_info_impl`、`export_db_csv_impl`、`export_usage_csv_impl`、`ledger_csv*`、`format_megabytes`、清理与空间回收 → `maintenance.rs` | 6 个命令壳 | CSV 与价格估算耦合，保留错误文案 |
+| 0 | ~~建空壳与 `mod` 声明~~ **已随前两批完成** | `mod.rs` 的 `use` | — |
+| 1 | ~~导出~~ **已完成** → `ledger_export.rs`；~~清理与空间回收~~ **已完成** → `maintenance.rs` | 命令壳留在 `mod.rs` | 已落地 |
 | 2 | 统计查询：DTO、规范化、过滤、时间窗、聚合、行为分析、明细 → `stats.rs`（长远迁 `stats_query.rs`） | budget 1、period_report 2、cli 多、usage_dimensions 2、usage_anomaly 3 + 测试 | ~4,000 行；Stats v2 口径不能漂移 |
 | 3 | 价格：覆盖、发现、估价、迁移提示、持久化 → `prices.rs` | local_backup 15+、cli、统计估价、`lib.rs` | 文件锁/原子替换/在线 feed 交织；测试依赖私有项 |
 | 4 | 扫描与云同步 pipeline → `sync.rs` | `lib.rs` 3 处、cli 1 处、同步测试、gateway_cloud | 修订号/整桶重算/费用回填/缓存失效跨模块原子性 |
