@@ -38,6 +38,8 @@ import { PricingSection } from "./settings/PricingSection";
 import type { PricingSectionProps } from "./settings/PricingSection";
 import { PriceMigrationNoticeOpenContext } from "./settings/PriceMigrationNotice";
 import { DataHelpSection } from "./settings/DataHelpSection";
+import { DayRolloverCard } from "./settings/DayRolloverCard";
+import type { DayRolloverCardProps } from "./settings/DayRolloverCard";
 import type { DataHelpSectionProps } from "./settings/DataHelpSection";
 import { SettingsSection } from "./settings/SettingsPrimitives";
 import { ModelAccessCard } from "../features/gateway/ModelAccessCard";
@@ -54,6 +56,8 @@ interface SettingsTabProps {
   quota: QuotaSectionProps;
   wallpaper: WallpaperInput;
   scanStartup: ScanStartupSectionProps;
+  /** 每天的起始时刻；不传则不渲染那张卡。 */
+  dayRollover?: DayRolloverCardProps;
   widget: WidgetSectionProps;
   pricing: PricingSectionProps;
   dataHelp: Omit<DataHelpSectionProps, "onOpenCloudSection">;
@@ -298,6 +302,9 @@ export function SettingsTab(props: SettingsTabProps) {
           hidden={activeSection !== "settings-data"}
           aria-hidden={activeSection !== "settings-data"}
         >
+          {/* 日切小时与「数据」同属日期归属语义。可选：只有真正接上设置读写的宿主才渲染，
+              纯展示的测试与嵌入式用法不必为它准备一整套设置状态。 */}
+          {props.dayRollover && <DayRolloverCard {...props.dayRollover} />}
           <DataHelpSection {...props.dataHelp} isActive={activeSection === "settings-data"} onOpenCloudSection={openCloud} />
         </section>
       </div>

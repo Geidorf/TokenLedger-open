@@ -1,6 +1,33 @@
 // 界面文案的中文原文，也是键的唯一来源：en.ts 必须逐键对应（类型检查与
 // src/i18n/messages.test.ts 都会拦）。键按页面分组，占位符写成 {name}。
 export const zh = {
+  // 设置 › 模型接入 › 运行时（临时暂停 / 端口 / 恢复接管）
+  'gatewayRuntime.title': '网关运行时',
+  'gatewayRuntime.hint': '这三项只影响本机监听，不修改任何 Agent 配置。',
+  'gatewayRuntime.paused.label': '临时暂停',
+  'gatewayRuntime.paused.hint': '暂停后不再监听端口，但总开关保持开启；取消暂停会按当前端口重新起监听。',
+  'gatewayRuntime.port.label': '监听端口',
+  'gatewayRuntime.port.hint': '1024–65535。改端口会重启监听，正在进行的请求会断开。',
+  'gatewayRuntime.port.save': '保存端口',
+  'gatewayRuntime.port.invalid': '端口必须是 1024 到 65535 之间的整数。',
+  'gatewayRuntime.port.saved': '已改用端口 {port}。',
+  'gatewayRuntime.restore.label': '恢复已接管的 Agent 配置',
+  'gatewayRuntime.restore.hint': '把仍留着网关备份清单的 Agent 配置改回接入前的样子，用于彻底弃用内置网关。',
+  'gatewayRuntime.restore.action': '恢复全部',
+  'gatewayRuntime.restore.done': '已恢复 {count} 个 Agent 配置。',
+  'gatewayRuntime.restore.none': '没有残留的网关备份清单，不需要恢复。',
+  'gatewayRuntime.status.running': '正在监听 {baseUrl}',
+  'gatewayRuntime.status.paused': '已暂停（端口 {port} 空闲）',
+  'gatewayRuntime.status.stopped': '未在监听',
+  'gatewayRuntime.status.failed': '监听失败：{error}',
+  // 设置 › 数据与帮助 › 每日起始时刻（day_rollover_hour）
+  'dayRollover.card.title': '每天的起始时刻',
+  'dayRollover.card.hint': '决定「今天」从几点开始算。设为 0 就是零点，符合大多数人的习惯；'
+    + '如果你习惯熬夜工作、希望凌晨的用量仍算在前一天，就把它调大。',
+  'dayRollover.select.aria': '每天的起始时刻',
+  'dayRollover.option.zero': '0 点（自然日）',
+  'dayRollover.option.hour': '{hour} 点',
+  'dayRollover.note': '改动只影响看板与明细的日期归属，不修改任何已存记录。',
   // 设置 › 数据与帮助 › 界面语言
   'language.card.title': '界面语言',
   'language.card.hint': '英文界面正在逐页补齐，尚未覆盖的页面暂时显示中文。',

@@ -978,6 +978,8 @@ function MainApp() {
                   enabled: modelAccessEnabled,
                   onChanged: handleModelAccessChanged,
                   onNotify: (text) => showMessage('error', text),
+                  // 运行时三件套要区分「已保存/已恢复」与「失败」，否则成功也弹红条。
+                  onNotifyResult: (type, text) => showMessage(type, text),
                 }}
                 settingsAnchor={settingsAnchor}
                 onSettingsAnchorHandled={() => setSettingsAnchor(null)}
@@ -1063,6 +1065,11 @@ function MainApp() {
                   onSettingChange: settings.updateSetting,
                   onSettingChangeDebounced: settings.updateSettingDebounced,
                   onFlushSettingChange: settings.flushSettingsDebounced,
+                }}
+                dayRollover={{
+                  value: settings.appSettings.day_rollover_hour,
+                  disabled: busy.settings,
+                  onChange: (hour) => settings.updateSetting('day_rollover_hour', hour),
                 }}
                 widget={{
                   appSettings: settings.appSettings,

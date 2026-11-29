@@ -43,7 +43,7 @@ describe('FirstRunGuide', () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.clearAllMocks();
-    vi.mocked(api.gatewayStatus).mockResolvedValue({ running: false, port: 3462, providerCount: 0, enabledCount: 0 });
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ paused: false, running: false, port: 3462, providerCount: 0, enabledCount: 0 });
   });
 
   afterEach(() => {
@@ -107,7 +107,7 @@ describe('FirstRunGuide', () => {
   });
 
   it('网关没起来时引导去网关页，App 的报错在引导里也看得到', async () => {
-    vi.mocked(api.gatewayStatus).mockResolvedValue({ running: false, port: 3462, providerCount: 1, enabledCount: 1, error: '端口 3462 已被占用' });
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ paused: false, running: false, port: 3462, providerCount: 1, enabledCount: 1, error: '端口 3462 已被占用' });
     const { props, rerender } = renderGuide({}, { totalRecords: 3, modelAccessEnabled: true });
     act(() => requestOpenOnboarding());
     expect(await screen.findByText(/端口 3462 已被占用/)).toBeInTheDocument();
@@ -127,9 +127,9 @@ describe('FirstRunGuide', () => {
     act(() => { window.dispatchEvent(new Event('focus')); });
     expect(resolvers).toHaveLength(2);
 
-    await act(async () => resolvers[1]({ running: true, port: 3462, providerCount: 1, enabledCount: 1 }));
+    await act(async () => resolvers[1]({ paused: false, running: true, port: 3462, providerCount: 1, enabledCount: 1 }));
     expect(await screen.findByText(/网关运行中/)).toBeInTheDocument();
-    await act(async () => resolvers[0]({ running: false, port: 3462, providerCount: 1, enabledCount: 1, error: '旧的回包' }));
+    await act(async () => resolvers[0]({ paused: false, running: false, port: 3462, providerCount: 1, enabledCount: 1, error: '旧的回包' }));
     expect(screen.getByText(/网关运行中/)).toBeInTheDocument();
     expect(screen.queryByText(/旧的回包/)).not.toBeInTheDocument();
   });
