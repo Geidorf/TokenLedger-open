@@ -235,20 +235,20 @@ export function dashboardRefreshCopy({
 }): DashboardRefreshCopy {
   if (scope === 'cloud') {
     if (syncBusy) {
-      return { busy: true, label: '同步中…', ariaLabel: '正在同步并刷新云端看板' };
+      return { busy: true, label: t('dashboard.action.cloudSyncing'), ariaLabel: t('dashboard.action.cloudSyncingAria') };
     }
     if (statsLoading) {
-      return { busy: true, label: '加载中…', ariaLabel: '正在加载云端看板' };
+      return { busy: true, label: t('dashboard.action.cloudLoading'), ariaLabel: t('dashboard.action.cloudLoadingAria') };
     }
-    return { busy: false, label: '同步并刷新', ariaLabel: '同步并刷新云端看板' };
+    return { busy: false, label: t('dashboard.action.cloudSync'), ariaLabel: t('dashboard.action.cloudSyncAria') };
   }
   if (scanBusy) {
-    return { busy: true, label: '扫描中…', ariaLabel: '正在扫描本地日志并刷新看板' };
+    return { busy: true, label: t('dashboard.action.scanning'), ariaLabel: t('dashboard.action.scanningAria') };
   }
   if (statsLoading) {
-    return { busy: true, label: '加载中…', ariaLabel: '正在加载本机看板' };
+    return { busy: true, label: t('dashboard.action.cloudLoading'), ariaLabel: t('dashboard.action.localLoadingAria') };
   }
-  return { busy: false, label: '刷新扫描', ariaLabel: '刷新并扫描本地日志' };
+  return { busy: false, label: t('dashboard.action.scan'), ariaLabel: t('dashboard.action.scanAria') };
 }
 
 export function shouldShowDeviceDistribution(
@@ -306,12 +306,12 @@ function QuotaRecoveryCue({
     <div
       className="quota-recovery-cue cloud-recovery-banner"
       role="region"
-      aria-label="额度失败恢复入口"
+      aria-label={t('dashboard.quota.recoveryAria')}
       aria-busy={busy || undefined}
     >
       <div>
-        <strong>额度暂时无法更新</strong>
-        <span>详细额度区位于下方；可以直接重新读取，或检查来源配置。</span>
+        <strong>{t('dashboard.quota.unavailableTitle')}</strong>
+        <span>{t('dashboard.quota.unavailableHint')}</span>
       </div>
       <div className="cloud-recovery-actions">
         <button
@@ -319,14 +319,14 @@ function QuotaRecoveryCue({
           type="button"
           onClick={onRefresh}
           disabled={busy}
-          aria-label={busy ? '正在重新读取额度' : '重新读取额度'}
-          title={busy ? '正在重新读取额度' : '重新读取额度'}
+          aria-label={busy ? t('dashboard.quota.rereading') : t('dashboard.quota.reread')}
+          title={busy ? t('dashboard.quota.rereading') : t('dashboard.quota.reread')}
           aria-busy={busy || undefined}
         >
-          {busy ? '读取中…' : '重新读取额度'}
+          {busy ? t('dashboard.quota.rereadingShort') : t('dashboard.quota.reread')}
         </button>
         <button className="ghost-inline" type="button" onClick={onOpenSettings} disabled={busy}>
-          检查额度来源
+          {t('dashboard.quota.openSources')}
         </button>
       </div>
     </div>
@@ -464,13 +464,13 @@ export function DashboardTab({
   const cloudSyncDescriptionId = cloudSyncDisabledReasonText ? 'cloud-sync-recovery' : undefined;
   const statsRecovery = statsErrorRecoveryCopy(scope, statsError, statsErrorAction || 'load');
   const onStatsRecoveryRetry = statsErrorAction === 'scan' && onScan ? onScan : onRetryStats;
-  const statsRecoveryLabel = statsErrorAction === 'scan' ? '重试扫描' : '重试加载';
+  const statsRecoveryLabel = statsErrorAction === 'scan' ? t('dashboard.stats.retryScan') : t('dashboard.stats.retryLoad');
   const statsRecoveryBusy = statsErrorAction === 'scan' ? scanBusy : statsLoading;
   const statsRecoveryButtonLabel = statsRecoveryBusy
-    ? statsErrorAction === 'scan' ? '扫描中…' : '加载中…'
+    ? statsErrorAction === 'scan' ? t('dashboard.action.scanning') : t('dashboard.action.cloudLoading')
     : statsRecoveryLabel;
   const statsRecoveryButtonAriaLabel = statsRecoveryBusy
-    ? statsErrorAction === 'scan' ? '正在扫描本地日志' : '正在加载统计数据'
+    ? statsErrorAction === 'scan' ? t('dashboard.stats.scanningAria') : t('dashboard.stats.loadingAria')
     : statsRecoveryLabel;
   // 按失败种类给恢复动作（T10.200，T10.185 评审 P3-5）。没有错误文字却也没有数据时（理论上不再出现），
   // 按一般的云端或本机读取失败处理，至少留一个重试。
@@ -511,18 +511,18 @@ export function DashboardTab({
       })}
     </div>
   );
-  const cloudSyncButtonLabel = syncBusy ? '同步中…' : '立即同步';
-  const cloudSyncButtonAriaLabel = syncBusy ? '正在同步本机数据到云端' : '立即同步本机数据到云端';
+  const cloudSyncButtonLabel = syncBusy ? t('dashboard.action.cloudSyncing') : t('dashboard.syncNow.label');
+  const cloudSyncButtonAriaLabel = syncBusy ? t('dashboard.syncNow.busyAria') : t('dashboard.syncNow.aria');
   const cloudSyncButtonTitle = syncBusy
-    ? '正在同步本机数据到云端'
-    : cloudSyncDisabledReasonText || '立即同步本机数据到云端';
+    ? t('dashboard.syncNow.busyAria')
+    : cloudSyncDisabledReasonText || t('dashboard.syncNow.aria');
   const emptyActionBusy = scope === 'cloud' ? syncBusy : scanBusy;
   const emptyActionLabel = scope === 'cloud'
-    ? syncBusy ? '同步中…' : '同步本机数据'
-    : scanBusy ? '扫描中…' : '扫描本地日志';
+    ? syncBusy ? t('dashboard.action.cloudSyncing') : t('dashboard.syncNow.busyLabel')
+    : scanBusy ? t('dashboard.action.scanning') : t('dashboard.scanNow.label');
   const emptyActionAriaLabel = scope === 'cloud'
     ? cloudSyncButtonAriaLabel
-    : scanBusy ? '正在扫描本地日志' : '扫描本地日志';
+    : scanBusy ? t('dashboard.scanNow.busyAria') : t('dashboard.scanNow.label');
   const dashboardRefresh = dashboardRefreshCopy({ scope, statsLoading, scanBusy, syncBusy });
   const quotaRecoveryBusy = quotaLoading || quotaSyncStatus.state === 'syncing';
   // The visible freshness source moved into DashboardContextBar; keep one
@@ -552,7 +552,7 @@ export function DashboardTab({
       const provider = byKey.get(id)!;
       return {
         id,
-        label: `${providerDisplayName(provider)} · ${provider.scope === 'consumer-subscription' ? '订阅' : provider.scope === 'api-organization' ? 'API 组织' : '手工预算'}`,
+        label: `${providerDisplayName(provider)} · ${provider.scope === 'consumer-subscription' ? t('dashboard.scope.subscription') : provider.scope === 'api-organization' ? t('dashboard.scope.apiOrganization') : t('quota.manualBudget')}`,
         visible: effectiveVisible.has(id),
       };
     });
@@ -584,7 +584,7 @@ export function DashboardTab({
 
   if (statsLoading && !stats) {
     return (
-      <div className="content-stack" role="status" aria-label="正在加载看板" aria-busy="true">
+      <div className="content-stack" role="status" aria-label={t('dashboard.loading.boardAria')} aria-busy="true">
         <MetricsSkeleton />
         <LoadingSkeleton className="h-64" />
         <LoadingSkeleton className="h-64" />
@@ -603,8 +603,8 @@ export function DashboardTab({
         <section className="panel empty-panel details-state-error" role="alert" aria-busy={statsRecoveryBusy}>
           <div className="empty-icon"><TriangleAlert className="h-5 w-5" /></div>
           <div>
-            <h2>看板数据暂时不可用</h2>
-            <p>{statsError || '统计服务没有返回数据，请重试。'}</p>
+            <h2>{t('dashboard.error.title')}</h2>
+            <p>{statsError || t('dashboard.error.fallback')}</p>
           </div>
           {renderStatsRecoveryActions('panel')}
         </section>
@@ -650,7 +650,7 @@ export function DashboardTab({
         <div className="page-heading">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-3">
-              {!hasPageTitle && <h1 className="sr-only">Token 使用看板</h1>}
+              {!hasPageTitle && <h1 className="sr-only">{t('dashboard.title.srOnly')}</h1>}
               <DashboardContextBar
                 scope={scope}
                 range={rangeProp}
@@ -663,7 +663,7 @@ export function DashboardTab({
               {heldRangeStatus}
             </div>
           </div>
-          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />调整显示</button>
+          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />{t('dashboard.display.adjust')}</button>
         </div>
         {cloudRecovery && (
           <div className="cloud-recovery-banner" id="cloud-sync-recovery" role="status">
@@ -671,13 +671,13 @@ export function DashboardTab({
               <strong>{cloudRecovery.title}</strong>
               <span>{cloudRecovery.description}</span>
             </div>
-            <button className="secondary-inline" type="button" onClick={onOpenCloudSettings}>去设置</button>
+            <button className="secondary-inline" type="button" onClick={onOpenCloudSettings}>{t('dashboard.openSettings')}</button>
           </div>
         )}
         {scope === 'cloud' && unsyncedRecords !== null && unsyncedRecords > 0 && (
           <div className="data-coverage-banner" role="status">
             <TriangleAlert className="h-4 w-4" />
-            <span>本机仍有 {formatNum(unsyncedRecords)} 条记录待上传；云端趋势暂不视为完整数据。</span>
+            <span>{t('dashboard.unsynced.anywhere', { count: formatNum(unsyncedRecords) })}</span>
             <button
               type="button"
               onClick={onSync}
@@ -721,13 +721,13 @@ export function DashboardTab({
           hiddenSourceIds={displayPreferences.preferences.hiddenQuotaSourceIds}
         />
         }
-        <section className="panel empty-panel" aria-label="暂无数据看板">
+        <section className="panel empty-panel" aria-label={t('dashboard.empty.regionAria')}>
           <div className="empty-icon">
             {scope === 'cloud' ? <Cloud className="h-5 w-5" /> : <RefreshCw className="h-5 w-5" />}
           </div>
           <div>
-            <h2>{scope === 'cloud' ? '云端暂无 Token 记录' : '暂无 Token 记录'}</h2>
-            <p>{scope === 'cloud' ? '将本机数据同步到云端，或切换设备范围。' : '扫描一次本机日志，就能看到每天用了多少 Token、花在哪些模型和工具上。只在本机计算，不上传。'}</p>
+            <h2>{scope === 'cloud' ? t('dashboard.empty.cloudTitle') : t('dashboard.empty.localTitle')}</h2>
+            <p>{scope === 'cloud' ? t('dashboard.empty.cloudHint') : t('dashboard.empty.localHint')}</p>
           </div>
           <button
             className="primary-inline"
@@ -746,10 +746,10 @@ export function DashboardTab({
           </button>
 
           {scope === 'local' && (
-            <div className="zero-data-diagnostics" role="region" aria-label="本地日志扫描诊断与支持目录">
+            <div className="zero-data-diagnostics" role="region" aria-label={t('dashboard.empty.diagAria')}>
               <div className="zero-data-diagnostics-head">
                 <FolderSearch className="h-4 w-4 text-primary" />
-                <span>会自动读取这些工具的默认日志目录</span>
+                <span>{t('dashboard.empty.defaultDirs')}</span>
               </div>
               <div className="zero-data-paths-grid">
                 <div className="zero-data-path-chip">
@@ -782,19 +782,19 @@ export function DashboardTab({
                 </div>
               </div>
               <p className="zero-data-diagnostics-tips">
-                扫描后仍为空：刚安装的工具还没有对话记录，先在工具里发起一次对话再扫描。
+                {t('dashboard.empty.stillEmpty')}
               </p>
               <div className="zero-data-diagnostics-actions">
                 <button className="secondary-inline" type="button" onClick={requestOpenOnboarding}>
                   <Sparkles className="h-3.5 w-3.5" />
-                  打开新手引导
+                  {t('dashboard.empty.onboarding')}
                 </button>
                 <button className="ghost-inline" type="button" onClick={onOpenQuotaSettings}>
                   <Settings className="h-3.5 w-3.5" />
-                  配置额度与来源
+                  {t('dashboard.empty.quotaSources')}
                 </button>
                 <button className="ghost-inline" type="button" onClick={onOpenCloudSettings}>
-                  云端与常规设置
+                  {t('dashboard.empty.settings')}
                 </button>
               </div>
             </div>
@@ -809,7 +809,7 @@ export function DashboardTab({
     <div className="content-stack dashboard-stack" data-entrance={entrance === 'settled' ? 'settled' : undefined} aria-busy={rangeSwitchPending || undefined}>
       <div className="page-heading">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
-          {!hasPageTitle && <h1 className="sr-only">Token 使用看板</h1>}
+          {!hasPageTitle && <h1 className="sr-only">{t('dashboard.title.srOnly')}</h1>}
           <DashboardContextBar
             scope={scope}
             range={rangeProp}
@@ -824,9 +824,9 @@ export function DashboardTab({
         <div className="dashboard-refresh-status">
           <DashboardLayoutSwitcher layouts={dashboardLayouts.state.layouts} activeId={dashboardLayouts.layout.id} onSwitch={dashboardLayouts.switchLayout} />
           <button className="ghost-inline" type="button" aria-pressed={editingLayout} onClick={() => setEditingLayout(value => !value)}>
-            <LayoutGrid className="h-4 w-4" />{editingLayout ? '完成布局' : '编辑布局'}
+            <LayoutGrid className="h-4 w-4" />{editingLayout ? t('dashboard.layout.done') : t('dashboard.layout.edit')}
           </button>
-          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />调整显示</button>
+          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />{t('dashboard.display.adjust')}</button>
           <button
             className="secondary-inline"
             type="button"
@@ -842,7 +842,7 @@ export function DashboardTab({
           </button>
           {refreshCompletedAt && (
             <time className="sr-only" dateTime={refreshCompletedAt}>
-              完成于 {formatLocalDateTime(refreshCompletedAt)}
+              {t('dashboard.refreshedAt', { time: formatLocalDateTime(refreshCompletedAt) })}
             </time>
           )}
         </div>
@@ -854,14 +854,14 @@ export function DashboardTab({
             <strong>{cloudRecovery.title}</strong>
             <span>{cloudRecovery.description}</span>
           </div>
-          <button className="secondary-inline" type="button" onClick={onOpenCloudSettings}>去设置</button>
+          <button className="secondary-inline" type="button" onClick={onOpenCloudSettings}>{t('dashboard.openSettings')}</button>
         </div>
       )}
 
       {scope === 'cloud' && unsyncedRecords !== null && unsyncedRecords > 0 && (
         <div className="data-coverage-banner" role="status">
           <TriangleAlert className="h-4 w-4" />
-          <span>本机仍有 {formatNum(unsyncedRecords)} 条记录待上传；云端趋势和“上一周期”基线可能不完整。</span>
+          <span>{t('dashboard.unsynced.baseline', { count: formatNum(unsyncedRecords) })}</span>
           <button
             type="button"
             onClick={onSync}
@@ -903,9 +903,9 @@ export function DashboardTab({
         onWidth={dashboardLayouts.setCardWidth}
         onEdit={() => setEditingLayout(true)}
         emptyNote={(id) => id === 'heatmap'
-          ? '当前范围不显示热力图：选「今年」「全部」或超过 31 天的自定义范围时出现。'
-          : id === 'context' ? '只统计经本机网关、记下请求构成的请求；当前范围还没有。'
-            : id === 'anomaly' ? '用量异常只看本机账本，切到「本机」口径时出现。' : '当前范围没有可显示的内容。'}
+          ? t('dashboard.emptyCard.heatmap')
+          : id === 'context' ? t('dashboard.emptyCard.context')
+            : id === 'anomaly' ? t('dashboard.emptyCard.anomaly') : t('dashboard.emptyCard.other')}
         renderCard={(id) => {
           switch (id) {
             case 'metrics':
@@ -923,7 +923,7 @@ export function DashboardTab({
               return <TrendPanel trends={stats.trends} activeTools={activeToolsList} comparison={stats.comparison} range={range} scope={scope}
                 overviewStats={stats} pendingUploads={unsyncedRecords} />;
             case 'quota':
-              return <div ref={quotaSectionRef} tabIndex={-1} aria-label="订阅额度详情" className="dashboard-preference-module quota-details-anchor">
+              return <div ref={quotaSectionRef} tabIndex={-1} aria-label={t('dashboard.quotaDetail.aria')} className="dashboard-preference-module quota-details-anchor">
                 {quotaError && <QuotaRecoveryCue busy={quotaRecoveryBusy} onRefresh={onRefreshQuotas} onOpenSettings={onOpenQuotaSettings} />}
                 <QuotaPanel providers={quotaProviders} loading={quotaLoading} error={quotaError} showRecoveryActions={false}
                   quotaSyncStatus={quotaSyncStatus} onRefresh={onRefreshQuotas} onSyncNow={onQuotaSyncNow}
@@ -947,7 +947,7 @@ export function DashboardTab({
               return <Suspense fallback={null}><BudgetOverviewCard scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>;
             case 'insights':
               return <section className="dashboard-preference-module" aria-labelledby="dashboard-insights-title">
-                <h2 id="dashboard-insights-title" className="insight-group-title">消费洞察 · 缓存与模型经济</h2>
+                <h2 id="dashboard-insights-title" className="insight-group-title">{t('dashboard.insights.title')}</h2>
                 <CacheFlowPanel summary={stats.summary} />
                 <ModelCostDistributionPanel models={allModelsList} totalCost={stats.summary.totalCost} onModelClick={onModelClick} />
                 {allModelsList.length > 1 && <CostEfficiencyQuadrantPanel models={allModelsList} onModelClick={onModelClick} toolColors={toolColors} />}
@@ -977,9 +977,9 @@ export function DashboardTab({
         }}
       />
 
-      <p className="text-xs text-faint" title={`数据时间 ${lastUpdated}`}>
-        当前显示：{showTotalTokens ? `总计 ${formatTokens(summaryEffectiveTokens(stats.summary) + stats.summary.cachedTokens)}` : `有效 ${formatTokens(summaryEffectiveTokens(stats.summary))}`} Tokens
-        {showTotalTokens ? '（包含缓存）' : ` · 缓存 ${formatTokens(stats.summary.cachedTokens)}`}
+      <p className="text-xs text-faint" title={t('dashboard.updatedAt', { time: lastUpdated })}>
+        {t('dashboard.showing.lead')}{showTotalTokens ? t('dashboard.showing.total', { tokens: formatTokens(summaryEffectiveTokens(stats.summary) + stats.summary.cachedTokens) }) : t('dashboard.showing.effective', { tokens: formatTokens(summaryEffectiveTokens(stats.summary)) })} Tokens
+        {showTotalTokens ? t('dashboard.showing.includingCache') : t('dashboard.showing.cache', { tokens: formatTokens(stats.summary.cachedTokens) })}
       </p>
       {preferencesDialog}
     </div>

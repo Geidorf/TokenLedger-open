@@ -320,9 +320,9 @@ test('额度失败在长趋势内容前提供可执行恢复入口', () => {
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(dashboard, /function QuotaRecoveryCue\([\s\S]*className="quota-recovery-cue cloud-recovery-banner"/);
-  assert.match(dashboard, /className="quota-recovery-cue cloud-recovery-banner"[\s\S]*role="region"[\s\S]*aria-label="额度失败恢复入口"/);
+  assert.match(dashboard, /className="quota-recovery-cue cloud-recovery-banner"[\s\S]*role="region"[\s\S]*aria-label=\{t\('dashboard\.quota\.recoveryAria'\)\}/);
   assert.match(dashboard, /quotaError && \([\s\S]*<QuotaRecoveryCue[\s\S]*onRefresh=\{onRefreshQuotas\}[\s\S]*onOpenSettings=\{onOpenQuotaSettings\}/);
-  assert.match(dashboard, /详细额度区位于下方；可以直接重新读取，或检查来源配置。/);
+  assert.match(dashboard, /dashboard\.quota\.unavailableHint/);
   assert.match(css, /\.quota-recovery-cue \{[\s\S]*display: flex;[\s\S]*var\(--color-danger-soft-bg\)/);
   assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.quota-recovery-cue \{[\s\S]*display: flex;/);
 });
@@ -345,7 +345,7 @@ test('本地扫描失败写入看板恢复状态而不是只显示一次性 Toas
   assert.match(dashboard, /statsErrorAction === 'scan'[\s\S]*onScan/);
   // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
   assert.match(dashboard, /dashboard\.stale\.scan/);
-  assert.match(dashboard, /'重试扫描'/);
+  assert.match(dashboard, /dashboard\.stats\.retryScan/);
 });
 
 test('后台统计重试失败保留看板恢复态而不打断用户 Toast', () => {
@@ -414,7 +414,7 @@ test('统计恢复错误详情在窄屏可收缩并对长路径任意断行', ()
 test('统计恢复动作在重试期间暴露忙碌语义并更新可见动作文案', () => {
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboard, /const statsRecoveryBusy = statsErrorAction === 'scan' \? scanBusy : statsLoading;/);
-  assert.match(dashboard, /const statsRecoveryButtonLabel = statsRecoveryBusy[\s\S]*'扫描中…'[\s\S]*'加载中…'/);
+  assert.match(dashboard, /const statsRecoveryButtonLabel = statsRecoveryBusy[\s\S]*dashboard\.action\.scanning[\s\S]*dashboard\.action\.cloudLoading/);
   assert.match(dashboard, /role="alert" aria-busy=\{statsRecoveryBusy\}/);
   assert.match(dashboard, /disabled=\{statsRecoveryBusy\}/);
 });
@@ -3439,7 +3439,7 @@ test('desktop settings cards and loading states expose their information hierarc
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(primitives, /title && <h3 className="settings-card-title">\{title\}<\/h3>/);
-  assert.match(dashboard, /className="content-stack" role="status" aria-label="正在加载看板" aria-busy="true"/);
+  assert.match(dashboard, /className="content-stack" role="status" aria-label=\{t\('dashboard\.loading\.boardAria'\)\} aria-busy="true"/);
   assert.match(logs, /className="details-state" role="status" aria-live="polite"/);
   assert.match(css, /\.settings-card-title \{[\s\S]*margin: 0 0 0 4px;/);
   assert.match(css, /\.settings-nav-status \{[\s\S]*border-radius: var\(--radius-full\);/);
@@ -3502,7 +3502,7 @@ test('dashboard completion and freshness labels share a full local date-time for
   assert.match(fullPreset, /year: 'numeric'/);
   assert.match(fullPreset, /second: '2-digit'/);
   assert.match(dashboard, /formatLocalDateTime\(value\)/);
-  assert.match(dashboard, /完成于 \{formatLocalDateTime\(refreshCompletedAt\)\}/);
+  assert.match(dashboard, /dashboard\.refreshedAt/);
   assert.match(stats, /formatLocalDateTime\(completedAt\)/);
 });
 
@@ -3628,10 +3628,10 @@ test('保留旧画面时页头提示的范围写法与顶栏范围控件一致�
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboard, /const heldRangeStatus = \(\n\s*<div role="status">\n\s*\{heldRangeNotice \? <p className="page-subtitle">\{heldRangeNotice\}<\/p> : null\}/);
   // T10.306f：外层用量页提供可见标题；独立看板保留隐藏标题，范围提示与上下文位置不变。
-  const headingWithContext = /\{!hasPageTitle && <h1 className="sr-only">Token 使用看板<\/h1>\}\n\s*<DashboardContextBar[\s\S]{0,400}?\/>\n\s*\{heldRangeStatus\}\n\s*<\/div>/g;
+  const headingWithContext = /\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}\n\s*<DashboardContextBar[\s\S]{0,400}?\/>\n\s*\{heldRangeStatus\}\n\s*<\/div>/g;
   assert.equal((dashboard.match(headingWithContext) || []).length, 2);
-  assert.match(dashboard, /<div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">Token 使用看板<\/h1>\}/);
-  assert.match(dashboard, /<div className="flex flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">Token 使用看板<\/h1>\}/);
+  assert.match(dashboard, /<div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}/);
+  assert.match(dashboard, /<div className="flex flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}/);
   assert.doesNotMatch(dashboard, /额度状态不依赖消耗记录/);
 });
 
