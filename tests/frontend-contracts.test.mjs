@@ -5449,7 +5449,7 @@ test('share modal uses only defined dual-theme surface tokens', () => {
   assert.match(source, /<strong>\{t\('shareCard\.privacy\.hideCosts'\)\}<\/strong>/);
   // 披露摘要要覆盖三个导出动作（图片与 HTML 简报），三条键缺一不可；
   // 顺序在实现里是 html → included/excluded 嵌套，所以不按顺序断言。
-  const costFacts = source.slice(source.indexOf('shareCardCostFacts(layout,'));
+  const costFacts = tailFrom(source, 'shareCardCostFacts(layout,');
   for (const key of ['shareCard.costFacts.html', 'shareCard.costFacts.included', 'shareCard.costFacts.excluded']) {
     assert.ok(costFacts.includes(key), `披露摘要缺少 ${key}`);
   }
