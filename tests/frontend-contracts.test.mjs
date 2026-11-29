@@ -343,7 +343,8 @@ test('本地扫描失败写入看板恢复状态而不是只显示一次性 Toas
   assert.match(stats, /setStatsError\(errorMessage\);[\s\S]*showMessage\('error', errorMessage\);/);
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboard, /statsErrorAction === 'scan'[\s\S]*onScan/);
-  assert.match(dashboard, /'本地扫描失败，仍在显示最近一次可信数据'/);
+  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
+  assert.match(dashboard, /dashboard\.stale\.scan/);
   assert.match(dashboard, /'重试扫描'/);
 });
 
@@ -3680,7 +3681,7 @@ test('cloud sync entry points share the Stats v2 capability gate', () => {
   assert.match(app, /if \(!capabilityVerified\)/);
   assert.match(sidebar, /cloudCapabilityVerified/);
   assert.match(sidebar, /disabled=\{syncDisabled\}/);
-  assert.match(dashboard, /先验证 Stats v2，再同步本机数据/);
+  assert.match(dashboard, /dashboard\.syncCue\.verifyTitle/);
   assert.match(dashboard, /const cloudSyncDisabled = syncBusy \|\| !cloudAuthenticated \|\| !cloudCapabilityVerified/);
   assert.match(dashboard, /cloudSyncRecoveryCopy/);
   assert.match(app, /cloudAuthenticated=\{cloud\.cloudStatus\.authenticated\}/);

@@ -35,6 +35,7 @@ import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, 
 import { DASHBOARD_CARDS, DASHBOARD_CARD_IDS, type DashboardCardId } from '../utils/dashboardLayout';
 import { useDashboardLayouts } from '../hooks/useDashboardLayouts';
 import '../styles/dashboardLayout.css';
+import { t } from '../i18n';
 
 // 预算卡片读设置页的预算文案，只在卡片可见时才加载那部分代码。
 const BudgetOverviewCard = lazy(() => import('./dashboard/BudgetOverviewCard').then(module => ({ default: module.BudgetOverviewCard })));
@@ -107,14 +108,14 @@ export function cloudSyncRecoveryCopy(setup: {
 }): { title: string; description: string } | null {
   if (!setup.authenticated) {
     return {
-      title: '先登录云端账户，再同步本机数据',
-      description: '当前设备尚未建立云端会话，请先在设置中登录。',
+      title: t('dashboard.syncCue.signInTitle'),
+      description: t('dashboard.syncCue.signInDescription'),
     };
   }
   if (!setup.capabilityVerified) {
     return {
-      title: '先验证 Stats v2，再同步本机数据',
-      description: '云端能力尚未确认，请先完成设置中的验证步骤。',
+      title: t('dashboard.syncCue.verifyTitle'),
+      description: t('dashboard.syncCue.verifyDescription'),
     };
   }
   return null;
@@ -126,8 +127,8 @@ export function cloudSyncDisabledReason(setup: {
   busy: boolean;
 }): string | null {
   if (setup.busy) return null;
-  if (!setup.authenticated) return '请先在设置与云端登录云端账户';
-  if (!setup.capabilityVerified) return '请先在设置与云端完成 Stats v2 验证';
+  if (!setup.authenticated) return t('dashboard.syncDisabled.signIn');
+  if (!setup.capabilityVerified) return t('dashboard.syncDisabled.verify');
   return null;
 }
 
@@ -139,10 +140,10 @@ export function statsErrorRecoveryCopy(
   if (!error.trim()) return null;
   return {
     title: scope === 'cloud'
-      ? '云端刷新失败，仍在显示当前范围最后一次可信数据'
+      ? t('dashboard.stale.cloud')
       : action === 'scan'
-        ? '本地扫描失败，仍在显示最近一次可信数据'
-        : '本地刷新失败，仍在显示最近一次可信数据',
+        ? t('dashboard.stale.scan')
+        : t('dashboard.stale.refresh'),
     description: error,
   };
 }
@@ -279,16 +280,16 @@ interface DashboardFrame {
 
 /** 顶栏范围控件上的写法（AppHeader 的 RANGE_OPTIONS 与自定义按钮文字）；frontend-contracts 逐项比对。 */
 const RANGE_CONTROL_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = {
-  today: '今日',
-  week: '本周',
-  month: '本月',
-  year: '今年',
-  all: '总计',
+  today: t('dashboard.range.today'),
+  week: t('dashboard.range.week'),
+  month: t('dashboard.range.month'),
+  year: t('dashboard.range.year'),
+  all: t('dashboard.range.all'),
 };
 
 export function rangeControlLabel(range: RangeKey, customRange: CustomDateRange | null): string {
   if (range !== 'custom') return RANGE_CONTROL_LABELS[range];
-  return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : '自定义';
+  return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : t('dashboard.range.custom');
 }
 
 
@@ -477,10 +478,10 @@ export function DashboardTab({
     statsFailureKind(scope, statsError, statsErrorAction) ?? (scope === 'cloud' ? 'service' : 'local-read'),
   );
   const statsRecoveryLinks: Record<Exclude<StatsRecoveryAction, 'retry-load' | 'retry-scan'>, { label: string; onClick: () => void }> = {
-    relogin: { label: '重新登录', onClick: onRelogin },
-    'choose-preset': { label: '选择预设范围', onClick: focusRangePresets },
-    'open-cloud-settings': { label: '去设置', onClick: onOpenCloudSettings },
-    'view-local': { label: '临时查看本机', onClick: onViewLocal },
+    relogin: { label: t('dashboard.recovery.relogin'), onClick: onRelogin },
+    'choose-preset': { label: t('dashboard.recovery.choosePreset'), onClick: focusRangePresets },
+    'open-cloud-settings': { label: t('dashboard.recovery.openSettings'), onClick: onOpenCloudSettings },
+    'view-local': { label: t('dashboard.recovery.viewLocal'), onClick: onViewLocal },
   };
   const renderStatsRecoveryActions = (variant: 'panel' | 'banner') => (
     <div className="cloud-recovery-actions">
@@ -529,9 +530,9 @@ export function DashboardTab({
   // contract remains inspectable without duplicating another visible label.
   const lastUpdated = useMemo(
     () => {
-      if (!stats) return '时间不可得';
+      if (!stats) return t('dashboard.time.unavailable');
       const value = stats.meta?.lastRefreshedAt || stats.meta?.generatedAt;
-      return value ? formatLocalDateTime(value) : '时间不可得';
+      return value ? formatLocalDateTime(value) : t('dashboard.time.unavailable');
     },
     [stats],
   );
