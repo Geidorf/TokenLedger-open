@@ -4082,7 +4082,8 @@ test('cold-start scans do not trigger idle cloud sync without local changes', ()
 test('cloud status and remote quota reads require an explicit user check', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const cloud = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloud.ts'));
-  const commands = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
+  const commands = readCommandSources();
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const native = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
@@ -4667,8 +4668,8 @@ test('Antigravity quota is native-first on every desktop and restricts CodexBar 
 });
 
 test('Windows lock-screen refresh uses a fresh setter file and never reports a rejected update as success', () => {
-  const commands = readSource(
-    path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
+  const commands = readCommandSources();
   const scheduler = readSource(
     path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
   const app = [
@@ -5678,7 +5679,8 @@ test('额度面板说明冷启动空窗，而不是留一片空白', () => {
 test('钥匙串闸门清除失败必须向上暴露，而不是静默吞掉', () => {
   // 原语住在 crate::private_app_data（ADR-ARCH-040 从 quota/mod.rs 搬出）。
   const quota = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'private_app_data.rs'));
-  const commands = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
+  const commands = readCommandSources();
   // 删除这个标记是「停止再向系统要钥匙串」状态的唯一出口。删除失败却继续往下走，
   // 界面表现就是「点了重试，什么都没发生」，而闸门继续生效。
   assert.match(quota, /pub\(crate\) fn remove_private_app_data_file_checked\(\s*app_data_dir: &Path,\s*file_name: &str,\s*\) -> Result<\(\), String>/);
@@ -6524,7 +6526,8 @@ test('Android 原型趋势图带真实时间刻度，单值指标走网格', () 
 // 里根本没有 statusLine —— 界面既不检查也不提示，只给一行无法直接使用的 JSON 片段。
 test('Claude 接入方式给出完整可粘贴的 statusLine 对象与目标文件路径', () => {
   const quota = readQuotaSectionWithCopy();
-  const commands = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
+  const commands = readCommandSources();
 
   // 后端必须能产出带 statusLine 外层与 type 的完整对象，而不只是 "command" 片段。
   assert.match(commands, /fn statusline_settings_block/u);
