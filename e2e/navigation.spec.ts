@@ -1,12 +1,10 @@
 import type { Page } from '@playwright/test';
-import { enableModelAccess, expect, expectNoHorizontalOverflow, openPage, switchPage, test } from './fixtures';
+import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
 // 主要页面：hash 锚点 → 应标为当前页的入口与页内应出现的文案。锚点与 src/hooks/useHashNavigation.ts 一致。
 //
-// 用量子页的落点随「模型接入」总开关变化（内置网关已改为默认关闭）：
-//   - 总开关打开：页头另有一行「用量子页」分段；
-//   - 总开关关闭：子页直接并进顶栏「主要页面导航」，不再重复渲染二级分段。
-// 因此这里只断言「该入口在主容器的导航里被标成当前页」，不绑定它住在哪一个 nav 下——
+// 一级入口常驻：Agent / 供应商 / 网关 / 路由 / 用量 始终在顶栏，用量子页在页头。
+// 这里只断言「该入口在主容器里被标成当前页」，不绑定它住在哪一个 nav 下——
 // 否则每次调整外壳层级，这条与层级无关的契约都会假失败。
 type Current = { label: string };
 const PAGES: { hash: string; current: Current; marker: string }[] = [
@@ -46,12 +44,10 @@ for (const width of WIDTHS) {
       });
     }
 
-    // 网关四页只在「模型接入」打开时存在：总开关关闭时，导航里根本没有它们的入口，
-    // 直接访问 hash 会落回概览。这一组先用设置页把开关打开，再在站点内切页。
+    // 四页常驻：总开关关闭时入口仍在导航里，页内自己说明「模型接入已关闭」。
     for (const { hash, current, marker } of MODEL_PAGES) {
-      test(`模型接入打开后 #${hash} 正常渲染且无横向滚动`, async ({ page }) => {
-        await enableModelAccess(page);
-        await switchPage(page, hash);
+      test(`#${hash} 正常渲染且无横向滚动`, async ({ page }) => {
+        await openPage(page, hash);
         await expect(currentEntry(page, current)).toHaveAttribute('aria-current', 'page');
         await expect(page.locator('main').first().getByText(marker, { exact: false }).first()).toBeAttached();
         await expectNoHorizontalOverflow(page);
@@ -61,8 +57,7 @@ for (const width of WIDTHS) {
 }
 
 test('顶栏与用量页头分段在主要页面之间切换', async ({ page }) => {
-  await enableModelAccess(page);
-  await switchPage(page, 'dashboard');
+  await openPage(page, 'dashboard');
   const steps: Current[] = [
     { label: '请求' },
     { label: '会话' },

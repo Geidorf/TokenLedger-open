@@ -627,7 +627,7 @@ export const zh = {
   'peer.error': '操作失败，请稍后重试。',
   'peer.none': '没有统计其他电脑的共享用量。',
   'peer.pulled': '已统计 {computers} 台电脑的 {calls} 次调用（{at}）。',
-  'peer.emptyRemote': '暂时没有其他电脑的共享用量。',
+  'peer.emptyRemote': 'WebDAV 上还没有其他电脑共享的用量。',
   'peer.cleared': '已停止统计其他电脑的用量，并删除了本机保存的副本。',
   'peer.title': '其他电脑的共享用量',
   'peer.intro': '优先读取外部网关已同步到本机的用量。请在一台桌面端勾选需要代传的电脑。',

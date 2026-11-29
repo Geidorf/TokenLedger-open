@@ -614,7 +614,7 @@ export const en: Record<MessageKey, string> = {
   'peer.error': 'Something went wrong. Please try again later.',
   'peer.none': 'Not counting shared usage from other computers.',
   'peer.pulled': 'Counted {calls} calls from {computers} computers ({at}).',
-  'peer.emptyRemote': 'No shared usage from other computers is available yet.',
+  'peer.emptyRemote': 'No other computer has shared usage on WebDAV yet.',
   'peer.cleared': 'Stopped counting other computers and deleted the local copy.',
   'peer.title': 'Shared usage from other computers',
   'peer.intro': 'Read the usage the external gateway has synced to this computer. Select the computers to relay from one desktop.',

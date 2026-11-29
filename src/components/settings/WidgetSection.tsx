@@ -264,13 +264,13 @@ export function WidgetSection(props: WidgetSectionProps) {
         <WidgetContentGroup {...props} surface="desktop" surfaceName="桌面小组件" />
         <WidgetPreview surface="desktop" config={widgetConfigFromSettings(appSettings, "desktop")} />
       </SettingsCard>
-      {(appSettings.model_access_enabled || appSettings.routing_publish_enabled === true) && (
-        <RoutingPublishCard
-          appSettings={appSettings}
-          busy={props.busy}
-          onSettingChange={props.onSettingChange}
-        />
-      )}
+      {/* 常驻：路由同步是从「手机动态壁纸」里发现的功能，藏起来只会让人以为没有。
+          关闭状态由卡片自己的开关与说明表达，不需要在容器层再做一次可见性判断。 */}
+      <RoutingPublishCard
+        appSettings={appSettings}
+        busy={props.busy}
+        onSettingChange={props.onSettingChange}
+      />
     </SettingsSection>
   );
 }

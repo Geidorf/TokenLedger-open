@@ -6,8 +6,6 @@ import { isUsageTab } from '../types';
 import { showsWindowsLockscreenControls } from '../utils/frontendContracts';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { handleWindowDragDoubleClick, handleWindowDragMouseDown } from './AppHeader';
-import { USAGE_SUB_OPTIONS } from './usage/UsagePage';
-import { USAGE_SUB_TABS } from '../utils/usageNavigation';
 import { t, useLang } from '../i18n';
 
 interface SidebarProps {
@@ -29,7 +27,6 @@ interface SidebarProps {
   wallpaperBusy: boolean;
   appVersion: string;
   /** 模型接入总开关（U-112）；关闭时不显示 Agent、供应商、网关、路由四个入口。 */
-  modelAccessEnabled?: boolean;
 }
 
 export interface CloudSidebarStatusCopy {
@@ -84,15 +81,6 @@ interface NavItem {
  */
 const USAGE_NAV_ITEM: NavItem = { id: 'dashboard', get label() { return t('shell.nav.usage'); }, matches: isUsageTab };
 
-const USAGE_NAV_ITEMS: NavItem[] = USAGE_SUB_OPTIONS.map((option) => {
-  const tab = USAGE_SUB_TABS[option.id];
-  return {
-    id: tab,
-    get label() { return option.label; },
-    matches: (active) => active === tab,
-  };
-});
-
 const MODEL_NAV_ITEMS: NavItem[] = [
   { id: 'agents', get label() { return t('shell.nav.agents'); }, matches: (tab) => tab === 'agents' },
   { id: 'providers', get label() { return t('shell.nav.providers'); }, matches: (tab) => tab === 'providers' },
@@ -131,7 +119,6 @@ export function Sidebar({
   onOpenShareCard,
   wallpaperBusy,
   appVersion,
-  modelAccessEnabled = false,
 }: SidebarProps) {
   const showLockscreenControls = showsWindowsLockscreenControls();
   // The active page's thumb slides between segments (T10.150); items keep aria-current.
@@ -181,7 +168,9 @@ export function Sidebar({
     : t('shell.sync.recoverVerify');
   const syncRecoveryLabel = t(!cloudStatusKnown ? 'shell.sync.recoverCheckShort' : !cloudAuthenticated ? 'shell.sync.recoverSignInShort' : 'shell.sync.recoverVerifyShort');
   const settingsActive = activeTab === 'settings';
-  const navItems = modelAccessEnabled ? [...MODEL_NAV_ITEMS, USAGE_NAV_ITEM] : USAGE_NAV_ITEMS;
+  // 一级入口常驻：总开关关闭时这些页面仍然可达，页内自己说明「模型接入已关闭」以及怎么打开。
+  // 曾按总开关把四个页面从导航里整段摘掉，结果是用户无从发现这些功能，且深链会落回概览。
+  const navItems = [...MODEL_NAV_ITEMS, USAGE_NAV_ITEM];
 
   return (
     <header
