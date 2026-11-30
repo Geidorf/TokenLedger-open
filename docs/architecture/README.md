@@ -77,4 +77,5 @@
 | `history.md` | **已完成项的留档**（做过什么、为什么；开放事项在 `backlog.md`） |
 | `commands-split-plan.md` | `commands/mod.rs`（17.8k → 10.0k 行）的拆分记录、批次与不可搬清单 |
 | `concurrency-invariants.md` | **锁、世代与获取顺序的对照表**（切分云端同步与登录协调器前必须先读） |
+| `sync-session-design.md` | **`SyncSession` 契约设计草案**：把「一次同步」变成值，分三步迁移（未实施） |
 | `android-split-plan.md` | 安卓剩余三个大文件的拆分方案（同包切分、调用点 0 改动、不可拆清单） |
