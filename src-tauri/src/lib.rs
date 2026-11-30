@@ -29,6 +29,7 @@ mod budget;
 mod budget_publish;
 mod cache;
 mod cli;
+mod cloud_rpc;
 mod cloud_snapshot;
 mod cross_process_lock;
 mod mcp;

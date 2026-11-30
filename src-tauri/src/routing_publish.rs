@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
-use serde::Serialize;
 use serde_json::{json, Value};
 
 mod snapshot;
@@ -55,49 +54,16 @@ pub fn routing_publish_status(
         .clone())
 }
 
-#[derive(Clone, Debug, Default, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum RpcError {
-    #[default]
-    NotDeployed,
-    /// The signed-in account is not the one the request was built for.
-    AccountChanged,
-    /// The switch changed before the request left.
-    Cancelled,
-    Failed(String),
-}
+pub(crate) use crate::cloud_rpc::RpcError;
 
 async fn read_bounded(response: reqwest::Response) -> Result<Vec<u8>, RpcError> {
-    let mut response = response;
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| RpcError::Failed(format!("读取云端回应失败：{}", error.without_url())))?
-    {
-        if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
-            return Err(RpcError::Failed("云端回应过大".to_string()));
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+    crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await
 }
-
+/// 本模块认得的服务端错误码前缀；别的文本一律折叠成 `HTTP {status}`。
 fn classify_failure(status: u16, body: &[u8]) -> RpcError {
-    let parsed: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-    let code = parsed.get("code").and_then(Value::as_str).unwrap_or("");
-    if code == "PGRST202" {
-        return RpcError::NotDeployed;
-    }
-    let message = parsed
-        .get("message")
-        .and_then(Value::as_str)
-        .filter(|message| {
-            message.starts_with("routing_snapshot_") || message.starts_with("budget_snapshot_")
-        })
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("HTTP {status}"));
-    RpcError::Failed(message)
+    crate::cloud_rpc::classify_failure(status, body, |message| {
+        message.starts_with("routing_snapshot_") || message.starts_with("budget_snapshot_")
+    })
 }
 
 /// Device and flow IDs are salted with the user, so a request only goes out under the

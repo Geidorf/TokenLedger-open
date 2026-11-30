@@ -473,54 +473,23 @@ impl UploadState {
 // ---------------------------------------------------------------------------
 // Cloud calls
 
-#[derive(Debug, PartialEq)]
-enum RpcError {
-    NotDeployed,
-    /// The signed-in account is not the one the request was built for.
-    AccountChanged,
-    /// The switch changed before the request left.
-    Cancelled,
-    Failed(String),
-}
+use crate::cloud_rpc::RpcError;
 
 async fn read_bounded(response: reqwest::Response) -> Result<Vec<u8>, RpcError> {
-    let mut response = response;
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| RpcError::Failed("读取云端回应失败".to_string()))?
-    {
-        if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
-            return Err(RpcError::Failed("云端回应过大".to_string()));
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+    crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await
 }
-
+/// 本 RPC 认得的那组服务端错误码；别的文本一律折叠成 `HTTP {status}`。
 fn classify_failure(status: u16, body: &[u8]) -> RpcError {
-    let parsed: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-    let code = parsed.get("code").and_then(Value::as_str).unwrap_or("");
-    if code == "PGRST202" {
-        return RpcError::NotDeployed;
-    }
-    let message = parsed
-        .get("message")
-        .and_then(Value::as_str)
-        .filter(|message| {
-            matches!(
-                *message,
-                "usage_dimensions_invalid_payload"
-                    | "usage_dimensions_payload_too_large"
-                    | "usage_dimensions_date_out_of_range"
-                    | "usage_dimensions_provider_not_allowed"
-                    | "usage_dimensions_identity_required"
-            )
-        })
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("HTTP {status}"));
-    RpcError::Failed(message)
+    crate::cloud_rpc::classify_failure(status, body, |message| {
+        matches!(
+            message,
+            "usage_dimensions_invalid_payload"
+                | "usage_dimensions_payload_too_large"
+                | "usage_dimensions_date_out_of_range"
+                | "usage_dimensions_provider_not_allowed"
+                | "usage_dimensions_identity_required"
+        )
+    })
 }
 
 async fn call_rpc(
