@@ -628,6 +628,43 @@ export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFil
 }
 
 /**
+ * 架构地图里写的层，必须与判据实际执行的层一致。
+ *
+ * `architecture-map.md` §2 的表格是「人读的分层」，`LAYER_ORDER` 是「机器执行的分层」。两者一旦
+ * 分叉，文档就会替一个不存在的规则背书——比如加了一层却没写进表，或者表里留着一层已经不判了。
+ *
+ * 只比**层名与顺序**：职责描述是给人看的，改措辞不该让门禁红。
+ */
+export function findLayerDocDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let doc;
+  try {
+    doc = readFile(path.join(root, 'docs', 'architecture', 'architecture-map.md'));
+  } catch {
+    return [];
+  }
+  const lines = doc.split(String.fromCharCode(10));
+  const header = lines.findIndex((line) => line.startsWith('| 层 |'));
+  if (header < 0) {
+    return [{
+      kind: 'layer-doc-missing',
+      signature: 'architecture-map.md',
+      detail: '找不到分层表（表头应为 `| 层 |`）',
+    }];
+  }
+  const documented = [];
+  for (const line of lines.slice(header + 2)) {
+    if (!line.startsWith('|')) break;
+    documented.push(line.replace(/^\|/u, '').split('|')[0].trim());
+  }
+  if (documented.join(',') === LAYER_ORDER.join(',')) return [];
+  return [{
+    kind: 'layer-doc-drift',
+    signature: 'architecture-map.md',
+    detail: `文档写 ${documented.join(' / ')}；判据执行 ${LAYER_ORDER.join(' / ')}`,
+  }];
+}
+
+/**
  * `memo` 组件是否自带语言订阅。
  *
  * `memo` 的作用正是「props 没变就不重渲染」，于是父组件因语言变化重渲染时，它被挡在外面。
@@ -763,6 +800,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const untestedJudges = findUntestedJudges(root);
   const docScriptRefs = findDocScriptRefs(root);
   const statusPageDrift = findStatusPageDrift(root);
+  const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
@@ -797,6 +835,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...untestedJudges,
     ...docScriptRefs,
     ...statusPageDrift,
+    ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({
       kind: 'memo-without-language',

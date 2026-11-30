@@ -27,6 +27,8 @@ import {
   findEnvironmentDrift,
   findScriptDrift,
   findDocScriptRefs,
+  findLayerDocDrift,
+  LAYER_ORDER,
   findStatusPageDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
@@ -533,4 +535,30 @@ test('索引的触发列必须真的调用那一份脚本', () => {
 
   const drift = findDocScriptRefs(root).map((entry) => `${entry.kind}:${entry.signature}`);
   assert.deepEqual(drift, ['doc-script-unwired:right.mjs -> check:wrong']);
+});
+
+test('架构地图里的分层表必须与判据执行的分层一致', () => {
+  const root = fixture({});
+  const arch = path.join(root, 'docs', 'architecture');
+  fs.mkdirSync(arch, { recursive: true });
+  const table = (rows) => [
+    '## 2. 前端分层',
+    '',
+    '| 层 | 位置 | 职责 | 不得依赖 |',
+    '|---|---|---|---|',
+    ...rows.map((name) => `| ${name} | x | y | z |`),
+    '',
+  ].join(String.fromCharCode(10));
+
+  fs.writeFileSync(path.join(arch, 'architecture-map.md'), table(['shell', 'ui', 'hooks', 'utils']));
+  const drift = findLayerDocDrift(root).map((entry) => entry.kind);
+  assert.deepEqual(drift, ['layer-doc-drift']);
+
+  // 与 LAYER_ORDER 一致时不报。
+  fs.writeFileSync(path.join(arch, 'architecture-map.md'), table(LAYER_ORDER));
+  assert.deepEqual(findLayerDocDrift(root), []);
+});
+
+test('真实仓库的架构地图分层表与判据一致', () => {
+  assert.deepEqual(findLayerDocDrift(process.cwd()), []);
 });
