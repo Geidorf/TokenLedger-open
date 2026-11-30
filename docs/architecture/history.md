@@ -147,3 +147,4 @@
 | `utils/dashboardLayout.ts` 19 处中文（宽度/卡片名/预设名） | 接入 i18n（`layout.*`），基线 1,027/48 → 1,008/47 | ADR-ARCH-116 |
 | 54 个函数/常量被 `export` 但无任何外部 import（34 个文件） | 去掉多余的 `export`；判断依据是含 `tests/` 与 `e2e/` 的全量扫描 | ADR-ARCH-135 |
 | 又 54 个导出无人 import（上一批只覆盖了「本文件内引用 ≤2 次」的一半） | 收干净后立零容忍判据 `check-unused-exports.mjs`（5 条测试）并接入门禁 | ADR-ARCH-135/136 |
+| `check-sensitive-terms.mjs` 的 `--tree` 模式从未被任何门禁调用（全树 65 文件 / 535 处） | 新增 `--tree-ratchet` 棘轮并接入 `npm run check`；存量清理待拍板 | ADR-ARCH-142 |
