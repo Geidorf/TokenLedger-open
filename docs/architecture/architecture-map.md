@@ -164,6 +164,29 @@ node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹�
 `QuotaWindowConsistencyTest`、前端 `readAndroidLogicSources()`、`tauri-command-acl`）。
 搬文件后必须一起改，优先改成「扫语义集合」而不是「扫单个文件」（ADR-ARCH-046/077）。
 
+## 4.1 安卓（Compose + Glance）的包与所有权
+
+安卓是**只读云端看板**：它不扫描、不算账、不写云端。所以它的分层不是「领域 / 基础设施」，而是
+「取数 → 状态 → 版面」。包名都在 `com.jeidorf.tokenledger.mobile` 下。
+
+| 包 | 文件数 | 职责 | 谁依赖它 |
+|---|---|---|---|
+| 根包 `mobile/` | 49 | **取数与契约**：`SupabaseGateway`（云端 RPC）、`Models`/`StatsContracts`（JSON 契约）、`DashboardRepository`、`DashboardCache`/`QuotaCache`/`SessionStore`（加密落盘）、`AesGcmPreferenceCipher`（信封唯一实现） | 被所有子包依赖 |
+| `coordinator/` | 7 | **ViewModel 的编排层**：把仓库读到的数据编排成 `DashboardUiState`；每个 coordinator 一个关注点（统计、日历热图、筛选与查询、额度同步、会话、待机显示、下钻） | `LedgerDashboardV2Screen` |
+| `ui/foundation/` | 8 | 设计系统：`LedgerTokens`（颜色/间距/字号，与桌面 `tokens.css` 同值）、`LedgerMaterialTheme`、`V2Card`、`V2AtomicComponents`、格式化器 | 所有 `ui/*` |
+| `ui/` 其余子包 | 各 2–9 | 版面：`hero`（首屏）、`charts`（趋势/热力/环形）、`calendar`、`quota`、`sources`（工具与模型分布）、`details`（明细）、`navigation`（顶栏与查询上下文）、`controls`、`trend`、`split`、`dimensions`、`me`（设置）、`onboarding`、`adaptive`、`routing` | 屏幕装配处 |
+| `ui/ambient/` | 9 | 常亮/待机版面（`V2Ambient*`）与全屏小组件 `FullScreenWidgetV2` | 常亮服务与小组件宿主 |
+| `widget/` | 25 | **Glance 小组件**：`TokenLedgerWidget`（账本卡）、`RoutingLiveWidget`（实时路由）、`WidgetCardRows`/`WidgetGraphics`（行与图形）、`WidgetConfigStore`、接收器与刷新 | 系统小组件宿主 |
+| `wallpaper/` | 6 | 动态壁纸：`RoutingWallpaperService` + 渲染器 + 帧节拍 + 时间线 | 系统壁纸服务 |
+| `tile/`、`budget/`、`routing/`、`rhythm/`、`dimensions/` | 各 1–3 | 快捷设置磁贴、预算卡、路由卡、节奏卡、维度卡的模型与呈现 | 屏幕装配处 |
+
+**一条机器约束**：加密落盘信封只允许 `AesGcmPreferenceCipher.kt` 与 `SessionStore.kt` 两处出现
+`Cipher.getInstance`（第 22 条判据；`SessionStore` 的信封格式与 AAD 与偏好项缓存不同，理由见
+ADR-ARCH-205）。
+
+**验证方式**：`npm run android:check:offline` 在本机编译 main + test 两个源集并用 `android.jar` 桩跑
+JVM 单测，不需要 gradle / SDK / 模拟器。
+
 ## 5. 跨端契约的所有权
 
 | 契约 | 权威文件 | 消费方 |
