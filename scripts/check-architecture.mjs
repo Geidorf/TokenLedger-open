@@ -755,6 +755,67 @@ const ANDROID_MAIN = 'apps/android/app/src/main';
 // 这条白名单的意思不是「允许两份」，而是「这两份各有理由，第三份不行」。
 const ANDROID_CIPHER_ALLOWED = new Set([ANDROID_CIPHER_FILE, 'SessionStore.kt']);
 
+/**
+ * 每份契约文档都必须被「契约之外」的东西引用。
+ *
+ * 审计时发现三份契约（`behavior-analysis-local-v1`、`gateway-safety-v1`、
+ * `legacy-codex-restore-v1`）**在全仓库无人提及**：契约写在那里，实现与测试从不引用它，改行为的
+ * 人根本不知道有这份契约。契约的价值在于「改之前先看它」，没人知道它存在就等于不存在。
+ *
+ * 引用面：`src/`、`src-tauri/src/`、`tests/`、`supabase/`、`scripts/`、`docs/architecture/`。
+ * 契约目录自身不算（否则每份都「被自己引用」）。
+ */
+const CONTRACT_REFERENCE_ROOTS = ['src', 'src-tauri/src', 'tests', 'supabase', 'scripts', 'docs/architecture'];
+
+function collectTextFiles(root, relative, out) {
+  let entries;
+  try {
+    entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const next = `${relative}/${entry.name}`;
+    if (entry.isDirectory()) {
+      collectTextFiles(root, next, out);
+      continue;
+    }
+    if (/\.(rs|ts|tsx|kt|mjs|sql|md|json)$/u.test(entry.name)) out.push(next);
+  }
+}
+
+export function findUnreferencedContracts(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let names;
+  try {
+    names = fs.readdirSync(path.join(root, 'docs', 'contracts')).filter((name) => name.endsWith('.md'));
+  } catch {
+    return [];
+  }
+  const files = [];
+  for (const relative of CONTRACT_REFERENCE_ROOTS) collectTextFiles(root, relative, files);
+  const corpus = files
+    .filter((file) => !file.startsWith('docs/contracts/'))
+    .map((file) => {
+      try {
+        return readFile(path.join(root, file));
+      } catch {
+        return '';
+      }
+    })
+    .join(String.fromCharCode(10));
+  const drift = [];
+  for (const name of names) {
+    const stem = name.replace(/\.md$/u, '');
+    if (corpus.includes(stem)) continue;
+    drift.push({
+      kind: 'contract-unreferenced',
+      signature: `docs/contracts/${name}`,
+      detail: `契约 ${stem} 没有被任何代码、测试或架构文档引用——改行为的人不会知道它存在`,
+    });
+  }
+  return drift;
+}
+
 export function findAndroidCipherDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const offenders = [];
   const walk = (relative) => {
@@ -1138,6 +1199,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const schemaVersionDrift = findSchemaVersionDrift(root);
   const mapModuleDrift = findMapModuleDrift(root);
   const androidCipherDrift = findAndroidCipherDrift(root);
+  const contractDrift = findUnreferencedContracts(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1179,6 +1241,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...schemaVersionDrift,
     ...mapModuleDrift,
     ...androidCipherDrift,
+    ...contractDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

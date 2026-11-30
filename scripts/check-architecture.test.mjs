@@ -36,6 +36,7 @@ import {
   findSchemaVersionDrift,
   findMapModuleDrift,
   findAndroidCipherDrift,
+  findUnreferencedContracts,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -703,6 +704,23 @@ test('安卓侧的加密信封不允许出现第三份实现', () => {
 
 test('真实仓库的安卓加密信封只在白名单两处', () => {
   assert.deepEqual(findAndroidCipherDrift(process.cwd()), []);
+});
+
+test('没有被任何代码或文档引用的契约要报出来', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'docs', 'contracts'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', 'contracts', 'used-v1.md'), '# 甲\n');
+  fs.writeFileSync(path.join(root, 'docs', 'contracts', 'orphan-v1.md'), '# 乙\n');
+  fs.writeFileSync(path.join(root, 'src', 'a.ts'), '// 见 used-v1 的实现\n');
+  const drift = findUnreferencedContracts(root).map((entry) => entry.detail);
+  assert.equal(drift.length, 1);
+  assert.match(drift[0], /orphan-v1/u);
+});
+
+test('真实仓库的每份契约都被引用', () => {
+  assert.deepEqual(findUnreferencedContracts(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

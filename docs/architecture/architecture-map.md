@@ -199,6 +199,26 @@ JVM 单测，不需要 gradle / SDK / 模拟器。
 **改动规则**：任何字段新增都必须同时改契约文档 + 三个消费端 + 契约测试；跨端契约改动
 由 `scripts/check-required-gates.mjs` 强制跑 `typecheck` / `test:frontend` / `test:unit`。
 
+### 5.1 本机契约（不进云端）
+
+这五份只约束本机行为，但同样是「改动必须先改契约」的对象。**审计时发现其中三份在全仓库无人提及**
+——契约写在那里，实现与测试却从不引用它，改行为的人根本不知道有这份契约。现在每份都在这里挂上
+实现位置（第 23 条判据要求每份契约至少被一处非契约文档/代码引用）。
+
+| 契约 | 权威文件 | 实现与消费方 |
+|---|---|---|
+| 本机行为分析 | `docs/contracts/behavior-analysis-local-v1.md` | `commands/mod.rs` 的 `build_local_behavior_analysis`、`BehaviorAnalysisView.tsx` |
+| 本机网关能力与资源边界 | `docs/contracts/gateway-safety-v1.md` | `src-tauri/src/gateway/`（仅监听 127.0.0.1、凭据只在 Rust 侧、费用不由成功状态推断） |
+| 旧版配置只恢复桥 | `docs/contracts/legacy-codex-restore-v1.md` | `gateway_legacy_inspect` / `gateway_legacy_restore` 两条命令 |
+| 会话元数据 | `docs/contracts/session-analysis-v1.md` | `src-tauri/src/session_analysis/`、`fixtures/session-analysis-v1/` |
+| 成本档案（订阅） | `docs/contracts/cost-profile-local-v1.md` | `src-tauri/src/cost_profile/` |
+| 本机备份 | `docs/contracts/local-backup-v1.md` | `src-tauri/src/local_backup/` |
+| 用量维度（云端发布） | `docs/contracts/usage-dimensions-cloud-v1.md` | `usage_dimensions_publish/` |
+| 活动节奏（云端） | `docs/contracts/activity-rhythm-cloud-v1.md` | `supabase/tests/cloud_heatmap_metrics_activity_rhythm_regression.sql` |
+| 对端实时状态 | `docs/contracts/peer-live-v1.md` | `src-tauri/src/peer_live.rs` |
+| 路由快照（云端） | `docs/contracts/routing-snapshot-v1.md` | `src-tauri/src/routing_publish.rs` |
+| 预算快照（云端） | `docs/contracts/budget-snapshot-v1.md` | `src-tauri/src/budget_publish.rs` |
+
 ## 6. 现有机器防线一览
 
 | 防线 | 命令 | 拦什么 |
