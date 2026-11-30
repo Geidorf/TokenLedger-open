@@ -193,3 +193,4 @@
 | `DashboardTab` 里额度来源的显示名是内联三元链，末档是「其他」 | 改成 `Record<QuotaScope, MessageKey>` + `localized()`；新增 scope 会编译失败而不是静默显示「手动预算」 | ADR-ARCH-150 的延伸 |
 | `sync_to_supabase_locked` 里「取网关小时 → 滤不完整 → 判断要不要等」三行写成两遍 | 收进 `sync_history_guard::UploadHours::collect(&sync)`，调用点 3 行 → 1 行 | ADR-ARCH-196 |
 | 同步主流程里长着约 105 行的纯数据变换（分组/累加/算费/拼 payload） | 外迁 `aggregate_sync_payloads`；主体 366 → 276 行；`agg_` 拼法改用 `Bucket::unique_key()` | ADR-ARCH-197 |
+| 文档里的路径会在搬文件后静默失效，全量判据误报 405 条 | 收窄到「根相对写法 + 当前事实类文档」，`0 / 279` 后立为零容忍；上线即抓到 `DESIGN.md` 两处真漂移 | ADR-ARCH-198 |
