@@ -44,28 +44,18 @@
 `cargo check` 都不会类型检查这段代码——改完无法验证。留给有 macOS 环境的工位，或等
 `cargo check --target aarch64-apple-darwin` 可用时再做。
 
-### (D) 有一个 `#[tauri::command]` 挂在非 IPC 函数上，且现有判据看不见
+### (D) ✅ 已完成：判据上线，且第一版报了误报
 
-**证据**：`src-tauri/src/commands/mod.rs` 里 `get_usage_details_for_scope` 带着
-`#[tauri::command]`，但它**不在** `generate_handler!` 里。它的注释自己也写明：这个函数是从命令函数
-里抽出来的，为的是让单测能直接调用（它收 `Arc<AppContext>` 而不是 `tauri::State`）。
+初查以为「有函数带 `#[tauri::command]` 却没注册」。做完判据后发现**是误报**：那个函数上并没有属性，
+是它上方的**文档注释里写着**这段文字。
 
-`#[tauri::command]` 会展开出 `__cmd__xxx` 胶水与 ACL 相关宏，这里全都用不上——**属性在说谎**：
-读代码的人会以为它是 IPC 入口。
+真问题因此变成两个，都已收口：
 
-**为什么判据没发现**：`tests/tauri-command-acl.test.mjs` 比对的是
-`generate_handler` ↔ `APP_COMMANDS` ↔ capabilities 三者，**没有解析 `#[tauri::command]` 声明本身**。
+1. 判据按纯文本搜索属性 → 只认行首（`/^[ 	]*#\[tauri::command\]/gmu`），并补一条用例锁住
+   「注释里提到属性不算声明」；
+2. 例外表清空——这条轴现在是零容忍。
 
-**处置进度**：
-
-1. ✅ **判据已加**（熵治理 182）：`scripts/check-tauri-commands.mjs` 双向比对声明与注册，
-   接入 `npm run check` 与 CI。解析坑记在那里：`generate_handler!` 的条目有 `commands::foo` 与
-   裸名 `focus_main_window` 两种写法；属性与 `fn` 之间可能夹着别的属性。
-2. ⬜ **删掉那行 `#[tauri::command]`**：不改变任何运行时行为，但要 `cargo check` 才能提交。
-   现在它登记在 `KNOWN_UNREGISTERED` 里；删掉那行之后，`staleExceptions` 会立刻让门禁失败并
-   提示删除这条例外——**例外表自带防腐烂**。
-
-第 2 步待画布门禁锁释放（[`COLLABORATION.md`](../COLLABORATION.md) §2.1）后执行。
+`scripts/check-tauri-commands.mjs` 已接入 `npm run check` 与 CI，6 条自测。
 
 ### (E) `#[allow(dead_code)]` 的审计：六项里两项是「待清理」的累积
 
@@ -76,16 +66,14 @@
 |---|---|---|
 | `age_secs` | `cache.rs` | **有意保留**：注释写明是诊断助手，等设置面板接 |
 | `draw_lockscreen_main_trend` / `_kpi_panel` / `_tool_distribution_panel` | `wallpaper/lockscreen.rs` | **有意保留**：注释写明是未来「可选锁屏模式」的版式备选 |
-| `append_stats_filters` | `stats_rows.rs` | **待清理**：已被 `append_stats_filters_with_entity`（13 处调用）取代，这是新旧并存 |
-| `get_cloud_stats_impl` | `commands/mod.rs` | **待清理**：注释自述「v1 命令移除后暂无调用方，保留待后续统一清理」 |
+| `append_stats_filters` | `stats_rows.rs` | ✅ **已删**（熵治理 183）：被 `append_stats_filters_with_entity` 取代，自己只是一行转调 |
+| `get_cloud_stats_impl` | `commands/mod.rs` | ✅ **已删**（熵治理 183）：「等后续统一清理」等不来调用方 |
 
-前四项是好的形态——**带着理由的 `allow(dead_code)`**。后两项是目标里明确要消灭的「新旧体系并存」，
-删掉即可（无调用方、无测试、无契约）。
+前四项是好的形态——**带着理由的 `allow(dead_code)`**；后两项已按上面的验证方式删除，
+`clippy -D warnings` 与全量测试均通过。
 
-**验证方式**：删掉函数与那行 `allow`，跑 `cargo clippy --all-targets -D warnings`——若真没人用，
-它不会报「never used」；若报，说明还有调用方，恢复即可。
-
-**本批没做**的原因同上：130 号机画布门禁锁占用中，`cargo` 属重型编译。
+**一条留下的判断**：「保留待后续统一清理」这类注释**不是理由，是债**。如果它真的还要被用，
+应该写清「谁在什么时候会用它」；否则就是没人删的临时堆积。
 
 ### (F) 已核查：文档里的路径引用不做判据
 
