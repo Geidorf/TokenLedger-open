@@ -3817,3 +3817,39 @@ RPC 的错误码当成自己的原文透给用户——这正好违反骨架里�
 
 写测试替身时问：**这段代码里，哪些部分是真的不能在这里跑，哪些只是"顺便一起替掉了"？**
 把后者也替掉，测试就从「验证行为」退化成「验证替身」。
+
+---
+
+## ADR-ARCH-179 泛型化时两处「派生默认行为」的坑
+
+三类提醒的 `AlertState` 与「锁 → 载入 → plan → 有变化才存」骨架收成
+`alert_state::AlertState<F, S>` + `run_round(...)`。
+
+### 坑一：派生的 `Default` 会要 `F: Default`
+
+```rust
+#[derive(Default)]                     // 要求 F: Default + S: Default
+struct AlertState<F, S> { fired: Vec<F>, sent: Vec<S> }
+```
+
+但两个字段都是空集合，缺省值与元素类型无关。改成手写 `impl<F, S> Default`，界自然消失。
+
+### 坑二：`#[serde(default)]` 让派生把「元素类型要 Default」也算进界里
+
+手写 `Default` 之后仍然报 `FiredEntry: Default` 未满足——serde 的派生逻辑在推导约束时把
+`#[serde(default)]` 也算了进去。用 `#[serde(bound(...))]` 写死序列化/反序列化的界即可：
+
+```rust
+#[serde(bound(
+    serialize = "F: Serialize, S: Serialize",
+    deserialize = "F: Deserialize<'de>, S: Deserialize<'de>"
+))]
+```
+
+**一条通用判断**：给泛型结构体加 derive 时，派生出来的 trait 界往往比你以为的宽。
+编译器报的「X 未实现 Default」通常不是要你去给 X 加 Default，而是提示「这里的界被推错了」。
+
+### 保留下来的差异
+
+三把 `EVALUATION_LOCK` 仍是三把，作为 `&Mutex<()>` 参数传进 `run_round`。合成一把会让预算与异常
+互相排队——它们本来可以并发评估。**合并的是实现，不是并发度。**
