@@ -86,6 +86,21 @@
 `QuotaActionKind` 八个具名类型，接口改用它们。下一步才谈得上「文档 ↔ 代码」比对；比对时还要处理
 「文档写 TS、代码在 Rust、Android 有第三份」这件事，仍不建议在没有真实漂移案例时先上判据。
 
+### (H) 全量 `npm run check` 的整段执行记录
+
+2026-12-01 在 `cindy-a1/arch-entropy` 整段跑了一次（46 步，约 28 分钟）：
+
+| 结论 | 细节 |
+|---|---|
+| 通过 | vitest 2,344 / 193 文件、`test:frontend` 336、`cargo test` 1,731 + 5 + 243、两个时区各跑一遍、clippy `--all-targets -D warnings`、fmt、`vite build`（2,619 模块）、15 个 Node 判据测试套 |
+| 显式跳过 | Supabase SQL 回归（未检测到本地容器）——契约类改动合入前仍需手工执行 |
+| 唯一红项 | 末步「运行期间未改动已跟踪文件」：**当时我正在改 `docs/COLLABORATION.md`**，属自己撞自己，不是仓库问题 |
+| 没跑 | Android 门禁与真机项（无 SDK/模拟器） |
+
+**这一跑立刻抓到一件单跑抓不到的事**：`check-tauri-commands.test.mjs` 的夹具用了某个真实命令名，
+命中公开仓库红线（`0 → 2`），而 `check:tauri-commands` 与 `check:sensitive` **各自都是绿的**。
+这就是「每一步都单独跑绿 ≠ 整段跑绿」的具体形态，已修（改用 `example_tool::example_run`）。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
