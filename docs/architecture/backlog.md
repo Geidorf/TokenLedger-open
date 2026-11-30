@@ -56,17 +56,16 @@
 **为什么判据没发现**：`tests/tauri-command-acl.test.mjs` 比对的是
 `generate_handler` ↔ `APP_COMMANDS` ↔ capabilities 三者，**没有解析 `#[tauri::command]` 声明本身**。
 
-**处置计划**（两件，按顺序）：
+**处置进度**：
 
-1. 删掉那行 `#[tauri::command]`（不改变任何运行时行为）。
-2. 在 `tests/tauri-command-acl.test.mjs` 里加一条：扫 `src-tauri/src/**/*.rs` 的所有
-   `#[tauri::command]`，**声明集合与 `generate_handler!` 的注册集合必须互相覆盖**。
-   解析要点：`generate_handler!` 的条目是 `module::name`，只取末段；裸模块名（`commands`,
-   `budget` 等，来自 `use` 行）要按「不含 `::` 且不是已知命令」排除。
+1. ✅ **判据已加**（熵治理 182）：`scripts/check-tauri-commands.mjs` 双向比对声明与注册，
+   接入 `npm run check` 与 CI。解析坑记在那里：`generate_handler!` 的条目有 `commands::foo` 与
+   裸名 `focus_main_window` 两种写法；属性与 `fn` 之间可能夹着别的属性。
+2. ⬜ **删掉那行 `#[tauri::command]`**：不改变任何运行时行为，但要 `cargo check` 才能提交。
+   现在它登记在 `KNOWN_UNREGISTERED` 里；删掉那行之后，`staleExceptions` 会立刻让门禁失败并
+   提示删除这条例外——**例外表自带防腐烂**。
 
-**本批没做**的原因：本机 130 号机的画布门禁锁正在占用，`cargo check` 属重型编译，按
-[`COLLABORATION.md`](../COLLABORATION.md) §2.1 的约定避开。第 1 步虽不改运行时行为，但也要
-`cargo check` 才能提交。
+第 2 步待画布门禁锁释放（[`COLLABORATION.md`](../COLLABORATION.md) §2.1）后执行。
 
 ### (E) `#[allow(dead_code)]` 的审计：六项里两项是「待清理」的累积
 
