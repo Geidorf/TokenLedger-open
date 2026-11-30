@@ -736,6 +736,59 @@ export function findTestCountDrift(root = ROOT, readFile = (file) => fs.readFile
  *
  * 排除 `main.rs`（启动壳）与 `*_tests.rs`（测试外迁的落点）：它们不是「可以拿来用的模块」。
  */
+/**
+ * 安卓侧的加密落盘信封只能有一处实现。
+ *
+ * `DashboardCache` 与 `QuotaCache` 此前各写一遍 AES-GCM 的 `encrypt` / `decrypt`（`iv.payload` 两段
+ * Base64、`AAD = preferenceKey`、128 位标签）。信封是**落盘格式**：三条里任何一条在两个实现之间
+ * 漂开，就会有一半缓存读不出来，而没有任何测试比对过两份实现是否一致。
+ *
+ * 判据只认一个客观事实：`Cipher.getInstance` 在 `apps/android/.../main` 里只允许出现在共享信封
+ * 文件里。新增第二处就等于又写了一遍信封。
+ */
+const ANDROID_CIPHER_FILE = 'AesGcmPreferenceCipher.kt';
+const ANDROID_MAIN = 'apps/android/app/src/main';
+
+// `SessionStore.kt` 是**有意保留**的第二处：它存的是会话令牌，信封与偏好项缓存不同——
+// 两个独立偏好键（`KEY_IV` + `KEY_PAYLOAD`）而不是一个 `iv.payload` 字符串，且不绑定 AAD。
+// 合并会改变已落盘的会话格式，需要迁移，属于数据格式决策而不是机械合并（ADR-ARCH-170 的列差异法）。
+// 这条白名单的意思不是「允许两份」，而是「这两份各有理由，第三份不行」。
+const ANDROID_CIPHER_ALLOWED = new Set([ANDROID_CIPHER_FILE, 'SessionStore.kt']);
+
+export function findAndroidCipherDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const offenders = [];
+  const walk = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const next = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(next);
+        continue;
+      }
+      if (!entry.name.endsWith('.kt') || ANDROID_CIPHER_ALLOWED.has(entry.name)) continue;
+      let text;
+      try {
+        text = readFile(path.join(root, next));
+      } catch {
+        continue;
+      }
+      if (text.includes('Cipher.getInstance')) offenders.push(next);
+    }
+  };
+  walk(ANDROID_MAIN);
+  if (offenders.length === 0) return [];
+  return [{
+    kind: 'android-cipher-duplicate',
+    signature: 'android:cipher',
+    detail: `加密信封只允许 ${[...ANDROID_CIPHER_ALLOWED].join(' / ')} 两处（各有理由），这些文件又写了一遍：${offenders.join('\u3001')}`,
+  }];
+}
+
 export function findMapModuleDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let map;
   let names;
@@ -1084,6 +1137,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const testCountDrift = findTestCountDrift(root);
   const schemaVersionDrift = findSchemaVersionDrift(root);
   const mapModuleDrift = findMapModuleDrift(root);
+  const androidCipherDrift = findAndroidCipherDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1124,6 +1178,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...testCountDrift,
     ...schemaVersionDrift,
     ...mapModuleDrift,
+    ...androidCipherDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

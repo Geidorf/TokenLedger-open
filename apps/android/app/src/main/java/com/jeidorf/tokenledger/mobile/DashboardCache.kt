@@ -2,7 +2,6 @@ package com.jeidorf.tokenledger.mobile
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -10,9 +9,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
-import javax.crypto.Cipher
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 internal data class DashboardCacheKey(
     val userId: String,
@@ -222,29 +218,11 @@ internal class DashboardCache internal constructor(
         return ENTRY_PREFIX + digest
     }
 
-    private fun encrypt(preferenceKey: String, plaintext: String): String {
-        testCipher?.let { return it.encrypt(preferenceKey, plaintext) }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-        cipher.updateAAD(preferenceKey.toByteArray(Charsets.UTF_8))
-        val payload = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
-        return Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "." +
-            Base64.encodeToString(payload, Base64.NO_WRAP)
-    }
+    private fun encrypt(preferenceKey: String, plaintext: String): String =
+        testCipher?.encrypt(preferenceKey, plaintext) ?: envelope.encrypt(preferenceKey, plaintext)
 
-    private fun decrypt(preferenceKey: String, encrypted: String): String {
-        testCipher?.let { return it.decrypt(preferenceKey, encrypted) }
-        val parts = encrypted.split('.', limit = 2)
-        require(parts.size == 2) { "Invalid dashboard cache envelope" }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            getOrCreateSecretKey(),
-            GCMParameterSpec(GCM_TAG_BITS, Base64.decode(parts[0], Base64.NO_WRAP))
-        )
-        cipher.updateAAD(preferenceKey.toByteArray(Charsets.UTF_8))
-        return String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
-    }
+    private fun decrypt(preferenceKey: String, encrypted: String): String =
+        testCipher?.decrypt(preferenceKey, encrypted) ?: envelope.decrypt(preferenceKey, encrypted)
 
     private fun pruneOldEntries() {
         val entries = prefs.all.mapNotNull { (preferenceKey, value) ->
@@ -263,16 +241,13 @@ internal class DashboardCache internal constructor(
         editor.commit()
     }
 
-    private fun getOrCreateSecretKey(): SecretKey = KeystoreAesGcm.getOrCreate(KEY_ALIAS)
+    private val envelope = AesGcmPreferenceCipher(KEY_ALIAS, "dashboard cache")
 
     private companion object {
         const val PREFS_NAME = "tokenledger_dashboard_cache"
         const val ENTRY_PREFIX = "snapshot_"
         const val MAX_ENTRIES = 24
-        const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "tokenledger_dashboard_cache_key"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val GCM_TAG_BITS = 128
         val OPERATION_MUTEX = Mutex()
     }
 }

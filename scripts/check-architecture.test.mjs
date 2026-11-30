@@ -35,6 +35,7 @@ import {
   findTestCountDrift,
   findSchemaVersionDrift,
   findMapModuleDrift,
+  findAndroidCipherDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -682,6 +683,26 @@ test('顶层模块没进架构地图要报出来', () => {
 
 test('真实仓库的每个顶层模块都进了架构地图', () => {
   assert.deepEqual(findMapModuleDrift(process.cwd()), []);
+});
+
+test('安卓侧的加密信封不允许出现第三份实现', () => {
+  const root = fixture({});
+  const dir = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'app');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'AesGcmPreferenceCipher.kt'), 'val c = Cipher.getInstance("AES/GCM/NoPadding")\n');
+  fs.writeFileSync(path.join(dir, 'SessionStore.kt'), 'val c = Cipher.getInstance("AES/GCM/NoPadding")\n');
+  fs.writeFileSync(path.join(dir, 'CopyCache.kt'), 'val c = Cipher.getInstance("AES/GCM/NoPadding")\n');
+  fs.writeFileSync(path.join(dir, 'Plain.kt'), 'val x = 1\n');
+  const drift = findAndroidCipherDrift(root).map((entry) => entry.detail);
+  // 共享信封与 SessionStore 是白名单；第三份要报出来。
+  assert.equal(drift.length, 1);
+  assert.match(drift[0], /CopyCache\.kt/u);
+  // 报错正文里会列出白名单两处（说明「哪些是允许的」），所以只断言「违规清单里没有 SessionStore」。
+  assert.doesNotMatch(drift[0].split('又写了一遍：')[1] ?? '', /SessionStore/u);
+});
+
+test('真实仓库的安卓加密信封只在白名单两处', () => {
+  assert.deepEqual(findAndroidCipherDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

@@ -90,36 +90,6 @@ chmod（那之间有一个窗口，同机其他用户能读到）。它保护的
 
 **为什么还没做**：130 号机画布门禁持锁，`cargo` 属避让范围。
 
-### (N) 安卓两个加密缓存各自实现了一遍 AES-GCM 信封（安全相关，未做：需 Android 门禁）
-
-`DashboardCache.kt` 与 `QuotaCache.kt` 都往 SharedPreferences 里写加密快照，各自实现了一份
-**逐行相同**的信封：
-
-```kotlin
-const val TRANSFORMATION = "AES/GCM/NoPadding"
-const val GCM_TAG_BITS = 128
-// encrypt: iv.payload 两段 Base64，AAD = preferenceKey
-// decrypt: split('.', limit = 2) → GCMParameterSpec(GCM_TAG_BITS, iv) → doFinal
-```
-
-只有三处不同：密钥别名（`tokenledger_dashboard_cache_key` / `tokenledger_quota_cache_key`）、
-`require` 的报错文案、以及**测试替身接进来的方式不同**（一个用 `testCipher` 字段，另一个用
-`QuotaCacheCipher` 接口）。
-
-**为什么这不是普通重复**：信封格式是**落盘格式**。`AAD = preferenceKey`、标签 128 位、两段 Base64
-——这三条任何一条在两个实现之间漂开，就会有一半缓存读不出来；而**没有任何测试比对这两份实现是否
-一致**。它同时是「测试替身两套接法」的根源：同一个概念（可注入的加密器）有两种注入方式。
-
-**做法**：抽 `AesGcmPreferenceCipher(alias: String)`（`encrypt` / `decrypt` 两条，别名作构造参数），
-两个缓存都用它；测试替身统一成一处注入点（保留现有测试的语义）。
-
-**验收**：`npm run android:check:offline` 就够——它在本机把 main 与 test 源集**真的编译**一遍，
-并以 `android.jar` 桩跑 87 个 JVM 测试类（实测通过），**不需要 gradle / SDK / 模拟器**。另补一条
-「两份缓存用同一个信封实现」的判据（让 `DashboardCache` 不再出现 `Cipher.getInstance` 即可）。
-
-**为什么还没做**：130 号机画布门禁持锁。**这条的可行性比原先判断的高**——此前以为 Android 改动在本机
-无法验证，实测 `android:check:offline` 可用（见 (O) 同一条注记）。
-
 ### (O) 安卓根包有一个 316 行的「一行转发」门面（`LedgerDashboardV2Ui.kt`）
 
 `LedgerDashboardV2Ui.kt` 里 60 多个函数每个都只有一行：`internal fun x(...) = com.jeidorf.…ui.x(...)`。

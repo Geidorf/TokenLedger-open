@@ -199,6 +199,7 @@
 | **锁/租约的配对与「三件配套事」漏一处不会有测试变红** | 164、167、196 |
 | **乐观写入的四条规则里三条是世代判断** | 180、172 |
 | **迁移脚手架要登记成「知道自己在还债」** | O（安卓根包 316 行一行转发门面） |
+- [ADR-ARCH-205](#adr-arch-205) 安卓的加密信封：合并两份，白名单第三份
 
 ---
 
@@ -4259,3 +4260,37 @@ hook 起初从 `../components/anchoredPopover` 取 `trapTabKey`，`check-archite
 
 **判据在这里起的是「设计约束的守门人」作用**：如果没有这条分层判据，这个反向依赖会悄悄留下来，
 而 `hooks` 与 `components` 的边界就此失效。
+
+---
+
+## ADR-ARCH-205 安卓的加密信封：合并两份，白名单第三份
+
+`DashboardCache` 与 `QuotaCache` 的 `encrypt` / `decrypt` 逐行相同：`Base64(iv) + "." + Base64(payload)`、
+`AAD = preferenceKey`、`GCM_TAG_BITS = 128`。只有密钥别名、报错文案与测试替身的注入方式不同。
+
+**这不是普通重复，是落盘格式**：三条里任何一条在两个实现之间漂开，就会有一半缓存读不出来；而
+**没有任何测试比对过两份实现是否一致**。收成 `AesGcmPreferenceCipher(keyAlias, envelopeLabel)`，
+`QuotaCache` 的实现变成两行适配器，`DashboardCache` 的 `testCipher` 钩子原样保留。
+
+### 判据上线时抓到第三份，但它**不该合并**
+
+`SessionStore.kt` 也用同一套 `Cipher.getInstance("AES/GCM/NoPadding")` + 128 位标签。差别有两条，
+按 ADR-ARCH-170 的办法先列表：
+
+| | 偏好项缓存（两份） | `SessionStore` |
+|---|---|---|
+| 信封 | 一个字符串 `iv.payload` | 两个独立偏好键 `KEY_IV` / `KEY_PAYLOAD` |
+| AAD | 绑定 preference key（防止块在键之间被调包） | 无 |
+| 存什么 | 看板/额度快照 | 会话令牌（access/refresh token） |
+
+合并会改变**已经落盘的会话格式**，需要迁移与回滚方案——那是数据格式决策，不是机械合并。所以判据
+写成**带理由的白名单**：`AesGcmPreferenceCipher.kt` 与 `SessionStore.kt` 允许，第三份报错。
+
+**白名单的意思不是「允许两份」，而是「这两份各有理由，第三份不行」**——理由写在判据旁边的注释里，
+而不是只留在这次提交说明里。
+
+### 顺带确认的一件事
+
+安卓改动在本机**可以验证**：`npm run android:check:offline` 会把 main + test 两个源集真的编译一遍，
+并用 `android.jar` 桩跑完 87 个 JVM 测试类，不需要 gradle / SDK / 模拟器。此前「Android 侧在本机
+无法验证」的判断是错的，它让整个 Android 侧在任务池里被标成了「做不到」。
