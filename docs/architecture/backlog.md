@@ -146,6 +146,43 @@
 （`invoke(cond ? 'a' : 'b')`、`invoke<...>(...)`），机器扫会误报 20+ 处。它适合当一次性审计，不适合
 当门禁。
 
+### (M) 「私有临时文件」的创建在三个地方各写一遍（可做，未做：需 cargo 验证）
+
+架构地图说「私有文件：路径安全/有界读取/原子写」归 `private_app_data.rs`。但**建临时文件那一步**
+被抄了三份：
+
+| 位置 | 用途 |
+|---|---|
+| `private_app_data.rs:127` | 规范实现（`atomic_write_private` 内部） |
+| `query_snapshot.rs:37` | 统计快照：先建空文件再 `ATTACH DATABASE` 写进去 |
+| `gateway/agent_config/transaction.rs:93` | 网关配置事务：暂存新内容再原子替换 |
+
+三份逐行相同：
+
+```rust
+let mut options = OpenOptions::new();
+options.write(true).create_new(true);
+#[cfg(unix)]
+{
+    use std::os::unix::fs::OpenOptionsExt;
+    options.mode(0o600);
+}
+```
+
+**为什么这不是「三行重复无所谓」**：这条不变量是**「临时文件从创建那一刻就是 0600」**——不是先建再
+chmod（那之间有一个窗口，同机其他用户能读到）。它保护的是会话日志、统计快照与**带 key 的网关配置**。
+漏掉 `mode(0o600)` 不会有任何测试变红，而且只在 unix 上体现（CI 是 Linux，本地是 Windows——
+本机永远看不到这个问题）。
+
+**做法**：`private_app_data::create_private_temp_file(path) -> io::Result<File>`，三处都改用它。
+`query_snapshot` 拿到的仍是空文件句柄，`transaction` 拿到的是可写的 `File`，语义不变。
+
+**验收**：`cargo check --tests`、`clippy --all-targets -D warnings`、`fmt --check`、
+`cargo test -- --test-threads=1`；另在 `private_app_data` 的测试里补一条「临时文件权限是 0600」
+（`#[cfg(unix)]`）。
+
+**为什么还没做**：130 号机画布门禁持锁，`cargo` 属避让范围。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
