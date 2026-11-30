@@ -158,3 +158,4 @@
 | 小组件用中文字面量当状态值（`error === '扫描失败'`），`PERIOD_LABELS` 声称与看板同一组说法实则各写一份 | 换成 `CardFailure` 类型；共用 `metrics.vs.*` 键 | ADR-ARCH-150 |
 | `LedgerCard` 26 处硬编码；两张小组件卡片的指标名各写一份 | 接入 `widgetCard.*`；`预估费用`/`有效 Token` 归到共用的 `widget.*` | ADR-ARCH-147 的延伸 |
 | `localeForLang` 存在但被内联重写 5 次，另 5 处写死 `zh-CN` 不看语言 | 全部改用 `localeForLang`；文案门禁补第三条「不得内联 locale 三元组」（11 条测试） | ADR-ARCH-154 |
+| `memo` 组件调用 `t()` 却没订阅语言，切语言后不更新 | 新增判据「memo + t() 必须有语言订阅」（29 条测试，零容忍） | ADR-ARCH-157 |
