@@ -178,3 +178,4 @@
 | 三类提醒各有一个 `AlertState` 与一段「锁→载入→plan→有变化才存」骨架 | 收成 `alert_state::{AlertState<F,S>, run_round}`；三把锁仍分开 | ADR-ARCH-179 |
 | 三处设置页各写一遍「乐观保存 + 世代守卫 + 回滚」 | 收成 `useOptimisticSave`；补 3 条测试（含「旧响应不覆盖」） | ADR-ARCH-180 |
 | 八处生产调用点把 `tools: []`/`search: null`/`tokenMode` 抄一遍 | 契约本就「省略即中性」，删掉手写默认；补 2 条等价性测试 | ADR-ARCH-181 |
+| 脚本索引触发列写着已改名的 `npm run build:all:local` | 改正并新增判据「索引里的 `npm run X` 必须在 package.json 存在」（`test:architecture` 31 条） | ADR-ARCH-144 的延伸 |
