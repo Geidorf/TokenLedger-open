@@ -513,6 +513,56 @@ export function findUntestedJudges(root = ROOT, readFile = (file) => fs.readFile
 }
 
 /**
+ * 判据测试是否跑在 PR 主路径上。
+ *
+ * ADR-ARCH-142 的教训：一条判据如果不在 CI 里跑，就等于不存在——本机能过、CI 不管，
+ * 一个 `--no-verify` 或一台没配 hooks 的机器就绕过了。判据自己的测试尤其危险：
+ * 判据坏掉时不会让任何产品测试变红，只有它自己的测试能发现。
+ *
+ * 规则很窄，所以不需要豁免名单：**凡是 `package.json` 里跑 `scripts/check-*.test.mjs`
+ * 的 `test:*` 脚本，名字必须出现在 `.github/workflows/**` 里**。
+ */
+export function findUnwiredJudgeTests(
+  root = ROOT,
+  readFile = (file) => fs.readFileSync(file, 'utf8'),
+  readdir = fs.readdirSync,
+) {
+  let pkgText;
+  try {
+    pkgText = readFile(path.join(root, 'package.json'));
+  } catch {
+    // 夹具目录没有 package.json：没有 npm 脚本，也就没有可核对的门禁。
+    return [];
+  }
+  let pkg;
+  try {
+    pkg = JSON.parse(pkgText);
+  } catch {
+    return [{ kind: 'gate-wiring-unreadable', signature: 'package.json', detail: 'package.json 解析失败' }];
+  }
+  const workflowsDir = path.join(root, '.github', 'workflows');
+  let workflowNames = [];
+  try {
+    workflowNames = readdir(workflowsDir).filter((name) => /\.ya?ml$/iu.test(name));
+  } catch {
+    // 同样：夹具里没有工作流目录，就当没有任何门禁被接入。
+    return [];
+  }
+  const workflows = workflowNames.map((name) => readFile(path.join(workflowsDir, name))).join('\n');
+  const drift = [];
+  for (const [name, command] of Object.entries(pkg.scripts || {})) {
+    if (!/scripts\/check-[\w.-]+\.test\.mjs/u.test(String(command))) continue;
+    if (workflows.includes(name)) continue;
+    drift.push({
+      kind: 'gate-not-in-ci',
+      signature: name,
+      detail: `npm run ${name} 跑的是判据测试，但没有任何工作流调用它——判据失效时没人会发现`,
+    });
+  }
+  return drift;
+}
+
+/**
  * 汇总一次评估：违规 + 豁免使用情况。豁免项失效（问题已消失）也要报出来。
  */
 export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exemptions = KNOWN_EXEMPTIONS) {
@@ -526,6 +576,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const stateFileDrift = findStateFileDrift(root);
   const scriptDrift = findScriptDrift(root);
   const untestedJudges = findUntestedJudges(root);
+  const unwiredJudgeTests = findUnwiredJudgeTests(root);
   const all = [
     ...layerViolations.map((violation) => ({
       kind: 'layer',
@@ -556,6 +607,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...stateFileDrift,
     ...scriptDrift,
     ...untestedJudges,
+    ...unwiredJudgeTests,
     ...unanchoredSlices.map((offender) => ({
       kind: 'unanchored-slice',
       signature: `${offender.from}:${offender.line}`,
@@ -592,7 +644,7 @@ if (isMainModule) {
     console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
   } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
     const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
-    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件、脚本索引与判据测试覆盖与代码一致。`);
+    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件、脚本索引、判据测试覆盖与 PR 主路径接入均与代码一致。`);
   } else {
     console.error('架构分层门禁失败：');
     console.error(formatReport(result));

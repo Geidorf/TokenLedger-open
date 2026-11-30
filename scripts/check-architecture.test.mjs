@@ -26,6 +26,7 @@ import {
   documentedStateFileNames,
   findEnvironmentDrift,
   findScriptDrift,
+  findUnwiredJudgeTests,
   findUntestedJudges,
   findStateFileDrift,
   findUnanchoredSlices,
@@ -372,4 +373,26 @@ test('判据测试覆盖判据：缺测试且未登记、登记了但已有测�
 
 test('真实仓库的判据测试覆盖与索引一致', () => {
   assert.deepEqual(findUntestedJudges(process.cwd()), []);
+});
+
+test('判据测试必须跑在 PR 主路径上：CI 没调用就报，调用了就放行', () => {
+  const root = fixture({});
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    scripts: {
+      'test:wired': 'node --test scripts/check-wired.test.mjs',
+      'test:orphan': 'node --test scripts/check-orphan.test.mjs',
+      'test:not-a-judge': 'node --test tests/other.test.mjs',
+    },
+  }));
+  const workflows = path.join(root, '.github', 'workflows');
+  fs.mkdirSync(workflows, { recursive: true });
+  fs.writeFileSync(path.join(workflows, 'ci.yml'), 'run: npm run test:wired\n');
+
+  const drift = findUnwiredJudgeTests(root).map((entry) => `${entry.kind}:${entry.signature}`);
+  // 只报「跑判据测试但 CI 没调用」的那条；普通测试脚本不在此判据范围内。
+  assert.deepEqual(drift, ['gate-not-in-ci:test:orphan']);
+});
+
+test('真实仓库的判据测试都在 PR 主路径上', () => {
+  assert.deepEqual(findUnwiredJudgeTests(process.cwd()), []);
 });

@@ -99,6 +99,25 @@ jobs:
           npm run check:architecture
           npm run test:architecture
 
+      # 三条棘轮此前只在本地 `npm run check` 里跑。棘轮的全部价值在于「没人能绕过」，
+      # 而合并门槛是 CI：只在本地跑的棘轮，一个 --no-verify 或一台没配 hooks 的机器就绕过了。
+      - name: Verify copy, unused-export and sensitive-term ratchets
+        run: |
+          npm run check:copy
+          npm run test:copy
+          npm run check:exports
+          npm run test:exports
+          npm run check:sensitive
+
+      # 判据自己的测试。判据坏掉时不会让任何产品测试变红，只有它自己的测试能发现；
+      # 三条此前只在本机跑，等于「判据会不会静默失效」没人验证。
+      - name: Verify judge tests for paths, workflows and tracked files
+        run: |
+          npm run test:paths
+          npm run test:workflows
+          npm run test:tracked-files
+          npm run test:native:contract
+
       # 中文提交主题的可执行判据：此前只在 CI 里调用脚本本身，脚本改坏没人拦。
       - name: Verify commit subject rule
         run: npm run test:commit-message
