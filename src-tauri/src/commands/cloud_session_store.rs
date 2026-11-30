@@ -619,6 +619,47 @@ pub(crate) fn load_cloud_config_file_with_keyring_ops_mode(
 
 // Keep generation capture separate so loader races can be scheduled in tests
 // before acquiring the commit lock, without replacing the real loader logic.
+/// 按当前世代读回会话；闸门已阻塞时返回 `Ok(None)`，调用方据此让 `config.session` 保持为空。
+///
+/// 三件事必须成对：**检查阻塞 → 世代内读会话 → 读失败先 fail-closed 再抛错**。此前这段在
+/// 「配置文件不存在」与「配置文件存在」两条分支里各写一遍，改一处忘另一处会让某条路径在
+/// 读会话失败后**没有** fail-closed——那种偏差不会让任何测试变红。
+#[allow(clippy::too_many_arguments)]
+fn load_session_for_generation(
+    app: &AppContext,
+    session_coordinator: &CloudSessionCoordinator,
+    load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
+    allow_blocked_session: bool,
+    retry_keyring_read: bool,
+    expected_generation: u64,
+) -> Result<Option<CloudSession>, String> {
+    if !allow_blocked_session && session_coordinator.is_session_blocked(app) {
+        return Ok(None);
+    }
+    match session_coordinator.inspect_if_current(expected_generation, || {
+        if allow_blocked_session {
+            load_secure_session()
+        } else {
+            session_coordinator.load_session_for_ready_epoch(
+                app,
+                load_secure_session,
+                retry_keyring_read,
+            )
+        }
+    }) {
+        Ok(session) => Ok(session),
+        Err(error) => {
+            fail_closed_cloud_session_after_load_error(
+                app,
+                session_coordinator,
+                expected_generation,
+                &error,
+            );
+            Err(error)
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn load_cloud_config_file_with_keyring_ops_at_generation(
     app: &AppContext,
@@ -641,31 +682,14 @@ pub(crate) fn load_cloud_config_file_with_keyring_ops_at_generation(
             })?;
             return Ok(scrubbed);
         }
-        if !allow_blocked_session && session_coordinator.is_session_blocked(app) {
-            return Ok(config);
-        }
-        config.session = match session_coordinator.inspect_if_current(expected_generation, || {
-            if allow_blocked_session {
-                load_secure_session()
-            } else {
-                session_coordinator.load_session_for_ready_epoch(
-                    app,
-                    load_secure_session,
-                    retry_keyring_read,
-                )
-            }
-        }) {
-            Ok(session) => session,
-            Err(error) => {
-                fail_closed_cloud_session_after_load_error(
-                    app,
-                    session_coordinator,
-                    expected_generation,
-                    &error,
-                );
-                return Err(error);
-            }
-        };
+        config.session = load_session_for_generation(
+            app,
+            session_coordinator,
+            load_secure_session,
+            allow_blocked_session,
+            retry_keyring_read,
+            expected_generation,
+        )?;
         return Ok(config);
     }
 
@@ -730,31 +754,14 @@ pub(crate) fn load_cloud_config_file_with_keyring_ops_at_generation(
         }
         return Ok(config);
     }
-    if !allow_blocked_session && session_coordinator.is_session_blocked(app) {
-        return Ok(config);
-    }
-    config.session = match session_coordinator.inspect_if_current(expected_generation, || {
-        if allow_blocked_session {
-            load_secure_session()
-        } else {
-            session_coordinator.load_session_for_ready_epoch(
-                app,
-                load_secure_session,
-                retry_keyring_read,
-            )
-        }
-    }) {
-        Ok(session) => session,
-        Err(error) => {
-            fail_closed_cloud_session_after_load_error(
-                app,
-                session_coordinator,
-                expected_generation,
-                &error,
-            );
-            return Err(error);
-        }
-    };
+    config.session = load_session_for_generation(
+        app,
+        session_coordinator,
+        load_secure_session,
+        allow_blocked_session,
+        retry_keyring_read,
+        expected_generation,
+    )?;
     Ok(config)
 }
 
