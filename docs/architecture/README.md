@@ -38,18 +38,20 @@
 平时不逐批打扰；每个批次的结论与证据写在本目录的 `decisions.md` 与 `backlog.md`，
 以及对应 commit message 里。
 
-## 当前状态（第 74 批后）
+## 当前状态（第 136 批后）
 
 | 指标 | 值 |
 |---|---|
-| 结构决策 | 74 条 ADR（`decisions.md`，带主题索引） |
-| 机器判据 | 10 条（`scripts/check-architecture.mjs`），判据自测 68 条 |
+| 结构决策 | **109 条 ADR**（`decisions.md`，带主题索引） |
+| 机器判据 | **13 条**：`check-architecture.mjs` 内 10 条 + 独立脚本 3 条（`check-workflow-runs` / `check-hardcoded-copy` / `check-unused-exports`） |
 | 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
 | 全量门禁 | `npm run check` 通过（Supabase SQL 与 Android 门禁需外部条件，见 `backlog.md`） |
-| 最大的 Rust 文件 | `commands/mod.rs` 17,761 行（唯一剩余巨型文件，等两条在途分支合入） |
-| 其次 | `quota_sync/{tests,mod}.rs` 3,288 / 2,825；`usage_dimensions_publish/mod.rs` 2,501；`quota/claude.rs` 2,208 |
-| 前端最大源文件 | `i18n/{zh,en}.ts` 3,157 / 3,105（词表，不拆）；`devMockTauri.ts` 2,713；`types.ts` 1,438 |
-| Android 最大源文件 | `ui/ambient/V2AmbientComponents.kt` 726（其余 <700）；逻辑层 `Ledger*.kt` 最大 403 |
+| 最大的 Rust 文件 | `commands/mod.rs` **10,042 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114） |
+| 其次 | `quota_sync/{tests,mod}.rs` 3,289 / 2,246；`gateway/server.rs` 1,914；`quota/antigravity.rs` 1,778 |
+| 前端最大源文件 | `i18n/zh.ts` 3,701（词表，不拆）；`devMockTauri.ts` 2,738（开发 mock）；`types.ts` 1,480 |
+| Android 最大源文件 | `ui/LedgerDashboardV2Screen.kt` 1,156；`SupabaseGateway.kt` 961；逻辑层 `Ledger*.kt` 最大 403 |
+| 文案棘轮 | 1,656 条 / 72 文件 → **1,008 条 / 47 文件**（其中 346 条有意保留中文，见 `decisions.md` ADR-ARCH-116） |
+| 多余导出 | **0**（零容忍判据，见 ADR-ARCH-135/136） |
 | Android 本地可验证 | 离线 Kotlin 编译 + JVM 单测、`testDebugUnitTest`、`lintDebug`、`assembleDebug`（需 `ANDROID_HOME`）；截图回归需匹配渲染环境 |
 
 **已经稳定的不变量**（改动时不要破坏）：
