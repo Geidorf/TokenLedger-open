@@ -183,19 +183,64 @@ export function useQuota({
     if (saved && enabled) await authorizeAntigravityQuota();
   }, [appSettings, authorizeAntigravityQuota, clearPendingSettings, saveAppSettings, setAppSettings]);
 
-  const toggleQuotaSnapshotSync = useCallback(async (enabled: boolean) => {
+  /**
+   * 领取一次云端变更：绑定世代 + 变更世代 + 忙碌状态，返回可判「还算不算数」的句柄。
+   *
+   * 三件事必须成套：**领取世代 → 每次 await 之后复核 → 收尾只在仍是当前世代时解除忙碌**。
+   * 此前五个入口（切换同步、立即同步、两个删除、自定义端点）各写一遍这段，改一处忘另一处
+   * 不会有任何测试变红——它只在「操作期间切了账户或设备绑定」时出错。
+   */
+  const beginCloudMutation = useCallback(() => {
     const bindingId = quotaBindingId.current;
     invalidateRequest(quotaSyncRequestId);
     const mutationId = beginRequest(quotaMutationId);
-    const isCurrentMutation = () => isCurrentRequest(quotaBindingId, bindingId)
-      && isCurrentRequest(quotaMutationId, mutationId);
     setBusy((previous: any) => ({ ...previous, settings: true }));
+    return {
+      /** 这次变更是否仍属于当前绑定与世代。每次 `await` 之后都该问一次。 */
+      isCurrent: () => isCurrentRequest(quotaBindingId, bindingId)
+        && isCurrentRequest(quotaMutationId, mutationId),
+      /** 收尾时解除忙碌——但只在这次变更仍是当前世代时才动状态。 */
+      release: () => {
+        if (isCurrentRequest(quotaMutationId, mutationId)) {
+          setBusy((previous: any) => ({ ...previous, settings: false }));
+        }
+      },
+      /** 记录一次成功响应：作废在飞的读取，解析状态并写回。 */
+      applyStatus: (response: unknown) => {
+        invalidateRequest(quotaSyncRequestId);
+        const status = parseQuotaSyncStatus(response);
+        setQuotaSyncStatus(status);
+        return status;
+      },
+    };
+  }, [setBusy]);
+
+  /**
+   * 危险操作的前置：**确认 → 复核绑定没在确认期间变过 → 领取世代**。
+   *
+   * `await confirm(...)` 期间用户可能切换了账户或设备绑定，所以确认返回后必须再比一次
+   * `quotaBindingId`；漏掉这一步，删除请求就会落在用户已经离开的那个账户上。
+   *
+   * 返回 `null` 表示用户取消或绑定已变，调用方直接返回 false。
+   */
+  const claimCloudMutation = useCallback(async (prompt: {
+    title: string;
+    description: string;
+    confirmLabel: string;
+  }) => {
+    const confirmationId = quotaBindingId.current;
+    if (!(await confirm({ ...prompt, tone: 'danger' }))) return null;
+    if (!isCurrentRequest(quotaBindingId, confirmationId)) return null;
+    return beginCloudMutation();
+  }, [beginCloudMutation, confirm]);
+
+  const toggleQuotaSnapshotSync = useCallback(async (enabled: boolean) => {
+    const claim = beginCloudMutation();
+    const isCurrentMutation = claim.isCurrent;
     try {
       const response = await invoke<unknown>('set_quota_snapshot_sync_enabled', { enabled });
       if (!isCurrentMutation()) return;
-      invalidateRequest(quotaSyncRequestId);
-      const status = parseQuotaSyncStatus(response);
-      setQuotaSyncStatus(status);
+      const status = claim.applyStatus(response);
       await loadSettings();
       if (!isCurrentMutation()) return;
       showMessage(
@@ -209,26 +254,19 @@ export function useQuota({
       showMessage('error', t('quotaSync.settingFailed', { error: String(err) }));
       await Promise.all([loadSettings(), loadQuotaSyncStatus()]);
     } finally {
-      if (isCurrentRequest(quotaMutationId, mutationId)) {
-        setBusy((previous: any) => ({ ...previous, settings: false }));
-      }
+      claim.release();
     }
-  }, [loadQuotaSyncStatus, loadSettings, setBusy, showMessage]);
+  }, [beginCloudMutation, loadQuotaSyncStatus, loadSettings, showMessage]);
 
   const syncQuotaSnapshotsNow = useCallback(async () => {
-    const bindingId = quotaBindingId.current;
-    invalidateRequest(quotaSyncRequestId);
+    // 先标成「同步中」，让界面立刻有反馈；真正的状态由响应写回。
     setQuotaSyncStatus((previous) => ({ ...previous, state: 'syncing' }));
-    const mutationId = beginRequest(quotaMutationId);
-    const isCurrentMutation = () => isCurrentRequest(quotaBindingId, bindingId)
-      && isCurrentRequest(quotaMutationId, mutationId);
-    setBusy((previous: any) => ({ ...previous, settings: true }));
+    const claim = beginCloudMutation();
+    const isCurrentMutation = claim.isCurrent;
     try {
       const response = await invoke<unknown>('sync_quota_snapshots_now');
       if (!isCurrentMutation()) return;
-      invalidateRequest(quotaSyncRequestId);
-      const status = parseQuotaSyncStatus(response);
-      setQuotaSyncStatus(status);
+      const status = claim.applyStatus(response);
       await loadSettings();
       if (!isCurrentMutation()) return;
       const feedback = quotaSyncNowFeedback(status);
@@ -238,45 +276,10 @@ export function useQuota({
       showMessage('error', t('quotaSync.syncFailed', { error: String(err) }));
       await loadQuotaSyncStatus();
     } finally {
-      if (isCurrentRequest(quotaMutationId, mutationId)) {
-        setBusy((previous: any) => ({ ...previous, settings: false }));
-      }
+      claim.release();
     }
-  }, [loadQuotaSyncStatus, loadSettings, setBusy, showMessage]);
+  }, [beginCloudMutation, loadQuotaSyncStatus, loadSettings, showMessage]);
 
-  /**
-   * 危险云端操作的前置：**确认 → 复核绑定没在确认期间变过 → 领取绑定与变更世代 → 标记忙碌**。
-   *
-   * 四步必须成套。`await confirm(...)` 期间用户可能切换了账户或设备绑定，所以确认返回后必须再
-   * 比一次 `quotaBindingId`；漏掉这一步，删除请求就会落在用户已经离开的那个账户上。
-   * 两个删除入口此前各写一遍这段，改一处忘另一处不会有任何测试变红。
-   *
-   * 返回 `null` 表示用户取消或绑定已变，调用方直接返回 false。
-   */
-  const claimCloudMutation = useCallback(async (prompt: {
-    title: string;
-    description: string;
-    confirmLabel: string;
-  }) => {
-    const confirmationId = quotaBindingId.current;
-    if (!(await confirm({ ...prompt, tone: 'danger' }))) return null;
-    if (!isCurrentRequest(quotaBindingId, confirmationId)) return null;
-    const bindingId = quotaBindingId.current;
-    invalidateRequest(quotaSyncRequestId);
-    const mutationId = beginRequest(quotaMutationId);
-    setBusy((previous: any) => ({ ...previous, settings: true }));
-    return {
-      /** 这次变更是否仍属于当前绑定与世代。 */
-      isCurrent: () => isCurrentRequest(quotaBindingId, bindingId)
-        && isCurrentRequest(quotaMutationId, mutationId),
-      /** 收尾时解除忙碌——但只在这次变更仍是当前世代时才动状态。 */
-      release: () => {
-        if (isCurrentRequest(quotaMutationId, mutationId)) {
-          setBusy((previous: any) => ({ ...previous, settings: false }));
-        }
-      },
-    };
-  }, [confirm, setBusy]);
 
   const deleteQuotaSnapshotProvider = useCallback(async (providerId: string, scope: string) => {
     const claim = await claimCloudMutation({
