@@ -1,6 +1,6 @@
 # `SyncSession` 契约设计（草案）
 
-> 状态：**第 1 步已实施**（熵治理 160），第 2、3 步未做。本文描述边界与迁移顺序。
+> 状态：**第 1、2 步已实施**（熵治理 160、161），第 3 步未做。本文描述边界与迁移顺序。
 > 相关：ADR-ARCH-114（切分到并发边界就该停手）、`concurrency-invariants.md`。
 
 ## 1. 现状
@@ -90,7 +90,7 @@ pub struct SyncSession {
   `cargo check` / `clippy -D warnings` / `fmt --check` / `cargo test`（1731 + 5 + 243）与
   `npm run test:frontend` 335 全绿。`app` 未进结构体（进程级句柄，按引用传）。
 
-**第 2 步：阶段函数收 `&SyncSession`。**
+**第 2 步：阶段函数收 `&SyncSession`。**（✅ 已完成，只做了两个阶段入口）
 逐个把 `peer_shared_cloud::sync`、`device_cloud_move::move_legacy_cloud_rows`、
 `gateway_cloud::plan` 的 5–6 个参数换成 `&SyncSession`。
 
@@ -98,12 +98,26 @@ pub struct SyncSession {
 - 风险：中。这几个函数跨模块，需要调整可见性；`gateway_cloud::plan` 还带一个闭包参数
   （价格估算），保持原样——闭包不属于上下文；
 - 验收：同上，另加 `cargo clippy --all-targets -D warnings`。
+- **完成记录**：只改了 `move_legacy_cloud_rows`（5 → 2 个参数）与 `peer_shared_cloud::sync`
+  （6 → 2）。**两处刻意没改**，见下面的判据。
 
 **第 3 步：把 `sync_to_supabase_locked` 的六个阶段拆成六个函数。**
 此时每个阶段都只吃 `&SyncSession` 与它自己的输入/输出，拆分不再产生双向依赖。
 
 - 收益：380 行降到 6 个各 40–80 行的阶段函数，`commands/mod.rs` 才能继续瘦；
 - 风险：中高。这一步才真正改变控制流，必须**在第 1、2 步合入并观察一段时间之后**再做。
+
+### 4.1 哪些函数不该收 `&SyncSession`
+
+`gateway_cloud::plan` 与 `move_one` 这类**叶子函数保持显式数据参数**。
+
+`gateway_cloud::plan(hours, state, user_id, machine, 价格闭包)` 是纯规划器：正因为它只吃数据
+才好测。让它依赖 `SyncSession`（内含 `MutexGuard<'static>`）会把并发上下文拖进规划和它的
+测试里——`SyncSession` 在测试里根本构造不出来。
+
+判据：**阶段入口收上下文（它证明「我在单飞内」），叶子函数收数据（它证明「我可以单测」）。**
+
+这一条修正了本文早先「把四个域的上传都改成接收 `&SyncSession`」的说法——那是过度统一。
 
 ## 5. Deletion Test
 
