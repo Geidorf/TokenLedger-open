@@ -24,6 +24,7 @@
 | `check-workflow-runs.mjs` | `check-workflow-runs.test.mjs` | 7 条 |
 | `check-hardcoded-copy.mjs` | `check-hardcoded-copy.test.mjs` | 7 条 |
 | `check-unused-exports.mjs` | `check-unused-exports.test.mjs` | 5 条 |
+| `check-sensitive-terms.mjs` | `check-sensitive-terms.test.mjs` | 8 条 |
 | `check-commit-message.mjs` | `check-commit-message.test.mjs` | 8 条 |
 | `check-version.mjs` | `check-version.test.mjs` | 7 条 |
 | `check-widget-preview-assets.mjs` | `check-widget-preview-assets.test.mjs` | 9 条 |
@@ -65,6 +66,7 @@
 | `check-hardcoded-copy.mjs` | 硬编码文案棘轮：`src/**` 里含中文的字符串字面量不得超过基线（基线在 `hardcoded-copy-baseline.json`） | `npm run check:copy` |
 | `check-hardcoded-copy.test.mjs` | 上面那条判据的测试 | `npm run test:copy` |
 | `check-unused-exports.mjs` | 多余导出判据：函数/常量若只在自己文件里出现过，就是多余的公开面 | `npm run check:exports` |
+| `check-sensitive-terms.mjs` | 公开仓库红线：名单只存 SHA-256 摘要；`--file` 查提交消息，`--tree-ratchet` 只拦新增 | `npm run check:sensitive` |
 | `check-unused-exports.test.mjs` | 上面那条判据的测试 | `npm run test:exports` |
 | `check-architecture.test.mjs` | `check-architecture.mjs` 的判据测试 | `npm run test:architecture` |
 | `check-bundle-budget.mjs` | 图表与聚合 chunk 的体积预算（余量低于 5% 时告警） | CI 工作流 |
@@ -165,6 +167,8 @@
 - `check-workflow-runs.test.mjs`
 - `check-hardcoded-copy.mjs`
 - `check-hardcoded-copy.test.mjs`
+- `check-sensitive-terms.mjs`
+- `check-sensitive-terms.test.mjs`
 - `check-unused-exports.mjs`
 - `check-unused-exports.test.mjs`
 - `codex-config-rpc-smoke.mjs`

@@ -13,6 +13,9 @@ export const TERM_DIGESTS = [
   { length: 8, sha256: 'f39ebf80473271f8697742c53d5549d9d240f54982521a0b1f4616cb894cea17' },
 ];
 
+/** 逐文件棘轮的基线；它自己记录含名单词的路径，扫描时跳过。 */
+const RATCHET_BASELINE = 'docs/architecture/sensitive-terms-baseline.json';
+
 const DIGEST_SET = new Set(TERM_DIGESTS.map((term) => term.sha256));
 const LENGTHS = [...new Set(TERM_DIGESTS.map((term) => term.length))];
 
@@ -128,11 +131,18 @@ function checkAddedContent(range) {
   return violations;
 }
 
-/** 全部受版本控制的文件路径与内容（二进制文件跳过）。 */
-function checkTree() {
-  const violations = [];
+/**
+ * 逐文件统计：路径命中算 1 条，内容命中按行计数。
+ *
+ * @returns {Map<string, number>} 相对路径 → 命中数
+ */
+function countTree() {
+  const counts = new Map();
+  const bump = (file, by) => counts.set(file, (counts.get(file) || 0) + by);
   for (const file of git(['ls-files', '-z']).split('\0').filter(Boolean)) {
-    if (containsSensitiveTerm(file)) violations.push(`文件路径 ${redact(file)}`);
+    // 基线文件本身记录了含名单词的路径，扫它只会自我命中。
+    if (file === RATCHET_BASELINE) continue;
+    if (containsSensitiveTerm(file)) bump(file, 1);
     let content;
     try {
       content = fs.readFileSync(file);
@@ -140,9 +150,42 @@ function checkTree() {
       continue;
     }
     if (content.includes(0)) continue;
-    for (const line of findSensitiveLines(content.toString('utf8'))) violations.push(`${redact(file)}:${line}`);
+    const hits = findSensitiveLines(content.toString('utf8'));
+    if (hits.length > 0) bump(file, hits.length);
+  }
+  return counts;
+}
+
+/** 全部受版本控制的文件路径与内容（二进制文件跳过）。 */
+function checkTree() {
+  const violations = [];
+  for (const [file, count] of countTree()) {
+    for (let index = 0; index < count; index += 1) violations.push(redact(file));
   }
   return violations;
+}
+
+/**
+ * 棘轮：现有命中不追究，只拦「新增或变多」。
+ *
+ * 存量分布在 500 多处、横跨文档、迁移与标识符；清理它们要改名并迁移已落库的标识符，
+ * 属破坏性变更，需要先拍板。在那之前至少要让「不能更多」变成可执行的约束——
+ * 否则这条红线只在提交消息上生效，代码里怎么写都没人管。
+ *
+ * @param {string} baselinePath 基线文件（相对仓库根）
+ */
+export function ratchetViolations(counts, baseline) {
+  const violations = [];
+  for (const [file, count] of counts) {
+    const allowed = baseline[file] || 0;
+    if (count > allowed) violations.push(`${redact(file)}：${allowed} → ${count}`);
+  }
+  return violations;
+}
+
+function checkTreeRatchet(baselinePath) {
+  const baseline = JSON.parse(fs.readFileSync(path.resolve(baselinePath), 'utf8'));
+  return ratchetViolations(countTree(), baseline);
 }
 
 function checkPullRequestEvent(eventPath) {
@@ -161,12 +204,14 @@ function usage() {
     '  node scripts/check-sensitive-terms.mjs --range <起点..终点>   # 提交消息与新增内容',
     '  node scripts/check-sensitive-terms.mjs --pr-event <事件 JSON> # PR 标题与正文',
     '  node scripts/check-sensitive-terms.mjs --tree                 # 全部受控文件',
+    '  node scripts/check-sensitive-terms.mjs --tree-ratchet <基线>  # 只拦新增或变多',
   ].join('\n');
 }
 
 export function run(args) {
   const [mode, value] = args;
   if (mode === '--tree') return checkTree();
+  if (mode === '--tree-ratchet') return checkTreeRatchet(value);
   if (!value) throw new Error(usage());
   if (mode === '--file') {
     const message = fs
@@ -189,6 +234,9 @@ if (invokedPath === import.meta.url) {
       // 只列位置，不回显命中的词，CI 日志是公开的。
       console.error(`\n公开仓库红线：以下位置含有竞品信息，请改用中性说法：\n${violations.map((v) => `  ${v}`).join('\n')}\n`);
       process.exit(1);
+    }
+    if (process.argv[2] === '--tree-ratchet') {
+      console.log('公开仓库红线棘轮通过：没有新增或变多的竞品提及。');
     }
   } catch (error) {
     console.error(`\n竞品信息检查失败：${error instanceof Error ? error.message : String(error)}\n`);

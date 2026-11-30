@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
-import { TERM_DIGESTS, containsSensitiveTerm, diffRange, patchPath, redact } from './check-sensitive-terms.mjs';
+import { TERM_DIGESTS, containsSensitiveTerm, diffRange, patchPath, ratchetViolations, redact } from './check-sensitive-terms.mjs';
 
 // 名单本身不能以明文出现在仓库里，所以用一个无关的替身词验证匹配规则。
 const word = 'zebrafish';
@@ -56,4 +56,16 @@ test('redacts the term out of reported paths', () => {
     'src/***.tsx:12',
   );
   assert.equal(redact('docs/plain.md:3', digests, lengths), 'docs/plain.md:3');
+});
+
+test('ratchet only fails on new or increased mentions', () => {
+  const counts = new Map([['a.md', 3], ['b.md', 1], ['c.md', 2]]);
+  const baseline = { 'a.md': 3, 'b.md': 5 };
+  // a.md 与基线持平、b.md 变少都不报；c.md 不在基线里（从 0 变成 2）要报。
+  assert.deepEqual(ratchetViolations(counts, baseline), ['c.md：0 → 2']);
+});
+
+test('ratchet reports an increase with both numbers so the diff is self-explaining', () => {
+  const counts = new Map([['a.md', 4]]);
+  assert.deepEqual(ratchetViolations(counts, { 'a.md': 3 }), ['a.md：3 → 4']);
 });

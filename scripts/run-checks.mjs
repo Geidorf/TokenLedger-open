@@ -148,6 +148,8 @@ const checks = [
   // 界面文案不得继续硬编码：棘轮只拦「超过基线」，迁移后把基线调低（ADR-ARCH-116）。
   ['hardcoded copy ratchet', npm, ['run', 'check:copy']],
   // 模块的公开面必须等于它真正对外提供的东西（ADR-ARCH-135）。
+  // 公开仓库红线：存量已归档，只拦新增（见 sensitive-terms-baseline.json）。
+  ['sensitive terms ratchet', npm, ['run', 'check:sensitive']],
   ['unused exports', npm, ['run', 'check:exports']],
   ['unused exports tests', npm, ['run', 'test:exports']],
   ['hardcoded copy ratchet tests', npm, ['run', 'test:copy']],
