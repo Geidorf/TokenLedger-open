@@ -186,3 +186,4 @@
 | `scripts/render-share-fixtures.mjs` 无人引用、依赖缺失（`@napi-rs/canvas` 不在依赖里） | 删除（194 行）；恢复前需先决定海报模板是否要离线渲染 | 见 backlog 历史 |
 | 索引的触发列只查「脚本存在」，不查「真的跑这份文件」 | 扩展为双向一致（`doc-script-unwired`）；实测 92 行全对，零容忍；`test:architecture` 34 条 | ADR-ARCH-185 的延伸 |
 | 架构地图的分层表与 `LAYER_ORDER` 是两个来源，可能分叉 | 新增判据「层名与顺序必须一致」；`test:architecture` 36 条 | ADR-ARCH-190 |
+| 状态页 `i18n/zh.ts` 3,701 / `types.ts` 1,480 两处行数已漂 | 改准为 3,915 / 1,489，并把这两行纳入「状态页数字」判据 | ADR-ARCH-185 的延伸 |
