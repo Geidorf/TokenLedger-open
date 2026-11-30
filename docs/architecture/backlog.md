@@ -165,7 +165,7 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
 | # | 问题 | 证据 | 方案 |
 |---|---|---|---|
 | 5 | `QuotaSection` 状态密度**已修**（ADR-ARCH-099，组件 1,188 → 882 行）；余下 `App.tsx`（1,199 行，其中约 1,100 行是 `MainApp` 的装配与动作编排）**仍需单独评估** | `App.tsx` 全文 | 先列「哪些动作真的属于装配」，再抽 hook；不要按行数硬切 |
-| 6 | i18n：`FULLY_LOCALIZED` 名单外仍有中英硬编码；`lang` 进依赖数组 20 处。**棘轮守新增（ADR-ARCH-116）**，已按文件清零：`App.tsx`、`ShareCardModal`、`ScanStartupSection`、`WidgetSection`、`PricingSection`、`DataHelpSection`、`useSettings.ts`、设置侧栏目的地。基线 1,656/72 → **715/36**，其中约 570 条属「有意保留 / 数据 / 海报 / 壁纸」四档，**机械可迁档已清空**（见下文分诊表） |
+| 6 | i18n：`FULLY_LOCALIZED` 名单外仍有中英硬编码；`lang` 进依赖数组 20 处。**棘轮守新增（ADR-ARCH-116）**，已按文件清零：`App.tsx`、`ShareCardModal`、`ScanStartupSection`、`WidgetSection`、`PricingSection`、`DataHelpSection`、`useSettings.ts`、设置侧栏目的地。基线 1,656/72 → **715/36**。**「机械可迁档已清空」这句 2026-12-01 被推翻**：按基线逐文件重算，仍有一档 133 条未分诊（见下文分诊表） |
 
 ## 安卓结构债（待执行）
 
@@ -248,20 +248,36 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
 | 按路径复用生产文件 | `tests/quota_parser.rs` 用 `#[path]` 编译 `settings.rs`、`quota/mod.rs` 等；新模块必须同步登记 | 属于既有设计，不做重构；改这些文件时记得双份清单 |
 
 
-## 文案迁移：机械可迁部分已收敛（更新于 2026-11-30）
+## 文案迁移：机械可迁部分已收敛（2026-12-01 按基线重算）
 
 基线 **715 条 / 36 文件**（起点 1,656 条 / 72 文件）。**「机械可迁移」这一档已经清空**——
-剩下 715 条全部落在下面四档里，每一档都卡在别的东西上，不是卡在翻译工作量上。
+剩下 715 条按下面的分档处置，每一档都卡在别的东西上，不是卡在翻译工作量上。
 
-| 类别 | 条数 | 卡在哪 |
-|---|---|---|
-| **有意保留中文** | 346 | 导出模板（`reportExport` / `shareCardRenderer` / `periodReportExport` 显式传 `target: 'zh'`）、成本档位名、报告模板命名。**除非产品要改「导出语言」，不动** |
-| **数据而非文案** | 114 | `settingsNavigation` 检索同义词（81）、`contracts/*` 的契约校验文案（33+23+15，带稳定错误码，供日志与开发用）。**不翻译** |
-| **导出路径待定** | 51 | `shareSummary` 的海报句子。海报固定中文才归上一类；**是否让海报跟随界面语言是产品决定** |
-| **固定中文的表面** | 30 | `LiveWallpaperView`：整块壁纸用 `Intl.DateTimeFormat('zh-CN')` 排版。要跟随语言得同时改文案与全部 locale 常量，属设计工作 |
+| 类别 | 条数 | 来源（按基线逐文件统计） | 卡在哪 |
+|---|---|---|---|
+| **导出模板** | 288 | `reportExport` 107、`shareCardRenderer` 107、`periodReportExport` 74 | 导出件显式传 `target: 'zh'`。**除非产品要改导出语言，不动** |
+| **契约校验文案** | 124 | `contracts/` 四份（`costProfile` 53、`statsQuery` 33、`quota` 23、`cloud` 15） | 带稳定错误码，供日志与开发看。**不翻译** |
+| **检索同义词** | 81 | `settingsNavigation` | 是**数据**（用户搜什么），不是文案 |
+| **海报** | 51 | `shareSummary` | 固定中文才归上一类；**是否跟随界面语言是产品决定** |
+| **壁纸** | 38 | `LiveWallpaperView` 30、`WallpaperPreview` 8 | 整块用 `Intl.DateTimeFormat('zh-CN')` 排版，跟随语言要同时改文案与全部 locale 常量 |
+| **未分诊** | **133** | 25 个文件，见下 | 上一版把这一档整个漏掉了，差额 174 减法 41 归属调整 |
 
-**结论**：文案治理到此为止，继续推进需要产品决定（导出语言 / 海报语言 / 壁纸语言），
-不再是工程任务。
+### 未分诊的 133 条：上一版的表格算错了
+
+上一版的分档（346 / 114 / 51 / 30）加起来只有 541，却写着「剩下 715 条全部落在下面四档里」——差 174 条。
+按基线逐文件重算之后，这 174 条的归属是：导出模板比上一版多算了 41（上一版把成本档位名也算进去），
+其余 **133 条分布在 25 个文件**里：
+
+- **可能还是机械可迁**（值得先看）：`widget/WidgetPreview` 10、`usage/UsagePage` 9、
+  `cacheDisplay` 10、`priceTableStatus` 11、`widget/TrendSpark` 6、`widget/WidgetChrome` 6、
+  `widget/RoutingCard` 8、`usage/usageSummary` 8、`quotaDisplay` 6、`rangeDisplay` 5、`reportTheme` 5；
+- **看起来是数据或既有约定**：`QuotaHighlights` 8（`includes('外网')` 是 provider 命名约定）、
+  `presets.ts` 1（`monogram: '火'`）、`useSettings` 1（错误文本匹配）、`brandIcons` 1；
+- **少量零散**：`App.tsx` 1、`ModelsDevImportDialog` 1、`hooks/*` 14、`kit` 11、`format` 2、
+  `heldRangeNotice` 3、`quotaError` 4、`workbuddyAnalytics` 2。
+
+**所以「机械可迁档已清空」这句话现在不成立**——上一版只是没数完。要把这 133 条真正分完，得逐文件看
+一遍；`widget/*` 与 `usage/*` 那 40 余条最可能是下一批机械可迁。
 
 ### 分诊表怎么读
 
