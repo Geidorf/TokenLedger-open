@@ -5927,10 +5927,7 @@ fn query_filtered_summary_with_entity(
     // 读量与逐行各自取 max 后相加不相等，明细合计因此会与总览 KPI（逐行相加）
     // 差一点。改成与总览同一逐行函数后不会再分叉，`PriceMemo` 仍按 (工具, 模型)
     // 缓存单价，逐行只多两次哈希查找与乘加，不逐行重新匹配价格表。
-    let mut sql = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
-                   cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
-                   FROM token_logs WHERE 1 = 1"
-        .to_string();
+    let mut sql = STAT_ROW_SELECT.to_string();
     let mut values = Vec::new();
     append_stats_filters_with_entity(
         &mut sql,
@@ -6020,10 +6017,7 @@ fn query_detail_items_with_entity(
     limit: usize,
     entity: Option<&NormalizedEntitySelector>,
 ) -> Result<Vec<StatRow>, String> {
-    let mut sql = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
-                   cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
-                   FROM token_logs WHERE 1 = 1"
-        .to_string();
+    let mut sql = STAT_ROW_SELECT.to_string();
     let mut values = Vec::new();
     append_stats_filters_with_entity(
         &mut sql,
@@ -6447,32 +6441,20 @@ fn owned_keys(source: HashMap<&str, SummaryAccumulator>) -> HashMap<String, Summ
         .collect()
 }
 
-fn local_token_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
-    let mut items = source
-        .into_iter()
-        .map(|(value, summary)| {
-            let mut item = json!({
-                "value": value,
-                "tokens": summary.effective_tokens(),
-                "inputTokens": summary.input,
-                "outputTokens": summary.output,
-                "cachedTokens": summary.cached,
-                "requests": summary.requests,
-                "cost": summary.cost
-            });
-            if summary.cache_split_proven {
-                item.as_object_mut()
-                    .expect("local token distribution item is an object")
-                    .insert("cacheWriteTokens".to_string(), json!(summary.cache_write));
-            }
-            item
-        })
-        .collect::<Vec<_>>();
-    sort_entity_distribution(&mut items);
-    items
-}
+/// 一维实体分布（工具 / 模型 / 设备…）的统一形状。
+///
+/// 此前有两个函数 `local_token_distribution` 与 `local_machine_distribution`，
+/// 除了 `.expect()` 里那句 panic 文案外**逐字相同**。分布形状不随维度变化，
+/// 维度只体现在调用方给的键上，所以这里只需要一个实现。
+/// 明细行查询的列清单——也是 SQL 与 `map_stat_row` 之间的契约。
+///
+/// 这份清单此前在两处查询里逐字重复。加一个列而只改一处，另一处会静默少读一个字段，
+/// 而 `map_stat_row` 的索引是按顺序取的，错位不会编译失败。
+const STAT_ROW_SELECT: &str = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
+     cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
+     FROM token_logs WHERE 1 = 1";
 
-fn local_machine_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
+fn local_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
     let mut items = source
         .into_iter()
         .map(|(value, summary)| {
@@ -6485,10 +6467,12 @@ fn local_machine_distribution(source: HashMap<String, SummaryAccumulator>) -> Ve
                 "requests": summary.requests,
                 "cost": summary.cost
             });
+            // 刚构造出来的对象字面量一定是对象：用 `if let` 而不是 `expect`，
+            // 这样这里没有一条「不可能发生但要写文案」的分支。
             if summary.cache_split_proven {
-                item.as_object_mut()
-                    .expect("local machine distribution item is an object")
-                    .insert("cacheWriteTokens".to_string(), json!(summary.cache_write));
+                if let Some(object) = item.as_object_mut() {
+                    object.insert("cacheWriteTokens".to_string(), json!(summary.cache_write));
+                }
             }
             item
         })
@@ -6634,9 +6618,9 @@ fn build_local_entity_metrics(
 
     LocalEntityMetrics {
         composition: json!({
-            "tools": local_token_distribution(owned_keys(tools)),
-            "models": local_token_distribution(owned_keys(models)),
-            "machines": local_machine_distribution(owned_keys(machines))
+            "tools": local_distribution(owned_keys(tools)),
+            "models": local_distribution(owned_keys(models)),
+            "machines": local_distribution(owned_keys(machines))
         }),
         heatmap,
         peak,

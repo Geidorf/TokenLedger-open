@@ -469,7 +469,7 @@ pub(crate) fn aggregate_rows_for_window(
         .map(|machine| machine.to_string())
         .collect();
     machine_list.sort();
-    let machine_distribution = local_machine_distribution(owned_keys(machine_stats));
+    let machine_distribution = local_distribution(owned_keys(machine_stats));
 
     let mut summary = json!({
         // totalTokens is the effective volume (input + output); cache remains
