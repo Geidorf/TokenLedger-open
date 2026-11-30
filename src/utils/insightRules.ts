@@ -7,8 +7,8 @@ import type { ComparisonDeltaMetric, ComparisonSeriesPoint, DataScope, RangeKey,
 import { addCivilDays, civilDayFromValue, DAY_MS, monthBounds, weekBounds } from './civilDate';
 import { isoCalendarDayValue } from './contracts/statsQuery';
 import { formatTokens, formatUsdApprox } from './format';
-import { t } from '../i18n';
 import { isDrillableDateBucket, trendBucketKind, trendBucketTokens, weekdayOfDateBucket } from './trendsAggregate';
+import { localized, t } from '../i18n';
 
 /** 单个时段格子的悬浮详情（T10.111）。字段为 null 表示该来源没有数据，UI 不渲染那一行、不写 0。 */
 export interface RhythmCellDetail {
@@ -80,9 +80,13 @@ export interface RhythmDelta {
  */
 export function describeRhythmDelta(current: number, previous: number | null): RhythmDelta | null {
   if (previous === null) return null;
-  if (previous <= 0) return current > 0 ? { trend: 'up', text: '新增' } : { trend: 'flat', text: '持平' };
+  if (previous <= 0) {
+    return current > 0
+      ? { trend: 'up', text: t('rhythm.delta.new') }
+      : { trend: 'flat', text: t('rhythm.delta.flat') };
+  }
   const percent = ((current - previous) / previous) * 100;
-  if (Math.abs(percent) < 0.05) return { trend: 'flat', text: '持平' };
+  if (Math.abs(percent) < 0.05) return { trend: 'flat', text: t('rhythm.delta.flat') };
   return {
     trend: percent > 0 ? 'up' : 'down',
     text: `${percent > 0 ? '+' : '−'}${Math.abs(percent).toFixed(1)}%`,
@@ -116,7 +120,12 @@ export interface Detection {
   thresholdRatio: number;
 }
 
-const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+// 键与取值分开：取值在用到时查，避免模块加载时把语言冻住（ADR-ARCH-145）。
+const WEEKDAY_KEYS = [
+  'rhythm.weekday.mon', 'rhythm.weekday.tue', 'rhythm.weekday.wed', 'rhythm.weekday.thu',
+  'rhythm.weekday.fri', 'rhythm.weekday.sat', 'rhythm.weekday.sun',
+] as const;
+const WEEKDAYS = WEEKDAY_KEYS.map((key) => localized({ label: key }).label);
 
 export interface InsightTimeContext {
   range: RangeKey;
@@ -564,20 +573,24 @@ function weekdayObservations(
 
 function rhythmScopePrefix(context: InsightTimeContext): string {
   if (context.range !== 'all') return '';
-  if (context.scope === 'local') return `本机最近 ${LOCAL_ALL_OBSERVATION_DAYS} 日；`;
-  if (context.scope === 'cloud') return '云端全部历史；';
+  if (context.scope === 'local') return t('rhythm.scope.local', { days: LOCAL_ALL_OBSERVATION_DAYS });
+  if (context.scope === 'cloud') return t('rhythm.scope.cloud');
   return '';
 }
 
 /** 观测不足时的一句说明：说清还差什么，而不是只说“暂无数据”。 */
 function withheldWeekdayNote(days: number, shortWeekdays: string[]): string {
   if (days === 0) {
-    return `还没有完整日，暂不按星期聚合（每个星期几至少需要 ${RHYTHM_MIN_DAYS_PER_WEEKDAY} 个完整日）`;
+    return t('rhythm.withheld.none', { min: RHYTHM_MIN_DAYS_PER_WEEKDAY });
   }
   if (shortWeekdays.length === WEEKDAYS.length) {
-    return `已完成 ${days} 天，每个星期几都不足 ${RHYTHM_MIN_DAYS_PER_WEEKDAY} 天，暂不按星期聚合`;
+    return t('rhythm.withheld.all', { days, min: RHYTHM_MIN_DAYS_PER_WEEKDAY });
   }
-  return `已完成 ${days} 天，其中${shortWeekdays.join('、')}不足 ${RHYTHM_MIN_DAYS_PER_WEEKDAY} 天，暂不按星期聚合（每个星期几至少需要 ${RHYTHM_MIN_DAYS_PER_WEEKDAY} 个完整日）`;
+  return t('rhythm.withheld.some', {
+    days,
+    weekdays: shortWeekdays.join(t('rhythm.weekdayJoin')),
+    min: RHYTHM_MIN_DAYS_PER_WEEKDAY,
+  });
 }
 
 /**
@@ -634,7 +647,7 @@ export function buildRhythm(
     const hourly = comparison && comparison.window.bucket === 'hour' ? comparison : null;
     const currentIndex = new Map<string, number>();
     hourly?.current.series.forEach((point, index) => currentIndex.set(point.bucket, index));
-    const dayWord = context.range === 'today' ? '今日' : '当日';
+    const isToday = context.range === 'today';
     for (let hour = 0; hour < 24; hour += 1) {
       const value = hourSums.get(hour) || 0;
       const label = `${String(hour).padStart(2, '0')}:00`;
@@ -645,8 +658,11 @@ export function buildRhythm(
         label: String(hour).padStart(2, '0'),
         value,
         title: state === 'future'
-          ? `${label} · 尚未开始`
-          : `${label} · ${formatTokens(value)} Tokens${state === 'in-progress' ? '（进行中）' : ''}`,
+          ? t('rhythm.cell.notStarted', { label })
+          : t(state === 'in-progress' ? 'rhythm.cell.inProgress' : 'rhythm.cell.value', {
+            label,
+            tokens: formatTokens(value),
+          }),
         state,
       });
     }
@@ -663,11 +679,13 @@ export function buildRhythm(
         range: `${cell.key} – ${String((hour + 1) % 24).padStart(2, '0')}:00`,
         tokens: cell.value,
         share: total > 0 ? cell.value / total : null,
-        shareLabel: `占${dayWord}`,
+        shareLabel: t(isToday ? 'rhythm.hour.share.today' : 'rhythm.hour.share.day'),
         requests: current ? current.requests : null,
         cost: current ? current.cost : null,
         previousTokens: previous ? previous.tokens : null,
-        previousLabel: hourly?.window.kind === 'dayOverDay' ? '昨日同时段' : '上一周期同时段',
+        previousLabel: hourly?.window.kind === 'dayOverDay'
+          ? t('rhythm.previous.yesterday')
+          : t('rhythm.previous.lastPeriod'),
         topTool: topToolOf(hourTools.get(hour) || new Map(), cell.value),
         note: null,
       };
@@ -680,8 +698,12 @@ export function buildRhythm(
       cells,
       total,
       summary: usablePeak && total > 0
-        ? `${dayWord}活跃峰值 ${usablePeak.key}，≈${formatTokens(usablePeak.value)} Tokens（占 ${Math.round((usablePeak.value / total) * 100)}%）${typeof peakCost === 'number' ? ` · ${formatUsdApprox(peakCost)}` : ''}`
-        : '本期暂无消耗，色阶留空',
+        ? `${t(isToday ? 'rhythm.hour.summary.today' : 'rhythm.hour.summary.day', {
+          key: usablePeak.key,
+          tokens: formatTokens(usablePeak.value),
+          percent: Math.round((usablePeak.value / total) * 100),
+        })}${typeof peakCost === 'number' ? ` · ${formatUsdApprox(peakCost)}` : ''}`
+        : t('rhythm.empty'),
     };
   }
 
@@ -709,19 +731,24 @@ export function buildRhythm(
       key: label,
       label,
       value,
-      title: `${label} · 日均 ≈${formatTokens(value)} Tokens（${bucket.active}/${bucket.observed} 天有消耗）`,
+      title: t('rhythm.weekday.title', {
+        label,
+        tokens: formatTokens(value),
+        active: bucket.active,
+        observed: bucket.observed,
+      }),
       state: 'complete',
       detail: {
-        range: `${label} · 日均`,
+        range: t('rhythm.weekday.range', { label }),
         tokens: value,
         share: null,
-        shareLabel: '占各星期日均合计',
+        shareLabel: t('rhythm.weekday.share'),
         requests: null,
         cost: null,
         previousTokens: null,
         previousLabel: '',
         topTool: null,
-        note: `${bucket.active}/${bucket.observed} 天有消耗`,
+        note: t('rhythm.weekday.note', { active: bucket.active, observed: bucket.observed }),
       },
     };
   });
@@ -736,8 +763,13 @@ export function buildRhythm(
     cells,
     total,
     summary: usablePeak
-      ? `${rhythmScopePrefix(context)}按 ${days} 个完整日聚合的日均消耗峰值在 ${usablePeak.key}（≈${formatTokens(usablePeak.value)} Tokens/天）`
-      : '本期暂无消耗，色阶留空',
+      ? t('rhythm.weekday.summary', {
+        prefix: rhythmScopePrefix(context),
+        days,
+        key: usablePeak.key,
+        tokens: formatTokens(usablePeak.value),
+      })
+      : t('rhythm.empty'),
   };
 }
 
@@ -789,7 +821,7 @@ export function detectSpikes(trends: TrendPoint[], context: InsightTimeContext):
       const value = trendBucketTokens(point);
       return {
         date,
-        label: `${date}${state === 'in-progress' ? '（进行中）' : ''}`,
+        label: state === 'in-progress' ? t('rhythm.spike.label', { date }) : date,
         value,
         ratio: Math.round((value / base) * 10) / 10,
         drillable: isDrillableDateBucket(date),

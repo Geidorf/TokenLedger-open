@@ -26,7 +26,6 @@
   "src/utils/contracts/statsQuery.ts": 33,
   "src/utils/format.ts": 2,
   "src/utils/heldRangeNotice.ts": 3,
-  "src/utils/insightRules.ts": 43,
   "src/utils/periodReportExport.ts": 74,
   "src/utils/priceTableStatus.ts": 11,
   "src/utils/quotaDisplay.ts": 6,
