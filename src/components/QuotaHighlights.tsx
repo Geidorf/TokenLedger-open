@@ -3,8 +3,7 @@ import { useNowTick } from '../hooks/useNowTick';
 import { validateQuotaProviderEnvelopeStructure } from '../utils/contracts/quota';
 import { providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
 import { companyQuotaWindowLabel, formatReset, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
-import { Globe2, Network } from 'lucide-react';
-import { BrandIcon } from './brand/BrandIcon';
+import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
 import '../styles/quotaHighlights.css';
 
@@ -39,7 +38,7 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
       {highlights.slice(0, 3).map(item => <div key={item.key} className="quota-highlight" data-level={item.stale ? 'stale' : quotaLevel(item.remaining)}>
         <div className="quota-highlight-title">
           <span className="quota-highlight-provider">
-            {resolveBrandIconKey(item.providerName) ? <BrandIcon name={item.providerName} size={16} /> : (item.providerName.includes('外网') ? <Globe2 size={16} strokeWidth={1.7} aria-hidden="true" /> : <Network size={16} strokeWidth={1.7} aria-hidden="true" />)}
+            {resolveBrandIconKey(item.providerName) ? <BrandIcon name={item.providerName} size={16} /> : <ProviderFallbackIcon name={item.providerName} size={16} />}
             <strong>{item.providerName}</strong>
           </span>
           <span>{item.label}</span>

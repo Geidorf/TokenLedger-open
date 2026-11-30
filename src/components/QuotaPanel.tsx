@@ -1,4 +1,4 @@
-import { ChevronDown, Command, Gauge, Globe2, LoaderCircle, Network, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
+import { ChevronDown, Command, Gauge, LoaderCircle, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { QuotaProviderEnvelope, QuotaSyncStatus, QuotaWindowSnapshot } from '../types';
 import { effectiveVisibleQuotaSourceKeys } from '../hooks/useDashboardDisplayPreferences';
@@ -30,7 +30,7 @@ import {
   type QuotaDisplayGroup,
 } from '../utils/quotaDisplay';
 import { EmptyState } from './EmptyState';
-import { BrandIcon } from './brand/BrandIcon';
+import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
 import { t, useLang } from '../i18n';
 
@@ -236,15 +236,17 @@ function QuotaProviderCard({ view, group, pending = false, now, onOpenSettings, 
   const balances = windows.filter((_, i) => states[i].hasAbsoluteValue);
   const name = providerDisplayName(presentationProvider);
   const hasBrandLogo = !companyProvider && Boolean(resolveBrandIconKey(provider.providerId) || resolveBrandIconKey(name));
-  const ProviderIcon = companyProvider ? (name.includes('外网') ? Globe2 : Network)
-    : provider.providerId.includes('claude') ? Sparkles : Terminal;
+  const ProviderIcon = provider.providerId.includes('claude') ? Sparkles : Terminal;
   return (
     <article className={pending ? 'quota-provider-pending' : 'quota-provider'} aria-labelledby={providerHeadingId}
       data-provider-kind={companyProvider ? 'company' : 'standard'}
       data-provider-tone={provider.providerId.includes('claude') ? 'claude' : provider.providerId.includes('antigravity') ? 'antigravity' : 'codex'}>
       <header className="quota-card-header">
         <span className="quota-source-icon" aria-hidden="true">
-          {hasBrandLogo ? <BrandIcon name={provider.providerId || name} size={20} /> : <ProviderIcon size={20} strokeWidth={1.7} />}
+          {hasBrandLogo
+            ? <BrandIcon name={provider.providerId || name} size={20} />
+            : companyProvider ? <ProviderFallbackIcon name={name} size={20} />
+              : <ProviderIcon size={20} strokeWidth={1.7} />}
         </span>
         <div className="quota-source-copy">
           <h3 id={providerHeadingId} className="quota-provider-title">

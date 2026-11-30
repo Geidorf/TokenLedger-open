@@ -3,6 +3,7 @@ import {
   CUSTOM_BRAND_SVGS,
   availableBrandIconIds,
   brandIconSvg,
+  fallbackProviderIconKind,
   resolveBrandIconKey,
   type BrandIconId,
 } from './brandIcons';
@@ -57,6 +58,14 @@ describe('品牌图标登记表', () => {
     expect(resolveBrandIconKey('unknown-vendor')).toBeNull();
     expect(resolveBrandIconKey('')).toBeNull();
     expect(resolveBrandIconKey(null)).toBeNull();
+  });
+
+  it('兜底图标只看既有命名约定，不看品牌表', () => {
+    // `外网` 是用户自建对外来源的命名约定，不是文案；两个组件曾各写一份判定。
+    expect(fallbackProviderIconKind('我的外网额度')).toBe('globe');
+    expect(fallbackProviderIconKind('本机 Codex')).toBe('network');
+    expect(fallbackProviderIconKind('')).toBe('network');
+    expect(fallbackProviderIconKind(null)).toBe('network');
   });
 
   it('解析出的键都能渲染，不会出现「识别成某个来源但画不出图标」', () => {

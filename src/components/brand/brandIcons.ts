@@ -71,6 +71,17 @@ export function availableBrandIconIds(): string[] {
 }
 
 /**
+ * 没有品牌图标的来源用什么兜底图标。
+ *
+ * `外网` 是既有的供应商命名约定（用户自建的对外来源），**不是显示文案**——它匹配的是已经
+ * 存在的 provider 名，翻译或改写都会让判定失效。这条规则此前在 `QuotaHighlights` 与
+ * `QuotaPanel` 里各写一份，改一处就会让两处图标不一致。
+ */
+export function fallbackProviderIconKind(name?: string | null): 'globe' | 'network' {
+  return name && name.includes('外网') ? 'globe' : 'network';
+}
+
+/**
  * 把来源的原始名（供应商 id、模型名、Agent 名）解析成图标键。
  *
  * 顺序即优先级：先判更具体的写法（`claude-code` 先于 `claude`），避免「claude-codexbar」

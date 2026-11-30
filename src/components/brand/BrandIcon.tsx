@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
-import { brandIconSvg, resolveBrandIconKey } from './brandIcons';
+import { Globe2, Network } from 'lucide-react';
+import { brandIconSvg, fallbackProviderIconKind, resolveBrandIconKey } from './brandIcons';
 
 /**
  * 品牌徽标（`tl-brand-badge` 外观）：按来源原始名解析图标，找不到时显示首字母。
@@ -46,6 +47,17 @@ export function BrandIcon({ name, color, size = 18, className = '' }: BrandIconP
       {initial}
     </span>
   );
+}
+
+/**
+ * 额度来源没有品牌徽标时的兜底图标：`外网` 用地球，其余用网络。
+ *
+ * 「kind → 图标组件」的映射只此一处；`brandIcons.fallbackProviderIconKind` 只给出语义，
+ * 不 import React（`utils` 与纯数据层不得依赖 React）。
+ */
+export function ProviderFallbackIcon({ name, size = 18 }: { name?: string | null; size?: number }) {
+  const Icon = fallbackProviderIconKind(name) === 'globe' ? Globe2 : Network;
+  return <Icon size={size} strokeWidth={1.7} aria-hidden="true" />;
 }
 
 export default BrandIcon;
