@@ -30,10 +30,10 @@ test('声明扫描认得 #[tauri::command] 后面的函数名', () => {
 test('注册扫描认得 module::name 与裸名两种写法', () => {
   const registered = registeredCommands(lib([
     'commands::get_settings,',
-    'commands::magpie_import::magpie_import_run,',
+    'commands::example_tool::example_run,',
     'focus_main_window,',
   ].join('\n')));
-  assert.deepEqual([...registered].sort(), ['focus_main_window', 'get_settings', 'magpie_import_run']);
+  assert.deepEqual([...registered].sort(), ['example_run', 'focus_main_window', 'get_settings']);
 });
 
 test('声明了但没注册要报；注册了但没声明也要报', () => {
