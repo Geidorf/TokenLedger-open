@@ -38,6 +38,7 @@ import {
   findAndroidCipherDrift,
   findUnreferencedContracts,
   findJudgeWithoutViolationFixture,
+  findAndroidStateDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -772,6 +773,34 @@ test('判据的测试只跑真实仓库、不构造违规样本要报出来', ()
 
 test('真实仓库的每条判据都有构造违规的测试', () => {
   assert.deepEqual(findJudgeWithoutViolationFixture(process.cwd()), []);
+});
+
+test('安卓偏好文件没登记进 state-files.md 要报出来', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
+  const dir = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'app');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Store.kt'), [
+    'internal object Store {',
+    '    private const val PREFS_NAME = "tokenledger_known"',
+    '    private const val PREFS = "tokenledger_unknown"',
+    '    private val raw = ctx.getSharedPreferences("tokenledger_session", 0)',
+    '}',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'state-files.md'), [
+    '| `tokenledger_known` | 已登记 |',
+    '| `tokenledger_session` | 已登记 |',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findAndroidStateDrift(root).map((entry) => entry.detail);
+  assert.equal(drift.length, 1);
+  assert.match(drift[0], /tokenledger_unknown/u);
+  assert.doesNotMatch(drift[0], /tokenledger_known/u);
+});
+
+test('真实仓库的安卓偏好文件都登记在 state-files.md', () => {
+  assert.deepEqual(findAndroidStateDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

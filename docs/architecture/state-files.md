@@ -152,3 +152,28 @@
 - `usage_anomaly_alert_state.json`
 - `usage_anomaly_settings.json`
 <!-- state-files:end -->
+
+## 安卓侧的持久状态（SharedPreferences 与 Keystore）
+
+桌面清单管的是 Rust 侧的 `*_FILE` 常量；**安卓是另一套存储**，此前没有任何清单。它同样属于
+「改名字就会丢用户数据」的那一类，所以一并登记在这里。
+
+| 偏好文件 | 归属 | 内容 | 丢了会怎样 |
+|---|---|---|---|
+| `tokenledger_mobile_session` | `SessionStore` | 加密会话（`session_iv` / `session_payload` / `session_generation`）与解密失败标记 | **要求重新登录** |
+| `tokenledger_dashboard_cache` | `DashboardCache` | 每个查询键一份加密快照（`snapshot_<sha256>`），最多 24 份 | 只是下次要重新拉取 |
+| `tokenledger_quota_cache` | `QuotaCache` | 额度快照（`snapshot_*`）与删除墓碑（`tombstone_*`） | 只是下次要重新拉取 |
+| `tokenledger_display` / `tokenledger_appearance` | 显示偏好 | 主题、指标模式、外观 | 回到默认值 |
+| `tokenledger_budget_alerts` | 预算提醒 | 已提醒过的水位 | 可能重复提醒一次 |
+| `tokenledger_onboarding` / `tokenledger_privacy` | 引导与隐私 | 引导进度、隐私同意 | 重新走一遍引导 |
+| `tokenledger_quick_tile` | 快捷磁贴 | 磁贴上次的选择 | 回到默认 |
+| `tokenledger_widget_config` / `tokenledger_widget_writer` / `tokenledger_widget_routing` / `tokenledger_widget_routing_live` | 小组件 | 小组件配置、写入者状态、路由快照 | 小组件显示占位 |
+
+**加密与钥匙**：`AesGcmPreferenceCipher` 用 Android Keystore 里的密钥加密落盘内容，别名
+`tokenledger_dashboard_cache_key` 与 `tokenledger_quota_cache_key`；`SessionStore` 用同一套算法但
+**不同信封**（两个独立偏好键、不绑定 AAD），理由见 ADR-ARCH-205。**Keystore 别名一改，旧密文就再也
+解不开**——改别名等于清空那份缓存（会话则等于强制重新登录）。
+
+**一条机器约束**：`Cipher.getInstance` 在安卓 main 源集里只允许出现在 `AesGcmPreferenceCipher.kt`
+与 `SessionStore.kt`（第 22 条判据）。
+

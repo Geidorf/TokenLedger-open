@@ -794,6 +794,63 @@ function collectTextFiles(root, relative, out) {
  * 规则：`check-architecture.mjs` 里每个导出的 `find*` 都必须有一个测试块同时满足
  * 「调用了它」与「用了 `fixture(` 或 `writeDecisions(` 构造出来的违规样本」。
  */
+/**
+ * 安卓侧的每个 SharedPreferences 文件都必须登记在 `state-files.md`。
+ *
+ * 桌面侧的持久文件清单由第 8 条判据双向核对，但安卓是另一套存储（SharedPreferences + Keystore），
+ * 此前**完全没有清单**。它的风险与桌面同类：改一个偏好文件名，用户的会话就悄悄丢了。
+ *
+ * 只核一个方向（代码 → 文档）：文档里多写的行由人维护，代码里新写的文件必须先登记。
+ */
+const ANDROID_PREFS_PATTERNS = [
+  /getSharedPreferences\("([a-z_]+)"/gu,
+  /PREFS_NAME = "([a-z_]+)"/gu,
+  /PREFS = "([a-z_]+)"/gu,
+];
+
+export function findAndroidStateDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let doc;
+  try {
+    doc = readFile(path.join(root, 'docs', 'architecture', 'state-files.md'));
+  } catch {
+    return [];
+  }
+  const names = new Set();
+  const walk = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const next = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(next);
+        continue;
+      }
+      if (!entry.name.endsWith('.kt')) continue;
+      let text;
+      try {
+        text = readFile(path.join(root, next));
+      } catch {
+        continue;
+      }
+      for (const pattern of ANDROID_PREFS_PATTERNS) {
+        for (const match of text.matchAll(pattern)) names.add(match[1]);
+      }
+    }
+  };
+  walk(ANDROID_MAIN);
+  const missing = [...names].filter((name) => !doc.includes(name)).sort();
+  if (missing.length === 0) return [];
+  return [{
+    kind: 'android-state-undocumented',
+    signature: 'android:state-files',
+    detail: `这些安卓偏好文件没登记进 state-files.md：${missing.join('\u3001')}`,
+  }];
+}
+
 export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let source;
   let tests;
@@ -1252,6 +1309,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidCipherDrift = findAndroidCipherDrift(root);
   const contractDrift = findUnreferencedContracts(root);
   const judgeFixtureDrift = findJudgeWithoutViolationFixture(root);
+  const androidStateDrift = findAndroidStateDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1295,6 +1353,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...androidCipherDrift,
     ...contractDrift,
     ...judgeFixtureDrift,
+    ...androidStateDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({
