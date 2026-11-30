@@ -29,6 +29,32 @@
 - 智能体名用小写：`claude`（含云端线程与本机 Claude Code）、`minimax`、`codex`，新增的按同样方式命名。
 - 工位表放在置顶的「工位表」Issue 里，每个工位一条评论：工位名、能力、当前任务、最后心跳。工位登记时自己发这条评论并记下评论 ID。
 
+### 2.1 同一台机器上的避让（本机约定）
+
+一台机器同时跑多个项目（或多个 worktree）时，重活会互相拖慢，而画布类项目的完整门禁要 25–30
+分钟，被拖超时就等于白跑。约定（负责人已批，与相关项目既有约定一致）：
+
+- 在**130 号机**启动下列命令前，先看锁文件 `%TEMP%\canvas-verify.lock`：
+  `vitest`、Playwright 无头浏览器、`vite build`、全量单测、重型编译（含 `cargo build/check/test`）。
+- 锁文件存在、且其中记录的 `PID=` 进程仍在运行时，说明本机的唯一集成正在跑完整门禁：
+  **暂停启动上述命令，每 5 分钟复查一次**，等锁释放或该进程退出再继续。
+- 锁文件格式是一行元信息，例如
+  `MR !687 PID=88640 BASE=… HEAD=… WORKTREE=…`。判断依据是 **PID 是否还活着**，不是文件是否存在
+  （异常退出会留下陈旧锁）。
+- 派生的本机子任务也要带上这条约束。
+
+检查方式（PowerShell）：
+
+```powershell
+$lock = "$env:TEMP\canvas-verify.lock"
+if (Test-Path $lock) {
+  $pid = (Select-String -Path $lock -Pattern 'PID=(\d+)').Matches.Groups[1].Value
+  if (Get-Process -Id $pid -ErrorAction SilentlyContinue) { "占用中：$pid，稍后再跑" }
+}
+```
+
+**等锁不是停工**：这段时间可以做只读分析、写文档、改不触发重编译的源码，把门禁留到锁释放后一次跑完。
+
 ## 3. 署名
 
 所有工位都经维护者的同一个 GitHub 账号操作，界面上分不出是谁写的，所以：
