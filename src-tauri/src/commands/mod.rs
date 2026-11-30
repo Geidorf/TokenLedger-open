@@ -8347,24 +8347,8 @@ async fn sync_to_supabase_locked(
     let sync = SyncSession::begin(app, flight).await?;
     // Before anything is uploaded under the device id: rows old versions
     // uploaded under the hostname move to it (once per account).
-    let moved_count = device_cloud_move::move_legacy_cloud_rows(
-        app,
-        &sync.db_path,
-        &sync.config,
-        &sync.session,
-        &sync.session_lease,
-    )
-    .await?;
-    let shared = match peer_shared_cloud::sync(
-        app,
-        &sync.db_path,
-        &sync.config,
-        &sync.session,
-        &sync.session_lease,
-        &sync.fallback_machine,
-    )
-    .await
-    {
+    let moved_count = device_cloud_move::move_legacy_cloud_rows(app, &sync).await?;
+    let shared = match peer_shared_cloud::sync(app, &sync).await {
         Ok(outcome) => outcome,
         Err(error) => {
             sync.session_lease.ensure_current(app)?;

@@ -12,7 +12,6 @@
 //! already has a row under the copy's key, the newer of the two is kept. Once moved, a sync costs one empty read per old id.
 
 use std::collections::HashMap;
-use std::path::Path;
 
 use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::Value;
@@ -66,11 +65,12 @@ const LOOKUP_SIZE: usize = 100;
 /// Returns how many cloud rows were moved for the signed-in account.
 pub(super) async fn move_legacy_cloud_rows(
     app: &AppContext,
-    db_path: &Path,
-    config: &CloudConfig,
-    session: &CloudSession,
-    session_lease: &CloudSessionUseLease,
+    sync: &super::SyncSession,
 ) -> Result<usize, String> {
+    let db_path = &sync.db_path;
+    let config = &sync.config;
+    let session = &sync.session;
+    let session_lease = &sync.session_lease;
     let device_id = device_identity::for_db(db_path)?;
     let pending = {
         let conn = db::get_connection(db_path).map_err(|e| e.to_string())?;
