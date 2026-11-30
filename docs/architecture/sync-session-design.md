@@ -1,6 +1,6 @@
 # `SyncSession` 契约设计（草案）
 
-> 状态：**设计草案，未实施**。本文只描述边界与迁移顺序，不改代码。
+> 状态：**第 1 步已实施**（熵治理 160），第 2、3 步未做。本文描述边界与迁移顺序。
 > 相关：ADR-ARCH-114（切分到并发边界就该停手）、`concurrency-invariants.md`。
 
 ## 1. 现状
@@ -78,7 +78,7 @@ pub struct SyncSession {
 
 ## 4. 迁移顺序（每步独立可交付）
 
-**第 1 步：只搬字段，不改签名。**
+**第 1 步：只搬字段，不改签名。**（✅ 已完成）
 新增 `SyncSession`，在 `sync_to_supabase_locked` 开头构造，然后把函数体里的 `app` / `db_path` /
 `config` / `session` / `session_lease` / `fallback_machine` / `history_guard` 换成 `sync.xxx` 访问。
 **阶段函数的签名一个都不动**，调用点传 `&sync.app, &sync.db_path, ...`。
@@ -86,6 +86,9 @@ pub struct SyncSession {
 - 收益：单飞与租约变成同一处持有，`_flight` 的字段语义立即可见；
 - 风险：低。纯字段搬动，编译器全程盯着；
 - 验收：`cargo test` 全绿（含 `sync_revision_tests`、`cloud_local_rows_http_tests`）。
+- **完成记录**：84 处引用改为 `sync.xxx`；守卫改为字段并声明在最后；阶段函数签名零改动；
+  `cargo check` / `clippy -D warnings` / `fmt --check` / `cargo test`（1731 + 5 + 243）与
+  `npm run test:frontend` 335 全绿。`app` 未进结构体（进程级句柄，按引用传）。
 
 **第 2 步：阶段函数收 `&SyncSession`。**
 逐个把 `peer_shared_cloud::sync`、`device_cloud_move::move_legacy_cloud_rows`、
