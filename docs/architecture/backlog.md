@@ -60,6 +60,27 @@
 结论：**不做判据**。真要收，只能收「指向已删除文件、且语义上仍是当前事实」的那一小撮，那需要人逐条
 判断，机器给不出低误报的规则（ADR-104：误报率决定判据能不能活）。
 
+### (G) 已核查：契约文档与代码的字段对齐，**不做**自动判据
+
+`docs/contracts/quota-provider-v1.md` 里内联了 8 个 TypeScript 联合类型（`QuotaScope` /
+`QuotaSource` / `QuotaMode` / `QuotaCapability` / `QuotaStatus` / `QuotaUnit` / `QuotaActionKind` /
+`QuotaWindowStatus`）。想当然的做法是「拿文档里的类型和代码里的类型逐项比对」，实测行不通：
+
+| 事实 | 后果 |
+|---|---|
+| `src/**` 里**没有**这些具名联合类型，取值以字符串字面量出现在契约校验里 | 没有可比对的锚点 |
+| 真正的类型在 Rust（`QuotaScope::ConsumerSubscription` 等），命名风格与 JSON 取值不同 | 需要一张「枚举 → 序列化字符串」的映射才能比 |
+| Android 侧又有一份（`QuotaContracts.kt`） | 第三个来源 |
+
+也就是说「文档 ↔ 代码」中间隔着一次命名转换，**机器比对要先造出那张映射表**，而映射表本身又是一份
+需要维护的事实源——复杂度不降反升。
+
+**现在靠什么守**：`src-tauri/tests/quota_parser.rs`（243 条）与 `tests/frontend-contracts.test.mjs`
+（336 条）双向钉住真实 JSON 形状；`docs/contracts/**` 的改动走 B 级评审（需要另一个工位看）。
+
+**结论**：不加判据。真要自动化，正确顺序是**先让 TS 声明这些联合类型**（把字符串字面量收成类型），
+那时文档与代码才第一次有了可直接比对的锚点——那是契约重构，不是加一条门禁。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
