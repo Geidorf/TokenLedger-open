@@ -3,7 +3,7 @@
 //! Recovery accepts only known before/after bytes and never overwrites drift.
 use super::super::codex_config::{atomic_write, create_dir_durable, sync_dir};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -90,15 +90,7 @@ fn stage(change: &Change) -> Result<(), String> {
     let path = temporary(&change.path)?;
     let dir = path.parent().ok_or("事务目标缺少父目录")?;
     create_dir_durable(dir)?;
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options
-        .open(&path)
+    let mut file = crate::private_app_data::create_private_temp_file(&path)
         .map_err(|e| format!("创建事务临时文件失败：{e}"))?;
     file.write_all(bytes)
         .and_then(|_| file.sync_all())

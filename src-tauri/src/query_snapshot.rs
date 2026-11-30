@@ -34,14 +34,7 @@ pub(crate) fn publish(
     let mut nonce = [0_u8; 8];
     getrandom::fill(&mut nonce).map_err(|error| error.to_string())?;
     let temp = root.join(format!(".{FILE}.{:016x}.tmp", u64::from_ne_bytes(nonce)));
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    options.open(&temp).map_err(|error| error.to_string())?;
+    crate::private_app_data::create_private_temp_file(&temp).map_err(|error| error.to_string())?;
     let result = (|| -> Result<(), String> {
         let path = temp.to_str().ok_or("统计快照路径无法编码。")?;
         conn.execute("ATTACH DATABASE ?1 AS query_out", [path])

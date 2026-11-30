@@ -103,6 +103,23 @@ pub(crate) fn read_bounded_private_file(
     Ok(bytes)
 }
 
+/// 在给定路径上**新建**一个私有临时文件：`create_new` 保证不覆盖已有文件，`0o600` 保证从创建那一刻
+/// 就只有当前用户可读写。
+///
+/// 这条不变量必须**从创建那一刻**成立——「先建再 chmod」中间有一个窗口，同机其他用户能读到内容。
+/// 它此前在三处各写一遍（这里、`query_snapshot`、网关配置事务），而漏掉 `mode(0o600)` 不会有任何
+/// 测试变红，且**只在 unix 上体现**。
+pub(crate) fn create_private_temp_file(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 pub(crate) fn atomic_write_private(
     app_data_dir: &Path,
     file_name: &str,
@@ -124,14 +141,7 @@ pub(crate) fn atomic_write_private(
             std::process::id(),
             counter
         ));
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        match options.open(&candidate) {
+        match create_private_temp_file(&candidate) {
             Ok(opened) => {
                 temp = Some(candidate);
                 file = Some(opened);
@@ -278,5 +288,42 @@ pub(crate) fn same_object_identity(left: &Metadata, right: &Metadata) -> bool {
         left.file_type() == right.file_type()
             && left.len() == right.len()
             && left.modified().ok() == right.modified().ok()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod permission_tests {
+    use super::*;
+
+    /// 临时文件必须**从创建那一刻**就是 0600——不是先建再 chmod（那之间有一个窗口，
+    /// 同机其他用户能读到会话日志、统计快照或带 key 的网关配置）。
+    ///
+    /// 只在 unix 上能断言：Windows 没有这个权限位，而 CI 跑 Linux。
+    #[test]
+    fn private_temp_file_is_created_with_owner_only_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "tokenledger-private-temp-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let path = dir.join("probe.tmp");
+
+        let file = create_private_temp_file(&path).expect("create private temp file");
+        drop(file);
+
+        let mode = fs::metadata(&path).expect("stat").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "私有临时文件必须是 0600，实际 {mode:o}");
+
+        // `create_new` 语义：同一个路径不能再建一次。
+        assert!(
+            create_private_temp_file(&path).is_err(),
+            "create_new 不得覆盖已有文件"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
