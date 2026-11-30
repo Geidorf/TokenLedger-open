@@ -9,6 +9,7 @@ import {
 } from '../../utils/priceTableStatus';
 import { SettingsRow, SettingsToggleRow } from './SettingsPrimitives';
 import { t } from '../../i18n';
+import { useNativeEvents } from '../../hooks/useNativeEvents';
 
 /**
  * 设置 → 模型价格：默认价格表的出处（内置或在线更新）、修订与核验日期，以及每日在线
@@ -35,24 +36,9 @@ export function PriceTableStatusRow({ refreshKey = '' }: {
   }, [refreshKey, updates]);
 
   // 后台定时更新换了表时，编辑框有未保存修改就不会重载，所以这里自己听事件更新出处。
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-    const install = async () => {
-      try {
-        const { listen } = await import('@tauri-apps/api/event');
-        const cleanup = await listen('prices-updated', () => setUpdates((n) => n + 1));
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      } catch {
-        // 浏览器 fixture 没有原生事件桥。
-      }
-    };
-    void install();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+  useNativeEvents(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen('prices-updated', () => setUpdates((n) => n + 1));
   }, []);
 
   const check = useCallback(async () => {

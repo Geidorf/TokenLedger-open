@@ -16,6 +16,7 @@ import { formatQuotaLoadError } from '../utils/quotaError';
 import { nextQuotaResetTimerDelay, quotaResetSchedules } from '../utils/quotaReset';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
+import { useNativeEvents } from './useNativeEvents';
 
 const QUOTA_AUTO_REFRESH_INTERVAL_MS = 5 * 60_000;
 const MAX_RECORDED_QUOTA_RESETS = 256;
@@ -528,29 +529,20 @@ export function useQuotaAlertSettings() {
   }, []);
 
   // 本机备份恢复了额度提醒（或别处改了设置）后重读，免得下一次修改把旧整份写回去。
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-    const install = async () => {
-      try {
-        const { listen } = await import('@tauri-apps/api/event');
-        const cleanup = await listen('settings-updated', () => {
-          invoke<unknown>('get_quota_alert_settings')
-            .then((value) => {
-              if (!cancelled) setSettings(parseQuotaAlertSettings(value));
-            })
-            .catch(() => {});
-        });
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      } catch {
-        // 浏览器 fixture 没有原生事件桥。
-      }
-    };
-    void install();
+  useNativeEvents(async () => {
+    // 这个监听自己还需要「组件还在不在」的判断，所以守卫由它自己持有。
+    let mounted = true;
+    const { listen } = await import('@tauri-apps/api/event');
+    const cleanup = await listen('settings-updated', () => {
+      invoke<unknown>('get_quota_alert_settings')
+        .then((value) => {
+          if (mounted) setSettings(parseQuotaAlertSettings(value));
+        })
+        .catch(() => {});
+    });
     return () => {
-      cancelled = true;
-      unlisten?.();
+      mounted = false;
+      cleanup();
     };
   }, []);
 

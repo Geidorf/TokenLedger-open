@@ -52,6 +52,7 @@ import { openSessionDetail, useSessionDetailRoute } from './features/sessionDeta
 import { errorMessage } from './utils/errorText';
 import { dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
+import { useNativeEvents } from './hooks/useNativeEvents';
 
 const AndroidDashboardPrototype = lazy(() => import('./prototypes/AndroidDashboardPrototype'));
 const ModelWorkspacePrototype = lazy(() => import('./prototypes/ModelWorkspacePrototype'));
@@ -87,37 +88,19 @@ function MainApp() {
   useLang();
   const theme = useTheme();
 
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-
-    const installSingleInstanceRestore = async () => {
+  useNativeEvents(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen('single-instance-restore', async () => {
       try {
-        const { listen } = await import('@tauri-apps/api/event');
-        const cleanup = await listen('single-instance-restore', async () => {
-          try {
-            const { getCurrentWindow } = await import('@tauri-apps/api/window');
-            const window = getCurrentWindow();
-            await window.show();
-            await window.unminimize();
-            await window.setFocus();
-          } catch (error) {
-            console.error('Failed to restore TokenLedger from a secondary launch:', error);
-          }
-        });
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      } catch {
-        // Browser fixtures and non-Tauri previews do not expose the native
-        // event bridge; the desktop runtime still installs it above.
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        const window = getCurrentWindow();
+        await window.show();
+        await window.unminimize();
+        await window.setFocus();
+      } catch (error) {
+        console.error('Failed to restore TokenLedger from a secondary launch:', error);
       }
-    };
-
-    void installSingleInstanceRestore();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+    });
   }, []);
 
   // Tab & Scroll state
@@ -189,35 +172,18 @@ function MainApp() {
 
   // 挂件/桌面小组件里的“设置”：原生侧拉起主窗口后广播 `open-settings`，
   // 这里切到设置页并滚到对应分区（T10.110）。
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-
-    const installOpenSettings = async () => {
-      try {
-        const { listen } = await import('@tauri-apps/api/event');
-        const cleanup = await listen<{ anchor?: string }>('open-settings', (event) => {
-          const redirect = legacySettingsRedirect(event.payload?.anchor);
-          if (redirect) {
-            setSettingsAnchor(redirect);
-            changeTab('settings');
-            return;
-          }
-          setSettingsAnchor(event.payload?.anchor || 'settings-scan');
-          changeTab('settings');
-        });
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      } catch {
-        // 非 Tauri 环境没有事件桥；桌面运行时由原生侧发出该事件。
+  useNativeEvents(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<{ anchor?: string }>('open-settings', (event) => {
+      const redirect = legacySettingsRedirect(event.payload?.anchor);
+      if (redirect) {
+        setSettingsAnchor(redirect);
+        changeTab('settings');
+        return;
       }
-    };
-
-    void installOpenSettings();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+      setSettingsAnchor(event.payload?.anchor || 'settings-scan');
+      changeTab('settings');
+    });
   }, [changeTab]);
 
   useHashNavigation(changeTab);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { parsePriceTableStatus } from '../utils/priceTableStatus';
 import { isRecord } from '../utils/typeGuards';
 import { invoke } from '@tauri-apps/api/core';
@@ -15,6 +15,7 @@ import {
 } from '../types';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
+import { useNativeEvents } from './useNativeEvents';
 
 interface PriceSaveResult {
   message: string;
@@ -186,28 +187,13 @@ export function useSettings({
 
   // 托盘菜单勾选“桌面小组件”、关闭小组件窗口等原生入口改了设置后，
   // 设置页的开关要跟着刷新，不能停在旧值（T10.110）。价格表同理（见上）。
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-    const install = async () => {
-      try {
-        const { listen } = await import('@tauri-apps/api/event');
-        const cleanups = [
-          await listen('settings-updated', () => void loadSettings(true)),
-          await listen('prices-updated', reloadCleanPrices),
-        ];
-        const cleanup = () => cleanups.forEach((stop) => stop());
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      } catch {
-        // 浏览器 fixture 没有原生事件桥。
-      }
-    };
-    void install();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+  useNativeEvents(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    const cleanups = [
+      await listen('settings-updated', () => void loadSettings(true)),
+      await listen('prices-updated', reloadCleanPrices),
+    ];
+    return () => cleanups.forEach((stop) => stop());
   }, [loadSettings, reloadCleanPrices]);
 
   const loadDbInfo = useCallback(async () => {
