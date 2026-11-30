@@ -156,3 +156,4 @@
 | 「有效 Token = 输入 + 输出」有六份实现、9 处内联，漂移不会让测试变红 | 收成 `effectiveTokenTotal` + 两个形状适配器；新增 `check-effective-tokens.mjs`（5 条测试）并入 CI | ADR-ARCH-148 |
 | 网关页保留了 `errorText` 的第二份实现（不 trim、空串也算文本） | 新增 `userFacingErrorText`，13 文件 31 处迁移；公开面判据补「utils 导出名不得在别处再导出」 | ADR-ARCH-149 |
 | 小组件用中文字面量当状态值（`error === '扫描失败'`），`PERIOD_LABELS` 声称与看板同一组说法实则各写一份 | 换成 `CardFailure` 类型；共用 `metrics.vs.*` 键 | ADR-ARCH-150 |
+| `LedgerCard` 26 处硬编码；两张小组件卡片的指标名各写一份 | 接入 `widgetCard.*`；`预估费用`/`有效 Token` 归到共用的 `widget.*` | ADR-ARCH-147 的延伸 |
