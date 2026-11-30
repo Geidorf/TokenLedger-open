@@ -184,3 +184,4 @@
 | `append_stats_filters` 被 `..._with_entity` 取代、`get_cloud_stats_impl` 无调用方 | 两处都删掉；「保留待后续统一清理」这类注释不算理由 | 熵治理 183 |
 | 门禁推导规则表被生产代码与它自己的测试同时消费，改规则忘了改期望 | 当时已修；教训是「改 `check-required-gates` 规则必须连它的测试一起跑」 | 见 backlog 历史 |
 | `scripts/render-share-fixtures.mjs` 无人引用、依赖缺失（`@napi-rs/canvas` 不在依赖里） | 删除（194 行）；恢复前需先决定海报模板是否要离线渲染 | 见 backlog 历史 |
+| 索引的触发列只查「脚本存在」，不查「真的跑这份文件」 | 扩展为双向一致（`doc-script-unwired`）；实测 92 行全对，零容忍；`test:architecture` 34 条 | ADR-ARCH-185 的延伸 |
