@@ -2811,13 +2811,17 @@ test('设置危险操作统一使用可访问的确认对话框而不是原生 c
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const quotaSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
   const dialog = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
+  const popover = readSource(path.join(process.cwd(), 'src', 'components', 'anchoredPopover.ts'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(app, /const requestConfirmation = useCallback<RequestConfirmation>/);
   assert.match(app, /<ConfirmDialog[\s\S]*onCancel=\{\(\) => settleConfirmation\(false\)\}/);
   assert.doesNotMatch(`${settings}\n${quota}\n${quotaSection}`, /window\.confirm/);
   assert.match(dialog, /role="alertdialog"/);
   assert.match(dialog, /aria-modal="true"/);
-  assert.match(dialog, /focusWrapTarget/);
+  // 聚焦环绕的组装收在 `anchoredPopover.trapTabKey` 一处：对话框只接线，规则在那边断言。
+  assert.match(dialog, /trapTabKey/);
+  assert.match(popover, /export function trapTabKey/);
+  assert.match(popover, /focusWrapTarget/);
   assert.match(css, /\.confirm-dialog \{[\s\S]*width: min\(480px/);
   assert.match(css, /\.confirm-dialog-danger \.confirm-dialog-icon/);
 });

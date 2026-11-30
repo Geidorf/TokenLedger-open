@@ -2,8 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ConfirmationRequest } from '../utils/confirmation';
-import { focusWrapTarget } from '../utils/frontendContracts';
-import { focusablesWithin } from './anchoredPopover';
+import { trapTabKey } from './anchoredPopover';
 import { t } from '../i18n';
 
 interface ConfirmDialogProps extends ConfirmationRequest {
@@ -39,29 +38,7 @@ export function ConfirmDialog({
         onCancelRef.current();
         return;
       }
-      if (event.key !== 'Tab' || !dialog) return;
-
-      const focusable = focusablesWithin(dialog);
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const wrapTarget = focusWrapTarget(
-        event.shiftKey ? 'backward' : 'forward',
-        document.activeElement === first,
-        document.activeElement === last,
-      );
-      if (wrapTarget === 'last') {
-        event.preventDefault();
-        last.focus();
-      } else if (wrapTarget === 'first') {
-        event.preventDefault();
-        first.focus();
-      }
+      trapTabKey(event, dialog);
     };
 
     document.addEventListener('keydown', handleKeyDown);

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
+import { focusWrapTarget } from '../utils/frontendContracts';
 
 export const FOCUSABLE_SELECTOR = [
   'button:not([disabled])',
@@ -19,6 +20,40 @@ export const FOCUSABLE_SELECTOR = [
 export function focusablesWithin(root: Element, selector: string = FOCUSABLE_SELECTOR): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(selector))
     .filter((element) => !element.hasAttribute('hidden'));
+}
+
+/**
+ * 把 `Tab` / `Shift+Tab` 收在对话框内。
+ *
+ * 三个对话框此前各写一遍这段组装（取可聚焦元素 → 算环绕目标 → 聚焦），而**边界处理各不相同**：
+ * 可聚焦元素为空时，一处把焦点还给对话框、另两处直接放行。同一个键盘操作在三个弹窗里有三种行为，
+ * 而这种差异不会有任何测试变红——它只在「弹窗里恰好没有可聚焦元素」时体现。
+ *
+ * 选择与环绕规则仍由 `FOCUSABLE_SELECTOR` 与 `focusWrapTarget` 各管一处，这里只负责组装。
+ */
+export function trapTabKey(event: KeyboardEvent, dialog: Element | null): void {
+  if (event.key !== 'Tab' || !dialog) return;
+  const focusable = focusablesWithin(dialog);
+  if (focusable.length === 0) {
+    // 没有可聚焦元素时把焦点留在对话框上，Tab 不逃到背后的页面。
+    event.preventDefault();
+    if (dialog instanceof HTMLElement) dialog.focus({ preventScroll: true });
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const wrapTarget = focusWrapTarget(
+    event.shiftKey ? 'backward' : 'forward',
+    document.activeElement === first,
+    document.activeElement === last,
+  );
+  if (wrapTarget === 'last') {
+    event.preventDefault();
+    last.focus();
+  } else if (wrapTarget === 'first') {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 export function focusAfterPopoverTrigger(trigger: HTMLElement) {

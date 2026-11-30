@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, Check, Database, RefreshCw, Search, X } from 'lucide-react';
 import type { ModelsDevCandidate, ModelsDevSearchResponse } from '../types';
-import { focusWrapTarget } from '../utils/frontendContracts';
-import { focusablesWithin } from './anchoredPopover';
+import { trapTabKey } from './anchoredPopover';
 import { t } from '../i18n';
 
 type CurrentPrice = Record<'input' | 'output' | 'cache_input' | 'cache_write', number>;
@@ -113,31 +112,7 @@ export function ModelsDevImportDialog({
         if (!savingRef.current) onCloseRef.current();
         return;
       }
-      if (event.key !== 'Tab') return;
-
-      const dialog = closeRef.current?.closest('[role="dialog"]');
-      if (!dialog) return;
-      const focusable = focusablesWithin(dialog);
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current?.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const wrapTarget = focusWrapTarget(
-        event.shiftKey ? 'backward' : 'forward',
-        document.activeElement === first,
-        document.activeElement === last,
-      );
-      if (wrapTarget === 'last') {
-        event.preventDefault();
-        last.focus();
-      } else if (wrapTarget === 'first') {
-        event.preventDefault();
-        first.focus();
-      }
+      trapTabKey(event, closeRef.current?.closest('[role="dialog"]') ?? null);
     };
 
     document.addEventListener('keydown', onKeyDown);

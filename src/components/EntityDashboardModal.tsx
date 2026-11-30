@@ -7,8 +7,7 @@ import { detailGranularityLabel } from '../utils/detailGranularity';
 import { MetricsGrid } from './MetricsGrid';
 import { TrendPanel } from './TrendPanel';
 import { YearHeatmap } from './YearHeatmap';
-import { focusWrapTarget } from '../utils/frontendContracts';
-import { focusablesWithin } from './anchoredPopover';
+import { trapTabKey } from './anchoredPopover';
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
@@ -204,25 +203,7 @@ export function EntityDashboardModal({
         onCloseRef.current();
         return;
       }
-      if (event.key !== 'Tab') return;
-      const dialog = closeRef.current?.closest('[role="dialog"]');
-      if (!dialog) return;
-      const focusable = focusablesWithin(dialog);
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const wrapTarget = focusWrapTarget(
-        event.shiftKey ? 'backward' : 'forward',
-        document.activeElement === first,
-        document.activeElement === last,
-      );
-      if (wrapTarget === 'last') {
-        event.preventDefault();
-        last.focus();
-      } else if (wrapTarget === 'first') {
-        event.preventDefault();
-        first.focus();
-      }
+      trapTabKey(event, closeRef.current?.closest('[role="dialog"]') ?? null);
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => {
