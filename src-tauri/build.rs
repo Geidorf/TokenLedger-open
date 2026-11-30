@@ -156,7 +156,6 @@ fn main() {
         "magpie_import_clear",
         "peer_sync_get_config",
         "peer_sync_save_config",
-        "peer_sync_clear_config",
         "peer_sync_preview",
         "peer_sync_import_providers",
         "peer_sync_shared_list",

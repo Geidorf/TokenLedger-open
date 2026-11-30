@@ -387,3 +387,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | `typecheck:e2e` 只在 CI 里跑，于是「本地全绿、CI 红」可能发生（并且已经发生） | 补进 `run-checks.mjs`；修掉一处失效的 e2e import 与一个死辅助函数；第 26 条判据比对 CI 与本地步骤 | ADR-ARCH-211 |
 | `check-required-gates` 按名字引用 17 个门禁，改名后引用会静默失效 | 第 27 条判据：每个名字必须是 `package.json` 脚本或伪门禁白名单（四条，各写清由什么承载） | ADR-ARCH-212 |
 | README 的「从源码构建」写着 `npm run tauri build`，但 package.json 没有 `tauri` 脚本 | 改成 `npm run build`；第 28 条判据核所有文档里的 `npm run X` | ADR-ARCH-213 |
+| `peer_sync_clear_config` 是零调用方的 IPC 命令（前端 0 次、契约里也没有） | 删除命令、`clear_config`、注册、`APP_COMMANDS`、capability 授权与权限文件；契约测试计数 156 → 155 | ADR-ARCH-215 |

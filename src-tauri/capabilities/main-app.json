@@ -88,7 +88,6 @@
     "allow-magpie-import-clear",
     "allow-peer-sync-get-config",
     "allow-peer-sync-save-config",
-    "allow-peer-sync-clear-config",
     "allow-peer-sync-preview",
     "allow-peer-sync-import-providers",
     "allow-peer-sync-shared-list",

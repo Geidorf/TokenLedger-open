@@ -1124,7 +1124,6 @@ pub fn run() {
             commands::magpie_import::magpie_import_clear,
             peer_sync::peer_sync_get_config,
             peer_sync::peer_sync_save_config,
-            peer_sync::peer_sync_clear_config,
             peer_sync::peer_sync_preview,
             peer_sync::peer_sync_import_providers,
             commands::peer_shared::peer_sync_shared_list,
