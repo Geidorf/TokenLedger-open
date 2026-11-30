@@ -997,13 +997,12 @@ pub async fn get_cached_stats(
             machines,
             machine: device_filter,
             tools,
-            tool: None,
             models,
-            model: None,
             search,
             token_mode,
             start,
             end,
+            ..Default::default()
         },
     )
     .await
@@ -2083,7 +2082,7 @@ impl std::fmt::Debug for AuthRequest {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalStatsQuery {
     pub range: String,
@@ -2112,7 +2111,7 @@ pub struct LocalStatsQuery {
     pub end: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageDetailsQuery {
     #[serde(default)]
@@ -2149,7 +2148,7 @@ pub struct UsageDetailsQuery {
     pub providers: Option<Vec<String>>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct EntityDashboardQuery {
     #[serde(default)]
@@ -7253,17 +7252,9 @@ pub fn get_stats_impl(app: &AppContext, range: String) -> Result<Value, String> 
         app,
         LocalStatsQuery {
             range,
-            start: None,
-            end: None,
             timezone: "local".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
             token_mode: Some("effective".to_string()),
+            ..Default::default()
         },
     )
 }
@@ -10040,17 +10031,10 @@ pub async fn get_cached_stats_impl(
         scope,
         LocalStatsQuery {
             range,
-            start: None,
-            end: None,
             timezone,
-            machines: None,
             machine: Some(device_filter),
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
             token_mode: Some("effective".to_string()),
+            ..Default::default()
         },
     )
     .await

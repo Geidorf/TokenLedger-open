@@ -24,16 +24,10 @@ pub(crate) fn local_usage_rows(
     let query = NormalizedStatsQuery::from_query(LocalStatsQuery {
         range: "custom".to_string(),
         timezone: "local".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
         start: Some(start.format("%Y-%m-%d").to_string()),
         end: Some(now.date_naive().format("%Y-%m-%d").to_string()),
+        ..Default::default()
     })?;
     let zoned_now = now.with_timezone(&query.tz);
     let bounds = query_bounds(query.range, zoned_now)?;

@@ -218,14 +218,8 @@ fn local_tokens(app: &AppContext, start: NaiveDate, end: NaiveDate) -> Option<f6
         start: Some(start.format("%Y-%m-%d").to_string()),
         end: Some(end.format("%Y-%m-%d").to_string()),
         timezone: "local".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
+        ..Default::default()
     };
     crate::commands::get_local_stats_v2_impl(app, query)
         .map_err(|error| log::debug!("period report stats unavailable: {error}"))

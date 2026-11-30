@@ -616,15 +616,9 @@ fn stats_query(machine: &str, start: &str, end: &str) -> LocalStatsQuery {
         range: "custom".to_string(),
         timezone: "local".to_string(),
         machines: Some(vec![machine.to_string()]),
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: None,
         start: Some(start.to_string()),
         end: Some(end.to_string()),
+        ..Default::default()
     }
 }
 

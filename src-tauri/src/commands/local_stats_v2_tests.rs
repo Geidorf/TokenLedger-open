@@ -52,16 +52,8 @@ fn comparison_query(range: &str, timezone: &str) -> NormalizedStatsQuery {
     NormalizedStatsQuery::from_query(LocalStatsQuery {
         range: range.to_string(),
         timezone: timezone.to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .expect("normalize comparison query")
 }
@@ -131,16 +123,11 @@ fn stats_query(
     LocalStatsQuery {
         range: range.to_string(),
         timezone: local_timezone(),
-        machines: None,
         machine: machine.map(str::to_string),
-        tools: None,
         tool: tool.map(str::to_string),
-        models: None,
         model: model.map(str::to_string),
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     }
 }
 
@@ -153,22 +140,15 @@ fn details_query(
     limit: usize,
 ) -> UsageDetailsQuery {
     UsageDetailsQuery {
-        scope: None,
         range: range.to_string(),
         timezone: local_timezone(),
-        machines: None,
         machine: machine.map(str::to_string),
-        tools: None,
         tool: tool.map(str::to_string),
-        models: None,
         model: model.map(str::to_string),
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
         cursor,
         limit: Some(limit),
-        providers: None,
+        ..Default::default()
     }
 }
 
@@ -535,15 +515,11 @@ fn multi_filters_search_cursor_and_entity_share_one_local_query() {
         range: "all".to_string(),
         timezone: "UTC".to_string(),
         machines: Some(vec!["windows".into(), "mac".into(), "mac".into()]),
-        machine: None,
         tools: Some(vec!["codex".into(), "claude".into()]),
-        tool: None,
         models: Some(vec!["gpt-5".into()]),
-        model: None,
         search: Some(" Session_42% ".to_string()),
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     };
     let now = local_now(2026, 7, 15, 12, 0);
     let stats =
@@ -589,18 +565,12 @@ fn multi_filters_search_cursor_and_entity_share_one_local_query() {
         range: "all".to_string(),
         timezone: "UTC".to_string(),
         machines: Some(vec!["windows".into(), "mac".into()]),
-        machine: None,
         tools: Some(vec!["codex".into(), "claude".into()]),
-        tool: None,
         models: Some(vec!["gpt-5".into()]),
-        model: None,
         search: Some("Session_42%".to_string()),
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
-        cursor: None,
         limit: Some(1),
-        providers: None,
+        ..Default::default()
     };
     let first = get_usage_details_impl_at(&app, detail_query.clone(), now)
         .expect("first canonical detail page");
@@ -647,15 +617,11 @@ fn multi_filters_search_cursor_and_entity_share_one_local_query() {
             range: "all".to_string(),
             timezone: "UTC".to_string(),
             machines: Some(vec!["windows".into(), "mac".into()]),
-            machine: None,
             tools: Some(vec!["codex".into(), "claude".into()]),
-            tool: None,
             models: Some(vec![]),
-            model: None,
             search: Some("Session_42%".to_string()),
             token_mode: Some("effective".to_string()),
-            start: None,
-            end: None,
+            ..Default::default()
         },
         now,
     )
@@ -972,16 +938,10 @@ fn requested_iana_timezone_drives_sql_window_series_and_meta() {
     let query = |timezone: &str| LocalStatsQuery {
         range: "today".to_string(),
         timezone: timezone.to_string(),
-        machines: None,
         machine: Some("mac".to_string()),
-        tools: None,
         tool: Some("codex".to_string()),
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     };
     let new_york =
         get_local_stats_v2_impl_at(&app, query("America/New_York"), now).expect("New York stats");
@@ -1410,19 +1370,11 @@ fn entity_dashboard_keeps_ytd_heatmap_and_full_current_metrics() {
         &app,
         EntityDashboardQuery {
             scope: Some("local".to_string()),
-            entity: None,
             range: "today".to_string(),
             timezone: local_timezone(),
-            machines: None,
-            machine: None,
-            tools: None,
             tool: Some("codex".to_string()),
-            models: None,
-            model: None,
-            search: None,
             token_mode: Some("effective".to_string()),
-            start: None,
-            end: None,
+            ..Default::default()
         },
         local_now(2026, 7, 15, 12, 0),
     )

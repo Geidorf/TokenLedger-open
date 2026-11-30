@@ -675,14 +675,7 @@ fn custom_range_trends_prefill_every_day_or_hour_and_echo_bounds() {
         start: Some("2026-08-30".to_string()),
         end: Some("2026-09-02".to_string()),
         timezone: "Asia/Shanghai".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: None,
+        ..Default::default()
     })
     .unwrap();
     let echo = query.echo_json();
@@ -696,14 +689,7 @@ fn custom_range_trends_prefill_every_day_or_hour_and_echo_bounds() {
             start: Some("2026-08-29".to_string()),
             end: Some("2026-09-02".to_string()),
             timezone: "Asia/Shanghai".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
-            token_mode: None,
+            ..Default::default()
         })
         .unwrap()
         .fingerprint(None)
@@ -716,14 +702,7 @@ fn custom_query_fixture(start: &str, end: &str) -> NormalizedStatsQuery {
         start: Some(start.to_string()),
         end: Some(end.to_string()),
         timezone: "Asia/Shanghai".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: None,
+        ..Default::default()
     })
     .unwrap()
 }
@@ -786,17 +765,8 @@ fn legacy_fallbacks_never_claim_a_custom_range_is_representable() {
 
     let month = NormalizedStatsQuery::from_query(LocalStatsQuery {
         range: "month".to_string(),
-        start: None,
-        end: None,
         timezone: "Asia/Shanghai".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: None,
+        ..Default::default()
     })
     .unwrap();
     assert!(month.legacy_dashboard_representable());
@@ -918,17 +888,7 @@ fn cloud_scope_no_longer_rejects_custom_ranges_before_reaching_cloud_code() {
                 start: Some("2026-07-01".to_string()),
                 end: Some("2026-07-14".to_string()),
                 timezone: "Asia/Shanghai".to_string(),
-                machines: None,
-                machine: None,
-                tools: None,
-                tool: None,
-                models: None,
-                model: None,
-                search: None,
-                token_mode: None,
-                cursor: None,
-                limit: None,
-                providers: None,
+                ..Default::default()
             },
         ))
         .unwrap_err();
@@ -950,14 +910,7 @@ fn cloud_scope_no_longer_rejects_custom_ranges_before_reaching_cloud_code() {
                 start: Some("2026-07-01".to_string()),
                 end: Some("2026-07-14".to_string()),
                 timezone: "Asia/Shanghai".to_string(),
-                machines: None,
-                machine: None,
-                tools: None,
-                tool: None,
-                models: None,
-                model: None,
-                search: None,
-                token_mode: None,
+                ..Default::default()
             },
         ))
         .unwrap_err();
@@ -1134,14 +1087,7 @@ fn missing_signature_with_custom_range_keeps_the_range_message_for_entity() {
         start: Some("2026-07-01".to_string()),
         end: Some("2026-07-14".to_string()),
         timezone: "Asia/Shanghai".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: None,
+        ..Default::default()
     })
     .unwrap();
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -1177,14 +1123,7 @@ fn fingerprint_differs_across_time_zones_for_the_same_custom_range() {
         start: Some("2026-07-01".to_string()),
         end: Some("2026-07-14".to_string()),
         timezone: "America/Los_Angeles".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: None,
+        ..Default::default()
     })
     .unwrap();
     assert_ne!(shanghai.timezone, los_angeles.timezone);
@@ -1202,14 +1141,7 @@ fn custom_range_start_after_today_in_request_timezone_is_rejected() {
         start: Some("2099-06-15".to_string()),
         end: Some("2099-06-15".to_string()),
         timezone: "Asia/Shanghai".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: None,
+        ..Default::default()
     })
     .unwrap_err();
     assert!(far_future_error.contains("after today"));
@@ -1227,14 +1159,7 @@ fn custom_range_start_after_today_in_request_timezone_is_rejected() {
         start: Some(today.clone()),
         end: Some(today),
         timezone: "Asia/Shanghai".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: None,
+        ..Default::default()
     });
     assert!(
         allowed.is_ok(),

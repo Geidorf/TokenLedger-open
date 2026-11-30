@@ -12,16 +12,7 @@ fn all_range_query() -> NormalizedStatsQuery {
     NormalizedStatsQuery::from_query(LocalStatsQuery {
         range: "all".to_string(),
         timezone: "UTC".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: None,
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .expect("normalize all-range query")
 }
