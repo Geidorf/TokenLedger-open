@@ -470,7 +470,7 @@ test('脚本索引里写的 npm run 必须真的存在', () => {
   fs.mkdirSync(path.dirname(docPath), { recursive: true });
   fs.writeFileSync(docPath, [
     '# 脚本索引',
-    '| `x.mjs` | 说明 | `npm run check:copy`、`npm run test:copy` |',
+    '| `x.mjs` | 说明 | `npm run check:copy` |',
     '| `y.mjs` | 说明 | `npm run check:gone` |',
     '',
   ].join(String.fromCharCode(10)));
@@ -512,4 +512,25 @@ test('状态页上的数字与实测不一致要报出来', () => {
 
 test('真实仓库的状态页数字与实测一致', () => {
   assert.deepEqual(findStatusPageDrift(process.cwd()), []);
+});
+
+test('索引的触发列必须真的调用那一份脚本', () => {
+  const root = fixture({});
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    scripts: {
+      'check:right': 'node scripts/right.mjs',
+      'check:wrong': 'node scripts/other.mjs',
+    },
+  }));
+  const docPath = path.join(root, 'docs', 'architecture', 'scripts.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, [
+    '# 脚本索引',
+    '| `right.mjs` | 说明 | `npm run check:right` |',
+    '| `right.mjs` | 说明 | `npm run check:wrong` |',
+    '',
+  ].join(String.fromCharCode(10)));
+
+  const drift = findDocScriptRefs(root).map((entry) => `${entry.kind}:${entry.signature}`);
+  assert.deepEqual(drift, ['doc-script-unwired:right.mjs -> check:wrong']);
 });

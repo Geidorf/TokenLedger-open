@@ -542,19 +542,39 @@ export function findDocScriptRefs(root, readFile = (file) => fs.readFileSync(fil
     // 夹具目录缺这两份文件时没有可核对的对象。
     return [];
   }
-  const declared = new Set(Object.keys(pkg.scripts || {}));
+  const declared = pkg.scripts || {};
   const drift = [];
   const seen = new Set();
   for (const match of doc.matchAll(/`npm run ([\w:-]+)`/gu)) {
     const name = match[1];
     if (seen.has(name)) continue;
     seen.add(name);
-    if (declared.has(name)) continue;
+    if (Object.prototype.hasOwnProperty.call(declared, name)) continue;
     drift.push({
       kind: 'doc-script-missing',
       signature: name,
       detail: `${SCRIPT_DOC_PATH} 里写了 \`npm run ${name}\`，但 package.json 没有这个脚本`,
     });
+  }
+  // 反向：索引的「触发」列说某个 npm 脚本会跑这个文件，那就必须真的跑它。
+  // 这条挡的是「换了 npm 别名指向的脚本，索引没跟着改」——读的人以为 `check:copy` 跑的是这一份。
+  for (const line of doc.split(String.fromCharCode(10))) {
+    if (!line.startsWith('| `')) continue;
+    const cells = line.replace(/^\|/u, '').replace(/\|$/u, '').split('|').map((cell) => cell.trim());
+    if (cells.length < 3) continue;
+    const file = /^`([^`]+)`/u.exec(cells[0]);
+    if (!file) continue;
+    const script = file[1];
+    for (const match of cells[cells.length - 1].matchAll(/`npm run ([\w:-]+)`/gu)) {
+      const command = declared[match[1]];
+      if (typeof command !== 'string') continue;
+      if (command.includes(script)) continue;
+      drift.push({
+        kind: 'doc-script-unwired',
+        signature: `${script} -> ${match[1]}`,
+        detail: `${SCRIPT_DOC_PATH} 说 \`npm run ${match[1]}\` 会跑 ${script}，但它实际跑的是 ${command}`,
+      });
+    }
   }
   return drift;
 }
