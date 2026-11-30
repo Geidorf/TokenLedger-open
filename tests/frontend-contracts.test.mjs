@@ -2665,6 +2665,8 @@ test('quota stop is local-only while cloud deletion remains explicit and tombsto
   const appSource = [
     readSource(path.join(process.cwd(), 'src', 'App.tsx')),
     readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts')),
+    // 文案迁移后，可读的句子在词表里；断言「界面有没有这么说」要连词表一起读。
+    readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')),
   ].join('\n');
   const settingsSource = readQuotaSectionWithCopy();
   assert.match(appSource, /跨设备额度同步已关闭；本机停止读写，云端历史仍保留/);
@@ -2793,8 +2795,12 @@ test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重�
   assert.match(source, /\{cloudDeleteBusy \? t\('qs\.deleting'\) : t\('qs\.cloudDelete\.button'\)\}/);
   assert.match(source, /aria-busy=\{quotaSnapshotAllBusy \|\| undefined\}/);
   assert.match(source, /\{quotaSnapshotAllBusy \? t\('qs\.deleting'\) : t\('qs\.snapshots\.deleteAll'\)\}/);
-  assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: '删除这个来源的云端额度快照？'/);
-  assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: '删除全部云端额度快照？'/);
+  // 标题改走词表：钩子里应传 `quotaSync.delete*.title`，措辞在 zh.ts 里对应那两行。
+  assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: t\('quotaSync\.deleteSource\.title'\)/);
+  assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: t\('quotaSync\.deleteAll\.title'\)/);
+  const copy = readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts'));
+  assert.match(copy, /'quotaSync\.deleteSource\.title': '删除这个来源的云端额度快照？'/);
+  assert.match(copy, /'quotaSync\.deleteAll\.title': '删除全部云端额度快照？'/);
   assert.match(source, /onConfirm: RequestConfirmation/);
   assert.match(hook, /return true;[\s\S]*?return false;/);
 });

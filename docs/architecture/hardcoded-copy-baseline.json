@@ -16,7 +16,6 @@
   "src/hooks/useBehaviorAnalysis.ts": 3,
   "src/hooks/useBehaviorAnalysisSession.ts": 6,
   "src/hooks/useEntityDashboard.ts": 5,
-  "src/hooks/useQuota.ts": 18,
   "src/hooks/useSettings.ts": 1,
   "src/utils/cacheDisplay.ts": 10,
   "src/utils/contracts/cloud.ts": 15,

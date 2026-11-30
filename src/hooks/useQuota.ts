@@ -15,6 +15,7 @@ import { AppSettings, QuotaProviderEnvelope, QuotaSyncStatus, ToastType } from '
 import { formatQuotaLoadError } from '../utils/quotaError';
 import { nextQuotaResetTimerDelay, quotaResetSchedules } from '../utils/quotaReset';
 import type { RequestConfirmation } from '../utils/confirmation';
+import { t } from '../i18n';
 
 const QUOTA_AUTO_REFRESH_INTERVAL_MS = 5 * 60_000;
 const MAX_RECORDED_QUOTA_RESETS = 256;
@@ -141,7 +142,7 @@ export function useQuota({
       showMessage('success', message);
       await Promise.all([loadQuotas(), loadQuotaSyncStatus()]);
     } catch (err) {
-      showMessage('error', `Claude 额度读取失败: ${err}`);
+      showMessage('error', t('quotaSync.readFailed', { provider: 'Claude', error: String(err) }));
       await loadQuotas();
     } finally {
       setBusy((p: any) => ({ ...p, settings: false }));
@@ -163,7 +164,7 @@ export function useQuota({
       showMessage('success', message);
       await Promise.all([loadQuotas(), loadQuotaSyncStatus()]);
     } catch (err) {
-      showMessage('error', `Antigravity 额度读取失败: ${err}`);
+      showMessage('error', t('quotaSync.readFailed', { provider: 'Antigravity', error: String(err) }));
       await loadQuotas();
     } finally {
       setBusy((p: any) => ({ ...p, settings: false }));
@@ -199,12 +200,12 @@ export function useQuota({
       showMessage(
         status.reasonCode ? 'info' : 'success',
         enabled
-          ? '跨设备额度同步已显式启用'
-          : '跨设备额度同步已关闭；本机停止读写，云端历史仍保留',
+          ? t('quotaSync.enabled')
+          : t('quotaSync.disabled'),
       );
     } catch (err) {
       if (!isCurrentMutation()) return;
-      showMessage('error', `额度同步设置失败: ${String(err)}`);
+      showMessage('error', t('quotaSync.settingFailed', { error: String(err) }));
       await Promise.all([loadSettings(), loadQuotaSyncStatus()]);
     } finally {
       if (isCurrentRequest(quotaMutationId, mutationId)) {
@@ -233,7 +234,7 @@ export function useQuota({
       showMessage(feedback.type, feedback.message);
     } catch (err) {
       if (!isCurrentMutation()) return;
-      showMessage('error', `额度同步失败: ${String(err)}`);
+      showMessage('error', t('quotaSync.syncFailed', { error: String(err) }));
       await loadQuotaSyncStatus();
     } finally {
       if (isCurrentRequest(quotaMutationId, mutationId)) {
@@ -245,9 +246,9 @@ export function useQuota({
   const deleteQuotaSnapshotProvider = useCallback(async (providerId: string, scope: string) => {
     const confirmationId = quotaBindingId.current;
     if (!(await confirm({
-      title: '删除这个来源的云端额度快照？',
-      description: '仅删除这个来源的云端快照；之后新的本机观测仍可同步。',
-      confirmLabel: '删除快照',
+      title: t('quotaSync.deleteSource.title'),
+      description: t('quotaSync.deleteSource.description'),
+      confirmLabel: t('quotaSync.deleteSource.confirm'),
       tone: 'danger',
     }))) return false;
     if (!isCurrentRequest(quotaBindingId, confirmationId)) return false;
@@ -262,12 +263,12 @@ export function useQuota({
       if (!isCurrentMutation()) return false;
       invalidateRequest(quotaSyncRequestId);
       setQuotaSyncStatus(parseQuotaSyncStatus(response));
-      showMessage('success', '已删除这个来源的云端额度快照；新的本机观测仍可同步');
+      showMessage('success', t('quotaSync.deleteSource.done'));
       await loadQuotas();
       return true;
     } catch (err) {
       if (!isCurrentMutation()) return false;
-      showMessage('error', `删除这个来源的云端额度快照失败: ${String(err)}`);
+      showMessage('error', t('quotaSync.deleteSource.failed', { error: String(err) }));
       await loadQuotaSyncStatus();
       return false;
     } finally {
@@ -280,9 +281,9 @@ export function useQuota({
   const clearQuotaSnapshots = useCallback(async () => {
     const confirmationId = quotaBindingId.current;
     if (!(await confirm({
-      title: '删除全部云端额度快照？',
-      description: '会删除当前账户下全部云端额度历史，包括其他设备留下的快照；无法撤销，不会删除本机用量账本。发送删除前先关闭本机额度同步；删除失败仍保持关闭，不会自动恢复，之后需手动重新启用。取消确认不会发送删除或关闭同步；发送后若超时或取消，云端结果可能未知，请先检查状态，不要当作已撤销。',
-      confirmLabel: '删除全部快照',
+      title: t('quotaSync.deleteAll.title'),
+      description: t('quotaSync.deleteAll.description'),
+      confirmLabel: t('quotaSync.deleteAll.confirm'),
       tone: 'danger',
     }))) return false;
     if (!isCurrentRequest(quotaBindingId, confirmationId)) return false;
@@ -308,12 +309,12 @@ export function useQuota({
       if (!isCurrentMutation()) return false;
       if (reloadResults.some((result) => result.status === 'rejected'
         || (result.status === 'fulfilled' && result.value === false))) {
-        showMessage('error', '云端已确认删除且本机同步已关闭，但界面状态刷新失败。请重新打开额度设置查看状态，不要重复删除');
+        showMessage('error', t('quotaSync.deleteAll.refreshFailed'));
         return false;
       }
       const quotaReload = reloadResults[1];
       if (quotaReload.status === 'fulfilled' && quotaReload.value === undefined) {
-        showMessage('warning', '云端已确认删除且本机同步已关闭，但额度界面刷新结果尚未确认。请重新打开额度设置查看状态，不要重复删除');
+        showMessage('warning', t('quotaSync.deleteAll.refreshUnconfirmed'));
         return false;
       }
       showMessage(feedback.type, feedback.message);
@@ -500,7 +501,7 @@ export function useQuotaAlertSettings() {
         if (active) setSettings(parseQuotaAlertSettings(value));
       })
       .catch(() => {
-        if (active) setError('读取提醒设置失败');
+        if (active) setError(t('quotaSync.alertReadFailed'));
       })
       .finally(() => {
         if (active) setLoaded(true);
@@ -549,7 +550,7 @@ export function useQuotaAlertSettings() {
     } catch {
       if (!isCurrentRequest(saveId, requestId)) return;
       setSettings(previous);
-      setError('提醒设置未保存，请重试');
+      setError(t('quotaSync.alertSaveFailed'));
     } finally {
       if (isCurrentRequest(saveId, requestId)) setSaving(false);
     }
