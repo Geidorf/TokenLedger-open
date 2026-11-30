@@ -41,6 +41,7 @@ import {
   findAndroidStateDrift,
   findGateParityDrift,
   findRequiredGateDrift,
+  findDocScriptDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -863,6 +864,32 @@ test('required-gates 点名了不存在的门禁要报出来（伪门禁除外�
 
 test('真实仓库的 required-gates 全部存在（或登记为伪门禁）', () => {
   assert.deepEqual(findRequiredGateDrift(process.cwd()), []);
+});
+
+test('文档里写了不存在的 npm 脚本要报出来（历史文档与占位写法除外）', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    scripts: { build: 'tauri build', typecheck: 'tsc' },
+  }));
+  fs.writeFileSync(path.join(root, 'README.md'), [
+    '```bash',
+    'npm run build',
+    'npm run tauri build',
+    '```',
+    '占位：`npm run X`、`npm run check:`。',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'history.md'), [
+    '当时用的是 npm run build:all:local（已删除）',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findDocScriptDrift(root).map((entry) => entry.signature);
+  assert.deepEqual(drift, ['npm run tauri']);
+});
+
+test('真实仓库的文档只写存在的 npm 脚本', () => {
+  assert.deepEqual(findDocScriptDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

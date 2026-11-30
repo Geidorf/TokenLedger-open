@@ -207,6 +207,7 @@
 - [ADR-ARCH-210](#adr-arch-210) 「私有临时文件」的 0600 必须在创建那一刻成立，而它被抄了三遍
 - [ADR-ARCH-211](#adr-arch-211) 「本地全绿、CI 红」是怎么发生的：`typecheck:e2e` 只在 CI 里跑
 - [ADR-ARCH-212](#adr-arch-212) `check-required-gates` 点名的门禁，也必须真的存在
+- [ADR-ARCH-213](#adr-arch-213) README 里的构建命令是错的：`npm run tauri build` 从来不存在
 
 ---
 
@@ -4498,3 +4499,33 @@ Windows——本机永远看不到这个问题。
 那四个动作没有独立的 npm 脚本：编译与截图由 gradle 任务承载、`diff-check` 就是 `git diff --check`、
 Supabase 回归在无本地容器时是手工动作。**给它们各自造一个 npm 脚本只会多一层转发**（浅模块），
 不如在判据里登记「这个名字由什么承载」。
+
+---
+
+## ADR-ARCH-213 README 里的构建命令是错的：`npm run tauri build` 从来不存在
+
+`README.md` 的「从源码构建」写着：
+
+```bash
+npm install
+npm run tauri build      # 桌面安装包
+```
+
+而 `package.json` 里**没有** `tauri` 这个脚本。真正的命令是 `npm run build`（它先跑
+`version:check` 再调 `tauri build`）。照着 README 做的新人会得到 `Missing script: tauri`——
+而**没有任何东西会变红**：文档不参与任何门禁。
+
+第 28 条判据：`README.md` / `CONTRIBUTING.md` / `AGENTS.md` / `CLAUDE.md` / `VERSIONING.md` /
+`docs/**`（除历史两份）里出现的每个 `npm run X`，X 都必须是 `package.json` 的脚本。
+
+### 两处边界
+
+1. **历史文档豁免**：`decisions.md` / `history.md` 会提到已经删掉的脚本（`build:all:local` 就是），
+   那是记录，改了反而失真——与 ADR-ARCH-198 的分界线一致。
+2. **`scripts.md` 交给已有的 `findDocScriptRefs`**：那条判据本来就在核「索引的触发列」，新判据不重复报。
+
+### 判据的自指
+
+第一版判据把 `scripts.md` 里我写的 **「文档里的 `npm run X` 必须存在」** 这句当成了一条真命令并报错。
+改成「文档里点名的 npm 脚本必须存在」后正常——**描述命令的句子本身不该长得像命令**。这是 ADR-198
+那条「记录失效路径时别写成路径形态」的同族问题，第二次踩。

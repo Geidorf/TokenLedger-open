@@ -839,6 +839,70 @@ const PSEUDO_GATES = new Map([
   ['supabase-regression', '需要本地 Supabase 容器；无容器时按 run-checks 的约定手工回放并记录'],
 ]);
 
+/**
+ * 文档里写的 `npm run X`，X 必须真的存在。
+ *
+ * 起因：`README.md` 的「从源码构建」写着 `npm run tauri build`，而 `package.json` 里**没有**
+ * `tauri` 这个脚本（真正的是 `npm run build`，它先跑版本检查再调 `tauri build`）。照着 README 做的人
+ * 会得到 `Missing script: tauri`——而没有任何东西会变红。
+ *
+ * 历史文档（`decisions.md`、`history.md`）豁免：它们会提到**已经删掉**的脚本，那是记录。
+ * 占位写法（`npm run X`、`npm run check:`）跳过：那不是命令。
+ */
+const NPM_RUN_DOCS = ['README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'CLAUDE.md', 'VERSIONING.md'];
+const NPM_RUN_EXEMPT_DOCS = new Set(['docs/architecture/decisions.md', 'docs/architecture/history.md']);
+
+export function findDocScriptDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let pkg;
+  try {
+    pkg = JSON.parse(readFile(path.join(root, 'package.json')));
+  } catch {
+    return [];
+  }
+  const scripts = new Set(Object.keys(pkg.scripts ?? {}));
+  // `docs/architecture/scripts.md` 由已有的 `findDocScriptRefs` 管，不在这里重复报。
+  const files = [...NPM_RUN_DOCS];
+  const skip = new Set(['docs/architecture/scripts.md']);
+  const walk = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const next = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) walk(next);
+      else if (entry.name.endsWith('.md') && !NPM_RUN_EXEMPT_DOCS.has(next) && !skip.has(next)) files.push(next);
+    }
+  };
+  walk('docs');
+
+  const missing = new Map();
+  for (const file of files) {
+    let text;
+    try {
+      text = readFile(path.join(root, file));
+    } catch {
+      continue;
+    }
+    for (const match of text.matchAll(/npm run ([A-Za-z0-9:_.-]+)/gu)) {
+      const name = match[1].replace(/\.+$/u, '');
+      if (scripts.has(name)) continue;
+      // 占位写法：单字母、或结尾是冒号（`npm run check:` 是在说「check: 这一族」）。
+      if (name.length < 2 || name.endsWith(':')) continue;
+      if (!missing.has(name)) missing.set(name, new Set());
+      missing.get(name).add(file);
+    }
+  }
+  if (missing.size === 0) return [];
+  return [...missing].map(([name, where]) => ({
+    kind: 'doc-script-missing',
+    signature: `npm run ${name}`,
+    detail: `文档里写了 \`npm run ${name}\`，但 package.json 没有这个脚本（${[...where].slice(0, 3).join('\u3001')}）`,
+  }));
+}
+
 export function findRequiredGateDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let required;
   let pkg;
@@ -1402,6 +1466,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidStateDrift = findAndroidStateDrift(root);
   const gateParityDrift = findGateParityDrift(root);
   const requiredGateDrift = findRequiredGateDrift(root);
+  const docScriptDrift = findDocScriptDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1448,6 +1513,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...androidStateDrift,
     ...gateParityDrift,
     ...requiredGateDrift,
+    ...docScriptDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({
