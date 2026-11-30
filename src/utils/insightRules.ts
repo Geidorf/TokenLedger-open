@@ -493,6 +493,8 @@ export function cloudComparisonCostKnown(
   });
 }
 
+// `5M` / `5月` 这一支是历史本地年桶，契约要求继续接受（见 `trendsAggregate.trendBucketKind`
+// 处的注释）。没有年份，只能按 `cutoffYear` 兜底——这正是当年那个格式的缺陷所在。
 function monthBucketParts(date: string, cutoffYear: number): { year: number; month: number } | null {
   const localMatch = date.match(/^(\d{1,2})(?:月|M)$/);
   if (localMatch) return { year: cutoffYear, month: Number(localMatch[1]) };
