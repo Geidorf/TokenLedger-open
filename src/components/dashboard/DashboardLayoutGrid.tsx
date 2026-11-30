@@ -7,6 +7,7 @@ import {
   type DashboardCardWidth,
   type DashboardLayoutCard,
 } from '../../utils/dashboardLayout';
+import { localized, t, useT } from '../../i18n';
 
 interface DashboardLayoutGridProps {
   /** 当前布局里能渲染的卡片，已按布局顺序排好。 */
@@ -23,7 +24,12 @@ interface DashboardLayoutGridProps {
   onEdit?: () => void;
 }
 
-const WIDTH_SHORT: Record<DashboardCardWidth, string> = { full: '全', half: '½', third: '⅓' };
+// 模块级表用 `localized` 取 getter，不要在这里直接调 `t()`——那会在模块加载时把语言冻住。
+const WIDTH_SHORT: Record<DashboardCardWidth, string> = {
+  ...localized({ full: 'layoutGrid.widthShort.full' }),
+  half: '½',
+  third: '⅓',
+};
 
 /**
  * 概览卡片网格。查看时只排卡片；编辑时每张卡片上方多一条工具条：拖动手柄、宽度、显隐。
@@ -69,8 +75,10 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
     return () => observer.disconnect();
   }, []);
 
+  const translate = useT();
   const labelOf = (id: DashboardCardId) => DASHBOARD_CARDS[id].label;
-  const positionText = (id: DashboardCardId, list: readonly DashboardCardId[] = order) => `第 ${list.indexOf(id) + 1} 张，共 ${list.length} 张`;
+  const positionText = (id: DashboardCardId, list: readonly DashboardCardId[] = order) =>
+    t('layoutGrid.position', { index: list.indexOf(id) + 1, total: list.length });
 
   const moveBy = (id: DashboardCardId, target: number) => {
     const current = order.indexOf(id);
@@ -81,7 +89,11 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
     next.splice(to, 0, id);
     refocusRef.current = id;
     onMove(id, to);
-    setAnnouncement(`${labelOf(id)}：${positionText(id, next)}`);
+    setAnnouncement(t('layoutGrid.positionAnnounce', {
+      label: labelOf(id),
+      index: next.indexOf(id) + 1,
+      total: next.length,
+    }));
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, id: DashboardCardId) => {
@@ -90,10 +102,10 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
       event.preventDefault();
       if (grabbed?.id === id) {
         setGrabbed(null);
-        setAnnouncement(`已放下${labelOf(id)}：${positionText(id)}`);
+        setAnnouncement(t('layoutGrid.dropped', { label: labelOf(id), position: positionText(id) }));
       } else {
         setGrabbed({ id, from: index });
-        setAnnouncement(`已拿起${labelOf(id)}，${positionText(id)}。方向键移动，空格或回车放下，Esc 取消。`);
+        setAnnouncement(t('layoutGrid.grabbed', { label: labelOf(id), position: positionText(id) }));
       }
       return;
     }
@@ -105,7 +117,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
         onMove(id, grabbed.from);
       }
       setGrabbed(null);
-      setAnnouncement(`已取消移动，${labelOf(id)}回到第 ${grabbed.from + 1} 张`);
+      setAnnouncement(t('layoutGrid.moveCanceled', { label: labelOf(id), index: grabbed.from + 1 }));
       return;
     }
     if (grabbed?.id !== id) return;
@@ -167,7 +179,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
       if (to === order.indexOf(id)) return;
       rest.splice(to, 0, id);
       onMove(id, to);
-      setAnnouncement(`已把${labelOf(id)}移到${positionText(id, rest)}`);
+      setAnnouncement(t('layoutGrid.pointerMoved', { label: labelOf(id), position: positionText(id, rest) }));
     };
     const onPointerUp = () => finish(true);
     const onPointerCancel = () => finish(false);
@@ -185,7 +197,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
 
   return (
     <div className="dashboard-layout" data-editing={editing || undefined}>
-      <div ref={gridRef} className="dashboard-layout-grid" role={editing ? 'list' : undefined} aria-label={editing ? '概览卡片' : undefined}>
+      <div ref={gridRef} className="dashboard-layout-grid" role={editing ? 'list' : undefined} aria-label={editing ? translate('layoutGrid.gridLabel') : undefined}>
         {cards.map(item => {
           const { id } = item;
           const content = contents.get(id) ?? null;
@@ -205,7 +217,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                     type="button"
                     className="dashboard-layout-handle"
                     ref={element => { if (element) handleRefs.current.set(id, element); else handleRefs.current.delete(id); }}
-                    aria-label={`移动卡片：${label}，${positionText(id)}`}
+                    aria-label={translate('layoutGrid.moveHandle', { label, position: positionText(id) })}
                     aria-pressed={grabbed?.id === id}
                     aria-describedby="dashboard-layout-handle-hint"
                     onPointerDown={event => startPointerDrag(event, id)}
@@ -216,7 +228,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                     <span>{label}</span>
                   </button>
                   {item.visible && widths.length > 1 && (
-                    <div className="segmented dashboard-layout-width" role="group" aria-label={`${label}宽度`}>
+                    <div className="segmented dashboard-layout-width" role="group" aria-label={translate('layoutGrid.widthGroup', { label })}>
                       {widths.map(width => (
                         <button key={width} type="button" aria-pressed={item.width === width}
                           aria-label={DASHBOARD_CARD_WIDTH_LABELS[width]} title={DASHBOARD_CARD_WIDTH_LABELS[width]}
@@ -230,17 +242,19 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                     type="button"
                     className="dashboard-layout-visibility"
                     disabled={lastVisible}
-                    title={lastVisible ? '至少保留一张卡片' : undefined}
-                    aria-label={lastVisible ? `至少保留一张卡片：${label}` : `${item.visible ? '隐藏' : '显示'}卡片：${label}`}
+                    title={lastVisible ? translate('layoutGrid.keepOne') : undefined}
+                    aria-label={lastVisible
+                      ? translate('layoutGrid.keepOneLabel', { label })
+                      : translate(item.visible ? 'layoutGrid.hideCard' : 'layoutGrid.showCard', { label })}
                     onClick={() => onVisible(id, !item.visible)}
                   >
                     {item.visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                    <span>{item.visible ? '隐藏' : '显示'}</span>
+                    <span>{translate(item.visible ? 'layoutGrid.hide' : 'layoutGrid.show')}</span>
                   </button>
                 </div>
               )}
               {editing && !item.visible
-                ? <p className="dashboard-layout-note">已隐藏</p>
+                ? <p className="dashboard-layout-note">{translate('layoutGrid.hiddenNote')}</p>
                 : content === null
                   ? <p className="dashboard-layout-note">{emptyNote(id)}</p>
                   : <div className="dashboard-layout-card-body" inert={editing || undefined}>{content}</div>}
@@ -249,15 +263,15 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
         })}
       </div>
       {!editing && shownCount === 0 && (
-        <section className="panel empty-panel dashboard-layout-empty" aria-label="当前布局没有可显示的卡片">
+        <section className="panel empty-panel dashboard-layout-empty" aria-label={translate('layoutGrid.emptyAria')}>
           <div>
-            <h2>当前布局在这个范围下没有可显示的卡片</h2>
-            <p>留下的卡片只在其他范围或有网关记录时才有内容。可以换个范围，或在编辑布局里显示更多卡片。</p>
+            <h2>{translate('layoutGrid.emptyTitle')}</h2>
+            <p>{translate('layoutGrid.emptyBody')}</p>
           </div>
-          {onEdit && <button type="button" className="secondary-inline" onClick={onEdit}>编辑布局</button>}
+          {onEdit && <button type="button" className="secondary-inline" onClick={onEdit}>{translate('layoutGrid.editLayout')}</button>}
         </section>
       )}
-      {editing && <p id="dashboard-layout-handle-hint" className="sr-only">按住拖动，或按空格拿起后用方向键移动，再按空格放下。</p>}
+      {editing && <p id="dashboard-layout-handle-hint" className="sr-only">{translate('layoutGrid.handleHint')}</p>}
       <div className="sr-only" role="status" aria-live="assertive">{announcement}</div>
     </div>
   );

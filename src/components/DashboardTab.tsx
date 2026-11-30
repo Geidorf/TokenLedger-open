@@ -35,7 +35,7 @@ import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, 
 import { DASHBOARD_CARDS, DASHBOARD_CARD_IDS, type DashboardCardId } from '../utils/dashboardLayout';
 import { useDashboardLayouts } from '../hooks/useDashboardLayouts';
 import '../styles/dashboardLayout.css';
-import { t } from '../i18n';
+import { localized, t } from '../i18n';
 
 // 预算卡片读设置页的预算文案，只在卡片可见时才加载那部分代码。
 const BudgetOverviewCard = lazy(() => import('./dashboard/BudgetOverviewCard').then(module => ({ default: module.BudgetOverviewCard })));
@@ -279,13 +279,15 @@ interface DashboardFrame {
 }
 
 /** 顶栏范围控件上的写法（AppHeader 的 RANGE_OPTIONS 与自定义按钮文字）；frontend-contracts 逐项比对。 */
-const RANGE_CONTROL_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = {
-  today: t('dashboard.range.today'),
-  week: t('dashboard.range.week'),
-  month: t('dashboard.range.month'),
-  year: t('dashboard.range.year'),
-  all: t('dashboard.range.all'),
-};
+// 模块级表必须用 `localized`（每次读取才查词表）。直接写 `t(...)` 会在模块加载时
+// 把语言冻住：用户切到英文后这些标签仍是中文，直到整页重载。
+const RANGE_CONTROL_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = localized({
+  today: 'dashboard.range.today',
+  week: 'dashboard.range.week',
+  month: 'dashboard.range.month',
+  year: 'dashboard.range.year',
+  all: 'dashboard.range.all',
+});
 
 export function rangeControlLabel(range: RangeKey, customRange: CustomDateRange | null): string {
   if (range !== 'custom') return RANGE_CONTROL_LABELS[range];

@@ -54,6 +54,59 @@ export function chineseLiterals(source, fileName = 'x.tsx') {
   return hits;
 }
 
+/**
+ * 模块级表里直接调 `t()` 的写法。
+ *
+ * `t()` 在调用那一刻求值；写在 `const TABLE = { a: t('k') }` 里就等于在模块加载时把语言
+ * 冻住——用户切到英文后这些标签仍是中文，直到整页重载。正确写法是 `localized({ a: 'k' })`，
+ * 它返回 getter，每次读取才查词表。
+ *
+ * 只看对象/数组字面量：`const f = () => t('k')` 是函数，调用发生在渲染时，不是加载时。
+ * 这是「看起来能跑、只在切换语言时才错」的一类 bug，默认语言下跑的测试也发现不了。
+ */
+export function frozenLanguageTables(source, fileName = 'x.tsx') {
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  // 函数体（含 getter/method）里的 `t()` 是「读取时才求值」，正是正确写法，不往下走。
+  const isFunctionLike = (node) => ts.isArrowFunction(node) || ts.isFunctionExpression(node)
+    || ts.isMethodDeclaration(node) || ts.isGetAccessor(node) || ts.isSetAccessor(node);
+  const callsT = (node) => {
+    let found = false;
+    const walk = (current) => {
+      if (found) return;
+      if (ts.isCallExpression(current) && ts.isIdentifier(current.expression) && current.expression.text === 't') {
+        found = true;
+        return;
+      }
+      if (isFunctionLike(current)) return;
+      ts.forEachChild(current, walk);
+    };
+    walk(node);
+    return found;
+  };
+  const unwrap = (node) => {
+    let current = node;
+    while (ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isParenthesizedExpression(current)) {
+      current = current.expression;
+    }
+    return current;
+  };
+  const hits = [];
+  for (const statement of file.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (!declaration.initializer) continue;
+      const literal = unwrap(declaration.initializer);
+      if (!ts.isObjectLiteralExpression(literal) && !ts.isArrayLiteralExpression(literal)) continue;
+      if (!callsT(literal)) continue;
+      hits.push({
+        name: declaration.name.getText(file),
+        line: file.getLineAndCharacterOfPosition(declaration.getStart(file)).line + 1,
+      });
+    }
+  }
+  return hits;
+}
+
 /** 走目录，收集所有参与统计的源文件（相对 root 的 posix 路径 → 条数）。 */
 export function scanDirectory(root) {
   const counts = {};
@@ -114,6 +167,25 @@ export function validateBaseline(baseline) {
   return problems;
 }
 
+/** 扫全部参与统计的源文件，找出模块级表里直接调 `t()` 的写法。 */
+export function scanFrozenTables(root) {
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!/\.tsx?$/u.test(entry.name)) continue;
+      const relative = path.relative(root, full).replaceAll('\\', '/');
+      if (SKIP.some((pattern) => pattern.test(relative))) continue;
+      for (const hit of frozenLanguageTables(fs.readFileSync(full, 'utf8'), relative)) {
+        found.push({ file: relative, ...hit });
+      }
+    }
+  };
+  walk(path.join(root, 'src'));
+  return found;
+}
+
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const current = scanDirectory(root);
@@ -128,6 +200,18 @@ function main() {
     return 1;
   }
   const { regressions, improvements } = compareBaseline(current, baseline);
+
+  const frozen = scanFrozenTables(root);
+  if (frozen.length) {
+    for (const { file, name, line } of frozen) {
+      console.error(`${file}:${line}: 模块级表 ${name} 在加载时就调了 t()，语言会被冻住。`);
+    }
+    console.error(
+      `文案门禁失败：${frozen.length} 处模块级表直接调用 t()。`
+      + '请改用 src/i18n 的 localized({ ... })，它返回 getter，每次读取才查词表。',
+    );
+    return 1;
+  }
 
   const total = Object.values(current).reduce((sum, count) => sum + count, 0);
   if (improvements.length) {

@@ -5,7 +5,7 @@ import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
 import { SettingsActionRow, SettingsRow, SettingsSection } from './SettingsPrimitives';
-import { t } from '../../i18n';
+import { localized, t } from '../../i18n';
 
 export interface PricingSectionProps {
   pricesText: string;
@@ -21,14 +21,18 @@ export interface PricingSectionProps {
   onImportModelsDevPrice: (modelKey: string, candidate: ModelsDevCandidate) => Promise<boolean>;
 }
 
-const PRICE_FIELDS = [
-  { key: 'input', label: t('pricing.column.input') },
-  { key: 'output', label: t('pricing.column.output') },
-  { key: 'cache_input', label: t('pricing.column.cacheInput') },
-  { key: 'cache_write', label: t('pricing.column.cacheWrite') },
-] as const;
+// 字段顺序与列标题分开：顺序是常量，标题要随语言变。
+// 早先写成 `{ key, label: t(...) }` 会在模块加载时把语言冻住。
+const PRICE_FIELD_KEYS = ['input', 'output', 'cache_input', 'cache_write'] as const;
 
-type PriceField = (typeof PRICE_FIELDS)[number]['key'];
+type PriceField = (typeof PRICE_FIELD_KEYS)[number];
+
+const PRICE_FIELD_LABELS: Record<PriceField, string> = localized({
+  input: 'pricing.column.input',
+  output: 'pricing.column.output',
+  cache_input: 'pricing.column.cacheInput',
+  cache_write: 'pricing.column.cacheWrite',
+});
 type PriceModelConfig = Partial<Record<PriceField, number>> & Record<string, unknown>;
 type PricesConfig = Record<string, PriceModelConfig>;
 
@@ -276,9 +280,9 @@ export function PricingSection(props: PricingSectionProps) {
                   <thead>
                     <tr>
                       <th scope="col">{t('pricing.table.model')}</th>
-                      {PRICE_FIELDS.map((field) => (
-                        <th key={field.key} scope="col">
-                          {field.label}
+                      {PRICE_FIELD_KEYS.map((field) => (
+                        <th key={field} scope="col">
+                          {PRICE_FIELD_LABELS[field]}
                         </th>
                       ))}
                     </tr>
@@ -340,17 +344,17 @@ export function PricingSection(props: PricingSectionProps) {
                             )}
                           </div>
                         </th>
-                        {PRICE_FIELDS.map((field) => (
-                          <td key={field.key}>
+                        {PRICE_FIELD_KEYS.map((field) => (
+                          <td key={field}>
                             <input
                               className="price-field-input"
                               type="number"
                               min={0}
                               step="0.000001"
-                              value={formatPriceValue(config[field.key])}
-                              onChange={(event) => updatePriceField(model, field.key, event.target.value)}
+                              value={formatPriceValue(config[field])}
+                              onChange={(event) => updatePriceField(model, field, event.target.value)}
                               disabled={props.busy.prices}
-                              aria-label={`${model} ${field.label}`}
+                              aria-label={`${model} ${PRICE_FIELD_LABELS[field]}`}
                             />
                           </td>
                         ))}

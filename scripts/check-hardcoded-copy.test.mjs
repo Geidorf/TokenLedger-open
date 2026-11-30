@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { chineseLiterals, compareBaseline, scanDirectory, validateBaseline } from './check-hardcoded-copy.mjs';
+import { chineseLiterals, compareBaseline, frozenLanguageTables, scanDirectory, validateBaseline } from './check-hardcoded-copy.mjs';
 
 // 这个判据是棘轮：基线记录当前每个文件的中文字面量条数，只拦「超过基线」。
 // 为什么不是「必须为零」：一次性清零要给 100+ 条文案补英文，不适合与结构治理混在一批；
@@ -76,4 +76,24 @@ test('仓库当前不超过基线', () => {
   const current = scanDirectory(root);
   const baseline = JSON.parse(fs.readFileSync(path.join(root, 'docs/architecture/hardcoded-copy-baseline.json'), 'utf8'));
   assert.deepEqual(compareBaseline(current, baseline).regressions, []);
+});
+
+test('模块级表里直接调 t() 会被报出来：语言在加载时就被冻住', () => {
+  const source = [
+    "import { t } from '../i18n';",
+    "const LABELS = { a: t('k.a'), b: t('k.b') };",
+    "const LIST = [{ key: 'x', label: t('k.x') }];",
+  ].join(String.fromCharCode(10));
+  assert.deepEqual(frozenLanguageTables(source).map((hit) => hit.name), ['LABELS', 'LIST']);
+});
+
+test('getter、箭头函数与 localized 写法都不算冻结', () => {
+  const source = [
+    "import { localized, t } from '../i18n';",
+    "const TABLE = localized({ a: 'k.a' });",
+    "const OBJECTS = [{ key: 'x', get label() { return t('k.x'); } }];",
+    "const helper = () => t('k.helper');",
+    "const WIDTH = { full: 'All' };",
+  ].join(String.fromCharCode(10));
+  assert.deepEqual(frozenLanguageTables(source), []);
 });
