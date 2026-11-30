@@ -36,7 +36,7 @@ import {
   statsQueryKey,
 } from './utils/frontendContracts';
 import { BEHAVIOR_PROJECT_DIMENSION_DISABLED, BEHAVIOR_PROJECT_DIMENSION_UNAVAILABLE, BEHAVIOR_UNATTRIBUTED_FILTER_KEY } from './utils/contracts/behaviorProjects';
-import type { CostProfile, CostProfileSaveResult } from './types';
+import type { CostProfile, CostProfileSaveResult, EntityKind } from './types';
 import { handleGatewayMock, resetGatewayMockToFresh } from './features/gateway/devMock';
 import { mockWallpaperPreview } from './devMockWallpaperPreview';
 import { SESSION_DETAIL_FIXTURE_ID, sessionDetailFixtureRows } from './devMockSessionDetail';
@@ -404,9 +404,11 @@ function buildComparison(
   };
 }
 
-function groupRows(items: StatsData['history'], key: 'tool' | 'model') {
+function groupRows(items: StatsData['history'], key: EntityKind) {
   const groups = new Map<string, StatsData['history']>();
-  items.forEach((item) => groups.set(item[key], [...(groups.get(item[key]) || []), item]));
+  // `EntityKind` 与 `LogHistoryItem` 上那两个字段同名，但索引仍需显式收窄到 string。
+  const pick = (item: StatsData['history'][number]): string => (key === 'tool' ? item.tool : item.model);
+  items.forEach((item) => groups.set(pick(item), [...(groups.get(pick(item)) || []), item]));
   return groups;
 }
 
@@ -1279,7 +1281,7 @@ export function behaviorAnalysisForQuery(
   };
 }
 
-function facet(items: StatsData['history'], key: 'tool' | 'model' | 'machineId') {
+function facet(items: StatsData['history'], key: EntityKind | 'machineId') {
   const counts = new Map<string, number>();
   items.forEach((item) => {
     const value = item[key] || 'localhost';
@@ -1386,7 +1388,7 @@ function currentTimezoneForMock() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
-function composition(items: StatsData['history'], key: 'tool' | 'model' | 'machineId') {
+function composition(items: StatsData['history'], key: EntityKind | 'machineId') {
   const groups = new Map<string, StatsData['history']>();
   items.forEach((item) => groups.set(item[key] || 'localhost', [...(groups.get(item[key] || 'localhost') || []), item]));
   return [...groups.entries()].map(([value, rows]) => {
@@ -1565,7 +1567,7 @@ interface MockBudgetRule {
   enabled: boolean;
   period: 'day' | 'week' | 'month';
   metric: 'cost' | 'tokens';
-  scopeKind: 'all' | 'tool' | 'model' | 'provider';
+  scopeKind: 'all' | EntityKind | 'provider';
   scopeId: string;
   limit: number;
   warnPercent: number;

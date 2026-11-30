@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, Undo2, X } from 'lucide-react';
 import { EmptyState } from './EmptyState';
-import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
+import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKind, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
 import { colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
 import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
@@ -37,7 +37,7 @@ interface LogsTableProps {
   onClearFilters: () => void;
   onRetry: () => void;
   onLoadMore: () => void;
-  onOpenEntity: (kind: 'tool' | 'model', name: string, tool?: string) => void;
+  onOpenEntity: (kind: EntityKind, name: string, tool?: string) => void;
   /** 从总览下钻来的单日复盘：显示正在查看的日期与“返回原范围”入口（审计 P0-1）。 */
   dayDrill?: DayDrillCopy | null;
   onReturnFromDayDrill?: () => void;
@@ -82,7 +82,7 @@ function formatTimestamp(value: string) {
 /** 每行的回调：父组件里用 ref 取最新值，对象本身一直不变，行组件的 memo 才不会被它打破。 */
 interface LogRowActions {
   toggleExpanded: (rowKey: string) => void;
-  openEntity: (kind: 'tool' | 'model', name: string, tool?: string) => void;
+  openEntity: (kind: EntityKind, name: string, tool?: string) => void;
   toggleMachine: (machine: string) => void;
   analyze: (record: SessionAnalysisRecord) => void;
   copySession: (sessionId: string) => void;

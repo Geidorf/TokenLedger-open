@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, DollarSign, Layers3, LoaderCircle, Monitor, PieChart, TableProperties, X } from 'lucide-react';
-import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type DataScope, type EntityDashboard, type RangeKey, type StatsQueryContext } from '../types';
+import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type DataScope, type EntityDashboard, type EntityKind, type RangeKey, type StatsQueryContext } from '../types';
 import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { rangeDisplayName } from '../utils/rangeDisplay';
 import { detailGranularityLabel } from '../utils/detailGranularity';
@@ -15,7 +15,7 @@ import { getLang, t, useLang } from '../i18n';
 import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparability';
 
 interface EntitySelection {
-  kind: 'tool' | 'model';
+  kind: EntityKind;
   name: string;
   tool?: string;
 }
@@ -31,7 +31,7 @@ interface EntityDashboardModalProps {
   onClose: () => void;
   onRetry: () => void;
   onOpenDetails: (machine?: string) => void;
-  onOpenEntity: (kind: 'tool' | 'model', name: string, tool?: string) => void;
+  onOpenEntity: (kind: EntityKind, name: string, tool?: string) => void;
   /**
    * Q10：与实体查询同一 range/scope、同一筛选下的全局统计，用于「占总预估
    * 费用」的分母。省略、scope 不一致、canonical 查询有任何字段不同，或两侧
@@ -77,7 +77,7 @@ export function describeCompositionItem(item: CompositionItem, metric: Compositi
     : `${formatTokens(item.tokens)}${share} · ${t('entity.requests', { n: formatNum(item.requests) })} · ${describeCost(item.cost)}`;
 }
 
-function visibleEntityName(kind: 'tool' | 'model', name: string): string {
+function visibleEntityName(kind: EntityKind, name: string): string {
   return kind === 'tool' ? toolDisplayName(name) : name;
 }
 
@@ -160,7 +160,7 @@ export function EntityDashboardModal({
   const titleId = `entity-dashboard-${selection.kind}-title`;
   const contextLabel = selection.kind === 'tool' ? t('entity.context.tool') : t('entity.context.model');
 
-  const handleNavigate = (kind: 'tool' | 'model', name: string, tool?: string) => {
+  const handleNavigate = (kind: EntityKind, name: string, tool?: string) => {
     setHistory((prev) => [...prev, selection]);
     onOpenEntity(kind, name, tool);
   };

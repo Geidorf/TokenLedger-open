@@ -269,8 +269,16 @@ export interface UsageDetailsQuery extends StatsQueryContext {
   providers?: string[];
 }
 
+/**
+ * 可下钻的实体维度：`tool`（工具）或 `model`（模型）。
+ *
+ * 此前这个联合在七个文件里各写一遍（含顺序不同的 `'model' | 'tool'`），而它们说的是**同一件事**
+ * ——「这个实体下钻要打开哪一种」。具名之后，新增维度只需改这里，编译器会点出所有该处理的分支。
+ */
+export type EntityKind = 'tool' | 'model';
+
 export interface EntitySelector {
-  kind: 'tool' | 'model';
+  kind: EntityKind;
   id: string;
 }
 
@@ -372,7 +380,7 @@ export interface CompositionItem {
 export interface EntityDashboard {
   status?: 'ok';
   entity: {
-    kind: 'tool' | 'model';
+    kind: EntityKind;
     tool?: string | null;
     model?: string | null;
   };
@@ -411,7 +419,7 @@ export interface EntityDashboardUnavailable {
   reasonCode?: string;
   unavailable: { code: string; message: string };
   entity: {
-    kind: 'tool' | 'model';
+    kind: EntityKind;
     tool?: string | null;
     model?: string | null;
   };

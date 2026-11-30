@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { DetailFilters } from '../types';
+import type { DetailFilters, EntityKind } from '../types';
 import {
   beginRequest,
   filtersForEntityDrilldown,
@@ -28,7 +28,7 @@ import {
 import { unavailableMessage } from './useUsageDetails';
 
 export interface EntitySelection {
-  kind: 'tool' | 'model';
+  kind: EntityKind;
   name: string;
   tool?: string;
   machine?: string;
@@ -120,7 +120,7 @@ export function useEntityDashboard({
       });
   }, [currentTimezone, customRange, dataScope, entityRetryNonce, entitySelection, range]);
 
-  const openEntity = useCallback((kind: 'tool' | 'model', name: string, tool?: string, machine?: string) => {
+  const openEntity = useCallback((kind: EntityKind, name: string, tool?: string, machine?: string) => {
     const cloudEntitySupported = hasCloudCapability(stats, 'entityDashboard');
     if (dataScope === 'cloud' && !cloudEntitySupported) {
       setMessage({ type: 'info', text: '当前云端仍使用旧版统计契约，专属看板入口已停用。请联系部署负责人发布最新迁移，或切换到本地机器。' });
@@ -190,7 +190,7 @@ export function useEntityDashboard({
     }
   }, [changeTab, entitySelection, setDetailFilters]);
 
-  const openNestedEntity = useCallback((kind: 'tool' | 'model', name: string, tool?: string) => {
+  const openNestedEntity = useCallback((kind: EntityKind, name: string, tool?: string) => {
     if (!entitySelection) return;
     const inheritedFilters: DetailFilters = {
       tools: [...entitySelection.filters.tools],

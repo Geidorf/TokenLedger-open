@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Layers, LayoutDashboard, X } from 'lucide-react';
-import type { StatsData } from '../../types';
+import type { EntityKind, StatsData } from '../../types';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
 import {
@@ -29,7 +29,7 @@ export interface UsageSplitPanelProps {
   onMetricChange: (metric: SplitMetric) => void;
   onFocusChange: (focus: SplitFocus | null) => void;
   /** Agent 与模型行旁的「看板」入口，打开原有专属看板。 */
-  onOpenEntity?: (kind: 'tool' | 'model', id: string) => void;
+  onOpenEntity?: (kind: EntityKind, id: string) => void;
 }
 
 const DIMENSION_LABEL = SPLIT_DIMENSION_LABELS;
