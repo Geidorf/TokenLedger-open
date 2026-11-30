@@ -42,7 +42,7 @@
 
 | 指标 | 值 |
 |---|---|
-| 结构决策 | **136 条 ADR**（`decisions.md`，带主题索引） |
+| 结构决策 | **138 条 ADR**（`decisions.md`，带主题索引） |
 | 机器判据 | `check-architecture.mjs` 内 **17 条**（分层、依赖环、测试锚点、环境变量、持久化文件、脚本索引、判据测试、门禁接入、memo 订阅、索引脚本名、状态页数字等）；`scripts/check-*.mjs` 共 **18 个**，各有配套自测 |
 | 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
 | 全量门禁 | `npm run check` 的每一步都已单独跑绿（含 15 个 Node 判据测试套、vitest 2,344、`test:frontend` 336、`cargo test` 1,731 + 5 + 243、`vite build`）；**未在本机整段跑过一次**——整链约 25–30 分钟，与画布门禁争机器（见 `COLLABORATION.md` §2.1）。Supabase SQL 与 Android 门禁需外部条件，见 `backlog.md` |

@@ -173,6 +173,8 @@
 - [ADR-ARCH-181](#adr-arch-181) 把默认值抄到调用点，等于让默认值有了十个副本
 - [ADR-ARCH-185](#adr-arch-185) 状态页的数字必须由机器核对
 - [ADR-ARCH-190](#adr-arch-190) 文档表与判据必须同源
+- [ADR-ARCH-196](#adr-arch-196) 三件成套的步骤写了两遍，就是两处会各自忘记的语义
+- [ADR-ARCH-197](#adr-arch-197) 纯数据变换不该长在事务主流程里
 
 ---
 
@@ -4068,3 +4070,59 @@ invalidate in-flight read; const mutationId = beginRequest(...); setBusy(setting
 
 **通用做法**：文档里凡是「复述某个代码常量」的表，都该由判据双向核对。复述就是第二份事实源，
 不核就等于允许它悄悄变旧。
+
+---
+
+## ADR-ARCH-196 三件成套的步骤写了两遍，就是两处会各自忘记的语义
+
+`sync_to_supabase_locked` 里这三行出现了**两次**（清库之前、清库之后各一次），变量名都一样：
+
+```rust
+let mut gateway_hours = gateway_cloud::collect_hours(...)?;
+sync.history_guard.retain_complete_hours(&mut gateway_hours);
+let gateway_deferred = !gateway_hours.is_empty() && codex_rebuild_pending(...)?;
+```
+
+**顺序本身是语义**：不完整的小时如果没被 `retain_complete_hours` 丢掉，`deferred` 判断会看着它们
+说「没必要等」，于是把合并后的半份数据推上去——违反 `dashboard-stats-v2` §2.5，而**不会有任何测试
+变红**（那条不变量只在不完整的旧历史与网关接管同一小时时才成立）。
+
+收成 `sync_history_guard::UploadHours { hours, deferred }` + `collect(&sync)`：这个模块本来就负责
+「哪些小时可以上传」，把决定放在拥有它的地方，而不是留在两个调用点。
+
+**判断标准**：重复的若是「几条必须一起成立的步骤」，合并的价值不是少写两行，而是让
+**漏掉其中一步这件事变得无法表达**。
+
+---
+
+## ADR-ARCH-197 纯数据变换不该长在事务主流程里
+
+`sync_to_supabase_locked` 里有约 105 行是「原始行 → 按小时的上传主体」：分组、累加、算费用、
+拼 payload。它与事务、租约、云调用、单飞状态**全都不相干**，却一直长在同步主流程里，原因只是
+「它需要 `raw_logs`，而 `raw_logs` 在这里」。
+
+外迁成 `aggregate_sync_payloads(raw_logs, skip_hours, machine, user, prices, dirty)` 之后，主体
+366 → **276 行**，剩下的是编排。
+
+### 顺手抓到的第三份副本
+
+```rust
+let unique_key = format!("agg_{}_{}_{}_{}", key.machine_id, key.tool, key.model, key.hour_bucket);
+```
+
+`gateway_cloud::unique_key` 与 `Bucket::unique_key()` 已经各有一份同样的拼法。**第三份的出现方式
+永远是「我手里正好有这四个字段」**——不是有人决定再写一份，而是没人知道已经有了一份。
+
+改法是 `key.unique_key()`：聚合键本来就来自 `Bucket`，让它自己拼。
+
+### 契约测试必须跟着搬
+
+`project_dimension_guard_tests` 断言「发出去的 payload 带哪些键、不带哪些键」，它 `between(...)`
+扫的是某个函数的源码。**代码搬走而断言留在原地**时，测试会因为找不到锚点而失败——这算是好事
+（它至少红了）。更容易漏掉的是另一种：断言扫的是拼接后的整条链，搬走之后仍然通过，但被搬走的
+那一半已经没人看了。
+
+所以这条测试的写法是「扫整条链的签名列表」，**每拆一刀就往列表里加一个签名**。
+
+**一条通用判断**：一个函数里同时有「编排」和「纯变换」时，先看纯变换那部分需要什么——如果它
+只需要值（不需要 `&self` 的状态、不需要事务），它就该独立成函数，并且可以单测。

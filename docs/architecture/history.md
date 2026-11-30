@@ -191,3 +191,5 @@
 | 状态页「机器判据」一行写着 14 条（实际 17）、判据脚本 18 个（未核） | 改准条数；把「判据脚本个数」也纳入状态页判据 | ADR-ARCH-185 的延伸 |
 | `scripts/.msg.txt`（提交说明草稿）在 `b45d57e` 被误提交并长期留在仓库 | `git rm --cached` + `.gitignore` 规则 | — |
 | `DashboardTab` 里额度来源的显示名是内联三元链，末档是「其他」 | 改成 `Record<QuotaScope, MessageKey>` + `localized()`；新增 scope 会编译失败而不是静默显示「手动预算」 | ADR-ARCH-150 的延伸 |
+| `sync_to_supabase_locked` 里「取网关小时 → 滤不完整 → 判断要不要等」三行写成两遍 | 收进 `sync_history_guard::UploadHours::collect(&sync)`，调用点 3 行 → 1 行 | ADR-ARCH-196 |
+| 同步主流程里长着约 105 行的纯数据变换（分组/累加/算费/拼 payload） | 外迁 `aggregate_sync_payloads`；主体 366 → 276 行；`agg_` 拼法改用 `Bucket::unique_key()` | ADR-ARCH-197 |
