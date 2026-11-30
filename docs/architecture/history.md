@@ -153,3 +153,4 @@
 | 模块级表直接调 `t()` 会把语言冻在加载时（26 处命中、真实 1 处） | 文案门禁新增第二条规则（不往函数体里走）；`PricingSection` 拆成顺序常量 + `localized` 表 | ADR-ARCH-145 |
 | `useDayDrill` 把范围名与页面名各抄一份，且「全部/总计」两处措辞不一致 | 改为复用 `dashboard.range.*`、`usage.sub.*`、`shell.nav.*`；测试断言跟到权威措辞 | ADR-ARCH-146 |
 | 范围名有四套词表，且「总计/全部」两种中文并存 | 收成 `range.*`，删 15 条重复键 × 2 表（键数 3641 → 3626） | ADR-ARCH-147 |
+| 「有效 Token = 输入 + 输出」有六份实现、9 处内联，漂移不会让测试变红 | 收成 `effectiveTokenTotal` + 两个形状适配器；新增 `check-effective-tokens.mjs`（5 条测试）并入 CI | ADR-ARCH-148 |
