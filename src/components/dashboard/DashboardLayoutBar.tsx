@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, LayoutGrid, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { MAX_DASHBOARD_LAYOUTS, MAX_DASHBOARD_LAYOUT_NAME, type DashboardLayout } from '../../utils/dashboardLayout';
+import { useT } from '../../i18n';
 
 interface LayoutSwitcherProps {
   layouts: DashboardLayout[];
@@ -10,6 +11,7 @@ interface LayoutSwitcherProps {
 
 /** 布局切换：一组单选按钮，方向键在布局间移动并立即切换。 */
 export function DashboardLayoutSwitcher({ layouts, activeId, onSwitch }: LayoutSwitcherProps) {
+  const t = useT();
   const refs = useRef(new Map<string, HTMLButtonElement>());
   if (layouts.length < 2) return null;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -22,7 +24,7 @@ export function DashboardLayoutSwitcher({ layouts, activeId, onSwitch }: LayoutS
     refs.current.get(next.id)?.focus();
   };
   return (
-    <div className="segmented dashboard-layout-switcher" role="radiogroup" aria-label="概览布局">
+    <div className="segmented dashboard-layout-switcher" role="radiogroup" aria-label={t('layoutBar.switcherAria')}>
       {layouts.map((layout, index) => (
         <button
           key={layout.id}
@@ -53,6 +55,7 @@ interface LayoutToolbarProps {
 
 /** 编辑模式的工具条：改名、另存为新布局、删除、恢复默认、完成。 */
 export function DashboardLayoutToolbar({ layout, layoutCount, onRename, onAdd, onDelete, onReset, onDone }: LayoutToolbarProps) {
+  const t = useT();
   const nameId = useId();
   const [name, setName] = useState(layout.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -64,10 +67,10 @@ export function DashboardLayoutToolbar({ layout, layoutCount, onRename, onAdd, o
   };
   const full = layoutCount >= MAX_DASHBOARD_LAYOUTS;
   return (
-    <div className="dashboard-layout-toolbar" role="region" aria-label="编辑概览布局">
+    <div className="dashboard-layout-toolbar" role="region" aria-label={t('layoutBar.editorAria')}>
       <div className="dashboard-layout-toolbar-title">
         <LayoutGrid aria-hidden="true" />
-        <label htmlFor={nameId}>布局名称</label>
+        <label htmlFor={nameId}>{t('layoutBar.nameLabel')}</label>
         <input
           id={nameId}
           className="dashboard-layout-name"
@@ -81,25 +84,25 @@ export function DashboardLayoutToolbar({ layout, layoutCount, onRename, onAdd, o
           }}
         />
       </div>
-      <p className="dashboard-layout-toolbar-hint">拖动卡片标题排序，或聚焦标题按空格拿起、方向键移动。改动即时保存在本机。</p>
+      <p className="dashboard-layout-toolbar-hint">{t('layoutBar.hint')}</p>
       <div className="dashboard-layout-toolbar-actions">
         <button type="button" className="ghost-inline" disabled={full}
-          title={full ? `最多保存 ${MAX_DASHBOARD_LAYOUTS} 套布局` : undefined}
-          onClick={() => onAdd(`${layout.name} 副本`)}>
-          <Plus aria-hidden="true" />另存为新布局
+          title={full ? t('layoutBar.maxTitle', { count: MAX_DASHBOARD_LAYOUTS }) : undefined}
+          onClick={() => onAdd(t('layoutBar.copyName', { name: layout.name }))}>
+          <Plus aria-hidden="true" />{t('layoutBar.saveAs')}
         </button>
         {confirmDelete
-          ? <span className="dashboard-layout-confirm" role="group" aria-label={`确认删除布局：${layout.name}`}>
-            <button type="button" className="danger-inline" onClick={() => { setConfirmDelete(false); onDelete(); doneRef.current?.focus(); }}>确认删除</button>
-            <button type="button" className="ghost-inline" onClick={() => setConfirmDelete(false)}>取消</button>
+          ? <span className="dashboard-layout-confirm" role="group" aria-label={t('layoutBar.confirmDeleteAria', { name: layout.name })}>
+            <button type="button" className="danger-inline" onClick={() => { setConfirmDelete(false); onDelete(); doneRef.current?.focus(); }}>{t('layoutBar.deleteConfirm')}</button>
+            <button type="button" className="ghost-inline" onClick={() => setConfirmDelete(false)}>{t('ui.cancel')}</button>
           </span>
           : <button type="button" className="ghost-inline" disabled={layoutCount <= 1}
-            title={layoutCount <= 1 ? '至少保留一套布局' : undefined}
+            title={layoutCount <= 1 ? t('layoutBar.minTitle') : undefined}
             onClick={() => setConfirmDelete(true)}>
-            <Trash2 aria-hidden="true" />删除布局
+            <Trash2 aria-hidden="true" />{t('layoutBar.delete')}
           </button>}
-        <button type="button" className="ghost-inline" onClick={onReset}><RotateCcw aria-hidden="true" />恢复默认</button>
-        <button ref={doneRef} type="button" className="secondary-inline" onClick={onDone}><Check aria-hidden="true" />完成</button>
+        <button type="button" className="ghost-inline" onClick={onReset}><RotateCcw aria-hidden="true" />{t('layoutBar.reset')}</button>
+        <button ref={doneRef} type="button" className="secondary-inline" onClick={onDone}><Check aria-hidden="true" />{t('layoutBar.done')}</button>
       </div>
     </div>
   );
