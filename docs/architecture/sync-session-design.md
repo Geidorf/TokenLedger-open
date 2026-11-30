@@ -125,8 +125,10 @@ pub struct SyncSession {
 
 1. `SyncSession` 的生命周期跨 `await`，`tokio::sync::MutexGuard` 是 `Send` 的，但**不能**
    被 `tokio::spawn` 到别的任务——现有实现也要求这样，迁移不引入新约束。
-2. `HistoryGuard` 在阶段 3 载入、阶段 6 写回，中间被 `retain_complete_hours` 修改。
-   放进 `SyncSession` 后需要 `&mut` 访问，构造函数要允许后续可变借用——**这一点必须在
-   第 1 步就验证**，否则第 2 步会卡住。
+2. ~~`HistoryGuard` 需要可变借用~~ **已核实：不需要。** 读代码后确认
+   `retain_complete_hours(&self, hours: &mut ...)` 收的是 `&self`——它改的是**参数**
+   （网关小时表），不是自己；`deferred_hours` / `allows` / `pending` / `warning` 也都是
+   `&self`。`HistoryGuard` 载入后即不可变，所以放进 `SyncSession` 用 `&` 访问即可，
+   第 1 步不会被借用检查挡住。
 3. `commands/mod.rs` 的现有测试有 8 个内联模块已外迁到 `commands/tests/`，迁移时留意
    `#[path]` 引用是否受影响。
