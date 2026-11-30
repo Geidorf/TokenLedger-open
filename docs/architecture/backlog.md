@@ -71,6 +71,24 @@
 **为什么还没做**：这一项是 45 个文件的机械改动，风险低但收益也低，排在 (N) 之后。验证同样只需
 `npm run android:check:offline`（编译 + 87 个 JVM 测试类，无需 gradle）。
 
+### (P) 样式表里可能有一批没人用的规则（未做：需要「动态拼接 + Rust 侧 HTML」两个语料）
+
+**测量（2026-12-01）**：`src/styles/*.css` + `src/index.css` 共 1,377 个类名；把 `src/**` 与
+`src-tauri/src/**` 当语料，仍有 **约 150** 个类名从未出现。抽样看下来分三类：
+
+| 类型 | 例子 | 能不能删 |
+|---|---|---|
+| 真的没人用 | `form-stack`、`guide-list`、`glass-panel`、`detail-search-pending` | 大概能 |
+| 动态拼接 | `confirm-dialog-danger`（`confirm-dialog-${tone}`）、`is-blocked`（`is-${…}`）、`kind-input` | **不能**，机器只看到片段 |
+| Tailwind 生成 | `delay-100`、`animate-blob-1` | 不是我们写的 CSS |
+
+**为什么没做**：一次可靠的清理需要三件事同时具备——① 把动态拼接的前缀建出来（`is-`、`kind-`、
+`confirm-dialog-`、`quota-provider-state-` …）；② 语料包含 Rust 侧生成的 HTML；③ **浏览器走查**
+（`vite build` + 实际页面），因为 CSS 删错不会让任何测试变红，只会让某一块变丑。
+
+**为什么值得记**：这 150 个里若有 80 个是真死规则，那是 27 个样式文件里可观的体积与「改这个类会不会
+影响别处」的心智负担。但**它不能靠 grep 拍板**，所以先记下来，等有窗口的人按上面三步做。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
