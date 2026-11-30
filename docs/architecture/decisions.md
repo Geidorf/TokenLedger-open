@@ -3702,3 +3702,31 @@ assert.match(hook, /title: '删除这个来源的云端额度快照？'/);
 `SELECT id, tool, model, …` 那份列清单在两处查询里逐字重复，而 `map_stat_row` 按**列顺序**取
 索引——加一个列只改一处，另一处会静默少读一个字段，且不会编译失败。收成 `STAT_ROW_SELECT`
 常量。这与 ADR-164 同属「规则写了多遍但不在类型系统里」。
+
+---
+
+## ADR-ARCH-166 共享骨架 + 参数化差异，而不是合并两份清单
+
+`routing_publish` 与 `usage_dimensions_publish` 各自写了一遍「云端 RPC 失败怎么解释」：
+`RpcError` 枚举、`read_bounded`、以及同一套 `classify_failure` 骨架。
+
+收进 `cloud_rpc.rs` 后，差异用**谓词参数**表达：
+
+```rust
+pub(crate) fn classify_failure(status: u16, body: &[u8], known: impl Fn(&str) -> bool) -> RpcError
+```
+
+路由传前缀判断，用量维度传五个精确码。**把两份清单合并成一份是错的**：那会让一个 RPC 把另一个
+RPC 的错误码当成自己的原文透给用户——这正好违反骨架里那条「不能把任意服务端文本原样透出去」。
+
+### 一条通用形状
+
+**当两处代码只有「一张清单」不同时，共享骨架、参数化清单**，不要合并清单，也不要复制骨架。
+清单是各模块的知识，骨架是共有的规则。
+
+### 顺手记下两处必须保留的差异
+
+1. 路由的 `RpcError` 要序列化进前端载荷（`Serialize` + camelCase），共享枚举因此带上该派生；
+   另一侧不用它，派生的实现不会被用到也不报警。
+2. `read_bounded` 的失败文案两支原本不同（一支带 `error.without_url()` 细节）。共享后统一成
+   带细节那支——**这是本批唯一的行为变化**，写进提交说明以便评审否决。
