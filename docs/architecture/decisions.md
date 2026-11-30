@@ -202,6 +202,7 @@
 - [ADR-ARCH-205](#adr-arch-205) 安卓的加密信封：合并两份，白名单第三份
 - [ADR-ARCH-206](#adr-arch-206) 契约没人引用，等于不存在
 - [ADR-ARCH-207](#adr-arch-207) 状态页的行数判据只核了「最大的那个」，其余七处没人管
+- [ADR-ARCH-208](#adr-arch-208) 判据的测试只跑真实仓库，等于只证明了「今天仓库干净」
 
 ---
 
@@ -4350,3 +4351,33 @@ hook 起初从 `../components/anchoredPopover` 取 `trapTabKey`，`check-archite
 
 **一条通用判断**：判据上线时只覆盖「最显眼的那几处」是常态。过一段时间要回来问一次：
 **同一类说法在这份文档里还有几处没被覆盖？** 泛化一条规则，比加 N 条特例便宜得多。
+
+---
+
+## ADR-ARCH-208 判据的测试只跑真实仓库，等于只证明了「今天仓库干净」
+
+审计 41 个导出函数时发现一件值得钉住的事：34 条判据**都有**构造违规的夹具用例，7 个辅助函数
+（`buildGraph`、`collectSourceFiles`、`isSourceFile`、`layerOf`、`toRepoPath`、`formatReport`、
+`documentedLocalOnlyGates`）没有——那是正常的，它们不是判据。
+
+问题在于**这条好状态没有任何东西守着**。新加一条判据时，最省事的测试写法是：
+
+```js
+test('真实仓库没有 X', () => assert.deepEqual(findX(process.cwd()), []));
+```
+
+它绿得很快，但它证明的是「今天仓库干净」，不是「判据会报警」。判据失效（正则写错、字段改名、
+异常被吞）时，这种测试**照样绿**。
+
+于是加第 24 条判据（元判据）：`check-architecture.mjs` 里每个导出的 `find*` 都必须有一个测试块
+同时满足「调用了它」与「用了 `fixture(` / `writeDecisions(` 构造出来的违规样本」。
+
+### 它上线时先抓到了自己
+
+元判据自己没有夹具用例 → 立刻报「`findJudgeWithoutViolationFixture` 只跑真实仓库」。补上测试后通过。
+
+### 顺带修掉元判据自己的一个 bug
+
+第一版用 `tests.split('
+test(')` 切块，**文件第一行就是 `test(` 时切不开**，第一块会把整份文件
+吞进去，于是所有判据都被判成「有夹具」。是夹具用例抓到的——这正是这条判据存在的意义。

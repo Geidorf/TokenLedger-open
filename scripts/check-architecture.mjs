@@ -784,6 +784,40 @@ function collectTextFiles(root, relative, out) {
   }
 }
 
+/**
+ * 每条判据的测试必须**构造违规**，不能只断言「真实仓库没有违规」。
+ *
+ * ADR-ARCH-142 说过「一直存在但从没被执行的判据等于不存在」；这里防的是它的一半：
+ * 一个判据的测试如果只跑真实仓库，它证明的是「今天仓库干净」，而不是「判据会报警」。
+ * 判据失效（比如正则写错、字段改名）时那种测试照样绿。
+ *
+ * 规则：`check-architecture.mjs` 里每个导出的 `find*` 都必须有一个测试块同时满足
+ * 「调用了它」与「用了 `fixture(` 或 `writeDecisions(` 构造出来的违规样本」。
+ */
+export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let source;
+  let tests;
+  try {
+    source = readFile(path.join(root, 'scripts', 'check-architecture.mjs'));
+    tests = readFile(path.join(root, 'scripts', 'check-architecture.test.mjs'));
+  } catch {
+    return [];
+  }
+  const judges = [...new Set([...source.matchAll(/export function (find\w+)/gu)].map((match) => match[1]))];
+  // 前面补一个换行：否则「文件第一行就是 test(」时，第一块会把整份文件都吞进去。
+  const blocks = (String.fromCharCode(10) + tests).split(String.fromCharCode(10) + 'test(').slice(1);
+  const offenders = judges.filter((name) => !blocks.some((block) => (
+    block.includes(`${name}(`)
+    && (block.includes('fixture(') || block.includes('writeDecisions('))
+  )));
+  if (offenders.length === 0) return [];
+  return [{
+    kind: 'judge-test-without-violation',
+    signature: 'architecture:judge-fixtures',
+    detail: `这些判据的测试只跑真实仓库、没有构造违规样本：${offenders.join('\u3001')}`,
+  }];
+}
+
 export function findUnreferencedContracts(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let names;
   try {
@@ -1217,6 +1251,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const mapModuleDrift = findMapModuleDrift(root);
   const androidCipherDrift = findAndroidCipherDrift(root);
   const contractDrift = findUnreferencedContracts(root);
+  const judgeFixtureDrift = findJudgeWithoutViolationFixture(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1259,6 +1294,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...mapModuleDrift,
     ...androidCipherDrift,
     ...contractDrift,
+    ...judgeFixtureDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

@@ -37,6 +37,7 @@ import {
   findMapModuleDrift,
   findAndroidCipherDrift,
   findUnreferencedContracts,
+  findJudgeWithoutViolationFixture,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -742,6 +743,35 @@ test('没有被任何代码或文档引用的契约要报出来', () => {
 
 test('真实仓库的每份契约都被引用', () => {
   assert.deepEqual(findUnreferencedContracts(process.cwd()), []);
+});
+
+test('判据的测试只跑真实仓库、不构造违规样本要报出来', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'scripts', 'check-architecture.mjs'), [
+    'export function findAlpha(root) { return []; }',
+    'export function findBeta(root) { return []; }',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(root, 'scripts', 'check-architecture.test.mjs'), [
+    "test('甲的违规样本', () => {",
+    '  const root = fixture({});',
+    '  findAlpha(root);',
+    '});',
+    '',
+    "test('乙只跑真实仓库', () => {",
+    '  findBeta(process.cwd());',
+    '});',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findJudgeWithoutViolationFixture(root).map((entry) => entry.detail);
+  assert.equal(drift.length, 1);
+  assert.match(drift[0], /findBeta/u);
+  assert.doesNotMatch(drift[0], /findAlpha/u);
+});
+
+test('真实仓库的每条判据都有构造违规的测试', () => {
+  assert.deepEqual(findJudgeWithoutViolationFixture(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {
