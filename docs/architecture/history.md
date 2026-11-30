@@ -164,3 +164,4 @@
 | 会话闸门「新租约」的 `Blocked` 字面量写了三份 | 收成 `blocked_gate_state(epoch, nonce, now)`；读侧校验刻意不合并 | ADR-ARCH-164 |
 | 两个分布函数逐字相同；明细列清单在两处 SQL 里重复 | 合成 `local_distribution`；列清单收成 `STAT_ROW_SELECT`；oracle 的重复改名保留并注明理由 | ADR-ARCH-165 |
 | 两条云端发布路径各有一份 `RpcError` / `read_bounded` / `classify_failure` 骨架 | 收进 `cloud_rpc.rs`，差异用「认得的错误码」谓词参数化 | ADR-ARCH-166 |
+| 会话读回的「阻塞检查 + 世代内读 + fail-closed」在两条分支各写一遍 | 收成 `load_session_for_generation`；世代算术留在调用点；第三处形状不同不动 | ADR-ARCH-167 |
