@@ -4,7 +4,7 @@
 > 并发语义上**。切分之前先把「谁保护什么、按什么顺序拿」写成表，切的时候拿它当验收依据：
 > 表里任何一行在切分后说不通，就说明切错了。
 >
-> 更新：2026-11-29。行号会漂，以符号名为准。
+> 更新：2026-11-30（补提醒评估锁、租约配对、`SyncSession` 落地状态）。行号会漂，以符号名为准。
 
 ## 0. 一句话总则
 
@@ -20,6 +20,13 @@
 | `CloudSessionCoordinator::refresh_state` | `std::sync::Mutex` | 刷新单飞与「谁持有刷新权」 | 单次刷新 | 登录/退出协调器 |
 | `PRICE_OVERRIDES_LOCK` | `std::sync::Mutex` | 价格覆盖文件的读改写（含原子替换） | 单次价格读写 | 价格域 |
 | `WALLPAPER_UPDATE_LOCK` | `OnceLock<Mutex<()>>` | 壁纸更新与历史保留清理 | 单次壁纸更新 | 壁纸域 |
+| `quota::alerts::EVALUATION_LOCK` | `std::sync::Mutex` | 额度提醒的一轮评估（读状态→算→写回） | 单轮评估 | 提醒域 |
+| `budget::EVALUATION_LOCK` | `std::sync::Mutex` | 预算提醒的一轮评估 | 单轮评估 | 提醒域 |
+| `usage_anomaly::EVALUATION_LOCK` | `std::sync::Mutex` | 用量异常提醒的一轮评估 | 单轮评估 | 提醒域 |
+
+**三把提醒锁是分开的，不能合成一把**：额度、预算、异常互不依赖，合并只会让它们互相排队。
+它们的执行骨架已收进 `alert_state::run_round(lock, …)`（`lock` 仍由各模块传入）——**合并的是实现，
+不是并发度**。
 
 ### 为什么 `CLOUD_SYNC_SINGLEFLIGHT` 必须是 `tokio` 的
 
@@ -49,6 +56,23 @@ purge 与其后的聚合上传构成**一次逻辑上的云端变更**。用 `st
 | `sign_out_attempt` / `next_sign_out_attempt` | 退出尝试编号，用来让晚到的刷新失效 | 退出入口必须**先递增编号再开始 drain** |
 | `active_uses` | 正在使用会话的租约数 | 退出必须等它归零；归零后不得再新建租约 |
 
+### 3.1 会话租约的配对（每次网络等待前后各查一次）
+
+`CloudSessionUseLease` 的意义是「这次操作开始时那个账号，现在还是当前账号吗」。所以**每跨过一次
+网络等待都要再查一次**：
+
+```
+ensure_current(app)?;      // 发送前
+let res = …send().await…;
+ensure_current(app)?;      // 拿到响应后
+```
+
+这条配对只有一处实现：`commands/cloud_http.rs::send_with_lease(app, lease, request)`。设备 ID
+迁移的四个请求与同步管线里的聚合删除都走它；原始行上传那个循环例外——它失败时会按后端 schema
+逐列降级重试，所以必须自己读状态码与响应体。
+
+**漏掉配对不会有任何测试变红**：测试里的 lease 永远有效，只有真机上「请求在飞时切了账号」才暴露。
+
 ## 4. 获取顺序（避免死锁）
 
 实际出现的嵌套只有一条，切分后必须保持：
@@ -73,6 +97,8 @@ CLOUD_SESSION_COORDINATOR.commit  →  with_cloud_session_gate_lock（跨进程�
 4. 跨进程门禁锁的持有区间里没有新增网络调用。
 5. 单飞语义（`CLOUD_SYNC_SINGLEFLIGHT` 覆盖整个同步生命周期）在切分后仍然成立——
    即**不能出现两条都能进入同步流程的路径**。
+6. 该块里每个云端请求都走 `cloud_http::send_with_lease`（或明确说明为什么不能，例如要读响应体
+   做 schema 降级），**租约前后的两次检查一次都不少**。
 
 第 5 条是最容易在切分中破掉的：把「同步前准备」搬到另一个模块后，如果准备阶段也去拿单飞，
 就变成了两段式加锁，中间会漏进第二个同步。正确做法是**准备阶段留在单飞内部**。
@@ -83,7 +109,10 @@ CLOUD_SESSION_COORDINATOR.commit  →  with_cloud_session_gate_lock（跨进程�
   拆开会产生双向依赖。它的接口已经很小（`acquire` / `commit` / `sign_out`），
   **Deletion Test 的结论是留着**：删掉这一层，复杂性会扩散到每个调用方。
 - `sync_to_supabase` 主体：与 `gateway_cloud`、`usage_dimensions_publish`、`peer_shared_cloud`
-  共享「一次同步」的边界，切开需要先定义一个新的「同步会话」契约。
+  共享「一次同步」的边界。**契约已定义并落地前两步**：`SyncSession` 收掉了上下文与单飞守卫，
+  两个阶段入口（`device_cloud_move::move_legacy_cloud_rows`、`peer_shared_cloud::sync`）已改成收
+  `&SyncSession`，见 [`sync-session-design.md`](sync-session-design.md)。剩下的第 3 步是把主体拆成
+  六个阶段函数——**那一步才真正改变控制流，需要单独一个回合**。
 
 ## 7. 这份表怎么用
 
