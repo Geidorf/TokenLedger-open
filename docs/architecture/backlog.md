@@ -44,6 +44,30 @@
 `cargo check` 都不会类型检查这段代码——改完无法验证。留给有 macOS 环境的工位，或等
 `cargo check --target aarch64-apple-darwin` 可用时再做。
 
+### (D) 有一个 `#[tauri::command]` 挂在非 IPC 函数上，且现有判据看不见
+
+**证据**：`src-tauri/src/commands/mod.rs` 里 `get_usage_details_for_scope` 带着
+`#[tauri::command]`，但它**不在** `generate_handler!` 里。它的注释自己也写明：这个函数是从命令函数
+里抽出来的，为的是让单测能直接调用（它收 `Arc<AppContext>` 而不是 `tauri::State`）。
+
+`#[tauri::command]` 会展开出 `__cmd__xxx` 胶水与 ACL 相关宏，这里全都用不上——**属性在说谎**：
+读代码的人会以为它是 IPC 入口。
+
+**为什么判据没发现**：`tests/tauri-command-acl.test.mjs` 比对的是
+`generate_handler` ↔ `APP_COMMANDS` ↔ capabilities 三者，**没有解析 `#[tauri::command]` 声明本身**。
+
+**处置计划**（两件，按顺序）：
+
+1. 删掉那行 `#[tauri::command]`（不改变任何运行时行为）。
+2. 在 `tests/tauri-command-acl.test.mjs` 里加一条：扫 `src-tauri/src/**/*.rs` 的所有
+   `#[tauri::command]`，**声明集合与 `generate_handler!` 的注册集合必须互相覆盖**。
+   解析要点：`generate_handler!` 的条目是 `module::name`，只取末段；裸模块名（`commands`,
+   `budget` 等，来自 `use` 行）要按「不含 `::` 且不是已知命令」排除。
+
+**本批没做**的原因：本机 130 号机的画布门禁锁正在占用，`cargo check` 属重型编译，按
+[`COLLABORATION.md`](../COLLABORATION.md) §2.1 的约定避开。第 1 步虽不改运行时行为，但也要
+`cargo check` 才能提交。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
