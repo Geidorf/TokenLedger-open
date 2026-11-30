@@ -5,8 +5,8 @@ import type { GatewayStatus } from './types';
 import { SettingsCard, SettingsGroup, SettingsRow, SettingsToggleRow } from '../../components/settings/SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 
-export const MIN_GATEWAY_PORT = 1024;
-export const MAX_GATEWAY_PORT = 65535;
+const MIN_GATEWAY_PORT = 1024;
+const MAX_GATEWAY_PORT = 65535;
 
 /** 端口输入的唯一判据：1024–65535 的整数。返回 null 表示非法。 */
 export function parseGatewayPort(raw: string): number | null {

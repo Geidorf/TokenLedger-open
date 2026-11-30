@@ -32,9 +32,9 @@ import { isRecord } from '../typeGuards';
 /** 汇率默认值；「删除全部订阅设置」后回到它。 */
 export const COST_PROFILE_DEFAULT_CNY_PER_USD = 7.2;
 /** 最多登记的订阅数。 */
-export const COST_PROFILE_MAX_PLANS = 12;
-export const COST_PROVIDERS: readonly CostProvider[] = ['anthropic', 'openai', 'google', 'moonshot', 'zhipu', 'minimax', 'deepseek', 'other'];
-export const COST_CURRENCIES: readonly CostCurrency[] = ['USD', 'CNY'];
+const COST_PROFILE_MAX_PLANS = 12;
+const COST_PROVIDERS: readonly CostProvider[] = ['anthropic', 'openai', 'google', 'moonshot', 'zhipu', 'minimax', 'deepseek', 'other'];
+const COST_CURRENCIES: readonly CostCurrency[] = ['USD', 'CNY'];
 const COST_BILLING_CYCLES: readonly CostBillingCycle[] = ['monthly', 'yearly'];
 
 const ERROR_CODES = new Set<string>([

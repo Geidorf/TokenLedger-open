@@ -246,7 +246,7 @@ export function formatReset(value: string | undefined, now: number) {
   return t('quota.reset.at', { time: absolute });
 }
 
-export function intlLocale(): string {
+function intlLocale(): string {
   return localeForLang(getLang());
 }
 
@@ -262,7 +262,7 @@ export function observedTimeOf(value: string): string {
 }
 
 /** 公司额度与按时长命名的窗口在卡片里只写短名：「每周额度」→「每周」，Weekly quota → Weekly。 */
-export function shortQuotaLabel(label: string): string {
+function shortQuotaLabel(label: string): string {
   if (label === t('quota.company.daily')) return t('quota.company.dailyShort');
   if (label === t('quota.company.monthly')) return t('quota.company.monthlyShort');
   return label
@@ -347,7 +347,7 @@ export function quotaWindowParts(window: QuotaWindowSnapshot) {
   return { groupLabel, label: shortQuotaLabel(label) };
 }
 
-export function quotaWindowOrder(window: QuotaWindowSnapshot): number {
+function quotaWindowOrder(window: QuotaWindowSnapshot): number {
   if (window.windowId === 'user-daily') return 1440;
   if (window.windowId === 'user-monthly') return 43200;
   if (window.windowMinutes !== undefined) return window.windowMinutes;

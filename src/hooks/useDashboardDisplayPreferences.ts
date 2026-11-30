@@ -3,7 +3,7 @@ import { createLocalStore } from '../utils/localStore';
 
 // 旧版「调整显示」的五个大模块。概览已改为卡片布局（dashboardLayout.ts），这里只保留读取，用来迁移旧设置；
 // 额度来源的顺序与隐藏仍存在这里。
-export const DASHBOARD_MODULE_IDS = ['kpi', 'trend', 'quota', 'distribution', 'insights'] as const;
+const DASHBOARD_MODULE_IDS = ['kpi', 'trend', 'quota', 'distribution', 'insights'] as const;
 export type DashboardModuleId = typeof DASHBOARD_MODULE_IDS[number];
 
 export interface DashboardDisplayPreferences {

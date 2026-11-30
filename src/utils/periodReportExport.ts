@@ -225,7 +225,7 @@ function triggerDownload(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-export function periodReportFileName(report: PeriodReport, extension: 'html' | 'png'): string {
+function periodReportFileName(report: PeriodReport, extension: 'html' | 'png'): string {
   return `tokenledger-${reportFileSlug(report.period)}.${extension}`;
 }
 
@@ -265,8 +265,8 @@ export function printPeriodReport(report: PeriodReport, options: PeriodReportExp
 // 分享图片
 // -------------------------------------------------------------
 
-export const REPORT_IMAGE_WIDTH = 1080;
-export const REPORT_IMAGE_HEIGHT = 1350;
+const REPORT_IMAGE_WIDTH = 1080;
+const REPORT_IMAGE_HEIGHT = 1350;
 
 const IMAGE_PALETTE = {
   page: '#f4f4f6',

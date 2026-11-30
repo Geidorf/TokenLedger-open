@@ -33,7 +33,7 @@ export interface CustomRangePreset {
 }
 
 /** 常用复盘区间，全部相对“今天”按本地日历解析；周一为一周首日，与 Rust `week` 口径一致。 */
-export const CUSTOM_RANGE_PRESETS: ReadonlyArray<CustomRangePreset> = [
+const CUSTOM_RANGE_PRESETS: ReadonlyArray<CustomRangePreset> = [
   {
     id: 'yesterday',
     get label() { return t('range.preset.yesterday'); },

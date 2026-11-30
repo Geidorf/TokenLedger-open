@@ -121,7 +121,7 @@ const INTERVALS: { hours: number; label: MessageKey }[] = [
   { hours: 72, label: 'backup.auto.every3Days' },
   { hours: 168, label: 'backup.auto.weekly' },
 ];
-export const MIN_PASSPHRASE = 8;
+const MIN_PASSPHRASE = 8;
 
 
 function prettyBytes(bytes: number) {

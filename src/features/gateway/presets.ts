@@ -68,7 +68,7 @@ export const PROVIDER_PRESET_GROUPS: ProviderPresetGroup[] = [
   },
 ];
 
-export const ALL_PRESETS = PROVIDER_PRESET_GROUPS.flatMap((group) => group.presets);
+const ALL_PRESETS = PROVIDER_PRESET_GROUPS.flatMap((group) => group.presets);
 
 function hostOf(url: string): string {
   try {

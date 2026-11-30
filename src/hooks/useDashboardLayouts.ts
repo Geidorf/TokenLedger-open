@@ -20,7 +20,7 @@ import {
 import { createLocalStore } from '../utils/localStore';
 import { DASHBOARD_DISPLAY_PREFERENCES_KEY, normalizeDashboardDisplayPreferences } from './useDashboardDisplayPreferences';
 
-export const DASHBOARD_LAYOUTS_KEY = 'tokenledger:dashboard-layouts:v2';
+const DASHBOARD_LAYOUTS_KEY = 'tokenledger:dashboard-layouts:v2';
 
 function readLegacyModules() {
   try {

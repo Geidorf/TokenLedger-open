@@ -2,7 +2,7 @@ import type { QuotaProviderEnvelope } from '../types';
 import { parseRfc3339 } from './rfc3339';
 
 export const QUOTA_RESET_REFRESH_GRACE_MS = 5_000;
-export const MAX_QUOTA_RESET_TIMER_MS = 2_147_483_647;
+const MAX_QUOTA_RESET_TIMER_MS = 2_147_483_647;
 
 export interface QuotaResetSchedule {
   key: string;

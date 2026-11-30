@@ -161,7 +161,7 @@ export interface PeriodReportSettings {
   monthly: boolean;
 }
 
-export function parsePeriodReportSettings(value: unknown): PeriodReportSettings {
+function parsePeriodReportSettings(value: unknown): PeriodReportSettings {
   const record = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   return { weekly: record.weekly === true, monthly: record.monthly === true };
 }

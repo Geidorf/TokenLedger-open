@@ -41,7 +41,7 @@ export interface QuadrantExclusions {
  * 把本期全部模型分成进图的与未纳入的，并按原因计数。调用方必须传入全部模型：
  * 截成 Token 前 8 会让低用量、高费用的模型无声消失（审计 P0-2）。
  */
-export function partitionQuadrantModels(models: ModelStat[]): { plottable: ModelStat[]; excluded: QuadrantExclusions } {
+function partitionQuadrantModels(models: ModelStat[]): { plottable: ModelStat[]; excluded: QuadrantExclusions } {
   const excluded: QuadrantExclusions = { noBreakdown: 0, unknownCost: 0, inactive: 0 };
   const plottable: ModelStat[] = [];
   models.forEach((model) => {
@@ -78,14 +78,14 @@ function exclusionReasons(excluded: QuadrantExclusions): string[] {
 }
 
 /** 脚注：写明本期模型总数、进图数，以及每类未纳入的原因与数量。 */
-export function quadrantCoverageNote(total: number, plotted: number, excluded: QuadrantExclusions): string {
+function quadrantCoverageNote(total: number, plotted: number, excluded: QuadrantExclusions): string {
   const reasons = exclusionReasons(excluded);
   if (reasons.length === 0) return t('quadrant.coverage.all', { total });
   return t('quadrant.coverage.partial', { total, plotted, reasons: reasons.join(t('quadrant.reasonJoin')) });
 }
 
 /** 空态的前提说明：比较至少要两个点。 */
-export function quadrantEmptyRequirement(): string {
+function quadrantEmptyRequirement(): string {
   return t('quadrant.emptyRequirement');
 }
 

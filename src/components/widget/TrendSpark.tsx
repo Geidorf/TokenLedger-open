@@ -11,7 +11,7 @@ import type { CardTrend } from './cardModel';
  * 不画视觉稿里的昨日全天：全天需要另一次查询，不在本任务范围。
  */
 
-export const TREND_HEIGHT = 74;
+const TREND_HEIGHT = 74;
 /** 刻度占的高度；曲线区 = 74 − 16。 */
 const AXIS_HEIGHT = 16;
 /** 挂件内容区宽度（364 − 2 × 18）；量不到宽度（测试、首帧）时用它。 */

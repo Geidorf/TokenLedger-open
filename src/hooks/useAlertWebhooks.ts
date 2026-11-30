@@ -59,7 +59,7 @@ export interface EndpointInput {
   clearSecret?: boolean;
 }
 
-export const EMPTY_WEBHOOK_VIEW: AlertWebhookView = {
+const EMPTY_WEBHOOK_VIEW: AlertWebhookView = {
   enabled: false,
   endpoints: [],
   sources: { budget: false, quota: false, anomaly: false, periodReport: null },

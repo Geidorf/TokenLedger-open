@@ -147,6 +147,9 @@ const checks = [
   ['workflow run syntax', npm, ['run', 'check:workflows']],
   // 界面文案不得继续硬编码：棘轮只拦「超过基线」，迁移后把基线调低（ADR-ARCH-116）。
   ['hardcoded copy ratchet', npm, ['run', 'check:copy']],
+  // 模块的公开面必须等于它真正对外提供的东西（ADR-ARCH-135）。
+  ['unused exports', npm, ['run', 'check:exports']],
+  ['unused exports tests', npm, ['run', 'test:exports']],
   ['hardcoded copy ratchet tests', npm, ['run', 'test:copy']],
   ['workflow run syntax tests', npm, ['run', 'test:workflows']],
   ['architecture layering tests', npm, ['run', 'test:architecture']],

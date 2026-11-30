@@ -22,7 +22,7 @@ export const DASHBOARD_CARD_IDS = [
 export type DashboardCardId = typeof DASHBOARD_CARD_IDS[number];
 
 /** 宽度按 6 栏网格计：全宽 6、半宽 3、三分之一 2。窄窗口下一律全宽。 */
-export const DASHBOARD_CARD_WIDTHS = ['full', 'half', 'third'] as const;
+const DASHBOARD_CARD_WIDTHS = ['full', 'half', 'third'] as const;
 export type DashboardCardWidth = typeof DASHBOARD_CARD_WIDTHS[number];
 
 export const DASHBOARD_CARD_WIDTH_LABELS: Record<DashboardCardWidth, string> = {
@@ -59,7 +59,7 @@ export interface DashboardLayoutCard {
   width: DashboardCardWidth;
 }
 
-export const DASHBOARD_LAYOUT_PRESETS = ['daily', 'saver'] as const;
+const DASHBOARD_LAYOUT_PRESETS = ['daily', 'saver'] as const;
 export type DashboardLayoutPreset = typeof DASHBOARD_LAYOUT_PRESETS[number];
 
 export interface DashboardLayout {
@@ -89,11 +89,11 @@ function card(id: DashboardCardId, visible = true, width: DashboardCardWidth = D
 }
 
 /** 标准默认：与改版前的概览同序，全部全宽；预算卡片默认收起，在「省钱」里打开。 */
-export function defaultDashboardCards(): DashboardLayoutCard[] {
+function defaultDashboardCards(): DashboardLayoutCard[] {
   return DASHBOARD_CARD_IDS.map(id => card(id, id !== 'budget'));
 }
 
-export function presetDashboardCards(preset: DashboardLayoutPreset | null): DashboardLayoutCard[] {
+function presetDashboardCards(preset: DashboardLayoutPreset | null): DashboardLayoutCard[] {
   if (preset !== 'saver') return defaultDashboardCards();
   // 省钱：先看花了多少、离预算和额度还有多远，再看钱花在哪些模型和缓存上。
   const shown: DashboardLayoutCard[] = [
@@ -127,7 +127,7 @@ function normalizeName(value: unknown, fallback: string): string {
 }
 
 /** 去重、丢掉不认识的卡片、补上新增的卡片（按默认位置插入末尾、默认显示），并保证至少一张可见。 */
-export function normalizeDashboardCards(value: unknown, fallback: DashboardLayoutCard[] = defaultDashboardCards()): DashboardLayoutCard[] {
+function normalizeDashboardCards(value: unknown, fallback: DashboardLayoutCard[] = defaultDashboardCards()): DashboardLayoutCard[] {
   if (!Array.isArray(value)) return fallback.map(item => ({ ...item }));
   const seen = new Set<DashboardCardId>();
   const cards: DashboardLayoutCard[] = [];

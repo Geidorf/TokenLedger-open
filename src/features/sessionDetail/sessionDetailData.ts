@@ -14,12 +14,12 @@ import type { SessionDetailRef } from './sessionDetailRoute';
  */
 
 /** 明细每页上限（后端会把更大的值压到 100）。 */
-export const SESSION_DETAIL_PAGE_SIZE = 100;
+const SESSION_DETAIL_PAGE_SIZE = 100;
 /** 一个会话最多读取的明细页数；超出时只展示最新的这部分并注明。 */
 export const SESSION_DETAIL_MAX_PAGES = 30;
 /** 同类会话对比窗口：截至会话最后一天的最近 30 个本地日历日。 */
-export const PEER_WINDOW_DAYS = 30;
-export const TOP_EXPENSIVE_LIMIT = 5;
+const PEER_WINDOW_DAYS = 30;
+const TOP_EXPENSIVE_LIMIT = 5;
 
 export interface SessionRequestsResult {
   /** 按时间正序（最早在前）。 */
@@ -38,7 +38,7 @@ function timeOf(item: LogHistoryItem): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-export function chronological(items: LogHistoryItem[]): LogHistoryItem[] {
+function chronological(items: LogHistoryItem[]): LogHistoryItem[] {
   return [...items].sort((left, right) => timeOf(left) - timeOf(right) || left.id - right.id);
 }
 

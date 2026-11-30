@@ -51,7 +51,7 @@ export interface Rhythm {
 }
 
 /** 按星期取日均至少需要每个星期几都有这么多个完整日（审计 Q4）。 */
-export const RHYTHM_MIN_DAYS_PER_WEEKDAY = 2;
+const RHYTHM_MIN_DAYS_PER_WEEKDAY = 2;
 
 /** 本机“全部”范围的趋势与节奏只覆盖最近这么多个日桶（今天往前 30 天，DESIGN §4.8 观察窗）。 */
 export const LOCAL_ALL_OBSERVATION_DAYS = 31;

@@ -5,7 +5,7 @@ import { errorText, gatewayStatus, recentRequests, recentRouteDecisions } from '
 import type { RoutingFeed } from './types';
 import { buildRoutingScene, type ExternalLiveSnapshot, type RoutingScene, type SceneInput } from './routingScene';
 
-export const ROUTING_POLL_MS = 1_500;
+const ROUTING_POLL_MS = 1_500;
 /** The ledger is read whole on the Rust side (up to 16 MB before rotation), so it is read less often than decisions. */
 const LEDGER_POLL_MS = 6_000;
 const DECISION_LIMIT = 30;

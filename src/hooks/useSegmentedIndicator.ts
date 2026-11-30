@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 
 /** Options that count as "selected" across the app's segmented controls and navigation. */
-export const SEGMENT_ACTIVE_SELECTOR = [
+const SEGMENT_ACTIVE_SELECTOR = [
   '[aria-pressed="true"]',
   '[aria-checked="true"]',
   '[aria-selected="true"]',

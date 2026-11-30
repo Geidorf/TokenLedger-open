@@ -109,11 +109,11 @@ const PACE_TRUSTED_CAPABILITIES: ReadonlySet<string> = new Set(['stable', 'plan-
 /** D4 告急线：照此速度重置前会跌破它即为偏紧。 */
 export const PACE_TIGHT_REMAINING_PERCENT = 20;
 /** 至少过去窗口的 10% 才外推。 */
-export const PACE_MIN_ELAPSED_FRACTION = 0.1;
+const PACE_MIN_ELAPSED_FRACTION = 0.1;
 /** 多日窗口至少过去一整天，覆盖一次作息周期。 */
-export const PACE_MULTI_DAY_MIN_ELAPSED_MINUTES = 1_440;
+const PACE_MULTI_DAY_MIN_ELAPSED_MINUTES = 1_440;
 /** 敏感度范围：剩余时间速度为平均的 0.5–1.5 倍。 */
-export const PACE_RATE_BAND = { slower: 0.5, faster: 1.5 } as const;
+const PACE_RATE_BAND = { slower: 0.5, faster: 1.5 } as const;
 /** resetsAt 误差超过窗口时长的 5% 时不预测。 */
 const PACE_MAX_RESET_PRECISION_FRACTION = 0.05;
 /** 推断精度时依次检查的单位（秒）：整天、整小时、整分钟。 */

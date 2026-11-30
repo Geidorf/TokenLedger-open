@@ -27,7 +27,7 @@ export interface AgentCloseState {
 }
 
 /** A failed inspection is unknown, never evidence that closing is safe. */
-export async function inspectCloseAgents(agents: AgentAdapter[]): Promise<AgentCloseState[]> {
+async function inspectCloseAgents(agents: AgentAdapter[]): Promise<AgentCloseState[]> {
   return Promise.all(agents.map(async (agent) => {
     try { return { agent, state: (await agent.inspect()).pointsToGateway ? 'onGateway' : 'offGateway' } as AgentCloseState; }
     catch (error) { return { agent, state: 'unreadable', error: errorText(error) } as AgentCloseState; }

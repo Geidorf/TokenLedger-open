@@ -6,7 +6,7 @@ import type { HealthBucket, HealthReport, HealthStats, HealthStatus, ProbeResult
 import './providerHealth.css';
 import { getLang, localized, t, useLang } from '../../i18n';
 
-export const HEALTH_LABEL = localized<HealthStatus>({ healthy: 'health.status.healthy', degraded: 'health.status.degraded', down: 'health.status.down', idle: 'health.status.idle' });
+const HEALTH_LABEL = localized<HealthStatus>({ healthy: 'health.status.healthy', degraded: 'health.status.degraded', down: 'health.status.down', idle: 'health.status.idle' });
 const HEALTH_TONE: Record<HealthStatus, string> = { healthy: 'is-success', degraded: 'is-warning', down: 'is-danger', idle: '' };
 const POLL_MS = 30_000;
 

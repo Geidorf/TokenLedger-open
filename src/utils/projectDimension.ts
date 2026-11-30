@@ -109,7 +109,7 @@ export function projectFailureCopy(code: string | null | undefined): string {
   return t('projectDim.fail.generic');
 }
 
-export const FIXED_PROJECT_LABELS = localized<Exclude<BehaviorProjectKind, 'named'>>({
+const FIXED_PROJECT_LABELS = localized<Exclude<BehaviorProjectKind, 'named'>>({
   home: 'projectDim.fixed.home',
   root: 'projectDim.fixed.root',
   temp: 'projectDim.fixed.temp',
