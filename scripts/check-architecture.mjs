@@ -710,6 +710,35 @@ export function findTestCountDrift(root = ROOT, readFile = (file) => fs.readFile
   return drift;
 }
 
+/**
+ * `docs/DESIGN.md` 说 db.rs「当前 vN」，这个 N 必须等于 `db.rs` 里最大的 `*_SCHEMA_VERSION`。
+ *
+ * 「当前 schema 是第几版」是个**能从仓库算出来**的数字，却写在设计文档的模块地图里：加一版迁移就
+ * 漂一次，而读文档的人会以为库里还是老版本。本仓库每个迁移都是「一个常量 + 一段 `if user_version <
+ * 常量`」，所以「当前版本」就是这些常量的最大值——没有第六处需要维护。
+ */
+export function findSchemaVersionDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let design;
+  let dbSource;
+  try {
+    design = readFile(path.join(root, 'docs', 'DESIGN.md'));
+    dbSource = readFile(path.join(root, 'src-tauri', 'src', 'db.rs'));
+  } catch {
+    return [];
+  }
+  const claim = /\u5f53\u524d v(\d+)/u.exec(design);
+  if (!claim) return [];
+  const versions = [...dbSource.matchAll(/[A-Z_]*_SCHEMA_VERSION: i64 = (\d+)/gu)].map((match) => Number(match[1]));
+  if (versions.length === 0) return [];
+  const latest = Math.max(...versions);
+  if (Number(claim[1]) === latest) return [];
+  return [{
+    kind: 'schema-version-drift',
+    signature: 'docs/DESIGN.md:schema-version',
+    detail: `DESIGN.md 写「当前 v${claim[1]}」，db.rs 里最大的是 v${latest}`,
+  }];
+}
+
 export function findDocPathDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const drift = [];
   for (const file of currentTruthDocs(root)) {
@@ -1012,6 +1041,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const adrDrift = findAdrDrift(root);
   const docPathDrift = findDocPathDrift(root);
   const testCountDrift = findTestCountDrift(root);
+  const schemaVersionDrift = findSchemaVersionDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1050,6 +1080,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...adrDrift,
     ...docPathDrift,
     ...testCountDrift,
+    ...schemaVersionDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

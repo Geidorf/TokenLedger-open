@@ -33,6 +33,7 @@ import {
   findAdrDrift,
   findDocPathDrift,
   findTestCountDrift,
+  findSchemaVersionDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -639,6 +640,27 @@ test('索引里写的自测条数与测试文件不符要报出来', () => {
 
 test('真实仓库的脚本索引自测条数与测试文件一致', () => {
   assert.deepEqual(findTestCountDrift(process.cwd()), []);
+});
+
+test('设计文档写的「当前 schema 版本」与代码不符要报出来', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src-tauri', 'src'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'src-tauri', 'src', 'db.rs'), [
+    'const A_SCHEMA_VERSION: i64 = 3;',
+    'const B_SCHEMA_VERSION: i64 = 7;',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(root, 'docs', 'DESIGN.md'), [
+    '`db.rs`（SQLite 与 schema 迁移，当前 v5）。',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findSchemaVersionDrift(root).map((entry) => entry.detail);
+  assert.deepEqual(drift, ['DESIGN.md 写「当前 v5」，db.rs 里最大的是 v7']);
+});
+
+test('真实仓库的 schema 版本说法与代码一致', () => {
+  assert.deepEqual(findSchemaVersionDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

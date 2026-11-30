@@ -43,7 +43,7 @@
 | 指标 | 值 |
 |---|---|
 | 结构决策 | **139 条 ADR**（`decisions.md`，带主题索引） |
-| 机器判据 | `check-architecture.mjs` 内 **19 条**（分层、依赖环、测试锚点、环境变量、持久化文件、脚本索引、判据测试、门禁接入、memo 订阅、索引脚本名、状态页数字等）；`scripts/check-*.mjs` 共 **18 个**，各有配套自测 |
+| 机器判据 | `check-architecture.mjs` 内 **20 条**（分层、依赖环、测试锚点、环境变量、持久化文件、脚本索引、判据测试、门禁接入、memo 订阅、索引脚本名、状态页数字等）；`scripts/check-*.mjs` 共 **18 个**，各有配套自测 |
 | 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
 | 全量门禁 | **`npm run check` 已整段跑通 46 步**（vitest 2,344、`test:frontend` 336、`cargo test` 1,731 + 5 + 243、clippy/fmt、`vite build`、15 个 Node 判据测试套）。唯一红过的一步是末项「运行期间未改动已跟踪文件」——当时同时在改文档，属自己撞自己。Supabase SQL 回归在无本地容器时显式 SKIP；Android 与真机门禁需外部条件，见 `backlog.md` |
 | 最大的 Rust 文件 | `commands/mod.rs` **10,139 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114；同步管线已收出 `SyncSession`，见 `sync-session-design.md`） |
