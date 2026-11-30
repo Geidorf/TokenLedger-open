@@ -90,6 +90,49 @@ chmod（那之间有一个窗口，同机其他用户能读到）。它保护的
 
 **为什么还没做**：130 号机画布门禁持锁，`cargo` 属避让范围。
 
+### (N) 安卓两个加密缓存各自实现了一遍 AES-GCM 信封（安全相关，未做：需 Android 门禁）
+
+`DashboardCache.kt` 与 `QuotaCache.kt` 都往 SharedPreferences 里写加密快照，各自实现了一份
+**逐行相同**的信封：
+
+```kotlin
+const val TRANSFORMATION = "AES/GCM/NoPadding"
+const val GCM_TAG_BITS = 128
+// encrypt: iv.payload 两段 Base64，AAD = preferenceKey
+// decrypt: split('.', limit = 2) → GCMParameterSpec(GCM_TAG_BITS, iv) → doFinal
+```
+
+只有三处不同：密钥别名（`tokenledger_dashboard_cache_key` / `tokenledger_quota_cache_key`）、
+`require` 的报错文案、以及**测试替身接进来的方式不同**（一个用 `testCipher` 字段，另一个用
+`QuotaCacheCipher` 接口）。
+
+**为什么这不是普通重复**：信封格式是**落盘格式**。`AAD = preferenceKey`、标签 128 位、两段 Base64
+——这三条任何一条在两个实现之间漂开，就会有一半缓存读不出来；而**没有任何测试比对这两份实现是否
+一致**。它同时是「测试替身两套接法」的根源：同一个概念（可注入的加密器）有两种注入方式。
+
+**做法**：抽 `AesGcmPreferenceCipher(alias: String)`（`encrypt` / `decrypt` 两条，别名作构造参数），
+两个缓存都用它；测试替身统一成一处注入点（保留现有测试的语义）。
+
+**验收**：`node scripts/run-android-gradle.mjs testDebugUnitTest lintDebug assembleDebug`，另补一条
+「两份缓存用同一个信封实现」的判据（`check-android-kotlin.mjs` 加一条，或让 `DashboardCache` 不再
+出现 `Cipher.getInstance`）。
+
+**为什么还没做**：130 号机画布门禁持锁；Android 门禁需要本机 SDK 与模拟器条件，且属重活。
+
+### (O) 安卓根包有一个 316 行的「一行转发」门面（`LedgerDashboardV2Ui.kt`）
+
+`LedgerDashboardV2Ui.kt` 里 60 多个函数每个都只有一行：`internal fun x(...) = com.jeidorf.…ui.x(...)`。
+它不是重复实现，而是**迁移脚手架**：`ui/` 子包里的实现要能被根包的老调用点继续调到，而
+`android-split-plan.md` 的结论是「把符号搬进子包要付 import 与可见性的账」（约 121 行 import / 45 个
+文件），所以选择了门面。
+
+**Deletion Test**：删掉门面 → 45 个文件的 import 要改；保留 → 根包多一层浅转发。当前选择是保留，
+但它应该被登记成**「知道自己在还债」**而不是被当成设计。真要继续收，正确顺序是先把根包的调用点迁到
+子包（按域分批），再删对应转发。
+
+**为什么还没做**：与 (N) 同属 Android 门禁范围；且这一项是 45 个文件的机械改动，风险低但收益也低，
+排在 (N) 之后。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
