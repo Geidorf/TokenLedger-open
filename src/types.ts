@@ -434,8 +434,22 @@ export interface EntityDashboardUnavailable {
 
 export type EntityDashboardEnvelope = EntityDashboard | EntityDashboardUnavailable;
 
+// 额度契约的取值集合在这里各给一个名字。
+//
+// 此前它们以字面量联合的形式直接写在各接口上（同一个集合在 `QuotaWindowSnapshot` 与
+// `QuotaProviderEnvelope` 里各写一遍）。具名之后，调用方与校验器可以引用同一个类型，
+// 也让 `docs/contracts/quota-provider-v1.md` 里内联的那份声明第一次有了可对照的锚点。
+export type QuotaScope = 'consumer-subscription' | 'api-organization' | 'manual-budget';
+export type QuotaSource = 'official-api' | 'local-authorized' | 'manual';
+export type QuotaWindowStatus = 'ok' | 'stale' | 'auth-required' | 'error';
+export type QuotaProviderStatus = QuotaWindowStatus | 'unsupported';
+export type QuotaUnit = 'percent' | 'requests' | 'tokens' | 'usd' | 'credits' | 'currency';
+export type QuotaMode = 'automatic' | 'manual' | 'unsupported';
+export type QuotaCapability = 'stable' | 'plan-dependent' | 'experimental' | 'manual' | 'unsupported';
+export type QuotaActionKind = 'open-url' | 'open-settings' | 'show-command';
+
 export interface QuotaAction {
-  kind: 'open-url' | 'open-settings' | 'show-command';
+  kind: QuotaActionKind;
   labelKey: string;
   value: string;
 }
@@ -445,13 +459,13 @@ export interface QuotaWindowSnapshot {
   windowId: string;
   windowLabel: string;
   accountLabel?: string;
-  scope: 'consumer-subscription' | 'api-organization' | 'manual-budget';
-  source: 'official-api' | 'local-authorized' | 'manual';
-  status: 'ok' | 'stale' | 'auth-required' | 'error';
+  scope: QuotaScope;
+  source: QuotaSource;
+  status: QuotaWindowStatus;
   used?: number;
   limit?: number;
   remaining?: number;
-  unit: 'percent' | 'requests' | 'tokens' | 'usd' | 'credits' | 'currency';
+  unit: QuotaUnit;
   /** ISO 4217 alphabetic code; present exactly when `unit === 'currency'`. */
   currency?: string;
   windowMinutes?: number;
@@ -466,10 +480,10 @@ export interface QuotaProviderEnvelope {
   schemaVersion: number;
   providerId: string;
   displayName: string;
-  scope: 'consumer-subscription' | 'api-organization' | 'manual-budget';
-  mode: 'automatic' | 'manual' | 'unsupported';
-  capability: 'stable' | 'plan-dependent' | 'experimental' | 'manual' | 'unsupported';
-  status: 'ok' | 'stale' | 'unsupported' | 'auth-required' | 'error';
+  scope: QuotaScope;
+  mode: QuotaMode;
+  capability: QuotaCapability;
+  status: QuotaProviderStatus;
   windows: QuotaWindowSnapshot[];
   reasonCode?: string;
   action?: QuotaAction;
