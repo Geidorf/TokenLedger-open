@@ -176,6 +176,7 @@
 - [ADR-ARCH-196](#adr-arch-196) 三件成套的步骤写了两遍，就是两处会各自忘记的语义
 - [ADR-ARCH-197](#adr-arch-197) 纯数据变换不该长在事务主流程里
 - [ADR-ARCH-198](#adr-arch-198) 判据上线前先量误报，历史文档永远不该被「修正」
+- [ADR-ARCH-201](#adr-arch-201) Rust 侧的「默认值十个副本」：三个查询类型共享同一张过滤表
 
 ---
 
@@ -4159,3 +4160,30 @@ let unique_key = format!("agg_{}_{}_{}_{}", key.machine_id, key.tool, key.model,
 
 **通用做法**：判据的作用域要按「这段话是在描述现状，还是在描述历史/提案」来划，而不是按文件后缀
 或目录来划。
+
+---
+
+## ADR-ARCH-201 Rust 侧的「默认值十个副本」：三个查询类型共享同一张过滤表
+
+`LocalStatsQuery`、`UsageDetailsQuery`、`EntityDashboardQuery` 的可选字段**逐个**都带
+`#[serde(default)]`——结构体自己已经声明了「缺省 = None」。但 Rust 侧的构造点仍然把这一串 `None`
+手写出来：13 个文件、303 行。
+
+各加一个 `Default` 派生，调用点写 `..Default::default()`，**303 行 → 0**。
+
+### 为什么不是「合并成一个结构体」
+
+三个类型确实共享同一张过滤表（`machines` / `machine` / `tools` / `tool` / `models` / `model` /
+`search` / `token_mode` / `start` / `end`），诱惑是抽一个 `StatsFilters` 然后 `#[serde(flatten)]`。
+
+没这么做，因为**它们是三条不同的 IPC 契约**：`scope` 只有云端查询有、`entity` 只有实体查询有、
+`cursor` / `limit` 只有明细查询有。`flatten` 会把三条契约合成一条，于是：
+新增一个字段时，「哪几条命令该接受它」这个问题从类型上消失了，只能靠文档和评审。
+
+**合并的是默认值，不是契约。** 这条与 ADR-ARCH-196 是同一个判断的两面：能合并的是「必须一起成立的
+东西」，不是「目前长得一样的字段」。
+
+### 一个可推广的判据
+
+看一个结构体字面量里 `field: None,` 的比例：**当一个类型的大多数字段在大多数构造点都是 `None`，
+那这些 `None` 就是默认值，不是数据。** 默认值属于类型，不属于每个调用点。
