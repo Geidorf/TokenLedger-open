@@ -654,6 +654,15 @@ const DOC_PATH_PATTERN = new RegExp(
 
 function currentTruthDocs(root) {
   const files = ['README.md', 'docs/DESIGN.md', 'docs/REQUIREMENTS.md'];
+  // 机器契约描述的是「现在必须成立的东西」，与设计稿（`docs/design/`）不同：后者是提案，
+  // 里面写「新文件 X」是计划而不是现状，把提案也纳入只会逼人去改历史方案。
+  try {
+    for (const name of fs.readdirSync(path.join(root, 'docs', 'contracts'))) {
+      if (name.endsWith('.md')) files.push(`docs/contracts/${name}`);
+    }
+  } catch {
+    // 没有 contracts 目录时跳过。
+  }
   let entries = [];
   try {
     entries = fs.readdirSync(path.join(root, 'docs', 'architecture'), { withFileTypes: true });
