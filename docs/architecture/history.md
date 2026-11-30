@@ -171,3 +171,4 @@
 | 两个「删除云端快照」入口各写一遍「确认 → 复核绑定 → 领取世代 → 忙碌」 | 收成 `claimCloudMutation`，返回 `{ isCurrent, release }` | ADR-ARCH-167 的延伸 |
 | 另有三个对话框（额度实验计划、额度区、首屏引导）各写一遍 Tab 环绕，但可聚焦范围有意收窄 | `trapTabKey` 加可选 `selector`；六个对话框全部接入；新增判据「只有一处实现」 | ADR-ARCH-170 的延伸 |
 | 原生事件监听的「装载-摘除 + 卸载竞态守卫」在五处各写一遍 | 收成 `useNativeEvents`；`App.tsx` 少 60 行；补 4 条测试（含竞态那条） | ADR-ARCH-167 的延伸 |
+| `useQuota` 五个入口各写一遍「领取世代 + 忙碌 + 每次 await 复核 + 收尾」 | 收成 `beginCloudMutation()`；`claimCloudMutation` 变成它的确认包装 | ADR-ARCH-172 的延伸 |
