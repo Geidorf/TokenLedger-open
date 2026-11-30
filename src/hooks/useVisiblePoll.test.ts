@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useVisiblePoll } from './useVisiblePoll';
+import { useVisiblePoll, useVisibleReconcile } from './useVisiblePoll';
 
 const POLL_MS = 60_000;
 
@@ -95,5 +95,59 @@ describe('useVisiblePoll', () => {
     act(() => { setVisibility('visible'); });
     expect(read).toHaveBeenCalledTimes(1);
     removeListener.mockRestore();
+  });
+});
+
+describe('useVisibleReconcile', () => {
+  it('没到过期时间就不重读，到了才读一次', () => {
+    const reload = vi.fn();
+    renderHook(() => useVisibleReconcile(reload, { refreshMs: 5 * 60_000, checkMs: POLL_MS }));
+
+    // 每次检查 60 秒，5 分钟前都不该读。
+    act(() => { vi.advanceTimersByTime(4 * POLL_MS); });
+    expect(reload).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(POLL_MS); });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('crossDay 为 false 时跨本地日不额外重读', () => {
+    const reload = vi.fn();
+    const start = new Date('2026-11-30T23:59:00');
+    vi.setSystemTime(start);
+    renderHook(() => useVisibleReconcile(reload, { refreshMs: 60 * 60_000, checkMs: POLL_MS }));
+
+    // 跨过本地午夜，但还没到 refreshMs。
+    vi.setSystemTime(new Date('2026-12-01T00:01:00'));
+    act(() => { vi.advanceTimersByTime(POLL_MS); });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('crossDay 为 true 时跨本地日强制重读一次', () => {
+    const reload = vi.fn();
+    vi.setSystemTime(new Date('2026-11-30T23:59:00'));
+    renderHook(() => useVisibleReconcile(reload, { refreshMs: 60 * 60_000, crossDay: true, checkMs: POLL_MS }));
+
+    vi.setSystemTime(new Date('2026-12-01T00:01:00'));
+    act(() => { vi.advanceTimersByTime(POLL_MS); });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('隐藏期间不读，回到可见立刻读一次（不看是否过期）', () => {
+    const reload = vi.fn();
+    renderHook(() => useVisibleReconcile(reload, { refreshMs: 60 * 60_000, checkMs: POLL_MS }));
+
+    setVisibility('hidden');
+    act(() => { vi.advanceTimersByTime(10 * POLL_MS); });
+    expect(reload).not.toHaveBeenCalled();
+
+    setVisibility('visible');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('enabled 为 false 时连定时器都不装', () => {
+    const reload = vi.fn();
+    renderHook(() => useVisibleReconcile(reload, { refreshMs: 0, enabled: false, checkMs: POLL_MS }));
+    act(() => { vi.advanceTimersByTime(5 * POLL_MS); });
+    expect(reload).not.toHaveBeenCalled();
   });
 });

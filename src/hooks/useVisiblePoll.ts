@@ -51,3 +51,55 @@ export function useVisiblePoll(read: () => void, options: VisiblePollOptions): v
     };
   }, [enabled, immediate, intervalMs]);
 }
+
+export interface VisibleReconcileOptions {
+  /** 距上次重读超过这么多毫秒才重读；不到就跳过这次 tick。 */
+  refreshMs: number;
+  /** 跨本地日也强制重读一次（读数按本地日历归零的场景需要）。默认 false。 */
+  crossDay?: boolean;
+  /** false 时连定时器都不装。默认 true。 */
+  enabled?: boolean;
+  /** 检查间隔，默认 60 秒。 */
+  checkMs?: number;
+}
+
+/**
+ * 「可见才重读，而且只在过期时才真的读」：与 [`useVisiblePoll`] 的区别是**不是每次 tick 都读**。
+ *
+ * 语义：
+ * - 窗口可见时每 `checkMs` 检查一次，跨本地日（可选）或距上次重读超过 `refreshMs` 才重读；
+ * - `visibilitychange` 回到可见时立刻重读一次，不看过期时间；
+ * - 隐藏期间的 tick 直接跳过，不补读；
+ * - `reload` 由 ref 持有，调用方换回调身份不会重建定时器。
+ *
+ * 此前 `useBudget` 与 `useUsageAnomalies` 各写一遍这段；差别只有「要不要看跨日」，
+ * 现在它是一个选项，而不是两份会各自漂移的实现。
+ */
+export function useVisibleReconcile(reload: () => void, options: VisibleReconcileOptions): void {
+  const { refreshMs, crossDay = false, enabled = true, checkMs = 60_000 } = options;
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let day = new Date().toDateString();
+    let lastLoad = Date.now();
+    const reconcile = (force: boolean) => {
+      if (documentHidden()) return;
+      const today = new Date().toDateString();
+      const stale = Date.now() - lastLoad >= refreshMs;
+      const dayChanged = crossDay && today !== day;
+      if (!force && !stale && !dayChanged) return;
+      day = today;
+      lastLoad = Date.now();
+      reloadRef.current();
+    };
+    const onVisibility = () => reconcile(true);
+    const timer = window.setInterval(() => reconcile(false), checkMs);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [checkMs, crossDay, enabled, refreshMs]);
+}

@@ -11,6 +11,7 @@ import {
 } from '../utils/contracts/budget';
 import { t } from '../i18n';
 import { reportError } from '../utils/reportError';
+import { useVisibleReconcile } from './useVisiblePoll';
 
 /**
  * 预算与超支提醒的 React 侧：读设置、存设置、按周期重读当前用量。
@@ -144,27 +145,7 @@ export function useBudgetStatus(revision: unknown) {
 
   // 周期按本地日历走：窗口重新可见、跨日、或每 5 分钟（网关用量不发 stats-updated）重读一次，
   // 页面不会停在昨天的读数上，与托盘一致。
-  useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-    let day = new Date().toDateString();
-    let lastLoad = Date.now();
-    const reconcile = (force: boolean) => {
-      if (document.visibilityState !== 'visible') return;
-      const today = new Date().toDateString();
-      if (force || today !== day || Date.now() - lastLoad >= BUDGET_STATUS_REFRESH_MS) {
-        day = today;
-        lastLoad = Date.now();
-        reload();
-      }
-    };
-    const onVisibility = () => reconcile(true);
-    const timer = setInterval(() => reconcile(false), 60_000);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [reload]);
+  useVisibleReconcile(reload, { refreshMs: BUDGET_STATUS_REFRESH_MS, crossDay: true });
 
   // 将读数与规则版本一起保存，首帧也不会把新规则与旧读数拼接。
   const current = state.revision === revision;

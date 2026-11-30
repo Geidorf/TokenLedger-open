@@ -10,6 +10,7 @@ import {
   type AnomalyReport,
   type AnomalySettings,
 } from '../utils/usageAnomaly';
+import { useVisibleReconcile } from './useVisiblePoll';
 
 /** 网关用量不发 `stats-updated`，窗口可见时每 5 分钟也重读一次，与后台提醒同一节奏。 */
 const ANOMALY_REFRESH_MS = 5 * 60_000;
@@ -56,24 +57,7 @@ export function useUsageAnomalies(enabled: boolean) {
     };
   }, [enabled, reload]);
 
-  useEffect(() => {
-    if (!enabled || typeof document === 'undefined') return undefined;
-    let lastLoad = Date.now();
-    const reconcile = (force: boolean) => {
-      if (document.visibilityState !== 'visible') return;
-      if (force || Date.now() - lastLoad >= ANOMALY_REFRESH_MS) {
-        lastLoad = Date.now();
-        reload();
-      }
-    };
-    const onVisibility = () => reconcile(true);
-    const timer = setInterval(() => reconcile(false), 60_000);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [enabled, reload]);
+  useVisibleReconcile(reload, { refreshMs: ANOMALY_REFRESH_MS, enabled });
 
   return { report, error, reload };
 }
