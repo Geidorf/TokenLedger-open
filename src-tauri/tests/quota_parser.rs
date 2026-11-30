@@ -1,3 +1,8 @@
+/// 同理：`quota/alerts.rs` 现在通过 `src/alert_state` 存取去重状态，这个测试 crate 也把它
+/// 原样编进来（它只依赖 `private_state` 与 serde，没有 crate 私有模块）。
+#[allow(dead_code)]
+#[path = "../src/alert_state.rs"]
+mod alert_state;
 #[allow(dead_code)]
 #[path = "../src/alert_throttle.rs"]
 mod alert_throttle;

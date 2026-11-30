@@ -133,18 +133,11 @@ impl QuotaAlertSettings {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AlertState {
-    #[serde(default)]
-    fired: Vec<FiredEntry>,
-    #[serde(default)]
-    sent: Vec<SentEntry>,
-}
+pub(crate) type AlertState = crate::alert_state::AlertState<FiredEntry, SentEntry>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FiredEntry {
+pub(crate) struct FiredEntry {
     provider_id: String,
     scope: String,
     window_id: String,
@@ -156,7 +149,7 @@ struct FiredEntry {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SentEntry {
+pub(crate) struct SentEntry {
     provider_id: String,
     sent_at: DateTime<Utc>,
 }
@@ -227,14 +220,6 @@ pub(crate) fn save_settings(
     super::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
 
-fn load_state(app_data_dir: &Path) -> AlertState {
-    crate::private_state::load_json(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
-}
-
-fn save_state(app_data_dir: &Path, state: &AlertState) {
-    crate::private_state::save_json(app_data_dir, STATE_FILE, state, "quota alert state");
-}
-
 /// Hook called after every envelope production. No-op until a notifier is
 /// installed by the running app, so unit tests of other modules stay silent.
 pub(crate) fn check_quota_alerts(
@@ -257,15 +242,14 @@ pub(crate) fn run_alerts(
     if !settings.enabled {
         return Vec::new();
     }
-    let _guard = EVALUATION_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = load_state(app_data_dir);
-    let before = state.clone();
-    let planned = plan_alerts(&settings, &mut state, providers, now);
-    if state != before {
-        save_state(app_data_dir, &state);
-    }
+    let planned = crate::alert_state::run_round(
+        &EVALUATION_LOCK,
+        app_data_dir,
+        STATE_FILE,
+        MAX_STATE_BYTES,
+        "quota alert state",
+        |state| plan_alerts(&settings, state, providers, now),
+    );
     crate::alert_delivery::deliver_alerts(
         app_data_dir,
         crate::alert_webhook::AlertKind::Quota,

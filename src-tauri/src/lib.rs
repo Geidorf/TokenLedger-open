@@ -22,6 +22,7 @@ use app_paths::AppContext;
 use settings::AppSettings;
 
 mod alert_delivery;
+mod alert_state;
 mod alert_throttle;
 mod alert_webhook;
 mod app_paths;

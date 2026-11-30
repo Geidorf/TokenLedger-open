@@ -231,18 +231,11 @@ fn choices_from(stats: Option<&Value>) -> BudgetChoices {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AlertState {
-    #[serde(default)]
-    fired: Vec<FiredEntry>,
-    #[serde(default)]
-    sent: Vec<DateTime<Utc>>,
-}
+pub(crate) type AlertState = crate::alert_state::AlertState<FiredEntry, DateTime<Utc>>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FiredEntry {
+pub(crate) struct FiredEntry {
     rule_id: String,
     period_start: String,
     level: BudgetLevel,
@@ -353,14 +346,6 @@ pub(crate) fn save_settings(app_data_dir: &Path, settings: &BudgetSettings) -> R
         return Err("budget settings are too large".to_string());
     }
     crate::quota::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
-}
-
-fn load_state(app_data_dir: &Path) -> AlertState {
-    crate::private_state::load_json(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
-}
-
-fn save_state(app_data_dir: &Path, state: &AlertState) {
-    crate::private_state::save_json(app_data_dir, STATE_FILE, state, "budget alert state");
 }
 
 pub(crate) fn evaluate_report(app: &AppContext, settings: &BudgetSettings) -> BudgetStatusReport {
@@ -482,15 +467,14 @@ pub(crate) fn run_alerts(
     now: DateTime<Utc>,
     notifier: &dyn AlertNotifier,
 ) -> Vec<PlannedAlert> {
-    let _guard = EVALUATION_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = load_state(app_data_dir);
-    let before = state.clone();
-    let planned = plan_alerts(settings, &mut state, statuses, now);
-    if state != before {
-        save_state(app_data_dir, &state);
-    }
+    let planned = crate::alert_state::run_round(
+        &EVALUATION_LOCK,
+        app_data_dir,
+        STATE_FILE,
+        MAX_STATE_BYTES,
+        "budget alert state",
+        |state| plan_alerts(settings, state, statuses, now),
+    );
     crate::alert_delivery::deliver_alerts(
         app_data_dir,
         crate::alert_webhook::AlertKind::Budget,

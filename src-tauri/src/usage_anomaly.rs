@@ -231,18 +231,11 @@ pub struct AnomalySettings {
     pub notify: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AlertState {
-    #[serde(default)]
-    fired: Vec<FiredEntry>,
-    #[serde(default)]
-    sent: Vec<DateTime<Utc>>,
-}
+pub(crate) type AlertState = crate::alert_state::AlertState<FiredEntry, DateTime<Utc>>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FiredEntry {
+pub(crate) struct FiredEntry {
     id: String,
     fired_at: DateTime<Utc>,
 }
@@ -327,14 +320,6 @@ fn save_settings(app_data_dir: &Path, settings: &AnomalySettings) -> Result<(), 
     crate::quota::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
 
-fn load_state(app_data_dir: &Path) -> AlertState {
-    crate::private_state::load_json(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
-}
-
-fn save_state(app_data_dir: &Path, state: &AlertState) {
-    crate::private_state::save_json(app_data_dir, STATE_FILE, state, "usage anomaly alert state");
-}
-
 /// Start of the read window: the recent days plus their baseline.
 fn window_start(today: NaiveDate) -> NaiveDate {
     today - Duration::days(RECENT_DAYS + BASELINE_DAYS - 1)
@@ -412,15 +397,14 @@ pub(crate) fn run_alerts(
     now: DateTime<Utc>,
     notifier: &dyn AlertNotifier,
 ) -> Vec<PlannedAlert> {
-    let _guard = EVALUATION_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = load_state(app_data_dir);
-    let before = state.clone();
-    let planned = plan_alerts(settings, &mut state, findings, local_now, now);
-    if state != before {
-        save_state(app_data_dir, &state);
-    }
+    let planned = crate::alert_state::run_round(
+        &EVALUATION_LOCK,
+        app_data_dir,
+        STATE_FILE,
+        MAX_STATE_BYTES,
+        "usage anomaly alert state",
+        |state| plan_alerts(settings, state, findings, local_now, now),
+    );
     crate::alert_delivery::deliver_alerts(
         app_data_dir,
         crate::alert_webhook::AlertKind::Anomaly,
@@ -432,20 +416,26 @@ pub(crate) fn run_alerts(
 }
 
 fn mark_delivered(app_data_dir: &Path, findings: &[AnomalyFinding], now: DateTime<Utc>) {
-    let _guard = EVALUATION_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = load_state(app_data_dir);
-    for finding in findings {
-        if !state.fired.iter().any(|entry| entry.id == finding.id) {
-            state.fired.push(FiredEntry {
-                id: finding.id.clone(),
-                fired_at: now,
-            });
-        }
-    }
-    trim_fired(&mut state);
-    save_state(app_data_dir, &state);
+    // 这条路径没有 plan，只是一次「记账」：`run_round` 的返回值用不上。
+    crate::alert_state::run_round(
+        &EVALUATION_LOCK,
+        app_data_dir,
+        STATE_FILE,
+        MAX_STATE_BYTES,
+        "usage anomaly alert state",
+        |state: &mut AlertState| {
+            for finding in findings {
+                if !state.fired.iter().any(|entry| entry.id == finding.id) {
+                    state.fired.push(FiredEntry {
+                        id: finding.id.clone(),
+                        fired_at: now,
+                    });
+                }
+            }
+            trim_fired(state);
+            Vec::<PlannedAlert>::new()
+        },
+    );
 }
 
 fn trim_fired(state: &mut AlertState) {
