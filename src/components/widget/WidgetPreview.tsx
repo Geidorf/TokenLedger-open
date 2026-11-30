@@ -197,7 +197,7 @@ export function WidgetPreview({ surface, config }: { surface: WidgetSurface; con
     range: config.range,
     stats: sampleStats(config.range),
     loadedAt: SAMPLE_LOADED_AT,
-    error: '',
+    failure: null,
     quota: sampleQuota(now),
     theme,
   }), [config.range, now, theme]);
@@ -206,7 +206,7 @@ export function WidgetPreview({ surface, config }: { surface: WidgetSurface; con
     range: 'today',
     stats: sampleStats('today'),
     loadedAt: SAMPLE_LOADED_AT,
-    error: '',
+    failure: null,
     quota: sampleQuota(now),
     theme,
   }), [now, theme]);

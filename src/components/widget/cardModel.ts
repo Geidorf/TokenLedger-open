@@ -6,6 +6,7 @@ import { comparisonClip } from '../../utils/insightRules';
 import type { QuotaLevel, QuotaWindowHighlight } from '../../utils/quotaOverview';
 import { WIDGET_RANGES, selectWidgetQuota, type WidgetLayout, type WidgetRange, type WidgetSurface } from '../../utils/widgetConfig';
 import { describeMetricChange, type MetricChange } from '../../utils/metricChange';
+import { localized, t } from '../../i18n';
 
 /**
  * 「账本圆环」卡片的显示模型（T10.192，方案 §5.2、§6.3、§6.4）。
@@ -39,13 +40,13 @@ export const QUOTA_OVERVIEW_LIMIT = 6;
 
 // ── 较昨日同期 ────────────────────────────────────────────────────────────────
 
-/** 与看板 KPI（`MetricsGrid` 的 `COMPARISON_PERIOD_LABELS`）同一组说法。 */
-const PERIOD_LABELS: Record<UsageComparison['window']['kind'], string> = {
-  dayOverDay: '较昨日同期',
-  weekOverWeek: '较上周同期',
-  monthOverMonth: '较上月同期',
-  periodOverPeriod: '较上一同长区间',
-};
+/** 与看板 KPI（`MetricsGrid`）**共用同一批键**，不再各写一份中文。 */
+const PERIOD_LABELS: Record<UsageComparison['window']['kind'], string> = localized({
+  dayOverDay: 'metrics.vs.yesterday',
+  weekOverWeek: 'metrics.vs.lastWeek',
+  monthOverMonth: 'metrics.vs.lastMonth',
+  periodOverPeriod: 'metrics.vs.previousRange',
+});
 
 /**
  * 胶囊里的同期变化，与看板 KPI「较昨日同期」同一来源、同一写法：`comparison.delta.tokens`
@@ -60,7 +61,7 @@ export function describeWidgetChange(
   const comparison = stats.comparison;
   if (!comparison) return null;
   const clip = comparisonClip({ comparison, meta: stats.meta }, range);
-  const period = `${PERIOD_LABELS[comparison.window.kind] ?? '较上期同期'}${clip ? `（${clip.note}）` : ''}`;
+  const period = `${PERIOD_LABELS[comparison.window.kind] ?? t('metrics.vs.previous')}${clip ? t('metrics.clipSuffix', { note: clip.note }) : ''}`;
   return describeMetricChange(comparison.delta.tokens, formatTokens, period, '有效 Token');
 }
 
@@ -350,21 +351,26 @@ function formatClock(date: Date): string {
   return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(date);
 }
 
+/** 卡片读取失败的原因。类型化而不是用中文串，见 `CardModelInput.failure` 的注释。 */
+export type CardFailure = 'read' | 'scan';
+
 export interface CardModelInput {
   range: WidgetRange;
   stats: StatsData | null;
   loadedAt: Date | null;
-  error: string;
+  /** 失败原因。**用类型而不是中文串**：早先这里传的是 `'扫描失败'` / `'读取失败'` 两个字面量，
+   *  再由本函数用 `error === '扫描失败'` 反推原因——改一个措辞就会让判断失效。 */
+  failure: CardFailure | null;
   quota: CardQuota;
   theme: CardTheme;
 }
 
-export function buildCardModel({ range, stats, loadedAt, error, quota, theme }: CardModelInput): CardModel {
+export function buildCardModel({ range, stats, loadedAt, failure: failureReason, quota, theme }: CardModelInput): CardModel {
   const rangeLabel = (WIDGET_RANGES.find((item) => item.id === range) ?? WIDGET_RANGES[0]).label;
   const summary = stats?.summary;
   // 失败只说明操作结果，不把后端异常或契约字段原样呈现给用户。
-  const failure = error === '扫描失败' ? '扫描失败' : '读取失败';
-  const status: CardStatus = error
+  const failure = t(failureReason === 'scan' ? 'widget.failure.scan' : 'widget.failure.read');
+  const status: CardStatus = failureReason
     ? stats && loadedAt
       ? {
         text: `失败 · 旧快照 ${OBSERVED_FORMAT.format(loadedAt)}`,

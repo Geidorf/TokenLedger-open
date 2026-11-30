@@ -147,6 +147,10 @@ export const zh = {
   'dayDrill.originalRange': '原范围',
   'dayDrill.returnLabel': '返回{range}',
   'dayDrill.returnAria': '返回{range}：回到{origin}并恢复原筛选',
+  // 桌面小组件（cardModel / PanelCard / LedgerCard）
+  'widget.failure.read': '读取失败',
+  'widget.failure.scan': '扫描失败',
+  'widget.panelSwitchFailed': '切换失败，请到主窗口重试',
   // 看板显示偏好弹窗（DashboardDisplayPreferencesDialog）
   'displayPref.title': '调整显示',
   'displayPref.description': '仅调整本机看板的显示与顺序，不会停止采集或额度读取。',

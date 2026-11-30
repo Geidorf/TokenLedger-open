@@ -335,7 +335,7 @@ describe('额度', () => {
 });
 
 describe('整张卡的显示模型', () => {
-  const base = { range: 'today' as const, error: '', quota: { kind: 'loading' as const }, theme: 'dark' as const };
+  const base = { range: 'today' as const, failure: null, quota: { kind: 'loading' as const }, theme: 'dark' as const };
 
   it('还没有统计时数字位全是「—」，不画 0', () => {
     const model = buildCardModel({ ...base, stats: null, loadedAt: null });
@@ -367,8 +367,11 @@ describe('整张卡的显示模型', () => {
     const snapshot = buildCardModel({ ...base, stats: stats({ meta: { stale: true } }), loadedAt: new Date() });
     expect(snapshot.status.text).toMatch(/^历史快照 · 更新于 /);
     expect(snapshot.status.notable).toBe(true);
-    const failed = buildCardModel({ ...base, stats: null, loadedAt: null, error: '读取失败：数据库忙' });
+    // 失败原因现在是类型而不是中文串：后端异常文本根本没机会进到这里。
+    const failed = buildCardModel({ ...base, stats: null, loadedAt: null, failure: 'read' });
     expect(failed.status).toEqual({ text: '读取失败，请重试', error: true, notable: true });
+    const scanFailed = buildCardModel({ ...base, stats: null, loadedAt: null, failure: 'scan' });
+    expect(scanFailed.status).toEqual({ text: '扫描失败，请重试', error: true, notable: true });
   });
 });
 

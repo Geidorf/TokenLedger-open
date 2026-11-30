@@ -10,7 +10,8 @@ import {
   type WidgetConfig,
   type WidgetRange,
 } from '../utils/widgetConfig';
-import { buildCardModel, buildCardQuota, type CardTheme, type WidgetQuotaRead } from './widget/cardModel';
+import { t } from '../i18n';
+import { buildCardModel, buildCardQuota, type CardFailure, type CardTheme, type WidgetQuotaRead } from './widget/cardModel';
 import { LedgerCard } from './widget/LedgerCard';
 import { RoutingCard } from './widget/RoutingCard';
 import { PanelCard, type PanelToggleTarget, type TrayPanelStatus } from './widget/PanelCard';
@@ -71,7 +72,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   // 顶栏的范围分段是本次会话的临时覆盖，设置里的「默认范围」才是每次打开的起点。
   const [rangeOverride, setRangeOverride] = useState<WidgetRange | null>(null);
   const [snapshot, setSnapshot] = useState<WidgetSnapshot | null>(null);
-  const [errors, setErrors] = useState<Partial<Record<WidgetRange, string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<WidgetRange, CardFailure>>>({});
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [theme, setTheme] = useState<CardTheme>(() => resolveWidgetTheme(DEFAULT_WIDGET_CONFIG.theme, prefersLightScheme()));
@@ -127,10 +128,10 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
         const quota = result.failed ? failedWidgetQuota() : readWidgetQuota(result.response);
         setSnapshot((value) => value && ({ ...value, quota }));
       });
-      setErrors((value) => ({ ...value, [nextRange]: '' }));
+      setErrors((value) => ({ ...value, [nextRange]: undefined }));
     } catch {
       if (current !== generation.current) return;
-      setErrors((value) => ({ ...value, [nextRange]: '读取失败' }));
+      setErrors((value) => ({ ...value, [nextRange]: 'read' }));
     }
   }, []);
 
@@ -258,7 +259,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     try {
       setPanelStatus(await invoke<TrayPanelStatus>('tray_panel_toggle', { target, enabled }));
     } catch {
-      setPanelError('切换失败，请到主窗口重试');
+      setPanelError(t('widget.panelSwitchFailed'));
     } finally {
       setPanelPending(null);
     }
@@ -280,7 +281,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     } catch {
       // 迟到的扫描失败不能盖过新范围或后来成功读取的状态。
       if (current === generation.current && requestedRange === rangeRef.current) {
-        setErrors((value) => ({ ...value, [requestedRange]: '扫描失败' }));
+        setErrors((value) => ({ ...value, [requestedRange]: 'scan' }));
       }
     } finally {
       setBusy(false);
@@ -319,7 +320,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     range,
     stats: currentSnapshot?.stats ?? null,
     loadedAt: currentSnapshot?.loadedAt ?? null,
-    error: errors[range] ?? '',
+    failure: errors[range] ?? null,
     quota: buildCardQuota(currentSnapshot?.quota ?? null, config.providerId),
     theme,
   }), [range, currentSnapshot, errors, config.providerId, theme]);
