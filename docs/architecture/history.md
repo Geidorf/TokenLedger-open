@@ -150,3 +150,4 @@
 | `check-sensitive-terms.mjs` 的 `--tree` 模式从未被任何门禁调用（全树 65 文件 / 535 处） | 新增 `--tree-ratchet` 棘轮并接入 `npm run check`；存量清理待拍板 | ADR-ARCH-142 |
 | CI 缺三条棘轮与四条判据测试，只在本地 `npm run check` 里跑 | 全部搬进 PR 主路径；新增第 11 条判据「判据测试必须接入 CI」（2 条测试） | ADR-ARCH-143 |
 | `check:workflows` 只在 CI 注释里被提到、`check:android:widget-previews` 只有测试在跑 | 判据扩到 `check:*` 并剥掉 YAML 注释再匹配；两条步骤真的补进 CI | ADR-ARCH-144 |
+| 模块级表直接调 `t()` 会把语言冻在加载时（26 处命中、真实 1 处） | 文案门禁新增第二条规则（不往函数体里走）；`PricingSection` 拆成顺序常量 + `localized` 表 | ADR-ARCH-145 |
