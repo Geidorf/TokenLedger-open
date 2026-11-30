@@ -34,6 +34,7 @@ import {
   findDocPathDrift,
   findTestCountDrift,
   findSchemaVersionDrift,
+  findMapModuleDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -661,6 +662,26 @@ test('设计文档写的「当前 schema 版本」与代码不符要报出来', 
 
 test('真实仓库的 schema 版本说法与代码一致', () => {
   assert.deepEqual(findSchemaVersionDrift(process.cwd()), []);
+});
+
+test('顶层模块没进架构地图要报出来', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src-tauri', 'src'), { recursive: true });
+  for (const name of ['alpha.rs', 'beta.rs', 'main.rs', 'alpha_tests.rs']) {
+    fs.writeFileSync(path.join(root, 'src-tauri', 'src', name), '// stub\n');
+  }
+  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'architecture-map.md'), [
+    '| 领域 | `alpha.rs` |',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findMapModuleDrift(root).map((entry) => entry.detail);
+  // main.rs 与 *_tests.rs 不算「可以拿来用的模块」。
+  assert.deepEqual(drift, ['1 个顶层模块没进架构地图：beta.rs']);
+});
+
+test('真实仓库的每个顶层模块都进了架构地图', () => {
+  assert.deepEqual(findMapModuleDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

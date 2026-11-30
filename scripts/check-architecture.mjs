@@ -717,6 +717,38 @@ export function findTestCountDrift(root = ROOT, readFile = (file) => fs.readFile
  * 漂一次，而读文档的人会以为库里还是老版本。本仓库每个迁移都是「一个常量 + 一段 `if user_version <
  * 常量`」，所以「当前版本」就是这些常量的最大值——没有第六处需要维护。
  */
+/**
+ * 架构地图必须提到 `src-tauri/src/` 的每一个顶层模块。
+ *
+ * 这张图存在的意义是「下一个人知道有哪些模块可以直接用」。实测它漏了 **10 个**真实模块
+ * （`usage_anomaly`、`period_report`、`budget_publish`、`routing_publish`、`peer_live`、
+ * `query_snapshot`、`models_dev`、`project_index`、`autostart`、`peer_wire`）——建了共享模块却不
+ * 登记，等于让它退回成某个人脑子里的知识。
+ *
+ * 排除 `main.rs`（启动壳）与 `*_tests.rs`（测试外迁的落点）：它们不是「可以拿来用的模块」。
+ */
+export function findMapModuleDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let map;
+  let names;
+  try {
+    map = readFile(path.join(root, 'docs', 'architecture', 'architecture-map.md'));
+    names = fs.readdirSync(path.join(root, 'src-tauri', 'src'));
+  } catch {
+    return [];
+  }
+  const missing = names
+    .filter((name) => name.endsWith('.rs'))
+    .filter((name) => name !== 'main.rs' && !name.endsWith('_tests.rs'))
+    .filter((name) => !map.includes(name))
+    .sort();
+  if (missing.length === 0) return [];
+  return [{
+    kind: 'map-module-missing',
+    signature: 'architecture-map:modules',
+    detail: `${missing.length} 个顶层模块没进架构地图：${missing.join('\u3001')}`,
+  }];
+}
+
 export function findSchemaVersionDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let design;
   let dbSource;
@@ -1042,6 +1074,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const docPathDrift = findDocPathDrift(root);
   const testCountDrift = findTestCountDrift(root);
   const schemaVersionDrift = findSchemaVersionDrift(root);
+  const mapModuleDrift = findMapModuleDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1081,6 +1114,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...docPathDrift,
     ...testCountDrift,
     ...schemaVersionDrift,
+    ...mapModuleDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({
