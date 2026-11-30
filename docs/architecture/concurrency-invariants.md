@@ -99,6 +99,8 @@ CLOUD_SESSION_COORDINATOR.commit  →  with_cloud_session_gate_lock（跨进程�
    即**不能出现两条都能进入同步流程的路径**。
 6. 该块里每个云端请求都走 `cloud_http::send_with_lease`（或明确说明为什么不能，例如要读响应体
    做 schema 降级），**租约前后的两次检查一次都不少**。
+7. 扫源码的契约测试要跟着搬：`project_dimension_guard_tests` 断言的是「整条管线的签名列表」，
+   切出一块就**往那个列表里加一个签名**，否则被搬走的那一半再也没人看（ADR-ARCH-197）。
 
 第 5 条是最容易在切分中破掉的：把「同步前准备」搬到另一个模块后，如果准备阶段也去拿单飞，
 就变成了两段式加锁，中间会漏进第二个同步。正确做法是**准备阶段留在单飞内部**。
@@ -108,11 +110,14 @@ CLOUD_SESSION_COORDINATOR.commit  →  with_cloud_session_gate_lock（跨进程�
 - `CloudSessionCoordinator` 本体（约 700 行）：世代、刷新单飞、退出 drain 三件事互相引用，
   拆开会产生双向依赖。它的接口已经很小（`acquire` / `commit` / `sign_out`），
   **Deletion Test 的结论是留着**：删掉这一层，复杂性会扩散到每个调用方。
-- `sync_to_supabase` 主体：与 `gateway_cloud`、`usage_dimensions_publish`、`peer_shared_cloud`
-  共享「一次同步」的边界。**契约已定义并落地前两步**：`SyncSession` 收掉了上下文与单飞守卫，
-  两个阶段入口（`device_cloud_move::move_legacy_cloud_rows`、`peer_shared_cloud::sync`）已改成收
-  `&SyncSession`，见 [`sync-session-design.md`](sync-session-design.md)。剩下的第 3 步是把主体拆成
-  六个阶段函数——**那一步才真正改变控制流，需要单独一个回合**。
+- ~~`sync_to_supabase` 主体~~（**已完成**）：`SyncSession` 收掉了上下文与单飞守卫，两个阶段入口改成
+  收 `&SyncSession`；第 3 步的四刀也落完——`collect_raw_sync_logs`（事务边界）、`upload_sync_logs`
+  （schema 降级状态机）、`sync_history_guard::UploadHours::collect`（取小时 → 滤不完整 → 判是否等，
+  三件成套）、`aggregate_sync_payloads`（纯数据变换）。主体 **380 → 276 行**，剩下的是编排：
+  依次调八个阶段函数、在两个分支上决定要不要提前返回。**再往下切就该切控制流本身**，那属于产品
+  语义变更，见 [`sync-session-design.md`](sync-session-design.md)。
+- 唯一还留着的一点：主体里仍有两处「提前返回」的分支判断（无待办工作 / 清理了云端旧行）。合并成
+  一个谓词会改变「什么时候算没事可做」，属于语义决策，不在结构治理范围。
 
 ## 7. 这份表怎么用
 
