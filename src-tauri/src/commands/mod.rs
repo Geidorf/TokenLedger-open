@@ -8391,6 +8391,95 @@ struct RawLog {
     cache_write_known: Option<bool>,
 }
 
+/// 把待上传的行分批推上去。
+///
+/// 里面那三层 `if` 不是重试策略，是**版本兼容策略**：旧云端不认识新列（`cache_write_tokens` /
+/// `cache_write_known` / `gateway_requests`），于是把那一列从 payload 里摘掉、整批再试一次。
+/// 降级状态是本次上传内的局部状态——一次同步里它只会单向退化，不会恢复。
+///
+/// 每次网络等待前后都查一次租约：上传中途切了账号就整笔放弃，不能把 A 账号的数据写进 B 账号。
+async fn upload_sync_logs(
+    app: &AppContext,
+    sync: &SyncSession,
+    client: &reqwest::Client,
+    url: &str,
+    sync_logs: &[Value],
+) -> Result<(), String> {
+    let mut include_cache_write = true;
+    let mut include_cache_provenance = true;
+    let mut include_gateway_requests = true;
+    for chunk in sync_logs.chunks(SYNC_BATCH_SIZE) {
+        loop {
+            sync.session_lease.ensure_current(app)?;
+            let payload: Vec<Value> = chunk
+                .iter()
+                .map(|log| {
+                    let mut cloned = log.clone();
+                    let obj = cloned.as_object_mut().unwrap();
+                    obj.remove("raw_ids");
+                    if !include_cache_write {
+                        obj.remove("cache_write_tokens");
+                    }
+                    if !include_cache_provenance {
+                        obj.remove("cache_write_known");
+                    }
+                    if !include_gateway_requests {
+                        obj.remove("gateway_requests");
+                    }
+                    cloned
+                })
+                .collect();
+
+            let res = client
+                .post(url)
+                .header("apikey", &sync.config.supabase_key)
+                .header(
+                    "Authorization",
+                    format!("Bearer {}", sync.session.access_token),
+                )
+                .header("Content-Type", "application/json")
+                .header("Prefer", "resolution=merge-duplicates,return=minimal")
+                .header(
+                    "x-tokenledger-cache-provenance",
+                    if include_cache_provenance { "1" } else { "0" },
+                )
+                .json(&payload)
+                .send()
+                .await
+                .map_err(|e| format!("Cloud sync failed: {}", e))?;
+            sync.session_lease.ensure_current(app)?;
+
+            if res.status().is_success() {
+                break;
+            }
+            let status = res.status();
+            let body = res.text().await.unwrap_or_default();
+            sync.session_lease.ensure_current(app)?;
+            if include_cache_provenance && body.contains("cache_write_known") {
+                include_cache_provenance = false;
+                continue;
+            }
+            if include_cache_write && body.contains("cache_write_tokens") {
+                log::warn!(
+                "Cloud schema predates cache_write_tokens; retrying without the column. Apply the repository migrations (`supabase db push`, see supabase/README.md) to enable split cache sync; supabase/schema.sql is a stale baseline and must not be executed directly."
+            );
+                include_cache_write = false;
+                include_cache_provenance = false;
+                continue;
+            }
+            if include_gateway_requests && body.contains("gateway_requests") {
+                log::warn!(
+                "Cloud schema predates gateway_requests; retrying without the column. Apply the repository migrations (see supabase/README.md) to record gateway provenance."
+            );
+                include_gateway_requests = false;
+                continue;
+            }
+            return Err(supabase_api_error(status, body));
+        }
+    }
+    Ok(())
+}
+
 /// 在一个 Immediate 事务里取出本次要上传的原始行，并登记「正在发送」。
 ///
 /// 事务里做三件事，缺一件都会让「上传后再标记已同步」出现窗口：
@@ -8757,78 +8846,7 @@ async fn sync_to_supabase_locked(
     // Clouds deployed before schema v2 don't have the cache_write_tokens
     // column yet; PostgREST rejects unknown keys, so drop the field and
     // retry once, then keep it dropped for the remaining chunks.
-    let mut include_cache_write = true;
-    let mut include_cache_provenance = true;
-    let mut include_gateway_requests = true;
-    for chunk in sync_logs.chunks(SYNC_BATCH_SIZE) {
-        loop {
-            sync.session_lease.ensure_current(app)?;
-            let payload: Vec<Value> = chunk
-                .iter()
-                .map(|log| {
-                    let mut cloned = log.clone();
-                    let obj = cloned.as_object_mut().unwrap();
-                    obj.remove("raw_ids");
-                    if !include_cache_write {
-                        obj.remove("cache_write_tokens");
-                    }
-                    if !include_cache_provenance {
-                        obj.remove("cache_write_known");
-                    }
-                    if !include_gateway_requests {
-                        obj.remove("gateway_requests");
-                    }
-                    cloned
-                })
-                .collect();
-
-            let res = client
-                .post(&url)
-                .header("apikey", &sync.config.supabase_key)
-                .header(
-                    "Authorization",
-                    format!("Bearer {}", sync.session.access_token),
-                )
-                .header("Content-Type", "application/json")
-                .header("Prefer", "resolution=merge-duplicates,return=minimal")
-                .header(
-                    "x-tokenledger-cache-provenance",
-                    if include_cache_provenance { "1" } else { "0" },
-                )
-                .json(&payload)
-                .send()
-                .await
-                .map_err(|e| format!("Cloud sync failed: {}", e))?;
-            sync.session_lease.ensure_current(app)?;
-
-            if res.status().is_success() {
-                break;
-            }
-            let status = res.status();
-            let body = res.text().await.unwrap_or_default();
-            sync.session_lease.ensure_current(app)?;
-            if include_cache_provenance && body.contains("cache_write_known") {
-                include_cache_provenance = false;
-                continue;
-            }
-            if include_cache_write && body.contains("cache_write_tokens") {
-                log::warn!(
-                    "Cloud schema predates cache_write_tokens; retrying without the column. Apply the repository migrations (`supabase db push`, see supabase/README.md) to enable split cache sync; supabase/schema.sql is a stale baseline and must not be executed directly."
-                );
-                include_cache_write = false;
-                include_cache_provenance = false;
-                continue;
-            }
-            if include_gateway_requests && body.contains("gateway_requests") {
-                log::warn!(
-                    "Cloud schema predates gateway_requests; retrying without the column. Apply the repository migrations (see supabase/README.md) to record gateway provenance."
-                );
-                include_gateway_requests = false;
-                continue;
-            }
-            return Err(supabase_api_error(status, body));
-        }
-    }
+    upload_sync_logs(app, &sync, &client, &url, &sync_logs).await?;
 
     // Aggregates the gateway merge no longer produces. Upserts go first so a
     // failure here leaves extra rows for the retry, never a missing hour.
