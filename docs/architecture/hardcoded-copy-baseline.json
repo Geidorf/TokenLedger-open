@@ -10,7 +10,6 @@
   "src/components/usage/UsagePage.tsx": 9,
   "src/components/usage/usageSummary.ts": 8,
   "src/components/widget/LedgerCard.tsx": 26,
-  "src/components/widget/PanelCard.tsx": 40,
   "src/components/widget/RoutingCard.tsx": 8,
   "src/components/widget/TrendSpark.tsx": 6,
   "src/components/widget/WidgetChrome.tsx": 6,
