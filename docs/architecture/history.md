@@ -174,3 +174,4 @@
 | `useQuota` 五个入口各写一遍「领取世代 + 忙碌 + 每次 await 复核 + 收尾」 | 收成 `beginCloudMutation()`；`claimCloudMutation` 变成它的确认包装 | ADR-ARCH-172 的延伸 |
 | `useProjectDimension` 两个命令入口、`useStats` 四处「切到可信快照」各写一遍 | 合成 `runCommand` 与 `applyTrustedSnapshot`；`setDetails` 留在调用点 | ADR-ARCH-176（见 decisions） |
 | 预算与异常两类提醒各自写一遍「桌面通知 + webhook 转发」投递策略 | 收成 `alert_delivery::{DeliverableAlert, deliver_alerts}`；`AlertState` 刻意不合并 | ADR-ARCH-166 的延伸 |
+| 额度提醒是第三份「通知 + webhook 转发」；该文件被集成测试用 `#[path]` 复用 | 接入 `alert_delivery`；测试 crate 加同签名桩（保留通知、只吞 webhook） | ADR-ARCH-177 的延伸 |
