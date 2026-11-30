@@ -239,7 +239,7 @@ export function EntityDashboardModal({
   const compositionToggleRef = useSegmentedIndicator<HTMLDivElement>();
   const recent = data?.historyPage?.items || [];
   const granularityLabel = detailGranularityLabel(data?.historyPage);
-  const rangeLabel = range === 'custom' ? rangeDisplayName('custom', customRange) : t(range === 'today' ? 'range.today' : range === 'week' ? 'range.week' : range === 'month' ? 'range.month' : range === 'year' ? 'range.year' : 'entity.rangeAll');
+  const rangeLabel = range === 'custom' ? rangeDisplayName('custom', customRange) : t(range === 'today' ? 'range.today' : range === 'week' ? 'range.week' : range === 'month' ? 'range.month' : range === 'year' ? 'range.year' : 'range.all');
   const peakCopy = useMemo(() => {
     if (!data?.peak?.bucket) return t('entity.noPeak');
     return `${data.peak.bucket} · ${formatTokens(data.peak.tokens || 0)}`;

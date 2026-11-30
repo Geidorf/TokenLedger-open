@@ -76,14 +76,14 @@ export function isDayDrillQuery(
     && filters.search === '';
 }
 
-// 与界面其它地方共用同一批键：范围名来自 `dashboard.range.*`，页面名来自 `usage.sub.*`
+// 与界面其它地方共用同一批键：范围名来自 `range.*`，页面名来自 `usage.sub.*`
 // 与 `shell.nav.*`。「返回」按钮说出的名字必须和用户刚离开的那个页面一模一样。
 const RETURN_RANGE_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = localized({
-  today: 'dashboard.range.today',
-  week: 'dashboard.range.week',
-  month: 'dashboard.range.month',
-  year: 'dashboard.range.year',
-  all: 'dashboard.range.all',
+  today: 'range.today',
+  week: 'range.week',
+  month: 'range.month',
+  year: 'range.year',
+  all: 'range.all',
 });
 
 const ORIGIN_TAB_LABELS: Record<Tab, string> = localized({

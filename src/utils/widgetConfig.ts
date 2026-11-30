@@ -65,9 +65,9 @@ export const WIDGET_RANGES: ReadonlyArray<{
   label: string;
   previous: string;
 }> = [
-  { id: 'today', get label() { return t('widgetCfg.range.today'); }, get previous() { return t('widgetCfg.range.todayPrevious'); } },
-  { id: 'week', get label() { return t('widgetCfg.range.week'); }, get previous() { return t('widgetCfg.range.weekPrevious'); } },
-  { id: 'month', get label() { return t('widgetCfg.range.month'); }, get previous() { return t('widgetCfg.range.monthPrevious'); } },
+  { id: 'today', get label() { return t('range.today'); }, get previous() { return t('widgetCfg.range.todayPrevious'); } },
+  { id: 'week', get label() { return t('range.week'); }, get previous() { return t('widgetCfg.range.weekPrevious'); } },
+  { id: 'month', get label() { return t('range.month'); }, get previous() { return t('widgetCfg.range.monthPrevious'); } },
 ];
 
 /**

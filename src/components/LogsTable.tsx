@@ -109,6 +109,14 @@ function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>):
  * 一条明细及其展开行。只接收这一行用到的值，搜索框打字、展开别的行、
  * 「加载更多」追加新行时，已画好的行不再重新渲染（行数上千时每次按键原本要重算全部行）。
  */
+const RANGE_LABEL_KEYS: Record<Exclude<RangeKey, 'custom'>, 'range.today' | 'range.week' | 'range.month' | 'range.year' | 'range.all'> = {
+  today: 'range.today',
+  week: 'range.week',
+  month: 'range.month',
+  year: 'range.year',
+  all: 'range.all',
+};
+
 const LogRow = memo(function LogRow({
   log,
   rowKey,
@@ -490,7 +498,7 @@ export function LogsTable({
         </div>
         <div className="details-context-badges" aria-label={t('logs.scopeAria')}>
           <span>{scope === 'cloud' ? t('logs.scope.cloud') : t('logs.scope.local')}</span>
-          <span>{range === 'custom' ? rangeDisplayName('custom', customRange) : range === 'today' ? t('logs.range.today') : range === 'week' ? t('logs.range.week') : range === 'month' ? t('logs.range.month') : range === 'year' ? t('logs.range.year') : t('logs.range.all')}</span>
+          <span>{range === 'custom' ? rangeDisplayName('custom', customRange) : t(RANGE_LABEL_KEYS[range])}</span>
           <span>{granularityLabel}</span>
         </div>
       </div>

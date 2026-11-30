@@ -282,16 +282,16 @@ interface DashboardFrame {
 // 模块级表必须用 `localized`（每次读取才查词表）。直接写 `t(...)` 会在模块加载时
 // 把语言冻住：用户切到英文后这些标签仍是中文，直到整页重载。
 const RANGE_CONTROL_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = localized({
-  today: 'dashboard.range.today',
-  week: 'dashboard.range.week',
-  month: 'dashboard.range.month',
-  year: 'dashboard.range.year',
-  all: 'dashboard.range.all',
+  today: 'range.today',
+  week: 'range.week',
+  month: 'range.month',
+  year: 'range.year',
+  all: 'range.all',
 });
 
 export function rangeControlLabel(range: RangeKey, customRange: CustomDateRange | null): string {
   if (range !== 'custom') return RANGE_CONTROL_LABELS[range];
-  return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : t('dashboard.range.custom');
+  return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : t('range.custom');
 }
 
 
