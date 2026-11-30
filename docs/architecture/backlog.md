@@ -17,25 +17,24 @@
 > 只放**还没做**的。做完的把结论并进 `history.md`，别让「已完成」和「还没做」混在同一张清单里
 > ——那是同一类熵：清单一旦读不出剩余工作，它就不再是任务池。
 
-### (A) 7 个测试文件各手写一份 `CREATE TABLE token_logs`
+### (A) ✅ 不合并：7 份 `CREATE TABLE token_logs` 是**不同年代的 schema**
 
-`scanner/tests/cumulative.rs`、`session_analysis/tests.rs`、`wallpaper/tests/fetch_stats.rs`、
-`usage_dimension_days.rs`、`scan_scale_gate_tests.rs` 等各自手写当前 schema；
-`db/tests/schema_upgrade.rs` 与 `antigravity_provenance_v16.rs` 写的是**历史 schema**（那是它们
-存在的意义，不能合并）。
+逐份看下来，这不是「同一份东西抄了七遍」：
 
-风险：`db.rs` 加一列而某个夹具没跟上，那些测试就在**一个与生产不同的表上**验证行为，而结果是
-绿的。
-
-两种修法各有代价，暂不拍板：
-
-| 方案 | 做法 | 代价 |
+| 位置 | 列数 | 是什么 |
 |---|---|---|
-| A. 用 `db::init_db` | 夹具直接调生产初始化 | 测试会连带建出全部表、索引与迁移；单测变慢，且与无关 schema 耦合 |
-| B. 共享一份「当前 token_logs」DDL | 抽一个测试辅助常量 | 仍与 `db.rs` 各存一份，**照样会漂**——只是从 5 份变 1 份 |
+| `db.rs` 的 `CREATE TABLE` | 15 | **建库时的形状**；`cache_write_known` / `usage_provenance` 是后续迁移加上去的 |
+| `db/tests/schema_upgrade.rs`、`antigravity_provenance_v16.rs` | 旧 | **历史 schema**，它们存在的意义就是升级路径 |
+| `scan_scale_gate_tests.rs` | 17 | **迁移之后的最终形状**（含那两列） |
+| `scanner/tests/cumulative.rs` | 13 | 只建这个用例真正用到的列 |
+| `usage_dimension_days.rs`、`wallpaper/tests/fetch_stats.rs`、`session_analysis/tests.rs` | 子集 | 同上，故意最小化 |
 
-真正解决问题的是 A 的变体：让 `db.rs` 把 token_logs 的列清单导出成常量，夹具与生产**共用**
-同一份。这需要动 `db.rs` 的初始化结构，属于要单独设计的一批。
+把七份收成一份**会做错**：`db.rs` 那份必须停在「建库时」，而 `scan_scale_gate_tests.rs` 那份必须
+是「迁移后」。合成一份等于把两件事绑死，之后加迁移就得同时改测试的意图。
+
+**保留的真实风险**（不需要合并来解）：某个「想镜像最新形状」的夹具可能落后于最新迁移。这类只有
+`scan_scale_gate_tests.rs` 一处，加列时跟着改就行；真要机器守，得让迁移脚本导出「最终列集合」再与
+夹具比对，那是另一件事，价值不如它引入的复杂度。
 
 ### (B) `macos_wallpaper_window.rs` 的「主线程投递」骨架重复两次
 
