@@ -12,7 +12,10 @@
 历史完成项（74 条）在 [`history.md`](history.md)：那里只放「做过什么、为什么这么做」。
 本文件只保留**还没做或需要拍板**的事项。
 
-## 记录在案：两处重复**不做**，以及为什么
+## 记录在案：暂不做的重复，以及为什么
+
+> 只放**还没做**的。做完的把结论并进 `history.md`，别让「已完成」和「还没做」混在同一张清单里
+> ——那是同一类熵：清单一旦读不出剩余工作，它就不再是任务池。
 
 ### (A) 7 个测试文件各手写一份 `CREATE TABLE token_logs`
 
@@ -43,37 +46,6 @@
 **为什么没动**：整段是 `#[cfg(target_os = "macos")]`。本机是 Windows、CI 是 Linux，
 `cargo check` 都不会类型检查这段代码——改完无法验证。留给有 macOS 环境的工位，或等
 `cargo check --target aarch64-apple-darwin` 可用时再做。
-
-### (D) ✅ 已完成：判据上线，且第一版报了误报
-
-初查以为「有函数带 `#[tauri::command]` 却没注册」。做完判据后发现**是误报**：那个函数上并没有属性，
-是它上方的**文档注释里写着**这段文字。
-
-真问题因此变成两个，都已收口：
-
-1. 判据按纯文本搜索属性 → 只认行首（`/^[ 	]*#\[tauri::command\]/gmu`），并补一条用例锁住
-   「注释里提到属性不算声明」；
-2. 例外表清空——这条轴现在是零容忍。
-
-`scripts/check-tauri-commands.mjs` 已接入 `npm run check` 与 CI，6 条自测。
-
-### (E) `#[allow(dead_code)]` 的审计：六项里两项是「待清理」的累积
-
-扫 `#[allow(dead_code)]` 修饰的项，再在全仓（含 `src-tauri/tests`、`src/**`）按名字数引用，得 21 项、
-其中 6 项全仓只出现一次：
-
-| 项 | 位置 | 判断 |
-|---|---|---|
-| `age_secs` | `cache.rs` | **有意保留**：注释写明是诊断助手，等设置面板接 |
-| `draw_lockscreen_main_trend` / `_kpi_panel` / `_tool_distribution_panel` | `wallpaper/lockscreen.rs` | **有意保留**：注释写明是未来「可选锁屏模式」的版式备选 |
-| `append_stats_filters` | `stats_rows.rs` | ✅ **已删**（熵治理 183）：被 `append_stats_filters_with_entity` 取代，自己只是一行转调 |
-| `get_cloud_stats_impl` | `commands/mod.rs` | ✅ **已删**（熵治理 183）：「等后续统一清理」等不来调用方 |
-
-前四项是好的形态——**带着理由的 `allow(dead_code)`**；后两项已按上面的验证方式删除，
-`clippy -D warnings` 与全量测试均通过。
-
-**一条留下的判断**：「保留待后续统一清理」这类注释**不是理由，是债**。如果它真的还要被用，
-应该写清「谁在什么时候会用它」；否则就是没人删的临时堆积。
 
 ### (F) 已核查：文档里的路径引用不做判据
 
@@ -188,30 +160,10 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
 **为什么没动**：与 (C) 是同一个问题的一半——先决定「产品要不要有可导出的诊断」，再决定
 前端是把 `console` 换成统一上报函数，还是继续只给开发看。现在改成统一函数只是换了个名字。
 
-### 已修：门禁推导规则变化后没同步更新它的判据
-
-2026-11 全量 `npm run check` 在 `release security tests` 处失败：
-`scripts/check-required-gates.test.mjs` 里写死了「前端改动必跑门禁」的期望列表，
-而本任务池早期把 `check:architecture` 加进了 `frontend` 规则却没有更新该期望。
-
-教训：**门禁脚本的规则表同时被生产代码和它自己的测试消费**，改规则必须跑
-`npm run test:release-security`（或直接 `node --test scripts/check-required-gates.test.mjs`）。
-单跑 `check:gates` 只打印推导结果，不会发现判据过期。
-
-## 前端待治理（2026-11-28 子代理审计，按价值排序）
-
-每条都有证据文件与行号，可直接开工；已完成的 CSS/utils/近似重复不在本表。
-
-| # | 问题 | 证据 | 最低成本方案 |
+| # | 问题 | 证据 | 方案 |
 |---|---|---|---|
-| 1 | ~~失败上报分裂~~ **已修（ADR-ARCH-092）**：`utils/reportError.ts` 统一错误文本与开发诊断；两处会误导状态的静默 catch 改为记录 + 保留原状态 | `App.tsx:484,101`、`AppHeader.tsx:112,124`、`useStats.ts:503`、`useBehaviorAnalysis.ts:238,249`、`useTheme.ts:62`、`shareCardRenderer.ts:892`；会误导界面的：`useAlertWebhooks.ts:182`、`WidgetView.tsx:131,299-314`、`useBudget.ts:131` | 统一 `reportError(cause, {surface})`，先替换 8 处 console-only 与 3 处会误导状态的静默 catch |
-| 2 | ~~「可见才轮询」手写 5 份~~ **已修（ADR-ARCH-095）**：`hooks/useVisiblePoll` 收掉形状相同的 3 处；`settings/*` 两处同形但被在途分支占用，合并后再收 | `features/gateway/ProviderHealth.tsx:13-27`、`RequestLogPage.tsx:277-284`、`ContentSamplingPanel.tsx:53-58`、`settings/RoutingPublishCard.tsx:50-67`、`settings/UsageDimensionsCard.tsx:103-130`；共享原语 `utils/statsRefreshSubscription.ts:3-25` 被 `WidgetView.tsx:207-215` 绕开 | 抽 `hooks/useVisiblePoll(read, ms)`（带 requestId 与失败策略）；两个 hook 迁 `src/hooks/` |
-| 3 | ~~自定义范围校验两套规则且已不一致~~ **已修（ADR-ARCH-083）**：契约层 `validateCustomRange` 返回错误码，UI 只做映射 |
-| 4 | ~~规则层藏在组件里~~ **已修（ADR-ARCH-096）**：四个判定移 `utils/entityComparability.ts`、`civilDateInZone` 归 `utils/civilDate.ts`、跨页文案移 `utils/heldRangeNotice.ts` | `EntityDashboardModal.tsx:142-221`（`sameStringSet`/`sameCostQueryScope`/`civilDateInZone`/`sameFreshnessWindow` 全未导出）；`BehaviorAnalysisView.tsx:21` 从 `DashboardTab.tsx:298-300` 引入文案 | 判定移到 `src/utils/`，文案函数改收 `translate` 参数 |
-| 5 | ~~`QuotaSection` 状态密度~~ **已修（ADR-ARCH-099）**：按资源拆五个 hook，组件 1,188 → 896 行、只剩 1 个 `useState`。`MainApp`（`App.tsx` 近 1,100 行）**被在途分支占用**，等合并后单独一条 | `settings/QuotaSection.tsx:253-278`、`:112,116,358,362,366,382,395,410,437`；`App.tsx:83-1178` | 按资源拆 hook（claude 状态栏 / 自定义端点 / 快照动作）；`MainApp` 先抽 `useSessionActions` |
-| 6 | i18n：`FULLY_LOCALIZED` 名单外仍有中英硬编码；`lang` 进依赖数组 20 处。**棘轮守新增（ADR-ARCH-116）**，已按文件清零：`App.tsx`、`ShareCardModal`、`ScanStartupSection`、`WidgetSection`、`PricingSection`、`DataHelpSection`、`useSettings.ts`、设置侧栏目的地。基线 1,656/72 → **1,310/54**，其中 **346 条/5 文件有意保留中文**（导出模板固定 zh、成本档位名、报告模板命名），**真正可迁移的是 964 条 / 48 文件** |
-| 7 | ~~同一派生值写 2+ 份且语义不同~~ **已修（ADR-ARCH-084）**：`formatLocalDateTime` 六条预设 + `useNowTick`；余下 `sameCustomRange` 三份待处理 |
-| 8 | ~~断言过宽~~ **已修（ADR-ARCH-085）**：三处改成能定位到字段的断言，并用「改坏实现→看红→恢复」验证有效 |
+| 5 | `QuotaSection` 状态密度**已修**（ADR-ARCH-099，组件 1,188 → 882 行）；余下 `App.tsx`（1,199 行，其中约 1,100 行是 `MainApp` 的装配与动作编排）**仍需单独评估** | `App.tsx` 全文 | 先列「哪些动作真的属于装配」，再抽 hook；不要按行数硬切 |
+| 6 | i18n：`FULLY_LOCALIZED` 名单外仍有中英硬编码；`lang` 进依赖数组 20 处。**棘轮守新增（ADR-ARCH-116）**，已按文件清零：`App.tsx`、`ShareCardModal`、`ScanStartupSection`、`WidgetSection`、`PricingSection`、`DataHelpSection`、`useSettings.ts`、设置侧栏目的地。基线 1,656/72 → **715/36**，其中约 570 条属「有意保留 / 数据 / 海报 / 壁纸」四档，**机械可迁档已清空**（见下文分诊表） |
 
 ## 安卓结构债（待执行）
 
@@ -293,42 +245,6 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
 |---|---|---|
 | 按路径复用生产文件 | `tests/quota_parser.rs` 用 `#[path]` 编译 `settings.rs`、`quota/mod.rs` 等；新模块必须同步登记 | 属于既有设计，不做重构；改这些文件时记得双份清单 |
 
-### 已删除：`scripts/render-share-fixtures.mjs`（194 行）
-
-**为什么删**：`package.json`、CI 工作流、其它脚本与文档里都没有引用它；脚本第一件事是
-`require.resolve('@napi-rs/canvas')`，而 `@napi-rs/canvas` **不在依赖里**（`package-lock.json`
-只有传递依赖 `@napi-rs/wasm-runtime`），也就是说它在这份仓库里根本跑不起来。它默认把产物写到
-一个带内部任务编号的私有产物目录。留着它只会让下一个人以为「海报模板有离线渲染工具」
-而实际一跑就崩。
-
-**若要恢复**：需要先决定海报模板是否需要离线渲染（以及谁维护 `@napi-rs/canvas` 这个原生依赖），
-再把脚本作为正式工具接入门禁或文档，而不是把一份跑不起来的脚本放回 `scripts/`。
-
-### 已接入门禁：`scripts/increment-version.test.mjs`（14 条判据）
-
-**做了什么**：原先那条「npm release entry forwards the major target」用例在临时目录里
-`spawnSync('npm.cmd', ['run', 'release:bump'])`，10 秒超时后 `status` 为 `null`——它依赖 npm
-的启动速度，因此从没进过门禁也没人发现它红。现在拆成两件可独立断言的事：
-
-1. 仓库 `package.json` 的 `release:bump` 入口必须带 `--explicit-release`（读源码断言，不 spawn npm）；
-2. 脚本本身前后各跑一次 `check-version.mjs`，断言输出 `Version check passed: 2.0.0` 与文件落盘。
-
-新增 `test:version-bump`，同时接进 `run-checks.mjs`（放在 `version:check` 之后）与 CI 主路径。
-14 条判据现在在本机秒级通过。
-
-### 已修：用「不存在的字面量」定位会让断言恒真
-
-`tests/frontend-contracts.test.mjs::populated dashboard groups insight panels…` 原先用
-`source.indexOf('className={\`dashboard-grid')` 取栅栏起点。该字面量早随卡片布局消失，
-`indexOf` 返回 `-1`，于是后面所有「A 在 B 之前」的比较因 `-1` 最小而恒真——守卫没有度量任何东西。
-
-已改为用仍生效的 `<DashboardLayoutGrid` 作锚点，并对每个下标加 `index >= 0` 断言，
-锚点消失时用例会明确报「定位锚点不存在」（ADR-ARCH-028）。
-
-**推广（同批已做）**：新增测试助手 `anchorIndex(haystack, marker)`——取下标前先断言锚点存在。
-除了上面那处，`temporalSource` 里节奏/异常面板的先后、以及导出 HTML 里工具与模型的排序断言
-也改用它；其余用 `indexOf` 做比较的位置逐个看过，要么已有存在性断言，要么被「-1 时更小/更大」
-的方向天然拦住（例如 `> guard`）。
 
 ## 文案迁移：机械可迁部分已收敛（更新于 2026-11-30）
 

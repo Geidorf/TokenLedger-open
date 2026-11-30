@@ -180,3 +180,7 @@
 | 八处生产调用点把 `tools: []`/`search: null`/`tokenMode` 抄一遍 | 契约本就「省略即中性」，删掉手写默认；补 2 条等价性测试 | ADR-ARCH-181 |
 | 脚本索引触发列写着已改名的 `npm run build:all:local` | 改正并新增判据「索引里的 `npm run X` 必须在 package.json 存在」（`test:architecture` 31 条） | ADR-ARCH-144 的延伸 |
 | 状态页数字两次滞后几十批，每次靠手工发现 | 新增判据「状态页数字必须与实测一致」（只核能算出来的四项）；顺手改准「机器判据」那一行 | ADR-ARCH-185 |
+| 有函数看似带 `#[tauri::command]` 却没注册（实为注释里提到该属性） | 新增 `check-tauri-commands`（声明↔注册双向，只认行首属性），6 条自测；接入 check 与 CI | ADR-ARCH-144 的第二次教训 |
+| `append_stats_filters` 被 `..._with_entity` 取代、`get_cloud_stats_impl` 无调用方 | 两处都删掉；「保留待后续统一清理」这类注释不算理由 | 熵治理 183 |
+| 门禁推导规则表被生产代码与它自己的测试同时消费，改规则忘了改期望 | 当时已修；教训是「改 `check-required-gates` 规则必须连它的测试一起跑」 | 见 backlog 历史 |
+| `scripts/render-share-fixtures.mjs` 无人引用、依赖缺失（`@napi-rs/canvas` 不在依赖里） | 删除（194 行）；恢复前需先决定海报模板是否要离线渲染 | 见 backlog 历史 |
