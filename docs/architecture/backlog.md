@@ -12,6 +12,38 @@
 历史完成项（74 条）在 [`history.md`](history.md)：那里只放「做过什么、为什么这么做」。
 本文件只保留**还没做或需要拍板**的事项。
 
+## 记录在案：两处重复**不做**，以及为什么
+
+### (A) 7 个测试文件各手写一份 `CREATE TABLE token_logs`
+
+`scanner/tests/cumulative.rs`、`session_analysis/tests.rs`、`wallpaper/tests/fetch_stats.rs`、
+`usage_dimension_days.rs`、`scan_scale_gate_tests.rs` 等各自手写当前 schema；
+`db/tests/schema_upgrade.rs` 与 `antigravity_provenance_v16.rs` 写的是**历史 schema**（那是它们
+存在的意义，不能合并）。
+
+风险：`db.rs` 加一列而某个夹具没跟上，那些测试就在**一个与生产不同的表上**验证行为，而结果是
+绿的。
+
+两种修法各有代价，暂不拍板：
+
+| 方案 | 做法 | 代价 |
+|---|---|---|
+| A. 用 `db::init_db` | 夹具直接调生产初始化 | 测试会连带建出全部表、索引与迁移；单测变慢，且与无关 schema 耦合 |
+| B. 共享一份「当前 token_logs」DDL | 抽一个测试辅助常量 | 仍与 `db.rs` 各存一份，**照样会漂**——只是从 5 份变 1 份 |
+
+真正解决问题的是 A 的变体：让 `db.rs` 把 token_logs 的列清单导出成常量，夹具与生产**共用**
+同一份。这需要动 `db.rs` 的初始化结构，属于要单独设计的一批。
+
+### (B) `macos_wallpaper_window.rs` 的「主线程投递」骨架重复两次
+
+`show_wallpaper_window` 与 `hide_wallpaper_window` 各写一遍同一段：在主线程就内联执行，否则
+`run_on_main_thread` + 取消标记 + `sync_channel(1)` + `recv_timeout(5s)`，超时后置取消标记。
+**取消标记与超时是成对的**（主线程侧先查标记，调用方侧超时后置位），漏一边就是挂死或白跑。
+
+**为什么没动**：整段是 `#[cfg(target_os = "macos")]`。本机是 Windows、CI 是 Linux，
+`cargo check` 都不会类型检查这段代码——改完无法验证。留给有 macOS 环境的工位，或等
+`cargo check --target aarch64-apple-darwin` 可用时再做。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
