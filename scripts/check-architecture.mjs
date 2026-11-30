@@ -999,10 +999,27 @@ export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFil
     expect('status-judge-scripts', judgeScripts.length, Number(judgeClaim[1]));
   }
 
-  const zhClaim = /`i18n\/zh\.ts` ([\d,]+)/u.exec(doc);
-  if (zhClaim) expect('status-zh-lines', linesOf('src/i18n/zh.ts'), Number(zhClaim[1].replaceAll(',', '')));
-  const typesClaim = /`types\.ts` ([\d,]+)/u.exec(doc);
-  if (typesClaim) expect('status-types-lines', linesOf('src/types.ts'), Number(typesClaim[1].replaceAll(',', '')));
+  // 花括号简写不是真路径，单列一条：`quota_sync/{tests,mod}.rs` 3,289 / 2,246。
+  const braceClaim = /`quota_sync\/\{tests,mod\}\.rs` ([\d,]+) \/ ([\d,]+)/u.exec(doc);
+  if (braceClaim) {
+    expect('status-lines:src-tauri/src/quota_sync/tests.rs', linesOf('src-tauri/src/quota_sync/tests.rs'), Number(braceClaim[1].replaceAll(',', '')));
+    expect('status-lines:src-tauri/src/quota_sync/mod.rs', linesOf('src-tauri/src/quota_sync/mod.rs'), Number(braceClaim[2].replaceAll(',', '')));
+  }
+
+  // 状态页里所有「反引号路径 + 行数」的说法都核一遍：路径能解析到就比行数，解析不到就跳过
+  // （`Ledger*.kt` 这类通配、`quota_sync/{tests,mod}.rs` 这类花括号简写都不是真路径）。
+  for (const match of doc.matchAll(/`([A-Za-z0-9_/.-]+\.(?:rs|ts|tsx|kt))`\s*\*{0,2}([\d,]+)/gu)) {
+    const [, relative, claimed] = match;
+    const candidates = [
+      relative,
+      `src/${relative}`,
+      `src-tauri/src/${relative}`,
+      `apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/${relative}`,
+    ];
+    const resolved = candidates.find((candidate) => fs.existsSync(path.join(root, candidate)));
+    if (!resolved) continue;
+    expect(`status-lines:${resolved}`, linesOf(resolved), Number(claimed.replaceAll(',', '')));
+  }
 
   try {
     const baseline = JSON.parse(readFile(path.join(root, 'docs/architecture/hardcoded-copy-baseline.json')));

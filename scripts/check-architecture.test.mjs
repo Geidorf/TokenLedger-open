@@ -519,6 +519,27 @@ test('状态页上的数字与实测不一致要报出来', () => {
   assert.deepEqual(drift, ['status-adr-count:状态页写 5，实测 2']);
 });
 
+test('状态页里每一处「路径 + 行数」都核，而不只是最大的那个', () => {
+  const root = fixture({});
+  const arch = path.join(root, 'docs', 'architecture');
+  fs.mkdirSync(arch, { recursive: true });
+  fs.mkdirSync(path.join(root, 'src-tauri', 'src', 'gateway'), { recursive: true });
+  fs.writeFileSync(path.join(arch, 'decisions.md'), ['## ADR-ARCH-001 甲', ''].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(arch, 'hardcoded-copy-baseline.json'), JSON.stringify({}));
+  fs.writeFileSync(path.join(root, 'src-tauri', 'src', 'commands.rs'), ['a', 'b', ''].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(root, 'src-tauri', 'src', 'gateway', 'server.rs'), ['a', 'b', 'c', ''].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(arch, 'README.md'), [
+    '| 结构决策 | **1 条 ADR** |',
+    '| 最大的 Rust 文件 | `commands.rs` **2 行** |',
+    '| 其次 | `gateway/server.rs` 9 |',
+    '| 通配不算 | `Ledger*.kt` 最大 403 |',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findStatusPageDrift(root).map((entry) => entry.detail);
+  // 第一条（最大的那个）对；第二条（其次）错——旧判据只核第一条，会漏掉它。
+  assert.deepEqual(drift, ['状态页写 9，实测 3']);
+});
+
 test('真实仓库的状态页数字与实测一致', () => {
   assert.deepEqual(findStatusPageDrift(process.cwd()), []);
 });
