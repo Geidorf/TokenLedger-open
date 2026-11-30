@@ -32,6 +32,7 @@ import {
   findStatusPageDrift,
   findAdrDrift,
   findDocPathDrift,
+  findTestCountDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -612,6 +613,32 @@ test('历史性文档（decisions / history）不参与路径判据', () => {
 
 test('真实仓库的当前事实类文档没有失效路径', () => {
   assert.deepEqual(findDocPathDrift(process.cwd()), []);
+});
+
+test('索引里写的自测条数与测试文件不符要报出来', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'scripts', 'check-a.test.mjs'), [
+    "test('甲', () => {});",
+    "test('乙', () => {});",
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'scripts.md'), [
+    '| 判据 | 配套测试 | 状态 |',
+    '| `check-a.mjs` | `check-a.test.mjs` | 3 条 |',
+    '| `check-b.mjs` | `check-b.test.mjs` | 4 条 |',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findTestCountDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
+  assert.deepEqual(drift, [
+    'test-count-drift:索引写 check-a.mjs 有 3 条自测，check-a.test.mjs 里实际 2 条',
+    'test-count-missing:索引列出 check-b.test.mjs，但文件不存在',
+  ]);
+});
+
+test('真实仓库的脚本索引自测条数与测试文件一致', () => {
+  assert.deepEqual(findTestCountDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

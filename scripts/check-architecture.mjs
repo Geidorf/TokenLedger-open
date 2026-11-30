@@ -668,6 +668,48 @@ function currentTruthDocs(root) {
   return files;
 }
 
+/**
+ * 脚本索引里「每个判据有几条自测」那一列必须等于测试文件里 `test(` 的个数。
+ *
+ * 这一列是「复述一个能从仓库算出来的数字」（ADR-ARCH-190），而它会随每一次加测试漂移——
+ * 实测上线时 `check-tauri-commands` 写着 5 条、实际 6 条。
+ *
+ * 只核形如 `| \`x.mjs\` | \`x.test.mjs\` | N 条 |` 的行；「工具型」和「—」的行跳过。
+ */
+const TEST_COUNT_ROW = /^\| `([a-z0-9-]+\.mjs)` \| `([a-z0-9-]+\.test\.mjs)` \| (\d+) \u6761 \|$/gmu;
+
+export function findTestCountDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let doc;
+  try {
+    doc = readFile(path.join(root, 'docs', 'architecture', 'scripts.md'));
+  } catch {
+    return [];
+  }
+  const drift = [];
+  for (const match of doc.matchAll(TEST_COUNT_ROW)) {
+    const [, script, testFile, claimed] = match;
+    let source;
+    try {
+      source = readFile(path.join(root, 'scripts', testFile));
+    } catch {
+      drift.push({
+        kind: 'test-count-missing',
+        signature: `scripts/${testFile}`,
+        detail: `索引列出 ${testFile}，但文件不存在`,
+      });
+      continue;
+    }
+    const actual = (source.match(/^test\(/gmu) || []).length;
+    if (actual === Number(claimed)) continue;
+    drift.push({
+      kind: 'test-count-drift',
+      signature: script,
+      detail: `索引写 ${script} 有 ${claimed} 条自测，${testFile} 里实际 ${actual} 条`,
+    });
+  }
+  return drift;
+}
+
 export function findDocPathDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const drift = [];
   for (const file of currentTruthDocs(root)) {
@@ -969,6 +1011,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const statusPageDrift = findStatusPageDrift(root);
   const adrDrift = findAdrDrift(root);
   const docPathDrift = findDocPathDrift(root);
+  const testCountDrift = findTestCountDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1006,6 +1049,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...statusPageDrift,
     ...adrDrift,
     ...docPathDrift,
+    ...testCountDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({
