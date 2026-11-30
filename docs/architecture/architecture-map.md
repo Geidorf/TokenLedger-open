@@ -196,6 +196,14 @@ JVM 单测，不需要 gradle / SDK / 模拟器。
 | 云端数据库对象与 RLS | `supabase/migrations/` | Rust `quota_sync.rs`、`peer_sync/`、Android `SupabaseGateway.kt` |
 | 版本与发布 | `VERSIONING.md`、`package.json` | `npm run version:check` |
 
+**云端 SQL 的「当前定义」在哪**：`supabase/migrations/` 是唯一权威，但同一个函数会被多份迁移
+`create or replace`（例如 `upsert_quota_snapshots_v` 出现在 7 份里）。规则是**最后一份定义它的迁移
+才是有效定义**；要找当前实现，`grep -l "function <名字>" supabase/migrations/*.sql | tail -1`。
+
+审计过一件容易埋雷的事：31 份迁移里**每个函数名只有一种参数签名**——没有出现
+「`create or replace function f(int)` 改成 `f(bigint)` 后变成两个重载、旧的还留着」那类堆积。
+改签名时必须显式 `drop function` 旧的，否则会悄悄多出一个重载。
+
 **改动规则**：任何字段新增都必须同时改契约文档 + 三个消费端 + 契约测试；跨端契约改动
 由 `scripts/check-required-gates.mjs` 强制跑 `typecheck` / `test:frontend` / `test:unit`。
 
