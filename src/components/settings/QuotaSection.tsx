@@ -37,9 +37,10 @@ import {
   useFirstEnableSignal,
 } from './SettingsPrimitives';
 import type { RequestConfirmation } from '../../utils/confirmation';
-import { focusWrapTarget, quotaClearFeedback, quotaSyncCapacityMessage } from '../../utils/frontendContracts';
+import { quotaClearFeedback, quotaSyncCapacityMessage } from '../../utils/frontendContracts';
 import { QUOTA_ALERT_THRESHOLDS, toggleQuotaAlertThreshold, useQuotaAlertSettings } from '../../hooks/useQuota';
 import { t, useLang } from '../../i18n';
+import { trapTabKey } from '../anchoredPopover';
 
 export interface QuotaSectionProps {
   /** 设置分区是否当前可见；隐藏时清理未提交的密钥草稿。 */
@@ -87,22 +88,7 @@ function ClaudeSetupPreviewDialog({ preview, busy, onCancel, onConfirm }: {
         onCancelRef.current();
         return;
       }
-      const dialog = dialogRef.current;
-      if (event.key !== 'Tab' || !dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), pre[tabindex]'));
-      if (focusable.length === 0) return;
-      const wrapTarget = focusWrapTarget(
-        event.shiftKey ? 'backward' : 'forward',
-        document.activeElement === focusable[0],
-        document.activeElement === focusable[focusable.length - 1],
-      );
-      if (wrapTarget === 'last') {
-        event.preventDefault();
-        focusable[focusable.length - 1].focus();
-      } else if (wrapTarget === 'first') {
-        event.preventDefault();
-        focusable[0].focus();
-      }
+      trapTabKey(event, dialogRef.current, 'button:not([disabled]), pre[tabindex]');
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => {

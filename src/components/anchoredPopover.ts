@@ -14,8 +14,8 @@ export const FOCUSABLE_SELECTOR = [
  * 弹层/对话框内可聚焦的元素。选择器只有 `FOCUSABLE_SELECTOR` 一份；这里额外做两件每处都要做的事：
  * 过滤 `hidden`（隐藏按钮不该进 Tab 序列），以及只在给定根节点内查找。
  *
- * 此前三个对话框各自把同一串选择器字面量抄了一遍（与 `FOCUSABLE_SELECTOR` 内容相同、顺序不同），
- * 另有两处只取按钮或加 `pre[tabindex]`——那些是**有意收窄**，继续传自定义选择器即可。
+ * 此前多个对话框各自把同一串选择器字面量抄了一遍（与 `FOCUSABLE_SELECTOR` 内容相同、顺序不同），
+ * 另有三处只取按钮、加 `pre[tabindex]` 或加 `select`——那些是**有意收窄**，继续传自定义选择器即可。
  */
 export function focusablesWithin(root: Element, selector: string = FOCUSABLE_SELECTOR): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(selector))
@@ -31,9 +31,11 @@ export function focusablesWithin(root: Element, selector: string = FOCUSABLE_SEL
  *
  * 选择与环绕规则仍由 `FOCUSABLE_SELECTOR` 与 `focusWrapTarget` 各管一处，这里只负责组装。
  */
-export function trapTabKey(event: KeyboardEvent, dialog: Element | null): void {
+export function trapTabKey(event: KeyboardEvent, dialog: Element | null, selector?: string): void {
   if (event.key !== 'Tab' || !dialog) return;
-  const focusable = focusablesWithin(dialog);
+  // 两处对话框有意收窄可选范围（只收按钮、或加上 `pre[tabindex]` 让代码块可聚焦），
+  // 通过 `selector` 传进来；环绕规则仍只有一份。
+  const focusable = selector ? focusablesWithin(dialog, selector) : focusablesWithin(dialog);
   if (focusable.length === 0) {
     // 没有可聚焦元素时把焦点留在对话框上，Tab 不逃到背后的页面。
     event.preventDefault();

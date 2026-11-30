@@ -8,11 +8,11 @@ import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { FlaskConical } from 'lucide-react';
 import type { QuotaExperimentalPlanView, QuotaProviderEnvelope } from '../../types';
-import { focusWrapTarget } from '../../utils/frontendContracts';
 import { experimentalPlanCardView } from '../../utils/quotaSourceView';
 import { t, useLang } from '../../i18n';
 import { DisclosurePanel, SettingsCard, SettingsGroup, SettingsToggleRow } from './SettingsPrimitives';
 import { QuotaSourceStatus } from './QuotaSourceStatus';
+import { trapTabKey } from '../anchoredPopover';
 
 function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
   plan: QuotaExperimentalPlanView;
@@ -37,22 +37,7 @@ function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
         onCancelRef.current();
         return;
       }
-      const dialog = dialogRef.current;
-      if (event.key !== 'Tab' || !dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled])'));
-      if (focusable.length === 0) return;
-      const wrapTarget = focusWrapTarget(
-        event.shiftKey ? 'backward' : 'forward',
-        document.activeElement === focusable[0],
-        document.activeElement === focusable[focusable.length - 1],
-      );
-      if (wrapTarget === 'last') {
-        event.preventDefault();
-        focusable[focusable.length - 1].focus();
-      } else if (wrapTarget === 'first') {
-        event.preventDefault();
-        focusable[0].focus();
-      }
+      trapTabKey(event, dialogRef.current, 'button:not([disabled])');
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => {

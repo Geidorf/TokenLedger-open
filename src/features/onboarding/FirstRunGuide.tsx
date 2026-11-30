@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useLang, useT, type MessageKey } from '../../i18n';
 import { LanguageSelect } from '../../i18n/LanguageSelect';
 import type { AppSettings } from '../../types';
-import { focusWrapTarget } from '../../utils/frontendContracts';
+import { trapTabKey } from '../../components/anchoredPopover';
 import { gatewayStatus, setModelAccess } from '../gateway/api';
 import { userFacingErrorText } from '../../utils/errorText';
 import {
@@ -247,21 +247,8 @@ function GuideDialog({ steps, done, allDone, actionBusy, error, onAction, onMini
         onMinimizeRef.current();
         return;
       }
-      if (event.key !== 'Tab' || !dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled])'));
-      if (focusable.length === 0) return;
-      const wrap = focusWrapTarget(
-        event.shiftKey ? 'backward' : 'forward',
-        document.activeElement === focusable[0],
-        document.activeElement === focusable[focusable.length - 1],
-      );
-      if (wrap === 'last') {
-        event.preventDefault();
-        focusable[focusable.length - 1].focus();
-      } else if (wrap === 'first') {
-        event.preventDefault();
-        focusable[0].focus();
-      }
+      // 引导页只把按钮与下拉纳入 Tab 序列（文本是说明，不该被 Tab 停住）。
+      trapTabKey(event, dialog, 'button:not([disabled]), select:not([disabled])');
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => {

@@ -2826,6 +2826,31 @@ test('设置危险操作统一使用可访问的确认对话框而不是原生 c
   assert.match(css, /\.confirm-dialog-danger \.confirm-dialog-icon/);
 });
 
+test('对话框的 Tab 环绕只有一处实现', () => {
+  // 六个对话框（确认框、实体看板、模型导入、额度实验计划、额度区、引导页）都走
+  // `anchoredPopover.trapTabKey`。此前它们各写一遍，且「无可聚焦元素」时三种行为不同。
+  // 这条判据拦的是「第七个对话框又手写一遍」。
+  const sources = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(path.join(process.cwd(), dir), { withFileTypes: true })) {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) { walk(rel); continue; }
+      if (!/\.tsx?$/u.test(entry.name) || /\.test\./u.test(entry.name)) continue;
+      sources.push([rel, readSource(path.join(process.cwd(), rel))]);
+    }
+  };
+  walk('src');
+  // 两个允许出现这个名字的文件：定义处与唯一的组装处。
+  const allowed = new Set(['src/utils/contracts/quota.ts', 'src/components/anchoredPopover.ts']);
+  const offenders = sources
+    .filter(([rel]) => !allowed.has(rel))
+    .filter(([, text]) => text.includes('focusWrapTarget'))
+    .map(([rel]) => rel);
+  assert.deepEqual(offenders, []);
+  // 规则本身仍在：trapTabKey 用它。
+  assert.match(readSource(path.join(process.cwd(), 'src', 'components', 'anchoredPopover.ts')), /focusWrapTarget/);
+});
+
 test('development mock supports read-only sync and keeps deletion explicit', async () => {
   const originalWindow = globalThis.window;
   globalThis.window = globalThis;
