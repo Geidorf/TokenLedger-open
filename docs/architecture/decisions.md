@@ -177,6 +177,7 @@
 - [ADR-ARCH-197](#adr-arch-197) 纯数据变换不该长在事务主流程里
 - [ADR-ARCH-198](#adr-arch-198) 判据上线前先量误报，历史文档永远不该被「修正」
 - [ADR-ARCH-201](#adr-arch-201) Rust 侧的「默认值十个副本」：三个查询类型共享同一张过滤表
+- [ADR-ARCH-203](#adr-arch-203) 模态框焦点生命周期：四处收成一份，另三处有意不并
 
 ---
 
@@ -4187,3 +4188,53 @@ let unique_key = format!("agg_{}_{}_{}_{}", key.machine_id, key.tool, key.model,
 
 看一个结构体字面量里 `field: None,` 的比例：**当一个类型的大多数字段在大多数构造点都是 `None`，
 那这些 `None` 就是默认值，不是数据。** 默认值属于类型，不属于每个调用点。
+
+---
+
+## ADR-ARCH-203 模态框焦点生命周期：四处收成一份，另三处有意不并
+
+`ConfirmDialog`、`QuotaSection` 的 Claude 预览、`QuotaExperimentalPlansCard` 的实验套餐风险弹窗、
+`FirstRunGuide` 里有四段**逐行相同**的骨架：
+
+```ts
+const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+const frame = requestAnimationFrame(() => cancelRef.current?.focus());
+// Escape → 最新回调；其它键 → trapTabKey(…)
+return () => { cancelAnimationFrame(frame); removeEventListener(…); previous?.focus({ preventScroll: true }); };
+```
+
+差异只有三个参数：初始焦点目标、Tab 选择器、Escape 回调。收成
+`useModalDialogFocus({ onEscape, initialFocus, tabScope })`。
+
+### 为什么值得收：三条只在边角上出错的不变量
+
+1. 焦点必须在卸载时**恰好恢复一次**——早恢复会让对话框还开着却把焦点丢到背后；
+2. Escape 必须调用**最新的**回调（所以内部有 `onEscapeRef` 一层，依赖数组为空也不会调旧闭包）；
+3. 卸载时必须**取消那一帧**，否则焦点会被一个已经消失的对话框抢走。
+
+三条都不会被普通用例覆盖，抄四遍就是改一处忘三处。`useModalDialogFocus.test.tsx` 逐条钉住。
+
+### 为什么另外三个弹窗**不并**
+
+`EntityDashboardModal`、`ModelsDevImportDialog`、`DashboardDisplayPreferencesDialog` 看起来也是
+同一段，但它们各自有四条不同：
+
+| 差异 | 谁 |
+|---|---|
+| 同步聚焦（无 rAF） | 模型导入 |
+| 聚焦目标取决于关闭按钮是否 disabled | 模型导入 |
+| Escape 有「保存中不关」的条件 | 模型导入 |
+| effect 依赖 `[modelKey]`，切换模型时**重新聚焦**是有意的 | 模型导入 |
+| 恢复焦点**不带** `preventScroll` | 三者都是 |
+
+把它们并进来会让上面任何一条变成「参数」，而参数化的默认值会掩盖差异——正是 ADR-ARCH-170 说的
+「合并前先把差异列成表」。**合的是同一段语义，不是长得像的代码。**
+
+### 一次连带的分层修正
+
+hook 起初从 `../components/anchoredPopover` 取 `trapTabKey`，`check-architecture` 立刻报
+「hooks 不得依赖 ui」。于是把 `FOCUSABLE_SELECTOR` / `focusablesWithin` / `trapTabKey` 搬进
+`src/utils/focusTrap.ts`（纯 DOM、无 React），`anchoredPopover` 只再导出——既有导入面不变。
+
+**判据在这里起的是「设计约束的守门人」作用**：如果没有这条分层判据，这个反向依赖会悄悄留下来，
+而 `hooks` 与 `components` 的边界就此失效。

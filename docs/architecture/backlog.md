@@ -120,39 +120,6 @@
 **顺带一条写法约定**：记录「某处路径已失效」时不要把它写成反引号路径形态，否则它本身就是一条
 失效引用——判据会连着文档一起报（这条笔记第一版就被自己抓了一次）。
 
-### (K) 对话框焦点生命周期的四份副本（可做，未做：需 vitest 验证）
-
-`trapTabKey` 已经把「Tab 不跑出对话框」收成一份（ADR-ARCH-027/170），但它的**外围**还抄了四遍：
-
-| 位置 | 初始焦点 | Tab 范围 |
-|---|---|---|
-| `components/ConfirmDialog.tsx` | 取消按钮 | 默认 |
-| `components/settings/QuotaSection.tsx`（Claude 预览） | 取消按钮 | `button:not([disabled]), pre[tabindex]` |
-| `components/settings/QuotaExperimentalPlansCard.tsx`（实验套餐风险） | 取消按钮 | `button:not([disabled])` |
-| `features/onboarding/FirstRunGuide.tsx` | 弹窗内主按钮 | `button:not([disabled]), select:not([disabled])` |
-
-四份逐行相同的部分：
-
-```ts
-const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-const frame = window.requestAnimationFrame(() => cancelRef.current?.focus());
-const handleKeyDown = (event) => { if (event.key === 'Escape') { …; onCancelRef.current(); return; } trapTabKey(…) };
-document.addEventListener('keydown', handleKeyDown);
-return () => { cancelAnimationFrame(frame); removeEventListener(…); previous?.focus({ preventScroll: true }); };
-```
-
-**为什么值得收**：这里有三条只在边角上出错的不变量——① 焦点必须在卸载时**恰好恢复一次**（早恢复会让
-对话框还开着却把焦点丢到背后）；② Escape 必须调用**最新的** `onCancel`（所以才有 `onCancelRef` 这一层）；
-③ 卸载时必须**取消那一帧**，否则焦点会被一个已经消失的对话框抢走。抄四遍意味着改一处忘三处。
-
-**做法**：`useModalDialogFocus({ onEscape, initialFocus, tabScope })`，返回 `{ dialogRef, initialFocusRef }`，
-`initialFocus` 支持 `'cancel'` 或一个选择器。四份全部迁过去（**不许只建 hook 不迁移**）。
-
-**验收**：`vitest` 全绿（对话框相关用例在 `ConfirmDialog`/`QuotaSection`/`FirstRunGuide` 三处都有）、
-`typecheck`、`lint`、`check:architecture`。切完再补一条「只有一处实现」的判据。
-
-**为什么还没做**：130 号机画布门禁持锁，`vitest` 属避让范围。
-
 ### (L) 审计发现：`peer_sync_clear_config` 是没有任何调用方的 IPC 命令（可删，未做：需 cargo + 重新生成权限）
 
 **证据**：

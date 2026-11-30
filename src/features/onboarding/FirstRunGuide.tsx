@@ -1,10 +1,10 @@
 import { Check, Cloud, FolderSearch, Lock, Network, Smartphone, Sparkles, X, type LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLang, useT, type MessageKey } from '../../i18n';
 import { LanguageSelect } from '../../i18n/LanguageSelect';
 import type { AppSettings } from '../../types';
-import { trapTabKey } from '../../components/anchoredPopover';
+import { useModalDialogFocus } from '../../hooks/useModalDialogFocus';
 import { gatewayStatus, setModelAccess } from '../gateway/api';
 import { userFacingErrorText } from '../../utils/errorText';
 import {
@@ -230,33 +230,12 @@ function GuideDialog({ steps, done, allDone, actionBusy, error, onAction, onMini
   onDismiss: () => void;
 }) {
   const t = useT();
-  const dialogRef = useRef<HTMLElement>(null);
-  const onMinimizeRef = useRef(onMinimize);
-  useEffect(() => { onMinimizeRef.current = onMinimize; }, [onMinimize]);
-
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = dialogRef.current;
-    const frame = window.requestAnimationFrame(() => {
-      const target = dialog?.querySelector<HTMLElement>('.onboarding-step.is-current .primary-inline, .onboarding-footer .primary-inline');
-      (target ?? dialog)?.focus();
-    });
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onMinimizeRef.current();
-        return;
-      }
-      // 引导页只把按钮与下拉纳入 Tab 序列（文本是说明，不该被 Tab 停住）。
-      trapTabKey(event, dialog, 'button:not([disabled]), select:not([disabled])');
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('keydown', handleKeyDown);
-      previous?.focus({ preventScroll: true });
-    };
-  }, []);
+  // 引导页把初始焦点放在当前步骤的主按钮上（不是取消/关闭），Tab 只收按钮与下拉。
+  const { dialogRef } = useModalDialogFocus({
+    onEscape: onMinimize,
+    initialFocus: '.onboarding-step.is-current .primary-inline, .onboarding-footer .primary-inline',
+    tabScope: 'button:not([disabled]), select:not([disabled])',
+  });
 
   const currentId = steps.find((step) => step.status === 'todo')?.id;
   const dialog = (

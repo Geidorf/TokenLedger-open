@@ -195,3 +195,4 @@
 | 同步主流程里长着约 105 行的纯数据变换（分组/累加/算费/拼 payload） | 外迁 `aggregate_sync_payloads`；主体 366 → 276 行；`agg_` 拼法改用 `Bucket::unique_key()` | ADR-ARCH-197 |
 | 文档里的路径会在搬文件后静默失效，全量判据误报 405 条 | 收窄到「根相对写法 + 当前事实类文档」，`0 / 279` 后立为零容忍；上线即抓到 `DESIGN.md` 两处真漂移 | ADR-ARCH-198 |
 | 三个统计查询类型把 `#[serde(default)]` 的默认值在 13 个文件里手抄 303 行 | 各加 `Default`，调用点改 `..Default::default()`，303 行 → 0；新增过滤字段从改 30 处变成改 1 处 | ADR-ARCH-201 |
+| 模态框焦点生命周期（初始聚焦/Escape/Tab/卸载恢复）在四处逐行重复 | 收成 `useModalDialogFocus`；`trapTabKey` 等纯 DOM 工具搬到 `src/utils/focusTrap.ts`（`hooks` 不得依赖 `components`）；另三个弹窗因行为不同有意不并 | ADR-ARCH-203 |

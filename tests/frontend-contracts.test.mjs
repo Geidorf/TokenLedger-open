@@ -2812,23 +2812,26 @@ test('设置危险操作统一使用可访问的确认对话框而不是原生 c
   const quotaSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
   const dialog = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
   const popover = readSource(path.join(process.cwd(), 'src', 'components', 'anchoredPopover.ts'));
+  const focusTrap = readSource(path.join(process.cwd(), 'src', 'utils', 'focusTrap.ts'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(app, /const requestConfirmation = useCallback<RequestConfirmation>/);
   assert.match(app, /<ConfirmDialog[\s\S]*onCancel=\{\(\) => settleConfirmation\(false\)\}/);
   assert.doesNotMatch(`${settings}\n${quota}\n${quotaSection}`, /window\.confirm/);
   assert.match(dialog, /role="alertdialog"/);
   assert.match(dialog, /aria-modal="true"/);
-  // 聚焦环绕的组装收在 `anchoredPopover.trapTabKey` 一处：对话框只接线，规则在那边断言。
-  assert.match(dialog, /trapTabKey/);
-  assert.match(popover, /export function trapTabKey/);
-  assert.match(popover, /focusWrapTarget/);
+  // 焦点生命周期（初始聚焦、Escape、Tab 环绕、卸载恢复）收在 `useModalDialogFocus` 一处，
+  // 环绕规则本身在 `utils/focusTrap` 一处：对话框只接线，规则在那边断言。
+  assert.match(dialog, /useModalDialogFocus/);
+  assert.match(popover, /export \{ FOCUSABLE_SELECTOR, focusablesWithin, trapTabKey \} from '\.\.\/utils\/focusTrap'/);
+  assert.match(focusTrap, /export function trapTabKey/);
+  assert.match(focusTrap, /focusWrapTarget/);
   assert.match(css, /\.confirm-dialog \{[\s\S]*width: min\(480px/);
   assert.match(css, /\.confirm-dialog-danger \.confirm-dialog-icon/);
 });
 
 test('对话框的 Tab 环绕只有一处实现', () => {
   // 六个对话框（确认框、实体看板、模型导入、额度实验计划、额度区、引导页）都走
-  // `anchoredPopover.trapTabKey`。此前它们各写一遍，且「无可聚焦元素」时三种行为不同。
+  // `trapTabKey`。此前它们各写一遍，且「无可聚焦元素」时三种行为不同。
   // 这条判据拦的是「第七个对话框又手写一遍」。
   const sources = [];
   const walk = (dir) => {
@@ -2840,15 +2843,15 @@ test('对话框的 Tab 环绕只有一处实现', () => {
     }
   };
   walk('src');
-  // 两个允许出现这个名字的文件：定义处与唯一的组装处。
-  const allowed = new Set(['src/utils/contracts/quota.ts', 'src/components/anchoredPopover.ts']);
+  // 两个允许出现这个名字的文件：定义处（`utils/focusTrap`）与契约层的唯一组装处。
+  const allowed = new Set(['src/utils/contracts/quota.ts', 'src/utils/focusTrap.ts']);
   const offenders = sources
     .filter(([rel]) => !allowed.has(rel))
     .filter(([, text]) => text.includes('focusWrapTarget'))
     .map(([rel]) => rel);
   assert.deepEqual(offenders, []);
-  // 规则本身仍在：trapTabKey 用它。
-  assert.match(readSource(path.join(process.cwd(), 'src', 'components', 'anchoredPopover.ts')), /focusWrapTarget/);
+  // 规则本身仍在：trapTabKey 用它（它住在 `utils/focusTrap`，弹层与模态框 hook 都从那里取）。
+  assert.match(readSource(path.join(process.cwd(), 'src', 'utils', 'focusTrap.ts')), /focusWrapTarget/);
 });
 
 test('development mock supports read-only sync and keeps deletion explicit', async () => {

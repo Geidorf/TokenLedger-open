@@ -1,4 +1,4 @@
-import { type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
+import { type MouseEvent as ReactMouseEvent, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Cloud, FileDiff, FlaskConical, Gauge, KeyRound, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type {
@@ -19,6 +19,7 @@ import {
   type ClaudeStatuslinePreview,
   useQuotaClaudeStatusline,
 } from '../../hooks/useQuotaClaudeStatusline';
+import { useModalDialogFocus } from '../../hooks/useModalDialogFocus';
 import { useQuotaCustomEndpoints } from '../../hooks/useQuotaCustomEndpoints';
 import { useQuotaSnapshotActions } from '../../hooks/useQuotaSnapshotActions';
 import { useQuotaSourceDetections } from '../../hooks/useQuotaSourceDetections';
@@ -40,7 +41,6 @@ import type { RequestConfirmation } from '../../utils/confirmation';
 import { quotaClearFeedback, quotaSyncCapacityMessage } from '../../utils/frontendContracts';
 import { QUOTA_ALERT_THRESHOLDS, toggleQuotaAlertThreshold, useQuotaAlertSettings } from '../../hooks/useQuota';
 import { t, useLang } from '../../i18n';
-import { trapTabKey } from '../anchoredPopover';
 
 export interface QuotaSectionProps {
   /** 设置分区是否当前可见；隐藏时清理未提交的密钥草稿。 */
@@ -71,32 +71,10 @@ function ClaudeSetupPreviewDialog({ preview, busy, onCancel, onConfirm }: {
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const dialogRef = useRef<HTMLElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const onCancelRef = useRef(onCancel);
-
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  }, [onCancel]);
-
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const frame = window.requestAnimationFrame(() => cancelRef.current?.focus());
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onCancelRef.current();
-        return;
-      }
-      trapTabKey(event, dialogRef.current, 'button:not([disabled]), pre[tabindex]');
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('keydown', handleKeyDown);
-      previous?.focus({ preventScroll: true });
-    };
-  }, []);
+  const { dialogRef, cancelRef } = useModalDialogFocus({
+    onEscape: onCancel,
+    tabScope: 'button:not([disabled]), pre[tabindex]',
+  });
 
   const dialog = (
     <div

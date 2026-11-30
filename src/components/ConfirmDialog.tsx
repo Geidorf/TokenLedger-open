@@ -1,8 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
-import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ConfirmationRequest } from '../utils/confirmation';
-import { trapTabKey } from './anchoredPopover';
+import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { t } from '../i18n';
 
 interface ConfirmDialogProps extends ConfirmationRequest {
@@ -19,35 +18,7 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
-  const dialogRef = useRef<HTMLElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const onCancelRef = useRef(onCancel);
-
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  }, [onCancel]);
-
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const frame = window.requestAnimationFrame(() => cancelRef.current?.focus());
-    const dialog = dialogRef.current;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onCancelRef.current();
-        return;
-      }
-      trapTabKey(event, dialog);
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('keydown', handleKeyDown);
-      previous?.focus({ preventScroll: true });
-    };
-  }, []);
+  const { dialogRef, cancelRef } = useModalDialogFocus({ onEscape: onCancel });
 
   const dialog = (
     <div

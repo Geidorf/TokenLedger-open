@@ -3,16 +3,16 @@
 // 从 `QuotaSection.tsx` 拆出（该文件原有 2,116 行、九个组件）。风险确认是这条来源特有的
 // 交互，独立成文件后「确认后方可读取」的流程只在一处。
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { FlaskConical } from 'lucide-react';
 import type { QuotaExperimentalPlanView, QuotaProviderEnvelope } from '../../types';
 import { experimentalPlanCardView } from '../../utils/quotaSourceView';
+import { useModalDialogFocus } from '../../hooks/useModalDialogFocus';
 import { t, useLang } from '../../i18n';
 import { DisclosurePanel, SettingsCard, SettingsGroup, SettingsToggleRow } from './SettingsPrimitives';
 import { QuotaSourceStatus } from './QuotaSourceStatus';
-import { trapTabKey } from '../anchoredPopover';
 
 function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
   plan: QuotaExperimentalPlanView;
@@ -20,32 +20,10 @@ function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const dialogRef = useRef<HTMLElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const onCancelRef = useRef(onCancel);
-
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  }, [onCancel]);
-
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const frame = window.requestAnimationFrame(() => cancelRef.current?.focus());
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onCancelRef.current();
-        return;
-      }
-      trapTabKey(event, dialogRef.current, 'button:not([disabled])');
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('keydown', handleKeyDown);
-      previous?.focus({ preventScroll: true });
-    };
-  }, []);
+  const { dialogRef, cancelRef } = useModalDialogFocus({
+    onEscape: onCancel,
+    tabScope: 'button:not([disabled])',
+  });
 
   const host = plan.host ?? t('qs.plan.officialHost');
   const dialog = (
