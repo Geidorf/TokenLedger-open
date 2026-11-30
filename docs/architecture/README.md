@@ -38,19 +38,19 @@
 平时不逐批打扰；每个批次的结论与证据写在本目录的 `decisions.md` 与 `backlog.md`，
 以及对应 commit message 里。
 
-## 当前状态（第 156 批后）
+## 当前状态（第 160 批后）
 
 | 指标 | 值 |
 |---|---|
-| 结构决策 | **119 条 ADR**（`decisions.md`，带主题索引） |
-| 机器判据 | **16 条**：`check-architecture.mjs` 内 11 条 + 独立脚本 5 条（`check-workflow-runs` / `check-hardcoded-copy` 三条规则 / `check-unused-exports` 两条规则 / `check-sensitive-terms` / `check-effective-tokens`） |
+| 结构决策 | **122 条 ADR**（`decisions.md`，带主题索引） |
+| 机器判据 | **17 条**：`check-architecture.mjs` 内 12 条 + 独立脚本 5 条（`check-workflow-runs` / `check-hardcoded-copy` 三条规则 / `check-unused-exports` 两条规则 / `check-sensitive-terms` / `check-effective-tokens`） |
 | 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
 | 全量门禁 | `npm run check` 通过（Supabase SQL 与 Android 门禁需外部条件，见 `backlog.md`） |
 | 最大的 Rust 文件 | `commands/mod.rs` **10,042 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114） |
 | 其次 | `quota_sync/{tests,mod}.rs` 3,289 / 2,246；`gateway/server.rs` 1,914；`quota/antigravity.rs` 1,778 |
 | 前端最大源文件 | `i18n/zh.ts` 3,701（词表，不拆）；`devMockTauri.ts` 2,738（开发 mock）；`types.ts` 1,480 |
 | Android 最大源文件 | `ui/LedgerDashboardV2Screen.kt` 1,156；`SupabaseGateway.kt` 961；逻辑层 `Ledger*.kt` 最大 403 |
-| 文案棘轮 | 1,656 条 / 72 文件 → **799 条 / 39 文件**（其中约 570 条属「有意保留 / 数据 / 导出」三档，见 `backlog.md` 分诊表） |
+| 文案棘轮 | 1,656 条 / 72 文件 → **715 条 / 36 文件**；**机械可迁档已清空**，余下全是导出模板 / 数据 / 海报 / 壁纸（见 `backlog.md` 分诊表） |
 | 多余导出 | **0**；`utils` 导出名无第二份实现（零容忍，ADR-ARCH-135/136/149） |
 | 公开仓库红线 | 存量 65 文件 / 535 处**已归档为棘轮**，只拦新增（ADR-ARCH-142）；清理待拍板 |
 | 有效 Token 加法 | **只在 `src/types.ts`**（ADR-ARCH-148） |
