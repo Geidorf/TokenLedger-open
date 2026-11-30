@@ -44,6 +44,30 @@
 `cargo check` 都不会类型检查这段代码——改完无法验证。留给有 macOS 环境的工位，或等
 `cargo check --target aarch64-apple-darwin` 可用时再做。
 
+### (C) 三类提醒的 `AlertState` 与 `run_alerts` 骨架仍是三份
+
+**现状**：`quota/alerts.rs`、`budget.rs`、`usage_anomaly.rs` 各有一个 `AlertState`
+（`fired` + `sent` 两个字段、同样的 serde 属性）与一段 `run_alerts`
+（拿锁 → 载入 → plan → 有变化才保存 → 投递）。投递已经收进 `alert_delivery`（ADR-177/178），
+状态与 run 骨架还没收。
+
+**为什么没做**：三处的**输入不同**，且差异不在一个参数上——
+
+| 模块 | 拿锁之前 | 额外输入 | `sent` 的元素类型 |
+|---|---|---|---|
+| 额度 | 先读 settings，`enabled` 为假直接返回 | `providers` | `SentEntry` |
+| 预算 | — | `settings` + `statuses` | `DateTime<Utc>` |
+| 异常 | — | `settings` + `findings` + `local_now` | `DateTime<Utc>` |
+
+要合并得引入 `AlertState<F, S>` 泛型 + 一个收 `plan` 闭包的 `with_alert_state(...)`，并把三个模块
+各自的 `EVALUATION_LOCK` 作为参数传进去（**三把锁不能合成一把**：预算与异常现在可以并发评估）。
+
+**额外的摩擦**：`quota/alerts.rs` 被 `tests/quota_parser.rs` 用 `#[path]` 编进独立测试 crate，
+共享模块也得同样编进去或给桩（ADR-178 的坑）。
+
+**判断**：值得做，但需要一轮完整的 Rust 门禁（当前 `cargo test --test-threads=1` 约 6–8 分钟），
+且改动横跨 3 个文件 + 1 个测试 crate。留给单独一轮，不要和其他改动混在一起。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
