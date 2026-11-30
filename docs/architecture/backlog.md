@@ -101,6 +101,33 @@
 命中公开仓库红线（`0 → 2`），而 `check:tauri-commands` 与 `check:sensitive` **各自都是绿的**。
 这就是「每一步都单独跑绿 ≠ 整段跑绿」的具体形态，已修（改用 `example_tool::example_run`）。
 
+### (I) `LocalStatsQuery` 的空过滤器在 30 个调用点各抄一遍（可做，未做：需 cargo 验证）
+
+**现状**：`commands/mod.rs` 的 `LocalStatsQuery` 每个可选字段都带 `#[serde(default)]`
+——**结构体自己的契约就是「缺省 = None」**，但 Rust 侧的构造点仍然把这一串 `None` 手写出来：
+
+| 字段 | 手写 `field: None,` 的处数 |
+|---|---|
+| `machines` / `tools` | 30 |
+| `machine` / `models` | 33 |
+| `search` | 35 |
+| `tool` / `model` | 37 |
+| `token_mode` | 12 |
+
+分布在 13 个文件（生产 3 处：`cli/mod.rs`、`commands/anomaly_rows.rs`、`commands/mod.rs`；其余在测试）。
+
+**代价不是行数，是那次「加一个过滤器」**：新增一个过滤字段要改 30 个字面量，漏掉任何一个都编译不过
+——这一点还算好；真正的问题是**没有人愿意去加过滤器**，于是新过滤条件倾向于绕道走别的路径。
+
+**做法**：`#[derive(Default)]` + 调用点写 `LocalStatsQuery { range, timezone, ..Default::default() }`。
+`range` / `timezone` 没有有意义的默认值，但它们本来就是显式给的，`Default` 只是给其余字段用。
+
+**验收**：`cargo check --tests`、`clippy --all-targets -D warnings`、`fmt --check`、
+`cargo test -- --test-threads=1`；行为不变（`#[serde(default)]` 早已是同义）。这是 ADR-ARCH-181
+（「把默认值抄到调用点等于让默认值有十个副本」）在 Rust 侧的同一形状。
+
+**为什么还没做**：130 号机画布门禁持锁，`cargo` 属重型编译，需等锁释放。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
