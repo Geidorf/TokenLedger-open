@@ -525,6 +525,41 @@ export function documentedLocalOnlyGates(docText) {
 }
 
 /**
+ * 脚本索引里写的 `npm run xxx` 必须真的存在。
+ *
+ * 索引是这套仓库里读得最多的一份文档（每加一个判据都要登记）。它最容易坏的方式不是漏条目
+ * ——那条已有判据——而是**触发列里写着一个早被改名或删掉的脚本名**：读的人照着敲，得到
+ * 「Missing script」。本次就是这样发现 `run-build-all-local.mjs` 的触发列还写着
+ * `npm run build:all:local`，而实际叫 `build:local`。
+ */
+export function findDocScriptRefs(root, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let doc;
+  let pkg;
+  try {
+    doc = readFile(path.join(root, SCRIPT_DOC_PATH));
+    pkg = JSON.parse(readFile(path.join(root, 'package.json')));
+  } catch {
+    // 夹具目录缺这两份文件时没有可核对的对象。
+    return [];
+  }
+  const declared = new Set(Object.keys(pkg.scripts || {}));
+  const drift = [];
+  const seen = new Set();
+  for (const match of doc.matchAll(/`npm run ([\w:-]+)`/gu)) {
+    const name = match[1];
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (declared.has(name)) continue;
+    drift.push({
+      kind: 'doc-script-missing',
+      signature: name,
+      detail: `${SCRIPT_DOC_PATH} 里写了 \`npm run ${name}\`，但 package.json 没有这个脚本`,
+    });
+  }
+  return drift;
+}
+
+/**
  * `memo` 组件是否自带语言订阅。
  *
  * `memo` 的作用正是「props 没变就不重渲染」，于是父组件因语言变化重渲染时，它被挡在外面。
@@ -658,6 +693,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const stateFileDrift = findStateFileDrift(root);
   const scriptDrift = findScriptDrift(root);
   const untestedJudges = findUntestedJudges(root);
+  const docScriptRefs = findDocScriptRefs(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
@@ -690,6 +726,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...stateFileDrift,
     ...scriptDrift,
     ...untestedJudges,
+    ...docScriptRefs,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({
       kind: 'memo-without-language',

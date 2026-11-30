@@ -26,6 +26,7 @@ import {
   documentedStateFileNames,
   findEnvironmentDrift,
   findScriptDrift,
+  findDocScriptRefs,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -457,4 +458,26 @@ test('memo 组件调 t() 却没有语言订阅会被报出来', () => {
 
 test('真实仓库里没有「memo 加 t() 却不订阅语言」的组件', () => {
   assert.deepEqual(findMemoWithoutLanguageSubscription(process.cwd()), []);
+});
+
+test('脚本索引里写的 npm run 必须真的存在', () => {
+  const root = fixture({});
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    scripts: { 'test:copy': 'node --test scripts/x.test.mjs', 'check:copy': 'node scripts/x.mjs' },
+  }));
+  const docPath = path.join(root, 'docs', 'architecture', 'scripts.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, [
+    '# 脚本索引',
+    '| `x.mjs` | 说明 | `npm run check:copy`、`npm run test:copy` |',
+    '| `y.mjs` | 说明 | `npm run check:gone` |',
+    '',
+  ].join(String.fromCharCode(10)));
+
+  const drift = findDocScriptRefs(root).map((entry) => `${entry.kind}:${entry.signature}`);
+  assert.deepEqual(drift, ['doc-script-missing:check:gone']);
+});
+
+test('真实仓库的脚本索引没有指向不存在的 npm 脚本', () => {
+  assert.deepEqual(findDocScriptRefs(process.cwd()), []);
 });

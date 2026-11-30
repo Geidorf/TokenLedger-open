@@ -127,7 +127,7 @@
 | `release-manifest.mjs` | 发布清单的生成与校验 | `npm run release:manifest`、CI 工作流、被 release-manifest.test.mjs 引用 |
 | `release-manifest.test.mjs` | `release-manifest.mjs` 的判据测试 | `npm run test:release-manifest` |
 | `run-android-gradle.mjs` | Android Gradle 门禁的统一入口（固定 JDK/SDK 环境） | `npm run android:build:debug`、`npm run android:gradle`、`npm run android:screenshot`、`npm run android:screenshot:update`、`npm run android:lint`、`npm run android:apk`、`npm run android:test`、`npm run android:verify`、CI 工作流 |
-| `run-build-all-local.mjs` | 本机全量构建（`npm run build:all:local`），不发布 | `npm run build:local`、被 tests/frontend-contracts.test.mjs 引用 |
+| `run-build-all-local.mjs` | 本机全量构建，不发布 | `npm run build:local`、被 tests/frontend-contracts.test.mjs 引用 |
 | `run-checks.mjs` | 全量门禁编排（`npm run check`） | `npm run check`、被 run-checks.test.mjs 引用 |
 | `run-checks.test.mjs` | run-checks 的 SQL 容器选择判据测试 | 手工执行 |
 | `run-frontend-tests.mjs` | 前端契约测试打包与执行 | `npm run test:frontend` |
