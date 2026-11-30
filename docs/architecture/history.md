@@ -162,3 +162,4 @@
 | 差点删掉历史月桶 `5M`/`5月` 兼容分支（契约要求读者保留） | 回退，并在两处补契约出处注释 | ADR-ARCH-158 |
 | 两条契约测试直接在源码里找中文确认框标题 | `useQuota` 接入 `quotaSync.*`；测试改为「断言键 + 断言词表措辞」两层 | ADR-ARCH-159 |
 | 会话闸门「新租约」的 `Blocked` 字面量写了三份 | 收成 `blocked_gate_state(epoch, nonce, now)`；读侧校验刻意不合并 | ADR-ARCH-164 |
+| 两个分布函数逐字相同；明细列清单在两处 SQL 里重复 | 合成 `local_distribution`；列清单收成 `STAT_ROW_SELECT`；oracle 的重复改名保留并注明理由 | ADR-ARCH-165 |
