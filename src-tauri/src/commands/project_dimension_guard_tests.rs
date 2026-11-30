@@ -120,14 +120,15 @@ fn sql_tables(sql: &str) -> Vec<String> {
 
 #[test]
 fn g1_sync_payload_and_aggregation_key_are_fixed() {
-    // 上传主体在拿到 singleflight 之后的 `sync_to_supabase_locked` 里（手动与自动上传共用）。
-    let body = fn_source(COMMANDS_SOURCE, "async fn sync_to_supabase_locked(");
+    // 上传主体的 payload 组装在 `aggregate_sync_payloads` 里（手动与自动上传共用）。
+    let body = fn_source(COMMANDS_SOURCE, "fn aggregate_sync_payloads(");
     // 同步管线已被拆成几个函数（`SyncSession` 第 3 步）。要断言「发出去的行里带什么、不带什么」，
     // 就得扫**整条链**，而不是某一个函数——否则下一次拆分又会让这条断言失去意义。
     let pipeline = [
         "async fn sync_to_supabase_locked(",
         "async fn upload_sync_logs(",
         "fn collect_raw_sync_logs(",
+        "fn aggregate_sync_payloads(",
     ]
     .iter()
     .map(|signature| fn_source(COMMANDS_SOURCE, signature))

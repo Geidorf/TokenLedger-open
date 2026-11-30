@@ -8569,6 +8569,110 @@ fn collect_raw_sync_logs(
     Ok((raw_logs, dirty))
 }
 
+/// 把待上传的原始行聚成按小时的上传主体。
+///
+/// **网关接管的小时整段跳过**（`gateway_skip_hours`）：那些小时由 `gateway_cloud::plan` 的合并行
+/// 负责，同一小时既有合并行又有逐行明细会让云端统计翻倍（dashboard-stats-v2 §2.5）。
+///
+/// 聚合键（工具 / 模型 / 小时 / 机器）与云端 `unique_key` 同源：`Bucket::unique_key()`。
+fn aggregate_sync_payloads(
+    raw_logs: Vec<RawLog>,
+    gateway_skip_hours: &HashSet<String>,
+    fallback_machine: &str,
+    user_id: &str,
+    prices: &Value,
+    dirty_buckets: &HashSet<scanner_sync::Bucket>,
+) -> Vec<Value> {
+    use scanner_sync::Bucket as AggKey;
+
+    let mut groups: HashMap<AggKey, Vec<RawLog>> = HashMap::new();
+    for raw in raw_logs {
+        let hour_bucket = gateway_cloud::hour_bucket(&raw.timestamp);
+        if gateway_skip_hours.contains(&hour_bucket) {
+            continue;
+        }
+        let mut machine_id = raw.machine_id.clone();
+        if machine_id.is_empty() {
+            machine_id = fallback_machine.to_string();
+        }
+        let key = AggKey {
+            tool: raw.tool.clone(),
+            model: raw.model.clone(),
+            hour_bucket,
+            machine_id,
+        };
+        groups.entry(key).or_default().push(raw);
+    }
+
+    let mut sync_logs = Vec::new();
+    for (key, group_rows) in groups {
+        let mut input_tokens = 0;
+        let mut output_tokens = 0;
+        let mut cached_tokens = 0;
+        let cache_write_tokens = scan_cache_write_projection(
+            group_rows
+                .iter()
+                .map(|r| (r.cached_tokens, r.cache_write_tokens, r.cache_write_known)),
+        );
+        let mut cost_usd = 0.0;
+        let mut raw_ids = Vec::new();
+
+        for r in &group_rows {
+            input_tokens += r.input_tokens;
+            output_tokens += r.output_tokens;
+            cached_tokens += r.cached_tokens;
+
+            let row_cost = r.cost_usd.unwrap_or_else(|| {
+                let cache_read = (r.cached_tokens - r.cache_write_tokens).max(0);
+                estimate_cost_at(
+                    prices,
+                    &r.tool,
+                    &r.model,
+                    &r.timestamp,
+                    r.input_tokens,
+                    r.output_tokens,
+                    cache_read,
+                    r.cache_write_tokens,
+                )
+            });
+            cost_usd += row_cost;
+
+            let needs_sync = r.sync_status == 0 || r.cloud_user_id.as_deref() != Some(user_id);
+
+            if needs_sync {
+                raw_ids.push((r.id, r.sync_revision));
+            }
+        }
+
+        if raw_ids.is_empty() && !dirty_buckets.contains(&key) {
+            continue;
+        }
+
+        let requests = group_rows.len() as i64;
+        let unique_key = key.unique_key();
+
+        sync_logs.push(json!({
+            "raw_ids": raw_ids,
+            "user_id": user_id,
+            "tool": key.tool,
+            "model": key.model,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "cached_tokens": cached_tokens,
+            "cache_write_tokens": cache_write_tokens,
+            "cache_write_known": cache_write_tokens.is_some(),
+            "timestamp": key.hour_bucket,
+            "session_id": "agg",
+            "unique_key": unique_key,
+            "cost_usd": cost_usd,
+            "machine_id": key.machine_id,
+            "requests": requests,
+            "gateway_requests": 0
+        }));
+    }
+    sync_logs
+}
+
 async fn sync_to_supabase_locked(
     app: &AppContext,
     flight: tokio::sync::MutexGuard<'static, ()>,
@@ -8653,8 +8757,6 @@ async fn sync_to_supabase_locked(
     let gateway_hours = gateway_upload.hours;
     let gateway_deferred = gateway_upload.deferred;
 
-    use scanner_sync::Bucket as AggKey;
-
     let (raw_logs, dirty) = collect_raw_sync_logs(app, &sync, &gateway_hours, gateway_deferred)?;
 
     let gateway_skip_hours: HashSet<String> = gateway_hours.keys().cloned().collect();
@@ -8681,96 +8783,14 @@ async fn sync_to_supabase_locked(
         )
     });
 
-    let mut groups: HashMap<AggKey, Vec<RawLog>> = HashMap::new();
-    for raw in raw_logs {
-        let hour_bucket = gateway_cloud::hour_bucket(&raw.timestamp);
-        if gateway_skip_hours.contains(&hour_bucket) {
-            continue;
-        }
-        let mut machine_id = raw.machine_id.clone();
-        if machine_id.is_empty() {
-            machine_id = sync.fallback_machine.clone();
-        }
-        let key = AggKey {
-            tool: raw.tool.clone(),
-            model: raw.model.clone(),
-            hour_bucket,
-            machine_id,
-        };
-        groups.entry(key).or_default().push(raw);
-    }
-
-    let mut sync_logs = Vec::new();
-    for (key, group_rows) in groups {
-        let mut input_tokens = 0;
-        let mut output_tokens = 0;
-        let mut cached_tokens = 0;
-        let cache_write_tokens = scan_cache_write_projection(
-            group_rows
-                .iter()
-                .map(|r| (r.cached_tokens, r.cache_write_tokens, r.cache_write_known)),
-        );
-        let mut cost_usd = 0.0;
-        let mut raw_ids = Vec::new();
-
-        for r in &group_rows {
-            input_tokens += r.input_tokens;
-            output_tokens += r.output_tokens;
-            cached_tokens += r.cached_tokens;
-
-            let row_cost = r.cost_usd.unwrap_or_else(|| {
-                let cache_read = (r.cached_tokens - r.cache_write_tokens).max(0);
-                estimate_cost_at(
-                    &prices,
-                    &r.tool,
-                    &r.model,
-                    &r.timestamp,
-                    r.input_tokens,
-                    r.output_tokens,
-                    cache_read,
-                    r.cache_write_tokens,
-                )
-            });
-            cost_usd += row_cost;
-
-            let needs_sync = r.sync_status == 0
-                || r.cloud_user_id.is_none()
-                || r.cloud_user_id.as_ref().unwrap() != &sync.session.user_id;
-
-            if needs_sync {
-                raw_ids.push((r.id, r.sync_revision));
-            }
-        }
-
-        if raw_ids.is_empty() && !dirty.buckets.contains(&key) {
-            continue;
-        }
-
-        let requests = group_rows.len() as i64;
-        let unique_key = format!(
-            "agg_{}_{}_{}_{}",
-            key.machine_id, key.tool, key.model, key.hour_bucket
-        );
-
-        sync_logs.push(json!({
-            "raw_ids": raw_ids,
-            "user_id": sync.session.user_id,
-            "tool": key.tool,
-            "model": key.model,
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-            "cached_tokens": cached_tokens,
-            "cache_write_tokens": cache_write_tokens,
-            "cache_write_known": cache_write_tokens.is_some(),
-            "timestamp": key.hour_bucket,
-            "session_id": "agg",
-            "unique_key": unique_key,
-            "cost_usd": cost_usd,
-            "machine_id": key.machine_id,
-            "requests": requests,
-            "gateway_requests": 0
-        }));
-    }
+    let mut sync_logs = aggregate_sync_payloads(
+        raw_logs,
+        &gateway_skip_hours,
+        &sync.fallback_machine,
+        &sync.session.user_id,
+        &prices,
+        &dirty.buckets,
+    );
     let (mut gateway_deletes, gateway_mark_ids) = match &gateway_plan {
         Some(plan) => {
             sync_logs.extend(
