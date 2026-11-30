@@ -525,6 +525,43 @@ export function documentedLocalOnlyGates(docText) {
 }
 
 /**
+ * `memo` 组件是否自带语言订阅。
+ *
+ * `memo` 的作用正是「props 没变就不重渲染」，于是父组件因语言变化重渲染时，它被挡在外面。
+ * 组件里又调模块级 `t()` 取文案，结果就是：切到英文后这一块仍是中文，而且看起来像
+ * 「翻译没生效」，很难查。`UsageRhythmPanel` 就踩过。
+ *
+ * 判据只认三件事同时出现：`memo(`、`t('`、以及**没有** `useLang()`/`useT()`/
+ * `useLangPreference()`。归一订阅的三个入口都算订阅，不规定用哪个。
+ */
+export function findMemoWithoutLanguageSubscription(
+  root = ROOT,
+  readFile = (file) => fs.readFileSync(file, 'utf8'),
+  readdir = fs.readdirSync,
+) {
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of readdir(path.join(root, dir), { withFileTypes: true })) {
+      const relative = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) { walk(relative); continue; }
+      if (!/\.tsx$/u.test(entry.name) || /\.test\.tsx$/u.test(entry.name)) continue;
+      let source;
+      try {
+        source = readFile(path.join(root, relative));
+      } catch {
+        continue;
+      }
+      if (!/memo\(/u.test(source)) continue;
+      if (!/\bt\('/u.test(source)) continue;
+      if (/useLang\(|useT\(|useLangPreference\(/u.test(source)) continue;
+      offenders.push(relative);
+    }
+  };
+  walk('src');
+  return offenders;
+}
+
+/**
  * 门禁是否跑在 PR 主路径上。
  *
  * ADR-ARCH-142/143 的教训：一条门禁如果不在 CI 里跑，就等于不存在——本机能过、CI 不管，
@@ -622,6 +659,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const scriptDrift = findScriptDrift(root);
   const untestedJudges = findUntestedJudges(root);
   const unwiredGates = findUnwiredGates(root);
+  const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
     ...layerViolations.map((violation) => ({
       kind: 'layer',
@@ -653,6 +691,11 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...scriptDrift,
     ...untestedJudges,
     ...unwiredGates,
+    ...memoWithoutLanguage.map((file) => ({
+      kind: 'memo-without-language',
+      signature: file,
+      detail: 'memo 组件调用了 t() 但没订阅语言——切换语言后这一块不会更新',
+    })),
     ...unanchoredSlices.map((offender) => ({
       kind: 'unanchored-slice',
       signature: `${offender.from}:${offender.line}`,
@@ -689,7 +732,7 @@ if (isMainModule) {
     console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
   } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
     const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
-    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件、脚本索引、判据测试覆盖与 PR 主路径接入均与代码一致。`);
+    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件、脚本索引、判据测试覆盖、PR 主路径接入与 memo 组件的语言订阅均与代码一致。`);
   } else {
     console.error('架构分层门禁失败：');
     console.error(formatReport(result));

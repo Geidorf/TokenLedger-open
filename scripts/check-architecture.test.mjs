@@ -26,6 +26,7 @@ import {
   documentedStateFileNames,
   findEnvironmentDrift,
   findScriptDrift,
+  findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
   findStateFileDrift,
@@ -432,4 +433,28 @@ test('索引缺登记区时判据要报，不能静默放行', () => {
 
 test('真实仓库的门禁都在 PR 主路径上或登记为本地专用', () => {
   assert.deepEqual(findUnwiredGates(process.cwd()), []);
+});
+
+test('memo 组件调 t() 却没有语言订阅会被报出来', () => {
+  const root = fixture({});
+  const dir = path.join(root, 'src', 'components');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Bad.tsx'), [
+    "import { memo } from 'react';",
+    "import { t } from '../../i18n';",
+    "export const Bad = memo(function Bad() { return <b>{t('a')}</b>; });",
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(dir, 'Good.tsx'), [
+    "import { memo } from 'react';",
+    "const Good = memo(function Good() { const translate = useT(); return <b>{translate('a')}</b>; });",
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(dir, 'Plain.tsx'), [
+    "export function Plain() { return <b>{t('a')}</b>; }",
+  ].join(String.fromCharCode(10)));
+
+  assert.deepEqual(findMemoWithoutLanguageSubscription(root), ['src/components/Bad.tsx']);
+});
+
+test('真实仓库里没有「memo 加 t() 却不订阅语言」的组件', () => {
+  assert.deepEqual(findMemoWithoutLanguageSubscription(process.cwd()), []);
 });
