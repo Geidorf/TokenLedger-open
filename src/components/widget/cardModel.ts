@@ -1,12 +1,12 @@
 import type { StatsData, ToolStat, UsageComparison } from '../../types';
 import { effectiveTokens, summaryEffectiveTokens, toolColorMap } from '../../types';
-import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
+import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../../utils/format';
 import { toolDisplayName } from '../../utils/toolDisplayName';
 import { comparisonClip } from '../../utils/insightRules';
 import type { QuotaLevel, QuotaWindowHighlight } from '../../utils/quotaOverview';
 import { WIDGET_RANGES, selectWidgetQuota, type WidgetLayout, type WidgetRange, type WidgetSurface } from '../../utils/widgetConfig';
 import { describeMetricChange, type MetricChange } from '../../utils/metricChange';
-import { localized, t } from '../../i18n';
+import { getLang, localized, t } from '../../i18n';
 
 /**
  * 「账本圆环」卡片的显示模型（T10.192，方案 §5.2、§6.3、§6.4）。
@@ -18,7 +18,11 @@ import { localized, t } from '../../i18n';
 export type CardTheme = 'light' | 'dark';
 
 /** 额度档位的三个字。数字本身不染色，档位由环色和这三个字表达（方案 §6.3）。 */
-export const TIER_WORDS: Record<QuotaLevel, string> = { ok: '充足', warn: '偏紧', critical: '告急' };
+export const TIER_WORDS: Record<QuotaLevel, string> = localized({
+  ok: 'widgetCard.tier.ok',
+  warn: 'widgetCard.tier.warn',
+  critical: 'widgetCard.tier.critical',
+});
 
 /**
  * 方案 §6.4 的窗口尺寸（逻辑像素）。窗口本身由 T10.193 按这张表建窗与改尺寸；
@@ -62,7 +66,7 @@ export function describeWidgetChange(
   if (!comparison) return null;
   const clip = comparisonClip({ comparison, meta: stats.meta }, range);
   const period = `${PERIOD_LABELS[comparison.window.kind] ?? t('metrics.vs.previous')}${clip ? t('metrics.clipSuffix', { note: clip.note }) : ''}`;
-  return describeMetricChange(comparison.delta.tokens, formatTokens, period, '有效 Token');
+  return describeMetricChange(comparison.delta.tokens, formatTokens, period, t('widget.effectiveTokens'));
 }
 
 // ── 走势 ──────────────────────────────────────────────────────────────────────
@@ -89,7 +93,11 @@ export interface CardTrend {
   window: { currentStart?: string; currentEnd?: string };
 }
 
-const WEEKDAY_TICKS = ['一', '二', '三', '四', '五', '六', '日'];
+// 词表里的键；取值在用到时查，避免模块加载时把语言冻住（ADR-ARCH-145）。
+const WEEKDAY_TICK_KEYS = [
+  'widgetCard.weekday.mon', 'widgetCard.weekday.tue', 'widgetCard.weekday.wed', 'widgetCard.weekday.thu',
+  'widgetCard.weekday.fri', 'widgetCard.weekday.sat', 'widgetCard.weekday.sun',
+] as const;
 
 function daysInMonthOf(bucket: string | undefined): number | null {
   const match = bucket ? /^(\d{4})-(\d{2})-\d{2}$/.exec(bucket) : null;
@@ -124,12 +132,12 @@ export function buildTrend(comparison: UsageComparison | null | undefined, range
     }));
   } else if (range === 'week') {
     slots = 7;
-    ticks = WEEKDAY_TICKS.map((label, index) => ({ at: (index + 0.5) / 7, label, anchor: 'middle' }));
+    ticks = WEEKDAY_TICK_KEYS.map((key, index) => ({ at: (index + 0.5) / 7, label: t(key), anchor: 'middle' }));
   } else {
     slots = daysInMonthOf(labels[0]) ?? current.length;
     ticks = [1, 8, 15, 22, 29].filter((day) => day <= slots).map((day, index) => ({
       at: index === 0 ? 0 : (day - 0.5) / slots,
-      label: `${day}日`,
+      label: t('widgetCard.dayTick', { day }),
       anchor: index === 0 ? 'start' : 'middle',
     }));
   }
@@ -276,26 +284,46 @@ export function describeReset(resetsAt: string | undefined, now: number): { long
   const at = new Date(resetsAt).getTime();
   if (!Number.isFinite(at)) return null;
   const minutes = Math.round((at - now) / 60_000);
-  if (minutes <= 0) return { long: '已到重置时间，待刷新', short: '待刷新' };
-  if (minutes < 60) return { long: `${minutes} 分钟后重置`, short: `${minutes} 分钟后` };
+  if (minutes <= 0) return { long: t('widgetCard.reset.now'), short: t('widgetCard.reset.nowShort') };
+  if (minutes < 60) {
+    return {
+      long: t('widgetCard.reset.minutes', { minutes }),
+      short: t('widgetCard.reset.minutesShort', { minutes }),
+    };
+  }
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return { long: `${hours} 小时 ${minutes % 60} 分后重置`, short: `${hours} 小时 ${minutes % 60} 分后` };
+  if (hours < 24) {
+    return {
+      long: t('widgetCard.reset.hours', { hours, minutes: minutes % 60 }),
+      short: t('widgetCard.reset.hoursShort', { hours, minutes: minutes % 60 }),
+    };
+  }
   const days = Math.floor(hours / 24);
-  return { long: `${days} 天 ${hours % 24} 小时后重置`, short: `${days} 天 ${hours % 24} 小时后` };
+  return {
+    long: t('widgetCard.reset.days', { days, hours: hours % 24 }),
+    short: t('widgetCard.reset.daysShort', { days, hours: hours % 24 }),
+  };
 }
 
-const OBSERVED_FORMAT = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+// 观测时刻跟随界面语言；此前这里写死 `zh-CN`，英文界面会看到中式日期。
+const observedAt = (date: Date) => formatLocalDateTime(date, getLang(), 'monthDayTimeNarrow');
 
 /**
  * 圆环的文字替代：来源、窗口、可用百分比、档位与重置时间；历史快照另写「待刷新」与观测时间
  * （DESIGN §6.4 Ledger Rings 的 stale 规则）。圆环、环心数字与环外的字对读屏都是装饰，整格只读这一句。
  */
 export function describeQuotaItem(item: CardQuotaItem, now: number): string {
-  const parts = [`${item.provider} · ${item.window}`, `可用 ${item.available}%`, TIER_WORDS[item.level]];
+  const parts = [
+    `${item.provider} · ${item.window}`,
+    t('widgetCard.quotaAvailable', { percent: item.available }),
+    TIER_WORDS[item.level],
+  ];
   if (item.stale) {
-    parts.push('待刷新');
+    parts.push(t('widgetCard.stale'));
     const observed = item.observedAt ? new Date(item.observedAt) : null;
-    if (observed && Number.isFinite(observed.getTime())) parts.push(`观测于 ${OBSERVED_FORMAT.format(observed)}`);
+    if (observed && Number.isFinite(observed.getTime())) {
+      parts.push(t('widgetCard.observedAt', { time: observedAt(observed) }));
+    }
   } else {
     const reset = describeReset(item.resetsAt, now);
     if (reset) parts.push(reset.long);
@@ -305,7 +333,7 @@ export function describeQuotaItem(item: CardQuotaItem, now: number): string {
 
 /** 环外档位后面那半句：重置时间的短写法；历史快照写「待刷新」，不给已经过去的倒计时。 */
 export function quotaStateTail(item: CardQuotaItem, now: number): string | null {
-  if (item.stale) return '待刷新';
+  if (item.stale) return t('widgetCard.stale');
   return describeReset(item.resetsAt, now)?.short ?? null;
 }
 
@@ -314,7 +342,7 @@ export function quotaStateTail(item: CardQuotaItem, now: number): string | null 
  * 「额度总览」最多画 6 个；总数不超过 6 时换板式就能看全，超过时要去主窗口的额度看板。
  */
 export function hiddenQuotaHint(total: number): string {
-  return total <= QUOTA_OVERVIEW_LIMIT ? '换「额度总览」板式可看全部' : '主窗口的额度看板可看全部';
+  return total <= QUOTA_OVERVIEW_LIMIT ? t('widgetCard.hint.switchLayout') : t('widgetCard.hint.mainWindow');
 }
 
 // ── 整张卡 ────────────────────────────────────────────────────────────────────
@@ -373,17 +401,20 @@ export function buildCardModel({ range, stats, loadedAt, failure: failureReason,
   const status: CardStatus = failureReason
     ? stats && loadedAt
       ? {
-        text: `失败 · 旧快照 ${OBSERVED_FORMAT.format(loadedAt)}`,
-        description: `${failure}，正在显示上次成功读取的快照。上次成功读取时间：${loadedAt.toLocaleString('zh-CN')}（本机读取时间）。请重试刷新。`,
+        text: t('widgetCard.status.staleSnapshot', { time: observedAt(loadedAt) }),
+        description: t('widgetCard.status.failureWithSnapshot', {
+          failure,
+          time: formatLocalDateTime(loadedAt, getLang(), 'full'),
+        }),
         error: true,
         notable: true,
       }
-      : { text: `${failure}，请重试`, error: true, notable: true }
+      : { text: t('widgetCard.status.failure', { failure }), error: true, notable: true }
     : stats && loadedAt
       ? stats.meta?.stale
-        ? { text: `历史快照 · 更新于 ${formatClock(loadedAt)}`, error: false, notable: true }
-        : { text: `更新于 ${formatClock(loadedAt)}`, error: false, notable: false }
-      : { text: '正在读取…', error: false, notable: true };
+        ? { text: t('widgetCard.status.historical', { time: formatClock(loadedAt) }), error: false, notable: true }
+        : { text: t('widgetCard.status.updated', { time: formatClock(loadedAt) }), error: false, notable: false }
+      : { text: t('widgetCard.status.reading'), error: false, notable: true };
   return {
     range,
     rangeLabel,

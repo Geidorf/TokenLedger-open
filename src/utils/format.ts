@@ -202,6 +202,9 @@ const DATE_TIME_PRESETS = {
   weekdayTime: { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false },
   monthDayTime: { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
   monthDayTime24: { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false },
+  // 与 monthDayTime24 只差「月不补零」：桌面小组件宽度固定，`7/15 14:05` 比 `07/15 14:05`
+  // 少一个字符。此前小组件自己 new 了一个写死 `zh-CN` 的格式化器，英文界面会看到中式日期。
+  monthDayTimeNarrow: { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false },
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 export type LocalDateTimePreset = keyof typeof DATE_TIME_PRESETS;
