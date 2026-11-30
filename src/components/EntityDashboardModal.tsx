@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, DollarSign, Layers3, LoaderCircle, Monitor, PieChart, TableProperties, X } from 'lucide-react';
-import type { CompositionItem, CustomDateRange, DataScope, EntityDashboard, RangeKey, StatsQueryContext } from '../types';
+import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type DataScope, type EntityDashboard, type RangeKey, type StatsQueryContext } from '../types';
 import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { rangeDisplayName } from '../utils/rangeDisplay';
 import { detailGranularityLabel } from '../utils/detailGranularity';
@@ -285,7 +285,7 @@ export function EntityDashboardModal({
   // 非有限，整个有效 Token 数就是不可得（NaN），computeUnitCostUsd 会据此返回
   // null 显示「不可得」，而不是一个基于部分数据的误导性数字。
   const entityEffectiveTokens = data && Number.isFinite(data.summary.inputTokens) && Number.isFinite(data.summary.outputTokens)
-    ? data.summary.inputTokens + data.summary.outputTokens
+    ? effectiveTokenTotal(data.summary.inputTokens, data.summary.outputTokens)
     : Number.NaN;
   const unitCostUsd = computeUnitCostUsd(entityTotalCost, entityEffectiveTokens);
   // 复核修复 P3-4：极小的单位费用四舍五入到 $0.00 会看起来像“免费”，用 "<$0.01"
@@ -564,7 +564,7 @@ export function EntityDashboardModal({
                         <span>{toolDisplayName(item.tool)} · {item.machineId || 'localhost'}</span>
                       </div>
                       <div>
-                        <strong>{formatTokens(item.inputTokens + item.outputTokens)}</strong>
+                        <strong>{formatTokens(effectiveTokenTotal(item.inputTokens, item.outputTokens))}</strong>
                         <span>{describeCost(item.cost, 'record')} · {formatDateTime(item.timestamp)}</span>
                       </div>
                     </div>

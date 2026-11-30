@@ -1,5 +1,5 @@
 import type { BehaviorAnalysisResponse, DataScope, QuotaProviderEnvelope, QuotaWindowSnapshot, StatsData, ToolStat } from '../types';
-import { summaryCacheReuse, summaryEffectiveTokens } from '../types';
+import { effectiveTokenTotal, summaryCacheReuse, summaryEffectiveTokens } from '../types';
 import type { BudgetRule, BudgetLevel } from './contracts/budget';
 import { toolDisplayName } from './toolDisplayName';
 import { validateQuotaProviderEnvelopeStructure } from './contracts/quota';
@@ -307,7 +307,7 @@ function totalsFor(stats: StatsData, start: string, end: string): ReportTotals {
 type BreakdownSource = Pick<ToolStat, 'name' | 'requests'> & { input?: number; output?: number; cost?: number };
 
 function rowTokens(row: { input?: number; output?: number }): number | null {
-  return finite(row.input) && row.input >= 0 && finite(row.output) && row.output >= 0 ? row.input + row.output : null;
+  return finite(row.input) && row.input >= 0 && finite(row.output) && row.output >= 0 ? effectiveTokenTotal(row.input, row.output) : null;
 }
 
 function breakdown(

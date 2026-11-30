@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { BehaviorAnalysisResponse, LogHistoryItem, UsageDetailsEnvelope } from '../../types';
+import { effectiveTokenTotal, type BehaviorAnalysisResponse, type LogHistoryItem, type UsageDetailsEnvelope } from '../../types';
 import { isUnavailableEnvelope, normalizeStatsQuery } from '../../utils/frontendContracts';
 import { resolveCacheBreakdown } from '../../utils/cacheDisplay';
 import { cacheHitRate } from '../../utils/usageSplit';
@@ -81,9 +81,6 @@ export function requestCount(item: LogHistoryItem): number | null {
   return value > 0 ? Math.round(value) : null;
 }
 
-export function effectiveTokens(item: Pick<LogHistoryItem, 'inputTokens' | 'outputTokens'>): number {
-  return num(item.inputTokens) + num(item.outputTokens);
-}
 
 /** 只在读写拆分可证明时给命中率，与「请求」子页的展开行一致。 */
 function rowCacheHit(item: LogHistoryItem): number | null {
@@ -182,7 +179,7 @@ export function summarizeSession(timeline: TimelineEntry[]): SessionSummary {
     inputTokens: items.reduce((sum, item) => sum + num(item.inputTokens), 0),
     outputTokens: items.reduce((sum, item) => sum + num(item.outputTokens), 0),
     cachedTokens: items.reduce((sum, item) => sum + num(item.cachedTokens), 0),
-    effectiveTokens: items.reduce((sum, item) => sum + effectiveTokens(item), 0),
+    effectiveTokens: items.reduce((sum, item) => sum + effectiveTokenTotal(item.inputTokens, item.outputTokens), 0),
     cost: unknownCostRows === 0 ? knownCost : null,
     knownCost,
     unknownCostRows,
@@ -312,7 +309,7 @@ export function windowTotals(timeline: TimelineEntry[], window: { start: string;
       return day !== null && day >= window.start && day <= window.end;
     });
   return {
-    tokens: rows.reduce((sum, item) => sum + effectiveTokens(item), 0),
+    tokens: rows.reduce((sum, item) => sum + effectiveTokenTotal(item.inputTokens, item.outputTokens), 0),
     rows: rows.length,
     cost: rows.every(item => isKnownCost(item.cost)) ? rows.reduce((sum, item) => sum + item.cost, 0) : null,
   };

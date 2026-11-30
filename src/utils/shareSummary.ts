@@ -1,4 +1,4 @@
-import type { DataScope, RangeKey, StatsData, UsageComparison } from '../types';
+import { effectiveTokenTotal, type DataScope, type RangeKey, type StatsData, type UsageComparison } from '../types';
 import { resolveCacheBreakdown } from './cacheDisplay';
 import { parseCacheSavings } from './contracts/statsQuery';
 import { deriveInsightTimeContext, type InsightTimeContext } from './insightRules';
@@ -85,7 +85,7 @@ function knownNonNegative(value: unknown): value is number {
 
 function effectiveItemTokens(value: { input?: number; output?: number }): number {
   return knownNonNegative(value.input) && knownNonNegative(value.output)
-    ? value.input + value.output
+    ? effectiveTokenTotal(value.input, value.output)
     : Number.NaN;
 }
 

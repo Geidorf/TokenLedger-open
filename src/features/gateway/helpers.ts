@@ -1,5 +1,6 @@
-import type { LedgerRecord, ProviderView, RoutingGroup, RuleCondition, RuleKind } from './types';
+import type { ProviderView, RoutingGroup, RuleCondition, RuleKind } from './types';
 import { formatCount, localized, MESSAGES, t } from '../../i18n';
+import { effectiveTokens } from '../../types';
 import { isRealSessionId, type SessionDetailRef } from '../sessionDetail/sessionDetailRoute';
 
 const GATEWAY_PORT = 3462;
@@ -239,9 +240,9 @@ export function ttlLabel(seconds: number): string {
 }
 
 /** Effective tokens = input + output; cache reads/writes stay separate. */
-export function effectiveTokens(record: Pick<LedgerRecord, 'input' | 'output'>): number {
-  return record.input + record.output;
-}
+
+/** 有效 Token 的口径在 `src/types.ts`，这里只做门牌，避免调用方为了一个加法改 import。 */
+export { effectiveTokens };
 
 export function diffLineClass(line: string): string {
   if (line.startsWith('+++') || line.startsWith('---')) return 'is-ctx';

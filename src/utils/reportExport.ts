@@ -1,7 +1,7 @@
 import { formatCacheNetSavedUsd } from './cacheDisplay';
 import { isCloudComparisonBaselineUnverified } from './comparisonBaseline';
 import type { ComparisonDeltaMetric, CustomDateRange, DataScope, ModelStat, RangeKey, StatsData, ToolStat, UsageComparison } from '../types';
-import { summaryEffectiveTokens } from '../types';
+import { effectiveTokenTotal, summaryEffectiveTokens } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens } from './format';
 import { estimatedCostNote } from './costCopy';
 import { buildRhythm, deriveInsightTimeContext, detectSpikes } from './insightRules';
@@ -99,7 +99,7 @@ function assertExportableSummary(stats: StatsData): void {
       throw new Error(`统计数据不完整：summary.${key} 不可用于导出`);
     }
   }
-  if (!Number.isFinite(summary.inputTokens + summary.outputTokens + summary.cachedTokens)) {
+  if (!Number.isFinite(effectiveTokenTotal(summary.inputTokens, summary.outputTokens) + summary.cachedTokens)) {
     throw new Error('统计数据不完整：Token 合计超出可导出范围');
   }
 }
@@ -167,7 +167,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   ).join('；');
 
   const toolRows = topTools.map((tool) => {
-    const eff = isNonNegativeFinite(tool.input) && isNonNegativeFinite(tool.output) && Number.isFinite(tool.input + tool.output) ? tool.input + tool.output : null;
+    const eff = isNonNegativeFinite(tool.input) && isNonNegativeFinite(tool.output) && Number.isFinite(effectiveTokenTotal(tool.input, tool.output)) ? effectiveTokenTotal(tool.input, tool.output) : null;
     const sharePercent = effective > 0 && eff !== null ? Math.min(100, Math.round((eff / effective) * 1000) / 10) : null;
     const barWidth = sharePercent === null ? 0 : Math.min(100, Math.max(0, sharePercent));
     // 工具费用列（审计 Q11）：直接读 tools[].cost，不重算。已知金额受“隐藏金额”

@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent as React
 import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, Undo2, X } from 'lucide-react';
 import { EmptyState } from './EmptyState';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
-import { colorForTool, isEstimatedLogItem, toolColorMap } from '../types';
+import { colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
 import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
 import { formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
@@ -159,7 +159,7 @@ const LogRow = memo(function LogRow({
             {log.model}
           </button>
           <div className="log-mobile-summary-stats" aria-label={t('logs.row.statsAria')}>
-            <span><strong>{formatNum(log.inputTokens + log.outputTokens)}</strong><small>{t('logs.effectiveTokens')}</small></span>
+            <span><strong>{formatNum(effectiveTokenTotal(log.inputTokens, log.outputTokens))}</strong><small>{t('logs.effectiveTokens')}</small></span>
             <span><strong>{formatEstimatedUsd(log.cost, 'record')}</strong><small>{t('logs.row.cost')}</small></span>
             {log.cachedTokens ? <span><strong>{formatNum(log.cachedTokens)}</strong><small>{t('logs.row.cache')}</small></span> : null}
           </div>
@@ -655,7 +655,7 @@ export function LogsTable({
           </div>
           <div>
             <span>{t('logs.effectiveTokens')}</span>
-            <strong>{formatTokens(summary.inputTokens + summary.outputTokens)}</strong>
+            <strong>{formatTokens(effectiveTokenTotal(summary.inputTokens, summary.outputTokens))}</strong>
           </div>
           <div>
             <span>{t('logs.records')}</span>

@@ -105,16 +105,25 @@ export interface ToolStat {
 }
 
 /**
- * Effective tokens (input + output) computed client-side, so the headline
- * metric is correct on both the local backend and clouds that still run the
- * pre-v2 RPC (whose `total` fields include cache volume).
+ * 有效 Token 的**唯一算法**：输入 + 输出。缓存读写单列，不再并入。
+ *
+ * 这是本项目的口径铁律（`docs/PROJECT.md`），所以只此一处。历史上它被写成五份：
+ * 这里两份、网关两份、请求明细一份内联；任何一份改了另四份不会跟着变。
+ * 需要按具体形状取值的，用下面的两个薄适配器，不要自己再写一次加法。
+ *
+ * 客户端算而不是读后端字段：本地后端与仍跑 pre-v2 RPC 的云端都能拿到正确的主指标
+ * （那些云端的 `total` 字段含缓存量）。
  */
+export function effectiveTokenTotal(input: number | null | undefined, output: number | null | undefined): number {
+  return (input || 0) + (output || 0);
+}
+
 export function effectiveTokens(stat: { input: number; output: number }): number {
-  return (stat.input || 0) + (stat.output || 0);
+  return effectiveTokenTotal(stat.input, stat.output);
 }
 
 export function summaryEffectiveTokens(summary: Summary): number {
-  return (summary.inputTokens || 0) + (summary.outputTokens || 0);
+  return effectiveTokenTotal(summary.inputTokens, summary.outputTokens);
 }
 
 /**

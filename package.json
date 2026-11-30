@@ -38,6 +38,8 @@
     "check:copy": "node scripts/check-hardcoded-copy.mjs",
     "check:exports": "node scripts/check-unused-exports.mjs",
     "check:sensitive": "node scripts/check-sensitive-terms.mjs --tree-ratchet docs/architecture/sensitive-terms-baseline.json",
+    "check:tokens": "node scripts/check-effective-tokens.mjs",
+    "test:tokens": "node --test scripts/check-effective-tokens.test.mjs",
     "test:exports": "node --test scripts/check-unused-exports.test.mjs",
     "test:copy": "node --test scripts/check-hardcoded-copy.test.mjs",
     "test:workflows": "node --test scripts/check-workflow-runs.test.mjs",

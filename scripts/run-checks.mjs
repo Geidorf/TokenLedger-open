@@ -149,6 +149,9 @@ const checks = [
   ['hardcoded copy ratchet', npm, ['run', 'check:copy']],
   // 模块的公开面必须等于它真正对外提供的东西（ADR-ARCH-135）。
   // 公开仓库红线：存量已归档，只拦新增（见 sensitive-terms-baseline.json）。
+  // 有效 Token 口径：加法只能出现在 src/types.ts（见 ADR-ARCH-148）。
+  ['effective token rule', npm, ['run', 'check:tokens']],
+  ['effective token rule tests', npm, ['run', 'test:tokens']],
   ['sensitive terms ratchet', npm, ['run', 'check:sensitive']],
   ['unused exports', npm, ['run', 'check:exports']],
   ['unused exports tests', npm, ['run', 'test:exports']],

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ChevronDown, RefreshCw, X } from 'lucide-react';
 import { formatNum, formatTokens } from '../utils/format';
+import { effectiveTokenTotal } from '../types';
 import { sessionAnalysisReason, type SessionAnalysis, type SessionAnalysisRecord, type SessionTurn } from '../types/sessionAnalysis';
 import '../styles/sessionAnalysis.css';
 import { getLang, t, useLang } from '../i18n';
@@ -110,7 +111,7 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
         <div className="session-analysis-list-label"><h3>{t('session.list')}</h3><span>{t('session.list.note')}</span></div>
         <div className="session-analysis-turns">{turns.slice(0, visibleTurns).map(turn => <TurnRow key={turn.id} turn={turn} toolCallsKnown={analysis.coverage.toolCallsKnown} />)}</div>
         {visibleTurns < turns.length && <button className="session-analysis-more" type="button" onClick={() => setVisibleTurns(value => value + 50)}>{t('session.more', { n: Math.min(50, turns.length - visibleTurns) })}</button>}
-        {analysis.unassignedUsage && <p className="session-analysis-notice">{t('session.unassigned', { requests: formatNum(analysis.unassignedUsage.requestCount), tokens: formatTokenCount(analysis.unassignedUsage.inputTokens + analysis.unassignedUsage.outputTokens), cached: formatTokenCount(analysis.unassignedUsage.cachedTokens) })}</p>}
+        {analysis.unassignedUsage && <p className="session-analysis-notice">{t('session.unassigned', { requests: formatNum(analysis.unassignedUsage.requestCount), tokens: formatTokenCount(effectiveTokenTotal(analysis.unassignedUsage.inputTokens, analysis.unassignedUsage.outputTokens)), cached: formatTokenCount(analysis.unassignedUsage.cachedTokens) })}</p>}
       </>}
     </div>
     <footer className="session-analysis-footer"><span>{ready ? t('session.readAt', { time: timeLabel(analysis.observedAt) }) : t('session.onDemand')}</span><button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw size={15} aria-hidden="true" />{t('session.reread')}</button></footer>
