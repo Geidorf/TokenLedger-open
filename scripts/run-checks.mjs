@@ -175,6 +175,9 @@ const checks = [
   ['brand asset consistency', npm, ['run', 'icons:check']],
   ['brand generator tests', npm, ['run', 'test:icons']],
   ['TypeScript', npm, ['run', 'typecheck']],
+  // e2e 规格也 import 应用代码：组件签名一变，只有这一步会红。此前它只在 CI 里跑，
+  // 于是「本地全绿、CI 红」成为可能（本轮实测到一次：类型迁走后 e2e 仍在旧路径 import）。
+  ['e2e TypeScript', npm, ['run', 'typecheck:e2e']],
   ['ESLint (react-hooks)', npm, ['run', 'lint']],
   ['frontend contracts', npm, ['run', 'test:frontend']],
   ['frontend unit tests (vitest)', npm, ['run', 'test:unit']],

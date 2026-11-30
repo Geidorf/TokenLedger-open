@@ -808,6 +808,52 @@ const ANDROID_PREFS_PATTERNS = [
   /PREFS = "([a-z_]+)"/gu,
 ];
 
+/**
+ * CI 里跑的每一步 `npm run X`，本地 `npm run check` 也必须跑——除非它需要外部环境。
+ *
+ * 起因：`typecheck:e2e` 只在 CI 里跑。于是「本地全量门禁全绿、CI 红」是可能的，而且真的发生了
+ * ——一次类型搬迁之后，`e2e/budget.spec.ts` 仍在旧路径 import，本地什么都没报。
+ *
+ * 需要外部环境的步骤显式列在下面并写明原因。**新加一个 CI 步骤时，这个判据会先红**，
+ * 逼人决定「本地也跑」还是「写进豁免表并说明为什么」。
+ */
+const CI_ONLY_STEPS = new Map([
+  ['build', 'Tauri release 构建，需要完整桌面工具链'],
+  ['supabase:verify:release', '需要本地 Supabase 容器'],
+  ['test:e2e', '需要 Playwright 浏览器与系统依赖'],
+]);
+
+export function findGateParityDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let ci;
+  let local;
+  try {
+    ci = readFile(path.join(root, '.github', 'workflows', 'ci.yml'));
+    local = readFile(path.join(root, 'scripts', 'run-checks.mjs'));
+  } catch {
+    return [];
+  }
+  // 先剥掉 YAML 注释：注释里写「本地 `npm run check` 里跑」不是一步，而它会把 `check` 变成假阳性
+  // （ADR-ARCH-144 的老教训：判据的输入必须是会被执行的东西）。
+  const executable = ci
+    .split(String.fromCharCode(10))
+    .map((line) => line.replace(/(^|\s)#.*$/u, ''))
+    .join(String.fromCharCode(10));
+  const ciSteps = new Set();
+  for (const match of executable.matchAll(/npm run ([\w:.-]+)/gu)) ciSteps.add(match[1]);
+  const localSteps = new Set(
+    [...local.matchAll(/\['[^']*',\s*npm,\s*\['run',\s*'([^']+)'/gu)].map((match) => match[1]),
+  );
+  const missing = [...ciSteps]
+    .filter((step) => !localSteps.has(step) && !CI_ONLY_STEPS.has(step))
+    .sort();
+  if (missing.length === 0) return [];
+  return [{
+    kind: 'gate-parity-missing',
+    signature: 'gate:ci-vs-local',
+    detail: `CI 跑、本地 npm run check 不跑的步骤：${missing.join('\u3001')}（要么加进 run-checks，要么写进 CI_ONLY_STEPS 并说明原因）`,
+  }];
+}
+
 export function findAndroidStateDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let doc;
   try {
@@ -1310,6 +1356,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const contractDrift = findUnreferencedContracts(root);
   const judgeFixtureDrift = findJudgeWithoutViolationFixture(root);
   const androidStateDrift = findAndroidStateDrift(root);
+  const gateParityDrift = findGateParityDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1354,6 +1401,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...contractDrift,
     ...judgeFixtureDrift,
     ...androidStateDrift,
+    ...gateParityDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

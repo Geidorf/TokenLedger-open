@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, expectNoHorizontalOverflow, openPage, test, type IpcFixture } from './fixtures';
-import type { BudgetRule, BudgetStatus, BudgetStatusReport } from '../src/hooks/useBudget';
+import type { BudgetRule, BudgetStatus, BudgetStatusReport } from '../src/utils/contracts/budget';
 
 // 设置 › 预算提醒：新增一条预算后列表显示用量进度，保存的是规范化后的规则。
 test.describe('设置：预算提醒', () => {

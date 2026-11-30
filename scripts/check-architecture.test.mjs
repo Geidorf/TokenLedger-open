@@ -39,6 +39,7 @@ import {
   findUnreferencedContracts,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
+  findGateParityDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -801,6 +802,42 @@ test('安卓偏好文件没登记进 state-files.md 要报出来', () => {
 
 test('真实仓库的安卓偏好文件都登记在 state-files.md', () => {
   assert.deepEqual(findAndroidStateDrift(process.cwd()), []);
+});
+
+test('CI 跑而本地门禁不跑的步骤要报出来（豁免表里的不算）', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), [
+    'jobs:',
+    '  a:',
+    '    steps:',
+    '      # 注释里提到 npm run check 不算一步',
+    '      - run: npm run typecheck',
+    '      - run: npm run typecheck:e2e',
+    '      - run: npm run test:e2e',
+    '      - run: npm run build',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(root, 'scripts', 'run-checks.mjs'), [
+    "const steps = [",
+    "  ['TypeScript', npm, ['run', 'typecheck']],",
+    "];",
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findGateParityDrift(root).map((entry) => entry.detail);
+  assert.equal(drift.length, 1);
+  // typecheck 本地有；test:e2e 与 build 在豁免表里；只剩 typecheck:e2e。
+  assert.match(drift[0], /typecheck:e2e/u);
+  // 只看「：」后面的清单部分——说明文字里本来就有「npm run check」。
+  // 不排除 `check\b`：它会被 `typecheck:` 里的 `check` 命中。真正的假阳性（YAML 注释里的
+  // `npm run check`）已由剥注释解决，那条由下面「真实仓库」的用例守着。
+  const listed = drift[0].split('步骤：')[1] ?? '';
+  assert.doesNotMatch(listed, /test:e2e|build/u);
+});
+
+test('真实仓库的本地门禁覆盖了 CI 里不需要外部环境的每一步', () => {
+  assert.deepEqual(findGateParityDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {
