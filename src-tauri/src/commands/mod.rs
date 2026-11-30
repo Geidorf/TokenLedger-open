@@ -9625,31 +9625,6 @@ fn cloud_entity_unavailable(request: &NormalizedEntityRequest) -> Value {
     })
 }
 
-// TODO(T7.3b 跟进)：v1 命令移除后本函数暂无调用方，保留待后续统一清理；allow 防止 clippy -D warnings 门禁误伤。
-#[allow(dead_code)]
-pub async fn get_cloud_stats_impl(
-    app: &AppContext,
-    range: String,
-    device_filter: String,
-    timezone: String,
-) -> Result<Value, String> {
-    let query = NormalizedStatsQuery::from_query(LocalStatsQuery {
-        range,
-        start: None,
-        end: None,
-        timezone,
-        machines: None,
-        machine: Some(device_filter),
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: Some("effective".to_string()),
-    })?;
-    get_cloud_stats_for_query_impl(app, query).await
-}
-
 async fn get_cloud_stats_for_query_impl(
     app: &AppContext,
     query: NormalizedStatsQuery,

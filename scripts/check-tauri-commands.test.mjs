@@ -47,6 +47,21 @@ test('声明了但没注册要报；注册了但没声明也要报', () => {
   assert.deepEqual(result.staleExceptions, []);
 });
 
+test('文档注释里提到 #[tauri::command] 不算声明', () => {
+  // 第一版按纯文本搜索，把注释里的这段文字当成声明，再把注释之后的第一个 fn 当成它的函数名，
+  // 凭空报了一个不存在的违规。属性只认行首。
+  const declared = declaredCommands({
+    'src-tauri/src/commands/mod.rs': [
+      '/// 这个函数原本是 `#[tauri::command]` 函数，抽出来给单测调用。',
+      'async fn helper(app: Arc<AppContext>) {}',
+      '',
+      '#[tauri::command]',
+      'pub async fn real_command() {}',
+    ].join(String.fromCharCode(10)),
+  });
+  assert.deepEqual([...declared], ['real_command']);
+});
+
 test('已知例外放行，但例外一旦失效（已注册或不再声明）要报出来', () => {
   const declared = new Set(['exempted', 'fine']);
   const registered = new Set(['fine', 'later_registered']);
@@ -79,6 +94,6 @@ test('真实仓库的声明与注册一一对应（已知例外除外）', async
   assert.deepEqual(result.unregistered, []);
   assert.deepEqual(result.undeclared, []);
   assert.deepEqual(result.staleExceptions, []);
-  // 例外表只允许变短，所以真实仓库里它此刻应当只剩一条。
-  assert.ok(Object.keys(KNOWN_UNREGISTERED).length <= 1, '请先删除已失效的例外');
+  // 例外表已清空：这条轴现在是零容忍。
+  assert.deepEqual(Object.keys(KNOWN_UNREGISTERED), []);
 });

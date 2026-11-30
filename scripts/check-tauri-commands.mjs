@@ -22,12 +22,13 @@ import { fileURLToPath } from 'node:url';
  * 这张表只允许变短：条目一旦被注册（或属性被删掉），`staleExceptions` 会让门禁失败，
  * 逼着人把它删掉。
  */
-export const KNOWN_UNREGISTERED = {
-  get_usage_details_for_scope:
-    '从 get_usage_details 抽出来给单测直接调用的助手，属性是残留；见 backlog (D)',
-};
+export const KNOWN_UNREGISTERED = {};
 
-const COMMAND_ATTRIBUTE = '#[tauri::command]';
+// **只认行首的属性**：文档注释里也会出现 `#[tauri::command]` 这段文字（例如解释「这个函数原本是
+// 命令函数」），按纯文本搜索会把注释当成声明，再把注释之后的第一个 `fn` 当成它的函数名——这正
+// 是本判据第一版犯过的错，它凭空报了一个不存在的违规。ADR-ARCH-144 的同一条教训：判据的输入
+// 必须是「会被执行的东西」，不是「提到它的文本」。
+const COMMAND_ATTRIBUTE = /^[ \t]*#\[tauri::command\]/gmu;
 const FN_AFTER_ATTRIBUTE = /\bfn\s+(\w+)/u;
 
 /**
@@ -39,15 +40,11 @@ const FN_AFTER_ATTRIBUTE = /\bfn\s+(\w+)/u;
 export function declaredCommands(sources) {
   const declared = new Set();
   for (const source of Object.values(sources)) {
-    let from = 0;
-    for (;;) {
-      const at = source.indexOf(COMMAND_ATTRIBUTE, from);
-      if (at < 0) break;
-      from = at + COMMAND_ATTRIBUTE.length;
+    for (const attribute of source.matchAll(COMMAND_ATTRIBUTE)) {
       // 属性之后可能还跟着别的属性或注释，但 `fn` 一定在最近一次属性块内；限一个窗口足够。
-      const window = source.slice(at, at + 600);
-      const match = FN_AFTER_ATTRIBUTE.exec(window);
-      if (match) declared.add(match[1]);
+      const window = source.slice(attribute.index, attribute.index + 600);
+      const fn = FN_AFTER_ATTRIBUTE.exec(window);
+      if (fn) declared.add(fn[1]);
     }
   }
   return declared;

@@ -515,17 +515,6 @@ pub(crate) fn aggregate_rows_for_window(
     Value::Object(stats)
 }
 
-#[allow(dead_code)]
-pub(crate) fn append_stats_filters(
-    sql: &mut String,
-    values: &mut Vec<SqlValue>,
-    start: Option<&DateTime<Tz>>,
-    end: &DateTime<Tz>,
-    query: &NormalizedStatsQuery,
-) {
-    append_stats_filters_with_entity(sql, values, start, end, query, None);
-}
-
 pub(crate) fn append_dimension_filter(
     sql: &mut String,
     values: &mut Vec<SqlValue>,
