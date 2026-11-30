@@ -332,6 +332,21 @@ export function useStats({
     }
   }, [appSettings.wallpaper_consent_version, changeTab, setBusy, setSettingsAnchor, showMessage]);
 
+  /**
+   * 切到一份「可信快照」：把上次成功读到的数据先摆上，并清掉错误与实体选择。
+   *
+   * 四处在切换范围/作用域/设备时都要做这同一件事（否则会停在「没有请求、也没有错误」的空帧上，
+   * 看板只能把它画成失败，T10.200）。`setDetails` 只有部分入口需要，留在调用点。
+   */
+  const applyTrustedSnapshot = useCallback((key: string | null) => {
+    const snapshot = key ? lastTrustedStats.current.get(key) || null : null;
+    setStats(snapshot);
+    setDeviceList(snapshot?.machines || []);
+    setStatsError('');
+    setStatsErrorAction(null);
+    setEntitySelection(null);
+  }, [setDeviceList, setEntitySelection]);
+
   const selectCloudScope = useCallback(() => {
     if (!cloudStatusKnown) {
       changeTab('settings');
@@ -346,52 +361,34 @@ export function useStats({
     // 已在「云端汇总 · 全部设备」时再点一次不是切换：查询身份不变就不会发新请求，这时清掉 stats 会停在
     // 没有请求、也没有错误的空帧上，看板只能把它画成失败（T10.200）。
     if (dataScope === 'cloud' && deviceFilter === 'all_cloud') return;
-    const trusted = snapshotKeyFor('cloud', range, 'all_cloud', customRange);
-    const snapshot = trusted ? lastTrustedStats.current.get(trusted) || null : null;
-    setStats(snapshot);
-    setDeviceList(snapshot?.machines || []);
-    setStatsError('');
-    setStatsErrorAction(null);
-    setEntitySelection(null);
+    applyTrustedSnapshot(snapshotKeyFor('cloud', range, 'all_cloud', customRange));
     setDataScope('cloud');
     setDeviceFilter('all_cloud');
     // 账号筛选只在本机有，切到云端时一并清掉。
     setDetailFilters((previous: any) => ({ ...previous, machines: [], providers: [] }));
-  }, [changeTab, cloudStatus.authenticated, cloudStatusKnown, customRange, dataScope, deviceFilter, range, setDetailFilters, setEntitySelection, showMessage, snapshotKeyFor]);
+  }, [applyTrustedSnapshot, changeTab, cloudStatus.authenticated, cloudStatusKnown, customRange, dataScope, deviceFilter, range, setDetailFilters, showMessage, snapshotKeyFor]);
 
   const selectLocalScope = useCallback(() => {
     // 同上：已在本机时再点一次什么都不做，不能清出一个没有请求的空帧。
     if (dataScope === 'local' && deviceFilter === 'all_cloud') return;
-    const trusted = snapshotKeyFor('local', range, 'all_cloud', customRange);
-    const snapshot = trusted ? lastTrustedStats.current.get(trusted) || null : null;
-    setStats(snapshot);
-    setDeviceList(snapshot?.machines || []);
-    setStatsError('');
-    setStatsErrorAction(null);
-    setEntitySelection(null);
+    applyTrustedSnapshot(snapshotKeyFor('local', range, 'all_cloud', customRange));
     setDeviceFilter('all_cloud');
     setDataScope('local');
     setDetailFilters((previous: any) => ({ ...previous, machines: [] }));
-  }, [customRange, dataScope, deviceFilter, range, setDetailFilters, setEntitySelection, snapshotKeyFor]);
+  }, [applyTrustedSnapshot, customRange, dataScope, deviceFilter, range, setDetailFilters, snapshotKeyFor]);
 
   const changeHeaderDevice = useCallback((value: string) => {
     if (value === deviceFilter) return;
-    const trusted = snapshotKeyFor(
+    applyTrustedSnapshot(snapshotKeyFor(
       dataScope,
       range,
       dataScope === 'cloud' ? value : 'all_cloud',
       customRange,
-    );
-    const snapshot = trusted ? lastTrustedStats.current.get(trusted) || null : null;
-    setStats(snapshot);
-    setDeviceList(snapshot?.machines || []);
-    setStatsError('');
-    setStatsErrorAction(null);
+    ));
     setDetails(null);
-    setEntitySelection(null);
     setDeviceFilter(value);
     setDetailFilters((previous: any) => ({ ...previous, machines: [] }));
-  }, [customRange, dataScope, deviceFilter, range, setDetailFilters, setDetails, setEntitySelection, snapshotKeyFor]);
+  }, [applyTrustedSnapshot, customRange, dataScope, deviceFilter, range, setDetailFilters, setDetails, snapshotKeyFor]);
 
   const changeRange = useCallback((value: RangeKey, bounds: CustomDateRange | null = null) => {
     const nextBounds = value === 'custom' ? bounds : null;
@@ -418,29 +415,23 @@ export function useStats({
       }
     }
     if (value === range && sameCustomRange(nextBounds, customRange)) return;
-    const trusted = snapshotKeyFor(
+    applyTrustedSnapshot(snapshotKeyFor(
       dataScope,
       value,
       dataScope === 'cloud' ? deviceFilter : 'all_cloud',
       nextBounds,
-    );
-    const snapshot = trusted ? lastTrustedStats.current.get(trusted) || null : null;
-    setStats(snapshot);
-    setDeviceList(snapshot?.machines || []);
-    setStatsError('');
-    setStatsErrorAction(null);
+    ));
     setDetails(null);
-    setEntitySelection(null);
     setRange(value);
     setCustomRange(nextBounds);
   }, [
+    applyTrustedSnapshot,
     currentTimezone,
     customRange,
     dataScope,
     deviceFilter,
     range,
     setDetails,
-    setEntitySelection,
     showMessage,
     snapshotKeyFor,
   ]);
