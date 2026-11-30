@@ -589,6 +589,99 @@ export function findDocScriptRefs(root, readFile = (file) => fs.readFileSync(fil
  * 只核对能**从仓库算出**的四项：ADR 条数、最大 Rust 文件行数、文案棘轮条数与文件数、判据条数。
  * 其余（如「全量门禁通过」）是断言不是测量，机器核不了，不在此判据范围内。
  */
+/**
+ * ADR 的两条交叉判据。
+ *
+ * 1. **索引必须完整**：`decisions.md` 自己写着「新增一条 ADR 后必须同时加进索引」，但从来没有
+ *    判据管它——实测索引只维护到 072，之后 64 条都没进导航。这个索引是唯一的导航入口，漏进去
+ *    的 ADR 等于不存在。
+ * 2. **引用必须落地**：文档里写 `ADR-ARCH-172` 却找不到对应标题时，读者点不到、也没法核对论证。
+ *    本条判据上线时就抓到 4 条「引用了但没写」（172/177/185/190）。
+ *
+ * 编号按整数比较，所以 `089` 与 `89` 等价；标题写成 `088～090` 这种区间时按区间展开。
+ */
+function adrKnownNumbers(headings) {
+  const known = new Set();
+  for (const heading of headings) {
+    const key = heading.replace(/^ADR-ARCH-/u, '');
+    if (key.includes('\uFF5E')) {
+      const [from, to] = key.split('\uFF5E').map((part) => Number.parseInt(part, 10));
+      for (let value = from; value <= to; value += 1) known.add(String(value));
+      continue;
+    }
+    known.add(String(Number.parseInt(key, 10)));
+  }
+  return known;
+}
+
+function markdownDocs(root) {
+  const files = [];
+  const walk = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const next = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) walk(next);
+      else if (entry.name.endsWith('.md')) files.push(next);
+    }
+  };
+  walk('docs');
+  if (fs.existsSync(path.join(root, 'README.md'))) files.push('README.md');
+  return files;
+}
+
+export function findAdrDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let decisions;
+  try {
+    decisions = readFile(path.join(root, 'docs', 'architecture', 'decisions.md'));
+  } catch {
+    return [];
+  }
+  const drift = [];
+  const headings = (decisions.match(/^## (ADR-ARCH-[0-9a-z\uFF5E]+) /gmu) || [])
+    .map((line) => line.slice(3).trim());
+
+  const indexStart = decisions.indexOf('## 索引');
+  const indexEnd = indexStart >= 0 ? decisions.indexOf(String.fromCharCode(10) + '---', indexStart) : -1;
+  const indexPart = indexEnd > 0 ? decisions.slice(indexStart, indexEnd) : decisions;
+  const listed = new Set((indexPart.match(/^- \[(ADR-ARCH-[0-9a-z\uFF5E]+)\]/gmu) || [])
+    .map((line) => /\[([^\]]+)\]/u.exec(line)[1]));
+  const missing = headings.filter((heading) => !listed.has(heading));
+  if (missing.length > 0) {
+    drift.push({
+      kind: 'adr-index-missing',
+      signature: 'adr-index-missing',
+      detail: `${missing.length} 条 ADR 没进索引：${missing.slice(0, 5).join('\u3001')}`,
+    });
+  }
+
+  const known = adrKnownNumbers(headings);
+  const dangling = new Set();
+  for (const file of markdownDocs(root)) {
+    let text;
+    try {
+      text = readFile(path.join(root, file));
+    } catch {
+      continue;
+    }
+    for (const match of text.matchAll(/ADR-ARCH-(\d+)/gu)) {
+      if (!known.has(String(Number.parseInt(match[1], 10)))) dangling.add(`ADR-ARCH-${match[1]}\uFF08${file}\uFF09`);
+    }
+  }
+  if (dangling.size > 0) {
+    drift.push({
+      kind: 'adr-reference-dangling',
+      signature: 'adr-reference-dangling',
+      detail: `${dangling.size} 处引用了不存在的 ADR：${[...dangling].slice(0, 5).join('\u3001')}`,
+    });
+  }
+  return drift;
+}
+
 export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let doc;
   try {
@@ -605,6 +698,7 @@ export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFil
   const adrs = (readFile(path.join(root, 'docs', 'architecture', 'decisions.md')).match(/^## ADR-ARCH-/gmu) || []).length;
   const adrClaim = /\*\*(\d+) 条 ADR\*\*/u.exec(doc);
   if (adrClaim) expect('status-adr-count', adrs, Number(adrClaim[1]));
+
 
   const linesOf = (relative) => readFile(path.join(root, relative)).split(String.fromCharCode(10)).length - 1;
   const modClaim = /`commands\/mod\.rs` \*\*([\d,]+) 行\*\*/u.exec(doc);
@@ -804,6 +898,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const untestedJudges = findUntestedJudges(root);
   const docScriptRefs = findDocScriptRefs(root);
   const statusPageDrift = findStatusPageDrift(root);
+  const adrDrift = findAdrDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -839,6 +934,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...untestedJudges,
     ...docScriptRefs,
     ...statusPageDrift,
+    ...adrDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

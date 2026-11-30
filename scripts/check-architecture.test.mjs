@@ -30,6 +30,7 @@ import {
   findLayerDocDrift,
   LAYER_ORDER,
   findStatusPageDrift,
+  findAdrDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -514,6 +515,72 @@ test('状态页上的数字与实测不一致要报出来', () => {
 
 test('真实仓库的状态页数字与实测一致', () => {
   assert.deepEqual(findStatusPageDrift(process.cwd()), []);
+});
+
+function writeDecisions(root, indexLines, headings) {
+  const arch = path.join(root, 'docs', 'architecture');
+  fs.mkdirSync(arch, { recursive: true });
+  fs.writeFileSync(path.join(arch, 'decisions.md'), [
+    '# 结构决策记录',
+    '',
+    '## 索引',
+    '',
+    ...indexLines,
+    '',
+    '---',
+    '',
+    ...headings.flatMap((heading) => [`## ${heading}`, '', '正文。', '']),
+  ].join(String.fromCharCode(10)));
+}
+
+test('ADR 没进索引要报出来', () => {
+  const root = fixture({});
+  writeDecisions(
+    root,
+    ['- [ADR-ARCH-001](#adr-arch-001) 甲'],
+    ['ADR-ARCH-001 甲', 'ADR-ARCH-002 乙'],
+  );
+  const drift = findAdrDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
+  assert.deepEqual(drift, ['adr-index-missing:1 条 ADR 没进索引：ADR-ARCH-002']);
+});
+
+test('引用了不存在的 ADR 编号要报出来', () => {
+  const root = fixture({});
+  writeDecisions(root, ['- [ADR-ARCH-001](#adr-arch-001) 甲'], ['ADR-ARCH-001 甲']);
+  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'notes.md'), [
+    '见 ADR-ARCH-001 与 ADR-ARCH-172。',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findAdrDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
+  assert.deepEqual(drift, ['adr-reference-dangling:1 处引用了不存在的 ADR：ADR-ARCH-172（docs/architecture/notes.md）']);
+});
+
+test('ADR 的区间标题覆盖区间内的编号', () => {
+  const root = fixture({});
+  writeDecisions(
+    root,
+    ['- [ADR-ARCH-088～090](#adr-arch-088-090) 三个大文件'],
+    ['ADR-ARCH-088～090 三个大文件'],
+  );
+  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'notes.md'), [
+    '见 ADR-ARCH-089 与 ADR-ARCH-090。',
+    '',
+  ].join(String.fromCharCode(10)));
+  assert.deepEqual(findAdrDrift(root), []);
+});
+
+test('ADR 编号比较不区分前导零', () => {
+  const root = fixture({});
+  writeDecisions(root, ['- [ADR-ARCH-089](#adr-arch-089) 甲'], ['ADR-ARCH-089 甲']);
+  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'notes.md'), [
+    '见 ADR-ARCH-89。',
+    '',
+  ].join(String.fromCharCode(10)));
+  assert.deepEqual(findAdrDrift(root), []);
+});
+
+test('真实仓库的 ADR 索引完整且没有悬空引用', () => {
+  assert.deepEqual(findAdrDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

@@ -104,6 +104,76 @@
 - [ADR-ARCH-045](#adr-arch-045) 死代码审计：15 个「零引用」命中，逐个核对后全部保留
 - [ADR-ARCH-049](#adr-arch-049) 架构地图跟上九批拆分后的实际边界
 
+### 后续批次（073 起，按编号）
+
+这一段是补录：索引只维护到 072，之后 64 条都没进导航。按编号排列，不再假装分主题；
+新增 ADR 仍然应该放进上面的主题分组（`check:architecture` 只校验「有没有进索引」，不校验分组）。
+
+- [ADR-ARCH-073](#adr-arch-073) 逐字重复扫描收尾：网关的锁语义与崩溃恢复各归一处
+- [ADR-ARCH-074](#adr-arch-074) 三套告警的测试替身收成一份，并给文档补「当前状态」一页
+- [ADR-ARCH-075](#adr-arch-075) Android 的 `LedgerUiLogic.kt` 按语义切成四块，并纠正「本机没有 Android 工具链」
+- [ADR-ARCH-076](#adr-arch-076) Android 侧两处平行实现：删除 40 参数转发层、密钥创建归一处
+- [ADR-ARCH-077](#adr-arch-077) `LedgerUiLogic.kt` 二拆：额度卡文案、趋势与 scrub、图表几何各自成文件
+- [ADR-ARCH-078](#adr-arch-078) 环境屏的额度组件独立成 `V2AmbientQuotaComponents.kt`
+- [ADR-ARCH-079](#adr-arch-079) 缓存的 summary/history 编码器改为复用 `StatsJson`
+- [ADR-ARCH-080](#adr-arch-080) 网关内容采样拆成「捕获 / 流式 / 脱敏」三个单向模块
+- [ADR-ARCH-081](#adr-arch-081) `SharePosterRenderer.kt` 拆出画布原语、文案格式化与版面几何
+- [ADR-ARCH-082](#adr-arch-082) 并行子代理：两条审计入库、两条代码改动由子代理完成
+- [ADR-ARCH-083](#adr-arch-083) 自定义范围校验收成一份：UI 与契约层不再各一套
+- [ADR-ARCH-084](#adr-arch-084) 时间戳本地化与 60 秒时钟各收成一处
+- [ADR-ARCH-085](#adr-arch-085) 三处「存在即通过」的断言换成能定位到字段的写法
+- [ADR-ARCH-086](#adr-arch-086) 并行子代理第二轮：把「跨域门禁」明确交给主控
+- [ADR-ARCH-087](#adr-arch-087) 自定义范围判等收进契约层
+- [ADR-ARCH-088～090](#adr-arch-088～090) 安卓三个大文件按语义切分（1,195 + 1,033 + 906 行）
+- [ADR-ARCH-091](#adr-arch-091) `usage_dimensions_publish` 的测试外迁
+- [ADR-ARCH-092](#adr-arch-092) 前端失败上报收成一处
+- [ADR-ARCH-093](#adr-arch-093) 两个大文件的测试外迁用 `#[path]` 而非改目录形态
+- [ADR-ARCH-094](#adr-arch-094) `quota_sync` 先切边界最清楚的两块
+- [ADR-ARCH-095](#adr-arch-095) 「可见才轮询」只收形状相同的三处
+- [ADR-ARCH-096](#adr-arch-096) 规则与文案移出组件：搬出去之后才写得出边界用例
+- [ADR-ARCH-097](#adr-arch-097) 大文件的测试外迁已成套路：`#[path]` + 「模块是文件最后一项」
+- [ADR-ARCH-098](#adr-arch-098) `quota/claude.rs` 按「排查路径」而不是按「调用关系」切
+- [ADR-ARCH-099](#adr-arch-099) 按资源拆 hook：先列归属表，只搬互不共享的
+- [ADR-ARCH-100](#adr-arch-100) 按「面对谁」切模块，以及「扫集合」的代价
+- [ADR-ARCH-101](#adr-arch-101) 兼容性约束密集的代码值得单独一屏
+- [ADR-ARCH-102](#adr-arch-102) 格式层与策略层分开；`#[path]` 复用的父文件子模块必须显式带 `#[path]`
+- [ADR-ARCH-103](#adr-arch-103) 切分检查清单（四次切分踩坑的合并版）
+- [ADR-ARCH-104](#adr-arch-104) 合法的 YAML 也能让门禁静默失效：`run:` 只允许单行或块标量
+- [ADR-ARCH-105](#adr-arch-105) StrictMode 是 effect 的「双重挂载」测试，ref 守卫必须自复位
+- [ADR-ARCH-106](#adr-arch-106) 合并一条 WIP 分支：先验证它自己是否成立
+- [ADR-ARCH-107](#adr-arch-107) `commands/mod.rs` 拆分：命令壳留根，实现外移
+- [ADR-ARCH-114](#adr-arch-114) 切分到「并发边界」就该停手，转而写不变量表
+- [ADR-ARCH-115](#adr-arch-115) 顶层组件也要接 i18n；顺带两条「测试钉住实现」的修正
+- [ADR-ARCH-116](#adr-arch-116) 文案治理用棘轮，不用「必须为零」
+- [ADR-ARCH-135](#adr-arch-135) 「导出但无人 import」不是死代码，是多余的接口
+- [ADR-ARCH-142](#adr-arch-142) 「一直存在但从没被执行」的判据等于不存在
+- [ADR-ARCH-143](#adr-arch-143) 判据测试也要跑在 PR 主路径上
+- [ADR-ARCH-144](#adr-arch-144) 注释能骗过判据，所以判据不能读原文
+- [ADR-ARCH-145](#adr-arch-145) 模块级表不能直接调 `t()`：语言会在加载时被冻住
+- [ADR-ARCH-146](#adr-arch-146) 同一批名字不该有第二份译文
+- [ADR-ARCH-147](#adr-arch-147) 同一个范围选项有四个名字，其中两个中文还不一样
+- [ADR-ARCH-148](#adr-arch-148) 口径铁律写了六份，且漂移不会让任何测试变红
+- [ADR-ARCH-149](#adr-arch-149) 「规范实现」存在不等于「旧实现消失」
+- [ADR-ARCH-150](#adr-arch-150) 中文字面量当状态值：改措辞就会改行为
+- [ADR-ARCH-154](#adr-arch-154) locale 三元组：写得对，但每份都写了一遍
+- [ADR-ARCH-157](#adr-arch-157) `memo` 把父组件的语言重渲染挡在外面
+- [ADR-ARCH-158](#adr-arch-158) 「本仓库没有生产者」不等于「可以删」
+- [ADR-ARCH-159](#adr-arch-159) 契约测试该断言「传的是哪条键」，不该断言句子
+- [ADR-ARCH-164](#adr-arch-164) 同一个状态字面量出现三份：加字段要三处同步，而漏掉的那处不会编译失败
+- [ADR-ARCH-165](#adr-arch-165) 看到重复先问「它为什么重复」
+- [ADR-ARCH-166](#adr-arch-166) 共享骨架 + 参数化差异，而不是合并两份清单
+- [ADR-ARCH-167](#adr-arch-167) 「三件配套事」重复时，漏一处不会有测试变红
+- [ADR-ARCH-170](#adr-arch-170) 三处「同一段组装」的真正问题是三处边界处理不同
+- [ADR-ARCH-172](#adr-arch-172) `claimCloudMutation` 拆成两层：领取句柄与「确认」是两件事
+- [ADR-ARCH-176](#adr-arch-176) 合并时把「多出来的一句」留在调用点
+- [ADR-ARCH-177](#adr-arch-177) 三类提醒的投递是策略，不是实现细节
+- [ADR-ARCH-178](#adr-arch-178) 测试替身应该只替「不可用的那一半」
+- [ADR-ARCH-179](#adr-arch-179) 泛型化时两处「派生默认行为」的坑
+- [ADR-ARCH-180](#adr-arch-180) 乐观写入的三处守卫，是三个「只在快连点时才错」的判断
+- [ADR-ARCH-181](#adr-arch-181) 把默认值抄到调用点，等于让默认值有了十个副本
+- [ADR-ARCH-185](#adr-arch-185) 状态页的数字必须由机器核对
+- [ADR-ARCH-190](#adr-arch-190) 文档表与判据必须同源
+
 ---
 
 ## ADR-ARCH-001 结构约束必须机器化，而不是写进文档
@@ -3904,3 +3974,97 @@ struct AlertState<F, S> { fired: Vec<F>, sent: Vec<S> }
 
 `devMock*` 保持完整形状：它模拟的是**线上输入**，而这个函数的默认值是给**调用方**用的便利。
 替身与生产者该长什么样，不该由便利层决定。
+
+---
+
+## ADR-ARCH-172 `claimCloudMutation` 拆成两层：领取句柄与「确认」是两件事
+
+额度页有五个入口会改云端状态（切换同步、立即同步、两个删除、自定义端点）。它们各自要写一遍：
+
+```ts
+invalidate in-flight read; const mutationId = beginRequest(...); setBusy(settings: true);
+// 每次 await 之后：if (!isCurrent(binding) || !isCurrent(mutationId)) return ...
+// 收尾：if (isCurrent(mutationId)) setBusy(settings: false);
+```
+
+**三件事必须成套**：领取世代 → 每次 `await` 之后复核 → 收尾只在仍是当前世代时解除忙碌。
+少写任何一条都不会让测试变红——它只在「操作期间切了账户或设备绑定」时出错。
+
+但五个入口里有三个还多一步：**危险操作要先弹确认**。`await confirm(...)` 期间用户完全可能切换
+账户，所以确认返回后必须**再比一次** `quotaBindingId`；漏掉它，删除请求会落在用户已经离开的那个
+账户上。
+
+于是拆成两层，而不是把「确认」也塞进领取里：
+
+| 层 | 职责 | 谁用 |
+|---|---|---|
+| `beginCloudMutation()` | 只做三件套，返回 `{ isCurrent, release, applyStatus }` | 五个入口全部 |
+| `claimCloudMutation(prompt)` | `确认 → 复核绑定 → beginCloudMutation()`，取消或绑定已变返回 `null` | 三个危险入口 |
+
+**判断标准**：把「等待用户输入」和「领取世代」放一起，会让不需要确认的两个入口被迫吞下一个永远
+返回 `true` 的确认参数。**拆开的依据是「有没有一步是等外部输入」，不是「有重复」。**
+
+---
+
+## ADR-ARCH-177 三类提醒的投递是策略，不是实现细节
+
+预算、用量异常、额度三类提醒各自算完「要发哪些」之后，做的是同一件事：
+
+1. 逐条发桌面通知——**发失败只记日志**，不能因为通知发不出去就让整轮提醒失败；
+2. 无论通知成功与否，都按各自的 `AlertKind` 转发 webhook（用户可能只开了 webhook）。
+
+这两条**是策略**。此前它在两个模块的 `run_alerts` 里各写一份，第三类（额度）又写一份；改一处忘
+另一处时，某一类提醒就会在某条路径上悄悄不转 webhook。
+
+收成 `alert_delivery::{DeliverableAlert, deliver_alerts}`。三类 `PlannedAlert` 字段不同（预算用
+`rule_id`、异常用 `id`），但**投递只关心三样**：标题、正文、可选费用。trait 就只要这三样。
+
+### 一个容易看漏的约束
+
+`src-tauri/tests/quota_parser.rs` 用 `#[path]` 把提醒模块拉进集成测试，因此也需要
+`alert_delivery`。那里的桩**只发通知、不转发 webhook**——因为测试环境没有 webhook 端点。
+
+这正是 ADR-ARCH-178 的场景：替身只替「不可用的那一半」。「转发 webhook」这一半在这里确实不可用，
+而「发通知」这一半是可用的，所以不能一起替掉。
+
+---
+
+## ADR-ARCH-185 状态页的数字必须由机器核对
+
+`docs/architecture/README.md` 顶部的状态表长期是**手写**的。两次上线判据时立刻抓到两处漂移：
+
+- ADR 条数写着 129，实际 132；
+- `commands/mod.rs` 写着 10,115 行，实际 10,090 行。
+
+漂移的方向没有规律（有时多了有时少了），所以「记得更新」这种提醒没有用。
+
+判据只核**能从仓库算出来**的四类数字：
+
+| 核什么 | 怎么算 |
+|---|---|
+| ADR 条数 | `decisions.md` 里 `^## ADR-ARCH-` 的标题数 |
+| `commands/mod.rs` 行数 | 读文件数行 |
+| `i18n/zh.ts` / `types.ts` 行数 | 同上 |
+| 文案基线条数与文件数 | 读基线 JSON 求和 |
+
+**断言类的文字不核**（比如「三个大文件都拆完了」）——机器核不了的东西塞进判据，只会制造误报。
+「只核能算出来的」这条边界，比判据本身更重要。
+
+延伸教训：**一个会持续增长的文件，它的行数写在状态页上就一定会漂**。要么别写，要么让机器核。
+`i18n/zh.ts` 的行数在本段漂过两次，正是这条的实例。
+
+---
+
+## ADR-ARCH-190 文档表与判据必须同源
+
+三张最容易漂的表：**脚本索引**（哪条 `npm run X` 由哪个脚本实现）、**状态页**（数字）、
+**架构地图**（分层表）。
+
+架构地图的「层」一栏是手写的层名列表，而 `check-architecture.mjs` 里的 `LAYER_ORDER` 才是分层
+判据真正用的顺序。两者分叉的后果是：**判据按 A 序判、文档按 B 序写**，谁都没错，但读文档的人
+得到的地图是假的。
+
+判据改为「地图里的层名与顺序必须逐项等于 `LAYER_ORDER`」，`test:architecture` 34 → 36 条。
+
+**通用做法**：文档里凡是「复述某个代码常量」的表，都该由判据双向核对。复述就是第二份事实源，
+不核就等于允许它悄悄变旧。
