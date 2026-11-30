@@ -340,3 +340,36 @@ describe('sameCustomRange：范围切换是否复用屏幕上那一帧（T10.200
     expect(sameCustomRange(a, null)).toBe(false);
   });
 });
+
+describe('normalizeStatsQuery 的省略即中性', () => {
+  // 八处调用点此前把 `tools: []`、`search: null`、`tokenMode: 'effective'` 一遍遍写出来。
+  // 这条用例钉住等价性，才敢让它们只写本次真正变化的维度。
+  it('省略维度与显式给中性值得到同一份查询身份', () => {
+    const explicit = normalizeStatsQuery({
+      range: 'week',
+      timezone: 'Asia/Shanghai',
+      machines: [],
+      tools: [],
+      models: [],
+      search: null,
+      tokenMode: 'effective',
+    });
+    const omitted = normalizeStatsQuery({ range: 'week', timezone: 'Asia/Shanghai' });
+    expect(omitted).toEqual(explicit);
+    expect(statsQueryKey(omitted)).toBe(statsQueryKey(explicit));
+  });
+
+  it('只写变化的维度也不会丢掉其它维度', () => {
+    const query = normalizeStatsQuery({
+      range: 'week',
+      timezone: 'Asia/Shanghai',
+      tools: ['codex'],
+      search: 'abc',
+    });
+    expect(query.tools).toEqual(['codex']);
+    expect(query.search).toBe('abc');
+    expect(query.machines).toEqual([]);
+    expect(query.models).toEqual([]);
+    expect(query.tokenMode).toBe('effective');
+  });
+});

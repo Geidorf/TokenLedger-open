@@ -22,11 +22,6 @@ async function loadRange(scope: DataScope, start: string, end: string, timezone:
     start,
     end,
     timezone,
-    machines: [],
-    tools: [],
-    models: [],
-    search: null,
-    tokenMode: 'effective',
   });
   const response = parseStatsDataContract(await invoke<unknown>('get_cached_stats', {
     scope,

@@ -330,11 +330,6 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
       const query = normalizeStatsQuery({
         range: 'today',
         timezone: currentTimezone(),
-        machines: [],
-        tools: [],
-        models: [],
-        search: null,
-        tokenMode: 'effective',
       });
       const response = await invoke<unknown>('get_cached_stats', {
         scope: 'cloud',

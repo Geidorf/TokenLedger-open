@@ -91,7 +91,6 @@ export function useEntityDashboard({
       tools: entitySelection.kind === 'tool' ? [] : entitySelection.filters.tools,
       models: entitySelection.kind === 'model' ? [] : entitySelection.filters.models,
       search: entitySelection.filters.search,
-      tokenMode: 'effective',
     });
     const query: EntityDashboardQuery = { scope: dataScope, entity, ...canonicalQuery };
     invoke<EntityDashboardEnvelope>('get_entity_dashboard', { query })

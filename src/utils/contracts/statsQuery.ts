@@ -305,6 +305,14 @@ function normalizeDimension(
  * singular aliases only for backwards-compatible readers; new producers use
  * the plural fields returned here.
  */
+/**
+ * 把一次请求的维度规范化成查询身份。
+ *
+ * **省略即中性**：`machines` / `tools` / `models` 不给就是不筛，`search` 不给就是不搜，
+ * `tokenMode` 不给就是 `'effective'`（本项目的口径铁律）。所以调用点只写**本次真正变化的维度**——
+ * 把 `tools: []`、`search: null`、`tokenMode: 'effective'` 一遍遍写出来，等于把默认值抄到各处，
+ * 改口径时又得全找一遍。`devMock` 例外：它模拟的是线上输入，保留完整形状。
+ */
 export function normalizeStatsQuery(value: unknown): StatsQueryContext {
   if (!isRecord(value)) queryFailure('invalid-query-type', '查询上下文必须是对象');
   if (typeof value.range !== 'string' || !QUERY_RANGES.has(value.range)) {

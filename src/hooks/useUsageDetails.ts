@@ -103,7 +103,6 @@ export function useUsageDetails({
       tools: detailFilters.tools,
       models: detailFilters.models,
       search: detailFilters.search,
-      tokenMode: 'effective',
     });
     // 账号筛选只有本机支持；不按账号时不发这个键，请求与旧版一致。
     const providers = dataScope === 'local' ? canonicalProviders(detailFilters.providers) : [];

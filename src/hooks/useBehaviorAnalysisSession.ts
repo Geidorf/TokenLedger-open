@@ -98,11 +98,8 @@ export async function findBehaviorSessionRecord(
     start: analysed.start,
     end: analysed.end,
     timezone: analysed.timezone,
-    machines: [],
     tools: [session.tool],
-    models: [],
     search: session.id,
-    tokenMode: 'effective',
   });
   let cursor: string | null = null;
   for (let page = 0; page < BEHAVIOR_SESSION_LOOKUP_PAGES; page += 1) {

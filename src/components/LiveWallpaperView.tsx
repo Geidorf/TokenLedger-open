@@ -45,7 +45,7 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
       const scope: DataScope = settings.wallpaper_use_cloud ? 'cloud' : 'local';
       const selection = scopeMachineSelection(scope, settings.wallpaper_device_filter);
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      const query = normalizeStatsQuery({ range: 'today', timezone, machines: selection.machines, tools: [], models: [], search: null, tokenMode: 'effective' });
+      const query = normalizeStatsQuery({ range: 'today', timezone, machines: selection.machines });
       const identity: WallpaperIdentity = { scope, deviceFilter: selection.deviceFilter, timezone, query };
       const key = JSON.stringify(identity);
       if (requestGeneration !== generation.current) return;

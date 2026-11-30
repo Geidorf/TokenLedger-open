@@ -159,10 +159,6 @@ export function useStats({
         end: bounds?.end,
         timezone: currentTimezone(),
         machines: scopedMachine.machines,
-        tools: [],
-        models: [],
-        search: null,
-        tokenMode: 'effective',
       });
       const response = await invoke<unknown>('get_cached_stats', {
         scope: dataScope,

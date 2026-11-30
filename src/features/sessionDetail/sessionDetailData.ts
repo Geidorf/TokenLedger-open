@@ -50,11 +50,8 @@ export async function loadSessionRequests(ref: SessionDetailRef, timezone: strin
   const canonical = normalizeStatsQuery({
     range: 'all',
     timezone,
-    machines: [],
     tools: ref.tool ? [ref.tool] : [],
-    models: [],
     search: ref.sessionId,
-    tokenMode: 'effective',
   });
   const items: LogHistoryItem[] = [];
   let cursor: string | null = null;
