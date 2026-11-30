@@ -16,7 +16,8 @@ use std::collections::HashMap;
 use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::Value;
 
-use super::{gateway_cloud, supabase_api_error, CloudConfig, CloudSession, CloudSessionUseLease};
+use super::cloud_http::send_with_lease;
+use super::{gateway_cloud, CloudConfig, CloudSession, CloudSessionUseLease};
 use crate::app_paths::AppContext;
 use crate::{cache, db, device_identity};
 
@@ -61,30 +62,6 @@ pub(super) fn copy_wins(source: &Value, existing: Option<DateTime<FixedOffset>>)
 }
 
 const LOOKUP_SIZE: usize = 100;
-
-/// 发一次带租约检查的云端请求。
-///
-/// **发送前与拿到响应后各检查一次租约**：请求在飞的过程中用户可能切换了账号，两次检查缺一次
-/// 就会让某个请求落在错误的账户上。此前这四个请求各写一遍这段「前后各一次 + 非 2xx 折叠」，
-/// 漏一处不会有任何测试变红。
-async fn send_with_lease(
-    app: &AppContext,
-    session_lease: &CloudSessionUseLease,
-    request: reqwest::RequestBuilder,
-) -> Result<reqwest::Response, String> {
-    session_lease.ensure_current(app)?;
-    let response = request
-        .send()
-        .await
-        .map_err(|e| format!("Cloud sync failed: {e}"))?;
-    session_lease.ensure_current(app)?;
-    if !response.status().is_success() {
-        let status = response.status();
-        let body = response.text().await.unwrap_or_default();
-        return Err(supabase_api_error(status, body));
-    }
-    Ok(response)
-}
 
 /// Returns how many cloud rows were moved for the signed-in account.
 pub(super) async fn move_legacy_cloud_rows(

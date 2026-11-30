@@ -8816,23 +8816,18 @@ async fn sync_to_supabase_locked(
     // Aggregates the gateway merge no longer produces. Upserts go first so a
     // failure here leaves extra rows for the retry, never a missing hour.
     for chunk in gateway_deletes.chunks(GATEWAY_DELETE_BATCH_SIZE) {
-        sync.session_lease.ensure_current(app)?;
-        let res = cloud_aggregate_delete_request(
-            &client,
-            &sync.config,
-            &sync.session,
-            &sync.fallback_machine,
-            chunk,
+        cloud_http::send_with_lease(
+            app,
+            &sync.session_lease,
+            cloud_aggregate_delete_request(
+                &client,
+                &sync.config,
+                &sync.session,
+                &sync.fallback_machine,
+                chunk,
+            ),
         )
-        .send()
-        .await
-        .map_err(|e| format!("Cloud sync failed: {}", e))?;
-        sync.session_lease.ensure_current(app)?;
-        if !res.status().is_success() {
-            let status = res.status();
-            let body = res.text().await.unwrap_or_default();
-            return Err(supabase_api_error(status, body));
-        }
+        .await?;
     }
 
     {

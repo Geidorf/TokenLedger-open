@@ -63,6 +63,30 @@ pub(crate) fn is_custom_range_rejected_by_schema(status: reqwest::StatusCode, bo
     message.contains("query-v2:") && message.contains("invalid range custom")
 }
 
+/// 发一次带租约检查的云端请求。
+///
+/// **发送前与拿到响应后各检查一次租约**：请求在飞的过程中用户可能切换了账号，两次检查缺一次
+/// 就会让某个请求落在错误的账户上。此前这四个请求各写一遍这段「前后各一次 + 非 2xx 折叠」，
+/// 漏一处不会有任何测试变红。
+pub(crate) async fn send_with_lease(
+    app: &AppContext,
+    session_lease: &CloudSessionUseLease,
+    request: reqwest::RequestBuilder,
+) -> Result<reqwest::Response, String> {
+    session_lease.ensure_current(app)?;
+    let response = request
+        .send()
+        .await
+        .map_err(|e| format!("Cloud sync failed: {e}"))?;
+    session_lease.ensure_current(app)?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(supabase_api_error(status, body));
+    }
+    Ok(response)
+}
+
 pub(crate) fn supabase_api_error(status: reqwest::StatusCode, _body: String) -> String {
     format!("Supabase API request failed (HTTP {}).", status.as_u16())
 }
