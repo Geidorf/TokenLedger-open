@@ -8599,15 +8599,11 @@ async fn sync_to_supabase_locked(
     // dashboard-stats-v2 §2.5: hours touched by the gateway are uploaded from
     // the merged rows. While a Codex rebuild purge is pending they wait, so a
     // merged hour never interleaves with the purge and its re-upload.
-    let mut gateway_hours =
-        gateway_cloud::collect_hours(&sync.db_path, &sync.session.user_id, &sync.fallback_machine)?;
-    sync.history_guard.retain_complete_hours(&mut gateway_hours);
-    let gateway_deferred =
-        !gateway_hours.is_empty() && codex_rebuild_pending(&sync.db_path, &sync.fallback_machine)?;
+    let first_upload = sync_history_guard::UploadHours::collect(&sync)?;
     let mut gateway_state = gateway_cloud::load_state(&sync.db_path);
-    let gateway_dirty = !gateway_deferred
+    let gateway_dirty = !first_upload.deferred
         && gateway_cloud::plan(
-            &gateway_hours,
+            &first_upload.hours,
             &gateway_state,
             &sync.session.user_id,
             &sync.fallback_machine,
@@ -8653,11 +8649,9 @@ async fn sync_to_supabase_locked(
     }
     // Backfill is a local revision too. Capture gateway receipt revisions only
     // after it completes, so an ordinary first upload needs no second pass.
-    let mut gateway_hours =
-        gateway_cloud::collect_hours(&sync.db_path, &sync.session.user_id, &sync.fallback_machine)?;
-    sync.history_guard.retain_complete_hours(&mut gateway_hours);
-    let gateway_deferred =
-        !gateway_hours.is_empty() && codex_rebuild_pending(&sync.db_path, &sync.fallback_machine)?;
+    let gateway_upload = sync_history_guard::UploadHours::collect(&sync)?;
+    let gateway_hours = gateway_upload.hours;
+    let gateway_deferred = gateway_upload.deferred;
 
     use scanner_sync::Bucket as AggKey;
 
