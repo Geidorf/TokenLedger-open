@@ -243,21 +243,48 @@ export function useQuota({
     }
   }, [loadQuotaSyncStatus, loadSettings, setBusy, showMessage]);
 
-  const deleteQuotaSnapshotProvider = useCallback(async (providerId: string, scope: string) => {
+  /**
+   * 危险云端操作的前置：**确认 → 复核绑定没在确认期间变过 → 领取绑定与变更世代 → 标记忙碌**。
+   *
+   * 四步必须成套。`await confirm(...)` 期间用户可能切换了账户或设备绑定，所以确认返回后必须再
+   * 比一次 `quotaBindingId`；漏掉这一步，删除请求就会落在用户已经离开的那个账户上。
+   * 两个删除入口此前各写一遍这段，改一处忘另一处不会有任何测试变红。
+   *
+   * 返回 `null` 表示用户取消或绑定已变，调用方直接返回 false。
+   */
+  const claimCloudMutation = useCallback(async (prompt: {
+    title: string;
+    description: string;
+    confirmLabel: string;
+  }) => {
     const confirmationId = quotaBindingId.current;
-    if (!(await confirm({
-      title: t('quotaSync.deleteSource.title'),
-      description: t('quotaSync.deleteSource.description'),
-      confirmLabel: t('quotaSync.deleteSource.confirm'),
-      tone: 'danger',
-    }))) return false;
-    if (!isCurrentRequest(quotaBindingId, confirmationId)) return false;
+    if (!(await confirm({ ...prompt, tone: 'danger' }))) return null;
+    if (!isCurrentRequest(quotaBindingId, confirmationId)) return null;
     const bindingId = quotaBindingId.current;
     invalidateRequest(quotaSyncRequestId);
     const mutationId = beginRequest(quotaMutationId);
-    const isCurrentMutation = () => isCurrentRequest(quotaBindingId, bindingId)
-      && isCurrentRequest(quotaMutationId, mutationId);
     setBusy((previous: any) => ({ ...previous, settings: true }));
+    return {
+      /** 这次变更是否仍属于当前绑定与世代。 */
+      isCurrent: () => isCurrentRequest(quotaBindingId, bindingId)
+        && isCurrentRequest(quotaMutationId, mutationId),
+      /** 收尾时解除忙碌——但只在这次变更仍是当前世代时才动状态。 */
+      release: () => {
+        if (isCurrentRequest(quotaMutationId, mutationId)) {
+          setBusy((previous: any) => ({ ...previous, settings: false }));
+        }
+      },
+    };
+  }, [confirm, setBusy]);
+
+  const deleteQuotaSnapshotProvider = useCallback(async (providerId: string, scope: string) => {
+    const claim = await claimCloudMutation({
+      title: t('quotaSync.deleteSource.title'),
+      description: t('quotaSync.deleteSource.description'),
+      confirmLabel: t('quotaSync.deleteSource.confirm'),
+    });
+    if (!claim) return false;
+    const isCurrentMutation = claim.isCurrent;
     try {
       const response = await invoke<unknown>('delete_quota_snapshot_provider', { providerId, scope });
       if (!isCurrentMutation()) return false;
@@ -272,27 +299,18 @@ export function useQuota({
       await loadQuotaSyncStatus();
       return false;
     } finally {
-      if (isCurrentRequest(quotaMutationId, mutationId)) {
-        setBusy((previous: any) => ({ ...previous, settings: false }));
-      }
+      claim.release();
     }
-  }, [confirm, loadQuotas, loadQuotaSyncStatus, setBusy, showMessage]);
+  }, [claimCloudMutation, loadQuotas, loadQuotaSyncStatus, showMessage]);
 
   const clearQuotaSnapshots = useCallback(async () => {
-    const confirmationId = quotaBindingId.current;
-    if (!(await confirm({
+    const claim = await claimCloudMutation({
       title: t('quotaSync.deleteAll.title'),
       description: t('quotaSync.deleteAll.description'),
       confirmLabel: t('quotaSync.deleteAll.confirm'),
-      tone: 'danger',
-    }))) return false;
-    if (!isCurrentRequest(quotaBindingId, confirmationId)) return false;
-    const bindingId = quotaBindingId.current;
-    invalidateRequest(quotaSyncRequestId);
-    const mutationId = beginRequest(quotaMutationId);
-    const isCurrentMutation = () => isCurrentRequest(quotaBindingId, bindingId)
-      && isCurrentRequest(quotaMutationId, mutationId);
-    setBusy((previous: any) => ({ ...previous, settings: true }));
+    });
+    if (!claim) return false;
+    const isCurrentMutation = claim.isCurrent;
     try {
       const response = await invoke<unknown>('clear_quota_snapshots');
       if (!isCurrentMutation()) return false;
@@ -326,11 +344,9 @@ export function useQuota({
       await Promise.allSettled([loadSettings(), loadQuotaSyncStatus()]);
       return false;
     } finally {
-      if (isCurrentRequest(quotaMutationId, mutationId)) {
-        setBusy((previous: any) => ({ ...previous, settings: false }));
-      }
+      claim.release();
     }
-  }, [confirm, loadQuotas, loadQuotaSyncStatus, loadSettings, setBusy, showMessage]);
+  }, [claimCloudMutation, loadQuotas, loadQuotaSyncStatus, loadSettings, showMessage]);
 
   useEffect(() => {
     const clearResetTimer = () => {
