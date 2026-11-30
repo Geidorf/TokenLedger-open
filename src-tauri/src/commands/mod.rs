@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -8373,6 +8373,113 @@ impl SyncSession {
     }
 }
 
+/// 一行待上传的原始记录（同步管线内部用）。
+struct RawLog {
+    id: i64,
+    tool: String,
+    model: String,
+    input_tokens: i64,
+    output_tokens: i64,
+    cached_tokens: i64,
+    cache_write_tokens: i64,
+    timestamp: String,
+    cost_usd: Option<f64>,
+    machine_id: String,
+    sync_status: i32,
+    cloud_user_id: Option<String>,
+    sync_revision: i64,
+    cache_write_known: Option<bool>,
+}
+
+/// 在一个 Immediate 事务里取出本次要上传的原始行，并登记「正在发送」。
+///
+/// 事务里做三件事，缺一件都会让「上传后再标记已同步」出现窗口：
+///
+/// 1. **快照一致性检查**：扫描数据在同步准备期间变过就整体失败重试，避免把半新半旧的行传上去；
+/// 2. 算 deferred 小时（历史待核对 + 网关延后）并读 dirty 标记；
+/// 3. 读原始行、`remember_sending` 登记，然后**带租约提交**——提交前用户切了账号就整笔放弃。
+///
+/// 三件事必须同一个事务：拆开就等于放弃「一次同步看到的是同一个快照」这条性质。
+fn collect_raw_sync_logs(
+    app: &AppContext,
+    sync: &SyncSession,
+    gateway_hours: &BTreeMap<String, Vec<gateway_cloud::HourRow>>,
+    gateway_deferred: bool,
+) -> Result<(Vec<RawLog>, scanner_sync::DirtySnapshot), String> {
+    let mut raw_logs = Vec::new();
+    let mut conn = db::get_connection(&sync.db_path).map_err(|e| e.to_string())?;
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    if !scanner_sync::gateway_snapshot_matches(&tx, gateway_hours, &sync.fallback_machine)
+        .map_err(|e| e.to_string())?
+    {
+        return Err("扫描数据在同步准备期间发生变化，请重试同步。".to_string());
+    }
+    let mut deferred_hours = sync.history_guard.deferred_hours(&tx)?;
+    if gateway_deferred {
+        deferred_hours.extend(gateway_hours.keys().cloned());
+    }
+    let dirty = scanner_sync::dirty_snapshot(
+        &tx,
+        &sync.session.user_id,
+        &sync.fallback_machine,
+        &deferred_hours,
+    )
+    .map_err(|e| e.to_string())?;
+    let mut stmt = tx.prepare(RAW_SYNC_LOGS_SQL).map_err(|e| e.to_string())?;
+    let mut rows = stmt
+        .query(params![&sync.session.user_id, &sync.fallback_machine])
+        .map_err(|e| e.to_string())?;
+
+    while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+        let timestamp: String = row.get(7).map_err(|e| e.to_string())?;
+        if !sync
+            .history_guard
+            .allows(&gateway_cloud::hour_bucket(&timestamp))
+        {
+            continue;
+        }
+        raw_logs.push(RawLog {
+            id: row.get(0).map_err(|e| e.to_string())?,
+            tool: row.get(1).map_err(|e| e.to_string())?,
+            model: row.get(2).map_err(|e| e.to_string())?,
+            input_tokens: row.get(3).map_err(|e| e.to_string())?,
+            output_tokens: row.get(4).map_err(|e| e.to_string())?,
+            cached_tokens: row.get(5).map_err(|e| e.to_string())?,
+            cache_write_tokens: row.get(6).map_err(|e| e.to_string())?,
+            timestamp,
+            cost_usd: row.get(8).map_err(|e| e.to_string())?,
+            machine_id: row.get(9).map_err(|e| e.to_string())?,
+            sync_status: row.get(10).map_err(|e| e.to_string())?,
+            cloud_user_id: row.get(11).map_err(|e| e.to_string())?,
+            sync_revision: row.get(12).map_err(|e| e.to_string())?,
+            cache_write_known: row.get(13).map_err(|e| e.to_string())?,
+        });
+    }
+    drop(rows);
+    drop(stmt);
+    let gateway_ids = gateway_hours
+        .values()
+        .flatten()
+        .filter(|r| !r.gateway && !gateway_deferred)
+        .map(|r| r.id);
+    scanner_sync::remember_sending(
+        &tx,
+        &sync.session.user_id,
+        &sync.fallback_machine,
+        raw_logs
+            .iter()
+            .filter(|r| !deferred_hours.contains(&gateway_cloud::hour_bucket(&r.timestamp)))
+            .map(|r| r.id)
+            .chain(gateway_ids),
+    )
+    .map_err(|e| e.to_string())?;
+    sync.session_lease
+        .commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
+    Ok((raw_logs, dirty))
+}
+
 async fn sync_to_supabase_locked(
     app: &AppContext,
     flight: tokio::sync::MutexGuard<'static, ()>,
@@ -8463,99 +8570,9 @@ async fn sync_to_supabase_locked(
     let gateway_deferred =
         !gateway_hours.is_empty() && codex_rebuild_pending(&sync.db_path, &sync.fallback_machine)?;
 
-    struct RawLog {
-        id: i64,
-        tool: String,
-        model: String,
-        input_tokens: i64,
-        output_tokens: i64,
-        cached_tokens: i64,
-        cache_write_tokens: i64,
-        timestamp: String,
-        cost_usd: Option<f64>,
-        machine_id: String,
-        sync_status: i32,
-        cloud_user_id: Option<String>,
-        sync_revision: i64,
-        cache_write_known: Option<bool>,
-    }
-
     use scanner_sync::Bucket as AggKey;
 
-    let mut raw_logs = Vec::new();
-    let dirty;
-    {
-        let mut conn = db::get_connection(&sync.db_path).map_err(|e| e.to_string())?;
-        let tx = conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-            .map_err(|e| e.to_string())?;
-        if !scanner_sync::gateway_snapshot_matches(&tx, &gateway_hours, &sync.fallback_machine)
-            .map_err(|e| e.to_string())?
-        {
-            return Err("扫描数据在同步准备期间发生变化，请重试同步。".to_string());
-        }
-        let mut deferred_hours = sync.history_guard.deferred_hours(&tx)?;
-        if gateway_deferred {
-            deferred_hours.extend(gateway_hours.keys().cloned());
-        }
-        dirty = scanner_sync::dirty_snapshot(
-            &tx,
-            &sync.session.user_id,
-            &sync.fallback_machine,
-            &deferred_hours,
-        )
-        .map_err(|e| e.to_string())?;
-        let mut stmt = tx.prepare(RAW_SYNC_LOGS_SQL).map_err(|e| e.to_string())?;
-        let mut rows = stmt
-            .query(params![&sync.session.user_id, &sync.fallback_machine])
-            .map_err(|e| e.to_string())?;
-
-        while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-            let timestamp: String = row.get(7).map_err(|e| e.to_string())?;
-            if !sync
-                .history_guard
-                .allows(&gateway_cloud::hour_bucket(&timestamp))
-            {
-                continue;
-            }
-            raw_logs.push(RawLog {
-                id: row.get(0).map_err(|e| e.to_string())?,
-                tool: row.get(1).map_err(|e| e.to_string())?,
-                model: row.get(2).map_err(|e| e.to_string())?,
-                input_tokens: row.get(3).map_err(|e| e.to_string())?,
-                output_tokens: row.get(4).map_err(|e| e.to_string())?,
-                cached_tokens: row.get(5).map_err(|e| e.to_string())?,
-                cache_write_tokens: row.get(6).map_err(|e| e.to_string())?,
-                timestamp,
-                cost_usd: row.get(8).map_err(|e| e.to_string())?,
-                machine_id: row.get(9).map_err(|e| e.to_string())?,
-                sync_status: row.get(10).map_err(|e| e.to_string())?,
-                cloud_user_id: row.get(11).map_err(|e| e.to_string())?,
-                sync_revision: row.get(12).map_err(|e| e.to_string())?,
-                cache_write_known: row.get(13).map_err(|e| e.to_string())?,
-            });
-        }
-        drop(rows);
-        drop(stmt);
-        let gateway_ids = gateway_hours
-            .values()
-            .flatten()
-            .filter(|r| !r.gateway && !gateway_deferred)
-            .map(|r| r.id);
-        scanner_sync::remember_sending(
-            &tx,
-            &sync.session.user_id,
-            &sync.fallback_machine,
-            raw_logs
-                .iter()
-                .filter(|r| !deferred_hours.contains(&gateway_cloud::hour_bucket(&r.timestamp)))
-                .map(|r| r.id)
-                .chain(gateway_ids),
-        )
-        .map_err(|e| e.to_string())?;
-        sync.session_lease
-            .commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
-    }
+    let (raw_logs, dirty) = collect_raw_sync_logs(app, &sync, &gateway_hours, gateway_deferred)?;
 
     let gateway_skip_hours: HashSet<String> = gateway_hours.keys().cloned().collect();
     let gateway_plan = (!gateway_deferred).then(|| {
