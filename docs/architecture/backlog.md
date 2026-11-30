@@ -113,11 +113,12 @@ const val GCM_TAG_BITS = 128
 **做法**：抽 `AesGcmPreferenceCipher(alias: String)`（`encrypt` / `decrypt` 两条，别名作构造参数），
 两个缓存都用它；测试替身统一成一处注入点（保留现有测试的语义）。
 
-**验收**：`node scripts/run-android-gradle.mjs testDebugUnitTest lintDebug assembleDebug`，另补一条
-「两份缓存用同一个信封实现」的判据（`check-android-kotlin.mjs` 加一条，或让 `DashboardCache` 不再
-出现 `Cipher.getInstance`）。
+**验收**：`npm run android:check:offline` 就够——它在本机把 main 与 test 源集**真的编译**一遍，
+并以 `android.jar` 桩跑 87 个 JVM 测试类（实测通过），**不需要 gradle / SDK / 模拟器**。另补一条
+「两份缓存用同一个信封实现」的判据（让 `DashboardCache` 不再出现 `Cipher.getInstance` 即可）。
 
-**为什么还没做**：130 号机画布门禁持锁；Android 门禁需要本机 SDK 与模拟器条件，且属重活。
+**为什么还没做**：130 号机画布门禁持锁。**这条的可行性比原先判断的高**——此前以为 Android 改动在本机
+无法验证，实测 `android:check:offline` 可用（见 (O) 同一条注记）。
 
 ### (O) 安卓根包有一个 316 行的「一行转发」门面（`LedgerDashboardV2Ui.kt`）
 
@@ -130,8 +131,8 @@ const val GCM_TAG_BITS = 128
 但它应该被登记成**「知道自己在还债」**而不是被当成设计。真要继续收，正确顺序是先把根包的调用点迁到
 子包（按域分批），再删对应转发。
 
-**为什么还没做**：与 (N) 同属 Android 门禁范围；且这一项是 45 个文件的机械改动，风险低但收益也低，
-排在 (N) 之后。
+**为什么还没做**：这一项是 45 个文件的机械改动，风险低但收益也低，排在 (N) 之后。验证同样只需
+`npm run android:check:offline`（编译 + 87 个 JVM 测试类，无需 gradle）。
 
 ## 已知不稳定用例
 
