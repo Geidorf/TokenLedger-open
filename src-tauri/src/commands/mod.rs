@@ -5478,6 +5478,133 @@ fn build_local_behavior_analysis(
     )
 }
 
+/// 逐行累积行为分析的全部计数器。
+///
+/// 这 17 个平行的 map 此前都摊在 `build_local_behavior_analysis_with_limit` 的开头，
+/// 「一行记录要同时更新哪些东西」这条规则因此没有名字，也没有隔开的地方可以单独测。
+struct BehaviorAccumulator<'a> {
+    total_tokens: i64,
+    input_tokens: i64,
+    output_tokens: i64,
+    cached_tokens: i64,
+    unknown_session_records: i64,
+    unknown_session_tokens: i64,
+    total_cost: Option<f64>,
+    tools: HashMap<&'a str, BehaviorTool<'a>>,
+    sessions: HashMap<(&'a str, &'a str), BehaviorSession<'a>>,
+    models: HashSet<String>,
+    active_days: HashSet<String>,
+    day_hours: HashMap<(String, u32), (i64, i64)>,
+    model_hours: HashMap<(u32, String), (i64, i64)>,
+    model_days: HashMap<(String, String), (i64, i64)>,
+    request_sizes: HashMap<String, Vec<i64>>,
+    project_totals: HashMap<usize, BehaviorProjectTotals<'a>>,
+    unattributed: Vec<BehaviorProjectTotals<'a>>,
+}
+
+impl<'a> BehaviorAccumulator<'a> {
+    fn new() -> Self {
+        Self {
+            total_tokens: 0,
+            input_tokens: 0,
+            output_tokens: 0,
+            cached_tokens: 0,
+            unknown_session_records: 0,
+            unknown_session_tokens: 0,
+            total_cost: Some(0.0),
+            tools: HashMap::new(),
+            sessions: HashMap::new(),
+            models: HashSet::new(),
+            active_days: HashSet::new(),
+            day_hours: HashMap::new(),
+            model_hours: HashMap::new(),
+            model_days: HashMap::new(),
+            request_sizes: HashMap::new(),
+            project_totals: HashMap::new(),
+            unattributed: UnattributedReason::ALL
+                .iter()
+                .map(|_| BehaviorProjectTotals::new())
+                .collect(),
+        }
+    }
+
+    /// 一行记录同时喂给十几个计数器。这里是唯一一处「一行算进哪些桶」的规则。
+    fn add_row(
+        &mut self,
+        row: &'a StatRow,
+        pricer: &mut BehaviorPricer<'_, 'a>,
+        project_view: Option<&CollectingView>,
+    ) {
+        let tokens = effective_tokens(row.input_tokens, row.output_tokens);
+        let date = row.timestamp.get(..10).unwrap_or_default().to_string();
+        let hour = row
+            .timestamp
+            .get(11..13)
+            .and_then(|value| value.parse::<u32>().ok())
+            .unwrap_or(0);
+        let cost = pricer.row_cost(row);
+        self.total_tokens += tokens;
+        self.input_tokens += row.input_tokens;
+        self.output_tokens += row.output_tokens;
+        self.cached_tokens += row.cached_tokens;
+        add_behavior_cost(&mut self.total_cost, cost);
+        self.models.insert(row.model.clone());
+        self.active_days.insert(date.clone());
+        let tool = self.tools.entry(row.tool.as_str()).or_default();
+        tool.tokens += tokens;
+        tool.requests += 1;
+        let place = if let Some(session_id) = behavior_session_id(&row.session_id) {
+            tool.session_ids.insert(session_id);
+            let session = self
+                .sessions
+                .entry((row.tool.as_str(), session_id))
+                .or_insert_with(|| {
+                    BehaviorSession::new(
+                        &row.timestamp,
+                        project_view.map(|view| session_place(view, &row.tool, session_id)),
+                    )
+                });
+            session.add(row, tokens, cost);
+            session.place
+        } else {
+            tool.unknown_session_records += 1;
+            self.unknown_session_records += 1;
+            self.unknown_session_tokens += tokens;
+            project_view.map(|_| BehaviorPlace::Unattributed(UnattributedReason::MissingSession))
+        };
+        match place {
+            Some(BehaviorPlace::Project(index)) => self
+                .project_totals
+                .entry(index)
+                .or_insert_with(BehaviorProjectTotals::new)
+                .add(&row.tool, tokens, cost),
+            Some(BehaviorPlace::Unattributed(reason)) => {
+                self.unattributed[reason.index()].add(&row.tool, tokens, cost)
+            }
+            None => {}
+        }
+        let bucket = self.day_hours.entry((date.clone(), hour)).or_insert((0, 0));
+        bucket.0 += tokens;
+        bucket.1 += 1;
+        let bucket = self
+            .model_hours
+            .entry((hour, row.model.clone()))
+            .or_insert((0, 0));
+        bucket.0 += tokens;
+        bucket.1 += 1;
+        let bucket = self
+            .model_days
+            .entry((date, row.model.clone()))
+            .or_insert((0, 0));
+        bucket.0 += tokens;
+        bucket.1 += 1;
+        self.request_sizes
+            .entry(row.model.clone())
+            .or_default()
+            .push(tokens);
+    }
+}
+
 fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
     rows: Vec<StatRow>,
     query: &NormalizedStatsQuery,
@@ -5500,96 +5627,15 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
     let (range_start, range_end) =
         behavior_date_range(query, bounds, window, first_record_at.as_deref(), now);
 
-    let mut total_tokens = 0i64;
-    let mut input_tokens = 0i64;
-    let mut output_tokens = 0i64;
-    let mut cached_tokens = 0i64;
-    let mut unknown_session_records = 0i64;
-    let mut unknown_session_tokens = 0i64;
-    let mut total_cost: Option<f64> = Some(0.0);
-    let mut tools: HashMap<&str, BehaviorTool<'_>> = HashMap::new();
-    let mut sessions: HashMap<(&str, &str), BehaviorSession<'_>> = HashMap::new();
-    let mut models: HashSet<String> = HashSet::new();
-    let mut active_days: HashSet<String> = HashSet::new();
-    let mut day_hours: HashMap<(String, u32), (i64, i64)> = HashMap::new();
-    let mut model_hours: HashMap<(u32, String), (i64, i64)> = HashMap::new();
-    let mut model_days: HashMap<(String, String), (i64, i64)> = HashMap::new();
-    let mut request_sizes: HashMap<String, Vec<i64>> = HashMap::new();
     let mut pricer = BehaviorPricer::new(prices);
     let project_view = projects.view();
-    let mut project_totals: HashMap<usize, BehaviorProjectTotals<'_>> = HashMap::new();
-    let mut unattributed: Vec<BehaviorProjectTotals<'_>> = UnattributedReason::ALL
-        .iter()
-        .map(|_| BehaviorProjectTotals::new())
-        .collect();
-
+    let mut acc = BehaviorAccumulator::new();
     for row in &rows {
-        let tokens = effective_tokens(row.input_tokens, row.output_tokens);
-        let date = row.timestamp.get(..10).unwrap_or_default().to_string();
-        let hour = row
-            .timestamp
-            .get(11..13)
-            .and_then(|value| value.parse::<u32>().ok())
-            .unwrap_or(0);
-        let cost = pricer.row_cost(row);
-        total_tokens += tokens;
-        input_tokens += row.input_tokens;
-        output_tokens += row.output_tokens;
-        cached_tokens += row.cached_tokens;
-        add_behavior_cost(&mut total_cost, cost);
-        models.insert(row.model.clone());
-        active_days.insert(date.clone());
-        let tool = tools.entry(row.tool.as_str()).or_default();
-        tool.tokens += tokens;
-        tool.requests += 1;
-        let place = if let Some(session_id) = behavior_session_id(&row.session_id) {
-            tool.session_ids.insert(session_id);
-            let session = sessions
-                .entry((row.tool.as_str(), session_id))
-                .or_insert_with(|| {
-                    BehaviorSession::new(
-                        &row.timestamp,
-                        project_view.map(|view| session_place(view, &row.tool, session_id)),
-                    )
-                });
-            session.add(row, tokens, cost);
-            session.place
-        } else {
-            tool.unknown_session_records += 1;
-            unknown_session_records += 1;
-            unknown_session_tokens += tokens;
-            project_view.map(|_| BehaviorPlace::Unattributed(UnattributedReason::MissingSession))
-        };
-        match place {
-            Some(BehaviorPlace::Project(index)) => project_totals
-                .entry(index)
-                .or_insert_with(BehaviorProjectTotals::new)
-                .add(&row.tool, tokens, cost),
-            Some(BehaviorPlace::Unattributed(reason)) => {
-                unattributed[reason.index()].add(&row.tool, tokens, cost)
-            }
-            None => {}
-        }
-        let bucket = day_hours.entry((date.clone(), hour)).or_insert((0, 0));
-        bucket.0 += tokens;
-        bucket.1 += 1;
-        let bucket = model_hours
-            .entry((hour, row.model.clone()))
-            .or_insert((0, 0));
-        bucket.0 += tokens;
-        bucket.1 += 1;
-        let bucket = model_days
-            .entry((date, row.model.clone()))
-            .or_insert((0, 0));
-        bucket.0 += tokens;
-        bucket.1 += 1;
-        request_sizes
-            .entry(row.model.clone())
-            .or_default()
-            .push(tokens);
+        acc.add_row(row, &mut pricer, project_view);
     }
 
-    let mut tool_rows: Vec<_> = tools
+    let mut tool_rows: Vec<_> = acc
+        .tools
         .into_iter()
         .map(|(id, tool)| {
             json!({
@@ -5608,23 +5654,23 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             .then_with(|| a["id"].as_str().cmp(&b["id"].as_str()))
     });
 
-    // Every real session belongs to exactly one project or unattributed reason.
-    for session in sessions.values() {
+    // Every real session belongs to exactly one project or acc.unattributed reason.
+    for session in acc.sessions.values() {
         match session.place {
             Some(BehaviorPlace::Project(index)) => {
-                if let Some(totals) = project_totals.get_mut(&index) {
+                if let Some(totals) = acc.project_totals.get_mut(&index) {
                     totals.session_count += 1;
                 }
             }
             Some(BehaviorPlace::Unattributed(reason)) => {
-                unattributed[reason.index()].session_count += 1;
+                acc.unattributed[reason.index()].session_count += 1;
             }
             None => {}
         }
     }
 
     // Rank before serializing, using the limit of the destination.
-    let mut ranked_sessions: Vec<_> = sessions.into_iter().collect();
+    let mut ranked_sessions: Vec<_> = acc.sessions.into_iter().collect();
     ranked_sessions.sort_by(|((a_tool, a_id), a), ((b_tool, b_id), b)| {
         b.tokens
             .cmp(&a.tokens)
@@ -5662,7 +5708,7 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
         })
         .collect();
 
-    let mut day_hour_rows: Vec<_> = day_hours
+    let mut day_hour_rows: Vec<_> = acc.day_hours
         .into_iter()
         .map(|((date, hour), (tokens, requests))| json!({ "date": date, "hour": hour, "tokens": tokens, "requests": requests }))
         .collect();
@@ -5672,7 +5718,7 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             .cmp(&b["date"].as_str())
             .then_with(|| a["hour"].as_u64().cmp(&b["hour"].as_u64()))
     });
-    let mut model_hour_rows: Vec<_> = model_hours
+    let mut model_hour_rows: Vec<_> = acc.model_hours
         .into_iter()
         .map(|((hour, model), (tokens, requests))| json!({ "hour": hour, "model": model, "tokens": tokens, "requests": requests }))
         .collect();
@@ -5682,7 +5728,7 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             .cmp(&b["hour"].as_u64())
             .then_with(|| a["model"].as_str().cmp(&b["model"].as_str()))
     });
-    let mut model_day_rows: Vec<_> = model_days
+    let mut model_day_rows: Vec<_> = acc.model_days
         .into_iter()
         .map(|((date, model), (tokens, requests))| json!({ "date": date, "model": model, "tokens": tokens, "requests": requests }))
         .collect();
@@ -5692,7 +5738,8 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             .cmp(&b["date"].as_str())
             .then_with(|| a["model"].as_str().cmp(&b["model"].as_str()))
     });
-    let mut request_size_rows: Vec<_> = request_sizes
+    let mut request_size_rows: Vec<_> = acc
+        .request_sizes
         .into_iter()
         .map(|(model, mut values)| {
             values.sort_unstable();
@@ -5733,19 +5780,19 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             "rangeTruncated": window.truncated
         },
         "summary": {
-            "tokens": total_tokens,
-            "inputTokens": input_tokens,
-            "outputTokens": output_tokens,
-            "cachedTokens": cached_tokens,
+            "tokens": acc.total_tokens,
+            "inputTokens": acc.input_tokens,
+            "outputTokens": acc.output_tokens,
+            "cachedTokens": acc.cached_tokens,
             "requests": rows.len(),
-            "activeDays": active_days.len(),
+            "activeDays": acc.active_days.len(),
             "toolCount": tool_rows.len(),
             "sessionCount": session_count,
-            "modelCount": models.len(),
-            "unknownSessionRecords": unknown_session_records,
-            "unknownSessionTokens": unknown_session_tokens,
-            "totalCost": total_cost,
-            "costComplete": total_cost.is_some()
+            "modelCount": acc.models.len(),
+            "unknownSessionRecords": acc.unknown_session_records,
+            "unknownSessionTokens": acc.unknown_session_tokens,
+            "totalCost": acc.total_cost,
+            "costComplete": acc.total_cost.is_some()
         },
         "tools": tool_rows,
         "sessions": session_rows,
@@ -5757,9 +5804,9 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
     insert_behavior_projects(
         &mut result,
         projects,
-        project_totals,
-        &unattributed,
-        total_tokens,
+        acc.project_totals,
+        &acc.unattributed,
+        acc.total_tokens,
     );
     Ok(result)
 }
