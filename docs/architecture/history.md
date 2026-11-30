@@ -148,3 +148,4 @@
 | 54 个函数/常量被 `export` 但无任何外部 import（34 个文件） | 去掉多余的 `export`；判断依据是含 `tests/` 与 `e2e/` 的全量扫描 | ADR-ARCH-135 |
 | 又 54 个导出无人 import（上一批只覆盖了「本文件内引用 ≤2 次」的一半） | 收干净后立零容忍判据 `check-unused-exports.mjs`（5 条测试）并接入门禁 | ADR-ARCH-135/136 |
 | `check-sensitive-terms.mjs` 的 `--tree` 模式从未被任何门禁调用（全树 65 文件 / 535 处） | 新增 `--tree-ratchet` 棘轮并接入 `npm run check`；存量清理待拍板 | ADR-ARCH-142 |
+| CI 缺三条棘轮与四条判据测试，只在本地 `npm run check` 里跑 | 全部搬进 PR 主路径；新增第 11 条判据「判据测试必须接入 CI」（2 条测试） | ADR-ARCH-143 |
