@@ -9,6 +9,8 @@
 | 已经做过的结构决策与代价 | 本目录 `decisions.md`（`ADR-ARCH-NNN`） |
 | 还没做完的结构债、优先级、为什么排队 | 本目录 `backlog.md` |
 | 哪些结构约束已经机器化 | `scripts/check-architecture.mjs`（`npm run check:architecture`） |
+| 某条判据为什么存在、同一判断以前在哪出现过 | `decisions.md` 索引里的「同一判断的多处实例」表 |
+| 每个判据脚本由谁触发、有没有配套测试 | `scripts.md`（唯一脚本索引，判据双向核对） |
 
 ## 与 PROJECT.md 的关系
 
@@ -38,7 +40,7 @@
 平时不逐批打扰；每个批次的结论与证据写在本目录的 `decisions.md` 与 `backlog.md`，
 以及对应 commit message 里。
 
-## 当前状态（第 184 批后）
+## 当前状态（截至 2026-12-01）
 
 | 指标 | 值 |
 |---|---|
