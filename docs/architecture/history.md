@@ -154,3 +154,4 @@
 | `useDayDrill` 把范围名与页面名各抄一份，且「全部/总计」两处措辞不一致 | 改为复用 `dashboard.range.*`、`usage.sub.*`、`shell.nav.*`；测试断言跟到权威措辞 | ADR-ARCH-146 |
 | 范围名有四套词表，且「总计/全部」两种中文并存 | 收成 `range.*`，删 15 条重复键 × 2 表（键数 3641 → 3626） | ADR-ARCH-147 |
 | 「有效 Token = 输入 + 输出」有六份实现、9 处内联，漂移不会让测试变红 | 收成 `effectiveTokenTotal` + 两个形状适配器；新增 `check-effective-tokens.mjs`（5 条测试）并入 CI | ADR-ARCH-148 |
+| 网关页保留了 `errorText` 的第二份实现（不 trim、空串也算文本） | 新增 `userFacingErrorText`，13 文件 31 处迁移；公开面判据补「utils 导出名不得在别处再导出」 | ADR-ARCH-149 |
