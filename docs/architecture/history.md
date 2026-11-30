@@ -385,3 +385,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 持久化清单只管桌面，安卓 13 个偏好文件一个都没登记 | `state-files.md` 新增安卓一节（按「丢了会怎样」分档）；第 25 条判据核代码→文档一个方向；上线抓到三个漏登记的名字 | ADR-ARCH-209 |
 | 「私有临时文件」的创建在三处各写一遍（`create_new` + `0o600`），只在 unix 生效、无测试 | 收成 `private_app_data::create_private_temp_file`；补 unix-only 0600 断言 | ADR-ARCH-210 |
 | `typecheck:e2e` 只在 CI 里跑，于是「本地全绿、CI 红」可能发生（并且已经发生） | 补进 `run-checks.mjs`；修掉一处失效的 e2e import 与一个死辅助函数；第 26 条判据比对 CI 与本地步骤 | ADR-ARCH-211 |
+| `check-required-gates` 按名字引用 17 个门禁，改名后引用会静默失效 | 第 27 条判据：每个名字必须是 `package.json` 脚本或伪门禁白名单（四条，各写清由什么承载） | ADR-ARCH-212 |

@@ -823,6 +823,50 @@ const CI_ONLY_STEPS = new Map([
   ['test:e2e', '需要 Playwright 浏览器与系统依赖'],
 ]);
 
+/**
+ * `check-required-gates.mjs` 里点名的每个门禁，必须真的存在。
+ *
+ * 那个脚本决定「改了哪类文件，PR 里必须跑哪些门禁」。它按名字引用 npm 脚本——名字一旦被改
+ * （比如 `check:architecture` → `check:arch`），引用就指向一个不存在的命令，而**不会有任何东西变红**：
+ * 改契约的人会照着它的提示跑一条跑不通的命令，或者干脆跳过。
+ *
+ * 允许四类**伪门禁**：它们不是 npm 脚本，而是由别处承载的动作。每一条都要说明为什么。
+ */
+const PSEUDO_GATES = new Map([
+  ['android-compile', '由 `npm run android:check:offline` 与 CI 的 gradle 任务承载'],
+  ['android-screenshot', '由 `node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest` 承载'],
+  ['diff-check', '由 `git diff --check` 承载（run-checks 里有对应步骤）'],
+  ['supabase-regression', '需要本地 Supabase 容器；无容器时按 run-checks 的约定手工回放并记录'],
+]);
+
+export function findRequiredGateDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let required;
+  let pkg;
+  try {
+    required = readFile(path.join(root, 'scripts', 'check-required-gates.mjs'));
+    pkg = JSON.parse(readFile(path.join(root, 'package.json')));
+  } catch {
+    return [];
+  }
+  const scripts = new Set(Object.keys(pkg.scripts ?? {}));
+  const named = new Set();
+  for (const match of required.matchAll(/gates: \[([^\]]+)\]/gu)) {
+    for (const raw of match[1].split(',')) {
+      const name = raw.trim().replaceAll("'", '').replaceAll('"', '');
+      if (name) named.add(name);
+    }
+  }
+  const missing = [...named]
+    .filter((name) => !scripts.has(name) && !PSEUDO_GATES.has(name))
+    .sort();
+  if (missing.length === 0) return [];
+  return [{
+    kind: 'required-gate-missing',
+    signature: 'gates:required',
+    detail: `check-required-gates 点名了不存在的门禁：${missing.join('\u3001')}（改名后引用会静默失效）`,
+  }];
+}
+
 export function findGateParityDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let ci;
   let local;
@@ -1357,6 +1401,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const judgeFixtureDrift = findJudgeWithoutViolationFixture(root);
   const androidStateDrift = findAndroidStateDrift(root);
   const gateParityDrift = findGateParityDrift(root);
+  const requiredGateDrift = findRequiredGateDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1402,6 +1447,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...judgeFixtureDrift,
     ...androidStateDrift,
     ...gateParityDrift,
+    ...requiredGateDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

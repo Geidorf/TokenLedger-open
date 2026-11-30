@@ -40,6 +40,7 @@ import {
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
   findGateParityDrift,
+  findRequiredGateDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -838,6 +839,30 @@ test('CI 跑而本地门禁不跑的步骤要报出来（豁免表里的不算�
 
 test('真实仓库的本地门禁覆盖了 CI 里不需要外部环境的每一步', () => {
   assert.deepEqual(findGateParityDrift(process.cwd()), []);
+});
+
+test('required-gates 点名了不存在的门禁要报出来（伪门禁除外）', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    scripts: { typecheck: 'tsc', 'test:unit': 'vitest run' },
+  }));
+  fs.writeFileSync(path.join(root, 'scripts', 'check-required-gates.mjs'), [
+    'export const RULES = [',
+    "  { id: 'a', gates: ['typecheck', 'test:unit'] },",
+    "  { id: 'b', gates: ['typecheck:e2e', 'diff-check'] },",
+    '];',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findRequiredGateDrift(root).map((entry) => entry.detail);
+  assert.equal(drift.length, 1);
+  assert.match(drift[0], /typecheck:e2e/u);
+  // diff-check 是伪门禁（由 `git diff --check` 承载），不该报。
+  assert.doesNotMatch(drift[0].split('门禁：')[1] ?? '', /diff-check/u);
+});
+
+test('真实仓库的 required-gates 全部存在（或登记为伪门禁）', () => {
+  assert.deepEqual(findRequiredGateDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {
