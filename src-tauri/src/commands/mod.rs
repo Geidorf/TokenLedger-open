@@ -1129,6 +1129,20 @@ pub(crate) enum CloudSessionGateState {
     },
 }
 
+/// 一个「刚被占用」的会话闸门状态。
+///
+/// 三条认领路径（登出、身份切换、阻塞回收）必须写出一模一样的形状：epoch 前进一格、记下占用者、
+/// 并给出同一个租约时长。此前是三份手写的结构体字面量——`Blocked` 加一个字段就要三处同步，
+/// 而这是全应用最不能出错的状态机。
+fn blocked_gate_state(epoch: u64, owner_nonce: u128, now: i64) -> CloudSessionGateState {
+    CloudSessionGateState::Blocked {
+        epoch,
+        owner_nonce: Some(owner_nonce),
+        blocked_at: Some(now),
+        lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
+    }
+}
+
 impl CloudSessionGateState {
     #[cfg(test)]
     fn is_blocked(self) -> bool {
@@ -1506,12 +1520,7 @@ impl CloudSessionCoordinator {
                 let now = cloud_session_gate_now();
                 save_cloud_session_gate_state(
                     app,
-                    CloudSessionGateState::Blocked {
-                        epoch: blocked_epoch,
-                        owner_nonce: Some(attempt.owner_nonce),
-                        blocked_at: Some(now),
-                        lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
-                    },
+                    blocked_gate_state(blocked_epoch, attempt.owner_nonce, now),
                 )
             })
         })
@@ -1652,12 +1661,7 @@ impl CloudSessionCoordinator {
                 let blocked_epoch = gate.next_epoch()?;
                 save_cloud_session_gate_state(
                     app,
-                    CloudSessionGateState::Blocked {
-                        epoch: blocked_epoch,
-                        owner_nonce: Some(new_cloud_session_gate_nonce()),
-                        blocked_at: Some(now),
-                        lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
-                    },
+                    blocked_gate_state(blocked_epoch, new_cloud_session_gate_nonce(), now),
                 )?;
                 clear_secure_session()?;
                 save_secure_session()?;
@@ -1692,12 +1696,7 @@ impl CloudSessionCoordinator {
                 let blocked_epoch = gate.next_epoch()?;
                 save_cloud_session_gate_state(
                     app,
-                    CloudSessionGateState::Blocked {
-                        epoch: blocked_epoch,
-                        owner_nonce: Some(new_cloud_session_gate_nonce()),
-                        blocked_at: Some(now),
-                        lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
-                    },
+                    blocked_gate_state(blocked_epoch, new_cloud_session_gate_nonce(), now),
                 )?;
                 clear_secure_session()?;
                 let value = persist_new_identity()?;
