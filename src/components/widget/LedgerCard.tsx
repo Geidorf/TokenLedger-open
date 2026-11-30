@@ -15,6 +15,7 @@ import {
 import { LedgerRing } from './LedgerRing';
 import { ToolComposition } from './ToolComposition';
 import { TrendSpark } from './TrendSpark';
+import { t } from '../../i18n';
 
 /**
  * 「账本圆环」卡片的四种板式（T10.192，方案 §6.4）。尺寸与内容：
@@ -91,7 +92,7 @@ export function QuotaNotice({ quota, actions, ringSize }: {
   ringSize: 44 | 64 | 92;
 }) {
   if (quota.kind === 'loading') {
-    return <div className="wl-notice" role="status"><span>正在读取额度…</span></div>;
+    return <div className="wl-notice" role="status"><span>{t('widgetCard.quotaReading')}</span></div>;
   }
   if (quota.kind === 'failed') {
     // 整次读取失败：虚线空槽 + 「不可用」，与「没有来源」分开，不给「去授权」按钮
@@ -99,22 +100,22 @@ export function QuotaNotice({ quota, actions, ringSize }: {
     return (
       <div className="wl-notice">
         <LedgerRing size={ringSize} available={null} level={null} unavailable />
-        <span>额度读取失败，不可用。</span>
+        <span>{t('widgetCard.quotaUnavailable')}</span>
       </div>
     );
   }
   if (quota.kind === 'pinned-missing') {
     return (
       <div className="wl-notice">
-        <span>已钉住「{quota.name}」，它现在没有可读的额度窗口。</span>
-        {actions && <button type="button" className="wl-link" onClick={actions.openSettings}>去设置换来源</button>}
+        <span>{t('widgetCard.quotaPinnedEmpty', { name: quota.name })}</span>
+        {actions && <button type="button" className="wl-link" onClick={actions.openSettings}>{t('widgetCard.goSettings')}</button>}
       </div>
     );
   }
   return (
     <div className="wl-notice">
-      <span>还没有可展示的订阅额度。</span>
-      {actions && <button type="button" className="wl-link" onClick={actions.openMain}>去主窗口授权来源</button>}
+      <span>{t('widgetCard.quotaEmpty')}</span>
+      {actions && <button type="button" className="wl-link" onClick={actions.openMain}>{t('widgetCard.goAuthorize')}</button>}
     </div>
   );
 }
@@ -140,7 +141,7 @@ function UsageLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
   return (
     <>
       <div className="wl-row wl-title">
-        <span className="wl-cap">{model.rangeLabel} · 有效 Token</span>
+        <span className="wl-cap">{t('widgetCard.capEffective', { range: model.rangeLabel })}</span>
         <Status status={model.status} className="wl-under-toolbar" />
       </div>
       {toolbar}
@@ -150,21 +151,21 @@ function UsageLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
           <ChangeChip change={model.change} />
         </div>
         <div className="wl-hero-side">
-          <span className="wl-meta">预估费用</span>
+          <span className="wl-meta">{t('widget.estimatedCost')}</span>
           <span className="wl-num wl-hero-cost">{model.cost}</span>
-          <span className="wl-meta">记录数 {model.records}</span>
+          <span className="wl-meta">{t('widgetCard.records', { count: model.records })}</span>
         </div>
       </div>
       <TrendSpark trend={model.trend} rangeLabel={model.rangeLabel} loading={model.loading} />
       <dl className="wl-kv">
-        <div><dt>输入</dt><dd>{model.input}</dd></div>
-        <div><dt>输出</dt><dd>{model.output}</dd></div>
-        <div><dt>缓存（单列）</dt><dd>{model.cache}</dd></div>
+        <div><dt>{t('widgetCard.input')}</dt><dd>{model.input}</dd></div>
+        <div><dt>{t('widgetCard.output')}</dt><dd>{model.output}</dd></div>
+        <div><dt>{t('widgetCard.cache')}</dt><dd>{model.cache}</dd></div>
       </dl>
       <ToolComposition tools={model.tools} loading={model.loading} />
       <hr className="wl-hr" />
       {quota.kind === 'ready' ? (
-        <ul className="wl-minis" aria-label="最紧的额度窗口">
+        <ul className="wl-minis" aria-label={t('widgetCard.tightestAria')}>
           {quota.items.slice(0, 2).map((item) => <MiniRing key={item.key} item={item} now={now} />)}
         </ul>
       ) : (
@@ -187,7 +188,7 @@ function ComboLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
         {top ? (
           <>
             <span className="sr-only">{describeQuotaItem(top, now)}</span>
-            <LedgerRing size={92} available={top.available} level={top.level} stale={top.stale} sub="可用" />
+            <LedgerRing size={92} available={top.available} level={top.level} stale={top.stale} sub={t('widgetCard.available')} />
             <span className="wl-who" aria-hidden="true"><WindowName item={top} withProvider /></span>
             <span className="wl-st" aria-hidden="true"><TierWord item={top} />{tail && ` · ${tail}`}</span>
           </>
@@ -198,7 +199,7 @@ function ComboLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
       <span className="wl-vr" aria-hidden="true" />
       <div className="wl-combo-main">
         <div>
-          <span className="wl-cap">{model.rangeLabel} · 有效 Token</span>
+          <span className="wl-cap">{t('widgetCard.capEffective', { range: model.rangeLabel })}</span>
           <div className="wl-num-row">
             <span className="wl-num wl-combo-num">{model.tokens}</span>
             <ChangeChip change={model.change} short />
@@ -206,14 +207,14 @@ function ComboLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
         </div>
         <hr className="wl-hr" />
         <div>
-          <span className="wl-cap">预估费用</span>
+          <span className="wl-cap">{t('widget.estimatedCost')}</span>
           <span className="wl-num wl-combo-cost">{model.cost}</span>
         </div>
         <p className="wl-meta wl-combo-meta wl-under-toolbar">
           <Status status={model.status} />
           {hidden > 0 && (
             <>
-              {` · 另有 ${hidden} 个窗口`}
+              {t('widgetCard.moreWindows', { count: hidden })}
               <span className="sr-only">{`，${hiddenQuotaHint(hidden + 1)}`}</span>
             </>
           )}
@@ -248,15 +249,15 @@ function QuotaLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
   return (
     <>
       <div className="wl-row wl-title">
-        <span className="wl-cap">额度 · 按吃紧程度</span>
+        <span className="wl-cap">{t('widgetCard.quotaByTightness')}</span>
         <span className="wl-meta wl-under-toolbar">
           {quota.kind === 'ready' && (
             <>
-              {`${items.length} 个窗口`}
+              {t('widgetCard.windowCount', { count: items.length })}
               {more > 0 && (
                 <>
                   {` · +${more}`}
-                  <span className="sr-only">{`（另有 ${more} 个未显示，${hiddenQuotaHint(items.length)}）`}</span>
+                  <span className="sr-only">{t('widgetCard.hiddenSuffix', { count: more, hint: hiddenQuotaHint(items.length) })}</span>
                 </>
               )}
               {' · '}
@@ -267,7 +268,7 @@ function QuotaLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
       </div>
       {toolbar}
       {quota.kind === 'ready' ? (
-        <ul className="wl-quota-grid" aria-label="额度窗口，按吃紧程度">
+        <ul className="wl-quota-grid" aria-label={t('widgetCard.quotaGridAria')}>
           {shown.map((item) => <QuotaCell key={item.key} item={item} now={now} />)}
         </ul>
       ) : (
@@ -283,7 +284,7 @@ function CompactLayout({ model, toolbar }: Omit<LedgerCardProps, 'layout'>) {
   return (
     <>
       <div className="wl-compact-main">
-        <span className="wl-cap">{model.rangeLabel} · 有效 Token</span>
+        <span className="wl-cap">{t('widgetCard.capEffective', { range: model.rangeLabel })}</span>
         <div className="wl-num-row">
           <span className="wl-num wl-compact-num">{model.tokens}</span>
           <ChangeChip change={model.change} short />
@@ -293,7 +294,7 @@ function CompactLayout({ model, toolbar }: Omit<LedgerCardProps, 'layout'>) {
       </div>
       <span className="wl-vr" aria-hidden="true" />
       <div className="wl-compact-side">
-        <span className="wl-cap wl-under-toolbar">预估费用</span>
+        <span className="wl-cap wl-under-toolbar">{t('widget.estimatedCost')}</span>
         {toolbar}
         <span className="wl-num wl-compact-cost">{model.cost}</span>
       </div>

@@ -182,10 +182,10 @@ export function PanelCard({ model, now, scene, loaded, controls, noticeActions, 
         <div className="wl-panel-hero">
           <div className="wl-panel-hero-main">
             <span className="wl-num wl-panel-cost">{model.cost}</span>
-            <span className="wl-meta">{t('widgetPanel.estimatedCost')}</span>
+            <span className="wl-meta">{t('widget.estimatedCost')}</span>
           </div>
           <div className="wl-panel-hero-side">
-            <span className="wl-panel-tokens"><b>{model.tokens}</b> {t('widgetPanel.effectiveTokens')}</span>
+            <span className="wl-panel-tokens"><b>{model.tokens}</b> {t('widget.effectiveTokens')}</span>
             <span className="wl-meta">{t('widgetPanel.records', { count: model.records })}</span>
             <ChangeChip change={model.change} short />
           </div>
