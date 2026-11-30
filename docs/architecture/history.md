@@ -167,3 +167,4 @@
 | 会话读回的「阻塞检查 + 世代内读 + fail-closed」在两条分支各写一遍 | 收成 `load_session_for_generation`；世代算术留在调用点；第三处形状不同不动 | ADR-ARCH-167 |
 | 设备 ID 迁移的四个请求各写一遍「租约前后各查一次」 | 收成 `send_with_lease`（3 参数）；`move_one` 137 → 约 100 行 | ADR-ARCH-167 的延伸 |
 | 三个对话框各写一遍 Tab 环绕，且「无可聚焦元素」时三种行为 | 收成 `anchoredPopover.trapTabKey`，统一为「焦点留在对话框」；契约测试改两层断言 | ADR-ARCH-170 |
+| `useBudget` 与 `useUsageAnomalies` 各写一遍「可见 + 过期才重读」 | 收成 `useVisibleReconcile`（`crossDay` 变显式选项），补 5 条测试 | ADR-ARCH-095 的延伸 |
