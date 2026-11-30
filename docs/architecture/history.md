@@ -169,3 +169,4 @@
 | 三个对话框各写一遍 Tab 环绕，且「无可聚焦元素」时三种行为 | 收成 `anchoredPopover.trapTabKey`，统一为「焦点留在对话框」；契约测试改两层断言 | ADR-ARCH-170 |
 | `useBudget` 与 `useUsageAnomalies` 各写一遍「可见 + 过期才重读」 | 收成 `useVisibleReconcile`（`crossDay` 变显式选项），补 5 条测试 | ADR-ARCH-095 的延伸 |
 | 两个「删除云端快照」入口各写一遍「确认 → 复核绑定 → 领取世代 → 忙碌」 | 收成 `claimCloudMutation`，返回 `{ isCurrent, release }` | ADR-ARCH-167 的延伸 |
+| 另有三个对话框（额度实验计划、额度区、首屏引导）各写一遍 Tab 环绕，但可聚焦范围有意收窄 | `trapTabKey` 加可选 `selector`；六个对话框全部接入；新增判据「只有一处实现」 | ADR-ARCH-170 的延伸 |
