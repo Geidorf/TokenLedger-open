@@ -62,6 +62,33 @@ mod alert_webhook {
     }
 }
 
+/// 同理：额度提醒的投递在生产里走 `src/alert_delivery`，这个测试 crate 从不发送，
+/// 于是给一个同签名、什么都不做的替身，让 `src/quota/alerts.rs` 能原样编进来。
+#[allow(dead_code)]
+mod alert_delivery {
+    use std::path::Path;
+
+    pub(crate) trait DeliverableAlert {
+        fn title(&self) -> &str;
+        fn body(&self) -> &str;
+        fn cost(&self) -> Option<&str>;
+    }
+
+    /// 只发桌面通知、不转发 webhook：这个测试 crate 里的 `alert_webhook` 就是空替身，
+    /// 而有些用例要断言「通知确实发了一次」，所以这里不能整个空掉。
+    pub(crate) fn deliver_alerts<A: DeliverableAlert>(
+        _app_data_dir: &Path,
+        _kind: crate::alert_webhook::AlertKind,
+        notifier: &dyn crate::quota::alerts::AlertNotifier,
+        _log_label: &str,
+        alerts: &[A],
+    ) {
+        for alert in alerts {
+            let _ = notifier.notify(alert.title(), alert.body());
+        }
+    }
+}
+
 use chrono::{DateTime, Utc};
 use quota::{
     codex_envelope_from_root_at_for_test, codex_envelope_from_root_for_test,

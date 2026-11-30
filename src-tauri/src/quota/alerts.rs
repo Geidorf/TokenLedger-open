@@ -168,6 +168,19 @@ pub(crate) struct PlannedAlert {
     pub body: String,
 }
 
+impl crate::alert_delivery::DeliverableAlert for PlannedAlert {
+    fn title(&self) -> &str {
+        &self.title
+    }
+    fn body(&self) -> &str {
+        &self.body
+    }
+    /// 额度提醒没有费用数字：webhook 里不带金额。
+    fn cost(&self) -> Option<&str> {
+        None
+    }
+}
+
 struct Candidate<'a> {
     provider: &'a QuotaProviderEnvelope,
     window: &'a QuotaWindowSnapshot,
@@ -253,18 +266,13 @@ pub(crate) fn run_alerts(
     if state != before {
         save_state(app_data_dir, &state);
     }
-    for alert in &planned {
-        if let Err(error) = notifier.notify(&alert.title, &alert.body) {
-            log::warn!("quota alert notification failed: {error}");
-        }
-        crate::alert_webhook::forward(
-            app_data_dir,
-            crate::alert_webhook::AlertKind::Quota,
-            &alert.title,
-            &alert.body,
-            None,
-        );
-    }
+    crate::alert_delivery::deliver_alerts(
+        app_data_dir,
+        crate::alert_webhook::AlertKind::Quota,
+        notifier,
+        "quota alert",
+        &planned,
+    );
     planned
 }
 
