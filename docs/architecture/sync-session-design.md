@@ -109,6 +109,11 @@ pub struct SyncSession {
 - **第一刀（熵治理 188）**：`collect_raw_sync_logs(app, sync, gateway_hours, gateway_deferred)`
   切出「一个 Immediate 事务里做完快照检查 + 读行 + 登记发送 + 带租约提交」这一段（73 行），
   主体 532 → 437 行。切点选它的理由是**它内部三件事必须同一个事务**，边界由语义给出而不是由行数。
+- **第二刀（熵治理 189）**：`upload_sync_logs(app, sync, client, url, sync_logs)`（81 行），
+  主体 437 → **366 行**。切点同样由语义给出：三层「云端 schema 缺列就摘掉该列整批重试」的降级
+  逻辑与它的重试循环是**同一个状态机**，拆开就得把降级标记传出去。
+- **契约测试跟着搬**：`project_dimension_guard_tests` 原来只在主体函数里找
+  `obj.remove("raw_ids")`；代码搬走后改成扫「管线里的三个函数」的拼接，下次拆分不会再让它失效。
 
 ### 4.1 哪些函数不该收 `&SyncSession`
 
