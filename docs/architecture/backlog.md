@@ -139,9 +139,9 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
 
 删除会减少约 1.1k 行源码与一个图表 chunk，但可能丢掉设计溯源。需要产品确认。
 
-### (C) Rust 侧的 198 条日志目前没有接收者
+### (C) Rust 侧的 193 条日志目前没有接收者
 
-**证据**：`src-tauri/src` 里有 198 处 `log::debug!/info!/warn!/error!`，但整个 crate
+**证据**：`src-tauri/src` 里有 193 处 `log::debug!/info!/warn!/error!`，但整个 crate
 **没有安装任何 logger backend**：`Cargo.toml` 只有 `log = "0.4"`，`Cargo.lock` 里没有
 `env_logger` / `simple_logger` / `tauri-plugin-log` / `fern`，源码里也没有
 `set_logger` / `set_max_level`。没有 backend 时 `log` 宏是空操作，于是后台扫描失败、
@@ -163,7 +163,7 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
 
 | 方案 | 说明 | 代价 |
 |---|---|---|
-| 只装 `tauri-plugin-log`，默认 `warn`，滚写到应用数据目录 | 改动最小，立刻让现有 198 条生效 | 需要逐条复核 `{error}` 是否可能泄露路径/密钥 |
+| 只装 `tauri-plugin-log`，默认 `warn`，滚写到应用数据目录 | 改动最小，立刻让现有 193 条生效 | 需要逐条复核 `{error}` 是否可能泄露路径/密钥 |
 | 开发期 `env_logger` + 发布期文件 | 开发体验好 | 两套配置，容易「只在开发机有日志」 |
 | 换成 `tracing` + subscriber | 结构化字段、可分层过滤 | 一次性改写 198 处调用 |
 
