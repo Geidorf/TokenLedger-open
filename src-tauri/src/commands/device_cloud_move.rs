@@ -62,6 +62,30 @@ pub(super) fn copy_wins(source: &Value, existing: Option<DateTime<FixedOffset>>)
 
 const LOOKUP_SIZE: usize = 100;
 
+/// 发一次带租约检查的云端请求。
+///
+/// **发送前与拿到响应后各检查一次租约**：请求在飞的过程中用户可能切换了账号，两次检查缺一次
+/// 就会让某个请求落在错误的账户上。此前这四个请求各写一遍这段「前后各一次 + 非 2xx 折叠」，
+/// 漏一处不会有任何测试变红。
+async fn send_with_lease(
+    app: &AppContext,
+    session_lease: &CloudSessionUseLease,
+    request: reqwest::RequestBuilder,
+) -> Result<reqwest::Response, String> {
+    session_lease.ensure_current(app)?;
+    let response = request
+        .send()
+        .await
+        .map_err(|e| format!("Cloud sync failed: {e}"))?;
+    session_lease.ensure_current(app)?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(supabase_api_error(status, body));
+    }
+    Ok(response)
+}
+
 /// Returns how many cloud rows were moved for the signed-in account.
 pub(super) async fn move_legacy_cloud_rows(
     app: &AppContext,
@@ -133,28 +157,23 @@ async fn move_one(
     // id, newer `updated_at`); such a row is not deleted and moves next sync.
     let mut fence: Option<DateTime<FixedOffset>> = None;
     loop {
-        session_lease.ensure_current(app)?;
-        let res = client
-            .get(&url)
-            .query(&[
-                ("select", "*".to_string()),
-                ("user_id", owner.clone()),
-                ("machine_id", machine.clone()),
-                ("id", format!("gt.{after}")),
-                ("order", "id.asc".to_string()),
-                ("limit", PAGE_SIZE.to_string()),
-            ])
-            .header("apikey", &config.supabase_key)
-            .header("Authorization", format!("Bearer {}", session.access_token))
-            .send()
-            .await
-            .map_err(|e| format!("Cloud sync failed: {e}"))?;
-        session_lease.ensure_current(app)?;
-        if !res.status().is_success() {
-            let status = res.status();
-            let body = res.text().await.unwrap_or_default();
-            return Err(supabase_api_error(status, body));
-        }
+        let res = send_with_lease(
+            app,
+            session_lease,
+            client
+                .get(&url)
+                .query(&[
+                    ("select", "*".to_string()),
+                    ("user_id", owner.clone()),
+                    ("machine_id", machine.clone()),
+                    ("id", format!("gt.{after}")),
+                    ("order", "id.asc".to_string()),
+                    ("limit", PAGE_SIZE.to_string()),
+                ])
+                .header("apikey", &config.supabase_key)
+                .header("Authorization", format!("Bearer {}", session.access_token)),
+        )
+        .await?;
         let rows: Vec<Value> = res
             .json()
             .await
@@ -184,25 +203,20 @@ async fn move_one(
             .collect();
         let mut existing: HashMap<String, DateTime<FixedOffset>> = HashMap::new();
         for keys in renamed.chunks(LOOKUP_SIZE) {
-            session_lease.ensure_current(app)?;
-            let res = client
-                .get(&url)
-                .query(&[
-                    ("select", "unique_key,updated_at".to_string()),
-                    ("user_id", owner.clone()),
-                    ("unique_key", gateway_cloud::postgrest_in_filter(keys)),
-                ])
-                .header("apikey", &config.supabase_key)
-                .header("Authorization", format!("Bearer {}", session.access_token))
-                .send()
-                .await
-                .map_err(|e| format!("Cloud sync failed: {e}"))?;
-            session_lease.ensure_current(app)?;
-            if !res.status().is_success() {
-                let status = res.status();
-                let body = res.text().await.unwrap_or_default();
-                return Err(supabase_api_error(status, body));
-            }
+            let res = send_with_lease(
+                app,
+                session_lease,
+                client
+                    .get(&url)
+                    .query(&[
+                        ("select", "unique_key,updated_at".to_string()),
+                        ("user_id", owner.clone()),
+                        ("unique_key", gateway_cloud::postgrest_in_filter(keys)),
+                    ])
+                    .header("apikey", &config.supabase_key)
+                    .header("Authorization", format!("Bearer {}", session.access_token)),
+            )
+            .await?;
             let found: Vec<Value> = res
                 .json()
                 .await
@@ -225,23 +239,18 @@ async fn move_one(
             .map(|(_, copy)| copy)
             .collect();
         if !writes.is_empty() {
-            session_lease.ensure_current(app)?;
-            let res = client
-                .post(format!("{url}?on_conflict=user_id,unique_key"))
-                .header("apikey", &config.supabase_key)
-                .header("Authorization", format!("Bearer {}", session.access_token))
-                .header("Content-Type", "application/json")
-                .header("Prefer", "resolution=merge-duplicates,return=minimal")
-                .json(&writes)
-                .send()
-                .await
-                .map_err(|e| format!("Cloud sync failed: {e}"))?;
-            session_lease.ensure_current(app)?;
-            if !res.status().is_success() {
-                let status = res.status();
-                let body = res.text().await.unwrap_or_default();
-                return Err(supabase_api_error(status, body));
-            }
+            send_with_lease(
+                app,
+                session_lease,
+                client
+                    .post(format!("{url}?on_conflict=user_id,unique_key"))
+                    .header("apikey", &config.supabase_key)
+                    .header("Authorization", format!("Bearer {}", session.access_token))
+                    .header("Content-Type", "application/json")
+                    .header("Prefer", "resolution=merge-duplicates,return=minimal")
+                    .json(&writes),
+            )
+            .await?;
         }
         moved += rows.len();
         if rows.len() < PAGE_SIZE {
@@ -259,22 +268,17 @@ async fn move_one(
     if let Some(fence) = fence {
         filter.push(("updated_at", format!("lte.{}", fence.to_rfc3339())));
     }
-    session_lease.ensure_current(app)?;
-    let res = client
-        .delete(&url)
-        .query(&filter)
-        .header("apikey", &config.supabase_key)
-        .header("Authorization", format!("Bearer {}", session.access_token))
-        .header("Prefer", "return=minimal")
-        .send()
-        .await
-        .map_err(|e| format!("Cloud sync failed: {e}"))?;
-    session_lease.ensure_current(app)?;
-    if !res.status().is_success() {
-        let status = res.status();
-        let body = res.text().await.unwrap_or_default();
-        return Err(supabase_api_error(status, body));
-    }
+    send_with_lease(
+        app,
+        session_lease,
+        client
+            .delete(&url)
+            .query(&filter)
+            .header("apikey", &config.supabase_key)
+            .header("Authorization", format!("Bearer {}", session.access_token))
+            .header("Prefer", "return=minimal"),
+    )
+    .await?;
     Ok(moved)
 }
 
