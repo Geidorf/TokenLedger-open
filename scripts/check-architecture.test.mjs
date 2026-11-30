@@ -26,7 +26,7 @@ import {
   documentedStateFileNames,
   findEnvironmentDrift,
   findScriptDrift,
-  findUnwiredJudgeTests,
+  findUnwiredGates,
   findUntestedJudges,
   findStateFileDrift,
   findUnanchoredSlices,
@@ -374,25 +374,62 @@ test('判据测试覆盖判据：缺测试且未登记、登记了但已有测�
 test('真实仓库的判据测试覆盖与索引一致', () => {
   assert.deepEqual(findUntestedJudges(process.cwd()), []);
 });
-
-test('判据测试必须跑在 PR 主路径上：CI 没调用就报，调用了就放行', () => {
+function gateFixture(scripts, workflowText, localOnly = []) {
   const root = fixture({});
-  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
-    scripts: {
-      'test:wired': 'node --test scripts/check-wired.test.mjs',
-      'test:orphan': 'node --test scripts/check-orphan.test.mjs',
-      'test:not-a-judge': 'node --test tests/other.test.mjs',
-    },
-  }));
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ scripts }));
   const workflows = path.join(root, '.github', 'workflows');
   fs.mkdirSync(workflows, { recursive: true });
-  fs.writeFileSync(path.join(workflows, 'ci.yml'), 'run: npm run test:wired\n');
+  fs.writeFileSync(path.join(workflows, 'ci.yml'), workflowText);
+  const docPath = path.join(root, 'docs', 'architecture', 'scripts.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, [
+    '# 脚本索引',
+    '<!-- local-only-gates:start -->',
+    ...localOnly.map((name) => `- \`${name}\` — 夹具理由`),
+    '<!-- local-only-gates:end -->',
+    '',
+  ].join('\n'));
+  return root;
+}
 
-  const drift = findUnwiredJudgeTests(root).map((entry) => `${entry.kind}:${entry.signature}`);
-  // 只报「跑判据测试但 CI 没调用」的那条；普通测试脚本不在此判据范围内。
+test('门禁必须跑在 PR 主路径上：CI 没调用就报，调用了就放行', () => {
+  const root = gateFixture({
+    'test:wired': 'node --test scripts/check-wired.test.mjs',
+    'test:orphan': 'node --test scripts/check-orphan.test.mjs',
+    'test:not-a-judge': 'node --test tests/other.test.mjs',
+    'check:wired': 'node scripts/check-wired.mjs',
+  }, 'run: npm run test:wired\nrun: npm run check:wired\n# 注释里提到 test:orphan 不算接入\n');
+
+  const drift = findUnwiredGates(root).map((entry) => `${entry.kind}:${entry.signature}`);
+  // 只报「跑判据但 CI 没调用」的那条；普通测试脚本不在此判据范围内，注释也不算接入。
   assert.deepEqual(drift, ['gate-not-in-ci:test:orphan']);
 });
 
-test('真实仓库的判据测试都在 PR 主路径上', () => {
-  assert.deepEqual(findUnwiredJudgeTests(process.cwd()), []);
+test('登记为本地专用的门禁放行，登记了不存在的门禁要报', () => {
+  const root = gateFixture({
+    'check:local': 'node scripts/check-local.mjs',
+  }, 'run: npm run version:check\n', ['check:local', 'check:gone']);
+
+  const drift = findUnwiredGates(root).map((entry) => `${entry.kind}:${entry.signature}`);
+  assert.deepEqual(drift, ['local-only-gate-unknown:check:gone']);
+});
+
+test('索引缺登记区时判据要报，不能静默放行', () => {
+  const root = fixture({});
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    scripts: { 'check:x': 'node scripts/check-x.mjs' },
+  }));
+  const workflows = path.join(root, '.github', 'workflows');
+  fs.mkdirSync(workflows, { recursive: true });
+  fs.writeFileSync(path.join(workflows, 'ci.yml'), 'run: echo none\n');
+  const docPath = path.join(root, 'docs', 'architecture', 'scripts.md');
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, '# 脚本索引\n');
+
+  const drift = findUnwiredGates(root).map((entry) => entry.kind);
+  assert.deepEqual(drift, ['local-only-gates-doc-missing']);
+});
+
+test('真实仓库的门禁都在 PR 主路径上或登记为本地专用', () => {
+  assert.deepEqual(findUnwiredGates(process.cwd()), []);
 });

@@ -512,17 +512,32 @@ export function findUntestedJudges(root = ROOT, readFile = (file) => fs.readFile
   return drift;
 }
 
+/** 本地专用门禁的登记区：写在脚本索引里，带理由。 */
+export const LOCAL_ONLY_GATES_MARKER_START = '<!-- local-only-gates:start -->';
+export const LOCAL_ONLY_GATES_MARKER_END = '<!-- local-only-gates:end -->';
+
+export function documentedLocalOnlyGates(docText) {
+  const start = docText.indexOf(LOCAL_ONLY_GATES_MARKER_START);
+  const end = docText.indexOf(LOCAL_ONLY_GATES_MARKER_END);
+  if (start < 0 || end < start) return null;
+  const block = docText.slice(start + LOCAL_ONLY_GATES_MARKER_START.length, end);
+  return new Set([...block.matchAll(/`([^`]+)`/gu)].map((match) => match[1]));
+}
+
 /**
- * 判据测试是否跑在 PR 主路径上。
+ * 门禁是否跑在 PR 主路径上。
  *
- * ADR-ARCH-142 的教训：一条判据如果不在 CI 里跑，就等于不存在——本机能过、CI 不管，
- * 一个 `--no-verify` 或一台没配 hooks 的机器就绕过了。判据自己的测试尤其危险：
- * 判据坏掉时不会让任何产品测试变红，只有它自己的测试能发现。
+ * ADR-ARCH-142/143 的教训：一条门禁如果不在 CI 里跑，就等于不存在——本机能过、CI 不管，
+ * 一个 `--no-verify` 或一台没配 hooks 的机器就绕过了。判据自己的测试尤其危险：判据坏掉时
+ * 不会让任何产品测试变红，只有它自己的测试能发现。
  *
- * 规则很窄，所以不需要豁免名单：**凡是 `package.json` 里跑 `scripts/check-*.test.mjs`
- * 的 `test:*` 脚本，名字必须出现在 `.github/workflows/**` 里**。
+ * 范围：`package.json` 里调用 `scripts/check-*.mjs`（含 `.test.mjs`）的脚本。要么出现在
+ * 工作流里，要么在脚本索引的「本地专用门禁」区块里写明理由。
+ *
+ * **注释不算接入**：CI 里真有一条「写法本身由 `npm run check:workflows` 守住」的注释，
+ * 而那个步骤当时并不存在。判据只看真正会被跑的命令行。
  */
-export function findUnwiredJudgeTests(
+export function findUnwiredGates(
   root = ROOT,
   readFile = (file) => fs.readFileSync(file, 'utf8'),
   readdir = fs.readdirSync,
@@ -549,15 +564,45 @@ export function findUnwiredJudgeTests(
     return [];
   }
   const workflows = workflowNames.map((name) => readFile(path.join(workflowsDir, name))).join('\n');
+  const executable = workflows
+    .split('\n')
+    .map((line) => line.replace(/(^|\s)#.*$/u, ''))
+    .join('\n');
+
+  let documented = new Set();
+  try {
+    const doc = documentedLocalOnlyGates(readFile(path.join(root, SCRIPT_DOC_PATH)));
+    if (doc === null) {
+      return [{
+        kind: 'local-only-gates-doc-missing',
+        signature: SCRIPT_DOC_PATH,
+        detail: `索引缺少 ${LOCAL_ONLY_GATES_MARKER_START} / ${LOCAL_ONLY_GATES_MARKER_END} 标记`,
+      }];
+    }
+    documented = doc;
+  } catch {
+    return [];
+  }
+
+  const gates = Object.entries(pkg.scripts || {})
+    .filter(([, command]) => /scripts\/check-[\w.-]+\.mjs/u.test(String(command)));
+  const gateNames = new Set(gates.map(([name]) => name));
   const drift = [];
-  for (const [name, command] of Object.entries(pkg.scripts || {})) {
-    if (!/scripts\/check-[\w.-]+\.test\.mjs/u.test(String(command))) continue;
-    if (workflows.includes(name)) continue;
+  for (const [name, command] of gates) {
+    if (documented.has(name)) continue;
+    const file = (String(command).match(/scripts\/check-[\w.-]+\.mjs/u) || [])[0];
+    if (executable.includes(name)) continue;
+    if (file && executable.includes(file)) continue;
     drift.push({
       kind: 'gate-not-in-ci',
       signature: name,
-      detail: `npm run ${name} 跑的是判据测试，但没有任何工作流调用它——判据失效时没人会发现`,
+      detail: `npm run ${name} 跑的是判据，但没有任何工作流调用它，也没在索引里说明为什么只在本地跑`,
     });
+  }
+  for (const name of [...documented].sort()) {
+    if (!gateNames.has(name)) {
+      drift.push({ kind: 'local-only-gate-unknown', signature: name, detail: `清单里的 ${name} 不是跑判据的 npm 脚本，请删除该条目` });
+    }
   }
   return drift;
 }
@@ -576,7 +621,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const stateFileDrift = findStateFileDrift(root);
   const scriptDrift = findScriptDrift(root);
   const untestedJudges = findUntestedJudges(root);
-  const unwiredJudgeTests = findUnwiredJudgeTests(root);
+  const unwiredGates = findUnwiredGates(root);
   const all = [
     ...layerViolations.map((violation) => ({
       kind: 'layer',
@@ -607,7 +652,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...stateFileDrift,
     ...scriptDrift,
     ...untestedJudges,
-    ...unwiredJudgeTests,
+    ...unwiredGates,
     ...unanchoredSlices.map((offender) => ({
       kind: 'unanchored-slice',
       signature: `${offender.from}:${offender.line}`,

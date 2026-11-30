@@ -130,9 +130,12 @@ jobs:
       - name: Verify release artifact scan rule
         run: npm run test:release-artifact
 
-      # Android 小组件预览图与 targetCell 的对齐规则也要有自己的测试。
+      # Android 小组件预览图与 targetCell 的对齐规则也要有自己的测试；
+      # 规则本身（预览图存在、尺寸与 targetCell 匹配）也要真的跑一遍。
       - name: Verify Android widget preview contract
-        run: npm run test:widget-previews
+        run: |
+          npm run test:widget-previews
+          npm run check:android:widget-previews
 
       # 发布前置判据是阻断性的：tag/干净 checkout/密钥/三平台签名材料，规则本身也要有测试。
       - name: Verify release readiness rule
@@ -140,9 +143,14 @@ jobs:
 
       # 以下 8 条曾因 YAML 折叠而**从未执行**：它们被写成了 `run:` 的续行，
       # 于是全被当成参数传给了上一条 npm 脚本，步骤名与「全绿」结论一起说谎。
-      # 拆成独立步骤后 CI 页面能逐条看到结果；写法本身由 `npm run check:workflows` 守住。
+      # 拆成独立步骤后 CI 页面能逐条看到结果；写法本身由下一步守住。
       - name: Verify release manifest rule
         run: npm run test:release-manifest
+
+      # 此前这一条只在注释里被提到（「写法本身由 npm run check:workflows 守住」），
+      # 但步骤本身从未存在——注释声称的守卫并不存在，这正是该判据要消灭的东西。
+      - name: Verify workflow run syntax
+        run: npm run check:workflows
 
       - name: Verify release security rules
         run: npm run test:release-security

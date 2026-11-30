@@ -46,6 +46,19 @@
 - `check-bundle-budget.mjs`
 <!-- untested-judges:end -->
 
+## 只在本地跑的门禁
+
+下面这些 `npm run check:*` 不进 CI，理由写在这里；没写理由的门禁必须出现在
+`.github/workflows/**` 里（由 `check-architecture` 的第 11 条判据核对，注释不算接入）。
+
+<!-- local-only-gates:start -->
+- `check:gates` — 按改动范围推导必跑门禁，需要传入 base 范围或证据文件，按需手工执行
+- `android:check:offline` — 本机 Gradle 跑不了任何真实 task 时的绕行编译；CI 上 Gradle 正常，不需要它
+- `check:native:macos` — 需要真实 macOS 窗口
+- `check:native:macos:single-instance` — 需要真实 macOS 窗口
+- `check:native:macos:reopen` — 需要真实 macOS 窗口
+<!-- local-only-gates:end -->
+
 ## 清单
 
 | 脚本 | 作用 | 触发 |
