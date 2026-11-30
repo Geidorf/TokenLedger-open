@@ -26,6 +26,7 @@
 | `check-unused-exports.mjs` | `check-unused-exports.test.mjs` | 8 条 |
 | `check-sensitive-terms.mjs` | `check-sensitive-terms.test.mjs` | 8 条 |
 | `check-effective-tokens.mjs` | `check-effective-tokens.test.mjs` | 5 条 |
+| `check-tauri-commands.mjs` | `check-tauri-commands.test.mjs` | 5 条 |
 | `check-commit-message.mjs` | `check-commit-message.test.mjs` | 8 条 |
 | `check-version.mjs` | `check-version.test.mjs` | 7 条 |
 | `check-widget-preview-assets.mjs` | `check-widget-preview-assets.test.mjs` | 9 条 |
@@ -82,6 +83,8 @@
 | `check-unused-exports.mjs` | 模块公开面判据：多余导出 + `utils` 的导出名在别处再导出一份 | `npm run check:exports` |
 | `check-sensitive-terms.mjs` | 公开仓库红线：名单只存 SHA-256 摘要；`--file` 查提交消息，`--tree-ratchet` 只拦新增 | `npm run check:sensitive` |
 | `check-effective-tokens.mjs` | 有效 Token 口径：`输入 + 输出` 的加法只能出现在 `src/types.ts` | `npm run check:tokens` |
+| `check-tauri-commands.mjs` | `#[tauri::command]` 声明与 `generate_handler!` 注册必须一一对应；已知例外只许变短 | `npm run check:tauri-commands` |
+| `check-tauri-commands.test.mjs` | 上面那条判据的测试 | `npm run test:tauri-commands` |
 | `check-effective-tokens.test.mjs` | 上面那条判据的测试 | `npm run test:tokens` |
 | `check-unused-exports.test.mjs` | 上面那条判据的测试 | `npm run test:exports` |
 | `check-architecture.test.mjs` | `check-architecture.mjs` 的判据测试 | `npm run test:architecture` |
@@ -175,6 +178,8 @@
 - `check-run-health.test.mjs`
 - `check-effective-tokens.mjs`
 - `check-effective-tokens.test.mjs`
+- `check-tauri-commands.mjs`
+- `check-tauri-commands.test.mjs`
 - `check-sensitive-terms.mjs`
 - `check-sensitive-terms.test.mjs`
 - `check-version.mjs`

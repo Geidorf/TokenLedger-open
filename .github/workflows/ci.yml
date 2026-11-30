@@ -110,6 +110,8 @@ jobs:
           npm run check:sensitive
           npm run check:tokens
           npm run test:tokens
+          npm run check:tauri-commands
+          npm run test:tauri-commands
 
       # 判据自己的测试。判据坏掉时不会让任何产品测试变红，只有它自己的测试能发现；
       # 三条此前只在本机跑，等于「判据会不会静默失效」没人验证。
