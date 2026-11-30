@@ -179,3 +179,4 @@
 | 三处设置页各写一遍「乐观保存 + 世代守卫 + 回滚」 | 收成 `useOptimisticSave`；补 3 条测试（含「旧响应不覆盖」） | ADR-ARCH-180 |
 | 八处生产调用点把 `tools: []`/`search: null`/`tokenMode` 抄一遍 | 契约本就「省略即中性」，删掉手写默认；补 2 条等价性测试 | ADR-ARCH-181 |
 | 脚本索引触发列写着已改名的 `npm run build:all:local` | 改正并新增判据「索引里的 `npm run X` 必须在 package.json 存在」（`test:architecture` 31 条） | ADR-ARCH-144 的延伸 |
+| 状态页数字两次滞后几十批，每次靠手工发现 | 新增判据「状态页数字必须与实测一致」（只核能算出来的四项）；顺手改准「机器判据」那一行 | ADR-ARCH-185 |
