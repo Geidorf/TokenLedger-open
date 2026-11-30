@@ -8297,37 +8297,77 @@ pub async fn background_sync_to_supabase_impl(app: &AppContext) -> Result<Option
         .map(Some)
 }
 
+/// 一次云端同步的完整上下文（草案见 `docs/architecture/sync-session-design.md`）。
+///
+/// 构造它就意味着「已经拿到单飞守卫」；阶段函数接收 `&SyncSession` 即可，不必再各传五六个
+/// 位置参数。`app` 不在里面：它是进程级句柄、按引用传，不属于某一次同步的状态。
+pub struct SyncSession {
+    db_path: std::path::PathBuf,
+    config: CloudConfig,
+    session: CloudSession,
+    session_lease: CloudSessionUseLease,
+    fallback_machine: String,
+    history_guard: sync_history_guard::HistoryGuard,
+    /// 单飞守卫。**声明在最后**：Rust 按声明顺序析构字段，放最后才是最后释放——
+    /// 其它字段（尤其是 `session_lease`）都还活着的时候，别的同步进不来。
+    _flight: tokio::sync::MutexGuard<'static, ()>,
+}
+
+impl SyncSession {
+    /// 取得本次同步的全部上下文。调用方必须先持有单飞守卫。
+    async fn begin(
+        app: &AppContext,
+        flight: tokio::sync::MutexGuard<'static, ()>,
+    ) -> Result<Self, String> {
+        let (config, session_lease) = acquire_current_cloud_session(app).await?;
+        let session = config
+            .session
+            .clone()
+            .ok_or_else(|| "Please sign in to Supabase first.".to_string())?;
+        let db_path = db::get_db_path(app);
+        db::init_db(&db_path).map_err(|e| e.to_string())?;
+        let fallback_machine = fallback_machine_id(&db_path);
+        let history_guard = sync_history_guard::HistoryGuard::load(&db_path)?;
+        Ok(Self {
+            db_path,
+            config,
+            session,
+            session_lease,
+            fallback_machine,
+            history_guard,
+            _flight: flight,
+        })
+    }
+}
+
 async fn sync_to_supabase_locked(
     app: &AppContext,
-    _sync_flight: tokio::sync::MutexGuard<'static, ()>,
+    flight: tokio::sync::MutexGuard<'static, ()>,
 ) -> Result<Value, String> {
-    let (config, session_lease) = acquire_current_cloud_session(app).await?;
-    let session = config
-        .session
-        .clone()
-        .ok_or_else(|| "Please sign in to Supabase first.".to_string())?;
-    let db_path = db::get_db_path(app);
-    db::init_db(&db_path).map_err(|e| e.to_string())?;
-    let fallback_machine = fallback_machine_id(&db_path);
-    let history_guard = sync_history_guard::HistoryGuard::load(&db_path)?;
+    let sync = SyncSession::begin(app, flight).await?;
     // Before anything is uploaded under the device id: rows old versions
     // uploaded under the hostname move to it (once per account).
-    let moved_count =
-        device_cloud_move::move_legacy_cloud_rows(app, &db_path, &config, &session, &session_lease)
-            .await?;
+    let moved_count = device_cloud_move::move_legacy_cloud_rows(
+        app,
+        &sync.db_path,
+        &sync.config,
+        &sync.session,
+        &sync.session_lease,
+    )
+    .await?;
     let shared = match peer_shared_cloud::sync(
         app,
-        &db_path,
-        &config,
-        &session,
-        &session_lease,
-        &fallback_machine,
+        &sync.db_path,
+        &sync.config,
+        &sync.session,
+        &sync.session_lease,
+        &sync.fallback_machine,
     )
     .await
     {
         Ok(outcome) => outcome,
         Err(error) => {
-            session_lease.ensure_current(app)?;
+            sync.session_lease.ensure_current(app)?;
             peer_shared_cloud::Outcome {
                 changed: 0,
                 warning: Some(error),
@@ -8335,10 +8375,10 @@ async fn sync_to_supabase_locked(
         }
     };
     let has_pending_work = {
-        let conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
+        let conn = db::get_connection(&sync.db_path).map_err(|e| e.to_string())?;
         conn.query_row(
             PENDING_SYNC_WORK_SQL,
-            params![&session.user_id, &fallback_machine],
+            params![&sync.session.user_id, &sync.fallback_machine],
             |row| row.get::<_, bool>(0),
         )
         .map_err(|e| e.to_string())?
@@ -8347,50 +8387,50 @@ async fn sync_to_supabase_locked(
     // the merged rows. While a Codex rebuild purge is pending they wait, so a
     // merged hour never interleaves with the purge and its re-upload.
     let mut gateway_hours =
-        gateway_cloud::collect_hours(&db_path, &session.user_id, &fallback_machine)?;
-    history_guard.retain_complete_hours(&mut gateway_hours);
+        gateway_cloud::collect_hours(&sync.db_path, &sync.session.user_id, &sync.fallback_machine)?;
+    sync.history_guard.retain_complete_hours(&mut gateway_hours);
     let gateway_deferred =
-        !gateway_hours.is_empty() && codex_rebuild_pending(&db_path, &fallback_machine)?;
-    let mut gateway_state = gateway_cloud::load_state(&db_path);
+        !gateway_hours.is_empty() && codex_rebuild_pending(&sync.db_path, &sync.fallback_machine)?;
+    let mut gateway_state = gateway_cloud::load_state(&sync.db_path);
     let gateway_dirty = !gateway_deferred
         && gateway_cloud::plan(
             &gateway_hours,
             &gateway_state,
-            &session.user_id,
-            &fallback_machine,
+            &sync.session.user_id,
+            &sync.fallback_machine,
             &|_| 0.0,
         )
         .has_work();
     if !has_pending_work && !gateway_dirty && moved_count == 0 && shared.changed == 0 {
-        session_lease.ensure_current(app)?;
+        sync.session_lease.ensure_current(app)?;
         return Ok(json!({
             "success": true,
-            "message": if history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
+            "message": if sync.history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
             "synced_count": 0,
             "purged_count": 0,
             "summary_refreshed": false,
-            "history_pending": history_guard.pending(),
-            "warning": history_guard.warning(shared.warning.as_deref())
+            "history_pending": sync.history_guard.pending(),
+            "warning": sync.history_guard.warning(shared.warning.as_deref())
         }));
     }
     let prices = load_prices(app);
-    backfill_null_costs(&db_path, &prices)?;
+    backfill_null_costs(&sync.db_path, &prices)?;
     // One-time cloud purges queued by schema upgrades (e.g. the v2 Claude
     // dedup rebuild): delete this machine's rows for the tool from the cloud
     // before re-pushing corrected aggregates, otherwise the stale inflated
     // rows would remain alongside the rebuilt ones.
-    let purged_count = if history_guard.pending() {
+    let purged_count = if sync.history_guard.pending() {
         // A tool-wide delete could destroy older gateway hours we cannot reconstruct.
         // Keep its intent queued; complete newer hours can still be upserted below.
         0
     } else {
         process_pending_cloud_purges(
             app,
-            &db_path,
-            &fallback_machine,
-            &config,
-            &session,
-            &session_lease,
+            &sync.db_path,
+            &sync.fallback_machine,
+            &sync.config,
+            &sync.session,
+            &sync.session_lease,
         )
         .await?
     };
@@ -8401,10 +8441,10 @@ async fn sync_to_supabase_locked(
     // Backfill is a local revision too. Capture gateway receipt revisions only
     // after it completes, so an ordinary first upload needs no second pass.
     let mut gateway_hours =
-        gateway_cloud::collect_hours(&db_path, &session.user_id, &fallback_machine)?;
-    history_guard.retain_complete_hours(&mut gateway_hours);
+        gateway_cloud::collect_hours(&sync.db_path, &sync.session.user_id, &sync.fallback_machine)?;
+    sync.history_guard.retain_complete_hours(&mut gateway_hours);
     let gateway_deferred =
-        !gateway_hours.is_empty() && codex_rebuild_pending(&db_path, &fallback_machine)?;
+        !gateway_hours.is_empty() && codex_rebuild_pending(&sync.db_path, &sync.fallback_machine)?;
 
     struct RawLog {
         id: i64,
@@ -8428,30 +8468,37 @@ async fn sync_to_supabase_locked(
     let mut raw_logs = Vec::new();
     let dirty;
     {
-        let mut conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
+        let mut conn = db::get_connection(&sync.db_path).map_err(|e| e.to_string())?;
         let tx = conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-        if !scanner_sync::gateway_snapshot_matches(&tx, &gateway_hours, &fallback_machine)
+        if !scanner_sync::gateway_snapshot_matches(&tx, &gateway_hours, &sync.fallback_machine)
             .map_err(|e| e.to_string())?
         {
             return Err("扫描数据在同步准备期间发生变化，请重试同步。".to_string());
         }
-        let mut deferred_hours = history_guard.deferred_hours(&tx)?;
+        let mut deferred_hours = sync.history_guard.deferred_hours(&tx)?;
         if gateway_deferred {
             deferred_hours.extend(gateway_hours.keys().cloned());
         }
-        dirty =
-            scanner_sync::dirty_snapshot(&tx, &session.user_id, &fallback_machine, &deferred_hours)
-                .map_err(|e| e.to_string())?;
+        dirty = scanner_sync::dirty_snapshot(
+            &tx,
+            &sync.session.user_id,
+            &sync.fallback_machine,
+            &deferred_hours,
+        )
+        .map_err(|e| e.to_string())?;
         let mut stmt = tx.prepare(RAW_SYNC_LOGS_SQL).map_err(|e| e.to_string())?;
         let mut rows = stmt
-            .query(params![&session.user_id, &fallback_machine])
+            .query(params![&sync.session.user_id, &sync.fallback_machine])
             .map_err(|e| e.to_string())?;
 
         while let Some(row) = rows.next().map_err(|e| e.to_string())? {
             let timestamp: String = row.get(7).map_err(|e| e.to_string())?;
-            if !history_guard.allows(&gateway_cloud::hour_bucket(&timestamp)) {
+            if !sync
+                .history_guard
+                .allows(&gateway_cloud::hour_bucket(&timestamp))
+            {
                 continue;
             }
             raw_logs.push(RawLog {
@@ -8480,8 +8527,8 @@ async fn sync_to_supabase_locked(
             .map(|r| r.id);
         scanner_sync::remember_sending(
             &tx,
-            &session.user_id,
-            &fallback_machine,
+            &sync.session.user_id,
+            &sync.fallback_machine,
             raw_logs
                 .iter()
                 .filter(|r| !deferred_hours.contains(&gateway_cloud::hour_bucket(&r.timestamp)))
@@ -8489,7 +8536,8 @@ async fn sync_to_supabase_locked(
                 .chain(gateway_ids),
         )
         .map_err(|e| e.to_string())?;
-        session_lease.commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
+        sync.session_lease
+            .commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
     }
 
     let gateway_skip_hours: HashSet<String> = gateway_hours.keys().cloned().collect();
@@ -8497,8 +8545,8 @@ async fn sync_to_supabase_locked(
         gateway_cloud::plan(
             &gateway_hours,
             &gateway_state,
-            &session.user_id,
-            &fallback_machine,
+            &sync.session.user_id,
+            &sync.fallback_machine,
             &|row: &gateway_cloud::HourRow| {
                 row.cost_usd.unwrap_or_else(|| {
                     estimate_cost_at(
@@ -8524,7 +8572,7 @@ async fn sync_to_supabase_locked(
         }
         let mut machine_id = raw.machine_id.clone();
         if machine_id.is_empty() {
-            machine_id = fallback_machine.clone();
+            machine_id = sync.fallback_machine.clone();
         }
         let key = AggKey {
             tool: raw.tool.clone(),
@@ -8570,7 +8618,7 @@ async fn sync_to_supabase_locked(
 
             let needs_sync = r.sync_status == 0
                 || r.cloud_user_id.is_none()
-                || r.cloud_user_id.as_ref().unwrap() != &session.user_id;
+                || r.cloud_user_id.as_ref().unwrap() != &sync.session.user_id;
 
             if needs_sync {
                 raw_ids.push((r.id, r.sync_revision));
@@ -8589,7 +8637,7 @@ async fn sync_to_supabase_locked(
 
         sync_logs.push(json!({
             "raw_ids": raw_ids,
-            "user_id": session.user_id,
+            "user_id": sync.session.user_id,
             "tool": key.tool,
             "model": key.model,
             "input_tokens": input_tokens,
@@ -8608,7 +8656,11 @@ async fn sync_to_supabase_locked(
     }
     let (mut gateway_deletes, gateway_mark_ids) = match &gateway_plan {
         Some(plan) => {
-            sync_logs.extend(plan.upserts.iter().map(|agg| agg.payload(&session.user_id)));
+            sync_logs.extend(
+                plan.upserts
+                    .iter()
+                    .map(|agg| agg.payload(&sync.session.user_id)),
+            );
             (plan.deletes.clone(), plan.mark_ids.clone())
         }
         None => (Vec::new(), Vec::new()),
@@ -8618,7 +8670,7 @@ async fn sync_to_supabase_locked(
         &dirty,
         &gateway_hours,
         gateway_deferred,
-        &session.user_id,
+        &sync.session.user_id,
         &mut sync_logs,
         &mut gateway_deletes,
         &|row| {
@@ -8645,17 +8697,17 @@ async fn sync_to_supabase_locked(
         && gateway_mark_ids.is_empty()
     {
         if let Some(plan) = &gateway_plan {
-            save_gateway_cloud_state(&db_path, plan);
+            save_gateway_cloud_state(&sync.db_path, plan);
         }
-        session_lease.ensure_current(app)?;
+        sync.session_lease.ensure_current(app)?;
         return Ok(json!({
             "success": true,
-            "message": if history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
+            "message": if sync.history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
             "synced_count": 0,
             "purged_count": 0,
             "summary_refreshed": true,
-            "history_pending": history_guard.pending(),
-            "warning": history_guard.warning(shared.warning.as_deref())
+            "history_pending": sync.history_guard.pending(),
+            "warning": sync.history_guard.warning(shared.warning.as_deref())
         }));
     }
 
@@ -8665,7 +8717,7 @@ async fn sync_to_supabase_locked(
         .map_err(|e| format!("Cloud sync client unavailable: {e}"))?;
     let url = format!(
         "{}/rest/v1/token_logs?on_conflict=user_id,unique_key",
-        config.supabase_url
+        sync.config.supabase_url
     );
 
     // Clouds deployed before schema v2 don't have the cache_write_tokens
@@ -8676,7 +8728,7 @@ async fn sync_to_supabase_locked(
     let mut include_gateway_requests = true;
     for chunk in sync_logs.chunks(SYNC_BATCH_SIZE) {
         loop {
-            session_lease.ensure_current(app)?;
+            sync.session_lease.ensure_current(app)?;
             let payload: Vec<Value> = chunk
                 .iter()
                 .map(|log| {
@@ -8698,8 +8750,11 @@ async fn sync_to_supabase_locked(
 
             let res = client
                 .post(&url)
-                .header("apikey", &config.supabase_key)
-                .header("Authorization", format!("Bearer {}", session.access_token))
+                .header("apikey", &sync.config.supabase_key)
+                .header(
+                    "Authorization",
+                    format!("Bearer {}", sync.session.access_token),
+                )
                 .header("Content-Type", "application/json")
                 .header("Prefer", "resolution=merge-duplicates,return=minimal")
                 .header(
@@ -8710,14 +8765,14 @@ async fn sync_to_supabase_locked(
                 .send()
                 .await
                 .map_err(|e| format!("Cloud sync failed: {}", e))?;
-            session_lease.ensure_current(app)?;
+            sync.session_lease.ensure_current(app)?;
 
             if res.status().is_success() {
                 break;
             }
             let status = res.status();
             let body = res.text().await.unwrap_or_default();
-            session_lease.ensure_current(app)?;
+            sync.session_lease.ensure_current(app)?;
             if include_cache_provenance && body.contains("cache_write_known") {
                 include_cache_provenance = false;
                 continue;
@@ -8744,13 +8799,18 @@ async fn sync_to_supabase_locked(
     // Aggregates the gateway merge no longer produces. Upserts go first so a
     // failure here leaves extra rows for the retry, never a missing hour.
     for chunk in gateway_deletes.chunks(GATEWAY_DELETE_BATCH_SIZE) {
-        session_lease.ensure_current(app)?;
-        let res =
-            cloud_aggregate_delete_request(&client, &config, &session, &fallback_machine, chunk)
-                .send()
-                .await
-                .map_err(|e| format!("Cloud sync failed: {}", e))?;
-        session_lease.ensure_current(app)?;
+        sync.session_lease.ensure_current(app)?;
+        let res = cloud_aggregate_delete_request(
+            &client,
+            &sync.config,
+            &sync.session,
+            &sync.fallback_machine,
+            chunk,
+        )
+        .send()
+        .await
+        .map_err(|e| format!("Cloud sync failed: {}", e))?;
+        sync.session_lease.ensure_current(app)?;
         if !res.status().is_success() {
             let status = res.status();
             let body = res.text().await.unwrap_or_default();
@@ -8759,8 +8819,8 @@ async fn sync_to_supabase_locked(
     }
 
     {
-        session_lease.ensure_current(app)?;
-        let mut conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
+        sync.session_lease.ensure_current(app)?;
+        let mut conn = db::get_connection(&sync.db_path).map_err(|e| e.to_string())?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let synced_at = Utc::now().to_rfc3339();
         let mut uploaded_rows = gateway_mark_ids;
@@ -8771,21 +8831,22 @@ async fn sync_to_supabase_locked(
                 uploaded_rows.extend(snapshots);
             }
         }
-        mark_uploaded_revisions(&tx, &session.user_id, &synced_at, &uploaded_rows)?;
-        scanner_sync::acknowledge_dirty(&tx, &session.user_id, &dirty.ids)
+        mark_uploaded_revisions(&tx, &sync.session.user_id, &synced_at, &uploaded_rows)?;
+        scanner_sync::acknowledge_dirty(&tx, &sync.session.user_id, &dirty.ids)
             .map_err(|e| e.to_string())?;
-        session_lease.commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
-        session_lease.ensure_current(app)?;
+        sync.session_lease
+            .commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
+        sync.session_lease.ensure_current(app)?;
     }
     if let Some(plan) = &gateway_plan {
-        save_gateway_cloud_state(&db_path, plan);
+        save_gateway_cloud_state(&sync.db_path, plan);
     }
 
     // Upload completion and cloud-summary refresh are separate outcomes. Drop
     // every local cloud cache entry as soon as writes are committed so a stale
     // five-minute payload can never make a successful upload look ineffective.
-    session_lease.commit_if_current(app, || {
-        cache::invalidate_cloud(&db_path);
+    sync.session_lease.commit_if_current(app, || {
+        cache::invalidate_cloud(&sync.db_path);
         Ok(())
     })?;
 
@@ -8823,8 +8884,8 @@ async fn sync_to_supabase_locked(
         "purged_count": purged_count,
         "moved_count": moved_count,
         "summary_refreshed": summary_refreshed,
-        "warning": history_guard.warning(warning.as_deref()),
-        "history_pending": history_guard.pending()
+        "warning": sync.history_guard.warning(warning.as_deref()),
+        "history_pending": sync.history_guard.pending()
     }))
 }
 
