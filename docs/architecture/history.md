@@ -165,3 +165,4 @@
 | 两个分布函数逐字相同；明细列清单在两处 SQL 里重复 | 合成 `local_distribution`；列清单收成 `STAT_ROW_SELECT`；oracle 的重复改名保留并注明理由 | ADR-ARCH-165 |
 | 两条云端发布路径各有一份 `RpcError` / `read_bounded` / `classify_failure` 骨架 | 收进 `cloud_rpc.rs`，差异用「认得的错误码」谓词参数化 | ADR-ARCH-166 |
 | 会话读回的「阻塞检查 + 世代内读 + fail-closed」在两条分支各写一遍 | 收成 `load_session_for_generation`；世代算术留在调用点；第三处形状不同不动 | ADR-ARCH-167 |
+| 设备 ID 迁移的四个请求各写一遍「租约前后各查一次」 | 收成 `send_with_lease`（3 参数）；`move_one` 137 → 约 100 行 | ADR-ARCH-167 的延伸 |
