@@ -3,6 +3,7 @@ import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, RangeKey,
 import { isoCalendarDayValue } from '../utils/frontendContracts';
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
 import { EMPTY_DETAIL_FILTERS } from './useUsageDetails';
+import { localized, t } from '../i18n';
 
 /**
  * 总览的“查看当日明细”（审计 P0-1）。明细搜索只匹配工具、模型、设备与会话
@@ -75,36 +76,40 @@ export function isDayDrillQuery(
     && filters.search === '';
 }
 
-const RETURN_RANGE_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = {
-  today: '今日',
-  week: '本周',
-  month: '本月',
-  year: '今年',
-  all: '全部',
-};
+// 与界面其它地方共用同一批键：范围名来自 `dashboard.range.*`，页面名来自 `usage.sub.*`
+// 与 `shell.nav.*`。「返回」按钮说出的名字必须和用户刚离开的那个页面一模一样。
+const RETURN_RANGE_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = localized({
+  today: 'dashboard.range.today',
+  week: 'dashboard.range.week',
+  month: 'dashboard.range.month',
+  year: 'dashboard.range.year',
+  all: 'dashboard.range.all',
+});
 
-const ORIGIN_TAB_LABELS: Record<Tab, string> = {
-  dashboard: '概览',
-  behavior: '会话',
-  logs: '请求',
-  allowances: '额度',
-  reports: '报告',
-  settings: '设置',
-  agents: 'Agent',
-  providers: '供应商',
-  gateway: '网关',
-  gatewaylog: '请求日志',
-  routing: '路由',
-};
+const ORIGIN_TAB_LABELS: Record<Tab, string> = localized({
+  dashboard: 'usage.sub.overview',
+  behavior: 'usage.sub.sessions',
+  logs: 'usage.sub.requests',
+  allowances: 'usage.sub.allowances',
+  reports: 'usage.sub.reports',
+  settings: 'shell.settings',
+  agents: 'shell.nav.agents',
+  providers: 'shell.nav.providers',
+  gateway: 'shell.nav.gateway',
+  gatewaylog: 'workspace.gatewaylog.title',
+  routing: 'shell.nav.routing',
+});
 
 function drillDayLabel(date: string, now: Date): string {
   const [year, month, day] = date.split('-').map(Number);
-  return year === now.getFullYear() ? `${month}月${day}日` : `${year}年${month}月${day}日`;
+  return year === now.getFullYear()
+    ? t('dayDrill.date.monthDay', { month, day })
+    : t('dayDrill.date.yearMonthDay', { year, month, day });
 }
 
 function originRangeLabel({ range, customRange }: DayDrillOrigin): string {
   if (range !== 'custom') return RETURN_RANGE_LABELS[range];
-  return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : '原范围';
+  return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : t('dayDrill.originalRange');
 }
 
 export function dayDrillCopy(drill: DayDrill, now: Date = new Date()): DayDrillCopy {
@@ -113,8 +118,8 @@ export function dayDrillCopy(drill: DayDrill, now: Date = new Date()): DayDrillC
   return {
     day: drillDayLabel(drill.date, now),
     origin,
-    returnLabel: `返回${rangeLabel}`,
-    returnAriaLabel: `返回${rangeLabel}：回到${origin}并恢复原筛选`,
+    returnLabel: t('dayDrill.returnLabel', { range: rangeLabel }),
+    returnAriaLabel: t('dayDrill.returnAria', { range: rangeLabel, origin }),
   };
 }
 

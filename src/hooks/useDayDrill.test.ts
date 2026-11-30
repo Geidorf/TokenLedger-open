@@ -332,7 +332,8 @@ describe('day drill helpers', () => {
       returnLabel: '返回本月',
       returnAriaLabel: '返回本月：回到概览并恢复原筛选',
     });
-    expect(dayDrillCopy(drill('all'), now).returnLabel).toBe('返回全部');
+    // 范围名与范围控件共用同一批键：控件上写「总计」，这里就不能写「全部」。
+    expect(dayDrillCopy(drill('all'), now).returnLabel).toBe('返回总计');
     expect(dayDrillCopy(drill('year'), now).returnLabel).toBe('返回今年');
     expect(dayDrillCopy(drill('custom', { start: '2026-08-01', end: '2026-09-30' }), now).returnLabel).toBe('返回8月1日—9月30日');
     expect(dayDrillCopy(drill('month'), new Date(2027, 0, 3)).day).toBe('2026年9月12日');

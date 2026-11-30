@@ -20,7 +20,6 @@
   "src/features/gateway/presets.ts": 1,
   "src/hooks/useBehaviorAnalysis.ts": 3,
   "src/hooks/useBehaviorAnalysisSession.ts": 6,
-  "src/hooks/useDayDrill.ts": 25,
   "src/hooks/useEntityDashboard.ts": 5,
   "src/hooks/useQuota.ts": 18,
   "src/hooks/useSettings.ts": 1,

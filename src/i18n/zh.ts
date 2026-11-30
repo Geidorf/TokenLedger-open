@@ -141,6 +141,12 @@ export const zh = {
   'layoutGrid.emptyBody': '留下的卡片只在其他范围或有网关记录时才有内容。可以换个范围，或在编辑布局里显示更多卡片。',
   'layoutGrid.editLayout': '编辑布局',
   'layoutGrid.handleHint': '按住拖动，或按空格拿起后用方向键移动，再按空格放下。',
+  // 单日复盘（useDayDrill）
+  'dayDrill.date.monthDay': '{month}月{day}日',
+  'dayDrill.date.yearMonthDay': '{year}年{month}月{day}日',
+  'dayDrill.originalRange': '原范围',
+  'dayDrill.returnLabel': '返回{range}',
+  'dayDrill.returnAria': '返回{range}：回到{origin}并恢复原筛选',
   // 看板显示偏好弹窗（DashboardDisplayPreferencesDialog）
   'displayPref.title': '调整显示',
   'displayPref.description': '仅调整本机看板的显示与顺序，不会停止采集或额度读取。',
