@@ -187,3 +187,7 @@
 | 索引的触发列只查「脚本存在」，不查「真的跑这份文件」 | 扩展为双向一致（`doc-script-unwired`）；实测 92 行全对，零容忍；`test:architecture` 34 条 | ADR-ARCH-185 的延伸 |
 | 架构地图的分层表与 `LAYER_ORDER` 是两个来源，可能分叉 | 新增判据「层名与顺序必须一致」；`test:architecture` 36 条 | ADR-ARCH-190 |
 | 状态页 `i18n/zh.ts` 3,701 / `types.ts` 1,480 两处行数已漂 | 改准为 3,915 / 1,489，并把这两行纳入「状态页数字」判据 | ADR-ARCH-185 的延伸 |
+| ADR 索引只维护到 072，之后 64 条没进导航；另有 4 处引用了不存在的 ADR | 补录 64 条 + 补齐 4 条 ADR 正文；新增两条判据（索引必须完整、引用必须落地），`test:architecture` 36 → 41 | ADR-ARCH-172/177/185/190 已补写 |
+| 状态页「机器判据」一行写着 14 条（实际 17）、判据脚本 18 个（未核） | 改准条数；把「判据脚本个数」也纳入状态页判据 | ADR-ARCH-185 的延伸 |
+| `scripts/.msg.txt`（提交说明草稿）在 `b45d57e` 被误提交并长期留在仓库 | `git rm --cached` + `.gitignore` 规则 | — |
+| `DashboardTab` 里额度来源的显示名是内联三元链，末档是「其他」 | 改成 `Record<QuotaScope, MessageKey>` + `localized()`；新增 scope 会编译失败而不是静默显示「手动预算」 | ADR-ARCH-150 的延伸 |

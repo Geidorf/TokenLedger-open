@@ -704,6 +704,14 @@ export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFil
   const modClaim = /`commands\/mod\.rs` \*\*([\d,]+) 行\*\*/u.exec(doc);
   if (modClaim) expect('status-mod-lines', linesOf('src-tauri/src/commands/mod.rs'), Number(modClaim[1].replaceAll(',', '')));
   // 词表与契约文件的行数也在这张表里，同样会漂——`i18n/zh.ts` 已经错过两次。
+  // 判据脚本的个数同样能从仓库算出来——它写在「机器判据」那一行，会随新增判据漂。
+  const judgeClaim = /`scripts\/check-\*\.mjs` 共 \*\*(\d+) 个\*\*/u.exec(doc);
+  if (judgeClaim) {
+    const judgeScripts = fs.readdirSync(path.join(root, 'scripts'))
+      .filter((name) => name.startsWith('check-') && name.endsWith('.mjs') && !name.endsWith('.test.mjs'));
+    expect('status-judge-scripts', judgeScripts.length, Number(judgeClaim[1]));
+  }
+
   const zhClaim = /`i18n\/zh\.ts` ([\d,]+)/u.exec(doc);
   if (zhClaim) expect('status-zh-lines', linesOf('src/i18n/zh.ts'), Number(zhClaim[1].replaceAll(',', '')));
   const typesClaim = /`types\.ts` ([\d,]+)/u.exec(doc);
