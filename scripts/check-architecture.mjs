@@ -606,10 +606,14 @@ export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFil
   const adrClaim = /\*\*(\d+) 条 ADR\*\*/u.exec(doc);
   if (adrClaim) expect('status-adr-count', adrs, Number(adrClaim[1]));
 
-  const modLines = readFile(path.join(root, 'src-tauri/src/commands/mod.rs'))
-    .split(String.fromCharCode(10)).length - 1;
+  const linesOf = (relative) => readFile(path.join(root, relative)).split(String.fromCharCode(10)).length - 1;
   const modClaim = /`commands\/mod\.rs` \*\*([\d,]+) 行\*\*/u.exec(doc);
-  if (modClaim) expect('status-mod-lines', modLines, Number(modClaim[1].replaceAll(',', '')));
+  if (modClaim) expect('status-mod-lines', linesOf('src-tauri/src/commands/mod.rs'), Number(modClaim[1].replaceAll(',', '')));
+  // 词表与契约文件的行数也在这张表里，同样会漂——`i18n/zh.ts` 已经错过两次。
+  const zhClaim = /`i18n\/zh\.ts` ([\d,]+)/u.exec(doc);
+  if (zhClaim) expect('status-zh-lines', linesOf('src/i18n/zh.ts'), Number(zhClaim[1].replaceAll(',', '')));
+  const typesClaim = /`types\.ts` ([\d,]+)/u.exec(doc);
+  if (typesClaim) expect('status-types-lines', linesOf('src/types.ts'), Number(typesClaim[1].replaceAll(',', '')));
 
   try {
     const baseline = JSON.parse(readFile(path.join(root, 'docs/architecture/hardcoded-copy-baseline.json')));
