@@ -52,6 +52,7 @@
 | Android 最大源文件 | `ui/LedgerDashboardV2Screen.kt` 1,156；`SupabaseGateway.kt` 961；逻辑层 `Ledger*.kt` 最大 403 |
 | 文案棘轮 | 1,656 条 / 72 文件 → **715 条 / 36 文件**（另：`test:frontend` 契约测试 336 条）；**机械可迁档已清空**，余下全是导出模板 / 数据 / 海报 / 壁纸（见 `backlog.md` 分诊表） |
 | 多余导出 | **0**；`utils` 导出名无第二份实现（零容忍，ADR-ARCH-135/136/149） |
+| 文案键 | **0 个死键**（3,784 键逐个回扫 `src` / `tests` / `e2e`；`src/i18n/LanguageSelect.tsx` 也是消费者，扫描不能整目录排除） |
 | 公开仓库红线 | 存量 65 文件 / 535 处**已归档为棘轮**，只拦新增（ADR-ARCH-142）；清理待拍板 |
 | 有效 Token 加法 | **只在 `src/types.ts`**（ADR-ARCH-148） |
 | 提醒投递 | 三类提醒（额度 / 预算 / 用量异常）共用 `alert_delivery`，各自只负责「算哪些要发」（ADR-ARCH-177/178） |
