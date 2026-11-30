@@ -27,6 +27,7 @@ import {
   findEnvironmentDrift,
   findScriptDrift,
   findDocScriptRefs,
+  findStatusPageDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -480,4 +481,35 @@ test('脚本索引里写的 npm run 必须真的存在', () => {
 
 test('真实仓库的脚本索引没有指向不存在的 npm 脚本', () => {
   assert.deepEqual(findDocScriptRefs(process.cwd()), []);
+});
+
+test('状态页上的数字与实测不一致要报出来', () => {
+  const root = fixture({});
+  const arch = path.join(root, 'docs', 'architecture');
+  fs.mkdirSync(arch, { recursive: true });
+  fs.writeFileSync(path.join(arch, 'decisions.md'), [
+    '## ADR-ARCH-001 甲',
+    '## ADR-ARCH-002 乙',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(arch, 'hardcoded-copy-baseline.json'), JSON.stringify({ 'a.ts': 2, 'b.ts': 3 }));
+  fs.mkdirSync(path.join(root, 'src-tauri/src/commands'), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, 'src-tauri/src/commands/mod.rs'),
+    ['a', 'b', 'c', ''].join(String.fromCharCode(10)),
+  );
+  fs.writeFileSync(path.join(arch, 'README.md'), [
+    '| 结构决策 | **5 条 ADR** |',
+    '| 最大的 Rust 文件 | `commands/mod.rs` **3 行** |',
+    '| 文案棘轮 | 起点 → **5 条 / 2 文件** |',
+    '',
+  ].join(String.fromCharCode(10)));
+
+  const drift = findStatusPageDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
+  // ADR 实测 2 条、mod.rs 实测 3 行（与页面一致）、文案 5 条 / 2 文件（一致）——只有 ADR 那条错。
+  assert.deepEqual(drift, ['status-adr-count:状态页写 5，实测 2']);
+});
+
+test('真实仓库的状态页数字与实测一致', () => {
+  assert.deepEqual(findStatusPageDrift(process.cwd()), []);
 });

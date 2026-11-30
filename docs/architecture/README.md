@@ -38,15 +38,15 @@
 平时不逐批打扰；每个批次的结论与证据写在本目录的 `decisions.md` 与 `backlog.md`，
 以及对应 commit message 里。
 
-## 当前状态（第 178 批后）
+## 当前状态（第 184 批后）
 
 | 指标 | 值 |
 |---|---|
-| 结构决策 | **129 条 ADR**（`decisions.md`，带主题索引） |
-| 机器判据 | **17 条**：`check-architecture.mjs` 内 12 条 + 独立脚本 5 条（`check-workflow-runs` / `check-hardcoded-copy` 三条规则 / `check-unused-exports` 两条规则 / `check-sensitive-terms` / `check-effective-tokens`） |
+| 结构决策 | **132 条 ADR**（`decisions.md`，带主题索引） |
+| 机器判据 | `check-architecture.mjs` 内 **14 条**（分层、依赖环、测试锚点、环境变量、持久化文件、脚本索引、判据测试、门禁接入、memo 订阅、索引脚本名、状态页数字等）；`scripts/check-*.mjs` 共 **18 个**，各有配套自测 |
 | 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
 | 全量门禁 | `npm run check` 通过（Supabase SQL 与 Android 门禁需外部条件，见 `backlog.md`） |
-| 最大的 Rust 文件 | `commands/mod.rs` **10,115 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114；同步管线已收出 `SyncSession`，见 `sync-session-design.md`） |
+| 最大的 Rust 文件 | `commands/mod.rs` **10,090 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114；同步管线已收出 `SyncSession`，见 `sync-session-design.md`） |
 | 其次 | `quota_sync/{tests,mod}.rs` 3,289 / 2,246；`gateway/server.rs` 1,914；`quota/antigravity.rs` 1,778 |
 | 前端最大源文件 | `i18n/zh.ts` 3,701（词表，不拆）；`devMockTauri.ts` 2,738（开发 mock）；`types.ts` 1,480 |
 | Android 最大源文件 | `ui/LedgerDashboardV2Screen.kt` 1,156；`SupabaseGateway.kt` 961；逻辑层 `Ledger*.kt` 最大 403 |

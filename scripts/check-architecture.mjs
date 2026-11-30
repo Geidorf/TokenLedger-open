@@ -560,6 +560,54 @@ export function findDocScriptRefs(root, readFile = (file) => fs.readFileSync(fil
 }
 
 /**
+ * 状态页上的数字必须与仓库实测一致。
+ *
+ * 起因：`README.md` 的「当前状态」表两次滞后几十批——ADR 写 74 条（实际 109）、
+ * `commands/mod.rs` 写 17,761 行（实际 10,042，还附着一句早已失效的「等两条分支合入」）。
+ * **过期的数字比没有数字更糟**：它会让人对「哪里还有债」形成错误判断。
+ *
+ * 只核对能**从仓库算出**的四项：ADR 条数、最大 Rust 文件行数、文案棘轮条数与文件数、判据条数。
+ * 其余（如「全量门禁通过」）是断言不是测量，机器核不了，不在此判据范围内。
+ */
+export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let doc;
+  try {
+    doc = readFile(path.join(root, 'docs', 'architecture', 'README.md'));
+  } catch {
+    return [];
+  }
+  const drift = [];
+  const expect = (kind, actual, claimed) => {
+    if (claimed === actual) return;
+    drift.push({ kind, signature: kind, detail: `状态页写 ${claimed}，实测 ${actual}` });
+  };
+
+  const adrs = (readFile(path.join(root, 'docs', 'architecture', 'decisions.md')).match(/^## ADR-ARCH-/gmu) || []).length;
+  const adrClaim = /\*\*(\d+) 条 ADR\*\*/u.exec(doc);
+  if (adrClaim) expect('status-adr-count', adrs, Number(adrClaim[1]));
+
+  const modLines = readFile(path.join(root, 'src-tauri/src/commands/mod.rs'))
+    .split(String.fromCharCode(10)).length - 1;
+  const modClaim = /`commands\/mod\.rs` \*\*([\d,]+) 行\*\*/u.exec(doc);
+  if (modClaim) expect('status-mod-lines', modLines, Number(modClaim[1].replaceAll(',', '')));
+
+  try {
+    const baseline = JSON.parse(readFile(path.join(root, 'docs/architecture/hardcoded-copy-baseline.json')));
+    const entries = Object.entries(baseline);
+    const total = entries.reduce((sum, [, count]) => sum + count, 0);
+    const copyClaim = /→ \*\*(\d+) 条 \/ (\d+) 文件\*\*/u.exec(doc);
+    if (copyClaim) {
+      expect('status-copy-entries', total, Number(copyClaim[1]));
+      expect('status-copy-files', entries.length, Number(copyClaim[2]));
+    }
+  } catch {
+    // 基线读不到时有别的判据负责报错，这里不重复。
+  }
+
+  return drift;
+}
+
+/**
  * `memo` 组件是否自带语言订阅。
  *
  * `memo` 的作用正是「props 没变就不重渲染」，于是父组件因语言变化重渲染时，它被挡在外面。
@@ -694,6 +742,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const scriptDrift = findScriptDrift(root);
   const untestedJudges = findUntestedJudges(root);
   const docScriptRefs = findDocScriptRefs(root);
+  const statusPageDrift = findStatusPageDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
@@ -727,6 +776,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...scriptDrift,
     ...untestedJudges,
     ...docScriptRefs,
+    ...statusPageDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({
       kind: 'memo-without-language',
