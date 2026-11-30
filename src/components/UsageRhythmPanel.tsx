@@ -25,7 +25,7 @@ function percent(share: number): string {
 function RhythmTooltip({ cell, id, mode }: { cell: RhythmCell; id: string; mode: Rhythm['mode'] }) {
   const detail = cell.detail ?? null;
   const delta = detail ? describeRhythmDelta(detail.tokens, detail.previousTokens) : null;
-  const trend = delta === null ? null : delta.startsWith('+') || delta === '新增' ? 'up' : delta.startsWith('−') ? 'down' : 'flat';
+  const trend = delta?.trend ?? null;
   return (
     <div className="rhythm-tooltip" role="tooltip" id={id}>
       <div className="rhythm-tooltip-head">
@@ -48,7 +48,7 @@ function RhythmTooltip({ cell, id, mode }: { cell: RhythmCell; id: string; mode:
                 <dt>{detail.previousLabel}</dt>
                 <dd>
                   {formatTokens(detail.previousTokens)}
-                  {delta && <em data-trend={trend ?? 'flat'}>{delta}</em>}
+                  {delta && <em data-trend={trend ?? 'flat'}>{delta.text}</em>}
                 </dd>
               </>
             )}

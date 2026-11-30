@@ -62,13 +62,31 @@ export function rhythmLevel(value: number, max: number): number {
   return Math.min(5, Math.max(1, Math.ceil((value / max) * 5)));
 }
 
-/** 与基线的变化文案：基线为 0 时只说“新增”，不伪造百分比。 */
-export function describeRhythmDelta(current: number, previous: number | null): string | null {
+/** 与基线的涨跌方向：供样式与趋势图标使用，**不解析文案**。 */
+export type RhythmTrend = 'up' | 'down' | 'flat';
+
+/** 与基线的变化：一次算出「方向」与「文案」，调用方不该自己解析显示串。 */
+export interface RhythmDelta {
+  trend: RhythmTrend;
+  text: string;
+}
+
+/**
+ * 与基线的变化：基线为 0 时只说“新增”，不伪造百分比。
+ *
+ * 返回结构而不是裸字符串，是因为调用方要用「方向」决定箭头样式。
+ * 早先的实现让调用方 `startsWith('+')` / `=== '新增'` 反推方向——
+ * 那是让逻辑去解析自己的显示串：改一个措辞就会静默改变行为。
+ */
+export function describeRhythmDelta(current: number, previous: number | null): RhythmDelta | null {
   if (previous === null) return null;
-  if (previous <= 0) return current > 0 ? '新增' : '持平';
+  if (previous <= 0) return current > 0 ? { trend: 'up', text: '新增' } : { trend: 'flat', text: '持平' };
   const percent = ((current - previous) / previous) * 100;
-  if (Math.abs(percent) < 0.05) return '持平';
-  return `${percent > 0 ? '+' : '−'}${Math.abs(percent).toFixed(1)}%`;
+  if (Math.abs(percent) < 0.05) return { trend: 'flat', text: '持平' };
+  return {
+    trend: percent > 0 ? 'up' : 'down',
+    text: `${percent > 0 ? '+' : '−'}${Math.abs(percent).toFixed(1)}%`,
+  };
 }
 
 function topToolOf(tools: Map<string, number>, total: number): RhythmCellDetail['topTool'] {
