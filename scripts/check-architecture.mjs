@@ -634,6 +634,67 @@ function markdownDocs(root) {
   return files;
 }
 
+/**
+ * 「当前事实」类文档里引用的仓库路径必须真的存在。
+ *
+ * 只扫**描述现状**的文档（README / DESIGN / REQUIREMENTS / `docs/architecture/*`，除历史性的
+ * `decisions.md` 与 `history.md`——那两份记的是「当时在哪儿」，改成新路径等于篡改记录）。
+ *
+ * 只认**根相对**写法（`src/…`、`src-tauri/…`、`scripts/…`、`supabase/…`、`apps/…`）：裸文件名
+ * （`runner.rs`）与运行时数据文件（`prices.overrides-state.json`）在任何目录下都可能有、也可能
+ * 本来就不在仓库里，把它们纳入判据只会制造误报——而误报率决定判据能活多久。
+ *
+ * 带省略号的写法（`apps/android/…/Foo.kt`）跳过：它本来就不是一个可解析的路径。
+ */
+const DOC_PATH_EXTENSIONS = ['rs', 'ts', 'tsx', 'mjs', 'kt', 'md', 'json', 'sql', 'css', 'yml', 'toml'];
+const DOC_PATH_PATTERN = new RegExp(
+  '`((?:src|src-tauri|scripts|supabase|apps)/[A-Za-z0-9_@./-]+\\.(?:' + DOC_PATH_EXTENSIONS.join('|') + '))`',
+  'gu',
+);
+
+function currentTruthDocs(root) {
+  const files = ['README.md', 'docs/DESIGN.md', 'docs/REQUIREMENTS.md'];
+  let entries = [];
+  try {
+    entries = fs.readdirSync(path.join(root, 'docs', 'architecture'), { withFileTypes: true });
+  } catch {
+    return files;
+  }
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+    if (entry.name === 'decisions.md' || entry.name === 'history.md') continue;
+    files.push(`docs/architecture/${entry.name}`);
+  }
+  return files;
+}
+
+export function findDocPathDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const drift = [];
+  for (const file of currentTruthDocs(root)) {
+    let text;
+    try {
+      text = readFile(path.join(root, file));
+    } catch {
+      continue;
+    }
+    for (const line of text.split(String.fromCharCode(10))) {
+      // 设计稿里「拟建」的路径还没落地，不算漂移。
+      if (line.includes('拟建') || line.includes('待建')) continue;
+      for (const match of line.matchAll(DOC_PATH_PATTERN)) {
+        const target = match[1];
+        if (target.includes('...')) continue;
+        if (fs.existsSync(path.join(root, target))) continue;
+        drift.push({
+          kind: 'doc-path-missing',
+          signature: `${file}:${target}`,
+          detail: `${file} 引用的路径不存在：${target}`,
+        });
+      }
+    }
+  }
+  return drift;
+}
+
 export function findAdrDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let decisions;
   try {
@@ -907,6 +968,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const docScriptRefs = findDocScriptRefs(root);
   const statusPageDrift = findStatusPageDrift(root);
   const adrDrift = findAdrDrift(root);
+  const docPathDrift = findDocPathDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -943,6 +1005,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...docScriptRefs,
     ...statusPageDrift,
     ...adrDrift,
+    ...docPathDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

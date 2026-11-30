@@ -212,7 +212,7 @@ T10.307：本机 schema v16 给 `token_logs` 增加 `usage_provenance`（`report
 - 图表样式的单一来源是 `src/utils/chartTheme.ts`：系列色、网格、坐标文字、tooltip、柱顶圆角、线下面积渐隐，以及 `getChartAnimation(reduceMotion)`（首次 700ms，更新 450ms，reduced-motion 时关闭）。组件不自带图表配色。
 - 工具身份色（GLB-05，T10.178 实施分槽，T10.187 换用色弱方案 B）：
   - **分槽**：桌面 `colorsForToolsInView` / `toolColorMap`、桌面静态壁纸与 Android `toolChartSlot` 用同一张「工具 → 图表槽位」表（`design/android-visual-refresh-v2.md` §3.8）：名字按 ECMAScript `trim()` 的字符集去首尾空白（Rust 壁纸与 Android 同一字符表）、转小写；别名同槽（deepseekgui、dsh → deepseek，kimidesktop → kimi，mavis → marvis）；未登记的工具按名字的 FNV-1a 32 位哈希（UTF-16 码元）落槽。同一视图里撞槽时，排名靠后的顺延到下一个空槽，8 之后回到 1。同一视图第 9 名起统一用「其他」`--color-text-muted`，不借用任何槽位。Android 各屏调用点随 A2/A5 从旧的 `stableToolColorIndex` 切到 `toolChartSlot`。
-  - **颜色**：槽位 1–8 取图表系列色 `--chart-1…8`，即色弱方案 B（用户决定 U-4）：深色 `#6b9dff #907adc #2dd4bf #fbbf24 #fb7185 #3fe480 #3dbdf7 #fb923c`，浅色 `#2f6be6 #8972fe #0d9488 #d57501 #d41340 #16a34a #1d85c3 #d34c04`；「其他」深色 `#a5acb9`、浅色 `#586273`；与 Android `LedgerTokens` 同值同序。桌面静态壁纸（`src-tauri/src/wallpaper.rs`）用同一张槽位表与同一分配规则，只取深色一套。
+  - **颜色**：槽位 1–8 取图表系列色 `--chart-1…8`，即色弱方案 B（用户决定 U-4）：深色 `#6b9dff #907adc #2dd4bf #fbbf24 #fb7185 #3fe480 #3dbdf7 #fb923c`，浅色 `#2f6be6 #8972fe #0d9488 #d57501 #d41340 #16a34a #1d85c3 #d34c04`；「其他」深色 `#a5acb9`、浅色 `#586273`；与 Android `LedgerTokens` 同值同序。桌面静态壁纸（`src-tauri/src/wallpaper/mod.rs`）用同一张槽位表与同一分配规则，只取深色一套。
   - **色差**：同一视图 8 个槽位两两之间，在 Machado 2009 严重度 1.0 模拟下的 CIEDE2000 最小值为深色 deutan 6.38、protan 8.02、tritan 3.63，浅色 6.38、5.97、4.25，均高于 5.8 / 5.4 / 3.3（`src/types.test.ts` 锁定）。
   - **对比度**：深色 8 色在面板、页面、浮层与 elevated 层上都不低于 4.2:1。浅色 8 色在白卡上不低于 3.29:1，在页面底 `#f4f5f7` 上不低于 3.02:1；浅色身份色柱状图用 1 / 0.96 透明度（R-9），不低于 3.12:1。系列色不画在比页面更深的浅色填充上（桌面工具条悬停底已改为不透明面板底加 3% 叠色，槽位色达 3:1，T10.206；Android `raised` 上槽位 4、6 不足 3:1，另行处理）。名次色板（行为页日柱、时柱与模型系列，`PALETTE_DARK`、`PALETTE_LIGHT`）按柱形渐变最淡处 0.74 透明度叠在面板上也不低于 3:1，浅色 p4、p5 在绿色弱模拟下可分：深色 p3 改为 `#9290ee`，浅色 p5 改为 `#a5370a`、p7 改为 `#02689d`，色相与饱和度不变、只调明度（T10.206）；浅色 p2、p6 的色弱可分性仍有缺口，待办记录在维护方的内部台账（本仓库不发布，见 [`internal-collaboration-materials.md`](internal-collaboration-materials.md)）。
   - **一致性**：分槽测试向量在共享夹具 `fixtures/tool-chart-slots-v1/slots.json`，色值在同目录 `palette-b.json`；桌面 `tokens.css`、`types.ts`、`chartTheme.ts` 兜底、壁纸 `wallpaper.rs` 与 Android `LedgerTokens.kt` 各自与夹具逐值比对（R-30、R-39），任一份漂移即测试失败。
@@ -291,7 +291,7 @@ T10.253 离线 HTML 延续所选五款海报的配色与封面语言，阅读区
 
 ### 4.8 提醒与异常、排行与节奏去向（T10.86，T10.156 重构）
 
-看板在趋势之后提供「提醒与异常」，规则集中在无 React 依赖的 `src/utils/alertRules.ts`：用量突增、待核价模型、缓存复用率骤降、额度告急、照此速度提前用完（预测）、周期末预测偏高（预测）；只在触发时列出，无事时用一行说明检查结果。原「缓存与模型经济」并入核心指标的缓存卡与排行的展开区，原「时段行为」迁到行为分析页，其中突增并入提醒。全部内容是 `StatsData`、额度信封与本机价格状态的确定性呈现层，不新增 Stats v2 字段。额度与速度条位于趋势之前，其失败态就是额度错误恢复入口；完整额度面板在条带下方展开。
+看板在趋势之后提供「提醒与异常」，规则集中在无 React 依赖的 `src/utils/insightRules.ts`：用量突增、待核价模型、缓存复用率骤降、额度告急、照此速度提前用完（预测）、周期末预测偏高（预测）；只在触发时列出，无事时用一行说明检查结果。原「缓存与模型经济」并入核心指标的缓存卡与排行的展开区，原「时段行为」迁到行为分析页，其中突增并入提醒。全部内容是 `StatsData`、额度信封与本机价格状态的确定性呈现层，不新增 Stats v2 字段。额度与速度条位于趋势之前，其失败态就是额度错误恢复入口；完整额度面板在条带下方展开。
 
 以上为信息架构 v2 的目标，未实现。现行看板仍在贡献区之后提供两组洞察面板，叙事顺序由契约测试锁定：「缓存与模型经济」（Prompt 缓存概览与节省 → 模型费用分布 → 模型用量与费用分布）与「时段行为」（消耗节奏 → 突增侦测）；完整额度面板位于核心趋势之后，额度错误恢复入口仍可在趋势前就近出现。
 

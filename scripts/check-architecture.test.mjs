@@ -31,6 +31,7 @@ import {
   LAYER_ORDER,
   findStatusPageDrift,
   findAdrDrift,
+  findDocPathDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -581,6 +582,36 @@ test('ADR 编号比较不区分前导零', () => {
 
 test('真实仓库的 ADR 索引完整且没有悬空引用', () => {
   assert.deepEqual(findAdrDrift(process.cwd()), []);
+});
+
+test('当前事实类文档引用了不存在的路径要报出来', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src', 'utils'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'src', 'utils', 'a.ts'), 'export const a = 1;\n');
+  fs.writeFileSync(path.join(root, 'docs', 'DESIGN.md'), [
+    '现状：规则在 `src/utils/a.ts`。',
+    '失效：地图写着 `src/utils/gone.ts`。',
+    '拟建：`src/utils/future.ts` 还没落地。',
+    '裸名与运行时文件不算：`runner.rs` 与 `prices.overrides-state.json`。',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findDocPathDrift(root).map((entry) => entry.signature);
+  assert.deepEqual(drift, ['docs/DESIGN.md:src/utils/gone.ts']);
+});
+
+test('历史性文档（decisions / history）不参与路径判据', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'history.md'), [
+    '| 当时 `src/utils/moved.ts` 长在组件里 | 已迁走 | — |',
+    '',
+  ].join(String.fromCharCode(10)));
+  assert.deepEqual(findDocPathDrift(root), []);
+});
+
+test('真实仓库的当前事实类文档没有失效路径', () => {
+  assert.deepEqual(findDocPathDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {
