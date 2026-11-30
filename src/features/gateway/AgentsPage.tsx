@@ -5,7 +5,8 @@ import { BrandIcon, GroupIcon } from '../../components/kit';
 import type { ToastType } from '../../types';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { MANUAL_AGENTS, PENDING_AGENTS, SUPPORTED_AGENTS, type AgentAdapter, type ManualAgent, type ManualField, type PendingAgent } from './agents';
-import { errorText, gatewayStatus, listProviders, listRoutingGroups, revealLocalToken } from './api';
+import { gatewayStatus, listProviders, listRoutingGroups, revealLocalToken } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { diffLineClass, modelOptions, type ModelOption } from './helpers';
 import type { AgentInspection, AgentPreview } from './types';
 import { CopyButton, RevealCopyButton, Sheet } from './ui';
@@ -107,7 +108,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
       setInspection(await agent.inspect());
       setInspectError('');
     } catch (error) {
-      setInspectError(errorText(error));
+      setInspectError(userFacingErrorText(error));
     }
   }, [agent]);
   useEffect(() => { void inspect(); }, [inspect]);
@@ -121,7 +122,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
     try {
       setPending({ model, preview: await agent.preview(model) });
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -136,7 +137,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
       setPending(null);
       await inspect();
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -156,7 +157,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
       onNotify('success', t('agents.toast.restored', { name: agent.name }));
       await inspect();
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -279,7 +280,7 @@ export function AgentsPage({ onNotify, onConfirm, supported = SUPPORTED_AGENTS, 
     let cancelled = false;
     Promise.all([listProviders(), listRoutingGroups()])
       .then(([providers, groups]) => { if (!cancelled) setOptions(modelOptions(providers, groups)); })
-      .catch((error) => { if (!cancelled) setLoadError(errorText(error)); });
+      .catch((error) => { if (!cancelled) setLoadError(userFacingErrorText(error)); });
     if (manual.length > 0) {
       gatewayStatus()
         .then((status) => { if (!cancelled) setBaseUrl(status.baseUrl ?? `http://127.0.0.1:${status.port}/v1`); })

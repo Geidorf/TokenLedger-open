@@ -5,7 +5,8 @@ import { useLang, useT, type MessageKey } from '../../i18n';
 import { LanguageSelect } from '../../i18n/LanguageSelect';
 import type { AppSettings } from '../../types';
 import { focusWrapTarget } from '../../utils/frontendContracts';
-import { errorText, gatewayStatus, setModelAccess } from '../gateway/api';
+import { gatewayStatus, setModelAccess } from '../gateway/api';
+import { userFacingErrorText } from '../../utils/errorText';
 import {
   completedCount,
   deriveOnboardingSteps,
@@ -138,7 +139,7 @@ export function FirstRunGuide(props: FirstRunGuideProps) {
         setAccessBusy(true);
         setModelAccess(true)
           .then(props.onModelAccessChanged)
-          .catch((error) => onNotify(errorText(error)))
+          .catch((error) => onNotify(userFacingErrorText(error)))
           .finally(() => setAccessBusy(false));
         return;
       case 'open-providers':

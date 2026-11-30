@@ -1,4 +1,10 @@
-// 「导出但无人 import」门禁：模块的公开面必须等于它真正对外提供的东西。
+// 「模块公开面」门禁，两条规则：
+//   1. 导出的函数/常量必须有人 import（否则是多余的公开面）；
+//   2. `src/utils/**` 里的导出函数名不得在 `src/utils/` 之外再导出一份
+//      （否则同一个能力有两处实现，改一处不会影响另一处）。
+//
+// 原本只有第一条。第二条是收 `errorText` 时补的：网关页曾有一份自己的三分支判断，
+// 与 `src/utils/errorText.ts` 并存，两份都能跑、行为略有不同（不 trim、空串也算文本）。
 //
 // 起因（ADR-ARCH-135）：`src` 里有 108 个导出函数/常量只在自己文件里出现过。它们不是死代码
 // ——本文件内都有用——但每多一个无谓的 `export`，就是接口上多一个别人可以依赖的点。
@@ -68,6 +74,35 @@ export function findUnusedExports(sources) {
 }
 
 /**
+ * `src/utils/**` 里导出的函数名，在 `src/utils/` 之外是否还有同名导出。
+ *
+ * 判据只认「同名导出」，不认「功能相似」——后者靠人判断，机器只负责把「同一个名字
+ * 出现在两个地方」这种客观事实报出来。收 `errorText` 时就是靠这一条发现的。
+ *
+ * @param {Record<string, string>} sources 相对路径 → 文本
+ * @returns {{name: string, canonical: string, duplicates: string[]}[]}
+ */
+export function findDuplicatedUtilExports(sources) {
+  const byName = new Map();
+  for (const [file, source] of Object.entries(sources)) {
+    if (!file.startsWith('src/') || /\.test\./u.test(file)) continue;
+    for (const match of source.matchAll(/^export (?:async )?function (\w+)/gmu)) {
+      if (!byName.has(match[1])) byName.set(match[1], new Set());
+      byName.get(match[1]).add(file);
+    }
+  }
+  const duplicated = [];
+  for (const [name, files] of byName) {
+    const canonical = [...files].filter((file) => file.startsWith('src/utils/'));
+    const elsewhere = [...files].filter((file) => !file.startsWith('src/utils/'));
+    if (canonical.length > 0 && elsewhere.length > 0) {
+      duplicated.push({ name, canonical: canonical.join(', '), duplicates: elsewhere });
+    }
+  }
+  return duplicated.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
  * 读取目录下的全部源码文本。
  *
  * @param {string} root 仓库根
@@ -83,18 +118,31 @@ export function readSources(root) {
 
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const unused = findUnusedExports(readSources(root));
-  if (!unused.length) {
-    console.log('多余导出判据通过：每个导出的函数/常量都有外部调用方。');
+  const sources = readSources(root);
+  const unused = findUnusedExports(sources);
+  const duplicated = findDuplicatedUtilExports(sources);
+  if (!unused.length && !duplicated.length) {
+    console.log('模块公开面判据通过：每个导出的函数/常量都有外部调用方，utils 的导出名没有第二份实现。');
     return 0;
   }
   for (const { file, name } of unused) {
     console.error(`${file}: 导出的 ${name} 只在自己文件里出现过`);
   }
-  console.error(
-    `多余导出判据失败：${unused.length} 个。`
-    + '去掉 `export`（本文件内的使用不受影响）；确实要给外部用的，请先有调用方。',
-  );
+  for (const { name, canonical, duplicates } of duplicated) {
+    console.error(`${name}: ${canonical} 已有实现，但 ${duplicates.join(', ')} 又导出了一份`);
+  }
+  if (unused.length) {
+    console.error(
+      `多余导出判据失败：${unused.length} 个。`
+      + '去掉 `export`（本文件内的使用不受影响）；确实要给外部用的，请先有调用方。',
+    );
+  }
+  if (duplicated.length) {
+    console.error(
+      `重复导出判据失败：${duplicated.length} 个。`
+      + '删掉非 utils 那一份并迁移它的调用方；同一个能力只留一处实现。',
+    );
+  }
   return 1;
 }
 

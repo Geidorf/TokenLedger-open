@@ -7,7 +7,8 @@ import { contextComposition } from '../../utils/contextComposition';
 import { formatEstimatedUsd, formatLatencyDetailed, formatTokens } from '../../utils/format';
 import { t, useLang } from '../../i18n';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
-import { errorText, exportRequestLog, requestLog } from './api';
+import { exportRequestLog, requestLog } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { DecisionTrace } from './DecisionTrace';
 import { HealthBadge, useProviderHealth } from './ProviderHealth';
 import { ATTEMPT_OUTCOME_LABEL, DECISION_REASON_LABEL, effectiveTokens, requestLogSessionRef, shortTime, traceHeadline } from './helpers';
@@ -263,7 +264,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: (type: ToastType, text
       setPage(next);
       setError(null);
     } catch (reason) {
-      if (mine === generation.current) setError(errorText(reason));
+      if (mine === generation.current) setError(userFacingErrorText(reason));
     } finally {
       if (mine === generation.current) {
         inFlight.current = false;
@@ -295,7 +296,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: (type: ToastType, text
       const result = await exportRequestLog(query);
       onNotify?.('success', t('requestLog.exported', { message: result.message, path: result.path }));
     } catch (reason) {
-      onNotify?.('error', errorText(reason));
+      onNotify?.('error', userFacingErrorText(reason));
     } finally {
       setExporting(false);
     }

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { AppSettings } from '../../types';
 import { SettingsCard, SettingsGroup, SettingsToggleRow } from '../../components/settings/SettingsPrimitives';
-import { errorText, setModelAccess } from './api';
+import { setModelAccess } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { SUPPORTED_AGENTS, type AgentAdapter } from './agents';
 import { t, useLang } from '../../i18n';
 import { GatewayRuntimeCard } from './GatewayRuntimeCard';
@@ -30,7 +31,7 @@ export interface AgentCloseState {
 async function inspectCloseAgents(agents: AgentAdapter[]): Promise<AgentCloseState[]> {
   return Promise.all(agents.map(async (agent) => {
     try { return { agent, state: (await agent.inspect()).pointsToGateway ? 'onGateway' : 'offGateway' } as AgentCloseState; }
-    catch (error) { return { agent, state: 'unreadable', error: errorText(error) } as AgentCloseState; }
+    catch (error) { return { agent, state: 'unreadable', error: userFacingErrorText(error) } as AgentCloseState; }
   }));
 }
 
@@ -49,7 +50,7 @@ export function ModelAccessCard({ enabled, onChanged, onNotify, onNotifyResult, 
     try {
       await task();
     } catch (error) {
-      onNotify(errorText(error));
+      onNotify(userFacingErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -91,7 +92,7 @@ export function ModelAccessCard({ enabled, onChanged, onNotify, onNotifyResult, 
         results.push({ ...checked, result: 'restored' });
       } catch (error) {
         const [checked] = await inspectCloseAgents([item.agent]);
-        results.push({ ...checked, result: 'failed', error: errorText(error) });
+        results.push({ ...checked, result: 'failed', error: userFacingErrorText(error) });
       }
       setPending([...results, ...items.slice(results.length)]);
     }

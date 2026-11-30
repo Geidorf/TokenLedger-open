@@ -1,6 +1,7 @@
 import { Pause, RotateCcw, Router } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorText, gatewayStatus, restoreConnectedAgents, setGatewayPaused, setGatewayPort } from './api';
+import { gatewayStatus, restoreConnectedAgents, setGatewayPaused, setGatewayPort } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import type { GatewayStatus } from './types';
 import { SettingsCard, SettingsGroup, SettingsRow, SettingsToggleRow } from '../../components/settings/SettingsPrimitives';
 import { t, useLang } from '../../i18n';
@@ -52,7 +53,7 @@ export function GatewayRuntimeCard({ enabled, onNotify }: GatewayRuntimeCardProp
       setStatus(next);
       setPortDraft((current) => (current === '' ? String(next.port) : current));
     } catch (error) {
-      if (alive.current) onNotify('error', errorText(error));
+      if (alive.current) onNotify('error', userFacingErrorText(error));
     }
   }, [onNotify]);
 
@@ -69,7 +70,7 @@ export function GatewayRuntimeCard({ enabled, onNotify }: GatewayRuntimeCardProp
     try {
       await task();
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
     } finally {
       setBusy(false);
       await refresh();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { findUnusedExports } from './check-unused-exports.mjs';
+import { findDuplicatedUtilExports, findUnusedExports } from './check-unused-exports.mjs';
 
 // 判据是零容忍：收干净之后，模块的公开面就等于它真正对外提供的东西。
 // 这里有测试是因为「判据自己也可能坏」——例如把「自己文件里的引用」算成外部引用，
@@ -43,4 +43,30 @@ test('测试文件自身不被检查', () => {
     'src/a.test.ts': 'export function onlyHere() {}\n',
   });
   assert.deepEqual(unused, []);
+});
+
+test('utils 里的导出函数名在别处再导出一份会被报出来', () => {
+  const duplicated = findDuplicatedUtilExports({
+    'src/utils/errorText.ts': 'export function errorText(cause, fallback) {}',
+    'src/features/gateway/api.ts': 'export function errorText(error) {}',
+  });
+  assert.deepEqual(duplicated, [{
+    name: 'errorText',
+    canonical: 'src/utils/errorText.ts',
+    duplicates: ['src/features/gateway/api.ts'],
+  }]);
+});
+
+test('只有 utils 里有、或只有别处有，都不算重复', () => {
+  assert.deepEqual(findDuplicatedUtilExports({
+    'src/utils/a.ts': 'export function shared() {}',
+    'src/features/b.ts': 'export function other() {}',
+  }), []);
+});
+
+test('两处都在 utils 里不算「第二份实现」（同一层内允许拆分）', () => {
+  assert.deepEqual(findDuplicatedUtilExports({
+    'src/utils/a.ts': 'export function shared() {}',
+    'src/utils/b.ts': 'export function shared() {}',
+  }), []);
 });

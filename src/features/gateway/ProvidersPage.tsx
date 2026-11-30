@@ -5,7 +5,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon } from '../../components/kit';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import type { ToastType } from '../../types';
-import { deleteProvider, errorText, listProviders, setProviderKey, upsertProvider } from './api';
+import { deleteProvider, listProviders, setProviderKey, upsertProvider } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { parseModels, slugId } from './helpers';
 import { hostOf, PROVIDER_PRESET_GROUPS, type ProviderPreset } from './presets';
 import { healthByProvider, HealthBadge, HealthDetail, HealthSpark, ProbeBar, useHealthReport } from './ProviderHealth';
@@ -202,7 +203,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
       setProviders(await listProviders());
       setLoadError('');
     } catch (error) {
-      setLoadError(errorText(error));
+      setLoadError(userFacingErrorText(error));
     }
   }, []);
   useEffect(() => { void load(); }, [load, saving]);
@@ -217,7 +218,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
       onChanged?.();
       return true;
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
       return false;
     } finally {
       setBusy(false);
@@ -244,7 +245,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
             await setProviderKey(record.id, form.key.trim());
           } catch (error) {
             setProviders(next);
-            throw new Error(t('providers.toast.keyFailed', { error: errorText(error) }));
+            throw new Error(t('providers.toast.keyFailed', { error: userFacingErrorText(error) }));
           }
           return listProviders();
         }

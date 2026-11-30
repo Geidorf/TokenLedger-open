@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
-import { errorText, probeProviders, providerHealth, setHealthProbe } from './api';
+import { probeProviders, providerHealth, setHealthProbe } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { traceReasonLabel } from './helpers';
 import type { HealthBucket, HealthReport, HealthStats, HealthStatus, ProbeResult, ProbeSettings, ProviderHealth } from './types';
 import './providerHealth.css';
@@ -55,7 +56,7 @@ export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSett
       setLocal(await setHealthProbe(next));
       onReport(await providerHealth());
     } catch (error) {
-      onNotify('error', t('health.probe.saveFailed', { error: errorText(error) }));
+      onNotify('error', t('health.probe.saveFailed', { error: userFacingErrorText(error) }));
     } finally {
       setBusy(false);
     }
@@ -66,7 +67,7 @@ export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSett
       onReport(await probeProviders());
       onNotify('success', t('health.probe.done'));
     } catch (error) {
-      onNotify('error', t('health.probe.failed', { error: errorText(error) }));
+      onNotify('error', t('health.probe.failed', { error: userFacingErrorText(error) }));
     } finally {
       setBusy(false);
     }

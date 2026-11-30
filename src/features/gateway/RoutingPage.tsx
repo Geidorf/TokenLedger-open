@@ -4,7 +4,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
 import type { ToastType } from '../../types';
 import type { RequestConfirmation } from '../../utils/confirmation';
-import { deleteRoutingGroup, errorText, listProviders, listRoutingGroups, recentRouteDecisions, routingCooldowns, upsertRoutingGroup } from './api';
+import { deleteRoutingGroup, listProviders, listRoutingGroups, recentRouteDecisions, routingCooldowns, upsertRoutingGroup } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import {
   ATTEMPT_OUTCOME_LABEL,
   DECISION_REASON_LABEL,
@@ -322,7 +323,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
       setCooling(nextCooling);
       setLoadError('');
     } catch (error) {
-      setLoadError(errorText(error));
+      setLoadError(userFacingErrorText(error));
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -348,7 +349,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
       onNotify('success', success);
       return true;
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
       return false;
     } finally {
       setBusy(false);
@@ -363,7 +364,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
       setGroups(await deleteRoutingGroup(group.id));
       onNotify('success', t('routing.toast.deleted', { name: group.name }));
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
     } finally {
       setBusy(false);
     }

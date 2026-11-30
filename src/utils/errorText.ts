@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+
 // 把 catch 到的 `unknown` 变成一句能给用户看的话。
 //
 // 这段三分支判断（字符串原样 / Error 取 message / 其余用兜底）在 8 处出现，
@@ -17,4 +19,14 @@ export function errorText(cause: unknown, fallback: string): string {
 export function errorMessage(cause: unknown): string {
   if (cause instanceof Error) return cause.message;
   return String(cause ?? '');
+}
+
+/**
+ * 面向用户的默认兜底句：各处不必自己挑措辞。
+ *
+ * 网关页曾有一份自己的三分支判断（不 trim、空串也算文本、兜底句写死在这里），
+ * 与上面两个函数并存。现在它只调这一个。
+ */
+export function userFacingErrorText(cause: unknown): string {
+  return errorText(cause, t('ui.actionFailedRetry'));
 }

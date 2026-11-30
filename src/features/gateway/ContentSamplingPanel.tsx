@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { t, useLang } from '../../i18n';
 import type { ToastType } from '../../types';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
-import { errorText } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { contentSamplingApi } from './contentSamplingApi';
 import type { ContentSamplingInput, ContentSamplingMode, ContentSamplingStatus } from './types';
 import { useModalFocus } from './useModalFocus';
@@ -36,7 +36,7 @@ export function useContentSamplingStatus(enabled = true): SamplingController {
       setStatus(next);
       setError(next.error);
     } catch (reason) {
-      if (mine === generation.current) setError(errorText(reason));
+      if (mine === generation.current) setError(userFacingErrorText(reason));
     } finally {
       if (mine === generation.current) inFlight.current = false;
     }
@@ -135,7 +135,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
       setDialog(null);
       onNotify?.('success', success);
     } catch (reason) {
-      setFormError(errorText(reason));
+      setFormError(userFacingErrorText(reason));
     } finally {
       setBusy(false);
     }
