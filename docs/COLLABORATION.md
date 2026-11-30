@@ -55,10 +55,16 @@
 检查方式（PowerShell）：
 
 ```powershell
+# 两种格式都认：JSON `{"pid":78436,…}` 与旧的一行 `MR !695 PID=9708 …`。
+# 提取不到 PID 时按「占用」处理——宁可多等一轮，也不要在门禁采样里启动重活。
 $lock = "$env:TEMP\canvas-verify.lock"
 if (Test-Path $lock) {
-  $pid = (Select-String -Path $lock -Pattern 'PID=(\d+)').Matches.Groups[1].Value
-  if (Get-Process -Id $pid -ErrorAction SilentlyContinue) { "占用中：$pid，稍后再跑" }
+  $raw = Get-Content $lock -Raw
+  $m = [regex]::Match($raw, '(?i)"?pid"?\s*[=:]\s*"?([0-9]+)')
+  if (-not $m.Success) { "占用中（锁格式未知，按占用处理）" }
+  elseif (Get-Process -Id ([int]$m.Groups[1].Value) -ErrorAction SilentlyContinue) {
+    "占用中：$($m.Groups[1].Value)，稍后再跑"
+  } else { "陈旧锁：$($m.Groups[1].Value) 已退出，可以跑" }
 }
 ```
 
