@@ -17,6 +17,7 @@ import { nextQuotaResetTimerDelay, quotaResetSchedules } from '../utils/quotaRes
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
 import { useNativeEvents } from './useNativeEvents';
+import { useOptimisticSave } from './useOptimisticSave';
 
 const QUOTA_AUTO_REFRESH_INTERVAL_MS = 5 * 60_000;
 const MAX_RECORDED_QUOTA_RESETS = 256;
@@ -512,7 +513,6 @@ export function useQuotaAlertSettings() {
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const saveId = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -549,23 +549,16 @@ export function useQuotaAlertSettings() {
     };
   }, []);
 
-  const save = useCallback(async (next: QuotaAlertSettings) => {
-    const requestId = beginRequest(saveId);
-    const previous = settings;
-    setSettings(next);
-    setSaving(true);
-    setError('');
-    try {
-      const response = await invoke<unknown>('set_quota_alert_settings', { settings: next });
-      if (isCurrentRequest(saveId, requestId)) setSettings(parseQuotaAlertSettings(response));
-    } catch {
-      if (!isCurrentRequest(saveId, requestId)) return;
-      setSettings(previous);
-      setError(t('quotaSync.alertSaveFailed'));
-    } finally {
-      if (isCurrentRequest(saveId, requestId)) setSaving(false);
-    }
-  }, [settings]);
+  const save = useOptimisticSave<QuotaAlertSettings>({
+    settings,
+    setSettings,
+    setSaving,
+    setError,
+    run: (next) => invoke<unknown>('set_quota_alert_settings', { settings: next }),
+    parse: parseQuotaAlertSettings,
+    failureMessage: t('quotaSync.alertSaveFailed'),
+    context: 'quota-alert-settings',
+  });
 
   return { settings, loaded, saving, error, save };
 }

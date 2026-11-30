@@ -11,6 +11,7 @@ import {
   type AnomalySettings,
 } from '../utils/usageAnomaly';
 import { useVisibleReconcile } from './useVisiblePoll';
+import { useOptimisticSave } from './useOptimisticSave';
 
 /** 网关用量不发 `stats-updated`，窗口可见时每 5 分钟也重读一次，与后台提醒同一节奏。 */
 const ANOMALY_REFRESH_MS = 5 * 60_000;
@@ -67,7 +68,6 @@ export function useUsageAnomalySettings(enabled: boolean) {
   const [settings, setSettings] = useState<AnomalySettings>({ notify: false });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const saveId = useRef(0);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -82,24 +82,16 @@ export function useUsageAnomalySettings(enabled: boolean) {
     };
   }, [enabled]);
 
-  const save = useCallback(async (next: AnomalySettings) => {
-    const requestId = beginRequest(saveId);
-    const previous = settings;
-    setSettings(next);
-    setSaving(true);
-    setError('');
-    try {
-      const response = await invoke<unknown>('set_usage_anomaly_settings', { settings: next });
-      if (isCurrentRequest(saveId, requestId)) setSettings(parseAnomalySettings(response));
-    } catch (cause) {
-      reportError(cause, 'usage-anomaly-settings');
-      if (!isCurrentRequest(saveId, requestId)) return;
-      setSettings(previous);
-      setError(t('usageAnomaly.error.notifySave'));
-    } finally {
-      if (isCurrentRequest(saveId, requestId)) setSaving(false);
-    }
-  }, [settings]);
+  const save = useOptimisticSave<AnomalySettings>({
+    settings,
+    setSettings,
+    setSaving,
+    setError,
+    run: (next) => invoke<unknown>('set_usage_anomaly_settings', { settings: next }),
+    parse: parseAnomalySettings,
+    failureMessage: t('usageAnomaly.error.notifySave'),
+    context: 'usage-anomaly-settings',
+  });
 
   return { settings, saving, error, save };
 }

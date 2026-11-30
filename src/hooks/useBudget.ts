@@ -12,6 +12,7 @@ import {
 import { t } from '../i18n';
 import { reportError } from '../utils/reportError';
 import { useVisibleReconcile } from './useVisiblePoll';
+import { useOptimisticSave } from './useOptimisticSave';
 
 /**
  * 预算与超支提醒的 React 侧：读设置、存设置、按周期重读当前用量。
@@ -26,7 +27,6 @@ export function useBudgetSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const saveId = useRef(0);
   const loadId = useRef(0);
   const mounted = useRef(true);
 
@@ -59,26 +59,16 @@ export function useBudgetSettings() {
     };
   }, [reload]);
 
-  const save = useCallback(async (next: BudgetSettings): Promise<boolean> => {
-    const requestId = beginRequest(saveId);
-    const previous = settings;
-    setSettings(next);
-    setSaving(true);
-    setError('');
-    try {
-      const response = await invoke<unknown>('set_budget_settings', { settings: next });
-      if (isCurrentRequest(saveId, requestId)) setSettings(parseBudgetSettings(response));
-      return true;
-    } catch (cause) {
-      reportError(cause, 'budget-settings');
-      if (!isCurrentRequest(saveId, requestId)) return false;
-      setSettings(previous);
-      setError(t('budget.error.save'));
-      return false;
-    } finally {
-      if (isCurrentRequest(saveId, requestId)) setSaving(false);
-    }
-  }, [settings]);
+  const save = useOptimisticSave<BudgetSettings>({
+    settings,
+    setSettings,
+    setSaving,
+    setError,
+    run: (next) => invoke<unknown>('set_budget_settings', { settings: next }),
+    parse: parseBudgetSettings,
+    failureMessage: t('budget.error.save'),
+    context: 'budget-settings',
+  });
 
   return { settings, loaded, loading, saving, error, save, reload };
 }
