@@ -196,3 +196,185 @@
 | 文档里的路径会在搬文件后静默失效，全量判据误报 405 条 | 收窄到「根相对写法 + 当前事实类文档」，`0 / 279` 后立为零容忍；上线即抓到 `DESIGN.md` 两处真漂移 | ADR-ARCH-198 |
 | 三个统计查询类型把 `#[serde(default)]` 的默认值在 13 个文件里手抄 303 行 | 各加 `Default`，调用点改 `..Default::default()`，303 行 → 0；新增过滤字段从改 30 处变成改 1 处 | ADR-ARCH-201 |
 | 模态框焦点生命周期（初始聚焦/Escape/Tab/卸载恢复）在四处逐行重复 | 收成 `useModalDialogFocus`；`trapTabKey` 等纯 DOM 工具搬到 `src/utils/focusTrap.ts`（`hooks` 不得依赖 `components`）；另三个弹窗因行为不同有意不并 | ADR-ARCH-203 |
+
+## 已核查 / 已完成的结论（自 `backlog.md` 迁出）
+
+这些条目曾经以「待办」的形式留在 backlog 里，但它们要么已经做完、要么是「查过之后决定不做」。
+结论留在本文件，**backlog 只放还没做的事**。
+
+### (A) ✅ 不合并：7 份 `CREATE TABLE token_logs` 是**不同年代的 schema**
+
+逐份看下来，这不是「同一份东西抄了七遍」：
+
+| 位置 | 列数 | 是什么 |
+|---|---|---|
+| `db.rs` 的 `CREATE TABLE` | 15 | **建库时的形状**；`cache_write_known` / `usage_provenance` 是后续迁移加上去的 |
+| `db/tests/schema_upgrade.rs`、`antigravity_provenance_v16.rs` | 旧 | **历史 schema**，它们存在的意义就是升级路径 |
+| `scan_scale_gate_tests.rs` | 17 | **迁移之后的最终形状**（含那两列） |
+| `scanner/tests/cumulative.rs` | 13 | 只建这个用例真正用到的列 |
+| `usage_dimension_days.rs`、`wallpaper/tests/fetch_stats.rs`、`session_analysis/tests.rs` | 子集 | 同上，故意最小化 |
+
+把七份收成一份**会做错**：`db.rs` 那份必须停在「建库时」，而 `scan_scale_gate_tests.rs` 那份必须
+是「迁移后」。合成一份等于把两件事绑死，之后加迁移就得同时改测试的意图。
+
+**保留的真实风险**（不需要合并来解）：某个「想镜像最新形状」的夹具可能落后于最新迁移。这类只有
+`scan_scale_gate_tests.rs` 一处，加列时跟着改就行；真要机器守，得让迁移脚本导出「最终列集合」再与
+夹具比对，那是另一件事，价值不如它引入的复杂度。
+
+### (F) 已核查：文档里的路径引用不做判据
+
+回扫 `docs/**/*.md` 反引号里的路径（带目录分隔符的 838 处），按「文档所在目录 → 仓库根 →
+`src-tauri/src` → `src`」逐级解析，135 处解析不到。逐类看下来**不该判据化**：
+
+| 类型 | 例子 | 为什么不算坏引用 |
+|---|---|---|
+| **历史描述** | ADR 里写 `scanner/other_tools.rs 1,838 行`、`commands/stats.rs` | 它们描述的是**拆分前**的形态，改成新名字反而失真 |
+| **正文举例** | `app_data/gateway/cloud-sync-v1.json`、`.zed/settings.json` | 说的是「用户机器上的某个文件」，不是仓库里的 |
+| **跨项目相对路径** | Android 文档里的 `gradle/libs.versions.toml` | 前缀是 `apps/android/`，规则要按文档所属子树配 |
+
+结论：**不做判据**。（后来的收窄版见下面 (J) 条：只扫「当前事实类文档 + 根相对写法」就可行，
+已立为第 18 条判据。）真要收，只能收「指向已删除文件、且语义上仍是当前事实」的那一小撮，那需要人逐条
+判断，机器给不出低误报的规则（ADR-104：误报率决定判据能不能活）。
+
+### (G) 已核查：契约文档与代码的字段对齐，**不做**自动判据
+
+`docs/contracts/quota-provider-v1.md` 里内联了 8 个 TypeScript 联合类型（`QuotaScope` /
+`QuotaSource` / `QuotaMode` / `QuotaCapability` / `QuotaStatus` / `QuotaUnit` / `QuotaActionKind` /
+`QuotaWindowStatus`）。想当然的做法是「拿文档里的类型和代码里的类型逐项比对」，实测行不通：
+
+| 事实 | 后果 |
+|---|---|
+| `src/**` 里**没有**这些具名联合类型，取值以字符串字面量出现在契约校验里 | 没有可比对的锚点 |
+| 真正的类型在 Rust（`QuotaScope::ConsumerSubscription` 等），命名风格与 JSON 取值不同 | 需要一张「枚举 → 序列化字符串」的映射才能比 |
+| Android 侧又有一份（`QuotaContracts.kt`） | 第三个来源 |
+
+也就是说「文档 ↔ 代码」中间隔着一次命名转换，**机器比对要先造出那张映射表**，而映射表本身又是一份
+需要维护的事实源——复杂度不降反升。
+
+**现在靠什么守**：`src-tauri/tests/quota_parser.rs`（243 条）与 `tests/frontend-contracts.test.mjs`
+（336 条）双向钉住真实 JSON 形状；`docs/contracts/**` 的改动走 B 级评审（需要另一个工位看）。
+
+**结论**：不加判据。真要自动化，正确顺序是**先让 TS 声明这些联合类型**（把字符串字面量收成类型），
+那时文档与代码才第一次有了可直接比对的锚点——那是契约重构，不是加一条门禁。
+
+**前置条件已具备**（熵治理 192）：`src/types.ts` 现在导出了 `QuotaScope` / `QuotaSource` /
+`QuotaWindowStatus` / `QuotaProviderStatus` / `QuotaUnit` / `QuotaMode` / `QuotaCapability` /
+`QuotaActionKind` 八个具名类型，接口改用它们。下一步才谈得上「文档 ↔ 代码」比对；比对时还要处理
+「文档写 TS、代码在 Rust、Android 有第三份」这件事，仍不建议在没有真实漂移案例时先上判据。
+
+### (H) 全量 `npm run check` 的整段执行记录
+
+2026-12-01 在 `cindy-a1/arch-entropy` 整段跑了一次（46 步，约 28 分钟）：
+
+| 结论 | 细节 |
+|---|---|
+| 通过 | vitest 2,344 / 193 文件、`test:frontend` 336、`cargo test` 1,731 + 5 + 243、两个时区各跑一遍、clippy `--all-targets -D warnings`、fmt、`vite build`（2,619 模块）、15 个 Node 判据测试套 |
+| 显式跳过 | Supabase SQL 回归（未检测到本地容器）——契约类改动合入前仍需手工执行 |
+| 唯一红项 | 末步「运行期间未改动已跟踪文件」：**当时我正在改 `docs/COLLABORATION.md`**，属自己撞自己，不是仓库问题 |
+| 没跑 | Android 门禁与真机项（无 SDK/模拟器） |
+
+**这一跑立刻抓到一件单跑抓不到的事**：`check-tauri-commands.test.mjs` 的夹具用了某个真实命令名，
+命中公开仓库红线（`0 → 2`），而 `check:tauri-commands` 与 `check:sensitive` **各自都是绿的**。
+这就是「每一步都单独跑绿 ≠ 整段跑绿」的具体形态，已修（改用 `example_tool::example_run`）。
+
+### (J) 已核查：「文档里所有路径都存在」不能全量做，只做「当前事实类」
+
+想给文档加一条「引用的路径必须存在」的判据，实测**全量做不可行**：
+
+| 口径 | 失效数 | 原因 |
+|---|---|---|
+| 所有 backticked 路径 + 8 个候选根目录 | **405 / 2,144** | 裸文件名（`runner.rs`）、运行时数据文件（`prices.overrides-state.json`）、省略号写法（`…/Foo.kt`）都解析不到 |
+| 只认根相对写法，全量文档 | 13 / 279 | 其中多数是 `decisions.md` / `history.md` 里「当时在 A 处」的历史记录——**改成新路径等于篡改记录** |
+| 只认根相对写法 + 只扫**当前事实类**文档 | **0 / 279** | 可行，已立为第 18 条判据 |
+
+**当前事实类** = `README.md`、`docs/DESIGN.md`、`docs/REQUIREMENTS.md`、`docs/architecture/*.md`（除
+`decisions.md` 与 `history.md`）。带 `拟建` / `待建` 的行跳过。
+
+**它上线时就抓到两处真漂移**：`docs/DESIGN.md` 的壁纸模块还指向旧的单文件形态（早已拆成
+`wallpaper/mod.rs` 目录），提醒规则还指向已并入 `insightRules.ts` 的旧文件名。
+
+**顺带一条写法约定**：记录「某处路径已失效」时不要把它写成反引号路径形态，否则它本身就是一条
+失效引用——判据会连着文档一起报（这条笔记第一版就被自己抓了一次）。
+
+### (1c) ~~设置搜索索引与界面标签是两份事实源~~（已完成 2026-11-30）
+
+**原问题**：`settingsNavigation.ts` 里每个目的地的 `label`/`description`/`items[]` 都是手抄的
+设置页标签，与界面渲染用的 `t()` 键之间没有任何机器校验。界面改名后搜索就搜不到，且不会有
+测试变红（实测 6 条已过期）。
+
+**做法（分两步，Deletion Test 指向「删掉这份副本」）**：
+
+1. 目的地名称与说明改为 `labelKey`/`descriptionKey`，侧栏渲染与搜索都走 `t()`
+   ——分组名从此可翻译。
+2. 设置项清单改为 `itemKeys: MessageKey[]`（49 条，界面已有键的直接存键）+
+   `extraTerms?: string[]`（10 条没有独立键的说法）。搜索匹配当前语言的 `t(key)`。
+
+**结果**：`settingsNavigation.ts` 从 148 条中文字面量降到 81 条，剩下的全部是
+`keywords`/`extraTerms` 这类**检索用数据**（同义词「托盘」「飞书」、说法「扫描间隔」），
+它们不是显示文案，也不需要翻译。
+
+**留下的已知限制**：英文界面下搜索靠英文标签本身命中；中文同义词不会匹配英文输入。
+要彻底解决得给同义词也建双语表，收益远小于成本，不做。
+
+**护栏保留**：`extraTerms` 仍受「必须在别处原样出现」的判据保护；
+`itemKeys` 已经不会再过期。
+
+### (2) `src/index.css` 的剩余部分基本是「真正的全局样式」（已收敛）
+
+**已完成**：10,949 → 10,064 行，迁出两块（模型费用面板、分享弹窗，含各自断点内的规则），
+并消灭了一个只放覆盖规则的补丁文件（ADR-ARCH-013/015/016/017）。
+
+**为什么停在 10,064 而不是继续切**（2026-10 盘点）：
+
+- 文件被 `@layer base` / `@layer components` 切成几段。**层内规则迁移会改变层内顺序**
+  （组件侧文件加载更晚 ⇒ 规则落到层尾），只有「无层级区域」和「层尾整段」能机械搬。
+- 无层级区域里，单使用者的族（`.comparison-*`/`.tool-*`/`.models-*`）规则少而守卫密；
+  多使用者的族（`.detail-*` 8 个组件、`.modal-*` 10 个、`.quota-*` 7 个、`.entity-*` 3 个）
+  是**共享外观**，留在全局样式表才是正确归属，按类拆开反而让同一份外观散到多处。
+
+**若要继续，先做这两件事之一**：定义并声明层顺序（让层内追加可控），或等到某个特性块
+明确只剩一个使用者。否则继续按行数搬只会得到「文件更小、理解更差」。
+
+**恢复本项时照抄已有流程**（细节见决策记录）：
+
+1. ADR-ARCH-015：六步迁移法（选块 → 主体搬家 → **断点内同类规则一起搬** → 更新守卫 →
+   加所有权守卫 → 验证）。
+2. ADR-ARCH-017：迁移前查「特异性 × 加载顺序」，比对范围是整个应用样式表；迁移后用
+   Playwright 量计算样式，别用推理代替测量。
+3. ADR-ARCH-013：顺序事实在 `src/styles/app.css`，新文件要出现在那份声明里。
+
+### (E) 已修：`LedgerUiLogic.kt` 是 92 个顶层函数的杂货筐
+
+1,636 行、92 个顶层 `fun` 按「UI 相关」塞在一起。第 75 批按语义切成四块（同包顶层函数
+不需要 import，调用方零改动）：`LedgerFormatting.kt`（403 行：Token/金额/百分比/无障碍文案）、
+`LedgerQuotaLogic.kt`（352 行：额度严重度、供应商与窗口排序）、`LedgerChartCurves.kt`（209 行：
+单调插值与 Catmull-Rom）、`LedgerUiLogic.kt`（711 行：布局适配、额度卡呈现、趋势与 scrub）。
+见 ADR-ARCH-075。
+
+**顺带纠正一条过时结论**：本任务池曾写「本机没有 Android 工具链」。实测（2026-11-28）：
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run android:check:offline`（离线 Kotlin 编译 + JVM 单测） | **通过**（main 166 + test 93 源文件、86 个测试类） |
+| `node scripts/run-android-gradle.mjs :app:compileDebugKotlin` | **通过**（需 `ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk`） |
+| `... testDebugUnitTest` / `lintDebug` / `assembleDebug` | **通过** |
+| `... :app:validateDebugScreenshotTest` | **失败 29 条**，且在未改动的 HEAD 上同样失败 → 环境差异（字体/渲染），不是回归 |
+
+所以 Android 侧的**逻辑重构现在可验证**（编译 + 单测 + lint），只有像素级截图回归仍需
+CI 或具备匹配渲染环境的机器。
+
+### (0) `quota_sync` 剩余 2,246 行：文件切分到此为止
+
+今天把 `quota_sync/mod.rs` 从 2,825 切到 2,246（`projection.rs` 409、`persistence.rs` 225，
+ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实测两次：
+
+- 想搬 `impl QuotaRpcContext`（网络 + 会话栅栏，约 460 行）：它直接读写 `QuotaSyncCoordinator`、
+  `OperationClaim`、绑定加载，搬出去后要么把协调器状态全部 `pub(super)` 暴露，要么反向依赖。
+- 想搬「响应解析器」（约 315 行，看起来是纯函数）：`parse_delete_response` 尾部又挂着一个
+  耦合协调器的 `impl` 块，搬到一半照样连回去。
+
+结论：剩下的 2,246 行**是一个状态机**（协调器状态 + 启用/停止/回滚 + 校验）。要切得先做真重构：
+把「协调器持有的状态」与「一次 RPC 需要的上下文」分成两个类型，让后者不依赖前者。
+那是产品级改动（会动并发语义），不在熵治理范围，留给专门窗口。
+
+**这条记录本身就是交付物**：它阻止下一个人再花半天去搬同一个块。
