@@ -23,7 +23,7 @@ import { DashboardLayoutGrid } from './dashboard/DashboardLayoutGrid';
 import { DashboardLayoutSwitcher, DashboardLayoutToolbar } from './dashboard/DashboardLayoutBar';
 import type { DayDrillUnavailable } from '../hooks/useDayDrill';
 import { projectActiveTools, projectAllModels, projectTopModels } from '../utils/statsProjections';
-import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaSyncStatus, RangeKey, StatsData, StatsErrorAction, ToolStat } from '../types';
+import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaScope, QuotaSyncStatus, RangeKey, StatsData, StatsErrorAction, ToolStat } from '../types';
 import { summaryEffectiveTokens, toolColorMap } from '../types';
 import { formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { deriveInsightTimeContext } from '../utils/insightRules';
@@ -279,6 +279,14 @@ interface DashboardFrame {
 }
 
 /** 顶栏范围控件上的写法（AppHeader 的 RANGE_OPTIONS 与自定义按钮文字）；frontend-contracts 逐项比对。 */
+// 额度来源三档的显示名。写成 `Record<QuotaScope, MessageKey>` 而不是内联三元链：
+// 内联链的最后一档是「其他」，将来新增第四个 scope 会**静默显示成「手动预算」**。
+const QUOTA_SCOPE_LABELS: Record<QuotaScope, string> = localized({
+  'consumer-subscription': 'dashboard.scope.subscription',
+  'api-organization': 'dashboard.scope.apiOrganization',
+  'manual-budget': 'quota.manualBudget',
+});
+
 // 模块级表必须用 `localized`（每次读取才查词表）。直接写 `t(...)` 会在模块加载时
 // 把语言冻住：用户切到英文后这些标签仍是中文，直到整页重载。
 const RANGE_CONTROL_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = localized({
@@ -554,7 +562,7 @@ export function DashboardTab({
       const provider = byKey.get(id)!;
       return {
         id,
-        label: `${providerDisplayName(provider)} · ${provider.scope === 'consumer-subscription' ? t('dashboard.scope.subscription') : provider.scope === 'api-organization' ? t('dashboard.scope.apiOrganization') : t('quota.manualBudget')}`,
+        label: `${providerDisplayName(provider)} · ${QUOTA_SCOPE_LABELS[provider.scope]}`,
         visible: effectiveVisible.has(id),
       };
     });
