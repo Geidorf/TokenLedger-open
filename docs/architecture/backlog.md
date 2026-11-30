@@ -68,6 +68,26 @@
 [`COLLABORATION.md`](../COLLABORATION.md) §2.1 的约定避开。第 1 步虽不改运行时行为，但也要
 `cargo check` 才能提交。
 
+### (E) `#[allow(dead_code)]` 的审计：六项里两项是「待清理」的累积
+
+扫 `#[allow(dead_code)]` 修饰的项，再在全仓（含 `src-tauri/tests`、`src/**`）按名字数引用，得 21 项、
+其中 6 项全仓只出现一次：
+
+| 项 | 位置 | 判断 |
+|---|---|---|
+| `age_secs` | `cache.rs` | **有意保留**：注释写明是诊断助手，等设置面板接 |
+| `draw_lockscreen_main_trend` / `_kpi_panel` / `_tool_distribution_panel` | `wallpaper/lockscreen.rs` | **有意保留**：注释写明是未来「可选锁屏模式」的版式备选 |
+| `append_stats_filters` | `stats_rows.rs` | **待清理**：已被 `append_stats_filters_with_entity`（13 处调用）取代，这是新旧并存 |
+| `get_cloud_stats_impl` | `commands/mod.rs` | **待清理**：注释自述「v1 命令移除后暂无调用方，保留待后续统一清理」 |
+
+前四项是好的形态——**带着理由的 `allow(dead_code)`**。后两项是目标里明确要消灭的「新旧体系并存」，
+删掉即可（无调用方、无测试、无契约）。
+
+**验证方式**：删掉函数与那行 `allow`，跑 `cargo clippy --all-targets -D warnings`——若真没人用，
+它不会报「never used」；若报，说明还有调用方，恢复即可。
+
+**本批没做**的原因同上：130 号机画布门禁锁占用中，`cargo` 属重型编译。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
