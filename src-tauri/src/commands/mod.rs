@@ -7285,7 +7285,11 @@ pub fn get_stats_impl(app: &AppContext, range: String) -> Result<Value, String> 
     )
 }
 
-fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::WallStats, String> {
+/// 云端总览响应里「必须是这个形状」的那部分，集中在一处校验。
+///
+/// 这段校验此前直接摊在 `wallstats_from_dashboard_json` 开头（四十行），于是「云端总览响应
+/// 长什么样」这条契约只存在于某个壁纸函数的脑内上下文里。
+fn validate_cloud_dashboard(value: &Value) -> Result<(), String> {
     let root = value
         .as_object()
         .ok_or_else(|| "cloud dashboard response is not an object".to_string())?;
@@ -7326,6 +7330,41 @@ fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::WallStats, 
             ));
         }
     }
+    Ok(())
+}
+
+/// 从 `{ id: { name, total } }` 形状的集合里取「名字 → 总量」，按总量降序、同量按名字升序。
+///
+/// 模型排行与工具分布此前各写了一份一模一样的十二行（只差字段名与上限）。排序规则因此有两个
+/// 副本——改一处忘另一处时，两个榜单的顺序会悄悄不一致。
+fn ranked_totals(collection: Option<&Value>, limit: Option<usize>) -> Vec<(String, i64)> {
+    let mut ranked: Vec<(String, i64)> = collection
+        .and_then(Value::as_object)
+        .map(|entries| {
+            entries
+                .values()
+                .map(|entry| {
+                    (
+                        entry
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unknown")
+                            .to_string(),
+                        entry.get("total").and_then(Value::as_i64).unwrap_or(0),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    if let Some(limit) = limit {
+        ranked.truncate(limit);
+    }
+    ranked
+}
+
+fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::WallStats, String> {
+    validate_cloud_dashboard(value)?;
 
     let today_total = value
         .pointer("/summary/totalTokens")
@@ -7340,45 +7379,9 @@ fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::WallStats, 
             "cloud dashboard response has a non-integer summary.totalRequests".to_string()
         })?;
 
-    let mut model_ranking: Vec<(String, i64)> = value
-        .get("models")
-        .and_then(|v| v.as_object())
-        .map(|m| {
-            m.values()
-                .map(|model| {
-                    (
-                        model
-                            .get("name")
-                            .and_then(|n| n.as_str())
-                            .unwrap_or("unknown")
-                            .to_string(),
-                        model.get("total").and_then(|t| t.as_i64()).unwrap_or(0),
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    model_ranking.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    model_ranking.truncate(5);
+    let model_ranking = ranked_totals(value.get("models"), Some(5));
 
-    let mut tool_distribution: Vec<(String, i64)> = value
-        .get("tools")
-        .and_then(|v| v.as_object())
-        .map(|m| {
-            m.values()
-                .map(|tool| {
-                    (
-                        tool.get("name")
-                            .and_then(|n| n.as_str())
-                            .unwrap_or("unknown")
-                            .to_string(),
-                        tool.get("total").and_then(|t| t.as_i64()).unwrap_or(0),
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    tool_distribution.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let tool_distribution = ranked_totals(value.get("tools"), None);
 
     // trends elements use the "HH:00" key (trend_key for range="today"); each
     // element stores per-tool token sums. System-reserved `__*` fields such as
