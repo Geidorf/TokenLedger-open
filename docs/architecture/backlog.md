@@ -81,6 +81,11 @@
 **结论**：不加判据。真要自动化，正确顺序是**先让 TS 声明这些联合类型**（把字符串字面量收成类型），
 那时文档与代码才第一次有了可直接比对的锚点——那是契约重构，不是加一条门禁。
 
+**前置条件已具备**（熵治理 192）：`src/types.ts` 现在导出了 `QuotaScope` / `QuotaSource` /
+`QuotaWindowStatus` / `QuotaProviderStatus` / `QuotaUnit` / `QuotaMode` / `QuotaCapability` /
+`QuotaActionKind` 八个具名类型，接口改用它们。下一步才谈得上「文档 ↔ 代码」比对；比对时还要处理
+「文档写 TS、代码在 Rust、Android 有第三份」这件事，仍不建议在没有真实漂移案例时先上判据。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
