@@ -9,7 +9,7 @@
 
 import type { BudgetMetric, BudgetRule, BudgetStatus, PhoneSyncStatus } from './contracts/budget';
 import { BUDGET_METRIC_LABELS, BUDGET_PERIOD_LABELS, BUDGET_SCOPE_LABELS } from './contracts/budget';
-import { formatEstimatedUsd, formatTokens } from './format';
+import { formatEstimatedUsd, formatTokens, localeForLang } from './format';
 import { toolDisplayName } from './toolDisplayName';
 import { getLang, t } from '../i18n';
 export function budgetScopeName(rule: Pick<BudgetRule, 'scopeKind' | 'scopeId'>): string {
@@ -25,7 +25,7 @@ export function phoneSyncHint(enabled: boolean, status: PhoneSyncStatus): string
   switch (status.state) {
     case 'ok':
       return status.lastPublishedAt
-        ? t('budget.phone.okAt', { time: new Date(status.lastPublishedAt).toLocaleTimeString(getLang() === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' }) })
+        ? t('budget.phone.okAt', { time: new Date(status.lastPublishedAt).toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit' }) })
         : t('budget.phone.ok');
     case 'signed-out':
       return t('budget.phone.signedOut');

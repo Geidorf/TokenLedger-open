@@ -107,6 +107,31 @@ export function frozenLanguageTables(source, fileName = 'x.tsx') {
   return hits;
 }
 
+/**
+ * 源码里自己拼的 locale 三元组：`getLang() === 'en' ? 'en-US' : 'zh-CN'`。
+ *
+ * `utils/format.ts` 的 `localeForLang(lang)` 就是这件事的唯一实现，但它在 5 处被内联重写。
+ * 这类复制没有症状：每份都对，只是下次改 locale 规则时要找齐所有副本。
+ *
+ * 判据只认「同一行里同时出现 en-US 与 zh-CN」——即那种三元组；
+ * 单独写一个 `localeCompare(x, 'zh-CN')` 不报（排序用的 collation 与界面语言是两件事）。
+ */
+export function inlineLocaleTernaries(source, fileName = 'x.tsx') {
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const hits = [];
+  const visit = (node) => {
+    if (ts.isConditionalExpression(node)) {
+      const text = node.getText(file);
+      if (text.includes('en-US') && text.includes('zh-CN')) {
+        hits.push({ line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1, text });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return hits;
+}
+
 /** 走目录，收集所有参与统计的源文件（相对 root 的 posix 路径 → 条数）。 */
 export function scanDirectory(root) {
   const counts = {};
@@ -167,6 +192,27 @@ export function validateBaseline(baseline) {
   return problems;
 }
 
+/** 扫全部参与统计的源文件，找出内联的 en-US / zh-CN 三元组。 */
+export function scanInlineLocales(root) {
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!/\.tsx?$/u.test(entry.name)) continue;
+      const relative = path.relative(root, full).replaceAll('\\', '/');
+      if (SKIP.some((pattern) => pattern.test(relative))) continue;
+      // localeForLang 本身就在这里定义，它当然是「一处三元组」。
+      if (relative === 'src/utils/format.ts') continue;
+      for (const hit of inlineLocaleTernaries(fs.readFileSync(full, 'utf8'), relative)) {
+        found.push({ file: relative, ...hit });
+      }
+    }
+  };
+  walk(path.join(root, 'src'));
+  return found;
+}
+
 /** 扫全部参与统计的源文件，找出模块级表里直接调 `t()` 的写法。 */
 export function scanFrozenTables(root) {
   const found = [];
@@ -200,6 +246,18 @@ function main() {
     return 1;
   }
   const { regressions, improvements } = compareBaseline(current, baseline);
+
+  const inlineLocales = scanInlineLocales(root);
+  if (inlineLocales.length) {
+    for (const { file, line } of inlineLocales) {
+      console.error(`${file}:${line}: 自己拼了 en-US / zh-CN 三元组`);
+    }
+    console.error(
+      `文案门禁失败：${inlineLocales.length} 处内联了 locale 三元组。`
+      + '请改用 src/utils/format.ts 的 localeForLang(getLang())。',
+    );
+    return 1;
+  }
 
   const frozen = scanFrozenTables(root);
   if (frozen.length) {

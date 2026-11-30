@@ -12,6 +12,7 @@ import {
   type WebhookPlatform,
 } from '../../hooks/useAlertWebhooks';
 import { localized, useLang, useT, type Lang } from '../../i18n';
+import { localeForLang } from '../../utils/format';
 import { SettingsActionRow, SettingsCard, SettingsGroup, SettingsRow, SettingsToggleRow } from './SettingsPrimitives';
 import '../../styles/alertWebhook.css';
 
@@ -67,7 +68,7 @@ const EMPTY_DRAFT: Draft = {
 function time(at: string, lang: Lang): string {
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', {
+  return date.toLocaleString(localeForLang(lang), {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',

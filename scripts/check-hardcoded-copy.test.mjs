@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { chineseLiterals, compareBaseline, frozenLanguageTables, scanDirectory, validateBaseline } from './check-hardcoded-copy.mjs';
+import { chineseLiterals, compareBaseline, frozenLanguageTables, inlineLocaleTernaries, scanDirectory, validateBaseline } from './check-hardcoded-copy.mjs';
 
 // 这个判据是棘轮：基线记录当前每个文件的中文字面量条数，只拦「超过基线」。
 // 为什么不是「必须为零」：一次性清零要给 100+ 条文案补英文，不适合与结构治理混在一批；
@@ -96,4 +96,14 @@ test('getter、箭头函数与 localized 写法都不算冻结', () => {
     "const WIDTH = { full: 'All' };",
   ].join(String.fromCharCode(10));
   assert.deepEqual(frozenLanguageTables(source), []);
+});
+
+test('自己拼的 en-US / zh-CN 三元组会被找出来', () => {
+  const source = "const l = getLang() === 'en' ? 'en-US' : 'zh-CN';";
+  assert.equal(inlineLocaleTernaries(source).length, 1);
+});
+
+test('排序用的 localeCompare 不报——collation 与界面语言是两件事', () => {
+  const source = "items.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));";
+  assert.deepEqual(inlineLocaleTernaries(source), []);
 });

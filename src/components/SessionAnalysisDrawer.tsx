@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ChevronDown, RefreshCw, X } from 'lucide-react';
-import { formatNum, formatTokens } from '../utils/format';
+import { formatNum, formatTokens, localeForLang } from '../utils/format';
 import { effectiveTokenTotal } from '../types';
 import { sessionAnalysisReason, type SessionAnalysis, type SessionAnalysisRecord, type SessionTurn } from '../types/sessionAnalysis';
 import '../styles/sessionAnalysis.css';
@@ -9,7 +9,7 @@ import { getLang, t, useLang } from '../i18n';
 
 function timeLabel(value: string | null) {
   if (!value || !Number.isFinite(Date.parse(value))) return t('session.time.unknown');
-  return new Date(value).toLocaleString(getLang() === 'en' ? 'en-US' : 'zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleString(localeForLang(getLang()), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 /**

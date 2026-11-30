@@ -6,6 +6,7 @@ import { traceReasonLabel } from './helpers';
 import type { HealthBucket, HealthReport, HealthStats, HealthStatus, ProbeResult, ProbeSettings, ProviderHealth } from './types';
 import './providerHealth.css';
 import { getLang, localized, t, useLang } from '../../i18n';
+import { localeForLang } from '../../utils/format';
 
 const HEALTH_LABEL = localized<HealthStatus>({ healthy: 'health.status.healthy', degraded: 'health.status.degraded', down: 'health.status.down', idle: 'health.status.idle' });
 const HEALTH_TONE: Record<HealthStatus, string> = { healthy: 'is-success', degraded: 'is-warning', down: 'is-danger', idle: '' };
@@ -164,7 +165,7 @@ function StatGrid({ stats }: { stats: HealthStats }) {
 
 function clock(ts: string): string {
   const date = new Date(ts);
-  return Number.isNaN(date.getTime()) ? ts : date.toLocaleTimeString(getLang() === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(date.getTime()) ? ts : date.toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Full health section for the provider sheet. */

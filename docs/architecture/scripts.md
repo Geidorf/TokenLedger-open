@@ -22,7 +22,7 @@
 |---|---|---|
 | `check-architecture.mjs` | `check-architecture.test.mjs` | 21 条 |
 | `check-workflow-runs.mjs` | `check-workflow-runs.test.mjs` | 7 条 |
-| `check-hardcoded-copy.mjs` | `check-hardcoded-copy.test.mjs` | 7 条 |
+| `check-hardcoded-copy.mjs` | `check-hardcoded-copy.test.mjs` | 11 条 |
 | `check-unused-exports.mjs` | `check-unused-exports.test.mjs` | 8 条 |
 | `check-sensitive-terms.mjs` | `check-sensitive-terms.test.mjs` | 8 条 |
 | `check-effective-tokens.mjs` | `check-effective-tokens.test.mjs` | 5 条 |
@@ -77,7 +77,7 @@
 | `check-architecture.mjs` | 架构判据（8 条）：分层方向、原型/mock 泄漏、依赖环、未锚定切片、环境变量与持久化文件清单漂移 | `npm run check:architecture`、被 check-architecture.test.mjs 引用 |
 | `check-workflow-runs.mjs` | 工作流写法判据：`run:` 不得是裸多行值（YAML 会把它折叠成一条命令，让后续门禁变成参数） | `npm run check:workflows` |
 | `check-workflow-runs.test.mjs` | 上面那条判据的测试 | `npm run test:workflows` |
-| `check-hardcoded-copy.mjs` | 硬编码文案棘轮：`src/**` 里含中文的字符串字面量不得超过基线（基线在 `hardcoded-copy-baseline.json`） | `npm run check:copy` |
+| `check-hardcoded-copy.mjs` | 文案门禁三条规则：硬编码文案棘轮（基线在 `hardcoded-copy-baseline.json`）、模块级表不得直接调 `t()`、不得自己拼 locale 三元组 | `npm run check:copy` |
 | `check-hardcoded-copy.test.mjs` | 上面那条判据的测试 | `npm run test:copy` |
 | `check-unused-exports.mjs` | 模块公开面判据：多余导出 + `utils` 的导出名在别处再导出一份 | `npm run check:exports` |
 | `check-sensitive-terms.mjs` | 公开仓库红线：名单只存 SHA-256 摘要；`--file` 查提交消息，`--tree-ratchet` 只拦新增 | `npm run check:sensitive` |

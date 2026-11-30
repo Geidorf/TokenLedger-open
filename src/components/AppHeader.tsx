@@ -11,7 +11,8 @@ import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { isUsageTab, type CloudStatus, type DataScope, type Tab, type ThemeMode } from '../types';
 import { focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
 import { USAGE_SUB_OPTIONS, USAGE_SUB_TABS, usageSubLabelForTab } from '../utils/usageNavigation';
-import { localized, t, useLang } from '../i18n';
+import { getLang, localized, t, useLang } from '../i18n';
+import { localeForLang } from '../utils/format';
 
 const THEME_LABELS: Record<ThemeMode, string> = localized({
   auto: 'header.theme.auto',
@@ -319,7 +320,7 @@ export function AppHeader({
   const refreshedAt = dataStatus.lastRefreshedAt ? new Date(dataStatus.lastRefreshedAt) : null;
   const hasRefreshTimestamp = refreshedAt && !Number.isNaN(refreshedAt.getTime());
   const refreshTime = hasRefreshTimestamp
-    ? refreshedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    ? refreshedAt.toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit' })
     : null;
   const refreshDate = hasRefreshTimestamp
     ? `${refreshedAt.getMonth() + 1}/${refreshedAt.getDate()}`

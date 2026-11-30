@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type React
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
-import { formatApproxCost, formatAxisTokens, formatNum, formatTokens } from '../utils/format';
+import { formatApproxCost, formatAxisTokens, formatNum, formatTokens, localeForLang } from '../utils/format';
 import { getChartThemeTokens, getChartTooltip, getChartGrid, getChartAnimation, barSeriesStyle, type ChartThemeTokens } from '../utils/chartTheme';
 import { useTheme } from '../hooks/useTheme';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
@@ -24,7 +24,7 @@ import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behav
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { InfoTip } from './InfoTip';
 import '../styles/workbuddyAnalytics.css';
-import { localized, t, useLang, type MessageKey } from '../i18n';
+import { getLang, localized, t, useLang, type MessageKey } from '../i18n';
 
 // The per-turn drawer is also used by the details page; load it on demand here.
 const SessionAnalysisDrawer = lazy(() => import('./SessionAnalysisDrawer'));
@@ -141,7 +141,7 @@ function formatReceivedAt(value: string | null | undefined, now = new Date()): s
   if (!value) return null;
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return null;
-  const time = at.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const time = at.toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit', hour12: false });
   const sameDay = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
   return sameDay ? time : `${at.getMonth() + 1}/${at.getDate()} ${time}`;
 }

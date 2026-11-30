@@ -1,6 +1,7 @@
 import type { ProviderView, RoutingGroup, RuleCondition, RuleKind } from './types';
-import { formatCount, localized, MESSAGES, t } from '../../i18n';
+import { formatCount, getLang, localized, MESSAGES, t } from '../../i18n';
 import { effectiveTokens } from '../../types';
+import { localeForLang } from '../../utils/format';
 import { isRealSessionId, type SessionDetailRef } from '../sessionDetail/sessionDetailRoute';
 
 const GATEWAY_PORT = 3462;
@@ -254,7 +255,9 @@ export function diffLineClass(line: string): string {
 export function shortTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return date.toLocaleTimeString(localeForLang(getLang()), {
+    hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
 }
 
 /** 与后端 `tool_for_agent` 一致，把网关记录的 agent 映射为会话工具键。 */

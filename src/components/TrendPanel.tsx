@@ -22,6 +22,7 @@ import {
   formatUsd,
   formatUsdMagnitude,
   isKnownCost,
+  localeForLang,
 } from '../utils/format';
 import type { DataScope, RangeKey, StatsData, ToolStat, TrendPoint, UsageComparison } from '../types';
 import { colorsForToolsInView } from '../types';
@@ -53,7 +54,7 @@ import {
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostDescription, unitCostLabel, unitCostUnavailable } from '../utils/unitCost';
 import { InfoTip } from './InfoTip';
-import { t, useLang, type MessageKey } from '../i18n';
+import { getLang, t, useLang, type MessageKey } from '../i18n';
 import { isCloudComparisonBaselineUnverified } from '../utils/comparisonBaseline';
 import {
   buildForecastOverlay,
@@ -114,10 +115,10 @@ const RANGE_COMPARISON_LABELS: Partial<Record<RangeKey, [MessageKey, MessageKey]
   custom: ['trend.label.custom', 'trend.label.previousRange'],
 };
 
-const AVERAGE_NUMBER = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
-
 function formatAverageTokens(value: number): string {
-  return Math.abs(value) >= 1_000 ? formatTokens(value) : AVERAGE_NUMBER.format(value);
+  return Math.abs(value) >= 1_000
+    ? formatTokens(value)
+    : value.toLocaleString(localeForLang(getLang()), { maximumFractionDigits: 1 });
 }
 
 

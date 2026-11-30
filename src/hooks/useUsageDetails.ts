@@ -25,6 +25,7 @@ import {
   UsageDetailsResponse,
 } from '../types';
 import { getLang, localized, t } from '../i18n';
+import { localeForLang } from '../utils/format';
 
 /** 与后端相同的规范形：去掉首尾空白与空值，去重并排序。 */
 export function canonicalProviders(values: readonly string[] | undefined): string[] {
@@ -188,7 +189,7 @@ export function useUsageDetails({
       assertCurrent();
       const result = await invoke<{ message: string; path: string }>('export_usage_csv', { content: requestsToCsv(items, dataScope) });
       return truncated
-        ? { ...result, message: t('detailsMsg.truncated', { message: result.message, max: REQUESTS_CSV_MAX_ROWS.toLocaleString(getLang() === 'en' ? 'en-US' : 'zh-CN') }) }
+        ? { ...result, message: t('detailsMsg.truncated', { message: result.message, max: REQUESTS_CSV_MAX_ROWS.toLocaleString(localeForLang(getLang())) }) }
         : result;
     } finally {
       setDetailsExporting(false);
