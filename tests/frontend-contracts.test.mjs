@@ -1997,8 +1997,8 @@ test('cache presentation keeps proven splits and falls back to one combined metr
   assert.deepEqual(
     cacheDetailMetrics({ cachedTokens: 120, cacheReadTokens: 100, cacheWriteTokens: 20 }),
     [
-      { label: '缓存读取', tokens: 100 },
-      { label: '缓存写入', tokens: 20 },
+      { kind: 'read', tokens: 100 },
+      { kind: 'write', tokens: 20 },
     ],
   );
 
@@ -2008,7 +2008,7 @@ test('cache presentation keeps proven splits and falls back to one combined metr
   );
   assert.deepEqual(
     cacheDetailMetrics({ cachedTokens: 120 }),
-    [{ label: '缓存合计', tokens: 120 }],
+    [{ kind: 'total', tokens: 120 }],
   );
 
   // MetricsGrid 外层只订阅界面语言，卡片内容由 MetricsGridView 给出，可以直接当函数调用。

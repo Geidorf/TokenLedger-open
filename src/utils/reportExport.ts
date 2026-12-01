@@ -126,7 +126,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   const cacheSavedUsd = cacheEfficiency.kind === 'split' ? cacheEfficiency.totalSavedUsd : null;
   const cacheSavings = parseCacheSavings(summary.cacheSavings, summary);
   const cacheNetText = cacheSavings
-    ? (hideCosts ? '费用已隐藏' : `缓存净节省 ${formatCacheNetSavedUsd(cacheSavings.netSavedUsd)}${cacheSavings.netSavedUsd < 0 ? '（写入溢价高于读取节省）' : ''}`)
+    ? (hideCosts ? '费用已隐藏' : `缓存净节省 ${formatCacheNetSavedUsd(cacheSavings.netSavedUsd, '不可得')}${cacheSavings.netSavedUsd < 0 ? '（写入溢价高于读取节省）' : ''}`)
     : '缓存净节省不可得';
   const cacheBreakdownText = cacheSavings
     ? (hideCosts ? '费用已隐藏' : `缓存读取节省 ${formatEstimatedUsd(cacheSavings.readSavedUsd)} · 缓存写入溢价 ${formatEstimatedUsd(cacheSavings.writePremiumUsd)} · ${cacheNetText}（各项分别四舍五入，合计可能相差 $0.01）${cacheSavings.fallbackPricedReadTokens + cacheSavings.fallbackPricedWriteTokens > 0 ? `（含兜底单价 · 读取 ${formatTokens(cacheSavings.fallbackPricedReadTokens)} / 写入 ${formatTokens(cacheSavings.fallbackPricedWriteTokens)} Token）` : ''}`)

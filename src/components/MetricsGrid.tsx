@@ -232,7 +232,7 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
       format: formatWholeTokens,
       sub: cache.kind === 'split'
         ? (provenCacheSavings !== null
-          ? `${t('metrics.cacheNetSaved', { amount: formatCacheNetSavedUsd(provenCacheSavings) })}${cacheSavings && (cacheSavings.fallbackPricedReadTokens > 0 || cacheSavings.fallbackPricedWriteTokens > 0) ? t('metrics.fallbackPriced') : ''}`
+          ? `${t('metrics.cacheNetSaved', { amount: formatCacheNetSavedUsd(provenCacheSavings, t('logs.summary.unavailable')) })}${cacheSavings && (cacheSavings.fallbackPricedReadTokens > 0 || cacheSavings.fallbackPricedWriteTokens > 0) ? t('metrics.fallbackPriced') : ''}`
           : t('metrics.cacheNetSavedUnavailable'))
         : t('metrics.cacheTotalOnly'),
       subTitle: cache.kind === 'split' && provenCacheSavings !== null

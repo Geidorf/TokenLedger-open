@@ -230,8 +230,8 @@ const LogRow = memo(function LogRow({
               <div><span>{t('logs.detail.input')}</span><strong>{formatNum(log.inputTokens)}</strong></div>
               <div><span>{t('logs.detail.output')}</span><strong>{formatNum(log.outputTokens)}</strong></div>
               {cacheMetrics.map((metric) => (
-                <div key={metric.label}>
-                  <span>{t(CACHE_METRIC_LABEL_KEY[metric.label])}</span>
+                <div key={metric.kind}>
+                  <span>{t(CACHE_METRIC_LABEL_KEY[metric.kind])}</span>
                   <strong>{formatNum(metric.tokens)}</strong>
                 </div>
               ))}

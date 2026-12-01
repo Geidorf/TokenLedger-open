@@ -282,7 +282,10 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
 - **已迁完**：`widget/RoutingCard` 8 条（标题、预览说明、读取中、汇总句、链路与提示），基线条目已删；
 - **已迁完**：`usage/usageSummary` 8 条（来源标签原来是**中文当枚举值**，改成返回 `MessageKey`，
   调用点 `t(recordSourceLabelKey(log))`，测试断言也改成断言键），基线条目已删；
-- **还没逐条看**：`cacheDisplay` 10、
+- **已迁完**：`cacheDisplay` 10 条（`label: '缓存读取' | …` 是**中文当类型值**，改成 `kind: 'read' |
+  'write' | 'total'` + 一张键表；`formatCacheNetSavedUsd` 的「不可得」改成调用方传入的文案），
+  基线条目已删（`reportExport` 因导出模板多一条中文，基线 107 → 108，属「导出模板」那一档）；
+- **还没逐条看**：
   `widget/RoutingCard` 8、`usage/usageSummary` 8、`quotaDisplay` 6、`rangeDisplay` 5、`reportTheme` 5；
 - **看起来是数据或既有约定**：`QuotaHighlights` 8（`includes('外网')` 是 provider 命名约定）、
   `presets.ts` 1（`monogram: '火'`）、`useSettings` 1（错误文本匹配）、`brandIcons` 1；

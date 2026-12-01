@@ -15,10 +15,10 @@ describe('同一净节省fixture在看板、面板、分享和简报消费一致
     const summary = source as Summary;
     const stats = { ...fixture.statsTemplate, summary } as StatsData;
     const grid = render(<MetricsGrid summary={summary} showTotalTokens={false} />);
-    expect(grid.container.textContent).toContain(`缓存净节省 ${formatCacheNetSavedUsd(expected.netSavedUsd)}`);
+    expect(grid.container.textContent).toContain(`缓存净节省 ${formatCacheNetSavedUsd(expected.netSavedUsd, '不可得')}`);
     cleanup();
     const panel = render(<CacheFlowPanel summary={summary} />);
-    expect(panel.container.textContent).toContain(formatCacheNetSavedUsd(expected.netSavedUsd));
+    expect(panel.container.textContent).toContain(formatCacheNetSavedUsd(expected.netSavedUsd, '不可得'));
     expect(panel.container.textContent).toContain(`缓存读取节省 ${formatEstimatedUsd(expected.readSavedUsd)}`);
     expect(panel.container.textContent).toContain(`缓存写入溢价 ${formatEstimatedUsd(expected.writePremiumUsd)}`);
     if (expected.netSavedUsd < 0) expect(panel.container.textContent).toContain('写入溢价高于读取节省');
@@ -32,7 +32,7 @@ describe('同一净节省fixture在看板、面板、分享和简报消费一致
     expect(report).toContain('缓存读取节省');
     expect(report).toContain('缓存写入溢价');
     const hidden = generateVisualDigestHtml({ stats, range: 'month', scope: 'local', appVersion: 'test', hideCosts: true });
-    expect(hidden).not.toContain(formatCacheNetSavedUsd(expected.netSavedUsd));
+    expect(hidden).not.toContain(formatCacheNetSavedUsd(expected.netSavedUsd, '不可得'));
   });
   it('旧毛值不会被当作净值，拆分不成立也不会泄漏金额', () => {
     const summary = { ...fixture.cases[0].summary, cacheSavings: undefined } as Summary;
