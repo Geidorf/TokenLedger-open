@@ -287,6 +287,13 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
   `rhythmPanel.legendLow/High`、排行「还有 N 项」新增 `kit.rankMore`），基线条目已删；
 - **已迁完**：`utils/heldRangeNotice` 1 条（拼装规则留在原处，措辞进 `heldRange.notice`），
   基线条目已删；
+- **已迁完**：`settings/WallpaperPreview` 8 条（模式名复用 `wall.style.*`，其余新增 6 个键）、
+  `utils/workbuddyAnalytics` 2 条（纯输入/纯输出 → `ioRatio.*`；「—」是符号不翻译），基线条目已删；
+- **剩下的都是逐条判定为「数据 / 导出模板 / 海报主题名」**：`reportExport` 108、`shareCardRenderer` 107、
+  `settingsNavigation` 81、`periodReportExport` 74、`contracts/*` 124、`shareSummary` 51、
+  `LiveWallpaperView` 30、`QuotaHighlights` 8、`widget/WidgetPreview` 6（示例数据）、`quotaDisplay` 6、
+  `rangeDisplay` 5、`reportTheme` 5（海报主题名）、`quotaError` 4（匹配 Rust 错误串）、`format` 2、
+  `App.tsx`/`ModelsDevImportDialog`/`brandIcons`/`presets`/`useSettings` 各 1；
 - **还没逐条看**：
   `widget/RoutingCard` 8、`usage/usageSummary` 8、`quotaDisplay` 6、`rangeDisplay` 5、`reportTheme` 5；
 - **看起来是数据或既有约定**：`QuotaHighlights` 8（`includes('外网')` 是 provider 命名约定）、

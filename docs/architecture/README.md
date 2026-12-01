@@ -53,9 +53,9 @@
 
 | 最大的 Rust 文件 | `commands/mod.rs` **10,123 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114；同步管线已收出 `SyncSession`，见 `sync-session-design.md`） |
 | 其次 | `quota_sync/{tests,mod}.rs` 3,289 / 2,246；`gateway/server.rs` 1,914；`quota/antigravity.rs` 1,778 |
-| 前端最大源文件 | `i18n/zh.ts` 3,967（词表，不拆）；`devMockTauri.ts` 2,740（开发 mock）；`types.ts` 1,511 |
+| 前端最大源文件 | `i18n/zh.ts` 3,975（词表，不拆）；`devMockTauri.ts` 2,740（开发 mock）；`types.ts` 1,511 |
 | Android 最大源文件 | `ui/LedgerDashboardV2Screen.kt` 1,156；`SupabaseGateway.kt` 961；逻辑层 `Ledger*.kt` 最大 403 |
-| 文案棘轮 | 1,656 条 / 72 文件 → **626 条 / 24 文件**（另：`test:frontend` 契约测试 336 条）；**机械可迁档已清空**，余下全是导出模板 / 数据 / 海报 / 壁纸（见 `backlog.md` 分诊表） |
+| 文案棘轮 | 1,656 条 / 72 文件 → **616 条 / 22 文件**（另：`test:frontend` 契约测试 336 条）；**机械可迁档已清空**，余下全是导出模板 / 数据 / 海报 / 壁纸（见 `backlog.md` 分诊表） |
 | 多余导出 | **0**；`utils` 导出名无第二份实现（零容忍，ADR-ARCH-135/136/149） |
 | 文案键 | **0 个死键**（3,784 键逐个回扫 `src` / `tests` / `e2e`；`src/i18n/LanguageSelect.tsx` 也是消费者，扫描不能整目录排除） |
 | 公开仓库红线 | 存量 65 文件 / 535 处**已归档为棘轮**，只拦新增（ADR-ARCH-142）；清理待拍板 |

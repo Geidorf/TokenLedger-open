@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '../../i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { LiveWallpaperView } from '../LiveWallpaperView';
@@ -55,6 +56,7 @@ export interface WallpaperPreviewProps {
 }
 
 export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps) {
+  const t = useT();
   const frameRef = useRef<HTMLDivElement>(null);
   const seen = useSeen(frameRef);
   const frameWidth = useWidth(frameRef);
@@ -89,11 +91,16 @@ export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps)
   const screen = dynamic
     ? primaryScreenSize()
     : image ? { width: image.screenWidth, height: image.screenHeight } : FALLBACK_SCREEN;
-  const mode = dynamic ? '动态桌面' : '静态图片';
+  const mode = t(dynamic ? 'wall.style.dynamic' : 'wall.style.static');
   const state = dynamic
-    ? '背景为示意，实际保留原壁纸'
-    : failed ? '生成失败，稍后会随数据更新重试' : loading ? '正在生成…' : null;
-  const status = ['预览，未应用到桌面', mode, `${screen.width}×${screen.height}`, state].filter(Boolean).join(' · ');
+    ? t('wall.preview.dynamicNote')
+    : failed ? t('wall.preview.failed') : loading ? t('wall.preview.loading') : null;
+  const status = [
+    t('wall.preview.notApplied'),
+    mode,
+    `${screen.width}×${screen.height}`,
+    state,
+  ].filter(Boolean).join(' · ');
   const scale = (frameWidth > 0 ? frameWidth : 480) / screen.width;
 
   return (
@@ -109,14 +116,14 @@ export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps)
             <div
               className="wallpaper-preview-stage"
               role="region"
-              aria-label="动态桌面效果预览"
+              aria-label={t('wall.preview.aria')}
               style={{ width: screen.width, height: screen.height, transform: `scale(${scale})` }}
             >
               <LiveWallpaperView preview />
             </div>
           )
         ) : image ? (
-          <img src={image.dataUrl} alt="静态壁纸效果预览" width={image.width} height={image.height} />
+          <img src={image.dataUrl} alt={t('wall.preview.staticAria')} width={image.width} height={image.height} />
         ) : null}
       </div>
       <figcaption aria-live="polite">{status}</figcaption>

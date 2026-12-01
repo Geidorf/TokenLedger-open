@@ -4,7 +4,6 @@
   "src/components/ModelsDevImportDialog.tsx": 1,
   "src/components/QuotaHighlights.tsx": 8,
   "src/components/brand/brandIcons.ts": 1,
-  "src/components/settings/WallpaperPreview.tsx": 8,
   "src/components/widget/WidgetPreview.tsx": 6,
   "src/features/gateway/presets.ts": 1,
   "src/hooks/useSettings.ts": 1,
@@ -21,6 +20,5 @@
   "src/utils/reportTheme.ts": 5,
   "src/utils/settingsNavigation.ts": 81,
   "src/utils/shareCardRenderer.ts": 107,
-  "src/utils/shareSummary.ts": 51,
-  "src/utils/workbuddyAnalytics.ts": 2
+  "src/utils/shareSummary.ts": 51
 }
