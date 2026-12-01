@@ -89,8 +89,6 @@ start.sh
 start_tokenledger.bat
 start_tokenledger_minimized.bat
 
-# 提交说明的临时文件（`git commit -F scripts/.msg.txt` 用完即删，不能进仓库）
-scripts/.msg.txt
 
 # 一次性草稿（改造脚本、提交说明等）：以点开头的文件不进仓库。
 scripts/.*
