@@ -176,7 +176,7 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 第三类不能只改名。要么保留旧取值做兼容，要么写数据迁移。**需要拍板：是否接受把前两类清干净、
 第三类用「新增中性取值 + 双写兼容」过渡**。在此之前，棘轮保证不会更糟。
 
-### (A) 耗时格式有三套精度
+### (A) 耗时格式有两套精度（2026-12-01 复核：`formatLatency` 与 `formatLatencyDetailed`，原文写「三套」）
 
 `formatLatency`（明细、会话：1 秒以内毫秒，更长一位小数）、`formatLatencyDetailed`
 （网关请求日志：10 秒以内两位小数）、`ProviderHealth.formatMs`（本地化文字：
@@ -187,7 +187,7 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 ### (B) 设计验证页是否还需要保留
 
-`src/prototypes/` 有 4 个设计验证页，经 `?view=android-prototype` 之类的查询参数进入，
+`src/prototypes/` 有 4 个设计验证页（合计 **2,915 行**），经 `?view=android-prototype` 之类的查询参数进入，
 不占常规入口。其中 `AndroidDashboardPrototype.tsx`（1,099 行）为安卓看板定方向，
 而 `apps/android/` 的真实 Compose 实现已经上线。它同时是唯一需要
 `echartsPrototypeRuntime`（Heatmap/VisualMap）的页面，也就是包体预算里
@@ -226,7 +226,7 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 **建议**：先做第一种，并把「日志内容不得含路径/账号/金额」写入 `redact.rs` 的模块文档，
 再加一条只扫描 `log::` 调用参数里是否出现 `path`/`key`/`token` 变量的粗筛测试。
 
-### (D) 前端 9 处 `console.*` 是唯一的诊断出口，且中英文混用
+### (D) 前端 4 处 `console.*` 是唯一的诊断出口，且中英文混用（2026-12-01 实测 4 处，原文写 9 处）
 
 **证据**：`src/App.tsx`、`AppHeader.tsx`、`useStats.ts`、`useBehaviorAnalysis.ts`、
 `useTheme.ts`、`shareCardRenderer.ts` 共 9 处 `console.error/warn`，消息有中文也有英文
