@@ -98,7 +98,8 @@ function MainApp() {
         await window.unminimize();
         await window.setFocus();
       } catch (error) {
-        console.error('Failed to restore TokenLedger from a secondary launch:', error);
+        // 单次启动恢复失败不影响本次运行：走统一出口，DEV 下留痕，生产不打扰用户。
+        reportError(error, 'secondary-launch-restore');
       }
     });
   }, []);

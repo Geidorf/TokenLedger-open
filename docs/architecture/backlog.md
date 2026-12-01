@@ -195,27 +195,6 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 删除会减少约 1.1k 行源码与一个图表 chunk，但可能丢掉设计溯源。需要产品确认。
 
-### (D) 前端 4 处 `console.*` 是唯一的诊断出口，且中英文混用（2026-12-01 实测 4 处，原文写 9 处）
-
-**证据**：`src/App.tsx`、`AppHeader.tsx`、`useStats.ts`、`useBehaviorAnalysis.ts`、
-`useTheme.ts`、`shareCardRenderer.ts` 共 9 处 `console.error/warn`，消息有中文也有英文
-（`'统计刷新监听注册失败:'` 与 `'Failed to copy share card to clipboard:'` 并存）。
-它们只在 WebView 控制台可见，用户与支持人员都拿不到。
-
-**为什么没动**：与 (C) 是同一个问题的一半——先决定「产品要不要有可导出的诊断」，再决定
-前端是把 `console` 换成统一上报函数，还是继续只给开发看。现在改成统一函数只是换了个名字。
-
-| # | 问题 | 证据 | 方案 |
-|---|---|---|---|
-| 5 | `QuotaSection` 状态密度**已修**（ADR-ARCH-099，组件 1,188 → 882 行）；余下 `App.tsx`（1,199 行，其中约 1,100 行是 `MainApp` 的装配与动作编排）**仍需单独评估** | `App.tsx` 全文 | 先列「哪些动作真的属于装配」，再抽 hook；不要按行数硬切 |
-| 6 | i18n：`FULLY_LOCALIZED` 名单外仍有中英硬编码；`lang` 进依赖数组 20 处。**棘轮守新增（ADR-ARCH-116）**，已按文件清零：`App.tsx`、`ShareCardModal`、`ScanStartupSection`、`WidgetSection`、`PricingSection`、`DataHelpSection`、`useSettings.ts`、设置侧栏目的地。基线 1,656/72 → **715/36**。**「机械可迁档已清空」这句 2026-12-01 被推翻**：按基线逐文件重算，仍有一档 133 条未分诊（见下文分诊表） |
-
-## 安卓结构债（待执行）
-
-`apps/android` 剩余三个大文件的拆分方案已落盘：[`android-split-plan.md`](android-split-plan.md)。
-8 个批次，全部「同包切分、调用点 0 改动」，逐批可回滚；不可拆的部分（`StatsJson` 门面、
-`QuotaSnapshotJson` 校验、共享 `Paint` 状态的绘图原语、按位置构造的 17 字段数据类）都在文档里写明了理由。
-
 ### (R) 安卓的界面文案**整体没有 i18n 化**（棘轮已立；迁移需拍板：安卓跟不跟随界面语言）
 
 桌面侧有完整的词表与文案棘轮（**616 条 / 22 文件**，起点 1,656/72）。安卓侧从来没有这一层：
