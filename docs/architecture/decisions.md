@@ -209,6 +209,7 @@
 - [ADR-ARCH-212](#adr-arch-212) `check-required-gates` 点名的门禁，也必须真的存在
 - [ADR-ARCH-213](#adr-arch-213) README 里的构建命令是错的：`npm run tauri build` 从来不存在
 - [ADR-ARCH-215](#adr-arch-215) 零调用方的 IPC 命令要删，而删它的成本恰好证明了「IPC 面是一份契约」
+- [ADR-ARCH-226](#adr-arch-226) 错误提示的 state 存**词表键**，不存译文
 
 ---
 
@@ -4560,3 +4561,39 @@ commands」，而不是某个功能悄悄消失。
    本地就会让契约测试失败。这一点值得记住——`git status` 干净不代表门禁是绿的。
 2. 那份契约测试里 **156 → 155** 是唯一的「硬编码计数」，改它之前要先让两侧清单一致；顺序反了会
    得到一条看不懂的 `deepEqual` 失败。
+
+---
+
+## ADR-ARCH-226 错误提示的 state 存**词表键**，不存译文
+
+`useEntityDashboard` 过去把中文句子塞进 `setEntityError`，state 被组件原样渲染。两个后果：
+
+1. 英文界面下这些提示是中文；
+2. **切换语言后，已经显示的错误仍是旧语言**——state 里是译好的字符串，不是「哪条键 + 什么参数」。
+   这类提示偏偏会一直留着（错误在重试成功前不清），所以用户最容易撞见。
+
+### 形状
+
+```ts
+type LocalizedText = { key: MessageKey; vars?: Record<string, string | number> } | { text: string };
+```
+
+- `{ key }`：我们自己的提示，词表里有译文，切语言跟着变；
+- `{ text }`：外部原文（Rust 的错误串、第三方报错）——**没有词表条目，原样显示**，不要试图翻译它；
+- `LocalizedError` 让中间层（hook → App → 组件）只搬运、不翻译；渲染处 `renderLocalizedText(error, t)`。
+
+两种来源必须能共存：一个字段既有「我们的话」也有「别人的话」，用同一个类型表达，而不是靠约定
+（比如「看起来像中文就当自己的」）。
+
+### 为什么不能只换成 `t()`
+
+最省事的做法是把 `setError('中文')` 改成 `setError(t('key'))`——**它只修了第一个后果，第二个照旧**：
+存进 state 的仍是那一刻的译文。判断标准是「这段文本要不要在语言变化时重算」，要，就必须存键。
+
+### 一条测试专门钉住它
+
+以 `{ key: 'entity.unavailable' }` 渲染 → 断言中文 → 切到 `en` → 断言英文。**把 state 改回存译文，
+这条测试就会红**——这是「能证明守卫存在的测试必须在没有守卫时失败」的又一次应用（ADR-ARCH-180）。
+
+剩下两个 hook（`useBehaviorAnalysis` 3 条、`useBehaviorAnalysisSession` 6 条）按同一形状改，已在
+`backlog.md` (Q) 里登记。

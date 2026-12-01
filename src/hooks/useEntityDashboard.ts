@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
+import { LocalizedError, type LocalizedText } from '../i18n/localizedText';
 import { invoke } from '@tauri-apps/api/core';
 import type { DetailFilters, EntityKind } from '../types';
 import {
@@ -66,7 +68,7 @@ export function useEntityDashboard({
   const [entitySelection, setEntitySelection] = useState<EntitySelection | null>(null);
   const [entityDashboard, setEntityDashboard] = useState<EntityDashboard | null>(null);
   const [entityLoading, setEntityLoading] = useState(false);
-  const [entityError, setEntityError] = useState('');
+  const [entityError, setEntityError] = useState<LocalizedText | null>(null);
   const [entityRetryNonce, setEntityRetryNonce] = useState(0);
   const entityRequestId = useRef(0);
 
@@ -74,12 +76,12 @@ export function useEntityDashboard({
     if (!entitySelection) {
       invalidateRequest(entityRequestId);
       setEntityDashboard(null);
-      setEntityError('');
+      setEntityError(null);
       return;
     }
     const requestId = beginRequest(entityRequestId);
     setEntityLoading(true);
-    setEntityError('');
+    setEntityError(null);
     setEntityDashboard(null);
     const entity = normalizeEntitySelector({ kind: entitySelection.kind, id: entitySelection.name });
     const canonicalQuery = normalizeStatsQuery({
@@ -96,10 +98,15 @@ export function useEntityDashboard({
     invoke<EntityDashboardEnvelope>('get_entity_dashboard', { query })
       .then((response) => {
         if (!isCurrentRequest(entityRequestId, requestId)) return;
-        const unavailable = unavailableMessage(response, '当前数据源不支持专属看板。');
-        if (isUnavailableEnvelope(response)) throw new Error(unavailable || '当前数据源不支持专属看板。');
+        // 信封自带说明就用它（外部原文，不可翻译）；没有就用自己的键。
+        const unavailable = unavailableMessage(response, '');
+        if (isUnavailableEnvelope(response)) {
+          throw new LocalizedError(unavailable
+            ? { text: unavailable }
+            : { key: 'entity.unavailable' });
+        }
         if (!queryEchoMatches(response.meta?.query, canonicalQuery, response.meta?.entity, entity)) {
-          throw new Error('专属看板响应与当前实体或筛选不一致，请重试。');
+          throw new LocalizedError({ key: 'entity.echoMismatch' });
         }
         if (!queryEchoMatches(
           response.historyPage.meta?.query,
@@ -107,13 +114,15 @@ export function useEntityDashboard({
           response.historyPage.meta?.entity,
           entity,
         )) {
-          throw new Error('专属看板明细与当前实体或筛选不一致，请重试。');
+          throw new LocalizedError({ key: 'entity.historyEchoMismatch' });
         }
         setEntityDashboard(response);
       })
       .catch((err) => {
         if (!isCurrentRequest(entityRequestId, requestId)) return;
-        setEntityError(err instanceof Error ? err.message : String(err));
+        setEntityError(err instanceof LocalizedError
+          ? err.localized
+          : { text: err instanceof Error ? err.message : String(err) });
       })
       .finally(() => {
         if (isCurrentRequest(entityRequestId, requestId)) setEntityLoading(false);
@@ -123,7 +132,7 @@ export function useEntityDashboard({
   const openEntity = useCallback((kind: EntityKind, name: string, tool?: string, machine?: string) => {
     const cloudEntitySupported = hasCloudCapability(stats, 'entityDashboard');
     if (dataScope === 'cloud' && !cloudEntitySupported) {
-      setMessage({ type: 'info', text: '当前云端仍使用旧版统计契约，专属看板入口已停用。请联系部署负责人发布最新迁移，或切换到本地机器。' });
+      setMessage({ type: 'info', text: t('entity.cloudLegacy') });
       return;
     }
     let inheritedFilters: DetailFilters = activeTab === 'logs'

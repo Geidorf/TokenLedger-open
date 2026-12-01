@@ -4,6 +4,7 @@ import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type D
 import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { rangeDisplayName } from '../utils/rangeDisplay';
 import { detailGranularityLabel } from '../utils/detailGranularity';
+import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
 import { MetricsGrid } from './MetricsGrid';
 import { TrendPanel } from './TrendPanel';
 import { YearHeatmap } from './YearHeatmap';
@@ -27,7 +28,7 @@ interface EntityDashboardModalProps {
   scope: DataScope;
   data: EntityDashboard | null;
   loading: boolean;
-  error: string;
+  error: LocalizedText | null;
   onClose: () => void;
   onRetry: () => void;
   onOpenDetails: (machine?: string) => void;
@@ -405,7 +406,7 @@ export function EntityDashboardModal({
         ) : error ? (
           <div className="details-state details-state-error" role="alert">
             <strong>{t('entity.error.title')}</strong>
-            <span>{error}</span>
+            <span>{renderLocalizedText(error, t)}</span>
             <button
               className="secondary-inline"
               type="button"

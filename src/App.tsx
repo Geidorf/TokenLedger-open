@@ -205,7 +205,7 @@ function MainApp() {
     setStatsErrorState('');
     setStatsErrorActionState(null);
     setDetailsErrorState('');
-    setEntityErrorState('');
+    setEntityErrorState(null);
     // 身份变化时清理统计快照；账户绑定的设置状态由 useCloud 独立恢复。
     // 此回调传给 useCloud，必须保持恒定身份。
     // eslint-disable-next-line react-hooks/exhaustive-deps

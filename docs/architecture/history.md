@@ -388,3 +388,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | `check-required-gates` 按名字引用 17 个门禁，改名后引用会静默失效 | 第 27 条判据：每个名字必须是 `package.json` 脚本或伪门禁白名单（四条，各写清由什么承载） | ADR-ARCH-212 |
 | README 的「从源码构建」写着 `npm run tauri build`，但 package.json 没有 `tauri` 脚本 | 改成 `npm run build`；第 28 条判据核所有文档里的 `npm run X` | ADR-ARCH-213 |
 | `peer_sync_clear_config` 是零调用方的 IPC 命令（前端 0 次、契约里也没有） | 删除命令、`clear_config`、注册、`APP_COMMANDS`、capability 授权与权限文件；契约测试计数 156 → 155 | ADR-ARCH-215 |
+| `useEntityDashboard` 把中文错误句子存进 state：英文界面是中文，切语言后仍是旧语言 | 新增 `LocalizedText`（键或原文二选一）与 `LocalizedError`；渲染处 `renderLocalizedText`；一条「切语言后提示跟着变」的测试钉住它 | ADR-ARCH-226 |
