@@ -911,7 +911,7 @@ const ANDROID_RESOURCE_KINDS = new Set(['drawable', 'layout', 'font', 'xml', 'mi
 /**
  * 安卓是**只读云端看板**：它只经 Supabase 的 RPC 读，不直接读写表。
  *
- * 这条是 `architecture-map.md` §4.1 与 `docs/DESIGN.md` 明写的架构属性，但此前只写在文档里——
+ * 这条是 `architecture-map.md` §7 与 `docs/DESIGN.md` 明写的架构属性，但此前只写在文档里——
  * 谁哪天在 `SupabaseGateway` 里加一条 `/rest/v1/token_logs?...` 就直接读表了，没有任何东西会红。
  *
  * 判据只认一个客观事实：`/rest/v1/` 后面**只能是 `rpc`**。直连表的路径（含 `${...}` 拼接的）都算违规。

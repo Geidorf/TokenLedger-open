@@ -142,60 +142,6 @@
 
 已知结构债：`commands/mod.rs` 是单文件巨型模块（命令 + 大量内联测试），见 `backlog.md`。
 
-## 7. Android 分层与所有权
-
-`apps/android/` 是独立的 Gradle 工程（Compose + Material 3，只读云端看板）。
-包根 `com.jeidorf.tokenledger.mobile` 放模型、契约、网络、缓存与 ViewModel；界面按职责分目录。
-
-| 目录 / 文件 | 职责 | 不得做 |
-|---|---|---|
-| `Models.kt` | `StatsData` 等数据契约的 Kotlin 声明，以及 **`StatsJson`**：所有 `*ToJson` 编码器的唯一实现（缓存也复用它，见 ADR-ARCH-079） | 不画图、不发请求 |
-| `QuotaSnapshots.kt` | 额度契约与解析（与 `quota-provider-v1` 对齐） | 不持有 UI 状态 |
-| `SupabaseGateway.kt` / `SessionStore.kt` | 云端 RPC、会话与钥匙串 | 不直接拼界面文案 |
-| `DashboardViewModel.kt` / `DashboardCache.kt` / `QuotaCache.kt` | 状态编排、磁盘缓存（AES-GCM，密钥经 `KeystoreAesGcm`） | 不写 Compose |
-| `Ledger*.kt`（9 个文件） | **纯逻辑层**：格式化、额度领域、趋势/scrub、图表几何、布局适配、曲线数学、应用外观枚举 | 不持有可变状态、不调用系统 API |
-| `ui/**` | Compose 屏幕与组件（`ui/ambient/` 环境屏、`ui/foundation/` 原子组件、`ui/navigation/`） | 不直接读磁盘或网络 |
-| `widget/**` | 桌面小组件（含预览资源契约） | 不复用屏幕级组件 |
-| `dimensions/**`、`rhythm/**` | 云端维度的上传载荷与节奏聚合 | 不含 UI |
-
-**逻辑层的拆分原则**（ADR-ARCH-075/077/078）：同包顶层声明之间不需要 import，所以「按语义切文件」
-是零风险操作；切分判据是「这个文件能否用一句话说清职责」。当前 `Ledger*.kt` 最大 403 行。
-
-**验证方式**（本机即可，见 ADR-ARCH-075）：
-
-```bash
-npm run android:check:offline                 # 离线 kotlinc 编译 main+test 并跑 JVM 单测（无 Gradle）
-ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk   node scripts/run-android-gradle.mjs testDebugUnitTest lintDebug assembleDebug
-node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹配的渲染环境
-```
-
-**测试对文件布局的依赖**：本仓库有四处守卫测试按路径读源码（`RetiredWordingGuardTest`、
-`QuotaWindowConsistencyTest`、前端 `readAndroidLogicSources()`、`tauri-command-acl`）。
-搬文件后必须一起改，优先改成「扫语义集合」而不是「扫单个文件」（ADR-ARCH-046/077）。
-
-## 4.1 安卓（Compose + Glance）的包与所有权
-
-安卓是**只读云端看板**：它不扫描、不算账、不写云端。所以它的分层不是「领域 / 基础设施」，而是
-「取数 → 状态 → 版面」。包名都在 `com.jeidorf.tokenledger.mobile` 下。
-
-| 包 | 文件数 | 职责 | 谁依赖它 |
-|---|---|---|---|
-| 根包 `mobile/` | 49 | **取数与契约**：`SupabaseGateway`（云端 RPC）、`Models`/`StatsContracts`（JSON 契约）、`DashboardRepository`、`DashboardCache`/`QuotaCache`/`SessionStore`（加密落盘）、`AesGcmPreferenceCipher`（信封唯一实现） | 被所有子包依赖 |
-| `coordinator/` | 7 | **ViewModel 的编排层**：把仓库读到的数据编排成 `DashboardUiState`；每个 coordinator 一个关注点（统计、日历热图、筛选与查询、额度同步、会话、待机显示、下钻） | `LedgerDashboardV2Screen` |
-| `ui/foundation/` | 8 | 设计系统：`LedgerTokens`（颜色/间距/字号，与桌面 `tokens.css` 同值）、`LedgerMaterialTheme`、`V2Card`、`V2AtomicComponents`、格式化器 | 所有 `ui/*` |
-| `ui/` 其余子包 | 各 2–9 | 版面：`hero`（首屏）、`charts`（趋势/热力/环形）、`calendar`、`quota`、`sources`（工具与模型分布）、`details`（明细）、`navigation`（顶栏与查询上下文）、`controls`、`trend`、`split`、`dimensions`、`me`（设置）、`onboarding`、`adaptive`、`routing` | 屏幕装配处 |
-| `ui/ambient/` | 9 | 常亮/待机版面（`V2Ambient*`）与全屏小组件 `FullScreenWidgetV2` | 常亮服务与小组件宿主 |
-| `widget/` | 25 | **Glance 小组件**：`TokenLedgerWidget`（账本卡）、`RoutingLiveWidget`（实时路由）、`WidgetCardRows`/`WidgetGraphics`（行与图形）、`WidgetConfigStore`、接收器与刷新 | 系统小组件宿主 |
-| `wallpaper/` | 6 | 动态壁纸：`RoutingWallpaperService` + 渲染器 + 帧节拍 + 时间线 | 系统壁纸服务 |
-| `tile/`、`budget/`、`routing/`、`rhythm/`、`dimensions/` | 各 1–3 | 快捷设置磁贴、预算卡、路由卡、节奏卡、维度卡的模型与呈现 | 屏幕装配处 |
-
-**一条机器约束**：加密落盘信封只允许 `AesGcmPreferenceCipher.kt` 与 `SessionStore.kt` 两处出现
-`Cipher.getInstance`（第 22 条判据；`SessionStore` 的信封格式与 AAD 与偏好项缓存不同，理由见
-ADR-ARCH-205）。
-
-**验证方式**：`npm run android:check:offline` 在本机编译 main + test 两个源集并用 `android.jar` 桩跑
-JVM 单测，不需要 gradle / SDK / 模拟器。
-
 ## 5. 跨端契约的所有权
 
 | 契约 | 权威文件 | 消费方 |
@@ -249,17 +195,70 @@ JVM 单测，不需要 gradle / SDK / 模拟器。
 | 包体预算 | `node scripts/check-bundle-budget.mjs` | 图表与聚合 chunk 体积 |
 | 提交语言 | `npm run check:commits` | 中文提交主题 |
 
-## 门禁判据（`scripts/check-architecture.mjs`，共 10 条）
+## 7. Android 分层与所有权
 
-| 判据 | 拦什么 |
+`apps/android/` 是独立的 Gradle 工程（Compose + Material 3，只读云端看板）。
+包根 `com.jeidorf.tokenledger.mobile` 放模型、契约、网络、缓存与 ViewModel；界面按职责分目录。
+
+| 目录 / 文件 | 职责 | 不得做 |
+|---|---|---|
+| `Models.kt` | `StatsData` 等数据契约的 Kotlin 声明，以及 **`StatsJson`**：所有 `*ToJson` 编码器的唯一实现（缓存也复用它，见 ADR-ARCH-079） | 不画图、不发请求 |
+| `QuotaSnapshots.kt` | 额度契约与解析（与 `quota-provider-v1` 对齐） | 不持有 UI 状态 |
+| `SupabaseGateway.kt` / `SessionStore.kt` | 云端 RPC、会话与钥匙串 | 不直接拼界面文案 |
+| `DashboardViewModel.kt` / `DashboardCache.kt` / `QuotaCache.kt` | 状态编排、磁盘缓存（AES-GCM，密钥经 `KeystoreAesGcm`） | 不写 Compose |
+| `Ledger*.kt`（9 个文件） | **纯逻辑层**：格式化、额度领域、趋势/scrub、图表几何、布局适配、曲线数学、应用外观枚举 | 不持有可变状态、不调用系统 API |
+| `ui/**` | Compose 屏幕与组件（`ui/ambient/` 环境屏、`ui/foundation/` 原子组件、`ui/navigation/`） | 不直接读磁盘或网络 |
+| `widget/**` | 桌面小组件（含预览资源契约） | 不复用屏幕级组件 |
+| `dimensions/**`、`rhythm/**` | 云端维度的上传载荷与节奏聚合 | 不含 UI |
+
+**逻辑层的拆分原则**（ADR-ARCH-075/077/078）：同包顶层声明之间不需要 import，所以「按语义切文件」
+是零风险操作；切分判据是「这个文件能否用一句话说清职责」。当前 `Ledger*.kt` 最大 403 行。
+
+**验证方式**（本机即可，见 ADR-ARCH-075）：
+
+```bash
+npm run android:check:offline                 # 离线 kotlinc 编译 main+test 并跑 JVM 单测（无 Gradle）
+ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk   node scripts/run-android-gradle.mjs testDebugUnitTest lintDebug assembleDebug
+node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹配的渲染环境
+```
+
+**测试对文件布局的依赖**：本仓库有四处守卫测试按路径读源码（`RetiredWordingGuardTest`、
+`QuotaWindowConsistencyTest`、前端 `readAndroidLogicSources()`、`tauri-command-acl`）。
+搬文件后必须一起改，优先改成「扫语义集合」而不是「扫单个文件」（ADR-ARCH-046/077）。
+
+
+### 7.1 包级所有权与文件数
+
+| 包 | 文件数 | 职责 |
+|---|---|---|
+| 根包 `mobile/` | 49 | 取数与契约：`SupabaseGateway`（云端 RPC）、`Models`/`StatsContracts`、三个加密缓存、`AesGcmPreferenceCipher` |
+| `coordinator/` | 7 | ViewModel 的编排层，一个 coordinator 一个关注点 |
+| `ui/foundation/` | 8 | 设计系统：`LedgerTokens`（与桌面 `tokens.css` 同值）、`LedgerMaterialTheme`、原子组件、格式化器 |
+| `ui/` 其余子包 | 各 2–9 | 版面：`hero`、`charts`、`calendar`、`quota`、`sources`、`details`、`navigation`、`controls`、`trend`、`split`、`dimensions`、`me`、`onboarding`、`adaptive`、`routing` |
+| `ui/ambient/` | 9 | 常亮/待机版面与全屏小组件 |
+| `widget/` | 25 | Glance 小组件：账本卡、实时路由、行与图形、配置存储与刷新 |
+| `wallpaper/` | 6 | 动态壁纸服务、渲染器、帧节拍、时间线 |
+
+### 7.2 四条机器约束（都有判据守着）
+
+- **加密信封只有两处实现**：`AesGcmPreferenceCipher.kt` 与 `SessionStore.kt`（后者的信封与 AAD 不同，理由见 ADR-ARCH-205）；
+- **偏好文件必须登记**在 `state-files.md` 的「安卓侧的持久状态」一节；
+- **资源必须被引用**：`strings.xml` 每条与每个非 `values` 资源文件（否则就是没人知道的死资源）；
+- **只读看板**：`/rest/v1/` 后面只能是 `rpc`，不得直连表。
+
+
+## 门禁判据按类别（逐条清单见 `scripts.md`）
+
+**这里不写条数**：条数写在状态页与 `scripts.md`，两处都由判据核过；第三处再抄一遍只会漂——这里曾写着
+「共 10 条」，而脚本当时已经有 32 条。下面按**类别**说明它们拦什么。
+
+| 类别 | 拦什么 |
 |---|---|
-| `layer` | 跨层反向依赖 |
-| `prototype-leak` | 生产代码引用 `src/prototypes/**` |
-| `dev-mock-leak` | 除 `main.tsx` 外引用开发 mock |
-| `react-in-utils` | `src/utils/**` 引入 React |
-| `cycle` | 模块依赖环 |
-| `unanchored-slice` | 测试里 `x.slice(x.indexOf(...))` 定位（锚点缺失会被吞成空串或整份文件） |
-| `undocumented-env` | 环境变量读取点与 `docs/architecture/environment.md` 清单不一致（双向：漏登记与过期都报） |
-| `undocumented-state` | 持久化文件与 `docs/architecture/state-files.md` 清单不一致（双向：漏登记与过期都报） |
-| `undocumented-script` | `scripts/` 目录与 `docs/architecture/scripts.md` 索引不一致（双向） |
-| `judge-untested` | `check-*.mjs` 没有配套测试，也没在索引里说明原因（双向：登记了却已有测试也算过期） |
+| 分层与依赖 | 跨层反向依赖、模块依赖环、`src/utils/**` 引入 React、`src/hooks/**` 依赖组件 |
+| 泄漏 | 生产代码引用 `src/prototypes/**`；除 `main.tsx` 外引用开发 mock |
+| 测试质量 | 测试里 `x.slice(x.indexOf(...))` 这类无锚点定位；每条判据的测试必须**构造违规样本**（只跑真实仓库不算） |
+| 三份权威清单 | 环境变量（`environment.md`）、持久化文件（`state-files.md`）、脚本索引（`scripts.md`），均**双向**核对：漏登记与过期都报 |
+| 文档与代码同源 | 状态页数字、架构地图分层表、脚本索引的自测条数、`DESIGN.md` 的 schema 版本、顶层模块清单、ADR 索引与引用、当前事实类文档的路径与相对链接、文档里点名的 npm 脚本、工具链版本四处一致 |
+| 契约 | 每份契约都必须被代码或文档引用 |
+| 安卓 | 加密信封只允许白名单两处、偏好文件必须登记、资源必须被引用、只走 RPC 不得直连表 |
+| 门禁自身 | 判据脚本必须有测试、测试必须跑在 PR 主路径、CI 与本地 `npm run check` 步骤对齐、`cargo test` 必须串行 |
