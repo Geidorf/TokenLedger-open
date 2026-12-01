@@ -78,9 +78,21 @@ TypeError: window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener is not a f
 **已做**：`tests/setup.ts` 在每个用例前后各补一个空的 `unregisterListener`，让「拆 mock」与「稍后取消
 订阅」的先后顺序不再影响结果。三次全量复跑均为 0 errors。
 
-**仍未定位**：`GatewayPage.test.tsx > 显示运行状态、3462 地址与 token 尾号` 曾在一次全量跑里报
-「找不到『运行中』」，单独重跑与之后三次全量跑都通过。它可能与同一类「mock 拆得比组件卸载早」有关，
-但**没有证据**，先留在这里。
+**已定位（2026-12-01）**：`GatewayPage.test.tsx > 显示运行状态、3462 地址与 token 尾号` 曾在一次全量跑里
+报「找不到『运行中』」。原因不是 mock，而是**这个用例自己等得不够**：
+
+```ts
+expect((await screen.findAllByText('http://127.0.0.1:3462/v1')).length).toBeGreaterThan(0);
+expect(screen.getByText('运行中')).toBeInTheDocument();   // ← 同步断言，但它是同一批异步渲染的另一块
+```
+
+`findAllByText` 只保证**它那一个**元素到了；后面两行是同步 `getByText`。空载时同一次 flush 就把三块都
+渲染出来，机器一忙就拆成两次。改成逐个 `findByText` 等待即可，**这不是放宽超时，而是等到该等的东西**。
+
+单独重跑 6 次、改后全套跑多次，均通过。
+
+**同一形状的其他位置没有一并改**：`LiveWallpaperView` / `SessionAnalysisDrawer` 里有类似写法，但**没有
+一次失败记录**指到它们。等真出现再改，而不是按形状批量润色。
 
 ### `gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded`
 
