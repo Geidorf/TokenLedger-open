@@ -4,22 +4,27 @@ import { usageSubLabel, type UsageSub } from '../../utils/usageNavigation';
 import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { rangeDisplayName } from '../../utils/rangeDisplay';
 import { usageConclusion } from './usageSummary';
+import { useT } from '../../i18n';
 import './usage-page.css';
 
-const percent = (value: number | null) => (value === null ? '不可得' : `${(value * 100).toFixed(1)}%`);
+const percentOf = (value: number | null, unavailable: string) => (
+  value === null ? unavailable : `${(value * 100).toFixed(1)}%`
+);
 
 function Conclusion({ stats, range, customRange }: { stats: StatsData; range: RangeKey; customRange: CustomDateRange | null }) {
   const conclusion = usageConclusion(stats);
+  const t = useT();
   const delta = conclusion.deltaPercent;
+  // 这一行是一整句组合句：连词与句末标点也属于文案，所以每一段（含前导标点）都走词表。
   return (
     <p className="usage-conclusion" data-testid="usage-conclusion">
-      {rangeDisplayName(range, customRange)}有效 Token <b>{formatTokens(conclusion.effectiveTokens)}</b>
-      {conclusion.deltaDirection === 'new' && <>，上期同期无记录</>}
+      {rangeDisplayName(range, customRange)}{t('usage.summary.effectiveTokens')} <b>{formatTokens(conclusion.effectiveTokens)}</b>
+      {conclusion.deltaDirection === 'new' && <>{t('usage.summary.noBaseline')}</>}
       {delta !== null && (
-        <>，比上期同期 <b className={delta > 0 ? 'is-up' : ''}>{delta > 0 ? '+' : ''}{delta.toFixed(1)}%</b></>
+        <>{t('usage.summary.vsPrevious')}<b className={delta > 0 ? 'is-up' : ''}>{delta > 0 ? '+' : ''}{delta.toFixed(1)}%</b></>
       )}
-      {conclusion.leadTool && <>；{conclusion.leadTool.name} 占 <b>{(conclusion.leadTool.share * 100).toFixed(0)}%</b></>}
-      ；缓存复用率 <b>{percent(conclusion.cacheReuse)}</b>（缓存单列，不计入有效 Token）。
+      {conclusion.leadTool && <>{t('usage.summary.leadShare', { tool: conclusion.leadTool.name })}<b>{(conclusion.leadTool.share * 100).toFixed(0)}%</b></>}
+      {t('usage.summary.cacheReuse')} <b>{percentOf(conclusion.cacheReuse, t('usage.summary.unavailable'))}</b>{t('usage.summary.cacheNote')}
     </p>
   );
 }
@@ -44,6 +49,7 @@ export interface UsagePageProps {
  * 顶栏面包屑的子页部分对读屏隐藏，两处不重复朗读。
  */
 export function UsagePage({ sub, stats, range, customRange, toolbar, overview, requests, sessions, allowances, reports }: UsagePageProps) {
+  const t = useT();
   const label = usageSubLabel(sub);
   return (
     <div className="usage-page">
@@ -53,8 +59,8 @@ export function UsagePage({ sub, stats, range, customRange, toolbar, overview, r
         {sub === 'overview' && stats && (
           <div className="usage-summary">
             <Conclusion stats={stats} range={range} customRange={customRange} />
-            <span className="usage-cost" title="按本机价格表估算，未逐笔核价">
-              <b>{formatEstimatedUsd(stats.summary.totalCost)}</b>预估费用
+            <span className="usage-cost" title={t('usage.summary.costNote')}>
+              <b>{formatEstimatedUsd(stats.summary.totalCost)}</b>{t('usage.summary.estimatedCost')}
             </span>
           </div>
         )}

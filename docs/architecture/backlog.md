@@ -272,9 +272,8 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
   - `widget/WidgetPreview` 10 条里 **6 条是示例数据**（`5 小时` / `每周` / `7 天` 用来模仿真实额度窗口
     标签），其余 4 条已迁（`今日` 复用 `range.today`、浅色/深色复用 `widgetCfg.theme.*`、图注新增
     `widget.preview.caption`），基线 10 → **6**；
-  - `usage/UsagePage` 9 条里 **6 条是组合句片段**（`，上期同期无记录`、`；{工具} 占 `、
-    `；缓存复用率 `、`（缓存单列，不计入有效 Token）。`）——迁它们要先设计句级键与标点归属，
-    不是替换字符串（先例：`magpie.summary.separator` / `magpie.summary.tail` 那两个键）；
+  - `usage/UsagePage` 9 条**已全部迁完**（组合句片段按「前导标点也属于文案」逐个成键：`，上期同期无记录`、
+    `，比上期同期 `、`；{tool} 占 `、`；缓存复用率`、`（缓存单列，不计入有效 Token）。`），基线条目已删除；
 - **还没逐条看**：`cacheDisplay` 10、`priceTableStatus` 11、`widget/TrendSpark` 6、`widget/WidgetChrome` 6、
   `widget/RoutingCard` 8、`usage/usageSummary` 8、`quotaDisplay` 6、`rangeDisplay` 5、`reportTheme` 5；
 - **看起来是数据或既有约定**：`QuotaHighlights` 8（`includes('外网')` 是 provider 命名约定）、
