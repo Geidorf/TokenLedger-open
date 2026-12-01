@@ -1,4 +1,8 @@
-// 硬编码文案门禁：`src/**` 里不得**新增**含中文的字符串字面量。
+// 硬编码文案门禁：`src/**` 与 `apps/android/**` 里不得**新增**含中文的字符串字面量。
+//
+// 两个表面各有一份基线：桌面（`hardcoded-copy-baseline.json`，616 条 / 22 文件）与
+// 安卓（`android-copy-baseline.json`，约 1,6xx 条 / 1xx 文件）。安卓**要不要跟随界面语言是产品决定**，
+// 但「别再变多」不需要等那个决定——这正是棘轮存在的意义（ADR-ARCH-116）。
 //
 // 为什么是「不得新增」而不是「必须为零」：`FULLY_LOCALIZED` 是白名单制，新文件默认不在里面，
 // 于是漏掉了最顶层与最边缘的文件（`App.tsx` 就是这样漏了 14 处，见 ADR-ARCH-115）。
@@ -133,6 +137,89 @@ export function inlineLocaleTernaries(source, fileName = 'x.tsx') {
 }
 
 /** 走目录，收集所有参与统计的源文件（相对 root 的 posix 路径 → 条数）。 */
+export const ANDROID_BASELINE_PATH = 'docs/architecture/android-copy-baseline.json';
+
+/**
+ * Kotlin 里含中文的字符串字面量条数。
+ *
+ * 不走 TypeScript 编译器（它对 `.kt` 没有解析器），改用「先剥注释再找字面量」：
+ * Kotlin 的注释里中文极多，不剥会把注释算进去；行注释与块注释（含 KDoc）都要处理。
+ * 转义引号与字符串模板（`"${x}"`）按字面量处理，不做语义解析——这里只需要一个稳定的计数。
+ */
+export function kotlinChineseLiterals(source) {
+  let text = source;
+  // 块注释（含 KDoc）先整体去掉，避免里面的 `//` 与引号干扰。
+  text = text.replace(/\/\*[\s\S]*?\*\//gu, ' ');
+  // 行注释：只在「不在字符串里」的位置生效，简化做法是先按行切、丢掉 `//` 之后的部分，
+  // 再用原始引号做配对校验（含 `//` 的字符串在这里极少，且会被下面的配对检查兜住）。
+  const withoutLineComments = text
+    .split(String.fromCharCode(10))
+    .map((line) => {
+      const index = line.indexOf('//');
+      if (index < 0) return line;
+      const before = line.slice(0, index);
+      // 引号数为偶数才认为 `//` 在字符串外。
+      return (before.match(/"/gu) ?? []).length % 2 === 0 ? before : line;
+    })
+    .join(String.fromCharCode(10));
+
+  const CJK_PATTERN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
+  let count = 0;
+  let index = 0;
+  while (index < withoutLineComments.length) {
+    if (withoutLineComments[index] !== '"') {
+      index += 1;
+      continue;
+    }
+    // 三引号原生串
+    const raw = withoutLineComments.startsWith('"""', index);
+    const quote = raw ? '"""' : '"';
+    let cursor = index + quote.length;
+    let closed = false;
+    while (cursor < withoutLineComments.length) {
+      if (withoutLineComments[cursor] === '\\') {
+        cursor += 2;
+        continue;
+      }
+      if (withoutLineComments.startsWith(quote, cursor)) {
+        cursor += quote.length;
+        closed = true;
+        break;
+      }
+      cursor += 1;
+    }
+    if (!closed) break;
+    const body = withoutLineComments.slice(index + quote.length, cursor - quote.length);
+    if (CJK_PATTERN.test(body)) count += 1;
+    index = cursor;
+  }
+  return count;
+}
+
+/** 逐文件统计安卓 main 源集里的中文文案条数。 */
+export function scanAndroidDirectory(root) {
+  const counts = {};
+  const base = path.join(root, 'apps', 'android', 'app', 'src', 'main');
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!entry.name.endsWith('.kt')) continue;
+      const relative = path.relative(root, full).replaceAll('\\', '/');
+      const hits = kotlinChineseLiterals(fs.readFileSync(full, 'utf8'));
+      if (hits) counts[relative] = hits;
+    }
+  };
+  walk(base);
+  return counts;
+}
+
 export function scanDirectory(root) {
   const counts = {};
   const walk = (dir) => {
@@ -176,13 +263,15 @@ export function compareBaseline(current, baseline) {
  * 值变成 0..7。门禁当时**照样通过**——因为每个文件的「基线」都变成了 0 或个位数，
  * 而棘轮只拦「超过基线」。**基线坏了，棘轮就静默失效**，比不装还危险。
  */
-export function validateBaseline(baseline) {
+export function validateBaseline(baseline, options = {}) {
   const problems = [];
   if (!baseline || typeof baseline !== 'object' || Array.isArray(baseline)) {
     return ['基线必须是一个对象'];
   }
+  const prefix = options.prefix ?? 'src/';
+  const extension = options.extension ?? /\.tsx?$/u;
   for (const [file, count] of Object.entries(baseline)) {
-    if (!file.startsWith('src/') || !/\.(tsx?)$/.test(file) || file.includes(',')) {
+    if (!file.startsWith(prefix) || !extension.test(file) || file.includes(',')) {
       problems.push(`基线里的键不像源码路径：${file}`);
     }
     if (!Number.isInteger(count) || count <= 0) {
@@ -271,7 +360,39 @@ function main() {
     return 1;
   }
 
+  // 安卓表面：同一套棘轮语义，另一份基线。
+  const androidCurrent = scanAndroidDirectory(root);
+  const androidBaselineFile = path.join(root, ANDROID_BASELINE_PATH);
+  const androidBaseline = fs.existsSync(androidBaselineFile)
+    ? JSON.parse(fs.readFileSync(androidBaselineFile, 'utf8'))
+    : {};
+  const androidBaselineProblems = validateBaseline(androidBaseline, { prefix: 'apps/android/', extension: /\.kt$/u });
+  if (androidBaselineProblems.length) {
+    for (const problem of androidBaselineProblems) console.error(`${ANDROID_BASELINE_PATH}: ${problem}`);
+    console.error('基线文件已损坏——棘轮会因此静默失效，请先修好它。');
+    return 1;
+  }
+  const androidComparison = compareBaseline(androidCurrent, androidBaseline);
+  if (androidComparison.improvements.length) {
+    console.log(
+      `安卓文案比基线少了 ${androidComparison.improvements.length} 个文件——`
+      + `请把 ${ANDROID_BASELINE_PATH} 里对应条目调低或删除，棘轮才会真正收紧。`,
+    );
+  }
+  if (androidComparison.regressions.length) {
+    for (const { file, count, baseline: allowed } of androidComparison.regressions) {
+      console.error(`${file}: ${count} 条含中文的字面量，安卓基线是 ${allowed} 条。`);
+    }
+    console.error(
+      `安卓文案门禁失败：${androidComparison.regressions.length} 个文件新增了中文文案。`
+      + '安卓要不要跟随界面语言是产品决定，但**别再变多**不需要等那个决定——'
+      + '请走 res/values*/strings.xml，或先把决定拍下来再调基线。',
+    );
+    return 1;
+  }
+
   const total = Object.values(current).reduce((sum, count) => sum + count, 0);
+  const androidTotal = Object.values(androidCurrent).reduce((sum, count) => sum + count, 0);
   if (improvements.length) {
     console.log(
       `硬编码文案比基线少了 ${improvements.length} 个文件（${improvements.join('、')}）——`
@@ -279,7 +400,10 @@ function main() {
     );
   }
   if (!regressions.length) {
-    console.log(`硬编码文案门禁通过：${Object.keys(current).length} 个文件、${total} 条，均未超过基线。`);
+    console.log(
+      `硬编码文案门禁通过：桌面 ${Object.keys(current).length} 个文件、${total} 条；`
+      + `安卓 ${Object.keys(androidCurrent).length} 个文件、${androidTotal} 条，均未超过基线。`,
+    );
     return 0;
   }
   for (const { file, count, baseline: allowed } of regressions) {

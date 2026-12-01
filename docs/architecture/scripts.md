@@ -22,7 +22,7 @@
 |---|---|---|
 | `check-architecture.mjs` | `check-architecture.test.mjs` | 70 条 |
 | `check-workflow-runs.mjs` | `check-workflow-runs.test.mjs` | 7 条 |
-| `check-hardcoded-copy.mjs` | `check-hardcoded-copy.test.mjs` | 11 条 |
+| `check-hardcoded-copy.mjs` | `check-hardcoded-copy.test.mjs` | 14 条 |
 | `check-unused-exports.mjs` | `check-unused-exports.test.mjs` | 8 条 |
 | `check-sensitive-terms.mjs` | `check-sensitive-terms.test.mjs` | 8 条 |
 | `check-effective-tokens.mjs` | `check-effective-tokens.test.mjs` | 5 条 |
@@ -78,7 +78,7 @@
 | `check-architecture.mjs` | 架构判据（18 条）：分层方向、原型/mock 泄漏、依赖环、未锚定切片、环境变量与持久化文件清单漂移、脚本索引、判据测试覆盖、门禁接入 CI、状态页数字、架构地图分层表、**ADR 索引完整与引用落地**、**当前事实类文档里的路径必须存在**、**本表自测条数必须等于测试文件里的 `test(` 个数**、**设计文档里的「当前 schema 版本」必须等于代码里的最大版本**、**每个顶层 Rust 模块都必须进架构地图**、**安卓加密信封只允许白名单两处**、**每份契约都必须被引用**、**每条判据的测试必须构造违规样本**、**安卓偏好文件必须登记**、**本地门禁覆盖 CI 里不需外部环境的每一步**、**required-gates 点名的门禁必须存在**、**文档里点名的 npm 脚本必须存在**、**`cargo test` 必须带 `-- --test-threads=1`**、**工具链版本在 README、`engines`、CI 与 `rust-toolchain.toml` 四处必须一致** | `npm run check:architecture`、被 check-architecture.test.mjs 引用 |
 | `check-workflow-runs.mjs` | 工作流写法判据：`run:` 不得是裸多行值（YAML 会把它折叠成一条命令，让后续门禁变成参数） | `npm run check:workflows` |
 | `check-workflow-runs.test.mjs` | 上面那条判据的测试 | `npm run test:workflows` |
-| `check-hardcoded-copy.mjs` | 文案门禁三条规则：硬编码文案棘轮（基线在 `hardcoded-copy-baseline.json`）、模块级表不得直接调 `t()`、不得自己拼 locale 三元组 | `npm run check:copy` |
+| `check-hardcoded-copy.mjs` | 文案门禁三条规则：硬编码文案棘轮（**两个表面各一份基线**——桌面 `hardcoded-copy-baseline.json`、安卓 `android-copy-baseline.json`）、模块级表不得直接调 `t()`、不得自己拼 locale 三元组 | `npm run check:copy` |
 | `check-hardcoded-copy.test.mjs` | 上面那条判据的测试 | `npm run test:copy` |
 | `check-unused-exports.mjs` | 模块公开面判据：多余导出 + `utils` 的导出名在别处再导出一份 | `npm run check:exports` |
 | `check-sensitive-terms.mjs` | 公开仓库红线：名单只存 SHA-256 摘要；`--file` 查提交消息，`--tree-ratchet` 只拦新增 | `npm run check:sensitive` |

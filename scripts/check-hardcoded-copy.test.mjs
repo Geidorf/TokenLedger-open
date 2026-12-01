@@ -4,11 +4,45 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { chineseLiterals, compareBaseline, frozenLanguageTables, inlineLocaleTernaries, scanDirectory, validateBaseline } from './check-hardcoded-copy.mjs';
+import { chineseLiterals, compareBaseline, frozenLanguageTables, inlineLocaleTernaries, kotlinChineseLiterals, scanDirectory, validateBaseline } from './check-hardcoded-copy.mjs';
 
 // 这个判据是棘轮：基线记录当前每个文件的中文字面量条数，只拦「超过基线」。
 // 为什么不是「必须为零」：一次性清零要给 100+ 条文案补英文，不适合与结构治理混在一批；
 // 但继续增长必须被拦住。迁移后把基线调低，棘轮就再也退不回去。
+
+// 安卓表面用另一套扫描器：Kotlin 没有 TS 解析器，靠「先剥注释再找字面量」。
+test('Kotlin 扫描器：注释里的中文不算，字符串里的算', () => {
+  const source = [
+    '// 这一整行是注释，里面的中文不算',
+    '/** KDoc 里的中文也不算 */',
+    'val title = "本月用量"',
+    'val english = "Monthly usage"',
+    'val inline = "共 " + count + " 条" // 行尾注释',
+    'val escaped = "他说 \\"你好\\""',
+  ].join(String.fromCharCode(10));
+  // 逐条字面量计数：title、inline 的「共 」与「 条」、escaped —— 四条。
+  assert.equal(kotlinChineseLiterals(source), 4);
+});
+
+test('Kotlin 扫描器：三引号原生串与块注释里的引号不会错配', () => {
+  const source = [
+    '/* 注释里有一个引号 " 不该配对 */',
+    'val raw = """',
+    '  多行中文',
+    '"""',
+    'val plain = "plain text"',
+  ].join(String.fromCharCode(10));
+  // 只有三引号原生串那一条含中文；块注释里的引号不会把后续内容吞掉。
+  assert.equal(kotlinChineseLiterals(source), 1);
+});
+
+test('真实仓库的安卓基线完好，且两套基线各自校验前缀与后缀', () => {
+  const root = process.cwd();
+  const baseline = JSON.parse(fs.readFileSync(path.join(root, 'docs/architecture/android-copy-baseline.json'), 'utf8'));
+  assert.deepEqual(validateBaseline(baseline, { prefix: 'apps/android/', extension: /\.kt$/u }), []);
+  // 用桌面口径校验安卓基线应当报错——说明前缀/后缀真的参与判定。
+  assert.notDeepEqual(validateBaseline(baseline), []);
+});
 
 test('只统计含中文的字符串字面量，注释与英文不算', () => {
   const source = [
