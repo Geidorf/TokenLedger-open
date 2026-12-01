@@ -97,11 +97,20 @@
 
 ## 4. Rust 分层与所有权
 
-`src-tauri/src/lib.rs` 声明模块；`commands/` 是唯一的 IPC 边界。
+`src-tauri/src/lib.rs` 声明模块；**IPC 的注册是集中的，声明不是**。
+
+155 条 `#[tauri::command]` 里只有约 51 条在 `commands/`，其余 104 条写在各领域模块自己身上
+（`gateway/` 31、`local_backup/` 10、`quota/` 6、`widget_window.rs` 5、`quota_sync/` 5、
+`alert_webhook/` 5、`peer_sync/` 4……）。这是**有意的**：命令与它操作的领域状态放在同一个模块里，
+参数校验与 DTO 组装都不必跨模块借用私有字段。**唯一的强制约束是注册**——所有命令必须在
+`commands/mod.rs` 的 `generate_handler!` 里登记，`npm run check:tauri-commands` 双向核对声明与注册。
+
+> 此前这里写着「`commands/` 是唯一的 IPC 边界」——那是拆分早期的形状，早就不成立了；地图写错会
+> 让接手的人去错的地方找命令。
 
 | 层 | 位置 | 职责 |
 |---|---|---|
-| IPC | `src-tauri/src/commands/` | `#[tauri::command]` 入口、参数校验、DTO 组装；统一在 `commands/mod.rs` 注册 |
+| IPC | `commands/`（声明 + 注册）与各领域模块里的 `#[tauri::command]` | 命令与它操作的领域状态同处一个模块；**注册统一在 `commands/mod.rs`**，由 `check:tauri-commands` 双向核对 |
 | 领域 | `scanner/`（含 `other_tools/` 按工具分文件）、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish.rs`、`budget.rs`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs`、`usage_anomaly.rs`（用量异常：每条规则拿近期桶与上一周期中位数比）、`period_report.rs`（周报/月报的**到期判定**，报表本身由前端用同一份 Stats v2 快照生成）、`project_index.rs`（可选的本机项目维度，默认关闭）、`peer_live.rs`（读取对端网关的实时并发状态，供路由动画与 Android 壁纸） | 各自业务规则，不直接处理 UI |
 | 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`device_identity.rs`、`query_snapshot.rs`（把一次查询的结果以只读快照落盘，供明细/导出共用） | 存储、路径、身份 |
 | 共享口径 | `stable_hash.rs`（FNV-1a：行 id 与内容指纹）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
