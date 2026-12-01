@@ -63,6 +63,25 @@
 **为什么值得记**：这 150 个里若有 80 个是真死规则，那是 27 个样式文件里可观的体积与「改这个类会不会
 影响别处」的心智负担。但**它不能靠 grep 拍板**，所以先记下来，等有窗口的人按上面三步做。
 
+### (Q) 三处 hook 把**译文**存进 state：切语言后错误提示不会跟着变
+
+`useBehaviorAnalysis`（3 条）、`useBehaviorAnalysisSession`（6 条）、`useEntityDashboard`（5 条）在
+`setError` / `setFailure` / `setMessage` 里直接塞中文句子，而这些 state 会被组件原样渲染。后果：
+
+- 英文界面下这些错误提示是中文；
+- 更隐蔽的一条：**切换语言后，已经显示的错误仍是旧语言**——因为 state 里存的是译好的字符串，
+  不是「哪条键 + 什么参数」。这类提示偏偏会一直留着（错误在重试成功前不清），所以用户最容易撞见。
+
+**正确形状**：state 里存 `{ key: MessageKey, vars?: Vars }`（或 `null`），渲染处 `t(key, vars)`。
+这与 `usageSummary` 返回 `MessageKey`、`cacheDisplay` 用 `kind` 是同一个判断：**纯逻辑不该知道界面语言**。
+
+**试点范围**（建议先做 `useEntityDashboard`，它只有一条消费路径）：
+`src/hooks/useEntityDashboard.ts` 5 条 → 返回 `errorKey`/`messageKey`，`App.tsx` 透传，
+渲染处 `t(...)`；补一条「切语言后错误提示跟着变」的测试（先在没有该守卫时失败）。
+
+**为什么还没做**：这不是「把字面量换成 `t()`」的机械迁移——它改变 state 的形状与 props 契约，
+涉及 3 个 hook、3 个组件与它们的测试。值得单独一个窗口做，且要先定「错误 state 的类型」这一件事。
+
 ## 已知不稳定用例
 
 ### vitest 偶发单个失败（未定位到具体用例）
