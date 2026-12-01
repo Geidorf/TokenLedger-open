@@ -864,6 +864,36 @@ const NPM_RUN_EXEMPT_DOCS = new Set(['docs/architecture/decisions.md', 'docs/arc
  */
 const CARGO_TEST_CALL = /cargo test[^\n`'"]*/gu;
 
+/**
+ * 「需要 Node.js 22+」这句话只能有一处权威。
+ *
+ * 实测到的不一致：`README.md` 写「需要 Node.js 22+」、CI 全部用 `node-version: 22`，而 `package.json` 的
+ * `engines.node` 写着 `>=18`——第三处松了两档，于是 `npm install` 在 18/20 上照样往下走，坏在别处。
+ *
+ * 判据：`engines.node` 的下限必须等于 README 里写明的主版本。改一边不改另一边就会红。
+ */
+export function findNodeEngineDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  let pkg;
+  let readme;
+  try {
+    pkg = JSON.parse(readFile(path.join(root, 'package.json')));
+    readme = readFile(path.join(root, 'README.md'));
+  } catch {
+    return [];
+  }
+  const declared = pkg.engines?.node;
+  if (typeof declared !== 'string') return [];
+  const engineMajor = /([0-9]+)/u.exec(declared);
+  const readmeMajor = /Node\.js\s*([0-9]+)\+/u.exec(readme);
+  if (!engineMajor || !readmeMajor) return [];
+  if (engineMajor[1] === readmeMajor[1]) return [];
+  return [{
+    kind: 'node-engine-drift',
+    signature: 'engines:node',
+    detail: `README 写「Node.js ${readmeMajor[1]}+」，而 package.json 的 engines.node 是 ${declared}`,
+  }];
+}
+
 export function findCargoTestInvocationDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const sources = [];
   try {
@@ -1544,6 +1574,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const requiredGateDrift = findRequiredGateDrift(root);
   const docScriptDrift = findDocScriptDrift(root);
   const cargoTestDrift = findCargoTestInvocationDrift(root);
+  const nodeEngineDrift = findNodeEngineDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1592,6 +1623,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...requiredGateDrift,
     ...docScriptDrift,
     ...cargoTestDrift,
+    ...nodeEngineDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

@@ -43,6 +43,7 @@ import {
   findRequiredGateDrift,
   findDocScriptDrift,
   findCargoTestInvocationDrift,
+  findNodeEngineDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -928,6 +929,21 @@ test('cargo test 没带 --test-threads=1 要报出来（脚本、CI、文档都�
 
 test('真实仓库里所有 cargo test 调用都带 --test-threads=1', () => {
   assert.deepEqual(findCargoTestInvocationDrift(process.cwd()), []);
+});
+
+test('README 声明的 Node 主版本与 engines.node 不一致要报出来', () => {
+  const root = fixture({});
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ engines: { node: '>=18' } }));
+  fs.writeFileSync(path.join(root, 'README.md'), [
+    '需要 Node.js 22+、Rust 1.96+；构建 Android APK 另需 Android SDK 与 JDK 17。',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findNodeEngineDrift(root).map((entry) => entry.detail);
+  assert.deepEqual(drift, ['README 写「Node.js 22+」，而 package.json 的 engines.node 是 >=18']);
+});
+
+test('真实仓库的 Node 版本声明只有一处标准', () => {
+  assert.deepEqual(findNodeEngineDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

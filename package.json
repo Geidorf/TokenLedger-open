@@ -94,7 +94,7 @@
     "react-dom": "^19.2.7"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "os": [
     "darwin",
