@@ -393,3 +393,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 三个 hook 把中文错误句子存进 state：英文界面是中文，切语言后仍是旧语言 | 三个 hook 全部改成存 `LocalizedText`（键或原文）；`BehaviorAnalysisView`/`EntityDashboardModal` 渲染处 `renderLocalizedText`；测试改为断言键 | ADR-ARCH-226 |
 | 安卓 coordinator 里有 7 个「全部源集都没有调用方」的公开函数 | 删掉（24 行）；用精确文本匹配逐块删，前两次行号/正则编辑都把文件改坏并回滚 | —（判据需要 Kotlin AST，暂不立） |
 | 安卓的字符串与文件资源没有「必须被引用」的判据（桌面早有 `check-unused-exports`） | 新增第 31 条判据：`strings.xml` 每条与每个非 values 资源文件都必须被 `R.*` / `@*` 引用；实测当前 33 条字符串 + 43 个资源全有引用，故零容忍 | — |
+| 「安卓是只读看板」写在文档里，但没有任何东西拦「直连表」 | 第 32 条判据：`/rest/v1/` 后面只能是 `rpc`；实测当前 12 处全是 RPC，故零容忍 | — |

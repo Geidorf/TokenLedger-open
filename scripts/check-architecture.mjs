@@ -908,6 +908,51 @@ function workflowsText(root, readFile) {
  */
 const ANDROID_RESOURCE_KINDS = new Set(['drawable', 'layout', 'font', 'xml', 'mipmap', 'raw', 'anim', 'color', 'menu']);
 
+/**
+ * 安卓是**只读云端看板**：它只经 Supabase 的 RPC 读，不直接读写表。
+ *
+ * 这条是 `architecture-map.md` §4.1 与 `docs/DESIGN.md` 明写的架构属性，但此前只写在文档里——
+ * 谁哪天在 `SupabaseGateway` 里加一条 `/rest/v1/token_logs?...` 就直接读表了，没有任何东西会红。
+ *
+ * 判据只认一个客观事实：`/rest/v1/` 后面**只能是 `rpc`**。直连表的路径（含 `${...}` 拼接的）都算违规。
+ */
+export function findAndroidDirectTableDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const gateway = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile');
+  const offenders = [];
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!entry.name.endsWith('.kt')) continue;
+      let text;
+      try {
+        text = readFile(full);
+      } catch {
+        continue;
+      }
+      const relative = path.relative(root, full).replaceAll('\\', '/');
+      for (const match of text.matchAll(/"\/rest\/v1\/([^"]*)"/gu)) {
+        const rest = match[1];
+        if (rest.startsWith('rpc')) continue;
+        offenders.push(`${relative}: /rest/v1/${rest}`);
+      }
+    }
+  };
+  walk(gateway);
+  if (offenders.length === 0) return [];
+  return [{
+    kind: 'android-direct-table',
+    signature: 'android:supabase-direct-table',
+    detail: `安卓只读看板只能走 RPC，不得直连表：${offenders.slice(0, 3).join('\u3001')}`,
+  }];
+}
+
 export function findAndroidUnusedResourceDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
   const corpus = [];
@@ -1752,6 +1797,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const cargoTestDrift = findCargoTestInvocationDrift(root);
   const toolchainDrift = findToolchainDrift(root);
   const androidResourceDrift = findAndroidUnusedResourceDrift(root);
+  const androidDirectTableDrift = findAndroidDirectTableDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1802,6 +1848,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...cargoTestDrift,
     ...toolchainDrift,
     ...androidResourceDrift,
+    ...androidDirectTableDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

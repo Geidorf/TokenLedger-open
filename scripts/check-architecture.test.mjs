@@ -45,6 +45,7 @@ import {
   findCargoTestInvocationDrift,
   findToolchainDrift,
   findAndroidUnusedResourceDrift,
+  findAndroidDirectTableDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -998,6 +999,25 @@ test('安卓资源没人引用要报出来（字符串与文件资源都算）',
 
 test('真实仓库的安卓资源全部有引用', () => {
   assert.deepEqual(findAndroidUnusedResourceDrift(process.cwd()), []);
+});
+
+test('安卓直连 Supabase 表（而不是走 RPC）要报出来', () => {
+  const root = fixture({});
+  const dir = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Gateway.kt'), [
+    'val a = "/rest/v1/rpc/get_dashboard_stats_v2"',
+    'val b = "/rest/v1/token_logs?select=*"',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findAndroidDirectTableDrift(root).map((entry) => entry.detail);
+  assert.equal(drift.length, 1);
+  assert.match(drift[0], /token_logs/u);
+  assert.doesNotMatch(drift[0], /rpc\/get_dashboard/u);
+});
+
+test('真实仓库的安卓只走 RPC，没有直连表', () => {
+  assert.deepEqual(findAndroidDirectTableDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {
