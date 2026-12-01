@@ -45,6 +45,7 @@ import {
   findCargoTestInvocationDrift,
   findToolchainDrift,
   findAndroidUnusedResourceDrift,
+  findAndroidStringLocaleDrift,
   findAndroidDirectTableDrift,
   findLatencyPrecisionDrift,
   findMemoWithoutLanguageSubscription,
@@ -1000,6 +1001,41 @@ test('安卓资源没人引用要报出来（字符串与文件资源都算）',
 
 test('真实仓库的安卓资源全部有引用', () => {
   assert.deepEqual(findAndroidUnusedResourceDrift(process.cwd()), []);
+});
+
+test('安卓字符串资源缺译文或多译文都要报出来', () => {
+  const root = fixture({});
+  const res = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  fs.mkdirSync(path.join(res, 'values'), { recursive: true });
+  fs.mkdirSync(path.join(res, 'values-en'), { recursive: true });
+  fs.mkdirSync(path.join(res, 'values-night'), { recursive: true });
+  fs.writeFileSync(path.join(res, 'values', 'strings.xml'), [
+    '<resources>',
+    '  <string name="paired">成对</string>',
+    '  <string name="only_zh">只有中文</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(res, 'values-en', 'strings.xml'), [
+    '<resources>',
+    '  <string name="paired">paired</string>',
+    '  <string name="only_en">only English</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  // 夜间模式只写差异，天然是子集，不该被当成缺译文。
+  fs.writeFileSync(path.join(res, 'values-night', 'strings.xml'), [
+    '<resources>',
+    '  <string name="paired">夜间</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findAndroidStringLocaleDrift(root).map((entry) => entry.signature).sort();
+  assert.deepEqual(drift, ['values-en:only_en', 'values-en:only_zh']);
+});
+
+test('真实仓库的安卓字符串资源中英成对', () => {
+  assert.deepEqual(findAndroidStringLocaleDrift(process.cwd()), []);
 });
 
 test('安卓直连 Supabase 表（而不是走 RPC）要报出来', () => {

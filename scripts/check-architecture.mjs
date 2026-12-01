@@ -1105,6 +1105,76 @@ export function findAndroidUnusedResourceDrift(root = ROOT, readFile = (file) =>
   return drift;
 }
 
+/**
+ * 安卓的字符串资源必须**成对**：`values/` 里有的键，`values-en/` 里也必须有；反之亦然。
+ *
+ * 「翻译了一半」是最常见也最难发现的一类：加一条中文界面文案时顺手只写 `values/strings.xml`，
+ * 英文界面下那一条要么退回中文、要么显示成键名。编译器不管，`check:copy` 也不管（它管的是 Kotlin 字面量），
+ * 于是它会一直躺在那里，直到某个英文用户截图。
+ *
+ * 两个方向都要核：
+ * - **缺英文**：`values/` 有、`values-en/` 没有 → 英文界面下会掉回中文；
+ * - **多英文**：`values-en/` 有、`values/` 没有 → 源文案被删了，译文成了没人知道的死条目。
+ *
+ * 只核 `<string>`（与「安卓资源必须被引用」一致）；`plurals` / `string-array` 将来加了再说，
+ * 现在一条都没有，写进来只会是没被测过的分支。
+ */
+export function findAndroidStringLocaleDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  const readKeys = (folder) => {
+    const keys = new Set();
+    let files = [];
+    try {
+      files = fs.readdirSync(path.join(resRoot, folder)).filter((name) => name.endsWith('.xml'));
+    } catch {
+      return keys;
+    }
+    for (const file of files) {
+      let content;
+      try {
+        content = readFile(path.join(resRoot, folder, file));
+      } catch {
+        continue;
+      }
+      for (const match of content.matchAll(/<string name="([\w.]+)"/gu)) keys.add(match[1]);
+    }
+    return keys;
+  };
+
+  let folders = [];
+  try {
+    // 只比**语言限定符**目录。`values-night` 这类是「夜间模式覆盖，只写差异」，天然是子集，
+    // 拿它做「必须成对」的对象会立刻满屏误报——这是这条判据最容易写错的地方。
+    folders = fs.readdirSync(resRoot).filter((name) => /^values-[a-z]{2}(-r[A-Z]{2})?$/u.test(name));
+  } catch {
+    return [];
+  }
+  const base = readKeys('values');
+  if (base.size === 0 && folders.length === 0) return [];
+
+  const drift = [];
+  for (const folder of folders) {
+    const locale = readKeys(folder);
+    for (const key of base) {
+      if (locale.has(key)) continue;
+      drift.push({
+        kind: 'android-string-locale',
+        signature: `${folder}:${key}`,
+        detail: `安卓字符串缺 ${folder} 译文：${key}（英文界面下会掉回默认语言）`,
+      });
+    }
+    for (const key of locale) {
+      if (base.has(key)) continue;
+      drift.push({
+        kind: 'android-string-locale',
+        signature: `${folder}:${key}`,
+        detail: `安卓字符串 ${folder} 有、values 没有：${key}（源文案已删，译文成了死条目）`,
+      });
+    }
+  }
+  return drift;
+}
+
 export function findToolchainDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const drift = [];
   let pkg;
@@ -1856,6 +1926,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const toolchainDrift = findToolchainDrift(root);
   const androidResourceDrift = findAndroidUnusedResourceDrift(root);
   const androidDirectTableDrift = findAndroidDirectTableDrift(root);
+  const androidStringLocaleDrift = findAndroidStringLocaleDrift(root);
   const latencyPrecisionDrift = findLatencyPrecisionDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
@@ -1908,6 +1979,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...toolchainDrift,
     ...androidResourceDrift,
     ...androidDirectTableDrift,
+    ...androidStringLocaleDrift,
     ...latencyPrecisionDrift,
     ...layerDocDrift,
     ...unwiredGates,

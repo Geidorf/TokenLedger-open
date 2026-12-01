@@ -401,3 +401,5 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | `src/prototypes/` 2,915 行设计验证页：预览职责已由 `devMockTauri` + 截图回归承担 | 整体删除（7 个文件）、`App.tsx` 两个 `?view=*-prototype` 分支、`LAYER_ORDER` 与架构地图里的 `prototypes` 层、13 条读该目录的契约断言 | 见 backlog (U) 的断言去向表 |
 | 耗时格式「三套精度」到底要不要统一 | 复核后是**三种语义、三种读者**：`formatLatency`（用户看）、`formatLatencyDetailed`（网关排查）、`formatDuration`（会话总时长，粗到秒/分/时）。**不统一**，改立第 33 条判据：诊断精度只进网关页、用户精度不进网关页 | — |
 | 海报（`shareSummary` + `shareCardRenderer`）整块中文，英文界面下海报仍是中文 | **跟随界面语言**：61 个 `share.*` 键、月份名改用 `Intl`（不再维护 12 个名字、也不再解析 periodLabel 文本）、版式名走「键表 + 访问器」（模块级 `t()` 表会冻住语言）；`ShareSummary.periodMonth` 提供数据而不是让渲染器解析文本 | **导出模板仍固定中文**（`reportExport` / `shareCardRenderer` 之外的两份导出），两份主题名因此刻意保留两份 |
+| 安卓「我的」页 57 条中文文案写死在 Kotlin 里，英文界面下整页中文 | 全部搬进 `res/values/strings.xml`（56 条，拼接的 body 合并成一条）+ `values-en/` 英文；`budgetAlertMeta` 从普通函数改成 `@Composable` 才能读资源；安卓基线 1,648 / 125 → 1,585 / 124 | ADR-ARCH-227 |
+| 「翻译了一半」没有任何东西拦：加中文只写 `values/`，英文界面掉回中文或显示键名 | 新增第 34 条判据：`values/` 与每个语言限定符目录（`values-en` 等）的 `<string>` 键必须**双向**成对；`values-night` 这类覆盖目录天然是子集，必须排除——这是这条判据最容易写错的地方 | ADR-ARCH-227 |
