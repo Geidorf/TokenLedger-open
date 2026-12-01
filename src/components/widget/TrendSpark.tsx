@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { formatTokens } from '../../utils/format';
+import { t } from '../../i18n';
 import { monotoneCubicPath, type CurvePoint } from '../../utils/monotoneCubic';
 import type { CardTrend } from './cardModel';
 
@@ -74,8 +75,10 @@ function peakLabel(trend: CardTrend): string | null {
   if (best < 0 || !(trend.current[best] > 0)) return null;
   const bucket = trend.labels[best] ?? '';
   const day = /^\d{4}-(\d{2})-(\d{2})$/.exec(bucket);
-  const when = day ? `${Number(day[1])}月${Number(day[2])}日` : bucket;
-  return `峰值 ${when} ${formatTokens(trend.current[best])}`;
+  const when = day
+    ? t('dayDrill.date.monthDay', { month: Number(day[1]), day: Number(day[2]) })
+    : bucket;
+  return t('widget.trend.peak', { when, tokens: formatTokens(trend.current[best]) });
 }
 
 /** 量内容区宽度（clientWidth 不受设置页预览的缩放影响），首帧与测试环境用 328。 */
@@ -109,12 +112,16 @@ export function TrendSpark({ trend, rangeLabel, loading }: {
   if (!trend || !geometry) {
     return (
       <div ref={ref} className="wl-trend is-empty">
-        <span>{loading ? '' : '这个范围还没有走势'}</span>
+        <span>{loading ? '' : t('widget.trend.empty')}</span>
       </div>
     );
   }
   const peak = peakLabel(trend);
-  const label = `${rangeLabel}有效 Token 走势：实线为${rangeLabel}，虚线为${trend.previousLabel}${peak ? `；${peak}` : ''}`;
+  const label = t('widget.trend.aria', {
+    range: rangeLabel,
+    previous: trend.previousLabel,
+    peak: peak ? t('widget.trend.ariaPeak', { peak }) : '',
+  });
   return (
     <div ref={ref} className="wl-trend">
       <svg width={width} height={TREND_HEIGHT} viewBox={`0 0 ${width} ${TREND_HEIGHT}`} role="img" aria-label={label} focusable="false">
