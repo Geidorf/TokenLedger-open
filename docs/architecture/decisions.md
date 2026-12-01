@@ -4194,6 +4194,16 @@ let unique_key = format!("agg_{}_{}_{}_{}", key.machine_id, key.tool, key.model,
 **通用做法**：判据的作用域要按「这段话是在描述现状，还是在描述历史/提案」来划，而不是按文件后缀
 或目录来划。
 
+### 后来扩过的两次作用域
+
+1. 纳入了 `docs/contracts/*.md`——机器契约描述的是「现在必须成立的东西」。
+2. 扫描前缀从 `src|src-tauri|scripts|supabase|apps` 扩到加 `fixtures|tests|e2e`——这三个前缀只出现在
+   仓库里，不会有「运行时生成」的情况。**扩完当场抓到一处**：`tests/quota_parser.rs` 实际在
+   `src-tauri/tests/` 下。
+
+`docs/` 前缀**仍然排除**：① 公开仓库只发布文档的子集，`docs/task-logs/…`、`docs/BACKLOG.md` 是内部
+溯源标记；② 设计稿会写「建议新建 `docs/contracts/x.md`」，那是提案不是现状。
+
 ---
 
 ## ADR-ARCH-201 Rust 侧的「默认值十个副本」：三个查询类型共享同一张过滤表

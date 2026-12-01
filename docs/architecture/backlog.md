@@ -319,7 +319,7 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 | 项 | 现状 | 下一步 |
 |---|---|---|
-| 按路径复用生产文件 | `tests/quota_parser.rs` 用 `#[path]` 编译 `settings.rs`、`quota/mod.rs` 等；新模块必须同步登记 | 属于既有设计，不做重构；改这些文件时记得双份清单 |
+| 按路径复用生产文件 | `src-tauri/tests/quota_parser.rs` 用 `#[path]` 编译 `settings.rs`、`quota/mod.rs` 等；新模块必须同步登记 | 属于既有设计，不做重构；改这些文件时记得双份清单 |
 
 
 ## 文案迁移：机械可迁部分已收敛（2026-12-01 按基线重算）

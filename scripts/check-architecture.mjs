@@ -647,8 +647,11 @@ function markdownDocs(root) {
  * 带省略号的写法（`apps/android/…/Foo.kt`）跳过：它本来就不是一个可解析的路径。
  */
 const DOC_PATH_EXTENSIONS = ['rs', 'ts', 'tsx', 'mjs', 'kt', 'md', 'json', 'sql', 'css', 'yml', 'toml'];
+// 只认仓库根相对、且**一定在仓库里**的前缀。`docs/` 刻意排除：① 公开仓库只发布文档的一个子集，
+// `docs/task-logs/…`、`docs/BACKLOG.md` 等是内部溯源标记；② 设计稿会写「建议新建 `docs/contracts/x.md`」，
+// 那是提案不是现状。
 const DOC_PATH_PATTERN = new RegExp(
-  '`((?:src|src-tauri|scripts|supabase|apps)/[A-Za-z0-9_@./-]+\\.(?:' + DOC_PATH_EXTENSIONS.join('|') + '))`',
+  '`((?:src|src-tauri|scripts|supabase|apps|fixtures|tests|e2e)/[A-Za-z0-9_@./-]+\\.(?:' + DOC_PATH_EXTENSIONS.join('|') + '))`',
   'gu',
 );
 
