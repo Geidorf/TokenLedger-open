@@ -43,7 +43,7 @@ import {
   findRequiredGateDrift,
   findDocScriptDrift,
   findCargoTestInvocationDrift,
-  findNodeEngineDrift,
+  findToolchainDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -931,20 +931,33 @@ test('真实仓库里所有 cargo test 调用都带 --test-threads=1', () => {
   assert.deepEqual(findCargoTestInvocationDrift(process.cwd()), []);
 });
 
-test('README 声明的 Node 主版本与 engines.node 不一致要报出来', () => {
+test('README 声明的 Node 主版本、engines 与 CI 三者不一致要报出来', () => {
   const root = fixture({});
+  fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ engines: { node: '>=18' } }));
+  fs.writeFileSync(path.join(root, 'rust-toolchain.toml'), ['[toolchain]', 'channel = "1.96.0"', ''].join(String.fromCharCode(10)));
   fs.writeFileSync(path.join(root, 'README.md'), [
-    '需要 Node.js 22+、Rust 1.96+；构建 Android APK 另需 Android SDK 与 JDK 17。',
+    '需要 Node.js 22+、Rust 1.96+。',
     '',
   ].join(String.fromCharCode(10)));
-  const drift = findNodeEngineDrift(root).map((entry) => entry.detail);
-  assert.deepEqual(drift, ['README 写「Node.js 22+」，而 package.json 的 engines.node 是 >=18']);
+  fs.writeFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), [
+    'jobs:',
+    '  a:',
+    '    steps:',
+    '      - uses: actions/setup-node@v4',
+    '        with:',
+    '          node-version: 20',
+    '      - uses: dtolnay/rust-toolchain@1.94.0',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findToolchainDrift(root).map((entry) => entry.kind);
+  assert.deepEqual(drift.sort(), ['node-engine-drift', 'node-engine-drift-ci', 'rust-toolchain-drift']);
 });
 
-test('真实仓库的 Node 版本声明只有一处标准', () => {
-  assert.deepEqual(findNodeEngineDrift(process.cwd()), []);
+test('真实仓库的 Node 与 Rust 版本在文档、配置与 CI 里一致', () => {
+  assert.deepEqual(findToolchainDrift(process.cwd()), []);
 });
+
 
 test('索引的触发列必须真的调用那一份脚本', () => {
   const root = fixture({});

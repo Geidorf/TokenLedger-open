@@ -865,33 +865,88 @@ const NPM_RUN_EXEMPT_DOCS = new Set(['docs/architecture/decisions.md', 'docs/arc
 const CARGO_TEST_CALL = /cargo test[^\n`'"]*/gu;
 
 /**
- * 「需要 Node.js 22+」这句话只能有一处权威。
+ * 工具链版本在四处分别写着：README 的支持声明、`package.json` 的 `engines`、`rust-toolchain.toml`、
+ * 以及每个 CI 工作流的 `node-version` / `rust-toolchain@X`。
  *
- * 实测到的不一致：`README.md` 写「需要 Node.js 22+」、CI 全部用 `node-version: 22`，而 `package.json` 的
- * `engines.node` 写着 `>=18`——第三处松了两档，于是 `npm install` 在 18/20 上照样往下走，坏在别处。
+ * 实测到过一次真实分叉：README 写「Node.js 22+」、CI 全用 22，而 `engines.node` 松到 `>=18`——
+ * 最松的那处才是 `npm install` 真正照做的，于是坏在别处、报错与原因隔了三层。
  *
- * 判据：`engines.node` 的下限必须等于 README 里写明的主版本。改一边不改另一边就会红。
+ * 判据只比**主版本下限**：Node 比 README 与 `engines`，Rust 比 `toolchain.toml` 与 CI。
+ * 各处写法不同（`>=22` / `22` / `1.96.0`），所以统一取第一个数字组。
  */
-export function findNodeEngineDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+function workflowsText(root, readFile) {
+  let names = [];
+  try {
+    names = fs.readdirSync(path.join(root, '.github', 'workflows'));
+  } catch {
+    return '';
+  }
+  return names
+    .filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
+    .map((name) => {
+      try {
+        return readFile(path.join(root, '.github', 'workflows', name));
+      } catch {
+        return '';
+      }
+    })
+    .join(String.fromCharCode(10));
+}
+
+export function findToolchainDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const drift = [];
   let pkg;
   let readme;
+  let toolchain;
   try {
     pkg = JSON.parse(readFile(path.join(root, 'package.json')));
     readme = readFile(path.join(root, 'README.md'));
   } catch {
     return [];
   }
-  const declared = pkg.engines?.node;
-  if (typeof declared !== 'string') return [];
-  const engineMajor = /([0-9]+)/u.exec(declared);
-  const readmeMajor = /Node\.js\s*([0-9]+)\+/u.exec(readme);
-  if (!engineMajor || !readmeMajor) return [];
-  if (engineMajor[1] === readmeMajor[1]) return [];
-  return [{
-    kind: 'node-engine-drift',
-    signature: 'engines:node',
-    detail: `README 写「Node.js ${readmeMajor[1]}+」，而 package.json 的 engines.node 是 ${declared}`,
-  }];
+  try {
+    toolchain = readFile(path.join(root, 'rust-toolchain.toml'));
+  } catch {
+    toolchain = '';
+  }
+  const workflows = workflowsText(root, readFile);
+
+  // Node：README 的「Node.js N+」与 engines 的下限。
+  const declaredNode = pkg.engines?.node;
+  const readmeNode = /Node\.js\s*([0-9]+)\+/u.exec(readme);
+  const engineNode = typeof declaredNode === 'string' ? /([0-9]+)/u.exec(declaredNode) : null;
+  if (readmeNode && engineNode && readmeNode[1] !== engineNode[1]) {
+    drift.push({
+      kind: 'node-engine-drift',
+      signature: 'engines:node',
+      detail: `README 写「Node.js ${readmeNode[1]}+」，而 package.json 的 engines.node 是 ${declaredNode}`,
+    });
+  }
+  // Node：CI 的 `node-version: N` 也必须是同一个主版本。
+  const ciNode = [...workflows.matchAll(/node-version:\s*'?([0-9]+)'?/gu)].map((match) => match[1]);
+  if (readmeNode) {
+    const mismatched = [...new Set(ciNode)].filter((major) => major !== readmeNode[1]);
+    if (mismatched.length > 0) {
+      drift.push({
+        kind: 'node-engine-drift-ci',
+        signature: 'engines:node-ci',
+        detail: `CI 用的 Node 主版本 ${mismatched.join('\u3001')} 与 README 的「Node.js ${readmeNode[1]}+」不一致`,
+      });
+    }
+  }
+
+  // Rust：toolchain.toml 的 channel 与 CI 的 `rust-toolchain@X`。
+  const channel = /channel\s*=\s*"([0-9.]+)"/u.exec(toolchain);
+  const ciRust = [...new Set([...workflows.matchAll(/rust-toolchain@([0-9.]+)/gu)].map((match) => match[1]))];
+  const mismatchedRust = channel ? ciRust.filter((version) => version !== channel[1]) : [];
+  if (mismatchedRust.length > 0) {
+    drift.push({
+      kind: 'rust-toolchain-drift',
+      signature: 'engines:rust',
+      detail: `rust-toolchain.toml 是 ${channel[1]}，而 CI 用 ${mismatchedRust.join('\u3001')}`,
+    });
+  }
+  return drift;
 }
 
 export function findCargoTestInvocationDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
@@ -1574,7 +1629,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const requiredGateDrift = findRequiredGateDrift(root);
   const docScriptDrift = findDocScriptDrift(root);
   const cargoTestDrift = findCargoTestInvocationDrift(root);
-  const nodeEngineDrift = findNodeEngineDrift(root);
+  const toolchainDrift = findToolchainDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1623,7 +1678,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...requiredGateDrift,
     ...docScriptDrift,
     ...cargoTestDrift,
-    ...nodeEngineDrift,
+    ...toolchainDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({
