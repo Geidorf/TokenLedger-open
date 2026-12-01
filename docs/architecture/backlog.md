@@ -268,16 +268,22 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
 按基线逐文件重算之后，这 174 条的归属是：导出模板比上一版多算了 41（上一版把成本档位名也算进去），
 其余 **133 条分布在 25 个文件**里：
 
-- **可能还是机械可迁**（值得先看）：`widget/WidgetPreview` 10、`usage/UsagePage` 9、
-  `cacheDisplay` 10、`priceTableStatus` 11、`widget/TrendSpark` 6、`widget/WidgetChrome` 6、
+- **抽查过、多数不是机械可迁**（2026-12-01 逐条看过两个文件）：
+  - `widget/WidgetPreview` 10 条里 **6 条是示例数据**（`5 小时` / `每周` / `7 天` 用来模仿真实额度窗口
+    标签），真文案只有 3 条（`今日` / `浅色` / `深色`）加 1 条带 5 个插值的图注；
+  - `usage/UsagePage` 9 条里 **6 条是组合句片段**（`，上期同期无记录`、`；{工具} 占 `、
+    `；缓存复用率 `、`（缓存单列，不计入有效 Token）。`）——迁它们要先设计句级键与标点归属，
+    不是替换字符串（先例：`magpie.summary.separator` / `magpie.summary.tail` 那两个键）；
+- **还没逐条看**：`cacheDisplay` 10、`priceTableStatus` 11、`widget/TrendSpark` 6、`widget/WidgetChrome` 6、
   `widget/RoutingCard` 8、`usage/usageSummary` 8、`quotaDisplay` 6、`rangeDisplay` 5、`reportTheme` 5；
 - **看起来是数据或既有约定**：`QuotaHighlights` 8（`includes('外网')` 是 provider 命名约定）、
   `presets.ts` 1（`monogram: '火'`）、`useSettings` 1（错误文本匹配）、`brandIcons` 1；
 - **少量零散**：`App.tsx` 1、`ModelsDevImportDialog` 1、`hooks/*` 14、`kit` 11、`format` 2、
   `heldRangeNotice` 3、`quotaError` 4、`workbuddyAnalytics` 2。
 
-**所以「机械可迁档已清空」这句话现在不成立**——上一版只是没数完。要把这 133 条真正分完，得逐文件看
-一遍；`widget/*` 与 `usage/*` 那 40 余条最可能是下一批机械可迁。
+**所以「机械可迁档已清空」这句话现在不成立**——上一版只是没数完。而且抽查结果说明**「清空」这件事
+本身也不会靠下一批机械迁移达成**：那 19 条里只有 4 条是干净的替换，其余要么是示例数据，要么是组合句。
+要真正处理完，得逐文件看一遍并按条目定性（数据 / 组合句 / 真文案），不是一个统一的机械批。
 
 ### 分诊表怎么读
 
