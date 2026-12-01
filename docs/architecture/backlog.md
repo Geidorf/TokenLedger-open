@@ -63,17 +63,24 @@
 **为什么值得记**：这 150 个里若有 80 个是真死规则，那是 27 个样式文件里可观的体积与「改这个类会不会
 影响别处」的心智负担。但**它不能靠 grep 拍板**，所以先记下来，等有窗口的人按上面三步做。
 
-### vitest 偶发单个失败（未定位到具体用例）
+### vitest 偶发单个失败（已定位到一类根因，兜底已加）
 
-2026-11-30 共出现 **3 次**「2330 个里 1 个失败」，每次随后连跑都全绿。失败用例名一直没留下
-（dot 报告器 + 失败发生在与其它门禁串在同一条命令里的那次）。
+三次偶发失败里，有一次能在全量跑的汇总里看到 **2 条未处理的 rejection**：
 
-**新增数据点**：单独连跑 4 次 vitest，4 次全绿（2330 passed，每次 78–109 秒）。
-3 次失败全部发生在「同一条命令里串了 typecheck / lint / 多个 check-* / vitest / build」的场景，
-怀疑是并行进程把机器压满后与真实计时相关的用例抖动。
+```
+TypeError: window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener is not a function
+```
 
-**遇到时的处理**：先单独重跑 `npx vitest run`。连跑三次全绿即视为负载相关的抖动，
-不要据此改业务代码；如果某次留下了用例名，把它记到这里并查该用例是否用了真实计时。
+**根因**：`@tauri-apps/api/event` 的 `unlisten()` 是异步的。用例在 `afterEach` 里 `clearMocks()` 之后，
+某个组件（或它挂的 `useNativeEvents`）的取消订阅才落地，此时 `__TAURI_EVENT_PLUGIN_INTERNALS__` 已被
+清空。它会**让汇总多出「Errors」但不让任何用例失败**——假噪音比假红更难查。
+
+**已做**：`tests/setup.ts` 在每个用例前后各补一个空的 `unregisterListener`，让「拆 mock」与「稍后取消
+订阅」的先后顺序不再影响结果。三次全量复跑均为 0 errors。
+
+**仍未定位**：`GatewayPage.test.tsx > 显示运行状态、3462 地址与 token 尾号` 曾在一次全量跑里报
+「找不到『运行中』」，单独重跑与之后三次全量跑都通过。它可能与同一类「mock 拆得比组件卸载早」有关，
+但**没有证据**，先留在这里。
 
 ### `gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded`
 
