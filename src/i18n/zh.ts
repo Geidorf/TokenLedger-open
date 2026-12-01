@@ -675,6 +675,7 @@ export const zh = {
   'tokenSplit.cacheCombined': '缓存合计',
   'widget.toolEmpty': '这个范围还没有工具用量',
   'widget.toolOther': '其他',
+  'widget.preview.caption': '预览 · 示例数据（{layout} · {theme} · {range} · {size}）',
   'widget.toolCompositionAria': '工具构成（有效 Token 份额）',
   // 战报弹窗（ShareCardModal）
   'shareCard.costUnavailable': '预估费用不可得',

@@ -655,6 +655,7 @@ export const en: Record<MessageKey, string> = {
   'tokenSplit.cacheCombined': 'Cache total',
   'widget.toolEmpty': 'No tool usage in this range',
   'widget.toolOther': 'Other',
+  'widget.preview.caption': 'Preview · sample data ({layout} · {theme} · {range} · {size})',
   'widget.toolCompositionAria': 'Tool mix (share of effective tokens)',
   'shareCard.costUnavailable': 'Estimated cost unavailable',
   'shareCard.costLine': 'Estimated cost {amount}',

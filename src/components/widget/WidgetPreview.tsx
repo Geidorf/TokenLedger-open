@@ -3,6 +3,7 @@ import type { StatsData, ToolStat, UsageComparison } from '../../types';
 import {
   WIDGET_LAYOUTS,
   WIDGET_RANGES,
+  WIDGET_THEMES,
   resolveWidgetTheme,
   type WidgetConfig,
   type WidgetRange,
@@ -14,6 +15,7 @@ import { RoutingCard } from './RoutingCard';
 import { PanelCard } from './PanelCard';
 import { TrayTopBar } from './WidgetChrome';
 import '../../styles/widget.css';
+import { useT } from '../../i18n';
 
 /**
  * 设置页「桌面挂件」每张卡里的静态预览（T10.192，方案 §7 的 P12）。复用挂件的同一套卡片与板式，
@@ -191,6 +193,7 @@ function usePreviewScale<T extends HTMLElement>() {
 
 export function WidgetPreview({ surface, config }: { surface: WidgetSurface; config: WidgetConfig }) {
   const prefersLight = usePrefersLight();
+  const t = useT();
   const theme: CardTheme = resolveWidgetTheme(config.theme, prefersLight);
   const [now] = useState(() => Date.now());
   const model = useMemo(() => buildCardModel({
@@ -213,7 +216,10 @@ export function WidgetPreview({ surface, config }: { surface: WidgetSurface; con
   const [frameRef, scale] = usePreviewScale<HTMLDivElement>();
   const size = widgetCardSize(surface, config.layout);
   const layoutLabel = WIDGET_LAYOUTS.find((item) => item.id === config.layout)?.label ?? '';
-  const rangeLabel = config.layout === 'panel' ? '今日' : WIDGET_RANGES.find((item) => item.id === config.range)?.label ?? '';
+  const rangeLabel = config.layout === 'panel'
+    ? t('range.today')
+    : WIDGET_RANGES.find((item) => item.id === config.range)?.label ?? '';
+  const themeLabel = WIDGET_THEMES.find((item) => item.id === theme)?.label ?? '';
   return (
     <figure className="wl-preview">
       <div ref={frameRef} className="wl-preview-frame" style={{ height: Math.round(size.height * scale) }} aria-hidden="true" inert>
@@ -237,7 +243,12 @@ export function WidgetPreview({ surface, config }: { surface: WidgetSurface; con
         </div>
       </div>
       <figcaption className="wl-preview-caption">
-        {`预览 · 示例数据（${layoutLabel} · ${theme === 'light' ? '浅色' : '深色'} · ${rangeLabel} · ${size.width}×${size.height}）`}
+        {t('widget.preview.caption', {
+          layout: layoutLabel,
+          theme: themeLabel,
+          range: rangeLabel,
+          size: `${size.width}×${size.height}`,
+        })}
       </figcaption>
     </figure>
   );
