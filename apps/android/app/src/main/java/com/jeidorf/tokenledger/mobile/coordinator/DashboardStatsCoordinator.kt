@@ -122,10 +122,6 @@ internal class DashboardStatsCoordinator(
         _statsState.value = state.copy(contentIdentity = identity)
     }
 
-    fun updateStatsState(transform: (StatsSubState) -> StatsSubState) {
-        _statsState.update(transform)
-    }
-
     fun startDashboardRequest(
         currentQuery: DashboardQuery,
         currentEntity: DashboardEntity?

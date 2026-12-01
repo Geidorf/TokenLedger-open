@@ -89,21 +89,11 @@ internal class CalendarHeatmapCoordinator(
     private var calendarHeatmapIdentity: CalendarHeatmapIdentity? = null
     private var calendarHeatmapJob: Job? = null
 
-    fun currentIdentity(): CalendarHeatmapIdentity? = calendarHeatmapIdentity
-
-    fun setCalendarState(state: CalendarHeatmapUiState) {
-        _calendarState.value = state
-    }
-
     fun reset() {
         activeCalendarHeatmapRequestId = DashboardRequestIdentity.nextId()
         calendarHeatmapIdentity = null
         calendarHeatmapJob?.cancel()
         _calendarState.value = CalendarHeatmapUiState.Idle
-    }
-
-    fun cancelJob() {
-        calendarHeatmapJob?.cancel()
     }
 
     fun synchronizeCalendarHeatmap(

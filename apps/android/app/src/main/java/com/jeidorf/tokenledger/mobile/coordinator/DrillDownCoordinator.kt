@@ -47,10 +47,6 @@ internal class DrillDownCoordinator(
 
     fun currentDayReviewSource(): DayReviewSourceSnapshot? = dayReviewSourceSnapshot
 
-    fun clearDayReviewSource() {
-        dayReviewSourceSnapshot = null
-    }
-
     fun selectSection(section: DashboardSection, onRestoreFromDayReview: () -> Unit) {
         if (section == DashboardSection.Entity || _state.value.section == section) return
         if (section != DashboardSection.Details && _state.value.dayReviewReturn != null) {

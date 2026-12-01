@@ -67,8 +67,6 @@ internal class QuotaSyncCoordinator(
     private var quotaFreshnessJob: Job? = null
     private var quotaCacheMutationJob: Job? = null
 
-    fun currentQuota(): QuotaUiState = _quotaState.value
-
     fun setQuota(state: QuotaUiState) {
         _quotaState.value = state
     }

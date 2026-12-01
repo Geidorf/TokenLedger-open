@@ -291,10 +291,15 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 - **`@Composable` 组件**（`V2DonutChart`、`V2SectionHeader`、`V2QuotaWindow`…）——可能是**为下一屏预留**
   的零件，删之前得先确认不是「马上要用」。
 
-**为什么没删成**：试着批量删那 7 个 coordinator 函数，**两次都把文件改坏**——第一次用正则匹配函数体，
-非贪婪 `}` 匹配吃掉了后面的 `fun reset()`；第二次改用行号范围，边界又差一行（把 `fun reset() {` 的
-签名删了、留下函数体）。`android:check:offline` 每次都如实报出 `Expecting member declaration`，
-两次都回滚了。
+**删这 7 个的过程本身值得记**：前两次都把文件改坏了——第一次用正则匹配函数体，非贪婪 `}` 吃掉了后面的
+`fun reset()`；第二次改用行号范围，边界又差一行（删了 `fun reset() {` 的签名、留下函数体）。
+`android:check:offline` 每次都如实报 `Expecting member declaration`，两次都干净回滚。
+
+**第三次用「精确文本匹配」逐块删，一次过**：7 个函数、24 行，`android:check:offline` 编译 0 错误、
+87 个测试类通过。
+
+**这条经验比那 24 行值钱**：改别人的 Kotlin/TS 结构时，**行号与正则都是猜；只有「把要删的那段原文
+贴出来」才是确定的**。批量脚本省下的时间，会在一次改坏 + 回滚 + 重来里全部还回去。
 
 **结论与下一步**：文本计数能**找候选**，但**不能当判据**（Kotlin 的接口实现、委托、Compose 预览都靠约定
 调用，静态文本看不见）。要真删，正确做法是**一次只删一个函数、每次跑一遍 `android:check:offline`**，

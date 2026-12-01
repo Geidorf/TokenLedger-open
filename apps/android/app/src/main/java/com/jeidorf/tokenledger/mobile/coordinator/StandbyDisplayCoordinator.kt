@@ -48,10 +48,6 @@ internal class StandbyDisplayCoordinator(
     val isLowPowerDisplayVisible: Boolean
         get() = _standbyState.value.lowPowerDisplayVisible
 
-    fun setVisible(visible: Boolean) {
-        _standbyState.update { it.copy(lowPowerDisplayVisible = visible) }
-    }
-
     fun openLowPowerDisplay(hasVisibleData: Boolean, onPrepareUi: () -> Unit) {
         if (!hasSession() || !hasVisibleData) return
         cancelTimers()
