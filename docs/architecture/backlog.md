@@ -207,6 +207,15 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 **现在唯一确定的事**：这是一处**跨端不一致**——同一个产品，桌面能切英文，安卓不能。它此前没有被任何文档
 记录过，因为桌面的文案讨论只覆盖 `src/`。
 
+**2026-12-01 更新：产品已拍板「跟随」，第一批已完成。** 走原生 `values-*/strings.xml`，
+先立第 34 条判据（`values/` 与语言限定符目录的 `<string>` 键双向成对，`values-night` 这类覆盖目录排除），
+再迁「设置」（`V2MeSection.kt` 57 条 → 56 条资源）。基线 **1,648 / 125 → 1,585 / 124**。
+
+剩下按 **设置 → 额度 → 看板主屏** 分批，每批把该包的基线调到 0 并跑 `npm run android:check:offline`。
+两条经验（ADR-ARCH-227）：**每一条都要先判断它是文案还是数据**（`QuotaLabels` 的 `5 小时窗口` 是识别器要匹配
+的上游标签，翻掉就认不出来）；**能进 composable 的进 composable，进不去的把 `Context` 显式传进去**，
+不要为了「保持纯函数」再自建一份 Kotlin 词表。
+
 ### (S) 安卓的「无人调用的函数」没有判据，而文本计数法不足以支撑批量删除
 
 桌面有 `check-unused-exports`（`src/**` 的导出无人 import 即报）。安卓侧没有对应判据。
