@@ -305,7 +305,25 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 调用，静态文本看不见）。要真删，正确做法是**一次只删一个函数、每次跑一遍 `android:check:offline`**，
 而不是攒成一批行号编辑；要立判据，则需要 Kotlin 语法树（而不是正则），那是另一个量级的投入。
 
-**留着的理由**：7 个函数、约 25 行，收益低于「改坏一次文件再回滚」的代价。
+### 剩下的 19 个候选：成型的 UI 组件，**决定不删**
+
+抽样看过 6 个 `@Composable`，全是**有完整实现、只是还没接线**的组件：
+
+| 组件 | 文件行数 |
+|---|---|
+| `V2ToolSourceRows` | 271 |
+| `V2DonutChart`（`DonutChartCanvas.kt`） | 151 |
+| `V2QuotaWindow` | 136 |
+| `V2FilterButton`（`V2QueryContext.kt`） | 128 |
+| `V2SectionHeader`（`V2CompositionCard.kt`） | 121 |
+| `V2CalendarSummary` | 64 |
+
+**删它们不是「删死代码」，是「砍掉一条还没接上的手臂」**——这些是某个屏幕会用的零件，只是那个屏幕还没做。
+该不该保留，只有声称要做那些屏的人能回答，所以**列表留下、代码不动**。
+
+判据也不适合立：`@Composable` 可能只被 `@Preview` 或未来的截面调用，静态文本看不见意图；真要立需要
+Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于它拦下的东西。**「没人调用」与「不该存在」是两个
+判断：前者机器能算，后者要人。**
 
 ## 已知不稳定用例（不是回归）
 
