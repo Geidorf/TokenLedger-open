@@ -658,6 +658,44 @@ fn init_local_cache(db_path: &std::path::Path) {
     }
 }
 
+/// 日志后端：`src-tauri` 里有 193 处 `log::`，此前**没有任何接收者**——它们全部写进虚空。
+///
+/// 目标与取舍：
+///
+/// - **写到应用日志目录**（`tokenledger.log`），滚写到 2 MiB 后保留上一份（`.1`），不做无限增长；
+/// - **默认 `warn`**：193 处里 115 条 warn + 17 条 error，已经覆盖「出问题时要知道的」；info/debug 默认
+///   不落盘，避免把扫描细节与路径长期写进磁盘。需要排查时用环境变量临时抬到 `info` / `debug`；
+/// - **不接 webview**：前端不通过这个插件写日志（`console.*` 走 `reportError`），所以不需要
+///   `plugin:log|log` 权限，也不给 webview 多开一条写盘通道。
+///
+/// **写日志的一条纪律**：`log::` 的参数会原样落盘。错误串里可能带本机路径或密钥，新写的日志行要么只
+/// 写稳定标识（工具名、状态码、计数），要么用 `crate::redact` 的掩码；不要把整段 `Debug` 输出丢进来。
+fn log_level_from_env() -> log::LevelFilter {
+    match std::env::var("TOKENLEDGER_LOG").ok().as_deref() {
+        Some("trace") => log::LevelFilter::Trace,
+        Some("debug") => log::LevelFilter::Debug,
+        Some("info") => log::LevelFilter::Info,
+        Some("warn") => log::LevelFilter::Warn,
+        Some("error") => log::LevelFilter::Error,
+        Some("off") => log::LevelFilter::Off,
+        _ => log::LevelFilter::Warn,
+    }
+}
+
+fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri_plugin_log::Builder::new()
+        .level(log_level_from_env())
+        .targets([
+            tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                file_name: Some("tokenledger".to_string()),
+            }),
+            tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+        ])
+        .max_file_size(2 * 1024 * 1024)
+        .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
+        .build()
+}
+
 pub fn run() {
     let app_ctx = Arc::new(AppContext::new());
     let db_path = db::get_db_path(&app_ctx);
@@ -760,6 +798,7 @@ pub fn run() {
         ))
         // Alerts are sent from Rust only; no webview is granted `notification:*`.
         .plugin(tauri_plugin_notification::init())
+        .plugin(log_plugin())
         .manage(app_ctx.clone())
         .manage(gateway_state.clone())
         .manage(settings_state.clone())

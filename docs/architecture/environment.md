@@ -14,6 +14,7 @@
 | `TOKENLEDGER_CODEX_BIN` | 指定 Codex 可执行文件路径，跳过 PATH 与打包布局探测。 |
 | `TOKENLEDGER_CODEXBAR_BIN` | 指定兜底状态栏 CLI 的路径。 |
 | `TOKENLEDGER_ANTIGRAVITY_CLI_BIN` | 指定 Antigravity CLI（`agy`）路径。 |
+| `TOKENLEDGER_LOG` | 日志级别：`trace` / `debug` / `info` / `warn` / `error` / `off`，默认 `warn`。只在排查时临时抬高，不写进设置页——日志落盘量大，不该成为一个「点了就忘」的开关。 |
 | `CODEX_HOME` | Codex 自己的会话目录约定；我们只读，用于本地额度与会话扫描。 |
 | `CLAUDE_CONFIG_DIR` | Claude Code 的配置目录约定；只读。 |
 
@@ -129,6 +130,7 @@ TokenLedger 的原则是**按各工具自己的约定找数据**，不发明新�
 - `TOKENLEDGER_LEGACY_MIGRATION_TEST_CHILD`
 - `TOKENLEDGER_LOCAL_STATE_WORKER_ROLE`
 - `TOKENLEDGER_LOCAL_STATE_WORKER_ROOT`
+- `TOKENLEDGER_LOG`
 - `TOKENLEDGER_MINIMAX_REAL_HOME`
 - `TOKENLEDGER_PENDING_LOCK_WORKER_ROLE`
 - `TOKENLEDGER_PENDING_LOCK_WORKER_ROOT`

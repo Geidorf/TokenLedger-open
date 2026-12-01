@@ -195,37 +195,6 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 删除会减少约 1.1k 行源码与一个图表 chunk，但可能丢掉设计溯源。需要产品确认。
 
-### (C) Rust 侧的 193 条日志目前没有接收者
-
-**证据**：`src-tauri/src` 里有 193 处 `log::debug!/info!/warn!/error!`，但整个 crate
-**没有安装任何 logger backend**：`Cargo.toml` 只有 `log = "0.4"`，`Cargo.lock` 里没有
-`env_logger` / `simple_logger` / `tauri-plugin-log` / `fern`，源码里也没有
-`set_logger` / `set_max_level`。没有 backend 时 `log` 宏是空操作，于是后台扫描失败、
-配额同步失败、云同步失败、macOS 壁纸失败这类诊断在真实运行里**一条都不落盘**。
-
-生产路径上还能看到的只有 4 处 `eprintln!`（`report_fatal` 的启动失败、云端 HTTP 重试、
-会话闸门自愈失败、内容采样通知失败）——而 Windows 的 GUI 构建没有控制台，stderr 也看不到。
-
-**为什么没直接修**：加 backend 不是纯技术选择，牵涉三件需要拍板的事：
-
-1. **落盘位置与保留期**：Tauri 应用数据目录下的 `logs/`？按天滚动还是按大小？
-   托盘与后台任务每天会产生多少行？
-2. **隐私边界**：本仓库对隐私的处理很严格（`redact.rs` 遮蔽密钥、项目名默认不上传、
-   日志里不得出现路径/账号/金额）。日志文件一旦落盘，`log::warn!` 里现存的
-   `{error}` 是否可能带上路径或密钥必须逐条复核，不能靠约定。
-3. **默认级别与用户可见性**：默认 `info` 还是 `warn`？用户能否在设置页看到「打开日志目录」？
-
-**可选方案**（按复杂度从低到高）：
-
-| 方案 | 说明 | 代价 |
-|---|---|---|
-| 只装 `tauri-plugin-log`，默认 `warn`，滚写到应用数据目录 | 改动最小，立刻让现有 193 条生效 | 需要逐条复核 `{error}` 是否可能泄露路径/密钥 |
-| 开发期 `env_logger` + 发布期文件 | 开发体验好 | 两套配置，容易「只在开发机有日志」 |
-| 换成 `tracing` + subscriber | 结构化字段、可分层过滤 | 一次性改写 198 处调用 |
-
-**建议**：先做第一种，并把「日志内容不得含路径/账号/金额」写入 `redact.rs` 的模块文档，
-再加一条只扫描 `log::` 调用参数里是否出现 `path`/`key`/`token` 变量的粗筛测试。
-
 ### (D) 前端 4 处 `console.*` 是唯一的诊断出口，且中英文混用（2026-12-01 实测 4 处，原文写 9 处）
 
 **证据**：`src/App.tsx`、`AppHeader.tsx`、`useStats.ts`、`useBehaviorAnalysis.ts`、
