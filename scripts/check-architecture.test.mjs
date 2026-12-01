@@ -627,10 +627,21 @@ test('当前事实类文档引用了不存在的路径要报出来', () => {
     '失效：地图写着 `src/utils/gone.ts`。',
     '拟建：`src/utils/future.ts` 还没落地。',
     '裸名与运行时文件不算：`runner.rs` 与 `prices.overrides-state.json`。',
+    '相对链接：[契约](contracts/ok-v1.md) 与 [坏的](contracts/gone-v1.md)。',
     '',
   ].join(String.fromCharCode(10)));
+  fs.mkdirSync(path.join(root, 'docs', 'contracts'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', 'contracts', 'ok-v1.md'), ['# 甲', ''].join(String.fromCharCode(10)));
   const drift = findDocPathDrift(root).map((entry) => entry.signature);
-  assert.deepEqual(drift, ['docs/DESIGN.md:src/utils/gone.ts']);
+  // 反引号里的根相对路径与 markdown 相对链接都核；后者按文档所在目录解析。
+  assert.deepEqual(drift, ['docs/DESIGN.md:src/utils/gone.ts', 'docs/DESIGN.md:contracts/gone-v1.md']);
+});
+
+test('开工必读的三份文档也纳入路径判据', () => {
+  const root = fixture({});
+  fs.writeFileSync(path.join(root, 'AGENTS.md'), ['见 [协作](CONTRIBUTING-GONE.md)。', ''].join(String.fromCharCode(10)));
+  const drift = findDocPathDrift(root).map((entry) => entry.kind);
+  assert.deepEqual(drift, ['doc-link-missing']);
 });
 
 test('历史性文档（decisions / history）不参与路径判据', () => {

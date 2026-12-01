@@ -653,7 +653,8 @@ const DOC_PATH_PATTERN = new RegExp(
 );
 
 function currentTruthDocs(root) {
-  const files = ['README.md', 'docs/DESIGN.md', 'docs/REQUIREMENTS.md'];
+  // `AGENTS.md` / `CONTRIBUTING.md` / `CLAUDE.md` 是**开工必读**的三份，链接一断就是「第一份文档就指错」。
+  const files = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'CLAUDE.md', 'docs/DESIGN.md', 'docs/REQUIREMENTS.md'];
   // 机器契约描述的是「现在必须成立的东西」，与设计稿（`docs/design/`）不同：后者是提案，
   // 里面写「新文件 X」是计划而不是现状，把提案也纳入只会逼人去改历史方案。
   try {
@@ -1295,6 +1296,7 @@ export function findDocPathDrift(root = ROOT, readFile = (file) => fs.readFileSy
     } catch {
       continue;
     }
+    const docDir = path.posix.dirname(file);
     for (const line of text.split(String.fromCharCode(10))) {
       // 设计稿里「拟建」的路径还没落地，不算漂移。
       if (line.includes('拟建') || line.includes('待建')) continue;
@@ -1306,6 +1308,17 @@ export function findDocPathDrift(root = ROOT, readFile = (file) => fs.readFileSy
           kind: 'doc-path-missing',
           signature: `${file}:${target}`,
           detail: `${file} 引用的路径不存在：${target}`,
+        });
+      }
+      // 相对链接 `[文字](../contracts/x.md)` 也核一层：它按**文档自己所在目录**解析。
+      for (const match of line.matchAll(/\]\((\.{0,2}\/?[A-Za-z0-9_@./-]+\.md)\)/gu)) {
+        const target = match[1];
+        if (/^https?:/u.test(target) || target.includes('...')) continue;
+        if (fs.existsSync(path.posix.join(root, docDir, target))) continue;
+        drift.push({
+          kind: 'doc-link-missing',
+          signature: `${file}:${target}`,
+          detail: `${file} 里的相对链接指向不存在的文件：${target}`,
         });
       }
     }
