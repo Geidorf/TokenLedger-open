@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
+import type { LocalizedText } from '../i18n/localizedText';
 import { invoke } from '@tauri-apps/api/core';
 import type { DetailFilters } from '../types';
 import type { BehaviorAnalysisResponse, CustomDateRange, UsageDetailsEnvelope } from '../types';
@@ -123,7 +125,8 @@ export function behaviorSessionKey(session: BehaviorSessionRef): string {
 }
 
 function windowLabel(start: string, end: string): string {
-  return start === end ? start : `${start} 至 ${end}`;
+  // 「A 至 B」的连接词属于文案：中文用「至」，英文用「–」。
+  return start === end ? start : t('behavior.windowRange', { start, end });
 }
 
 /**
@@ -142,7 +145,7 @@ function windowLabel(start: string, end: string): string {
 export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow, 'start' | 'end' | 'timezone'> | null) {
   const [record, setRecord] = useState<SessionAnalysisRecord | null>(null);
   const [locatingKey, setLocatingKey] = useState<string | null>(null);
-  const [failure, setFailure] = useState('');
+  const [failure, setFailure] = useState<LocalizedText | null>(null);
   const generation = useRef(0);
   const start = analysed?.start ?? null;
   const end = analysed?.end ?? null;
@@ -154,7 +157,7 @@ export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow
     generation.current += 1;
     setRecord(null);
     setLocatingKey(null);
-    setFailure('');
+    setFailure(null);
   }, [start, end, timezone]);
 
   useEffect(() => () => { generation.current += 1; }, []);
@@ -163,14 +166,21 @@ export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow
     if (start === null || end === null || timezone === null) return;
     const id = ++generation.current;
     setLocatingKey(behaviorSessionKey(session));
-    setFailure('');
+    setFailure(null);
     try {
       const found = await findBehaviorSessionRecord(session, { start, end, timezone });
       if (id !== generation.current) return;
       if (found) setRecord(found);
-      else setFailure(`本次分析的区间（${windowLabel(start, end)}）内已找不到会话 ${session.id} 的明细记录，可能已被清理，暂时无法逐轮分析。`);
+      else {
+        setFailure({
+          key: 'behavior.sessionMissing',
+          vars: { window: windowLabel(start, end), session: session.id },
+        });
+      }
     } catch {
-      if (id === generation.current) setFailure(`暂时无法读取本机明细来定位会话 ${session.id}，请稍后重试。`);
+      if (id === generation.current) {
+        setFailure({ key: 'behavior.sessionUnreadable', vars: { session: session.id } });
+      }
     } finally {
       if (id === generation.current) setLocatingKey(null);
     }

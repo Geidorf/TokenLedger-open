@@ -19,6 +19,7 @@ import {
 } from '../hooks/useBehaviorAnalysisSession';
 import { EChart } from './EChart';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
+import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
 import { sameCustomRange } from '../utils/frontendContracts';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
@@ -38,7 +39,7 @@ interface Props {
   refreshing?: boolean;
   /** ISO time the shown result was received. */
   updatedAt?: string | null;
-  error: string;
+  error: LocalizedText | null;
   scope: DataScope;
   range: RangeKey;
   customRange: CustomDateRange | null;
@@ -536,7 +537,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     {rangeTruncated && data && <p className="behavior-range-note"><Info className="h-4 w-4" aria-hidden="true" /><span>{t('behavior.allTruncated', { days: formatNum(rangeDayLimit), start: data.meta.start })}</span></p>}
     {/* A failed refresh keeps the previous result on screen; say it is not the latest. */}
     {/* One text column (review F5): the banner spreads its direct children apart. */}
-    {error && <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{error}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}
+    {error && <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{renderLocalizedText(error, t)}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}
     {loading && !data ? <div className="panel behavior-loading" role="status">{t('behavior.loading')}</div> : data && <>
       <div className="behavior-summary-grid">{([
         [t('behavior.stat.tokens'), formatTokens(data.summary.tokens), Activity, null],
@@ -628,7 +629,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
             {/* The live region exists before its text (review F3): a region inserted
                 together with its text is announced unreliably, and focus stays on
                 the pressed 逐轮分析 button. Empty, it takes no space. */}
-            <div className="behavior-rank-live" role="status">{sessionAnalysis.failure && <p className="behavior-rank-note is-attention">{sessionAnalysis.failure}</p>}</div>
+            <div className="behavior-rank-live" role="status">{sessionAnalysis.failure && <p className="behavior-rank-note is-attention">{renderLocalizedText(sessionAnalysis.failure, t)}</p>}</div>
             {data.sessions.length === 0
               ? <p className="behavior-rank-empty">{t('behavior.noSessions')}</p>
               : <ol className={`behavior-rank-list tl-scrollbar${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{data.sessions.map(session => {

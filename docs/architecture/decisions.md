@@ -4595,5 +4595,7 @@ type LocalizedText = { key: MessageKey; vars?: Record<string, string | number> }
 以 `{ key: 'entity.unavailable' }` 渲染 → 断言中文 → 切到 `en` → 断言英文。**把 state 改回存译文，
 这条测试就会红**——这是「能证明守卫存在的测试必须在没有守卫时失败」的又一次应用（ADR-ARCH-180）。
 
-剩下两个 hook（`useBehaviorAnalysis` 3 条、`useBehaviorAnalysisSession` 6 条）按同一形状改，已在
-`backlog.md` (Q) 里登记。
+另外两个 hook（`useBehaviorAnalysis` 3 条、`useBehaviorAnalysisSession` 6 条）已按同一形状改完；它们的测试也从断言中文句子改成断言键（`{ key, vars }`），措辞改了测试不会跟着红。
+
+`useBehaviorAnalysisSession` 里还顺手收掉一个容易漏的点：`windowLabel` 把两段日期拼成
+「A 至 B」——**连接词也是文案**，英文用 `–`。

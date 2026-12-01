@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { LocalizedText } from '../i18n/localizedText';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, CustomDateRange, DataScope, RangeKey } from '../types';
@@ -66,7 +67,7 @@ export function useBehaviorAnalysis({
   const [data, setData] = useState<BehaviorAnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<LocalizedText | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [projectFilter, setProjectFilterState] = useState<string[]>([]);
   const requestId = useRef(0);
@@ -95,7 +96,7 @@ export function useBehaviorAnalysis({
   const reload = useCallback(async () => {
     const id = ++requestId.current;
     backgroundRefresh.current?.cancel();
-    const reset = (message: string) => {
+    const reset = (message: LocalizedText | null) => {
       dataQueryKey.current = null;
       loadedDay.current = null;
       inFlight.current = false;
@@ -106,16 +107,16 @@ export function useBehaviorAnalysis({
       setError(message);
     };
     if (!active) {
-      reset('');
+      reset(null);
       return;
     }
     if (scope !== 'local') {
-      reset('行为分析只提供本机账本聚合；云端模式不支持完整行为分析。');
+      reset({ key: 'behavior.localOnly' });
       return;
     }
     const bounds = behaviorRangeBounds(range, customRange);
     if (range === 'custom' && (!bounds.start || !bounds.end)) {
-      reset('请选择完整日期区间。');
+      reset({ key: 'behavior.needDateRange' });
       return;
     }
     const queryKey = JSON.stringify([range, bounds.start ?? null, bounds.end ?? null, timezone, projectFilter]);
@@ -128,7 +129,7 @@ export function useBehaviorAnalysis({
       setUpdatedAt(null);
       setRefreshing(false);
       setLoading(true);
-      setError('');
+      setError(null);
     }
     inFlight.current = true;
     await listenerReady.current;
@@ -159,10 +160,10 @@ export function useBehaviorAnalysis({
       loadedDay.current = { timezone, day };
       setData((previous) => (sameBehaviorSnapshot(previous, response) ? previous : response));
       setUpdatedAt(new Date().toISOString());
-      setError('');
+      setError(null);
     } catch (cause) {
       const { message } = reportError(cause, 'behavior-analysis', String(cause));
-      if (id === requestId.current) setError(`加载本机行为分析失败：${message}`);
+      if (id === requestId.current) setError({ key: 'behavior.loadFailed', vars: { message } });
     } finally {
       if (id === requestId.current) {
         inFlight.current = false;

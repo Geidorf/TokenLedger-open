@@ -63,29 +63,6 @@
 **为什么值得记**：这 150 个里若有 80 个是真死规则，那是 27 个样式文件里可观的体积与「改这个类会不会
 影响别处」的心智负担。但**它不能靠 grep 拍板**，所以先记下来，等有窗口的人按上面三步做。
 
-### (Q) 三处 hook 把**译文**存进 state：切语言后错误提示不会跟着变（`useEntityDashboard` 已改）
-
-`useBehaviorAnalysis`（3 条）与 `useBehaviorAnalysisSession`（6 条）仍在 `setError` / `setFailure` 里直接
-塞中文句子，state 被组件原样渲染。后果两条：
-
-- 英文界面下这些错误提示是中文；
-- 更隐蔽的一条：**切换语言后，已经显示的错误仍是旧语言**——state 里存的是译好的字符串，不是
-  「哪条键 + 什么参数」。这类提示偏偏会一直留着（错误在重试成功前不清），所以用户最容易撞见。
-
-**已完成的部分（`useEntityDashboard`）**：新增 `src/i18n/localizedText.ts` 定下形状——
-
-```ts
-type LocalizedText = { key: MessageKey; vars?: Record<string, string | number> } | { text: string };
-```
-
-- `{ key }` 是我们自己的提示，切语言跟着变；`{ text }` 是外部原文（Rust 错误串），原样显示；
-- `LocalizedError` 让中间层只搬运不翻译；渲染处 `renderLocalizedText(error, t)`；
-- 有一条测试专门钉住这件事：以 `{ key: 'entity.unavailable' }` 渲染，断言中文 → 切到 `en` → 断言英文。
-  **如果哪天有人把 state 改回存译文，这条测试会红。**
-
-**还剩两个 hook**，做法与上面一致：`useBehaviorAnalysis` 3 条、`useBehaviorAnalysisSession` 6 条
-（含一条带 `{windowLabel}` 插值的组合句）。
-
 ### vitest 偶发单个失败（未定位到具体用例）
 
 2026-11-30 共出现 **3 次**「2330 个里 1 个失败」，每次随后连跑都全绿。失败用例名一直没留下
