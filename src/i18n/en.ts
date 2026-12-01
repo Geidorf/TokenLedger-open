@@ -656,6 +656,7 @@ export const en: Record<MessageKey, string> = {
   'widget.toolEmpty': 'No tool usage in this range',
   'widget.toolOther': 'Other',
   'widget.action.removeFromDesktop': 'Remove from desktop',
+  'kit.rankMore': '{rest} more',
   'logs.source.scan': 'Log scan',
   'logs.source.gateway': 'Gateway',
   'logs.source.imported': 'Imported',

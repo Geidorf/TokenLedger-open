@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { Route } from 'lucide-react';
 import { brandIconSvg, type BrandIconId } from './brand/brandIcons';
 import { formatTokens } from '../utils/format';
+import { t, useT } from '../i18n';
 
 export type { BrandIconId } from './brand/brandIcons';
 
@@ -125,24 +126,30 @@ export function RankList({ rows, format, max, limit = 6, dense = false, columns 
           {row.meta && <div className="mw-rank-meta">{row.meta}{row.danger && <em> · {row.danger}</em>}</div>}
         </div>
       ))}
-      {rest > 0 && <div className="mw-rank-more">还有 {rest} 项</div>}
+      {rest > 0 && <div className="mw-rank-more">{t('kit.rankMore', { rest })}</div>}
     </div>
   );
 }
 
-const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+/**
+ * 周一起排的七天。星期名复用 `trend.weekday.*`（0 = 周日），与趋势面板同一份措辞——
+ * 同一件事不该有第二套名字。
+ */
+const WEEKDAY_KEYS = ['trend.weekday.1', 'trend.weekday.2', 'trend.weekday.3', 'trend.weekday.4', 'trend.weekday.5', 'trend.weekday.6', 'trend.weekday.0'] as const;
 
 export function HourHeatmap({ grid, caption }: { grid: number[][]; caption: string }) {
+  useT();
   const max = Math.max(1, ...grid.flat());
+  const dayNames = WEEKDAY_KEYS.map((key) => t(key));
   return (
     <div className="mw-heat">
       <div className="mw-heat-grid">
         {grid.map((row, day) => (
-          <div key={WEEKDAYS[day]} className="mw-heat-row">
-            <span className="mw-heat-day">{WEEKDAYS[day]}</span>
+          <div key={dayNames[day]} className="mw-heat-row">
+            <span className="mw-heat-day">{dayNames[day]}</span>
             {row.map((value, hour) => {
               const level = value === 0 ? 0 : Math.min(4, Math.ceil((value / max) * 4));
-              return <span key={hour} className={`mw-heat-cell is-l${level}`} title={`${WEEKDAYS[day]} ${hour}:00 · ${formatTokens(value)}`} />;
+              return <span key={hour} className={`mw-heat-cell is-l${level}`} title={`${dayNames[day]} ${hour}:00 · ${formatTokens(value)}`} />;
             })}
           </div>
         ))}
@@ -153,7 +160,11 @@ export function HourHeatmap({ grid, caption }: { grid: number[][]; caption: stri
       </div>
       <div className="mw-heat-foot">
         <span>{caption}</span>
-        <span className="mw-heat-legend">少{[0, 1, 2, 3, 4].map((level) => <span key={level} className={`mw-heat-cell is-l${level}`} />)}多</span>
+        <span className="mw-heat-legend">
+          {t('rhythmPanel.legendLow')}
+          {[0, 1, 2, 3, 4].map((level) => <span key={level} className={`mw-heat-cell is-l${level}`} />)}
+          {t('rhythmPanel.legendHigh')}
+        </span>
       </div>
     </div>
   );

@@ -676,6 +676,7 @@ export const zh = {
   'widget.toolEmpty': '这个范围还没有工具用量',
   'widget.toolOther': '其他',
   'widget.action.removeFromDesktop': '从桌面移除',
+  'kit.rankMore': '还有 {rest} 项',
   'logs.source.scan': '日志扫描',
   'logs.source.gateway': '网关',
   'logs.source.imported': '导入',

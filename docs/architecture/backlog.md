@@ -285,6 +285,8 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
 - **已迁完**：`cacheDisplay` 10 条（`label: '缓存读取' | …` 是**中文当类型值**，改成 `kind: 'read' |
   'write' | 'total'` + 一张键表；`formatCacheNetSavedUsd` 的「不可得」改成调用方传入的文案），
   基线条目已删（`reportExport` 因导出模板多一条中文，基线 107 → 108，属「导出模板」那一档）；
+- **已迁完**：`components/kit.tsx` 11 条（星期名复用 `trend.weekday.*`、热力图图例复用
+  `rhythmPanel.legendLow/High`、排行「还有 N 项」新增 `kit.rankMore`），基线条目已删；
 - **还没逐条看**：
   `widget/RoutingCard` 8、`usage/usageSummary` 8、`quotaDisplay` 6、`rangeDisplay` 5、`reportTheme` 5；
 - **看起来是数据或既有约定**：`QuotaHighlights` 8（`includes('外网')` 是 provider 命名约定）、
