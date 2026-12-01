@@ -271,6 +271,7 @@
 | 通过 | vitest 2,344 / 193 文件、`test:frontend` 336、`cargo test` 1,731 + 5 + 243、两个时区各跑一遍、clippy `--all-targets -D warnings`、fmt、`vite build`（2,619 模块）、15 个 Node 判据测试套 |
 | 显式跳过 | Supabase SQL 回归（未检测到本地容器）——契约类改动合入前仍需手工执行 |
 | 唯一红项 | 末步「运行期间未改动已跟踪文件」：**当时我正在改 `docs/COLLABORATION.md`**，属自己撞自己，不是仓库问题 |
+| 同日复跑 | 补入 `typecheck:e2e` 后 **47 步整段通过**：`EXIT=0`、末行 `All checks passed; tracked files are unchanged.`；vitest 2,349 / 194 文件（两个时区）、`cargo test` 那一步 19 分钟 |
 | 没跑 | Android 门禁与真机项（无 SDK/模拟器） |
 
 **这一跑立刻抓到一件单跑抓不到的事**：`check-tauri-commands.test.mjs` 的夹具用了某个真实命令名，

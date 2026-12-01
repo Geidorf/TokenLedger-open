@@ -47,7 +47,7 @@
 | 结构决策 | **152 条 ADR**（`decisions.md`，带主题索引） |
 | 机器判据 | `check-architecture.mjs` 内 **29 条**（分层、依赖环、测试锚点、环境变量、持久化文件、脚本索引、判据测试、门禁接入、memo 订阅、索引脚本名、状态页数字等）；`scripts/check-*.mjs` 共 **18 个**，各有配套自测 |
 | 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
-| 全量门禁 | **`npm run check` 已整段跑通**（2026-12-01 那次是 46 步；同日补入 `typecheck:e2e` 后为 47 步，**补入后尚未整段复跑**——该步已单独跑绿）（vitest 2,344、`test:frontend` 336、`cargo test` 1,731 + 5 + 243、clippy/fmt、`vite build`、15 个 Node 判据测试套）。唯一红过的一步是末项「运行期间未改动已跟踪文件」——当时同时在改文档，属自己撞自己。Supabase SQL 回归在无本地容器时显式 SKIP；Android 与真机门禁需外部条件，见 `backlog.md` |
+| 全量门禁 | **`npm run check` 已整段跑通 47 步**（2026-12-01 两次：46 步那次含一次「运行期间改了已跟踪文件」的自撞；补入 `typecheck:e2e` 后 47 步整段通过，末行 `All checks passed; tracked files are unchanged.`）。覆盖 vitest 2,349（两个时区各跑一遍）、`test:frontend` 336（另跑 Kathmandu 时区）、`cargo test` 1,731 + 5 + 243（19 分钟）、clippy/fmt、`vite build`、19 个 Node 判据测试套。Supabase SQL 回归在无本地容器时显式 SKIP；Android 与真机门禁需外部条件，见 `backlog.md` |
 
 **CI 有、`npm run check` 没有的三步**（都需要外部环境，本地跑不了）：`npm run build`（Tauri release 构建）、`npm run supabase:verify:release`（需要本地 Supabase 容器）、`npm run test:e2e`（需要 Playwright 浏览器）。其余 CI 步骤本地都有——**`typecheck:e2e` 曾经是例外**（纯 `tsc`、不需要任何外部环境），导致「本地全绿、CI 红」可能发生；2026-12-01 已补入，并顺带修掉一处因类型迁走而失效的 e2e import。
 
