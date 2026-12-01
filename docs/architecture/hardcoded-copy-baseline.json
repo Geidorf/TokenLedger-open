@@ -24,7 +24,6 @@
   "src/utils/format.ts": 2,
   "src/utils/heldRangeNotice.ts": 3,
   "src/utils/periodReportExport.ts": 74,
-  "src/utils/priceTableStatus.ts": 11,
   "src/utils/quotaDisplay.ts": 6,
   "src/utils/quotaError.ts": 4,
   "src/utils/rangeDisplay.ts": 5,

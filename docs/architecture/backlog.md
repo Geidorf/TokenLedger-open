@@ -274,7 +274,8 @@ Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理
     `widget.preview.caption`），基线 10 → **6**；
   - `usage/UsagePage` 9 条**已全部迁完**（组合句片段按「前导标点也属于文案」逐个成键：`，上期同期无记录`、
     `，比上期同期 `、`；{tool} 占 `、`；缓存复用率`、`（缓存单列，不计入有效 Token）。`），基线条目已删除；
-- **还没逐条看**：`cacheDisplay` 10、`priceTableStatus` 11、`widget/TrendSpark` 6、`widget/WidgetChrome` 6、
+- **已迁完**：`priceTableStatus` 11 条（组合句逐段成键，`describePriceTableSource/Check` 改走 `t()`），基线条目已删；
+- **还没逐条看**：`cacheDisplay` 10、`widget/TrendSpark` 6、`widget/WidgetChrome` 6、
   `widget/RoutingCard` 8、`usage/usageSummary` 8、`quotaDisplay` 6、`rangeDisplay` 5、`reportTheme` 5；
 - **看起来是数据或既有约定**：`QuotaHighlights` 8（`includes('外网')` 是 provider 命名约定）、
   `presets.ts` 1（`monogram: '火'`）、`useSettings` 1（错误文本匹配）、`brandIcons` 1；

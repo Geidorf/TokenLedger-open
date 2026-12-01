@@ -1,5 +1,6 @@
 import type { PriceTableStatus } from '../types';
 import { formatLocalDateTime } from './format';
+import { t } from '../i18n';
 import { isRecord } from './typeGuards';
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
@@ -32,18 +33,33 @@ export function parsePriceTableStatus(value: unknown): PriceTableStatus | null {
   };
 }
 
-/** 一句话出处，例如「内置价格表（第 2 版）· 官方价核验于 2026-09-24」。 */
+/**
+ * 一句话出处，例如「内置价格表（第 2 版）· 官方价核验于 2026-09-24」。
+ *
+ * 每个片段各成一条键：这段是**组合句**，连接号「·」由这里拼、各片段的措辞归词表。
+ */
 export function describePriceTableSource(status: PriceTableStatus): string {
-  const origin = status.source === 'online' ? '在线更新的价格表' : '内置价格表';
-  const parts = [`${origin}（第 ${status.revision} 版）`, `官方价核验于 ${status.verifiedAt}`];
-  if (status.source === 'online' && status.fetchedAt) parts.push(`${formatLocalDateTime(status.fetchedAt)} 下载`);
-  if (status.overrideModels > 0) parts.push(`${status.overrideModels} 个型号用自定义价格`);
+  const origin = t(status.source === 'online' ? 'priceTable.source.online' : 'priceTable.source.builtin');
+  const parts = [
+    t('priceTable.source.revision', { origin, revision: status.revision }),
+    t('priceTable.source.verified', { date: status.verifiedAt }),
+  ];
+  if (status.source === 'online' && status.fetchedAt) {
+    parts.push(t('priceTable.source.fetched', { when: formatLocalDateTime(status.fetchedAt) }));
+  }
+  if (status.overrideModels > 0) {
+    parts.push(t('priceTable.source.overrides', { count: status.overrideModels }));
+  }
   return parts.join(' · ');
 }
 
 /** 最近一次在线检查的结果。 */
 export function describePriceTableCheck(status: PriceTableStatus): string {
-  if (!status.lastCheckedAt) return status.autoUpdate ? '尚未检查在线更新' : '自动更新已关闭';
+  if (!status.lastCheckedAt) {
+    return t(status.autoUpdate ? 'priceTable.check.pending' : 'priceTable.check.autoOff');
+  }
   const when = formatLocalDateTime(status.lastCheckedAt);
-  return status.lastError ? `${when} 检查失败：${status.lastError}` : `${when} 检查过，已是最新`;
+  return status.lastError
+    ? t('priceTable.check.failed', { when, error: status.lastError })
+    : t('priceTable.check.upToDate', { when });
 }
