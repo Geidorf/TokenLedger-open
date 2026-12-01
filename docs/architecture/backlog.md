@@ -151,7 +151,9 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 ### `gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded`
 
-Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理原则。
+原始记录写着「全量并行跑偶发 `NoPermits`，单跑通过」。**2026-12-01 两次全量并行复跑都没有复现**（见本节
+上方的实验表），所以这句话现在是「历史上见过一次」，不是「并行必红」。要真正结案，需要在复现时抓到
+`REQUEST_SLOTS` 当时被谁占着——没有那一步之前，改并发代码是盲改。
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
 
