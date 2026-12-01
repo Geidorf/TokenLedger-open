@@ -9,7 +9,6 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │ 桌面壳（Tauri 2）+ React 前端（src/）                             │
 │   shell ──> UI(components/features) ──> hooks ──> utils ──> 契约  │
-│                                     prototypes ──┘ (仅设计页)    │
 │                                     infra（图表运行时）任意层可依赖 │
 └───────────────────────────┬─────────────────────────────────────┘
                             │ IPC（#[tauri::command]）
@@ -35,13 +34,12 @@
 | 层 | 位置 | 职责 | 不得依赖 |
 |---|---|---|---|
 | shell | `src/App.tsx`、`src/main.tsx` | 应用装配、标签页与全局状态编排、bootstrap | 无（只做装配） |
-| prototypes | `src/prototypes/` | 设计验证页，`?view=*` 路由可达 | shell、dev-mock |
 | ui | `src/components/`、`src/features/` | 渲染、交互、页面级编排 | shell、dev-mock |
-| hooks | `src/hooks/` | React 状态、副作用、IPC 调用与竞态处理 | ui、prototypes、shell、dev-mock |
-| utils | `src/utils/` | 纯函数、派生指标、契约解析、展示语义。**不得 import `react`** | ui、hooks、prototypes、shell、dev-mock |
-| contract | `src/types.ts`、`src/types/` | 跨端数据契约（StatsData、额度、设置等） | ui、hooks、prototypes、shell、utils |
+| hooks | `src/hooks/` | React 状态、副作用、IPC 调用与竞态处理 | ui、shell、dev-mock |
+| utils | `src/utils/` | 纯函数、派生指标、契约解析、展示语义。**不得 import `react`** | ui、hooks、shell、dev-mock |
+| contract | `src/types.ts`、`src/types/` | 跨端数据契约（StatsData、额度、设置等） | ui、hooks、shell、utils |
 | i18n | `src/i18n/` | 文案表与语言状态 | 除自身外全部 |
-| infra | `src/echartsRuntime.ts` 等根级叶子模块 | 图表运行时注册 | ui、hooks、prototypes、shell |
+| infra | `src/echartsRuntime.ts` 等根级叶子模块 | 图表运行时注册 | ui、hooks、shell |
 | dev-mock | `src/devMock*.ts` | 浏览器里模拟 Tauri IPC，只在 `DEV` 且非 Tauri 时加载 | 被任何非 mock 模块引用 |
 
 **判据（机器执行）**

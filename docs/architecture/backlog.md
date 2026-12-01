@@ -185,16 +185,6 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 三条规则都在用、都有测试，改成一套会改变至少一块界面的显示。需要有人决定
 「同一个耗时在不同页面是否应该精度一致」。本期只做到了「同一套规则只有一份实现」。
 
-### (B) 设计验证页是否还需要保留
-
-`src/prototypes/` 有 4 个设计验证页（合计 **2,915 行**），经 `?view=android-prototype` 之类的查询参数进入，
-不占常规入口。其中 `AndroidDashboardPrototype.tsx`（1,099 行）为安卓看板定方向，
-而 `apps/android/` 的真实 Compose 实现已经上线。它同时是唯一需要
-`echartsPrototypeRuntime`（Heatmap/VisualMap）的页面，也就是包体预算里
-`prototype-chart-extras` 那个 chunk 的全部理由。
-
-删除会减少约 1.1k 行源码与一个图表 chunk，但可能丢掉设计溯源。需要产品确认。
-
 ### (R) 安卓的界面文案**整体没有 i18n 化**（棘轮已立；迁移需拍板：安卓跟不跟随界面语言）
 
 桌面侧有完整的词表与文案棘轮（**616 条 / 22 文件**，起点 1,656/72）。安卓侧从来没有这一层：
@@ -293,6 +283,25 @@ Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于�
 **真要清理，正确顺序**：① 先按「是否在 `@theme` 里」分组，只对 `:root` 组做候选；② 对每个候选确认
 没有 `text-/bg-/border-` 形式的工具类消费；③ **浏览器走查**（删错 token 只会在某块界面上变丑，不会让
 任何测试变红）。
+
+### (U) 删掉设计验证页后，那 13 条设计断言去哪了
+
+`src/prototypes/` 已删除（2,915 行 / 7 个文件，见 `history.md`）。随之删除的还有
+`tests/frontend-contracts.test.mjs` 里 **13 条读该目录的断言**。逐条核对后的去向：
+
+| 断言守的规则 | 现在还有没有守卫 |
+|---|---|
+| 48dp 触控下限 | **有**：`LedgerTokensTest`（`V2_TOUCH_TARGET`）、`Milestone1DesignChallengerStressTest` |
+| 动效必须走 `ledgerTween`（墨水屏开关） | **有**：同一文件里那两条读 **Compose 源码** 的断言保留了下来 |
+| 字阶 8 个 role、交互面下限 11px | **丢了一半**：原断言是「Compose 字阶 ↔ 原型 `--type-*` 逐个对齐」，原型没了就无从比对。**应当改成只断言 Compose 侧**（8 个 role、不留裸 `sp`） |
+| 强制横屏可逆、切页重置滚动、筛选面板接管焦点并归还、选择组的无障碍状态、只有承载结果的控件可交互、环境屏无控件、来源洞察无死动作、趋势图真实时间刻度 | **没有守卫了**：这些都是原型页面的交互行为，对应的真实界面在 Compose 里 |
+
+**为什么没有立刻补**：上面 8 条要断言的是 **Compose 运行时行为**（焦点、滚动、无障碍状态），
+静态读源码证明不了；正确做法是 Android instrumented test / screenshotTest，而本机跑不了
+（需要模拟器与渲染环境）。所以记在这里，标 `待平台验收`。
+
+**下一步（有 Android 环境时）**：① 把字阶那条改成只断言 Compose；② 其余 8 条按「能静态断言的
+（只有承载结果的控件可交互、环境屏无控件）先补静态断言，运行时行为进 instrumented test」两分。
 
 ## 已知不稳定用例（不是回归）
 

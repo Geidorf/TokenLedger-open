@@ -54,8 +54,6 @@ import { dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
 import { useNativeEvents } from './hooks/useNativeEvents';
 
-const AndroidDashboardPrototype = lazy(() => import('./prototypes/AndroidDashboardPrototype'));
-const ModelWorkspacePrototype = lazy(() => import('./prototypes/ModelWorkspacePrototype'));
 const EntityDashboardModal = lazy(() => import('./components/EntityDashboardModal'));
 const SessionDetailPage = lazy(() => import('./features/sessionDetail/SessionDetailPage'));
 const LiveWallpaperView = lazy(() => import('./components/LiveWallpaperView').then((module) => ({ default: module.LiveWallpaperView })));
@@ -1180,20 +1178,6 @@ function App() {
     );
   }
   if (window.location.search.includes('view=wallpaper')) return <WallpaperApp />;
-  if (window.location.search.includes('view=android-prototype')) {
-    return (
-      <Suspense fallback={null}>
-        <AndroidDashboardPrototype />
-      </Suspense>
-    );
-  }
-  if (window.location.search.includes('view=model-workspace-prototype')) {
-    return (
-      <Suspense fallback={null}>
-        <ModelWorkspacePrototype />
-      </Suspense>
-    );
-  }
   return <MainApp />;
 }
 

@@ -35,17 +35,16 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
  * infra       src 根下的叶子基础设施（图表运行时等），任何层都可以依赖它
  * dev-mock    开发期 Tauri mock，只在 main.tsx 的 DEV 分支加载
  */
-export const LAYER_ORDER = ['shell', 'prototypes', 'ui', 'hooks', 'utils', 'contract', 'i18n', 'infra', 'dev-mock'];
+export const LAYER_ORDER = ['shell', 'ui', 'hooks', 'utils', 'contract', 'i18n', 'infra', 'dev-mock'];
 
 /** 各层禁止依赖的层。表里没有的组合即允许。 */
 export const FORBIDDEN_EDGES = {
-  utils: ['ui', 'hooks', 'prototypes', 'shell', 'dev-mock'],
-  hooks: ['ui', 'prototypes', 'shell', 'dev-mock'],
-  contract: ['ui', 'hooks', 'prototypes', 'shell', 'dev-mock', 'utils'],
-  i18n: ['utils', 'contract', 'hooks', 'ui', 'prototypes', 'shell', 'dev-mock'],
+  utils: ['ui', 'hooks', 'shell', 'dev-mock'],
+  hooks: ['ui', 'shell', 'dev-mock'],
+  contract: ['ui', 'hooks', 'shell', 'dev-mock', 'utils'],
+  i18n: ['utils', 'contract', 'hooks', 'ui', 'shell', 'dev-mock'],
   ui: ['shell', 'dev-mock'],
-  prototypes: ['shell', 'dev-mock'],
-  infra: ['ui', 'hooks', 'prototypes', 'shell', 'dev-mock'],
+  infra: ['ui', 'hooks', 'shell', 'dev-mock'],
 };
 
 /**

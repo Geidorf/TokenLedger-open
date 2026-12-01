@@ -398,3 +398,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 架构地图有**两节安卓**（§7 与后加的 §4.1），且判据清单写着「共 10 条」而实际 32 条 | 两节合并为一节 §7（补包级所有权与四条机器约束），移动到编号末尾；判据清单改成**按类别、不写条数** | — |
 | `src-tauri` 里 193 处 `log::` 没有任何接收者，全部写进虚空 | 接入 `tauri-plugin-log`：写应用日志目录、2 MiB 滚写保留一份、默认 `warn`（115 warn + 17 error 先覆盖），`TOKENLEDGER_LOG` 可临时抬级；不接 webview（前端走 `reportError`） | — |
 | 前端 4 处 `console.*` 是唯一的诊断出口，且中英文混用 | 3 处并进 `reportError`（`secondary-launch-restore`、`window-drag`、`window-maximize`）；只剩 `reportError` 里那条 DEV-only warn，**全仓唯一出口** | — |
+| `src/prototypes/` 2,915 行设计验证页：预览职责已由 `devMockTauri` + 截图回归承担 | 整体删除（7 个文件）、`App.tsx` 两个 `?view=*-prototype` 分支、`LAYER_ORDER` 与架构地图里的 `prototypes` 层、13 条读该目录的契约断言 | 见 backlog (U) 的断言去向表 |
