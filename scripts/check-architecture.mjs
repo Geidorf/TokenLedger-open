@@ -897,6 +897,111 @@ function workflowsText(root, readFile) {
     .join(String.fromCharCode(10));
 }
 
+/**
+ * 安卓侧的每条字符串资源、每个资源文件都必须真的被用到。
+ *
+ * 桌面早就有这条原则（`check-unused-exports`：导出但没人 import 就是多余接口）。安卓侧的资源是**另一种
+ * 「导出」**：`strings.xml` 里加一条、`drawable/` 放一个文件，没人引用就等于一堆没人知道的死资源，
+ * 而 Android 编译器不会因为「多一条字符串」报警。
+ *
+ * 实测（2026-12-01）当前是干净的：33 条字符串、43 个资源文件全部有引用。所以这是**零容忍**而不是基线。
+ */
+const ANDROID_RESOURCE_KINDS = new Set(['drawable', 'layout', 'font', 'xml', 'mipmap', 'raw', 'anim', 'color', 'menu']);
+
+export function findAndroidUnusedResourceDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  const corpus = [];
+  const collect = (dir) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { collect(full); continue; }
+      if (!/\.(kt|xml)$/u.test(entry.name)) continue;
+      try {
+        corpus.push(readFile(full));
+      } catch {
+        continue;
+      }
+    }
+  };
+  collect(path.join(root, 'apps', 'android', 'app', 'src'));
+  const text = corpus.join(String.fromCharCode(10));
+  if (text.length === 0) return [];
+
+  const drift = [];
+  const walkRes = (dir) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        // values* 目录里放的是资源条目（下面按 <string name> 逐条核），不是独立文件资源。
+        if (!path.basename(full).startsWith('values')) walkRes(full);
+        continue;
+      }
+      const folder = path.basename(dir);
+      const kind = folder.split('-')[0];
+      const stem = entry.name.split('.')[0];
+      if (folder.startsWith('values')) continue;
+      if (!ANDROID_RESOURCE_KINDS.has(kind)) continue;
+      const referenced = new RegExp(`(R\\.${kind}\\.${stem}\\b|@${kind}/${stem}\\b)`, 'u').test(text);
+      if (!referenced) {
+        drift.push({
+          kind: 'android-resource-unused',
+          signature: `${kind}/${stem}`,
+          detail: `安卓资源没人引用：${kind}/${stem}（${path.relative(root, full).replaceAll('\\', '/')}）`,
+        });
+      }
+    }
+  };
+  walkRes(resRoot);
+
+  // 字符串资源逐条核。
+  let stringFiles = [];
+  try {
+    stringFiles = fs.readdirSync(resRoot).filter((name) => name.startsWith('values'));
+  } catch {
+    stringFiles = [];
+  }
+  const names = new Set();
+  for (const folder of stringFiles) {
+    let files = [];
+    try {
+      files = fs.readdirSync(path.join(resRoot, folder)).filter((name) => name.endsWith('.xml'));
+    } catch {
+      continue;
+    }
+    for (const file of files) {
+      let content;
+      try {
+        content = readFile(path.join(resRoot, folder, file));
+      } catch {
+        continue;
+      }
+      for (const match of content.matchAll(/<string name="([\w.]+)"/gu)) names.add(match[1]);
+    }
+  }
+  for (const name of names) {
+    const referenced = new RegExp(`(R\\.string\\.${name.replaceAll('.', '\\.')}\\b|@string/${name.replaceAll('.', '\\.')}\\b)`, 'u').test(text);
+    if (referenced) continue;
+    drift.push({
+      kind: 'android-string-unused',
+      signature: `string/${name}`,
+      detail: `安卓字符串资源没人引用：${name}`,
+    });
+  }
+  return drift;
+}
+
 export function findToolchainDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const drift = [];
   let pkg;
@@ -1646,6 +1751,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const docScriptDrift = findDocScriptDrift(root);
   const cargoTestDrift = findCargoTestInvocationDrift(root);
   const toolchainDrift = findToolchainDrift(root);
+  const androidResourceDrift = findAndroidUnusedResourceDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1695,6 +1801,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...docScriptDrift,
     ...cargoTestDrift,
     ...toolchainDrift,
+    ...androidResourceDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

@@ -44,6 +44,7 @@ import {
   findDocScriptDrift,
   findCargoTestInvocationDrift,
   findToolchainDrift,
+  findAndroidUnusedResourceDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -969,6 +970,35 @@ test('真实仓库的 Node 与 Rust 版本在文档、配置与 CI 里一致', (
   assert.deepEqual(findToolchainDrift(process.cwd()), []);
 });
 
+
+test('安卓资源没人引用要报出来（字符串与文件资源都算）', () => {
+  const root = fixture({});
+  const res = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  fs.mkdirSync(path.join(res, 'values'), { recursive: true });
+  fs.mkdirSync(path.join(res, 'drawable'), { recursive: true });
+  const code = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java');
+  fs.mkdirSync(code, { recursive: true });
+  fs.writeFileSync(path.join(res, 'values', 'strings.xml'), [
+    '<resources>',
+    '  <string name="used_title">已用</string>',
+    '  <string name="dead_title">没人用</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(res, 'drawable', 'used_icon.xml'), '<shape />');
+  fs.writeFileSync(path.join(res, 'drawable', 'dead_icon.xml'), '<shape />');
+  fs.writeFileSync(path.join(code, 'Screen.kt'), [
+    'val title = R.string.used_title',
+    'val icon = R.drawable.used_icon',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findAndroidUnusedResourceDrift(root).map((entry) => entry.signature).sort();
+  assert.deepEqual(drift, ['drawable/dead_icon', 'string/dead_title']);
+});
+
+test('真实仓库的安卓资源全部有引用', () => {
+  assert.deepEqual(findAndroidUnusedResourceDrift(process.cwd()), []);
+});
 
 test('索引的触发列必须真的调用那一份脚本', () => {
   const root = fixture({});
