@@ -60,7 +60,7 @@ npm run check:architecture
 npm run typecheck
 npx vite build
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
 node scripts/run-android-gradle.mjs testDebugUnitTest lintDebug assembleDebug
 node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest
 git diff --check
@@ -81,7 +81,7 @@ git diff --check
 - 可重复全量门禁：`npm run check`（完成后会验证已跟踪文件未变化）
 - 前端类型检查：`npm run typecheck`
 - 前端静态构建：`npx vite build`
-- Rust 测试：`cargo test --manifest-path src-tauri/Cargo.toml`
+- Rust 测试：`cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1`（**串行不是保守，是必需**：端口分配与跨进程锁两条用例并行跑会互相干扰，跑成红的时它们与本机负载有关，与你的改动无关）
 - Android 门禁：`npm run android:verify`
 - Android 390×844 截图回归：`node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest`
 - 版本一致性：`npm run version:check`

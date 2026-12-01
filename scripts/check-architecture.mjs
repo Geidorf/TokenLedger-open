@@ -852,6 +852,68 @@ const PSEUDO_GATES = new Map([
 const NPM_RUN_DOCS = ['README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'CLAUDE.md', 'VERSIONING.md'];
 const NPM_RUN_EXEMPT_DOCS = new Set(['docs/architecture/decisions.md', 'docs/architecture/history.md']);
 
+/**
+ * `cargo test` 必须带 `-- --test-threads=1`。
+ *
+ * 两条用例只在并行时互相干扰：`gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded`
+ * （端口/许可分配）与 `settings::tests::model_access_is_only_written…`（跨进程锁）。这条要求此前只活在
+ * CI 的 `run:` 行与 `package.json` 里——**没有写在任何一份人读的文档里**，于是新来的 agent 跑一次
+ * `cargo test` 会看到两条红，然后花时间怀疑自己的改动。
+ *
+ * 判据覆盖面：`package.json` 的 scripts、`.github/workflows/*.yml`、以及文档里出现的 `cargo test` 命令。
+ */
+const CARGO_TEST_CALL = /cargo test[^\n`'"]*/gu;
+
+export function findCargoTestInvocationDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const sources = [];
+  try {
+    const pkg = JSON.parse(readFile(path.join(root, 'package.json')));
+    for (const [name, command] of Object.entries(pkg.scripts ?? {})) {
+      if (command.includes('cargo test')) sources.push([`package.json#${name}`, command]);
+    }
+  } catch {
+    return [];
+  }
+  let workflows = [];
+  try {
+    workflows = fs.readdirSync(path.join(root, '.github', 'workflows'));
+  } catch {
+    workflows = [];
+  }
+  for (const name of workflows) {
+    if (!name.endsWith('.yml') && !name.endsWith('.yaml')) continue;
+    try {
+      sources.push([`.github/workflows/${name}`, readFile(path.join(root, '.github', 'workflows', name))]);
+    } catch {
+      continue;
+    }
+  }
+  for (const doc of ['AGENTS.md', 'CONTRIBUTING.md', 'CLAUDE.md']) {
+    try {
+      sources.push([doc, readFile(path.join(root, doc))]);
+    } catch {
+      continue;
+    }
+  }
+
+  const offenders = [];
+  for (const [label, text] of sources) {
+    for (const match of text.matchAll(CARGO_TEST_CALL)) {
+      const call = match[0].trim();
+      // 允许「必须先 mkdir dist」这类说明文字里提到的裸 `cargo test`，只核真正带参数的行。
+      if (!call.includes('--manifest-path') && !call.includes('-- --test-threads')) continue;
+      if (call.includes('--test-threads=1')) continue;
+      offenders.push(`${label}: ${call.slice(0, 80)}`);
+    }
+  }
+  if (offenders.length === 0) return [];
+  return [{
+    kind: 'cargo-test-not-serial',
+    signature: 'gates:cargo-test-threads',
+    detail: `cargo test 必须带 -- --test-threads=1（两条用例并行会互相干扰）：${offenders.join('\u3001')}`,
+  }];
+}
+
 export function findDocScriptDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let pkg;
   try {
@@ -1467,6 +1529,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const gateParityDrift = findGateParityDrift(root);
   const requiredGateDrift = findRequiredGateDrift(root);
   const docScriptDrift = findDocScriptDrift(root);
+  const cargoTestDrift = findCargoTestInvocationDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1514,6 +1577,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...gateParityDrift,
     ...requiredGateDrift,
     ...docScriptDrift,
+    ...cargoTestDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

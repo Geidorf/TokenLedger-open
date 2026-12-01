@@ -94,6 +94,23 @@ expect(screen.getByText('运行中')).toBeInTheDocument();   // ← 同步断言
 **同一形状的其他位置没有一并改**：`LiveWallpaperView` / `SessionAnalysisDrawer` 里有类似写法，但**没有
 一次失败记录**指到它们。等真出现再改，而不是按形状批量润色。
 
+### 两条 Rust 用例只在**并行**跑时互相干扰（已改成机器约束）
+
+`gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded`（端口与许可分配）与
+`settings::tests::model_access_is_only_written…`（跨进程锁）在 `--test-threads=1` 下稳定通过，并行跑
+偶发失败。
+
+原先这条要求**只活在 CI 的 `run:` 行与 `package.json`** 里，没有写在任何一份人读文档里——新来的 agent
+跑一次 `cargo test` 会看到两条红，然后花时间怀疑自己的改动。
+
+2026-12-01：`AGENTS.md` 与 `CONTRIBUTING.md` 的命令补上 `-- --test-threads=1` 并写了原因；新增第 29 条
+判据核对 `package.json`、CI 工作流与这三份文档里的每一处 `cargo test` 调用。
+
+**仍然是待办的部分**：让这两条用例本身在并行下也不再互相干扰。那是真正的测试隔离问题（端口选择要与
+别处竞争、跨进程锁要能被多个测试实例共享），比文档补一句困难得多。
+
+下面两条是它们的原始记录。
+
 ### `gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded`
 
 Rust 侧已知：全量并行跑偶发 `NoPermits`，单跑通过。同上处理原则。

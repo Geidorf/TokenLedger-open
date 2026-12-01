@@ -42,6 +42,7 @@ import {
   findGateParityDrift,
   findRequiredGateDrift,
   findDocScriptDrift,
+  findCargoTestInvocationDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -890,6 +891,43 @@ test('文档里写了不存在的 npm 脚本要报出来（历史文档与占位
 
 test('真实仓库的文档只写存在的 npm 脚本', () => {
   assert.deepEqual(findDocScriptDrift(process.cwd()), []);
+});
+
+test('cargo test 没带 --test-threads=1 要报出来（脚本、CI、文档都算）', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    scripts: {
+      'test:rust': 'cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1',
+      'test:rust:loose': 'cargo test --manifest-path src-tauri/Cargo.toml',
+    },
+  }));
+  fs.writeFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), [
+    'jobs:',
+    '  a:',
+    '    steps:',
+    '      - run: cargo test --manifest-path src-tauri/Cargo.toml',
+    '      - run: cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(root, 'AGENTS.md'), [
+    '## 本机速查',
+    '- Rust 测试：`cargo test --manifest-path src-tauri/Cargo.toml`',
+    '- `cargo test` / `cargo clippy` 前先 `mkdir -p dist`。',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findCargoTestInvocationDrift(root).map((entry) => entry.detail);
+  assert.equal(drift.length, 1);
+  assert.match(drift[0], /package\.json#test:rust:loose/u);
+  assert.match(drift[0], /ci\.yml/u);
+  assert.match(drift[0], /AGENTS\.md/u);
+  // 合规的那个脚本（`test:rust`）不该出现；只数 package.json 的出现次数更稳——标签本身带冒号，
+  // 用 `/test:rust:/` 会把 `test:rust:loose` 也算进去。
+  assert.equal((drift[0].match(/package\.json#/gu) ?? []).length, 1);
+});
+
+test('真实仓库里所有 cargo test 调用都带 --test-threads=1', () => {
+  assert.deepEqual(findCargoTestInvocationDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {
