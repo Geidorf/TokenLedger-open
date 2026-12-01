@@ -58,7 +58,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { downloadVisualDigest, generateVisualDigestHtml } from '../src/utils/reportExport.ts';
 import { rangeDisplayName } from '../src/utils/rangeDisplay.ts';
 import { modelCostDistribution, splitModelCacheRead } from '../src/utils/modelDistribution.ts';
-import { SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, SHARE_LAYOUTS } from '../src/utils/shareCardRenderer.ts';
+import { SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, SHARE_LAYOUTS, shareLayoutText } from '../src/utils/shareCardRenderer.ts';
 import { cacheDetailMetrics, resolveCacheBreakdown } from '../src/utils/cacheDisplay.ts';
 import {
   handleWindowDragDoubleClick,
@@ -5325,8 +5325,12 @@ test('share card renderer exposes five stable 1080×1920 layout contracts', () =
   for (const key of layoutKeys) {
     const layout = SHARE_LAYOUTS[key];
     assert.ok(layout, `Layout ${key} should exist`);
-    assert.equal(typeof layout.name, 'string');
-    assert.equal(typeof layout.description, 'string');
+    // 版式名与简介走词表（模块级建 `t()` 表会把语言冻住，见 ADR-ARCH-145），所以从访问器取。
+    const text = shareLayoutText(key);
+    assert.equal(typeof text.name, 'string');
+    assert.ok(text.name.length > 0);
+    assert.equal(typeof text.description, 'string');
+    assert.ok(text.description.length > 0);
     assert.match(layout.accent, /^#[0-9a-f]{6}$/i);
   }
 });

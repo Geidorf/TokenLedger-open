@@ -10,6 +10,7 @@ import { downloadVisualDigest } from '../utils/reportExport';
 import { t } from '../i18n';
 import {
   SHARE_LAYOUTS,
+  shareLayoutText,
   copyShareCardToClipboard,
   downloadShareCardImage,
   ensureShareCardAssetsReady,
@@ -40,7 +41,7 @@ function buildSharePreviewAriaLabel({
   hideCosts: boolean;
 }): string {
   const summary = buildShareSummary({ stats, range, scope, hideCosts });
-  const layoutName = SHARE_LAYOUTS[layout].name;
+  const layoutName = shareLayoutText(layout).name;
   // T10.154 D55：可访问摘要读全称，不可得不读成 $0。
   const costLabel = hideCosts
     ? COSTS_HIDDEN_NOTE
@@ -163,8 +164,8 @@ export function ShareCardModal({
         if (!cancelled) {
           const dataUnavailable = error instanceof Error && error.message === SHARE_DATA_UNAVAILABLE;
           setPreviewState('error');
-          setPreviewError(dataUnavailable ? SHARE_DATA_UNAVAILABLE : t('shareCard.assetsFailed'));
-          onNotify?.('error', dataUnavailable ? SHARE_DATA_UNAVAILABLE : t('shareCard.assetsLoadFailed'));
+          setPreviewError(dataUnavailable ? t(SHARE_DATA_UNAVAILABLE) : t('shareCard.assetsFailed'));
+          onNotify?.('error', dataUnavailable ? t(SHARE_DATA_UNAVAILABLE) : t('shareCard.assetsLoadFailed'));
         }
       }
     };
@@ -338,7 +339,6 @@ export function ShareCardModal({
               <span className="share-modal-label">{t('shareCard.layout')}</span>
               <div className="share-layout-selector" role="radiogroup" aria-label={t('shareCard.layout')}>
                 {layoutKeys.map((key, index) => {
-                  const item = SHARE_LAYOUTS[key];
                   const active = layout === key;
                   return (
                     <button
@@ -355,8 +355,8 @@ export function ShareCardModal({
                     >
                       <span className="share-layout-index" aria-hidden="true">{index + 1}</span>
                       <span className="share-layout-copy">
-                        <strong>{item.name}</strong>
-                        <small>{item.description}</small>
+                        <strong>{shareLayoutText(key).name}</strong>
+                        <small>{shareLayoutText(key).description}</small>
                       </span>
                       {active && <Check className="h-4 w-4" aria-hidden="true" />}
                     </button>

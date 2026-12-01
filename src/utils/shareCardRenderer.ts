@@ -1,5 +1,7 @@
 import type { DataScope, RangeKey, StatsData } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens } from './format';
+import { getLang, t, type MessageKey } from '../i18n';
+import { localeForLang } from './format';
 import { buildShareSummary, type ShareLayoutKey, type ShareSummary } from './shareSummary';
 import { reportError } from './reportError';
 import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_SIZE, TOKEN_LEDGER_STROKE_WIDTH } from '../assets/brand/tokenLedgerGeometry';
@@ -16,7 +18,7 @@ export const SHARE_BACKGROUND_ASSETS = [{ key: 'liquid-archive', url: liquidArch
 
 export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1920;
-const JOURNAL_EMPTY_TREND_COPY = '当前周期暂无可证明的分桶趋势';
+const JOURNAL_EMPTY_TREND_COPY_KEY = 'share.chart.emptyTrend';
 const MIN_SHARE_TEXT_SIZE = 24;
 
 export interface ShareCardOptions {
@@ -31,12 +33,29 @@ export interface ShareCardOptions {
 
 export const SHARE_LAYOUTS = {
   // Keep the five historical IDs stable so persisted selections remain valid.
-  scorecard: { name: '编辑宣言', description: '数据海报 · 赤黑大字', accent: '#ff1f1f' },
-  journal: { name: 'AI 搭子', description: '协作手记 · 彩色几何', accent: '#064cff' },
-  achievement: { name: '流光档案', description: '连续成就 · 深蓝液态', accent: '#cce8ff' },
-  receipt: { name: '月度通行证', description: '协作结算单 · 热粉票根', accent: '#ff3f9c' },
-  signal: { name: '像素存档', description: '极简信号 · 鼠尾草像素', accent: '#0b3427' },
-} satisfies Record<ShareLayoutKey, { name: string; description: string; accent: string }>;
+  scorecard: { accent: '#ff1f1f' },
+  journal: { accent: '#064cff' },
+  achievement: { accent: '#cce8ff' },
+  receipt: { accent: '#ff3f9c' },
+  signal: { accent: '#0b3427' },
+} satisfies Record<ShareLayoutKey, { accent: string }>;
+
+/**
+ * 版式名与简介走词表。**不能在模块级建 `name: t(...)` 的表**：那会把语言冻在加载时（ADR-ARCH-145），
+ * 切换语言后海报库里的版式名还是旧语言。这里存键，读取时才翻。
+ */
+const SHARE_LAYOUT_TEXT: Record<ShareLayoutKey, { name: MessageKey; description: MessageKey }> = {
+  scorecard: { name: 'share.theme.scorecard.name', description: 'share.theme.scorecard.description' },
+  journal: { name: 'share.theme.journal.name', description: 'share.theme.journal.description' },
+  achievement: { name: 'share.theme.achievement.name', description: 'share.theme.achievement.description' },
+  receipt: { name: 'share.theme.receipt.name', description: 'share.theme.receipt.description' },
+  signal: { name: 'share.theme.signal.name', description: 'share.theme.signal.description' },
+};
+
+export function shareLayoutText(layout: ShareLayoutKey): { name: string; description: string } {
+  const text = SHARE_LAYOUT_TEXT[layout];
+  return { name: t(text.name), description: t(text.description) };
+}
 
 export interface ShareSceneRegion { id: string; x: number; y: number; width: number; height: number }
 export interface ShareCardScene {
@@ -79,16 +98,16 @@ const LAYOUT_REGIONS: Record<ShareLayoutKey, ShareSceneRegion[]> = {
 export function buildShareCardScene(options: ShareCardOptions): ShareCardScene {
   const layout = options.layout || 'scorecard';
   const summary = buildShareSummary({ stats: options.stats, range: options.range, scope: options.scope, hideCosts: options.hideCosts, now: options.now });
-  const keyTexts = [summary.title, summary.periodLabel, formatTokens(summary.effectiveTokens), summary.insight, SHARE_LAYOUTS[layout].name, summary.sourceLabel];
-  if (summary.isStale) keyTexts.push('缓存快照');
-  if (layout === 'journal' && summary.series.length === 0) keyTexts.push(JOURNAL_EMPTY_TREND_COPY);
+  const keyTexts = [summary.title, summary.periodLabel, formatTokens(summary.effectiveTokens), summary.insight, shareLayoutText(layout).name, summary.sourceLabel];
+  if (summary.isStale) keyTexts.push(t('share.label.cachedSnapshot'));
+  if (layout === 'journal' && summary.series.length === 0) keyTexts.push(t(JOURNAL_EMPTY_TREND_COPY_KEY));
   // T10.169: expose the leader share text at the scene level (in the exact
   // "占 X%" form `drawScorecard` paints) for every layout, not just the one
   // that currently draws it on canvas — the underlying `summary` is shared
   // across all 5 layouts, so this is the one place a test can assert the
   // rounding/clamping fix reaches every poster variant.
-  if (summary.topTool && summary.topTool.sharePercent !== null) keyTexts.push(`占 ${summary.topTool.sharePercent}%`);
-  if (summary.topModel && summary.topModel.sharePercent !== null) keyTexts.push(`占 ${summary.topModel.sharePercent}%`);
+  if (summary.topTool && summary.topTool.sharePercent !== null) keyTexts.push(t('share.label.share', { percent: summary.topTool.sharePercent }));
+  if (summary.topModel && summary.topModel.sharePercent !== null) keyTexts.push(t('share.label.share', { percent: summary.topModel.sharePercent }));
   return {
     width: SHARE_CARD_WIDTH, height: SHARE_CARD_HEIGHT, layout, summary,
     regions: LAYOUT_REGIONS[layout].map((region) => ({ ...region })),
@@ -171,6 +190,8 @@ export const SHARE_TEXT_BOXES = {
   signal: { title: [66, 140, 790, 118], period: [650, 50, 360, 46], hero: [54, 368, 974, 250] },
 } satisfies Record<ShareLayoutKey, Record<string, ShareVisualBox>>;
 
+// 字体预热用的**样本字串**：它们不是界面文案，而是「拿这几个字形去触发字体加载并量宽度」的标定物。
+// 所以刻意写死具体字形（含中英混排），不跟界面语言走——换成英文样本就量不到中文宽度了。
 export const SHARE_FONT_LOAD_SPECS = [
   { font: `400 24px ${FONT_SANS}`, sample: '数据来自本机账本' },
   { font: `500 24px ${FONT_SANS}`, sample: '有效 Token' },
@@ -366,7 +387,7 @@ function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number,
 }
 
 function formattedDelta(summary: ShareSummary) {
-  if (summary.deltaDirection === 'new') return '本期新增记录';
+  if (summary.deltaDirection === 'new') return t('share.label.newRecords');
   if (summary.deltaPercent === null || summary.deltaDirection === null) return null;
   const marker = summary.deltaDirection === 'up' ? '+' : summary.deltaDirection === 'down' ? '−' : '';
   return `${marker}${summary.deltaPercent}%`;
@@ -399,8 +420,8 @@ function drawFooter(ctx: CanvasRenderingContext2D, summary: ShareSummary, p: Pal
   ctx.textAlign = 'left';
   ctx.fillText('TokenLedger', brandX, brandY + brandHeight / 2);
 
-  const primaryMeta = `${summary.sourceLabel} · ${summary.generatedLabel}${summary.isStale ? ' · 缓存快照' : ''}`;
-  const boundaryMeta = summary.boundaryNotes.filter((note) => note !== '数据为缓存快照').join(' · ');
+  const primaryMeta = `${summary.sourceLabel} · ${summary.generatedLabel}${summary.isStale ? ` · ${t('share.label.cachedSnapshot')}` : ''}`;
+  const boundaryMeta = summary.boundaryNotes.filter((note) => note !== t('share.note.staleSnapshot')).join(' · ');
   const secondaryMeta = `${boundaryMeta}${boundaryMeta && appVersion ? ' · ' : ''}${appVersion ? `v${appVersion}` : ''}`;
   if (anchor.centered) {
     drawVisualTextInBox(ctx, primaryMeta, 130, 1868, 820, 22, p.muted, textRole(FONT_SANS, 20, 500), 'center');
@@ -419,32 +440,32 @@ function drawFooter(ctx: CanvasRenderingContext2D, summary: ShareSummary, p: Pal
  * The summarized figures have already removed hidden, unavailable and fallback-priced amounts.
  */
 export function shareCardCostFacts(layout: ShareLayoutKey, summary: Pick<ShareSummary, 'cacheNetSavedUsd'>): string[] {
-  return layout === 'scorecard' && summary.cacheNetSavedUsd !== null && Number.isFinite(summary.cacheNetSavedUsd) && summary.cacheNetSavedUsd > 0 ? ['缓存净节省'] : [];
+  return layout === 'scorecard' && summary.cacheNetSavedUsd !== null && Number.isFinite(summary.cacheNetSavedUsd) && summary.cacheNetSavedUsd > 0 ? [t('share.label.cacheNetSaved')] : [];
 }
 
 function rangeHeadline(range: RangeKey) {
-  if (range === 'today') return '今天';
-  if (range === 'week') return '这周';
-  if (range === 'month') return '这个月';
-  if (range === 'year') return '今年';
-  if (range === 'all') return '一路以来';
-  return '这段时间';
+  if (range === 'today') return t('share.range.today');
+  if (range === 'week') return t('share.range.week');
+  if (range === 'month') return t('share.range.month');
+  if (range === 'year') return t('share.range.year');
+  if (range === 'all') return t('share.range.all');
+  return t('share.range.custom');
 }
 
 function rangeArchiveTitle(range: RangeKey) {
-  if (range === 'today') return '今日存档';
-  if (range === 'week') return '本周存档';
-  if (range === 'month') return '本月存档';
-  if (range === 'year') return '年度存档';
-  if (range === 'all') return '协作总存档';
-  return '区间存档';
+  if (range === 'today') return t('share.archive.today');
+  if (range === 'week') return t('share.archive.week');
+  if (range === 'month') return t('share.archive.month');
+  if (range === 'year') return t('share.archive.year');
+  if (range === 'all') return t('share.archive.all');
+  return t('share.archive.custom');
 }
 
-function monthNameFromPeriodLabel(label: string) {
-  const match = /(?:^|—)(?:\d{4}年)?(\d{1,2})月/.exec(label);
-  const month = match ? Number(match[1]) : 0;
-  const names = ['', '一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
-  return names[month] || null;
+/** 月份名跟随界面语言：`Intl` 取，不维护 12 个名字，也不解析 periodLabel 文本。 */
+function monthName(month: number | null): string | null {
+  if (month === null || !Number.isInteger(month) || month < 1 || month > 12) return null;
+  return new Intl.DateTimeFormat(localeForLang(getLang()), { month: 'long' })
+    .format(new Date(2026, month - 1, 1));
 }
 
 function rangeEnglishKicker(range: RangeKey) {
@@ -514,15 +535,15 @@ function drawScorecard(ctx: CanvasRenderingContext2D, s: ShareSummary, version?:
   ctx.fillText('TokenLedger', 58, 58);
   drawVisualTextInBox(ctx, s.periodLabel, 58, 132, 420, 50, p.fg, textRole(FONT_NUMBER, 40, 500, 1), 'left');
   roundRect(ctx, 58, 192, 190, 44, 0, p.secondary);
-  drawVisualTextInBox(ctx, s.range === 'all' ? '协作里程碑' : '周期记录', 68, 197, 170, 32, p.fg, textRole(FONT_SANS, 28, 900), 'center');
+  drawVisualTextInBox(ctx, s.range === 'all' ? t('share.poster.milestone') : t('share.poster.periodRecord'), 68, 197, 170, 32, p.fg, textRole(FONT_SANS, 28, 900), 'center');
 
   const headline = rangeHeadline(s.range);
   drawVisualTextInBox(ctx, headline, 52, 280, 520, 168, p.fg, textRole(FONT_SANS, 188, 900, -5), 'left');
-  drawVisualTextInBox(ctx, '和 AI 一起', 52, 438, 680, 170, p.fg, textRole(FONT_SANS, 174, 900, -5), 'left');
+  drawVisualTextInBox(ctx, t('share.poster.withAi'), 52, 438, 680, 170, p.fg, textRole(FONT_SANS, 174, 900, -5), 'left');
   line(ctx, 50, 630, 740, 584, p.accent, 15);
 
   drawVisualTextInBox(ctx, formatTokens(s.effectiveTokens), 48, 684, 870, 330, p.fg, textRole(FONT_NUMBER, 360, 900, -12), 'left');
-  drawVisualTextInBox(ctx, '有效 Token', 56, 1000, 580, 82, p.fg, textRole(FONT_SANS, 68, 900), 'left');
+  drawVisualTextInBox(ctx, t('share.label.effectiveTokens'), 56, 1000, 580, 82, p.fg, textRole(FONT_SANS, 68, 900), 'left');
 
   ctx.fillStyle = p.bg;
   ctx.fillRect(36, 1094, 996, 658);
@@ -530,8 +551,8 @@ function drawScorecard(ctx: CanvasRenderingContext2D, s: ShareSummary, version?:
   line(ctx, 54, 1118, 1018, 1118, p.line, 2);
   const active = s.activeDays !== null ? String(s.activeDays) : '—';
   const secondaryFacts = [
-    [formatNum(s.totalRequests), '记录数'],
-    [active, s.activeDays !== null ? '活跃天' : '活跃天数未提供'],
+    [formatNum(s.totalRequests), t('share.label.records')],
+    [active, s.activeDays !== null ? t('share.label.activeDays') : t('share.label.activeDaysMissing')],
   ];
   secondaryFacts.forEach(([value, label], index) => {
     const x = 56 + index * 520;
@@ -541,11 +562,11 @@ function drawScorecard(ctx: CanvasRenderingContext2D, s: ShareSummary, version?:
   });
 
   line(ctx, 54, 1360, 1018, 1360, p.line, 2);
-  drawVisualTextInBox(ctx, '协作构成', 56, 1392, 360, 52, p.fg, textRole(FONT_SANS, 44, 900), 'left');
+  drawVisualTextInBox(ctx, t('share.poster.composition'), 56, 1392, 360, 52, p.fg, textRole(FONT_SANS, 44, 900), 'left');
   const composition = [
-    ['输入', formatTokens(s.inputTokens), p.fg],
-    ['输出', formatTokens(s.outputTokens), p.accent],
-    ['缓存', formatTokens(s.cachedTokens), p.fg],
+    [t('share.label.input'), formatTokens(s.inputTokens), p.fg],
+    [t('share.label.output'), formatTokens(s.outputTokens), p.accent],
+    [t('share.label.cache'), formatTokens(s.cachedTokens), p.fg],
   ] as const;
   composition.forEach(([label, value, color], index) => {
     const x = 56 + index * 322;
@@ -553,11 +574,11 @@ function drawScorecard(ctx: CanvasRenderingContext2D, s: ShareSummary, version?:
     drawVisualTextInBox(ctx, label, x, 1472, 278, 38, p.fg, textRole(FONT_SANS, 28, 700), 'left');
     drawVisualTextInBox(ctx, value, x, 1518, 278, 84, color, textRole(FONT_NUMBER, 74, 900, -2), 'left');
   });
-  const leaderShare = s.topTool?.sharePercent !== null && s.topTool?.sharePercent !== undefined ? ` · 占 ${s.topTool.sharePercent}%` : '';
-  drawVisualTextInBox(ctx, `工具 ${compactIdentity(s.topTool?.name, '未提供')}${leaderShare}`, 56, 1628, 900, 38, p.fg, textRole(FONT_SANS, 26, 800), 'left', leaderShare);
-  drawVisualTextInBox(ctx, `模型 ${compactIdentity(s.topModel?.name, '未提供')}`, 56, 1670, 900, 38, p.fg, textRole(FONT_SANS, 26, 800), 'left');
+  const leaderShare = s.topTool?.sharePercent !== null && s.topTool?.sharePercent !== undefined ? t('share.label.share', { percent: s.topTool.sharePercent }) : '';
+  drawVisualTextInBox(ctx, `${t('share.label.tool')} ${compactIdentity(s.topTool?.name, t('share.label.notProvided'))}${leaderShare}`, 56, 1628, 900, 38, p.fg, textRole(FONT_SANS, 26, 800), 'left', leaderShare);
+  drawVisualTextInBox(ctx, `${t('share.label.model')} ${compactIdentity(s.topModel?.name, t('share.label.notProvided'))}`, 56, 1670, 900, 38, p.fg, textRole(FONT_SANS, 26, 800), 'left');
   if (shareCardCostFacts('scorecard', s).length > 0) {
-    drawVisualTextInBox(ctx, '缓存净节省', 56, 1712, 230, 34, p.fg, textRole(FONT_SANS, 26, 800), 'left');
+    drawVisualTextInBox(ctx, t('share.label.cacheNetSaved'), 56, 1712, 230, 34, p.fg, textRole(FONT_SANS, 26, 800), 'left');
     drawVisualTextInBox(ctx, formatEstimatedUsd(s.cacheNetSavedUsd), 274, 1710, 240, 36, p.accent, textRole(FONT_NUMBER, 32, 900), 'left');
   }
   ctx.fillStyle = p.bg;
@@ -602,7 +623,7 @@ function drawJournal(ctx: CanvasRenderingContext2D, s: ShareSummary, version?: s
   setText(ctx, p.fg, 54, 900);
   ctx.fillText('TokenLedger', 54, 52);
   drawVisualTextInBox(ctx, s.periodLabel, 54, 128, 440, 46, p.fg, textRole(FONT_NUMBER, 38, 800, 1), 'left');
-  drawVisualTextInBox(ctx, '我的 AI 搭子', 48, 218, 790, 118, p.fg, textRole(FONT_SANS, 122, 900, -4), 'left');
+  drawVisualTextInBox(ctx, t('share.poster.partner'), 48, 218, 790, 118, p.fg, textRole(FONT_SANS, 122, 900, -4), 'left');
   drawVisualTextInBox(ctx, rangeEnglishKicker(s.range), 52, 350, 640, 64, p.fg, textRole(FONT_NUMBER, 58, 900, 10), 'left');
 
   ctx.fillStyle = p.accent;
@@ -610,19 +631,19 @@ function drawJournal(ctx: CanvasRenderingContext2D, s: ShareSummary, version?: s
   ctx.arc(292, 700, 292, 0, Math.PI * 2);
   ctx.fill();
   const toolShare = s.topTool?.sharePercent;
-  drawVisualTextInBox(ctx, compactIdentity(s.topTool?.name, '主力工具未提供'), 48, 560, 470, 74, '#ffffff', textRole(FONT_SANS, 38, 900), 'center');
+  drawVisualTextInBox(ctx, compactIdentity(s.topTool?.name, t('share.label.topToolMissing')), 48, 560, 470, 74, '#ffffff', textRole(FONT_SANS, 38, 900), 'center');
   drawVisualTextInBox(ctx, toolShare !== null && toolShare !== undefined ? `${toolShare}%` : formatTokens(s.inputTokens), 36, 660, 510, 180, '#ffffff', textRole(FONT_NUMBER, 202, 900, -6), 'center');
 
-  drawVisualTextInBox(ctx, '记录', 688, 620, 330, 58, p.fg, textRole(FONT_SANS, 46, 900), 'center');
+  drawVisualTextInBox(ctx, t('share.label.record'), 688, 620, 330, 58, p.fg, textRole(FONT_SANS, 46, 900), 'center');
   drawVisualTextInBox(ctx, formatNum(s.totalRequests), 660, 690, 380, 152, p.fg, textRole(FONT_NUMBER, 176, 900, -5), 'center');
 
   const modelShare = s.topModel?.sharePercent;
-  drawVisualTextInBox(ctx, compactIdentity(s.topModel?.name, '主力模型未提供'), 350, 1050, 610, 70, p.fg, textRole(FONT_SANS, 38, 900), 'left');
+  drawVisualTextInBox(ctx, compactIdentity(s.topModel?.name, t('share.label.topModelMissing')), 350, 1050, 610, 70, p.fg, textRole(FONT_SANS, 38, 900), 'left');
   drawVisualTextInBox(ctx, modelShare !== null && modelShare !== undefined ? `${modelShare}%` : formatTokens(s.outputTokens), 368, 1138, 570, 180, p.fg, textRole(FONT_NUMBER, 190, 900, -5), 'center');
 
   drawVisualTextInBox(ctx, formatTokens(s.effectiveTokens), 42, 1480, 760, 210, p.accent, textRole(FONT_NUMBER, 240, 900, -8), 'left');
-  drawVisualTextInBox(ctx, '有效 Token', 48, 1680, 390, 52, p.fg, textRole(FONT_SANS, 48, 900), 'left');
-  drawVisualTextInBox(ctx, s.activeDays !== null ? `${s.activeDays} 活跃天` : '活跃天不可得', 650, 1682, 360, 50, p.fg, textRole(FONT_SANS, 38, 800), 'right');
+  drawVisualTextInBox(ctx, t('share.label.effectiveTokens'), 48, 1680, 390, 52, p.fg, textRole(FONT_SANS, 48, 900), 'left');
+  drawVisualTextInBox(ctx, s.activeDays !== null ? t('share.label.activeDaysCount', { days: s.activeDays }) : t('share.label.activeDaysUnknown'), 650, 1682, 360, 50, p.fg, textRole(FONT_SANS, 38, 800), 'right');
   drawFooter(ctx, s, p, 'journal', version);
 }
 
@@ -661,23 +682,23 @@ function drawAchievement(ctx: CanvasRenderingContext2D, s: ShareSummary, version
   setText(ctx, p.fg, 52, 800);
   ctx.fillText('TokenLedger', 48, 54);
   drawVisualTextInBox(ctx, s.periodLabel, 610, 54, 422, 46, p.fg, textRole(FONT_SANS, 32, 700), 'right');
-  drawVisualTextInBox(ctx, `我与 AI 的${s.range === 'month' ? (monthNameFromPeriodLabel(s.periodLabel) || '本月') : rangeHeadline(s.range)}`, 170, 148, 740, 76, p.fg, textRole(FONT_SANS, 72, 700, 3), 'center');
+  drawVisualTextInBox(ctx, t('share.poster.aboutRange', { range: s.range === 'month' ? (monthName(s.periodMonth) || t('share.month.fallbackThis')) : rangeHeadline(s.range) }), 170, 148, 740, 76, p.fg, textRole(FONT_SANS, 72, 700, 3), 'center');
   drawVisualTextInBox(ctx, 'COLLABORATION ARCHIVE', 210, 238, 660, 44, p.muted, textRole(FONT_NUMBER, 30, 500, 10), 'center');
 
   const dayValue = s.activeDays !== null ? String(s.activeDays) : '—';
   drawVisualTextInBox(ctx, dayValue, 278, 300, 524, 238, p.accent, textRole(FONT_NUMBER, 270, 700, -8), 'center');
-  drawVisualTextInBox(ctx, s.activeDays !== null ? '活跃天' : '活跃天数未提供', 360, 548, 360, 62, p.fg, textRole(FONT_SANS, 48, 700, 4), 'center');
+  drawVisualTextInBox(ctx, s.activeDays !== null ? t('share.label.activeDays') : t('share.label.activeDaysMissing'), 360, 548, 360, 62, p.fg, textRole(FONT_SANS, 48, 700, 4), 'center');
 
   // Keep the photographic object unobstructed. Facts sit in the dark reflection area.
   drawVisualTextInBox(ctx, formatTokens(s.effectiveTokens), 68, 1408, 430, 142, p.fg, textRole(FONT_NUMBER, 142, 700, -5), 'center');
-  drawVisualTextInBox(ctx, '有效 Token', 108, 1550, 350, 48, p.muted, textRole(FONT_SANS, 38, 600, 2), 'center');
+  drawVisualTextInBox(ctx, t('share.label.effectiveTokens'), 108, 1550, 350, 48, p.muted, textRole(FONT_SANS, 38, 600, 2), 'center');
   line(ctx, 540, 1418, 540, 1608, p.line, 2);
   drawVisualTextInBox(ctx, formatNum(s.totalRequests), 592, 1408, 420, 142, p.fg, textRole(FONT_NUMBER, 142, 700, -5), 'center');
-  drawVisualTextInBox(ctx, '记录数', 630, 1550, 344, 48, p.muted, textRole(FONT_SANS, 38, 600, 2), 'center');
+  drawVisualTextInBox(ctx, t('share.label.records'), 630, 1550, 344, 48, p.muted, textRole(FONT_SANS, 38, 600, 2), 'center');
   const toolShare = s.topTool?.sharePercent !== null && s.topTool?.sharePercent !== undefined ? ` ${s.topTool.sharePercent}%` : '';
   const modelShare = s.topModel?.sharePercent !== null && s.topModel?.sharePercent !== undefined ? ` ${s.topModel.sharePercent}%` : '';
-  drawVisualTextInBox(ctx, `${compactIdentity(s.topTool?.name, '工具未提供')}${toolShare}`, 84, 1646, 430, 52, p.fg, textRole(FONT_SANS, 26, 600), 'center', toolShare);
-  drawVisualTextInBox(ctx, `${compactIdentity(s.topModel?.name, '模型未提供')}${modelShare}`, 566, 1646, 430, 52, p.fg, textRole(FONT_SANS, 26, 600), 'center', modelShare);
+  drawVisualTextInBox(ctx, `${compactIdentity(s.topTool?.name, t('share.label.toolMissing'))}${toolShare}`, 84, 1646, 430, 52, p.fg, textRole(FONT_SANS, 26, 600), 'center', toolShare);
+  drawVisualTextInBox(ctx, `${compactIdentity(s.topModel?.name, t('share.label.modelMissing'))}${modelShare}`, 566, 1646, 430, 52, p.fg, textRole(FONT_SANS, 26, 600), 'center', modelShare);
   drawFooter(ctx, s, p, 'achievement', version);
 }
 
@@ -711,19 +732,19 @@ function drawReceipt(ctx: CanvasRenderingContext2D, s: ShareSummary, version?: s
   setText(ctx, p.fg, 54, 900);
   ctx.fillText('TokenLedger', 116, 78);
   drawVisualTextInBox(ctx, s.periodLabel, 520, 78, 430, 54, p.fg, textRole(FONT_SANS, 30, 800), 'right');
-  drawVisualTextInBox(ctx, s.range === 'month' ? `${monthNameFromPeriodLabel(s.periodLabel) || '月度'}通行证` : `${rangeHeadline(s.range)}通行证`, 90, 225, 900, 132, p.fg, textRole(FONT_SANS, 138, 900, -5), 'center');
+  drawVisualTextInBox(ctx, s.range === 'month' ? t('share.poster.passTitle', { range: monthName(s.periodMonth) || t('share.month.fallbackMonthly') }) : t('share.poster.passTitle', { range: rangeHeadline(s.range) }), 90, 225, 900, 132, p.fg, textRole(FONT_SANS, 138, 900, -5), 'center');
   drawVisualTextInBox(ctx, s.range === 'all' ? 'ARCHIVE PASS' : `${rangeEnglishKicker(s.range).replace(' MIX', '')} PASS`, 250, 372, 580, 58, p.fg, textRole(FONT_NUMBER, 54, 900, 12), 'center');
   line(ctx, 106, 458, 974, 458, p.line, 5);
 
   drawVisualTextInBox(ctx, formatNum(s.totalRequests), 120, 500, 840, 340, p.fg, textRole(FONT_NUMBER, 390, 900, -12), 'center');
-  drawVisualTextInBox(ctx, '记录数', 260, 842, 560, 122, p.fg, textRole(FONT_SANS, 118, 900), 'center');
+  drawVisualTextInBox(ctx, t('share.label.records'), 260, 842, 560, 122, p.fg, textRole(FONT_SANS, 118, 900), 'center');
   line(ctx, 106, 1000, 974, 1000, p.line, 4);
 
   drawVisualTextInBox(ctx, formatTokens(s.effectiveTokens), 108, 1038, 520, 170, p.fg, textRole(FONT_NUMBER, 176, 900, -5), 'left');
-  drawVisualTextInBox(ctx, '有效 Token', 114, 1202, 460, 58, p.fg, textRole(FONT_SANS, 46, 900), 'left');
+  drawVisualTextInBox(ctx, t('share.label.effectiveTokens'), 114, 1202, 460, 58, p.fg, textRole(FONT_SANS, 46, 900), 'left');
   line(ctx, 650, 1034, 650, 1264, p.line, 3);
   drawVisualTextInBox(ctx, s.activeDays !== null ? String(s.activeDays) : '—', 702, 1038, 270, 170, p.fg, textRole(FONT_NUMBER, 176, 900, -5), 'center');
-  drawVisualTextInBox(ctx, s.activeDays !== null ? '活跃天' : '活跃天数未提供', 714, 1202, 250, 58, p.fg, textRole(FONT_SANS, 46, 900), 'center');
+  drawVisualTextInBox(ctx, s.activeDays !== null ? t('share.label.activeDays') : t('share.label.activeDaysMissing'), 714, 1202, 250, 58, p.fg, textRole(FONT_SANS, 46, 900), 'center');
 
   // Cream tear-off stub.
   ctx.fillStyle = p.secondary;
@@ -734,11 +755,11 @@ function drawReceipt(ctx: CanvasRenderingContext2D, s: ShareSummary, version?: s
     ctx.arc(x, 1382, 6, 0, Math.PI * 2);
     ctx.fill();
   }
-  drawVisualTextInBox(ctx, '我的协作组合', 106, 1434, 430, 58, p.fg, textRole(FONT_SANS, 44, 900), 'left');
+  drawVisualTextInBox(ctx, t('share.poster.portfolio'), 106, 1434, 430, 58, p.fg, textRole(FONT_SANS, 44, 900), 'left');
   const rows = [
-    ['主力工具', compactIdentity(s.topTool?.name, '未提供')],
-    ['主力模型', compactIdentity(s.topModel?.name, '未提供')],
-    ['同期变化', formattedDelta(s) || '无可靠基线'],
+    [t('share.label.topTool'), compactIdentity(s.topTool?.name, t('share.label.notProvided'))],
+    [t('share.label.topModel'), compactIdentity(s.topModel?.name, t('share.label.notProvided'))],
+    [t('share.label.delta'), formattedDelta(s) || t('share.label.noBaseline')],
   ];
   rows.forEach(([label, value], index) => {
     const y = 1518 + index * 86;
@@ -816,7 +837,7 @@ function drawSignal(ctx: CanvasRenderingContext2D, s: ShareSummary, version?: st
   drawVisualTextInBox(ctx, compactPeriod, 650, 50, 360, 46, p.fg, textRole(FONT_RECEIPT_PIXEL, 36, 400, 2), 'right');
   ctx.fillStyle = p.accent;
   ctx.fillRect(1018, 63, 18, 18);
-  drawVisualTextInBox(ctx, s.range === 'month' ? `${monthNameFromPeriodLabel(s.periodLabel) || '本月'}存档` : rangeArchiveTitle(s.range), 66, 140, 790, 118, p.fg, textRole(FONT_SANS, 124, 900, -4), 'left');
+  drawVisualTextInBox(ctx, s.range === 'month' ? t('share.poster.archiveTitle', { range: monthName(s.periodMonth) || t('share.month.fallbackThis') }) : rangeArchiveTitle(s.range), 66, 140, 790, 118, p.fg, textRole(FONT_SANS, 124, 900, -4), 'left');
   // Pixel document icon.
   ctx.fillStyle = p.accent;
   ctx.fillRect(868, 150, 74, 94);
@@ -830,21 +851,21 @@ function drawSignal(ctx: CanvasRenderingContext2D, s: ShareSummary, version?: st
   drawVisualTextInBox(ctx, `${rangeEnglishKicker(s.range)} SAVE`, 68, 270, 760, 60, p.fg, textRole(FONT_RECEIPT_PIXEL, 50, 400, 9), 'left');
 
   drawVisualTextInBox(ctx, formatTokens(s.effectiveTokens), 54, 368, 974, 250, p.fg, textRole(FONT_RECEIPT_PIXEL, 284, 400, -3), 'left');
-  drawVisualTextInBox(ctx, '有效 Token', 66, 620, 520, 64, p.fg, textRole(FONT_SANS, 58, 900), 'left');
+  drawVisualTextInBox(ctx, t('share.label.effectiveTokens'), 66, 620, 520, 64, p.fg, textRole(FONT_SANS, 58, 900), 'left');
   drawVisualTextInBox(ctx, formatNum(s.totalRequests), 66, 724, 360, 142, p.fg, textRole(FONT_RECEIPT_PIXEL, 166, 400, -2), 'left');
-  drawVisualTextInBox(ctx, '记录数', 72, 860, 300, 52, p.fg, textRole(FONT_SANS, 42, 800), 'left');
+  drawVisualTextInBox(ctx, t('share.label.records'), 72, 860, 300, 52, p.fg, textRole(FONT_SANS, 42, 800), 'left');
   line(ctx, 450, 736, 450, 902, p.line, 3);
   drawVisualTextInBox(ctx, s.activeDays !== null ? String(s.activeDays) : '—', 510, 724, 300, 142, p.fg, textRole(FONT_RECEIPT_PIXEL, 166, 400, -2), 'left');
-  drawVisualTextInBox(ctx, s.activeDays !== null ? '活跃天' : '天数未知', 516, 860, s.activeDays !== null ? 420 : 128, 52, p.fg, textRole(FONT_SANS, 42, 800), 'left');
+  drawVisualTextInBox(ctx, s.activeDays !== null ? t('share.label.activeDays') : t('share.label.daysUnknown'), 516, 860, s.activeDays !== null ? 420 : 128, 52, p.fg, textRole(FONT_SANS, 42, 800), 'left');
 
   drawPixelLandscape(ctx);
 
   ctx.fillStyle = 'rgba(230,239,213,.96)';
   ctx.fillRect(0, 1440, SHARE_CARD_WIDTH, 480);
   const rows = [
-    ['主力工具', compactIdentity(s.topTool?.name, '未提供')],
-    ['主力模型', compactIdentity(s.topModel?.name, '未提供')],
-    ['输入 / 输出 / 缓存', `${formatTokens(s.inputTokens)} / ${formatTokens(s.outputTokens)} / ${formatTokens(s.cachedTokens)}`],
+    [t('share.label.topTool'), compactIdentity(s.topTool?.name, t('share.label.notProvided'))],
+    [t('share.label.topModel'), compactIdentity(s.topModel?.name, t('share.label.notProvided'))],
+    [t('share.label.inputOutputCache'), `${formatTokens(s.inputTokens)} / ${formatTokens(s.outputTokens)} / ${formatTokens(s.cachedTokens)}`],
   ];
   rows.forEach(([label, value], index) => {
     const y = 1484 + index * 92;
@@ -864,7 +885,7 @@ export function renderShareCardToCanvas(options: ShareCardOptions): HTMLCanvasEl
   canvas.width = SHARE_CARD_WIDTH;
   canvas.height = SHARE_CARD_HEIGHT;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('无法创建海报画布，请重试');
+  if (!ctx) throw new Error(t('share.error.canvas'));
 
   if (scene.layout === 'journal') drawJournal(ctx, scene.summary, options.appVersion);
   else if (scene.layout === 'achievement') drawAchievement(ctx, scene.summary, options.appVersion);
@@ -902,7 +923,8 @@ export async function downloadShareCardImage(options: ShareCardOptions, filename
   const tag = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename || `TokenLedger_周期总结_${options.range}_${options.layout || 'scorecard'}_${tag}.png`;
+  // 文件名用中性 ASCII：它会被存到用户的下载目录，跟随界面语言只会让同一份海报出现两个文件名。
+  link.download = filename || `TokenLedger_summary_${options.range}_${options.layout || 'scorecard'}_${tag}.png`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

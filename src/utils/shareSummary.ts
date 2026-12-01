@@ -3,6 +3,8 @@ import { resolveCacheBreakdown } from './cacheDisplay';
 import { parseCacheSavings } from './contracts/statsQuery';
 import { deriveInsightTimeContext, type InsightTimeContext } from './insightRules';
 import { trendBucketKind, trendBucketTokens } from './trendsAggregate';
+import { getLang, t } from '../i18n';
+import { localeForLang } from './format';
 
 export type ShareLayoutKey = 'scorecard' | 'journal' | 'achievement' | 'receipt' | 'signal';
 
@@ -23,6 +25,8 @@ export interface ShareSummary {
   scope: DataScope;
   title: string;
   periodLabel: string;
+  /** 期间所在的月份（1–12）；无法确定时为 null。海报用它取月份名，不解析 periodLabel 文本。 */
+  periodMonth: number | null;
   sourceLabel: string;
   generatedLabel: string;
   isStale: boolean;
@@ -59,14 +63,14 @@ export interface BuildShareSummaryOptions {
   now?: Date;
 }
 
-const RANGE_TITLE: Record<RangeKey, string> = {
-  today: '我的 AI 协作日报',
-  week: '我的 AI 协作周报',
-  month: '我的 AI 协作月报',
-  year: '我的 AI 协作年报',
-  all: 'AI 协作里程碑',
-  custom: '我的 AI 协作复盘',
-};
+const RANGE_TITLE_KEY: Record<RangeKey, string> = {
+  today: 'share.title.today',
+  week: 'share.title.week',
+  month: 'share.title.month',
+  year: 'share.title.year',
+  all: 'share.title.all',
+  custom: 'share.title.custom',
+} as const satisfies Record<RangeKey, string>;
 
 const EXPECTED_COMPARISON: Partial<Record<RangeKey, UsageComparison['window']['kind']>> = {
   today: 'dayOverDay',
@@ -89,9 +93,11 @@ function effectiveItemTokens(value: { input?: number; output?: number }): number
     : Number.NaN;
 }
 
-export const SHARE_DATA_UNAVAILABLE = '分享数据不完整，无法生成海报，请刷新后重试';
+/** 抛出的**不是**文案而是词表键：调用方（海报弹窗）自己 `t()` 显示，于是它跟随界面语言。 */
+export const SHARE_DATA_UNAVAILABLE = 'share.dataUnavailable' as const;
 
 function requireTokenCount(value: unknown): number {
+  // 抛的是**键**：调用方（海报与预览）自己决定怎么显示，外层再 `t()`。
   if (!knownNonNegative(value) || !Number.isSafeInteger(value)) throw new Error(SHARE_DATA_UNAVAILABLE);
   return value;
 }
@@ -113,7 +119,7 @@ function localizedDateParts(value: string, timezone?: string): [number, number, 
   const timestamp = new Date(value);
   if (Number.isNaN(timestamp.getTime())) return null;
   try {
-    const parts = new Intl.DateTimeFormat('zh-CN', {
+    const parts = new Intl.DateTimeFormat(localeForLang(getLang()), {
       timeZone: timezone || undefined,
       year: 'numeric',
       month: 'numeric',
@@ -129,7 +135,7 @@ function localizedDateParts(value: string, timezone?: string): [number, number, 
   return null;
 }
 
-function zhDate(value: string, includeYear = false, timezone?: string): string | null {
+function localizedDate(value: string, includeYear = false, timezone?: string): string | null {
   const hasExplicitOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
   const parts = hasExplicitOffset
     ? localizedDateParts(value, timezone)
@@ -139,7 +145,9 @@ function zhDate(value: string, includeYear = false, timezone?: string): string |
       })();
   if (!parts) return null;
   const [year, month, day] = parts;
-  return includeYear ? `${year}年${month}月${day}日` : `${month}月${day}日`;
+  return includeYear
+    ? t('share.date.full', { year, month, day })
+    : t('share.date.monthDay', { month, day });
 }
 
 function customQueryWindow(stats: StatsData): { start: string; end: string } | null {
@@ -162,27 +170,30 @@ function periodLabel(range: RangeKey, stats: StatsData, context: InsightTimeCont
   const expected = EXPECTED_COMPARISON[range];
   if (context && expected && comparison?.window.kind === expected) {
     const withYear = range === 'month' || range === 'custom';
-    const start = zhDate(comparison.window.currentStart, withYear, context.timeZone);
-    const end = zhDate(comparison.window.currentEnd, withYear, context.timeZone);
-    if (start && end) return range === 'today' || start === end ? end : `${start}—${end}`;
+    const start = localizedDate(comparison.window.currentStart, withYear, context.timeZone);
+    const end = localizedDate(comparison.window.currentEnd, withYear, context.timeZone);
+    if (start && end) return range === 'today' || start === end ? end : t('share.period.range', { start, end });
   }
   if (range === 'custom') {
     const query = customQueryWindow(stats);
-    if (!query) return '自定义区间（日期未提供）';
-    const start = zhDate(query.start, true);
-    const end = zhDate(query.end, true);
-    return start === end ? start! : `${start}—${end}`;
+    if (!query) return t('share.period.customMissing');
+    const start = localizedDate(query.start, true);
+    const end = localizedDate(query.end, true);
+    if (!start || !end) return t('share.period.customMissing');
+    return start === end ? start : t('share.period.range', { start, end });
   }
   // An export's wall clock cannot establish which period a snapshot describes.
-  if (!context) return '统计期间未提供';
+  if (!context) return t('share.period.missing');
   const [year, month, day] = context.cutoffDate.split('-').map(Number);
-  if (range === 'today') return `${month}月${day}日`;
-  if (range === 'year') return `${year} 年`;
-  if (range === 'all') return `截至 ${year}年${month}月${day}日`;
+  if (range === 'today') return t('share.date.monthDay', { month, day });
+  if (range === 'year') return t('share.date.yearOnly', { year });
+  if (range === 'all') return t('share.date.asOf', { year, month, day });
   const startDay = range === 'week' ? isoWeekStart(context.cutoffDate) : `${context.cutoffDate.slice(0, 7)}-01`;
-  const start = startDay ? zhDate(startDay, true) : null;
-  const end = zhDate(context.cutoffDate, true);
-  return start && end ? (start === end ? end : `${start}—${end}`) : '统计期间未提供';
+  const start = startDay ? localizedDate(startDay, true) : null;
+  const end = localizedDate(context.cutoffDate, true);
+  return start && end
+    ? (start === end ? end : t('share.period.range', { start, end }))
+    : t('share.period.missing');
 }
 
 function civilDayInTimeZone(value: string, timezone: string): string | null {
@@ -377,44 +388,50 @@ function deltaFor(stats: StatsData, range: RangeKey, scope: DataScope): Pick<Sha
 }
 
 function buildInsight(summary: Omit<ShareSummary, 'insight'>): string {
-  if (summary.effectiveTokens <= 0) return '这段时间还没有可分享的协作记录';
+  if (summary.effectiveTokens <= 0) return t('share.insight.empty');
   if (summary.range === 'today') {
-    if (summary.peak) return `今天的协作峰值出现在 ${summary.peak.label}`;
-    return `今天完成了 ${summary.totalRequests.toLocaleString('zh-CN')} 条 AI 协作记录`;
+    if (summary.peak) return t('share.insight.todayPeak', { when: summary.peak.label });
+    return t('share.insight.todayRecords', { count: summary.totalRequests.toLocaleString(localeForLang(getLang())) });
   }
   if (summary.range === 'week') {
-    if (summary.activeDays !== null && summary.activeDays > 0) return `这周，我和 AI 并肩作战了 ${summary.activeDays} 天`;
-    if (summary.peak) return `本周高光出现在 ${summary.peak.label}`;
+    if (summary.activeDays !== null && summary.activeDays > 0) return t('share.insight.weekDays', { days: summary.activeDays });
+    if (summary.peak) return t('share.insight.weekPeak', { when: summary.peak.label });
   }
   if (summary.range === 'month') {
     if (summary.longestStreakDays !== null && summary.longestStreakDays > 3) {
-      return `本月最长连续协作 ${summary.longestStreakDays} 天`;
+      return t('share.insight.monthStreak', { days: summary.longestStreakDays });
     }
     if (summary.activeDays !== null && summary.activeDays > 0) {
-      return `本月已经留下 ${summary.activeDays} 个协作日`;
+      return t('share.insight.monthDays', { days: summary.activeDays });
     }
   }
   if (summary.range === 'year') {
-    if (summary.longestStreakDays !== null && summary.longestStreakDays > 1) return `今年最长连续协作 ${summary.longestStreakDays} 天`;
-    if (summary.activeDays !== null && summary.activeDays > 0) return `今年记录了 ${summary.activeDays} 个协作日`;
+    if (summary.longestStreakDays !== null && summary.longestStreakDays > 1) {
+      return t('share.insight.yearStreak', { days: summary.longestStreakDays });
+    }
+    if (summary.activeDays !== null && summary.activeDays > 0) {
+      return t('share.insight.yearDays', { days: summary.activeDays });
+    }
   }
   if (summary.range === 'all') {
-    if (summary.longestStreakDays !== null && summary.longestStreakDays > 1) return `最长连续协作记录达 ${summary.longestStreakDays} 天`;
-    return '每一次输入与输出，都是长期协作的刻度';
+    if (summary.longestStreakDays !== null && summary.longestStreakDays > 1) {
+      return t('share.insight.allStreak', { days: summary.longestStreakDays });
+    }
+    return t('share.insight.allDefault');
   }
   if (summary.range === 'custom') {
     if (summary.longestStreakDays !== null && summary.longestStreakDays > 3) {
-      return `这段区间最长连续协作 ${summary.longestStreakDays} 天`;
+      return t('share.insight.customStreak', { days: summary.longestStreakDays });
     }
     if (summary.activeDays !== null && summary.activeDays > 0) {
-      return `这段区间里，我和 AI 协作了 ${summary.activeDays} 天`;
+      return t('share.insight.customDays', { days: summary.activeDays });
     }
   }
-  return '每一次输入与输出，都是协作的刻度';
+  return t('share.insight.default');
 }
 
 /** 「隐藏费用」开启时的状态与边界说明（T10.154 §1、D57）。 */
-export const COSTS_HIDDEN_NOTE = '费用已隐藏';
+export const COSTS_HIDDEN_NOTE = 'share.note.costsHidden';
 
 export function buildShareSummary({ stats, range, scope, hideCosts = true }: BuildShareSummaryOptions): ShareSummary {
   const inputTokens = requireTokenCount(stats.summary?.inputTokens);
@@ -448,21 +465,36 @@ export function buildShareSummary({ stats, range, scope, hideCosts = true }: Bui
       : new Set(days.map(([day]) => day)).size;
   const dailyAverageTokens = ((range === 'month' || range === 'custom') && activeDays) ? Math.round(effectiveTokens / activeDays) : null;
   const notes: string[] = [];
-  if (stats.meta?.stale) notes.push('数据为缓存快照');
-  if (cache.kind !== 'split') notes.push('缓存读写未拆分');
-  if (hideCosts) notes.push(COSTS_HIDDEN_NOTE);
+  if (stats.meta?.stale) notes.push(t('share.note.staleSnapshot'));
+  if (cache.kind !== 'split') notes.push(t('share.note.cacheNotSplit'));
+  if (hideCosts) notes.push(t(COSTS_HIDDEN_NOTE));
   const delta = timeContext ? deltaFor(stats, range, scope) : { deltaPercent: null, deltaDirection: null };
   const netSavings = !hideCosts ? parseCacheSavings(stats.summary.cacheSavings, stats.summary) : null;
+
+  const periodMonth = (() => {
+    if (!timeContext) return null;
+    const comparison = stats.comparison;
+    const expected = EXPECTED_COMPARISON[range];
+    if (expected && comparison?.window.kind === expected) {
+      const start = localDateFromIso(comparison.window.currentStart);
+      if (start) return start.getMonth() + 1;
+    }
+    const day = parseIsoDay(timeContext.cutoffDate);
+    if (!day) return null;
+    const month = Number(day.slice(5, 7));
+    return Number.isInteger(month) && month >= 1 && month <= 12 ? month : null;
+  })();
 
   const withoutInsight: Omit<ShareSummary, 'insight'> = {
     range,
     scope,
-    title: RANGE_TITLE[range],
+    title: t(RANGE_TITLE_KEY[range] as never),
     periodLabel: periodLabel(range, stats, timeContext),
-    sourceLabel: scope === 'cloud' ? '数据来自已同步账本' : '数据来自本机账本',
+    periodMonth,
+    sourceLabel: t(scope === 'cloud' ? 'share.source.cloud' : 'share.source.local'),
     generatedLabel: timeContext
       ? timeContext.cutoffDate.replace(/-/g, '.')
-      : '生成时间未提供',
+      : t('share.generatedMissing'),
     isStale: Boolean(stats.meta?.stale),
     effectiveTokens,
     inputTokens,

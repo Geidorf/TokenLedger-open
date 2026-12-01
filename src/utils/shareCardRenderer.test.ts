@@ -10,6 +10,7 @@ import {
   SHARE_FOOTER_ANCHORS,
   SHARE_HERO_RENDERING,
   SHARE_LAYOUTS,
+  shareLayoutText,
   SHARE_TEXT_BOXES,
   SHARE_TYPOGRAPHY,
   buildShareCardScene,
@@ -161,7 +162,7 @@ describe('shareCardRenderer scene contract', () => {
 
   it('保留五个历史 ID，同时把选择器映射到五套新视觉', () => {
     expect(LAYOUT_KEYS).toEqual(['scorecard', 'journal', 'achievement', 'receipt', 'signal']);
-    expect(LAYOUT_KEYS.map((key) => SHARE_LAYOUTS[key].name)).toEqual(['编辑宣言', 'AI 搭子', '流光档案', '月度通行证', '像素存档']);
+    expect(LAYOUT_KEYS.map((key) => shareLayoutText(key).name)).toEqual(['编辑宣言', 'AI 搭子', '流光档案', '月度通行证', '像素存档']);
     for (const layout of LAYOUT_KEYS) {
       const scene = buildShareCardScene({ stats: MOCK_STATS, range: 'week', scope: 'local', layout });
       expect(scene).toMatchObject({ width: 1080, height: 1920, layout });
