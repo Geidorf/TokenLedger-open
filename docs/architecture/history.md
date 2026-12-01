@@ -399,3 +399,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | `src-tauri` 里 193 处 `log::` 没有任何接收者，全部写进虚空 | 接入 `tauri-plugin-log`：写应用日志目录、2 MiB 滚写保留一份、默认 `warn`（115 warn + 17 error 先覆盖），`TOKENLEDGER_LOG` 可临时抬级；不接 webview（前端走 `reportError`） | — |
 | 前端 4 处 `console.*` 是唯一的诊断出口，且中英文混用 | 3 处并进 `reportError`（`secondary-launch-restore`、`window-drag`、`window-maximize`）；只剩 `reportError` 里那条 DEV-only warn，**全仓唯一出口** | — |
 | `src/prototypes/` 2,915 行设计验证页：预览职责已由 `devMockTauri` + 截图回归承担 | 整体删除（7 个文件）、`App.tsx` 两个 `?view=*-prototype` 分支、`LAYER_ORDER` 与架构地图里的 `prototypes` 层、13 条读该目录的契约断言 | 见 backlog (U) 的断言去向表 |
+| 耗时格式「三套精度」到底要不要统一 | 复核后是**三种语义、三种读者**：`formatLatency`（用户看）、`formatLatencyDetailed`（网关排查）、`formatDuration`（会话总时长，粗到秒/分/时）。**不统一**，改立第 33 条判据：诊断精度只进网关页、用户精度不进网关页 | — |

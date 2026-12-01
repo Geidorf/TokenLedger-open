@@ -46,6 +46,7 @@ import {
   findToolchainDrift,
   findAndroidUnusedResourceDrift,
   findAndroidDirectTableDrift,
+  findLatencyPrecisionDrift,
   findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
@@ -1018,6 +1019,31 @@ test('安卓直连 Supabase 表（而不是走 RPC）要报出来', () => {
 
 test('真实仓库的安卓只走 RPC，没有直连表', () => {
   assert.deepEqual(findAndroidDirectTableDrift(process.cwd()), []);
+});
+
+test('耗时的两种精度用错了地方要报出来（诊断只进网关页，用户精度不进网关页）', () => {
+  const root = fixture({});
+  fs.mkdirSync(path.join(root, 'src', 'features', 'gateway'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src', 'components'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'src', 'features', 'gateway', 'Logs.tsx'), [
+    'const a = formatLatencyDetailed(entry.latencyMs);',
+    'const b = formatLatency(entry.latencyMs);',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(root, 'src', 'components', 'Detail.tsx'), [
+    'const c = formatLatency(row.latencyMs);',
+    'const d = formatLatencyDetailed(row.latencyMs);',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findLatencyPrecisionDrift(root).map((entry) => entry.signature).sort();
+  assert.deepEqual(drift, [
+    'src/components/Detail.tsx:formatLatencyDetailed',
+    'src/features/gateway/Logs.tsx:formatLatency',
+  ]);
+});
+
+test('真实仓库的耗时精度各就各位', () => {
+  assert.deepEqual(findLatencyPrecisionDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

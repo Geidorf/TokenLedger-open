@@ -915,6 +915,65 @@ const ANDROID_RESOURCE_KINDS = new Set(['drawable', 'layout', 'font', 'xml', 'mi
  *
  * 判据只认一个客观事实：`/rest/v1/` 后面**只能是 `rpc`**。直连表的路径（含 `${...}` 拼接的）都算违规。
  */
+/**
+ * 耗时有**三种精度**，各有各的读者；判据只拦「用错了那一种」，不逼它们统一。
+ *
+ * | 函数 | 精度 | 读者 |
+ * |---|---|---|
+ * | `formatLatency` | 1 秒内写毫秒，否则一位小数秒 | 明细行、会话详情（用户看） |
+ * | `formatLatencyDetailed` | 10 秒内两位小数 | 网关请求日志（排查要看差别） |
+ * | `formatDuration`（`SessionDetailPage` 内） | 粗到秒/分/小时 | 会话总时长（读起来要顺） |
+ *
+ * 统一成一套会二选一地牺牲：要么日志丢精度，要么界面变啰嗦；而「会话总时长」根本不是延迟，合并是
+ * 把语义不同的东西凑形式。所以这里只断言**诊断精度不出网关页、用户精度不进网关页**。
+ */
+export function findLatencyPrecisionDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const files = [];
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!/\.(ts|tsx)$/u.test(entry.name) || /\.test\./u.test(entry.name)) continue;
+      files.push(full);
+    }
+  };
+  walk(path.join(root, 'src'));
+
+  const drift = [];
+  for (const full of files) {
+    const relative = path.relative(root, full).replaceAll('\\', '/');
+    if (relative === 'src/utils/format.ts') continue;
+    let text;
+    try {
+      text = readFile(full);
+    } catch {
+      continue;
+    }
+    const inGateway = relative.startsWith('src/features/gateway/');
+    if (!inGateway && text.includes('formatLatencyDetailed')) {
+      drift.push({
+        kind: 'latency-precision',
+        signature: `${relative}:formatLatencyDetailed`,
+        detail: `${relative} 用了诊断精度 formatLatencyDetailed；它只属于网关请求日志（${'src/features/gateway/'}）`,
+      });
+    }
+    if (inGateway && /\bformatLatency\(/u.test(text)) {
+      drift.push({
+        kind: 'latency-precision',
+        signature: `${relative}:formatLatency`,
+        detail: `${relative} 用了用户精度 formatLatency；网关请求日志要用 formatLatencyDetailed`,
+      });
+    }
+  }
+  return drift;
+}
+
 export function findAndroidDirectTableDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const gateway = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile');
   const offenders = [];
@@ -1797,6 +1856,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const toolchainDrift = findToolchainDrift(root);
   const androidResourceDrift = findAndroidUnusedResourceDrift(root);
   const androidDirectTableDrift = findAndroidDirectTableDrift(root);
+  const latencyPrecisionDrift = findLatencyPrecisionDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -1848,6 +1908,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...toolchainDrift,
     ...androidResourceDrift,
     ...androidDirectTableDrift,
+    ...latencyPrecisionDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({
