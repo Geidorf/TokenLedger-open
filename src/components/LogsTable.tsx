@@ -11,7 +11,7 @@ import { rangeDisplayName } from '../utils/rangeDisplay';
 import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';
 import { BrandIcon } from './brand/BrandIcon';
-import { recordSourceLabel } from './usage/usageSummary';
+import { recordSourceLabelKey } from './usage/usageSummary';
 import SessionAnalysisDrawer from './SessionAnalysisDrawer';
 import type { SessionAnalysisRecord } from '../types/sessionAnalysis';
 import { ContextComposition } from './usage/ContextComposition';
@@ -250,7 +250,7 @@ const LogRow = memo(function LogRow({
               })()}
               <div><span>{t('logs.records')}</span><strong>{formatNum(log.requests || 1)}</strong></div>
               <div><span>{t('logs.detail.granularity')}</span><strong>{rowGranularityLabel(log, { granularity: detailsGranularity })}</strong></div>
-              <div><span>{t('logs.detail.source')}</span><strong>{recordSourceLabel(log)}</strong></div>
+              <div><span>{t('logs.detail.source')}</span><strong>{t(recordSourceLabelKey(log))}</strong></div>
               {log.provider && <div className="log-detail-wide"><span>{t('logs.detail.provider')}</span><code title={log.provider}>{log.provider}</code></div>}
               <div className="log-detail-wide"><span>{t('logs.detail.modelId')}</span><code title={log.model}>{log.model}</code></div>
               <div className="log-detail-wide"><span>Session ID</span><code title={log.sessionId || '—'}>{log.sessionId || '—'}</code></div>

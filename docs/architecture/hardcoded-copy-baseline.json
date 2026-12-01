@@ -6,7 +6,6 @@
   "src/components/brand/brandIcons.ts": 1,
   "src/components/kit.tsx": 11,
   "src/components/settings/WallpaperPreview.tsx": 8,
-  "src/components/usage/usageSummary.ts": 8,
   "src/components/widget/WidgetPreview.tsx": 6,
   "src/features/gateway/presets.ts": 1,
   "src/hooks/useBehaviorAnalysis.ts": 3,
