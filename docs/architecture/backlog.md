@@ -106,8 +106,29 @@ expect(screen.getByText('运行中')).toBeInTheDocument();   // ← 同步断言
 2026-12-01：`AGENTS.md` 与 `CONTRIBUTING.md` 的命令补上 `-- --test-threads=1` 并写了原因；新增第 29 条
 判据核对 `package.json`、CI 工作流与这三份文档里的每一处 `cargo test` 调用。
 
-**仍然是待办的部分**：让这两条用例本身在并行下也不再互相干扰。那是真正的测试隔离问题（端口选择要与
-别处竞争、跨进程锁要能被多个测试实例共享），比文档补一句困难得多。
+**根因（2026-12-01 查证）**：`real_http_ingress_timeout_and_admission_are_bounded` 为了验证 503，
+会**占满进程级**的 `REQUEST_SLOTS`（`static Semaphore`）与 `MAX_CONNECTIONS`：
+
+```rust
+let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire().unwrap()).collect();
+```
+
+于是它与任何同时自己起网关的用例互相干扰：一边 `try_acquire().unwrap()` 拿到 `None` 直接 panic，
+另一边收到意料之外的 503。`settings` 那条同理，争的是跨进程锁。
+
+**两个可选方案，都需要设计取舍，所以没有动**：
+
+1. **把配额变成实例级**（推荐方向）：`REQUEST_SLOTS` 从 `static` 变成 `Gateway` 实例的字段，准入上限
+   跟着实例走。这是 `concurrency-invariants.md` 里那条「机制只写一份」的正解，但会动并发语义——
+   要确认「同一进程多个网关实例」是不是真实场景（生产只有一个），否则等于为测试改产品设计。
+2. **模块级串行**：给 `/gateway` 的全部用例一把测试专用锁（相当于 `#[serial]`）。不改产品代码，
+   但要在 27 个用例上都拿锁，且 CI 本来就是 `--test-threads=1`，收益只是「本机裸跑 `cargo test` 不再
+   假红」。
+
+现状：文档与判据已把「必须串行」固定下来（第 29 条），本地裸跑仍会偶发这**两条**红。
+
+**为什么没顺手做**：方案 1 是产品级并发改动、方案 2 是 27 处加锁的形状改动。两者都该在有结论的前提下
+一次做完，而不是先塞一把只覆盖一个用例的锁——那会让下一个人以为问题解决了。
 
 下面两条是它们的原始记录。
 

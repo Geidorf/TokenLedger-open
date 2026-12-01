@@ -1298,6 +1298,20 @@ export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFil
   const modClaim = /`commands\/mod\.rs` \*\*([\d,]+) 行\*\*/u.exec(doc);
   if (modClaim) expect('status-mod-lines', linesOf('src-tauri/src/commands/mod.rs'), Number(modClaim[1].replaceAll(',', '')));
   // 词表与契约文件的行数也在这张表里，同样会漂——`i18n/zh.ts` 已经错过两次。
+  // `npm run check` 的步数：状态页写「补入后为 **N 步**」，N 就是 `run-checks.mjs` 的 checks 数组长度。
+  const stepClaim = /\u540e\u4e3a \*{0,2}(\d+) \u6b65\*{0,2}/u.exec(doc);
+  if (stepClaim) {
+    try {
+      const pipeline = readFile(path.join(root, 'scripts', 'run-checks.mjs'));
+      const start = pipeline.indexOf('const checks = [');
+      const end = pipeline.indexOf(String.fromCharCode(10) + '];', start);
+      const steps = (pipeline.slice(start, end).match(/^\s*\['/gmu) || []).length;
+      expect('status-gate-steps', steps, Number(stepClaim[1]));
+    } catch {
+      // 读不到流水线脚本时跳过（判据不该因为缺文件而红）。
+    }
+  }
+
   // 判据脚本的个数同样能从仓库算出来——它写在「机器判据」那一行，会随新增判据漂。
   const judgeClaim = /`scripts\/check-\*\.mjs` 共 \*\*(\d+) 个\*\*/u.exec(doc);
   if (judgeClaim) {
