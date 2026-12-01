@@ -81,7 +81,7 @@ git diff --check
 - 可重复全量门禁：`npm run check`（完成后会验证已跟踪文件未变化）
 - 前端类型检查：`npm run typecheck`
 - 前端静态构建：`npx vite build`
-- Rust 测试：`cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1`（**串行不是保守，是必需**：端口分配与跨进程锁两条用例并行跑会互相干扰，跑成红的时它们与本机负载有关，与你的改动无关）
+- Rust 测试：`cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1`（**保留串行的理由是「复现不了的不稳定比多花的时间更贵」**：`real_http_ingress_timeout_and_admission_are_bounded` 与 `settings::tests::model_access_is_only_written…` 历史上并行跑偶发红过；2026-12-01 两次全量并行复跑（各 1,731 条）都通过，所以它**不是确定性冲突**，但也没有证据说不会再来。串行 5 分钟，并行 1.7 分钟）
 - Android 门禁：`npm run android:verify`
 - Android 390×844 截图回归：`node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest`
 - 版本一致性：`npm run version:check`
