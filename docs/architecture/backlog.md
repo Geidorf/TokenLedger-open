@@ -278,6 +278,30 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 **现在唯一确定的事**：这是一处**跨端不一致**——同一个产品，桌面能切英文，安卓不能。它此前没有被任何文档
 记录过，因为桌面的文案讨论只覆盖 `src/`。
 
+### (S) 安卓的「无人调用的函数」没有判据，而文本计数法不足以支撑批量删除
+
+桌面有 `check-unused-exports`（`src/**` 的导出无人 import 即报）。安卓侧没有对应判据。
+
+**2026-12-01 的审计**：把 `main`/`test`/`androidTest`/`debug`/`screenshotTest` 五个源集当语料，逐个数
+顶层函数名出现次数（先排掉 `@Preview` / `@Test` 标注的函数），**1,507 个顶层函数里 26 个只出现一次**。
+抽样看下来有两类：
+
+- **coordinator 里的公开成员函数**（`setCalendarState`、`currentQuota`、`cancelJob`、`setVisible`、
+  `updateStatsState`、`clearDayReviewSource`、`currentIdentity`）——确实没有任何调用方；
+- **`@Composable` 组件**（`V2DonutChart`、`V2SectionHeader`、`V2QuotaWindow`…）——可能是**为下一屏预留**
+  的零件，删之前得先确认不是「马上要用」。
+
+**为什么没删成**：试着批量删那 7 个 coordinator 函数，**两次都把文件改坏**——第一次用正则匹配函数体，
+非贪婪 `}` 匹配吃掉了后面的 `fun reset()`；第二次改用行号范围，边界又差一行（把 `fun reset() {` 的
+签名删了、留下函数体）。`android:check:offline` 每次都如实报出 `Expecting member declaration`，
+两次都回滚了。
+
+**结论与下一步**：文本计数能**找候选**，但**不能当判据**（Kotlin 的接口实现、委托、Compose 预览都靠约定
+调用，静态文本看不见）。要真删，正确做法是**一次只删一个函数、每次跑一遍 `android:check:offline`**，
+而不是攒成一批行号编辑；要立判据，则需要 Kotlin 语法树（而不是正则），那是另一个量级的投入。
+
+**留着的理由**：7 个函数、约 25 行，收益低于「改坏一次文件再回滚」的代价。
+
 ## 已知不稳定用例（不是回归）
 
 | 用例 | 现象 | 判定 |
