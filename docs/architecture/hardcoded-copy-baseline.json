@@ -9,7 +9,6 @@
   "src/components/usage/usageSummary.ts": 8,
   "src/components/widget/RoutingCard.tsx": 8,
   "src/components/widget/TrendSpark.tsx": 6,
-  "src/components/widget/WidgetChrome.tsx": 6,
   "src/components/widget/WidgetPreview.tsx": 6,
   "src/features/gateway/presets.ts": 1,
   "src/hooks/useBehaviorAnalysis.ts": 3,

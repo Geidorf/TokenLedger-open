@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import { ExternalLink, RefreshCw, Settings, X } from 'lucide-react';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { WIDGET_RANGES, type WidgetRange } from '../../utils/widgetConfig';
+import { useT, type MessageKey } from '../../i18n';
 
 /**
  * 两块挂件的操作件（T10.192，方案 §6.3、§6.4、§6.6）：
@@ -26,24 +27,26 @@ interface ActionSpec {
   run: keyof WidgetActions;
 }
 
-function actionSpecs(closeLabel: string): ActionSpec[] {
+function actionSpecs(t: ReturnType<typeof useT>, closeKey: MessageKey): ActionSpec[] {
   return [
-    { key: 'refresh', label: '刷新扫描', icon: RefreshCw, run: 'refresh' },
-    { key: 'open', label: '打开主窗口', icon: ExternalLink, run: 'openMain' },
-    { key: 'settings', label: '打开设置', icon: Settings, run: 'openSettings' },
-    { key: 'close', label: closeLabel, icon: X, run: 'close' },
+    { key: 'refresh', label: t('widget.action.refresh'), icon: RefreshCw, run: 'refresh' },
+    { key: 'open', label: t('widget.action.openMain'), icon: ExternalLink, run: 'openMain' },
+    { key: 'settings', label: t('widget.action.settings'), icon: Settings, run: 'openSettings' },
+    { key: 'close', label: t(closeKey), icon: X, run: 'close' },
   ];
 }
 
-function IconButtons({ actions, closeLabel, busy, staticPreview }: {
+function IconButtons({ actions, closeKey, busy, staticPreview }: {
   actions: WidgetActions | null;
-  closeLabel: string;
+  /** 关闭按钮在这块表面上的含义：托盘挂件是「隐藏」，桌面小组件是「从桌面移除」。 */
+  closeKey: MessageKey;
   busy: boolean;
   staticPreview: boolean;
 }) {
+  const t = useT();
   return (
     <>
-      {actionSpecs(closeLabel).map((spec) => {
+      {actionSpecs(t, closeKey).map((spec) => {
         const glyph = <spec.icon size={16} strokeWidth={2} aria-hidden="true" className={spec.key === 'refresh' && busy ? 'animate-spin' : undefined} />;
         if (staticPreview || !actions) {
           return <span key={spec.key} className="wl-icon-btn">{glyph}</span>;
@@ -75,6 +78,7 @@ export function TrayTopBar({ range, showRange, onRange, actions, busy = false, s
   busy?: boolean;
   staticPreview?: boolean;
 }) {
+  const t = useT();
   const indicatorRef = useSegmentedIndicator<HTMLDivElement>();
   return (
     <div className="wl-bar">
@@ -86,7 +90,7 @@ export function TrayTopBar({ range, showRange, onRange, actions, busy = false, s
             ))}
           </div>
         ) : (
-          <div className="wl-seg tl-seg" role="group" aria-label="统计范围" ref={indicatorRef}>
+          <div className="wl-seg tl-seg" role="group" aria-label={t('widget.rangeGroupAria')} ref={indicatorRef}>
             {WIDGET_RANGES.map((item) => (
               <button
                 key={item.id}
@@ -102,7 +106,7 @@ export function TrayTopBar({ range, showRange, onRange, actions, busy = false, s
         )
       ) : <span />}
       <div className="wl-icons">
-        <IconButtons actions={actions} closeLabel="隐藏托盘挂件" busy={busy} staticPreview={staticPreview} />
+        <IconButtons actions={actions} closeKey="widget.action.hideTray" busy={busy} staticPreview={staticPreview} />
       </div>
     </div>
   );
@@ -121,7 +125,7 @@ export function DesktopToolbar({ shown, at, actions, busy = false }: {
 }) {
   return (
     <div className="wl-toolbar" data-shown={shown ? 'true' : 'false'} data-at={at} inert={!shown} aria-hidden={shown ? undefined : true}>
-      <IconButtons actions={actions} closeLabel="从桌面移除" busy={busy} staticPreview={false} />
+      <IconButtons actions={actions} closeKey="widget.action.removeFromDesktop" busy={busy} staticPreview={false} />
     </div>
   );
 }
