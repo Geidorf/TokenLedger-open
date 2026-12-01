@@ -11,10 +11,12 @@ import org.junit.Test
  * T10.152（D4）：阈值统一为剩余 <20% 告急、<50% 偏紧（严格小于），与桌面
  * `src/utils/quotaOverview.ts` 的 `quotaLevel`、Android 小组件 `widgetAvailabilityBand`
  * （WidgetCycling.kt）三端一致；档位文案同步桌面挂件 `QUOTA_STATE_LABELS`
- * （充足/偏紧/告急）。此前本档位与 T10.79 原型 `AndroidDashboardPrototype.tsx` 的
- * `quotaSeverity`（15/40）逐字一致，`tests/frontend-contracts.test.mjs` 分别钉住
- * 两侧；本次只统一了 Kotlin 这一侧（含本文件与该测试文件里对 LedgerUiLogic.kt 的
- * 正则断言），原型与它自己的断言仍是旧值，不在本任务范围（见 T10.152 任务日志）。
+ * （充足/偏紧/告急）。这套阈值现在只有一处实现：本文件所属模块。
+ *
+ * 此前 T10.79 的设计验证页 `src/prototypes/AndroidDashboardPrototype.tsx` 里有一份
+ * `quotaSeverity`（15/40），与本模块不一致，而 `tests/frontend-contracts.test.mjs`
+ * 恰好钉住的是**那一份**。设计验证页已整体删除（它的预览职责由 `devMockTauri` 与
+ * 截图回归承担），这条口径因此只剩一处。
  */
 class QuotaSeverityTest {
     @Test

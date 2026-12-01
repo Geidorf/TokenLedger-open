@@ -27,10 +27,8 @@ internal fun quotaRecoveryActionLabel(
  * 与桌面 `src/utils/quotaOverview.ts` 的 `quotaLevel`、Android 小组件
  * `widgetAvailabilityBand`（WidgetCycling.kt）三端一致；档位文案同步桌面挂件
  * `src/components/WidgetView.tsx` 的 `QUOTA_STATE_LABELS`（充足/偏紧/告急）。
- * 此前本档位取 T10.79 原型 `src/prototypes/AndroidDashboardPrototype.tsx` 的
- * `quotaSeverity`（15/40，Critical 标签为"额度即将耗尽"）；该原型与
- * `tests/frontend-contracts.test.mjs` 对应断言尚未同步到新阈值/新标签，
- * 不是本任务改动范围（见 T10.152 任务日志）。
+ * 此前本档位与 T10.79 设计验证页里的 `quotaSeverity`（15/40）不一致，而契约测试钉住的
+ * 恰好是那一份；设计验证页已删除，阈值与文案现在只有本模块一处。
  */
 internal enum class QuotaSeverity(val label: String) {
     Healthy("额度充足"),
