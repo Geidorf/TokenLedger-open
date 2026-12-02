@@ -211,6 +211,7 @@
 - [ADR-ARCH-215](#adr-arch-215) 零调用方的 IPC 命令要删，而删它的成本恰好证明了「IPC 面是一份契约」
 - [ADR-ARCH-226](#adr-arch-226) 错误提示的 state 存**词表键**，不存译文
 - [ADR-ARCH-227](#adr-arch-227) 安卓 i18n 走原生资源、分期迁移，并先立「中英成对」判据
+- [ADR-ARCH-228](#adr-arch-228) 壁纸预览跟随语言，但**原生渲染器**要先把语言送过去
 
 ---
 
@@ -4637,3 +4638,29 @@ type LocalizedText = { key: MessageKey; vars?: Record<string, string | number> }
 顺序：**设置 → 额度 → 看板主屏**。每批把该包的基线调到 0，`check:copy` 的安卓基线随之下降；
 每批都要 `npm run android:check:offline`（本机可跑，不需要模拟器）。
 「设置」这一批已完成为样板：56 条资源 + 一条拼接句合并 + 一个函数改 `@Composable`。
+
+## ADR-ARCH-228 壁纸预览跟随语言，但**原生渲染器**要先把语言送过去
+
+`LiveWallpaperView` 是前端预览，跟随语言是直接的：24 个 `wallpaper.*` 键、五处 `Intl` 改成
+`localeForLang(getLang())`、`error` 存键（ADR-ARCH-226 同一形状）。
+
+它顺手暴露了一件事：**原生渲染器那一半没法这么改**。`src-tauri/src/wallpaper/` 里有 43 条中文字面量
+（`mod.rs` 16、`panels.rs` 15、`lockscreen.rs` 9、`stats.rs` 3），它们是画到壁纸图片上的文字。
+
+问题不在翻译，在**语言从哪来**：
+
+- 界面语言只存在于前端（`localStorage` 的 `tokenledger.lang.v1`）；
+- `AppSettings` 里**没有**语言字段，Rust 侧根本不知道用户选了哪种语言。
+
+三条路，代价差别很大：
+
+1. **给 `AppSettings` 加语言字段**：要动持久化 schema（`*_SCHEMA_VERSION` 递增 + 迁移），
+   而且立刻产生「设置里的语言」与「localStorage 里的语言」两份真相——两份真相迟早不一致；
+2. **渲染命令带 `lang` 参数**：`AppSettings` 不动，前端每次调用把当前语言传过去。
+   壁纸是「生成一张图」，调用点都在前端，参数天然可用；
+3. **Rust 侧自建词表**：等于把已经收口的那套东西再造一遍，直接否掉。
+
+推荐 2。它把语言当成**一次渲染的输入**而不是一份持久状态，这与「壁纸是快照」的定位一致：
+同一台机器上切换语言后，重画一次壁纸就变了，不需要迁移任何存量数据。
+
+这条 ADR 只记决定与代价，实现留给单独一批（见任务池）。

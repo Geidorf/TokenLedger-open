@@ -389,8 +389,21 @@ Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于�
 | **契约校验文案** | 124 | `contracts/` 四份（`costProfile` 53、`statsQuery` 33、`quota` 23、`cloud` 15） | 带稳定错误码，供日志与开发看。**不翻译** |
 | **检索同义词** | 81 | `settingsNavigation` | 是**数据**（用户搜什么），不是文案 |
 | **海报** | 51 | `shareSummary` | 固定中文才归上一类；**是否跟随界面语言是产品决定** |
-| **壁纸** | 38 | `LiveWallpaperView` 30、`WallpaperPreview` 8 | 整块用 `Intl.DateTimeFormat('zh-CN')` 排版，跟随语言要同时改文案与全部 locale 常量 |
+| **壁纸** | 38 → **8** | `LiveWallpaperView` 30（**已完成**）、`WallpaperPreview` 8 | 预览层已跟随语言（ADR-ARCH-228）。`WallpaperPreview` 剩下的是**预览示意图里的示例文字**，与真实渲染无关 |
 | **未分诊** | **133** | 25 个文件，见下 | 上一版把这一档整个漏掉了，差额 174 减法 41 归属调整 |
+
+### 原生壁纸渲染器还有 43 条，但它卡在「语言从哪来」
+
+`src-tauri/src/wallpaper/` 的中文字面量（`mod.rs` 16、`panels.rs` 15、`lockscreen.rs` 9、`stats.rs` 3）
+是画到壁纸图片上的文字。**翻译不是难点，管道才是**：界面语言只在前端的 `localStorage`
+（`tokenledger.lang.v1`），`AppSettings` 里没有语言字段，Rust 侧不知道用户选了哪种语言。
+
+推荐**给渲染命令带 `lang` 参数**（ADR-ARCH-228）：不动持久化 schema，语言是「一次渲染的输入」
+而不是一份持久状态，切换语言后重画一次就变。给 `AppSettings` 加字段会立刻产生
+「设置里的语言」与「localStorage 里的语言」两份真相。
+
+做之前先定一件事：43 条里 `星期一…星期日`、`%Y年%m月%d日`、`今天/昨天` 这类是**日期本地化**，
+换语言应该走 `chrono` 的 locale 而不是自建词表——否则会造出第二套日期格式。
 
 ### 未分诊的 133 条：上一版的表格算错了
 
