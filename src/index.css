@@ -5603,7 +5603,6 @@
 :root {
   --heatmap-cell-size: 11px;
   --heatmap-cell-gap: 4px;
-  --heatmap-height: 100px;
   --clock-font-size: 80px;
   --clock-date-size: 11px;
   --panel-max-width: 850px;
@@ -5619,7 +5618,6 @@
   :root {
     --heatmap-cell-size: 13px;
     --heatmap-cell-gap: 5px;
-    --heatmap-height: 120px;
     --clock-font-size: 96px;
     --clock-date-size: 12px;
     --panel-max-width: 1024px;
@@ -5636,7 +5634,6 @@
   :root {
     --heatmap-cell-size: 18px;
     --heatmap-cell-gap: 6px;
-    --heatmap-height: 162px;
     --clock-font-size: 130px;
     --clock-date-size: 15px;
     --panel-max-width: 1380px;
@@ -5653,7 +5650,6 @@
   :root {
     --heatmap-cell-size: 26px;
     --heatmap-cell-gap: 8px;
-    --heatmap-height: 230px;
     --clock-font-size: 180px;
     --clock-date-size: 20px;
     --panel-max-width: 1920px;

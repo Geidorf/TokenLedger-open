@@ -46,6 +46,7 @@ import {
   findToolchainDrift,
   findAndroidUnusedResourceDrift,
   findAndroidStringLocaleDrift,
+  findDeadDesignTokenDrift,
   findAndroidDirectTableDrift,
   findLatencyPrecisionDrift,
   findMemoWithoutLanguageSubscription,
@@ -1001,6 +1002,30 @@ test('安卓资源没人引用要报出来（字符串与文件资源都算）',
 
 test('真实仓库的安卓资源全部有引用', () => {
   assert.deepEqual(findAndroidUnusedResourceDrift(process.cwd()), []);
+});
+
+test('设计令牌没人读要报出来（@theme 里的不算）', () => {
+  const root = fixture({});
+  const styles = path.join(root, 'src', 'styles');
+  fs.mkdirSync(styles, { recursive: true });
+  fs.writeFileSync(path.join(styles, 'tokens.css'), [
+    ':root {',
+    '  --used: 1px;',
+    '  --dead: 2px;',
+    '  --theme-only: 3px;',
+    '}',
+    '@theme {',
+    '  --color-x: #fff;',
+    '}',
+    '.a { gap: var(--used); }',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findDeadDesignTokenDrift(root).map((entry) => entry.signature).sort();
+  assert.deepEqual(drift, ['--dead', '--theme-only']);
+});
+
+test('真实仓库的设计令牌全部有引用', () => {
+  assert.deepEqual(findDeadDesignTokenDrift(process.cwd()), []);
 });
 
 test('安卓字符串资源缺译文或多译文都要报出来', () => {

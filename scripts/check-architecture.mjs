@@ -1175,6 +1175,95 @@ export function findAndroidStringLocaleDrift(root = ROOT, readFile = (file) => f
   return drift;
 }
 
+/**
+ * 设计令牌定义了就必须有人读：`:root` 里一条没人 `var()` 的令牌不是「备用」，是**误导**。
+ *
+ * 实测（2026-12-01）清掉了 17 个：六档行高、两档字距、`--weight-heavy`、五个动效曲线、
+ * 两个玻璃效果参数，以及 `--heatmap-height`——最后这个最典型：它在四个断点各写了一遍
+ * （100/120/162/230px），看起来像「响应式驱动的看板高度」，实际高度早就由 JS 算了，
+ * 四行声明只剩「读代码的人以为这里有用」这一个作用。
+ *
+ * 排除 `@theme` 块：那是 Tailwind 的主题表，变量名本身就是给工具类用的，
+ * 以 `text-*` / `bg-*` 的形式被消费，不能用 `var()` 计数（ADR-ARCH-198 的同一课：判据的边界）。
+ *
+ * 「被引用」认两种：CSS/JS 里的 `var(--x)`，以及 JS 直接拿名字用
+ * （`setProperty('--x', …)`、内联 `style={{ '--x': … }}`）。两种都算，因为都真的会读它。
+ */
+export function findDeadDesignTokenDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const files = [];
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!/\.(css|ts|tsx)$/u.test(entry.name)) continue;
+      files.push(full);
+    }
+  };
+  walk(path.join(root, 'src'));
+  if (files.length === 0) return [];
+
+  let corpus = '';
+  const cssTexts = [];
+  for (const full of files) {
+    let text;
+    try {
+      text = readFile(full);
+    } catch {
+      continue;
+    }
+    corpus += `${text}${String.fromCharCode(10)}`;
+    if (full.endsWith('.css')) cssTexts.push(text);
+  }
+  const css = cssTexts.join(String.fromCharCode(10));
+  if (css.length === 0) return [];
+
+  const blockEnd = (from) => {
+    let depth = 0;
+    for (let i = from; i < css.length; i += 1) {
+      if (css[i] === '{') depth += 1;
+      else if (css[i] === '}') {
+        depth -= 1;
+        if (depth === 0) return i;
+      }
+    }
+    return css.length;
+  };
+
+  const themeSpans = [];
+  for (const match of css.matchAll(/@theme\s*\{/gu)) {
+    themeSpans.push([match.index, blockEnd(match.index + match[0].length - 1)]);
+  }
+  const insideTheme = (index) => themeSpans.some(([start, end]) => index >= start && index <= end);
+
+  const declarations = new Map();
+  for (const match of css.matchAll(/:root\s*\{/gu)) {
+    if (insideTheme(match.index)) continue;
+    const start = match.index + match[0].length - 1;
+    const body = css.slice(start, blockEnd(start));
+    for (const declared of body.matchAll(/(--[\w-]+)\s*:/gu)) {
+      declarations.set(declared[1], (declarations.get(declared[1]) ?? 0) + 1);
+    }
+  }
+
+  const drift = [];
+  for (const [name, declared] of declarations) {
+    const occurrences = corpus.split(name).length - 1;
+    if (occurrences > declared) continue;
+    drift.push({
+      kind: 'dead-design-token',
+      signature: name,
+      detail: `设计令牌没人读：${name}（声明 ${declared} 次、引用 0 次）`,
+    });
+  }
+  return drift;
+}
+
 export function findToolchainDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const drift = [];
   let pkg;
@@ -1927,6 +2016,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidResourceDrift = findAndroidUnusedResourceDrift(root);
   const androidDirectTableDrift = findAndroidDirectTableDrift(root);
   const androidStringLocaleDrift = findAndroidStringLocaleDrift(root);
+  const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const latencyPrecisionDrift = findLatencyPrecisionDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
@@ -1980,6 +2070,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...androidResourceDrift,
     ...androidDirectTableDrift,
     ...androidStringLocaleDrift,
+    ...deadDesignTokenDrift,
     ...latencyPrecisionDrift,
     ...layerDocDrift,
     ...unwiredGates,
