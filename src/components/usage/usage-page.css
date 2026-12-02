@@ -80,8 +80,6 @@
 .usage-conclusion b { color: var(--color-text-primary); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 .usage-conclusion b.is-up { color: var(--color-warning-text); }
 
-.usage-body { display: grid; gap: 12px; }
-
 .usage-btn {
   display: inline-flex;
   align-items: center;

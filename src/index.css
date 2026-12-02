@@ -1057,8 +1057,7 @@
     transform: scale(0.97);
   }
 
-  .control-select,
-  .form-stack input {
+  .control-select {
     min-height: 40px;
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
@@ -1073,8 +1072,7 @@
     font-size: var(--font-size-sm);
   }
 
-  .control-select:focus,
-  .form-stack input:focus {
+  .control-select:focus {
     border-color: var(--color-primary-focus);
     box-shadow: 0 0 0 3px var(--color-primary-soft-bg);
   }
@@ -1545,41 +1543,6 @@
     height: auto;
   }
 
-  /* Donut centered total label (5.5 图表规格): a plain HTML overlay instead
-     of an ECharts title/graphic element, so the runtime never registers
-     TitleComponent purely to draw one static number (chart bundle budget). */
-  .donut-center-label {
-    position: absolute;
-    left: 30%;
-    top: 52%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-    text-align: center;
-  }
-
-  .donut-center-label.is-centered {
-    left: 50%;
-    top: 54%;
-  }
-
-  .donut-center-label strong {
-    color: var(--color-text-primary);
-    font-size: 17px;
-    font-weight: var(--weight-title);
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .donut-center-label span {
-    color: var(--color-text-tertiary);
-    font-size: 10px;
-    white-space: nowrap;
-  }
-
   .empty-panel {
     display: flex;
     min-height: 300px;
@@ -1718,26 +1681,9 @@
     font-weight: var(--weight-title);
   }
 
-  .panel-title-meta {
-    margin-left: auto;
-    color: var(--color-text-faint);
-    font-size: var(--font-size-xs);
-    font-weight: 500;
-    white-space: nowrap;
-  }
-
-  /* Shared card-header primitives (DESIGN 5.4): a 12–13px tertiary subtitle
-     line under the title, and a 28px radius-8 tinted tile for the leading
-     header icon. Opt in per component with `.panel-icon`/`.panel-subtitle`;
-     tone defaults to neutral, `.panel-icon.tone-*` tints it semantically. */
-  .panel-subtitle {
-    margin: 2px 0 0;
-    color: var(--color-text-tertiary);
-    font-size: var(--font-size-sm);
-    font-weight: 400;
-    line-height: 1.4;
-  }
-
+  /* Shared card-header icon tile (DESIGN 5.4): 28px radius-8 tinted tile
+     for leading header icon; tone defaults to neutral, `.panel-icon.tone-*`
+     tints it semantically. */
   .panel-icon {
     display: inline-flex;
     flex: none;
@@ -1754,13 +1700,6 @@
   .panel-icon.tone-success { background: var(--color-success-subtle); color: var(--color-success); }
   .panel-icon.tone-warning { background: var(--color-warning-subtle); color: var(--color-warning); }
   .panel-icon.tone-danger { background: var(--color-danger-subtle); color: var(--color-danger); }
-
-  .device-distribution-footnote {
-    margin: 4px 0 0;
-    color: var(--color-text-faint);
-    font-size: var(--font-size-xs);
-    text-align: right;
-  }
 
   /* ----- Heatmap -------------------------------------------------------- */
   .heatmap-panel {
@@ -2079,36 +2018,6 @@
   }
 
   /* ----- Settings ------------------------------------------------------ */
-  .form-stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
-  .form-stack label {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 7px;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-  }
-
-  .form-stack input {
-    width: 100%;
-    padding: 0 var(--space-3);
-    color: var(--color-text-primary);
-    font-size: 13px;
-  }
-
-  .button-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 9px;
-    padding-top: 4px;
-  }
-
   /* Button primitives (spec §5.3): 10px corners, 500 weight, 160ms colour
      transitions and a 97% press. Height stays on the shared 44px content
      action floor declared with the touch-target list further down. */
@@ -2192,96 +2101,6 @@
     color: var(--color-text-primary);
   }
 
-  .status-box {
-    display: grid;
-    gap: var(--space-2);
-    margin-bottom: 14px;
-  }
-
-  .status-box div {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    border-bottom: 1px solid var(--color-border-status);
-    padding-bottom: var(--space-2);
-    color: var(--color-text-faint);
-    font-size: var(--font-size-sm);
-  }
-
-  .status-box strong {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--color-text-primary);
-    font-size: var(--font-size-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .toggle-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .toggle-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    border-bottom: 1px solid var(--color-border-status);
-    padding: 11px 2px;
-    color: var(--color-text-secondary);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .toggle-row span {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-  }
-
-  .toggle-row input[type='checkbox'] {
-    width: 42px;
-    height: 24px;
-    flex-shrink: 0;
-    appearance: none;
-    border-radius: var(--radius-full);
-    background: var(--color-toggle-off);
-    position: relative;
-    cursor: pointer;
-    transition: background var(--motion-toggle) var(--easing-ease);
-  }
-
-  .toggle-row input[type='checkbox']::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: var(--color-text-primary);
-    transition: transform var(--motion-toggle) var(--easing-ease);
-  }
-
-  .toggle-row input[type='checkbox']:checked {
-    background: var(--color-success);
-  }
-
-  .toggle-row input[type='checkbox']:checked::after {
-    transform: translateX(18px);
-  }
-
-  .hint-text {
-    margin: 0;
-    color: var(--color-text-dimmer);
-    font-size: var(--font-size-xs);
-    line-height: 1.5;
-  }
-
   .form-error {
     margin: -4px 0 0;
     color: var(--color-text-danger);
@@ -2331,34 +2150,6 @@
   .danger-inline:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  .guide-panel {
-    grid-column: 1 / -1;
-  }
-
-  .guide-list {
-    margin: 0;
-    padding-left: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    color: var(--color-text-secondary);
-    font-size: 13px;
-    line-height: 1.6;
-  }
-
-  .guide-list b {
-    color: var(--color-text-primary);
-  }
-
-  .guide-list code {
-    padding: 1px 6px;
-    border-radius: 5px;
-    background: var(--color-code-bg);
-    color: var(--color-info);
-    font-family: var(--font-mono);
-    font-size: var(--font-size-sm);
   }
 
   .settings-page {
@@ -4024,45 +3815,6 @@
     margin-top: var(--space-3);
   }
 
-  .cache-combined-explanation {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: var(--space-3);
-    border: 1px solid var(--color-warning-soft-border);
-    border-radius: var(--radius-md);
-    background: var(--color-warning-soft-bg);
-    padding: 12px;
-    color: var(--color-text-secondary);
-    font-size: 12px;
-    line-height: 1.5;
-  }
-
-  .cache-combined-explanation svg {
-    flex: none;
-    color: var(--color-warning);
-  }
-
-  .quadrant-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .quadrant-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: var(--radius-full);
-  }
-
-  .quadrant-dot.is-primary { background: var(--color-primary); box-shadow: 0 0 6px var(--color-primary-glow); }
-  .quadrant-dot.is-warning { background: var(--color-warning); }
-  .quadrant-dot.is-emerald { background: var(--color-success); box-shadow: 0 0 6px rgba(48, 209, 88, 0.3); }
-
-  .quadrant-tag.is-muted {
-    color: var(--color-text-tertiary);
-  }
-
   .cache-flow-panel .panel-header {
     display: flex;
     align-items: center;
@@ -4313,18 +4065,6 @@
   .skeleton-line-value { width: 70%; height: 22px; }
   .skeleton-line-sub   { width: 55%; height: 10px; }
   .skeleton-line-title { width: 35%; height: 16px; }
-
-  .skeleton-grid {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: clamp(1px, 0.2vw, 3px);
-  }
-
-  .skeleton-cell {
-    aspect-ratio: 1;
-    background: var(--color-bg-elevated);
-    border-radius: 2px;
-  }
 
   /* Legacy aliases (kept for backward compatibility) */
   .tl-skeleton-icon {
@@ -5375,15 +5115,6 @@
   justify-content: space-between;
 }
 
-.modal-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: var(--radius-sm);
-  padding: 2px 6px;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-}
-
 .modal-close {
   display: inline-flex;
   align-items: center;
@@ -5423,13 +5154,6 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-
-.modal-grid-2 {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: 14px;
-}
-
 @media (max-width: 1240px) {
   .modal-content .metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5438,12 +5162,6 @@
 
 @media (max-width: 860px) {
   .modal-content .metrics-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 768px) {
-  .modal-grid-2 {
     grid-template-columns: 1fr;
   }
 }
@@ -5472,8 +5190,7 @@
     border-bottom: 1px solid var(--color-border-faint);
   }
 
-  .panel,
-  .surface-card {
+  .panel {
     border-radius: var(--radius-card);
   }
 
@@ -5496,8 +5213,7 @@
   }
 
   /* Form controls */
-  .control-select,
-  .form-stack input {
+  .control-select {
     border-radius: var(--radius-input);
     transition: border-color var(--dur-base) var(--ease-spring),
                 background-color var(--dur-base) var(--ease-spring),
@@ -5506,9 +5222,7 @@
 
   /* Numeric data */
   .num,
-  .metric-num,
-  .price,
-  .stat-value {
+  .price {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1, "ss01" 1;
   }
@@ -5595,216 +5309,6 @@
   background: var(--color-bg-sidebar);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   backdrop-filter: blur(28px) saturate(180%);
-}
-
-/* ==========================================================================
-   Live Wallpaper View Responsive Variables & Custom Styling
-   ========================================================================== */
-:root {
-  --heatmap-cell-size: 11px;
-  --heatmap-cell-gap: 4px;
-  --clock-font-size: 80px;
-  --clock-date-size: 11px;
-  --panel-max-width: 850px;
-  --text-title-size: 11px;
-  --text-body-size: 10px;
-  --number-stat-size-1: 30px;
-  --number-stat-size-2: 38px;
-  --widget-height: 10.5rem;
-  --widget-padding: 18px;
-}
-
-@media (min-width: 1280px) {
-  :root {
-    --heatmap-cell-size: 13px;
-    --heatmap-cell-gap: 5px;
-    --clock-font-size: 96px;
-    --clock-date-size: 12px;
-    --panel-max-width: 1024px;
-    --text-title-size: 13px;
-    --text-body-size: 11px;
-    --number-stat-size-1: 36px;
-    --number-stat-size-2: 44px;
-    --widget-height: 12rem;
-    --widget-padding: 24px;
-  }
-}
-
-@media (min-width: 1680px) {
-  :root {
-    --heatmap-cell-size: 18px;
-    --heatmap-cell-gap: 6px;
-    --clock-font-size: 130px;
-    --clock-date-size: 15px;
-    --panel-max-width: 1380px;
-    --text-title-size: 16px;
-    --text-body-size: 13px;
-    --number-stat-size-1: 48px;
-    --number-stat-size-2: 56px;
-    --widget-height: 15rem;
-    --widget-padding: 28px;
-  }
-}
-
-@media (min-width: 2500px) {
-  :root {
-    --heatmap-cell-size: 26px;
-    --heatmap-cell-gap: 8px;
-    --clock-font-size: 180px;
-    --clock-date-size: 20px;
-    --panel-max-width: 1920px;
-    --text-title-size: 22px;
-    --text-body-size: 18px;
-    --number-stat-size-1: 64px;
-    --number-stat-size-2: 76px;
-    --widget-height: 20rem;
-    --widget-padding: 36px;
-  }
-}
-
-.font-apple-system {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro", "SF Pro Text", "Helvetica Neue", Helvetica, sans-serif;
-}
-
-.font-jetbrains-mono {
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-@keyframes blob-breathe-1 {
-  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.30; }
-  33% { transform: translate(30px, -20px) scale(1.05); opacity: 0.45; }
-  66% { transform: translate(-20px, 15px) scale(0.95); opacity: 0.35; }
-}
-@keyframes blob-breathe-2 {
-  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.25; }
-  33% { transform: translate(-35px, 25px) scale(1.08); opacity: 0.40; }
-  66% { transform: translate(25px, -30px) scale(0.92); opacity: 0.30; }
-}
-
-.animate-blob-1 {
-  animation: blob-breathe-1 25s ease-in-out infinite;
-}
-.animate-blob-2 {
-  animation: blob-breathe-2 20s ease-in-out infinite;
-}
-
-/* Apple Sonoma/Sequoia style glassmorphism panel */
-.glass-panel {
-  background: rgba(18, 18, 24, 0.45);
-  backdrop-filter: blur(50px) saturate(220%);
-  -webkit-backdrop-filter: blur(50px) saturate(220%);
-  box-shadow: 0 20px 60px 0 rgba(0, 0, 0, 0.40),
-              inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
-              inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-  border-radius: 28px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  position: relative;
-  transition: all 0.4s cubic-bezier(0.15, 0.85, 0.35, 1.0);
-}
-
-.glass-subcard {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.04);
-  border-radius: 16px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
-
-/* Custom utility classes for LiveWallpaperView */
-.wallpaper-dashboard {
-  max-width: var(--panel-max-width) !important;
-  gap: var(--widget-padding) !important;
-}
-
-.wallpaper-clock-time {
-  font-size: var(--clock-font-size) !important;
-}
-
-.wallpaper-clock-date {
-  font-size: var(--clock-date-size) !important;
-}
-
-.wallpaper-heatmap-card {
-  padding: var(--widget-padding) !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-  overflow: hidden !important;
-}
-
-.wallpaper-heatmap-cell {
-  width: var(--heatmap-cell-size) !important;
-  height: var(--heatmap-cell-size) !important;
-}
-
-/* Grid cells fill their (flex-1) column and stay square, so all 52 weeks
-   always fit the card width instead of overflowing / being clipped. */
-.wallpaper-heatmap-grid-cell {
-  width: 100% !important;
-  aspect-ratio: 1 / 1 !important;
-}
-
-.wallpaper-heatmap-cell[title*="B+"] {
-  box-shadow: 0 0 6px rgba(48, 209, 88, 0.3);
-}
-
-.wallpaper-heatmap-labels {
-  height: var(--text-body-size) !important;
-  font-size: var(--text-body-size) !important;
-}
-
-.wallpaper-heatmap-weekday-labels {
-  font-size: calc(var(--text-body-size) - 2px) !important;
-}
-
-.wallpaper-heatmap-grid {
-  gap: var(--heatmap-cell-gap) !important;
-}
-
-.wallpaper-widget-card {
-  height: var(--widget-height) !important;
-  padding: var(--widget-padding) !important;
-  transition: transform 0.4s cubic-bezier(0.15, 0.85, 0.35, 1.0),
-              box-shadow 0.4s cubic-bezier(0.15, 0.85, 0.35, 1.0);
-}
-
-.wallpaper-widget-title {
-  font-size: var(--text-title-size) !important;
-}
-
-.wallpaper-widget-num-1 {
-  font-size: var(--number-stat-size-1) !important;
-}
-
-.wallpaper-widget-num-2 {
-  font-size: var(--number-stat-size-2) !important;
-}
-
-.wallpaper-widget-body {
-  font-size: var(--text-body-size) !important;
-}
-
-.wallpaper-widget-trend-container {
-  height: calc(var(--widget-height) - var(--widget-padding) * 2 - 32px) !important;
-}
-
-.wallpaper-widget-donut-container {
-  width: calc(var(--widget-height) * 0.5) !important;
-  height: calc(var(--widget-height) * 0.5) !important;
-}
-
-.wallpaper-widget-donut-text {
-  font-size: var(--text-body-size) !important;
-}
-
-.wallpaper-widget-list-container {
-  max-height: calc(var(--widget-height) - var(--widget-padding) * 2) !important;
-}
-
-.wallpaper-widget-list {
-  font-size: var(--text-body-size) !important;
-}
-
-.wallpaper-footer {
-  font-size: var(--text-body-size) !important;
 }
 
 /* ==========================================================================
@@ -6414,7 +5918,6 @@
     gap: 10px;
   }
 
-  .detail-filter-control,
   .detail-multiselect,
   .detail-search-control {
     display: grid;
@@ -6472,18 +5975,6 @@
 
   .detail-account-note {
     font-weight: 500;
-  }
-
-  .detail-filter-control select {
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-input);
-    background: var(--color-bg-input);
-    padding: 0 10px;
-    color: var(--color-text-primary);
-    outline: none;
   }
 
   .detail-multiselect-trigger,
@@ -6781,13 +6272,6 @@
       width: 100%;
       padding-inline: 6px;
     }
-  }
-
-  .detail-search-pending {
-    display: block;
-    margin-top: 5px;
-    color: var(--color-warning);
-    font-size: 10px;
   }
 
   .detail-search-submit {
@@ -7494,19 +6978,6 @@
   border: 0;
   background: transparent;
   padding: 0;
-}
-
-/* 记录（UsageRecordsPanel）：来源是数据列，按普通文字显示，网关行用主色区分。 */
-.usage-body.usage-records {
-  gap: var(--space-5);
-}
-
-.usage-table .usage-source {
-  color: var(--color-text-tertiary);
-}
-
-.usage-table .usage-source.is-gateway {
-  color: var(--color-primary);
 }
 
 .entity-trend-unavailable {
@@ -8316,33 +7787,6 @@
   }
 }
 
-/* Apple Sonoma/Sequoia style smooth entry animations */
-@keyframes apple-fade-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(20px) scale(0.98);
-    filter: blur(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0px);
-  }
-}
-
-.apple-animate-entry {
-  opacity: 0;
-  animation: apple-fade-in-up 1.4s cubic-bezier(0.15, 0.85, 0.35, 1.0) forwards;
-}
-
-.delay-50 { animation-delay: 50ms; }
-.delay-100 { animation-delay: 100ms; }
-.delay-150 { animation-delay: 150ms; }
-.delay-200 { animation-delay: 200ms; }
-.delay-250 { animation-delay: 250ms; }
-.delay-300 { animation-delay: 300ms; }
-.delay-400 { animation-delay: 400ms; }
-
 /* ==========================================================================
    Sidebar 3-Tier Architecture & Quick Action Strip
    --------------------------------------------------------------------------
@@ -8824,51 +8268,6 @@
     flex: 0 0 210px;
     min-height: 210px;
   }
-
-  .tool-distribution-legend {
-    display: grid;
-    gap: 6px;
-    margin: 0 0 2px;
-    padding: 0;
-    list-style: none;
-  }
-
-  .tool-distribution-legend li {
-    display: grid;
-    grid-template-columns: 8px minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 7px;
-    min-height: 24px;
-    color: var(--color-text-secondary);
-    font-size: 11px;
-  }
-
-  .tool-distribution-swatch {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-
-  .tool-distribution-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .tool-distribution-value {
-    color: var(--color-text-primary);
-    font-size: 11px;
-    font-weight: 650;
-  }
-
-  .tool-distribution-percent {
-    color: var(--color-text-tertiary);
-    font-variant-numeric: tabular-nums;
-  }
-
-
-
 
   .entity-composition-row strong {
     display: block;
@@ -9459,14 +8858,10 @@
   .app-header,
   .panel,
   .card,
-  .surface-card,
-  .glass-panel,
-  .glass-subcard,
   .metric-card,
   .settings-nav,
   .settings-card,
   .settings-info-card,
-  .status-box,
   .detail-filter-panel,
   .detail-multiselect-popover,
   .theme-menu-popover,
@@ -9621,19 +9016,6 @@
     background: Canvas;
     color: Highlight;
     border-color: ButtonText;
-  }
-
-  .progress-track,
-  .quota-progress-track,
-  .quota-bar-track {
-    background: Canvas;
-    border: 1px solid ButtonText;
-  }
-
-  .progress-fill,
-  .quota-progress-fill,
-  .quota-bar-fill {
-    background: Highlight !important;
   }
 
   .modal-close:hover,

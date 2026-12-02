@@ -204,11 +204,6 @@
   color: var(--color-text-tertiary);
 }
 
-.model-cost-badge.has-savings {
-  color: var(--color-success);
-  background: var(--color-success-subtle);
-}
-
 .model-cost-drilldown-btn {
   flex: none;
   display: inline-flex;

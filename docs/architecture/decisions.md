@@ -214,6 +214,7 @@
 - [ADR-ARCH-228](#adr-arch-228) 壁纸预览跟随语言，但**原生渲染器**要先把语言送过去
 - [ADR-ARCH-229](#adr-arch-229) 没人读的设计令牌不是「备用」，是误导
 - [ADR-ARCH-230](#adr-arch-230) `macos_wallpaper_window.rs` 的主线程投递与成对取消收成一份
+- [ADR-ARCH-231](#adr-arch-231) 样式表死规则首批清理：动态前缀过滤 + 浏览器走查（-768 行）
 
 ---
 
@@ -4731,3 +4732,29 @@ Tailwind 4 的 `@theme` 块里，变量名本身就是给工具类用的（`text
 
 **代价**：文件内多一个仅 25 行的内部辅助函数；对非 macOS 平台零影响，在 macOS 上可通过
 `cargo clippy --all-targets -- -D warnings` 与 `cargo test` 完整验证。
+
+## ADR-ARCH-231 样式表死规则首批清理：动态前缀过滤 + 浏览器走查（-768 行）
+
+**背景**：`backlog.md (P)` 登记了样式表中约 150 个零引用候选类名，其中混杂真死规则、动态拼接类名
+（`is-*`、`kind-*`、`toast-*`、`quota-provider-state-*` 等）与已删除原型页的遗留样式。仅靠文本 grep
+极易误删动态类，因此此前一直等待具备 Playwright 真实浏览器走查能力的环境。
+
+**决定**：按三步闭环完成首批清理（7 份样式表净删 768 行）：
+1. **建立全仓语料与动态前缀表**：扫描 `src/`、`src-tauri/src/`、`index.html`、`tests/`、`e2e/`、
+   `scripts/`，先剔除所有模板字符串/拼接动态前缀命中的类（81 个），绝不碰动态状态类；
+2. **逐块人工复核并删除真死簇**：清理 `src/index.css` 中已被 `live-wallpaper.css` 取代的旧动态壁纸区块
+   （210 行，含 11 个四断点 `:root` 变量与 2 组 `@keyframes`）、旧设置表单与图例/骨架/入场动画类，清理
+   `src/styles/model-workspace.css` 中 `src/prototypes/` 删除后遗留的 ~45 个 `.mw-*` 类，以及
+   `gateway.css` / `shareCardModal.css` / `modelCostDistribution.css` / `usage-page.css` 的零引用规则；
+   随后由第 35 条判据（ADR-ARCH-229）立刻抓出两枚仅被旧 `.toggle-row` 引用的孤儿令牌
+   `--motion-toggle`、`--easing-ease` 并从 `src/styles/tokens.css` 同步移除；
+3. **浏览器与门禁双验证**：通过 `check:architecture`、`test:frontend`、`build:web`（主 CSS 产物降至
+   288.23 kB）、`check-bundle-budget`，并在 Playwright Chromium 与 WebKit 上跑通 9 页导航、设置、用量、
+   路由组、网关请求日志、健康状态、会话详情及 `/?view=wallpaper` / `/#settings-wallpaper` / `/#dashboard`
+   的 1200×800 与 1280×860 走查（0 异常、0 横向溢出）。
+
+**有意暂留**：`src/index.css` 中的旧侧栏与设置导航簇（`.sidebar-*`、`.app-sidebar`、`.nav-item*` 等）
+在 `tests/frontend-contracts.test.mjs` 仍有 5 条契约断言引用，留待后续先把守卫迁到生效样式表后再统一删除。
+
+**代价**：不引入新的「死 CSS 判据」——静态扫描对动态拼接误报率高，仍沿用 ADR-ARCH-029 的分批人工复核 +
+浏览器走查方式。

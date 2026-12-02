@@ -35,23 +35,19 @@
 **为什么还没做**：这一项是 45 个文件的机械改动，风险低但收益也低，排在 (N) 之后。验证同样只需
 `npm run android:check:offline`（编译 + 87 个 JVM 测试类，无需 gradle）。
 
-### (P) 样式表里可能有一批没人用的规则（未做：需要「动态拼接 + Rust 侧 HTML」两个语料）
+### (P) 样式表死规则清理（第一批已落地；余下旧侧栏/设置导航簇待契约测试迁走后再删）
 
-**测量（2026-12-01）**：`src/styles/*.css` + `src/index.css` 共 1,377 个类名；把 `src/**` 与
-`src-tauri/src/**` 当语料，仍有 **约 150** 个类名从未出现。抽样看下来分三类：
+**2026-12-03 实测与第一批落地（ADR-ARCH-231）**：基于全仓动态前缀（163 个前缀）+ Rust 侧 HTML +
+前端/测试全语料复扫 36 份样式表（1,522 个类名），剔除动态拼接后，**首批确认并删除 768 行真死样式**
+（跨 7 份样式表，含旧版壁纸 210 行及 11 个仅由它读取的 `:root` 响应式变量、`src/prototypes/` 删除后遗留的
+~45 个 `.mw-*` 类、`form-stack`/`toggle-row`/`guide-list`/`donut-center-label`/`tool-distribution-legend`
+等旧类，以及被第 35 条判据顺带暴露的 `--motion-toggle`/`--easing-ease` 两枚孤儿令牌），经 `vite build`、
+`test:frontend` 与 Playwright Chromium/WebKit（1200×800、1280×860 等视口）走查通过。
 
-| 类型 | 例子 | 能不能删 |
-|---|---|---|
-| 真的没人用 | `form-stack`、`guide-list`、`glass-panel`、`detail-search-pending` | 大概能 |
-| 动态拼接 | `confirm-dialog-danger`（`confirm-dialog-${tone}`）、`is-blocked`（`is-${…}`）、`kind-input` | **不能**，机器只看到片段 |
-| Tailwind 生成 | `delay-100`、`animate-blob-1` | 不是我们写的 CSS |
-
-**为什么没做**：一次可靠的清理需要三件事同时具备——① 把动态拼接的前缀建出来（`is-`、`kind-`、
-`confirm-dialog-`、`quota-provider-state-` …）；② 语料包含 Rust 侧生成的 HTML；③ **浏览器走查**
-（`vite build` + 实际页面），因为 CSS 删错不会让任何测试变红，只会让某一块变丑。
-
-**为什么值得记**：这 150 个里若有 80 个是真死规则，那是 27 个样式文件里可观的体积与「改这个类会不会
-影响别处」的心智负担。但**它不能靠 grep 拍板**，所以先记下来，等有窗口的人按上面三步做。
+**余下未删项**：`src/index.css` 里的旧侧栏/设置导航簇（`.sidebar-*`、`.app-sidebar`、`.nav-item*`、
+`.settings-nav-group*`、`.settings-nav-scroll-cue`）仍有 5 条旧契约断言留在
+`tests/frontend-contracts.test.mjs`（与 ADR-ARCH-028 同形：先核对并把守卫迁到生效的 `shell.css` /
+`settings-navigation.css`，再清理这批旧规则）。
 
 ### vitest 偶发单个失败（已定位到一类根因，兜底已加）
 
