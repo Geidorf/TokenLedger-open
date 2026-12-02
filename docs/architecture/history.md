@@ -406,3 +406,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 壁纸预览（`LiveWallpaperView`）30 条中文 + 5 处写死 `zh-CN` 的 `Intl` 格式 | 24 个 `wallpaper.*` 键；`error` 按 ADR-ARCH-226 存键不存译文；组件补 `useLang()` 订阅（`t()` 是全局读，不订阅要等 60 秒的时钟重渲染才跟上）；被 catch 吞掉的那句「统计响应不一致」改成中性技术描述，不进词表 | 桌面文案基线 464 / 21 → 434 / 20 |
 | `:root` 里 17 个设计令牌从来没人 `var()`：六档行高、两档字距、`--weight-heavy`、五个动效曲线、两个玻璃参数，以及 `--heatmap-height` | 全部删除（20 行声明）。`--heatmap-height` 最典型：四个断点各写一遍 100/120/162/230px，看着像「响应式驱动的看板高度」，实际高度早由 JS 算，四行只剩误导。新增第 35 条判据：非 `@theme` 的 `:root` 令牌必须有引用，零容忍 | ADR-ARCH-229 |
 | 上一批因为 130 画布锁没跑 `vite build`，留下一个验证缺口 | 锁一释放就补跑：**`vite build` 6 秒通过**。第一次测到的「超过 4 分钟、被超时杀掉」是机器竞争时的读数——**超时值不等于耗时**，别把当时的环境当成事实写进结论 | — |
+| `macos_wallpaper_window.rs` 里 `show_wallpaper_window` 与 `hide_wallpaper_window` 各写一遍主线程投递 + 成对取消标记 + 5s `recv_timeout` 骨架 | 收敛到 `run_on_main_thread_with_timeout` / `dispatch_with_timeout`（保留两处原超时错误文案与成对 `Acquire`/`Release` 取消语义），并补 4 条 macOS 单元测试覆盖内联、结果转发、超时后取消与调度失败 | ADR-ARCH-230 |

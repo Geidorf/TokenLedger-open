@@ -213,6 +213,7 @@
 - [ADR-ARCH-227](#adr-arch-227) 安卓 i18n 走原生资源、分期迁移，并先立「中英成对」判据
 - [ADR-ARCH-228](#adr-arch-228) 壁纸预览跟随语言，但**原生渲染器**要先把语言送过去
 - [ADR-ARCH-229](#adr-arch-229) 没人读的设计令牌不是「备用」，是误导
+- [ADR-ARCH-230](#adr-arch-230) `macos_wallpaper_window.rs` 的主线程投递与成对取消收成一份
 
 ---
 
@@ -4709,3 +4710,24 @@ Tailwind 4 的 `@theme` 块里，变量名本身就是给工具类用的（`text
 （`setProperty('--x', …)`、内联 `style={{ '--x': … }}`）。第二种必须算，否则会误删运行期才赋值的令牌。
 
 实测清零后上**零容忍**判据（第 35 条），存量 0。
+
+## ADR-ARCH-230 `macos_wallpaper_window.rs` 的主线程投递与成对取消收成一份
+
+**背景**：`src-tauri/src/macos_wallpaper_window.rs` 的 `show_wallpaper_window` 与
+`hide_wallpaper_window` 各写了一遍完全相同的主线程投递骨架：先用 `is_main_thread()` 判定是否内联执行，
+否则经 `run_on_main_thread` + `Arc<AtomicBool>` 取消标记 + `mpsc::sync_channel(1)` + 5 秒
+`recv_timeout` 等待结果，超时后置 `cancelled.store(true, Ordering::Release)`。两处差异只有主线程操作
+与超时错误前缀（`timed out applying wallpaper window` / `timed out closing wallpaper window`）。
+取消标记与超时是必须成对成立的不变量，此前仅因缺少 macOS 原生编译与验证环境而延后。
+
+**决定**：抽出 `dispatch_with_timeout`（纯调度逻辑，接受可注入的 `on_main_thread` / `timeout` /
+`schedule`）与 `run_on_main_thread_with_timeout`（接线 `is_main_thread()` 与
+`app_handle.run_on_main_thread`），两处入口只传各自的错误前缀与主线程操作函数；同步补 4 条
+`#[cfg(all(test, target_os = "macos"))]` 单元测试，直接钉住「主线程内联不调度」「调度结果与错误转发」
+「超时后置位取消标记、迟到任务跳过执行」「调度失败透传」四条行为。
+
+**放弃的替代方案**：只抽 `run_on_main_thread_with_timeout` 而不拆出可注入调度器的 `dispatch_with_timeout`。
+那样仍无法在不拉起完整 macOS AppKit/Tauri 事件循环的情况下单测「超时后迟到任务不执行」这条最关键的不变量。
+
+**代价**：文件内多一个仅 25 行的内部辅助函数；对非 macOS 平台零影响，在 macOS 上可通过
+`cargo clippy --all-targets -- -D warnings` 与 `cargo test` 完整验证。

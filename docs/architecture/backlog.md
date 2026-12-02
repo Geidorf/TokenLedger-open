@@ -21,16 +21,6 @@
 > 只放**还没做**的。做完的把结论并进 `history.md`，别让「已完成」和「还没做」混在同一张清单里
 > ——那是同一类熵：清单一旦读不出剩余工作，它就不再是任务池。
 
-### (B) `macos_wallpaper_window.rs` 的「主线程投递」骨架重复两次
-
-`show_wallpaper_window` 与 `hide_wallpaper_window` 各写一遍同一段：在主线程就内联执行，否则
-`run_on_main_thread` + 取消标记 + `sync_channel(1)` + `recv_timeout(5s)`，超时后置取消标记。
-**取消标记与超时是成对的**（主线程侧先查标记，调用方侧超时后置位），漏一边就是挂死或白跑。
-
-**为什么没动**：整段是 `#[cfg(target_os = "macos")]`。本机是 Windows、CI 是 Linux，
-`cargo check` 都不会类型检查这段代码——改完无法验证。留给有 macOS 环境的工位，或等
-`cargo check --target aarch64-apple-darwin` 可用时再做。
-
 ### (O) 安卓根包有一个 316 行的「一行转发」门面（`LedgerDashboardV2Ui.kt`）
 
 `LedgerDashboardV2Ui.kt` 里 60 多个函数每个都只有一行：`internal fun x(...) = com.jeidorf.…ui.x(...)`。
