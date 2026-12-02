@@ -216,6 +216,7 @@
 - [ADR-ARCH-230](#adr-arch-230) `macos_wallpaper_window.rs` 的主线程投递与成对取消收成一份
 - [ADR-ARCH-231](#adr-arch-231) 样式表死规则首批清理：动态前缀过滤 + 浏览器走查（-768 行）
 - [ADR-ARCH-232](#adr-arch-232) 删原型后补回两条纯 Compose 静态守卫（字阶全仓 0 裸 sp、环境屏无常规控件）
+- [ADR-ARCH-233](#adr-arch-233) 安卓 `QuotaLabels.kt` 先拆结构化语义层，解除「产出中文又消费中文」耦合
 
 ---
 
@@ -4782,3 +4783,28 @@ Tailwind 4 的 `@theme` 块里，变量名本身就是给工具类用的（`text
 
 **代价**：其余 7 条运行时交互断言（焦点归还、切页滚动复位等）仍属真机/模拟器 instrumented test 范围，
 不强行用脆弱的静态正则替代。
+
+## ADR-ARCH-233 安卓 `QuotaLabels.kt` 先拆结构化语义层，解除「产出中文又消费中文」耦合
+
+**背景**：`backlog.md (R)` 指出 `QuotaLabels.kt` 不能直接做机械文案迁移：该函数族既生成中文标签又解析自己
+生成的中文（`localizedCompactWindowLabel` 对 `localizedQuotaDuration` 调 `.removeSuffix("额度")`；
+`isCurrentProviderPrefix` 只剥离中文后缀 `"订阅额度"`/`"额度"` 且重复写了一遍 `providerId → canonical`
+映射；通用标签模式只匹配「窗口」未覆盖英文 `quota`）。如果直接把字符串搬进 `values-en/strings.xml`，
+前缀去重与紧凑标签会静默失效。
+
+**决定**：按 `backlog.md (R)` 既定三步先落地第 1–2 步（不改变任何现有界面输出，零破坏）：
+1. 在 `QuotaLabels.kt` 新增 `QuotaProviderLabel`、`QuotaWindowSemantic`、`ResolvedQuotaWindowLabel`
+   三个结构化密封模型，及 `resolveDisplayLabel()`、`quotaDurationSemantic()`、`resolveWindowSemantic()`、
+   `resolveWindowLabel()` 纯函数，把「上游身份归一化与去重」和「具体语言渲染」彻底拆开；
+2. `renderChineseFull()` / `renderChineseCompact()` 直接按 `QuotaWindowSemantic` 穷举渲染，彻底删除
+   `.removeSuffix("额度")` 削字逻辑；`isCurrentProviderPrefix` 同时剥离中英文通用后缀并复用
+   `quotaProviderCanonicalName`，`GENERIC_QUOTA_WINDOW_LABELS` 与 `DURATION_WINDOW_LABEL` 覆盖中英双语
+   通用窗口与额度短语；
+3. 在 `QuotaContractTest` 新增 `quotaSemanticResolutionDecouplesIdentityAndPrefixDedupFromDisplayLanguage`，
+   直接钉住结构化语义与英文 `providerName` / `windowLabel` 下的前缀去重行为。
+
+**放弃的替代方案**：本批直接把 20+ 处额度调用点与 4 个测试类一并改成 `stringResource(...)` + `Context`。
+那会把语义重构与 UI/截图变更混进同一批，一旦出错很难分辨是语义去重退化还是资源绑定错误。
+
+**代价**：`localized*` 薄渲染壳暂时保留，待下一批逐个把 UI / 小组件调用点切到 `values/strings.xml` +
+`values-en/strings.xml` 后再移除并把 `QuotaLabels.kt` 的中文基线清零。

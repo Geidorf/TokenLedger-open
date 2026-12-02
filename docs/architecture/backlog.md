@@ -374,26 +374,21 @@ layoutlib 默认按 `en` 渲染成英文所致。补 `locale = "zh-rCN"` 会改�
 | **壁纸** | 38 → **8** | `LiveWallpaperView` 30（**已完成**）、`WallpaperPreview` 8 | 预览层已跟随语言（ADR-ARCH-228）。`WallpaperPreview` 剩下的是**预览示意图里的示例文字**，与真实渲染无关 |
 | **未分诊** | **133** | 25 个文件，见下 | 上一版把这一档整个漏掉了，差额 174 减法 41 归属调整 |
 
-### 安卓「额度」那一批不是机械搬迁：这些函数既**产出**中文又**消费**中文
+### 安卓「额度」那一批不是机械搬迁：语义层已拆出（第 1–2 步落地，余下第 3 步搬资源）
 
-`QuotaLabels.kt` 看起来是 40 条标签，实际它自己解析自己生成的文案：
+`QuotaLabels.kt` 原本自己解析自己生成的中文文案（`removeSuffix("订阅额度")` / `removeSuffix("额度")` /
+与渲染中文做等值比对）。
 
-- `isCurrentProviderPrefix` 把名字 `removeSuffix("订阅额度").removeSuffix("额度")` 之后再比——
-  也就是说「订阅额度」这四个字是**协议的一部分**，翻成 `subscription quota` 之后这个去重会静默失效；
-- `localizedWindowLabel` 拿 `normalizedRawLabel == semanticLabel.lowercase()` 判断「原始标签与语义标签是否同义」，
-  两边都是它自己拼出来的中文；
-- `localizedQuotaDuration` 产出的「N 天额度」，又被 `localizedCompactWindowLabel` 用
-  `removeSuffix("额度")` 削掉。
+**2026-12-03 第 1–2 步已落地（ADR-ARCH-233）**：
+1. 新增 `QuotaProviderLabel`、`QuotaWindowSemantic`、`ResolvedQuotaWindowLabel` 三个结构化语义模型与
+   `resolveDisplayLabel()` / `resolveWindowSemantic()` / `resolveWindowLabel()`；
+2. 删掉 `localizedCompactWindowLabel` 的 `.removeSuffix("额度")` 削字做法（直接按 `QuotaWindowSemantic` 渲染），
+   `isCurrentProviderPrefix` 同时兼容中英文后缀并复用 `quotaProviderCanonicalName`，`GENERIC_QUOTA_WINDOW_LABELS`
+   与 `DURATION_WINDOW_LABEL` 覆盖中英文通用窗口与额度模式；既有 `localized*` 退化为纯中文渲染薄壳，
+   `QuotaContractTest` 新增语义层与英文前缀去重断言。
 
-所以这一批的正确顺序是**先拆语义、再谈翻译**：
-
-1. 让 `stableWindowKind()` 这类**结构化身份**承担「是不是同一个窗口」，删掉「削中文后缀再比」的做法
-   （ADR-ARCH-150 的同一课：中文当状态值，改措辞就改行为）；
-2. 标签函数改成返回**语义**（枚举 / sealed），由 Compose 层查 `values-*/strings.xml`；
-3. 最后才是搬字面量。
-
-卡点：`QuotaContractTest` 等 4 个测试类里有 20+ 处**直接断言中文输出**，而且是纯 JVM 测试（没有 `Context`）。
-第 2 步会把它们从「断言中文」改成「断言语义」——这是这一批真正的工作量，也是它值得单独一轮的原因。
+**余下第 3 步**：把各额度 UI / 小组件调用点从 `localized*` 迁到经 `stringResource` / `Context.getString`
+消费 `QuotaProviderLabel` / `QuotaWindowSemantic`，再清空 `QuotaLabels.kt` 的中文基线。
 
 ### 原生壁纸渲染器还有 43 条，但它卡在「语言从哪来」
 

@@ -132,6 +132,67 @@ class QuotaContractTest {
     }
 
     @Test
+    fun quotaSemanticResolutionDecouplesIdentityAndPrefixDedupFromDisplayLanguage() {
+        val providers = QuotaSnapshotJson.parseFixtureProviders(
+            JSONObject(fixture("complete-v1.json")).toString(),
+            QuotaParseMode.OrdinaryReader
+        )
+        val codex = providers.first { it.providerId == "openai-codex-local" }
+        val manual = providers.first { it.scope == QuotaScope.ManualBudget }
+
+        assertEquals(QuotaProviderLabel.CanonicalSubscription("Codex"), codex.resolveDisplayLabel())
+        assertEquals(
+            QuotaProviderLabel.CanonicalSuffixed("Codex", "Team A"),
+            codex.copy(displayName = "Codex · Team A").resolveDisplayLabel()
+        )
+        assertEquals(QuotaProviderLabel.ManualBudget, manual.resolveDisplayLabel())
+        assertEquals(
+            QuotaProviderLabel.Raw("Custom Vendor"),
+            codex.copy(providerId = "custom-vendor", displayName = "Custom Vendor").resolveDisplayLabel()
+        )
+
+        val primary = codex.windows.first { it.windowId == "codex:primary" }
+        assertEquals(
+            ResolvedQuotaWindowLabel(prefix = null, semantic = QuotaWindowSemantic.DurationHours(5)),
+            primary.resolveWindowLabel("Codex subscription quota")
+        )
+        assertEquals(
+            ResolvedQuotaWindowLabel(prefix = null, semantic = QuotaWindowSemantic.DurationHours(5)),
+            primary.copy(windowLabel = "Codex · 5-hour quota").resolveWindowLabel("Codex subscription quota")
+        )
+        assertEquals(
+            ResolvedQuotaWindowLabel(prefix = "Sonnet only", semantic = QuotaWindowSemantic.Weekly),
+            primary.copy(
+                windowId = "codex:sonnet-weekly",
+                windowLabel = "Sonnet only · Weekly quota",
+                windowMinutes = 10_080
+            ).resolveWindowLabel("Codex subscription quota")
+        )
+        assertEquals(
+            ResolvedQuotaWindowLabel(prefix = null, semantic = QuotaWindowSemantic.DurationDays(30)),
+            primary.copy(
+                windowId = "codex:monthly",
+                windowLabel = "30-day quota",
+                windowMinutes = 30 * 24 * 60
+            ).resolveWindowLabel("Codex subscription quota")
+        )
+        assertEquals(
+            "30 天",
+            primary.copy(
+                windowId = "codex:monthly",
+                windowLabel = "30-day quota",
+                windowMinutes = 30 * 24 * 60
+            ).localizedCompactWindowLabel("Codex subscription quota")
+        )
+        assertTrue("Custom".isCurrentProviderPrefix("Custom subscription quota", "custom-id"))
+        assertTrue("Custom".isCurrentProviderPrefix("Custom quota", "custom-id"))
+        assertEquals(
+            ResolvedQuotaWindowLabel(prefix = null, semantic = QuotaWindowSemantic.Raw("July budget")),
+            manual.windows.single().resolveWindowLabel()
+        )
+    }
+
+    @Test
     fun customOpenapiFixtureSurvivesStrictCloudDecodeForAppAmbientAndWidgets() {
         val root = JSONObject(fixture("custom-openapi-v1.json"))
         val providers = QuotaSnapshotJson.parseFixtureProviders(
