@@ -215,6 +215,7 @@
 - [ADR-ARCH-229](#adr-arch-229) 没人读的设计令牌不是「备用」，是误导
 - [ADR-ARCH-230](#adr-arch-230) `macos_wallpaper_window.rs` 的主线程投递与成对取消收成一份
 - [ADR-ARCH-231](#adr-arch-231) 样式表死规则首批清理：动态前缀过滤 + 浏览器走查（-768 行）
+- [ADR-ARCH-232](#adr-arch-232) 删原型后补回两条纯 Compose 静态守卫（字阶全仓 0 裸 sp、环境屏无常规控件）
 
 ---
 
@@ -4758,3 +4759,26 @@ Tailwind 4 的 `@theme` 块里，变量名本身就是给工具类用的（`text
 
 **代价**：不引入新的「死 CSS 判据」——静态扫描对动态拼接误报率高，仍沿用 ADR-ARCH-029 的分批人工复核 +
 浏览器走查方式。
+
+## ADR-ARCH-232 删原型后补回两条纯 Compose 静态守卫（字阶全仓 0 裸 sp、环境屏无常规控件）
+
+**背景**：熵治理 248 删除 `src/prototypes/` 时，一并删除了 `tests/frontend-contracts.test.mjs` 里 13 条
+读该目录的断言，导致原本挂在原型比对测试里的 Compose 侧字阶守卫（`LedgerFont` 8 档、11sp 下限、
+`LedgerTypography` 15 槽、0 裸 `sp`）以及摆件环境屏无常规交互控件的防线出现空窗（`backlog.md (U)`）。
+
+**决定**：在 `tests/frontend-contracts.test.mjs` 中以纯 Compose 为权威补回两条静态守卫：
+1. **字阶与 Typography 守卫**：断言 `LedgerFont` 精确声明 8 档（11/12/14/16/20/24/32/40sp，下限 11sp）、
+   `LedgerType` 全部经 `LedgerFont`、`LedgerTypography` 填满全部 15 个 Material 3 槽、`MainActivity.kt`
+   不重复构造 `Typography(`，并将「禁止裸 `fontSize = \d`」的扫描范围从原先 2 个文件扩大到整个 Android
+   `main` 源集（实测全仓 0 违规）；同步清理 `LedgerTheme.kt` 注释中对已删原型 CSS 的过时引用。
+2. **摆件环境屏控件守卫**：扫描 `ui/ambient/*.kt`（去注释后），禁止出现 `Button`/`IconButton`/`Switch`/
+   `Checkbox`/`Slider`/`TextField` 等常规交互控件；仅白名单 `V2AmbientQuotaWall.kt` 的整面切换视图轻点，
+   并要求其显式声明 `Role.Button`、`onClickLabel` 与 `stateDescription`。
+
+**顺带实测（macOS 截图门禁）**：在本机 Apple Silicon 首次实跑 `npm run android:screenshot`（65s），
+344 项中 334 项像素级完全通过，验证本机可作为 macOS 金图宿主；其余 10 项失败均为旧 `Me`/摆件/挂件
+`@Preview` 未声明 `locale = "zh-rCN"`，在 `f703f5a` 迁入 `values-en/strings.xml` 后被 layoutlib 默认按英文渲染。
+因改动 `@Preview` 参数会改变参考图哈希，暂不擅自改金图，登记在 `backlog.md (U)` 待拍板处理。
+
+**代价**：其余 7 条运行时交互断言（焦点归还、切页滚动复位等）仍属真机/模拟器 instrumented test 范围，
+不强行用脆弱的静态正则替代。

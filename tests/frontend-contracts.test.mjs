@@ -5650,8 +5650,107 @@ test('图表包体报告暴露余量，而不是让 0.46% 和 30% 打印同一�
   assert.match(reporter, /不要顺手调高阈值/);
 });
 
-// T10.79：Android 视觉系统。原型是 Compose 侧的设计先行面（本机 Gradle 不可用），
-// 这几条守住的是「规范本身没被悄悄改回去」，不是像素。
+// T10.79 / ADR-ARCH-232：Android 视觉系统。设计验证页删除后（c1af21f），
+// 字阶与摆件环境屏两条规则直接钉在 Compose 源码上，不依赖已删原型。
+test('Compose 主看板字阶保持 8 个 role 与 11sp 下限，Typography 15 槽填满且全仓不留裸 sp', () => {
+  const androidMobileRoot = path.join(
+    process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile',
+  );
+  const theme = readSource(path.join(androidMobileRoot, 'LedgerTheme.kt'));
+
+  const ledgerFont = between(theme, 'internal object LedgerFont', 'internal object AmbientFont');
+  const composeRoles = Object.fromEntries(
+    [...ledgerFont.matchAll(/val (\w+): TextUnit = (\d+)\.sp/gu)].map(([, role, sp]) => [role, Number(sp)]),
+  );
+  assert.deepEqual(
+    composeRoles,
+    {
+      caption: 11,
+      label: 12,
+      body: 14,
+      subtitle: 16,
+      title: 20,
+      headline: 24,
+      displaySmall: 32,
+      display: 40,
+    },
+    'Compose 的 LedgerFont 8 档字阶或取值被改动了',
+  );
+  assert.equal(Math.min(...Object.values(composeRoles)), 11, 'caption 之外出现了更小的档位，11sp 下限被绕开了');
+
+  const activity = readSource(path.join(androidMobileRoot, 'MainActivity.kt'));
+  assert.doesNotMatch(activity, /\bTypography\(/u, 'MainActivity.kt 又自建了一套 Typography，主题应只在 LedgerMaterialTheme.kt');
+
+  const materialTheme = readSource(path.join(androidMobileRoot, 'ui', 'foundation', 'LedgerMaterialTheme.kt'));
+  const typography = between(materialTheme, 'val LedgerTypography: Typography = Typography(', '\n)');
+  const slots = Object.fromEntries(
+    [...typography.matchAll(/^ {4}(\w+) = (.+?),?$/gmu)].map(([, slot, value]) => [slot, value]),
+  );
+  assert.deepEqual(
+    Object.keys(slots).sort(),
+    ['bodyLarge', 'bodyMedium', 'bodySmall', 'displayLarge', 'displayMedium', 'displaySmall', 'headlineLarge',
+      'headlineMedium', 'headlineSmall', 'labelLarge', 'labelMedium', 'labelSmall', 'titleLarge', 'titleMedium', 'titleSmall'],
+    'Typography 15 个槽位没填满',
+  );
+
+  const ledgerType = between(theme, 'internal object LedgerType', '\n}');
+  const typeStyles = new Set(
+    [...ledgerType.matchAll(/val (\w+): TextStyle = ledgerTextStyle\(fontSize = LedgerFont\.\w+,/gu)].map(([, name]) => name),
+  );
+  assert.equal((ledgerType.match(/val \w+: TextStyle = /gu) ?? []).length, typeStyles.size, 'LedgerType 有样式的字号没有经 LedgerFont');
+  assert.doesNotMatch(ledgerType, /fontSize = \d/u, 'LedgerType 里出现了裸 sp 字号');
+
+  for (const [slot, value] of Object.entries(slots)) {
+    const style = /^LedgerType\.(\w+)$/u.exec(value)?.[1];
+    if (style) {
+      assert.ok(typeStyles.has(style), `Typography.${slot} 引用的 LedgerType.${style} 不存在`);
+    } else {
+      assert.match(value, /^TextStyle\([^)]*\bfontSize = LedgerFont\.\w+[^)]*\)$/u, `Typography.${slot} 既不是 LedgerType 样式，字号也没经 LedgerFont：${value}`);
+    }
+  }
+  assert.doesNotMatch(typography, /fontSize = \d/u, 'Typography 里出现了裸 sp 字号');
+
+  // 整个 Android main 源集不得再出现绕开 LedgerFont / AmbientFont 的裸数字 fontSize。
+  const bareFontOffenders = [];
+  function walkKt(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkKt(full);
+      else if (entry.name.endsWith('.kt')) {
+        const src = withoutComments(readSource(full));
+        if (/\bfontSize\s*=\s*\d/u.test(src)) bareFontOffenders.push(path.relative(androidMobileRoot, full));
+      }
+    }
+  }
+  walkKt(androidMobileRoot);
+  assert.deepEqual(bareFontOffenders, [], `Android Compose 源码出现裸数字 fontSize：${bareFontOffenders.join('、')}`);
+});
+
+test('Compose 摆件环境屏不暴露表单、开关或常规按钮控件', () => {
+  const ambientDir = path.join(
+    process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'ui', 'ambient',
+  );
+  const forbiddenControls = /\b(?:Button|OutlinedButton|TextButton|FilledTonalButton|ElevatedButton|IconButton|Switch|Checkbox|RadioButton|Slider|TextField|OutlinedTextField)\s*\(/u;
+  const controlOffenders = [];
+  const unexpectedClickables = [];
+
+  for (const name of fs.readdirSync(ambientDir).filter((file) => file.endsWith('.kt')).sort()) {
+    const src = withoutComments(readSource(path.join(ambientDir, name)));
+    if (forbiddenControls.test(src)) controlOffenders.push(name);
+    if (/\.clickable\s*\(/u.test(src)) {
+      if (name === 'V2AmbientQuotaWall.kt') {
+        // 额度墙整面轻点用于切换环形图/条形图视图，必须带显式 Role.Button 与读屏说明。
+        assert.match(src, /\.clickable\(role = Role\.Button,\s*onClickLabel =/u);
+        assert.match(src, /stateDescription =/u);
+      } else {
+        unexpectedClickables.push(name);
+      }
+    }
+  }
+  assert.deepEqual(controlOffenders, [], `摆件环境屏出现了常规表单/按钮控件：${controlOffenders.join('、')}`);
+  assert.deepEqual(unexpectedClickables, [], `摆件环境屏出现了未登记的 clickable 交互：${unexpectedClickables.join('、')}`);
+});
+
 test('Compose 侧不把等宽字体套在含中文的文本上，图标尺寸只有两档', () => {
   const androidUi = readAndroidDashboardUi();
   const theme = readSource(path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'LedgerTheme.kt'));

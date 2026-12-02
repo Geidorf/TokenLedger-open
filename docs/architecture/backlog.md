@@ -273,15 +273,17 @@ Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于�
 |---|---|
 | 48dp 触控下限 | **有**：`LedgerTokensTest`（`V2_TOUCH_TARGET`）、`Milestone1DesignChallengerStressTest` |
 | 动效必须走 `ledgerTween`（墨水屏开关） | **有**：同一文件里那两条读 **Compose 源码** 的断言保留了下来 |
-| 字阶 8 个 role、交互面下限 11px | **丢了一半**：原断言是「Compose 字阶 ↔ 原型 `--type-*` 逐个对齐」，原型没了就无从比对。**应当改成只断言 Compose 侧**（8 个 role、不留裸 `sp`） |
-| 强制横屏可逆、切页重置滚动、筛选面板接管焦点并归还、选择组的无障碍状态、只有承载结果的控件可交互、环境屏无控件、来源洞察无死动作、趋势图真实时间刻度 | **没有守卫了**：这些都是原型页面的交互行为，对应的真实界面在 Compose 里 |
+| 字阶 8 个 role、交互面下限 11sp、Typography 15 槽与全仓不留裸 `sp` | **已补回（ADR-ARCH-232）**：`tests/frontend-contracts.test.mjs` 直接断言 Compose 侧 `LedgerFont` 8 档、`LedgerType`、`LedgerTypography` 15 槽及 Android main 源集 0 裸 `fontSize = \d` |
+| 环境屏无表单/按钮控件 | **已补静态断言（ADR-ARCH-232）**：`tests/frontend-contracts.test.mjs` 扫 `ui/ambient/*.kt` 禁止常规按钮/输入/开关控件，仅白名单 `V2AmbientQuotaWall` 的整面切换视图轻点（且必带 `Role.Button` 与读屏说明） |
+| 强制横屏可逆、切页重置滚动、筛选面板接管焦点并归还、选择组的无障碍状态、只有承载结果的控件可交互、来源洞察无死动作、趋势图真实时间刻度 | **没有守卫了**：这些属于 Compose 运行时交互行为，需 Android instrumented test 覆盖 |
 
-**为什么没有立刻补**：上面 8 条要断言的是 **Compose 运行时行为**（焦点、滚动、无障碍状态），
-静态读源码证明不了；正确做法是 Android instrumented test / screenshotTest，而本机跑不了
-（需要模拟器与渲染环境）。所以记在这里，标 `待平台验收`。
+**为什么其余 7 条没有立刻补**：上面 7 条要断言的是 **Compose 运行时行为**（焦点、滚动、无障碍状态），
+静态读源码证明不了；正确做法是 Android instrumented test，而本机无真机/模拟器。标 `待平台验收`。
 
-**下一步（有 Android 环境时）**：① 把字阶那条改成只断言 Compose；② 其余 8 条按「能静态断言的
-（只有承载结果的控件可交互、环境屏无控件）先补静态断言，运行时行为进 instrumented test」两分。
+**macOS 截图门禁实测（2026-12-03）**：本机 Apple Silicon 实跑 `npm run android:screenshot`（65s），
+**344 项中 334 项像素级完全通过**（确认本机可充当 macOS 金图宿主）。失败的 10 项全部是「我的/摆件/挂件」
+旧 `@Preview` 未声明 `locale = "zh-rCN"`——`f703f5a` 把 `V2MeSection.kt` 迁到 `strings.xml` + `values-en/` 后，
+layoutlib 默认按 `en` 渲染成英文所致。补 `locale = "zh-rCN"` 会改变参考图文件哈希，需拍板后连同参考图一次更新。
 
 ## 已知不稳定用例（不是回归）
 
