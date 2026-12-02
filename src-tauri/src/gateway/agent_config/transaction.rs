@@ -371,7 +371,7 @@ mod tests {
             fs::metadata(&journal).unwrap().permissions().mode() & 0o777,
             0o700
         );
-        recover(&journal, &[config.clone()]).unwrap();
+        recover(&journal, std::slice::from_ref(&config)).unwrap();
         assert_eq!(fs::read(config).unwrap(), b"secret-before");
         fs::remove_dir_all(dir).unwrap();
     }

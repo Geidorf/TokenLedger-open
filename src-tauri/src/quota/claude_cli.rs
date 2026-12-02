@@ -24,6 +24,8 @@ use serde_json::Value;
 use super::claude::{
     classify_claude_cli_output, claude_cli_plain_text, parse_claude_cli_usage, ClaudeNativeFailure,
 };
+#[cfg(all(test, unix))]
+use super::CLAUDE_NATIVE_CLI_TIMEOUT;
 use super::{
     atomic_replace, canonical_executable, ATOMIC_FILE_COUNTER, CLAUDE_NATIVE_ATTEMPT_TIMEOUT,
     CLAUDE_NATIVE_CLI_SETTLE, CLAUDE_NATIVE_MAX_OUTPUT_BYTES, CLAUDE_NATIVE_STARTUP_GRACE,

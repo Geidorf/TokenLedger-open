@@ -9,7 +9,12 @@
 
 use std::collections::BTreeMap;
 use std::env;
+#[cfg(all(test, unix))]
+use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
+#[cfg(all(test, unix))]
+use std::path::Path;
+#[cfg(windows)]
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
@@ -19,6 +24,8 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::Value;
 
+#[cfg(all(test, unix))]
+use super::codex_launch::codex_launch_plan_for_candidate;
 use super::codex_launch::CodexLaunchPlan;
 use super::{
     sanitize_plan_type, timestamp_from_seconds, NormalizedWindow, ScanFailure,
@@ -191,7 +198,7 @@ impl AppServerReader {
         self.messages.as_ref().ok_or(AppServerFailure::Unavailable)
     }
 
-    fn shutdown(&mut self, timeout: Duration) {
+    pub(super) fn shutdown(&mut self, timeout: Duration) {
         if self.handle.is_none() {
             self.messages.take();
             return;

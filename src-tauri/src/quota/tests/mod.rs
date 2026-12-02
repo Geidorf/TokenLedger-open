@@ -9,8 +9,13 @@ use super::codex_app_server::{
     app_server_initialize_message, app_server_initialized_message, app_server_rate_limits_message,
     classify_app_server_error, parse_app_server_observation, AppServerFailure,
 };
+#[cfg(unix)]
+use super::codex_app_server::{query_codex_app_server, spawn_app_server_reader};
 use serde_json::Value;
 use std::env;
+#[cfg(unix)]
+use std::ffi::OsStr;
+#[cfg(windows)]
 use std::ffi::OsString;
 use std::fs;
 use std::io;
