@@ -96,7 +96,7 @@ internal fun buildShareSummary(
         .mapNotNull { point ->
             if (point.tokens < 0L || point.requests < 0L || timeContext == null) return@mapNotNull null
             if (!bucketIsObserved(point.bucket, range, timeContext)) return@mapNotNull null
-            sharePoint(point.bucket, point.tokens, point.requests, range, timeContext)
+            sharePoint(point.bucket, point.tokens, point.requests, range, look, timeContext)
         }
     val fallbackPoints = if (comparisonPoints.isEmpty() && timeContext != null) {
         stats.trends.mapNotNull { point ->
@@ -104,7 +104,7 @@ internal fun buildShareSummary(
                 point.values.filterKeys { !it.startsWith("__") }.values
             ) ?: return@mapNotNull null
             if (tokens < 0L || !bucketIsObserved(point.date, range, timeContext)) return@mapNotNull null
-            sharePoint(point.date, tokens, point.requests, range, timeContext)
+            sharePoint(point.date, tokens, point.requests, range, look, timeContext)
         }
     } else {
         emptyList()
@@ -124,7 +124,7 @@ internal fun buildShareSummary(
         timeContext == null -> null
         range == RangeKey.Today -> points.filter { it.tokens > 0L }.maxByOrNull { it.tokens }
         else -> points.filter { it.tokens > 0L }.maxByOrNull { it.tokens }
-            ?: heatmapPeakForRange(stats, range, timeContext)
+            ?: heatmapPeakForRange(stats, range, timeContext, look)
     }
     val deltaPercent = comparison
         ?.takeIf { timeContext != null }
@@ -190,7 +190,7 @@ internal fun buildShareSummary(
         deltaPercent = deltaPercent,
         activeDays = activeDays,
         longestStreakDays = longestStreak,
-        peakLabel = peak?.let(::peakLabel),
+        peakLabel = peak?.let { peakLabel(it, look) },
         peakTokens = peak?.tokens,
         cacheReusePercent = cacheReusePercent,
         costCny = summary.totalCost.times(exchangeRate).takeIf { visibleCost },
@@ -199,11 +199,13 @@ internal fun buildShareSummary(
         topModel = topModel,
         points = points,
         highlight = if (timeContext == null) {
-            "时间洞察不可得，核心用量仍按来源数据展示"
+            look.text(R.string.share_highlight_unknown)
         } else {
-            shareHighlight(range, activeDays, longestStreak, peak)
+            shareHighlight(range, activeDays, longestStreak, peak, look)
         },
-        dataSourceLabel = if (stale) "已同步账本 · 历史快照" else "已同步账本",
+        dataSourceLabel = look.text(
+            if (stale) R.string.share_data_source_stale else R.string.share_data_source
+        ),
         generatedDateLabel = generatedAt
             .atZone(timeContext?.zoneId ?: ZoneOffset.UTC)
             .toLocalDate()
@@ -420,6 +422,7 @@ private fun sharePoint(
     tokens: Long,
     requests: Long,
     range: RangeKey,
+    look: TextLookup,
     context: ShareTimeContext? = null
 ): SharePoint {
     val date = parseDateBucket(bucket)
@@ -430,7 +433,7 @@ private fun sharePoint(
             range == RangeKey.Today || (range == RangeKey.Custom && bucket.contains(':')) -> bucket.take(5)
             else -> bucket
         },
-        weekdayLabel = date?.let(::weekdayLabel),
+        weekdayLabel = date?.let { weekdayLabel(it, look) },
         tokens = tokens,
         requests = requests,
         inProgress = (range == RangeKey.Today || range == RangeKey.Custom) && context != null &&
@@ -489,10 +492,11 @@ private fun activeHeatmapEntries(
 private fun heatmapPeakForRange(
     stats: StatsData,
     range: RangeKey,
-    context: ShareTimeContext
+    context: ShareTimeContext,
+    look: TextLookup
 ): SharePoint? = activeHeatmapEntries(stats, range, context)
     .maxByOrNull { it.second }
-    ?.let { (date, tokens) -> sharePoint(date.toString(), tokens, 0L, range, context) }
+    ?.let { (date, tokens) -> sharePoint(date.toString(), tokens, 0L, range, look, context) }
 
 private fun longestDateStreak(dates: List<LocalDate>): Int {
     var longest = 0
@@ -510,54 +514,68 @@ private fun shareHighlight(
     range: RangeKey,
     activeDays: Int?,
     longestStreak: Int?,
-    peak: SharePoint?
+    peak: SharePoint?,
+    look: TextLookup
 ): String = when (range) {
-    RangeKey.Today -> peak?.let { "今天的协作峰值出现在 ${peakLabel(it)}" }
-        ?: "今天留下了一段可验证的 AI 协作轨迹"
+    RangeKey.Today -> peak?.let {
+        look.text(R.string.share_highlight_today_peak, peakLabel(it, look))
+    } ?: look.text(R.string.share_highlight_today_trace)
     RangeKey.Week -> when {
-        activeDays != null && activeDays > 0 -> "这周，我和 AI 并肩协作了 $activeDays 天"
-        peak != null -> "本周高光落在 ${peakLabel(peak)}"
-        else -> "这周留下了一段可验证的 AI 协作轨迹"
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_week_days, activeDays)
+        peak != null -> look.text(R.string.share_highlight_week_peak, peakLabel(peak, look))
+        else -> look.text(R.string.share_highlight_week_trace)
     }
     RangeKey.Month -> when {
-        activeDays != null && activeDays > 0 -> "这个月已有 $activeDays 天留下协作记录"
-        else -> "这个月留下了一段可验证的 AI 协作轨迹"
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_month_days, activeDays)
+        else -> look.text(R.string.share_highlight_month_trace)
     }
     RangeKey.Year -> when {
-        longestStreak != null && longestStreak > 1 -> "今年最长连续记录 $longestStreak 天"
-        activeDays != null && activeDays > 0 -> "今年已有 $activeDays 个活跃协作日"
-        else -> "今年的 AI 协作记录仍在积累"
+        longestStreak != null && longestStreak > 1 ->
+            look.text(R.string.share_highlight_year_streak, longestStreak)
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_year_days, activeDays)
+        else -> look.text(R.string.share_highlight_year_trace)
     }
     RangeKey.All -> when {
-        activeDays != null && activeDays > 0 -> "已有 $activeDays 天写入我的 AI 协作账本"
-        else -> "每一次协作，都在累积成个人里程碑"
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_all_days, activeDays)
+        else -> look.text(R.string.share_highlight_all_trace)
     }
     RangeKey.Custom -> when {
-        activeDays != null && activeDays > 0 -> "这段区间有 $activeDays 个活跃协作日"
-        peak != null -> "区间高光落在 ${peakLabel(peak)}"
-        else -> "这段区间留下了一段可验证的 AI 协作轨迹"
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_custom_days, activeDays)
+        peak != null -> look.text(R.string.share_highlight_custom_peak, peakLabel(peak, look))
+        else -> look.text(R.string.share_highlight_custom_trace)
     }
 }
 
-private fun peakLabel(point: SharePoint): String {
+private fun peakLabel(point: SharePoint, look: TextLookup): String {
     val date = parseDateBucket(point.bucket)
     val label = when {
         point.bucket.matches(Regex("^\\d{1,2}:\\d{2}")) -> point.bucket.take(5)
-        date != null -> "${weekdayLabel(date)} · ${formatCompactTokens(point.tokens)}"
+        date != null -> look.text(
+            R.string.share_peak_weekday_tokens,
+            weekdayLabel(date, look),
+            formatCompactTokens(point.tokens)
+        )
         else -> point.dateLabel
     }
-    return if (point.inProgress) "$label（进行中）" else label
+    return if (point.inProgress) look.text(R.string.share_peak_in_progress, label) else label
 }
 
-private fun weekdayLabel(date: LocalDate): String = when (date.dayOfWeek.value) {
-    1 -> "周一"
-    2 -> "周二"
-    3 -> "周三"
-    4 -> "周四"
-    5 -> "周五"
-    6 -> "周六"
-    else -> "周日"
-}
+private fun weekdayLabel(date: LocalDate, look: TextLookup): String = look.text(
+    when (date.dayOfWeek.value) {
+        1 -> R.string.share_weekday_mon
+        2 -> R.string.share_weekday_tue
+        3 -> R.string.share_weekday_wed
+        4 -> R.string.share_weekday_thu
+        5 -> R.string.share_weekday_fri
+        6 -> R.string.share_weekday_sat
+        else -> R.string.share_weekday_sun
+    }
+)
 
 private fun formatChineseDate(date: LocalDate, look: TextLookup): String =
     look.text(R.string.share_date_cn, date.year, date.monthValue, date.dayOfMonth)

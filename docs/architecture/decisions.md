@@ -290,6 +290,7 @@
 - [ADR-ARCH-305](#adr-arch-305) 隐藏费用开关的三句话进资源：`TextLookup` 的第二次实战
 - [ADR-ARCH-306](#adr-arch-306) 分享海报标题进资源：`buildShareSummary` 收 `look`，默认值一个字都不给
 - [ADR-ARCH-307](#adr-arch-307) 海报周期标签：中文的「7月13日—7月15日」拆成六段模板
+- [ADR-ARCH-308](#adr-arch-308) 海报叙事句与星期名进资源：`ShareSummary` 只剩一处中文替换链
 
 ---
 
@@ -6652,4 +6653,25 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 **收敛**：`ShareSummary.kt` **42 → 27**（安卓 684 → **669 条**，文件数仍 81）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-308 海报叙事句与星期名进资源：`ShareSummary` 只剩一处中文替换链
+
+**背景**：`ShareSummary.kt` 剩 27 条，主要是海报上那句**叙事**（「这周，我和 AI 并肩协作了 3 天」
+「今年最长连续记录 5 天」「区间高光落在 周二 · 450.0K」…共 15 句）、`已同步账本[ · 历史快照]`、
+以及 `peakLabel` / `weekdayLabel` 里的星期名与 `（进行中）`。
+
+**做法**：
+- 15 句叙事全部模板化（`share_highlight_*`），带 `%1$d` / `%1$s` 占位；
+- `peakLabel(point, look)`、`weekdayLabel(date, look)`、`sharePoint(..., look, ...)`、
+  `heatmapPeakForRange(..., look)` 都收 `TextLookup`——`SharePoint` 是在**构建期**算出这些字段的，
+  所以通道必须一路传下去，不能在渲染期补；
+- 星期名单独成 `share_weekday_*`：**不复用**热力图那组 `rhythm_weekday_*`，后者是单字（一/二/三），
+  海报要的是「周一」——同 ADR-ARCH-254 的原则：长得像不等于能复用。
+
+**收敛**：`ShareSummary.kt` **27 → 1**（安卓 669 → **643 条**，文件数仍 81）。
+剩的那 1 条是 `drawJournal` 里那个 `title.replace("周报","周记")…` 依赖的中文后缀，属于
+**结构改造**（`title` 要带上「周期种类 × 版式」两个维度），单独一批做。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
