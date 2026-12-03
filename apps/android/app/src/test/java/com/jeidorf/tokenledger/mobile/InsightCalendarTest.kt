@@ -43,7 +43,7 @@ class InsightCalendarTest {
     fun todayActivityRowsExcludeOtherDaysDespiteYearWire() {
         val query = DashboardQuery(range = RangeKey.Today)
         val source = stats(mapOf("2026-01-01" to 999999L, "2026-09-02" to 999L, "2026-09-03" to 3L)).withQuery(query)
-        val rows = recentDailyActivityRows(source, query, false)
+        val rows = recentDailyActivityRows(source, query, false, look = formattingFixtures())
         assertEquals(listOf("2026-09-03"), rows.map { it.date })
         assertEquals(3L, rows.single().effectiveTokens)
     }

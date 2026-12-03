@@ -298,6 +298,7 @@
 - [ADR-ARCH-313](#adr-arch-313) 手记版式标题拆字段：把「周报→周记」的中文替换链拆掉
 - [ADR-ARCH-314](#adr-arch-314) 把「不敢断 id」的两条测试改回真断言
 - [ADR-ARCH-315](#adr-arch-315) 明细记录数与看板加载读屏进资源
+- [ADR-ARCH-316](#adr-arch-316) 每日金额标签进资源：`dailyAmountLabel` 收 `look`，`不可得` 先复用旧键
 
 ---
 
@@ -6808,4 +6809,25 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 留给下一次专项。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-316 每日金额标签进资源：`dailyAmountLabel` 收 `look`，`不可得` 先复用旧键
+
+**背景**：`LedgerFormatting.kt` 剩 11 条里，`dailyAmountLabel` 独占 5 条（`预估费用已隐藏` / `预估费用不可得` /
+`元` 与 `美元` / `预估费用不足0.01X` / `预估费用X元`），另加它生成 `不可得` 时用的两个常量之一。
+
+**做法**：`dailyAmountLabel(..., look)` 与 `recentDailyActivityRows(..., look)` 都收 `TextLookup`；
+调用点 1 处（日历表）传资源通道，测试 15 处传 `formattingFixtures()`。
+**`不可得` 复用已有键 `common_unavailable`**（去重时保留了旧值，英文是 `Unavailable`）——
+新加的重复键被 aapt2 挡下（`Found item String/common_unavailable more than one time`），这是第 N 次提醒：
+**加键之前先 grep**。
+
+**截图**：3 张「每日费用」预览补 `locale` 后重录，**逐像素完全一致**。
+
+**收敛**：`LedgerFormatting.kt` **11 → 6**（安卓 584 → **579 条**，文件数仍 78）。
+剩下的 6 条：`VALUE_UNAVAILABLE` / `COST_UNAVAILABLE_SPOKEN` 两个 `const val`（还要给别的格式化器用）、
+`亿` 那一档量级词、以及 `formatCompactMonetaryAmount` 里的单位拼接——都属于
+「格式化器要换返回值或换拼接方式」，留给专项。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

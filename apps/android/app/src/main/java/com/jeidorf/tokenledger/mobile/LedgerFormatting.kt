@@ -200,17 +200,31 @@ internal fun dailyAmountLabel(
     amountUsd: Double?,
     masked: Boolean,
     currency: CurrencyUnit = CurrencyUnit.CNY,
-    exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE
+    exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+    look: TextLookup
 ): DailyAmountLabel {
-    if (masked) return DailyAmountLabel("${currency.symbol}***.*", "预估费用已隐藏")
-    val unavailable = DailyAmountLabel(VALUE_UNAVAILABLE, COST_UNAVAILABLE_SPOKEN)
+    if (masked) {
+        return DailyAmountLabel(
+            "${currency.symbol}***.*",
+            look.text(R.string.daily_amount_masked_accessibility)
+        )
+    }
+    val unavailable = DailyAmountLabel(
+        look.text(R.string.common_unavailable),
+        look.text(R.string.daily_amount_unavailable_accessibility)
+    )
     // 单日费用的 0 按不可得处理：旧 RPC 用 0 表示「没有算」，这是数据口径（T10.118b），不是格式。
     if (amountUsd == null || !amountUsd.isFinite() || amountUsd <= 0.0) return unavailable
     val amount = currency.convertFromUsd(amountUsd, exchangeRate)?.takeIf { it > 0.0 } ?: return unavailable
-    val unit = if (currency == CurrencyUnit.CNY) "元" else "美元"
+    val unit = look.text(
+        if (currency == CurrencyUnit.CNY) R.string.daily_amount_unit_cny else R.string.daily_amount_unit_usd
+    )
     val text = formatCurrencyAmount(amount, currency)
-    if (amount < 0.01) return DailyAmountLabel(text, "预估费用不足0.01$unit")
-    return DailyAmountLabel(text, "预估费用${text.removePrefix(currency.symbol)}$unit")
+    if (amount < 0.01) return DailyAmountLabel(text, look.text(R.string.daily_amount_below_cent, unit))
+    return DailyAmountLabel(
+        text,
+        look.text(R.string.daily_amount_accessibility, text.removePrefix(currency.symbol), unit)
+    )
 }
 
 internal data class RecentDailyActivityRow(
@@ -227,7 +241,8 @@ internal fun recentDailyActivityRows(
     query: DashboardQuery,
     masked: Boolean,
     currency: CurrencyUnit = CurrencyUnit.CNY,
-    exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE
+    exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+    look: TextLookup
 ): List<RecentDailyActivityRow> {
     val axis = buildInsightCalendarAxis(stats, query)
     if (!axis.isTrusted) return emptyList()
@@ -254,7 +269,7 @@ internal fun recentDailyActivityRows(
             it.status == DailyCostStatus.RecordedEstimate && it.reason == null
         }?.amountUsd
         RecentDailyActivityRow(date, cell.tokens, formatInteger(cell.tokens),
-            dailyAmountLabel(amount, masked, currency, exchangeRate),
+            dailyAmountLabel(amount, masked, currency, exchangeRate, look),
             normalizedDataBarFraction(cell.tokens, maximum))
     }
 }

@@ -177,6 +177,13 @@ internal fun formattingFixtures(): TextLookup = MapTextLookup(
     mapOf(
         R.string.detail_record_count to "%1\$s 条记录",
         R.string.dashboard_loading_a11y_refreshing to "正在刷新看板，当前仍显示上一次可验证快照",
-        R.string.dashboard_loading_a11y_loading to "正在加载看板"
+        R.string.dashboard_loading_a11y_loading to "正在加载看板",
+        R.string.common_unavailable to "不可得",
+        R.string.daily_amount_masked_accessibility to "预估费用已隐藏",
+        R.string.daily_amount_unavailable_accessibility to "预估费用不可得",
+        R.string.daily_amount_unit_cny to "元",
+        R.string.daily_amount_unit_usd to "美元",
+        R.string.daily_amount_below_cent to "预估费用不足0.01%1\$s",
+        R.string.daily_amount_accessibility to "预估费用%1\$s%2\$s"
     )
 )

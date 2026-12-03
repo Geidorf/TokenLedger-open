@@ -923,4 +923,10 @@
     <string name="detail_record_count">%1$s records</string>
     <string name="dashboard_loading_a11y_refreshing">Refreshing the dashboard; the last verifiable snapshot is still shown</string>
     <string name="dashboard_loading_a11y_loading">Loading the dashboard</string>
+    <string name="daily_amount_masked_accessibility">Estimated cost hidden</string>
+    <string name="daily_amount_unavailable_accessibility">Estimated cost unavailable</string>
+    <string name="daily_amount_unit_cny">yuan</string>
+    <string name="daily_amount_unit_usd">US dollars</string>
+    <string name="daily_amount_below_cent">Estimated cost below 0.01 %1$s</string>
+    <string name="daily_amount_accessibility">Estimated cost %1$s %2$s</string>
 </resources>

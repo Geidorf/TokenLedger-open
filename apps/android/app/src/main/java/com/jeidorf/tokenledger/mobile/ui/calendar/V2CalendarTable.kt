@@ -29,12 +29,17 @@ import com.jeidorf.tokenledger.mobile.recentDailyActivityRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 internal fun V2CalendarTable(palette: MobileV2Palette, stats: StatsData, query: DashboardQuery) {
     val masked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
-    val tableRows = remember(stats, query, masked, currency) { recentDailyActivityRows(stats, query, masked, currency) }
+    val look = ResourceTextLookup(LocalContext.current.resources)
+    val tableRows = remember(stats, query, masked, currency, look) {
+        recentDailyActivityRows(stats, query, masked, currency, look = look)
+    }
     V2Card(palette) {
         Text("最近活跃日期", color = palette.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
         Text("按已有记录汇总，未逐笔核价", color = palette.faint, fontSize = LedgerFont.label)

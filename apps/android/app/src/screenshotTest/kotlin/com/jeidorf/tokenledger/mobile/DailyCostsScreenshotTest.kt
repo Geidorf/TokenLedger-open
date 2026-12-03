@@ -29,21 +29,21 @@ private fun dailyCostsPageFixture(partial: Boolean = false, missing: Boolean = f
 }
 
 @PreviewTest
-@Preview(name = "Daily costs light 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs light 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsLight390Screenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Light, dailyCostsPageFixture(), DashboardQuery(range = RangeKey.Month))
 }
 
 @PreviewTest
-@Preview(name = "Daily costs dark 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs dark 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsDark390Screenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Dark, dailyCostsPageFixture(), DashboardQuery(range = RangeKey.Month))
 }
 
 @PreviewTest
-@Preview(name = "Daily costs narrow 320 font2", device = "spec:width=320dp,height=1120dp,dpi=160", fontScale = 2f)
+@Preview(name = "Daily costs narrow 320 font2", device = "spec:width=320dp,height=1120dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun DailyCostsNarrowLargeTextScreenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Light, dailyCostsPageFixture(), DashboardQuery(range = RangeKey.Month))
