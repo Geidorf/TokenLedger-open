@@ -82,7 +82,9 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
    用 `System.currentTimeMillis() + 49 * 60_000L` 这类**相对现在**的值，断言才稳。
    涉及 `QuotaCompactNameTest`、`QuotaWindowConsistencyTest`、`WidgetLogicTest`、`WidgetQuotaBarsTest`、
    `QuickTileContentTest`、两个截图夹具。
-本次尝试已把第 1–4 步改通（编译 0 错、基线降到 405/68），**只差测试里的相对时间**；为保持全绿已整体回滚。
+**已完成（ADR-ARCH-338，2026-12-04）**：按上面的清单做完了第 1、3、4 步（第 2 步的 `WidgetQuotaProvider`
+那半留到下次：它仍由仓库层 `formatResetCountdown` 拼句）。测试侧的两个时间坑都按记录处理：
+相对 `System.currentTimeMillis()` 且多给 30 秒余量。`WidgetQuotaBars.kt` 7 → 1，安卓基线 415/69 → 409/69。
 
 
 
