@@ -310,4 +310,15 @@
     <string name="me_wallpaper_value_on">On</string>
     <string name="me_widget_placed">%1$d placed</string>
     <string name="me_widget_add">Add</string>
+    <string name="nav_collapse_query">Collapse query details</string>
+    <string name="nav_expand_query">Expand query details</string>
+    <string name="nav_adjust_filter">Adjust filters</string>
+    <string name="nav_clear_filters">Clear search and source filters</string>
+    <string name="nav_devices_count">%1$d devices</string>
+    <string name="nav_all_devices">All devices</string>
+    <string name="nav_filter_a11y">Filters, %1$s</string>
+    <string name="nav_filter_sources_suffix">, %1$d source filters</string>
+    <string name="nav_open_filter">Open filters</string>
+    <string name="nav_source_filters_count">%1$d source filters</string>
+    <string name="nav_filter">Filter</string>
 </resources>

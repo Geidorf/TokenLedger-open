@@ -235,6 +235,7 @@
 - [ADR-ARCH-249](#adr-arch-249) 紧凑来源名从语义标签派生，不再削「渲染好的中文后缀」
 - [ADR-ARCH-250](#adr-arch-250) 格式化模板的参数类型要与转换符一致，且不要在实参位置嵌套 `getString`
 - [ADR-ARCH-251](#adr-arch-251) 「我的」页模型层只给状态与数据，措辞全部搬到 `V2MeLabels`
+- [ADR-ARCH-252](#adr-arch-252) 查询条件条与筛选按钮 11 条文案迁资源；动作名不再写死中文
 
 ---
 
@@ -5310,3 +5311,18 @@ fun QuotaProviderLabel.compactName(manualBudgetLabel: String): String = when (th
 **验证**：`android:check:offline`（88 个 JVM 测试类）、`android:verify`（lint + assemble，BUILD SUCCESSFUL）、
 `android:screenshot`（344 项 0 失败：这些句子在中文下逐字未变，只是来源从 Kotlin 变成资源）、
 `test:frontend` 329、`check:architecture`、`check:docs`、`check:copy`（安卓 1,359/112 → **1,333/111**）。
+
+## ADR-ARCH-252 查询条件条与筛选按钮 11 条文案迁资源；动作名不再写死中文
+
+**背景**：`ui/navigation/V2QueryContext.kt` 11 条中文：展开/收起查询条件的动作名、两个图标的读屏标签、
+「N 台设备 / 全部设备」、「筛选，X」与「，N 个来源筛选」两段拼接、以及筛选按钮的「打开筛选」「筛选」。
+
+**决定**：11 条进 `nav_*` 资源。两段拼接句改成 `nav_filter_a11y`（`筛选，%1$s`）+ `nav_filter_sources_suffix`
+（`，%1$d 个来源筛选`）——**前导标点也属于文案**：英文里那两段之间是 `, ` 而不是 `，`，把它留在 Kotlin
+里就等于把中文标点钉死在拼接处（这条经验桌面侧早就有了，见 `usageSummary` 的组合句迁法）。
+
+**代价**：`tests/frontend-contracts.test.mjs` 里那条「动作行必须有明确的 TalkBack 动作」的断言跟着改成
+守「本地化动作名」而不是「字面量 `打开筛选`」——它守的是**有明确的动作名**，不是那句话必须叫这个。
+
+**验证**：`android:check:offline`、`android:verify`、`android:screenshot`（0 个预览受影响，344 项 0 失败）、
+`test:frontend` 329、`check:architecture`、`check:docs`、`check:copy`（安卓 1,333/111 → **1,322/110**）。

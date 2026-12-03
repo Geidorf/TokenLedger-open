@@ -40,6 +40,8 @@ import com.jeidorf.tokenledger.mobile.dashboardQuerySummary
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2QueryContext(
@@ -48,6 +50,7 @@ internal fun V2QueryContext(
     onClear: () -> Unit,
     onFilter: () -> Unit
 ) {
+    val resources = LocalContext.current.resources
     var expanded by rememberSaveable(query) { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp).heightIn(min = 48.dp),
@@ -65,7 +68,11 @@ internal fun V2QueryContext(
                 .wrapContentHeight()
                 .clickable(
                     role = Role.Button,
-                    onClickLabel = if (expanded) "收起查询条件" else "展开完整查询条件"
+                    onClickLabel = if (expanded) {
+                        resources.getString(R.string.nav_collapse_query)
+                    } else {
+                        resources.getString(R.string.nav_expand_query)
+                    }
                 ) { expanded = !expanded }
                 .semantics {
                     contentDescription = dashboardQuerySummary(query)
@@ -73,11 +80,11 @@ internal fun V2QueryContext(
                 }
         )
         IconButton(onClick = onFilter) {
-            Icon(Icons.Default.FilterList, "调整查询筛选", tint = palette.blue)
+            Icon(Icons.Default.FilterList, resources.getString(R.string.nav_adjust_filter), tint = palette.blue)
         }
         if (query.hasFilters) {
             IconButton(onClick = onClear) {
-                Icon(Icons.Default.Close, "清除搜索和来源筛选", tint = palette.muted)
+                Icon(Icons.Default.Close, resources.getString(R.string.nav_clear_filters), tint = palette.muted)
             }
         }
     }
@@ -89,15 +96,18 @@ internal fun V2FilterButton(
     query: DashboardQuery,
     onClick: () -> Unit
 ) {
+    val resources = LocalContext.current.resources
     val label = when {
         query.machines.size == 1 -> query.machines.single()
-        query.machines.size > 1 -> "${query.machines.size} 台设备"
-        else -> "全部设备"
+        query.machines.size > 1 -> resources.getString(R.string.nav_devices_count, query.machines.size)
+        else -> resources.getString(R.string.nav_all_devices)
     }
     val sourceFilterCount = query.tools.size + query.models.size
     val accessibilityDescription = buildString {
-        append("筛选，$label")
-        if (sourceFilterCount > 0) append("，$sourceFilterCount 个来源筛选")
+        append(resources.getString(R.string.nav_filter_a11y, label))
+        if (sourceFilterCount > 0) {
+            append(resources.getString(R.string.nav_filter_sources_suffix, sourceFilterCount))
+        }
     }
     Row(
         modifier = Modifier
@@ -107,7 +117,7 @@ internal fun V2FilterButton(
             .background(palette.surface)
             .clickable(
                 role = Role.Button,
-                onClickLabel = "打开筛选",
+                onClickLabel = resources.getString(R.string.nav_open_filter),
                 onClick = onClick
             )
             .semantics(mergeDescendants = true) {
@@ -120,9 +130,9 @@ internal fun V2FilterButton(
         Spacer(Modifier.width(8.dp))
         Text(label, color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (sourceFilterCount > 0) {
-            Text("$sourceFilterCount 个来源筛选", color = palette.faint, fontSize = LedgerFont.caption)
+            Text(resources.getString(R.string.nav_source_filters_count, sourceFilterCount), color = palette.faint, fontSize = LedgerFont.caption)
             Spacer(Modifier.width(8.dp))
         }
-        Text("筛选", color = palette.blue, fontSize = LedgerFont.caption)
+        Text(resources.getString(R.string.nav_filter), color = palette.blue, fontSize = LedgerFont.caption)
     }
 }

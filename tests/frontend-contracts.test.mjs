@@ -963,7 +963,8 @@ test('T10.178 review P1-1 fix round: every tool-coloured panel resolves colours 
 test('Android dashboard action rows merge visible content into explicit TalkBack actions', () => {
   // T10.143f 起看板界面拆进 ui/**；熵治理 261 删掉门面后只剩 ui/**，取源方式见 readAndroidDashboardUi。
   const androidUi = readAndroidDashboardUi();
-  assert.match(androidUi, /role = Role\.Button,\s*onClickLabel = "打开筛选",\s*onClick = onClick[\s\S]*?semantics\(mergeDescendants = true\)\s*\{\s*contentDescription = accessibilityDescription/);
+  // 动作名已进资源（ADR-ARCH-252）：守「按钮角色 + 本地化的动作名 + 合并语义」，不再钉死中文。
+  assert.match(androidUi, /role = Role\.Button,\s*onClickLabel = resources\.getString\(R\.string\.nav_open_filter\),\s*onClick = onClick[\s\S]*?semantics\(mergeDescendants = true\)\s*\{\s*contentDescription = accessibilityDescription/);
   const sourceRow = androidUiDeclaration('V2SourceRow');
   assert.match(sourceRow, /clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
   assert.match(sourceRow, /semantics\(mergeDescendants = true\)[\s\S]*?contentDescription/);

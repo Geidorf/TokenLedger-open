@@ -310,4 +310,15 @@
     <string name="me_wallpaper_value_on">已开启</string>
     <string name="me_widget_placed">%1$d 个</string>
     <string name="me_widget_add">添加</string>
+    <string name="nav_collapse_query">收起查询条件</string>
+    <string name="nav_expand_query">展开完整查询条件</string>
+    <string name="nav_adjust_filter">调整查询筛选</string>
+    <string name="nav_clear_filters">清除搜索和来源筛选</string>
+    <string name="nav_devices_count">%1$d 台设备</string>
+    <string name="nav_all_devices">全部设备</string>
+    <string name="nav_filter_a11y">筛选，%1$s</string>
+    <string name="nav_filter_sources_suffix">，%1$d 个来源筛选</string>
+    <string name="nav_open_filter">打开筛选</string>
+    <string name="nav_source_filters_count">%1$d 个来源筛选</string>
+    <string name="nav_filter">筛选</string>
 </resources>
