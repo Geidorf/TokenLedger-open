@@ -70,7 +70,7 @@ fun ChartQuotaTrendTableLargeScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Six source denominator 390", device = "spec:width=390dp,height=1500dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Six source denominator 390", device = "spec:width=390dp,height=1500dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSixSourcesScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Sources, chartQuotaStats())
@@ -147,7 +147,7 @@ fun ChartQuotaTrendFullLargeScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Sources dark 390", device = "spec:width=390dp,height=1300dp,dpi=160")
+@Preview(name = "Sources dark 390", device = "spec:width=390dp,height=1300dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaSourcesDarkScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Sources, chartQuotaStats(), appearance = LedgerAppearance.Dark)

@@ -159,4 +159,22 @@
     <string name="sources_collapse_details">Collapse details</string>
     <string name="sources_open_tool_dashboard">Open the %1$s dashboard</string>
     <string name="sources_tokens_accessibility">%1$s %2$s tokens</string>
+    <string name="sources_switch_to_tools">Switch to tool sources</string>
+    <string name="sources_switch_to_models">Switch to model sources</string>
+    <string name="sources_model_sources">Model sources</string>
+    <string name="sources_tool_sources">Tool sources</string>
+    <string name="sources_switch_metric">Switch sort metric</string>
+    <string name="sources_estimated_cost">Estimated cost</string>
+    <string name="sources_switch_currency">Switch currency</string>
+    <string name="sources_kind_models">models</string>
+    <string name="sources_kind_tools">tools</string>
+    <string name="sources_summary">%1$d %2$s · %3$s records · %4$s</string>
+    <string name="sources_summary_masked">Costs hidden · sorted by name</string>
+    <string name="sources_summary_sorted_cost">sorted by cost</string>
+    <string name="sources_summary_sorted_usage">sorted by usage</string>
+    <string name="sources_empty">No source data in this range</string>
+    <string name="sources_collapse">Collapse</string>
+    <string name="sources_show_all_count">Show all %1$d</string>
+    <string name="sources_row_note">%1$s · %2$s records</string>
+    <string name="sources_secondary_tokens">%1$s tokens</string>
 </resources>

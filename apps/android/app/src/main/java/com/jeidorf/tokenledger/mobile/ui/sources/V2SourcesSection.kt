@@ -55,6 +55,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 internal data class V2SourceAnalysisPreparedData(
     val tools: List<ToolStat>,
@@ -82,6 +84,7 @@ internal fun V2SourceAnalysis(
     val masked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val context = LocalContext.current
+    val res = context.resources
     data class Source(val name: String, val tokens: Long, val requests: Long, val cost: Double?, val effective: Long)
     val rows = if (showModels) {
         modelCostDistribution(stats.models.values.toList(), stats.summary.totalCost).map {
@@ -98,18 +101,18 @@ internal fun V2SourceAnalysis(
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp).clickable(
                     role = Role.Button,
-                    onClickLabel = if (showModels) "切换为工具来源" else "切换为模型来源"
+                    onClickLabel = res.getString(if (showModels) R.string.sources_switch_to_tools else R.string.sources_switch_to_models)
                 ) { showModels = !showModels },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (showModels) "模型来源" else "工具来源", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+                Text(res.getString(if (showModels) R.string.sources_model_sources else R.string.sources_tool_sources), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
                 Icon(Icons.Default.SwapHoriz, null, tint = palette.muted, modifier = Modifier.padding(start = 6.dp).size(V2_ICON_INLINE))
             }
             Row(
-                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "切换排序指标") { showCost = !showCost },
+                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = res.getString(R.string.sources_switch_metric)) { showCost = !showCost },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (showCost) "预估费用" else "${tokenDisplayMode.label} Token", color = palette.blue, fontSize = LedgerFont.caption)
+                Text(if (showCost) res.getString(R.string.sources_estimated_cost) else res.getString(R.string.sources_secondary_tokens, tokenDisplayMode.renderLabel(res)), color = palette.blue, fontSize = LedgerFont.caption)
                 Icon(Icons.Default.SwapHoriz, null, tint = palette.blue, modifier = Modifier.size(V2_ICON_INLINE))
             }
         }
@@ -122,7 +125,7 @@ internal fun V2SourceAnalysis(
                 fontSize = LedgerFont.displaySmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically).then(
-                    if (showCost) Modifier.clickable(role = Role.Button, onClickLabel = "切换币种") {
+                    if (showCost) Modifier.clickable(role = Role.Button, onClickLabel = res.getString(R.string.sources_switch_currency)) {
                         setCurrency(if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY)
                     } else Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, v2FormatTokens(totalTokens))
                 )
@@ -138,7 +141,17 @@ internal fun V2SourceAnalysis(
             }
         }
         Text(
-            "${rows.size} 个${if (showModels) "模型" else "工具"} · ${v2FormatNumber(stats.summary.totalRequests)} 条记录 · ${if (showCost && masked) "费用已隐藏 · 按名称列出" else "按${if (showCost) "费用" else "用量"}排序"}",
+            res.getString(
+                R.string.sources_summary,
+                rows.size,
+                res.getString(if (showModels) R.string.sources_kind_models else R.string.sources_kind_tools),
+                v2FormatNumber(stats.summary.totalRequests),
+                if (showCost && masked) {
+                    res.getString(R.string.sources_summary_masked)
+                } else {
+                    res.getString(if (showCost) R.string.sources_summary_sorted_cost else R.string.sources_summary_sorted_usage)
+                }
+            ),
             color = palette.muted,
             fontSize = LedgerFont.caption,
             modifier = Modifier.padding(vertical = 8.dp)
@@ -171,17 +184,31 @@ internal fun V2SourceAnalysis(
                 if (showModels) palette.violet else listOf(palette.blue, palette.green, palette.amber, palette.violet)[stableToolColorIndex(row.name)],
                 row.name,
                 value = if (showCost) costText else v2FormatTokens(row.tokens),
-                note = "${if (showCost) modelCostShareLabel(masked, row.cost?.takeIf { total > 0 }?.let { it / total * 100 }) else v2Share(row.tokens, max(totalTokens, 1L))} · ${v2FormatNumber(row.requests)} 条记录",
+                note = res.getString(
+                    R.string.sources_row_note,
+                    if (showCost) {
+                        modelCostShareLabel(masked, row.cost?.takeIf { total > 0 }?.let { it / total * 100 })
+                    } else {
+                        v2Share(row.tokens, max(totalTokens, 1L))
+                    },
+                    v2FormatNumber(row.requests)
+                ),
                 barFraction = if ((showCost && masked) || maxValue <= 0) 0f else (value / maxValue).toFloat().coerceIn(0f, 1f),
-                secondaryValue = if (showCost) "${v2FormatTokens(row.tokens)} Token" else costText,
-                accessibilityValue = if (showCost) costSpoken else "${formatInteger(row.tokens)} ${tokenDisplayMode.label} Token",
+                secondaryValue = if (showCost) res.getString(R.string.sources_secondary_tokens, v2FormatTokens(row.tokens)) else costText,
+                accessibilityValue = if (showCost) costSpoken else res.getString(R.string.sources_tokens_accessibility, formatInteger(row.tokens), tokenDisplayMode.renderLabel(res)),
                 onClick = { if (showModels) onOpenModel(row.name) else onOpenTool(row.name) }
             )
         }
-        if (rows.isEmpty()) Text("当前范围没有来源数据", color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(vertical = 16.dp))
+        if (rows.isEmpty()) Text(res.getString(R.string.sources_empty), color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(vertical = 16.dp))
         if (rows.size > 8) {
             TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (expanded) "收起" else "查看全部 ${rows.size} 项")
+                Text(
+                    if (expanded) {
+                        res.getString(R.string.sources_collapse)
+                    } else {
+                        res.getString(R.string.sources_show_all_count, rows.size)
+                    }
+                )
             }
         }
     }

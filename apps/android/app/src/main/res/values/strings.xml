@@ -159,4 +159,22 @@
     <string name="sources_collapse_details">收起明细</string>
     <string name="sources_open_tool_dashboard">打开 %1$s 专属看板</string>
     <string name="sources_tokens_accessibility">%1$s %2$s Token</string>
+    <string name="sources_switch_to_tools">切换为工具来源</string>
+    <string name="sources_switch_to_models">切换为模型来源</string>
+    <string name="sources_model_sources">模型来源</string>
+    <string name="sources_tool_sources">工具来源</string>
+    <string name="sources_switch_metric">切换排序指标</string>
+    <string name="sources_estimated_cost">预估费用</string>
+    <string name="sources_switch_currency">切换币种</string>
+    <string name="sources_kind_models">模型</string>
+    <string name="sources_kind_tools">工具</string>
+    <string name="sources_summary">%1$d 个%2$s · %3$s 条记录 · %4$s</string>
+    <string name="sources_summary_masked">费用已隐藏 · 按名称列出</string>
+    <string name="sources_summary_sorted_cost">按费用排序</string>
+    <string name="sources_summary_sorted_usage">按用量排序</string>
+    <string name="sources_empty">当前范围没有来源数据</string>
+    <string name="sources_collapse">收起</string>
+    <string name="sources_show_all_count">查看全部 %1$d 项</string>
+    <string name="sources_row_note">%1$s · %2$s 条记录</string>
+    <string name="sources_secondary_tokens">%1$s Token</string>
 </resources>

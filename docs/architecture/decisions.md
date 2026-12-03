@@ -224,6 +224,7 @@
 - [ADR-ARCH-238](#adr-arch-238) 明细页 i18n：把「弹窗是哪一种」从中文句子变成枚举，读屏提示派生而不重写
 - [ADR-ARCH-239](#adr-arch-239) 设置区的 12 条新键 + 12 条复用：同一个词在两屏上说同一句话
 - [ADR-ARCH-240](#adr-arch-240) 口径名先加 `renderLabel(res)`、不删旧 `label`：一个枚举跨九个域，得分批迁
+- [ADR-ARCH-241](#adr-arch-241) 来源卡的组合句拆成「一条模板 + 三个片段」，而不是三段各拼各的
 
 ---
 
@@ -5016,3 +5017,25 @@ locale 是 `en`：这些文案以前是 Kotlin 字面量（永远中文），现
 **验证**：`android:check:offline`、`android:verify`、`android:screenshot`（7 个受影响预览补 `locale`
 后重录，逐张与旧图**像素完全一致**，344 项 0 失败）、`test:frontend`、`check:architecture`、`check:copy`
 （安卓 1,509/122 → **1,501/120**）。
+
+## ADR-ARCH-241 来源卡的组合句拆成「一条模板 + 三个片段」，而不是三段各拼各的
+
+**背景**：`ui/sources/V2SourcesSection.kt` 15 条中文里最难的是那句摘要：
+`"${rows.size} 个${模型/工具} · ${记录数} 条记录 · ${排序说明}"`——它把三个分支（模型/工具、是否按费用、
+是否脱敏排序）全塞进一个 Kotlin 字符串模板，中文语序也钉死在里面。英文里 `3 models · 1,024 records ·
+sorted by cost` 的顺序恰好一样，所以**可以**用一条模板解决；但如果按原来的写法逐段拼，顺序一改就得再动代码。
+
+**决定**：摘要合成**一条** `sources_summary`（`%1$d 个%2$s · %3$s 条记录 · %4$s`），三个可变片段各自成键
+（`sources_kind_models/tools`、`sources_summary_masked`、`sources_summary_sorted_cost/usage`），
+由调用点组好后一次 `getString`。这样语序只存在于资源文件里，译者能整句调整。
+
+**顺带把「一个斜杠里的两个动作」拆开**：`筛选工具 X` / `取消筛选工具 X`、`展开明细` / `收起明细` 各成一条键——
+它们本来就是一对互补动作，塞进同一个布尔三元式里，读者看不出「选中与未选中说的不是同一句话」，
+而 `test:frontend` 里那两条断言也正好守这一点（本批已改为守「是两个不同的键」）。
+
+**留下的**：`TodaySourceRows.kt` 的「其他」1 条没动。它是 `todaySourceRows` 纯函数的输出，被 JVM 测试
+直接断言；要迁得先让模型带「这是聚合行」的语义标记而不是文本，那是下一批的事（与 ADR-ARCH-235 同形）。
+
+**验证**：`android:check:offline`、`android:verify`、`android:screenshot`（2 个受影响预览补 `locale` 后
+重录，像素完全一致，344 项 0 失败）、`test:frontend` 327、`check:architecture`、`check:copy`
+（安卓 1,501/120 → **1,486/119**）。
