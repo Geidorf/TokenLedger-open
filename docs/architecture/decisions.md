@@ -311,6 +311,7 @@
 - [ADR-ARCH-326](#adr-arch-326) 日历热力指标与月摘要进资源：`HeatmapMetric` 也换 `@StringRes`
 - [ADR-ARCH-327](#adr-arch-327) 快速设置磁贴 13 条进资源：`quickTileContent` 收 `look`
 - [ADR-ARCH-328](#adr-arch-328) 「不可得」专项第 6 步：趋势表与滑动读屏改走 `...OrNull`，UI 侧不再引用常量
+- [ADR-ARCH-329](#adr-arch-329) 「不可得」专项收尾：兼容层只在测试里被调用，常量就此定格
 
 ---
 
@@ -7082,3 +7083,24 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
 `test:frontend` 331。
+
+## ADR-ARCH-329 「不可得」专项收尾：兼容层只在测试里被调用，常量就此定格
+
+**现状（2026-12-04）**：专项第 1–6 步做完后，**生产代码对 7 个兼容包装的调用点已归零**
+（`formatCurrencyAmount` / `formatSignedCurrencyAmount` / `formatCostForDisplay` / `formatChangePercent` /
+`formatSharePercent` / `formatNetSavedCny` / `formatCny`），三处 UI 也不再 import 两个常量。
+
+**为什么没有删掉最后两个 `const val`**：它们现在还服务两类东西——
+1. `CurrencyUnit.formatCompact` 与 `formatWidgetChangePercent` 自己的缺值分支；
+2. 上面 7 个包装的兜底，而那 7 个包装**只剩 88 处测试调用**。
+
+把这 88 处测试全改成 `...OrNull` + 断言 null，收益是基线减 2 条，代价是 88 处测试重写且丢失
+「已知值」的整句断言。**性价比不成立**，所以决定：**兼容层保留，作为「只被测试使用」的遗留 API**；
+新代码一律用 `...OrNull`（已写进 KDoc）。这与 ADR-ARCH-286 里 `DailyQuote` 的处理同构：
+**不追指标，只保证不倒退**。
+
+**若将来要收掉**：把 7 个包装与两个常量整体移到 `src/test/`，让生产源集彻底没有它们——
+那样基线会减 2 条、文件数不变，测试调用点一行不用改（同包可直接引用）。这是留给下一次的现成路径。
+
+**验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
+`test:frontend` 331；安卓基线 **503 条 / 75 文件**。
