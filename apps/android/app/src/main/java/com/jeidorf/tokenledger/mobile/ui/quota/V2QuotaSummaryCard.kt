@@ -130,7 +130,8 @@ internal fun V2QuotaSummaryRow(
                     statusLabel = statusText,
                     valueLabel = availablePercent?.let(::quotaAvailableAccessibilityLabel),
                     resetLabel = v2ResetLabel(window.resetsAt),
-                    observedLabel = v2ShortDateTime(window.observedAt)
+                    observedLabel = v2ShortDateTime(window.observedAt),
+                    res = res
                 )
             },
         verticalArrangement = Arrangement.spacedBy(6.dp)

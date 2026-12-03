@@ -386,28 +386,27 @@ class LedgerUiLogicTest {
 
     @Test
     fun quotaTalkBackSummaryIncludesProviderWindowStateValueResetAndUpdate() {
-        val description = quotaWindowAccessibilityDescription(
+        // ADR-ARCH-259：读屏内容拆成「片段顺序」（纯逻辑，可在这里断言）+「连接词与分隔符」（走资源）。
+        val parts = quotaWindowAccessibilityParts(
             providerName = "Codex · 工作账号",
             windowLabel = "每周额度",
             statusLabel = "历史数据",
             valueLabel = "42% 可用",
-            resetLabel = "2 小时后重置",
-            observedLabel = "7月28日 10:30"
+            resetLabel = "2 小时后重置"
         )
         assertEquals(
-            "Codex · 工作账号，每周额度，历史数据，42% 可用，2 小时后重置，更新于 7月28日 10:30",
-            description
+            listOf("Codex · 工作账号", "每周额度", "历史数据", "42% 可用", "2 小时后重置"),
+            parts
         )
 
-        val error = quotaWindowAccessibilityDescription(
+        val errorParts = quotaWindowAccessibilityParts(
             providerName = "Codex",
             windowLabel = "每周额度",
             statusLabel = "暂时不可用",
             valueLabel = null,
-            resetLabel = "重置时间未知",
-            observedLabel = "7月28日 10:30"
+            resetLabel = "重置时间未知"
         )
-        assertFalse(error.contains("%"))
+        assertFalse(errorParts.joinToString("，").contains("%"))
     }
 
     @Test

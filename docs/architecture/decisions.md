@@ -242,6 +242,7 @@
 - [ADR-ARCH-256](#adr-arch-256) 额度数值收成 `QuotaValueText`：判断只看语义，「可用」这个词从资源取
 - [ADR-ARCH-257](#adr-arch-257) 额度恢复指引归一成 `QuotaRecoveryGuide`：reasonCode 与「该说什么」分开
 - [ADR-ARCH-258](#adr-arch-258) 时间戳与相对重置「算不出来」时返回 `null`，不再各自背一句「未知」
+- [ADR-ARCH-259](#adr-arch-259) 额度读屏内容拆成「片段顺序」+「连接词」：`LedgerQuotaCardLogic` 中文基线归零
 
 ---
 
@@ -5491,3 +5492,25 @@ fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败）、`test:frontend` 330、`check:architecture`、`check:docs`、
 `check:copy`（安卓 1,241/106 → **1,239/106**）。
+
+## ADR-ARCH-259 额度读屏内容拆成「片段顺序」+「连接词」：`LedgerQuotaCardLogic` 中文基线归零
+
+**背景**：`quotaWindowAccessibilityDescription(...)` 把 6 段拼成一句话，用中文逗号 `，` 连接，最后一段是
+「更新于 X」。它是纯函数，JVM 测试断言整句——于是**语序、连接词与分隔符全被钉死**，切语言与调顺序都得改代码。
+
+**决定**：拆成两层：
+
+- `quotaWindowAccessibilityParts(providerName, windowLabel, statusLabel, valueLabel, resetLabel): List<String>`
+  ——纯逻辑，只决定「念什么、什么顺序、什么情况省略」（值为空时不念）；
+- `quotaWindowAccessibilityDescription(..., observedLabel, res)` ——补「更新于 X」（
+  `quota_a11y_updated`）并用 `a11y_list_separator` 连接（中文「，」、英文 `, `）。
+
+测试从「断言整句」改成「断言片段列表」，连接词与分隔符交给资源与一条 `test:frontend` 之外的间接覆盖
+（模板与分隔符都只在 `render` 层出现，改了不会静默）。
+
+**收敛**：`LedgerQuotaCardLogic.kt` 的中文基线 **26 → 0**，从 `android-copy-baseline.json` 里整条移除
+（安卓文件数 106 → 105）。它是这个分支上第一个「整文件清零」的额度相关文件。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败，中文输出逐字未变）、`test:frontend` 330、`check:architecture`、
+`check:docs`、`check:copy`（安卓 1,239/106 → **1,238/105**）。

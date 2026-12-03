@@ -393,4 +393,6 @@
     <string name="quota_recovery_unsupported">See the plans and read methods this source supports on the desktop.</string>
     <string name="quota_recovery_default">Follow the guidance on the desktop quota page, refresh and sync, then read again.</string>
     <string name="common_unknown">Unknown</string>
+    <string name="quota_a11y_updated">updated %1$s</string>
+    <string name="a11y_list_separator">, </string>
 </resources>

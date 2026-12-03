@@ -9,21 +9,38 @@ import java.util.Locale
 // 从 `LedgerUiLogic.kt` 拆出。这里决定「一张额度卡上写什么」——与 `LedgerQuotaLogic.kt`
 // 的「先显示谁、用哪个窗口」分开：前者是文案与状态，后者是排序与选择。
 
+/**
+ * 一行额度窗口的读屏内容（ADR-ARCH-259）：顺序是「来源、窗口、状态、数值、重置」，最后补更新时刻。
+ *
+ * 拆成两段是为了**顺序与取舍**可以在纯 JVM 里断言（[quotaWindowAccessibilityParts]），
+ * 而「更新于」这类连接词与分隔符（中文是「，」、英文是 `, `）由资源决定。
+ */
+internal fun quotaWindowAccessibilityParts(
+    providerName: String,
+    windowLabel: String,
+    statusLabel: String,
+    valueLabel: String?,
+    resetLabel: String
+): List<String> = buildList {
+    add(providerName)
+    add(windowLabel)
+    add(statusLabel)
+    valueLabel?.takeIf(String::isNotBlank)?.let(::add)
+    add(resetLabel)
+}
+
 internal fun quotaWindowAccessibilityDescription(
     providerName: String,
     windowLabel: String,
     statusLabel: String,
     valueLabel: String?,
     resetLabel: String,
-    observedLabel: String
-): String = buildList {
-    add(providerName)
-    add(windowLabel)
-    add(statusLabel)
-    valueLabel?.takeIf(String::isNotBlank)?.let(::add)
-    add(resetLabel)
-    add("更新于 $observedLabel")
-}.joinToString("，")
+    observedLabel: String,
+    res: android.content.res.Resources
+): String = (
+    quotaWindowAccessibilityParts(providerName, windowLabel, statusLabel, valueLabel, resetLabel) +
+        res.getString(R.string.quota_a11y_updated, observedLabel)
+    ).joinToString(res.getString(R.string.a11y_list_separator))
 
 internal data class QuotaCardWindowPresentation(val window: QuotaWindowSnapshot, val status: QuotaWindowStatus, val value: QuotaDisplayValue?)
 // `headline` 是**语义**而不是译文：徽标文案由 `ui/quota` 用资源渲染，判「要不要显示徽标」也只比类型，

@@ -176,7 +176,8 @@ internal fun V2AmbientQuotaRing(
                 statusLabel = statusText,
                 valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
                 resetLabel = v2ResetLabel(window.resetsAt),
-                observedLabel = v2ShortDateTime(window.observedAt)
+                observedLabel = v2ShortDateTime(window.observedAt),
+                res = res
             )
         }
     ) {
@@ -498,7 +499,8 @@ internal fun V2AmbientQuotaRow(
                     statusLabel = statusText,
                     valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
                     resetLabel = v2ResetLabel(window.resetsAt),
-                    observedLabel = v2ShortDateTime(window.observedAt)
+                    observedLabel = v2ShortDateTime(window.observedAt),
+                    res = res
                 )
             },
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -644,7 +646,8 @@ internal fun V2AmbientQuotaBarCard(
                     statusLabel = statusText,
                     valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
                     resetLabel = v2ResetLabel(window.resetsAt),
-                    observedLabel = v2ShortDateTime(window.observedAt)
+                    observedLabel = v2ShortDateTime(window.observedAt),
+                    res = res
                 )
             },
         verticalArrangement = Arrangement.Center

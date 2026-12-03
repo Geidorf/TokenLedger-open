@@ -337,7 +337,9 @@ internal fun V2ProviderWindowRow(
                 contentDescription = quotaWindowAccessibilityDescription(
                     providerName, name, presentation.status.renderLabel(androidRes),
                     quotaValueLabel(value, androidRes)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
-                    resetText, quotaFullTimestamp(window.observedAt) ?: androidRes.getString(R.string.common_unknown)
+                    resetText,
+                    quotaFullTimestamp(window.observedAt) ?: androidRes.getString(R.string.common_unknown),
+                    res = androidRes
                 ) + paceNote?.let { "，$it" }.orEmpty()
             },
         verticalArrangement = Arrangement.spacedBy(6.dp)
