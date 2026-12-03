@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui.details
 
+import android.content.res.Resources
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.CostPrecision
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LogHistoryItem
@@ -60,12 +63,26 @@ internal fun displayedHistoryTokenCount(
 internal fun v2DetailIsCloudAggregate(granularity: String): Boolean =
     granularity.equals("hour", ignoreCase = true)
 
-internal fun v2DetailDialogTitle(granularity: String): String =
-    if (v2DetailIsCloudAggregate(granularity)) "小时聚合记录" else "会话详情"
+/**
+ * 明细弹窗的两种身份（ADR-ARCH-238）：云端小时聚合 vs 真实会话。
+ *
+ * 以前这里是「返回一句中文」，于是标题、读屏提示与说明句各写一遍同一个判断，还各自是中文。
+ * 现在只回答「是哪一种」，措辞由 `values/` 与 `values-en/` 的资源文件决定。
+ */
+internal enum class V2DetailDialogKind { CloudAggregate, Session }
 
-/** 云端小时聚合行没有单次会话概念，用说明句代替会话 ID；本机真实会话保持原样（返回 null）。 */
-internal fun v2DetailAggregateNotice(granularity: String): String? =
-    if (v2DetailIsCloudAggregate(granularity)) "云端按小时聚合，不含单次会话" else null
+internal fun v2DetailDialogKind(granularity: String): V2DetailDialogKind =
+    if (v2DetailIsCloudAggregate(granularity)) V2DetailDialogKind.CloudAggregate else V2DetailDialogKind.Session
+
+internal fun v2DetailDialogTitle(kind: V2DetailDialogKind, res: Resources): String = res.getString(
+    when (kind) {
+        V2DetailDialogKind.CloudAggregate -> R.string.detail_dialog_aggregate
+        V2DetailDialogKind.Session -> R.string.detail_dialog_session
+    }
+)
+
+/** 云端小时聚合行没有单次会话概念，用说明句代替会话 ID；本机真实会话不需要这句。 */
+internal fun v2DetailNeedsAggregateNotice(granularity: String): Boolean = v2DetailIsCloudAggregate(granularity)
 
 /** 云端聚合行永不提供「按此会话过滤」；本机真实会话仍需要处理器与非空会话 ID。 */
 internal fun v2DetailShowSessionFilter(
@@ -78,8 +95,8 @@ internal fun v2DetailShowSessionFilter(
  * TalkBack 点击提示需要说清楚会打开什么，而不是笼统的“操作”；直接派生自弹窗标题，
  * 保证提示文案与实际打开的弹窗标题不会各说各话。
  */
-internal fun v2DetailRowClickLabel(granularity: String): String =
-    "打开${v2DetailDialogTitle(granularity)}"
+internal fun v2DetailRowClickLabel(kind: V2DetailDialogKind, res: Resources): String =
+    res.getString(R.string.detail_open, v2DetailDialogTitle(kind, res))
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -91,6 +108,8 @@ internal fun V2DetailRow(
     onFilterSession: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val res = context.resources
+    val dialogKind = v2DetailDialogKind(granularity)
     val costMasked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     var showSessionDialog by remember { mutableStateOf(false) }
@@ -101,7 +120,7 @@ internal fun V2DetailRow(
             containerColor = palette.surface,
             title = {
                 Text(
-                    v2DetailDialogTitle(granularity),
+                    v2DetailDialogTitle(dialogKind, res),
                     color = palette.text,
                     fontSize = LedgerFont.subtitle,
                     fontWeight = FontWeight.Bold
@@ -109,52 +128,54 @@ internal fun V2DetailRow(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val aggregateNotice = v2DetailAggregateNotice(granularity)
-                    if (aggregateNotice != null) {
+                    if (v2DetailNeedsAggregateNotice(granularity)) {
                         Text(
-                            aggregateNotice,
+                            res.getString(R.string.detail_aggregate_notice),
                             color = palette.muted,
                             fontSize = LedgerFont.caption
                         )
                     } else {
                         Text(
-                            "会话 ID: ${detail.sessionId.ifBlank { "未知会话" }}",
+                            res.getString(
+                                R.string.detail_session_id,
+                                detail.sessionId.ifBlank { res.getString(R.string.detail_session_unknown) }
+                            ),
                             color = palette.muted,
                             fontSize = LedgerFont.caption
                         )
                     }
                     Text(
-                        "工具: ${detail.tool}  |  模型: ${detail.model}",
+                        res.getString(R.string.detail_tool_model, detail.tool, detail.model),
                         color = palette.text,
                         fontSize = LedgerFont.body,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "设备: ${detail.machineId}  |  时间: ${shortTime(detail.timestamp)}",
+                        res.getString(R.string.detail_device_time, detail.machineId, shortTime(detail.timestamp)),
                         color = palette.faint,
                         fontSize = LedgerFont.caption
                     )
                     HorizontalDivider(color = palette.divider)
-                    Text("Token 构成:", color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium)
+                    Text(res.getString(R.string.detail_token_composition), color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("输入 Token:", color = palette.muted, fontSize = LedgerFont.caption)
+                        Text(res.getString(R.string.detail_token_input_label), color = palette.muted, fontSize = LedgerFont.caption)
                         Text(v2FormatTokens(detail.inputTokens), color = palette.text, fontSize = LedgerFont.caption)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("输出 Token:", color = palette.muted, fontSize = LedgerFont.caption)
+                        Text(res.getString(R.string.detail_token_output_label), color = palette.muted, fontSize = LedgerFont.caption)
                         Text(v2FormatTokens(detail.outputTokens), color = palette.text, fontSize = LedgerFont.caption)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("缓存 Token:", color = palette.muted, fontSize = LedgerFont.caption)
+                        Text(res.getString(R.string.detail_token_cached_label), color = palette.muted, fontSize = LedgerFont.caption)
                         Text(v2FormatTokens(detail.cachedTokens), color = palette.text, fontSize = LedgerFont.caption)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("有效 Token (输入+输出):", color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.SemiBold)
+                        Text(res.getString(R.string.detail_token_effective_label), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.SemiBold)
                         Text(v2FormatTokens(detail.effectiveTokens), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.Bold)
                     }
                     if (!costMasked) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("预估费用:", color = palette.text, fontSize = LedgerFont.caption)
+                            Text(res.getString(R.string.detail_cost_label), color = palette.text, fontSize = LedgerFont.caption)
                             Text(v2FormatMoney(context, detail.cost, costMasked, currency, CostPrecision.Record), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -168,13 +189,13 @@ internal fun V2DetailRow(
                             onFilterSession?.invoke(detail.sessionId)
                         }
                     ) {
-                        Text("按此会话过滤", color = palette.blue, fontWeight = FontWeight.Bold, fontSize = LedgerFont.label)
+                        Text(res.getString(R.string.detail_filter_session), color = palette.blue, fontWeight = FontWeight.Bold, fontSize = LedgerFont.label)
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSessionDialog = false }) {
-                    Text("关闭", color = palette.muted, fontSize = LedgerFont.label)
+                    Text(res.getString(R.string.detail_close), color = palette.muted, fontSize = LedgerFont.label)
                 }
             }
         )
@@ -183,7 +204,7 @@ internal fun V2DetailRow(
     V2Card(
         palette = palette,
         modifier = Modifier.clickable(
-            onClickLabel = v2DetailRowClickLabel(granularity),
+            onClickLabel = v2DetailRowClickLabel(dialogKind, res),
             role = Role.Button
         ) {
             showSessionDialog = true
@@ -231,9 +252,9 @@ internal fun V2DetailRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("输入 ${v2FormatTokens(detail.inputTokens)}", color = palette.muted, fontSize = LedgerFont.caption)
-                Text("输出 ${v2FormatTokens(detail.outputTokens)}", color = palette.muted, fontSize = LedgerFont.caption)
-                Text("缓存 ${v2FormatTokens(detail.cachedTokens)}", color = palette.muted, fontSize = LedgerFont.caption)
+                Text(res.getString(R.string.detail_tokens_input, v2FormatTokens(detail.inputTokens)), color = palette.muted, fontSize = LedgerFont.caption)
+                Text(res.getString(R.string.detail_tokens_output, v2FormatTokens(detail.outputTokens)), color = palette.muted, fontSize = LedgerFont.caption)
+                Text(res.getString(R.string.detail_tokens_cached, v2FormatTokens(detail.cachedTokens)), color = palette.muted, fontSize = LedgerFont.caption)
                 detailRequestCountLabel(detail.requests)?.let { requestLabel ->
                     Text(requestLabel, color = palette.faint, fontSize = LedgerFont.caption)
                 }
@@ -245,21 +266,21 @@ internal fun V2DetailRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "输入 ${v2FormatTokens(detail.inputTokens)}",
+                    text = res.getString(R.string.detail_tokens_input, v2FormatTokens(detail.inputTokens)),
                     color = palette.muted,
                     fontSize = LedgerFont.caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "输出 ${v2FormatTokens(detail.outputTokens)}",
+                    text = res.getString(R.string.detail_tokens_output, v2FormatTokens(detail.outputTokens)),
                     color = palette.muted,
                     fontSize = LedgerFont.caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "缓存 ${v2FormatTokens(detail.cachedTokens)}",
+                    text = res.getString(R.string.detail_tokens_cached, v2FormatTokens(detail.cachedTokens)),
                     color = palette.muted,
                     fontSize = LedgerFont.caption,
                     maxLines = 1,

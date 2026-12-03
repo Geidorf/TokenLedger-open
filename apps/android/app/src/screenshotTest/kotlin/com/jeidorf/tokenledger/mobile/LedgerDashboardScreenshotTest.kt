@@ -153,7 +153,7 @@ private fun ledgerLongSourceIdentitySnapshotFixture(): DashboardUiState {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongDetailIdentitiesScreenshot() {
     LedgerDashboardPreviewHost(
@@ -172,7 +172,7 @@ fun LedgerDashboardLongDetailIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongDetailIdentitiesLargeTextScreenshot() {
     LedgerDashboardPreviewHost(
@@ -190,7 +190,7 @@ fun LedgerDashboardLongDetailIdentitiesLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongEntityMachineIdentitiesScreenshot() {
     LedgerDashboardPreviewHost(
@@ -983,7 +983,7 @@ fun LedgerDashboardInsightsCalendarUntrustedTimezoneScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsPaginationErrorScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1277,7 +1277,7 @@ fun LedgerDashboardV2LongEntityTitleLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardV2EntityComparisonsScreenshot() {
     LedgerDashboardPreviewHost(

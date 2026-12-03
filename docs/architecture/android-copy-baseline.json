@@ -64,7 +64,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/controls/V2RangeSelector.kt": 7,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/controls/V2SegmentedControls.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/details/V2DetailListHeader.kt": 3,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/details/V2DetailRow.kt": 21,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/details/V2DetailSearch.kt": 3,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/dimensions/V2DimensionsSection.kt": 58,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/LedgerTokens.kt": 2,

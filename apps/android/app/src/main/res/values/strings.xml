@@ -116,4 +116,24 @@
     <string name="quota_headline_no_data">暂无额度数据</string>
     <string name="quota_headline_updated">已更新</string>
     <string name="quota_headline_partial_history">部分历史</string>
+    <!-- 明细页（ADR-ARCH-238）。云端小时聚合与真实会话是两种记录，标题与提示都由这里说。 -->
+    <string name="detail_dialog_aggregate">小时聚合记录</string>
+    <string name="detail_dialog_session">会话详情</string>
+    <string name="detail_aggregate_notice">云端按小时聚合，不含单次会话</string>
+    <string name="detail_open">打开%1$s</string>
+    <string name="detail_session_id">会话 ID: %1$s</string>
+    <string name="detail_session_unknown">未知会话</string>
+    <string name="detail_tool_model">工具: %1$s  |  模型: %2$s</string>
+    <string name="detail_device_time">设备: %1$s  |  时间: %2$s</string>
+    <string name="detail_token_composition">Token 构成:</string>
+    <string name="detail_token_input_label">输入 Token:</string>
+    <string name="detail_token_output_label">输出 Token:</string>
+    <string name="detail_token_cached_label">缓存 Token:</string>
+    <string name="detail_token_effective_label">有效 Token (输入+输出):</string>
+    <string name="detail_cost_label">预估费用:</string>
+    <string name="detail_tokens_input">输入 %1$s</string>
+    <string name="detail_tokens_output">输出 %1$s</string>
+    <string name="detail_tokens_cached">缓存 %1$s</string>
+    <string name="detail_filter_session">按此会话过滤</string>
+    <string name="detail_close">关闭</string>
 </resources>

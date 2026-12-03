@@ -116,4 +116,24 @@
     <string name="quota_headline_no_data">No quota data yet</string>
     <string name="quota_headline_updated">Updated</string>
     <string name="quota_headline_partial_history">Partly historical</string>
+    <!-- Details page (ADR-ARCH-238). Hourly cloud aggregates and real sessions are different records. -->
+    <string name="detail_dialog_aggregate">Hourly aggregate</string>
+    <string name="detail_dialog_session">Session details</string>
+    <string name="detail_aggregate_notice">Aggregated by hour in the cloud; no single session</string>
+    <string name="detail_open">Open %1$s</string>
+    <string name="detail_session_id">Session ID: %1$s</string>
+    <string name="detail_session_unknown">Unknown session</string>
+    <string name="detail_tool_model">Tool: %1$s  |  Model: %2$s</string>
+    <string name="detail_device_time">Device: %1$s  |  Time: %2$s</string>
+    <string name="detail_token_composition">Token breakdown:</string>
+    <string name="detail_token_input_label">Input tokens:</string>
+    <string name="detail_token_output_label">Output tokens:</string>
+    <string name="detail_token_cached_label">Cached tokens:</string>
+    <string name="detail_token_effective_label">Effective tokens (input+output):</string>
+    <string name="detail_cost_label">Estimated cost:</string>
+    <string name="detail_tokens_input">Input %1$s</string>
+    <string name="detail_tokens_output">Output %1$s</string>
+    <string name="detail_tokens_cached">Cached %1$s</string>
+    <string name="detail_filter_session">Filter by this session</string>
+    <string name="detail_close">Close</string>
 </resources>

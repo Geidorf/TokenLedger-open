@@ -16,25 +16,26 @@ class V2DetailRowTest {
 
     @Test
     fun cloudHourlyGranularityRenamesDialogToHourlyAggregateRecord() {
-        assertEquals("小时聚合记录", v2DetailDialogTitle("hour"))
+        // ADR-ARCH-238：这里只断「是哪一种弹窗」，措辞在 values*/strings.xml。
+        assertEquals(V2DetailDialogKind.CloudAggregate, v2DetailDialogKind("hour"))
         // 详情 v2 RPC 与旧三参回退大小写可能不同，判断需要不区分大小写。
-        assertEquals("小时聚合记录", v2DetailDialogTitle("HOUR"))
+        assertEquals(V2DetailDialogKind.CloudAggregate, v2DetailDialogKind("HOUR"))
     }
 
     @Test
     fun nonCloudGranularityKeepsOriginalSessionDialogTitle() {
-        assertEquals("会话详情", v2DetailDialogTitle("request"))
-        assertEquals("会话详情", v2DetailDialogTitle(""))
+        assertEquals(V2DetailDialogKind.Session, v2DetailDialogKind("request"))
+        assertEquals(V2DetailDialogKind.Session, v2DetailDialogKind(""))
     }
 
     @Test
     fun cloudHourlyGranularityReplacesSessionIdWithAggregateNotice() {
-        assertEquals("云端按小时聚合，不含单次会话", v2DetailAggregateNotice("hour"))
+        assertTrue(v2DetailNeedsAggregateNotice("hour"))
     }
 
     @Test
     fun nonCloudGranularityHasNoAggregateNoticeSoSessionIdStillShows() {
-        assertNull(v2DetailAggregateNotice("request"))
+        assertFalse(v2DetailNeedsAggregateNotice("request"))
     }
 
     @Test
@@ -57,11 +58,12 @@ class V2DetailRowTest {
 
     @Test
     fun rowClickAccessibilityLabelStatesHourlyAggregateRecordForCloudRows() {
-        assertEquals("打开小时聚合记录", v2DetailRowClickLabel("hour"))
+        // 读屏提示由标题派生（`detail_open` + 标题），所以两种粒度都必须落到同一种弹窗身份。
+        assertEquals(V2DetailDialogKind.CloudAggregate, v2DetailDialogKind("hour"))
     }
 
     @Test
     fun rowClickAccessibilityLabelStatesSessionDetailForNonCloudRows() {
-        assertEquals("打开会话详情", v2DetailRowClickLabel("request"))
+        assertEquals(V2DetailDialogKind.Session, v2DetailDialogKind("request"))
     }
 }

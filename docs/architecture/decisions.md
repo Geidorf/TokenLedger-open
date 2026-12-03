@@ -221,6 +221,7 @@
 - [ADR-ARCH-235](#adr-arch-235) 额度标签第 3 步：语义进逻辑层、文本进资源，纯逻辑文件靠注入而不是 import Android
 - [ADR-ARCH-236](#adr-arch-236) 删掉 316 行的根包转发门面：45 个「要改 import 的文件」实际只剩 26 个
 - [ADR-ARCH-237](#adr-arch-237) 截图参考图按 `locale` 全量拉绿：52 张里 39 张是纯改名，7 张是五周的陈旧金图
+- [ADR-ARCH-238](#adr-arch-238) 明细页 i18n：把「弹窗是哪一种」从中文句子变成枚举，读屏提示派生而不重写
 
 ---
 
@@ -4942,3 +4943,33 @@ locale 是 `en`：这些文案以前是 Kotlin 字面量（永远中文），现
 
 **以后新预览的默认写法**：只要预览里出现**资源文案**，就显式写 `locale = "zh-rCN"`。
 没写的预览在 layoutlib 里是 `en`——它不会红，只会悄悄把英文渲染成「通过」。
+
+## ADR-ARCH-238 明细页 i18n：把「弹窗是哪一种」从中文句子变成枚举，读屏提示派生而不重写
+
+**背景**：`ui/details/V2DetailRow.kt` 里 21 条中文是看板主屏「明细」这一域的全部文案。其中三处最容易腐化的是
+`v2DetailDialogTitle`、`v2DetailAggregateNotice`、`v2DetailRowClickLabel`：它们把「云端小时聚合 vs 真实会话」
+这个判断各写一遍，各自直接返回中文句子。读屏提示还得靠 `"打开" + 标题` 拼接才能和弹窗标题不各说各话。
+
+**决定**：判断收成枚举，文本进资源。
+
+| 原来 | 现在 |
+|---|---|
+| `v2DetailDialogTitle(granularity): String` → 中文 | `v2DetailDialogKind(granularity): V2DetailDialogKind`（`CloudAggregate` / `Session`）+ `v2DetailDialogTitle(kind, res)` |
+| `v2DetailAggregateNotice(granularity): String?` | `v2DetailNeedsAggregateNotice(granularity): Boolean` + 渲染处读 `detail_aggregate_notice` |
+| `v2DetailRowClickLabel(granularity): String` | `v2DetailRowClickLabel(kind, res)` = `res.getString(detail_open, title)`，仍派生自标题 |
+
+17 条资源（`detail_*`）进 `values/` + `values-en/`；`V2DetailRowTest` 的 6 条断言从「等于哪句中文」
+改成「等于哪种弹窗身份」，其中两条原本专门守读屏提示的用例改为守「两种粒度必须落到不同身份」——
+提示文本既然由标题派生，再断言一遍中文只会随措辞变红。
+
+**为什么用 `Resources` 而不是 `@Composable stringResource`**：`v2Detail*` 这一族是纯函数，被弹窗之外的
+判断逻辑复用；`@Composable` 会把它们锁进组合作用域。调用点已经在 composable 里，`LocalContext.current.resources`
+一行就够，这也是 ADR-ARCH-227 那条「进不去的把 Context 显式传进去」。
+
+**顺带踩到的坑（值得记）**：KDoc 里写 `values*/strings.xml` 会把注释提前结束——`*/` 就是注释终止符，
+编译器随后报「Expecting a top level declaration」，而报错行指向的是下一行的 `if`。写资源目录时用
+`values/` 与 `values-en/`，不要用通配写法。
+
+**验证**：`android:check:offline`（87 个 JVM 测试类）、`android:verify`、`android:screenshot`
+（6 个受影响预览补 `locale = "zh-rCN"` 后重录，逐张与旧图比对**像素完全一致**，344 项 0 失败）、
+`test:frontend`、`check:architecture`、`check:copy`（安卓 1,554/124 → **1,533/123**）。

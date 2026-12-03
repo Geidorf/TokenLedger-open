@@ -395,6 +395,10 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 不会归零，**降到 17 就是它的底**——这一点写在这里，免得下一轮有人以为还有 17 条可迁。
 
 **下一批顺序不变**：看板主屏（`LedgerDashboardV2Screen.kt` 与 `ui/hero`、`ui/details`）。
+**明细这一域已完成（ADR-ARCH-238）**：`ui/details/V2DetailRow.kt` 21 → **0**（判断收成 `V2DetailDialogKind`
+枚举，读屏提示由标题派生）。剩下的域按「能不能直接进 composable」分两类：`ui/sources`、`ui/dimensions`、
+`ui/rhythm`、`ui/settings` 基本是 composable，直接 `stringResource`；`ui/hero/TodayHeroPresentation.kt`、
+`ui/me/V2MeModels.kt` 这类纯逻辑要先拆「语义 + 渲染」（同 ADR-ARCH-235/238 的形状）。
 
 ### 原生壁纸渲染器还有 43 条，但它卡在「语言从哪来」
 
