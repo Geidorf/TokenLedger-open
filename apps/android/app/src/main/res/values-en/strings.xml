@@ -550,4 +550,8 @@
     <string name="top_status_offline_snapshot">Offline snapshot · as of %1$s</string>
     <string name="top_status_stale">Data expired · verifiable snapshot kept</string>
     <string name="top_status_compat">Compatibility mode · some insights unavailable</string>
+    <string name="calendar_day_review">%1$s in review</string>
+    <string name="calendar_return_to_view">Back to the view</string>
+    <string name="calendar_review_counts">%1$s records · %2$d models · %3$d tools</string>
+    <string name="calendar_pick_day">Pick a day</string>
 </resources>

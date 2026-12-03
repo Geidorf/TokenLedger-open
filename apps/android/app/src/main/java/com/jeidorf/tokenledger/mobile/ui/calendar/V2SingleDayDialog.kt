@@ -102,7 +102,7 @@ internal fun V2SingleDayDialog(
                 DatePicker(
                     state = picker,
                     modifier = Modifier.scaleDownToFitWidth(DATE_PICKER_GRID_WIDTH),
-                    title = { Text("查看某一天", modifier = Modifier.padding(16.dp).semantics { heading() }) },
+                    title = { Text(stringResource(R.string.calendar_pick_day), modifier = Modifier.padding(16.dp).semantics { heading() }) },
                     headline = {
                         // 这个槽默认取 titleLarge（英文月份名 + 年份），320dp × 200% 字号下一行放不下、
                         // 旧的 maxLines = 1 会把年份整段裁掉（本任务 P3-13 新增截图才发现，同类根因见
@@ -122,11 +122,11 @@ internal fun V2SingleDayDialog(
                         .padding(horizontal = LedgerSpace.sm, vertical = LedgerSpace.xs),
                     horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = onDismiss) { Text("取消", color = palette.blue) }
+                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.me_cancel), color = palette.blue) }
                         TextButton(
                             enabled = date?.let(axis::isDateSelectable) == true,
                             onClick = { date?.let { onSelect(it.toString()) } }
-                        ) { Text("查看当天", color = palette.blue) }
+                        ) { Text(stringResource(R.string.heatmap_open_day), color = palette.blue) }
                     }
                 }
         }

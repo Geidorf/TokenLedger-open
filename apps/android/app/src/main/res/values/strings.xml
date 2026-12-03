@@ -550,4 +550,8 @@
     <string name="top_status_offline_snapshot">离线快照 · 截至 %1$s</string>
     <string name="top_status_stale">数据已过期 · 保留可验证快照</string>
     <string name="top_status_compat">兼容模式 · 部分洞察不可用</string>
+    <string name="calendar_day_review">%1$s 当天复盘</string>
+    <string name="calendar_return_to_view">返回原视图</string>
+    <string name="calendar_review_counts">%1$s 条记录 · %2$d 个模型 · %3$d 个工具</string>
+    <string name="calendar_pick_day">查看某一天</string>
 </resources>

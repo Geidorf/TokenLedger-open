@@ -260,6 +260,7 @@
 - [ADR-ARCH-275](#adr-arch-275) 热力图与图例 18 条清零：星期名与「少/多」直接复用已有键
 - [ADR-ARCH-276](#adr-arch-276) 额度页骨架 19 条清零：`QUOTA_PACE_NOTE` 常量换成资源
 - [ADR-ARCH-277](#adr-arch-277) 顶栏状态收成 `V2TopStatus` 语义：`V2AtomicComponents` 中文基线归零
+- [ADR-ARCH-278](#adr-arch-278) 日历两个小文件清零：能复用的「取消 / 查看当天」不新建键
 
 ---
 
@@ -5914,3 +5915,23 @@ Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot`（344 项 0 失败，
 0 张需要重录）、`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
 （安卓 1,055/92 → **1,048/91**）。
+
+## ADR-ARCH-278 日历两个小文件清零：能复用的「取消 / 查看当天」不新建键
+
+**背景**：`V2DayReviewSummary`（3 条：当天复盘标题、返回原视图、记录/模型/工具计数）与
+`V2SingleDayDialog`（3 条：查看某一天、取消、查看当天）。
+
+**决定**：4 条新键（`calendar_*`）+ **2 条复用**——「取消」复用 `me_cancel`、「查看当天」复用
+`heatmap_open_day`（热力图浮层上那个按钮说的是同一件事）。这是第三次在同一批里靠「先找现有键」
+减少新增（前两次：设置区复用 `me_*`、热力图复用星期名与「少/多」）。
+
+**累计口径**：到本条为止，安卓文案基线 **1,648 → 1,042 条**、**125 → 89 文件**（−606 条 / −36 文件），
+其中 **17 个文件整份归零**并从 `android-copy-baseline.json` 移除：
+`LedgerQuotaCardLogic`、`V2RhythmSection`、`V2DimensionsSection`、`V2MeStandby`、`V2RangeSelector`、
+`V2SegmentedControls`、`V2NavigationBar`、`V2NavigationRail`、`V2CalendarMonthGrid`、`V2EmptyState`、
+`FullScreenWidgetV2`、`HeatmapCanvas`、`V2QuotaSection`、`V2AtomicComponents`、`V2ModelDistributionCard`、
+`V2DayReviewSummary`、`V2SingleDayDialog`。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
+（0 张需要重录）、`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
+（安卓 1,048/91 → **1,042/89**）。
