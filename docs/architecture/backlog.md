@@ -483,6 +483,21 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 下一次做这批的顺序：迁移全部 33 条 → 给两个 pulse 预览补 `locale` → `update` → 逐张看 diff 是否只剩
 「同一批文案换语言」的位置 → 确认后删旧图收工。**别再直接 `validate` 一遍就判定失败**。
 
+**2026-12-04 追加（`V2AmbientComponents` 最后 5 条）**：`ambientCadenceLabel`（两个节奏说法）、
+`ambientUpdatedTime` 的 `?: "待同步"`、日期格式 `"M月d日 EEEE"` 这三处都改成了 `res` 版本
+（`ambientCadenceLabel(profile, res)` / `ambientUpdatedTime(state, res)` / `ofLocalizedDate(FULL)`），
+`check:offline` 与 88 个 JVM 类全绿——**但截图门禁一次红了 13 张**。两个原因：
+
+1. 节奏与「待同步」进了资源后，**没补 `locale` 的预览按英文渲染**（ADR-ARCH-283 的同一件事）；
+2. `ofLocalizedDate(FormatStyle.FULL)` 会把**年份也带上**（中文 `2026年12月4日星期五`），
+   待机屏头部本来就窄，这是真正的版式变化，不是换字体。
+
+**下次的正确做法（别再踩）**：日期不要用 `FULL`，把**模式串**放进资源
+（`ambient_date_pattern`：中文 `M月d日 EEEE`、英文 `MMM d, EEEE`），用
+`DateTimeFormatter.ofPattern(pattern, Locale.getDefault())`——中文下与旧图**逐像素一致**，
+只有英文才换写法。并且把这三处**与补 `locale` 一起做**（它们命中的是同一批预览：
+`LowPowerDisplay*` 12 张 + `TabletLandscapeMe*` 2 张），流程按 ADR-ARCH-283：`update` → 逐张看 → 删旧图。
+
 **还剩 2 例未定性**：`ChartQuotaTrendFullLargeScreenshot`（320dp/font2）与
 `LedgerDashboardInsightsDataBarsScreenshot`（320dp 大字）仍与旧图差一段**约 1px 的水平位移**
 （右对齐文本左边缘移动，不是换行或文案变化）。已按新渲染重录，若晚间评审认为需要定性，
