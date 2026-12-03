@@ -427,6 +427,14 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 3. 「渲染层产出中文、逻辑层再用中文判断」那一批：`LedgerQuotaCardLogic` 35 条 + `v2CacheHit` 的
    「不可得」+ `v2QuotaReason` 等 formatters，要一起改成「kind + 数字」；
 4. 三个枚举名（`TokenDisplayMode` / `ModelMetricMode` / `RangeKey`）一次性清成 `renderLabel(res)`。
+   **2026-12-03 二次尝试的记录（这次没做完，已完整回滚）**：真正的边界比估计的宽——
+   `label` 这个字段名被**四个枚举**共用（`TokenDisplayMode`、`AmbientMode`、`ReportMetricMode`、`LedgerAppearance`），
+   而它们会出现在**同一行表达式**里（例如 `V2SegmentedControls` 里同时取 `metricMode.label` 与
+   `tokenDisplayMode.label`）。按行做 `mode.label → mode.renderLabel(...)` 的批量替换会**互相污染**：
+   编译器随后报的「unresolved reference 'label' on receiver TokenDisplayMode」其实是把另一个枚举的调用改坏了。
+   **正确做法**：逐个枚举单独做，每次只改一个枚举、按「接收者类型」而不是「字段名」匹配，
+   并且先给 `tokenModeToggle`（Modifier 扩展，无 `Resources`）把两个标签作为参数传进去——它有 10 个调用点，
+   是会连锁的那一颗。这批需要独立窗口，不要在别的批次尾巴上顺手做。
 
    **已定性（2026-12-03，`TokenDisplayMode.label` 那次回滚是假警报）**：那批 11 处改 `renderLabel(res)` 后
    3 个 ambient 预览变红，我按「不确定就不硬推」回滚了。随后的排查发现**它们是抖动**：
