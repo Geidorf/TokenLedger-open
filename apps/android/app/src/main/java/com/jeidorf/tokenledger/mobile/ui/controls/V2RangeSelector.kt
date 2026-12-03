@@ -73,6 +73,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.drawV2SelectionPill
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SegmentTrackHeight
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /** 溢出侧渐隐的宽度（§4.3：28dp）。 */
 internal val V2_RANGE_EDGE_FADE: Dp = LedgerSpace.xxxl - LedgerSpace.xs
@@ -217,7 +220,7 @@ internal fun V2GlobalRangeControl(
                         else -> Modifier
                     }
                 )
-                .clickable(onClickLabel = "选择自定义日期范围") { onRequestCustomRange() }
+                .clickable(onClickLabel = stringResource(R.string.range_custom_date)) { onRequestCustomRange() }
                 .semantics {
                     selected = query.range == RangeKey.Custom
                     role = Role.RadioButton
@@ -227,7 +230,7 @@ internal fun V2GlobalRangeControl(
         ) {
             Icon(
                 Icons.Default.CalendarMonth,
-                contentDescription = "自定义",
+                contentDescription = stringResource(R.string.range_custom),
                 tint = if (customActive) tokens.primary else tokens.muted
             )
         }
@@ -378,7 +381,7 @@ internal fun V2RangeOption(
         modifier = modifier
             .widthIn(min = V2_TOUCH_TARGET)
             .heightIn(min = minHeight)
-            .clickable(onClickLabel = if (active) null else "切换到${range.label}") { onSelect(range) }
+            .clickable(onClickLabel = if (active) null else LocalContext.current.resources.getString(R.string.range_switch_to, range.label)) { onSelect(range) }
             .semantics {
                 this.selected = active
                 role = Role.RadioButton

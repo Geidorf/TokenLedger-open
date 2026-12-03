@@ -253,6 +253,7 @@
 - [ADR-ARCH-267](#adr-arch-267) `TokenDisplayMode` 去掉 `label`：标签由调用方渲染后传进 Modifier
 - [ADR-ARCH-268](#adr-arch-268) `ModelMetricMode` 的 `label` 是死字段，`ReportMetricMode` 的标签迁资源
 - [ADR-ARCH-269](#adr-arch-269) 删掉零引用的 `ChartFormatters`，变化率回退文案进资源
+- [ADR-ARCH-270](#adr-arch-270) 控件层收尾：选中态、自定义范围、视图/币种后缀进资源
 
 ---
 
@@ -5748,3 +5749,23 @@ composable 里且都有 `Resources`，所以这是一次机械改动——**没�
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot`（344 项 0 失败）、
 `test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`（安卓 1,114/101 → **1,113/101**）。
+
+## ADR-ARCH-270 控件层收尾：选中态、自定义范围、视图/币种后缀进资源
+
+**背景**：`ui/controls` 里两个控件的 11 条中文：范围选择器的「选择自定义日期范围 / 自定义」、
+选中态的「已选择 / 未选择」（两处重复）、「切换到 X」，以及分段控件的「X 视图 / X 币种」。
+
+**决定**：7 条进 `range_custom_date` / `range_custom` / `range_switch_to` / `controls_view_suffix` /
+`controls_currency_suffix`。**选中态的「已选择 / 未选择」这次没有迁**：它们全部出现在
+`semantics { stateDescription = … }` 里（6 个文件 9 处），那是非 composable 上下文，要先把状态词提到上层
+——与 ADR-ARCH-262 记的「离线编译 / semantics 上下文」是同一类障碍，留给选中态那一批统一做。
+后缀类一律整句模板（`%1$s视图`、`%1$s币种`），**不拼接**——中文没有空格、英文有，拼接会把空格问题留到下一次。
+
+**范围名与币种名仍是枚举自带的中文**（`RangeKey.label`、`CurrencyUnit.label`）：它们是后面的枚举批次，
+这次只把「包在外面的那层」搬走。
+
+**截图**：2 个 `V2GlobalRangeControl*` 预览补 `locale = "zh-rCN"` 后重录，**逐张与旧图像素完全一致**。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
+（安卓 1,113/101 → **1,108/101**；`V2RangeSelector.kt` 7 → 4、`V2SegmentedControls.kt` 4 → 2）。

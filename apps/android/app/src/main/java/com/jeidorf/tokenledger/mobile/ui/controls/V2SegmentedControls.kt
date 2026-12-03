@@ -51,6 +51,8 @@ import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 用量子页签（重构方案 v2）：对齐参考设计的下划线页签——一整行文字，选中项正文色加粗，
@@ -148,7 +150,7 @@ internal fun V2MetricModeToggle(
             V2Segment(
                 value = mode,
                 label = mode.renderLabel(LocalContext.current.resources),
-                contentDescription = "${mode.renderLabel(LocalContext.current.resources)}视图",
+                contentDescription = stringResource(R.string.controls_view_suffix, mode.renderLabel(LocalContext.current.resources)),
                 activeContent = palette.blue,
                 activeContainer = palette.blueSoft
             )
@@ -176,7 +178,7 @@ internal fun V2CurrencyToggle(
             V2Segment(
                 value = unit,
                 label = unit.symbol,
-                contentDescription = "${unit.label}币种",
+                contentDescription = LocalContext.current.resources.getString(R.string.controls_currency_suffix, unit.label),
                 activeContent = palette.blue,
                 activeContainer = palette.blueSoft
             )

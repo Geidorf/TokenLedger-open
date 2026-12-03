@@ -504,4 +504,9 @@
     <string name="report_metric_tokens">Token usage</string>
     <string name="report_metric_cost">Estimated cost</string>
     <string name="comparison_baseline_missing">Baseline missing</string>
+    <string name="range_custom_date">Pick a custom date range</string>
+    <string name="range_custom">Custom</string>
+    <string name="range_switch_to">Switch to %1$s</string>
+    <string name="controls_view_suffix">%1$s view</string>
+    <string name="controls_currency_suffix">%1$s currency</string>
 </resources>

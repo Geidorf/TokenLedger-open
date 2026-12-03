@@ -504,4 +504,9 @@
     <string name="report_metric_tokens">Token 消耗</string>
     <string name="report_metric_cost">预估费用</string>
     <string name="comparison_baseline_missing">基线缺失</string>
+    <string name="range_custom_date">选择自定义日期范围</string>
+    <string name="range_custom">自定义</string>
+    <string name="range_switch_to">切换到%1$s</string>
+    <string name="controls_view_suffix">%1$s视图</string>
+    <string name="controls_currency_suffix">%1$s币种</string>
 </resources>

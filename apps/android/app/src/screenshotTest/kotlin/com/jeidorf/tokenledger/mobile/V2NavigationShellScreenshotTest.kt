@@ -215,7 +215,7 @@ private fun RangeControlFixture(name: String, query: DashboardQuery, expectScrol
     name = "Range control 430dp all-selected no-scroll-needed",
     device = "spec:width=430dp,height=120dp,dpi=160",
     showBackground = true
-)
+, locale = "zh-rCN")
 @Composable
 fun V2GlobalRangeControl430Screenshot() {
     RangeControlFixture("430", DashboardQuery(range = RangeKey.All), expectScroll = false)
@@ -226,7 +226,7 @@ fun V2GlobalRangeControl430Screenshot() {
     name = "Range control 320dp all-selected scrolls with edge fade",
     device = "spec:width=320dp,height=120dp,dpi=160",
     showBackground = true
-)
+, locale = "zh-rCN")
 @Composable
 fun V2GlobalRangeControl320ScrolledScreenshot() {
     RangeControlFixture("320", DashboardQuery(range = RangeKey.All), expectScroll = true)
