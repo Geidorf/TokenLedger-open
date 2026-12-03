@@ -915,4 +915,9 @@
     <string name="granularity_log">日志聚合</string>
     <string name="granularity_request">逐次请求</string>
     <string name="granularity_detail">聚合明细</string>
+    <string name="share_title_journal_today">我的 AI 协作日记</string>
+    <string name="share_title_journal_week">我的 AI 协作周记</string>
+    <string name="share_title_journal_month">我的 AI 协作月记</string>
+    <string name="share_title_journal_year">我的 AI 协作年记</string>
+    <string name="share_title_journal_custom">我的 AI 协作复盘</string>
 </resources>

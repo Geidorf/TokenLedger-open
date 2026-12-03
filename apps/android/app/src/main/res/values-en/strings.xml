@@ -915,4 +915,9 @@
     <string name="granularity_log">Log aggregation</string>
     <string name="granularity_request">Per request</string>
     <string name="granularity_detail">Aggregated details</string>
+    <string name="share_title_journal_today">My AI collaboration diary</string>
+    <string name="share_title_journal_week">My AI collaboration weekly</string>
+    <string name="share_title_journal_month">My AI collaboration monthly</string>
+    <string name="share_title_journal_year">My AI collaboration yearly</string>
+    <string name="share_title_journal_custom">My AI collaboration retrospective</string>
 </resources>

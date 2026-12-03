@@ -183,12 +183,7 @@ internal object SharePosterRenderer {
 
     private fun drawJournal(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         canvas.drawColor(PAPER)
-        val journalTitle = summary.title
-            .replace("周报", "周记")
-            .replace("日报", "日记")
-            .replace("月报", "月记")
-            .replace("年报", "年记")
-        textFitTop(canvas, journalTitle, 949f, 70f, 80f, 132f, INK, fonts.sans900, tracking = -2f)
+        textFitTop(canvas, summary.journalTitle, 949f, 70f, 80f, 132f, INK, fonts.sans900, tracking = -2f)
         textFitTop(canvas, summary.periodLabel, 457f, 540f, 232f, 50f, INDIGO, fonts.sans500, Paint.Align.CENTER, tracking = 2f)
         dashedRule(canvas, 72f, 300f, 1008f, 300f, Color.rgb(80, 80, 80), 2f, 7f)
         val active = summary.activeDays?.toString() ?: "—"

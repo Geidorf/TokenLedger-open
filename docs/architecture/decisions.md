@@ -295,6 +295,7 @@
 - [ADR-ARCH-310](#adr-arch-310) `LedgerAppearance` 名称进资源：最后一个共用 `label` 字段的枚举
 - [ADR-ARCH-311](#adr-arch-311) 看板主屏 20 条进资源：空态分支改成「取哪个键」，而不是「取哪句字符串」
 - [ADR-ARCH-312](#adr-arch-312) 明细聚合粒度进资源；`entityKindLabel` 这批先按住
+- [ADR-ARCH-313](#adr-arch-313) 手记版式标题拆字段：把「周报→周记」的中文替换链拆掉
 
 ---
 
@@ -6752,6 +6753,24 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 留给「顶栏副标题」那批一起做（那批本来就要动这个函数）。
 
 **收敛**：`LedgerFormatting.kt` **18 → 14**（安卓 599 → **595 条**，文件数仍 79）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-313 手记版式标题拆字段：把「周报→周记」的中文替换链拆掉
+
+**背景**：`SharePosterRenderer.drawJournal` 里有一段
+`summary.title.replace("周报","周记").replace("日报","日记")…`——它靠**替换中文后缀**把手记版式的标题
+改成另一种说法。换语言直接失效，而且「周报」变成「周记」这种语义差别无法用 substring 表达。
+
+**决定**：`ShareSummary` 多一个 `journalTitle` 字段，由 `shareJournalTitle(range, look)` 从
+五个独立键（`share_title_journal_*`）取；渲染器直接用 `summary.journalTitle`，**替换链删除**。
+里程碑那档两种版式同名（`AI 协作里程碑`），所以复用 `share_title_all`。
+
+**顺带**：`SharePosterRenderer.kt` **8 → 0**（整份归零），安卓 595/79 → **587/78**。
+
+**踩到的**：`SharePosterTest` 的 `shareFixtures()` 缺新键，18 条测试一起抛「missing fixture text」——
+**替身缺键会大声失败**（ADR-ARCH-302 刻意这么设计），正是它让这次遗漏当场暴露，而不是静默渲染成空串。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

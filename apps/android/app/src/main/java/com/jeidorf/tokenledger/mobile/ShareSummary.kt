@@ -39,6 +39,8 @@ internal data class SharePoint(
 internal data class ShareSummary(
     val range: RangeKey,
     val title: String,
+    /** 手记版式的标题：把「周报/日报/月报/年报」换成「周记/日记/月记/年记」（ADR-ARCH-313）。 */
+    val journalTitle: String,
     val periodLabel: String,
     val effectiveTokens: Long,
     val inputTokens: Long,
@@ -181,6 +183,7 @@ internal fun buildShareSummary(
     return ShareSummary(
         range = range,
         title = shareTitle(range, look),
+        journalTitle = shareJournalTitle(range, look),
         periodLabel = sharePeriodLabel(range, comparison, sourceDate, timeContext?.zoneId, look),
         effectiveTokens = effectiveTokens,
         inputTokens = summary.inputTokens,
@@ -337,6 +340,17 @@ private fun shareTitle(range: RangeKey, look: TextLookup): String = look.text(
         RangeKey.Year -> R.string.share_title_year
         RangeKey.All -> R.string.share_title_all
         RangeKey.Custom -> R.string.share_title_custom
+    }
+)
+
+private fun shareJournalTitle(range: RangeKey, look: TextLookup): String = look.text(
+    when (range) {
+        RangeKey.Today -> R.string.share_title_journal_today
+        RangeKey.Week -> R.string.share_title_journal_week
+        RangeKey.Month -> R.string.share_title_journal_month
+        RangeKey.Year -> R.string.share_title_journal_year
+        RangeKey.All -> R.string.share_title_all
+        RangeKey.Custom -> R.string.share_title_journal_custom
     }
 )
 
