@@ -49,6 +49,27 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 那条改成只守**仍然活着**的契约（`sr-only` 恢复说明 + `aria-describedby`）。
 走查：Playwright Chromium/WebKit × 1200×800 / 1280×860 四组，0 页面错误、0 越界控件。
 
+#### `VALUE_UNAVAILABLE` 专项（2026-12-04 实测，**留给专门一轮**）
+
+目标：让 `LedgerFormatting` 里 `VALUE_UNAVAILABLE = "不可得"` 与 `COST_UNAVAILABLE_SPOKEN = "预估费用不可得"`
+两个 `const val` 消失，改成「格式化器返回 null，调用点从资源取」。
+
+**为什么不是加个参数就行**：这两个常量在 6 个格式化函数里当返回值，而那些函数被 23 个生产点、
+73 个测试点引用——一次改完必然红一片。**这次已经试过并整体回滚**（未留半成品）。
+
+**推荐做法（关键是全程保持绿）**：
+1. **先加兼容层**：新增 `formatCurrencyAmountOrNull(...)` / `formatCostForDisplayOrNull(...)` /
+   `formatSharePercentOrNull(...)` / `formatChangePercentOrNull(...)`，内部逻辑搬过去；
+   旧函数变成 `orNull(...) ?: VALUE_UNAVAILABLE`。此时编译与测试全绿、行为零变化。
+2. **按域迁调用点**（每批一个域，迁完就提交）：调用点改用 `orNull` + `look.text(R.string.common_unavailable)`。
+   建议顺序：额度 → 趋势 → 来源/明细 → 海报 → 挂件（挂件最麻烦，`WidgetModel` 是纯逻辑）。
+3. **测试同步**：本次实测的 73 个引用里，绝大多数断言的是**已知值**（`¥8,888.83` 这类），
+   只需在外层补 `?: error("unexpected")` 或用 `assertEquals(..., formatX(...) ?: "不可得")`；
+   只有那些**真的断言「不可得」**的用例才改成断 null。
+4. **最后删常量**：两个 `const val` 无引用后删掉，基线自然减 2 条。
+
+**顺带能一起解决的**：`formatCompactMonetaryAmount` 的 `亿` 量级词（同属「格式化器换返回值/换拼接」）。
+
 ### vitest 偶发单个失败（已定位到一类根因，兜底已加）
 
 三次偶发失败里，有一次能在全量跑的汇总里看到 **2 条未处理的 rejection**：
@@ -171,7 +192,7 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 |---|---|---|
 | **需产品拍板** | `DailyQuote`(25)、`WallpaperModel`(16)、`RoutingSnapshots`(19)、`RoutingLiveWidgetModel`(18) | 引文/壁纸类文案，与「壁纸 43 条」同级，等产品决定跟随哪种语言口径后再做（ADR-ARCH-289） |
 | **数据而非文案** | `QuotaLabels`(17) | 上游标签去重表与时长正则，**不迁**（ADR-ARCH-235 已定性） |
-| **专项重构** | `LedgerFormatting` 剩 6 条（`VALUE_UNAVAILABLE` 等） | 要先把格式化器改成「返回 null + 调用点渲染」；**实测成本：29 处测试引用、71 条「不可得」断言要跟着改**，不是一轮能完的量 |
+| **专项重构** | `LedgerFormatting` 剩 6 条（`VALUE_UNAVAILABLE` 等） | 见下方「`VALUE_UNAVAILABLE` 专项」的实测清单：**23 个生产调用点 + 73 个测试引用** |
 | **错误消息管线** | `SupabaseGateway`(16) | 与 `DashboardUiError` 同一条管线，暂不动 |
 | **零散可做** | `V2RoutingStage`(16)、`WidgetQuotaBars`(15)、`TrendChartCanvas`(14)、`QuickTileContent`(13)、`V2CalendarSection`(13) 等 | 都是 composable 上下文的界面文案，按域分批即可 |
 
