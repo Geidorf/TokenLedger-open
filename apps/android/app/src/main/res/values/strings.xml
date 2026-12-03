@@ -597,4 +597,14 @@
     <string name="ambient_board_time_cached">看板 · %1$s · 本地缓存</string>
     <string name="ambient_quota_unsynced_reference">额度 · 未同步（不代表 0%）</string>
     <string name="ambient_quota_cached_label">额度来自本地缓存</string>
+    <string name="ambient_metric_effective_tokens">有效 Token</string>
+    <string name="ambient_period_current_short">本期</string>
+    <string name="ambient_period_previous_short">上期</string>
+    <string name="ambient_row_a11y">%1$s，本期 %2$s，上期 %3$s，%4$s</string>
+    <string name="ambient_signature_a11y">Jeidorf 签名字标</string>
+    <string name="ambient_quote_a11y">今日一句：%1$s，%2$s</string>
+    <string name="ambient_hero_a11y">%1$s%2$s Token，%3$s，同期 %4$s</string>
+    <string name="ambient_series_points">，本期 %1$d 个数据点</string>
+    <string name="ambient_series_prev_points">，%1$s %2$d 个数据点</string>
+    <string name="ambient_series_peak">，峰值 %1$s</string>
 </resources>

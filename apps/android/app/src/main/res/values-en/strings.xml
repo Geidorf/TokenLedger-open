@@ -597,4 +597,14 @@
     <string name="ambient_board_time_cached">Board · %1$s · cached locally</string>
     <string name="ambient_quota_unsynced_reference">Quota · not synced (not 0%)</string>
     <string name="ambient_quota_cached_label">Quota from local cache</string>
+    <string name="ambient_metric_effective_tokens">Effective token</string>
+    <string name="ambient_period_current_short">Now</string>
+    <string name="ambient_period_previous_short">Prior</string>
+    <string name="ambient_row_a11y">%1$s, now %2$s, prior %3$s, %4$s</string>
+    <string name="ambient_signature_a11y">Jeidorf signature wordmark</string>
+    <string name="ambient_quote_a11y">Quote of the day: %1$s, %2$s</string>
+    <string name="ambient_hero_a11y">%1$s %2$s token, %3$s, prior %4$s</string>
+    <string name="ambient_series_points">, %1$d data points this period</string>
+    <string name="ambient_series_prev_points">, %1$s %2$d data points</string>
+    <string name="ambient_series_peak">, peak %1$s</string>
 </resources>

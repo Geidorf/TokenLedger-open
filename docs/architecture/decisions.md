@@ -267,6 +267,7 @@
 - [ADR-ARCH-282](#adr-arch-282) 待机额度组件清零：`设置`/`可用`/`历史数据` 三态先说清
 - [ADR-ARCH-283](#adr-arch-283) 截图预览默认英文：文案迁移变红 ≠ 抖动，补 `locale` 后必须 `update`
 - [ADR-ARCH-284](#adr-arch-284) 待机组件 15 条清零 + 按 ADR-ARCH-283 的流程重录两张金图
+- [ADR-ARCH-285](#adr-arch-285) 待机组件读屏文案：8 条 `semantics` 里的话先算成局部量
 
 ---
 
@@ -6074,3 +6075,28 @@ Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
 `test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`（安卓 998/86 → **983/86**）。
+
+## ADR-ARCH-285 待机组件读屏文案：8 条 `semantics` 里的话先算成局部量
+
+**背景**：`V2AmbientComponents.kt` 剩下 18 条里有 8 条在 `semantics { contentDescription = ... }` 里：
+主数字读屏、曲线读屏（`buildString` 拼三段）、对比表三行（`label` + 本期/上期/差值）、
+今日一句、以及两处 `JEIDORF` 字标（`V2AmbientFooter` 与 `V2JeidorfWordmark` 各一处）。
+
+**决定**（全部沿用 ADR-ARCH-272 的手法，这次一次做四组）：
+- 主数字与今日一句：在 composable 顶部用 `LocalContext.current.resources.getString(key, args...)` 算成
+  `heroA11y` / `quoteA11y`，`semantics { }` 里只引用变量。
+- 曲线读屏那段 `buildString`：`res` 在 `remember` 外面取（`chartRes`），三句改成
+  `ambient_series_points / prev_points / peak`，**前导「，」留在模板里**（ADR-ARCH-254：不要把以空格开头
+  的片段单独成键；全角逗号不是空白，所以这里安全）。
+- 对比表：`Triple` 的第一个元素从 `String` 换成 `@StringRes Int`，`rows.forEach { (labelRes, ...) }` 里
+  先取 `labelText`，整句 `ambient_row_a11y` 也一起算好。
+- 字标：两处各取一次 `signatureA11y`（同一个键，两处都要用，不能提到文件级——那会脱离 composition）。
+
+**收敛**：`V2AmbientComponents.kt` **18 → 5**（安卓 983 → **970 条**，文件数仍 86）。
+
+**剩下的 5 条**（下一批，都要动签名）：`ambientCadenceLabel`（两个枚举标签）、
+`ambientDirectionalDelta` 里的 `delta.label == "本期新增"`（**拿渲染结果当条件**，ADR-ARCH-265 正例）、
+`ambientUpdatedTime` 的 `?: "待同步"`、日期格式 `"M月d日 EEEE"`。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
+（0 张需要重录）、`check:architecture`、`check:docs`、`check:copy`。

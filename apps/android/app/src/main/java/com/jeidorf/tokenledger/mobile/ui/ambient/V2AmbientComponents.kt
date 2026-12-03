@@ -157,10 +157,16 @@ internal fun V2LandscapeDailyQuote(
     val dateLabel = remember(today) {
         today.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.SIMPLIFIED_CHINESE))
     }
-    Column(
-        modifier = modifier
-            .padding(horizontal = 22.dp, vertical = 8.dp)
-            .semantics { contentDescription = "今日一句：${quote.text}，${quote.source}" },
+            // `semantics { }` 不是 composable（ADR-ARCH-272）：整句先在资源里算好。
+        val quoteA11y = LocalContext.current.resources.getString(
+            R.string.ambient_quote_a11y,
+            quote.text,
+            quote.source
+        )
+        Column(
+            modifier = modifier
+                .padding(horizontal = 22.dp, vertical = 8.dp)
+                        .semantics { contentDescription = quoteA11y },
         verticalArrangement = Arrangement.Center
     ) {
         Text(dateLabel, color = palette.faint, fontSize = AmbientFont.small, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
@@ -209,10 +215,17 @@ internal fun V2AmbientTokenBlock(
         7 -> 100f
         else -> 88f
     }
-    val delta = v2FormatPercent(
-        stats.comparison?.delta?.tokens?.percent,
-        LocalContext.current.resources
-    )
+            val delta = v2FormatPercent(
+            stats.comparison?.delta?.tokens?.percent,
+            LocalContext.current.resources
+        )
+        val heroA11y = LocalContext.current.resources.getString(
+            R.string.ambient_hero_a11y,
+            state.query.range.label,
+            tokenModeWord,
+            displayedTokenLabel,
+            delta
+        )
     BoxWithConstraints(
         modifier = modifier
             .then(
@@ -223,7 +236,7 @@ internal fun V2AmbientTokenBlock(
                 }
             )
             .semantics {
-                contentDescription = "${state.query.range.label}$tokenModeWord Token，${v2FormatTokens(displayedTokens)}，同期 $delta"
+                                contentDescription = heroA11y
             }
     ) {
         val reservedHeight = 54f
@@ -279,10 +292,12 @@ internal fun V2AmbientFooter(
     stats: StatsData,
     modifier: Modifier
 ) {
-    val costMasked = LocalCostMaskEnabled.current
-    val currency = LocalDashboardCurrency.current
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(0.95f), verticalAlignment = Alignment.CenterVertically) {
+            val costMasked = LocalCostMaskEnabled.current
+        val currency = LocalDashboardCurrency.current
+        // 字标读屏：`semantics { }` 里不能调 composable（ADR-ARCH-272）。
+        val signatureA11y = LocalContext.current.resources.getString(R.string.ambient_signature_a11y)
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(0.95f), verticalAlignment = Alignment.CenterVertically) {
                         V2MiniMetric(
                 stringResource(R.string.ambient_metric_input),
                 v2FormatTokens(stats.summary.inputTokens),
@@ -325,7 +340,7 @@ internal fun V2AmbientFooter(
             letterSpacing = 3.6.sp,
             modifier = Modifier
                 .width(146.dp)
-                .semantics { contentDescription = "Jeidorf 签名字标" }
+                .semantics { contentDescription = signatureA11y }
         )
     }
 }
@@ -459,14 +474,17 @@ internal fun V2AmbientRhythmChart(
     val maximum = remember(series, showPrevious) {
         paddedChartMaximum(series.current + previous)
     }
-    val description = remember(series, previous, peak) {
-        buildString {
-            append(series.title)
-            append("，本期 ${series.current.size} 个数据点")
-            if (previous.isNotEmpty()) append("，${series.previousLabel} ${previous.size} 个数据点")
-            append("，峰值 ${v2FormatTokens(peak.toLong())}")
+            val chartRes = LocalContext.current.resources
+        val description = remember(series, previous, peak, chartRes) {
+            buildString {
+                append(series.title)
+                append(chartRes.getString(R.string.ambient_series_points, series.current.size))
+                if (previous.isNotEmpty()) {
+                    append(chartRes.getString(R.string.ambient_series_prev_points, series.previousLabel, previous.size))
+                }
+                append(chartRes.getString(R.string.ambient_series_peak, v2FormatTokens(peak.toLong())))
+            }
         }
-    }
     val stepped = profile.chartStyle == ChartStyle.SteppedBar
     Box(
         modifier = modifier
@@ -607,20 +625,20 @@ internal fun V2AmbientComparisonTable(
     val currency = LocalDashboardCurrency.current
     val presentation = comparisonKindPresentation(comparison.window.kind)
     val rows = listOf(
-        Triple(
-            "有效 Token",
+                        Triple(
+                    R.string.ambient_metric_effective_tokens,
             v2FormatTokens(comparison.current.summary.effectiveTokens) to
                 v2FormatTokens(comparison.previous.summary.effectiveTokens),
             deltaPresentation(comparison.delta.tokens)
         ),
-        Triple(
-            "费用",
+                        Triple(
+                    R.string.ambient_metric_cost,
             v2FormatMoney(context, comparison.current.summary.totalCost, costMasked, currency) to
                 v2FormatMoney(context, comparison.previous.summary.totalCost, costMasked, currency),
             deltaPresentation(comparison.delta.cost)
         ),
-        Triple(
-            "记录数",
+                        Triple(
+                    R.string.hero_metric_records,
             v2FormatNumber(comparison.current.summary.totalRequests) to
                 v2FormatNumber(comparison.previous.summary.totalRequests),
             deltaPresentation(comparison.delta.requests)
@@ -636,7 +654,7 @@ internal fun V2AmbientComparisonTable(
                 modifier = Modifier.weight(1.2f)
             )
             Text(
-                "本期",
+                                                stringResource(R.string.ambient_period_current_short),
                 color = palette.faint,
                 fontSize = AmbientFont.small,
                 style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),
@@ -644,7 +662,7 @@ internal fun V2AmbientComparisonTable(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                "上期",
+                                                stringResource(R.string.ambient_period_previous_short),
                 color = palette.faint,
                 fontSize = AmbientFont.small,
                 style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),
@@ -660,14 +678,19 @@ internal fun V2AmbientComparisonTable(
                 modifier = Modifier.weight(0.9f)
             )
         }
-        rows.forEach { (label, values, delta) ->
-            Row(
-                Modifier.semantics {
-                    contentDescription = "$label，本期 ${values.first}，上期 ${values.second}，${delta.label}"
-                }
-            ) {
-                Text(
-                    label,
+                        rows.forEach { (labelRes, values, delta) ->
+                    // `semantics { }` 不是 composable：标签先取成字符串，整句也先在资源里算好（ADR-ARCH-272）。
+                    val labelText = context.getString(labelRes)
+                    val rowA11y = context.getString(
+                        R.string.ambient_row_a11y,
+                        labelText,
+                        values.first,
+                        values.second,
+                        delta.label
+                    )
+                    Row(Modifier.semantics { contentDescription = rowA11y }) {
+                        Text(
+                            labelText,
                     color = palette.muted,
                     fontSize = AmbientFont.bodyLarge,
                     style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),
@@ -772,15 +795,16 @@ internal fun V2JeidorfWordmark(
     palette: MobileV2Palette,
     compact: Boolean = false
 ) {
-    val shape = RoundedCornerShape(topStart = 2.dp, topEnd = 9.dp, bottomEnd = 2.dp, bottomStart = 9.dp)
-    val accent = if (palette.isEInk) palette.text else palette.blue
+            val shape = RoundedCornerShape(topStart = 2.dp, topEnd = 9.dp, bottomEnd = 2.dp, bottomStart = 9.dp)
+        val accent = if (palette.isEInk) palette.text else palette.blue
+        val signatureA11y = LocalContext.current.resources.getString(R.string.ambient_signature_a11y)
     Box(
         modifier = Modifier
             .clip(shape)
             .background(Color.Transparent)
             .border(if (palette.isEInk) 1.5.dp else 0.75.dp, accent, shape)
             .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 3.dp else 5.dp)
-            .semantics { contentDescription = "Jeidorf 签名字标" },
+            .semantics { contentDescription = signatureA11y },
         contentAlignment = Alignment.Center
     ) {
         Text(

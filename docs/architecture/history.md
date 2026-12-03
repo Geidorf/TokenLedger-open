@@ -463,3 +463,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | `v2ShortDateTime` 解析失败返回中文「未知」——最后一处把文案埋进格式化器 | 改成 `String?` + `(value, res)` 重载，16 个调用点全部显式传 `Resources`（不加默认参数，否则「哪一处说未知」又不可见）；`v2TopStatus` 保留 nullable 形式（时间戳当数据）。踩到 `res` 撞包名（第四次）。契约测试锚点同步。`V2Formatters.kt` 1 → 0，安卓 88 → 87 文件、1,019 → 1,018 条 | ADR-ARCH-281 |
 | 待机额度组件 20 条（三态词、`更新于` 两式三处、`未同步不代表 0%` 三份、额度标签/空态/隐藏计数） | 13 条进 `ambient_quota_*`；全部 composable 上下文，直接用 `stringResource`。`未同步不代表 0%` 收成一个键。文件 20 → 0，安卓 87 → 86 文件、1,018 → 998 条 | ADR-ARCH-282 |
 | 待机组件 15 条（同期、两组页脚三格、周期图例、活跃度、新鲜度、看板时效、额度未同步/缓存说明） | 全部 composable 上下文用 `stringResource`；复用 `hero_metric_records`/`hero_metric_cache_reuse`。按 ADR-ARCH-283 完整走了一遍：validate → 只两个 pulse 预览红 → 补 `locale` → update → 人工看图 → 删旧金图 → 344/0。文件 33 → 18，安卓 998 → 983 条 | ADR-ARCH-284 |
+| 待机组件 8 条读屏文案（主数字、曲线三段、对比表三行、今日一句、两处字标） | 全部先算成局部量再进 `semantics`；曲线三段的前导「，」留在模板里；对比表 `Triple` 首元素改成 `@StringRes Int`。文件 18 → 5，安卓 983 → 970 条 | ADR-ARCH-285 |
