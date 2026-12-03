@@ -7183,3 +7183,26 @@ test('安卓 KPI 占比的中英文模板都把同一个分母说在正确的位
   assert.equal(render(readTemplate('values-en', 'kpi_share_of'), [enDenominator, percent]), '50% of Effective');
   assert.equal(render(readTemplate('values-en', 'kpi_share_of_all'), [percent]), '50% of all');
 });
+
+test('Android 摆件每一档的墨水屏摘要与彩色摘要不得雷同', () => {
+  // ADR-ARCH-288 起文案进资源，`AmbientModeTest` 在 JVM 里拿不到 Resources（离线 R 桩的 id 全是 0），
+  // 所以「五档各有各的墨水屏说明」这条改由资源文本守：五个 `*_eink` 必须两两不同，
+  // 且每一档的 eink 文案不能与它自己的彩色摘要一模一样（那样打开墨水屏开关等于没变化）。
+  const resDir = path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'res');
+  const xml = fs.readFileSync(path.join(resDir, 'values', 'strings.xml'), 'utf8');
+  const values = new Map();
+  for (const m of xml.matchAll(/<string name="([a-z0-9_]+)"[^>]*>([\s\S]*?)<\/string>/gu)) {
+    values.set(m[1], m[2].trim());
+  }
+  const modes = ['glance', 'pulse', 'console', 'quota_wall', 'ledger'];
+  const eink = modes.map((mode) => values.get(`ambient_mode_${mode}_eink`));
+  assert.equal(eink.filter(Boolean).length, modes.length, '五档都要有墨水屏摘要资源');
+  assert.equal(new Set(eink).size, modes.length, '五档的墨水屏摘要必须两两不同');
+  for (const mode of modes) {
+    assert.notEqual(
+      values.get(`ambient_mode_${mode}_eink`),
+      values.get(`ambient_mode_${mode}_summary`),
+      `${mode} 的墨水屏摘要与彩色摘要雷同`
+    );
+  }
+});

@@ -614,4 +614,22 @@
     <string name="delta_label_new">New this period</string>
     <string name="delta_label_no_baseline">No comparable baseline</string>
     <string name="delta_label_unavailable">Same period unavailable</string>
+    <string name="ambient_mode_glance">Glance</string>
+    <string name="ambient_mode_glance_summary">One number · readable at 3 m</string>
+    <string name="ambient_mode_glance_eink">E-ink: monospace giant digits + stepped trend, no grey fill</string>
+    <string name="ambient_mode_pulse">Pulse</string>
+    <string name="ambient_mode_pulse_summary">24-hour curve + yesterday comparison</string>
+    <string name="ambient_mode_pulse_eink">E-ink: curve becomes stepped bars, yesterday dotted</string>
+    <string name="ambient_mode_console">Console</string>
+    <string name="ambient_mode_console_summary">Curve, heatmap and quota together</string>
+    <string name="ambient_mode_console_eink">E-ink: heat cells become dot density, quota rings become bars</string>
+    <string name="ambient_mode_quota_wall">Quota wall</string>
+    <string name="ambient_mode_quota_wall_summary">Large half gauges · just how much is left</string>
+    <string name="ambient_mode_quota_wall_eink">E-ink: gauges kept, thicker strokes + dashed track</string>
+    <string name="ambient_mode_ledger">E-ink journal</string>
+    <string name="ambient_mode_ledger_summary">Monospace full text · newspaper layout</string>
+    <string name="ambient_mode_ledger_eink">E-ink: designed for 1-bit; on color screens it is still a newspaper</string>
+    <string name="widget_preview_a11y">%1$s widget preview, %2$s%3$s</string>
+    <string name="widget_preview_form_eink">e-ink form. </string>
+    <string name="widget_preview_form_color">color form. </string>
 </resources>

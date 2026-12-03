@@ -115,7 +115,7 @@ private fun V2MeStandbyStage(
                     color = palette.muted,
                     style = LedgerType.caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em)
                 )
-                Text(mode.label, color = palette.text, style = LedgerType.titleL, modifier = Modifier.semantics { heading() })
+                Text(stringResource(mode.labelRes), color = palette.text, style = LedgerType.titleL, modifier = Modifier.semantics { heading() })
             }
         }
         // 大字号下标题与两段切换排不进一行，切换另起一行，不挤掉模式名。
@@ -139,7 +139,7 @@ private fun V2MeStandbyStage(
             onTokenDisplayModeChange = onTokenDisplayModeChange
         )
         Text(
-            if (einkPreview) mode.einkSummary else mode.summary,
+            if (einkPreview) stringResource(mode.einkSummaryRes) else stringResource(mode.summaryRes),
             color = palette.muted,
             style = LedgerType.meta,
             modifier = Modifier.padding(horizontal = 2.dp)
@@ -175,8 +175,8 @@ private fun V2MeStandbyModeGroup(
                 val isSelected = mode == selected
                 V2MeRow(
                     palette,
-                    title = mode.label,
-                    meta = if (appearance == LedgerAppearance.EInk) mode.einkSummary else mode.summary,
+                    title = stringResource(mode.labelRes),
+                    meta = if (appearance == LedgerAppearance.EInk) stringResource(mode.einkSummaryRes) else stringResource(mode.summaryRes),
                     modifier = Modifier.selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(mode) }),
                     trailing = { V2MeRadioMark(palette, isSelected) }
                 )

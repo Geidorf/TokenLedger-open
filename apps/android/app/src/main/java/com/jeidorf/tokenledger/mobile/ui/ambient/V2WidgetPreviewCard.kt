@@ -96,6 +96,7 @@ import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 待机屏子页的缩略画面：只画「屏幕」本身，模式名、说明与彩屏 / 墨水屏切换由子页的标题行负责。
@@ -131,6 +132,16 @@ internal fun V2AmbientModePreviewCard(
             .border(LedgerStroke.hairline, outerPalette.divider, RoundedCornerShape(LedgerRadius.xl + 4.dp))
             .padding(LedgerSpace.sm)
     ) {
+        // `semantics { }` 不是 composable（ADR-ARCH-272）：整句先在资源里拼好。
+        val previewRes = LocalContext.current.resources
+        val previewA11y = previewRes.getString(
+            R.string.widget_preview_a11y,
+            previewRes.getString(mode.labelRes),
+            previewRes.getString(
+                if (einkPreview) R.string.widget_preview_form_eink else R.string.widget_preview_form_color
+            ),
+            previewRes.getString(if (einkPreview) mode.einkSummaryRes else mode.summaryRes)
+        )
         Card(
             colors = CardDefaults.cardColors(containerColor = palette.surface),
             border = if (palette.isEInk) BorderStroke(profile.strokeWidthDp.dp, palette.divider) else null,
@@ -139,11 +150,7 @@ internal fun V2AmbientModePreviewCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 190.dp)
-                .semantics {
-                    contentDescription = "${mode.label}摆件预览，" +
-                        (if (einkPreview) "墨水屏形态。" else "彩色形态。") +
-                        (if (einkPreview) mode.einkSummary else mode.summary)
-                }
+                .semantics { contentDescription = previewA11y }
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 elements.forEach { element -> key(element) {

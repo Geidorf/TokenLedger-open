@@ -614,4 +614,22 @@
     <string name="delta_label_new">本期新增</string>
     <string name="delta_label_no_baseline">无可比基数</string>
     <string name="delta_label_unavailable">同期不可用</string>
+    <string name="ambient_mode_glance">一瞥</string>
+    <string name="ambient_mode_glance_summary">只看一个数字 · 3 米可读</string>
+    <string name="ambient_mode_glance_eink">墨水屏：等宽巨号数字 + 阶梯走势，无灰阶填充</string>
+    <string name="ambient_mode_pulse">节奏</string>
+    <string name="ambient_mode_pulse_summary">24 小时曲线 + 昨日对比</string>
+    <string name="ambient_mode_pulse_eink">墨水屏：曲线转阶梯柱，昨日线用网点抖动区分</string>
+    <string name="ambient_mode_console">全息</string>
+    <string name="ambient_mode_console_summary">曲线、热力与额度俱全</string>
+    <string name="ambient_mode_console_eink">墨水屏：热力格改网点密度，额度环退化为粗条</string>
+    <string name="ambient_mode_quota_wall">额度墙</string>
+    <string name="ambient_mode_quota_wall_summary">大号半环仪表盘 · 只看还剩多少</string>
+    <string name="ambient_mode_quota_wall_eink">墨水屏：半环保留，改粗描边 + 虚线轨道</string>
+    <string name="ambient_mode_ledger">墨水日报</string>
+    <string name="ambient_mode_ledger_summary">等宽排版全文本 · 报纸式编排</string>
+    <string name="ambient_mode_ledger_eink">墨水屏：这一档本就是为 1bit 设计，彩屏上也是报纸</string>
+    <string name="widget_preview_a11y">%1$s摆件预览，%2$s%3$s</string>
+    <string name="widget_preview_form_eink">墨水屏形态。</string>
+    <string name="widget_preview_form_color">彩色形态。</string>
 </resources>

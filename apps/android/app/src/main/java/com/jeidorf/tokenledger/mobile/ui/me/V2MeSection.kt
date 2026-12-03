@@ -457,7 +457,7 @@ private fun V2MeDisplayCard(
             palette,
             title = stringResource(R.string.me_standby_title),
             icon = Icons.Default.Monitor,
-            meta = if (appearance == LedgerAppearance.EInk) stringResource(R.string.me_ambient_epaper_meta, ambientMode.label) else stringResource(R.string.me_ambient_charging_meta, ambientMode.label),
+            meta = if (appearance == LedgerAppearance.EInk) stringResource(R.string.me_ambient_epaper_meta, stringResource(ambientMode.labelRes)) else stringResource(R.string.me_ambient_charging_meta, stringResource(ambientMode.labelRes)),
             chevron = true,
             onClick = onOpenStandby
         )

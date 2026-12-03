@@ -270,6 +270,7 @@
 - [ADR-ARCH-285](#adr-arch-285) 待机组件读屏文案：8 条 `semantics` 里的话先算成局部量
 - [ADR-ARCH-286](#adr-arch-286) 待机节奏 / 待同步 / 日期模式串：`Locale.getDefault()` 不跟配置走
 - [ADR-ARCH-287](#adr-arch-287) `DeltaPresentation` 拆种类：`ambientDirectionalDelta` 不再从字符串猜方向
+- [ADR-ARCH-288](#adr-arch-288) 摆件五档的文案进资源：枚举只留 `@StringRes` 键，测试改由资源文本守
 
 ---
 
@@ -6160,3 +6161,30 @@ Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
 （0 张需要重录）、`test:frontend`、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-288 摆件五档的文案进资源：枚举只留 `@StringRes` 键，测试改由资源文本守
+
+**背景**：`AmbientMode` 是 `label` / `summary` / `einkSummary` 三个中文字段（5 档 ×3 = 15 条），
+共 22 条。这个枚举**刻意不依赖 Compose 也不依赖 Android 资源**（文件头写着「必须能在 JVM 单测里穷举验证」），
+所以不能像别处那样直接 `renderLabel(res)`。
+
+**决定**：字段换成 `@StringRes val labelRes / summaryRes / einkSummaryRes`。
+`@StringRes` 只是注解，枚举仍然拿不到 `Resources`、仍然无 Compose 依赖；渲染留在 UI 层
+（`stringResource(mode.labelRes)` / `res.getString(...)`）。
+
+**两处 `semantics { }` 的连锁**：`V2WidgetPreviewCard` 里那句读屏文案（`X摆件预览，彩色形态。摘要`）
+也一起进资源（`widget_preview_a11y` + 两个形态词），并在 composable 顶部拼好再放进 `semantics`。
+
+**测试怎么改（这里有个真坑）**：离线 R 桩把**所有资源 id 都算成 0**，所以 `labelRes != 0` 恒假、
+`modes.map { it.einkSummaryRes }.toSet().size` 恒为 1——两条断言在 JVM 里**看起来通过不了**。
+处理方式：
+- `AmbientModeTest` 只保留「键存在性由编译与 `check:copy` 保证」这句话的注释，去掉 id 数值断言；
+- 把「五档的墨水屏摘要两两不同、且不能与自己那档的彩色摘要雷同」搬到
+  `tests/frontend-contracts.test.mjs`——直接读 `values/strings.xml` 的文本比对。
+  这条**必须搬**，否则「打开墨水屏开关等于没变化」这种退化就没人守了（`test:frontend` 330 → 331）。
+
+**收敛**：`AmbientMode.kt` **22 → 7**（安卓 **85 文件**、**944 条**）。`ui/ambient/V2WidgetPreviewCard` 也顺带少 1 条。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0
+且 0 张需要重录**（说明 `stringResource` 取到的就是原来那五个词）、`test:frontend` 331、
+`check:architecture`、`check:docs`、`check:copy`。
