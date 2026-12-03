@@ -790,4 +790,14 @@
     <string name="poster_input_run">输入%1$s</string>
     <string name="poster_output_run">输出%1$s</string>
     <string name="poster_cache_run">缓存%1$s</string>
+    <string name="poster_longest_streak">最长连续</string>
+    <string name="poster_days_unit">天</string>
+    <string name="poster_still_accumulating">仍在积累</string>
+    <string name="poster_receipt_record">本期协作记录</string>
+    <string name="poster_receipt_record_all">本期协作打卡</string>
+    <string name="poster_io_cache_line">输入 %1$s · 输出 %2$s · 缓存 %3$s</string>
+    <string name="poster_cache_word">缓存</string>
+    <string name="poster_includes_estimates">含估算</string>
+    <string name="poster_cost_hidden">费用已隐藏</string>
+    <string name="poster_generated_on">生成于 %1$s</string>
 </resources>

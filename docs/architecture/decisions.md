@@ -282,6 +282,7 @@
 - [ADR-ARCH-297](#adr-arch-297) 分享面板 28 条清零：一句按钮文案里藏了两个分支
 - [ADR-ARCH-298](#adr-arch-298) 海报渲染器先做两档：`draw*` 各加一个 `Resources`，`res` 这个名字又撞包名
 - [ADR-ARCH-299](#adr-arch-299) 海报剩下三档：重复标签一律复用，拼接一律模板
+- [ADR-ARCH-300](#adr-arch-300) 海报渲染器收敛到 8 条：`brandFooter` 与 `drawComposition` 也要 `Resources`
 
 ---
 
@@ -6460,3 +6461,25 @@ composable），其余 5 条用 `stringResource`。
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-300 海报渲染器收敛到 8 条：`brandFooter` 与 `drawComposition` 也要 `Resources`
+
+**背景**：`SharePosterRenderer.kt` 剩 27 条，散在四处：成就档的「事实三格」与竖排 `天`、
+结算单的 `本期协作打卡 / 本期协作记录` 与 `输入 X · 输出 Y · 缓存 Z`、信号档的 `输入/输出/缓存` 三个走带词、
+以及**页脚**的 `含估算 / 费用已隐藏 / 生成于 X`。
+
+**做法**：又给两个共享函数加了 `resources: Resources`——`brandFooter`（5 个调用点，逐个补
+`resources = resources` 命名参数）与 `drawComposition`。页脚那段特别值得说：`含估算`、`费用已隐藏`、
+`生成于 X` 是**三个独立事实拼接**，以前 `buildList { add(...) }` 里直接写中文；现在每个事实各自一条资源。
+
+**复用与新建**：`有效 Token`、`较上期`、`本期高光`、`缓存净节省`、`记录数`、`缓存复用率`、`N 天` 全部复用前几批的键；
+新增 10 条（`poster_longest_streak`、`poster_days_unit`、`poster_still_accumulating`、两条记录标题、
+`poster_io_cache_line`、`poster_cache_word`、`poster_includes_estimates`、`poster_cost_hidden`、`poster_generated_on`）。
+
+**收敛**：`SharePosterRenderer.kt` **27 → 8**（安卓 742 → **723 条**，文件数仍 83）。
+剩的 8 条是 `周报→周记 / 日报→日记 / 月报→月记 / 年报→年记` 这**四条中文后缀替换**
+（每行两个字面量）——它靠替换中文后缀来改口，换语言直接失效；要改得先让 `ShareSummary.title`
+带上「周期种类 × 版式」两个维度，属于 `ShareSummary` 那批的结构改造，这里明确留给它。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`check:architecture`、`check:docs`、`check:copy`。
