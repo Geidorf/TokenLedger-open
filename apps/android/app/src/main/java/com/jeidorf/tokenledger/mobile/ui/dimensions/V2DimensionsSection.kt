@@ -134,7 +134,7 @@ private fun V2CloudSessionsCard(palette: MobileV2Palette, dimensions: UsageDimen
                 stringResource(R.string.dimensions_sessions_title),
                 stringResource(R.string.dimensions_metric_effective)
             )
-                V2DimensionNotice(palette, part, "会话数据")
+                V2DimensionNotice(palette, part, stringResource(R.string.dimensions_sessions_label))
             }
         }
     }
@@ -175,13 +175,26 @@ private fun V2CloudSessionRow(palette: MobileV2Palette, session: CloudSession, f
     } else {
         "${session.firstDate.format(dateFormatter)} ${session.firstAt} – ${session.lastDate.format(dateFormatter)} ${session.lastAt}"
     }
-    val detail = listOfNotNull(session.machine, dates, "${v2FormatNumber(session.requests)} 条", session.topModel, cost).joinToString(" · ")
+    val detail = listOfNotNull(
+        session.machine,
+        dates,
+        LocalContext.current.resources.getString(R.string.dimensions_session_records, v2FormatNumber(session.requests)),
+        session.topModel,
+        cost
+    ).joinToString(" · ")
+    val sessionRes = LocalContext.current.resources
+    val sessionDescription = sessionRes.getString(
+        R.string.dimensions_session_a11y,
+        session.tool,
+        v2FormatTokens(session.tokens),
+        detail
+    )
     Row(
         Modifier
             .fillMaxWidth()
             .v2DataBarBackground(palette, color, fraction)
             .semantics(mergeDescendants = true) {
-                contentDescription = "${session.tool} 会话，${v2FormatTokens(session.tokens)} 有效 Token，$detail"
+                contentDescription = sessionDescription
             }
             .padding(vertical = LedgerSpace.sm, horizontal = LedgerSpace.xs),
         verticalAlignment = Alignment.CenterVertically
@@ -198,8 +211,8 @@ private fun V2CloudSessionRow(palette: MobileV2Palette, session: CloudSession, f
 }
 
 /** 账号名直接使用云端白名单规范名，只把合并项换成中文。 */
-private fun cloudProviderLabel(provider: CloudProvider): String =
-    if (provider.isOther) "其他" else provider.provider
+private fun cloudProviderLabel(provider: CloudProvider, res: android.content.res.Resources): String =
+    if (provider.isOther) res.getString(R.string.dimensions_other) else provider.provider
 
 @Composable
 private fun V2CloudProvidersCard(palette: MobileV2Palette, dimensions: UsageDimensions) {
@@ -207,8 +220,12 @@ private fun V2CloudProvidersCard(palette: MobileV2Palette, dimensions: UsageDime
         when (val part = dimensions.providers) {
             is DimensionPart.Ok -> V2CloudProvidersContent(palette, part.value, dimensions)
             else -> {
-                V2DimensionHeader(palette, "账号用量", "按有效 Token（输入 + 输出）")
-                V2DimensionNotice(palette, part, "账号数据")
+                V2DimensionHeader(
+                    palette,
+                    stringResource(R.string.dimensions_providers_title),
+                    stringResource(R.string.dimensions_providers_metric)
+                )
+                V2DimensionNotice(palette, part, stringResource(R.string.dimensions_accounts_label))
             }
         }
     }
@@ -225,13 +242,13 @@ private fun V2CloudProvidersContent(
     }
     V2DimensionHeader(
         palette,
-        "账号用量",
-        "${v2FormatNumber(requests)} 条经网关记录 · 按有效 Token（输入 + 输出）"
+        stringResource(R.string.dimensions_providers_title),
+        stringResource(R.string.dimensions_providers_count, v2FormatNumber(requests))
     )
     HorizontalDivider(color = palette.divider)
     if (providers.isEmpty()) {
         Text(
-            "云端还没有可显示的账号数据。",
+            stringResource(R.string.dimensions_providers_empty),
             color = palette.muted,
             fontSize = LedgerFont.label,
             modifier = Modifier.padding(top = LedgerSpace.sm)
@@ -244,12 +261,16 @@ private fun V2CloudProvidersContent(
     Spacer(Modifier.height(LedgerSpace.xs))
     val retentionRes = LocalContext.current.resources
     val retention = if (dimensions.rangeBeforeRetention) {
-        "云端只保留最近 ${dimensions.retentionDays} 天，${dimensions.coverageStart.format(sessionDateFormatter(retentionRes))}之前没有数据"
+        retentionRes.getString(
+            R.string.dimensions_accounts_retention,
+            dimensions.retentionDays,
+            dimensions.coverageStart.format(sessionDateFormatter(retentionRes))
+        )
     } else {
-        "云端保留最近 ${dimensions.retentionDays} 天"
+        retentionRes.getString(R.string.dimensions_accounts_retention_short, dimensions.retentionDays)
     }
     Text(
-        "只统计经桌面网关上报的请求；「其他」包含合并账号；$retention。",
+        retentionRes.getString(R.string.dimensions_accounts_footnote, retention),
         color = palette.faint,
         fontSize = LedgerFont.caption
     )
@@ -261,30 +282,38 @@ private fun V2CloudProviderRow(
     provider: CloudProvider,
     fraction: Float
 ) {
-    val label = cloudProviderLabel(provider)
+    val res = LocalContext.current.resources
+    val label = cloudProviderLabel(provider, res)
     val color = listOf(palette.blue, palette.green, palette.amber, palette.violet)[stableToolColorIndex(provider.provider)]
     val masked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val formattedCost = provider.cost?.let { v2FormatMoney(LocalContext.current, it, masked, currency) }
-    val visibleCost = if (provider.cost == null) "费用不可得" else "费用 ${formattedCost ?: "不可得"}"
-    val accessibleCost = when {
-        provider.cost == null -> "费用不可得"
-        masked -> "费用已隐藏"
-        else -> "费用 ${formattedCost ?: "不可得"}"
+    val costText = if (provider.cost == null) {
+        res.getString(R.string.dimensions_cost_unavailable)
+    } else {
+        res.getString(R.string.dimensions_cost, formattedCost ?: res.getString(R.string.common_unavailable))
     }
+    val visibleCost = costText
+    val accessibleCost = if (masked) res.getString(R.string.dimensions_cost_hidden) else costText
     val detail = listOf(
-        "${v2FormatNumber(provider.requests)} 条记录",
-        "输入 ${v2FormatTokens(provider.input)}",
-        "输出 ${v2FormatTokens(provider.output)}",
-        "缓存读 ${v2FormatTokens(provider.cacheRead)}",
-        "缓存写 ${v2FormatTokens(provider.cacheWrite)}"
+        res.getString(R.string.dimensions_records, v2FormatNumber(provider.requests)),
+        res.getString(R.string.dimensions_tokens_input, v2FormatTokens(provider.input)),
+        res.getString(R.string.dimensions_tokens_output, v2FormatTokens(provider.output)),
+        res.getString(R.string.dimensions_cache_read, v2FormatTokens(provider.cacheRead)),
+        res.getString(R.string.dimensions_cache_write, v2FormatTokens(provider.cacheWrite))
     ).joinToString(" · ")
     Column(
         Modifier
             .fillMaxWidth()
             .v2DataBarBackground(palette, color, fraction)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$label 账号，${v2FormatTokens(provider.total)} 有效 Token，$detail，$accessibleCost"
+                contentDescription = res.getString(
+                    R.string.dimensions_provider_a11y,
+                    label,
+                    v2FormatTokens(provider.total),
+                    detail,
+                    accessibleCost
+                )
             }
             .padding(vertical = LedgerSpace.sm, horizontal = LedgerSpace.xs)
     ) {
@@ -320,20 +349,22 @@ private fun V2CloudProviderRow(
 }
 
 /** 平均 Context 构成的一段：名称、平均字节、占比。 */
-internal data class ContextSlice(val label: String, val averageBytes: Long, val share: Double)
+internal enum class ContextSliceKind { System, Tools, History, ToolResults, Attachments }
+
+internal data class ContextSlice(val kind: ContextSliceKind, val averageBytes: Long, val share: Double)
 
 /** 各段平均字节与占比；总字节为 0 时返回空表（不画全 0 的条）。 */
 internal fun contextSlices(context: CloudContextComposition): List<ContextSlice> {
     val parts = listOf(
-        "系统提示" to context.systemBytes,
-        "工具定义" to context.toolsBytes,
-        "历史对话" to context.historyBytes,
-        "工具结果" to context.toolResultsBytes,
-        "附件" to context.attachmentsBytes
+        ContextSliceKind.System to context.systemBytes,
+        ContextSliceKind.Tools to context.toolsBytes,
+        ContextSliceKind.History to context.historyBytes,
+        ContextSliceKind.ToolResults to context.toolResultsBytes,
+        ContextSliceKind.Attachments to context.attachmentsBytes
     )
     val total = parts.fold(0L) { sum, (_, bytes) -> runCatching { Math.addExact(sum, bytes) }.getOrElse { Long.MAX_VALUE } }
     if (total <= 0L) return emptyList()
-    return parts.map { (label, bytes) -> ContextSlice(label, bytes / context.requests, bytes.toDouble() / total) }
+    return parts.map { (kind, bytes) -> ContextSlice(kind, bytes / context.requests, bytes.toDouble() / total) }
 }
 
 internal fun formatContextBytes(bytes: Long): String = when {
@@ -344,6 +375,7 @@ internal fun formatContextBytes(bytes: Long): String = when {
 
 @Composable
 private fun V2CloudContextCard(palette: MobileV2Palette, dimensions: UsageDimensions) {
+    val res = LocalContext.current.resources
     V2Card(palette) {
         when (val part = dimensions.context) {
             is DimensionPart.Ok -> {
@@ -351,39 +383,68 @@ private fun V2CloudContextCard(palette: MobileV2Palette, dimensions: UsageDimens
                 val slices = contextSlices(context)
                 V2DimensionHeader(
                     palette,
-                    "平均 Context 构成",
-                    "${v2FormatNumber(context.requests)} 条经网关记录 · 平均输入约 ${v2FormatTokens(context.promptTokens / context.requests)} Token"
+                    stringResource(R.string.dimensions_context_title),
+                    stringResource(
+                        R.string.dimensions_context_subtitle,
+                        v2FormatNumber(context.requests),
+                        v2FormatTokens(context.promptTokens / context.requests)
+                    )
                 )
                 HorizontalDivider(color = palette.divider)
                 if (slices.isEmpty()) {
-                    Text("这些请求没有记下构成大小。", color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(top = LedgerSpace.sm))
+                    Text(stringResource(R.string.dimensions_context_empty), color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(top = LedgerSpace.sm))
                 }
                 slices.forEach { slice ->
                     val percent = String.format(Locale.ROOT, "%.0f%%", slice.share * 100)
+                    // `semantics { }` 不是 composable 上下文：说明句要在这里先算好。
+                    val sliceLabel = slice.kind.render(res)
+                    val sliceDescription = res.getString(
+                        R.string.dimensions_context_slice_a11y,
+                        sliceLabel,
+                        formatContextBytes(slice.averageBytes),
+                        percent
+                    )
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .v2DataBarBackground(palette, palette.violet, slice.share.toFloat())
                             .semantics(mergeDescendants = true) {
-                                contentDescription = "${slice.label}，平均 ${formatContextBytes(slice.averageBytes)}，占 $percent"
+                                contentDescription = sliceDescription
                             }
                             .padding(vertical = LedgerSpace.sm, horizontal = LedgerSpace.xs)
                     ) {
-                        Text(slice.label, color = palette.text, fontSize = LedgerFont.label, modifier = Modifier.weight(1f))
+                        Text(sliceLabel, color = palette.text, fontSize = LedgerFont.label, modifier = Modifier.weight(1f))
                         Text("${formatContextBytes(slice.averageBytes)} · $percent", color = palette.muted, fontSize = LedgerFont.label)
                     }
                 }
                 Spacer(Modifier.height(LedgerSpace.xs))
                 Text(
-                    listOfNotNull("只统计经桌面网关、记下了构成的请求；大小按字节，Token 为估算", retentionNote(dimensions, LocalContext.current.resources)).joinToString("；"),
+                    listOfNotNull(
+                        LocalContext.current.resources.getString(R.string.dimensions_context_footnote),
+                        retentionNote(dimensions, LocalContext.current.resources)
+                    ).joinToString(LocalContext.current.resources.getString(R.string.dimensions_notes_separator)),
                     color = palette.faint,
                     fontSize = LedgerFont.caption
                 )
             }
             else -> {
-                V2DimensionHeader(palette, "平均 Context 构成", "经网关的请求")
-                V2DimensionNotice(palette, part, "构成数据")
+                V2DimensionHeader(
+                    palette,
+                    stringResource(R.string.dimensions_context_title),
+                    stringResource(R.string.dimensions_context_gateway)
+                )
+                V2DimensionNotice(palette, part, stringResource(R.string.dimensions_composition_label))
             }
         }
     }
 }
+
+internal fun ContextSliceKind.render(res: android.content.res.Resources): String = res.getString(
+    when (this) {
+        ContextSliceKind.System -> R.string.context_slice_system
+        ContextSliceKind.Tools -> R.string.context_slice_tools
+        ContextSliceKind.History -> R.string.context_slice_history
+        ContextSliceKind.ToolResults -> R.string.context_slice_tool_results
+        ContextSliceKind.Attachments -> R.string.context_slice_attachments
+    }
+)

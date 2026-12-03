@@ -246,6 +246,7 @@
 - [ADR-ARCH-260](#adr-arch-260) 活动节律：星期标签与日期格式也是文案，读屏列表只挑「哪些小时有量」
 - [ADR-ARCH-261](#adr-arch-261) 活动节律收尾：`"周" + 星期名` 这类「固定字拼接」全部改成整句模板
 - [ADR-ARCH-262](#adr-arch-262) 维度页第一批：失败态、空态与说明句进资源；顺带发现离线编译看不见「资源键缺失」
+- [ADR-ARCH-263](#adr-arch-263) 维度页收尾：`ContextSlice` 改成「种类 + 字节 + 占比」，整文件清零
 
 ---
 
@@ -5585,3 +5586,28 @@ fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败）、`test:frontend` 330、`check:architecture`、`check:docs`、
 `check:copy`（安卓 1,204/104 → **1,183/104**；该文件 58 → 37）。
+
+## ADR-ARCH-263 维度页收尾：`ContextSlice` 改成「种类 + 字节 + 占比」，整文件清零
+
+**背景**：`ui/dimensions` 余 37 条，集中在账号用量与 Context 构成两块。其中 `contextSlices()` 是纯函数，
+返回的 `ContextSlice(label: String, …)` 直接把「系统提示 / 工具定义 / 历史对话 / 工具结果 / 附件」当**数据**带着走——
+测试也就只能断言 `averageBytes`，标签永远是中文。
+
+**决定**：`ContextSlice(kind: ContextSliceKind, averageBytes, share)` + `ContextSliceKind.render(res)`；
+其余 36 条照既有形状处理：
+
+- 卡片标题/计数/说明句 → `dimensions_providers_*` / `dimensions_context_*` 模板；
+- 成本三态（不可得 / 已隐藏 / 有值）改成按 `provider.cost == null` 与 `masked` 分别取资源，不再靠中文比较；
+- 「其他」这个**合并账号的显示名**进资源（`dimensions_other`）；
+- 会话行的读屏句与账号行的读屏句都拆成模板（`dimensions_session_a11y` / `dimensions_provider_a11y`）。
+
+**`semantics { }` 不是 composable 上下文**：中途踩到一次——在里面直接调 `stringResource(...)` 会报
+「@Composable invocations can only happen from the context of a @Composable function」。正确写法是把说明句
+在那之前算成局部量（`sliceDescription` / `sessionDescription`），`semantics` 里只赋值。
+
+**收敛**：`V2DimensionsSection.kt` 中文基线 **58 → 0**，从基线移除（安卓文件数 104 → **103**）。
+这是本分支第三个整文件清零的界面文件（前两个：`LedgerQuotaCardLogic.kt`、`V2RhythmSection.kt`）。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败，中文逐字未变）、`test:frontend` 330、`check:architecture`、
+`check:docs`、`check:copy`（安卓 1,183/104 → **1,146/103**）。
