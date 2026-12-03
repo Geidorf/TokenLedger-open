@@ -39,10 +39,15 @@
 等旧类，以及被第 35 条判据顺带暴露的 `--motion-toggle`/`--easing-ease` 两枚孤儿令牌），经 `vite build`、
 `test:frontend` 与 Playwright Chromium/WebKit（1200×800、1280×860 等视口）走查通过。
 
-**余下未删项**：`src/index.css` 里的旧侧栏/设置导航簇（`.sidebar-*`、`.app-sidebar`、`.nav-item*`、
-`.settings-nav-group*`、`.settings-nav-scroll-cue`）仍有 5 条旧契约断言留在
-`tests/frontend-contracts.test.mjs`（与 ADR-ARCH-028 同形：先核对并把守卫迁到生效的 `shell.css` /
-`settings-navigation.css`，再清理这批旧规则）。
+**已落地（ADR-ARCH-320，2026-12-04）**：旧侧栏/设置导航簇整簇删除——
+`src/index.css` **9,321 → 8,778 行**（删 66 个规则块、约 578 行），涉及 `.app-sidebar`、`.sidebar-top/scroll/
+logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/footer-version/sync-recovery-hint`、
+`.nav-sub-item`、`.settings-nav-shell*`、`.settings-nav-group*`。**保留了**仍然活着的
+`.sidebar-status-dot`、`.settings-nav`、`.settings-nav-status*`、`.settings-nav-link`
+（`.app-sidebar .sidebar-status-dot` 这类复合选择器随 `.app-sidebar` 一起删）。
+三条守死代码的断言同步处理：删掉 `.settings-nav-shell`、`.sidebar-logo` 两条，把「侧栏紧凑布局」
+那条改成只守**仍然活着**的契约（`sr-only` 恢复说明 + `aria-describedby`）。
+走查：Playwright Chromium/WebKit × 1200×800 / 1280×860 四组，0 页面错误、0 越界控件。
 
 ### vitest 偶发单个失败（已定位到一类根因，兜底已加）
 

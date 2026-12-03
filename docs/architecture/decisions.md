@@ -302,6 +302,7 @@
 - [ADR-ARCH-317](#adr-arch-317) 日历不可信原因改存资源 id：视图层才渲染，纯逻辑不碰文案
 - [ADR-ARCH-318](#adr-arch-318) 周期对比的说法改存资源 id：`heroBaselineCaption` 返回 `Int?`
 - [ADR-ARCH-319](#adr-arch-319) 首次引导整份归零：状态词与进度句都进资源
+- [ADR-ARCH-320](#adr-arch-320) 旧侧栏样式整簇删除：「守死代码的断言」要跟着规则一起走
 
 ---
 
@@ -6896,3 +6897,26 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-320 旧侧栏样式整簇删除：「守死代码的断言」要跟着规则一起走
+
+**背景**：`(P)` 里剩下的那一簇（`.app-sidebar`、`.sidebar-*`、`.nav-sub-item`、`.settings-nav-shell*`、
+`.settings-nav-group*`）在 ADR-ARCH-246 复测时算过要删 148 条规则，但直接全删会让 11 条契约红。
+
+**这次的做法**：先按类名核对**活/死**（`grep src` 与 `src-tauri/src`），确认只有
+`.sidebar-status-dot`、`.settings-nav`、`.settings-nav-status*`、`.settings-nav-link` 还活着；
+然后按「选择器里出现死类名就整条删，复合选择器也删」逐块清理：
+`src/index.css` **9,321 → 8,778 行**（66 个规则块、约 578 行）。
+
+**三条断言的处理**（这是这批真正的判断题）：
+1. `.settings-nav-shell { flex: 0 0 184px }` —— 壳已经不存在，删断言，只留活着的 `.settings-nav`；
+2. `.sidebar-logo { color: CanvasText }`（强制配色）—— 同上，删；
+3. 「侧栏紧凑布局」那条原来断言 4 条 `.app-sidebar` / `.sidebar-tools` 规则 + `sr-only` 说明节点。
+   前四条**守的是死代码**（类名在组件里早已不存在），只保留真正活着的契约：
+   `<span id="sidebar-sync-recovery-hint" className="sr-only">` 与它的 `aria-describedby` 关联。
+
+**教训**：**守死代码的断言比死代码本身更危险**——死 CSS 只是冗余，而断言会让下一个人误以为
+「这段样式是必需的」。删规则的同时必须问一句「守它的断言还在守什么」。
+
+**验证**：`test:frontend` 331、`typecheck`、`vite build`，以及 Playwright Chromium/WebKit ×
+1200×800 / 1280×860 四组走查（0 页面错误、0 越界控件，截图在 `/tmp/walk-*.png`）。

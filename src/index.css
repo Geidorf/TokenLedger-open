@@ -224,11 +224,7 @@
     padding: 0;
   }
 
-  @supports (background: color-mix(in srgb, red 50%, blue)) {
-    .app-sidebar {
-      --sidebar-fill: color-mix(in srgb, var(--color-bg-app) 50%, var(--color-bg-page));
-    }
-  }
+  @supports (background: color-mix(in srgb, red 50%, blue)) {  }
 
   .app-main {
     display: flex;
@@ -360,23 +356,7 @@
   /* U-102：报表区块之间多留白。 */
   .dashboard-stack {
     gap: var(--space-6);
-  }
-
-  .sidebar-surface {
-    --sidebar-pad-x: 12px;
-    display: flex;
-    min-height: 0;
-    height: 100%;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: var(--space-2);
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    padding: 10px var(--sidebar-pad-x);
-  }
-
-  /* Brand + lists. In short windows (the 640×520 minimum) only the lists
+  }  /* Brand + lists. In short windows (the 640×520 minimum) only the lists
      scroll: the brand keeps its window-drag surface and the status card
      below never leaves the viewport. The scroller bleeds into the side
      padding so the indicator glow and focus rings are not clipped. */
@@ -403,29 +383,7 @@
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
-  }
-
-  .sidebar-scroll[data-fade-top] {
-    --sidebar-fade-top: 20px;
-  }
-
-  .sidebar-scroll[data-fade-bottom] {
-    --sidebar-fade-bottom: 20px;
-  }
-
-  .sidebar-scroll[data-fade-top],
-  .sidebar-scroll[data-fade-bottom] {
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--sidebar-fade-top), #000 calc(100% - var(--sidebar-fade-bottom)), transparent);
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--sidebar-fade-top), #000 calc(100% - var(--sidebar-fade-bottom)), transparent);
-  }
-
-  @media (forced-colors: active) {
-    .sidebar-scroll[data-fade-top],
-    .sidebar-scroll[data-fade-bottom] {
-      -webkit-mask-image: none;
-      mask-image: none;
-    }
-  }
+  }  @media (forced-colors: active) {  }
 
   .sidebar-brand {
     display: grid;
@@ -443,30 +401,7 @@
     place-items: center;
     border-radius: 9px;
     color: var(--color-primary);
-  }
-
-  .sidebar-logo-mark {
-    width: 32px;
-    height: 32px;
-  }
-
-  .sidebar-title {
-    color: var(--color-text-primary);
-    font-family: var(--font-display);
-    font-size: var(--font-size-title);
-    font-weight: var(--weight-title);
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-  }
-
-  .sidebar-subtitle {
-    margin-top: 2px;
-    color: var(--color-text-tertiary);
-    font-size: var(--font-size-sm);
-    line-height: 1.3;
-  }
-
-  .sidebar-nav,
+  }  .sidebar-nav,
   .sidebar-actions {
     display: grid;
     /* 单列写成 minmax(0, 1fr)：默认的 auto 轨道会被某个孩子的 min-content
@@ -2171,23 +2106,7 @@
     flex-direction: column;
     gap: 2px;
     padding-top: 44px;
-  }
-
-  .settings-nav-shell {
-    position: sticky;
-    top: 0;
-    flex: 0 0 184px;
-    min-width: 0;
-    padding-top: 44px;
-  }
-
-  .settings-nav-shell > .settings-nav {
-    position: static;
-    flex: none;
-    padding-top: 0;
-  }
-
-  .settings-nav-scroll-cue {
+  }  .settings-nav-scroll-cue {
     display: none;
   }
 
@@ -4101,13 +4020,7 @@
 
 }
 
-@media (max-width: 1240px) {
-  .app-sidebar {
-    width: 212px;
-    min-width: 212px;
-  }
-
-  .app-header {
+@media (max-width: 1240px) {  .app-header {
     align-items: flex-start;
     flex-direction: column;
     padding-inline: var(--space-4);
@@ -4134,27 +4047,7 @@
   }
 }
 
-@media (max-width: 860px) {
-  .app-sidebar {
-    width: 74px;
-    min-width: 74px;
-    padding: 0;
-  }
-
-  .app-sidebar span,
-  .app-sidebar .text-xs,
-  .app-sidebar .text-lg,
-  .sidebar-title,
-  .sidebar-subtitle {
-    display: none;
-  }
-
-  .sidebar-surface {
-    --sidebar-pad-x: 10px;
-    padding: 12px var(--sidebar-pad-x) 10px;
-  }
-
-  .sidebar-brand {
+@media (max-width: 860px) {  .sidebar-brand {
     display: flex;
     justify-content: center;
     padding: 2px 0 14px;
@@ -4165,60 +4058,20 @@
   .secondary-action {
     justify-content: center;
     padding-inline: 0;
-  }
-
-  .sidebar-status-actions {
-    min-width: 0;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .sidebar-status-header {
-    min-width: 0;
-    justify-content: center;
-    min-height: 14px;
-  }
-
-  /* The status dot survives the rail's blanket span hiding: it is the only
+  }  /* The status dot survives the rail's blanket span hiding: it is the only
      colour cue for the compact label, stacked above it to fit 46px. */
   .app-sidebar .sidebar-status-header {
     flex-direction: column;
     gap: 4px;
     padding-top: 2px;
-  }
-
-  .app-sidebar .sidebar-status-dot {
-    display: block;
-  }
-
-  /* The rail has only 54px of content width after its 10px side padding.
+  }  /* The rail has only 54px of content width after its 10px side padding.
      Keep the status card inside that rail instead of letting its desktop
      padding and button min-content width push 19px into the main surface. */
   .sidebar-status-card {
     width: 100%;
     min-width: 0;
     padding: 4px;
-  }
-
-  .sidebar-footer-version {
-    width: 100%;
-    min-width: 0;
-    overflow: hidden;
-  }
-
-  .app-sidebar .sidebar-status-text {
-    position: absolute;
-    display: block;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  /* 11px is the caption floor (T10.150 QA F12); the longest compact label,
+  }  /* 11px is the caption floor (T10.150 QA F12); the longest compact label,
      云端可用, still fits the rail's 46px card. */
   .app-sidebar .sidebar-status-compact-label {
     display: inline;
@@ -4239,31 +4092,7 @@
     min-width: 0;
     min-height: 44px;
     padding: 0;
-  }
-
-  .sidebar-status-recovery {
-    width: 44px;
-    flex: 0 0 44px;
-    min-width: 0;
-    padding: 0;
-  }
-
-  .app-sidebar .sidebar-sync-recovery-hint {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .sidebar-tool-item,
-  .sidebar-wallpaper-btn {
-    min-height: 44px;
-  }
-
-  .app-content {
+  }  .app-content {
     padding: var(--space-4);
   }
 
@@ -4323,22 +4152,7 @@
 
   .settings-main {
     width: 100%;
-  }
-
-  .settings-nav-shell {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    flex: none;
-    width: calc(100% + (var(--space-4) * 2));
-    margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) 0;
-    border-bottom: 1px solid var(--color-border);
-    background: var(--color-bg-page);
-    padding: var(--space-2) var(--space-4);
-    box-shadow: 0 1px 0 var(--color-border-subtle);
-  }
-
-  /* The scrollport keeps 16px of content padding above the sticky shell. When
+  }  /* The scrollport keeps 16px of content padding above the sticky shell. When
      a deep link moves a long section underneath that gap, the old section's
      text could leak through as a clipped strip above the directory. Extend
      the shell's page-colored surface into the padding without changing the
@@ -4352,25 +4166,7 @@
     background: var(--color-bg-page);
     content: "";
     pointer-events: none;
-  }
-
-  .settings-nav-shell > .settings-nav {
-    position: static;
-    z-index: auto;
-    display: flex;
-    flex-direction: row;
-    flex: none;
-    gap: 6px;
-    width: 100%;
-    margin: 0;
-    border: 0;
-    background: transparent;
-    padding: 0;
-    overflow-x: auto;
-    box-shadow: none;
-  }
-
-  .settings-nav-link {
+  }  .settings-nav-link {
     flex: 0 0 auto;
     border: 1px solid var(--color-border);
     border-left-width: 1px;
@@ -5180,13 +4976,7 @@
    - Numeric metrics get tabular-nums.
    ========================================================================== */
 
-@layer components {
-  .app-sidebar {
-    background: var(--sidebar-fill);
-    border-right: 1px solid var(--color-border);
-  }
-
-  .app-header {
+@layer components {  .app-header {
     border-bottom: 1px solid var(--color-border-faint);
   }
 
@@ -5303,15 +5093,7 @@
   border-right: 1px solid var(--color-border);
   position: relative;
   z-index: 2;
-}
-
-:root[data-platform='macos'] .app-sidebar[data-vibrancy='native'] {
-  background: var(--color-bg-sidebar);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  backdrop-filter: blur(28px) saturate(180%);
-}
-
-/* ==========================================================================
+}/* ==========================================================================
    Product insights v2 · comparison, detail filters, entity and quota flows
    ========================================================================== */
 
@@ -7808,17 +7590,7 @@
   text-transform: none;
 }
 
-@media (max-width: 860px) {
-  .app-sidebar .sidebar-group-title {
-    height: 1px;
-    margin: 6px 12px;
-    padding: 0;
-    overflow: hidden;
-    background: var(--color-border-faint);
-    color: transparent;
-    font-size: 0;
-  }
-}
+@media (max-width: 860px) {}
 
 /* T10.306f：宽侧栏的用量分组与模型接入分组共用14px、图标、44px命中区。
    窄栏保留用量图标及三项菜单，入口依旧只在侧栏，不增加页内标签。 */
@@ -7827,26 +7599,7 @@
   min-block-size: 44px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-base);
-}
-
-.app-sidebar .nav-sub-item:hover,
-.app-sidebar .nav-sub-item.nav-item-active {
-  color: var(--color-text-primary);
-}
-
-.app-sidebar .nav-item-group-active {
-  color: var(--color-text-primary);
-}
-
-.app-sidebar .nav-item-group-active > svg {
-  color: var(--color-primary);
-}
-
-@media (max-width: 860px) {
-  .app-sidebar .nav-sub-item {
-    display: none;
-  }
-}
+}@media (max-width: 860px) {}
 
 .sidebar-usage-menu {
   transform-origin: top left;
@@ -7858,48 +7611,17 @@
   height: 18px;
   flex: none;
   stroke-width: 1.75;
-}
-
-.sidebar-tool-item {
-  color: var(--color-text-secondary);
-}
-
-.sidebar-tool-item:hover {
-  color: var(--color-text-primary);
-}
-
-/* Quick wallpaper actions are ordinary rows in the tools list (44px rows
+}/* Quick wallpaper actions are ordinary rows in the tools list (44px rows
    edge to edge, like the nav above). */
 .sidebar-wallpaper-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 0;
-}
-
-.sidebar-wallpaper-btn {
-  min-width: 0;
-}
-
-.sidebar-wallpaper-btn > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 桌面宽度下快捷工具并排成一行 44px 按钮（T10.275），省出一整行给一级入口。
+}/* 桌面宽度下快捷工具并排成一行 44px 按钮（T10.275），省出一整行给一级入口。
    每个按钮等分宽度（壁纸组按自身按钮数占份额），浅底填充读作按钮而非导航行；
    三个按钮（Windows 多一个锁屏壁纸）时只留图标，名称与 title 不变。 */
-@media (min-width: 861px) {
-  .sidebar-tools {
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    grid-template-columns: none;
-    gap: 4px;
-  }
-
-  .sidebar-wallpaper-row {
+@media (min-width: 861px) {  .sidebar-wallpaper-row {
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     grid-template-columns: none;
@@ -7908,39 +7630,7 @@
 
   .sidebar-wallpaper-row[data-tool-count="2"] {
     grid-column: span 2;
-  }
-
-  .sidebar-tools .sidebar-tool-item {
-    justify-content: center;
-    gap: 6px;
-    padding-inline: 6px;
-    font-size: var(--font-size-sm);
-  }
-
-  .sidebar-tools .sidebar-tool-item::before {
-    background: var(--color-bg-subtle);
-  }
-
-  .sidebar-tools .sidebar-tool-item:hover:not(:disabled)::before {
-    background: var(--color-bg-hover-mid);
-  }
-
-  .sidebar-tools .sidebar-tool-item > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .sidebar-tools[data-tool-count="3"] .sidebar-tool-item > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
+  }}
 
 /* Status card (spec §5.1): one quiet grouped surface, no frame. */
 .sidebar-status-card {
@@ -7951,16 +7641,7 @@
   border: 0;
   border-radius: var(--radius-lg);
   background: var(--color-bg-subtle);
-}
-
-.sidebar-status-header {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Static when idle; .tl-live-dot breathes only while a scan or sync runs. */
+}/* Static when idle; .tl-live-dot breathes only while a scan or sync runs. */
 .sidebar-status-dot {
   --tl-pulse-color: var(--color-primary-glow);
   flex: none;
@@ -7982,26 +7663,7 @@
 
 .sidebar-status-dot.is-offline {
   background: var(--color-text-tertiary);
-}
-
-.sidebar-status-text {
-  min-width: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--weight-label);
-  line-height: 1.35;
-}
-
-.sidebar-status-compact-label {
-  display: none;
-}
-
-.sidebar-status-actions {
-  display: flex;
-  gap: 6px;
-}
-
-/* Scan / sync: compact secondary buttons that keep the 44px target. */
+}/* Scan / sync: compact secondary buttons that keep the 44px target. */
 .sidebar-compact-btn {
   flex: 1;
   display: inline-flex;
@@ -8066,25 +7728,9 @@
     background-color var(--motion-hover) var(--ease-out-quart),
     box-shadow var(--motion-hover) var(--ease-out-quart),
     transform var(--motion-press) var(--ease-out-quart);
-}
-
-.sidebar-status-recovery:hover {
-  background: color-mix(in srgb, var(--color-primary) 15%, transparent);
-  box-shadow: inset 0 0 0 1px var(--color-primary-soft-border);
-}
-
-.sidebar-compact-btn:active:not(:disabled),
-.sidebar-status-recovery:active {
+}.sidebar-compact-btn:active:not(:disabled){
   transform: scale(0.97);
-}
-
-.sidebar-sync-recovery-hint {
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-xs);
-  line-height: 1.45;
-}
-
-/* 恢复原因只留给读屏（T10.275）：状态行已写明卡在哪一步，下方恢复按钮写明下一步，
+}/* 恢复原因只留给读屏（T10.275）：状态行已写明卡在哪一步，下方恢复按钮写明下一步，
    同步按钮的 title 给出完整原因；这段说明经 aria-describedby 仍随同步按钮朗读。
    省下的两到三行让 1200×800 首屏放得下整张状态卡。 */
 .app-sidebar .sidebar-sync-recovery-hint {
@@ -8095,17 +7741,7 @@
   clip: rect(0, 0, 0, 0);
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.sidebar-footer-version {
-  padding: 6px 12px 0;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-}
-
-/* ==========================================================================
+}/* ==========================================================================
    Settings Navigation Groups
    ========================================================================== */
 .settings-nav-group {
@@ -8313,14 +7949,7 @@
 
   .settings-section {
     scroll-margin-top: 270px;
-  }
-
-  .settings-nav-group {
-    min-width: 0;
-    margin-bottom: 0;
-  }
-
-  .settings-nav-group-title {
+  }  .settings-nav-group-title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -8392,14 +8021,7 @@
 
   .settings-nav.is-compact::-webkit-scrollbar {
     display: none;
-  }
-
-  .settings-nav.is-compact .settings-nav-group {
-    flex: 0 0 auto;
-    margin-bottom: 0;
-  }
-
-  .settings-nav.is-compact .settings-nav-group-title {
+  }  .settings-nav.is-compact .settings-nav-group-title {
     display: none;
   }
 
@@ -8432,37 +8054,7 @@
      a scrollbar, and disappears once the active item reaches the end. */
   .settings-nav-scroll-cue {
     display: none;
-  }
-
-  .settings-nav-shell > .settings-nav-scroll-cue.is-visible {
-    position: absolute;
-    inset-inline-end: 0;
-    top: 6px;
-    bottom: 6px;
-    z-index: 2;
-    display: grid;
-    width: 44px;
-    min-width: 44px;
-    place-items: center;
-    border: 0;
-    border-inline-start: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    padding: 0;
-    background: var(--color-bg-page);
-    color: var(--color-primary);
-    cursor: pointer;
-  }
-
-  .settings-nav-shell > .settings-nav-scroll-cue.is-visible:hover {
-    color: var(--color-text-primary);
-  }
-
-  .settings-nav-shell > .settings-nav-scroll-cue.is-visible:focus-visible {
-    outline: 2px solid var(--color-primary-focus);
-    outline-offset: -2px;
-  }
-
-  /* Status and privacy-boundary values are evidence, not decorative labels.
+  }  /* Status and privacy-boundary values are evidence, not decorative labels.
      Let phone users read the complete state before the action row rather than
      forcing them to infer it from a single-line ellipsis. */
   .settings-value {
@@ -8632,63 +8224,7 @@
    first responsive block. Keep these rail rules at the end of the component
    rules so the narrow geometry cannot be silently replaced by desktop values.
    In particular, a 31px content column must not shrink a 44px recovery target. */
-@media (max-width: 860px) {
-  .sidebar-status-card {
-    width: 100%;
-    min-width: 0;
-    padding: 4px;
-  }
-
-  .sidebar-status-header {
-    min-width: 0;
-    justify-content: center;
-  }
-
-  .sidebar-status-actions {
-    min-width: 0;
-    align-items: center;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .sidebar-status-actions .sidebar-compact-btn {
-    flex: 0 0 44px;
-    width: 44px;
-    min-width: 44px;
-    min-block-size: 44px;
-    min-height: 44px;
-    padding: 0;
-  }
-
-  .sidebar-status-recovery {
-    width: 44px;
-    min-width: 44px;
-    max-width: 44px;
-    flex: 0 0 44px;
-    padding: 0;
-  }
-
-  .sidebar-status-actions .sidebar-compact-btn,
-  .sidebar-status-recovery {
-    flex-direction: row;
-    gap: 0;
-  }
-
-  .sidebar-status-actions .sidebar-compact-btn > span,
-  .sidebar-status-recovery > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  /* Icon-only status actions remain visually quiet in the rail, but their
+@media (max-width: 860px) {  /* Icon-only status actions remain visually quiet in the rail, but their
      meaning must still be discoverable without relying on browser-native
      title bubbles. Show a compact product tooltip on pointer hover and
      keyboard focus; the full accessible name/title remains the source of
@@ -8697,49 +8233,7 @@
   .sidebar-status-recovery[data-tooltip] {
     position: relative;
     z-index: 1;
-  }
-
-  .sidebar-status-actions .sidebar-compact-btn[data-tooltip]::after,
-  .sidebar-status-recovery[data-tooltip]::after {
-    position: absolute;
-    z-index: 2;
-    top: 50%;
-    left: calc(100% + 8px);
-    width: max-content;
-    max-width: 180px;
-    padding: 6px 9px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-input);
-    background: var(--color-bg-popover);
-    box-shadow: var(--shadow-float);
-    color: var(--color-text-primary);
-    content: attr(data-tooltip);
-    font-size: var(--font-size-xs);
-    font-weight: var(--weight-label);
-    line-height: 1.35;
-    opacity: 0;
-    pointer-events: none;
-    transform: translate(-4px, -50%);
-    transition:
-      opacity var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-hover) var(--ease-out-quart);
-    white-space: normal;
-  }
-
-  .sidebar-status-actions .sidebar-compact-btn[data-tooltip]:hover::after,
-  .sidebar-status-actions .sidebar-compact-btn[data-tooltip]:focus-visible::after,
-  .sidebar-status-recovery[data-tooltip]:hover::after,
-  .sidebar-status-recovery[data-tooltip]:focus-visible::after {
-    opacity: 1;
-    transform: translate(0, -50%);
-  }
-
-.sidebar-footer-version {
-    width: 100%;
-    min-width: 0;
-    overflow: hidden;
-  }
-}
+  }}
 
 /* At narrow desktop widths, and at the supported short-window height, keep
    the commands on one horizontal line. Reuse the complete phone scroll cue
@@ -8846,28 +8340,7 @@
   }
 }
 
-@media (forced-colors: active) {
-  html,
-  body,
-  #root,
-  .app-shell,
-  .app-main,
-  .app-content,
-  .app-sidebar,
-  .sidebar-surface,
-  .app-header,
-  .panel,
-  .card,
-  .metric-card,
-  .settings-nav,
-  .settings-card,
-  .settings-info-card,
-  .detail-filter-panel,
-  .detail-multiselect-popover,
-  .theme-menu-popover,
-  .custom-range-popover,
-  .modal-content,
-  .toast {
+@media (forced-colors: active) {html, body, #root, .app-shell, .app-main, .app-content, .app-header, .panel, .card, .metric-card, .settings-nav, .settings-card, .settings-info-card, .detail-filter-panel, .detail-multiselect-popover, .theme-menu-popover, .custom-range-popover, .modal-content, .toast{
     background: Canvas;
     background-image: none;
     color: CanvasText;
@@ -8875,13 +8348,7 @@
     box-shadow: none;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-  }
-
-  .app-sidebar {
-    border-right: 1px solid ButtonText;
-  }
-
-  .modal-overlay {
+  }  .modal-overlay {
     background: Canvas;
     background-image: none;
     backdrop-filter: none;
@@ -8974,13 +8441,7 @@
   .badge-subtle {
     background: Canvas;
     color: CanvasText;
-  }
-
-  .sidebar-logo {
-    color: CanvasText;
-  }
-
-  /* Primary actions keep the Highlight fill from --color-primary-fill. Under
+  }  /* Primary actions keep the Highlight fill from --color-primary-fill. Under
      forced-color-adjust: auto the UA paints a Canvas backplate behind the
      label, and HighlightText on Canvas is invisible (black on black in dark
      themes, white on white in light ones) (T10.150 QA F2). */
@@ -9008,11 +8469,7 @@
 
   ::placeholder {
     color: GrayText;
-  }
-
-  .header-controls-scroll-cue.is-visible,
-  .log-table-scroll-cue.is-visible,
-  .settings-nav-shell > .settings-nav-scroll-cue.is-visible {
+  }.header-controls-scroll-cue.is-visible, .log-table-scroll-cue.is-visible{
     background: Canvas;
     color: Highlight;
     border-color: ButtonText;

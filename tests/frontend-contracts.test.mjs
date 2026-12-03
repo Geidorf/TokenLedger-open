@@ -3511,8 +3511,8 @@ test('desktop settings cards and loading states expose their information hierarc
 
 test('desktop settings directory preserves destination labels beside state chips', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  // ADR-ARCH-320：旧侧栏壳（.settings-nav-shell）整簇删除，目录宽度只剩活着的 .settings-nav 守。
   assert.match(css, /\.settings-nav \{[\s\S]*flex:\s*0 0 184px;/);
-  assert.match(css, /\.settings-nav-shell \{[\s\S]*flex:\s*0 0 184px;/);
   assert.match(css, /“数据与帮助”/);
 });
 
@@ -3779,14 +3779,13 @@ test('top bar segments and icon actions preserve a 44px target (GLB-03)', () => 
   assert.match(sidebar, /id="sidebar-sync-recovery-hint"/);
 });
 
-test('侧栏紧凑布局：二级入口统一 44px，快捷工具桌面并排，恢复原因只留给读屏（T10.300e）', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
+test('侧栏恢复说明仍以读屏文本存在（T10.300e 的存量契约）', () => {
+  // ADR-ARCH-320：这条原本还断言四条 `.app-sidebar` / `.sidebar-tools` 的旧样式规则，
+  // 而那些类名在组件里早已不存在（守死代码）。样式断言删掉，只留下真正活着的契约：
+  // 恢复原因必须是给读屏看的文本节点，并且被输入控件的 aria-describedby 关联。
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(css, /\.app-sidebar \.nav-sub-item \{[^}]*min-height: 44px;[^}]*min-block-size: 44px;/);
-  assert.match(css, /@media \(min-width: 861px\) \{\n  \.sidebar-tools \{[^}]*grid-auto-flow: column;/);
-  assert.match(css, /\.sidebar-tools\[data-tool-count="3"\] \.sidebar-tool-item > span \{[^}]*clip-path: inset\(50%\);/);
-  assert.match(css, /\n\.app-sidebar \.sidebar-sync-recovery-hint \{[^}]*position: absolute;[^}]*clip-path: inset\(50%\);/);
-  assert.match(sidebar, /id="sidebar-sync-recovery-hint"/);
+  assert.match(sidebar, /<span id="sidebar-sync-recovery-hint" className="sr-only">/);
+  assert.match(sidebar, /aria-describedby=\{syncRecoveryHint \? 'sidebar-sync-recovery-hint' : undefined\}/);
 });
 
 test('顶栏底色：浏览器不透明，只有原生 macOS 窗口标记毛玻璃（T10.277 延续）', () => {
@@ -5540,7 +5539,6 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
     readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css')),
     /@media \(forced-colors: active\) \{\s*\.share-modal-icon \{\s*background: Canvas;\s*color: CanvasText;\s*\}/,
   );
-  assert.match(finalForced, /\.sidebar-logo \{\s*color: CanvasText;\s*\}/);
 });
 
 // T10.75：门禁真实性。这三条守的是「门禁必须真的度量了什么」，而不是某段代码
