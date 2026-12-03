@@ -49,6 +49,18 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 那条改成只守**仍然活着**的契约（`sr-only` 恢复说明 + `aria-describedby`）。
 走查：Playwright Chromium/WebKit × 1200×800 / 1280×860 四组，0 页面错误、0 越界控件。
 
+#### `widget/WidgetQuotaBars.kt`（15 条）：要用「调用方注入格式化」而不是传通道
+
+2026-12-04 试过给 `widgetQuotaBarValueText` / `widgetQuotaBarAccessibility` / `formatQuotaBarReset` /
+`formatHiddenQuotaWindows` / `widgetQuotaBarRows` 都加 `look`，编译一路往下追到 **`WidgetStateRepository`**
+（缓存层）也在调 `widgetQuotaBarRows`——那里**没有 `Resources`**，硬塞通道会把界面语言漏进存储层。
+
+**该文件自己的答案是现成的**：它已经有一个 `WidgetQuotaLabels`（把 `providerName` / `compactProviderName` /
+`compactWindowLabel` 做成**调用方注入的函数**，默认退回上游原文），注释里也写明「本文件是纯逻辑，
+不 import Android/Glance」。所以这批应该**扩这个注入面**：把「数值文字 / 重置倒计时 / 隐藏计数」也做成
+`WidgetQuotaLabels` 的成员，由渲染层（`WidgetCardRows`、`WidgetModeCards`、截图夹具）提供带资源的实现，
+存储层继续用默认值。这样既不动存储层，也不破坏「纯逻辑可 JVM 单测」。
+
 #### `VALUE_UNAVAILABLE` 专项（2026-12-04 实测，**留给专门一轮**）
 
 目标：让 `LedgerFormatting` 里 `VALUE_UNAVAILABLE = "不可得"` 与 `COST_UNAVAILABLE_SPOKEN = "预估费用不可得"`
