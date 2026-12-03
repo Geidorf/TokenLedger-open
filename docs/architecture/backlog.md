@@ -508,6 +508,16 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 3. `V2AmbientGlance` 里有一处在**非 composable** 的读屏串里（`@Composable invocations can only…`），
    得先按 ADR-ARCH-272 提局部量。
 
+**2026-12-04 第二次尝试（更进了一步，仍回滚）**：这次连带把 `WidgetLayout` 的三层读屏构造器
+（`widgetUsageDescription` / `widgetLayoutDescription` / `widgetQuotaBarsDescription`）都改成收 `Resources`，
+结果发现**真实依赖面是 5 个文件**：`AuditPresentation.dashboardQuerySummary`（要新加 `res` 参数）、
+`WidgetCardRows`（Glance 里 `semantics {}` 非 composable，得先提局部量）、`TokenLedgerWidget`（同上）、
+`InsightCalendar.dashboardRangeLabel`（纯函数，要加 `res`）、以及 `WidgetLayout` 里 `usage.range.label`
+用的是 **`WidgetRange` 这个另外的枚举**——它也得一起改，否则改完 `RangeKey` 反而多一处编译错误。
+**下一步的正确起点**：把 `RangeKey` 与 `WidgetRange` **当一个任务做**，并先把
+`dashboardQuerySummary` / `dashboardRangeLabel` / 三个 widget 读屏构造器的 `res` 参数一次加好（纯函数先行），
+再切枚举——这样枚举一改就只剩「传参」一种错误，而不是五种。
+
 **结论**：这个枚举不能像 `WidgetThemeMode` 那样「改字段 + 补 `res`」一把过，得**按文件逐个来**：
 先 `grep -n "\.label"` 把每个文件的**接收者表达式**抄下来（`state.query.range`、`summary.range`、
 `range`、`selected.range`…），确认每个落点是否在 composable 内，再动手。本批已整体回滚，未留半成品。
