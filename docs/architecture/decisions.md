@@ -244,6 +244,7 @@
 - [ADR-ARCH-258](#adr-arch-258) 时间戳与相对重置「算不出来」时返回 `null`，不再各自背一句「未知」
 - [ADR-ARCH-259](#adr-arch-259) 额度读屏内容拆成「片段顺序」+「连接词」：`LedgerQuotaCardLogic` 中文基线归零
 - [ADR-ARCH-260](#adr-arch-260) 活动节律：星期标签与日期格式也是文案，读屏列表只挑「哪些小时有量」
+- [ADR-ARCH-261](#adr-arch-261) 活动节律收尾：`"周" + 星期名` 这类「固定字拼接」全部改成整句模板
 
 ---
 
@@ -5540,3 +5541,24 @@ fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败，中文逐字未变）、`test:frontend` 330、`check:copy`
 （安卓 1,238/105 → **1,219/105**；该文件 34 → 15）。
+
+## ADR-ARCH-261 活动节律收尾：`"周" + 星期名` 这类「固定字拼接」全部改成整句模板
+
+**背景**：`ui/rhythm` 余下 15 条，几乎都是「固定字 + 变量」的拼接：
+`"按$title"`、`"${rows.size} 个$title · 有效 Token"`、`"另有 ${n} 个$title"`、
+`"最忙 HH:00–HH:00 · X Token"`、`"24 小时分布，最忙 A 点到 B 点…"`、以及一句 129 字的云端说明常量。
+
+**决定**：全部改成带 `%N$s` 的模板（`rhythm_ranking_by` / `rhythm_ranking_count` / `rhythm_ranking_more` /
+`rhythm_busiest_hour` / `rhythm_hour_a11y` / `rhythm_range` / `rhythm_range_truncated` / `rhythm_summary_counts`），
+并把 `RHYTHM_CLOUD_LIMIT_NOTE` 这个 `const val` 换成资源（它是**一屏说明文案**，常量形式让它无法翻译）。
+
+**「Agent」为什么不进资源**：它是**产品名/技术名词**，不是可翻译文案；`V2RhythmRanking` 的 `title`
+仍是字符串参数，模型那一侧传 `stringResource(R.string.rhythm_models)`，Agent 那一侧传字面量。
+这与「数据 vs 文案」的分界一致（同 ADR-ARCH-227 对 `QuotaLabels` 上游标签的处理）。
+
+**收敛**：`V2RhythmSection.kt` 中文基线 **34 → 0**，从 `android-copy-baseline.json` 整条移除
+（安卓文件数 105 → 104）。这是本分支第二个整文件清零的界面文件。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败：中文逐字未变，`%02d` 的补零仍在代码里、只把「最忙 …」整句留给模板）、
+`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`（安卓 1,219/105 → **1,204/104**）。

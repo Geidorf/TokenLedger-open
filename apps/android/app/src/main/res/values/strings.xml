@@ -415,4 +415,19 @@
     <string name="rhythm_hours_separator">、</string>
     <string name="rhythm_busiest_weekday">周%1$s用得最多 · 颜色越深 Token 越多</string>
     <string name="rhythm_weekday_total">周%1$s，合计 %2$s 有效 Token；</string>
+    <string name="rhythm_cloud_note">活动节律按小时汇总。会话、账号与平均 Context 构成需要在桌面开启对应同步；云端不包含逐条请求内容。</string>
+    <string name="rhythm_models">模型</string>
+    <string name="rhythm_title">活动节律</string>
+    <string name="rhythm_range">%1$s – %2$s</string>
+    <string name="rhythm_range_truncated">%1$s – %2$s · 仅统计最近 731 天</string>
+    <string name="rhythm_effective_tokens">有效 Token</string>
+    <string name="rhythm_summary_counts">%1$s 条记录 · 活跃 %2$d 天 · %3$d 个 Agent · %4$d 个模型</string>
+    <string name="rhythm_hour_a11y">24 小时分布，最忙 %1$d 点到 %2$d 点，%3$s 有效 Token；%4$s</string>
+    <string name="rhythm_hour_title">一天里的时段</string>
+    <string name="rhythm_busiest_hour">最忙 %1$s:%2$s–%3$s:%4$s · %5$s Token</string>
+    <string name="rhythm_weekday_title">星期 × 时段</string>
+    <string name="rhythm_ranking_by">按%1$s</string>
+    <string name="rhythm_ranking_count">%1$d 个%2$s · 有效 Token</string>
+    <string name="rhythm_ranking_row_a11y">%1$s，%2$s 有效 Token，占 %3$s</string>
+    <string name="rhythm_ranking_more">另有 %1$d 个%2$s</string>
 </resources>

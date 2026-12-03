@@ -38,9 +38,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.format.DateTimeFormatter
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
-
-internal const val RHYTHM_CLOUD_LIMIT_NOTE =
-    "活动节律按小时汇总。会话、账号与平均 Context 构成需要在桌面开启对应同步；云端不包含逐条请求内容。"
+import androidx.compose.ui.res.stringResource
 
 /** 星期标签（周一起）：文案在资源里，取哪一种语言由调用点决定（ADR-ARCH-260）。 */
 private val WEEKDAY_LABEL_RES = listOf(
@@ -83,7 +81,7 @@ internal fun LazyListScope.v2RhythmItems(palette: MobileV2Palette, feed: RhythmF
                     fontSize = LedgerFont.label
                 )
                 if (feed.failure == RhythmReadFailure.Unavailable) {
-                    TextButton(onClick = feed.retry) { Text("重试") }
+                    TextButton(onClick = feed.retry) { Text(stringResource(R.string.common_retry)) }
                 }
             }
         }
@@ -101,7 +99,7 @@ internal fun LazyListScope.v2RhythmItems(palette: MobileV2Palette, feed: RhythmF
         V2RhythmRanking(palette, "Agent", rhythm.tools.map { it.id to it.tokens }, rhythm.summary.tokens, agent = true)
     }
     item(key = "rhythm-models", contentType = "sources") {
-        V2RhythmRanking(palette, "模型", rhythm.modelTotals, rhythm.summary.tokens, agent = false)
+        V2RhythmRanking(palette, stringResource(R.string.rhythm_models), rhythm.modelTotals, rhythm.summary.tokens, agent = false)
     }
     item(key = "rhythm-note", contentType = "context") { V2RhythmNote(palette) }
 }
@@ -111,19 +109,28 @@ private fun V2RhythmSummaryCard(palette: MobileV2Palette, rhythm: ActivityRhythm
     val res = LocalContext.current.resources
     val summary = rhythm.summary
     V2Card(palette) {
-        Text("活动节律", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+        Text(res.getString(R.string.rhythm_title), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
         Text(
-            "${rhythm.start.format(rhythmDateFormatter(res))} – ${rhythm.end.format(rhythmDateFormatter(res))}" +
-                if (rhythm.rangeTruncated) " · 仅统计最近 731 天" else "",
+            res.getString(
+                if (rhythm.rangeTruncated) R.string.rhythm_range_truncated else R.string.rhythm_range,
+                rhythm.start.format(rhythmDateFormatter(res)),
+                rhythm.end.format(rhythmDateFormatter(res))
+            ),
             color = palette.faint,
             fontSize = LedgerFont.caption
         )
         Spacer(Modifier.height(LedgerSpace.sm))
         Text(v2FormatTokens(summary.tokens), color = palette.text, fontSize = LedgerFont.displaySmall, fontWeight = FontWeight.SemiBold)
-        Text("有效 Token", color = palette.muted, fontSize = LedgerFont.caption)
+        Text(res.getString(R.string.rhythm_effective_tokens), color = palette.muted, fontSize = LedgerFont.caption)
         Spacer(Modifier.height(LedgerSpace.sm))
         Text(
-            "${v2FormatNumber(summary.requests)} 条记录 · 活跃 ${summary.activeDays} 天 · ${summary.toolCount} 个 Agent · ${summary.modelCount} 个模型",
+            res.getString(
+                R.string.rhythm_summary_counts,
+                v2FormatNumber(summary.requests),
+                summary.activeDays,
+                summary.toolCount,
+                summary.modelCount
+            ),
             color = palette.muted,
             fontSize = LedgerFont.label
         )
@@ -155,12 +162,24 @@ private fun V2RhythmHourCard(palette: MobileV2Palette, rhythm: ActivityRhythm) {
     val hours = rhythm.hourTotals
     val peakHour = hours.indices.maxByOrNull { hours[it].tokens } ?: 0
     val maximum = hours.maxOf { it.tokens }.coerceAtLeast(1L)
-    val description = "24 小时分布，最忙 $peakHour 点到 ${peakHour + 1} 点，${v2FormatTokens(hours[peakHour].tokens)} 有效 Token；" +
+    val description = res.getString(
+        R.string.rhythm_hour_a11y,
+        peakHour,
+        peakHour + 1,
+        v2FormatTokens(hours[peakHour].tokens),
         rhythmHourBreakdown(hours.map { it.tokens }, res)
+    )
     V2Card(palette) {
-        Text("一天里的时段", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+        Text(res.getString(R.string.rhythm_hour_title), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
         Text(
-            "最忙 ${"%02d".format(peakHour)}:00–${"%02d".format((peakHour + 1) % 24)}:00 · ${v2FormatTokens(hours[peakHour].tokens)} Token",
+            res.getString(
+                R.string.rhythm_busiest_hour,
+                "%02d".format(peakHour),
+                "00",
+                "%02d".format((peakHour + 1) % 24),
+                "00",
+                v2FormatTokens(hours[peakHour].tokens)
+            ),
             color = palette.muted,
             fontSize = LedgerFont.caption
         )
@@ -212,7 +231,7 @@ private fun V2RhythmWeekdayCard(palette: MobileV2Palette, rhythm: ActivityRhythm
     val maximum = grid.maxOf { row -> row.maxOrNull() ?: 0L }.coerceAtLeast(1L)
     val busiest = grid.indices.maxByOrNull { grid[it].sum() } ?: 0
     V2Card(palette) {
-        Text("星期 × 时段", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+        Text(res.getString(R.string.rhythm_weekday_title), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
         Text(
             res.getString(R.string.rhythm_busiest_weekday, weekdayLabel(busiest, res)),
             color = palette.muted,
@@ -264,11 +283,12 @@ private fun V2RhythmRanking(
     total: Long,
     agent: Boolean
 ) {
+    val res = LocalContext.current.resources
     val shown = rows.take(8)
     val maximum = shown.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
     V2Card(palette) {
-        Text("按$title", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
-        Text("${rows.size} 个$title · 有效 Token", color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.padding(bottom = LedgerSpace.sm))
+        Text(res.getString(R.string.rhythm_ranking_by, title), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+        Text(res.getString(R.string.rhythm_ranking_count, rows.size, title), color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.padding(bottom = LedgerSpace.sm))
         HorizontalDivider(color = palette.divider)
         shown.forEach { (name, tokens) ->
             val color = if (agent) {
@@ -281,7 +301,12 @@ private fun V2RhythmRanking(
                 Modifier
                     .fillMaxWidth()
                     .v2DataBarBackground(palette, color, tokens.toFloat() / maximum)
-                    .semantics(mergeDescendants = true) { contentDescription = "$name，${v2FormatTokens(tokens)} 有效 Token，占 $share" }
+                    .semantics(mergeDescendants = true) { contentDescription = res.getString(
+                        R.string.rhythm_ranking_row_a11y,
+                        name,
+                        v2FormatTokens(tokens),
+                        share
+                    ) }
                     .padding(vertical = LedgerSpace.sm, horizontal = LedgerSpace.xs)
             ) {
                 V2SourceTile(palette, name, color)
@@ -294,7 +319,7 @@ private fun V2RhythmRanking(
             }
         }
         if (rows.size > shown.size) {
-            Text("另有 ${rows.size - shown.size} 个$title", color = palette.faint, fontSize = LedgerFont.caption, modifier = Modifier.padding(top = LedgerSpace.sm))
+            Text(res.getString(R.string.rhythm_ranking_more, rows.size - shown.size, title), color = palette.faint, fontSize = LedgerFont.caption, modifier = Modifier.padding(top = LedgerSpace.sm))
         }
     }
 }
@@ -302,7 +327,7 @@ private fun V2RhythmRanking(
 @Composable
 private fun V2RhythmNote(palette: MobileV2Palette) {
     Text(
-        RHYTHM_CLOUD_LIMIT_NOTE,
+        stringResource(R.string.rhythm_cloud_note),
         color = palette.faint,
         fontSize = LedgerFont.caption,
         modifier = Modifier.padding(horizontal = LedgerSpace.lg, vertical = LedgerSpace.sm)

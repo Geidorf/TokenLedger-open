@@ -415,4 +415,19 @@
     <string name="rhythm_hours_separator">, </string>
     <string name="rhythm_busiest_weekday">%1$s has the most usage · darker means more tokens</string>
     <string name="rhythm_weekday_total">%1$s, %2$s effective tokens in total; </string>
+    <string name="rhythm_cloud_note">Activity rhythm is aggregated by hour. Sessions, accounts and average context need their own desktop sync; the cloud has no per-request content.</string>
+    <string name="rhythm_models">models</string>
+    <string name="rhythm_title">Activity rhythm</string>
+    <string name="rhythm_range">%1$s – %2$s</string>
+    <string name="rhythm_range_truncated">%1$s – %2$s · last 731 days only</string>
+    <string name="rhythm_effective_tokens">Effective tokens</string>
+    <string name="rhythm_summary_counts">%1$s records · active %2$d days · %3$d agents · %4$d models</string>
+    <string name="rhythm_hour_a11y">24-hour distribution, busiest %1$d:00–%2$d:00 with %3$s effective tokens; %4$s</string>
+    <string name="rhythm_hour_title">Hours of the day</string>
+    <string name="rhythm_busiest_hour">Busiest %1$s:%2$s–%3$s:%4$s · %5$s tokens</string>
+    <string name="rhythm_weekday_title">Weekday × hour</string>
+    <string name="rhythm_ranking_by">By %1$s</string>
+    <string name="rhythm_ranking_count">%1$d %2$s · effective tokens</string>
+    <string name="rhythm_ranking_row_a11y">%1$s, %2$s effective tokens, %3$s</string>
+    <string name="rhythm_ranking_more">%1$d more %2$s</string>
 </resources>
