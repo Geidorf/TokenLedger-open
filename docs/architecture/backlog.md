@@ -421,8 +421,15 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 | 图表（图例 + 构成环） | 10 → 0 | 246 |
 
 **还剩（按顺序）**：
-1. `ui/me/V2MeModels.kt` **26**、`ui/foundation/V2Formatters.kt` **40**——都是纯逻辑，要先拆「语义 + 渲染」
-   （同 ADR-ARCH-235/238 的形状）；
+1. `ui/foundation/V2Formatters.kt` 余 **1** 条：`v2ShortDateTime` 返回「未知」。
+   **2026-12-03 实测（这次没做完，已回滚）**：22 个调用点里有 **9 处在非 composable 上下文**
+   （`semantics { }`、`remember { }`、`Modifier` 扩展）：`V2AmbientQuotaComponents` 10 处、
+   `V2AtomicComponents` 2 处、`V2AmbientComponents` 2 处、`V2WidgetPreviewCard` 1 处、`V2EntityContent` 2 处、
+   `V2ProviderCard`/`V2QuotaSection`/`V2QuotaSummaryCard` 各 1–2 处。直接改成
+   `v2ShortDateTime(x, LocalContext.current.resources)` 会在这些位置报
+   「@Composable invocations can only happen from the context of a @Composable function」。
+   正确顺序：**先给这 9 处把时间戳提到上层算成局部量**（或把 `res` 作为参数传进那个 Modifier 扩展），
+   再动纯函数签名——这与 ADR-ARCH-267 里 `tokenModeToggle` 的「先解连锁点」是同一手法。
 2. `ui/dimensions` **58**、`ui/rhythm` **34**——composable 为主，直接 `stringResource`；
 3. 「渲染层产出中文、逻辑层再用中文判断」那一批：`LedgerQuotaCardLogic` 35 条 + `v2CacheHit` 的
    「不可得」+ `v2QuotaReason` 等 formatters，要一起改成「kind + 数字」；
