@@ -34,6 +34,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
+import com.jeidorf.tokenledger.mobile.formatCostForDisplayOrNull
+import com.jeidorf.tokenledger.mobile.formatSignedCurrencyAmountOrNull
 
 /** 美元金额 → 本币种文案（[formatCostForDisplay]）；读不到写「不可得」，明细单条记录用 [CostPrecision.Record]。 */
 internal fun v2FormatMoney(
@@ -42,7 +44,8 @@ internal fun v2FormatMoney(
     masked: Boolean = PrivacyStore.isCostMaskEnabled(context),
     currency: CurrencyUnit = CurrencyUnit.CNY,
     precision: CostPrecision = CostPrecision.Summary
-): String = formatCostForDisplay(value, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE, masked, currency, precision)
+): String = formatCostForDisplayOrNull(value, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE, masked, currency, precision)
+    ?: context.getString(R.string.common_unavailable)
 
 /** 变化率（[formatChangePercent]）；没有百分比时回退到「基线缺失」（比较语义由 C2 统一，ADR-ARCH-269）。 */
 internal fun v2FormatPercent(value: Double?, res: Resources): String =
@@ -90,7 +93,10 @@ internal fun v2SignedMoney(
     masked: Boolean = PrivacyStore.isCostMaskEnabled(context),
     currency: CurrencyUnit = CurrencyUnit.CNY
 ): String = if (masked) "${currency.symbol}***.*"
-    else formatSignedCurrencyAmount(value?.let { currency.convertFromUsd(it, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE) }, currency)
+    else formatSignedCurrencyAmountOrNull(
+        value?.let { currency.convertFromUsd(it, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE) },
+        currency
+    ) ?: context.getString(R.string.common_unavailable)
 
 // 有效 Token 恒等于 输入+输出，不回退到 model.total（与桌面/Rust/Supabase 口径一致）。
 internal fun v2ModelEffectiveTokens(model: ModelStat): Long = model.effectiveTokens

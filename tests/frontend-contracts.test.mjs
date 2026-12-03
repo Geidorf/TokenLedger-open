@@ -6699,7 +6699,12 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   assert.match(logic, /fun format\([\s\S]{0,200}?\): String = formatCostForDisplay\(usdAmount, exchangeRate, masked, this\)/u,
     'CurrencyUnit.format 没走共用出口');
   const daily = between(logic, 'internal fun dailyAmountLabel(', 'internal data class RecentDailyActivityRow(');
-  assert.match(daily, /val text = formatCurrencyAmount\(amount, currency\)/u, 'dailyAmountLabel 没走共用出口');
+  // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍然是同一个 formatCurrencyAmountOrNull。
+  assert.match(
+    daily,
+    /val text = formatCurrencyAmountOrNull\(amount, currency\) \?: return unavailable/u,
+    'dailyAmountLabel 没走共用出口'
+  );
   assert.doesNotMatch(daily, /String\.format/u, 'dailyAmountLabel 又自己格式化金额');
   // 小组件与海报不再各写一份不带千分位的 ¥%.2f。
   const widgetModel = readSource(path.join(ANDROID_MOBILE_DIR, 'widget', 'WidgetModel.kt'));

@@ -17,6 +17,7 @@ import java.time.LocalDate
 import android.content.res.Resources
 import com.jeidorf.tokenledger.mobile.R
 import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.formatChangePercentOrNull
 
 /**
  * 今日主卡的纯展示（T10.173 §4.5、§7.1，并入 C6 / Q3 推荐项 B）。
@@ -133,7 +134,7 @@ internal fun heroChangeCapsule(comparison: UsageComparison?, delta: MetricDelta?
     if (delta.direction == "new") return HeroChangeCapsule(HeroBaselineKind.New, null, null)
     val percent = delta.percent
     if (percent == null || !percent.isFinite()) return HeroChangeCapsule(HeroBaselineKind.Missing, null, null)
-    val text = formatChangePercent(percent)
+    val text = formatChangePercentOrNull(percent) ?: return HeroChangeCapsule(HeroBaselineKind.Missing, null, null)
     // 持平不画箭头。判据用数值而不是「渲染出来是不是 0.0%」（ADR-ARCH-265 的反面案例）：
     // 百分比按一位小数显示，绝对值小于 0.05 时显示为 0.0%。
     val arrowUp = if (kotlin.math.abs(percent) < 0.05) null else percent > 0.0

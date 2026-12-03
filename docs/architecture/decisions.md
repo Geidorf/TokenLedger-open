@@ -305,6 +305,7 @@
 - [ADR-ARCH-320](#adr-arch-320) 旧侧栏样式整簇删除：「守死代码的断言」要跟着规则一起走
 - [ADR-ARCH-321](#adr-arch-321) 给「不可得」格式化器加 `...OrNull` 兼容层：让专项能分批做且全程绿
 - [ADR-ARCH-322](#adr-arch-322) 「不可得」专项第 2 步：占比域四个调用点改用 `...OrNull`
+- [ADR-ARCH-323](#adr-arch-323) 「不可得」专项第 3 步：变化率、金额展示与内部调用点改走 `...OrNull`
 
 ---
 
@@ -6955,3 +6956,24 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0
 （0 张重录）、`test:frontend` 331。
+
+## ADR-ARCH-323 「不可得」专项第 3 步：变化率、金额展示与内部调用点改走 `...OrNull`
+
+**背景**：兼容层铺好之后，把**不需要跨域级联**的调用点先迁掉。
+
+**改动**：
+- `formatChangePercent` 两处调用（今日主卡的百分比胶囊、趋势表的变化率）改用 `formatChangePercentOrNull`；
+  胶囊那边 `null` 直接落回 `HeroBaselineKind.Missing`——**「算不出来」与「基线缺失」本来就是同一件事**；
+- `v2FormatMoney` / `v2SignedMoney`（都拿得到 `Context`）用 `...OrNull` + `context.getString(R.string.common_unavailable)`；
+- `LedgerFormatting` 内部三处（`formatSignedCurrencyAmountOrNull`、`formatCostForDisplayOrNull`、
+  `dailyAmountLabel` 的金额文本）也改走 `OrNull`，`dailyAmountLabel` 缺值直接复用已有的 `unavailable` 标签。
+
+**契约同步**：「金额只有一份格式化」那条断言原来钉 `val text = formatCurrencyAmount(amount, currency)`，
+改成钉 `formatCurrencyAmountOrNull(...) ?: return unavailable`——**出口没变，只是多了缺值分支**。
+
+**还没迁的（下一批）**：`CurrencyUnit.format`（2 个调用点，要连 `trendTableValue` 一起改）、
+`WidgetModel.formatCny`、`SharePosterCopyFormatting.formatNetSavedCny`、`HeatmapValueFormat.format`。
+这四个都还要跨一层语义（趋势表/小组件/海报/热力格的缺值表现各不相同），迁完再删两个 `const val`。
+
+**验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
+`test:frontend` 331。

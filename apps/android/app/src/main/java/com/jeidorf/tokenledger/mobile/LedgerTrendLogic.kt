@@ -83,7 +83,7 @@ internal fun deltaPresentation(delta: MetricDelta?): DeltaPresentation {
         else -> DeltaLabelKind.Percent
     }
     // 数字写法走共用的变化率格式（R-11）；此前这里跟随系统 Locale（德语系统写 +12,5%）。
-    val label = if (kind == DeltaLabelKind.Percent) formatChangePercent(delta.percent!!) else null
+    val label = if (kind == DeltaLabelKind.Percent) formatChangePercentOrNull(delta.percent!!) else null
     val tone = when (delta.direction) {
         "down" -> DeltaTone.Positive
         "up", "new" -> DeltaTone.Warning

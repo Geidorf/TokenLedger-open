@@ -193,7 +193,7 @@ internal fun formatSignedCurrencyAmount(amount: Double?, currency: CurrencyUnit)
 internal fun formatSignedCurrencyAmountOrNull(amount: Double?, currency: CurrencyUnit): String? {
     if (amount == null || !amount.isFinite()) return null
     if (amount == 0.0) return "${currency.symbol}0.00"
-    val magnitude = formatCurrencyAmount(kotlin.math.abs(amount), currency)
+    val magnitude = formatCurrencyAmountOrNull(kotlin.math.abs(amount), currency) ?: return null
     return (if (amount > 0.0) "+" else MINUS_SIGN) + magnitude
 }
 
@@ -214,7 +214,7 @@ internal fun formatCostForDisplayOrNull(
     precision: CostPrecision = CostPrecision.Summary
 ): String? {
     if (masked) return "${currency.symbol}***.*"
-    return formatCurrencyAmount(value?.let { currency.convertFromUsd(it, exchangeRate) }, currency, precision)
+    return formatCurrencyAmountOrNull(value?.let { currency.convertFromUsd(it, exchangeRate) }, currency, precision)
 }
 
 /** Display-only projection: hidden costs never reach visible or accessibility strings. */
@@ -243,7 +243,7 @@ internal fun dailyAmountLabel(
     val unit = look.text(
         if (currency == CurrencyUnit.CNY) R.string.daily_amount_unit_cny else R.string.daily_amount_unit_usd
     )
-    val text = formatCurrencyAmount(amount, currency)
+    val text = formatCurrencyAmountOrNull(amount, currency) ?: return unavailable
     if (amount < 0.01) return DailyAmountLabel(text, look.text(R.string.daily_amount_below_cent, unit))
     return DailyAmountLabel(
         text,
@@ -422,11 +422,12 @@ internal fun formatWidgetChangePercent(percent: Double): String {
 }
 
 /** 占比（构成占比、费用占比、缓存复用率等）：四舍五入到整数百分比，与桌面 `Math.round` 同式。 */
-internal fun formatSharePercent(percent: Double): String =
-    formatSharePercentOrNull(percent) ?: VALUE_UNAVAILABLE
-
 internal fun formatSharePercentOrNull(percent: Double): String? =
     if (!percent.isFinite()) null else "${Math.round(percent)}%"
+
+/** 同上，但就地渲染「不可得」；新代码优先用 `...OrNull`。 */
+internal fun formatSharePercent(percent: Double): String =
+    formatSharePercentOrNull(percent) ?: VALUE_UNAVAILABLE
 
 /**
  * 明细行的记录数（T10.156 IA v2：记录数是账本行数，云端一行是一小时的聚合，不是一次请求）。
