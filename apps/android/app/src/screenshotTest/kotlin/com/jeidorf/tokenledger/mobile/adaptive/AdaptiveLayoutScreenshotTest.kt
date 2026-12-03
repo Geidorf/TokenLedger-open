@@ -85,12 +85,12 @@ fun TabletLandscapeMeStandbyLightScreenshot() = AdaptivePage(LedgerAppearance.Li
 fun TabletPortraitOverviewLightScreenshot() = AdaptivePage(LedgerAppearance.Light)
 
 @PreviewTest
-@Preview(name = "Foldable inner overview dark", device = FOLDABLE_INNER, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Foldable inner overview dark", device = FOLDABLE_INNER, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun FoldableInnerOverviewDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark)
 
 @PreviewTest
-@Preview(name = "Phone landscape overview dark", device = PHONE_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Phone landscape overview dark", device = PHONE_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun PhoneLandscapeOverviewDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark)
 

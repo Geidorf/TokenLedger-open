@@ -70,6 +70,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 用量概览主区（重构方案 v2，对齐参考设计）：一句变化说明 → 一张分格汇总卡 → 一张 Token 走势卡。
@@ -152,7 +153,11 @@ internal fun V2HeroCard(
         }
         V2Card(palette, contentPadding = PaddingValues(start = LedgerSpace.md, end = LedgerSpace.md, top = LedgerSpace.md, bottom = LedgerSpace.xs)) {
             // 桶粒度随范围变化（今日按小时、今年按月），标题不写「每日」。
-            Text("Token 走势", color = palette.muted, style = LedgerType.caption)
+            Text(
+                LocalContext.current.resources.getString(R.string.hero_trend_title),
+                color = palette.muted,
+                style = LedgerType.caption
+            )
             Spacer(Modifier.height(LedgerSpace.sm))
             V2TrendChart(
                 palette = palette,
@@ -285,7 +290,11 @@ internal fun V2HeroCostToggle(
 @Composable
 internal fun V2HeroCostLabel(palette: MobileV2Palette, isCostMasked: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("预估费用", color = palette.muted, style = LedgerType.caption)
+        Text(
+            LocalContext.current.resources.getString(R.string.hero_estimated_cost),
+            color = palette.muted,
+            style = LedgerType.caption
+        )
         Spacer(Modifier.width(LedgerSpace.xs))
         Icon(
             if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -368,13 +377,14 @@ private fun TodayMetricStrip(
 
 @Composable
 private fun TodayTrendActionRow(palette: MobileV2Palette, label: String, onClick: () -> Unit) {
+    val res = LocalContext.current.resources
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(LedgerRadius.md))
-            .clickable(role = Role.Button, onClickLabel = "查看趋势", onClick = onClick)
-            .semantics { contentDescription = "$label。双击查看趋势" },
+            .clickable(role = Role.Button, onClickLabel = res.getString(R.string.hero_view_trend), onClick = onClick)
+            .semantics { contentDescription = res.getString(R.string.hero_view_trend_hint, label) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(

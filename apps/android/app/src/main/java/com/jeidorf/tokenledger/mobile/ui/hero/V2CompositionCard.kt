@@ -38,6 +38,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import kotlin.math.max
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 @Composable
 internal fun V2SectionHeader(palette: MobileV2Palette, title: String, action: String, onAction: () -> Unit) {
@@ -56,17 +59,22 @@ internal fun V2CompositionCard(
     stats: StatsData,
     tokenDisplayMode: TokenDisplayMode
 ) {
+    val res = LocalContext.current.resources
     val summary = stats.summary
     val total = max(displayedTokenCount(tokenDisplayMode, summary.effectiveTokens, summary.cachedTokens), 1L)
     val segments = buildList {
-        add(Triple(summary.inputTokens, palette.blue, "输入"))
-        add(Triple(summary.outputTokens, palette.green, "输出"))
-        if (tokenDisplayMode == TokenDisplayMode.All) add(Triple(summary.cachedTokens, palette.amber, "缓存"))
+        add(Triple(summary.inputTokens, palette.blue, res.getString(R.string.composition_input)))
+        add(Triple(summary.outputTokens, palette.green, res.getString(R.string.composition_output)))
+        if (tokenDisplayMode == TokenDisplayMode.All) add(Triple(summary.cachedTokens, palette.amber, res.getString(R.string.composition_cached)))
     }
     V2Card(palette) {
-        Text(if (tokenDisplayMode == TokenDisplayMode.All) "输入 / 输出 / 缓存" else "输入 / 输出", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
+        Text(if (tokenDisplayMode == TokenDisplayMode.All) res.getString(R.string.composition_title_all) else res.getString(R.string.composition_title_effective), color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
         Text(
-            if (tokenDisplayMode == TokenDisplayMode.All) "全量包含缓存 · 统计口径守恒" else "有效 Token 口径 · 缓存单列",
+            if (tokenDisplayMode == TokenDisplayMode.All) {
+                res.getString(R.string.composition_subtitle_all)
+            } else {
+                res.getString(R.string.composition_subtitle_effective)
+            },
             color = palette.faint,
             fontSize = LedgerFont.caption
         )
@@ -78,7 +86,11 @@ internal fun V2CompositionCard(
                     .fillMaxWidth()
                     .height(10.dp)
                     .semantics {
-                        contentDescription = "${tokenDisplayMode.label} Token 构成，" + segments.joinToString("，") { (value, _, label) -> "$label ${v2Share(value, total)}" }
+                        contentDescription = res.getString(
+                            R.string.composition_a11y,
+                            tokenDisplayMode.renderLabel(res),
+                            segments.joinToString(", ") { (value, _, label) -> res.getString(R.string.composition_legend, label, v2Share(value, total)) }
+                        )
                     },
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -101,11 +113,11 @@ internal fun V2CompositionCard(
                     .background(if (palette.isEInk) palette.raised else palette.surfaceContainerHigh)
             )
         }
-        if (segments.all { it.first == 0L }) Text("暂无 Token 构成", color = palette.muted, fontSize = LedgerFont.label)
+        if (segments.all { it.first == 0L }) Text(res.getString(R.string.composition_empty), color = palette.muted, fontSize = LedgerFont.label)
         Spacer(Modifier.height(10.dp))
         Row {
             segments.forEach { (value, color, label) ->
-                V2LegendDot(color, "$label ${v2Share(value, total)}", palette, Modifier.weight(1f))
+                V2LegendDot(color, res.getString(R.string.composition_legend, label, v2Share(value, total)), palette, Modifier.weight(1f))
             }
         }
     }

@@ -245,4 +245,26 @@
     <string name="quota_resets_at">重置 %1$s</string>
     <string name="quota_times_unknown">来源观测与抓取时间未知</string>
     <string name="quota_history_observed">历史数据 · 观测 %1$s</string>
+    <string name="hero_trend_title">Token 走势</string>
+    <string name="hero_estimated_cost">预估费用</string>
+    <string name="hero_view_trend">查看趋势</string>
+    <string name="hero_view_trend_hint">%1$s。双击查看趋势</string>
+    <string name="composition_input">输入</string>
+    <string name="composition_output">输出</string>
+    <string name="composition_cached">缓存</string>
+    <string name="composition_title_all">输入 / 输出 / 缓存</string>
+    <string name="composition_title_effective">输入 / 输出</string>
+    <string name="composition_subtitle_all">全量包含缓存 · 统计口径守恒</string>
+    <string name="composition_subtitle_effective">有效 Token 口径 · 缓存单列</string>
+    <string name="composition_a11y">%1$s Token 构成，%2$s</string>
+    <string name="composition_empty">暂无 Token 构成</string>
+    <string name="composition_legend">%1$s %2$s</string>
+    <string name="kpi_input">输入 Tokens</string>
+    <string name="kpi_output">输出 Tokens</string>
+    <string name="kpi_cached">缓存 Tokens</string>
+    <string name="kpi_share_of">占%1$s %2$s</string>
+    <string name="kpi_share_of_all">占全部 %1$s</string>
+    <string name="kpi_hit">%1$s 命中</string>
+    <string name="kpi_active_models">活跃模型</string>
+    <string name="kpi_tools_in_use">%1$s 个工具在用</string>
 </resources>

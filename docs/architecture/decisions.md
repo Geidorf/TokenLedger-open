@@ -228,6 +228,7 @@
 - [ADR-ARCH-242](#adr-arch-242) 模型分布卡：18 条里 2 条留着——那是枚举自己的名字，不是这一屏的文案
 - [ADR-ARCH-243](#adr-arch-243) 占比的三种结果收成密封类型：纯函数不返回中文，调用点各自渲染
 - [ADR-ARCH-244](#adr-arch-244) 额度卡 33 条里迁 30 条，「可用」这个词留给数值层一起迁
+- [ADR-ARCH-245](#adr-arch-245) 主屏 hero 三件套（口径标题、KPI 格、成本/走势标签）迁资源；「⇄」字形跟着 locale 变
 
 ---
 
@@ -5107,3 +5108,25 @@ fun ModelCostShare.render(res: Resources): String                               
 **验证**：`android:check:offline`、`android:verify`、`android:screenshot`（本批 **0 个**预览需要补
 `locale`：额度卡文案此前已在带 locale 的预览里渲染，344 项 0 失败）、`test:frontend` 327
 （改了 2 条读源码的锚点）、`check:architecture`、`check:copy`（安卓 1,432/118 → **1,402/118**）。
+
+## ADR-ARCH-245 主屏 hero 三件套（口径标题、KPI 格、成本/走势标签）迁资源；「⇄」字形跟着 locale 变
+
+**背景**：看板主屏的 hero 区由三块拼成：`V2CompositionCard`（口径构成条）、`V2KpiGrid`（输入/输出/缓存三格）、
+`V2HeroCard`（Token 走势标题、预估费用标签、趋势动作行）。22 条中文，全部是**纯 composable**，
+没有纯函数夹在里面，所以直接 `LocalContext.current.resources` 即可（ADR-ARCH-228 那条「进得去的进 composable」）。
+
+**决定**：22 条进资源（`composition_*`、`kpi_*`、`hero_*`），并把三处拼接改成模板：
+- 构成条的读屏句：`%1$s Token 构成，%2$s` + 图例 `%1$s %2$s`（原来用全角逗号手工 join，英文下要换 `, `）；
+- KPI 副标题：`占%1$s %2$s`（原来 `"占$denominatorLabel ${…}"`，`占` 后面不留空格，英文得另写）；
+- 趋势动作行：`%1$s。双击查看趋势`。
+
+**这批唯一的像素变化，值得单独记**：16 个预览的参考图各差 **一个字形**（74–75 px 的墨迹，200% 字号时 238 px），
+位置固定在口径切换胶囊的 `有效 ⇄ 含缓存` 中间那个 **U+21C4（⇄）**。原因不是文案变了，而是
+**这个符号不在 Roboto 里**：默认 locale 下回退到某个数学字体，画出来像 `≈`；显式 `zh-rCN` 后由
+Noto Sans CJK 提供真正的 `⇄`。字符本身、位置、字号都没变。
+
+所以补 `locale` 时不能只看「有没有中文」——**非 CJK 符号也会因为字体回退链换供应商**。
+判断标准应该是「这个预览里有没有任何字符不是 Latin 基础区」。这 16 张按新字形重录，344 项回到 0 失败。
+
+**验证**：`android:check:offline`、`android:verify`、`android:screenshot`（16 张重录，逐张确认差异只在
+那一个字形）、`test:frontend` 327、`check:architecture`、`check:copy`（安卓 1,402/118 → **1,380/115**）。

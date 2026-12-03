@@ -245,4 +245,26 @@
     <string name="quota_resets_at">Resets %1$s</string>
     <string name="quota_times_unknown">Source observation and fetch times unknown</string>
     <string name="quota_history_observed">Historical data · observed %1$s</string>
+    <string name="hero_trend_title">Token trend</string>
+    <string name="hero_estimated_cost">Estimated cost</string>
+    <string name="hero_view_trend">View trend</string>
+    <string name="hero_view_trend_hint">%1$s. Double-tap to view the trend</string>
+    <string name="composition_input">Input</string>
+    <string name="composition_output">Output</string>
+    <string name="composition_cached">Cached</string>
+    <string name="composition_title_all">Input / output / cached</string>
+    <string name="composition_title_effective">Input / output</string>
+    <string name="composition_subtitle_all">Includes cache · totals still add up</string>
+    <string name="composition_subtitle_effective">Effective tokens · cache listed separately</string>
+    <string name="composition_a11y">%1$s token breakdown, %2$s</string>
+    <string name="composition_empty">No token breakdown yet</string>
+    <string name="composition_legend">%1$s %2$s</string>
+    <string name="kpi_input">Input tokens</string>
+    <string name="kpi_output">Output tokens</string>
+    <string name="kpi_cached">Cached tokens</string>
+    <string name="kpi_share_of">%1$s of %2$s</string>
+    <string name="kpi_share_of_all">%1$s of all</string>
+    <string name="kpi_hit">%1$s hit rate</string>
+    <string name="kpi_active_models">Active models</string>
+    <string name="kpi_tools_in_use">%1$s tools in use</string>
 </resources>

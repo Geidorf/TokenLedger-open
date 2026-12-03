@@ -32,7 +32,7 @@ import java.time.Instant
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboard390Screenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Dark)
@@ -45,7 +45,7 @@ fun LedgerDashboard390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongSourceIdentitiesScreenshot() {
     LedgerDashboardPreviewHost(
@@ -575,7 +575,7 @@ private fun screenshotShareSummary(): ShareSummary {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF4F5FA
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardRefreshing390Screenshot() {
     LedgerDashboardPreviewHost(
@@ -632,7 +632,7 @@ fun LedgerDashboardLongFilterIdentities390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardRefreshing320Screenshot() {
     LedgerDashboardPreviewHost(
@@ -648,7 +648,7 @@ fun LedgerDashboardRefreshing320Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardAllTokenScreenshot() {
     LedgerDashboardPreviewHost(
@@ -664,7 +664,7 @@ fun LedgerDashboardAllTokenScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardWeekComparisonScreenshot() {
     LedgerDashboardPreviewHost(
@@ -680,7 +680,7 @@ fun LedgerDashboardWeekComparisonScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardMonthComparisonScreenshot() {
     LedgerDashboardPreviewHost(
@@ -696,7 +696,7 @@ fun LedgerDashboardMonthComparisonScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardYearWithoutComparisonScreenshot() {
     LedgerDashboardPreviewHost(
@@ -712,7 +712,7 @@ fun LedgerDashboardYearWithoutComparisonScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboard320CompactScreenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Dark)
@@ -725,7 +725,7 @@ fun LedgerDashboard320CompactScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF4F5FA
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboard430LightScreenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Light)
@@ -739,7 +739,7 @@ fun LedgerDashboard430LightScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardFontScale200Screenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Dark)
@@ -752,7 +752,7 @@ fun LedgerDashboardFontScale200Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardEInkScreenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.EInk)
@@ -778,7 +778,7 @@ fun LedgerDashboardTabletRailScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLandscapeScreenshot() {
     LedgerDashboardPreviewHost(
