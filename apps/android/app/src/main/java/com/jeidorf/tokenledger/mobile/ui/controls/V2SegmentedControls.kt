@@ -101,6 +101,9 @@ internal fun V2InsightStrip(
     ) {
         panes.forEach { pane ->
             val active = pane == selected
+            // `semantics { }` 不是 composable 上下文（ADR-ARCH-272）。
+            val selectedWord = LocalContext.current.resources.getString(R.string.common_selected)
+            val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
             val content by animateColorAsState(
                 targetValue = if (active) tokens.text else tokens.muted,
                 animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
@@ -114,7 +117,7 @@ internal fun V2InsightStrip(
                     .clickable(enabled = enabled, role = Role.Tab) { onSelect(pane) }
                     .semantics {
                         this.selected = active
-                        stateDescription = if (active) "已选择" else "未选择"
+                        stateDescription = if (active) selectedWord else unselectedWord
                     }
                     .padding(horizontal = LedgerSpace.xs, vertical = LedgerSpace.sm),
                 contentAlignment = Alignment.Center

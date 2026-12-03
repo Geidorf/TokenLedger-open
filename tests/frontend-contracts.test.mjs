@@ -1049,18 +1049,18 @@ test('Android dashboard range and insight selectors expose one selected radio op
   const rangeSelector = block('V2GlobalRangeControl');
   assert.match(rangeSelector, /\.semantics \{ selectableGroup\(\) \}/);
   assert.match(rangeSelector, /V2RangeOption\(palette, range, query\.range == range, onSelect/);
-  assert.match(rangeSelector, /selected = query\.range == RangeKey\.Custom[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(query\.range == RangeKey\.Custom\) "已选择" else "未选择"/);
+  assert.match(rangeSelector, /selected = query\.range == RangeKey\.Custom[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(query\.range == RangeKey\.Custom\) selectedWord else unselectedWord/);
   const rangeOption = block('V2RangeOption', 'V2QueryContext', 'V2FilterButton');
-  assert.match(rangeOption, /this\.selected = active[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(active\) "已选择" else "未选择"/);
+  assert.match(rangeOption, /this\.selected = active[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(active\) selectedWord else unselectedWord/);
   // 重构 R2 把用量子页签换成下划线页签：不再走分段控件，单选语义在它自己身上查。
   const insightStrip = block('V2InsightStrip');
   assert.match(insightStrip, /\.semantics \{ selectableGroup\(\) \}/);
   assert.match(insightStrip, /val active = pane == selected/);
-  assert.match(insightStrip, /\.clickable\(enabled = enabled, role = Role\.Tab\)[\s\S]*?this\.selected = active[\s\S]*?stateDescription = if \(active\) "已选择" else "未选择"/);
+  assert.match(insightStrip, /\.clickable\(enabled = enabled, role = Role\.Tab\)[\s\S]*?this\.selected = active[\s\S]*?stateDescription = if \(active\) selectedWord else unselectedWord/);
   const segmented = block('V2SegmentedToggle');
   assert.match(segmented, /\.semantics \{ selectableGroup\(\) \}/);
   assert.match(segmented, /val active = option\.value == selected/);
-  assert.match(segmented, /this\.selected = active[\s\S]*?stateDescription = if \(active\) "已选择" else "未选择"/);
+  assert.match(segmented, /this\.selected = active[\s\S]*?stateDescription = if \(active\) selectedWord else unselectedWord/);
 });
 
 // T10.130：第 7 条「有双态的数据图表有些用切页有些用按钮，不统一」。

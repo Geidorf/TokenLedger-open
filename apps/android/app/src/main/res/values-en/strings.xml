@@ -512,4 +512,5 @@
     <string name="common_unselected">Not selected</string>
     <string name="range_start">Start: %1$s</string>
     <string name="range_end">End: %1$s</string>
+    <string name="common_selected">Selected</string>
 </resources>

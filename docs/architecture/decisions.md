@@ -255,6 +255,7 @@
 - [ADR-ARCH-269](#adr-arch-269) 删掉零引用的 `ChartFormatters`，变化率回退文案进资源
 - [ADR-ARCH-270](#adr-arch-270) 控件层收尾：选中态、自定义范围、视图/币种后缀进资源
 - [ADR-ARCH-271](#adr-arch-271) 日期占位与「开始/结束」标签进资源；选中态留给 `semantics` 专项
+- [ADR-ARCH-272](#adr-arch-272) 选中态两个词提到 `semantics` 之前：`V2RangeSelector` / `V2SegmentedControls` 整文件清零
 
 ---
 
@@ -5792,3 +5793,30 @@ composable 里且都有 `Resources`，所以这是一次机械改动——**没�
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
 `test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
 （安卓 1,108/101 → **1,105/101**；`V2SingleDayDialog.kt` 4 → 3、`V2CustomRangeDialog.kt` 10 → 8）。
+
+## ADR-ARCH-272 选中态两个词提到 `semantics` 之前：`V2RangeSelector` / `V2SegmentedControls` 整文件清零
+
+**背景**：ADR-ARCH-271 把「选中态 9 处」记成了待办，因为它们全在
+`semantics { stateDescription = if (…) "已选择" else "未选择" }` 里——**非 composable 上下文**。
+上一轮插错了锚点（落到了别的 `Box` 上）被编译器抓出来并回滚。
+
+**这次的做法**：在**每个**包含该 `semantics` 的 composable 作用域里，先把两个词算成局部量，再进 Modifier 链：
+
+| 文件 | 插入位置 |
+|---|---|
+| `V2AtomicComponents.kt` | `rows.forEach { row -> … SideEffect { … } }` 之后（每行一份） |
+| `V2RangeSelector.kt` | `V2RangeOption` 的函数体开头；`V2GlobalRangeControl` 里 `val customShape` 之后 |
+| `V2SegmentedControls.kt` | `panes.forEach { pane -> … }` 之后 |
+
+**关键点**：**锚点要选「按行执行一次的语句」**（`forEach` 的首行、`val` 声明），不要选 `Box(` / `TextButton(`
+这类**在多处出现**的调用——上一轮就是撞在这里。与 ADR-ARCH-267 的「先解连锁点」是同一套手法。
+
+**收敛**：`V2RangeSelector.kt` **4 → 0**、`V2SegmentedControls.kt` **2 → 0**，两个文件从基线移除
+（安卓文件数 101 → **99**）。`common_selected` / `common_unselected` 现在是共用键。
+
+**剩余**：`SharePosterUi.kt` 还有 2 处同样的 `semantics` 选中态（海报表面，与 `shareSummary` 同一批），
+按「逐表面」的节奏留到海报批次。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot`（344 项 0 失败，
+没有预览需要重录）、`test:frontend` 330（4 条读源码断言改守 `selectedWord`/`unselectedWord`）、
+`check:architecture`、`check:docs`、`check:copy`（安卓 1,105/101 → **1,097/99**）。

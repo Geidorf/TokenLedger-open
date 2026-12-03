@@ -89,6 +89,8 @@ import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.dashboardLoadingAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 internal typealias V2RetainedDataHolder = com.jeidorf.tokenledger.mobile.V2RetainedDataHolder
 
@@ -279,6 +281,9 @@ internal fun <T> V2SegmentedToggle(
                 label = "segmentIndicator"
             )
             SideEffect { heldSelection = selectedSlot >= 0 }
+            // `semantics { }` 不是 composable 上下文：选中态两个词先算好（ADR-ARCH-272）。
+            val selectedWord = LocalContext.current.resources.getString(R.string.common_selected)
+            val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
             // R-40：外层不再钉死 touchHeight，改为下限，随内容（正常一行 = visibleHeight；
             // 某段被压窄到需要两行文字时）一起长高。背景轨道用 matchParentSize() 跟随最终高度，
             // 不再单独定高、单独居中——那样在外层长高后反而会比内容矮。
@@ -327,7 +332,7 @@ internal fun <T> V2SegmentedToggle(
                                     this.role = role
                                     this.selected = active
                                     contentDescription = option.contentDescription
-                                    stateDescription = if (active) "已选择" else "未选择"
+                                    stateDescription = if (active) selectedWord else unselectedWord
                                 },
                             contentAlignment = Alignment.Center
                         ) {
