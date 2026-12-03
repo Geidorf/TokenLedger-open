@@ -37,8 +37,6 @@ import com.jeidorf.tokenledger.mobile.ModelStat
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ToolStat
-import com.jeidorf.tokenledger.mobile.COST_UNAVAILABLE_SPOKEN
-import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.costMaskActionLabel
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.formatInteger
@@ -181,8 +179,10 @@ internal fun V2SourceAnalysis(
         sorted.take(if (expanded) Int.MAX_VALUE else 8).forEach { row ->
             val value = if (showCost) row.cost ?: 0.0 else row.tokens.toDouble()
             // 读不到、非有限或为负的费用写「不可得」，读屏念「预估费用不可得」（T10.154 A11）。
-            val costText = if (isKnownCost(row.cost)) v2FormatMoney(context, row.cost, masked, currency) else VALUE_UNAVAILABLE
-            val costSpoken = if (isKnownCost(row.cost)) costText else COST_UNAVAILABLE_SPOKEN
+            val unavailable = context.getString(R.string.common_unavailable)
+            val unavailableSpoken = context.getString(R.string.daily_amount_unavailable_accessibility)
+            val costText = if (isKnownCost(row.cost)) v2FormatMoney(context, row.cost, masked, currency) else unavailable
+            val costSpoken = if (isKnownCost(row.cost)) costText else unavailableSpoken
             V2SourceRow(
                 palette,
                 if (showModels) palette.violet else listOf(palette.blue, palette.green, palette.amber, palette.violet)[stableToolColorIndex(row.name)],

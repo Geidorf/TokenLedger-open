@@ -39,7 +39,6 @@ import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
-import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.formatSharePercent
 import com.jeidorf.tokenledger.mobile.stableToolColorIndex
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
@@ -54,6 +53,7 @@ import com.jeidorf.tokenledger.mobile.ui.sources.V2SourceTile
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.R
 
 private const val SPLIT_COLLAPSED_ROWS = 8
 
@@ -83,8 +83,11 @@ internal fun V2UsageSplitCard(
     val result = splitUsage(stats, dimension, metric, tokenDisplayMode, machineFiltered)
     val hideCost = metric == SplitMetric.Cost && masked
 
+    // 缺值文案来自资源（ADR-ARCH-328），不再引用常量。
+    val unavailable = context.getString(R.string.common_unavailable)
+
     fun format(metricValue: Double?, target: SplitMetric): String = when {
-        metricValue == null -> VALUE_UNAVAILABLE
+        metricValue == null -> unavailable
         target == SplitMetric.Tokens -> v2FormatTokens(metricValue.toLong())
         target == SplitMetric.Requests -> "${v2FormatNumber(metricValue.toLong())} 条"
         else -> v2FormatMoney(context, metricValue, masked, currency)
@@ -149,7 +152,7 @@ internal fun V2UsageSplitCard(
                     val secondary = if (metric == SplitMetric.Tokens) {
                         "${v2FormatNumber(row.requests)} 条记录"
                     } else {
-                        "${row.tokens?.let(::v2FormatTokens) ?: VALUE_UNAVAILABLE} ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token"
+                        "${row.tokens?.let(::v2FormatTokens) ?: unavailable} ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token"
                     }
                     V2SplitRow(
                         palette = palette,

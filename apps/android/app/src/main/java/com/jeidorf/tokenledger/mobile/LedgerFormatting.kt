@@ -83,7 +83,7 @@ enum class CurrencyUnit(
         usdAmount: Double?,
         exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
         masked: Boolean = false
-    ): String = formatCostForDisplay(usdAmount, exchangeRate, masked, this)
+    ): String? = formatCostForDisplayOrNull(usdAmount, exchangeRate, masked, this)
 
     fun formatCompact(
         usdAmount: Double,

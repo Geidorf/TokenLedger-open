@@ -47,6 +47,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 internal fun V2TrendTable(
@@ -121,8 +122,20 @@ internal fun V2TrendTable(
             Text(resources.getString(R.string.trend_previous), color = palette.faint, fontSize = LedgerFont.caption, textAlign = TextAlign.End, modifier = Modifier.weight(1.5f))
         }
         visibleRows.forEachIndexed { index, row ->
-            val currentLabel = trendTableValue(row.current, metricMode, currency, isCostMasked)
-            val previousLabel = trendTableValue(row.previous, metricMode, currency, isCostMasked)
+            val currentLabel = trendTableValue(
+                row.current,
+                metricMode,
+                currency,
+                isCostMasked,
+                ResourceTextLookup(LocalContext.current.resources)
+            )
+            val previousLabel = trendTableValue(
+                row.previous,
+                metricMode,
+                currency,
+                isCostMasked,
+                ResourceTextLookup(LocalContext.current.resources)
+            )
             Row(
                 Modifier.fillMaxWidth().clearAndSetSemantics {
                     contentDescription = resources.getString(

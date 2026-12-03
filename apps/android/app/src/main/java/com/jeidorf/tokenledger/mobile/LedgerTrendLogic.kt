@@ -5,6 +5,7 @@ import kotlin.math.roundToInt
 import android.content.res.Resources
 import com.jeidorf.tokenledger.mobile.R
 import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 // 趋势与对比：口径文案、表格行、缺失态说明、scrub 读数。
 //
@@ -142,12 +143,17 @@ internal fun trendAvailabilityMessage(
     }
 }
 
-internal fun trendTableValue(point: ComparisonSeriesPoint?, mode: ReportMetricMode, currency: CurrencyUnit, masked: Boolean): String =
-    when {
-        point == null -> "不可得"
-        mode == ReportMetricMode.Tokens -> "${formatInteger(point.tokens)} 有效 Token"
-        else -> currency.format(point.cost, masked = masked)
-    }
+internal fun trendTableValue(
+    point: ComparisonSeriesPoint?,
+    mode: ReportMetricMode,
+    currency: CurrencyUnit,
+    masked: Boolean,
+    look: TextLookup
+): String = when {
+    point == null -> look.text(R.string.common_unavailable)
+    mode == ReportMetricMode.Tokens -> look.text(R.string.trend_tokens_value, formatInteger(point.tokens))
+    else -> currency.format(point.cost, masked = masked) ?: look.text(R.string.common_unavailable)
+}
 
 internal fun metricSeriesValues(
     comparison: UsageComparison?,
@@ -290,16 +296,19 @@ internal fun formatScrubAccessibilityDescription(
     mode: ReportMetricMode,
     exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
     isCostMasked: Boolean = false,
-    currency: CurrencyUnit = CurrencyUnit.CNY
+    currency: CurrencyUnit = CurrencyUnit.CNY,
+    look: TextLookup
 ): String {
     val timeLabel = formatScrubBucketLabel(readout.bucket)
     val mainLabel = when (mode) {
         ReportMetricMode.Tokens -> "有效 Token ${formatInteger(readout.tokens)}"
         // 费用未知时读屏也不能报一个数，否则盲用户得到的是比明眼用户更难发现的假值。
-        ReportMetricMode.Cost -> readout.cost?.takeIf(::isKnownCost)?.let { "预估费用 ${currency.format(it, exchangeRate, isCostMasked)}" }
-            ?: COST_UNAVAILABLE_SPOKEN
+        ReportMetricMode.Cost -> readout.cost?.takeIf(::isKnownCost)
+            ?.let { currency.format(it, exchangeRate, isCostMasked) }
+            ?.let { look.text(R.string.trend_cost_value, it) }
+            ?: look.text(R.string.daily_amount_unavailable_accessibility)
     }
-    val reqLabel = "${formatInteger(readout.requests)} 条记录"
+    val reqLabel = look.text(R.string.detail_record_count, formatInteger(readout.requests))
     return "$timeLabel，$mainLabel，$reqLabel"
 }
 

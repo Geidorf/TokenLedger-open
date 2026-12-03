@@ -996,4 +996,6 @@
     <string name="tile_cost_a11y">Today\'s estimated cost %1$s</string>
     <string name="tile_no_data">No data</string>
     <string name="tile_no_data_a11y">No data, tap to open TokenLedger and sync</string>
+    <string name="trend_tokens_value">%1$s effective token</string>
+    <string name="trend_cost_value">Estimated cost %1$s</string>
 </resources>

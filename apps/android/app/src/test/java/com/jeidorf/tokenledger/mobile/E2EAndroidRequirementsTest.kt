@@ -319,7 +319,7 @@ class E2EAndroidRequirementsTest {
         assertEquals(20.0, readout.tokenDeltaPercent!!, 0.001)
         assertEquals(25.0, readout.costDeltaPercent!!, 0.001)
 
-        val a11yDesc = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens)
+        val a11yDesc = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens, look = trendFixtures())
         assertTrue(a11yDesc.contains("14:00 - 15:00"))
         assertTrue(a11yDesc.contains("120,000"))
         assertTrue(a11yDesc.contains("12 条记录"))
@@ -833,17 +833,17 @@ class E2EAndroidRequirementsTest {
         val readout = scrubReadoutForIndex(comparison, scrubIndex)!!
 
         // 2. Format in Tokens mode
-        val tokenA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens)
+        val tokenA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens, look = trendFixtures())
         assertTrue(tokenA11y.contains("15:00 - 16:00"))
         assertTrue(tokenA11y.contains("有效 Token 250,000"))
 
         // 3. Toggle to Cost mode
-        val costA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = false)
+        val costA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = false, look = trendFixtures())
         assertTrue(costA11y.contains("15:00 - 16:00"))
         assertTrue(costA11y.contains("预估费用 ¥9.00"))
 
         // 4. Mask cost
-        val maskedCostA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = true)
+        val maskedCostA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = true, look = trendFixtures())
         assertTrue(maskedCostA11y.contains("预估费用 ¥***.*"))
     }
 

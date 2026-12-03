@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.jeidorf.tokenledger.mobile.COST_UNAVAILABLE_SPOKEN
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
@@ -43,7 +42,6 @@ import com.jeidorf.tokenledger.mobile.ModelStat
 import com.jeidorf.tokenledger.mobile.ProvideLedgerPalette
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
-import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.formatInteger
 import com.jeidorf.tokenledger.mobile.isKnownCost
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
@@ -155,7 +153,9 @@ internal fun V2ModelDistributionCard(
             ModelMetricMode.Cost -> costRows.take(visibleCount).forEach { row ->
                 // 费用读不到写「不可得」，读屏念「预估费用不可得」（T10.154 A12）。
                 val costKnown = isKnownCost(row.cost)
-                val costText = if (costKnown) v2FormatMoney(context, row.cost, costMasked, currency) else VALUE_UNAVAILABLE
+                val unavailable = context.getString(R.string.common_unavailable)
+                val unavailableSpoken = context.getString(R.string.daily_amount_unavailable_accessibility)
+                val costText = if (costKnown) v2FormatMoney(context, row.cost, costMasked, currency) else unavailable
                 V2SourceRow(
                     palette = palette,
                     color = palette.violet,
@@ -164,7 +164,7 @@ internal fun V2ModelDistributionCard(
                     note = modelCostShare(costMasked, row.costSharePercent).render(res),
                     barFraction = row.cost?.takeIf { !costMasked && maxCost > 0.0 }?.let { (it / maxCost).toFloat().coerceIn(0f, 1f) } ?: 0f,
                     onClick = { onOpenModel(row.model.name) },
-                    accessibilityValue = if (costKnown) costText else COST_UNAVAILABLE_SPOKEN
+                    accessibilityValue = if (costKnown) costText else unavailableSpoken
                 )
             }
         }

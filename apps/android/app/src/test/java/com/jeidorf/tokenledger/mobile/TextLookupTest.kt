@@ -232,3 +232,14 @@ internal fun tileFixtures(): TextLookup = MapTextLookup(
         R.string.common_unavailable to "不可得"
     )
 )
+
+/** 趋势表与滑动读屏的测试替身（ADR-ARCH-328）。 */
+internal fun trendFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.common_unavailable to "不可得",
+        R.string.trend_tokens_value to "%1\$s 有效 Token",
+        R.string.trend_cost_value to "预估费用 %1\$s",
+        R.string.detail_record_count to "%1\$s 条记录",
+        R.string.daily_amount_unavailable_accessibility to "预估费用不可得"
+    )
+)

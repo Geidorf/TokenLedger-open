@@ -310,6 +310,7 @@
 - [ADR-ARCH-325](#adr-arch-325) 「不可得」专项第 5 步：小组件金额改走 `...OrNull`
 - [ADR-ARCH-326](#adr-arch-326) 日历热力指标与月摘要进资源：`HeatmapMetric` 也换 `@StringRes`
 - [ADR-ARCH-327](#adr-arch-327) 快速设置磁贴 13 条进资源：`quickTileContent` 收 `look`
+- [ADR-ARCH-328](#adr-arch-328) 「不可得」专项第 6 步：趋势表与滑动读屏改走 `...OrNull`，UI 侧不再引用常量
 
 ---
 
@@ -7065,3 +7066,19 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-328 「不可得」专项第 6 步：趋势表与滑动读屏改走 `...OrNull`，UI 侧不再引用常量
+
+**背景**：`CurrencyUnit.format` 是最后两个还在用常量的调用点的入口（趋势表 `trendTableValue`、
+滑动读屏 `formatScrubAccessibilityDescription`）。此外三处 UI 仍直接引用两个 `const val`。
+
+**改动**：
+- `CurrencyUnit.format(...)` 返回 `String?`（内部走 `formatCostForDisplayOrNull`）；
+- `trendTableValue(..., look)` / `formatScrubAccessibilityDescription(..., look)` 收通道，
+  缺值渲染 `common_unavailable` 与 `daily_amount_unavailable_accessibility`；
+- `V2UsageSplitCard` / `V2SourcesSection` / `V2ModelDistributionCard` 三处 UI 改用
+  `context.getString(R.string.common_unavailable)`——**UI 层不再 import 这两个常量**；
+- 契约同步：趋势读屏那条从「钉常量」改成「钉取哪两个键」；金额出口那条跟着 `CurrencyUnit.format` 的新签名。
+
+**验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
+`test:frontend` 331。

@@ -1309,8 +1309,12 @@ test('Android trend scrub never invents a cost and never reads another series', 
   // T10.207（T10.154 A08）：提示卡「费用: x」，读屏「预估费用 x」，读不到念「预估费用不可得」。
   assert.match(androidUi, /val costLabel = readout\.cost\?\.let \{ "费用: \$\{v2FormatMoney\(context, it, isCostMasked, currency\)\}" \}/);
   assert.match(androidUi, /if \(primaryLabel != null\) \{[\s\S]{0,400}?if \(secondaryLabel != null\) \{/);
-  assert.match(logic, /ReportMetricMode\.Cost -> readout\.cost\?\.takeIf\(::isKnownCost\)\?\.let \{ "预估费用 \$\{currency\.format\(it, exchangeRate, isCostMasked\)\}" \}[\s\S]{0,40}?\?\: COST_UNAVAILABLE_SPOKEN/);
-  assert.match(logic, /internal const val COST_UNAVAILABLE_SPOKEN = "预估费用不可得"/);
+  // ADR-ARCH-328 起费用缺失念的那句也进资源（`common_unavailable` / `daily_amount_unavailable_accessibility`），
+  // 断言改成断「取哪两个键」，不再钉常量。
+  assert.match(
+    logic,
+    /ReportMetricMode\.Cost -> readout\.cost\?\.takeIf\(::isKnownCost\)[\s\S]{0,200}?trend_cost_value[\s\S]{0,200}?daily_amount_unavailable_accessibility/
+  );
 
   // 额度数值按单位取整：remaining 常是 limit - used 的浮点差，
   // used = 99.9 曾经显示成「可用 0.09999999999999432%」。
@@ -6696,8 +6700,11 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   assert.match(amount, /String\.format\(Locale\.US, "%s%,\.2f", symbol, value\)/u, '唯一的金额格式化丢了千分位');
   assert.doesNotMatch(logic, /String\.format\(Locale\.US, "%s%\.2f"/u, '又出现了不带千分位的金额格式化');
   assert.equal((logic.match(/"%s%,\.2f"/gu) || []).length, 1, '金额格式化又分叉成了多份');
-  assert.match(logic, /fun format\([\s\S]{0,200}?\): String = formatCostForDisplay\(usdAmount, exchangeRate, masked, this\)/u,
-    'CurrencyUnit.format 没走共用出口');
+  assert.match(
+    logic,
+    /fun format\([\s\S]{0,200}?\): String\? = formatCostForDisplayOrNull\(usdAmount, exchangeRate, masked, this\)/u,
+    'CurrencyUnit.format 没走共用出口'
+  );
   const daily = between(logic, 'internal fun dailyAmountLabel(', 'internal data class RecentDailyActivityRow(');
   // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍然是同一个 formatCurrencyAmountOrNull。
   assert.match(

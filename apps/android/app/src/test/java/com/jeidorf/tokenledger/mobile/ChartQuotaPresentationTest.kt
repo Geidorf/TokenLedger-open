@@ -17,7 +17,7 @@ class ChartQuotaPresentationTest {
         assertEquals("2026-07-03", rows.first().bucket)
         assertTrue(rows.all { it.previous == null })
         assertEquals("上一周期数据不可得", trendAvailabilityMessage(input.comparison, input.trends, ReportMetricMode.Tokens))
-        assertEquals("不可得", trendTableValue(rows.first().previous, ReportMetricMode.Tokens, CurrencyUnit.USD, false))
+        assertEquals("不可得", trendTableValue(rows.first().previous, ReportMetricMode.Tokens, CurrencyUnit.USD, false, look = trendFixtures()))
     }
 
     @Test fun absentCurrentAndAbsentComparisonAreDifferentFromKnownZero() {
@@ -30,14 +30,14 @@ class ChartQuotaPresentationTest {
         assertTrue(trendTableRows(stats.copy(comparison = null), ReportMetricMode.Cost).isEmpty())
         val fallback = stats.copy(comparison = null, trends = listOf(TrendPoint("2026-07-15 02:00:00", mapOf("codex" to 123456789L, "__requests" to 2))))
         val row = trendTableRows(fallback, ReportMetricMode.Tokens).single()
-        assertEquals("123,456,789 有效 Token", trendTableValue(row.current, ReportMetricMode.Tokens, CurrencyUnit.USD, false))
+        assertEquals("123,456,789 有效 Token", trendTableValue(row.current, ReportMetricMode.Tokens, CurrencyUnit.USD, false, look = trendFixtures()))
         assertEquals("2026-07-15 02:00:00", row.bucket)
     }
 
     @Test fun costTableKeepsCurrencyAndMasksEveryAmount() {
         val point = ComparisonSeriesPoint("02:00", 0, 1, 12.34)
-        assertEquals("$12.34", trendTableValue(point, ReportMetricMode.Cost, CurrencyUnit.USD, false))
-        val masked = trendTableValue(point, ReportMetricMode.Cost, CurrencyUnit.USD, true)
+        assertEquals("$12.34", trendTableValue(point, ReportMetricMode.Cost, CurrencyUnit.USD, false, look = trendFixtures()))
+        val masked = trendTableValue(point, ReportMetricMode.Cost, CurrencyUnit.USD, true, look = trendFixtures())
         assertFalse(masked.contains("12.34"))
         assertTrue(masked.contains("***"))
     }
@@ -57,8 +57,8 @@ class ChartQuotaPresentationTest {
         assertEquals(13L, rows[0].previous!!.tokens)
         assertNull(rows[1].current)
         assertEquals("2026-09-06 02:00:00", rows[1].previous!!.bucket)
-        assertEquals("不可得", trendTableValue(rows[1].current, ReportMetricMode.Tokens, CurrencyUnit.USD, false))
-        assertEquals("19 有效 Token", trendTableValue(rows[1].previous, ReportMetricMode.Tokens, CurrencyUnit.USD, false))
+        assertEquals("不可得", trendTableValue(rows[1].current, ReportMetricMode.Tokens, CurrencyUnit.USD, false, look = trendFixtures()))
+        assertEquals("19 有效 Token", trendTableValue(rows[1].previous, ReportMetricMode.Tokens, CurrencyUnit.USD, false, look = trendFixtures()))
     }
 
     @Test fun collapsedTrendRowsPreferMostRecentObservedCurrentBucketsOverFutureAlignmentRows() {

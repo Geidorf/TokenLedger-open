@@ -1550,7 +1550,7 @@ class LedgerUiLogicTest {
         assertNull(scrubReadout(null, emptyList(), 0, honestEmptyState = true, mode = ReportMetricMode.Tokens))
 
         // 读屏在费用未知时也不能报出一个金额（T10.154 A08：「预估费用不可得」）。
-        val spoken = formatScrubAccessibilityDescription(fromTrends!!, ReportMetricMode.Cost, currency = CurrencyUnit.USD)
+        val spoken = formatScrubAccessibilityDescription(fromTrends!!, ReportMetricMode.Cost, currency = CurrencyUnit.USD, look = trendFixtures())
         assertTrue(spoken.contains("预估费用不可得"))
         assertFalse(spoken.contains("$0.00"))
     }
@@ -1584,7 +1584,7 @@ class LedgerUiLogicTest {
             mode = ReportMetricMode.Tokens,
             exchangeRate = 7.2,
             isCostMasked = false
-        )
+        , look = trendFixtures())
         assertTrue(tokenDesc.contains("14:00 - 15:00"))
         assertTrue(tokenDesc.contains("有效 Token 120,000"))
         assertTrue(tokenDesc.contains("12 条记录"))
@@ -1594,7 +1594,7 @@ class LedgerUiLogicTest {
             mode = ReportMetricMode.Cost,
             exchangeRate = 7.2,
             isCostMasked = false
-        )
+        , look = trendFixtures())
         assertTrue(costDesc.contains("14:00 - 15:00"))
         assertTrue(costDesc.contains("预估费用 ¥3.60"))
         assertTrue(costDesc.contains("12 条记录"))
@@ -1604,7 +1604,7 @@ class LedgerUiLogicTest {
             mode = ReportMetricMode.Cost,
             exchangeRate = 7.2,
             isCostMasked = true
-        )
+        , look = trendFixtures())
         assertTrue(maskedDesc.contains("¥***.*"))
     }
 
@@ -1923,7 +1923,7 @@ class LedgerUiLogicTest {
             readout,
             ReportMetricMode.Cost,
             currency = CurrencyUnit.USD
-        )
+        , look = trendFixtures())
         assertTrue(descUsd.contains("预估费用 $10.00"))
 
         val descCny = formatScrubAccessibilityDescription(
@@ -1931,7 +1931,7 @@ class LedgerUiLogicTest {
             ReportMetricMode.Cost,
             exchangeRate = 7.2,
             currency = CurrencyUnit.CNY
-        )
+        , look = trendFixtures())
         assertTrue(descCny.contains("预估费用 ¥72.00"))
 
         val descMasked = formatScrubAccessibilityDescription(
@@ -1939,14 +1939,14 @@ class LedgerUiLogicTest {
             ReportMetricMode.Cost,
             isCostMasked = true,
             currency = CurrencyUnit.USD
-        )
+        , look = trendFixtures())
         assertTrue(descMasked.contains("预估费用 $***.*"))
 
         val descTokens = formatScrubAccessibilityDescription(
             readout,
             ReportMetricMode.Tokens,
             currency = CurrencyUnit.USD
-        )
+        , look = trendFixtures())
         assertTrue(descTokens.contains("有效 Token 5,000"))
     }
 

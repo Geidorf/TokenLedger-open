@@ -12,6 +12,7 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assert.assertNull
 
 /**
  * T10.207（T10.172 C1，并入 T10.154 A3）：应用、摆件、小组件与海报共用一个格式层。
@@ -150,7 +151,8 @@ class FormatLayerBoundaryTest {
         assertEquals("不可得", formatCny(null))
         assertEquals("不可得", formatCny(Double.NaN))
         assertEquals("不可得", formatNetSavedCny(Double.NaN))
-        assertEquals("不可得", CurrencyUnit.CNY.format(null))
+        // ADR-ARCH-328 起 `CurrencyUnit.format` 缺值返回 null（渲染交给调用点的资源），仍是「可区分」的。
+        assertNull(CurrencyUnit.CNY.format(null))
     }
 
     @Test

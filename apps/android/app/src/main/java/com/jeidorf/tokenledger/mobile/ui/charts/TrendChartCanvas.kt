@@ -76,6 +76,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -129,15 +130,25 @@ internal fun V2TrendChart(
         else palette.blue
     }
 
-    // `remember { }` 里不能调 composable：口径名先算好（ADR-ARCH-263 的坑）。
-    val metricLabel = metricMode.renderLabel(LocalContext.current.resources)
+    // `remember { }` 里不能调 composable：口径名与取文本通道先算好（ADR-ARCH-263 的坑）。
+    val chartRes = LocalContext.current.resources
+    val metricLabel = metricMode.renderLabel(chartRes)
+    val look = ResourceTextLookup(chartRes)
     val readout = remember(comparison, fallback, scrubIndex, honestEmptyState, metricMode) {
         scrubIndex?.let { index -> scrubReadout(comparison, fallback, index, honestEmptyState, metricMode) }
     }
 
-    val description = remember(comparison, fallback, current, previous, metricMode, readout, isCostMasked, currency, honestEmptyState) {
+    val description = remember(
+        comparison, fallback, current, previous, metricMode, readout, isCostMasked, currency, honestEmptyState, look
+    ) {
         if (readout != null) {
-            formatScrubAccessibilityDescription(readout, metricMode, isCostMasked = isCostMasked, currency = currency)
+            formatScrubAccessibilityDescription(
+                readout,
+                metricMode,
+                isCostMasked = isCostMasked,
+                currency = currency,
+                look = look
+            )
         } else if (honestEmptyState) {
             val peak = comparison?.current?.series?.maxByOrNull {
                 if (metricMode == ReportMetricMode.Tokens) it.tokens.toDouble() else it.cost
@@ -145,7 +156,7 @@ internal fun V2TrendChart(
             val fallbackPeak = if (comparison == null && metricMode == ReportMetricMode.Tokens)
                 fallback.maxByOrNull { it.values.filterKeys { key -> !key.startsWith("__") }.values.sum() } else null
             listOfNotNull(emptyMessage,
-                peak?.let { "当前峰值时段 ${it.bucket}，${trendTableValue(it, metricMode, currency, isCostMasked)}，${formatInteger(it.requests)} 条记录" },
+                peak?.let { "当前峰值时段 ${it.bucket}，${trendTableValue(it, metricMode, currency, isCostMasked, look)}，${formatInteger(it.requests)} 条记录" },
                 fallbackPeak?.let { "当前峰值时段 ${it.date}，有效 Token ${formatInteger(it.values.filterKeys { key -> !key.startsWith("__") }.values.sum())}，${formatInteger(it.requests)} 条记录" }
             ).joinToString("；")
         } else {
