@@ -427,6 +427,14 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
    「不可得」+ `v2QuotaReason` 等 formatters，要一起改成「kind + 数字」；
 4. 三个枚举名（`TokenDisplayMode` / `ModelMetricMode` / `RangeKey`）一次性清成 `renderLabel(res)`。
 
+   **实测（2026-12-03，`TokenDisplayMode.label` 那次回滚）**：11 处调用点改 `renderLabel(res)` 后，
+   3 个 ambient 预览变红——`AmbientGlanceLandscape`（1194×834，13865 px / 517 行）与两个 `AmbientPulse`
+   （1194×834 与 390×844，各 106 px / 20 行）。**已经给它们补了 `locale = "zh-rCN"` 并重录，仍然不一致**，
+   说明差异不是「英文 vs 中文」；中文词都是「有效」。Glance 那 517 行更像**文本宽度变化导致的整体位移**。
+   下一步应在最小样本上定位：只改一个预览里的一处 `${tokenDisplayMode.label}` → `$word`（word 先算好，
+   不动 composable 结构），确认是「调用点位置」还是「取值方式」造成的。**在这之前不要批量改**——
+   这批已完整回滚，`git status` 干净。
+
 **已定性（2026-12-03 复现，ADR-ARCH-254）**：`ui/trend` 那一批第一次回的 14 个预览差异，根因是
 **aapt2 会去掉字符串资源的首尾空白**——后缀键写成 `" · 记录数 %1$s"` 后前导空格被削掉，
 `·` 贴到了前一个词上，一个空格的宽度让整行栅格化位移。改成「整段成键」（`%1$s · 记录数 %2$s`）后
