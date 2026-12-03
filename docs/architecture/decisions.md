@@ -278,6 +278,7 @@
 - [ADR-ARCH-293](#adr-arch-293) 币种叫法进资源；顺手拆掉「拿界面文案当持久化键」
 - [ADR-ARCH-294](#adr-arch-294) 路由页两类状态文案进资源；11 张金图按 locale 流程重录
 - [ADR-ARCH-295](#adr-arch-295) 路由页再削 15 条：阶段词与尝试链也进资源，「跳过 / 拒绝 / 失败」的前导空格怎么处理
+- [ADR-ARCH-296](#adr-arch-296) 分享版式五档进资源：`ShareLayoutKey` 换成 `@StringRes`，读屏句改成带占位符的模板
 
 ---
 
@@ -6356,3 +6357,25 @@ composable），其余 5 条用 `stringResource`。
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**
 （上一批已经把 locale 补齐了）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-296 分享版式五档进资源：`ShareLayoutKey` 换成 `@StringRes`，读屏句改成带占位符的模板
+
+**背景**：`ShareSummary.kt` 58 条里最先动的是 `ShareLayoutKey(label, description)`
+（数据海报 / 协作手记 / 连续成就 / 协作结算单 / 极简信号，各带一句说明，共 10 条）。
+它被 `SharePosterUi` 用了 6 处，其中 4 处在 `semantics { }` 与插值句里：
+`"${label}海报预览，点击查看可缩放大图"`、`"${label}全屏大图预览，可双指或双击缩放并拖动"`、
+`"${label} · ${w} × ${h} · ${scale}×"`、`"${label}，${description}"`。
+
+**决定**：枚举字段换 `@StringRes labelRes / descriptionRes`（ADR-ARCH-288 的同一手法）。
+四处插值句全部改成**带占位符的模板**（`share_poster_preview_a11y`、`share_fullscreen_preview_a11y`、
+`share_fullscreen_caption`、`share_layout_option_a11y`）——中文里「X海报预览」是前缀，英文里可能是后缀，
+拼不得。`SharePosterPanel` 与 `SharePosterFullscreenPreview` 各取一个 `context.resources` 局部量，
+`semantics` 里只引用变量。
+
+**顺手的一致性**：那两句读屏原来把版式名直接拼在中文前面，现在完整句子由资源给出，
+所以「海报预览，点击查看可缩放大图」这句也能单独翻译了。
+
+**收敛**：`ShareSummary.kt` **58 → 48**、`SharePosterUi.kt` **32 → 29**（安卓 821 → **808 条**，文件数仍 83）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`check:architecture`、`check:docs`、`check:copy`。

@@ -731,4 +731,19 @@
     <string name="routing_hop_rejected">rejected</string>
     <string name="routing_hop_failed">failed</string>
     <string name="routing_hop_choosing">Choosing route</string>
+    <string name="share_layout_scorecard">Data poster</string>
+    <string name="share_layout_scorecard_description">Trends, composition and key numbers</string>
+    <string name="share_layout_journal">Collaboration journal</string>
+    <string name="share_layout_journal_description">Activity trail and period summary</string>
+    <string name="share_layout_achievement">Streak achievement</string>
+    <string name="share_layout_achievement_description">One number that magnifies steady collaboration</string>
+    <string name="share_layout_receipt">Collaboration receipt</string>
+    <string name="share_layout_receipt_description">Item by item for this period</string>
+    <string name="share_layout_signal">Minimal signal</string>
+    <string name="share_layout_signal_description">Effective token, input and output only</string>
+    <string name="share_layout_option_a11y">%1$s, %2$s</string>
+    <string name="share_poster_preview_a11y">%1$s poster preview, tap for a zoomable full view</string>
+    <string name="share_poster_preview_916_a11y">%1$s full 9:16 preview</string>
+    <string name="share_fullscreen_preview_a11y">%1$s full-screen preview, pinch or double tap to zoom and drag</string>
+    <string name="share_fullscreen_caption">%1$s · %2$d × %3$d · %4$s×</string>
 </resources>

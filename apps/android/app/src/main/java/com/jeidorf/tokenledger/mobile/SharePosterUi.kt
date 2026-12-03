@@ -94,6 +94,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.jeidorf.tokenledger.mobile.R
 
 private data class ShareSheetColors(
     val backdrop: Color,
@@ -237,6 +238,8 @@ internal fun SharePosterPanel(
     onShare: (ShareSummary, ShareLayoutKey) -> Unit
 ) {
     val context = LocalContext.current
+    // 版式名与说明进资源（ADR-ARCH-296）；`semantics { }` 里不能调 composable，所以取资源实例。
+    val shareRes = context.resources
     val largeText = LocalDensity.current.fontScale >= 1.5f
     val colors = remember(appearance) { shareSheetColors(appearance) }
     var selectedLayoutKey by rememberSaveable(initialLayout.stableKey) {
@@ -358,13 +361,19 @@ internal fun SharePosterPanel(
                             onClickLabel = "打开全屏大图预览"
                         ) { fullscreenLayoutKey = selectedLayout.stableKey }
                         .semantics {
-                            contentDescription = "${selectedLayout.label}海报预览，点击查看可缩放大图"
+                            contentDescription = shareRes.getString(
+                                R.string.share_poster_preview_a11y,
+                                shareRes.getString(selectedLayout.labelRes)
+                            )
                         }
                 ) {
                     previews[selectedLayout]?.let { bitmap ->
                         Image(
                             bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "${selectedLayout.label}完整 9 比 16 预览",
+                            contentDescription = shareRes.getString(
+                                R.string.share_poster_preview_916_a11y,
+                                shareRes.getString(selectedLayout.labelRes)
+                            ),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -409,7 +418,11 @@ internal fun SharePosterPanel(
                                 this.selected = selected
                                 role = Role.RadioButton
                                 stateDescription = if (selected) "已选择" else "未选择"
-                                contentDescription = "${layout.label}，${layout.description}"
+                                contentDescription = shareRes.getString(
+                                    R.string.share_layout_option_a11y,
+                                    shareRes.getString(layout.labelRes),
+                                    shareRes.getString(layout.descriptionRes)
+                                )
                             }
                             .padding(8.dp)
                     ) {
@@ -424,8 +437,8 @@ internal fun SharePosterPanel(
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(layout.label, color = colors.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(layout.description, color = colors.muted, fontSize = LedgerFont.caption, lineHeight = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(shareRes.getString(layout.labelRes), color = colors.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(shareRes.getString(layout.descriptionRes), color = colors.muted, fontSize = LedgerFont.caption, lineHeight = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -543,6 +556,7 @@ private fun SharePosterFullscreenPreview(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val shareRes = context.resources
     val hostView = LocalView.current
     val density = LocalDensity.current
     // Reading configuration re-evaluates the host bounds after an orientation change.
@@ -585,7 +599,10 @@ private fun SharePosterFullscreenPreview(
                 )
                 .background(Color.Black)
                 .semantics {
-                    contentDescription = "${layout.label}全屏大图预览，可双指或双击缩放并拖动"
+                    contentDescription = shareRes.getString(
+                        R.string.share_fullscreen_preview_a11y,
+                        shareRes.getString(layout.labelRes)
+                    )
                 }
         ) {
             Image(
@@ -623,7 +640,13 @@ private fun SharePosterFullscreenPreview(
                     .padding(start = 16.dp, top = 18.dp)
             ) {
                 Text(
-                    "${layout.label} · ${bitmap.width} × ${bitmap.height} · ${String.format(java.util.Locale.US, "%.1f", scale)}×",
+                    shareRes.getString(
+                        R.string.share_fullscreen_caption,
+                        shareRes.getString(layout.labelRes),
+                        bitmap.width,
+                        bitmap.height,
+                        String.format(java.util.Locale.US, "%.1f", scale)
+                    ),
                     color = Color.White,
                     fontSize = LedgerFont.caption,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)

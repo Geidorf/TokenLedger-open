@@ -11,17 +11,20 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToLong
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
 
 internal enum class ShareLayoutKey(
     val stableKey: String,
-    val label: String,
-    val description: String
+    /** 名称与一句说明进资源（ADR-ARCH-296）；枚举保持无 Compose 依赖。 */
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int
 ) {
-    Scorecard("scorecard", "数据海报", "趋势、构成与关键数据"),
-    Journal("journal", "协作手记", "活跃轨迹与阶段小结"),
-    Achievement("achievement", "连续成就", "用一个数字放大持续协作"),
-    Receipt("receipt", "协作结算单", "逐项列出这一周期的成果"),
-    Signal("signal", "极简信号", "聚焦有效 Token 与输入输出")
+    Scorecard("scorecard", R.string.share_layout_scorecard, R.string.share_layout_scorecard_description),
+    Journal("journal", R.string.share_layout_journal, R.string.share_layout_journal_description),
+    Achievement("achievement", R.string.share_layout_achievement, R.string.share_layout_achievement_description),
+    Receipt("receipt", R.string.share_layout_receipt, R.string.share_layout_receipt_description),
+    Signal("signal", R.string.share_layout_signal, R.string.share_layout_signal_description)
 }
 
 internal data class SharePoint(

@@ -731,4 +731,19 @@
     <string name="routing_hop_rejected">拒绝</string>
     <string name="routing_hop_failed">失败</string>
     <string name="routing_hop_choosing">选路中</string>
+    <string name="share_layout_scorecard">数据海报</string>
+    <string name="share_layout_scorecard_description">趋势、构成与关键数据</string>
+    <string name="share_layout_journal">协作手记</string>
+    <string name="share_layout_journal_description">活跃轨迹与阶段小结</string>
+    <string name="share_layout_achievement">连续成就</string>
+    <string name="share_layout_achievement_description">用一个数字放大持续协作</string>
+    <string name="share_layout_receipt">协作结算单</string>
+    <string name="share_layout_receipt_description">逐项列出这一周期的成果</string>
+    <string name="share_layout_signal">极简信号</string>
+    <string name="share_layout_signal_description">聚焦有效 Token 与输入输出</string>
+    <string name="share_layout_option_a11y">%1$s，%2$s</string>
+    <string name="share_poster_preview_a11y">%1$s海报预览，点击查看可缩放大图</string>
+    <string name="share_poster_preview_916_a11y">%1$s完整 9 比 16 预览</string>
+    <string name="share_fullscreen_preview_a11y">%1$s全屏大图预览，可双指或双击缩放并拖动</string>
+    <string name="share_fullscreen_caption">%1$s · %2$d × %3$d · %4$s×</string>
 </resources>
