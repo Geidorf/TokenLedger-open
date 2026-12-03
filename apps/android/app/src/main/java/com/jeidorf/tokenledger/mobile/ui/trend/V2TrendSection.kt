@@ -144,7 +144,9 @@ internal fun V2TrendInsightCard(
                                 role = Role.Button,
                                 onClickLabel = resources.getString(
                                     R.string.trend_switch_currency_to,
-                                    (if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY).label
+                                    LocalContext.current.resources.getString(
+                                        (if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY).labelRes
+                                    )
                                 )
                             ) {
                                 onCurrencyChange(if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY)

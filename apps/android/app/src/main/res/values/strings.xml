@@ -690,4 +690,6 @@
     <string name="widget_source_unavailable">— 所选来源暂时读不到，可在重新配置里换源</string>
     <string name="widget_quota_unsynced_line">— 额度未同步，打开应用同步一次</string>
     <string name="widget_range_inline">%1$s %2$s</string>
+    <string name="currency_usd">美元</string>
+    <string name="currency_cny">人民币</string>
 </resources>

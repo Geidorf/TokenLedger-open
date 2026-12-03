@@ -513,7 +513,7 @@ private fun V2MePreferencesCard(
     V2MeGroup(palette) {
         V2MeRow(palette, title = stringResource(R.string.me_appearance), value = appearance.label, chevron = true, onClick = { dialog = V2MePreferenceDialog.Appearance })
         V2MeDivider(palette)
-        V2MeRow(palette, title = stringResource(R.string.me_currency), value = "${currency.code} · ${currency.label}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
+        V2MeRow(palette, title = stringResource(R.string.me_currency), value = "${currency.code} · ${stringResource(currency.labelRes)}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
         V2MeDivider(palette)
         V2MeRow(palette, title = stringResource(R.string.me_token_mode), value = tokenDisplayMode.renderLabel(LocalContext.current.resources), chevron = true, onClick = { dialog = V2MePreferenceDialog.TokenMode })
         V2MeDivider(palette)
@@ -536,7 +536,7 @@ private fun V2MePreferencesCard(
             onSelect = { dialog = null; actions.onAppearanceChange(it) }
         )
         V2MePreferenceDialog.Currency -> V2MeChoiceDialog(
-            stringResource(R.string.me_currency), CurrencyUnit.entries, currency, { "${it.code} · ${it.label}" },
+            stringResource(R.string.me_currency), CurrencyUnit.entries, currency, { "${it.code} · ${stringResource(it.labelRes)}" },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; setCurrency(it) }
         )

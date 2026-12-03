@@ -5,6 +5,8 @@ import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
 
 // 展示层文案与数值格式化：Token 口径、金额、百分比、无障碍描述、标题截断。
 //
@@ -49,10 +51,11 @@ internal const val MINUS_SIGN = "−"
 enum class CurrencyUnit(
     val symbol: String,
     val code: String,
-    val label: String
+    /** 币种的中文/英文叫法在资源里（ADR-ARCH-293）；枚举保持无 Compose 依赖。 */
+    @StringRes val labelRes: Int
 ) {
-    USD("$", "USD", "美元"),
-    CNY("¥", "CNY", "人民币");
+    USD("$", "USD", R.string.currency_usd),
+    CNY("¥", "CNY", R.string.currency_cny);
 
     /**
      * 美元金额换算到本币种。美元金额非有限、人民币汇率非有限或不为正、或乘积溢出时返回 null
@@ -91,11 +94,15 @@ enum class CurrencyUnit(
     companion object {
         val DEFAULT: CurrencyUnit = CNY
 
+        /**
+         * 持久化只写 [code]（`PrivacyStore` 写 `currency.code`），所以这里按 name / code / symbol 认，
+         * **不再比对本地化叫法**——拿界面文案当持久化键，换语言就认不出来（ADR-ARCH-293）。
+         */
         fun fromStored(value: String?, fallback: CurrencyUnit = DEFAULT): CurrencyUnit =
             entries.firstOrNull {
                 it.name.equals(value, ignoreCase = true) ||
-                it.code.equals(value, ignoreCase = true) ||
-                it.label.equals(value, ignoreCase = true)
+                    it.code.equals(value, ignoreCase = true) ||
+                    it.symbol == value?.trim()
             } ?: fallback
     }
 }

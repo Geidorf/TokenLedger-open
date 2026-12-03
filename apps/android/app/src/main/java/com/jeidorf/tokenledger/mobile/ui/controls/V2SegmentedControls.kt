@@ -181,7 +181,10 @@ internal fun V2CurrencyToggle(
             V2Segment(
                 value = unit,
                 label = unit.symbol,
-                contentDescription = LocalContext.current.resources.getString(R.string.controls_currency_suffix, unit.label),
+                contentDescription = LocalContext.current.resources.getString(
+                    R.string.controls_currency_suffix,
+                    LocalContext.current.resources.getString(unit.labelRes)
+                ),
                 activeContent = palette.blue,
                 activeContainer = palette.blueSoft
             )

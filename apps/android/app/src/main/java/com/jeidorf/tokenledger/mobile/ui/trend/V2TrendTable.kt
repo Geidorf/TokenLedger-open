@@ -97,7 +97,7 @@ internal fun V2TrendTable(
             if (metricMode == ReportMetricMode.Tokens) {
                 resources.getString(R.string.trend_table_unit_tokens)
             } else {
-                resources.getString(R.string.trend_table_unit_cost, currency.label)
+                resources.getString(R.string.trend_table_unit_cost, resources.getString(currency.labelRes))
             },
             color = palette.muted,
             fontSize = LedgerFont.caption

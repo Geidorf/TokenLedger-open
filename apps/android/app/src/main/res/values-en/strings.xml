@@ -690,4 +690,6 @@
     <string name="widget_source_unavailable">— Selected source unreadable, reconfigure to switch</string>
     <string name="widget_quota_unsynced_line">— quota not synced, open the app to sync once</string>
     <string name="widget_range_inline">%1$s %2$s</string>
+    <string name="currency_usd">US dollar</string>
+    <string name="currency_cny">Chinese yuan</string>
 </resources>

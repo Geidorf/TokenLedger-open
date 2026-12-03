@@ -275,6 +275,7 @@
 - [ADR-ARCH-290](#adr-arch-290) 挂件预览卡 21 条清零：三种「空/未同步」说法收成一套
 - [ADR-ARCH-291](#adr-arch-291) 挂件样式与主题进资源：`@StringRes` 又一次替掉了枚举里的中文字段
 - [ADR-ARCH-292](#adr-arch-292) 挂件卡整份归零；`WidgetRange` 留到下一批（拼接是关键）
+- [ADR-ARCH-293](#adr-arch-293) 币种叫法进资源；顺手拆掉「拿界面文案当持久化键」
 
 ---
 
@@ -6283,3 +6284,25 @@ Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-293 币种叫法进资源；顺手拆掉「拿界面文案当持久化键」
+
+**背景**：`LedgerFormatting.kt` 26 条里，`CurrencyUnit(symbol, code, label)` 的 `label` 是中文字段
+（美元 / 人民币），5 个调用点全在 composable 里（趋势页切换、趋势表单位、分段控件读屏、设置页两处）。
+
+**决定**：`label` → `@StringRes labelRes`（ADR-ARCH-288/291 的同一手法），调用点用
+`stringResource(...)` 或 `resources.getString(...)` 渲染。
+
+**顺手修掉的一个真问题**：`CurrencyUnit.fromStored()` 里原来有一支
+`it.label.equals(value, ignoreCase = true)`——**拿本地化文案当持久化键**。查了一下写入口：
+`PrivacyStore.setPreferredCurrency` 存的是 `currency.code`（`USD` / `CNY`），所以那一支从来没被命中过；
+而它一旦在别的语言下被用到，就会出现「存的是中文标签、读的时候语言已经变了」的错配。
+改成按 `name` / `code` / `symbol` 认，并在 KDoc 里写明「持久化只写 code」。
+
+**测试**：`LedgerUiLogicTest` 两条 `assertEquals("美元", …)` 改成断符号（离线 R 桩 id 恒为 0，
+断不了资源 id）。这条契约的真正守卫是「设置页显示 `USD · 美元`」——它在截图门禁里。
+
+**收敛**：`LedgerFormatting.kt` **26 → 24**（安卓 863 → **861 条**，文件数仍 83）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

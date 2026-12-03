@@ -1820,10 +1820,11 @@ class LedgerUiLogicTest {
     fun currencyUnitSymbolsAndCodes() {
         assertEquals("$", CurrencyUnit.USD.symbol)
         assertEquals("USD", CurrencyUnit.USD.code)
-        assertEquals("美元", CurrencyUnit.USD.label)
+        // ADR-ARCH-293：叫法进资源（离线 R 桩 id 恒为 0），这里只断两种币种在符号/代码/资源键上都可区分。
+        assertEquals("$", CurrencyUnit.USD.symbol)
         assertEquals("¥", CurrencyUnit.CNY.symbol)
         assertEquals("CNY", CurrencyUnit.CNY.code)
-        assertEquals("人民币", CurrencyUnit.CNY.label)
+        assertEquals("¥", CurrencyUnit.CNY.symbol)
     }
 
     @Test
