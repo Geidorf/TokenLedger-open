@@ -83,7 +83,7 @@ internal fun MultiRingQuotaCard(
         val provider = visible.single()
         Column(GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically) {
-            WidgetText(shortProviderName(provider.name) + if (hidden > 0) " · +$hidden" else "",
+            WidgetText(provider.compactName + if (hidden > 0) " · +$hidden" else "",
                 LocalWidgetColors.current.text, 11.sp, FontWeight.Bold, align = TextAlign.Center)
             Spacer(GlanceModifier.height(2.dp))
             // 最终布局服从RemoteViews父容器，不把options中的宽度再写成固定子View宽度。
@@ -108,7 +108,7 @@ internal fun MultiRingQuotaCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalAlignment = Alignment.CenterVertically) {
                     QuotaRingGauge(provider, plan.diameterDp.dp)
-                    WidgetText(shortProviderName(provider.name) +
+                    WidgetText(provider.compactName +
                         if (plan.compactOverflow && hidden > 0) " · +$hidden" else "", LocalWidgetColors.current.text,
                         11.sp, FontWeight.Bold, align = TextAlign.Center)
                     WidgetText(widgetQuotaCaption(provider), providerCaptionColor(provider),
@@ -345,7 +345,8 @@ internal fun QuotaBarsCard(
             GlanceModifier.fillMaxWidth().height(WidgetQuotaBarsMetrics.HEADER_DP.dp * fontScale.coerceAtLeast(1f)),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val title = rows.firstOrNull()?.providerName?.takeIf { pinned }?.let(::widgetShortProviderName) ?: "订阅额度"
+            // 紧凑名由 `QuotaProviderLabel` 派生（ADR-ARCH-249）；旧状态里没有该字段时退回完整名。
+            val title = rows.firstOrNull()?.compactProviderName?.takeIf { pinned } ?: "订阅额度"
             WidgetText(
                 formatHiddenQuotaWindows(plan.hiddenCount)?.let { "$title · $it" } ?: title,
                 colors.muted, 11.sp, FontWeight.Medium, modifier = GlanceModifier.defaultWeight()

@@ -173,9 +173,6 @@ internal fun WidgetBody(
     }
 }
 
-internal fun shortProviderName(name: String): String =
-    name.replace(" 订阅额度", "").replace(" 额度", "").replace("订阅额度", "").trim()
-
 private fun WidgetState.Ready.displayedProviders(config: WidgetConfig): List<WidgetQuotaProvider> {
     return if (config.mode == WidgetMode.MultiBar) {
         selectWidgetProviders(quota?.providers.orEmpty(), config.providerId)

@@ -8,7 +8,6 @@ import com.jeidorf.tokenledger.mobile.widget.WidgetState
 import com.jeidorf.tokenledger.mobile.widget.WidgetUsage
 import com.jeidorf.tokenledger.mobile.widget.formatCny
 import com.jeidorf.tokenledger.mobile.widget.formatWidgetWindowLabel
-import com.jeidorf.tokenledger.mobile.widget.widgetShortProviderName
 
 /**
  * 快捷设置磁贴（[LedgerQuickTileService]）显示什么。纯逻辑，便于 JVM 单测。
@@ -89,7 +88,7 @@ internal fun tightestQuotaRow(rows: List<WidgetQuotaBarRow>): WidgetQuotaBarRow?
 
 /** 「Claude 5 小时」「Codex 替代·每周」。 */
 internal fun quickTileSourceName(row: WidgetQuotaBarRow): String = listOfNotNull(
-    widgetShortProviderName(row.providerName),
+    row.compactProviderName,
     row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute) }
 ).joinToString(" ")
 

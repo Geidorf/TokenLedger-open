@@ -232,6 +232,7 @@
 - [ADR-ARCH-246](#adr-arch-246) 图表图例与构成环 10 条文案迁资源；顺带记下 (P) 全量删 CSS 的实测障碍
 - [ADR-ARCH-247](#adr-arch-247) 明细页收尾：合计行只带数据，句子归资源；「不可得」还差一步
 - [ADR-ARCH-248](#adr-arch-248) 第 36 条判据补上「转换类型 / 隐式参数 / 字面百分号」，并更正 ADR-ARCH-234 的描述
+- [ADR-ARCH-249](#adr-arch-249) 紧凑来源名从语义标签派生，不再削「渲染好的中文后缀」
 
 ---
 
@@ -5218,3 +5219,36 @@ Noto Sans CJK 提供真正的 `⇄`。字符本身、位置、字号都没变。
 - **P1-4 明细读屏用例重复断言弹窗枚举**：两条用例原本都只断 `v2DetailDialogKind(...)`，等于没有守
   「点击提示说清会打开什么」。改成：分类单测保留，另加**资源层**断言（`detail_open` 带 `%1$s`、
   两种身份的标题键不同、点击提示由标题派生），这样传错标题或丢掉动作文案都会红。同一个提交里完成。
+
+## ADR-ARCH-249 紧凑来源名从语义标签派生，不再削「渲染好的中文后缀」
+
+**背景（每晚评审 P1-1）**：额度条/环形/组合卡/快捷开关的标题位要的是「Codex」，不是「Codex 订阅额度」。
+旧实现是 `name.replace(" 订阅额度", "").replace(" 额度", "")…` —— **从渲染好的文本里削后缀**。
+中文能削干净，英文那串后缀是 ` subscription quota`，一个字符都削不掉：
+240dp 的额度条在右侧同时有「重置时间 + 百分比」时，标题位只剩约 93dp，
+「Codex subscription quota · 5 hours」根本放不下，用户会**丢掉额度周期**（哪个窗口的那一行说不清了）。
+
+**决定**：紧凑名从**语义**派生，而不是从文本削：
+
+```kotlin
+fun QuotaProviderLabel.compactName(manualBudgetLabel: String): String = when (this) {
+    ManualBudget -> manualBudgetLabel            // 「手动预算」/「Manual budget」
+    is CanonicalSubscription -> canonicalName    // "Codex"
+    is CanonicalSuffixed -> "$canonicalName · $suffix"  // "Codex · Team A"（团队名是有效区分信息）
+    is Raw -> text
+}
+```
+
+- `WidgetQuotaLabels` 新增 `compactProviderName`，由 `WidgetQuotaLabelsAndroid` 用 `res` 实现；
+- `WidgetQuotaBarRow.compactProviderName` 与 `WidgetQuotaProvider.compactName` 带上它（默认取完整名，
+  只为不破坏手工构造的测试夹具）；
+- **完整名仍给读屏**（`widgetQuotaBarAccessibility` 与 `providerAccessibilityDescription` 不变）；
+- 旧的 `widgetShortProviderName` / `shortProviderName` 一并删除——留着就是给下一个人「再削一次」的理由。
+
+**为什么把团队名留下**：`CanonicalSuffixed` 的后缀是用户用来区分多个授权的信息（「Codex · 工作账号」），
+它不是产品名后缀，不该被当作噪音削掉。真正的噪音只有 `CanonicalSubscription` 那个「订阅额度」。
+
+**验证**：新增 `QuotaCompactNameTest`（88 个 JVM 测试类）：四种标签的派生、英文完整名在旧做法下「什么也削不掉」
+的对照、以及英文额度条标题必须等于 `Codex · 5 h` 且不含 `subscription`、长度 ≤ 16 字符（93dp / 11sp 的窄位预算）。
+`android:check:offline`、`android:verify`、`android:screenshot`（344 项 0 失败，中文渲染与旧紧凑名一致）、
+`test:frontend`、`check:architecture`、`check:copy`（安卓 1,365/112 → **1,359/112**）。

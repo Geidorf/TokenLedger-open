@@ -85,7 +85,7 @@ internal fun ProviderBarRow(provider: WidgetQuotaProvider, compact: Boolean = fa
             StatusDot(provider, compact)
             Spacer(GlanceModifier.width(if (compact) 4.dp else 5.dp))
             WidgetText(
-                shortProviderName(provider.name),
+                provider.compactName,
                 colors.text,
                 if (compact) 9.sp else 11.sp,
                 FontWeight.Bold,
@@ -141,7 +141,7 @@ internal fun ComboQuotaRow(provider: WidgetQuotaProvider, heightDp: Float, hidde
     Column(GlanceModifier.fillMaxWidth().height(heightDp.dp)
         .semantics { contentDescription = providerAccessibilityDescription(provider) + "，" + widgetQuotaCaption(provider) }) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            WidgetText("${widgetQuotaStatusSymbol(provider)} ${shortProviderName(provider.name)}",
+            WidgetText("${widgetQuotaStatusSymbol(provider)} ${provider.compactName}",
                 colors.text, 11.sp, FontWeight.Bold, modifier = GlanceModifier.defaultWeight())
             WidgetText(widgetQuotaValue(provider), providerAccentColor(colors, provider), 11.sp, FontWeight.Bold)
         }

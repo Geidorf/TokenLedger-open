@@ -45,7 +45,9 @@ internal data class WidgetQuotaBarRow(
     /** 展示顺序：同一来源的窗口挨在一起（与完整额度页同序）。 */
     val groupOrder: Int,
     /** 来源偏好的窗口这次没拿到、这一行是替代窗口时为 true，须写「替代」字样。 */
-    val roleSubstitute: Boolean = false
+    val roleSubstitute: Boolean = false,
+    /** 窄宽度标题用的紧凑来源名（ADR-ARCH-249）；完整 `providerName` 留给读屏。 */
+    val compactProviderName: String = providerName
 )
 
 /** 这一行的数值文字。改口径只改这里。 */
@@ -58,7 +60,7 @@ internal fun widgetQuotaBarValueText(row: WidgetQuotaBarRow): String = when (row
 /** 行标题：全部来源时写「来源 · 窗口」，钉住单一来源时只写窗口（来源在卡头）。 */
 internal fun widgetQuotaBarTitle(row: WidgetQuotaBarRow, pinnedProvider: Boolean): String {
     val window = row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute) }
-    val provider = widgetShortProviderName(row.providerName)
+    val provider = row.compactProviderName
     return when {
         window == null -> provider
         pinnedProvider -> window
@@ -81,8 +83,6 @@ internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow): String = build
     add("更新于${row.freshnessText}")
 }.joinToString("，")
 
-internal fun widgetShortProviderName(name: String): String =
-    name.replace(" 订阅额度", "").replace(" 额度", "").replace("订阅额度", "").trim()
 
 /**
  * 重置倒计时，写法同截图里的套餐限额：「49 分钟后重置」「6 小时 29 分钟后重置」「2 天 3 小时后重置」。
@@ -107,6 +107,11 @@ internal fun formatQuotaBarReset(untilMillis: Long): String {
  */
 internal data class WidgetQuotaLabels(
     val providerName: (QuotaProviderEnvelope) -> String = { it.displayName },
+    /**
+     * 窄宽度用的紧凑来源名（ADR-ARCH-249）。默认退回完整名——**不要**再用「削中文后缀」的办法推导，
+     * 那种做法在英文界面下会把 `Codex subscription quota` 整串留在标题里。
+     */
+    val compactProviderName: (QuotaProviderEnvelope) -> String = { it.displayName },
     val compactWindowLabel: (QuotaWindowSnapshot, String) -> String = { window, _ -> window.windowLabel }
 )
 
@@ -151,6 +156,7 @@ internal fun widgetQuotaBarRows(
                 key = provider.stableKey,
                 providerId = provider.providerId,
                 providerName = labels.providerName(provider),
+                compactProviderName = labels.compactProviderName(provider),
                 windowLabel = null,
                 status = status,
                 availableFraction = null,
@@ -175,6 +181,7 @@ private fun mapQuotaBarRow(
     labels: WidgetQuotaLabels
 ): WidgetQuotaBarRow {
     val providerName = labels.providerName(provider)
+    val compactProviderName = labels.compactProviderName(provider)
     val providerStatus = provider.effectiveStatus(now)
     val windowStatus = window.effectiveStatus(now)
     val status = when {
@@ -196,6 +203,7 @@ private fun mapQuotaBarRow(
         key = window.stableKey,
         providerId = provider.providerId,
         providerName = providerName,
+        compactProviderName = compactProviderName,
         windowLabel = labels.compactWindowLabel(window, providerName),
         status = status,
         availableFraction = percent?.let { it / 100f },

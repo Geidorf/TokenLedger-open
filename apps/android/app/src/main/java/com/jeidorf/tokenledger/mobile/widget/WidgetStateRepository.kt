@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
+import com.jeidorf.tokenledger.mobile.renderCompactName
 
 /**
  * 数据桥（T8.3）：复用既有仓库层的加密 last-known-good 缓存（[QuotaCache]/[DashboardCache]）
@@ -91,6 +92,7 @@ internal class WidgetStateRepository(context: Context) {
     ): WidgetQuotaProvider {
         val primarySource = envelope.selectPrimaryDisplayWindow()
         val providerName = envelope.renderDisplayName(appContext.resources)
+        val compactName = envelope.renderCompactName(appContext.resources)
         val primaryStatus = primarySource?.effectiveStatus(now)
         val effectiveStatus = envelope.effectiveStatus(now)
         val primary = primarySource?.let {
@@ -120,6 +122,7 @@ internal class WidgetStateRepository(context: Context) {
         return WidgetQuotaProvider(
             id = envelope.providerId,
             name = providerName,
+            compactName = compactName,
             status = effectiveStatus,
             primary = primary,
             secondary = secondary,

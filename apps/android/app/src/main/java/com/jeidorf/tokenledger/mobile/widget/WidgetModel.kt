@@ -120,7 +120,12 @@ internal data class WidgetQuotaProvider(
      * 为 true 说明想要的窗口这次没拿到，卡片上那个百分比讲的不是用户以为的那件事，
      * 必须把窗口标签显示出来，且不得再被 compact 版面省略。
      */
-    val primaryIsRoleSubstitute: Boolean = false
+    val primaryIsRoleSubstitute: Boolean = false,
+    /**
+     * 窄宽度（环形/组合卡标题、钉住来源的卡头）用的紧凑名，由 `QuotaProviderLabel` 派生（ADR-ARCH-249）。
+     * 完整 `name` 留给读屏；默认与 `name` 相同，只为兼容手工构造的测试夹具。
+     */
+    val compactName: String = name
 )
 
 internal data class WidgetQuotaWindow(

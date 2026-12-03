@@ -135,6 +135,22 @@ internal fun QuotaProviderLabel.renderName(res: Resources): String = when (this)
 
 internal fun QuotaProviderEnvelope.renderDisplayName(res: Resources): String = resolveDisplayLabel().renderName(res)
 
+/**
+ * 紧凑名（ADR-ARCH-249）：额度条 / 环形 / 组合卡那份窄宽度只放得下「Codex」，放不下
+ * 「Codex subscription quota」。以前是靠 `name.replace(" 订阅额度", "")` 从**渲染好的文本**里削后缀，
+ * 英文界面下那串后缀是 " subscription quota"，削不掉，于是 240dp 的额度条只剩 93dp 标题位时
+ * 会直接把额度周期挤掉。这里改成从语义标签派生：翻译怎么变都不会再把紧凑名撑爆。
+ */
+internal fun QuotaProviderLabel.compactName(manualBudgetLabel: String): String = when (this) {
+    QuotaProviderLabel.ManualBudget -> manualBudgetLabel
+    is QuotaProviderLabel.CanonicalSubscription -> canonicalName
+    is QuotaProviderLabel.CanonicalSuffixed -> "$canonicalName · $suffix"
+    is QuotaProviderLabel.Raw -> text
+}
+
+internal fun QuotaProviderEnvelope.renderCompactName(res: Resources): String =
+    resolveDisplayLabel().compactName(res.getString(R.string.quota_provider_manual_budget))
+
 
 internal fun QuotaProviderStatus.renderLabel(res: Resources): String = when (this) {
     QuotaProviderStatus.Ok -> res.getString(R.string.quota_provider_status_ok)

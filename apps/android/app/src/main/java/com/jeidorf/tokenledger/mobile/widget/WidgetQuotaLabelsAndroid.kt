@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile.widget
 
 import android.content.res.Resources
+import com.jeidorf.tokenledger.mobile.renderCompactName
 import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 
@@ -9,5 +10,6 @@ import com.jeidorf.tokenledger.mobile.renderDisplayName
 
 internal fun widgetQuotaLabels(res: Resources): WidgetQuotaLabels = WidgetQuotaLabels(
     providerName = { provider -> provider.renderDisplayName(res) },
+    compactProviderName = { provider -> provider.renderCompactName(res) },
     compactWindowLabel = { window, providerName -> window.renderCompactWindowLabel(res, providerName) }
 )

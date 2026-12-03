@@ -99,7 +99,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/wallpaper/WallpaperModel.kt": 16,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/RoutingLiveWidget.kt": 9,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/RoutingLiveWidgetModel.kt": 18,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/TokenLedgerWidget.kt": 18,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/TokenLedgerWidget.kt": 15,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetCardRows.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetConfigureActivity.kt": 16,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetCycling.kt": 10,
@@ -107,7 +107,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetLayout.kt": 14,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetModeCards.kt": 31,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetModel.kt": 29,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetQuotaBars.kt": 18,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetQuotaBars.kt": 15,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetRefreshWriter.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetRouting.kt": 11,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetStateRepository.kt": 5
