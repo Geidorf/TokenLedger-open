@@ -769,4 +769,14 @@
     <string name="share_zoom_hint">双指或双击缩放 · 拖动查看细节</string>
     <string name="share_period_title">总结周期</string>
     <string name="share_custom_range_note">当前海报使用已加载的自定义区间；也可切换为下方预设周期。</string>
+    <string name="poster_effective_token">有效 Token</string>
+    <string name="poster_vs_previous">较上期</string>
+    <string name="poster_period_highlight">本期高光</string>
+    <string name="poster_active">活跃</string>
+    <string name="poster_days_value">%1$d 天</string>
+    <string name="poster_active_days_suffix">个活跃日</string>
+    <string name="poster_net_cache_saved">缓存净节省</string>
+    <string name="poster_top_tool">主力工具</string>
+    <string name="poster_top_model">主力模型</string>
+    <string name="poster_no_provable_data">暂无可证明数据</string>
 </resources>

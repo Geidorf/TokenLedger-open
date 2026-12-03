@@ -280,6 +280,7 @@
 - [ADR-ARCH-295](#adr-arch-295) 路由页再削 15 条：阶段词与尝试链也进资源，「跳过 / 拒绝 / 失败」的前导空格怎么处理
 - [ADR-ARCH-296](#adr-arch-296) 分享版式五档进资源：`ShareLayoutKey` 换成 `@StringRes`，读屏句改成带占位符的模板
 - [ADR-ARCH-297](#adr-arch-297) 分享面板 28 条清零：一句按钮文案里藏了两个分支
+- [ADR-ARCH-298](#adr-arch-298) 海报渲染器先做两档：`draw*` 各加一个 `Resources`，`res` 这个名字又撞包名
 
 ---
 
@@ -6400,6 +6401,36 @@ composable），其余 5 条用 `stringResource`。
 
 **收敛**：`SharePosterUi.kt` **29 → 1**（安卓 808 → **780 条**，文件数仍 83）。
 剩的 1 条是 `range.label`（`RangeKey` 枚举），与「剩余枚举名」那批一起做。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-298 海报渲染器先做两档：`draw*` 各加一个 `Resources`，`res` 这个名字又撞包名
+
+**背景**：`SharePosterRenderer.kt` 65 条，是五个海报版式的画布渲染（829 行）。文案分散在
+`drawScorecard` / `drawJournal` / `drawAchievement` / `drawReceipt` / `drawSignal` 五个私有函数里。
+
+**本批做了两档**（计分板 + 手记，13 条）：`有效 Token`、`较上期`、`本期高光`、`活跃` / `N 天`、
+`缓存复用率`、`缓存净节省`、`记录数`、`主力工具`、`主力模型`、`暂无可证明数据`、`个活跃日`。
+做法是给这两个 `draw*` 各加一个 `resources: Resources` 形参，调用点传 `context.resources`
+（`render(context, …)` 本来就有 `context`）。
+
+**踩到第六次同一个坑**：形参起名 `res` 会与包名 `androidx.compose.ui.res` 冲突，
+报 `expression expected, but package name found`。改名 `resources` 立刻好。
+
+**复用既有键**：`缓存复用率` → `hero_metric_cache_reuse`、`记录数` → `hero_metric_records`
+（今日主卡那批建的键，措辞一致）；其余进 `poster_*`。
+
+**刻意没动的**：`drawJournal` 里那句
+`title.replace("周报","周记").replace("日报","日记")…`——它靠**中文后缀替换**把「周报」改成「周记」，
+换语言直接失效。要改得先让 `ShareSummary.title` 带上「周期种类 + 版式」两个维度，
+属于 `ShareSummary` 那批的活，这批先绕开。
+
+**截图**：3 张 1080 海报导出预览按流程补 `locale` → `update` → **逐张看图确认**（计分板里
+`有效 Token`、`较上期 +12%`、`活跃 3 天`、`缓存复用率 19%`、`主力工具 codex`、`已同步账本 · 生成于 …` 都在）
+→ 删旧图 → `344 项 0 失败`。
+
+**收敛**：`SharePosterRenderer.kt` **65 → 51**（安卓 780 → **766 条**，文件数仍 83）。
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

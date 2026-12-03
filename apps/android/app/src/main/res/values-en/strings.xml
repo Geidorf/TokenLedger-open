@@ -769,4 +769,14 @@
     <string name="share_zoom_hint">Pinch or double tap to zoom · drag to inspect</string>
     <string name="share_period_title">Summary period</string>
     <string name="share_custom_range_note">This poster uses the loaded custom range; you can switch to a preset below.</string>
+    <string name="poster_effective_token">Effective token</string>
+    <string name="poster_vs_previous">vs previous</string>
+    <string name="poster_period_highlight">Period highlight</string>
+    <string name="poster_active">Active</string>
+    <string name="poster_days_value">%1$d d</string>
+    <string name="poster_active_days_suffix">active days</string>
+    <string name="poster_net_cache_saved">Net cache saved</string>
+    <string name="poster_top_tool">Top tool</string>
+    <string name="poster_top_model">Top model</string>
+    <string name="poster_no_provable_data">No provable data</string>
 </resources>

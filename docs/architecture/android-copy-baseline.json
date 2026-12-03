@@ -20,7 +20,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaLabels.kt": 17,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SessionAuthority.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SessionStore.kt": 4,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SharePosterRenderer.kt": 65,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SharePosterRenderer.kt": 51,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SharePosterSharing.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SharePosterUi.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ShareSummary.kt": 48,

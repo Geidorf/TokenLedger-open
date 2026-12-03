@@ -15,6 +15,7 @@ import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import java.io.ByteArrayOutputStream
+import android.content.res.Resources
 
 internal object SharePosterRenderer {
     const val POSTER_WIDTH = SHARE_POSTER_WIDTH
@@ -73,8 +74,8 @@ internal object SharePosterRenderer {
         canvas.translate(offsetX, offsetY)
         canvas.scale(scale, scale)
         when (layout) {
-            ShareLayoutKey.Scorecard -> drawScorecard(canvas, summary)
-            ShareLayoutKey.Journal -> drawJournal(canvas, summary)
+            ShareLayoutKey.Scorecard -> drawScorecard(canvas, summary, context.resources)
+            ShareLayoutKey.Journal -> drawJournal(canvas, summary, context.resources)
             ShareLayoutKey.Achievement -> drawAchievement(canvas, summary)
             ShareLayoutKey.Receipt -> drawReceipt(canvas, summary)
             ShareLayoutKey.Signal -> drawSignal(canvas, summary)
@@ -123,24 +124,28 @@ internal object SharePosterRenderer {
         output.toByteArray()
     }
 
-    private fun drawScorecard(canvas: Canvas, summary: ShareSummary) {
+    private fun drawScorecard(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         canvas.drawColor(Color.rgb(4, 7, 15))
         textFitTop(canvas, summary.title, 570f, 78f, 92f, 82f, WHITE, fonts.sans900, tracking = 1f)
         textFitTop(canvas, summary.periodLabel, 317f, 78f, 187f, 40f, MUTED, fonts.sans500, tracking = 1f)
         // The value starts at x=56, so its actual available width ends at the matching right inset.
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 968f, 56f, 271f, 339f, BLUE, fonts.hero, tracking = -8f, horizontalScale = 1.145f)
-        textTop(canvas, "有效 Token", 78f, 549f, 68f, WHITE, fonts.sans700, tracking = -0.8f)
+        textTop(canvas, resources.getString(R.string.poster_effective_token), 78f, 549f, 68f, WHITE, fonts.sans700, tracking = -0.8f)
         formatShareDelta(summary.deltaPercent)?.let {
-            textTop(canvas, "较上期", 82f, 625f, 48f, MUTED, fonts.sans500)
+            textTop(canvas, resources.getString(R.string.poster_vs_previous), 82f, 625f, 48f, MUTED, fonts.sans500)
             textTop(canvas, it, 255f, 625f, 48f, MINT, fonts.hero, tracking = -0.5f)
         }
-        text(canvas, "本期高光", 36f, 82f, 764f, WHITE, fonts.sans700)
+        text(canvas, resources.getString(R.string.poster_period_highlight), 36f, 82f, 764f, WHITE, fonts.sans700)
         rule(canvas, 240f, 746f, 996f, 746f, Color.rgb(42, 49, 72), 2f)
         val highlights = buildList {
-            summary.activeDays?.let { add("活跃" to "$it 天") }
-            summary.cacheReusePercent?.let { add("缓存复用率" to "$it%") }
-            summary.netSavedCostCny?.let { add("缓存净节省" to formatNetSavedCny(it)) }
-            if (size < 3) add("记录数" to formatInteger(summary.totalRequests))
+            summary.activeDays?.let {
+                add(resources.getString(R.string.poster_active) to resources.getString(R.string.poster_days_value, it))
+            }
+            summary.cacheReusePercent?.let {
+                add(resources.getString(R.string.hero_metric_cache_reuse) to "$it%")
+            }
+            summary.netSavedCostCny?.let { add(resources.getString(R.string.poster_net_cache_saved) to formatNetSavedCny(it)) }
+            if (size < 3) add(resources.getString(R.string.hero_metric_records) to formatInteger(summary.totalRequests))
         }.take(3)
         highlights.forEachIndexed { index, (label, value) ->
             val x = 84f + index * 310f
@@ -159,16 +164,24 @@ internal object SharePosterRenderer {
             point.weekdayLabel?.let { text(canvas, it, 28f, x, 1362f, MUTED, align = Paint.Align.CENTER) }
         }
         rule(canvas, 78f, 1384f, 1002f, 1384f, Color.rgb(35, 42, 62), 2f)
-        text(canvas, "主力工具", 32f, 82f, 1440f, MUTED, fonts.sans700)
-        textFit(canvas, summary.topTool ?: "暂无可证明数据", 390f, 82f, 1505f, 54f, WHITE, fonts.sans700)
+        text(canvas, resources.getString(R.string.poster_top_tool), 32f, 82f, 1440f, MUTED, fonts.sans700)
+        textFit(
+            canvas,
+            summary.topTool ?: resources.getString(R.string.poster_no_provable_data),
+            390f, 82f, 1505f, 54f, WHITE, fonts.sans700
+        )
         rule(canvas, 535f, 1418f, 535f, 1561f, Color.rgb(51, 57, 76), 2f)
-        text(canvas, "主力模型", 32f, 600f, 1440f, MUTED, fonts.sans700)
-        textFit(canvas, summary.topModel ?: "暂无可证明数据", 390f, 600f, 1505f, 54f, WHITE, fonts.sans700)
+        text(canvas, resources.getString(R.string.poster_top_model), 32f, 600f, 1440f, MUTED, fonts.sans700)
+        textFit(
+            canvas,
+            summary.topModel ?: resources.getString(R.string.poster_no_provable_data),
+            390f, 600f, 1505f, 54f, WHITE, fonts.sans700
+        )
         drawComposition(canvas, summary, RectF(78f, 1645f, 1002f, 1708f), listOf(BLUE, VIOLET, MINT))
         brandFooter(canvas, summary, dark = true, y = 1855f, brandSize = 38f, startOverride = 81f, brandHorizontalScale = 1.013f)
     }
 
-    private fun drawJournal(canvas: Canvas, summary: ShareSummary) {
+    private fun drawJournal(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         canvas.drawColor(PAPER)
         val journalTitle = summary.title
             .replace("周报", "周记")
@@ -180,10 +193,10 @@ internal object SharePosterRenderer {
         dashedRule(canvas, 72f, 300f, 1008f, 300f, Color.rgb(80, 80, 80), 2f, 7f)
         val active = summary.activeDays?.toString() ?: "—"
         textFitTop(canvas, active, 300f, 192f, 344f, 198f, INDIGO, fonts.hero, tracking = -5f, horizontalScale = 1.19f)
-        text(canvas, "个活跃日", 42f, 145f, 535f, INDIGO)
+        text(canvas, resources.getString(R.string.poster_active_days_suffix), 42f, 145f, 535f, INDIGO)
         dashedRule(canvas, 455f, 315f, 455f, 555f, Color.rgb(95, 95, 95), 2f, 8f)
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 451f, 543f, 346f, 188f, INDIGO, fonts.hero, tracking = -5f)
-        text(canvas, "有效 Token", 42f, 632f, 535f, INDIGO)
+        text(canvas, resources.getString(R.string.poster_effective_token), 42f, 632f, 535f, INDIGO)
         dashedRule(canvas, 72f, 585f, 1008f, 585f, Color.rgb(80, 80, 80), 2f, 7f)
         textFitTop(canvas, summary.highlight, 640f, 206f, 615f, 78f, INDIGO, fonts.wenKai, tracking = 2f, lineHeight = 1.1f, horizontalScale = 0.678f)
         // The handwritten sentence and its underline share the source's 208×616→881×703 box.

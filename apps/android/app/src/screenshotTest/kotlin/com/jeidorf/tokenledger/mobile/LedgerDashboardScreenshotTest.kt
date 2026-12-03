@@ -471,12 +471,16 @@ fun ShareSignalPoster390Screenshot() {
  * renderer for the same 1080×1920 bitmap delivered to FileProvider, then captures it 1:1.
  */
 @PreviewTest
-@Preview(name = "Share scorecard export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share scorecard export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareScorecardExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Scorecard)
 
 @PreviewTest
-@Preview(name = "Share scorecard long hero export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share scorecard long hero export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareScorecardLongHeroExport1080Screenshot() = FullSharePosterExport(
     layout = ShareLayoutKey.Scorecard,
@@ -484,7 +488,9 @@ fun ShareScorecardLongHeroExport1080Screenshot() = FullSharePosterExport(
 )
 
 @PreviewTest
-@Preview(name = "Share journal export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share journal export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareJournalExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Journal)
 
