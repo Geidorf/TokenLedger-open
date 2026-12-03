@@ -10,6 +10,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
+import androidx.annotation.StringRes
 
 // 看板统计的数据契约：`StatsData` 及其全部子结构与 wire 枚举。
 //
@@ -26,13 +27,14 @@ internal fun safeTokenAdd(left: Long, right: Long): Long = when {
 }
 
 
-enum class RangeKey(val rpcValue: String, val label: String) {
-    Today("today", "今日"),
-    Week("week", "本周"),
-    Month("month", "本月"),
-    Year("year", "今年"),
-    All("all", "总计"),
-    Custom("custom", "自定义")
+/** 时间范围的叫法在资源里（ADR-ARCH-303）；本枚举保持无 Compose / 无 Resources 依赖。 */
+enum class RangeKey(val rpcValue: String, @StringRes val labelRes: Int) {
+    Today("today", R.string.range_today),
+    Week("week", R.string.range_week),
+    Month("month", R.string.range_month),
+    Year("year", R.string.range_year),
+    All("all", R.string.range_all),
+    Custom("custom", R.string.range_custom)
 }
 
 

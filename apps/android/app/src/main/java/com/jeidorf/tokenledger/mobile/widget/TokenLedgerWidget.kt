@@ -51,6 +51,8 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.jeidorf.tokenledger.mobile.MainActivity
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * Ledger Rings Android 桌面小组件家族（T8.8）。实例配置决定内容，尺寸只做诚实降级：
@@ -116,6 +118,9 @@ internal fun WidgetBody(
             else -> ""
         }
     } else ""
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：先取资源与取文本通道。
+    val widgetRes = LocalContext.current.resources
+    val widgetLook = ResourceTextLookup(widgetRes)
     CompositionLocalProvider(
         LocalWidgetColors provides colors,
         LocalWidgetFontCompensation provides fontCompensation
@@ -127,7 +132,7 @@ internal fun WidgetBody(
             .widgetContainerCorner()
             .clickable(actionStartActivity<MainActivity>())
             .semantics {
-                contentDescription = widgetLayoutDescription(state, config, costMasked) + visibleSummary + "；双击打开 TokenLedger"
+                contentDescription = widgetLayoutDescription(state, config, costMasked, widgetLook) + visibleSummary + widgetRes.getString(R.string.widget_a11y_open_app_suffix)
             }
 
         Box(root, contentAlignment = Alignment.Center) {

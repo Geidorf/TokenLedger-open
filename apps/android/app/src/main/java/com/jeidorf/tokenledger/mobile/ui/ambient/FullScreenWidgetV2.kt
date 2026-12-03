@@ -34,6 +34,7 @@ import com.jeidorf.tokenledger.mobile.resolveRenderProfile
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 internal fun FullScreenWidgetV2(
@@ -69,7 +70,7 @@ internal fun FullScreenWidgetV2(
                     )
             ) {
                 Text(
-                    dashboardQuerySummary(state.query),
+                    dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources)),
                     color = palette.muted,
                     fontSize = LedgerFont.caption,
                     modifier = Modifier

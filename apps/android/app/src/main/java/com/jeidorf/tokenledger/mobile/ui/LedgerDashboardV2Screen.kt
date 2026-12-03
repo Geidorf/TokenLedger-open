@@ -164,6 +164,8 @@ import com.jeidorf.tokenledger.mobile.ui.sources.V2ToolDistributionCard
 import com.jeidorf.tokenledger.mobile.ui.trend.V2TrendInsightCard
 import com.jeidorf.tokenledger.mobile.widget.TokenLedgerWidget
 import kotlinx.coroutines.launch
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -407,7 +409,7 @@ internal fun LedgerDashboardV2Screen(
                     val entityDescriptor = displayedData?.entityDashboard?.entity
                     val entityKind = entityDescriptor?.kind ?: state.entity?.kind
                     val entityLabel = entityDescriptor?.label ?: state.entity?.id ?: "来源下钻"
-                    val querySummary = dashboardQuerySummary(state.query)
+                    val querySummary = dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources))
                     V2TopBar(
                         palette = palette,
                         title = v2TopBarTitle(

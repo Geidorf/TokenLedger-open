@@ -374,7 +374,7 @@ private fun WidgetConfigureScreen(
             Column(modifier = Modifier.selectableGroup()) {
                 WidgetRange.entries.forEach { option ->
                     OptionRow(
-                        label = option.label,
+                        label = stringResource(option.labelRes),
                         selected = range == option,
                         onClick = { range = option }
                     )

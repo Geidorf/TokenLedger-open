@@ -6868,11 +6868,18 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
   const screen = androidUiDeclaration('LedgerDashboardV2Screen');
   assert.match(screen, /subtitle = v2TopBarSubtitle\(/u,
     '顶栏副标题不再调用 v2TopBarSubtitle（或摘要改读了别的查询）');
-  assert.match(androidUiDeclaration('V2QueryContext'), /Text\(\s*dashboardQuerySummary\(query\),/u,
-    '查询摘要不再显示当前查询');
+  // ADR-ARCH-303 起摘要函数收 `TextLookup`（纯逻辑层拿不到 `Resources`），锚点跟着换成带通道的调用。
+  assert.match(
+    androidUiDeclaration('V2QueryContext'),
+    /Text\(\s*dashboardQuerySummary\(query, ResourceTextLookup\(resources\)\),/u,
+    '查询摘要不再显示当前查询'
+  );
   const auditPresentation = readSource(path.join(ANDROID_MOBILE_DIR, 'AuditPresentation.kt'));
-  assert.match(auditPresentation, /dashboardQuerySummary\(query: DashboardQuery\): String = buildList \{\s*add\(dashboardRangeLabel\(query\)\)/u,
-    '查询摘要不再以日期范围开头');
+  assert.match(
+    auditPresentation,
+    /dashboardQuerySummary\(query: DashboardQuery, look: TextLookup\): String = buildList \{\s*add\(dashboardRangeLabel\(query, look\)\)/u,
+    '查询摘要不再以日期范围开头'
+  );
   const calendarCard = androidUiDeclaration('V2InsightCalendarCard');
   assert.match(calendarCard,
     /"全局用量日历"[\s\S]*?V2HeatmapScaleLegend\(palette\)[\s\S]*?V2CalendarMonthGrid\(/u,

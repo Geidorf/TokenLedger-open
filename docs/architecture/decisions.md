@@ -286,6 +286,7 @@
 - [ADR-ARCH-301](#adr-arch-301) `RangeKey` 迁移卡在「JVM 测试没有 `Resources`」——这才是真正的阻塞点
 - [ADR-ARCH-302](#adr-arch-302) `TextLookup`：给「无 Compose 的纯逻辑」一条能测的取文本通道
 - [ADR-ARCH-303](#adr-arch-303) 离线 R 桩给每个资源键**不同的 id**：这是 `MapTextLookup` 能用的前提
+- [ADR-ARCH-304](#adr-arch-304) `RangeKey` / `WidgetRange` 两个枚举一起进资源：先铺通道，最后才切枚举
 
 ---
 
@@ -6558,3 +6559,30 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 `WidgetRange`、`LedgerFormatting` 都卡在这）。没有它，`TextLookup` 只是好看。
 
 **验证**：`npm run android:check:offline`（89 个测试类通过）。
+
+## ADR-ARCH-304 `RangeKey` / `WidgetRange` 两个枚举一起进资源：先铺通道，最后才切枚举
+
+**背景**：这个迁移来回试了四次（`backlog.md` 里记了全过程）。前三次都停在「编译错误看起来越改越多」，
+第四次找到了两个真原因：**JVM 测试拿不到 `Resources`**（ADR-ARCH-301），以及 **`WidgetRange` 与
+`RangeKey` 必须同批切**——先切哪个都会让另一个的 `.label` 变成编译错误，看着像「又冒出调用点」。
+
+**这次的做法（也是留给同类的顺序）**：
+1. **先铺通道**：`dashboardRangeLabel` / `dashboardQuerySummary` 与 `WidgetLayout` 的五个读屏构造器
+   （`widgetUsageDescription` / `widgetQuotaCaption` / `widgetQuotaValue` / `widgetLayoutDescription` /
+   `widgetQuotaBarsDescription`）一次性改成收 `TextLookup`；
+2. **最后切枚举**：`RangeKey`、`WidgetRange` 的 `label` 换 `labelRes`，调用点只剩「传参」一种错误；
+3. **测试补替身**：`rangeFixtures()` / `widgetFixtures()` 放在 `TextLookupTest.kt`，句子显式写在测试里；
+4. **截图测试与契约测试同步**：`V2NavigationShellScreenshotTest` 用 `LocalContext.current.resources`
+   取同一份文案再比对；`frontend-contracts` 里两条按源码文本断言的锚点跟着换成新签名。
+
+**`WidgetLayout` 顺带清空**：它原来自己还有 8 条中文（`TokenLedger，暂无数据`、`；`分隔符、
+`所选来源暂时读不到`…），这次跟着 `TextLookup` 一并进资源，于是这个文件**整份归零**。
+
+**金图**：挂件的 9 张预览在资源化后变红（缺 `locale`），按 ADR-ARCH-283 的流程补 `locale` → `update` →
+逐张比对（3 张逐像素一致、6 张仅字形回退）→ 删旧图，**344 项 0 失败**。
+
+**收敛**：安卓 723/83 → **696/81**；`StatsContracts` 7 → 1、`WidgetLayout` 14 → 0、
+`SharePosterUi` 1 → 0、`InsightCalendar` 17 → 16。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

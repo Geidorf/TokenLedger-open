@@ -272,7 +272,7 @@ internal fun V2AmbientPreviewMasthead(
             V2JeidorfWordmark(palette, compact = true)
         }
         Text(
-            "$dateLabel · ${state.query.range.label} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
+            "$dateLabel · ${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
             color = palette.muted,
             fontSize = AmbientFont.small,
             fontFamily = FontFamily.Monospace
@@ -330,7 +330,7 @@ internal fun V2AmbientPreviewHero(
                 fontFamily = mono
             )
             Text(
-                "${state.query.range.label} · ${tokenDisplayMode.renderLabel(LocalContext.current.resources)}",
+                "${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${tokenDisplayMode.renderLabel(LocalContext.current.resources)}",
                 color = palette.faint,
                 fontSize = AmbientFont.micro
             )
@@ -442,7 +442,7 @@ internal fun V2WidgetPreview(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("TOKENLEDGER", color = palette.faint, fontSize = AmbientFont.micro, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                    Text(stringResource(R.string.widget_range_snapshot, state.query.range.label), color = palette.text, fontSize = AmbientFont.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.widget_range_snapshot, LocalContext.current.resources.getString(state.query.range.labelRes)), color = palette.text, fontSize = AmbientFont.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(

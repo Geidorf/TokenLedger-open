@@ -800,4 +800,25 @@
     <string name="poster_includes_estimates">含估算</string>
     <string name="poster_cost_hidden">费用已隐藏</string>
     <string name="poster_generated_on">生成于 %1$s</string>
+    <string name="range_today">今日</string>
+    <string name="range_week">本周</string>
+    <string name="range_month">本月</string>
+    <string name="range_year">今年</string>
+    <string name="range_all">总计</string>
+    <string name="range_custom_span">%1$s 至 %2$s</string>
+    <string name="widget_range_today">今日</string>
+    <string name="widget_range_week">本周</string>
+    <string name="widget_range_month">本月</string>
+    <string name="share_period_milestone">里程碑</string>
+    <string name="ambient_glance_a11y">一瞥模式。%1$s%2$s Token %3$s，%4$s</string>
+    <string name="widget_usage_description">%1$s有效 Token %2$s，预估费用 %3$s，更新于%4$s</string>
+    <string name="widget_available_value">可用 %1$s</string>
+    <string name="widget_stale_value">历史 %1$s</string>
+    <string name="widget_unavailable">不可用</string>
+    <string name="widget_a11y_need_login">TokenLedger，需要登录</string>
+    <string name="widget_a11y_no_data">TokenLedger，暂无数据</string>
+    <string name="widget_a11y_provider_clause">%1$s，%2$s</string>
+    <string name="widget_a11y_clause_separator">；</string>
+    <string name="widget_pinned_source_missing">所选来源暂时读不到</string>
+    <string name="widget_a11y_open_app_suffix">；双击打开 TokenLedger</string>
 </resources>

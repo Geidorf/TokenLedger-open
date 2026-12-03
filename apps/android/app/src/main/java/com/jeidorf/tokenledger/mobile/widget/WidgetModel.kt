@@ -81,11 +81,11 @@ internal enum class WidgetThemeMode(
 internal enum class WidgetRange(
     val storageValue: String,
     val rangeKey: RangeKey,
-    val label: String
+    @StringRes val labelRes: Int
 ) {
-    Today("today", RangeKey.Today, "今日"),
-    Week("week", RangeKey.Week, "本周"),
-    Month("month", RangeKey.Month, "本月");
+    Today("today", RangeKey.Today, R.string.widget_range_today),
+    Week("week", RangeKey.Week, R.string.widget_range_week),
+    Month("month", RangeKey.Month, R.string.widget_range_month);
 
     companion object {
         fun fromStorage(value: String?): WidgetRange =

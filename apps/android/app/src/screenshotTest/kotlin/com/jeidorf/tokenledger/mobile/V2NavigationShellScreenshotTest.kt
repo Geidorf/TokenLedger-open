@@ -36,6 +36,7 @@ import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationBar
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationRail
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2TopBar
+import androidx.compose.ui.platform.LocalContext
 
 private fun allNodes(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::allNodes)
 
@@ -159,6 +160,10 @@ private fun RangeControlFixture(name: String, query: DashboardQuery, expectScrol
     val palette = v2Palette(LedgerAppearance.Light)
     val root = LocalView.current as ViewRootForTest
     val density = LocalDensity.current
+    // 范围文案进资源后（ADR-ARCH-303），这里用配置里的 Locale 取同一份文案再比对。
+    val rangeRes = LocalContext.current.resources
+    val rangeLabels = RangeKey.entries.filter { it != RangeKey.Custom }.map { rangeRes.getString(it.labelRes) }
+    val selectedRangeLabel = rangeRes.getString(query.range.labelRes)
     Box(
         Modifier
             .fillMaxSize()
@@ -172,7 +177,7 @@ private fun RangeControlFixture(name: String, query: DashboardQuery, expectScrol
                 val scroll = axis.value()
                 val max = axis.maxValue()
                 val viewport = track.boundsInRoot
-                val labels = RangeKey.entries.filter { it != RangeKey.Custom }.map { it.label }
+                val labels = rangeLabels
                 val options = nodes.filter { n ->
                     n.prop(SemanticsProperties.Role) == Role.RadioButton && n.ownTexts().singleOrNull() in labels
                 }
@@ -186,7 +191,7 @@ private fun RangeControlFixture(name: String, query: DashboardQuery, expectScrol
                     check(max == 0f) { "$name：不该溢出，实际 max=$max" }
                 }
                 val selected = options.single { it.prop(SemanticsProperties.Selected) == true }
-                check(selected.ownTexts() == listOf(query.range.label)) { "$name：选中项不对 ${selected.ownTexts()}" }
+                check(selected.ownTexts() == listOf(selectedRangeLabel)) { "$name：选中项不对 ${selected.ownTexts()}" }
                 val fade = 28 * px
                 val start = selected.positionInRoot.x
                 val end = start + selected.size.width

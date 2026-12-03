@@ -153,10 +153,16 @@ class InsightCalendarTest {
 
     @Test
     fun customRangeLabelShowsSingleDayAndInterval() {
-        assertEquals("2026-09-03", dashboardRangeLabel(DashboardQuery(range = RangeKey.Custom, start = "2026-09-03", end = "2026-09-03")))
+        assertEquals("2026-09-03", dashboardRangeLabel(
+                DashboardQuery(range = RangeKey.Custom, start = "2026-09-03", end = "2026-09-03"),
+                rangeFixtures()
+            ))
         assertEquals(
             "2026-09-01 至 2026-09-03",
-            dashboardRangeLabel(DashboardQuery(range = RangeKey.Custom, start = "2026-09-01", end = "2026-09-03"))
+            dashboardRangeLabel(
+                DashboardQuery(range = RangeKey.Custom, start = "2026-09-01", end = "2026-09-03"),
+                rangeFixtures()
+            )
         )
     }
 

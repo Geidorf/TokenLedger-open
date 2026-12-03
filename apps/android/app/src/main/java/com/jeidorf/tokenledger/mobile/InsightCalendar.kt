@@ -298,7 +298,11 @@ private fun parseInsightCutoffDate(raw: String, zone: ZoneId): LocalDate? {
     }
 }
 
-internal fun dashboardRangeLabel(query: DashboardQuery): String = when (query.range) {
-    RangeKey.Custom -> if (query.start == query.end) query.start.orEmpty() else "${query.start.orEmpty()} 至 ${query.end.orEmpty()}"
-    else -> query.range.label
+internal fun dashboardRangeLabel(query: DashboardQuery, look: TextLookup): String = when (query.range) {
+    RangeKey.Custom -> if (query.start == query.end) {
+        query.start.orEmpty()
+    } else {
+        look.text(R.string.range_custom_span, query.start.orEmpty(), query.end.orEmpty())
+    }
+    else -> look.text(query.range.labelRes)
 }

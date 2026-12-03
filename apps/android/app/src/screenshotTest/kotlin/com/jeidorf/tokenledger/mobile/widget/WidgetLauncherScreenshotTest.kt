@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /** 主机视觉夹具：复用生产尺寸预算、数值与状态文案。不是实际 Launcher 验收。 */
 @Composable
@@ -109,7 +111,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                             }
                             Spacer(Modifier.width(6.dp))
                             Column() {
-                                Label(widgetQuotaCaption(provider), color = if(status == QuotaProviderStatus.Ok) muted else accent, lines = 2)
+                                Label(widgetQuotaCaption(provider, ResourceTextLookup(LocalContext.current.resources)), color = if(status == QuotaProviderStatus.Ok) muted else accent, lines = 2)
                                 Label("${widgetQuotaStatusSymbol(provider)} ${statusLabel(status)}", color = accent)
                             }
                         }
@@ -146,7 +148,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                                 }
                                 Label(provider.name + if(plan.compactOverflow && providers.size > plan.visibleCount)
                                     " · +${providers.size - plan.visibleCount}" else "", bold = true)
-                                Label(widgetQuotaCaption(provider), color = if(status == QuotaProviderStatus.Ok) muted else accent)
+                                Label(widgetQuotaCaption(provider, ResourceTextLookup(LocalContext.current.resources)), color = if(status == QuotaProviderStatus.Ok) muted else accent)
                                 Label("${widgetQuotaStatusSymbol(provider)} ${statusLabel(status)}", color = accent)
                             }
                         }
@@ -202,9 +204,9 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                         Column(Modifier.fillMaxWidth().height(plan.quotaRowHeightDp.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Label("${widgetQuotaStatusSymbol(provider)} ${provider.name}", bold = true)
-                                Label(widgetQuotaValue(provider), color = accent, bold = true)
+                                Label(widgetQuotaValue(provider, ResourceTextLookup(LocalContext.current.resources)), color = accent, bold = true)
                             }
-                            Label(widgetQuotaCaption(provider) +
+                            Label(widgetQuotaCaption(provider, ResourceTextLookup(LocalContext.current.resources)) +
                                 if(index == plan.visibleCount-1 && providers.size > plan.visibleCount) " · +${providers.size-plan.visibleCount} 来源" else "", color = muted)
                             Spacer(Modifier.height(2.dp))
                             Box(Modifier.fillMaxWidth().height(4.dp).background(track)) {
@@ -335,14 +337,14 @@ fun LauncherUsageFont200Screenshot() { LauncherFixture(WidgetMode.SingleUsage, 3
 
 @PreviewTest
 @Preview(name = "Launcher ComboDarkOk", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherComboDarkOkScreenshot() { LauncherFixture(WidgetMode.BarUsage, 400, 200,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher ComboDarkStale", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherComboDarkStaleScreenshot() { LauncherFixture(WidgetMode.BarUsage, 400, 200,
     night = true, masked = false, status = QuotaProviderStatus.Stale) }
@@ -356,14 +358,14 @@ fun LauncherComboDarkErrorScreenshot() { LauncherFixture(WidgetMode.BarUsage, 40
 
 @PreviewTest
 @Preview(name = "Launcher ComboLightOk", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherComboLightOkScreenshot() { LauncherFixture(WidgetMode.BarUsage, 400, 200,
     night = false, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher ComboLightStale", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherComboLightStaleScreenshot() { LauncherFixture(WidgetMode.BarUsage, 400, 200,
     night = false, masked = false, status = QuotaProviderStatus.Stale) }
@@ -377,14 +379,14 @@ fun LauncherComboLightErrorScreenshot() { LauncherFixture(WidgetMode.BarUsage, 4
 
 @PreviewTest
 @Preview(name = "Launcher ComboFont150", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 1.5f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherComboFont150Screenshot() { LauncherFixture(WidgetMode.BarUsage, 320, 200,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher ComboFont200", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherComboFont200Screenshot() { LauncherFixture(WidgetMode.BarUsage, 320, 200,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
@@ -398,7 +400,7 @@ fun LauncherUsageMaskedScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 32
 
 @PreviewTest
 @Preview(name = "Launcher ComboMasked", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherComboMaskedScreenshot() { LauncherFixture(WidgetMode.BarUsage, 320, 200,
     night = false, masked = true, status = QuotaProviderStatus.Ok) }
@@ -473,7 +475,7 @@ fun LauncherComboInsufficientScreenshot() { LauncherFixture(WidgetMode.BarUsage,
 fun LauncherUsage320Screenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80) }
 
 @PreviewTest
-@Preview(name = "Launcher Combo320", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Launcher Combo320", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun LauncherCombo320Screenshot() { LauncherFixture(WidgetMode.BarUsage, 320, 200) }
 

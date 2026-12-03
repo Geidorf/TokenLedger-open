@@ -42,6 +42,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 internal fun V2QueryContext(
@@ -57,7 +58,7 @@ internal fun V2QueryContext(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            dashboardQuerySummary(query),
+            dashboardQuerySummary(query, ResourceTextLookup(resources)),
             color = palette.muted,
             fontSize = LedgerFont.caption,
             maxLines = if (expanded) Int.MAX_VALUE else 2,
@@ -75,7 +76,7 @@ internal fun V2QueryContext(
                     }
                 ) { expanded = !expanded }
                 .semantics {
-                    contentDescription = dashboardQuerySummary(query)
+                    contentDescription = dashboardQuerySummary(query, ResourceTextLookup(resources))
                     liveRegion = LiveRegionMode.Polite
                 }
         )

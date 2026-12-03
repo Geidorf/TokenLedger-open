@@ -387,7 +387,10 @@ internal fun V2RangeOption(
         modifier = modifier
             .widthIn(min = V2_TOUCH_TARGET)
             .heightIn(min = minHeight)
-            .clickable(onClickLabel = if (active) null else LocalContext.current.resources.getString(R.string.range_switch_to, range.label)) { onSelect(range) }
+            .clickable(onClickLabel = if (active) null else LocalContext.current.resources.getString(
+                R.string.range_switch_to,
+                LocalContext.current.resources.getString(range.labelRes)
+            )) { onSelect(range) }
             .semantics {
                 this.selected = active
                 role = Role.RadioButton
@@ -397,7 +400,7 @@ internal fun V2RangeOption(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            range.label,
+            LocalContext.current.resources.getString(range.labelRes),
             color = content,
             fontSize = LedgerFont.label,
             fontWeight = FontWeight.Medium,

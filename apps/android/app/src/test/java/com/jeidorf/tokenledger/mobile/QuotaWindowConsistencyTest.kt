@@ -159,7 +159,7 @@ class QuotaWindowConsistencyTest {
                 freshnessText = "刚刚",
                 stale = false
             )
-            assertEquals("$tag 小组件行值", "可用 $n%", widgetQuotaValue(widgetProvider))
+            assertEquals("$tag 小组件行值", "可用 $n%", widgetQuotaValue(widgetProvider, widgetFixtures()))
             assertTrue(
                 "$tag 小组件读屏须念同一个数",
                 providerAccessibilityDescription(widgetProvider).contains("，$n%可用")

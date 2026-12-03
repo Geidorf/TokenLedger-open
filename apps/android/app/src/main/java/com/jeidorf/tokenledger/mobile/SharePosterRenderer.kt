@@ -335,7 +335,7 @@ internal object SharePosterRenderer {
         roundRect(canvas, RectF(70f, 385f, 318f, 453f), 0f, INK)
         textTop(
             canvas,
-            resources.getString(R.string.poster_receipt_total_of, summary.range.label),
+            resources.getString(R.string.poster_receipt_total_of, resources.getString(summary.range.labelRes)),
             84f, 401f, 48f, PAPER, fonts.sans700
         )
         // Receipt masthead: lock the audited visual size and use horizontal expansion instead

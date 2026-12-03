@@ -51,6 +51,8 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.jeidorf.tokenledger.mobile.MainActivity
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 // 挂件里的行：供应商条形、组合配额、配额条、路由页脚。
 //
@@ -58,6 +60,8 @@ import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 
 @Composable
 internal fun ProviderBarRow(provider: WidgetQuotaProvider, compact: Boolean = false) {
+    val widgetLook = ResourceTextLookup(LocalContext.current.resources)
+
     val colors = LocalWidgetColors.current
     val window = provider.primary
     val status = provider.status
@@ -131,6 +135,8 @@ internal fun ProviderBarRow(provider: WidgetQuotaProvider, compact: Boolean = fa
 
 @Composable
 internal fun ComboQuotaRow(provider: WidgetQuotaProvider, heightDp: Float, hiddenSources: Int) {
+    val widgetLook = ResourceTextLookup(LocalContext.current.resources)
+
     val colors = LocalWidgetColors.current
     val fraction = provider.primary?.availableFraction.takeIf {
         provider.status == QuotaProviderStatus.Ok || provider.status == QuotaProviderStatus.Stale
@@ -139,13 +145,13 @@ internal fun ComboQuotaRow(provider: WidgetQuotaProvider, heightDp: Float, hidde
         createBarBitmap(fraction ?: 0f, colors.trackArgb, providerAccentArgb(colors, provider))
     }
     Column(GlanceModifier.fillMaxWidth().height(heightDp.dp)
-        .semantics { contentDescription = providerAccessibilityDescription(provider) + "，" + widgetQuotaCaption(provider) }) {
+        .semantics { contentDescription = providerAccessibilityDescription(provider) + "，" + widgetQuotaCaption(provider, widgetLook) }) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             WidgetText("${widgetQuotaStatusSymbol(provider)} ${provider.compactName}",
                 colors.text, 11.sp, FontWeight.Bold, modifier = GlanceModifier.defaultWeight())
-            WidgetText(widgetQuotaValue(provider), providerAccentColor(colors, provider), 11.sp, FontWeight.Bold)
+            WidgetText(widgetQuotaValue(provider, widgetLook), providerAccentColor(colors, provider), 11.sp, FontWeight.Bold)
         }
-        WidgetText(widgetQuotaCaption(provider) +
+        WidgetText(widgetQuotaCaption(provider, widgetLook) +
             (if (hiddenSources > 0) " · +$hiddenSources 来源" else ""), colors.muted, 11.sp)
         Spacer(GlanceModifier.height(2.dp))
         Image(ImageProvider(bitmap), contentDescription = null,
@@ -156,6 +162,8 @@ internal fun ComboQuotaRow(provider: WidgetQuotaProvider, heightDp: Float, hidde
 
 @Composable
 internal fun QuotaBarRow(row: WidgetQuotaBarRow, plan: WidgetQuotaBarsLayout, pinned: Boolean) {
+    val widgetLook = ResourceTextLookup(LocalContext.current.resources)
+
     val colors = LocalWidgetColors.current
     val fraction = row.availableFraction
     val accentArgb = when (row.status) {

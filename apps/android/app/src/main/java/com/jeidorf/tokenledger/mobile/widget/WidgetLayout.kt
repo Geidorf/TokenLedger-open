@@ -2,6 +2,8 @@ package com.jeidorf.tokenledger.mobile.widget
 
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import kotlin.math.floor
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /** 实际 Launcher 尺寸决定内容预算；旧 MultiBar 保持既有档位。 */
 internal data class WidgetRingLayout(val visibleCount: Int, val diameterDp: Float, val compactOverflow: Boolean = false)
@@ -56,18 +58,32 @@ internal fun widgetComboLayout(widthDp: Float, heightDp: Float, fontScale: Float
 internal fun widgetLayoutProviders(providers: List<WidgetQuotaProvider>, providerId: String?): List<WidgetQuotaProvider> =
     providerId?.let { id -> providers.firstOrNull { it.id == id } }?.let(::listOf) ?: providers
 
-internal fun widgetUsageDescription(usage: WidgetUsage, masked: Boolean): String =
-    "${usage.range.label}有效 Token ${formatCompactTokens(usage.effectiveTokens)}，" +
-        "预估费用 ${formatCny(usage.costCny, masked)}，更新于${usage.freshnessText}"
+internal fun widgetUsageDescription(usage: WidgetUsage, masked: Boolean, look: TextLookup): String =
+    look.text(
+        R.string.widget_usage_description,
+        look.text(usage.range.labelRes),
+        formatCompactTokens(usage.effectiveTokens),
+        formatCny(usage.costCny, masked),
+        usage.freshnessText
+    )
 
-internal fun widgetQuotaCaption(provider: WidgetQuotaProvider): String = buildList {
-    add(formatWidgetWindowLabel(provider.primary?.label ?: "额度", provider.primaryIsRoleSubstitute))
+internal fun widgetQuotaCaption(provider: WidgetQuotaProvider, look: TextLookup): String = buildList {
+    add(
+        formatWidgetWindowLabel(
+            provider.primary?.label ?: look.text(R.string.ambient_quota_label),
+            provider.primaryIsRoleSubstitute
+        )
+    )
     formatHiddenWindowCount(provider.hiddenWindowCount)?.let(::add)
 }.joinToString(" · ")
 
-internal fun widgetQuotaValue(provider: WidgetQuotaProvider): String = when (provider.status) {
-    QuotaProviderStatus.Ok -> provider.primary?.availableText?.let { "可用 $it" } ?: "不可用"
-    QuotaProviderStatus.Stale -> provider.primary?.availableText?.let { "历史 $it" } ?: "历史数据"
+internal fun widgetQuotaValue(provider: WidgetQuotaProvider, look: TextLookup): String = when (provider.status) {
+    QuotaProviderStatus.Ok -> provider.primary?.availableText
+        ?.let { look.text(R.string.widget_available_value, it) }
+        ?: look.text(R.string.widget_unavailable)
+    QuotaProviderStatus.Stale -> provider.primary?.availableText
+        ?.let { look.text(R.string.widget_stale_value, it) }
+        ?: look.text(R.string.ambient_quota_history)
     else -> statusLabel(provider.status)
 }
 
@@ -83,22 +99,34 @@ internal fun widgetLayoutDescription(
     state: WidgetState,
     config: WidgetConfig,
     masked: Boolean,
+    look: TextLookup,
     nowEpochMs: Long = System.currentTimeMillis()
 ): String = when (state) {
-    WidgetState.NeedLogin -> "TokenLedger，需要登录"
-    WidgetState.NoData -> "TokenLedger，暂无数据"
+    WidgetState.NeedLogin -> look.text(R.string.widget_a11y_need_login)
+    WidgetState.NoData -> look.text(R.string.widget_a11y_no_data)
     is WidgetState.Ready -> if (config.mode == WidgetMode.QuotaBars) {
-        widgetQuotaBarsDescription(state, config, masked, nowEpochMs)
+        widgetQuotaBarsDescription(state, config, masked, nowEpochMs, look)
     } else buildList {
         if (config.mode != WidgetMode.SingleUsage) {
             val providers = widgetLayoutProviders(state.quota?.providers.orEmpty(), config.providerId)
-            if (providers.isEmpty()) add("额度未同步")
-            providers.forEach { add(providerAccessibilityDescription(it) + "，" + widgetQuotaCaption(it)) }
+            if (providers.isEmpty()) add(look.text(R.string.widget_quota_unsynced_short))
+            providers.forEach {
+                add(
+                    look.text(
+                        R.string.widget_a11y_provider_clause,
+                        providerAccessibilityDescription(it),
+                        widgetQuotaCaption(it, look)
+                    )
+                )
+            }
         }
         if (config.mode == WidgetMode.SingleUsage || config.mode == WidgetMode.BarUsage) {
-            add(state.usage?.let { widgetUsageDescription(it, masked) } ?: "用量未同步")
+            add(
+                state.usage?.let { widgetUsageDescription(it, masked, look) }
+                    ?: look.text(R.string.widget_usage_unsynced_short)
+            )
         }
-    }.joinToString("；")
+    }.joinToString(look.text(R.string.widget_a11y_clause_separator))
 }
 
 /** 额度条整卡读屏：用量一句、每个窗口一句、路由一句；放不下的窗口另由卡片追加「另有 +N 个窗口」。 */
@@ -106,14 +134,18 @@ internal fun widgetQuotaBarsDescription(
     state: WidgetState.Ready,
     config: WidgetConfig,
     masked: Boolean,
-    nowEpochMs: Long
+    nowEpochMs: Long,
+    look: TextLookup
 ): String = buildList {
-    add(state.usage?.let { widgetUsageDescription(it, masked) } ?: "用量未同步")
+    add(
+        state.usage?.let { widgetUsageDescription(it, masked, look) }
+            ?: look.text(R.string.widget_usage_unsynced_short)
+    )
     val all = state.quota?.rows.orEmpty()
     val rows = widgetQuotaBarRowsFor(all, config.providerId)
     when {
-        rows.isEmpty() && all.isNotEmpty() -> add("所选来源暂时读不到")
-        rows.isEmpty() -> add("额度未同步")
+        rows.isEmpty() && all.isNotEmpty() -> add(look.text(R.string.widget_pinned_source_missing))
+        rows.isEmpty() -> add(look.text(R.string.widget_quota_unsynced_short))
         else -> rows.sortedWith(compareBy({ it.groupOrder }, { it.rank })).forEach { add(widgetQuotaBarAccessibility(it)) }
     }
     if (config.showRouting) add(widgetRoutingLine(state.routing, nowEpochMs).text)

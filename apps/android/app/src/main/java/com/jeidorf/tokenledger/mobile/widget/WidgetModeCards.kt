@@ -53,6 +53,7 @@ import com.jeidorf.tokenledger.mobile.MainActivity
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import androidx.annotation.StringRes
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 // 挂件的五种模式卡：环组 / 单指标 / 多环 / 条形组合 / 纯条形。
 //
@@ -70,6 +71,7 @@ internal fun MultiRingQuotaCard(
     size: DpSize,
     fontScale: Float
 ) {
+    val widgetLook = ResourceTextLookup(LocalContext.current.resources)
     if (providers.isEmpty()) {
         CenterMessage(
             widgetString(R.string.widget_quota_unsynced_short),
@@ -112,7 +114,7 @@ internal fun MultiRingQuotaCard(
                 QuotaRingGauge(provider, plan.diameterDp.dp)
                 Spacer(GlanceModifier.width(6.dp))
                 Column() {
-                    WidgetText(widgetQuotaCaption(provider), providerCaptionColor(provider), 11.sp, maxLines = 2)
+                    WidgetText(widgetQuotaCaption(provider, widgetLook), providerCaptionColor(provider), 11.sp, maxLines = 2)
                     WidgetText("${widgetQuotaStatusSymbol(provider)} ${statusLabel(provider.status)}",
                         providerAccentColor(LocalWidgetColors.current, provider), 11.sp)
                 }
@@ -131,7 +133,7 @@ internal fun MultiRingQuotaCard(
                     WidgetText(provider.compactName +
                         if (plan.compactOverflow && hidden > 0) " · +$hidden" else "", LocalWidgetColors.current.text,
                         11.sp, FontWeight.Bold, align = TextAlign.Center)
-                    WidgetText(widgetQuotaCaption(provider), providerCaptionColor(provider),
+                    WidgetText(widgetQuotaCaption(provider, widgetLook), providerCaptionColor(provider),
                         11.sp, align = TextAlign.Center)
                     WidgetText("${widgetQuotaStatusSymbol(provider)} ${statusLabel(provider.status)}",
                         providerAccentColor(LocalWidgetColors.current, provider), 11.sp,
@@ -155,6 +157,7 @@ internal fun SingleUsageCard(
     fontScale: Float,
     isCostMasked: Boolean
 ) {
+    val widgetLook = ResourceTextLookup(LocalContext.current.resources)
     val colors = LocalWidgetColors.current
     if (usage == null) {
         CenterMessage(
@@ -163,7 +166,7 @@ internal fun SingleUsageCard(
         )
         return
     }
-    val description = widgetUsageDescription(usage, isCostMasked)
+    val description = widgetUsageDescription(usage, isCostMasked, widgetLook)
     val modifier = GlanceModifier.fillMaxSize().semantics { contentDescription = description }
     when (widgetUsageLayout(size.width.value, size.height.value, fontScale)) {
         WidgetUsageLayout.PrimaryOnly -> Row(
@@ -173,7 +176,7 @@ internal fun SingleUsageCard(
             WidgetText(
                 widgetString(
                     R.string.widget_range_inline,
-                    usage.range.label,
+                    widgetString(usage.range.labelRes),
                     formatCompactTokens(usage.effectiveTokens)
                 ),
                 colors.text,
@@ -192,7 +195,7 @@ internal fun SingleUsageCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 WidgetText(
-                    widgetString(R.string.widget_range_effective_tokens, usage.range.label),
+                    widgetString(R.string.widget_range_effective_tokens, widgetString(usage.range.labelRes)),
                     colors.muted,
                     9.sp,
                     modifier = GlanceModifier.defaultWeight()
@@ -220,7 +223,7 @@ internal fun SingleUsageCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = GlanceModifier.defaultWeight()) {
-                WidgetText(widgetString(R.string.widget_range_effective_tokens, usage.range.label), colors.muted, 9.sp)
+                WidgetText(widgetString(R.string.widget_range_effective_tokens, widgetString(usage.range.labelRes)), colors.muted, 9.sp)
                 WidgetText(
                     formatCompactTokens(usage.effectiveTokens),
                     colors.text,
@@ -317,7 +320,7 @@ internal fun BarUsageComboCard(
                 WidgetText(widgetString(R.string.widget_dash_usage_unsynced), colors.text, 12.sp, FontWeight.Bold)
             } else if (plan.stackedUsage) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    WidgetText(widgetString(R.string.widget_range_effective_tokens, usage.range.label), colors.muted, 9.sp,
+                    WidgetText(widgetString(R.string.widget_range_effective_tokens, widgetString(usage.range.labelRes)), colors.muted, 9.sp,
                         modifier = GlanceModifier.defaultWeight())
                     WidgetText(formatCompactTokens(usage.effectiveTokens),
                         colors.text, 17.sp, FontWeight.Bold, align = TextAlign.End)
@@ -326,7 +329,7 @@ internal fun BarUsageComboCard(
             } else {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(GlanceModifier.defaultWeight()) {
-                        WidgetText(widgetString(R.string.widget_range_effective_tokens, usage.range.label), colors.muted, 11.sp)
+                        WidgetText(widgetString(R.string.widget_range_effective_tokens, widgetString(usage.range.labelRes)), colors.muted, 11.sp)
                         WidgetText(formatCompactTokens(usage.effectiveTokens), colors.text, 22.sp, FontWeight.Bold)
                     }
                     Spacer(GlanceModifier.width(12.dp))
@@ -396,7 +399,7 @@ internal fun QuotaBarsCard(
                     usage?.let {
                     widgetString(
                         R.string.widget_range_usage_line,
-                        it.range.label,
+                        widgetString(it.range.labelRes),
                         formatCompactTokens(it.effectiveTokens),
                         formatCny(it.costCny, costMasked)
                     )

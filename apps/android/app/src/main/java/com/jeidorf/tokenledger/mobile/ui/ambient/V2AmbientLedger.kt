@@ -116,7 +116,7 @@ internal fun V2AmbientLedger(
             V2JeidorfWordmark(palette, compact = true)
         }
         Text(
-            "$dateLabel · ${state.query.range.label} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
+            "$dateLabel · ${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
             color = palette.muted,
             fontSize = AmbientFont.body,
             fontFamily = FontFamily.Monospace
@@ -257,7 +257,7 @@ internal fun V2AmbientLedgerLandscape(
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
             Text(
-                "$dateLabel · ${state.query.range.label} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
+                "$dateLabel · ${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
                 color = palette.muted,
                 fontSize = AmbientFont.small,
                 fontFamily = FontFamily.Monospace

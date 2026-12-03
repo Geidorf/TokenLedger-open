@@ -353,7 +353,7 @@ internal fun SharePosterPanel(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(color = colors.accent)
-                    Text(shareRes.getString(R.string.share_reading_range, selectedRange.label), color = colors.muted)
+                    Text(shareRes.getString(R.string.share_reading_range, shareRes.getString(selectedRange.labelRes)), color = colors.muted)
                 }
             }
         } else {
@@ -800,7 +800,7 @@ private fun SharePeriodOption(
         shape = RoundedCornerShape(11.dp)
     ) {
         Text(
-            if (range == RangeKey.All) "里程碑" else range.label,
+            if (range == RangeKey.All) shareRes.getString(R.string.share_period_milestone) else shareRes.getString(range.labelRes),
             fontSize = LedgerFont.label,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
         )

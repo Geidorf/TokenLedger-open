@@ -9,7 +9,7 @@ class AuditPresentationTest {
     @Test fun queryIdentityIncludesSearchAndSourcesEvenWithAllMachines() {
         val query = DashboardQuery(range = RangeKey.Custom, start = "2026-09-07", end = "2026-09-08",
             tools = listOf("codex"), models = listOf("model-a"), search = "audit-no-match")
-        val label = dashboardQuerySummary(query)
+        val label = dashboardQuerySummary(query, rangeFixtures())
         listOf("2026-09-07", "2026-09-08", "codex", "model-a", "audit-no-match").forEach {
             assertTrue("Missing query identity: $it in $label", label.contains(it))
         }

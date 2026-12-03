@@ -3,8 +3,8 @@ package com.jeidorf.tokenledger.mobile
 import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOTS
 import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOT_OTHER
 
-internal fun dashboardQuerySummary(query: DashboardQuery): String = buildList {
-    add(dashboardRangeLabel(query))
+internal fun dashboardQuerySummary(query: DashboardQuery, look: TextLookup): String = buildList {
+    add(dashboardRangeLabel(query, look))
     add(if (query.machines.isEmpty()) "全部设备" else "设备：${query.machines.joinToString("、")}")
     if (query.tools.isNotEmpty()) add("工具：${query.tools.joinToString("、")}")
     if (query.models.isNotEmpty()) add("模型：${query.models.joinToString("、")}")

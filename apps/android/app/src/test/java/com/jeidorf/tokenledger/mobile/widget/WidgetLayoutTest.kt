@@ -3,6 +3,7 @@ package com.jeidorf.tokenledger.mobile.widget
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import org.junit.Assert.*
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 class WidgetLayoutTest {
     private fun provider(id: String) = WidgetQuotaProvider(id, id, QuotaProviderStatus.Ok,
@@ -67,11 +68,11 @@ class WidgetLayoutTest {
         val usage = WidgetUsage(WidgetRange.Month, 987_600_000, 128640.34, 1, "2分钟前", null)
         val state = WidgetState.Ready(null, usage)
         for (mode in listOf(WidgetMode.SingleUsage, WidgetMode.BarUsage)) {
-            val normal = widgetLayoutDescription(state, WidgetConfig(mode), false)
+            val normal = widgetLayoutDescription(state, WidgetConfig(mode), false, widgetFixtures())
             assertTrue(normal.contains("¥128,640.34"))
             assertTrue(normal.contains("本月"))
             assertTrue(normal.contains("2分钟前"))
-            val masked = widgetLayoutDescription(state, WidgetConfig(mode), true)
+            val masked = widgetLayoutDescription(state, WidgetConfig(mode), true, widgetFixtures())
             assertTrue(masked.contains("¥***.*"))
             assertFalse(masked.contains("128"))
         }
@@ -79,15 +80,15 @@ class WidgetLayoutTest {
 
     @Test fun statusAndWindowMeaningNeverDependOnColorOrTransportOrder() {
         val p = provider("codex").copy(hiddenWindowCount = 2, primaryIsRoleSubstitute = true)
-        assertTrue(widgetQuotaCaption(p).contains("替代"))
-        assertTrue(widgetQuotaCaption(p).contains("+2"))
-        assertEquals("可用 57%", widgetQuotaValue(p))
+        assertTrue(widgetQuotaCaption(p, widgetFixtures()).contains("替代"))
+        assertTrue(widgetQuotaCaption(p, widgetFixtures()).contains("+2"))
+        assertEquals("可用 57%", widgetQuotaValue(p, widgetFixtures()))
         for (status in listOf(QuotaProviderStatus.Error, QuotaProviderStatus.AuthRequired)) {
             val error = p.copy(status = status)
-            assertFalse(widgetQuotaValue(error).contains("57"))
+            assertFalse(widgetQuotaValue(error, widgetFixtures()).contains("57"))
             assertFalse(providerAccessibilityDescription(error).contains("57"))
             assertTrue(widgetQuotaStatusSymbol(error) != "●")
         }
-        assertEquals("历史 57%", widgetQuotaValue(p.copy(status = QuotaProviderStatus.Stale)))
+        assertEquals("历史 57%", widgetQuotaValue(p.copy(status = QuotaProviderStatus.Stale), widgetFixtures()))
     }
 }

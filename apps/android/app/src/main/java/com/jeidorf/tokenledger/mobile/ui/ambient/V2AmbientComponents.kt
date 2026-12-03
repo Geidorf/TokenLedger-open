@@ -230,7 +230,7 @@ internal fun V2AmbientTokenBlock(
         )
         val heroA11y = LocalContext.current.resources.getString(
             R.string.ambient_hero_a11y,
-            state.query.range.label,
+            LocalContext.current.resources.getString(state.query.range.labelRes),
             tokenModeWord,
             displayedTokenLabel,
             delta
@@ -276,7 +276,7 @@ internal fun V2AmbientTokenBlock(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${state.query.range.label} · $tokenModeWord Token",
+                    "${LocalContext.current.resources.getString(state.query.range.labelRes)} · $tokenModeWord Token",
                     color = palette.muted,
                     fontSize = AmbientFont.bodyLarge,
                     letterSpacing = 0.6.sp

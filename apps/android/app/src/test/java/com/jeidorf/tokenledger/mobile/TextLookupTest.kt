@@ -30,3 +30,39 @@ class TextLookupTest {
         assertEquals("已完成", lookup.text(3))
     }
 }
+
+/** 范围标签的测试替身（ADR-ARCH-302）：JVM 里拿不到真 `Resources`，句子显式写在这里。 */
+internal fun rangeFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.range_today to "今日",
+        R.string.range_week to "本周",
+        R.string.range_month to "本月",
+        R.string.range_year to "今年",
+        R.string.range_all to "总计",
+        R.string.range_custom to "自定义",
+        R.string.range_custom_span to "%1\$s 至 %2\$s"
+    )
+)
+
+/** 挂件读屏与额度文案的测试替身（ADR-ARCH-302）；句式与 `values/strings.xml` 保持一致。 */
+internal fun widgetFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.widget_range_today to "今日",
+        R.string.widget_range_week to "本周",
+        R.string.widget_range_month to "本月",
+        R.string.widget_available_value to "可用 %1\$s",
+        R.string.widget_unavailable to "不可用",
+        R.string.widget_stale_value to "历史 %1\$s",
+        R.string.ambient_quota_history to "历史数据",
+        R.string.ambient_quota_label to "额度",
+        R.string.widget_usage_description to "%1\$s有效 Token %2\$s，预估费用 %3\$s，更新于%4\$s",
+        R.string.widget_quota_unsynced_short to "额度未同步",
+        R.string.widget_usage_unsynced_short to "用量未同步",
+        R.string.widget_pinned_source_missing to "所选来源暂时读不到",
+        R.string.widget_a11y_need_login to "TokenLedger，需要登录",
+        R.string.widget_a11y_no_data to "TokenLedger，暂无数据",
+        R.string.widget_a11y_provider_clause to "%1\$s，%2\$s",
+        R.string.widget_a11y_clause_separator to "；",
+        R.string.widget_hidden_sources to "+%1\$d 来源"
+    )
+)

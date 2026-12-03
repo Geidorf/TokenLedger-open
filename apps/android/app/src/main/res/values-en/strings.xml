@@ -800,4 +800,25 @@
     <string name="poster_includes_estimates">includes estimates</string>
     <string name="poster_cost_hidden">cost hidden</string>
     <string name="poster_generated_on">generated %1$s</string>
+    <string name="range_today">Today</string>
+    <string name="range_week">This week</string>
+    <string name="range_month">This month</string>
+    <string name="range_year">This year</string>
+    <string name="range_all">All time</string>
+    <string name="range_custom_span">%1$s to %2$s</string>
+    <string name="widget_range_today">Today</string>
+    <string name="widget_range_week">This week</string>
+    <string name="widget_range_month">This month</string>
+    <string name="share_period_milestone">Milestone</string>
+    <string name="ambient_glance_a11y">Glance mode. %1$s%2$s token %3$s, %4$s</string>
+    <string name="widget_usage_description">%1$s effective token %2$s, estimated cost %3$s, updated %4$s</string>
+    <string name="widget_available_value">%1$s available</string>
+    <string name="widget_stale_value">%1$s (cached)</string>
+    <string name="widget_unavailable">Unavailable</string>
+    <string name="widget_a11y_need_login">TokenLedger, sign-in needed</string>
+    <string name="widget_a11y_no_data">TokenLedger, no data yet</string>
+    <string name="widget_a11y_provider_clause">%1$s, %2$s</string>
+    <string name="widget_a11y_clause_separator">; </string>
+    <string name="widget_pinned_source_missing">Pinned source unreadable</string>
+    <string name="widget_a11y_open_app_suffix">; double tap to open TokenLedger</string>
 </resources>

@@ -104,6 +104,7 @@ import com.jeidorf.tokenledger.mobile.ui.onboarding.rememberV2DeviceFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.v2OnboardingFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.v2OnboardingSteps
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /** 「我的」页要往外调的动作。偏好类的回调直接改持久化设置，由上层回写状态。 */
 internal class V2MeActions(
@@ -143,7 +144,7 @@ internal fun LazyListScope.v2MeItems(
                 V2MeSubPageHeader(
                     palette,
                     stringResource(R.string.me_standby_title),
-                    dashboardQuerySummary(state.query),
+                    dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources)),
                     onBack = if (embedded) null else ({ onPageChange(V2MePage.Root) })
                 )
             }
