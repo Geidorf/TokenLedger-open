@@ -779,4 +779,15 @@
     <string name="poster_top_tool">Top tool</string>
     <string name="poster_top_model">Top model</string>
     <string name="poster_no_provable_data">No provable data</string>
+    <string name="poster_streak_line_1">Streak</string>
+    <string name="poster_streak_line_2">of</string>
+    <string name="poster_streak_line_3">records</string>
+    <string name="poster_receipt_title">Collaboration receipt</string>
+    <string name="poster_receipt_settled">Settled</string>
+    <string name="poster_receipt_total_of">%1$s total</string>
+    <string name="poster_active_days">Collaboration days</string>
+    <string name="poster_period_peak">Period peak</string>
+    <string name="poster_input_run">In %1$s</string>
+    <string name="poster_output_run">Out %1$s</string>
+    <string name="poster_cache_run">Cache %1$s</string>
 </resources>

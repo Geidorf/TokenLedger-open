@@ -495,17 +495,23 @@ fun ShareScorecardLongHeroExport1080Screenshot() = FullSharePosterExport(
 fun ShareJournalExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Journal)
 
 @PreviewTest
-@Preview(name = "Share achievement export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share achievement export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareAchievementExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Achievement)
 
 @PreviewTest
-@Preview(name = "Share receipt export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share receipt export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareReceiptExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Receipt)
 
 @PreviewTest
-@Preview(name = "Share receipt long hero export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share receipt long hero export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareReceiptLongHeroExport1080Screenshot() = FullSharePosterExport(
     layout = ShareLayoutKey.Receipt,
@@ -513,7 +519,9 @@ fun ShareReceiptLongHeroExport1080Screenshot() = FullSharePosterExport(
 )
 
 @PreviewTest
-@Preview(name = "Share receipt long row export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share receipt long row export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareReceiptLongRowExport1080Screenshot() = FullSharePosterExport(
     layout = ShareLayoutKey.Receipt,
@@ -521,7 +529,9 @@ fun ShareReceiptLongRowExport1080Screenshot() = FullSharePosterExport(
 )
 
 @PreviewTest
-@Preview(name = "Share signal export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share signal export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareSignalExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Signal)
 

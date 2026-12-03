@@ -281,6 +281,7 @@
 - [ADR-ARCH-296](#adr-arch-296) 分享版式五档进资源：`ShareLayoutKey` 换成 `@StringRes`，读屏句改成带占位符的模板
 - [ADR-ARCH-297](#adr-arch-297) 分享面板 28 条清零：一句按钮文案里藏了两个分支
 - [ADR-ARCH-298](#adr-arch-298) 海报渲染器先做两档：`draw*` 各加一个 `Resources`，`res` 这个名字又撞包名
+- [ADR-ARCH-299](#adr-arch-299) 海报剩下三档：重复标签一律复用，拼接一律模板
 
 ---
 
@@ -6431,6 +6432,31 @@ composable），其余 5 条用 `stringResource`。
 → 删旧图 → `344 项 0 失败`。
 
 **收敛**：`SharePosterRenderer.kt` **65 → 51**（安卓 780 → **766 条**，文件数仍 83）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-299 海报剩下三档：重复标签一律复用，拼接一律模板
+
+**背景**：`SharePosterRenderer.kt` 剩 51 条里的 24 条，分布在成就 / 结算单 / 信号三档：
+`连续 / 协作 / 记录`（成就竖排三行）、`协作结算单`、`已结算`、`X总计`、`有效 Token`、
+`协作天数 / 本期峰值 / 主力工具 / 主力模型 / 较上期 / 记录数`（结算单六行）、
+`输入 X / 输出 X / 缓存 X`（信号竖排三段）、`活跃`、`缓存复用率`。
+
+**做法**：三个 `draw*` 各加 `resources: Resources`（调用点 `context.resources`）。
+- **重复标签全部复用**：`有效 Token` → `poster_effective_token`（上一批建的）、`记录数` → `hero_metric_records`、
+  `缓存复用率` → `hero_metric_cache_reuse`、`主力工具 / 主力模型` → `poster_top_tool / poster_top_model`、
+  `较上期` → `poster_vs_previous`、`N 天` → `poster_days_value`。
+- **拼接全部改模板**：`X总计` → `poster_receipt_total_of`、`输入X / 输出X / 缓存X` → 三个 run 模板。
+  信号那三行是**竖排**的（一个字一个字画），如果写 `"输入" + 数字`，英文换序后竖排会读不通。
+
+**截图**：5 张 1080 导出图按流程补 `locale` → `update` → 看结算单确认
+（`AI协作结算单`、`已结算`、`本周总计`、`协作天数 3 天`、`主力工具 codex`、`较上期 +12%` 都在）
+→ 删旧图 → `344 项 0 失败`。
+
+**收敛**：`SharePosterRenderer.kt` **51 → 27**（安卓 766 → **742 条**，文件数仍 83）。
+剩 27 条里主要是 `含估算`、`费用已隐藏`、`生成于 X`、`本期协作打卡 / 本期协作记录`、
+`receiptPointLabels` 的星期名与五个「无数据」兜底，留一批做完。
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

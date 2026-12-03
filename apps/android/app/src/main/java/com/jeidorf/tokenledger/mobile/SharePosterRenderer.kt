@@ -76,9 +76,9 @@ internal object SharePosterRenderer {
         when (layout) {
             ShareLayoutKey.Scorecard -> drawScorecard(canvas, summary, context.resources)
             ShareLayoutKey.Journal -> drawJournal(canvas, summary, context.resources)
-            ShareLayoutKey.Achievement -> drawAchievement(canvas, summary)
-            ShareLayoutKey.Receipt -> drawReceipt(canvas, summary)
-            ShareLayoutKey.Signal -> drawSignal(canvas, summary)
+            ShareLayoutKey.Achievement -> drawAchievement(canvas, summary, context.resources)
+            ShareLayoutKey.Receipt -> drawReceipt(canvas, summary, context.resources)
+            ShareLayoutKey.Signal -> drawSignal(canvas, summary, context.resources)
         }
         canvas.restore()
         return bitmap
@@ -233,21 +233,23 @@ internal object SharePosterRenderer {
             if (index < facts.lastIndex) dashedRule(canvas, x + 286f, 1455f, x + 286f, 1595f, Color.rgb(90, 90, 90), 2f, 6f)
         }
         dashedRule(canvas, 72f, 1598f, 1008f, 1598f, Color.rgb(80, 80, 80), 2f, 7f)
-        text(canvas, "主力工具", 31f, 299f, 1666f, INK, align = Paint.Align.CENTER)
+        text(canvas, resources.getString(R.string.poster_top_tool), 31f, 299f, 1666f, INK, align = Paint.Align.CENTER)
         textFit(canvas, summary.topTool ?: "—", 280f, 299f, 1723f, 43f, INDIGO, fonts.sans700, Paint.Align.CENTER, centerX = 299f)
-        text(canvas, "主力模型", 31f, 724f, 1666f, INK, align = Paint.Align.CENTER)
+        text(canvas, resources.getString(R.string.poster_top_model), 31f, 724f, 1666f, INK, align = Paint.Align.CENTER)
         textFit(canvas, summary.topModel ?: "—", 300f, 724f, 1723f, 43f, INDIGO, fonts.sans700, Paint.Align.CENTER, centerX = 724f)
         brandFooter(canvas, summary, dark = false, y = 1849f, brandSize = 48f, metadataBelow = true, startOverride = 59f, metadataOffset = 40f, brandHorizontalScale = 0.986f)
     }
 
-    private fun drawAchievement(canvas: Canvas, summary: ShareSummary) {
+    private fun drawAchievement(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         canvas.drawColor(Color.rgb(255, 76, 43))
         textFitTop(canvas, summary.title, 728f, 59f, 77f, 86f, INK, fonts.sans900, tracking = -1f, horizontalScale = 1.14f)
         textTop(canvas, summary.periodLabel, 70f, 190f, 42f, INK, fonts.sans500, tracking = 0.5f)
         val streak = summary.longestStreakDays ?: summary.activeDays
-        textTop(canvas, "连续", 67f, 281f, 164f, PAPER, fonts.sans900, tracking = -4f, lineHeight = 1.02f)
-        textTop(canvas, "协作", 70f, 463f, 164f, PAPER, fonts.sans900, tracking = -4f, lineHeight = 1.02f)
-        if (streak == null) textTop(canvas, "记录", 70f, 664f, 164f, INK, fonts.sans900, tracking = -4f)
+        textTop(canvas, resources.getString(R.string.poster_streak_line_1), 67f, 281f, 164f, PAPER, fonts.sans900, tracking = -4f, lineHeight = 1.02f)
+        textTop(canvas, resources.getString(R.string.poster_streak_line_2), 70f, 463f, 164f, PAPER, fonts.sans900, tracking = -4f, lineHeight = 1.02f)
+        if (streak == null) {
+            textTop(canvas, resources.getString(R.string.poster_streak_line_3), 70f, 664f, 164f, INK, fonts.sans900, tracking = -4f)
+        }
         val blackPanel = Path().apply {
             moveTo(0f, 940f)
             lineTo(1080f, 330f)
@@ -298,36 +300,46 @@ internal object SharePosterRenderer {
         brandFooter(canvas, summary, dark = true, y = 1859f, brandSize = 46f, startOverride = 70f, brandHorizontalScale = 1.075f)
     }
 
-    private fun drawReceipt(canvas: Canvas, summary: ShareSummary) {
+    private fun drawReceipt(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         canvas.drawColor(PAPER)
         dashedRule(canvas, 38f, 30f, 1042f, 30f, INK, 12f, 22f)
         // The source uses a compressed Latin "AI" next to a black CJK masthead, not one generic run.
         textTop(canvas, "AI", 65f, 95f, 176f, INK, fonts.hero, tracking = -8f, horizontalScale = 1.092f)
-        textFitTop(canvas, "协作结算单", 790f, 221f, 95f, 176f, INK, fonts.sans900, tracking = -5f, horizontalScale = 0.934f)
+        textFitTop(
+            canvas,
+            resources.getString(R.string.poster_receipt_title),
+            790f, 221f, 95f, 176f, INK, fonts.sans900, tracking = -5f, horizontalScale = 0.934f
+        )
         dashedRule(canvas, 66f, 286f, 1014f, 286f, INK, 3f, 9f)
         textFitTop(canvas, summary.periodLabel, 424f, 72f, 312f, 48f, INK, fonts.sans700, tracking = 1f)
         canvas.save()
         canvas.rotate(-7f, 820f, 340f)
         strokeRoundRect(canvas, RectF(675f, 285f, 1005f, 415f), 8f, RED, 7f)
-        textTop(canvas, "已结算", 715f, 310f, 82f, RED, fonts.sans900, tracking = 3f)
+        textTop(canvas, resources.getString(R.string.poster_receipt_settled), 715f, 310f, 82f, RED, fonts.sans900, tracking = 3f)
         canvas.restore()
         roundRect(canvas, RectF(70f, 385f, 318f, 453f), 0f, INK)
-        textTop(canvas, summary.range.label + "总计", 84f, 401f, 48f, PAPER, fonts.sans700)
+        textTop(
+            canvas,
+            resources.getString(R.string.poster_receipt_total_of, summary.range.label),
+            84f, 401f, 48f, PAPER, fonts.sans700
+        )
         // Receipt masthead: lock the audited visual size and use horizontal expansion instead
         // of width-fitting it back down. The visual top accounts for the Condensed glyph bounds.
         // Paint's advance width includes side bearings beyond the visible 941 px hero box; keep
         // that controlled 1000 px advance cap so 1.28M stays at the audited size while longer
         // values (for example 999.50M) still shrink before reaching the poster edge.
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 1000f, 41f, 480f, 394f, INK, fonts.hero, tracking = -10f, horizontalScale = 1.01f)
-        textTop(canvas, "有效 Token", 78f, 782f, 56f, INK, fonts.sans700, tracking = -1f)
+        textTop(canvas, resources.getString(R.string.poster_effective_token), 78f, 782f, 56f, INK, fonts.sans700, tracking = -1f)
         rule(canvas, 66f, 850f, 1014f, 850f, INK, 8f)
         val rows = buildList {
-            summary.activeDays?.let { add("协作天数" to "$it 天") }
-            summary.peakLabel?.let { add("本期峰值" to it) }
-            summary.topTool?.let { add("主力工具" to it) }
-            summary.topModel?.let { add("主力模型" to it) }
-            formatShareDelta(summary.deltaPercent)?.let { add("较上期" to it) }
-            add("记录数" to formatInteger(summary.totalRequests))
+            summary.activeDays?.let {
+                add(resources.getString(R.string.poster_active_days) to resources.getString(R.string.poster_days_value, it))
+            }
+            summary.peakLabel?.let { add(resources.getString(R.string.poster_period_peak) to it) }
+            summary.topTool?.let { add(resources.getString(R.string.poster_top_tool) to it) }
+            summary.topModel?.let { add(resources.getString(R.string.poster_top_model) to it) }
+            formatShareDelta(summary.deltaPercent)?.let { add(resources.getString(R.string.poster_vs_previous) to it) }
+            add(resources.getString(R.string.hero_metric_records) to formatInteger(summary.totalRequests))
         }.take(5)
         rows.forEachIndexed { index, (label, value) ->
             val rowTop = 888f + index * 103f
@@ -384,7 +396,7 @@ internal object SharePosterRenderer {
         dashedRule(canvas, 38f, 1890f, 1042f, 1890f, INK, 12f, 22f)
     }
 
-    private fun drawSignal(canvas: Canvas, summary: ShareSummary) {
+    private fun drawSignal(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         paint.shader = LinearGradient(0f, 0f, 1080f, 1920f, Color.rgb(26, 22, 190), Color.rgb(2, 20, 102), Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, 1080f, 1920f, paint)
         paint.shader = null
@@ -395,22 +407,34 @@ internal object SharePosterRenderer {
         canvas.drawRect(ribbon, paint)
         paint.shader = null
         repeat(8) { index -> rule(canvas, 510f + index * 8f, 0f, 510f + index * 8f, 1510f, Color.argb(80, 255, 255, 255), 1f) }
-        uprightVerticalText(canvas, "输入${formatCompactTokens(summary.inputTokens)}", 540f, 170f, 26f, WHITE, fonts.sans700, advance = 28f)
+        uprightVerticalText(
+            canvas,
+            resources.getString(R.string.poster_input_run, formatCompactTokens(summary.inputTokens)),
+            540f, 170f, 26f, WHITE, fonts.sans700, advance = 28f
+        )
         // Signal's hero is deliberately taller than a conventional width-fit numeral. Fit the
         // final formatted value, including M/B, inside the audited visual box instead of clipping
         // its unit at the poster edge.
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 986f, 47f, 519f, 663f, WHITE, fonts.hero, tracking = -18f, horizontalScale = 0.607f)
-        textTop(canvas, "有效 Token", 540f, 1058f, 52f, WHITE, fonts.sans700, Paint.Align.CENTER, tracking = -1f)
+        textTop(
+            canvas,
+            resources.getString(R.string.poster_effective_token),
+            540f, 1058f, 52f, WHITE, fonts.sans700, Paint.Align.CENTER, tracking = -1f
+        )
         // Keep the lower upright runs separate from both the centered hero label and the facts.
-        val outputRun = "输出${formatCompactTokens(summary.outputTokens)}"
-        val cacheRun = "缓存${formatCompactTokens(summary.cachedTokens)}"
+        val outputRun = resources.getString(R.string.poster_output_run, formatCompactTokens(summary.outputTokens))
+        val cacheRun = resources.getString(R.string.poster_cache_run, formatCompactTokens(summary.cachedTokens))
         val lower = signalLowerRibbonLayout(uprightGlyphCount(outputRun), uprightGlyphCount(cacheRun))
         uprightVerticalText(canvas, outputRun, 540f, lower.outputTop, lower.size, WHITE, fonts.sans700, advance = lower.advance)
         uprightVerticalText(canvas, cacheRun, 540f, lower.cacheTop, lower.size, WHITE, fonts.sans700, advance = lower.advance)
         val facts = buildList<Pair<String, String?>> {
-            formatShareDelta(summary.deltaPercent)?.let { add(it to "较上期") }
-            summary.activeDays?.let { add("$it 天" to "活跃") }
-            summary.cacheReusePercent?.let { add("$it%" to "缓存复用率") }
+            formatShareDelta(summary.deltaPercent)?.let { add(it to resources.getString(R.string.poster_vs_previous)) }
+            summary.activeDays?.let {
+                add(resources.getString(R.string.poster_days_value, it) to resources.getString(R.string.poster_active))
+            }
+            summary.cacheReusePercent?.let {
+                add("$it%" to resources.getString(R.string.hero_metric_cache_reuse))
+            }
             // Source's fourth cell is an endpoint signature, not a second caption.
             add(listOfNotNull(summary.topTool, summary.topModel).joinToString("\n").ifEmpty { "TokenLedger" } to null)
         }.take(4)

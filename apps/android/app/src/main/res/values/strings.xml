@@ -779,4 +779,15 @@
     <string name="poster_top_tool">主力工具</string>
     <string name="poster_top_model">主力模型</string>
     <string name="poster_no_provable_data">暂无可证明数据</string>
+    <string name="poster_streak_line_1">连续</string>
+    <string name="poster_streak_line_2">协作</string>
+    <string name="poster_streak_line_3">记录</string>
+    <string name="poster_receipt_title">协作结算单</string>
+    <string name="poster_receipt_settled">已结算</string>
+    <string name="poster_receipt_total_of">%1$s总计</string>
+    <string name="poster_active_days">协作天数</string>
+    <string name="poster_period_peak">本期峰值</string>
+    <string name="poster_input_run">输入%1$s</string>
+    <string name="poster_output_run">输出%1$s</string>
+    <string name="poster_cache_run">缓存%1$s</string>
 </resources>
