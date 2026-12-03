@@ -1169,9 +1169,10 @@ test('Android filter sheet exposes each filter group as a TalkBack heading', () 
 test('Android share poster exposes period and layout groups as TalkBack headings', () => {
   const shareUi = readSource(
     path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'SharePosterUi.kt'));
-  assert.match(shareUi, /Text\(\s*"选择布局"[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
+  // ADR-ARCH-297 起两句标题进资源，锚点跟着换成 `shareRes.getString(...)`。
+  assert.match(shareUi, /Text\(\s*shareRes\.getString\(R\.string\.share_choose_layout\)[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
   const periodSelector = between(shareUi, 'private fun SharePeriodSelector', 'private fun SharePeriodOption');
-  assert.match(periodSelector, /Text\(\s*"总结周期"[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
+  assert.match(periodSelector, /Text\(\s*shareRes\.getString\(R\.string\.share_period_title\)[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
 });
 
 test('Android share poster announces generation failures assertively', () => {
