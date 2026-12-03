@@ -69,9 +69,20 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 `WidgetCycling`、`TokenLedgerWidget` 用）。两个字段同名、都在挂件语境里，但一个是「额度条行」、
 一个是「provider 摘要」，只改一个会让另一半的构造点全部报错，而报错信息看起来像「测试的命名参数写错了」。
 
-**下次的做法**：两个字段**同批**改成 `resetAtMillis`，并且先 `grep -rn "resetText"` 把两边的
-构造点（约 10 处：`WidgetStateRepository`、`WidgetCycling`、`TokenLedgerWidget`、截图夹具、6 个测试）
-一次性列出来再动手。本次已整体回滚，未留半成品。
+**下次的做法（2026-12-04 第三次尝试已把主代码改通，只剩测试，照这个清单直接做完）**：
+1. **两个字段同批**换成 `resetAtMillis: Long?`：`WidgetQuotaBarRow`（`WidgetQuotaBars.kt`）与
+   `WidgetQuotaProvider`（`WidgetModel.kt`）；
+2. `WidgetStateRepository` 存 `primarySource.resetInstant?.toEpochMilli()`，不再在缓存层调
+   `formatResetCountdown`；
+3. `formatQuotaBarReset(untilMillis, look)` 收通道（六条模板：不足 1 分钟 / 天+小时 / 天 / 小时+分钟 /
+   小时 / 分钟），渲染点 `WidgetCardRows`、`TokenLedgerWidget.quotaFooterText`、`WidgetCycling.providerAccessibilityDescription`
+   （该函数要加 `look`，调用点在 `WidgetLayout`/`WidgetCardRows`/`WidgetGraphics`）、`QuickTileContent`；
+4. `providerAccessibilityDescription(provider, look)` 也要收通道；
+5. **测试侧唯一要小心的是时间**：构造夹具时别写固定 epoch（写过去会导致倒计时变成「1 分钟内重置」），
+   用 `System.currentTimeMillis() + 49 * 60_000L` 这类**相对现在**的值，断言才稳。
+   涉及 `QuotaCompactNameTest`、`QuotaWindowConsistencyTest`、`WidgetLogicTest`、`WidgetQuotaBarsTest`、
+   `QuickTileContentTest`、两个截图夹具。
+本次尝试已把第 1–4 步改通（编译 0 错、基线降到 405/68），**只差测试里的相对时间**；为保持全绿已整体回滚。
 
 
 
