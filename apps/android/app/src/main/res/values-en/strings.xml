@@ -267,4 +267,17 @@
     <string name="kpi_hit">%1$s hit rate</string>
     <string name="kpi_active_models">Active models</string>
     <string name="kpi_tools_in_use">%1$s tools in use</string>
+    <string name="chart_legend_less">Less</string>
+    <string name="chart_legend_more">More</string>
+    <string name="donut_inconsistent">Data mismatch</string>
+    <string name="donut_empty">No breakdown</string>
+    <string name="donut_selected_share">Selected %1$s</string>
+    <string name="donut_a11y_inconsistent">Source breakdown data mismatch</string>
+    <string name="donut_a11y_empty">No source breakdown</string>
+    <string name="donut_a11y_selected">Selected %1$s tokens, %2$s of total</string>
+    <string name="donut_a11y_summary">Source breakdown, %1$s tokens total; %2$s</string>
+    <string name="donut_a11y_segment">%1$s %2$s tokens, %3$s</string>
+    <string name="donut_a11y_hidden_source">Not shown</string>
+    <string name="donut_a11y_source">Source %1$d</string>
+    <string name="donut_hidden">%1$s not shown</string>
 </resources>

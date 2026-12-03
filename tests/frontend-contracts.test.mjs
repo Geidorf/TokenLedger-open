@@ -6887,11 +6887,12 @@ test('Android 构成环没有来源时说「暂无构成」，不写「未显示
   // 旧写法用的是 segments.isEmpty()，接不住这个状态。
   assert.match(donut, /val hasBreakdown = presentation\.segments\.any \{ it\.sourceIndex != null \}/u,
     '构成环没有区分「有段落」与「有构成」');
-  assert.match(donut, /!hasBreakdown -> "暂无构成"/u, '构成环圆心没有空态');
-  assert.match(donut, /!hasBreakdown -> "暂无来源构成"/u, '构成环读屏描述没有空态');
-  assert.match(donut, /if \(hasBreakdown\) \{[\s\S]{0,260}?Text\("未显示 \$\{v2Share/u,
+  // 文案已进资源（ADR-ARCH-246）：守「空态走哪个键」，措辞归 resources。
+  assert.match(donut, /!hasBreakdown -> res\.getString\(R\.string\.donut_empty\)/u, '构成环圆心没有空态');
+  assert.match(donut, /!hasBreakdown -> res\.getString\(R\.string\.donut_a11y_empty\)/u, '构成环读屏描述没有空态');
+  assert.match(donut, /if \(hasBreakdown\) \{[\s\S]{0,400}?Text\(res\.getString\(R\.string\.donut_hidden/u,
     '「未显示 X%」又会在没有构成时出现');
-  assert.doesNotMatch(donut, /presentation\.segments\.isEmpty\(\) -> "暂无/u, '构成环又用回了 segments.isEmpty()');
+  assert.doesNotMatch(donut, /presentation\.segments\.isEmpty\(\) ->/u, '构成环又用回了 segments.isEmpty()');
 });
 
 test('Android 设置页不替别的屏改口：断网时不写「已连接／已同步」', () => {

@@ -267,4 +267,17 @@
     <string name="kpi_hit">%1$s 命中</string>
     <string name="kpi_active_models">活跃模型</string>
     <string name="kpi_tools_in_use">%1$s 个工具在用</string>
+    <string name="chart_legend_less">少</string>
+    <string name="chart_legend_more">多</string>
+    <string name="donut_inconsistent">数据不一致</string>
+    <string name="donut_empty">暂无构成</string>
+    <string name="donut_selected_share">已选占比 %1$s</string>
+    <string name="donut_a11y_inconsistent">来源构成数据不一致</string>
+    <string name="donut_a11y_empty">暂无来源构成</string>
+    <string name="donut_a11y_selected">已选 %1$s Token，占全量 %2$s</string>
+    <string name="donut_a11y_summary">来源构成，总计 %1$s Token；%2$s</string>
+    <string name="donut_a11y_segment">%1$s %2$s Token，%3$s</string>
+    <string name="donut_a11y_hidden_source">未显示</string>
+    <string name="donut_a11y_source">来源 %1$d</string>
+    <string name="donut_hidden">未显示 %1$s</string>
 </resources>

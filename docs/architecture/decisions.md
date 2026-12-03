@@ -229,6 +229,7 @@
 - [ADR-ARCH-243](#adr-arch-243) 占比的三种结果收成密封类型：纯函数不返回中文，调用点各自渲染
 - [ADR-ARCH-244](#adr-arch-244) 额度卡 33 条里迁 30 条，「可用」这个词留给数值层一起迁
 - [ADR-ARCH-245](#adr-arch-245) 主屏 hero 三件套（口径标题、KPI 格、成本/走势标签）迁资源；「⇄」字形跟着 locale 变
+- [ADR-ARCH-246](#adr-arch-246) 图表图例与构成环 10 条文案迁资源；顺带记下 (P) 全量删 CSS 的实测障碍
 
 ---
 
@@ -5130,3 +5131,28 @@ Noto Sans CJK 提供真正的 `⇄`。字符本身、位置、字号都没变。
 
 **验证**：`android:check:offline`、`android:verify`、`android:screenshot`（16 张重录，逐张确认差异只在
 那一个字形）、`test:frontend` 327、`check:architecture`、`check:copy`（安卓 1,402/118 → **1,380/115**）。
+
+## ADR-ARCH-246 图表图例与构成环 10 条文案迁资源；顺带记下 (P) 全量删 CSS 的实测障碍
+
+**背景（本批主体）**：`ui/charts/V2ChartLegends.kt` 2 条（图例两端「少 / 多」）、`DonutChartCanvas.kt` 8 条
+（圆心空态、已选占比、四条读屏描述、脚注「未显示 X%」）。10 条都在 composable 里，直接
+`LocalContext.current.resources`。读屏句拆成模板：`来源构成，总计 %1$s Token；%2$s` +
+`%1$s %2$s Token，%3$s`，分段之间用 `; ` 连接（原来是全角分号手写）。
+
+**同一轮里对 `(P)` 死 CSS 做了一次实测，结论是「不能一次删完」**（写在这里，免得下一个人重跑）：
+
+按「选择器里出现 `.app-sidebar` / `.sidebar-*` / `.nav-item*` / `.settings-nav*`（`settings-nav-status*`
+例外，它是活的）」去重写 `index.css`，脚本算出 **148 条规则、1,152 行**可删，删完 `test:frontend` 立刻红 **11 条**，
+分两类：
+
+| 类型 | 例子 | 处理 |
+|---|---|---|
+| **格式敏感**（断言匹配多行选择器表的原文） | `.nav-item,\n.primary-inline, …{ min-block-size: 44px }` 被裁成单行后，`模型费用面板的样式只住在它自己的文件里` 直接报「index.css 里不该再有面板样式」 | 断言要一起改成「按类名逐个断言」，而不是匹配整段原文 |
+| **真守卫**（规则活着但类名只在测试里出现） | 侧栏紧凑布局 44px、看板恢复动作 44px、额度页单列、面板样式归属 | 得先判定这条规则是死是活，再决定迁移还是保留 |
+
+所以 `(P)` 的正确顺序是**逐簇**做：一簇 = 一组同类选择器 + 守它的那几条断言 + 一次 Playwright 双引擎走查，
+而不是先跑一遍全量删除再收拾红灯。本轮回滚了那次全量删除（`git status` 无残留），把这个障碍记在这里。
+
+**验证**：`android:check:offline`、`android:verify`、`android:screenshot`（本批 0 个预览需要补 `locale`，
+344 项 0 失败）、`test:frontend` 327（改了 1 条读源码的断言）、`check:architecture`、`check:docs`、
+`check:copy`（安卓 1,380/115 → **1,370/113**）。
