@@ -1055,4 +1055,15 @@
     <string name="quota_wall_a11y">Quota wall, currently %1$s</string>
     <string name="quota_wall_sources_partial">%1$d/%2$d sources · tap to switch to %3$s</string>
     <string name="quota_wall_sources_all">%1$d sources · tap to switch to %2$s</string>
+    <string name="widget_routing_reading">Routing · reading…</string>
+    <string name="widget_routing_not_synced">Routing · turn on sync under Desktop widgets › Phone live wallpaper</string>
+    <string name="widget_routing_not_deployed">Routing · cloud has not deployed live routing yet</string>
+    <string name="widget_routing_unauthorized">Routing · sign-in expired, open TokenLedger to sign in again</string>
+    <string name="widget_routing_offline_idle">Routing · no requests · desktop online %1$s ago</string>
+    <string name="widget_routing_online_idle">Routing · desktop online · no requests</string>
+    <string name="widget_routing_request">request</string>
+    <string name="widget_routing_failed">Routing · %1$s failed · %2$s</string>
+    <string name="widget_routing_handled">Routing · %1$s handled · %2$s</string>
+    <string name="widget_routing_rerouted">Routing · %1$s → %2$s (rerouted) · %3$s</string>
+    <string name="widget_routing_normal">Routing · %1$s → %2$s · %3$s</string>
 </resources>

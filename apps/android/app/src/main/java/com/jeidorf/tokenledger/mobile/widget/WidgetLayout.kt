@@ -148,5 +148,5 @@ internal fun widgetQuotaBarsDescription(
         rows.isEmpty() -> add(look.text(R.string.widget_quota_unsynced_short))
         else -> rows.sortedWith(compareBy({ it.groupOrder }, { it.rank })).forEach { add(widgetQuotaBarAccessibility(it)) }
     }
-    if (config.showRouting) add(widgetRoutingLine(state.routing, nowEpochMs).text)
+    if (config.showRouting) add(widgetRoutingLine(state.routing, nowEpochMs, look).text)
 }.joinToString("；")

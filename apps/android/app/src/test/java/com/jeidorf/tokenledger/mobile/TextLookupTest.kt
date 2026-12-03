@@ -261,3 +261,20 @@ internal fun navFixtures(): TextLookup = MapTextLookup(
         R.string.action_view_trend to "查看趋势"
     )
 )
+
+/** 挂件路由行的测试替身（ADR-ARCH-336）。 */
+internal fun routingLineFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.widget_routing_reading to "路由 · 正在读取…",
+        R.string.widget_routing_not_synced to "路由 · 在电脑端「桌面挂件 › 手机动态壁纸」打开同步后显示",
+        R.string.widget_routing_not_deployed to "路由 · 云端尚未部署实时路由同步",
+        R.string.widget_routing_unauthorized to "路由 · 登录已过期，打开 TokenLedger 重新登录",
+        R.string.widget_routing_offline_idle to "路由 · 暂无请求 · 桌面 %1\$s在线",
+        R.string.widget_routing_online_idle to "路由 · 桌面在线 · 暂无请求",
+        R.string.widget_routing_request to "请求",
+        R.string.widget_routing_failed to "路由 · %1\$s 失败 · %2\$s",
+        R.string.widget_routing_handled to "路由 · %1\$s 已处理 · %2\$s",
+        R.string.widget_routing_rerouted to "路由 · %1\$s → %2\$s（已切换）· %3\$s",
+        R.string.widget_routing_normal to "路由 · %1\$s → %2\$s · %3\$s"
+    )
+)

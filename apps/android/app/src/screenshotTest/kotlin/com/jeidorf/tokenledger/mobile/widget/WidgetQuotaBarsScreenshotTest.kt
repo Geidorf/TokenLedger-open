@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * 额度条（[WidgetMode.QuotaBars]）的主机视觉夹具：Glance 不能直接截图，这里用 Compose 按生产代码的
@@ -156,7 +158,11 @@ private fun QuotaBarsFixture(
             }
             if (plan.showRouting) {
                 Spacer(Modifier.weight(1f))
-                val line = widgetRoutingLine(routingSummary, CAPTURED)
+                val line = widgetRoutingLine(
+                    routingSummary,
+                    CAPTURED,
+                    ResourceTextLookup(LocalContext.current.resources)
+                )
                 val dot = when (line.tone) {
                     WidgetRoutingTone.Ok -> palette.blueColor
                     WidgetRoutingTone.Failed -> palette.dangerColor
@@ -177,12 +183,12 @@ private fun QuotaBarsFixture(
 
 @PreviewTest
 @Preview(name = "QuotaBars Dark", device = "spec:width=280dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun QuotaBarsDarkScreenshot() { QuotaBarsFixture(280, 200, night = true, showRouting = true) }
 
 @PreviewTest
-@Preview(name = "QuotaBars Light", device = "spec:width=280dp,height=200dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "QuotaBars Light", device = "spec:width=280dp,height=200dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun QuotaBarsLightScreenshot() { QuotaBarsFixture(280, 200, night = false, showRouting = true) }
 
@@ -205,7 +211,7 @@ fun QuotaBarsNarrowScreenshot() { QuotaBarsFixture(190, 200, night = false) }
 
 @PreviewTest
 @Preview(name = "QuotaBars Font200", device = "spec:width=280dp,height=200dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun QuotaBarsFont200Screenshot() { QuotaBarsFixture(280, 200, night = true, showRouting = true) }
 

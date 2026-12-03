@@ -371,6 +371,7 @@ internal fun QuotaBarsCard(
     costMasked: Boolean
 ) {
     val colors = LocalWidgetColors.current
+    val widgetLook = ResourceTextLookup(LocalContext.current.resources)
     val allRows = state.quota?.rows.orEmpty()
     val rows = widgetQuotaBarRowsFor(allRows, config.providerId)
     val pinned = config.providerId != null
@@ -422,7 +423,10 @@ internal fun QuotaBarsCard(
         }
         if (plan.showRouting) {
             Spacer(GlanceModifier.defaultWeight())
-            RoutingFooterLine(widgetRoutingLine(state.routing, System.currentTimeMillis()), fontScale)
+            RoutingFooterLine(
+                widgetRoutingLine(state.routing, System.currentTimeMillis(), widgetLook),
+                fontScale
+            )
         }
     }
 }

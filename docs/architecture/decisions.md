@@ -318,6 +318,7 @@
 - [ADR-ARCH-333](#adr-arch-333) 挂件配置页整份归零：15 条全是 Compose 文本
 - [ADR-ARCH-334](#adr-arch-334) 导航三个枚举进资源：先给纯函数开通道，最后才切枚举
 - [ADR-ARCH-335](#adr-arch-335) 额度墙整份归零：屏幕阅读用的「当前视图 / 下一步」成对成键
+- [ADR-ARCH-336](#adr-arch-336) 挂件路由行整份归零：一行字有七种状态，模板按状态拆
 
 ---
 
@@ -7231,4 +7232,23 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **收敛**：`V2AmbientQuotaWall.kt` **10 → 0**（安卓 445/71 → **435/70**）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-336 挂件路由行整份归零：一行字有七种状态，模板按状态拆
+
+**背景**：`widget/WidgetRouting.kt` 11 条——`路由 · 正在读取…`、未同步提示、未部署、登录过期、
+在线但暂无请求（两种：桌面在线 / 桌面离线 N 分钟前在线）、以及「谁 → 目标（已切换）· 多久前」的四种变体。
+
+**做法**：`widgetRoutingLine(summary, nowEpochMs, look)` 收通道；每一档状态一条模板。
+`UNKNOWN_AGENT` 时的 `请求` 作为**数据**传进模板（`%1$s 失败 · %2$s`），不是把整句拆开拼。
+
+**为什么不能合并模板**：`已处理` / `失败` / `→ 目标` / `→ 目标（已切换）` 四种在英文里语序不同，
+且「谁」可能是 agent 名也可能是 `request` 这类通用词——**合并会让英文读起来像机翻**。
+
+**截图**：3 张额度条预览补 `locale` 后重录，人工看图确认
+（`订阅额度 · +1 个窗口`、五行重置倒计时、底部 `路由 · Claude Code → anthropic/sonnet · 3 分钟前` 都对）。
+
+**收敛**：`WidgetRouting.kt` **11 → 0**（安卓 435/70 → **424/69**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
