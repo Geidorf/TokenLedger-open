@@ -821,4 +821,10 @@
     <string name="widget_a11y_clause_separator">; </string>
     <string name="widget_pinned_source_missing">Pinned source unreadable</string>
     <string name="widget_a11y_open_app_suffix">; double tap to open TokenLedger</string>
+    <string name="cost_mask_hidden_hint">Estimated cost hidden, double tap to show</string>
+    <string name="cost_mask_shown_hint">Estimated cost shown, double tap to hide</string>
+    <string name="cost_mask_state_hidden">Hidden</string>
+    <string name="cost_mask_state_shown">Shown</string>
+    <string name="cost_mask_show_action">Show estimated cost</string>
+    <string name="cost_mask_hide_action">Hide estimated cost</string>
 </resources>

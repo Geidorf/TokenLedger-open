@@ -821,4 +821,10 @@
     <string name="widget_a11y_clause_separator">；</string>
     <string name="widget_pinned_source_missing">所选来源暂时读不到</string>
     <string name="widget_a11y_open_app_suffix">；双击打开 TokenLedger</string>
+    <string name="cost_mask_hidden_hint">预估费用已隐藏，双击显示</string>
+    <string name="cost_mask_shown_hint">预估费用已显示，双击隐藏</string>
+    <string name="cost_mask_state_hidden">已隐藏</string>
+    <string name="cost_mask_state_shown">已显示</string>
+    <string name="cost_mask_show_action">显示预估费用</string>
+    <string name="cost_mask_hide_action">隐藏预估费用</string>
 </resources>

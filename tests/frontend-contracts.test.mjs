@@ -1111,11 +1111,20 @@ test('Android token and cost switches expose action-specific TalkBack labels', (
   // T10.130 只把"卡片外的那个双态控件"换成了分段控件。
   // ADR-ARCH-269：两个标签由调用方渲染后传进 Modifier（`tokenModeToggle` 拿不到 `Resources`）。
   assert.match(androidUi, /"\$currentLabel Token，双击切换为\$nextLabel Token"[\s\S]*?onClick\("切换为\$nextLabel Token", null\)/);
-  assert.match(androidUi, /contentDescription = costMaskAccessibilityDescription\(isCostMasked\)[\s\S]*?onClick\(costMaskActionLabel\(isCostMasked\), null\)/);
-  // T10.207（T10.154 A02）：隐藏费用开关的动作名与描述只在 LedgerUiLogic 写一次，叫法「显示 / 隐藏预估费用」。
+  // ADR-ARCH-305 起三句经 `TextLookup` 取，调用点多了通道参数、句子在 strings.xml。
+  assert.match(
+    androidUi,
+    /contentDescription = costMaskAccessibilityDescription\(isCostMasked, costMaskLook\)[\s\S]*?onClick\(costMaskActionLabel\(isCostMasked, costMaskLook\), null\)/
+  );
   const logic = readAndroidLogicSources();
-  assert.match(logic, /internal fun costMaskActionLabel\(masked: Boolean\): String =\s*if \(masked\) "显示预估费用" else "隐藏预估费用"/);
-  assert.match(logic, /internal fun costMaskAccessibilityDescription\(masked: Boolean\): String =\s*if \(masked\) "预估费用已隐藏，双击显示" else "预估费用已显示，双击隐藏"/);
+  assert.match(
+    logic,
+    /internal fun costMaskActionLabel\(masked: Boolean, look: TextLookup\): String = look\.text\(\s*if \(masked\) R\.string\.cost_mask_show_action else R\.string\.cost_mask_hide_action/
+  );
+  assert.match(
+    logic,
+    /internal fun costMaskAccessibilityDescription\(masked: Boolean, look: TextLookup\): String = look\.text\(\s*if \(masked\) R\.string\.cost_mask_hidden_hint else R\.string\.cost_mask_shown_hint/
+  );
   assert.doesNotMatch(androidUi, /"(?:显示|隐身|隐藏)预估成本"/u, '隐藏费用开关又写回了旧叫法');
 });
 

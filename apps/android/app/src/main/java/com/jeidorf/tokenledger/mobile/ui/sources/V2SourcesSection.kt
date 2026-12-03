@@ -58,6 +58,7 @@ import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 internal data class V2SourceAnalysisPreparedData(
     val tools: List<ToolStat>,
@@ -79,6 +80,8 @@ internal fun V2SourceAnalysis(
     onOpenTool: (String) -> Unit,
     onOpenModel: (String) -> Unit
 ) {
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：先取文本通道。
+    val costMaskLook = ResourceTextLookup(LocalContext.current.resources)
     var showModels by rememberSaveable { mutableStateOf(false) }
     var showCost by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable(showModels) { mutableStateOf(false) }
@@ -135,7 +138,7 @@ internal fun V2SourceAnalysis(
                 IconButton(onClick = toggleMask) {
                     Icon(
                         if (masked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = costMaskActionLabel(masked),
+                        contentDescription = costMaskActionLabel(masked, costMaskLook),
                         tint = palette.muted
                     )
                 }

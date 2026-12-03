@@ -426,8 +426,8 @@ class E2EAndroidRequirementsTest {
         val rate = 7.2
         assertEquals("¥720.00", formatCostForDisplay(costUsd, exchangeRate = rate, masked = false))
         assertEquals("¥***.*", formatCostForDisplay(costUsd, exchangeRate = rate, masked = true))
-        assertEquals("预估费用已显示，双击隐藏", costMaskAccessibilityDescription(masked = false))
-        assertEquals("已隐藏", costMaskStateDescription(masked = true))
+        assertEquals("预估费用已显示，双击隐藏", costMaskAccessibilityDescription(masked = false, look = costMaskFixtures()))
+        assertEquals("已隐藏", costMaskStateDescription(masked = true, look = costMaskFixtures()))
     }
 
     @Test

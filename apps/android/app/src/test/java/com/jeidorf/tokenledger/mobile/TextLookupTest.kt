@@ -66,3 +66,15 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.widget_hidden_sources to "+%1\$d 来源"
     )
 )
+
+/** 隐藏费用开关三句的测试替身（ADR-ARCH-305）。 */
+internal fun costMaskFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.cost_mask_hidden_hint to "预估费用已隐藏，双击显示",
+        R.string.cost_mask_shown_hint to "预估费用已显示，双击隐藏",
+        R.string.cost_mask_state_hidden to "已隐藏",
+        R.string.cost_mask_state_shown to "已显示",
+        R.string.cost_mask_show_action to "显示预估费用",
+        R.string.cost_mask_hide_action to "隐藏预估费用"
+    )
+)

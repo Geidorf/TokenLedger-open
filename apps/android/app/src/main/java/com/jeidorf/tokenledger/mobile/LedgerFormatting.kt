@@ -27,14 +27,18 @@ internal fun displayedTokenCount(
 }
 
 // 隐藏费用开关的三句读屏文案（T10.154 §4.11、A02）：动作名、整体描述与状态只在这里写一次。
-internal fun costMaskAccessibilityDescription(masked: Boolean): String =
-    if (masked) "预估费用已隐藏，双击显示" else "预估费用已显示，双击隐藏"
+// 句子进资源、经 `TextLookup` 取（ADR-ARCH-305），这样 JVM 单测仍能断言整句。
+internal fun costMaskAccessibilityDescription(masked: Boolean, look: TextLookup): String = look.text(
+    if (masked) R.string.cost_mask_hidden_hint else R.string.cost_mask_shown_hint
+)
 
-internal fun costMaskStateDescription(masked: Boolean): String =
-    if (masked) "已隐藏" else "已显示"
+internal fun costMaskStateDescription(masked: Boolean, look: TextLookup): String = look.text(
+    if (masked) R.string.cost_mask_state_hidden else R.string.cost_mask_state_shown
+)
 
-internal fun costMaskActionLabel(masked: Boolean): String =
-    if (masked) "显示预估费用" else "隐藏预估费用"
+internal fun costMaskActionLabel(masked: Boolean, look: TextLookup): String = look.text(
+    if (masked) R.string.cost_mask_show_action else R.string.cost_mask_hide_action
+)
 
 /**
  * 读不到、非有限或为负的金额，以及读不到的变化率，一律写「不可得」，绝不画成 0

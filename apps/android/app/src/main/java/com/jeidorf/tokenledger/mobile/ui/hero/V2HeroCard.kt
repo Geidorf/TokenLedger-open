@@ -72,6 +72,7 @@ import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * 用量概览主区（重构方案 v2，对齐参考设计）：一句变化说明 → 一张分格汇总卡 → 一张 Token 走势卡。
@@ -256,6 +257,8 @@ internal fun V2HeroCostToggle(
     costCapsule: HeroChangeCapsule? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.End
 ) {
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：先取文本通道。
+    val costMaskLook = ResourceTextLookup(LocalContext.current.resources)
     val context = LocalContext.current
     val isCostMasked = LocalCostMaskEnabled.current
     val onToggleCostMask = LocalToggleCostMask.current
@@ -270,9 +273,9 @@ internal fun V2HeroCostToggle(
             onValueChange = { onToggleCostMask() }
         )
         .semantics {
-            contentDescription = costMaskAccessibilityDescription(isCostMasked)
-            stateDescription = costMaskStateDescription(isCostMasked)
-            onClick(costMaskActionLabel(isCostMasked), null)
+            contentDescription = costMaskAccessibilityDescription(isCostMasked, costMaskLook)
+            stateDescription = costMaskStateDescription(isCostMasked, costMaskLook)
+            onClick(costMaskActionLabel(isCostMasked, costMaskLook), null)
         }
         .padding(horizontal = LedgerSpace.xs, vertical = LedgerSpace.hairline)
     Column(modifier = modifier, horizontalAlignment = horizontalAlignment) {

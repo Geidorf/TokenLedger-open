@@ -287,6 +287,7 @@
 - [ADR-ARCH-302](#adr-arch-302) `TextLookup`：给「无 Compose 的纯逻辑」一条能测的取文本通道
 - [ADR-ARCH-303](#adr-arch-303) 离线 R 桩给每个资源键**不同的 id**：这是 `MapTextLookup` 能用的前提
 - [ADR-ARCH-304](#adr-arch-304) `RangeKey` / `WidgetRange` 两个枚举一起进资源：先铺通道，最后才切枚举
+- [ADR-ARCH-305](#adr-arch-305) 隐藏费用开关的三句话进资源：`TextLookup` 的第二次实战
 
 ---
 
@@ -6585,4 +6586,25 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 `SharePosterUi` 1 → 0、`InsightCalendar` 17 → 16。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-305 隐藏费用开关的三句话进资源：`TextLookup` 的第二次实战
+
+**背景**：`LedgerFormatting.kt` 里 `costMaskAccessibilityDescription` / `costMaskStateDescription` /
+`costMaskActionLabel` 三个纯函数各返回一句中文（预估费用已隐藏 / 已显示 / 显示预估费用…），
+6 个调用点全在 `semantics { }` 里（`V2HeroCard`、`V2TrendSection`、`V2SourcesSection`、`V2EntityContent`）。
+
+**做法**：三个函数改收 `look: TextLookup`；四处调用点各提一个
+`val costMaskLook = ResourceTextLookup(LocalContext.current.resources)` 到 composable 顶部，
+`semantics { }` 里只引用这个名字。测试用 `costMaskFixtures()`，**断言仍是整句**。
+
+**顺手修掉的一处守卫错位**：`RetiredWordingGuardTest` 原来要求「预估费用已隐藏，双击显示」「隐藏预估费用」
+出现在**main 源集字面量**里——文案进资源后这条必然失败。改成：不在 Kotlin 里的两句去 `strings.xml` 里找，
+仍在 Kotlin 里的（`不可得`、`预估费用不可得`）继续扫 main。**守卫没有变弱**（仍逐句断言），只是改对了地方。
+
+**契约测试**：`frontend-contracts` 里那条按源码断言的 `costMaskActionLabel(masked)` 锚点换成带通道的新签名。
+
+**收敛**：`LedgerFormatting.kt` **24 → 18**（安卓 696 → **690 条**，文件数仍 81）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

@@ -100,6 +100,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * 占比的三种结果（ADR-ARCH-243）：有值 / 被脱敏 / 不可得。
@@ -339,6 +340,8 @@ internal fun V2EntityHeroCard(
     tokenDisplayMode: TokenDisplayMode,
     onTokenDisplayModeChange: (TokenDisplayMode) -> Unit
 ) {
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：先取文本通道。
+    val costMaskLook = ResourceTextLookup(LocalContext.current.resources)
     val res = LocalContext.current.resources
     val summary = entity.summary
     val displayedTokens = displayedTokenCount(tokenDisplayMode, summary.effectiveTokens, summary.cachedTokens)
@@ -380,9 +383,9 @@ internal fun V2EntityHeroCard(
                         onValueChange = { onToggleCostMask() }
                     )
                     .semantics {
-                        contentDescription = costMaskAccessibilityDescription(isCostMasked)
-                        stateDescription = costMaskStateDescription(isCostMasked)
-                        onClick(costMaskActionLabel(isCostMasked), null)
+                        contentDescription = costMaskAccessibilityDescription(isCostMasked, costMaskLook)
+                        stateDescription = costMaskStateDescription(isCostMasked, costMaskLook)
+                        onClick(costMaskActionLabel(isCostMasked, costMaskLook), null)
                     }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {

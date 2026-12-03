@@ -66,6 +66,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -82,6 +83,8 @@ internal fun V2TrendInsightCard(
     includeDetails: Boolean = false,
     onOpenBucket: ((String, InsightPane) -> Unit)? = null
 ) {
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：先取文本通道。
+    val costMaskLook = ResourceTextLookup(LocalContext.current.resources)
     val context = LocalContext.current
     val resources = context.resources
     val isCostMasked = LocalCostMaskEnabled.current
@@ -110,9 +113,9 @@ internal fun V2TrendInsightCard(
             }
             if (metricMode == ReportMetricMode.Cost) {
                 val toggleMask = LocalToggleCostMask.current
-                IconButton(onClick = toggleMask, modifier = Modifier.size(V2_TOUCH_TARGET).semantics { stateDescription = costMaskStateDescription(isCostMasked) }) {
+                IconButton(onClick = toggleMask, modifier = Modifier.size(V2_TOUCH_TARGET).semantics { stateDescription = costMaskStateDescription(isCostMasked, costMaskLook) }) {
                     Icon(if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = costMaskActionLabel(isCostMasked), tint = palette.muted, modifier = Modifier.size(V2_ICON_ACTION))
+                        contentDescription = costMaskActionLabel(isCostMasked, costMaskLook), tint = palette.muted, modifier = Modifier.size(V2_ICON_ACTION))
                 }
             }
         }

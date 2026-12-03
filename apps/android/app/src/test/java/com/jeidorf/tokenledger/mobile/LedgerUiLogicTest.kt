@@ -110,12 +110,12 @@ class LedgerUiLogicTest {
     @Test
     fun costMaskAccessibilityNamesExposeTheCurrentStateAndNextAction() {
         // T10.154 §4.11、A02：「隐藏费用 / 显示费用」，读屏「预估费用已隐藏，双击显示」。
-        assertEquals("预估费用已显示，双击隐藏", costMaskAccessibilityDescription(masked = false))
-        assertEquals("已显示", costMaskStateDescription(masked = false))
-        assertEquals("隐藏预估费用", costMaskActionLabel(masked = false))
-        assertEquals("预估费用已隐藏，双击显示", costMaskAccessibilityDescription(masked = true))
-        assertEquals("已隐藏", costMaskStateDescription(masked = true))
-        assertEquals("显示预估费用", costMaskActionLabel(masked = true))
+        assertEquals("预估费用已显示，双击隐藏", costMaskAccessibilityDescription(masked = false, look = costMaskFixtures()))
+        assertEquals("已显示", costMaskStateDescription(masked = false, look = costMaskFixtures()))
+        assertEquals("隐藏预估费用", costMaskActionLabel(masked = false, look = costMaskFixtures()))
+        assertEquals("预估费用已隐藏，双击显示", costMaskAccessibilityDescription(masked = true, look = costMaskFixtures()))
+        assertEquals("已隐藏", costMaskStateDescription(masked = true, look = costMaskFixtures()))
+        assertEquals("显示预估费用", costMaskActionLabel(masked = true, look = costMaskFixtures()))
     }
 
     @Test
