@@ -637,4 +637,20 @@
     <string name="ambient_comparison_title">同期对比</string>
     <string name="ambient_quote_title">今日一句</string>
     <string name="ambient_quote_source_line">— %1$s</string>
+    <string name="widget_thumb_eink">缩略预览 · 静态低频刷新</string>
+    <string name="widget_thumb_color">缩略预览 · 全屏会启用低频像素位移</string>
+    <string name="widget_form_color">彩屏</string>
+    <string name="widget_form_eink">墨水屏</string>
+    <string name="widget_form_color_a11y">彩屏预览</string>
+    <string name="widget_form_eink_a11y">墨水屏预览</string>
+    <string name="widget_date_pattern">M 月 d 日 EEEE</string>
+    <string name="widget_quota_unsynced">额度未同步 · 不代表 0%%</string>
+    <string name="widget_more_sources">另有 %1$d 个订阅来源</string>
+    <string name="widget_quota_empty">暂无可绘制的额度窗口 · 未同步不代表 0%%</string>
+    <string name="widget_fullscreen_sources">全屏共 %1$d 个订阅来源 · 预览只放 %2$d 格</string>
+    <string name="widget_range_snapshot">%1$s快照</string>
+    <string name="widget_token_mode_hint">%1$s Token · 点击切换</string>
+    <string name="widget_quota_hidden_windows">另有 %1$d 个额度窗口未显示</string>
+    <string name="widget_percent_available">%1$d%% 可用</string>
+    <string name="widget_available_percent">可用 %1$d%%</string>
 </resources>

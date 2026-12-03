@@ -272,6 +272,7 @@
 - [ADR-ARCH-287](#adr-arch-287) `DeltaPresentation` 拆种类：`ambientDirectionalDelta` 不再从字符串猜方向
 - [ADR-ARCH-288](#adr-arch-288) 摆件五档的文案进资源：枚举只留 `@StringRes` 键，测试改由资源文本守
 - [ADR-ARCH-289](#adr-arch-289) 墨水日报整份归零；顺带把「内容」与「文案」的界线写下来
+- [ADR-ARCH-290](#adr-arch-290) 挂件预览卡 21 条清零：三种「空/未同步」说法收成一套
 
 ---
 
@@ -6211,3 +6212,27 @@ Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-290 挂件预览卡 21 条清零：三种「空/未同步」说法收成一套
+
+**背景**：`ui/ambient/V2WidgetPreviewCard.kt` 22 条——缩略预览的两种刷新说明、`彩屏 / 墨水屏` 与它们
+的读屏（`彩屏预览 / 墨水屏预览`）、报头日期模式串、`TOKENLEDGER 日报`、三处额度空态与未同步说明、
+`X快照`、`Token · 点击切换`、三格页脚标签、两处「另有 N 个…」、以及两种 `% 可用 / 可用 %` 写法。
+
+**决定**：
+- 5 条**复用**已有键：`ambient_ledger_title`（报头）、`ambient_metric_cost` / `hero_metric_records` /
+  `hero_metric_cache_reuse`（页脚三格）；
+- 12 条新键（`widget_*`）。`另有 N 个订阅来源` 与 `另有 N 个额度窗口未显示` **不合并**——两处数的是
+  不同的东西（来源 vs 窗口），措辞必须分开；
+- 两种百分比写法（`19% 可用` / `可用 19%`）也都成键：它们出现在**不同位置**（数值行 vs 读屏），
+  语序不同才是正确的中文，不是重复。
+
+**`%` 的转义**：资源里写 `0%` 会被 aapt2 当成格式串，必须写 `%%` 才渲染出一个百分号。
+中英两处都统一成 `%%`（先前中文那两串写的是裸 `%`，能编译但语义模糊），重跑截图**逐像素不变**。
+
+**收敛**：`V2WidgetPreviewCard.kt` **22 → 1**（安卓 932 → **911 条**，文件数仍 84）。
+剩下 1 条是 `severity` 档位标签 `（$label）`，属于 `widgetAvailabilityBand` 那批（`WidgetModel.kt`），
+下一批一起做。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`check:architecture`、`check:docs`、`check:copy`。

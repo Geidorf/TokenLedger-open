@@ -637,4 +637,20 @@
     <string name="ambient_comparison_title">Same-period comparison</string>
     <string name="ambient_quote_title">Quote of the day</string>
     <string name="ambient_quote_source_line">— %1$s</string>
+    <string name="widget_thumb_eink">Thumbnail · static, low refresh</string>
+    <string name="widget_thumb_color">Thumbnail · full screen uses low-frequency pixel shift</string>
+    <string name="widget_form_color">Color</string>
+    <string name="widget_form_eink">E-ink</string>
+    <string name="widget_form_color_a11y">Color preview</string>
+    <string name="widget_form_eink_a11y">E-ink preview</string>
+    <string name="widget_date_pattern">EEE, MMM d</string>
+    <string name="widget_quota_unsynced">Quota not synced · not 0%%</string>
+    <string name="widget_more_sources">%1$d more sources</string>
+    <string name="widget_quota_empty">No quota window to draw · not synced does not mean 0%%</string>
+    <string name="widget_fullscreen_sources">%1$d sources on full screen · %2$d fit the preview</string>
+    <string name="widget_range_snapshot">%1$s snapshot</string>
+    <string name="widget_token_mode_hint">%1$s token · tap to switch</string>
+    <string name="widget_quota_hidden_windows">%1$d more quota windows hidden</string>
+    <string name="widget_percent_available">%1$d%%%% available</string>
+    <string name="widget_available_percent">%1$d%%%% available</string>
 </resources>

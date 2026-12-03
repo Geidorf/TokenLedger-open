@@ -97,6 +97,8 @@ import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 
 /**
  * 待机屏子页的缩略画面：只画「屏幕」本身，模式名、说明与彩屏 / 墨水屏切换由子页的标题行负责。
@@ -204,9 +206,9 @@ internal fun V2AmbientModePreviewCard(
                 } }
                 Text(
                     if (previewAppearance == LedgerAppearance.EInk) {
-                        "缩略预览 · 静态低频刷新"
+                        stringResource(R.string.widget_thumb_eink)
                     } else {
-                        "缩略预览 · 全屏会启用低频像素位移"
+                        stringResource(R.string.widget_thumb_color)
                     },
                     color = palette.faint,
                     fontSize = AmbientFont.micro
@@ -227,8 +229,16 @@ internal fun V2EInkPreviewToggle(
     V2SegmentedToggle(
         palette = palette,
         options = listOf(
-            V2Segment(false, "彩屏", contentDescription = "彩屏预览"),
-            V2Segment(true, "墨水屏", contentDescription = "墨水屏预览")
+            V2Segment(
+                            false,
+                            stringResource(R.string.widget_form_color),
+                            contentDescription = stringResource(R.string.widget_form_color_a11y)
+                        ),
+            V2Segment(
+                            true,
+                            stringResource(R.string.widget_form_eink),
+                            contentDescription = stringResource(R.string.widget_form_eink_a11y)
+                        )
         ),
         selected = checked,
         onSelect = onChange,
@@ -244,13 +254,15 @@ internal fun V2AmbientPreviewMasthead(
     profile: AmbientRenderProfile
 ) {
     val today = state.dailyQuote?.date ?: LocalDate.now()
-    val dateLabel = remember(today) {
-        today.format(DateTimeFormatter.ofPattern("M 月 d 日 EEEE", Locale.SIMPLIFIED_CHINESE))
+    val datePattern = LocalContext.current.resources.getString(R.string.widget_date_pattern)
+    val dateLocale = LocalConfiguration.current.locales[0]
+    val dateLabel = remember(today, datePattern, dateLocale) {
+        today.format(DateTimeFormatter.ofPattern(datePattern, dateLocale))
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "TOKENLEDGER 日报",
+                stringResource(R.string.ambient_ledger_title),
                 color = palette.text,
                 fontSize = AmbientFont.label,
                 fontWeight = FontWeight.Bold,
@@ -333,7 +345,7 @@ internal fun V2AmbientPreviewCapsules(palette: MobileV2Palette, state: Dashboard
     val all = quotaProgressWindowsForDisplay(providers, Int.MAX_VALUE)
     val shown = all.take(2)
     if (shown.isEmpty()) {
-        Text("额度未同步 · 不代表 0%", color = palette.muted, fontSize = AmbientFont.body)
+        Text(stringResource(R.string.widget_quota_unsynced), color = palette.muted, fontSize = AmbientFont.body)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -350,7 +362,7 @@ internal fun V2AmbientPreviewCapsules(palette: MobileV2Palette, state: Dashboard
             if (shown.size == 1) Spacer(Modifier.weight(1f))
         }
         if (all.size > shown.size) {
-            Text("另有 ${all.size - shown.size} 个订阅来源", color = palette.faint, fontSize = AmbientFont.small)
+            Text(stringResource(R.string.widget_more_sources, all.size - shown.size), color = palette.faint, fontSize = AmbientFont.small)
         }
     }
 }
@@ -366,7 +378,7 @@ internal fun V2AmbientPreviewGaugeGrid(
     val all = quotaProgressWindowsForDisplay(providers, Int.MAX_VALUE)
     val shown = all.take(2)
     if (shown.isEmpty()) {
-        Text("暂无可绘制的额度窗口 · 未同步不代表 0%", color = palette.muted, fontSize = AmbientFont.body)
+        Text(stringResource(R.string.widget_quota_empty), color = palette.muted, fontSize = AmbientFont.body)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -388,7 +400,7 @@ internal fun V2AmbientPreviewGaugeGrid(
             if (shown.size == 1) Spacer(Modifier.weight(1f))
         }
         if (all.size > shown.size) {
-            Text("全屏共 ${all.size} 个订阅来源 · 预览只放 2 格", color = palette.faint, fontSize = AmbientFont.small)
+            Text(stringResource(R.string.widget_fullscreen_sources, all.size, 2), color = palette.faint, fontSize = AmbientFont.small)
         }
     }
 }
@@ -430,11 +442,11 @@ internal fun V2WidgetPreview(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("TOKENLEDGER", color = palette.faint, fontSize = AmbientFont.micro, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                    Text("${state.query.range.label}快照", color = palette.text, fontSize = AmbientFont.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.widget_range_snapshot, state.query.range.label), color = palette.text, fontSize = AmbientFont.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        if (onTokenDisplayModeChange != null) "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token · 点击切换" else "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token",
+                        if (onTokenDisplayModeChange != null) stringResource(R.string.widget_token_mode_hint, tokenDisplayMode.renderLabel(LocalContext.current.resources)) else "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token",
                         color = palette.text,
                         fontSize = AmbientFont.small,
                         fontWeight = FontWeight.SemiBold
@@ -465,11 +477,11 @@ internal fun V2WidgetPreview(
             }
             V2TrendChart(palette, stats.comparison, stats.trends, Modifier.fillMaxWidth().height(92.dp), compact = true)
             Row {
-                V2MiniMetric("费用", v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency), palette, Modifier.weight(1f))
+                V2MiniMetric(stringResource(R.string.ambient_metric_cost), v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency), palette, Modifier.weight(1f))
                 V2MetricDivider(palette)
-                V2MiniMetric("记录数", v2FormatNumber(stats.summary.totalRequests), palette, Modifier.weight(1f))
+                V2MiniMetric(stringResource(R.string.hero_metric_records), v2FormatNumber(stats.summary.totalRequests), palette, Modifier.weight(1f))
                 V2MetricDivider(palette)
-                V2MiniMetric("缓存复用率", v2CacheHit(stats.summary) ?: V2_METRIC_UNAVAILABLE, palette, Modifier.weight(1f))
+                V2MiniMetric(stringResource(R.string.hero_metric_cache_reuse), v2CacheHit(stats.summary) ?: V2_METRIC_UNAVAILABLE, palette, Modifier.weight(1f))
             }
             V2HeatmapChart(palette, stats.heatmap, Modifier.fillMaxWidth().height(90.dp), weeks = 12)
             if (showDailyQuote) {
@@ -494,10 +506,10 @@ internal fun V2WidgetPreview(
                     if (windows.size == 1) Spacer(Modifier.weight(1f))
                 }
                 if (hiddenWindows > 0) {
-                    Text("另有 $hiddenWindows 个额度窗口未显示", color = palette.faint, fontSize = AmbientFont.small)
+                    Text(stringResource(R.string.widget_quota_hidden_windows, hiddenWindows), color = palette.faint, fontSize = AmbientFont.small)
                 }
             } else {
-                Text("额度未同步 · 不代表 0%", color = palette.muted, fontSize = AmbientFont.body)
+                Text(stringResource(R.string.widget_quota_unsynced), color = palette.muted, fontSize = AmbientFont.body)
             }
         }
     }
@@ -525,7 +537,7 @@ internal fun V2WidgetQuotaPill(
     val remainingFraction = availablePercent?.let { it / 100f }
     val providerName = provider.renderDisplayName(res)
     val statusText = status.renderLabel(res)
-    val valueText = availablePercent?.let { "$it% 可用" } ?: statusText
+    val valueText = availablePercent?.let { res.getString(R.string.widget_percent_available, it) } ?: statusText
     val severity = remainingFraction?.let {
         when (widgetAvailabilityBand(it)) {
             WidgetThresholdBand.Danger -> QuotaSeverity.Critical
@@ -551,7 +563,7 @@ internal fun V2WidgetQuotaPill(
                     providerName = providerName,
                     windowLabel = window.renderCompactWindowLabel(res, providerName),
                     statusLabel = statusText,
-                    valueLabel = availablePercent?.let { "可用 $it%" }
+                    valueLabel = availablePercent?.let { res.getString(R.string.widget_available_percent, it) }
                         ?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
                     resetLabel = v2ResetLabel(window.resetsAt, res),
                     observedLabel = v2ShortDateTime(window.observedAt, res),
