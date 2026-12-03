@@ -2,7 +2,8 @@ package com.jeidorf.tokenledger.mobile
 
 import com.jeidorf.tokenledger.mobile.ui.controls.v2FilterOptions
 import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2DashboardTopStatusText
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TopStatus
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
@@ -270,7 +271,7 @@ class E2EAndroidRequirementsTest {
         assertTrue(shouldConsumeDashboardBack(entityWithStack))
 
         val idleState = ledgerSnapshotFixture()
-        assertNull(v2DashboardTopStatusText(idleState))
+        assertNull(v2TopStatus(idleState))
     }
 
     @Test
@@ -1071,17 +1072,18 @@ class E2EAndroidRequirementsTest {
             loadingMode = DashboardLoadingMode.InitialLoad
         )
         assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false))
-        assertEquals("正在加载数据", v2DashboardTopStatusText(initialLoad))
+        assertEquals(V2TopStatus.Loading, v2TopStatus(initialLoad))
 
         val refreshingState = ledgerRefreshingSnapshotFixture()
         withDefaultTimeZone("Asia/Shanghai") {
-            val offlineText = v2DashboardTopStatusText(refreshingState.copy(loadingMode = DashboardLoadingMode.Idle))
-            assertNotNull(offlineText)
-            assertTrue(offlineText?.startsWith("离线快照") == true)
+            // ADR-ARCH-277：断言语义与快照时间，不再断言中文句子。
+            val offline = v2TopStatus(refreshingState.copy(loadingMode = DashboardLoadingMode.Idle))
+            assertTrue(offline is V2TopStatus.OfflineSnapshot)
+            assertEquals("07-15 12:41", (offline as V2TopStatus.OfflineSnapshot).snapshotAt)
 
-            val refreshingText = v2DashboardTopStatusText(refreshingState)
-            assertNotNull(refreshingText)
-            assertTrue(refreshingText?.startsWith("正在刷新") == true)
+            val refreshing = v2TopStatus(refreshingState)
+            assertTrue(refreshing is V2TopStatus.RefreshingSnapshot)
+            assertEquals("07-15 12:41", (refreshing as V2TopStatus.RefreshingSnapshot).snapshotAt)
         }
     }
 }

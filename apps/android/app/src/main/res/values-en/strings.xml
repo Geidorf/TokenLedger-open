@@ -543,4 +543,11 @@
     <string name="quota_history_title">Historical data · %1$d</string>
     <string name="quota_last_observed_at">Last observed %1$s</string>
     <string name="quota_pace_note">The vertical line is where the bar would be if usage were spread evenly over time; a shorter bar means it is being used faster.</string>
+    <string name="top_status_loading">Loading data</string>
+    <string name="top_status_refreshing_snapshot">Refreshing · snapshot as of %1$s</string>
+    <string name="top_status_refreshing">Refreshing data</string>
+    <string name="top_status_refresh_failed">Refresh failed · showing existing data</string>
+    <string name="top_status_offline_snapshot">Offline snapshot · as of %1$s</string>
+    <string name="top_status_stale">Data expired · verifiable snapshot kept</string>
+    <string name="top_status_compat">Compatibility mode · some insights unavailable</string>
 </resources>

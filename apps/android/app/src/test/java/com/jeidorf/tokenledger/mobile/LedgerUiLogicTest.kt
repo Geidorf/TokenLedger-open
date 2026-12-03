@@ -2,7 +2,8 @@ package com.jeidorf.tokenledger.mobile
 
 import com.jeidorf.tokenledger.mobile.ui.controls.v2FilterOptions
 import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2DashboardTopStatusText
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TopStatus
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
@@ -1099,15 +1100,16 @@ class LedgerUiLogicTest {
         val idle = ledgerSnapshotFixture(range = RangeKey.Week)
         val refreshing = ledgerRefreshingSnapshotFixture()
 
-        assertEquals(null, v2DashboardTopStatusText(idle))
+        // ADR-ARCH-277：断言语义 + 快照时间；句子在资源里。
+        assertEquals(null, v2TopStatus(idle))
         withDefaultTimeZone("Asia/Shanghai") {
             assertEquals(
-                "正在刷新 · 快照截至 07-15 12:41",
-                v2DashboardTopStatusText(refreshing)
+                V2TopStatus.RefreshingSnapshot("07-15 12:41"),
+                v2TopStatus(refreshing)
             )
             assertEquals(
-                "离线快照 · 截至 07-15 12:41",
-                v2DashboardTopStatusText(refreshing.copy(loadingMode = DashboardLoadingMode.Idle))
+                V2TopStatus.OfflineSnapshot("07-15 12:41"),
+                v2TopStatus(refreshing.copy(loadingMode = DashboardLoadingMode.Idle))
             )
         }
     }
@@ -1118,14 +1120,14 @@ class LedgerUiLogicTest {
 
         withDefaultTimeZone("UTC") {
             assertEquals(
-                "正在刷新 · 快照截至 07-15 04:41",
-                v2DashboardTopStatusText(refreshing)
+                V2TopStatus.RefreshingSnapshot("07-15 04:41"),
+                v2TopStatus(refreshing)
             )
         }
         withDefaultTimeZone("Asia/Shanghai") {
             assertEquals(
-                "正在刷新 · 快照截至 07-15 12:41",
-                v2DashboardTopStatusText(refreshing)
+                V2TopStatus.RefreshingSnapshot("07-15 12:41"),
+                v2TopStatus(refreshing)
             )
         }
     }
@@ -1143,8 +1145,8 @@ class LedgerUiLogicTest {
             )
         )
         assertEquals(
-            "正在刷新数据",
-            v2DashboardTopStatusText(
+            V2TopStatus.Refreshing,
+            v2TopStatus(
                 state = ledgerSnapshotFixture().copy(
                     data = null,
                     cachedData = null,

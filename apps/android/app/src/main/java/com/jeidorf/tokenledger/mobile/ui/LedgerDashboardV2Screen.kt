@@ -123,7 +123,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RetainedDataHolder
 import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2DashboardTopStatusText
+import com.jeidorf.tokenledger.mobile.ui.foundation.render
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.hero.V2HeroCard
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
@@ -417,7 +418,7 @@ internal fun LedgerDashboardV2Screen(
                         ),
                         compact = layoutMode == DashboardLayoutMode.Compact,
                         loading = state.dashboardLoading,
-                        statusText = v2DashboardTopStatusText(state, displayedData),
+                        statusText = v2TopStatus(state, displayedData)?.render(LocalContext.current.resources),
                         showRefreshProgress = state.dashboardLoading && displayedData != null,
                         showBack = showSettings || entityMode,
                         onBack = { if (showSettings) showSettings = false else onBack() },

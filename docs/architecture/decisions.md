@@ -259,6 +259,7 @@
 - [ADR-ARCH-274](#adr-arch-274) 五个「只剩一条」的界面文件一次清完：单条也要连预览一起改
 - [ADR-ARCH-275](#adr-arch-275) 热力图与图例 18 条清零：星期名与「少/多」直接复用已有键
 - [ADR-ARCH-276](#adr-arch-276) 额度页骨架 19 条清零：`QUOTA_PACE_NOTE` 常量换成资源
+- [ADR-ARCH-277](#adr-arch-277) 顶栏状态收成 `V2TopStatus` 语义：`V2AtomicComponents` 中文基线归零
 
 ---
 
@@ -5894,3 +5895,22 @@ a11y-only 的文案（`contentDescription` / `stateDescription`）最便宜—�
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
 `test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
 （安卓 1,074/93 → **1,055/92**；`V2QuotaSection.kt` 整文件清零）。
+
+## ADR-ARCH-277 顶栏状态收成 `V2TopStatus` 语义：`V2AtomicComponents` 中文基线归零
+
+**背景**：`v2DashboardTopStatusText(state)` 是纯函数，直接返回 8 句中文（加载中 / 正在刷新 + 快照时间 /
+刷新失败 / 离线快照 / 数据已过期 / 兼容模式）。它只有一个生产调用点，却有 **8 条 JVM 断言**钉在句子上。
+
+**决定**：拆成 `v2TopStatus(state): V2TopStatus?`（Loading / RefreshingSnapshot(at) / Refreshing /
+Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时间作为**数据**留在语义里
+（测试仍能断言时区换算的结果 `07-15 12:41`，这条是这个函数最值钱的契约）；`Error` 携带后端原文，
+空串时回退到「刷新失败 · 显示已有数据」。
+
+**为什么值得拆**：它是唯一一个「纯函数 + 只有一处渲染 + 有 8 条句子断言」的组合。改成语义后，
+测试断言从「哪句中文」变成「哪种状态 + 哪个时间戳」——**时区契约反而更明确了**（以前靠句子里的时间片段间接验证）。
+
+**收敛**：`V2AtomicComponents.kt` **7 → 0**，从基线移除（安卓文件数 92 → **91**）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot`（344 项 0 失败，
+0 张需要重录）、`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
+（安卓 1,055/92 → **1,048/91**）。

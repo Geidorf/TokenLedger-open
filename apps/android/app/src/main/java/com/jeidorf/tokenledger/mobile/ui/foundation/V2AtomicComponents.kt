@@ -91,6 +91,7 @@ import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
+import android.content.res.Resources
 
 internal typealias V2RetainedDataHolder = com.jeidorf.tokenledger.mobile.V2RetainedDataHolder
 
@@ -100,22 +101,55 @@ internal fun dashboardDataForFrame(
     dashboardLoading: Boolean
 ): StatsData? = visibleData ?: retainedData.takeIf { dashboardLoading }
 
-internal fun v2DashboardTopStatusText(
+/**
+ * 顶栏状态文案的**语义**（ADR-ARCH-277）：是哪一种状态、快照时间是什么，措辞在资源里。
+ *
+ * 它以前直接返回中文句子，于是 8 条 JVM 断言都钉在句子上，英文界面下这行也不会变。
+ */
+internal sealed interface V2TopStatus {
+    data object Loading : V2TopStatus
+    data class RefreshingSnapshot(val snapshotAt: String?) : V2TopStatus
+    data object Refreshing : V2TopStatus
+    data class Error(val text: String) : V2TopStatus
+    data class OfflineSnapshot(val snapshotAt: String?) : V2TopStatus
+    data object Stale : V2TopStatus
+    data object Compat : V2TopStatus
+}
+
+internal fun v2TopStatus(
     state: DashboardUiState,
     displayedStats: StatsData? = state.visibleData
-): String? {
+): V2TopStatus? {
     val stats = displayedStats
     return when {
-        state.dashboardLoading && stats == null -> "正在加载数据"
+        state.dashboardLoading && stats == null -> V2TopStatus.Loading
         state.dashboardLoading && state.showingCachedData ->
-            "正在刷新 · 快照截至 ${v2ShortDateTime(stats?.meta?.generatedAt)}"
-        state.dashboardLoading -> "正在刷新数据"
-        state.error != null && stats != null -> state.userVisibleError ?: "刷新失败 · 显示已有数据"
-        state.showingCachedData -> "离线快照 · 截至 ${v2ShortDateTime(stats?.meta?.generatedAt)}"
-        stats?.meta?.stale == true -> "数据已过期 · 保留可验证快照"
-        stats?.legacyRpc == true -> "兼容模式 · 部分洞察不可用"
+            V2TopStatus.RefreshingSnapshot(v2ShortDateTime(stats?.meta?.generatedAt))
+        state.dashboardLoading -> V2TopStatus.Refreshing
+        state.error != null && stats != null ->
+            V2TopStatus.Error(state.userVisibleError ?: "")
+        state.showingCachedData -> V2TopStatus.OfflineSnapshot(v2ShortDateTime(stats?.meta?.generatedAt))
+        stats?.meta?.stale == true -> V2TopStatus.Stale
+        stats?.legacyRpc == true -> V2TopStatus.Compat
         else -> null
     }
+}
+
+internal fun V2TopStatus.render(res: Resources): String = when (this) {
+    V2TopStatus.Loading -> res.getString(R.string.top_status_loading)
+    is V2TopStatus.RefreshingSnapshot -> res.getString(
+        R.string.top_status_refreshing_snapshot,
+        snapshotAt ?: res.getString(R.string.common_unknown)
+    )
+    V2TopStatus.Refreshing -> res.getString(R.string.top_status_refreshing)
+    // 后端原文优先；没有原文时用「刷新失败」那句。
+    is V2TopStatus.Error -> text.ifBlank { res.getString(R.string.top_status_refresh_failed) }
+    is V2TopStatus.OfflineSnapshot -> res.getString(
+        R.string.top_status_offline_snapshot,
+        snapshotAt ?: res.getString(R.string.common_unknown)
+    )
+    V2TopStatus.Stale -> res.getString(R.string.top_status_stale)
+    V2TopStatus.Compat -> res.getString(R.string.top_status_compat)
 }
 
 @Composable

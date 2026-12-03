@@ -543,4 +543,11 @@
     <string name="quota_history_title">历史数据 · %1$d</string>
     <string name="quota_last_observed_at">最近观测 %1$s</string>
     <string name="quota_pace_note">竖线是按时间匀速用完时此刻应剩的位置，条比它短就是用快了。</string>
+    <string name="top_status_loading">正在加载数据</string>
+    <string name="top_status_refreshing_snapshot">正在刷新 · 快照截至 %1$s</string>
+    <string name="top_status_refreshing">正在刷新数据</string>
+    <string name="top_status_refresh_failed">刷新失败 · 显示已有数据</string>
+    <string name="top_status_offline_snapshot">离线快照 · 截至 %1$s</string>
+    <string name="top_status_stale">数据已过期 · 保留可验证快照</string>
+    <string name="top_status_compat">兼容模式 · 部分洞察不可用</string>
 </resources>
