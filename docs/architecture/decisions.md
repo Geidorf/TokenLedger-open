@@ -319,6 +319,7 @@
 - [ADR-ARCH-334](#adr-arch-334) 导航三个枚举进资源：先给纯函数开通道，最后才切枚举
 - [ADR-ARCH-335](#adr-arch-335) 额度墙整份归零：屏幕阅读用的「当前视图 / 下一步」成对成键
 - [ADR-ARCH-336](#adr-arch-336) 挂件路由行整份归零：一行字有七种状态，模板按状态拆
+- [ADR-ARCH-337](#adr-arch-337) 挂件额度条：数值与读屏先迁，`resetText` 留给数据模型改造
 
 ---
 
@@ -7249,6 +7250,29 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 （`订阅额度 · +1 个窗口`、五行重置倒计时、底部 `路由 · Claude Code → anthropic/sonnet · 3 分钟前` 都对）。
 
 **收敛**：`WidgetRouting.kt` **11 → 0**（安卓 435/70 → **424/69**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-337 挂件额度条：数值与读屏先迁，`resetText` 留给数据模型改造
+
+**背景**：`widget/WidgetQuotaBars.kt` 15 条。上一轮试过一次把 5 个函数全加 `look`，编译追到
+`WidgetStateRepository`（缓存层）——那里没有 `Resources`，所以整批回滚（ADR 引用见 backlog）。
+
+**这批只做「渲染时才需要」的三处**：
+- `widgetQuotaBarValueText(row, look)`：`可用 N%` / `历史 N%` / `不可用` / `历史数据`；
+- `widgetQuotaBarAccessibility(row, look)`：读屏整句（含 `历史数据，可用 N%`、`重置时间不可用`、`更新于 X`）；
+- `formatHiddenQuotaWindows(count, look)`：`+N 个窗口`。
+
+调用点全部在**渲染侧**（`WidgetCardRows`、`WidgetLayout` 的 `look`、`WidgetModeCards`、`TokenLedgerWidget`
+新建的 `widgetLook`、截图夹具），**存储层一行没动**。
+
+**刻意留下的**：`formatQuotaBarReset` 与行构建里的 `resetText`——它被 `WidgetStateRepository` 在**构建期**
+写入缓存，正确解法是把 `resetText: String?` 换成 `resetAtMillis: Long?`、渲染时再格式化（同 ADR-ARCH-317
+「存数据、渲染时再落字」）。那是一次数据模型改造，单独一批。
+
+**收敛**：`WidgetQuotaBars.kt` **15 → 9**、`TokenLedgerWidget.kt` **14 → 13**（安卓 424/69 → **415/69**）。
+3 张额度条预览补 locale 后重录（2 张逐像素一致、1 张仅字形回退）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

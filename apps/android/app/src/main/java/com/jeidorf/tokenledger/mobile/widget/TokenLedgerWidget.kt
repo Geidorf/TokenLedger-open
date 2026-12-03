@@ -100,6 +100,9 @@ internal fun WidgetBody(
         fontScale = fontScale,
         maxRenderedScale = if (WidgetMetrics.isShort(size.height)) 1f else 1.2f
     )
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：先取资源与取文本通道。
+    val widgetRes = LocalContext.current.resources
+    val widgetLook = ResourceTextLookup(widgetRes)
     val visibleSummary = if (state is WidgetState.Ready) {
         val count = state.displayedProviders(config).size
         when (config.mode) {
@@ -113,14 +116,14 @@ internal fun WidgetBody(
                 val rows = widgetQuotaBarRowsFor(state.quota?.rows.orEmpty(), config.providerId)
                 widgetQuotaBarsLayout(size.width.value, size.height.value, fontScale, rows, config.showRouting)
                     .let { if (!it.sufficient) "；尺寸不足，请放大以显示额度条" else
-                        formatHiddenQuotaWindows(it.hiddenCount)?.let { hidden -> "；${hidden}未在卡片上显示" } ?: "" }
+                        formatHiddenQuotaWindows(it.hiddenCount, widgetLook)
+                            ?.let { hidden -> widgetLook.text(R.string.widget_hidden_not_shown, hidden) }
+                            ?: "" }
             }
             else -> ""
         }
     } else ""
     // `semantics { }` 不是 composable（ADR-ARCH-272）：先取资源与取文本通道。
-    val widgetRes = LocalContext.current.resources
-    val widgetLook = ResourceTextLookup(widgetRes)
     CompositionLocalProvider(
         LocalWidgetColors provides colors,
         LocalWidgetFontCompensation provides fontCompensation

@@ -392,7 +392,7 @@ internal fun QuotaBarsCard(
             // 紧凑名由 `QuotaProviderLabel` 派生（ADR-ARCH-249）；旧状态里没有该字段时退回完整名。
             val title = rows.firstOrNull()?.compactProviderName?.takeIf { pinned } ?: widgetString(R.string.widget_subscription_quota)
             WidgetText(
-                formatHiddenQuotaWindows(plan.hiddenCount)?.let { "$title · $it" } ?: title,
+                formatHiddenQuotaWindows(plan.hiddenCount, widgetLook)?.let { "$title · $it" } ?: title,
                 colors.muted, 11.sp, FontWeight.Medium, modifier = GlanceModifier.defaultWeight()
             )
             if (plan.showUsage) {

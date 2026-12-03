@@ -1066,4 +1066,7 @@
     <string name="widget_routing_handled">Routing · %1$s handled · %2$s</string>
     <string name="widget_routing_rerouted">Routing · %1$s → %2$s (rerouted) · %3$s</string>
     <string name="widget_routing_normal">Routing · %1$s → %2$s · %3$s</string>
+    <string name="widget_reset_unavailable">Reset time unavailable</string>
+    <string name="widget_hidden_windows">+%1$d windows</string>
+    <string name="widget_hidden_not_shown">; %1$s not shown on the card</string>
 </resources>

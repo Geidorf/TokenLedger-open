@@ -15,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.quotaBarFixtures
 
 /** 额度条小组件（[WidgetMode.QuotaBars]）的行映射、截断与版面预算。 */
 class WidgetQuotaBarsTest {
@@ -106,7 +107,7 @@ class WidgetQuotaBarsTest {
         assertEquals(28, session.availablePercent)
         assertEquals(0.28f, session.availableFraction!!, 1e-6f)
         assertEquals("49 分钟后重置", session.resetText)
-        assertEquals("可用 28%", widgetQuotaBarValueText(session))
+        assertEquals("可用 28%", widgetQuotaBarValueText(session, quotaBarFixtures()))
         assertEquals(QuotaProviderStatus.Ok, session.status)
     }
 
@@ -122,7 +123,7 @@ class WidgetQuotaBarsTest {
         assertEquals(2, plan.visible.size)
         assertEquals(listOf("openai-codex-local", "anthropic-claude-consumer"), plan.visible.map { it.providerId })
         assertEquals(3, plan.hiddenCount)
-        assertEquals("+3 个窗口", formatHiddenQuotaWindows(plan.hiddenCount))
+        assertEquals("+3 个窗口", formatHiddenQuotaWindows(plan.hiddenCount, quotaBarFixtures()))
     }
 
     @Test
@@ -133,9 +134,9 @@ class WidgetQuotaBarsTest {
         )
         val row = widgetQuotaBarRows(listOf(old), now).single()
         assertEquals(QuotaProviderStatus.Stale, row.status)
-        assertEquals("历史 60%", widgetQuotaBarValueText(row))
+        assertEquals("历史 60%", widgetQuotaBarValueText(row, quotaBarFixtures()))
         assertNull(row.resetText)
-        assertTrue(widgetQuotaBarAccessibility(row).contains("历史数据"))
+        assertTrue(widgetQuotaBarAccessibility(row, quotaBarFixtures()).contains("历史数据"))
     }
 
     @Test
@@ -145,7 +146,7 @@ class WidgetQuotaBarsTest {
         val pending = rows.single { it.providerId == "openai-codex-local" }
         assertEquals(QuotaProviderStatus.AuthRequired, pending.status)
         assertNull(pending.availableFraction)
-        assertEquals("需授权", widgetQuotaBarValueText(pending))
+        assertEquals("需授权", widgetQuotaBarValueText(pending, quotaBarFixtures()))
         assertEquals("Codex", widgetQuotaBarTitle(pending, pinnedProvider = false))
         // 待处理来源排在所有窗口行之后，不挤掉能给数的窗口。
         assertEquals(rows.maxOf { it.rank }, pending.rank)

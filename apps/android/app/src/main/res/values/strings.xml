@@ -1066,4 +1066,7 @@
     <string name="widget_routing_handled">路由 · %1$s 已处理 · %2$s</string>
     <string name="widget_routing_rerouted">路由 · %1$s → %2$s（已切换）· %3$s</string>
     <string name="widget_routing_normal">路由 · %1$s → %2$s · %3$s</string>
+    <string name="widget_reset_unavailable">重置时间不可用</string>
+    <string name="widget_hidden_windows">+%1$d 个窗口</string>
+    <string name="widget_hidden_not_shown">；%1$s未在卡片上显示</string>
 </resources>

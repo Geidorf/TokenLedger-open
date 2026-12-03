@@ -125,9 +125,10 @@ private fun QuotaBarsFixture(
             return@Box
         }
         Column(Modifier.fillMaxSize()) {
+            val quotaBarLook = ResourceTextLookup(LocalContext.current.resources)
             Row(Modifier.fillMaxWidth().height((WidgetQuotaBarsMetrics.HEADER_DP * scale.coerceAtLeast(1f)).dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                val title = formatHiddenQuotaWindows(plan.hiddenCount)?.let { "订阅额度 · $it" } ?: "订阅额度"
+                val title = formatHiddenQuotaWindows(plan.hiddenCount, quotaBarLook)?.let { "订阅额度 · $it" } ?: "订阅额度"
                 Text(title, color = palette.mutedColor, fontSize = 11.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, modifier = Modifier.weight(1f))
                 if (plan.showUsage) {
@@ -145,7 +146,7 @@ private fun QuotaBarsFixture(
                             Text(reset, color = palette.mutedColor, fontSize = 11.sp, maxLines = 1)
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(widgetQuotaBarValueText(row), color = valueColor(row), fontSize = 12.sp,
+                        Text(widgetQuotaBarValueText(row, quotaBarLook), color = valueColor(row), fontSize = 12.sp,
                             fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Spacer(Modifier.height(4.dp))
@@ -194,7 +195,7 @@ fun QuotaBarsLightScreenshot() { QuotaBarsFixture(280, 200, night = false, showR
 
 @PreviewTest
 @Preview(name = "QuotaBars Mixed", device = "spec:width=280dp,height=140dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun QuotaBarsMixedScreenshot() { QuotaBarsFixture(280, 140, night = true, rows = mixedRows) }
 
@@ -205,7 +206,7 @@ fun QuotaBarsMixedScreenshot() { QuotaBarsFixture(280, 140, night = true, rows =
 fun QuotaBarsShortScreenshot() { QuotaBarsFixture(280, 100, night = true, showRouting = true) }
 
 @PreviewTest
-@Preview(name = "QuotaBars Narrow", device = "spec:width=190dp,height=200dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "QuotaBars Narrow", device = "spec:width=190dp,height=200dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun QuotaBarsNarrowScreenshot() { QuotaBarsFixture(190, 200, night = false) }
 
@@ -217,7 +218,7 @@ fun QuotaBarsFont200Screenshot() { QuotaBarsFixture(280, 200, night = true, show
 
 @PreviewTest
 @Preview(name = "QuotaBars RoutingOff", device = "spec:width=280dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun QuotaBarsRoutingOffScreenshot() {
     QuotaBarsFixture(280, 200, night = true, showRouting = true,

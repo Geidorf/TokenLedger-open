@@ -146,7 +146,7 @@ internal fun widgetQuotaBarsDescription(
     when {
         rows.isEmpty() && all.isNotEmpty() -> add(look.text(R.string.widget_pinned_source_missing))
         rows.isEmpty() -> add(look.text(R.string.widget_quota_unsynced_short))
-        else -> rows.sortedWith(compareBy({ it.groupOrder }, { it.rank })).forEach { add(widgetQuotaBarAccessibility(it)) }
+        else -> rows.sortedWith(compareBy({ it.groupOrder }, { it.rank })).forEach { add(widgetQuotaBarAccessibility(it, look)) }
     }
     if (config.showRouting) add(widgetRoutingLine(state.routing, nowEpochMs, look).text)
 }.joinToString("；")

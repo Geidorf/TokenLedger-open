@@ -184,7 +184,7 @@ internal fun QuotaBarRow(row: WidgetQuotaBarRow, plan: WidgetQuotaBarsLayout, pi
     }
     Column(
         GlanceModifier.fillMaxWidth().height(plan.rowHeightDp.dp)
-            .semantics { contentDescription = widgetQuotaBarAccessibility(row) },
+            .semantics { contentDescription = widgetQuotaBarAccessibility(row, widgetLook) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -197,7 +197,7 @@ internal fun QuotaBarRow(row: WidgetQuotaBarRow, plan: WidgetQuotaBarsLayout, pi
                 WidgetText(row.resetText, colors.muted, 11.sp, align = TextAlign.End)
                 Spacer(GlanceModifier.width(8.dp))
             }
-            WidgetText(widgetQuotaBarValueText(row), valueColor, 12.sp, FontWeight.Bold, align = TextAlign.End)
+            WidgetText(widgetQuotaBarValueText(row, widgetLook), valueColor, 12.sp, FontWeight.Bold, align = TextAlign.End)
         }
         Spacer(GlanceModifier.height(4.dp))
         Image(

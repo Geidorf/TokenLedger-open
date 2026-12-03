@@ -16,6 +16,8 @@ import com.jeidorf.tokenledger.mobile.rankedQuotaWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.selectPrimaryDisplayWindow
 import java.time.Instant
 import kotlin.math.floor
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /**
  * 额度条小组件（[WidgetMode.QuotaBars]）的纯逻辑：一个额度窗口一行，左边是来源与窗口，
@@ -51,9 +53,13 @@ internal data class WidgetQuotaBarRow(
 )
 
 /** 这一行的数值文字。改口径只改这里。 */
-internal fun widgetQuotaBarValueText(row: WidgetQuotaBarRow): String = when (row.status) {
-    QuotaProviderStatus.Ok -> row.availablePercent?.let { "可用 $it%" } ?: "不可用"
-    QuotaProviderStatus.Stale -> row.availablePercent?.let { "历史 $it%" } ?: "历史数据"
+internal fun widgetQuotaBarValueText(row: WidgetQuotaBarRow, look: TextLookup): String = when (row.status) {
+    QuotaProviderStatus.Ok -> row.availablePercent
+        ?.let { look.text(R.string.tile_available_percent, it) }
+        ?: look.text(R.string.widget_unavailable)
+    QuotaProviderStatus.Stale -> row.availablePercent
+        ?.let { look.text(R.string.tile_stale_percent, it) }
+        ?: look.text(R.string.ambient_quota_history)
     else -> statusLabel(row.status)
 }
 
@@ -69,19 +75,19 @@ internal fun widgetQuotaBarTitle(row: WidgetQuotaBarRow, pinnedProvider: Boolean
 }
 
 /** 读屏一行念完：来源、窗口、可用百分比与档位、重置、观测时间。颜色只是第二编码。 */
-internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow): String = buildList {
+internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow, look: TextLookup): String = buildList {
     add(listOfNotNull(row.providerName, row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute) })
         .joinToString(" "))
     when {
         row.status == QuotaProviderStatus.Ok && row.availablePercent != null ->
             add(quotaAvailableAccessibilityLabel(row.availablePercent))
         row.status == QuotaProviderStatus.Stale && row.availablePercent != null ->
-            add("历史数据，可用 ${row.availablePercent}%")
+            add(look.text(R.string.tile_stale_a11y, row.availablePercent))
         else -> add(statusLabel(row.status))
     }
-    add(row.resetText ?: "重置时间不可用")
-    add("更新于${row.freshnessText}")
-}.joinToString("，")
+    add(row.resetText ?: look.text(R.string.widget_reset_unavailable))
+    add(look.text(R.string.widget_updated_at, row.freshnessText))
+}.joinToString(look.text(R.string.tile_clause_separator))
 
 
 /**
@@ -290,4 +296,5 @@ internal fun widgetQuotaBarsLayout(
     )
 }
 
-internal fun formatHiddenQuotaWindows(count: Int): String? = count.takeIf { it > 0 }?.let { "+$it 个窗口" }
+internal fun formatHiddenQuotaWindows(count: Int, look: TextLookup): String? =
+    count.takeIf { it > 0 }?.let { look.text(R.string.widget_hidden_windows, it) }

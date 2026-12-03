@@ -278,3 +278,18 @@ internal fun routingLineFixtures(): TextLookup = MapTextLookup(
         R.string.widget_routing_normal to "路由 · %1\$s → %2\$s · %3\$s"
     )
 )
+
+/** 挂件额度条的测试替身（ADR-ARCH-337）。 */
+internal fun quotaBarFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.tile_available_percent to "可用 %1\$d%%",
+        R.string.tile_stale_percent to "历史 %1\$d%%",
+        R.string.tile_stale_a11y to "历史数据，可用 %1\$d%%",
+        R.string.tile_clause_separator to "，",
+        R.string.widget_unavailable to "不可用",
+        R.string.ambient_quota_history to "历史数据",
+        R.string.widget_reset_unavailable to "重置时间不可用",
+        R.string.widget_updated_at to "更新于 %1\$s",
+        R.string.widget_hidden_windows to "+%1\$d 个窗口"
+    )
+)
