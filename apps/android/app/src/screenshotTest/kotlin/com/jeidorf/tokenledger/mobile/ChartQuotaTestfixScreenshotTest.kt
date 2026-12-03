@@ -241,12 +241,12 @@ fun ChartQuotaControlLoading200Screenshot() { ControlStateFixture(ChartQuotaCont
 fun ChartQuotaSemanticsTrendScreenshot() { SemanticFixture("trend") }
 
 @PreviewTest
-@Preview(name = "Semantics error", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Semantics error", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsErrorScreenshot() { SemanticFixture("error") }
 
 @PreviewTest
-@Preview(name = "Semantics mixed", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Semantics mixed", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsMixedScreenshot() { SemanticFixture("mixed") }
 
@@ -427,6 +427,6 @@ fun ChartQuotaSemanticsModelsScreenshot() { SemanticFixture("models") }
 fun ChartQuotaSemanticsMaskedScreenshot() { SemanticFixture("masked") }
 
 @PreviewTest
-@Preview(name = "Semantics details", device = "spec:width=320dp,height=1800dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Semantics details", device = "spec:width=320dp,height=1800dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsDetailsScreenshot() { SemanticFixture("details") }

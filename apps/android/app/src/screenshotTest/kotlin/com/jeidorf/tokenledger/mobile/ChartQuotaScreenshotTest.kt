@@ -105,35 +105,35 @@ fun ChartQuotaRankingCostMaskedScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Quota fresh 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Quota fresh 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaFreshScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("fresh"))
 }
 
 @PreviewTest
-@Preview(name = "Quota mixed history 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Quota mixed history 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaMixedScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("mixed"))
 }
 
 @PreviewTest
-@Preview(name = "Quota explicit error 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Quota explicit error 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaErrorScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("error"))
 }
 
 @PreviewTest
-@Preview(name = "Quota detail times 320 font2", device = "spec:width=320dp,height=1800dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Quota detail times 320 font2", device = "spec:width=320dp,height=1800dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaDetailsScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("details"), details = true)
 }
 
 @PreviewTest
-@Preview(name = "Quota pending recovery 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Quota pending recovery 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaPendingScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("pending"))
@@ -154,7 +154,7 @@ fun ChartQuotaSourcesDarkScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Quota mixed dark 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Quota mixed dark 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaMixedDarkScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), appearance = LedgerAppearance.Dark, quota = chartQuotaAvailable("mixed"))

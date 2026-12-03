@@ -61,7 +61,7 @@ fun LedgerDashboardLongSourceIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongSourceIdentitiesOverviewScreenshot() {
     LedgerDashboardPreviewHost(
@@ -96,7 +96,7 @@ fun LedgerDashboardLongSourceIdentitiesLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongQuotaSummaryIdentity390Screenshot() {
     LedgerDashboardPreviewHost(
@@ -206,7 +206,7 @@ fun LedgerDashboardLongEntityMachineIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleLongQuotaIdentitiesScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -223,7 +223,7 @@ fun LowPowerDisplayAmbientConsoleLongQuotaIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleLongQuoteSourceScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -240,7 +240,7 @@ fun LowPowerDisplayAmbientConsoleLongQuoteSourceScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientLedgerLongQuotaIdentitiesScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -257,7 +257,7 @@ fun LowPowerDisplayAmbientLedgerLongQuotaIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientLedgerLongQuoteSourceScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -274,7 +274,7 @@ fun LowPowerDisplayAmbientLedgerLongQuoteSourceScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientQuotaWallLongIdentitiesScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -765,7 +765,7 @@ fun LedgerDashboardEInkScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardTabletRailScreenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Dark)
@@ -1001,7 +1001,7 @@ fun LedgerDashboardInsightsPaginationErrorScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1018,7 +1018,7 @@ fun LedgerDashboardQuotaScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaFreshScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1036,7 +1036,7 @@ fun LedgerDashboardQuotaFreshScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaLongLabelsLargeTextScreenshot() {
     val base = ledgerFreshQuotaSnapshotFixture()
@@ -1076,7 +1076,7 @@ fun LedgerDashboardQuotaLongLabelsLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaLongLabelsRegularScreenshot() {
     val base = ledgerFreshQuotaSnapshotFixture()
@@ -1116,7 +1116,7 @@ fun LedgerDashboardQuotaLongLabelsRegularScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaPendingSourceScreenshot() {
     val base = ledgerFreshQuotaSnapshotFixture()
@@ -1148,7 +1148,7 @@ fun LedgerDashboardQuotaPendingSourceScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaErrorScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1216,7 +1216,7 @@ fun LedgerDashboardQuotaEmptyScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaLoginRequiredScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1293,7 +1293,7 @@ fun LedgerDashboardV2EntityComparisonsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardEInkWidgetScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1312,7 +1312,7 @@ fun LedgerDashboardEInkWidgetScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardWidgetFontScale200Screenshot() {
     LedgerDashboardPreviewHost(
@@ -1330,7 +1330,7 @@ fun LedgerDashboardWidgetFontScale200Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardStandbyScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1349,7 +1349,7 @@ fun LedgerDashboardStandbyScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardStandbyFontScale200Screenshot() {
     LedgerDashboardPreviewHost(
@@ -1367,7 +1367,7 @@ fun LedgerDashboardStandbyFontScale200Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardMeScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1383,7 +1383,7 @@ fun LedgerDashboardMeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardMeLightScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1400,7 +1400,7 @@ fun LedgerDashboardMeLightScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardMeFontScale200Screenshot() {
     LedgerDashboardPreviewHost(
@@ -1433,7 +1433,7 @@ fun LedgerDashboardLandscapeSettingsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplay390Screenshot() {
     LowPowerDisplayPreviewHost(LedgerAppearance.Dark)
@@ -1446,7 +1446,7 @@ fun LowPowerDisplay390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayEInk390Screenshot() {
     LowPowerDisplayPreviewHost(
@@ -1462,7 +1462,7 @@ fun LowPowerDisplayEInk390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayEInkThemeConsoleLandscapeScreenshot() {
     // 配色轴 × 模式轴的交叉证据：E-ink 调色板下即便选了信息最密的 Console，
@@ -1480,7 +1480,7 @@ fun LowPowerDisplayEInkThemeConsoleLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayDarkThemeLedgerLandscapeScreenshot() {
     // 反向交叉证据：深色调色板 + Ledger 模式。版式来自模式，配色来自主题，两者不得互相夺权。
@@ -1497,7 +1497,7 @@ fun LowPowerDisplayDarkThemeLedgerLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleLandscapeScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1567,7 +1567,7 @@ fun LowPowerDisplayAmbientPulseNoSeriesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleWidgetBandsScreenshot() {
     // 全息档竖屏走的是 V2WidgetPreview，那排额度胶囊就是**挂件预览**。
@@ -1591,7 +1591,7 @@ fun LowPowerDisplayAmbientConsoleWidgetBandsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleNoSeriesScreenshot() {
     // 同一状态下的全息档：它走的是另一条渲染路径（V2WidgetPreview → V2TrendChart），
@@ -1611,7 +1611,7 @@ fun LowPowerDisplayAmbientConsoleNoSeriesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientQuotaWallLandscapeScreenshot() {
     // 额度墙的验收点是"一个窗口都不藏"：Antigravity 有 4 个窗口，这张图必须四个都在。
@@ -1628,7 +1628,7 @@ fun LowPowerDisplayAmbientQuotaWallLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientCompactSingleQuotaScreenshot() {
     val base = ledgerSnapshotFixture()
@@ -1657,7 +1657,7 @@ fun LowPowerDisplayAmbientCompactSingleQuotaScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayOppoConsoleScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1673,7 +1673,7 @@ fun LowPowerDisplayOppoConsoleScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayOppoLedgerScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1689,7 +1689,7 @@ fun LowPowerDisplayOppoLedgerScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayOppoQuotaWallScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1705,7 +1705,7 @@ fun LowPowerDisplayOppoQuotaWallScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayEInkReaderConsoleScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1721,7 +1721,7 @@ fun LowPowerDisplayEInkReaderConsoleScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayEInkReaderLedgerScreenshot() {
     LowPowerDisplayPreviewHost(
