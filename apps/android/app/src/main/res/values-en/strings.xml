@@ -280,4 +280,9 @@
     <string name="donut_a11y_hidden_source">Not shown</string>
     <string name="donut_a11y_source">Source %1$d</string>
     <string name="donut_hidden">%1$s not shown</string>
+    <string name="detail_list_totals">%1$s records · %2$s %3$s tokens</string>
+    <string name="detail_list_cache_reuse">Cache reuse %1$s</string>
+    <string name="detail_search_hint">Search tools, models, devices or sessions</string>
+    <string name="detail_search_a11y">Search usage details by tool, model, device or session</string>
+    <string name="detail_search_apply">Apply</string>
 </resources>

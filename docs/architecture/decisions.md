@@ -230,6 +230,7 @@
 - [ADR-ARCH-244](#adr-arch-244) 额度卡 33 条里迁 30 条，「可用」这个词留给数值层一起迁
 - [ADR-ARCH-245](#adr-arch-245) 主屏 hero 三件套（口径标题、KPI 格、成本/走势标签）迁资源；「⇄」字形跟着 locale 变
 - [ADR-ARCH-246](#adr-arch-246) 图表图例与构成环 10 条文案迁资源；顺带记下 (P) 全量删 CSS 的实测障碍
+- [ADR-ARCH-247](#adr-arch-247) 明细页收尾：合计行只带数据，句子归资源；「不可得」还差一步
 
 ---
 
@@ -5156,3 +5157,22 @@ Noto Sans CJK 提供真正的 `⇄`。字符本身、位置、字号都没变。
 **验证**：`android:check:offline`、`android:verify`、`android:screenshot`（本批 0 个预览需要补 `locale`，
 344 项 0 失败）、`test:frontend` 327（改了 1 条读源码的断言）、`check:architecture`、`check:docs`、
 `check:copy`（安卓 1,380/115 → **1,370/113**）。
+
+## ADR-ARCH-247 明细页收尾：合计行只带数据，句子归资源；「不可得」还差一步
+
+**背景**：`ui/details` 还剩 6 条：搜索框占位/读屏/按钮 3 条、合计行 3 条。合计行的
+`detailListSummary(page, mode)` 是**纯函数**，直接返回「412 条记录 · 250.0K 有效 Token」与「缓存复用 80%」，
+它的 JVM 测试也断言这两句中文。
+
+**决定**：合计行改成 `DetailListSummary(recordCount, tokenCount, tokenMode, cacheReuseRate)` 四个**数据**字段，
+文本由 `V2DetailListHeader` 用 `detail_list_totals` / `detail_list_cache_reuse` 两条模板渲染
+（`%1$s 条记录 · %2$s %3$s Token`）。测试改断言四个字段——「记录数取 filteredSummary」是契约，
+「这句话怎么写」不是。搜索框三条直接进资源。
+
+**留下的一条**：`detailListSummary` 里仍有 `takeUnless { it == "—" || it == "不可得" }`——它在匹配
+`v2CacheHit` 的**中文输出**。这与额度卡的「可用 」前缀（ADR-ARCH-244）是同一类问题：**渲染层产出中文、
+逻辑层再用中文做判断**。修法也一样——`v2CacheHit` 该返回「比例 + 是否不可得」，把措辞留给调用点。
+它和 `LedgerQuotaCardLogic`（35 条）应该在同一批里改，否则两边会同时半迁。
+
+**验证**：`android:check:offline`、`android:verify`、`android:screenshot`（0 个预览受影响，344 项 0 失败）、
+`test:frontend` 327、`check:architecture`、`check:docs`、`check:copy`（安卓 1,370/113 → **1,365/112**）。

@@ -280,4 +280,9 @@
     <string name="donut_a11y_hidden_source">未显示</string>
     <string name="donut_a11y_source">来源 %1$d</string>
     <string name="donut_hidden">未显示 %1$s</string>
+    <string name="detail_list_totals">%1$s 条记录 · %2$s %3$s Token</string>
+    <string name="detail_list_cache_reuse">缓存复用 %1$s</string>
+    <string name="detail_search_hint">搜索工具、模型、设备或会话</string>
+    <string name="detail_search_a11y">搜索消耗明细，支持工具、模型、设备或会话</string>
+    <string name="detail_search_apply">应用</string>
 </resources>
