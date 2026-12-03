@@ -492,3 +492,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 明细页聚合粒度四条（云端小时聚合/日志聚合/逐次请求/聚合明细） | `detailGranularityLabel` 收 `TextLookup`：「粒度是协议值、叫法是文案」落实成键映射；5 处测试传 `granularityFixtures()`。`entityKindLabel` 因耦合 `v2TopBarSubtitle`（纯函数 + 9 个测试调用点）**刻意留下批**。`LedgerFormatting` 18 → 14，安卓 599 → 595 条 | ADR-ARCH-312 |
 | 手记版式标题靠 `title.replace("周报","周记")…` 的中文后缀替换 | `ShareSummary` 新增 `journalTitle`，由五个独立键取；替换链删除，渲染器整份归零。替身缺键会大声失败，当场暴露了 `shareFixtures()` 的遗漏。`SharePosterRenderer` 8 → 0，安卓 595/79 → 587/78 | ADR-ARCH-313 |
 | `AmbientModeTest` 里两条因「离线 R 桩 id 全为 0」而退化的弱断言 | ADR-ARCH-303 修好 R 桩后恢复：`summaryRes != einkSummaryRes`、`einkSummaryRes`/`labelRes` 各自去重等于档数。修好基础设施之后要回头把被压弱的断言补回来 | ADR-ARCH-314 |
+| 明细「N 条记录」与看板加载两句读屏 | 两个纯函数收 `look`，3 个调用点传资源通道、7 处测试传 `formattingFixtures()`。剩 11 条属「格式化器要换返回值」的专项。`LedgerFormatting` 14 → 11，安卓 587 → 584 条 | ADR-ARCH-315 |

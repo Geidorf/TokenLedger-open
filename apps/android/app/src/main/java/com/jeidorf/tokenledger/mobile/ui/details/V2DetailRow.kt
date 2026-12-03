@@ -47,6 +47,7 @@ import com.jeidorf.tokenledger.mobile.toolChartSlot
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 internal fun displayedHistoryTokenCount(
     mode: TokenDisplayMode,
@@ -265,7 +266,8 @@ internal fun V2DetailRow(
                 Text(res.getString(R.string.detail_tokens_input, v2FormatTokens(detail.inputTokens)), color = palette.muted, fontSize = LedgerFont.caption)
                 Text(res.getString(R.string.detail_tokens_output, v2FormatTokens(detail.outputTokens)), color = palette.muted, fontSize = LedgerFont.caption)
                 Text(res.getString(R.string.detail_tokens_cached, v2FormatTokens(detail.cachedTokens)), color = palette.muted, fontSize = LedgerFont.caption)
-                detailRequestCountLabel(detail.requests)?.let { requestLabel ->
+                detailRequestCountLabel(detail.requests, ResourceTextLookup(LocalContext.current.resources))
+                    ?.let { requestLabel ->
                     Text(requestLabel, color = palette.faint, fontSize = LedgerFont.caption)
                 }
             }
@@ -296,7 +298,8 @@ internal fun V2DetailRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                detailRequestCountLabel(detail.requests)?.let { requestLabel ->
+                detailRequestCountLabel(detail.requests, ResourceTextLookup(LocalContext.current.resources))
+                    ?.let { requestLabel ->
                     Text(
                         text = requestLabel,
                         color = palette.faint,

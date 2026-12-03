@@ -156,18 +156,18 @@ class LedgerUiLogicTest {
     @Test
     fun aggregatedDetailRowsExposeRequestVolumeButLegacyMissingValuesStayQuiet() {
         // 记录数是账本行数（T10.156 IA v2），不再叫「N 次请求」。
-        assertEquals("2,206 条记录", detailRequestCountLabel(2_206))
-        assertEquals("738 条记录", detailRequestCountLabel(738))
-        assertEquals(null, detailRequestCountLabel(0))
-        assertEquals(null, detailRequestCountLabel(-1))
+        assertEquals("2,206 条记录", detailRequestCountLabel(2_206, formattingFixtures()))
+        assertEquals("738 条记录", detailRequestCountLabel(738, formattingFixtures()))
+        assertEquals(null, detailRequestCountLabel(0, formattingFixtures()))
+        assertEquals(null, detailRequestCountLabel(-1, formattingFixtures()))
     }
 
     @Test
     fun dashboardLoadingAccessibilityDistinguishesInitialLoadFromSnapshotRefresh() {
-        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false))
+        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false, look = formattingFixtures()))
         assertEquals(
             "正在刷新看板，当前仍显示上一次可验证快照",
-            dashboardLoadingAccessibilityDescription(showingCachedData = true)
+            dashboardLoadingAccessibilityDescription(showingCachedData = true, look = formattingFixtures())
         )
     }
 

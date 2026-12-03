@@ -390,15 +390,15 @@ class Milestone1Challenger2StressTest {
 
     @Test
     fun testDetailRequestCountLabelEdgeCases() {
-        assertNull("0 requests should produce null label", detailRequestCountLabel(0L))
-        assertNull("Negative requests should produce null label", detailRequestCountLabel(-1L))
-        assertNull("Negative requests should produce null label", detailRequestCountLabel(-99L))
+        assertNull("0 requests should produce null label", detailRequestCountLabel(0L, formattingFixtures()))
+        assertNull("Negative requests should produce null label", detailRequestCountLabel(-1L, formattingFixtures()))
+        assertNull("Negative requests should produce null label", detailRequestCountLabel(-99L, formattingFixtures()))
 
-        assertEquals("1 条记录", detailRequestCountLabel(1L))
-        assertEquals("42 条记录", detailRequestCountLabel(42L))
-        assertEquals("1,000 条记录", detailRequestCountLabel(1000L))
-        assertEquals("1,000,000 条记录", detailRequestCountLabel(1_000_000L))
-        assertEquals("2,147,483,647 条记录", detailRequestCountLabel(Int.MAX_VALUE.toLong()))
+        assertEquals("1 条记录", detailRequestCountLabel(1L, formattingFixtures()))
+        assertEquals("42 条记录", detailRequestCountLabel(42L, formattingFixtures()))
+        assertEquals("1,000 条记录", detailRequestCountLabel(1000L, formattingFixtures()))
+        assertEquals("1,000,000 条记录", detailRequestCountLabel(1_000_000L, formattingFixtures()))
+        assertEquals("2,147,483,647 条记录", detailRequestCountLabel(Int.MAX_VALUE.toLong(), formattingFixtures()))
     }
 
     @Test

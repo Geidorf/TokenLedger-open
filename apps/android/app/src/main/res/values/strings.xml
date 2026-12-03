@@ -920,4 +920,7 @@
     <string name="share_title_journal_month">我的 AI 协作月记</string>
     <string name="share_title_journal_year">我的 AI 协作年记</string>
     <string name="share_title_journal_custom">我的 AI 协作复盘</string>
+    <string name="detail_record_count">%1$s 条记录</string>
+    <string name="dashboard_loading_a11y_refreshing">正在刷新看板，当前仍显示上一次可验证快照</string>
+    <string name="dashboard_loading_a11y_loading">正在加载看板</string>
 </resources>

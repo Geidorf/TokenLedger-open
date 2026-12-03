@@ -920,4 +920,7 @@
     <string name="share_title_journal_month">My AI collaboration monthly</string>
     <string name="share_title_journal_year">My AI collaboration yearly</string>
     <string name="share_title_journal_custom">My AI collaboration retrospective</string>
+    <string name="detail_record_count">%1$s records</string>
+    <string name="dashboard_loading_a11y_refreshing">Refreshing the dashboard; the last verifiable snapshot is still shown</string>
+    <string name="dashboard_loading_a11y_loading">Loading the dashboard</string>
 </resources>

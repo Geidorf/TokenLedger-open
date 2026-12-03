@@ -200,7 +200,7 @@ class E2EAndroidRequirementsTest {
     fun tier1_f06_precompiledRegexAndFormatterSingletons() {
         assertEquals("12:41", shortTime("2026-07-15 12:41:00"))
         assertEquals("09:07", shortTime("2026-07-15T09:07:30+08:00"))
-        assertEquals("2,206 条记录", detailRequestCountLabel(2206L))
+        assertEquals("2,206 条记录", detailRequestCountLabel(2206L, formattingFixtures()))
         assertEquals("14:00 - 15:00", formatScrubBucketLabel("14:00"))
         assertEquals("2026-07-15", formatScrubBucketLabel("2026-07-15"))
     }
@@ -482,8 +482,8 @@ class E2EAndroidRequirementsTest {
         assertEquals("重新读取额度", quotaRecoveryActionLabel(QuotaUiState.Unavailable("网络异常")))
         assertEquals("正在读取额度…", quotaRecoveryActionLabel(QuotaUiState.Unavailable("网络异常"), refreshing = true))
 
-        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false))
-        assertEquals("正在刷新看板，当前仍显示上一次可验证快照", dashboardLoadingAccessibilityDescription(showingCachedData = true))
+        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false, look = formattingFixtures()))
+        assertEquals("正在刷新看板，当前仍显示上一次可验证快照", dashboardLoadingAccessibilityDescription(showingCachedData = true, look = formattingFixtures()))
     }
 
     @Test
@@ -604,8 +604,8 @@ class E2EAndroidRequirementsTest {
         assertEquals("当前进度", shortTime(null))
         assertEquals("当前进度", shortTime("2026-07-15"))
 
-        assertNull(detailRequestCountLabel(0L))
-        assertNull(detailRequestCountLabel(-10L))
+        assertNull(detailRequestCountLabel(0L, formattingFixtures()))
+        assertNull(detailRequestCountLabel(-10L, formattingFixtures()))
 
         assertEquals("random-bucket", formatScrubBucketLabel("random-bucket"))
     }
@@ -1072,7 +1072,7 @@ class E2EAndroidRequirementsTest {
             cachedData = null,
             loadingMode = DashboardLoadingMode.InitialLoad
         )
-        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false))
+        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false, look = formattingFixtures()))
         assertEquals(V2TopStatus.Loading, v2TopStatus(initialLoad))
 
         val refreshingState = ledgerRefreshingSnapshotFixture()

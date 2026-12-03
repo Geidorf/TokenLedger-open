@@ -9,7 +9,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/HeatmapMetric.kt": 10,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/InsightCalendar.kt": 16,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/InsightCalendarMonths.kt": 11,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerFormatting.kt": 14,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerFormatting.kt": 11,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaLogic.kt": 6,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerTheme.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerTrendLogic.kt": 16,

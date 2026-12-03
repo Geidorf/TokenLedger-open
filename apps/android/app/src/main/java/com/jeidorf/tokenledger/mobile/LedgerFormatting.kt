@@ -387,20 +387,22 @@ internal fun formatSharePercent(percent: Double): String =
  * 明细行的记录数（T10.156 IA v2：记录数是账本行数，云端一行是一小时的聚合，不是一次请求）。
  * 旧行为 0 表示来源没给，不显示。
  */
-internal fun detailRequestCountLabel(requests: Long): String? =
-    requests.takeIf { it > 0 }?.let { "${formatInteger(it)} 条记录" }
+internal fun detailRequestCountLabel(requests: Long, look: TextLookup): String? =
+    requests.takeIf { it > 0 }?.let { look.text(R.string.detail_record_count, formatInteger(it)) }
 
 /**
  * Loading copy is kept in one place so the visual spinner and the accessibility tree announce
  * the same state. A retained snapshot is not an empty loading screen: it is a refresh over a
  * still-trustworthy frame and must be described as such.
  */
-internal fun dashboardLoadingAccessibilityDescription(showingCachedData: Boolean): String =
-    if (showingCachedData) {
-        "正在刷新看板，当前仍显示上一次可验证快照"
-    } else {
-        "正在加载看板"
-    }
+internal fun dashboardLoadingAccessibilityDescription(showingCachedData: Boolean, look: TextLookup): String =
+    look.text(
+        if (showingCachedData) {
+            R.string.dashboard_loading_a11y_refreshing
+        } else {
+            R.string.dashboard_loading_a11y_loading
+        }
+    )
 
 /** Large text needs one extra line for freshness/error status before compact actions begin. */
 internal fun dashboardStatusMaxLines(fontScale: Float): Int =

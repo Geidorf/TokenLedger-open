@@ -297,6 +297,7 @@
 - [ADR-ARCH-312](#adr-arch-312) 明细聚合粒度进资源；`entityKindLabel` 这批先按住
 - [ADR-ARCH-313](#adr-arch-313) 手记版式标题拆字段：把「周报→周记」的中文替换链拆掉
 - [ADR-ARCH-314](#adr-arch-314) 把「不敢断 id」的两条测试改回真断言
+- [ADR-ARCH-315](#adr-arch-315) 明细记录数与看板加载读屏进资源
 
 ---
 
@@ -6789,3 +6790,22 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 被它压弱的断言恢复**——否则那些注释会误导下一个读代码的人（「这里断不了」其实早就能断了）。
 
 **验证**：`android:check:offline`（89 个 JVM 测试类通过）；改动只涉及测试，不触发截图/构建门禁。
+
+## ADR-ARCH-315 明细记录数与看板加载读屏进资源
+
+**背景**：`LedgerFormatting.kt` 剩 14 条里的 3 条：明细行的「N 条记录」与看板加载时的两句读屏
+（`正在加载看板` / `正在刷新看板，当前仍显示上一次可验证快照`）。两者都是**纯函数返回整句**，
+调用点在 composable 里。
+
+**做法**：两个函数收 `look: TextLookup`；3 个调用点传 `ResourceTextLookup(LocalContext.current.resources)`
+（`V2AtomicComponents` 的加载描述、`V2DetailRow` 的两处行标签）；测试 7 处传 `formattingFixtures()`。
+
+**收敛**：`LedgerFormatting.kt` **14 → 11**（安卓 587 → **584 条**，文件数仍 78）。
+
+**剩下的 11 条**：`VALUE_UNAVAILABLE` / `COST_UNAVAILABLE_SPOKEN` 两个 `const val`（它们**同时被当作比较依据**，
+要先把「返回 null」改造做完才能搬）、`亿` 这一档金额量级词、`DailyAmountLabel` 的 4 条（元/美元/不足0.01/预估费用…）
+与 `formatCompactMonetaryAmount`。这几条都属于「格式化器自身要换一种返回值」，不是加个参数能了事的，
+留给下一次专项。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

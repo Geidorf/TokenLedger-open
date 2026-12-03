@@ -92,6 +92,7 @@ import com.jeidorf.tokenledger.mobile.ledgerTween
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 import android.content.res.Resources
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 internal typealias V2RetainedDataHolder = com.jeidorf.tokenledger.mobile.V2RetainedDataHolder
 
@@ -157,7 +158,10 @@ internal fun V2LoadingState(
     palette: MobileV2Palette,
     showingCachedData: Boolean
 ) {
-    val description = dashboardLoadingAccessibilityDescription(showingCachedData)
+    val description = dashboardLoadingAccessibilityDescription(
+        showingCachedData,
+        ResourceTextLookup(LocalContext.current.resources)
+    )
     Box(
         Modifier
             .fillMaxSize()

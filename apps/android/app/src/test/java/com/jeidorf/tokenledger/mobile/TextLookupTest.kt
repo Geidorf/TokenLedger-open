@@ -171,3 +171,12 @@ internal fun granularityFixtures(): TextLookup = MapTextLookup(
         R.string.granularity_detail to "聚合明细"
     )
 )
+
+/** 明细记录数与看板加载读屏的测试替身（ADR-ARCH-315）。 */
+internal fun formattingFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.detail_record_count to "%1\$s 条记录",
+        R.string.dashboard_loading_a11y_refreshing to "正在刷新看板，当前仍显示上一次可验证快照",
+        R.string.dashboard_loading_a11y_loading to "正在加载看板"
+    )
+)
