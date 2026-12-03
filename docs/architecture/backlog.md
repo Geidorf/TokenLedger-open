@@ -61,7 +61,19 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 **正确顺序**：先给 `v2TopBarTitle` 收 `look`（含测试），再切三个枚举，最后补 UI 落点——
 与 ADR-ARCH-304（`RangeKey`/`WidgetRange` 同批）同构。本次已整体回滚，未留半成品。
 
-#### `widget/WidgetQuotaBars.kt`（15 条）：要用「调用方注入格式化」而不是传通道
+#### `widget/WidgetQuotaBars.kt` 剩下的 6 条：`resetText` 有**两个同名但不同类**的字段
+
+2026-12-04 试过把 `WidgetQuotaBarRow.resetText: String?` 一次性换成 `resetAtMillis: Long?` 并迁移
+`formatQuotaBarReset`，编译阶段发现**同名陷阱**：除了 `WidgetQuotaBarRow.resetText`，
+还有 **`WidgetQuotaProvider.resetText`**（`WidgetModel.kt`，被 `WidgetStateRepository`、
+`WidgetCycling`、`TokenLedgerWidget` 用）。两个字段同名、都在挂件语境里，但一个是「额度条行」、
+一个是「provider 摘要」，只改一个会让另一半的构造点全部报错，而报错信息看起来像「测试的命名参数写错了」。
+
+**下次的做法**：两个字段**同批**改成 `resetAtMillis`，并且先 `grep -rn "resetText"` 把两边的
+构造点（约 10 处：`WidgetStateRepository`、`WidgetCycling`、`TokenLedgerWidget`、截图夹具、6 个测试）
+一次性列出来再动手。本次已整体回滚，未留半成品。
+
+
 
 2026-12-04 试过给 `widgetQuotaBarValueText` / `widgetQuotaBarAccessibility` / `formatQuotaBarReset` /
 `formatHiddenQuotaWindows` / `widgetQuotaBarRows` 都加 `look`，编译一路往下追到 **`WidgetStateRepository`**
