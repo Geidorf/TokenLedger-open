@@ -1035,4 +1035,16 @@
     <string name="widget_config_section_theme">组件主题</string>
     <string name="widget_config_cancel">取消</string>
     <string name="widget_config_save">保存卡片</string>
+    <string name="dest_usage">用量</string>
+    <string name="dest_routing">路由</string>
+    <string name="dest_quota">额度</string>
+    <string name="dest_me">我的</string>
+    <string name="dest_settings">设置</string>
+    <string name="pane_overview">概览</string>
+    <string name="pane_trend">趋势</string>
+    <string name="pane_sources">来源</string>
+    <string name="pane_calendar">日历</string>
+    <string name="pane_details">请求</string>
+    <string name="pane_sessions">会话</string>
+    <string name="action_view_trend">查看趋势</string>
 </resources>

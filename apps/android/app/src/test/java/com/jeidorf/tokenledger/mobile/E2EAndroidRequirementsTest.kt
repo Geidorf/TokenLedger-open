@@ -230,9 +230,22 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier1_f08_persistentNavigationSelectionAcrossTabs() {
-        assertEquals(listOf("用量", "路由", "额度", "我的"), MobileDestination.entries.map { it.label })
-        assertEquals(listOf("概览", "趋势", "来源", "日历", "请求", "会话"), InsightPane.entries.map { it.label })
-        assertEquals(listOf("查看趋势"), TodayReviewAction.entries.map { it.label })
+        assertEquals(
+            listOf(R.string.dest_usage, R.string.dest_routing, R.string.dest_quota, R.string.dest_me),
+            MobileDestination.entries.map { it.labelRes }
+        )
+        assertEquals(
+            listOf(
+                R.string.pane_overview,
+                R.string.pane_trend,
+                R.string.pane_sources,
+                R.string.pane_calendar,
+                R.string.pane_details,
+                R.string.pane_sessions
+            ),
+            InsightPane.entries.map { it.labelRes }
+        )
+        assertEquals(listOf(R.string.action_view_trend), TodayReviewAction.entries.map { it.labelRes })
         assertEquals(InsightPane.Trend, TodayReviewAction.ExplainChange.targetPane)
         assertEquals(3, TODAY_SOURCE_LIMIT)
         assertEquals(2, TODAY_QUOTA_LIMIT)

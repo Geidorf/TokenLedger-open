@@ -250,15 +250,19 @@ private fun NavigationBarFixture() {
     // LocalDensity.current 是 @Composable 读取，只能在组合阶段取；onGloballyPositioned 的回调
     // 在布局阶段执行、不是组合上下文，必须先在外面把值捕获好，再从回调里读这个捕获的值。
     val density = LocalDensity.current
+    // 目的地名称进资源后（ADR-ARCH-334），回调里用组合阶段捕获好的表来比对。
+    val navRes = LocalContext.current.resources
+    val destinationLabels = MobileDestination.entries.associateWith { navRes.getString(it.labelRes) }
     Box(Modifier.fillMaxSize().onGloballyPositioned {
         val nodes = allNodes(root.semanticsOwner.rootSemanticsNode)
         MobileDestination.entries.forEach { destination ->
+            val label = destinationLabels.getValue(destination)
             val node = nodes.single { n ->
-                n.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.contains(destination.label) ||
-                    n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == destination.label }
+                n.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.contains(label) ||
+                    n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == label }
             }
             val b = node.boundsInRoot
-            check(b.height >= 48 * density.density - .5f) { "${destination.label} nav item below 48dp: $b" }
+            check(b.height >= 48 * density.density - .5f) { "$label nav item below 48dp: $b" }
             println("NAV_BAR|${destination.name}|${b.left},${b.top},${b.width},${b.height}")
         }
     }) {
@@ -280,7 +284,7 @@ private fun NavigationRailFixture() {
     device = "spec:width=390dp,height=100dp,dpi=160",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true
-)
+, locale = "zh-rCN")
 @Composable
 fun V2NavigationBarChromeScreenshot() {
     NavigationBarFixture()
@@ -291,7 +295,7 @@ fun V2NavigationBarChromeScreenshot() {
     name = "Navigation rail chrome container tablet landscape",
     device = "spec:width=800dp,height=390dp,dpi=160",
     showBackground = true
-)
+, locale = "zh-rCN")
 @Composable
 fun V2NavigationRailChromeTabletLandscapeScreenshot() {
     Column(Modifier.fillMaxWidth()) {

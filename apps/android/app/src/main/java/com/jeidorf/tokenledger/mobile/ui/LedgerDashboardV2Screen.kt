@@ -414,7 +414,11 @@ internal fun LedgerDashboardV2Screen(
                     V2TopBar(
                         palette = palette,
                         title = v2TopBarTitle(
-                            showSettings, entityMode, destination, entityLabel
+                            showSettings,
+                            entityMode,
+                            destination,
+                            entityLabel,
+                            ResourceTextLookup(LocalContext.current.resources)
                         ),
                         subtitle = v2TopBarSubtitle(
                             showSettings, entityMode, destination, entityKind, entityLabel, querySummary
@@ -791,7 +795,7 @@ internal fun V2DestinationContent(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item(key = "companion-eyebrow", contentType = "eyebrow") {
-                            V2PaneEyebrow(palette, companionPane.label)
+                            V2PaneEyebrow(palette, stringResource(companionPane.labelRes))
                         }
                         v2InsightsItems(
                             palette,

@@ -1035,4 +1035,16 @@
     <string name="widget_config_section_theme">Widget theme</string>
     <string name="widget_config_cancel">Cancel</string>
     <string name="widget_config_save">Save widget</string>
+    <string name="dest_usage">Usage</string>
+    <string name="dest_routing">Routing</string>
+    <string name="dest_quota">Quota</string>
+    <string name="dest_me">Me</string>
+    <string name="dest_settings">Settings</string>
+    <string name="pane_overview">Overview</string>
+    <string name="pane_trend">Trend</string>
+    <string name="pane_sources">Sources</string>
+    <string name="pane_calendar">Calendar</string>
+    <string name="pane_details">Requests</string>
+    <string name="pane_sessions">Sessions</string>
+    <string name="action_view_trend">View trend</string>
 </resources>

@@ -316,6 +316,7 @@
 - [ADR-ARCH-331](#adr-arch-331) 趋势画布整份归零：读屏摘要与浮层提示都进资源
 - [ADR-ARCH-332](#adr-arch-332) 日历卡整份归零：星期首字复用热力图那组键
 - [ADR-ARCH-333](#adr-arch-333) 挂件配置页整份归零：15 条全是 Compose 文本
+- [ADR-ARCH-334](#adr-arch-334) 导航三个枚举进资源：先给纯函数开通道，最后才切枚举
 
 ---
 
@@ -7180,4 +7181,29 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **收敛**：`WidgetConfigureActivity.kt` **15 → 0**（安卓 472/73 → **457/72**）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-334 导航三个枚举进资源：先给纯函数开通道，最后才切枚举
+
+**背景**：`ui/navigation/V2NavigationModels.kt` 11 条——`MobileDestination`（用量/路由/额度/我的）、
+`InsightPane`（概览/趋势/来源/日历/请求/会话）、`TodayReviewAction`（查看趋势）。
+上一轮试过直接切，编译追出四类落点后回滚（见 backlog 的笔记）。
+
+**这次按记录的顺序做**：
+1. `v2TopBarTitle(...)` 先收 `look`（它是**纯函数**、有 4 处测试），`设置` 也一并成键；
+2. 三个枚举换 `labelRes`；
+3. UI 落点：导航栏 2 处、侧栏 3 处、分段控件 2 处（其中一处是 `observeChoiceBounds` 的 **key**，
+   从 `"pane-$label"` 改成 `"pane-$labelRes"`）、看板主屏 1 处；
+4. 测试与夹具：`V2TopBarPresentationTest` 4 处传 `navFixtures()`，两个测试类把
+   `map { it.label }` 改成 `map { it.labelRes }`（ADR-ARCH-303 之后这才能断言）；
+   导航壳截图夹具先在组合阶段捕获 `destinationLabels`，回调里再比对。
+
+**踩到的**：漏写资源键时 `android:verify` 竟然绿、只在**截图 source set 编译**时报
+`Unresolved reference 'dest_usage'`——因为 `verify` 编的是 main + unit test 源集。
+**这说明「新增资源键」必须有一次真正走 `assembleDebug`/截图的编译**。
+
+**收敛**：`V2NavigationModels.kt` **11 → 0**（安卓 457/72 → **445/71**）。
+2 张导航预览补 locale 后重录，**逐像素一致**。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

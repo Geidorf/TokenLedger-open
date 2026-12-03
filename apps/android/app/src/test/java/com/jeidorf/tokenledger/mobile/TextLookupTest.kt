@@ -243,3 +243,21 @@ internal fun trendFixtures(): TextLookup = MapTextLookup(
         R.string.daily_amount_unavailable_accessibility to "预估费用不可得"
     )
 )
+
+/** 导航目的地的测试替身（ADR-ARCH-334）。 */
+internal fun navFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.dest_usage to "用量",
+        R.string.dest_routing to "路由",
+        R.string.dest_quota to "额度",
+        R.string.dest_me to "我的",
+        R.string.dest_settings to "设置",
+        R.string.pane_overview to "概览",
+        R.string.pane_trend to "趋势",
+        R.string.pane_sources to "来源",
+        R.string.pane_calendar to "日历",
+        R.string.pane_details to "请求",
+        R.string.pane_sessions to "会话",
+        R.string.action_view_trend to "查看趋势"
+    )
+)

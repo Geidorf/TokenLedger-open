@@ -71,6 +71,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.pressScale
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 顶栏标题（§4.1）：设置页固定「设置」；专属看板用实体自己的名字；其余就是一级分区自己的名字
@@ -80,11 +82,12 @@ internal fun v2TopBarTitle(
     showSettings: Boolean,
     entityMode: Boolean,
     destination: MobileDestination,
-    entityLabel: String
+    entityLabel: String,
+    look: TextLookup
 ): String = when {
-    showSettings -> "设置"
+    showSettings -> look.text(R.string.dest_settings)
     entityMode -> entityLabel
-    else -> destination.label
+    else -> look.text(destination.labelRes)
 }
 
 /**

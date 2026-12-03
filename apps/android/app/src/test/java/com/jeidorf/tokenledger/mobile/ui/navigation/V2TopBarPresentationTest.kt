@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile.ui.navigation
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.navFixtures
 
 /**
  * T10.208（A1 导航壳）→ 重构方案 v2：顶栏标题即分区名、副标题并入筛选入口
@@ -18,7 +19,7 @@ class V2TopBarPresentationTest {
             v2TopBarTitle(
                 showSettings = true, entityMode = false, destination = MobileDestination.Usage,
                 entityLabel = "codex"
-            )
+            , look = navFixtures())
         )
         // 设置优先于专属看板：两者理论上不会同时为真，但优先级必须钉死，不能悄悄倒过来。
         assertEquals(
@@ -26,7 +27,7 @@ class V2TopBarPresentationTest {
             v2TopBarTitle(
                 showSettings = true, entityMode = true, destination = MobileDestination.Usage,
                 entityLabel = "codex"
-            )
+            , look = navFixtures())
         )
     }
 
@@ -37,7 +38,7 @@ class V2TopBarPresentationTest {
             v2TopBarTitle(
                 showSettings = false, entityMode = true, destination = MobileDestination.Usage,
                 entityLabel = "codex"
-            )
+            , look = navFixtures())
         )
     }
 
@@ -55,7 +56,7 @@ class V2TopBarPresentationTest {
                 v2TopBarTitle(
                     showSettings = false, entityMode = false, destination = destination,
                     entityLabel = ""
-                )
+                , look = navFixtures())
             )
         }
     }

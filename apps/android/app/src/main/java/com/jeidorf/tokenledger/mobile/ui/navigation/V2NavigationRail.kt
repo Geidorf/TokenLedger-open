@@ -60,15 +60,18 @@ internal fun V2NavigationRail(
         Spacer(Modifier.height(10.dp))
         destinations.forEach { destination ->
             // `semantics { }` 不是 composable 上下文（ADR-ARCH-274）。
-            val switchLabel = LocalContext.current.resources.getString(R.string.nav_switch_to, destination.label)
+            val switchLabel = LocalContext.current.resources.getString(
+                R.string.nav_switch_to,
+                LocalContext.current.resources.getString(destination.labelRes)
+            )
             NavigationRailItem(
                 selected = selected == destination,
                 onClick = { onSelect(destination) },
                 modifier = Modifier.semantics {
                     onClick(switchLabel, null)
                 },
-                icon = { Icon(destination.icon, contentDescription = destination.label) },
-                label = { Text(destination.label, fontSize = LedgerFont.caption) },
+                icon = { Icon(destination.icon, contentDescription = LocalContext.current.resources.getString(destination.labelRes)) },
+                label = { Text(LocalContext.current.resources.getString(destination.labelRes), fontSize = LedgerFont.caption) },
                 alwaysShowLabel = true,
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = palette.blue,

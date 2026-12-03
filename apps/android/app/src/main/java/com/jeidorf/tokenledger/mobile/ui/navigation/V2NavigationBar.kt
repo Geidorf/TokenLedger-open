@@ -84,7 +84,10 @@ internal fun V2NavigationBar(
         ) {
             destinations.forEach { destination ->
                 // `semantics { }` 不是 composable 上下文（ADR-ARCH-274）。
-                val switchLabel = LocalContext.current.resources.getString(R.string.nav_switch_to, destination.label)
+                val switchLabel = LocalContext.current.resources.getString(
+                R.string.nav_switch_to,
+                LocalContext.current.resources.getString(destination.labelRes)
+            )
                 V2DockItem(
                     palette = palette,
                     destination = destination,
@@ -147,7 +150,7 @@ private fun RowScope.V2DockItem(
     ) {
         Icon(destination.icon, contentDescription = null, tint = content, modifier = Modifier.size(V2_ICON_INLINE))
         Text(
-            destination.label,
+            LocalContext.current.resources.getString(destination.labelRes),
             color = content,
             fontSize = LedgerFont.caption,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,

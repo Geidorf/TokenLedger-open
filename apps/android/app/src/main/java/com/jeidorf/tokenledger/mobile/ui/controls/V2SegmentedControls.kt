@@ -113,7 +113,7 @@ internal fun V2InsightStrip(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = V2_TOUCH_TARGET)
-                    .observeChoiceBounds("pane-${pane.label}", onBounds)
+                    .observeChoiceBounds("pane-${pane.labelRes}", onBounds)
                     .clickable(enabled = enabled, role = Role.Tab) { onSelect(pane) }
                     .semantics {
                         this.selected = active
@@ -123,7 +123,7 @@ internal fun V2InsightStrip(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    pane.label,
+                    stringResource(pane.labelRes),
                     color = content,
                     style = LedgerType.label,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
