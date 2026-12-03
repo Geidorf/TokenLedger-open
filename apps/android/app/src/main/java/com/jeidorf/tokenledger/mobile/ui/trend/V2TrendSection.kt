@@ -161,7 +161,7 @@ internal fun V2TrendInsightCard(
                 }
             }
             Text(
-                v2FormatPercent(delta?.percent),
+                v2FormatPercent(delta?.percent, resources),
                 color = if ((delta?.absolute ?: 0.0) >= 0) palette.amber else palette.green,
                 fontSize = LedgerFont.label,
                 fontWeight = FontWeight.SemiBold

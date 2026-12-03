@@ -503,4 +503,5 @@
     <string name="me_standby_awake_value">仅全屏时</string>
     <string name="report_metric_tokens">Token 消耗</string>
     <string name="report_metric_cost">预估费用</string>
+    <string name="comparison_baseline_missing">基线缺失</string>
 </resources>

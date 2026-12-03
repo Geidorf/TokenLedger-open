@@ -43,8 +43,9 @@ internal fun v2FormatMoney(
     precision: CostPrecision = CostPrecision.Summary
 ): String = formatCostForDisplay(value, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE, masked, currency, precision)
 
-/** 变化率（[formatChangePercent]）；没有百分比时写「基线缺失」（比较语义由 C2 统一）。 */
-internal fun v2FormatPercent(value: Double?): String = value?.let(::formatChangePercent) ?: "基线缺失"
+/** 变化率（[formatChangePercent]）；没有百分比时回退到「基线缺失」（比较语义由 C2 统一，ADR-ARCH-269）。 */
+internal fun v2FormatPercent(value: Double?, res: Resources): String =
+    value?.let(::formatChangePercent) ?: res.getString(R.string.comparison_baseline_missing)
 
 internal fun v2Share(value: Long, total: Long): String = if (total <= 0) "—" else formatSharePercent(value * 100.0 / total)
 

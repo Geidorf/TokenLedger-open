@@ -252,6 +252,7 @@
 - [ADR-ARCH-266](#adr-arch-266) 待机/摆件设置页清零：12 条新键 + 4 条复用，`V2MeStandby` 归零
 - [ADR-ARCH-267](#adr-arch-267) `TokenDisplayMode` 去掉 `label`：标签由调用方渲染后传进 Modifier
 - [ADR-ARCH-268](#adr-arch-268) `ModelMetricMode` 的 `label` 是死字段，`ReportMetricMode` 的标签迁资源
+- [ADR-ARCH-269](#adr-arch-269) 删掉零引用的 `ChartFormatters`，变化率回退文案进资源
 
 ---
 
@@ -5729,3 +5730,21 @@ composable 里且都有 `Resources`，所以这是一次机械改动——**没�
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
 `test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
 （安卓 1,118/102 → **1,114/101**；`V2ModelDistributionCard.kt` 清零）。
+
+## ADR-ARCH-269 删掉零引用的 `ChartFormatters`，变化率回退文案进资源
+
+**背景**：`V2Formatters` 余 4 条里，`v2FormatPercent` 的「基线缺失」是其中一条。它有一层包装：
+`internal object ChartFormatters { formatMoney / formatPercent / formatShare }`。
+
+**发现**：`ChartFormatters` **全仓零引用**（除自身定义外没有任何调用点）——和 `v2QuotaAbsolute` 一样，
+是早期 canvas 渲染器的遗留包装层。删除它，顺带消掉一个 `v2FormatPercent` 调用点。
+
+**决定**：`v2FormatPercent(value, res)`，`null` 时取 `comparison_baseline_missing`；5 个调用点补 `Resources`
+（其中 `V2WidgetPreviewCard` 的 `res` 与包名 `androidx.compose.ui.res` 同名冲突，用
+`LocalContext.current.resources` 内联——这个坑在 ADR-ARCH-251 记过一次）。
+
+**余 1 条**：`v2ShortDateTime` 的「未知」。它的调用点有 **22 个**，要改成可空再逐处补
+`?: res.getString(common_unknown)`，是独立一批，留到下一轮。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot`（344 项 0 失败）、
+`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`（安卓 1,114/101 → **1,113/101**）。

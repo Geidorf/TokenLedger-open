@@ -483,7 +483,7 @@ internal fun V2TrendChart(
                             if (deltaPct != null) {
                                 val deltaColor = if (deltaPct >= 0) palette.amber else palette.green
                                 Text(
-                                    "较上期 ${v2FormatPercent(deltaPct)}",
+                                    "较上期 ${v2FormatPercent(deltaPct, LocalContext.current.resources)}",
                                     color = deltaColor,
                                     fontSize = LedgerFont.caption,
                                     fontWeight = FontWeight.SemiBold

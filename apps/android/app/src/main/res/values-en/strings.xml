@@ -503,4 +503,5 @@
     <string name="me_standby_awake_value">Full screen only</string>
     <string name="report_metric_tokens">Token usage</string>
     <string name="report_metric_cost">Estimated cost</string>
+    <string name="comparison_baseline_missing">Baseline missing</string>
 </resources>

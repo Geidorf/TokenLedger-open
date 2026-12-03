@@ -301,7 +301,10 @@ internal fun V2AmbientPreviewHero(
         )
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 4.dp)) {
             Text(
-                v2FormatPercent(stats.comparison?.delta?.tokens?.percent),
+                v2FormatPercent(
+                    stats.comparison?.delta?.tokens?.percent,
+                    LocalContext.current.resources
+                ),
                 color = palette.text,
                 fontSize = AmbientFont.label,
                 fontWeight = FontWeight.Bold,
@@ -440,7 +443,13 @@ internal fun V2WidgetPreview(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(v2FormatTokens(displayedTokens), color = palette.text, fontSize = AmbientFont.display, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(
-                    if (tokenDisplayMode == TokenDisplayMode.All) "有效 ${v2FormatPercent(stats.comparison?.delta?.tokens?.percent)}" else v2FormatPercent(stats.comparison?.delta?.tokens?.percent),
+                    if (tokenDisplayMode == TokenDisplayMode.All) "有效 ${v2FormatPercent(
+                    stats.comparison?.delta?.tokens?.percent,
+                    LocalContext.current.resources
+                )}" else v2FormatPercent(
+                    stats.comparison?.delta?.tokens?.percent,
+                    LocalContext.current.resources
+                ),
                     color = palette.text,
                     fontSize = AmbientFont.bodyLarge,
                     fontWeight = FontWeight.Bold,

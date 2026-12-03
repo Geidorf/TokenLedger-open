@@ -207,7 +207,10 @@ internal fun V2AmbientTokenBlock(
         7 -> 100f
         else -> 88f
     }
-    val delta = v2FormatPercent(stats.comparison?.delta?.tokens?.percent)
+    val delta = v2FormatPercent(
+        stats.comparison?.delta?.tokens?.percent,
+        LocalContext.current.resources
+    )
     BoxWithConstraints(
         modifier = modifier
             .then(
