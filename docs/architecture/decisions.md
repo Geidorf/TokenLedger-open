@@ -249,6 +249,7 @@
 - [ADR-ARCH-263](#adr-arch-263) 维度页收尾：`ContextSlice` 改成「种类 + 字节 + 占比」，整文件清零
 - [ADR-ARCH-264](#adr-arch-264) 对比标签收成语义档位；顺手删掉零调用方的 `v2QuotaAbsolute`
 - [ADR-ARCH-265](#adr-arch-265) 重置文案进资源；`V2Formatters` 余 2 条（都卡在「22 个调用点」那一类）
+- [ADR-ARCH-266](#adr-arch-266) 待机/摆件设置页清零：12 条新键 + 4 条复用，`V2MeStandby` 归零
 
 ---
 
@@ -5656,3 +5657,19 @@ composable 里且都有 `Resources`，所以这是一次机械改动——**没�
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败）、`test:frontend` 330、`check:architecture`、`check:docs`、
 `check:copy`（安卓 1,139/103 → **1,137/103**；`V2Formatters.kt` 4 → 2）。
+
+## ADR-ARCH-266 待机/摆件设置页清零：12 条新键 + 4 条复用，`V2MeStandby` 归零
+
+**背景**：「我的 › 待机屏 / 墨水屏」这一页 17 条中文：两个分区眼标（显示模式 / 屏幕）、预览、进全屏按钮、
+外观行的两套说明、防残影行的标题/说明/取值、常亮行的三句。
+
+**决定**：12 条新键（`me_standby_*`）+ **4 条复用**（`me_appearance`、`me_refresh`、`settings_open_fullscreen`、
+`me_standby_preview` 之外的眼标）。复用理由与 ADR-ARCH-239 一致：**同一个词在两屏上说着同一句话时，
+两份键迟早各改一次**。这里「外观」「刷新」「进入全屏摆件」在设置区与待机页是同一个动作，所以共用。
+
+**收敛**：`V2MeStandby.kt` **17 → 0**，从基线移除（安卓文件数 103 → **102**）。这是本分支第四个整文件清零的
+界面文件。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败，中文逐字未变）、`test:frontend` 330、`check:architecture`、`check:docs`、
+`check:copy`（安卓 1,137/103 → **1,120/102**）。

@@ -65,7 +65,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Modifiers.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/hero/TodayHeroPresentation.kt": 23,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/me/V2MeStandby.kt": 17,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/navigation/V2NavigationBar.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/navigation/V2NavigationModels.kt": 11,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/navigation/V2NavigationRail.kt": 1,

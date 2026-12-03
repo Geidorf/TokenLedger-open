@@ -488,4 +488,17 @@
     <string name="comparison_none">当前范围没有自动基线</string>
     <string name="quota_reset_label">重置 %1$s</string>
     <string name="quota_reset_unknown">重置时间未知</string>
+    <string name="me_standby_display_modes">显示模式</string>
+    <string name="me_standby_screen">屏幕</string>
+    <string name="me_standby_preview">预览</string>
+    <string name="me_standby_appearance_eink_meta">整页黑白静态绘制，适合墨水屏</string>
+    <string name="me_standby_appearance_color_meta">墨水屏设备请选 E-ink</string>
+    <string name="me_standby_ghost_title">防残影</string>
+    <string name="me_standby_ghost_eink">识别为墨水屏的设备，进入或回到全屏时整屏刷新一次</string>
+    <string name="me_standby_ghost_dynamic">省电、过热或关闭动画时停止位移</string>
+    <string name="me_standby_ghost_static_value">静态绘制</string>
+    <string name="me_standby_ghost_dynamic_value">每分钟像素位移</string>
+    <string name="me_standby_awake_title">常亮</string>
+    <string name="me_standby_awake_meta">全屏期间不熄屏，也不在后台刷新</string>
+    <string name="me_standby_awake_value">仅全屏时</string>
 </resources>

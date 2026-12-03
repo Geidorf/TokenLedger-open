@@ -488,4 +488,17 @@
     <string name="comparison_none">No automatic baseline in this range</string>
     <string name="quota_reset_label">Resets %1$s</string>
     <string name="quota_reset_unknown">Reset time unknown</string>
+    <string name="me_standby_display_modes">Display mode</string>
+    <string name="me_standby_screen">Screen</string>
+    <string name="me_standby_preview">Preview</string>
+    <string name="me_standby_appearance_eink_meta">Full-page static black and white, suited to e-ink</string>
+    <string name="me_standby_appearance_color_meta">Pick E-ink on e-ink devices</string>
+    <string name="me_standby_ghost_title">Ghosting guard</string>
+    <string name="me_standby_ghost_eink">Devices detected as e-ink refresh the whole screen when entering or returning to full screen</string>
+    <string name="me_standby_ghost_dynamic">Motion stops on battery saver, heat or disabled animations</string>
+    <string name="me_standby_ghost_static_value">Static draw</string>
+    <string name="me_standby_ghost_dynamic_value">Pixel shift every minute</string>
+    <string name="me_standby_awake_title">Stay awake</string>
+    <string name="me_standby_awake_meta">Keeps the screen on during full screen and never refreshes in the background</string>
+    <string name="me_standby_awake_value">Full screen only</string>
 </resources>
