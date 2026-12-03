@@ -156,3 +156,13 @@ internal fun onboardingFixtures(): TextLookup = MapTextLookup(
         R.string.onboarding_widget_manual to "这台手机的桌面不支持应用内添加：在桌面长按空白处，选「小组件」里的 TokenLedger。"
     )
 )
+
+/** 明细聚合粒度的测试替身（ADR-ARCH-312）。 */
+internal fun granularityFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.granularity_hour to "云端小时聚合",
+        R.string.granularity_log to "日志聚合",
+        R.string.granularity_request to "逐次请求",
+        R.string.granularity_detail to "聚合明细"
+    )
+)

@@ -489,3 +489,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 引导页四步的标题、说明与动作名（21 条） | `v2OnboardingSteps` 与四个 `*Step` 收 `TextLookup`，两处调用点传资源通道、测试传 `onboardingFixtures()`（仍断言整句）。4 张首次引导金图补 locale 后重录，**逐像素一致**。文件整份归零，安卓 643/81 → 622/80 | ADR-ARCH-309 |
 | `LedgerAppearance` 三档名称（深色/浅色/E-ink，5 个调用点） | `label` → `@StringRes labelRes`，调用点改 `stringResource`。这是「四个枚举共用 `label`」清单的最后一员。`LedgerUiLogic` 2 → 0，安卓 622/80 → 620/79 | ADR-ARCH-310 |
 | 看板主屏 20 条（错误态两句、筛选空态三句、明细空态两套、主要来源、返回原查询、缓存日历提示、加载两句、空数据说明两段） | 全部 `stringResource`，刷新/重试复用 `common_refreshing`/`me_refresh`/`common_retry`；空态分支改成「取哪个键」，契约断言的锚点同步。踩坑：拼接只改前半句会留残料、「`common_loading` 撞键」。`LedgerDashboardV2Screen` 22 → 1，安卓 620 → 599 条 | ADR-ARCH-311 |
+| 明细页聚合粒度四条（云端小时聚合/日志聚合/逐次请求/聚合明细） | `detailGranularityLabel` 收 `TextLookup`：「粒度是协议值、叫法是文案」落实成键映射；5 处测试传 `granularityFixtures()`。`entityKindLabel` 因耦合 `v2TopBarSubtitle`（纯函数 + 9 个测试调用点）**刻意留下批**。`LedgerFormatting` 18 → 14，安卓 599 → 595 条 | ADR-ARCH-312 |

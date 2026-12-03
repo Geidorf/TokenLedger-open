@@ -911,4 +911,8 @@
     <string name="dashboard_empty_title">No data from the desktop yet</string>
     <string name="dashboard_empty_quota_body">Quota comes from subscription windows read on the desktop. Turn on Settings › Cloud sync there with the same account and the remaining quota per window shows up here.</string>
     <string name="dashboard_empty_usage_body">The phone shows usage the desktop synced to the cloud. Open TokenLedger on the computer, sign in to the same account under Settings › Cloud sync and finish the first sync; data appears here within minutes.</string>
+    <string name="granularity_hour">Cloud hourly aggregation</string>
+    <string name="granularity_log">Log aggregation</string>
+    <string name="granularity_request">Per request</string>
+    <string name="granularity_detail">Aggregated details</string>
 </resources>

@@ -294,6 +294,7 @@
 - [ADR-ARCH-309](#adr-arch-309) 引导页四步整份归零：模型层收 `look`，四张金图只改名不改像素
 - [ADR-ARCH-310](#adr-arch-310) `LedgerAppearance` 名称进资源：最后一个共用 `label` 字段的枚举
 - [ADR-ARCH-311](#adr-arch-311) 看板主屏 20 条进资源：空态分支改成「取哪个键」，而不是「取哪句字符串」
+- [ADR-ARCH-312](#adr-arch-312) 明细聚合粒度进资源；`entityKindLabel` 这批先按住
 
 ---
 
@@ -6732,6 +6733,25 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 
 **收敛**：`LedgerDashboardV2Screen.kt` **22 → 1**（安卓 620 → **599 条**，文件数仍 79）。
 剩 1 条是 `entityDescriptor?.label`（来源下钻的实体名，属于数据模型，不是界面文案）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-312 明细聚合粒度进资源；`entityKindLabel` 这批先按住
+
+**背景**：`LedgerFormatting.kt` 剩 18 条，其中 4 条是明细页的聚合粒度（`云端小时聚合` / `日志聚合` /
+`逐次请求` / `聚合明细`），另 3 条是协议实体类型（`工具` / `模型` / `来源`）。
+
+**这批做了什么**：`detailGranularityLabel(granularity, items, look)` —— **粒度是协议值，叫法是文案**，
+这句话原来写在函数 KDoc 里，现在落实成 `look.text(枚举键)`。调用点 1 处（明细页），
+测试 5 处改传 `granularityFixtures()`，断言仍是整句。
+
+**这批没做什么（刻意的）**：`entityKindLabel(kind)`。它与粒度长得一样，但它的调用点有一个是
+**`v2TopBarSubtitle`——纯函数**，而该函数有 **9 个测试调用点**。要迁就得给纯函数加通道、
+再改 9 处测试；它只值 3 条文案，性价比明显低于同批的其他项，所以**先按住**，
+留给「顶栏副标题」那批一起做（那批本来就要动这个函数）。
+
+**收敛**：`LedgerFormatting.kt` **18 → 14**（安卓 599 → **595 条**，文件数仍 79）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

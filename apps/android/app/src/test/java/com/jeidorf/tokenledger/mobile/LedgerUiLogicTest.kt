@@ -140,10 +140,10 @@ class LedgerUiLogicTest {
             requests = 4
         )
 
-        assertEquals("云端小时聚合", detailGranularityLabel("hour", listOf(aggregated)))
-        assertEquals("日志聚合", detailGranularityLabel("request", listOf(aggregated)))
-        assertEquals("逐次请求", detailGranularityLabel("request", emptyList()))
-        assertEquals("聚合明细", detailGranularityLabel("future", emptyList()))
+        assertEquals("云端小时聚合", detailGranularityLabel("hour", listOf(aggregated), granularityFixtures()))
+        assertEquals("日志聚合", detailGranularityLabel("request", listOf(aggregated), granularityFixtures()))
+        assertEquals("逐次请求", detailGranularityLabel("request", emptyList(), granularityFixtures()))
+        assertEquals("聚合明细", detailGranularityLabel("future", emptyList(), granularityFixtures()))
     }
 
     @Test

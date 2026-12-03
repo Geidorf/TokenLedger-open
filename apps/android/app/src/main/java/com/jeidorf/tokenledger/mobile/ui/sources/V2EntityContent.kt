@@ -220,7 +220,11 @@ internal fun V2EntityContent(
                         res.getString(R.string.entity_details_heading),
                         res.getString(
                             R.string.entity_details_subtitle,
-                            detailGranularityLabel(entity.historyPage.granularity, entity.historyPage.items)
+                            detailGranularityLabel(
+                                entity.historyPage.granularity,
+                                entity.historyPage.items,
+                                ResourceTextLookup(LocalContext.current.resources)
+                            )
                         )
                     )
                 }

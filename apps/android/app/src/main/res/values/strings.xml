@@ -911,4 +911,8 @@
     <string name="dashboard_empty_title">还没有收到桌面端的数据</string>
     <string name="dashboard_empty_quota_body">额度来自桌面端读取的订阅窗口。在电脑上用同一个账户开启「设置 › 云端同步」后，这里会显示各窗口的剩余额度。</string>
     <string name="dashboard_empty_usage_body">手机显示的是桌面端同步到云端的用量。在电脑上打开 TokenLedger，到「设置 › 云端同步」登录同一个账户并完成首次同步，这里几分钟内就会出现数据。</string>
+    <string name="granularity_hour">云端小时聚合</string>
+    <string name="granularity_log">日志聚合</string>
+    <string name="granularity_request">逐次请求</string>
+    <string name="granularity_detail">聚合明细</string>
 </resources>

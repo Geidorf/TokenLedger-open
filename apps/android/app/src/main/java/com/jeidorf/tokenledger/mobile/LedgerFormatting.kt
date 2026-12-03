@@ -264,12 +264,18 @@ internal fun recentDailyActivityRows(
  * user-facing copy. Keep the label aligned with the desktop dashboard and make unknown future
  * values safe instead of leaking protocol text into the Chinese UI.
  */
-internal fun detailGranularityLabel(granularity: String, items: List<LogHistoryItem>): String = when {
-    granularity.equals("hour", ignoreCase = true) -> "云端小时聚合"
-    items.any { it.requests > 1 } -> "日志聚合"
-    granularity.equals("request", ignoreCase = true) -> "逐次请求"
-    else -> "聚合明细"
-}
+internal fun detailGranularityLabel(
+    granularity: String,
+    items: List<LogHistoryItem>,
+    look: TextLookup
+): String = look.text(
+    when {
+        granularity.equals("hour", ignoreCase = true) -> R.string.granularity_hour
+        items.any { it.requests > 1 } -> R.string.granularity_log
+        granularity.equals("request", ignoreCase = true) -> R.string.granularity_request
+        else -> R.string.granularity_detail
+    }
+)
 
 /** Protocol entity kinds are stable transport values, not copy for the Chinese UI. */
 internal fun entityKindLabel(kind: String): String = when (kind.lowercase(Locale.ROOT)) {

@@ -220,8 +220,8 @@ class E2EAndroidRequirementsTest {
             machineId = "macbook-pro",
             requests = 10L
         )
-        assertEquals("云端小时聚合", detailGranularityLabel("hour", listOf(logItem)))
-        assertEquals("逐次请求", detailGranularityLabel("request", emptyList()))
+        assertEquals("云端小时聚合", detailGranularityLabel("hour", listOf(logItem), granularityFixtures()))
+        assertEquals("逐次请求", detailGranularityLabel("request", emptyList(), granularityFixtures()))
         assertEquals("工具", entityKindLabel("tool"))
         assertEquals("模型", entityKindLabel("MODEL"))
         assertEquals(2000L, logItem.effectiveTokens)
@@ -612,7 +612,7 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier2_f07_unknownGranularityAndEntityKindFallbackGracefully() {
-        assertEquals("聚合明细", detailGranularityLabel("unknown_granularity", emptyList()))
+        assertEquals("聚合明细", detailGranularityLabel("unknown_granularity", emptyList(), granularityFixtures()))
         assertEquals("来源", entityKindLabel("unknown_kind"))
     }
 
