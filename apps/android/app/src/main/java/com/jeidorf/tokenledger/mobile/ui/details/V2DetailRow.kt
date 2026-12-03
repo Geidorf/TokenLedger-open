@@ -74,12 +74,14 @@ internal enum class V2DetailDialogKind { CloudAggregate, Session }
 internal fun v2DetailDialogKind(granularity: String): V2DetailDialogKind =
     if (v2DetailIsCloudAggregate(granularity)) V2DetailDialogKind.CloudAggregate else V2DetailDialogKind.Session
 
-internal fun v2DetailDialogTitle(kind: V2DetailDialogKind, res: Resources): String = res.getString(
-    when (kind) {
-        V2DetailDialogKind.CloudAggregate -> R.string.detail_dialog_aggregate
-        V2DetailDialogKind.Session -> R.string.detail_dialog_session
-    }
-)
+/** 身份的标题键：两种身份必须是**不同的键**，否则读屏提示与弹窗标题会各说各话（评审 P1-4）。 */
+internal fun v2DetailDialogTitleRes(kind: V2DetailDialogKind): Int = when (kind) {
+    V2DetailDialogKind.CloudAggregate -> R.string.detail_dialog_aggregate
+    V2DetailDialogKind.Session -> R.string.detail_dialog_session
+}
+
+internal fun v2DetailDialogTitle(kind: V2DetailDialogKind, res: Resources): String =
+    res.getString(v2DetailDialogTitleRes(kind))
 
 /** 云端小时聚合行没有单次会话概念，用说明句代替会话 ID；本机真实会话不需要这句。 */
 internal fun v2DetailNeedsAggregateNotice(granularity: String): Boolean = v2DetailIsCloudAggregate(granularity)
@@ -96,7 +98,15 @@ internal fun v2DetailShowSessionFilter(
  * 保证提示文案与实际打开的弹窗标题不会各说各话。
  */
 internal fun v2DetailRowClickLabel(kind: V2DetailDialogKind, res: Resources): String =
-    res.getString(R.string.detail_open, v2DetailDialogTitle(kind, res))
+    v2DetailOpenLabel(res.getString(R.string.detail_open), v2DetailDialogTitle(kind, res))
+
+/**
+ * 把「打开 %1$s」这类模板套上标题。抽成纯函数是为了能在 JVM 单测里覆盖**渲染后的点击语义**：
+ * `Resources` 在纯 JUnit 里拿不到，而「模板 + 标题 → 一句话」这一步才是唯一可能拼错的地方。
+ * 用 `Locale.ROOT` 而不是 `String.format` 的默认 locale：这里只做 `%1$s` 替换，不该受地区数字格式影响。
+ */
+internal fun v2DetailOpenLabel(template: String, title: String): String =
+    String.format(java.util.Locale.ROOT, template, title)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

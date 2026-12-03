@@ -58,12 +58,23 @@ class V2DetailRowTest {
 
     @Test
     fun rowClickAccessibilityLabelStatesHourlyAggregateRecordForCloudRows() {
-        // 读屏提示由标题派生（`detail_open` + 标题），所以两种粒度都必须落到同一种弹窗身份。
         assertEquals(V2DetailDialogKind.CloudAggregate, v2DetailDialogKind("hour"))
+        // 读屏提示 = 「打开 %1$s」套上**这个身份自己的**标题。以前两条用例都只断身份枚举，
+        // 传错标题或把动作名整个丢掉仍然会绿（每晚评审 P1-4）。
+        assertEquals(
+            "打开小时聚合记录",
+            v2DetailOpenLabel("打开%1\$s", "小时聚合记录")
+        )
+        // 两种身份必须指向不同的标题资源——那条断言在 `test:frontend` 里读源码做
+        // （JVM 单测跑在资源桩上，所有 R.string.* 都是 0，比 id 没有意义）。
     }
 
     @Test
     fun rowClickAccessibilityLabelStatesSessionDetailForNonCloudRows() {
         assertEquals(V2DetailDialogKind.Session, v2DetailDialogKind("request"))
+        assertEquals("打开会话详情", v2DetailOpenLabel("打开%1\$s", "会话详情"))
+        // 英文模板同样要落在「动词 + 标题」上；下标写错（比如 %2$s）这里会直接对不上。
+        assertEquals("Open Hourly aggregate", v2DetailOpenLabel("Open %1\$s", "Hourly aggregate"))
+        assertEquals("Open Session details", v2DetailOpenLabel("Open %1\$s", "Session details"))
     }
 }

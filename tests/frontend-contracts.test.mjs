@@ -6877,6 +6877,20 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
     '按日复盘卡丢了覆盖区间');
 });
 
+test('Android 明细点击提示按身份派生标题，两种身份指向不同资源', () => {
+  // 每晚评审 P1-4：两条 JVM 用例原本都只断「身份枚举」，把标题传错、或把动作名整个丢掉仍然绿。
+  // JVM 里拿不到 Resources（资源桩所有 id 都是 0），所以「两种身份指向不同标题」改在这里读源码守。
+  const row = readSource(path.join(
+    process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile',
+    'ui', 'details', 'V2DetailRow.kt'));
+  const resolver = between(row, 'internal fun v2DetailDialogTitleRes(', 'internal fun v2DetailDialogTitle(');
+  assert.match(resolver, /V2DetailDialogKind\.CloudAggregate -> R\.string\.detail_dialog_aggregate/u);
+  assert.match(resolver, /V2DetailDialogKind\.Session -> R\.string\.detail_dialog_session/u);
+  // 点击提示必须由「模板 + 标题」组成，而不是自己再写一句。
+  assert.match(row, /res\.getString\(R\.string\.detail_open\), v2DetailDialogTitle\(kind, res\)/u,
+    '点击提示没有从弹窗标题派生');
+});
+
 test('Android 构成环没有来源时说「暂无构成」，不写「未显示 100%」', () => {
   // T10.143f 起在 ui/charts/DonutChartCanvas.kt；旧切片（到 HeatmapCellSelection）恰好就是这一个函数。
   const donut = withoutComments(androidUiDeclaration('V2DonutChart'));
