@@ -6708,9 +6708,12 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   assert.doesNotMatch(daily, /String\.format/u, 'dailyAmountLabel 又自己格式化金额');
   // 小组件与海报不再各写一份不带千分位的 ¥%.2f。
   const widgetModel = readSource(path.join(ANDROID_MOBILE_DIR, 'widget', 'WidgetModel.kt'));
-  assert.match(widgetModel,
-    /internal fun formatCny\(value: Double\?, masked: Boolean = false\): String =\s*if \(masked\) "¥\*\*\*\.\*" else formatCurrencyAmount\(value, CurrencyUnit\.CNY\)/u,
-    '小组件金额没走共用出口');
+  // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍是同一个 formatCurrencyAmountOrNull。
+  assert.match(
+    widgetModel,
+    /internal fun formatCnyOrNull\(value: Double\?, masked: Boolean = false\): String\? =\s*if \(masked\) "¥\*\*\*\.\*" else formatCurrencyAmountOrNull\(value, CurrencyUnit\.CNY\)/u,
+    '小组件金额没走共用出口'
+  );
   // 海报的文案/格式化按 ADR-ARCH-080 拆到 SharePosterCopyFormatting.kt：读 SharePoster*.kt 全集，
   // 免得下次再拆一次就假失败。
   const poster = fs.readdirSync(ANDROID_MOBILE_DIR)

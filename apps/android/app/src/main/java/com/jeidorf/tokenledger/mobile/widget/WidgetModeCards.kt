@@ -210,7 +210,7 @@ internal fun SingleUsageCard(
             }
             Spacer(GlanceModifier.height(2.dp))
             WidgetText(
-                widgetString(R.string.widget_cost_label_value, formatCny(usage.costCny, isCostMasked)),
+                widgetString(R.string.widget_cost_label_value, formatCnyOrNull(usage.costCny, isCostMasked) ?: widgetString(R.string.common_unavailable)),
                 colors.text, 10.sp, FontWeight.Bold,
                 modifier = GlanceModifier.fillMaxWidth()
             )
@@ -234,7 +234,7 @@ internal fun SingleUsageCard(
             Spacer(GlanceModifier.width(10.dp))
             Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.End) {
                 WidgetText(widgetString(R.string.widget_cost_label), colors.muted, 8.sp, align = TextAlign.End)
-                WidgetText(formatCny(usage.costCny, isCostMasked), colors.text, 11.sp, FontWeight.Bold)
+                WidgetText(formatCnyOrNull(usage.costCny, isCostMasked) ?: widgetString(R.string.common_unavailable), colors.text, 11.sp, FontWeight.Bold)
                 if (size.width >= 210.dp) {
                     WidgetText(widgetString(R.string.widget_updated_at, usage.freshnessText), colors.faint, 8.sp, align = TextAlign.End)
                 }
@@ -325,7 +325,7 @@ internal fun BarUsageComboCard(
                     WidgetText(formatCompactTokens(usage.effectiveTokens),
                         colors.text, 17.sp, FontWeight.Bold, align = TextAlign.End)
                 }
-                WidgetText(widgetString(R.string.widget_cost_prefix, formatCny(usage.costCny, costMasked)), colors.muted, 12.sp)
+                WidgetText(widgetString(R.string.widget_cost_prefix, formatCnyOrNull(usage.costCny, costMasked) ?: widgetString(R.string.common_unavailable)), colors.muted, 12.sp)
             } else {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(GlanceModifier.defaultWeight()) {
@@ -335,7 +335,7 @@ internal fun BarUsageComboCard(
                     Spacer(GlanceModifier.width(12.dp))
                     Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.End) {
                         WidgetText(widgetString(R.string.widget_cost_label), colors.muted, 11.sp, align = TextAlign.End)
-                        WidgetText(formatCny(usage.costCny, costMasked), colors.text, 15.sp, FontWeight.Bold,
+                        WidgetText(formatCnyOrNull(usage.costCny, costMasked) ?: widgetString(R.string.common_unavailable), colors.text, 15.sp, FontWeight.Bold,
                             align = TextAlign.End)
                     }
                 }
@@ -401,7 +401,7 @@ internal fun QuotaBarsCard(
                         R.string.widget_range_usage_line,
                         widgetString(it.range.labelRes),
                         formatCompactTokens(it.effectiveTokens),
-                        formatCny(it.costCny, costMasked)
+                        formatCnyOrNull(it.costCny, costMasked) ?: widgetString(R.string.common_unavailable)
                     )
                 } ?: widgetString(R.string.widget_usage_unsynced_short),
                     colors.text, 11.sp, FontWeight.Bold, align = TextAlign.End

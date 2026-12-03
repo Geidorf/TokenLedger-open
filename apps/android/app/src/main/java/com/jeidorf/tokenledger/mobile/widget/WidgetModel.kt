@@ -12,6 +12,8 @@ import com.jeidorf.tokenledger.mobile.formatTokenMagnitude
 import com.jeidorf.tokenledger.mobile.formatWidgetChangePercent
 import com.jeidorf.tokenledger.mobile.quotaAvailablePercent
 import kotlin.math.roundToLong
+import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
+import com.jeidorf.tokenledger.mobile.formatCurrencyAmountOrNull
 
 /**
  * 小组件呈现模式。前四项是当前公开 Provider 的固定样式；[MultiBar] 仅用于读取旧实例，
@@ -231,7 +233,11 @@ internal fun widgetProgressQuotaWindow(
  * `<¥0.01`；读不到、非有限或为负写「不可得」，不再画成 ¥0.00（T10.154 A19）。
  */
 internal fun formatCny(value: Double?, masked: Boolean = false): String =
-    if (masked) "¥***.*" else formatCurrencyAmount(value, CurrencyUnit.CNY)
+    formatCnyOrNull(value, masked) ?: VALUE_UNAVAILABLE
+
+/** 缺值返回 null，「不可得」由挂件侧从资源取（ADR-ARCH-321）。 */
+internal fun formatCnyOrNull(value: Double?, masked: Boolean = false): String? =
+    if (masked) "¥***.*" else formatCurrencyAmountOrNull(value, CurrencyUnit.CNY)
 
 /** 受限版面未展示的额度窗口数；非正数不占用布局。 */
 internal fun formatHiddenWindowCount(count: Int): String? =

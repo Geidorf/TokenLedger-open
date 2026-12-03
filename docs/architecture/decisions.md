@@ -307,6 +307,7 @@
 - [ADR-ARCH-322](#adr-arch-322) 「不可得」专项第 2 步：占比域四个调用点改用 `...OrNull`
 - [ADR-ARCH-323](#adr-arch-323) 「不可得」专项第 3 步：变化率、金额展示与内部调用点改走 `...OrNull`
 - [ADR-ARCH-324](#adr-arch-324) 「不可得」专项第 4 步：海报的净节省改走 `...OrNull`
+- [ADR-ARCH-325](#adr-arch-325) 「不可得」专项第 5 步：小组件金额改走 `...OrNull`
 
 ---
 
@@ -6995,6 +6996,26 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 `formatScrubAccessibilityDescription` 一起改成能表达缺值）、`WidgetModel.formatCny`（7 个调用点，含
 `QuickTileContent` 这种拿不到 `Context` 的地方）、`HeatmapValueFormat.format`（1 个调用点，纯函数）。
 这三处迁完，两个 `const val` 才能删。
+
+**验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
+`test:frontend` 331。
+
+## ADR-ARCH-325 「不可得」专项第 5 步：小组件金额改走 `...OrNull`
+
+**背景**：`widget/WidgetModel.formatCny` 是小组件族的金额出口，7 个调用点分布在
+`WidgetModeCards`（5）、`WidgetLayout`（1）与 `QuickTileContent`（2，拿不到 `Context`）。
+
+**改动（本批先做拿得到资源的前 6 处）**：
+- `WidgetModel` 新增 `formatCnyOrNull`，`formatCny` 保留为兼容包装；
+- `WidgetModeCards` 5 处改用 `formatCnyOrNull(...) ?: widgetString(R.string.common_unavailable)`
+  （这个文件本来就有 `widgetString` 小壳，ADR-ARCH-292 建的）；
+- `WidgetLayout` 1 处用 `look.text(R.string.common_unavailable)`（该函数本来就收 `TextLookup`）。
+
+**踩到的**：`WidgetModel` 与使用方**同包**（`...mobile.widget`），第一次按惯例加了
+`import com.jeidorf.tokenledger.mobile.formatCnyOrNull` 反而找不到——同包顶层函数不需要 import。
+
+**剩下的**：`QuickTileContent` 那 2 处（快速设置磁贴，构造时没有 `Context`/`Resources`）、
+`CurrencyUnit.format`（2 处）、`HeatmapValueFormat.format`（1 处）。这三处迁完才能删两个 `const val`。
 
 **验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
 `test:frontend` 331。

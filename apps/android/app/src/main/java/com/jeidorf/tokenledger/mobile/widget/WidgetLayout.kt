@@ -63,7 +63,7 @@ internal fun widgetUsageDescription(usage: WidgetUsage, masked: Boolean, look: T
         R.string.widget_usage_description,
         look.text(usage.range.labelRes),
         formatCompactTokens(usage.effectiveTokens),
-        formatCny(usage.costCny, masked),
+        formatCnyOrNull(usage.costCny, masked) ?: look.text(R.string.common_unavailable),
         usage.freshnessText
     )
 
