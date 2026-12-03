@@ -430,6 +430,13 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
    「@Composable invocations can only happen from the context of a @Composable function」。
    正确顺序：**先给这 9 处把时间戳提到上层算成局部量**（或把 `res` 作为参数传进那个 Modifier 扩展），
    再动纯函数签名——这与 ADR-ARCH-267 里 `tokenModeToggle` 的「先解连锁点」是同一手法。
+
+   **2026-12-04 再测（同一批，仍回滚）**：把 `v2ShortDateTime` 改成返回 `String?` 后，9 处错误精确落在
+   `V2AmbientQuotaComponents` ×4（`observedLabel = …` 在 `semantics { }` 里）、`V2WidgetPreviewCard` ×1、
+   `V2QuotaSummaryCard` ×1、`V2AtomicComponents` ×3——**最后一处是 `Modifier` 扩展（`fun Modifier.…`），
+   根本没有 composable 作用域**，只能像 `tokenModeToggle` 那样把渲染好的字符串当参数传进去。
+   所以这一项的正确开工顺序是：**先改那个 Modifier 扩展的签名并改完它的调用点**（连锁点），
+   再处理另外 6 处 `semantics { }` 的局部量提升，最后才动 `v2ShortDateTime` 本身。
 2. `ui/dimensions` **58**、`ui/rhythm` **34**——composable 为主，直接 `stringResource`；
 3. 「渲染层产出中文、逻辑层再用中文判断」那一批：`LedgerQuotaCardLogic` 35 条 + `v2CacheHit` 的
    「不可得」+ `v2QuotaReason` 等 formatters，要一起改成「kind + 数字」；
