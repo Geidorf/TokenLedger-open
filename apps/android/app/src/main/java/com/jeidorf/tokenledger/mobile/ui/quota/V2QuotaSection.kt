@@ -97,7 +97,7 @@ internal fun LazyListScope.v2QuotaItems(
                 V2QuotaTransportLine(
                     palette = palette,
                     label = stringResource(R.string.quota_synced_label),
-                    timestamp = v2ShortDateTime(quota.snapshot.generatedAt),
+                    timestamp = v2ShortDateTime(quota.snapshot.generatedAt, LocalContext.current.resources),
                     refreshing = quota.refreshing || dashboardLoading,
                     onRefresh = onRefresh
                 )
@@ -217,7 +217,7 @@ internal fun V2QuotaHistoryGroup(
     var expanded by rememberSaveable { mutableStateOf(QUOTA_HISTORY_DEFAULT_EXPANDED) }
     val motion = ledgerMotionEnabled(palette.isEInk)
     val res = LocalContext.current.resources
-    val latestObservedAt = latestQuotaObservedAt(providers)?.let(::v2ShortDateTime)
+    val latestObservedAt = latestQuotaObservedAt(providers)?.let { v2ShortDateTime(it, res) }
         ?: res.getString(R.string.quota_observed_unknown)
     // `semantics { }` 里不能调 composable：三个句子先算好（ADR-ARCH-272）。
     val expandedWord = res.getString(R.string.quota_history_expanded)

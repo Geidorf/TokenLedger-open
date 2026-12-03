@@ -398,7 +398,7 @@ internal fun V2ProviderWindowRow(
                 Text("·", color = palette.faint, style = LedgerType.caption)
                 Text(
                     if (presentation.status == QuotaWindowStatus.Stale) {
-                        androidRes.getString(R.string.quota_history_observed, v2ShortDateTime(window.observedAt))
+                        androidRes.getString(R.string.quota_history_observed, v2ShortDateTime(window.observedAt, androidRes))
                     } else {
                         presentation.status.renderLabel(androidRes)
                     },

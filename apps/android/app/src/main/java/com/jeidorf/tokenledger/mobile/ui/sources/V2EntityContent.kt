@@ -439,9 +439,9 @@ internal fun V2EntityContextCard(
             V2MetricDivider(palette)
             V2MiniMetric(res.getString(R.string.entity_devices), v2FormatNumber(entity.composition.machines.size.toLong()), palette, Modifier.weight(1f))
         }
-        V2EntityContextRow(palette, res.getString(R.string.entity_peak_time), entity.peak.bucket?.let(::v2ShortDateTime) ?: "—")
-        V2EntityContextRow(palette, res.getString(R.string.entity_first_seen), v2ShortDateTime(entity.activity.firstSeenAt))
-        V2EntityContextRow(palette, res.getString(R.string.entity_last_seen), v2ShortDateTime(entity.activity.lastSeenAt))
+        V2EntityContextRow(palette, res.getString(R.string.entity_peak_time), entity.peak.bucket?.let { v2ShortDateTime(it, res) } ?: "—")
+        V2EntityContextRow(palette, res.getString(R.string.entity_first_seen), v2ShortDateTime(entity.activity.firstSeenAt, res))
+        V2EntityContextRow(palette, res.getString(R.string.entity_last_seen), v2ShortDateTime(entity.activity.lastSeenAt, res))
         visibleMachines.forEach { machine ->
             val machineTokens = v2CompositionTokens(machine, tokenDisplayMode)
             V2EntityMachineRow(

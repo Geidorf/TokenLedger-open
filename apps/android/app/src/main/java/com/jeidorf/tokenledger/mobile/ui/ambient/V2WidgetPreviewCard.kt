@@ -547,7 +547,7 @@ internal fun V2WidgetQuotaPill(
                     valueLabel = availablePercent?.let { "可用 $it%" }
                         ?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
                     resetLabel = v2ResetLabel(window.resetsAt, res),
-                    observedLabel = v2ShortDateTime(window.observedAt),
+                    observedLabel = v2ShortDateTime(window.observedAt, res),
                     res = res
                 )
             },

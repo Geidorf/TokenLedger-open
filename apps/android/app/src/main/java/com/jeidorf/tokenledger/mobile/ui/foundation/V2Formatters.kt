@@ -121,7 +121,11 @@ internal fun ComparisonKindText.render(res: Resources): String = res.getString(
     }
 )
 
-internal fun v2ShortDateTime(value: String?): String = value?.trim()?.takeIf(String::isNotEmpty)?.let { timestamp ->
+/**
+ * 短时间戳（`MM-dd HH:mm`，按设备时区）。解析不出来时返回 **null**，不返回「未知」——
+ * 「未知」是文案，属于资源（ADR-ARCH-281）。需要一句话的地方用下面的 `res` 重载。
+ */
+internal fun v2ShortDateTime(value: String?): String? = value?.trim()?.takeIf(String::isNotEmpty)?.let { timestamp ->
     runCatching {
         OffsetDateTime.parse(timestamp)
             .atZoneSameInstant(ZoneId.systemDefault())
@@ -132,10 +136,13 @@ internal fun v2ShortDateTime(value: String?): String = value?.trim()?.takeIf(Str
             ?.let { match -> "${match.groupValues[1]} ${match.groupValues[2]}" }
             ?: timestamp
     }
-} ?: "未知"
+}
+
+internal fun v2ShortDateTime(value: String?, res: Resources): String =
+    v2ShortDateTime(value) ?: res.getString(R.string.common_unknown)
 
 internal fun v2ResetLabel(value: String?, res: Resources): String =
-    value?.let { res.getString(R.string.quota_reset_label, v2ShortDateTime(it)) }
+    value?.let { res.getString(R.string.quota_reset_label, v2ShortDateTime(it, res)) }
         ?: res.getString(R.string.quota_reset_unknown)
 
 internal fun QuotaCapability.render(res: Resources): String = res.getString(

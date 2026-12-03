@@ -6783,7 +6783,8 @@ test('Android 额度页外层只写到分钟，完整时间戳留在详情', () 
   // 那里已经有三份（云端投影 / 观测 / 抓取）。
   const header = withoutComments(quotaItems.slice(headerStart, headerEnd));
   assert.ok(header.length > 0, '找不到额度页顶栏');
-  assert.match(header, /timestamp = v2ShortDateTime\(quota\.snapshot\.generatedAt\)/u,
+  // ADR-ARCH-281 起 `v2ShortDateTime` 解析不出来时返回 null，要多传 `Resources` 才拿到一句话。
+  assert.match(header, /timestamp = v2ShortDateTime\(quota\.snapshot\.generatedAt, LocalContext\.current\.resources\)/u,
     '额度页外层又用回了完整时间戳');
   assert.doesNotMatch(header, /quotaFullTimestamp/u, '额度页外层又用回了完整时间戳');
 

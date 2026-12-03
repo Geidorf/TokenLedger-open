@@ -130,7 +130,7 @@ internal fun V2QuotaSummaryRow(
                     statusLabel = statusText,
                     valueLabel = availablePercent?.let(::quotaAvailableAccessibilityLabel),
                     resetLabel = v2ResetLabel(window.resetsAt, res),
-                    observedLabel = v2ShortDateTime(window.observedAt),
+                    observedLabel = v2ShortDateTime(window.observedAt, res),
                     res = res
                 )
             },
@@ -202,7 +202,7 @@ internal fun V2QuotaSummaryRow(
         }
         quotaHistoryMetadata(
             status = providerStatus,
-            observedLabel = v2ShortDateTime(window.observedAt)
+            observedLabel = v2ShortDateTime(window.observedAt, res)
         )?.let { metadata ->
             Text(
                 metadata.renderLabel(res),

@@ -176,7 +176,7 @@ internal fun V2AmbientQuotaRing(
                 statusLabel = statusText,
                 valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
                 resetLabel = v2ResetLabel(window.resetsAt, res),
-                observedLabel = v2ShortDateTime(window.observedAt),
+                observedLabel = v2ShortDateTime(window.observedAt, res),
                 res = res
             )
         }
@@ -289,8 +289,8 @@ internal fun V2AmbientQuotaRing(
                 when (status) {
                     QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
                     QuotaProviderStatus.Stale ->
-                        "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt)}"
-                    else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt)}"
+                        "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
+                    else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
                 },
                 color = if (status == QuotaProviderStatus.Ok) palette.faint else accent,
                 fontSize = detailTextSize,
@@ -499,7 +499,7 @@ internal fun V2AmbientQuotaRow(
                     statusLabel = statusText,
                     valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
                     resetLabel = v2ResetLabel(window.resetsAt, res),
-                    observedLabel = v2ShortDateTime(window.observedAt),
+                    observedLabel = v2ShortDateTime(window.observedAt, res),
                     res = res
                 )
             },
@@ -536,8 +536,8 @@ internal fun V2AmbientQuotaRow(
             when (status) {
                 QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
                 QuotaProviderStatus.Stale ->
-                    "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt)}"
-                else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt)}"
+                    "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
+                else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
             },
             color = if (status == QuotaProviderStatus.Ok) palette.faint else accent,
             fontSize = AmbientFont.small,
@@ -592,7 +592,7 @@ internal fun V2AmbientQuotaFreshnessLine(
         ?.joinToString(" · ") { provider ->
             val name = provider.renderDisplayName(res).substringBefore(' ')
             val observedAt = provider.windows.maxOfOrNull { it.observedAt }
-            "$name ${v2ShortDateTime(observedAt)}"
+            "$name ${v2ShortDateTime(observedAt, res)}"
         }
         ?: "额度待同步"
     Text(
@@ -646,7 +646,7 @@ internal fun V2AmbientQuotaBarCard(
                     statusLabel = statusText,
                     valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
                     resetLabel = v2ResetLabel(window.resetsAt, res),
-                    observedLabel = v2ShortDateTime(window.observedAt),
+                    observedLabel = v2ShortDateTime(window.observedAt, res),
                     res = res
                 )
             },
@@ -675,8 +675,8 @@ internal fun V2AmbientQuotaBarCard(
             when (status) {
                 QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
                 QuotaProviderStatus.Stale ->
-                    "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt)}"
-                else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt)}"
+                    "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
+                else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
             },
             color = if (status == QuotaProviderStatus.Ok) palette.faint else accent,
             fontSize = AmbientFont.body,

@@ -678,7 +678,8 @@ internal fun V2AmbientFreshnessFooter(
             "看板 · ${v2ShortDateTime(
                 state.lastUpdatedEpochMillis?.let {
                     Instant.ofEpochMilli(it).toString()
-                }
+                },
+                res
             )}${if (state.showingCachedData) " · 本地缓存" else ""}",
             color = palette.muted,
             fontSize = AmbientFont.body,
@@ -690,7 +691,7 @@ internal fun V2AmbientFreshnessFooter(
             quota.snapshot.providers.orderedQuotaProvidersForDisplay().forEach { provider ->
                 val observedAt = provider.windows.minOfOrNull { it.observedAt }
                 Text(
-                    "${provider.renderDisplayName(res)} · ${provider.status.renderLabel(res)} · ${v2ShortDateTime(observedAt)}",
+                    "${provider.renderDisplayName(res)} · ${provider.status.renderLabel(res)} · ${v2ShortDateTime(observedAt, res)}",
                     color = palette.muted,
                     fontSize = AmbientFont.body,
                     style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),

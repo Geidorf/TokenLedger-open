@@ -263,6 +263,7 @@
 - [ADR-ARCH-278](#adr-arch-278) 日历两个小文件清零：能复用的「取消 / 查看当天」不新建键
 - [ADR-ARCH-279](#adr-arch-279) 主卡三件套收成语义：胶囊 / 趋势入口 / 副行
 - [ADR-ARCH-280](#adr-arch-280) 三格槽位语义化：`TodayHeroPresentation.kt` 整份归零
+- [ADR-ARCH-281](#adr-arch-281) `v2ShortDateTime` 不再替调用点说「未知」
 
 ---
 
@@ -5982,3 +5983,28 @@ Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
 `test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-281 `v2ShortDateTime` 不再替调用点说「未知」
+
+**背景**：`ui/foundation/V2Formatters.kt` 的 `v2ShortDateTime(value)` 是纯格式化函数，解析失败时直接返回
+中文「未知」。它是**最后一处**把文案埋进格式化器的写法（`v2ResetLabel`、`v2CacheHit` 都已改成返回 null，
+见 ADR-ARCH-255/258），也是「非 composable 专项」里唯一没解开的结：16 个调用点，其中 10 个在 ambient、
+2 个在 `V2QuotaSection`、还有额度摘要卡、来源实体页等。
+
+**决定**：`v2ShortDateTime(value): String?`（解析不出来就 null）+ `v2ShortDateTime(value, res): String`
+（取 `common_unknown`）。**16 个调用点全部显式传 `Resources`**——不是加一个默认参数，因为默认参数会
+让「哪一处说未知」重新变得不可见；已经有 `res` 在作用域的传 `res`，`semantics { }` 里也可以传（它不是 composable）。
+唯一两处保留 nullable 形式的是 `v2TopStatus`（它把快照时间当**数据**放进 `V2TopStatus.RefreshingSnapshot`，
+渲染时才落字，ADR-ARCH-277 已经这么设计了）。
+
+**踩到的坑**：`V2QuotaSection` 里 `res` 在 LazyList 的 item lambda 里不可见，写成 `, res)` 会撞上包名
+`androidx.compose.ui.res`，报 `expression expected, but package name found`（第四次踩同一个坑）。
+那处改用内联 `LocalContext.current.resources`。
+
+**契约测试同步**：`tests/frontend-contracts.test.mjs` 那条「额度页外层只写到分钟」是按源码文本断言的，
+锚点从 `v2ShortDateTime(quota.snapshot.generatedAt)` 改成带 `LocalContext.current.resources` 的新写法。
+
+**收敛**：`V2Formatters.kt` **1 → 0**（安卓 88 → **87 文件**、1,019 → **1,018 条**）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
+（0 张需要重录）、`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`。
