@@ -6900,9 +6900,11 @@ test('Android 设置页不替别的屏改口：断网时不写「已连接／已
   // 断网走查时这两行写着「已连接 / 已同步」，而顶栏正写着「网络不可用」、
   // 额度页正写着「本机历史快照」。同一个 App 的三屏不能互相打脸。
   assert.doesNotMatch(settings, /"已连接"/u, '设置页又断言起了连接状态');
-  assert.match(settings, /contractVersion \?: 1\) >= 2\) "已启用" else "兼容模式"/u,
+  // 文案已进资源（ADR-ARCH-239），断言跟着看「走哪个键」：契约版本与连接状态仍是两件事，
+  // 历史快照与已同步仍是两种说法。
+  assert.match(settings, /contractVersion \?: 1\) >= 2\) res\.getString\(R\.string\.me_contract_enabled\) else res\.getString\(R\.string\.me_contract_compat\)/u,
     'Stats v2 那行说的是契约版本，不是连接');
-  assert.match(settings, /is QuotaUiState\.Available -> if \(quota\.showingCachedData\) "本机历史快照" else "已同步"/u,
+  assert.match(settings, /is QuotaUiState\.Available -> if \(quota\.showingCachedData\) res\.getString\(R\.string\.me_quota_local_snapshot\) else res\.getString\(R\.string\.me_quota_synced\)/u,
     '额度快照那行没有区分历史快照与已同步');
 });
 

@@ -222,6 +222,7 @@
 - [ADR-ARCH-236](#adr-arch-236) 删掉 316 行的根包转发门面：45 个「要改 import 的文件」实际只剩 26 个
 - [ADR-ARCH-237](#adr-arch-237) 截图参考图按 `locale` 全量拉绿：52 张里 39 张是纯改名，7 张是五周的陈旧金图
 - [ADR-ARCH-238](#adr-arch-238) 明细页 i18n：把「弹窗是哪一种」从中文句子变成枚举，读屏提示派生而不重写
+- [ADR-ARCH-239](#adr-arch-239) 设置区的 12 条新键 + 12 条复用：同一个词在两屏上说同一句话
 
 ---
 
@@ -4973,3 +4974,21 @@ locale 是 `en`：这些文案以前是 Kotlin 字面量（永远中文），现
 **验证**：`android:check:offline`（87 个 JVM 测试类）、`android:verify`、`android:screenshot`
 （6 个受影响预览补 `locale = "zh-rCN"` 后重录，逐张与旧图比对**像素完全一致**，344 项 0 失败）、
 `test:frontend`、`check:architecture`、`check:copy`（安卓 1,554/124 → **1,533/123**）。
+
+## ADR-ARCH-239 设置区的 12 条新键 + 12 条复用：同一个词在两屏上说同一句话
+
+**背景**：`ui/settings/V2SettingsSections.kt` 24 条中文（横屏、显示模式、数据与契约、摆件与能耗四张卡）。
+其中 12 条在「我的」页迁资源时已经成键（ADR-ARCH-227：`me_force_landscape`、`me_stats_basis`、
+`me_contract_enabled`、`me_quota_snapshot`…），另 12 条是这块表面独有的说法。
+
+**决定**：**复用已存在的键，不为了「归属清晰」再抄一份**。同一个词在两屏上说着同一句话时，两份键迟早
+各改一次、然后不一致；差异真的出现时再拆（本批唯一拆出来的是缓存说明——设置页写「读写独立，不重复计入
+有效 Token」，我的页写「读写单列，不计入有效 Token」，措辞不同，所以 `settings_cache_meta` 单独成键）。
+新建 12 条 `settings_*` 键，四张卡全部走 `LocalContext.current.resources`。
+
+**代价**：`settings_*` 的前缀看起来像「这一屏的私有词表」，实际其中一半是跨屏共享的 `me_*` 键。
+这是有意的取舍：**键属于「同一句话」，不属于「哪个页面先说」**。
+
+**验证**：`android:check:offline`、`android:verify`、`android:screenshot`（1 个受影响预览补 `locale`
+后重录，与旧图像素完全一致，344 项 0 失败）、`test:frontend`、`check:architecture`、`check:copy`
+（安卓 1,533/123 → **1,509/122**）。

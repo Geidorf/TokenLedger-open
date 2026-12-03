@@ -136,4 +136,16 @@
     <string name="detail_tokens_cached">缓存 %1$s</string>
     <string name="detail_filter_session">按此会话过滤</string>
     <string name="detail_close">关闭</string>
+    <string name="settings_orientation_sensor">传感器横屏</string>
+    <string name="settings_display_mode">显示模式</string>
+    <string name="settings_section_contract">数据与契约</string>
+    <string name="settings_cache_meta">读写独立，不重复计入有效 Token</string>
+    <string name="settings_section_standby">摆件与能耗</string>
+    <string name="settings_live_widget">精美摆件</string>
+    <string name="settings_live_widget_meta">数据变化时更新</string>
+    <string name="settings_eink">墨水屏</string>
+    <string name="settings_eink_meta">静态单色 · 15 分钟刷新</string>
+    <string name="settings_system_constraints">系统约束</string>
+    <string name="settings_system_constraints_meta">尊重省电、热状态与动画倍率</string>
+    <string name="settings_open_fullscreen">进入全屏摆件</string>
 </resources>

@@ -136,4 +136,16 @@
     <string name="detail_tokens_cached">Cached %1$s</string>
     <string name="detail_filter_session">Filter by this session</string>
     <string name="detail_close">Close</string>
+    <string name="settings_orientation_sensor">Landscape (sensor)</string>
+    <string name="settings_display_mode">Display mode</string>
+    <string name="settings_section_contract">Data and contracts</string>
+    <string name="settings_cache_meta">Read and write listed separately; never counted twice</string>
+    <string name="settings_section_standby">Ornament and power</string>
+    <string name="settings_live_widget">Polished ornament</string>
+    <string name="settings_live_widget_meta">Updates when data changes</string>
+    <string name="settings_eink">E-ink</string>
+    <string name="settings_eink_meta">Static mono · refreshes every 15 minutes</string>
+    <string name="settings_system_constraints">System constraints</string>
+    <string name="settings_system_constraints_meta">Respects battery saver, thermals and animation scale</string>
+    <string name="settings_open_fullscreen">Open full-screen ornament</string>
 </resources>
