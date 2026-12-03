@@ -395,4 +395,24 @@
     <string name="common_unknown">Unknown</string>
     <string name="quota_a11y_updated">updated %1$s</string>
     <string name="a11y_list_separator">, </string>
+    <string name="rhythm_state_loading">Reading activity rhythm…</string>
+    <string name="rhythm_state_signed_out">Sign in to see activity rhythm.</string>
+    <string name="rhythm_failure_not_deployed">Activity rhythm is not enabled in the cloud yet; it appears after the database update.</string>
+    <string name="rhythm_failure_unauthorized">Your session expired. Pull to refresh on Overview and come back.</string>
+    <string name="rhythm_failure_bad_format">The cloud returned an unexpected activity-rhythm format, so it cannot be shown.</string>
+    <string name="rhythm_failure_unavailable">Activity rhythm cannot be read right now; try again later.</string>
+    <string name="rhythm_weekday_mon">Mon</string>
+    <string name="rhythm_weekday_tue">Tue</string>
+    <string name="rhythm_weekday_wed">Wed</string>
+    <string name="rhythm_weekday_thu">Thu</string>
+    <string name="rhythm_weekday_fri">Fri</string>
+    <string name="rhythm_weekday_sat">Sat</string>
+    <string name="rhythm_weekday_sun">Sun</string>
+    <string name="rhythm_date_pattern">MMM d</string>
+    <string name="rhythm_hours_empty">No usage in any hour</string>
+    <string name="rhythm_hours_prefix">Hours with usage: </string>
+    <string name="rhythm_hour_usage">%1$d:00 %2$s</string>
+    <string name="rhythm_hours_separator">, </string>
+    <string name="rhythm_busiest_weekday">%1$s has the most usage · darker means more tokens</string>
+    <string name="rhythm_weekday_total">%1$s, %2$s effective tokens in total; </string>
 </resources>

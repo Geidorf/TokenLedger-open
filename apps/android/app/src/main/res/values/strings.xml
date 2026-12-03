@@ -395,4 +395,24 @@
     <string name="common_unknown">未知</string>
     <string name="quota_a11y_updated">更新于 %1$s</string>
     <string name="a11y_list_separator">，</string>
+    <string name="rhythm_state_loading">正在读取活动节律…</string>
+    <string name="rhythm_state_signed_out">登录后可查看活动节律。</string>
+    <string name="rhythm_failure_not_deployed">云端还没开通活动节律，更新云端数据库后这里会显示。</string>
+    <string name="rhythm_failure_unauthorized">登录已过期，回到概览下拉刷新后再看。</string>
+    <string name="rhythm_failure_bad_format">云端返回的活动节律格式不对，暂时无法显示。</string>
+    <string name="rhythm_failure_unavailable">暂时读不到活动节律，稍后再试。</string>
+    <string name="rhythm_weekday_mon">一</string>
+    <string name="rhythm_weekday_tue">二</string>
+    <string name="rhythm_weekday_wed">三</string>
+    <string name="rhythm_weekday_thu">四</string>
+    <string name="rhythm_weekday_fri">五</string>
+    <string name="rhythm_weekday_sat">六</string>
+    <string name="rhythm_weekday_sun">日</string>
+    <string name="rhythm_date_pattern">M月d日</string>
+    <string name="rhythm_hours_empty">各时段都没有用量</string>
+    <string name="rhythm_hours_prefix">有用量的时段：</string>
+    <string name="rhythm_hour_usage">%1$d 点 %2$s</string>
+    <string name="rhythm_hours_separator">、</string>
+    <string name="rhythm_busiest_weekday">周%1$s用得最多 · 颜色越深 Token 越多</string>
+    <string name="rhythm_weekday_total">周%1$s，合计 %2$s 有效 Token；</string>
 </resources>

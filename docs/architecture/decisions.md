@@ -243,6 +243,7 @@
 - [ADR-ARCH-257](#adr-arch-257) 额度恢复指引归一成 `QuotaRecoveryGuide`：reasonCode 与「该说什么」分开
 - [ADR-ARCH-258](#adr-arch-258) 时间戳与相对重置「算不出来」时返回 `null`，不再各自背一句「未知」
 - [ADR-ARCH-259](#adr-arch-259) 额度读屏内容拆成「片段顺序」+「连接词」：`LedgerQuotaCardLogic` 中文基线归零
+- [ADR-ARCH-260](#adr-arch-260) 活动节律：星期标签与日期格式也是文案，读屏列表只挑「哪些小时有量」
 
 ---
 
@@ -5514,3 +5515,28 @@ fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败，中文输出逐字未变）、`test:frontend` 330、`check:architecture`、
 `check:docs`、`check:copy`（安卓 1,239/106 → **1,238/105**）。
+
+## ADR-ARCH-260 活动节律：星期标签与日期格式也是文案，读屏列表只挑「哪些小时有量」
+
+**背景**：`ui/rhythm/V2RhythmSection.kt` 34 条中文，其中三类是纯函数里的「数据性文案」：
+
+1. `rhythmFailureMessage(failure)` 直接返回四句中文；同文件还有「正在读取 / 登录后可查看」两句；
+2. `WEEKDAY_LABELS = listOf("一"…"日")` 是**星期名**——英文下是 `Mon`…`Sun`，不是单字；
+3. `RANGE_DATE = DateTimeFormatter.ofPattern("M月d日")` —— **日期格式本身也是文案**（英文是 `MMM d`）；
+4. `rhythmHourBreakdown(tokens)` 把「有用量的时段：」+ 顿号 + 「N 点 M」拼成一句，JVM 测试只能断言整句。
+
+**决定**：
+
+- `RhythmReadFailure.render(res)`；两句状态文案进资源（`rhythm_state_*`）；
+- 星期名改成 `WEEKDAY_LABEL_RES` + `weekdayLabel(day, res)` —— **中文单字是巧合，英文是缩写**，所以不能靠
+  `"周" + 标签` 拼（那样英文会变成「周Mon」），整句改成模板 `rhythm_busiest_weekday` = `周%1$s用得最多 · …`；
+- 日期格式从资源读：`rhythmDateFormatter(res)`，中文仍是 `M月d日`（逐字不变），英文是 `MMM d`；
+- `rhythmHourBreakdown` 拆成 `rhythmHourUsage(tokens): List<Pair<Int, Long>>`（挑哪些小时、什么顺序）+
+  `rhythmHourBreakdown(tokens, res)`（前缀、分隔符、每格模板）。测试改断言 `[(9, 1200), (14, 35000)]`。
+
+**教训**：`"周" + 星期名` 这种「固定字 + 可变字」的拼接在中文里天然，在英文里立刻暴露——与 ADR-ARCH-252
+「前导标点也属于文案」同源。**能整句成模板的时候，不要留固定字在代码里**。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败，中文逐字未变）、`test:frontend` 330、`check:copy`
+（安卓 1,238/105 → **1,219/105**；该文件 34 → 15）。
