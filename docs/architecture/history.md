@@ -480,3 +480,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 成就/结算单/信号三档海报的 24 条（连续·协作·记录、结算单标题与已结算、X总计、六行明细、输入/输出/缓存竖排三段等） | 三个 `draw*` 各加 `resources`；重复标签全部复用既有键，拼接全部改模板（信号三段是竖排，换序会读不通）。5 张 1080 导出图按流程重录。`SharePosterRenderer` 51 → 27，安卓 766 → 742 条 | ADR-ARCH-299 |
 | 海报四处的 19 条（成就事实三格与竖排`天`、结算单记录标题与 IO 行、信号走带词、页脚含估算/费用已隐藏/生成于） | `brandFooter`（5 个调用点）与 `drawComposition` 各加 `resources`；页脚三个事实拆成三条资源。`SharePosterRenderer` 27 → 8（剩的就是「周报→周记」中文后缀替换，留给 `ShareSummary` 结构改造）。安卓 742 → 723 条 | ADR-ARCH-300 |
 | 「纯逻辑要吐可翻译句子」与「JVM 单测拿不到 `Resources`」的死结（ADR-ARCH-301） | 新增 `TextLookup` 窄接口：生产 `ResourceTextLookup(res)` 转发 `getString`，测试 `MapTextLookup` 用 id→模板表（按序号代入、`%%` 还原、缺 id 抛异常）。零 Compose 依赖，断言仍是整句。JVM 测试类 88 → 89，文案基线 723 不变 | ADR-ARCH-302 |
+| 离线 R 桩给所有资源键写 `const val = 0`，`MapTextLookup` 的键因此全部塌成一个 | 改成按名字排序的序号（`index + 1`）：不同键绝不碰撞、同一版本内稳定。这是「纯逻辑要吐可翻译句子」那批迁移的前置条件。89 个 JVM 测试类仍全绿 | ADR-ARCH-303 |

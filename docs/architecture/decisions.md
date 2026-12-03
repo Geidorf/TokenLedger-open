@@ -285,6 +285,7 @@
 - [ADR-ARCH-300](#adr-arch-300) 海报渲染器收敛到 8 条：`brandFooter` 与 `drawComposition` 也要 `Resources`
 - [ADR-ARCH-301](#adr-arch-301) `RangeKey` 迁移卡在「JVM 测试没有 `Resources`」——这才是真正的阻塞点
 - [ADR-ARCH-302](#adr-arch-302) `TextLookup`：给「无 Compose 的纯逻辑」一条能测的取文本通道
+- [ADR-ARCH-303](#adr-arch-303) 离线 R 桩给每个资源键**不同的 id**：这是 `MapTextLookup` 能用的前提
 
 ---
 
@@ -6539,3 +6540,21 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 
 **收敛**：文件数 83 不变、文案基线 723 不变（新文件 0 条中文）；JVM 测试类 **88 → 89**。
 下一批用这条通道做 `RangeKey` / `WidgetRange` 与 `LedgerFormatting` 里那批带句子断言的函数。
+
+## ADR-ARCH-303 离线 R 桩给每个资源键**不同的 id**：这是 `MapTextLookup` 能用的前提
+
+**背景**：ADR-ARCH-302 加了 `MapTextLookup`（id → 文案的测试替身），第一次用它写测试就发现结果错位：
+`widgetQuotaValue` 期望「可用 57%」却拿到「记录数」——因为离线编译脚本给**每个资源键都写
+`const val X: Int = 0`**，`MapTextLookup` 的 map 里所有键因此是同一个 0，后写的那条覆盖全部。
+
+**决定**：`scripts/check-android-kotlin.mjs` 生成 R 桩时按**名字排序后的序号**（`index + 1`）赋 id。
+选序号而不是哈希：不同键之间绝不碰撞；同一版本内多次生成也稳定。Gradle 侧用真 `R`，不受影响。
+
+**影响面**：`android:check:offline` 的 89 个 JVM 测试类全绿（此前靠 `id != 0` 或 id 去重的断言
+本来就不可能成立，现在也仍然成立）；`AmbientModeTest` 里那两条「离线 R 桩 id 全为 0，所以不断言 id」
+的注释可以改写成真正的 id 断言——留作下一批的清理项。
+
+**为什么这条值得单独一笔**：它是**所有**「纯逻辑要吐可翻译句子」迁移的前置条件（`RangeKey`、
+`WidgetRange`、`LedgerFormatting` 都卡在这）。没有它，`TextLookup` 只是好看。
+
+**验证**：`npm run android:check:offline`（89 个测试类通过）。
