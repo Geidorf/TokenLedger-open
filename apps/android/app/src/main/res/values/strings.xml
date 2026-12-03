@@ -827,4 +827,10 @@
     <string name="cost_mask_state_shown">已显示</string>
     <string name="cost_mask_show_action">显示预估费用</string>
     <string name="cost_mask_hide_action">隐藏预估费用</string>
+    <string name="share_title_today">我的 AI 协作日报</string>
+    <string name="share_title_week">我的 AI 协作周报</string>
+    <string name="share_title_month">我的 AI 协作月报</string>
+    <string name="share_title_year">我的 AI 协作年报</string>
+    <string name="share_title_all">AI 协作里程碑</string>
+    <string name="share_title_custom">我的 AI 协作复盘</string>
 </resources>

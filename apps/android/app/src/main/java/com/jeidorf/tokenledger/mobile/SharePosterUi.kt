@@ -171,7 +171,13 @@ internal fun SharePosterSheet(
     val statsMatchRange = stats?.matchesShareRange(range) == true
     val summary = remember(stats, range, costMasked, statsMatchRange) {
         stats?.takeIf { statsMatchRange }?.let {
-            buildShareSummary(it, range, costMasked, generatedAt = Instant.now())
+            buildShareSummary(
+                it,
+                range,
+                costMasked,
+                generatedAt = Instant.now(),
+                look = ResourceTextLookup(context.resources)
+            )
         }
     }
     val colors = remember(appearance) { shareSheetColors(appearance) }

@@ -288,6 +288,7 @@
 - [ADR-ARCH-303](#adr-arch-303) 离线 R 桩给每个资源键**不同的 id**：这是 `MapTextLookup` 能用的前提
 - [ADR-ARCH-304](#adr-arch-304) `RangeKey` / `WidgetRange` 两个枚举一起进资源：先铺通道，最后才切枚举
 - [ADR-ARCH-305](#adr-arch-305) 隐藏费用开关的三句话进资源：`TextLookup` 的第二次实战
+- [ADR-ARCH-306](#adr-arch-306) 分享海报标题进资源：`buildShareSummary` 收 `look`，默认值一个字都不给
 
 ---
 
@@ -6608,3 +6609,25 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-306 分享海报标题进资源：`buildShareSummary` 收 `look`，默认值一个字都不给
+
+**背景**：`ShareSummary.kt` 48 条里先动 `shareTitle(range)`——六种周期各一句标题
+（我的 AI 协作日报 / 周报 / 月报 / 年报、AI 协作里程碑、我的 AI 协作复盘）。
+
+**决定**：`buildShareSummary(..., look: TextLookup)`，`shareTitle(range, look)` 变成「枚举 → 资源键」的映射。
+**不给默认值**：中间我试过 `look: TextLookup = MapTextLookup(emptyMap())`，编译立刻过，
+但那是**把崩溃藏起来**——生产调用点漏传时会在 `requireNotNull` 上抛「缺少资源 id」。默认参数在这个场景
+等于给漏传开了后门，所以宁可让编译器逼着 11 个调用点都写上。
+
+**调用点**：`SharePosterUi` 传 `ResourceTextLookup(context.resources)`；两个截图 fixture 传
+`ResourceTextLookup(LocalContext.current.resources)`（其中一个 fixture 因此要标 `@Composable`，
+它本来就在 composable 里被调用，只是签名没标）；`SharePosterTest` 的 11 处传 `shareFixtures()`。
+
+**踩到的小坑**：用正则给 11 个调用点批量补参数时，跨行调用（`cnyExchangeRate = 7.2,` 后面还有参数）
+被塞进了中间，编译器报的却是别的行——**批量改调用点后先 `check:offline` 再往下走**，比事后读 diff 便宜。
+
+**收敛**：`ShareSummary.kt` **48 → 42**（安卓 690 → **684 条**，文件数仍 81）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**
+（标题文案与旧金图逐像素一致）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

@@ -483,3 +483,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 离线 R 桩给所有资源键写 `const val = 0`，`MapTextLookup` 的键因此全部塌成一个 | 改成按名字排序的序号（`index + 1`）：不同键绝不碰撞、同一版本内稳定。这是「纯逻辑要吐可翻译句子」那批迁移的前置条件。89 个 JVM 测试类仍全绿 | ADR-ARCH-303 |
 | `RangeKey` / `WidgetRange` 两个枚举的名称，以及 `WidgetLayout` 五个读屏构造器里的 8 条中文 | 先给纯函数铺 `TextLookup` 通道、最后切枚举；测试用 `rangeFixtures()`/`widgetFixtures()`；截图测试与两条契约锚点同步。`WidgetLayout` 整份归零。挂件 9 张金图按 locale 流程重录。安卓 723/83 → 696/81 | ADR-ARCH-304 |
 | 隐藏费用开关三句（读屏描述、状态、动作名） | 三个纯函数收 `TextLookup`，四处 `semantics` 调用点先取通道；`RetiredWordingGuardTest` 的守卫从「扫 main 字面量」改为「两句扫 strings.xml、两句扫 main」，守卫没变弱只改对了地方。`LedgerFormatting` 24 → 18，安卓 696 → 690 条 | ADR-ARCH-305 |
+| 分享海报六种周期的标题 | `buildShareSummary` 收必填 `look: TextLookup`（**不给默认值**，避免生产漏传时把崩溃藏起来）；11 个测试调用点传 `shareFixtures()`，其中一个截图 fixture 补 `@Composable`。`ShareSummary` 48 → 42，安卓 690 → 684 条 | ADR-ARCH-306 |

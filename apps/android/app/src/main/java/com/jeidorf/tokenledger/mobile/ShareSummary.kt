@@ -79,7 +79,8 @@ internal fun buildShareSummary(
     range: RangeKey,
     costMasked: Boolean,
     generatedAt: Instant = Instant.now(),
-    cnyExchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE
+    cnyExchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+    look: TextLookup
 ): ShareSummary {
     val summary = stats.summary
     val effectiveTokens = runCatching {
@@ -179,7 +180,7 @@ internal fun buildShareSummary(
 
     return ShareSummary(
         range = range,
-        title = shareTitle(range),
+        title = shareTitle(range, look),
         periodLabel = sharePeriodLabel(range, comparison, sourceDate, timeContext?.zoneId),
         effectiveTokens = effectiveTokens,
         inputTokens = summary.inputTokens,
@@ -326,14 +327,16 @@ private fun comparisonMatchesRange(comparison: UsageComparison, range: RangeKey)
     }
 }
 
-private fun shareTitle(range: RangeKey): String = when (range) {
-    RangeKey.Today -> "我的 AI 协作日报"
-    RangeKey.Week -> "我的 AI 协作周报"
-    RangeKey.Month -> "我的 AI 协作月报"
-    RangeKey.Year -> "我的 AI 协作年报"
-    RangeKey.All -> "AI 协作里程碑"
-    RangeKey.Custom -> "我的 AI 协作复盘"
-}
+private fun shareTitle(range: RangeKey, look: TextLookup): String = look.text(
+    when (range) {
+        RangeKey.Today -> R.string.share_title_today
+        RangeKey.Week -> R.string.share_title_week
+        RangeKey.Month -> R.string.share_title_month
+        RangeKey.Year -> R.string.share_title_year
+        RangeKey.All -> R.string.share_title_all
+        RangeKey.Custom -> R.string.share_title_custom
+    }
+)
 
 private fun sharePeriodLabel(
     range: RangeKey,

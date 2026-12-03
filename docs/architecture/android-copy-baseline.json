@@ -22,7 +22,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SessionStore.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SharePosterRenderer.kt": 8,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SharePosterSharing.kt": 4,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ShareSummary.kt": 48,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ShareSummary.kt": 42,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/StatsContracts.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SupabaseGateway.kt": 16,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/budget/BudgetAlerts.kt": 2,

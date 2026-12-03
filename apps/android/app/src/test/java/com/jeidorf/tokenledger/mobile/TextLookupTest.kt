@@ -78,3 +78,15 @@ internal fun costMaskFixtures(): TextLookup = MapTextLookup(
         R.string.cost_mask_hide_action to "隐藏预估费用"
     )
 )
+
+/** 分享海报标题的测试替身（ADR-ARCH-306）。 */
+internal fun shareFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.share_title_today to "我的 AI 协作日报",
+        R.string.share_title_week to "我的 AI 协作周报",
+        R.string.share_title_month to "我的 AI 协作月报",
+        R.string.share_title_year to "我的 AI 协作年报",
+        R.string.share_title_all to "AI 协作里程碑",
+        R.string.share_title_custom to "我的 AI 协作复盘"
+    )
+)

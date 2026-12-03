@@ -827,4 +827,10 @@
     <string name="cost_mask_state_shown">Shown</string>
     <string name="cost_mask_show_action">Show estimated cost</string>
     <string name="cost_mask_hide_action">Hide estimated cost</string>
+    <string name="share_title_today">My daily AI collaboration report</string>
+    <string name="share_title_week">My weekly AI collaboration report</string>
+    <string name="share_title_month">My monthly AI collaboration report</string>
+    <string name="share_title_year">My yearly AI collaboration report</string>
+    <string name="share_title_all">AI collaboration milestone</string>
+    <string name="share_title_custom">My AI collaboration retrospective</string>
 </resources>

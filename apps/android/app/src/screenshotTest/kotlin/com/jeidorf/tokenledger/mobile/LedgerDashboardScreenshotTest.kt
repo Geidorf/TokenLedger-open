@@ -18,6 +18,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.ui.me.V2MePage
 import java.time.Instant
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * A deliberately small visual matrix: the accepted target, two fixed-top-bar refresh states,
@@ -381,6 +382,7 @@ fun SharePosterPicker390Screenshot() {
     val stats = requireNotNull(ledgerSnapshotFixture(range = RangeKey.Week).data)
     SharePosterPreviewHost(
         summary = buildShareSummary(
+            look = ResourceTextLookup(LocalContext.current.resources),
             stats = stats,
             range = RangeKey.Week,
             costMasked = false,
@@ -588,9 +590,11 @@ fun SharePosterFontScale200Screenshot() {
     )
 }
 
+@Composable
 private fun screenshotShareSummary(): ShareSummary {
     val stats = requireNotNull(ledgerSnapshotFixture(range = RangeKey.Week).data)
     return buildShareSummary(
+        look = ResourceTextLookup(LocalContext.current.resources),
         stats = stats,
         range = RangeKey.Week,
         costMasked = false,
