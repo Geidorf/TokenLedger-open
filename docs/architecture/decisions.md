@@ -276,6 +276,7 @@
 - [ADR-ARCH-291](#adr-arch-291) 挂件样式与主题进资源：`@StringRes` 又一次替掉了枚举里的中文字段
 - [ADR-ARCH-292](#adr-arch-292) 挂件卡整份归零；`WidgetRange` 留到下一批（拼接是关键）
 - [ADR-ARCH-293](#adr-arch-293) 币种叫法进资源；顺手拆掉「拿界面文案当持久化键」
+- [ADR-ARCH-294](#adr-arch-294) 路由页两类状态文案进资源；11 张金图按 locale 流程重录
 
 ---
 
@@ -6305,4 +6306,29 @@ Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`
 **收敛**：`LedgerFormatting.kt` **26 → 24**（安卓 863 → **861 条**，文件数仍 83）。
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-294 路由页两类状态文案进资源；11 张金图按 locale 流程重录
+
+**背景**：`ui/routing/V2RoutingSection.kt` 46 条里，最先做的是两类**纯函数返回的成对文案**：
+`routingBlocker(feed, scene)`（登录中 / 读取中 / 云端没部署 / 登录过期 / 格式不认 / 云端不可用 /
+三种空态，共 12 条）与 `routingStatusLine(...)`（实时 / 离线 / 未开启 / 失败 / 读取中 + 「读取失败，
+显示上次结果」后缀，共 5 条）。
+
+**做法**：两个函数都加 `res: Resources`（ADR-ARCH-281 的手法），调用点在 composable 里传
+`LocalContext.current.resources`。`实时 · X更新Y` 与 `桌面已离线 N 分钟Y` 改成**带占位符的模板**，
+不再把后缀拼在句子尾巴上——后缀里带不带括号由资源决定。
+
+**截图**：11 张路由相关预览一次全红（它们都没写 `locale`，资源化后按英文渲染）。按 ADR-ARCH-283 走完：
+补 `locale = "zh-rCN"`（12 处注解，其中一处是被顺带影响的挂件预览）→ `update` → 逐张比对——
+**8 张逐像素完全一致**（只是文件名哈希变了），**4 张只有字形回退差异**（内容逐字对照过，`实时路由 ·
+桌面在线 · 刚刚读取`、`网关`、`已切换 2 分钟前` 都在）→ 删旧图 → `validate` **344 项 0 失败**。
+
+**没动的**：`ago()`（刚刚 / N 秒前 / N 分钟前 / N 小时前）**被 `wallpaper/WallpaperModel.kt` 共用**，
+那是「壁纸 43 条待产品拍板」的同一片区域，而且「N 秒前」在英文里要复数（`1 second ago` vs
+`5 seconds ago`），应该改成 `<plurals>` 而不是模板——留给壁纸那批一起定。
+
+**收敛**：`V2RoutingSection.kt` **46 → 21**（安卓 861 → **836 条**，文件数仍 83）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

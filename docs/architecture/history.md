@@ -472,3 +472,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 挂件样式 5 档与主题 3 档的名称+说明（16 条），外加配置页「固定为 X」一句 | 枚举字段换 `@StringRes`（与摆件五档同一手法），配置页用 `stringResource` 渲染；引号留在模板里。`WidgetRange.label` 因与 8 处字符串拼接耦合，单独留批。`WidgetModel` 29 → 13、`WidgetConfigureActivity` 16 → 15，安卓 911 → 894 条 | ADR-ARCH-291 |
 | 挂件卡 31 条（空态、尺寸提示、+N 来源、三处用量/费用/更新时间、订阅额度、三句长提示） | 加 `@Composable widgetString(...)` 小壳统一取资源；`"${range} ${tokens}"` 这类拼接全部改成模板（拼接是 i18n 最易错位处）。`WidgetRange.label` 因耦合 `WidgetLayout` 两个读屏构造器，留下批。文件整份归零，安卓 894/84 → 863/83 | ADR-ARCH-292 |
 | 币种叫法（美元/人民币，5 个调用点） | `label` → `@StringRes labelRes`；同时拆掉 `fromStored` 里「拿本地化文案当持久化键」的那一支（写入口只写 code，从未命中；换语言会错配）。`LedgerFormatting` 26 → 24，安卓 863 → 861 条 | ADR-ARCH-293 |
+| 路由页状态文案 17 条（登录/读取/未部署/过期/格式/不可用/三种空态 + 实时/离线/未开启/失败/读取中 + 失败后缀） | 两个纯函数加 `res`，句子与后缀都改成占位符模板。11 张预览按 locale 流程处理：补 `locale` → `update` → 8 张逐像素一致、4 张仅字形回退 → 删旧图，344/0。`ago()` 因与壁纸共用且需 plurals 留下批。`V2RoutingSection` 46 → 21，安卓 861 → 836 条 | ADR-ARCH-294 |

@@ -144,12 +144,16 @@ private fun RoutingLiveFixture(
 
 @PreviewTest
 @Preview(name = "RoutingLive Dark", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    locale = "zh-rCN"
+)
 @Composable
 fun RoutingLiveDarkScreenshot() { RoutingLiveFixture(320, 220, night = true) }
 
 @PreviewTest
-@Preview(name = "RoutingLive Light", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "RoutingLive Light", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f,
+    locale = "zh-rCN"
+)
 @Composable
 fun RoutingLiveLightScreenshot() { RoutingLiveFixture(320, 220, night = false) }
 

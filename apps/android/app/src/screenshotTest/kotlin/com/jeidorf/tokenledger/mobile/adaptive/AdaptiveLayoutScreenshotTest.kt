@@ -60,7 +60,9 @@ fun TabletLandscapeTrendLightScreenshot() = AdaptivePage(LedgerAppearance.Light,
 fun TabletLandscapeRequestsDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark, insightPane = InsightPane.Details)
 
 @PreviewTest
-@Preview(name = "Tablet landscape routing dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Tablet landscape routing dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C,
+    locale = "zh-rCN"
+)
 @Composable
 fun TabletLandscapeRoutingDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark, MobileDestination.Routing)
 
@@ -95,6 +97,8 @@ fun FoldableInnerOverviewDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark)
 fun PhoneLandscapeOverviewDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark)
 
 @PreviewTest
-@Preview(name = "Phone landscape routing light", device = PHONE_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Phone landscape routing light", device = PHONE_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7,
+    locale = "zh-rCN"
+)
 @Composable
 fun PhoneLandscapeRoutingLightScreenshot() = AdaptivePage(LedgerAppearance.Light, MobileDestination.Routing)

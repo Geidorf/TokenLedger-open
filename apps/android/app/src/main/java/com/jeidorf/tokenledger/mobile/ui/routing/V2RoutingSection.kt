@@ -42,6 +42,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalOpenFirstRunGuide
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptyAction
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptySecondaryButton
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 /** 「最近调用」最多列几条（快照本身最多 24 条）。 */
 private const val RECENT_ROWS = 12
@@ -67,7 +70,7 @@ private fun V2RoutingPage(palette: MobileV2Palette, feed: RoutingFeed, spread: B
     val scene = remember(feed.result, now / 1_000L) { feed.result?.let { RoutingSnapshots.merge(it, now) } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         V2RoutingEyebrow(palette, feed, scene)
-        val blocker = routingBlocker(feed, scene)
+        val blocker = routingBlocker(feed, scene, LocalContext.current.resources)
         if (blocker != null) {
             // 桌面还没开路由同步时给接入步骤的入口；外壳没提供引导（单独预览）时不画。
             val openGuide = LocalOpenFirstRunGuide.current
@@ -106,28 +109,36 @@ private fun V2RoutingPage(palette: MobileV2Palette, feed: RoutingFeed, spread: B
     }
 }
 
-/** 挡住舞台的原因：标题 + 说明。null 表示可以画舞台。 */
-internal fun routingBlocker(feed: RoutingFeed, scene: RoutingScene?): Pair<String, String>? {
-    if (!feed.signedIn) return "登录后显示路由" to "路由页读取的是你登录的云同步账号下，桌面网关发来的实时路由快照。"
+/** 挡住舞台的原因：标题 + 说明。null 表示可以画舞台。句子进资源（ADR-ARCH-294）。 */
+internal fun routingBlocker(feed: RoutingFeed, scene: RoutingScene?, res: Resources): Pair<String, String>? {
+    if (!feed.signedIn) {
+        return res.getString(R.string.routing_blocked_sign_in_title) to
+            res.getString(R.string.routing_blocked_sign_in_body)
+    }
     if (scene == null) {
         return when (feed.failure) {
-            null -> "正在读取路由…" to "第一次读取需要几秒钟。"
-            RoutingReadFailure.NotDeployed -> "云端还没有开通实时路由同步" to
-                "云端数据库部署实时路由快照的读取函数后，这里会显示桌面网关的实时路由。"
-            RoutingReadFailure.Unauthorized -> "登录已过期" to "回到用量页下拉刷新续期后，路由会自动继续读取。"
-            RoutingReadFailure.BadFormat -> "读不懂云端的路由数据" to "云端返回的格式与本应用不一致，可能需要更新应用。"
-            RoutingReadFailure.Unavailable -> "暂时读不到云端" to "网络或云端服务暂时不可用，稍后会自动重试。"
+            null -> res.getString(R.string.routing_blocked_loading_title) to
+                res.getString(R.string.routing_blocked_loading_body)
+            RoutingReadFailure.NotDeployed -> res.getString(R.string.routing_blocked_not_deployed_title) to
+                res.getString(R.string.routing_blocked_not_deployed_body)
+            RoutingReadFailure.Unauthorized -> res.getString(R.string.routing_blocked_unauthorized_title) to
+                res.getString(R.string.routing_blocked_unauthorized_body)
+            RoutingReadFailure.BadFormat -> res.getString(R.string.routing_blocked_bad_format_title) to
+                res.getString(R.string.routing_blocked_bad_format_body)
+            RoutingReadFailure.Unavailable -> res.getString(R.string.routing_blocked_unavailable_title) to
+                res.getString(R.string.routing_blocked_unavailable_body)
         }
     }
     return when (scene.empty) {
-        RoutingEmptyReason.NoSnapshot -> "还没有路由数据" to
-            "在桌面端设置里打开「把实时路由同步到手机」，网关经手的每个请求会在几秒内出现在这里：" +
-            "哪个 Agent 发的、分到哪个账号、哪个在应答、哪个在限流。"
+        RoutingEmptyReason.NoSnapshot -> res.getString(R.string.routing_empty_no_snapshot_title) to
+            res.getString(R.string.routing_empty_no_snapshot_body)
         RoutingEmptyReason.Offline -> {
             val minutes = (scene.liveness as? RoutingLiveness.Offline)?.minutes ?: 1L
-            "桌面已离线 $minutes 分钟" to "桌面重新联网且同步保持打开后，这里会继续显示。"
+            res.getString(R.string.routing_empty_offline_title, minutes) to
+                res.getString(R.string.routing_empty_offline_body)
         }
-        RoutingEmptyReason.Idle -> "网关空闲" to "桌面在线，最近 10 分钟没有经过网关的请求。"
+        RoutingEmptyReason.Idle -> res.getString(R.string.routing_empty_idle_title) to
+            res.getString(R.string.routing_empty_idle_body)
         null -> null
     }
 }
@@ -135,7 +146,7 @@ internal fun routingBlocker(feed: RoutingFeed, scene: RoutingScene?): Pair<Strin
 /** 页首一行：ROUTING · 状态点 · 实时 / 离线 / 读取失败。 */
 @Composable
 private fun V2RoutingEyebrow(palette: MobileV2Palette, feed: RoutingFeed, scene: RoutingScene?) {
-    val (dot, text) = routingStatusLine(palette, feed, scene)
+    val (dot, text) = routingStatusLine(palette, feed, scene, LocalContext.current.resources)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -150,14 +161,23 @@ private fun V2RoutingEyebrow(palette: MobileV2Palette, feed: RoutingFeed, scene:
     }
 }
 
-private fun routingStatusLine(palette: MobileV2Palette, feed: RoutingFeed, scene: RoutingScene?): Pair<Color, String> {
-    val stale = if (feed.failure != null && scene != null) "（读取失败，显示上次结果）" else ""
+private fun routingStatusLine(
+    palette: MobileV2Palette,
+    feed: RoutingFeed,
+    scene: RoutingScene?,
+    res: Resources
+): Pair<Color, String> {
+    val stale = if (feed.failure != null && scene != null) res.getString(R.string.routing_stale_suffix) else ""
     return when (val liveness = scene?.liveness) {
-        is RoutingLiveness.Live -> palette.tokens.success to "实时 · ${ago(liveness.ageMs)}更新$stale"
-        is RoutingLiveness.Offline -> palette.tokens.warning to "桌面已离线 ${liveness.minutes} 分钟$stale"
-        RoutingLiveness.NoSnapshot -> palette.faint to "桌面未开启路由同步"
+        is RoutingLiveness.Live -> palette.tokens.success to
+            res.getString(R.string.routing_status_live, ago(liveness.ageMs), stale)
+        is RoutingLiveness.Offline -> palette.tokens.warning to
+            res.getString(R.string.routing_status_offline, liveness.minutes, stale)
+        RoutingLiveness.NoSnapshot -> palette.faint to res.getString(R.string.routing_status_never_opened)
         null -> (if (feed.failure != null) palette.tokens.danger else palette.faint) to
-            (if (feed.failure != null) "读取失败" else "读取中")
+            res.getString(
+                if (feed.failure != null) R.string.routing_status_failed else R.string.routing_status_reading
+            )
     }
 }
 
