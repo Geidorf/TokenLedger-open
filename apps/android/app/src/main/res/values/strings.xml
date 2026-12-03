@@ -670,4 +670,24 @@
     <string name="widget_theme_dark">黑暗</string>
     <string name="widget_theme_dark_description">始终使用低眩光深色卡片</string>
     <string name="widget_locked_mode">当前卡片固定为「%1$s」。</string>
+    <string name="widget_quota_unsynced_short">额度未同步</string>
+    <string name="widget_usage_unsynced_short">用量未同步</string>
+    <string name="widget_dash_usage_unsynced">— 用量未同步</string>
+    <string name="widget_dash_quota_unsynced">— 额度未同步</string>
+    <string name="widget_open_app_to_sync">打开应用完成一次同步</string>
+    <string name="widget_need_larger">尺寸不足</string>
+    <string name="widget_enlarge">请放大</string>
+    <string name="widget_enlarge_for_combo">请放大以同时显示消耗与额度</string>
+    <string name="widget_enlarge_for_bars">请放大以显示额度条</string>
+    <string name="widget_hidden_sources">+%1$d 来源</string>
+    <string name="widget_range_effective_tokens">%1$s有效 Token</string>
+    <string name="widget_range_usage_line">%1$s %2$s · %3$s</string>
+    <string name="widget_cost_label">预估费用</string>
+    <string name="widget_cost_label_value">预估费用 %1$s</string>
+    <string name="widget_cost_prefix">预估 %1$s</string>
+    <string name="widget_updated_at">更新于 %1$s</string>
+    <string name="widget_subscription_quota">订阅额度</string>
+    <string name="widget_source_unavailable">— 所选来源暂时读不到，可在重新配置里换源</string>
+    <string name="widget_quota_unsynced_line">— 额度未同步，打开应用同步一次</string>
+    <string name="widget_range_inline">%1$s %2$s</string>
 </resources>

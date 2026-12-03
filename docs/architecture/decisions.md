@@ -274,6 +274,7 @@
 - [ADR-ARCH-289](#adr-arch-289) 墨水日报整份归零；顺带把「内容」与「文案」的界线写下来
 - [ADR-ARCH-290](#adr-arch-290) 挂件预览卡 21 条清零：三种「空/未同步」说法收成一套
 - [ADR-ARCH-291](#adr-arch-291) 挂件样式与主题进资源：`@StringRes` 又一次替掉了枚举里的中文字段
+- [ADR-ARCH-292](#adr-arch-292) 挂件卡整份归零；`WidgetRange` 留到下一批（拼接是关键）
 
 ---
 
@@ -6257,6 +6258,28 @@ Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`
 
 **收敛**：`WidgetModel.kt` **29 → 13**、`WidgetConfigureActivity.kt` **16 → 15**
 （安卓 911 → **894 条**，文件数仍 84）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-292 挂件卡整份归零；`WidgetRange` 留到下一批（拼接是关键）
+
+**背景**：`widget/WidgetModeCards.kt` 31 条——空态（`额度未同步 / 用量未同步 / 打开应用完成一次同步`）、
+尺寸提示（`尺寸不足 / 请放大 / 请放大以…`）、`+N 来源`、`X有效 Token`、`预估费用 N`、`更新于 X`、
+`订阅额度`、以及三句带破折号的长提示。
+
+**做法**：Glance 的 `LocalContext` 是 composable，所以加了一个
+`@Composable private fun widgetString(@StringRes id: Int, vararg args: Any)` 的小壳，
+所有文案统一走它；`"${range} ${tokens}"` 这类**拼接改成模板**
+（`widget_range_inline`、`widget_range_usage_line`、`widget_range_effective_tokens`），
+不再把两个词直接拼在一起——拼接是 i18n 最容易错位的地方（语序不同就散架）。
+
+**`WidgetRange.label` 这批没收**：它同时被 `WidgetLayout.kt` 的两个**纯函数**读屏构造器吃
+（`widgetLayoutDescription` / `widgetQuotaBarsDescription`，里面还有 `额度未同步`、`用量未同步`、
+`所选来源暂时读不到`、`；` 连接符）。改枚举字段会连带这两个函数、它们的调用方与拼接方式，
+不是「换一个字段」的量级。已按原样留在基线里，下一批连读屏构造器一起改。
+
+**收敛**：`WidgetModeCards.kt` **31 → 0**（安卓 **83 文件**、**863 条**）。
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `check:architecture`、`check:docs`、`check:copy`。

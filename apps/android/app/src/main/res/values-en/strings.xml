@@ -670,4 +670,24 @@
     <string name="widget_theme_dark">Dark</string>
     <string name="widget_theme_dark_description">Always use a low glare dark card</string>
     <string name="widget_locked_mode">This card is fixed to “%1$s”.</string>
+    <string name="widget_quota_unsynced_short">Quota not synced</string>
+    <string name="widget_usage_unsynced_short">Usage not synced</string>
+    <string name="widget_dash_usage_unsynced">— usage not synced</string>
+    <string name="widget_dash_quota_unsynced">— quota not synced</string>
+    <string name="widget_open_app_to_sync">Open the app to sync once</string>
+    <string name="widget_need_larger">Not enough room</string>
+    <string name="widget_enlarge">Make it larger</string>
+    <string name="widget_enlarge_for_combo">Make it larger to show usage and quota</string>
+    <string name="widget_enlarge_for_bars">Make it larger to show quota bars</string>
+    <string name="widget_hidden_sources">+%1$d sources</string>
+    <string name="widget_range_effective_tokens">%1$s effective token</string>
+    <string name="widget_range_usage_line">%1$s %2$s · %3$s</string>
+    <string name="widget_cost_label">Estimated cost</string>
+    <string name="widget_cost_label_value">Estimated cost %1$s</string>
+    <string name="widget_cost_prefix">Est. %1$s</string>
+    <string name="widget_updated_at">Updated %1$s</string>
+    <string name="widget_subscription_quota">Subscription quota</string>
+    <string name="widget_source_unavailable">— Selected source unreadable, reconfigure to switch</string>
+    <string name="widget_quota_unsynced_line">— quota not synced, open the app to sync once</string>
+    <string name="widget_range_inline">%1$s %2$s</string>
 </resources>
