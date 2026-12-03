@@ -49,6 +49,18 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 那条改成只守**仍然活着**的契约（`sr-only` 恢复说明 + `aria-describedby`）。
 走查：Playwright Chromium/WebKit × 1200×800 / 1280×860 四组，0 页面错误、0 越界控件。
 
+#### `ui/navigation/V2NavigationModels.kt`（11 条）：三个枚举 + 一个纯函数
+
+2026-12-04 试过把 `MobileDestination` / `InsightPane` / `TodayReviewAction` 的 `label` 换成 `labelRes`，
+编译直接追出四类落点，且都要一起改才成立：
+1. `V2TopBar.v2TopBarTitle(...)` 是**纯函数**（有测试），返回 `String`——换 `labelRes` 就要收 `look`；
+2. `V2EmptyState` 里的 `V2EmptyAction.label` 是**数据类的字段**，不是这三个枚举之一（改错了）；
+3. `V2SegmentedControls` 拿 `pane.label` 当**observeChoiceBounds 的 key**（`"pane-${...}"`）；
+4. 两处导航栏 + 一处看板主屏共 4 个 `stringResource` 落点。
+
+**正确顺序**：先给 `v2TopBarTitle` 收 `look`（含测试），再切三个枚举，最后补 UI 落点——
+与 ADR-ARCH-304（`RangeKey`/`WidgetRange` 同批）同构。本次已整体回滚，未留半成品。
+
 #### `widget/WidgetQuotaBars.kt`（15 条）：要用「调用方注入格式化」而不是传通道
 
 2026-12-04 试过给 `widgetQuotaBarValueText` / `widgetQuotaBarAccessibility` / `formatQuotaBarReset` /
