@@ -1314,7 +1314,8 @@ test('Android trend scrub never invents a cost and never reads another series', 
 
 test('Android low-power ledger keeps long quote sources readable in the fixed footer', () => {
   const landscapeLedger = androidUiDeclaration('V2AmbientLedgerLandscape');
-  assert.match(landscapeLedger, /"— \$\{quote\.source\}"[\s\S]{0,240}?lineHeight = 11\.sp,[\s\S]{0,120}?maxLines = 2,[\s\S]{0,120}?overflow = TextOverflow\.Ellipsis/);
+  // ADR-ARCH-289 起出处行走资源模板 `ambient_quote_source_line`，锚点跟着换成 stringResource。
+  assert.match(landscapeLedger, /stringResource\(R\.string\.ambient_quote_source_line, quote\.source\)[\s\S]{0,240}?lineHeight = 11\.sp,[\s\S]{0,120}?maxLines = 2,[\s\S]{0,120}?overflow = TextOverflow\.Ellipsis/);
 });
 
 test('Android quota summary keeps long provider identities readable on the overview', () => {
