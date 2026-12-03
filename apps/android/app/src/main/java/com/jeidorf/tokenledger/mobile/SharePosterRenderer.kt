@@ -573,7 +573,12 @@ internal object SharePosterRenderer {
             roundRect(canvas, RectF(left, bounds.top, right, bounds.bottom), 8f, colors[index])
             if (width > 110f) {
                 // 占比与应用同一写法（四舍五入到整数，[formatSharePercent]）；此前这里截断取整。
-                text(canvas, formatSharePercent(value * 100.0 / total), 31f, left + width / 2f, bounds.centerY() + 11f, WHITE, fonts.sans700, Paint.Align.CENTER)
+                text(
+                    canvas,
+                    formatSharePercentOrNull(value * 100.0 / total)
+                        ?: resources.getString(R.string.common_unavailable),
+                    31f, left + width / 2f, bounds.centerY() + 11f, WHITE, fonts.sans700, Paint.Align.CENTER
+                )
             }
             left = right + 3f
         }

@@ -33,6 +33,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
 
 /** 美元金额 → 本币种文案（[formatCostForDisplay]）；读不到写「不可得」，明细单条记录用 [CostPrecision.Record]。 */
 internal fun v2FormatMoney(
@@ -47,7 +48,8 @@ internal fun v2FormatMoney(
 internal fun v2FormatPercent(value: Double?, res: Resources): String =
     value?.let(::formatChangePercent) ?: res.getString(R.string.comparison_baseline_missing)
 
-internal fun v2Share(value: Long, total: Long): String = if (total <= 0) "—" else formatSharePercent(value * 100.0 / total)
+internal fun v2Share(value: Long, total: Long): String =
+    if (total <= 0) "—" else formatSharePercentOrNull(value * 100.0 / total) ?: "—"
 
 /**
  * 缓存复用率（ADR-ARCH-255）：**不可证明时返回 `null`**，不再返回 `"—"` 让调用方去比字符串。
@@ -67,7 +69,7 @@ internal fun v2CacheHit(summary: Summary): String? {
     val denominator = runCatching { Math.addExact(summary.inputTokens, read) }
         .getOrNull()
         ?: return null
-    return if (denominator <= 0L) null else formatSharePercent(read * 100.0 / denominator)
+    return if (denominator <= 0L) null else formatSharePercentOrNull(read * 100.0 / denominator)
 }
 
 /** 指标缺失时统一的占位符（`—` 是符号，不进词表）。 */

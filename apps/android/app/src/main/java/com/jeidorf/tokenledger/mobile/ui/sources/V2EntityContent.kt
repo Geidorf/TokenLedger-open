@@ -101,6 +101,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
 
 /**
  * 占比的三种结果（ADR-ARCH-243）：有值 / 被脱敏 / 不可得。
@@ -117,7 +118,8 @@ internal sealed interface ModelCostShare {
 /** 费用占比与其余占比同一写法（[formatSharePercent]，四舍五入到整数）。 */
 internal fun modelCostShare(costMasked: Boolean, sharePercent: Double?): ModelCostShare = when {
     costMasked -> ModelCostShare.Hidden
-    sharePercent != null && sharePercent.isFinite() -> ModelCostShare.Value(formatSharePercent(sharePercent))
+    sharePercent != null && sharePercent.isFinite() ->
+        formatSharePercentOrNull(sharePercent)?.let { ModelCostShare.Value(it) } ?: ModelCostShare.Unavailable
     else -> ModelCostShare.Unavailable
 }
 

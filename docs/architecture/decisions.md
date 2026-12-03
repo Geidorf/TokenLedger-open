@@ -304,6 +304,7 @@
 - [ADR-ARCH-319](#adr-arch-319) 首次引导整份归零：状态词与进度句都进资源
 - [ADR-ARCH-320](#adr-arch-320) 旧侧栏样式整簇删除：「守死代码的断言」要跟着规则一起走
 - [ADR-ARCH-321](#adr-arch-321) 给「不可得」格式化器加 `...OrNull` 兼容层：让专项能分批做且全程绿
+- [ADR-ARCH-322](#adr-arch-322) 「不可得」专项第 2 步：占比域四个调用点改用 `...OrNull`
 
 ---
 
@@ -6937,3 +6938,20 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 全部迁完后删两个 `const val`，基线自然减 2 条，`亿` 那一档量级词也能顺路解决。
 
 **验证**：`android:check:offline`（89 个 JVM 测试类通过）、`android:verify`、`android:screenshot` 344/0。
+
+## ADR-ARCH-322 「不可得」专项第 2 步：占比域四个调用点改用 `...OrNull`
+
+**背景**：ADR-ARCH-321 铺好兼容层后，先拿**最小的一域**试点：`formatSharePercent` 的四个调用点。
+
+**改动**：
+- `v2Share`：`total <= 0` 时仍写 `—`（那是符号，不是文案）；非有限百分比也回退到 `—`；
+- `v2CacheHit`：本来就返回 `String?`，直接用 `formatSharePercentOrNull`，`null` 语义不变；
+- 来源页 `modelCostShare`：`?.let { ModelCostShare.Value(it) } ?: ModelCostShare.Unavailable`——
+  **不可得直接落到已有的 `Unavailable` 分支**，不再靠渲染出来的字符串判断；
+- 海报构成条：渲染器手里有 `resources`，缺值直接 `getString(R.string.common_unavailable)`。
+
+**意义**：这一域同时验证了两件事——(a) 兼容层不动老调用点也能编译通过；
+(b) 真正的「不可得」渲染可以落在**已有的语义分支**上，而不是各处 `?: "不可得"`。
+
+**验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0
+（0 张重录）、`test:frontend` 331。
