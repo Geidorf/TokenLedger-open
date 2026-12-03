@@ -6920,9 +6920,12 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
     '查询摘要不再以日期范围开头'
   );
   const calendarCard = androidUiDeclaration('V2InsightCalendarCard');
-  assert.match(calendarCard,
-    /"全局用量日历"[\s\S]*?V2HeatmapScaleLegend\(palette\)[\s\S]*?V2CalendarMonthGrid\(/u,
-    '全局日历必须在月历前保留色阶与当前查询描边图例');
+  // ADR-ARCH-332 起标题进资源，顺序契约（标题 → 色阶 → 月历）不变。
+  assert.match(
+    calendarCard,
+    /R\.string\.calendar_global_title[\s\S]*?V2HeatmapScaleLegend\(palette\)[\s\S]*?V2CalendarMonthGrid\(/u,
+    '全局日历必须在月历前保留色阶与当前查询描边图例'
+  );
   assert.doesNotMatch(calendarCard, /颜色深浅表示有效 Token 用量|点击月份选日，查看用量与费用/u,
     '全局日历不应在图例和可点击月份之外重复解释同一操作');
   assert.doesNotMatch(insights, /dashboardRangeLabel\(state\.dayReviewReturn/u,

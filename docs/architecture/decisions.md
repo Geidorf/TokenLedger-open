@@ -314,6 +314,7 @@
 - [ADR-ARCH-329](#adr-arch-329) 「不可得」专项收尾：兼容层只在测试里被调用，常量就此定格
 - [ADR-ARCH-330](#adr-arch-330) 路由舞台 7 条进资源：`stageSummary` 收通道，其余用 `stringResource`
 - [ADR-ARCH-331](#adr-arch-331) 趋势画布整份归零：读屏摘要与浮层提示都进资源
+- [ADR-ARCH-332](#adr-arch-332) 日历卡整份归零：星期首字复用热力图那组键
 
 ---
 
@@ -7141,4 +7142,23 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **收敛**：`TrendChartCanvas.kt` **14 → 0**（安卓 496 → **482 条 / 74 文件**）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-332 日历卡整份归零：星期首字复用热力图那组键
+
+**背景**：`ui/calendar/V2CalendarSection.kt` 剩 10 条——`全局用量日历` 标题、两处
+`选择日期查看当天复盘`（图标动作的可点标签）、以及月历表头的七个星期首字。
+
+**做法**：标题与动作名进资源；**星期首字直接复用 `rhythm_weekday_*`**（一/二/三/四/五/六/日）——
+热力图用的是同一批单字，语义与字形完全一致，不再新建七个键（这已是本分支第 N 次靠「先找现有键」省钱）。
+表头改成先取 `listOf(R.string...)` 再 `stringResource(weekdayRes)`。
+
+**契约同步**：「全局日历必须在月历前保留色阶」那条顺序断言的锚点从 `"全局用量日历"` 换成
+`R.string.calendar_global_title`——**顺序契约本身没动**。
+
+**截图**：2 张月历预览补 `locale` 后重录，**逐像素一致**。
+
+**收敛**：`V2CalendarSection.kt` **10 → 0**（安卓 482/74 → **472/73**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

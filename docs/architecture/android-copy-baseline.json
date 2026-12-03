@@ -37,7 +37,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2AmbientPulse.kt": 3,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2AmbientQuotaWall.kt": 10,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2WidgetPreviewCard.kt": 1,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/calendar/V2CalendarSection.kt": 10,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/calendar/V2CalendarSummary.kt": 7,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/calendar/V2CalendarTable.kt": 7,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/calendar/V2HeatmapCard.kt": 6,

@@ -1018,4 +1018,6 @@
     <string name="trend_vs_previous">vs previous period %1$s</string>
     <string name="trend_token_label">effective: %1$s</string>
     <string name="trend_cost_label">cost: %1$s</string>
+    <string name="calendar_global_title">Global usage calendar</string>
+    <string name="calendar_pick_day_review">Pick a date to review that day</string>
 </resources>

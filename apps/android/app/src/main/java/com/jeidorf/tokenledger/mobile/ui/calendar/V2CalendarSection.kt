@@ -141,7 +141,10 @@ internal fun V2InsightCalendarCard(
     var openMonth by rememberSaveable { mutableStateOf<String?>(null) }
     V2Card(palette) {
         Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-            Text("全局用量日历", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+            Text(
+                stringResource(R.string.calendar_global_title),
+                color = palette.text,
+                fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
         }
         V2SegmentedToggle(palette, metricOptions, activeMetric, { metric = it }, Modifier.padding(bottom = 8.dp))
         if (!hasMetricCalendar) {
@@ -154,7 +157,7 @@ internal fun V2InsightCalendarCard(
                 )
                 if (canPickDay) {
                     Box(Modifier.focusProperties { canFocus = true }.focusRequester(dateEntryFocusRequester)) {
-                        V2IconAction(palette, Icons.Default.CalendarMonth, "选择日期查看当天复盘", { showDayPicker = true })
+                        V2IconAction(palette, Icons.Default.CalendarMonth, stringResource(R.string.calendar_pick_day_review), { showDayPicker = true })
                     }
                 }
             }
@@ -184,7 +187,7 @@ internal fun V2InsightCalendarCard(
                 modifier = Modifier.weight(1f)
             )
             if (canPickDay) {
-                V2IconAction(palette, Icons.Default.CalendarMonth, "选择日期查看当天复盘", { showDayPicker = true })
+                V2IconAction(palette, Icons.Default.CalendarMonth, stringResource(R.string.calendar_pick_day_review), { showDayPicker = true })
             }
         }
         HorizontalDivider(color = palette.divider, modifier = Modifier.padding(vertical = 10.dp))
@@ -282,7 +285,16 @@ internal fun V2CalendarMonthPanelContent(
             modifier = Modifier.semantics { heading() }.padding(bottom = LedgerSpace.sm)
         )
         Row(Modifier.fillMaxWidth()) {
-            listOf("一", "二", "三", "四", "五", "六", "日").forEach { weekday ->
+            listOf(
+                R.string.rhythm_weekday_mon,
+                R.string.rhythm_weekday_tue,
+                R.string.rhythm_weekday_wed,
+                R.string.rhythm_weekday_thu,
+                R.string.rhythm_weekday_fri,
+                R.string.rhythm_weekday_sat,
+                R.string.rhythm_weekday_sun
+            ).forEach { weekdayRes ->
+                val weekday = stringResource(weekdayRes)
                 Text(
                     weekday,
                     color = palette.faint,

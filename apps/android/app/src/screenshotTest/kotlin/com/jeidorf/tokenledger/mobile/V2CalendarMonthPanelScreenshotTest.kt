@@ -90,12 +90,12 @@ private fun MonthPanelFixture(appearance: LedgerAppearance, requireScroll: Boole
 }
 
 @PreviewTest
-@Preview(name = "Calendar month panel light 390", device = "spec:width=390dp,height=600dp,dpi=160")
+@Preview(name = "Calendar month panel light 390", device = "spec:width=390dp,height=600dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun CalendarMonthPanelLightScreenshot() { MonthPanelFixture(LedgerAppearance.Light) }
 
 @PreviewTest
-@Preview(name = "Calendar month panel dark 390", device = "spec:width=390dp,height=600dp,dpi=160")
+@Preview(name = "Calendar month panel dark 390", device = "spec:width=390dp,height=600dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun CalendarMonthPanelDarkScreenshot() { MonthPanelFixture(LedgerAppearance.Dark) }
 
