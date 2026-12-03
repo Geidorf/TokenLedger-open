@@ -430,4 +430,23 @@
     <string name="rhythm_ranking_count">%1$d %2$s · effective tokens</string>
     <string name="rhythm_ranking_row_a11y">%1$s, %2$s effective tokens, %3$s</string>
     <string name="rhythm_ranking_more">%1$d more %2$s</string>
+    <string name="dimensions_failure_not_deployed">Sessions and composition data are not enabled in the cloud yet; they appear after the database update.</string>
+    <string name="dimensions_failure_unauthorized">Your session expired. Pull to refresh on Overview and come back.</string>
+    <string name="dimensions_failure_bad_format">The cloud returned an unexpected session format, so it cannot be shown.</string>
+    <string name="dimensions_failure_unavailable">Session data cannot be read right now; try again later.</string>
+    <string name="dimensions_state_loading">Reading sessions…</string>
+    <string name="dimensions_desktop_hint">Turn on the matching cloud sync under Settings › Data and help on the desktop, then it appears here.</string>
+    <string name="dimensions_sessions_title">Session ranking</string>
+    <string name="dimensions_metric_effective">by effective tokens</string>
+    <string name="dimensions_sessions_count">%1$s sessions · by effective tokens</string>
+    <string name="dimensions_sessions_hidden">%1$s more sessions</string>
+    <string name="dimensions_sessions_truncated">On %1$d days the session count was too high; only the 500 largest were uploaded</string>
+    <string name="dimensions_sessions_multi_device">The same session on different devices counts separately</string>
+    <string name="dimensions_notes_separator">; </string>
+    <string name="dimensions_notice_filtered_accounts">Account data in the cloud is not split by tool or model, so it is unavailable under a tool or model filter; clear the filter to see it.</string>
+    <string name="dimensions_notice_filtered">%1$s in the cloud is not split by model (and accounts/composition are not split by agent), so it cannot be shown under the current filter; clear the filter to see it.</string>
+    <string name="dimensions_notice_missing">The cloud has no %1$s yet. %2$s</string>
+    <string name="dimensions_retention_note">The cloud keeps the last %1$d days only; nothing before %2$s.</string>
+    <string name="dimensions_date_pattern">MMM d</string>
+    <string name="dimensions_accounts_label">Account data</string>
 </resources>

@@ -430,4 +430,23 @@
     <string name="rhythm_ranking_count">%1$d 个%2$s · 有效 Token</string>
     <string name="rhythm_ranking_row_a11y">%1$s，%2$s 有效 Token，占 %3$s</string>
     <string name="rhythm_ranking_more">另有 %1$d 个%2$s</string>
+    <string name="dimensions_failure_not_deployed">云端还没开通会话与构成数据，更新云端数据库后这里会显示。</string>
+    <string name="dimensions_failure_unauthorized">登录已过期，回到概览下拉刷新后再看。</string>
+    <string name="dimensions_failure_bad_format">云端返回的会话数据格式不对，暂时无法显示。</string>
+    <string name="dimensions_failure_unavailable">暂时读不到会话数据，稍后再试。</string>
+    <string name="dimensions_state_loading">正在读取会话…</string>
+    <string name="dimensions_desktop_hint">在桌面「设置 › 数据与帮助」打开对应的云端同步后，这里会显示。</string>
+    <string name="dimensions_sessions_title">会话排行</string>
+    <string name="dimensions_metric_effective">按有效 Token</string>
+    <string name="dimensions_sessions_count">%1$s 个会话 · 按有效 Token</string>
+    <string name="dimensions_sessions_hidden">另有 %1$s 个会话</string>
+    <string name="dimensions_sessions_truncated">有 %1$d 天会话太多，只上传了当天最大的 500 个</string>
+    <string name="dimensions_sessions_multi_device">同一会话在不同设备上分开计</string>
+    <string name="dimensions_notes_separator">；</string>
+    <string name="dimensions_notice_filtered_accounts">云端的账号数据没有按工具或模型拆分，当前工具或模型筛选下不可得，清除筛选后可见。</string>
+    <string name="dimensions_notice_filtered">云端的%1$s没有按模型（账号与构成也没有按 Agent）拆分，当前筛选下给不出，清除筛选后可见。</string>
+    <string name="dimensions_notice_missing">云端还没有%1$s。%2$s</string>
+    <string name="dimensions_retention_note">云端只保留最近 %1$d 天，%2$s之前没有数据。</string>
+    <string name="dimensions_date_pattern">M月d日</string>
+    <string name="dimensions_accounts_label">账号数据</string>
 </resources>

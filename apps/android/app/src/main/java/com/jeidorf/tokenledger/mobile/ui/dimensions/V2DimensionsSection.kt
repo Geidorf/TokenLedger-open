@@ -40,19 +40,23 @@ import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /** 首屏显示的会话行数；其余写「另有 N 个」。 */
 private const val SESSIONS_SHOWN = 20
-private val SESSION_DATE = DateTimeFormatter.ofPattern("M月d日")
+private fun sessionDateFormatter(res: android.content.res.Resources): DateTimeFormatter =
+    DateTimeFormatter.ofPattern(res.getString(R.string.dimensions_date_pattern))
 
-internal const val DIMENSION_DESKTOP_HINT = "在桌面「设置 › 数据与帮助」打开对应的云端同步后，这里会显示。"
-
-internal fun dimensionsFailureMessage(failure: DimensionsReadFailure): String = when (failure) {
-    DimensionsReadFailure.NotDeployed -> "云端还没开通会话与构成数据，更新云端数据库后这里会显示。"
-    DimensionsReadFailure.Unauthorized -> "登录已过期，回到概览下拉刷新后再看。"
-    DimensionsReadFailure.BadFormat -> "云端返回的会话数据格式不对，暂时无法显示。"
-    DimensionsReadFailure.Unavailable -> "暂时读不到会话数据，稍后再试。"
-}
+/** 维度读取失败的四种说法（ADR-ARCH-262）：语义在枚举里，措辞在资源里。 */
+internal fun DimensionsReadFailure.render(res: android.content.res.Resources): String = res.getString(
+    when (this) {
+        DimensionsReadFailure.NotDeployed -> R.string.dimensions_failure_not_deployed
+        DimensionsReadFailure.Unauthorized -> R.string.dimensions_failure_unauthorized
+        DimensionsReadFailure.BadFormat -> R.string.dimensions_failure_bad_format
+        DimensionsReadFailure.Unavailable -> R.string.dimensions_failure_unavailable
+    }
+)
 
 /** 「用量 › 会话」子页里的三张维度卡；节律由既有 v2RhythmItems 单独渲染。 */
 internal fun LazyListScope.v2DimensionItems(palette: MobileV2Palette, feed: DimensionsFeed) {
@@ -61,14 +65,15 @@ internal fun LazyListScope.v2DimensionItems(palette: MobileV2Palette, feed: Dime
         if (!feed.signedIn) return
         item(key = "dimensions-state", contentType = "context") {
             V2Card(palette) {
-                Text("会话排行", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.dimensions_sessions_title), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
                 Text(
-                    feed.failure?.let(::dimensionsFailureMessage) ?: "正在读取会话…",
+                    feed.failure?.render(LocalContext.current.resources)
+                        ?: LocalContext.current.resources.getString(R.string.dimensions_state_loading),
                     color = palette.muted,
                     fontSize = LedgerFont.label
                 )
                 if (feed.failure == DimensionsReadFailure.Unavailable) {
-                    TextButton(onClick = feed.retry) { Text("重试") }
+                    TextButton(onClick = feed.retry) { Text(stringResource(R.string.common_retry)) }
                 }
             }
         }
@@ -87,20 +92,29 @@ private fun V2DimensionHeader(palette: MobileV2Palette, title: String, subtitle:
 
 @Composable
 private fun V2DimensionNotice(palette: MobileV2Palette, part: DimensionPart<*>, what: String) {
+    val res = LocalContext.current.resources
     val message = when (part) {
-        DimensionPart.Filtered -> if (what == "账号数据") {
-            "云端的账号数据没有按工具或模型拆分，当前工具或模型筛选下不可得，清除筛选后可见。"
+        DimensionPart.Filtered -> if (what == res.getString(R.string.dimensions_accounts_label)) {
+            res.getString(R.string.dimensions_notice_filtered_accounts)
         } else {
-            "云端的${what}没有按模型（账号与构成也没有按 Agent）拆分，当前筛选下给不出，清除筛选后可见。"
+            res.getString(R.string.dimensions_notice_filtered, what)
         }
-        else -> "云端还没有$what。$DIMENSION_DESKTOP_HINT"
+        else -> res.getString(
+            R.string.dimensions_notice_missing,
+            what,
+            res.getString(R.string.dimensions_desktop_hint)
+        )
     }
     Text(message, color = palette.muted, fontSize = LedgerFont.label)
 }
 
-private fun retentionNote(dimensions: UsageDimensions): String? =
+private fun retentionNote(dimensions: UsageDimensions, res: android.content.res.Resources): String? =
     if (dimensions.rangeBeforeRetention) {
-        "云端只保留最近 ${dimensions.retentionDays} 天，${dimensions.coverageStart.format(SESSION_DATE)}之前没有数据。"
+        res.getString(
+            R.string.dimensions_retention_note,
+            dimensions.retentionDays,
+            dimensions.coverageStart.format(sessionDateFormatter(res))
+        )
     } else {
         null
     }
@@ -109,9 +123,17 @@ private fun retentionNote(dimensions: UsageDimensions): String? =
 private fun V2CloudSessionsCard(palette: MobileV2Palette, dimensions: UsageDimensions) {
     V2Card(palette) {
         when (val part = dimensions.sessions) {
-            is DimensionPart.Ok -> V2CloudSessionsContent(palette, part.value, retentionNote(dimensions))
+            is DimensionPart.Ok -> V2CloudSessionsContent(
+                palette,
+                part.value,
+                retentionNote(dimensions, LocalContext.current.resources)
+            )
             else -> {
-                V2DimensionHeader(palette, "会话排行", "按有效 Token")
+                V2DimensionHeader(
+                palette,
+                stringResource(R.string.dimensions_sessions_title),
+                stringResource(R.string.dimensions_metric_effective)
+            )
                 V2DimensionNotice(palette, part, "会话数据")
             }
         }
@@ -120,19 +142,25 @@ private fun V2CloudSessionsCard(palette: MobileV2Palette, dimensions: UsageDimen
 
 @Composable
 private fun V2CloudSessionsContent(palette: MobileV2Palette, sessions: CloudSessions, retention: String?) {
-    V2DimensionHeader(palette, "会话排行", "${v2FormatNumber(sessions.sessionCount)} 个会话 · 按有效 Token")
+    V2DimensionHeader(
+        palette,
+        stringResource(R.string.dimensions_sessions_title),
+        stringResource(R.string.dimensions_sessions_count, v2FormatNumber(sessions.sessionCount))
+    )
     HorizontalDivider(color = palette.divider)
     val shown = sessions.rows.take(SESSIONS_SHOWN)
     val maximum = shown.maxOfOrNull { it.tokens }?.coerceAtLeast(1L) ?: 1L
     shown.forEach { session -> V2CloudSessionRow(palette, session, session.tokens.toFloat() / maximum) }
     val hidden = sessions.sessionCount - shown.size
     val notes = buildList {
-        if (hidden > 0) add("另有 ${v2FormatNumber(hidden)} 个会话")
-        if (sessions.truncatedDays > 0) add("有 ${sessions.truncatedDays} 天会话太多，只上传了当天最大的 500 个")
-        add("同一会话在不同设备上分开计")
+        if (hidden > 0) add(stringResource(R.string.dimensions_sessions_hidden, v2FormatNumber(hidden)))
+        if (sessions.truncatedDays > 0) {
+            add(stringResource(R.string.dimensions_sessions_truncated, sessions.truncatedDays))
+        }
+        add(stringResource(R.string.dimensions_sessions_multi_device))
         retention?.let(::add)
     }
-    Text(notes.joinToString("；"), color = palette.faint, fontSize = LedgerFont.caption, modifier = Modifier.padding(top = LedgerSpace.sm))
+    Text(notes.joinToString(stringResource(R.string.dimensions_notes_separator)), color = palette.faint, fontSize = LedgerFont.caption, modifier = Modifier.padding(top = LedgerSpace.sm))
 }
 
 @Composable
@@ -141,10 +169,11 @@ private fun V2CloudSessionRow(palette: MobileV2Palette, session: CloudSession, f
     val masked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val cost = session.cost?.let { v2FormatMoney(LocalContext.current, it, masked, currency) }
+    val dateFormatter = sessionDateFormatter(LocalContext.current.resources)
     val dates = if (session.firstDate == session.lastDate) {
-        "${session.firstDate.format(SESSION_DATE)} ${session.firstAt}–${session.lastAt}"
+        "${session.firstDate.format(dateFormatter)} ${session.firstAt}–${session.lastAt}"
     } else {
-        "${session.firstDate.format(SESSION_DATE)} ${session.firstAt} – ${session.lastDate.format(SESSION_DATE)} ${session.lastAt}"
+        "${session.firstDate.format(dateFormatter)} ${session.firstAt} – ${session.lastDate.format(dateFormatter)} ${session.lastAt}"
     }
     val detail = listOfNotNull(session.machine, dates, "${v2FormatNumber(session.requests)} 条", session.topModel, cost).joinToString(" · ")
     Row(
@@ -213,8 +242,9 @@ private fun V2CloudProvidersContent(
         V2CloudProviderRow(palette, provider, provider.total.toFloat() / maximum)
     }
     Spacer(Modifier.height(LedgerSpace.xs))
+    val retentionRes = LocalContext.current.resources
     val retention = if (dimensions.rangeBeforeRetention) {
-        "云端只保留最近 ${dimensions.retentionDays} 天，${dimensions.coverageStart.format(SESSION_DATE)}之前没有数据"
+        "云端只保留最近 ${dimensions.retentionDays} 天，${dimensions.coverageStart.format(sessionDateFormatter(retentionRes))}之前没有数据"
     } else {
         "云端保留最近 ${dimensions.retentionDays} 天"
     }
@@ -345,7 +375,7 @@ private fun V2CloudContextCard(palette: MobileV2Palette, dimensions: UsageDimens
                 }
                 Spacer(Modifier.height(LedgerSpace.xs))
                 Text(
-                    listOfNotNull("只统计经桌面网关、记下了构成的请求；大小按字节，Token 为估算", retentionNote(dimensions)).joinToString("；"),
+                    listOfNotNull("只统计经桌面网关、记下了构成的请求；大小按字节，Token 为估算", retentionNote(dimensions, LocalContext.current.resources)).joinToString("；"),
                     color = palette.faint,
                     fontSize = LedgerFont.caption
                 )

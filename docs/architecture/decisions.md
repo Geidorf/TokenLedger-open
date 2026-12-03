@@ -245,6 +245,7 @@
 - [ADR-ARCH-259](#adr-arch-259) 额度读屏内容拆成「片段顺序」+「连接词」：`LedgerQuotaCardLogic` 中文基线归零
 - [ADR-ARCH-260](#adr-arch-260) 活动节律：星期标签与日期格式也是文案，读屏列表只挑「哪些小时有量」
 - [ADR-ARCH-261](#adr-arch-261) 活动节律收尾：`"周" + 星期名` 这类「固定字拼接」全部改成整句模板
+- [ADR-ARCH-262](#adr-arch-262) 维度页第一批：失败态、空态与说明句进资源；顺带发现离线编译看不见「资源键缺失」
 
 ---
 
@@ -5562,3 +5563,25 @@ fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败：中文逐字未变，`%02d` 的补零仍在代码里、只把「最忙 …」整句留给模板）、
 `test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`（安卓 1,219/105 → **1,204/104**）。
+
+## ADR-ARCH-262 维度页第一批：失败态、空态与说明句进资源；顺带发现离线编译看不见「资源键缺失」
+
+**背景**：`ui/dimensions/V2DimensionsSection.kt` 58 条中文，是剩余最大的一块。第一批先做**状态与说明**
+这一类（失败四句、正在读取、桌面端提示、会话排行的标题/计数/脚注、维度缺失的三种说明、保留期说明、日期格式），
+37 条留到下一批（账号用量与 Context 构成）。
+
+**决定**：`DimensionsReadFailure.render(res)`；`retentionNote(dimensions, res)`；日期格式与活动节律同法
+（`sessionDateFormatter(res)` 从资源取 `M月d日` / `MMM d`）；三种维度说明句改成带 `%1$s` 的模板
+（`dimensions_notice_filtered` / `dimensions_notice_missing`），「账号数据」这个**分支判断用的词**也进资源
+（`dimensions_accounts_label`）——它以前以中文字面量参与 `what == "账号数据"` 的比较，英文下必然失效。
+
+**这一批抓到的坑（重要）**：我引用了一个**不存在的资源键** `dimensions_accounts_label`，
+`npm run android:check:offline` **照样报「错误 0 条」**，只有 `android:verify` 的真实编译才报
+`Unresolved reference`。原因：离线检查脚本的 `R` 桩是**从源码里扫出来的**——
+源码写了 `R.string.dimensions_accounts_label`，桩就生成同名常量，于是永远「存在」。
+**结论**：离线编译能证明「语法与类型对」，**不能证明「资源键存在」**；改 `res.getString` 时至少要跑一次
+`android:verify`（或 `lintDebug`），否则缺键会一直躲到真机。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败）、`test:frontend` 330、`check:architecture`、`check:docs`、
+`check:copy`（安卓 1,204/104 → **1,183/104**；该文件 58 → 37）。

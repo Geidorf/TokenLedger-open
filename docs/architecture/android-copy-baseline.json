@@ -60,7 +60,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/controls/V2FilterControls.kt": 9,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/controls/V2RangeSelector.kt": 7,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/controls/V2SegmentedControls.kt": 4,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/dimensions/V2DimensionsSection.kt": 58,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/dimensions/V2DimensionsSection.kt": 37,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/LedgerTokens.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2AtomicComponents.kt": 9,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt": 11,
