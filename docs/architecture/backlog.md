@@ -427,6 +427,14 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
    「不可得」+ `v2QuotaReason` 等 formatters，要一起改成「kind + 数字」；
 4. 三个枚举名（`TokenDisplayMode` / `ModelMetricMode` / `RangeKey`）一次性清成 `renderLabel(res)`。
 
+**实测记录（2026-12-03，`ui/trend` 那一批回滚的原因）**：把 `ui/trend/V2TrendSection.kt` +
+`V2TrendTable.kt` 的 24 条迁进资源后，`android:screenshot` 有 14 个趋势相关预览变红，而**文本逐字未变**
+（同一句「今日 vs 昨日 · 同进度 · 记录数 +348」）。逐像素比对：差异集中在**同一行文字的亚像素栅格化**上
+（390×1300 里 11 行、524 px），不是文案或布局变化。18 张重录里有 4 张完全一致、14 张出现这种差异。
+判断：layoutlib 在「文本来自 `resources`」与「来自 Kotlin 字面量」时可能走了不同的字体/栅格化路径。
+这一点还没定性，所以先回滚保留现场干净的基线；下一批做 trend 时要**先单独复现一次**（只迁一个字符串、
+只重录一张图，确认差异是否出现），再决定是接受重录还是要避开某个 API 写法。
+
 ### 原生壁纸渲染器还有 43 条，但它卡在「语言从哪来」
 
 `src-tauri/src/wallpaper/` 的中文字面量（`mod.rs` 16、`panels.rs` 15、`lockscreen.rs` 9、`stats.rs` 3）
