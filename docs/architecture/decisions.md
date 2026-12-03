@@ -262,6 +262,7 @@
 - [ADR-ARCH-277](#adr-arch-277) 顶栏状态收成 `V2TopStatus` 语义：`V2AtomicComponents` 中文基线归零
 - [ADR-ARCH-278](#adr-arch-278) 日历两个小文件清零：能复用的「取消 / 查看当天」不新建键
 - [ADR-ARCH-279](#adr-arch-279) 主卡三件套收成语义：胶囊 / 趋势入口 / 副行
+- [ADR-ARCH-280](#adr-arch-280) 三格槽位语义化：`TodayHeroPresentation.kt` 整份归零
 
 ---
 
@@ -5958,3 +5959,26 @@ Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
 （0 张需要重录）、`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
 （安卓 1,042/89 → **1,034/89**）。
+
+## ADR-ARCH-280 三格槽位语义化：`TodayHeroPresentation.kt` 整份归零
+
+**背景**：上一批（ADR-ARCH-279）留下的 15 条：三格固定槽位把「标签 + 数值 + 单位 + 备注」拼成三个字符串返回，
+`小时 / 天`、`连续 N 天`、`≥ N 天`、`缓存读 X`、`较昨日同期 +5` 全在字符串里。
+
+**决定**：`TodaySecondaryMetric(slot: HeroMetricSlot, value, unit: HeroUnit?, notes: List<HeroMetricNote>)`
++ `labelText(res)` / `valueText(res)` / `noteText(res)`。单位由 `slot` / `unit` 决定，不再作为字符串传入；
+`provenStreakNote` 从「返回 `≥ 3 天`」改成「返回 `HeroMetricNote.Streak(3, openEnded = true)`」。
+
+**截图门禁抓到一个真回归**：改造时把 `activeDeltaNote` 里「差值为 0 就不写」的分支漏了，于是三格下方多出一行
+`0 小时`，20 张看板预览整卡位移。旧代码的空串靠 `joinToString` 过滤，新代码必须显式 `null`。
+**这是本分支第 N 次靠像素比对发现逻辑漏项**，也说明「返回空串」改成「返回 null」时，要顺着原来的
+`filter { it.isNotBlank() }` 找到那个隐式条件。
+
+**另一处：把「渲染结果当条件」的最后一例改掉**。`heroChangeCapsule` 里 `if (text == "0.0%" || text == "不可得")`
+正是 ADR-ARCH-265 点名的坏味道，改成 `abs(percent) < 0.05`（一位小数显示阈值），既去掉字面量，
+也不再依赖格式化器的输出形状。
+
+**收敛**：`TodayHeroPresentation.kt` **15 → 0**，整份从基线移除（安卓 89 → **88 文件**、1,034 → **1,019 条**）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`。

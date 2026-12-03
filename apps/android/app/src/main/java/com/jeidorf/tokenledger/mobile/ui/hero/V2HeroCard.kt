@@ -341,16 +341,18 @@ private fun TodayMetricStrip(
     slots: List<TodaySecondaryMetric?>,
     stacked: Boolean
 ) {
+    // 三格标签与单位都在资源里（ADR-ARCH-280）。
+    val metricRes = LocalContext.current.resources
     if (stacked) {
         Column(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             slots.filterNotNull().forEach { metric ->
                 V2MiniMetric(
-                    label = metric.label,
-                    value = metric.value,
+                    label = metric.labelText(metricRes),
+                    value = metric.valueText(metricRes),
                     palette = palette,
                     modifier = Modifier.fillMaxWidth(),
                     stacked = true,
-                    note = metric.note
+                    note = metric.noteText(metricRes)
                 )
             }
         }
@@ -366,11 +368,11 @@ private fun TodayMetricStrip(
                     Spacer(Modifier.weight(1f))
                 } else {
                     V2MiniMetric(
-                        label = metric.label,
-                        value = metric.value,
+                        label = metric.labelText(metricRes),
+                        value = metric.valueText(metricRes),
                         palette = palette,
                         modifier = Modifier.weight(1f),
-                        note = metric.note
+                        note = metric.noteText(metricRes)
                     )
                 }
             }

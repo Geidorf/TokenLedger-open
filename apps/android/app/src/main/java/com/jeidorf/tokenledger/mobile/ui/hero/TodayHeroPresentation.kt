@@ -68,11 +68,60 @@ internal data class HeroTokenSubline(
     }
 }
 
+/** 三格固定槽位；标签与单位都在资源里（ADR-ARCH-280）。 */
+internal enum class HeroMetricSlot { ActiveHours, ActiveDays, CacheReuse, Records }
+
+internal enum class HeroUnit { Hours, Days }
+
+/** 第二行说明的语义；一格最多两条，渲染时用 ` · ` 连。 */
+internal sealed interface HeroMetricNote {
+    /** 与上一周期相比的增减；单位随槽位（小时 / 天）。 */
+    data class Delta(val amount: String) : HeroMetricNote
+    data class Streak(val count: Int, val openEnded: Boolean) : HeroMetricNote
+    data class CacheRead(val tokens: String) : HeroMetricNote
+    /** 基线说法 + 绝对值（基线说法本身已本地化，来自 [comparisonKindPresentation]）。 */
+    data class Baseline(val label: String, val amount: String) : HeroMetricNote
+    data object New : HeroMetricNote
+}
+
 internal data class TodaySecondaryMetric(
-    val label: String,
+    val slot: HeroMetricSlot,
     val value: String,
-    val note: String
-)
+    val unit: HeroUnit? = null,
+    val notes: List<HeroMetricNote> = emptyList()
+) {
+    fun labelText(res: Resources): String = res.getString(
+        when (slot) {
+            HeroMetricSlot.ActiveHours -> R.string.hero_metric_active_hours
+            HeroMetricSlot.ActiveDays -> R.string.hero_metric_active_days
+            HeroMetricSlot.CacheReuse -> R.string.hero_metric_cache_reuse
+            HeroMetricSlot.Records -> R.string.hero_metric_records
+        }
+    )
+
+    fun valueText(res: Resources): String = when (unit) {
+        HeroUnit.Hours -> res.getString(R.string.hero_unit_hours, value)
+        HeroUnit.Days -> res.getString(R.string.hero_unit_days, value)
+        null -> value
+    }
+
+    fun noteText(res: Resources): String = notes.joinToString(" · ") { note ->
+        when (note) {
+            is HeroMetricNote.Delta -> when (unit) {
+                HeroUnit.Hours -> res.getString(R.string.hero_unit_hours, note.amount)
+                else -> res.getString(R.string.hero_unit_days, note.amount)
+            }
+            is HeroMetricNote.Streak -> if (note.openEnded) {
+                res.getString(R.string.hero_note_streak_open, note.count)
+            } else {
+                res.getString(R.string.hero_note_streak, note.count)
+            }
+            is HeroMetricNote.CacheRead -> res.getString(R.string.hero_note_cache_read, note.tokens)
+            is HeroMetricNote.Baseline -> res.getString(R.string.hero_note_baseline, note.label, note.amount)
+            HeroMetricNote.New -> res.getString(R.string.hero_capsule_new)
+        }
+    }
+}
 
 internal const val TODAY_SECONDARY_SLOT_COUNT = 3
 
@@ -83,7 +132,9 @@ internal fun heroChangeCapsule(comparison: UsageComparison?, delta: MetricDelta?
     val percent = delta.percent
     if (percent == null || !percent.isFinite()) return HeroChangeCapsule(HeroBaselineKind.Missing, null, null)
     val text = formatChangePercent(percent)
-    val arrowUp = if (text == "0.0%" || text == "不可得") null else percent > 0.0
+    // 持平不画箭头。判据用数值而不是「渲染出来是不是 0.0%」（ADR-ARCH-265 的反面案例）：
+    // 百分比按一位小数显示，绝对值小于 0.05 时显示为 0.0%。
+    val arrowUp = if (kotlin.math.abs(percent) < 0.05) null else percent > 0.0
     return HeroChangeCapsule(HeroBaselineKind.Percent, text, arrowUp)
 }
 
@@ -151,12 +202,27 @@ private fun activeMetric(stats: StatsData): TodaySecondaryMetric? {
         val active = series.count { it.tokens > 0L }
         val previous = comparison.previous.series
         val previousActive = previous.count { it.tokens > 0L }
-        val deltaNote = if (previous.isEmpty()) "" else activeDeltaNote(active - previousActive, if (hourly) "小时" else "天")
-        return if (hourly) {
-            TodaySecondaryMetric("活跃时段", "$active/${series.size} 小时", deltaNote)
+        val diff = active - previousActive
+        // 没有上一周期、或差值为 0 时不写这条（原来 `activeDeltaNote` 返回空串）。
+        val delta = if (previous.isEmpty() || diff == 0) {
+            null
         } else {
-            val note = listOf(deltaNote, provenStreakNote(stats.heatmap)).filter { it.isNotBlank() }.joinToString(" · ")
-            TodaySecondaryMetric("活跃天数", "$active/${series.size} 天", note)
+            HeroMetricNote.Delta(formatSignedInteger(diff.toLong()))
+        }
+        return if (hourly) {
+            TodaySecondaryMetric(
+                HeroMetricSlot.ActiveHours,
+                "$active/${series.size}",
+                HeroUnit.Hours,
+                listOfNotNull(delta)
+            )
+        } else {
+            TodaySecondaryMetric(
+                HeroMetricSlot.ActiveDays,
+                "$active/${series.size}",
+                HeroUnit.Days,
+                listOfNotNull(delta, provenStreakNote(stats.heatmap))
+            )
         }
     }
     return activeFromHeatmap(stats)
@@ -166,34 +232,36 @@ private fun activeFromHeatmap(stats: StatsData): TodaySecondaryMetric? {
     val days = completeHeatmap(stats.heatmap) ?: return null
     if (days.isEmpty()) return null
     val active = days.values.count { it > 0L }
-    return TodaySecondaryMetric("活跃天数", "$active/${days.size} 天", streakNoteFromDays(days))
+    return TodaySecondaryMetric(
+        HeroMetricSlot.ActiveDays,
+        "$active/${days.size}",
+        HeroUnit.Days,
+        listOfNotNull(streakNoteFromDays(days))
+    )
 }
-
-private fun activeDeltaNote(delta: Int, unit: String): String =
-    if (delta == 0) "" else "${formatSignedInteger(delta.toLong())} $unit"
 
 /**
  * 热力覆盖必须从最早一天到最晚一天每天都有键，才写连续天数。
  * 连续段伸到覆盖的第一天时只给下界「≥ N 天」。
  */
-internal fun provenStreakNote(heatmap: Map<String, Long>): String {
-    val days = completeHeatmap(heatmap) ?: return ""
+internal fun provenStreakNote(heatmap: Map<String, Long>): HeroMetricNote.Streak? {
+    val days = completeHeatmap(heatmap) ?: return null
     return streakNoteFromDays(days)
 }
 
-private fun streakNoteFromDays(days: Map<LocalDate, Long>): String {
-    if (days.isEmpty()) return ""
+private fun streakNoteFromDays(days: Map<LocalDate, Long>): HeroMetricNote.Streak? {
+    if (days.isEmpty()) return null
     val earliest = days.keys.min()
     val latest = days.keys.max()
     var cursor = if ((days[latest] ?: 0L) > 0L) latest else latest.minusDays(1)
-    if (cursor < earliest || (days[cursor] ?: 0L) <= 0L) return ""
+    if (cursor < earliest || (days[cursor] ?: 0L) <= 0L) return null
     var count = 0
     while (cursor >= earliest && (days[cursor] ?: 0L) > 0L) {
         count++
         cursor = cursor.minusDays(1)
     }
-    if (count == 0) return ""
-    return if (cursor < earliest) "≥ $count 天" else "连续 $count 天"
+    if (count == 0) return null
+    return HeroMetricNote.Streak(count, openEnded = cursor < earliest)
 }
 
 private fun completeHeatmap(heatmap: Map<String, Long>): Map<LocalDate, Long>? {
@@ -218,21 +286,29 @@ internal fun cacheReuseMetric(summary: Summary): TodaySecondaryMetric? {
     // 不可证明时 `v2CacheHit` 返回 null（ADR-ARCH-255）。
     val rate = v2CacheHit(summary) ?: return null
     if (!summary.cacheSplitKnown || summary.cacheReadTokens < 0L) return null
-    return TodaySecondaryMetric("缓存复用率", rate, "缓存读 ${v2FormatTokens(summary.cacheReadTokens)}")
+    return TodaySecondaryMetric(
+        HeroMetricSlot.CacheReuse,
+        rate,
+        notes = listOf(HeroMetricNote.CacheRead(v2FormatTokens(summary.cacheReadTokens)))
+    )
 }
 
 private fun recordMetric(stats: StatsData): TodaySecondaryMetric =
-    TodaySecondaryMetric("记录数", v2FormatNumber(stats.summary.totalRequests), recordNote(stats))
+    TodaySecondaryMetric(
+        HeroMetricSlot.Records,
+        v2FormatNumber(stats.summary.totalRequests),
+        notes = listOfNotNull(recordNote(stats))
+    )
 
-private fun recordNote(stats: StatsData): String {
-    val comparison = stats.comparison ?: return ""
+private fun recordNote(stats: StatsData): HeroMetricNote? {
+    val comparison = stats.comparison ?: return null
     val delta = comparison.delta.requests
     return when (heroChangeCapsule(comparison, delta).kind) {
-        HeroBaselineKind.New -> "新增"
-        HeroBaselineKind.Percent -> {
-            val base = comparisonKindPresentation(comparison.window.kind).heroBaselineLabel
-            "$base ${v2SignedNumber(delta.absolute)}"
-        }
-        HeroBaselineKind.Missing, HeroBaselineKind.NoAuto -> ""
+        HeroBaselineKind.New -> HeroMetricNote.New
+        HeroBaselineKind.Percent -> HeroMetricNote.Baseline(
+            comparisonKindPresentation(comparison.window.kind).heroBaselineLabel,
+            v2SignedNumber(delta.absolute)
+        )
+        HeroBaselineKind.Missing, HeroBaselineKind.NoAuto -> null
     }
 }

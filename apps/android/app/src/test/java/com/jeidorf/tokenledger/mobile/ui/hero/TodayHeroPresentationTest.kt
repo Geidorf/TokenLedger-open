@@ -65,22 +65,31 @@ class TodayHeroPresentationTest {
         val withCache = stats(summary = provenSummary(), comparison = hourlyComparison())
         val full = todayMetricStrip(withCache)
         assertEquals(TODAY_SECONDARY_SLOT_COUNT, full.size)
-        assertEquals(listOf("活跃时段", "缓存复用率", "记录数"), full.map { it?.label })
-        assertEquals("2/3 小时", full[0]?.value)
+        // ADR-ARCH-280：断槽位、数值与备注语义，标签与单位在资源里。
+        assertEquals(
+            listOf(HeroMetricSlot.ActiveHours, HeroMetricSlot.CacheReuse, HeroMetricSlot.Records),
+            full.map { it?.slot }
+        )
+        assertEquals("2/3", full[0]?.value)
+        assertEquals(HeroUnit.Hours, full[0]?.unit)
         assertEquals(v2CacheHit(provenSummary()), full[1]?.value)
-        assertEquals("缓存读 ${v2FormatTokens(216_400L)}", full[1]?.note)
+        assertEquals(
+            listOf(HeroMetricNote.CacheRead(v2FormatTokens(216_400L))),
+            full[1]?.notes
+        )
         assertEquals(v2FormatNumber(3_127L), full[2]?.value)
-        assertTrue(full[2]?.note.orEmpty().contains("较昨日同期"))
+        assertTrue(full[2]?.notes?.any { it is HeroMetricNote.Baseline } == true)
 
         val unknownCache = todayMetricStrip(stats(summary = Summary(totalRequests = 4L), comparison = null))
         assertEquals(TODAY_SECONDARY_SLOT_COUNT, unknownCache.size)
         assertNull(unknownCache[0])
         assertNull(unknownCache[1])
-        assertEquals("记录数", unknownCache[2]?.label)
-        assertEquals("", unknownCache[2]?.note)
+        assertEquals(HeroMetricSlot.Records, unknownCache[2]?.slot)
+        assertEquals(emptyList<HeroMetricNote>(), unknownCache[2]?.notes)
 
+        // 不写净节省、不写金额：语义层里根本不存在这两种说法。
         val spoken = full.joinToString(" ") { metric ->
-            listOfNotNull(metric?.label, metric?.value, metric?.note).joinToString(" ")
+            listOfNotNull(metric?.value, metric?.notes?.joinToString(" ")).joinToString(" ")
         }
         assertFalse(spoken.contains("净节省"))
         assertFalse(spoken.contains("12.40"))
@@ -88,17 +97,17 @@ class TodayHeroPresentationTest {
 
     @Test
     fun streakOnlyWhenHeatmapCoverageIsComplete() {
-        assertEquals("≥ 3 天", provenStreakNote(mapOf(
+        assertEquals(HeroMetricNote.Streak(3, openEnded = true), provenStreakNote(mapOf(
             "2026-07-13" to 1L,
             "2026-07-14" to 2L,
             "2026-07-15" to 3L
         )))
-        assertEquals("连续 2 天", provenStreakNote(mapOf(
+        assertEquals(HeroMetricNote.Streak(2, openEnded = false), provenStreakNote(mapOf(
             "2026-07-13" to 0L,
             "2026-07-14" to 2L,
             "2026-07-15" to 3L
         )))
-        assertEquals("", provenStreakNote(mapOf(
+        assertNull(provenStreakNote(mapOf(
             "2026-07-13" to 1L,
             "2026-07-15" to 3L
         )))

@@ -561,4 +561,14 @@
     <string name="hero_trend_action_with_peak">View trend · peak %1$s</string>
     <string name="hero_subline_all">Effective %1$s · cache %2$s</string>
     <string name="hero_subline_effective">Input %1$s · output %2$s</string>
+    <string name="hero_metric_active_hours">Active hours</string>
+    <string name="hero_metric_active_days">Active days</string>
+    <string name="hero_metric_cache_reuse">Cache reuse</string>
+    <string name="hero_metric_records">Records</string>
+    <string name="hero_unit_hours">%1$s h</string>
+    <string name="hero_unit_days">%1$s d</string>
+    <string name="hero_note_streak">%1$d-day streak</string>
+    <string name="hero_note_streak_open">≥ %1$d days</string>
+    <string name="hero_note_cache_read">cache read %1$s</string>
+    <string name="hero_note_baseline">%1$s %2$s</string>
 </resources>
