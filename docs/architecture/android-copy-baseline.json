@@ -65,7 +65,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetCycling.kt": 10,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetGraphics.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetModel.kt": 10,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetQuotaBars.kt": 7,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetQuotaBars.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetRefreshWriter.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetStateRepository.kt": 5
 }

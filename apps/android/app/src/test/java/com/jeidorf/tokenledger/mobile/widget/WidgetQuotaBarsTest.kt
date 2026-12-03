@@ -16,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.quotaBarFixtures
+import org.junit.Assert.assertNotNull
 
 /** 额度条小组件（[WidgetMode.QuotaBars]）的行映射、截断与版面预算。 */
 class WidgetQuotaBarsTest {
@@ -90,13 +91,13 @@ class WidgetQuotaBarsTest {
 
     @Test
     fun resetCountdownMatchesPlanLimitWording() {
-        assertEquals("49 分钟后重置", formatQuotaBarReset(49 * 60_000L + 59_000L))
-        assertEquals("6 小时 29 分钟后重置", formatQuotaBarReset((6 * 60 + 29) * 60_000L))
-        assertEquals("3 小时后重置", formatQuotaBarReset(3 * 60 * 60_000L))
-        assertEquals("2 天 3 小时后重置", formatQuotaBarReset((51 * 60 + 10) * 60_000L))
-        assertEquals("4 天后重置", formatQuotaBarReset(4 * 24 * 60 * 60_000L))
-        assertEquals("1 分钟内重置", formatQuotaBarReset(20_000L))
-        assertEquals("1 分钟内重置", formatQuotaBarReset(-5_000L))
+        assertEquals("49 分钟后重置", formatQuotaBarReset(49 * 60_000L + 59_000L, quotaBarFixtures()))
+        assertEquals("6 小时 29 分钟后重置", formatQuotaBarReset((6 * 60 + 29) * 60_000L, quotaBarFixtures()))
+        assertEquals("3 小时后重置", formatQuotaBarReset(3 * 60 * 60_000L, quotaBarFixtures()))
+        assertEquals("2 天 3 小时后重置", formatQuotaBarReset((51 * 60 + 10) * 60_000L, quotaBarFixtures()))
+        assertEquals("4 天后重置", formatQuotaBarReset(4 * 24 * 60 * 60_000L, quotaBarFixtures()))
+        assertEquals("1 分钟内重置", formatQuotaBarReset(20_000L, quotaBarFixtures()))
+        assertEquals("1 分钟内重置", formatQuotaBarReset(-5_000L, quotaBarFixtures()))
     }
 
     @Test
@@ -106,7 +107,7 @@ class WidgetQuotaBarsTest {
         val session = rows.single { it.key.contains("session") }
         assertEquals(28, session.availablePercent)
         assertEquals(0.28f, session.availableFraction!!, 1e-6f)
-        assertEquals("49 分钟后重置", session.resetText)
+        assertNotNull(session.resetAtMillis)
         assertEquals("可用 28%", widgetQuotaBarValueText(session, quotaBarFixtures()))
         assertEquals(QuotaProviderStatus.Ok, session.status)
     }
@@ -135,7 +136,7 @@ class WidgetQuotaBarsTest {
         val row = widgetQuotaBarRows(listOf(old), now).single()
         assertEquals(QuotaProviderStatus.Stale, row.status)
         assertEquals("历史 60%", widgetQuotaBarValueText(row, quotaBarFixtures()))
-        assertNull(row.resetText)
+        assertNull(row.resetAtMillis)
         assertTrue(widgetQuotaBarAccessibility(row, quotaBarFixtures()).contains("历史数据"))
     }
 

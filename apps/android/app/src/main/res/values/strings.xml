@@ -1069,4 +1069,10 @@
     <string name="widget_reset_unavailable">重置时间不可用</string>
     <string name="widget_hidden_windows">+%1$d 个窗口</string>
     <string name="widget_hidden_not_shown">；%1$s未在卡片上显示</string>
+    <string name="widget_reset_within_minute">1 分钟内重置</string>
+    <string name="widget_reset_days_hours">%1$d 天 %2$d 小时后重置</string>
+    <string name="widget_reset_days">%1$d 天后重置</string>
+    <string name="widget_reset_hours_minutes">%1$d 小时 %2$d 分钟后重置</string>
+    <string name="widget_reset_hours">%1$d 小时后重置</string>
+    <string name="widget_reset_minutes">%1$d 分钟后重置</string>
 </resources>

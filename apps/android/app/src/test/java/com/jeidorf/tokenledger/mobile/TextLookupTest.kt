@@ -229,7 +229,13 @@ internal fun tileFixtures(): TextLookup = MapTextLookup(
         R.string.tile_cost_a11y to "今日预估费用 %1\$s",
         R.string.tile_no_data to "暂无数据",
         R.string.tile_no_data_a11y to "暂无数据，点按打开 TokenLedger 同步",
-        R.string.common_unavailable to "不可得"
+        R.string.common_unavailable to "不可得",
+        R.string.widget_reset_within_minute to "1 分钟内重置",
+        R.string.widget_reset_days_hours to "%1\$d 天 %2\$d 小时后重置",
+        R.string.widget_reset_days to "%1\$d 天后重置",
+        R.string.widget_reset_hours_minutes to "%1\$d 小时 %2\$d 分钟后重置",
+        R.string.widget_reset_hours to "%1\$d 小时后重置",
+        R.string.widget_reset_minutes to "%1\$d 分钟后重置"
     )
 )
 
@@ -290,6 +296,25 @@ internal fun quotaBarFixtures(): TextLookup = MapTextLookup(
         R.string.ambient_quota_history to "历史数据",
         R.string.widget_reset_unavailable to "重置时间不可用",
         R.string.widget_updated_at to "更新于 %1\$s",
-        R.string.widget_hidden_windows to "+%1\$d 个窗口"
+        R.string.widget_hidden_windows to "+%1\$d 个窗口",
+        R.string.widget_reset_within_minute to "1 分钟内重置",
+        R.string.widget_reset_days_hours to "%1\$d 天 %2\$d 小时后重置",
+        R.string.widget_reset_days to "%1\$d 天后重置",
+        R.string.widget_reset_hours_minutes to "%1\$d 小时 %2\$d 分钟后重置",
+        R.string.widget_reset_hours to "%1\$d 小时后重置",
+        R.string.widget_reset_minutes to "%1\$d 分钟后重置"
+    )
+)
+
+/** 挂件重置倒计时的测试替身（ADR-ARCH-338）。 */
+internal fun quotaResetFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.widget_reset_within_minute to "1 分钟内重置",
+        R.string.widget_reset_days_hours to "%1\$d 天 %2\$d 小时后重置",
+        R.string.widget_reset_days to "%1\$d 天后重置",
+        R.string.widget_reset_hours_minutes to "%1\$d 小时 %2\$d 分钟后重置",
+        R.string.widget_reset_hours to "%1\$d 小时后重置",
+        R.string.widget_reset_minutes to "%1\$d 分钟后重置",
+        R.string.widget_reset_unavailable to "重置时间不可用"
     )
 )

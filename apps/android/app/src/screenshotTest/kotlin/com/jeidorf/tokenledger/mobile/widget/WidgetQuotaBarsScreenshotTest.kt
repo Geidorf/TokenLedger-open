@@ -30,6 +30,7 @@ import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.widget.formatQuotaBarReset
 
 /**
  * 额度条（[WidgetMode.QuotaBars]）的主机视觉夹具：Glance 不能直接截图，这里用 Compose 按生产代码的
@@ -42,7 +43,7 @@ private fun row(
     name: String,
     window: String?,
     percent: Int?,
-    reset: String?,
+    reset: Long?,
     rank: Int,
     group: Int,
     status: QuotaProviderStatus = QuotaProviderStatus.Ok
@@ -54,23 +55,27 @@ private fun row(
     status = status,
     availableFraction = percent?.let { it / 100f },
     availablePercent = percent,
-    resetText = reset,
+    resetAtMillis = reset,
     freshnessText = "2 分钟前",
     rank = rank,
     groupOrder = group
 )
 
+// 重置时刻按「距现在多久」给出（ADR-ARCH-338：行里存时刻，渲染时再落字）。
+private fun minutesFromNow(minutes: Long): Long =
+    System.currentTimeMillis() + minutes * 60_000L + 30_000L
+
 private val okRows = listOf(
-    row("codex", "Codex", "每周", 72, "2 天 3 小时后重置", rank = 0, group = 0),
-    row("claude", "Claude", "5 小时", 28, "49 分钟后重置", rank = 1, group = 2),
-    row("antigravity", "Antigravity", "5 小时", 12, "1 小时 5 分钟后重置", rank = 2, group = 4),
-    row("codex", "Codex", "5 小时", 96, "3 小时 12 分钟后重置", rank = 3, group = 1),
-    row("claude", "Claude", "每周", 57, "6 小时 29 分钟后重置", rank = 4, group = 3),
-    row("antigravity", "Antigravity", "每周", 81, "4 天后重置", rank = 5, group = 5)
+    row("codex", "Codex", "每周", 72, minutesFromNow(2 * 24 * 60L + 3 * 60L), rank = 0, group = 0),
+    row("claude", "Claude", "5 小时", 28, minutesFromNow(49), rank = 1, group = 2),
+    row("antigravity", "Antigravity", "5 小时", 12, minutesFromNow(65), rank = 2, group = 4),
+    row("codex", "Codex", "5 小时", 96, minutesFromNow(3 * 60L + 12L), rank = 3, group = 1),
+    row("claude", "Claude", "每周", 57, minutesFromNow(6 * 60L + 29L), rank = 4, group = 3),
+    row("antigravity", "Antigravity", "每周", 81, minutesFromNow(4 * 24 * 60L), rank = 5, group = 5)
 )
 
 private val mixedRows = listOf(
-    row("codex", "Codex", "每周", 72, "2 天 3 小时后重置", rank = 0, group = 0),
+    row("codex", "Codex", "每周", 72, minutesFromNow(2 * 24 * 60L + 3 * 60L), rank = 0, group = 0),
     row("claude", "Claude", "5 小时", 40, null, rank = 1, group = 1, status = QuotaProviderStatus.Stale),
     row("antigravity", "Antigravity", null, null, null, rank = 2, group = 2, status = QuotaProviderStatus.AuthRequired)
 )
@@ -142,8 +147,11 @@ private fun QuotaBarsFixture(
                         Text(widgetQuotaBarTitle(row, pinnedProvider = false), color = palette.textColor, fontSize = 12.sp,
                             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f))
-                        row.resetText?.takeIf { plan.showReset }?.let { reset ->
-                            Text(reset, color = palette.mutedColor, fontSize = 11.sp, maxLines = 1)
+                        row.resetAtMillis
+                            ?.takeIf { plan.showReset }
+                            ?.let { reset ->
+                            Text(formatQuotaBarReset(reset - System.currentTimeMillis(), quotaBarLook),
+                                color = palette.mutedColor, fontSize = 11.sp, maxLines = 1)
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(widgetQuotaBarValueText(row, quotaBarLook), color = valueColor(row), fontSize = 12.sp,
@@ -201,7 +209,7 @@ fun QuotaBarsMixedScreenshot() { QuotaBarsFixture(280, 140, night = true, rows =
 
 @PreviewTest
 @Preview(name = "QuotaBars Short", device = "spec:width=280dp,height=100dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun QuotaBarsShortScreenshot() { QuotaBarsFixture(280, 100, night = true, showRouting = true) }
 

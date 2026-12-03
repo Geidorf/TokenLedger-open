@@ -11,6 +11,7 @@ import com.jeidorf.tokenledger.mobile.widget.formatWidgetWindowLabel
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.widget.formatCnyOrNull
+import com.jeidorf.tokenledger.mobile.widget.formatQuotaBarReset
 
 /**
  * 快捷设置磁贴（[LedgerQuickTileService]）显示什么。纯逻辑，便于 JVM 单测。
@@ -76,7 +77,8 @@ internal fun quickTileContent(
                     quotaAvailableAccessibilityLabel(percent)
                 }
             )
-            tightest.resetText?.let(::add)
+            tightest.resetAtMillis
+                ?.let { add(formatQuotaBarReset(it - System.currentTimeMillis(), look)) }
             usage?.let { add(costSpoken(it, costMasked, look)) }
         }.joinToString(look.text(R.string.tile_clause_separator))
         return if (supportsSubtitle) {

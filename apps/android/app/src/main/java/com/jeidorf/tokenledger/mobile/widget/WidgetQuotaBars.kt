@@ -38,8 +38,8 @@ internal data class WidgetQuotaBarRow(
     val availableFraction: Float?,
     /** 可用整数百分比；不能给数时为 null。 */
     val availablePercent: Int?,
-    /** 例如「49 分钟后重置」；没有未来的重置时间时为 null，不臆测。 */
-    val resetText: String?,
+    /** 重置时刻（epoch ms）；没有未来的重置时间时为 null，不臆测（ADR-ARCH-338：存时刻，渲染时再落字）。 */
+    val resetAtMillis: Long?,
     /** 这个窗口自己的观测时间换成的「N 分钟前」。 */
     val freshnessText: String,
     /** 截断时的优先级：先每个来源的主窗口，再次窗口，再其余（与其他受限表面同序）。 */
@@ -85,7 +85,10 @@ internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow, look: TextLooku
             add(look.text(R.string.tile_stale_a11y, row.availablePercent))
         else -> add(statusLabel(row.status))
     }
-    add(row.resetText ?: look.text(R.string.widget_reset_unavailable))
+    add(
+        row.resetAtMillis?.let { formatQuotaBarReset(it - System.currentTimeMillis(), look) }
+            ?: look.text(R.string.widget_reset_unavailable)
+    )
     add(look.text(R.string.widget_updated_at, row.freshnessText))
 }.joinToString(look.text(R.string.tile_clause_separator))
 
@@ -94,16 +97,18 @@ internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow, look: TextLooku
  * 重置倒计时，写法同截图里的套餐限额：「49 分钟后重置」「6 小时 29 分钟后重置」「2 天 3 小时后重置」。
  * 只用整数分钟；不足 1 分钟写「1 分钟内重置」，不写「0 分钟后」。
  */
-internal fun formatQuotaBarReset(untilMillis: Long): String {
+internal fun formatQuotaBarReset(untilMillis: Long, look: TextLookup): String {
     val totalMinutes = untilMillis.coerceAtLeast(0L) / 60_000L
-    if (totalMinutes < 1L) return "1 分钟内重置"
+    if (totalMinutes < 1L) return look.text(R.string.widget_reset_within_minute)
     val days = totalMinutes / (24L * 60L)
     val hours = (totalMinutes / 60L) % 24L
     val minutes = totalMinutes % 60L
     return when {
-        days > 0L -> if (hours > 0L) "$days 天 $hours 小时后重置" else "$days 天后重置"
-        hours > 0L -> if (minutes > 0L) "$hours 小时 $minutes 分钟后重置" else "$hours 小时后重置"
-        else -> "$minutes 分钟后重置"
+        days > 0L && hours > 0L -> look.text(R.string.widget_reset_days_hours, days, hours)
+        days > 0L -> look.text(R.string.widget_reset_days, days)
+        hours > 0L && minutes > 0L -> look.text(R.string.widget_reset_hours_minutes, hours, minutes)
+        hours > 0L -> look.text(R.string.widget_reset_hours, hours)
+        else -> look.text(R.string.widget_reset_minutes, minutes)
     }
 }
 
@@ -167,7 +172,7 @@ internal fun widgetQuotaBarRows(
                 status = status,
                 availableFraction = null,
                 availablePercent = null,
-                resetText = null,
+                resetAtMillis = null,
                 freshnessText = "时间未知",
                 rank = ranked.size + index,
                 // 排在所有窗口行之后，彼此按来源的稳定顺序。
@@ -202,8 +207,7 @@ private fun mapQuotaBarRow(
     val percent = (window.displayValue() as? QuotaDisplayValue.Progress)
         ?.let(::quotaAvailablePercent)
         ?.takeIf { status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale }
-    val reset = window.resetInstant?.takeIf { it.isAfter(now) }
-        ?.let { formatQuotaBarReset(it.toEpochMilli() - now.toEpochMilli()) }
+    val resetAtMillis = window.resetInstant?.takeIf { it.isAfter(now) }?.toEpochMilli()
     val primary = provider.selectPrimaryDisplayWindow()
     return WidgetQuotaBarRow(
         key = window.stableKey,
@@ -214,7 +218,7 @@ private fun mapQuotaBarRow(
         status = status,
         availableFraction = percent?.let { it / 100f },
         availablePercent = percent,
-        resetText = reset,
+        resetAtMillis = resetAtMillis,
         freshnessText = primaryWindowFreshnessText(window, nowMillis),
         rank = rank,
         groupOrder = groupOrder,

@@ -46,7 +46,7 @@ class QuotaCompactNameTest {
             status = QuotaProviderStatus.Ok,
             availableFraction = 0.38f,
             availablePercent = 38,
-            resetText = "49 min left",
+            resetAtMillis = System.currentTimeMillis() + 49 * 60_000L,
             freshnessText = "2 min ago",
             rank = 0,
             groupOrder = 0,

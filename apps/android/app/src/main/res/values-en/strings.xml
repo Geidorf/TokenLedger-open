@@ -1069,4 +1069,10 @@
     <string name="widget_reset_unavailable">Reset time unavailable</string>
     <string name="widget_hidden_windows">+%1$d windows</string>
     <string name="widget_hidden_not_shown">; %1$s not shown on the card</string>
+    <string name="widget_reset_within_minute">resets within a minute</string>
+    <string name="widget_reset_days_hours">resets in %1$d d %2$d h</string>
+    <string name="widget_reset_days">resets in %1$d d</string>
+    <string name="widget_reset_hours_minutes">resets in %1$d h %2$d min</string>
+    <string name="widget_reset_hours">resets in %1$d h</string>
+    <string name="widget_reset_minutes">resets in %1$d min</string>
 </resources>

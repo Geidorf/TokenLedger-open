@@ -193,8 +193,10 @@ internal fun QuotaBarRow(row: WidgetQuotaBarRow, plan: WidgetQuotaBarsLayout, pi
                 if (row.roleSubstitute) colors.amber else colors.text,
                 12.sp, FontWeight.Medium, modifier = GlanceModifier.defaultWeight()
             )
-            if (plan.showReset && row.resetText != null) {
-                WidgetText(row.resetText, colors.muted, 11.sp, align = TextAlign.End)
+            val resetLabel = row.resetAtMillis
+                ?.let { formatQuotaBarReset(it - System.currentTimeMillis(), widgetLook) }
+            if (plan.showReset && resetLabel != null) {
+                WidgetText(resetLabel, colors.muted, 11.sp, align = TextAlign.End)
                 Spacer(GlanceModifier.width(8.dp))
             }
             WidgetText(widgetQuotaBarValueText(row, widgetLook), valueColor, 12.sp, FontWeight.Bold, align = TextAlign.End)

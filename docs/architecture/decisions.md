@@ -320,6 +320,7 @@
 - [ADR-ARCH-335](#adr-arch-335) 额度墙整份归零：屏幕阅读用的「当前视图 / 下一步」成对成键
 - [ADR-ARCH-336](#adr-arch-336) 挂件路由行整份归零：一行字有七种状态，模板按状态拆
 - [ADR-ARCH-337](#adr-arch-337) 挂件额度条：数值与读屏先迁，`resetText` 留给数据模型改造
+- [ADR-ARCH-338](#adr-arch-338) 额度条重置改存时刻：缓存层不该拼句子
 
 ---
 
@@ -7276,3 +7277,26 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-338 额度条重置改存时刻：缓存层不该拼句子
+
+**背景**：`WidgetQuotaBarRow.resetText` 是**构建期**拼好的「49 分钟后重置」。构建它的
+`widgetQuotaBarRows` 会被 `WidgetStateRepository`（缓存层）调用，而那里没有 `Resources`——
+于是这句中文既锁了语言，又是**把会过期的时间戳烤成了字符串**。
+
+**决定**：字段换成 `resetAtMillis: Long?`，**存时刻、渲染时再落字**（与 ADR-ARCH-317 的
+「存数据、视图层渲染」同构）。`formatQuotaBarReset(untilMillis, look)` 收通道，六条模板；
+渲染点 `WidgetCardRows`、`QuickTileContent`、截图夹具各自用 `System.currentTimeMillis()` 算差。
+
+**踩到的三件事**（都是前两次回滚的原因，这次一次解决）：
+1. **两个同名 `resetText`**：`WidgetQuotaBarRow` 与 `WidgetQuotaProvider` 都有这个字段；
+   这次**只动前者**（后者仍由 `formatResetCountdown` 在仓库层拼，留给下次一起做），
+   范围一小，失败面就小；
+2. **测试里不能写固定 epoch**：`resetAtMillis = 1_700_000_000_000L` 是过去时间，倒计时直接变
+   「1 分钟内重置」。必须写 `System.currentTimeMillis() + 49 * 60_000L`；
+3. **还要多给 30 秒余量**：正好卡在分钟边界时，格式化与断言之间几毫秒的差就会让 `49` 变 `48`。
+
+**收敛**：`WidgetQuotaBars.kt` **7 → 1**（安卓 415/69 → **409/69**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**
+（1 张额度条预览重录）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

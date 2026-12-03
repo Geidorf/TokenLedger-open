@@ -515,3 +515,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 额度墙 10 条（两种视图名、切换/当前视图读屏三句、标题、两种来源计数句、空态两句） | 全部 `res.getString` + 模板；空态复用 `ambient_quota_empty`/`ambient_quota_unsynced_note`。「当前视图」与「下一步」拆成两个键（陈述 ≠ 动作）。两条契约断言同步。文件整份归零，安卓 445/71 → 435/70 | ADR-ARCH-335 |
 | 挂件路由行 11 条（读取中/未同步/未部署/登录过期/在线空闲两种/四种结果句） | `widgetRoutingLine` 收 `look`；七档状态各一条模板（四种结果句**不合并**：英文语序与「谁」的取值不同）。3 张额度条金图重录并人工看图。文件整份归零，安卓 435/70 → 424/69 | ADR-ARCH-336 |
 | 挂件额度条 6 条（数值两档、读屏整句、重置不可用、更新于、+N 个窗口） | 只迁「渲染时才需要」的三处函数，调用点全在渲染侧；**存储层一行没动**。`formatQuotaBarReset`/`resetText` 留给数据模型改造（改成 `resetAtMillis`）。`WidgetQuotaBars` 15 → 9、`TokenLedgerWidget` 14 → 13，安卓 424/69 → 415/69 | ADR-ARCH-337 |
+| 额度条重置倒计时 6 条 | `WidgetQuotaBarRow.resetText` → `resetAtMillis`（**存时刻，渲染时再落字**），`formatQuotaBarReset` 收 `look`。三次尝试的经验：①两个同名 `resetText` 只动一个 ②测试不能写固定 epoch ③还要留 30 秒余量避开分钟边界。`WidgetQuotaBars` 7 → 1，安卓 415/69 → 409/69 | ADR-ARCH-338 |

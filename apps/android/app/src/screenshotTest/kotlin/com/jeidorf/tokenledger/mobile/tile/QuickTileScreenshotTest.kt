@@ -47,7 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 private fun row(provider: String, window: String, percent: Int, rank: Int, status: QuotaProviderStatus = QuotaProviderStatus.Ok) =
     WidgetQuotaBarRow(
         key = "$provider:$window", providerId = provider.lowercase(), providerName = provider, windowLabel = window,
-        status = status, availableFraction = percent / 100f, availablePercent = percent, resetText = "49 分钟后重置",
+        status = status, availableFraction = percent / 100f, availablePercent = percent, resetAtMillis = System.currentTimeMillis() + 49 * 60_000L + 30_000L,
         freshnessText = "2 分钟前", rank = rank, groupOrder = rank
     )
 
