@@ -518,6 +518,12 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 `dashboardQuerySummary` / `dashboardRangeLabel` / 三个 widget 读屏构造器的 `res` 参数一次加好（纯函数先行），
 再切枚举——这样枚举一改就只剩「传参」一种错误，而不是五种。
 
+**2026-12-04 第三次尝试 → 定了真阻塞点（ADR-ARCH-301）**：按「先给纯函数加 `res`」的顺序一路改到
+`dashboardRangeLabel` / `dashboardQuerySummary` / `WidgetLayout` 三个读屏构造器都收下 `Resources` 后，
+剩余编译错误**全部只来自 4 个 JVM 测试类**——它们没有任何办法拿到 `Resources`
+（`android.jar` 桩全 `throw Stub!`，离线 R 桩 id 全 0），而这些测试恰恰靠**断言整句**守行为。
+**下一步不是继续改调用点，而是先解决「JVM 里怎么测资源化文案」**，首选方案见 ADR-ARCH-301（测试侧 `FakeResources`）。
+
 **结论**：这个枚举不能像 `WidgetThemeMode` 那样「改字段 + 补 `res`」一把过，得**按文件逐个来**：
 先 `grep -n "\.label"` 把每个文件的**接收者表达式**抄下来（`state.query.range`、`summary.range`、
 `range`、`selected.range`…），确认每个落点是否在 composable 内，再动手。本批已整体回滚，未留半成品。

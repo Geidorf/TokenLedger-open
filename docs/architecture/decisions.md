@@ -283,6 +283,7 @@
 - [ADR-ARCH-298](#adr-arch-298) 海报渲染器先做两档：`draw*` 各加一个 `Resources`，`res` 这个名字又撞包名
 - [ADR-ARCH-299](#adr-arch-299) 海报剩下三档：重复标签一律复用，拼接一律模板
 - [ADR-ARCH-300](#adr-arch-300) 海报渲染器收敛到 8 条：`brandFooter` 与 `drawComposition` 也要 `Resources`
+- [ADR-ARCH-301](#adr-arch-301) `RangeKey` 迁移卡在「JVM 测试没有 `Resources`」——这才是真正的阻塞点
 
 ---
 
@@ -6483,3 +6484,34 @@ composable），其余 5 条用 `stringResource`。
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-301 `RangeKey` 迁移卡在「JVM 测试没有 `Resources`」——这才是真正的阻塞点
+
+**背景**：前两次尝试（ADR 记录见 `backlog.md`）都停在编译错误上，看起来是「调用点多」。
+第三次按 `backlog.md` 里写的顺序做——**先给纯函数加 `res` 参数，再切枚举**——一路改到
+`InsightCalendar.dashboardRangeLabel`、`AuditPresentation.dashboardQuerySummary`、`WidgetLayout` 的三个读屏
+构造器都收下 `Resources` 之后，编译器剩下的错误**全部只来自测试**：
+
+```
+AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / WidgetLayoutTest
+  error: no value passed for parameter 'res'
+```
+
+**这才是真阻塞**：这几个函数的 JVM 单测**没有任何办法拿到 `Resources`**——
+`android.jar` 桩里 `Resources` 的每个方法都是 `throw Stub!`，离线 R 桩的 id 又全是 0。
+之前的批次之所以能顺利推进，是因为那些函数要么被改成**语义类型**（`V2TopStatus`、`DeltaPresentation`、
+`AmbientMode.labelRes`），要么本来就没有句子断言；而这些函数**恰恰是靠断言整句来守行为的**
+（「额度未同步」「同日自定义区间写成 `7/13`、跨日写成 `7/13 至 7/15`」）。
+
+**决定（本批不做，记录方向）**：这三类函数迁移前必须先解决「JVM 里怎么测带 `Resources` 的渲染」。
+三个候选，按代价从低到高：
+1. **测试侧自带一个 `FakeResources`**：继承 `Resources` 覆盖 `getString(Int)` / `getString(Int, vararg Any)`，
+   从 `values/strings.xml` 解析出真实文案喂进去。好处是断言仍是整句、不需要 Robolectric；
+   代价是要维护一个解析器（约 40 行），且字符串带占位符时要按 `%n$s` 顺序填。
+2. **把断言改成断语义**（像 `DeltaPresentation` 那样先拆种类）：适合「同一句话有多种来源」的函数，
+   不适合纯排版句（`7/13 至 7/15`）。
+3. **引入 Robolectric**：最正统，但会给全部 88 个测试类加依赖与启动开销，需要单独评估。
+
+**结论**：先把「JVM 里怎么测资源化文案」定下来（建议从方案 1 起），再动 `RangeKey` / `WidgetRange` /
+`LedgerFormatting` 这批**带句子断言的**函数。本条不是「做不动」，而是「顺序错了会反复回滚」——
+三次尝试全部回滚、未留半成品，就是这笔学费买到的东西。
