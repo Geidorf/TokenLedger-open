@@ -4,6 +4,8 @@ import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import com.jeidorf.tokenledger.mobile.QuotaDisplayValue
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import com.jeidorf.tokenledger.mobile.QuotaWindowStatus
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.RangeKey
 import com.jeidorf.tokenledger.mobile.formatCurrencyAmount
 import com.jeidorf.tokenledger.mobile.formatTokenMagnitude
@@ -15,12 +17,37 @@ import kotlin.math.roundToLong
  * 小组件呈现模式。前四项是当前公开 Provider 的固定样式；[MultiBar] 仅用于读取旧实例，
  * 不再出现在新增/重新配置流程中。
  */
-internal enum class WidgetMode(val storageValue: String, val label: String, val description: String) {
-    MultiRing("multi_ring", "额度圆环", "Codex、Claude、Antigravity 并列，适合 4×2"),
-    SingleUsage("single_usage", "单行消耗", "有效 Token、预估费用与数据时间，适合 4×1"),
-    BarUsage("bar_usage", "额度与消耗", "额度横条 + 有效 Token 与预估费用，适合 4×2"),
-    QuotaBars("quota_bars", "额度条", "每个额度窗口一行：可用百分比与重置倒计时，可附实时路由，适合 4×3"),
-    MultiBar("multi_bar", "旧版额度横条", "仅为已有桌面实例保留的兼容样式");
+internal enum class WidgetMode(
+    val storageValue: String,
+    /** 文案进资源（ADR-ARCH-291）；枚举保持无 Compose / 无 Resources 依赖。 */
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int
+) {
+    MultiRing(
+        "multi_ring",
+        R.string.widget_mode_multi_ring,
+        R.string.widget_mode_multi_ring_description
+    ),
+    SingleUsage(
+        "single_usage",
+        R.string.widget_mode_single_usage,
+        R.string.widget_mode_single_usage_description
+    ),
+    BarUsage(
+        "bar_usage",
+        R.string.widget_mode_bar_usage,
+        R.string.widget_mode_bar_usage_description
+    ),
+    QuotaBars(
+        "quota_bars",
+        R.string.widget_mode_quota_bars,
+        R.string.widget_mode_quota_bars_description
+    ),
+    MultiBar(
+        "multi_bar",
+        R.string.widget_mode_multi_bar,
+        R.string.widget_mode_multi_bar_description
+    );
 
     companion object {
         fun fromStorage(value: String?): WidgetMode = when (value) {
@@ -35,10 +62,14 @@ internal enum class WidgetMode(val storageValue: String, val label: String, val 
 }
 
 /** 每个桌面实例独立选择主题，不改变应用内主题。 */
-internal enum class WidgetThemeMode(val storageValue: String, val label: String, val description: String) {
-    System("system", "跟随系统", "随设备深浅色模式自动切换"),
-    Light("light", "明亮", "始终使用高亮浅色卡片"),
-    Dark("dark", "黑暗", "始终使用低眩光深色卡片");
+internal enum class WidgetThemeMode(
+    val storageValue: String,
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int
+) {
+    System("system", R.string.widget_theme_system, R.string.widget_theme_system_description),
+    Light("light", R.string.widget_theme_light, R.string.widget_theme_light_description),
+    Dark("dark", R.string.widget_theme_dark, R.string.widget_theme_dark_description);
 
     companion object {
         fun fromStorage(value: String?): WidgetThemeMode =

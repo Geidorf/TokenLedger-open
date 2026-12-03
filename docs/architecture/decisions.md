@@ -273,6 +273,7 @@
 - [ADR-ARCH-288](#adr-arch-288) 摆件五档的文案进资源：枚举只留 `@StringRes` 键，测试改由资源文本守
 - [ADR-ARCH-289](#adr-arch-289) 墨水日报整份归零；顺带把「内容」与「文案」的界线写下来
 - [ADR-ARCH-290](#adr-arch-290) 挂件预览卡 21 条清零：三种「空/未同步」说法收成一套
+- [ADR-ARCH-291](#adr-arch-291) 挂件样式与主题进资源：`@StringRes` 又一次替掉了枚举里的中文字段
 
 ---
 
@@ -6233,6 +6234,29 @@ Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`
 **收敛**：`V2WidgetPreviewCard.kt` **22 → 1**（安卓 932 → **911 条**，文件数仍 84）。
 剩下 1 条是 `severity` 档位标签 `（$label）`，属于 `widgetAvailabilityBand` 那批（`WidgetModel.kt`），
 下一批一起做。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-291 挂件样式与主题进资源：`@StringRes` 又一次替掉了枚举里的中文字段
+
+**背景**：`widget/WidgetModel.kt` 29 条，其中 16 条是三个枚举字段——
+`WidgetMode(label, description)` 5 档 ×2、`WidgetThemeMode(label, description)` 3 档 ×2。
+这些文案只出现在**配置页**（`WidgetConfigureActivity`，Compose）与**挂件本身**（Glance/RemoteViews），
+都不需要从纯逻辑层拿到 `Resources`。
+
+**决定**：沿用 ADR-ARCH-288 的做法——字段换成 `@StringRes labelRes / descriptionRes`，
+渲染在配置页用 `stringResource(...)`（Compose），挂件那侧保持原样。
+`WidgetConfigureActivity` 里那句「当前卡片固定为「X」」也一并成键（`widget_locked_mode`，
+引号留在模板里——`「」` 是全角标点，不是空白，不会被 aapt2 削）。
+
+**没收进本批的**：`WidgetRange.label`（今日/本周/本月）。它被 `WidgetModeCards` 里 8 处
+`"${usage.range.label}有效 Token"` 这样的**字符串拼接**直接吃进去，而动宾结构在英文里顺序不同
+（`Today effective token` 能直译，但 `"${label} ${tokens}"` 这种拼法换语言就可能错位），
+所以要连拼接一起改成模板，单独一批做。
+
+**收敛**：`WidgetModel.kt` **29 → 13**、`WidgetConfigureActivity.kt` **16 → 15**
+（安卓 911 → **894 条**，文件数仍 84）。
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `check:architecture`、`check:docs`、`check:copy`。

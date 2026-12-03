@@ -653,4 +653,21 @@
     <string name="widget_quota_hidden_windows">另有 %1$d 个额度窗口未显示</string>
     <string name="widget_percent_available">%1$d%% 可用</string>
     <string name="widget_available_percent">可用 %1$d%%</string>
+    <string name="widget_mode_multi_ring">额度圆环</string>
+    <string name="widget_mode_multi_ring_description">Codex、Claude、Antigravity 并列，适合 4×2</string>
+    <string name="widget_mode_single_usage">单行消耗</string>
+    <string name="widget_mode_single_usage_description">有效 Token、预估费用与数据时间，适合 4×1</string>
+    <string name="widget_mode_bar_usage">额度与消耗</string>
+    <string name="widget_mode_bar_usage_description">额度横条 + 有效 Token 与预估费用，适合 4×2</string>
+    <string name="widget_mode_quota_bars">额度条</string>
+    <string name="widget_mode_quota_bars_description">每个额度窗口一行：可用百分比与重置倒计时，可附实时路由，适合 4×3</string>
+    <string name="widget_mode_multi_bar">旧版额度横条</string>
+    <string name="widget_mode_multi_bar_description">仅为已有桌面实例保留的兼容样式</string>
+    <string name="widget_theme_system">跟随系统</string>
+    <string name="widget_theme_system_description">随设备深浅色模式自动切换</string>
+    <string name="widget_theme_light">明亮</string>
+    <string name="widget_theme_light_description">始终使用高亮浅色卡片</string>
+    <string name="widget_theme_dark">黑暗</string>
+    <string name="widget_theme_dark_description">始终使用低眩光深色卡片</string>
+    <string name="widget_locked_mode">当前卡片固定为「%1$s」。</string>
 </resources>

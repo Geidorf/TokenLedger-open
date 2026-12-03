@@ -334,7 +334,7 @@ private fun WidgetConfigureScreen(
                 if (lockedMode == null) {
                     "这是升级前的兼容卡片，可保留原样或改为一种公开样式。"
                 } else {
-                    "当前卡片固定为「${lockedMode.label}」。"
+                    stringResource(R.string.widget_locked_mode, stringResource(lockedMode.labelRes))
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -395,8 +395,8 @@ private fun WidgetConfigureScreen(
             Column(modifier = Modifier.selectableGroup()) {
                 WidgetThemeMode.entries.forEach { option ->
                     OptionRow(
-                        label = option.label,
-                        description = option.description,
+                        label = stringResource(option.labelRes),
+                        description = stringResource(option.descriptionRes),
                         selected = theme == option,
                         onClick = { theme = option }
                     )
@@ -471,13 +471,13 @@ private fun ModeOptionRow(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    option.label,
+                    stringResource(option.labelRes),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurface,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    option.description,
+                    stringResource(option.descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )

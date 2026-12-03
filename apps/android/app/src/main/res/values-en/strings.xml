@@ -653,4 +653,21 @@
     <string name="widget_quota_hidden_windows">%1$d more quota windows hidden</string>
     <string name="widget_percent_available">%1$d%%%% available</string>
     <string name="widget_available_percent">%1$d%%%% available</string>
+    <string name="widget_mode_multi_ring">Quota rings</string>
+    <string name="widget_mode_multi_ring_description">Codex, Claude and Antigravity side by side, for 4×2</string>
+    <string name="widget_mode_single_usage">Single line usage</string>
+    <string name="widget_mode_single_usage_description">Effective token, estimated cost and data time, for 4×1</string>
+    <string name="widget_mode_bar_usage">Quota and usage</string>
+    <string name="widget_mode_bar_usage_description">Quota bar plus effective token and estimated cost, for 4×2</string>
+    <string name="widget_mode_quota_bars">Quota bars</string>
+    <string name="widget_mode_quota_bars_description">One row per quota window: available percent and reset countdown, optional live routing, for 4×3</string>
+    <string name="widget_mode_multi_bar">Legacy quota bar</string>
+    <string name="widget_mode_multi_bar_description">Kept only for existing home screen instances</string>
+    <string name="widget_theme_system">Follow system</string>
+    <string name="widget_theme_system_description">Switch with the device light and dark mode</string>
+    <string name="widget_theme_light">Light</string>
+    <string name="widget_theme_light_description">Always use a bright light card</string>
+    <string name="widget_theme_dark">Dark</string>
+    <string name="widget_theme_dark_description">Always use a low glare dark card</string>
+    <string name="widget_locked_mode">This card is fixed to “%1$s”.</string>
 </resources>
