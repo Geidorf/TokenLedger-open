@@ -46,6 +46,7 @@ import {
   findToolchainDrift,
   findAndroidUnusedResourceDrift,
   findAndroidStringLocaleDrift,
+  findAndroidStringPlaceholderDrift,
   findDeadDesignTokenDrift,
   findAndroidDirectTableDrift,
   findLatencyPrecisionDrift,
@@ -1061,6 +1062,35 @@ test('安卓字符串资源缺译文或多译文都要报出来', () => {
 
 test('真实仓库的安卓字符串资源中英成对', () => {
   assert.deepEqual(findAndroidStringLocaleDrift(process.cwd()), []);
+});
+
+test('安卓字符串里的 Kotlin 插值与跨语言占位符不一致要报出来', () => {
+  const root = fixture({});
+  const res = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  fs.mkdirSync(path.join(res, 'values'), { recursive: true });
+  fs.mkdirSync(path.join(res, 'values-en'), { recursive: true });
+  fs.writeFileSync(path.join(res, 'values', 'strings.xml'), [
+    '<resources>',
+    '  <string name="ambient">${ambientMode.label} · 墨水屏</string>',
+    '  <string name="subtitle">云看板 · v%1$s</string>',
+    '  <string name="count">已用 %1$s / %2$s</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(res, 'values-en', 'strings.xml'), [
+    '<resources>',
+    '  <string name="ambient">%1$s · e-ink</string>',
+    '  <string name="subtitle">Dashboard · v%1$s</string>',
+    '  <string name="count">Used %1$s</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findAndroidStringPlaceholderDrift(root).map((entry) => entry.signature).sort();
+  assert.deepEqual(drift, ['values-en:count', 'values:ambient']);
+});
+
+test('真实仓库的安卓字符串占位符跨语言一致且无插值', () => {
+  assert.deepEqual(findAndroidStringPlaceholderDrift(process.cwd()), []);
 });
 
 test('安卓直连 Supabase 表（而不是走 RPC）要报出来', () => {

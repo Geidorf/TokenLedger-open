@@ -217,6 +217,7 @@
 - [ADR-ARCH-231](#adr-arch-231) 样式表死规则首批清理：动态前缀过滤 + 浏览器走查（-768 行）
 - [ADR-ARCH-232](#adr-arch-232) 删原型后补回两条纯 Compose 静态守卫（字阶全仓 0 裸 sp、环境屏无常规控件）
 - [ADR-ARCH-233](#adr-arch-233) 安卓 `QuotaLabels.kt` 先拆结构化语义层，解除「产出中文又消费中文」耦合
+- [ADR-ARCH-234](#adr-arch-234) 安卓资源里的 `${…}` 是字面字符，占位符跨语言一致要上判据（第 36 条）
 
 ---
 
@@ -4808,3 +4809,30 @@ Tailwind 4 的 `@theme` 块里，变量名本身就是给工具类用的（`text
 
 **代价**：`localized*` 薄渲染壳暂时保留，待下一批逐个把 UI / 小组件调用点切到 `values/strings.xml` +
 `values-en/strings.xml` 后再移除并把 `QuotaLabels.kt` 的中文基线清零。
+
+## ADR-ARCH-234 安卓资源里的 `${…}` 是字面字符，占位符跨语言一致要上判据（第 36 条）
+
+**背景**：`values/strings.xml` 的两条 `me_ambient_epaper_meta` / `me_ambient_charging_meta` 写成了
+`${ambientMode.label} · 墨水屏低频刷新`。Android 字符串资源**没有插值语义**，`$` 就是一个字符，
+所以中文界面上显示的是原样的「`${ambientMode.label} · 墨水屏低频刷新`」。英文版一直是正确的 `%1$s`，
+调用点也一直传了 `stringResource(R.string.me_ambient_epaper_meta, ambientMode.label)`——三处里只有一处错，
+而没有任何门禁拦。
+
+**为什么 lint 不够**：`lintDebug` 确实会报 `StringFormatCount`（「found both 1 here and 0 in values/strings.xml」），
+但 lint 只在装了 Android SDK 的机器上跑；而「编译通过」从来不等于「资源对」。这条缺陷就是在这个前提下
+活到了线上。判据成本极低：一次 XML 正则，跟着 `check:architecture` 每次都跑。
+
+**决定**：新增第 36 条判据 `findAndroidStringPlaceholderDrift`，核两类：
+
+1. **插值混进资源**：值里出现 `${` 或 `$name` 就报——任何语言目录都是错的。检测前先剔掉 `%1$s`
+   这类格式说明符，否则 `%1$s` 里的 `$s` 会被当成插值，是这条判据自己唯一的假阳性来源；
+2. **占位符跨语言不一致**：同一个键在 `values/` 与语言目录里的 `%N$` 序号集合必须完全相同。
+   少一个会在运行时抛 `IllegalFormatException`，多一个则静默丢掉实参。
+
+**边界**：只核 `<string>`。`plurals` 的每个 `quantity` 各自带占位符，口径不同，算进来会立刻满屏误报
+（与第 34 条「成对」判据同一条边界）；`values-night` 这类覆盖目录也在比对之外。基准侧已有插值时
+不再重复报占位符差异——一条错只报一条。
+
+**代价**：`scripts/check-architecture.test.mjs` 增 2 条（其中一条构造违规样本），`scripts.md` 的自测条数
+80 → 82、判据条数同步改准；`README.md` 状态页的「35 条」改「36 条」（这一项由人守，
+状态页数字判据只核其中能从仓库算出的四项）。

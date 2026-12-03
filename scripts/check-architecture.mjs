@@ -1176,6 +1176,96 @@ export function findAndroidStringLocaleDrift(root = ROOT, readFile = (file) => f
 }
 
 /**
+ * 安卓字符串资源的**占位符**必须跨语言一致，而且不能是 Kotlin 插值。
+ *
+ * 起因是一处已经上线的文案缺陷：`values/strings.xml` 的 `me_ambient_epaper_meta` 与
+ * `me_ambient_charging_meta` 写成了 `${ambientMode.label} · 墨水屏低频刷新`。Android 资源里的 `$`
+ * **没有插值语义**，它就是一个字符，于是中文界面上直接显示「`${ambientMode.label} · 墨水屏低频刷新`」；
+ * 调用点其实早就老老实实传了 `stringResource(R.string.me_ambient_epaper_meta, ambientMode.label)`，
+ * 英文版也一直写着正确的 `%1$s`——两边不一致，却没有任何东西拦。
+ *
+ * 为什么不能只靠 `lintDebug`：它确实会报
+ * 「Inconsistent number of arguments in formatting string」，但 lint 只在装了 Android SDK 的机器上跑，
+ * 「编译通过」也从来不等于「资源对」；这条判据是纯 Node、跟着 `check:architecture` 每次都跑。
+ *
+ * 两类问题都核：
+ * - **插值混进资源**：值里出现 `${` 或 `$name`，在任何语言目录都是错的；
+ * - **占位符不一致**：同一个键在 `values/` 与语言目录里的 `%1$s` 序号集合必须完全相同。
+ *   少一个会让 `getString(id, arg)` 抛 `IllegalFormatException`，多一个则静默丢掉实参。
+ */
+export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  let folders = [];
+  try {
+    folders = ['values', ...fs.readdirSync(resRoot).filter((name) => /^values-[a-z]{2}(-r[A-Z]{2})?$/u.test(name))];
+  } catch {
+    return [];
+  }
+
+  // 只收 `<string>`：`plurals` 的 `quantity` 各写一份，口径不同（与「成对」判据同一条边界）。
+  const readStrings = (folder) => {
+    const entries = new Map();
+    let files = [];
+    try {
+      files = fs.readdirSync(path.join(resRoot, folder)).filter((name) => name.endsWith('.xml'));
+    } catch {
+      return entries;
+    }
+    for (const file of files) {
+      let content;
+      try {
+        content = readFile(path.join(resRoot, folder, file));
+      } catch {
+        continue;
+      }
+      for (const match of content.matchAll(/<string name="([\w.]+)"[^>]*>([\s\S]*?)<\/string>/gu)) {
+        entries.set(match[1], match[2]);
+      }
+    }
+    return entries;
+  };
+
+  // `%1$s` / `%2$d` 取序号；裸 `%s` 记为 0 号（Android 允许，但与带序号的写法不是一回事）。
+  const placeholderIndexes = (value) => {
+    const indexes = new Set();
+    for (const match of value.matchAll(/%(?:([1-9]\d*)\$)?[sd]/gu)) indexes.add(match[1] ? Number(match[1]) : 0);
+    return indexes;
+  };
+  // `%1$s` 里的 `$` 是格式说明符的一部分，不是插值：先剔掉占位符再找 `$`。
+  const interpolation = /\$(?:\{|[A-Za-z_])/u;
+  const withoutPlaceholders = (value) => value.replaceAll(/%(?:[1-9]\d*\$)?[sd]/gu, '');
+
+  const drift = [];
+  const base = readStrings('values');
+  for (const folder of folders) {
+    const strings = folder === 'values' ? base : readStrings(folder);
+    for (const [key, value] of strings) {
+      if (interpolation.test(withoutPlaceholders(value))) {
+        drift.push({
+          kind: 'android-string-interpolation',
+          signature: `${folder}:${key}`,
+          detail: `安卓字符串 ${folder}/${key} 里有 Kotlin 式插值，资源里的 \`$\` 不会求值（应改成 %1$s 并在调用点传参）`,
+        });
+        continue;
+      }
+      if (folder === 'values') continue;
+      // `values` 自己那条已经报过插值了，再拿它当基准只会多出一条噪音。
+      const source = base.get(key) ?? '';
+      if (interpolation.test(withoutPlaceholders(source))) continue;
+      const expected = [...placeholderIndexes(source)].sort().join(',');
+      const actual = [...placeholderIndexes(value)].sort().join(',');
+      if (expected === actual) continue;
+      drift.push({
+        kind: 'android-string-placeholder',
+        signature: `${folder}:${key}`,
+        detail: `安卓字符串 ${folder}/${key} 的占位符与 values 不一致（values: [${expected}]，此处: [${actual}]）`,
+      });
+    }
+  }
+  return drift;
+}
+
+/**
  * 设计令牌定义了就必须有人读：`:root` 里一条没人 `var()` 的令牌不是「备用」，是**误导**。
  *
  * 实测（2026-12-01）清掉了 17 个：六档行高、两档字距、`--weight-heavy`、五个动效曲线、
@@ -2016,6 +2106,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidResourceDrift = findAndroidUnusedResourceDrift(root);
   const androidDirectTableDrift = findAndroidDirectTableDrift(root);
   const androidStringLocaleDrift = findAndroidStringLocaleDrift(root);
+  const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const latencyPrecisionDrift = findLatencyPrecisionDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
@@ -2070,6 +2161,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...androidResourceDrift,
     ...androidDirectTableDrift,
     ...androidStringLocaleDrift,
+    ...androidStringPlaceholderDrift,
     ...deadDesignTokenDrift,
     ...latencyPrecisionDrift,
     ...layerDocDrift,

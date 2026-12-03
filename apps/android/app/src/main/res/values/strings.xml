@@ -42,8 +42,8 @@
     <string name="me_widget">桌面小组件</string>
     <string name="me_widget_meta_available">今日用量 · 额度 · 综合看板</string>
     <string name="me_widget_meta_howto">在桌面长按空白处添加</string>
-    <string name="me_ambient_epaper_meta">${ambientMode.label} · 墨水屏低频刷新</string>
-    <string name="me_ambient_charging_meta">${ambientMode.label} · 充电时常亮显示</string>
+    <string name="me_ambient_epaper_meta">%1$s · 墨水屏低频刷新</string>
+    <string name="me_ambient_charging_meta">%1$s · 充电时常亮显示</string>
     <string name="me_widget_picker_title">添加桌面小组件</string>
     <string name="me_onboarding_steps">接入步骤</string>
     <string name="me_onboarding_steps_meta">登录、桌面同步、锁屏壁纸、小组件</string>
