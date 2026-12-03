@@ -513,4 +513,8 @@
     <string name="range_start">Start: %1$s</string>
     <string name="range_end">End: %1$s</string>
     <string name="common_selected">Selected</string>
+    <string name="nav_switch_to">Switch to %1$s</string>
+    <string name="onboarding_view_steps">View setup steps</string>
+    <string name="calendar_month_value">Month %1$d</string>
+    <string name="ambient_waiting_snapshot">Waiting for a verifiable dashboard snapshot</string>
 </resources>

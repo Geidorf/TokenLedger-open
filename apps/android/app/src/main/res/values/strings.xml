@@ -513,4 +513,8 @@
     <string name="range_start">开始：%1$s</string>
     <string name="range_end">结束：%1$s</string>
     <string name="common_selected">已选择</string>
+    <string name="nav_switch_to">切换到%1$s</string>
+    <string name="onboarding_view_steps">查看接入步骤</string>
+    <string name="calendar_month_value">%1$d月</string>
+    <string name="ambient_waiting_snapshot">等待可验证的看板快照</string>
 </resources>

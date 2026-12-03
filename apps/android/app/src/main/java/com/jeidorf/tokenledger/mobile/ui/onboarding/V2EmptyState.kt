@@ -40,6 +40,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.pressScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /** 空状态卡上的一个按钮。 */
 internal class V2EmptyAction(val label: String, val enabled: Boolean = true, val onClick: () -> Unit)
@@ -57,7 +60,7 @@ internal fun V2EmptyState(
     title: String,
     body: String,
     modifier: Modifier = Modifier,
-    primary: V2EmptyAction? = LocalOpenFirstRunGuide.current?.let { V2EmptyAction("查看接入步骤", onClick = it) },
+    primary: V2EmptyAction? = LocalOpenFirstRunGuide.current?.let { V2EmptyAction(stringResource(R.string.onboarding_view_steps), onClick = it) },
     secondary: V2EmptyAction? = null
 ) {
     V2Card(palette, modifier = modifier) {

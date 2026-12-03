@@ -893,7 +893,7 @@ fun LedgerDashboardModelMetricToggleLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsCalendarScreenshot() {
     LedgerDashboardPreviewHost(
@@ -910,7 +910,7 @@ fun LedgerDashboardInsightsCalendarScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsCalendarSelectedDayScreenshot() {
     val stats = ledgerSnapshotFixture(range = RangeKey.Month).visibleData ?: return
@@ -929,7 +929,7 @@ fun LedgerDashboardInsightsCalendarSelectedDayScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsCalendarSelectedDayLargeTextScreenshot() {
     val stats = ledgerSnapshotFixture(range = RangeKey.Month).visibleData ?: return
@@ -1199,7 +1199,7 @@ fun LedgerDashboardQuotaRecoveryRefreshingScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaEmptyScreenshot() {
     LedgerDashboardPreviewHost(

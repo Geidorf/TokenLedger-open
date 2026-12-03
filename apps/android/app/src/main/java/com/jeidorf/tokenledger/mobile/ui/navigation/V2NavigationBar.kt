@@ -40,6 +40,9 @@ import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /** 悬浮导航胶囊的外圆角与选中胶囊圆角（重构方案 v2：容器 16、选中项 11，同心差 5 = 内边距）。 */
 private val DockRadius = 16.dp
@@ -80,13 +83,15 @@ internal fun V2NavigationBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             destinations.forEach { destination ->
+                // `semantics { }` 不是 composable 上下文（ADR-ARCH-274）。
+                val switchLabel = LocalContext.current.resources.getString(R.string.nav_switch_to, destination.label)
                 V2DockItem(
                     palette = palette,
                     destination = destination,
                     isSelected = selected == destination,
                     onClick = { onSelect(destination) },
                     modifier = Modifier.semantics {
-                        onClick("切换到${destination.label}", null)
+                        onClick(switchLabel, null)
                     }
                 )
             }

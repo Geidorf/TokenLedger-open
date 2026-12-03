@@ -987,7 +987,8 @@ test('Android dashboard top actions and navigation expose explicit TalkBack acti
   // 契约仍然是「40dp 圆形实底 + 48dp 命中区」，所以只钉形状与实底，不钉那一次取色。
   assert.match(roundIconButton, /\.clip\(CircleShape\)\s*\.background\(\w+\)/);
   assert.match(roundIconButton, /animateColorAsState\([\s\S]{0,200}?Color\.Transparent/);
-  assert.match(androidUi, /modifier = Modifier\.semantics\s*\{\s*onClick\("切换到\$\{destination\.label\}", null\)\s*\}/);
+  // ADR-ARCH-274：动作名由资源渲染，`semantics { }` 里用提前算好的 `switchLabel`。
+  assert.match(androidUi, /modifier = Modifier\.semantics\s*\{\s*onClick\(switchLabel, null\)\s*\}/);
 });
 
 test('Android dashboard secondary actions keep explicit TalkBack labels', () => {
@@ -1001,7 +1002,7 @@ test('Android dashboard secondary actions keep explicit TalkBack labels', () => 
   const drillRow = androidUiDeclaration('V2SourceRow');
   assert.match(drillRow, /sources_open_tool_dashboard, label/);
   assert.match(drillRow, /\.heightIn\(min = 48\.dp\)[\s\S]*?\.clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
-  assert.match(androidUi, /NavigationRailItem\([\s\S]*?modifier = Modifier\.semantics\s*\{\s*onClick\("切换到\$\{destination\.label\}", null\)/);
+  assert.match(androidUi, /NavigationRailItem\([\s\S]*?modifier = Modifier\.semantics\s*\{\s*onClick\(switchLabel, null\)/);
 });
 
 test('Android day review connects local navigation, system Back and complete query callbacks', () => {

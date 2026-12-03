@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 平板 / 横屏侧轨（§4.2、§7.13）：容器改 `chrome`，右侧补 1dp `divider` 发丝线（design：
@@ -56,11 +59,13 @@ internal fun V2NavigationRail(
     ) {
         Spacer(Modifier.height(10.dp))
         destinations.forEach { destination ->
+            // `semantics { }` 不是 composable 上下文（ADR-ARCH-274）。
+            val switchLabel = LocalContext.current.resources.getString(R.string.nav_switch_to, destination.label)
             NavigationRailItem(
                 selected = selected == destination,
                 onClick = { onSelect(destination) },
                 modifier = Modifier.semantics {
-                    onClick("切换到${destination.label}", null)
+                    onClick(switchLabel, null)
                 },
                 icon = { Icon(destination.icon, contentDescription = destination.label) },
                 label = { Text(destination.label, fontSize = LedgerFont.caption) },

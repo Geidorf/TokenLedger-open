@@ -256,6 +256,7 @@
 - [ADR-ARCH-270](#adr-arch-270) 控件层收尾：选中态、自定义范围、视图/币种后缀进资源
 - [ADR-ARCH-271](#adr-arch-271) 日期占位与「开始/结束」标签进资源；选中态留给 `semantics` 专项
 - [ADR-ARCH-272](#adr-arch-272) 选中态两个词提到 `semantics` 之前：`V2RangeSelector` / `V2SegmentedControls` 整文件清零
+- [ADR-ARCH-274](#adr-arch-274) 五个「只剩一条」的界面文件一次清完：单条也要连预览一起改
 
 ---
 
@@ -5820,3 +5821,25 @@ composable 里且都有 `Resources`，所以这是一次机械改动——**没�
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot`（344 项 0 失败，
 没有预览需要重录）、`test:frontend` 330（4 条读源码断言改守 `selectedWord`/`unselectedWord`）、
 `check:architecture`、`check:docs`、`check:copy`（安卓 1,105/101 → **1,097/99**）。
+
+## ADR-ARCH-274 五个「只剩一条」的界面文件一次清完：单条也要连预览一起改
+
+**背景**：基线里有一批文件只剩 1 条中文：`V2EmptyState`（「查看接入步骤」默认参数）、
+`V2NavigationBar` / `V2NavigationRail`（`onClick("切换到${destination.label}")`）、
+`V2CalendarMonthGrid`（`"${monthValue}月"`）、`FullScreenWidgetV2`（「等待可验证的看板快照」）。
+
+**决定**：一次清完，4 条资源（`nav_switch_to` / `onboarding_view_steps` / `calendar_month_value` /
+`ambient_waiting_snapshot`）。两个导航项的读屏动作名在 `semantics { }` 里，**先把 `switchLabel` 算成局部量**
+（ADR-ARCH-272 的手法）；`V2EmptyState` 的默认参数可以直接用 `stringResource`（Composable 默认参数允许）。
+
+**踩到的现实：一条文案也能牵动 16 张预览。**「N 月」这一条让所有日历/热力图/`Toke14`/onboarding 预览重渲染
+（它们没声明 `locale`，于是回落到英文「Month 7」）。16 张都补了 `locale = "zh-rCN"`，重录后
+**逐张与旧图像素完全一致**——说明中文输出没变，只是这些预览以前靠「字面量是中文」碰巧对得上。
+
+**判断标准（写给下一批）**：估一个批次的工作量，不能只看「几条文案」，要看**这条文案出现在几个预览里**。
+a11y-only 的文案（`contentDescription` / `stateDescription`）最便宜——不进像素；可见文案一律要按
+「涉及多少个预览」来估，而预览的 `locale` 缺失会让一次小改动变成十几张图的核对。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 330（2 条读源码断言改守 `switchLabel`）、`check:architecture`、`check:docs`、`check:copy`
+（安卓 1,097/99 → **1,092/94**，五个文件同时从基线移除）。

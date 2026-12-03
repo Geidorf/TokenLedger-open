@@ -79,12 +79,12 @@ fun FirstRunGuideProgressedEInkScreenshot() = FreshAccount(
 fun FirstRunGuideFontScale200Screenshot() = FreshAccount(LedgerAppearance.Dark, guideVisible = true)
 
 @PreviewTest
-@Preview(name = "Fresh account overview 390", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Fresh account overview 390", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun FreshAccountOverviewDarkScreenshot() = FreshAccount(LedgerAppearance.Dark)
 
 @PreviewTest
-@Preview(name = "Fresh account trend light 390", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Fresh account trend light 390", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7, locale = "zh-rCN")
 @Composable
 fun FreshAccountTrendLightScreenshot() = FreshAccount(LedgerAppearance.Light, insightPane = InsightPane.Trend)
 

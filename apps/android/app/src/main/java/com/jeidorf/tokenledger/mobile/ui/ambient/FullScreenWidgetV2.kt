@@ -32,6 +32,8 @@ import com.jeidorf.tokenledger.mobile.dashboardQuerySummary
 import com.jeidorf.tokenledger.mobile.resolveAmbientViewport
 import com.jeidorf.tokenledger.mobile.resolveRenderProfile
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun FullScreenWidgetV2(
@@ -77,7 +79,7 @@ internal fun FullScreenWidgetV2(
                 )
                 if (stats == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("等待可验证的看板快照", color = palette.muted)
+                        Text(stringResource(R.string.ambient_waiting_snapshot), color = palette.muted)
                     }
                 } else {
                     when (mode) {

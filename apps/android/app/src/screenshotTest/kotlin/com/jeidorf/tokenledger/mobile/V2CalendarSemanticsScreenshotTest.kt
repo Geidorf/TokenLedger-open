@@ -130,7 +130,7 @@ private fun CalendarDayStatesFixture() {
 }
 
 @PreviewTest
-@Preview(name = "Calendar month order", device = "spec:width=390dp,height=600dp,dpi=160")
+@Preview(name = "Calendar month order", device = "spec:width=390dp,height=600dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun CalendarMonthOrderScreenshot() { CalendarMonthOrderFixture() }
 
