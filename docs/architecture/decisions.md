@@ -234,6 +234,7 @@
 - [ADR-ARCH-248](#adr-arch-248) 第 36 条判据补上「转换类型 / 隐式参数 / 字面百分号」，并更正 ADR-ARCH-234 的描述
 - [ADR-ARCH-249](#adr-arch-249) 紧凑来源名从语义标签派生，不再削「渲染好的中文后缀」
 - [ADR-ARCH-250](#adr-arch-250) 格式化模板的参数类型要与转换符一致，且不要在实参位置嵌套 `getString`
+- [ADR-ARCH-251](#adr-arch-251) 「我的」页模型层只给状态与数据，措辞全部搬到 `V2MeLabels`
 
 ---
 
@@ -5276,3 +5277,36 @@ fun QuotaProviderLabel.compactName(manualBudgetLabel: String): String = when (th
 **验证**：`npm run android:verify` BUILD SUCCESSFUL（4 个 StringFormatMatches 错误清零，107 个 warning
 全是既有的 `ApplySharedPref` / `UseKtx` 一类）；`android:screenshot` 344 项 0 失败；`test:frontend` 329；
 `check:architecture`、`check:copy` 通过。
+
+## ADR-ARCH-251 「我的」页模型层只给状态与数据，措辞全部搬到 `V2MeLabels`
+
+**背景**：`ui/me/V2MeModels.kt` 26 条中文，全部由**纯函数**直接返回：账号标题/副标题、同步行的六种说法、
+「刚刚 / N 分钟前 / N 小时前」、壁纸张的三种 meta/value、小组件行的「N 个 / 添加」。
+它们的 JVM 测试也只能断言句子（`assertEquals("还没有同步数据", …)`）。
+
+**决定**（与 ADR-ARCH-238/243/247 同一形状）：
+
+| 原来 | 现在 |
+|---|---|
+| `V2MeAccount(title, initial, status: String, signedIn)` | `V2MeAccount(kind, emailName, initial, machineCount, detail, signedIn)` + `V2MeAccountKind` |
+| `V2MeSync(summary: String, tone)` | `V2MeSync(state: V2MeSyncState, tone)`，`V2MeSyncState` = Loading / Failed(msg) / NoData / Offline(ago?) / Connected / Synced(ago) |
+| `v2MeAgo(): String` | `V2MeAgo` = JustNow / Minutes(n) / Hours(n) / At(text) |
+| `v2MeWallpaperMeta/Value(): String` | 直接由 `V2MeWallpaperState.meta(res)` / `.value(res)` 渲染 |
+| `v2MeWidgetValue(): String` | `V2MeWidgetValue` = Placed(n) / Add |
+
+26 条文案进 `me_*` 资源；测试从「等于哪句中文」改成「等于哪种状态 + 带哪个数」，另加一条
+「设备数要进模型」（副标题说「已登录 · N 台设备」靠它）。
+
+**两个踩到的坑（都记在这里，免得下一个人再花时间）**：
+
+1. **本文件所在包里 `res` 不能当局部变量名**：`V2MeSection.kt` import 了
+   `androidx.compose.ui.res.stringResource`，于是简单名 `res` 会解析到**包** `androidx.compose.ui.res`，
+   编译器报的是「expression expected, but package name found」——看着像语法错，其实是名字撞了包名。
+   同一个坑在 `V2ProviderCard.kt` 也踩过一次（那里改成 `androidRes`）。现在统一写 `resources`。
+2. **`state.userVisibleError` 是带自定义 getter 的派生属性**，不能直接做 smart cast：
+   先取到 `val errorText = state.userVisibleError` 再判空，否则编译期报
+   「smart cast to 'String' is impossible」。
+
+**验证**：`android:check:offline`（88 个 JVM 测试类）、`android:verify`（lint + assemble，BUILD SUCCESSFUL）、
+`android:screenshot`（344 项 0 失败：这些句子在中文下逐字未变，只是来源从 Kotlin 变成资源）、
+`test:frontend` 329、`check:architecture`、`check:docs`、`check:copy`（安卓 1,359/112 → **1,333/111**）。

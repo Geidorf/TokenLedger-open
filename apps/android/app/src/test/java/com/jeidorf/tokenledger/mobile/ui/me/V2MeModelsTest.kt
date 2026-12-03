@@ -23,53 +23,65 @@ class V2MeModelsTest {
     @Test
     fun accountUsesEmailLocalPartAndItsInitial() {
         val account = v2MeAccount(signedIn)
-        assertEquals("jamie.doe", account.title)
+        // ADR-ARCH-251：模型层只给数据与状态，句子由 `V2MeLabels` 用资源渲染。
+        assertEquals(V2MeAccountKind.SignedIn, account.kind)
+        assertEquals("jamie.doe", account.emailName)
         assertEquals("J", account.initial)
-        assertEquals("已登录", account.status)
+        assertEquals(0, account.machineCount)
         assertTrue(account.signedIn)
     }
 
     @Test
     fun signedOutAndExpiredAccountsSayWhatIsWrong() {
-        assertFalse(v2MeAccount(signedIn.copy(sessionState = DashboardSessionState.SignedOut)).signedIn)
+        assertEquals(
+            V2MeAccountKind.SignedOut,
+            v2MeAccount(signedIn.copy(sessionState = DashboardSessionState.SignedOut)).kind
+        )
         val expired = v2MeAccount(signedIn.copy(sessionState = DashboardSessionState.Expired()))
-        assertEquals("会话已过期", expired.title)
-        assertEquals("会话已过期，请重新登录", expired.status)
+        assertEquals(V2MeAccountKind.Expired, expired.kind)
+        // 过期原因来自后端：模型原样带着它，渲染层不翻译外部原文。
+        assertEquals("会话已过期，请重新登录", expired.detail)
+        assertFalse(expired.signedIn)
     }
 
     @Test
     fun syncWithoutDataIsMissingNotOk() {
         assertEquals(V2MeSyncTone.Missing, v2MeSync(signedIn, now).tone)
-        assertEquals("还没有同步数据", v2MeSync(signedIn, now).summary)
+        assertEquals(V2MeSyncState.NoData, v2MeSync(signedIn, now).state)
     }
 
     @Test
     fun failedFirstSyncSaysWhyInsteadOfNoData() {
         val failed = signedIn.copy(error = DashboardUiError.Network("网络不可用"))
-        assertEquals(V2MeSync("同步失败 · 网络不可用", V2MeSyncTone.Stale), v2MeSync(failed, now))
+        assertEquals(
+            V2MeSync(V2MeSyncState.Failed("网络不可用"), V2MeSyncTone.Stale),
+            v2MeSync(failed, now)
+        )
     }
 
     @Test
     fun agoBucketsMinutesHoursThenDate() {
-        assertEquals("刚刚", v2MeAgo(now.minusSeconds(30), now))
-        assertEquals("5 分钟前", v2MeAgo(now.minusSeconds(5 * 60), now))
-        assertEquals("3 小时前", v2MeAgo(now.minusSeconds(3 * 3600), now))
-        assertEquals("9-5 04:00", v2MeAgo(now.minusSeconds(2 * 86_400), now, ZoneOffset.UTC))
+        assertEquals(V2MeAgo.JustNow, v2MeAgo(now.minusSeconds(30), now))
+        assertEquals(V2MeAgo.Minutes(5), v2MeAgo(now.minusSeconds(5 * 60), now))
+        assertEquals(V2MeAgo.Hours(3), v2MeAgo(now.minusSeconds(3 * 3600), now))
+        // 超过一天落到日期时间：那是数据（带时区），不是文案。
+        assertEquals(V2MeAgo.At("9-5 04:00"), v2MeAgo(now.minusSeconds(2 * 86_400), now, ZoneOffset.UTC))
     }
 
     @Test
     fun wallpaperEntryIsHonestBeforeTheServiceShips() {
-        assertEquals("准备中", v2MeWallpaperValue(V2MeWallpaperState.Unavailable))
-        assertEquals("网关动画 · 即将推出", v2MeWallpaperMeta(V2MeWallpaperState.Unavailable))
-        assertEquals("设置", v2MeWallpaperValue(V2MeWallpaperState.Available))
-        assertEquals("网关动画 · 省电时降帧", v2MeWallpaperMeta(V2MeWallpaperState.Available))
-        assertEquals("已开启", v2MeWallpaperValue(V2MeWallpaperState.Active))
-        assertEquals("使用中 · 省电时降帧", v2MeWallpaperMeta(V2MeWallpaperState.Active))
+        // 三种状态各自有独立的 meta/value 资源键；这层只保证「状态枚举能被区分」，
+        // 具体措辞在 `values*/strings.xml`（渲染见 `V2MeLabels.kt`）。
+        assertEquals(3, V2MeWallpaperState.entries.size)
+        assertEquals(
+            V2MeWallpaperState.entries.toSet(),
+            setOf(V2MeWallpaperState.Unavailable, V2MeWallpaperState.Available, V2MeWallpaperState.Active)
+        )
     }
 
     @Test
     fun widgetValueCountsPlacedInstances() {
-        assertEquals("添加", v2MeWidgetValue(0))
-        assertEquals("3 个", v2MeWidgetValue(3))
+        assertEquals(V2MeWidgetValue.Add, v2MeWidgetValue(0))
+        assertEquals(V2MeWidgetValue.Placed(3), v2MeWidgetValue(3))
     }
 }

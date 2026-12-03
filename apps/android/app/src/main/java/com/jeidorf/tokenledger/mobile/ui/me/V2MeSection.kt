@@ -323,6 +323,7 @@ private fun V2MeSubPageHeader(palette: MobileV2Palette, title: String, subtitle:
 
 @Composable
 private fun V2MeAccountCard(palette: MobileV2Palette, state: DashboardUiState) {
+    val resources = LocalContext.current.resources
     val account = v2MeAccount(state)
     V2MeGroup(palette) {
         Row(
@@ -345,7 +346,7 @@ private fun V2MeAccountCard(palette: MobileV2Palette, state: DashboardUiState) {
             Spacer(Modifier.width(LedgerSpace.md))
             Column(Modifier.weight(1f)) {
                 Text(
-                    account.title,
+                    account.title(resources),
                     color = palette.text,
                     style = LedgerType.titleS,
                     maxLines = 1,
@@ -356,7 +357,7 @@ private fun V2MeAccountCard(palette: MobileV2Palette, state: DashboardUiState) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(palette.green).clearAndSetSemantics { })
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(account.status, color = palette.muted, style = LedgerType.meta)
+                    Text(account.status(resources), color = palette.muted, style = LedgerType.meta)
                 }
             }
         }
@@ -365,6 +366,7 @@ private fun V2MeAccountCard(palette: MobileV2Palette, state: DashboardUiState) {
 
 @Composable
 private fun V2MeSyncCard(palette: MobileV2Palette, state: DashboardUiState, onRefresh: () -> Unit) {
+    val resources = LocalContext.current.resources
     val sync = v2MeSync(state, LocalLedgerNow.current())
     val dot = when (sync.tone) {
         V2MeSyncTone.Ok -> palette.green
@@ -376,7 +378,7 @@ private fun V2MeSyncCard(palette: MobileV2Palette, state: DashboardUiState, onRe
             palette,
             title = stringResource(R.string.me_cloud_sync),
             icon = Icons.Default.Cloud,
-            meta = sync.summary,
+            meta = sync.state.render(resources),
             metaDot = dot,
             value = if (state.dashboardLoading) stringResource(R.string.me_refreshing) else stringResource(R.string.me_refresh),
             onClick = if (state.dashboardLoading) null else onRefresh
@@ -408,6 +410,9 @@ private fun V2MeDisplayCard(
     onOpenStandby: () -> Unit
 ) {
     val context = LocalContext.current
+    // 本文件 import 了 `androidx.compose.ui.res.stringResource`，局部量不能叫 `res`：
+    // 那个名字会撞上包名 `androidx.compose.ui.res`（编译器报「expression expected, but package name found」）。
+    val resources = context.resources
     val inspection = LocalInspectionMode.current
     var wallpaper by remember { mutableStateOf(V2MeWallpaperState.Unavailable) }
     var placedWidgets by remember { mutableIntStateOf(0) }
@@ -429,8 +434,8 @@ private fun V2MeDisplayCard(
             palette,
             title = stringResource(R.string.me_live_wallpaper),
             icon = Icons.Default.Wallpaper,
-            meta = v2MeWallpaperMeta(wallpaper),
-            value = v2MeWallpaperValue(wallpaper),
+            meta = wallpaper.meta(resources),
+            value = wallpaper.value(resources),
             chevron = wallpaper != V2MeWallpaperState.Unavailable,
             onClick = if (wallpaper == V2MeWallpaperState.Unavailable) null else {
                 { V2MeSystemLinks.openWallpaperPicker(context); Unit }
@@ -442,7 +447,7 @@ private fun V2MeDisplayCard(
             title = stringResource(R.string.me_widget),
             icon = Icons.Default.Widgets,
             meta = if (canPin || inspection) stringResource(R.string.me_widget_meta_available) else stringResource(R.string.me_widget_meta_howto),
-            value = v2MeWidgetValue(placedWidgets),
+            value = v2MeWidgetValue(placedWidgets).render(resources),
             chevron = canPin,
             onClick = if (canPin) { { showWidgetPicker = true } } else null
         )
