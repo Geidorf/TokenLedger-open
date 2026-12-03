@@ -517,4 +517,13 @@
     <string name="onboarding_view_steps">View setup steps</string>
     <string name="calendar_month_value">Month %1$d</string>
     <string name="ambient_waiting_snapshot">Waiting for a verifiable dashboard snapshot</string>
+    <string name="heatmap_global_active_a11y">Global activity calendar, %1$d active days</string>
+    <string name="heatmap_consumption_a11y">Consumption heatmap, last %1$d weeks, %2$d active days, peak %3$s</string>
+    <string name="heatmap_active_tokens">%1$s · active</string>
+    <string name="heatmap_no_consumption">No consumption</string>
+    <string name="heatmap_open_day">Open that day</string>
+    <string name="heatmap_close_day">Close selected day</string>
+    <string name="heatmap_outside_coverage">Outside coverage</string>
+    <string name="heatmap_current_range">Current range</string>
+    <string name="heatmap_future">Future</string>
 </resources>

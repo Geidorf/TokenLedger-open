@@ -60,6 +60,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.platform.LocalContext
 
 internal data class HeatmapCellSelection(
     val date: String,
@@ -170,6 +173,7 @@ internal fun V2HeatmapChart(
     initialSelectedDate: String? = null,
     compactCalendar: Boolean = false
 ) {
+    val res = LocalContext.current.resources
     val entries = remember(heatmap, weeks) { heatmap.entries.sortedBy { it.key }.takeLast(weeks * 7) }
     val values = remember(calendarAxis, entries) { calendarAxis?.cells?.map { it.knownTokens ?: 0L } ?: entries.map { it.value } }
     val maximum = remember(values) { (values.maxOrNull() ?: 1L).coerceAtLeast(1L) }
@@ -236,8 +240,13 @@ internal fun V2HeatmapChart(
                     verticalArrangement = Arrangement.SpaceEvenly,
                     horizontalAlignment = Alignment.Start
                 ) {
-                    listOf("一", "二", "三", "四", "五", "六", "日").forEach { weekday ->
-                        Text(weekday, color = palette.faint, fontSize = LedgerFont.caption, maxLines = 1)
+                    // 星期名复用活动节律那一套（`rhythm_weekday_*`）：同一件事不该有两份词表。
+                    listOf(
+                        R.string.rhythm_weekday_mon, R.string.rhythm_weekday_tue, R.string.rhythm_weekday_wed,
+                        R.string.rhythm_weekday_thu, R.string.rhythm_weekday_fri, R.string.rhythm_weekday_sat,
+                        R.string.rhythm_weekday_sun
+                    ).forEach { weekdayRes ->
+                        Text(stringResource(weekdayRes), color = palette.faint, fontSize = LedgerFont.caption, maxLines = 1)
                     }
                 }
             }
@@ -246,7 +255,16 @@ internal fun V2HeatmapChart(
                     .weight(1f)
                     .fillMaxHeight()
                     .semantics {
-                        contentDescription = if (compactCalendar) "全局活跃日历，$active 个活跃日期" else "消耗日历热力图，最近 $weeks 周，$active 个活跃日期，峰值 ${v2FormatTokens(maximum)}"
+                        contentDescription = if (compactCalendar) {
+                            res.getString(R.string.heatmap_global_active_a11y, active)
+                        } else {
+                            res.getString(
+                                R.string.heatmap_consumption_a11y,
+                                weeks,
+                                active,
+                                v2FormatTokens(maximum)
+                            )
+                        }
                     }
                     .then(tapModifier)
                     .drawWithCache {
@@ -329,7 +347,11 @@ internal fun V2HeatmapChart(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = if (selectedCell!!.tokens > 0) "${v2FormatTokens(selectedCell!!.tokens)} · 活跃" else "无消耗",
+                            text = if (selectedCell!!.tokens > 0) {
+                                res.getString(R.string.heatmap_active_tokens, v2FormatTokens(selectedCell!!.tokens))
+                            } else {
+                                res.getString(R.string.heatmap_no_consumption)
+                            },
                             color = if (selectedCell!!.tokens > 0) palette.blue else palette.muted,
                             fontSize = LedgerFont.caption
                         )
@@ -343,12 +365,12 @@ internal fun V2HeatmapChart(
                             TextButton(
                                 onClick = { onOpenDay(selectedCell!!.date) },
                                 modifier = Modifier.heightIn(min = 48.dp)
-                            ) { Text("查看当天", color = palette.blue, fontSize = LedgerFont.caption) }
+                            ) { Text(res.getString(R.string.heatmap_open_day), color = palette.blue, fontSize = LedgerFont.caption) }
                         }
                         IconButton(onClick = { selectedCell = null }, modifier = Modifier.size(V2_TOUCH_TARGET)) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "关闭选中日期",
+                                contentDescription = res.getString(R.string.heatmap_close_day),
                                 tint = palette.muted,
                                 modifier = Modifier.size(V2_ICON_INLINE)
                             )
@@ -384,7 +406,7 @@ internal fun V2HeatmapScaleLegend(
         verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("少", color = palette.muted, fontSize = LedgerFont.caption)
+            Text(stringResource(R.string.chart_legend_less), color = palette.muted, fontSize = LedgerFont.caption)
             Spacer(Modifier.width(4.dp))
             palette.tokens.heat.forEach { levelColor ->
                 Box(
@@ -396,13 +418,13 @@ internal fun V2HeatmapScaleLegend(
                 )
             }
             Spacer(Modifier.width(4.dp))
-            Text("多", color = palette.muted, fontSize = LedgerFont.caption)
+            Text(stringResource(R.string.chart_legend_more), color = palette.muted, fontSize = LedgerFont.caption)
         }
-        V2HeatmapCueKey(palette, "覆盖外") { size -> HeatmapCellPlan.OutsideCoverage(Offset.Zero, size) }
-        V2HeatmapCueKey(palette, "当前查询") { size ->
+        V2HeatmapCueKey(palette, stringResource(R.string.heatmap_outside_coverage)) { size -> HeatmapCellPlan.OutsideCoverage(Offset.Zero, size) }
+        V2HeatmapCueKey(palette, stringResource(R.string.heatmap_current_range)) { size ->
             HeatmapCellPlan.Covered(Offset.Zero, size, fill = palette.tokens.heat[2], inQueryRange = true)
         }
-        V2HeatmapCueKey(palette, "未来") { size -> HeatmapCellPlan.Future(Offset.Zero, size) }
+        V2HeatmapCueKey(palette, stringResource(R.string.heatmap_future)) { size -> HeatmapCellPlan.Future(Offset.Zero, size) }
     }
 }
 

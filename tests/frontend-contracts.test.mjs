@@ -1372,7 +1372,8 @@ test('Android 日历五级色阶图例与三处格子共用同一张表，不能
   // ...blue.copy(alpha = 0.35f)...)` 手写四档透明度；只挡这个具体形状。
   assert.doesNotMatch(legend, /listOf\(\s*palette\.raised/, '图例又开始手写透明度色阶（P2-9 的成因）');
   // R-69 P2-2（方案 §7.4）：色阶后面要有覆盖外 / 当前查询 / 未来三个线索键，样本与格子同一段画法。
-  assert.match(legend, /V2HeatmapCueKey\(palette, "覆盖外"\)[\s\S]*?V2HeatmapCueKey\(palette, "当前查询"\)[\s\S]*?V2HeatmapCueKey\(palette, "未来"\)/u,
+  // ADR-ARCH-275：线索键的文案已进资源，守「三个键都在、顺序不变」。
+  assert.match(legend, /V2HeatmapCueKey\(palette, stringResource\(R\.string\.heatmap_outside_coverage\)\)[\s\S]*?V2HeatmapCueKey\(palette, stringResource\(R\.string\.heatmap_current_range\)\)[\s\S]*?V2HeatmapCueKey\(palette, stringResource\(R\.string\.heatmap_future\)\)/u,
     '图例缺了覆盖外 / 当前查询 / 未来的线索键');
   assert.match(withoutComments(androidUiDeclaration('V2HeatmapCueKey')), /drawHeatmapCell\(/u, '图例键没有用格子的画法 drawHeatmapCell');
 

@@ -257,6 +257,7 @@
 - [ADR-ARCH-271](#adr-arch-271) 日期占位与「开始/结束」标签进资源；选中态留给 `semantics` 专项
 - [ADR-ARCH-272](#adr-arch-272) 选中态两个词提到 `semantics` 之前：`V2RangeSelector` / `V2SegmentedControls` 整文件清零
 - [ADR-ARCH-274](#adr-arch-274) 五个「只剩一条」的界面文件一次清完：单条也要连预览一起改
+- [ADR-ARCH-275](#adr-arch-275) 热力图与图例 18 条清零：星期名与「少/多」直接复用已有键
 
 ---
 
@@ -5843,3 +5844,27 @@ a11y-only 的文案（`contentDescription` / `stateDescription`）最便宜—�
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
 `test:frontend` 330（2 条读源码断言改守 `switchLabel`）、`check:architecture`、`check:docs`、`check:copy`
 （安卓 1,097/99 → **1,092/94**，五个文件同时从基线移除）。
+
+## ADR-ARCH-275 热力图与图例 18 条清零：星期名与「少/多」直接复用已有键
+
+**背景**：`ui/charts/HeatmapCanvas.kt` 18 条中文：星期名一列（一…日）、两张读屏描述、
+选中日期的浮层（「· 活跃 / 无消耗 / 查看当天 / 关闭选中日期」）、色阶图例两端（少 / 多）与三个非颜色线索
+（覆盖外 / 当前查询 / 未来）。
+
+**决定**：**先找能复用的，再建新键**——
+
+| 原来 | 现在 |
+|---|---|
+| `listOf("一"…"日")` | 复用 `rhythm_weekday_*`（活动节律那套 7 条） |
+| 「少」「多」 | 复用 `chart_legend_less/more`（ADR-ARCH-246 建的） |
+| 其余 9 条 | 新建 `heatmap_*` |
+
+星期名这次是**第二次**出现（第一次在 rhythm），所以没有新建；下次在第三个地方再看到，应该问一句
+「为什么它不在一个共享的地方」。这也是本分支反复验证的一条：**同一句话的第二份副本，永远比第一份贵**。
+
+**截图**：**0 张预览需要重录**——日历/热力图相关的 16 张在 ADR-ARCH-274 已经补过 `locale`，
+而这里的中文输出逐字未变。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
+（安卓 1,092/94 → **1,074/93**；`HeatmapCanvas.kt` 整文件清零）。
