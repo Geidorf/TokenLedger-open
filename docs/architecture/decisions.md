@@ -233,6 +233,7 @@
 - [ADR-ARCH-247](#adr-arch-247) 明细页收尾：合计行只带数据，句子归资源；「不可得」还差一步
 - [ADR-ARCH-248](#adr-arch-248) 第 36 条判据补上「转换类型 / 隐式参数 / 字面百分号」，并更正 ADR-ARCH-234 的描述
 - [ADR-ARCH-249](#adr-arch-249) 紧凑来源名从语义标签派生，不再削「渲染好的中文后缀」
+- [ADR-ARCH-250](#adr-arch-250) 格式化模板的参数类型要与转换符一致，且不要在实参位置嵌套 `getString`
 
 ---
 
@@ -5252,3 +5253,26 @@ fun QuotaProviderLabel.compactName(manualBudgetLabel: String): String = when (th
 的对照、以及英文额度条标题必须等于 `Codex · 5 h` 且不含 `subscription`、长度 ≤ 16 字符（93dp / 11sp 的窄位预算）。
 `android:check:offline`、`android:verify`、`android:screenshot`（344 项 0 失败，中文渲染与旧紧凑名一致）、
 `test:frontend`、`check:architecture`、`check:copy`（安卓 1,365/112 → **1,359/112**）。
+
+## ADR-ARCH-250 格式化模板的参数类型要与转换符一致，且不要在实参位置嵌套 `getString`
+
+**背景**：评审 P1-3 加强第 36 条判据后，`lintDebug` 又抓出两处**类型与转换符不一致**（`android:verify` 因此
+一直是红的，而我上一批只跑了 `android:check:offline`——它不跑 lint，这是流程缺口，不是运气）：
+
+| 位置 | 问题 |
+|---|---|
+| `donut_a11y_source` | 模板是 `来源 %1$d`，实参写成 `segment.sourceIndex + 1`；在**实参位置嵌套 `getString`** 让 lint 的数据流分不出实参位置，报「received String」 |
+| `kpi_tools_in_use` | 模板是 `%1$s 个工具在用`，实参是 `stats.tools.size`（Int）→「Suspicious argument type」 |
+
+**决定**：
+
+1. **数字一律走 `%d`**（`kpi_tools_in_use` 的 `%1$s` → `%1$d`）。转换符是契约的一部分，与语言无关；
+2. **不在实参位置嵌套 `getString`**：先把 `sourceIndex` 与 `sourceLabel` 提成局部量，每个模板一句话。
+   这既是 lint 能读懂的形状，也是人能读懂的；
+3. 把「改了 Android 渲染代码只跑 `android:check:offline`」记为流程缺口：那个脚本**不跑资源合并与 lint**，
+   而 lint 正是唯一会检查「模板转换符 vs 实参类型」的东西。**涉及 `res.getString` / `stringResource`
+   的改动必须跑 `npm run android:verify`。**
+
+**验证**：`npm run android:verify` BUILD SUCCESSFUL（4 个 StringFormatMatches 错误清零，107 个 warning
+全是既有的 `ApplySharedPref` / `UseKtx` 一类）；`android:screenshot` 344 项 0 失败；`test:frontend` 329；
+`check:architecture`、`check:copy` 通过。

@@ -89,16 +89,20 @@ internal fun V2DonutChart(
                         else -> res.getString(
                             R.string.donut_a11y_summary,
                             formatInteger(total),
-                            presentation.segments.joinToString("; ") {
+                            presentation.segments.joinToString("; ") { segment ->
+                                // 嵌套 getString 会让 lint 的 StringFormatMatches 数不清实参位置，
+                                // 拆成两句话之后每个模板的参数就一目了然（也更好读）。
+                                val sourceIndex = segment.sourceIndex
+                                val sourceLabel = if (sourceIndex == null) {
+                                    res.getString(R.string.donut_a11y_hidden_source)
+                                } else {
+                                    res.getString(R.string.donut_a11y_source, sourceIndex + 1)
+                                }
                                 res.getString(
                                     R.string.donut_a11y_segment,
-                                    if (it.sourceIndex == null) {
-                                        res.getString(R.string.donut_a11y_hidden_source)
-                                    } else {
-                                        res.getString(R.string.donut_a11y_source, it.sourceIndex + 1)
-                                    },
-                                    formatInteger(it.value),
-                                    v2Share(it.value, total)
+                                    sourceLabel,
+                                    formatInteger(segment.value),
+                                    v2Share(segment.value, total)
                                 )
                             }
                         )

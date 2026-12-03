@@ -266,7 +266,7 @@
     <string name="kpi_share_of_all">%1$s of all</string>
     <string name="kpi_hit">%1$s hit rate</string>
     <string name="kpi_active_models">Active models</string>
-    <string name="kpi_tools_in_use">%1$s tools in use</string>
+    <string name="kpi_tools_in_use">%1$d tools in use</string>
     <string name="chart_legend_less">Less</string>
     <string name="chart_legend_more">More</string>
     <string name="donut_inconsistent">Data mismatch</string>

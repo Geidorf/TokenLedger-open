@@ -266,7 +266,7 @@
     <string name="kpi_share_of_all">占全部 %1$s</string>
     <string name="kpi_hit">%1$s 命中</string>
     <string name="kpi_active_models">活跃模型</string>
-    <string name="kpi_tools_in_use">%1$s 个工具在用</string>
+    <string name="kpi_tools_in_use">%1$d 个工具在用</string>
     <string name="chart_legend_less">少</string>
     <string name="chart_legend_more">多</string>
     <string name="donut_inconsistent">数据不一致</string>
