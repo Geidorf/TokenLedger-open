@@ -118,6 +118,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalConfiguration
 
 /** 涨跌语义 -> 颜色。E-ink 调色板里 green/amber 本身已是灰阶，无需特判。 */
 internal fun MobileV2Palette.deltaColor(tone: DeltaTone): Color = when (tone) {
@@ -126,11 +128,13 @@ internal fun MobileV2Palette.deltaColor(tone: DeltaTone): Color = when (tone) {
     DeltaTone.Neutral -> muted
 }
 
-internal fun ambientCadenceLabel(profile: AmbientRenderProfile): String =
+/** 刷新节奏的说法在资源里（ADR-ARCH-286）：这里只做枚举 → 资源键的映射。 */
+internal fun ambientCadenceLabel(profile: AmbientRenderProfile, res: Resources): String = res.getString(
     when (profile.refreshCadence) {
-        RefreshCadence.OnDataChange -> "数据变化时更新"
-        RefreshCadence.AlignedQuarterHour -> "对齐整点 15 分钟刷新"
+        RefreshCadence.OnDataChange -> R.string.ambient_cadence_on_data_change
+        RefreshCadence.AlignedQuarterHour -> R.string.ambient_cadence_quarter_hour
     }
+)
 
 internal fun ambientDirectionalDelta(delta: DeltaPresentation): String = when {
     delta.label.startsWith("+") || delta.label == "本期新增" -> "↑ ${delta.label}"
@@ -139,12 +143,16 @@ internal fun ambientDirectionalDelta(delta: DeltaPresentation): String = when {
     else -> "→ ${delta.label}"
 }
 
-internal fun ambientUpdatedTime(state: DashboardUiState): String =
+/** 解析不出来时返回 null，「待同步」由调用点从资源取（ADR-ARCH-286）。 */
+internal fun ambientUpdatedTime(state: DashboardUiState): String? =
     state.lastUpdatedEpochMillis?.let { epochMillis ->
         Instant.ofEpochMilli(epochMillis)
             .atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("HH:mm"))
-    } ?: "待同步"
+    }
+
+internal fun ambientUpdatedTime(state: DashboardUiState, res: Resources): String =
+    ambientUpdatedTime(state) ?: res.getString(R.string.ambient_pending_sync)
 
 @Composable
 internal fun V2LandscapeDailyQuote(
@@ -154,8 +162,12 @@ internal fun V2LandscapeDailyQuote(
 ) {
     val today = snapshot?.date ?: LocalDate.now()
     val quote = snapshot?.quote ?: remember(today) { dailyQuoteFor(today) }
-    val dateLabel = remember(today) {
-        today.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.SIMPLIFIED_CHINESE))
+    // 模式串进资源、按**配置里的 Locale** 格式化：中文下与旧图逐像素一致，英文才换写法（ADR-ARCH-286）。
+    // 不能用 `Locale.getDefault()`——它是 JVM 默认值，不跟 `@Preview(locale=…)` 或系统语言走。
+    val datePattern = LocalContext.current.resources.getString(R.string.ambient_date_pattern)
+    val dateLocale = LocalConfiguration.current.locales[0]
+    val dateLabel = remember(today, datePattern, dateLocale) {
+        today.format(DateTimeFormatter.ofPattern(datePattern, dateLocale))
     }
             // `semantics { }` 不是 composable（ADR-ARCH-272）：整句先在资源里算好。
         val quoteA11y = LocalContext.current.resources.getString(

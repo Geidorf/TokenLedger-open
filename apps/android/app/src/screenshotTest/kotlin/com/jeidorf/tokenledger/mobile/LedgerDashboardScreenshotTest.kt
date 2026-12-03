@@ -1514,6 +1514,8 @@ fun LowPowerDisplayAmbientConsoleLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun LowPowerDisplayAmbientGlanceLandscapeScreenshot() {
@@ -1529,8 +1531,7 @@ fun LowPowerDisplayAmbientGlanceLandscapeScreenshot() {
     device = "spec:width=1194dp,height=834dp,dpi=160",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
-    backgroundColor = 0xFF08090C
-,
+    backgroundColor = 0xFF08090C,
     locale = "zh-rCN"
 )
 @Composable
@@ -1547,8 +1548,7 @@ fun LowPowerDisplayAmbientPulseLandscapeScreenshot() {
     device = "spec:width=390dp,height=844dp,dpi=160",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
-    backgroundColor = 0xFF08090C
-,
+    backgroundColor = 0xFF08090C,
     locale = "zh-rCN"
 )
 @Composable

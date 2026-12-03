@@ -607,4 +607,8 @@
     <string name="ambient_series_points">，本期 %1$d 个数据点</string>
     <string name="ambient_series_prev_points">，%1$s %2$d 个数据点</string>
     <string name="ambient_series_peak">，峰值 %1$s</string>
+    <string name="ambient_cadence_on_data_change">数据变化时更新</string>
+    <string name="ambient_cadence_quarter_hour">对齐整点 15 分钟刷新</string>
+    <string name="ambient_pending_sync">待同步</string>
+    <string name="ambient_date_pattern">M月d日 EEEE</string>
 </resources>

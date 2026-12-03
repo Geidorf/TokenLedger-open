@@ -253,7 +253,7 @@ internal fun V2AmbientPreviewMasthead(
             V2JeidorfWordmark(palette, compact = true)
         }
         Text(
-            "$dateLabel · ${state.query.range.label} · ${ambientCadenceLabel(profile)}",
+            "$dateLabel · ${state.query.range.label} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
             color = palette.muted,
             fontSize = AmbientFont.small,
             fontFamily = FontFamily.Monospace
@@ -432,7 +432,7 @@ internal fun V2WidgetPreview(
                         fontSize = AmbientFont.small,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(ambientCadenceLabel(profile), color = palette.faint, fontSize = AmbientFont.micro)
+                    Text(ambientCadenceLabel(profile, LocalContext.current.resources), color = palette.faint, fontSize = AmbientFont.micro)
                 }
                 if (showWordmark) {
                     Spacer(Modifier.width(8.dp))

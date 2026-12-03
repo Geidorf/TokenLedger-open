@@ -57,6 +57,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * 「我的 › 待机屏 / 墨水屏」子页：预览舞台、进入全屏、显示模式、屏幕四块，与「我的」一级页同一套
@@ -234,7 +235,7 @@ private fun V2MeStandbyScreenGroup(
             onClick = { pickAppearance = true }
         )
         V2MeDivider(palette)
-        V2MeRow(palette, title = stringResource(R.string.me_refresh), value = ambientCadenceLabel(profile))
+        V2MeRow(palette, title = stringResource(R.string.me_refresh), value = ambientCadenceLabel(profile, LocalContext.current.resources))
         V2MeDivider(palette)
         // 只写全屏真正做的事：反色刷新由硬件识别决定（MainActivity 的 forceEInkRefresh），
         // 不随外观或模式开启，所以这里不按 profile.ghostBusting 许诺消影。

@@ -268,6 +268,7 @@
 - [ADR-ARCH-283](#adr-arch-283) 截图预览默认英文：文案迁移变红 ≠ 抖动，补 `locale` 后必须 `update`
 - [ADR-ARCH-284](#adr-arch-284) 待机组件 15 条清零 + 按 ADR-ARCH-283 的流程重录两张金图
 - [ADR-ARCH-285](#adr-arch-285) 待机组件读屏文案：8 条 `semantics` 里的话先算成局部量
+- [ADR-ARCH-286](#adr-arch-286) 待机节奏 / 待同步 / 日期模式串：`Locale.getDefault()` 不跟配置走
 
 ---
 
@@ -6100,3 +6101,35 @@ Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
 （0 张需要重录）、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-286 待机节奏 / 待同步 / 日期模式串：`Locale.getDefault()` 不跟配置走
+
+**背景**：`V2AmbientComponents.kt` 最后 5 条里的 4 条：`ambientCadenceLabel`（数据变化时更新 / 对齐整点 15 分钟刷新）、
+`ambientUpdatedTime` 的 `?: "待同步"`、日期格式 `"M月d日 EEEE"`。（第 5 条 `delta.label == "本期新增"`
+属于 `LedgerTrendLogic` 那批，见下。）
+
+**决定**：
+- `ambientCadenceLabel(profile): String` → `(profile, res)`，6 个调用点全部显式传 `LocalContext.current.resources`；
+- `ambientUpdatedTime(state)` → 返回 `String?`，另加 `(state, res)` 重载（与 ADR-ARCH-281 同一套手法）；
+- 日期**不用** `ofLocalizedDate(FULL)`：`FULL` 会把年份也带上（中文 `2026年12月4日星期五`），
+  待机屏头部本来就窄，那是真版式变化。改成「**模式串进资源**（中文 `M月d日 EEEE`、英文 `MMM d, EEEE`）
+  + 按配置 Locale 格式化」。
+
+**撞到的真问题**：第一版用 `Locale.getDefault()` 格式化，**13 张预览全红**。
+`Locale.getDefault()` 是 JVM 默认值，既不跟系统语言、也不跟 `@Preview(locale = …)` 走；
+换成 `LocalConfiguration.current.locales[0]` 之后，13 张里 12 张**逐像素与旧图一致**（AAA 说明模式串方案对）。
+剩下 1 张 `LowPowerDisplayAmbientGlanceLandscape`：它显示的「更新 13:21」在 `lastUpdatedEpochMillis`
+为空时会写「待同步」→ 现在走资源 → 默认英文 locale 下变 `Not synced`，因此它**确实需要** `locale = "zh-rCN"`。
+补上后按 ADR-ARCH-283 流程重录一张金图（`12a6c8a2` → `8bf6e56e`），人工看图确认「数据变化时更新」与
+「更新 13:21」都对，删旧图收尾。**344 项 0 失败**。
+
+**顺带修掉一个格式瑕疵**：批量补 `locale` 的脚本把参数拼成了 `backgroundColor = …\n,\n locale = …`，
+Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`。
+
+**收敛**：`V2AmbientComponents.kt` **5 → 1**（安卓 970 → **966 条**，文件数仍 86）。
+剩下那 1 条跟着 `LedgerTrendLogic` 一起做——它要先把 `DeltaPresentation(label, tone)` 的 `label`
+拆成「种类 + 数据」，`ambientDirectionalDelta` 里 `delta.label == "本期新增"` 这种**拿渲染结果当条件**
+才能一起消失。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
+`check:architecture`、`check:docs`、`check:copy`。

@@ -154,7 +154,7 @@ internal fun V2AmbientPulse(
         }
         V2AmbientMetricTriple(palette, stats, profile, Modifier.fillMaxWidth())
         Text(
-            "${state.query.range.label} · ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token · ${ambientCadenceLabel(profile)}",
+            "${state.query.range.label} · ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
             color = palette.faint,
             fontSize = AmbientFont.small
         )

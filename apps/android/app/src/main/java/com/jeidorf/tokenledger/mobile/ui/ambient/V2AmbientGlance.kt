@@ -90,7 +90,7 @@ internal fun V2AmbientGlance(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "${state.query.range.label} · $tokenModeWord TOKEN · 更新 ${ambientUpdatedTime(state)}",
+                "${state.query.range.label} · $tokenModeWord TOKEN · 更新 ${ambientUpdatedTime(state, LocalContext.current.resources)}",
                 color = palette.faint,
                 fontSize = (heroDp * 0.085f).coerceIn(10f, 18f).sp,
                 fontWeight = FontWeight.Bold,
@@ -134,7 +134,7 @@ internal fun V2AmbientGlance(
             }
         }
         Text(
-            ambientCadenceLabel(profile),
+            ambientCadenceLabel(profile, LocalContext.current.resources),
             color = palette.faint,
             fontSize = AmbientFont.small,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)

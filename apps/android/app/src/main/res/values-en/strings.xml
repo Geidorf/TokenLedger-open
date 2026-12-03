@@ -607,4 +607,8 @@
     <string name="ambient_series_points">, %1$d data points this period</string>
     <string name="ambient_series_prev_points">, %1$s %2$d data points</string>
     <string name="ambient_series_peak">, peak %1$s</string>
+    <string name="ambient_cadence_on_data_change">Updates on data change</string>
+    <string name="ambient_cadence_quarter_hour">Refreshes every quarter hour</string>
+    <string name="ambient_pending_sync">Not synced</string>
+    <string name="ambient_date_pattern">MMM d, EEEE</string>
 </resources>

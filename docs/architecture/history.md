@@ -464,3 +464,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 待机额度组件 20 条（三态词、`更新于` 两式三处、`未同步不代表 0%` 三份、额度标签/空态/隐藏计数） | 13 条进 `ambient_quota_*`；全部 composable 上下文，直接用 `stringResource`。`未同步不代表 0%` 收成一个键。文件 20 → 0，安卓 87 → 86 文件、1,018 → 998 条 | ADR-ARCH-282 |
 | 待机组件 15 条（同期、两组页脚三格、周期图例、活跃度、新鲜度、看板时效、额度未同步/缓存说明） | 全部 composable 上下文用 `stringResource`；复用 `hero_metric_records`/`hero_metric_cache_reuse`。按 ADR-ARCH-283 完整走了一遍：validate → 只两个 pulse 预览红 → 补 `locale` → update → 人工看图 → 删旧金图 → 344/0。文件 33 → 18，安卓 998 → 983 条 | ADR-ARCH-284 |
 | 待机组件 8 条读屏文案（主数字、曲线三段、对比表三行、今日一句、两处字标） | 全部先算成局部量再进 `semantics`；曲线三段的前导「，」留在模板里；对比表 `Triple` 首元素改成 `@StringRes Int`。文件 18 → 5，安卓 983 → 970 条 | ADR-ARCH-285 |
+| 待机节奏标签、`待同步`、日期格式（4 条，`ambientCadenceLabel` 6 个调用点） | `(profile, res)` / `(state, res)` 重载；日期改成「模式串进资源 + 按 `LocalConfiguration` 的 Locale 格式化」。第一版用 `Locale.getDefault()` **13 张预览全红**（JVM 默认值不跟配置），改用配置 Locale 后 12 张逐像素一致；glance 那张因「待同步」走资源需要 `locale`，按流程重录一张金图。文件 5 → 1，安卓 970 → 966 条 | ADR-ARCH-286 |
