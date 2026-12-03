@@ -266,6 +266,7 @@
 - [ADR-ARCH-281](#adr-arch-281) `v2ShortDateTime` 不再替调用点说「未知」
 - [ADR-ARCH-282](#adr-arch-282) 待机额度组件清零：`设置`/`可用`/`历史数据` 三态先说清
 - [ADR-ARCH-283](#adr-arch-283) 截图预览默认英文：文案迁移变红 ≠ 抖动，补 `locale` 后必须 `update`
+- [ADR-ARCH-284](#adr-arch-284) 待机组件 15 条清零 + 按 ADR-ARCH-283 的流程重录两张金图
 
 ---
 
@@ -6049,3 +6050,27 @@ Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时
 而 `AmbientPulse*` 的已知抖动会落在脉冲弧上。位置不同，归属就不同。
 
 **本批处置**：按「不确定就不硬推」回滚（未留半成品），顺序与结论已写进 `backlog.md`。
+
+## ADR-ARCH-284 待机组件 15 条清零 + 按 ADR-ARCH-283 的流程重录两张金图
+
+**背景**：`ui/ambient/V2AmbientComponents.kt` 33 条，先做 composable 上下文里那 15 条：
+同期、三格页脚（输入 / 输出 / 费用）、待机页脚三格（费用 / 记录数 / 缓存复用率）、`12 周活跃度`、
+`当前周期` / `上一周期`、`同期数据不可用`、`数据新鲜度`、`看板 · X[ · 本地缓存]`、
+`额度 · 未同步（不代表 0%）`、`额度来自本地缓存`。
+
+**按 ADR-ARCH-283 走了一遍完整流程**（这次没有停在中间）：
+`validate` → 红的只有两个 `LowPowerDisplayAmbientPulse*` 预览 → 给这两条 `@Preview` 补
+`locale = "zh-rCN"` → `updateDebugScreenshotTest` → 新图与旧图逐字节**不一致**（预期：`zh-rCN`
+换了一套字形回退）→ **人工看图确认**：页脚三格是 `费用 / 记录数 / 缓存复用率`，
+其余像素与旧图同版式 → `git rm` 旧图 → `validate` **344 项 0 失败**。
+
+**复用键**：`记录数` 复用 `hero_metric_records`、`缓存复用率` 复用 `hero_metric_cache_reuse`
+（这两个键是 313 那批为今日主卡建的，措辞相同）。
+
+**留下的 18 条**（下一批，都是非 composable）：`ambientCadenceLabel`（纯函数返回「数据变化时更新 /
+对齐整点 15 分钟刷新」）、`ambientDirectionalDelta`（**拿渲染结果当条件**：`delta.label == "本期新增"`）、
+`ambientUpdatedTime`（返回「待同步」）、`semantics { contentDescription }` 五处、
+以及 555–625 那段读屏文案列表。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`（安卓 998/86 → **983/86**）。

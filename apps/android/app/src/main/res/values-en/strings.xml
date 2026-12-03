@@ -584,4 +584,17 @@
     <string name="ambient_quota_empty">No quota window to draw</string>
     <string name="ambient_quota_hidden_windows">%1$d more windows hidden</string>
     <string name="ambient_quota_updated">Updated · %1$s</string>
+    <string name="ambient_period_same">same period</string>
+    <string name="ambient_period_current">Current period</string>
+    <string name="ambient_period_previous">Previous period</string>
+    <string name="ambient_metric_input">Input</string>
+    <string name="ambient_metric_output">Output</string>
+    <string name="ambient_metric_cost">Cost</string>
+    <string name="ambient_activity_weeks_12">12-week activity</string>
+    <string name="ambient_previous_unavailable">Previous period unavailable</string>
+    <string name="ambient_freshness">Data freshness</string>
+    <string name="ambient_board_time">Board · %1$s</string>
+    <string name="ambient_board_time_cached">Board · %1$s · cached locally</string>
+    <string name="ambient_quota_unsynced_reference">Quota · not synced (not 0%)</string>
+    <string name="ambient_quota_cached_label">Quota from local cache</string>
 </resources>

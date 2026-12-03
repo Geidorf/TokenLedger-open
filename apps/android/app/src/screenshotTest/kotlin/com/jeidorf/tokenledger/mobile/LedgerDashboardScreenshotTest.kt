@@ -1530,6 +1530,8 @@ fun LowPowerDisplayAmbientGlanceLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun LowPowerDisplayAmbientPulseLandscapeScreenshot() {
@@ -1546,6 +1548,8 @@ fun LowPowerDisplayAmbientPulseLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun LowPowerDisplayAmbientPulseNoSeriesScreenshot() {

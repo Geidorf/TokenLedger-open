@@ -116,6 +116,8 @@ import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /** 涨跌语义 -> 颜色。E-ink 调色板里 green/amber 本身已是灰阶，无需特判。 */
 internal fun MobileV2Palette.deltaColor(tone: DeltaTone): Color = when (tone) {
@@ -260,7 +262,11 @@ internal fun V2AmbientTokenBlock(
                 Spacer(Modifier.width(16.dp))
                 Text(delta, color = palette.blue, fontSize = AmbientFont.label, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(4.dp))
-                Text("同期", color = palette.faint, fontSize = AmbientFont.small)
+                                Text(
+                    stringResource(R.string.ambient_period_same),
+                    color = palette.faint,
+                    fontSize = AmbientFont.small
+                )
             }
         }
     }
@@ -277,13 +283,34 @@ internal fun V2AmbientFooter(
     val currency = LocalDashboardCurrency.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(0.95f), verticalAlignment = Alignment.CenterVertically) {
-            V2MiniMetric("输入", v2FormatTokens(stats.summary.inputTokens), palette, Modifier.weight(1f))
-            V2MiniMetric("输出", v2FormatTokens(stats.summary.outputTokens), palette, Modifier.weight(1f))
-            V2MiniMetric("费用", v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency), palette, Modifier.weight(1f))
+                        V2MiniMetric(
+                stringResource(R.string.ambient_metric_input),
+                v2FormatTokens(stats.summary.inputTokens),
+                palette,
+                Modifier.weight(1f)
+            )
+            V2MiniMetric(
+                stringResource(R.string.ambient_metric_output),
+                v2FormatTokens(stats.summary.outputTokens),
+                palette,
+                Modifier.weight(1f)
+            )
+            V2MiniMetric(
+                stringResource(R.string.ambient_metric_cost),
+                v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency),
+                palette,
+                Modifier.weight(1f)
+            )
         }
         Column(Modifier.weight(1.12f).padding(horizontal = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("12 周活跃度", color = palette.faint, fontSize = AmbientFont.micro, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text(
+                    stringResource(R.string.ambient_activity_weeks_12),
+                    color = palette.faint,
+                    fontSize = AmbientFont.micro,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
                 Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
@@ -340,8 +367,8 @@ internal fun V2LandscapeWidgetContent(
                 normalizeRange = true
             )
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                V2LineLegend(palette.blue, false, "当前周期", palette)
-                V2LineLegend(palette.muted, true, "上一周期", palette)
+                                V2LineLegend(palette.blue, false, stringResource(R.string.ambient_period_current), palette)
+                                V2LineLegend(palette.muted, true, stringResource(R.string.ambient_period_previous), palette)
             }
         }
         V2AmbientFooter(palette, stats, Modifier.fillMaxWidth().weight(viewport.consoleFooterWeight))
@@ -391,11 +418,26 @@ internal fun V2AmbientMetricTriple(
             )
             .padding(vertical = 10.dp, horizontal = 6.dp)
     ) {
-        V2MiniMetric("费用", v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency), palette, Modifier.weight(1f))
+                V2MiniMetric(
+            stringResource(R.string.ambient_metric_cost),
+            v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency),
+            palette,
+            Modifier.weight(1f)
+        )
         V2MetricDivider(palette)
-        V2MiniMetric("记录数", v2FormatNumber(stats.summary.totalRequests), palette, Modifier.weight(1f))
+        V2MiniMetric(
+            stringResource(R.string.hero_metric_records),
+            v2FormatNumber(stats.summary.totalRequests),
+            palette,
+            Modifier.weight(1f)
+        )
         V2MetricDivider(palette)
-        V2MiniMetric("缓存复用率", v2CacheHit(stats.summary) ?: V2_METRIC_UNAVAILABLE, palette, Modifier.weight(1f))
+        V2MiniMetric(
+            stringResource(R.string.hero_metric_cache_reuse),
+            v2CacheHit(stats.summary) ?: V2_METRIC_UNAVAILABLE,
+            palette,
+            Modifier.weight(1f)
+        )
     }
 }
 
@@ -552,7 +594,12 @@ internal fun V2AmbientComparisonTable(
 ) {
     val comparison = stats.comparison
     if (comparison == null) {
-        Text("同期数据不可用", color = palette.muted, fontSize = AmbientFont.bodyLarge, modifier = modifier)
+                Text(
+            stringResource(R.string.ambient_previous_unavailable),
+            color = palette.muted,
+            fontSize = AmbientFont.bodyLarge,
+            modifier = modifier
+        )
         return
     }
     val context = LocalContext.current
@@ -667,7 +714,7 @@ internal fun V2AmbientFreshnessFooter(
     val res = LocalContext.current.resources
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            "数据新鲜度",
+                        stringResource(R.string.ambient_freshness),
             color = palette.faint,
             fontSize = AmbientFont.small,
             fontWeight = FontWeight.Bold,
@@ -675,18 +722,27 @@ internal fun V2AmbientFreshnessFooter(
             style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS)
         )
         Text(
-            "看板 · ${v2ShortDateTime(
-                state.lastUpdatedEpochMillis?.let {
-                    Instant.ofEpochMilli(it).toString()
-                },
-                res
-            )}${if (state.showingCachedData) " · 本地缓存" else ""}",
+                        if (state.showingCachedData) {
+                res.getString(
+                    R.string.ambient_board_time_cached,
+                    v2ShortDateTime(state.lastUpdatedEpochMillis?.let { Instant.ofEpochMilli(it).toString() }, res)
+                )
+            } else {
+                res.getString(
+                    R.string.ambient_board_time,
+                    v2ShortDateTime(state.lastUpdatedEpochMillis?.let { Instant.ofEpochMilli(it).toString() }, res)
+                )
+            },
             color = palette.muted,
             fontSize = AmbientFont.body,
             style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS)
         )
         if (quota == null) {
-            Text("额度 · 未同步（不代表 0%）", color = palette.muted, fontSize = AmbientFont.body)
+                        Text(
+                stringResource(R.string.ambient_quota_unsynced_reference),
+                color = palette.muted,
+                fontSize = AmbientFont.body
+            )
         } else {
             quota.snapshot.providers.orderedQuotaProvidersForDisplay().forEach { provider ->
                 val observedAt = provider.windows.minOfOrNull { it.observedAt }
@@ -700,7 +756,11 @@ internal fun V2AmbientFreshnessFooter(
                 )
             }
             if (quota.showingCachedData) {
-                Text("额度来自本地缓存", color = palette.faint, fontSize = AmbientFont.small)
+                                Text(
+                    stringResource(R.string.ambient_quota_cached_label),
+                    color = palette.faint,
+                    fontSize = AmbientFont.small
+                )
             }
         }
     }
