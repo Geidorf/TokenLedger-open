@@ -2662,7 +2662,8 @@ test('verified company OpenAPI quota uses CNY ratios and stays secret-free', () 
   assert.match(quotaSettings, /不上传金额、URL、API key 或原始响应/);
   assert.match(quotaSettings, /Key 过期时间不冒充额度重置时间/);
   assert.match(quotaSettings, /打开设置只读取配置元数据/);
-  assert.match(androidWidget, /选择全部可用来源，或固定一个来源。/);
+  // ADR-ARCH-333 起这句进资源，断言改成断「配置页仍然说明来源怎么选」。
+  assert.match(androidWidget, /R\.string\.widget_config_section_source_hint/);
   assert.match(
     androidWidget,
     /orderedQuotaProvidersForDisplay\(\)\s*\.map \{ ProviderOption\(it\.providerId, it\.renderDisplayName\(context\.resources\)\) \}/,

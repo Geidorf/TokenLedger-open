@@ -315,6 +315,7 @@
 - [ADR-ARCH-330](#adr-arch-330) 路由舞台 7 条进资源：`stageSummary` 收通道，其余用 `stringResource`
 - [ADR-ARCH-331](#adr-arch-331) 趋势画布整份归零：读屏摘要与浮层提示都进资源
 - [ADR-ARCH-332](#adr-arch-332) 日历卡整份归零：星期首字复用热力图那组键
+- [ADR-ARCH-333](#adr-arch-333) 挂件配置页整份归零：15 条全是 Compose 文本
 
 ---
 
@@ -7161,4 +7162,22 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **收敛**：`V2CalendarSection.kt` **10 → 0**（安卓 482/74 → **472/73**）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-333 挂件配置页整份归零：15 条全是 Compose 文本
+
+**背景**：`widget/WidgetConfigureActivity.kt` 15 条——标题、旧卡片兼容提示、四个分区标题与三句说明、
+`全部可用来源（推荐）`、两个开关标签与说明、`取消`、`保存卡片`。
+
+**做法**：整页是 Compose（`stringResource` 直接可用），15 条一次进资源。
+唯一需要小心的是 `SectionLabel(title, hint)` 与 `ToggleRow(label, description)` 都是**两个参数**的
+组合组件——批量替换时出现过一次 `,,` 的重复逗号（`description = stringResource(...),,`），
+编译器报的是「argument already passed」，**改这种多参数调用要连逗号一起对齐**。
+
+**契约同步**：`frontend-contracts` 里那条「配置页说明来源怎么选」原来钉中文句子，改成钉
+`R.string.widget_config_section_source_hint`。
+
+**收敛**：`WidgetConfigureActivity.kt` **15 → 0**（安卓 472/73 → **457/72**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

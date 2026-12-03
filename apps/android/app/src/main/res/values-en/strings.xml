@@ -1020,4 +1020,19 @@
     <string name="trend_cost_label">cost: %1$s</string>
     <string name="calendar_global_title">Global usage calendar</string>
     <string name="calendar_pick_day_review">Pick a date to review that day</string>
+    <string name="widget_config_title">Configure home screen widget</string>
+    <string name="widget_config_legacy_notice">This is a legacy widget kept from an earlier version; keep it as is or switch to one of the public styles.</string>
+    <string name="widget_config_section_style">Widget style</string>
+    <string name="widget_config_section_source">Sources</string>
+    <string name="widget_config_section_source_hint">Show all available sources, or pin one.</string>
+    <string name="widget_config_all_sources">All available sources (recommended)</string>
+    <string name="widget_config_section_range">Reporting range</string>
+    <string name="widget_config_section_range_hint">Affects effective token and estimated cost.</string>
+    <string name="widget_config_section_routing">Live routing</string>
+    <string name="widget_config_section_routing_hint">Data comes from the routing snapshot the desktop publishes to the cloud and updates with the widget; it is not a live view.</string>
+    <string name="widget_config_show_routing">Show the latest gateway call at the bottom</string>
+    <string name="widget_config_show_routing_hint">Requires sync enabled on the desktop under Desktop widgets › Phone live wallpaper.</string>
+    <string name="widget_config_section_theme">Widget theme</string>
+    <string name="widget_config_cancel">Cancel</string>
+    <string name="widget_config_save">Save widget</string>
 </resources>

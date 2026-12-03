@@ -1020,4 +1020,19 @@
     <string name="trend_cost_label">费用: %1$s</string>
     <string name="calendar_global_title">全局用量日历</string>
     <string name="calendar_pick_day_review">选择日期查看当天复盘</string>
+    <string name="widget_config_title">配置桌面卡片</string>
+    <string name="widget_config_legacy_notice">这是升级前的兼容卡片，可保留原样或改为一种公开样式。</string>
+    <string name="widget_config_section_style">卡片样式</string>
+    <string name="widget_config_section_source">显示来源</string>
+    <string name="widget_config_section_source_hint">选择全部可用来源，或固定一个来源。</string>
+    <string name="widget_config_all_sources">全部可用来源（推荐）</string>
+    <string name="widget_config_section_range">统计范围</string>
+    <string name="widget_config_section_range_hint">影响有效 Token 与预估费用。</string>
+    <string name="widget_config_section_routing">实时路由</string>
+    <string name="widget_config_section_routing_hint">数据来自电脑端发布到云端的路由快照，随卡片刷新更新，不是实时画面。</string>
+    <string name="widget_config_show_routing">底部显示最近一次网关调用</string>
+    <string name="widget_config_show_routing_hint">需要电脑端在「桌面挂件 › 手机动态壁纸」打开同步。</string>
+    <string name="widget_config_section_theme">组件主题</string>
+    <string name="widget_config_cancel">取消</string>
+    <string name="widget_config_save">保存卡片</string>
 </resources>
