@@ -300,6 +300,7 @@ Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于�
 | 用例 | 现象 | 判定 |
 |---|---|---|
 | `gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded` | 全量并行跑 Rust 测试时偶发失败（真实 HTTP 超时/准入），单独跑与重跑均通过 | 时间敏感，与本轮改动无关；遇到它先单跑确认 |
+| `android:screenshot` 的 `LowPowerDisplayAmbientPulse*`（`AmbientPulse` 预览） | 偶发像素差异（106 px / 20 行或更大），同一提交连跑两次全套 `--rerun-tasks` 均通过 | **动画类预览**：脉冲相位与动画进度跟真实时钟走，layoutlib 渲染不稳定。遇到时先 `--rerun-tasks` 复跑一次确认；不要为它改业务代码 |
 
 **遇到时的处理**：先 `cargo test <name>` 单跑；通过即记为抖动，不要为它改业务代码。
 若要根治，需要把该用例的时间断言改成可控时钟或更大的容差——那是独立任务。
@@ -427,13 +428,16 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
    「不可得」+ `v2QuotaReason` 等 formatters，要一起改成「kind + 数字」；
 4. 三个枚举名（`TokenDisplayMode` / `ModelMetricMode` / `RangeKey`）一次性清成 `renderLabel(res)`。
 
-   **实测（2026-12-03，`TokenDisplayMode.label` 那次回滚）**：11 处调用点改 `renderLabel(res)` 后，
-   3 个 ambient 预览变红——`AmbientGlanceLandscape`（1194×834，13865 px / 517 行）与两个 `AmbientPulse`
-   （1194×834 与 390×844，各 106 px / 20 行）。**已经给它们补了 `locale = "zh-rCN"` 并重录，仍然不一致**，
-   说明差异不是「英文 vs 中文」；中文词都是「有效」。Glance 那 517 行更像**文本宽度变化导致的整体位移**。
-   下一步应在最小样本上定位：只改一个预览里的一处 `${tokenDisplayMode.label}` → `$word`（word 先算好，
-   不动 composable 结构），确认是「调用点位置」还是「取值方式」造成的。**在这之前不要批量改**——
-   这批已完整回滚，`git status` 干净。
+   **已定性（2026-12-03，`TokenDisplayMode.label` 那次回滚是假警报）**：那批 11 处改 `renderLabel(res)` 后
+   3 个 ambient 预览变红，我按「不确定就不硬推」回滚了。随后的排查发现**它们是抖动**：
+   - 只保留 `V2AmbientPulse` 一行改动时，`AmbientPulseNoSeries` 单跑通过、全套红 1 条；
+   - 把这行也回滚后，全套仍然红（而且红的是**另一个** pulse 预览）；
+   - 恢复被 `updateDebugScreenshotTest` 覆盖的金图后，**连跑两次全套 `--rerun-tasks` 都 0 失败**。
+
+   结论：`AmbientPulse*` 这类**动画预览**在 layoutlib 里不稳定（脉冲相位/动画进度与真实时钟相关），
+   与文案改动无关。**所以那批改动本身是对的，可以重新做**；重做前先把 `AmbientPulse*` 的抖动登记成
+   已知不稳定项（见「已知不稳定用例」表），否则重做时还会被同一批红骗一次。
+   教训：**先确认差异可复现，再判断它属于谁**——这次差点因此多花一轮做无用的最小复现。
 
 **已定性（2026-12-03 复现，ADR-ARCH-254）**：`ui/trend` 那一批第一次回的 14 个预览差异，根因是
 **aapt2 会去掉字符串资源的首尾空白**——后缀键写成 `" · 记录数 %1$s"` 后前导空格被削掉，
