@@ -29,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
 
 class LedgerUiLogicTest {
     private fun <T> withDefaultTimeZone(id: String, block: () -> T): T =
@@ -1262,18 +1263,18 @@ class LedgerUiLogicTest {
     @Test
     fun canonicalComparisonKindsDrivePeriodLabelsAndDayAlignment() {
         val day = comparisonKindPresentation("dayOverDay")
-        assertEquals("今日 vs 昨日", day.windowLabel)
-        assertEquals("较昨日同期", day.heroBaselineLabel)
+        assertEquals(R.string.comparison_day_window, day.windowLabelRes)
+        assertEquals(R.string.comparison_day_baseline, day.heroBaselineRes)
         assertTrue(day.alignsToDayClock)
 
         val week = comparisonKindPresentation("weekOverWeek")
-        assertEquals("本周 vs 上周", week.windowLabel)
-        assertEquals("较上周同期", week.heroBaselineLabel)
+        assertEquals(R.string.comparison_week_window, week.windowLabelRes)
+        assertEquals(R.string.comparison_week_baseline, week.heroBaselineRes)
         assertFalse(week.alignsToDayClock)
 
         val month = comparisonKindPresentation("monthOverMonth")
-        assertEquals("本月 vs 上月", month.windowLabel)
-        assertEquals("较上月同期", month.heroBaselineLabel)
+        assertEquals(R.string.comparison_month_window, month.windowLabelRes)
+        assertEquals(R.string.comparison_month_baseline, month.heroBaselineRes)
         assertFalse(month.alignsToDayClock)
     }
 
@@ -1291,7 +1292,7 @@ class LedgerUiLogicTest {
             comparisonKindPresentation("monthOverMonth"),
             comparisonKindPresentation("month")
         )
-        assertEquals("较上一周期", comparisonKindPresentation("future-kind").heroBaselineLabel)
+        assertEquals(R.string.comparison_default_baseline, comparisonKindPresentation("future-kind").heroBaselineRes)
     }
 
     @Test

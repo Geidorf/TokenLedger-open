@@ -25,6 +25,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * End-to-End Requirement-Driven Test Suite covering F-01 through F-27
@@ -338,12 +339,12 @@ class E2EAndroidRequirementsTest {
     @Test
     fun tier1_f14_twoColumnKpiGridPresentsCanonicalDeltaComparison() {
         val day = comparisonKindPresentation("dayOverDay")
-        assertEquals("今日 vs 昨日", day.windowLabel)
-        assertEquals("较昨日同期", day.heroBaselineLabel)
+        assertEquals(R.string.comparison_day_window, day.windowLabelRes)
+        assertEquals(R.string.comparison_day_baseline, day.heroBaselineRes)
         assertTrue(day.alignsToDayClock)
 
         val week = comparisonKindPresentation("weekOverWeek")
-        assertEquals("本周 vs 上周", week.windowLabel)
+        assertEquals(R.string.comparison_week_window, week.windowLabelRes)
         assertFalse(week.alignsToDayClock)
 
         // R-11（与桌面 formatChangePercent 同式）：|x| ≥ 10 取整，负号 U+2212。

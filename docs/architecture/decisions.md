@@ -300,6 +300,7 @@
 - [ADR-ARCH-315](#adr-arch-315) 明细记录数与看板加载读屏进资源
 - [ADR-ARCH-316](#adr-arch-316) 每日金额标签进资源：`dailyAmountLabel` 收 `look`，`不可得` 先复用旧键
 - [ADR-ARCH-317](#adr-arch-317) 日历不可信原因改存资源 id：视图层才渲染，纯逻辑不碰文案
+- [ADR-ARCH-318](#adr-arch-318) 周期对比的说法改存资源 id：`heroBaselineCaption` 返回 `Int?`
 
 ---
 
@@ -6858,3 +6859,24 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**
 （1 张日历预览补 locale 后重录，逐像素一致）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-318 周期对比的说法改存资源 id：`heroBaselineCaption` 返回 `Int?`
+
+**背景**：`LedgerTrendLogic.kt` 16 条里 8 条是 `ComparisonKindPresentation(windowLabel, heroBaselineLabel)` 的
+四组说法（`今日 vs 昨日` / `较昨日同期` …）。它有 5 个消费点：两个 ambient 预览的插值、ambient 对比表表头、
+`heroBaselineCaption`，以及今日主卡的「较昨日同期 +12」那一格。
+
+**决定**：两个字段换成 `@StringRes windowLabelRes / heroBaselineRes`。几个连锁点各自按场景处理：
+- ambient 的两处插值用 `LocalContext.current.resources.getString(...)`；
+- 对比表表头用 `stringResource(...)`；
+- `heroBaselineCaption(comparison)` 改成返回 **`Int?`**，由 `V2HeroCard` 在渲染处 `getString`；
+- 今日主卡的 `HeroMetricNote.Baseline(label, amount)` 里的 `label` 也换成 `@StringRes labelRes`
+  ——它本来就要在 `render(res)` 里和 `hero_note_baseline` 模板拼，存 id 反而少一次提前渲染。
+
+**测试**：5 处断言从「哪句中文」改成「哪个键」（`assertEquals(R.string.comparison_day_baseline, …)`）。
+ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
+
+**收敛**：`LedgerTrendLogic.kt` **16 → 8**（安卓 558 → **550 条**，文件数仍 77）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

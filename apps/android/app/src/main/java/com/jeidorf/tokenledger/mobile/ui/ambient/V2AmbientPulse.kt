@@ -106,7 +106,9 @@ internal fun V2AmbientPulse(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    comparisonKindPresentation(stats.comparison?.window?.kind).heroBaselineLabel,
+                    LocalContext.current.resources.getString(
+                        comparisonKindPresentation(stats.comparison?.window?.kind).heroBaselineRes
+                    ),
                     color = palette.faint,
                     fontSize = AmbientFont.body
                 )

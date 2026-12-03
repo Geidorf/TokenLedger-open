@@ -98,7 +98,7 @@ internal fun V2HeroCard(
     // 半宽格放不下长金额（如 ¥1,234,567.89）时整卡改为上下排，金额不截断。
     val stackValues = shouldStackDashboardHeroValues(LocalDensity.current.fontScale, LocalConfiguration.current.screenWidthDp) ||
         costText.length > HERO_COST_INLINE_MAX_CHARS
-    val baseline = heroBaselineCaption(comparison)
+    val baseline = heroBaselineCaption(comparison)?.let { LocalContext.current.resources.getString(it) }
     val subline = heroTokenSubline(summary, tokenDisplayMode).render(LocalContext.current.resources)
     val peak = todayPeakLabel(stats)
     val actionLabel = todayTrendAction(peak).render(LocalContext.current.resources)

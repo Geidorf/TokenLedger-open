@@ -23,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
 
 class TodayHeroPresentationTest {
     @Test
@@ -57,7 +58,7 @@ class TodayHeroPresentationTest {
         assertNull(noAuto.percentText)
         assertNull(noAuto.arrowUp)
         assertNull(heroBaselineCaption(null))
-        assertEquals("较昨日同期", heroBaselineCaption(comparison))
+        assertEquals(R.string.comparison_day_baseline, heroBaselineCaption(comparison))
     }
 
     @Test

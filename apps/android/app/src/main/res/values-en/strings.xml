@@ -946,4 +946,12 @@
     <string name="insight_calendar_requests_unavailable">The cloud has no daily request counts yet (deploy the latest cloud function); effective token is shown instead</string>
     <string name="insight_calendar_cost_unavailable">Some days in this range lack a cost estimate, or the cloud has no daily cost function yet; the cost heatmap stays off so missing data is not read as zero</string>
     <string name="heatmap_calendar_unavailable">Calendar unavailable in this range</string>
+    <string name="comparison_day_window">Today vs yesterday</string>
+    <string name="comparison_day_baseline">vs same time yesterday</string>
+    <string name="comparison_week_window">This week vs last week</string>
+    <string name="comparison_week_baseline">vs same time last week</string>
+    <string name="comparison_month_window">This month vs last month</string>
+    <string name="comparison_month_baseline">vs same time last month</string>
+    <string name="comparison_default_window">Current vs previous period</string>
+    <string name="comparison_default_baseline">vs previous period</string>
 </resources>

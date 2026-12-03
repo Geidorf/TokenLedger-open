@@ -946,4 +946,12 @@
     <string name="insight_calendar_requests_unavailable">云端还没有逐日记录数（需要部署最新的云端函数），先看有效 Token</string>
     <string name="insight_calendar_cost_unavailable">这段时间有日子缺少估价，或云端还没部署逐日费用；不画费用热力，免得把缺失当成 0</string>
     <string name="heatmap_calendar_unavailable">当前范围日历不可得</string>
+    <string name="comparison_day_window">今日 vs 昨日</string>
+    <string name="comparison_day_baseline">较昨日同期</string>
+    <string name="comparison_week_window">本周 vs 上周</string>
+    <string name="comparison_week_baseline">较上周同期</string>
+    <string name="comparison_month_window">本月 vs 上月</string>
+    <string name="comparison_month_baseline">较上月同期</string>
+    <string name="comparison_default_window">当前 vs 上一周期</string>
+    <string name="comparison_default_baseline">较上一周期</string>
 </resources>

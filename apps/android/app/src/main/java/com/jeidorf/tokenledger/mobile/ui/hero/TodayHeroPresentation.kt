@@ -16,6 +16,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.LocalDate
 import android.content.res.Resources
 import com.jeidorf.tokenledger.mobile.R
+import androidx.annotation.StringRes
 
 /**
  * 今日主卡的纯展示（T10.173 §4.5、§7.1，并入 C6 / Q3 推荐项 B）。
@@ -80,7 +81,7 @@ internal sealed interface HeroMetricNote {
     data class Streak(val count: Int, val openEnded: Boolean) : HeroMetricNote
     data class CacheRead(val tokens: String) : HeroMetricNote
     /** 基线说法 + 绝对值（基线说法本身已本地化，来自 [comparisonKindPresentation]）。 */
-    data class Baseline(val label: String, val amount: String) : HeroMetricNote
+    data class Baseline(@StringRes val labelRes: Int, val amount: String) : HeroMetricNote
     data object New : HeroMetricNote
 }
 
@@ -117,7 +118,8 @@ internal data class TodaySecondaryMetric(
                 res.getString(R.string.hero_note_streak, note.count)
             }
             is HeroMetricNote.CacheRead -> res.getString(R.string.hero_note_cache_read, note.tokens)
-            is HeroMetricNote.Baseline -> res.getString(R.string.hero_note_baseline, note.label, note.amount)
+            is HeroMetricNote.Baseline ->
+                res.getString(R.string.hero_note_baseline, res.getString(note.labelRes), note.amount)
             HeroMetricNote.New -> res.getString(R.string.hero_capsule_new)
         }
     }
@@ -138,8 +140,9 @@ internal fun heroChangeCapsule(comparison: UsageComparison?, delta: MetricDelta?
     return HeroChangeCapsule(HeroBaselineKind.Percent, text, arrowUp)
 }
 
-internal fun heroBaselineCaption(comparison: UsageComparison?): String? =
-    comparison?.let { comparisonKindPresentation(it.window.kind).heroBaselineLabel }
+/** 基线说法给的是**资源 id**（ADR-ARCH-318）：句子在资源里，调用点决定什么时候渲染。 */
+internal fun heroBaselineCaption(comparison: UsageComparison?): Int? =
+    comparison?.let { comparisonKindPresentation(it.window.kind).heroBaselineRes }
 
 /** 有效口径写输入 / 输出；含缓存口径写有效 / 缓存。有效 Token 仍是输入 + 输出。 */
 internal fun heroTokenSubline(summary: Summary, mode: TokenDisplayMode): HeroTokenSubline = when (mode) {
@@ -306,7 +309,7 @@ private fun recordNote(stats: StatsData): HeroMetricNote? {
     return when (heroChangeCapsule(comparison, delta).kind) {
         HeroBaselineKind.New -> HeroMetricNote.New
         HeroBaselineKind.Percent -> HeroMetricNote.Baseline(
-            comparisonKindPresentation(comparison.window.kind).heroBaselineLabel,
+            comparisonKindPresentation(comparison.window.kind).heroBaselineRes,
             v2SignedNumber(delta.absolute)
         )
         HeroBaselineKind.Missing, HeroBaselineKind.NoAuto -> null

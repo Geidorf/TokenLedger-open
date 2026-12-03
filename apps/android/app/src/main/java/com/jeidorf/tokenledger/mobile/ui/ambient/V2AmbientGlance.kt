@@ -123,7 +123,9 @@ internal fun V2AmbientGlance(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                comparisonKindPresentation(stats.comparison?.window?.kind).heroBaselineLabel,
+                LocalContext.current.resources.getString(
+                    comparisonKindPresentation(stats.comparison?.window?.kind).heroBaselineRes
+                ),
                 color = palette.faint,
                 fontSize = (heroDp * 0.075f).coerceIn(9f, 15f).sp
             )

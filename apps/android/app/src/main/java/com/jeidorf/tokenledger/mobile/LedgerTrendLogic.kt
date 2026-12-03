@@ -4,6 +4,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import android.content.res.Resources
 import com.jeidorf.tokenledger.mobile.R
+import androidx.annotation.StringRes
 
 // 趋势与对比：口径文案、表格行、缺失态说明、scrub 读数。
 //
@@ -11,8 +12,8 @@ import com.jeidorf.tokenledger.mobile.R
 // 它们各自对应一次显示事故（把未知画成 0、把别的序列读进当前点）。
 
 internal data class ComparisonKindPresentation(
-    val windowLabel: String,
-    val heroBaselineLabel: String,
+    @StringRes val windowLabelRes: Int,
+    @StringRes val heroBaselineRes: Int,
     val alignsToDayClock: Boolean
 )
 
@@ -23,23 +24,23 @@ internal data class ComparisonKindPresentation(
  */
 internal fun comparisonKindPresentation(kind: String?): ComparisonKindPresentation = when (kind) {
     "dayOverDay", "day" -> ComparisonKindPresentation(
-        windowLabel = "今日 vs 昨日",
-        heroBaselineLabel = "较昨日同期",
+        windowLabelRes = R.string.comparison_day_window,
+        heroBaselineRes = R.string.comparison_day_baseline,
         alignsToDayClock = true
     )
     "weekOverWeek", "week" -> ComparisonKindPresentation(
-        windowLabel = "本周 vs 上周",
-        heroBaselineLabel = "较上周同期",
+        windowLabelRes = R.string.comparison_week_window,
+        heroBaselineRes = R.string.comparison_week_baseline,
         alignsToDayClock = false
     )
     "monthOverMonth", "month" -> ComparisonKindPresentation(
-        windowLabel = "本月 vs 上月",
-        heroBaselineLabel = "较上月同期",
+        windowLabelRes = R.string.comparison_month_window,
+        heroBaselineRes = R.string.comparison_month_baseline,
         alignsToDayClock = false
     )
     else -> ComparisonKindPresentation(
-        windowLabel = "当前 vs 上一周期",
-        heroBaselineLabel = "较上一周期",
+        windowLabelRes = R.string.comparison_default_window,
+        heroBaselineRes = R.string.comparison_default_baseline,
         alignsToDayClock = false
     )
 }

@@ -120,6 +120,7 @@ import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalConfiguration
+import com.jeidorf.tokenledger.mobile.ComparisonKindPresentation
 
 /** 涨跌语义 -> 颜色。E-ink 调色板里 green/amber 本身已是灰阶，无需特判。 */
 internal fun MobileV2Palette.deltaColor(tone: DeltaTone): Color = when (tone) {
@@ -656,7 +657,7 @@ internal fun V2AmbientComparisonTable(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row {
             Text(
-                presentation.windowLabel,
+                stringResource(presentation.windowLabelRes),
                 color = palette.faint,
                 fontSize = AmbientFont.small,
                 fontFamily = FontFamily.Monospace,
