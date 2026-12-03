@@ -716,4 +716,19 @@
     <string name="routing_status_never_opened">Desktop routing sync off</string>
     <string name="routing_status_failed">Read failed</string>
     <string name="routing_status_reading">Reading</string>
+    <string name="routing_open_guide">See setup steps</string>
+    <string name="routing_recent_calls">Recent calls</string>
+    <string name="routing_stat_requests">Requests</string>
+    <string name="routing_stat_rerouted">Rerouted</string>
+    <string name="routing_stat_failed">Errors</string>
+    <string name="routing_phase_inflight">In flight</string>
+    <string name="routing_phase_connected">Connected</string>
+    <string name="routing_phase_rerouted_connected">Rerouted, connected</string>
+    <string name="routing_phase_done">Done</string>
+    <string name="routing_phase_rerouted_done">Rerouted, done</string>
+    <string name="routing_phase_failed">Failed</string>
+    <string name="routing_hop_skipped">skipped</string>
+    <string name="routing_hop_rejected">rejected</string>
+    <string name="routing_hop_failed">failed</string>
+    <string name="routing_hop_choosing">Choosing route</string>
 </resources>

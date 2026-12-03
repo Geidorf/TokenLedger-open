@@ -277,6 +277,7 @@
 - [ADR-ARCH-292](#adr-arch-292) 挂件卡整份归零；`WidgetRange` 留到下一批（拼接是关键）
 - [ADR-ARCH-293](#adr-arch-293) 币种叫法进资源；顺手拆掉「拿界面文案当持久化键」
 - [ADR-ARCH-294](#adr-arch-294) 路由页两类状态文案进资源；11 张金图按 locale 流程重录
+- [ADR-ARCH-295](#adr-arch-295) 路由页再削 15 条：阶段词与尝试链也进资源，「跳过 / 拒绝 / 失败」的前导空格怎么处理
 
 ---
 
@@ -6332,3 +6333,26 @@ Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-295 路由页再削 15 条：阶段词与尝试链也进资源，「跳过 / 拒绝 / 失败」的前导空格怎么处理
+
+**背景**：`V2RoutingSection.kt` 剩 21 条：统计三格（请求 / 转路 / 报错）、`最近调用`、`查看接入步骤`、
+阶段词（在途 / 已接通 / 转路接通 / 完成 / 转路完成 / 失败）、尝试链里的 `跳过 / 拒绝 / 失败` 与 `选路中`。
+
+**做法**：`routingPhaseLabel(flow, res)` 与 `routingHopChain(flow, res)` 各加 `res`（各 1 个调用点，都在
+composable），其余 5 条用 `stringResource`。
+
+**踩到 ADR-ARCH-254 的老坑（第二次）**：`" 跳过"`、`" 拒绝"`、`" 失败"` 是**以空格开头**的片段，
+单独成键会被 aapt2 削掉前导空格，尝试链就变成 `openai/gpt-5 429deepseek/…` 糊在一起。
+处理：**键里不写空格**，分隔符由代码给（`" " + res.getString(...)`）——空格在两种语言里都是正确的分隔符，
+所以它属于代码而不是文案。
+
+**剩下的 6 条**：`ago()` 的 4 条（刚刚 / N 秒前 / N 分钟前 / N 小时前）与 `最近：` / `又一条：` 两个前缀。
+`ago` 被 `wallpaper/WallpaperModel.kt` 共用，且英文要复数（`1 second ago` / `5 seconds ago`），
+应该用 `<plurals>`；`最近：` / `又一条：` 与「读屏去重」的逻辑耦合（`previous.text.removePrefix(ANNOUNCE_AGAIN)`），
+要连逻辑一起改。三条都属于壁纸那批的范围，留待产品拍板后统一处理。
+
+**收敛**：`V2RoutingSection.kt` **21 → 6**（安卓 836 → **821 条**，文件数仍 83）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**
+（上一批已经把 locale 补齐了）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

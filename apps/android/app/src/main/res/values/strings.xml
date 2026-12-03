@@ -716,4 +716,19 @@
     <string name="routing_status_never_opened">桌面未开启路由同步</string>
     <string name="routing_status_failed">读取失败</string>
     <string name="routing_status_reading">读取中</string>
+    <string name="routing_open_guide">查看接入步骤</string>
+    <string name="routing_recent_calls">最近调用</string>
+    <string name="routing_stat_requests">请求</string>
+    <string name="routing_stat_rerouted">转路</string>
+    <string name="routing_stat_failed">报错</string>
+    <string name="routing_phase_inflight">在途</string>
+    <string name="routing_phase_connected">已接通</string>
+    <string name="routing_phase_rerouted_connected">转路接通</string>
+    <string name="routing_phase_done">完成</string>
+    <string name="routing_phase_rerouted_done">转路完成</string>
+    <string name="routing_phase_failed">失败</string>
+    <string name="routing_hop_skipped">跳过</string>
+    <string name="routing_hop_rejected">拒绝</string>
+    <string name="routing_hop_failed">失败</string>
+    <string name="routing_hop_choosing">选路中</string>
 </resources>

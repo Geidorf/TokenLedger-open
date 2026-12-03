@@ -45,6 +45,7 @@ import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptySecondaryButton
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.res.stringResource
 
 /** 「最近调用」最多列几条（快照本身最多 24 条）。 */
 private const val RECENT_ROWS = 12
@@ -81,7 +82,7 @@ private fun V2RoutingPage(palette: MobileV2Palette, feed: RoutingFeed, spread: B
                 if (openGuide != null) {
                     V2EmptySecondaryButton(
                         palette,
-                        V2EmptyAction("查看接入步骤", onClick = openGuide),
+                        V2EmptyAction(stringResource(R.string.routing_open_guide), onClick = openGuide),
                         modifier = Modifier.padding(top = 12.dp)
                     )
                 }
@@ -243,9 +244,13 @@ private fun V2RoutingFooter(palette: MobileV2Palette, scene: RoutingScene, now: 
         )
     }
     val stats = @Composable {
-        V2RoutingStat(palette, scene.stats.requests + scene.stats.inflight, "请求")
-        V2RoutingStat(palette, scene.stats.rerouted, "转路")
-        V2RoutingStat(palette, scene.stats.failed, "报错")
+        V2RoutingStat(
+            palette,
+            scene.stats.requests + scene.stats.inflight,
+            stringResource(R.string.routing_stat_requests)
+        )
+        V2RoutingStat(palette, scene.stats.rerouted, stringResource(R.string.routing_stat_rerouted))
+        V2RoutingStat(palette, scene.stats.failed, stringResource(R.string.routing_stat_failed))
     }
     if (routingFooterStacks(LocalDensity.current.fontScale)) {
         // 大字号时三个数字会把说明挤成一列窄条（200% 下一句话折成九行），改成说明在上、数字在下。
@@ -287,7 +292,7 @@ private fun V2RoutingRecent(palette: MobileV2Palette, flows: List<RoutingFlow>, 
     if (flows.isEmpty()) return
     V2Card(palette) {
         Text(
-            "最近调用",
+            stringResource(R.string.routing_recent_calls),
             color = palette.text,
             style = LedgerType.titleS,
             modifier = Modifier.semantics { heading() }
@@ -300,24 +305,31 @@ private fun V2RoutingRecent(palette: MobileV2Palette, flows: List<RoutingFlow>, 
 }
 
 /** 调用行的状态词与颜色。 */
-internal fun routingPhaseLabel(flow: RoutingFlow): String = when (flow.phase) {
-    RoutingFlowPhase.Inflight -> "在途"
-    RoutingFlowPhase.Routed -> if (flow.hops.size > 1) "转路接通" else "已接通"
-    RoutingFlowPhase.Done -> if (flow.hops.size > 1) "转路完成" else "完成"
-    RoutingFlowPhase.Failed -> "失败"
-}
+internal fun routingPhaseLabel(flow: RoutingFlow, res: Resources): String = res.getString(
+    when (flow.phase) {
+        RoutingFlowPhase.Inflight -> R.string.routing_phase_inflight
+        RoutingFlowPhase.Routed ->
+            if (flow.hops.size > 1) R.string.routing_phase_rerouted_connected else R.string.routing_phase_connected
+        RoutingFlowPhase.Done ->
+            if (flow.hops.size > 1) R.string.routing_phase_rerouted_done else R.string.routing_phase_done
+        RoutingFlowPhase.Failed -> R.string.routing_phase_failed
+    }
+)
 
 /** 尝试链：openai/gpt-5 429 → deepseek/deepseek-chat。 */
-internal fun routingHopChain(flow: RoutingFlow): String =
+internal fun routingHopChain(flow: RoutingFlow, res: Resources): String =
     flow.hops.joinToString(" → ") { hop ->
         val mark = when (hop.outcome) {
             RoutingHopOutcome.Ok, RoutingHopOutcome.Pending -> ""
-            RoutingHopOutcome.Skipped -> " 跳过"
-            RoutingHopOutcome.Rejected -> hop.status?.let { " $it" } ?: " 拒绝"
-            RoutingHopOutcome.Failed -> hop.status?.let { " $it" } ?: " 失败"
+            // 前导空格由代码给：aapt2 会削掉资源首尾空白（ADR-ARCH-254）。
+            RoutingHopOutcome.Skipped -> " " + res.getString(R.string.routing_hop_skipped)
+            RoutingHopOutcome.Rejected -> hop.status?.let { " $it" }
+                ?: (" " + res.getString(R.string.routing_hop_rejected))
+            RoutingHopOutcome.Failed -> hop.status?.let { " $it" }
+                ?: (" " + res.getString(R.string.routing_hop_failed))
         }
         hop.target + mark
-    }.ifEmpty { "选路中" }
+    }.ifEmpty { res.getString(R.string.routing_hop_choosing) }
 
 @Composable
 private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now: Long) {
@@ -346,7 +358,7 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                routingHopChain(flow),
+                routingHopChain(flow, LocalContext.current.resources),
                 color = palette.muted,
                 style = LedgerType.meta,
                 maxLines = 2,
@@ -354,7 +366,7 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
             )
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(routingPhaseLabel(flow), color = phaseColor, style = LedgerType.labelS)
+            Text(routingPhaseLabel(flow, LocalContext.current.resources), color = phaseColor, style = LedgerType.labelS)
             Text(ago(now - flow.atServerMs), color = palette.faint, style = LedgerType.caption)
         }
     }
