@@ -284,6 +284,7 @@
 - [ADR-ARCH-299](#adr-arch-299) 海报剩下三档：重复标签一律复用，拼接一律模板
 - [ADR-ARCH-300](#adr-arch-300) 海报渲染器收敛到 8 条：`brandFooter` 与 `drawComposition` 也要 `Resources`
 - [ADR-ARCH-301](#adr-arch-301) `RangeKey` 迁移卡在「JVM 测试没有 `Resources`」——这才是真正的阻塞点
+- [ADR-ARCH-302](#adr-arch-302) `TextLookup`：给「无 Compose 的纯逻辑」一条能测的取文本通道
 
 ---
 
@@ -6515,3 +6516,26 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 **结论**：先把「JVM 里怎么测资源化文案」定下来（建议从方案 1 起），再动 `RangeKey` / `WidgetRange` /
 `LedgerFormatting` 这批**带句子断言的**函数。本条不是「做不动」，而是「顺序错了会反复回滚」——
 三次尝试全部回滚、未留半成品，就是这笔学费买到的东西。
+
+## ADR-ARCH-302 `TextLookup`：给「无 Compose 的纯逻辑」一条能测的取文本通道
+
+**背景**：ADR-ARCH-301 定下了 RangeKey 类迁移的死结——生产要 `Resources`，而 JVM 单测里的
+`Resources` 来自 `android.jar` 桩，**每个方法都 `throw Stub!`**，于是那些「断言整句」的测试再也写不出来。
+
+**决定**：新增一层自己的窄接口 `TextLookup`（`text(id)` / `text(id, vararg args)`）：
+- 生产实现 `ResourceTextLookup(res)` 直接转发 `Resources.getString`；
+- 测试实现 `MapTextLookup(map)` 用「id → 模板」的表，按 `%1$s` / `%2$d` 序号代入，
+  并把 `%%` 还原成一个百分号（与 `getString` 一致，ADR-ARCH-290 踩过）；
+- 这层**不依赖 Compose**，只依赖 `androidx.annotation.StringRes`，所以纯逻辑层可以只认这个接口。
+
+**为什么不是别的方案**：继承 `Resources` 做假实体会在 `super(...)` 就抛 `Stub!`；Robolectric 会给
+88→89 个测试类整体加开销。自定义窄接口是唯一「零运行时依赖 + 断言仍是整句」的解。
+
+**自测**（`TextLookupTest`，4 条）：位置占位符代入、`%%` 还原、缺 id 时**大声失败**（不许静默返回空串）、
+无参模板忽略多余参数。**缺 id 要抛**是刻意的：它防的是「替身里漏了一条键，测试却绿」。
+
+**踩到的文案门禁**：替身的失败信息一开始写成中文，被 `check:copy` 拦住（新增文件 +2 条中文）。
+开发者侧异常信息不属于界面文案，改成英文后基线不变——**但这也说明门禁对 main 源集是无差别的**。
+
+**收敛**：文件数 83 不变、文案基线 723 不变（新文件 0 条中文）；JVM 测试类 **88 → 89**。
+下一批用这条通道做 `RangeKey` / `WidgetRange` 与 `LedgerFormatting` 里那批带句子断言的函数。
