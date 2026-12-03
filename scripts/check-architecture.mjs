@@ -1225,11 +1225,30 @@ export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file)
     return entries;
   };
 
-  // `%1$s` / `%2$d` 取序号；裸 `%s` 记为 0 号（Android 允许，但与带序号的写法不是一回事）。
-  const placeholderIndexes = (value) => {
-    const indexes = new Set();
-    for (const match of value.matchAll(/%(?:([1-9]\d*)\$)?[sd]/gu)) indexes.add(match[1] ? Number(match[1]) : 0);
-    return indexes;
+  // 占位符形状：`%%` 是字面百分号（不消耗参数）、`%1$s`/`%2$d` 是显式带序号的、
+  // `%s`/`%d` 是隐式按出现顺序取参的。**三种都要区分**：只比序号会漏掉
+  // 「`%1$s` 与 `%1$d`」「`%s` 与 `%s %s`」这两类——它们编译期看不出来，运行时才抛
+  // `IllegalFormatException` 或少传参数（每晚评审 §P1-3 就是这么找到漏报的）。
+  const formatSignature = (value) => {
+    const explicit = [];
+    const implicit = [];
+    let sawLiteralPercent = false;
+    for (const match of value.matchAll(/%(%)|%(?:([1-9]\d*)\$)?([sd])/gu)) {
+      if (match[1] === '%') {
+        sawLiteralPercent = true;
+        continue;
+      }
+      if (match[2]) explicit.push(`${Number(match[2])}:${match[3]}`);
+      else implicit.push(match[3]);
+    }
+    if (explicit.length && implicit.length) {
+      // 显式与隐式混用本身就是错的：运行时无法判断第一个隐式参数该取哪一位。
+      return { text: 'mixed', explicit: [], implicit: [], literalPercent: sawLiteralPercent };
+    }
+    if (explicit.length) {
+      return { text: explicit.slice().sort().join(','), explicit, implicit, literalPercent: sawLiteralPercent };
+    }
+    return { text: implicit.length ? `implicit:${implicit.join(',')}` : '', explicit, implicit, literalPercent: sawLiteralPercent };
   };
   // `%1$s` 里的 `$` 是格式说明符的一部分，不是插值：先剔掉占位符再找 `$`。
   const interpolation = /\$(?:\{|[A-Za-z_])/u;
@@ -1252,13 +1271,13 @@ export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file)
       // `values` 自己那条已经报过插值了，再拿它当基准只会多出一条噪音。
       const source = base.get(key) ?? '';
       if (interpolation.test(withoutPlaceholders(source))) continue;
-      const expected = [...placeholderIndexes(source)].sort().join(',');
-      const actual = [...placeholderIndexes(value)].sort().join(',');
-      if (expected === actual) continue;
+      const expected = formatSignature(source);
+      const actual = formatSignature(value);
+      if (expected.text === actual.text && expected.literalPercent === actual.literalPercent) continue;
       drift.push({
         kind: 'android-string-placeholder',
         signature: `${folder}:${key}`,
-        detail: `安卓字符串 ${folder}/${key} 的占位符与 values 不一致（values: [${expected}]，此处: [${actual}]）`,
+        detail: `安卓字符串 ${folder}/${key} 的占位符与 values 不一致（values: [${expected.text}]，此处: [${actual.text}]；序号与转换类型都要一致，%% 不计参数）`,
       });
     }
   }

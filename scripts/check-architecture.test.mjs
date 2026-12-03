@@ -1089,6 +1089,35 @@ test('安卓字符串里的 Kotlin 插值与跨语言占位符不一致要报出
   assert.deepEqual(drift, ['values-en:count', 'values:ambient']);
 });
 
+test('占位符判据要区分转换类型、隐式参数个数与字面百分号', () => {
+  const root = fixture({});
+  const res = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  fs.mkdirSync(path.join(res, 'values'), { recursive: true });
+  fs.mkdirSync(path.join(res, 'values-en'), { recursive: true });
+  fs.writeFileSync(path.join(res, 'values', 'strings.xml'), [
+    '<resources>',
+    '  <string name="typed">已用 %1$s</string>',
+    '  <string name="implicit">已用 %s</string>',
+    '  <string name="percent">完成 %1$d%%</string>',
+    '  <string name="reordered">占%1$s %2$s</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(res, 'values-en', 'strings.xml'), [
+    '<resources>',
+    '  <string name="typed">%1$d used</string>',
+    '  <string name="implicit">%s %s used</string>',
+    '  <string name="percent">%1$d%% done</string>',
+    '  <string name="reordered">%2$s of %1$s</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findAndroidStringPlaceholderDrift(root).map((entry) => entry.signature).sort();
+  // `%1$s` 与 `%1$d` 序号相同但转换类型不同；`%s` 与 `%s %s` 隐式参数个数不同。两者都必须报。
+  // `reordered` 是英译合法的语序调整：序号集合相同，不该报。
+  assert.deepEqual(drift, ['values-en:implicit', 'values-en:typed']);
+});
+
 test('真实仓库的安卓字符串占位符跨语言一致且无插值', () => {
   assert.deepEqual(findAndroidStringPlaceholderDrift(process.cwd()), []);
 });

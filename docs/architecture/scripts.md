@@ -20,7 +20,7 @@
 
 | 判据 | 配套测试 | 状态 |
 |---|---|---|
-| `check-architecture.mjs` | `check-architecture.test.mjs` | 82 条 |
+| `check-architecture.mjs` | `check-architecture.test.mjs` | 83 条 |
 | `check-workflow-runs.mjs` | `check-workflow-runs.test.mjs` | 7 条 |
 | `check-hardcoded-copy.mjs` | `check-hardcoded-copy.test.mjs` | 14 条 |
 | `check-unused-exports.mjs` | `check-unused-exports.test.mjs` | 8 条 |
