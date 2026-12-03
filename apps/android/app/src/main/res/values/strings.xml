@@ -982,4 +982,18 @@
     <string name="heatmap_color_by">按%1$s着色</string>
     <string name="heatmap_year_summary">年度累计%1$s · %2$d 天活跃\n%3$s 至 %4$s · %5$s</string>
     <string name="heatmap_peak_label">峰值 %1$s</string>
+    <string name="tile_signed_out">未登录</string>
+    <string name="tile_signed_out_a11y">未登录，点按打开 TokenLedger 登录</string>
+    <string name="tile_today_cost">今日 %1$s</string>
+    <string name="tile_stale_percent">历史 %1$d%%</string>
+    <string name="tile_available_percent">可用 %1$d%%</string>
+    <string name="tile_pending_refresh">待刷新</string>
+    <string name="tile_stale_a11y">历史数据，可用 %1$d%%</string>
+    <string name="tile_clause_separator">，</string>
+    <string name="tile_quota_unsynced">额度未同步</string>
+    <string name="tile_quota_unsynced_a11y">%1$s，额度未同步</string>
+    <string name="tile_cost_hidden_a11y">今日预估费用已隐藏</string>
+    <string name="tile_cost_a11y">今日预估费用 %1$s</string>
+    <string name="tile_no_data">暂无数据</string>
+    <string name="tile_no_data_a11y">暂无数据，点按打开 TokenLedger 同步</string>
 </resources>

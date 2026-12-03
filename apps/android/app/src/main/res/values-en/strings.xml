@@ -982,4 +982,18 @@
     <string name="heatmap_color_by">colored by %1$s</string>
     <string name="heatmap_year_summary">Year to date %1$s · %2$d active days\n%3$s to %4$s · %5$s</string>
     <string name="heatmap_peak_label">Peak %1$s</string>
+    <string name="tile_signed_out">Signed out</string>
+    <string name="tile_signed_out_a11y">Signed out, tap to open TokenLedger and sign in</string>
+    <string name="tile_today_cost">today %1$s</string>
+    <string name="tile_stale_percent">cached %1$d%%%%</string>
+    <string name="tile_available_percent">%1$d%%%% left</string>
+    <string name="tile_pending_refresh">pending refresh</string>
+    <string name="tile_stale_a11y">Cached data, %1$d%%%% left</string>
+    <string name="tile_clause_separator">; </string>
+    <string name="tile_quota_unsynced">Quota not synced</string>
+    <string name="tile_quota_unsynced_a11y">%1$s, quota not synced</string>
+    <string name="tile_cost_hidden_a11y">Today\'s estimated cost hidden</string>
+    <string name="tile_cost_a11y">Today\'s estimated cost %1$s</string>
+    <string name="tile_no_data">No data</string>
+    <string name="tile_no_data_a11y">No data, tap to open TokenLedger and sync</string>
 </resources>

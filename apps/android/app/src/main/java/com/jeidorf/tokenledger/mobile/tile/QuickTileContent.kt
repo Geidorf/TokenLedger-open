@@ -8,6 +8,9 @@ import com.jeidorf.tokenledger.mobile.widget.WidgetState
 import com.jeidorf.tokenledger.mobile.widget.WidgetUsage
 import com.jeidorf.tokenledger.mobile.widget.formatCny
 import com.jeidorf.tokenledger.mobile.widget.formatWidgetWindowLabel
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.widget.formatCnyOrNull
 
 /**
  * 快捷设置磁贴（[LedgerQuickTileService]）显示什么。纯逻辑，便于 JVM 单测。
@@ -33,35 +36,49 @@ internal fun quickTileContent(
     costMasked: Boolean,
     supportsSubtitle: Boolean = true,
     /** 本地今天零点；给出时，零点前写入缓存的「今日」费用不再当作今天的数（跨天后手机离线或令牌过期）。 */
-    todayStartEpochMs: Long? = null
+    todayStartEpochMs: Long? = null,
+    look: TextLookup
 ): QuickTileContent {
     val ready = when (state) {
         WidgetState.NeedLogin -> return QuickTileContent(
             label = "TokenLedger",
-            subtitle = "未登录",
+            subtitle = look.text(R.string.tile_signed_out),
             active = false,
-            stateDescription = "未登录，点按打开 TokenLedger 登录"
+            stateDescription = look.text(R.string.tile_signed_out_a11y)
         )
-        WidgetState.NoData -> return noData()
+        WidgetState.NoData -> return noData(look)
         is WidgetState.Ready -> state
     }
     val usage = ready.usage?.takeIf {
         it.range == com.jeidorf.tokenledger.mobile.widget.WidgetRange.Today && isCurrentDay(it, todayStartEpochMs)
     }
-    val cost = usage?.let { "今日 ${formatCny(it.costCny, costMasked)}" }
+    val cost = usage?.let {
+        look.text(R.string.tile_today_cost, formatCnyOrNull(it.costCny, costMasked) ?: look.text(R.string.common_unavailable))
+    }
     val tightest = tightestQuotaRow(ready.quota?.rows.orEmpty())
     if (tightest != null) {
-        val percent = tightest.availablePercent ?: return noData()
+        val percent = tightest.availablePercent ?: return noData(look)
         val stale = tightest.status == QuotaProviderStatus.Stale
-        val value = if (stale) "历史 $percent%" else "可用 $percent%"
+        val value = if (stale) {
+            look.text(R.string.tile_stale_percent, percent)
+        } else {
+            look.text(R.string.tile_available_percent, percent)
+        }
         val source = quickTileSourceName(tightest)
-        val sub = listOfNotNull(source, if (stale) "待刷新" else null, cost).joinToString(" · ")
+        val sub = listOfNotNull(source, if (stale) look.text(R.string.tile_pending_refresh) else null, cost)
+            .joinToString(" · ")
         val spoken = buildList {
             add(source)
-            add(if (stale) "历史数据，可用 $percent%" else quotaAvailableAccessibilityLabel(percent))
+            add(
+                if (stale) {
+                    look.text(R.string.tile_stale_a11y, percent)
+                } else {
+                    quotaAvailableAccessibilityLabel(percent)
+                }
+            )
             tightest.resetText?.let(::add)
-            usage?.let { add(costSpoken(it, costMasked)) }
-        }.joinToString("，")
+            usage?.let { add(costSpoken(it, costMasked, look)) }
+        }.joinToString(look.text(R.string.tile_clause_separator))
         return if (supportsSubtitle) {
             QuickTileContent(value, sub, active = !stale, stateDescription = spoken)
         } else {
@@ -71,12 +88,15 @@ internal fun quickTileContent(
     if (usage != null && cost != null) {
         return QuickTileContent(
             label = cost,
-            subtitle = if (supportsSubtitle) "额度未同步" else null,
+            subtitle = if (supportsSubtitle) look.text(R.string.tile_quota_unsynced) else null,
             active = true,
-            stateDescription = costSpoken(usage, costMasked) + "，额度未同步"
+            stateDescription = look.text(
+                R.string.tile_quota_unsynced_a11y,
+                costSpoken(usage, costMasked, look)
+            )
         )
     }
-    return noData()
+    return noData(look)
 }
 
 /** 最紧的窗口：先正常窗口里可用最少的，没有再看历史窗口；平手按额度条的截断优先级。 */
@@ -98,12 +118,19 @@ private fun isCurrentDay(usage: WidgetUsage, todayStartEpochMs: Long?): Boolean 
     return savedAt >= todayStartEpochMs
 }
 
-private fun costSpoken(usage: WidgetUsage, costMasked: Boolean): String =
-    if (costMasked) "今日预估费用已隐藏" else "今日预估费用 ${formatCny(usage.costCny)}"
+private fun costSpoken(usage: WidgetUsage, costMasked: Boolean, look: TextLookup): String =
+    if (costMasked) {
+        look.text(R.string.tile_cost_hidden_a11y)
+    } else {
+        look.text(
+            R.string.tile_cost_a11y,
+            formatCnyOrNull(usage.costCny) ?: look.text(R.string.common_unavailable)
+        )
+    }
 
-private fun noData() = QuickTileContent(
+private fun noData(look: TextLookup) = QuickTileContent(
     label = "TokenLedger",
-    subtitle = "暂无数据",
+    subtitle = look.text(R.string.tile_no_data),
     active = false,
     stateDescription = "暂无数据，点按打开 TokenLedger 同步"
 )

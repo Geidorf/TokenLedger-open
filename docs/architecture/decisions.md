@@ -309,6 +309,7 @@
 - [ADR-ARCH-324](#adr-arch-324) 「不可得」专项第 4 步：海报的净节省改走 `...OrNull`
 - [ADR-ARCH-325](#adr-arch-325) 「不可得」专项第 5 步：小组件金额改走 `...OrNull`
 - [ADR-ARCH-326](#adr-arch-326) 日历热力指标与月摘要进资源：`HeatmapMetric` 也换 `@StringRes`
+- [ADR-ARCH-327](#adr-arch-327) 快速设置磁贴 13 条进资源：`quickTileContent` 收 `look`
 
 ---
 
@@ -7038,6 +7039,29 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **收敛**：安卓 535/76 → **519/75**（`HeatmapMetric` 7 → 0、`InsightCalendarMonths` 11 → 5）。
 2 张日历预览补 locale 后重录，**逐像素一致**。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-327 快速设置磁贴 13 条进资源：`quickTileContent` 收 `look`
+
+**背景**：`tile/QuickTileContent.kt` 13 条——`未登录`（两处）、`今日 X`、`历史 N%` / `可用 N%`、
+`待刷新`、`历史数据，可用 N%`、`额度未同步`（两处）、`今日预估费用[已隐藏]`、`暂无数据`（两处）。
+
+**做法**：`quickTileContent(..., look: TextLookup)` 与私有 `noData(look)` / `costSpoken(..., look)` 收通道；
+`LedgerQuickTileService` 传 `ResourceTextLookup(resources)`；`QuickTileContentTest` 14 处传 `tileFixtures()`。
+两个 `formatCny` 调用改成 `formatCnyOrNull(...) ?: look.text(common_unavailable)`。
+
+**踩到的三件事**：
+1. **同包不需要 import**（`formatCnyOrNull` 在 `...mobile.widget`，tile 要 import 到那个包名）；
+2. **百分比转义**：`可用 %1$d%%` 里 `%%` 才渲染一个百分号（ADR-ARCH-290 的规则）；
+3. **给 14 个调用点批量补参数**时，简单的 `re.sub` 会在嵌套调用与字符串里的括号上炸掉
+   （`Text("…(…)")`、`row(...)`）。最后写了一个**跳过字符串字面量的括号匹配**脚本才稳——
+   这条留给以后：**批量改 Kotlin 调用点，别用正则找右括号**。
+
+**截图**：2 张磁贴预览补 `locale` 后重录，**逐像素一致**。
+
+**收敛**：安卓 519/75 → **507/75**（`QuickTileContent` 13 → 1）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

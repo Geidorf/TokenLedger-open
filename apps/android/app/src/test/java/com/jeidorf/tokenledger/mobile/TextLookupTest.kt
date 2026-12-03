@@ -211,3 +211,24 @@ internal fun heatmapFixtures(): TextLookup = MapTextLookup(
         R.string.ambient_metric_cost to "费用"
     )
 )
+
+/** 快速设置磁贴的测试替身（ADR-ARCH-327）。 */
+internal fun tileFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.tile_signed_out to "未登录",
+        R.string.tile_signed_out_a11y to "未登录，点按打开 TokenLedger 登录",
+        R.string.tile_today_cost to "今日 %1\$s",
+        R.string.tile_stale_percent to "历史 %1\$d%%",
+        R.string.tile_available_percent to "可用 %1\$d%%",
+        R.string.tile_pending_refresh to "待刷新",
+        R.string.tile_stale_a11y to "历史数据，可用 %1\$d%%",
+        R.string.tile_clause_separator to "，",
+        R.string.tile_quota_unsynced to "额度未同步",
+        R.string.tile_quota_unsynced_a11y to "%1\$s，额度未同步",
+        R.string.tile_cost_hidden_a11y to "今日预估费用已隐藏",
+        R.string.tile_cost_a11y to "今日预估费用 %1\$s",
+        R.string.tile_no_data to "暂无数据",
+        R.string.tile_no_data_a11y to "暂无数据，点按打开 TokenLedger 同步",
+        R.string.common_unavailable to "不可得"
+    )
+)

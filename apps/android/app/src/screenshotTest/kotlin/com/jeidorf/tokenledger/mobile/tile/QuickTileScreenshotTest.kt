@@ -35,6 +35,9 @@ import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaBarRow
 import com.jeidorf.tokenledger.mobile.widget.WidgetRange
 import com.jeidorf.tokenledger.mobile.widget.WidgetState
 import com.jeidorf.tokenledger.mobile.widget.WidgetUsage
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * 快捷设置磁贴的主机视觉夹具：磁贴由系统通知栏绘制，这里只按 [quickTileContent] 的真实输出
@@ -50,31 +53,32 @@ private fun row(provider: String, window: String, percent: Int, rank: Int, statu
 
 private val today = WidgetUsage(WidgetRange.Today, 12_400_000, 38.62, 120, "刚刚", null)
 
-private val cases: List<Pair<String, QuickTileContent>> = listOf(
+private fun cases(look: TextLookup): List<Pair<String, QuickTileContent>> = listOf(
     "最紧额度" to quickTileContent(
         WidgetState.Ready(WidgetQuota(emptyList(), listOf(row("Codex", "每周", 72, 0), row("Claude", "5 小时", 12, 1))), today),
         costMasked = false
-    ),
+    , look = look),
     "隐藏费用" to quickTileContent(
         WidgetState.Ready(WidgetQuota(emptyList(), listOf(row("Codex", "每周", 72, 0))), today),
         costMasked = true
-    ),
+    , look = look),
     "历史数据" to quickTileContent(
         WidgetState.Ready(WidgetQuota(emptyList(), listOf(row("Claude", "5 小时", 40, 0, QuotaProviderStatus.Stale))), null),
         costMasked = false
-    ),
-    "只有费用" to quickTileContent(WidgetState.Ready(WidgetQuota(emptyList(), emptyList()), today), costMasked = false),
-    "未登录" to quickTileContent(WidgetState.NeedLogin, costMasked = false)
+    , look = look),
+    "只有费用" to quickTileContent(WidgetState.Ready(WidgetQuota(emptyList(), emptyList()), today), costMasked = false, look = look),
+    "未登录" to quickTileContent(WidgetState.NeedLogin, costMasked = false, look = look)
 )
 
 @Composable
 private fun QuickTileGallery(night: Boolean) {
     val p = if (night) LedgerPalettes.Dark else LedgerPalettes.Light
+    val look = ResourceTextLookup(LocalContext.current.resources)
     Column(
         Modifier.fillMaxSize().background(p.page).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        cases.forEach { (name, content) ->
+        cases(look).forEach { (name, content) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.width(180.dp).height(64.dp)
@@ -105,11 +109,11 @@ private fun QuickTileGallery(night: Boolean) {
 
 @PreviewTest
 @Preview(name = "QuickTile Dark", device = "spec:width=280dp,height=400dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun QuickTileDarkScreenshot() { QuickTileGallery(night = true) }
 
 @PreviewTest
-@Preview(name = "QuickTile Light", device = "spec:width=280dp,height=400dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "QuickTile Light", device = "spec:width=280dp,height=400dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun QuickTileLightScreenshot() { QuickTileGallery(night = false) }
