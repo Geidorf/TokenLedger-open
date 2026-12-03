@@ -77,14 +77,14 @@ fun ChartQuotaSixSourcesScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Overview six sources 320 font2", device = "spec:width=320dp,height=1500dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Overview six sources 320 font2", device = "spec:width=320dp,height=1500dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaOverviewLargeScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.OverviewTools, chartQuotaStats())
 }
 
 @PreviewTest
-@Preview(name = "Zero composition 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Zero composition 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaZeroCompositionScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Composition, chartQuotaStats("zero"))

@@ -223,6 +223,7 @@
 - [ADR-ARCH-237](#adr-arch-237) 截图参考图按 `locale` 全量拉绿：52 张里 39 张是纯改名，7 张是五周的陈旧金图
 - [ADR-ARCH-238](#adr-arch-238) 明细页 i18n：把「弹窗是哪一种」从中文句子变成枚举，读屏提示派生而不重写
 - [ADR-ARCH-239](#adr-arch-239) 设置区的 12 条新键 + 12 条复用：同一个词在两屏上说同一句话
+- [ADR-ARCH-240](#adr-arch-240) 口径名先加 `renderLabel(res)`、不删旧 `label`：一个枚举跨九个域，得分批迁
 
 ---
 
@@ -4992,3 +4993,26 @@ locale 是 `en`：这些文案以前是 Kotlin 字面量（永远中文），现
 **验证**：`android:check:offline`、`android:verify`、`android:screenshot`（1 个受影响预览补 `locale`
 后重录，与旧图像素完全一致，344 项 0 失败）、`test:frontend`、`check:architecture`、`check:copy`
 （安卓 1,533/123 → **1,509/122**）。
+
+## ADR-ARCH-240 口径名先加 `renderLabel(res)`、不删旧 `label`：一个枚举跨九个域，得分批迁
+
+**背景**：`TokenDisplayMode(val storedValue, val label)` 的 `label` 是中文（`有效` / `含缓存`），
+在挂件、摆件、趋势、拆分卡、明细表头、分段控件里共 **15 处**被拼进句子。它卡着看板主屏几乎所有域的 i18n：
+只要它还返回中文，那些句子里就永远混着中文。
+
+**决定**：加 `TokenDisplayMode.renderLabel(res)`（两条资源键 `token_mode_effective` / `token_mode_all`），
+**暂时保留 `label`**，由迁移中的域逐个改到 `renderLabel(res)`；15 处全部迁完后才删 `label` 与那两条中文。
+
+**为什么不一次改完**：15 处在九个包里，而 `label` 出现的位置都是长句拼接（`"${mode.label} Token"`）。
+一次性改完，任何一个域的渲染错乱都会和另外八个混在同一次 diff 里——ADR-ARCH-233 拒绝的正是这种
+「语义重构与 UI 变更同批」。分批的代价是枚举上一个过渡字段多活几批，收益是每批的截图回归都能指出
+「是哪一处渲染错了」。
+
+**本批同时落地的**：`ui/sources` 里的工具来源三件套——`V2ToolDistributionCard`（3 条）、
+`V2ToolSourceRows`（5 条，含 `筛选工具 X` / `取消筛选工具 X` 这对互补动作、`收起明细` / `展开明细`、
+`打开 X 专属看板`）。卡片标题是**默认参数**里的 `stringResource(...)`：Compose 允许在 `@Composable`
+函数的默认参数里调用 composable 函数，这样调用点不传标题时也拿得到本地化文案。
+
+**验证**：`android:check:offline`、`android:verify`、`android:screenshot`（7 个受影响预览补 `locale`
+后重录，逐张与旧图**像素完全一致**，344 项 0 失败）、`test:frontend`、`check:architecture`、`check:copy`
+（安卓 1,509/122 → **1,501/120**）。

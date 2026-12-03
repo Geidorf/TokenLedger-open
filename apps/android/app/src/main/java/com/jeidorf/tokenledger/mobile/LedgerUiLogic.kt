@@ -36,6 +36,17 @@ internal enum class TokenDisplayMode(val storedValue: String, val label: String)
     }
 }
 
+/**
+ * 口径名进资源（ADR-ARCH-240）。`label` 暂时留着给还没迁的调用点用：这一族散在挂件、摆件、趋势与
+ * 拆分卡里，逐个迁完再删，免得一次性改 15 处却分不清是哪一处渲染错了。
+ */
+internal fun TokenDisplayMode.renderLabel(res: android.content.res.Resources): String = res.getString(
+    when (this) {
+        TokenDisplayMode.Effective -> R.string.token_mode_effective
+        TokenDisplayMode.All -> R.string.token_mode_all
+    }
+)
+
 
 
 

@@ -968,8 +968,9 @@ test('Android dashboard action rows merge visible content into explicit TalkBack
   assert.match(sourceRow, /clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
   assert.match(sourceRow, /semantics\(mergeDescendants = true\)[\s\S]*?contentDescription/);
   assert.match(sourceRow, /selectionState[\s\S]*?selected =/);
-  assert.match(androidUi, /if \(isSelected\) "取消筛选工具/);
-  assert.match(androidUi, /else "筛选工具/);
+  // 动作名已进资源（ADR-ARCH-240）：守「选中与未选中是两句不同的资源键」。
+  assert.match(androidUi, /if \(isSelected\) \{[\s\S]{0,120}?sources_clear_tool_filter/);
+  assert.match(androidUi, /else \{[\s\S]{0,120}?sources_filter_tool/);
   assert.match(androidUi, /val actionLabel = if \(compact\) "打开日历洞察" else "查看活跃日历"[\s\S]*?onClickLabel = actionLabel[\s\S]*?semantics\(mergeDescendants = true\)/);
 });
 
@@ -997,7 +998,7 @@ test('Android dashboard secondary actions keep explicit TalkBack labels', () => 
   // 旧断言守的是零调用方的 V2ModelCostDistribution，T10.170 删除它后改守现行实现（T10.166 评审 §5.3）；
   // 旧的可见文字「查看「…」专属看板 →」在现行实现里没有对应物，不再断言。
   const drillRow = androidUiDeclaration('V2SourceRow');
-  assert.match(drillRow, /"打开 \$label 专属看板"/);
+  assert.match(drillRow, /sources_open_tool_dashboard, label/);
   assert.match(drillRow, /\.heightIn\(min = 48\.dp\)[\s\S]*?\.clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
   assert.match(androidUi, /NavigationRailItem\([\s\S]*?modifier = Modifier\.semantics\s*\{\s*onClick\("切换到\$\{destination\.label\}", null\)/);
 });

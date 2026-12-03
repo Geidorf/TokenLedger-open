@@ -171,7 +171,7 @@ private fun SemanticFixture(kind: String) {
 }
 
 @PreviewTest
-@Preview(name = "Semantics no tools", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics no tools", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsNoToolsScreenshot() { SemanticFixture("notools") }
 
@@ -397,22 +397,22 @@ fun ChartQuotaSemanticsEmptyScreenshot() { SemanticFixture("empty") }
 fun ChartQuotaSemanticsMissingScreenshot() { SemanticFixture("missing") }
 
 @PreviewTest
-@Preview(name = "Semantics sources", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics sources", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsSourcesScreenshot() { SemanticFixture("sources") }
 
 @PreviewTest
-@Preview(name = "Semantics zero", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics zero", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsZeroScreenshot() { SemanticFixture("zero") }
 
 @PreviewTest
-@Preview(name = "Semantics allzero", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics allzero", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsAllzeroScreenshot() { SemanticFixture("allzero") }
 
 @PreviewTest
-@Preview(name = "Semantics tools", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Semantics tools", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsToolsScreenshot() { SemanticFixture("tools") }
 

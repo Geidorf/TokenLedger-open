@@ -148,4 +148,15 @@
     <string name="settings_system_constraints">系统约束</string>
     <string name="settings_system_constraints_meta">尊重省电、热状态与动画倍率</string>
     <string name="settings_open_fullscreen">进入全屏摆件</string>
+    <string name="token_mode_effective">有效</string>
+    <string name="token_mode_all">含缓存</string>
+    <string name="sources_tool_distribution">工具分布</string>
+    <string name="sources_no_tools">暂无工具来源</string>
+    <string name="sources_view_other">查看其余来源</string>
+    <string name="sources_filter_tool">筛选工具 %1$s</string>
+    <string name="sources_clear_tool_filter">取消筛选工具 %1$s</string>
+    <string name="sources_expand_details">展开明细</string>
+    <string name="sources_collapse_details">收起明细</string>
+    <string name="sources_open_tool_dashboard">打开 %1$s 专属看板</string>
+    <string name="sources_tokens_accessibility">%1$s %2$s Token</string>
 </resources>

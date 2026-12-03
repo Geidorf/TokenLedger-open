@@ -21,6 +21,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import kotlin.math.max
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderLabel
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun V2ToolDistributionCard(
@@ -29,10 +33,11 @@ internal fun V2ToolDistributionCard(
     tokenDisplayMode: TokenDisplayMode,
     onOpenTool: (String) -> Unit,
     limit: Int = 4,
-    title: String = "工具分布",
+    title: String = stringResource(R.string.sources_tool_distribution),
     actionLabelOverride: String? = null,
     onOpenRemainder: (() -> Unit)? = null
 ) {
+    val res = LocalContext.current.resources
     val displayedTokens = remember(stats.summary, tokenDisplayMode) {
         displayedTokenCount(tokenDisplayMode, stats.summary.effectiveTokens, stats.summary.cachedTokens)
     }
@@ -45,7 +50,7 @@ internal fun V2ToolDistributionCard(
     V2Card(palette) {
         Column(Modifier.fillMaxWidth()) {
             Text(title, color = palette.text, style = LedgerType.titleM)
-            if (rows.isEmpty()) Text("暂无工具来源", color = palette.muted, fontSize = LedgerFont.label)
+            if (rows.isEmpty()) Text(res.getString(R.string.sources_no_tools), color = palette.muted, fontSize = LedgerFont.label)
             Spacer(Modifier.height(LedgerSpace.sm))
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)) {
                 rows.forEach { item ->
@@ -64,9 +69,13 @@ internal fun V2ToolDistributionCard(
                         actionLabelOverride = when {
                             actionLabelOverride != null && opensEntity -> actionLabelOverride
                             opensEntity -> null
-                            else -> "查看其余来源"
+                            else -> res.getString(R.string.sources_view_other)
                         },
-                        accessibilityValue = "${formatInteger(item.tokens)} ${tokenDisplayMode.label} Token"
+                        accessibilityValue = res.getString(
+                            R.string.sources_tokens_accessibility,
+                            formatInteger(item.tokens),
+                            tokenDisplayMode.renderLabel(res)
+                        )
                     )
                 }
             }

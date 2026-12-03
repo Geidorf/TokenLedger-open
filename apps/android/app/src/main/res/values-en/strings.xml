@@ -148,4 +148,15 @@
     <string name="settings_system_constraints">System constraints</string>
     <string name="settings_system_constraints_meta">Respects battery saver, thermals and animation scale</string>
     <string name="settings_open_fullscreen">Open full-screen ornament</string>
+    <string name="token_mode_effective">Effective</string>
+    <string name="token_mode_all">Incl. cache</string>
+    <string name="sources_tool_distribution">Tool distribution</string>
+    <string name="sources_no_tools">No tool sources yet</string>
+    <string name="sources_view_other">View other sources</string>
+    <string name="sources_filter_tool">Filter by tool %1$s</string>
+    <string name="sources_clear_tool_filter">Clear tool filter %1$s</string>
+    <string name="sources_expand_details">Expand details</string>
+    <string name="sources_collapse_details">Collapse details</string>
+    <string name="sources_open_tool_dashboard">Open the %1$s dashboard</string>
+    <string name="sources_tokens_accessibility">%1$s %2$s tokens</string>
 </resources>
