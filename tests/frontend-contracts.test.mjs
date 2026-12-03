@@ -7123,3 +7123,24 @@ test('settings pages draw compact controls inside a 44px target (GLB-03)', () =>
   assert.match(shareCard, /\.share-modal-close \{[^}]*width: 44px;[^}]*height: 44px;/);
   assert.match(shareCard, /\.share-privacy-toggle \{[^}]*min-height: 44px;/);
 });
+
+test('安卓 KPI 占比的中英文模板都把同一个分母说在正确的位置', () => {
+  // 调用点是 `getString(kpi_share_of, 口径名, 百分比)`（V2KpiGrid.kt）。中文语序是「占<口径> <百分比>」，
+  // 英文语序是「<百分比> of <口径>」——两条模板的参数顺序因此不同，**任何一个漏改都会显示成
+  // 「Effective of 50%」而不是「50% of Effective」**。这里按位置替换后直接比对最终文案，
+  // 只断言模板里有没有 `%1$s` 是抓不到这种错的。
+  const androidRoot = path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'res');
+  const readTemplate = (locale, key) => {
+    const xml = readSource(path.join(androidRoot, locale, 'strings.xml'));
+    const match = new RegExp(`<string name="${key}">([^<]*)</string>`, 'u').exec(xml);
+    assert.ok(match, `${locale} 缺少 ${key}`);
+    return match[1];
+  };
+  const render = (template, args) => template.replace(/%(\d)\$s/gu, (_, index) => args[Number(index) - 1]);
+  const denominator = '有效';
+  const percent = '50%';
+  const enDenominator = 'Effective';
+  assert.equal(render(readTemplate('values', 'kpi_share_of'), [denominator, percent]), '占有效 50%');
+  assert.equal(render(readTemplate('values-en', 'kpi_share_of'), [enDenominator, percent]), '50% of Effective');
+  assert.equal(render(readTemplate('values-en', 'kpi_share_of_all'), [percent]), '50% of all');
+});

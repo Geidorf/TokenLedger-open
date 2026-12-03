@@ -262,7 +262,7 @@
     <string name="kpi_input">Input tokens</string>
     <string name="kpi_output">Output tokens</string>
     <string name="kpi_cached">Cached tokens</string>
-    <string name="kpi_share_of">%1$s of %2$s</string>
+    <string name="kpi_share_of">%2$s of %1$s</string>
     <string name="kpi_share_of_all">%1$s of all</string>
     <string name="kpi_hit">%1$s hit rate</string>
     <string name="kpi_active_models">Active models</string>
