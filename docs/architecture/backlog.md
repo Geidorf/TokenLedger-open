@@ -209,16 +209,17 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 ### (R) 安卓界面文案 i18n：**已拍板跟随、按域分批迁移中**（棘轮已立，进度见下表）
 
-**当前进度（2026-12-04）**：安卓基线 **535 条 / 76 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-319**，
-**31 个文件整份归零**。剩下的按性质分三类，**先看分类再动手**：
+**当前进度（2026-12-04 晚）**：安卓基线 **445 条 / 71 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-334**，
+**40 个文件整份归零**。剩下的按性质分类，**先看分类再动手**：
 
 | 类别 | 文件（条数） | 结论 |
 |---|---|---|
-| **需产品拍板** | `DailyQuote`(25)、`WallpaperModel`(16)、`RoutingSnapshots`(19)、`RoutingLiveWidgetModel`(18) | 引文/壁纸类文案，与「壁纸 43 条」同级，等产品决定跟随哪种语言口径后再做（ADR-ARCH-289） |
+| **需产品拍板** | `DailyQuote`(25)、`RoutingSnapshots`(19)、`RoutingLiveWidgetModel`(18)、`WallpaperModel`(16) | 引文/壁纸类文案，与「壁纸 43 条」同级，等产品决定跟随哪种语言口径后再做（ADR-ARCH-289） |
 | **数据而非文案** | `QuotaLabels`(17) | 上游标签去重表与时长正则，**不迁**（ADR-ARCH-235 已定性） |
-| **专项重构** | `LedgerFormatting` 剩 6 条（`VALUE_UNAVAILABLE` 等） | 见下方「`VALUE_UNAVAILABLE` 专项」的实测清单：**23 个生产调用点 + 73 个测试引用** |
 | **错误消息管线** | `SupabaseGateway`(16) | 与 `DashboardUiError` 同一条管线，暂不动 |
-| **零散可做** | `V2RoutingStage`(16)、`WidgetQuotaBars`(15)、`TrendChartCanvas`(14)、`QuickTileContent`(13)、`V2CalendarSection`(13) 等 | 都是 composable 上下文的界面文案，按域分批即可 |
+| **已定格的兼容常量** | `LedgerFormatting`(6) | 专项已收尾（ADR-ARCH-329）：生产调用点为 0，常量只服务测试夹具；要收掉就把包装搬到 `src/test/` |
+| **需先改数据模型** | `WidgetQuotaBars`(15)、`TokenLedgerWidget`(14) | 见下方「`WidgetQuotaBars`」笔记：`resetText` 应改成 `resetAtMillis`（构建期不渲染），或扩 `WidgetQuotaLabels` 注入面 |
+| **零散可做** | `V2UsageSplitCard`(13)、`WidgetRouting`(11)、`V2AmbientQuotaWall`(10) 等 | composable 上下文的界面文案，按域分批即可（已做完 40 个文件的同一套模式） |
 
 **两种迁移手法的分界（ADR-ARCH-317/318 定下来的）**：
 - **无参数、不拼接的短语** → 存 `@StringRes id`，纯逻辑不碰文案，测试调用点不用改（只改断言）；
