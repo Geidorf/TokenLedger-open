@@ -313,6 +313,7 @@
 - [ADR-ARCH-328](#adr-arch-328) 「不可得」专项第 6 步：趋势表与滑动读屏改走 `...OrNull`，UI 侧不再引用常量
 - [ADR-ARCH-329](#adr-arch-329) 「不可得」专项收尾：兼容层只在测试里被调用，常量就此定格
 - [ADR-ARCH-330](#adr-arch-330) 路由舞台 7 条进资源：`stageSummary` 收通道，其余用 `stringResource`
+- [ADR-ARCH-331](#adr-arch-331) 趋势画布整份归零：读屏摘要与浮层提示都进资源
 
 ---
 
@@ -7117,6 +7118,27 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 前者在英文里要复数，留给以后引入 `<plurals>` 时一起处理（记在这里，不在本批扩大范围）。
 
 **收敛**：`V2RoutingStage.kt` **16 → 9**（安卓 503 → **496 条**，文件数仍 75）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-331 趋势画布整份归零：读屏摘要与浮层提示都进资源
+
+**背景**：`ui/charts/TrendChartCanvas.kt` 14 条——读屏摘要（峰值时段 / 平滑曲线 / 数据点 / 上一期 /
+当前峰值）、浮层的 `整天数据`、`来源`、`明细`、`较上期 X`、`N 条记录`、`有效: X`、`费用: X`。
+
+**做法**：文件里早已为此提好了 `look = ResourceTextLookup(chartRes)`（ADR-ARCH-325 那批为
+`conditionScrub` 加的），这次直接复用：`remember { buildString }` 里用 `look.text(...)`，
+`Text(...)` 里用 `stringResource(...)`。
+
+**踩到的**：`平滑 X 曲线图，当前期 ` 与 ` 个数据点` 是**中缀**——它们夹在数字两边。
+把首尾空格写进资源键会被 aapt2 削掉（ADR-ARCH-254），所以这次把空格留在代码里、
+键里只写 `平滑 %1$s 曲线图，当前期` 与 `个数据点` **不带尾/首空格**，由调用点两侧拼接。
+这类「中缀片段」是三年来最容易翻车的位置，记在这里。
+
+**契约同步**：`费用: X` 那条断言改成断「取 `trend_cost_label` + 金额仍走 `v2FormatMoney`」。
+
+**收敛**：`TrendChartCanvas.kt` **14 → 0**（安卓 496 → **482 条 / 74 文件**）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

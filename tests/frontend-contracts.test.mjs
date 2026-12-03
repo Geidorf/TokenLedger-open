@@ -1307,7 +1307,11 @@ test('Android trend scrub never invents a cost and never reads another series', 
 
   // 提示卡与读屏在费用缺失时都只能少一行，不能替来源编金额。
   // T10.207（T10.154 A08）：提示卡「费用: x」，读屏「预估费用 x」，读不到念「预估费用不可得」。
-  assert.match(androidUi, /val costLabel = readout\.cost\?\.let \{ "费用: \$\{v2FormatMoney\(context, it, isCostMasked, currency\)\}" \}/);
+  // ADR-ARCH-331 起提示卡的两行也进资源，断言改成断「取哪个键 + 金额仍走共用出口」。
+  assert.match(
+    androidUi,
+    /val costLabel = readout\.cost\?\.let \{[\s\S]{0,160}?R\.string\.trend_cost_label,[\s\S]{0,120}?v2FormatMoney\(context, it, isCostMasked, currency\)/u
+  );
   assert.match(androidUi, /if \(primaryLabel != null\) \{[\s\S]{0,400}?if \(secondaryLabel != null\) \{/);
   // ADR-ARCH-328 起费用缺失念的那句也进资源（`common_unavailable` / `daily_amount_unavailable_accessibility`），
   // 断言改成断「取哪两个键」，不再钉常量。

@@ -1006,4 +1006,16 @@
     <string name="routing_hub_gateway">网关</string>
     <string name="routing_hub_disconnected">未连接</string>
     <string name="routing_node_more">更多</string>
+    <string name="trend_peak_a11y">当前峰值时段 %1$s，%2$s，%3$s 条记录</string>
+    <string name="trend_clause_separator">；</string>
+    <string name="trend_smooth_prefix">平滑 %1$s 曲线图，当前期 </string>
+    <string name="trend_points_suffix"> 个数据点</string>
+    <string name="trend_previous_points">，上一期 %1$d 个数据点</string>
+    <string name="trend_peak_suffix">，当前峰值 %1$s</string>
+    <string name="trend_whole_day_data">整天数据</string>
+    <string name="trend_open_sources">来源</string>
+    <string name="trend_open_details">明细</string>
+    <string name="trend_vs_previous">较上期 %1$s</string>
+    <string name="trend_token_label">有效: %1$s</string>
+    <string name="trend_cost_label">费用: %1$s</string>
 </resources>

@@ -1006,4 +1006,16 @@
     <string name="routing_hub_gateway">Gateway</string>
     <string name="routing_hub_disconnected">Disconnected</string>
     <string name="routing_node_more">more</string>
+    <string name="trend_peak_a11y">Peak period %1$s, %2$s, %3$s records</string>
+    <string name="trend_clause_separator">; </string>
+    <string name="trend_smooth_prefix">Smoothed %1$s chart, current period </string>
+    <string name="trend_points_suffix"> data points</string>
+    <string name="trend_previous_points">, previous period %1$d data points</string>
+    <string name="trend_peak_suffix">, current peak %1$s</string>
+    <string name="trend_whole_day_data">Whole-day data</string>
+    <string name="trend_open_sources">Sources</string>
+    <string name="trend_open_details">Details</string>
+    <string name="trend_vs_previous">vs previous period %1$s</string>
+    <string name="trend_token_label">effective: %1$s</string>
+    <string name="trend_cost_label">cost: %1$s</string>
 </resources>
