@@ -159,6 +159,22 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 ### (R) 安卓界面文案 i18n：**已拍板跟随、按域分批迁移中**（棘轮已立，进度见下表）
 
+**当前进度（2026-12-04）**：安卓基线 **535 条 / 76 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-319**，
+**31 个文件整份归零**。剩下的按性质分三类，**先看分类再动手**：
+
+| 类别 | 文件（条数） | 结论 |
+|---|---|---|
+| **需产品拍板** | `DailyQuote`(25)、`WallpaperModel`(16)、`RoutingSnapshots`(19)、`RoutingLiveWidgetModel`(18) | 引文/壁纸类文案，与「壁纸 43 条」同级，等产品决定跟随哪种语言口径后再做（ADR-ARCH-289） |
+| **数据而非文案** | `QuotaLabels`(17) | 上游标签去重表与时长正则，**不迁**（ADR-ARCH-235 已定性） |
+| **专项重构** | `LedgerFormatting` 剩 6 条（`VALUE_UNAVAILABLE` 等） | 要先把格式化器改成「返回 null + 调用点渲染」；**实测成本：29 处测试引用、71 条「不可得」断言要跟着改**，不是一轮能完的量 |
+| **错误消息管线** | `SupabaseGateway`(16) | 与 `DashboardUiError` 同一条管线，暂不动 |
+| **零散可做** | `V2RoutingStage`(16)、`WidgetQuotaBars`(15)、`TrendChartCanvas`(14)、`QuickTileContent`(13)、`V2CalendarSection`(13) 等 | 都是 composable 上下文的界面文案，按域分批即可 |
+
+**两种迁移手法的分界（ADR-ARCH-317/318 定下来的）**：
+- **无参数、不拼接的短语** → 存 `@StringRes id`，纯逻辑不碰文案，测试调用点不用改（只改断言）；
+- **带参数或需要拼接** → 传 `TextLookup`（ADR-ARCH-302/303）+ 模板。
+
+
 桌面侧有完整的词表与文案棘轮（**616 条 / 22 文件**，起点 1,656/72）。安卓侧从来没有这一层：
 
 | 事实 | 数 |
