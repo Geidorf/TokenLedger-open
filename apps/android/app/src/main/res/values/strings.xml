@@ -1075,4 +1075,21 @@
     <string name="widget_reset_hours_minutes">%1$d 小时 %2$d 分钟后重置</string>
     <string name="widget_reset_hours">%1$d 小时后重置</string>
     <string name="widget_reset_minutes">%1$d 分钟后重置</string>
+    <string name="split_title">用量拆分</string>
+    <string name="split_dimension_agent">Agent</string>
+    <string name="split_dimension_model">模型</string>
+    <string name="split_dimension_device">设备</string>
+    <string name="split_dimension_account">账号</string>
+    <string name="split_dimension_a11y">按%1$s拆分</string>
+    <string name="split_metric_tokens">Token</string>
+    <string name="split_metric_tokens_with_mode">%1$s Token</string>
+    <string name="split_metric_sort_a11y">按%1$s排序</string>
+    <string name="split_rows_count">%1$s 条</string>
+    <string name="split_summary_rows">%1$d 个%2$s</string>
+    <string name="split_summary_unknown"> · %1$d 项%2$s不可得</string>
+    <string name="split_summary_hidden"> · 费用已隐藏 · 按名称列出</string>
+    <string name="split_summary_sorted"> · 按%1$s排序</string>
+    <string name="split_empty">当前范围没有数据</string>
+    <string name="split_collapse">收起</string>
+    <string name="split_expand_all">查看全部 %1$d 项</string>
 </resources>

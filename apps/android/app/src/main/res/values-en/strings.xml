@@ -1075,4 +1075,21 @@
     <string name="widget_reset_hours_minutes">resets in %1$d h %2$d min</string>
     <string name="widget_reset_hours">resets in %1$d h</string>
     <string name="widget_reset_minutes">resets in %1$d min</string>
+    <string name="split_title">Usage split</string>
+    <string name="split_dimension_agent">Agent</string>
+    <string name="split_dimension_model">Model</string>
+    <string name="split_dimension_device">Device</string>
+    <string name="split_dimension_account">Account</string>
+    <string name="split_dimension_a11y">split by %1$s</string>
+    <string name="split_metric_tokens">Token</string>
+    <string name="split_metric_tokens_with_mode">%1$s token</string>
+    <string name="split_metric_sort_a11y">sort by %1$s</string>
+    <string name="split_rows_count">%1$s rows</string>
+    <string name="split_summary_rows">%1$d %2$s</string>
+    <string name="split_summary_unknown"> · %1$d %2$s unavailable</string>
+    <string name="split_summary_hidden"> · cost hidden · listed by name</string>
+    <string name="split_summary_sorted"> · sorted by %1$s</string>
+    <string name="split_empty">No data in this range</string>
+    <string name="split_collapse">Collapse</string>
+    <string name="split_expand_all">Show all %1$d</string>
 </resources>

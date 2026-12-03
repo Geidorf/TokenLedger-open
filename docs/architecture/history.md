@@ -516,3 +516,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 挂件路由行 11 条（读取中/未同步/未部署/登录过期/在线空闲两种/四种结果句） | `widgetRoutingLine` 收 `look`；七档状态各一条模板（四种结果句**不合并**：英文语序与「谁」的取值不同）。3 张额度条金图重录并人工看图。文件整份归零，安卓 435/70 → 424/69 | ADR-ARCH-336 |
 | 挂件额度条 6 条（数值两档、读屏整句、重置不可用、更新于、+N 个窗口） | 只迁「渲染时才需要」的三处函数，调用点全在渲染侧；**存储层一行没动**。`formatQuotaBarReset`/`resetText` 留给数据模型改造（改成 `resetAtMillis`）。`WidgetQuotaBars` 15 → 9、`TokenLedgerWidget` 14 → 13，安卓 424/69 → 415/69 | ADR-ARCH-337 |
 | 额度条重置倒计时 6 条 | `WidgetQuotaBarRow.resetText` → `resetAtMillis`（**存时刻，渲染时再落字**），`formatQuotaBarReset` 收 `look`。三次尝试的经验：①两个同名 `resetText` 只动一个 ②测试不能写固定 epoch ③还要留 30 秒余量避开分钟边界。`WidgetQuotaBars` 7 → 1，安卓 415/69 → 409/69 | ADR-ARCH-338 |
+| 用量拆分卡 13 条 + 两个枚举 9 条（维度、指标、摘要三段、空态、收起/查看全部） | 枚举换 `@StringRes`（`记录数`/`费用` 复用既有键）；摘要拆三条模板、前导「 · 」留在模板里。2 张拆分预览重录并人工看图。`V2UsageSplitCard` 13 → 1、`UsageSplit` 9 → 4，安卓 409/69 → 392/69 | ADR-ARCH-339 |

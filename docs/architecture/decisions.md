@@ -321,6 +321,7 @@
 - [ADR-ARCH-336](#adr-arch-336) 挂件路由行整份归零：一行字有七种状态，模板按状态拆
 - [ADR-ARCH-337](#adr-arch-337) 挂件额度条：数值与读屏先迁，`resetText` 留给数据模型改造
 - [ADR-ARCH-338](#adr-arch-338) 额度条重置改存时刻：缓存层不该拼句子
+- [ADR-ARCH-339](#adr-arch-339) 用量拆分卡整份归零：两个枚举 + 一句三段拼接的摘要
 
 ---
 
@@ -7300,3 +7301,22 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**
 （1 张额度条预览重录）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-339 用量拆分卡整份归零：两个枚举 + 一句三段拼接的摘要
+
+**背景**：`ui/split/V2UsageSplitCard.kt` 13 条 + `UsageSplit.kt` 9 条（两个枚举：拆分维度 `Agent/模型/设备/账号`、
+拆分指标 `Token/记录数/费用`）。摘要那一行是**三段拼接**：
+`"${rows.size} 个${dimension.label}"` + `" · ${unknownCount} 项${metric}不可得"` + `" · 费用已隐藏 · 按名称列出"`。
+
+**做法**：两个枚举换 `@StringRes`（`记录数`/`费用` 分别复用 `hero_metric_records` / `ambient_metric_cost`）；
+摘要拆成三条模板（`split_summary_rows` / `_unknown` / `_hidden` / `_sorted`），**前导「 · 」留在模板里**
+（ADR-ARCH-283 的做法：全角/半角分隔符不是空白，不会被 aapt2 削）；`metricLabel(...)` 收 `Context`。
+
+**一个副作用（已确认为正确）**：原来最后有一句 `.replace("  ", " ")`——它是给中文里嵌 ASCII 标签
+（「按 Token 排序」）垫空格用的。把拼接改成模板后，`spacedLabel` 只在必要处加空格，双空格自然消失，
+`.replace` 保留亦无害。两张预览重录后人工看图：`2 个设备 · 按费用排序` 排布正确。
+
+**收敛**：`V2UsageSplitCard.kt` **13 → 1**、`UsageSplit.kt` **9 → 4**（安卓 409/69 → **392/69**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**
+（2 张拆分预览重录并看图）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

@@ -54,6 +54,8 @@ import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.res.stringResource
+import android.content.Context
 
 private const val SPLIT_COLLAPSED_ROWS = 8
 
@@ -89,16 +91,24 @@ internal fun V2UsageSplitCard(
     fun format(metricValue: Double?, target: SplitMetric): String = when {
         metricValue == null -> unavailable
         target == SplitMetric.Tokens -> v2FormatTokens(metricValue.toLong())
-        target == SplitMetric.Requests -> "${v2FormatNumber(metricValue.toLong())} 条"
+        target == SplitMetric.Requests -> context.getString(R.string.split_rows_count, v2FormatNumber(metricValue.toLong()))
         else -> v2FormatMoney(context, metricValue, masked, currency)
     }
 
     V2Card(palette) {
-        Text("用量拆分", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+        Text(
+            stringResource(R.string.split_title),
+            color = palette.text,
+            fontSize = LedgerFont.body,
+            fontWeight = FontWeight.SemiBold
+        )
         Spacer(Modifier.height(LedgerSpace.sm))
         V2SegmentedToggle(
             palette = palette,
-            options = SplitDimension.entries.map { V2Segment(it, it.label, contentDescription = "按${it.label}拆分") },
+            options = SplitDimension.entries.map {
+                val label = stringResource(it.labelRes)
+                V2Segment(it, label, contentDescription = stringResource(R.string.split_dimension_a11y, label))
+            },
             selected = dimension,
             onSelect = { dimension = it },
             // 放大字号时四段排成两行，不把「Agent」拆成两截。
@@ -109,8 +119,14 @@ internal fun V2UsageSplitCard(
         V2SegmentedToggle(
             palette = palette,
             options = SplitMetric.entries.map {
-                val label = metricLabel(it, tokenTokenModeLabel)
-                V2Segment(it, label, contentDescription = "按${label}排序", activeContent = palette.blue, activeContainer = palette.blueSoft)
+                val label = metricLabel(it, tokenTokenModeLabel, context)
+                V2Segment(
+                    it,
+                    label,
+                    contentDescription = context.getString(R.string.split_metric_sort_a11y, label),
+                    activeContent = palette.blue,
+                    activeContainer = palette.blueSoft
+                )
             },
             selected = metric,
             onSelect = { metric = it },
@@ -136,9 +152,32 @@ internal fun V2UsageSplitCard(
                 }
                 Text(
                     buildString {
-                        append("${rows.size} 个${spacedLabel(dimension.label)}")
-                        if (result.unknownCount > 0) append(" · ${result.unknownCount} 项${spacedLabel(metricLabel(metric, tokenTokenModeLabel))}不可得")
-                        append(if (hideCost) " · 费用已隐藏 · 按名称列出" else " · 按${spacedLabel(metricLabel(metric, tokenTokenModeLabel))}排序")
+                        append(
+                            context.getString(
+                                R.string.split_summary_rows,
+                                rows.size,
+                                spacedLabel(context.getString(dimension.labelRes))
+                            )
+                        )
+                        if (result.unknownCount > 0) {
+                            append(
+                                context.getString(
+                                    R.string.split_summary_unknown,
+                                    result.unknownCount,
+                                    spacedLabel(metricLabel(metric, tokenTokenModeLabel, context))
+                                )
+                            )
+                        }
+                        append(
+                            if (hideCost) {
+                                context.getString(R.string.split_summary_hidden)
+                            } else {
+                                context.getString(
+                                    R.string.split_summary_sorted,
+                                    spacedLabel(metricLabel(metric, tokenTokenModeLabel, context))
+                                )
+                            }
+                        )
                     }.replace("  ", " "),
                     color = palette.muted,
                     fontSize = LedgerFont.caption,
@@ -150,7 +189,7 @@ internal fun V2UsageSplitCard(
                     val value = row.value(metric)
                     val share = result.sharePercent(row, metric)
                     val secondary = if (metric == SplitMetric.Tokens) {
-                        "${v2FormatNumber(row.requests)} 条记录"
+                        context.getString(R.string.detail_record_count, v2FormatNumber(row.requests))
                     } else {
                         "${row.tokens?.let(::v2FormatTokens) ?: unavailable} ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token"
                     }
@@ -172,11 +211,22 @@ internal fun V2UsageSplitCard(
                     )
                 }
                 if (rows.isEmpty()) {
-                    Text("当前范围没有数据", color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(vertical = LedgerSpace.lg))
+                    Text(
+                        stringResource(R.string.split_empty),
+                        color = palette.muted,
+                        fontSize = LedgerFont.label,
+                        modifier = Modifier.padding(vertical = LedgerSpace.lg)
+                    )
                 }
                 if (rows.size > SPLIT_COLLAPSED_ROWS) {
                     TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (expanded) "收起" else "查看全部 ${rows.size} 项")
+                        Text(
+                            if (expanded) {
+                                stringResource(R.string.split_collapse)
+                            } else {
+                                stringResource(R.string.split_expand_all, rows.size)
+                            }
+                        )
                     }
                 }
             }
@@ -191,8 +241,12 @@ private fun splitColor(palette: MobileV2Palette, dimension: SplitDimension, name
 }
 
 /** Token 指标带上当前口径（有效 / 含缓存），与概览的口径开关一致。 */
-private fun metricLabel(metric: SplitMetric, tokenModeLabel: String): String =
-    if (metric == SplitMetric.Tokens) "$tokenModeLabel Token" else metric.label
+private fun metricLabel(metric: SplitMetric, tokenModeLabel: String, context: Context): String =
+    if (metric == SplitMetric.Tokens) {
+        context.getString(R.string.split_metric_tokens_with_mode, tokenModeLabel)
+    } else {
+        context.getString(metric.labelRes)
+    }
 
 /** 拉丁文标签夹在中文里时两侧留空格（「按 Token 排序」）；中文标签原样。 */
 private fun spacedLabel(label: String): String =
