@@ -157,7 +157,7 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 第三类不能只改名。要么保留旧取值做兼容，要么写数据迁移。**需要拍板：是否接受把前两类清干净、
 第三类用「新增中性取值 + 双写兼容」过渡**。在此之前，棘轮保证不会更糟。
 
-### (R) 安卓的界面文案**整体没有 i18n 化**（棘轮已立；迁移需拍板：安卓跟不跟随界面语言）
+### (R) 安卓界面文案 i18n：**已拍板跟随、按域分批迁移中**（棘轮已立，进度见下表）
 
 桌面侧有完整的词表与文案棘轮（**616 条 / 22 文件**，起点 1,656/72）。安卓侧从来没有这一层：
 
@@ -193,6 +193,10 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 再迁「设置」（`V2MeSection.kt` 57 条 → 56 条资源）。基线 **1,648 / 125 → 1,585 / 124**。
 
 剩下按 **设置 → 额度 → 看板主屏** 分批，每批把该包的基线调到 0 并跑 `npm run android:check:offline`。
+
+**当前进度（2026-12-03）**：基线 **1,359 条 / 112 文件**（起点 1,648 / 125）。已清零的域：我的/设置页、
+明细、设置区、来源（含下钻）、主屏 hero、图表图例与构成环；额度域余 17 条是上游标签数据。
+**余下见本节末尾的「还剩」清单。**
 两条经验（ADR-ARCH-227）：**每一条都要先判断它是文案还是数据**（`QuotaLabels` 的 `5 小时窗口` 是识别器要匹配
 的上游标签，翻掉就认不出来）；**能进 composable 的进 composable，进不去的把 `Context` 显式传进去**，
 不要为了「保持纯函数」再自建一份 Kotlin 词表。
@@ -380,7 +384,7 @@ Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于�
 | **壁纸** | 38 → **8** | `LiveWallpaperView` 30（**已完成**）、`WallpaperPreview` 8 | 预览层已跟随语言（ADR-ARCH-228）。`WallpaperPreview` 剩下的是**预览示意图里的示例文字**，与真实渲染无关 |
 | **未分诊** | **133** | 25 个文件，见下 | 上一版把这一档整个漏掉了，差额 174 减法 41 归属调整 |
 
-### 安卓「额度」那一批不是机械搬迁：语义层已拆出（第 1–2 步落地，余下第 3 步搬资源）
+### 安卓文案迁移：额度域已完成（三步全部落地），余下按域分批
 
 `QuotaLabels.kt` 原本自己解析自己生成的中文文案（`removeSuffix("订阅额度")` / `removeSuffix("额度")` /
 与渲染中文做等值比对）。
@@ -403,11 +407,25 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 「识别器要认出的上游标签」（`5 小时窗口`、`每周额度`…），翻掉就再也认不出来。所以这个文件的基线
 不会归零，**降到 17 就是它的底**——这一点写在这里，免得下一轮有人以为还有 17 条可迁。
 
-**下一批顺序不变**：看板主屏（`LedgerDashboardV2Screen.kt` 与 `ui/hero`、`ui/details`）。
-**明细这一域已完成（ADR-ARCH-238）**：`ui/details/V2DetailRow.kt` 21 → **0**（判断收成 `V2DetailDialogKind`
-枚举，读屏提示由标题派生）。剩下的域按「能不能直接进 composable」分两类：`ui/sources`、`ui/dimensions`、
-`ui/rhythm`、`ui/settings` 基本是 composable，直接 `stringResource`；`ui/hero/TodayHeroPresentation.kt`、
-`ui/me/V2MeModels.kt` 这类纯逻辑要先拆「语义 + 渲染」（同 ADR-ARCH-235/238 的形状）。
+**已完成到 2026-12-03（每条都有 ADR，不再重复列清单）**：
+
+| 域 | 结果 | ADR |
+|---|---|---|
+| 额度（`QuotaLabels` + `ui/quota` + 挂件/摆件调用点） | 渲染 API 全切 `render*(res)`；`QuotaLabels` 40 → 17（余下是上游标签数据） | 233 / 235 / 240 / 244 |
+| 我的（设置）页 | 57 → 0 | 227 |
+| 明细（`ui/details`） | 30 → 1（余下 1 条是 `v2CacheHit` 的中文输出比对） | 238 / 247 |
+| 设置区（看板内 `V2SettingsSections`） | 24 → 0 | 239 |
+| 来源（`ui/sources` 全部） | 84 → 0（`modelCostShareLabel` 收成密封类型） | 241 / 242 / 243 |
+| 主屏 hero（口径条 / KPI / 走势标签） | 22 → 0 | 245 |
+| 图表（图例 + 构成环） | 10 → 0 | 246 |
+
+**还剩（按顺序）**：
+1. `ui/me/V2MeModels.kt` **26**、`ui/foundation/V2Formatters.kt` **40**——都是纯逻辑，要先拆「语义 + 渲染」
+   （同 ADR-ARCH-235/238 的形状）；
+2. `ui/dimensions` **58**、`ui/rhythm` **34**——composable 为主，直接 `stringResource`；
+3. 「渲染层产出中文、逻辑层再用中文判断」那一批：`LedgerQuotaCardLogic` 35 条 + `v2CacheHit` 的
+   「不可得」+ `v2QuotaReason` 等 formatters，要一起改成「kind + 数字」；
+4. 三个枚举名（`TokenDisplayMode` / `ModelMetricMode` / `RangeKey`）一次性清成 `renderLabel(res)`。
 
 ### 原生壁纸渲染器还有 43 条，但它卡在「语言从哪来」
 
@@ -588,7 +606,12 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 - 结构调整优先选无人占用的路径：`src/utils/**`、`src/hooks/**`、`src/components/**`
   （除 `PeerSharedUsageCard.tsx`）、`src-tauri/src/{scanner,quota,gateway,db,settings}`。
 
-## 待平台验收窗口（本机 Android 门禁：编译/单测/lint/打包可跑，截图回归不可）
+## 待平台验收窗口（本机 Android 门禁：编译/单测/lint/打包/**截图回归都可跑**；真机与 Supabase 容器仍不可）
+
+> **2026-12-03 更正**：早先这条写着「截图回归不可」。它在 macOS + Android SDK 的机器上**能跑**：
+> `npm run android:screenshot` 实测 344 项 **0 失败**（ADR-ARCH-232 / 237），并按「预览里有非 Latin 字符就补
+> `locale = "zh-rCN"`」的规则重录过 71 张参考图。仍然不可的只有：真机/模拟器上的 instrumented 交互用例
+> （焦点归还、切页滚动复位、选择组无障碍状态）与需要 Docker 的 Supabase SQL 回归。
 
 ### (F) 样式有三种并存写法
 
