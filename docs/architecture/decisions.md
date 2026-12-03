@@ -271,6 +271,7 @@
 - [ADR-ARCH-286](#adr-arch-286) 待机节奏 / 待同步 / 日期模式串：`Locale.getDefault()` 不跟配置走
 - [ADR-ARCH-287](#adr-arch-287) `DeltaPresentation` 拆种类：`ambientDirectionalDelta` 不再从字符串猜方向
 - [ADR-ARCH-288](#adr-arch-288) 摆件五档的文案进资源：枚举只留 `@StringRes` 键，测试改由资源文本守
+- [ADR-ARCH-289](#adr-arch-289) 墨水日报整份归零；顺带把「内容」与「文案」的界线写下来
 
 ---
 
@@ -6188,3 +6189,25 @@ Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0
 且 0 张需要重录**（说明 `stringResource` 取到的就是原来那五个词）、`test:frontend` 331、
 `check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-289 墨水日报整份归零；顺带把「内容」与「文案」的界线写下来
+
+**背景**：`ui/ambient/V2AmbientLedger.kt` 12 条——报头 `TOKENLEDGER 日报`、`同期对比`、`额度`、
+`12 周活跃度`、`今日一句[：…]`、`— <出处>`、以及日期格式 `yyyy 年 M 月 d 日 EEEE`（两套版式各一份）。
+
+**决定**：
+- 4 条**直接复用**已有键（`ambient_quota_label`、`ambient_activity_weeks_12`、`ambient_quote_a11y`）；
+- 新键 5 条（`ambient_ledger_title`、`ambient_ledger_date_pattern`、`ambient_comparison_title`、
+  `ambient_quote_title`、`ambient_quote_source_line`）。`— %1$s` 里破折号不是空白，aapt2 不会削，安全（ADR-ARCH-254）；
+- 日期沿用 ADR-ARCH-286 的做法：**模式串进资源 + 按 `LocalConfiguration` 的 Locale 格式化**。
+  这次没有再撞 `Locale.getDefault()` 的坑，也没有一张预览需要重录。
+
+**顺带定一条界线（写给后面的批次）**：`DailyQuote.kt` 里那 24 条是**引文与出处**（《论语》《荀子》…），
+属于**内容**而不是界面文案——把它们翻译成英文等于替编辑部选「对应的英文格言」，与原生壁纸那 43 条同级，
+**需要产品拍板**。Android 文案基线因此**不应该**追到 0：`DailyQuote` 会一直留在基线里，
+唯一属于界面文案的是它的兜底标签「一言」（出处为空时的占位），那条等这 24 条一起定。
+
+**收敛**：`V2AmbientLedger.kt` **12 → 0**（安卓 **84 文件**、**932 条**）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

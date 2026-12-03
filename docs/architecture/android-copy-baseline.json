@@ -39,7 +39,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/LedgerDashboardV2Screen.kt": 22,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2AmbientConsole.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2AmbientGlance.kt": 2,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2AmbientLedger.kt": 12,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2AmbientPulse.kt": 3,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2AmbientQuotaWall.kt": 10,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2WidgetPreviewCard.kt": 22,

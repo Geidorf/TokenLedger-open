@@ -632,4 +632,9 @@
     <string name="widget_preview_a11y">%1$s摆件预览，%2$s%3$s</string>
     <string name="widget_preview_form_eink">墨水屏形态。</string>
     <string name="widget_preview_form_color">彩色形态。</string>
+    <string name="ambient_ledger_title">TOKENLEDGER 日报</string>
+    <string name="ambient_ledger_date_pattern">yyyy 年 M 月 d 日 EEEE</string>
+    <string name="ambient_comparison_title">同期对比</string>
+    <string name="ambient_quote_title">今日一句</string>
+    <string name="ambient_quote_source_line">— %1$s</string>
 </resources>

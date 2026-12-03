@@ -632,4 +632,9 @@
     <string name="widget_preview_a11y">%1$s widget preview, %2$s%3$s</string>
     <string name="widget_preview_form_eink">e-ink form. </string>
     <string name="widget_preview_form_color">color form. </string>
+    <string name="ambient_ledger_title">TOKENLEDGER journal</string>
+    <string name="ambient_ledger_date_pattern">EEEE, MMM d, yyyy</string>
+    <string name="ambient_comparison_title">Same-period comparison</string>
+    <string name="ambient_quote_title">Quote of the day</string>
+    <string name="ambient_quote_source_line">— %1$s</string>
 </resources>
