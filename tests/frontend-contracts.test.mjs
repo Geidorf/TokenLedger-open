@@ -995,7 +995,11 @@ test('Android dashboard secondary actions keep explicit TalkBack labels', () => 
   const androidUi = readAndroidDashboardUi();
   assert.match(androidUi, /onClickLabel = "打开额度详情"/);
   assert.match(androidUi, /val actionLabel = actionLabelOverride \?\: if \(isExpanded != null\)[\s\S]*?\.clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
-  assert.match(androidUi, /\.clickable\(role = Role\.Button, onClickLabel = "切换为\$nextVisualLabel"\)/);
+  // ADR-ARCH-335 起切换标签进资源，断言改成断「仍然显式给出 onClickLabel」。
+  assert.match(
+    androidUi,
+    /\.clickable\([\s\S]{0,160}?role = Role\.Button,[\s\S]{0,160}?onClickLabel = res\.getString\(R\.string\.quota_wall_switch_to/u
+  );
   // 工具与模型的下钻行都走 V2SourceRow：默认动作名「打开 $label 专属看板」、48dp 命中区与按钮角色锁在这里。
   // 旧断言守的是零调用方的 V2ModelCostDistribution，T10.170 删除它后改守现行实现（T10.166 评审 §5.3）；
   // 旧的可见文字「查看「…」专属看板 →」在现行实现里没有对应物，不再断言。
@@ -5775,7 +5779,7 @@ test('Compose 摆件环境屏不暴露表单、开关或常规按钮控件', () 
     if (/\.clickable\s*\(/u.test(src)) {
       if (name === 'V2AmbientQuotaWall.kt') {
         // 额度墙整面轻点用于切换环形图/条形图视图，必须带显式 Role.Button 与读屏说明。
-        assert.match(src, /\.clickable\(role = Role\.Button,\s*onClickLabel =/u);
+        assert.match(src, /\.clickable\(\s*role = Role\.Button,\s*onClickLabel =/u);
         assert.match(src, /stateDescription =/u);
       } else {
         unexpectedClickables.push(name);

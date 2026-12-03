@@ -1047,4 +1047,12 @@
     <string name="pane_details">Requests</string>
     <string name="pane_sessions">Sessions</string>
     <string name="action_view_trend">View trend</string>
+    <string name="quota_wall_title">Quota wall</string>
+    <string name="quota_wall_bar_chart">bar view</string>
+    <string name="quota_wall_ring_chart">ring view</string>
+    <string name="quota_wall_switch_to">switch to %1$s</string>
+    <string name="quota_wall_switch_hint">tap to switch to %1$s</string>
+    <string name="quota_wall_a11y">Quota wall, currently %1$s</string>
+    <string name="quota_wall_sources_partial">%1$d/%2$d sources · tap to switch to %3$s</string>
+    <string name="quota_wall_sources_all">%1$d sources · tap to switch to %2$s</string>
 </resources>

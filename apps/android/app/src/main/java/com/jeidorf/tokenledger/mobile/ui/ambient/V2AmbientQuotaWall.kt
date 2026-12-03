@@ -43,6 +43,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * D4 额度墙：大号半环仪表盘网格。
@@ -66,7 +67,12 @@ internal fun V2AmbientQuotaWall(
     val capacity = columns * 2
     val shown = allWindows.take(policy.visibleQuotaWindowLimit.coerceAtMost(capacity).coerceAtLeast(0))
     val hidden = allWindows.size - shown.size
-    val nextVisualLabel = if (visual == QuotaWallVisual.Ring) "条形图" else "环形图"
+    val nextVisualLabel = res.getString(
+        if (visual == QuotaWallVisual.Ring) R.string.quota_wall_bar_chart else R.string.quota_wall_ring_chart
+    )
+    val currentVisualLabel = res.getString(
+        if (visual == QuotaWallVisual.Ring) R.string.quota_wall_ring_chart else R.string.quota_wall_bar_chart
+    )
     val visualProfile = profile.copy(
         progressStyle = when (visual) {
             QuotaWallVisual.Ring -> profile.progressStyle
@@ -76,16 +82,19 @@ internal fun V2AmbientQuotaWall(
     Column(
         Modifier
             .fillMaxSize()
-            .clickable(role = Role.Button, onClickLabel = "切换为$nextVisualLabel") { visual = visual.next() }
+            .clickable(
+                role = Role.Button,
+                onClickLabel = res.getString(R.string.quota_wall_switch_to, nextVisualLabel)
+            ) { visual = visual.next() }
             .semantics {
-                contentDescription = "额度墙，当前为${if (visual == QuotaWallVisual.Ring) "环形图" else "条形图"}"
-                stateDescription = "点击切换为$nextVisualLabel"
+                contentDescription = res.getString(R.string.quota_wall_a11y, currentVisualLabel)
+                stateDescription = res.getString(R.string.quota_wall_switch_hint, nextVisualLabel)
             },
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "额度墙",
+                res.getString(R.string.quota_wall_title),
                 color = palette.faint,
                 fontSize = AmbientFont.small,
                 fontWeight = FontWeight.Bold,
@@ -94,9 +103,9 @@ internal fun V2AmbientQuotaWall(
             Spacer(Modifier.weight(1f))
             Text(
                 if (hidden > 0) {
-                    "${shown.size}/${allWindows.size} 个来源 · 点击切换$nextVisualLabel"
+                    res.getString(R.string.quota_wall_sources_partial, shown.size, allWindows.size, nextVisualLabel)
                 } else {
-                    "${allWindows.size} 个来源 · 点击切换$nextVisualLabel"
+                    res.getString(R.string.quota_wall_sources_all, allWindows.size, nextVisualLabel)
                 },
                 color = palette.muted,
                 fontSize = AmbientFont.body
@@ -108,9 +117,17 @@ internal fun V2AmbientQuotaWall(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("暂无可绘制的额度窗口", color = palette.text, fontSize = AmbientFont.titleLarge)
+                Text(
+                    res.getString(R.string.ambient_quota_empty),
+                    color = palette.text,
+                    fontSize = AmbientFont.titleLarge
+                )
                 Spacer(Modifier.height(6.dp))
-                Text("未同步不代表 0%", color = palette.faint, fontSize = AmbientFont.bodyLarge)
+                Text(
+                    res.getString(R.string.ambient_quota_unsynced_note),
+                    color = palette.faint,
+                    fontSize = AmbientFont.bodyLarge
+                )
             }
         } else {
             Column(

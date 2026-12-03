@@ -317,6 +317,7 @@
 - [ADR-ARCH-332](#adr-arch-332) 日历卡整份归零：星期首字复用热力图那组键
 - [ADR-ARCH-333](#adr-arch-333) 挂件配置页整份归零：15 条全是 Compose 文本
 - [ADR-ARCH-334](#adr-arch-334) 导航三个枚举进资源：先给纯函数开通道，最后才切枚举
+- [ADR-ARCH-335](#adr-arch-335) 额度墙整份归零：屏幕阅读用的「当前视图 / 下一步」成对成键
 
 ---
 
@@ -7206,4 +7207,28 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 2 张导航预览补 locale 后重录，**逐像素一致**。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-335 额度墙整份归零：屏幕阅读用的「当前视图 / 下一步」成对成键
+
+**背景**：`ui/ambient/V2AmbientQuotaWall.kt` 10 条——两种视图名（`条形图` / `环形图`）、
+`切换为 X`（onClickLabel）、`额度墙，当前为 X`（contentDescription）、`点击切换为 X`（stateDescription）、
+标题 `额度墙`、两种来源计数句、空态两句。
+
+**做法**：`res.getString` 一处取好 `nextVisualLabel` 与 `currentVisualLabel`，
+四个语义句都用模板（`quota_wall_switch_to` / `quota_wall_switch_hint` / `quota_wall_a11y` /
+`quota_wall_sources_*`）；空态两句**复用** ADR-ARCH-282 建的 `ambient_quota_empty` /
+`ambient_quota_unsynced_note`。
+
+**值得记的一点**：「当前视图」与「下一步切换成什么」是**成对**的两句话，读屏两者都要。
+把它们拆成两个键（`quota_wall_a11y` 用 current、`quota_wall_switch_hint` 用 next）而不是共用一个，
+是因为英文里一个是陈述（`currently ring view`）、一个是动作（`tap to switch to bar view`），
+**动作与陈述不能共用模板**。
+
+**契约同步**：两条断言原来钉 `onClickLabel = "切换为$nextVisualLabel"`，改成断
+「仍然显式给出 `role = Role.Button` + `onClickLabel` + 模板键」，另一条放宽到允许换行。
+
+**收敛**：`V2AmbientQuotaWall.kt` **10 → 0**（安卓 445/71 → **435/70**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
