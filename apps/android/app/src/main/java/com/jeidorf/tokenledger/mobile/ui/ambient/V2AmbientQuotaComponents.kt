@@ -82,9 +82,6 @@ import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.drawableProgressWindows
 import com.jeidorf.tokenledger.mobile.effectiveQuotaProgressPresentation
 import com.jeidorf.tokenledger.mobile.groupedQuotaWindowsForDisplay
-import com.jeidorf.tokenledger.mobile.localizedCompactWindowLabel
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
-import com.jeidorf.tokenledger.mobile.localizedLabel
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.paddedChartMaximum
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
@@ -114,6 +111,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
+import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 // 环境屏（Ambient）里的额度组件：环形、聚合簇、面板、行、进度轨、新鲜度与条卡。
 //
@@ -139,11 +139,12 @@ internal fun V2AmbientQuotaRing(
 ) {
     val dithered = profile.progressStyle == ProgressStyle.DitheredRing
     val now = LocalLedgerNow.current()
+    val res = LocalContext.current.resources
     val presentation = effectiveQuotaProgressPresentation(provider, window, now, forceStale)
-    val providerName = provider.localizedDisplayName()
+    val providerName = provider.renderDisplayName(res)
     val remainingFraction = presentation.availableFraction
     val status = presentation.status
-    val statusText = status.localizedLabel()
+    val statusText = status.renderLabel(res)
     val valueText = presentation.availablePercent?.let { "$it%" } ?: statusText
     val accent = if (status == QuotaProviderStatus.Ok) {
         palette.blue
@@ -164,7 +165,7 @@ internal fun V2AmbientQuotaRing(
         window.windowLabel,
         window.windowMinutes
     ) {
-        window.localizedCompactWindowLabel(providerName)
+        window.renderCompactWindowLabel(res, providerName)
     }
     BoxWithConstraints(
         modifier = modifier.semantics {
@@ -391,6 +392,7 @@ internal fun V2AmbientQuotaBoard(
         }
         return
     }
+    val res = LocalContext.current.resources
     val providers = remember(quota.snapshot) {
         quota.snapshot.providers.orderedQuotaProvidersForDisplay()
     }
@@ -433,7 +435,7 @@ internal fun V2AmbientQuotaBoard(
         }
         providers.filter { it.drawableProgressWindows().isEmpty() }.forEach { provider ->
             Text(
-                "${provider.localizedDisplayName()} · ${v2QuotaReason(provider.reasonCode, provider.scope)}",
+                "${provider.renderDisplayName(res)} · ${v2QuotaReason(provider.reasonCode, provider.scope)}",
                 color = palette.faint,
                 fontSize = AmbientFont.body
             )
@@ -450,15 +452,16 @@ internal fun V2AmbientQuotaRow(
     profile: AmbientRenderProfile,
     modifier: Modifier = Modifier
 ) {
+    val res = LocalContext.current.resources
     val presentation = effectiveQuotaProgressPresentation(
         provider = provider,
         window = window,
         now = LocalLedgerNow.current(),
         forceStale = forceStale
     )
-    val providerName = provider.localizedDisplayName()
+    val providerName = provider.renderDisplayName(res)
     val status = presentation.status
-    val statusText = status.localizedLabel()
+    val statusText = status.renderLabel(res)
     val remainingFraction = presentation.availableFraction
     val valueText = presentation.availablePercent?.let { "$it%" } ?: statusText
     val accent = if (status == QuotaProviderStatus.Ok) {
@@ -472,7 +475,7 @@ internal fun V2AmbientQuotaRow(
         window.windowLabel,
         window.windowMinutes
     ) {
-        window.localizedCompactWindowLabel(providerName)
+        window.renderCompactWindowLabel(res, providerName)
     }
     val shape = RoundedCornerShape(profile.cornerRadiusDp.dp)
     val mono = if (profile.useMonospaceNumerals) FontFamily.Monospace else FontFamily.Default
@@ -580,10 +583,11 @@ internal fun V2AmbientQuotaFreshnessLine(
     modifier: Modifier = Modifier
 ) {
     val quota = state.quota as? QuotaUiState.Available
+    val res = LocalContext.current.resources
     val summary = quota?.snapshot?.providers
         ?.orderedQuotaProvidersForDisplay()
         ?.joinToString(" · ") { provider ->
-            val name = provider.localizedDisplayName().substringBefore(' ')
+            val name = provider.renderDisplayName(res).substringBefore(' ')
             val observedAt = provider.windows.maxOfOrNull { it.observedAt }
             "$name ${v2ShortDateTime(observedAt)}"
         }
@@ -608,15 +612,16 @@ internal fun V2AmbientQuotaBarCard(
     profile: AmbientRenderProfile,
     modifier: Modifier
 ) {
+    val res = LocalContext.current.resources
     val presentation = effectiveQuotaProgressPresentation(
         provider = provider,
         window = window,
         now = LocalLedgerNow.current(),
         forceStale = forceStale
     )
-    val providerName = provider.localizedDisplayName()
+    val providerName = provider.renderDisplayName(res)
     val status = presentation.status
-    val statusText = status.localizedLabel()
+    val statusText = status.renderLabel(res)
     val remainingFraction = presentation.availableFraction
     val valueText = presentation.availablePercent?.let { "$it%" } ?: statusText
     val accent = if (status == QuotaProviderStatus.Ok) {
@@ -624,7 +629,7 @@ internal fun V2AmbientQuotaBarCard(
     } else {
         v2QuotaStatusColor(palette, status)
     }
-    val label = "${providerName.substringBefore(' ')} · ${window.localizedCompactWindowLabel(providerName)}"
+    val label = "${providerName.substringBefore(' ')} · ${window.renderCompactWindowLabel(res, providerName)}"
     Column(
         modifier
             .clip(RoundedCornerShape(profile.cornerRadiusDp.dp))
@@ -634,7 +639,7 @@ internal fun V2AmbientQuotaBarCard(
             .semantics {
                 contentDescription = quotaWindowAccessibilityDescription(
                     providerName = providerName,
-                    windowLabel = window.localizedCompactWindowLabel(providerName),
+                    windowLabel = window.renderCompactWindowLabel(res, providerName),
                     statusLabel = statusText,
                     valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
                     resetLabel = v2ResetLabel(window.resetsAt),

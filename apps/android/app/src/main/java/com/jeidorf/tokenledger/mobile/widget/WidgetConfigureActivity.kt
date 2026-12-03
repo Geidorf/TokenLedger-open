@@ -69,12 +69,12 @@ import com.jeidorf.tokenledger.mobile.QuotaCache
 import com.jeidorf.tokenledger.mobile.QuotaCacheKey
 import com.jeidorf.tokenledger.mobile.SessionStore
 import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.renderDisplayName
 
 /**
  * 小组件配置 Activity（T8.5a）。桌面添加实例时由系统 AppWidgetHost 拉起：用户选初始模式、
@@ -294,7 +294,7 @@ private suspend fun loadProviderOptions(context: Context): List<ProviderOption> 
         }.getOrNull() ?: return@withContext emptyList()
         decoded.snapshot.snapshot.providers
             .orderedQuotaProvidersForDisplay()
-            .map { ProviderOption(it.providerId, it.localizedDisplayName()) }
+            .map { ProviderOption(it.providerId, it.renderDisplayName(context.resources)) }
     }
 
 @Composable

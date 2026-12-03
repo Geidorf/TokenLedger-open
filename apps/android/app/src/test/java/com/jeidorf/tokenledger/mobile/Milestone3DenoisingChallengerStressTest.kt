@@ -209,7 +209,7 @@ class Milestone3DenoisingChallengerStressTest {
 
         val presentation = quotaCardPresentation(envelope, Instant.parse("2026-09-16T12:00:00Z"), false)
         assertNotNull(presentation)
-        assertEquals("已更新", presentation.headline)
+        assertEquals(QuotaProviderHeadline.Updated, presentation.headline)
 
         // Verify model distribution handles extreme long model names
         val modelStat = ModelStat(

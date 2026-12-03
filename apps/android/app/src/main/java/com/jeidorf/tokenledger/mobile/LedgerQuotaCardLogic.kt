@@ -25,7 +25,13 @@ internal fun quotaWindowAccessibilityDescription(
 }.joinToString("，")
 
 internal data class QuotaCardWindowPresentation(val window: QuotaWindowSnapshot, val status: QuotaWindowStatus, val value: QuotaDisplayValue?)
-internal data class QuotaCardPresentation(val status: QuotaProviderStatus, val headline: String, val windows: List<QuotaCardWindowPresentation>)
+// `headline` 是**语义**而不是译文：徽标文案由 `ui/quota` 用资源渲染，判「要不要显示徽标」也只比类型，
+// 不再拿中文当枚举值（ADR-ARCH-235）。
+internal data class QuotaCardPresentation(
+    val status: QuotaProviderStatus,
+    val headline: QuotaProviderHeadline,
+    val windows: List<QuotaCardWindowPresentation>
+)
 
 /** Page-only disclosure of age aggregation; never changes the Quota v1 verdict or value admission. */
 internal fun quotaCardPresentation(provider: QuotaProviderEnvelope, now: Instant, cached: Boolean): QuotaCardPresentation {
@@ -42,7 +48,11 @@ internal fun quotaCardPresentation(provider: QuotaProviderEnvelope, now: Instant
         else -> QuotaWindowStatus.Error
     }
     return QuotaCardPresentation(groupStatus,
-        if (partialHistory) "部分历史" else quotaProviderHeadlineLabel(groupStatus, cached, QuotaWindowStatus.Ok in ownStatuses),
+        if (partialHistory) {
+            QuotaProviderHeadline.PartialHistory
+        } else {
+            quotaProviderHeadline(groupStatus, cached, QuotaWindowStatus.Ok in ownStatuses)
+        },
         provider.windows.mapIndexed { index, window ->
             QuotaCardWindowPresentation(window, if (ageOnly) ownStatuses[index] else groupWindowStatus,
                 window.displayValue().takeIf { valueAllowed })
@@ -135,29 +145,48 @@ internal fun formatQuotaCurrencyAmount(amount: Double, currency: String): String
     return QUOTA_CURRENCY_SYMBOLS[currency]?.let { "$it$text" } ?: "$text $currency"
 }
 
-internal fun quotaProviderHeadlineLabel(
+/**
+ * 额度卡标题的**语义**，不是译文（ADR-ARCH-235，与 ADR-ARCH-226「存键不存译文」同一类）：
+ * 纯逻辑层只判定「是哪一种标题」，怎么念由 `ui/quota` 用资源决定。
+ */
+internal sealed interface QuotaProviderHeadline {
+    data class ProviderStatus(val status: QuotaProviderStatus) : QuotaProviderHeadline
+    data object CachedSnapshot : QuotaProviderHeadline
+    data object Historical : QuotaProviderHeadline
+    data object NoData : QuotaProviderHeadline
+    data object Updated : QuotaProviderHeadline
+    data object PartialHistory : QuotaProviderHeadline
+}
+
+internal fun quotaProviderHeadline(
     status: QuotaProviderStatus,
     showingCachedData: Boolean,
     hasFreshWindow: Boolean
-): String = when {
+): QuotaProviderHeadline = when {
     status == QuotaProviderStatus.Error ||
         status == QuotaProviderStatus.AuthRequired ||
-        status == QuotaProviderStatus.Unsupported -> status.localizedLabel()
-    showingCachedData -> "本机历史快照"
-    status == QuotaProviderStatus.Stale -> "历史数据"
-    !hasFreshWindow -> "暂无额度数据"
-    else -> "已更新"
+        status == QuotaProviderStatus.Unsupported -> QuotaProviderHeadline.ProviderStatus(status)
+    showingCachedData -> QuotaProviderHeadline.CachedSnapshot
+    status == QuotaProviderStatus.Stale -> QuotaProviderHeadline.Historical
+    !hasFreshWindow -> QuotaProviderHeadline.NoData
+    else -> QuotaProviderHeadline.Updated
 }
 
-internal fun quotaHistoryMetadataLabel(
+/** 「历史数据 · 更新于 10:30」里的可变部分只是这两个字段，连接词属于文案，进资源。 */
+internal data class QuotaHistoryMetadata(
+    val status: QuotaProviderStatus,
+    val observedLabel: String
+)
+
+internal fun quotaHistoryMetadata(
     status: QuotaProviderStatus,
     observedLabel: String
-): String? = when (status) {
+): QuotaHistoryMetadata? = when (status) {
     QuotaProviderStatus.Ok -> null
-    QuotaProviderStatus.Stale -> "历史数据 · 更新于 $observedLabel"
-    QuotaProviderStatus.AuthRequired -> "需要授权 · 更新于 $observedLabel"
-    QuotaProviderStatus.Error -> "暂时不可用 · 更新于 $observedLabel"
-    QuotaProviderStatus.Unsupported -> "当前不支持 · 更新于 $observedLabel"
+    QuotaProviderStatus.Stale,
+    QuotaProviderStatus.AuthRequired,
+    QuotaProviderStatus.Error,
+    QuotaProviderStatus.Unsupported -> QuotaHistoryMetadata(status, observedLabel)
 }
 
 /**

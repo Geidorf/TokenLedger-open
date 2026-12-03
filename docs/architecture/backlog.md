@@ -280,6 +280,13 @@ Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于�
 **为什么其余 7 条没有立刻补**：上面 7 条要断言的是 **Compose 运行时行为**（焦点、滚动、无障碍状态），
 静态读源码证明不了；正确做法是 Android instrumented test，而本机无真机/模拟器。标 `待平台验收`。
 
+**截图门禁在额度 i18n 迁移后从 10 红变成 52 红（2026-12-03，待拍板）**：文案改由资源解析后，
+layoutlib 的渲染 locale 是 `en`，于是这些预览渲染成英文、与中文参考图不符。**不是渲染退化**：
+给两个预览（一个原本通过、一个原本失败）加 `locale = "zh-rCN"` 并 `updateDebugScreenshotTest` 重录后，
+用 `sips --format bmp` + `cmp` 逐像素比对，新图与旧图**完全相同**，唯一变化是参考文件名里的哈希。
+补 locale 需要重命名 **40+ 张**参考金图（纯改名、零像素变化），其中一部分与下面这 10 张同类，
+所以先不动，等拍板。
+
 **macOS 截图门禁实测（2026-12-03）**：本机 Apple Silicon 实跑 `npm run android:screenshot`（65s），
 **344 项中 334 项像素级完全通过**（确认本机可充当 macOS 金图宿主）。失败的 10 项全部是「我的/摆件/挂件」
 旧 `@Preview` 未声明 `locale = "zh-rCN"`——`f703f5a` 把 `V2MeSection.kt` 迁到 `strings.xml` + `values-en/` 后，
@@ -387,8 +394,17 @@ layoutlib 默认按 `en` 渲染成英文所致。补 `locale = "zh-rCN"` 会改�
    与 `DURATION_WINDOW_LABEL` 覆盖中英文通用窗口与额度模式；既有 `localized*` 退化为纯中文渲染薄壳，
    `QuotaContractTest` 新增语义层与英文前缀去重断言。
 
-**余下第 3 步**：把各额度 UI / 小组件调用点从 `localized*` 迁到经 `stringResource` / `Context.getString`
-消费 `QuotaProviderLabel` / `QuotaWindowSemantic`，再清空 `QuotaLabels.kt` 的中文基线。
+**2026-12-03 第 3 步已落地（ADR-ARCH-235）**：34 条文案进 `values/` + `values-en/`；渲染 API 由
+`localized*()`（中文薄壳）换成 `render*(res)`，`ui/quota`、`ui/ambient`、`widget` 三处调用点全部切换；
+`QuotaCardPresentation.headline` 从 `String` 变成语义类型 `QuotaProviderHeadline`，`V2ProviderCard`
+不再拿中文串比集合；两个纯逻辑文件（`LedgerQuotaCardLogic`、`WidgetQuotaBars`）改为**注入标签**而不
+import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、`LedgerQuotaCardLogic` 35→**26**）。
+
+`QuotaLabels.kt` 剩下的 17 条**不是文案**：`GENERIC_QUOTA_WINDOW_LABELS` 与 `DURATION_WINDOW_LABEL` 是
+「识别器要认出的上游标签」（`5 小时窗口`、`每周额度`…），翻掉就再也认不出来。所以这个文件的基线
+不会归零，**降到 17 就是它的底**——这一点写在这里，免得下一轮有人以为还有 17 条可迁。
+
+**下一批顺序不变**：看板主屏（`LedgerDashboardV2Screen.kt` 与 `ui/hero`、`ui/details`）。
 
 ### 原生壁纸渲染器还有 43 条，但它卡在「语言从哪来」
 

@@ -76,4 +76,44 @@
     <string name="me_quota_synced">Synced</string>
     <string name="me_quota_unsynced">Not synced</string>
     <string name="me_cancel">Cancel</string>
+
+    <!-- Quota: source and window labels (ADR-ARCH-235). Chinese in upstream window labels is data and is matched in QuotaLabels, not translated. -->
+    <string name="quota_provider_manual_budget">Manual budget</string>
+    <string name="quota_provider_subscription">%1$s subscription quota</string>
+    <string name="quota_provider_suffixed">%1$s · %2$s</string>
+    <string name="quota_provider_prefixed_window">%1$s · %2$s</string>
+    <string name="quota_provider_status_ok">Source synced</string>
+    <string name="quota_provider_status_stale">Historical data</string>
+    <string name="quota_provider_status_unsupported">Not supported</string>
+    <string name="quota_provider_status_auth_required">Authorization needed</string>
+    <string name="quota_provider_status_error">Temporarily unavailable</string>
+    <string name="quota_window_status_ok">Data is fresh</string>
+    <string name="quota_window_status_stale">Historical data</string>
+    <string name="quota_window_status_auth_required">Authorization needed</string>
+    <string name="quota_window_status_error">Temporarily unavailable</string>
+    <string name="quota_window_credits_full">Extra usage balance</string>
+    <string name="quota_window_weekly_full">Weekly quota</string>
+    <string name="quota_window_daily_full">Daily quota</string>
+    <string name="quota_window_days_full">%1$d-day quota</string>
+    <string name="quota_window_hours_full">%1$d-hour quota</string>
+    <string name="quota_window_minutes_full">%1$d-minute quota</string>
+    <string name="quota_window_five_hour_full">5-hour quota</string>
+    <string name="quota_window_primary_full">Primary quota window</string>
+    <string name="quota_window_secondary_full">Secondary quota window</string>
+    <string name="quota_window_tertiary_full">Additional quota window</string>
+    <string name="quota_window_credits_compact">Balance</string>
+    <string name="quota_window_weekly_compact">Weekly</string>
+    <string name="quota_window_daily_compact">Daily</string>
+    <string name="quota_window_days_compact">%1$d d</string>
+    <string name="quota_window_hours_compact">%1$d h</string>
+    <string name="quota_window_minutes_compact">%1$d min</string>
+    <string name="quota_window_five_hour_compact">5 h</string>
+    <string name="quota_window_primary_compact">Primary</string>
+    <string name="quota_window_secondary_compact">Secondary</string>
+    <string name="quota_window_tertiary_compact">Additional</string>
+    <string name="quota_history_meta">%1$s · updated %2$s</string>
+    <string name="quota_headline_cached_snapshot">Local history snapshot</string>
+    <string name="quota_headline_no_data">No quota data yet</string>
+    <string name="quota_headline_updated">Updated</string>
+    <string name="quota_headline_partial_history">Partly historical</string>
 </resources>

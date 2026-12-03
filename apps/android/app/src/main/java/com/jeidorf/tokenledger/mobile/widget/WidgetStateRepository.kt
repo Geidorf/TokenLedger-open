@@ -18,8 +18,6 @@ import com.jeidorf.tokenledger.mobile.SessionStore
 import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.effectiveStatus
 import com.jeidorf.tokenledger.mobile.hiddenDrawableWindowCount
-import com.jeidorf.tokenledger.mobile.localizedCompactWindowLabel
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.primaryWindowIsRoleSubstitute
 import com.jeidorf.tokenledger.mobile.selectPrimaryDisplayWindow
@@ -30,6 +28,8 @@ import java.util.TimeZone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 
 /**
  * 数据桥（T8.3）：复用既有仓库层的加密 last-known-good 缓存（[QuotaCache]/[DashboardCache]）
@@ -77,7 +77,10 @@ internal class WidgetStateRepository(context: Context) {
             val providers = snapshot.providers
                 .orderedQuotaProvidersForDisplay()
                 .map { mapProvider(it, now, nowMillis) }
-            WidgetQuota(providers = providers, rows = widgetQuotaBarRows(snapshot.providers, now, nowMillis))
+            WidgetQuota(
+                providers = providers,
+                rows = widgetQuotaBarRows(snapshot.providers, now, nowMillis, widgetQuotaLabels(appContext.resources))
+            )
         }.getOrNull()
     }
 
@@ -87,7 +90,7 @@ internal class WidgetStateRepository(context: Context) {
         nowMillis: Long
     ): WidgetQuotaProvider {
         val primarySource = envelope.selectPrimaryDisplayWindow()
-        val providerName = envelope.localizedDisplayName()
+        val providerName = envelope.renderDisplayName(appContext.resources)
         val primaryStatus = primarySource?.effectiveStatus(now)
         val effectiveStatus = envelope.effectiveStatus(now)
         val primary = primarySource?.let {
@@ -136,7 +139,7 @@ internal class WidgetStateRepository(context: Context) {
         providerName: String,
         providerStatus: QuotaProviderStatus
     ): WidgetQuotaWindow {
-        val label = window.localizedCompactWindowLabel(providerName)
+        val label = window.renderCompactWindowLabel(appContext.resources, providerName)
         if (
             status == QuotaWindowStatus.Error ||
             status == QuotaWindowStatus.AuthRequired ||

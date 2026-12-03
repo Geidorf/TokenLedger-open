@@ -234,7 +234,7 @@ node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹�
 | `ui/foundation/` | 8 | 设计系统：`LedgerTokens`（与桌面 `tokens.css` 同值）、`LedgerMaterialTheme`、原子组件、格式化器 |
 | `ui/` 其余子包 | 各 2–9 | 版面：`hero`、`charts`、`calendar`、`quota`、`sources`、`details`、`navigation`、`controls`、`trend`、`split`、`dimensions`、`me`、`onboarding`、`adaptive`、`routing` |
 | `ui/ambient/` | 9 | 常亮/待机版面与全屏小组件 |
-| `widget/` | 25 | Glance 小组件：账本卡、实时路由、行与图形、配置存储与刷新 |
+| `widget/` | 26 | Glance 小组件：账本卡、实时路由、行与图形、配置存储与刷新（标签渲染适配在 `WidgetQuotaLabelsAndroid.kt`，纯逻辑文件不 import Android） |
 | `wallpaper/` | 6 | 动态壁纸服务、渲染器、帧节拍、时间线 |
 
 ### 7.2 四条机器约束（都有判据守着）

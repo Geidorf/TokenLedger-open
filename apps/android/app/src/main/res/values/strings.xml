@@ -76,4 +76,44 @@
     <string name="me_quota_synced">已同步</string>
     <string name="me_quota_unsynced">未同步</string>
     <string name="me_cancel">取消</string>
+
+    <!-- 额度：来源与窗口标签（ADR-ARCH-235）。上游窗口标签里的中文属于「数据」，只在 QuotaLabels 里匹配，不进资源。 -->
+    <string name="quota_provider_manual_budget">手动预算</string>
+    <string name="quota_provider_subscription">%1$s 订阅额度</string>
+    <string name="quota_provider_suffixed">%1$s · %2$s</string>
+    <string name="quota_provider_prefixed_window">%1$s · %2$s</string>
+    <string name="quota_provider_status_ok">来源已同步</string>
+    <string name="quota_provider_status_stale">历史数据</string>
+    <string name="quota_provider_status_unsupported">当前不支持</string>
+    <string name="quota_provider_status_auth_required">需要授权</string>
+    <string name="quota_provider_status_error">暂时不可用</string>
+    <string name="quota_window_status_ok">数据新鲜</string>
+    <string name="quota_window_status_stale">历史数据</string>
+    <string name="quota_window_status_auth_required">需要授权</string>
+    <string name="quota_window_status_error">暂时不可用</string>
+    <string name="quota_window_credits_full">额外用量余额</string>
+    <string name="quota_window_weekly_full">每周额度</string>
+    <string name="quota_window_daily_full">每日额度</string>
+    <string name="quota_window_days_full">%1$d 天额度</string>
+    <string name="quota_window_hours_full">%1$d 小时额度</string>
+    <string name="quota_window_minutes_full">%1$d 分钟额度</string>
+    <string name="quota_window_five_hour_full">5 小时额度</string>
+    <string name="quota_window_primary_full">主要额度窗口</string>
+    <string name="quota_window_secondary_full">次要额度窗口</string>
+    <string name="quota_window_tertiary_full">附加额度窗口</string>
+    <string name="quota_window_credits_compact">额度余额</string>
+    <string name="quota_window_weekly_compact">每周</string>
+    <string name="quota_window_daily_compact">每日</string>
+    <string name="quota_window_days_compact">%1$d 天</string>
+    <string name="quota_window_hours_compact">%1$d 小时</string>
+    <string name="quota_window_minutes_compact">%1$d 分钟</string>
+    <string name="quota_window_five_hour_compact">5 小时</string>
+    <string name="quota_window_primary_compact">主要额度</string>
+    <string name="quota_window_secondary_compact">次要额度</string>
+    <string name="quota_window_tertiary_compact">附加额度</string>
+    <string name="quota_history_meta">%1$s · 更新于 %2$s</string>
+    <string name="quota_headline_cached_snapshot">本机历史快照</string>
+    <string name="quota_headline_no_data">暂无额度数据</string>
+    <string name="quota_headline_updated">已更新</string>
+    <string name="quota_headline_partial_history">部分历史</string>
 </resources>

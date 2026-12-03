@@ -19,7 +19,7 @@ class QuotaCardPresentationTest {
         val actual = quotaCardPresentation(provider, now, false)
         assertEquals(QuotaProviderStatus.Stale, provider.effectiveStatus(now))
         assertEquals(QuotaProviderStatus.Stale, actual.status)
-        assertEquals("部分历史", actual.headline)
+        assertEquals(QuotaProviderHeadline.PartialHistory, actual.headline)
         assertEquals(listOf(QuotaWindowStatus.Ok, QuotaWindowStatus.Stale), actual.windows.map { it.status })
         assertEquals(provider.windows, actual.windows.map { it.window })
         assertTrue(actual.windows.all { it.value != null })
@@ -31,7 +31,7 @@ class QuotaCardPresentationTest {
     @Test fun explicitProviderFailureAndAuthOverrideEveryWindowAndValue() {
         for (status in listOf(QuotaProviderStatus.Error, QuotaProviderStatus.AuthRequired, QuotaProviderStatus.Unsupported)) {
             val actual = quotaCardPresentation(provider().copy(status = status), now, false)
-            assertEquals(status.localizedLabel(), actual.headline)
+            assertEquals(QuotaProviderHeadline.ProviderStatus(status), actual.headline)
             assertTrue(actual.windows.all { it.value == null })
             assertTrue(actual.windows.none { it.status == QuotaWindowStatus.Ok })
         }
@@ -39,21 +39,27 @@ class QuotaCardPresentationTest {
 
     @Test fun explicitStaleAndCachedSnapshotRemainHistorical() {
         val explicit = quotaCardPresentation(provider().copy(status = QuotaProviderStatus.Stale, reasonCode = "upstream_unavailable"), now, false)
-        assertEquals("历史数据", explicit.headline)
+        assertEquals(QuotaProviderHeadline.Historical, explicit.headline)
         assertTrue(explicit.windows.all { it.status == QuotaWindowStatus.Stale })
         val cached = quotaCardPresentation(provider(), now, true)
-        assertEquals("本机历史快照", cached.headline)
+        assertEquals(QuotaProviderHeadline.CachedSnapshot, cached.headline)
         assertTrue(cached.windows.all { it.status == QuotaWindowStatus.Stale })
     }
 
     @Test fun allFreshAllOldAndWindowFailureKeepCorrectPriority() {
         val p = provider()
-        assertEquals("已更新", quotaCardPresentation(p.copy(windows = listOf(p.windows.first())), now, false).headline)
-        assertEquals("历史数据", quotaCardPresentation(p.copy(windows = listOf(p.windows.last())), now, false).headline)
+        assertEquals(
+            QuotaProviderHeadline.Updated,
+            quotaCardPresentation(p.copy(windows = listOf(p.windows.first())), now, false).headline
+        )
+        assertEquals(
+            QuotaProviderHeadline.Historical,
+            quotaCardPresentation(p.copy(windows = listOf(p.windows.last())), now, false).headline
+        )
         val error = p.copy(windows = listOf(p.windows.first(), p.windows.last().copy(status = QuotaWindowStatus.Error)))
         assertTrue(quotaCardPresentation(error, now, false).windows.all { it.value == null })
         val reset = p.copy(windows = listOf(p.windows.first().copy(resetsAt = "2026-09-07T01:59:59Z")))
-        assertEquals("历史数据", quotaCardPresentation(reset, now, false).headline)
+        assertEquals(QuotaProviderHeadline.Historical, quotaCardPresentation(reset, now, false).headline)
     }
 
     @Test fun detailTimesRetainDateSecondsAndTimezoneAndNeverEchoInvalidInput() {

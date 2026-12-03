@@ -218,6 +218,7 @@
 - [ADR-ARCH-232](#adr-arch-232) 删原型后补回两条纯 Compose 静态守卫（字阶全仓 0 裸 sp、环境屏无常规控件）
 - [ADR-ARCH-233](#adr-arch-233) 安卓 `QuotaLabels.kt` 先拆结构化语义层，解除「产出中文又消费中文」耦合
 - [ADR-ARCH-234](#adr-arch-234) 安卓资源里的 `${…}` 是字面字符，占位符跨语言一致要上判据（第 36 条）
+- [ADR-ARCH-235](#adr-arch-235) 额度标签第 3 步：语义进逻辑层、文本进资源，纯逻辑文件靠注入而不是 import Android
 
 ---
 
@@ -4836,3 +4837,39 @@ Tailwind 4 的 `@theme` 块里，变量名本身就是给工具类用的（`text
 **代价**：`scripts/check-architecture.test.mjs` 增 2 条（其中一条构造违规样本），`scripts.md` 的自测条数
 80 → 82、判据条数同步改准；`README.md` 状态页的「35 条」改「36 条」（这一项由人守，
 状态页数字判据只核其中能从仓库算出的四项）。
+
+## ADR-ARCH-235 额度标签第 3 步：语义进逻辑层、文本进资源，纯逻辑文件靠注入而不是 import Android
+
+**背景**：`backlog.md (R)` 的第 3 步——把额度 UI 与小组件从 `QuotaLabels.kt` 的 `localized*` 中文薄壳
+切到 `values/` + `values-en/` 资源。第 1–2 步（ADR-ARCH-233）已经把「身份归一化」与「怎么念」拆开，
+但渲染仍是 Kotlin 里的中文字面量，英文界面下依旧是中文。
+
+**决定**：把「语义」和「文本」彻底分层，并且**不允许纯逻辑文件 import Android**：
+
+| 位置 | 变成什么 |
+|---|---|
+| `QuotaLabels.kt` | `QuotaProviderLabel.renderName(res)`、`QuotaProviderStatus.renderLabel(res)`、`QuotaWindowStatus.renderLabel(res)`、`QuotaWindowSemantic.renderFull/renderCompact(res)`、`QuotaWindowSnapshot.renderWindowLabel/renderCompactWindowLabel(res, …)`；34 条文案进 `values/` + `values-en/` |
+| `LedgerQuotaCardLogic.kt`（纯逻辑、可 JVM 单测） | `QuotaCardPresentation.headline` 从 `String` 变成 `QuotaProviderHeadline`（含 `PartialHistory`）；`quotaHistoryMetadata()` 返回 `QuotaHistoryMetadata?` 而不是拼好的句子 |
+| `ui/quota/QuotaLabelText.kt`（新） | 上述语义 → 文案；`V2ProviderCard` 判「要不要显示徽标」从「中文串比集合」改成 `!is Historical && !is CachedSnapshot` |
+| `widget/WidgetQuotaBars.kt`（纯逻辑、不 import Android/Glance） | `widgetQuotaBarRows(..., labels: WidgetQuotaLabels)`；`WidgetQuotaLabelsAndroid.kt` 用 `Resources` 实现它，`WidgetStateRepository` 注入 |
+
+**顺手修掉的两处「中文当枚举值」**：`V2ProviderCard` 里 `presentation.headline !in setOf("历史数据", "本机历史快照")`
+和 `quotaHeadlinePresentation` 里 `raw.startsWith("可用 ")`。前者换成类型判断；后者把状态文案改成
+调用方传入的 `statusLabel`，于是纯函数不再需要 `Resources`，测试也不必造 `Resources`。
+
+**为什么不在 `LedgerQuotaCardLogic` / `WidgetQuotaBars` 里直接读资源**：这两个文件的注释写着「纯逻辑、
+不 import Android，JVM 可直接单测」，这是它们存在的理由。给它们加 `Resources` 参数会把 JVM 单测变成
+「需要 android.jar 的真实实现」（桩里的 `getString` 直接抛异常）。注入标签函数既能保持纯逻辑，
+又能让渲染层决定语言——比「为了少一个参数而把 Android 拖进来」便宜得多。
+
+**测试也跟着换了口径**：`QuotaContractTest` 的「等于哪句中文」断言全部改成「等于哪个语义」
+（`CanonicalSubscription("Codex")`、`DurationDays(30)`、`prefix == null`），`QuotaCardPresentationTest`、
+`LedgerUiLogicTest`、`Milestone3DenoisingChallengerStressTest` 同理。措辞调整不会再让契约测试变红，
+而身份认不出、前缀该去没去仍然会红。
+
+**代价与已知缺口**：`android:screenshot` 从 10 红变成 **52 红**。原因不是渲染退化，而是 layoutlib 的渲染
+locale 是 `en`：这些文案以前是 Kotlin 字面量（永远中文），现在按资源解析就变成了英文。
+实测验证过修法（对一个原本通过、一个原本失败的预览各加 `locale = "zh-rCN"`，`updateDebugScreenshotTest`
+重录后用 `sips --format bmp` + `cmp` 逐像素比对）：**新参考图与旧图完全相同，只有文件名哈希变了**。
+补 locale 会重命名 40+ 张参考金图，其中一部分与 `backlog.md (U)` 里「等主人拍板」的 10 张同类，
+所以本批不改参考图，把这件事连同证据一起上报。

@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import com.jeidorf.tokenledger.mobile.toolChartSlot
 import com.jeidorf.tokenledger.mobile.ui.sources.V2SourceTile
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -59,16 +60,18 @@ import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.QuotaWindowStatus
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
-import com.jeidorf.tokenledger.mobile.localizedWindowLabel
 import com.jeidorf.tokenledger.mobile.quotaProviderCanonicalName
 import com.jeidorf.tokenledger.mobile.quotaCacheTimestamp
 import com.jeidorf.tokenledger.mobile.quotaCardPresentation
 import com.jeidorf.tokenledger.mobile.quotaFullTimestamp
 import com.jeidorf.tokenledger.mobile.quotaRecoveryGuidance
 import com.jeidorf.tokenledger.mobile.quotaSeverityForFraction
+import com.jeidorf.tokenledger.mobile.QuotaProviderHeadline
 import com.jeidorf.tokenledger.mobile.quotaValueLabel
 import com.jeidorf.tokenledger.mobile.quotaWindowAccessibilityDescription
+import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderWindowLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2BadgeTone
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
@@ -79,7 +82,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2Capability
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Scope
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
-import com.jeidorf.tokenledger.mobile.localizedLabel
 import java.time.Instant
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 
@@ -94,11 +96,13 @@ internal fun V2ProviderCard(
     val motion = ledgerMotionEnabled(palette.isEInk)
     val now = Instant.ofEpochMilli(available.evaluatedAtEpochMillis)
     val presentation = quotaCardPresentation(provider, now, available.showingCachedData)
-    val providerName = provider.localizedDisplayName()
+    val androidRes = LocalContext.current.resources
+    val providerName = provider.renderDisplayName(androidRes)
     val largeText = LocalDensity.current.fontScale >= 1.5f
     // 历史组标题已说明全局状态；历史窗口在行内各自说明状态和观测时间。
     // 只有混合、授权或错误等不能由窗口行概括的来源状态才显示卡片徽标。
-    val showProviderHeadline = presentation.headline !in setOf("历史数据", "本机历史快照")
+    val showProviderHeadline = presentation.headline !is QuotaProviderHeadline.Historical &&
+        presentation.headline !is QuotaProviderHeadline.CachedSnapshot
     V2Card(palette) {
         val badgeTone = when (presentation.status) {
             QuotaProviderStatus.Ok -> V2BadgeTone.Positive
@@ -116,7 +120,7 @@ internal fun V2ProviderCard(
                 )
                 if (showProviderHeadline) V2StatusBadge(
                     palette = palette,
-                    label = presentation.headline,
+                    label = presentation.headline.renderLabel(androidRes),
                     tone = badgeTone
                 )
                 TextButton(
@@ -145,7 +149,7 @@ internal fun V2ProviderCard(
                     )
                     if (showProviderHeadline) V2StatusBadge(
                         palette = palette,
-                        label = presentation.headline,
+                        label = presentation.headline.renderLabel(androidRes),
                         tone = badgeTone
                     )
                 }
@@ -189,6 +193,8 @@ internal fun V2ProviderCard(
 
 @Composable
 internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaProviderEnvelope, available: QuotaUiState.Available) {
+    val androidRes = LocalContext.current.resources
+    val providerName = provider.renderDisplayName(androidRes)
     var diagnosticsExpanded by rememberSaveable(provider.providerId) { mutableStateOf(false) }
     Column(
         Modifier
@@ -242,13 +248,14 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
                 Text("云端投影 ${quotaFullTimestamp(available.snapshot.generatedAt)}", color = palette.muted, fontSize = LedgerFont.caption)
                 Text("本机缓存 ${quotaCacheTimestamp(available.savedAtEpochMillis)}", color = palette.muted, fontSize = LedgerFont.caption)
                 provider.windows.forEach { window ->
-                    Text(window.localizedWindowLabel(provider.localizedDisplayName()), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.Medium)
+                    Text(window.renderWindowLabel(androidRes, providerName), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.Medium)
+                    val sourceLabel = when (window.source) {
+                        QuotaSource.OfficialApi -> "官方 API"
+                        QuotaSource.LocalAuthorized -> "本地授权来源"
+                        QuotaSource.Manual -> "手工配置"
+                    }
                     Text(
-                        "来源：${when (window.source) {
-                            QuotaSource.OfficialApi -> "官方 API"
-                            QuotaSource.LocalAuthorized -> "本地授权来源"
-                            QuotaSource.Manual -> "手工配置"
-                        }}",
+                        "来源：$sourceLabel",
                         color = palette.muted,
                         fontSize = LedgerFont.caption
                     )
@@ -271,7 +278,9 @@ internal fun V2ProviderWindowRow(
 ) {
     val window = presentation.window
     val value = presentation.value
-    val name = window.localizedWindowLabel(provider.localizedDisplayName())
+    val androidRes = LocalContext.current.resources
+    val providerName = provider.renderDisplayName(androidRes)
+    val name = window.renderWindowLabel(androidRes, providerName)
     val resetText = "${if (value == null) "上次记录重置" else "重置"} ${quotaFullTimestamp(window.resetsAt)}"
     val compactResetText =
         "${if (value == null) "上次记录重置" else "重置"} ${v2RelativeReset(window.resetsAt, LocalLedgerNow.current())}"
@@ -304,7 +313,7 @@ internal fun V2ProviderWindowRow(
             .padding(vertical = 8.dp)
             .clearAndSetSemantics {
                 contentDescription = quotaWindowAccessibilityDescription(
-                    provider.localizedDisplayName(), name, presentation.status.localizedLabel(),
+                    providerName, name, presentation.status.renderLabel(androidRes),
                     quotaValueLabel(value)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
                     resetText, quotaFullTimestamp(window.observedAt)
                 ) + paceNote?.let { "，$it" }.orEmpty()
@@ -367,7 +376,7 @@ internal fun V2ProviderWindowRow(
                     if (presentation.status == QuotaWindowStatus.Stale) {
                         "历史数据 · 观测 ${v2ShortDateTime(window.observedAt)}"
                     } else {
-                        presentation.status.localizedLabel()
+                        presentation.status.renderLabel(androidRes)
                     },
                     color = statusColor,
                     style = LedgerType.caption
@@ -385,9 +394,10 @@ internal data class QuotaHeadlinePresentation(
 /** 把「可用」从真实额度值中拆成次级标签；原始值仍由 quotaValueLabel 统一格式化。 */
 internal fun quotaHeadlinePresentation(
     value: QuotaDisplayValue?,
-    status: QuotaWindowStatus
+    status: QuotaWindowStatus,
+    statusLabel: String
 ): QuotaHeadlinePresentation {
-    val raw = quotaValueLabel(value) ?: status.localizedLabel()
+    val raw = quotaValueLabel(value) ?: statusLabel
     return if (raw.startsWith("可用 ")) {
         QuotaHeadlinePresentation(primary = raw.removePrefix("可用 "), qualifier = "可用")
     } else {
@@ -402,7 +412,7 @@ private fun V2QuotaHeadlineValue(
     status: QuotaWindowStatus,
     statusColor: Color
 ) {
-    val presentation = quotaHeadlinePresentation(value, status)
+    val presentation = quotaHeadlinePresentation(value, status, status.renderLabel(LocalContext.current.resources))
     when (value) {
         is QuotaDisplayValue.Progress -> {
             V2QuotaHeadlineWithQualifier(palette, presentation, LedgerType.numM)

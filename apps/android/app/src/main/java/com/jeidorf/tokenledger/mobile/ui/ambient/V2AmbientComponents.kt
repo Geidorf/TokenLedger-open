@@ -82,9 +82,6 @@ import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.drawableProgressWindows
 import com.jeidorf.tokenledger.mobile.effectiveQuotaProgressPresentation
 import com.jeidorf.tokenledger.mobile.groupedQuotaWindowsForDisplay
-import com.jeidorf.tokenledger.mobile.localizedCompactWindowLabel
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
-import com.jeidorf.tokenledger.mobile.localizedLabel
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.paddedChartMaximum
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
@@ -114,6 +111,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 /** 涨跌语义 -> 颜色。E-ink 调色板里 green/amber 本身已是灰阶，无需特判。 */
 internal fun MobileV2Palette.deltaColor(tone: DeltaTone): Color = when (tone) {
@@ -657,6 +656,7 @@ internal fun V2AmbientFreshnessFooter(
     modifier: Modifier = Modifier
 ) {
     val quota = state.quota as? QuotaUiState.Available
+    val res = LocalContext.current.resources
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             "数据新鲜度",
@@ -682,7 +682,7 @@ internal fun V2AmbientFreshnessFooter(
             quota.snapshot.providers.orderedQuotaProvidersForDisplay().forEach { provider ->
                 val observedAt = provider.windows.minOfOrNull { it.observedAt }
                 Text(
-                    "${provider.localizedDisplayName()} · ${provider.status.localizedLabel()} · ${v2ShortDateTime(observedAt)}",
+                    "${provider.renderDisplayName(res)} · ${provider.status.renderLabel(res)} · ${v2ShortDateTime(observedAt)}",
                     color = palette.muted,
                     fontSize = AmbientFont.body,
                     style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),

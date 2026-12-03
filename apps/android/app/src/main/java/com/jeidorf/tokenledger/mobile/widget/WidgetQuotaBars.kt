@@ -8,8 +8,6 @@ import com.jeidorf.tokenledger.mobile.QuotaWindowStatus
 import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.effectiveStatus
 import com.jeidorf.tokenledger.mobile.groupedQuotaWindowsForDisplay
-import com.jeidorf.tokenledger.mobile.localizedCompactWindowLabel
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.primaryWindowIsRoleSubstitute
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
@@ -104,6 +102,15 @@ internal fun formatQuotaBarReset(untilMillis: Long): String {
 }
 
 /**
+ * 行的两个标签由调用方渲染：本文件是**纯逻辑**（不 import Android/Glance，JVM 可直接单测），
+ * 而标签文本属于界面语言（ADR-ARCH-235）。默认实现退回上游原文，只在没有资源的地方用。
+ */
+internal data class WidgetQuotaLabels(
+    val providerName: (QuotaProviderEnvelope) -> String = { it.displayName },
+    val compactWindowLabel: (QuotaWindowSnapshot, String) -> String = { window, _ -> window.windowLabel }
+)
+
+/**
  * 额度快照 → 额度条的行。来源顺序与窗口挑选全部复用既有共用函数（[rankedQuotaWindowsForDisplay]、
  * [groupedQuotaWindowsForDisplay]），与 transport 数组下标无关。没有可绘制窗口但处于错误、需授权或
  * 不支持的来源各占一行，只写状态，不画伪造的进度。
@@ -111,7 +118,8 @@ internal fun formatQuotaBarReset(untilMillis: Long): String {
 internal fun widgetQuotaBarRows(
     providers: List<QuotaProviderEnvelope>,
     now: Instant,
-    nowMillis: Long = now.toEpochMilli()
+    nowMillis: Long = now.toEpochMilli(),
+    labels: WidgetQuotaLabels = WidgetQuotaLabels()
 ): List<WidgetQuotaBarRow> {
     val ordered = providers.orderedQuotaProvidersForDisplay()
     if (ordered.isEmpty()) return emptyList()
@@ -128,7 +136,8 @@ internal fun widgetQuotaBarRows(
             now = now,
             nowMillis = nowMillis,
             rank = rankByKey.getValue(window.stableKey),
-            groupOrder = groupByKey[window.stableKey] ?: Int.MAX_VALUE
+            groupOrder = groupByKey[window.stableKey] ?: Int.MAX_VALUE,
+            labels = labels
         )
     }
     val withWindows = ranked.map { it.first.stableKey }.toSet()
@@ -141,7 +150,7 @@ internal fun widgetQuotaBarRows(
             WidgetQuotaBarRow(
                 key = provider.stableKey,
                 providerId = provider.providerId,
-                providerName = provider.localizedDisplayName(),
+                providerName = labels.providerName(provider),
                 windowLabel = null,
                 status = status,
                 availableFraction = null,
@@ -162,9 +171,10 @@ private fun mapQuotaBarRow(
     now: Instant,
     nowMillis: Long,
     rank: Int,
-    groupOrder: Int
+    groupOrder: Int,
+    labels: WidgetQuotaLabels
 ): WidgetQuotaBarRow {
-    val providerName = provider.localizedDisplayName()
+    val providerName = labels.providerName(provider)
     val providerStatus = provider.effectiveStatus(now)
     val windowStatus = window.effectiveStatus(now)
     val status = when {
@@ -186,7 +196,7 @@ private fun mapQuotaBarRow(
         key = window.stableKey,
         providerId = provider.providerId,
         providerName = providerName,
-        windowLabel = window.localizedCompactWindowLabel(providerName),
+        windowLabel = labels.compactWindowLabel(window, providerName),
         status = status,
         availableFraction = percent?.let { it / 100f },
         availablePercent = percent,

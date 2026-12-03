@@ -60,9 +60,6 @@ import com.jeidorf.tokenledger.mobile.ambientRhythmSeries
 import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.effectiveStatus
-import com.jeidorf.tokenledger.mobile.localizedCompactWindowLabel
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
-import com.jeidorf.tokenledger.mobile.localizedLabel
 import com.jeidorf.tokenledger.mobile.quotaAvailablePercent
 import com.jeidorf.tokenledger.mobile.quotaProgressWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.quotaWindowAccessibilityDescription
@@ -94,6 +91,9 @@ import com.jeidorf.tokenledger.mobile.widget.widgetAvailabilityBand
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
+import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 /**
  * 待机屏子页的缩略画面：只画「屏幕」本身，模式名、说明与彩屏 / 墨水屏切换由子页的标题行负责。
@@ -494,6 +494,7 @@ internal fun V2WidgetQuotaPill(
     modifier: Modifier = Modifier
 ) {
     val now = LocalLedgerNow.current()
+    val res = LocalContext.current.resources
     val status = provider.effectiveStatus(now, forceStale)
     val progress = window.displayValue()
         .takeIf {
@@ -504,8 +505,8 @@ internal fun V2WidgetQuotaPill(
     // 剩余 19.6% 写「19% 可用」，挂件本身却写「20%」。
     val availablePercent = progress?.let(::quotaAvailablePercent)
     val remainingFraction = availablePercent?.let { it / 100f }
-    val providerName = provider.localizedDisplayName()
-    val statusText = status.localizedLabel()
+    val providerName = provider.renderDisplayName(res)
+    val statusText = status.renderLabel(res)
     val valueText = availablePercent?.let { "$it% 可用" } ?: statusText
     val severity = remainingFraction?.let {
         when (widgetAvailabilityBand(it)) {
@@ -530,7 +531,7 @@ internal fun V2WidgetQuotaPill(
             .semantics {
                 contentDescription = quotaWindowAccessibilityDescription(
                     providerName = providerName,
-                    windowLabel = window.localizedCompactWindowLabel(providerName),
+                    windowLabel = window.renderCompactWindowLabel(res, providerName),
                     statusLabel = statusText,
                     valueLabel = availablePercent?.let { "可用 $it%" }
                         ?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },

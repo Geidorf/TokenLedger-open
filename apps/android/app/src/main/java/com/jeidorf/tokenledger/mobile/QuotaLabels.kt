@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import android.content.res.Resources
 import java.util.Locale
 
 // 额度窗口与状态的语义解析与本地化标签：先把机器字段（windowId / windowMinutes / status）
@@ -7,6 +8,10 @@ import java.util.Locale
 //
 // 从 `QuotaSnapshots.kt` 拆出。这一族只做「语义归类 + 怎么念」，不判断「该显示哪个窗口」——后者在
 // `QuotaDisplayLogic.kt`，解析与校验仍在 `QuotaSnapshots.kt`。
+//
+// 渲染一律走 `values/` + `values-en/` 资源（ADR-ARCH-235）：结构化语义 → `Resources`。
+// 本文件仍然保留的中文只出现在**上游标签匹配表**里（`GENERIC_QUOTA_WINDOW_LABELS`），
+// 那是「识别器要认出的数据」，翻掉就再也认不出来了。
 
 internal sealed interface QuotaProviderLabel {
     data object ManualBudget : QuotaProviderLabel
@@ -42,7 +47,11 @@ internal val GENERIC_QUOTA_WINDOW_LABELS = setOf(
     "7-day", "7-day window", "7-day quota", "7 day", "7 day window", "7 day quota",
     "weekly", "weekly window", "weekly quota", "daily", "daily window", "daily quota",
     "credits", "credits balance", "included credits", "extra usage balance", "quota balance",
-    "5 小时窗口", "7 天窗口", "周窗口", "主要窗口", "次要窗口", "附加窗口"
+    "5 小时窗口", "7 天窗口", "周窗口", "主要窗口", "次要窗口", "附加窗口",
+    // 以下这些是**我们自己的全量标签**曾经渲染出来的样子。上游有时直接把它当 `windowLabel`
+    // 送回来，此时它不含任何新信息，前缀去重必须认得出——这是数据，不是文案（ADR-ARCH-235）。
+    "额外用量余额", "契约余额", "每周额度", "每日额度", "5 小时额度",
+    "主要额度窗口", "次要额度窗口", "附加额度窗口"
 )
 
 
@@ -114,28 +123,33 @@ internal fun QuotaProviderEnvelope.resolveDisplayLabel(): QuotaProviderLabel {
 }
 
 
-internal fun QuotaProviderEnvelope.localizedDisplayName(): String = when (val label = resolveDisplayLabel()) {
-    QuotaProviderLabel.ManualBudget -> "手动预算"
-    is QuotaProviderLabel.CanonicalSubscription -> "${label.canonicalName} 订阅额度"
-    is QuotaProviderLabel.CanonicalSuffixed -> "${label.canonicalName} · ${label.suffix}"
-    is QuotaProviderLabel.Raw -> label.text
+internal fun QuotaProviderLabel.renderName(res: Resources): String = when (this) {
+    QuotaProviderLabel.ManualBudget -> res.getString(R.string.quota_provider_manual_budget)
+    is QuotaProviderLabel.CanonicalSubscription ->
+        res.getString(R.string.quota_provider_subscription, canonicalName)
+    is QuotaProviderLabel.CanonicalSuffixed ->
+        res.getString(R.string.quota_provider_suffixed, canonicalName, suffix)
+    is QuotaProviderLabel.Raw -> text
 }
 
 
-internal fun QuotaProviderStatus.localizedLabel(): String = when (this) {
-    QuotaProviderStatus.Ok -> "来源已同步"
-    QuotaProviderStatus.Stale -> "历史数据"
-    QuotaProviderStatus.Unsupported -> "当前不支持"
-    QuotaProviderStatus.AuthRequired -> "需要授权"
-    QuotaProviderStatus.Error -> "暂时不可用"
+internal fun QuotaProviderEnvelope.renderDisplayName(res: Resources): String = resolveDisplayLabel().renderName(res)
+
+
+internal fun QuotaProviderStatus.renderLabel(res: Resources): String = when (this) {
+    QuotaProviderStatus.Ok -> res.getString(R.string.quota_provider_status_ok)
+    QuotaProviderStatus.Stale -> res.getString(R.string.quota_provider_status_stale)
+    QuotaProviderStatus.Unsupported -> res.getString(R.string.quota_provider_status_unsupported)
+    QuotaProviderStatus.AuthRequired -> res.getString(R.string.quota_provider_status_auth_required)
+    QuotaProviderStatus.Error -> res.getString(R.string.quota_provider_status_error)
 }
 
 
-internal fun QuotaWindowStatus.localizedLabel(): String = when (this) {
-    QuotaWindowStatus.Ok -> "数据新鲜"
-    QuotaWindowStatus.Stale -> "历史数据"
-    QuotaWindowStatus.AuthRequired -> "需要授权"
-    QuotaWindowStatus.Error -> "暂时不可用"
+internal fun QuotaWindowStatus.renderLabel(res: Resources): String = when (this) {
+    QuotaWindowStatus.Ok -> res.getString(R.string.quota_window_status_ok)
+    QuotaWindowStatus.Stale -> res.getString(R.string.quota_window_status_stale)
+    QuotaWindowStatus.AuthRequired -> res.getString(R.string.quota_window_status_auth_required)
+    QuotaWindowStatus.Error -> res.getString(R.string.quota_window_status_error)
 }
 
 
@@ -180,8 +194,9 @@ internal fun QuotaWindowSnapshot.resolveWindowLabel(providerName: String? = null
         return ResolvedQuotaWindowLabel(prefix = meaningfulPrefix, semantic = semantic)
     }
     val normalizedRawLabel = windowLabel.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
-    val isRedundantRaw = normalizedRawLabel.isGenericQuotaWindowLabel() ||
-        normalizedRawLabel == semantic.renderChineseFull().lowercase(Locale.ROOT)
+    // 只和**语言无关的上游形状表**比对，不再和「当前语言的渲染结果」比对：
+    // 后者让去重结果跟着界面语言变（英文界面下「每周额度 · Weekly quota」会说两遍）。
+    val isRedundantRaw = normalizedRawLabel.isGenericQuotaWindowLabel()
     return ResolvedQuotaWindowLabel(
         prefix = if (isRedundantRaw) null else windowLabel.trim().takeIf(String::isNotEmpty),
         semantic = semantic
@@ -189,51 +204,54 @@ internal fun QuotaWindowSnapshot.resolveWindowLabel(providerName: String? = null
 }
 
 
-internal fun QuotaWindowSemantic.renderChineseFull(): String = when (this) {
-    QuotaWindowSemantic.Credits -> "额外用量余额"
-    QuotaWindowSemantic.Weekly -> "每周额度"
-    QuotaWindowSemantic.Daily -> "每日额度"
-    is QuotaWindowSemantic.DurationDays -> "$days 天额度"
-    is QuotaWindowSemantic.DurationHours -> "$hours 小时额度"
-    is QuotaWindowSemantic.DurationMinutes -> "$minutes 分钟额度"
-    QuotaWindowSemantic.FiveHour -> "5 小时额度"
-    QuotaWindowSemantic.Primary -> "主要额度窗口"
-    QuotaWindowSemantic.Secondary -> "次要额度窗口"
-    QuotaWindowSemantic.Tertiary -> "附加额度窗口"
+internal fun QuotaWindowSemantic.renderFull(res: Resources): String = when (this) {
+    QuotaWindowSemantic.Credits -> res.getString(R.string.quota_window_credits_full)
+    QuotaWindowSemantic.Weekly -> res.getString(R.string.quota_window_weekly_full)
+    QuotaWindowSemantic.Daily -> res.getString(R.string.quota_window_daily_full)
+    is QuotaWindowSemantic.DurationDays -> res.getString(R.string.quota_window_days_full, days)
+    is QuotaWindowSemantic.DurationHours -> res.getString(R.string.quota_window_hours_full, hours)
+    is QuotaWindowSemantic.DurationMinutes -> res.getString(R.string.quota_window_minutes_full, minutes)
+    QuotaWindowSemantic.FiveHour -> res.getString(R.string.quota_window_five_hour_full)
+    QuotaWindowSemantic.Primary -> res.getString(R.string.quota_window_primary_full)
+    QuotaWindowSemantic.Secondary -> res.getString(R.string.quota_window_secondary_full)
+    QuotaWindowSemantic.Tertiary -> res.getString(R.string.quota_window_tertiary_full)
+    // 未知窗口标签是上游原文（数据），没有可翻译的语义；长标签在紧凑位按字符截断。
     is QuotaWindowSemantic.Raw -> text
 }
 
 
-internal fun QuotaWindowSemantic.renderChineseCompact(): String = when (this) {
-    QuotaWindowSemantic.Credits -> "额度余额"
-    QuotaWindowSemantic.Weekly -> "每周"
-    QuotaWindowSemantic.Daily -> "每日"
-    is QuotaWindowSemantic.DurationDays -> "$days 天"
-    is QuotaWindowSemantic.DurationHours -> "$hours 小时"
-    is QuotaWindowSemantic.DurationMinutes -> "$minutes 分钟"
-    QuotaWindowSemantic.FiveHour -> "5 小时"
-    QuotaWindowSemantic.Primary -> "主要额度"
-    QuotaWindowSemantic.Secondary -> "次要额度"
-    QuotaWindowSemantic.Tertiary -> "附加额度"
+internal fun QuotaWindowSemantic.renderCompact(res: Resources): String = when (this) {
+    QuotaWindowSemantic.Credits -> res.getString(R.string.quota_window_credits_compact)
+    QuotaWindowSemantic.Weekly -> res.getString(R.string.quota_window_weekly_compact)
+    QuotaWindowSemantic.Daily -> res.getString(R.string.quota_window_daily_compact)
+    is QuotaWindowSemantic.DurationDays -> res.getString(R.string.quota_window_days_compact, days)
+    is QuotaWindowSemantic.DurationHours -> res.getString(R.string.quota_window_hours_compact, hours)
+    is QuotaWindowSemantic.DurationMinutes -> res.getString(R.string.quota_window_minutes_compact, minutes)
+    QuotaWindowSemantic.FiveHour -> res.getString(R.string.quota_window_five_hour_compact)
+    QuotaWindowSemantic.Primary -> res.getString(R.string.quota_window_primary_compact)
+    QuotaWindowSemantic.Secondary -> res.getString(R.string.quota_window_secondary_compact)
+    QuotaWindowSemantic.Tertiary -> res.getString(R.string.quota_window_tertiary_compact)
     is QuotaWindowSemantic.Raw -> text.take(20)
 }
 
 
-internal fun QuotaWindowSnapshot.localizedWindowLabel(providerName: String? = null): String {
-    val resolved = resolveWindowLabel(providerName)
-    val semanticText = resolved.semantic.renderChineseFull()
-    return resolved.prefix?.let { "$it · $semanticText" } ?: semanticText
+internal fun ResolvedQuotaWindowLabel.renderFull(res: Resources): String {
+    val semanticText = semantic.renderFull(res)
+    return prefix?.let { res.getString(R.string.quota_provider_prefixed_window, it, semanticText) } ?: semanticText
 }
 
 
-internal fun QuotaWindowSnapshot.localizedCompactWindowLabel(providerName: String? = null): String {
-    val semantic = resolveWindowSemantic()
-    val semanticText = semantic.renderChineseCompact()
+internal fun QuotaWindowSnapshot.renderWindowLabel(res: Resources, providerName: String? = null): String =
+    resolveWindowLabel(providerName).renderFull(res)
+
+
+internal fun QuotaWindowSnapshot.renderCompactWindowLabel(res: Resources, providerName: String? = null): String {
+    val semanticText = resolveWindowSemantic().renderCompact(res)
     val prefix = windowLabel.substringBeforeLast('·', missingDelimiterValue = "")
         .trim()
         .takeIf(String::isNotEmpty)
         ?.meaningfulWindowPrefix(providerName, providerId)
-    return prefix?.let { "$it · $semanticText" } ?: semanticText
+    return prefix?.let { res.getString(R.string.quota_provider_prefixed_window, it, semanticText) } ?: semanticText
 }
 
 
@@ -279,5 +297,5 @@ internal fun QuotaWindowSnapshot.stableWindowKind(): String = windowId
     .lowercase(Locale.ROOT)
 
 
-internal fun localizedQuotaDuration(minutes: Int): String = quotaDurationSemantic(minutes).renderChineseFull()
+internal fun renderQuotaDuration(minutes: Int, res: Resources): String = quotaDurationSemantic(minutes).renderFull(res)
 

@@ -35,12 +35,13 @@ import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.QuotaWallVisual
 import com.jeidorf.tokenledger.mobile.ambientQuotaWallColumns
 import com.jeidorf.tokenledger.mobile.drawableProgressWindows
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
 import com.jeidorf.tokenledger.mobile.next
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.quotaProgressWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.renderDisplayName
 
 /**
  * D4 额度墙：大号半环仪表盘网格。
@@ -54,6 +55,7 @@ internal fun V2AmbientQuotaWall(
     viewport: AmbientViewportPolicy
 ) {
     val quota = state.quota as? QuotaUiState.Available
+    val res = LocalContext.current.resources
     val providers = quota?.snapshot?.providers.orEmpty()
     val allWindows = quotaProgressWindowsForDisplay(providers, Int.MAX_VALUE)
     var visual by rememberSaveable { mutableStateOf(QuotaWallVisual.Ring) }
@@ -157,7 +159,7 @@ internal fun V2AmbientQuotaWall(
             ?.filter { it.drawableProgressWindows().isEmpty() }
             ?.forEach { provider ->
                 Text(
-                    "${provider.localizedDisplayName()} · ${v2QuotaReason(provider.reasonCode, provider.scope)}",
+                    "${provider.renderDisplayName(res)} · ${v2QuotaReason(provider.reasonCode, provider.scope)}",
                     color = palette.faint,
                     fontSize = AmbientFont.body,
                     maxLines = 2,

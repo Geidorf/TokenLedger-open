@@ -465,43 +465,44 @@ class LedgerUiLogicTest {
 
     @Test
     fun quotaHeadlineNeverDowngradesExplicitErrorsToAHistoryBadge() {
+        // 断言的是**语义**（ADR-ARCH-235）：显式错误不能降级成历史徽标；措辞在资源里。
         assertEquals(
-            "暂时不可用",
-            quotaProviderHeadlineLabel(
+            QuotaProviderHeadline.ProviderStatus(QuotaProviderStatus.Error),
+            quotaProviderHeadline(
                 QuotaProviderStatus.Error,
                 showingCachedData = false,
                 hasFreshWindow = false
             )
         )
         assertEquals(
-            "需要授权",
-            quotaProviderHeadlineLabel(
+            QuotaProviderHeadline.ProviderStatus(QuotaProviderStatus.AuthRequired),
+            quotaProviderHeadline(
                 QuotaProviderStatus.AuthRequired,
                 showingCachedData = true,
                 hasFreshWindow = false
             )
         )
         assertEquals(
-            "历史数据",
-            quotaProviderHeadlineLabel(
+            QuotaProviderHeadline.Historical,
+            quotaProviderHeadline(
                 QuotaProviderStatus.Stale,
                 showingCachedData = false,
                 hasFreshWindow = false
             )
         )
         assertEquals(
-            "暂无额度数据",
-            quotaProviderHeadlineLabel(
+            QuotaProviderHeadline.NoData,
+            quotaProviderHeadline(
                 QuotaProviderStatus.Ok,
                 showingCachedData = false,
                 hasFreshWindow = false
             )
         )
         assertEquals(
-            "历史数据 · 更新于 10:30",
-            quotaHistoryMetadataLabel(QuotaProviderStatus.Stale, "10:30")
+            QuotaHistoryMetadata(QuotaProviderStatus.Stale, "10:30"),
+            quotaHistoryMetadata(QuotaProviderStatus.Stale, "10:30")
         )
-        assertEquals(null, quotaHistoryMetadataLabel(QuotaProviderStatus.Ok, "10:30"))
+        assertEquals(null, quotaHistoryMetadata(QuotaProviderStatus.Ok, "10:30"))
     }
 
     @Test
