@@ -34,6 +34,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 
 /**
  * D2 节奏：主角是 24 小时曲线与昨日对比线，数字退居标题行。
@@ -68,7 +71,7 @@ internal fun V2AmbientPulse(
             .fillMaxSize()
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources))
                 } else {
                     Modifier
                 }
@@ -151,7 +154,7 @@ internal fun V2AmbientPulse(
         }
         V2AmbientMetricTriple(palette, stats, profile, Modifier.fillMaxWidth())
         Text(
-            "${state.query.range.label} · ${tokenDisplayMode.label} Token · ${ambientCadenceLabel(profile)}",
+            "${state.query.range.label} · ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token · ${ambientCadenceLabel(profile)}",
             color = palette.faint,
             fontSize = AmbientFont.small
         )

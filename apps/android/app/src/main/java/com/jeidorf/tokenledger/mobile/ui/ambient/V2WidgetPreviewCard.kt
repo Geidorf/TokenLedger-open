@@ -95,6 +95,7 @@ import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 
 /**
  * 待机屏子页的缩略画面：只画「屏幕」本身，模式名、说明与彩屏 / 墨水屏切换由子页的标题行负责。
@@ -285,7 +286,7 @@ internal fun V2AmbientPreviewHero(
     Row(
         Modifier
             .fillMaxWidth()
-            .tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange),
+            .tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources)),
         verticalAlignment = Alignment.Bottom
     ) {
         Text(
@@ -307,7 +308,7 @@ internal fun V2AmbientPreviewHero(
                 fontFamily = mono
             )
             Text(
-                "${state.query.range.label} · ${tokenDisplayMode.label}",
+                "${state.query.range.label} · ${tokenDisplayMode.renderLabel(LocalContext.current.resources)}",
                 color = palette.faint,
                 fontSize = AmbientFont.micro
             )
@@ -409,7 +410,7 @@ internal fun V2WidgetPreview(
             .fillMaxWidth()
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources))
                 } else {
                     Modifier
                 }
@@ -423,7 +424,7 @@ internal fun V2WidgetPreview(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        if (onTokenDisplayModeChange != null) "${tokenDisplayMode.label} Token · 点击切换" else "${tokenDisplayMode.label} Token",
+                        if (onTokenDisplayModeChange != null) "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token · 点击切换" else "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token",
                         color = palette.text,
                         fontSize = AmbientFont.small,
                         fontWeight = FontWeight.SemiBold

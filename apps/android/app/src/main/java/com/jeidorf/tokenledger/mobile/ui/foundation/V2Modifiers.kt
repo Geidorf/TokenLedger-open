@@ -142,9 +142,15 @@ internal fun nextTokenDisplayMode(current: TokenDisplayMode): TokenDisplayMode =
     TokenDisplayMode.All -> TokenDisplayMode.Effective
 }
 
+/**
+ * 口径切换开关。两个标签由调用方渲染后传入（ADR-ARCH-269）：这里是 **Modifier 扩展、不是 composable**，
+ * 拿不到 `Resources`——写死中文会让英文界面下读屏念中文。
+ */
 internal fun Modifier.tokenModeToggle(
     current: TokenDisplayMode,
     onChange: (TokenDisplayMode) -> Unit,
+    currentLabel: String,
+    nextLabel: String,
     displayedValue: String? = null
 ): Modifier {
     val next = nextTokenDisplayMode(current)
@@ -156,11 +162,11 @@ internal fun Modifier.tokenModeToggle(
         }
     ).semantics(mergeDescendants = displayedValue != null) {
         contentDescription = if (displayedValue == null) {
-            "${current.label} Token，双击切换为${next.label} Token"
+            "$currentLabel Token，双击切换为$nextLabel Token"
         } else {
-            "${current.label} Token $displayedValue，双击切换为${next.label} Token"
+            "$currentLabel Token $displayedValue，双击切换为$nextLabel Token"
         }
-        stateDescription = "当前为${current.label} Token"
-        onClick("切换为${next.label} Token", null)
+        stateDescription = "当前为$currentLabel Token"
+        onClick("切换为$nextLabel Token", null)
     }
 }

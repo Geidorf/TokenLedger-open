@@ -48,6 +48,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.observeChoiceBounds
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 
 /**
  * 用量子页签（重构方案 v2）：对齐参考设计的下划线页签——一整行文字，选中项正文色加粗，
@@ -194,10 +197,15 @@ internal fun V2TokenModeToggle(
     onChange: (TokenDisplayMode) -> Unit
 ) {
     androidx.compose.foundation.layout.Row(
-        Modifier.heightIn(min = 48.dp).tokenModeToggle(current, onChange),
+        Modifier.heightIn(min = 48.dp).tokenModeToggle(
+            current,
+            onChange,
+            currentLabel = current.renderLabel(LocalContext.current.resources),
+            nextLabel = nextTokenDisplayMode(current).renderLabel(LocalContext.current.resources)
+        ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("${current.label} Token", color = palette.blue, fontSize = LedgerFont.body)
+        Text("${current.renderLabel(LocalContext.current.resources)} Token", color = palette.blue, fontSize = LedgerFont.body)
         Icon(Icons.Default.SwapHoriz, null, tint = palette.blue, modifier = Modifier.size(V2_ICON_INLINE))
     }
 }

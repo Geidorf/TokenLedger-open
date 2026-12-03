@@ -1079,7 +1079,8 @@ test('Android 导航复用分段控件，内容指标直接点击切换', () => 
   // 走 tokenModeToggle 的直接点击。它仍是内容指标的直接点击切换，正是本条标题说的那一类。
   const tokenToggle = androidUiDeclaration('V2TokenModeToggle');
   assert.doesNotMatch(tokenToggle, /V2SegmentedToggle\(/u, 'Token 口径又长出了一整行分段按钮');
-  assert.match(tokenToggle, /\.tokenModeToggle\(current, onChange\)/u, 'Token 口径没走 Switch 语义的直接点击');
+  // ADR-ARCH-269：多了两个标签参数（currentLabel / nextLabel）。
+  assert.match(tokenToggle, /\.tokenModeToggle\([\s\S]{0,120}?currentLabel = current\.renderLabel\(/u, 'Token 口径没走 Switch 语义的直接点击');
   // 模型分布此前是两个全宽 TextButton，语义还是 RadioButton，与趋势卡的 Tab 对不上。
   const modelCard = androidUiDeclaration('V2ModelDistributionCard');
   assert.match(modelCard, /clickable\(\s*role = Role\.Button, onClickLabel =/u);
@@ -1107,7 +1108,8 @@ test('Android token and cost switches expose action-specific TalkBack labels', (
   const androidUi = readAndroidDashboardUi();
   // 概览卡的主数字本身就是切换入口（Modifier.tokenModeToggle），它仍然是 Switch；
   // T10.130 只把"卡片外的那个双态控件"换成了分段控件。
-  assert.match(androidUi, /"\$\{current\.label\} Token，双击切换为\$\{next\.label\} Token"[\s\S]*?onClick\("切换为\$\{next\.label\} Token", null\)/);
+  // ADR-ARCH-269：两个标签由调用方渲染后传进 Modifier（`tokenModeToggle` 拿不到 `Resources`）。
+  assert.match(androidUi, /"\$currentLabel Token，双击切换为\$nextLabel Token"[\s\S]*?onClick\("切换为\$nextLabel Token", null\)/);
   assert.match(androidUi, /contentDescription = costMaskAccessibilityDescription\(isCostMasked\)[\s\S]*?onClick\(costMaskActionLabel\(isCostMasked\), null\)/);
   // T10.207（T10.154 A02）：隐藏费用开关的动作名与描述只在 LedgerUiLogic 写一次，叫法「显示 / 隐藏预估费用」。
   const logic = readAndroidLogicSources();
@@ -1125,10 +1127,10 @@ test('Android dashboard token mode exposes exactly one switch entry per surface'
   // 念到名字：不带数值时描述是「当前口径 Token，双击切换为下一口径 Token」。
   const tokenToggle = androidUiDeclaration('V2TokenModeToggle');
   assert.doesNotMatch(tokenToggle, /V2SegmentedToggle\(/u);
-  assert.match(tokenToggle, /\.heightIn\(min = 48\.dp\)\.tokenModeToggle\(current, onChange\)/u);
+  assert.match(tokenToggle, /\.heightIn\(min = 48\.dp\)\.tokenModeToggle\([\s\S]{0,160}?currentLabel = current\.renderLabel\(/u);
   assert.match(
     androidUiDeclaration('Modifier.tokenModeToggle'),
-    /role = Role\.Switch[\s\S]*?if \(displayedValue == null\) \{\s*"\$\{current\.label\} Token，双击切换为\$\{next\.label\} Token"/u,
+    /role = Role\.Switch[\s\S]*?if \(displayedValue == null\) \{\s*"\$currentLabel Token，双击切换为\$nextLabel Token"/u,
   );
   assert.doesNotMatch(tokenToggle, /切换口径/u, '轮转开关的说明行应随控件一起删掉');
 
@@ -1147,7 +1149,8 @@ test('Android dashboard token mode exposes exactly one switch entry per surface'
   assert.doesNotMatch(overviewHero, /V2TokenModeToggle\(/);
   assert.match(
     overviewHero,
-    /\.heightIn\(min = 48\.dp\)[\s\S]{0,160}?\.tokenModeToggle\(\s*current = tokenDisplayMode,[\s\S]{0,160}?displayedValue = formattedTokens/,
+    // ADR-ARCH-269：两个标签参数插在 displayedValue 之前，跨度放到 400 字。
+    /\.heightIn\(min = 48\.dp\)[\s\S]{0,160}?\.tokenModeToggle\(\s*current = tokenDisplayMode,[\s\S]{0,400}?displayedValue = formattedTokens/,
   );
   assert.match(
     androidUi,

@@ -23,7 +23,7 @@ fun UniformTrendScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Uniform sources 390x844", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Uniform sources 390x844", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1f, uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun UniformSourcesScreenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Dark, destination = MobileDestination.Usage, insightPane = InsightPane.Sources)

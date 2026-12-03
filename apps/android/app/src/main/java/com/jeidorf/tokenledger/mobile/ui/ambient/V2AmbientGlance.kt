@@ -35,6 +35,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 
 /**
  * D1 一瞥：一个数字、一个涨跌、一条无坐标轴的走势线。
@@ -51,6 +54,7 @@ internal fun V2AmbientGlance(
     profile: AmbientRenderProfile,
     onTokenDisplayModeChange: ((TokenDisplayMode) -> Unit)?
 ) {
+    val tokenModeWord = tokenDisplayMode.renderLabel(LocalContext.current.resources)
     val tokens = displayedTokenCount(
         tokenDisplayMode,
         stats.summary.effectiveTokens,
@@ -66,14 +70,14 @@ internal fun V2AmbientGlance(
             .fillMaxSize()
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources))
                 } else {
                     Modifier
                 }
             )
             .semantics {
                 contentDescription =
-                    "一瞥模式。${state.query.range.label}${tokenDisplayMode.label} Token $heroLabel，$directionalDelta"
+                    "一瞥模式。${state.query.range.label}$tokenModeWord Token $heroLabel，$directionalDelta"
             }
     ) {
         val widthBudget = maxWidth.value / max(heroLabel.length, 3) * 1.68f
@@ -86,7 +90,7 @@ internal fun V2AmbientGlance(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "${state.query.range.label} · ${tokenDisplayMode.label} TOKEN · 更新 ${ambientUpdatedTime(state)}",
+                "${state.query.range.label} · $tokenModeWord TOKEN · 更新 ${ambientUpdatedTime(state)}",
                 color = palette.faint,
                 fontSize = (heroDp * 0.085f).coerceIn(10f, 18f).sp,
                 fontWeight = FontWeight.Bold,

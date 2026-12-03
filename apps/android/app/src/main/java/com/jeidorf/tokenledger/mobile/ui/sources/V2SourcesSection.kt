@@ -57,6 +57,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 
 internal data class V2SourceAnalysisPreparedData(
     val tools: List<ToolStat>,
@@ -127,7 +128,7 @@ internal fun V2SourceAnalysis(
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically).then(
                     if (showCost) Modifier.clickable(role = Role.Button, onClickLabel = res.getString(R.string.sources_switch_currency)) {
                         setCurrency(if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY)
-                    } else Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, v2FormatTokens(totalTokens))
+                    } else Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources), v2FormatTokens(totalTokens))
                 )
             )
             if (showCost) {

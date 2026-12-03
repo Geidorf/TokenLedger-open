@@ -103,6 +103,7 @@ import com.jeidorf.tokenledger.mobile.ui.onboarding.doneCount
 import com.jeidorf.tokenledger.mobile.ui.onboarding.rememberV2DeviceFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.v2OnboardingFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.v2OnboardingSteps
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 /** 「我的」页要往外调的动作。偏好类的回调直接改持久化设置，由上层回写状态。 */
 internal class V2MeActions(
@@ -514,7 +515,7 @@ private fun V2MePreferencesCard(
         V2MeDivider(palette)
         V2MeRow(palette, title = stringResource(R.string.me_currency), value = "${currency.code} · ${currency.label}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
         V2MeDivider(palette)
-        V2MeRow(palette, title = stringResource(R.string.me_token_mode), value = tokenDisplayMode.label, chevron = true, onClick = { dialog = V2MePreferenceDialog.TokenMode })
+        V2MeRow(palette, title = stringResource(R.string.me_token_mode), value = tokenDisplayMode.renderLabel(LocalContext.current.resources), chevron = true, onClick = { dialog = V2MePreferenceDialog.TokenMode })
         V2MeDivider(palette)
         V2MeSwitchRow(palette, stringResource(R.string.me_hide_costs), stringResource(R.string.me_hide_costs_meta), costMasked) { toggleCostMask() }
         V2MeDivider(palette)

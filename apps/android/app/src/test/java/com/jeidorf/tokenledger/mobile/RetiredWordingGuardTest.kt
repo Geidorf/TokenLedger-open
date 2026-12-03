@@ -97,14 +97,19 @@ class RetiredWordingGuardTest {
         // 断言整个 main 源集而不是某一个文件：文案会随重构在文件之间移动
         // （例如格式化与展示文案拆到 LedgerFormatting.kt），钉死文件名会让「拆文件」变成假失败。
         val allLiterals = sources.values.flatMap { KotlinStringLiterals.of(it) }.toSet()
-        listOf("含缓存", "预估费用已隐藏，双击显示", "隐藏预估费用", "不可得", "预估费用不可得", "当前范围暂无费用趋势")
+        // 「含缓存」已随 `TokenDisplayMode.label` 迁进 strings.xml（ADR-ARCH-269），不再出现在 Kotlin 字面量里。
+        listOf("预估费用已隐藏，双击显示", "隐藏预估费用", "不可得", "预估费用不可得", "当前范围暂无费用趋势")
             .forEach { assertTrue("main 源集应含「$it」", it in allLiterals) }
         assertTrue(
             "strings.xml 应含预估费用",
             stringResources().values.flatten().any { it.contains("预估费用") }
         )
         // A-Q8：Token 口径的「全部」改叫「含缓存」；存储值不变，已存偏好照常读回。
-        assertEquals("含缓存", TokenDisplayMode.All.label)
+        // ADR-ARCH-269：枚举上不再有 `label`，口径名在资源里。
+        assertTrue(
+            "strings.xml 应含 A-Q8 改名的「含缓存」",
+            stringResources().values.flatten().any { it == "含缓存" }
+        )
         assertEquals(TokenDisplayMode.All, TokenDisplayMode.fromStored("all"))
     }
 

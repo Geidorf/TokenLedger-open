@@ -23,11 +23,15 @@ enum class LedgerAppearance(val storedValue: String, val label: String) {
     }
 }
 
-internal enum class TokenDisplayMode(val storedValue: String, val label: String) {
-    Effective("effective", "有效"),
+/**
+ * Token 口径。**不再带 `label`**（ADR-ARCH-269）：「有效 / 含缓存」两句在 `values/` 与 `values-en/`，
+ * 由 `renderLabel(res)` 取。`tokenModeToggle` 是 Modifier 扩展、拿不到资源，两个标签由调用方传参。
+ */
+internal enum class TokenDisplayMode(val storedValue: String) {
+    Effective("effective"),
     // A-Q8（T10.172 Q8）：范围里已有「全部」，Token 口径的这一档改叫「含缓存」，与桌面「概览含缓存」
     // 一致。storedValue 不变，已存的偏好照常读回。
-    All("all", "含缓存");
+    All("all");
 
     companion object {
         fun fromStored(value: String?): TokenDisplayMode = entries.firstOrNull {

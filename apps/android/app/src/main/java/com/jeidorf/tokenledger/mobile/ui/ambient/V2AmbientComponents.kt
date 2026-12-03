@@ -115,6 +115,7 @@ import kotlin.math.min
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 
 /** 涨跌语义 -> 颜色。E-ink 调色板里 green/amber 本身已是灰阶，无需特判。 */
 internal fun MobileV2Palette.deltaColor(tone: DeltaTone): Color = when (tone) {
@@ -197,6 +198,8 @@ internal fun V2AmbientTokenBlock(
         stats.summary.cachedTokens
     )
     val displayedTokenLabel = v2FormatTokens(displayedTokens)
+    // `semantics { }` 不是 composable 上下文（ADR-ARCH-263 的坑）。
+    val tokenModeWord = tokenDisplayMode.renderLabel(LocalContext.current.resources)
     val density = LocalDensity.current
     val preferredTokenSize = when (displayedTokenLabel.length) {
         in 0..5 -> 172f
@@ -209,13 +212,13 @@ internal fun V2AmbientTokenBlock(
         modifier = modifier
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources))
                 } else {
                     Modifier
                 }
             )
             .semantics {
-                contentDescription = "${state.query.range.label}${tokenDisplayMode.label} Token，${v2FormatTokens(displayedTokens)}，同期 $delta"
+                contentDescription = "${state.query.range.label}$tokenModeWord Token，${v2FormatTokens(displayedTokens)}，同期 $delta"
             }
     ) {
         val reservedHeight = 54f
@@ -246,7 +249,7 @@ internal fun V2AmbientTokenBlock(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${state.query.range.label} · ${tokenDisplayMode.label} Token",
+                    "${state.query.range.label} · $tokenModeWord Token",
                     color = palette.muted,
                     fontSize = AmbientFont.bodyLarge,
                     letterSpacing = 0.6.sp

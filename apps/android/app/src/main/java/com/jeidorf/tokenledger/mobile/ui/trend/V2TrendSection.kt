@@ -65,6 +65,7 @@ import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -134,6 +135,8 @@ internal fun V2TrendInsightCard(
                             Modifier.tokenModeToggle(
                                 current = tokenDisplayMode,
                                 onChange = onTokenDisplayModeChange,
+                                currentLabel = tokenDisplayMode.renderLabel(resources),
+                                nextLabel = nextTokenDisplayMode(tokenDisplayMode).renderLabel(resources),
                                 displayedValue = formattedTokens
                             )
                         } else {

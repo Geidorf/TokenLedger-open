@@ -48,6 +48,9 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 
 /**
  * D5 墨水日报：等宽排版的全文本版面，无实心色块、无环形进度。
@@ -120,7 +123,7 @@ internal fun V2AmbientLedger(
                 .fillMaxWidth()
                 .then(
                     if (onTokenDisplayModeChange != null) {
-                        Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                        Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources))
                     } else {
                         Modifier
                     }
@@ -138,7 +141,7 @@ internal fun V2AmbientLedger(
                 maxLines = 1
             )
             Text(
-                "${tokenDisplayMode.label} TOKEN",
+                "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} TOKEN",
                 color = palette.muted,
                 fontSize = AmbientFont.body,
                 fontFamily = FontFamily.Monospace,
@@ -264,7 +267,7 @@ internal fun V2AmbientLedgerLandscape(
                         .fillMaxWidth()
                         .then(
                             if (onTokenDisplayModeChange != null) {
-                                Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                                Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources))
                             } else {
                                 Modifier
                             }
@@ -282,7 +285,7 @@ internal fun V2AmbientLedgerLandscape(
                         maxLines = 1
                     )
                     Text(
-                        "${tokenDisplayMode.label} TOKEN",
+                        "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} TOKEN",
                         color = palette.muted,
                         fontSize = AmbientFont.small,
                         fontFamily = FontFamily.Monospace,

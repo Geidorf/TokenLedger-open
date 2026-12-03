@@ -53,6 +53,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.sources.V2SourceTile
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 private const val SPLIT_COLLAPSED_ROWS = 8
 
@@ -78,6 +79,7 @@ internal fun V2UsageSplitCard(
     val masked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val context = LocalContext.current
+    val tokenTokenModeLabel = tokenDisplayMode.renderLabel(context.resources)
     val result = splitUsage(stats, dimension, metric, tokenDisplayMode, machineFiltered)
     val hideCost = metric == SplitMetric.Cost && masked
 
@@ -104,7 +106,7 @@ internal fun V2UsageSplitCard(
         V2SegmentedToggle(
             palette = palette,
             options = SplitMetric.entries.map {
-                val label = metricLabel(it, tokenDisplayMode)
+                val label = metricLabel(it, tokenTokenModeLabel)
                 V2Segment(it, label, contentDescription = "按${label}排序", activeContent = palette.blue, activeContainer = palette.blueSoft)
             },
             selected = metric,
@@ -132,8 +134,8 @@ internal fun V2UsageSplitCard(
                 Text(
                     buildString {
                         append("${rows.size} 个${spacedLabel(dimension.label)}")
-                        if (result.unknownCount > 0) append(" · ${result.unknownCount} 项${spacedLabel(metricLabel(metric, tokenDisplayMode))}不可得")
-                        append(if (hideCost) " · 费用已隐藏 · 按名称列出" else " · 按${spacedLabel(metricLabel(metric, tokenDisplayMode))}排序")
+                        if (result.unknownCount > 0) append(" · ${result.unknownCount} 项${spacedLabel(metricLabel(metric, tokenTokenModeLabel))}不可得")
+                        append(if (hideCost) " · 费用已隐藏 · 按名称列出" else " · 按${spacedLabel(metricLabel(metric, tokenTokenModeLabel))}排序")
                     }.replace("  ", " "),
                     color = palette.muted,
                     fontSize = LedgerFont.caption,
@@ -147,7 +149,7 @@ internal fun V2UsageSplitCard(
                     val secondary = if (metric == SplitMetric.Tokens) {
                         "${v2FormatNumber(row.requests)} 条记录"
                     } else {
-                        "${row.tokens?.let(::v2FormatTokens) ?: VALUE_UNAVAILABLE} ${tokenDisplayMode.label} Token"
+                        "${row.tokens?.let(::v2FormatTokens) ?: VALUE_UNAVAILABLE} ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token"
                     }
                     V2SplitRow(
                         palette = palette,
@@ -186,8 +188,8 @@ private fun splitColor(palette: MobileV2Palette, dimension: SplitDimension, name
 }
 
 /** Token 指标带上当前口径（有效 / 含缓存），与概览的口径开关一致。 */
-private fun metricLabel(metric: SplitMetric, mode: TokenDisplayMode): String =
-    if (metric == SplitMetric.Tokens) "${mode.label} Token" else metric.label
+private fun metricLabel(metric: SplitMetric, tokenModeLabel: String): String =
+    if (metric == SplitMetric.Tokens) "$tokenModeLabel Token" else metric.label
 
 /** 拉丁文标签夹在中文里时两侧留空格（「按 Token 排序」）；中文标签原样。 */
 private fun spacedLabel(label: String): String =

@@ -349,7 +349,7 @@ internal fun V2EntityHeroCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(entityKindLabel(entity.entity.kind), color = palette.blue, fontSize = LedgerFont.caption, fontWeight = FontWeight.Bold)
-                Text("${tokenDisplayMode.label} Token", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+                Text("${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
             }
             V2TokenModeToggle(palette, tokenDisplayMode, onTokenDisplayModeChange)
         }

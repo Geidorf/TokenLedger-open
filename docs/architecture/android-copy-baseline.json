@@ -13,7 +13,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaLogic.kt": 6,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerTheme.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerTrendLogic.kt": 21,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerUiLogic.kt": 4,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerUiLogic.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/MainActivity.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ModelDistribution.kt": 5,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaCache.kt": 1,

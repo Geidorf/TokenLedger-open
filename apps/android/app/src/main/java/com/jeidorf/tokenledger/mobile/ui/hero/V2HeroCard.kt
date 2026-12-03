@@ -71,6 +71,7 @@ import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 /**
  * 用量概览主区（重构方案 v2，对齐参考设计）：一句变化说明 → 一张分格汇总卡 → 一张 Token 走势卡。
@@ -106,7 +107,7 @@ internal fun V2HeroCard(
         V2Card(palette, contentPadding = PaddingValues(0.dp)) {
             val tokenCell: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier.padding(LedgerSpace.lg), verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)) {
-                    Text("${tokenDisplayMode.label} Token", color = palette.muted, style = LedgerType.caption)
+                    Text("${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token", color = palette.muted, style = LedgerType.caption)
                     V2HeroTokenValueRow(
                         palette = palette,
                         displayedTokens = displayedTokens,
@@ -216,6 +217,8 @@ internal fun V2HeroTokenValueRow(
             .tokenModeToggle(
                 current = tokenDisplayMode,
                 onChange = onTokenDisplayModeChange,
+                currentLabel = tokenDisplayMode.renderLabel(LocalContext.current.resources),
+                nextLabel = nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources),
                 displayedValue = formattedTokens
             ),
         horizontalArrangement = Arrangement.spacedBy(LedgerSpace.sm),
@@ -238,9 +241,9 @@ internal fun V2HeroTokenValueRow(
                 .padding(horizontal = LedgerSpace.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(tokenDisplayMode.label, color = palette.text, style = LedgerType.labelS, fontWeight = FontWeight.SemiBold)
+            Text(tokenDisplayMode.renderLabel(LocalContext.current.resources), color = palette.text, style = LedgerType.labelS, fontWeight = FontWeight.SemiBold)
             Text(" ⇄ ", color = palette.faint, style = LedgerType.labelS)
-            Text(nextMode.label, color = palette.faint, style = LedgerType.labelS)
+            Text(nextMode.renderLabel(LocalContext.current.resources), color = palette.faint, style = LedgerType.labelS)
         }
     }
 }

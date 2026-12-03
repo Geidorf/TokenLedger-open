@@ -250,6 +250,7 @@
 - [ADR-ARCH-264](#adr-arch-264) 对比标签收成语义档位；顺手删掉零调用方的 `v2QuotaAbsolute`
 - [ADR-ARCH-265](#adr-arch-265) 重置文案进资源；`V2Formatters` 余 2 条（都卡在「22 个调用点」那一类）
 - [ADR-ARCH-266](#adr-arch-266) 待机/摆件设置页清零：12 条新键 + 4 条复用，`V2MeStandby` 归零
+- [ADR-ARCH-267](#adr-arch-267) `TokenDisplayMode` 去掉 `label`：标签由调用方渲染后传进 Modifier
 
 ---
 
@@ -5673,3 +5674,33 @@ composable 里且都有 `Resources`，所以这是一次机械改动——**没�
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败，中文逐字未变）、`test:frontend` 330、`check:architecture`、`check:docs`、
 `check:copy`（安卓 1,137/103 → **1,120/102**）。
+
+## ADR-ARCH-267 `TokenDisplayMode` 去掉 `label`：标签由调用方渲染后传进 Modifier
+
+**背景**：`TokenDisplayMode` 自带 `label`（「有效 / 含缓存」），15 处调用点直接读它。上一轮尝试批量替换时
+被回滚，因为 `label` 这个字段名被**四个枚举共用**，按行替换会互相污染（见 backlog 里 298 那次的记录）。
+
+**这次的做法（可复现的顺序）**：
+
+1. **先给 `Modifier.tokenModeToggle` 加两个参数**（`currentLabel` / `nextLabel`）。它是 **Modifier 扩展、
+   不是 composable**，拿不到 `Resources`，所以标签必须由调用方算好传进来。这一步不删枚举字段，
+   改完就能编译——把「连锁点」先解开；
+2. 再逐处把 `tokenDisplayMode.label` 换成 `renderLabel(...)`；**`AmbientMode` / `ReportMetricMode` /
+   `LedgerAppearance` 的 `label` 一律不动**（它们仍是中文，属于后面的批次）；
+3. 最后才删枚举字段，编译器把漏网的调用点全部指出来。
+
+**两处 `semantics { }` 里要先算好**（`ambientComponents` / `ambientGlance`）：那里不是 composable 上下文，
+直接调 `renderLabel(LocalContext.current.resources)` 会报 `@Composable invocations can only happen…`
+——提成 `val tokenModeWord` 再用（ADR-ARCH-263 的同一坑，这次一次就避开了）。
+
+**测试口径**：`RetiredWordingGuardTest` 从「断言 `TokenDisplayMode.All.label == 含缓存`」改成
+「断言 `strings.xml` 里含这句话」——枚举上已经没有这个字段，而「A-Q8 改名生效」这条契约本身要留着。
+`test:frontend` 里三条读源码的断言改守 `$currentLabel` / `currentLabel = current.renderLabel(`。
+
+**截图**：4 个 sources 相关预览补 `locale = "zh-rCN"` 后重录，逐张与旧图**像素完全一致**；
+另外 3 个 `AmbientPulse*` / `AmbientGlanceLandscape` 是**已知抖动**（backlog「已知不稳定用例」），
+这次重录后全套通过。重录前后各跑一次全套都绿。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot` 344/0、`test:frontend` 330、`check:architecture`、`check:docs`、
+`check:copy`（安卓 1,120/102 → **1,118/102**；`LedgerUiLogic.kt` 4 → 2）。

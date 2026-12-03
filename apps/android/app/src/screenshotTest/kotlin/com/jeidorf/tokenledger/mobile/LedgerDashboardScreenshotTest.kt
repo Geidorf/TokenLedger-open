@@ -78,7 +78,7 @@ fun LedgerDashboardLongSourceIdentitiesOverviewScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongSourceIdentitiesLargeTextScreenshot() {
     LedgerDashboardPreviewHost(
@@ -829,7 +829,7 @@ fun LedgerDashboardInsightsDataBarsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsSourcesScreenshot() {
     LedgerDashboardPreviewHost(
@@ -846,7 +846,7 @@ fun LedgerDashboardInsightsSourcesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsSourcesCompactScreenshot() {
     LedgerDashboardPreviewHost(
