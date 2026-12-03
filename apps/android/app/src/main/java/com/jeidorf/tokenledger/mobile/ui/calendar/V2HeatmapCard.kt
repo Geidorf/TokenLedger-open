@@ -30,6 +30,8 @@ import com.jeidorf.tokenledger.mobile.ui.charts.V2HeatmapScaleLegend
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 internal data class V2HeatmapCardAggregates(
     val activeDays: Int,
@@ -46,7 +48,12 @@ internal fun V2HeatmapCard(
 ) {
     if (!axis.isTrusted) {
         V2Card(palette) {
-            Text(axis.unavailableReason ?: "当前范围日历不可得", color = palette.muted, fontSize = LedgerFont.label)
+            Text(
+                axis.unavailableReasonRes?.let { stringResource(it) }
+                    ?: stringResource(R.string.heatmap_calendar_unavailable),
+                color = palette.muted,
+                fontSize = LedgerFont.label
+            )
         }
         return
     }

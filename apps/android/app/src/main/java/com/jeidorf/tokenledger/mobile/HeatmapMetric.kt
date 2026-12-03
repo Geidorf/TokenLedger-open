@@ -3,6 +3,7 @@ package com.jeidorf.tokenledger.mobile
 import java.math.BigDecimal
 import java.util.Locale
 import org.json.JSONObject
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 日历热力图的着色指标（契约 dashboard-stats-v2 §2.6）。有效 Token 一定有；记录数与费用
@@ -30,10 +31,10 @@ internal data class HeatmapValueFormat(
 }
 
 /** 指标不可得时日历卡上的说明。 */
-internal fun heatmapMetricUnavailableReason(metric: HeatmapMetric): String = when (metric) {
-    HeatmapMetric.Tokens -> "当前范围没有可信的日期覆盖"
-    HeatmapMetric.Requests -> "云端还没有逐日记录数（需要部署最新的云端函数），先看有效 Token"
-    HeatmapMetric.Cost -> "这段时间有日子缺少估价，或云端还没部署逐日费用；不画费用热力，免得把缺失当成 0"
+internal fun heatmapMetricUnavailableReason(metric: HeatmapMetric): Int = when (metric) {
+    HeatmapMetric.Tokens -> R.string.insight_calendar_untrusted_coverage
+    HeatmapMetric.Requests -> R.string.insight_calendar_requests_unavailable
+    HeatmapMetric.Cost -> R.string.insight_calendar_cost_unavailable
 }
 
 /** 选中指标的逐日数值；该指标不可得时返回 null。 */

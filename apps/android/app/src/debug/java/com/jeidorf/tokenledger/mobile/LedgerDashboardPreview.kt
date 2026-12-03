@@ -80,7 +80,7 @@ internal fun LedgerDashboardPreviewHost(
                     state = state.copy(calendarHeatmap = state.visibleData?.let { data ->
                         val axis = buildInsightCalendarAxis(data, state.query)
                         if (!axis.isTrusted || axis.selectableStart == null || axis.selectableEnd == null) {
-                            CalendarHeatmapUiState.Unavailable(state.query, axis.unavailableReason ?: "预览日历不可得")
+                            CalendarHeatmapUiState.Unavailable(state.query, axis.unavailableReasonText ?: "预览日历不可得")
                         } else CalendarHeatmapUiState.Available(data.heatmap, state.query, state.query,
                             axis.timezone.orEmpty(), data.meta?.generatedAt, axis.selectableStart.toString(),
                             axis.selectableEnd.toString(), false,

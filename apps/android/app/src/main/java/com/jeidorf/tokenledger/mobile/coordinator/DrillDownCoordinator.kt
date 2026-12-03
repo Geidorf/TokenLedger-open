@@ -221,13 +221,13 @@ internal class DrillDownCoordinator(
             InsightCalendarDateEligibility(
                 selectable = coverageStart != null && coverageEnd != null &&
                     selectedDate in coverageStart..coverageEnd,
-                unavailableReason = "日期不在当前可信覆盖范围内"
+                unavailableReasonText = "日期不在当前可信覆盖范围内"
             )
         } else null
         if (selectedDate == null || (!trustedTrendDate && (eligibility == null || !eligibility.selectable))) {
             onError(
                 DashboardUiError.Unexpected(
-                    eligibility?.unavailableReason ?: "该日期不在当前可信统计范围内"
+                    eligibility?.unavailableReasonText ?: "该日期不在当前可信统计范围内"
                 )
             )
             return false

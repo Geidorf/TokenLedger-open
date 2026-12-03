@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
 
 class InsightCalendarTest {
     @Test
@@ -109,10 +110,13 @@ class InsightCalendarTest {
         val timezoneConflict = stats(emptyMap()).copy(
             comparison = comparison("2026-09-03T12:00:00+08:00", "UTC")
         )
-        assertEquals("响应日历时区不一致", buildInsightCalendarAxis(timezoneConflict, year).unavailableReason)
         assertEquals(
-            "响应查询范围与全局范围不一致",
-            buildInsightCalendarAxis(stats(emptyMap()), DashboardQuery(range = RangeKey.Month)).unavailableReason
+            R.string.insight_calendar_timezone_mismatch,
+            buildInsightCalendarAxis(timezoneConflict, year).unavailableReasonRes
+        )
+        assertEquals(
+            R.string.insight_calendar_range_mismatch,
+            buildInsightCalendarAxis(stats(emptyMap()), DashboardQuery(range = RangeKey.Month)).unavailableReasonRes
         )
     }
 

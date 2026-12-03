@@ -46,7 +46,7 @@ fun CalendarMetricCostLightScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun CalendarMetricCostMissingScreenshot() {
     val stats = heatmapMetricPreviewStats(withCost = false) ?: return

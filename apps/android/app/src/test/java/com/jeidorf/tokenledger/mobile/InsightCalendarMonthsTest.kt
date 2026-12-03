@@ -7,6 +7,7 @@ import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
 
 class InsightCalendarMonthsTest {
     @Test
@@ -108,7 +109,7 @@ class InsightCalendarMonthsTest {
                     cells = emptyList(),
                     timezone = "Asia/Shanghai",
                     cutoffDate = null,
-                    unavailableReason = "响应未提供可信截止时间"
+                    unavailableReasonRes = R.string.insight_calendar_no_cutoff
                 )
             ).isEmpty()
         )

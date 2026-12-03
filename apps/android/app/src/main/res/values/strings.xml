@@ -929,4 +929,21 @@
     <string name="daily_amount_unit_usd">美元</string>
     <string name="daily_amount_below_cent">预估费用不足0.01%1$s</string>
     <string name="daily_amount_accessibility">预估费用%1$s%2$s</string>
+    <string name="insight_calendar_untrusted_coverage">当前范围没有可信日历覆盖</string>
+    <string name="insight_calendar_coverage_invalid">全局日历覆盖无效</string>
+    <string name="insight_calendar_no_trusted_dates">全局日历尚无可信日期</string>
+    <string name="insight_calendar_loading">正在加载全局日历</string>
+    <string name="insight_calendar_not_loaded">全局日历尚未加载</string>
+    <string name="insight_calendar_no_query_range">响应未提供查询范围</string>
+    <string name="insight_calendar_no_metadata">响应未提供日历元数据</string>
+    <string name="insight_calendar_no_timezone">响应未提供日历时区</string>
+    <string name="insight_calendar_timezone_invalid">响应日历时区无效</string>
+    <string name="insight_calendar_timezone_mismatch">响应日历时区不一致</string>
+    <string name="insight_calendar_range_mismatch">响应查询范围与全局范围不一致</string>
+    <string name="insight_calendar_data_invalid">响应日历数据无效</string>
+    <string name="insight_calendar_no_cutoff">响应未提供可信截止时间</string>
+    <string name="insight_calendar_custom_range_invalid">自定义范围日期无效</string>
+    <string name="insight_calendar_requests_unavailable">云端还没有逐日记录数（需要部署最新的云端函数），先看有效 Token</string>
+    <string name="insight_calendar_cost_unavailable">这段时间有日子缺少估价，或云端还没部署逐日费用；不画费用热力，免得把缺失当成 0</string>
+    <string name="heatmap_calendar_unavailable">当前范围日历不可得</string>
 </resources>

@@ -929,4 +929,21 @@
     <string name="daily_amount_unit_usd">US dollars</string>
     <string name="daily_amount_below_cent">Estimated cost below 0.01 %1$s</string>
     <string name="daily_amount_accessibility">Estimated cost %1$s %2$s</string>
+    <string name="insight_calendar_untrusted_coverage">No trusted calendar coverage in this range</string>
+    <string name="insight_calendar_coverage_invalid">Global calendar coverage invalid</string>
+    <string name="insight_calendar_no_trusted_dates">Global calendar has no trusted dates yet</string>
+    <string name="insight_calendar_loading">Loading the global calendar</string>
+    <string name="insight_calendar_not_loaded">Global calendar not loaded yet</string>
+    <string name="insight_calendar_no_query_range">Response did not include a query range</string>
+    <string name="insight_calendar_no_metadata">Response did not include calendar metadata</string>
+    <string name="insight_calendar_no_timezone">Response did not include a calendar timezone</string>
+    <string name="insight_calendar_timezone_invalid">Response calendar timezone invalid</string>
+    <string name="insight_calendar_timezone_mismatch">Response calendar timezone mismatch</string>
+    <string name="insight_calendar_range_mismatch">Response query range disagrees with the global range</string>
+    <string name="insight_calendar_data_invalid">Response calendar data invalid</string>
+    <string name="insight_calendar_no_cutoff">Response did not include a trusted cutoff</string>
+    <string name="insight_calendar_custom_range_invalid">Custom range dates invalid</string>
+    <string name="insight_calendar_requests_unavailable">The cloud has no daily request counts yet (deploy the latest cloud function); effective token is shown instead</string>
+    <string name="insight_calendar_cost_unavailable">Some days in this range lack a cost estimate, or the cloud has no daily cost function yet; the cost heatmap stays off so missing data is not read as zero</string>
+    <string name="heatmap_calendar_unavailable">Calendar unavailable in this range</string>
 </resources>

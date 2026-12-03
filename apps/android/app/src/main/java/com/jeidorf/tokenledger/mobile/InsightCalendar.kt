@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import androidx.annotation.StringRes
 
 internal enum class InsightCalendarCellAvailability {
     Covered,
@@ -41,11 +42,13 @@ internal data class InsightCalendarAxis(
     val cutoffDate: LocalDate?,
     val selectableStart: LocalDate? = null,
     val selectableEnd: LocalDate? = null,
-    val unavailableReason: String? = null,
+    @StringRes val unavailableReasonRes: Int? = null,
+    /** 上游直接给出的整句（例如云端状态消息）；优先于 [unavailableReasonRes]。 */
+    val unavailableReasonText: String? = null,
     /** 格内数值是哪个指标、怎么写成文字（§2.6）；默认有效 Token。 */
     val valueFormat: HeatmapValueFormat = HeatmapValueFormat()
 ) {
-    val isTrusted: Boolean get() = unavailableReason == null
+    val isTrusted: Boolean get() = unavailableReasonRes == null && unavailableReasonText == null
 
     fun isDateSelectable(date: LocalDate): Boolean =
         selectableStart?.let { start -> selectableEnd?.let { end -> date in start..end } } == true
@@ -58,10 +61,10 @@ internal fun buildInsightCalendarAxis(
     valueFormat: HeatmapValueFormat = HeatmapValueFormat()
 ): InsightCalendarAxis {
     val context = trustedCalendarContext(stats, query)
-    if (context.unavailableReason != null) return context.toUnavailableAxis()
+    if (!context.isTrusted) return context.toUnavailableAxis()
     val values = heatmapMetricValues(valueFormat.metric, stats.heatmap, stats.heatmapRequests, stats.heatmapCost)
         ?: return context.toUnavailableAxis().copy(
-            unavailableReason = heatmapMetricUnavailableReason(valueFormat.metric),
+            unavailableReasonRes = heatmapMetricUnavailableReason(valueFormat.metric),
             valueFormat = valueFormat
         )
 
@@ -72,7 +75,7 @@ internal fun buildInsightCalendarAxis(
             cells = emptyList(),
             timezone = context.timezone,
             cutoffDate = context.cutoffDate,
-            unavailableReason = "当前范围没有可信日历覆盖"
+            unavailableReasonRes = R.string.insight_calendar_untrusted_coverage
         )
     }
 
@@ -95,18 +98,24 @@ internal fun buildInsightCalendarAxis(
 ): InsightCalendarAxis {
     if (state !is CalendarHeatmapUiState.Available) {
         val reason = when (state) {
-            is CalendarHeatmapUiState.Loading -> "正在加载全局日历"
-            is CalendarHeatmapUiState.Unavailable -> state.message
-            else -> "全局日历尚未加载"
+            is CalendarHeatmapUiState.Loading -> R.string.insight_calendar_loading
+            is CalendarHeatmapUiState.Unavailable -> null
+            else -> R.string.insight_calendar_not_loaded
         }
-        return InsightCalendarAxis(emptyList(), null, null, unavailableReason = reason)
+        return InsightCalendarAxis(
+            emptyList(),
+            null,
+            null,
+            unavailableReasonRes = reason,
+            unavailableReasonText = (state as? CalendarHeatmapUiState.Unavailable)?.message
+        )
     }
     val start = parseLocalDate(state.coverageStart)
     val end = parseLocalDate(state.coverageEnd)
     val zone = runCatching { ZoneId.of(state.timezone) }.getOrNull()
     if (start == null || end == null || start > end || zone == null ||
         state.heatmap.keys.any { parseLocalDate(it) == null } || state.heatmap.values.any { it < 0L }) {
-        return InsightCalendarAxis(emptyList(), state.timezone, null, unavailableReason = "全局日历覆盖无效")
+        return InsightCalendarAxis(emptyList(), state.timezone, null, unavailableReasonRes = R.string.insight_calendar_coverage_invalid)
     }
     val cutoff = state.generatedAt?.let { parseInsightCutoffDate(it, zone) } ?: end
     val query = state.selectionQuery
@@ -120,11 +129,11 @@ internal fun buildInsightCalendarAxis(
             (query.end?.let(::parseLocalDate) ?: LocalDate.MIN)
     }
     val coveredEnd = minOf(end, cutoff)
-    if (start > coveredEnd) return InsightCalendarAxis(emptyList(), state.timezone, cutoff, unavailableReason = "全局日历尚无可信日期")
+    if (start > coveredEnd) return InsightCalendarAxis(emptyList(), state.timezone, cutoff, unavailableReasonRes = R.string.insight_calendar_no_trusted_dates)
     val values = heatmapMetricValues(valueFormat.metric, state.heatmap, state.heatmapRequests, state.heatmapCost)
         ?: return InsightCalendarAxis(
             emptyList(), state.timezone, cutoff,
-            unavailableReason = heatmapMetricUnavailableReason(valueFormat.metric), valueFormat = valueFormat
+            unavailableReasonRes = heatmapMetricUnavailableReason(valueFormat.metric), valueFormat = valueFormat
         )
     val context = TrustedCalendarContext(state.timezone, cutoff, bounds.first, bounds.second, start, coveredEnd)
     return InsightCalendarAxis(
@@ -138,7 +147,8 @@ internal fun buildInsightCalendarAxis(
 
 internal data class InsightCalendarDateEligibility(
     val selectable: Boolean,
-    val unavailableReason: String? = null
+    @StringRes val unavailableReasonRes: Int? = null,
+    val unavailableReasonText: String? = null
 )
 
 /** ViewModel 发起单日请求前复用这一入口，不依赖设备当前日期。 */
@@ -153,7 +163,8 @@ internal fun insightCalendarDateEligibility(
     } else {
         InsightCalendarDateEligibility(
             selectable = false,
-            unavailableReason = axis.unavailableReason ?: "日期不在当前可信覆盖范围内"
+            unavailableReasonRes = axis.unavailableReasonRes,
+            unavailableReasonText = axis.unavailableReasonText
         )
     }
 }
@@ -162,7 +173,7 @@ internal fun insightCalendarDateEligibility(
 internal fun buildInsightCalendarAxis(stats: StatsData, weeks: Int): InsightCalendarAxis {
     require(weeks > 0)
     val query = stats.meta?.query?.toDashboardQueryOrNull()
-        ?: return InsightCalendarAxis(emptyList(), stats.meta?.timezone, null, unavailableReason = "响应未提供查询范围")
+        ?: return InsightCalendarAxis(emptyList(), stats.meta?.timezone, null, unavailableReasonRes = R.string.insight_calendar_no_query_range)
     val fullAxis = buildInsightCalendarAxis(stats, query)
     val cutoff = fullAxis.cutoffDate ?: return fullAxis
     if (!fullAxis.isTrusted) return fullAxis
@@ -181,43 +192,47 @@ private data class TrustedCalendarContext(
     val queryEnd: LocalDate,
     val heatmapStart: LocalDate,
     val heatmapEnd: LocalDate,
-    val unavailableReason: String? = null
+    @StringRes val unavailableReasonRes: Int? = null,
+    val unavailableReasonText: String? = null
 ) {
+    val isTrusted: Boolean get() = unavailableReasonRes == null && unavailableReasonText == null
+
     fun toUnavailableAxis() = InsightCalendarAxis(
         cells = emptyList(),
         timezone = timezone,
         cutoffDate = cutoffDate.takeUnless { it == LocalDate.MIN },
-        unavailableReason = unavailableReason
+        unavailableReasonRes = unavailableReasonRes,
+        unavailableReasonText = unavailableReasonText
     )
 }
 
 private fun trustedCalendarContext(stats: StatsData, query: DashboardQuery): TrustedCalendarContext {
-    fun unavailable(timezone: String? = stats.meta?.timezone, reason: String) = TrustedCalendarContext(
+    fun unavailable(timezone: String? = stats.meta?.timezone, reason: Int) = TrustedCalendarContext(
         timezone, LocalDate.MIN, LocalDate.MIN, LocalDate.MIN, LocalDate.MIN, LocalDate.MIN, reason
     )
 
-    val meta = stats.meta ?: return unavailable(reason = "响应未提供日历元数据")
+    val meta = stats.meta ?: return unavailable(reason = R.string.insight_calendar_no_metadata)
     val timezone = meta.timezone?.takeIf(String::isNotBlank)
-        ?: return unavailable(reason = "响应未提供日历时区")
+        ?: return unavailable(reason = R.string.insight_calendar_no_timezone)
     val zone = runCatching { ZoneId.of(timezone) }.getOrNull()
-        ?: return unavailable(timezone, "响应日历时区无效")
-    val echo = meta.query ?: return unavailable(timezone, "响应未提供查询范围")
+        ?: return unavailable(timezone, R.string.insight_calendar_timezone_invalid)
+    val echo = meta.query ?: return unavailable(timezone, R.string.insight_calendar_no_query_range)
     val comparisonTimezone = stats.comparison?.window?.timezone
     if (echo.timezone != timezone || (comparisonTimezone != null && comparisonTimezone != timezone)) {
-        return unavailable(timezone, "响应日历时区不一致")
+        return unavailable(timezone, R.string.insight_calendar_timezone_mismatch)
     }
     if (echo.range != query.range.rpcValue ||
         (query.range == RangeKey.Custom && (echo.start != query.start || echo.end != query.end))
     ) {
-        return unavailable(timezone, "响应查询范围与全局范围不一致")
+        return unavailable(timezone, R.string.insight_calendar_range_mismatch)
     }
     if (stats.heatmap.keys.any { parseLocalDate(it) == null } || stats.heatmap.values.any { it < 0L }) {
-        return unavailable(timezone, "响应日历数据无效")
+        return unavailable(timezone, R.string.insight_calendar_data_invalid)
     }
 
     val cutoffRaw = stats.comparison?.window?.currentEnd ?: meta.generatedAt
     val cutoffDate = cutoffRaw?.let { parseInsightCutoffDate(it, zone) }
-        ?: return unavailable(timezone, "响应未提供可信截止时间")
+        ?: return unavailable(timezone, R.string.insight_calendar_no_cutoff)
     val customStart = query.start?.let(::parseLocalDate)
     val customEnd = query.end?.let(::parseLocalDate)
     val queryBounds = when (query.range) {
@@ -228,7 +243,7 @@ private fun trustedCalendarContext(stats: StatsData, query: DashboardQuery): Tru
         RangeKey.All -> LocalDate.MIN to cutoffDate
         RangeKey.Custom -> {
             if (customStart == null || customEnd == null || customStart > customEnd) {
-                return unavailable(timezone, "自定义范围日期无效")
+                return unavailable(timezone, R.string.insight_calendar_custom_range_invalid)
             }
             customStart to minOf(customEnd, cutoffDate)
         }

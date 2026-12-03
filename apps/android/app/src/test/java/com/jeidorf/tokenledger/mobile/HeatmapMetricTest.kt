@@ -77,7 +77,7 @@ class HeatmapMetricTest {
         assertEquals(HeatmapMetric.Requests, requests.valueFormat.metric)
 
         val cost = buildInsightCalendarAxis(state, HeatmapValueFormat(HeatmapMetric.Cost))
-        assertEquals(heatmapMetricUnavailableReason(HeatmapMetric.Cost), cost.unavailableReason)
+        assertEquals(heatmapMetricUnavailableReason(HeatmapMetric.Cost), cost.unavailableReasonRes)
         assertEquals(emptyList<InsightCalendarCell>(), cost.cells)
     }
 

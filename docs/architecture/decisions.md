@@ -299,6 +299,7 @@
 - [ADR-ARCH-314](#adr-arch-314) 把「不敢断 id」的两条测试改回真断言
 - [ADR-ARCH-315](#adr-arch-315) 明细记录数与看板加载读屏进资源
 - [ADR-ARCH-316](#adr-arch-316) 每日金额标签进资源：`dailyAmountLabel` 收 `look`，`不可得` 先复用旧键
+- [ADR-ARCH-317](#adr-arch-317) 日历不可信原因改存资源 id：视图层才渲染，纯逻辑不碰文案
 
 ---
 
@@ -6831,3 +6832,29 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-317 日历不可信原因改存资源 id：视图层才渲染，纯逻辑不碰文案
+
+**背景**：`InsightCalendar.kt` 16 条几乎全是「为什么这块日历不可信」的说明
+（`全局日历覆盖无效`、`响应日历时区不一致`、`响应未提供可信截止时间`…），
+它们由纯逻辑（`trustedCalendarContext` / `buildInsightCalendarAxis`）在**判定失败时**生成，
+最终显示在日历卡上。
+
+**决定（与前面几批不同）**：**不传 `TextLookup`，改存 `@StringRes id`**——
+`InsightCalendarAxis.unavailableReason: String?` → `@StringRes unavailableReasonRes: Int?`，
+另加 `unavailableReasonText: String?` 承接上游直接给的整句（云端状态消息）。
+`isTrusted` 从「字符串是否为 null」变成「id 与 text 都为空」。
+渲染留在两个视图点（`V2CalendarSection`、`V2HeatmapCard`），`stringResource(id)`。
+
+**为什么这样更好**：这批文案**没有参数**、也不参与拼接，纯逻辑只需要「是哪一种失败」，
+存 id 比存通道更窄——`buildInsightCalendarAxis` 的 15 个测试调用点**一个都不用改**（只改断言），
+而如果传 `TextLookup`，它们全得动。
+
+**两处保留文字**：`coordinator/DrillDownCoordinator`（单日下钻的错误提示，直接进
+`DashboardUiError.Unexpected(text)`）与 debug 预览仍用中文字面量——它们不需要资源化，
+而且 `DashboardUiError` 的语义就是「已经成句的错误」，提前搬会牵出一整条错误消息管线。
+
+**收敛**：`InsightCalendar.kt` **16 → 0**、`HeatmapMetric.kt` **10 → 7**（安卓 579 → **558 条 / 77 文件**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**
+（1 张日历预览补 locale 后重录，逐像素一致）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

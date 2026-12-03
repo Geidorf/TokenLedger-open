@@ -81,6 +81,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2IconAction
 import java.time.LocalDate
 import java.time.YearMonth
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2InsightCalendarCard(
@@ -139,7 +141,8 @@ internal fun V2InsightCalendarCard(
         if (!hasMetricCalendar) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    axis.unavailableReason ?: "当前范围没有可信的日期覆盖",
+                    axis.unavailableReasonRes?.let { stringResource(it) }
+                        ?: stringResource(R.string.insight_calendar_untrusted_coverage),
                     color = palette.muted, fontSize = LedgerFont.label,
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
                 )
