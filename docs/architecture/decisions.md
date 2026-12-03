@@ -236,6 +236,7 @@
 - [ADR-ARCH-250](#adr-arch-250) 格式化模板的参数类型要与转换符一致，且不要在实参位置嵌套 `getString`
 - [ADR-ARCH-251](#adr-arch-251) 「我的」页模型层只给状态与数据，措辞全部搬到 `V2MeLabels`
 - [ADR-ARCH-252](#adr-arch-252) 查询条件条与筛选按钮 11 条文案迁资源；动作名不再写死中文
+- [ADR-ARCH-253](#adr-arch-253) 额度诊断文案先归一成 `QuotaReasonText` 枚举，再渲染；不再让措辞参与判断
 
 ---
 
@@ -5326,3 +5327,27 @@ fun QuotaProviderLabel.compactName(manualBudgetLabel: String): String = when (th
 
 **验证**：`android:check:offline`、`android:verify`、`android:screenshot`（0 个预览受影响，344 项 0 失败）、
 `test:frontend` 329、`check:architecture`、`check:docs`、`check:copy`（安卓 1,333/111 → **1,322/110**）。
+
+## ADR-ARCH-253 额度诊断文案先归一成 `QuotaReasonText` 枚举，再渲染；不再让措辞参与判断
+
+**背景**：`ui/foundation/V2Formatters.kt` 里 40 条中文，最重的一组是四个「标签映射」：
+`v2Capability`、`v2Scope`、`v2QuotaSource`、`v2QuotaReason`。其中 `v2QuotaReason` 的两个分支靠
+**scope 判断**决定说「公司额度接口」还是「额度来源」，JVM 测试也只能断言整句中文。
+
+**决定**：
+
+1. 三个纯映射改成 `render(res)`：`QuotaCapability.render`、`QuotaScope.render`、`QuotaProviderEnvelope.renderSource`；
+2. 失败原因先归一成 **`QuotaReasonText`（15 个语义值）**，再由 `.render(res)` 说人话。
+   `reasonCode → 语义` 与「语义 → 措辞」彻底分开，于是**措辞不再参与判断**——
+   以前「公司额度接口」这句话是 `if (scope == ApiOrganization)` 的结果，现在它只是某个枚举值的渲染；
+3. 27 条文案进 `quota_*` / `capability_*` 资源（`quota_source_manual` 与既有的「手工配置」键重名，
+   新键改名 `quota_source_configured`——**重名在 `mergeDebugResources` 阶段才会报，离线编译
+   `android:check:offline` 看不见**，这是那个脚本的又一处盲区）。
+
+**测试口径**：`ExperimentalConsentReasonTest` / `QuotaCurrencyContractTest` 从断言句子改成断言
+`QuotaReasonText`；`test:frontend` 里「秒级存储不可用要有一句人话」的断言改成「reasonCode 落到专用键」+
+「资源里的那句话还在」。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败）、`test:frontend` 329、`check:architecture`、`check:docs`、
+`check:copy`（安卓 1,322/110 → **1,293/110**）。

@@ -96,7 +96,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason
+import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
+import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider

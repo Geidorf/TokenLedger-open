@@ -1265,7 +1265,7 @@ test('Android quota windows and quota wall preserve long identities at every den
   assert.match(quotaRing, /TextAlign\.Center/);
 
   const quotaWall = androidUiDeclaration('V2AmbientQuotaWall');
-  assert.match(quotaWall, /v2QuotaReason\(provider\.reasonCode, provider\.scope\)[\s\S]{0,180}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(quotaWall, /quotaReasonText\(provider\.reasonCode, provider\.scope\)\.render\(res\)[\s\S]{0,180}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
 
   // 旧写法从这里切到巨石文件末尾，它恰是文件里最后一个声明，范围就是它本身。
   const freshnessFooter = androidUiDeclaration('V2AmbientFreshnessFooter');
@@ -4533,7 +4533,10 @@ test('quota backend reason codes have localized user-facing copy', () => {
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.reason\.claudeNativeUsageUnavailable': 'Claude Desktop 额度页可能正常/);
   // T10.143f 起这段安卓文案在 ui/foundation/V2Formatters.kt，读整个看板界面源码。
   const android = readAndroidDashboardUi();
-  assert.match(android, /secure_storage_unavailable.*系统安全存储暂时无法读取/);
+  // 文案已进资源（ADR-ARCH-253）：安卓侧只守「这个 reason 落到了专用键」，措辞在 `values*/strings.xml`。
+  assert.match(android, /"secure_storage_unavailable" -> QuotaReasonText\.SecureStorage/);
+  assert.match(readSource(path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'res', 'values', 'strings.xml')),
+    /name="quota_reason_secure_storage">系统安全存储暂时无法读取/);
   assert.doesNotMatch(source, /请先在 Claude 中确认额度页可用/);
 });
 

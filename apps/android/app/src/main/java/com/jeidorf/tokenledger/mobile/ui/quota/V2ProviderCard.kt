@@ -78,9 +78,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2StatusBadge
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2Capability
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2Scope
+import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
+import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import java.time.Instant
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
@@ -189,7 +188,7 @@ internal fun V2ProviderCard(
         }
         if (provider.windows.isEmpty() || (provider.status != QuotaProviderStatus.Ok &&
             provider.reasonCode !in setOf(null, "observation_stale", "reset_elapsed"))) {
-            val reason = if (provider.reasonCode == "upstream_unavailable" && provider.scope != QuotaScope.ApiOrganization) androidRes.getString(R.string.quota_source_unavailable) else v2QuotaReason(provider.reasonCode, provider.scope)
+            val reason = if (provider.reasonCode == "upstream_unavailable" && provider.scope != QuotaScope.ApiOrganization) androidRes.getString(R.string.quota_source_unavailable) else quotaReasonText(provider.reasonCode, provider.scope).render(androidRes)
             Text(reason, color = palette.muted, fontSize = LedgerFont.label)
             Text(quotaRecoveryGuidance(provider), color = palette.muted, fontSize = LedgerFont.label)
         }
@@ -224,7 +223,7 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
     ) {
         if (provider.status != QuotaProviderStatus.Ok &&
             provider.reasonCode !in setOf(null, "observation_stale", "reset_elapsed") && provider.windows.isNotEmpty()) {
-            val reason = if (provider.reasonCode == "upstream_unavailable" && provider.scope != QuotaScope.ApiOrganization) androidRes.getString(R.string.quota_source_unavailable) else v2QuotaReason(provider.reasonCode, provider.scope)
+            val reason = if (provider.reasonCode == "upstream_unavailable" && provider.scope != QuotaScope.ApiOrganization) androidRes.getString(R.string.quota_source_unavailable) else quotaReasonText(provider.reasonCode, provider.scope).render(androidRes)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -239,7 +238,7 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
             }
         }
         provider.reasonCode?.let { reasonCode ->
-            Text(androidRes.getString(R.string.quota_reason, v2QuotaReason(reasonCode, provider.scope)), color = palette.amber, fontSize = LedgerFont.caption)
+            Text(androidRes.getString(R.string.quota_reason, quotaReasonText(reasonCode, provider.scope).render(androidRes)), color = palette.amber, fontSize = LedgerFont.caption)
         }
         TextButton(
             onClick = { diagnosticsExpanded = !diagnosticsExpanded },
@@ -261,7 +260,7 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("${v2Scope(provider.scope)} · ${v2Capability(provider.capability)}", color = palette.muted, fontSize = LedgerFont.caption)
+                Text("${provider.scope.render(androidRes)} · ${provider.capability.render(androidRes)}", color = palette.muted, fontSize = LedgerFont.caption)
                 Text(androidRes.getString(R.string.quota_cloud_projection, quotaFullTimestamp(available.snapshot.generatedAt)), color = palette.muted, fontSize = LedgerFont.caption)
                 Text(androidRes.getString(R.string.quota_local_cache, quotaCacheTimestamp(available.savedAtEpochMillis)), color = palette.muted, fontSize = LedgerFont.caption)
                 provider.windows.forEach { window ->

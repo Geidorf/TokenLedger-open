@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason
+import com.jeidorf.tokenledger.mobile.ui.foundation.QuotaReasonText
+import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -82,8 +83,8 @@ class QuotaCurrencyContractTest {
 
     @Test
     fun balanceUnavailableHasDedicatedCopy() {
-        val reason = com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason("balance_unavailable")
-        assertEquals("供应商余额接口没有返回可验证的余额或币种", reason)
+        val reason = quotaReasonText("balance_unavailable")
+        assertEquals(QuotaReasonText.BalanceUnavailable, reason)
         val provider = QuotaProviderEnvelope(
             schemaVersion = 1,
             providerId = "balance-deepseek",

@@ -39,7 +39,8 @@ import com.jeidorf.tokenledger.mobile.next
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.quotaProgressWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason
+import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
+import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 
@@ -159,7 +160,7 @@ internal fun V2AmbientQuotaWall(
             ?.filter { it.drawableProgressWindows().isEmpty() }
             ?.forEach { provider ->
                 Text(
-                    "${provider.renderDisplayName(res)} · ${v2QuotaReason(provider.reasonCode, provider.scope)}",
+                    "${provider.renderDisplayName(res)} · ${quotaReasonText(provider.reasonCode, provider.scope).render(res)}",
                     color = palette.faint,
                     fontSize = AmbientFont.body,
                     maxLines = 2,

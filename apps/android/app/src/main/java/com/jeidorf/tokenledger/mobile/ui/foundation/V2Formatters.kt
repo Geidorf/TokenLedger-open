@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
+import android.content.res.Resources
+
 import android.content.Context
 import com.jeidorf.tokenledger.mobile.BuildConfig
 import com.jeidorf.tokenledger.mobile.CostPrecision
@@ -30,6 +32,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.jeidorf.tokenledger.mobile.R
 
 /** 美元金额 → 本币种文案（[formatCostForDisplay]）；读不到写「不可得」，明细单条记录用 [CostPrecision.Record]。 */
 internal fun v2FormatMoney(
@@ -108,44 +111,96 @@ internal fun v2ShortDateTime(value: String?): String = value?.trim()?.takeIf(Str
 
 internal fun v2ResetLabel(value: String?): String = value?.let { "重置 ${v2ShortDateTime(it)}" } ?: "重置时间未知"
 
-internal fun v2Capability(capability: QuotaCapability): String = when (capability) {
-    QuotaCapability.Stable -> "稳定来源"
-    QuotaCapability.PlanDependent -> "计划相关"
-    QuotaCapability.Experimental -> "增强来源"
-    QuotaCapability.Manual -> "手工配置"
-    QuotaCapability.Unsupported -> "不支持"
+internal fun QuotaCapability.render(res: Resources): String = res.getString(
+    when (this) {
+        QuotaCapability.Stable -> R.string.capability_stable
+        QuotaCapability.PlanDependent -> R.string.capability_plan_dependent
+        QuotaCapability.Experimental -> R.string.capability_experimental
+        QuotaCapability.Manual -> R.string.capability_manual
+        QuotaCapability.Unsupported -> R.string.capability_unsupported
+    }
+)
+
+internal fun QuotaScope.render(res: Resources): String = res.getString(
+    when (this) {
+        QuotaScope.ConsumerSubscription -> R.string.quota_scope_consumer
+        QuotaScope.ApiOrganization -> R.string.quota_scope_api_org
+        QuotaScope.ManualBudget -> R.string.quota_scope_manual_budget
+    }
+)
+
+internal fun QuotaProviderEnvelope.renderSource(res: Resources): String = res.getString(
+    when (capability) {
+        QuotaCapability.Stable -> R.string.quota_source_stable
+        QuotaCapability.Experimental -> R.string.quota_source_experimental
+        QuotaCapability.PlanDependent -> R.string.quota_source_plan_dependent
+        QuotaCapability.Manual -> R.string.quota_source_configured
+        QuotaCapability.Unsupported -> R.string.quota_source_unsupported
+    }
+)
+
+/**
+ * 额度来源的失败原因（ADR-ARCH-253）：先归一成**语义**，再由 [render] 说人话。
+ *
+ * 以前 `v2QuotaReason` 直接把 `reasonCode` 映射成中文句子，于是「公司额度接口」这种措辞参与了判断
+ * （`if (scope == ApiOrganization)`），JVM 测试也只能断言句子。
+ */
+internal enum class QuotaReasonText {
+    LocalAuthorization,
+    AdminKey,
+    ExperimentalConsent,
+    RateLimited,
+    UpstreamUnavailableOrg,
+    UpstreamUnavailable,
+    BalanceUnavailable,
+    SecureStorage,
+    SourceSchemaUnsupportedOrg,
+    SourceSchemaUnsupported,
+    ObservationStale,
+    ResetElapsed,
+    CreditsUnlimited,
+    NoWindow,
+    Unknown
 }
 
-internal fun v2Scope(scope: QuotaScope): String = when (scope) {
-    QuotaScope.ConsumerSubscription -> "消费者订阅"
-    QuotaScope.ApiOrganization -> "API 组织"
-    QuotaScope.ManualBudget -> "手工预算"
+internal fun quotaReasonText(reason: String?, scope: QuotaScope? = null): QuotaReasonText = when (reason) {
+    "local_authorization_required", "claude_local_authorization_required" -> QuotaReasonText.LocalAuthorization
+    "admin_key_required", "api_key_required" -> QuotaReasonText.AdminKey
+    "experimental_consent_required" -> QuotaReasonText.ExperimentalConsent
+    "rate_limited" -> QuotaReasonText.RateLimited
+    "upstream_unavailable" -> QuotaReasonText.UpstreamUnavailableOrg
+    "balance_unavailable" -> QuotaReasonText.BalanceUnavailable
+    "secure_storage_unavailable" -> QuotaReasonText.SecureStorage
+    "source_temporarily_unavailable" ->
+        if (scope == QuotaScope.ApiOrganization) QuotaReasonText.UpstreamUnavailableOrg else QuotaReasonText.UpstreamUnavailable
+    "source_schema_unsupported" ->
+        if (scope == QuotaScope.ApiOrganization) QuotaReasonText.SourceSchemaUnsupportedOrg else QuotaReasonText.SourceSchemaUnsupported
+    "observation_stale" -> QuotaReasonText.ObservationStale
+    "reset_elapsed" -> QuotaReasonText.ResetElapsed
+    "credits_unlimited" -> QuotaReasonText.CreditsUnlimited
+    null -> QuotaReasonText.NoWindow
+    else -> QuotaReasonText.Unknown
 }
 
-internal fun v2QuotaSource(provider: QuotaProviderEnvelope): String = when (provider.capability) {
-    QuotaCapability.Stable -> "官方或受支持来源 · 桌面端脱敏同步"
-    QuotaCapability.Experimental -> "用户授权增强来源 · 可随时撤销"
-    QuotaCapability.PlanDependent -> "本地授权来源 · 能力取决于账户计划"
-    QuotaCapability.Manual -> "用户手工配置"
-    QuotaCapability.Unsupported -> "当前计划或平台没有可用来源"
-}
-
-internal fun v2QuotaReason(reason: String?, scope: QuotaScope? = null): String = when (reason) {
-    "local_authorization_required", "claude_local_authorization_required" -> "需要在桌面设置中显式授权"
-    "admin_key_required", "api_key_required" -> "需要在桌面端配置公司 API key"
-    "experimental_consent_required" -> "需要在桌面端确认实验性风险提示"
-    "rate_limited" -> "公司额度接口正在限流，请稍后重试"
-    "upstream_unavailable" -> "公司额度接口暂时不可用"
-    "balance_unavailable" -> "供应商余额接口没有返回可验证的余额或币种"
-    "secure_storage_unavailable" -> "系统安全存储暂时无法读取，请在桌面端确认钥匙串已解锁后刷新"
-    "source_temporarily_unavailable" -> if (scope == QuotaScope.ApiOrganization) "公司额度接口暂时不可用" else "额度来源暂不可用"
-    "source_schema_unsupported" -> if (scope == QuotaScope.ApiOrganization) "公司额度接口响应结构暂不兼容" else "额度来源结构暂不兼容"
-    "observation_stale" -> "云端同步正常，来源观测待刷新"
-    "reset_elapsed" -> "额度窗口已到重置时间，等待来源提供新值"
-    "credits_unlimited" -> "额外用量不限额"
-    null -> "当前没有可显示窗口"
-    else -> "额度来源暂不可用"
-}
+internal fun QuotaReasonText.render(res: Resources): String = res.getString(
+    when (this) {
+        QuotaReasonText.LocalAuthorization -> R.string.quota_reason_local_authorization
+        QuotaReasonText.AdminKey -> R.string.quota_reason_admin_key
+        QuotaReasonText.ExperimentalConsent -> R.string.quota_reason_experimental_consent
+        QuotaReasonText.RateLimited -> R.string.quota_reason_rate_limited
+        QuotaReasonText.UpstreamUnavailableOrg -> R.string.quota_reason_upstream_unavailable_org
+        QuotaReasonText.UpstreamUnavailable -> R.string.quota_reason_upstream_unavailable
+        QuotaReasonText.BalanceUnavailable -> R.string.quota_reason_balance_unavailable
+        QuotaReasonText.SecureStorage -> R.string.quota_reason_secure_storage
+        QuotaReasonText.SourceSchemaUnsupportedOrg -> R.string.quota_reason_schema_unsupported_org
+        QuotaReasonText.SourceSchemaUnsupported -> R.string.quota_reason_schema_unsupported
+        QuotaReasonText.ObservationStale -> R.string.quota_reason_observation_stale
+        QuotaReasonText.ResetElapsed -> R.string.quota_reason_reset_elapsed
+        QuotaReasonText.CreditsUnlimited -> R.string.quota_reason_credits_unlimited
+        QuotaReasonText.NoWindow -> R.string.quota_reason_no_window
+        QuotaReasonText.Unknown -> R.string.quota_reason_unknown
+    }
+)
 
 internal fun v2QuotaAbsolute(value: QuotaDisplayValue.Absolute): String {
     val amount = value.remaining ?: value.used ?: value.limit ?: return "上限未知"
