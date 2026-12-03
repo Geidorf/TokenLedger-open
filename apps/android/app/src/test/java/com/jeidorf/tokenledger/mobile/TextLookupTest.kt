@@ -131,3 +131,28 @@ internal fun shareFixtures(): TextLookup = MapTextLookup(
         R.string.share_weekday_sun to "周日"
     )
 )
+
+/** 引导页四步文案的测试替身（ADR-ARCH-309）。 */
+internal fun onboardingFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.onboarding_account_title to "登录同一个账户",
+        R.string.onboarding_account_done to "已登录。手机只读云端汇总，不保存服务商密钥，也不直连 WebDAV。",
+        R.string.onboarding_account_todo to "用电脑上 TokenLedger 云端同步的那个账户登录。",
+        R.string.onboarding_desktop_title to "在桌面开启云端同步",
+        R.string.onboarding_desktop_reading to "正在读取云端数据…",
+        R.string.onboarding_desktop_done_machines to "已收到 %1\$d 台设备的用量。",
+        R.string.onboarding_desktop_done to "已收到桌面端同步的用量。",
+        R.string.onboarding_desktop_todo to "在电脑上打开 TokenLedger，到「设置 › 云端同步」登录同一个账户并完成首次同步，用量就会出现在这里。",
+        R.string.onboarding_desktop_recheck to "重新检查",
+        R.string.onboarding_wallpaper_title to "设置锁屏动态壁纸",
+        R.string.onboarding_wallpaper_unavailable to "这个版本还没有带锁屏动态壁纸。",
+        R.string.onboarding_wallpaper_done to "锁屏正在显示网关路由动画。桌面需在「设置 › 桌面挂件」打开「把实时路由同步到手机」。",
+        R.string.onboarding_wallpaper_todo to "锁屏显示网关的近实时路由动画。桌面还要在「设置 › 桌面挂件」打开「把实时路由同步到手机」。",
+        R.string.onboarding_wallpaper_action to "设为壁纸",
+        R.string.onboarding_widget_title to "添加桌面小组件",
+        R.string.onboarding_widget_done to "桌面上已有 %1\$d 个小组件。",
+        R.string.onboarding_widget_todo to "今日用量、额度、综合看板，不打开应用也能一眼看到。",
+        R.string.onboarding_widget_action to "添加",
+        R.string.onboarding_widget_manual to "这台手机的桌面不支持应用内添加：在桌面长按空白处，选「小组件」里的 TokenLedger。"
+    )
+)

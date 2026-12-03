@@ -55,17 +55,17 @@ private fun FreshAccount(
 }
 
 @PreviewTest
-@Preview(name = "First run guide 390", device = "spec:width=390dp,height=900dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "First run guide 390", device = "spec:width=390dp,height=900dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun FirstRunGuideDarkScreenshot() = FreshAccount(LedgerAppearance.Dark, guideVisible = true)
 
 @PreviewTest
-@Preview(name = "First run guide light 390", device = "spec:width=390dp,height=900dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "First run guide light 390", device = "spec:width=390dp,height=900dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7, locale = "zh-rCN")
 @Composable
 fun FirstRunGuideLightScreenshot() = FreshAccount(LedgerAppearance.Light, guideVisible = true)
 
 @PreviewTest
-@Preview(name = "First run guide progressed e-ink 390", device = "spec:width=390dp,height=900dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFFFFFFF)
+@Preview(name = "First run guide progressed e-ink 390", device = "spec:width=390dp,height=900dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFFFFFFF, locale = "zh-rCN")
 @Composable
 fun FirstRunGuideProgressedEInkScreenshot() = FreshAccount(
     LedgerAppearance.EInk,
@@ -74,7 +74,7 @@ fun FirstRunGuideProgressedEInkScreenshot() = FreshAccount(
 )
 
 @PreviewTest
-@Preview(name = "First run guide large text 390", device = "spec:width=390dp,height=1600dp,dpi=160", fontScale = 2.0f, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "First run guide large text 390", device = "spec:width=390dp,height=1600dp,dpi=160", fontScale = 2.0f, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun FirstRunGuideFontScale200Screenshot() = FreshAccount(LedgerAppearance.Dark, guideVisible = true)
 

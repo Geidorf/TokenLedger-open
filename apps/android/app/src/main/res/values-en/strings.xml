@@ -874,4 +874,23 @@
     <string name="share_weekday_fri">Fri</string>
     <string name="share_weekday_sat">Sat</string>
     <string name="share_weekday_sun">Sun</string>
+    <string name="onboarding_account_title">Sign in to the same account</string>
+    <string name="onboarding_account_done">Signed in. The phone reads cloud summaries only; it stores no provider keys and never connects to WebDAV directly.</string>
+    <string name="onboarding_account_todo">Use the same account your desktop TokenLedger syncs with.</string>
+    <string name="onboarding_desktop_title">Turn on cloud sync on the desktop</string>
+    <string name="onboarding_desktop_reading">Reading cloud data…</string>
+    <string name="onboarding_desktop_done_machines">Usage received from %1$d devices.</string>
+    <string name="onboarding_desktop_done">Usage from the desktop sync received.</string>
+    <string name="onboarding_desktop_todo">Open TokenLedger on the computer, sign in to the same account under Settings › Cloud sync and finish the first sync; usage shows up here.</string>
+    <string name="onboarding_desktop_recheck">Check again</string>
+    <string name="onboarding_wallpaper_title">Set the lock screen live wallpaper</string>
+    <string name="onboarding_wallpaper_unavailable">This build does not include the lock screen live wallpaper yet.</string>
+    <string name="onboarding_wallpaper_done">The lock screen is showing the gateway routing animation. On the desktop, turn on “sync live routing to phone” under Settings › Desktop widgets.</string>
+    <string name="onboarding_wallpaper_todo">The lock screen shows near-live gateway routing. On the desktop, also turn on “sync live routing to phone” under Settings › Desktop widgets.</string>
+    <string name="onboarding_wallpaper_action">Set as wallpaper</string>
+    <string name="onboarding_widget_title">Add a home screen widget</string>
+    <string name="onboarding_widget_done">%1$d widgets are already on the home screen.</string>
+    <string name="onboarding_widget_todo">Today\'s usage, quota and the combined board, visible without opening the app.</string>
+    <string name="onboarding_widget_action">Add</string>
+    <string name="onboarding_widget_manual">This phone\'s home screen does not support adding from inside an app: long press an empty spot and pick TokenLedger under widgets.</string>
 </resources>

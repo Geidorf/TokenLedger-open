@@ -482,7 +482,7 @@ private fun V2MeDisplayCard(
 @Composable
 private fun V2MeHelpCard(palette: MobileV2Palette, state: DashboardUiState, stats: StatsData?) {
     val openGuide = LocalOpenFirstRunGuide.current
-    val steps = v2OnboardingSteps(v2OnboardingFacts(state, stats, rememberV2DeviceFacts()))
+    val steps = v2OnboardingSteps(v2OnboardingFacts(state, stats, rememberV2DeviceFacts()), ResourceTextLookup(LocalContext.current.resources))
     V2MeGroup(palette) {
         V2MeRow(
             palette,

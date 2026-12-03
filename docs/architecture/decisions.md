@@ -291,6 +291,7 @@
 - [ADR-ARCH-306](#adr-arch-306) 分享海报标题进资源：`buildShareSummary` 收 `look`，默认值一个字都不给
 - [ADR-ARCH-307](#adr-arch-307) 海报周期标签：中文的「7月13日—7月15日」拆成六段模板
 - [ADR-ARCH-308](#adr-arch-308) 海报叙事句与星期名进资源：`ShareSummary` 只剩一处中文替换链
+- [ADR-ARCH-309](#adr-arch-309) 引导页四步整份归零：模型层收 `look`，四张金图只改名不改像素
 
 ---
 
@@ -6674,4 +6675,22 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 **结构改造**（`title` 要带上「周期种类 × 版式」两个维度），单独一批做。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-309 引导页四步整份归零：模型层收 `look`，四张金图只改名不改像素
+
+**背景**：`ui/onboarding/V2OnboardingModels.kt` 21 条——四步引导（登录 / 桌面同步 / 锁屏壁纸 / 桌面小组件）
+各自的标题、说明与动作名，全部按状态拼出来。
+
+**做法**：`v2OnboardingSteps(facts, look)` 与四个 `*Step(facts, look)` 收 `TextLookup`；
+调用点两处（`V2MeSection`、`V2FirstRunGuide`）传 `ResourceTextLookup(LocalContext.current.resources)`；
+`V2OnboardingModelsTest` 的 4 处传 `onboardingFixtures()`——**断言仍是整句**
+（例如「已收到 2 台设备的用量。」这种带数字的句子仍逐字比对）。
+
+**截图**：4 张首次引导预览补 `locale = "zh-rCN"` 后重录，**逐像素完全一致**（只是文件名哈希变了），
+说明资源里的中文与原来字面量**逐字相同**——这正是这批迁移想要的「零视觉改动」。
+
+**收敛**：`V2OnboardingModels.kt` **21 → 0**（安卓 643 → **622 条**、**80 文件**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

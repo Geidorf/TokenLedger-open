@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.onboardingFixtures
 
 class V2OnboardingModelsTest {
     private val fresh = V2OnboardingFacts(
@@ -22,11 +23,11 @@ class V2OnboardingModelsTest {
         canPinWidget = true
     )
 
-    private fun step(facts: V2OnboardingFacts, id: V2OnboardingStepId) = v2OnboardingSteps(facts).single { it.id == id }
+    private fun step(facts: V2OnboardingFacts, id: V2OnboardingStepId) = v2OnboardingSteps(facts, onboardingFixtures()).single { it.id == id }
 
     @Test
     fun freshAccountOnlyHasLoginDone() {
-        val steps = v2OnboardingSteps(fresh)
+        val steps = v2OnboardingSteps(fresh, onboardingFixtures())
         assertEquals(
             listOf(V2OnboardingStepId.Account, V2OnboardingStepId.DesktopSync, V2OnboardingStepId.Wallpaper, V2OnboardingStepId.Widget),
             steps.map { it.id }
@@ -74,12 +75,12 @@ class V2OnboardingModelsTest {
     @Test
     fun allDoneCountsFour() {
         val done = fresh.copy(desktopData = true, wallpaper = V2MeWallpaperState.Active, placedWidgets = 1)
-        assertEquals(4, v2OnboardingSteps(done).doneCount())
+        assertEquals(4, v2OnboardingSteps(done, onboardingFixtures()).doneCount())
     }
 
     @Test
     fun noStepPromisesKeysOrDirectWebDav() {
-        val text = v2OnboardingSteps(fresh).joinToString { it.detail }
+        val text = v2OnboardingSteps(fresh, onboardingFixtures()).joinToString { it.detail }
         assertTrue(text.contains("不保存服务商密钥"))
         assertTrue(text.contains("不直连 WebDAV"))
     }

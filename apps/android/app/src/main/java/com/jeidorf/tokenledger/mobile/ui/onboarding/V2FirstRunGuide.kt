@@ -67,6 +67,7 @@ import com.jeidorf.tokenledger.mobile.ui.me.V2MeDivider
 import com.jeidorf.tokenledger.mobile.ui.me.V2MeEyebrow
 import com.jeidorf.tokenledger.mobile.ui.me.V2MeGroup
 import com.jeidorf.tokenledger.mobile.ui.me.V2MeSystemLinks
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /** 截图夹具钉死系统事实用；正式运行时为 null，照常读系统。 */
 internal val LocalV2DeviceFactsOverride = staticCompositionLocalOf<V2DeviceFacts?> { null }
@@ -107,7 +108,7 @@ internal fun V2FirstRunGuide(
 ) {
     val context = LocalContext.current
     val device = rememberV2DeviceFacts()
-    val steps = v2OnboardingSteps(v2OnboardingFacts(state, stats, device))
+    val steps = v2OnboardingSteps(v2OnboardingFacts(state, stats, device), ResourceTextLookup(LocalContext.current.resources))
     var showWidgetPicker by rememberSaveable { mutableStateOf(false) }
     V2FirstRunGuideContent(
         palette = palette,
