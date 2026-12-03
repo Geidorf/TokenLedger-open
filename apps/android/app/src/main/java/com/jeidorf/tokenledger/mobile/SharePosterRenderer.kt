@@ -16,6 +16,8 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import java.io.ByteArrayOutputStream
 import android.content.res.Resources
+import com.jeidorf.tokenledger.mobile.formatNetSavedCnyOrNull
+import com.jeidorf.tokenledger.mobile.R
 
 internal object SharePosterRenderer {
     const val POSTER_WIDTH = SHARE_POSTER_WIDTH
@@ -144,7 +146,12 @@ internal object SharePosterRenderer {
             summary.cacheReusePercent?.let {
                 add(resources.getString(R.string.hero_metric_cache_reuse) to "$it%")
             }
-            summary.netSavedCostCny?.let { add(resources.getString(R.string.poster_net_cache_saved) to formatNetSavedCny(it)) }
+            summary.netSavedCostCny?.let {
+                add(
+                    resources.getString(R.string.poster_net_cache_saved) to
+                        (formatNetSavedCnyOrNull(it) ?: resources.getString(R.string.common_unavailable))
+                )
+            }
             if (size < 3) add(resources.getString(R.string.hero_metric_records) to formatInteger(summary.totalRequests))
         }.take(3)
         highlights.forEachIndexed { index, (label, value) ->
@@ -226,7 +233,10 @@ internal object SharePosterRenderer {
                 )
             }
             summary.netSavedCostCny?.let {
-                add(resources.getString(R.string.poster_net_cache_saved) to formatNetSavedCny(it))
+                add(
+                    resources.getString(R.string.poster_net_cache_saved) to
+                        (formatNetSavedCnyOrNull(it) ?: resources.getString(R.string.common_unavailable))
+                )
             }
             if (size < 3) {
                 add(resources.getString(R.string.hero_metric_records) to formatInteger(summary.totalRequests))

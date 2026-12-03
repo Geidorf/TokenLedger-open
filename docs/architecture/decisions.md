@@ -306,6 +306,7 @@
 - [ADR-ARCH-321](#adr-arch-321) 给「不可得」格式化器加 `...OrNull` 兼容层：让专项能分批做且全程绿
 - [ADR-ARCH-322](#adr-arch-322) 「不可得」专项第 2 步：占比域四个调用点改用 `...OrNull`
 - [ADR-ARCH-323](#adr-arch-323) 「不可得」专项第 3 步：变化率、金额展示与内部调用点改走 `...OrNull`
+- [ADR-ARCH-324](#adr-arch-324) 「不可得」专项第 4 步：海报的净节省改走 `...OrNull`
 
 ---
 
@@ -6974,6 +6975,26 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **还没迁的（下一批）**：`CurrencyUnit.format`（2 个调用点，要连 `trendTableValue` 一起改）、
 `WidgetModel.formatCny`、`SharePosterCopyFormatting.formatNetSavedCny`、`HeatmapValueFormat.format`。
 这四个都还要跨一层语义（趋势表/小组件/海报/热力格的缺值表现各不相同），迁完再删两个 `const val`。
+
+**验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
+`test:frontend` 331。
+
+## ADR-ARCH-324 「不可得」专项第 4 步：海报的净节省改走 `...OrNull`
+
+**背景**：`SharePosterCopyFormatting.formatNetSavedCny` 是海报里唯一还靠常量渲染「不可得」的出口
+（`formatCurrencyAmount(value, CNY)` 的包装）。
+
+**改动**：新增 `formatNetSavedCnyOrNull`，渲染器两处（成就档与结算单档的「缓存净节省」）改成
+`formatNetSavedCnyOrNull(it) ?: resources.getString(R.string.common_unavailable)`——
+**海报渲染器本来就有 `resources`**，所以这里不需要传通道。
+
+**契约同步**：「金额只有一份格式化」那条断言原来钉 `formatNetSavedCny = formatCurrencyAmount(...)`，
+改成钉 `formatNetSavedCnyOrNull = formatCurrencyAmountOrNull(...)`——出口没变、只是多了缺值分支。
+
+**剩余（下一批，也是最后一批）**：`CurrencyUnit.format`（2 个调用点，要连 `trendTableValue` /
+`formatScrubAccessibilityDescription` 一起改成能表达缺值）、`WidgetModel.formatCny`（7 个调用点，含
+`QuickTileContent` 这种拿不到 `Context` 的地方）、`HeatmapValueFormat.format`（1 个调用点，纯函数）。
+这三处迁完，两个 `const val` 才能删。
 
 **验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
 `test:frontend` 331。

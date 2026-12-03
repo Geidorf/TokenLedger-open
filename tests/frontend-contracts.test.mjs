@@ -6718,8 +6718,12 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
     .sort()
     .map((name) => readSource(path.join(ANDROID_MOBILE_DIR, name)))
     .join('\n');
-  assert.match(poster, /internal fun formatNetSavedCny\(value: Double\): String = formatCurrencyAmount\(value, CurrencyUnit\.CNY\)/u,
-    '海报金额没走共用出口');
+  // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍是同一个 formatCurrencyAmountOrNull。
+  assert.match(
+    poster,
+    /internal fun formatNetSavedCnyOrNull\(value: Double\): String\? =\s*formatCurrencyAmountOrNull\(value, CurrencyUnit\.CNY\)/u,
+    '海报金额没走共用出口'
+  );
   assert.doesNotMatch(withoutComments(widgetModel + poster), /String\.format\([^)]*"¥%/u, '小组件或海报又自己格式化人民币');
 });
 

@@ -501,3 +501,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | `VALUE_UNAVAILABLE` 专项第一步：加 `...OrNull` 兼容层 | 五个格式化函数各拆出 `...OrNull`，旧函数变成 `orNull(...) ?: VALUE_UNAVAILABLE`——行为零变化、89 个 JVM 测试类与截图全绿。后续每批迁一个域的调用点，全迁完再删常量 | ADR-ARCH-321 |
 | 「不可得」专项第 2 步：占比域四个调用点 | `v2Share`/`v2CacheHit`/`modelCostShare`/海报构成条改用 `formatSharePercentOrNull`；不可得要么回退到 `—` 符号，要么落到已有的 `ModelCostShare.Unavailable` 分支，**不再靠渲染字符串判断**。全门禁绿、0 张金图重录 | ADR-ARCH-322 |
 | 「不可得」专项第 3 步：变化率/金额展示/内部三处 | `formatChangePercent` 两处改 `OrNull`（胶囊缺值落回 `Missing` 语义）；`v2FormatMoney`/`v2SignedMoney` 用 `Context` 就地渲染 `common_unavailable`；`dailyAmountLabel` 缺值复用已有 `unavailable` 标签；契约断言同步。剩 `CurrencyUnit.format`、`formatCny`、`formatNetSavedCny`、`HeatmapValueFormat.format` 四个跨语义点 | ADR-ARCH-323 |
+| 「不可得」专项第 4 步：海报净节省 | 新增 `formatNetSavedCnyOrNull`，渲染器两处缺值改用 `resources.getString(common_unavailable)`（渲染器本来就有 resources，不必传通道）；契约断言跟随出口。剩 `CurrencyUnit.format`、`formatCny`、`HeatmapValueFormat.format` 三处 | ADR-ARCH-324 |

@@ -16,7 +16,12 @@ package com.jeidorf.tokenledger.mobile
  * 初始化并抛 `UnsatisfiedLinkError`（已实测复现）。放在顶层可以绕开这个初始化，让 JVM 单测
  * 直接验证格式规则。
  */
-internal fun formatNetSavedCny(value: Double): String = formatCurrencyAmount(value, CurrencyUnit.CNY)
+internal fun formatNetSavedCnyOrNull(value: Double): String? =
+    formatCurrencyAmountOrNull(value, CurrencyUnit.CNY)
+
+/** 同上，但就地渲染「不可得」；海报侧优先用 `...OrNull` 走资源（ADR-ARCH-321）。 */
+internal fun formatNetSavedCny(value: Double): String =
+    formatNetSavedCnyOrNull(value) ?: VALUE_UNAVAILABLE
 
 /** 小时桶只保留一次时间标签，避免把 `11:00` 同时画进卡片的两个文字轨道。 */
 internal fun isPosterHourPoint(point: SharePoint): Boolean =
