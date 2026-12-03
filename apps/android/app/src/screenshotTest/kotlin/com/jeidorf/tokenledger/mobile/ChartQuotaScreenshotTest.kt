@@ -91,14 +91,14 @@ fun ChartQuotaZeroCompositionScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Model ranking 320 font2", device = "spec:width=320dp,height=1400dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Model ranking 320 font2", device = "spec:width=320dp,height=1400dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaRankingLargeScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.ModelRanking, chartQuotaStats())
 }
 
 @PreviewTest
-@Preview(name = "Model cost masked 320", device = "spec:width=320dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Model cost masked 320", device = "spec:width=320dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaRankingCostMaskedScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.ModelRanking, chartQuotaStats(), metric = ReportMetricMode.Cost, masked = true)

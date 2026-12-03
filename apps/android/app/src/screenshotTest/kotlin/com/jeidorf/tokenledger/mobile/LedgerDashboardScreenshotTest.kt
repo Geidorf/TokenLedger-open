@@ -864,7 +864,7 @@ fun LedgerDashboardInsightsSourcesCompactScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardModelAmountToggleScreenshot() {
     val stats = ledgerSnapshotFixture().visibleData ?: return
@@ -879,7 +879,7 @@ fun LedgerDashboardModelAmountToggleScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardModelMetricToggleLargeTextScreenshot() {
     val stats = ledgerSnapshotFixture().visibleData ?: return
@@ -1754,7 +1754,7 @@ fun T10118DateCalendarMatrixScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Model cost USD 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Model cost USD 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun T10136ModelCurrencyScreenshot() {
     val stats = ledgerSnapshotFixture().visibleData ?: return
@@ -1762,7 +1762,7 @@ fun T10136ModelCurrencyScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Model cost masked 320 large text", device = "spec:width=320dp,height=1000dp,dpi=160", fontScale = 2f)
+@Preview(name = "Model cost masked 320 large text", device = "spec:width=320dp,height=1000dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun T10136ModelMaskedScreenshot() {
     val stats = ledgerSnapshotFixture().visibleData ?: return

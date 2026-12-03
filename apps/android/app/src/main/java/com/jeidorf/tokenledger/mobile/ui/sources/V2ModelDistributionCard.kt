@@ -60,6 +60,7 @@ import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
+import com.jeidorf.tokenledger.mobile.R
 
 internal enum class ModelMetricMode(val label: String) {
     Tokens("有效 Token"),
@@ -83,6 +84,7 @@ internal fun V2ModelDistributionCard(
     val costMasked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val context = LocalContext.current
+    val res = context.resources
     val tokenRows = remember(models) { models.sortedByDescending(ModelStat::effectiveTokens) }
     val costRows = remember(models, summaryTotalCost, costMasked) {
         modelCostDistribution(models, summaryTotalCost).let { rows -> if (costMasked) rows.sortedBy { it.model.name } else rows }
@@ -101,45 +103,55 @@ internal fun V2ModelDistributionCard(
     V2Card(palette, modifier = Modifier.animateContentSize(ledgerTween(LedgerMotion.EMPHASIZED_MILLIS, motion))) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (onSwitchSource == null) "模型分布" else "模型来源 ⇄",
+                if (onSwitchSource == null) res.getString(R.string.models_distribution) else res.getString(R.string.models_sources),
                 color = palette.text,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = LedgerFont.body,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).then(
-                    if (onSwitchSource != null) Modifier.clickable(role = Role.Button, onClickLabel = "切换为工具来源", onClick = onSwitchSource) else Modifier
+                    if (onSwitchSource != null) Modifier.clickable(role = Role.Button, onClickLabel = res.getString(R.string.models_switch_to_tools), onClick = onSwitchSource) else Modifier
                 ).padding(vertical = 14.dp).semantics { heading() }
             )
             Row(
-                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "切换模型排序指标") {
+                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = res.getString(R.string.models_switch_metric)) {
                     metricModeName = if (metricMode == ModelMetricMode.Tokens) ModelMetricMode.Cost.name else ModelMetricMode.Tokens.name
                 },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (metricMode == ModelMetricMode.Tokens) "有效 Token" else "预估费用", color = palette.blue, fontSize = LedgerFont.caption)
+                Text(if (metricMode == ModelMetricMode.Tokens) res.getString(R.string.models_metric_tokens) else res.getString(R.string.models_metric_cost), color = palette.blue, fontSize = LedgerFont.caption)
                 Icon(Icons.Default.SwapHoriz, null, tint = palette.blue, modifier = Modifier.size(V2_ICON_INLINE))
             }
         }
         if (selectedToolName != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("当前工具：$selectedToolName", color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.weight(1f))
-                TextButton(onClick = onResetTool, modifier = Modifier.heightIn(min = 48.dp)) { Text("重置") }
+                Text(res.getString(R.string.models_current_tool, selectedToolName), color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.weight(1f))
+                TextButton(onClick = onResetTool, modifier = Modifier.heightIn(min = 48.dp)) { Text(res.getString(R.string.models_reset)) }
             }
         }
         Spacer(Modifier.height(6.dp))
         when (metricMode) {
             ModelMetricMode.Tokens -> tokenRows.take(visibleCount).forEach { model ->
                 val value = model.effectiveTokens
-                val cacheNote = if (model.cached > 0L) "缓存另计 ${v2FormatTokens(model.cached)}" else "缓存另计 0"
+                val cacheNote = res.getString(R.string.models_cache_extra, v2FormatTokens(model.cached))
                 V2SourceRow(
                     palette = palette,
                     color = palette.violet,
                     label = model.name,
                     value = v2FormatTokens(value),
-                    note = "${v2Share(value, max(totalModelTokens, 1L))} · $cacheNote · ${v2FormatNumber(model.requests)} 条记录",
+                    note = res.getString(
+                        R.string.models_row_note,
+                        v2Share(value, max(totalModelTokens, 1L)),
+                        cacheNote,
+                        v2FormatNumber(model.requests)
+                    ),
                     barFraction = normalizedDataBarFraction(value, maxTokens),
                     onClick = { onOpenModel(model.name) },
-                    accessibilityValue = "${formatInteger(value)} 有效 Token",
-                    accessibilityNote = "${v2Share(value, max(totalModelTokens, 1L))}，缓存另计 ${formatInteger(model.cached)}，${formatInteger(model.requests)} 条记录"
+                    accessibilityValue = res.getString(R.string.models_accessibility_tokens, formatInteger(value)),
+                    accessibilityNote = res.getString(
+                        R.string.models_accessibility_note,
+                        v2Share(value, max(totalModelTokens, 1L)),
+                        formatInteger(model.cached),
+                        formatInteger(model.requests)
+                    )
                 )
             }
             ModelMetricMode.Cost -> costRows.take(visibleCount).forEach { row ->
@@ -161,14 +173,22 @@ internal fun V2ModelDistributionCard(
         if ((metricMode == ModelMetricMode.Tokens && tokenRows.isEmpty()) ||
             (metricMode == ModelMetricMode.Cost && costRows.isEmpty())
         ) {
-            Text("当前范围没有模型数据。", color = palette.muted, fontSize = LedgerFont.caption)
+            Text(res.getString(R.string.models_empty), color = palette.muted, fontSize = LedgerFont.caption)
         }
         val rowCount = if (metricMode == ModelMetricMode.Tokens) tokenRows.size else costRows.size
         if (rowCount > 8) {
             TextButton(
                 onClick = { showAll = !showAll },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            ) { Text(if (showAll) "收起" else "查看全部 $rowCount 个模型") }
+            ) {
+                Text(
+                    if (showAll) {
+                        res.getString(R.string.sources_collapse)
+                    } else {
+                        res.getString(R.string.models_show_all, rowCount)
+                    }
+                )
+            }
         }
     }
 }

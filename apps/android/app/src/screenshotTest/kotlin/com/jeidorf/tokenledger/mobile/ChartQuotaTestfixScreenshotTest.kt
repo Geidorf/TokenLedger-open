@@ -417,12 +417,12 @@ fun ChartQuotaSemanticsAllzeroScreenshot() { SemanticFixture("allzero") }
 fun ChartQuotaSemanticsToolsScreenshot() { SemanticFixture("tools") }
 
 @PreviewTest
-@Preview(name = "Semantics models", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Semantics models", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsModelsScreenshot() { SemanticFixture("models") }
 
 @PreviewTest
-@Preview(name = "Semantics masked", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Semantics masked", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsMaskedScreenshot() { SemanticFixture("masked") }
 

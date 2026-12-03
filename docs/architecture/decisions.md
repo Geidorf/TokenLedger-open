@@ -225,6 +225,7 @@
 - [ADR-ARCH-239](#adr-arch-239) 设置区的 12 条新键 + 12 条复用：同一个词在两屏上说同一句话
 - [ADR-ARCH-240](#adr-arch-240) 口径名先加 `renderLabel(res)`、不删旧 `label`：一个枚举跨九个域，得分批迁
 - [ADR-ARCH-241](#adr-arch-241) 来源卡的组合句拆成「一条模板 + 三个片段」，而不是三段各拼各的
+- [ADR-ARCH-242](#adr-arch-242) 模型分布卡：18 条里 2 条留着——那是枚举自己的名字，不是这一屏的文案
 
 ---
 
@@ -5039,3 +5040,22 @@ sorted by cost` 的顺序恰好一样，所以**可以**用一条模板解决；
 **验证**：`android:check:offline`、`android:verify`、`android:screenshot`（2 个受影响预览补 `locale` 后
 重录，像素完全一致，344 项 0 失败）、`test:frontend` 327、`check:architecture`、`check:copy`
 （安卓 1,501/120 → **1,486/119**）。
+
+## ADR-ARCH-242 模型分布卡：18 条里 2 条留着——那是枚举自己的名字，不是这一屏的文案
+
+**背景**：`ui/sources/V2ModelDistributionCard.kt` 18 条中文。16 条是界面文案（标题、切换动作、排序指标名、
+「当前工具：X」、「重置」、「缓存另计 X」、行注脚、读屏句、空态、「查看全部 N 个模型」），
+另 2 条在 `ModelMetricMode(val label: String)` 里——它是**枚举自带的显示名**，与 `TokenDisplayMode.label`
+同一类（ADR-ARCH-240），被 `TrendChartCanvas` 等别处也读。
+
+**决定**：16 条进资源（`models_*`，其中「收起」复用 `sources_collapse`）；`ModelMetricMode.label` 暂不动，
+留给「枚举名统一去中文」那一批——那一批会用 `renderLabel(res)` 一次覆盖两个枚举的所有调用点，
+现在动它只会让 `MetricToggle` 的渲染和别的域混在一次 diff 里。
+
+**行注脚为什么不用三条键拼**：`%1$s · %2$s · %3$s 条记录` 是一条模板。原来三个片段各自带标点拼在
+Kotlin 里（`"${share} · $cacheNote · ${records} 条记录"`），译文要改分隔符就得改代码。
+用一条模板后，标点与语序都归译者。
+
+**验证**：`android:check:offline`、`android:verify`、`android:screenshot`（8 个受影响预览补 `locale` 后
+重录，逐张**像素完全一致**，344 项 0 失败）、`test:frontend` 327、`check:architecture`、`check:copy`
+（安卓 1,486/119 → **1,470/119**——文件数不变，因为这个文件的 2 条枚举名还在）。

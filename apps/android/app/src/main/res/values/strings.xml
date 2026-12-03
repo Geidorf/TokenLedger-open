@@ -177,4 +177,18 @@
     <string name="sources_show_all_count">查看全部 %1$d 项</string>
     <string name="sources_row_note">%1$s · %2$s 条记录</string>
     <string name="sources_secondary_tokens">%1$s Token</string>
+    <string name="models_distribution">模型分布</string>
+    <string name="models_sources">模型来源 ⇄</string>
+    <string name="models_switch_to_tools">切换为工具来源</string>
+    <string name="models_switch_metric">切换模型排序指标</string>
+    <string name="models_metric_tokens">有效 Token</string>
+    <string name="models_metric_cost">预估费用</string>
+    <string name="models_current_tool">当前工具：%1$s</string>
+    <string name="models_reset">重置</string>
+    <string name="models_cache_extra">缓存另计 %1$s</string>
+    <string name="models_row_note">%1$s · %2$s · %3$s 条记录</string>
+    <string name="models_accessibility_tokens">%1$s 有效 Token</string>
+    <string name="models_accessibility_note">%1$s，缓存另计 %2$s，%3$s 条记录</string>
+    <string name="models_empty">当前范围没有模型数据。</string>
+    <string name="models_show_all">查看全部 %1$d 个模型</string>
 </resources>

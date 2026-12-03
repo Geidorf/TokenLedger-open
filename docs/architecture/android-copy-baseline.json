@@ -97,7 +97,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/settings/V2SettingsSheet.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/sources/TodaySourceRows.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/sources/V2EntityContent.kt": 38,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/sources/V2ModelDistributionCard.kt": 18,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/sources/V2ModelDistributionCard.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/split/UsageSplit.kt": 9,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/split/V2UsageSplitCard.kt": 13,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/trend/V2TrendSection.kt": 11,

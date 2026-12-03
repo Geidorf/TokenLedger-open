@@ -177,4 +177,18 @@
     <string name="sources_show_all_count">Show all %1$d</string>
     <string name="sources_row_note">%1$s · %2$s records</string>
     <string name="sources_secondary_tokens">%1$s tokens</string>
+    <string name="models_distribution">Model distribution</string>
+    <string name="models_sources">Model sources ⇄</string>
+    <string name="models_switch_to_tools">Switch to tool sources</string>
+    <string name="models_switch_metric">Switch model sort metric</string>
+    <string name="models_metric_tokens">Effective tokens</string>
+    <string name="models_metric_cost">Estimated cost</string>
+    <string name="models_current_tool">Current tool: %1$s</string>
+    <string name="models_reset">Reset</string>
+    <string name="models_cache_extra">%1$s cached separately</string>
+    <string name="models_row_note">%1$s · %2$s · %3$s records</string>
+    <string name="models_accessibility_tokens">%1$s effective tokens</string>
+    <string name="models_accessibility_note">%1$s, %2$s cached separately, %3$s records</string>
+    <string name="models_empty">No model data in this range.</string>
+    <string name="models_show_all">Show all %1$d models</string>
 </resources>
