@@ -524,6 +524,22 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 （`android.jar` 桩全 `throw Stub!`，离线 R 桩 id 全 0），而这些测试恰恰靠**断言整句**守行为。
 **下一步不是继续改调用点，而是先解决「JVM 里怎么测资源化文案」**，首选方案见 ADR-ARCH-301（测试侧 `FakeResources`）。
 
+**2026-12-04 第四次尝试（用 `TextLookup`）→ 又前进一大步，仍差最后一处**：这次把 `RangeKey` 的
+`label` 换成 `labelRes` 后，靠 `TextLookup` 把 `dashboardRangeLabel` / `dashboardQuerySummary` 与 4 个
+ambient 文件、`V2RangeSelector`、两个分享文件全部改完，编译只差**两处**：
+`WidgetConfigureActivity`（已可一条 `stringResource` 解决）与 **`WidgetLayout.widgetUsageDescription`**——
+它是 `WidgetRange` 的最后一个消费者，而 `WidgetRange` 还没切。
+**下一步的正确起点（已试到边界，照这个顺序走一次就能过）**：
+1. 先把 `WidgetRange` 换成 `labelRes`；
+2. 同时把 `WidgetLayout` 的 `widgetUsageDescription` / `widgetQuotaCaption` / `widgetQuotaValue` /
+   `widgetLayoutDescription` / `widgetQuotaBarsDescription` 一次改成收 `TextLookup`，
+   再把 `TokenLedgerWidget` / `WidgetCardRows` / `WidgetModeCards` 的调用点传 `ResourceTextLookup(...)`；
+3. 最后一并更新 4 个测试类（`AuditPresentationTest`、`InsightCalendarTest`、`WidgetLayoutTest`、
+   `QuotaWindowConsistencyTest`）用 `TextLookupTest.kt` 里已经写好的 `rangeFixtures()` 模式补键；
+4. 全部绿了再切 `RangeKey`。
+**关键约束**：`WidgetRange` 与 `RangeKey` **必须同批**——分两批做时，先切哪个都会让另一个的
+`.label` 变成编译错误，看起来像「又多了调用点」。
+
 **结论**：这个枚举不能像 `WidgetThemeMode` 那样「改字段 + 补 `res`」一把过，得**按文件逐个来**：
 先 `grep -n "\.label"` 把每个文件的**接收者表达式**抄下来（`state.query.range`、`summary.range`、
 `range`、`selected.range`…），确认每个落点是否在 composable 内，再动手。本批已整体回滚，未留半成品。
