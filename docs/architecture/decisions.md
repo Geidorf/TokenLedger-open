@@ -292,6 +292,7 @@
 - [ADR-ARCH-307](#adr-arch-307) 海报周期标签：中文的「7月13日—7月15日」拆成六段模板
 - [ADR-ARCH-308](#adr-arch-308) 海报叙事句与星期名进资源：`ShareSummary` 只剩一处中文替换链
 - [ADR-ARCH-309](#adr-arch-309) 引导页四步整份归零：模型层收 `look`，四张金图只改名不改像素
+- [ADR-ARCH-310](#adr-arch-310) `LedgerAppearance` 名称进资源：最后一个共用 `label` 字段的枚举
 
 ---
 
@@ -6693,4 +6694,18 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 **收敛**：`V2OnboardingModels.kt` **21 → 0**（安卓 643 → **622 条**、**80 文件**）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-310 `LedgerAppearance` 名称进资源：最后一个共用 `label` 字段的枚举
+
+**背景**：`LedgerAppearance`（深色 / 浅色 / E-ink）是 `label` 字段被四个枚举共用的最后一个
+（前三个 `TokenDisplayMode` / `AmbientMode` / `ReportMetricMode` / `RangeKey` 都已迁完）。
+
+**做法**：`label` → `@StringRes labelRes`，4 个调用点（`V2MeStandby` 两处、`V2MeSection` 两处、
+`V2SettingsSections` 的 FilterChip）改用 `stringResource(...)`。`E-ink` 这一档中英同形，也照样成键——
+**同形不等于不用键**：将来若要改成「墨水屏」，只改资源即可。
+
+**收敛**：`LedgerUiLogic.kt` **2 → 0**（安卓 622 → **620 条**、**79 文件**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

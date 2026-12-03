@@ -230,7 +230,7 @@ private fun V2MeStandbyScreenGroup(
             } else {
                 stringResource(R.string.me_standby_appearance_color_meta)
             },
-            value = appearance.label,
+            value = stringResource(appearance.labelRes),
             chevron = true,
             onClick = { pickAppearance = true }
         )
@@ -263,7 +263,7 @@ private fun V2MeStandbyScreenGroup(
     }
     if (pickAppearance) {
         V2MeChoiceDialog(
-            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { it.label },
+            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { pickAppearance = false },
             onSelect = { pickAppearance = false; actions.onAppearanceChange(it) }
         )

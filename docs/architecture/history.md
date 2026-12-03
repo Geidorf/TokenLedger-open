@@ -487,3 +487,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 海报周期标签 15 条（六种区间写法 + 六条「来源截止不可得」兜底 + 中文日期） | 拆成六段区间模板 + 一个日期模板，**占位符序号由资源决定**（英文日期/区间顺序不同，调用点只管按语义传年月日）；`MapTextLookup` 按序号替换，天然对得上。中文渲染与旧金图逐字一致，0 张重录。`ShareSummary` 42 → 27，安卓 684 → 669 条 | ADR-ARCH-307 |
 | 海报叙事 15 句 + 已同步账本两句 + `peakLabel`/`weekdayLabel` 的星期名与「进行中」 | 叙事全部模板化；通道一路传到 `sharePoint`/`heatmapPeakForRange`（这些字段在构建期算）；星期名**不复用**热力图单字键，另立 `share_weekday_*`。`ShareSummary` 27 → 1（剩「周报→周记」替换链，属结构改造），安卓 669 → 643 条 | ADR-ARCH-308 |
 | 引导页四步的标题、说明与动作名（21 条） | `v2OnboardingSteps` 与四个 `*Step` 收 `TextLookup`，两处调用点传资源通道、测试传 `onboardingFixtures()`（仍断言整句）。4 张首次引导金图补 locale 后重录，**逐像素一致**。文件整份归零，安卓 643/81 → 622/80 | ADR-ARCH-309 |
+| `LedgerAppearance` 三档名称（深色/浅色/E-ink，5 个调用点） | `label` → `@StringRes labelRes`，调用点改 `stringResource`。这是「四个枚举共用 `label`」清单的最后一员。`LedgerUiLogic` 2 → 0，安卓 622/80 → 620/79 | ADR-ARCH-310 |

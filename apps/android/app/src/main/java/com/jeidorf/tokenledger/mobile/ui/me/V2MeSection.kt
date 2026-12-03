@@ -512,7 +512,7 @@ private fun V2MePreferencesCard(
     val toggleCostMask = LocalToggleCostMask.current
     var dialog by rememberSaveable { mutableStateOf<V2MePreferenceDialog?>(null) }
     V2MeGroup(palette) {
-        V2MeRow(palette, title = stringResource(R.string.me_appearance), value = appearance.label, chevron = true, onClick = { dialog = V2MePreferenceDialog.Appearance })
+        V2MeRow(palette, title = stringResource(R.string.me_appearance), value = stringResource(appearance.labelRes), chevron = true, onClick = { dialog = V2MePreferenceDialog.Appearance })
         V2MeDivider(palette)
         V2MeRow(palette, title = stringResource(R.string.me_currency), value = "${currency.code} · ${stringResource(currency.labelRes)}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
         V2MeDivider(palette)
@@ -532,7 +532,7 @@ private fun V2MePreferencesCard(
     }
     when (dialog) {
         V2MePreferenceDialog.Appearance -> V2MeChoiceDialog(
-            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { it.label },
+            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; actions.onAppearanceChange(it) }
         )

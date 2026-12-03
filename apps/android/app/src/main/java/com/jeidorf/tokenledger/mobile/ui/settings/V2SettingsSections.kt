@@ -43,6 +43,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun V2OrientationSettings(
@@ -101,7 +102,7 @@ internal fun V2AppearanceSettings(
                 FilterChip(
                     selected = appearance == option,
                     onClick = { onChange(option) },
-                    label = { Text(option.label) },
+                    label = { Text(stringResource(option.labelRes)) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
             }

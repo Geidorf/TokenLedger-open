@@ -7,11 +7,13 @@ import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import androidx.annotation.StringRes
 
-enum class LedgerAppearance(val storedValue: String, val label: String) {
-    Dark("dark", "深色"),
-    Light("light", "浅色"),
-    EInk("eink", "E-ink");
+/** 外观名称在资源里（ADR-ARCH-310）；枚举保持无 Compose / 无 Resources 依赖。 */
+enum class LedgerAppearance(val storedValue: String, @StringRes val labelRes: Int) {
+    Dark("dark", R.string.appearance_dark),
+    Light("light", R.string.appearance_light),
+    EInk("eink", R.string.appearance_eink);
 
     companion object {
         fun fromStored(

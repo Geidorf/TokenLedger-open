@@ -893,4 +893,7 @@
     <string name="onboarding_widget_todo">Today\'s usage, quota and the combined board, visible without opening the app.</string>
     <string name="onboarding_widget_action">Add</string>
     <string name="onboarding_widget_manual">This phone\'s home screen does not support adding from inside an app: long press an empty spot and pick TokenLedger under widgets.</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_eink">E-ink</string>
 </resources>

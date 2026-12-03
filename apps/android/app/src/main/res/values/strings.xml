@@ -893,4 +893,7 @@
     <string name="onboarding_widget_todo">今日用量、额度、综合看板，不打开应用也能一眼看到。</string>
     <string name="onboarding_widget_action">添加</string>
     <string name="onboarding_widget_manual">这台手机的桌面不支持应用内添加：在桌面长按空白处，选「小组件」里的 TokenLedger。</string>
+    <string name="appearance_dark">深色</string>
+    <string name="appearance_light">浅色</string>
+    <string name="appearance_eink">E-ink</string>
 </resources>
