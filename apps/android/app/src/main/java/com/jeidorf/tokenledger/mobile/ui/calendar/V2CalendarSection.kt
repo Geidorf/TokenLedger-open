@@ -83,6 +83,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 internal fun V2InsightCalendarCard(
@@ -102,8 +104,12 @@ internal fun V2InsightCalendarCard(
     val currency = LocalDashboardCurrency.current
     var metric by rememberSaveable { mutableStateOf(initialMetric) }
     // 隐藏费用时连费用色阶也不画：颜色深浅本身就泄露相对金额。
-    val metricOptions = remember(costMasked) {
-        HeatmapMetric.entries.filter { it != HeatmapMetric.Cost || !costMasked }.map { V2Segment(it, it.label, "按${it.label}着色") }
+    val metricRes = LocalContext.current.resources
+    val metricOptions = remember(costMasked, metricRes) {
+        HeatmapMetric.entries.filter { it != HeatmapMetric.Cost || !costMasked }.map {
+            val label = metricRes.getString(it.labelRes)
+            V2Segment(it, label, metricRes.getString(R.string.heatmap_color_by, label))
+        }
     }
     val activeMetric = metric.takeIf { option -> metricOptions.any { it.value == option } } ?: HeatmapMetric.Tokens
     val format = HeatmapValueFormat(activeMetric, currency)
@@ -157,7 +163,7 @@ internal fun V2InsightCalendarCard(
         val covered = axis.cells.filter(InsightCalendarCell::selectable)
         val total = covered.fold(0L) { sum, cell -> safeTokenAdd(sum, cell.tokens) }
         Text(
-            format.format(total),
+            format.format(total, ResourceTextLookup(LocalContext.current.resources)),
             color = palette.text,
             fontSize = LedgerFont.displaySmall,
             fontWeight = FontWeight.SemiBold,
@@ -165,7 +171,14 @@ internal fun V2InsightCalendarCard(
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "年度累计${activeMetric.label} · ${covered.count { it.tokens > 0 }} 天活跃\n${axis.selectableStart} 至 ${axis.selectableEnd} · ${axis.timezone}",
+                stringResource(
+                    R.string.heatmap_year_summary,
+                    stringResource(activeMetric.labelRes),
+                    covered.count { it.tokens > 0 },
+                    axis.selectableStart.toString(),
+                    axis.selectableEnd.toString(),
+                    axis.timezone.orEmpty()
+                ),
                 color = palette.muted,
                 fontSize = LedgerFont.caption,
                 modifier = Modifier.weight(1f)
@@ -183,7 +196,10 @@ internal fun V2InsightCalendarCard(
         }
         V2CalendarMonthGrid(palette, axis, focusMonth, onFocusRestored) { month -> openMonth = month.toString() }
         Text(
-            "峰值 ${format.format(covered.maxOfOrNull { it.tokens } ?: 0L)}",
+            stringResource(
+                R.string.heatmap_peak_label,
+                format.format(covered.maxOfOrNull { it.tokens } ?: 0L, ResourceTextLookup(LocalContext.current.resources))
+            ),
             color = palette.muted,
             fontSize = LedgerFont.caption,
             modifier = Modifier.padding(vertical = 10.dp)
@@ -309,7 +325,8 @@ internal fun V2CalendarDayCell(
     val cell = day.cell
     // 级别由 monthPanelDays 统一给出（全局分位尺子）；这里不再自己分级。未来 / 覆盖外为 null。
     val level = day.level
-    val label = remember(cell, format) { dayAccessibilityLabel(cell, format) }
+    val cellLook = ResourceTextLookup(LocalContext.current.resources)
+    val label = remember(cell, format, cellLook) { dayAccessibilityLabel(cell, cellLook, format) }
     val clickModifier = if (cell.selectable) {
         Modifier.clickable(role = Role.Button) { onSelectDay(cell.date.toString()) }
     } else {

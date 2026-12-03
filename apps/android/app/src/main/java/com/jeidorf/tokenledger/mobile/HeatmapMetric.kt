@@ -4,15 +4,18 @@ import java.math.BigDecimal
 import java.util.Locale
 import org.json.JSONObject
 import com.jeidorf.tokenledger.mobile.R
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.formatCostForDisplayOrNull
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /**
  * 日历热力图的着色指标（契约 dashboard-stats-v2 §2.6）。有效 Token 一定有；记录数与费用
  * 是两个各自独立的可选字段，缺失就是不可得，不按 0 补，也不从别的字段推算。
  */
-internal enum class HeatmapMetric(val label: String, val emptyLabel: String) {
-    Tokens("有效 Token", "无消耗"),
-    Requests("记录数", "无记录"),
-    Cost("费用", "无费用")
+internal enum class HeatmapMetric(@StringRes val labelRes: Int, @StringRes val emptyLabelRes: Int) {
+    Tokens(R.string.heatmap_metric_tokens, R.string.heatmap_empty_tokens),
+    Requests(R.string.hero_metric_records, R.string.heatmap_empty_requests),
+    Cost(R.string.ambient_metric_cost, R.string.heatmap_empty_cost)
 }
 
 /** 费用按微美元存进日历格的 Long，好与 Token、记录数共用同一套分位色阶。 */
@@ -23,10 +26,11 @@ internal data class HeatmapValueFormat(
     val metric: HeatmapMetric = HeatmapMetric.Tokens,
     val currency: CurrencyUnit = CurrencyUnit.DEFAULT
 ) {
-    fun format(value: Long): String = when (metric) {
+    fun format(value: Long, look: TextLookup): String = when (metric) {
         HeatmapMetric.Tokens -> v2FormatTokens(value)
-        HeatmapMetric.Requests -> String.format(Locale.ROOT, "%,d 条", value)
-        HeatmapMetric.Cost -> formatCostForDisplay(value / HEATMAP_COST_MICROS_PER_USD, currency = currency)
+        HeatmapMetric.Requests -> look.text(R.string.heatmap_requests_value, formatInteger(value))
+        HeatmapMetric.Cost -> formatCostForDisplayOrNull(value / HEATMAP_COST_MICROS_PER_USD, currency = currency)
+            ?: look.text(R.string.common_unavailable)
     }
 }
 

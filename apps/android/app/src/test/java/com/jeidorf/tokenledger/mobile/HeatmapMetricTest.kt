@@ -85,12 +85,12 @@ class HeatmapMetricTest {
     fun labelsFollowTheMetric() {
         val cell = InsightCalendarCell(java.time.LocalDate.parse("2026-09-01"), 1_234L, InsightCalendarCellAvailability.Covered)
         val zero = cell.copy(tokens = 0L)
-        assertEquals("9月1日，1,234 条", dayAccessibilityLabel(cell, HeatmapValueFormat(HeatmapMetric.Requests)))
-        assertEquals("9月1日，无记录", dayAccessibilityLabel(zero, HeatmapValueFormat(HeatmapMetric.Requests)))
-        assertEquals("9月1日，无费用", dayAccessibilityLabel(zero, HeatmapValueFormat(HeatmapMetric.Cost)))
+        assertEquals("9月1日，1,234 条", dayAccessibilityLabel(cell, heatmapFixtures(), HeatmapValueFormat(HeatmapMetric.Requests)))
+        assertEquals("9月1日，无记录", dayAccessibilityLabel(zero, heatmapFixtures(), HeatmapValueFormat(HeatmapMetric.Requests)))
+        assertEquals("9月1日，无费用", dayAccessibilityLabel(zero, heatmapFixtures(), HeatmapValueFormat(HeatmapMetric.Cost)))
         assertEquals(
             formatCostForDisplay(0.001234, currency = CurrencyUnit.USD),
-            HeatmapValueFormat(HeatmapMetric.Cost, CurrencyUnit.USD).format(1_234L)
+            HeatmapValueFormat(HeatmapMetric.Cost, CurrencyUnit.USD).format(1_234L, heatmapFixtures())
         )
     }
 }

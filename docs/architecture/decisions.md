@@ -308,6 +308,7 @@
 - [ADR-ARCH-323](#adr-arch-323) 「不可得」专项第 3 步：变化率、金额展示与内部调用点改走 `...OrNull`
 - [ADR-ARCH-324](#adr-arch-324) 「不可得」专项第 4 步：海报的净节省改走 `...OrNull`
 - [ADR-ARCH-325](#adr-arch-325) 「不可得」专项第 5 步：小组件金额改走 `...OrNull`
+- [ADR-ARCH-326](#adr-arch-326) 日历热力指标与月摘要进资源：`HeatmapMetric` 也换 `@StringRes`
 
 ---
 
@@ -7019,3 +7020,24 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
 `test:frontend` 331。
+
+## ADR-ARCH-326 日历热力指标与月摘要进资源：`HeatmapMetric` 也换 `@StringRes`
+
+**背景**：`HeatmapMetric(label, emptyLabel)` 六条（`有效 Token/记录数/费用` + `无消耗/无记录/无费用`），
+加上只看这两条路径的 `HeatmapValueFormat.format(value)` 与月摘要 `monthAccessibilitySummary(...)`。
+
+**决策链**：这批同时踩到分界线的两侧——
+- **枚举**部分（六条短语）走 `@StringRes`（ADR-ARCH-317/318 的判据：无参数、不拼接）；
+- **月摘要与日节点**（`%1$s：合计 %2$s，活跃 %3$d 天%4$s。双击选择日期`）带参数与拼接，走 `TextLookup`；
+- 于是 `HeatmapValueFormat.format(value)` 也收 `look`，`dayAccessibilityLabel`/`monthAccessibilitySummary`
+  一并收 `look`，调用点（`V2CalendarSection`、`V2CalendarMonthGrid`）各提一个 `ResourceTextLookup`。
+
+**一个 `%,d` 的坑**：`记录数` 那格原来是 `String.format(Locale.ROOT, "%,d 条", value)`——**千分位是格式化的一部分**。
+第一版模板写成 `%1$d 条` 直接把 `1,234` 变成 `1234`，`HeatmapMetricTest` 当场红。
+改成 `%1$s` 并在调用点传 `formatInteger(value)`：**分组属于数字，不属于句子**。
+
+**收敛**：安卓 535/76 → **519/75**（`HeatmapMetric` 7 → 0、`InsightCalendarMonths` 11 → 5）。
+2 张日历预览补 locale 后重录，**逐像素一致**。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

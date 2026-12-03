@@ -187,3 +187,27 @@ internal fun formattingFixtures(): TextLookup = MapTextLookup(
         R.string.daily_amount_accessibility to "预估费用%1\$s%2\$s"
     )
 )
+
+/** 日历热力格与月摘要的测试替身（ADR-ARCH-326）。 */
+internal fun heatmapFixtures(): TextLookup = MapTextLookup(
+    mapOf(
+        R.string.heatmap_metric_tokens to "有效 Token",
+        R.string.heatmap_empty_tokens to "无消耗",
+        R.string.heatmap_empty_requests to "无记录",
+        R.string.heatmap_empty_cost to "无费用",
+        R.string.heatmap_requests_value to "%1\$s 条",
+        R.string.heatmap_day_date to "%1\$d月%2\$d日",
+        R.string.heatmap_day_future to "未来",
+        R.string.heatmap_day_not_queried to "未查询",
+        R.string.heatmap_day_a11y to "%1\$s，%2\$s",
+        R.string.heatmap_month_label to "%1\$d月",
+        R.string.heatmap_month_peak to "，最高 %1\$d 日",
+        R.string.heatmap_month_summary to "%1\$s：合计 %2\$s，活跃 %3\$d 天%4\$s。双击选择日期",
+        R.string.heatmap_color_by to "按%1\$s着色",
+        R.string.heatmap_year_summary to "年度累计%1\$s · %2\$d 天活跃\n%3\$s 至 %4\$s · %5\$s",
+        R.string.heatmap_peak_label to "峰值 %1\$s",
+        R.string.common_unavailable to "不可得",
+        R.string.hero_metric_records to "记录数",
+        R.string.ambient_metric_cost to "费用"
+    )
+)

@@ -100,6 +100,6 @@ fun CalendarMonthPanelLightScreenshot() { MonthPanelFixture(LedgerAppearance.Lig
 fun CalendarMonthPanelDarkScreenshot() { MonthPanelFixture(LedgerAppearance.Dark) }
 
 @PreviewTest
-@Preview(name = "Calendar month panel landscape 844x390", device = "spec:width=844dp,height=390dp,dpi=160")
+@Preview(name = "Calendar month panel landscape 844x390", device = "spec:width=844dp,height=390dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun CalendarMonthPanelLandscapeScreenshot() { MonthPanelFixture(LedgerAppearance.Dark, requireScroll = true) }

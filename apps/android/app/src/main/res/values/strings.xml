@@ -967,4 +967,19 @@
     <string name="guide_status_blocked">暂不可用</string>
     <string name="guide_status_reading">读取中</string>
     <string name="guide_checking">检查中…</string>
+    <string name="heatmap_metric_tokens">有效 Token</string>
+    <string name="heatmap_empty_tokens">无消耗</string>
+    <string name="heatmap_empty_requests">无记录</string>
+    <string name="heatmap_empty_cost">无费用</string>
+    <string name="heatmap_requests_value">%1$s 条</string>
+    <string name="heatmap_day_date">%1$d月%2$d日</string>
+    <string name="heatmap_day_future">未来</string>
+    <string name="heatmap_day_not_queried">未查询</string>
+    <string name="heatmap_day_a11y">%1$s，%2$s</string>
+    <string name="heatmap_month_label">%1$d月</string>
+    <string name="heatmap_month_peak">，最高 %1$d 日</string>
+    <string name="heatmap_month_summary">%1$s：合计 %2$s，活跃 %3$d 天%4$s。双击选择日期</string>
+    <string name="heatmap_color_by">按%1$s着色</string>
+    <string name="heatmap_year_summary">年度累计%1$s · %2$d 天活跃\n%3$s 至 %4$s · %5$s</string>
+    <string name="heatmap_peak_label">峰值 %1$s</string>
 </resources>

@@ -6923,8 +6923,12 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
   const summary = withoutComments(androidUiDeclaration('V2CalendarSummary'));
   assert.doesNotMatch(summary, /coverageLabel/u, '活跃日历卡又开始重复覆盖区间');
   // 但「按日复盘」那一份必须还在，别把「只写一次」做成「一次都不写」。
-  assert.match(calendarCard, /\$\{axis\.selectableStart\} 至 \$\{axis\.selectableEnd\} · \$\{axis\.timezone\}/u,
-    '按日复盘卡丢了覆盖区间');
+  // ADR-ARCH-326 起覆盖区间进了 `heatmap_year_summary` 模板，断言跟着断「五个占位符都在」。
+  assert.match(
+    calendarCard,
+    /R\.string\.heatmap_year_summary,[\s\S]{0,240}?axis\.selectableStart\.toString\(\)[\s\S]{0,120}?axis\.selectableEnd\.toString\(\)[\s\S]{0,120}?axis\.timezone\.orEmpty\(\)/u,
+    '按日复盘卡丢了覆盖区间'
+  );
 });
 
 test('Android 大号额度数值按语义拆分次级标签，不嗅探渲染后的中文', () => {

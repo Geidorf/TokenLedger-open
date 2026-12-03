@@ -967,4 +967,19 @@
     <string name="guide_status_blocked">Unavailable</string>
     <string name="guide_status_reading">Reading</string>
     <string name="guide_checking">Checking…</string>
+    <string name="heatmap_metric_tokens">Effective token</string>
+    <string name="heatmap_empty_tokens">No usage</string>
+    <string name="heatmap_empty_requests">No records</string>
+    <string name="heatmap_empty_cost">No cost</string>
+    <string name="heatmap_requests_value">%1$s records</string>
+    <string name="heatmap_day_date">%1$d/%2$d</string>
+    <string name="heatmap_day_future">future</string>
+    <string name="heatmap_day_not_queried">not queried</string>
+    <string name="heatmap_day_a11y">%1$s, %2$s</string>
+    <string name="heatmap_month_label">month %1$d</string>
+    <string name="heatmap_month_peak">, peak day %1$d</string>
+    <string name="heatmap_month_summary">%1$s: total %2$s, %3$d active days%4$s. Double tap to pick a date</string>
+    <string name="heatmap_color_by">colored by %1$s</string>
+    <string name="heatmap_year_summary">Year to date %1$s · %2$d active days\n%3$s to %4$s · %5$s</string>
+    <string name="heatmap_peak_label">Peak %1$s</string>
 </resources>
