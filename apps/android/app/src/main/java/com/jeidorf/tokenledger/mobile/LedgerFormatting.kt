@@ -155,12 +155,24 @@ internal fun isKnownCost(value: Double?): Boolean = value != null && value.isFin
  * [amount] 已经换算成 [currency]，阈值按显示币种判断。舍入与桌面 `Intl.NumberFormat` 相同：
  * `String.format` 的 `%f` 在最短十进制串上四舍五入（1.005 写 1.01、999.995 写 1,000.00）。
  */
+/**
+ * 同 [formatCurrencyAmountOrNull]，但把「不可得」就地渲染成 `不可得`。
+ *
+ * 这两个常量最终要消失（ADR-ARCH-321）：新代码用 `...OrNull` + `look.text(R.string.common_unavailable)`，
+ * 老调用点暂时走这个包装，行为零变化。
+ */
 internal fun formatCurrencyAmount(
     amount: Double?,
     currency: CurrencyUnit,
     precision: CostPrecision = CostPrecision.Summary
-): String {
-    if (!isKnownCost(amount)) return VALUE_UNAVAILABLE
+): String = formatCurrencyAmountOrNull(amount, currency, precision) ?: VALUE_UNAVAILABLE
+
+internal fun formatCurrencyAmountOrNull(
+    amount: Double?,
+    currency: CurrencyUnit,
+    precision: CostPrecision = CostPrecision.Summary
+): String? {
+    if (!isKnownCost(amount)) return null
     val value = amount!!
     val symbol = currency.symbol
     if (value == 0.0) return "${symbol}0.00"
@@ -175,10 +187,14 @@ internal fun formatCurrencyAmount(
  * 金额差值（§4.1「差值」行）：带正负号、不带 ≈，负号 U+2212（`+¥3.20`、`−¥1.05`）；
  * 0 < |v| < 0.01 写 `+<¥0.01` / `−<¥0.01`；0 写 `¥0.00`；读不到或非有限写「不可得」。
  */
-internal fun formatSignedCurrencyAmount(amount: Double?, currency: CurrencyUnit): String {
-    if (amount == null || !amount.isFinite()) return VALUE_UNAVAILABLE
+internal fun formatSignedCurrencyAmount(amount: Double?, currency: CurrencyUnit): String =
+    formatSignedCurrencyAmountOrNull(amount, currency) ?: VALUE_UNAVAILABLE
+
+internal fun formatSignedCurrencyAmountOrNull(amount: Double?, currency: CurrencyUnit): String? {
+    if (amount == null || !amount.isFinite()) return null
     if (amount == 0.0) return "${currency.symbol}0.00"
-    return (if (amount > 0.0) "+" else MINUS_SIGN) + formatCurrencyAmount(kotlin.math.abs(amount), currency)
+    val magnitude = formatCurrencyAmount(kotlin.math.abs(amount), currency)
+    return (if (amount > 0.0) "+" else MINUS_SIGN) + magnitude
 }
 
 /** 美元金额 → 本币种文案；看板、趋势、来源、明细、摆件都经过这里（[formatCurrencyAmount]）。 */
@@ -188,7 +204,15 @@ internal fun formatCostForDisplay(
     masked: Boolean = false,
     currency: CurrencyUnit = CurrencyUnit.CNY,
     precision: CostPrecision = CostPrecision.Summary
-): String {
+): String = formatCostForDisplayOrNull(value, exchangeRate, masked, currency, precision) ?: VALUE_UNAVAILABLE
+
+internal fun formatCostForDisplayOrNull(
+    value: Double?,
+    exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+    masked: Boolean = false,
+    currency: CurrencyUnit = CurrencyUnit.CNY,
+    precision: CostPrecision = CostPrecision.Summary
+): String? {
     if (masked) return "${currency.symbol}***.*"
     return formatCurrencyAmount(value?.let { currency.convertFromUsd(it, exchangeRate) }, currency, precision)
 }
@@ -378,8 +402,11 @@ internal fun formatSignedInteger(value: Long): String = when {
  * （U+2212）；舍入后为 0 的写 `0.0%`，不带符号（不把 0.04% 说成「上涨」）；非有限写「不可得」。
  * 与桌面一样，9.96 写 `+10.0%`（先按原值判断 ≥ 10，再舍入）。
  */
-internal fun formatChangePercent(percent: Double): String {
-    if (!percent.isFinite()) return VALUE_UNAVAILABLE
+internal fun formatChangePercent(percent: Double): String =
+    formatChangePercentOrNull(percent) ?: VALUE_UNAVAILABLE
+
+internal fun formatChangePercentOrNull(percent: Double): String? {
+    if (!percent.isFinite()) return null
     val magnitude = kotlin.math.abs(percent)
     val text = if (magnitude >= 10.0) Math.round(magnitude).toString() else toFixedHalfUp(magnitude, 1)
     if (text.toDouble() == 0.0) return "0.0%"
@@ -396,7 +423,10 @@ internal fun formatWidgetChangePercent(percent: Double): String {
 
 /** 占比（构成占比、费用占比、缓存复用率等）：四舍五入到整数百分比，与桌面 `Math.round` 同式。 */
 internal fun formatSharePercent(percent: Double): String =
-    if (!percent.isFinite()) VALUE_UNAVAILABLE else "${Math.round(percent)}%"
+    formatSharePercentOrNull(percent) ?: VALUE_UNAVAILABLE
+
+internal fun formatSharePercentOrNull(percent: Double): String? =
+    if (!percent.isFinite()) null else "${Math.round(percent)}%"
 
 /**
  * 明细行的记录数（T10.156 IA v2：记录数是账本行数，云端一行是一小时的聚合，不是一次请求）。

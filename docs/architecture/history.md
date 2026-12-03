@@ -498,3 +498,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 周期对比的四组说法（今日 vs 昨日 / 较昨日同期 …，8 条） | `ComparisonKindPresentation` 两个字段换 `@StringRes`；`heroBaselineCaption` 返回 `Int?`，`HeroMetricNote.Baseline` 也改存 id；5 处测试断言改断键。`LedgerTrendLogic` 16 → 8，安卓 558 → 550 条 | ADR-ARCH-318 |
 | 首次引导 15 条（进度条读屏、稍后再说、标题与说明、完成/进入看板、脚注、四档状态词、检查中、小组件对话框标题） | 全部 `stringResource`，两处带参数的拼成模板；小组件对话框标题复用 `onboarding_widget_title`。文件整份归零，安卓 550/77 → 535/76 | ADR-ARCH-319 |
 | `(P)` 旧侧栏/设置导航样式簇（`.app-sidebar`、`.sidebar-*`、`.nav-sub-item`、`.settings-nav-shell*`、`.settings-nav-group*`） | 按「选择器含死类名就整条删」清理：`index.css` 9,321 → 8,778 行（66 块 / 约 578 行）；保留 `.sidebar-status-dot`、`.settings-nav*` 等活着的。三条守死代码的断言同步删改（把「侧栏紧凑布局」改成只守 `sr-only` 说明与 `aria-describedby`）。Playwright 双引擎四视口走查 0 错误。 | ADR-ARCH-320 |
+| `VALUE_UNAVAILABLE` 专项第一步：加 `...OrNull` 兼容层 | 五个格式化函数各拆出 `...OrNull`，旧函数变成 `orNull(...) ?: VALUE_UNAVAILABLE`——行为零变化、89 个 JVM 测试类与截图全绿。后续每批迁一个域的调用点，全迁完再删常量 | ADR-ARCH-321 |

@@ -303,6 +303,7 @@
 - [ADR-ARCH-318](#adr-arch-318) 周期对比的说法改存资源 id：`heroBaselineCaption` 返回 `Int?`
 - [ADR-ARCH-319](#adr-arch-319) 首次引导整份归零：状态词与进度句都进资源
 - [ADR-ARCH-320](#adr-arch-320) 旧侧栏样式整簇删除：「守死代码的断言」要跟着规则一起走
+- [ADR-ARCH-321](#adr-arch-321) 给「不可得」格式化器加 `...OrNull` 兼容层：让专项能分批做且全程绿
 
 ---
 
@@ -6920,3 +6921,19 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`test:frontend` 331、`typecheck`、`vite build`，以及 Playwright Chromium/WebKit ×
 1200×800 / 1280×860 四组走查（0 页面错误、0 越界控件，截图在 `/tmp/walk-*.png`）。
+
+## ADR-ARCH-321 给「不可得」格式化器加 `...OrNull` 兼容层：让专项能分批做且全程绿
+
+**背景**：`LedgerFormatting` 里 `VALUE_UNAVAILABLE = "不可得"` 被 6 个格式化函数当返回值，
+实测 **23 个生产调用点 + 73 个测试引用**。直接改成「返回 null」会一次红一片，
+而这是「纯重构、零行为变化」的活，不该靠一次性大改完成。
+
+**决定（本批只做第 1 步）**：新增 `formatCurrencyAmountOrNull` / `formatSignedCurrencyAmountOrNull` /
+`formatCostForDisplayOrNull` / `formatChangePercentOrNull` / `formatSharePercentOrNull`，
+把实现搬进去，旧函数变成 `orNull(...) ?: VALUE_UNAVAILABLE`——**编译、89 个 JVM 测试类、截图全绿，行为零变化**。
+
+**下一步（每批一个域，迁完即提交）**：调用点改用 `...OrNull` + `look.text(R.string.common_unavailable)`，
+顺序建议 **额度 → 趋势 → 来源/明细 → 海报 → 挂件**（挂件最后：`WidgetModel` 是纯逻辑，要一起改读屏）。
+全部迁完后删两个 `const val`，基线自然减 2 条，`亿` 那一档量级词也能顺路解决。
+
+**验证**：`android:check:offline`（89 个 JVM 测试类通过）、`android:verify`、`android:screenshot` 344/0。
