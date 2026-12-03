@@ -312,6 +312,7 @@
 - [ADR-ARCH-327](#adr-arch-327) 快速设置磁贴 13 条进资源：`quickTileContent` 收 `look`
 - [ADR-ARCH-328](#adr-arch-328) 「不可得」专项第 6 步：趋势表与滑动读屏改走 `...OrNull`，UI 侧不再引用常量
 - [ADR-ARCH-329](#adr-arch-329) 「不可得」专项收尾：兼容层只在测试里被调用，常量就此定格
+- [ADR-ARCH-330](#adr-arch-330) 路由舞台 7 条进资源：`stageSummary` 收通道，其余用 `stringResource`
 
 ---
 
@@ -7104,3 +7105,18 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:check:offline`（89 个 JVM 测试类）、`android:verify`、`android:screenshot` 344/0、
 `test:frontend` 331；安卓基线 **503 条 / 75 文件**。
+
+## ADR-ARCH-330 路由舞台 7 条进资源：`stageSummary` 收通道，其余用 `stringResource`
+
+**背景**：`ui/routing/V2RoutingStage.kt` 16 条，其中 7 条落在会**影响像素/读屏**的位置：
+舞台读屏摘要（`网关路由：` / `暂无 Agent` / `Agent X` / `返回 X` / `失败`）、枢纽标题（`网关`）、
+`未连接`、折叠态的 `更多`。
+
+**做法**：`stageSummary(scene, look)` 收通道（它是纯函数，产出的整句进 `clearAndSetSemantics`）；
+其余四处都在 composable 里，直接 `stringResource`。`Agent %1$s` 与 `返回 %1$s` 是模板——
+前者在英文里要复数，留给以后引入 `<plurals>` 时一起处理（记在这里，不在本批扩大范围）。
+
+**收敛**：`V2RoutingStage.kt` **16 → 9**（安卓 503 → **496 条**，文件数仍 75）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

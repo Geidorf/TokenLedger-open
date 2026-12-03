@@ -998,4 +998,12 @@
     <string name="tile_no_data_a11y">No data, tap to open TokenLedger and sync</string>
     <string name="trend_tokens_value">%1$s effective token</string>
     <string name="trend_cost_value">Estimated cost %1$s</string>
+    <string name="routing_stage_title">Gateway routing:</string>
+    <string name="routing_stage_no_agents">No agents</string>
+    <string name="routing_stage_agents">Agents %1$s</string>
+    <string name="routing_stage_status_returned">returned %1$s</string>
+    <string name="routing_stage_status_failed">failed</string>
+    <string name="routing_hub_gateway">Gateway</string>
+    <string name="routing_hub_disconnected">Disconnected</string>
+    <string name="routing_node_more">more</string>
 </resources>

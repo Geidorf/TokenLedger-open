@@ -74,6 +74,11 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.readableOn
 import com.jeidorf.tokenledger.mobile.ui.sources.sourceTileInitials
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * 网关舞台（设计文档 docs/design/routing-animation-v1.md 的手机竖排版）：Agent 一排在上，
@@ -310,7 +315,7 @@ internal fun V2RoutingStage(
         val agentWidthDp = with(density) { g.agentWidth.toDp() }
         val agentTileHeightDp = with(density) { g.agentTileHeight.toDp() }
         val targetRowHeightDp = with(density) { g.targetRowHeight.toDp() }
-        val summary = stageSummary(scene)
+        val summary = stageSummary(scene, ResourceTextLookup(LocalContext.current.resources))
 
         Box(
             Modifier
@@ -441,15 +446,22 @@ private fun DrawScope.drawDot(dot: PlayingDot, measure: PathMeasure) {
     drawCircle(dot.color.copy(alpha = alpha), radius = 3.5.dp.toPx(), center = point)
 }
 
-private fun stageSummary(scene: RoutingScene): String {
+private fun stageSummary(scene: RoutingScene, look: TextLookup): String {
     val agents = scene.agents.filter { it.more == null }.joinToString("、") { it.label }
     val busy = scene.targets.filter { it.state == RoutingNodeState.Busy }.joinToString("、") { it.label }
     val failed = scene.targets.filter { it.state == RoutingNodeState.Failed }.joinToString("、") { node ->
-        node.label + (node.status?.let { " 返回 $it" } ?: " 失败")
+        node.label + (node.status?.let { look.text(R.string.routing_stage_status_returned, it) }
+            ?: look.text(R.string.routing_stage_status_failed))
     }
     return buildString {
-        append("网关路由：")
-        append(if (agents.isEmpty()) "暂无 Agent" else "Agent $agents")
+        append(look.text(R.string.routing_stage_title))
+        append(
+            if (agents.isEmpty()) {
+                look.text(R.string.routing_stage_no_agents)
+            } else {
+                look.text(R.string.routing_stage_agents, agents)
+            }
+        )
         if (busy.isNotEmpty()) append("；正在应答：$busy")
         if (failed.isNotEmpty()) append("；最近失败：$failed")
     }
@@ -486,7 +498,7 @@ private fun V2RoutingAgentTile(palette: MobileV2Palette, node: RoutingNode, colo
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!folded) Box(Modifier.size(6.dp).background(color, CircleShape))
             Text(
-                if (folded) "更多" else node.label,
+                if (folded) stringResource(R.string.routing_node_more) else node.label,
                 color = palette.text,
                 style = LedgerType.caption,
                 maxLines = 1,
@@ -508,9 +520,13 @@ private fun V2RoutingHub(palette: MobileV2Palette, scene: RoutingScene, busy: Bo
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
-        Text("网关", color = palette.text, style = LedgerType.titleS, maxLines = 1)
+        Text(stringResource(R.string.routing_hub_gateway), color = palette.text, style = LedgerType.titleS, maxLines = 1)
         Text(
-            if (liveSources.isEmpty()) "未连接" else liveSources.joinToString(" · "),
+            if (liveSources.isEmpty()) {
+                stringResource(R.string.routing_hub_disconnected)
+            } else {
+                liveSources.joinToString(" · ")
+            },
             color = palette.muted,
             style = LedgerType.caption,
             maxLines = 1,

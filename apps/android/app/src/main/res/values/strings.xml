@@ -998,4 +998,12 @@
     <string name="tile_no_data_a11y">暂无数据，点按打开 TokenLedger 同步</string>
     <string name="trend_tokens_value">%1$s 有效 Token</string>
     <string name="trend_cost_value">预估费用 %1$s</string>
+    <string name="routing_stage_title">网关路由：</string>
+    <string name="routing_stage_no_agents">暂无 Agent</string>
+    <string name="routing_stage_agents">Agent %1$s</string>
+    <string name="routing_stage_status_returned">返回 %1$s</string>
+    <string name="routing_stage_status_failed">失败</string>
+    <string name="routing_hub_gateway">网关</string>
+    <string name="routing_hub_disconnected">未连接</string>
+    <string name="routing_node_more">更多</string>
 </resources>

@@ -507,3 +507,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 快速设置磁贴 13 条 | `quickTileContent`/`noData`/`costSpoken` 收 `look`，服务传资源通道、14 处测试传 `tileFixtures()`；`formatCny` 两处改 `OrNull`。踩到同包 import、`%%` 转义、**正则找右括号会炸**（改写跳过字符串的括号匹配）。2 张金图重录、逐像素一致。安卓 519/75 → 507/75 | ADR-ARCH-327 |
 | 「不可得」专项第 6 步：趋势表与滑动读屏 + 三处 UI | `CurrencyUnit.format` 返回 `String?`；`trendTableValue`/`formatScrubAccessibilityDescription` 收 `look`；三个 UI 文件改用 `context.getString(common_unavailable)`，不再 import 常量。契约两条锚点同步。 | ADR-ARCH-328 |
 | 「不可得」专项收尾：生产调用点已归零 | 7 个兼容包装**只剩 88 处测试调用**，两个常量仍服务它们与 `formatCompact`/`formatWidgetChangePercent`。决定保留兼容层并写进 KDoc（新代码一律 `...OrNull`），并留下「整体搬到 `src/test/`」的现成路径。安卓基线 507/75 → 503/75 | ADR-ARCH-329 |
+| 路由舞台 7 条（舞台读屏摘要、网关标题、未连接、更多） | `stageSummary` 收 `TextLookup`（纯函数、产出进 `clearAndSetSemantics`），其余用 `stringResource`；`Agent X`/`返回 X` 留待 `<plurals>` 一起做。`V2RoutingStage` 16 → 9，安卓 503 → 496 条 | ADR-ARCH-330 |
