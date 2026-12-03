@@ -34,6 +34,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import android.content.res.Configuration
 import java.util.Locale
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 看板文案固定为中文，日期控件也须采用同一应用语言，而不是随设备英文 locale 漂移。
@@ -115,8 +117,20 @@ internal fun V2CustomRangeDialog(
                     // 这个槽默认取 titleLarge（20sp），大字体下「开始：2026-06-01」一行放不下，旧的 maxLines = 1
                     // 会在「：」后断行、把日期整段裁掉（T10.177 评审 P1-1）。显式用 titleM，并允许折行。
                     Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-                        Text("开始：${startDate?.toString() ?: "未选择"}", style = LedgerType.titleM)
-                        Text("结束：${endDate?.toString() ?: "未选择"}", style = LedgerType.titleM)
+                        Text(
+                            stringResource(
+                                R.string.range_start,
+                                startDate?.toString() ?: stringResource(R.string.common_unselected)
+                            ),
+                            style = LedgerType.titleM
+                        )
+                        Text(
+                            stringResource(
+                                R.string.range_end,
+                                endDate?.toString() ?: stringResource(R.string.common_unselected)
+                            ),
+                            style = LedgerType.titleM
+                        )
                     }
                 },
                 showModeToggle = true,

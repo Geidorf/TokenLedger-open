@@ -509,4 +509,7 @@
     <string name="range_switch_to">Switch to %1$s</string>
     <string name="controls_view_suffix">%1$s view</string>
     <string name="controls_currency_suffix">%1$s currency</string>
+    <string name="common_unselected">Not selected</string>
+    <string name="range_start">Start: %1$s</string>
+    <string name="range_end">End: %1$s</string>
 </resources>

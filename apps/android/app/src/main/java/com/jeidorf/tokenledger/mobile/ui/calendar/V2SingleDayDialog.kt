@@ -39,6 +39,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 查看某一天的日期选择弹层（T10.177 P3-13 收尾，T10.209 范围 5）。
@@ -106,7 +108,7 @@ internal fun V2SingleDayDialog(
                         // 旧的 maxLines = 1 会把年份整段裁掉（本任务 P3-13 新增截图才发现，同类根因见
                         // T10.177 评审 P1-1 对 V2CustomRangeDialog 的修法）。显式用 titleM + ISO 日期，允许折行。
                         Text(
-                            date?.toString() ?: "未选择",
+                            date?.toString() ?: stringResource(R.string.common_unselected),
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                             style = LedgerType.titleM
                         )

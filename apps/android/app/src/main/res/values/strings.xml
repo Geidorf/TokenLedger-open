@@ -509,4 +509,7 @@
     <string name="range_switch_to">切换到%1$s</string>
     <string name="controls_view_suffix">%1$s视图</string>
     <string name="controls_currency_suffix">%1$s币种</string>
+    <string name="common_unselected">未选择</string>
+    <string name="range_start">开始：%1$s</string>
+    <string name="range_end">结束：%1$s</string>
 </resources>

@@ -254,6 +254,7 @@
 - [ADR-ARCH-268](#adr-arch-268) `ModelMetricMode` 的 `label` 是死字段，`ReportMetricMode` 的标签迁资源
 - [ADR-ARCH-269](#adr-arch-269) 删掉零引用的 `ChartFormatters`，变化率回退文案进资源
 - [ADR-ARCH-270](#adr-arch-270) 控件层收尾：选中态、自定义范围、视图/币种后缀进资源
+- [ADR-ARCH-271](#adr-arch-271) 日期占位与「开始/结束」标签进资源；选中态留给 `semantics` 专项
 
 ---
 
@@ -5769,3 +5770,25 @@ composable 里且都有 `Resources`，所以这是一次机械改动——**没�
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
 `test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
 （安卓 1,113/101 → **1,108/101**；`V2RangeSelector.kt` 7 → 4、`V2SegmentedControls.kt` 4 → 2）。
+
+## ADR-ARCH-271 日期占位与「开始/结束」标签进资源；选中态留给 `semantics` 专项
+
+**背景**：`ui/controls` 与 `ui/calendar` 里还剩两类中文：日期占位「未选择」（3 处）、
+自定义范围弹窗的「开始：X / 结束：Y」（2 处），以及选中态「已选择 / 未选择」（**9 处**）。
+
+**决定**：前两类迁走（`common_unselected`、`range_start`、`range_end`）；
+**选中态这次没迁，是刻意的**——9 处全部在 `semantics { stateDescription = if (…) "已选择" else "未选择" }` 里，
+那是**非 composable 上下文**，不能直接 `stringResource`。要迁就必须在 4 个 composable 里各插一对
+`val selectedWord / unselectedWord` 到正确的 Modifier 之前；我实测插错位置（锚点落到了别的 Box 上），
+编译器报 `unresolved reference 'selectedWord'`，于是**回滚这部分**，只留可验证的 3 条。
+
+**保留的判断标准**（前面已用过）：一次只做「能在一个批次内验证完」的量。9 处选中态 + 5 个 composable 的
+局部量插入是独立一批，和「`v2ShortDateTime` 的 9 处非 composable 落点」属于同一类障碍（ADR-ARCH-262/270），
+应该合并成一个「非 composable 文案」专项做完。
+
+**截图**：1 个 `CustomDateRangeDialogLargeText` 预览补 `locale = "zh-rCN"`；补完后与旧图**自动一致**
+（`updateDebugScreenshotTest` 没有产生新文件），说明中文输出逐字未变。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
+（安卓 1,108/101 → **1,105/101**；`V2SingleDayDialog.kt` 4 → 3、`V2CustomRangeDialog.kt` 10 → 8）。
