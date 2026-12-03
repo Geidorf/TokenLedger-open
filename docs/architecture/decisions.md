@@ -265,6 +265,7 @@
 - [ADR-ARCH-280](#adr-arch-280) 三格槽位语义化：`TodayHeroPresentation.kt` 整份归零
 - [ADR-ARCH-281](#adr-arch-281) `v2ShortDateTime` 不再替调用点说「未知」
 - [ADR-ARCH-282](#adr-arch-282) 待机额度组件清零：`设置`/`可用`/`历史数据` 三态先说清
+- [ADR-ARCH-283](#adr-arch-283) 截图预览默认英文：文案迁移变红 ≠ 抖动，补 `locale` 后必须 `update`
 
 ---
 
@@ -6028,3 +6029,23 @@ Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
 （0 张需要重录）、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-283 截图预览默认英文：文案迁移变红 ≠ 抖动，补 `locale` 后必须 `update` 而不是 `validate`
+
+**背景**：把 `ui/ambient` 页脚三格（费用 / 记录数 / 缓存复用率）换成资源后，
+`LowPowerDisplayAmbientPulseLandscapeScreenshot` 与 `...NoSeriesScreenshot` 稳定变红（`--rerun-tasks` 复跑两次仍红，
+回滚立即绿）。`android:verify`、`android:check:offline`（88 个 JVM 测试类）全绿，说明不是编译或逻辑问题。
+
+**根因（有像素证据）**：这些预览**没有 `locale`**，因此跑在默认的**英文 locale** 上——
+硬编码中文时它照样显示中文，一旦换成资源就按 `values-en` 渲染成 `Cost / Records / Cache reuse`。
+红的是那三个标签，位置与宽度都变了，其余像素不动。
+
+**第二个坑（这次真正卡住的）**：给预览补 `locale = "zh-rCN"` 之后，参考图**文件名里的参数哈希变了**
+（`_09fa6f18_0` → `_d72b0cec_0`），于是 `validateDebugScreenshotTest` 找不到对应金图、必然失败。
+**补 `locale` 的正确顺序是 `updateDebugScreenshotTest` → 比对 → 删旧图**，不是 `validate`。
+重录后与旧金图**不完全一致**（`zh-rCN` 会让已有的中文字也换一套字形回退），这是口径切换，需要人工确认。
+
+**教训**：把「预览变红」判成抖动之前，先看**红的那几个像素在哪**——这次 diff 只有页面最底部一排小字，
+而 `AmbientPulse*` 的已知抖动会落在脉冲弧上。位置不同，归属就不同。
+
+**本批处置**：按「不确定就不硬推」回滚（未留半成品），顺序与结论已写进 `backlog.md`。

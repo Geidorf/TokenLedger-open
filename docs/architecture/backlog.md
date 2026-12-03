@@ -471,11 +471,17 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 `LowPowerDisplayAmbientPulseLandscapeScreenshot` 与 `LowPowerDisplayAmbientPulseNoSeriesScreenshot`
 **稳定**变红（`--rerun-tasks` 复跑两次仍红，回滚后立刻绿——这次不是抖动），diff 只落在
 **最下面一排小字**上。已排除：`check:offline`、`android:verify`、88 个 JVM 测试类都绿，说明不是编译或逻辑问题。
-**下一步（未做完）**：先确认这两个预览的 `@Preview` 是不是**两条注解**（内外各一），
-我那次只给其中一条补了 `locale = "zh-rCN"`——若另一条仍按英文取资源，页脚就会渲染 `Input/Output/Cost`，
-与中文金图必然差一排像素。确认方式：`grep -B4 "fun LowPowerDisplayAmbientPulseNoSeriesScreenshot"`
-看注解条数，两条都补 `locale` 后重跑；还不绿再逐条改回定位到具体那一个键。
-**教训**：「补 locale」要按**注解条数**补，不是按函数名补——`fun` 前可能有多个 `@Preview(`。
+**已定性（ADR-ARCH-283，2026-12-04）**：截图预览**默认跑在英文 locale**——只把页脚三格
+（费用 / 记录数 / 缓存复用率）换成资源，渲染出来就是 `Cost / Records / Cache reuse`（有像素证据）。
+所以「迁移一条硬编码中文 → 预览变红」不是抖动，是**这条文案真的换语言了**。修法是给受影响的
+`@Preview` 补 `locale = "zh-rCN"`。
+**但我卡在下一步**：补 `locale` 之后**不能直接 `validate`**——参考图文件名里带**参数哈希**
+（`..._09fa6f18_0.png` → `..._d72b0cec_0.png`），改名后老图对不上，`validate` 必然红。
+正确顺序是 `:app:updateDebugScreenshotTest` → 再把新图与「去掉哈希后缀的同名前缀」老图逐字节比对。
+这次比对结果是**不一致**：`locale = zh-rCN` 会让已存在的那些中文字也换一套字形回退，
+所以新金图与旧金图不同像素——这是**合理的口径切换**，不是回归，需要人工确认后 `git rm` 旧图。
+下一次做这批的顺序：迁移全部 33 条 → 给两个 pulse 预览补 `locale` → `update` → 逐张看 diff 是否只剩
+「同一批文案换语言」的位置 → 确认后删旧图收工。**别再直接 `validate` 一遍就判定失败**。
 
 **还剩 2 例未定性**：`ChartQuotaTrendFullLargeScreenshot`（320dp/font2）与
 `LedgerDashboardInsightsDataBarsScreenshot`（320dp 大字）仍与旧图差一段**约 1px 的水平位移**
