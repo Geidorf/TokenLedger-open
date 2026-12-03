@@ -247,6 +247,7 @@
 - [ADR-ARCH-261](#adr-arch-261) 活动节律收尾：`"周" + 星期名` 这类「固定字拼接」全部改成整句模板
 - [ADR-ARCH-262](#adr-arch-262) 维度页第一批：失败态、空态与说明句进资源；顺带发现离线编译看不见「资源键缺失」
 - [ADR-ARCH-263](#adr-arch-263) 维度页收尾：`ContextSlice` 改成「种类 + 字节 + 占比」，整文件清零
+- [ADR-ARCH-264](#adr-arch-264) 对比标签收成语义档位；顺手删掉零调用方的 `v2QuotaAbsolute`
 
 ---
 
@@ -5611,3 +5612,25 @@ fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败，中文逐字未变）、`test:frontend` 330、`check:architecture`、
 `check:docs`、`check:copy`（安卓 1,183/104 → **1,146/103**）。
+
+## ADR-ARCH-264 对比标签收成语义档位；顺手删掉零调用方的 `v2QuotaAbsolute`
+
+**背景**：`V2Formatters.kt` 余 11 条。两件事重合在一处：
+
+1. `v2ComparisonLabel(comparison)` 把 `window.kind` 映射成五句中文；
+2. `v2QuotaAbsolute(value)` 有 4 条中文（含 `%.1f 额度点`），但**全仓零调用方**——它是额度页早期形态的遗留。
+
+**决定**：
+
+- `comparisonKindText(comparison): ComparisonKindText`（DayOverDay / WeekOverWeek / MonthOverMonth /
+  PeriodOverPeriod / None）+ `render(res)`，三处调用点改过去；测试从「等于哪句中文」改成「归到哪一档」——
+  其中 `future-kind` 必须落 `None`，这条是契约（新增对比种类不能靠猜）。
+- **删掉 `v2QuotaAbsolute`**：零调用方的导出函数不是「备用」，是让下一个读代码的人以为额度数值还有第二条格式化路径。
+
+**剩 4 条**（同文件）：`v2FormatPercent` 的「基线缺失」、`v2ShortDateTime` 的「未知」×2、`v2ResetLabel` 的
+「重置 X / 重置时间未知」。它们的调用点分别是 6 / 22 / 9 个，`v2ShortDateTime` 那 22 处要一起改成可空，
+够一个独立批次——留在 backlog 的 (R) 清单里。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败）、`test:frontend` 330、`check:architecture`、`check:docs`、
+`check:copy`（安卓 1,146/103 → **1,139/103**；该文件 11 → 4）。

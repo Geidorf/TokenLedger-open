@@ -481,4 +481,9 @@
     <string name="dimensions_composition_label">Composition data</string>
     <string name="dimensions_sessions_label">Session data</string>
     <string name="dimensions_session_a11y">%1$s session, %2$s effective tokens, %3$s</string>
+    <string name="comparison_day_over_day">Today vs yesterday · same progress</string>
+    <string name="comparison_week_over_week">This week vs last · same progress</string>
+    <string name="comparison_month_over_month">This month vs last · same progress</string>
+    <string name="comparison_period_over_period">This period vs previous · same progress</string>
+    <string name="comparison_none">No automatic baseline in this range</string>
 </resources>

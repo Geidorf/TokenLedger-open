@@ -56,7 +56,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2ComparisonLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
+import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SignedNumber
@@ -166,8 +167,12 @@ internal fun V2TrendInsightCard(
         // 「 · 记录数 X」整段进模板，而不是只把后缀成键：**Android 字符串资源会去掉首尾空白**，
         // 以空格开头的后缀会被 aapt 削掉前导空格，逗号前后就贴在一起了（ADR-ARCH-254）。
         val comparisonLabel = comparison?.delta?.requests?.let {
-            resources.getString(R.string.trend_comparison_with_records, v2ComparisonLabel(comparison), v2SignedNumber(it.absolute))
-        } ?: v2ComparisonLabel(comparison)
+            resources.getString(
+                R.string.trend_comparison_with_records,
+                comparisonKindText(comparison).render(resources),
+                v2SignedNumber(it.absolute)
+            )
+        } ?: comparisonKindText(comparison).render(resources)
         Text(comparisonLabel, color = palette.muted, fontSize = LedgerFont.caption,
             modifier = Modifier.padding(vertical = 6.dp))
         val isCompactHeight = isLandscapeOrCompactHeight(LocalConfiguration.current.screenHeightDp)

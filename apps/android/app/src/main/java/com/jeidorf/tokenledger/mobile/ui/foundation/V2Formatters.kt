@@ -98,13 +98,27 @@ internal fun v2ModelTokens(model: ModelStat, tokenDisplayMode: TokenDisplayMode)
     model.cached
 )
 
-internal fun v2ComparisonLabel(comparison: UsageComparison?): String = when (comparison?.window?.kind?.lowercase()) {
-    "dayoverday", "day_over_day" -> "今日 vs 昨日 · 同进度"
-    "weekoverweek", "week_over_week" -> "本周 vs 上周 · 同进度"
-    "monthovermonth", "month_over_month" -> "本月 vs 上月 · 同进度"
-    "periodoverperiod", "period_over_period" -> "当前 vs 上一周期 · 同进度"
-    else -> "当前范围没有自动基线"
-}
+/** 对比窗口的种类（ADR-ARCH-264）：语义在这里，句子在资源里。 */
+internal enum class ComparisonKindText { DayOverDay, WeekOverWeek, MonthOverMonth, PeriodOverPeriod, None }
+
+internal fun comparisonKindText(comparison: UsageComparison?): ComparisonKindText =
+    when (comparison?.window?.kind?.lowercase()) {
+        "dayoverday", "day_over_day" -> ComparisonKindText.DayOverDay
+        "weekoverweek", "week_over_week" -> ComparisonKindText.WeekOverWeek
+        "monthovermonth", "month_over_month" -> ComparisonKindText.MonthOverMonth
+        "periodoverperiod", "period_over_period" -> ComparisonKindText.PeriodOverPeriod
+        else -> ComparisonKindText.None
+    }
+
+internal fun ComparisonKindText.render(res: Resources): String = res.getString(
+    when (this) {
+        ComparisonKindText.DayOverDay -> R.string.comparison_day_over_day
+        ComparisonKindText.WeekOverWeek -> R.string.comparison_week_over_week
+        ComparisonKindText.MonthOverMonth -> R.string.comparison_month_over_month
+        ComparisonKindText.PeriodOverPeriod -> R.string.comparison_period_over_period
+        ComparisonKindText.None -> R.string.comparison_none
+    }
+)
 
 internal fun v2ShortDateTime(value: String?): String = value?.trim()?.takeIf(String::isNotEmpty)?.let { timestamp ->
     runCatching {
@@ -212,14 +226,3 @@ internal fun QuotaReasonText.render(res: Resources): String = res.getString(
     }
 )
 
-internal fun v2QuotaAbsolute(value: QuotaDisplayValue.Absolute): String {
-    val amount = value.remaining ?: value.used ?: value.limit ?: return "上限未知"
-    return when (value.unit) {
-        QuotaUnit.Usd -> formatCurrencyAmount(amount, CurrencyUnit.USD)
-        QuotaUnit.Credits -> String.format(Locale.US, "%.1f 额度点", amount)
-        QuotaUnit.Tokens -> v2FormatTokens(amount.toLong())
-        QuotaUnit.Requests -> v2FormatNumber(amount.toLong())
-        QuotaUnit.Percent -> String.format(Locale.US, "%.0f%%", amount)
-        QuotaUnit.Currency -> formatQuotaCurrencyAmount(amount, value.currency.orEmpty())
-    }
-}

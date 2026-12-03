@@ -481,4 +481,9 @@
     <string name="dimensions_composition_label">构成数据</string>
     <string name="dimensions_sessions_label">会话数据</string>
     <string name="dimensions_session_a11y">%1$s 会话，%2$s 有效 Token，%3$s</string>
+    <string name="comparison_day_over_day">今日 vs 昨日 · 同进度</string>
+    <string name="comparison_week_over_week">本周 vs 上周 · 同进度</string>
+    <string name="comparison_month_over_month">本月 vs 上月 · 同进度</string>
+    <string name="comparison_period_over_period">当前 vs 上一周期 · 同进度</string>
+    <string name="comparison_none">当前范围没有自动基线</string>
 </resources>

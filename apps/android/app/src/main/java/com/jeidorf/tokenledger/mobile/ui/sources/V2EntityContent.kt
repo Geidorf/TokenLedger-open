@@ -85,7 +85,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2ComparisonLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
+import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
@@ -398,7 +399,11 @@ internal fun V2EntityHeroCard(
                 Text(v2FormatMoney(context, summary.totalCost, isCostMasked, currency), color = palette.text, fontSize = LedgerFont.subtitle, fontWeight = FontWeight.SemiBold)
             }
         }
-        Text(v2ComparisonLabel(entity.comparison), color = palette.faint, fontSize = LedgerFont.caption)
+        Text(
+            comparisonKindText(entity.comparison).render(res),
+            color = palette.faint,
+            fontSize = LedgerFont.caption
+        )
         Spacer(Modifier.height(6.dp))
         val isCompactHeight = isLandscapeOrCompactHeight(LocalConfiguration.current.screenHeightDp)
         V2TrendChart(
