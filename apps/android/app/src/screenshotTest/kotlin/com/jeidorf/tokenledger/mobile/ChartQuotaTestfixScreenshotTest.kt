@@ -236,7 +236,7 @@ fun ChartQuotaControlDisabled200Screenshot() { ControlStateFixture(ChartQuotaCon
 fun ChartQuotaControlLoading200Screenshot() { ControlStateFixture(ChartQuotaControlState.Loading) }
 
 @PreviewTest
-@Preview(name = "Semantics trend", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Semantics trend", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsTrendScreenshot() { SemanticFixture("trend") }
 
@@ -382,17 +382,17 @@ private fun quotaWindow(id: String, label: String, observedAt: String, minutes: 
 
 
 @PreviewTest
-@Preview(name = "Semantics normal", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics normal", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsNormalScreenshot() { SemanticFixture("normal") }
 
 @PreviewTest
-@Preview(name = "Semantics empty", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics empty", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsEmptyScreenshot() { SemanticFixture("empty") }
 
 @PreviewTest
-@Preview(name = "Semantics missing", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics missing", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsMissingScreenshot() { SemanticFixture("missing") }
 

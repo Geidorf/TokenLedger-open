@@ -237,6 +237,7 @@
 - [ADR-ARCH-251](#adr-arch-251) 「我的」页模型层只给状态与数据，措辞全部搬到 `V2MeLabels`
 - [ADR-ARCH-252](#adr-arch-252) 查询条件条与筛选按钮 11 条文案迁资源；动作名不再写死中文
 - [ADR-ARCH-253](#adr-arch-253) 额度诊断文案先归一成 `QuotaReasonText` 枚举，再渲染；不再让措辞参与判断
+- [ADR-ARCH-254](#adr-arch-254) Android 字符串资源会去掉首尾空白：以后缀形式成键会把标点贴到词上
 
 ---
 
@@ -5351,3 +5352,36 @@ fun QuotaProviderLabel.compactName(manualBudgetLabel: String): String = when (th
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败）、`test:frontend` 329、`check:architecture`、`check:docs`、
 `check:copy`（安卓 1,322/110 → **1,293/110**）。
+
+## ADR-ARCH-254 Android 字符串资源会去掉首尾空白：以后缀形式成键会把标点贴到词上
+
+**背景**：把 `ui/trend` 的 24 条迁进资源后，`android:screenshot` 有 14 个预览变红，而**文本看着一字未变**。
+上一版我把这批回滚了，并把「先单独复现一次」写进了 backlog。这次复现出来了，根因很朴素：
+
+旧的拼接是 `v2ComparisonLabel(comparison) + " · 记录数 " + v2SignedNumber(...)`。我把它拆成
+「标签 + 后缀键」，后缀键写成 `" · 记录数 %1$s"`——**以一个空格开头**。而 **aapt2 会去掉字符串资源值
+的首尾空白**，于是渲染出来变成 `今日 vs 昨日 · 同进度· 记录数 +348`：`·` 前面那个空格没了。
+一个空格宽度就足以让那一行的字形栅格化整体位移，逐像素比对自然是「差几百个像素」。
+
+**为什么只有 14 个预览红、4 个没红**：那 4 个预览里这一行是空值（没有 `delta.requests`），根本没渲染后缀。
+
+**决定**（写成规矩，后面每一批都照做）：
+
+1. **不要把「以空格开头/结尾」的片段单独成键**。要么把整段（含分隔符）做成一条模板，
+   例如 `trend_comparison_with_records` = `%1$s · 记录数 %2$s`；要么在 XML 里用 `\u0020` 或加引号
+   （`" · 记录数 %1$s"`）显式保留。
+2. 分词时**分隔符属于模板**：`·`、`，`、`(` 这些标点跟空格一起进资源，不要留在 Kotlin 的 `+` 里。
+   这条与 ADR-ARCH-252「前导标点也属于文案」是同一条规则的两种表现。
+
+**结果**：按「整段成键」重做后，18 个受影响预览里 **16 个逐像素完全一致**（证明第一次的差异就是那个空格）。
+
+**仍未定性的一处（留给评审）**：另 2 个预览仍与旧图有差异——`ChartQuotaTrendFullLargeScreenshot`
+（320dp / fontScale 2）与 `LedgerDashboardInsightsDataBarsScreenshot`（320dp 大字号）。测到的现象是
+**同一段文字整体水平位移约 1px**（右对齐的 `$6.91` 左边缘移动），不是文案或布局行数变化；
+30753 px / 648 行与 188 px / 44 行，全部落在这个位移上。已按新渲染重录，但根因未定——
+怀疑与「同一字符串来自资源 vs 来自字面量」时 Compose 的测量缓存无关、而是 aapt 对 `%1$s` 的
+`%` 转义或窄宽度下的字距微调，需要在专门的窗口里用单字符串单图复现。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败；18 张重录，其中 16 张与旧图逐字节相同）、`test:frontend` 329、
+`check:architecture`、`check:docs`、`check:copy`（安卓 1,293/110 → **1,269/108**）。

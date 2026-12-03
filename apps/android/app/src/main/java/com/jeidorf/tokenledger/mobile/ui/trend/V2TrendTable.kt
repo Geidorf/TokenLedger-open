@@ -45,6 +45,8 @@ import com.jeidorf.tokenledger.mobile.trendTableRows
 import com.jeidorf.tokenledger.mobile.trendTableValue
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2TrendTable(
@@ -55,6 +57,7 @@ internal fun V2TrendTable(
     collapsible: Boolean = false,
     embedded: Boolean = false
 ) {
+    val resources = LocalContext.current.resources
     var expanded by rememberSaveable { mutableStateOf(false) }
     val isCostMasked = LocalCostMaskEnabled.current
     val rows = remember(stats, metricMode) { trendTableRows(stats, metricMode, limit = Int.MAX_VALUE) }
@@ -62,8 +65,21 @@ internal fun V2TrendTable(
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).then(
                 if (collapsible && rows.isNotEmpty()) {
-                    Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收起" }
-                        .clickable(role = Role.Button, onClickLabel = if (expanded) "收起时段明细" else "展开时段明细") {
+                    Modifier.semantics {
+                        stateDescription = if (expanded) {
+                            resources.getString(R.string.trend_table_expanded)
+                        } else {
+                            resources.getString(R.string.trend_table_collapsed)
+                        }
+                    }
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = if (expanded) {
+                                resources.getString(R.string.trend_table_collapse)
+                            } else {
+                                resources.getString(R.string.trend_table_expand)
+                            }
+                        ) {
                             expanded = !expanded
                         }
                 } else {
@@ -72,19 +88,24 @@ internal fun V2TrendTable(
             ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("时段明细 · ${rows.size}", color = palette.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).semantics { heading() })
+            Text(resources.getString(R.string.trend_table_heading, rows.size), color = palette.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).semantics { heading() })
             if (collapsible && rows.isNotEmpty()) {
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = palette.muted)
             }
         }
         Text(
-            if (metricMode == ReportMetricMode.Tokens) "单位：有效 Token" else "单位：${currency.label} · 预估费用",
+            if (metricMode == ReportMetricMode.Tokens) {
+                resources.getString(R.string.trend_table_unit_tokens)
+            } else {
+                resources.getString(R.string.trend_table_unit_cost, currency.label)
+            },
             color = palette.muted,
             fontSize = LedgerFont.caption
         )
         if (rows.isEmpty()) {
             Text(
-                trendAvailabilityMessage(stats.comparison, stats.trends, metricMode) ?: "当前范围暂无趋势数据",
+                trendAvailabilityMessage(stats.comparison, stats.trends, metricMode)
+                    ?: resources.getString(R.string.trend_table_empty),
                 color = palette.muted,
                 fontSize = LedgerFont.label
             )
@@ -95,16 +116,22 @@ internal fun V2TrendTable(
         // 已观测的桶筛选，再显示最后三行。展开态仍完整保留两期的对齐关系和缺值。
         val visibleRows = if (collapsible && !expanded) collapsedTrendTableRows(rows) else rows
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text("时段", color = palette.faint, fontSize = LedgerFont.caption, modifier = Modifier.weight(0.8f))
-            Text("本期", color = palette.faint, fontSize = LedgerFont.caption, textAlign = TextAlign.End, modifier = Modifier.weight(1.5f))
-            Text("上期", color = palette.faint, fontSize = LedgerFont.caption, textAlign = TextAlign.End, modifier = Modifier.weight(1.5f))
+            Text(resources.getString(R.string.trend_table_bucket), color = palette.faint, fontSize = LedgerFont.caption, modifier = Modifier.weight(0.8f))
+            Text(resources.getString(R.string.trend_current), color = palette.faint, fontSize = LedgerFont.caption, textAlign = TextAlign.End, modifier = Modifier.weight(1.5f))
+            Text(resources.getString(R.string.trend_previous), color = palette.faint, fontSize = LedgerFont.caption, textAlign = TextAlign.End, modifier = Modifier.weight(1.5f))
         }
         visibleRows.forEachIndexed { index, row ->
             val currentLabel = trendTableValue(row.current, metricMode, currency, isCostMasked)
             val previousLabel = trendTableValue(row.previous, metricMode, currency, isCostMasked)
             Row(
                 Modifier.fillMaxWidth().clearAndSetSemantics {
-                    contentDescription = "本期时段 ${row.current?.bucket ?: "不可得"}，$currentLabel；上期时段 ${row.previous?.bucket ?: "不可得"}，$previousLabel"
+                    contentDescription = resources.getString(
+                        R.string.trend_table_bucket_a11y,
+                        row.current?.bucket ?: resources.getString(R.string.common_unavailable),
+                        currentLabel,
+                        row.previous?.bucket ?: resources.getString(R.string.common_unavailable),
+                        previousLabel
+                    )
                 }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

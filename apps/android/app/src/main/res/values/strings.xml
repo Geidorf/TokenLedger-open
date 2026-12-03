@@ -349,4 +349,24 @@
     <string name="quota_reason_credits_unlimited">额外用量不限额</string>
     <string name="quota_reason_no_window">当前没有可显示窗口</string>
     <string name="quota_reason_unknown">额度来源暂不可用</string>
+    <string name="trend_switch_metric">切换趋势指标</string>
+    <string name="trend_estimated_cost">预估费用</string>
+    <string name="trend_incl_cache_note">含缓存 Token · 曲线仍按有效 Token</string>
+    <string name="trend_switch_currency_to">切换币种为%1$s</string>
+    <string name="trend_cost_a11y">当前预估费用 %1$s，点击切换币种</string>
+    <string name="trend_comparison_with_records">%1$s · 记录数 %2$s</string>
+    <string name="trend_current">本期</string>
+    <string name="trend_previous">上期</string>
+    <string name="trend_current_range">本期 %1$s → %2$s</string>
+    <string name="trend_period_range">%1$s %2$s → %3$s</string>
+    <string name="trend_table_expanded">已展开</string>
+    <string name="trend_table_collapsed">已收起</string>
+    <string name="trend_table_collapse">收起时段明细</string>
+    <string name="trend_table_expand">展开时段明细</string>
+    <string name="trend_table_heading">时段明细 · %1$d</string>
+    <string name="trend_table_unit_tokens">单位：有效 Token</string>
+    <string name="trend_table_unit_cost">单位：%1$s · 预估费用</string>
+    <string name="trend_table_empty">当前范围暂无趋势数据</string>
+    <string name="trend_table_bucket">时段</string>
+    <string name="trend_table_bucket_a11y">本期时段 %1$s，%2$s；上期时段 %3$s，%4$s</string>
 </resources>

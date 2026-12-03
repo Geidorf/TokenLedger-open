@@ -50,7 +50,7 @@ fun TabletLandscapeOverviewDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark
 fun TabletLandscapeOverviewLightScreenshot() = AdaptivePage(LedgerAppearance.Light)
 
 @PreviewTest
-@Preview(name = "Tablet landscape trend light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Tablet landscape trend light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7, locale = "zh-rCN")
 @Composable
 fun TabletLandscapeTrendLightScreenshot() = AdaptivePage(LedgerAppearance.Light, insightPane = InsightPane.Trend)
 

@@ -427,6 +427,242 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
    「不可得」+ `v2QuotaReason` 等 formatters，要一起改成「kind + 数字」；
 4. 三个枚举名（`TokenDisplayMode` / `ModelMetricMode` / `RangeKey`）一次性清成 `renderLabel(res)`。
 
+**已定性（2026-12-03 复现，ADR-ARCH-254）**：`ui/trend` 那一批第一次回的 14 个预览差异，根因是
+**aapt2 会去掉字符串资源的首尾空白**——后缀键写成 `" · 记录数 %1$s"` 后前导空格被削掉，
+`·` 贴到了前一个词上，一个空格的宽度让整行栅格化位移。改成「整段成键」（`%1$s · 记录数 %2$s`）后
+18 个预览里 16 个逐像素完全一致。**规矩**：不要把以空格开头/结尾的片段单独成键，分隔符属于模板。
+
+**还剩 2 例未定性**：`ChartQuotaTrendFullLargeScreenshot`（320dp/font2）与
+`LedgerDashboardInsightsDataBarsScreenshot`（320dp 大字）仍与旧图差一段**约 1px 的水平位移**
+（右对齐文本左边缘移动，不是换行或文案变化）。已按新渲染重录，若晚间评审认为需要定性，
+下一步是「单字符串 + 单预览」的最小复现（怀疑与窄宽度下的字距微调或 `%` 转义有关）。
+
+### (S) 安卓的「无人调用的函数」没有判据，而文本计数法不足以支撑批量删除
+
+桌面有 `check-unused-exports`（`src/**` 的导出无人 import 即报）。安卓侧没有对应判据。
+
+**2026-12-01 的审计**：把 `main`/`test`/`androidTest`/`debug`/`screenshotTest` 五个源集当语料，逐个数
+顶层函数名出现次数（先排掉 `@Preview` / `@Test` 标注的函数），**1,507 个顶层函数里 26 个只出现一次**。
+抽样看下来有两类：
+
+- **coordinator 里的公开成员函数**（`setCalendarState`、`currentQuota`、`cancelJob`、`setVisible`、
+  `updateStatsState`、`clearDayReviewSource`、`currentIdentity`）——确实没有任何调用方；
+- **`@Composable` 组件**（`V2DonutChart`、`V2SectionHeader`、`V2QuotaWindow`…）——可能是**为下一屏预留**
+  的零件，删之前得先确认不是「马上要用」。
+
+**删这 7 个的过程本身值得记**：前两次都把文件改坏了——第一次用正则匹配函数体，非贪婪 `}` 吃掉了后面的
+`fun reset()`；第二次改用行号范围，边界又差一行（删了 `fun reset() {` 的签名、留下函数体）。
+`android:check:offline` 每次都如实报 `Expecting member declaration`，两次都干净回滚。
+
+**第三次用「精确文本匹配」逐块删，一次过**：7 个函数、24 行，`android:check:offline` 编译 0 错误、
+87 个测试类通过。
+
+**这条经验比那 24 行值钱**：改别人的 Kotlin/TS 结构时，**行号与正则都是猜；只有「把要删的那段原文
+贴出来」才是确定的**。批量脚本省下的时间，会在一次改坏 + 回滚 + 重来里全部还回去。
+
+**结论与下一步**：文本计数能**找候选**，但**不能当判据**（Kotlin 的接口实现、委托、Compose 预览都靠约定
+调用，静态文本看不见）。要真删，正确做法是**一次只删一个函数、每次跑一遍 `android:check:offline`**，
+而不是攒成一批行号编辑；要立判据，则需要 Kotlin 语法树（而不是正则），那是另一个量级的投入。
+
+### 剩下的 19 个候选：成型的 UI 组件，**决定不删**
+
+抽样看过 6 个 `@Composable`，全是**有完整实现、只是还没接线**的组件：
+
+| 组件 | 文件行数 |
+|---|---|
+| `V2ToolSourceRows` | 271 |
+| `V2DonutChart`（`DonutChartCanvas.kt`） | 151 |
+| `V2QuotaWindow` | 136 |
+| `V2FilterButton`（`V2QueryContext.kt`） | 128 |
+| `V2SectionHeader`（`V2CompositionCard.kt`） | 121 |
+| `V2CalendarSummary` | 64 |
+
+**删它们不是「删死代码」，是「砍掉一条还没接上的手臂」**——这些是某个屏幕会用的零件，只是那个屏幕还没做。
+该不该保留，只有声称要做那些屏的人能回答，所以**列表留下、代码不动**。
+
+判据也不适合立：`@Composable` 可能只被 `@Preview` 或未来的截面调用，静态文本看不见意图；真要立需要
+Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于它拦下的东西。**「没人调用」与「不该存在」是两个
+判断：前者机器能算，后者要人。**
+
+### (T) 已结案：`:root` 里的死令牌清掉 17 个，剩下的「死 CSS 规则」另算
+
+**2026-12-01 复测**：按上面写的正确顺序做（只对 `:root`、排除 `@theme`、再确认没有工具类消费），
+候选从「约 70 个」降到 **17 个**，逐个核过全仓引用后全部删除（20 行声明）。
+
+差异的来源很清楚：那个 70 是**粗数**（把 `@theme` 一起算、且只看 `var()`），
+而 `@theme` 里的变量消费方式是 `class="text-muted"`，按 `var()` 数必然全判死。
+
+**同时更正上一版的一句判断**：这里原先写着「删错 token 只会在某块界面上变丑，所以要浏览器走查」。
+这句话对**死令牌**不成立——一条没有任何地方读的令牌，删掉它在渲染上不可能有任何变化；
+真正的风险是**测量错**（把被工具类消费的当成死的）。所以死令牌不需要浏览器走查，
+需要的是把测量方法写清楚并固化成判据（第 35 条）。
+
+「死 CSS **规则**」（整条选择器没人命中）是另一件事：它**会**改变渲染，仍需要走查，见下一条。
+
+### (U) 删掉设计验证页后，那 13 条设计断言去哪了
+
+`src/prototypes/` 已删除（2,915 行 / 7 个文件，见 `history.md`）。随之删除的还有
+`tests/frontend-contracts.test.mjs` 里 **13 条读该目录的断言**。逐条核对后的去向：
+
+| 断言守的规则 | 现在还有没有守卫 |
+|---|---|
+| 48dp 触控下限 | **有**：`LedgerTokensTest`（`V2_TOUCH_TARGET`）、`Milestone1DesignChallengerStressTest` |
+| 动效必须走 `ledgerTween`（墨水屏开关） | **有**：同一文件里那两条读 **Compose 源码** 的断言保留了下来 |
+| 字阶 8 个 role、交互面下限 11sp、Typography 15 槽与全仓不留裸 `sp` | **已补回（ADR-ARCH-232）**：`tests/frontend-contracts.test.mjs` 直接断言 Compose 侧 `LedgerFont` 8 档、`LedgerType`、`LedgerTypography` 15 槽及 Android main 源集 0 裸 `fontSize = \d` |
+| 环境屏无表单/按钮控件 | **已补静态断言（ADR-ARCH-232）**：`tests/frontend-contracts.test.mjs` 扫 `ui/ambient/*.kt` 禁止常规按钮/输入/开关控件，仅白名单 `V2AmbientQuotaWall` 的整面切换视图轻点（且必带 `Role.Button` 与读屏说明） |
+| 强制横屏可逆、切页重置滚动、筛选面板接管焦点并归还、选择组的无障碍状态、只有承载结果的控件可交互、来源洞察无死动作、趋势图真实时间刻度 | **没有守卫了**：这些属于 Compose 运行时交互行为，需 Android instrumented test 覆盖 |
+
+**为什么其余 7 条没有立刻补**：上面 7 条要断言的是 **Compose 运行时行为**（焦点、滚动、无障碍状态），
+静态读源码证明不了；正确做法是 Android instrumented test，而本机无真机/模拟器。标 `待平台验收`。
+
+### 截图门禁已全绿（2026-12-03 收尾，ADR-ARCH-237）
+
+`npm run android:screenshot` 曾长期 10 红（「我的 / 摆件 / 挂件」预览在 `f703f5a` 迁到
+`values-*/strings.xml` 后，layoutlib 默认按 `en` 渲染），额度 i18n 迁移（ADR-ARCH-235）把这个数字推到 52 红。
+主人拍板后一次性补齐 **52 个** `@Preview` 的 `locale = "zh-rCN"` 并重录参考金图，现在
+**344 项 0 失败**。
+
+重录的 52 张里，**39 张是纯改名**（`sips --format bmp` + 逐字节比对，像素完全一致），
+6 张只差一个 `≈` 字形（显式 `zh-rCN` 后走中文回退字形，正文一字未变），
+**7 张是真正的陈旧金图**：它们最后一次重录是 2026-10-22/23，而 `2452334`（熵治理 78）之后额度条的
+虚线样式与描边宽度早就变了，一直没人重录——这也是那 10 红里的一部分从没被真正解释过的原因：
+当时归因为「只差 locale」，实际还叠着 5 周的组件漂移。
+
+**仍然没有守卫的**：上表最后一行那 7 条 Compose 运行时交互断言（焦点归还、切页滚动复位、
+选择组无障碍状态等），静态读源码证明不了，需要 instrumented test 与真机，标 `待平台验收`。
+
+## 已知不稳定用例（不是回归）
+
+| 用例 | 现象 | 判定 |
+|---|---|---|
+| `gateway::server::tests::real_http_ingress_timeout_and_admission_are_bounded` | 全量并行跑 Rust 测试时偶发失败（真实 HTTP 超时/准入），单独跑与重跑均通过 | 时间敏感，与本轮改动无关；遇到它先单跑确认 |
+
+**遇到时的处理**：先 `cargo test <name>` 单跑；通过即记为抖动，不要为它改业务代码。
+若要根治，需要把该用例的时间断言改成可控时钟或更大的容差——那是独立任务。
+
+## 归属待纠正（等外部条件）
+
+| 项 | 现状 | 计划 |
+|---|---|---|
+| `crate::quota::` 上的私有文件转发导出 | 原语已搬到 `crate::private_app_data`（ADR-ARCH-040），`quota/mod.rs` 暂留 `pub(crate) use` 转发，只因 6 处调用点在 `commands/mod.rs`（在途分支占用） | `commands/mod.rs` 拆分后把这 6 处改成 `crate::private_app_data::…`，随后删掉转发层 |
+
+## 死代码审计（2026-11-28，第 45 批）
+
+对 `src-tauri/**` 全量扫「定义存在但文件内外都没有引用点」（排除测试文件与 `#[test]` 函数）：
+**15 个命中，逐个核对后全部是有意保留的**，没有发现拆分遗留的孤儿代码。
+
+| 命中 | 判定 |
+|---|---|
+| 8 个 `#[ignore]` 的诊断用例（`reads_authorized_real_*`、`*_diagnostic` 等） | 需要真机/真账号时手工跑，保留 |
+| `cache.rs::age_secs` | 注释写明「诊断辅助，等设置面板接线」，保留 |
+| `project_index/sources.rs::visit_some` | serde visitor 方法，经 trait 调用，扫描误报 |
+| `wallpaper.rs::draw_lockscreen_{main_trend,kpi_panel,tool_distribution_panel}` | **待维护者决定**：336 行未用的锁屏布局，注释写明「留给未来的可选锁屏模式」 |
+| `commands/mod.rs::{append_stats_filters, get_cloud_stats_impl}` | **待清理**：在途分支占用的文件，等拆分时一并处理 |
+
+审计脚本是临时的（未入库）：这类扫描的启发式误报率高（如 trait 方法与 `#[ignore]` 用例），
+做成门禁会毁掉门禁的可信度，与 ADR-ARCH-009 的结论一致。
+
+## 验收状态（2026-11-29 复跑，合入 main 之后）
+
+本分支再次跑通**全量门禁** `npm run check`，输出末行：
+`All checks passed; tracked files are unchanged.`
+
+（首跑是 2026-11-28 第 63 批；本次是取回 PR #217 之后、`commands/mod.rs` 拆到 10,042 行时复跑。）
+
+| 门禁 | 结果 |
+|---|---|
+| 版本一致性与升版判据 | 通过 |
+| 路径长度（含判据自测） | 通过 |
+| 架构分层（10 条判据 + 23 条自测） | 通过 |
+| tracked 文件快照助手 | 通过 |
+| 运行健康探测 / Android 挂件预览资源 | 通过 |
+| 品牌资产与生成器 | 通过 |
+| TypeScript / ESLint | 通过 |
+| 前端契约测试（含 TZ=Asia/Kathmandu） | 335 通过 |
+| 前端单测（含 TZ=Pacific/Kiritimati） | 2328 通过 |
+| 生产构建 / 图表包体预算 | 通过 |
+| 原生窗口探针契约 / SQL 容器选择 | 通过 |
+| **Supabase SQL 回归** | **SKIP**：本机未检测到本地 supabase 容器 |
+| Rust clippy（`--all-targets`）/ fmt | 通过 |
+| Rust 测试（含 TZ=Asia/Kathmandu） | 1731 + 5 + 243 通过 |
+| 空白与已跟踪文件未变化校验 | 通过 |
+
+**未覆盖（需外部条件）**：
+
+| 项 | 原因 | 下一步 |
+|---|---|---|
+| Supabase SQL 回归（4 个 regression 文件） | 本机没有带本地栈的 Docker | 在有 Docker 的机器上 `docker ps` 检出 `supabase_db_*` 后重跑 `npm run check` |
+| Android 门禁（单测/lint/截图/assemble） | 本机未设 `ANDROID_HOME` | 标记「待平台验收」，在具备 Android SDK 的机器上跑 `npm run android:verify` |
+| macOS 窗口与锁屏行为 | 非 macOS 主机 | 同上 |
+
+**已完成**：① 两条在途分支已合入 `main`（PR #217）；② `main` 已合回本分支；
+③ 合并后重跑各项门禁全绿。原先被它们占用的 `commands/mod.rs` 已从 17,832 拆到 10,042 行，
+文件级拆分到安全上限（见 P3(1) 与 ADR-ARCH-114）。
+
+## 工具链遗留
+
+| 项 | 现状 | 下一步 |
+|---|---|---|
+| 按路径复用生产文件 | `src-tauri/tests/quota_parser.rs` 用 `#[path]` 编译 `settings.rs`、`quota/mod.rs` 等；新模块必须同步登记 | 属于既有设计，不做重构；改这些文件时记得双份清单 |
+
+
+## 文案迁移：机械可迁部分已收敛（2026-12-01 按基线重算）
+
+基线 **715 条 / 36 文件**（起点 1,656 条 / 72 文件）。**「机械可迁移」这一档已经清空**——
+剩下 715 条按下面的分档处置，每一档都卡在别的东西上，不是卡在翻译工作量上。
+
+| 类别 | 条数 | 来源（按基线逐文件统计） | 卡在哪 |
+|---|---|---|---|
+| **导出模板** | 288 | `reportExport` 107、`shareCardRenderer` 107、`periodReportExport` 74 | 导出件显式传 `target: 'zh'`。**除非产品要改导出语言，不动** |
+| **契约校验文案** | 124 | `contracts/` 四份（`costProfile` 53、`statsQuery` 33、`quota` 23、`cloud` 15） | 带稳定错误码，供日志与开发看。**不翻译** |
+| **检索同义词** | 81 | `settingsNavigation` | 是**数据**（用户搜什么），不是文案 |
+| **海报** | 51 | `shareSummary` | 固定中文才归上一类；**是否跟随界面语言是产品决定** |
+| **壁纸** | 38 → **8** | `LiveWallpaperView` 30（**已完成**）、`WallpaperPreview` 8 | 预览层已跟随语言（ADR-ARCH-228）。`WallpaperPreview` 剩下的是**预览示意图里的示例文字**，与真实渲染无关 |
+| **未分诊** | **133** | 25 个文件，见下 | 上一版把这一档整个漏掉了，差额 174 减法 41 归属调整 |
+
+### 安卓文案迁移：额度域已完成（三步全部落地），余下按域分批
+
+`QuotaLabels.kt` 原本自己解析自己生成的中文文案（`removeSuffix("订阅额度")` / `removeSuffix("额度")` /
+与渲染中文做等值比对）。
+
+**2026-12-03 第 1–2 步已落地（ADR-ARCH-233）**：
+1. 新增 `QuotaProviderLabel`、`QuotaWindowSemantic`、`ResolvedQuotaWindowLabel` 三个结构化语义模型与
+   `resolveDisplayLabel()` / `resolveWindowSemantic()` / `resolveWindowLabel()`；
+2. 删掉 `localizedCompactWindowLabel` 的 `.removeSuffix("额度")` 削字做法（直接按 `QuotaWindowSemantic` 渲染），
+   `isCurrentProviderPrefix` 同时兼容中英文后缀并复用 `quotaProviderCanonicalName`，`GENERIC_QUOTA_WINDOW_LABELS`
+   与 `DURATION_WINDOW_LABEL` 覆盖中英文通用窗口与额度模式；既有 `localized*` 退化为纯中文渲染薄壳，
+   `QuotaContractTest` 新增语义层与英文前缀去重断言。
+
+**2026-12-03 第 3 步已落地（ADR-ARCH-235）**：34 条文案进 `values/` + `values-en/`；渲染 API 由
+`localized*()`（中文薄壳）换成 `render*(res)`，`ui/quota`、`ui/ambient`、`widget` 三处调用点全部切换；
+`QuotaCardPresentation.headline` 从 `String` 变成语义类型 `QuotaProviderHeadline`，`V2ProviderCard`
+不再拿中文串比集合；两个纯逻辑文件（`LedgerQuotaCardLogic`、`WidgetQuotaBars`）改为**注入标签**而不
+import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、`LedgerQuotaCardLogic` 35→**26**）。
+
+`QuotaLabels.kt` 剩下的 17 条**不是文案**：`GENERIC_QUOTA_WINDOW_LABELS` 与 `DURATION_WINDOW_LABEL` 是
+「识别器要认出的上游标签」（`5 小时窗口`、`每周额度`…），翻掉就再也认不出来。所以这个文件的基线
+不会归零，**降到 17 就是它的底**——这一点写在这里，免得下一轮有人以为还有 17 条可迁。
+
+**已完成到 2026-12-03（每条都有 ADR，不再重复列清单）**：
+
+| 域 | 结果 | ADR |
+|---|---|---|
+| 额度（`QuotaLabels` + `ui/quota` + 挂件/摆件调用点） | 渲染 API 全切 `render*(res)`；`QuotaLabels` 40 → 17（余下是上游标签数据） | 233 / 235 / 240 / 244 |
+| 我的（设置）页 | 57 → 0 | 227 |
+| 明细（`ui/details`） | 30 → 1（余下 1 条是 `v2CacheHit` 的中文输出比对） | 238 / 247 |
+| 设置区（看板内 `V2SettingsSections`） | 24 → 0 | 239 |
+| 来源（`ui/sources` 全部） | 84 → 0（`modelCostShareLabel` 收成密封类型） | 241 / 242 / 243 |
+| 主屏 hero（口径条 / KPI / 走势标签） | 22 → 0 | 245 |
+| 图表（图例 + 构成环） | 10 → 0 | 246 |
+
+**还剩（按顺序）**：
+1. `ui/me/V2MeModels.kt` **26**、`ui/foundation/V2Formatters.kt` **40**——都是纯逻辑，要先拆「语义 + 渲染」
+   （同 ADR-ARCH-235/238 的形状）；
+2. `ui/dimensions` **58**、`ui/rhythm` **34**——composable 为主，直接 `stringResource`；
+3. 「渲染层产出中文、逻辑层再用中文判断」那一批：`LedgerQuotaCardLogic` 35 条 + `v2CacheHit` 的
+   「不可得」+ `v2QuotaReason` 等 formatters，要一起改成「kind + 数字」；
+4. 三个枚举名（`TokenDisplayMode` / `ModelMetricMode` / `RangeKey`）一次性清成 `renderLabel(res)`。
+
 **实测记录（2026-12-03，`ui/trend` 那一批回滚的原因）**：把 `ui/trend/V2TrendSection.kt` +
 `V2TrendTable.kt` 的 24 条迁进资源后，`android:screenshot` 有 14 个趋势相关预览变红，而**文本逐字未变**
 （同一句「今日 vs 昨日 · 同进度 · 记录数 +348」）。逐像素比对：差异集中在**同一行文字的亚像素栅格化**上

@@ -349,4 +349,24 @@
     <string name="quota_reason_credits_unlimited">Extra usage is unlimited</string>
     <string name="quota_reason_no_window">No window to show right now</string>
     <string name="quota_reason_unknown">The quota source is temporarily unavailable</string>
+    <string name="trend_switch_metric">Switch trend metric</string>
+    <string name="trend_estimated_cost">Estimated cost</string>
+    <string name="trend_incl_cache_note">Including cache · the curve still uses effective tokens</string>
+    <string name="trend_switch_currency_to">Switch currency to %1$s</string>
+    <string name="trend_cost_a11y">Estimated cost %1$s, tap to switch currency</string>
+    <string name="trend_comparison_with_records">%1$s · %2$s records</string>
+    <string name="trend_current">Current</string>
+    <string name="trend_previous">Previous</string>
+    <string name="trend_current_range">Current %1$s → %2$s</string>
+    <string name="trend_period_range">%1$s %2$s → %3$s</string>
+    <string name="trend_table_expanded">Expanded</string>
+    <string name="trend_table_collapsed">Collapsed</string>
+    <string name="trend_table_collapse">Collapse bucket details</string>
+    <string name="trend_table_expand">Expand bucket details</string>
+    <string name="trend_table_heading">Bucket details · %1$d</string>
+    <string name="trend_table_unit_tokens">Unit: effective tokens</string>
+    <string name="trend_table_unit_cost">Unit: %1$s · estimated cost</string>
+    <string name="trend_table_empty">No trend data in this range</string>
+    <string name="trend_table_bucket">Bucket</string>
+    <string name="trend_table_bucket_a11y">Current bucket %1$s, %2$s; previous bucket %3$s, %4$s</string>
 </resources>

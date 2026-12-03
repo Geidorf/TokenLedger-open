@@ -794,7 +794,7 @@ fun LedgerDashboardLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsScreenshot() {
     LedgerDashboardPreviewHost(
@@ -811,8 +811,8 @@ fun LedgerDashboardInsightsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
-@Preview(name = "Insights large values 320 font200", device = "spec:width=320dp,height=2200dp,dpi=160", fontScale = 2.0f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+, locale = "zh-rCN")
+@Preview(name = "Insights large values 320 font200", device = "spec:width=320dp,height=2200dp,dpi=160", fontScale = 2.0f, uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsDataBarsScreenshot() {
     LedgerDashboardPreviewHost(

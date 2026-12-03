@@ -91,8 +91,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/sources/V2ModelDistributionCard.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/split/UsageSplit.kt": 9,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/split/V2UsageSplitCard.kt": 13,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/trend/V2TrendSection.kt": 11,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/trend/V2TrendTable.kt": 13,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/wallpaper/RoutingWallpaperRenderer.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/wallpaper/WallpaperModel.kt": 16,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/RoutingLiveWidget.kt": 9,
