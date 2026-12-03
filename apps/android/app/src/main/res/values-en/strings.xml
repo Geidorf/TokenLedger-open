@@ -896,4 +896,19 @@
     <string name="appearance_dark">Dark</string>
     <string name="appearance_light">Light</string>
     <string name="appearance_eink">E-ink</string>
+    <string name="dashboard_unavailable">Dashboard temporarily unavailable</string>
+    <string name="dashboard_no_match_title">No matching usage records</string>
+    <string name="dashboard_no_match_body">Nothing matches the current filters.</string>
+    <string name="dashboard_clear_filters">Clear filters</string>
+    <string name="dashboard_back_to_overview">Back to the previous query and review</string>
+    <string name="dashboard_top_source">Top source</string>
+    <string name="dashboard_cached_calendar">Showing cached calendar</string>
+    <string name="dashboard_no_details">No matching details</string>
+    <string name="dashboard_no_details_range">No details in this range</string>
+    <string name="dashboard_no_details_hint">Adjust the filters or search terms and try again.</string>
+    <string name="dashboard_no_details_hint_range">Try another time range.</string>
+    <string name="dashboard_load_more">Load more</string>
+    <string name="dashboard_empty_title">No data from the desktop yet</string>
+    <string name="dashboard_empty_quota_body">Quota comes from subscription windows read on the desktop. Turn on Settings › Cloud sync there with the same account and the remaining quota per window shows up here.</string>
+    <string name="dashboard_empty_usage_body">The phone shows usage the desktop synced to the cloud. Open TokenLedger on the computer, sign in to the same account under Settings › Cloud sync and finish the first sync; data appears here within minutes.</string>
 </resources>

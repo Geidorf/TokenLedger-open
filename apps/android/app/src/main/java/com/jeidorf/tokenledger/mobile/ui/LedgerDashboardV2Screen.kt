@@ -166,6 +166,7 @@ import com.jeidorf.tokenledger.mobile.widget.TokenLedgerWidget
 import kotlinx.coroutines.launch
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -709,14 +710,26 @@ internal fun V2DestinationContent(
             palette, destination, insightPane, state.query, state.dayReviewReturn != null,
             onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
         ) {
-            V2FullState(palette, "看板暂时不可用", state.userVisibleError.orEmpty(), "重试", onRefresh)
+            V2FullState(
+                palette,
+                stringResource(R.string.dashboard_unavailable),
+                state.userVisibleError.orEmpty(),
+                stringResource(R.string.common_retry),
+                onRefresh
+            )
         }
         stats == null && !routingIndependent -> V2DestinationStateShell(
             palette, destination, insightPane, state.query, state.dayReviewReturn != null,
             onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
         ) {
             if (state.hasActiveFilters) {
-                V2FullState(palette, "没有匹配的消耗记录", "当前筛选没有匹配记录。", "清除筛选", onClearFilters)
+                V2FullState(
+                    palette,
+                    stringResource(R.string.dashboard_no_match_title),
+                    stringResource(R.string.dashboard_no_match_body),
+                    stringResource(R.string.dashboard_clear_filters),
+                    onClearFilters
+                )
             } else {
                 Box(Modifier.fillMaxSize().padding(14.dp)) {
                     V2NoDesktopDataState(palette, destination == MobileDestination.Quota, onRefresh, state.dashboardLoading)
@@ -917,7 +930,7 @@ internal fun V2DestinationStateShell(
                         TextButton(
                             onClick = onReturnFromDay,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("返回原查询与复盘") }
+                        ) { Text(stringResource(R.string.dashboard_back_to_overview)) }
                     }
                 }
             }
@@ -967,7 +980,7 @@ internal fun LazyListScope.v2OverviewItems(
             onOpenTool = onOpenTool,
             onOpenRemainder = { onOpenInsights(InsightPane.Sources) },
             limit = TODAY_SOURCE_LIMIT,
-            title = "主要来源"
+            title = stringResource(R.string.dashboard_top_source)
         )
     }
     // 重构 R2：额度有了自己的一级分区，概览只在来源之后留一张摘要卡作入口，主区与参考设计同序。
@@ -1031,7 +1044,7 @@ internal fun LazyListScope.v2InsightsItems(
         }
         InsightPane.Sources -> {
             if (state.dayReviewReturn != null) item(key = "source-day-return", contentType = "context") {
-                TextButton(onClick = onReturnFromDay) { Text("返回原查询与复盘") }
+                TextButton(onClick = onReturnFromDay) { Text(stringResource(R.string.dashboard_back_to_overview)) }
             }
             item(key = "insights-sources", contentType = "sources") {
                 V2UsageSplitCard(
@@ -1048,7 +1061,7 @@ internal fun LazyListScope.v2InsightsItems(
                     palette, stats, onOpenDay, state.query, calendarOpenedDate,
                     globalAxis = calendarAxis,
                     calendarNotice = (state.calendarHeatmap as? CalendarHeatmapUiState.Available)?.let {
-                        it.warning ?: if (it.showingCachedData) "当前显示缓存日历" else null
+                        it.warning ?: if (it.showingCachedData) stringResource(R.string.dashboard_cached_calendar) else null
                     },
                     restoreFocusDate = calendarFocusDate,
                     onFocusRestored = onCalendarFocusRestored,
@@ -1087,11 +1100,11 @@ internal fun LazyListScope.v2InsightsItems(
                         state.query.models.isNotEmpty()
                     V2Card(palette) {
                         Text(
-                            if (narrowed) "没有匹配明细" else "当前范围没有明细",
+                            if (narrowed) stringResource(R.string.dashboard_no_details) else stringResource(R.string.dashboard_no_details_range),
                             color = palette.text, fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            if (narrowed) "调整筛选或搜索词后再试。" else "换一个时间范围再看。",
+                            if (narrowed) stringResource(R.string.dashboard_no_details_hint) else stringResource(R.string.dashboard_no_details_hint_range),
                             color = palette.muted, fontSize = LedgerFont.label
                         )
                     }
@@ -1114,7 +1127,14 @@ internal fun LazyListScope.v2InsightsItems(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             border = BorderStroke(1.dp, palette.divider)
                         ) {
-                            Text(if (state.loadingMore) "载入中…" else "加载更多", color = palette.text)
+                            Text(
+                                if (state.loadingMore) {
+                                    stringResource(R.string.common_loading)
+                                } else {
+                                    stringResource(R.string.dashboard_load_more)
+                                },
+                                color = palette.text
+                            )
                         }
                     }
                 }
@@ -1147,13 +1167,16 @@ internal fun V2NoDesktopDataState(
     V2EmptyState(
         palette = palette,
         icon = Icons.Default.CloudSync,
-        title = "还没有收到桌面端的数据",
+        title = stringResource(R.string.dashboard_empty_title),
         body = if (quota) {
-            "额度来自桌面端读取的订阅窗口。在电脑上用同一个账户开启「设置 › 云端同步」后，这里会显示各窗口的剩余额度。"
+            stringResource(R.string.dashboard_empty_quota_body)
         } else {
-            "手机显示的是桌面端同步到云端的用量。在电脑上打开 TokenLedger，到「设置 › 云端同步」" +
-                "登录同一个账户并完成首次同步，这里几分钟内就会出现数据。"
+            stringResource(R.string.dashboard_empty_usage_body)
         },
-        secondary = V2EmptyAction(if (refreshing) "刷新中…" else "刷新", enabled = !refreshing, onClick = onRefresh)
+        secondary = V2EmptyAction(
+            if (refreshing) stringResource(R.string.common_refreshing) else stringResource(R.string.me_refresh),
+            enabled = !refreshing,
+            onClick = onRefresh
+        )
     )
 }

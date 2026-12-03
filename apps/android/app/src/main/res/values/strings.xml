@@ -896,4 +896,19 @@
     <string name="appearance_dark">深色</string>
     <string name="appearance_light">浅色</string>
     <string name="appearance_eink">E-ink</string>
+    <string name="dashboard_unavailable">看板暂时不可用</string>
+    <string name="dashboard_no_match_title">没有匹配的消耗记录</string>
+    <string name="dashboard_no_match_body">当前筛选没有匹配记录。</string>
+    <string name="dashboard_clear_filters">清除筛选</string>
+    <string name="dashboard_back_to_overview">返回原查询与复盘</string>
+    <string name="dashboard_top_source">主要来源</string>
+    <string name="dashboard_cached_calendar">当前显示缓存日历</string>
+    <string name="dashboard_no_details">没有匹配明细</string>
+    <string name="dashboard_no_details_range">当前范围没有明细</string>
+    <string name="dashboard_no_details_hint">调整筛选或搜索词后再试。</string>
+    <string name="dashboard_no_details_hint_range">换一个时间范围再看。</string>
+    <string name="dashboard_load_more">加载更多</string>
+    <string name="dashboard_empty_title">还没有收到桌面端的数据</string>
+    <string name="dashboard_empty_quota_body">额度来自桌面端读取的订阅窗口。在电脑上用同一个账户开启「设置 › 云端同步」后，这里会显示各窗口的剩余额度。</string>
+    <string name="dashboard_empty_usage_body">手机显示的是桌面端同步到云端的用量。在电脑上打开 TokenLedger，到「设置 › 云端同步」登录同一个账户并完成首次同步，这里几分钟内就会出现数据。</string>
 </resources>

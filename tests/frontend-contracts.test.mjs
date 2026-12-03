@@ -6844,8 +6844,17 @@ test('Android 空态不把「没有数据」说成「你条件设错了」', () 
   assert.match(empty, /state\.query\.machines\.isNotEmpty\(\)/u, '明细空态漏了设备筛选');
   assert.match(empty, /state\.query\.tools\.isNotEmpty\(\)/u, '明细空态漏了工具筛选');
   assert.match(empty, /state\.query\.models\.isNotEmpty\(\)/u, '明细空态漏了模型筛选');
-  assert.match(empty, /if \(narrowed\) "没有匹配明细" else "当前范围没有明细"/u, '明细空态标题没有分支');
-  assert.match(empty, /if \(narrowed\) "调整筛选或搜索词后再试。" else/u, '明细空态提示没有分支');
+  // ADR-ARCH-311 起空态文案进资源，断言跟着断「取哪一个键」——分支结构没变。
+  assert.match(
+    empty,
+    /if \(narrowed\) stringResource\(R\.string\.dashboard_no_details\) else stringResource\(R\.string\.dashboard_no_details_range\)/u,
+    '明细空态标题没有分支'
+  );
+  assert.match(
+    empty,
+    /if \(narrowed\) stringResource\(R\.string\.dashboard_no_details_hint\) else/u,
+    '明细空态提示没有分支'
+  );
 });
 
 test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆盖', () => {

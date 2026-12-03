@@ -293,6 +293,7 @@
 - [ADR-ARCH-308](#adr-arch-308) 海报叙事句与星期名进资源：`ShareSummary` 只剩一处中文替换链
 - [ADR-ARCH-309](#adr-arch-309) 引导页四步整份归零：模型层收 `look`，四张金图只改名不改像素
 - [ADR-ARCH-310](#adr-arch-310) `LedgerAppearance` 名称进资源：最后一个共用 `label` 字段的枚举
+- [ADR-ARCH-311](#adr-arch-311) 看板主屏 20 条进资源：空态分支改成「取哪个键」，而不是「取哪句字符串」
 
 ---
 
@@ -6706,6 +6707,31 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 **同形不等于不用键**：将来若要改成「墨水屏」，只改资源即可。
 
 **收敛**：`LedgerUiLogic.kt` **2 → 0**（安卓 622 → **620 条**、**79 文件**）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-311 看板主屏 20 条进资源：空态分支改成「取哪个键」，而不是「取哪句字符串」
+
+**背景**：`ui/LedgerDashboardV2Screen.kt` 22 条——全屏错误态（`看板暂时不可用` / `重试`）、
+筛选空态（`没有匹配的消耗记录` / `当前筛选没有匹配记录。` / `清除筛选`）、明细空态的两套标题与提示、
+`主要来源`、`返回原查询与复盘`（两处）、`当前显示缓存日历`、`载入中… / 加载更多`、
+以及「还没有收到桌面端的数据」的两段说明。
+
+**做法**：全部 `stringResource(...)`；`刷新中… / 刷新 / 重试` **复用**已有键
+（`common_refreshing`、`me_refresh`、`common_retry`）。明细空态那两个分支
+`if (narrowed) "没有匹配明细" else "当前范围没有明细"` 改成
+`if (narrowed) stringResource(a) else stringResource(b)`——**分支结构没变**，
+`frontend-contracts` 那条「空态不把『没有数据』说成『你条件设错了』」的断言跟着断「取哪个键」。
+
+**踩到两个小坑**：
+1. 批量替换时 `Concat` 拼的一半（`"载入中…" else "加`）把后面的 `载更多"` 剩在源码里，
+   编译器报的是「unresolved reference '载更多'」——**改拼接要整段匹配**，不要只改前半句；
+2. `common_loading` 已存在于旧键里，新加的造成 `Found item String/common_loading more than one time`，
+   去重后保留旧值。
+
+**收敛**：`LedgerDashboardV2Screen.kt` **22 → 1**（安卓 620 → **599 条**，文件数仍 79）。
+剩 1 条是 `entityDescriptor?.label`（来源下钻的实体名，属于数据模型，不是界面文案）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
