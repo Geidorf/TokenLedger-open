@@ -50,7 +50,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Modifiers.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/navigation/V2NavigationModels.kt": 11,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/navigation/V2TopBar.kt": 8,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/onboarding/V2FirstRunGuide.kt": 15,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/onboarding/V2LoginIntro.kt": 5,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/quota/QuotaGrouping.kt": 3,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/quota/V2QuotaProgressBar.kt": 7,

@@ -496,3 +496,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 每日金额标签 5 条（已隐藏、不可得、元/美元、不足0.01、偏好预算句） | `dailyAmountLabel`/`recentDailyActivityRows` 收 `look`；`不可得` 复用 `common_unavailable`（新加重复键被 aapt2 挡住）。3 张每日费用金图补 locale 后重录、逐像素一致。`LedgerFormatting` 11 → 6，安卓 584 → 579 条 | ADR-ARCH-316 |
 | 日历 16 条「为什么不可信」的说明 + 指标不可得三条 | **改存 `@StringRes` id**（不是传通道）：无参数、不拼接，纯逻辑只需知道「哪一种失败」，15 个测试调用点一个没改；渲染留在两个视图点。`DashboardUiError` 那条错误管线暂不动。`InsightCalendar` 16 → 0、`HeatmapMetric` 10 → 7，安卓 579/78 → 558/77 | ADR-ARCH-317 |
 | 周期对比的四组说法（今日 vs 昨日 / 较昨日同期 …，8 条） | `ComparisonKindPresentation` 两个字段换 `@StringRes`；`heroBaselineCaption` 返回 `Int?`，`HeroMetricNote.Baseline` 也改存 id；5 处测试断言改断键。`LedgerTrendLogic` 16 → 8，安卓 558 → 550 条 | ADR-ARCH-318 |
+| 首次引导 15 条（进度条读屏、稍后再说、标题与说明、完成/进入看板、脚注、四档状态词、检查中、小组件对话框标题） | 全部 `stringResource`，两处带参数的拼成模板；小组件对话框标题复用 `onboarding_widget_title`。文件整份归零，安卓 550/77 → 535/76 | ADR-ARCH-319 |

@@ -954,4 +954,17 @@
     <string name="comparison_month_baseline">vs same time last month</string>
     <string name="comparison_default_window">Current vs previous period</string>
     <string name="comparison_default_baseline">vs previous period</string>
+    <string name="guide_eyebrow_progress">Getting started · %1$d/%2$d done</string>
+    <string name="guide_later">Later</string>
+    <string name="guide_title">Connect the phone to the desktop ledger</string>
+    <string name="guide_body">The phone reads the usage and routing the desktop syncs to the cloud; it stores no provider keys and never connects to WebDAV directly. Finish these four steps and both the lock screen and the home screen show live usage.</string>
+    <string name="guide_done_action">Done</string>
+    <string name="guide_enter_dashboard">Open dashboard</string>
+    <string name="guide_footnote">You can reopen this later under Me › Setup steps.</string>
+    <string name="guide_progress_a11y">%1$d of %2$d steps done</string>
+    <string name="guide_status_done">Done</string>
+    <string name="guide_status_todo">To do</string>
+    <string name="guide_status_blocked">Unavailable</string>
+    <string name="guide_status_reading">Reading</string>
+    <string name="guide_checking">Checking…</string>
 </resources>

@@ -301,6 +301,7 @@
 - [ADR-ARCH-316](#adr-arch-316) 每日金额标签进资源：`dailyAmountLabel` 收 `look`，`不可得` 先复用旧键
 - [ADR-ARCH-317](#adr-arch-317) 日历不可信原因改存资源 id：视图层才渲染，纯逻辑不碰文案
 - [ADR-ARCH-318](#adr-arch-318) 周期对比的说法改存资源 id：`heroBaselineCaption` 返回 `Int?`
+- [ADR-ARCH-319](#adr-arch-319) 首次引导整份归零：状态词与进度句都进资源
 
 ---
 
@@ -6877,6 +6878,21 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **收敛**：`LedgerTrendLogic.kt` **16 → 8**（安卓 558 → **550 条**，文件数仍 77）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-319 首次引导整份归零：状态词与进度句都进资源
+
+**背景**：`ui/onboarding/V2FirstRunGuide.kt` 15 条——四段进度条的读屏句、`稍后再说`、标题与两段说明、
+`完成 / 进入看板`、脚注、四档状态词（`已完成 / 待完成 / 暂不可用 / 读取中`）、`检查中…`、
+以及小组件选择对话框的标题。
+
+**做法**：全部 `stringResource(...)`；两处带参数的拼成模板
+（`guide_eyebrow_progress` = `开始使用 · 已完成 %1$d/%2$d`、`guide_progress_a11y` = `已完成 %1$d 步，共 %2$d 步`）。
+`添加桌面小组件` 复用 ADR-ARCH-309 建的 `onboarding_widget_title`。
+
+**收敛**：`V2FirstRunGuide.kt` **15 → 0**（安卓 550 → **535 条 / 76 文件**）。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

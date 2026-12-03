@@ -954,4 +954,17 @@
     <string name="comparison_month_baseline">较上月同期</string>
     <string name="comparison_default_window">当前 vs 上一周期</string>
     <string name="comparison_default_baseline">较上一周期</string>
+    <string name="guide_eyebrow_progress">开始使用 · 已完成 %1$d/%2$d</string>
+    <string name="guide_later">稍后再说</string>
+    <string name="guide_title">把手机接上桌面账本</string>
+    <string name="guide_body">手机读取桌面端同步到云端的用量与路由，不保存服务商密钥，也不直连 WebDAV。做完这四步，锁屏和桌面都能看到实时用量。</string>
+    <string name="guide_done_action">完成</string>
+    <string name="guide_enter_dashboard">进入看板</string>
+    <string name="guide_footnote">以后可以在「我的 › 接入步骤」重新打开。</string>
+    <string name="guide_progress_a11y">已完成 %1$d 步，共 %2$d 步</string>
+    <string name="guide_status_done">已完成</string>
+    <string name="guide_status_todo">待完成</string>
+    <string name="guide_status_blocked">暂不可用</string>
+    <string name="guide_status_reading">读取中</string>
+    <string name="guide_checking">检查中…</string>
 </resources>
