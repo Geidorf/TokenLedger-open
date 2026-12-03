@@ -98,9 +98,9 @@ internal fun V2HeroCard(
     val stackValues = shouldStackDashboardHeroValues(LocalDensity.current.fontScale, LocalConfiguration.current.screenWidthDp) ||
         costText.length > HERO_COST_INLINE_MAX_CHARS
     val baseline = heroBaselineCaption(comparison)
-    val subline = heroTokenSubline(summary, tokenDisplayMode)
+    val subline = heroTokenSubline(summary, tokenDisplayMode).render(LocalContext.current.resources)
     val peak = todayPeakLabel(stats)
-    val actionLabel = todayTrendActionLabel(peak)
+    val actionLabel = todayTrendAction(peak).render(LocalContext.current.resources)
     val metricSlots = todayMetricStrip(stats)
     Column(verticalArrangement = Arrangement.spacedBy(LedgerSpace.md)) {
         HeroChangeLine(palette, tokenCapsule, baseline)
@@ -327,7 +327,7 @@ private fun HeroChangeCapsuleView(palette: MobileV2Palette, capsule: HeroChangeC
                 modifier = Modifier.size(V2_ICON_TEXT)
             )
         }
-        Text(capsule.text, color = palette.muted, style = LedgerType.labelS, maxLines = 1, softWrap = false)
+        Text(capsule.render(LocalContext.current.resources), color = palette.muted, style = LedgerType.labelS, maxLines = 1, softWrap = false)
     }
 }
 

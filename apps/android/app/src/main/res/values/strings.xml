@@ -554,4 +554,11 @@
     <string name="calendar_return_to_view">返回原视图</string>
     <string name="calendar_review_counts">%1$s 条记录 · %2$d 个模型 · %3$d 个工具</string>
     <string name="calendar_pick_day">查看某一天</string>
+    <string name="hero_capsule_new">新增</string>
+    <string name="hero_capsule_missing">基线缺失</string>
+    <string name="hero_capsule_no_baseline">无自动基线</string>
+    <string name="hero_trend_action">查看趋势</string>
+    <string name="hero_trend_action_with_peak">查看趋势 · 峰值 %1$s</string>
+    <string name="hero_subline_all">有效 %1$s · 缓存 %2$s</string>
+    <string name="hero_subline_effective">输入 %1$s · 输出 %2$s</string>
 </resources>

@@ -14,6 +14,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2SignedNumber
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.LocalDate
+import android.content.res.Resources
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 今日主卡的纯展示（T10.173 §4.5、§7.1，并入 C6 / Q3 推荐项 B）。
@@ -25,12 +27,46 @@ import java.time.LocalDate
  */
 internal enum class HeroBaselineKind { Percent, New, Missing, NoAuto }
 
+/**
+ * 变化胶囊的**语义**（ADR-ARCH-279）：百分比是数据，其余三种说法是资源。
+ *
+ * 以前 `text` 里直接放中文，于是这个纯函数在英文界面下也说中文，测试还钉在句子上。
+ */
 internal data class HeroChangeCapsule(
     val kind: HeroBaselineKind,
-    val text: String,
+    /** 仅 [HeroBaselineKind.Percent] 有值。 */
+    val percentText: String?,
     /** 仅百分比胶囊使用；持平与后三种说法不画箭头。 */
     val arrowUp: Boolean?
-)
+) {
+    fun render(res: Resources): String = when (kind) {
+        HeroBaselineKind.Percent -> percentText ?: res.getString(R.string.hero_capsule_missing)
+        HeroBaselineKind.New -> res.getString(R.string.hero_capsule_new)
+        HeroBaselineKind.Missing -> res.getString(R.string.hero_capsule_missing)
+        HeroBaselineKind.NoAuto -> res.getString(R.string.hero_capsule_no_baseline)
+    }
+}
+
+/** 趋势入口的语义：有峰值就带上，没有就不编。 */
+internal data class HeroTrendAction(val peak: String?) {
+    fun render(res: Resources): String = if (peak.isNullOrBlank()) {
+        res.getString(R.string.hero_trend_action)
+    } else {
+        res.getString(R.string.hero_trend_action_with_peak, peak)
+    }
+}
+
+/** 主卡副行的语义：两个数 + 口径，措辞在资源里。 */
+internal data class HeroTokenSubline(
+    val mode: TokenDisplayMode,
+    val first: String,
+    val second: String
+) {
+    fun render(res: Resources): String = when (mode) {
+        TokenDisplayMode.All -> res.getString(R.string.hero_subline_all, first, second)
+        TokenDisplayMode.Effective -> res.getString(R.string.hero_subline_effective, first, second)
+    }
+}
 
 internal data class TodaySecondaryMetric(
     val label: String,
@@ -41,11 +77,11 @@ internal data class TodaySecondaryMetric(
 internal const val TODAY_SECONDARY_SLOT_COUNT = 3
 
 internal fun heroChangeCapsule(comparison: UsageComparison?, delta: MetricDelta?): HeroChangeCapsule {
-    if (comparison == null) return HeroChangeCapsule(HeroBaselineKind.NoAuto, "无自动基线", null)
-    if (delta == null) return HeroChangeCapsule(HeroBaselineKind.Missing, "基线缺失", null)
-    if (delta.direction == "new") return HeroChangeCapsule(HeroBaselineKind.New, "新增", null)
+    if (comparison == null) return HeroChangeCapsule(HeroBaselineKind.NoAuto, null, null)
+    if (delta == null) return HeroChangeCapsule(HeroBaselineKind.Missing, null, null)
+    if (delta.direction == "new") return HeroChangeCapsule(HeroBaselineKind.New, null, null)
     val percent = delta.percent
-    if (percent == null || !percent.isFinite()) return HeroChangeCapsule(HeroBaselineKind.Missing, "基线缺失", null)
+    if (percent == null || !percent.isFinite()) return HeroChangeCapsule(HeroBaselineKind.Missing, null, null)
     val text = formatChangePercent(percent)
     val arrowUp = if (text == "0.0%" || text == "不可得") null else percent > 0.0
     return HeroChangeCapsule(HeroBaselineKind.Percent, text, arrowUp)
@@ -55,11 +91,17 @@ internal fun heroBaselineCaption(comparison: UsageComparison?): String? =
     comparison?.let { comparisonKindPresentation(it.window.kind).heroBaselineLabel }
 
 /** 有效口径写输入 / 输出；含缓存口径写有效 / 缓存。有效 Token 仍是输入 + 输出。 */
-internal fun heroTokenSubline(summary: Summary, mode: TokenDisplayMode): String = when (mode) {
-    TokenDisplayMode.All ->
-        "有效 ${v2FormatTokens(summary.effectiveTokens)} · 缓存 ${v2FormatTokens(summary.cachedTokens)}"
-    TokenDisplayMode.Effective ->
-        "输入 ${v2FormatTokens(summary.inputTokens)} · 输出 ${v2FormatTokens(summary.outputTokens)}"
+internal fun heroTokenSubline(summary: Summary, mode: TokenDisplayMode): HeroTokenSubline = when (mode) {
+    TokenDisplayMode.All -> HeroTokenSubline(
+        mode,
+        v2FormatTokens(summary.effectiveTokens),
+        v2FormatTokens(summary.cachedTokens)
+    )
+    TokenDisplayMode.Effective -> HeroTokenSubline(
+        mode,
+        v2FormatTokens(summary.inputTokens),
+        v2FormatTokens(summary.outputTokens)
+    )
 }
 
 /**
@@ -72,8 +114,7 @@ internal fun todayMetricStrip(stats: StatsData): List<TodaySecondaryMetric?> {
     return slots
 }
 
-internal fun todayTrendActionLabel(peak: String?): String =
-    if (peak.isNullOrBlank()) "查看趋势" else "查看趋势 · 峰值 $peak"
+internal fun todayTrendAction(peak: String?): HeroTrendAction = HeroTrendAction(peak)
 
 /** 峰值时钟取桶上已经写明的时刻或日期，不按设备时区重算。没有时刻也没有日期时不编一个。 */
 internal fun todayPeakLabel(stats: StatsData): String? {

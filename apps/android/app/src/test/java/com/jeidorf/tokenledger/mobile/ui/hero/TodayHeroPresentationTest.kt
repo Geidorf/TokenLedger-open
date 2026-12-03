@@ -30,30 +30,31 @@ class TodayHeroPresentationTest {
         val comparison = comparison(tokens = MetricDelta(10.0, 8.2, "up"))
         val up = heroChangeCapsule(comparison, comparison.delta.tokens)
         assertEquals(HeroBaselineKind.Percent, up.kind)
-        assertEquals("+8.2%", up.text)
+        assertEquals("+8.2%", up.percentText)
         assertEquals(true, up.arrowUp)
 
         val down = heroChangeCapsule(comparison, MetricDelta(-4.0, -3.2, "down"))
-        assertEquals("−3.2%", down.text)
+        assertEquals("−3.2%", down.percentText)
         assertEquals(false, down.arrowUp)
 
         val flat = heroChangeCapsule(comparison, MetricDelta(0.0, 0.04, "flat"))
-        assertEquals("0.0%", flat.text)
+        assertEquals("0.0%", flat.percentText)
         assertNull(flat.arrowUp)
 
         val fresh = heroChangeCapsule(comparison, MetricDelta(10.0, null, "new"))
         assertEquals(HeroBaselineKind.New, fresh.kind)
-        assertEquals("新增", fresh.text)
+        // ADR-ARCH-279：三种非百分比说法只断语义，句子在资源里。
+        assertNull(fresh.percentText)
         assertNull(fresh.arrowUp)
 
         val missing = heroChangeCapsule(comparison, MetricDelta(0.0, null, "flat"))
         assertEquals(HeroBaselineKind.Missing, missing.kind)
-        assertEquals("基线缺失", missing.text)
+        assertNull(missing.percentText)
         assertNull(missing.arrowUp)
 
         val noAuto = heroChangeCapsule(null, comparison.delta.tokens)
         assertEquals(HeroBaselineKind.NoAuto, noAuto.kind)
-        assertEquals("无自动基线", noAuto.text)
+        assertNull(noAuto.percentText)
         assertNull(noAuto.arrowUp)
         assertNull(heroBaselineCaption(null))
         assertEquals("较昨日同期", heroBaselineCaption(comparison))
@@ -107,16 +108,19 @@ class TodayHeroPresentationTest {
     fun trendActionNamesThePeakWithoutInventingAClock() {
         val stats = stats(comparison = hourlyComparison())
         assertEquals("10:00", todayPeakLabel(stats))
-        assertEquals("查看趋势 · 峰值 10:00", todayTrendActionLabel(todayPeakLabel(stats)))
-        assertEquals("查看趋势", todayTrendActionLabel(null))
+        assertEquals("10:00", todayTrendAction(todayPeakLabel(stats)).peak)
+        assertNull(todayTrendAction(null).peak)
         assertEquals("13:05", peakClockLabel("2026-07-15T13:05:00+08:00"))
         assertEquals("07-15", peakClockLabel("2026-07-15"))
         assertNull(peakClockLabel("25:00"))
-        assertEquals(
-            "输入 ${v2FormatTokens(920_000L)} · 输出 ${v2FormatTokens(360_000L)}",
-            heroTokenSubline(provenSummary(), TokenDisplayMode.Effective)
-        )
-        assertTrue(heroTokenSubline(provenSummary(), TokenDisplayMode.All).startsWith("有效 "))
+        // ADR-ARCH-279：断两个数与口径，不再断句子。
+        val effective = heroTokenSubline(provenSummary(), TokenDisplayMode.Effective)
+        assertEquals(TokenDisplayMode.Effective, effective.mode)
+        assertEquals(v2FormatTokens(920_000L), effective.first)
+        assertEquals(v2FormatTokens(360_000L), effective.second)
+        val all = heroTokenSubline(provenSummary(), TokenDisplayMode.All)
+        assertEquals(TokenDisplayMode.All, all.mode)
+        assertEquals(v2FormatTokens(provenSummary().effectiveTokens), all.first)
     }
 
     @Test

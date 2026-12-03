@@ -554,4 +554,11 @@
     <string name="calendar_return_to_view">Back to the view</string>
     <string name="calendar_review_counts">%1$s records · %2$d models · %3$d tools</string>
     <string name="calendar_pick_day">Pick a day</string>
+    <string name="hero_capsule_new">New</string>
+    <string name="hero_capsule_missing">Baseline missing</string>
+    <string name="hero_capsule_no_baseline">No automatic baseline</string>
+    <string name="hero_trend_action">View trend</string>
+    <string name="hero_trend_action_with_peak">View trend · peak %1$s</string>
+    <string name="hero_subline_all">Effective %1$s · cache %2$s</string>
+    <string name="hero_subline_effective">Input %1$s · output %2$s</string>
 </resources>

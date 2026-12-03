@@ -261,6 +261,7 @@
 - [ADR-ARCH-276](#adr-arch-276) 额度页骨架 19 条清零：`QUOTA_PACE_NOTE` 常量换成资源
 - [ADR-ARCH-277](#adr-arch-277) 顶栏状态收成 `V2TopStatus` 语义：`V2AtomicComponents` 中文基线归零
 - [ADR-ARCH-278](#adr-arch-278) 日历两个小文件清零：能复用的「取消 / 查看当天」不新建键
+- [ADR-ARCH-279](#adr-arch-279) 主卡三件套收成语义：胶囊 / 趋势入口 / 副行
 
 ---
 
@@ -5935,3 +5936,25 @@ Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
 （0 张需要重录）、`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
 （安卓 1,048/91 → **1,042/89**）。
+
+## ADR-ARCH-279 主卡三件套收成语义：胶囊 / 趋势入口 / 副行
+
+**背景**：`TodayHeroPresentation.kt` 23 条中文里有三块是「一个纯函数直接返回一句话」：
+变化胶囊的三种非百分比说法（新增 / 基线缺失 / 无自动基线）、趋势入口（`查看趋势[ · 峰值 X]`）、
+主卡副行（`有效 X · 缓存 Y` / `输入 X · 输出 Y`）。它们的调用点全在 `V2HeroCard.kt` 的 composable 里，
+但 `TodayHeroPresentationTest` 拿不到 `Resources`（纯 JUnit + `android.jar` 桩），所以断的全是句子。
+
+**决定**：三块都收成**语义类型 + `render(res)`**——
+`HeroChangeCapsule(kind, percentText, arrowUp)`、`HeroTrendAction(peak)`、
+`HeroTokenSubline(mode, first, second)`。百分比与两个数是**数据**（保留在语义里），措辞进资源。
+
+**收益**：测试从「哪句中文」变成「哪种基线 / 峰值是不是 10:00 / 两个数是不是 900K 与 360K」。
+副行那条尤其明显——以前靠 `startsWith("有效 ")` 判断口径，现在直接断 `mode`。
+
+**本批刻意没动**：三格固定槽位（`todayMetricStrip` 的「活跃时段 / 活跃天数 / 缓存复用率 / 记录数」与
+`小时 / 天 / 连续 N 天` 这类单位）、`recordNote`。它们把「标签 + 数值 + 备注」三件一起返回，
+需要整条链路换成语义槽位才能翻，属于下一批。文件因此仍在基线里：**23 → 15 条**。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
+（0 张需要重录）、`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
+（安卓 1,042/89 → **1,034/89**）。
