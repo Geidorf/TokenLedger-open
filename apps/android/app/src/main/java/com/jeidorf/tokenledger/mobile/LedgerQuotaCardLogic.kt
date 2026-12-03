@@ -90,51 +90,100 @@ internal fun quotaRecoveryGuidance(provider: QuotaProviderEnvelope): String = wh
         else "按桌面端额度页提示处理来源，完成刷新与同步后重新读取。"
 }
 
-internal fun quotaValueLabel(value: QuotaDisplayValue?): String? {
+/**
+ * 额度数值的**语义**（ADR-ARCH-256）：是「可用 / 已用 / 已用与上限 / 上限 / 不限额 / 未知」中的哪一种，
+ * 以及各自的数字。
+ *
+ * 以前这里直接返回中文句子，于是调用方靠 `startsWith("可用 ")` 判断「要不要把可用拆成次级标签」——
+ * **渲染产物回流成了判断条件**。现在判断只看 `kind`，措辞由 [render] 决定。
+ */
+internal sealed interface QuotaValueText {
+    data class Available(val amount: QuotaAmount) : QuotaValueText
+    data class Used(val amount: QuotaAmount) : QuotaValueText
+    data class UsedOfLimit(val used: QuotaAmount, val limit: QuotaAmount) : QuotaValueText
+    data class Limit(val amount: QuotaAmount) : QuotaValueText
+    data object Unlimited : QuotaValueText
+    data object Unknown : QuotaValueText
+}
+
+/** 一个额度数值：已按单位精度取整的数字 + 单位（币种值保留 ISO 代码）。 */
+internal data class QuotaAmount(val number: String, val unit: QuotaUnit, val currency: String?) {
+    fun render(res: android.content.res.Resources): String = when (unit) {
+        QuotaUnit.Percent -> res.getString(R.string.quota_amount_percent, number)
+        QuotaUnit.Credits -> res.getString(R.string.quota_amount_credits, number)
+        QuotaUnit.Tokens -> res.getString(R.string.quota_amount_tokens, number)
+        QuotaUnit.Requests -> res.getString(R.string.quota_amount_requests, number)
+        QuotaUnit.Usd -> res.getString(R.string.quota_amount_usd, number)
+        // 币种值只保留 ISO 代码与数字，符号由 `formatQuotaCurrencyAmount` 决定，不进词表。
+        QuotaUnit.Currency -> "$number ${currency.orEmpty()}".trim()
+    }
+}
+
+private fun quotaAmountNumber(amount: Double, unit: QuotaUnit): String {
     // remaining 往往是 limit - used 的浮点差，直接 toPlainString 会把 IEEE-754 误差
     // 原样端上界面：used = 99.9 的百分比窗口显示成「可用 0.09999999999999432%」。
     // 先按该单位真正有意义的精度取整，再去掉尾随 0。
-    fun number(amount: Double, unit: QuotaUnit): String {
-        val scale = when (unit) {
-            QuotaUnit.Usd, QuotaUnit.Currency -> 2
-            QuotaUnit.Percent, QuotaUnit.Credits -> 1
-            QuotaUnit.Tokens, QuotaUnit.Requests -> 0
-        }
-        return java.math.BigDecimal.valueOf(amount)
-            .setScale(scale, java.math.RoundingMode.HALF_UP)
-            .stripTrailingZeros()
-            .toPlainString()
+    val scale = when (unit) {
+        QuotaUnit.Usd, QuotaUnit.Currency -> 2
+        QuotaUnit.Percent, QuotaUnit.Credits -> 1
+        QuotaUnit.Tokens, QuotaUnit.Requests -> 0
     }
-    fun unit(unit: QuotaUnit) = when (unit) {
-        QuotaUnit.Percent -> "%"
-        QuotaUnit.Credits -> " Credits"
-        QuotaUnit.Tokens -> " Token"
-        QuotaUnit.Requests -> " 次请求"
-        QuotaUnit.Usd -> " 美元"
-        QuotaUnit.Currency -> ""
-    }
-    fun amount(value: Double, quotaUnit: QuotaUnit, currency: String?) =
-        if (quotaUnit == QuotaUnit.Currency) formatQuotaCurrencyAmount(value, currency.orEmpty())
-        else "${number(value, quotaUnit)}${unit(quotaUnit)}"
+    return java.math.BigDecimal.valueOf(amount)
+        .setScale(scale, java.math.RoundingMode.HALF_UP)
+        .stripTrailingZeros()
+        .toPlainString()
+}
+
+internal fun quotaValueText(value: QuotaDisplayValue?): QuotaValueText? {
+    fun amount(raw: Double, unit: QuotaUnit, currency: String?) = QuotaAmount(
+        if (unit == QuotaUnit.Currency) formatQuotaCurrencyAmount(raw, currency.orEmpty()) else quotaAmountNumber(raw, unit),
+        unit,
+        currency
+    )
     return when (value) {
         null -> null
-        QuotaDisplayValue.UnlimitedCredits -> "无限 Credits"
+        QuotaDisplayValue.UnlimitedCredits -> QuotaValueText.Unlimited
         is QuotaDisplayValue.Progress -> {
             // 百分比窗口一律整数（A-Q2）：此前这里保留一位小数（「可用 19.6%」），今日卡却截断成
             // 「19% 可用」，桌面是「20%」，同一窗口三个数。
-            if (value.unit == QuotaUnit.Percent) quotaAvailablePercent(value)?.let { "可用 $it%" } ?: "额度数值未知"
-            else if (value.remaining != null) "可用 ${amount(value.remaining, value.unit, value.currency)}"
-            else if (value.unit == QuotaUnit.Currency) "已用 ${amount(value.used, value.unit, value.currency)} / ${amount(value.limit, value.unit, value.currency)}"
-            else "已用 ${number(value.used, value.unit)} / ${number(value.limit, value.unit)}${unit(value.unit)}"
+            if (value.unit == QuotaUnit.Percent) {
+                quotaAvailablePercent(value)
+                    ?.let { QuotaValueText.Available(QuotaAmount(it.toString(), QuotaUnit.Percent, null)) }
+                    ?: QuotaValueText.Unknown
+            } else if (value.remaining != null) {
+                QuotaValueText.Available(amount(value.remaining, value.unit, value.currency))
+            } else if (value.unit == QuotaUnit.Currency) {
+                QuotaValueText.UsedOfLimit(
+                    amount(value.used, value.unit, value.currency),
+                    amount(value.limit, value.unit, value.currency)
+                )
+            } else {
+                QuotaValueText.UsedOfLimit(
+                    QuotaAmount(quotaAmountNumber(value.used, value.unit), value.unit, value.currency),
+                    QuotaAmount(quotaAmountNumber(value.limit, value.unit), value.unit, value.currency)
+                )
+            }
         }
         is QuotaDisplayValue.Absolute -> when {
-            value.remaining != null -> "可用 ${amount(value.remaining, value.unit, value.currency)}"
-            value.used != null -> "已用 ${amount(value.used, value.unit, value.currency)}"
-            value.limit != null -> "上限 ${amount(value.limit, value.unit, value.currency)}"
-            else -> "额度数值未知"
+            value.remaining != null -> QuotaValueText.Available(amount(value.remaining, value.unit, value.currency))
+            value.used != null -> QuotaValueText.Used(amount(value.used, value.unit, value.currency))
+            value.limit != null -> QuotaValueText.Limit(amount(value.limit, value.unit, value.currency))
+            else -> QuotaValueText.Unknown
         }
     }
 }
+
+internal fun QuotaValueText.render(res: android.content.res.Resources): String = when (this) {
+    is QuotaValueText.Available -> res.getString(R.string.quota_value_available, amount.render(res))
+    is QuotaValueText.Used -> res.getString(R.string.quota_value_used, amount.render(res))
+    is QuotaValueText.UsedOfLimit -> res.getString(R.string.quota_value_used_limit, used.render(res), limit.render(res))
+    is QuotaValueText.Limit -> res.getString(R.string.quota_value_limit, amount.render(res))
+    QuotaValueText.Unlimited -> res.getString(R.string.quota_value_unlimited)
+    QuotaValueText.Unknown -> res.getString(R.string.quota_value_unknown)
+}
+
+internal fun quotaValueLabel(value: QuotaDisplayValue?, res: android.content.res.Resources): String? =
+    quotaValueText(value)?.render(res)
 
 private val QUOTA_CURRENCY_SYMBOLS = mapOf(
     "CNY" to "¥", "USD" to "$", "EUR" to "€", "GBP" to "£", "JPY" to "JP¥"

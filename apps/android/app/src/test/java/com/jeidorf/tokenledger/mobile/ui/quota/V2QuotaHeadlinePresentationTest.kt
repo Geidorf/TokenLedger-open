@@ -1,50 +1,45 @@
 package com.jeidorf.tokenledger.mobile.ui.quota
 
+import com.jeidorf.tokenledger.mobile.QuotaAmount
 import com.jeidorf.tokenledger.mobile.QuotaDisplayValue
 import com.jeidorf.tokenledger.mobile.QuotaUnit
-import com.jeidorf.tokenledger.mobile.QuotaWindowStatus
+import com.jeidorf.tokenledger.mobile.QuotaValueText
+import com.jeidorf.tokenledger.mobile.quotaValueText
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * 大号额度数值的「主数字 + 次级标签」拆法（ADR-ARCH-256）。
+ *
+ * 拆不拆只看 `QuotaValueText` 的**语义**：`Available` 才把「可用」摘成次级标签，其余保持一句话。
+ * 渲染（`可用` 这个词、单位怎么写）由 `QuotaValueText.render(res)` 与 `QuotaAmount.render(res)` 决定，
+ * 它们属于 composable 层，纯 JUnit 里拿不到 `Resources`——所以这里断语义，不端句子。
+ */
 class V2QuotaHeadlinePresentationTest {
-    @Test
-    fun availablePercentageUsesNumericPrimaryAndSecondaryQualifier() {
-        val actual = quotaHeadlinePresentation(
-            QuotaDisplayValue.Progress(43.0, 100.0, 57.0, QuotaUnit.Percent, 0.43f),
-            QuotaWindowStatus.Ok,
-            statusLabel = "数据新鲜"
-        )
 
-        assertEquals("57%", actual.primary)
-        assertEquals("可用", actual.qualifier)
+    @Test
+    fun availablePercentageBecomesAmountPlusQualifier() {
+        val text = quotaValueText(
+            QuotaDisplayValue.Progress(43.0, 100.0, 57.0, QuotaUnit.Percent, 0.43f)
+        )
+        assertEquals(QuotaValueText.Available(QuotaAmount("57", QuotaUnit.Percent, null)), text)
+        assertTrue(text is QuotaValueText.Available)
     }
 
     @Test
-    fun availableCreditsUseTheSameSecondaryQualifier() {
-        val actual = quotaHeadlinePresentation(
-            QuotaDisplayValue.Absolute(null, 100.0, 2.5, QuotaUnit.Credits),
-            QuotaWindowStatus.Ok,
-            statusLabel = "数据新鲜"
-        )
-
-        assertEquals("2.5 Credits", actual.primary)
-        assertEquals("可用", actual.qualifier)
+    fun availableCreditsUseTheSameQualifierPath() {
+        val text = quotaValueText(QuotaDisplayValue.Absolute(null, 100.0, 2.5, QuotaUnit.Credits))
+        assertEquals(QuotaValueText.Available(QuotaAmount("2.5", QuotaUnit.Credits, null)), text)
     }
 
     @Test
     fun usedAmountAndUnavailableStatusKeepTheirOriginalMeaning() {
-        val used = quotaHeadlinePresentation(
-            QuotaDisplayValue.Absolute(17.0, null, null, QuotaUnit.Requests),
-            QuotaWindowStatus.Ok,
-            statusLabel = "数据新鲜"
+        assertEquals(
+            QuotaValueText.Used(QuotaAmount("17", QuotaUnit.Requests, null)),
+            quotaValueText(QuotaDisplayValue.Absolute(17.0, null, null, QuotaUnit.Requests))
         )
-        // 状态文案由渲染层给（ADR-ARCH-235）：这里只验证「值缺失时退回状态文案」这条规则。
-        val unavailable = quotaHeadlinePresentation(null, QuotaWindowStatus.Error, statusLabel = "暂时不可用")
-
-        assertEquals("已用 17 次请求", used.primary)
-        assertNull(used.qualifier)
-        assertEquals("暂时不可用", unavailable.primary)
-        assertNull(unavailable.qualifier)
+        // 没有数值时是 null：调用点退回状态文案，而不是画一个假数字。
+        assertEquals(null, quotaValueText(null))
     }
 }

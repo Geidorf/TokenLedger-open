@@ -1299,8 +1299,9 @@ test('Android trend scrub never invents a cost and never reads another series', 
   // 额度数值按单位取整：remaining 常是 limit - used 的浮点差，
   // used = 99.9 曾经显示成「可用 0.09999999999999432%」。
   // 熵治理 260（ADR-ARCH-235）把「标题」从渲染函数改成语义类型，切片终点跟着改名。
-  const quotaValue = between(logic, 'internal fun quotaValueLabel(', 'internal fun quotaProviderHeadline(');
-  assert.match(quotaValue, /fun number\(amount: Double, unit: QuotaUnit\): String/);
+  // ADR-ARCH-256：取整逻辑抽成了 `quotaAmountNumber`（`QuotaValueText` 之前的纯计算）。
+  const quotaValue = between(logic, 'private fun quotaAmountNumber(', 'private val QUOTA_CURRENCY_SYMBOLS');
+  assert.match(quotaValue, /private fun quotaAmountNumber\(amount: Double, unit: QuotaUnit\): String/);
   assert.match(quotaValue, /\.setScale\(scale, java\.math\.RoundingMode\.HALF_UP\)/);
   assert.doesNotMatch(quotaValue, /BigDecimal\.valueOf\(value\)\.stripTrailingZeros/);
 });
@@ -6879,6 +6880,18 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
   // 但「按日复盘」那一份必须还在，别把「只写一次」做成「一次都不写」。
   assert.match(calendarCard, /\$\{axis\.selectableStart\} 至 \$\{axis\.selectableEnd\} · \$\{axis\.timezone\}/u,
     '按日复盘卡丢了覆盖区间');
+});
+
+test('Android 大号额度数值按语义拆分次级标签，不嗅探渲染后的中文', () => {
+  // ADR-ARCH-256：以前是 `raw.startsWith("可用 ")` / `raw.removePrefix("可用 ")`，英文界面
+  // （`5 h available`）下整个失效。现在判断只看 `QuotaValueText.Available`，词从资源取。
+  const card = readSource(path.join(
+    process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile',
+    'ui', 'quota', 'V2ProviderCard.kt'));
+  const headline = between(card, 'internal fun quotaHeadlinePresentation(', 'private fun V2QuotaHeadlineWithQualifier');
+  assert.match(headline, /text is QuotaValueText\.Available/u, '没有按语义判断「可用」');
+  assert.match(headline, /R\.string\.quota_value_available_word/u, '「可用」这个词没有走资源');
+  assert.doesNotMatch(headline, /startsWith\("可用|removePrefix\("可用/u, '又在嗅探渲染好的中文');
 });
 
 test('Android 明细点击提示按身份派生标题，两种身份指向不同资源', () => {

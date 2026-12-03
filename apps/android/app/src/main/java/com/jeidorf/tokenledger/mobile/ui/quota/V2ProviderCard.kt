@@ -84,6 +84,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import java.time.Instant
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.QuotaValueText
+import com.jeidorf.tokenledger.mobile.quotaValueText
+import com.jeidorf.tokenledger.mobile.render
 
 @Composable
 internal fun V2ProviderCard(
@@ -330,7 +333,7 @@ internal fun V2ProviderWindowRow(
             .clearAndSetSemantics {
                 contentDescription = quotaWindowAccessibilityDescription(
                     providerName, name, presentation.status.renderLabel(androidRes),
-                    quotaValueLabel(value)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
+                    quotaValueLabel(value, androidRes)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
                     resetText, quotaFullTimestamp(window.observedAt)
                 ) + paceNote?.let { "，$it" }.orEmpty()
             },
@@ -407,18 +410,26 @@ internal data class QuotaHeadlinePresentation(
     val qualifier: String?
 )
 
-/** 把「可用」从真实额度值中拆成次级标签；原始值仍由 quotaValueLabel 统一格式化。 */
+/**
+ * 把「可用」从真实额度值中拆成次级标签（ADR-ARCH-256）。
+ *
+ * 判断只看 `QuotaValueText` 的**语义**，不再对渲染好的中文做 `startsWith("可用 ")` /
+ * `removePrefix("可用 ")`——那种写法在英文界面下（`5 h available`）会整个失效。
+ */
 internal fun quotaHeadlinePresentation(
     value: QuotaDisplayValue?,
     status: QuotaWindowStatus,
-    statusLabel: String
+    statusLabel: String,
+    res: android.content.res.Resources
 ): QuotaHeadlinePresentation {
-    val raw = quotaValueLabel(value) ?: statusLabel
-    return if (raw.startsWith("可用 ")) {
-        QuotaHeadlinePresentation(primary = raw.removePrefix("可用 "), qualifier = "可用")
-    } else {
-        QuotaHeadlinePresentation(primary = raw, qualifier = null)
+    val text = quotaValueText(value)
+    if (text is QuotaValueText.Available) {
+        return QuotaHeadlinePresentation(
+            primary = text.amount.render(res),
+            qualifier = res.getString(R.string.quota_value_available_word)
+        )
     }
+    return QuotaHeadlinePresentation(primary = text?.render(res) ?: statusLabel, qualifier = null)
 }
 
 @Composable
@@ -428,7 +439,8 @@ private fun V2QuotaHeadlineValue(
     status: QuotaWindowStatus,
     statusColor: Color
 ) {
-    val presentation = quotaHeadlinePresentation(value, status, status.renderLabel(LocalContext.current.resources))
+    val res = LocalContext.current.resources
+    val presentation = quotaHeadlinePresentation(value, status, status.renderLabel(res), res)
     when (value) {
         is QuotaDisplayValue.Progress -> {
             V2QuotaHeadlineWithQualifier(palette, presentation, LedgerType.numM)

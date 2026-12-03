@@ -239,6 +239,7 @@
 - [ADR-ARCH-253](#adr-arch-253) 额度诊断文案先归一成 `QuotaReasonText` 枚举，再渲染；不再让措辞参与判断
 - [ADR-ARCH-254](#adr-arch-254) Android 字符串资源会去掉首尾空白：以后缀形式成键会把标点贴到词上
 - [ADR-ARCH-255](#adr-arch-255) 缓存复用率不可证明时返回 `null`，不再让调用方去比对占位符
+- [ADR-ARCH-256](#adr-arch-256) 额度数值收成 `QuotaValueText`：判断只看语义，「可用」这个词从资源取
 
 ---
 
@@ -5412,3 +5413,36 @@ fun QuotaProviderLabel.compactName(manualBudgetLabel: String): String = when (th
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败，无预览受影响）、`test:frontend` 329、
 `check:copy`（安卓 1,269/108 → **1,267/107**）。
+
+## ADR-ARCH-256 额度数值收成 `QuotaValueText`：判断只看语义，「可用」这个词从资源取
+
+**背景**：`LedgerQuotaCardLogic.quotaValueLabel(value)` 直接返回中文句子（「可用 72%」/「已用 17 次请求」/
+「上限 100 Token」/「无限 Credits」/「额度数值未知」）。`V2ProviderCard` 要把「可用」从数值里拆成次级标签，
+于是写了 `raw.startsWith("可用 ")` 与 `raw.removePrefix("可用 ")`——**在渲染结果上做前缀匹配**。
+英文界面下这句话是 `5 h available`，两个判断同时失效：次级标签不出现，数字还会带着英文句子整段塞进大号数字位。
+
+**决定**：
+
+```kotlin
+sealed interface QuotaValueText { Available/Used/UsedOfLimit/Limit/Unlimited/Unknown }
+data class QuotaAmount(number, unit, currency)  // 已按单位精度取整的数字 + 单位
+fun quotaValueText(value): QuotaValueText?      // 纯函数：只回答「哪一种 + 多少」
+fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写法
+```
+
+- 判断改成 `text is QuotaValueText.Available`；「可用」这个词来自 `quota_value_available_word`；
+- 单位也进资源（`quota_amount_percent/credits/tokens/requests/usd`）——注意 `%1$s Credits` 这种写法：
+  **单位是模板的一部分，不是以空格开头的后缀**（ADR-ARCH-254 的同一课）；
+- 币种值（`¥12.50`、`7.00 XTS`）保持 `formatQuotaCurrencyAmount` 的符号规则，不进词表。
+
+**测试口径**：`QuotaCardPresentationTest` 的 15 条断言从「等于哪句中文」改成「等于哪种语义 + 哪个数字」；
+`QuotaWindowConsistencyTest` 与 `QuotaCurrencyContractTest` 同步；`V2QuotaHeadlinePresentationTest` 整个重写成
+纯语义断言（它原本断言渲染结果，而 JVM 里拿不到 `Resources`），另加一条 `test:frontend` 源码断言：
+`quotaHeadlinePresentation` 必须用 `QuotaValueText.Available` 判断、且**不得**再出现
+`startsWith("可用` / `removePrefix("可用`。
+
+**中文输出逐字未变**，所以 `android:screenshot` 344 项 0 失败（没有一条预览需要重录）。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot` 344/0、`test:frontend` **330**、`check:architecture`、`check:docs`、
+`check:copy`（安卓 1,267/107 → **1,252/106**）。

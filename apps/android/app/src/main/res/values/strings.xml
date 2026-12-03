@@ -369,4 +369,16 @@
     <string name="trend_table_empty">当前范围暂无趋势数据</string>
     <string name="trend_table_bucket">时段</string>
     <string name="trend_table_bucket_a11y">本期时段 %1$s，%2$s；上期时段 %3$s，%4$s</string>
+    <string name="quota_amount_percent">%1$s%%</string>
+    <string name="quota_amount_credits">%1$s Credits</string>
+    <string name="quota_amount_tokens">%1$s Token</string>
+    <string name="quota_amount_requests">%1$s 次请求</string>
+    <string name="quota_amount_usd">%1$s 美元</string>
+    <string name="quota_value_available">可用 %1$s</string>
+    <string name="quota_value_used">已用 %1$s</string>
+    <string name="quota_value_used_limit">已用 %1$s / %2$s</string>
+    <string name="quota_value_limit">上限 %1$s</string>
+    <string name="quota_value_unlimited">无限 Credits</string>
+    <string name="quota_value_unknown">额度数值未知</string>
+    <string name="quota_value_available_word">可用</string>
 </resources>

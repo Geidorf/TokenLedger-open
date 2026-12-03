@@ -35,16 +35,23 @@ class QuotaCurrencyContractTest {
                         want.getBoolean("sameCurrencyLimit"),
                         display is QuotaDisplayValue.Progress
                     )
-                    val label = checkNotNull(quotaValueLabel(display))
+                    // ADR-ARCH-256：断言语义与数字，不再断言整句中文。
+                    val text = checkNotNull(quotaValueText(display)) as QuotaValueText.Available
                     val amount = formatQuotaCurrencyAmount(want.getDouble("remaining"), want.getString("currency"))
-                    assertTrue(label, label.contains(amount))
+                    assertTrue(text.amount.number, text.amount.number.contains(amount))
                 }
             }
         }
         val windows = QuotaSnapshotJson.parseFixtureProviders(raw, QuotaParseMode.OrdinaryReader)
             .flatMap { it.windows }
-        assertEquals("可用 ¥12.50", quotaValueLabel(windows.first { it.windowId == "balance-cny" }.displayValue()))
-        assertEquals("可用 7.00 XTS", quotaValueLabel(windows.first { it.currency == "XTS" }.displayValue()))
+        assertEquals(
+            QuotaValueText.Available(QuotaAmount("¥12.50", QuotaUnit.Currency, "CNY")),
+            quotaValueText(windows.first { it.windowId == "balance-cny" }.displayValue())
+        )
+        assertEquals(
+            QuotaValueText.Available(QuotaAmount("7.00 XTS", QuotaUnit.Currency, "XTS")),
+            quotaValueText(windows.first { it.currency == "XTS" }.displayValue())
+        )
     }
 
     @Test
@@ -73,8 +80,8 @@ class QuotaCurrencyContractTest {
             val provider = QuotaSnapshotJson.parseFixtureProviders(raw, QuotaParseMode.OrdinaryReader).single()
             assertEquals(
                 envelope.getString("providerId"),
-                (0 until display.length()).map { "可用 ${display.getString(it)}" },
-                provider.windows.map { quotaValueLabel(it.displayValue()) }
+                (0 until display.length()).map { display.getString(it) },
+                provider.windows.map { (quotaValueText(it.displayValue()) as QuotaValueText.Available).amount.number }
             )
             checked += provider.windows.size
         }

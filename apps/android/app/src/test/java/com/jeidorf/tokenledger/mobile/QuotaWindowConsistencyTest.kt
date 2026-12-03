@@ -125,11 +125,15 @@ class QuotaWindowConsistencyTest {
             // 档位 quotaSeverityForFraction(v2QuotaRemainingFraction)；读屏「label（档位）」。
             val page = quotaCardPresentation(envelope, now, cached = false).windows.single()
             val pageValue = page.value as QuotaDisplayValue.Progress
-            val pageLabel = quotaValueLabel(pageValue)
+            val pageText = quotaValueText(pageValue)
             val pageSeverity = quotaSeverityForFraction(v2QuotaRemainingFraction(pageValue))
-            assertEquals("$tag 额度页数字", "可用 $n%", pageLabel)
+            assertEquals(
+                "$tag 额度页数字",
+                QuotaValueText.Available(QuotaAmount("$n", QuotaUnit.Percent, null)),
+                pageText
+            )
             assertEquals("$tag 额度页档位", case.severity, pageSeverity)
-            assertEquals("$tag 额度页读屏", spoken, "$pageLabel（${pageSeverity.label}）")
+            assertEquals("$tag 额度页读屏", spoken, "可用 $n%（${pageSeverity.label}）")
 
             // 摆件（V2AmbientQuotaRing 等三处）：effectiveQuotaProgressPresentation.availablePercent。
             val ambient = effectiveQuotaProgressPresentation(envelope, snapshot, now, forceStale = false)

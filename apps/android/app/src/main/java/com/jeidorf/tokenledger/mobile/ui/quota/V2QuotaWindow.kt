@@ -45,7 +45,7 @@ internal fun V2QuotaWindow(palette: MobileV2Palette, provider: QuotaProviderEnve
     val window = presentation.window
     val value = presentation.value
     val res = LocalContext.current.resources
-    val valueText = quotaValueLabel(value) ?: presentation.status.renderLabel(res)
+    val valueText = quotaValueLabel(value, res) ?: presentation.status.renderLabel(res)
     val name = window.renderWindowLabel(res, provider.renderDisplayName(res))
     val resetText = "${if (value == null) "上次记录重置" else "重置"} ${quotaFullTimestamp(window.resetsAt)}"
     val compactResetText =
@@ -64,7 +64,7 @@ internal fun V2QuotaWindow(palette: MobileV2Palette, provider: QuotaProviderEnve
             contentDescription = quotaWindowAccessibilityDescription(
                 provider.renderDisplayName(res), name, presentation.status.renderLabel(res),
                 // 颜色只表达剩余量，读屏必须能听到同一件事，否则色觉障碍与墨水屏都读不出"快用完了"。
-                quotaValueLabel(value)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
+                quotaValueLabel(value, res)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
                 resetText, quotaFullTimestamp(window.observedAt)
             )
         },

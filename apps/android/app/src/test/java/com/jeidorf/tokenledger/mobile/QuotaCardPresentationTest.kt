@@ -71,30 +71,32 @@ class QuotaCardPresentationTest {
     }
 
     @Test fun amountsKeepDirectionAndUnknownLimitNeverBecomesZero() {
+        // ADR-ARCH-256：这里断的是**语义**（可用/已用/上限/不限额/未知 + 数字与单位），
+        // 「可用 X」这类句子由 `QuotaValueText.render(res)` 决定。
         // A-Q2：百分比额度一律整数，可用 = 100 − round(已用)（与桌面 readQuotaWindow 相同）。
-        assertEquals("可用 72%", quotaValueLabel(QuotaDisplayValue.Progress(27.5, 100.0, 72.5, QuotaUnit.Percent, .275f)))
-        assertEquals("已用 17 次请求", quotaValueLabel(QuotaDisplayValue.Absolute(17.0, null, null, QuotaUnit.Requests)))
-        assertEquals("可用 2.5 Credits", quotaValueLabel(QuotaDisplayValue.Absolute(null, null, 2.5, QuotaUnit.Credits)))
-        assertEquals("上限 100 Token", quotaValueLabel(QuotaDisplayValue.Absolute(null, 100.0, null, QuotaUnit.Tokens)))
-        assertEquals("无限 Credits", quotaValueLabel(QuotaDisplayValue.UnlimitedCredits))
-        assertNull(quotaValueLabel(null))
-        assertEquals("额度数值未知", quotaValueLabel(QuotaDisplayValue.Absolute(null, null, null, QuotaUnit.Credits)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("72", QuotaUnit.Percent, null)), quotaValueText(QuotaDisplayValue.Progress(27.5, 100.0, 72.5, QuotaUnit.Percent, .275f)))
+        assertEquals(QuotaValueText.Used(QuotaAmount("17", QuotaUnit.Requests, null)), quotaValueText(QuotaDisplayValue.Absolute(17.0, null, null, QuotaUnit.Requests)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("2.5", QuotaUnit.Credits, null)), quotaValueText(QuotaDisplayValue.Absolute(null, null, 2.5, QuotaUnit.Credits)))
+        assertEquals(QuotaValueText.Limit(QuotaAmount("100", QuotaUnit.Tokens, null)), quotaValueText(QuotaDisplayValue.Absolute(null, 100.0, null, QuotaUnit.Tokens)))
+        assertEquals(QuotaValueText.Unlimited, quotaValueText(QuotaDisplayValue.UnlimitedCredits))
+        assertNull(quotaValueText(null))
+        assertEquals(QuotaValueText.Unknown, quotaValueText(QuotaDisplayValue.Absolute(null, null, null, QuotaUnit.Credits)))
     }
 
     @Test fun amountsAreRoundedToTheUnitSoFloatErrorNeverReachesTheCard() {
         // remaining 往往是 limit - used 的浮点差。100.0 - 99.9 在 IEEE-754 下是
         // 0.09999999999999432，曾经原样显示成「可用 0.09999999999999432%」。T10.207 起百分比额度
         // 只从 used 取整（A-Q2），remaining 的浮点差根本进不了卡片。
-        assertEquals("可用 0%", quotaValueLabel(QuotaDisplayValue.Progress(99.9, 100.0, 100.0 - 99.9, QuotaUnit.Percent, .999f)))
-        assertEquals("可用 33%", quotaValueLabel(QuotaDisplayValue.Progress(66.6, 100.0, 100.0 - 66.6, QuotaUnit.Percent, .666f)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("0", QuotaUnit.Percent, null)), quotaValueText(QuotaDisplayValue.Progress(99.9, 100.0, 100.0 - 99.9, QuotaUnit.Percent, .999f)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("33", QuotaUnit.Percent, null)), quotaValueText(QuotaDisplayValue.Progress(66.6, 100.0, 100.0 - 66.6, QuotaUnit.Percent, .666f)))
         // remaining 缺省时同样按 used 取整。
-        assertEquals("可用 0%", quotaValueLabel(QuotaDisplayValue.Progress(99.9, 100.0, null, QuotaUnit.Percent, .999f)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("0", QuotaUnit.Percent, null)), quotaValueText(QuotaDisplayValue.Progress(99.9, 100.0, null, QuotaUnit.Percent, .999f)))
         // Token / 请求数是整数口径；美元保留两位；Credits 保留一位。
-        assertEquals("可用 12 Token", quotaValueLabel(QuotaDisplayValue.Absolute(null, null, 12.4, QuotaUnit.Tokens)))
-        assertEquals("可用 13 次请求", quotaValueLabel(QuotaDisplayValue.Absolute(null, null, 12.5, QuotaUnit.Requests)))
-        assertEquals("可用 3.5 美元", quotaValueLabel(QuotaDisplayValue.Absolute(null, null, 3.499999, QuotaUnit.Usd)))
-        assertEquals("可用 3.46 美元", quotaValueLabel(QuotaDisplayValue.Absolute(null, null, 3.4551, QuotaUnit.Usd)))
-        assertEquals("可用 2.5 Credits", quotaValueLabel(QuotaDisplayValue.Absolute(null, null, 2.4999, QuotaUnit.Credits)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("12", QuotaUnit.Tokens, null)), quotaValueText(QuotaDisplayValue.Absolute(null, null, 12.4, QuotaUnit.Tokens)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("13", QuotaUnit.Requests, null)), quotaValueText(QuotaDisplayValue.Absolute(null, null, 12.5, QuotaUnit.Requests)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("3.5", QuotaUnit.Usd, null)), quotaValueText(QuotaDisplayValue.Absolute(null, null, 3.499999, QuotaUnit.Usd)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("3.46", QuotaUnit.Usd, null)), quotaValueText(QuotaDisplayValue.Absolute(null, null, 3.4551, QuotaUnit.Usd)))
+        assertEquals(QuotaValueText.Available(QuotaAmount("2.5", QuotaUnit.Credits, null)), quotaValueText(QuotaDisplayValue.Absolute(null, null, 2.4999, QuotaUnit.Credits)))
     }
 
     @Test fun recoveryGuidanceNeverCreatesPhoneAuthorizationOrImmediateRateLimitPromise() {

@@ -369,4 +369,16 @@
     <string name="trend_table_empty">No trend data in this range</string>
     <string name="trend_table_bucket">Bucket</string>
     <string name="trend_table_bucket_a11y">Current bucket %1$s, %2$s; previous bucket %3$s, %4$s</string>
+    <string name="quota_amount_percent">%1$s%%</string>
+    <string name="quota_amount_credits">%1$s Credits</string>
+    <string name="quota_amount_tokens">%1$s tokens</string>
+    <string name="quota_amount_requests">%1$s requests</string>
+    <string name="quota_amount_usd">$%1$s</string>
+    <string name="quota_value_available">%1$s available</string>
+    <string name="quota_value_used">%1$s used</string>
+    <string name="quota_value_used_limit">%1$s of %2$s used</string>
+    <string name="quota_value_limit">Limit %1$s</string>
+    <string name="quota_value_unlimited">Unlimited credits</string>
+    <string name="quota_value_unknown">Quota value unknown</string>
+    <string name="quota_value_available_word">Available</string>
 </resources>
