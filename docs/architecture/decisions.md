@@ -296,6 +296,7 @@
 - [ADR-ARCH-311](#adr-arch-311) 看板主屏 20 条进资源：空态分支改成「取哪个键」，而不是「取哪句字符串」
 - [ADR-ARCH-312](#adr-arch-312) 明细聚合粒度进资源；`entityKindLabel` 这批先按住
 - [ADR-ARCH-313](#adr-arch-313) 手记版式标题拆字段：把「周报→周记」的中文替换链拆掉
+- [ADR-ARCH-314](#adr-arch-314) 把「不敢断 id」的两条测试改回真断言
 
 ---
 
@@ -6774,3 +6775,17 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-314 把「不敢断 id」的两条测试改回真断言
+
+**背景**：ADR-ARCH-288 迁移 `AmbientMode` 时，因为离线 R 桩把所有资源 id 都写成 `0`，
+`AmbientModeTest` 里两条本想断「不同键」的测试只能退化成弱断言（断 `storedValue` 去重），并在注释里写明「JVM 里断不了 id」。
+
+**决定**（ADR-ARCH-303 修好 R 桩之后补上）：
+- `everyModeCommitsToASubjectAndCarriesBothSummaries` 恢复 `assertNotEquals(mode.summaryRes, mode.einkSummaryRes)`；
+- `einkSummariesAreDistinctPerMode` 恢复 `modes.map { it.einkSummaryRes }.toSet().size == modes.size`，并补一条 `labelRes` 的去重。
+
+**为什么值得单独一笔**：弱断言会一直留在代码里当「已经测过了」的假象。**修好基础设施之后应该回头把
+被它压弱的断言恢复**——否则那些注释会误导下一个读代码的人（「这里断不了」其实早就能断了）。
+
+**验证**：`android:check:offline`（89 个 JVM 测试类通过）；改动只涉及测试，不触发截图/构建门禁。

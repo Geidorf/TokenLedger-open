@@ -491,3 +491,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 看板主屏 20 条（错误态两句、筛选空态三句、明细空态两套、主要来源、返回原查询、缓存日历提示、加载两句、空数据说明两段） | 全部 `stringResource`，刷新/重试复用 `common_refreshing`/`me_refresh`/`common_retry`；空态分支改成「取哪个键」，契约断言的锚点同步。踩坑：拼接只改前半句会留残料、「`common_loading` 撞键」。`LedgerDashboardV2Screen` 22 → 1，安卓 620 → 599 条 | ADR-ARCH-311 |
 | 明细页聚合粒度四条（云端小时聚合/日志聚合/逐次请求/聚合明细） | `detailGranularityLabel` 收 `TextLookup`：「粒度是协议值、叫法是文案」落实成键映射；5 处测试传 `granularityFixtures()`。`entityKindLabel` 因耦合 `v2TopBarSubtitle`（纯函数 + 9 个测试调用点）**刻意留下批**。`LedgerFormatting` 18 → 14，安卓 599 → 595 条 | ADR-ARCH-312 |
 | 手记版式标题靠 `title.replace("周报","周记")…` 的中文后缀替换 | `ShareSummary` 新增 `journalTitle`，由五个独立键取；替换链删除，渲染器整份归零。替身缺键会大声失败，当场暴露了 `shareFixtures()` 的遗漏。`SharePosterRenderer` 8 → 0，安卓 595/79 → 587/78 | ADR-ARCH-313 |
+| `AmbientModeTest` 里两条因「离线 R 桩 id 全为 0」而退化的弱断言 | ADR-ARCH-303 修好 R 桩后恢复：`summaryRes != einkSummaryRes`、`einkSummaryRes`/`labelRes` 各自去重等于档数。修好基础设施之后要回头把被压弱的断言补回来 | ADR-ARCH-314 |

@@ -79,11 +79,14 @@ class AmbientModeTest {
                 "$mode 必须有主语：巨型 Token 数字或额度块",
                 AmbientElement.HeroTokens in mode.elements || mode.showsQuota
             )
-            // ADR-ARCH-288：文案已进资源（编译期就保证键存在），这里只剩「两种写法不是同一个键」。
-            // 离线 R 桩把所有 id 都算成 0，所以不在 JVM 里断言 id 的数值。
-            // 每一档都要有自己的墨水屏说明，否则预览卡打开墨水屏开关时无话可说。
-            // 「每档都有彩色 / 墨水屏两句摘要」由编译 + `check:copy` 保证；
-            // 「两句不雷同」由 `tests/frontend-contracts.test.mjs` 的资源文本断言守着。
+            // ADR-ARCH-288：文案已进资源（编译期就保证键存在）。
+            // ADR-ARCH-303 起离线 R 桩给每个键不同的 id，所以这里可以真的断言「两句不是同一个键」。
+            assertNotEquals(
+                "$mode 的彩色摘要与墨水屏摘要必须是两个不同的资源键",
+                mode.summaryRes,
+                mode.einkSummaryRes
+            )
+            // 文案本身是否雷同由 `tests/frontend-contracts.test.mjs` 读 XML 文本守着。
         }
         assertTrue(AmbientElement.HeroTokens in AmbientMode.Glance.elements)
         assertFalse("额度墙只讲还剩多少，不该再放 Token 数字", AmbientElement.HeroTokens in AmbientMode.QuotaWall.elements)
@@ -91,8 +94,9 @@ class AmbientModeTest {
 
     @Test
     fun einkSummariesAreDistinctPerMode() {
-        // 资源键必须两两不同：同键复用会让墨水屏预览与彩色预览说出同一句话。
-        assertEquals(modes.size, modes.map { it.storedValue }.toSet().size)
+        // 资源键必须两两不同：同键复用会让不同档共用一句话。ADR-ARCH-303 起 id 是真的、互不相同。
+        assertEquals(modes.size, modes.map { it.einkSummaryRes }.toSet().size)
+        assertEquals(modes.size, modes.map { it.labelRes }.toSet().size)
     }
 
     @Test
