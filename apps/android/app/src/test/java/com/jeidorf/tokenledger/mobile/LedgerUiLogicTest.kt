@@ -1356,8 +1356,8 @@ class LedgerUiLogicTest {
         assertEquals(ReportMetricMode.Cost, ReportMetricMode.fromStored("cost"))
         assertEquals(ReportMetricMode.Tokens, ReportMetricMode.fromStored("unknown-mode"))
         assertEquals(ReportMetricMode.Tokens, ReportMetricMode.fromStored(null))
-        assertEquals("Token 消耗", ReportMetricMode.Tokens.label)
-        assertEquals("预估费用", ReportMetricMode.Cost.label)
+        assertEquals("tokens", ReportMetricMode.Tokens.storedValue)
+        assertEquals("cost", ReportMetricMode.Cost.storedValue)
     }
 
     @Test

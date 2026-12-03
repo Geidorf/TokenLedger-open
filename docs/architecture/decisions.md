@@ -251,6 +251,7 @@
 - [ADR-ARCH-265](#adr-arch-265) 重置文案进资源；`V2Formatters` 余 2 条（都卡在「22 个调用点」那一类）
 - [ADR-ARCH-266](#adr-arch-266) 待机/摆件设置页清零：12 条新键 + 4 条复用，`V2MeStandby` 归零
 - [ADR-ARCH-267](#adr-arch-267) `TokenDisplayMode` 去掉 `label`：标签由调用方渲染后传进 Modifier
+- [ADR-ARCH-268](#adr-arch-268) `ModelMetricMode` 的 `label` 是死字段，`ReportMetricMode` 的标签迁资源
 
 ---
 
@@ -5704,3 +5705,27 @@ composable 里且都有 `Resources`，所以这是一次机械改动——**没�
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot` 344/0、`test:frontend` 330、`check:architecture`、`check:docs`、
 `check:copy`（安卓 1,120/102 → **1,118/102**；`LedgerUiLogic.kt` 4 → 2）。
+
+## ADR-ARCH-268 `ModelMetricMode` 的 `label` 是死字段，`ReportMetricMode` 的标签迁资源
+
+**背景**：这两个枚举都带 `label`，与刚清掉的 `TokenDisplayMode` 同形，但情况完全不同：
+
+1. `ModelMetricMode(label)` 的 `label` **全仓零读取**——模型卡的指标名在 ADR-ARCH-242 那一批已经改成
+   `models_metric_tokens/cost` 资源。字段是早期形态的残留，直接删掉（2 条中文随之消失）。
+2. `ReportMetricMode(storedValue, label)` 的 `label`（「Token 消耗 / 预估费用」）只有一处生产读取：
+   `TrendChartCanvas` 的读屏描述。改成 `renderLabel(res)`（`report_metric_tokens/cost`）。
+
+**一个必须注意的位置**：`TrendChartCanvas` 里那句话是在 `remember { ... }` **lambda 内**拼的，
+不是 composable 上下文——`metricMode.renderLabel(LocalContext.current.resources)` 会报
+`@Composable invocations can only happen…`。把词提到 `remember` 之前算成 `val metricLabel`（ADR-ARCH-263 的坑，
+这次是第三次遇到，已经成了这个仓库最常见的「资源迁移陷阱」）。
+
+**测试口径**：三处 `assertEquals("Token 消耗", ReportMetricMode.Tokens.label)` 改成断言 `storedValue`
+（`"tokens"` / `"cost"`）——**存储值是契约，措辞不是**；措辞由资源成对判据与截图回归守。
+
+**截图**：12 个 `ChartQuotaControl*` 预览（分段控件的四种状态 × 三档字号）补 `locale = "zh-rCN"` 后重录，
+**逐张与旧图像素完全一致**。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
+（安卓 1,118/102 → **1,114/101**；`V2ModelDistributionCard.kt` 清零）。

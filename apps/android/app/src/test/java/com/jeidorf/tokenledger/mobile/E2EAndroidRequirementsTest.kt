@@ -431,8 +431,9 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier1_f20_dynamicDualModeToggleControlsReflectState() {
-        assertEquals("Token 消耗", ReportMetricMode.Tokens.label)
-        assertEquals("预估费用", ReportMetricMode.Cost.label)
+        // ADR-ARCH-268：措辞在资源里，这里守 storedValue 契约。
+        assertEquals("tokens", ReportMetricMode.Tokens.storedValue)
+        assertEquals("cost", ReportMetricMode.Cost.storedValue)
         assertEquals(ReportMetricMode.Tokens, ReportMetricMode.fromStored(null))
         assertEquals(ReportMetricMode.Tokens, ReportMetricMode.fromStored("unknown"))
     }

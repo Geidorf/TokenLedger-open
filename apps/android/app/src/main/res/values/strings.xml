@@ -501,4 +501,6 @@
     <string name="me_standby_awake_title">常亮</string>
     <string name="me_standby_awake_meta">全屏期间不熄屏，也不在后台刷新</string>
     <string name="me_standby_awake_value">仅全屏时</string>
+    <string name="report_metric_tokens">Token 消耗</string>
+    <string name="report_metric_cost">预估费用</string>
 </resources>

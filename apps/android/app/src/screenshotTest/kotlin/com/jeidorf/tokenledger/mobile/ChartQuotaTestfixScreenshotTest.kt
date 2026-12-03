@@ -176,62 +176,62 @@ private fun SemanticFixture(kind: String) {
 fun ChartQuotaSemanticsNoToolsScreenshot() { SemanticFixture("notools") }
 
 @PreviewTest
-@Preview(name = "Control Unselected font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Control Unselected font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlUnselected100Screenshot() { ControlStateFixture(ChartQuotaControlState.Unselected) }
 
 @PreviewTest
-@Preview(name = "Control Selected font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Control Selected font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlSelected100Screenshot() { ControlStateFixture(ChartQuotaControlState.Selected) }
 
 @PreviewTest
-@Preview(name = "Control Disabled font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Control Disabled font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlDisabled100Screenshot() { ControlStateFixture(ChartQuotaControlState.Disabled) }
 
 @PreviewTest
-@Preview(name = "Control Loading font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Control Loading font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlLoading100Screenshot() { ControlStateFixture(ChartQuotaControlState.Loading) }
 
 @PreviewTest
-@Preview(name = "Control Unselected font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Control Unselected font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlUnselected150Screenshot() { ControlStateFixture(ChartQuotaControlState.Unselected) }
 
 @PreviewTest
-@Preview(name = "Control Selected font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Control Selected font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlSelected150Screenshot() { ControlStateFixture(ChartQuotaControlState.Selected) }
 
 @PreviewTest
-@Preview(name = "Control Disabled font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Control Disabled font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlDisabled150Screenshot() { ControlStateFixture(ChartQuotaControlState.Disabled) }
 
 @PreviewTest
-@Preview(name = "Control Loading font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Control Loading font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlLoading150Screenshot() { ControlStateFixture(ChartQuotaControlState.Loading) }
 
 @PreviewTest
-@Preview(name = "Control Unselected font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Control Unselected font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlUnselected200Screenshot() { ControlStateFixture(ChartQuotaControlState.Unselected) }
 
 @PreviewTest
-@Preview(name = "Control Selected font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Control Selected font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlSelected200Screenshot() { ControlStateFixture(ChartQuotaControlState.Selected) }
 
 @PreviewTest
-@Preview(name = "Control Disabled font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Control Disabled font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlDisabled200Screenshot() { ControlStateFixture(ChartQuotaControlState.Disabled) }
 
 @PreviewTest
-@Preview(name = "Control Loading font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Control Loading font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlLoading200Screenshot() { ControlStateFixture(ChartQuotaControlState.Loading) }
 

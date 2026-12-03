@@ -147,8 +147,8 @@ internal fun V2MetricModeToggle(
         options = ReportMetricMode.entries.map { mode ->
             V2Segment(
                 value = mode,
-                label = mode.label,
-                contentDescription = "${mode.label}视图",
+                label = mode.renderLabel(LocalContext.current.resources),
+                contentDescription = "${mode.renderLabel(LocalContext.current.resources)}视图",
                 activeContent = palette.blue,
                 activeContainer = palette.blueSoft
             )

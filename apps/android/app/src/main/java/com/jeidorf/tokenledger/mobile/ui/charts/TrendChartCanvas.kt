@@ -75,6 +75,7 @@ import com.jeidorf.tokenledger.mobile.ui.trend.trendChartPoints
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -128,6 +129,8 @@ internal fun V2TrendChart(
         else palette.blue
     }
 
+    // `remember { }` 里不能调 composable：口径名先算好（ADR-ARCH-263 的坑）。
+    val metricLabel = metricMode.renderLabel(LocalContext.current.resources)
     val readout = remember(comparison, fallback, scrubIndex, honestEmptyState, metricMode) {
         scrubIndex?.let { index -> scrubReadout(comparison, fallback, index, honestEmptyState, metricMode) }
     }
@@ -147,7 +150,7 @@ internal fun V2TrendChart(
             ).joinToString("；")
         } else {
             buildString {
-                append("平滑 ${metricMode.label} 曲线图，当前期 ")
+                append("平滑 $metricLabel 曲线图，当前期 ")
                 append(current.size)
                 append(" 个数据点")
                 if (previous.isNotEmpty()) append("，上一期 ${previous.size} 个数据点")

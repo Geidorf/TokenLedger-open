@@ -62,10 +62,8 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.R
 
-internal enum class ModelMetricMode(val label: String) {
-    Tokens("有效 Token"),
-    Cost("费用")
-}
+/** 模型卡的排序指标。**不带 `label`**：措辞在 `models_metric_tokens/cost`（ADR-ARCH-268）。 */
+internal enum class ModelMetricMode { Tokens, Cost }
 
 @Composable
 internal fun V2ModelDistributionCard(

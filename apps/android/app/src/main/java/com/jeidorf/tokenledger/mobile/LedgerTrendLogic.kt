@@ -62,10 +62,11 @@ internal fun deltaPresentation(delta: MetricDelta?): DeltaPresentation {
     return DeltaPresentation(label, tone)
 }
 
-internal enum class ReportMetricMode(val storedValue: String, val label: String) {
-    Tokens("tokens", "Token 消耗"),
+internal enum class ReportMetricMode(val storedValue: String) {
+    // 枚举上不再有 `label`（ADR-ARCH-268）：瘦路由 `renderLabel(res)` 取，措辞在资源里。
+    Tokens("tokens"),
     // T10.154 A04：读屏随之念「预估费用视图」。
-    Cost("cost", "预估费用");
+    Cost("cost");
 
     companion object {
         fun fromStored(value: String?): ReportMetricMode = entries.firstOrNull {
@@ -286,3 +287,10 @@ internal fun formatTrendAnchorLabel(bucket: String): String {
     }
     return trimmed
 }
+
+internal fun ReportMetricMode.renderLabel(res: android.content.res.Resources): String = res.getString(
+    when (this) {
+        ReportMetricMode.Tokens -> R.string.report_metric_tokens
+        ReportMetricMode.Cost -> R.string.report_metric_cost
+    }
+)
