@@ -571,4 +571,17 @@
     <string name="hero_note_streak_open">≥ %1$d days</string>
     <string name="hero_note_cache_read">cache read %1$s</string>
     <string name="hero_note_baseline">%1$s %2$s</string>
+    <string name="ambient_quota_available">Available</string>
+    <string name="ambient_quota_history">Historical</string>
+    <string name="ambient_quota_status">Status</string>
+    <string name="ambient_quota_history_updated">Historical · updated %1$s</string>
+    <string name="ambient_quota_status_updated">%1$s · updated %2$s</string>
+    <string name="ambient_quota_label">Quota</string>
+    <string name="ambient_quota_label_hidden">Quota · %1$d more sources</string>
+    <string name="ambient_quota_pending">Quota not synced</string>
+    <string name="ambient_quota_unsynced_note">Not synced does not mean 0%</string>
+    <string name="ambient_quota_loading">Loading quota</string>
+    <string name="ambient_quota_empty">No quota window to draw</string>
+    <string name="ambient_quota_hidden_windows">%1$d more windows hidden</string>
+    <string name="ambient_quota_updated">Updated · %1$s</string>
 </resources>

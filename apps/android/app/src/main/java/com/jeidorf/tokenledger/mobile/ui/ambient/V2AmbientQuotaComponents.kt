@@ -115,6 +115,8 @@ import kotlin.math.min
 import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 // 环境屏（Ambient）里的额度组件：环形、聚合簇、面板、行、进度轨、新鲜度与条卡。
 //
@@ -272,9 +274,11 @@ internal fun V2AmbientQuotaRing(
                 )
                 Text(
                     when {
-                        status == QuotaProviderStatus.Ok -> "可用"
-                        status == QuotaProviderStatus.Stale -> "历史数据"
-                        else -> "状态"
+                        status == QuotaProviderStatus.Ok ->
+                            stringResource(R.string.ambient_quota_available)
+                        status == QuotaProviderStatus.Stale ->
+                            stringResource(R.string.ambient_quota_history)
+                        else -> stringResource(R.string.ambient_quota_status)
                     },
                     color = if (status == QuotaProviderStatus.Ok) palette.muted else accent,
                     fontSize = detailTextSize,
@@ -288,9 +292,15 @@ internal fun V2AmbientQuotaRing(
             Text(
                 when (status) {
                     QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
-                    QuotaProviderStatus.Stale ->
-                        "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
-                    else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
+                    QuotaProviderStatus.Stale -> stringResource(
+                        R.string.ambient_quota_history_updated,
+                        v2ShortDateTime(window.observedAt, res)
+                    )
+                    else -> stringResource(
+                        R.string.ambient_quota_status_updated,
+                        statusText,
+                        v2ShortDateTime(window.observedAt, res)
+                    )
                 },
                 color = if (status == QuotaProviderStatus.Ok) palette.faint else accent,
                 fontSize = detailTextSize,
@@ -317,7 +327,11 @@ internal fun V2AmbientQuotaCluster(
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (hiddenWindows > 0) "额度 · 另有 $hiddenWindows 个来源" else "额度",
+                if (hiddenWindows > 0) {
+                    stringResource(R.string.ambient_quota_label_hidden, hiddenWindows)
+                } else {
+                    stringResource(R.string.ambient_quota_label)
+                },
                 color = palette.faint,
                 fontSize = AmbientFont.micro,
                 fontWeight = FontWeight.Bold,
@@ -328,9 +342,17 @@ internal fun V2AmbientQuotaCluster(
         Spacer(Modifier.height(8.dp))
         if (windows.isEmpty()) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text("额度待同步", color = palette.muted, fontSize = AmbientFont.title)
+                Text(
+                    stringResource(R.string.ambient_quota_pending),
+                    color = palette.muted,
+                    fontSize = AmbientFont.title
+                )
                 Spacer(Modifier.height(6.dp))
-                Text("未同步不代表 0%", color = palette.faint, fontSize = AmbientFont.small)
+                Text(
+                    stringResource(R.string.ambient_quota_unsynced_note),
+                    color = palette.faint,
+                    fontSize = AmbientFont.small
+                )
             }
         } else if (profile.progressStyle == ProgressStyle.Ring ||
             profile.progressStyle == ProgressStyle.DitheredRing
@@ -386,11 +408,15 @@ internal fun V2AmbientQuotaBoard(
         val message = when (quota) {
             is QuotaUiState.Unsynced -> quota.message
             is QuotaUiState.Unavailable -> quota.message
-            else -> "额度加载中"
+            else -> stringResource(R.string.ambient_quota_loading)
         }
         Column(modifier) {
             Text(message, color = palette.text, fontSize = AmbientFont.label)
-            Text("未同步不代表 0%", color = palette.faint, fontSize = AmbientFont.body)
+            Text(
+                stringResource(R.string.ambient_quota_unsynced_note),
+                color = palette.faint,
+                fontSize = AmbientFont.body
+            )
         }
         return
     }
@@ -410,8 +436,16 @@ internal fun V2AmbientQuotaBoard(
     val hidden = entries.size - shown.size
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (entries.isEmpty()) {
-            Text("暂无可绘制的额度窗口", color = palette.text, fontSize = AmbientFont.label)
-            Text("未同步不代表 0%", color = palette.faint, fontSize = AmbientFont.body)
+            Text(
+                stringResource(R.string.ambient_quota_empty),
+                color = palette.text,
+                fontSize = AmbientFont.label
+            )
+            Text(
+                stringResource(R.string.ambient_quota_unsynced_note),
+                color = palette.faint,
+                fontSize = AmbientFont.body
+            )
         } else {
             FlowRow(
                 Modifier.fillMaxWidth(),
@@ -433,7 +467,11 @@ internal fun V2AmbientQuotaBoard(
             }
         }
         if (hidden > 0) {
-            Text("另有 $hidden 个窗口未显示", color = palette.muted, fontSize = AmbientFont.body)
+            Text(
+                stringResource(R.string.ambient_quota_hidden_windows, hidden),
+                color = palette.muted,
+                fontSize = AmbientFont.body
+            )
         }
         providers.filter { it.drawableProgressWindows().isEmpty() }.forEach { provider ->
             Text(
@@ -536,8 +574,15 @@ internal fun V2AmbientQuotaRow(
             when (status) {
                 QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
                 QuotaProviderStatus.Stale ->
-                    "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
-                else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
+                    res.getString(
+                        R.string.ambient_quota_history_updated,
+                        v2ShortDateTime(window.observedAt, res)
+                    )
+                else -> res.getString(
+                    R.string.ambient_quota_status_updated,
+                    statusText,
+                    v2ShortDateTime(window.observedAt, res)
+                )
             },
             color = if (status == QuotaProviderStatus.Ok) palette.faint else accent,
             fontSize = AmbientFont.small,
@@ -594,9 +639,9 @@ internal fun V2AmbientQuotaFreshnessLine(
             val observedAt = provider.windows.maxOfOrNull { it.observedAt }
             "$name ${v2ShortDateTime(observedAt, res)}"
         }
-        ?: "额度待同步"
+        ?: res.getString(R.string.ambient_quota_pending)
     Text(
-        "更新 · $summary",
+        res.getString(R.string.ambient_quota_updated, summary),
         color = palette.muted,
         fontSize = AmbientFont.small,
         style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),
@@ -675,8 +720,15 @@ internal fun V2AmbientQuotaBarCard(
             when (status) {
                 QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
                 QuotaProviderStatus.Stale ->
-                    "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
-                else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt, res)}"
+                    res.getString(
+                        R.string.ambient_quota_history_updated,
+                        v2ShortDateTime(window.observedAt, res)
+                    )
+                else -> res.getString(
+                    R.string.ambient_quota_status_updated,
+                    statusText,
+                    v2ShortDateTime(window.observedAt, res)
+                )
             },
             color = if (status == QuotaProviderStatus.Ok) palette.faint else accent,
             fontSize = AmbientFont.body,

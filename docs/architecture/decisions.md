@@ -264,6 +264,7 @@
 - [ADR-ARCH-279](#adr-arch-279) 主卡三件套收成语义：胶囊 / 趋势入口 / 副行
 - [ADR-ARCH-280](#adr-arch-280) 三格槽位语义化：`TodayHeroPresentation.kt` 整份归零
 - [ADR-ARCH-281](#adr-arch-281) `v2ShortDateTime` 不再替调用点说「未知」
+- [ADR-ARCH-282](#adr-arch-282) 待机额度组件清零：`设置`/`可用`/`历史数据` 三态先说清
 
 ---
 
@@ -6008,3 +6009,22 @@ Error(text) / OfflineSnapshot(at) / Stale / Compat）+ `render(res)`。快照时
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
 （0 张需要重录）、`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-282 待机额度组件清零：`设置`/`可用`/`历史数据` 三态先说清
+
+**背景**：`ui/ambient/V2AmbientQuotaComponents.kt` 20 条——仪表下方的三态词（可用 / 历史数据 / 状态）、
+`历史数据 · 更新于 X` 与 `X · 更新于 Y`（同一句话在三个绘制路径里各出现一次）、`额度[/ · 另有 N 个来源]`、
+`额度待同步`、`未同步不代表 0%`（出现 **3 次**）、`额度加载中`、`暂无可绘制的额度窗口`、
+`另有 N 个窗口未显示`、`更新 · X`。
+
+**决定**：13 条进 `ambient_quota_*`。这 20 条全在 composable 上下文里（没有 `semantics { }`），
+所以直接用 `stringResource(...)`，不必像 ADR-ARCH-272 那样先提局部量；
+其中两处已经在用 `val res`，直接用 `res.getString`。
+
+**收益**：`未同步不代表 0%` 这份「第三次副本」收成一个键——它是这个文件的语义核心（缺数据 ≠ 0%），
+以前三处各自维护、漏改一处就会在某个尺寸上回到旧说法。
+
+**收敛**：文件 **20 → 0**，整份从基线移除（安卓 87 → **86 文件**、1,018 → **998 条**）。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
+（0 张需要重录）、`check:architecture`、`check:docs`、`check:copy`。

@@ -571,4 +571,17 @@
     <string name="hero_note_streak_open">≥ %1$d 天</string>
     <string name="hero_note_cache_read">缓存读 %1$s</string>
     <string name="hero_note_baseline">%1$s %2$s</string>
+    <string name="ambient_quota_available">可用</string>
+    <string name="ambient_quota_history">历史数据</string>
+    <string name="ambient_quota_status">状态</string>
+    <string name="ambient_quota_history_updated">历史数据 · 更新于 %1$s</string>
+    <string name="ambient_quota_status_updated">%1$s · 更新于 %2$s</string>
+    <string name="ambient_quota_label">额度</string>
+    <string name="ambient_quota_label_hidden">额度 · 另有 %1$d 个来源</string>
+    <string name="ambient_quota_pending">额度待同步</string>
+    <string name="ambient_quota_unsynced_note">未同步不代表 0%</string>
+    <string name="ambient_quota_loading">额度加载中</string>
+    <string name="ambient_quota_empty">暂无可绘制的额度窗口</string>
+    <string name="ambient_quota_hidden_windows">另有 %1$d 个窗口未显示</string>
+    <string name="ambient_quota_updated">更新 · %1$s</string>
 </resources>
