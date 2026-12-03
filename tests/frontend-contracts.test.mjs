@@ -6778,7 +6778,8 @@ test('Android 额度页外层只写到分钟，完整时间戳留在详情', () 
   // 详情抽屉那三处必须还在，别把「挪进详情」做成「两处都删」。
   // 详情抽屉自 T10.143f 起是 ui/quota/V2ProviderCard.kt 的 V2QuotaProviderDetails。
   const detailsSource = androidUiDeclaration('V2QuotaProviderDetails');
-  const details = between(detailsSource, 'Text("云端投影', 'if (provider.windows.isEmpty())');
+  // 文案已进资源（ADR-ARCH-244），锚点跟着换成资源引用本身。
+  const details = between(detailsSource, 'quota_cloud_projection', 'if (provider.windows.isEmpty())');
   assert.equal((details.match(/quotaFullTimestamp\(/gu) || []).length, 4,
     '详情抽屉里的完整时间戳数量变了');
 });
@@ -6798,7 +6799,7 @@ test('Android 额度窗口的重置与状态合成一行', () => {
   assert.match(win,
     /FlowRow\([\s\S]{0,240}?severity\?\.let[\s\S]{0,520}?Text\(\s*compactResetText[\s\S]{0,800}?presentation\.status\.renderLabel\(androidRes\)/u,
     '档位、重置与状态又拆回不同布局');
-  assert.match(win, /Text\(\s*if \(presentation\.status == QuotaWindowStatus\.Stale\)[\s\S]{0,320}?历史数据 · 观测[\s\S]{0,180}?presentation\.status\.renderLabel\(androidRes\)[\s\S]{0,120}?color = statusColor/u,
+  assert.match(win, /Text\(\s*if \(presentation\.status == QuotaWindowStatus\.Stale\)[\s\S]{0,320}?quota_history_observed[\s\S]{0,180}?presentation\.status\.renderLabel\(androidRes\)[\s\S]{0,120}?color = statusColor/u,
     '窗口状态不见了');
   // 两句仍分开着色：状态是琥珀色信号，不能被并进灰色注脚。
   assert.match(win, /Text\(\s*compactResetText, color = palette\.faint/u, '重置时间不该用状态色');

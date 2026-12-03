@@ -227,6 +227,7 @@
 - [ADR-ARCH-241](#adr-arch-241) 来源卡的组合句拆成「一条模板 + 三个片段」，而不是三段各拼各的
 - [ADR-ARCH-242](#adr-arch-242) 模型分布卡：18 条里 2 条留着——那是枚举自己的名字，不是这一屏的文案
 - [ADR-ARCH-243](#adr-arch-243) 占比的三种结果收成密封类型：纯函数不返回中文，调用点各自渲染
+- [ADR-ARCH-244](#adr-arch-244) 额度卡 33 条里迁 30 条，「可用」这个词留给数值层一起迁
 
 ---
 
@@ -5087,3 +5088,22 @@ fun ModelCostShare.render(res: Resources): String                               
 **验证**：`android:check:offline`（87 个 JVM 测试类，含改过的 4 条占比断言）、`android:verify`、
 `android:screenshot`（2 个受影响预览补 `locale` 后重录，像素完全一致，344 项 0 失败）、
 `test:frontend` 327、`check:architecture`、`check:copy`（安卓 1,470/119 → **1,432/118**）。
+
+## ADR-ARCH-244 额度卡 33 条里迁 30 条，「可用」这个词留给数值层一起迁
+
+**背景**：`ui/quota/V2ProviderCard.kt` 33 条中文：详情抽屉的展开/收起状态、两处「详情 / 收起」按钮、
+「额度来源暂不可用」、「原因：X」、诊断信息开关、云端投影/本机缓存、三种来源类型、来源前缀、
+观测/抓取/重置三个时间戳、时间未知，以及**「可用」**——最后这个词出现在
+`quotaHeadlinePresentation` 里：它靠 `raw.startsWith("可用 ")` 从**已经渲染好的中文**里切出次级标签。
+
+**决定**：前 30 条进资源（`quota_*`）；`可用` 那 3 条不动，等 `LedgerQuotaCardLogic` 那一批——
+那里的 `quotaValueLabel` 现在返回「可用 X / 已用 X / 上限 X」，本身就是中文。
+**字符串前缀匹配是这一族的病根**：正确形状是让数值层返回 `QuotaValueKind`（Available/Used/Limit/Unknown）
++ 数字，渲染层再按 kind 选模板。先迁额度卡、再动数值层的顺序不能反过来，否则两边会同时半迁。
+
+**另外**：「历史数据 · 观测 X」「来源：X」「原因：X」这类前缀句一律改成带 `%1$s` 的模板，
+不再用 `"$a$b"` 拼——拼出来的句子在英文里常常要换语序（`Observed X` vs `观测 X`）。
+
+**验证**：`android:check:offline`、`android:verify`、`android:screenshot`（本批 **0 个**预览需要补
+`locale`：额度卡文案此前已在带 locale 的预览里渲染，344 项 0 失败）、`test:frontend` 327
+（改了 2 条读源码的锚点）、`check:architecture`、`check:copy`（安卓 1,432/118 → **1,402/118**）。

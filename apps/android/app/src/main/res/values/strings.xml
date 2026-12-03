@@ -225,4 +225,24 @@
     <string name="common_unavailable">不可得</string>
     <string name="entity_records">%1$s 条记录</string>
     <string name="entity_tokens_unavailable">Token 不可得</string>
+    <string name="quota_details_expanded">详情已展开</string>
+    <string name="quota_details_collapsed">详情已收起</string>
+    <string name="quota_provider_details_aria">%1$s 详情</string>
+    <string name="quota_details_action">详情</string>
+    <string name="quota_collapse_action">收起</string>
+    <string name="quota_source_unavailable">额度来源暂不可用</string>
+    <string name="quota_reason">原因：%1$s</string>
+    <string name="quota_diagnostics_hide">收起诊断信息</string>
+    <string name="quota_diagnostics_show">查看诊断信息</string>
+    <string name="quota_cloud_projection">云端投影 %1$s</string>
+    <string name="quota_local_cache">本机缓存 %1$s</string>
+    <string name="quota_source_official_api">官方 API</string>
+    <string name="quota_source_local_authorized">本地授权来源</string>
+    <string name="quota_source_manual">手工配置</string>
+    <string name="quota_source_prefix">来源：%1$s</string>
+    <string name="quota_observed_at">观测 %1$s</string>
+    <string name="quota_fetched_at">抓取／读取 %1$s</string>
+    <string name="quota_resets_at">重置 %1$s</string>
+    <string name="quota_times_unknown">来源观测与抓取时间未知</string>
+    <string name="quota_history_observed">历史数据 · 观测 %1$s</string>
 </resources>

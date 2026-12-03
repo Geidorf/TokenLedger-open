@@ -225,4 +225,24 @@
     <string name="common_unavailable">Unavailable</string>
     <string name="entity_records">%1$s records</string>
     <string name="entity_tokens_unavailable">Token count unavailable</string>
+    <string name="quota_details_expanded">Details expanded</string>
+    <string name="quota_details_collapsed">Details collapsed</string>
+    <string name="quota_provider_details_aria">%1$s details</string>
+    <string name="quota_details_action">Details</string>
+    <string name="quota_collapse_action">Collapse</string>
+    <string name="quota_source_unavailable">Quota source temporarily unavailable</string>
+    <string name="quota_reason">Reason: %1$s</string>
+    <string name="quota_diagnostics_hide">Hide diagnostics</string>
+    <string name="quota_diagnostics_show">View diagnostics</string>
+    <string name="quota_cloud_projection">Cloud projection %1$s</string>
+    <string name="quota_local_cache">Local cache %1$s</string>
+    <string name="quota_source_official_api">Official API</string>
+    <string name="quota_source_local_authorized">Locally authorized source</string>
+    <string name="quota_source_manual">Manual configuration</string>
+    <string name="quota_source_prefix">Source: %1$s</string>
+    <string name="quota_observed_at">Observed %1$s</string>
+    <string name="quota_fetched_at">Fetched/read %1$s</string>
+    <string name="quota_resets_at">Resets %1$s</string>
+    <string name="quota_times_unknown">Source observation and fetch times unknown</string>
+    <string name="quota_history_observed">Historical data · observed %1$s</string>
 </resources>
