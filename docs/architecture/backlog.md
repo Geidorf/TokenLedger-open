@@ -498,6 +498,20 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 只有英文才换写法。并且把这三处**与补 `locale` 一起做**（它们命中的是同一批预览：
 `LowPowerDisplay*` 12 张 + `TabletLandscapeMe*` 2 张），流程按 ADR-ARCH-283：`update` → 逐张看 → 删旧图。
 
+**2026-12-04 追加（`RangeKey.label` 那次尝试）**：按 ADR-ARCH-288/291 的 `@StringRes` 手法改成
+`labelRes` 后，`check:offline` 一次报出 5 类错误，说明这个枚举的调用面比前几个广得多：
+
+1. `SharePosterRenderer` 里是 `summary.range.label`（**经由 `ShareSummary` 字段**，不是局部 `range`）——
+   批量替换 `range.label)` 会把它改成 `LocalContext.current…`，而渲染器里根本没有 `LocalContext`；
+2. `InsightCalendar.kt` / `V2RangeSelector.kt` / `SharePosterUi.kt` 各有 `.label` 用法没被
+   `${…}` 与 `,` 两种模式覆盖（有 `range.label)`、`selected.range.label` 等形态）；
+3. `V2AmbientGlance` 里有一处在**非 composable** 的读屏串里（`@Composable invocations can only…`），
+   得先按 ADR-ARCH-272 提局部量。
+
+**结论**：这个枚举不能像 `WidgetThemeMode` 那样「改字段 + 补 `res`」一把过，得**按文件逐个来**：
+先 `grep -n "\.label"` 把每个文件的**接收者表达式**抄下来（`state.query.range`、`summary.range`、
+`range`、`selected.range`…），确认每个落点是否在 composable 内，再动手。本批已整体回滚，未留半成品。
+
 **还剩 2 例未定性**：`ChartQuotaTrendFullLargeScreenshot`（320dp/font2）与
 `LedgerDashboardInsightsDataBarsScreenshot`（320dp 大字）仍与旧图差一段**约 1px 的水平位移**
 （右对齐文本左边缘移动，不是换行或文案变化）。已按新渲染重录，若晚间评审认为需要定性，
