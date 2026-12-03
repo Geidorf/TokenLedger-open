@@ -129,7 +129,7 @@ internal fun V2QuotaSummaryRow(
                     windowLabel = window.renderWindowLabel(res, providerName),
                     statusLabel = statusText,
                     valueLabel = availablePercent?.let(::quotaAvailableAccessibilityLabel),
-                    resetLabel = v2ResetLabel(window.resetsAt),
+                    resetLabel = v2ResetLabel(window.resetsAt, res),
                     observedLabel = v2ShortDateTime(window.observedAt),
                     res = res
                 )
@@ -194,7 +194,7 @@ internal fun V2QuotaSummaryRow(
                     style = LedgerType.meta
                 )
                 Text(
-                    " · ${v2ResetLabel(window.resetsAt)}",
+                    " · ${v2ResetLabel(window.resetsAt, res)}",
                     color = palette.faint,
                     style = LedgerType.meta
                 )

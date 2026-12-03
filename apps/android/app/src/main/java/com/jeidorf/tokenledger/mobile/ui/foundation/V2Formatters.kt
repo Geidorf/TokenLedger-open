@@ -133,7 +133,9 @@ internal fun v2ShortDateTime(value: String?): String = value?.trim()?.takeIf(Str
     }
 } ?: "未知"
 
-internal fun v2ResetLabel(value: String?): String = value?.let { "重置 ${v2ShortDateTime(it)}" } ?: "重置时间未知"
+internal fun v2ResetLabel(value: String?, res: Resources): String =
+    value?.let { res.getString(R.string.quota_reset_label, v2ShortDateTime(it)) }
+        ?: res.getString(R.string.quota_reset_unknown)
 
 internal fun QuotaCapability.render(res: Resources): String = res.getString(
     when (this) {

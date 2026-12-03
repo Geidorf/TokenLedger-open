@@ -248,6 +248,7 @@
 - [ADR-ARCH-262](#adr-arch-262) 维度页第一批：失败态、空态与说明句进资源；顺带发现离线编译看不见「资源键缺失」
 - [ADR-ARCH-263](#adr-arch-263) 维度页收尾：`ContextSlice` 改成「种类 + 字节 + 占比」，整文件清零
 - [ADR-ARCH-264](#adr-arch-264) 对比标签收成语义档位；顺手删掉零调用方的 `v2QuotaAbsolute`
+- [ADR-ARCH-265](#adr-arch-265) 重置文案进资源；`V2Formatters` 余 2 条（都卡在「22 个调用点」那一类）
 
 ---
 
@@ -5634,3 +5635,24 @@ fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败）、`test:frontend` 330、`check:architecture`、`check:docs`、
 `check:copy`（安卓 1,146/103 → **1,139/103**；该文件 11 → 4）。
+
+## ADR-ARCH-265 重置文案进资源；`V2Formatters` 余 2 条（都卡在「22 个调用点」那一类）
+
+**背景**：`v2ResetLabel(value)` 返回「重置 X」或「重置时间未知」，被 9 处调用（额度卡、摆件三张卡、
+挂件预览、摘要卡）。它是 9 处共用的一句短语，却把措辞钉在纯函数里。
+
+**决定**：`v2ResetLabel(value, res)`（`quota_reset_label` / `quota_reset_unknown`）。9 个调用点都已在
+composable 里且都有 `Resources`，所以这是一次机械改动——**没有再引入新的语义类型**：这里没有分支判断，
+只有一句带参模板，加一层枚举只会多一层间接。
+
+**判断标准写下来**（这批之后反复用到）：**只有当「渲染结果被当成条件」或「同一份数据有多种说法」时才拆语义类型**；
+单纯一句话的模板化，直接传 `res` 就够。前面几条 ADR 拆类型的理由都是前者（`startsWith("可用 ")`、
+`takeUnless { it == "—" }`、`hashCode` 当键），不是「为了整齐」。
+
+**余 2 条**：`v2FormatPercent` 的「基线缺失」（6 个调用点，其中 `ChartFormatters` 是纯包装、
+`TrendChartCanvas` 在 Canvas 绘制回调里没有 `Resources`，需要把 `res` 从上层传进去）与
+`v2ShortDateTime` 的「未知」（**22 个调用点**）。这两条都不是机械替换，各够一个独立批次。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败）、`test:frontend` 330、`check:architecture`、`check:docs`、
+`check:copy`（安卓 1,139/103 → **1,137/103**；`V2Formatters.kt` 4 → 2）。

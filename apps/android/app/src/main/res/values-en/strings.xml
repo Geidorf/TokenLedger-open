@@ -486,4 +486,6 @@
     <string name="comparison_month_over_month">This month vs last · same progress</string>
     <string name="comparison_period_over_period">This period vs previous · same progress</string>
     <string name="comparison_none">No automatic baseline in this range</string>
+    <string name="quota_reset_label">Resets %1$s</string>
+    <string name="quota_reset_unknown">Reset time unknown</string>
 </resources>

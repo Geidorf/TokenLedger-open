@@ -486,4 +486,6 @@
     <string name="comparison_month_over_month">本月 vs 上月 · 同进度</string>
     <string name="comparison_period_over_period">当前 vs 上一周期 · 同进度</string>
     <string name="comparison_none">当前范围没有自动基线</string>
+    <string name="quota_reset_label">重置 %1$s</string>
+    <string name="quota_reset_unknown">重置时间未知</string>
 </resources>

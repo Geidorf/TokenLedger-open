@@ -175,7 +175,7 @@ internal fun V2AmbientQuotaRing(
                 windowLabel = compactWindowLabel,
                 statusLabel = statusText,
                 valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
-                resetLabel = v2ResetLabel(window.resetsAt),
+                resetLabel = v2ResetLabel(window.resetsAt, res),
                 observedLabel = v2ShortDateTime(window.observedAt),
                 res = res
             )
@@ -287,7 +287,7 @@ internal fun V2AmbientQuotaRing(
             Spacer(Modifier.height(verticalGap))
             Text(
                 when (status) {
-                    QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt)
+                    QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
                     QuotaProviderStatus.Stale ->
                         "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt)}"
                     else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt)}"
@@ -498,7 +498,7 @@ internal fun V2AmbientQuotaRow(
                     windowLabel = windowLabel,
                     statusLabel = statusText,
                     valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
-                    resetLabel = v2ResetLabel(window.resetsAt),
+                    resetLabel = v2ResetLabel(window.resetsAt, res),
                     observedLabel = v2ShortDateTime(window.observedAt),
                     res = res
                 )
@@ -534,7 +534,7 @@ internal fun V2AmbientQuotaRow(
         }
         Text(
             when (status) {
-                QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt)
+                QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
                 QuotaProviderStatus.Stale ->
                     "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt)}"
                 else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt)}"
@@ -645,7 +645,7 @@ internal fun V2AmbientQuotaBarCard(
                     windowLabel = window.renderCompactWindowLabel(res, providerName),
                     statusLabel = statusText,
                     valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
-                    resetLabel = v2ResetLabel(window.resetsAt),
+                    resetLabel = v2ResetLabel(window.resetsAt, res),
                     observedLabel = v2ShortDateTime(window.observedAt),
                     res = res
                 )
@@ -673,7 +673,7 @@ internal fun V2AmbientQuotaBarCard(
         Spacer(Modifier.height(8.dp))
         Text(
             when (status) {
-                QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt)
+                QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
                 QuotaProviderStatus.Stale ->
                     "历史数据 · 更新于 ${v2ShortDateTime(window.observedAt)}"
                 else -> "$statusText · 更新于 ${v2ShortDateTime(window.observedAt)}"
