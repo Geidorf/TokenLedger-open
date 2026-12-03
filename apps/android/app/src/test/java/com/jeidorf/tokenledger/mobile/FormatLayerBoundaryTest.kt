@@ -1,14 +1,16 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
+import com.jeidorf.tokenledger.mobile.ui.sources.modelCostShareLabel
 import com.jeidorf.tokenledger.mobile.widget.formatCny
+import com.jeidorf.tokenledger.mobile.widget.formatCompactNumber as widgetCompactNumber
+import com.jeidorf.tokenledger.mobile.widget.formatCompactTokens as widgetCompactTokens
 import com.jeidorf.tokenledger.mobile.widget.formatDeltaPercent
+import com.jeidorf.tokenledger.mobile.widget.widgetRemainingQuotaText as widgetRemainingQuota
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.widget.formatCompactTokens as widgetCompactTokens
-import com.jeidorf.tokenledger.mobile.widget.formatCompactNumber as widgetCompactNumber
-import com.jeidorf.tokenledger.mobile.widget.widgetRemainingQuotaText as widgetRemainingQuota
 
 /**
  * T10.207（T10.172 C1，并入 T10.154 A3）：应用、摆件、小组件与海报共用一个格式层。

@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

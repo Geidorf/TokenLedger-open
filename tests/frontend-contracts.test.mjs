@@ -961,7 +961,7 @@ test('T10.178 review P1-1 fix round: every tool-coloured panel resolves colours 
 });
 
 test('Android dashboard action rows merge visible content into explicit TalkBack actions', () => {
-  // T10.143f 起看板界面拆在 LedgerDashboardV2Ui.kt 门面 + ui/** 里，取源方式见 readAndroidDashboardUi。
+  // T10.143f 起看板界面拆进 ui/**；熵治理 261 删掉门面后只剩 ui/**，取源方式见 readAndroidDashboardUi。
   const androidUi = readAndroidDashboardUi();
   assert.match(androidUi, /role = Role\.Button,\s*onClickLabel = "打开筛选",\s*onClick = onClick[\s\S]*?semantics\(mergeDescendants = true\)\s*\{\s*contentDescription = accessibilityDescription/);
   const sourceRow = androidUiDeclaration('V2SourceRow');
@@ -1223,7 +1223,9 @@ test('Android quota windows and quota wall preserve long identities at every den
   const quotaWindow = androidUiDeclaration('V2ProviderWindowRow');
   // T10.118c 把窗口标签和重置时间提成了 name / resetText 局部量，重置文案也升级为
   // 完整时间戳并区分「上次记录重置」。断言跟着结构走，行数上限一条都不放。
-  assert.match(quotaWindow, /val name = window\.localizedWindowLabel\(provider\.localizedDisplayName\(\)\)/);
+  // 熵治理 260（ADR-ARCH-235）：渲染 API 从 `localizedWindowLabel()` 换成 `renderWindowLabel(res, providerName)`，
+  // 名字仍由 `name` 这个局部量承载，行数上限的断言不受影响。
+  assert.match(quotaWindow, /val name = window\.renderWindowLabel\(androidRes, providerName\)/);
   assert.match(quotaWindow, /val resetText = [\s\S]{0,160}?quotaFullTimestamp\(window\.resetsAt\)/);
   const narrowQuotaRow = between(quotaWindow, 'Column(verticalArrangement', '} else {');
   const regularQuotaRow = tailFrom(quotaWindow, '} else {');
@@ -1236,7 +1238,8 @@ test('Android quota windows and quota wall preserve long identities at every den
   // §5.1 写明「文字放大时优先换行、单列、展开详情或显示 `+N`，不缩小字号、不截断数值、不把多列
   // 硬塞」——省略号截断正是它排除的做法。所以数值改守「不截断」：没有行数上限、没有 overflow。
   const headlineValue = androidUiDeclaration('V2QuotaHeadlineValue');
-  assert.match(headlineValue, /val presentation = quotaHeadlinePresentation\(value, status\)/);
+  // 状态文案改由渲染层传入（ADR-ARCH-235），纯函数不再自己渲染。
+  assert.match(headlineValue, /val presentation = quotaHeadlinePresentation\(value, status, status\.renderLabel\(/);
   const headlineWithQualifier = androidUiDeclaration('V2QuotaHeadlineWithQualifier');
   assert.match(headlineWithQualifier, /color = palette\.text,[\s\S]{0,80}?style = numberStyle/,
     '额度数字必须使用主文字色');
@@ -1266,7 +1269,7 @@ test('Android quota windows and quota wall preserve long identities at every den
   const freshnessFooter = androidUiDeclaration('V2AmbientFreshnessFooter');
   // T10.130 给这行加了 tnum（此前是 FontFamily.Monospace，中文会掉到另一套字形），
   // 参数多了一行，跨度放宽。要守的仍然是行数上限。
-  assert.match(freshnessFooter, /provider\.localizedDisplayName\(\)[\s\S]{0,340}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(freshnessFooter, /provider\.renderDisplayName\(res\)[\s\S]{0,340}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
 });
 
 test('Android trend scrub never invents a cost and never reads another series', () => {
@@ -1293,7 +1296,8 @@ test('Android trend scrub never invents a cost and never reads another series', 
 
   // 额度数值按单位取整：remaining 常是 limit - used 的浮点差，
   // used = 99.9 曾经显示成「可用 0.09999999999999432%」。
-  const quotaValue = between(logic, 'internal fun quotaValueLabel(', 'internal fun quotaProviderHeadlineLabel(');
+  // 熵治理 260（ADR-ARCH-235）把「标题」从渲染函数改成语义类型，切片终点跟着改名。
+  const quotaValue = between(logic, 'internal fun quotaValueLabel(', 'internal fun quotaProviderHeadline(');
   assert.match(quotaValue, /fun number\(amount: Double, unit: QuotaUnit\): String/);
   assert.match(quotaValue, /\.setScale\(scale, java\.math\.RoundingMode\.HALF_UP\)/);
   assert.doesNotMatch(quotaValue, /BigDecimal\.valueOf\(value\)\.stripTrailingZeros/);
@@ -1308,7 +1312,7 @@ test('Android quota summary keeps long provider identities readable on the overv
   // 旧切片止于 V2InsightStrip，顺带跨过了分段控件那几个声明，这里原样一并取。
   const summaryRow = androidUiDeclaration('V2QuotaSummaryRow', 'Modifier.observeChoiceBounds', 'V2SegmentedToggle');
   assert.match(summaryRow, /Text\(\s*providerName,[\s\S]{0,220}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
-  assert.match(summaryRow, /window\.localizedCompactWindowLabel\(providerName\)[\s\S]{0,300}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(summaryRow, /window\.renderCompactWindowLabel\(res, providerName\)[\s\S]{0,300}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
 });
 
 test('Android ambient console keeps long daily quote sources readable', () => {
@@ -2632,7 +2636,7 @@ test('verified company OpenAPI quota uses CNY ratios and stays secret-free', () 
   assert.match(androidWidget, /选择全部可用来源，或固定一个来源。/);
   assert.match(
     androidWidget,
-    /orderedQuotaProvidersForDisplay\(\)\s*\.map \{ ProviderOption\(it\.providerId, it\.localizedDisplayName\(\)\) \}/,
+    /orderedQuotaProvidersForDisplay\(\)\s*\.map \{ ProviderOption\(it\.providerId, it\.renderDisplayName\(context\.resources\)\) \}/,
   );
   assert.match(androidWidget, /providers\.forEach \{ option ->/);
   assert.doesNotMatch(JSON.stringify(custom), /apiKey|api_key|Authorization|Bearer/);
@@ -6004,11 +6008,14 @@ const withoutComments = (source) => source.replace(/^\s*\/\/.*$/gmu, '');
  * `ui/**`，原文件只剩转发门面；跨文件调用又把这些声明从 private 改成了 internal。此后仍按
  * 「LedgerDashboardV2Ui.kt 里的 private fun X」取源的契约全部落空——`indexOf` 返回 -1，切出来的
  * 不是空串就是跨文件的错段，这批断言因此常红、被当成基线噪声（T10.166 逐条核对）。
+ * 熵治理 261 把门面本身也删了（ADR-ARCH-236），现在只剩 `ui/**` 一份源码。
  * 这些契约守的是「看板界面有没有这段语义」，与它落在哪个文件、写成哪种可见性无关：
  * 整体断言读门面 + `ui/**` 的全部源码，函数级断言按声明名只取那一个声明。
  */
 function androidDashboardUiFiles() {
-  const files = [path.join(ANDROID_MOBILE_DIR, 'LedgerDashboardV2Ui.kt')];
+  // §熵治理 261（ADR-ARCH-236）：316 行的一行转发门面已删，符号都在 `ui/**` 里，
+  // 所以这里不再把门面排在第一位，`androidUiDeclaration` 也不用再 `slice(1)` 跳它。
+  const files = [];
   (function walk(dir) {
     const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
@@ -6026,12 +6033,12 @@ function readAndroidDashboardUi() {
 
 /**
  * 按名字取 `ui/**` 里的顶层函数声明全文（到下一处顶格的声明、注解或注释为止），不看可见性修饰符。
- * 只在实现里找：门面 LedgerDashboardV2Ui.kt 里的同名函数只是一行转发。找不到或声明了不止一处
+ * 只在实现里找（不再有门面里的同名一行转发）。找不到或声明了不止一处
  * 都直接失败，不会像 `indexOf` 落空那样悄悄切出空串。传多个名字时按顺序拼接，对应旧切片
  * 一并跨过的那几个相邻声明。
  */
 function androidUiDeclaration(...names) {
-  const sources = androidDashboardUiFiles().slice(1).map((file) => readSource(file));
+  const sources = androidDashboardUiFiles().map((file) => readSource(file));
   return names.map((name) => {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
     const header = new RegExp(`^(?:(?:private|internal|public) )?fun (?:<[^>\\n]+> )?${escaped}\\(`, 'gmu');
@@ -6697,7 +6704,8 @@ test('Android 额度行副标题写窗口，不复述状态词', () => {
   // 元数据行是「$statusText · 更新于 …」，副标题此前非 Ok 时也写 statusText，
   // 于是同一个词在三行之内出现两次（四种非 Ok 状态都如此），窗口标签反被挤掉——
   // 数据一转历史，就再也看不出这个百分比说的是 5 小时还是每周。
-  assert.match(row, /Text\(\s*window\.localizedCompactWindowLabel\(providerName\),\s*color = palette\.faint,/u,
+  // 熵治理 260（ADR-ARCH-235）：渲染 API 换成 `renderCompactWindowLabel(res, providerName)`，守的语义不变。
+  assert.match(row, /Text\(\s*window\.renderCompactWindowLabel\(res, providerName\),\s*color = palette\.faint,/u,
     '额度行副标题没有固定写窗口标签');
   assert.doesNotMatch(row, /\} else \{\s*statusText\s*\},/u, '额度行副标题又开始复述状态词');
   // 状态词只许出现在语义描述与元数据行；副标题那一段里不许有。
@@ -6787,9 +6795,9 @@ test('Android 额度窗口的重置与状态合成一行', () => {
   // T10.217 在同一 FlowRow 前置档位词，顺序为「档位 · 重置 · 状态」；窄屏或大字体由
   // FlowRow 自己折行，不能重新拆成彼此独立的固定行。
   assert.match(win,
-    /FlowRow\([\s\S]{0,240}?severity\?\.let[\s\S]{0,520}?Text\(\s*compactResetText[\s\S]{0,800}?presentation\.status\.localizedLabel\(\)/u,
+    /FlowRow\([\s\S]{0,240}?severity\?\.let[\s\S]{0,520}?Text\(\s*compactResetText[\s\S]{0,800}?presentation\.status\.renderLabel\(androidRes\)/u,
     '档位、重置与状态又拆回不同布局');
-  assert.match(win, /Text\(\s*if \(presentation\.status == QuotaWindowStatus\.Stale\)[\s\S]{0,320}?历史数据 · 观测[\s\S]{0,180}?presentation\.status\.localizedLabel\(\)[\s\S]{0,120}?color = statusColor/u,
+  assert.match(win, /Text\(\s*if \(presentation\.status == QuotaWindowStatus\.Stale\)[\s\S]{0,320}?历史数据 · 观测[\s\S]{0,180}?presentation\.status\.renderLabel\(androidRes\)[\s\S]{0,120}?color = statusColor/u,
     '窗口状态不见了');
   // 两句仍分开着色：状态是琥珀色信号，不能被并进灰色注脚。
   assert.match(win, /Text\(\s*compactResetText, color = palette\.faint/u, '重置时间不该用状态色');

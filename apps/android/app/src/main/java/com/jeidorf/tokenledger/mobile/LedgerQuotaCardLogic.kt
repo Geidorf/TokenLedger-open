@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import java.time.Instant
 import java.util.Locale
 

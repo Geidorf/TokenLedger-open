@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
+import com.jeidorf.tokenledger.mobile.ui.quota.v2SeverityColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background

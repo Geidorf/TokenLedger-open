@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.controls.v2FilterOptions
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test

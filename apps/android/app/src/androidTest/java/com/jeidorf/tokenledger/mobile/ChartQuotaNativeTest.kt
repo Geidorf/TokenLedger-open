@@ -1,14 +1,17 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.charts.ChartQuotaControlState
+import com.jeidorf.tokenledger.mobile.ui.charts.ChartQuotaPreviewSurface
+import com.jeidorf.tokenledger.mobile.ui.charts.V2ChartQuotaPreviewContent
 import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap

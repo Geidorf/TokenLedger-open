@@ -1,12 +1,33 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.controls.v2FilterOptions
+import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2DashboardTopStatusText
+import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
+import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
+import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
+import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationSelection
+import com.jeidorf.tokenledger.mobile.ui.navigation.dashboardSection
+import com.jeidorf.tokenledger.mobile.ui.quota.QUOTA_HISTORY_DEFAULT_EXPANDED
+import com.jeidorf.tokenledger.mobile.ui.quota.QuotaDisplayGroup
+import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_QUOTA_LIMIT
+import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_SOURCE_LIMIT
+import com.jeidorf.tokenledger.mobile.ui.quota.groupQuotaProviders
+import com.jeidorf.tokenledger.mobile.ui.quota.latestQuotaObservedAt
+import com.jeidorf.tokenledger.mobile.ui.quota.quotaDisplayGroup
+import com.jeidorf.tokenledger.mobile.ui.trend.TrendDataBarFractions
+import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
+import com.jeidorf.tokenledger.mobile.ui.trend.sharedTrendSlotCount
+import com.jeidorf.tokenledger.mobile.ui.trend.trendChartPoints
+import com.jeidorf.tokenledger.mobile.ui.trend.trendChartX
+import com.jeidorf.tokenledger.mobile.ui.trend.trendDataBarFractions
+import java.time.Instant
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.Instant
-import java.util.TimeZone
 
 class LedgerUiLogicTest {
     private fun <T> withDefaultTimeZone(id: String, block: () -> T): T =

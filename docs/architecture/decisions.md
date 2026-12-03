@@ -219,6 +219,7 @@
 - [ADR-ARCH-233](#adr-arch-233) 安卓 `QuotaLabels.kt` 先拆结构化语义层，解除「产出中文又消费中文」耦合
 - [ADR-ARCH-234](#adr-arch-234) 安卓资源里的 `${…}` 是字面字符，占位符跨语言一致要上判据（第 36 条）
 - [ADR-ARCH-235](#adr-arch-235) 额度标签第 3 步：语义进逻辑层、文本进资源，纯逻辑文件靠注入而不是 import Android
+- [ADR-ARCH-236](#adr-arch-236) 删掉 316 行的根包转发门面：45 个「要改 import 的文件」实际只剩 26 个
 
 ---
 
@@ -4873,3 +4874,37 @@ locale 是 `en`：这些文案以前是 Kotlin 字面量（永远中文），现
 重录后用 `sips --format bmp` + `cmp` 逐像素比对）：**新参考图与旧图完全相同，只有文件名哈希变了**。
 补 locale 会重命名 40+ 张参考金图，其中一部分与 `backlog.md (U)` 里「等主人拍板」的 10 张同类，
 所以本批不改参考图，把这件事连同证据一起上报。
+
+## ADR-ARCH-236 删掉 316 行的根包转发门面：45 个「要改 import 的文件」实际只剩 26 个
+
+**背景**：`backlog.md (O)` 说根包 `LedgerDashboardV2Ui.kt` 是个 316 行的一行转发门面，
+`android-split-plan.md` 当初估计「删门面要改约 121 行 import / 45 个文件」，所以一直留着。
+门面里 45 个转发函数、13 个 `typealias`、3 个 `const val`，每个都是 `= com.jeidorf.…ui.x(…)`。
+
+**动手前先量了一遍**：把「符号在文件里出现」按三件事过滤——是否在该文件自己的声明里、是否已经
+从子包 import、是否与文件同包——真正还在靠门面拿符号的只有 **26 个文件、58 个符号**，
+而且 `ui/**` 的调用点早就全部直接 import 子包了，剩下的全是同包的测试/预览/`debug` 源集。
+**估计值 45 是拆分那天的量，不是今天的**：拆分时顺手改掉的 import 让门面变成了化石。
+
+**决定**：按「符号 → 所属子包」的映射给这 26 个文件补 import，然后把整个门面文件删掉：
+
+1. 补 import 的判定不复用「按名字搜索」——先**去注释**再判断符号是否真的被使用。第一版没做这一步，
+   `V2AtomicComponents.kt` 因为一句注释里提到 `v2SeverityColor` 被塞进一条无用 import（实测抓到并修掉）；
+2. `V2RetainedDataHolder` 留在**根包**，单独成 `V2RetainedDataHolder.kt`：`Milestone1Challenger2StressTest`
+   按全限定名反射加载它，换包会让那条压力测试静默失去靶子；
+3. `tests/frontend-contracts.test.mjs` 的 `androidDashboardUiFiles()` 不再把门面排在第一位，
+   `androidUiDeclaration()` 也随之去掉 `slice(1)`——那两行是「门面存在」的硬编码前提。
+
+**同时补上上一批的验证缺口**：`熵治理 260`（ADR-ARCH-235）改了额度渲染 API，却漏跑 `test:frontend`，
+导致 6 条按源码文本断言的契约（窗口行标签、标题函数切片锚点、摘要副标题、挂件来源名）红着。
+本批把它们的锚点跟到新 API。**教训**：`test:frontend` 读的是安卓源码，改任何 Android 渲染 API
+都要跟 `android:check:offline` 一起跑；只跑「编译通过」不算验证（这正是 AGENTS.md 那条「编译通过
+不等于端到端完成」的实例）。
+
+**验证**：`main`+`test` 离线编译与 87 个 JVM 测试类通过；`:app:compileDebugKotlin`、
+`compileDebugUnitTestKotlin`、`compileDebugAndroidTestKotlin`、`compileDebugScreenshotTestKotlin` 四个
+源集全部编译通过（离线脚本只覆盖前两个，这正是它看不见 `androidTest`/`screenshotTest` 的那一半）；
+`test:frontend` 327 通过；`check:architecture`、`check:docs`、`check:copy` 通过。
+
+**代价**：根包少一个 316 行的化石文件；`V2AtomicComponents`（`ui/foundation`）现在显式 import
+`ui/quota` 的 `v2SeverityColor`——它在拆分前就是这条依赖，只是被门面遮住了，现在写在 import 里。

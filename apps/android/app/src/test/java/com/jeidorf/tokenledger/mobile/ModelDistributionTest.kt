@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.details.displayedHistoryTokenCount
+import com.jeidorf.tokenledger.mobile.ui.sources.modelCostShareLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

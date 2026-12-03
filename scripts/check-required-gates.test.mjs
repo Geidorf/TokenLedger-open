@@ -10,7 +10,7 @@ const gatesOf = (paths) => [...requiredGates(paths).keys()];
 
 test('安卓 Kotlin 改动必须带上扫描安卓源码的前端契约门禁', () => {
   const gates = gatesOf([
-    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerDashboardV2Ui.kt',
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaLabels.kt',
   ]);
   assert.ok(gates.includes('test:frontend'),
     'T10.118c 正是漏掉这一项才让长标识回归走完全流程');
@@ -102,7 +102,7 @@ test('证据缺门禁时核对必须能指出缺口', () => {
   // 开源发行版不发布历史交付证据，缺口核对改用内联夹具表达同一意图。
   const evidence = new Set(['docs-check', 'commit-check', 'diff-check']);
   const required = gatesOf([
-    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerDashboardV2Ui.kt',
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaLabels.kt',
   ]);
   const missing = required.filter((gate) => !evidence.has(gate));
   assert.ok(missing.includes('test:frontend'),

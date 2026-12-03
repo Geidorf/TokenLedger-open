@@ -1,5 +1,8 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.charts.ChartQuotaControlState
+import com.jeidorf.tokenledger.mobile.ui.charts.ChartQuotaPreviewSurface
+import com.jeidorf.tokenledger.mobile.ui.charts.V2ChartQuotaPreviewContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -9,12 +12,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import java.time.Instant
-import androidx.compose.ui.semantics.SemanticsActions
 
 /** 夹具里的「现在」。窗口重置写在 2026-09-08T08:00+08:00，这里取它前 4 小时。 */
 private val FIXED_NOW: Instant = Instant.parse("2026-09-08T00:00:00Z").minusSeconds(4 * 3600)

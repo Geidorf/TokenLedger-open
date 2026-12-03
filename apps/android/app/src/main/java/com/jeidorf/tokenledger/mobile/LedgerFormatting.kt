@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale

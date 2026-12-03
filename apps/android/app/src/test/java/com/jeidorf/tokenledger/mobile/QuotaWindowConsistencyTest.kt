@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaRemainingFraction
 import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaProvider
 import com.jeidorf.tokenledger.mobile.widget.WidgetThresholdBand
 import com.jeidorf.tokenledger.mobile.widget.providerAccessibilityDescription

@@ -1,17 +1,21 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.details.displayedHistoryTokenCount
+import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
+import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
+import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
+import java.lang.reflect.Constructor
+import java.lang.reflect.Method
+import java.util.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Constructor
-import java.lang.reflect.Method
-import java.util.Random
 
 class Milestone1Challenger2StressTest {
 

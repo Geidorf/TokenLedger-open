@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2ComparisonLabel
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
