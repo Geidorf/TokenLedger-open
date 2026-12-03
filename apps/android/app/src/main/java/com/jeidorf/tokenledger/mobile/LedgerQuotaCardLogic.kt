@@ -67,12 +67,23 @@ internal fun quotaCardPresentation(provider: QuotaProviderEnvelope, now: Instant
 // 已知代价：[quotaCacheTimestamp] 走 `Instant.toString()`，因此本机缓存写入时间永远
 // 显示成 +00:00，和同一抽屉里的 +08:00 并排。要动它就得让这条断言依赖运行机器的时区，
 // 而这处至今没有在界面上被看到过（走查时该值是「未知」），故本轮不改。
-internal fun quotaFullTimestamp(timestamp: String?): String = timestamp?.let {
-    runCatching { java.time.OffsetDateTime.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss xxx", Locale.ROOT)) }.getOrNull()
-} ?: "未知"
+/**
+ * 完整时间戳（排障用）。**解析不出来时返回 `null`**（ADR-ARCH-258），由调用点渲染「未知」——
+ * 这个函数以前把「未知」这两个字焊在自己身上，于是它属于纯计算却带着界面文案。
+ */
+internal fun quotaFullTimestamp(timestamp: String?): String? = timestamp?.let {
+    runCatching {
+        java.time.OffsetDateTime.parse(it)
+            .format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss xxx", Locale.ROOT))
+    }.getOrNull()
+}
 
-internal fun quotaCacheTimestamp(savedAtEpochMillis: Long): String =
-    if (savedAtEpochMillis <= 0L) "未知" else quotaFullTimestamp(runCatching { Instant.ofEpochMilli(savedAtEpochMillis).toString() }.getOrNull())
+internal fun quotaCacheTimestamp(savedAtEpochMillis: Long): String? =
+    if (savedAtEpochMillis <= 0L) {
+        null
+    } else {
+        quotaFullTimestamp(runCatching { Instant.ofEpochMilli(savedAtEpochMillis).toString() }.getOrNull())
+    }
 
 /**
  * 「怎么恢复」的语义（ADR-ARCH-257）：`reasonCode` 先归一成这里的一档，再由 `render(res)` 说具体怎么办。

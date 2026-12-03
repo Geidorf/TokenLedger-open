@@ -152,8 +152,9 @@ internal fun quotaPaceAccessibilityNote(remainingFraction: Float, pace: Float): 
  * 相对重置时间。外层只需要「什么时候回血」这个量级；精确时间戳留在详情抽屉里。
  * 解析不出来时退回原字符串，不编造。
  */
-internal fun v2RelativeReset(raw: String?, now: Instant): String {
-    val instant = raw?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return quotaFullTimestamp(raw)
+internal fun v2RelativeReset(raw: String?, now: Instant): String? {
+    // 解析不出来时返回 null（ADR-ARCH-258）：「未知」这两个字由调用点从资源取。
+    val instant = raw?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
     val minutes = Duration.between(now, instant).toMinutes()
     return when {
         minutes < 0L -> "已到期"

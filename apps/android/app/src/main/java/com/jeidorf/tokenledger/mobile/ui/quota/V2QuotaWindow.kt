@@ -38,6 +38,7 @@ import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.renderWindowLabel
 import com.jeidorf.tokenledger.mobile.quotaWindowAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.R
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -65,7 +66,7 @@ internal fun V2QuotaWindow(palette: MobileV2Palette, provider: QuotaProviderEnve
                 provider.renderDisplayName(res), name, presentation.status.renderLabel(res),
                 // 颜色只表达剩余量，读屏必须能听到同一件事，否则色觉障碍与墨水屏都读不出"快用完了"。
                 quotaValueLabel(value, res)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
-                resetText, quotaFullTimestamp(window.observedAt)
+                resetText, quotaFullTimestamp(window.observedAt) ?: res.getString(R.string.common_unknown)
             )
         },
         verticalArrangement = Arrangement.spacedBy(4.dp)

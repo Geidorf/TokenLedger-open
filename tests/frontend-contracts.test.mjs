@@ -1228,7 +1228,9 @@ test('Android quota windows and quota wall preserve long identities at every den
   // 熵治理 260（ADR-ARCH-235）：渲染 API 从 `localizedWindowLabel()` 换成 `renderWindowLabel(res, providerName)`，
   // 名字仍由 `name` 这个局部量承载，行数上限的断言不受影响。
   assert.match(quotaWindow, /val name = window\.renderWindowLabel\(androidRes, providerName\)/);
-  assert.match(quotaWindow, /val resetText = [\s\S]{0,160}?quotaFullTimestamp\(window\.resetsAt\)/);
+  // ADR-ARCH-258：`quotaFullTimestamp` 变成可空，「未知」由这一行从资源补；
+  // 守的仍是「重置文案带完整时间戳」——先解析成 resetsAt，再拼进 resetText。
+  assert.match(quotaWindow, /val resetsAt = quotaFullTimestamp\(window\.resetsAt\)[\s\S]{0,120}?val resetText = [\s\S]{0,80}?\$resetsAt/);
   const narrowQuotaRow = between(quotaWindow, 'Column(verticalArrangement', '} else {');
   const regularQuotaRow = tailFrom(quotaWindow, '} else {');
   for (const row of [narrowQuotaRow, regularQuotaRow]) {

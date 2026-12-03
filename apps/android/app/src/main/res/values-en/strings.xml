@@ -392,4 +392,5 @@
     <string name="quota_recovery_balance">Refresh the provider balance on the desktop and sync, then read again; if it still fails, check the provider balance API.</string>
     <string name="quota_recovery_unsupported">See the plans and read methods this source supports on the desktop.</string>
     <string name="quota_recovery_default">Follow the guidance on the desktop quota page, refresh and sync, then read again.</string>
+    <string name="common_unknown">Unknown</string>
 </resources>

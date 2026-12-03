@@ -392,4 +392,5 @@
     <string name="quota_recovery_balance">在桌面端刷新供应商余额并同步，再重新读取；仍失败时检查供应商余额接口。</string>
     <string name="quota_recovery_unsupported">在桌面端查看此来源支持的计划与读取方式。</string>
     <string name="quota_recovery_default">按桌面端额度页提示处理来源，完成刷新与同步后重新读取。</string>
+    <string name="common_unknown">未知</string>
 </resources>

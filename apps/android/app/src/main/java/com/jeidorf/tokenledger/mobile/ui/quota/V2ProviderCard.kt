@@ -264,8 +264,8 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text("${provider.scope.render(androidRes)} · ${provider.capability.render(androidRes)}", color = palette.muted, fontSize = LedgerFont.caption)
-                Text(androidRes.getString(R.string.quota_cloud_projection, quotaFullTimestamp(available.snapshot.generatedAt)), color = palette.muted, fontSize = LedgerFont.caption)
-                Text(androidRes.getString(R.string.quota_local_cache, quotaCacheTimestamp(available.savedAtEpochMillis)), color = palette.muted, fontSize = LedgerFont.caption)
+                Text(androidRes.getString(R.string.quota_cloud_projection, quotaFullTimestamp(available.snapshot.generatedAt) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
+                Text(androidRes.getString(R.string.quota_local_cache, quotaCacheTimestamp(available.savedAtEpochMillis) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
                 provider.windows.forEach { window ->
                     Text(window.renderWindowLabel(androidRes, providerName), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.Medium)
                     val sourceLabel = when (window.source) {
@@ -278,9 +278,9 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
                         color = palette.muted,
                         fontSize = LedgerFont.caption
                     )
-                    Text(androidRes.getString(R.string.quota_observed_at, quotaFullTimestamp(window.observedAt)), color = palette.muted, fontSize = LedgerFont.caption)
-                    Text(androidRes.getString(R.string.quota_fetched_at, quotaFullTimestamp(window.fetchedAt)), color = palette.muted, fontSize = LedgerFont.caption)
-                    Text(androidRes.getString(R.string.quota_resets_at, quotaFullTimestamp(window.resetsAt)), color = palette.muted, fontSize = LedgerFont.caption)
+                    Text(androidRes.getString(R.string.quota_observed_at, quotaFullTimestamp(window.observedAt) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
+                    Text(androidRes.getString(R.string.quota_fetched_at, quotaFullTimestamp(window.fetchedAt) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
+                    Text(androidRes.getString(R.string.quota_resets_at, quotaFullTimestamp(window.resetsAt) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
                 }
                 if (provider.windows.isEmpty()) Text(androidRes.getString(R.string.quota_times_unknown), color = palette.muted, fontSize = LedgerFont.caption)
             }
@@ -300,9 +300,12 @@ internal fun V2ProviderWindowRow(
     val androidRes = LocalContext.current.resources
     val providerName = provider.renderDisplayName(androidRes)
     val name = window.renderWindowLabel(androidRes, providerName)
-    val resetText = "${if (value == null) "上次记录重置" else "重置"} ${quotaFullTimestamp(window.resetsAt)}"
+    val resetsAt = quotaFullTimestamp(window.resetsAt) ?: androidRes.getString(R.string.common_unknown)
+    val resetText = "${if (value == null) "上次记录重置" else "重置"} $resetsAt"
     val compactResetText =
-        "${if (value == null) "上次记录重置" else "重置"} ${v2RelativeReset(window.resetsAt, LocalLedgerNow.current())}"
+        "${if (value == null) "上次记录重置" else "重置"} ${
+            v2RelativeReset(window.resetsAt, LocalLedgerNow.current()) ?: androidRes.getString(R.string.common_unknown)
+        }"
     val severity = (value as? QuotaDisplayValue.Progress)
         ?.let { quotaSeverityForFraction(v2QuotaRemainingFraction(it)) }
     val now = LocalLedgerNow.current()
@@ -334,7 +337,7 @@ internal fun V2ProviderWindowRow(
                 contentDescription = quotaWindowAccessibilityDescription(
                     providerName, name, presentation.status.renderLabel(androidRes),
                     quotaValueLabel(value, androidRes)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
-                    resetText, quotaFullTimestamp(window.observedAt)
+                    resetText, quotaFullTimestamp(window.observedAt) ?: androidRes.getString(R.string.common_unknown)
                 ) + paceNote?.let { "，$it" }.orEmpty()
             },
         verticalArrangement = Arrangement.spacedBy(6.dp)

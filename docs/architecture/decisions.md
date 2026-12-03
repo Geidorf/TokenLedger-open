@@ -241,6 +241,7 @@
 - [ADR-ARCH-255](#adr-arch-255) 缓存复用率不可证明时返回 `null`，不再让调用方去比对占位符
 - [ADR-ARCH-256](#adr-arch-256) 额度数值收成 `QuotaValueText`：判断只看语义，「可用」这个词从资源取
 - [ADR-ARCH-257](#adr-arch-257) 额度恢复指引归一成 `QuotaRecoveryGuide`：reasonCode 与「该说什么」分开
+- [ADR-ARCH-258](#adr-arch-258) 时间戳与相对重置「算不出来」时返回 `null`，不再各自背一句「未知」
 
 ---
 
@@ -5471,3 +5472,22 @@ fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败，中文输出逐字未变）、`test:frontend` 330、`check:architecture`、
 `check:docs`、`check:copy`（安卓 1,252/106 → **1,241/106**）。
+
+## ADR-ARCH-258 时间戳与相对重置「算不出来」时返回 `null`，不再各自背一句「未知」
+
+**背景**：`quotaFullTimestamp` / `quotaCacheTimestamp` / `v2RelativeReset` 三个纯函数在解析失败时各自返回
+「未知」。它们是**计算**，却把界面用词焊在自己身上：切语言切不动，测试也只能断言那两个字。
+
+**决定**：三个函数改成返回 `String?`，`null` 表示算不出来；「未知」由调用点用 `common_unknown` 渲染。
+
+- `v2RelativeReset` 的语义顺带更准确了：以前它对「解析失败」和「已到期」之外的边界都吞成一个字符串，
+  现在 `null` 与「已到期」可区分（测试从 `assertEquals("未知", …)` 改成 `assertNull(…)`）；
+- 测试与 `test:frontend` 里那条「重置文案必须带完整时间戳」的断言跟着改成「先解析成 `resetsAt` 再拼」，
+  守的东西没变。
+
+**剩余**：`LedgerQuotaCardLogic` 只剩 1 条（`quotaWindowAccessibilityDescription` 里的「更新于 X」，
+连带它的 5 个调用点与 2 条测试要一起改），留给下一批把该文件清零。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败）、`test:frontend` 330、`check:architecture`、`check:docs`、
+`check:copy`（安卓 1,241/106 → **1,239/106**）。

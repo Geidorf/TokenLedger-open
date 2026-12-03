@@ -65,9 +65,10 @@ class QuotaCardPresentationTest {
     @Test fun detailTimesRetainDateSecondsAndTimezoneAndNeverEchoInvalidInput() {
         assertEquals("2026-09-07 10:00:03 +08:00", quotaFullTimestamp("2026-09-07T10:00:03+08:00"))
         assertEquals("2026-09-07 02:00:00 +00:00", quotaCacheTimestamp(now.toEpochMilli()))
-        assertEquals("未知", quotaCacheTimestamp(0))
-        assertEquals("未知", quotaFullTimestamp(null))
-        assertEquals("未知", quotaFullTimestamp("/Users/private/token-secret"))
+        // ADR-ARCH-258：不可得时返回 null，「未知」这两个字由调用点从资源取。
+        assertNull(quotaCacheTimestamp(0))
+        assertNull(quotaFullTimestamp(null))
+        assertNull(quotaFullTimestamp("/Users/private/token-secret"))
     }
 
     @Test fun amountsKeepDirectionAndUnknownLimitNeverBecomesZero() {

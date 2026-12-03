@@ -10,6 +10,7 @@ import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaRemainingFraction
 import com.jeidorf.tokenledger.mobile.ui.quota.v2RelativeReset
 import com.jeidorf.tokenledger.mobile.ui.quota.v2SeverityColor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -141,16 +142,12 @@ class Milestone3DenoisingChallengerStressTest {
     fun verifyMissingAndCorruptResetDatesResilience() {
         val now = Instant.parse("2026-09-16T12:00:00Z")
 
-        // Null reset date -> returns "未知"
-        assertEquals("未知", v2RelativeReset(null, now))
-
-        // Empty reset date -> returns "未知"
-        assertEquals("未知", v2RelativeReset("", now))
-        assertEquals("未知", v2RelativeReset("   ", now))
-
-        // Malformed reset date -> returns "未知"
-        assertEquals("未知", v2RelativeReset("not-a-timestamp", now))
-        assertEquals("未知", v2RelativeReset("2026-99-99T99:99:99Z", now))
+        // ADR-ARCH-258：解析不出来时返回 null（「未知」由调用点从资源取），与 0 分钟区分开。
+        assertNull(v2RelativeReset(null, now))
+        assertNull(v2RelativeReset("", now))
+        assertNull(v2RelativeReset("   ", now))
+        assertNull(v2RelativeReset("not-a-timestamp", now))
+        assertNull(v2RelativeReset("2026-99-99T99:99:99Z", now))
 
         // Elapsed reset date -> "已到期"
         val past = now.minus(Duration.ofMinutes(15)).toString()
