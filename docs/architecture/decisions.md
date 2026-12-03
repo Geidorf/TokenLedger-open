@@ -238,6 +238,7 @@
 - [ADR-ARCH-252](#adr-arch-252) 查询条件条与筛选按钮 11 条文案迁资源；动作名不再写死中文
 - [ADR-ARCH-253](#adr-arch-253) 额度诊断文案先归一成 `QuotaReasonText` 枚举，再渲染；不再让措辞参与判断
 - [ADR-ARCH-254](#adr-arch-254) Android 字符串资源会去掉首尾空白：以后缀形式成键会把标点贴到词上
+- [ADR-ARCH-255](#adr-arch-255) 缓存复用率不可证明时返回 `null`，不再让调用方去比对占位符
 
 ---
 
@@ -5385,3 +5386,29 @@ fun QuotaProviderLabel.compactName(manualBudgetLabel: String): String = when (th
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot`（344 项 0 失败；18 张重录，其中 16 张与旧图逐字节相同）、`test:frontend` 329、
 `check:architecture`、`check:docs`、`check:copy`（安卓 1,293/110 → **1,269/108**）。
+
+## ADR-ARCH-255 缓存复用率不可证明时返回 `null`，不再让调用方去比对占位符
+
+**背景**：`v2CacheHit(summary)` 以前在「缓存拆分不可证明」时返回 `"—"`，于是三个调用点各自写了
+`takeUnless { it == "—" || it == "不可得" }` 这类**拿渲染结果当条件**的判断：
+
+- `ui/details/V2DetailListHeader.kt`（本次清掉，这个文件的中文基线归零）；
+- `ui/hero/TodayHeroPresentation.kt` 的 `cacheReuseMetric`（同理）。
+
+**为什么危险**：占位符属于渲染层，改一个字（或换成本地化文案）就会让这些判断静默失效——比例该隐藏时没隐藏，
+或者拿 `"—"` 当比例去显示。这与 ADR-ARCH-244 的 `startsWith("可用 ")` 是同一类：**渲染产物回流成判断条件**。
+
+**决定**：`v2CacheHit` 改成 `String?`，`null` 表示「算不出这个比例」（拆分不可证明 / 分母非正）。
+「画成什么样」留给调用点：`V2_METRIC_UNAVAILABLE = "—"`（符号不进词表）用于三处指标格，
+详情合计行与今日卡则直接不占位。
+
+**代价**：5 个调用点各改一行；测试不用改（`TodayHeroPresentationTest` 断言的本来就是数值相等）。
+
+**仍未做**：`quotaValueLabel` 那一族的「可用 / 已用 / 上限」动词仍是中文，`V2ProviderCard` 里
+`raw.startsWith("可用 ")` / `removePrefix("可用 ")` 还在。它要连 `QuotaCardPresentationTest` 的
+20 条断言一起改成「哪一种 + 金额」，工作量够一个独立批次，已留在 backlog 的「渲染层产出中文、
+逻辑层再用中文判断」那一项里。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败，无预览受影响）、`test:frontend` 329、
+`check:copy`（安卓 1,269/108 → **1,267/107**）。

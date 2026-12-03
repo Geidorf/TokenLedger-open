@@ -174,8 +174,8 @@ private fun completeHeatmap(heatmap: Map<String, Long>): Map<LocalDate, Long>? {
 
 /** 拆分不可证明时不占格。副行只写缓存读，不写净节省、毛节省或金额。 */
 internal fun cacheReuseMetric(summary: Summary): TodaySecondaryMetric? {
-    val rate = v2CacheHit(summary)
-    if (rate == "—" || rate == "不可得") return null
+    // 不可证明时 `v2CacheHit` 返回 null（ADR-ARCH-255）。
+    val rate = v2CacheHit(summary) ?: return null
     if (!summary.cacheSplitKnown || summary.cacheReadTokens < 0L) return null
     return TodaySecondaryMetric("缓存复用率", rate, "缓存读 ${v2FormatTokens(summary.cacheReadTokens)}")
 }

@@ -48,19 +48,29 @@ internal fun v2FormatPercent(value: Double?): String = value?.let(::formatChange
 
 internal fun v2Share(value: Long, total: Long): String = if (total <= 0) "—" else formatSharePercent(value * 100.0 / total)
 
-internal fun v2CacheHit(summary: Summary): String {
+/**
+ * 缓存复用率（ADR-ARCH-255）：**不可证明时返回 `null`**，不再返回 `"—"` 让调用方去比字符串。
+ *
+ * 以前返回的是占位符 `"—"`，于是三处调用点各自写了 `takeUnless { it == "—" || it == "不可得" }`
+ * 这类**拿渲染结果当条件**的判断——只要哪天占位符换成别的写法，这些判断会静默失效。
+ * 「能不能算出这个比例」是语义问题，用 `null` 表达；「画成什么样」留给调用点。
+ */
+internal fun v2CacheHit(summary: Summary): String? {
     val read = summary.cacheReadTokens
     val write = summary.cacheWriteTokens
     if (!summary.cacheSplitKnown || read < 0L || write < 0L ||
         runCatching { Math.addExact(read, write) }.getOrNull() != summary.cachedTokens
     ) {
-        return "—"
+        return null
     }
     val denominator = runCatching { Math.addExact(summary.inputTokens, read) }
         .getOrNull()
-        ?: return "—"
-    return if (denominator <= 0L) "—" else formatSharePercent(read * 100.0 / denominator)
+        ?: return null
+    return if (denominator <= 0L) null else formatSharePercent(read * 100.0 / denominator)
 }
+
+/** 指标缺失时统一的占位符（`—` 是符号，不进词表）。 */
+internal const val V2_METRIC_UNAVAILABLE = "—"
 
 /** Token 差值：`+1.5K`、`−2.30M`（U+2212）；读不到写「—」（与桌面 `formatTokens` 的未知写法相同）。 */
 internal fun v2SignedTokens(value: Double?): String =

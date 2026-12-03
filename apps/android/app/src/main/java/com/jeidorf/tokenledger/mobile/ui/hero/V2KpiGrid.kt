@@ -38,6 +38,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 
 /**
  * 次级指标格（§4.5）：`caption` 标签 → `numS` 数值 → 可选 `meta` 副行。标签贴数值只隔 2dp 半格。
@@ -135,7 +136,7 @@ internal fun V2KpiGrid(
             if (tokenDisplayMode == TokenDisplayMode.All) {
                 res.getString(R.string.kpi_share_of_all, v2Share(summary.cachedTokens, displayedTokens))
             } else {
-                res.getString(R.string.kpi_hit, v2CacheHit(summary))
+                res.getString(R.string.kpi_hit, v2CacheHit(summary) ?: V2_METRIC_UNAVAILABLE)
             },
             palette.amber,
             if (tokenDisplayMode == TokenDisplayMode.All) (summary.cachedTokens.toFloat() / safeDisplayed).coerceIn(0f, 1f)

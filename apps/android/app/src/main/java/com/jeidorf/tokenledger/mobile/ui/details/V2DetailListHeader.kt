@@ -45,7 +45,8 @@ internal fun detailListSummary(page: UsageDetailsPage?, mode: TokenDisplayMode):
     page ?: return null
     val summary = page.filteredSummary
     val tokens = displayedTokenCount(mode, summary.effectiveTokens, summary.cachedTokens)
-    val rate = v2CacheHit(summary).takeUnless { it == "—" || it == "不可得" }
+    // 不可证明时 `v2CacheHit` 返回 null（ADR-ARCH-255），不再靠比对占位符。
+    val rate = v2CacheHit(summary)
     return DetailListSummary(
         recordCount = v2FormatNumber(summary.totalRequests),
         tokenCount = v2FormatTokens(tokens),

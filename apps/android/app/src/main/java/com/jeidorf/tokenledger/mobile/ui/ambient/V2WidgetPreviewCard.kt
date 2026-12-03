@@ -94,6 +94,7 @@ import java.util.Locale
 import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 
 /**
  * 待机屏子页的缩略画面：只画「屏幕」本身，模式名、说明与彩屏 / 墨水屏切换由子页的标题行负责。
@@ -451,7 +452,7 @@ internal fun V2WidgetPreview(
                 V2MetricDivider(palette)
                 V2MiniMetric("记录数", v2FormatNumber(stats.summary.totalRequests), palette, Modifier.weight(1f))
                 V2MetricDivider(palette)
-                V2MiniMetric("缓存复用率", v2CacheHit(stats.summary), palette, Modifier.weight(1f))
+                V2MiniMetric("缓存复用率", v2CacheHit(stats.summary) ?: V2_METRIC_UNAVAILABLE, palette, Modifier.weight(1f))
             }
             V2HeatmapChart(palette, stats.heatmap, Modifier.fillMaxWidth().height(90.dp), weeks = 12)
             if (showDailyQuote) {
