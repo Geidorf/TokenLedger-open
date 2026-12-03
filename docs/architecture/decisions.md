@@ -258,6 +258,7 @@
 - [ADR-ARCH-272](#adr-arch-272) 选中态两个词提到 `semantics` 之前：`V2RangeSelector` / `V2SegmentedControls` 整文件清零
 - [ADR-ARCH-274](#adr-arch-274) 五个「只剩一条」的界面文件一次清完：单条也要连预览一起改
 - [ADR-ARCH-275](#adr-arch-275) 热力图与图例 18 条清零：星期名与「少/多」直接复用已有键
+- [ADR-ARCH-276](#adr-arch-276) 额度页骨架 19 条清零：`QUOTA_PACE_NOTE` 常量换成资源
 
 ---
 
@@ -5868,3 +5869,28 @@ a11y-only 的文案（`contentDescription` / `stateDescription`）最便宜—�
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
 `test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
 （安卓 1,092/94 → **1,074/93**；`HeatmapCanvas.kt` 整文件清零）。
+
+## ADR-ARCH-276 额度页骨架 19 条清零：`QUOTA_PACE_NOTE` 常量换成资源
+
+**背景**：`ui/quota/V2QuotaSection.kt` 19 条中文：分区标题、四种状态卡（读取中 / 未同步 / 不可用 / 空态）、
+同步行标签、警告标题、历史分组的展开态与读屏描述、以及一句 129 字的「匀速线怎么读」常量。
+
+**决定**：19 条进 `quota_*` 资源；`QUOTA_PACE_NOTE` 这个 `const val` 换成 `quota_pace_note`——
+**常量形式的说明文案等于不可翻译**（ADR-ARCH-261 在 `RHYTHM_CLOUD_LIMIT_NOTE` 上踩过同一条）。
+历史分组的 `semantics { stateDescription / contentDescription }` 里先把三句算成局部量（ADR-ARCH-272 的手法）。
+
+**踩到的两个坑（都是 Android 资源机制本身）**：
+
+1. **键名撞车**：`quota_observed_at` 已存在（「观测 %1$s」，ADR-ARCH-244），我新加的「最近观测 %1$s」
+   与它重名 → `mergeDebugResources: Found item String/quota_observed_at more than one time`。
+   新键改名 `quota_last_observed_at`。**这已是第二次撞键**（前一次是 `quota_source_manual`），
+   说明「按语义起名」时得先 `grep` 一遍字符串表。
+2. **英文撇号必须转义**：`quota_empty_body` 里有 `window's`，aapt2 报
+   `Invalid unicode escape sequence in string`——资源里的 `'` 要么写成 `\'`，要么整串加双引号。
+
+**截图**：3 个额度状态预览（`Fresh account quota dark`、`Quota recovery refreshing`、`Quota unavailable recovery`）
+补 `locale = "zh-rCN"` 后重录，**逐张与旧图像素完全一致**。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 330、`check:architecture`、`check:docs`、`check:copy`
+（安卓 1,074/93 → **1,055/92**；`V2QuotaSection.kt` 整文件清零）。

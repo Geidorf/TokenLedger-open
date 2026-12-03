@@ -89,7 +89,7 @@ fun FreshAccountOverviewDarkScreenshot() = FreshAccount(LedgerAppearance.Dark)
 fun FreshAccountTrendLightScreenshot() = FreshAccount(LedgerAppearance.Light, insightPane = InsightPane.Trend)
 
 @PreviewTest
-@Preview(name = "Fresh account quota 390", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Fresh account quota 390", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun FreshAccountQuotaDarkScreenshot() = FreshAccount(LedgerAppearance.Dark, destination = MobileDestination.Quota)
 

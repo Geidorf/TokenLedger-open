@@ -526,4 +526,21 @@
     <string name="heatmap_outside_coverage">覆盖外</string>
     <string name="heatmap_current_range">当前查询</string>
     <string name="heatmap_future">未来</string>
+    <string name="quota_section_title">订阅窗口</string>
+    <string name="quota_state_loading_title">正在读取额度快照</string>
+    <string name="quota_state_loading_body">主看板不会等待额度来源。</string>
+    <string name="quota_state_unsynced">尚未同步</string>
+    <string name="quota_state_unavailable">额度暂不可用</string>
+    <string name="quota_synced_label">额度已同步</string>
+    <string name="quota_empty_title">还没有额度来源</string>
+    <string name="quota_empty_body">额度由桌面端读取后经云端同步过来。在电脑「设置 › 订阅额度」里选择要读取的来源，桌面读到后这里会显示各窗口的剩余额度。手机不读取订阅凭据。</string>
+    <string name="common_refreshing">刷新中…</string>
+    <string name="quota_warning_title">快照提醒</string>
+    <string name="quota_observed_unknown">观测时间未知</string>
+    <string name="quota_history_expanded">历史数据已展开</string>
+    <string name="quota_history_collapsed">历史数据已收起</string>
+    <string name="quota_history_a11y">历史数据，%1$d 个来源，最近观测 %2$s</string>
+    <string name="quota_history_title">历史数据 · %1$d</string>
+    <string name="quota_last_observed_at">最近观测 %1$s</string>
+    <string name="quota_pace_note">竖线是按时间匀速用完时此刻应剩的位置，条比它短就是用快了。</string>
 </resources>

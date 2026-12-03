@@ -526,4 +526,21 @@
     <string name="heatmap_outside_coverage">Outside coverage</string>
     <string name="heatmap_current_range">Current range</string>
     <string name="heatmap_future">Future</string>
+    <string name="quota_section_title">Subscription windows</string>
+    <string name="quota_state_loading_title">Reading quota snapshot</string>
+    <string name="quota_state_loading_body">The main dashboard does not wait for quota sources.</string>
+    <string name="quota_state_unsynced">Not synced yet</string>
+    <string name="quota_state_unavailable">Quota unavailable</string>
+    <string name="quota_synced_label">Quota synced</string>
+    <string name="quota_empty_title">No quota sources yet</string>
+    <string name="quota_empty_body">Quota is read on the desktop and synced through the cloud. Pick the sources to read under Settings › Subscription quota on your computer; once the desktop reads them, each window\'s remaining quota shows up here. The phone never reads subscription credentials.</string>
+    <string name="common_refreshing">Refreshing…</string>
+    <string name="quota_warning_title">Snapshot notice</string>
+    <string name="quota_observed_unknown">Observation time unknown</string>
+    <string name="quota_history_expanded">Historical data expanded</string>
+    <string name="quota_history_collapsed">Historical data collapsed</string>
+    <string name="quota_history_a11y">Historical data, %1$d sources, last observed %2$s</string>
+    <string name="quota_history_title">Historical data · %1$d</string>
+    <string name="quota_last_observed_at">Last observed %1$s</string>
+    <string name="quota_pace_note">The vertical line is where the bar would be if usage were spread evenly over time; a shorter bar means it is being used faster.</string>
 </resources>
