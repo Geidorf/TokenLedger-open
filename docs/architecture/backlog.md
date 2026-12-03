@@ -466,6 +466,17 @@ import Android。安卓基线 1,585 → **1,554**（`QuotaLabels` 40→**17**、
 `·` 贴到了前一个词上，一个空格的宽度让整行栅格化位移。改成「整段成键」（`%1$s · 记录数 %2$s`）后
 18 个预览里 16 个逐像素完全一致。**规矩**：不要把以空格开头/结尾的片段单独成键，分隔符属于模板。
 
+**2026-12-04 追加（`V2AmbientComponents` 这批）**：把页脚三格（输入 / 输出 / 费用）与
+`数据新鲜度`、`看板 · X[ · 本地缓存]`、`额度 · 未同步（不代表 0%）` 换成资源后，
+`LowPowerDisplayAmbientPulseLandscapeScreenshot` 与 `LowPowerDisplayAmbientPulseNoSeriesScreenshot`
+**稳定**变红（`--rerun-tasks` 复跑两次仍红，回滚后立刻绿——这次不是抖动），diff 只落在
+**最下面一排小字**上。已排除：`check:offline`、`android:verify`、88 个 JVM 测试类都绿，说明不是编译或逻辑问题。
+**下一步（未做完）**：先确认这两个预览的 `@Preview` 是不是**两条注解**（内外各一），
+我那次只给其中一条补了 `locale = "zh-rCN"`——若另一条仍按英文取资源，页脚就会渲染 `Input/Output/Cost`，
+与中文金图必然差一排像素。确认方式：`grep -B4 "fun LowPowerDisplayAmbientPulseNoSeriesScreenshot"`
+看注解条数，两条都补 `locale` 后重跑；还不绿再逐条改回定位到具体那一个键。
+**教训**：「补 locale」要按**注解条数**补，不是按函数名补——`fun` 前可能有多个 `@Preview(`。
+
 **还剩 2 例未定性**：`ChartQuotaTrendFullLargeScreenshot`（320dp/font2）与
 `LedgerDashboardInsightsDataBarsScreenshot`（320dp 大字）仍与旧图差一段**约 1px 的水平位移**
 （右对齐文本左边缘移动，不是换行或文案变化）。已按新渲染重录，若晚间评审认为需要定性，
