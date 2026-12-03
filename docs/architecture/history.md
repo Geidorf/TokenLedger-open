@@ -484,3 +484,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | `RangeKey` / `WidgetRange` 两个枚举的名称，以及 `WidgetLayout` 五个读屏构造器里的 8 条中文 | 先给纯函数铺 `TextLookup` 通道、最后切枚举；测试用 `rangeFixtures()`/`widgetFixtures()`；截图测试与两条契约锚点同步。`WidgetLayout` 整份归零。挂件 9 张金图按 locale 流程重录。安卓 723/83 → 696/81 | ADR-ARCH-304 |
 | 隐藏费用开关三句（读屏描述、状态、动作名） | 三个纯函数收 `TextLookup`，四处 `semantics` 调用点先取通道；`RetiredWordingGuardTest` 的守卫从「扫 main 字面量」改为「两句扫 strings.xml、两句扫 main」，守卫没变弱只改对了地方。`LedgerFormatting` 24 → 18，安卓 696 → 690 条 | ADR-ARCH-305 |
 | 分享海报六种周期的标题 | `buildShareSummary` 收必填 `look: TextLookup`（**不给默认值**，避免生产漏传时把崩溃藏起来）；11 个测试调用点传 `shareFixtures()`，其中一个截图 fixture 补 `@Composable`。`ShareSummary` 48 → 42，安卓 690 → 684 条 | ADR-ARCH-306 |
+| 海报周期标签 15 条（六种区间写法 + 六条「来源截止不可得」兜底 + 中文日期） | 拆成六段区间模板 + 一个日期模板，**占位符序号由资源决定**（英文日期/区间顺序不同，调用点只管按语义传年月日）；`MapTextLookup` 按序号替换，天然对得上。中文渲染与旧金图逐字一致，0 张重录。`ShareSummary` 42 → 27，安卓 684 → 669 条 | ADR-ARCH-307 |

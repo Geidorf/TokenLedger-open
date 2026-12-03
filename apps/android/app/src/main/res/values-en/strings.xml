@@ -833,4 +833,18 @@
     <string name="share_title_year">My yearly AI collaboration report</string>
     <string name="share_title_all">AI collaboration milestone</string>
     <string name="share_title_custom">My AI collaboration retrospective</string>
+    <string name="share_date_cn">%2$d/%3$d/%1$d</string>
+    <string name="share_period_unknown_today">Source date unavailable</string>
+    <string name="share_period_unknown_week">This week · source cutoff unavailable</string>
+    <string name="share_period_unknown_month">This month · source cutoff unavailable</string>
+    <string name="share_period_unknown_year">This year · source cutoff unavailable</string>
+    <string name="share_period_unknown_all">All time · source cutoff unavailable</string>
+    <string name="share_period_unknown_custom">Custom range · source cutoff unavailable</string>
+    <string name="share_period_week_span">%3$d/%4$d – %1$d/%2$d</string>
+    <string name="share_period_until_date">as of %1$s</string>
+    <string name="share_period_month_span">%2$d/%1$d · through %3$d</string>
+    <string name="share_period_month">%2$d/%1$d</string>
+    <string name="share_period_year">%1$d · through %2$d/%3$d</string>
+    <string name="share_period_all">cumulative to %1$s</string>
+    <string name="share_period_custom_span">%4$d/%5$d/%6$d – %1$d/%2$d/%3$d</string>
 </resources>

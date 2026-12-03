@@ -181,7 +181,7 @@ internal fun buildShareSummary(
     return ShareSummary(
         range = range,
         title = shareTitle(range, look),
-        periodLabel = sharePeriodLabel(range, comparison, sourceDate, timeContext?.zoneId),
+        periodLabel = sharePeriodLabel(range, comparison, sourceDate, timeContext?.zoneId, look),
         effectiveTokens = effectiveTokens,
         inputTokens = summary.inputTokens,
         outputTokens = summary.outputTokens,
@@ -342,40 +342,67 @@ private fun sharePeriodLabel(
     range: RangeKey,
     comparison: UsageComparison?,
     sourceDate: LocalDate?,
-    sourceZone: ZoneId?
+    sourceZone: ZoneId?,
+    look: TextLookup
 ): String {
     if (sourceDate == null || sourceZone == null) {
-        return when (range) {
-            RangeKey.Today -> "来源日期不可得"
-            RangeKey.Week -> "本周 · 来源截止不可得"
-            RangeKey.Month -> "本月 · 来源截止不可得"
-            RangeKey.Year -> "今年 · 来源截止不可得"
-            RangeKey.All -> "累计 · 来源截止不可得"
-            RangeKey.Custom -> "自定义区间 · 来源截止不可得"
-        }
+        return look.text(
+            when (range) {
+                RangeKey.Today -> R.string.share_period_unknown_today
+                RangeKey.Week -> R.string.share_period_unknown_week
+                RangeKey.Month -> R.string.share_period_unknown_month
+                RangeKey.Year -> R.string.share_period_unknown_year
+                RangeKey.All -> R.string.share_period_unknown_all
+                RangeKey.Custom -> R.string.share_period_unknown_custom
+            }
+        )
     }
     val matchingComparison = comparison?.takeIf { comparisonMatchesRange(it, range) }
     val start = matchingComparison?.window?.currentStart.toSourceDateOrNull(sourceZone)
     val end = matchingComparison?.window?.currentEnd.toSourceDateOrNull(sourceZone)
         ?.coerceAtMost(sourceDate)
     return when (range) {
-        RangeKey.Today -> formatChineseDate(sourceDate)
+        RangeKey.Today -> formatChineseDate(sourceDate, look)
         RangeKey.Week -> if (start != null && end != null) {
-            "${start.monthValue}月${start.dayOfMonth}日—${end.monthValue}月${end.dayOfMonth}日"
+            look.text(
+                R.string.share_period_week_span,
+                start.monthValue,
+                start.dayOfMonth,
+                end.monthValue,
+                end.dayOfMonth
+            )
         } else {
-            "截至 ${formatChineseDate(sourceDate)}"
+            look.text(R.string.share_period_until_date, formatChineseDate(sourceDate, look))
         }
         RangeKey.Month -> if (start != null && end != null) {
-            "${start.year}年${start.monthValue}月 · 截至${end.dayOfMonth}日"
+            look.text(
+                R.string.share_period_month_span,
+                start.year,
+                start.monthValue,
+                end.dayOfMonth
+            )
         } else {
-            "${sourceDate.year}年${sourceDate.monthValue}月"
+            look.text(R.string.share_period_month, sourceDate.year, sourceDate.monthValue)
         }
-        RangeKey.Year -> "${sourceDate.year}年 · 截至${sourceDate.monthValue}月${sourceDate.dayOfMonth}日"
-        RangeKey.All -> "累计至 ${formatChineseDate(sourceDate)}"
+        RangeKey.Year -> look.text(
+            R.string.share_period_year,
+            sourceDate.year,
+            sourceDate.monthValue,
+            sourceDate.dayOfMonth
+        )
+        RangeKey.All -> look.text(R.string.share_period_all, formatChineseDate(sourceDate, look))
         RangeKey.Custom -> if (start != null && end != null) {
-            "${start.year}年${start.monthValue}月${start.dayOfMonth}日—${end.year}年${end.monthValue}月${end.dayOfMonth}日"
+            look.text(
+                R.string.share_period_custom_span,
+                start.year,
+                start.monthValue,
+                start.dayOfMonth,
+                end.year,
+                end.monthValue,
+                end.dayOfMonth
+            )
         } else {
-            "截至 ${formatChineseDate(sourceDate)}"
+            look.text(R.string.share_period_until_date, formatChineseDate(sourceDate, look))
         }
     }
 }
@@ -532,8 +559,8 @@ private fun weekdayLabel(date: LocalDate): String = when (date.dayOfWeek.value) 
     else -> "周日"
 }
 
-private fun formatChineseDate(date: LocalDate): String =
-    "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+private fun formatChineseDate(date: LocalDate, look: TextLookup): String =
+    look.text(R.string.share_date_cn, date.year, date.monthValue, date.dayOfMonth)
 
 private fun parseDateBucket(value: String?): LocalDate? {
     val source = value?.trim().orEmpty()

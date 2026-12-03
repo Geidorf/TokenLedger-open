@@ -289,6 +289,7 @@
 - [ADR-ARCH-304](#adr-arch-304) `RangeKey` / `WidgetRange` 两个枚举一起进资源：先铺通道，最后才切枚举
 - [ADR-ARCH-305](#adr-arch-305) 隐藏费用开关的三句话进资源：`TextLookup` 的第二次实战
 - [ADR-ARCH-306](#adr-arch-306) 分享海报标题进资源：`buildShareSummary` 收 `look`，默认值一个字都不给
+- [ADR-ARCH-307](#adr-arch-307) 海报周期标签：中文的「7月13日—7月15日」拆成六段模板
 
 ---
 
@@ -6631,3 +6632,24 @@ AuditPresentationTest / InsightCalendarTest / QuotaWindowConsistencyTest / Widge
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**
 （标题文案与旧金图逐像素一致）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-307 海报周期标签：中文的「7月13日—7月15日」拆成六段模板
+
+**背景**：`ShareSummary.sharePeriodLabel` 15 条，是海报上那行「7月13日—7月15日」「2026年7月 · 截至15日」
+「累计至 2026年8月31日」，还有六种「来源截止不可得」的兜底。它由 `LocalDate` 的字段直接插值拼成，
+断言在 `SharePosterTest` 里（`2026年7月14日—2026年7月14日`、`2026年8月31日`）。
+
+**做法**：六个区间模板 + 一个日期模板（`share_date_cn` = `%1$d年%2$d月%3$d日`）+ 六条兜底，
+全部经 `look.text(...)`。**关键是模板里带序号**：英文的日期顺序是「日/月/年」、区间是「后段在前」，
+所以 `share_date_cn` 在英文里是 `%2$d/%3$d/%1$d`、`share_period_week_span` 是 `%3$d/%4$d – %1$d/%2$d`——
+占位符顺序由资源决定，调用点只管按**语义**传（年、月、日）。
+
+**`MapTextLookup` 的填法正好配合**：它按序号替换（`%1$`、`%2$`…），与参数顺序无关，
+所以同一份调用点在两种语言下都能填对。
+
+**截图零重录**：中文模板渲染出的字符串与旧金图逐字一致，**344 项 0 失败、0 张重录**。
+
+**收敛**：`ShareSummary.kt` **42 → 27**（安卓 684 → **669 条**，文件数仍 81）。
+
+**验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` 344/0、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

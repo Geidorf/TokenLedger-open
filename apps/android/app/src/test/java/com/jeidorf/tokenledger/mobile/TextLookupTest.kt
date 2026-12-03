@@ -87,6 +87,20 @@ internal fun shareFixtures(): TextLookup = MapTextLookup(
         R.string.share_title_month to "我的 AI 协作月报",
         R.string.share_title_year to "我的 AI 协作年报",
         R.string.share_title_all to "AI 协作里程碑",
-        R.string.share_title_custom to "我的 AI 协作复盘"
+        R.string.share_title_custom to "我的 AI 协作复盘",
+        R.string.share_date_cn to "%1\$d年%2\$d月%3\$d日",
+        R.string.share_period_unknown_today to "来源日期不可得",
+        R.string.share_period_unknown_week to "本周 · 来源截止不可得",
+        R.string.share_period_unknown_month to "本月 · 来源截止不可得",
+        R.string.share_period_unknown_year to "今年 · 来源截止不可得",
+        R.string.share_period_unknown_all to "累计 · 来源截止不可得",
+        R.string.share_period_unknown_custom to "自定义区间 · 来源截止不可得",
+        R.string.share_period_week_span to "%1\$d月%2\$d日—%3\$d月%4\$d日",
+        R.string.share_period_until_date to "截至 %1\$s",
+        R.string.share_period_month_span to "%1\$d年%2\$d月 · 截至%3\$d日",
+        R.string.share_period_month to "%1\$d年%2\$d月",
+        R.string.share_period_year to "%1\$d年 · 截至%2\$d月%3\$d日",
+        R.string.share_period_all to "累计至 %1\$s",
+        R.string.share_period_custom_span to "%1\$d年%2\$d月%3\$d日—%4\$d年%5\$d月%6\$d日"
     )
 )
