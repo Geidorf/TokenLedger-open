@@ -74,21 +74,61 @@ internal fun quotaFullTimestamp(timestamp: String?): String = timestamp?.let {
 internal fun quotaCacheTimestamp(savedAtEpochMillis: Long): String =
     if (savedAtEpochMillis <= 0L) "未知" else quotaFullTimestamp(runCatching { Instant.ofEpochMilli(savedAtEpochMillis).toString() }.getOrNull())
 
-internal fun quotaRecoveryGuidance(provider: QuotaProviderEnvelope): String = when (provider.reasonCode) {
-    "rate_limited" -> "等待限流解除后，在桌面端刷新并同步，再重新读取。"
-    "secure_storage_unavailable" -> "在桌面端解锁安全存储并手动刷新额度，完成同步后重新读取。"
-    "admin_key_required", "api_key_required" -> "在桌面端完成对应 API 凭据配置并同步，再重新读取。"
-    "experimental_consent_required" -> "在桌面端「订阅额度 · 高级」重新确认风险提示后，再重新读取。"
-    "claude_statusline_snapshot_missing" -> "在桌面端完成一次 Claude Code 请求并同步，再重新读取。"
-    "local_authorization_required", "claude_local_authorization_required", "antigravity_local_authorization_required" ->
-        "在桌面端启用并授权此来源，完成同步后重新读取。"
-    "app_server_auth_required", "claude_native_authorization_required", "antigravity_native_authorization_required" ->
-        "在桌面端登录对应来源并刷新额度，完成同步后重新读取。"
-    "observation_stale", "reset_elapsed" -> "在桌面端刷新来源额度并同步，再重新读取。"
-    "balance_unavailable" -> "在桌面端刷新供应商余额并同步，再重新读取；仍失败时检查供应商余额接口。"
-    else -> if (provider.status == QuotaProviderStatus.Unsupported) "在桌面端查看此来源支持的计划与读取方式。"
-        else "按桌面端额度页提示处理来源，完成刷新与同步后重新读取。"
+/**
+ * 「怎么恢复」的语义（ADR-ARCH-257）：`reasonCode` 先归一成这里的一档，再由 `render(res)` 说具体怎么办。
+ *
+ * 这里以前直接返回中文句子，测试只能断言句子，措辞一改就红；`reasonCode` 与「该说什么」也糊在一起。
+ */
+internal enum class QuotaRecoveryGuide {
+    RateLimited,
+    SecureStorage,
+    Credentials,
+    ExperimentalConsent,
+    ClaudeStatusline,
+    LocalAuthorization,
+    NativeAuthorization,
+    RefreshSource,
+    Balance,
+    Unsupported,
+    Default
 }
+
+internal fun quotaRecoveryGuide(provider: QuotaProviderEnvelope): QuotaRecoveryGuide = when (provider.reasonCode) {
+    "rate_limited" -> QuotaRecoveryGuide.RateLimited
+    "secure_storage_unavailable" -> QuotaRecoveryGuide.SecureStorage
+    "admin_key_required", "api_key_required" -> QuotaRecoveryGuide.Credentials
+    "experimental_consent_required" -> QuotaRecoveryGuide.ExperimentalConsent
+    "claude_statusline_snapshot_missing" -> QuotaRecoveryGuide.ClaudeStatusline
+    "local_authorization_required",
+    "claude_local_authorization_required",
+    "antigravity_local_authorization_required" -> QuotaRecoveryGuide.LocalAuthorization
+    "app_server_auth_required",
+    "claude_native_authorization_required",
+    "antigravity_native_authorization_required" -> QuotaRecoveryGuide.NativeAuthorization
+    "observation_stale", "reset_elapsed" -> QuotaRecoveryGuide.RefreshSource
+    "balance_unavailable" -> QuotaRecoveryGuide.Balance
+    else -> if (provider.status == QuotaProviderStatus.Unsupported) {
+        QuotaRecoveryGuide.Unsupported
+    } else {
+        QuotaRecoveryGuide.Default
+    }
+}
+
+internal fun QuotaRecoveryGuide.render(res: android.content.res.Resources): String = res.getString(
+    when (this) {
+        QuotaRecoveryGuide.RateLimited -> R.string.quota_recovery_rate_limited
+        QuotaRecoveryGuide.SecureStorage -> R.string.quota_recovery_secure_storage
+        QuotaRecoveryGuide.Credentials -> R.string.quota_recovery_credentials
+        QuotaRecoveryGuide.ExperimentalConsent -> R.string.quota_recovery_experimental_consent
+        QuotaRecoveryGuide.ClaudeStatusline -> R.string.quota_recovery_claude_statusline
+        QuotaRecoveryGuide.LocalAuthorization -> R.string.quota_recovery_local_authorization
+        QuotaRecoveryGuide.NativeAuthorization -> R.string.quota_recovery_native_authorization
+        QuotaRecoveryGuide.RefreshSource -> R.string.quota_recovery_refresh_source
+        QuotaRecoveryGuide.Balance -> R.string.quota_recovery_balance
+        QuotaRecoveryGuide.Unsupported -> R.string.quota_recovery_unsupported
+        QuotaRecoveryGuide.Default -> R.string.quota_recovery_default
+    }
+)
 
 /**
  * 额度数值的**语义**（ADR-ARCH-256）：是「可用 / 已用 / 已用与上限 / 上限 / 不限额 / 未知」中的哪一种，

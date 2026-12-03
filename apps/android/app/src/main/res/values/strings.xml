@@ -381,4 +381,15 @@
     <string name="quota_value_unlimited">无限 Credits</string>
     <string name="quota_value_unknown">额度数值未知</string>
     <string name="quota_value_available_word">可用</string>
+    <string name="quota_recovery_rate_limited">等待限流解除后，在桌面端刷新并同步，再重新读取。</string>
+    <string name="quota_recovery_secure_storage">在桌面端解锁安全存储并手动刷新额度，完成同步后重新读取。</string>
+    <string name="quota_recovery_credentials">在桌面端完成对应 API 凭据配置并同步，再重新读取。</string>
+    <string name="quota_recovery_experimental_consent">在桌面端「订阅额度 · 高级」重新确认风险提示后，再重新读取。</string>
+    <string name="quota_recovery_claude_statusline">在桌面端完成一次 Claude Code 请求并同步，再重新读取。</string>
+    <string name="quota_recovery_local_authorization">在桌面端启用并授权此来源，完成同步后重新读取。</string>
+    <string name="quota_recovery_native_authorization">在桌面端登录对应来源并刷新额度，完成同步后重新读取。</string>
+    <string name="quota_recovery_refresh_source">在桌面端刷新来源额度并同步，再重新读取。</string>
+    <string name="quota_recovery_balance">在桌面端刷新供应商余额并同步，再重新读取；仍失败时检查供应商余额接口。</string>
+    <string name="quota_recovery_unsupported">在桌面端查看此来源支持的计划与读取方式。</string>
+    <string name="quota_recovery_default">按桌面端额度页提示处理来源，完成刷新与同步后重新读取。</string>
 </resources>

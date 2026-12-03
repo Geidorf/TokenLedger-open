@@ -240,6 +240,7 @@
 - [ADR-ARCH-254](#adr-arch-254) Android 字符串资源会去掉首尾空白：以后缀形式成键会把标点贴到词上
 - [ADR-ARCH-255](#adr-arch-255) 缓存复用率不可证明时返回 `null`，不再让调用方去比对占位符
 - [ADR-ARCH-256](#adr-arch-256) 额度数值收成 `QuotaValueText`：判断只看语义，「可用」这个词从资源取
+- [ADR-ARCH-257](#adr-arch-257) 额度恢复指引归一成 `QuotaRecoveryGuide`：reasonCode 与「该说什么」分开
 
 ---
 
@@ -5446,3 +5447,27 @@ fun QuotaValueText.render(res) / QuotaAmount.render(res)   // 措辞与单位写
 **验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
 `android:screenshot` 344/0、`test:frontend` **330**、`check:architecture`、`check:docs`、
 `check:copy`（安卓 1,267/107 → **1,252/106**）。
+
+## ADR-ARCH-257 额度恢复指引归一成 `QuotaRecoveryGuide`：reasonCode 与「该说什么」分开
+
+**背景**：`quotaRecoveryGuidance(provider)` 是 12 条中文句子的 `when (reasonCode)`：限流、安全存储、
+凭据、实验性同意、Claude statusline、本地授权、原生登录、刷新来源、余额、不支持、默认。
+它的测试只能断言句子（`assertTrue(limited.contains("等待"))`），措辞一改就红；而且「未知码要不要回显」
+这种结构约束也被埋在字符串比较里。
+
+**决定**：`reasonCode → QuotaRecoveryGuide（11 档）→ render(res)`，与 ADR-ARCH-253 的 `QuotaReasonText`
+同一形状。测试改成断言档位：
+
+- 未知码必须落到 `Default`（**结构约束**：永远不回显 `reasonCode` 原文——那是可能含私有路径的字符串）；
+- 实验性同意要有自己的一档（不能和未知混在一起）；
+- 余额类失败要有自己的一档（不能掉进默认）。
+
+**为什么这条不能再拖**：`reasonCode` 是后端字段，句子里却写着「在桌面端…」这类**操作指引**。两者混在一个
+`when` 里时，新增一个 reasonCode 的人会顺手在这里加一句中文——文件里的中文基线就永远降不下去。
+
+**剩余**：同一文件还剩 3 条（`更新于 X`、两处「未知」），属于 `quotaFullTimestamp` / `quotaCacheTimestamp` /
+`quotaWindowAccessibilityDescription` 的收尾（那两个函数要把「未知」改成 `null`，由调用点渲染），下一批做。
+
+**验证**：`android:verify`（BUILD SUCCESSFUL）、`android:check:offline`（88 个 JVM 测试类）、
+`android:screenshot`（344 项 0 失败，中文输出逐字未变）、`test:frontend` 330、`check:architecture`、
+`check:docs`、`check:copy`（安卓 1,252/106 → **1,241/106**）。

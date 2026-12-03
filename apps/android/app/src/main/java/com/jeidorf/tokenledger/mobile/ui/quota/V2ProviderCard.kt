@@ -64,7 +64,7 @@ import com.jeidorf.tokenledger.mobile.quotaProviderCanonicalName
 import com.jeidorf.tokenledger.mobile.quotaCacheTimestamp
 import com.jeidorf.tokenledger.mobile.quotaCardPresentation
 import com.jeidorf.tokenledger.mobile.quotaFullTimestamp
-import com.jeidorf.tokenledger.mobile.quotaRecoveryGuidance
+import com.jeidorf.tokenledger.mobile.quotaRecoveryGuide
 import com.jeidorf.tokenledger.mobile.quotaSeverityForFraction
 import com.jeidorf.tokenledger.mobile.QuotaProviderHeadline
 import com.jeidorf.tokenledger.mobile.quotaValueLabel
@@ -193,7 +193,7 @@ internal fun V2ProviderCard(
             provider.reasonCode !in setOf(null, "observation_stale", "reset_elapsed"))) {
             val reason = if (provider.reasonCode == "upstream_unavailable" && provider.scope != QuotaScope.ApiOrganization) androidRes.getString(R.string.quota_source_unavailable) else quotaReasonText(provider.reasonCode, provider.scope).render(androidRes)
             Text(reason, color = palette.muted, fontSize = LedgerFont.label)
-            Text(quotaRecoveryGuidance(provider), color = palette.muted, fontSize = LedgerFont.label)
+            Text(quotaRecoveryGuide(provider).render(androidRes), color = palette.muted, fontSize = LedgerFont.label)
         }
         AnimatedVisibility(
             visible = expanded,
@@ -237,7 +237,7 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(reason, color = palette.amber, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium)
-                Text(quotaRecoveryGuidance(provider), color = palette.muted, fontSize = LedgerFont.caption)
+                Text(quotaRecoveryGuide(provider).render(androidRes), color = palette.muted, fontSize = LedgerFont.caption)
             }
         }
         provider.reasonCode?.let { reasonCode ->

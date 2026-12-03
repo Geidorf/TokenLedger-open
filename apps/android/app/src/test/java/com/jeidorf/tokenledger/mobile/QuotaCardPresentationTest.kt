@@ -100,12 +100,12 @@ class QuotaCardPresentationTest {
     }
 
     @Test fun recoveryGuidanceNeverCreatesPhoneAuthorizationOrImmediateRateLimitPromise() {
-        val limited = quotaRecoveryGuidance(provider().copy(reasonCode = "rate_limited"))
-        assertTrue(limited.contains("等待"))
-        assertTrue(limited.contains("桌面端"))
-        assertFalse(limited.contains("立即"))
-        val unknown = quotaRecoveryGuidance(provider().copy(reasonCode = "secret-private-path"))
-        assertFalse(unknown.contains("secret"))
-        assertTrue(unknown.contains("桌面端"))
+        // ADR-ARCH-257：只断「归到哪一档」——「等待 / 桌面端 / 不承诺立即」这些措辞在资源里，
+        // 而「不把 reasonCode 原样端给用户」是结构约束：未知码必须落到 Default 档，不会回显原码。
+        assertEquals(QuotaRecoveryGuide.RateLimited, quotaRecoveryGuide(provider().copy(reasonCode = "rate_limited")))
+        assertEquals(
+            QuotaRecoveryGuide.Default,
+            quotaRecoveryGuide(provider().copy(reasonCode = "secret-private-path"))
+        )
     }
 }

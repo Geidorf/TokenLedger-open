@@ -381,4 +381,15 @@
     <string name="quota_value_unlimited">Unlimited credits</string>
     <string name="quota_value_unknown">Quota value unknown</string>
     <string name="quota_value_available_word">Available</string>
+    <string name="quota_recovery_rate_limited">Wait for the rate limit to clear, then refresh and sync on the desktop and read again.</string>
+    <string name="quota_recovery_secure_storage">Unlock secure storage on the desktop, refresh quota, sync, then read again.</string>
+    <string name="quota_recovery_credentials">Finish the API credential setup on the desktop, sync, then read again.</string>
+    <string name="quota_recovery_experimental_consent">Confirm the risk notice again under Subscription quota · Advanced on the desktop, then read again.</string>
+    <string name="quota_recovery_claude_statusline">Complete one Claude Code request on the desktop, sync, then read again.</string>
+    <string name="quota_recovery_local_authorization">Enable and authorize this source on the desktop, sync, then read again.</string>
+    <string name="quota_recovery_native_authorization">Sign in to the source on the desktop, refresh quota, then read again.</string>
+    <string name="quota_recovery_refresh_source">Refresh the source quota on the desktop, sync, then read again.</string>
+    <string name="quota_recovery_balance">Refresh the provider balance on the desktop and sync, then read again; if it still fails, check the provider balance API.</string>
+    <string name="quota_recovery_unsupported">See the plans and read methods this source supports on the desktop.</string>
+    <string name="quota_recovery_default">Follow the guidance on the desktop quota page, refresh and sync, then read again.</string>
 </resources>

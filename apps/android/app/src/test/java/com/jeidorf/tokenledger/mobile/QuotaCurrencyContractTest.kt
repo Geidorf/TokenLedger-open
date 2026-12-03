@@ -103,7 +103,8 @@ class QuotaCurrencyContractTest {
             windows = emptyList(),
             reasonCode = "balance_unavailable"
         )
-        assertTrue(quotaRecoveryGuidance(provider).contains("供应商余额"))
+        // ADR-ARCH-257：余额类失败要有自己的恢复指引档，而不是落进「默认」。
+        assertEquals(QuotaRecoveryGuide.Balance, quotaRecoveryGuide(provider))
     }
 
     @Test

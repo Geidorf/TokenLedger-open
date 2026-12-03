@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.QuotaRecoveryGuide
+import com.jeidorf.tokenledger.mobile.quotaRecoveryGuide
 import com.jeidorf.tokenledger.mobile.ui.foundation.QuotaReasonText
 import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import java.io.File
@@ -19,8 +21,8 @@ class ExperimentalConsentReasonTest {
 
     @Test fun experimentalConsentRequiredPointsToDesktopRiskConfirmation() {
         val provider = provider().copy(status = QuotaProviderStatus.AuthRequired, reasonCode = "experimental_consent_required", windows = emptyList())
-        val guidance = quotaRecoveryGuidance(provider)
-        assertTrue(guidance.contains("确认风险提示"))
-        assertNotEquals(quotaRecoveryGuidance(provider.copy(reasonCode = "unregistered_reason_code")), guidance)
+        // ADR-ARCH-257：实验性同意要有自己的一档，不能和「未知原因」混在一起。
+        assertEquals(QuotaRecoveryGuide.ExperimentalConsent, quotaRecoveryGuide(provider))
+        assertNotEquals(QuotaRecoveryGuide.ExperimentalConsent, quotaRecoveryGuide(provider.copy(reasonCode = "unregistered_reason_code")))
     }
 }
