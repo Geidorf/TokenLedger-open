@@ -279,6 +279,7 @@
 - [ADR-ARCH-294](#adr-arch-294) 路由页两类状态文案进资源；11 张金图按 locale 流程重录
 - [ADR-ARCH-295](#adr-arch-295) 路由页再削 15 条：阶段词与尝试链也进资源，「跳过 / 拒绝 / 失败」的前导空格怎么处理
 - [ADR-ARCH-296](#adr-arch-296) 分享版式五档进资源：`ShareLayoutKey` 换成 `@StringRes`，读屏句改成带占位符的模板
+- [ADR-ARCH-297](#adr-arch-297) 分享面板 28 条清零：一句按钮文案里藏了两个分支
 
 ---
 
@@ -6379,3 +6380,26 @@ composable），其余 5 条用 `stringResource`。
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0 且 0 张重录**、
 `check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-297 分享面板 28 条清零：一句按钮文案里藏了两个分支
+
+**背景**：`SharePosterUi.kt` 剩 29 条：标题与副题、尺寸说明（`高清 W × H（比例）`）、读取中、
+`打开全屏大图预览`、`选择布局`、两组 `已选择/未选择`、费用隐藏三句、`正在生成 PNG…`、
+`生成图片并分享 / 重试生成图片`、分享通道说明、`关闭大图预览`、缩放手势说明、`总结周期`、自定义区间说明。
+
+**做法**：`SharePosterSheet` / `SharePosterPanel` / `SharePosterFullscreenPreview` / `SharePeriodSelector` /
+`SharePeriodOption` 各取一个 `val shareRes = context.resources`，全部走 `shareRes.getString(...)`——
+统一一套写法，是因为这批里 `semantics { }` 与 `Text(...)` 混在一起，逐个判断「这里能不能调 composable」
+比统一取资源实例更容易出错。
+
+**两个细节**：`生成图片并分享 / 重试生成图片` 原来是一行 `Text(if (…))`，进资源后展开成 if/else 两块；
+`高清 W × H（比例）` 是**三个占位符**（宽、高、比例标签），比例标签本身由 `shareExportAspectLabel` 给出。
+
+**截图**：7 张分享海报预览按 ADR-ARCH-283 流程处理（补 `locale` → `update` → 逐张看图确认
+「生成周期总结 / 总结周期 / 选择布局 / 生成图片并分享 / 通道说明」都在 → 删旧图），**344 项 0 失败**。
+
+**收敛**：`SharePosterUi.kt` **29 → 1**（安卓 808 → **780 条**，文件数仍 83）。
+剩的 1 条是 `range.label`（`RangeKey` 枚举），与「剩余枚举名」那批一起做。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` **344/0**、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

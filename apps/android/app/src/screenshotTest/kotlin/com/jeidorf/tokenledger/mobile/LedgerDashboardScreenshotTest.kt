@@ -373,6 +373,8 @@ private fun ledgerLongQuoteSourceSnapshotFixture(): DashboardUiState {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun SharePosterPicker390Screenshot() {
@@ -395,6 +397,8 @@ fun SharePosterPicker390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun ShareAchievementPoster390Screenshot() {
@@ -412,6 +416,8 @@ fun ShareAchievementPoster390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun ShareJournalPoster390Screenshot() {
@@ -429,6 +435,8 @@ fun ShareJournalPoster390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun ShareReceiptPoster390Screenshot() {
@@ -446,6 +454,8 @@ fun ShareReceiptPoster390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun ShareSignalPoster390Screenshot() {
@@ -530,6 +540,8 @@ private fun FullSharePosterExport(layout: ShareLayoutKey, summary: ShareSummary 
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF5F5F8
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun SharePosterLight390Screenshot() {
@@ -548,6 +560,8 @@ fun SharePosterLight390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun SharePosterFontScale200Screenshot() {

@@ -160,6 +160,7 @@ internal fun SharePosterSheet(
     onRangeChange: (RangeKey) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val shareRes = LocalContext.current.resources
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var costMasked by remember { mutableStateOf(PrivacyStore.isCostMaskEnabled(context)) }
@@ -207,7 +208,7 @@ internal fun SharePosterSheet(
                             }
                         }.onSuccess { payload ->
                             try {
-                                context.startActivity(Intent.createChooser(payload.intent, "分享 TokenLedger 周期总结"))
+                                context.startActivity(Intent.createChooser(payload.intent, shareRes.getString(R.string.share_chooser_title)))
                             } catch (error: ActivityNotFoundException) {
                                 generationError = sharePosterFailureMessage(error)
                             } catch (error: SecurityException) {
@@ -288,19 +289,24 @@ internal fun SharePosterPanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "生成周期总结",
+                    shareRes.getString(R.string.share_generate_title),
                     color = colors.text,
                     fontSize = LedgerFont.title,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { heading() }
                 )
-                Text("按屏幕比例生成高清海报。", color = colors.muted, fontSize = LedgerFont.label)
+                Text(shareRes.getString(R.string.share_generate_subtitle), color = colors.muted, fontSize = LedgerFont.label)
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = colors.raised
                 ) {
                     Text(
-                        "高清 ${exportDimensions.first} × ${exportDimensions.second}（${shareExportAspectLabel(exportDimensions.first, exportDimensions.second)}）",
+                        shareRes.getString(
+                            R.string.share_export_dimensions,
+                            exportDimensions.first,
+                            exportDimensions.second,
+                            shareExportAspectLabel(exportDimensions.first, exportDimensions.second)
+                        ),
                         color = colors.muted,
                         fontSize = LedgerFont.caption,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -311,20 +317,25 @@ internal fun SharePosterPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "生成周期总结",
+                        shareRes.getString(R.string.share_generate_title),
                         color = colors.text,
                         fontSize = LedgerFont.title,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.semantics { heading() }
                     )
-                    Text("按屏幕比例生成高清海报。", color = colors.muted, fontSize = LedgerFont.label)
+                    Text(shareRes.getString(R.string.share_generate_subtitle), color = colors.muted, fontSize = LedgerFont.label)
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = colors.raised
                 ) {
                     Text(
-                        "高清 ${exportDimensions.first} × ${exportDimensions.second}（${shareExportAspectLabel(exportDimensions.first, exportDimensions.second)}）",
+                        shareRes.getString(
+                            R.string.share_export_dimensions,
+                            exportDimensions.first,
+                            exportDimensions.second,
+                            shareExportAspectLabel(exportDimensions.first, exportDimensions.second)
+                        ),
                         color = colors.muted,
                         fontSize = LedgerFont.caption,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -342,7 +353,7 @@ internal fun SharePosterPanel(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(color = colors.accent)
-                    Text("正在读取${selectedRange.label}数据…", color = colors.muted)
+                    Text(shareRes.getString(R.string.share_reading_range, selectedRange.label), color = colors.muted)
                 }
             }
         } else {
@@ -358,7 +369,7 @@ internal fun SharePosterPanel(
                         .width(184.dp)
                         .clickable(
                             role = Role.Button,
-                            onClickLabel = "打开全屏大图预览"
+                            onClickLabel = shareRes.getString(R.string.share_open_fullscreen)
                         ) { fullscreenLayoutKey = selectedLayout.stableKey }
                         .semantics {
                             contentDescription = shareRes.getString(
@@ -381,14 +392,14 @@ internal fun SharePosterPanel(
                 }
             }
             Text(
-                "点击海报查看大图，可双指缩放和拖动",
+                shareRes.getString(R.string.share_open_fullscreen_hint),
                 color = colors.muted,
                 fontSize = LedgerFont.caption,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
 
             Text(
-                "选择布局",
+                shareRes.getString(R.string.share_choose_layout),
                 color = colors.text,
                 fontSize = LedgerFont.body,
                 fontWeight = FontWeight.SemiBold,
@@ -417,7 +428,9 @@ internal fun SharePosterPanel(
                             .semantics(mergeDescendants = true) {
                                 this.selected = selected
                                 role = Role.RadioButton
-                                stateDescription = if (selected) "已选择" else "未选择"
+                                stateDescription = shareRes.getString(
+                if (selected) R.string.share_selected else R.string.share_not_selected
+            )
                                 contentDescription = shareRes.getString(
                                     R.string.share_layout_option_a11y,
                                     shareRes.getString(layout.labelRes),
@@ -449,7 +462,9 @@ internal fun SharePosterPanel(
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .semantics(mergeDescendants = true) {
-                        stateDescription = if (costMasked) "费用已隐藏" else "费用可显示"
+                        stateDescription = shareRes.getString(
+                                    if (costMasked) R.string.share_cost_hidden else R.string.share_cost_visible
+                                )
                     },
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -460,9 +475,11 @@ internal fun SharePosterPanel(
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("隐藏费用", color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
+                    Text(shareRes.getString(R.string.share_hide_cost), color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
                     Text(
-                        if (costMasked) "海报不会接收费用数据" else "海报可显示可证明的费用（如缓存净节省）",
+                        shareRes.getString(
+                                if (costMasked) R.string.share_cost_policy_hidden else R.string.share_cost_policy_visible
+                            ),
                         color = colors.muted,
                         fontSize = LedgerFont.caption
                     )
@@ -518,15 +535,22 @@ internal fun SharePosterPanel(
                         if (generating) {
                             CircularProgressIndicator(color = colors.onPrimaryFill, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("正在生成 PNG…")
+                            Text(shareRes.getString(R.string.share_generating_png))
                         } else {
                             Icon(Icons.Default.Image, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (generationError == null) "生成图片并分享" else "重试生成图片", fontWeight = FontWeight.SemiBold)
+                            Text(
+                            if (generationError == null) {
+                                shareRes.getString(R.string.share_generate_and_share)
+                            } else {
+                                shareRes.getString(R.string.share_retry_generate)
+                            },
+                            fontWeight = FontWeight.SemiBold
+                        )
                         }
                     }
                     Text(
-                        "通过系统分享面板发送 image/png；不包含邮箱、设备 ID、会话 ID 或 API 地址。",
+                        shareRes.getString(R.string.share_transport_note),
                         color = colors.muted,
                         fontSize = LedgerFont.caption,
                         lineHeight = 13.sp
@@ -657,12 +681,12 @@ private fun SharePosterFullscreenPreview(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = 10.dp, top = 8.dp)
-                    .semantics { contentDescription = "关闭大图预览" }
+                    .semantics { contentDescription = shareRes.getString(R.string.share_close_fullscreen) }
             ) {
                 Icon(Icons.Default.Close, contentDescription = null, tint = Color.White)
             }
             Text(
-                "双指或双击缩放 · 拖动查看细节",
+                shareRes.getString(R.string.share_zoom_hint),
                 color = Color.White.copy(alpha = 0.78f),
                 fontSize = LedgerFont.caption,
                 modifier = Modifier
@@ -679,9 +703,10 @@ private fun SharePeriodSelector(
     selectedRange: RangeKey,
     onRangeChange: (RangeKey) -> Unit
 ) {
+    val shareRes = LocalContext.current.resources
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "总结周期",
+            shareRes.getString(R.string.share_period_title),
             color = colors.text,
             fontSize = LedgerFont.body,
             fontWeight = FontWeight.SemiBold,
@@ -689,7 +714,7 @@ private fun SharePeriodSelector(
         )
         if (selectedRange == RangeKey.Custom) {
             Text(
-                "当前海报使用已加载的自定义区间；也可切换为下方预设周期。",
+                shareRes.getString(R.string.share_custom_range_note),
                 color = colors.muted,
                 fontSize = LedgerFont.label
             )
@@ -755,6 +780,7 @@ private fun SharePeriodOption(
     onRangeChange: (RangeKey) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val shareRes = LocalContext.current.resources
     TextButton(
         onClick = { onRangeChange(range) },
         modifier = modifier
@@ -763,7 +789,9 @@ private fun SharePeriodOption(
             .semantics {
                 this.selected = selected
                 role = Role.RadioButton
-                stateDescription = if (selected) "已选择" else "未选择"
+                stateDescription = shareRes.getString(
+                if (selected) R.string.share_selected else R.string.share_not_selected
+            )
             },
         colors = ButtonDefaults.textButtonColors(
             containerColor = if (selected) colors.selected else colors.surface,

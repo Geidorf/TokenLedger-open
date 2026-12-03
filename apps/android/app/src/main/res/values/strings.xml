@@ -746,4 +746,27 @@
     <string name="share_poster_preview_916_a11y">%1$s完整 9 比 16 预览</string>
     <string name="share_fullscreen_preview_a11y">%1$s全屏大图预览，可双指或双击缩放并拖动</string>
     <string name="share_fullscreen_caption">%1$s · %2$d × %3$d · %4$s×</string>
+    <string name="share_chooser_title">分享 TokenLedger 周期总结</string>
+    <string name="share_generate_title">生成周期总结</string>
+    <string name="share_generate_subtitle">按屏幕比例生成高清海报。</string>
+    <string name="share_export_dimensions">高清 %1$d × %2$d（%3$s）</string>
+    <string name="share_reading_range">正在读取%1$s数据…</string>
+    <string name="share_open_fullscreen">打开全屏大图预览</string>
+    <string name="share_open_fullscreen_hint">点击海报查看大图，可双指缩放和拖动</string>
+    <string name="share_choose_layout">选择布局</string>
+    <string name="share_selected">已选择</string>
+    <string name="share_not_selected">未选择</string>
+    <string name="share_cost_hidden">费用已隐藏</string>
+    <string name="share_cost_visible">费用可显示</string>
+    <string name="share_hide_cost">隐藏费用</string>
+    <string name="share_cost_policy_hidden">海报不会接收费用数据</string>
+    <string name="share_cost_policy_visible">海报可显示可证明的费用（如缓存净节省）</string>
+    <string name="share_generating_png">正在生成 PNG…</string>
+    <string name="share_generate_and_share">生成图片并分享</string>
+    <string name="share_retry_generate">重试生成图片</string>
+    <string name="share_transport_note">通过系统分享面板发送 image/png；不包含邮箱、设备 ID、会话 ID 或 API 地址。</string>
+    <string name="share_close_fullscreen">关闭大图预览</string>
+    <string name="share_zoom_hint">双指或双击缩放 · 拖动查看细节</string>
+    <string name="share_period_title">总结周期</string>
+    <string name="share_custom_range_note">当前海报使用已加载的自定义区间；也可切换为下方预设周期。</string>
 </resources>

@@ -746,4 +746,27 @@
     <string name="share_poster_preview_916_a11y">%1$s full 9:16 preview</string>
     <string name="share_fullscreen_preview_a11y">%1$s full-screen preview, pinch or double tap to zoom and drag</string>
     <string name="share_fullscreen_caption">%1$s · %2$d × %3$d · %4$s×</string>
+    <string name="share_chooser_title">Share TokenLedger period summary</string>
+    <string name="share_generate_title">Generate period summary</string>
+    <string name="share_generate_subtitle">Renders a high-resolution poster at screen ratio.</string>
+    <string name="share_export_dimensions">High res %1$d × %2$d (%3$s)</string>
+    <string name="share_reading_range">Reading %1$s data…</string>
+    <string name="share_open_fullscreen">Open full-screen preview</string>
+    <string name="share_open_fullscreen_hint">Tap the poster for a full view; pinch to zoom and drag</string>
+    <string name="share_choose_layout">Choose layout</string>
+    <string name="share_selected">Selected</string>
+    <string name="share_not_selected">Not selected</string>
+    <string name="share_cost_hidden">Cost hidden</string>
+    <string name="share_cost_visible">Cost visible</string>
+    <string name="share_hide_cost">Hide cost</string>
+    <string name="share_cost_policy_hidden">The poster receives no cost data</string>
+    <string name="share_cost_policy_visible">The poster may show provable cost (such as net cache savings)</string>
+    <string name="share_generating_png">Generating PNG…</string>
+    <string name="share_generate_and_share">Generate image and share</string>
+    <string name="share_retry_generate">Retry generating image</string>
+    <string name="share_transport_note">Sent as image/png through the system share sheet; no email, device ID, session ID or API address.</string>
+    <string name="share_close_fullscreen">Close full-screen preview</string>
+    <string name="share_zoom_hint">Pinch or double tap to zoom · drag to inspect</string>
+    <string name="share_period_title">Summary period</string>
+    <string name="share_custom_range_note">This poster uses the loaded custom range; you can switch to a preset below.</string>
 </resources>
