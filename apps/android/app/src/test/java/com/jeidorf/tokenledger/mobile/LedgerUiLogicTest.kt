@@ -1296,9 +1296,9 @@ class LedgerUiLogicTest {
 
     @Test
     fun missingAndZeroBaselineDeltasAreNeverRenderedAsFakePercentages() {
-        assertEquals("同期不可用", deltaPresentation(null).label)
+        assertEquals(DeltaLabelKind.Unavailable, deltaPresentation(null).kind)
         val newUsage = deltaPresentation(MetricDelta(absolute = 100.0, percent = null, direction = "new"))
-        assertEquals("本期新增", newUsage.label)
+        assertEquals(DeltaLabelKind.New, newUsage.kind)
         assertEquals(DeltaTone.Warning, newUsage.tone)
     }
 
@@ -1306,7 +1306,7 @@ class LedgerUiLogicTest {
     fun lowerUsageUsesPositiveToneWithoutChangingMetricMeaning() {
         val result = deltaPresentation(MetricDelta(absolute = -20.0, percent = -10.0, direction = "down"))
         // R-11：|x| ≥ 10 取整，负号用 U+2212（与桌面 formatChangePercent 相同）。
-        assertEquals("−10%", result.label)
+        assertEquals("−10%", result.percentText)
         assertEquals(DeltaTone.Positive, result.tone)
     }
 

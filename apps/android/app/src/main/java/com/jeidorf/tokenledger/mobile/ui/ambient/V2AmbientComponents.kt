@@ -136,12 +136,9 @@ internal fun ambientCadenceLabel(profile: AmbientRenderProfile, res: Resources):
     }
 )
 
-internal fun ambientDirectionalDelta(delta: DeltaPresentation): String = when {
-    delta.label.startsWith("+") || delta.label == "本期新增" -> "↑ ${delta.label}"
-    // 共用的变化率格式用 U+2212 作负号（R-11）；旧的 ASCII 连字符一并认。
-    delta.label.startsWith(MINUS_SIGN) || delta.label.startsWith("-") -> "↓ ${delta.label}"
-    else -> "→ ${delta.label}"
-}
+/** 箭头与说法都由语义决定（ADR-ARCH-287），不再从渲染出来的字符串里猜方向。 */
+internal fun ambientDirectionalDelta(delta: DeltaPresentation, res: Resources): String =
+    "${delta.arrow()} ${delta.render(res)}"
 
 /** 解析不出来时返回 null，「待同步」由调用点从资源取（ADR-ARCH-286）。 */
 internal fun ambientUpdatedTime(state: DashboardUiState): String? =
@@ -698,7 +695,7 @@ internal fun V2AmbientComparisonTable(
                         labelText,
                         values.first,
                         values.second,
-                        delta.label
+                        delta.render(LocalContext.current.resources)
                     )
                     Row(Modifier.semantics { contentDescription = rowA11y }) {
                         Text(
@@ -725,7 +722,7 @@ internal fun V2AmbientComparisonTable(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    delta.label,
+                    delta.render(LocalContext.current.resources),
                     color = palette.deltaColor(delta.tone),
                     fontSize = AmbientFont.bodyLarge,
                     fontFamily = FontFamily.Monospace,

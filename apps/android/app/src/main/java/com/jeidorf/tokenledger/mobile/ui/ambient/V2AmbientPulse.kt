@@ -56,7 +56,7 @@ internal fun V2AmbientPulse(
         stats.summary.cachedTokens
     )
     val delta = deltaPresentation(stats.comparison?.delta?.tokens)
-    val directionalDelta = ambientDirectionalDelta(delta)
+    val directionalDelta = ambientDirectionalDelta(delta, LocalContext.current.resources)
     val series = remember(stats) { ambientRhythmSeries(stats.comparison, stats.trends) }
     val peak = remember(series) {
         (series.current + series.previous).maxOrNull()?.toLong()?.let(::v2FormatTokens) ?: "—"

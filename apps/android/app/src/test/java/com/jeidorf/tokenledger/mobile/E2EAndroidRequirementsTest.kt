@@ -348,11 +348,11 @@ class E2EAndroidRequirementsTest {
 
         // R-11（与桌面 formatChangePercent 同式）：|x| ≥ 10 取整，负号 U+2212。
         val deltaDown = deltaPresentation(MetricDelta(-20.0, -10.0, "down"))
-        assertEquals("−10%", deltaDown.label)
+        assertEquals("−10%", deltaDown.percentText)
         assertEquals(DeltaTone.Positive, deltaDown.tone)
 
         val deltaUp = deltaPresentation(MetricDelta(50.0, 25.0, "up"))
-        assertEquals("+25%", deltaUp.label)
+        assertEquals("+25%", deltaUp.percentText)
         assertEquals(DeltaTone.Warning, deltaUp.tone)
     }
 
@@ -672,11 +672,12 @@ class E2EAndroidRequirementsTest {
     fun tier2_f14_zeroBaselineDeltaProducesNewDirectionWithNullPercent() {
         val newDelta = MetricDelta(absolute = 250.0, percent = null, direction = "new")
         val presentation = deltaPresentation(newDelta)
-        assertEquals("本期新增", presentation.label)
+        // ADR-ARCH-287：断种类，句子在资源里。
+        assertEquals(DeltaLabelKind.New, presentation.kind)
         assertEquals(DeltaTone.Warning, presentation.tone)
 
         val nullDeltaPres = deltaPresentation(null)
-        assertEquals("同期不可用", nullDeltaPres.label)
+        assertEquals(DeltaLabelKind.Unavailable, nullDeltaPres.kind)
         assertEquals(DeltaTone.Neutral, nullDeltaPres.tone)
     }
 

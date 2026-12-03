@@ -611,4 +611,7 @@
     <string name="ambient_cadence_quarter_hour">对齐整点 15 分钟刷新</string>
     <string name="ambient_pending_sync">待同步</string>
     <string name="ambient_date_pattern">M月d日 EEEE</string>
+    <string name="delta_label_new">本期新增</string>
+    <string name="delta_label_no_baseline">无可比基数</string>
+    <string name="delta_label_unavailable">同期不可用</string>
 </resources>

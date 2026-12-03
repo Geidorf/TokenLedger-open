@@ -269,6 +269,7 @@
 - [ADR-ARCH-284](#adr-arch-284) 待机组件 15 条清零 + 按 ADR-ARCH-283 的流程重录两张金图
 - [ADR-ARCH-285](#adr-arch-285) 待机组件读屏文案：8 条 `semantics` 里的话先算成局部量
 - [ADR-ARCH-286](#adr-arch-286) 待机节奏 / 待同步 / 日期模式串：`Locale.getDefault()` 不跟配置走
+- [ADR-ARCH-287](#adr-arch-287) `DeltaPresentation` 拆种类：`ambientDirectionalDelta` 不再从字符串猜方向
 
 ---
 
@@ -6133,3 +6134,29 @@ Kotlin 允许（尾随逗号）但很难看，已统一改回 `,\n locale = …`
 
 **验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0、
 `check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-287 `DeltaPresentation` 拆种类：`ambientDirectionalDelta` 不再从字符串猜方向
+
+**背景**：`LedgerTrendLogic.kt` 的 `DeltaPresentation(label, tone)` 把三种说法（本期新增 / 无可比基数 /
+同期不可用）和「百分比数字」混在同一个 `label` 里。后果有两层：
+
+1. 三种说法不可翻译（英文界面下也说中文）；
+2. `ui/ambient/V2AmbientComponents.kt` 的 `ambientDirectionalDelta` 靠**渲染结果**决定箭头：
+   `label.startsWith("+") || label == "本期新增"` → `↑`。这正是 ADR-ARCH-265 点名的坏味道，
+   也是这个文件最后一条中文（改语言就会让箭头判断失效）。
+
+**决定**：`DeltaPresentation(kind: DeltaLabelKind, percentText: String?, tone)` + `render(res)` + `arrow()`。
+`arrow()` 只看 **kind 与 percentText 的首字符**，`New` 直接给 `↑`，两种「不可比」直接给 `→`。
+`ambientDirectionalDelta(delta, res)` 变成 `"${delta.arrow()} ${delta.render(res)}"` 一行。
+
+**测试同步**：6 处 `assert(X.label)` 改成断 `kind` / `percentText`——`−10%`、`+25%` 这类**数值契约仍逐字断言**
+（它们是 R-11 的格式契约，不是文案）。
+
+**踩坑（第五次）**：`V2AmbientComponents` 里两处 `delta.render(res)` 撞上包名 `androidx.compose.ui.res`
+（那两处作用域里没有 `res` 局部量），改内联 `LocalContext.current.resources`。
+
+**收敛**：`ui/ambient/V2AmbientComponents.kt` **1 → 0**（安卓 **85 文件**、**962 条**），
+`LedgerTrendLogic.kt` **19 → 16**。
+
+**验证**：`android:verify`、`android:check:offline`（88 个 JVM 测试类）、`android:screenshot` 344/0
+（0 张需要重录）、`test:frontend`、`check:architecture`、`check:docs`、`check:copy`。

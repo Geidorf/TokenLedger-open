@@ -2,6 +2,8 @@ package com.jeidorf.tokenledger.mobile
 
 import java.util.Locale
 import kotlin.math.roundToInt
+import android.content.res.Resources
+import com.jeidorf.tokenledger.mobile.R
 
 // 趋势与对比：口径文案、表格行、缺失态说明、scrub 读数。
 //
@@ -44,22 +46,49 @@ internal fun comparisonKindPresentation(kind: String?): ComparisonKindPresentati
 
 internal enum class DeltaTone { Positive, Warning, Neutral }
 
-internal data class DeltaPresentation(val label: String, val tone: DeltaTone)
+/** 变化率的**种类**（ADR-ARCH-287）：三种说法进资源，百分比本身是数据。 */
+internal enum class DeltaLabelKind { Percent, New, NoBaseline, Unavailable }
+
+internal data class DeltaPresentation(
+    val kind: DeltaLabelKind,
+    /** 仅 [DeltaLabelKind.Percent] 有值。 */
+    val percentText: String?,
+    val tone: DeltaTone
+) {
+    fun render(res: Resources): String = when (kind) {
+        DeltaLabelKind.Percent -> percentText ?: ""
+        DeltaLabelKind.New -> res.getString(R.string.delta_label_new)
+        DeltaLabelKind.NoBaseline -> res.getString(R.string.delta_label_no_baseline)
+        DeltaLabelKind.Unavailable -> res.getString(R.string.delta_label_unavailable)
+    }
+
+    /** 箭头由**数据**决定，不看渲染出来的字符串（ADR-ARCH-265：此前靠 `label == "本期新增"`）。 */
+    fun arrow(): String = when (kind) {
+        DeltaLabelKind.New -> "↑"
+        DeltaLabelKind.NoBaseline, DeltaLabelKind.Unavailable -> "→"
+        DeltaLabelKind.Percent -> when {
+            percentText.orEmpty().startsWith("+") -> "↑"
+            percentText.orEmpty().startsWith(MINUS_SIGN) || percentText.orEmpty().startsWith("-") -> "↓"
+            else -> "→"
+        }
+    }
+}
 
 internal fun deltaPresentation(delta: MetricDelta?): DeltaPresentation {
-    if (delta == null) return DeltaPresentation("同期不可用", DeltaTone.Neutral)
-    val label = when {
-        delta.direction == "new" -> "本期新增"
-        delta.percent == null -> "无可比基数"
-        // 数字写法走共用的变化率格式（R-11）；此前这里跟随系统 Locale（德语系统写 +12,5%）。
-        else -> formatChangePercent(delta.percent)
+    if (delta == null) return DeltaPresentation(DeltaLabelKind.Unavailable, null, DeltaTone.Neutral)
+    val kind = when {
+        delta.direction == "new" -> DeltaLabelKind.New
+        delta.percent == null -> DeltaLabelKind.NoBaseline
+        else -> DeltaLabelKind.Percent
     }
+    // 数字写法走共用的变化率格式（R-11）；此前这里跟随系统 Locale（德语系统写 +12,5%）。
+    val label = if (kind == DeltaLabelKind.Percent) formatChangePercent(delta.percent!!) else null
     val tone = when (delta.direction) {
         "down" -> DeltaTone.Positive
         "up", "new" -> DeltaTone.Warning
         else -> DeltaTone.Neutral
     }
-    return DeltaPresentation(label, tone)
+    return DeltaPresentation(kind, label, tone)
 }
 
 internal enum class ReportMetricMode(val storedValue: String) {

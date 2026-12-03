@@ -62,7 +62,7 @@ internal fun V2AmbientGlance(
     )
     val heroLabel = v2FormatTokens(tokens)
     val delta = deltaPresentation(stats.comparison?.delta?.tokens)
-    val directionalDelta = ambientDirectionalDelta(delta)
+    val directionalDelta = ambientDirectionalDelta(delta, LocalContext.current.resources)
     val series = remember(stats) { ambientRhythmSeries(stats.comparison, stats.trends) }
     val density = LocalDensity.current
     BoxWithConstraints(
