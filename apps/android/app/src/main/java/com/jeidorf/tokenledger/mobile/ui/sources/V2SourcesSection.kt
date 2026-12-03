@@ -187,7 +187,7 @@ internal fun V2SourceAnalysis(
                 note = res.getString(
                     R.string.sources_row_note,
                     if (showCost) {
-                        modelCostShareLabel(masked, row.cost?.takeIf { total > 0 }?.let { it / total * 100 })
+                        modelCostShare(masked, row.cost?.takeIf { total > 0 }?.let { it / total * 100 }).render(res)
                     } else {
                         v2Share(row.tokens, max(totalTokens, 1L))
                     },

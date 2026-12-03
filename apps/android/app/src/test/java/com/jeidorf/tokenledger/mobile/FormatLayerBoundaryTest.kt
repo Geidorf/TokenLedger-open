@@ -1,7 +1,8 @@
 package com.jeidorf.tokenledger.mobile
 
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
-import com.jeidorf.tokenledger.mobile.ui.sources.modelCostShareLabel
+import com.jeidorf.tokenledger.mobile.ui.sources.ModelCostShare
+import com.jeidorf.tokenledger.mobile.ui.sources.modelCostShare
 import com.jeidorf.tokenledger.mobile.widget.formatCny
 import com.jeidorf.tokenledger.mobile.widget.formatCompactNumber as widgetCompactNumber
 import com.jeidorf.tokenledger.mobile.widget.formatCompactTokens as widgetCompactTokens
@@ -230,8 +231,8 @@ class FormatLayerBoundaryTest {
         assertEquals("0%", formatSharePercent(0.4))
         assertEquals("33%", formatSharePercent(100.0 / 3))
         assertEquals("不可得", formatSharePercent(Double.NaN))
-        assertEquals("50%", modelCostShareLabel(costMasked = false, sharePercent = 49.5))
-        assertEquals("占比不可得", modelCostShareLabel(costMasked = false, sharePercent = Double.NaN))
+        assertEquals(ModelCostShare.Value("50%"), modelCostShare(costMasked = false, sharePercent = 49.5))
+        assertEquals(ModelCostShare.Unavailable, modelCostShare(costMasked = false, sharePercent = Double.NaN))
     }
 
     // endregion

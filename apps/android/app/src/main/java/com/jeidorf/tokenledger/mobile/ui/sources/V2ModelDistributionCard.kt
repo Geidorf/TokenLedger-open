@@ -163,7 +163,7 @@ internal fun V2ModelDistributionCard(
                     color = palette.violet,
                     label = row.model.name,
                     value = costText,
-                    note = modelCostShareLabel(costMasked, row.costSharePercent),
+                    note = modelCostShare(costMasked, row.costSharePercent).render(res),
                     barFraction = row.cost?.takeIf { !costMasked && maxCost > 0.0 }?.let { (it / maxCost).toFloat().coerceIn(0f, 1f) } ?: 0f,
                     onClick = { onOpenModel(row.model.name) },
                     accessibilityValue = if (costKnown) costText else COST_UNAVAILABLE_SPOKEN

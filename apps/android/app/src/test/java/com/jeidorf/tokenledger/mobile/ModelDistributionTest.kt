@@ -1,7 +1,8 @@
 package com.jeidorf.tokenledger.mobile
 
 import com.jeidorf.tokenledger.mobile.ui.details.displayedHistoryTokenCount
-import com.jeidorf.tokenledger.mobile.ui.sources.modelCostShareLabel
+import com.jeidorf.tokenledger.mobile.ui.sources.ModelCostShare
+import com.jeidorf.tokenledger.mobile.ui.sources.modelCostShare
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -89,8 +90,9 @@ class ModelDistributionTest {
 
     @Test
     fun costPrivacyAlsoMasksShareAndHistoryUsesCombinedCacheOnce() {
-        assertEquals("占比已隐藏", modelCostShareLabel(costMasked = true, sharePercent = 90.0))
-        assertEquals("90%", modelCostShareLabel(costMasked = false, sharePercent = 90.0))
+        // ADR-ARCH-243：只断「是哪一种」，「占比已隐藏」这句措辞归资源文件。
+        assertEquals(ModelCostShare.Hidden, modelCostShare(costMasked = true, sharePercent = 90.0))
+        assertEquals(ModelCostShare.Value("90%"), modelCostShare(costMasked = false, sharePercent = 90.0))
 
         val detail = LogHistoryItem(
             id = 1,

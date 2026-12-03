@@ -226,6 +226,7 @@
 - [ADR-ARCH-240](#adr-arch-240) 口径名先加 `renderLabel(res)`、不删旧 `label`：一个枚举跨九个域，得分批迁
 - [ADR-ARCH-241](#adr-arch-241) 来源卡的组合句拆成「一条模板 + 三个片段」，而不是三段各拼各的
 - [ADR-ARCH-242](#adr-arch-242) 模型分布卡：18 条里 2 条留着——那是枚举自己的名字，不是这一屏的文案
+- [ADR-ARCH-243](#adr-arch-243) 占比的三种结果收成密封类型：纯函数不返回中文，调用点各自渲染
 
 ---
 
@@ -5059,3 +5060,30 @@ Kotlin 里（`"${share} · $cacheNote · ${records} 条记录"`），译文要�
 **验证**：`android:check:offline`、`android:verify`、`android:screenshot`（8 个受影响预览补 `locale` 后
 重录，逐张**像素完全一致**，344 项 0 失败）、`test:frontend` 327、`check:architecture`、`check:copy`
 （安卓 1,486/119 → **1,470/119**——文件数不变，因为这个文件的 2 条枚举名还在）。
+
+## ADR-ARCH-243 占比的三种结果收成密封类型：纯函数不返回中文，调用点各自渲染
+
+**背景**：`ui/sources/V2EntityContent.kt` 38 条中文里有一个**纯函数**混在里面：
+`modelCostShareLabel(costMasked, sharePercent)` 直接返回「占比已隐藏」/「占比不可得」/「90%」。
+它被来源卡与模型分布卡各用一次，也被两个 JVM 测试用；直接改成 `res` 参数会让那两个测试失去靶子。
+
+**决定**：拆成「语义 + 渲染」——
+
+```kotlin
+sealed interface ModelCostShare { data class Value(val text: String); data object Hidden; data object Unavailable }
+fun modelCostShare(costMasked: Boolean, sharePercent: Double?): ModelCostShare   // 纯函数
+fun ModelCostShare.render(res: Resources): String                                 // 渲染
+```
+
+测试改成断言 `ModelCostShare.Hidden` / `Value("90%")` / `Unavailable`——「哪些情况算隐藏」是契约，
+「隐藏这两个字怎么写」不是。这与 ADR-ARCH-235/238 是同一形状，到这里它已经是本仓库处理
+「纯逻辑 vs 界面语言」的固定手法：**能进 composable 的进 composable，进不去的返回语义、由调用点渲染。**
+
+**同一批迁完的**：来源下钻页其余 35 条——错误/不支持两套空态、四个 section 标题与副标题、
+分页三态（载入中/加载更多/加载更多失败/重试加载更多）、离线快照、两个图例、关键上下文六行、
+设备与模型行的「不可得」「N 条记录」「Token 不可得」。复合句一律拆成模板（`%1$s · 显示实际桶时间`、
+`设备 · %1$s`、`%1$d 天`、`%1$s 条记录`），标点不留在 Kotlin 里。
+
+**验证**：`android:check:offline`（87 个 JVM 测试类，含改过的 4 条占比断言）、`android:verify`、
+`android:screenshot`（2 个受影响预览补 `locale` 后重录，像素完全一致，344 项 0 失败）、
+`test:frontend` 327、`check:architecture`、`check:copy`（安卓 1,470/119 → **1,432/118**）。
