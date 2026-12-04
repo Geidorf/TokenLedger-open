@@ -251,6 +251,19 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 按 ADR-ARCH-265 的判据，这已经不是文案迁移，而是**把「百分比 / 绝对量 / 不限额 / 缺值」拆成语义类型**
 （与 ADR-ARCH-324 在 `WidgetQuotaWindow` 上想做的事同一件）。**留给单独一批**，别当零散小口子做。
 
+#### `LedgerQuotaLogic.kt`（6 条）：`quotaAvailableAccessibilityLabel` 是「1 参数契约」，多处以函数引用在用
+
+2026-12-04 试过把 `QuotaSeverity` 的三个档位名（额度充足/偏紧/告急）与 `quotaRecoveryActionLabel`
+的两句换成资源。编译一路追出 9 个文件：`quotaAvailableAccessibilityLabel(percent)` 被
+`presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel)` **当作函数引用传**、
+被挂件与磁贴各调一次、被 `QuotaWindowConsistencyTest` 断言两次。
+加第二个参数（`look` / `res`）会让**函数引用与所有调用点同时失效**，而 `v2QuotaItems`
+是 `LazyListScope` 扩展（`LocalContext` 不在作用域内），连锁到看板主屏的参数表。
+
+**结论：这批要先设计签名再动手**，不是「加个参数」那么简单。建议一次到位：
+`quotaAvailableAccessibilityLabel(percent, look)` + 把 `v2QuotaItems` 的 `TextLookup` 从上层传下来，
+并同步改 `V2AmbientQuotaComponents` 的函数引用（`{ quotaAvailableAccessibilityLabel(it, look) }`）。
+
 ### (R) 安卓界面文案 i18n：**已拍板跟随、按域分批迁移中**（棘轮已立，进度见下表）
 
 **当前进度（2026-12-04 11:15）**：安卓基线 **257 条 / 54 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-357**，
