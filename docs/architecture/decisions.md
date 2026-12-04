@@ -348,6 +348,7 @@
 - [ADR-ARCH-363](#adr-arch-363) 用量拆分的四种「拆不出来」：`SplitResult.Unavailable` 存资源 id 而不是句子
 - [ADR-ARCH-364](#adr-arch-364) 全屏节奏档的图例与角标：契约测试守的是「位置」，锚点要跟着换
 - [ADR-ARCH-365](#adr-arch-365) 挂件卡片的「不可用 / 历史 / +N 来源」：三句都能复用既有键
+- [ADR-ARCH-366](#adr-arch-366) 额度分组名归零：枚举换 `@StringRes`，标题拼接交给模板
 
 ---
 
@@ -7856,6 +7857,21 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 句子就不同**（ADR-ARCH-283/341 的第三次复现）。
 
 **收敛**：`WidgetCardRows.kt` **4 → 0**（整份归零、从基线移除）；安卓 224/47 → **220/46**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-366 额度分组名归零：枚举换 `@StringRes`，标题拼接交给模板
+
+**背景**：`ui/quota/QuotaGrouping.kt` 3 条——`QuotaDisplayGroup` 的三个分组名
+（需关注 / 可用 / 历史），渲染点是 `"${group.label} · $count"`。
+
+**做法**：枚举换成 `@param:StringRes val labelRes: Int`（与 `SplitDimension`/`SplitMetric` 同一手法），
+分组标题改成模板 `quota_group_heading = "%1$s · %2$d"`。
+**为什么标题也入模板**：`· %d` 这半句在英文里位置/写法可能不同，而分组名和数字是两段占位符，
+模板让「谁在前、用不用间隔符」由资源决定，调用点只负责传值。
+
+**收敛**：`QuotaGrouping.kt` **3 → 0**（整份归零、从基线移除）；安卓 220/46 → **217/45**。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

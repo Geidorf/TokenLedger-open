@@ -209,7 +209,7 @@ internal fun V2QuotaGroupHeading(
     count: Int
 ) {
     Text(
-        "${group.label} · $count",
+        stringResource(R.string.quota_group_heading, stringResource(group.labelRes), count),
         color = palette.text,
         style = LedgerType.titleS,
         modifier = Modifier.semantics { heading() }

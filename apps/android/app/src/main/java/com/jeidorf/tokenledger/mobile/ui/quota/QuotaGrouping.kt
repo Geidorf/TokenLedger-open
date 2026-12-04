@@ -10,6 +10,8 @@ import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.effectiveStatus
 import com.jeidorf.tokenledger.mobile.quotaSeverityForFraction
 import java.time.Instant
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
 
 internal fun v2QuotaRemainingFraction(value: QuotaDisplayValue.Progress): Float =
     value.remaining
@@ -21,10 +23,10 @@ internal fun v2QuotaRemainingFraction(value: QuotaDisplayValue.Progress): Float 
 internal const val TODAY_SOURCE_LIMIT = 3
 internal const val TODAY_QUOTA_LIMIT = 2
 
-internal enum class QuotaDisplayGroup(val label: String) {
-    Attention("需关注"),
-    Available("可用"),
-    History("历史")
+internal enum class QuotaDisplayGroup(@param:StringRes val labelRes: Int) {
+    Attention(R.string.quota_group_attention),
+    Available(R.string.quota_group_available),
+    History(R.string.quota_group_history)
 }
 
 internal const val QUOTA_HISTORY_DEFAULT_EXPANDED = false

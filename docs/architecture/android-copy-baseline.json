@@ -36,7 +36,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/LedgerTokens.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Modifiers.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/navigation/V2TopBar.kt": 1,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/quota/QuotaGrouping.kt": 3,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/settings/V2SettingsSheet.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/sources/TodaySourceRows.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/split/V2UsageSplitCard.kt": 1,
