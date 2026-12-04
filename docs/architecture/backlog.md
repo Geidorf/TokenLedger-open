@@ -243,6 +243,14 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 **下次**：先 `grep -rn '打开日历洞察' apps/android/app/src/main` 把**所有**同名写法找出来（这次是
 `ui/adaptive/` 里另有一份），要么一起改、要么先看清断言覆盖的是哪一份，再决定锚点怎么改。
 
+#### `widget/WidgetStateRepository.kt`（5 条）：`availableText` 是「存进缓存的句子」，得先拆语义
+
+2026-12-04 看文件时确认：那 5 条里三条是 `availableText` 的取值（「不限额」「不可用」两处写出），
+两条是 `status` 分支里的状态词。**它们不是「渲染时才组句」，而是写进 `WidgetQuotaProvider` 存下来的值**，
+而 `availableText` 同时被当**条件**用（`window.availableText?.let { ... }`、`takeIf { it == "—" }` 一类）。
+按 ADR-ARCH-265 的判据，这已经不是文案迁移，而是**把「百分比 / 绝对量 / 不限额 / 缺值」拆成语义类型**
+（与 ADR-ARCH-324 在 `WidgetQuotaWindow` 上想做的事同一件）。**留给单独一批**，别当零散小口子做。
+
 ### (R) 安卓界面文案 i18n：**已拍板跟随、按域分批迁移中**（棘轮已立，进度见下表）
 
 **当前进度（2026-12-04 11:15）**：安卓基线 **257 条 / 54 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-357**，
