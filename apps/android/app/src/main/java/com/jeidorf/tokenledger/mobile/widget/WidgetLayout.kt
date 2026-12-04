@@ -71,7 +71,8 @@ internal fun widgetQuotaCaption(provider: WidgetQuotaProvider, look: TextLookup)
     add(
         formatWidgetWindowLabel(
             provider.primary?.label ?: look.text(R.string.ambient_quota_label),
-            provider.primaryIsRoleSubstitute
+            provider.primaryIsRoleSubstitute,
+            look
         )
     )
     formatHiddenWindowCount(provider.hiddenWindowCount)?.let(::add)

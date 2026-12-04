@@ -64,8 +64,12 @@ internal fun widgetQuotaBarValueText(row: WidgetQuotaBarRow, look: TextLookup): 
 }
 
 /** 行标题：全部来源时写「来源 · 窗口」，钉住单一来源时只写窗口（来源在卡头）。 */
-internal fun widgetQuotaBarTitle(row: WidgetQuotaBarRow, pinnedProvider: Boolean): String {
-    val window = row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute) }
+internal fun widgetQuotaBarTitle(
+    row: WidgetQuotaBarRow,
+    pinnedProvider: Boolean,
+    look: TextLookup
+): String {
+    val window = row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute, look) }
     val provider = row.compactProviderName
     return when {
         window == null -> provider
@@ -76,7 +80,7 @@ internal fun widgetQuotaBarTitle(row: WidgetQuotaBarRow, pinnedProvider: Boolean
 
 /** 读屏一行念完：来源、窗口、可用百分比与档位、重置、观测时间。颜色只是第二编码。 */
 internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow, look: TextLookup): String = buildList {
-    add(listOfNotNull(row.providerName, row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute) })
+    add(listOfNotNull(row.providerName, row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute, look) })
         .joinToString(" "))
     when {
         row.status == QuotaProviderStatus.Ok && row.availablePercent != null ->

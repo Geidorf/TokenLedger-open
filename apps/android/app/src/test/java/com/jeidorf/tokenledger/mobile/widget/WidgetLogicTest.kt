@@ -271,8 +271,8 @@ class WidgetLogicTest {
         assertEquals(null, formatHiddenWindowCount(0))
         assertEquals(null, formatHiddenWindowCount(-1))
         assertEquals("+2", formatHiddenWindowCount(2))
-        assertEquals("每周", formatWidgetWindowLabel("每周", roleSubstitute = false))
-        assertEquals("替代·5 小时", formatWidgetWindowLabel("5 小时", roleSubstitute = true))
+        assertEquals("每周", formatWidgetWindowLabel("每周", roleSubstitute = false, look = widgetFixtures()))
+        assertEquals("替代·5 小时", formatWidgetWindowLabel("5 小时", roleSubstitute = true, look = widgetFixtures()))
     }
 
     @Test

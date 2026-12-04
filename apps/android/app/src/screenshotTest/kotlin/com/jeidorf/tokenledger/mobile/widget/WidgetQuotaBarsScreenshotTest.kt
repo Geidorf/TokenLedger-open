@@ -144,7 +144,14 @@ private fun QuotaBarsFixture(
             plan.visible.forEach { row ->
                 Column(Modifier.fillMaxWidth().height(plan.rowHeightDp.dp), verticalArrangement = Arrangement.Center) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(widgetQuotaBarTitle(row, pinnedProvider = false), color = palette.textColor, fontSize = 12.sp,
+                        Text(
+                            widgetQuotaBarTitle(
+                                row,
+                                pinnedProvider = false,
+                                look = com.jeidorf.tokenledger.mobile.ResourceTextLookup(
+                                    androidx.compose.ui.platform.LocalContext.current.resources
+                                )
+                            ), color = palette.textColor, fontSize = 12.sp,
                             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f))
                         row.resetAtMillis

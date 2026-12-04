@@ -67,7 +67,7 @@ internal fun quickTileContent(
         } else {
             look.text(R.string.tile_available_percent, percent)
         }
-        val source = quickTileSourceName(tightest)
+        val source = quickTileSourceName(tightest, look)
         val sub = listOfNotNull(source, if (stale) look.text(R.string.tile_pending_refresh) else null, cost)
             .joinToString(" · ")
         val spoken = buildList {
@@ -111,9 +111,9 @@ internal fun tightestQuotaRow(rows: List<WidgetQuotaBarRow>): WidgetQuotaBarRow?
 }
 
 /** 「Claude 5 小时」「Codex 替代·每周」。 */
-internal fun quickTileSourceName(row: WidgetQuotaBarRow): String = listOfNotNull(
+internal fun quickTileSourceName(row: WidgetQuotaBarRow, look: TextLookup): String = listOfNotNull(
     row.compactProviderName,
-    row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute) }
+    row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute, look) }
 ).joinToString(" ")
 
 private fun isCurrentDay(usage: WidgetUsage, todayStartEpochMs: Long?): Boolean {

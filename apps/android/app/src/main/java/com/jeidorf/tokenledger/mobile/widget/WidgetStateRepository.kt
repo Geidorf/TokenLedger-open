@@ -167,7 +167,7 @@ internal class WidgetStateRepository(context: Context) {
             is QuotaDisplayValue.Absolute -> WidgetQuotaWindow(
                 label = label,
                 availableFraction = null,
-                value = WidgetQuotaValue.Text(absoluteText(value)),
+                value = widgetRemainingValue(value.remaining),
                 status = status
             )
             QuotaDisplayValue.UnlimitedCredits -> WidgetQuotaWindow(
@@ -185,7 +185,7 @@ internal class WidgetStateRepository(context: Context) {
         }
     }
 
-    private fun absoluteText(value: QuotaDisplayValue.Absolute): String = widgetRemainingQuotaText(value.remaining)
+
 
     private suspend fun loadUsage(
         session: MobileSession,

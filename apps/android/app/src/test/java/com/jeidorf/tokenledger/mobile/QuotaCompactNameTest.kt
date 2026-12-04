@@ -52,7 +52,7 @@ class QuotaCompactNameTest {
             groupOrder = 0,
             compactProviderName = "Codex"
         )
-        val title = widgetQuotaBarTitle(row, pinnedProvider = false)
+        val title = widgetQuotaBarTitle(row, pinnedProvider = false, look = widgetFixtures())
         assertEquals("Codex · 5 h", title)
         // 240dp 的额度条在右侧同时有「重置 + 百分比」时，单行标题只剩约 93dp；
         // 11sp 下大约 13–15 个半角字符。这里守的是「不会把额度周期挤掉」。

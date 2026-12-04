@@ -170,6 +170,9 @@ sealed interface WidgetQuotaValue {
     /** 上游给的绝对量文本，例如「剩 12K」。 */
     data class Text(val text: String) : WidgetQuotaValue
 
+    /** 绝对量：只存数字文本，「剩 N」这句话在渲染时落字。 */
+    data class Remaining(val amount: String) : WidgetQuotaValue
+
     /** 不限额的来源。 */
     data object Unlimited : WidgetQuotaValue
 
@@ -184,6 +187,7 @@ sealed interface WidgetQuotaValue {
 internal fun WidgetQuotaValue.render(look: TextLookup): String = when (this) {
     is WidgetQuotaValue.Percent -> "$percent%"
     is WidgetQuotaValue.Text -> text
+    is WidgetQuotaValue.Remaining -> look.text(R.string.widget_remaining_amount, amount)
     WidgetQuotaValue.Unlimited -> look.text(R.string.widget_quota_unlimited)
     WidgetQuotaValue.Unavailable -> look.text(R.string.widget_unavailable)
     is WidgetQuotaValue.Status -> statusLabel(status, look)
@@ -237,9 +241,9 @@ internal fun formatCompactNumber(value: Long): String =
  * 额度绝对量窗口的「剩 N」：只用来源给出的剩余量；剩余量缺失或不是有限数时写「—」，
  * 不拿已用量顶替，也不写「剩 0」（GLB-01，T10.207 评审 P2-1）。
  */
-internal fun widgetRemainingQuotaText(remaining: Double?): String {
-    val value = remaining?.takeIf { it.isFinite() } ?: return "—"
-    return "剩 ${formatCompactNumber(value.roundToLong())}"
+internal fun widgetRemainingValue(remaining: Double?): WidgetQuotaValue {
+    val value = remaining?.takeIf { it.isFinite() } ?: return WidgetQuotaValue.Unavailable
+    return WidgetQuotaValue.Remaining(formatCompactNumber(value.roundToLong()))
 }
 
 /**
@@ -283,8 +287,8 @@ internal fun formatHiddenWindowCount(count: Int): String? =
     count.takeIf { it > 0 }?.let { "+$it" }
 
 /** 角色替换必须有文字语义，不能只依赖琥珀色。 */
-internal fun formatWidgetWindowLabel(label: String, roleSubstitute: Boolean): String =
-    if (roleSubstitute) "替代·$label" else label
+internal fun formatWidgetWindowLabel(label: String, roleSubstitute: Boolean, look: TextLookup): String =
+    if (roleSubstitute) look.text(R.string.widget_label_substituted, label) else label
 
 internal fun formatDeltaArrow(direction: String): String = when (direction) {
     "up" -> "↑"

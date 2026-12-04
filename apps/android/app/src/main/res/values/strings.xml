@@ -1325,4 +1325,6 @@
     <string name="capability_entity_empty">实体看板响应为空</string>
     <string name="capability_legacy_query">旧版接口无法表达该查询</string>
     <string name="widget_quota_unlimited">不限额</string>
+    <string name="widget_remaining_amount">剩 %1$s</string>
+    <string name="widget_label_substituted">替代·%1$s</string>
 </resources>

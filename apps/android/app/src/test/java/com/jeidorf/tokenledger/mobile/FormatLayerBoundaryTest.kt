@@ -7,7 +7,8 @@ import com.jeidorf.tokenledger.mobile.widget.formatCny
 import com.jeidorf.tokenledger.mobile.widget.formatCompactNumber as widgetCompactNumber
 import com.jeidorf.tokenledger.mobile.widget.formatCompactTokens as widgetCompactTokens
 import com.jeidorf.tokenledger.mobile.widget.formatDeltaPercent
-import com.jeidorf.tokenledger.mobile.widget.widgetRemainingQuotaText as widgetRemainingQuota
+import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
+import com.jeidorf.tokenledger.mobile.widget.widgetRemainingValue
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -94,12 +95,13 @@ class FormatLayerBoundaryTest {
     @Test
     fun widgetRemainingQuotaTextNeverTurnsUnknownIntoZero() {
         // T10.207 评审 P2-1（GLB-01）：剩余量缺失时写「—」，不拿已用量顶替、不写「剩 0」。
-        assertEquals("—", widgetRemainingQuota(null))
-        assertEquals("—", widgetRemainingQuota(Double.NaN))
-        assertEquals("—", widgetRemainingQuota(Double.POSITIVE_INFINITY))
-        assertEquals("剩 0", widgetRemainingQuota(0.0))
-        assertEquals("剩 9999", widgetRemainingQuota(9_999.4))
-        assertEquals("剩 1.0M", widgetRemainingQuota(999_950.0))
+        // 值语义化（ADR-ARCH-384）：缺值就是 Unavailable，不再用「—」这种显示文本当断言。
+        assertEquals(WidgetQuotaValue.Unavailable, widgetRemainingValue(null))
+        assertEquals(WidgetQuotaValue.Unavailable, widgetRemainingValue(Double.NaN))
+        assertEquals(WidgetQuotaValue.Unavailable, widgetRemainingValue(Double.POSITIVE_INFINITY))
+        assertEquals(WidgetQuotaValue.Remaining("0"), widgetRemainingValue(0.0))
+        assertEquals(WidgetQuotaValue.Remaining("9999"), widgetRemainingValue(9_999.4))
+        assertEquals(WidgetQuotaValue.Remaining("1.0M"), widgetRemainingValue(999_950.0))
     }
 
     @Test

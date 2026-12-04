@@ -100,7 +100,7 @@ internal fun ProviderBarRow(provider: WidgetQuotaProvider, compact: Boolean = fa
             // 没有意义，compact 版面也不例外；替换窗口同时显示“替代”文字，不能只靠高亮色。
             if (status == QuotaProviderStatus.Ok && window != null) {
                 WidgetText(
-                    formatWidgetWindowLabel(window.label, provider.primaryIsRoleSubstitute),
+                    formatWidgetWindowLabel(window.label, provider.primaryIsRoleSubstitute, widgetLook),
                     if (provider.primaryIsRoleSubstitute) colors.amber else colors.faint,
                     8.sp
                 )
@@ -200,7 +200,7 @@ internal fun QuotaBarRow(row: WidgetQuotaBarRow, plan: WidgetQuotaBarsLayout, pi
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             WidgetText(
-                widgetQuotaBarTitle(row, pinned),
+                widgetQuotaBarTitle(row, pinned, widgetLook),
                 if (row.roleSubstitute) colors.amber else colors.text,
                 12.sp, FontWeight.Medium, modifier = GlanceModifier.defaultWeight()
             )

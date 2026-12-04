@@ -366,6 +366,7 @@
 - [ADR-ARCH-381](#adr-arch-381) 错误管线一次做完：`Local` / `Remote` 与三处「拿不到 Resources」的落点
 - [ADR-ARCH-382](#adr-arch-382) 能力不足的异常改携带资源 id：`DashboardCapabilityException` 也走 `Local`
 - [ADR-ARCH-383](#adr-arch-383) 挂件额度窗口拆出 `WidgetQuotaValue`：值不是句子，状态词才是
+- [ADR-ARCH-384](#adr-arch-384) 挂件最后两条：`Remaining` 只存数字、「替代·X」收 `look`
 
 ---
 
@@ -8241,5 +8242,28 @@ fun WidgetQuotaValue.render(look: TextLookup): String
 
 **收敛**：`WidgetStateRepository.kt` **5 → 0**、`WidgetModel.kt` **3 → 2**；
 安卓 125/25 → **119/24**。文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-384 挂件最后两条：`Remaining` 只存数字、「替代·X」收 `look`
+
+**背景**：ADR-ARCH-383 之后 `WidgetModel` 还剩 2 条——`"剩 N"` 与 `"替代·$label"`。
+两者的共同点是：**都不是「拼句子」，而是「值 + 一个词」**。
+
+**做法**：
+1. `WidgetQuotaValue.Remaining(amount)`：只存数字文本（`"9999"`/`"1.0M"`），
+   `render(look)` 里拼 `widget_remaining_amount = "剩 %1$s"`。于是
+   `widgetRemainingQuotaText` 改名 `widgetRemainingValue`，返回语义值而不是句子；
+2. `formatWidgetWindowLabel(label, roleSubstitute, look)`：`"替代·X"` 走 `widget_label_substituted` 模板；
+3. **测试跟着变强**：`FormatLayerBoundaryTest` 原来断言 `"—"` 与 `"剩 0"` 这两个**显示文本**，
+   现在断言 `WidgetQuotaValue.Unavailable` 与 `Remaining("0")`——**「缺值不写成 0」这条口径由类型守住，
+   而不是由某个字符守住**。
+
+**五个调用点都本来就有 `look`**（`WidgetCardRows`、`WidgetQuotaBars` 两处、`WidgetLayout`、
+`QuickTileContent`），所以这次没有出现 ADR-ARCH-375 那种「一路追签名」的情况；
+`widgetQuotaBarTitle` 与 `quickTileSourceName` 各补一个参数即可。
+
+**收敛**：`WidgetModel.kt` **2 → 0**（整份归零、从基线移除）；安卓 119/24 → **117/23**。
+文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

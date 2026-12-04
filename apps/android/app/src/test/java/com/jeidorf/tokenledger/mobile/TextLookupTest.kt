@@ -160,6 +160,8 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.quota_severity_warning to "额度偏紧",
         R.string.quota_severity_critical to "额度告急",
         R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
+        R.string.widget_remaining_amount to "剩 %1\$s",
+        R.string.widget_label_substituted to "替代·%1\$s",
     )
 )
 
@@ -381,6 +383,8 @@ internal fun tileFixtures(): TextLookup = MapTextLookup(
         R.string.quota_severity_warning to "额度偏紧",
         R.string.quota_severity_critical to "额度告急",
         R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
+        R.string.widget_remaining_amount to "剩 %1\$s",
+        R.string.widget_label_substituted to "替代·%1\$s",
     )
 )
 
@@ -495,6 +499,8 @@ internal fun quotaBarFixtures(): TextLookup = MapTextLookup(
         R.string.quota_severity_warning to "额度偏紧",
         R.string.quota_severity_critical to "额度告急",
         R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
+        R.string.widget_remaining_amount to "剩 %1\$s",
+        R.string.widget_label_substituted to "替代·%1\$s",
     )
 )
 

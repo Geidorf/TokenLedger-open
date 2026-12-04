@@ -148,7 +148,7 @@ class WidgetQuotaBarsTest {
         assertEquals(QuotaProviderStatus.AuthRequired, pending.status)
         assertNull(pending.availableFraction)
         assertEquals("需授权", widgetQuotaBarValueText(pending, quotaBarFixtures()))
-        assertEquals("Codex", widgetQuotaBarTitle(pending, pinnedProvider = false))
+        assertEquals("Codex", widgetQuotaBarTitle(pending, pinnedProvider = false, look = quotaBarFixtures()))
         // 待处理来源排在所有窗口行之后，不挤掉能给数的窗口。
         assertEquals(rows.maxOf { it.rank }, pending.rank)
     }
@@ -167,7 +167,7 @@ class WidgetQuotaBarsTest {
         val rows = widgetQuotaBarRows(listOf(claude, codex), now)
         val pinned = widgetQuotaBarRowsFor(rows, "anthropic-claude-consumer")
         assertEquals(3, pinned.size)
-        assertTrue(pinned.none { widgetQuotaBarTitle(it, pinnedProvider = true).startsWith("Claude") })
+        assertTrue(pinned.none { widgetQuotaBarTitle(it, pinnedProvider = true, look = quotaBarFixtures()).startsWith("Claude") })
         assertTrue(widgetQuotaBarRowsFor(rows, "missing").isEmpty())
     }
 
