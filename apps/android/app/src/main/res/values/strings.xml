@@ -1215,4 +1215,10 @@
     <string name="quota_summary_percent_available">%1$d%% 可用</string>
     <string name="quota_summary_available">可用</string>
     <string name="quota_summary_open_details">打开额度详情</string>
+    <string name="quota_refresh_idle">重新读取</string>
+    <string name="quota_refresh_reading">读取中…</string>
+    <string name="quota_refresh_action">重新读取额度</string>
+    <string name="quota_refresh_action_busy">正在重新读取额度</string>
+    <string name="quota_transport_a11y">%1$s，云端投影 %2$s</string>
+    <string name="quota_transport_visible">%1$s · %2$s</string>
 </resources>

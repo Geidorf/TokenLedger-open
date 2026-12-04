@@ -1215,4 +1215,10 @@
     <string name="quota_summary_percent_available">%1$d%% left</string>
     <string name="quota_summary_available">left</string>
     <string name="quota_summary_open_details">Open quota details</string>
+    <string name="quota_refresh_idle">Reread</string>
+    <string name="quota_refresh_reading">Reading…</string>
+    <string name="quota_refresh_action">Reread quota</string>
+    <string name="quota_refresh_action_busy">Rereading quota</string>
+    <string name="quota_transport_a11y">%1$s, cloud projection %2$s</string>
+    <string name="quota_transport_visible">%1$s · %2$s</string>
 </resources>

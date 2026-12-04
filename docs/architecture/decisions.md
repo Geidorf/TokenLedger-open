@@ -342,6 +342,7 @@
 - [ADR-ARCH-357](#adr-arch-357) 结构占比那一句：小数位归调用点，模板只摆位置（顺手确认它不是死代码）
 - [ADR-ARCH-358](#adr-arch-358) 路由页「N 秒前」与两段播报前缀：三个纯函数各收一条通道
 - [ADR-ARCH-359](#adr-arch-359) 额度摘要卡归零：`onClickLabel` 的坑不是全局的，它是那一处预览的
+- [ADR-ARCH-360](#adr-arch-360) 额度状态卡归零：测量用的两个候选文案也要取资源
 
 ---
 
@@ -7757,3 +7758,18 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-360 额度状态卡归零：测量用的两个候选文案也要取资源
+
+**背景**：`ui/quota/V2QuotaStateCard.kt` 5 条——`V2StableChoiceText` 用来**固定宽度**的两个候选文案
+（「重新读取」「读取中…」）、传输状态行的读屏句与可见句、刷新图标的两种 `contentDescription`。
+
+**做法**：整个文件用 `LocalContext.current.resources` 取字（不做 composable 调用），
+所以 `semantics { }` 里的两句先算成 `spoken` / `visible`；
+**`V2StableChoiceText` 的候选列表也要一起换**——它的作用是「按最长的候选测宽度」，
+如果只换真正显示的那一条、候选仍是中文，英文环境下按钮会按中文宽度占位（这类「看不见的第二份文案」最容易漏）。
+
+**收敛**：`V2QuotaStateCard.kt` **5 → 0**（整份归零、从基线移除）；安卓 246/52 → **241/51**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。
