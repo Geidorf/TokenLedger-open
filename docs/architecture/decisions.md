@@ -355,6 +355,7 @@
 - [ADR-ARCH-370](#adr-arch-370) 六处零散残留一次收掉：`其他` 是参数、不是常量
 - [ADR-ARCH-371](#adr-arch-371) 口径开关的四句读屏文案：`Modifier` 扩展收 `look`，11 个调用点一起加
 - [ADR-ARCH-372](#adr-arch-372) 缓存片段的五个名字：只被测试消费的模型，也该把文案放资源
+- [ADR-ARCH-373](#adr-arch-373) 预算通知改存原因与数字：句子在真的发通知那一刻才落字
 
 ---
 
@@ -7993,5 +7994,25 @@ ADR-ARCH-269 当年只把两个**标签**由调用方传入，句子没动。
 不需要回来再改一遍；现在也没有任何调用点需要 `TextLookup`。
 
 **收敛**：`ModelDistribution.kt` **5 → 0**（整份归零、从基线移除）；安卓 195/37 → **190/36**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-373 预算通知改存原因与数字：句子在真的发通知那一刻才落字
+
+**背景**：`budget/BudgetSnapshots.kt` 7 条——周期名（今日/本周/本月）、指标名（费用/Token），
+以及通知标题/正文两句拼出来的文案。计划层（纯 Kotlin、有单测）在**规划时**就把句子拼好放进
+`BudgetNotification(title, body)`，而真正发通知的 `BudgetAlerts.post(context, …)` 明明握着 `Context`。
+
+**做法**：
+1. `BudgetPeriod` / `BudgetMetric` 换 `@param:StringRes labelRes`；
+2. `BudgetNotification` 改成 `(key, providerLabel, level, percent, period, metric)`——
+   **存「哪条预算、哪一档、多少百分比」，不存句子**；
+3. 标题与正文在 `post()` 里 `context.getString(...)` 落字，三条模板入资源。
+
+**测试因此变强了**：原来断言 `"gpt-5 已超出预算"` 这种整句，现在断言
+`listOf(BudgetLevel.Over to "gpt-5", BudgetLevel.Warn to "Codex")` 与 `percent`、
+`period`、`metric`——**改文案不再误伤测试，改档位/百分比才会**。这是 ADR-ARCH-349 同一条收益。
+
+**收敛**：`BudgetSnapshots.kt` **7 → 0**（整份归零、从基线移除）；安卓 190/36 → **183/35**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

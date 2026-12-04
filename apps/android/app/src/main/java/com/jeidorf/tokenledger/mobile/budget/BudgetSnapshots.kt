@@ -3,6 +3,8 @@ package com.jeidorf.tokenledger.mobile.budget
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.OffsetDateTime
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 预算状态快照（契约 docs/contracts/budget-snapshot-v1.md）的 Android 侧：解析
@@ -18,16 +20,19 @@ enum class BudgetLevel(val wire: String) {
     }
 }
 
-enum class BudgetPeriod(val wire: String, val label: String) {
-    Day("day", "今日"), Week("week", "本周"), Month("month", "本月");
+enum class BudgetPeriod(val wire: String, @param:StringRes val labelRes: Int) {
+    Day("day", R.string.budget_period_day),
+    Week("week", R.string.budget_period_week),
+    Month("month", R.string.budget_period_month);
 
     companion object {
         fun fromWire(value: String): BudgetPeriod? = entries.firstOrNull { it.wire == value }
     }
 }
 
-enum class BudgetMetric(val wire: String, val label: String) {
-    Cost("cost", "费用"), Tokens("tokens", "Token");
+enum class BudgetMetric(val wire: String, @param:StringRes val labelRes: Int) {
+    Cost("cost", R.string.budget_metric_cost),
+    Tokens("tokens", R.string.budget_metric_tokens);
 
     companion object {
         fun fromWire(value: String): BudgetMetric? = entries.firstOrNull { it.wire == value }
@@ -105,7 +110,18 @@ object BudgetSnapshots {
     private fun parseTime(value: String): OffsetDateTime? = runCatching { OffsetDateTime.parse(value) }.getOrNull()
 }
 
-data class BudgetNotification(val key: String, val title: String, val body: String)
+ /**
+ * 一条待发的预算提醒。**存原因和数字、不存句子**：标题与正文在 `BudgetAlerts.post`
+ * 拿到 `Context` 之后才落字（ADR-ARCH-373）。
+ */
+data class BudgetNotification(
+    val key: String,
+    val providerLabel: String,
+    val level: BudgetLevel,
+    val percent: Int,
+    val period: BudgetPeriod,
+    val metric: BudgetMetric
+)
 
 data class BudgetAlertPlan(
     val notifications: List<BudgetNotification>,
@@ -169,14 +185,14 @@ object BudgetAlertPlanner {
         .toSet()
 
     /** 与桌面系统通知同一写法，不写金额。 */
-    fun notification(item: BudgetItem): BudgetNotification {
-        val title = when (item.level) {
-            BudgetLevel.Over -> "${item.label} 已超出预算"
-            else -> "${item.label} 预算已用 ${item.percent}%"
-        }
-        val body = "${item.period.label}${item.metric.label}预算已用 ${item.percent}%"
-        return BudgetNotification(item.key(), title, body)
-    }
+    fun notification(item: BudgetItem): BudgetNotification = BudgetNotification(
+        key = item.key(),
+        providerLabel = item.label,
+        level = item.level,
+        percent = item.percent,
+        period = item.period,
+        metric = item.metric
+    )
 
     fun encodeLedger(ledger: Map<String, Long>): String =
         JSONObject().apply { ledger.forEach { (key, at) -> put(key, at) } }.toString()

@@ -1266,4 +1266,12 @@
     <string name="model_segment_cache_read">Cache read</string>
     <string name="model_segment_cache_write">Cache write</string>
     <string name="model_segment_cache_combined">Cache total</string>
+    <string name="budget_period_day">today</string>
+    <string name="budget_period_week">this week</string>
+    <string name="budget_period_month">this month</string>
+    <string name="budget_metric_cost">cost</string>
+    <string name="budget_metric_tokens">Token</string>
+    <string name="budget_notification_over">%1$s went over budget</string>
+    <string name="budget_notification_used">%1$s budget is %2$d%% used</string>
+    <string name="budget_notification_body">%1$s %2$s budget is %3$d%% used</string>
 </resources>

@@ -550,3 +550,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 六处零散残留：设置页两句、屏幕常亮两种画法、末档「其他」、磁贴无数据读屏句、来源下钻兜底 | 三句复用既有键；`todaySourceRows` 收 `otherLabel` 参数并进 `remember` key；拆分卡的 `onClickLabel` 拿不到资源，宁可留 1 条也不降级读屏文案。五个文件归零，安卓 206/43 → 199/38 | ADR-ARCH-370 |
 | 口径开关 4 句读屏文案：两种描述、状态、动作标签 | `tokenModeToggle` 收 `look`，11 个调用点各加通道；批量替换踩了命名参数、`displayedValue` 位置、契约锚点三处坑并逐条修好。`V2Modifiers` 4 → 0（归零），安卓 199/38 → 195/37 | ADR-ARCH-371 |
 | 模型缓存片段 5 个名字（未命中输入/输出/读/写/合计） | 先确认它只被测试消费，但那 7 条测试守的是模型不变量，**不删**；`ModelCacheSegment` 改存 `@StringRes`。`ModelDistribution` 5 → 0（归零），安卓 195/37 → 190/36 | ADR-ARCH-372 |
+| 预算通知 7 条：周期名、指标名、两条通知文案 | `BudgetNotification` 改存 `(key, providerLabel, level, percent, period, metric)`，句子在 `post()` 拿到 `Context` 时落字；测试从断言整句变成断言档位与百分比。`BudgetSnapshots` 7 → 0（归零），安卓 190/36 → 183/35 | ADR-ARCH-373 |

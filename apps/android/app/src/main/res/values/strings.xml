@@ -1266,4 +1266,12 @@
     <string name="model_segment_cache_read">命中缓存读</string>
     <string name="model_segment_cache_write">缓存写</string>
     <string name="model_segment_cache_combined">缓存合计</string>
+    <string name="budget_period_day">今日</string>
+    <string name="budget_period_week">本周</string>
+    <string name="budget_period_month">本月</string>
+    <string name="budget_metric_cost">费用</string>
+    <string name="budget_metric_tokens">Token</string>
+    <string name="budget_notification_over">%1$s 已超出预算</string>
+    <string name="budget_notification_used">%1$s 预算已用 %2$d%%</string>
+    <string name="budget_notification_body">%1$s%2$s预算已用 %3$d%%</string>
 </resources>
