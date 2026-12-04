@@ -98,6 +98,6 @@ class UsageSplitTest {
     fun accountDimensionIsNeverInventedFromCloudData() {
         val result = splitUsage(stats(), SplitDimension.Account, SplitMetric.Tokens, TokenDisplayMode.Effective, false)
         assertTrue(result is SplitResult.Unavailable)
-        assertEquals(SPLIT_ACCOUNT_UNAVAILABLE, (result as SplitResult.Unavailable).reason)
+        assertEquals(SPLIT_ACCOUNT_UNAVAILABLE, (result as SplitResult.Unavailable).reasonRes)
     }
 }

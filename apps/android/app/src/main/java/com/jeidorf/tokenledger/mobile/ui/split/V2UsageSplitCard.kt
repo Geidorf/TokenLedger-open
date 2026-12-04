@@ -134,7 +134,7 @@ internal fun V2UsageSplitCard(
         )
         when (result) {
             is SplitResult.Unavailable -> Text(
-                result.reason,
+                stringResource(result.reasonRes),
                 color = palette.muted,
                 fontSize = LedgerFont.label,
                 modifier = Modifier.padding(vertical = LedgerSpace.lg)

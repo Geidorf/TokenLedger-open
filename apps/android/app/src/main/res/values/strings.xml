@@ -1231,4 +1231,8 @@
     <string name="heatmap_month_no_trusted">%1$s：尚无可信数据%2$s。双击选择日期</string>
     <string name="heatmap_day_run_single">%1$d 日</string>
     <string name="heatmap_day_run_range">%1$d 日至 %2$d 日</string>
+    <string name="split_unavailable_account">账号来自桌面网关记下的供应商，只保存在那台电脑上，云端没有这份数据。在桌面「用量 › 概览」里可以按账号拆分。</string>
+    <string name="split_unavailable_device_missing">云端这次没有返回设备分布，下拉刷新后再看。</string>
+    <string name="split_unavailable_device_filtered">已按设备筛选，清除设备筛选后才能按设备拆分。</string>
+    <string name="split_unavailable_device_single">只有一台设备上传过这段时间的数据，按设备拆分没有可比的项。</string>
 </resources>

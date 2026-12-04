@@ -345,6 +345,7 @@
 - [ADR-ARCH-360](#adr-arch-360) 额度状态卡归零：测量用的两个候选文案也要取资源
 - [ADR-ARCH-361](#adr-arch-361) 登录页结束段归零：顶层 `val listOf(文案)` 是最容易被忽略的一类硬编码
 - [ADR-ARCH-362](#adr-arch-362) 日历月摘要归零：日期段的「日」字是句子，不是格式
+- [ADR-ARCH-363](#adr-arch-363) 用量拆分的四种「拆不出来」：`SplitResult.Unavailable` 存资源 id 而不是句子
 
 ---
 
@@ -7804,6 +7805,22 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 不是「数字 + 固定后缀」。这正是 ADR-ARCH-307/351 反复遇到的那类：**能拆分的是数字，不是句子**。
 
 **收敛**：`InsightCalendarMonths.kt` **5 → 0**（整份归零、从基线移除）；安卓 236/50 → **231/49**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-363 用量拆分的四种「拆不出来」：`SplitResult.Unavailable` 存资源 id 而不是句子
+
+**背景**：`ui/split/UsageSplit.kt` 里四条 `const val SPLIT_*` 是**原因说明**：
+账号只在桌面、设备分布缺失、已按设备筛选、只有一台设备。`SplitResult.Unavailable(reason: String)` 把它们
+一路带给渲染层原样显示。
+
+**做法**：`Unavailable(@StringRes reasonRes: Int)`；四个常量改成指向 `R.string.split_unavailable_*` 的
+`internal val`（保留同名，测试与调用点不用改结构）；渲染点 `V2UsageSplitCard` 改成 `stringResource(result.reasonRes)`。
+**这四条是「原因」，不是「句子拼接」**——与 ADR-ARCH-349 的 `QuotaNotice` 同构：
+枚举/资源 id 存原因，文案在渲染侧取。`@StringRes` 让编译器帮忙挡住「把字符串塞进 id 位置」。
+
+**收敛**：`UsageSplit.kt` **4 → 0**（整份归零、从基线移除）；安卓 231/49 → **227/48**。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

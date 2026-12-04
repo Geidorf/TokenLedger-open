@@ -1231,4 +1231,8 @@
     <string name="heatmap_month_no_trusted">%1$s: no trusted data yet%2$s. Double tap to pick a day</string>
     <string name="heatmap_day_run_single">day %1$d</string>
     <string name="heatmap_day_run_range">days %1$d to %2$d</string>
+    <string name="split_unavailable_account">Accounts come from providers recorded by the desktop gateway and stay on that computer; the cloud does not have this data. Split by account in Usage › Overview on the desktop.</string>
+    <string name="split_unavailable_device_missing">The cloud did not return a device breakdown this time; pull to refresh and check again.</string>
+    <string name="split_unavailable_device_filtered">A device filter is active; clear it before splitting by device.</string>
+    <string name="split_unavailable_device_single">Only one device uploaded data in this range, so there is nothing to compare.</string>
 </resources>

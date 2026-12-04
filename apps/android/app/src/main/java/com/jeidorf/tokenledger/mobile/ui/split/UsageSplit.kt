@@ -47,14 +47,14 @@ internal sealed interface SplitResult {
         val unknownCount: Int
     ) : SplitResult
 
-    data class Unavailable(val reason: String) : SplitResult
+    data class Unavailable(@param:StringRes val reasonRes: Int) : SplitResult
 }
 
-internal const val SPLIT_ACCOUNT_UNAVAILABLE =
-    "账号来自桌面网关记下的供应商，只保存在那台电脑上，云端没有这份数据。在桌面「用量 › 概览」里可以按账号拆分。"
-internal const val SPLIT_DEVICE_MISSING = "云端这次没有返回设备分布，下拉刷新后再看。"
-internal const val SPLIT_DEVICE_FILTERED = "已按设备筛选，清除设备筛选后才能按设备拆分。"
-internal const val SPLIT_DEVICE_SINGLE = "只有一台设备上传过这段时间的数据，按设备拆分没有可比的项。"
+/** 四种「拆不出来」的原因。**存资源 id、不存句子**：文案由渲染侧取（ADR-ARCH-363）。 */
+internal val SPLIT_ACCOUNT_UNAVAILABLE = R.string.split_unavailable_account
+internal val SPLIT_DEVICE_MISSING = R.string.split_unavailable_device_missing
+internal val SPLIT_DEVICE_FILTERED = R.string.split_unavailable_device_filtered
+internal val SPLIT_DEVICE_SINGLE = R.string.split_unavailable_device_single
 
 /**
  * 把一份云端统计按 [dimension] 拆开。Agent 与模型来自 `tools` / `models`，设备来自
