@@ -322,6 +322,7 @@
 - [ADR-ARCH-337](#adr-arch-337) 挂件额度条：数值与读屏先迁，`resetText` 留给数据模型改造
 - [ADR-ARCH-338](#adr-arch-338) 额度条重置改存时刻：缓存层不该拼句子
 - [ADR-ARCH-339](#adr-arch-339) 用量拆分卡整份归零：两个枚举 + 一句三段拼接的摘要
+- [ADR-ARCH-340](#adr-arch-340) 挂件状态词进资源：先补测试替身，再顺手删掉一段死代码
 
 ---
 
@@ -7320,3 +7321,37 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:verify`、`android:check:offline`（89 个 JVM 测试类）、`android:screenshot` **344/0**
 （2 张拆分预览重录并看图）、`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-340 挂件状态词进资源：先补测试替身，再顺手删掉一段死代码
+
+**背景**：`widget/WidgetCycling.kt` 10 条中文——`statusLabel` 的五个状态词、`providerAccessibilityDescription`
+整句、`"额度周期"`、`"重置时间不可用"`。`statusLabel` 有 **8 个调用点**（`WidgetCardRows`、`TokenLedgerWidget`、
+`WidgetLayout`、`WidgetModeCards`、`WidgetQuotaBars` 两处、`WidgetGraphics`、截图预览两处）。
+
+**这次先做对了顺序**（ADR-ARCH-339 的后记）：**先把键加进测试替身，再改主代码**。
+`MapTextLookup` 缺键只报「missing fixture text for resource id=1080」——id 是离线桩按名字排序生成的，
+认不出是哪个键。用「把 `values/strings.xml` 的名字排序后取第 N 个」反查，才定位到 1080 = `widget_status_ok`。
+其余被踩到的：`widget_available_value`（`quotaBarFixtures` 也要）、`widget_quota_period`、`widget_provider_a11y`。
+**注意 `quotaBarFixtures` / `quotaResetFixtures` / `tileFixtures` 三份替身末尾都是 `widget_reset_minutes`**，
+按字符串替换插入会落进错的那份，必须按函数名切片再插。
+
+**顺手删死代码**：`TokenLedgerWidget.providerCaption` 没有调用点（同名活的是 `widgetQuotaCaption`），直接删。
+
+**两个文案边角**：
+1. 整句读屏改成 6 个占位符的模板后，原来的 `"，${availableText}可用"` 若直接换成共用的
+   `widget_available_value`（值是 `"可用 %1$s"`）会变成「可用，可用 42%」。为此另立 `widget_provider_available_a11y`
+   （`"%1$s可用"`）——**同一串文字在句首和在句中不一定能共用一个键**。
+2. `WidgetGraphics` 的环形图标空态原文是「额度**尚**未同步」，与 `widget_quota_unsynced_short`（「额度未同步」）
+   差一个字。**照抄现有键会改文案**，另立 `widget_quota_unsynced_a11y` 保持逐字一致——这是重录 25 张截图
+   第一次没对上的真正原因。
+
+**截图**：`widget/WidgetLauncherScreenshotTest.kt` 的 **67 个 `@Preview` 一直没写 `locale`**，
+状态词改成读资源后按默认英文渲染，一次红 44 个。补 `locale = "zh-rCN"` 后重录：**41 张逐字节一致**、
+**26 张只差状态符「•」的字形**（Compose 文字与常量的组合方式变了，`•` 走了另一条字体回退路径）。
+逐张看图确认文案与数值全同，按「仅字形回退」接受。
+
+**收敛**：`WidgetCycling.kt` **10 → 2**、`TokenLedgerWidget.kt` **13 → 11**、`WidgetGraphics.kt` **1 → 0**
+（整份归零、从基线移除）；安卓 392/69 → **381/68**。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` **344/0**（67 张重录）、
+`test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。

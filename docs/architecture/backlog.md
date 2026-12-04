@@ -61,30 +61,6 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 **正确顺序**：先给 `v2TopBarTitle` 收 `look`（含测试），再切三个枚举，最后补 UI 落点——
 与 ADR-ARCH-304（`RangeKey`/`WidgetRange` 同批）同构。本次已整体回滚，未留半成品。
 
-#### 挂件启动器截图：67 个 `@Preview` 一直没写 `locale`，一碰状态词就有 25 张要重录
-
-2026-12-04 同批试跑发现：`widget/WidgetLauncherScreenshotTest.kt` 里 **67 个 `@Preview` 全部缺 `locale`**。
-状态词从硬编码中文换成 `ResourceTextLookup` 后，这些预览**按默认（英文）locale 渲染**，
-一次性 44 个红色。批量补 `locale = "zh-rCN"` 后重录：42 张逐字节一致（纯哈希改名）、**25 张像素有差异**。
-
-**25 张为什么变**：中文键值与原硬编码逐字相同，理论上应逐字节一致；差异更可能来自
-`statusLabel` 之外同批改动的调用形态（`Label("${symbol} " + statusLabel(...))` 的换行重排）。
-**下次开工第一步**：`git stash pop` 取回 `wip: WidgetCycling 状态词 i18n`，按
-`sips -s format bmp` 逐张比对这 25 张，确认是排版重排而非文案错位后再 `git rm` 旧图。
-
-#### `widget/WidgetCycling.kt`（10 条）：状态词有 8 个调用点，且测试替身要一次给全
-
-2026-12-04 试过 `statusLabel(status, look)` + `providerAccessibilityDescription(provider, look)`：
-主代码一路改通（`WidgetCardRows`/`TokenLedgerWidget`/`WidgetLayout`/`WidgetModeCards`/`WidgetQuotaBars`/`WidgetGraphics`
-共 8 个调用点都补上了 `look`/`widgetLook`），**卡在测试替身**：`widgetFixtures()` 里没备齐
-`widget_status_ok/_stale/_auth_required/_unsupported`、`widget_quota_period`、`widget_provider_a11y`，
-`MapTextLookup` 缺键会**按 id 抛「missing fixture text for resource id=1063」**——id 是离线桩按名字排序生成的，
-看报错根本认不出缺的是哪个键。
-
-**下次的做法**：先 `grep -n "R.string.widget_status\|R.string.widget_provider\|R.string.widget_quota_period"`
-把要加的键列全，**一次性加进 `widgetFixtures()`**，再改主代码；否则会像这次一样来回试。
-（更好的做法是让 `MapTextLookup` 的缺失报错带上**键名**——那需要在替身里传进 id→名字表，留作改进项。）
-
 #### `widget/WidgetQuotaBars.kt` 剩下的 6 条：`resetText` 有**两个同名但不同类**的字段
 
 2026-12-04 试过把 `WidgetQuotaBarRow.resetText: String?` 一次性换成 `resetAtMillis: Long?` 并迁移

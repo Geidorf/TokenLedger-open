@@ -80,7 +80,7 @@ internal fun ProviderBarRow(provider: WidgetQuotaProvider, compact: Boolean = fa
     Column(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .semantics { contentDescription = providerAccessibilityDescription(provider) }
+            .semantics { contentDescription = providerAccessibilityDescription(provider, widgetLook) }
     ) {
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
@@ -111,7 +111,7 @@ internal fun ProviderBarRow(provider: WidgetQuotaProvider, compact: Boolean = fa
                     status == QuotaProviderStatus.Ok -> window?.availableText ?: "不可用"
                     status == QuotaProviderStatus.Stale ->
                         window?.availableText?.let { "$it 历史" } ?: "历史数据"
-                    else -> statusLabel(status)
+                    else -> statusLabel(status, widgetLook)
                 },
                 if (status == QuotaProviderStatus.Ok) colors.text else providerAccentColor(colors, provider),
                 if (compact) 9.sp else 11.sp,
@@ -145,7 +145,7 @@ internal fun ComboQuotaRow(provider: WidgetQuotaProvider, heightDp: Float, hidde
         createBarBitmap(fraction ?: 0f, colors.trackArgb, providerAccentArgb(colors, provider))
     }
     Column(GlanceModifier.fillMaxWidth().height(heightDp.dp)
-        .semantics { contentDescription = providerAccessibilityDescription(provider) + "，" + widgetQuotaCaption(provider, widgetLook) }) {
+        .semantics { contentDescription = providerAccessibilityDescription(provider, widgetLook) + "，" + widgetQuotaCaption(provider, widgetLook) }) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             WidgetText("${widgetQuotaStatusSymbol(provider)} ${provider.compactName}",
                 colors.text, 11.sp, FontWeight.Bold, modifier = GlanceModifier.defaultWeight())

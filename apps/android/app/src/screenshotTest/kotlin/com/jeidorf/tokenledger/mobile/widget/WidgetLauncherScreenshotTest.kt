@@ -112,7 +112,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                             Spacer(Modifier.width(6.dp))
                             Column() {
                                 Label(widgetQuotaCaption(provider, ResourceTextLookup(LocalContext.current.resources)), color = if(status == QuotaProviderStatus.Ok) muted else accent, lines = 2)
-                                Label("${widgetQuotaStatusSymbol(provider)} ${statusLabel(status)}", color = accent)
+                                Label("${widgetQuotaStatusSymbol(provider)} ${statusLabel(status, ResourceTextLookup(LocalContext.current.resources))}", color = accent)
                             }
                         }
                     }
@@ -149,7 +149,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                                 Label(provider.name + if(plan.compactOverflow && providers.size > plan.visibleCount)
                                     " · +${providers.size - plan.visibleCount}" else "", bold = true)
                                 Label(widgetQuotaCaption(provider, ResourceTextLookup(LocalContext.current.resources)), color = if(status == QuotaProviderStatus.Ok) muted else accent)
-                                Label("${widgetQuotaStatusSymbol(provider)} ${statusLabel(status)}", color = accent)
+                                Label("${widgetQuotaStatusSymbol(provider)} ${statusLabel(status, ResourceTextLookup(LocalContext.current.resources))}", color = accent)
                             }
                         }
                     }
@@ -225,112 +225,112 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
 
 @PreviewTest
 @Preview(name = "Launcher RingDarkOk", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingDarkOkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 400, 200,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDarkStale", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingDarkStaleScreenshot() { LauncherFixture(WidgetMode.MultiRing, 400, 200,
     night = true, masked = false, status = QuotaProviderStatus.Stale) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDarkError", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingDarkErrorScreenshot() { LauncherFixture(WidgetMode.MultiRing, 400, 200,
     night = true, masked = false, status = QuotaProviderStatus.Error) }
 
 @PreviewTest
 @Preview(name = "Launcher RingLightOk", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherRingLightOkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 400, 200,
     night = false, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher RingLightStale", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherRingLightStaleScreenshot() { LauncherFixture(WidgetMode.MultiRing, 400, 200,
     night = false, masked = false, status = QuotaProviderStatus.Stale) }
 
 @PreviewTest
 @Preview(name = "Launcher RingLightError", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherRingLightErrorScreenshot() { LauncherFixture(WidgetMode.MultiRing, 400, 200,
     night = false, masked = false, status = QuotaProviderStatus.Error) }
 
 @PreviewTest
 @Preview(name = "Launcher RingFont150", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 1.5f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingFont150Screenshot() { LauncherFixture(WidgetMode.MultiRing, 320, 200,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher RingFont200", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingFont200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 320, 200,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageDarkOk", device = "spec:width=400dp,height=80dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherUsageDarkOkScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 400, 80,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageDarkQuotaStale", device = "spec:width=400dp,height=80dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherUsageDarkQuotaStaleScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 400, 80,
     night = true, masked = false, status = QuotaProviderStatus.Stale) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageDarkQuotaError", device = "spec:width=400dp,height=80dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherUsageDarkQuotaErrorScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 400, 80,
     night = true, masked = false, status = QuotaProviderStatus.Error) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageLightOk", device = "spec:width=400dp,height=80dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherUsageLightOkScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 400, 80,
     night = false, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageLightQuotaStale", device = "spec:width=400dp,height=80dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherUsageLightQuotaStaleScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 400, 80,
     night = false, masked = false, status = QuotaProviderStatus.Stale) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageLightQuotaError", device = "spec:width=400dp,height=80dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherUsageLightQuotaErrorScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 400, 80,
     night = false, masked = false, status = QuotaProviderStatus.Error) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageFont150", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 1.5f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherUsageFont150Screenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageFont200", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherUsageFont200Screenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
@@ -351,7 +351,7 @@ fun LauncherComboDarkStaleScreenshot() { LauncherFixture(WidgetMode.BarUsage, 40
 
 @PreviewTest
 @Preview(name = "Launcher ComboDarkError", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherComboDarkErrorScreenshot() { LauncherFixture(WidgetMode.BarUsage, 400, 200,
     night = true, masked = false, status = QuotaProviderStatus.Error) }
@@ -372,7 +372,7 @@ fun LauncherComboLightStaleScreenshot() { LauncherFixture(WidgetMode.BarUsage, 4
 
 @PreviewTest
 @Preview(name = "Launcher ComboLightError", device = "spec:width=400dp,height=200dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherComboLightErrorScreenshot() { LauncherFixture(WidgetMode.BarUsage, 400, 200,
     night = false, masked = false, status = QuotaProviderStatus.Error) }
@@ -393,7 +393,7 @@ fun LauncherComboFont200Screenshot() { LauncherFixture(WidgetMode.BarUsage, 320,
 
 @PreviewTest
 @Preview(name = "Launcher UsageMasked", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherUsageMaskedScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
     night = false, masked = true, status = QuotaProviderStatus.Ok) }
@@ -407,70 +407,70 @@ fun LauncherComboMaskedScreenshot() { LauncherFixture(WidgetMode.BarUsage, 320, 
 
 @PreviewTest
 @Preview(name = "Launcher RingAuthDark", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 1.5f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingAuthDarkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 320, 200,
     night = true, masked = false, status = QuotaProviderStatus.AuthRequired) }
 
 @PreviewTest
 @Preview(name = "Launcher RingAuthLight", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 1.5f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherRingAuthLightScreenshot() { LauncherFixture(WidgetMode.MultiRing, 320, 200,
     night = false, masked = false, status = QuotaProviderStatus.AuthRequired) }
 
 @PreviewTest
 @Preview(name = "Launcher ComboAuthDark", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 1.5f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherComboAuthDarkScreenshot() { LauncherFixture(WidgetMode.BarUsage, 320, 200,
     night = true, masked = false, status = QuotaProviderStatus.AuthRequired) }
 
 @PreviewTest
 @Preview(name = "Launcher ComboAuthLight", device = "spec:width=320dp,height=200dp,dpi=160", fontScale = 1.5f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherComboAuthLightScreenshot() { LauncherFixture(WidgetMode.BarUsage, 320, 200,
     night = false, masked = false, status = QuotaProviderStatus.AuthRequired) }
 
 @PreviewTest
 @Preview(name = "Launcher NeedLoginDark", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherNeedLoginDarkScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
     night = true, masked = false, status = QuotaProviderStatus.Ok, empty = WidgetState.NeedLogin) }
 
 @PreviewTest
 @Preview(name = "Launcher NeedLoginLight", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherNeedLoginLightScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
     night = false, masked = false, status = QuotaProviderStatus.Ok, empty = WidgetState.NeedLogin) }
 
 @PreviewTest
 @Preview(name = "Launcher NoDataDark", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherNoDataDarkScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
     night = true, masked = false, status = QuotaProviderStatus.Ok, empty = WidgetState.NoData) }
 
 @PreviewTest
 @Preview(name = "Launcher NoDataLight", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherNoDataLightScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
     night = false, masked = false, status = QuotaProviderStatus.Ok, empty = WidgetState.NoData) }
 
 @PreviewTest
 @Preview(name = "Launcher ComboInsufficient", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherComboInsufficientScreenshot() { LauncherFixture(WidgetMode.BarUsage, 320, 80,
     night = true, masked = false, status = QuotaProviderStatus.Ok) }
 
 
 @PreviewTest
-@Preview(name = "Launcher Usage320", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Launcher Usage320", device = "spec:width=320dp,height=80dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun LauncherUsage320Screenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80) }
 
@@ -480,208 +480,208 @@ fun LauncherUsage320Screenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 
 fun LauncherCombo320Screenshot() { LauncherFixture(WidgetMode.BarUsage, 320, 200) }
 
 @PreviewTest
-@Preview(name = "Launcher Ring200", device = "spec:width=200dp,height=200dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Launcher Ring200", device = "spec:width=200dp,height=200dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun LauncherRing200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 200, 200) }
 
 @PreviewTest
-@Preview(name = "Launcher UsageStacked200", device = "spec:width=320dp,height=120dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Launcher UsageStacked200", device = "spec:width=320dp,height=120dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun LauncherUsageStacked200Screenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 120) }
 
 @PreviewTest
-@Preview(name = "Launcher UsageHistoryDark", device = "spec:width=320dp,height=80dp,dpi=160")
+@Preview(name = "Launcher UsageHistoryDark", device = "spec:width=320dp,height=80dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun LauncherUsageHistoryDarkScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
     night = true, freshness = "2天前") }
 
 @PreviewTest
-@Preview(name = "Launcher UsageHistoryLight", device = "spec:width=320dp,height=80dp,dpi=160")
+@Preview(name = "Launcher UsageHistoryLight", device = "spec:width=320dp,height=80dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun LauncherUsageHistoryLightScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
     night = false, freshness = "2天前") }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150DarkOk", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 1f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150DarkOkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100,
     realRingFixture = true, night = true, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150DarkStale", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 1f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150DarkStaleScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100,
     realRingFixture = true, night = true, status = QuotaProviderStatus.Stale) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150DarkError", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 1f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150DarkErrorScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100,
     realRingFixture = true, night = true, status = QuotaProviderStatus.Error) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150DarkAuthRequired", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 1f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150DarkAuthRequiredScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100,
     realRingFixture = true, night = true, status = QuotaProviderStatus.AuthRequired) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150DarkFont200", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 2f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150DarkFont200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100, night = true, realRingFixture = true) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150LightOk", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 1f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150LightOkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100,
     realRingFixture = true, night = false, status = QuotaProviderStatus.Ok) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150LightStale", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 1f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150LightStaleScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100,
     realRingFixture = true, night = false, status = QuotaProviderStatus.Stale) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150LightError", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 1f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150LightErrorScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100,
     realRingFixture = true, night = false, status = QuotaProviderStatus.Error) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150LightAuthRequired", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 1f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150LightAuthRequiredScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100,
     realRingFixture = true, night = false, status = QuotaProviderStatus.AuthRequired) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150LightFont200", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 2f,
-    uiMode = Configuration.UI_MODE_NIGHT_NO)
+    uiMode = Configuration.UI_MODE_NIGHT_NO, locale = "zh-rCN")
 @Composable
 fun LauncherRingDefault150LightFont200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 100, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal110x100Dark", device = "spec:width=110dp,height=100dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal110x100Dark", device = "spec:width=110dp,height=100dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal110x100DarkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 110, 100, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal110x100Light", device = "spec:width=110dp,height=100dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal110x100Light", device = "spec:width=110dp,height=100dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal110x100LightScreenshot() { LauncherFixture(WidgetMode.MultiRing, 110, 100, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal150x99Dark", device = "spec:width=150dp,height=99dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal150x99Dark", device = "spec:width=150dp,height=99dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal150x99DarkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 99, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal150x99Light", device = "spec:width=150dp,height=99dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal150x99Light", device = "spec:width=150dp,height=99dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal150x99LightScreenshot() { LauncherFixture(WidgetMode.MultiRing, 150, 99, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal180x100Dark", device = "spec:width=180dp,height=100dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal180x100Dark", device = "spec:width=180dp,height=100dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal180x100DarkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 180, 100, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal180x100Light", device = "spec:width=180dp,height=100dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal180x100Light", device = "spec:width=180dp,height=100dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal180x100LightScreenshot() { LauncherFixture(WidgetMode.MultiRing, 180, 100, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal188x99Dark", device = "spec:width=188dp,height=99dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal188x99Dark", device = "spec:width=188dp,height=99dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal188x99DarkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 188, 99, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal188x99Light", device = "spec:width=188dp,height=99dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal188x99Light", device = "spec:width=188dp,height=99dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal188x99LightScreenshot() { LauncherFixture(WidgetMode.MultiRing, 188, 99, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal200x99Dark", device = "spec:width=200dp,height=99dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal200x99Dark", device = "spec:width=200dp,height=99dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal200x99DarkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 200, 99, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal200x99Light", device = "spec:width=200dp,height=99dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal200x99Light", device = "spec:width=200dp,height=99dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal200x99LightScreenshot() { LauncherFixture(WidgetMode.MultiRing, 200, 99, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal240x80Dark", device = "spec:width=240dp,height=80dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal240x80Dark", device = "spec:width=240dp,height=80dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal240x80DarkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 240, 80, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal240x80Light", device = "spec:width=240dp,height=80dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal240x80Light", device = "spec:width=240dp,height=80dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal240x80LightScreenshot() { LauncherFixture(WidgetMode.MultiRing, 240, 80, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal320x99Dark", device = "spec:width=320dp,height=99dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal320x99Dark", device = "spec:width=320dp,height=99dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal320x99DarkScreenshot() { LauncherFixture(WidgetMode.MultiRing, 320, 99, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal320x99Light", device = "spec:width=320dp,height=99dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocal320x99Light", device = "spec:width=320dp,height=99dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal320x99LightScreenshot() { LauncherFixture(WidgetMode.MultiRing, 320, 99, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal110x100DarkFont200", device = "spec:width=110dp,height=100dp,dpi=160", fontScale = 2f)
+@Preview(name = "Launcher RingLocal110x100DarkFont200", device = "spec:width=110dp,height=100dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal110x100DarkFont200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 110, 100, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal110x100LightFont200", device = "spec:width=110dp,height=100dp,dpi=160", fontScale = 2f)
+@Preview(name = "Launcher RingLocal110x100LightFont200", device = "spec:width=110dp,height=100dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal110x100LightFont200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 110, 100, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal180x100DarkFont200", device = "spec:width=180dp,height=100dp,dpi=160", fontScale = 2f)
+@Preview(name = "Launcher RingLocal180x100DarkFont200", device = "spec:width=180dp,height=100dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal180x100DarkFont200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 180, 100, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal180x100LightFont200", device = "spec:width=180dp,height=100dp,dpi=160", fontScale = 2f)
+@Preview(name = "Launcher RingLocal180x100LightFont200", device = "spec:width=180dp,height=100dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal180x100LightFont200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 180, 100, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal200x90DarkFont200", device = "spec:width=200dp,height=90dp,dpi=160", fontScale = 2f)
+@Preview(name = "Launcher RingLocal200x90DarkFont200", device = "spec:width=200dp,height=90dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal200x90DarkFont200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 200, 90, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal200x90LightFont200", device = "spec:width=200dp,height=90dp,dpi=160", fontScale = 2f)
+@Preview(name = "Launcher RingLocal200x90LightFont200", device = "spec:width=200dp,height=90dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal200x90LightFont200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 200, 90, night = false, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal200x120DarkFont150", device = "spec:width=200dp,height=120dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Launcher RingLocal200x120DarkFont150", device = "spec:width=200dp,height=120dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal200x120DarkFont150Screenshot() { LauncherFixture(WidgetMode.MultiRing, 200, 120, night = true, realRingFixture = true) }
 
 @PreviewTest
-@Preview(name = "Launcher RingLocal200x120LightFont150", device = "spec:width=200dp,height=120dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Launcher RingLocal200x120LightFont150", device = "spec:width=200dp,height=120dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocal200x120LightFont150Screenshot() { LauncherFixture(WidgetMode.MultiRing, 200, 120, night = false, realRingFixture = true) }
 
 /** 合成接缝回归：options预算宽240dp，实际父容器150dp；不是N2301实测尺寸。 */
 @PreviewTest
-@Preview(name = "Launcher RingLocalOption240Parent150Dark", device = "spec:width=150dp,height=90dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocalOption240Parent150Dark", device = "spec:width=150dp,height=90dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocalOption240Parent150DarkScreenshot() {
     LauncherFixture(WidgetMode.MultiRing, 240, 90, night = true, realRingFixture = true)
@@ -689,7 +689,7 @@ fun LauncherRingLocalOption240Parent150DarkScreenshot() {
 
 /** 合成接缝回归：options预算宽240dp，实际父容器150dp；不是N2301实测尺寸。 */
 @PreviewTest
-@Preview(name = "Launcher RingLocalOption240Parent150Light", device = "spec:width=150dp,height=90dp,dpi=160", fontScale = 1f)
+@Preview(name = "Launcher RingLocalOption240Parent150Light", device = "spec:width=150dp,height=90dp,dpi=160", fontScale = 1f, locale = "zh-rCN")
 @Composable
 fun LauncherRingLocalOption240Parent150LightScreenshot() {
     LauncherFixture(WidgetMode.MultiRing, 240, 90, night = false, realRingFixture = true)

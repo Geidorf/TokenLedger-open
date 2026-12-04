@@ -60,7 +60,7 @@ internal fun widgetQuotaBarValueText(row: WidgetQuotaBarRow, look: TextLookup): 
     QuotaProviderStatus.Stale -> row.availablePercent
         ?.let { look.text(R.string.tile_stale_percent, it) }
         ?: look.text(R.string.ambient_quota_history)
-    else -> statusLabel(row.status)
+    else -> statusLabel(row.status, look)
 }
 
 /** 行标题：全部来源时写「来源 · 窗口」，钉住单一来源时只写窗口（来源在卡头）。 */
@@ -83,7 +83,7 @@ internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow, look: TextLooku
             add(quotaAvailableAccessibilityLabel(row.availablePercent))
         row.status == QuotaProviderStatus.Stale && row.availablePercent != null ->
             add(look.text(R.string.tile_stale_a11y, row.availablePercent))
-        else -> add(statusLabel(row.status))
+        else -> add(statusLabel(row.status, look))
     }
     add(
         row.resetAtMillis?.let { formatQuotaBarReset(it - System.currentTimeMillis(), look) }

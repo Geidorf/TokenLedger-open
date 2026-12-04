@@ -51,6 +51,8 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.jeidorf.tokenledger.mobile.MainActivity
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 // 挂件的位图图形：环形仪表与条形位图。
 //
@@ -83,9 +85,10 @@ internal fun QuotaRingGauge(provider: WidgetQuotaProvider?, diameter: Dp) {
             progressArgb = ringColor
         )
     }
+    val gaugeLook = ResourceTextLookup(LocalContext.current.resources)
     val description = when {
-        provider == null -> "额度尚未同步"
-        else -> providerAccessibilityDescription(provider)
+        provider == null -> gaugeLook.text(R.string.widget_quota_unsynced_a11y)
+        else -> providerAccessibilityDescription(provider, gaugeLook)
     }
     Box(
         modifier = GlanceModifier

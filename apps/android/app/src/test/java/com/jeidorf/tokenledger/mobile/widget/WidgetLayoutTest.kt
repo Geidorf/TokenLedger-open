@@ -86,7 +86,7 @@ class WidgetLayoutTest {
         for (status in listOf(QuotaProviderStatus.Error, QuotaProviderStatus.AuthRequired)) {
             val error = p.copy(status = status)
             assertFalse(widgetQuotaValue(error, widgetFixtures()).contains("57"))
-            assertFalse(providerAccessibilityDescription(error).contains("57"))
+            assertFalse(providerAccessibilityDescription(error, widgetFixtures()).contains("57"))
             assertTrue(widgetQuotaStatusSymbol(error) != "●")
         }
         assertEquals("历史 57%", widgetQuotaValue(p.copy(status = QuotaProviderStatus.Stale), widgetFixtures()))

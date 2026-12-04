@@ -1,6 +1,8 @@
 package com.jeidorf.tokenledger.mobile.widget
 
 import com.jeidorf.tokenledger.mobile.QuotaWindowSnapshot
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /**
  * 小组件配置选择与阈值的**纯逻辑**（T8.5/T8.7）。此文件刻意不 import 任何 Android/Glance/Compose 类型，
@@ -78,28 +80,39 @@ internal fun widgetUsageLayout(
 internal fun shouldUseCompactWidgetMessage(heightDp: Float, fontScale: Float): Boolean =
     WidgetMetrics.isShort(heightDp) || fontScale >= 1.4f
 
-internal fun statusLabel(status: com.jeidorf.tokenledger.mobile.QuotaProviderStatus): String =
+internal fun statusLabel(
+    status: com.jeidorf.tokenledger.mobile.QuotaProviderStatus,
+    look: TextLookup
+): String = look.text(
     when (status) {
-        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Ok -> "可用"
-        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Stale -> "历史数据"
-        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.AuthRequired -> "需授权"
-        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Error -> "不可用"
-        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Unsupported -> "不支持"
+        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Ok -> R.string.widget_status_ok
+        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Stale -> R.string.widget_status_stale
+        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.AuthRequired -> R.string.widget_status_auth_required
+        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Error -> R.string.widget_unavailable
+        com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Unsupported -> R.string.widget_status_unsupported
     }
+)
 
 /** TalkBack 的一个额度单元同时包含来源、周期、状态、合法数值、重置与更新时间。 */
-internal fun providerAccessibilityDescription(provider: WidgetQuotaProvider): String {
+internal fun providerAccessibilityDescription(provider: WidgetQuotaProvider, look: TextLookup): String {
     val window = provider.primary
     val mayExposeValue = provider.status == com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Ok ||
         provider.status == com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Stale
     val value = if (window != null && mayExposeValue) {
-        "，${window.availableText}可用"
+        look.text(R.string.widget_provider_available_a11y, window.availableText)
     } else {
         ""
     }
-    val reset = provider.resetText ?: "重置时间不可用"
-    return "${provider.name}，${window?.label ?: "额度周期"}，${statusLabel(provider.status)}" +
-        "$value，$reset，更新于${provider.freshnessText}"
+    val reset = provider.resetText ?: look.text(R.string.widget_reset_unavailable)
+    return look.text(
+        R.string.widget_provider_a11y,
+        provider.name,
+        window?.label ?: look.text(R.string.widget_quota_period),
+        statusLabel(provider.status, look),
+        value,
+        reset,
+        provider.freshnessText
+    )
 }
 
 /** 默认展示稳定排序后的前三个来源；配置了单一来源时只保留该来源。 */

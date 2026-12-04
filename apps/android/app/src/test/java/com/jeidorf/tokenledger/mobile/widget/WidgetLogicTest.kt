@@ -12,6 +12,7 @@ import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 /**
  * 小组件纯逻辑单测（T8.7）。仅覆盖脱离 Android 框架的纯函数（切换循环、阈值分档、
@@ -397,18 +398,18 @@ class WidgetLogicTest {
             stale = status == QuotaProviderStatus.Stale
         )
 
-        val fresh = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Ok))
+        val fresh = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Ok), widgetFixtures())
         assertTrue(fresh.contains("Codex · 工作账号"))
         assertTrue(fresh.contains("每周"))
         assertTrue(fresh.contains("42%可用"))
         assertTrue(fresh.contains("2h 后重置"))
         assertTrue(fresh.contains("更新于8 分钟前"))
 
-        val stale = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Stale))
+        val stale = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Stale), widgetFixtures())
         assertTrue(stale.contains("历史数据"))
         assertTrue(stale.contains("42%可用"))
 
-        val error = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Error))
+        val error = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Error), widgetFixtures())
         assertTrue(error.contains("不可用"))
         assertTrue(!error.contains("42%"))
     }

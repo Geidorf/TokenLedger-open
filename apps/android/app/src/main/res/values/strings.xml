@@ -671,6 +671,7 @@
     <string name="widget_theme_dark_description">始终使用低眩光深色卡片</string>
     <string name="widget_locked_mode">当前卡片固定为「%1$s」。</string>
     <string name="widget_quota_unsynced_short">额度未同步</string>
+    <string name="widget_quota_unsynced_a11y">额度尚未同步</string>
     <string name="widget_usage_unsynced_short">用量未同步</string>
     <string name="widget_dash_usage_unsynced">— 用量未同步</string>
     <string name="widget_dash_quota_unsynced">— 额度未同步</string>
@@ -1092,4 +1093,11 @@
     <string name="split_empty">当前范围没有数据</string>
     <string name="split_collapse">收起</string>
     <string name="split_expand_all">查看全部 %1$d 项</string>
+    <string name="widget_status_ok">可用</string>
+    <string name="widget_status_stale">历史数据</string>
+    <string name="widget_status_auth_required">需授权</string>
+    <string name="widget_status_unsupported">不支持</string>
+    <string name="widget_quota_period">额度周期</string>
+    <string name="widget_provider_available_a11y">%1$s可用</string>
+    <string name="widget_provider_a11y">%1$s，%2$s，%3$s，%4$s，%5$s，更新于%6$s</string>
 </resources>

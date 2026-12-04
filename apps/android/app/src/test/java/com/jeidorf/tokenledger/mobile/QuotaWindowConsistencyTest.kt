@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 /**
  * 同一额度窗口四处同数（T10.207 / T10.172 C1，A-Q2）。
@@ -162,7 +163,7 @@ class QuotaWindowConsistencyTest {
             assertEquals("$tag 小组件行值", "可用 $n%", widgetQuotaValue(widgetProvider, widgetFixtures()))
             assertTrue(
                 "$tag 小组件读屏须念同一个数",
-                providerAccessibilityDescription(widgetProvider).contains("，$n%可用")
+                providerAccessibilityDescription(widgetProvider, widgetFixtures()).contains("，$n%可用")
             )
 
             // 应用内挂件预览（V2WidgetQuotaPill）：同一个整数折回比例，再走 widgetAvailabilityBand。

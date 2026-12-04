@@ -187,12 +187,6 @@ private fun WidgetState.Ready.displayedProviders(config: WidgetConfig): List<Wid
     } else widgetLayoutProviders(quota?.providers.orEmpty(), config.providerId)
 }
 
-private fun providerCaption(provider: WidgetQuotaProvider): String = when (provider.status) {
-    QuotaProviderStatus.Ok -> provider.primary?.label ?: "额度"
-    QuotaProviderStatus.Stale -> "历史 · ${provider.freshnessText}"
-    else -> statusLabel(provider.status)
-}
-
 @Composable
 internal fun providerCaptionColor(provider: WidgetQuotaProvider): ColorProvider =
     if (provider.status == QuotaProviderStatus.Ok) {

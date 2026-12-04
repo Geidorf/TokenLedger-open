@@ -115,7 +115,7 @@ internal fun MultiRingQuotaCard(
                 Spacer(GlanceModifier.width(6.dp))
                 Column() {
                     WidgetText(widgetQuotaCaption(provider, widgetLook), providerCaptionColor(provider), 11.sp, maxLines = 2)
-                    WidgetText("${widgetQuotaStatusSymbol(provider)} ${statusLabel(provider.status)}",
+                    WidgetText("${widgetQuotaStatusSymbol(provider)} ${statusLabel(provider.status, widgetLook)}",
                         providerAccentColor(LocalWidgetColors.current, provider), 11.sp)
                 }
             }
@@ -135,7 +135,7 @@ internal fun MultiRingQuotaCard(
                         11.sp, FontWeight.Bold, align = TextAlign.Center)
                     WidgetText(widgetQuotaCaption(provider, widgetLook), providerCaptionColor(provider),
                         11.sp, align = TextAlign.Center)
-                    WidgetText("${widgetQuotaStatusSymbol(provider)} ${statusLabel(provider.status)}",
+                    WidgetText("${widgetQuotaStatusSymbol(provider)} ${statusLabel(provider.status, widgetLook)}",
                         providerAccentColor(LocalWidgetColors.current, provider), 11.sp,
                         align = TextAlign.Center)
                 }

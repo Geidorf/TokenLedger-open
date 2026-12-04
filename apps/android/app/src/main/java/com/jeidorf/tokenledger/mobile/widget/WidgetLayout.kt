@@ -84,7 +84,7 @@ internal fun widgetQuotaValue(provider: WidgetQuotaProvider, look: TextLookup): 
     QuotaProviderStatus.Stale -> provider.primary?.availableText
         ?.let { look.text(R.string.widget_stale_value, it) }
         ?: look.text(R.string.ambient_quota_history)
-    else -> statusLabel(provider.status)
+    else -> statusLabel(provider.status, look)
 }
 
 internal fun widgetQuotaStatusSymbol(provider: WidgetQuotaProvider): String = when (provider.status) {
@@ -114,7 +114,7 @@ internal fun widgetLayoutDescription(
                 add(
                     look.text(
                         R.string.widget_a11y_provider_clause,
-                        providerAccessibilityDescription(it),
+                        providerAccessibilityDescription(it, look),
                         widgetQuotaCaption(it, look)
                     )
                 )

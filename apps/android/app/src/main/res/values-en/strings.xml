@@ -671,6 +671,7 @@
     <string name="widget_theme_dark_description">Always use a low glare dark card</string>
     <string name="widget_locked_mode">This card is fixed to “%1$s”.</string>
     <string name="widget_quota_unsynced_short">Quota not synced</string>
+    <string name="widget_quota_unsynced_a11y">quota not synced yet</string>
     <string name="widget_usage_unsynced_short">Usage not synced</string>
     <string name="widget_dash_usage_unsynced">— usage not synced</string>
     <string name="widget_dash_quota_unsynced">— quota not synced</string>
@@ -1092,4 +1093,11 @@
     <string name="split_empty">No data in this range</string>
     <string name="split_collapse">Collapse</string>
     <string name="split_expand_all">Show all %1$d</string>
+    <string name="widget_status_ok">available</string>
+    <string name="widget_status_stale">cached data</string>
+    <string name="widget_status_auth_required">needs sign-in</string>
+    <string name="widget_status_unsupported">unsupported</string>
+    <string name="widget_quota_period">quota period</string>
+    <string name="widget_provider_available_a11y">%1$s available</string>
+    <string name="widget_provider_a11y">%1$s, %2$s, %3$s, %4$s, %5$s, updated %6$s</string>
 </resources>

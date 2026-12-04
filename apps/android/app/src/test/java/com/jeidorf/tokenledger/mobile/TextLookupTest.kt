@@ -57,13 +57,24 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.ambient_quota_label to "额度",
         R.string.widget_usage_description to "%1\$s有效 Token %2\$s，预估费用 %3\$s，更新于%4\$s",
         R.string.widget_quota_unsynced_short to "额度未同步",
+        R.string.widget_quota_unsynced_a11y to "额度尚未同步",
         R.string.widget_usage_unsynced_short to "用量未同步",
         R.string.widget_pinned_source_missing to "所选来源暂时读不到",
         R.string.widget_a11y_need_login to "TokenLedger，需要登录",
         R.string.widget_a11y_no_data to "TokenLedger，暂无数据",
         R.string.widget_a11y_provider_clause to "%1\$s，%2\$s",
         R.string.widget_a11y_clause_separator to "；",
-        R.string.widget_hidden_sources to "+%1\$d 来源"
+        R.string.widget_hidden_sources to "+%1\$d 来源",
+        // ADR-ARCH-340：状态词、额度周期句与 provider 整句读屏（providerAccessibilityDescription 用）。
+        R.string.widget_status_ok to "可用",
+        R.string.widget_status_stale to "历史数据",
+        R.string.widget_status_auth_required to "需授权",
+        R.string.widget_status_unsupported to "不支持",
+        R.string.widget_quota_period to "额度周期",
+        R.string.widget_provider_a11y to "%1\$s，%2\$s，%3\$s，%4\$s，%5\$s，更新于%6\$s",
+        R.string.widget_provider_available_a11y to "%1\$s可用",
+        R.string.widget_reset_unavailable to "重置时间不可用",
+        R.string.widget_updated_at to "更新于 %1\$s"
     )
 )
 
@@ -235,7 +246,15 @@ internal fun tileFixtures(): TextLookup = MapTextLookup(
         R.string.widget_reset_days to "%1\$d 天后重置",
         R.string.widget_reset_hours_minutes to "%1\$d 小时 %2\$d 分钟后重置",
         R.string.widget_reset_hours to "%1\$d 小时后重置",
-        R.string.widget_reset_minutes to "%1\$d 分钟后重置"
+        R.string.widget_reset_minutes to "%1\$d 分钟后重置",
+        R.string.widget_status_ok to "可用",
+        R.string.widget_status_stale to "历史数据",
+        R.string.widget_status_auth_required to "需授权",
+        R.string.widget_status_unsupported to "不支持",
+        R.string.widget_quota_period to "额度周期",
+        R.string.widget_provider_a11y to "%1\$s，%2\$s，%3\$s，%4\$s，%5\$s，更新于%6\$s",
+        R.string.widget_provider_available_a11y to "%1\$s可用",
+        R.string.ambient_quota_label to "额度"
     )
 )
 
@@ -302,7 +321,11 @@ internal fun quotaBarFixtures(): TextLookup = MapTextLookup(
         R.string.widget_reset_days to "%1\$d 天后重置",
         R.string.widget_reset_hours_minutes to "%1\$d 小时 %2\$d 分钟后重置",
         R.string.widget_reset_hours to "%1\$d 小时后重置",
-        R.string.widget_reset_minutes to "%1\$d 分钟后重置"
+        R.string.widget_reset_minutes to "%1\$d 分钟后重置",
+        R.string.widget_status_ok to "可用",
+        R.string.widget_status_stale to "历史数据",
+        R.string.widget_status_auth_required to "需授权",
+        R.string.widget_status_unsupported to "不支持"
     )
 )
 
