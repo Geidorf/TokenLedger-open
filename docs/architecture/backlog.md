@@ -341,19 +341,17 @@ fun dashboardErrorText(error: DashboardUiError, res: Resources): String
 
 ### (R) 安卓界面文案 i18n：**已拍板跟随、按域分批迁移中**（棘轮已立，进度见下表）
 
-**当前进度（2026-12-04 15:55）**：安卓基线 **125 条 / 25 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-382**，
-**100 个文件整份归零**。剩余 125 条已经**全部定性**，只有两类还能在本机推进：
+**当前进度（2026-12-04 17:10）**：安卓基线 **116 条 / 22 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-385**，
+**103 个文件整份归零**。剩余 116 条**已全部定性，本机可执行项为 0**：
 
 | 定性 | 条数 | 说明 |
 |---|---|---|
-| 需产品拍板 | **41** | `DailyQuote`(25 古典引文)、`WallpaperModel`(16 壁纸)，与「壁纸 43 条」同级 |
+| 需产品拍板 | **45** | `DailyQuote`(25 古典引文)、`WallpaperModel`(16)、`RoutingWallpaperRenderer`(4) 壁纸，与「壁纸 43 条」同级 |
 | 上游数据而非文案 | **36** | `RoutingSnapshots`(19)、`QuotaLabels`(17)：去重表、时长正则与快照里的 `description` 由桌面写进 payload |
-| 仅预览夹具 | **8** | `V2ChartQuotaPreview`：只服务截图基准，用户看不到；改它会牵动十几张金图 |
-| 开发期断言 | **10** | `error(...)` / `check(...)` 的现场说明（ADR-ARCH-380 已定性不迁） |
+| 仅预览夹具 | **8** | `V2ChartQuotaPreview`：只服务截图基准，用户看不到 |
+| 开发期断言 | **14** | `error(...)` / `check(...)` / `require(...)` 的现场说明（ADR-ARCH-380 已定性不迁） |
 | 已定格兼容常量 | **6** | `LedgerFormatting` 的遗留 API（ADR-ARCH-329） |
-| **需先拆语义类型** | **8** | `WidgetStateRepository`(5) + `WidgetModel`(3)：`availableText` 既当值又当条件（`"不限额"`/`"不可用"`/`"剩 N"`），要拆成 `WidgetQuotaValue` 之类的语义类型才谈得上迁移 |
-| 已知例外 | 16 | 顶栏 `onClickLabel`(1)、拆分卡 `onClickLabel`(1)、海报 `ClipData` 标签(1)、分享标题(1)、壁纸（4）等，各自在本文件里有专条记录 |
-**50+ 个文件整份归零**。剩下的按性质分类，**先看分类再动手**：
+| 已知例外 | **7** | `V2TopBar`/`V2UsageSplitCard` 的 `onClickLabel`（各 1，PreviewAnnotationDescriptor 例外）、`SharePosterSharing` 的 `ClipData` 标签、`ShareSummary` 的分享标题、`DashboardUiState` 的过期默认句、`V2AmbientGlance`/`V2WidgetPreviewCard` 的预览专用句 |
 
 | 类别 | 文件（条数） | 结论 |
 |---|---|---|
