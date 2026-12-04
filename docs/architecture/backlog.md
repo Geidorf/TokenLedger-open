@@ -61,6 +61,17 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 **正确顺序**：先给 `v2TopBarTitle` 收 `look`（含测试），再切三个枚举，最后补 UI 落点——
 与 ADR-ARCH-304（`RangeKey`/`WidgetRange` 同批）同构。本次已整体回滚，未留半成品。
 
+#### 挂件启动器截图：67 个 `@Preview` 一直没写 `locale`，一碰状态词就有 25 张要重录
+
+2026-12-04 同批试跑发现：`widget/WidgetLauncherScreenshotTest.kt` 里 **67 个 `@Preview` 全部缺 `locale`**。
+状态词从硬编码中文换成 `ResourceTextLookup` 后，这些预览**按默认（英文）locale 渲染**，
+一次性 44 个红色。批量补 `locale = "zh-rCN"` 后重录：42 张逐字节一致（纯哈希改名）、**25 张像素有差异**。
+
+**25 张为什么变**：中文键值与原硬编码逐字相同，理论上应逐字节一致；差异更可能来自
+`statusLabel` 之外同批改动的调用形态（`Label("${symbol} " + statusLabel(...))` 的换行重排）。
+**下次开工第一步**：`git stash pop` 取回 `wip: WidgetCycling 状态词 i18n`，按
+`sips -s format bmp` 逐张比对这 25 张，确认是排版重排而非文案错位后再 `git rm` 旧图。
+
 #### `widget/WidgetCycling.kt`（10 条）：状态词有 8 个调用点，且测试替身要一次给全
 
 2026-12-04 试过 `statusLabel(status, look)` + `providerAccessibilityDescription(provider, look)`：
