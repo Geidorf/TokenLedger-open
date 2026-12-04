@@ -1261,4 +1261,9 @@
     <string name="token_toggle_hint_value">%1$s Token %2$s，双击切换为%3$s Token</string>
     <string name="token_toggle_state">当前为%1$s Token</string>
     <string name="token_toggle_action">切换为%1$s Token</string>
+    <string name="model_segment_input_miss">未命中输入</string>
+    <string name="model_segment_output">输出</string>
+    <string name="model_segment_cache_read">命中缓存读</string>
+    <string name="model_segment_cache_write">缓存写</string>
+    <string name="model_segment_cache_combined">缓存合计</string>
 </resources>

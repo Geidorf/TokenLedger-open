@@ -354,6 +354,7 @@
 - [ADR-ARCH-369](#adr-arch-369) 趋势区的空态与读数：`trendAvailabilityMessage` 收通道，守卫测试扫描面要跟着挪
 - [ADR-ARCH-370](#adr-arch-370) 六处零散残留一次收掉：`其他` 是参数、不是常量
 - [ADR-ARCH-371](#adr-arch-371) 口径开关的四句读屏文案：`Modifier` 扩展收 `look`，11 个调用点一起加
+- [ADR-ARCH-372](#adr-arch-372) 缓存片段的五个名字：只被测试消费的模型，也该把文案放资源
 
 ---
 
@@ -7976,3 +7977,21 @@ ADR-ARCH-269 当年只把两个**标签**由调用方传入，句子没动。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331（两条锚点已同步）。
+
+## ADR-ARCH-372 缓存片段的五个名字：只被测试消费的模型，也该把文案放资源
+
+**背景**：`ModelDistribution.kt` 的 `modelCacheBreakdown()` 产出 `ModelCacheSegment(kind, label, tokens)`，
+五个 `label` 是「未命中输入／输出／命中缓存读／缓存写／缓存合计」。
+
+**先查了它到底是不是死代码**：`grep` 全仓，main 里只有它自己的声明，调用点全在
+`ModelDistributionTest`、`StatsJsonTest`。**但它不是纯死代码**——那 7 条测试守的是
+「显式 read/write 拆分才认、溢出时 `totalTokens` 为 null、合计不重不漏」这些**模型不变量**，
+删函数就得连着删掉这些断言，等于用「减两行基线」换掉一层保险（ADR-ARCH-329 的老结论）。
+
+**做法**：`ModelCacheSegment(..., @param:StringRes labelRes: Int, ...)`，五个名字入资源。
+**存 id 而不是句子**：将来这个分段真的接到界面上时，渲染侧 `stringResource` 就能取，
+不需要回来再改一遍；现在也没有任何调用点需要 `TextLookup`。
+
+**收敛**：`ModelDistribution.kt` **5 → 0**（整份归零、从基线移除）；安卓 195/37 → **190/36**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

@@ -1261,4 +1261,9 @@
     <string name="token_toggle_hint_value">%1$s tokens %2$s, double tap to switch to %3$s tokens</string>
     <string name="token_toggle_state">Currently %1$s tokens</string>
     <string name="token_toggle_action">Switch to %1$s tokens</string>
+    <string name="model_segment_input_miss">Input miss</string>
+    <string name="model_segment_output">Output</string>
+    <string name="model_segment_cache_read">Cache read</string>
+    <string name="model_segment_cache_write">Cache write</string>
+    <string name="model_segment_cache_combined">Cache total</string>
 </resources>
