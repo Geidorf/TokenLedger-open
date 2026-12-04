@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.jeidorf.tokenledger.mobile.QuotaNotice
 
 internal data class QuotaRequestKey(
     val requestId: Long,
@@ -116,7 +117,7 @@ internal class QuotaSyncCoordinator(
                         savedAtEpochMillis = cached.savedAtEpochMillis,
                         evaluatedAtEpochMillis = now,
                         refreshing = false,
-                        warning = "正在显示本机保存的历史快照"
+                        warning = QuotaNotice.CachedSnapshot
                     )
                 }
             }
@@ -197,7 +198,7 @@ internal class QuotaSyncCoordinator(
                         showingCachedData = true,
                         evaluatedAtEpochMillis = timeProvider.nowEpochMillis(),
                         refreshing = false,
-                        warning = "云端返回了较旧的额度修订，已保留较新的本机快照"
+                        warning = QuotaNotice.StaleRevisionKept
                     ) ?: QuotaUiState.Unsynced()
                 }
                 scheduleQuotaFreshness()
@@ -252,9 +253,9 @@ internal class QuotaSyncCoordinator(
             if (quotaMatches(requestKey)) {
                 _quotaState.value = QuotaUiState.Unsynced(
                     if (error is QuotaContractException || error is SupabaseResponseTooLargeException) {
-                        "额度同步响应无法安全读取"
+                        QuotaNotice.UnreadableResponse
                     } else {
-                        "当前云端尚未部署额度同步"
+                        QuotaNotice.NotDeployed
                     }
                 )
             }
@@ -264,12 +265,11 @@ internal class QuotaSyncCoordinator(
         if (quotaMatches(requestKey)) {
             val available = _quotaState.value as? QuotaUiState.Available
             val message = when {
-                error is IOException -> "网络不可用，额度区域保留历史快照"
-                error is SupabaseHttpException && error.status == 401 ->
-                    "额度同步鉴权暂不可用，统计看板不受影响"
+                error is IOException -> QuotaNotice.NetworkDown
+                error is SupabaseHttpException && error.status == 401 -> QuotaNotice.AuthUnavailable
                 error is SupabaseHttpException && (error.status == 408 || error.status == 429 || error.status >= 500) ->
-                    "额度同步暂时不可用，统计看板不受影响"
-                else -> "额度同步暂时不可用"
+                    QuotaNotice.ServiceDegraded
+                else -> QuotaNotice.SyncFailed
             }
             _quotaState.value = available?.copy(
                 showingCachedData = true,

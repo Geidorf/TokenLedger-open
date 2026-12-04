@@ -406,8 +406,8 @@ internal fun V2AmbientQuotaBoard(
     val quota = state.quota
     if (quota !is QuotaUiState.Available) {
         val message = when (quota) {
-            is QuotaUiState.Unsynced -> quota.message
-            is QuotaUiState.Unavailable -> quota.message
+            is QuotaUiState.Unsynced -> stringResource(quota.notice.messageRes)
+            is QuotaUiState.Unavailable -> stringResource(quota.notice.messageRes)
             else -> stringResource(R.string.ambient_quota_loading)
         }
         Column(modifier) {

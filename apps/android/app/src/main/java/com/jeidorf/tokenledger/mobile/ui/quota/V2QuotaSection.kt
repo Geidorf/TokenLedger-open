@@ -74,7 +74,7 @@ internal fun LazyListScope.v2QuotaItems(
             V2QuotaStateCard(
                 palette = palette,
                 title = stringResource(R.string.quota_state_unsynced),
-                body = quota.message,
+                body = stringResource(quota.notice.messageRes),
                 actionLabel = quotaRecoveryActionLabel(quota, refreshing = dashboardLoading),
                 actionEnabled = !dashboardLoading,
                 onAction = onRefresh
@@ -84,7 +84,7 @@ internal fun LazyListScope.v2QuotaItems(
             V2QuotaStateCard(
                 palette = palette,
                 title = stringResource(R.string.quota_state_unavailable),
-                body = quota.message,
+                body = stringResource(quota.notice.messageRes),
                 actionLabel = quotaRecoveryActionLabel(quota, refreshing = dashboardLoading),
                 actionEnabled = !dashboardLoading,
                 onAction = onRefresh
@@ -142,7 +142,15 @@ internal fun LazyListScope.v2QuotaItems(
                     }
                 }
             }
-            quota.warning?.let { warning -> item(key = "quota-warning", contentType = "status") { V2QuotaStateCard(palette, stringResource(R.string.quota_warning_title), warning) } }
+            quota.warning?.let { warning ->
+                item(key = "quota-warning", contentType = "status") {
+                    V2QuotaStateCard(
+                        palette,
+                        stringResource(R.string.quota_warning_title),
+                        stringResource(warning.messageRes)
+                    )
+                }
+            }
             val paceNow = Instant.ofEpochMilli(quota.evaluatedAtEpochMillis)
             val anyPaceLine = providers.any { provider ->
                 quotaCapabilityTrustsTimeline(provider.capability) &&

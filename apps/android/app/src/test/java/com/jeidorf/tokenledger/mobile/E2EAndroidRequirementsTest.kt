@@ -26,6 +26,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.QuotaNotice
 
 /**
  * End-to-End Requirement-Driven Test Suite covering F-01 through F-27
@@ -493,8 +494,8 @@ class E2EAndroidRequirementsTest {
     @Test
     fun tier1_f24_componentInteractiveStatesDistinguishLoadingAndRecovery() {
         assertNull(quotaRecoveryActionLabel(QuotaUiState.Loading))
-        assertEquals("重新读取额度", quotaRecoveryActionLabel(QuotaUiState.Unavailable("网络异常")))
-        assertEquals("正在读取额度…", quotaRecoveryActionLabel(QuotaUiState.Unavailable("网络异常"), refreshing = true))
+        assertEquals("重新读取额度", quotaRecoveryActionLabel(QuotaUiState.Unavailable(QuotaNotice.NetworkDown)))
+        assertEquals("正在读取额度…", quotaRecoveryActionLabel(QuotaUiState.Unavailable(QuotaNotice.NetworkDown), refreshing = true))
 
         assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false, look = formattingFixtures()))
         assertEquals("正在刷新看板，当前仍显示上一次可验证快照", dashboardLoadingAccessibilityDescription(showingCachedData = true, look = formattingFixtures()))
@@ -788,7 +789,7 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier2_f24_refreshingUnavailableQuotaShowsLoadingActionLabel() {
-        val refreshingUnavailable = QuotaUiState.Unavailable("网络超时")
+        val refreshingUnavailable = QuotaUiState.Unavailable(QuotaNotice.NetworkDown)
         assertEquals("正在读取额度…", quotaRecoveryActionLabel(refreshingUnavailable, refreshing = true))
 
         val refreshingLoading = QuotaUiState.Loading

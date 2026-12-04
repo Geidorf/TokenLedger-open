@@ -1152,4 +1152,13 @@
     <string name="routing_live_empty_signed_out">打开 TokenLedger 登录后显示实时路由</string>
     <string name="routing_live_empty_too_small">请放大以显示实时路由</string>
     <string name="routing_rerouted_badge">已切换</string>
+    <string name="quota_notice_cached_snapshot">正在显示本机保存的历史快照</string>
+    <string name="quota_notice_stale_revision">云端返回了较旧的额度修订，已保留较新的本机快照</string>
+    <string name="quota_notice_unreadable">额度同步响应无法安全读取</string>
+    <string name="quota_notice_not_deployed">当前云端尚未部署额度同步</string>
+    <string name="quota_notice_network">网络不可用，额度区域保留历史快照</string>
+    <string name="quota_notice_auth">额度同步鉴权暂不可用，统计看板不受影响</string>
+    <string name="quota_notice_service">额度同步暂时不可用，统计看板不受影响</string>
+    <string name="quota_notice_failed">额度同步暂时不可用</string>
+    <string name="quota_notice_never_synced">尚未从桌面端同步额度快照</string>
 </resources>

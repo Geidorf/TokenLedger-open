@@ -30,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.QuotaNotice
 
 class LedgerUiLogicTest {
     private fun <T> withDefaultTimeZone(id: String, block: () -> T): T =
@@ -211,12 +212,12 @@ class LedgerUiLogicTest {
         )
         assertEquals(
             "重新读取额度",
-            quotaRecoveryActionLabel(QuotaUiState.Unavailable("网络不可用"))
+            quotaRecoveryActionLabel(QuotaUiState.Unavailable(QuotaNotice.NetworkDown))
         )
         assertEquals(
             "正在读取额度…",
             quotaRecoveryActionLabel(
-                QuotaUiState.Unavailable("网络不可用"),
+                QuotaUiState.Unavailable(QuotaNotice.NetworkDown),
                 refreshing = true
             )
         )

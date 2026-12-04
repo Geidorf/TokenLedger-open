@@ -331,6 +331,7 @@
 - [ADR-ARCH-346](#adr-arch-346) 路由 live 模型整份归零：`look` 早在签名里，缺的只是「先看原文再写模板」
 - [ADR-ARCH-347](#adr-arch-347) 路由 live 挂件：7 条进资源，`网关` 留给位图渲染器
 - [ADR-ARCH-348](#adr-arch-348) 位图渲染器的最后一个中文：给 `render` 加一个标签参数
+- [ADR-ARCH-349](#adr-arch-349) 额度同步提示改存枚举：句子的过期问题在「原因」这一层同样存在
 
 ---
 
@@ -7533,3 +7534,30 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 文案逐字未变，截图零重录。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0。
+
+## ADR-ARCH-349 额度同步提示改存枚举：句子的过期问题在「原因」这一层同样存在
+
+**背景**：`coordinator/QuotaSyncCoordinator.kt` 8 条中文——两处 `warning`（正在显示历史快照 / 云端修订更旧）、
+两处 `Unsynced` 原因、四处失败分类。它们都不是「拼出来的显示格式」，而是**七种失败原因**：
+网络不可用、鉴权失效、服务降级、服务挂了、响应读不懂、云端没部署、保留旧修订。
+
+**做法**：
+1. 新增 `enum class QuotaNotice(@param:StringRes val messageRes: Int)` 九个值，`QuotaUiState.Available.warning`
+   与 `QuotaUiState.Unsynced.notice`、`QuotaUiState.Unavailable.notice` 都存它；
+2. 协调器只决定**是哪一种原因**，渲染侧（`V2QuotaSection`、`V2AmbientQuotaComponents`、`V2QuotaSummaryCard`）才取资源；
+3. 测试从「断言句子包含『较旧』」变成「断言等于 `QuotaNotice.StaleRevisionKept`」——**枚举断言比字符串包含强**，
+   以后改文案不会误伤测试。
+
+**两个结构性收获**：
+- `V2QuotaSummaryCard` 的 `is Unsynced -> Text("尚未从桌面同步额度快照")` 是**第二份手写副本**，
+  与 `Unsynced` 的默认句子不一致（「桌面端」vs「桌面」）；改成读同一个枚举后副本自动消失。
+- `Unavailable(message: String)` 原本只能塞自由文本，是这批里唯一「协调器不得不产生字符串」的地方；
+  把它也改成 `notice` 之后，**协调器里再没有任何用户可见字符串**。
+
+**截图**：两张额度恢复预览的正文从「网络不可用，额度同步暂时不可用。」变成枚举里那条规范文案，
+按新渲染重录并看图确认布局未变。
+
+**收敛**：`QuotaSyncCoordinator.kt` **8 → 0**（归零、从基线移除）、`DashboardUiState.kt` **2 → 1**；
+安卓 315/61 → **305/60**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0（2 张重录）、`test:frontend` 331。

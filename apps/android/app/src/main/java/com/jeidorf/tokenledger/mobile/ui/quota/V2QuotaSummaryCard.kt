@@ -46,6 +46,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun V2QuotaSummaryCard(
@@ -66,8 +67,16 @@ internal fun V2QuotaSummaryCard(
     ) {
         when (quota) {
             QuotaUiState.Loading -> Text("额度快照读取中…", color = palette.muted)
-            is QuotaUiState.Unsynced -> Text("尚未从桌面同步额度快照", color = palette.muted, fontSize = LedgerFont.label)
-            is QuotaUiState.Unavailable -> Text(quota.message, color = palette.muted, fontSize = LedgerFont.label)
+            is QuotaUiState.Unsynced -> Text(
+                stringResource(quota.notice.messageRes),
+                color = palette.muted,
+                fontSize = LedgerFont.label
+            )
+            is QuotaUiState.Unavailable -> Text(
+                stringResource(quota.notice.messageRes),
+                color = palette.muted,
+                fontSize = LedgerFont.label
+            )
             is QuotaUiState.Available -> {
                 val windows = quotaProgressWindowsForDisplay(quota.snapshot.providers, limit = limit)
                 if (windows.isEmpty()) {

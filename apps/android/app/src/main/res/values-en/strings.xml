@@ -1152,4 +1152,13 @@
     <string name="routing_live_empty_signed_out">Open TokenLedger and sign in to see live routing</string>
     <string name="routing_live_empty_too_small">Enlarge to show live routing</string>
     <string name="routing_rerouted_badge">rerouted</string>
+    <string name="quota_notice_cached_snapshot">Showing the snapshot saved on this device</string>
+    <string name="quota_notice_stale_revision">Cloud returned an older revision, keeping the newer local snapshot</string>
+    <string name="quota_notice_unreadable">Quota sync response could not be read safely</string>
+    <string name="quota_notice_not_deployed">Quota sync is not deployed on the cloud yet</string>
+    <string name="quota_notice_network">Network unavailable, keeping the saved snapshot</string>
+    <string name="quota_notice_auth">Quota sync sign-in is unavailable, the dashboard is unaffected</string>
+    <string name="quota_notice_service">Quota sync is temporarily unavailable, the dashboard is unaffected</string>
+    <string name="quota_notice_failed">Quota sync is temporarily unavailable</string>
+    <string name="quota_notice_never_synced">No quota snapshot synced from the desktop yet</string>
 </resources>

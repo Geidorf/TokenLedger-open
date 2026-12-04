@@ -1,5 +1,8 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.R
+import androidx.annotation.StringRes
+
 /** Lifecycle-owned authentication state. Auth expiry is intentionally distinct from a network error. */
 sealed interface DashboardSessionState {
     data object Restoring : DashboardSessionState
@@ -89,11 +92,41 @@ sealed interface DashboardUiError {
     data class Unexpected(override val message: String) : DashboardUiError
 }
 
+/** 额度同步的用户可见提示。**存枚举、不存句子**：文案由渲染侧从资源取（ADR-ARCH-349）。 */
+enum class QuotaNotice(@param:StringRes val messageRes: Int) {
+    /** 正在显示本机保存的历史快照。 */
+    CachedSnapshot(R.string.quota_notice_cached_snapshot),
+
+    /** 云端返回更旧的修订，保留较新的本机快照。 */
+    StaleRevisionKept(R.string.quota_notice_stale_revision),
+
+    /** 响应无法安全读取（契约不符或超长）。 */
+    UnreadableResponse(R.string.quota_notice_unreadable),
+
+    /** 云端还没部署额度同步。 */
+    NotDeployed(R.string.quota_notice_not_deployed),
+
+    /** 网络不可用。 */
+    NetworkDown(R.string.quota_notice_network),
+
+    /** 鉴权暂不可用。 */
+    AuthUnavailable(R.string.quota_notice_auth),
+
+    /** 服务暂时不可用（408/429/5xx）。 */
+    ServiceDegraded(R.string.quota_notice_service),
+
+    /** 其余同步失败。 */
+    SyncFailed(R.string.quota_notice_failed),
+
+    /** 还没同步过。 */
+    NeverSynced(R.string.quota_notice_never_synced)
+}
+
 sealed interface QuotaUiState {
     data object Loading : QuotaUiState
 
     data class Unsynced(
-        val message: String = "尚未从桌面端同步额度快照"
+        val notice: QuotaNotice = QuotaNotice.NeverSynced
     ) : QuotaUiState
 
     data class Available(
@@ -102,11 +135,11 @@ sealed interface QuotaUiState {
         val savedAtEpochMillis: Long,
         val evaluatedAtEpochMillis: Long,
         val refreshing: Boolean = false,
-        val warning: String? = null
+        val warning: QuotaNotice? = null
     ) : QuotaUiState
 
     data class Unavailable(
-        val message: String
+        val notice: QuotaNotice = QuotaNotice.SyncFailed
     ) : QuotaUiState
 }
 

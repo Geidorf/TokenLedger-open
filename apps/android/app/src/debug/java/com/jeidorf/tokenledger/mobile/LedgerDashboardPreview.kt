@@ -16,6 +16,7 @@ import com.jeidorf.tokenledger.mobile.ui.me.V2MePage
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.roundToLong
+import com.jeidorf.tokenledger.mobile.QuotaNotice
 
 /**
  * 所有预览共用的固定"此刻"。
@@ -541,7 +542,7 @@ internal fun ledgerErrorQuotaSnapshotFixture(): DashboardUiState =
 
 internal fun ledgerUnavailableQuotaSnapshotFixture(): DashboardUiState =
     ledgerSnapshotFixture().copy(
-        quota = QuotaUiState.Unavailable("网络不可用，额度同步暂时不可用。")
+        quota = QuotaUiState.Unavailable(QuotaNotice.NetworkDown)
     )
 
 internal fun ledgerUnavailableQuotaRefreshingSnapshotFixture(): DashboardUiState =
