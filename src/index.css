@@ -373,85 +373,16 @@
      an edge only while rows are hidden there (Sidebar sets data-fade-top /
      data-fade-bottom from scroll position), so nothing is painted on top of
      the fill and it works over vibrancy too. A list that fits never fades. */
-  .sidebar-scroll {
-    --sidebar-fade-top: 0px;
-    --sidebar-fade-bottom: 0px;
-    min-height: 0;
-    margin-inline: calc(var(--sidebar-pad-x) * -1);
-    padding-inline: var(--sidebar-pad-x);
-    padding-bottom: 4px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }  @media (forced-colors: active) {  }
 
   /* 品牌与文字共用主题表面，符号颜色跟随明暗主题和系统高对比度。 */
-  .sidebar-logo {
-    display: grid;
-    width: 32px;
-    height: 32px;
-    place-items: center;
-    border-radius: 9px;
-    color: var(--color-primary);
-  }
 
   /* Primary navigation (T10.150): the active pill is the shared sliding
      indicator (useSegmentedIndicator on aria-current="page"), inset 2px so
      it matches the rows' 40px fills; ::after is the 3px brand-gradient bar
      riding on the same measurements, so both glide together and the first
      placement does not animate in from the corner. */
-  .sidebar-nav.tl-seg {
-    --seg-bg: var(--color-primary-soft-bg);
-    --seg-shadow: none;
-    --seg-radius: var(--radius-button);
-    --seg-inset-y: 2px;
-  }
-
-  .sidebar-nav.tl-seg::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 3px;
-    height: 18px;
-    border-radius: var(--radius-full);
-    background: linear-gradient(180deg, var(--color-brand-1), var(--color-brand-2));
-    box-shadow: 0 0 10px var(--color-primary-glow);
-    opacity: var(--seg-opacity, 0);
-    transform: translate3d(var(--seg-x, 0px), calc(var(--seg-y, 0px) + (var(--seg-h, 18px) - 18px) / 2), 0);
-    pointer-events: none;
-    transition:
-      transform var(--motion-indicator) var(--ease-out-expo),
-      opacity var(--motion-hover) linear;
-  }
-
-  .sidebar-nav.tl-seg:not([data-seg-ready])::after {
-    transition: none;
-  }
 
   /* High contrast: the Highlight pill (motion.css) already marks the page. */
-  @media (forced-colors: active) {
-    .sidebar-nav.tl-seg::after {
-      display: none;
-    }
-  }
-
-  .sidebar-nav.tl-seg > .nav-item-active,
-  .sidebar-nav.tl-seg > .nav-item-active:hover,
-  .sidebar-nav.tl-seg > .nav-item-active::before,
-  .sidebar-nav.tl-seg > .nav-item-active:hover::before {
-    background: transparent;
-  }
-
-  .sidebar-wallpaper-actions .icon-command {
-    width: 100%;
-    min-width: 0;
-    padding-inline: 8px;
-  }
-
-  .sidebar-wallpaper-actions .icon-command:only-child {
-    grid-column: 1 / -1;
-  }
 
   /* ----- Generic interactive primitives -------------------------------- */
   .nav-item,
@@ -2330,11 +2261,6 @@
     justify-content: flex-start;
   }
 
-  .settings-row-wide-control .settings-code-command {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
   .settings-inline-actions {
     display: flex;
     min-width: 0;
@@ -2538,11 +2464,6 @@
     padding: 2px 7px;
     color: var(--color-info);
     font-family: var(--font-mono);
-  }
-
-  .settings-code-command + .secondary-inline {
-    flex: 0 0 auto;
-    white-space: nowrap;
   }
 
   .settings-input-affix {
@@ -3881,8 +3802,7 @@
   }
 
   /* ----- Loading skeleton (T2 owns this) ------------------------------- */
-  .skeleton-pulse,
-  .tl-skeleton {
+  .skeleton-pulse {
     display: block;
     background: linear-gradient(
       90deg,
@@ -3949,10 +3869,6 @@
    Responsive overrides
    ========================================================================== */
 
-@media (max-width: 1500px) {
-
-}
-
 @media (max-width: 1240px) {  .app-header {
     align-items: flex-start;
     flex-direction: column;
@@ -3978,11 +3894,7 @@
   }
 }
 
-@media (max-width: 860px) {  .sidebar-brand {
-    display: flex;
-    justify-content: center;
-    padding: 2px 0 14px;
-  }
+@media (max-width: 860px) {
 
   .nav-item,
   .primary-action,
@@ -3990,12 +3902,7 @@
     justify-content: center;
     padding-inline: 0;
   }  /* The status dot survives the rail's blanket span hiding: it is the only
-     colour cue for the compact label, stacked above it to fit 46px. */
-  .app-sidebar .sidebar-status-header {
-    flex-direction: column;
-    gap: 4px;
-    padding-top: 2px;
-  }  /* The rail has only 54px of content width after its 10px side padding.
+     colour cue for the compact label, stacked above it to fit 46px. */  /* The rail has only 54px of content width after its 10px side padding.
      Keep the status card inside that rail instead of letting its desktop
      padding and button min-content width push 19px into the main surface. */
   .sidebar-status-card {
@@ -4957,8 +4864,7 @@
     animation-iteration-count: 1 !important;
   }
 
-  .skeleton-pulse,
-  .tl-skeleton {
+  .skeleton-pulse {
     animation: none !important;
     background-position: 0 0 !important;
   }
@@ -6708,9 +6614,6 @@
    drill-down list collapses them to a single ellipsis-truncated line. Keep
    the card height bounded while exposing a useful two-line identity; the
    title/ARIA label continues to provide the complete value on demand. */
-@media (min-width: 601px) {
-
-}
 
 /* Content actions keep touch-size hit targets; compact toolbar controls share
    the 40px desktop control rhythm defined above. Sidebar rows keep the 44px
@@ -7503,20 +7406,8 @@
   text-transform: none;
 }
 
-@media (max-width: 860px) {}
-
 /* T10.306f：宽侧栏的用量分组与模型接入分组共用14px、图标、44px命中区。
    窄栏保留用量图标及三项菜单，入口依旧只在侧栏，不增加页内标签。 */
-.app-sidebar .nav-sub-item {
-  min-height: 44px;
-  min-block-size: 44px;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-base);
-}@media (max-width: 860px) {}
-
-.sidebar-usage-menu {
-  transform-origin: top left;
-}
 
 /* One icon size and stroke for every sidebar row (nav, tools, wallpaper). */
 .app-sidebar .nav-item > svg {
@@ -7527,7 +7418,6 @@
 }/* 桌面宽度下快捷工具并排成一行 44px 按钮（T10.275），省出一整行给一级入口。
    每个按钮等分宽度（壁纸组按自身按钮数占份额），浅底填充读作按钮而非导航行；
    三个按钮（Windows 多一个锁屏壁纸）时只留图标，名称与 title 不变。 */
-@media (min-width: 861px) {}
 
 /* Status card (spec §5.1): one quiet grouped surface, no frame. */
 .sidebar-status-card {
@@ -7826,13 +7716,6 @@
 
   .settings-nav.is-compact::-webkit-scrollbar {
     display: none;
-  }  .settings-nav.is-compact .settings-nav-group-title {
-    display: none;
-  }
-
-  .settings-nav.is-compact .settings-nav-group-items {
-    flex-direction: row;
-    gap: 6px;
   }
 
   .settings-nav.is-compact .settings-nav-link {
@@ -8033,12 +7916,7 @@
      meaning must still be discoverable without relying on browser-native
      title bubbles. Show a compact product tooltip on pointer hover and
      keyboard focus; the full accessible name/title remains the source of
-     truth for assistive technology and the action's disabled explanation. */
-  .sidebar-status-actions .sidebar-compact-btn[data-tooltip],
-  .sidebar-status-recovery[data-tooltip] {
-    position: relative;
-    z-index: 1;
-  }}
+     truth for assistive technology and the action's disabled explanation. */}
 
 /* At narrow desktop widths, and at the supported short-window height, keep
    the commands on one horizontal line. Reuse the complete phone scroll cue
@@ -8233,7 +8111,6 @@
      visible edge (T10.181). The cloud banner's sync action is a borderless
      text button that reads as body copy once its warning tint maps to
      CanvasText (T10.181 R-46). */
-  .sidebar-status-recovery,
   .price-import-button,
   .data-coverage-banner button {
     background: ButtonFace;
@@ -8300,8 +8177,7 @@
     animation-iteration-count: 1 !important;
   }
 
-  .skeleton-pulse,
-  .tl-skeleton {
+  .skeleton-pulse {
     animation: none !important;
     background-position: 0 0 !important;
   }

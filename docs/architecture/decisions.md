@@ -369,6 +369,7 @@
 - [ADR-ARCH-384](#adr-arch-384) 挂件最后两条：`Remaining` 只存数字、「替代·X」收 `look`
 - [ADR-ARCH-385](#adr-arch-385) 趋势下钻的可选性文案：删掉重复的那一句，让既有分支负责
 - [ADR-ARCH-386](#adr-arch-386) 旧侧栏残余簇删除：先按「选择器里的类全是死的」筛，再靠双引擎走查收尾
+- [ADR-ARCH-387](#adr-arch-387) 死 CSS 用 postcss 逐选择器过滤：多选择器规则不能整块删
 
 ---
 
@@ -8306,3 +8307,31 @@ fun WidgetQuotaValue.render(look: TextLookup): String
 
 **收敛**：`src/index.css` **8,778 → 8,583 行**（删 23 个规则块、约 196 行）。
 **验证**：`test:frontend` 331、`typecheck`、`vite build`、`npm run test:e2e` 616 passed / 0 failed。
+
+## ADR-ARCH-387 死 CSS 用 postcss 逐选择器过滤：多选择器规则不能整块删
+
+**背景**：ADR-ARCH-386 之后 `src/index.css` 还留着一批只出现在**复合选择器**里的旧侧栏类
+（`.sidebar-nav.tl-seg`、`.sidebar-actions` 等）。`backlog.md` 记过一次失败（见 (P) 小节的「第二次尝试回滚」）：用「数括号」的脚本删块，
+**误删了 `.price-import-button, .data-coverage-banner button` 这条活规则**。
+
+**根因有两个**：
+1. **括号切片不安全**：`@media` 嵌套时「上一个 `}`」可能属于内层规则；
+2. **一条规则可以有多个选择器**：`.a, .b, .sidebar-x { … }` 里只有一个选择器是死的，
+   整块删就会把 `.a`/`.b` 的声明一起带走——**这才是那次误删的真正原因**（即使括号配对正确）。
+
+**做法**：用仓库里已有的 `postcss`
+```js
+root.walkRules(rule => {
+  const alive = rule.selectors.filter(s => !hasDead(s))
+  if (alive.length === 0) rule.remove()
+  else if (alive.length !== rule.selectors.length) rule.selectors = alive
+})
+```
+即**按选择器过滤，而不是按规则块过滤**；顺带删掉变空的 `@media`。
+
+**结果**：删 18 条规则、修剪 4 条多选择器规则；`src/index.css` **8,583 → 8,460 行**。
+**验证**：`test:frontend` 331、`vite build`、`npm run test:e2e` **616 passed / 0 failed**。
+
+**可复用的结论**：处理样式表这类嵌套结构，**别自己数括号**——仓库里已经有 postcss，
+用它拿 AST 才是「不会误伤」的前提；这也解释了为什么上一轮同样的 12 个类名删起来是安全的
+（那次全是单选择器块），而这次必须换工具。
