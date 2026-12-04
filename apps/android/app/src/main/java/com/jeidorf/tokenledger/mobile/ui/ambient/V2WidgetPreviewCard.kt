@@ -99,6 +99,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * 待机屏子页的缩略画面：只画「屏幕」本身，模式名、说明与彩屏 / 墨水屏切换由子页的标题行负责。
@@ -123,7 +124,10 @@ internal fun V2AmbientModePreviewCard(
     val palette = remember(previewAppearance) { v2Palette(previewAppearance) }
     val profile = remember(mode, previewAppearance) { resolveRenderProfile(mode, previewAppearance) }
     val elements = remember(mode) { ambientPreviewElements(mode) }
-    val rhythmSeries = remember(stats) { ambientRhythmSeries(stats.comparison, stats.trends) }
+    val rhythmLook = ResourceTextLookup(LocalContext.current.resources)
+    val rhythmSeries = remember(stats, rhythmLook) {
+        ambientRhythmSeries(stats.comparison, stats.trends, rhythmLook)
+    }
     val shape = RoundedCornerShape(profile.cornerRadiusDp.dp)
     // 外圈一道发丝线当「屏框」，和页面其余卡片同一套描边；里面才是摆件自己的底色。
     Box(

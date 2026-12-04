@@ -74,7 +74,8 @@ internal fun V2AmbientGlance(
         heroLabel,
         directionalDelta
     )
-    val series = remember(stats) { ambientRhythmSeries(stats.comparison, stats.trends) }
+    val rhythmLook = ResourceTextLookup(LocalContext.current.resources)
+    val series = remember(stats, rhythmLook) { ambientRhythmSeries(stats.comparison, stats.trends, rhythmLook) }
     val density = LocalDensity.current
     BoxWithConstraints(
         Modifier

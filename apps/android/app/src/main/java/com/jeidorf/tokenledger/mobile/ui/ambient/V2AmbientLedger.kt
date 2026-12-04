@@ -54,6 +54,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * D5 墨水日报：等宽排版的全文本版面，无实心色块、无环形进度。
@@ -74,7 +75,8 @@ internal fun V2AmbientLedger(
         stats.summary.effectiveTokens,
         stats.summary.cachedTokens
     )
-    val series = remember(stats) { ambientRhythmSeries(stats.comparison, stats.trends) }
+    val rhythmLook = ResourceTextLookup(LocalContext.current.resources)
+    val series = remember(stats, rhythmLook) { ambientRhythmSeries(stats.comparison, stats.trends, rhythmLook) }
     val today = state.dailyQuote?.date ?: LocalDate.now()
     // 模式串进资源、按配置 Locale 格式化（ADR-ARCH-286 的同一条做法）。
     val datePattern = LocalContext.current.resources.getString(R.string.ambient_ledger_date_pattern)

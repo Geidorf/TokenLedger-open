@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
 import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 全屏摆件的信息密度分档与渲染策略。
@@ -362,7 +363,8 @@ internal data class AmbientRhythmSeries(
  */
 internal fun ambientRhythmSeries(
     comparison: UsageComparison?,
-    fallback: List<TrendPoint>
+    fallback: List<TrendPoint>,
+    look: TextLookup
 ): AmbientRhythmSeries {
     val current = comparison?.current?.series?.map { it.tokens.toFloat() }
         ?: fallback.map { point ->
@@ -377,14 +379,18 @@ internal fun ambientRhythmSeries(
         // 小时分桶固定 24 格，即使今日只回了 8 个桶也不能把轴压成 8 格。
         axisSpan = if (hourly) 23 else (maxOf(current.size, previous.size) - 1).coerceAtLeast(1),
         isHourly = hourly,
-        title = when (bucket) {
-            "hour" -> "24 小时节奏"
-            "day" -> "按日节奏"
-            "week" -> "按周节奏"
-            "month" -> "按月节奏"
-            else -> "节奏"
-        },
-        previousLabel = if (hourly) "昨日" else "上一周期"
+        title = look.text(
+            when (bucket) {
+                "hour" -> R.string.ambient_rhythm_hour
+                "day" -> R.string.ambient_rhythm_day
+                "week" -> R.string.ambient_rhythm_week
+                "month" -> R.string.ambient_rhythm_month
+                else -> R.string.ambient_rhythm_other
+            }
+        ),
+        previousLabel = look.text(
+            if (hourly) R.string.ambient_previous_yesterday else R.string.ambient_previous_cycle
+        )
     )
 }
 

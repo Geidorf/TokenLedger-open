@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 /**
  * 摆件模式与渲染策略的性质测试。
@@ -330,8 +331,7 @@ class AmbientModeTest {
     fun hourlyBucketsKeepATwentyFourHourAxisEvenWhenTodayIsPartial() {
         val series = ambientRhythmSeries(
             comparison = comparisonFixture(bucket = "hour", currentPoints = 8, previousPoints = 24),
-            fallback = emptyList()
-        )
+            fallback = emptyList(), widgetFixtures())
         assertEquals(23, series.axisSpan)
         assertEquals(8, series.current.size)
         assertEquals(24, series.previous.size)
@@ -345,8 +345,7 @@ class AmbientModeTest {
     fun nonHourlyBucketsSpanTheirOwnLengthAndRelabelThePreviousLine() {
         val series = ambientRhythmSeries(
             comparison = comparisonFixture(bucket = "day", currentPoints = 5, previousPoints = 7),
-            fallback = emptyList()
-        )
+            fallback = emptyList(), widgetFixtures())
         assertEquals(6, series.axisSpan)
         assertFalse(series.isHourly)
         assertEquals("上一周期", series.previousLabel)
@@ -356,11 +355,10 @@ class AmbientModeTest {
     @Test
     fun axisSpanNeverCollapsesToZeroOnDegenerateSeries() {
         listOf(
-            ambientRhythmSeries(comparison = null, fallback = emptyList()),
+            ambientRhythmSeries(comparison = null, fallback = emptyList(), widgetFixtures()),
             ambientRhythmSeries(
                 comparison = comparisonFixture(bucket = "week", currentPoints = 1, previousPoints = 0),
-                fallback = emptyList()
-            )
+                fallback = emptyList(), widgetFixtures())
         ).forEach { series ->
             assertTrue("横轴格数不能为 0，否则除法会炸", series.axisSpan >= 1)
         }
@@ -374,8 +372,7 @@ class AmbientModeTest {
             fallback = listOf(
                 TrendPoint("2026-07-24", mapOf("codex" to 100L, "__requests" to 999L)),
                 TrendPoint("2026-07-25", mapOf("codex" to 40L, "claude" to 60L))
-            )
-        )
+            ), widgetFixtures())
         assertEquals(listOf(100f, 100f), series.current)
         assertTrue(series.previous.isEmpty())
         assertTrue(series.hasData)
@@ -390,8 +387,7 @@ class AmbientModeTest {
                 previousPoints = 3,
                 tokensPerPoint = 0
             ),
-            fallback = emptyList()
-        )
+            fallback = emptyList(), widgetFixtures())
         assertFalse(series.hasData)
     }
 

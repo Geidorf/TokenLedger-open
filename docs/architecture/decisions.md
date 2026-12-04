@@ -337,6 +337,7 @@
 - [ADR-ARCH-352](#adr-arch-352) 日历摘要归零：同一句指标名在一次渲染里出现两次时先算好再复用
 - [ADR-ARCH-353](#adr-arch-353) 日历表 7 条收口：先把「中文标签 + 英文缺值」的根因修掉，再迁文案
 - [ADR-ARCH-354](#adr-arch-354) 顶栏 7 条里 6 条能迁、`onClickLabel` 那 1 条迁不动（二分结果）
+- [ADR-ARCH-355](#adr-arch-355) 氛围节奏的标题与对比线名称：分桶决定的不是文案，是「该说哪个周期」
 
 ---
 
@@ -7667,5 +7668,22 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 合成/内联有关）。结论是**能迁的先迁，这一格留着并写清理由**，不要在下一批重复试。
 
 **收敛**：`V2TopBar.kt` **7 → 1**；安卓 276/56 → **270/56**。文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-355 氛围节奏的标题与对比线名称：分桶决定的不是文案，是「该说哪个周期」
+
+**背景**：`AmbientMode.kt` 7 条——节奏图标题按 `window.bucket`（hour/day/week/month/其它）五种说法，
+以及对比线名称「昨日 / 上一周期」。
+
+**做法**：`ambientRhythmSeries(comparison, fallback, look)` 收通道，五个标题与两个名称都入资源；
+四个调用点（`V2AmbientGlance`/`V2AmbientLedger`/`V2AmbientPulse`/`V2WidgetPreviewCard`）在 `remember` **外面**
+建 `rhythmLook` 并把它加进 `remember` 的 key——否则切语言后旧标题会留在记忆里（与 ADR-ARCH-343 的位图缓存同一条）。
+
+**为什么这批值得做**：标题不是装饰——`hour` 分桶才是真正的 24 小时轴，其它分桶下写「24 小时节奏」是谎言。
+把标题交给资源后，**「选哪个说法」这一段逻辑留在代码里、字面量留在资源里**，英文可以天然写成
+`24-hour rhythm / Daily rhythm / Weekly rhythm / Monthly rhythm`，不需要翻译时再猜语境。
+
+**收敛**：`AmbientMode.kt` **7 → 0**（归零、从基线移除）；安卓 270/56 → **263/55**。文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

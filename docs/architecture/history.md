@@ -532,3 +532,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 日历摘要 7 条：卡片标题与三个指标名（纵向/横向两种排布各写一遍） | 标题复用 `entity_calendar_heading`；指标名先算局部量再复用，避免一次渲染调 6 次 `stringResource`。`V2CalendarSummary` 7 → 0（归零），安卓 290/58 → 283/57 | ADR-ARCH-352 |
 | 日历表 7 条：标题、两条说明、费用/Token 两个模板、空态 | **先修根因**：`TextLookup` 改从 `LocalConfiguration` 重建的 Resources 取，与 `stringResource` 同源；再迁文案。三张预览补 `locale`，重录后与旧金图逐字节一致。`V2CalendarTable` 7 → 0（归零），安卓 283/57 → 276/56 | ADR-ARCH-353 |
 | 顶栏 7 条：三个图标 `contentDescription`、进度条状态句、刷新按钮两态 | 二分定位出唯一迁不动的是 `Modifier.clickable` 的 `onClickLabel`（换 `LocalContext` 取法也红），其余 6 条入资源并保留 1 条字面量+理由。`V2TopBar` 7 → 1，安卓 276/56 → 270/56，截图零重录 | ADR-ARCH-354 |
+| 氛围节奏 7 条：五种分桶标题与「昨日/上一周期」对比线名称 | `ambientRhythmSeries` 收 `TextLookup`，四个调用点在 `remember` 外建通道并加进 key；「选哪个说法」留代码、字面量入资源。`AmbientMode` 7 → 0（归零），安卓 270/56 → 263/55，截图零重录 | ADR-ARCH-355 |

@@ -1192,4 +1192,11 @@
     <string name="top_action_settings">打开设置</string>
     <string name="top_status_refreshing_short">正在刷新</string>
     <string name="top_action_refresh">刷新数据</string>
+    <string name="ambient_rhythm_hour">24 小时节奏</string>
+    <string name="ambient_rhythm_day">按日节奏</string>
+    <string name="ambient_rhythm_week">按周节奏</string>
+    <string name="ambient_rhythm_month">按月节奏</string>
+    <string name="ambient_rhythm_other">节奏</string>
+    <string name="ambient_previous_yesterday">昨日</string>
+    <string name="ambient_previous_cycle">上一周期</string>
 </resources>

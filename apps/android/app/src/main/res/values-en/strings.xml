@@ -1192,4 +1192,11 @@
     <string name="top_action_settings">Open settings</string>
     <string name="top_status_refreshing_short">Refreshing</string>
     <string name="top_action_refresh">Refresh</string>
+    <string name="ambient_rhythm_hour">24-hour rhythm</string>
+    <string name="ambient_rhythm_day">Daily rhythm</string>
+    <string name="ambient_rhythm_week">Weekly rhythm</string>
+    <string name="ambient_rhythm_month">Monthly rhythm</string>
+    <string name="ambient_rhythm_other">Rhythm</string>
+    <string name="ambient_previous_yesterday">Yesterday</string>
+    <string name="ambient_previous_cycle">Previous period</string>
 </resources>

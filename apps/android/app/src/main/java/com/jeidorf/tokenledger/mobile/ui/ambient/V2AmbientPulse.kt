@@ -37,6 +37,7 @@ import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * D2 节奏：主角是 24 小时曲线与昨日对比线，数字退居标题行。
@@ -57,7 +58,8 @@ internal fun V2AmbientPulse(
     )
     val delta = deltaPresentation(stats.comparison?.delta?.tokens)
     val directionalDelta = ambientDirectionalDelta(delta, LocalContext.current.resources)
-    val series = remember(stats) { ambientRhythmSeries(stats.comparison, stats.trends) }
+    val rhythmLook = ResourceTextLookup(LocalContext.current.resources)
+    val series = remember(stats, rhythmLook) { ambientRhythmSeries(stats.comparison, stats.trends, rhythmLook) }
     val peak = remember(series) {
         (series.current + series.previous).maxOrNull()?.toLong()?.let(::v2FormatTokens) ?: "—"
     }

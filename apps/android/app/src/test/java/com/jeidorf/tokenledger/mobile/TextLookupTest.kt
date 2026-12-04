@@ -123,6 +123,13 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.quota_reset_prefix to "重置",
         R.string.quota_reset_last_known to "上次记录重置",
         R.string.quota_reset_full to "%1\$s %2\$s",
+        R.string.ambient_rhythm_hour to "24 小时节奏",
+        R.string.ambient_rhythm_day to "按日节奏",
+        R.string.ambient_rhythm_week to "按周节奏",
+        R.string.ambient_rhythm_month to "按月节奏",
+        R.string.ambient_rhythm_other to "节奏",
+        R.string.ambient_previous_yesterday to "昨日",
+        R.string.ambient_previous_cycle to "上一周期",
     )
 )
 
