@@ -1284,4 +1284,8 @@
     <string name="quota_refresh_reading_label">Reading quota…</string>
     <string name="budget_channel_name">Budget alerts</string>
     <string name="budget_channel_description">Alerts when a desktop budget is close to or over its limit</string>
+    <string name="calendar_notice_session_changed">Your session changed, try again</string>
+    <string name="calendar_notice_range_mismatch">The calendar response does not match the requested range</string>
+    <string name="calendar_notice_unavailable">Calendar data is temporarily unavailable</string>
+    <string name="calendar_notice_failed">Could not load calendar data</string>
 </resources>

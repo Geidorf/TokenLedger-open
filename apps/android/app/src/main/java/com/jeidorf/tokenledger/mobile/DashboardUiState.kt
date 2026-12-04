@@ -144,6 +144,20 @@ sealed interface QuotaUiState {
     ) : QuotaUiState
 }
 
+/** 热力日历读不出来的原因。**存原因、不存句子**：文案在渲染侧取（ADR-ARCH-378）。 */
+sealed interface CalendarNotice {
+    /** 服务端给的说明，原样展示。 */
+    data class Remote(val message: String) : CalendarNotice
+    /** 登录态刚变过，需要重试。 */
+    data object SessionChanged : CalendarNotice
+    /** 响应与请求范围不一致。 */
+    data object RangeMismatch : CalendarNotice
+    /** 网络/服务暂时不可用。 */
+    data object DataUnavailable : CalendarNotice
+    /** 其余失败。 */
+    data object LoadFailed : CalendarNotice
+}
+
 sealed interface CalendarHeatmapUiState {
     data object Idle : CalendarHeatmapUiState
 
@@ -161,7 +175,7 @@ sealed interface CalendarHeatmapUiState {
         val coverageStart: String,
         val coverageEnd: String,
         val showingCachedData: Boolean,
-        val warning: String? = null,
+        val warning: CalendarNotice? = null,
         /** §2.6 逐日记录数与费用，各自可缺；缺了日历只能按有效 Token 着色。 */
         val heatmapRequests: Map<String, Long>? = null,
         val heatmapCost: Map<String, Double>? = null
@@ -169,7 +183,7 @@ sealed interface CalendarHeatmapUiState {
 
     data class Unavailable(
         val query: DashboardQuery,
-        val message: String
+        val notice: CalendarNotice
     ) : CalendarHeatmapUiState
 }
 
@@ -224,4 +238,13 @@ data class DashboardUiState(
 class DashboardAuthExpiredException(cause: Throwable? = null) :
     IllegalStateException("Session expired", cause) {
     internal var revokeIfCurrent: (() -> Boolean)? = null
+}
+
+/** `CalendarNotice` → 资源 id；`Remote` 走服务端原话，没有资源 id。 */
+fun calendarNoticeRes(notice: CalendarNotice): Int? = when (notice) {
+    is CalendarNotice.Remote -> null
+    CalendarNotice.SessionChanged -> R.string.calendar_notice_session_changed
+    CalendarNotice.RangeMismatch -> R.string.calendar_notice_range_mismatch
+    CalendarNotice.DataUnavailable -> R.string.calendar_notice_unavailable
+    CalendarNotice.LoadFailed -> R.string.calendar_notice_failed
 }

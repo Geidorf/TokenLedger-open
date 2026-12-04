@@ -18,6 +18,7 @@ import java.time.LocalDate
 import kotlin.math.roundToLong
 import com.jeidorf.tokenledger.mobile.QuotaNotice
 import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
+import com.jeidorf.tokenledger.mobile.CalendarNotice
 
 /**
  * 所有预览共用的固定"此刻"。
@@ -82,7 +83,7 @@ internal fun LedgerDashboardPreviewHost(
                     state = state.copy(calendarHeatmap = state.visibleData?.let { data ->
                         val axis = buildInsightCalendarAxis(data, state.query)
                         if (!axis.isTrusted || axis.selectableStart == null || axis.selectableEnd == null) {
-                            CalendarHeatmapUiState.Unavailable(state.query, axis.unavailableReasonText ?: "预览日历不可得")
+                            CalendarHeatmapUiState.Unavailable(state.query, CalendarNotice.RangeMismatch)
                         } else CalendarHeatmapUiState.Available(data.heatmap, state.query, state.query,
                             axis.timezone.orEmpty(), data.meta?.generatedAt, axis.selectableStart.toString(),
                             axis.selectableEnd.toString(), false,

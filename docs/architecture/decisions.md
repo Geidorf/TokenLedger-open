@@ -360,6 +360,7 @@
 - [ADR-ARCH-375](#adr-arch-375) 额度档位与「可用 N%」：先改签名，再改 9 个落点
 - [ADR-ARCH-376](#adr-arch-376) 额度恢复动作改返回资源 id：14 处引用、一半拿不到 `Resources`
 - [ADR-ARCH-377](#adr-arch-377) 通知渠道名与说明：`BudgetAlerts` 的两个字面量顺手收掉
+- [ADR-ARCH-378](#adr-arch-378) 热力日历的读不出原因：`CalendarNotice` 与「资源 id / 服务端原话」二选一
 
 ---
 
@@ -8095,3 +8096,25 @@ ADR-ARCH-269 当年只把两个**标签**由调用方传入，句子没动。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-378 热力日历的读不出原因：`CalendarNotice` 与「资源 id / 服务端原话」二选一
+
+**背景**：`CalendarHeatmapCoordinator.kt` 6 条——登录态变更、响应范围不一致（两处）、
+「日历数据暂时不可用」（两处）、「日历数据加载失败」；它们装在
+`CalendarHeatmapUiState.Unavailable(query, message)` 的 `message` 里，也被 `Available.warning` 复用。
+
+**做法**：新增 `sealed interface CalendarNotice { Remote(message), SessionChanged, RangeMismatch,
+DataUnavailable, LoadFailed }`，`Unavailable` 与 `Available.warning` 都存它；
+`calendarNoticeRes(notice): Int?` 把**本地原因**映射到资源 id，`Remote` 返回 null——
+`InsightCalendar.buildInsightCalendarAxis` 于是把 axis 的 `unavailableReasonRes` 填成本地原因、
+`unavailableReasonText` 只放 `Remote` 的原话。这样 `isTrusted`（要求两者都 null）的语义不变，
+渲染侧既有的「`unavailableReasonRes ?: 兜底句`」写法也不用改。
+
+**一条边界要说清**：`Remote` 是**服务端的原话**，照样原样展示、不翻译——这与 ADR-ARCH-374 的
+`PaginationFailure.Remote` 同一处理。**「我们的句子进资源、别人的句子不进」** 是这条管线的口径。
+
+**截图**：一张「日历时区不可用」预览的说明从旧夹具句变成 `日历响应与请求范围不一致`，按新渲染重录并看图。
+
+**收敛**：`CalendarHeatmapCoordinator.kt` **6 → 0**（整份归零、从基线移除）；安卓 173/33 → **167/32**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0（1 张重录）、`test:frontend` 331。

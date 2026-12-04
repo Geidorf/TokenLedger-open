@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.jeidorf.tokenledger.mobile.CalendarNotice
 
 internal data class CalendarHeatmapRequestKey(
     val requestId: Long,
@@ -173,7 +174,7 @@ internal class CalendarHeatmapCoordinator(
                 throw cancelled
             } catch (expired: DashboardAuthExpiredException) {
                 if (calendarIsCurrent(requestKey, query, entity, dayReviewReturn)) {
-                    _calendarState.value = CalendarHeatmapUiState.Unavailable(requestKey.query, "登录状态已更新，请重试")
+                    _calendarState.value = CalendarHeatmapUiState.Unavailable(requestKey.query, CalendarNotice.SessionChanged)
                 }
                 handleCalendarAuthExpired(requestKey, query, entity, dayReviewReturn, expired)
                 return@launch
@@ -182,9 +183,9 @@ internal class CalendarHeatmapCoordinator(
                 if (calendarMatches(requestKey, query, entity, dayReviewReturn)) {
                     val current = _calendarState.value
                     val nextState = if (current is CalendarHeatmapUiState.Available) {
-                        current.copy(warning = error.calendarMessage())
+                        current.copy(warning = error.calendarNotice())
                     } else {
-                        CalendarHeatmapUiState.Unavailable(requestKey.query, error.calendarMessage())
+                        CalendarHeatmapUiState.Unavailable(requestKey.query, error.calendarNotice())
                     }
                     _calendarState.value = nextState
                 }
@@ -212,7 +213,7 @@ internal class CalendarHeatmapCoordinator(
                 requestKey.sourceQuery,
                 requestKey.timezoneId,
                 showingCachedData = false
-            ) ?: CalendarHeatmapUiState.Unavailable(requestKey.query, "日历响应与请求范围不一致")
+            ) ?: CalendarHeatmapUiState.Unavailable(requestKey.query, CalendarNotice.RangeMismatch)
             val now = timeProvider.nowEpochMillis()
             if (calendarMatches(requestKey, query, entity, dayReviewReturn)) {
                 if (SessionRefreshPolicy.isNewer(freshSession, getCurrentSession())) {
@@ -254,7 +255,7 @@ internal class CalendarHeatmapCoordinator(
             requestKeyQuery,
             requestKeyTimezoneId,
             showingCachedData
-        ) ?: CalendarHeatmapUiState.Unavailable(requestKeyQuery, "日历响应与请求范围不一致")
+        ) ?: CalendarHeatmapUiState.Unavailable(requestKeyQuery, CalendarNotice.RangeMismatch)
         calendarHeatmapIdentity = CalendarHeatmapIdentity(
             sourceQuery = requestKeyQuery,
             query = requestKeyQuery,
@@ -355,10 +356,11 @@ internal class CalendarHeatmapCoordinator(
             ?: runCatching { LocalDate.parse(raw) }.getOrNull()
     }
 
-    private fun Throwable.calendarMessage(): String = when {
-        this is IOException -> "日历数据暂时不可用"
+    private fun Throwable.calendarNotice(): CalendarNotice = when {
+        this is IOException -> CalendarNotice.DataUnavailable
         this is SupabaseHttpException && (status == 408 || status == 429 || status >= 500) ->
-            "日历数据暂时不可用"
-        else -> message?.takeIf(String::isNotBlank) ?: "日历数据加载失败"
+            CalendarNotice.DataUnavailable
+        else -> message?.takeIf(String::isNotBlank)?.let(CalendarNotice::Remote)
+            ?: CalendarNotice.LoadFailed
     }
 }

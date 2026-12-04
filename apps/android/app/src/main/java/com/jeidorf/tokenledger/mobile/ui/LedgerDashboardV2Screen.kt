@@ -167,6 +167,8 @@ import kotlinx.coroutines.launch
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.CalendarNotice
+import com.jeidorf.tokenledger.mobile.calendarNoticeRes
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1066,7 +1068,10 @@ internal fun LazyListScope.v2InsightsItems(
                     palette, stats, onOpenDay, state.query, calendarOpenedDate,
                     globalAxis = calendarAxis,
                     calendarNotice = (state.calendarHeatmap as? CalendarHeatmapUiState.Available)?.let {
-                        it.warning ?: if (it.showingCachedData) stringResource(R.string.dashboard_cached_calendar) else null
+                        it.warning?.let { notice ->
+                            calendarNoticeRes(notice)?.let { res -> stringResource(res) }
+                                ?: (notice as? CalendarNotice.Remote)?.message
+                        } ?: if (it.showingCachedData) stringResource(R.string.dashboard_cached_calendar) else null
                     },
                     restoreFocusDate = calendarFocusDate,
                     onFocusRestored = onCalendarFocusRestored,

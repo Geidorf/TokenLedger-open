@@ -99,7 +99,13 @@ internal fun buildInsightCalendarAxis(
     if (state !is CalendarHeatmapUiState.Available) {
         val reason = when (state) {
             is CalendarHeatmapUiState.Loading -> R.string.insight_calendar_loading
-            is CalendarHeatmapUiState.Unavailable -> null
+            is CalendarHeatmapUiState.Unavailable -> when (state.notice) {
+                is CalendarNotice.Remote -> null
+                CalendarNotice.SessionChanged -> R.string.calendar_notice_session_changed
+                CalendarNotice.RangeMismatch -> R.string.calendar_notice_range_mismatch
+                CalendarNotice.DataUnavailable -> R.string.calendar_notice_unavailable
+                CalendarNotice.LoadFailed -> R.string.calendar_notice_failed
+            }
             else -> R.string.insight_calendar_not_loaded
         }
         return InsightCalendarAxis(
@@ -107,7 +113,8 @@ internal fun buildInsightCalendarAxis(
             null,
             null,
             unavailableReasonRes = reason,
-            unavailableReasonText = (state as? CalendarHeatmapUiState.Unavailable)?.message
+            unavailableReasonText = (state as? CalendarHeatmapUiState.Unavailable)
+                ?.notice?.let(::calendarNoticeText)
         )
     }
     val start = parseLocalDate(state.coverageStart)
@@ -321,3 +328,6 @@ internal fun dashboardRangeLabel(query: DashboardQuery, look: TextLookup): Strin
     }
     else -> look.text(query.range.labelRes)
 }
+
+/** `Remote` 原样返回服务端原话；其余原因返回 null，由渲染侧取资源。 */
+private fun calendarNoticeText(notice: CalendarNotice): String? = (notice as? CalendarNotice.Remote)?.message

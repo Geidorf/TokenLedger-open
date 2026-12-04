@@ -1284,4 +1284,8 @@
     <string name="quota_refresh_reading_label">正在读取额度…</string>
     <string name="budget_channel_name">预算提醒</string>
     <string name="budget_channel_description">桌面端预算接近或超出上限时提醒</string>
+    <string name="calendar_notice_session_changed">登录状态已更新，请重试</string>
+    <string name="calendar_notice_range_mismatch">日历响应与请求范围不一致</string>
+    <string name="calendar_notice_unavailable">日历数据暂时不可用</string>
+    <string name="calendar_notice_failed">日历数据加载失败</string>
 </resources>
