@@ -334,6 +334,7 @@
 - [ADR-ARCH-349](#adr-arch-349) 额度同步提示改存枚举：句子的过期问题在「原因」这一层同样存在
 - [ADR-ARCH-350](#adr-arch-350) 自定义区间对话框整份归零：四条校验句先在 `remember` 外面取 `Resources`
 - [ADR-ARCH-351](#adr-arch-351) 额度进度条与相对重置时间归零：整句入资源，别把「前缀 + 值」拆两半
+- [ADR-ARCH-352](#adr-arch-352) 日历摘要归零：同一句指标名在一次渲染里出现两次时先算好再复用
 
 ---
 
@@ -7604,3 +7605,17 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **收敛**：`V2QuotaProgressBar.kt` **7 → 0**（归零、从基线移除）；安卓 297/59 → **290/58**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-352 日历摘要归零：同一句指标名在一次渲染里出现两次时先算好再复用
+
+**背景**：`ui/calendar/V2CalendarSummary.kt` 7 条——卡片标题「活跃日历」与三个指标名
+「活跃天 / 峰值日 / 活跃日均」，而三个指标名在**纵向（字体 ≥150%）与横向两种排布里各写了一遍**。
+
+**做法**：标题复用既有的 `entity_calendar_heading`；三个指标名各新立一键，并在 `V2Card` 之前
+**先算成三个局部量**，两种排布共用——否则同一次渲染里要调 6 次 `stringResource`，
+读起来像「六个不同的标题」（实际只有三个）。
+
+**收敛**：`V2CalendarSummary.kt` **7 → 0**（归零、从基线移除）；安卓 290/58 → **283/57**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

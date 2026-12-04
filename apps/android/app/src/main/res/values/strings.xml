@@ -1178,4 +1178,7 @@
     <string name="quota_reset_prefix">重置</string>
     <string name="quota_reset_last_known">上次记录重置</string>
     <string name="quota_reset_full">%1$s %2$s</string>
+    <string name="calendar_metric_active_days">活跃天</string>
+    <string name="calendar_metric_peak_day">峰值日</string>
+    <string name="calendar_metric_daily_average">活跃日均</string>
 </resources>

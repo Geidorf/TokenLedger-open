@@ -17,6 +17,8 @@ import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MiniMetric
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 internal data class V2CalendarSummaryMetrics(
     val activeDaysLabel: String,
@@ -44,20 +46,28 @@ internal fun V2CalendarSummary(palette: MobileV2Palette, heatmap: Map<String, Lo
             averageLabel = v2FormatTokens(average)
         )
     }
+    // 三个指标名在两种语言里可能出现两次（纵向/横向两种排布），先算好再复用。
+    val activeDaysText = stringResource(R.string.calendar_metric_active_days)
+    val peakDayText = stringResource(R.string.calendar_metric_peak_day)
+    val dailyAverageText = stringResource(R.string.calendar_metric_daily_average)
     V2Card(palette) {
-        Text("活跃日历", color = palette.text, fontWeight = FontWeight.SemiBold)
+        Text(
+            stringResource(R.string.entity_calendar_heading),
+            color = palette.text,
+            fontWeight = FontWeight.SemiBold
+        )
         Spacer(Modifier.height(12.dp))
         if (LocalDensity.current.fontScale >= 1.5f) {
-            V2MiniMetric("活跃天", metrics.activeDaysLabel, palette, Modifier.fillMaxWidth(), stacked = true)
-            V2MiniMetric("峰值日", metrics.peakLabel, palette, Modifier.fillMaxWidth(), stacked = true)
-            V2MiniMetric("活跃日均", metrics.averageLabel, palette, Modifier.fillMaxWidth(), stacked = true)
+            V2MiniMetric(activeDaysText, metrics.activeDaysLabel, palette, Modifier.fillMaxWidth(), stacked = true)
+            V2MiniMetric(peakDayText, metrics.peakLabel, palette, Modifier.fillMaxWidth(), stacked = true)
+            V2MiniMetric(dailyAverageText, metrics.averageLabel, palette, Modifier.fillMaxWidth(), stacked = true)
         } else {
             Row {
-                V2MiniMetric("活跃天", metrics.activeDaysLabel, palette, Modifier.weight(1f))
+                V2MiniMetric(activeDaysText, metrics.activeDaysLabel, palette, Modifier.weight(1f))
                 V2MetricDivider(palette)
-                V2MiniMetric("峰值日", metrics.peakLabel, palette, Modifier.weight(1f))
+                V2MiniMetric(peakDayText, metrics.peakLabel, palette, Modifier.weight(1f))
                 V2MetricDivider(palette)
-                V2MiniMetric("活跃日均", metrics.averageLabel, palette, Modifier.weight(1f))
+                V2MiniMetric(dailyAverageText, metrics.averageLabel, palette, Modifier.weight(1f))
             }
         }
     }

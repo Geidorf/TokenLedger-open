@@ -1178,4 +1178,7 @@
     <string name="quota_reset_prefix">Reset</string>
     <string name="quota_reset_last_known">Last seen reset</string>
     <string name="quota_reset_full">%1$s %2$s</string>
+    <string name="calendar_metric_active_days">Active days</string>
+    <string name="calendar_metric_peak_day">Peak day</string>
+    <string name="calendar_metric_daily_average">Daily average</string>
 </resources>
