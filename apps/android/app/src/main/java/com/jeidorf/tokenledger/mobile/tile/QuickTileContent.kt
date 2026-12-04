@@ -12,6 +12,8 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.widget.formatCnyOrNull
 import com.jeidorf.tokenledger.mobile.widget.formatQuotaBarReset
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * 快捷设置磁贴（[LedgerQuickTileService]）显示什么。纯逻辑，便于 JVM 单测。
@@ -134,7 +136,7 @@ private fun noData(look: TextLookup) = QuickTileContent(
     label = "TokenLedger",
     subtitle = look.text(R.string.tile_no_data),
     active = false,
-    stateDescription = "暂无数据，点按打开 TokenLedger 同步"
+    stateDescription = look.text(R.string.tile_no_data_a11y)
 )
 
 /** 后台要预取的统计范围：各小组件实例的范围；磁贴写「今日」费用，加进通知栏后就带上今日。 */

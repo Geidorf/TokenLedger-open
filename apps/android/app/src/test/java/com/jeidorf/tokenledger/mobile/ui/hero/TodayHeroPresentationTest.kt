@@ -142,7 +142,7 @@ class TodayHeroPresentationTest {
             tool("antigravity", 200L),
             tool("grok", 100L)
         )
-        val rows = todaySourceRows(tools, TokenDisplayMode.Effective, displayedTotal = 1_500L, limit = 3)
+        val rows = todaySourceRows(tools, TokenDisplayMode.Effective, displayedTotal = 1_500L, limit = 3, otherLabel = "其他")
         assertEquals(listOf("codex", "claude", "pi", "其他"), rows.map { it.name })
         assertEquals(assignToolChartSlots(listOf("codex", "claude", "pi")), rows.take(3).map { it.slot })
         assertEquals(LEDGER_CHART_SLOT_OTHER, rows.last().slot)
@@ -154,7 +154,8 @@ class TodayHeroPresentationTest {
             listOf(tool("codex", 10L), tool("marvis", 9L)),
             TokenDisplayMode.Effective,
             displayedTotal = 19L,
-            limit = 3
+            limit = 3,
+            otherLabel = "其他"
         )
         assertEquals(listOf(2, 3), collided.map { it.slot })
         assertEquals(listOf("codex", "marvis"), collided.map { it.name })

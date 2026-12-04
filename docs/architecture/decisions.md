@@ -352,6 +352,7 @@
 - [ADR-ARCH-367](#adr-arch-367) 分享失败的三种说法：改的是「谁取文案」，不是「谁说」
 - [ADR-ARCH-368](#adr-arch-368) 详情行的时间兜底：`shortTime` 收 fallback，顺手删掉一个没人调用的格式化器
 - [ADR-ARCH-369](#adr-arch-369) 趋势区的空态与读数：`trendAvailabilityMessage` 收通道，守卫测试扫描面要跟着挪
+- [ADR-ARCH-370](#adr-arch-370) 六处零散残留一次收掉：`其他` 是参数、不是常量
 
 ---
 
@@ -7928,5 +7929,27 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 而不是删掉断言。**文案搬家时，守卫它的自检也要跟着搬**——否则删了断言就少了一道保险。
 
 **收敛**：`LedgerTrendLogic.kt` **4 → 0**（整份归零、从基线移除）；安卓 210/44 → **206/43**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-370 六处零散残留一次收掉：`其他` 是参数、不是常量
+
+**背景**：剩下的都是「一两句」的小口子：
+`V2SettingsSheet`（移动看板偏好 / 退出登录）、`V2AmbientConsole`（屏幕常亮的两种画法）、
+`TodaySourceRows`（末档「其他」）、`QuickTileContent`（无数据读屏句）、`LedgerDashboardV2Screen`（来源下钻）。
+
+**做法**：
+1. 「退出登录」复用 `me_sign_out`；「其他」复用 `dimensions_other`；磁贴读屏句复用 `tile_no_data_a11y`——
+   这三句都是**同一句话、同一语境**，不必新立。
+2. `todaySourceRows(..., otherLabel: String)`：它是纯函数，**把文案当参数传**（与 ADR-ARCH-368 的
+   `shortTime(value, fallback)` 同一手法）；`V2ToolDistributionCard` 在 composable 里取一次，
+   并把它加进 `remember(...)` 的 key——换语言要重新算。
+3. `ui/split/V2UsageSplitCard` 的 `onClickLabel` **没有换成功**：那一层拿不到 `Resources`
+   （写 `context.getString` 会解析成 `context()` 调用），换成 `onClickLabel = label` 又会丢掉
+   「打开 … 专属看板」这层意思。**宁可留 1 条字面量，也不降级读屏文案**——这类要等把 `label`
+   的组装上移到 composable 那一层时一并做。
+
+**收敛**：六个文件里五个归零（`V2SettingsSheet`/`V2AmbientConsole`/`TodaySourceRows`/`QuickTileContent`/
+`LedgerDashboardV2Screen`），`V2UsageSplitCard` 留 1；安卓 206/43 → **199/38**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

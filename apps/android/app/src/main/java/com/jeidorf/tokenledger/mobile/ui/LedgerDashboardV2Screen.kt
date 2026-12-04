@@ -409,7 +409,8 @@ internal fun LedgerDashboardV2Screen(
                     // 数据还没到时退回查询里的 DashboardEntity（只有 kind/id，没有 label）。
                     val entityDescriptor = displayedData?.entityDashboard?.entity
                     val entityKind = entityDescriptor?.kind ?: state.entity?.kind
-                    val entityLabel = entityDescriptor?.label ?: state.entity?.id ?: "来源下钻"
+                    val entityLabel = entityDescriptor?.label ?: state.entity?.id
+                        ?: stringResource(R.string.entity_drill_down)
                     val querySummary = dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources))
                     V2TopBar(
                         palette = palette,

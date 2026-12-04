@@ -1253,4 +1253,8 @@
     <string name="trend_empty_tokens">当前范围暂无 Token 趋势</string>
     <string name="trend_previous_unavailable">上一周期数据不可得</string>
     <string name="trend_scrub_tokens">有效 Token %1$s</string>
+    <string name="settings_mobile_preferences">移动看板偏好</string>
+    <string name="entity_drill_down">来源下钻</string>
+    <string name="ambient_screen_motion">屏幕常亮 · 低频像素位移</string>
+    <string name="ambient_screen_static">屏幕常亮 · 静态绘制</string>
 </resources>

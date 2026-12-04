@@ -29,6 +29,9 @@ import com.jeidorf.tokenledger.mobile.ui.adaptive.V2PaneArrangement
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2SettingsPage(
@@ -53,7 +56,7 @@ internal fun V2SettingsPage(
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("移动看板偏好", color = palette.text, fontSize = LedgerFont.subtitle, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.settings_mobile_preferences), color = palette.text, fontSize = LedgerFont.subtitle, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 item {
@@ -99,6 +102,6 @@ private fun SignOutButton(palette: MobileV2Palette, onSignOut: () -> Unit) {
     ) {
         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = palette.danger)
         Spacer(Modifier.width(8.dp))
-        Text("退出登录", color = palette.danger)
+        Text(stringResource(R.string.me_sign_out), color = palette.danger)
     }
 }

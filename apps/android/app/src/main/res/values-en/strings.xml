@@ -1253,4 +1253,8 @@
     <string name="trend_empty_tokens">No token trend in this range</string>
     <string name="trend_previous_unavailable">Previous period unavailable</string>
     <string name="trend_scrub_tokens">Effective tokens %1$s</string>
+    <string name="settings_mobile_preferences">Mobile dashboard preferences</string>
+    <string name="entity_drill_down">Source drill-down</string>
+    <string name="ambient_screen_motion">Screen stays on · subtle pixel shift</string>
+    <string name="ambient_screen_static">Screen stays on · static drawing</string>
 </resources>

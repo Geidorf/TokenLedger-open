@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
 import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 internal fun V2ToolDistributionCard(
@@ -38,12 +39,13 @@ internal fun V2ToolDistributionCard(
     onOpenRemainder: (() -> Unit)? = null
 ) {
     val res = LocalContext.current.resources
+    val otherLabel = ResourceTextLookup(res).text(R.string.dimensions_other)
     val displayedTokens = remember(stats.summary, tokenDisplayMode) {
         displayedTokenCount(tokenDisplayMode, stats.summary.effectiveTokens, stats.summary.cachedTokens)
     }
     val total = remember(displayedTokens) { max(displayedTokens, 1L) }
-    val rows = remember(stats.tools, tokenDisplayMode, total, limit) {
-        todaySourceRows(stats.tools.values, tokenDisplayMode, total, limit)
+    val rows = remember(stats.tools, tokenDisplayMode, total, limit, otherLabel) {
+        todaySourceRows(stats.tools.values, tokenDisplayMode, total, limit, otherLabel)
     }
     val maximum = rows.maxOfOrNull { it.tokens } ?: 0L
 
