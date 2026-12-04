@@ -41,7 +41,7 @@ import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForFullDisplay
-import com.jeidorf.tokenledger.mobile.quotaRecoveryActionLabel
+import com.jeidorf.tokenledger.mobile.quotaRecoveryActionRes
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
@@ -75,7 +75,7 @@ internal fun LazyListScope.v2QuotaItems(
                 palette = palette,
                 title = stringResource(R.string.quota_state_unsynced),
                 body = stringResource(quota.notice.messageRes),
-                actionLabel = quotaRecoveryActionLabel(quota, refreshing = dashboardLoading),
+                actionLabel = quotaRecoveryActionRes(quota, refreshing = dashboardLoading)?.let { stringResource(it) },
                 actionEnabled = !dashboardLoading,
                 onAction = onRefresh
             )
@@ -85,7 +85,7 @@ internal fun LazyListScope.v2QuotaItems(
                 palette = palette,
                 title = stringResource(R.string.quota_state_unavailable),
                 body = stringResource(quota.notice.messageRes),
-                actionLabel = quotaRecoveryActionLabel(quota, refreshing = dashboardLoading),
+                actionLabel = quotaRecoveryActionRes(quota, refreshing = dashboardLoading)?.let { stringResource(it) },
                 actionEnabled = !dashboardLoading,
                 onAction = onRefresh
             )

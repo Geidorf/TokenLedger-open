@@ -17,12 +17,16 @@ import com.jeidorf.tokenledger.mobile.TextLookup
  * passive, while an empty or unavailable snapshot can be retried without making the user hunt
  * for the global top-bar refresh action.
  */
-internal fun quotaRecoveryActionLabel(
+/**
+ * 恢复动作的按钮文案。**返回资源 id 而不是句子**（ADR-ARCH-376）：本函数被 14 处引用、
+ * 且部分调用点在 `LazyListScope` 扩展里拿不到 `Resources`，返回 id 让渲染侧各自取。
+ */
+internal fun quotaRecoveryActionRes(
     quota: QuotaUiState,
     refreshing: Boolean = false
-): String? = when {
+): Int? = when {
     quota is QuotaUiState.Unsynced || quota is QuotaUiState.Unavailable ->
-        if (refreshing) "正在读取额度…" else "重新读取额度"
+        if (refreshing) R.string.quota_refresh_reading_label else R.string.quota_refresh_action
     else -> null
 }
 

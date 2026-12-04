@@ -204,26 +204,26 @@ class LedgerUiLogicTest {
 
     @Test
     fun quotaRecoveryActionIsPresentOnlyForStatesThatNeedUserRecovery() {
-        assertEquals(null, quotaRecoveryActionLabel(QuotaUiState.Loading))
-        assertEquals(null, quotaRecoveryActionLabel(ledgerSnapshotFixture().quota))
+        assertEquals(null, quotaRecoveryActionRes(QuotaUiState.Loading))
+        assertEquals(null, quotaRecoveryActionRes(ledgerSnapshotFixture().quota))
         assertEquals(
-            "重新读取额度",
-            quotaRecoveryActionLabel(QuotaUiState.Unsynced())
+            R.string.quota_refresh_action,
+            quotaRecoveryActionRes(QuotaUiState.Unsynced())
         )
         assertEquals(
-            "重新读取额度",
-            quotaRecoveryActionLabel(QuotaUiState.Unavailable(QuotaNotice.NetworkDown))
+            R.string.quota_refresh_action,
+            quotaRecoveryActionRes(QuotaUiState.Unavailable(QuotaNotice.NetworkDown))
         )
         assertEquals(
-            "正在读取额度…",
-            quotaRecoveryActionLabel(
+            R.string.quota_refresh_reading_label,
+            quotaRecoveryActionRes(
                 QuotaUiState.Unavailable(QuotaNotice.NetworkDown),
                 refreshing = true
             )
         )
         assertEquals(
             null,
-            quotaRecoveryActionLabel(QuotaUiState.Loading, refreshing = true)
+            quotaRecoveryActionRes(QuotaUiState.Loading, refreshing = true)
         )
     }
 

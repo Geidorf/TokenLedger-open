@@ -358,6 +358,7 @@
 - [ADR-ARCH-373](#adr-arch-373) 预算通知改存原因与数字：句子在真的发通知那一刻才落字
 - [ADR-ARCH-374](#adr-arch-374) 分页失败改存原因：`Remote` 保留服务端原话，自己的两句进资源
 - [ADR-ARCH-375](#adr-arch-375) 额度档位与「可用 N%」：先改签名，再改 9 个落点
+- [ADR-ARCH-376](#adr-arch-376) 额度恢复动作改返回资源 id：14 处引用、一半拿不到 `Resources`
 
 ---
 
@@ -8057,5 +8058,26 @@ ADR-ARCH-269 当年只把两个**标签**由调用方传入，句子没动。
 `TextLookup` 从上层传进 `v2QuotaItems`**，单独一批。
 
 **收敛**：`LedgerQuotaLogic.kt` **6 → 2**；安卓 181/35 → **177/35**。文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-376 额度恢复动作改返回资源 id：14 处引用、一半拿不到 `Resources`
+
+**背景**：`quotaRecoveryActionLabel(quota, refreshing)` 的两句（「重新读取额度」「正在读取额度…」）。
+它被 **14 处**引用：2 个渲染点（都在 `LazyListScope` 扩展里，`LocalContext` 不在作用域）、
+6 条测试断言，其余是测试夹具。
+
+**做法**：**不改签名加参数，而是改返回值**——`quotaRecoveryActionRes(quota, refreshing): Int?`
+返回资源 id，渲染侧 `?.let { stringResource(it) }` 落字。这样：
+- `LazyListScope` 里不需要 `Resources`（`stringResource` 在 `item {}` 里是 composable）；
+- 测试断言从「字符串」变成「资源 id」，比字符串断言更稳；
+- 不需要把 `TextLookup` 一路从看板主屏传下来（那会牵动 `v2QuotaItems` 的参数表）。
+
+**可复用的判断**：当「一句话被很多处引用、其中一部分在拿不到 `Resources` 的层」时，
+**优先让纯逻辑返回 `@StringRes`**，而不是给它加通道参数——加的通道要跟着所有引用走一遍，
+返回 id 则只影响真正渲染的那几处。
+
+**收敛**：`LedgerQuotaLogic.kt` **2 → 0**（整份归零、从基线移除）；安卓 177/35 → **175/34**。
+文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

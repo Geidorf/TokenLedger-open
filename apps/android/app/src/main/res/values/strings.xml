@@ -1281,4 +1281,5 @@
     <string name="quota_severity_critical">额度告急</string>
     <string name="quota_value_with_severity">%1$s（%2$s）</string>
     <string name="quota_available_a11y">可用 %1$d%%（%2$s）</string>
+    <string name="quota_refresh_reading_label">正在读取额度…</string>
 </resources>

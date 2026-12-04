@@ -493,9 +493,12 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier1_f24_componentInteractiveStatesDistinguishLoadingAndRecovery() {
-        assertNull(quotaRecoveryActionLabel(QuotaUiState.Loading))
-        assertEquals("重新读取额度", quotaRecoveryActionLabel(QuotaUiState.Unavailable(QuotaNotice.NetworkDown)))
-        assertEquals("正在读取额度…", quotaRecoveryActionLabel(QuotaUiState.Unavailable(QuotaNotice.NetworkDown), refreshing = true))
+        assertNull(quotaRecoveryActionRes(QuotaUiState.Loading))
+        assertEquals(R.string.quota_refresh_action, quotaRecoveryActionRes(QuotaUiState.Unavailable(QuotaNotice.NetworkDown)))
+        assertEquals(
+            R.string.quota_refresh_reading_label,
+            quotaRecoveryActionRes(QuotaUiState.Unavailable(QuotaNotice.NetworkDown), refreshing = true)
+        )
 
         assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false, look = formattingFixtures()))
         assertEquals("正在刷新看板，当前仍显示上一次可验证快照", dashboardLoadingAccessibilityDescription(showingCachedData = true, look = formattingFixtures()))
@@ -790,10 +793,10 @@ class E2EAndroidRequirementsTest {
     @Test
     fun tier2_f24_refreshingUnavailableQuotaShowsLoadingActionLabel() {
         val refreshingUnavailable = QuotaUiState.Unavailable(QuotaNotice.NetworkDown)
-        assertEquals("正在读取额度…", quotaRecoveryActionLabel(refreshingUnavailable, refreshing = true))
+        assertEquals(R.string.quota_refresh_reading_label, quotaRecoveryActionRes(refreshingUnavailable, refreshing = true))
 
         val refreshingLoading = QuotaUiState.Loading
-        assertNull(quotaRecoveryActionLabel(refreshingLoading, refreshing = true))
+        assertNull(quotaRecoveryActionRes(refreshingLoading, refreshing = true))
     }
 
     @Test
