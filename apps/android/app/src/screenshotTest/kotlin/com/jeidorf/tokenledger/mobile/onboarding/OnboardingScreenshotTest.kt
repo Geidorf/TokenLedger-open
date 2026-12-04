@@ -99,7 +99,7 @@ fun FreshAccountQuotaDarkScreenshot() = FreshAccount(LedgerAppearance.Dark, dest
 fun FreshAccountMeLightScreenshot() = FreshAccount(LedgerAppearance.Light, destination = MobileDestination.Me)
 
 @PreviewTest
-@Preview(name = "Login intro 390", device = "spec:width=390dp,height=360dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Login intro 390", device = "spec:width=390dp,height=360dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun LoginIntroDarkScreenshot() {
     TokenLedgerTheme(LedgerAppearance.Dark) {

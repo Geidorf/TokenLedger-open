@@ -343,6 +343,7 @@
 - [ADR-ARCH-358](#adr-arch-358) 路由页「N 秒前」与两段播报前缀：三个纯函数各收一条通道
 - [ADR-ARCH-359](#adr-arch-359) 额度摘要卡归零：`onClickLabel` 的坑不是全局的，它是那一处预览的
 - [ADR-ARCH-360](#adr-arch-360) 额度状态卡归零：测量用的两个候选文案也要取资源
+- [ADR-ARCH-361](#adr-arch-361) 登录页结束段归零：顶层 `val listOf(文案)` 是最容易被忽略的一类硬编码
 
 ---
 
@@ -7773,3 +7774,18 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-361 登录页结束段归零：顶层 `val listOf(文案)` 是最容易被忽略的一类硬编码
+
+**背景**：`ui/onboarding/V2LoginIntro.kt` 5 条——三步引导列表（顶层 `internal val V2_LOGIN_NEXT_STEPS = listOf(...)`）、
+步骤标题、隐私说明。
+
+**做法**：顶层常量改成 `v2LoginNextSteps(res: Resources)` 函数，文案从资源取；三处文本用
+`LocalContext.current.resources`。**顶层 `val` 不会出现在 `@Composable` 里**，所以既不能用 `stringResource`，
+也最容易在扫描时被当成「配置常量」放过去——这类要专门留意。
+
+**截图**：`LoginIntroDark` 补 `locale = "zh-rCN"` 后重录，与旧金图**逐字节一致**（纯哈希改名）。
+
+**收敛**：`V2LoginIntro.kt` **5 → 0**（整份归零、从基线移除）；安卓 241/51 → **236/50**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0（1 张重录）、`test:frontend` 331。

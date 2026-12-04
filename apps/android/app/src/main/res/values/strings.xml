@@ -1221,4 +1221,9 @@
     <string name="quota_refresh_action_busy">正在重新读取额度</string>
     <string name="quota_transport_a11y">%1$s，云端投影 %2$s</string>
     <string name="quota_transport_visible">%1$s · %2$s</string>
+    <string name="login_step_sync">在电脑上用同一个账户开启云端同步</string>
+    <string name="login_step_wallpaper">把锁屏设成网关路由动画</string>
+    <string name="login_step_widget">在桌面放一个用量小组件</string>
+    <string name="login_intro_heading">这是第 1 步 · 接下来</string>
+    <string name="login_intro_private">手机只读云端汇总，不保存服务商密钥，也不直连 WebDAV。</string>
 </resources>

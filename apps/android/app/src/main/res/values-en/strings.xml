@@ -1221,4 +1221,9 @@
     <string name="quota_refresh_action_busy">Rereading quota</string>
     <string name="quota_transport_a11y">%1$s, cloud projection %2$s</string>
     <string name="quota_transport_visible">%1$s · %2$s</string>
+    <string name="login_step_sync">Turn on cloud sync with the same account on your computer</string>
+    <string name="login_step_wallpaper">Set your lock screen to the gateway routing animation</string>
+    <string name="login_step_widget">Add a usage widget to your desktop</string>
+    <string name="login_intro_heading">This is step 1 · Next</string>
+    <string name="login_intro_private">The phone reads the cloud summary only: no provider keys, no direct WebDAV access.</string>
 </resources>
