@@ -49,6 +49,17 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 那条改成只守**仍然活着**的契约（`sr-only` 恢复说明 + `aria-describedby`）。
 走查：Playwright Chromium/WebKit × 1200×800 / 1280×860 四组，0 页面错误、0 越界控件。
 
+**下一簇已勘察（2026-12-04，待执行）**：`src/index.css` 里旧侧栏的**残余**（上一簇只删了 `.app-sidebar` 作用域内的），
+脚本按「源码/测试/Rust HTML/模板前缀全语料」扫出 12 个确实没人用的类名：
+`sidebar-brand`、`sidebar-nav`、`sidebar-actions`、`sidebar-compact-btn`、`sidebar-wallpaper-actions`、
+`sidebar-wallpaper-row`、`sidebar-status-recovery`、`settings-nav-group-title`、`settings-nav-group-items`、
+`settings-code-command`、`settings-guide-list`、`tl-skeleton`，
+在 `index.css` 里共涉及 **51 行**（`.sidebar-nav.tl-seg` 那一族占了 8 个块）。
+`grep` 确认：**没有任何测试断言**碰这些类名，`Sidebar.tsx` 只用到 `sidebar-status-dot`/`sidebar-sync-recovery-hint`。
+**注意 `tl-empty-banner` 不是死的**——`EmptyState.tsx` 用 `tl-empty-${variant}` 动态拼，别误删。
+执行时按 ADR-ARCH-246 的老规矩：删簇 → `test:frontend` → `vite build` → `npm run test:e2e`（双引擎走查）。
+
+
 #### `ui/navigation/V2NavigationModels.kt`（11 条）：三个枚举 + 一个纯函数
 
 2026-12-04 试过把 `MobileDestination` / `InsightPane` / `TodayReviewAction` 的 `label` 换成 `labelRes`，
