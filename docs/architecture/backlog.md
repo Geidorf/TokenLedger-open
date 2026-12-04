@@ -864,7 +864,7 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 
 ## P3 · 规模问题
 
-### (1) `src-tauri/src/commands/mod.rs` 单文件巨型模块
+### (1) `src-tauri/src/commands/mod.rs` 单文件巨型模块（**文件级拆分已到安全上限，结案**）
 
 **证据**：10,123 行；46 个 `#[tauri::command]`；22 个内联 `#[cfg(test)] mod`。
 （2026-11-30 的数字是 17,761 / 49 / 29——本轮八次外迁后主体已降四成，条目仍在是因为剩下的四成
@@ -887,6 +887,14 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 `get_local_stats_v2_snapshot_with_entity_at_mode` 同时承载「区间按日切小时算」与「行走快照连接」，
 拆分时这两者要一起搬走，不要只搬一半。
 
+
+**结案（2026-12-04，见 [`commands-split-plan.md`](commands-split-plan.md)）**：计划内 6 批 + 内联测试外迁后
+`17,832 → 10,123 行`；剩余两块**经核对不该再搬文件**：
+- `CloudSessionCoordinator`（世代 / 刷新单飞 / 退出 drain 三件事互相引用）——**Deletion Test 的结论是留着**，
+  拆开会让复杂性扩散到每个调用方；
+- 云端同步主体已用**抽象重构**（`SyncSession` 契约）把 380 行切到 276 行，剩下是编排；
+  再往下切的就是控制流本身（两个提前返回分支），风险高于收益。
+**并发不变量对照表**已落在 [`concurrency-invariants.md`](concurrency-invariants.md)。
 ### (1b) 云端同步：把「一次同步」显式化为契约
 
 **证据**：`commands/mod.rs` 里 `sync_to_supabase` 主体约 4,000 行，与 `gateway_cloud`、
