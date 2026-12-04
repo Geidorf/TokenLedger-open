@@ -525,3 +525,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 路由舞台 9 条：五个节点状态词、`Idle` 两分支、摘要两段分句 | `routingTargetStatus` 收 `look`、「失败」与「返回 N」复用既有键；分句前导「；」写进模板。`V2RoutingStage` 9 → 0（归零），安卓 351/64 → 342/63，截图零重录 | ADR-ARCH-345 |
 | 路由 live 模型 18 条：四组空态/状态、在线离线两句、四种行文本、读屏整句 | `look` 已在签名里，只做字面量替换；「在线」在字尾被模板吞掉的错误被单测当场拦住。`RoutingLiveWidgetModel` 18 → 0（归零）、`RoutingLiveWidget` 9 → 8，安卓 342/63 → 323/62，截图零重录 | ADR-ARCH-346 |
 | 路由 live 挂件 8 条：登录/尺寸两极、卡片标题、暂无请求、已切换徽标 | 7 条就近换 `liveLook`、四级复用既有键；位图里的「网关」留给 `RoutingFrameRenderer` 加参数那一批。`RoutingLiveWidget` 8 → 1，安卓 323/62 → 316/62，截图零重录 | ADR-ARCH-347 |
+| 位图渲染器里的「网关」：`render`/`draw` 各加一个 `gatewayLabel` 参数，渲染器不碰 `Resources` | 标签由调用方取资源传入，`remember` 的 key 带上它以免切语言后复用旧位图。`RoutingLiveWidget` 1 → 0（归零），安卓 316/62 → 315/61，截图零重录 | ADR-ARCH-348 |

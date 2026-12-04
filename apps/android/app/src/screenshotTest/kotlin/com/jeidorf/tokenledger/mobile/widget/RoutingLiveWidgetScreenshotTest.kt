@@ -33,6 +33,8 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingFlowPhase
 import com.jeidorf.tokenledger.mobile.routing.RoutingHopOutcome
 import com.jeidorf.tokenledger.mobile.routing.RoutingNodeState
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 实时路由小组件（[RoutingLiveWidget]）的主机视觉夹具：Glance 不能直接截图，这里用 Compose 按生产代码的
@@ -116,7 +118,8 @@ private fun RoutingLiveFixture(
             }
             if (plan.showFrame && view.agents != null) {
                 val bitmap = RoutingLiveFrameRenderer.render(
-                    view, WidgetMetrics.innerWidthDp(width.toFloat()), plan.frameHeightDp, density.density, night
+                    view, WidgetMetrics.innerWidthDp(width.toFloat()), plan.frameHeightDp, density.density, night,
+                    stringResource(R.string.routing_hub_gateway)
                 )
                 Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillBounds,
                     modifier = Modifier.fillMaxWidth().height(plan.frameHeightDp.dp))

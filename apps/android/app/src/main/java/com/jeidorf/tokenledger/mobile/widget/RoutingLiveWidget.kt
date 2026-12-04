@@ -188,8 +188,11 @@ private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colo
         if (plan.showFrame && view.agents != null) {
             val density = context.resources.displayMetrics.density
             val widthDp = WidgetMetrics.innerWidthDp(size.width.value)
-            val bitmap = remember(view, plan.frameHeightDp, widthDp, colors.night, density) {
-                RoutingLiveFrameRenderer.render(view, widthDp, plan.frameHeightDp, density, colors.night)
+            val gatewayLabel = liveLook.text(R.string.routing_hub_gateway)
+            val bitmap = remember(view, plan.frameHeightDp, widthDp, colors.night, density, gatewayLabel) {
+                RoutingLiveFrameRenderer.render(
+                    view, widthDp, plan.frameHeightDp, density, colors.night, gatewayLabel
+                )
             }
             Image(
                 ImageProvider(bitmap), contentDescription = null,
@@ -273,16 +276,23 @@ private fun liveToneColor(colors: WidgetColors, tone: WidgetRoutingTone): ColorP
  * 位图按实际像素尺寸画，避免 Launcher 拉伸后文字发虚。
  */
 internal object RoutingLiveFrameRenderer {
-    fun render(view: RoutingLiveView, widthDp: Float, heightDp: Float, density: Float, night: Boolean): Bitmap {
+    fun render(
+        view: RoutingLiveView,
+        widthDp: Float,
+        heightDp: Float,
+        density: Float,
+        night: Boolean,
+        gatewayLabel: String
+    ): Bitmap {
         val scale = density.coerceIn(1f, 3f)
         val width = (widthDp * scale).toInt().coerceAtLeast(1)
         val height = (heightDp * scale).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        draw(Canvas(bitmap), view, scale, night)
+        draw(Canvas(bitmap), view, scale, night, gatewayLabel)
         return bitmap
     }
 
-    fun draw(canvas: Canvas, view: RoutingLiveView, scale: Float, night: Boolean) {
+    fun draw(canvas: Canvas, view: RoutingLiveView, scale: Float, night: Boolean, gatewayLabel: String) {
         val tokens = if (night) LedgerPalettes.Dark else LedgerPalettes.Light
         fun dp(value: Float) = value * scale
         val width = canvas.width.toFloat()
@@ -351,7 +361,7 @@ internal object RoutingLiveFrameRenderer {
         text.color = tokens.text.toArgb()
         text.textSize = dp(8f)
         text.isFakeBoldText = true
-        drawCentered(canvas, text, "网关", hubX, hubY, hubRadius * 2f - dp(2f))
+        drawCentered(canvas, text, gatewayLabel, hubX, hubY, hubRadius * 2f - dp(2f))
 
         // 节点。
         val rect = RectF()

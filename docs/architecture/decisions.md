@@ -330,6 +330,7 @@
 - [ADR-ARCH-345](#adr-arch-345) 路由舞台整份归零：一个纯函数收通道，两段分句留下前导分号
 - [ADR-ARCH-346](#adr-arch-346) 路由 live 模型整份归零：`look` 早在签名里，缺的只是「先看原文再写模板」
 - [ADR-ARCH-347](#adr-arch-347) 路由 live 挂件：7 条进资源，`网关` 留给位图渲染器
+- [ADR-ARCH-348](#adr-arch-348) 位图渲染器的最后一个中文：给 `render` 加一个标签参数
 
 ---
 
@@ -7513,3 +7514,22 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **收敛**：`RoutingLiveWidget.kt` **8 → 1**；安卓 323/62 → **316/62**。文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0。
+
+## ADR-ARCH-348 位图渲染器的最后一个中文：给 `render` 加一个标签参数
+
+**背景**：ADR-ARCH-347 留下的「网关」——`RoutingLiveFrameRenderer.render(...)` 画进位图的那两个字。
+
+**做法**：**不改渲染器的依赖**，只改签名——`render(..., gatewayLabel: String)` 与
+`draw(..., gatewayLabel)` 各加一个参数，字符宽度仍由渲染器自己算（`drawCentered` 的 `maxWidth` 逻辑不变）。
+调用点两个：`RoutingLiveWidget` 传 `liveLook.text(R.string.routing_hub_gateway)`，
+截图预览传 `stringResource(...)`。`remember(...)` 的 key 里**要带上 `gatewayLabel`**，
+否则切语言后旧位图会被复用（ADR-ARCH-283 的语言订阅问题在位图缓存里同样会出现）。
+
+**为什么不是「让渲染器拿 `Resources`」**：它是纯 Canvas 对象，产出还会被缓存、比对，
+塞进资源依赖等于把「渲染」变成「需要 Android 上下文」，单测与预览都会跟着变重。
+**纯逻辑收参数、渲染层取资源**——与本分支反复用的「`TextLookup` 通道」是同一条原则。
+
+**收敛**：`RoutingLiveWidget.kt` **1 → 0**（整份归零、从基线移除）；安卓 316/62 → **315/61**。
+文案逐字未变，截图零重录。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0。
