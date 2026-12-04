@@ -252,6 +252,33 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 `quotaAvailableAccessibilityLabel(percent, look)` + 把 `v2QuotaItems` 的 `TextLookup` 从上层传下来，
 并同步改 `V2AmbientQuotaComponents` 的函数引用（`{ quotaAvailableAccessibilityLabel(it, look) }`）。
 
+#### 错误管线（`DashboardUiError`）的迁移设计：17 个产出点、两种载体
+
+**现状**：`sealed interface DashboardUiError { Network(message), Unexpected(message) }`，
+17 处构造（`DashboardStatsCoordinator` 2、`DrillDownCoordinator` 3、`FilterAndQueryCoordinator` 4、
+`SessionCoordinator` 4、`DashboardViewModel` 3），**一半是「异常原话」一半是我们自己的句子**，
+例如 `Unexpected(error.message ?: "筛选条件无效")`。测试里有 5 处以 `is DashboardUiError.Network` 断言分档。
+
+**建议的形状**（照 `PaginationFailure` / `CalendarNotice` 的成功先例）：
+
+```kotlin
+sealed interface DashboardUiError {
+    val kind: DashboardErrorKind            // Network / Unexpected，保留分档语义
+    data class Local(override val kind: DashboardErrorKind, @param:StringRes val messageRes: Int) : DashboardUiError
+    data class Remote(override val kind: DashboardErrorKind, val message: String) : DashboardUiError
+}
+fun dashboardErrorText(error: DashboardUiError, res: Resources): String
+```
+
+**执行顺序**（每步都能编译、都能跑门禁）：
+1. 加类型与 `dashboardErrorText`，旧的两个类暂时保留（`Local`/`Remote` 并存也能编译）；
+2. 逐文件把构造点改成 `Local(kind, R.string.…)` / `Remote(message)`（一个文件一笔提交）；
+3. 全部换完后删掉旧类，并把 5 条 `is Network` 断言改成 `error.kind == DashboardErrorKind.Network`；
+4. 契约测试若锚在 `DashboardUiError.Network("…")` 上，同步改锚点。
+
+**为什么不是一次改完**：17 个构造点分布在 5 个文件、跨 3 层（coordinator / viewModel / ui），
+一次改完编译错误的噪声会盖住真正的问题——这是本分支反复验证过的教训（ADR-ARCH-375）。
+
 ### (R) 安卓界面文案 i18n：**已拍板跟随、按域分批迁移中**（棘轮已立，进度见下表）
 
 **当前进度（2026-12-04 11:15）**：安卓基线 **257 条 / 54 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-357**，
