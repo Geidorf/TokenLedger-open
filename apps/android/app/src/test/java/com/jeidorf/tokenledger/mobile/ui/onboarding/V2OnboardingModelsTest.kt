@@ -12,6 +12,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.onboardingFixtures
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.R
 
 class V2OnboardingModelsTest {
     private val fresh = V2OnboardingFacts(
@@ -120,6 +122,6 @@ class V2OnboardingModelsTest {
         assertEquals(false, v2DesktopData(idle, null))
         // 还在读或读失败时不知道云端有没有数据，引导不能据此自动弹出。
         assertNull(v2DesktopData(idle.copy(loadingMode = DashboardLoadingMode.InitialLoad), null))
-        assertNull(v2DesktopData(idle.copy(error = DashboardUiError.Network("网络不可用")), null))
+        assertNull(v2DesktopData(idle.copy(error = DashboardUiError.Local(DashboardErrorKind.Network, R.string.dashboard_error_network)), null))
     }
 }

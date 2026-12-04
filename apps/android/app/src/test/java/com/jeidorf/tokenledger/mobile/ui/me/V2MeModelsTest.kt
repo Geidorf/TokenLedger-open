@@ -10,6 +10,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.R
 
 class V2MeModelsTest {
     private val now = Instant.parse("2026-09-07T04:00:00Z")
@@ -52,9 +54,14 @@ class V2MeModelsTest {
 
     @Test
     fun failedFirstSyncSaysWhyInsteadOfNoData() {
-        val failed = signedIn.copy(error = DashboardUiError.Network("网络不可用"))
+        val failed = signedIn.copy(error = DashboardUiError.Local(DashboardErrorKind.Network, R.string.dashboard_error_network))
         assertEquals(
-            V2MeSync(V2MeSyncState.Failed("网络不可用"), V2MeSyncTone.Stale),
+            V2MeSync(
+                V2MeSyncState.Failed(
+                    DashboardUiError.Local(DashboardErrorKind.Network, R.string.dashboard_error_network)
+                ),
+                V2MeSyncTone.Stale
+            ),
             v2MeSync(failed, now)
         )
     }

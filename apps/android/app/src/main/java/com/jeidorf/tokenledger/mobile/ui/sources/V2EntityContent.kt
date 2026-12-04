@@ -169,7 +169,7 @@ internal fun V2EntityContent(
         stats == null -> V2FullState(
             palette = palette,
             title = res.getString(R.string.entity_error_title),
-            body = state.userVisibleError ?: res.getString(R.string.entity_no_data_body),
+            body = state.userVisibleError(res) ?: res.getString(R.string.entity_no_data_body),
             action = res.getString(R.string.common_retry),
             onAction = onRefresh
         )

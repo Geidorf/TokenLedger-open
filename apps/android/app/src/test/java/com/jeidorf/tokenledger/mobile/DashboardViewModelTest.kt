@@ -20,6 +20,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.DashboardUiError
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModelTest {
@@ -232,9 +235,14 @@ class DashboardViewModelTest {
         assertEquals(cachedStats, viewModel.uiState.value.visibleData)
         assertTrue(viewModel.uiState.value.showingCachedData)
         assertEquals(1_750_000_000_000L, viewModel.uiState.value.lastUpdatedEpochMillis)
-        assertTrue(viewModel.uiState.value.error is DashboardUiError.Network)
-        assertTrue(viewModel.uiState.value.userVisibleError?.contains("网络不可用") == true)
-        assertTrue(viewModel.uiState.value.userVisibleError?.contains("正在显示") == true)
+        val error = viewModel.uiState.value.error
+        assertEquals(DashboardErrorKind.Network, error?.kind)
+        // 文案在渲染侧取：断言「资源 id + 后缀资源」而不是整句（ADR-ARCH-385）。
+        assertTrue(error is DashboardUiError.Local)
+        error as DashboardUiError.Local
+        assertEquals(R.string.dashboard_error_network, error.messageRes)
+        assertEquals(R.string.dashboard_error_suffix_stale, error.suffixRes)
+        assertTrue(error.suffixArgs.isNotEmpty())
     }
 
     @Test

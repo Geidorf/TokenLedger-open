@@ -1295,4 +1295,23 @@
     <string name="heatmap_active_days">%1$d 天有记录</string>
     <string name="login_hide_password">隐藏密码</string>
     <string name="login_show_password">显示密码</string>
+    <string name="session_error_restore_failed">无法恢复登录状态</string>
+    <string name="session_error_read_local_failed">无法读取本地登录状态，请重试登录</string>
+    <string name="session_error_sign_in_failed">登录失败</string>
+    <string name="session_error_save_failed">无法保存登录状态</string>
+    <string name="drill_down_error_no_date">无法从该趋势时段确定可查询的日期</string>
+    <string name="drill_down_error_out_of_range">该趋势日期不在当前可信查询范围内</string>
+    <string name="drill_down_error_date_untrusted">该日期不在当前可信统计范围内</string>
+    <string name="filter_error_custom_range">自定义日期范围无效</string>
+    <string name="filter_error_search">搜索条件无效</string>
+    <string name="filter_error_filters">筛选条件无效</string>
+    <string name="view_model_error_undo_sign_out">无法撤销旧登录状态，请重试</string>
+    <string name="view_model_error_save_sign_out">无法保存退出登录状态，请重试登录以清除旧会话</string>
+    <string name="view_model_error_session_expired">登录已失效，请重试登录以清除旧会话</string>
+    <string name="dashboard_error_network">网络不可用</string>
+    <string name="dashboard_error_service">云端暂时不可用</string>
+    <string name="dashboard_error_load_failed">加载失败</string>
+    <string name="dashboard_error_suffix_none"></string>
+    <string name="dashboard_error_suffix_cached">，继续显示上次成功的数据</string>
+    <string name="dashboard_error_suffix_stale">，正在显示 %1$s 的数据</string>
 </resources>

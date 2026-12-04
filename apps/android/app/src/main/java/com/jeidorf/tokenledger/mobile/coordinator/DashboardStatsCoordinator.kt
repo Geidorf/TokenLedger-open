@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 
 /** 分页失败的原因。**存原因、不存句子**：详情文案由渲染侧取（ADR-ARCH-374）。 */
 sealed interface PaginationFailure {
@@ -538,20 +540,25 @@ internal class DashboardStatsCoordinator(
         hasVisibleData: Boolean,
         lastUpdatedEpochMillis: Long?
     ): DashboardUiError {
-        val suffix = if (hasVisibleData) {
-            lastUpdatedEpochMillis?.let {
-                "，正在显示 ${formatLastUpdated(it)} 的数据"
-            } ?: "，继续显示上次成功的数据"
-        } else {
-            ""
+        // 后缀三种情况各一条模板，实参（时间戳）由渲染侧代进（ADR-ARCH-385）。
+        val suffixRes = when {
+            !hasVisibleData -> R.string.dashboard_error_suffix_none
+            lastUpdatedEpochMillis == null -> R.string.dashboard_error_suffix_cached
+            else -> R.string.dashboard_error_suffix_stale
         }
+        val suffixArgs = listOfNotNull(
+            lastUpdatedEpochMillis?.takeIf { hasVisibleData }?.let(::formatLastUpdated)
+        )
+        fun local(kind: DashboardErrorKind, messageRes: Int): DashboardUiError =
+            DashboardUiError.Local(kind, messageRes, suffixRes = suffixRes, suffixArgs = suffixArgs)
+
         return when {
-            this is IOException -> DashboardUiError.Network("网络不可用$suffix")
+            this is IOException -> local(DashboardErrorKind.Network, R.string.dashboard_error_network)
             this is SupabaseHttpException && (status == 408 || status == 429 || status >= 500) ->
-                DashboardUiError.Network("云端暂时不可用$suffix")
-            else -> DashboardUiError.Unexpected(
-                message?.takeIf(String::isNotBlank) ?: "加载失败"
-            )
+                local(DashboardErrorKind.Network, R.string.dashboard_error_service)
+            else -> message?.takeIf(String::isNotBlank)
+                ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                ?: DashboardUiError.Local(DashboardErrorKind.Unexpected, R.string.dashboard_error_load_failed)
         }
     }
 

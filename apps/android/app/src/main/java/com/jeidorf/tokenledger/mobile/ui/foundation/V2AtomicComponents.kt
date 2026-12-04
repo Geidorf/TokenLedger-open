@@ -93,6 +93,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 import android.content.res.Resources
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.dashboardErrorText
+import com.jeidorf.tokenledger.mobile.DashboardUiError
 
 internal typealias V2RetainedDataHolder = com.jeidorf.tokenledger.mobile.V2RetainedDataHolder
 
@@ -111,7 +113,7 @@ internal sealed interface V2TopStatus {
     data object Loading : V2TopStatus
     data class RefreshingSnapshot(val snapshotAt: String?) : V2TopStatus
     data object Refreshing : V2TopStatus
-    data class Error(val text: String) : V2TopStatus
+    data class Error(val error: com.jeidorf.tokenledger.mobile.DashboardUiError) : V2TopStatus
     data class OfflineSnapshot(val snapshotAt: String?) : V2TopStatus
     data object Stale : V2TopStatus
     data object Compat : V2TopStatus
@@ -128,7 +130,7 @@ internal fun v2TopStatus(
             V2TopStatus.RefreshingSnapshot(v2ShortDateTime(stats?.meta?.generatedAt))
         state.dashboardLoading -> V2TopStatus.Refreshing
         state.error != null && stats != null ->
-            V2TopStatus.Error(state.userVisibleError ?: "")
+            V2TopStatus.Error(state.error)
         state.showingCachedData -> V2TopStatus.OfflineSnapshot(v2ShortDateTime(stats?.meta?.generatedAt))
         stats?.meta?.stale == true -> V2TopStatus.Stale
         stats?.legacyRpc == true -> V2TopStatus.Compat
@@ -144,7 +146,7 @@ internal fun V2TopStatus.render(res: Resources): String = when (this) {
     )
     V2TopStatus.Refreshing -> res.getString(R.string.top_status_refreshing)
     // 后端原文优先；没有原文时用「刷新失败」那句。
-    is V2TopStatus.Error -> text.ifBlank { res.getString(R.string.top_status_refresh_failed) }
+    is V2TopStatus.Error -> dashboardErrorText(error, res).ifBlank { res.getString(R.string.top_status_refresh_failed) }
     is V2TopStatus.OfflineSnapshot -> res.getString(
         R.string.top_status_offline_snapshot,
         snapshotAt ?: res.getString(R.string.common_unknown)

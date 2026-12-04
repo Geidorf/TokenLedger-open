@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile.ui.me
 
 import android.content.res.Resources
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.dashboardErrorText
 
 // 「我的」页展示模型 → 文案（ADR-ARCH-251）。模型层只回答「哪一种」，措辞全在这里。
 
@@ -34,7 +35,7 @@ internal fun V2MeAgo.render(res: Resources): String = when (this) {
 
 internal fun V2MeSyncState.render(res: Resources): String = when (this) {
     V2MeSyncState.Loading -> res.getString(R.string.me_sync_loading)
-    is V2MeSyncState.Failed -> res.getString(R.string.me_sync_failed, message)
+    is V2MeSyncState.Failed -> res.getString(R.string.me_sync_failed, dashboardErrorText(error, res))
     V2MeSyncState.NoData -> res.getString(R.string.me_sync_no_data)
     is V2MeSyncState.Offline -> ago?.let { res.getString(R.string.me_sync_offline_ago, it.render(res)) }
         ?: res.getString(R.string.me_sync_offline_cached)

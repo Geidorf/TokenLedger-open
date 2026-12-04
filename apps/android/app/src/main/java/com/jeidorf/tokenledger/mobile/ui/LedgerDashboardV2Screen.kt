@@ -720,7 +720,7 @@ internal fun V2DestinationContent(
             V2FullState(
                 palette,
                 stringResource(R.string.dashboard_unavailable),
-                state.userVisibleError.orEmpty(),
+                state.userVisibleError(LocalContext.current.resources).orEmpty(),
                 stringResource(R.string.common_retry),
                 onRefresh
             )

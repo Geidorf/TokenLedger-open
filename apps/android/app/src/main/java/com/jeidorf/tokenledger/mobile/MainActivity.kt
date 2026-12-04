@@ -324,7 +324,7 @@ private fun TokenLedgerApp(
             LoginScreen(
                 palette = v2Palette(appearance),
                 loading = state.loginLoading,
-                error = state.userVisibleError,
+                error = state.userVisibleError(androidx.compose.ui.platform.LocalContext.current.resources),
                 onLogin = viewModel::signIn
             )
         }

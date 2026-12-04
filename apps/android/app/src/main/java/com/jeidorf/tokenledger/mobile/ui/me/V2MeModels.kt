@@ -5,6 +5,7 @@ import com.jeidorf.tokenledger.mobile.DashboardUiState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.jeidorf.tokenledger.mobile.DashboardUiError
 
 // 「我的」页的展示模型（ADR-ARCH-251）。
 //
@@ -73,7 +74,7 @@ internal sealed interface V2MeAgo {
 
 internal sealed interface V2MeSyncState {
     data object Loading : V2MeSyncState
-    data class Failed(val message: String) : V2MeSyncState
+    data class Failed(val error: com.jeidorf.tokenledger.mobile.DashboardUiError) : V2MeSyncState
     data object NoData : V2MeSyncState
     data class Offline(val ago: V2MeAgo?) : V2MeSyncState
     data object Connected : V2MeSyncState
@@ -88,14 +89,13 @@ internal data class V2MeSync(val state: V2MeSyncState, val tone: V2MeSyncTone)
  */
 internal fun v2MeSync(state: DashboardUiState, now: Instant, zone: ZoneId = ZoneId.systemDefault()): V2MeSync {
     val updated = state.lastUpdatedEpochMillis?.let(Instant::ofEpochMilli)
-    // `userVisibleError` 是带自定义 getter 的派生属性，先取到局部量才能做 smart cast。
-    val errorText = state.userVisibleError
+    val error = state.error
     return when {
         state.visibleData == null && state.dashboardLoading ->
             V2MeSync(V2MeSyncState.Loading, V2MeSyncTone.Missing)
         // 没有缓存可显示的失败（离线、服务端出错）要照实说，不能说成桌面端还没同步。
-        state.visibleData == null && errorText != null ->
-            V2MeSync(V2MeSyncState.Failed(errorText), V2MeSyncTone.Stale)
+        state.visibleData == null && error != null ->
+            V2MeSync(V2MeSyncState.Failed(error), V2MeSyncTone.Stale)
         state.visibleData == null -> V2MeSync(V2MeSyncState.NoData, V2MeSyncTone.Missing)
         state.showingCachedData || state.error != null ->
             V2MeSync(V2MeSyncState.Offline(updated?.let { v2MeAgo(it, now, zone) }), V2MeSyncTone.Stale)

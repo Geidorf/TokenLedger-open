@@ -363,6 +363,7 @@
 - [ADR-ARCH-378](#adr-arch-378) 热力日历的读不出原因：`CalendarNotice` 与「资源 id / 服务端原话」二选一
 - [ADR-ARCH-379](#adr-arch-379) 热力卡片归零：契约锚点别写成「跨整段代码的大正则」
 - [ADR-ARCH-380](#adr-arch-380) 登录页密码可见性按钮：一处两个分支的读屏文案
+- [ADR-ARCH-381](#adr-arch-381) 错误管线一次做完：`Local` / `Remote` 与三处「拿不到 Resources」的落点
 
 ---
 
@@ -8155,5 +8156,34 @@ DataUnavailable, LoadFailed }`，`Unavailable` 与 `Available.warning` 都存它
 
 **收敛**：`MainActivity.kt` **2 → 0**（整份归零、从基线移除）；安卓 161/31 → **159/30**。
 文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-381 错误管线一次做完：`Local` / `Remote` 与三处「拿不到 Resources」的落点
+
+**背景**：`DashboardUiError` 17 个构造点分布在 5 个文件，一半是异常原话、一半是我们自己的句子。
+前两次尝试都因为「`userVisibleError` 改成函数后三个消费点没有 `Resources`」回滚，这次按
+`backlog.md` 里记的三条缺口一次做完。
+
+**做法**：
+1. `sealed interface DashboardUiError { kind; Local(kind, @StringRes messageRes, @StringRes suffixRes?, suffixArgs); Remote(kind, message) }`，
+   `dashboardErrorText(error, res)` 负责落字——`Remote` 原样返回，`Local` 取资源并追加后缀句；
+2. **网络/服务那两句带后缀**（「，正在显示 12:30 的数据」/「，继续显示上次成功的数据」）拆成
+   三条 suffix 模板 + 一个「空后缀」键，后缀的实参由渲染侧代进——这样协调器不需要 `Resources`；
+3. 三个「拿不到 `Resources`」的落点改成**存错误对象、渲染时解析**：
+   `V2TopStatus.Error(error)`、`V2MeSyncState.Failed(error)`，各自的 `render(res)` 里调
+   `dashboardErrorText(...)`；`MainActivity` 传 `LocalContext.current.resources`。
+4. 测试从「断言整句」改成「断言资源 id / 后缀 / kind」——`is DashboardUiError.Network` 变成
+   `error?.kind == DashboardErrorKind.Network`。
+
+**踩到的两个坑**：
+- 上次回滚时**资源键跟着被回滚**，这次代码改完先编译才想起补 `strings.xml`，白跑一轮编译；
+  **改代码与加资源要么同一个脚本、要么先加资源**。
+- `resources` 在 composable 里会解析成 Compose 的 `resources()` 扩展（返回 Unit），
+  必须写 `LocalContext.current.resources`。
+
+**收敛**：`DashboardViewModel` **3 → 0**、`DashboardStatsCoordinator` **5 → 0**、
+`FilterAndQueryCoordinator` **4 → 0**、`SessionCoordinator` **4 → 0**、`DrillDownCoordinator` **4 → 1**；
+安卓 159/30 → **140/26**。文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

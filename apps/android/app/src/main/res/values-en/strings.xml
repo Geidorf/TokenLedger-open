@@ -1295,4 +1295,23 @@
     <string name="heatmap_active_days">%1$d days with records</string>
     <string name="login_hide_password">Hide password</string>
     <string name="login_show_password">Show password</string>
+    <string name="session_error_restore_failed">Could not restore your session</string>
+    <string name="session_error_read_local_failed">Could not read the saved session, try signing in again</string>
+    <string name="session_error_sign_in_failed">Sign-in failed</string>
+    <string name="session_error_save_failed">Could not save your session</string>
+    <string name="drill_down_error_no_date">Could not derive a queryable date from this trend point</string>
+    <string name="drill_down_error_out_of_range">This trend date is outside the trusted range</string>
+    <string name="drill_down_error_date_untrusted">This date is outside the trusted range</string>
+    <string name="filter_error_custom_range">Invalid custom date range</string>
+    <string name="filter_error_search">Invalid search text</string>
+    <string name="filter_error_filters">Invalid filters</string>
+    <string name="view_model_error_undo_sign_out">Could not undo the previous sign-out, try again</string>
+    <string name="view_model_error_save_sign_out">Could not save the sign-out state; sign in again to clear the old session</string>
+    <string name="view_model_error_session_expired">Your session expired; sign in again to clear it</string>
+    <string name="dashboard_error_network">Network unavailable</string>
+    <string name="dashboard_error_service">Cloud temporarily unavailable</string>
+    <string name="dashboard_error_load_failed">Loading failed</string>
+    <string name="dashboard_error_suffix_none"></string>
+    <string name="dashboard_error_suffix_cached">, still showing the last successful data</string>
+    <string name="dashboard_error_suffix_stale">, showing data from %1$s</string>
 </resources>

@@ -85,12 +85,34 @@ data class DashboardQuery(
     }
 }
 
+/** 错误的呈现档位：网络类与服务端异常在 UI 上语气不同。 */
+enum class DashboardErrorKind { Network, Unexpected }
+
 sealed interface DashboardUiError {
-    val message: String
+    val kind: DashboardErrorKind
 
-    data class Network(override val message: String) : DashboardUiError
+    /** 本地原因：文案在渲染侧取（ADR-ARCH-385）。 */
+    data class Local(
+        override val kind: DashboardErrorKind,
+        @param:StringRes val messageRes: Int,
+        @param:StringRes val suffixRes: Int? = null,
+        val suffixArgs: List<Any> = emptyList()
+    ) : DashboardUiError
 
-    data class Unexpected(override val message: String) : DashboardUiError
+    /** 异常或服务端的原话，原样展示、不翻译。 */
+    data class Remote(
+        override val kind: DashboardErrorKind,
+        val message: String
+    ) : DashboardUiError
+}
+
+/** 错误 → 用户可见的一句。`Remote` 原样返回。 */
+fun dashboardErrorText(error: DashboardUiError, res: android.content.res.Resources): String = when (error) {
+    is DashboardUiError.Local -> buildString {
+        append(res.getString(error.messageRes))
+        error.suffixRes?.let { append(res.getString(it, *error.suffixArgs.toTypedArray())) }
+    }
+    is DashboardUiError.Remote -> error.message
 }
 
 /** 额度同步的用户可见提示。**存枚举、不存句子**：文案由渲染侧从资源取（ADR-ARCH-349）。 */
@@ -222,11 +244,10 @@ data class DashboardUiState(
     val loginLoading: Boolean
         get() = loadingMode == DashboardLoadingMode.SigningIn
 
-    val userVisibleError: String?
-        get() = when (val currentSession = sessionState) {
-            is DashboardSessionState.Expired -> error?.message ?: currentSession.message
-            else -> error?.message
-        }
+    fun userVisibleError(res: android.content.res.Resources): String? = when (val currentSession = sessionState) {
+        is DashboardSessionState.Expired -> error?.let { dashboardErrorText(it, res) } ?: currentSession.message
+        else -> error?.let { dashboardErrorText(it, res) }
+    }
 
     val hasActiveFilters: Boolean
         get() = query.hasFilters
