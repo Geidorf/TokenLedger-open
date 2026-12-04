@@ -50,21 +50,21 @@ fun DailyCostsNarrowLargeTextScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Daily costs masked 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs masked 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsMaskedScreenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Dark, dailyCostsPageFixture(), DashboardQuery(range = RangeKey.Month), masked = true)
 }
 
 @PreviewTest
-@Preview(name = "Daily costs partial 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs partial 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsPartialScreenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Light, dailyCostsPageFixture(partial = true), DashboardQuery(range = RangeKey.Month))
 }
 
 @PreviewTest
-@Preview(name = "Daily costs old response 320", device = "spec:width=320dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs old response 320", device = "spec:width=320dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsMissingScreenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Light, dailyCostsPageFixture(missing = true), DashboardQuery(range = RangeKey.Month))

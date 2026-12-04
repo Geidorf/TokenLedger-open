@@ -31,20 +31,42 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2CalendarTable(palette: MobileV2Palette, stats: StatsData, query: DashboardQuery) {
     val masked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
-    val look = ResourceTextLookup(LocalContext.current.resources)
+    // `LocalContext.current.resources` 用的是进程默认语言，不跟 `LocalConfiguration`（ADR-ARCH-286）；
+    // 预览里 `stringResource` 已是目标语言、这里却还是默认语言，同一行会出现「中文标签 + 英文缺值」。
+    val calendarConfiguration = LocalConfiguration.current
+    val calendarContext = LocalContext.current
+    val look = remember(calendarConfiguration) {
+        ResourceTextLookup(calendarContext.createConfigurationContext(calendarConfiguration).resources)
+    }
     val tableRows = remember(stats, query, masked, currency, look) {
         recentDailyActivityRows(stats, query, masked, currency, look = look)
     }
     V2Card(palette) {
-        Text("最近活跃日期", color = palette.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-        Text("按已有记录汇总，未逐笔核价", color = palette.faint, fontSize = LedgerFont.label)
+        Text(
+            stringResource(R.string.calendar_table_title),
+            color = palette.text,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            stringResource(R.string.calendar_table_hint),
+            color = palette.faint,
+            fontSize = LedgerFont.label
+        )
         if (stats.dailyCosts == null && tableRows.isNotEmpty()) {
-            Text("当前数据未提供每日费用；可打开当天复盘查看汇总。", color = palette.muted, fontSize = LedgerFont.label)
+            Text(
+                stringResource(R.string.calendar_table_no_daily_cost),
+                color = palette.muted,
+                fontSize = LedgerFont.label
+            )
         }
         Spacer(Modifier.height(8.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -58,7 +80,7 @@ internal fun V2CalendarTable(palette: MobileV2Palette, stats: StatsData, query: 
                         .padding(horizontal = 8.dp, vertical = 8.dp)
                     val amountText: @Composable () -> Unit = {
                         Text(
-                            "预估费用 ${row.amount.text}",
+                            stringResource(R.string.calendar_table_cost, row.amount.text),
                             color = palette.text,
                             fontSize = LedgerFont.body,
                             fontWeight = FontWeight.SemiBold,
@@ -68,7 +90,11 @@ internal fun V2CalendarTable(palette: MobileV2Palette, stats: StatsData, query: 
                     if (stacked) {
                         Column(rowModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(row.date, color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.Medium)
-                            Text("有效 Token ${row.tokenLabel}", color = palette.muted, fontSize = LedgerFont.body)
+                            Text(
+                                stringResource(R.string.calendar_table_tokens, row.tokenLabel),
+                                color = palette.muted,
+                                fontSize = LedgerFont.body
+                            )
                             amountText()
                         }
                     } else {
@@ -79,7 +105,11 @@ internal fun V2CalendarTable(palette: MobileV2Palette, stats: StatsData, query: 
                                 horizontalAlignment = Alignment.End,
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text("有效 Token ${row.tokenLabel}", color = palette.muted, fontSize = LedgerFont.body)
+                                Text(
+                                    stringResource(R.string.calendar_table_tokens, row.tokenLabel),
+                                    color = palette.muted,
+                                    fontSize = LedgerFont.body
+                                )
                                 amountText()
                             }
                         }
@@ -87,6 +117,12 @@ internal fun V2CalendarTable(palette: MobileV2Palette, stats: StatsData, query: 
                 }
             }
         }
-        if (tableRows.isEmpty()) Text("当前响应没有活跃日期数据。", color = palette.muted, fontSize = LedgerFont.label)
+        if (tableRows.isEmpty()) {
+            Text(
+                stringResource(R.string.calendar_table_empty),
+                color = palette.muted,
+                fontSize = LedgerFont.label
+            )
+        }
     }
 }

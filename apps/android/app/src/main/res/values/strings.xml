@@ -1181,4 +1181,10 @@
     <string name="calendar_metric_active_days">活跃天</string>
     <string name="calendar_metric_peak_day">峰值日</string>
     <string name="calendar_metric_daily_average">活跃日均</string>
+    <string name="calendar_table_title">最近活跃日期</string>
+    <string name="calendar_table_hint">按已有记录汇总，未逐笔核价</string>
+    <string name="calendar_table_no_daily_cost">当前数据未提供每日费用；可打开当天复盘查看汇总。</string>
+    <string name="calendar_table_cost">预估费用 %1$s</string>
+    <string name="calendar_table_tokens">有效 Token %1$s</string>
+    <string name="calendar_table_empty">当前响应没有活跃日期数据。</string>
 </resources>

@@ -1181,4 +1181,10 @@
     <string name="calendar_metric_active_days">Active days</string>
     <string name="calendar_metric_peak_day">Peak day</string>
     <string name="calendar_metric_daily_average">Daily average</string>
+    <string name="calendar_table_title">Recent active days</string>
+    <string name="calendar_table_hint">Summarised from existing records, not priced per entry</string>
+    <string name="calendar_table_no_daily_cost">This data has no daily cost; open the day review to see the summary.</string>
+    <string name="calendar_table_cost">Cost %1$s</string>
+    <string name="calendar_table_tokens">Effective tokens %1$s</string>
+    <string name="calendar_table_empty">This response has no active-day data.</string>
 </resources>
