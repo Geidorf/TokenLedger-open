@@ -92,7 +92,7 @@ class WidgetLogicTest {
         primary = null,
         secondary = null,
         resetAtMillis = null,
-        freshnessText = "刚刚",
+        freshnessAtMillis = System.currentTimeMillis(),
         stale = false
     )
 
@@ -177,7 +177,7 @@ class WidgetLogicTest {
         effectiveTokens = 1L,
         costCny = 0.0,
         requests = 0L,
-        freshnessText = "",
+        freshnessAtMillis = null,
         tokenDelta = null
     )
 
@@ -365,15 +365,19 @@ class WidgetLogicTest {
         val primary = snapshot("primary", now.minusSeconds(10 * 60))
         val newerSecondary = snapshot("secondary", now.minusSeconds(60))
 
+        val look = widgetFixtures()
         assertEquals(
             "10 分钟前",
-            primaryWindowFreshnessText(primary, now.toEpochMilli())
+            widgetFreshnessText(primaryWindowFreshnessAtMillis(primary), look, now.toEpochMilli())
         )
         assertEquals(
             "1 分钟前",
-            primaryWindowFreshnessText(newerSecondary, now.toEpochMilli())
+            widgetFreshnessText(primaryWindowFreshnessAtMillis(newerSecondary), look, now.toEpochMilli())
         )
-        assertEquals("时间未知", primaryWindowFreshnessText(null, now.toEpochMilli()))
+        assertEquals(
+            "时间未知",
+            widgetFreshnessText(primaryWindowFreshnessAtMillis(null), look, now.toEpochMilli())
+        )
     }
 
     @Test
@@ -394,7 +398,7 @@ class WidgetLogicTest {
             ),
             secondary = null,
             resetAtMillis = System.currentTimeMillis() + 2 * 3_600_000L + 90_000L,
-            freshnessText = "8 分钟前",
+            freshnessAtMillis = System.currentTimeMillis() - 510_000L,
             stale = status == QuotaProviderStatus.Stale
         )
 
@@ -421,16 +425,16 @@ class WidgetLogicTest {
 
     @Test
     fun relativeTimeBoundaries() {
-        assertEquals("刚刚", formatRelativeTime(0L))
-        assertEquals("59 分钟前", formatRelativeTime(59L * 60_000L))
-        assertEquals("1 小时前", formatRelativeTime(60L * 60_000L))
-        assertEquals("23 小时前", formatRelativeTime(23L * 3_600_000L + 59L * 60_000L))
-        assertEquals("1 天前", formatRelativeTime(24L * 3_600_000L))
+        assertEquals("刚刚", formatRelativeTime(0L, widgetFixtures()))
+        assertEquals("59 分钟前", formatRelativeTime(59L * 60_000L, widgetFixtures()))
+        assertEquals("1 小时前", formatRelativeTime(60L * 60_000L, widgetFixtures()))
+        assertEquals("23 小时前", formatRelativeTime(23L * 3_600_000L + 59L * 60_000L, widgetFixtures()))
+        assertEquals("1 天前", formatRelativeTime(24L * 3_600_000L, widgetFixtures()))
     }
 
     @Test
     fun relativeTimeClampsNegativeToNow() {
-        assertEquals("刚刚", formatRelativeTime(-5_000L))
+        assertEquals("刚刚", formatRelativeTime(-5_000L, widgetFixtures()))
     }
 
     // endregion

@@ -47,7 +47,7 @@ class QuotaCompactNameTest {
             availableFraction = 0.38f,
             availablePercent = 38,
             resetAtMillis = System.currentTimeMillis() + 49 * 60_000L,
-            freshnessText = "2 min ago",
+            freshnessAtMillis = System.currentTimeMillis() - 150_000L,
             rank = 0,
             groupOrder = 0,
             compactProviderName = "Codex"

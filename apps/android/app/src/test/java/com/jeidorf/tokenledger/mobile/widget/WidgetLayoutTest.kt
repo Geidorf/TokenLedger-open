@@ -7,7 +7,7 @@ import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 class WidgetLayoutTest {
     private fun provider(id: String) = WidgetQuotaProvider(id, id, QuotaProviderStatus.Ok,
-        WidgetQuotaWindow("周额度", .57f, "57%"), null, null, "2分钟前", false)
+        WidgetQuotaWindow("周额度", .57f, "57%"), null, null, null, false)
 
     @Test fun ringBudgetUsesActualSizeAndPreservesHiddenSources() {
         assertEquals(3, widgetRingLayout(400f, 200f, 1f, 5).visibleCount)
@@ -65,13 +65,13 @@ class WidgetLayoutTest {
     }
 
     @Test fun completeCostAndPeriodRemainAccessibleWhenVisuallyReduced() {
-        val usage = WidgetUsage(WidgetRange.Month, 987_600_000, 128640.34, 1, "2分钟前", null)
+        val usage = WidgetUsage(WidgetRange.Month, 987_600_000, 128640.34, 1, System.currentTimeMillis() - 150_000L, null)
         val state = WidgetState.Ready(null, usage)
         for (mode in listOf(WidgetMode.SingleUsage, WidgetMode.BarUsage)) {
             val normal = widgetLayoutDescription(state, WidgetConfig(mode), false, widgetFixtures())
             assertTrue(normal.contains("¥128,640.34"))
             assertTrue(normal.contains("本月"))
-            assertTrue(normal.contains("2分钟前"))
+            assertTrue(normal.contains("2 分钟前"))
             val masked = widgetLayoutDescription(state, WidgetConfig(mode), true, widgetFixtures())
             assertTrue(masked.contains("¥***.*"))
             assertFalse(masked.contains("128"))

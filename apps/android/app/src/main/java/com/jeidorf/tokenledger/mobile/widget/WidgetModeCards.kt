@@ -214,7 +214,7 @@ internal fun SingleUsageCard(
                 colors.text, 10.sp, FontWeight.Bold,
                 modifier = GlanceModifier.fillMaxWidth()
             )
-            WidgetText(widgetString(R.string.widget_updated_at, usage.freshnessText), colors.muted, 8.sp,
+            WidgetText(widgetString(R.string.widget_updated_at, widgetFreshnessText(usage.freshnessAtMillis, widgetLook)), colors.muted, 8.sp,
                 align = TextAlign.End, modifier = GlanceModifier.fillMaxWidth())
         }
 
@@ -236,7 +236,7 @@ internal fun SingleUsageCard(
                 WidgetText(widgetString(R.string.widget_cost_label), colors.muted, 8.sp, align = TextAlign.End)
                 WidgetText(formatCnyOrNull(usage.costCny, isCostMasked) ?: widgetString(R.string.common_unavailable), colors.text, 11.sp, FontWeight.Bold)
                 if (size.width >= 210.dp) {
-                    WidgetText(widgetString(R.string.widget_updated_at, usage.freshnessText), colors.faint, 8.sp, align = TextAlign.End)
+                    WidgetText(widgetString(R.string.widget_updated_at, widgetFreshnessText(usage.freshnessAtMillis, widgetLook)), colors.faint, 8.sp, align = TextAlign.End)
                 }
             }
         }
@@ -250,6 +250,7 @@ internal fun MultiBarQuotaCard(
     size: DpSize,
     fontScale: Float
 ) {
+    val cardLook = ResourceTextLookup(LocalContext.current.resources)
     if (providers.isEmpty()) {
         CenterMessage(
             widgetString(R.string.widget_quota_unsynced_short),
@@ -287,7 +288,7 @@ internal fun MultiBarQuotaCard(
         providers.firstOrNull { it.status == QuotaProviderStatus.Stale }?.let { stale ->
             Spacer(GlanceModifier.height(2.dp))
             WidgetText(
-                widgetString(R.string.widget_updated_at, stale.freshnessText),
+                widgetString(R.string.widget_updated_at, widgetFreshnessText(stale.freshnessAtMillis, cardLook)),
                 LocalWidgetColors.current.amber,
                 8.sp
             )

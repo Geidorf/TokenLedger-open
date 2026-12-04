@@ -26,7 +26,7 @@ import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 @Composable
 private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Boolean = true,
     masked: Boolean = false, status: QuotaProviderStatus = QuotaProviderStatus.Ok,
-    empty: WidgetState? = null, freshness: String = "2分钟前", realRingFixture: Boolean = false) {
+    empty: WidgetState? = null, freshnessAgeMillis: Long = 150_000L, realRingFixture: Boolean = false) {
     val scale = LocalDensity.current.fontScale
     // 取真身的色值，不再手抄一份——手抄那份已经漂移过（error 曾是 #D93025，
     // 而挂件实际画的是 #B3261E），于是这些图验的是夹具自己的颜色，不是这个 App 的。
@@ -45,10 +45,10 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
             else if(index == 0) "周额度" else "5小时"
         WidgetQuotaProvider(name.lowercase(), name, status,
             WidgetQuotaWindow(label, fraction, if(realRingFixture) listOf("45%", "18%", "4%", "63%")[index] else "57%"),
-            null, null, "2分钟前", status == QuotaProviderStatus.Stale,
+            null, null, System.currentTimeMillis() - freshnessAgeMillis, status == QuotaProviderStatus.Stale,
             hiddenWindowCount = if(realRingFixture && index == 0) 1 else 0)
     }
-    val usage = WidgetUsage(WidgetRange.Month, 987_600_000, 128640.34, 123, freshness, null)
+    val usage = WidgetUsage(WidgetRange.Month, 987_600_000, 128640.34, 123, System.currentTimeMillis() - freshnessAgeMillis, null)
     val cost = formatCny(usage.costCny, masked)
     @Composable fun Label(text: String, size: Int = 11, color: Color = ink, bold: Boolean = false, lines: Int = 1) {
         Text(text, color = color, fontSize = size.sp, lineHeight = (size * 1.2f).sp,
@@ -166,7 +166,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                         Column(Modifier.weight(1f)) { Label("本月有效 Token", 9, muted); Label("987.6M", 21, bold = true) }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                            Label("预估费用", 8, muted); Label(cost, 11, bold = true); Label("更新于 $freshness", 8, muted)
+                            Label("预估费用", 8, muted); Label(cost, 11, bold = true); Label("更新于 ${relativeLabel(freshnessAgeMillis)}", 8, muted)
                         }
                     }
                     WidgetUsageLayout.Stacked -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
@@ -175,7 +175,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                         }
                         Spacer(Modifier.height(2.dp))
                         Label("预估费用 $cost", 10, bold = true)
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Label("更新于 $freshness", 8, muted) }
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Label("更新于 ${relativeLabel(freshnessAgeMillis)}", 8, muted) }
                     }
                 }
             }
@@ -493,13 +493,13 @@ fun LauncherUsageStacked200Screenshot() { LauncherFixture(WidgetMode.SingleUsage
 @Preview(name = "Launcher UsageHistoryDark", device = "spec:width=320dp,height=80dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun LauncherUsageHistoryDarkScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
-    night = true, freshness = "2天前") }
+    night = true, freshnessAgeMillis = 2 * 86_400_000L + 3_600_000L) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageHistoryLight", device = "spec:width=320dp,height=80dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun LauncherUsageHistoryLightScreenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 80,
-    night = false, freshness = "2天前") }
+    night = false, freshnessAgeMillis = 2 * 86_400_000L + 3_600_000L) }
 
 @PreviewTest
 @Preview(name = "Launcher RingDefault150DarkOk", device = "spec:width=150dp,height=100dp,dpi=160", fontScale = 1f,
@@ -693,4 +693,12 @@ fun LauncherRingLocalOption240Parent150DarkScreenshot() {
 @Composable
 fun LauncherRingLocalOption240Parent150LightScreenshot() {
     LauncherFixture(WidgetMode.MultiRing, 240, 90, night = false, realRingFixture = true)
+}
+
+/** 预览里的相对时间角标与运行时同一套模板（ADR-ARCH-343）。 */
+private fun relativeLabel(ageMillis: Long): String = when {
+    ageMillis < 60_000L -> "刚刚"
+    ageMillis < 3_600_000L -> "${ageMillis / 60_000L} 分钟前"
+    ageMillis < 86_400_000L -> "${ageMillis / 3_600_000L} 小时前"
+    else -> "${ageMillis / 86_400_000L} 天前"
 }

@@ -15,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /** 实时路由小组件：快照 → 一帧、按年龄往后推、点亮规则、版面、刷新节奏与存取。 */
 class RoutingLiveWidgetTest {
@@ -57,7 +58,7 @@ class RoutingLiveWidgetTest {
 
     @Test
     fun rowsSpellOutTargetsRerouteAndFailureAndAgeAfterCapture() {
-        val view = routingLiveView(routingLiveSnapshot("u1", busy, captured), captured + 3 * 60_000L)
+        val view = routingLiveView(routingLiveSnapshot("u1", busy, captured), captured + 3 * 60_000L, routingLook())
         assertEquals("桌面在线 · 3 分钟前读取", view.status)
         assertEquals(
             listOf("Claude Code → anthropic/sonnet", "Codex → p2/m", "Cursor 失败 · 500"),
@@ -68,7 +69,7 @@ class RoutingLiveWidgetTest {
         assertEquals(WidgetRoutingTone.Failed, view.rows[2].tone)
         // 读到时在途，但已过去 3 分钟：不再画成在途。
         assertFalse(view.busy)
-        assertTrue(routingLiveView(routingLiveSnapshot("u1", busy, captured), captured + 10_000L).busy)
+        assertTrue(routingLiveView(routingLiveSnapshot("u1", busy, captured), captured + 10_000L, routingLook()).busy)
     }
 
     @Test
@@ -76,26 +77,26 @@ class RoutingLiveWidgetTest {
         val snapshot = routingLiveSnapshot("u1", busy, captured)
         fun busyNodes(view: RoutingLiveView) =
             (view.agents.orEmpty() + view.targets).filter { it.state == RoutingNodeState.Busy }
-        assertTrue(busyNodes(routingLiveView(snapshot, captured + 10_000L)).isNotEmpty())
+        assertTrue(busyNodes(routingLiveView(snapshot, captured + 10_000L, routingLook())).isNotEmpty())
         // 后续读取失败、只剩这一帧：在途观察过期后节点也不再画成处理中。
-        assertTrue(busyNodes(routingLiveView(snapshot, captured + 3 * 60_000L)).isEmpty())
+        assertTrue(busyNodes(routingLiveView(snapshot, captured + 3 * 60_000L, routingLook())).isEmpty())
     }
 
     @Test
     fun onlyCallsWithinTenMinutesLightTheFrame() {
         val snapshot = routingLiveSnapshot("u1", busy, captured)
-        val fresh = routingLiveView(snapshot, captured)
+        val fresh = routingLiveView(snapshot, captured, routingLook())
         val edges = routingLiveEdges(fresh)
         assertTrue(RoutingLiveEdge("Claude Code", "anthropic/sonnet", true) in edges)
         assertTrue(RoutingLiveEdge("Codex", "p1/m", false) in edges)
         assertTrue(RoutingLiveEdge("Codex", "p2/m", true) in edges)
         assertTrue(RoutingLiveEdge("Cursor", "p3/m", false) in edges)
         // 5 分钟后：Cursor 那条（读到时 6 分钟）已超出 10 分钟，不再点亮；Codex 仍在。
-        val later = routingLiveEdges(routingLiveView(snapshot, captured + 5 * 60_000L))
+        val later = routingLiveEdges(routingLiveView(snapshot, captured + 5 * 60_000L, routingLook()))
         assertFalse(later.any { it.agent == "Cursor" })
         assertTrue(later.any { it.agent == "Codex" })
         // 一小时后什么都不亮，但行仍按真实年龄列出。
-        val stale = routingLiveView(snapshot, captured + 60 * 60_000L)
+        val stale = routingLiveView(snapshot, captured + 60 * 60_000L, routingLook())
         assertTrue(routingLiveEdges(stale).isEmpty())
         assertEquals(3, stale.rows.size)
     }
@@ -104,25 +105,24 @@ class RoutingLiveWidgetTest {
     fun offlineDesktopAndMissingDataSayWhy() {
         val offline = routingLiveView(
             routingLiveSnapshot("u1", result(5 * 60_000L, flow("a", "Codex", 6 * 60_000L, RoutingFlowPhase.Done)), captured),
-            captured + 60_000L
-        )
+            captured + 60_000L, routingLook())
         assertEquals("桌面离线 · 6 分钟前在线", offline.status)
         assertEquals("Codex 已处理", offline.rows.single().text)
-        val idle = routingLiveView(routingLiveSnapshot("u1", result(3_000), captured), captured)
+        val idle = routingLiveView(routingLiveSnapshot("u1", result(3_000), captured), captured, routingLook())
         assertEquals("桌面在线 · 刚刚读取", idle.status)
         assertEquals("暂无请求", idle.emptyText)
-        val none = routingLiveView(routingLiveSnapshot("u1", RoutingSnapshotsResult(server, emptyList()), captured), captured)
+        val none = routingLiveView(routingLiveSnapshot("u1", RoutingSnapshotsResult(server, emptyList()), captured), captured, routingLook())
         assertNull(none.agents)
         assertEquals("在电脑端「桌面挂件 › 手机动态壁纸」打开同步后显示", none.emptyText)
-        assertEquals("正在读取…", routingLiveView(null, captured).status)
+        assertEquals("正在读取…", routingLiveView(null, captured, routingLook()).status)
         assertNull(routingLiveFailureSnapshot("u1", RoutingReadFailure.Unavailable, captured))
         val notDeployed = routingLiveFailureSnapshot("u1", RoutingReadFailure.NotDeployed, captured)
-        assertEquals("云端尚未部署实时路由同步", routingLiveView(notDeployed, captured).emptyText)
+        assertEquals("云端尚未部署实时路由同步", routingLiveView(notDeployed, captured, routingLook()).emptyText)
     }
 
     @Test
     fun clockGoingBackwardsNeverWritesNegativeAges() {
-        val view = routingLiveView(routingLiveSnapshot("u1", busy, captured), captured - 3_600_000L)
+        val view = routingLiveView(routingLiveSnapshot("u1", busy, captured), captured - 3_600_000L, routingLook())
         assertEquals("刚刚", view.rows.first().ago)
         assertEquals("桌面在线 · 刚刚读取", view.status)
     }
@@ -190,10 +190,13 @@ class RoutingLiveWidgetTest {
 
     @Test
     fun accessibilityReadsStatusAndEveryRow() {
-        val view = routingLiveView(routingLiveSnapshot("u1", busy, captured), captured)
+        val view = routingLiveView(routingLiveSnapshot("u1", busy, captured), captured, routingLook())
         val spoken = routingLiveAccessibility(view)
         assertTrue(spoken.startsWith("实时路由；桌面在线 · 刚刚读取；"))
         assertTrue(spoken.contains("已切换到 p2/m"))
         assertTrue(spoken.endsWith("双击打开 TokenLedger"))
     }
 }
+
+/** 路由预览与模型测试共用的文本通道（ADR-ARCH-343）。 */
+private fun routingLook(): TextLookup = com.jeidorf.tokenledger.mobile.widgetFixtures()

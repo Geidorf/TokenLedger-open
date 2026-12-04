@@ -109,7 +109,7 @@ internal fun widgetRoutingLine(
                 val snapshotAge = (summary.snapshotAgeMs ?: 0L) + elapsed
                 if (snapshotAge > RoutingSnapshots.OFFLINE_AFTER_MS) {
                     WidgetRoutingLine(
-                        look.text(R.string.widget_routing_offline_idle, formatRoutingAgo(snapshotAge)),
+                        look.text(R.string.widget_routing_offline_idle, formatRoutingAgo(snapshotAge, look)),
                         WidgetRoutingTone.Neutral
                     )
                 } else {
@@ -121,7 +121,7 @@ internal fun widgetRoutingLine(
                 } else {
                     agent
                 }
-                val ago = formatRoutingAgo(latestAge + elapsed)
+                val ago = formatRoutingAgo(latestAge + elapsed, look)
                 val target = summary.latestTarget.orEmpty()
                 when {
                     summary.latestFailed ->
@@ -143,7 +143,7 @@ internal fun widgetRoutingLine(
 }
 
 /** 「刚刚」「3 分钟前」「2 小时前」「1 天前」。 */
-internal fun formatRoutingAgo(ageMs: Long): String = formatRelativeTime(ageMs)
+internal fun formatRoutingAgo(ageMs: Long, look: TextLookup): String = formatRelativeTime(ageMs, look)
 
 internal fun encodeWidgetRoutingSummary(summary: WidgetRoutingSummary): String = JSONObject().apply {
     put("v", 1)

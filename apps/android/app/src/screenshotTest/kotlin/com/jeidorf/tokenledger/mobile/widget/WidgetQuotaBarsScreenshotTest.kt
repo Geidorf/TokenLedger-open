@@ -56,7 +56,7 @@ private fun row(
     availableFraction = percent?.let { it / 100f },
     availablePercent = percent,
     resetAtMillis = reset,
-    freshnessText = "2 分钟前",
+    freshnessAtMillis = System.currentTimeMillis() - 150_000L,
     rank = rank,
     groupOrder = group
 )

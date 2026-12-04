@@ -113,7 +113,7 @@ internal fun providerAccessibilityDescription(provider: WidgetQuotaProvider, loo
         statusLabel(provider.status, look),
         value,
         reset,
-        provider.freshnessText
+        widgetFreshnessText(provider.freshnessAtMillis, look)
     )
 }
 
@@ -128,18 +128,13 @@ internal fun selectWidgetProviders(
 
 /**
  * 组件所示更新时间必须属于所示 primary 窗口，不能借同 Provider 另一窗口的较新时间
- * 给当前百分比“续鲜”。缺失或解析失败时诚实显示“时间未知”，不猜其他窗口或当前时刻。
+ * 给当前百分比“续鲜”。缺失或解析失败时返回 null，由渲染侧诚实显示「时间未知」，
+ * 不猜其他窗口或当前时刻（ADR-ARCH-343：存时刻，渲染时再落字）。
  */
-internal fun primaryWindowFreshnessText(
-    primary: QuotaWindowSnapshot?,
-    nowMillis: Long
-): String {
-    if (primary == null) return "时间未知"
-    val observedAtMillis = runCatching {
-        primary.observedInstant.toEpochMilli()
-    }.getOrNull() ?: return "时间未知"
-    return formatRelativeTime(nowMillis - observedAtMillis)
-}
+internal fun primaryWindowFreshnessAtMillis(primary: QuotaWindowSnapshot?): Long? =
+    primary?.let {
+        runCatching { it.observedInstant.toEpochMilli() }.getOrNull()
+    }
 
 /**
  * 可用额度阈值分档：剩余 <20% 告急（Danger）、<50% 偏紧（Warn），其余正常（Normal），

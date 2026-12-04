@@ -64,7 +64,7 @@ internal fun widgetUsageDescription(usage: WidgetUsage, masked: Boolean, look: T
         look.text(usage.range.labelRes),
         formatCompactTokens(usage.effectiveTokens),
         formatCnyOrNull(usage.costCny, masked) ?: look.text(R.string.common_unavailable),
-        usage.freshnessText
+        widgetFreshnessText(usage.freshnessAtMillis, look)
     )
 
 internal fun widgetQuotaCaption(provider: WidgetQuotaProvider, look: TextLookup): String = buildList {

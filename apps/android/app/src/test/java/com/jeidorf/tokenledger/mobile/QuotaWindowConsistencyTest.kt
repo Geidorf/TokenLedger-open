@@ -157,7 +157,7 @@ class QuotaWindowConsistencyTest {
                 primary = widgetWindow,
                 secondary = null,
                 resetAtMillis = null,
-                freshnessText = "刚刚",
+                freshnessAtMillis = System.currentTimeMillis(),
                 stale = false
             )
             assertEquals("$tag 小组件行值", "可用 $n%", widgetQuotaValue(widgetProvider, widgetFixtures()))

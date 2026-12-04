@@ -10,6 +10,7 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshotsResult
 import kotlin.math.floor
 import org.json.JSONArray
 import org.json.JSONObject
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /**
  * 「实时路由」桌面小组件（[RoutingLiveWidget]）的纯逻辑。数据与路由页、锁屏壁纸同一份
@@ -137,7 +138,11 @@ internal data class RoutingLiveView(
     val emptyText: String?
 )
 
-internal fun routingLiveView(snapshot: RoutingLiveSnapshot?, nowEpochMs: Long): RoutingLiveView {
+internal fun routingLiveView(
+    snapshot: RoutingLiveSnapshot?,
+    nowEpochMs: Long,
+    look: TextLookup
+): RoutingLiveView {
     fun message(status: String, tone: WidgetRoutingTone, empty: String) =
         RoutingLiveView(status, tone, null, emptyList(), emptyList(), false, emptyList(), empty)
     if (snapshot == null) return message("正在读取…", WidgetRoutingTone.Neutral, "正在读取实时路由")
@@ -153,13 +158,13 @@ internal fun routingLiveView(snapshot: RoutingLiveSnapshot?, nowEpochMs: Long): 
             val onlineAtCapture = snapshotAge <= RoutingSnapshots.OFFLINE_AFTER_MS
             val (status, tone) = if (onlineAtCapture) {
                 // 读到时桌面在线；之后多久没再读就如实写多久前读的，不写「实时」。
-                val read = if (elapsed < 60_000L) "刚刚读取" else "${formatRoutingAgo(elapsed)}读取"
+                val read = if (elapsed < 60_000L) "刚刚读取" else "${formatRoutingAgo(elapsed, look)}读取"
                 "桌面在线 · $read" to WidgetRoutingTone.Ok
             } else {
-                "桌面离线 · ${formatRoutingAgo(snapshotAge + elapsed)}在线" to WidgetRoutingTone.Neutral
+                "桌面离线 · ${formatRoutingAgo(snapshotAge + elapsed, look)}在线" to WidgetRoutingTone.Neutral
             }
             val aged = snapshot.flows.map { it to it.ageMs + elapsed }
-            val rows = aged.map { (flow, age) -> routingLiveRow(flow, age) }
+            val rows = aged.map { (flow, age) -> routingLiveRow(flow, age, look) }
             val busy = onlineAtCapture && snapshot.inflight > 0 && elapsed < RoutingSnapshots.OFFLINE_AFTER_MS
             RoutingLiveView(
                 status = status,
@@ -179,11 +184,11 @@ internal fun routingLiveView(snapshot: RoutingLiveSnapshot?, nowEpochMs: Long): 
 private fun List<RoutingLiveNode>.withoutBusy(): List<RoutingLiveNode> =
     map { if (it.state == RoutingNodeState.Busy) it.copy(state = RoutingNodeState.Idle) else it }
 
-internal fun routingLiveRow(flow: RoutingLiveFlow, ageMs: Long): RoutingLiveRow {
+internal fun routingLiveRow(flow: RoutingLiveFlow, ageMs: Long, look: TextLookup): RoutingLiveRow {
     val who = if (flow.agent == RoutingSnapshots.UNKNOWN_AGENT) "请求" else flow.agent
     val last = flow.hops.lastOrNull()
     val rerouted = flow.hops.size > 1
-    val ago = formatRoutingAgo(ageMs)
+    val ago = formatRoutingAgo(ageMs, look)
     val (text, tone) = when {
         flow.phase == RoutingFlowPhase.Failed ->
             "$who 失败${last?.status?.let { " · $it" } ?: ""}" to WidgetRoutingTone.Failed

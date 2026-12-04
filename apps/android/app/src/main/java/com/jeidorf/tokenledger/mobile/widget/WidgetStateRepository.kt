@@ -125,7 +125,7 @@ internal class WidgetStateRepository(context: Context) {
             primary = primary,
             secondary = secondary,
             resetAtMillis = resetAtMillis,
-            freshnessText = primaryWindowFreshnessText(primarySource, nowMillis),
+            freshnessAtMillis = primaryWindowFreshnessAtMillis(primarySource),
             stale = windowStale,
             hiddenWindowCount = envelope.hiddenDrawableWindowCount(
                 shown = listOfNotNull(primary, secondary).size
@@ -216,7 +216,7 @@ internal class WidgetStateRepository(context: Context) {
             // 与主看板同一换算：费用或汇率非有限时是 null（不可得），不再乘出 NaN 或 ¥0.00（T10.154 A19）。
             costCny = CurrencyUnit.CNY.convertFromUsd(summary.totalCost, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE),
             requests = summary.totalRequests,
-            freshnessText = formatRelativeTime(nowMillis - cached.savedAtEpochMillis),
+            freshnessAtMillis = cached.savedAtEpochMillis,
             tokenDelta = delta,
             savedAtEpochMillis = cached.savedAtEpochMillis
         )

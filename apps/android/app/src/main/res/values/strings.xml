@@ -1111,4 +1111,9 @@
     <string name="widget_countdown_days_hours">%1$d天%2$dh 后重置</string>
     <string name="widget_countdown_hours_minutes">%1$dh%2$dm 后重置</string>
     <string name="widget_countdown_minutes">%1$dm 后重置</string>
+    <string name="widget_freshness_just_now">刚刚</string>
+    <string name="widget_freshness_minutes">%1$d 分钟前</string>
+    <string name="widget_freshness_hours">%1$d 小时前</string>
+    <string name="widget_freshness_days">%1$d 天前</string>
+    <string name="widget_freshness_unknown">时间未知</string>
 </resources>

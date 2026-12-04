@@ -325,6 +325,7 @@
 - [ADR-ARCH-340](#adr-arch-340) 挂件状态词进资源：先补测试替身，再顺手删掉一段死代码
 - [ADR-ARCH-341](#adr-arch-341) 主挂件整份归零：尺寸提示、空态两极与一段死代码
 - [ADR-ARCH-342](#adr-arch-342) 缓存层的第二个倒计时：`WidgetQuotaProvider.resetText` 换成时刻
+- [ADR-ARCH-343](#adr-arch-343) 挂件的相对时间也改成存时刻：三个字段、一条渲染函数
 
 ---
 
@@ -7402,3 +7403,33 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 安卓 370/67 → **367/67**；文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-343 挂件的相对时间也改成存时刻：三个字段、一条渲染函数
+
+**背景**：`WidgetQuotaProvider` / `WidgetUsage` / `WidgetQuotaBarRow` 三处都存 `freshnessText: String`，
+由缓存层在**写状态文件时**调 `formatRelativeTime` 拼出「8 分钟前」。挂件十分钟后重绘，这句话还是旧的——
+与 ADR-ARCH-338/342 是同一个病，只是这次有三份拷贝。
+
+**做法**：
+1. 三个字段统一换成 `freshnessAtMillis: Long?`（`null` = 不知道，渲染时写「时间未知」，不猜当前时刻）；
+2. `formatRelativeTime(ageMillis, look)` 收通道，五句模板入资源（刚刚 / N 分钟前 / N 小时前 / N 天前 / 时间未知）；
+3. 新增 `widgetFreshnessText(atMillis, look, nowMillis = System.currentTimeMillis())` 作为唯一渲染入口；
+4. `primaryWindowFreshnessText(primary, now)` 退化成 `primaryWindowFreshnessAtMillis(primary): Long?`——
+   **能返回时刻就不要返回句子**；
+5. `WidgetRouting.formatRoutingAgo` 原本只是 `formatRelativeTime` 的别名，跟着收 `look`，
+   于是 `routingLiveView` / `routingLiveRow` 多一个 `look` 参数，调用点 `RoutingLiveWidget` 与 5 张预览各自建通道。
+
+**两个测试侧的坑**：
+1. **离线 R 桩的 id 是按「源码里出现过的 `R.string.X`」排序编号的**，不是按 `values/strings.xml` 全表；
+   拿全表去反查 id 会指到相邻的另一个键（这次差点给 `widget_label` 补一条无用的替身）。
+   正确做法：`Path.rglob('*.kt')` 扫 main/test/screenshotTest 三个源集里的 `R.string.*` 再排序，
+   与 `writeGeneratedStubs` 的取法完全一致。
+2. 替身键补进 `widgetFixtures()` 还不够——`WidgetQuotaBarsTest`/`WidgetRoutingTest`/`WidgetLayoutTest`
+   各用各的夹具；这次给 **13 份夹具**都补了相对时间五句，「一份夹具一个世界」的代价要照着付。
+
+**截图**：`RoutingLiveWidgetScreenshotTest` 的 5 张预览也缺 `locale`，补 `"zh-rCN"` 后重录，
+逐张看图与旧图内容一致（只有 `→` 的字形回退 1px 差异，按既定口径接受）。
+
+**收敛**：`WidgetCycling.kt` **2 → 0**（归零）、`WidgetModel.kt` **7 → 3**；安卓 367/67 → **360/65**。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0（5 张重录）、`test:frontend` 331。

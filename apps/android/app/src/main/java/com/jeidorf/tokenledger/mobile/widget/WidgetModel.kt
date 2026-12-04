@@ -141,8 +141,8 @@ internal data class WidgetQuotaProvider(
     val secondary: WidgetQuotaWindow?,
     /** 最近一次未来重置的时刻（epoch 毫秒）；无未来重置时为 null。倒计时在渲染时算（ADR-ARCH-342）。 */
     val resetAtMillis: Long?,
-    /** 该 Provider 最新来源观测时间，而不是云端投影生成时间。 */
-    val freshnessText: String,
+    /** 该 Provider 最新来源观测时刻（epoch 毫秒），而不是云端投影生成时间；缺失时为 null。 */
+    val freshnessAtMillis: Long?,
     val stale: Boolean,
     /**
      * primary/secondary 之外还剩多少个可绘制窗口。Antigravity 常有 4 个窗口而小组件只放得下 2 个，
@@ -180,7 +180,8 @@ internal data class WidgetUsage(
     /** 人民币预估费用；汇总费用或汇率非有限时为 null，挂件写「不可得」而不是 ¥0.00（T10.154 A19）。 */
     val costCny: Double?,
     val requests: Long,
-    val freshnessText: String,
+    /** 这份统计的观测时刻（epoch 毫秒）；渲染时算相对时间（ADR-ARCH-343）。 */
+    val freshnessAtMillis: Long?,
     /** 同期涨跌，来自缓存中的 comparison.delta.tokens；缓存不含 comparison 时为 null。 */
     val tokenDelta: WidgetDelta?,
     /** 这份统计写入缓存的时间；「今日」跨过零点后就不再是今天的数。未知时为 null。 */
@@ -258,16 +259,24 @@ internal fun formatDeltaArrow(direction: String): String = when (direction) {
 internal fun formatDeltaPercent(percent: Double?): String =
     percent?.let(::formatWidgetChangePercent) ?: ""
 
-/** 相对时间角标。 */
-internal fun formatRelativeTime(ageMillis: Long): String {
+/** 相对时间角标（句子从资源取）。 */
+internal fun formatRelativeTime(ageMillis: Long, look: TextLookup): String {
     val age = ageMillis.coerceAtLeast(0L)
     return when {
-        age < 60_000L -> "刚刚"
-        age < 3_600_000L -> "${age / 60_000L} 分钟前"
-        age < 86_400_000L -> "${age / 3_600_000L} 小时前"
-        else -> "${age / 86_400_000L} 天前"
+        age < 60_000L -> look.text(R.string.widget_freshness_just_now)
+        age < 3_600_000L -> look.text(R.string.widget_freshness_minutes, age / 60_000L)
+        age < 86_400_000L -> look.text(R.string.widget_freshness_hours, age / 3_600_000L)
+        else -> look.text(R.string.widget_freshness_days, age / 86_400_000L)
     }
 }
+
+/** 观测时刻 → 相对时间角标；缺失时诚实写「时间未知」，不猜当前时刻（ADR-ARCH-343）。 */
+internal fun widgetFreshnessText(
+    atMillis: Long?,
+    look: TextLookup,
+    nowMillis: Long = System.currentTimeMillis()
+): String = atMillis?.let { formatRelativeTime(nowMillis - it, look) }
+    ?: look.text(R.string.widget_freshness_unknown)
 
 /** 重置倒计时。仅用整数分/时/天，避免 Duration 实验性 API；句子从资源取。 */
 internal fun formatResetCountdown(untilMillis: Long, look: TextLookup): String {

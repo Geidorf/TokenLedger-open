@@ -48,10 +48,10 @@ private fun row(provider: String, window: String, percent: Int, rank: Int, statu
     WidgetQuotaBarRow(
         key = "$provider:$window", providerId = provider.lowercase(), providerName = provider, windowLabel = window,
         status = status, availableFraction = percent / 100f, availablePercent = percent, resetAtMillis = System.currentTimeMillis() + 49 * 60_000L + 30_000L,
-        freshnessText = "2 分钟前", rank = rank, groupOrder = rank
+        freshnessAtMillis = System.currentTimeMillis() - 150_000L, rank = rank, groupOrder = rank
     )
 
-private val today = WidgetUsage(WidgetRange.Today, 12_400_000, 38.62, 120, "刚刚", null)
+private val today = WidgetUsage(WidgetRange.Today, 12_400_000, 38.62, 120, System.currentTimeMillis(), null)
 
 private fun cases(look: TextLookup): List<Pair<String, QuickTileContent>> = listOf(
     "最紧额度" to quickTileContent(

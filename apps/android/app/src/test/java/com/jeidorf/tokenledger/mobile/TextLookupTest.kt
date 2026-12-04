@@ -40,7 +40,11 @@ internal fun rangeFixtures(): TextLookup = MapTextLookup(
         R.string.range_year to "今年",
         R.string.range_all to "总计",
         R.string.range_custom to "自定义",
-        R.string.range_custom_span to "%1\$s 至 %2\$s"
+        R.string.range_custom_span to "%1\$s 至 %2\$s",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -79,6 +83,14 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.widget_countdown_days_hours to "%1\$d天%2\$dh 后重置",
         R.string.widget_countdown_hours_minutes to "%1\$dh%2\$dm 后重置",
         R.string.widget_countdown_minutes to "%1\$dm 后重置",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
+        R.string.widget_freshness_unknown to "时间未知",
+        R.string.widget_hidden_not_shown to "；%1\$s未在卡片上显示",
+        R.string.widget_locked_mode to "当前卡片固定为「%1\$s」。",
+        R.string.widget_label to "TokenLedger 额度",
     )
 )
 
@@ -90,7 +102,11 @@ internal fun costMaskFixtures(): TextLookup = MapTextLookup(
         R.string.cost_mask_state_hidden to "已隐藏",
         R.string.cost_mask_state_shown to "已显示",
         R.string.cost_mask_show_action to "显示预估费用",
-        R.string.cost_mask_hide_action to "隐藏预估费用"
+        R.string.cost_mask_hide_action to "隐藏预估费用",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -148,7 +164,11 @@ internal fun shareFixtures(): TextLookup = MapTextLookup(
         R.string.share_weekday_thu to "周四",
         R.string.share_weekday_fri to "周五",
         R.string.share_weekday_sat to "周六",
-        R.string.share_weekday_sun to "周日"
+        R.string.share_weekday_sun to "周日",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -173,7 +193,11 @@ internal fun onboardingFixtures(): TextLookup = MapTextLookup(
         R.string.onboarding_widget_done to "桌面上已有 %1\$d 个小组件。",
         R.string.onboarding_widget_todo to "今日用量、额度、综合看板，不打开应用也能一眼看到。",
         R.string.onboarding_widget_action to "添加",
-        R.string.onboarding_widget_manual to "这台手机的桌面不支持应用内添加：在桌面长按空白处，选「小组件」里的 TokenLedger。"
+        R.string.onboarding_widget_manual to "这台手机的桌面不支持应用内添加：在桌面长按空白处，选「小组件」里的 TokenLedger。",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -183,7 +207,11 @@ internal fun granularityFixtures(): TextLookup = MapTextLookup(
         R.string.granularity_hour to "云端小时聚合",
         R.string.granularity_log to "日志聚合",
         R.string.granularity_request to "逐次请求",
-        R.string.granularity_detail to "聚合明细"
+        R.string.granularity_detail to "聚合明细",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -199,7 +227,11 @@ internal fun formattingFixtures(): TextLookup = MapTextLookup(
         R.string.daily_amount_unit_cny to "元",
         R.string.daily_amount_unit_usd to "美元",
         R.string.daily_amount_below_cent to "预估费用不足0.01%1\$s",
-        R.string.daily_amount_accessibility to "预估费用%1\$s%2\$s"
+        R.string.daily_amount_accessibility to "预估费用%1\$s%2\$s",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -223,7 +255,11 @@ internal fun heatmapFixtures(): TextLookup = MapTextLookup(
         R.string.heatmap_peak_label to "峰值 %1\$s",
         R.string.common_unavailable to "不可得",
         R.string.hero_metric_records to "记录数",
-        R.string.ambient_metric_cost to "费用"
+        R.string.ambient_metric_cost to "费用",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -258,7 +294,11 @@ internal fun tileFixtures(): TextLookup = MapTextLookup(
         R.string.widget_quota_period to "额度周期",
         R.string.widget_provider_a11y to "%1\$s，%2\$s，%3\$s，%4\$s，%5\$s，更新于%6\$s",
         R.string.widget_provider_available_a11y to "%1\$s可用",
-        R.string.ambient_quota_label to "额度"
+        R.string.ambient_quota_label to "额度",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -269,7 +309,11 @@ internal fun trendFixtures(): TextLookup = MapTextLookup(
         R.string.trend_tokens_value to "%1\$s 有效 Token",
         R.string.trend_cost_value to "预估费用 %1\$s",
         R.string.detail_record_count to "%1\$s 条记录",
-        R.string.daily_amount_unavailable_accessibility to "预估费用不可得"
+        R.string.daily_amount_unavailable_accessibility to "预估费用不可得",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -287,7 +331,11 @@ internal fun navFixtures(): TextLookup = MapTextLookup(
         R.string.pane_calendar to "日历",
         R.string.pane_details to "请求",
         R.string.pane_sessions to "会话",
-        R.string.action_view_trend to "查看趋势"
+        R.string.action_view_trend to "查看趋势",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -304,7 +352,11 @@ internal fun routingLineFixtures(): TextLookup = MapTextLookup(
         R.string.widget_routing_failed to "路由 · %1\$s 失败 · %2\$s",
         R.string.widget_routing_handled to "路由 · %1\$s 已处理 · %2\$s",
         R.string.widget_routing_rerouted to "路由 · %1\$s → %2\$s（已切换）· %3\$s",
-        R.string.widget_routing_normal to "路由 · %1\$s → %2\$s · %3\$s"
+        R.string.widget_routing_normal to "路由 · %1\$s → %2\$s · %3\$s",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -329,7 +381,11 @@ internal fun quotaBarFixtures(): TextLookup = MapTextLookup(
         R.string.widget_status_ok to "可用",
         R.string.widget_status_stale to "历史数据",
         R.string.widget_status_auth_required to "需授权",
-        R.string.widget_status_unsupported to "不支持"
+        R.string.widget_status_unsupported to "不支持",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )
 
@@ -342,6 +398,10 @@ internal fun quotaResetFixtures(): TextLookup = MapTextLookup(
         R.string.widget_reset_hours_minutes to "%1\$d 小时 %2\$d 分钟后重置",
         R.string.widget_reset_hours to "%1\$d 小时后重置",
         R.string.widget_reset_minutes to "%1\$d 分钟后重置",
-        R.string.widget_reset_unavailable to "重置时间不可用"
+        R.string.widget_reset_unavailable to "重置时间不可用",
+        R.string.widget_freshness_just_now to "刚刚",
+        R.string.widget_freshness_minutes to "%1\$d 分钟前",
+        R.string.widget_freshness_hours to "%1\$d 小时前",
+        R.string.widget_freshness_days to "%1\$d 天前",
     )
 )

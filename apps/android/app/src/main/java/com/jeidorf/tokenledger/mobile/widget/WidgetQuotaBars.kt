@@ -40,8 +40,8 @@ internal data class WidgetQuotaBarRow(
     val availablePercent: Int?,
     /** 重置时刻（epoch ms）；没有未来的重置时间时为 null，不臆测（ADR-ARCH-338：存时刻，渲染时再落字）。 */
     val resetAtMillis: Long?,
-    /** 这个窗口自己的观测时间换成的「N 分钟前」。 */
-    val freshnessText: String,
+    /** 这个窗口自己的观测时刻（epoch 毫秒）；缺失时为 null，渲染时写「时间未知」。 */
+    val freshnessAtMillis: Long?,
     /** 截断时的优先级：先每个来源的主窗口，再次窗口，再其余（与其他受限表面同序）。 */
     val rank: Int,
     /** 展示顺序：同一来源的窗口挨在一起（与完整额度页同序）。 */
@@ -89,7 +89,7 @@ internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow, look: TextLooku
         row.resetAtMillis?.let { formatQuotaBarReset(it - System.currentTimeMillis(), look) }
             ?: look.text(R.string.widget_reset_unavailable)
     )
-    add(look.text(R.string.widget_updated_at, row.freshnessText))
+    add(look.text(R.string.widget_updated_at, widgetFreshnessText(row.freshnessAtMillis, look)))
 }.joinToString(look.text(R.string.tile_clause_separator))
 
 
@@ -173,7 +173,7 @@ internal fun widgetQuotaBarRows(
                 availableFraction = null,
                 availablePercent = null,
                 resetAtMillis = null,
-                freshnessText = "时间未知",
+                freshnessAtMillis = null,
                 rank = ranked.size + index,
                 // 排在所有窗口行之后，彼此按来源的稳定顺序。
                 groupOrder = ranked.size + (providerOrder[provider.stableKey] ?: index)
@@ -219,7 +219,7 @@ private fun mapQuotaBarRow(
         availableFraction = percent?.let { it / 100f },
         availablePercent = percent,
         resetAtMillis = resetAtMillis,
-        freshnessText = primaryWindowFreshnessText(window, nowMillis),
+        freshnessAtMillis = primaryWindowFreshnessAtMillis(window),
         rank = rank,
         groupOrder = groupOrder,
         // 「替代」只标在来源的主窗口上：那一格本该是偏好角色，次窗口本来就是另一角色。

@@ -1111,4 +1111,9 @@
     <string name="widget_countdown_days_hours">resets in %1$dd %2$dh</string>
     <string name="widget_countdown_hours_minutes">resets in %1$dh %2$dm</string>
     <string name="widget_countdown_minutes">resets in %1$dm</string>
+    <string name="widget_freshness_just_now">just now</string>
+    <string name="widget_freshness_minutes">%1$d min ago</string>
+    <string name="widget_freshness_hours">%1$d h ago</string>
+    <string name="widget_freshness_days">%1$d d ago</string>
+    <string name="widget_freshness_unknown">time unknown</string>
 </resources>

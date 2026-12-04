@@ -28,12 +28,12 @@ class QuickTileContentTest {
     ) = WidgetQuotaBarRow(
         key = "$provider:$window", providerId = provider.lowercase(), providerName = provider, windowLabel = window,
         status = status, availableFraction = percent?.let { it / 100f }, availablePercent = percent,
-        resetAtMillis = reset, freshnessText = "2 分钟前", rank = rank, groupOrder = rank, roleSubstitute = substitute,
+        resetAtMillis = reset, freshnessAtMillis = System.currentTimeMillis() - 150_000L, rank = rank, groupOrder = rank, roleSubstitute = substitute,
         compactProviderName = compact
     )
 
     private fun usage(cost: Double?, range: WidgetRange = WidgetRange.Today) =
-        WidgetUsage(range, effectiveTokens = 1_000, costCny = cost, requests = 3, freshnessText = "刚刚", tokenDelta = null)
+        WidgetUsage(range, effectiveTokens = 1_000, costCny = cost, requests = 3, freshnessAtMillis = System.currentTimeMillis(), tokenDelta = null)
 
     private fun ready(rows: List<WidgetQuotaBarRow>, usage: WidgetUsage? = usage(12.5)) =
         WidgetState.Ready(quota = WidgetQuota(providers = emptyList(), rows = rows), usage = usage)
