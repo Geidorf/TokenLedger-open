@@ -99,7 +99,7 @@ internal fun providerAccessibilityDescription(provider: WidgetQuotaProvider, loo
     val mayExposeValue = provider.status == com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Ok ||
         provider.status == com.jeidorf.tokenledger.mobile.QuotaProviderStatus.Stale
     val value = if (window != null && mayExposeValue) {
-        look.text(R.string.widget_provider_available_a11y, window.availableText)
+        look.text(R.string.widget_provider_available_a11y, window.value.render(look))
     } else {
         ""
     }

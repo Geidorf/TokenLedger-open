@@ -108,11 +108,11 @@ internal fun ProviderBarRow(provider: WidgetQuotaProvider, compact: Boolean = fa
             }
             WidgetText(
                 when {
-                    status == QuotaProviderStatus.Ok -> window?.availableText
+                    status == QuotaProviderStatus.Ok -> window?.value?.render(widgetLook)
                         ?: widgetLook.text(R.string.widget_unavailable)
                     status == QuotaProviderStatus.Stale ->
-                        window?.availableText?.let {
-                            widgetLook.text(R.string.widget_value_stale_suffix, it)
+                        window?.value?.let {
+                            widgetLook.text(R.string.widget_value_stale_suffix, it.render(widgetLook))
                         } ?: widgetLook.text(R.string.widget_status_stale)
                     else -> statusLabel(status, widgetLook)
                 },

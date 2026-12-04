@@ -1324,4 +1324,5 @@
     <string name="capability_entity_rpc_missing">当前云端未部署实体看板 RPC</string>
     <string name="capability_entity_empty">实体看板响应为空</string>
     <string name="capability_legacy_query">旧版接口无法表达该查询</string>
+    <string name="widget_quota_unlimited">不限额</string>
 </resources>

@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.widgetFixtures
+import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
 
 /**
  * 小组件纯逻辑单测（T8.7）。仅覆盖脱离 Android 框架的纯函数（切换循环、阈值分档、
@@ -279,7 +280,7 @@ class WidgetLogicTest {
         fun percent(used: Double) = QuotaDisplayValue.Progress(used, 100.0, 100.0 - used, QuotaUnit.Percent, (used / 100.0).toFloat())
         val window = widgetProgressQuotaWindow("周额度", percent(43.0), QuotaWindowStatus.Ok)
         assertEquals(0.57f, window.availableFraction!!, 0.0001f)
-        assertEquals("57%", window.availableText)
+        assertEquals(WidgetQuotaValue.Percent(57), window.value)
         // 非百分比窗口按 used ÷ limit 折算；超额钳到 0。
         val requests = QuotaDisplayValue.Progress(110.0, 100.0, null, QuotaUnit.Requests, 1f)
         assertEquals(0f, widgetProgressQuotaWindow("请求", requests, QuotaWindowStatus.Ok).availableFraction!!, 0.0001f)
@@ -303,7 +304,7 @@ class WidgetLogicTest {
         )
         for ((used, expected) in cases) {
             val window = widgetProgressQuotaWindow("周额度", percent(used), QuotaWindowStatus.Ok)
-            assertEquals("已用 $used", expected.first, window.availableText)
+            assertEquals("已用 $used", expected.first, window.value.render(widgetFixtures()))
             assertEquals("已用 $used", expected.second, widgetAvailabilityBand(window.availableFraction!!))
         }
     }
@@ -389,7 +390,11 @@ class WidgetLogicTest {
             primary = WidgetQuotaWindow(
                 label = "每周",
                 availableFraction = if (status == QuotaProviderStatus.Error) null else 0.42f,
-                availableText = if (status == QuotaProviderStatus.Error) "不可用" else "42%",
+                value = if (status == QuotaProviderStatus.Error) {
+                    WidgetQuotaValue.Unavailable
+                } else {
+                    WidgetQuotaValue.Percent(42)
+                },
                 status = when (status) {
                     QuotaProviderStatus.Stale -> QuotaWindowStatus.Stale
                     QuotaProviderStatus.Error -> QuotaWindowStatus.Error

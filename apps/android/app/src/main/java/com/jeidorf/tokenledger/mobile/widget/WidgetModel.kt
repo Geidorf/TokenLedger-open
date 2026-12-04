@@ -162,6 +162,33 @@ internal data class WidgetQuotaProvider(
     val compactName: String = name
 )
 
+/** 挂件额度窗口「显示什么值」。**值不是句子**：四种语义各占一个分支（ADR-ARCH-383）。 */
+sealed interface WidgetQuotaValue {
+    /** 进度型：可用百分比（已量化到显示的整数）。 */
+    data class Percent(val percent: Int) : WidgetQuotaValue
+
+    /** 上游给的绝对量文本，例如「剩 12K」。 */
+    data class Text(val text: String) : WidgetQuotaValue
+
+    /** 不限额的来源。 */
+    data object Unlimited : WidgetQuotaValue
+
+    /** 读不出值。 */
+    data object Unavailable : WidgetQuotaValue
+
+    /** 状态词（需授权 / 不支持）。 */
+    data class Status(val status: com.jeidorf.tokenledger.mobile.QuotaProviderStatus) : WidgetQuotaValue
+}
+
+/** 值 → 展示文本；状态词与两句固定说法走资源。 */
+internal fun WidgetQuotaValue.render(look: TextLookup): String = when (this) {
+    is WidgetQuotaValue.Percent -> "$percent%"
+    is WidgetQuotaValue.Text -> text
+    WidgetQuotaValue.Unlimited -> look.text(R.string.widget_quota_unlimited)
+    WidgetQuotaValue.Unavailable -> look.text(R.string.widget_unavailable)
+    is WidgetQuotaValue.Status -> statusLabel(status, look)
+}
+
 internal data class WidgetQuotaWindow(
     val label: String,
     /**
@@ -169,7 +196,7 @@ internal data class WidgetQuotaWindow(
      * 百分比（[widgetProgressQuotaWindow]），环、条与档位跟着显示的数走（A-Q2）。
      */
     val availableFraction: Float?,
-    val availableText: String,
+    val value: WidgetQuotaValue,
     val status: com.jeidorf.tokenledger.mobile.QuotaWindowStatus =
         com.jeidorf.tokenledger.mobile.QuotaWindowStatus.Ok
 )
@@ -226,8 +253,18 @@ internal fun widgetProgressQuotaWindow(
     status: QuotaWindowStatus
 ): WidgetQuotaWindow {
     val percent = quotaAvailablePercent(value)
-        ?: return WidgetQuotaWindow(label = label, availableFraction = null, availableText = "不可用", status = status)
-    return WidgetQuotaWindow(label = label, availableFraction = percent / 100f, availableText = "$percent%", status = status)
+        ?: return WidgetQuotaWindow(
+            label = label,
+            availableFraction = null,
+            value = WidgetQuotaValue.Unavailable,
+            status = status
+        )
+    return WidgetQuotaWindow(
+        label = label,
+        availableFraction = percent / 100f,
+        value = WidgetQuotaValue.Percent(percent),
+        status = status
+    )
 }
 
 /**

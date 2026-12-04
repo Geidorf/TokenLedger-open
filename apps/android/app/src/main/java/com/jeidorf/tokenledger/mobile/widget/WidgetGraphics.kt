@@ -104,7 +104,7 @@ internal fun QuotaRingGauge(provider: WidgetQuotaProvider?, diameter: Dp) {
         )
         WidgetText(
             if (status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale) {
-                window?.availableText ?: "—"
+                window?.value?.render(gaugeLook) ?: "—"
             } else {
                 "—"
             },

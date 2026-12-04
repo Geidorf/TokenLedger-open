@@ -21,7 +21,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/split/V2UsageSplitCard.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/wallpaper/RoutingWallpaperRenderer.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/wallpaper/WallpaperModel.kt": 16,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetModel.kt": 3,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetRefreshWriter.kt": 2,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetStateRepository.kt": 5
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetModel.kt": 2,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/widget/WidgetRefreshWriter.kt": 2
 }

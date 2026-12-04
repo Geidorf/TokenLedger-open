@@ -21,6 +21,8 @@ import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
+import com.jeidorf.tokenledger.mobile.widget.render
 
 /** 主机视觉夹具：复用生产尺寸预算、数值与状态文案。不是实际 Launcher 验收。 */
 @Composable
@@ -44,7 +46,13 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
         val label = if (realRingFixture) (if (index == 0) "每周" else if(index == 3) "每日" else "5 小时")
             else if(index == 0) "周额度" else "5小时"
         WidgetQuotaProvider(name.lowercase(), name, status,
-            WidgetQuotaWindow(label, fraction, if(realRingFixture) listOf("45%", "18%", "4%", "63%")[index] else "57%"),
+            WidgetQuotaWindow(
+                label,
+                fraction,
+                WidgetQuotaValue.Percent(
+                    if (realRingFixture) listOf(45, 18, 4, 63)[index] else 57
+                )
+            ),
             null, null, System.currentTimeMillis() - freshnessAgeMillis, status == QuotaProviderStatus.Stale,
             hiddenWindowCount = if(realRingFixture && index == 0) 1 else 0)
     }
@@ -106,7 +114,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                                         style = Stroke(stroke, cap = StrokeCap.Round))
                                 }
                                 Label(if(status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale)
-                                    requireNotNull(provider.primary).availableText else "—",
+                                    requireNotNull(provider.primary).value.render(com.jeidorf.tokenledger.mobile.ResourceTextLookup(androidx.compose.ui.platform.LocalContext.current.resources)) else "—",
                                     if(plan.diameterDp >= 56) 17 else 14, if(status == QuotaProviderStatus.Ok) ink else accent, true)
                             }
                             Spacer(Modifier.width(6.dp))
@@ -142,7 +150,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                                         else if(status == QuotaProviderStatus.Error) drawArc(accent, -90f, 360f, false, style = Stroke(stroke, cap = StrokeCap.Round))
                                         }
                                     }
-                                    Label(if(status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale) requireNotNull(provider.primary).availableText else "—",
+                                    Label(if(status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale) requireNotNull(provider.primary).value.render(com.jeidorf.tokenledger.mobile.ResourceTextLookup(androidx.compose.ui.platform.LocalContext.current.resources)) else "—",
                                         if(plan.diameterDp >= 56) 17 else 14,
                                         if(status == QuotaProviderStatus.Ok) ink else accent, true)
                                 }

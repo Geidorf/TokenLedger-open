@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.widgetFixtures
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.widget.render
 
 /**
  * 同一额度窗口四处同数（T10.207 / T10.172 C1，A-Q2）。
@@ -145,7 +146,7 @@ class QuotaWindowConsistencyTest {
 
             // 小组件（Glance）：WidgetStateRepository.mapWindow → widgetProgressQuotaWindow；环/条/档位按量化后的比例。
             val widgetWindow = widgetProgressQuotaWindow(snapshot.windowLabel, progress, QuotaWindowStatus.Ok)
-            assertEquals("$tag 小组件数字", "$n%", widgetWindow.availableText)
+            assertEquals("$tag 小组件数字", "$n%", widgetWindow.value.render(widgetFixtures()))
             assertEquals("$tag 小组件比例", n / 100f, widgetWindow.availableFraction!!, 0f)
             assertEquals(
                 "$tag 小组件档位",

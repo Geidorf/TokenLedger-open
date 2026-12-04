@@ -78,10 +78,10 @@ internal fun widgetQuotaCaption(provider: WidgetQuotaProvider, look: TextLookup)
 }.joinToString(" · ")
 
 internal fun widgetQuotaValue(provider: WidgetQuotaProvider, look: TextLookup): String = when (provider.status) {
-    QuotaProviderStatus.Ok -> provider.primary?.availableText
+    QuotaProviderStatus.Ok -> provider.primary?.value?.render(look)
         ?.let { look.text(R.string.widget_available_value, it) }
         ?: look.text(R.string.widget_unavailable)
-    QuotaProviderStatus.Stale -> provider.primary?.availableText
+    QuotaProviderStatus.Stale -> provider.primary?.value?.render(look)
         ?.let { look.text(R.string.widget_stale_value, it) }
         ?: look.text(R.string.ambient_quota_history)
     else -> statusLabel(provider.status, look)

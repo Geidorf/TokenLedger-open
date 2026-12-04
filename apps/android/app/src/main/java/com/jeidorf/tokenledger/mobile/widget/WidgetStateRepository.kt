@@ -151,11 +151,13 @@ internal class WidgetStateRepository(context: Context) {
             return WidgetQuotaWindow(
                 label = label,
                 availableFraction = null,
-                availableText = when {
+                value = when {
                     providerStatus == QuotaProviderStatus.AuthRequired ||
-                        status == QuotaWindowStatus.AuthRequired -> "需授权"
-                    providerStatus == QuotaProviderStatus.Unsupported -> "不支持"
-                    else -> "不可用"
+                        status == QuotaWindowStatus.AuthRequired ->
+                        WidgetQuotaValue.Status(QuotaProviderStatus.AuthRequired)
+                    providerStatus == QuotaProviderStatus.Unsupported ->
+                        WidgetQuotaValue.Status(QuotaProviderStatus.Unsupported)
+                    else -> WidgetQuotaValue.Unavailable
                 },
                 status = status
             )
@@ -165,19 +167,19 @@ internal class WidgetStateRepository(context: Context) {
             is QuotaDisplayValue.Absolute -> WidgetQuotaWindow(
                 label = label,
                 availableFraction = null,
-                availableText = absoluteText(value),
+                value = WidgetQuotaValue.Text(absoluteText(value)),
                 status = status
             )
             QuotaDisplayValue.UnlimitedCredits -> WidgetQuotaWindow(
                 label = label,
                 availableFraction = null,
-                availableText = "不限额",
+                value = WidgetQuotaValue.Unlimited,
                 status = status
             )
             null -> WidgetQuotaWindow(
                 label = label,
                 availableFraction = null,
-                availableText = "不可用",
+                value = WidgetQuotaValue.Unavailable,
                 status = status
             )
         }

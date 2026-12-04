@@ -365,6 +365,7 @@
 - [ADR-ARCH-380](#adr-arch-380) 登录页密码可见性按钮：一处两个分支的读屏文案
 - [ADR-ARCH-381](#adr-arch-381) 错误管线一次做完：`Local` / `Remote` 与三处「拿不到 Resources」的落点
 - [ADR-ARCH-382](#adr-arch-382) 能力不足的异常改携带资源 id：`DashboardCapabilityException` 也走 `Local`
+- [ADR-ARCH-383](#adr-arch-383) 挂件额度窗口拆出 `WidgetQuotaValue`：值不是句子，状态词才是
 
 ---
 
@@ -8210,5 +8211,35 @@ DataUnavailable, LoadFailed }`，`Unavailable` 与 `Available.warning` 都存它
 
 **收敛**：`SupabaseGateway.kt` **16 → 2**、`DashboardRepository.kt` **1 → 0**；
 安卓 140/26 → **125/25**。文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-383 挂件额度窗口拆出 `WidgetQuotaValue`：值不是句子，状态词才是
+
+**背景**：`WidgetQuotaWindow.availableText: String` 一个字段装了五种东西——百分比、上游给的绝对量、
+`不限额`、`不可用`、状态词（`需授权`/`不支持`）。它**既被渲染又被当条件用**，所以按 ADR-ARCH-265
+必须拆语义类型，这也是 backlog 里那条「需先拆语义类型」的待办。
+
+**做法**：
+```kotlin
+sealed interface WidgetQuotaValue {
+    data class Percent(val percent: Int)
+    data class Text(val text: String)          // 「剩 12K」这类上游给的量
+    data object Unlimited
+    data object Unavailable
+    data class Status(val status: QuotaProviderStatus)
+}
+fun WidgetQuotaValue.render(look: TextLookup): String
+```
+三个产出点（`widgetProgressQuotaWindow`、`WidgetStateRepository.mapWindow`）改成构造语义值；
+六个渲染点（`WidgetCardRows` 两处、`WidgetGraphics`、`WidgetCycling`、`WidgetLayout` 两处）
+改成 `value.render(look)`。`Status` 复用既有的 `statusLabel(status, look)`——**「需授权/不支持」
+本来就有资源，不需要新键**；只有 `不限额` 新增一条。
+
+**收益**：`availableText` 这个「值和句子混装」的字段消失；**判断「有没有值」不再比较字符串**
+（测试里也是断言 `WidgetQuotaValue.Percent(57)` 而不是 `"57%"`）。
+
+**收敛**：`WidgetStateRepository.kt` **5 → 0**、`WidgetModel.kt` **3 → 2**；
+安卓 125/25 → **119/24**。文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

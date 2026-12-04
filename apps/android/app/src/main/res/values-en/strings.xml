@@ -1324,4 +1324,5 @@
     <string name="capability_entity_rpc_missing">The entity dashboard RPC is not deployed on the cloud</string>
     <string name="capability_entity_empty">The entity dashboard response was empty</string>
     <string name="capability_legacy_query">The legacy endpoint cannot represent this query</string>
+    <string name="widget_quota_unlimited">unlimited</string>
 </resources>
