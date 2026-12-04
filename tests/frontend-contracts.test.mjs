@@ -972,7 +972,12 @@ test('Android dashboard action rows merge visible content into explicit TalkBack
   // 动作名已进资源（ADR-ARCH-240）：守「选中与未选中是两句不同的资源键」。
   assert.match(androidUi, /if \(isSelected\) \{[\s\S]{0,120}?sources_clear_tool_filter/);
   assert.match(androidUi, /else \{[\s\S]{0,120}?sources_filter_tool/);
-  assert.match(androidUi, /val actionLabel = if \(compact\) "打开日历洞察" else "查看活跃日历"[\s\S]*?onClickLabel = actionLabel[\s\S]*?semantics\(mergeDescendants = true\)/);
+  // 文案已入资源（ADR-ARCH-379）：分三条守，而不是一条跨越整段代码的正则——
+  // 跨函数/跨文件拼接时 `[\s\S]{0,400}` 很容易因为中间多一行就失配（这一条改过三次）。
+  const heatmapCard = androidUiDeclaration('V2HeatmapCard');
+  assert.match(heatmapCard, /val actionLabel = calendarRes\.getString\(/);
+  assert.match(heatmapCard, /onClickLabel = actionLabel/);
+  assert.match(heatmapCard, /semantics\(mergeDescendants = true\)/);
 });
 
 test('Android dashboard top actions and navigation expose explicit TalkBack actions', () => {
@@ -1374,7 +1379,7 @@ test('Android heatmap cards do not expose dead click actions', () => {
   assert.match(entity, /V2HeatmapCard\(palette, buildInsightCalendarAxis\(stats\.copy\(heatmap = entity\.heatmap\), state\.query\), compact = true, onClick = null\)/);
   const card = block('V2HeatmapCard');
   assert.match(card, /val cardModifier = onClick\?\.let \{ action ->[\s\S]*?\.clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = action\)[\s\S]*?\}\s*\?: Modifier/);
-  assert.match(card, /if \(compact && onClick != null\) Icon\(Icons\.Default\.ChevronRight/);
+  assert.match(card, /if \(compact && onClick != null\) Icon\(\s*Icons\.Default\.ChevronRight/);
   const calendar = block('V2InsightCalendarCard', 'V2CalendarMonthGrid');
   assert.match(calendar, /buildInsightCalendarAxis\(stats, query, format\)/);
   assert.match(calendar, /buildInsightCalendarAxis\(calendarState, format\)/);

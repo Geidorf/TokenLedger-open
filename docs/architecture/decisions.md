@@ -361,6 +361,7 @@
 - [ADR-ARCH-376](#adr-arch-376) 额度恢复动作改返回资源 id：14 处引用、一半拿不到 `Resources`
 - [ADR-ARCH-377](#adr-arch-377) 通知渠道名与说明：`BudgetAlerts` 的两个字面量顺手收掉
 - [ADR-ARCH-378](#adr-arch-378) 热力日历的读不出原因：`CalendarNotice` 与「资源 id / 服务端原话」二选一
+- [ADR-ARCH-379](#adr-arch-379) 热力卡片归零：契约锚点别写成「跨整段代码的大正则」
 
 ---
 
@@ -8118,3 +8119,26 @@ DataUnavailable, LoadFailed }`，`Unavailable` 与 `Available.warning` 都存它
 **收敛**：`CalendarHeatmapCoordinator.kt` **6 → 0**（整份归零、从基线移除）；安卓 173/33 → **167/32**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0（1 张重录）、`test:frontend` 331。
+
+## ADR-ARCH-379 热力卡片归零：契约锚点别写成「跨整段代码的大正则」
+
+**背景**：`ui/calendar/V2HeatmapCard.kt` 6 条——动作名两处（「打开日历洞察」/「查看活跃日历」）、
+读屏整句「活跃日历，N 天有记录，峰值 X，…」、「近 N 周活跃」、「N 天有记录」。
+这已经是第三次尝试：前两次都卡在 `test:frontend` 的锚点上，不是 Kotlin 编译。
+
+**做法**：五句入资源，动作名由 `calendarRes.getString(...)` 预取（`onClickLabel` 与
+`contentDescription` 共用一份）。
+
+**这次真正解决问题的一步**：把契约断言从
+`/val actionLabel = …[\s\S]{0,400}?onClickLabel = actionLabel[\s\S]{0,200}?semantics(mergeDescendants = true)/`
+**拆成三条独立断言**（有没有资源取法 / 有没有把 `actionLabel` 当 `onClickLabel` / 有没有合并语义）。
+原来那条正则横跨两三段代码，**中间多插一行就会失配**，而失配信息只说「没匹配上」，
+看不出是哪一段断的——这正是它反复红的原因。
+
+**顺带记一条通用规则**：契约测试用 `androidUiDeclaration('Xxx')` 取**声明切片**，
+比在 `androidUi` 全量拼接里跨文件匹配稳得多；拼接语料会让 `[\s\S]` 跨过函数边界。
+
+**收敛**：`V2HeatmapCard.kt` **6 → 0**（整份归零、从基线移除）；安卓 167/32 → **161/31**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

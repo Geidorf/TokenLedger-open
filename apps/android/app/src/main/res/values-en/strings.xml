@@ -1288,4 +1288,9 @@
     <string name="calendar_notice_range_mismatch">The calendar response does not match the requested range</string>
     <string name="calendar_notice_unavailable">Calendar data is temporarily unavailable</string>
     <string name="calendar_notice_failed">Could not load calendar data</string>
+    <string name="heatmap_open_insight">Open calendar insights</string>
+    <string name="heatmap_view_active_days">View active days</string>
+    <string name="heatmap_card_a11y">Active calendar, %1$d days with records, peak %2$s, %3$s</string>
+    <string name="heatmap_recent_weeks">Active in the last %1$d weeks</string>
+    <string name="heatmap_active_days">%1$d days with records</string>
 </resources>

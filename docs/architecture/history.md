@@ -556,3 +556,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 额度恢复动作 2 条（重新读取额度 / 正在读取额度…） | 改成返回 `@StringRes` 而不是加通道参数（14 处引用、一半在拿不到 `Resources` 的层）；渲染侧 `?.let { stringResource(it) }`，测试断言资源 id。`LedgerQuotaLogic` 2 → 0（归零），安卓 177/35 → 175/34，截图零重录 | ADR-ARCH-376 |
 | 通知渠道名与说明 2 条（`BudgetAlerts`） | 建渠道处本来就有 `Context`，改用 `getString`。`BudgetAlerts` 2 → 0（归零），安卓 175/34 → 173/33，截图零重录 | ADR-ARCH-377 |
 | 热力日历 6 条：登录态变更、范围不一致两处、暂时不可用两处、加载失败 | 新增 `CalendarNotice`（`Remote` 原话照显、四个本地原因取资源），`Unavailable` 与 `Available.warning` 都存它；`unavailableReasonRes/Text` 一分为二，`isTrusted` 语义不变。`CalendarHeatmapCoordinator` 6 → 0（归零），安卓 173/33 → 167/32 | ADR-ARCH-378 |
+| 热力卡片 6 条：动作名两处、读屏整句、两周活跃、N 天有记录 | 五句入资源；契约断言从「横跨三段的大正则」拆成三条独立断言，并用声明切片替代全量拼接。`V2HeatmapCard` 6 → 0（归零），安卓 167/32 → 161/31，截图零重录 | ADR-ARCH-379 |

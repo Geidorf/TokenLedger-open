@@ -231,18 +231,6 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 第三类不能只改名。要么保留旧取值做兼容，要么写数据迁移。**需要拍板：是否接受把前两类清干净、
 第三类用「新增中性取值 + 双写兼容」过渡**。在此之前，棘轮保证不会更糟。
 
-#### `ui/calendar/V2HeatmapCard.kt`（6 条）：契约测试把这两句与另一个文件绑在一起
-
-2026-12-04 试过把「打开日历洞察 / 查看活跃日历 / 活跃日历，N 天有记录，峰值 X / 近 N 周活跃 / N 天有记录」
-换成资源（用 `LocalContext.current.resources.getString` 取，避开顶栏那条 `onClickLabel` 的坑），
-编译、89 个 JVM 测试类与 `android:screenshot` 全绿，**只有 `test:frontend` 的第 86 条红**：
-它用 `androidUi`（多个 UI 文件的拼接文本）匹配
-`val actionLabel = if (compact) "打开日历洞察" else "查看活跃日历" … onClickLabel = actionLabel`。
-只改一个文件时这条断言仍能靠**别处**的同名写法命中，改完就落空——**断言是跨文件的，不是跨模块的**。
-
-**下次**：先 `grep -rn '打开日历洞察' apps/android/app/src/main` 把**所有**同名写法找出来（这次是
-`ui/adaptive/` 里另有一份），要么一起改、要么先看清断言覆盖的是哪一份，再决定锚点怎么改。
-
 #### `widget/WidgetStateRepository.kt`（5 条）：`availableText` 是「存进缓存的句子」，得先拆语义
 
 2026-12-04 看文件时确认：那 5 条里三条是 `availableText` 的取值（「不限额」「不可用」两处写出），

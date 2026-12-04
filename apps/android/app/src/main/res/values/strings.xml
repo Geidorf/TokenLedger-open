@@ -1288,4 +1288,9 @@
     <string name="calendar_notice_range_mismatch">日历响应与请求范围不一致</string>
     <string name="calendar_notice_unavailable">日历数据暂时不可用</string>
     <string name="calendar_notice_failed">日历数据加载失败</string>
+    <string name="heatmap_open_insight">打开日历洞察</string>
+    <string name="heatmap_view_active_days">查看活跃日历</string>
+    <string name="heatmap_card_a11y">活跃日历，%1$d 天有记录，峰值 %2$s，%3$s</string>
+    <string name="heatmap_recent_weeks">近 %1$d 周活跃</string>
+    <string name="heatmap_active_days">%1$d 天有记录</string>
 </resources>
