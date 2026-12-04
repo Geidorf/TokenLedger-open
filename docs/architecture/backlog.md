@@ -270,6 +270,22 @@ sealed interface DashboardUiError {
 fun dashboardErrorText(error: DashboardUiError, res: Resources): String
 ```
 
+**勘察补记（2026-12-04，第二次看代码时发现的三个必须一起处理的点）**：
+
+1. **`Local` 需要带实参**：`DashboardStatsCoordinator` 的两条网络错误是
+   `"网络不可用$suffix"` / `"云端暂时不可用$suffix"`，而 `suffix` 是
+   `"，正在显示 ${formatLastUpdated(it)} 的数据"` 或 `"，继续显示上次成功的数据"`。
+   所以 `Local` 的形状要写成 `Local(kind, @StringRes messageRes, args: List<Any> = emptyList())`，
+   解析时 `res.getString(messageRes, *args.toTypedArray())`；否则这两句搬不动。
+2. **`userVisibleError` 是一个派生属性**，被 5 个 UI 点消费
+   （`LedgerDashboardV2Screen`、`V2AtomicComponents`、`V2EntityContent`、`MainActivity`、`V2MeModels`）。
+   它必须改成 `fun userVisibleError(res: Resources): String?`——**这 5 个点都能拿到 `res`**，
+   改起来不难，但要在同一个提交里改完，否则编不过。
+3. **测试有 5 处 `is DashboardUiError.Network`**（`DashboardViewModelTest`、`DashboardViewModelQueryTest`），
+   要改成 `kind == DashboardErrorKind.Network`；另有 2 条断言 `userVisibleError?.contains("网络不可用")`
+   要改成对 `dashboardErrorText(...)` 的结果断言（需要给测试一个 `Resources`——
+   这里可以复用「返回 `@StringRes` 再断言 id」的思路，避免在 JVM 里造 `Resources` 桩）。
+
 **执行顺序**（每步都能编译、都能跑门禁）：
 1. 加类型与 `dashboardErrorText`，旧的两个类暂时保留（`Local`/`Remote` 并存也能编译）；
 2. 逐文件把构造点改成 `Local(kind, R.string.…)` / `Remote(message)`（一个文件一笔提交）；
