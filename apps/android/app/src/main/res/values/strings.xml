@@ -1116,4 +1116,9 @@
     <string name="widget_freshness_hours">%1$d 小时前</string>
     <string name="widget_freshness_days">%1$d 天前</string>
     <string name="widget_freshness_unknown">时间未知</string>
+    <string name="filter_title">筛选看板</string>
+    <string name="filter_scope_hint">对趋势、明细、日历与下钻同时生效</string>
+    <string name="filter_tools">工具</string>
+    <string name="filter_clear">清除</string>
+    <string name="filter_more">横向查看更多</string>
 </resources>

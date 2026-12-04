@@ -1116,4 +1116,9 @@
     <string name="widget_freshness_hours">%1$d h ago</string>
     <string name="widget_freshness_days">%1$d d ago</string>
     <string name="widget_freshness_unknown">time unknown</string>
+    <string name="filter_title">Filter dashboard</string>
+    <string name="filter_scope_hint">Applies to trend, records, calendar and drill-downs</string>
+    <string name="filter_tools">Tools</string>
+    <string name="filter_clear">Clear</string>
+    <string name="filter_more">Swipe for more</string>
 </resources>

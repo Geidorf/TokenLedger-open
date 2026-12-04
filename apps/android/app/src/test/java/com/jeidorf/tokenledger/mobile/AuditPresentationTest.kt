@@ -21,7 +21,7 @@ class AuditPresentationTest {
         val input = stats.copy(tools = stats.tools.filterKeys { it == "codex" },
             detailsPage = details.copy(availableFilters = AvailableFilters(
                 tools = listOf(FilterOption("codex", 5), FilterOption("claude", 3)))))
-        assertTrue(v2FilterOptions(input).tools.any { it.first == "claude" })
+        assertTrue(v2FilterOptions(input, allMachinesLabel = "全部设备").tools.any { it.first == "claude" })
     }
     @Test fun narrowHeroProtectsPercentageAndUnit() {
         assertTrue(shouldStackDashboardHeroValues(1f, 320))

@@ -1044,7 +1044,8 @@ test('Android day review connects local navigation, system Back and complete que
 test('Android filter sheet exposes its title as a TalkBack heading', () => {
   // 旧写法从 V2FilterSheetContent 一直切到巨石文件末尾；拆分后只取这张筛选面板本身。
   const filterSheet = androidUiDeclaration('V2FilterSheetContent');
-  assert.match(filterSheet, /Text\(\s*"筛选看板"[\s\S]{0,260}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
+  // 标题文案已入资源（ADR-ARCH-344），锚点跟着改到 stringResource。
+  assert.match(filterSheet, /Text\(\s*stringResource\(R\.string\.filter_title\)[\s\S]{0,260}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
 });
 
 test('Android dashboard range and insight selectors expose one selected radio option', () => {

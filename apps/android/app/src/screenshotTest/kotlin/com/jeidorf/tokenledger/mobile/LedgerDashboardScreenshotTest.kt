@@ -625,6 +625,8 @@ fun LedgerDashboardRefreshing390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF4F5FA
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun LedgerDashboardRefreshingFilterSheet390Screenshot() {
@@ -648,6 +650,8 @@ fun LedgerDashboardRefreshingFilterSheet390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun LedgerDashboardLongFilterIdentities390Screenshot() {

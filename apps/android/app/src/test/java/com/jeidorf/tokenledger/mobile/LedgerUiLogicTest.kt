@@ -1187,7 +1187,7 @@ class LedgerUiLogicTest {
             retainedData = previous,
             dashboardLoading = true
         )
-        val options = v2FilterOptions(displayed)
+        val options = v2FilterOptions(displayed, allMachinesLabel = "全部设备")
 
         assertEquals(
             listOf(DashboardQuery.ALL_MACHINES, "MacBook-Pro", "Windows-Workstation"),

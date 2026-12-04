@@ -326,6 +326,7 @@
 - [ADR-ARCH-341](#adr-arch-341) 主挂件整份归零：尺寸提示、空态两极与一段死代码
 - [ADR-ARCH-342](#adr-arch-342) 缓存层的第二个倒计时：`WidgetQuotaProvider.resetText` 换成时刻
 - [ADR-ARCH-343](#adr-arch-343) 挂件的相对时间也改成存时刻：三个字段、一条渲染函数
+- [ADR-ARCH-344](#adr-arch-344) 筛选面板整份归零：`@Composable` 不是标在函数签名上就一定成立
 
 ---
 
@@ -7433,3 +7434,26 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **收敛**：`WidgetCycling.kt` **2 → 0**（归零）、`WidgetModel.kt` **7 → 3**；安卓 367/67 → **360/65**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0（5 张重录）、`test:frontend` 331。
+
+## ADR-ARCH-344 筛选面板整份归零：`@Composable` 不是标在函数签名上就一定成立
+
+**背景**：`ui/controls/V2FilterControls.kt` 9 条（标题、副标题、三个分节标题、清除、完成、全部设备、横向查看更多）。
+
+**做法**：能复用的直接复用——`设备`/`模型` 用 `split_dimension_device/_model`、`完成` 用 `guide_done_action`、
+`全部设备` 用 `nav_all_devices`；其余五个新立（`filter_title`/`filter_scope_hint`/`filter_tools`/`filter_clear`/`filter_more`）。
+
+**这次的坑**：`v2FilterOptions(...)` 看着像 composable（它上面一层就是），其实**不是**——
+`stringResource` 一进去就报「functions which invoke @Composable functions must be marked with the @Composable annotation」。
+正解是**不把它标成 `@Composable`**（那会把 `Resources` 依赖塞进本应纯逻辑的选项计算），
+而是加一个 `allMachinesLabel: String` 参数，由 composable 调用点传 `stringResource(...)`。
+**给参数不给默认值**（ADR-ARCH-306 的老规矩）：默认值只能是中文字面量，等于把刚搬走的字又搬回来。
+
+**契约测试**：`frontend-contracts.test.mjs` 里有一条断言锚在 `Text("筛选看板"…heading())` 上，
+改成 `stringResource(R.string.filter_title)` 后必须同步改锚点——这是本分支反复出现的连带修改。
+
+**截图**：两张筛选面板预览缺 `locale`，补 `"zh-rCN"` 后重录，两张与旧图**逐字节一致**（纯哈希改名）。
+
+**收敛**：`V2FilterControls.kt` **9 → 0**（归零、从基线移除）；安卓 360/65 → **351/64**。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0（2 张重录）、
+`test:frontend` 331（契约锚点已同步）。
