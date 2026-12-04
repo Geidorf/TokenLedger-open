@@ -178,7 +178,8 @@ internal fun V2AmbientModePreviewCard(
                             showPrevious = true,
                             fillArea = profile.fillPolicy != FillPolicy.Outline,
                             emptyMessage = trendAvailabilityMessage(
-                                stats.comparison, stats.trends, ReportMetricMode.Tokens
+                                stats.comparison, stats.trends, ReportMetricMode.Tokens,
+                                ResourceTextLookup(LocalContext.current.resources)
                             )
                         )
                         AmbientElement.MetricTriple -> V2AmbientMetricTriple(

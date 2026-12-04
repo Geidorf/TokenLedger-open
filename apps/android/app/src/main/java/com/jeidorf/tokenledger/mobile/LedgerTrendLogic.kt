@@ -133,12 +133,21 @@ internal fun trendTableRows(stats: StatsData, mode: ReportMetricMode, limit: Int
 }
 
 internal fun trendAvailabilityMessage(
-    comparison: UsageComparison?, fallback: List<TrendPoint>, mode: ReportMetricMode
+    comparison: UsageComparison?,
+    fallback: List<TrendPoint>,
+    mode: ReportMetricMode,
+    look: TextLookup
 ): String? {
     val (current, previous) = metricSeriesValues(comparison, fallback, mode)
     return when {
-        current.isEmpty() -> if (mode == ReportMetricMode.Cost) "当前范围暂无费用趋势" else "当前范围暂无 Token 趋势"
-        previous.isEmpty() -> "上一周期数据不可得"
+        current.isEmpty() -> look.text(
+            if (mode == ReportMetricMode.Cost) {
+                R.string.trend_empty_cost
+            } else {
+                R.string.trend_empty_tokens
+            }
+        )
+        previous.isEmpty() -> look.text(R.string.trend_previous_unavailable)
         else -> null
     }
 }
@@ -301,7 +310,7 @@ internal fun formatScrubAccessibilityDescription(
 ): String {
     val timeLabel = formatScrubBucketLabel(readout.bucket)
     val mainLabel = when (mode) {
-        ReportMetricMode.Tokens -> "有效 Token ${formatInteger(readout.tokens)}"
+        ReportMetricMode.Tokens -> look.text(R.string.trend_scrub_tokens, formatInteger(readout.tokens))
         // 费用未知时读屏也不能报一个数，否则盲用户得到的是比明眼用户更难发现的假值。
         ReportMetricMode.Cost -> readout.cost?.takeIf(::isKnownCost)
             ?.let { currency.format(it, exchangeRate, isCostMasked) }

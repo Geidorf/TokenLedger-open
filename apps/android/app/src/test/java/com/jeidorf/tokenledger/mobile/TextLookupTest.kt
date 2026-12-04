@@ -51,6 +51,7 @@ internal fun rangeFixtures(): TextLookup = MapTextLookup(
         R.string.audit_filter_models to "模型：%1\$s",
         R.string.audit_filter_search to "搜索：%1\$s",
         R.string.audit_source_structure to "%1\$s：预估费用占比 %2\$s%%，有效 Token 占比 %3\$s%%",
+        R.string.trend_scrub_tokens to "有效 Token %1\$s",
     )
 )
 
@@ -147,6 +148,10 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.routing_ago_hours to "%1\$d 小时前",
         R.string.routing_footer_recent_prefix to "最近：",
         R.string.routing_announce_again_prefix to "又一条：",
+        R.string.trend_empty_cost to "当前范围暂无费用趋势",
+        R.string.trend_empty_tokens to "当前范围暂无 Token 趋势",
+        R.string.trend_previous_unavailable to "上一周期数据不可得",
+        R.string.trend_scrub_tokens to "有效 Token %1\$s",
     )
 )
 
@@ -291,6 +296,7 @@ internal fun formattingFixtures(): TextLookup = MapTextLookup(
         R.string.widget_freshness_minutes to "%1\$d 分钟前",
         R.string.widget_freshness_hours to "%1\$d 小时前",
         R.string.widget_freshness_days to "%1\$d 天前",
+        R.string.trend_scrub_tokens to "有效 Token %1\$s",
     )
 )
 
@@ -378,6 +384,7 @@ internal fun trendFixtures(): TextLookup = MapTextLookup(
         R.string.widget_freshness_minutes to "%1\$d 分钟前",
         R.string.widget_freshness_hours to "%1\$d 小时前",
         R.string.widget_freshness_days to "%1\$d 天前",
+        R.string.trend_scrub_tokens to "有效 Token %1\$s",
     )
 )
 

@@ -100,9 +100,10 @@ class RetiredWordingGuardTest {
         // 「含缓存」已随 `TokenDisplayMode.label` 迁进 strings.xml（ADR-ARCH-269），不再出现在 Kotlin 字面量里。
         // ADR-ARCH-305 起隐藏费用开关的三句进了 strings.xml，所以「新叫法」要同时扫字面量与资源。
         val resourceTexts = stringResources().values.flatten().toSet()
-        listOf("不可得", "预估费用不可得", "当前范围暂无费用趋势")
+        // ADR-ARCH-369：「当前范围暂无费用趋势」也进了 strings.xml，扫描面要同时覆盖两处。
+        listOf("不可得", "预估费用不可得")
             .forEach { assertTrue("main 源集应含「$it」", it in allLiterals) }
-        listOf("预估费用已隐藏，双击显示", "隐藏预估费用")
+        listOf("预估费用已隐藏，双击显示", "隐藏预估费用", "当前范围暂无费用趋势")
             .forEach { assertTrue("strings.xml 应含「$it」", it in resourceTexts) }
         assertTrue(
             "strings.xml 应含预估费用",

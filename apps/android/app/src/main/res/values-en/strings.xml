@@ -1249,4 +1249,8 @@
     <string name="share_error_generation">Could not generate the image; keep your selection and try again.</string>
     <string name="detail_current_progress">Current progress</string>
     <string name="detail_time_and_device">%1$s · %2$s</string>
+    <string name="trend_empty_cost">No cost trend in this range</string>
+    <string name="trend_empty_tokens">No token trend in this range</string>
+    <string name="trend_previous_unavailable">Previous period unavailable</string>
+    <string name="trend_scrub_tokens">Effective tokens %1$s</string>
 </resources>

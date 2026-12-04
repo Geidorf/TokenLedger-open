@@ -3,6 +3,7 @@ package com.jeidorf.tokenledger.mobile
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 class ChartQuotaPresentationTest {
     private fun fixture() = StatsJson.parse(File("../../../fixtures/dashboard-stats-v2/complete-v2.json").readText())
@@ -16,7 +17,7 @@ class ChartQuotaPresentationTest {
         assertEquals(8, rows.size)
         assertEquals("2026-07-03", rows.first().bucket)
         assertTrue(rows.all { it.previous == null })
-        assertEquals("上一周期数据不可得", trendAvailabilityMessage(input.comparison, input.trends, ReportMetricMode.Tokens))
+        assertEquals("上一周期数据不可得", trendAvailabilityMessage(input.comparison, input.trends, ReportMetricMode.Tokens, widgetFixtures()))
         assertEquals("不可得", trendTableValue(rows.first().previous, ReportMetricMode.Tokens, CurrencyUnit.USD, false, look = trendFixtures()))
     }
 
@@ -24,9 +25,9 @@ class ChartQuotaPresentationTest {
         val stats = fixture()
         val comparison = requireNotNull(stats.comparison)
         val empty = comparison.copy(current = comparison.current.copy(series = emptyList()))
-        assertEquals("当前范围暂无费用趋势", trendAvailabilityMessage(empty, emptyList(), ReportMetricMode.Cost))
+        assertEquals("当前范围暂无费用趋势", trendAvailabilityMessage(empty, emptyList(), ReportMetricMode.Cost, widgetFixtures()))
         val zero = comparison.copy(current = comparison.current.copy(series = listOf(ComparisonSeriesPoint("00:00", 0, 0, 0.0))))
-        assertNull(trendAvailabilityMessage(zero, emptyList(), ReportMetricMode.Cost))
+        assertNull(trendAvailabilityMessage(zero, emptyList(), ReportMetricMode.Cost, widgetFixtures()))
         assertTrue(trendTableRows(stats.copy(comparison = null), ReportMetricMode.Cost).isEmpty())
         val fallback = stats.copy(comparison = null, trends = listOf(TrendPoint("2026-07-15 02:00:00", mapOf("codex" to 123456789L, "__requests" to 2))))
         val row = trendTableRows(fallback, ReportMetricMode.Tokens).single()

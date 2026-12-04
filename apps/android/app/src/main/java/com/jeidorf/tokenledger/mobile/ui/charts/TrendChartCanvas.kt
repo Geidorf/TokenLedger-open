@@ -111,7 +111,9 @@ internal fun V2TrendChart(
     }
     val current = chartData.first
     val previous = chartData.second
-    val emptyMessage = trendAvailabilityMessage(comparison, fallback, metricMode)
+    val emptyMessage = trendAvailabilityMessage(
+        comparison, fallback, metricMode, ResourceTextLookup(LocalContext.current.resources)
+    )
     val slotCount = sharedTrendSlotCount(current.size, previous.size)
     val axisLabels = remember(comparison, fallback, honestEmptyState) {
         if (honestEmptyState && comparison != null) (0 until max(comparison.current.series.size, comparison.previous.series.size)).map {

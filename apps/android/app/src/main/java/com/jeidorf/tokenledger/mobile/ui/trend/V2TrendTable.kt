@@ -105,7 +105,10 @@ internal fun V2TrendTable(
         )
         if (rows.isEmpty()) {
             Text(
-                trendAvailabilityMessage(stats.comparison, stats.trends, metricMode)
+                trendAvailabilityMessage(
+                    stats.comparison, stats.trends, metricMode,
+                    ResourceTextLookup(LocalContext.current.resources)
+                )
                     ?: resources.getString(R.string.trend_table_empty),
                 color = palette.muted,
                 fontSize = LedgerFont.label

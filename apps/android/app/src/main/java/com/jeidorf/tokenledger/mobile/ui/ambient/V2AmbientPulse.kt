@@ -128,7 +128,8 @@ internal fun V2AmbientPulse(
                 profile.chartStyle == ChartStyle.SmoothArea,
             showCurrentMarker = true,
             emptyMessage = trendAvailabilityMessage(
-                stats.comparison, stats.trends, ReportMetricMode.Tokens
+                stats.comparison, stats.trends, ReportMetricMode.Tokens,
+                ResourceTextLookup(LocalContext.current.resources)
             )
         )
         if (series.current.isNotEmpty()) {

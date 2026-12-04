@@ -351,6 +351,7 @@
 - [ADR-ARCH-366](#adr-arch-366) 额度分组名归零：枚举换 `@StringRes`，标题拼接交给模板
 - [ADR-ARCH-367](#adr-arch-367) 分享失败的三种说法：改的是「谁取文案」，不是「谁说」
 - [ADR-ARCH-368](#adr-arch-368) 详情行的时间兜底：`shortTime` 收 fallback，顺手删掉一个没人调用的格式化器
+- [ADR-ARCH-369](#adr-arch-369) 趋势区的空态与读数：`trendAvailabilityMessage` 收通道，守卫测试扫描面要跟着挪
 
 ---
 
@@ -7910,5 +7911,22 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 第二次又套了一层变成三个实参。**批量脚本不要重入**：要么幂等（先判断已改过），要么只跑一次并立刻编译。
 
 **收敛**：`LedgerTheme.kt` **4 → 0**（整份归零、从基线移除）；安卓 214/45 → **210/44**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-369 趋势区的空态与读数：`trendAvailabilityMessage` 收通道，守卫测试扫描面要跟着挪
+
+**背景**：`LedgerTrendLogic.kt` 4 条——两条「当前范围暂无 … 趋势」、一条「上一周期数据不可得」、
+一条擦洗读数的「有效 Token N」。
+
+**做法**：`trendAvailabilityMessage(..., look)` 收通道，五个调用点各建一次 `ResourceTextLookup`；
+`formatScrubAccessibilityDescription` 本来就有 `look`，直接用。
+
+**一个必须一起改的地方**：`RetiredWordingGuardTest` 里有一条「扫描范围是真实的 main 源集」的自检，
+它拿「当前范围暂无费用趋势」当**样例**证明「扫得到字面量」——文案进资源后按字面量扫当然扫不到。
+这条自检本身是对的（它防的是扫描器哪天静默返回空集），所以**只在样例清单里把它从「源集」挪到「资源」**，
+而不是删掉断言。**文案搬家时，守卫它的自检也要跟着搬**——否则删了断言就少了一道保险。
+
+**收敛**：`LedgerTrendLogic.kt` **4 → 0**（整份归零、从基线移除）；安卓 210/44 → **206/43**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

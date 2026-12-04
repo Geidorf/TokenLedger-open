@@ -199,7 +199,10 @@ internal fun V2TrendInsightCard(
         )
         val series = metricSeriesValues(stats.comparison, stats.trends, metricMode)
         if (series.first.isNotEmpty()) {
-            trendAvailabilityMessage(stats.comparison, stats.trends, metricMode)?.let {
+            trendAvailabilityMessage(
+                stats.comparison, stats.trends, metricMode,
+                ResourceTextLookup(LocalContext.current.resources)
+            )?.let {
                 Text(it, color = palette.muted, fontSize = LedgerFont.label)
             }
             if (LocalDensity.current.fontScale >= 1.5f || LocalConfiguration.current.screenWidthDp < 360) {

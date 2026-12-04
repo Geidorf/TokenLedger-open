@@ -6,7 +6,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/DashboardViewModel.kt": 3,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerFormatting.kt": 6,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaLogic.kt": 6,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerTrendLogic.kt": 4,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/MainActivity.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ModelDistribution.kt": 5,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaCache.kt": 1,

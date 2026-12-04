@@ -1249,4 +1249,8 @@
     <string name="share_error_generation">图片生成失败，请保留当前选择后重试。</string>
     <string name="detail_current_progress">当前进度</string>
     <string name="detail_time_and_device">%1$s · %2$s</string>
+    <string name="trend_empty_cost">当前范围暂无费用趋势</string>
+    <string name="trend_empty_tokens">当前范围暂无 Token 趋势</string>
+    <string name="trend_previous_unavailable">上一周期数据不可得</string>
+    <string name="trend_scrub_tokens">有效 Token %1$s</string>
 </resources>
