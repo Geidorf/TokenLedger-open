@@ -1244,4 +1244,7 @@
     <string name="quota_group_available">可用</string>
     <string name="quota_group_history">历史</string>
     <string name="quota_group_heading">%1$s · %2$d</string>
+    <string name="share_error_no_app">暂时没有可用的分享应用，请安装或启用一个支持图片分享的应用后重试。</string>
+    <string name="share_error_denied">系统暂时拒绝了图片分享授权，请返回后重试。</string>
+    <string name="share_error_generation">图片生成失败，请保留当前选择后重试。</string>
 </resources>

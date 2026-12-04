@@ -216,12 +216,12 @@ internal fun SharePosterSheet(
                             try {
                                 context.startActivity(Intent.createChooser(payload.intent, shareRes.getString(R.string.share_chooser_title)))
                             } catch (error: ActivityNotFoundException) {
-                                generationError = sharePosterFailureMessage(error)
+                                generationError = sharePosterFailureMessage(error, ResourceTextLookup(shareRes))
                             } catch (error: SecurityException) {
-                                generationError = sharePosterFailureMessage(error)
+                                generationError = sharePosterFailureMessage(error, ResourceTextLookup(shareRes))
                             }
                         }.onFailure { error ->
-                            generationError = sharePosterFailureMessage(error)
+                            generationError = sharePosterFailureMessage(error, ResourceTextLookup(shareRes))
                         }
                         generating = false
                     }

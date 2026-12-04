@@ -225,6 +225,9 @@ internal fun shareFixtures(): TextLookup = MapTextLookup(
         R.string.widget_freshness_minutes to "%1\$d 分钟前",
         R.string.widget_freshness_hours to "%1\$d 小时前",
         R.string.widget_freshness_days to "%1\$d 天前",
+        R.string.share_error_no_app to "暂时没有可用的分享应用，请安装或启用一个支持图片分享的应用后重试。",
+        R.string.share_error_denied to "系统暂时拒绝了图片分享授权，请返回后重试。",
+        R.string.share_error_generation to "图片生成失败，请保留当前选择后重试。",
     )
 )
 

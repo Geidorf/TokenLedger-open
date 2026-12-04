@@ -349,6 +349,7 @@
 - [ADR-ARCH-364](#adr-arch-364) 全屏节奏档的图例与角标：契约测试守的是「位置」，锚点要跟着换
 - [ADR-ARCH-365](#adr-arch-365) 挂件卡片的「不可用 / 历史 / +N 来源」：三句都能复用既有键
 - [ADR-ARCH-366](#adr-arch-366) 额度分组名归零：枚举换 `@StringRes`，标题拼接交给模板
+- [ADR-ARCH-367](#adr-arch-367) 分享失败的三种说法：改的是「谁取文案」，不是「谁说」
 
 ---
 
@@ -7872,6 +7873,22 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 模板让「谁在前、用不用间隔符」由资源决定，调用点只负责传值。
 
 **收敛**：`QuotaGrouping.kt` **3 → 0**（整份归零、从基线移除）；安卓 220/46 → **217/45**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-367 分享失败的三种说法：改的是「谁取文案」，不是「谁说」
+
+**背景**：`SharePosterSharing.sharePosterFailureMessage(error)` 三条——
+「没有可用的分享应用」「系统拒绝授权」「图片生成失败」，都是给用户看的恢复建议。
+
+**做法**：收一个 `TextLookup`（不是 `Resources`）——`SharePosterTest` 在 JVM 里跑，
+给 `Resources` 反而要造 Android 桩；通道让测试直接用 `shareFixtures()` 断言真实文案。
+调用点 `SharePosterUi` 传 `ResourceTextLookup(shareRes)`。
+**同文件里 `ClipData.newRawUri("TokenLedger 周期总结")` 那条没动**：它在嵌套函数里、
+当前作用域拿不到 Resources，单独一批加参数更干净（与 ADR-ARCH-348 的位图标签同一类）。
+
+**收敛**：`SharePosterSharing.kt` **4 → 1**（剩分享面板那条标签）；安卓 217/45 → **214/45**。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.shareFixtures
 
 class SharePosterTest {
     private val generatedAt = Instant.parse("2026-07-15T04:41:00Z")
@@ -710,15 +711,15 @@ class SharePosterTest {
     fun shareFailuresKeepTheRecoveryActionSpecific() {
         assertEquals(
             "暂时没有可用的分享应用，请安装或启用一个支持图片分享的应用后重试。",
-            sharePosterFailureMessage(ActivityNotFoundException())
+            sharePosterFailureMessage(ActivityNotFoundException(), shareFixtures())
         )
         assertEquals(
             "系统暂时拒绝了图片分享授权，请返回后重试。",
-            sharePosterFailureMessage(SecurityException())
+            sharePosterFailureMessage(SecurityException(), shareFixtures())
         )
         assertEquals(
             "图片生成失败，请保留当前选择后重试。",
-            sharePosterFailureMessage(IllegalStateException())
+            sharePosterFailureMessage(IllegalStateException(), shareFixtures())
         )
     }
 
