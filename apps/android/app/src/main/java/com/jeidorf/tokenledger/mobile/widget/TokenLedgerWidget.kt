@@ -107,15 +107,29 @@ internal fun WidgetBody(
         val count = state.displayedProviders(config).size
         when (config.mode) {
             WidgetMode.MultiRing -> widgetRingLayout(size.width.value, size.height.value, fontScale, count)
-                .let { if (count > 0 && it.visibleCount == 0) "；尺寸不足，请放大小组件" else
-                    if (count > it.visibleCount) "；+${count - it.visibleCount} 来源" else "" }
+                .let {
+                    if (count > 0 && it.visibleCount == 0) {
+                        widgetLook.text(R.string.widget_size_too_small_rings)
+                    } else if (count > it.visibleCount) {
+                        widgetLook.text(R.string.widget_extra_sources, count - it.visibleCount)
+                    } else {
+                        ""
+                    }
+                }
             WidgetMode.BarUsage -> widgetComboLayout(size.width.value, size.height.value, fontScale, count)
-                .let { if (!it.sufficient) "；尺寸不足，请放大以同时显示消耗与额度" else
-                    if (count > it.visibleCount) "；+${count - it.visibleCount} 来源" else "" }
+                .let {
+                    if (!it.sufficient) {
+                        widgetLook.text(R.string.widget_size_too_small_usage)
+                    } else if (count > it.visibleCount) {
+                        widgetLook.text(R.string.widget_extra_sources, count - it.visibleCount)
+                    } else {
+                        ""
+                    }
+                }
             WidgetMode.QuotaBars -> {
                 val rows = widgetQuotaBarRowsFor(state.quota?.rows.orEmpty(), config.providerId)
                 widgetQuotaBarsLayout(size.width.value, size.height.value, fontScale, rows, config.showRouting)
-                    .let { if (!it.sufficient) "；尺寸不足，请放大以显示额度条" else
+                    .let { if (!it.sufficient) widgetLook.text(R.string.widget_size_too_small_bars) else
                         formatHiddenQuotaWindows(it.hiddenCount, widgetLook)
                             ?.let { hidden -> widgetLook.text(R.string.widget_hidden_not_shown, hidden) }
                             ?: "" }
@@ -140,8 +154,14 @@ internal fun WidgetBody(
 
         Box(root, contentAlignment = Alignment.Center) {
             when (state) {
-                WidgetState.NeedLogin -> CenterMessage("! 需要登录", "打开 TokenLedger 完成登录")
-                WidgetState.NoData -> CenterMessage("— 暂无数据", "打开应用同步")
+                WidgetState.NeedLogin -> CenterMessage(
+                    widgetLook.text(R.string.widget_center_need_login_title),
+                    widgetLook.text(R.string.widget_center_need_login_subtitle)
+                )
+                WidgetState.NoData -> CenterMessage(
+                    widgetLook.text(R.string.widget_center_no_data_title),
+                    widgetLook.text(R.string.widget_center_no_data_subtitle)
+                )
                 is WidgetState.Ready -> Box(
                     GlanceModifier.fillMaxSize().padding(
                         horizontal = WidgetMetrics.horizontalPadding(size.width),
@@ -194,12 +214,6 @@ internal fun providerCaptionColor(provider: WidgetQuotaProvider): ColorProvider 
     } else {
         providerAccentColor(LocalWidgetColors.current, provider)
     }
-
-private fun quotaFooterText(provider: WidgetQuotaProvider): String = when {
-    provider.stale -> "历史数据 · 更新于 ${provider.freshnessText}"
-    provider.resetText != null -> provider.resetText
-    else -> "更新于 ${provider.freshnessText}"
-}
 
 internal fun providerAccentColor(colors: WidgetColors, provider: WidgetQuotaProvider?): ColorProvider =
     when (provider?.status ?: QuotaProviderStatus.Unsupported) {

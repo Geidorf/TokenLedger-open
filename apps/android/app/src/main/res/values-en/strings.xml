@@ -1100,4 +1100,12 @@
     <string name="widget_quota_period">quota period</string>
     <string name="widget_provider_available_a11y">%1$s available</string>
     <string name="widget_provider_a11y">%1$s, %2$s, %3$s, %4$s, %5$s, updated %6$s</string>
+    <string name="widget_center_need_login_title">! Sign-in needed</string>
+    <string name="widget_center_need_login_subtitle">Open TokenLedger to sign in</string>
+    <string name="widget_center_no_data_title">— No data yet</string>
+    <string name="widget_center_no_data_subtitle">open the app to sync</string>
+    <string name="widget_size_too_small_rings">; too small, enlarge the widget</string>
+    <string name="widget_size_too_small_usage">; too small, enlarge to show usage and quota</string>
+    <string name="widget_size_too_small_bars">; too small, enlarge to show quota bars</string>
+    <string name="widget_extra_sources">; +%1$d sources</string>
 </resources>

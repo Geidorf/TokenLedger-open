@@ -323,6 +323,7 @@
 - [ADR-ARCH-338](#adr-arch-338) 额度条重置改存时刻：缓存层不该拼句子
 - [ADR-ARCH-339](#adr-arch-339) 用量拆分卡整份归零：两个枚举 + 一句三段拼接的摘要
 - [ADR-ARCH-340](#adr-arch-340) 挂件状态词进资源：先补测试替身，再顺手删掉一段死代码
+- [ADR-ARCH-341](#adr-arch-341) 主挂件整份归零：尺寸提示、空态两极与一段死代码
 
 ---
 
@@ -7355,3 +7356,26 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` **344/0**（67 张重录）、
 `test:frontend` 331、`check:architecture`、`check:docs`、`check:copy`。
+
+## ADR-ARCH-341 主挂件整份归零：尺寸提示、空态两极与一段死代码
+
+**背景**：`widget/TokenLedgerWidget.kt` 剩 11 条——三句「尺寸不足，请放大…」、两处「；+N 来源」、
+登录/无数据两态的标题与副标题、`quotaFooterText` 的两句。
+
+**做法**：
+1. **尺寸提示**：整句入资源（`widget_size_too_small_rings/_usage/_bars`），**前导「；」写进模板**——
+   这句话是拼在 `contentDescription` 后面的分句，分号属于句子（ADR-ARCH-283 的做法）。
+2. **「；+N 来源」合并成一个模板**（`widget_extra_sources`），两处尺寸分支共用；原来 `+N 来源` 与
+   `widget_hidden_sources`（挂在额度条分支上的 `+%1$d 来源`）**前缀不同、不能共用**。
+3. **空态两极**：`CenterMessage` 是私有的两参数 composable，标题与副标题各一键。无数据副标题原文是
+   「打开应用同步」，**不等于**现成的 `widget_open_app_to_sync`（「打开应用完成一次同步」）——
+   **又一次「长像不等于能复用」**（ADR-ARCH-338 记录过同类）。为此另立 `widget_center_no_data_subtitle`。
+4. **删死代码**：`quotaFooterText` 只有声明、零调用点（`provider.stale` 那句在 `WidgetQuotaBars` 里有自己的实现），整段删除。
+
+**顺带的坑**：`widgetString(...)` 是 `WidgetModeCards.kt` 里的 **private** 顶层函数，跨文件用不了；
+主挂件里已在 composable 顶部建好 `widgetLook`，直接用 `widgetLook.text(...)`。
+
+**收敛**：`TokenLedgerWidget.kt` **11 → 0**，整份归零并从基线移除；安卓 381/68 → **370/67**。
+文案逐字未变，**截图零重录**（`344/0` 直接通过）——这是「只换来源、不改字面」应有的样子。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。

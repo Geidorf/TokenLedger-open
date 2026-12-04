@@ -1100,4 +1100,12 @@
     <string name="widget_quota_period">额度周期</string>
     <string name="widget_provider_available_a11y">%1$s可用</string>
     <string name="widget_provider_a11y">%1$s，%2$s，%3$s，%4$s，%5$s，更新于%6$s</string>
+    <string name="widget_center_need_login_title">! 需要登录</string>
+    <string name="widget_center_need_login_subtitle">打开 TokenLedger 完成登录</string>
+    <string name="widget_center_no_data_title">— 暂无数据</string>
+    <string name="widget_center_no_data_subtitle">打开应用同步</string>
+    <string name="widget_size_too_small_rings">；尺寸不足，请放大小组件</string>
+    <string name="widget_size_too_small_usage">；尺寸不足，请放大以同时显示消耗与额度</string>
+    <string name="widget_size_too_small_bars">；尺寸不足，请放大以显示额度条</string>
+    <string name="widget_extra_sources">；+%1$d 来源</string>
 </resources>
