@@ -567,3 +567,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 第二簇死 CSS：18 条规则 + 4 条多选择器规则 | 改用 postcss 的 AST **逐选择器**过滤（不再数括号、不再整块删）；`src/index.css` 8,583 → 8,460 行，`test:frontend` 331、`vite build`、`test:e2e` 616 passed | ADR-ARCH-387 |
 | 第三簇死 CSS：6 个静态类名、8 条规则 | 先确认不是模板拼接产物，再用 postcss 逐选择器删除；`src/index.css` 8,459 → 8,410 行，`test:e2e` 616 passed | ADR-ARCH-388 |
 | 死 CSS 收尾：123 个 className 模板的取值域分析 | 三元字面量 / `Record` 常量可展开 90 个类名，其余记 117 条通配模式；与 1,356 个 CSS 类名求差得 **0**，即没有可安全删除的类名。四批累计约 1,700 行，`index.css` 9,321 → 8,410 行，(P) 条目关闭 | ADR-ARCH-389 |
+| 三条结构性大件结案：(1) commands 文件级拆分、(1b) SyncSession、(3) dev mock 拆分 | (1) 到安全上限（Deletion Test 不过）；(1b) `SyncSession` 已落地、主体 380 → 276 行；(3) 决定不做——不进生产包、拆分只能搬模块级可变状态、无消费者压力。判据：文件大小不是重构理由，「下一处改动被绊住」才是 | ADR-ARCH-390 |
