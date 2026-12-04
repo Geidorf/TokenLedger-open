@@ -19,6 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModelTest {
@@ -435,7 +436,10 @@ class DashboardViewModelTest {
         runCurrent()
 
         assertFalse(viewModel.uiState.value.loadingMore)
-        assertEquals("网络暂时不可用", viewModel.uiState.value.paginationError)
+        assertEquals(
+            PaginationFailure.Remote("网络暂时不可用"),
+            viewModel.uiState.value.paginationError
+        )
 
         viewModel.loadMoreDetails()
         runCurrent()

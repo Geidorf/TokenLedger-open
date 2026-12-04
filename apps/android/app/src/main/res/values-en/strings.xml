@@ -1274,4 +1274,6 @@
     <string name="budget_notification_over">%1$s went over budget</string>
     <string name="budget_notification_used">%1$s budget is %2$d%% used</string>
     <string name="budget_notification_body">%1$s %2$s budget is %3$d%% used</string>
+    <string name="pagination_session_changed">Your session changed, sign in again</string>
+    <string name="pagination_load_more_failed">Could not load more</string>
 </resources>

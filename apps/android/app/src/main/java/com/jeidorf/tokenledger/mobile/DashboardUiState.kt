@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile
 
 import com.jeidorf.tokenledger.mobile.R
 import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 
 /** Lifecycle-owned authentication state. Auth expiry is intentionally distinct from a network error. */
 sealed interface DashboardSessionState {
@@ -188,7 +189,7 @@ data class DashboardUiState(
     val navigationStack: List<DashboardNavigationSnapshot> = emptyList(),
     val dayReviewReturn: DashboardNavigationSnapshot? = null,
     val loadingMore: Boolean = false,
-    val paginationError: String? = null,
+    val paginationError: PaginationFailure? = null,
     val calendarHeatmap: CalendarHeatmapUiState = CalendarHeatmapUiState.Idle,
     val quota: QuotaUiState = QuotaUiState.Unsynced(),
     val lowPowerDisplayVisible: Boolean = false,

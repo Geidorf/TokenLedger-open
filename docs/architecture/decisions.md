@@ -356,6 +356,7 @@
 - [ADR-ARCH-371](#adr-arch-371) 口径开关的四句读屏文案：`Modifier` 扩展收 `look`，11 个调用点一起加
 - [ADR-ARCH-372](#adr-arch-372) 缓存片段的五个名字：只被测试消费的模型，也该把文案放资源
 - [ADR-ARCH-373](#adr-arch-373) 预算通知改存原因与数字：句子在真的发通知那一刻才落字
+- [ADR-ARCH-374](#adr-arch-374) 分页失败改存原因：`Remote` 保留服务端原话，自己的两句进资源
 
 ---
 
@@ -8014,5 +8015,25 @@ ADR-ARCH-269 当年只把两个**标签**由调用方传入，句子没动。
 `period`、`metric`——**改文案不再误伤测试，改档位/百分比才会**。这是 ADR-ARCH-349 同一条收益。
 
 **收敛**：`BudgetSnapshots.kt` **7 → 0**（整份归零、从基线移除）；安卓 190/36 → **183/35**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-374 分页失败改存原因：`Remote` 保留服务端原话，自己的两句进资源
+
+**背景**：`StatsSubState/DashboardUiState.paginationError: String?` 里混着两种东西——
+服务端抛出来的 `error.message`（原话照显）和协调器自己写的两句（「无法加载更多」「会话身份已变化，请重新登录」）。
+
+**做法**：新增 `sealed interface PaginationFailure { Remote(message), SessionChanged, LoadMoreFailed }`；
+`paginationError` 换成这个类型；渲染点 `V2PaginationErrorCard` 收 `PaginationFailure`，
+用 `paginationFailureText(error, res)` 落字——`Remote` 原样返回（**不翻译服务端的原话**），
+两个本地原因各取一条资源。`DashboardViewModelTest` 的断言从字符串改成 `PaginationFailure.Remote("…")`。
+
+**一个类型可见性的小坑**：`PaginationFailure` 起初写成 `internal`，但 `DashboardUiState` 是 public，
+编译报「public 函数暴露 internal 类型」。**跨层传递的类型要么都 internal、要么都 public**，
+这里状态类是 public，所以接口也放成 public。
+
+**收敛**：`DashboardStatsCoordinator.kt` **7 → 5**（剩下 5 条属于同一条错误管线里的
+`toUiError` 文案，要连同 `DashboardUiError` 一起改，单独一批）；安卓 183/35 → **181/35**。
+文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

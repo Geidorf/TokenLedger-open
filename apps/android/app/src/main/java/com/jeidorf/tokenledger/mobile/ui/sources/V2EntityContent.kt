@@ -102,6 +102,7 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
+import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 
 /**
  * 占比的三种结果（ADR-ARCH-243）：有值 / 被脱敏 / 不可得。
@@ -309,7 +310,7 @@ internal fun V2EntityContent(
 @Composable
 internal fun V2PaginationErrorCard(
     palette: MobileV2Palette,
-    error: String,
+    error: PaginationFailure,
     loading: Boolean,
     onRetry: () -> Unit
 ) {
@@ -322,7 +323,7 @@ internal fun V2PaginationErrorCard(
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            error,
+            paginationFailureText(error, res),
             color = palette.danger,
             fontSize = LedgerFont.label,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
@@ -547,3 +548,11 @@ internal fun v2CompositionTokens(entry: CompositionEntry, mode: TokenDisplayMode
     // 有效 Token 恒等于 输入+输出，不回退到 entry.tokens（与桌面/Rust/Supabase 口径一致）。
     return entry.effectiveTokens?.let { displayedTokenCount(mode, it, entry.cachedTokens) }
 }
+
+/** 分页失败原因 → 用户可见的一句（ADR-ARCH-374）。 */
+internal fun paginationFailureText(error: PaginationFailure, res: android.content.res.Resources): String =
+    when (error) {
+        is PaginationFailure.Remote -> error.message
+        PaginationFailure.SessionChanged -> res.getString(R.string.pagination_session_changed)
+        PaginationFailure.LoadMoreFailed -> res.getString(R.string.pagination_load_more_failed)
+    }

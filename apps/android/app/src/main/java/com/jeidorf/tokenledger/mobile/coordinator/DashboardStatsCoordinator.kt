@@ -29,6 +29,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
+
+/** 分页失败的原因。**存原因、不存句子**：详情文案由渲染侧取（ADR-ARCH-374）。 */
+sealed interface PaginationFailure {
+    /** 服务端自己给的说明，直接展示。 */
+    data class Remote(val message: String) : PaginationFailure
+    /** 会话身份变了，要求重新登录。 */
+    data object SessionChanged : PaginationFailure
+    /** 兜底：这一页没加载出来。 */
+    data object LoadMoreFailed : PaginationFailure
+}
 
 internal data class StatsSubState(
     val data: StatsData? = null,
@@ -38,7 +49,7 @@ internal data class StatsSubState(
     val lastUpdatedEpochMillis: Long? = null,
     val showingCachedData: Boolean = false,
     val loadingMore: Boolean = false,
-    val paginationError: String? = null,
+    val paginationError: PaginationFailure? = null,
     /** Canonical session/query/entity identity for [data] or [cachedData]. */
     val contentIdentity: String? = null
 ) {
@@ -347,7 +358,8 @@ internal class DashboardStatsCoordinator(
                         it.copy(
                             loadingMore = false,
                             paginationError = error.message?.takeIf(String::isNotBlank)
-                                ?: "无法加载更多"
+                                ?.let(PaginationFailure::Remote)
+                                ?: PaginationFailure.LoadMoreFailed
                         )
                     }
                 }
@@ -357,7 +369,7 @@ internal class DashboardStatsCoordinator(
             val (freshSession, nextPage) = result
             if (freshSession.userId != session.userId) {
                 _statsState.update {
-                    it.copy(loadingMore = false, paginationError = "会话身份已变化，请重新登录")
+                    it.copy(loadingMore = false, paginationError = PaginationFailure.SessionChanged)
                 }
                 return@launch
             }

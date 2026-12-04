@@ -17,6 +17,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.roundToLong
 import com.jeidorf.tokenledger.mobile.QuotaNotice
+import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 
 /**
  * 所有预览共用的固定"此刻"。
@@ -437,7 +438,7 @@ internal fun ledgerPaginationErrorSnapshotFixture(): DashboardUiState {
             history = detailsPage.items,
             detailsPage = detailsPage
         ),
-        paginationError = "网络暂时不可用，请重试。"
+        paginationError = PaginationFailure.Remote("网络暂时不可用，请重试。")
     )
 }
 

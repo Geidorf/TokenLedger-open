@@ -551,3 +551,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 口径开关 4 句读屏文案：两种描述、状态、动作标签 | `tokenModeToggle` 收 `look`，11 个调用点各加通道；批量替换踩了命名参数、`displayedValue` 位置、契约锚点三处坑并逐条修好。`V2Modifiers` 4 → 0（归零），安卓 199/38 → 195/37 | ADR-ARCH-371 |
 | 模型缓存片段 5 个名字（未命中输入/输出/读/写/合计） | 先确认它只被测试消费，但那 7 条测试守的是模型不变量，**不删**；`ModelCacheSegment` 改存 `@StringRes`。`ModelDistribution` 5 → 0（归零），安卓 195/37 → 190/36 | ADR-ARCH-372 |
 | 预算通知 7 条：周期名、指标名、两条通知文案 | `BudgetNotification` 改存 `(key, providerLabel, level, percent, period, metric)`，句子在 `post()` 拿到 `Context` 时落字；测试从断言整句变成断言档位与百分比。`BudgetSnapshots` 7 → 0（归零），安卓 190/36 → 183/35 | ADR-ARCH-373 |
+| 分页失败 2 条（无法加载更多 / 会话身份已变化） | 新增 `PaginationFailure`（`Remote` 保留服务端原话、两个本地原因取资源），`paginationError` 与该卡片的参数一起换类型。`DashboardStatsCoordinator` 7 → 5，安卓 183/35 → 181/35 | ADR-ARCH-374 |

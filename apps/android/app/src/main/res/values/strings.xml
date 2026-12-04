@@ -1274,4 +1274,6 @@
     <string name="budget_notification_over">%1$s 已超出预算</string>
     <string name="budget_notification_used">%1$s 预算已用 %2$d%%</string>
     <string name="budget_notification_body">%1$s%2$s预算已用 %3$d%%</string>
+    <string name="pagination_session_changed">会话身份已变化，请重新登录</string>
+    <string name="pagination_load_more_failed">无法加载更多</string>
 </resources>
