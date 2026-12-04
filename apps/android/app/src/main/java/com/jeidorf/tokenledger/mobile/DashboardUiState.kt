@@ -95,6 +95,7 @@ sealed interface DashboardUiError {
     data class Local(
         override val kind: DashboardErrorKind,
         @param:StringRes val messageRes: Int,
+        val args: List<Any> = emptyList(),
         @param:StringRes val suffixRes: Int? = null,
         val suffixArgs: List<Any> = emptyList()
     ) : DashboardUiError
@@ -109,7 +110,7 @@ sealed interface DashboardUiError {
 /** 错误 → 用户可见的一句。`Remote` 原样返回。 */
 fun dashboardErrorText(error: DashboardUiError, res: android.content.res.Resources): String = when (error) {
     is DashboardUiError.Local -> buildString {
-        append(res.getString(error.messageRes))
+        append(res.getString(error.messageRes, *error.args.toTypedArray()))
         error.suffixRes?.let { append(res.getString(it, *error.suffixArgs.toTypedArray())) }
     }
     is DashboardUiError.Remote -> error.message

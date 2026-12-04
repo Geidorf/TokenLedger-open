@@ -1314,4 +1314,14 @@
     <string name="dashboard_error_suffix_none"></string>
     <string name="dashboard_error_suffix_cached">，继续显示上次成功的数据</string>
     <string name="dashboard_error_suffix_stale">，正在显示 %1$s 的数据</string>
+    <string name="capability_full_details_filter">当前云端无法对完整明细应用该筛选，请先部署多选/搜索查询契约</string>
+    <string name="capability_entity_page_unsupported">当前云端不支持实体明细继续分页</string>
+    <string name="capability_details_page_unsupported">当前云端不支持详情分页</string>
+    <string name="capability_custom_range_unsupported">云端尚未支持自定义日期范围</string>
+    <string name="capability_main_dashboard_query">当前云端主看板无法无损表达该多选/搜索查询</string>
+    <string name="capability_degrade_query">当前云端 %1$s 无法无损降级该多选/搜索查询</string>
+    <string name="capability_entity_query">当前云端实体看板无法无损表达该查询或继续分页</string>
+    <string name="capability_entity_rpc_missing">当前云端未部署实体看板 RPC</string>
+    <string name="capability_entity_empty">实体看板响应为空</string>
+    <string name="capability_legacy_query">旧版接口无法表达该查询</string>
 </resources>

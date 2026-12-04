@@ -1314,4 +1314,14 @@
     <string name="dashboard_error_suffix_none"></string>
     <string name="dashboard_error_suffix_cached">, still showing the last successful data</string>
     <string name="dashboard_error_suffix_stale">, showing data from %1$s</string>
+    <string name="capability_full_details_filter">The cloud cannot apply this filter to full records yet; deploy the multi-select/search contract first</string>
+    <string name="capability_entity_page_unsupported">The cloud does not support paging entity records yet</string>
+    <string name="capability_details_page_unsupported">The cloud does not support paging details yet</string>
+    <string name="capability_custom_range_unsupported">The cloud does not support custom date ranges yet</string>
+    <string name="capability_main_dashboard_query">The cloud main dashboard cannot express this multi-select/search query losslessly</string>
+    <string name="capability_degrade_query">The cloud endpoint %1$s cannot degrade this multi-select/search query losslessly</string>
+    <string name="capability_entity_query">The cloud entity dashboard cannot express this query or keep paging</string>
+    <string name="capability_entity_rpc_missing">The entity dashboard RPC is not deployed on the cloud</string>
+    <string name="capability_entity_empty">The entity dashboard response was empty</string>
+    <string name="capability_legacy_query">The legacy endpoint cannot represent this query</string>
 </resources>

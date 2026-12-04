@@ -1,7 +1,6 @@
 {
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/DailyQuote.kt": 25,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/DashboardCache.kt": 1,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/DashboardRepository.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/DashboardUiState.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerFormatting.kt": 6,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaCache.kt": 1,
@@ -11,7 +10,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SharePosterSharing.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ShareSummary.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/StatsContracts.kt": 1,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SupabaseGateway.kt": 16,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SupabaseGateway.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/coordinator/DrillDownCoordinator.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/routing/RoutingSnapshots.kt": 19,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/ambient/V2AmbientGlance.kt": 1,

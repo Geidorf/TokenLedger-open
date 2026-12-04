@@ -559,3 +559,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 热力卡片 6 条：动作名两处、读屏整句、两周活跃、N 天有记录 | 五句入资源；契约断言从「横跨三段的大正则」拆成三条独立断言，并用声明切片替代全量拼接。`V2HeatmapCard` 6 → 0（归零），安卓 167/32 → 161/31，截图零重录 | ADR-ARCH-379 |
 | 密码可见性按钮 2 条（隐藏/显示密码） | 两句入资源；同时定性：`require`/`check`/`error` 的开发期断言文案**不进**基线迁移范围。`MainActivity` 2 → 0（归零），安卓 161/31 → 159/30，截图零重录 | ADR-ARCH-380 |
 | 错误管线 20 条：`DashboardUiError` 的 17 个构造点（会话恢复/登录、趋势下钻、筛选、网络/服务、ViewModel 三处） | `Local(kind, messageRes, suffixRes?, suffixArgs)` + `Remote(kind, message)`，句子在渲染侧落；三处拿不到 `Resources` 的点改成存错误对象（`V2TopStatus.Error`、`V2MeSyncState.Failed`）；测试改断言资源 id 与 kind。五个文件归零或只剩 1 条，安卓 159/30 → 140/26，截图零重录 | ADR-ARCH-381 |
+| 能力不足异常 17 条：`SupabaseGateway` 16、`DashboardRepository` 1 | 异常改携带 `@StringRes` + args，`toUiError` 最先匹配「能力不足」并产出 `Local`；`Local` 补回 `args`。留下 2 条 `error(...)` 契约破坏现场说明。`SupabaseGateway` 16 → 2、`DashboardRepository` 1 → 0，安卓 140/26 → 125/25 | ADR-ARCH-382 |

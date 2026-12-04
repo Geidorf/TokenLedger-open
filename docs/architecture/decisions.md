@@ -364,6 +364,7 @@
 - [ADR-ARCH-379](#adr-arch-379) 热力卡片归零：契约锚点别写成「跨整段代码的大正则」
 - [ADR-ARCH-380](#adr-arch-380) 登录页密码可见性按钮：一处两个分支的读屏文案
 - [ADR-ARCH-381](#adr-arch-381) 错误管线一次做完：`Local` / `Remote` 与三处「拿不到 Resources」的落点
+- [ADR-ARCH-382](#adr-arch-382) 能力不足的异常改携带资源 id：`DashboardCapabilityException` 也走 `Local`
 
 ---
 
@@ -8185,5 +8186,29 @@ DataUnavailable, LoadFailed }`，`Unavailable` 与 `Available.warning` 都存它
 **收敛**：`DashboardViewModel` **3 → 0**、`DashboardStatsCoordinator` **5 → 0**、
 `FilterAndQueryCoordinator` **4 → 0**、`SessionCoordinator` **4 → 0**、`DrillDownCoordinator` **4 → 1**；
 安卓 159/30 → **140/26**。文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-382 能力不足的异常改携带资源 id：`DashboardCapabilityException` 也走 `Local`
+
+**背景**：`SupabaseGateway.kt` 16 条 + `DashboardRepository.kt` 1 条，全是
+`DashboardCapabilityException("当前云端不支持…")`。这些句子**会出现在界面上**——
+异常被 `toUiError` 转成 `DashboardUiError` 之后原样显示。
+
+**做法**：
+1. `DashboardCapabilityException(@param:StringRes messageRes, args: List<Any> = emptyList())`，
+   `Throwable.message` 固定成 `"capability"`（只给日志看）；
+2. `toUiError` 增加一个**最先匹配**的分支：能力不足 → `DashboardUiError.Local(kind, messageRes, args)`，
+   于是这类句子不再走 `Remote` 的「原话照显」通道；
+3. `DashboardUiError.Local` 补回 `args`，解析时 `res.getString(messageRes, *args)`；
+   `capability_degrade_query`（「当前云端 %1$s 无法无损降级…」）把 `v2Function` 作为实参传进去。
+4. 测试里两处 `DashboardCapabilityException("not available")` 改成传一个资源 id。
+
+**留下的 2 条**：`error("登录响应缺少账号信息")` / `error("登录响应缺少有效会话字段：$key")`——
+这两个是 `IllegalStateException`，只在「云端返回的形状根本不对」时抛，等于契约被破坏的现场说明，
+按 ADR-ARCH-380 的口径**不进迁移范围**。
+
+**收敛**：`SupabaseGateway.kt` **16 → 2**、`DashboardRepository.kt` **1 → 0**；
+安卓 140/26 → **125/25**。文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

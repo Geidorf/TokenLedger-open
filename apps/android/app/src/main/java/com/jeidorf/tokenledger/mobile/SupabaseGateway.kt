@@ -9,6 +9,8 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
 
 class SupabaseGateway(
     supabaseUrl: String,
@@ -223,7 +225,7 @@ class SupabaseGateway(
 
         if (canonicalQuery.hasFilters && !detailsResult.available) {
             throw DashboardCapabilityException(
-                "当前云端无法对完整明细应用该筛选，请先部署多选/搜索查询契约"
+                R.string.capability_full_details_filter
             )
         }
 
@@ -269,7 +271,7 @@ class SupabaseGateway(
                 entity = normalizedEntity,
                 cursor = cursor,
                 allowLegacyFallback = false
-            ).raw ?: throw DashboardCapabilityException("当前云端不支持实体明细继续分页")
+            ).raw ?: throw DashboardCapabilityException(R.string.capability_entity_page_unsupported)
             val dashboard = StatsJson.parseEntityDashboard(response)
             requireEntityIdentity(dashboard.entity, normalizedEntity)
             return@withContext dashboard.historyPage
@@ -285,7 +287,7 @@ class SupabaseGateway(
             v2Payload = createV2DetailsPayload(session.userId, canonicalQuery, cursor)
         )
         val response = result.raw
-            ?: throw DashboardCapabilityException("当前云端不支持详情分页")
+            ?: throw DashboardCapabilityException(R.string.capability_details_page_unsupported)
         StatsJson.parseDetailsPage(response)
     }
 
@@ -302,15 +304,15 @@ class SupabaseGateway(
             )
         } catch (error: SupabaseHttpException) {
             if (query.range == RangeKey.Custom.rpcValue && error.isLegacyCustomRangeRejection()) {
-                throw DashboardCapabilityException("云端尚未支持自定义日期范围")
+                throw DashboardCapabilityException(R.string.capability_custom_range_unsupported)
             }
             if (!error.isMissingRpcSignature("get_dashboard_stats_v2")) throw error
             if (query.range == RangeKey.Custom.rpcValue) {
-                throw DashboardCapabilityException("云端尚未支持自定义日期范围")
+                throw DashboardCapabilityException(R.string.capability_custom_range_unsupported)
             }
             if (!query.canFallbackMainDashboard()) {
                 throw DashboardCapabilityException(
-                    "当前云端主看板无法无损表达该多选/搜索查询"
+                    R.string.capability_main_dashboard_query
                 )
             }
             return fetchLegacyBaseDashboardStats(session, query)
@@ -384,15 +386,16 @@ class SupabaseGateway(
             )
         } catch (error: SupabaseHttpException) {
             if (query.range == RangeKey.Custom.rpcValue && error.isLegacyCustomRangeRejection()) {
-                throw DashboardCapabilityException("云端尚未支持自定义日期范围")
+                throw DashboardCapabilityException(R.string.capability_custom_range_unsupported)
             }
             if (!error.isMissingRpcSignature(v2Function)) throw error
             if (!fallbackAllowed) {
                 if (query.range == RangeKey.Custom.rpcValue) {
-                    throw DashboardCapabilityException("云端尚未支持自定义日期范围")
+                    throw DashboardCapabilityException(R.string.capability_custom_range_unsupported)
                 }
                 throw DashboardCapabilityException(
-                    "当前云端 $v2Function 无法无损降级该多选/搜索查询"
+                    R.string.capability_degrade_query,
+                    listOf(v2Function)
                 )
             }
             val legacyRaw = try {
@@ -442,15 +445,15 @@ class SupabaseGateway(
             )
         } catch (error: SupabaseHttpException) {
             if (query.range == RangeKey.Custom.rpcValue && error.isLegacyCustomRangeRejection()) {
-                throw DashboardCapabilityException("云端尚未支持自定义日期范围")
+                throw DashboardCapabilityException(R.string.capability_custom_range_unsupported)
             }
             if (!error.isMissingRpcSignature(v2Function)) throw error
             if (!allowLegacyFallback || !query.canFallbackEntity(entity)) {
                 if (query.range == RangeKey.Custom.rpcValue) {
-                    throw DashboardCapabilityException("云端尚未支持自定义日期范围")
+                    throw DashboardCapabilityException(R.string.capability_custom_range_unsupported)
                 }
                 throw DashboardCapabilityException(
-                    "当前云端实体看板无法无损表达该查询或继续分页"
+                    R.string.capability_entity_query
                 )
             }
             val legacyFunction = "get_usage_entity_dashboard_v1"
@@ -463,7 +466,7 @@ class SupabaseGateway(
                 )
             } catch (legacyError: SupabaseHttpException) {
                 if (!legacyError.isMissingRpcSignature(legacyFunction)) throw legacyError
-                throw DashboardCapabilityException("当前云端未部署实体看板 RPC")
+                throw DashboardCapabilityException(R.string.capability_entity_rpc_missing)
             }
             return OptionalRpc(available = true, raw = legacyRaw, usedV2 = false)
         }
@@ -484,7 +487,7 @@ class SupabaseGateway(
             cursor = null,
             allowLegacyFallback = true
         )
-        val raw = result.raw ?: throw DashboardCapabilityException("实体看板响应为空")
+        val raw = result.raw ?: throw DashboardCapabilityException(R.string.capability_entity_empty)
         val parsed = StatsJson.parseEntityDashboard(raw)
         requireEntityIdentity(parsed.entity, entity)
         val historyPage = if (result.usedV2) {
@@ -573,7 +576,7 @@ class SupabaseGateway(
     ): JSONObject {
         val canonical = DashboardQueryContract.canonical(query, timezone)
         if (!canonical.canFallbackComparison()) {
-            throw DashboardCapabilityException("legacy payload cannot represent this canonical query")
+            throw DashboardCapabilityException(R.string.capability_legacy_query)
         }
         return createLegacyQueryPayload(userId, canonical)
     }
@@ -802,7 +805,10 @@ private data class DashboardRpcBundle(
     val details: OptionalRpc
 )
 
-class DashboardCapabilityException(message: String) : IllegalStateException(message)
+class DashboardCapabilityException(
+    @param:StringRes val messageRes: Int,
+    val args: List<Any> = emptyList()
+) : IllegalStateException("capability")
 
 /**
  * PostgREST serializes a SQL NULL result as the literal JSON `null`. Comparison RPCs use that

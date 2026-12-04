@@ -699,7 +699,7 @@ class DashboardViewModelQueryTest {
             DashboardEntity?,
             String
         ) -> Pair<MobileSession, UsageDetailsPage> = { _, _, _, _ ->
-            throw DashboardCapabilityException("not available")
+            throw DashboardCapabilityException(R.string.capability_details_page_unsupported)
         },
         private val fetch: suspend (
             MobileSession,

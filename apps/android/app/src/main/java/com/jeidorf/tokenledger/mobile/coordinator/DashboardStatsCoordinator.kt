@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.DashboardCapabilityException
 
 /** 分页失败的原因。**存原因、不存句子**：详情文案由渲染侧取（ADR-ARCH-374）。 */
 sealed interface PaginationFailure {
@@ -553,6 +554,9 @@ internal class DashboardStatsCoordinator(
             DashboardUiError.Local(kind, messageRes, suffixRes = suffixRes, suffixArgs = suffixArgs)
 
         return when {
+            // 能力不足是我们自己的判断，文案取资源；不拼进 Remote。
+            this is DashboardCapabilityException ->
+                DashboardUiError.Local(DashboardErrorKind.Unexpected, messageRes, args)
             this is IOException -> local(DashboardErrorKind.Network, R.string.dashboard_error_network)
             this is SupabaseHttpException && (status == 408 || status == 429 || status >= 500) ->
                 local(DashboardErrorKind.Network, R.string.dashboard_error_service)
