@@ -1282,4 +1282,6 @@
     <string name="quota_value_with_severity">%1$s（%2$s）</string>
     <string name="quota_available_a11y">可用 %1$d%%（%2$s）</string>
     <string name="quota_refresh_reading_label">正在读取额度…</string>
+    <string name="budget_channel_name">预算提醒</string>
+    <string name="budget_channel_description">桌面端预算接近或超出上限时提醒</string>
 </resources>

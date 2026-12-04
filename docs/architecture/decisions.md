@@ -359,6 +359,7 @@
 - [ADR-ARCH-374](#adr-arch-374) 分页失败改存原因：`Remote` 保留服务端原话，自己的两句进资源
 - [ADR-ARCH-375](#adr-arch-375) 额度档位与「可用 N%」：先改签名，再改 9 个落点
 - [ADR-ARCH-376](#adr-arch-376) 额度恢复动作改返回资源 id：14 处引用、一半拿不到 `Resources`
+- [ADR-ARCH-377](#adr-arch-377) 通知渠道名与说明：`BudgetAlerts` 的两个字面量顺手收掉
 
 ---
 
@@ -8078,6 +8079,19 @@ ADR-ARCH-269 当年只把两个**标签**由调用方传入，句子没动。
 返回 id 则只影响真正渲染的那几处。
 
 **收敛**：`LedgerQuotaLogic.kt` **2 → 0**（整份归零、从基线移除）；安卓 177/35 → **175/34**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-377 通知渠道名与说明：`BudgetAlerts` 的两个字面量顺手收掉
+
+**背景**：`budget/BudgetAlerts.kt` 建通知渠道时写死了「预算提醒」与「桌面端预算接近或超出上限时提醒」。
+这两句出现在**系统设置的通知列表**里，是用户能看到的文字，只是不在我们自己的界面上。
+
+**做法**：`context.getString(R.string.budget_channel_name / _channel_description)`——
+`ensureChannel(context)` 本来就握着 `Context`，一行一换。
+
+**收敛**：`BudgetAlerts.kt` **2 → 0**（整份归零、从基线移除）；安卓 175/34 → **173/33**。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

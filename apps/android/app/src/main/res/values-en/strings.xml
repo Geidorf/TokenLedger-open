@@ -1282,4 +1282,6 @@
     <string name="quota_value_with_severity">%1$s (%2$s)</string>
     <string name="quota_available_a11y">%1$d%% left (%2$s)</string>
     <string name="quota_refresh_reading_label">Reading quota…</string>
+    <string name="budget_channel_name">Budget alerts</string>
+    <string name="budget_channel_description">Alerts when a desktop budget is close to or over its limit</string>
 </resources>

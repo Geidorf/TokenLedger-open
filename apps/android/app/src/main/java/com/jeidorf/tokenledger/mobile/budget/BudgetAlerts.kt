@@ -259,8 +259,8 @@ internal object BudgetAlertNotifier {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "预算提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "桌面端预算接近或超出上限时提醒"
+            NotificationChannel(CHANNEL_ID, context.getString(R.string.budget_channel_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = context.getString(R.string.budget_channel_description)
             }
         )
     }

@@ -554,3 +554,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 分页失败 2 条（无法加载更多 / 会话身份已变化） | 新增 `PaginationFailure`（`Remote` 保留服务端原话、两个本地原因取资源），`paginationError` 与该卡片的参数一起换类型。`DashboardStatsCoordinator` 7 → 5，安卓 183/35 → 181/35 | ADR-ARCH-374 |
 | 额度档位 4 条：三个档位名与「可用 N%（档位）」整句 | 按 backlog 的「先设计签名」执行：`QuotaSeverity` 换 `@StringRes`、读屏句收 `look`、函数引用改 lambda。`LedgerQuotaLogic` 6 → 2（剩 14 处引用的恢复动作两句），安卓 181/35 → 177/35，截图零重录 | ADR-ARCH-375 |
 | 额度恢复动作 2 条（重新读取额度 / 正在读取额度…） | 改成返回 `@StringRes` 而不是加通道参数（14 处引用、一半在拿不到 `Resources` 的层）；渲染侧 `?.let { stringResource(it) }`，测试断言资源 id。`LedgerQuotaLogic` 2 → 0（归零），安卓 177/35 → 175/34，截图零重录 | ADR-ARCH-376 |
+| 通知渠道名与说明 2 条（`BudgetAlerts`） | 建渠道处本来就有 `Context`，改用 `getString`。`BudgetAlerts` 2 → 0（归零），安卓 175/34 → 173/33，截图零重录 | ADR-ARCH-377 |

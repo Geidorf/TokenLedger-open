@@ -14,7 +14,6 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ShareSummary.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/StatsContracts.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SupabaseGateway.kt": 16,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/budget/BudgetAlerts.kt": 2,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/coordinator/CalendarHeatmapCoordinator.kt": 6,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/coordinator/DashboardStatsCoordinator.kt": 5,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/coordinator/DrillDownCoordinator.kt": 4,
