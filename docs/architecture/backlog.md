@@ -326,6 +326,19 @@ fun dashboardErrorText(error: DashboardUiError, res: Resources): String
 **为什么不是一次改完**：17 个构造点分布在 5 个文件、跨 3 层（coordinator / viewModel / ui），
 一次改完编译错误的噪声会盖住真正的问题——这是本分支反复验证过的教训（ADR-ARCH-375）。
 
+#### `widget/WidgetModel.kt` 剩下的 2 条（`剩 N`、`替代·X`）：都被「无 Resources 的纯函数」夹住
+
+2026-12-04 试过：把 `widgetRemainingQuotaText` 改成返回 `WidgetQuotaValue.Remaining(数字)`、
+把 `formatWidgetWindowLabel(label, roleSubstitute)` 加上 `look` 参数。编译一路追出 5 个调用点 +
+`FormatLayerBoundaryTest` 里的别名导入（`import …widgetRemainingQuotaText as widgetRemainingQuota`），
+**测试断言的是「—」与「剩 0」这种渲染后的字符串**，改成语义值就得连着改断言。
+
+**下次的做法**：
+1. `WidgetQuotaValue.Remaining(amount)` + `render` 里的 `widget_remaining_amount` 模板（已设计好）；
+2. `formatWidgetWindowLabel(..., look)` 三个调用点（`WidgetCardRows`、`WidgetQuotaBars` 两处、`WidgetLayout`、`QuickTileContent`）每个都有 `look`；
+3. **先改 `FormatLayerBoundaryTest` 的别名导入与断言**（它锁的是「缺值不写成 0」这条口径，
+   改成断言 `WidgetQuotaValue.Unavailable` 比断言 `"—"` 更强）。
+
 ### (R) 安卓界面文案 i18n：**已拍板跟随、按域分批迁移中**（棘轮已立，进度见下表）
 
 **当前进度（2026-12-04 15:55）**：安卓基线 **125 条 / 25 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-382**，
