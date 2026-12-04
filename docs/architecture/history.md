@@ -530,3 +530,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 自定义区间对话框 8 条：四条校验句、标题、应用、取消、未来日期提示 | 按钮/标题直接 `stringResource`；校验句在 `remember` 外先取 `Resources` 并加进 key。`V2CustomRangeDialog` 8 → 0（归零），安卓 305/60 → 297/59，截图零重录 | ADR-ARCH-350 |
 | 额度进度条 7 条 + 两处「重置」前缀：匀速线读屏句、判断词、相对重置四档 | 两个纯函数收 `TextLookup`；「前缀 + 值」整句入模板而不是拼接；撞名的 `quota_pace_note` 改名 `quota_pace_a11y_note`。契约锚点同步。`V2QuotaProgressBar` 7 → 0（归零），安卓 297/59 → 290/58 | ADR-ARCH-351 |
 | 日历摘要 7 条：卡片标题与三个指标名（纵向/横向两种排布各写一遍） | 标题复用 `entity_calendar_heading`；指标名先算局部量再复用，避免一次渲染调 6 次 `stringResource`。`V2CalendarSummary` 7 → 0（归零），安卓 290/58 → 283/57 | ADR-ARCH-352 |
+| 日历表 7 条：标题、两条说明、费用/Token 两个模板、空态 | **先修根因**：`TextLookup` 改从 `LocalConfiguration` 重建的 Resources 取，与 `stringResource` 同源；再迁文案。三张预览补 `locale`，重录后与旧金图逐字节一致。`V2CalendarTable` 7 → 0（归零），安卓 283/57 → 276/56 | ADR-ARCH-353 |

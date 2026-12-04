@@ -335,6 +335,7 @@
 - [ADR-ARCH-350](#adr-arch-350) 自定义区间对话框整份归零：四条校验句先在 `remember` 外面取 `Resources`
 - [ADR-ARCH-351](#adr-arch-351) 额度进度条与相对重置时间归零：整句入资源，别把「前缀 + 值」拆两半
 - [ADR-ARCH-352](#adr-arch-352) 日历摘要归零：同一句指标名在一次渲染里出现两次时先算好再复用
+- [ADR-ARCH-353](#adr-arch-353) 日历表 7 条收口：先把「中文标签 + 英文缺值」的根因修掉，再迁文案
 
 ---
 
@@ -7619,3 +7620,28 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-353 日历表 7 条收口：先把「中文标签 + 英文缺值」的根因修掉，再迁文案
+
+**背景**：ADR-ARCH-352 之后试迁 `ui/calendar/V2CalendarTable.kt` 时，预览里出现
+「预估费用 **Unavailable**」——标签是中文、同一行的缺值是英文。当时按「先修缺陷再迁文案」把批次退回，
+并把结论写进 backlog。
+
+**根因**：`ResourceTextLookup(LocalContext.current.resources)` 拿的是**进程默认语言**，
+不跟随 `LocalConfiguration`（ADR-ARCH-286 在日期格式化上踩过同一条）。而 `stringResource` 走
+`LocalConfiguration`。于是预览里两者各说各话；生产环境两者一致，所以这个缺陷只在预览暴露，
+**但它确实是「取值路径与展示路径不同源」的结构问题**。
+
+**做法**：
+1. `V2CalendarTable` 里按当前 configuration 重建 Resources：
+   `LocalContext.current.createConfigurationContext(LocalConfiguration.current).resources`，
+   并用 `remember(configuration)` 包住——切语言会重建，`stringResource` 与 `TextLookup` 从此同源；
+2. 7 条文案入资源（标题、两条说明、预估费用/有效 Token 两个模板、空态），`Grep` 无撞名；
+3. 三张 `DailyCosts*` 预览补 `locale = "zh-rCN"`。
+
+**结果**：重录后与旧金图**逐字节一致**（`git status` 干净）——说明这次迁移是纯搬运，
+没有把中英混排固化进基准。这就是把「先修缺陷、再迁文案」分开的价值。
+
+**收敛**：`V2CalendarTable.kt` **7 → 0**（归零、从基线移除）；安卓 283/57 → **276/56**。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0（零差异）、`test:frontend` 331。
