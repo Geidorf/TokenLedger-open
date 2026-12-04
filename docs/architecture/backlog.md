@@ -49,6 +49,19 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 那条改成只守**仍然活着**的契约（`sr-only` 恢复说明 + `aria-describedby`）。
 走查：Playwright Chromium/WebKit × 1200×800 / 1280×860 四组，0 页面错误、0 越界控件。
 
+#### `ui/calendar/V2CalendarTable.kt`（7 条）：标签入资源后，同一行的**数值**变成了英文 `Unavailable`
+
+2026-12-04 试过把「最近活跃日期 / 按已有记录汇总… / 当前数据未提供每日费用… / 预估费用 %s /
+有效 Token %s / 当前响应没有活跃日期数据。」换成资源，编译与 89 个 JVM 测试类全绿。
+但 `DailyCostsScreenshotTest` 的两张「不可得」预览里，**标签是中文、数值变成了英文 `Unavailable`**
+（`预估费用 Unavailable`）。也就是说这一行的金额字符串不是走 `TextLookup`，而是某条
+「枚举名/状态名兜底」的路径——标签一旦脱离硬编码，就把这条不一致暴露出来了。
+
+**这不是文案迁移问题，是先要修的缺陷**：`recentDailyActivityRows(...)` 的 `amount.text` 在
+`DailyCostStatus.Unavailable` 时应当给「不可得」，而不是 `Unavailable`。
+**下次**：先写一条单测锁住「缺值 → 取到的文本等于 `common_unavailable`」，再迁这 7 条，
+否则重录会把「中英混排」当成新基准固化下来。
+
 #### `ui/navigation/V2TopBar.kt`（7 条）：换 `stringResource` 后 5 张顶栏预览集体 `initializationError`
 
 2026-12-04 试过把顶栏的 7 条（`打开筛选`/`返回上一级`/`分享数据战报`/`打开设置`/`正在刷新`/`刷新数据`/`正在刷新数据`）
