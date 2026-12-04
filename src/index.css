@@ -360,11 +360,6 @@
      scroll: the brand keeps its window-drag surface and the status card
      below never leaves the viewport. The scroller bleeds into the side
      padding so the indicator glow and focus rings are not clipped. */
-  .sidebar-top {
-    display: flex;
-    min-height: 0;
-    flex-direction: column;
-  }
 
   /* Scroll cue (T10.150 QA F12, reworked T10.277): overlay scrollbars give
      no hint that rows sit below the fold. The old painted shades needed
@@ -2004,8 +1999,6 @@
     flex-direction: column;
     gap: 2px;
     padding-top: 44px;
-  }  .settings-nav-scroll-cue {
-    display: none;
   }
 
   .settings-nav-link {
@@ -2045,10 +2038,6 @@
     flex: 1 1 auto;
     flex-direction: column;
     gap: 26px;
-  }
-
-  .settings-heading {
-    margin-bottom: 2px;
   }
 
   .settings-section {
@@ -3904,25 +3893,8 @@
   }  /* The status dot survives the rail's blanket span hiding: it is the only
      colour cue for the compact label, stacked above it to fit 46px. */  /* The rail has only 54px of content width after its 10px side padding.
      Keep the status card inside that rail instead of letting its desktop
-     padding and button min-content width push 19px into the main surface. */
-  .sidebar-status-card {
-    width: 100%;
-    min-width: 0;
-    padding: 4px;
-  }  /* 11px is the caption floor (T10.150 QA F12); the longest compact label,
-     云端可用, still fits the rail's 46px card. */
-  .app-sidebar .sidebar-status-compact-label {
-    display: inline;
-    max-width: 100%;
-    overflow: hidden;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
-    font-weight: var(--weight-label);
-    letter-spacing: -0.02em;
-    line-height: 1;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }  .app-content {
+     padding and button min-content width push 19px into the main surface. */  /* 11px is the caption floor (T10.150 QA F12); the longest compact label,
+     云端可用, still fits the rail's 46px card. */  .app-content {
     padding: var(--space-4);
   }
 
@@ -7396,15 +7368,6 @@
 /* Group titles (T10.277): 「模型接入」「快捷工具与战报」share one style and
    the same 12px lead-in, so every group sits the same distance from the one
    above. The icon-only rail turns each title into the group's divider line. */
-.app-sidebar .sidebar-group-title {
-  padding: 12px 12px 4px;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--weight-label);
-  line-height: 1.3;
-  letter-spacing: 0.04em;
-  text-transform: none;
-}
 
 /* T10.306f：宽侧栏的用量分组与模型接入分组共用14px、图标、44px命中区。
    窄栏保留用量图标及三项菜单，入口依旧只在侧栏，不增加页内标签。 */
@@ -7419,16 +7382,7 @@
    每个按钮等分宽度（壁纸组按自身按钮数占份额），浅底填充读作按钮而非导航行；
    三个按钮（Windows 多一个锁屏壁纸）时只留图标，名称与 title 不变。 */
 
-/* Status card (spec §5.1): one quiet grouped surface, no frame. */
-.sidebar-status-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-subtle);
-}/* Static when idle; .tl-live-dot breathes only while a scan or sync runs. */
+/* Status card (spec §5.1): one quiet grouped surface, no frame. *//* Static when idle; .tl-live-dot breathes only while a scan or sync runs. */
 .sidebar-status-dot {
   --tl-pulse-color: var(--color-primary-glow);
   flex: none;
@@ -7739,10 +7693,7 @@
 
   /* The compact directory keeps six destinations in one horizontal rail. A
      real 44px cue makes hidden destinations discoverable without relying on
-     a scrollbar, and disappears once the active item reaches the end. */
-  .settings-nav-scroll-cue {
-    display: none;
-  }  /* Status and privacy-boundary values are evidence, not decorative labels.
+     a scrollbar, and disappears once the active item reaches the end. */  /* Status and privacy-boundary values are evidence, not decorative labels.
      Let phone users read the complete state before the action row rather than
      forcing them to infer it from a single-line ellipsis. */
   .settings-value {

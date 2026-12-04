@@ -370,6 +370,7 @@
 - [ADR-ARCH-385](#adr-arch-385) 趋势下钻的可选性文案：删掉重复的那一句，让既有分支负责
 - [ADR-ARCH-386](#adr-arch-386) 旧侧栏残余簇删除：先按「选择器里的类全是死的」筛，再靠双引擎走查收尾
 - [ADR-ARCH-387](#adr-arch-387) 死 CSS 用 postcss 逐选择器过滤：多选择器规则不能整块删
+- [ADR-ARCH-388](#adr-arch-388) 第三簇死 CSS：6 个「静态名字」的类，先确认不是模板拼出来的
 
 ---
 
@@ -8335,3 +8336,21 @@ root.walkRules(rule => {
 **可复用的结论**：处理样式表这类嵌套结构，**别自己数括号**——仓库里已经有 postcss，
 用它拿 AST 才是「不会误伤」的前提；这也解释了为什么上一轮同样的 12 个类名删起来是安全的
 （那次全是单选择器块），而这次必须换工具。
+
+## ADR-ARCH-388 第三簇死 CSS：6 个「静态名字」的类，先确认不是模板拼出来的
+
+**背景**：ADR-ARCH-387 之后，剩余的候选类名大多来自模板字符串（`toast-${type}`、`is-${state}`、
+`tl-empty-${variant}`、`kind-${k}` 等），**不能删**。这一簇挑的是 6 个**静态写法、源码里没出现**的：
+`settings-heading`、`sidebar-group-title`、`sidebar-top`、`sidebar-status-card`、
+`sidebar-status-compact-label`、`settings-nav-scroll-cue`。
+
+**做法**：先 `grep -rn 'sidebar-$\{\|settings-$\{\|settings-nav-$\{\|sidebar-status-$\{\|group-$\{'`
+确认没有动态拼接会生成这些名字（发现的 `${...}` 只用于 `id` 属性，不是 `className`），
+再用 ADR-387 的 postcss 逐选择器方案删除。
+
+**结果**：删 8 条规则（0 条修剪）；`src/index.css` **8,459 → 8,410 行**。
+**验证**：`test:frontend` 331、`vite build`、`npm run test:e2e` **616 passed / 0 failed**。
+
+**方法论**：**死 CSS 判断的瓶颈不是删除，而是「证明没人用」**。静态字面量好证明；
+模板拼接出来的名字必须先找出拼接点的取值域，否则删的是活样式。剩下的候选基本都属于后者，
+要清就得先把「哪些模板能产生哪些类名」列成表——那是另一轮的工作。
