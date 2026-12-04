@@ -536,3 +536,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 看板查询摘要 5 条：设备/工具/模型/搜索四个分句与「全部设备」 | 四个分句入资源、全部设备复用 `nav_all_devices`；`、` 作为 `joinToString` 分隔符留在调用点。`AuditPresentation` 6 → 1，安卓 263/55 → 258/55，截图零重录 | ADR-ARCH-356 |
 | 结构占比说明句 1 条（`sourceCostStructureLabel`） | 收 `look` 通道；两个占比先算成 `%.1f` 字符串，模板只留 `%N$s`（替身只认这一种）。`AuditPresentation` 1 → 0（归零），安卓 258/55 → 257/54，截图零重录 | ADR-ARCH-357 |
 | 路由页 6 条：`ago()` 四档、页脚「最近：」、读屏「又一条：」 | 三个纯函数各收 `TextLookup`，`ANNOUNCE_AGAIN` 常量删除；行内「描述，N 秒前」先算成局部量再进 `clearAndSetSemantics`。`V2RoutingSection` 6 → 0（归零），安卓 257/54 → 251/53，截图零重录 | ADR-ARCH-358 |
+| 额度摘要卡 5 条：读数中、无可绘制窗口、`%d% 可用`、`可用`、`onClickLabel` | 五条全部入资源；顺带修正 ADR-354 的推论——`onClickLabel` 改资源在别处是绿的，坑属于那一处预览。`V2QuotaSummaryCard` 5 → 0（归零），安卓 251/53 → 246/52，截图零重录 | ADR-ARCH-359 |

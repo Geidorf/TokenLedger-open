@@ -47,6 +47,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2QuotaSummaryCard(
@@ -55,18 +56,19 @@ internal fun V2QuotaSummaryCard(
     onClick: () -> Unit,
     limit: Int = 3
 ) {
+    val summaryCardLook = LocalContext.current.resources
     V2Card(
         palette = palette,
         modifier = Modifier
             .clickable(
                 role = Role.Button,
-                onClickLabel = "打开额度详情",
+                onClickLabel = summaryCardLook.getString(R.string.quota_summary_open_details),
                 onClick = onClick
             )
             .semantics(mergeDescendants = true) { }
     ) {
         when (quota) {
-            QuotaUiState.Loading -> Text("额度快照读取中…", color = palette.muted)
+            QuotaUiState.Loading -> Text(stringResource(R.string.quota_summary_loading), color = palette.muted)
             is QuotaUiState.Unsynced -> Text(
                 stringResource(quota.notice.messageRes),
                 color = palette.muted,
@@ -80,7 +82,11 @@ internal fun V2QuotaSummaryCard(
             is QuotaUiState.Available -> {
                 val windows = quotaProgressWindowsForDisplay(quota.snapshot.providers, limit = limit)
                 if (windows.isEmpty()) {
-                    Text("当前快照没有可绘制的百分比窗口", color = palette.muted, fontSize = LedgerFont.label)
+                    Text(
+                        stringResource(R.string.quota_summary_no_progress_windows),
+                        color = palette.muted,
+                        fontSize = LedgerFont.label
+                    )
                 } else {
                     windows.forEachIndexed { index, (provider, window) ->
                         if (index > 0) HorizontalDivider(color = palette.divider)
@@ -119,7 +125,7 @@ internal fun V2QuotaSummaryRow(
     // A-Q2：数字是「100 − round(已用)」的整数，档位按这个数分（与额度页、摆件、小组件、桌面同数同档）。
     // 此前这里截断取整（剩余 19.6% 写「19% 可用」、0.4% 写「0% 可用」），档位又按未取整的比例。
     val availablePercent = progress?.let(::quotaAvailablePercent)
-    val valueText = availablePercent?.let { "$it% 可用" }
+    val valueText = availablePercent?.let { res.getString(R.string.quota_summary_percent_available, it) }
         ?: providerStatus.renderLabel(res)
     val severity = availablePercent?.let(::quotaSeverityForAvailablePercent)
     val providerName = provider.renderDisplayName(res)
@@ -171,7 +177,7 @@ internal fun V2QuotaSummaryRow(
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("$availablePercent%", color = palette.text, style = LedgerType.numS)
                     Spacer(Modifier.width(LedgerSpace.xs))
-                    Text("可用", color = palette.muted, style = LedgerType.caption)
+                    Text(res.getString(R.string.quota_summary_available), color = palette.muted, style = LedgerType.caption)
                 }
             } else {
                 Text(

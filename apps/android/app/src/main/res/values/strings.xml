@@ -1210,4 +1210,9 @@
     <string name="routing_ago_hours">%1$d 小时前</string>
     <string name="routing_footer_recent_prefix">最近：</string>
     <string name="routing_announce_again_prefix">又一条：</string>
+    <string name="quota_summary_loading">额度快照读取中…</string>
+    <string name="quota_summary_no_progress_windows">当前快照没有可绘制的百分比窗口</string>
+    <string name="quota_summary_percent_available">%1$d%% 可用</string>
+    <string name="quota_summary_available">可用</string>
+    <string name="quota_summary_open_details">打开额度详情</string>
 </resources>

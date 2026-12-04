@@ -341,6 +341,7 @@
 - [ADR-ARCH-356](#adr-arch-356) 看板查询摘要的四个筛选分句：分隔符 `、` 不进模板
 - [ADR-ARCH-357](#adr-arch-357) 结构占比那一句：小数位归调用点，模板只摆位置（顺手确认它不是死代码）
 - [ADR-ARCH-358](#adr-arch-358) 路由页「N 秒前」与两段播报前缀：三个纯函数各收一条通道
+- [ADR-ARCH-359](#adr-arch-359) 额度摘要卡归零：`onClickLabel` 的坑不是全局的，它是那一处预览的
 
 ---
 
@@ -7738,6 +7739,21 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **同一行的两个位置不会各算一遍、也不会各说一句**。
 
 **收敛**：`V2RoutingSection.kt` **6 → 0**（归零、从基线移除）；安卓 257/54 → **251/53**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-359 额度摘要卡归零：`onClickLabel` 的坑不是全局的，它是那一处预览的
+
+**背景**：`ui/quota/V2QuotaSummaryCard.kt` 5 条——读数中、无可绘制窗口、「%d% 可用」「可用」，
+以及 `clickable(onClickLabel = "打开额度详情")`。
+
+**做法**：前四条 `stringResource` / `resources.getString` 直接换；`onClickLabel` 那条按 ADR-ARCH-354 的
+顾虑先试了一次——**这次绿了**。结论要修正：`V2TopBar` 那 5 张预览的 `initializationError` **不是「改 `onClickLabel`
+必然崩」**，而是「那一个预览类 + 那一处的写法」的组合问题。**别把一次失败的结论推广成通则**，
+每次在具体位置试、试完再记。
+
+**收敛**：`V2QuotaSummaryCard.kt` **5 → 0**（整份归零、从基线移除）；安卓 251/53 → **246/52**。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

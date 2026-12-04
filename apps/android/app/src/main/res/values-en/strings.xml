@@ -1210,4 +1210,9 @@
     <string name="routing_ago_hours">%1$d h ago</string>
     <string name="routing_footer_recent_prefix">Recent: </string>
     <string name="routing_announce_again_prefix">Another one: </string>
+    <string name="quota_summary_loading">Reading the quota snapshot…</string>
+    <string name="quota_summary_no_progress_windows">This snapshot has no percentage windows to draw</string>
+    <string name="quota_summary_percent_available">%1$d%% left</string>
+    <string name="quota_summary_available">left</string>
+    <string name="quota_summary_open_details">Open quota details</string>
 </resources>
