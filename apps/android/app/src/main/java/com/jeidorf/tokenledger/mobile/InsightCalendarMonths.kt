@@ -159,10 +159,16 @@ internal fun monthAccessibilitySummary(
     val monthLabel = look.text(R.string.heatmap_month_label, yearMonth.monthValue)
     // 与日节点同一口径：查询高亮只画在可信日上；不可选又不是未来的日子读「未查询」（见 dayAccessibilityLabel）。
     val rangeNotes = buildString {
-        dayRunsPhrase(covered.filter(InsightCalendarCell::inQueryRange))?.let { append("；当前查询 $it") }
-        dayRunsPhrase(days.filter { !it.selectable && !it.isFuture })?.let { append("；${it}未查询") }
+        dayRunsPhrase(covered.filter(InsightCalendarCell::inQueryRange), look)?.let {
+            append(look.text(R.string.heatmap_month_query_note, it))
+        }
+        dayRunsPhrase(days.filter { !it.selectable && !it.isFuture }, look)?.let {
+            append(look.text(R.string.heatmap_month_unqueried_note, it))
+        }
     }
-    if (covered.isEmpty()) return "$monthLabel：尚无可信数据$rangeNotes。双击选择日期"
+    if (covered.isEmpty()) {
+        return look.text(R.string.heatmap_month_no_trusted, monthLabel, rangeNotes)
+    }
     val total = covered.fold(0L) { sum, cell -> sum + (cell.knownTokens ?: 0L) }
     val activeDays = covered.count { (it.knownTokens ?: 0L) > 0L }
     val peak = covered.filter { (it.knownTokens ?: 0L) > 0L }.maxByOrNull { it.knownTokens ?: 0L }
@@ -177,7 +183,7 @@ internal fun monthAccessibilitySummary(
 }
 
 /** 把同一个月里的若干天按连续段读成「1 日至 4 日、9 日」；一天都没有时返回 null。 */
-private fun dayRunsPhrase(days: List<InsightCalendarCell>): String? {
+private fun dayRunsPhrase(days: List<InsightCalendarCell>, look: TextLookup): String? {
     val sorted = days.map { it.date.dayOfMonth }.distinct().sorted()
     if (sorted.isEmpty()) return null
     val runs = mutableListOf<IntRange>()
@@ -193,7 +199,14 @@ private fun dayRunsPhrase(days: List<InsightCalendarCell>): String? {
         }
     }
     runs += start..end
-    return runs.joinToString("、") { run -> if (run.first == run.last) "${run.first} 日" else "${run.first} 日至 ${run.last} 日" }
+    val separator = "、"
+    return runs.joinToString(separator) { run ->
+        if (run.first == run.last) {
+            look.text(R.string.heatmap_day_run_single, run.first)
+        } else {
+            look.text(R.string.heatmap_day_run_range, run.first, run.last)
+        }
+    }
 }
 
 /** 日节点读屏状态：未来 / 未查询 / 已知为零 / 具体数值——四选一，不靠颜色区分（T10.173 §6.1）。 */

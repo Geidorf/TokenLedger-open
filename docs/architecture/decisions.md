@@ -344,6 +344,7 @@
 - [ADR-ARCH-359](#adr-arch-359) 额度摘要卡归零：`onClickLabel` 的坑不是全局的，它是那一处预览的
 - [ADR-ARCH-360](#adr-arch-360) 额度状态卡归零：测量用的两个候选文案也要取资源
 - [ADR-ARCH-361](#adr-arch-361) 登录页结束段归零：顶层 `val listOf(文案)` 是最容易被忽略的一类硬编码
+- [ADR-ARCH-362](#adr-arch-362) 日历月摘要归零：日期段的「日」字是句子，不是格式
 
 ---
 
@@ -7789,3 +7790,20 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **收敛**：`V2LoginIntro.kt` **5 → 0**（整份归零、从基线移除）；安卓 241/51 → **236/50**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0（1 张重录）、`test:frontend` 331。
+
+## ADR-ARCH-362 日历月摘要归零：日期段的「日」字是句子，不是格式
+
+**背景**：`InsightCalendarMonths.kt` 5 条——月摘要里的「；当前查询 …」「；…未查询」「尚无可信数据…双击选择日期」，
+以及日期段的两句「N 日」「N 日至 M 日」。
+
+**做法**：`monthAccessibilitySummary` 早就收着 `look`，顺着传给新增的 `dayRunsPhrase(days, look)`；
+两段「；…」的前导分号写进模板（ADR-ARCH-283）；日期段之间的顿号 `、` 仍是 `joinToString` 的分隔符，
+留在调用点（英文换成 `, ` 时不用改模板）。
+
+**为什么要把「日」也搬进资源**：英文里日期段是 `days 3 to 5`，中文是 `3 日至 5 日`——**词序和量词都在句子里**，
+不是「数字 + 固定后缀」。这正是 ADR-ARCH-307/351 反复遇到的那类：**能拆分的是数字，不是句子**。
+
+**收敛**：`InsightCalendarMonths.kt` **5 → 0**（整份归零、从基线移除）；安卓 236/50 → **231/49**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

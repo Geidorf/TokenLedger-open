@@ -1226,4 +1226,9 @@
     <string name="login_step_widget">Add a usage widget to your desktop</string>
     <string name="login_intro_heading">This is step 1 · Next</string>
     <string name="login_intro_private">The phone reads the cloud summary only: no provider keys, no direct WebDAV access.</string>
+    <string name="heatmap_month_query_note">; current query %1$s</string>
+    <string name="heatmap_month_unqueried_note">; %1$s not queried</string>
+    <string name="heatmap_month_no_trusted">%1$s: no trusted data yet%2$s. Double tap to pick a day</string>
+    <string name="heatmap_day_run_single">day %1$d</string>
+    <string name="heatmap_day_run_range">days %1$d to %2$d</string>
 </resources>

@@ -316,6 +316,11 @@ internal fun heatmapFixtures(): TextLookup = MapTextLookup(
         R.string.widget_freshness_minutes to "%1\$d 分钟前",
         R.string.widget_freshness_hours to "%1\$d 小时前",
         R.string.widget_freshness_days to "%1\$d 天前",
+        R.string.heatmap_month_query_note to "；当前查询 %1\$s",
+        R.string.heatmap_month_unqueried_note to "；%1\$s未查询",
+        R.string.heatmap_month_no_trusted to "%1\$s：尚无可信数据%2\$s。双击选择日期",
+        R.string.heatmap_day_run_single to "%1\$d 日",
+        R.string.heatmap_day_run_range to "%1\$d 日至 %2\$d 日",
     )
 )
 

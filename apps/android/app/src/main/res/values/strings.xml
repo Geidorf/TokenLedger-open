@@ -1226,4 +1226,9 @@
     <string name="login_step_widget">在桌面放一个用量小组件</string>
     <string name="login_intro_heading">这是第 1 步 · 接下来</string>
     <string name="login_intro_private">手机只读云端汇总，不保存服务商密钥，也不直连 WebDAV。</string>
+    <string name="heatmap_month_query_note">；当前查询 %1$s</string>
+    <string name="heatmap_month_unqueried_note">；%1$s未查询</string>
+    <string name="heatmap_month_no_trusted">%1$s：尚无可信数据%2$s。双击选择日期</string>
+    <string name="heatmap_day_run_single">%1$d 日</string>
+    <string name="heatmap_day_run_range">%1$d 日至 %2$d 日</string>
 </resources>
