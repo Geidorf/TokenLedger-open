@@ -101,6 +101,7 @@ internal fun buildInsightCalendarAxis(
             is CalendarHeatmapUiState.Loading -> R.string.insight_calendar_loading
             is CalendarHeatmapUiState.Unavailable -> when (state.notice) {
                 is CalendarNotice.Remote -> null
+                is CalendarNotice.Local -> state.notice.messageRes
                 CalendarNotice.SessionChanged -> R.string.calendar_notice_session_changed
                 CalendarNotice.RangeMismatch -> R.string.calendar_notice_range_mismatch
                 CalendarNotice.DataUnavailable -> R.string.calendar_notice_unavailable

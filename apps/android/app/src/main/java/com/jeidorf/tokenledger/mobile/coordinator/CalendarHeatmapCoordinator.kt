@@ -357,6 +357,8 @@ internal class CalendarHeatmapCoordinator(
     }
 
     private fun Throwable.calendarNotice(): CalendarNotice = when {
+        this is com.jeidorf.tokenledger.mobile.DashboardCapabilityException ->
+            CalendarNotice.Local(messageRes, args)
         this is IOException -> CalendarNotice.DataUnavailable
         this is SupabaseHttpException && (status == 408 || status == 429 || status >= 500) ->
             CalendarNotice.DataUnavailable

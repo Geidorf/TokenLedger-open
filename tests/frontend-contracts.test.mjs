@@ -1437,6 +1437,17 @@ test('Android 日历五级色阶图例与三处格子共用同一张表，不能
   assert.doesNotMatch(heatmapChart, /\blerp\(/, '近 12 周热力又改回了线性插值（P2-9 的成因）');
 });
 
+test('Android strings never double-escape percent signs', () => {
+  // ADR-ARCH-391：无参字符串里的 `%%` 会原样显示成两个百分号；带参模板里 `%%%%` 会格式化成两个。
+  // 中英双语都要守住：源文件里出现即报。
+  for (const file of ['values', 'values-en']) {
+    const text = readSource(
+      path.join(process.cwd(), 'apps/android/app/src/main/res', file, 'strings.xml'));
+    assert.doesNotMatch(text, /0%%/, `${file}: 无参文案里的 0%% 会显示成两个百分号`);
+    assert.doesNotMatch(text, /%\d+\$d%%%%/, `${file}: 带参文案里的 %%%% 会格式化成两个百分号`);
+  }
+});
+
 test('Android quota summary keeps one actionable accessibility node', () => {
   // 点击标签已入资源（ADR-ARCH-359），锚点跟着改成资源取法。
   assert.match(androidUiDeclaration('V2QuotaSummaryCard'), /\.clickable\(\s*role = Role\.Button,\s*onClickLabel = [\w.]+\.getString\(R\.string\.quota_summary_open_details\),\s*onClick = onClick\s*\)\s*\.semantics\(mergeDescendants = true\)/);

@@ -179,6 +179,12 @@ sealed interface CalendarNotice {
     data object DataUnavailable : CalendarNotice
     /** 其余失败。 */
     data object LoadFailed : CalendarNotice
+
+    /** 我们自己的判断（云端能力不足）：文案取资源，不在协调器里拼（ADR-ARCH-391）。 */
+    data class Local(
+        @param:StringRes val messageRes: Int,
+        val args: List<Any> = emptyList()
+    ) : CalendarNotice
 }
 
 sealed interface CalendarHeatmapUiState {
@@ -265,6 +271,7 @@ class DashboardAuthExpiredException(cause: Throwable? = null) :
 /** `CalendarNotice` → 资源 id；`Remote` 走服务端原话，没有资源 id。 */
 fun calendarNoticeRes(notice: CalendarNotice): Int? = when (notice) {
     is CalendarNotice.Remote -> null
+    is CalendarNotice.Local -> notice.messageRes
     CalendarNotice.SessionChanged -> R.string.calendar_notice_session_changed
     CalendarNotice.RangeMismatch -> R.string.calendar_notice_range_mismatch
     CalendarNotice.DataUnavailable -> R.string.calendar_notice_unavailable

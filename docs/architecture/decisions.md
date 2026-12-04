@@ -373,6 +373,7 @@
 - [ADR-ARCH-388](#adr-arch-388) 第三簇死 CSS：6 个「静态名字」的类，先确认不是模板拼出来的
 - [ADR-ARCH-389](#adr-arch-389) 死 CSS 收尾：用「模板取值域」证明，差集为 0 即没有可安全删除的类
 - [ADR-ARCH-390](#adr-arch-390) 把「结构性大件」按判断而非行数结案：(1)/(1b) 到安全上限、(3) 决定不做
+- [ADR-ARCH-391](#adr-arch-391) 评审 P1 修复（第一批）：能力不足不再泄露 "capability"、百分号不再双转义
 
 ---
 
@@ -8397,3 +8398,20 @@ root.walkRules(rule => {
 **可复用的判据**：**「文件多大」不是重构理由，「下一处改动会被它绊住」才是。**
 当一个 2,740 行的文件只有一个入口、零消费者压力、且拆分只能靠搬状态时，
 正确答案是**写下不做的理由**——否则下一个人会把同一件事再评估一遍。
+
+## ADR-ARCH-391 评审 P1 修复（第一批）：能力不足不再泄露 "capability"、百分号不再双转义
+
+**P1-1 旧云端降级泄露占位词**：`DashboardCapabilityException` 的 `Throwable.message` 是固定的
+`"capability"`（只给日志看），而分页失败与日历两处把它当原文展示。主看板的 `toUiError` 早有
+`is DashboardCapabilityException -> Local(...)` 分支，**这两条路没跟上**。做法：
+- `PaginationFailure` 增 `Local(@StringRes messageRes, args)`，分页 `catch` 里先判能力不足；
+- `CalendarNotice` 增 `Local(...)`，`calendarNotice()` 先判能力不足；
+- 两个渲染器（`paginationFailureText`、`calendarNoticeRes`）各加一条 `Local` 分支。
+
+**P1-2 百分号双重转义**：无参字符串写了 `0%%`（`getString(id)` 不格式化，会**原样显示两个百分号**），
+英文模板写了 `%1$d%%%%`（格式化后是 `57%%`）；中文侧本来就是 `%1$d%%`，**只有英文错**。
+已改 `0%% → 0%`（中英各两条）与 `%1$d%%%% → %1$d%%`（英文五条）。
+**并加了一条体检**：`frontend-contracts` 里断言 `values/` 与 `values-en/` 都不再出现 `0%%` / `%N$d%%%%`。
+
+**教训**：`%%` 只在**会走格式化**的字符串里正确；无参字符串里它就是两个字符。
+中英两侧由不同人写时最容易一边多一层——所以这条体检要按**两种语言**一起扫。

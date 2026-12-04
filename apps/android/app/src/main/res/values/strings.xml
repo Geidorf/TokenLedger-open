@@ -644,9 +644,9 @@
     <string name="widget_form_color_a11y">彩屏预览</string>
     <string name="widget_form_eink_a11y">墨水屏预览</string>
     <string name="widget_date_pattern">M 月 d 日 EEEE</string>
-    <string name="widget_quota_unsynced">额度未同步 · 不代表 0%%</string>
+    <string name="widget_quota_unsynced">额度未同步 · 不代表 0%</string>
     <string name="widget_more_sources">另有 %1$d 个订阅来源</string>
-    <string name="widget_quota_empty">暂无可绘制的额度窗口 · 未同步不代表 0%%</string>
+    <string name="widget_quota_empty">暂无可绘制的额度窗口 · 未同步不代表 0%</string>
     <string name="widget_fullscreen_sources">全屏共 %1$d 个订阅来源 · 预览只放 %2$d 格</string>
     <string name="widget_range_snapshot">%1$s快照</string>
     <string name="widget_token_mode_hint">%1$s Token · 点击切换</string>

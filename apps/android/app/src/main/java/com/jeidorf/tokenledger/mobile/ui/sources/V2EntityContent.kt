@@ -553,6 +553,7 @@ internal fun v2CompositionTokens(entry: CompositionEntry, mode: TokenDisplayMode
 internal fun paginationFailureText(error: PaginationFailure, res: android.content.res.Resources): String =
     when (error) {
         is PaginationFailure.Remote -> error.message
+        is PaginationFailure.Local -> res.getString(error.messageRes, *error.args.toTypedArray())
         PaginationFailure.SessionChanged -> res.getString(R.string.pagination_session_changed)
         PaginationFailure.LoadMoreFailed -> res.getString(R.string.pagination_load_more_failed)
     }
