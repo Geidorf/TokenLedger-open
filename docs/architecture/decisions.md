@@ -340,6 +340,7 @@
 - [ADR-ARCH-355](#adr-arch-355) 氛围节奏的标题与对比线名称：分桶决定的不是文案，是「该说哪个周期」
 - [ADR-ARCH-356](#adr-arch-356) 看板查询摘要的四个筛选分句：分隔符 `、` 不进模板
 - [ADR-ARCH-357](#adr-arch-357) 结构占比那一句：小数位归调用点，模板只摆位置（顺手确认它不是死代码）
+- [ADR-ARCH-358](#adr-arch-358) 路由页「N 秒前」与两段播报前缀：三个纯函数各收一条通道
 
 ---
 
@@ -7720,5 +7721,23 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **判死代码要看全参数列表和所有源集**，只看「调用点像不像测试」会误杀。
 
 **收敛**：`AuditPresentation.kt` **1 → 0**（整份归零、从基线移除）；安卓 258/55 → **257/54**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-358 路由页「N 秒前」与两段播报前缀：三个纯函数各收一条通道
+
+**背景**：`ui/routing/V2RoutingSection.kt` 6 条——`ago()` 的四档（刚刚/N 秒前/N 分钟前/N 小时前）、
+页脚「最近：」前缀、读屏「又一条：」前缀。
+
+**做法**：`ago(ageMs, look)`、`routingFooterCaption(latest, now, look)`、
+`nextRoutingAnnouncement(previous, latest, look)` 各收通道；`ANNOUNCE_AGAIN` 这个 `const val` 删掉，
+前缀改从资源取（原来用 `removePrefix(ANNOUNCE_AGAIN)` 反查，现在用同一个键的字符串反查，逻辑不变）。
+
+**两处 `Modifier` 里的取文案**：`clearAndSetSemantics { }` 不是 composable（ADR-ARCH-272），
+所以行内那句「描述，N 秒前」先算成 `rowAgo` 再进块；同一行右下角的时间文本复用它，
+**同一行的两个位置不会各算一遍、也不会各说一句**。
+
+**收敛**：`V2RoutingSection.kt` **6 → 0**（归零、从基线移除）；安卓 257/54 → **251/53**。
+文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

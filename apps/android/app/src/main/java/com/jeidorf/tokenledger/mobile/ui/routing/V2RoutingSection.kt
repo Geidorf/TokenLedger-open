@@ -46,6 +46,8 @@ import android.content.res.Resources
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /** 「最近调用」最多列几条（快照本身最多 24 条）。 */
 private const val RECENT_ROWS = 12
@@ -171,7 +173,7 @@ private fun routingStatusLine(
     val stale = if (feed.failure != null && scene != null) res.getString(R.string.routing_stale_suffix) else ""
     return when (val liveness = scene?.liveness) {
         is RoutingLiveness.Live -> palette.tokens.success to
-            res.getString(R.string.routing_status_live, ago(liveness.ageMs), stale)
+            res.getString(R.string.routing_status_live, ago(liveness.ageMs, ResourceTextLookup(res)), stale)
         is RoutingLiveness.Offline -> palette.tokens.warning to
             res.getString(R.string.routing_status_offline, liveness.minutes, stale)
         RoutingLiveness.NoSnapshot -> palette.faint to res.getString(R.string.routing_status_never_opened)
@@ -182,28 +184,32 @@ private fun routingStatusLine(
     }
 }
 
-/** 「N 秒前」：快照有延迟，不把回放说成此刻。 */
-internal fun ago(ageMs: Long): String {
+/** 「N 秒前」：快照有延迟，不把回放说成此刻。句子从资源取（ADR-ARCH-358）。 */
+internal fun ago(ageMs: Long, look: TextLookup): String {
     val seconds = (ageMs / 1_000L).coerceAtLeast(0L)
     return when {
-        seconds < 5 -> "刚刚"
-        seconds < 60 -> "$seconds 秒前"
-        seconds < 3_600 -> "${seconds / 60} 分钟前"
-        else -> "${seconds / 3_600} 小时前"
+        seconds < 5 -> look.text(R.string.routing_ago_just_now)
+        seconds < 60 -> look.text(R.string.routing_ago_seconds, seconds)
+        seconds < 3_600 -> look.text(R.string.routing_ago_minutes, seconds / 60)
+        else -> look.text(R.string.routing_ago_hours, seconds / 3_600)
     }
 }
 
 /** 舞台下方那句说明：最新一条流 + 多久之前；「N 秒前」每秒都变。 */
-internal fun routingFooterCaption(latest: RoutingFlow?, now: Long): String = latest?.let { flow ->
+internal fun routingFooterCaption(latest: RoutingFlow?, now: Long, look: TextLookup): String = latest?.let { flow ->
     val age = now - flow.atServerMs
-    val prefix = if (flow.phase != RoutingFlowPhase.Inflight && age >= RECENT_LIT_MS) "最近：" else ""
-    "$prefix${RoutingSnapshots.describe(flow)}" + if (flow.phase == RoutingFlowPhase.Inflight) "" else " · ${ago(age)}"
+    val prefix = if (flow.phase != RoutingFlowPhase.Inflight && age >= RECENT_LIT_MS) {
+        look.text(R.string.routing_footer_recent_prefix)
+    } else {
+        ""
+    }
+    "$prefix${RoutingSnapshots.describe(flow)}" +
+        if (flow.phase == RoutingFlowPhase.Inflight) "" else " · ${ago(age, look)}"
 }.orEmpty()
 
 /** 读屏礼貌播报区此刻的内容，以及它说的是哪条流。 */
 internal data class RoutingAnnouncement(val flowId: String?, val text: String)
 
-private const val ANNOUNCE_AGAIN = "又一条："
 
 /**
  * 读屏礼貌播报的内容：只说流本身，不带「N 秒前」与「最近：」。
@@ -211,11 +217,16 @@ private const val ANNOUNCE_AGAIN = "又一条："
  * 反过来，换了一条流但说法完全相同（同一 Agent、同一上游、同样结果）时文字不变，就不会念，
  * 所以这时加「又一条：」与上一句区分开。时间仍能在「最近调用」列表里逐行读到。
  */
-internal fun nextRoutingAnnouncement(previous: RoutingAnnouncement?, latest: RoutingFlow?): RoutingAnnouncement {
+internal fun nextRoutingAnnouncement(
+    previous: RoutingAnnouncement?,
+    latest: RoutingFlow?,
+    look: TextLookup
+): RoutingAnnouncement {
     if (latest == null) return RoutingAnnouncement(null, "")
     val base = RoutingSnapshots.describe(latest)
-    if (previous?.flowId == latest.id && previous.text.removePrefix(ANNOUNCE_AGAIN) == base) return previous
-    val text = if (previous?.flowId != latest.id && previous?.text == base) ANNOUNCE_AGAIN + base else base
+    val againPrefix = look.text(R.string.routing_announce_again_prefix)
+    if (previous?.flowId == latest.id && previous.text.removePrefix(againPrefix) == base) return previous
+    val text = if (previous?.flowId != latest.id && previous?.text == base) againPrefix + base else base
     return RoutingAnnouncement(latest.id, text)
 }
 
@@ -226,10 +237,11 @@ private class RoutingAnnouncementHolder(var last: RoutingAnnouncement? = null)
 @Composable
 private fun V2RoutingFooter(palette: MobileV2Palette, scene: RoutingScene, now: Long) {
     val latest = scene.flows.firstOrNull()
-    val caption = routingFooterCaption(latest, now)
+    val footerLook = ResourceTextLookup(LocalContext.current.resources)
+    val caption = routingFooterCaption(latest, now, footerLook)
     val holder = remember { RoutingAnnouncementHolder() }
     val announcement = remember(latest?.id, latest?.let(RoutingSnapshots::describe)) {
-        nextRoutingAnnouncement(holder.last, latest).also { holder.last = it }
+        nextRoutingAnnouncement(holder.last, latest, footerLook).also { holder.last = it }
     }.text
     HorizontalDivider(color = palette.divider, modifier = Modifier.padding(top = 12.dp))
     val captionText = @Composable { modifier: Modifier ->
@@ -338,11 +350,16 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
         RoutingFlowPhase.Inflight -> palette.text
         else -> palette.green
     }
+    // `clearAndSetSemantics { }` 不是 composable（ADR-ARCH-272）：整句先算好。
+    val rowLook = ResourceTextLookup(LocalContext.current.resources)
+    val rowAgo = ago(now - flow.atServerMs, rowLook)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp)
-            .clearAndSetSemantics { contentDescription = RoutingSnapshots.describe(flow) + "，" + ago(now - flow.atServerMs) },
+            .clearAndSetSemantics {
+                contentDescription = RoutingSnapshots.describe(flow) + "，" + rowAgo
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -367,7 +384,7 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(routingPhaseLabel(flow, LocalContext.current.resources), color = phaseColor, style = LedgerType.labelS)
-            Text(ago(now - flow.atServerMs), color = palette.faint, style = LedgerType.caption)
+            Text(rowAgo, color = palette.faint, style = LedgerType.caption)
         }
     }
 }

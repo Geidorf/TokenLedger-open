@@ -141,6 +141,12 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.audit_filter_models to "模型：%1\$s",
         R.string.audit_filter_search to "搜索：%1\$s",
         R.string.nav_all_devices to "全部设备",
+        R.string.routing_ago_just_now to "刚刚",
+        R.string.routing_ago_seconds to "%1\$d 秒前",
+        R.string.routing_ago_minutes to "%1\$d 分钟前",
+        R.string.routing_ago_hours to "%1\$d 小时前",
+        R.string.routing_footer_recent_prefix to "最近：",
+        R.string.routing_announce_again_prefix to "又一条：",
     )
 )
 

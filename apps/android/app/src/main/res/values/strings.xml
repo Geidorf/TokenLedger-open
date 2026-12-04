@@ -1204,4 +1204,10 @@
     <string name="audit_filter_models">模型：%1$s</string>
     <string name="audit_filter_search">搜索：%1$s</string>
     <string name="audit_source_structure">%1$s：预估费用占比 %2$s%%，有效 Token 占比 %3$s%%</string>
+    <string name="routing_ago_just_now">刚刚</string>
+    <string name="routing_ago_seconds">%1$d 秒前</string>
+    <string name="routing_ago_minutes">%1$d 分钟前</string>
+    <string name="routing_ago_hours">%1$d 小时前</string>
+    <string name="routing_footer_recent_prefix">最近：</string>
+    <string name="routing_announce_again_prefix">又一条：</string>
 </resources>
