@@ -327,6 +327,7 @@
 - [ADR-ARCH-342](#adr-arch-342) 缓存层的第二个倒计时：`WidgetQuotaProvider.resetText` 换成时刻
 - [ADR-ARCH-343](#adr-arch-343) 挂件的相对时间也改成存时刻：三个字段、一条渲染函数
 - [ADR-ARCH-344](#adr-arch-344) 筛选面板整份归零：`@Composable` 不是标在函数签名上就一定成立
+- [ADR-ARCH-345](#adr-arch-345) 路由舞台整份归零：一个纯函数收通道，两段分句留下前导分号
 
 ---
 
@@ -7457,3 +7458,20 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0（2 张重录）、
 `test:frontend` 331（契约锚点已同步）。
+
+## ADR-ARCH-345 路由舞台整份归零：一个纯函数收通道，两段分句留下前导分号
+
+**背景**：`ui/routing/V2RoutingStage.kt` 9 条——`routingTargetStatus` 的五个状态词（应答中…／正常／失败／
+限流 · 429／返回 N）、`Idle` 的两个分支（其余成员／已跳过）、`stageSummary` 的两段追加分句。
+
+**做法**：
+1. `routingTargetStatus(node, look)` 收通道，五个状态词入资源；`失败` 与「最近失败」共用 `routing_stage_status_failed`
+   （**同一个词、同一个语境，能复用**），`返回 N` 复用既有的 `routing_stage_status_returned`。
+2. `stageSummary` 的两段是**拼接在整句后面**的分句，前导「；」留在模板里（`routing_stage_busy_clause` /
+   `_failed_clause`）——与 ADR-ARCH-283 的分隔符处理一致：标点属于句子，不属于调用点。
+3. 唯一调用点 `V2RoutingTargetRow` 是 composable，就地建 `sceneLook`。
+
+**收敛**：`V2RoutingStage.kt` **9 → 0**（归零、从基线移除）；安卓 351/64 → **342/63**。
+文案逐字未变，**截图零重录**（`344/0` 直接通过）——这类「只换来源」的批次应当是这个结果。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。

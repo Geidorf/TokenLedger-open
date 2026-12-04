@@ -462,8 +462,8 @@ private fun stageSummary(scene: RoutingScene, look: TextLookup): String {
                 look.text(R.string.routing_stage_agents, agents)
             }
         )
-        if (busy.isNotEmpty()) append("；正在应答：$busy")
-        if (failed.isNotEmpty()) append("；最近失败：$failed")
+        if (busy.isNotEmpty()) append(look.text(R.string.routing_stage_busy_clause, busy))
+        if (failed.isNotEmpty()) append(look.text(R.string.routing_stage_failed_clause, failed))
     }
 }
 
@@ -536,19 +536,21 @@ private fun V2RoutingHub(palette: MobileV2Palette, scene: RoutingScene, busy: Bo
 }
 
 /** 成员行的右侧状态词。 */
-internal fun routingTargetStatus(node: RoutingNode): String = when (node.state) {
-    RoutingNodeState.Busy -> "应答中…"
-    RoutingNodeState.Ok -> "正常"
+internal fun routingTargetStatus(node: RoutingNode, look: TextLookup): String = when (node.state) {
+    RoutingNodeState.Busy -> look.text(R.string.routing_node_busy)
+    RoutingNodeState.Ok -> look.text(R.string.routing_node_ok)
     RoutingNodeState.Failed -> when (node.status) {
-        null -> "失败"
-        429 -> "限流 · 429"
-        else -> "返回 ${node.status}"
+        null -> look.text(R.string.routing_stage_status_failed)
+        429 -> look.text(R.string.routing_node_throttled)
+        else -> look.text(R.string.routing_stage_status_returned, node.status)
     }
-    RoutingNodeState.Idle -> if (node.more != null) "其余成员" else "已跳过"
+    RoutingNodeState.Idle ->
+        if (node.more != null) look.text(R.string.routing_node_others) else look.text(R.string.routing_node_skipped)
 }
 
 @Composable
 private fun V2RoutingTargetRow(palette: MobileV2Palette, node: RoutingNode, lit: Boolean, modifier: Modifier) {
+    val sceneLook = ResourceTextLookup(LocalContext.current.resources)
     val shape = RoundedCornerShape(LedgerRadius.xl)
     val active = node.state == RoutingNodeState.Busy || lit
     val failed = node.state == RoutingNodeState.Failed
@@ -588,7 +590,7 @@ private fun V2RoutingTargetRow(palette: MobileV2Palette, node: RoutingNode, lit:
             modifier = Modifier.weight(1f)
         )
         Text(
-            routingTargetStatus(node),
+            routingTargetStatus(node, sceneLook),
             color = when {
                 failed -> palette.danger
                 active -> palette.text

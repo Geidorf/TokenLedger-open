@@ -522,3 +522,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | `WidgetQuotaProvider.resetText` 换成 `resetAtMillis`，缓存层不再拼倒计时；三句倒计时模板入资源 | 与 ADR-338 同构：字段同批改、`formatResetCountdown` 收 `look`、渲染点现算。测试断言与具体分钟解耦。`WidgetModel` 10 → 7，安卓 370/67 → 367/67，截图零重录 | ADR-ARCH-342 |
 | 三个挂件字段的 `freshnessText` 换成 `freshnessAtMillis`，相对时间在渲染时算；路由 live 的 `formatRoutingAgo` 跟着收通道 | 五句模板入资源、`widgetFreshnessText` 作唯一渲染入口；`primaryWindowFreshnessText` 退化成返回时刻。离线 R 桩 id 要按源码里出现过的键排序反查，13 份夹具整批补键。`WidgetCycling` 归零、`WidgetModel` 7 → 3，安卓 367/67 → 360/65 | ADR-ARCH-343 |
 | 筛选面板 9 条：标题、作用范围说明、设备/工具/模型分节、清除、完成、全部设备、横向查看更多 | 设备/模型/完成/全部设备复用既有键；`v2FilterOptions` 不是 composable，改成收 `allMachinesLabel` 参数而不加默认值；契约测试锚点同步。`V2FilterControls` 9 → 0（归零），安卓 360/65 → 351/64 | ADR-ARCH-344 |
+| 路由舞台 9 条：五个节点状态词、`Idle` 两分支、摘要两段分句 | `routingTargetStatus` 收 `look`、「失败」与「返回 N」复用既有键；分句前导「；」写进模板。`V2RoutingStage` 9 → 0（归零），安卓 351/64 → 342/63，截图零重录 | ADR-ARCH-345 |

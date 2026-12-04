@@ -1121,4 +1121,11 @@
     <string name="filter_tools">工具</string>
     <string name="filter_clear">清除</string>
     <string name="filter_more">横向查看更多</string>
+    <string name="routing_node_busy">应答中…</string>
+    <string name="routing_node_ok">正常</string>
+    <string name="routing_node_throttled">限流 · 429</string>
+    <string name="routing_node_others">其余成员</string>
+    <string name="routing_node_skipped">已跳过</string>
+    <string name="routing_stage_busy_clause">；正在应答：%1$s</string>
+    <string name="routing_stage_failed_clause">；最近失败：%1$s</string>
 </resources>

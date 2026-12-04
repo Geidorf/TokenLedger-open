@@ -1121,4 +1121,11 @@
     <string name="filter_tools">Tools</string>
     <string name="filter_clear">Clear</string>
     <string name="filter_more">Swipe for more</string>
+    <string name="routing_node_busy">answering…</string>
+    <string name="routing_node_ok">ok</string>
+    <string name="routing_node_throttled">throttled · 429</string>
+    <string name="routing_node_others">more members</string>
+    <string name="routing_node_skipped">skipped</string>
+    <string name="routing_stage_busy_clause">; answering: %1$s</string>
+    <string name="routing_stage_failed_clause">; recent failure: %1$s</string>
 </resources>
