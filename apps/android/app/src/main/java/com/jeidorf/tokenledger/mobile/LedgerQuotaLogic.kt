@@ -1,5 +1,9 @@
 package com.jeidorf.tokenledger.mobile
 
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
+
 // 额度领域：严重度分档、供应商与窗口的排序/选择、可绘制窗口集合。
 //
 // 从 `LedgerUiLogic.kt` 拆出的第二块。这些函数决定「额度卡先显示谁、用哪个窗口、
@@ -30,10 +34,10 @@ internal fun quotaRecoveryActionLabel(
  * 此前本档位与 T10.79 设计验证页里的 `quotaSeverity`（15/40）不一致，而契约测试钉住的
  * 恰好是那一份；设计验证页已删除，阈值与文案现在只有本模块一处。
  */
-internal enum class QuotaSeverity(val label: String) {
-    Healthy("额度充足"),
-    Warning("额度偏紧"),
-    Critical("额度告急")
+internal enum class QuotaSeverity(@param:StringRes val labelRes: Int) {
+    Healthy(R.string.quota_severity_healthy),
+    Warning(R.string.quota_severity_warning),
+    Critical(R.string.quota_severity_critical)
 }
 
 /**
@@ -85,8 +89,12 @@ internal fun quotaSeverityForAvailablePercent(availablePercent: Int): QuotaSever
     quotaSeverity(availablePercent.toDouble())
 
 /** 读屏的额度数值：今日卡、额度页、摆件与挂件预览念同一句「可用 N%（额度偏紧）」。 */
-internal fun quotaAvailableAccessibilityLabel(availablePercent: Int): String =
-    "可用 $availablePercent%（${quotaSeverityForAvailablePercent(availablePercent).label}）"
+internal fun quotaAvailableAccessibilityLabel(availablePercent: Int, look: TextLookup): String =
+    look.text(
+        R.string.quota_available_a11y,
+        availablePercent,
+        look.text(quotaSeverityForAvailablePercent(availablePercent).labelRes)
+    )
 
 /**
  * 便于 0..1 的剩余比例直接分档；档位跟**显示的整数**走（A-Q2），不再按未取整的比例。

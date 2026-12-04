@@ -80,7 +80,7 @@ internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow, look: TextLooku
         .joinToString(" "))
     when {
         row.status == QuotaProviderStatus.Ok && row.availablePercent != null ->
-            add(quotaAvailableAccessibilityLabel(row.availablePercent))
+            add(quotaAvailableAccessibilityLabel(row.availablePercent, look))
         row.status == QuotaProviderStatus.Stale && row.availablePercent != null ->
             add(look.text(R.string.tile_stale_a11y, row.availablePercent))
         else -> add(statusLabel(row.status, look))

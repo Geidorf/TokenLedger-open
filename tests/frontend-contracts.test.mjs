@@ -1284,7 +1284,7 @@ test('Android quota windows and quota wall preserve long identities at every den
     // 相对重置时间改为收文本通道（ADR-ARCH-351），锚点跟着改到三参数形式。
     /val compactResetText =[\s\S]{0,400}?v2RelativeReset\(window\.resetsAt, LocalLedgerNow\.current\(\), \w+\)/u);
   assert.match(regularQuotaRow, /Text\(\s*compactResetText,[\s\S]{0,220}?maxLines = 1, overflow = TextOverflow\.Ellipsis\s*\)/);
-  assert.match(quotaWindow, /contentDescription = quotaWindowAccessibilityDescription\([\s\S]{0,300}?resetText/);
+  assert.match(quotaWindow, /contentDescription = quotaWindowAccessibilityDescription\([\s\S]{0,600}?resetText/);
 
   const quotaRing = androidUiDeclaration('V2AmbientQuotaRing');
   assert.match(quotaRing, /emphasized -> providerName/);
@@ -6432,8 +6432,13 @@ test('Android 额度条按剩余量着色，与原型同一套阈值', () => {
   assert.match(bar, /severity == QuotaSeverity\.Critical && !degraded[\s\S]{0,160}?Modifier\.border/u,
     '见底档缺少非颜色线索');
   // 读屏也要听得到同一件事。
-  assert.match(androidUi, /severity\?\.let \{ "\$label（\$\{it\.label\}）" \}/u, '读屏描述里没有档位名');
-  assert.match(logic, /Healthy\("额度充足"\),\s*Warning\("额度偏紧"\),\s*Critical\("额度告急"\)/u);
+  // 档位名走资源（ADR-ARCH-375）：整句模板是 `%1$s（%2$s）`。
+  assert.match(androidUi, /severity[\s\S]{0,200}?R\.string\.quota_value_with_severity[\s\S]{0,120}?it\.labelRes/u, '读屏描述里没有档位名');
+  // 档位名进了资源（ADR-ARCH-375），锚点改成资源 id 的顺序。
+  assert.match(
+    logic,
+    /Healthy\(R\.string\.quota_severity_healthy\),\s*Warning\(R\.string\.quota_severity_warning\),\s*Critical\(R\.string\.quota_severity_critical\)/u
+  );
 });
 
 test('Claude 接入方式给出完整可粘贴的 statusLine 对象与目标文件路径', () => {

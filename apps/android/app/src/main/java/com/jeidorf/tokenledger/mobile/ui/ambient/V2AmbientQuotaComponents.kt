@@ -117,6 +117,7 @@ import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 // 环境屏（Ambient）里的额度组件：环形、聚合簇、面板、行、进度轨、新鲜度与条卡。
 //
@@ -176,7 +177,7 @@ internal fun V2AmbientQuotaRing(
                 providerName = providerName,
                 windowLabel = compactWindowLabel,
                 statusLabel = statusText,
-                valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
+                valueLabel = presentation.availablePercent?.let { quotaAvailableAccessibilityLabel(it, ResourceTextLookup(res)) },
                 resetLabel = v2ResetLabel(window.resetsAt, res),
                 observedLabel = v2ShortDateTime(window.observedAt, res),
                 res = res
@@ -535,7 +536,7 @@ internal fun V2AmbientQuotaRow(
                     providerName = providerName,
                     windowLabel = windowLabel,
                     statusLabel = statusText,
-                    valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
+                    valueLabel = presentation.availablePercent?.let { quotaAvailableAccessibilityLabel(it, ResourceTextLookup(res)) },
                     resetLabel = v2ResetLabel(window.resetsAt, res),
                     observedLabel = v2ShortDateTime(window.observedAt, res),
                     res = res
@@ -689,7 +690,7 @@ internal fun V2AmbientQuotaBarCard(
                     providerName = providerName,
                     windowLabel = window.renderCompactWindowLabel(res, providerName),
                     statusLabel = statusText,
-                    valueLabel = presentation.availablePercent?.let(::quotaAvailableAccessibilityLabel),
+                    valueLabel = presentation.availablePercent?.let { quotaAvailableAccessibilityLabel(it, ResourceTextLookup(res)) },
                     resetLabel = v2ResetLabel(window.resetsAt, res),
                     observedLabel = v2ShortDateTime(window.observedAt, res),
                     res = res

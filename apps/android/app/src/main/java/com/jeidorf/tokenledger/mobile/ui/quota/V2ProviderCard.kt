@@ -341,7 +341,7 @@ internal fun V2ProviderWindowRow(
             .clearAndSetSemantics {
                 contentDescription = quotaWindowAccessibilityDescription(
                     providerName, name, presentation.status.renderLabel(androidRes),
-                    quotaValueLabel(value, androidRes)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
+                    quotaValueLabel(value, androidRes)?.let { label -> severity?.let { androidRes.getString(R.string.quota_value_with_severity, label, androidRes.getString(it.labelRes)) } ?: label },
                     resetText,
                     quotaFullTimestamp(window.observedAt) ?: androidRes.getString(R.string.common_unknown),
                     res = androidRes
@@ -389,7 +389,7 @@ internal fun V2ProviderWindowRow(
         ) {
             severity?.let {
                 Text(
-                    it.label,
+                    androidRes.getString(it.labelRes),
                     color = statusColor,
                     style = LedgerType.caption
                 )

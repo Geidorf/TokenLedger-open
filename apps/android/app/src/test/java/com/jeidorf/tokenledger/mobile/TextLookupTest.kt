@@ -52,6 +52,10 @@ internal fun rangeFixtures(): TextLookup = MapTextLookup(
         R.string.audit_filter_search to "搜索：%1\$s",
         R.string.audit_source_structure to "%1\$s：预估费用占比 %2\$s%%，有效 Token 占比 %3\$s%%",
         R.string.trend_scrub_tokens to "有效 Token %1\$s",
+        R.string.quota_severity_healthy to "额度充足",
+        R.string.quota_severity_warning to "额度偏紧",
+        R.string.quota_severity_critical to "额度告急",
+        R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
     )
 )
 
@@ -152,6 +156,10 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.trend_empty_tokens to "当前范围暂无 Token 趋势",
         R.string.trend_previous_unavailable to "上一周期数据不可得",
         R.string.trend_scrub_tokens to "有效 Token %1\$s",
+        R.string.quota_severity_healthy to "额度充足",
+        R.string.quota_severity_warning to "额度偏紧",
+        R.string.quota_severity_critical to "额度告急",
+        R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
     )
 )
 
@@ -369,6 +377,10 @@ internal fun tileFixtures(): TextLookup = MapTextLookup(
         R.string.widget_freshness_minutes to "%1\$d 分钟前",
         R.string.widget_freshness_hours to "%1\$d 小时前",
         R.string.widget_freshness_days to "%1\$d 天前",
+        R.string.quota_severity_healthy to "额度充足",
+        R.string.quota_severity_warning to "额度偏紧",
+        R.string.quota_severity_critical to "额度告急",
+        R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
     )
 )
 
@@ -479,6 +491,10 @@ internal fun quotaBarFixtures(): TextLookup = MapTextLookup(
         R.string.widget_freshness_minutes to "%1\$d 分钟前",
         R.string.widget_freshness_hours to "%1\$d 小时前",
         R.string.widget_freshness_days to "%1\$d 天前",
+        R.string.quota_severity_healthy to "额度充足",
+        R.string.quota_severity_warning to "额度偏紧",
+        R.string.quota_severity_critical to "额度告急",
+        R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
     )
 )
 

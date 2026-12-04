@@ -76,7 +76,7 @@ internal fun quickTileContent(
                 if (stale) {
                     look.text(R.string.tile_stale_a11y, percent)
                 } else {
-                    quotaAvailableAccessibilityLabel(percent)
+                    quotaAvailableAccessibilityLabel(percent, look)
                 }
             )
             tightest.resetAtMillis

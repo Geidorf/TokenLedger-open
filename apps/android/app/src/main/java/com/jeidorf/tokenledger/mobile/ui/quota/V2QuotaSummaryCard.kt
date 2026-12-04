@@ -48,6 +48,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 internal fun V2QuotaSummaryCard(
@@ -143,7 +144,7 @@ internal fun V2QuotaSummaryRow(
                     providerName = providerName,
                     windowLabel = window.renderWindowLabel(res, providerName),
                     statusLabel = statusText,
-                    valueLabel = availablePercent?.let(::quotaAvailableAccessibilityLabel),
+                    valueLabel = availablePercent?.let { quotaAvailableAccessibilityLabel(it, ResourceTextLookup(res)) },
                     resetLabel = v2ResetLabel(window.resetsAt, res),
                     observedLabel = v2ShortDateTime(window.observedAt, res),
                     res = res
@@ -200,7 +201,7 @@ internal fun V2QuotaSummaryRow(
         if (providerStatus == QuotaProviderStatus.Ok && severity != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    severity.label,
+                    res.getString(severity.labelRes),
                     color = when (severity) {
                         QuotaSeverity.Warning -> palette.amber
                         QuotaSeverity.Critical -> palette.danger

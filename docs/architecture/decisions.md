@@ -357,6 +357,7 @@
 - [ADR-ARCH-372](#adr-arch-372) 缓存片段的五个名字：只被测试消费的模型，也该把文案放资源
 - [ADR-ARCH-373](#adr-arch-373) 预算通知改存原因与数字：句子在真的发通知那一刻才落字
 - [ADR-ARCH-374](#adr-arch-374) 分页失败改存原因：`Remote` 保留服务端原话，自己的两句进资源
+- [ADR-ARCH-375](#adr-arch-375) 额度档位与「可用 N%」：先改签名，再改 9 个落点
 
 ---
 
@@ -8035,5 +8036,26 @@ ADR-ARCH-269 当年只把两个**标签**由调用方传入，句子没动。
 **收敛**：`DashboardStatsCoordinator.kt` **7 → 5**（剩下 5 条属于同一条错误管线里的
 `toUiError` 文案，要连同 `DashboardUiError` 一起改，单独一批）；安卓 183/35 → **181/35**。
 文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-375 额度档位与「可用 N%」：先改签名，再改 9 个落点
+
+**背景**：`LedgerQuotaLogic.kt` 6 条——`QuotaSeverity` 的三个档位名、「可用 N%（档位）」整句、
+`quotaRecoveryActionLabel` 的两句。上一轮试到一半退回，backlog 里留了「先设计签名再动手」的结论。
+
+**做法**（按那份结论执行）：
+1. `QuotaSeverity(@param:StringRes labelRes)`；
+2. `quotaAvailableAccessibilityLabel(percent, look)` —— 两处 `::quotaAvailableAccessibilityLabel`
+   的**函数引用**改成 lambda（`{ quotaAvailableAccessibilityLabel(it, ResourceTextLookup(res)) }`），
+   这是这轮最容易漏的一处：函数引用不会因为多一个参数而报错，只会「找不到候选」；
+3. 五处渲染点用 `res.getString(R.string.quota_value_with_severity, label, res.getString(it.labelRes))`；
+4. 契约测试三条锚点同步（两条正则、一条「读屏描述里有没有档位名」）。
+
+**还留着的 2 条**：`quotaRecoveryActionLabel` 的「正在读取额度…／重新读取额度」。它被 **14 处**引用
+（含 6 条测试），且调用点在 `LazyListScope` 扩展里、`LocalContext` 不在作用域内——**改它要先把
+`TextLookup` 从上层传进 `v2QuotaItems`**，单独一批。
+
+**收敛**：`LedgerQuotaLogic.kt` **6 → 2**；安卓 181/35 → **177/35**。文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

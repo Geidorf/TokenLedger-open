@@ -77,7 +77,7 @@ internal fun V2QuotaWindow(palette: MobileV2Palette, provider: QuotaProviderEnve
             contentDescription = quotaWindowAccessibilityDescription(
                 provider.renderDisplayName(res), name, presentation.status.renderLabel(res),
                 // 颜色只表达剩余量，读屏必须能听到同一件事，否则色觉障碍与墨水屏都读不出"快用完了"。
-                quotaValueLabel(value, res)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
+                quotaValueLabel(value, res)?.let { label -> severity?.let { res.getString(R.string.quota_value_with_severity, label, res.getString(it.labelRes)) } ?: label },
                 resetText,
                 quotaFullTimestamp(window.observedAt) ?: res.getString(R.string.common_unknown),
                 res = res

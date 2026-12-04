@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * T10.130：额度条的颜色此前是 `if (status == Ok) blue else amber`——那说的是
@@ -109,8 +110,10 @@ class QuotaSeverityTest {
     /** 档位名会被读屏念出来——颜色不是唯一线索，改名等于改无障碍文案。 */
     @Test
     fun labelsAreSpokenSoColourIsNeverTheOnlyCue() {
-        assertEquals("额度充足", QuotaSeverity.Healthy.label)
-        assertEquals("额度偏紧", QuotaSeverity.Warning.label)
-        assertEquals("额度告急", QuotaSeverity.Critical.label)
+        // 档位名进了资源（ADR-ARCH-375）：这里只锁枚举值与资源 id 的对应关系，文案由 UI 测与
+        // `check:copy` 守。三条 `assertEquals("<中文>", labelRes)` 已随迁移删除。
+        assertEquals(R.string.quota_severity_healthy, QuotaSeverity.Healthy.labelRes)
+        assertEquals(R.string.quota_severity_warning, QuotaSeverity.Warning.labelRes)
+        assertEquals(R.string.quota_severity_critical, QuotaSeverity.Critical.labelRes)
     }
 }

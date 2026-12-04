@@ -569,7 +569,11 @@ internal fun V2WidgetQuotaPill(
                     windowLabel = window.renderCompactWindowLabel(res, providerName),
                     statusLabel = statusText,
                     valueLabel = availablePercent?.let { res.getString(R.string.widget_available_percent, it) }
-                        ?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
+                        ?.let { label ->
+                            severity?.let {
+                                res.getString(R.string.quota_value_with_severity, label, res.getString(it.labelRes))
+                            } ?: label
+                        },
                     resetLabel = v2ResetLabel(window.resetsAt, res),
                     observedLabel = v2ShortDateTime(window.observedAt, res),
                     res = res

@@ -1276,4 +1276,9 @@
     <string name="budget_notification_body">%1$s%2$s预算已用 %3$d%%</string>
     <string name="pagination_session_changed">会话身份已变化，请重新登录</string>
     <string name="pagination_load_more_failed">无法加载更多</string>
+    <string name="quota_severity_healthy">额度充足</string>
+    <string name="quota_severity_warning">额度偏紧</string>
+    <string name="quota_severity_critical">额度告急</string>
+    <string name="quota_value_with_severity">%1$s（%2$s）</string>
+    <string name="quota_available_a11y">可用 %1$d%%（%2$s）</string>
 </resources>
