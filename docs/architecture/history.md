@@ -566,3 +566,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 旧侧栏残余簇：12 个死类、23 个规则块 | 按「选择器里的类全是死的」筛选删除，`.sidebar-nav.tl-seg` 因含活类整块保留；零断言改动。`src/index.css` 8,778 → 8,583 行，`test:e2e` 616 passed / 0 failed | ADR-ARCH-386 |
 | 第二簇死 CSS：18 条规则 + 4 条多选择器规则 | 改用 postcss 的 AST **逐选择器**过滤（不再数括号、不再整块删）；`src/index.css` 8,583 → 8,460 行，`test:frontend` 331、`vite build`、`test:e2e` 616 passed | ADR-ARCH-387 |
 | 第三簇死 CSS：6 个静态类名、8 条规则 | 先确认不是模板拼接产物，再用 postcss 逐选择器删除；`src/index.css` 8,459 → 8,410 行，`test:e2e` 616 passed | ADR-ARCH-388 |
+| 死 CSS 收尾：123 个 className 模板的取值域分析 | 三元字面量 / `Record` 常量可展开 90 个类名，其余记 117 条通配模式；与 1,356 个 CSS 类名求差得 **0**，即没有可安全删除的类名。四批累计约 1,700 行，`index.css` 9,321 → 8,410 行，(P) 条目关闭 | ADR-ARCH-389 |
