@@ -230,10 +230,10 @@ class Milestone1ChallengerStressTest {
 
     @Test
     fun verifyShortTimeAndDayProgressNullAndBlank() {
-        assertEquals("当前进度", shortTime(null))
-        assertEquals("当前进度", shortTime(""))
-        assertEquals("当前进度", shortTime("   "))
-        assertEquals("当前进度", shortTime("\t\n"))
+        assertEquals("当前进度", shortTime(null, "当前进度"))
+        assertEquals("当前进度", shortTime("", "当前进度"))
+        assertEquals("当前进度", shortTime("   ", "当前进度"))
+        assertEquals("当前进度", shortTime("\t\n", "当前进度"))
 
         assertNull(dayProgressFraction(null))
         assertNull(dayProgressFraction(""))
@@ -244,88 +244,88 @@ class Milestone1ChallengerStressTest {
     @Test
     fun verifyShortTimeAndDayProgressValidIsoTimestamps() {
         // Midnight
-        assertEquals("00:00", shortTime("2026-09-04T00:00:00Z"))
+        assertEquals("00:00", shortTime("2026-09-04T00:00:00Z", "当前进度"))
         assertEquals(0.0f, dayProgressFraction("2026-09-04T00:00:00Z") ?: -1f, 0.0001f)
 
         // Noon
-        assertEquals("12:00", shortTime("2026-09-04T12:00:00Z"))
+        assertEquals("12:00", shortTime("2026-09-04T12:00:00Z", "当前进度"))
         assertEquals(0.5f, dayProgressFraction("2026-09-04T12:00:00Z") ?: -1f, 0.0001f)
 
         // 6:00 AM (quarter day)
-        assertEquals("06:00", shortTime("2026-09-04T06:00:00Z"))
+        assertEquals("06:00", shortTime("2026-09-04T06:00:00Z", "当前进度"))
         assertEquals(0.25f, dayProgressFraction("2026-09-04T06:00:00Z") ?: -1f, 0.0001f)
 
         // 18:00 PM (three quarter day)
-        assertEquals("18:00", shortTime("2026-09-04T18:00:00Z"))
+        assertEquals("18:00", shortTime("2026-09-04T18:00:00Z", "当前进度"))
         assertEquals(0.75f, dayProgressFraction("2026-09-04T18:00:00Z") ?: -1f, 0.0001f)
 
         // End of day: 24:00
-        assertEquals("24:00", shortTime("2026-09-04T24:00:00Z"))
+        assertEquals("24:00", shortTime("2026-09-04T24:00:00Z", "当前进度"))
         assertEquals(1.0f, dayProgressFraction("2026-09-04T24:00:00Z") ?: -1f, 0.0001f)
 
         // 23:59:59
-        assertEquals("23:59", shortTime("2026-09-04T23:59:59Z"))
+        assertEquals("23:59", shortTime("2026-09-04T23:59:59Z", "当前进度"))
         val expectedFraction = (23 * 60 + 59) / 1440f
         assertEquals(expectedFraction, dayProgressFraction("2026-09-04T23:59:59Z") ?: -1f, 0.0001f)
 
         // Space separated
-        assertEquals("14:22", shortTime("2026-09-04 14:22:15"))
+        assertEquals("14:22", shortTime("2026-09-04 14:22:15", "当前进度"))
         assertEquals((14 * 60 + 22) / 1440f, dayProgressFraction("2026-09-04 14:22:15") ?: -1f, 0.0001f)
 
         // Subsecond / Milliseconds
-        assertEquals("15:30", shortTime("2026-09-04T15:30:45.123Z"))
+        assertEquals("15:30", shortTime("2026-09-04T15:30:45.123Z", "当前进度"))
         assertEquals((15 * 60 + 30) / 1440f, dayProgressFraction("2026-09-04T15:30:45.123Z") ?: -1f, 0.0001f)
 
         // Timezone offsets
-        assertEquals("16:45", shortTime("2026-09-04T16:45:00+08:00"))
+        assertEquals("16:45", shortTime("2026-09-04T16:45:00+08:00", "当前进度"))
         assertEquals((16 * 60 + 45) / 1440f, dayProgressFraction("2026-09-04T16:45:00+08:00") ?: -1f, 0.0001f)
-        assertEquals("08:15", shortTime("2026-09-04T08:15:00-05:00"))
+        assertEquals("08:15", shortTime("2026-09-04T08:15:00-05:00", "当前进度"))
         assertEquals((8 * 60 + 15) / 1440f, dayProgressFraction("2026-09-04T08:15:00-05:00") ?: -1f, 0.0001f)
 
         // Timestamps without seconds
-        assertEquals("11:20", shortTime("2026-09-04T11:20Z"))
+        assertEquals("11:20", shortTime("2026-09-04T11:20Z", "当前进度"))
         assertEquals((11 * 60 + 20) / 1440f, dayProgressFraction("2026-09-04T11:20Z") ?: -1f, 0.0001f)
 
         // Single digit hours
-        assertEquals("9:05", shortTime("2026-09-04T9:05:00Z"))
+        assertEquals("9:05", shortTime("2026-09-04T9:05:00Z", "当前进度"))
         assertEquals((9 * 60 + 5) / 1440f, dayProgressFraction("2026-09-04T9:05:00Z") ?: -1f, 0.0001f)
     }
 
     @Test
     fun verifyShortTimeAndDayProgressMalformedAndOutOfRange() {
         // 24:01 is invalid (only 24:00 is permitted as end of day)
-        assertEquals("24:01", shortTime("2026-09-04T24:01:00Z"))
+        assertEquals("24:01", shortTime("2026-09-04T24:01:00Z", "当前进度"))
         assertNull("24:01 must yield null dayProgressFraction", dayProgressFraction("2026-09-04T24:01:00Z"))
 
         // Hour 25 is out of bounds
-        assertEquals("25:00", shortTime("2026-09-04T25:00:00Z"))
+        assertEquals("25:00", shortTime("2026-09-04T25:00:00Z", "当前进度"))
         assertNull("Hour 25 must yield null dayProgressFraction", dayProgressFraction("2026-09-04T25:00:00Z"))
 
         // Minute 60 is out of bounds
-        assertEquals("12:60", shortTime("2026-09-04T12:60:00Z"))
+        assertEquals("12:60", shortTime("2026-09-04T12:60:00Z", "当前进度"))
         assertNull("Minute 60 must yield null dayProgressFraction", dayProgressFraction("2026-09-04T12:60:00Z"))
 
         // Pure dates without time
-        assertEquals("当前进度", shortTime("2026-09-04"))
+        assertEquals("当前进度", shortTime("2026-09-04", "当前进度"))
         assertNull(dayProgressFraction("2026-09-04"))
 
         // Arbitrary non-timestamp strings
-        assertEquals("当前进度", shortTime("invalid-timestamp"))
+        assertEquals("当前进度", shortTime("invalid-timestamp", "当前进度"))
         assertNull(dayProgressFraction("invalid-timestamp"))
 
-        assertEquals("当前进度", shortTime("hello world"))
+        assertEquals("当前进度", shortTime("hello world", "当前进度"))
         assertNull(dayProgressFraction("hello world"))
 
-        assertEquals("当前进度", shortTime("T::"))
+        assertEquals("当前进度", shortTime("T::", "当前进度"))
         assertNull(dayProgressFraction("T::"))
 
-        assertEquals("当前进度", shortTime("T12:"))
+        assertEquals("当前进度", shortTime("T12:", "当前进度"))
         assertNull(dayProgressFraction("T12:"))
 
-        assertEquals("当前进度", shortTime(":30"))
+        assertEquals("当前进度", shortTime(":30", "当前进度"))
         assertNull(dayProgressFraction(":30"))
 
-        assertEquals("当前进度", shortTime("T-1:00"))
+        assertEquals("当前进度", shortTime("T-1:00", "当前进度"))
         assertNull(dayProgressFraction("T-1:00"))
     }
 }

@@ -200,8 +200,8 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier1_f06_precompiledRegexAndFormatterSingletons() {
-        assertEquals("12:41", shortTime("2026-07-15 12:41:00"))
-        assertEquals("09:07", shortTime("2026-07-15T09:07:30+08:00"))
+        assertEquals("12:41", shortTime("2026-07-15 12:41:00", "当前进度"))
+        assertEquals("09:07", shortTime("2026-07-15T09:07:30+08:00", "当前进度"))
         assertEquals("2,206 条记录", detailRequestCountLabel(2206L, formattingFixtures()))
         assertEquals("14:00 - 15:00", formatScrubBucketLabel("14:00"))
         assertEquals("2026-07-15", formatScrubBucketLabel("2026-07-15"))
@@ -615,9 +615,9 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier2_f06_malformedTimestampsAndEmptyRequestsSilentlyFallback() {
-        assertEquals("当前进度", shortTime("malformed-time"))
-        assertEquals("当前进度", shortTime(null))
-        assertEquals("当前进度", shortTime("2026-07-15"))
+        assertEquals("当前进度", shortTime("malformed-time", "当前进度"))
+        assertEquals("当前进度", shortTime(null, "当前进度"))
+        assertEquals("当前进度", shortTime("2026-07-15", "当前进度"))
 
         assertNull(detailRequestCountLabel(0L, formattingFixtures()))
         assertNull(detailRequestCountLabel(-10L, formattingFixtures()))

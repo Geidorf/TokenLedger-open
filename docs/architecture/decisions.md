@@ -350,6 +350,7 @@
 - [ADR-ARCH-365](#adr-arch-365) 挂件卡片的「不可用 / 历史 / +N 来源」：三句都能复用既有键
 - [ADR-ARCH-366](#adr-arch-366) 额度分组名归零：枚举换 `@StringRes`，标题拼接交给模板
 - [ADR-ARCH-367](#adr-arch-367) 分享失败的三种说法：改的是「谁取文案」，不是「谁说」
+- [ADR-ARCH-368](#adr-arch-368) 详情行的时间兜底：`shortTime` 收 fallback，顺手删掉一个没人调用的格式化器
 
 ---
 
@@ -7890,5 +7891,24 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **收敛**：`SharePosterSharing.kt` **4 → 1**（剩分享面板那条标签）；安卓 217/45 → **214/45**。
 文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-368 详情行的时间兜底：`shortTime` 收 fallback，顺手删掉一个没人调用的格式化器
+
+**背景**：`LedgerTheme.kt` 4 条——`shortTime()` 里三处「当前进度」兜底，以及 `formatTimestamp()` 里的「未知」。
+
+**做法**：
+1. `shortTime(value, fallback)` 收一个**已经取好的字符串**（调用点传
+   `res.getString(R.string.detail_current_progress)`）。为什么不传 `Resources`/`TextLookup`：
+   它是 `internal fun`，被 5 个以上测试直接调用，参数越轻越好；而调用点本来就握着 `res`。
+2. `formatTimestamp(epochMillis)` **零调用点**（`grep` 全仓只有声明），直接删——
+   它内部还写着 `Locale.SIMPLIFIED_CHINESE` 的硬编码区域格式，与 ADR-ARCH-286 的结论冲突，留着是隐患。
+3. `"$time · $machineId"` 改成模板 `detail_time_and_device`，`·` 属于句子。
+
+**教训（这次自己踩了）**：批量替换用正则跑了两遍，`shortTime(x)` 第一次变成 `shortTime(x, "当前进度")`、
+第二次又套了一层变成三个实参。**批量脚本不要重入**：要么幂等（先判断已改过），要么只跑一次并立刻编译。
+
+**收敛**：`LedgerTheme.kt` **4 → 0**（整份归零、从基线移除）；安卓 214/45 → **210/44**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

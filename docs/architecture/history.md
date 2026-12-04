@@ -545,3 +545,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 挂件卡片 4 条：缺值「不可用」、旧值后缀「… 历史」、状态词「历史数据」、截断「· +N 来源」 | 三条复用既有键，只有后缀与新分隔符两条新立（前导「 · 」与「；」不能共用）。`WidgetCardRows` 4 → 0（归零），安卓 224/47 → 220/46，截图零重录 | ADR-ARCH-365 |
 | 额度分组名 3 条（需关注/可用/历史）与分组标题拼接 | 枚举换 `@StringRes labelRes`，标题改成 `%1$s · %2$d` 模板。`QuotaGrouping` 3 → 0（归零），安卓 220/46 → 217/45，截图零重录 | ADR-ARCH-366 |
 | 分享失败 3 条恢复建议（无可用应用 / 拒绝授权 / 生成失败） | `sharePosterFailureMessage` 收 `TextLookup`（测试在 JVM 里跑，给 `Resources` 反而要造桩），调用点传 `ResourceTextLookup`。`SharePosterSharing` 4 → 1，安卓 217/45 → 214/45，截图零重录 | ADR-ARCH-367 |
+| 详情行 4 条：`shortTime` 的三处「当前进度」兜底、`formatTimestamp` 的「未知」，并删除零调用点的 `formatTimestamp` | `shortTime` 收 `fallback` 参数、`"$time · $machineId"` 改模板。`LedgerTheme` 4 → 0（归零），安卓 214/45 → 210/44 | ADR-ARCH-368 |

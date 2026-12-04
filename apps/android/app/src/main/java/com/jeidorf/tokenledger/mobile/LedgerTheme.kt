@@ -264,10 +264,10 @@ internal fun ProvideLedgerPalette(
 private val TIME_REGEX: Pattern = Pattern.compile("(?:^|[T ])(\\d{1,2}:\\d{2})(?::\\d{2})?")
 private val DAY_PROGRESS_REGEX: Pattern = Pattern.compile("(?:^|[T ])(\\d{1,2}):(\\d{2})(?::\\d{2})?")
 
-internal fun shortTime(value: String?): String {
-    if (value.isNullOrBlank()) return "当前进度"
+internal fun shortTime(value: String?, fallback: String): String {
+    if (value.isNullOrBlank()) return fallback
     val matcher = TIME_REGEX.matcher(value.trim())
-    return if (matcher.find()) matcher.group(1) ?: "当前进度" else "当前进度"
+    return if (matcher.find()) matcher.group(1) ?: fallback else fallback
 }
 
 internal fun dayProgressFraction(value: String?): Float? {
@@ -310,11 +310,6 @@ internal fun chartXFractions(
         if (index == result.lastIndex) normalizedCutoff else fraction.coerceAtMost(normalizedCutoff)
     }
 }
-
-internal fun formatTimestamp(epochMillis: Long): String = runCatching {
-    DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.SIMPLIFIED_CHINESE)
-        .format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
-}.getOrDefault("未知")
 
 /**
  * 系统「移除动画」/ 开发者选项里的动画倍率是否为 0。

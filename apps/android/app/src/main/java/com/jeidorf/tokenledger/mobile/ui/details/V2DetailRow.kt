@@ -162,7 +162,7 @@ internal fun V2DetailRow(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        res.getString(R.string.detail_device_time, detail.machineId, shortTime(detail.timestamp)),
+                        res.getString(R.string.detail_device_time, detail.machineId, shortTime(detail.timestamp, res.getString(R.string.detail_current_progress))),
                         color = palette.faint,
                         fontSize = LedgerFont.caption
                     )
@@ -235,7 +235,11 @@ internal fun V2DetailRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "${shortTime(detail.timestamp)} · ${detail.machineId}",
+                    res.getString(
+                        R.string.detail_time_and_device,
+                        shortTime(detail.timestamp, res.getString(R.string.detail_current_progress)),
+                        detail.machineId
+                    ),
                     color = palette.faint,
                     fontSize = LedgerFont.caption,
                     maxLines = 2,

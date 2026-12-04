@@ -1327,12 +1327,12 @@ class LedgerUiLogicTest {
 
     @Test
     fun comparisonProgressExtractsTimeFromRpcAndIsoTimestamps() {
-        assertEquals("12:41", shortTime("2026-07-15 12:41:00"))
-        assertEquals("22:00", shortTime("2026-07-16 22:00:00"))
-        assertEquals("09:07", shortTime("2026-07-15T09:07:30+08:00"))
-        assertEquals("8:05", shortTime("8:05"))
-        assertEquals("当前进度", shortTime("2026-07-15"))
-        assertEquals("当前进度", shortTime(null))
+        assertEquals("12:41", shortTime("2026-07-15 12:41:00", "当前进度"))
+        assertEquals("22:00", shortTime("2026-07-16 22:00:00", "当前进度"))
+        assertEquals("09:07", shortTime("2026-07-15T09:07:30+08:00", "当前进度"))
+        assertEquals("8:05", shortTime("8:05", "当前进度"))
+        assertEquals("当前进度", shortTime("2026-07-15", "当前进度"))
+        assertEquals("当前进度", shortTime(null, "当前进度"))
     }
 
     @Test
