@@ -233,7 +233,8 @@ internal class DrillDownCoordinator(
             InsightCalendarDateEligibility(
                 selectable = coverageStart != null && coverageEnd != null &&
                     selectedDate in coverageStart..coverageEnd,
-                unavailableReasonText = "日期不在当前可信覆盖范围内"
+                // 原因文案不在这里拼：不可选时走下面那条 `Local(… drill_down_error_date_untrusted)`（ADR-ARCH-385）。
+                unavailableReasonText = null
             )
         } else null
         if (selectedDate == null || (!trustedTrendDate && (eligibility == null || !eligibility.selectable))) {

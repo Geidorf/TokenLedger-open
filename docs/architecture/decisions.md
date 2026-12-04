@@ -367,6 +367,7 @@
 - [ADR-ARCH-382](#adr-arch-382) 能力不足的异常改携带资源 id：`DashboardCapabilityException` 也走 `Local`
 - [ADR-ARCH-383](#adr-arch-383) 挂件额度窗口拆出 `WidgetQuotaValue`：值不是句子，状态词才是
 - [ADR-ARCH-384](#adr-arch-384) 挂件最后两条：`Remaining` 只存数字、「替代·X」收 `look`
+- [ADR-ARCH-385](#adr-arch-385) 趋势下钻的可选性文案：删掉重复的那一句，让既有分支负责
 
 ---
 
@@ -8265,5 +8266,21 @@ fun WidgetQuotaValue.render(look: TextLookup): String
 
 **收敛**：`WidgetModel.kt` **2 → 0**（整份归零、从基线移除）；安卓 119/24 → **117/23**。
 文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-385 趋势下钻的可选性文案：删掉重复的那一句，让既有分支负责
+
+**背景**：`DrillDownCoordinator` 里 `InsightCalendarDateEligibility(unavailableReasonText = "日期不在当前可信覆盖范围内")`
+的这句话，**唯一消费者就是同一函数下面那条错误构造**，而那条构造已经写了
+`Local(Unexpected, R.string.drill_down_error_date_untrusted)` 作为兜底。
+
+**做法**：把 `unavailableReasonText` 置 `null`——于是不可选时直接走既有的 `Local` 分支，
+句子从资源取，**同一个意思不再存两份**（一份在代码里、一份在资源里，且两处措辞还不一样）。
+
+**这条改动很小，但值得记**：**当一句话的两个副本里，已经有一个改成了资源，另一个副本就该删**——
+留着只会让「改文案」变成「改两处、还容易只改一处」。
+
+**收敛**：`DrillDownCoordinator.kt` **1 → 0**（整份归零、从基线移除）；安卓 117/23 → **116/22**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
