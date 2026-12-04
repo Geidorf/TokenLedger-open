@@ -1161,4 +1161,11 @@
     <string name="quota_notice_service">Quota sync is temporarily unavailable, the dashboard is unaffected</string>
     <string name="quota_notice_failed">Quota sync is temporarily unavailable</string>
     <string name="quota_notice_never_synced">No quota snapshot synced from the desktop yet</string>
+    <string name="range_dialog_title">Pick a date range</string>
+    <string name="range_action_apply">Apply</string>
+    <string name="range_error_pick_dates">Pick a start and end date</string>
+    <string name="range_error_start_after_end">The start date cannot be after the end date</string>
+    <string name="range_error_too_long">The range can be at most 731 days</string>
+    <string name="range_error_start_in_future">The start date cannot be after today</string>
+    <string name="range_hint_end_in_future">Ending after today clips the window to now.</string>
 </resources>

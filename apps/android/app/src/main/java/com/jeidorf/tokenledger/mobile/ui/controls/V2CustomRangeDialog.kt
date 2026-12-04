@@ -82,12 +82,14 @@ internal fun V2CustomRangeDialog(
     val endDate = pickerState.selectedEndDateMillis?.let {
             Instant.ofEpochMilli(it).atZone(ZoneId.of("UTC")).toLocalDate()
     }
-    val error = remember(startDate, endDate, today) {
+    // `remember` 的 lambda 不是 composable（ADR-ARCH-272）：先取 Resources，再在块里组句。
+    val rangeRes = LocalContext.current.resources
+    val error = remember(startDate, endDate, today, rangeRes) {
             when {
-                startDate == null || endDate == null -> "请选择开始和结束日期"
-                startDate > endDate -> "开始日期不能晚于结束日期"
-                startDate.plusDays(730) < endDate -> "时间范围最长为 731 天"
-                startDate > today -> "开始日期不能晚于今天"
+                startDate == null || endDate == null -> rangeRes.getString(R.string.range_error_pick_dates)
+                startDate > endDate -> rangeRes.getString(R.string.range_error_start_after_end)
+                startDate.plusDays(730) < endDate -> rangeRes.getString(R.string.range_error_too_long)
+                startDate > today -> rangeRes.getString(R.string.range_error_start_in_future)
                 else -> null
             }
     }
@@ -98,10 +100,10 @@ internal fun V2CustomRangeDialog(
                     enabled = error == null,
                     onClick = { onApply(startDate.toString(), endDate.toString()) },
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("应用") }
+                ) { Text(stringResource(R.string.range_action_apply)) }
             },
             dismissButton = {
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("取消") }
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.me_cancel)) }
             }
     ) {
         // M3 在 DateRangePicker 组合时从 Dialog 自己的 LocalConfiguration 创建
@@ -112,7 +114,12 @@ internal fun V2CustomRangeDialog(
                     state = pickerState,
                 // 左右留 24dp（M3 单日期对话框标题与标题栏的默认内缩）：M3 把对话框容器定死 360dp 宽，
                 // 320dp 屏上左右各有 20dp 落在窗口外，留 16dp 时首字会被切掉一截（T10.177 修复轮 320dp × 200% 核对）。
-                title = { Text("选择时间范围", modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) },
+                title = {
+                    Text(
+                        stringResource(R.string.range_dialog_title),
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                    )
+                },
                 headline = {
                     // 这个槽默认取 titleLarge（20sp），大字体下「开始：2026-06-01」一行放不下，旧的 maxLines = 1
                     // 会在「：」后断行、把日期整段裁掉（T10.177 评审 P1-1）。显式用 titleM，并允许折行。
@@ -136,7 +143,7 @@ internal fun V2CustomRangeDialog(
                 showModeToggle = true,
                 modifier = Modifier.weight(1f)
             )
-                val guidance = error ?: if (endDate != null && endDate > today) "结束日期超过今天时，当前窗口会截到现在。" else null
+                val guidance = error ?: if (endDate != null && endDate > today) stringResource(R.string.range_hint_end_in_future) else null
                 guidance?.let { message ->
                     Text(
                         message,

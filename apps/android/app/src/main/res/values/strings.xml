@@ -1161,4 +1161,11 @@
     <string name="quota_notice_service">额度同步暂时不可用，统计看板不受影响</string>
     <string name="quota_notice_failed">额度同步暂时不可用</string>
     <string name="quota_notice_never_synced">尚未从桌面端同步额度快照</string>
+    <string name="range_dialog_title">选择时间范围</string>
+    <string name="range_action_apply">应用</string>
+    <string name="range_error_pick_dates">请选择开始和结束日期</string>
+    <string name="range_error_start_after_end">开始日期不能晚于结束日期</string>
+    <string name="range_error_too_long">时间范围最长为 731 天</string>
+    <string name="range_error_start_in_future">开始日期不能晚于今天</string>
+    <string name="range_hint_end_in_future">结束日期超过今天时，当前窗口会截到现在。</string>
 </resources>

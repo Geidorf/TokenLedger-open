@@ -332,6 +332,7 @@
 - [ADR-ARCH-347](#adr-arch-347) 路由 live 挂件：7 条进资源，`网关` 留给位图渲染器
 - [ADR-ARCH-348](#adr-arch-348) 位图渲染器的最后一个中文：给 `render` 加一个标签参数
 - [ADR-ARCH-349](#adr-arch-349) 额度同步提示改存枚举：句子的过期问题在「原因」这一层同样存在
+- [ADR-ARCH-350](#adr-arch-350) 自定义区间对话框整份归零：四条校验句先在 `remember` 外面取 `Resources`
 
 ---
 
@@ -7561,3 +7562,18 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 安卓 315/61 → **305/60**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0（2 张重录）、`test:frontend` 331。
+
+## ADR-ARCH-350 自定义区间对话框整份归零：四条校验句先在 `remember` 外面取 `Resources`
+
+**背景**：`ui/controls/V2CustomRangeDialog.kt` 8 条——四条校验错误、标题、应用、取消、一条未来日期提示。
+
+**做法**：三条按钮/标题直接 `stringResource`（「取消」复用 `me_cancel`）；四条校验句在
+`remember(startDate, endDate, today) { when { … } }` 里生成，**`remember` 的 lambda 不是 composable**
+（ADR-ARCH-272 的老坑），所以在块外先 `val rangeRes = LocalContext.current.resources`，
+块内用 `rangeRes.getString(...)`，并把 `rangeRes` 加进 `remember` 的 key（切语言要重算，
+否则三条错误句会留住旧语言）。
+
+**收敛**：`V2CustomRangeDialog.kt` **8 → 0**（归零、从基线移除）；安卓 305/60 → **297/59**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。
