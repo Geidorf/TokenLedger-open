@@ -50,6 +50,7 @@ internal fun rangeFixtures(): TextLookup = MapTextLookup(
         R.string.audit_filter_tools to "工具：%1\$s",
         R.string.audit_filter_models to "模型：%1\$s",
         R.string.audit_filter_search to "搜索：%1\$s",
+        R.string.audit_source_structure to "%1\$s：预估费用占比 %2\$s%%，有效 Token 占比 %3\$s%%",
     )
 )
 

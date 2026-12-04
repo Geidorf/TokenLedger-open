@@ -534,3 +534,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 顶栏 7 条：三个图标 `contentDescription`、进度条状态句、刷新按钮两态 | 二分定位出唯一迁不动的是 `Modifier.clickable` 的 `onClickLabel`（换 `LocalContext` 取法也红），其余 6 条入资源并保留 1 条字面量+理由。`V2TopBar` 7 → 1，安卓 276/56 → 270/56，截图零重录 | ADR-ARCH-354 |
 | 氛围节奏 7 条：五种分桶标题与「昨日/上一周期」对比线名称 | `ambientRhythmSeries` 收 `TextLookup`，四个调用点在 `remember` 外建通道并加进 key；「选哪个说法」留代码、字面量入资源。`AmbientMode` 7 → 0（归零），安卓 270/56 → 263/55，截图零重录 | ADR-ARCH-355 |
 | 看板查询摘要 5 条：设备/工具/模型/搜索四个分句与「全部设备」 | 四个分句入资源、全部设备复用 `nav_all_devices`；`、` 作为 `joinToString` 分隔符留在调用点。`AuditPresentation` 6 → 1，安卓 263/55 → 258/55，截图零重录 | ADR-ARCH-356 |
+| 结构占比说明句 1 条（`sourceCostStructureLabel`） | 收 `look` 通道；两个占比先算成 `%.1f` 字符串，模板只留 `%N$s`（替身只认这一种）。`AuditPresentation` 1 → 0（归零），安卓 258/55 → 257/54，截图零重录 | ADR-ARCH-357 |

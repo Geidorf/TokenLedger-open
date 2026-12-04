@@ -1203,4 +1203,5 @@
     <string name="audit_filter_tools">工具：%1$s</string>
     <string name="audit_filter_models">模型：%1$s</string>
     <string name="audit_filter_search">搜索：%1$s</string>
+    <string name="audit_source_structure">%1$s：预估费用占比 %2$s%%，有效 Token 占比 %3$s%%</string>
 </resources>

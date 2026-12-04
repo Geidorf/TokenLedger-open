@@ -1203,4 +1203,5 @@
     <string name="audit_filter_tools">Tools: %1$s</string>
     <string name="audit_filter_models">Models: %1$s</string>
     <string name="audit_filter_search">Search: %1$s</string>
+    <string name="audit_source_structure">%1$s: %2$s%% of cost, %3$s%% of effective tokens</string>
 </resources>

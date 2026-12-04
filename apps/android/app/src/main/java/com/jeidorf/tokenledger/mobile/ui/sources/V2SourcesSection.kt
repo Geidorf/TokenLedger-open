@@ -169,7 +169,8 @@ internal fun V2SourceAnalysis(
                     row.effective,
                     stats.summary.effectiveTokens,
                     masked,
-                    completeCosts
+                    completeCosts,
+                    costMaskLook
                 )?.let { label ->
                     Text(label, color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.padding(bottom = 8.dp))
                 }

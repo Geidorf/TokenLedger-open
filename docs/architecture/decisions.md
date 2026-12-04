@@ -339,6 +339,7 @@
 - [ADR-ARCH-354](#adr-arch-354) 顶栏 7 条里 6 条能迁、`onClickLabel` 那 1 条迁不动（二分结果）
 - [ADR-ARCH-355](#adr-arch-355) 氛围节奏的标题与对比线名称：分桶决定的不是文案，是「该说哪个周期」
 - [ADR-ARCH-356](#adr-arch-356) 看板查询摘要的四个筛选分句：分隔符 `、` 不进模板
+- [ADR-ARCH-357](#adr-arch-357) 结构占比那一句：小数位归调用点，模板只摆位置（顺手确认它不是死代码）
 
 ---
 
@@ -7701,5 +7702,23 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **收敛**：`AuditPresentation.kt` **6 → 1**（剩下 `sourceCostStructureLabel` 那句带两个 `%.1f` 的
 结构占比说明，单独一批）；安卓 263/55 → **258/55**。文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-357 结构占比那一句：小数位归调用点，模板只摆位置（顺手确认它不是死代码）
+
+**背景**：`AuditPresentation.sourceCostStructureLabel` 里最后一句是
+`String.format(Locale.US, "%s：预估费用占比 %.1f%%，有效 Token 占比 %.1f%%", …)`。
+
+**做法**：收 `look` 通道，模板只留 `%1$s / %2$s / %3$s`，两个占比先用 `oneDecimal(...)`
+（`%.1f` + `Locale.US`）算成字符串。**这不是多余的一步**：`MapTextLookup`（离线测试替身）只认 `%N$s`，
+写成 `%2$.1f` 时替身原样吐格式串，测试当场红——顺带证明了「数字的格式属于数字」
+（ADR-ARCH-326 在千分位上记过同一条）。
+
+**一个差点误判的地方**：`grep` 只在测试里看到调用，差点当成死函数删掉；实际上
+`ui/sources/V2SourcesSection.kt` 有一处生产调用（它的参数列表更长，被 MD 折叠后第一眼没看到）。
+**判死代码要看全参数列表和所有源集**，只看「调用点像不像测试」会误杀。
+
+**收敛**：`AuditPresentation.kt` **1 → 0**（整份归零、从基线移除）；安卓 258/55 → **257/54**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

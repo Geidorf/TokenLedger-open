@@ -37,11 +37,11 @@ class AuditPresentationTest {
     }
     @Test fun costStructureSuppressesUnknownMaskedAndInvalidDenominators() {
         assertEquals("codex：预估费用占比 75.0%，有效 Token 占比 50.0%",
-            sourceCostStructureLabel("codex", 3.0, 4.0, 50, 100, false, true))
-        assertNull(sourceCostStructureLabel("codex", 3.0, 4.0, 50, 100, true, true))
-        assertNull(sourceCostStructureLabel("codex", 3.0, 4.0, 50, 100, false, false))
-        assertNull(sourceCostStructureLabel("codex", null, 4.0, 50, 100, false, true))
-        assertNull(sourceCostStructureLabel("codex", 0.0, 0.0, 0, 0, false, true))
-        assertNull(sourceCostStructureLabel("codex", Double.NaN, 4.0, 50, 100, false, true))
+            sourceCostStructureLabel("codex", 3.0, 4.0, 50, 100, false, true, rangeFixtures()))
+        assertNull(sourceCostStructureLabel("codex", 3.0, 4.0, 50, 100, true, true, rangeFixtures()))
+        assertNull(sourceCostStructureLabel("codex", 3.0, 4.0, 50, 100, false, false, rangeFixtures()))
+        assertNull(sourceCostStructureLabel("codex", null, 4.0, 50, 100, false, true, rangeFixtures()))
+        assertNull(sourceCostStructureLabel("codex", 0.0, 0.0, 0, 0, false, true, rangeFixtures()))
+        assertNull(sourceCostStructureLabel("codex", Double.NaN, 4.0, 50, 100, false, true, rangeFixtures()))
     }
 }
