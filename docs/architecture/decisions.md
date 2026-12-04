@@ -338,6 +338,7 @@
 - [ADR-ARCH-353](#adr-arch-353) 日历表 7 条收口：先把「中文标签 + 英文缺值」的根因修掉，再迁文案
 - [ADR-ARCH-354](#adr-arch-354) 顶栏 7 条里 6 条能迁、`onClickLabel` 那 1 条迁不动（二分结果）
 - [ADR-ARCH-355](#adr-arch-355) 氛围节奏的标题与对比线名称：分桶决定的不是文案，是「该说哪个周期」
+- [ADR-ARCH-356](#adr-arch-356) 看板查询摘要的四个筛选分句：分隔符 `、` 不进模板
 
 ---
 
@@ -7685,5 +7686,20 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 `24-hour rhythm / Daily rhythm / Weekly rhythm / Monthly rhythm`，不需要翻译时再猜语境。
 
 **收敛**：`AmbientMode.kt` **7 → 0**（归零、从基线移除）；安卓 270/56 → **263/55**。文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-356 看板查询摘要的四个筛选分句：分隔符 `、` 不进模板
+
+**背景**：`AuditPresentation.dashboardQuerySummary(query, look)` 已经收着 `look`，但四个筛选分句
+（`设备：…`/`工具：…`/`模型：…`/`搜索：…`）与「全部设备」仍是字面量。
+
+**做法**：四个分句入资源（`audit_filter_machines/_tools/_models/_search`），「全部设备」复用
+`nav_all_devices`——它与筛选面板里那个选项是同一句话、同一语境，能复用。
+**列表分隔符 `、` 留在调用点**：它是 `joinToString` 的分隔符，不是句子的一部分，
+英文里要换成 `, ` 时改调用点比在模板里造一个分隔符键更清楚（与 ADR-ARCH-254 的「空白/标点留在调用点」一致）。
+
+**收敛**：`AuditPresentation.kt` **6 → 1**（剩下 `sourceCostStructureLabel` 那句带两个 `%.1f` 的
+结构占比说明，单独一批）；安卓 263/55 → **258/55**。文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

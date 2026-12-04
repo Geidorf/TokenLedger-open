@@ -1199,4 +1199,8 @@
     <string name="ambient_rhythm_other">Rhythm</string>
     <string name="ambient_previous_yesterday">Yesterday</string>
     <string name="ambient_previous_cycle">Previous period</string>
+    <string name="audit_filter_machines">Devices: %1$s</string>
+    <string name="audit_filter_tools">Tools: %1$s</string>
+    <string name="audit_filter_models">Models: %1$s</string>
+    <string name="audit_filter_search">Search: %1$s</string>
 </resources>

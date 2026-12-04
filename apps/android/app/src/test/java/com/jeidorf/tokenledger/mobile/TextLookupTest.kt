@@ -45,6 +45,11 @@ internal fun rangeFixtures(): TextLookup = MapTextLookup(
         R.string.widget_freshness_minutes to "%1\$d 分钟前",
         R.string.widget_freshness_hours to "%1\$d 小时前",
         R.string.widget_freshness_days to "%1\$d 天前",
+        R.string.nav_all_devices to "全部设备",
+        R.string.audit_filter_machines to "设备：%1\$s",
+        R.string.audit_filter_tools to "工具：%1\$s",
+        R.string.audit_filter_models to "模型：%1\$s",
+        R.string.audit_filter_search to "搜索：%1\$s",
     )
 )
 
@@ -130,6 +135,11 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.ambient_rhythm_other to "节奏",
         R.string.ambient_previous_yesterday to "昨日",
         R.string.ambient_previous_cycle to "上一周期",
+        R.string.audit_filter_machines to "设备：%1\$s",
+        R.string.audit_filter_tools to "工具：%1\$s",
+        R.string.audit_filter_models to "模型：%1\$s",
+        R.string.audit_filter_search to "搜索：%1\$s",
+        R.string.nav_all_devices to "全部设备",
     )
 )
 

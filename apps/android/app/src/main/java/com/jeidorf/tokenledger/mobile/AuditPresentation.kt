@@ -5,10 +5,21 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOT_OTHER
 
 internal fun dashboardQuerySummary(query: DashboardQuery, look: TextLookup): String = buildList {
     add(dashboardRangeLabel(query, look))
-    add(if (query.machines.isEmpty()) "全部设备" else "设备：${query.machines.joinToString("、")}")
-    if (query.tools.isNotEmpty()) add("工具：${query.tools.joinToString("、")}")
-    if (query.models.isNotEmpty()) add("模型：${query.models.joinToString("、")}")
-    query.search?.takeIf { it.isNotBlank() }?.let { add("搜索：$it") }
+    val separator = "、"
+    add(
+        if (query.machines.isEmpty()) {
+            look.text(R.string.nav_all_devices)
+        } else {
+            look.text(R.string.audit_filter_machines, query.machines.joinToString(separator))
+        }
+    )
+    if (query.tools.isNotEmpty()) {
+        add(look.text(R.string.audit_filter_tools, query.tools.joinToString(separator)))
+    }
+    if (query.models.isNotEmpty()) {
+        add(look.text(R.string.audit_filter_models, query.models.joinToString(separator)))
+    }
+    query.search?.takeIf { it.isNotBlank() }?.let { add(look.text(R.string.audit_filter_search, it)) }
 }.joinToString(" · ")
 
 /**

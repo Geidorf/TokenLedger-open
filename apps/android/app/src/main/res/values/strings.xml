@@ -1199,4 +1199,8 @@
     <string name="ambient_rhythm_other">节奏</string>
     <string name="ambient_previous_yesterday">昨日</string>
     <string name="ambient_previous_cycle">上一周期</string>
+    <string name="audit_filter_machines">设备：%1$s</string>
+    <string name="audit_filter_tools">工具：%1$s</string>
+    <string name="audit_filter_models">模型：%1$s</string>
+    <string name="audit_filter_search">搜索：%1$s</string>
 </resources>
