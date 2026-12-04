@@ -231,13 +231,36 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 第三类不能只改名。要么保留旧取值做兼容，要么写数据迁移。**需要拍板：是否接受把前两类清干净、
 第三类用「新增中性取值 + 双写兼容」过渡**。在此之前，棘轮保证不会更糟。
 
-#### `widget/WidgetStateRepository.kt`（5 条）：`availableText` 是「存进缓存的句子」，得先拆语义
+#### 挂件额度语义类型（`WidgetStateRepository` 5 + `WidgetModel` 3）：剩下唯一可做的批次
 
-2026-12-04 看文件时确认：那 5 条里三条是 `availableText` 的取值（「不限额」「不可用」两处写出），
-两条是 `status` 分支里的状态词。**它们不是「渲染时才组句」，而是写进 `WidgetQuotaProvider` 存下来的值**，
-而 `availableText` 同时被当**条件**用（`window.availableText?.let { ... }`、`takeIf { it == "—" }` 一类）。
-按 ADR-ARCH-265 的判据，这已经不是文案迁移，而是**把「百分比 / 绝对量 / 不限额 / 缺值」拆成语义类型**
-（与 ADR-ARCH-324 在 `WidgetQuotaWindow` 上想做的事同一件）。**留给单独一批**，别当零散小口子做。
+**现状**：`WidgetQuotaWindow.availableText: String` 一个字段装了五种东西——百分比（`57%`）、
+上游给的绝对量文本（`剩 12K`）、`不限额`、`不可用`、状态词（`需授权`/`不支持`）。
+`availableText` 全仓 19 处引用，其中 8 处是渲染、其余是构造与测试。
+**它同时被当条件用**（`window.availableText?.let { … }`、`takeIf { it == "—" }` 一类），
+所以按 ADR-ARCH-265 的判据，这不是文案迁移，而是拆语义类型。
+
+**建议的形状**（与 `QuotaNotice`/`CalendarNotice` 同构，但多一层「值」）：
+
+```kotlin
+sealed interface WidgetQuotaValue {
+    data class Percent(val percent: Int) : WidgetQuotaValue        // "57%"
+    data class Text(val text: String) : WidgetQuotaValue           // "剩 12K" 这类上游给的量
+    data object Unlimited : WidgetQuotaValue                       // 不限额
+    data object Unavailable : WidgetQuotaValue                     // 不可用
+    data class Status(val status: QuotaProviderStatus) : WidgetQuotaValue  // 需授权 / 不支持
+}
+fun WidgetQuotaValue.render(look: TextLookup): String
+```
+
+**六个渲染点**：`WidgetCardRows`（两处，含「… 历史」后缀）、`WidgetGraphics`（缺值兜底 `—`）、
+`WidgetCycling`（读屏整句）、`WidgetLayout`（`widgetQuotaValue` 两个分支）。
+**三个产出点**：`WidgetStateRepository.mapWindow`（需授权/不支持/不可用/不限额/绝对量）、
+`widgetProgressQuotaWindow`（百分比）、`WidgetModel.widgetRemainingQuotaText`（`剩 N`，
+建议改成 `Text(formatCompactNumber(...))`，把「剩」字交给模板）。
+
+**为什么值得做**：拆完之后 `availableText` 这个「值和句子混装」的字段消失，
+`"不限额"`/`"不可用"`/`"需授权"` 三句各归其位，而且**判断「有没有值」不再靠比较字符串**。
+**风险**：19 处引用 + 6 个渲染点 + 一批测试夹具，**需要一整轮预算**（前两次尝试都因为预算不够回滚）。
 
 #### `LedgerQuotaLogic.kt`（6 条）：`quotaAvailableAccessibilityLabel` 是「1 参数契约」，多处以函数引用在用
 
