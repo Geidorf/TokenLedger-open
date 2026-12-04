@@ -1187,4 +1187,9 @@
     <string name="calendar_table_cost">预估费用 %1$s</string>
     <string name="calendar_table_tokens">有效 Token %1$s</string>
     <string name="calendar_table_empty">当前响应没有活跃日期数据。</string>
+    <string name="top_action_back">返回上一级</string>
+    <string name="top_action_share_report">分享数据战报</string>
+    <string name="top_action_settings">打开设置</string>
+    <string name="top_status_refreshing_short">正在刷新</string>
+    <string name="top_action_refresh">刷新数据</string>
 </resources>

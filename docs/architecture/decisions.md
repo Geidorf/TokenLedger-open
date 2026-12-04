@@ -336,6 +336,7 @@
 - [ADR-ARCH-351](#adr-arch-351) 额度进度条与相对重置时间归零：整句入资源，别把「前缀 + 值」拆两半
 - [ADR-ARCH-352](#adr-arch-352) 日历摘要归零：同一句指标名在一次渲染里出现两次时先算好再复用
 - [ADR-ARCH-353](#adr-arch-353) 日历表 7 条收口：先把「中文标签 + 英文缺值」的根因修掉，再迁文案
+- [ADR-ARCH-354](#adr-arch-354) 顶栏 7 条里 6 条能迁、`onClickLabel` 那 1 条迁不动（二分结果）
 
 ---
 
@@ -7646,3 +7647,25 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 **收敛**：`V2CalendarTable.kt` **7 → 0**（归零、从基线移除）；安卓 283/57 → **276/56**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0（零差异）、`test:frontend` 331。
+
+## ADR-ARCH-354 顶栏 7 条里 6 条能迁、`onClickLabel` 那 1 条迁不动（二分结果）
+
+**背景**：先前在 `backlog.md` 记过「整批迁移让 5 张顶栏预览集体 `initializationError`」。这轮按记录做了二分，
+每次只加一项、跑一次 `android:screenshot`：
+
+| 加了什么 | 结果 |
+|---|---|
+| 三个图标的 `contentDescription`（返回/分享/设置） | 绿 |
+| 进度条 `contentDescription`（`semantics { }` 里那句，先算成局部量） | 绿 |
+| `if (loading) … else …` 的刷新按钮文案 | 绿 |
+| `Modifier.clickable(onClickLabel = …)` 的筛选入口 | **5 张预览集体 `initializationError`** |
+
+把 `onClickLabel` 换成 `LocalContext.current.resources.getString(...)` 也一样红——
+所以**不是 `stringResource` 的问题，而是「这个位置一动就红」**：`onClickLabel` 是 `Modifier.clickable`
+的参数，处于 `val openFilters = if (...) … else …` 的赋值位置，改动这一格的表达形态会让
+`PreviewAnnotationDescriptor` 在初始化阶段抛错（具体机制未查透，可能与该预览类加载时的
+合成/内联有关）。结论是**能迁的先迁，这一格留着并写清理由**，不要在下一批重复试。
+
+**收敛**：`V2TopBar.kt` **7 → 1**；安卓 276/56 → **270/56**。文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

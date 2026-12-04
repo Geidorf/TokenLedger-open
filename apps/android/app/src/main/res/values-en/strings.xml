@@ -1187,4 +1187,9 @@
     <string name="calendar_table_cost">Cost %1$s</string>
     <string name="calendar_table_tokens">Effective tokens %1$s</string>
     <string name="calendar_table_empty">This response has no active-day data.</string>
+    <string name="top_action_back">Back</string>
+    <string name="top_action_share_report">Share the report</string>
+    <string name="top_action_settings">Open settings</string>
+    <string name="top_status_refreshing_short">Refreshing</string>
+    <string name="top_action_refresh">Refresh</string>
 </resources>

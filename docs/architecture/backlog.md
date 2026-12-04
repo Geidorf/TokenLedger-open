@@ -49,15 +49,6 @@ logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/foo
 那条改成只守**仍然活着**的契约（`sr-only` 恢复说明 + `aria-describedby`）。
 走查：Playwright Chromium/WebKit × 1200×800 / 1280×860 四组，0 页面错误、0 越界控件。
 
-#### `ui/navigation/V2TopBar.kt`（7 条）：换 `stringResource` 后 5 张顶栏预览集体 `initializationError`
-
-2026-12-04 试过把顶栏的 7 条（`打开筛选`/`返回上一级`/`分享数据战报`/`打开设置`/`正在刷新`/`刷新数据`/`正在刷新数据`）
-换成 `stringResource`，编译与 89 个 JVM 测试类全绿，但 `android:screenshot` 里
-`V2NavigationShellScreenshotTest` 的 5 张 `V2TopBar*` 预览全部 `initializationError`（`PreviewAnnotationDescriptor.kt:138`），
-可复现两次；把改动整体还原后立刻恢复绿。**结论：不是文案问题，是预览/测量机制被触发的**，
-下次单独排查：先只换 4 条 `contentDescription`（不动 `onClickLabel` 与进度条 `contentDescription`）二分定位。
-不要在下一次「顺手」重试同一批。
-
 #### `ui/navigation/V2NavigationModels.kt`（11 条）：三个枚举 + 一个纯函数
 
 2026-12-04 试过把 `MobileDestination` / `InsightPane` / `TodayReviewAction` 的 `label` 换成 `labelRes`，
