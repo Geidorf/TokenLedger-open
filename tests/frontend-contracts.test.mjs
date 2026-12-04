@@ -1429,7 +1429,8 @@ test('Android 日历五级色阶图例与三处格子共用同一张表，不能
 });
 
 test('Android quota summary keeps one actionable accessibility node', () => {
-  assert.match(androidUiDeclaration('V2QuotaSummaryCard'), /\.clickable\(\s*role = Role\.Button,\s*onClickLabel = "打开额度详情",\s*onClick = onClick\s*\)\s*\.semantics\(mergeDescendants = true\)/);
+  // 点击标签已入资源（ADR-ARCH-359），锚点跟着改成资源取法。
+  assert.match(androidUiDeclaration('V2QuotaSummaryCard'), /\.clickable\(\s*role = Role\.Button,\s*onClickLabel = [\w.]+\.getString\(R\.string\.quota_summary_open_details\),\s*onClick = onClick\s*\)\s*\.semantics\(mergeDescendants = true\)/);
 });
 
 test('CI keeps Android screenshot goldens on the macOS source host', () => {
