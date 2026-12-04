@@ -333,6 +333,7 @@
 - [ADR-ARCH-348](#adr-arch-348) 位图渲染器的最后一个中文：给 `render` 加一个标签参数
 - [ADR-ARCH-349](#adr-arch-349) 额度同步提示改存枚举：句子的过期问题在「原因」这一层同样存在
 - [ADR-ARCH-350](#adr-arch-350) 自定义区间对话框整份归零：四条校验句先在 `remember` 外面取 `Resources`
+- [ADR-ARCH-351](#adr-arch-351) 额度进度条与相对重置时间归零：整句入资源，别把「前缀 + 值」拆两半
 
 ---
 
@@ -7575,5 +7576,31 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **收敛**：`V2CustomRangeDialog.kt` **8 → 0**（归零、从基线移除）；安卓 305/60 → **297/59**。
 文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-351 额度进度条与相对重置时间归零：整句入资源，别把「前缀 + 值」拆两半
+
+**背景**：`ui/quota/V2QuotaProgressBar.kt` 7 条（匀速线读屏句、两个判断词、重置相对时间的四档）、
+外加 `V2ProviderCard`/`V2QuotaWindow` 各两处「重置 / 上次记录重置」前缀。
+
+**做法**：
+1. `quotaPaceAccessibilityNote(...)` 与 `v2RelativeReset(...)` 各收一个 `TextLookup`；
+2. **「重置」不单独成键后拼接**：`"${prefix} ${resetsAt}"` 这种「前缀 + 值」在英文里语序不同
+   （`Reset 2026-12-05` / `Last seen reset …`），所以整句是一个模板 `quota_reset_full = "%1$s %2$s"`，
+   前缀本身另有两键——**词序由模板决定，不由调用点决定**（ADR-ARCH-307 的同一条道理）；
+3. `quotaFullTimestamp` 可空，`TextLookup.text(...)` 的实参不接受 null，先 `?: common_unknown` 兜底。
+
+**两个坑**：
+1. **加了重名的键**：`quota_pace_note` 早就存在（是「竖线含义」那句长说明），新键撞名后
+   aapt2 直接报 `Found item String/quota_pace_note more than one time`——**加键前先 `grep` 一遍**（老教训再犯一次）。
+   改名为 `quota_pace_a11y_note` 后正常。
+2. **`git` 里看不见的静默失败**：有一处 `str.replace` 目标串对不上（原文换行位置不同），脚本没 assert 就静默跳过，
+   于是主代码仍留旧写法，`test:frontend` 报「锚点不匹配」才暴露。**批量替换一律带 assert**。
+
+**契约测试**：两条锚点（`v2RelativeReset(window.resetsAt, LocalLedgerNow.current())` 与
+`val resetText = …$resetsAt`）随签名/模板形态同步更新。
+
+**收敛**：`V2QuotaProgressBar.kt` **7 → 0**（归零、从基线移除）；安卓 297/59 → **290/58**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。

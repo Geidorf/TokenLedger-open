@@ -528,3 +528,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 位图渲染器里的「网关」：`render`/`draw` 各加一个 `gatewayLabel` 参数，渲染器不碰 `Resources` | 标签由调用方取资源传入，`remember` 的 key 带上它以免切语言后复用旧位图。`RoutingLiveWidget` 1 → 0（归零），安卓 316/62 → 315/61，截图零重录 | ADR-ARCH-348 |
 | 额度同步协调器 8 条：两类 warning、两类 Unsynced 原因、四类失败分类 | 新增 `QuotaNotice` 枚举（九个值），`Available.warning`/`Unsynced`/`Unavailable` 都存原因、渲染侧取资源；协调器里不再有任何用户可见字符串。`QuotaSyncCoordinator` 8 → 0（归零）、`DashboardUiState` 2 → 1，安卓 315/61 → 305/60 | ADR-ARCH-349 |
 | 自定义区间对话框 8 条：四条校验句、标题、应用、取消、未来日期提示 | 按钮/标题直接 `stringResource`；校验句在 `remember` 外先取 `Resources` 并加进 key。`V2CustomRangeDialog` 8 → 0（归零），安卓 305/60 → 297/59，截图零重录 | ADR-ARCH-350 |
+| 额度进度条 7 条 + 两处「重置」前缀：匀速线读屏句、判断词、相对重置四档 | 两个纯函数收 `TextLookup`；「前缀 + 值」整句入模板而不是拼接；撞名的 `quota_pace_note` 改名 `quota_pace_a11y_note`。契约锚点同步。`V2QuotaProgressBar` 7 → 0（归零），安卓 297/59 → 290/58 | ADR-ARCH-351 |

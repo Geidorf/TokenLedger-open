@@ -34,6 +34,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 额度剩余量的三档配色。**颜色只表达还剩多少**，供应商身份交给行首的圆点与名字，
@@ -141,26 +144,34 @@ internal fun quotaPaceRemainingFraction(windowMinutes: Int?, resetsAt: String?, 
 }
 
 /** 匀速线的读屏说法：「按时间匀速应剩 40%，用得偏快」。与条同为四舍五入后的整数百分比比较。 */
-internal fun quotaPaceAccessibilityNote(remainingFraction: Float, pace: Float): String {
+internal fun quotaPaceAccessibilityNote(
+    remainingFraction: Float,
+    pace: Float,
+    look: TextLookup
+): String {
     val remaining = Math.round(remainingFraction * 100f)
     val expected = Math.round(pace * 100f)
-    val verdict = if (remaining < expected) "用得偏快" else "没有超出匀速"
-    return "按时间匀速应剩 $expected%，$verdict"
+    val verdict = if (remaining < expected) {
+        look.text(R.string.quota_pace_faster)
+    } else {
+        look.text(R.string.quota_pace_on_track)
+    }
+    return look.text(R.string.quota_pace_a11y_note, expected, verdict)
 }
 
 /**
  * 相对重置时间。外层只需要「什么时候回血」这个量级；精确时间戳留在详情抽屉里。
  * 解析不出来时退回原字符串，不编造。
  */
-internal fun v2RelativeReset(raw: String?, now: Instant): String? {
+internal fun v2RelativeReset(raw: String?, now: Instant, look: TextLookup): String? {
     // 解析不出来时返回 null（ADR-ARCH-258）：「未知」这两个字由调用点从资源取。
     val instant = raw?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
     val minutes = Duration.between(now, instant).toMinutes()
     return when {
-        minutes < 0L -> "已到期"
-        minutes < 60L -> "${minutes} 分钟后"
-        minutes < 60L * 24L -> "${minutes / 60L} 小时后"
-        else -> "${minutes / (60L * 24L)} 天后"
+        minutes < 0L -> look.text(R.string.quota_reset_expired)
+        minutes < 60L -> look.text(R.string.quota_reset_minutes, minutes)
+        minutes < 60L * 24L -> look.text(R.string.quota_reset_hours, minutes / 60L)
+        else -> look.text(R.string.quota_reset_days, minutes / (60L * 24L))
     }
 }
 

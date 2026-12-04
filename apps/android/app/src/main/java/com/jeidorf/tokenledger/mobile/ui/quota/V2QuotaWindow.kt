@@ -39,6 +39,7 @@ import com.jeidorf.tokenledger.mobile.renderWindowLabel
 import com.jeidorf.tokenledger.mobile.quotaWindowAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -48,9 +49,20 @@ internal fun V2QuotaWindow(palette: MobileV2Palette, provider: QuotaProviderEnve
     val res = LocalContext.current.resources
     val valueText = quotaValueLabel(value, res) ?: presentation.status.renderLabel(res)
     val name = window.renderWindowLabel(res, provider.renderDisplayName(res))
-    val resetText = "${if (value == null) "上次记录重置" else "重置"} ${quotaFullTimestamp(window.resetsAt)}"
-    val compactResetText =
-        "${if (value == null) "上次记录重置" else "重置"} ${v2RelativeReset(window.resetsAt, LocalLedgerNow.current())}"
+    // 「重置」/「上次记录重置」是句子的前缀，两种语言里词序不同，所以整句入资源（ADR-ARCH-351）。
+    val windowLook = ResourceTextLookup(res)
+    val resetPrefixRes = if (value == null) R.string.quota_reset_last_known else R.string.quota_reset_prefix
+    val resetText = windowLook.text(
+        R.string.quota_reset_full,
+        windowLook.text(resetPrefixRes),
+        quotaFullTimestamp(window.resetsAt) ?: res.getString(R.string.common_unknown)
+    )
+    val compactResetText = windowLook.text(
+        R.string.quota_reset_full,
+        windowLook.text(resetPrefixRes),
+        v2RelativeReset(window.resetsAt, LocalLedgerNow.current(), windowLook)
+            ?: res.getString(R.string.common_unknown)
+    )
     val severity = (value as? QuotaDisplayValue.Progress)
         ?.let { quotaSeverityForFraction(v2QuotaRemainingFraction(it)) }
     val statusColor = when {

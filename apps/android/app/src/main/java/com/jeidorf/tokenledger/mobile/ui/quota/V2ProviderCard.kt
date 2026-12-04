@@ -87,6 +87,7 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.QuotaValueText
 import com.jeidorf.tokenledger.mobile.quotaValueText
 import com.jeidorf.tokenledger.mobile.render
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 internal fun V2ProviderCard(
@@ -301,11 +302,15 @@ internal fun V2ProviderWindowRow(
     val providerName = provider.renderDisplayName(androidRes)
     val name = window.renderWindowLabel(androidRes, providerName)
     val resetsAt = quotaFullTimestamp(window.resetsAt) ?: androidRes.getString(R.string.common_unknown)
-    val resetText = "${if (value == null) "上次记录重置" else "重置"} $resetsAt"
-    val compactResetText =
-        "${if (value == null) "上次记录重置" else "重置"} ${
-            v2RelativeReset(window.resetsAt, LocalLedgerNow.current()) ?: androidRes.getString(R.string.common_unknown)
-        }"
+    val cardLook = ResourceTextLookup(androidRes)
+    val resetPrefixRes = if (value == null) R.string.quota_reset_last_known else R.string.quota_reset_prefix
+    val resetText = cardLook.text(R.string.quota_reset_full, cardLook.text(resetPrefixRes), resetsAt)
+    val compactResetText = cardLook.text(
+        R.string.quota_reset_full,
+        cardLook.text(resetPrefixRes),
+        v2RelativeReset(window.resetsAt, LocalLedgerNow.current(), cardLook)
+            ?: androidRes.getString(R.string.common_unknown)
+    )
     val severity = (value as? QuotaDisplayValue.Progress)
         ?.let { quotaSeverityForFraction(v2QuotaRemainingFraction(it)) }
     val now = LocalLedgerNow.current()
@@ -319,7 +324,7 @@ internal fun V2ProviderWindowRow(
         ?.let { quotaPaceRemainingFraction(window.windowMinutes, window.resetsAt, now) }
     // 匀速线只画在画布上，读屏要靠这里的文字拿到同样的比较（父级 clearAndSetSemantics 会吞掉子节点语义）。
     val paceNote = if (remainingFraction != null && pace != null) {
-        quotaPaceAccessibilityNote(remainingFraction, pace)
+        quotaPaceAccessibilityNote(remainingFraction, pace, ResourceTextLookup(androidRes))
     } else null
     val statusColor = when {
         presentation.status == QuotaWindowStatus.Stale ||

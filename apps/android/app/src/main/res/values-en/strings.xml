@@ -1168,4 +1168,14 @@
     <string name="range_error_too_long">The range can be at most 731 days</string>
     <string name="range_error_start_in_future">The start date cannot be after today</string>
     <string name="range_hint_end_in_future">Ending after today clips the window to now.</string>
+    <string name="quota_pace_faster">spending fast</string>
+    <string name="quota_pace_a11y_note">On pace %1$d%% left, %2$s</string>
+    <string name="quota_pace_on_track">on pace</string>
+    <string name="quota_reset_expired">already reset</string>
+    <string name="quota_reset_minutes">in %1$d min</string>
+    <string name="quota_reset_hours">in %1$d h</string>
+    <string name="quota_reset_days">in %1$d d</string>
+    <string name="quota_reset_prefix">Reset</string>
+    <string name="quota_reset_last_known">Last seen reset</string>
+    <string name="quota_reset_full">%1$s %2$s</string>
 </resources>

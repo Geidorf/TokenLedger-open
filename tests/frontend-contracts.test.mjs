@@ -1249,7 +1249,8 @@ test('Android quota windows and quota wall preserve long identities at every den
   assert.match(quotaWindow, /val name = window\.renderWindowLabel\(androidRes, providerName\)/);
   // ADR-ARCH-258：`quotaFullTimestamp` 变成可空，「未知」由这一行从资源补；
   // 守的仍是「重置文案带完整时间戳」——先解析成 resetsAt，再拼进 resetText。
-  assert.match(quotaWindow, /val resetsAt = quotaFullTimestamp\(window\.resetsAt\)[\s\S]{0,120}?val resetText = [\s\S]{0,80}?\$resetsAt/);
+  // ADR-ARCH-351：重置整句改走资源模板，`resetsAt` 作为占位符实参传入，不再字符串插值。
+  assert.match(quotaWindow, /val resetsAt = quotaFullTimestamp\(window\.resetsAt\)[\s\S]{0,400}?val resetText = [\s\S]{0,200}?resetsAt/);
   const narrowQuotaRow = between(quotaWindow, 'Column(verticalArrangement', '} else {');
   const regularQuotaRow = tailFrom(quotaWindow, '} else {');
   for (const row of [narrowQuotaRow, regularQuotaRow]) {
@@ -1276,7 +1277,8 @@ test('Android quota windows and quota wall preserve long identities at every den
   // 「现在」必须是注入进来的：这行渲染的是相对时间（`重置 4 小时后`），
   // 直接读系统时钟就会让钉死绝对时间戳的截图夹具每过一小时自己变红一次。
   assert.match(quotaWindow,
-    /val compactResetText =[\s\S]{0,200}?v2RelativeReset\(window\.resetsAt, LocalLedgerNow\.current\(\)\)/u);
+    // 相对重置时间改为收文本通道（ADR-ARCH-351），锚点跟着改到三参数形式。
+    /val compactResetText =[\s\S]{0,400}?v2RelativeReset\(window\.resetsAt, LocalLedgerNow\.current\(\), \w+\)/u);
   assert.match(regularQuotaRow, /Text\(\s*compactResetText,[\s\S]{0,220}?maxLines = 1, overflow = TextOverflow\.Ellipsis\s*\)/);
   assert.match(quotaWindow, /contentDescription = quotaWindowAccessibilityDescription\([\s\S]{0,300}?resetText/);
 

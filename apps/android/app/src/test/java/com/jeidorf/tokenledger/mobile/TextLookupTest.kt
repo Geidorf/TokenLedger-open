@@ -113,6 +113,16 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.routing_live_open_hint to "双击打开 TokenLedger",
         R.string.routing_live_a11y_signed_out to "实时路由；需要登录；双击打开 TokenLedger",
         R.string.widget_routing_request to "请求",
+        R.string.quota_pace_faster to "用得偏快",
+        R.string.quota_pace_on_track to "没有超出匀速",
+        R.string.quota_pace_a11y_note to "按时间匀速应剩 %1\$d%%，%2\$s",
+        R.string.quota_reset_expired to "已到期",
+        R.string.quota_reset_minutes to "%1\$d 分钟后",
+        R.string.quota_reset_hours to "%1\$d 小时后",
+        R.string.quota_reset_days to "%1\$d 天后",
+        R.string.quota_reset_prefix to "重置",
+        R.string.quota_reset_last_known to "上次记录重置",
+        R.string.quota_reset_full to "%1\$s %2\$s",
     )
 )
 

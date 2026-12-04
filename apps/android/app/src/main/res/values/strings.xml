@@ -1168,4 +1168,14 @@
     <string name="range_error_too_long">时间范围最长为 731 天</string>
     <string name="range_error_start_in_future">开始日期不能晚于今天</string>
     <string name="range_hint_end_in_future">结束日期超过今天时，当前窗口会截到现在。</string>
+    <string name="quota_pace_faster">用得偏快</string>
+    <string name="quota_pace_a11y_note">按时间匀速应剩 %1$d%%，%2$s</string>
+    <string name="quota_pace_on_track">没有超出匀速</string>
+    <string name="quota_reset_expired">已到期</string>
+    <string name="quota_reset_minutes">%1$d 分钟后</string>
+    <string name="quota_reset_hours">%1$d 小时后</string>
+    <string name="quota_reset_days">%1$d 天后</string>
+    <string name="quota_reset_prefix">重置</string>
+    <string name="quota_reset_last_known">上次记录重置</string>
+    <string name="quota_reset_full">%1$s %2$s</string>
 </resources>
