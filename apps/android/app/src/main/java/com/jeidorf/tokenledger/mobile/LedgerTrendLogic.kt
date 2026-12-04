@@ -78,16 +78,21 @@ internal data class DeltaPresentation(
 
 internal fun deltaPresentation(delta: MetricDelta?): DeltaPresentation {
     if (delta == null) return DeltaPresentation(DeltaLabelKind.Unavailable, null, DeltaTone.Neutral)
+    // 非有限的变化率（NaN / ±Infinity）不是「涨了多少」，是「算不出来」（ADR-ARCH-392）：
+    // 先判有限性，再决定是否走 Percent——否则格式化返回 null，界面会渲染成空白却仍带涨跌色。
+    val percent = delta.percent?.takeIf { it.isFinite() }
     val kind = when {
         delta.direction == "new" -> DeltaLabelKind.New
-        delta.percent == null -> DeltaLabelKind.NoBaseline
+        percent == null && delta.percent == null -> DeltaLabelKind.NoBaseline
+        percent == null -> DeltaLabelKind.Unavailable
         else -> DeltaLabelKind.Percent
     }
     // 数字写法走共用的变化率格式（R-11）；此前这里跟随系统 Locale（德语系统写 +12,5%）。
-    val label = if (kind == DeltaLabelKind.Percent) formatChangePercentOrNull(delta.percent!!) else null
-    val tone = when (delta.direction) {
-        "down" -> DeltaTone.Positive
-        "up", "new" -> DeltaTone.Warning
+    val label = if (kind == DeltaLabelKind.Percent) formatChangePercentOrNull(percent!!) else null
+    val tone = when {
+        kind == DeltaLabelKind.Unavailable -> DeltaTone.Neutral
+        delta.direction == "down" -> DeltaTone.Positive
+        delta.direction == "up" || delta.direction == "new" -> DeltaTone.Warning
         else -> DeltaTone.Neutral
     }
     return DeltaPresentation(kind, label, tone)

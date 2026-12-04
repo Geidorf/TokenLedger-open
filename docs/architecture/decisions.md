@@ -374,6 +374,7 @@
 - [ADR-ARCH-389](#adr-arch-389) 死 CSS 收尾：用「模板取值域」证明，差集为 0 即没有可安全删除的类
 - [ADR-ARCH-390](#adr-arch-390) 把「结构性大件」按判断而非行数结案：(1)/(1b) 到安全上限、(3) 决定不做
 - [ADR-ARCH-391](#adr-arch-391) 评审 P1 修复（第一批）：能力不足不再泄露 "capability"、百分号不再双转义
+- [ADR-ARCH-392](#adr-arch-392) 非有限变化率：先判有限性，再决定走不走 Percent
 
 ---
 
@@ -8415,3 +8416,17 @@ root.walkRules(rule => {
 
 **教训**：`%%` 只在**会走格式化**的字符串里正确；无参字符串里它就是两个字符。
 中英两侧由不同人写时最容易一边多一层——所以这条体检要按**两种语言**一起扫。
+
+## ADR-ARCH-392 非有限变化率：先判有限性，再决定走不走 Percent
+
+**背景**：`LedgerTrendLogic.deltaPresentation` 只要 `percent != null` 就走 `Percent`，
+而 `formatChangePercentOrNull` 对 NaN / ±Infinity 返回 null → `percentText` 为空，
+界面上是**空白**但箭头与颜色仍按「涨」渲染（`Models.kt` 的兼容解析确实能产出这种值）。
+
+**做法**：把 `delta.percent` 先过 `takeIf { it.isFinite() }`：
+- `null` → `NoBaseline`（没有基线）；
+- 非有限 → `Unavailable`（**算不出来**），并且 `tone = Neutral`——不渲染空白、不染色。
+测试补了 NaN 一条：`kind == Unavailable && tone == Neutral`。
+
+**判据**：**「有没有值」和「值能不能用」是两件事**。前者用 null 表达，后者要用有限性判断；
+把两者混成一个 `percent != null` 会在 NaN 上同时错两次（显示空白 + 着色）。

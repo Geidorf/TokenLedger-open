@@ -1312,6 +1312,10 @@ class LedgerUiLogicTest {
     @Test
     fun missingAndZeroBaselineDeltasAreNeverRenderedAsFakePercentages() {
         assertEquals(DeltaLabelKind.Unavailable, deltaPresentation(null).kind)
+        // 非有限变化率：走「不可得 + 中性色」，不渲染空白、不染色（ADR-ARCH-392）。
+        val nan = deltaPresentation(MetricDelta(absolute = 1.0, percent = Double.NaN, direction = "up"))
+        assertEquals(DeltaLabelKind.Unavailable, nan.kind)
+        assertEquals(DeltaTone.Neutral, nan.tone)
         val newUsage = deltaPresentation(MetricDelta(absolute = 100.0, percent = null, direction = "new"))
         assertEquals(DeltaLabelKind.New, newUsage.kind)
         assertEquals(DeltaTone.Warning, newUsage.tone)
