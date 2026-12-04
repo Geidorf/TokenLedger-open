@@ -1149,4 +1149,7 @@
     <string name="routing_live_title">Live routing</string>
     <string name="routing_live_a11y_signed_out">Live routing; sign-in needed; double tap to open TokenLedger</string>
     <string name="routing_live_open_hint">Double tap to open TokenLedger</string>
+    <string name="routing_live_empty_signed_out">Open TokenLedger and sign in to see live routing</string>
+    <string name="routing_live_empty_too_small">Enlarge to show live routing</string>
+    <string name="routing_rerouted_badge">rerouted</string>
 </resources>

@@ -1149,4 +1149,7 @@
     <string name="routing_live_title">实时路由</string>
     <string name="routing_live_a11y_signed_out">实时路由；需要登录；双击打开 TokenLedger</string>
     <string name="routing_live_open_hint">双击打开 TokenLedger</string>
+    <string name="routing_live_empty_signed_out">打开 TokenLedger 登录后显示实时路由</string>
+    <string name="routing_live_empty_too_small">请放大以显示实时路由</string>
+    <string name="routing_rerouted_badge">已切换</string>
 </resources>

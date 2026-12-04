@@ -329,6 +329,7 @@
 - [ADR-ARCH-344](#adr-arch-344) 筛选面板整份归零：`@Composable` 不是标在函数签名上就一定成立
 - [ADR-ARCH-345](#adr-arch-345) 路由舞台整份归零：一个纯函数收通道，两段分句留下前导分号
 - [ADR-ARCH-346](#adr-arch-346) 路由 live 模型整份归零：`look` 早在签名里，缺的只是「先看原文再写模板」
+- [ADR-ARCH-347](#adr-arch-347) 路由 live 挂件：7 条进资源，`网关` 留给位图渲染器
 
 ---
 
@@ -7494,3 +7495,21 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 安卓 342/63 → **323/62**。文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-347 路由 live 挂件：7 条进资源，`网关` 留给位图渲染器
+
+**背景**：`widget/RoutingLiveWidget.kt` 剩 8 条——登录/尺寸两极的「标题 + 说明」、卡片标题、
+「暂无请求」、「已切换」徽标，以及画在位图里的「网关」。
+
+**做法**：前 7 条就地换 `liveLook.text(...)`（`RoutingLiveCard` / `RoutingLiveRowLine` 各建一次通道）；
+能复用的照旧复用：`! 需要登录` 用 `widget_center_need_login_title`、`尺寸不足` 用 `widget_need_larger`、
+`实时路由` 用 `routing_live_title`、`暂无请求` 用 `routing_live_empty_no_requests`。
+
+**剩下的「网关」不动**：它由 `RoutingLiveFrameRenderer.render(view, w, h, density, night)` 画进位图，
+而那是个**只有 Canvas、没有 Resources** 的纯渲染器（位图结果还会被缓存/比对）。硬塞通道会把渲染器
+变成「需要 Android 资源」的对象；正解是给 `render` 加一个 `gatewayLabel: String` 参数由调用方传，
+涉及 `render` / `draw` 两个签名和全部调用点，**单独一批做**，别混在文案迁移里。
+
+**收敛**：`RoutingLiveWidget.kt` **8 → 1**；安卓 323/62 → **316/62**。文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0。

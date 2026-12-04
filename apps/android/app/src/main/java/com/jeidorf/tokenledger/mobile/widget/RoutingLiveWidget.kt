@@ -150,8 +150,14 @@ private fun RoutingLiveBody(state: RoutingLiveWidgetState, theme: WidgetThemeMod
         ) {
             val plan = routingLiveLayout(size.width.value, size.height.value, fontScale)
             when {
-                view == null -> LiveCenterMessage("! 需要登录", "打开 TokenLedger 登录后显示实时路由")
-                !plan.sufficient -> LiveCenterMessage("尺寸不足", "请放大以显示实时路由")
+                view == null -> LiveCenterMessage(
+                    liveLook.text(R.string.widget_center_need_login_title),
+                    liveLook.text(R.string.routing_live_empty_signed_out)
+                )
+                !plan.sufficient -> LiveCenterMessage(
+                    liveLook.text(R.string.widget_need_larger),
+                    liveLook.text(R.string.routing_live_empty_too_small)
+                )
                 else -> RoutingLiveCard(view, plan, colors)
             }
         }
@@ -160,6 +166,7 @@ private fun RoutingLiveBody(state: RoutingLiveWidgetState, theme: WidgetThemeMod
 
 @Composable
 private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colors: WidgetColors) {
+    val liveLook = ResourceTextLookup(LocalContext.current.resources)
     val context = LocalContext.current
     val size = LocalSize.current
     Column(GlanceModifier.fillMaxSize()) {
@@ -167,7 +174,7 @@ private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colo
             GlanceModifier.fillMaxWidth().height(plan.headerHeightDp.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LiveText("实时路由", colors.text, 12.sp, FontWeight.Bold)
+            LiveText(liveLook.text(R.string.routing_live_title), colors.text, 12.sp, FontWeight.Bold)
             Spacer(GlanceModifier.width(8.dp))
             Box(GlanceModifier.size(6.dp).cornerRadius(4.dp).background(liveToneColor(colors, view.statusTone))) {}
             Spacer(GlanceModifier.width(4.dp))
@@ -191,7 +198,7 @@ private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colo
             )
         }
         if (view.rows.isEmpty()) {
-            LiveText(view.emptyText ?: "暂无请求", colors.muted, 11.sp, maxLines = 2,
+            LiveText(view.emptyText ?: liveLook.text(R.string.routing_live_empty_no_requests), colors.muted, 11.sp, maxLines = 2,
                 modifier = GlanceModifier.fillMaxWidth().padding(top = 4.dp))
         } else {
             view.rows.take(plan.rowCount).forEach { row -> RoutingLiveRowLine(row, plan.rowHeightDp, colors) }
@@ -201,6 +208,7 @@ private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colo
 
 @Composable
 private fun RoutingLiveRowLine(row: RoutingLiveRow, heightDp: Float, colors: WidgetColors) {
+    val liveLook = ResourceTextLookup(LocalContext.current.resources)
     Row(
         GlanceModifier.fillMaxWidth().height(heightDp.dp).semantics { contentDescription = row.accessibility },
         verticalAlignment = Alignment.CenterVertically
@@ -213,7 +221,7 @@ private fun RoutingLiveRowLine(row: RoutingLiveRow, heightDp: Float, colors: Wid
             11.sp, FontWeight.Medium, modifier = GlanceModifier.defaultWeight()
         )
         if (row.rerouted) {
-            LiveText("已切换", colors.amber, 10.sp)
+            LiveText(liveLook.text(R.string.routing_rerouted_badge), colors.amber, 10.sp)
             Spacer(GlanceModifier.width(6.dp))
         }
         LiveText(row.ago, colors.muted, 10.sp, align = TextAlign.End)
