@@ -368,6 +368,7 @@
 - [ADR-ARCH-383](#adr-arch-383) 挂件额度窗口拆出 `WidgetQuotaValue`：值不是句子，状态词才是
 - [ADR-ARCH-384](#adr-arch-384) 挂件最后两条：`Remaining` 只存数字、「替代·X」收 `look`
 - [ADR-ARCH-385](#adr-arch-385) 趋势下钻的可选性文案：删掉重复的那一句，让既有分支负责
+- [ADR-ARCH-386](#adr-arch-386) 旧侧栏残余簇删除：先按「选择器里的类全是死的」筛，再靠双引擎走查收尾
 
 ---
 
@@ -8284,3 +8285,24 @@ fun WidgetQuotaValue.render(look: TextLookup): String
 **收敛**：`DrillDownCoordinator.kt` **1 → 0**（整份归零、从基线移除）；安卓 117/23 → **116/22**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-386 旧侧栏残余簇删除：先按「选择器里的类全是死的」筛，再靠双引擎走查收尾
+
+**背景**：ADR-ARCH-320 只删了 `.app-sidebar` 作用域内的规则，`src/index.css` 里还留着一批**独立存在的**
+旧侧栏残余（`.sidebar-nav`、`.sidebar-actions`、`.sidebar-brand`、`.sidebar-compact-btn`、
+`.sidebar-wallpaper-actions/row`、`.sidebar-status-recovery`），以及设置页的两组旧类与 `tl-skeleton`。
+
+**做法**：
+1. 全语料扫描（`src/**/*.ts(x)`、`tests/**/*.mjs`、`src-tauri/**/*.rs` + 模板字符串）算出**没人用的类名**；
+2. **删规则的条件是「选择器里的类名全是死的」**——只要还混着一个活类（`.sidebar-nav.tl-seg` 里的 `tl-seg`），
+   就整块保留，避免把活的复合选择器删坏；
+3. 一条断言都没改：`grep` 确认没有测试碰这些类名（与 ADR-ARCH-320 那一簇不同，那次有三条断言要处理）。
+
+**两个坑**：
+- **`tl-empty-banner` 看着像死的，其实活着**：`EmptyState.tsx` 写的是 `tl-empty tl-empty-${variant}`，
+  动态拼接。所以扫描必须把模板字符串里的**前缀/后缀片段**也纳入判断，否则会删掉正在用的变体样式。
+- **`test:e2e` 的输出里有一串「看起来像失败」的列表**，其实是 **skipped**（108 条），
+  真正的结论在最后一行：`616 passed`。看最后一行，别看中间。
+
+**收敛**：`src/index.css` **8,778 → 8,583 行**（删 23 个规则块、约 196 行）。
+**验证**：`test:frontend` 331、`typecheck`、`vite build`、`npm run test:e2e` 616 passed / 0 failed。

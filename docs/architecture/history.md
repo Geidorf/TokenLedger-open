@@ -563,3 +563,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 挂件额度窗口 5 条：值/不限额/需授权/不支持/不可用 混装在一个字符串字段里 | 拆出 `WidgetQuotaValue`（Percent/Text/Unlimited/Unavailable/Status），三个产出点与六个渲染点跟着改；`Status` 复用 `statusLabel`，只新增「不限额」一键。`WidgetStateRepository` 5 → 0、`WidgetModel` 3 → 2，安卓 125/25 → 119/24，截图零重录 | ADR-ARCH-383 |
 | 挂件最后 2 条：`剩 N`、`替代·X` | `WidgetQuotaValue.Remaining` 只存数字、模板负责「剩」；`formatWidgetWindowLabel` 收 `look`；测试从断言 `"—"` 改成断言 `Unavailable`/`Remaining("0")`。`WidgetModel` 2 → 0（归零），安卓 119/24 → 117/23 | ADR-ARCH-384 |
 | 趋势下钻可选性文案 1 条（与既有资源句重复） | 置 null，让同一函数里已有的 `Local(… drill_down_error_date_untrusted)` 分支负责；同一句不再存两份。`DrillDownCoordinator` 1 → 0（归零），安卓 117/23 → 116/22，截图零重录 | ADR-ARCH-385 |
+| 旧侧栏残余簇：12 个死类、23 个规则块 | 按「选择器里的类全是死的」筛选删除，`.sidebar-nav.tl-seg` 因含活类整块保留；零断言改动。`src/index.css` 8,778 → 8,583 行，`test:e2e` 616 passed / 0 failed | ADR-ARCH-386 |

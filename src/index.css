@@ -385,14 +385,6 @@
     overscroll-behavior: contain;
   }  @media (forced-colors: active) {  }
 
-  .sidebar-brand {
-    display: grid;
-    grid-template-columns: 32px minmax(0, 1fr);
-    gap: 10px;
-    align-items: center;
-    padding: 2px 6px 12px;
-  }
-
   /* 品牌与文字共用主题表面，符号颜色跟随明暗主题和系统高对比度。 */
   .sidebar-logo {
     display: grid;
@@ -401,18 +393,6 @@
     place-items: center;
     border-radius: 9px;
     color: var(--color-primary);
-  }  .sidebar-nav,
-  .sidebar-actions {
-    display: grid;
-    /* 单列写成 minmax(0, 1fr)：默认的 auto 轨道会被某个孩子的 min-content
-       撑破容器，而 .app-shell 是 overflow: hidden，撑出去的部分直接被裁。 */
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-
-  /* 44px rows sit edge to edge; their 40px fills keep a 4px rhythm. */
-  .sidebar-nav {
-    gap: 0;
   }
 
   /* Primary navigation (T10.150): the active pill is the shared sliding
@@ -461,17 +441,6 @@
   .sidebar-nav.tl-seg > .nav-item-active::before,
   .sidebar-nav.tl-seg > .nav-item-active:hover::before {
     background: transparent;
-  }
-
-  .sidebar-actions {
-    flex: none;
-    padding-top: var(--space-1);
-  }
-
-  .sidebar-wallpaper-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
   }
 
   .sidebar-wallpaper-actions .icon-command {
@@ -1443,8 +1412,6 @@
   }
 
   /* ----- Dashboard grid + chart panels --------------------------------- */
-
-
 
   .panel {
     min-width: 0;
@@ -2533,7 +2500,6 @@
     white-space: nowrap;
   }
 
-
   .settings-value {
     display: -webkit-box;
     min-width: 0;
@@ -2572,15 +2538,6 @@
     padding: 2px 7px;
     color: var(--color-info);
     font-family: var(--font-mono);
-  }
-
-  .settings-code-command {
-    max-width: 100%;
-    overflow: visible;
-    overflow-wrap: anywhere;
-    text-overflow: clip;
-    user-select: text;
-    white-space: normal;
   }
 
   .settings-code-command + .secondary-inline {
@@ -2914,30 +2871,6 @@
     font-weight: var(--weight-title);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
-  }
-
-  /* Quick-start guide list inside a disclosure */
-  .settings-guide-list {
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .settings-guide-list dt {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--color-text-primary);
-    font-size: 12.5px;
-    font-weight: 600;
-  }
-
-  .settings-guide-list dd {
-    margin: 3px 0 0;
-    color: var(--color-text-tertiary);
-    font-size: 12px;
-    line-height: 1.55;
   }
 
   .settings-editor-row {
@@ -4036,8 +3969,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-
-
   .settings-page {
     width: min(100%, 900px);
   }
@@ -4084,14 +4015,6 @@
     line-height: 1;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .sidebar-compact-btn {
-    flex: 0 0 44px;
-    width: 44px;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0;
   }  .app-content {
     padding: var(--space-4);
   }
@@ -4099,7 +4022,6 @@
   .metrics-grid {
     grid-template-columns: 1fr;
   }
-
 
   .settings-row {
     align-items: flex-start;
@@ -4962,7 +4884,6 @@
   }
 }
 
-
 /* ==========================================================================
    Apple-style polish
    --------------------------------------------------------------------------
@@ -5303,7 +5224,6 @@
     font-weight: var(--weight-label);
     white-space: nowrap;
   }
-
 
   /* T10.150：卡内小指标条去掉外框与格子边框（5.4 规格），只靠
      .comparison-kpi 的细分隔线区分单元格；border/background 两个声明仍然
@@ -6774,11 +6694,6 @@
   max-width: 68ch;
 }
 
-
-
-
-
-
 /* Readable model shortcuts may wrap to several rows; never squeeze out the bars. */
 
 /* Keep the neighboring donut canvas proportional when multi-row model
@@ -6788,7 +6703,6 @@
   aspect-ratio: 3 / 2;
   margin-block: auto;
 }
-
 
 /* Desktop model IDs often have no spaces and are easy to confuse when the
    drill-down list collapses them to a single ellipsis-truncated line. Keep
@@ -6817,7 +6731,6 @@
 .quota-provider-empty button {
   min-block-size: 44px;
 }
-
 
 .range-control button {
   min-inline-size: 44px;
@@ -7611,26 +7524,10 @@
   height: 18px;
   flex: none;
   stroke-width: 1.75;
-}/* Quick wallpaper actions are ordinary rows in the tools list (44px rows
-   edge to edge, like the nav above). */
-.sidebar-wallpaper-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  gap: 0;
 }/* 桌面宽度下快捷工具并排成一行 44px 按钮（T10.275），省出一整行给一级入口。
    每个按钮等分宽度（壁纸组按自身按钮数占份额），浅底填充读作按钮而非导航行；
    三个按钮（Windows 多一个锁屏壁纸）时只留图标，名称与 title 不变。 */
-@media (min-width: 861px) {  .sidebar-wallpaper-row {
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    grid-template-columns: none;
-    gap: 4px;
-  }
-
-  .sidebar-wallpaper-row[data-tool-count="2"] {
-    grid-column: span 2;
-  }}
+@media (min-width: 861px) {}
 
 /* Status card (spec §5.1): one quiet grouped surface, no frame. */
 .sidebar-status-card {
@@ -7663,73 +7560,6 @@
 
 .sidebar-status-dot.is-offline {
   background: var(--color-text-tertiary);
-}/* Scan / sync: compact secondary buttons that keep the 44px target. */
-.sidebar-compact-btn {
-  flex: 1;
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-block-size: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-button);
-  background: var(--color-bg-panel);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--weight-label);
-  white-space: nowrap;
-  transition:
-    background-color var(--motion-hover) var(--ease-out-quart),
-    border-color var(--motion-hover) var(--ease-out-quart),
-    color var(--motion-hover) var(--ease-out-quart),
-    transform var(--motion-press) var(--ease-out-quart);
-}
-
-.sidebar-compact-btn > svg {
-  flex: none;
-  color: var(--color-text-tertiary);
-}
-
-.sidebar-compact-btn:hover:not(:disabled) {
-  border-color: var(--color-border-strong);
-  background:
-    linear-gradient(var(--color-bg-hover-mid), var(--color-bg-hover-mid)),
-    var(--color-bg-panel);
-  color: var(--color-text-primary);
-}
-
-.sidebar-compact-btn:disabled {
-  border-color: var(--color-border-faint);
-  background: transparent;
-}
-
-/* The recovery step is the recommended next action: primary text on a soft
-   primary tint rather than another boxed button. The tint sits on the grey
-   status card, so the text uses the stronger primary step (light #1a52bd,
-   dark #8fb4ff) to stay above 4.5:1 at 12px; hover adds a hairline ring
-   instead of a heavier tint that would pull the text under AA again. */
-.sidebar-status-recovery {
-  display: inline-flex;
-  width: 100%;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-block-size: 44px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-button);
-  background: var(--color-primary-soft-bg);
-  color: var(--color-primary-hover);
-  font-size: var(--font-size-sm);
-  font-weight: var(--weight-label);
-  transition:
-    background-color var(--motion-hover) var(--ease-out-quart),
-    box-shadow var(--motion-hover) var(--ease-out-quart),
-    transform var(--motion-press) var(--ease-out-quart);
-}.sidebar-compact-btn:active:not(:disabled){
-  transform: scale(0.97);
 }/* 恢复原因只留给读屏（T10.275）：状态行已写明卡在哪一步，下方恢复按钮写明下一步，
    同步按钮的 title 给出完整原因；这段说明经 aria-describedby 仍随同步按钮朗读。
    省下的两到三行让 1200×800 首屏放得下整张状态卡。 */
@@ -7746,21 +7576,6 @@
    ========================================================================== */
 .settings-nav-group {
   margin-bottom: 16px;
-}
-
-.settings-nav-group-title {
-  padding: 0 10px 6px;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--color-text-caption);
-}
-
-.settings-nav-group-items {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .settings-nav-link {
@@ -7891,8 +7706,6 @@
   /* The chart already exposes every bar; keep its keyboard drill-down list
      equally complete on phones instead of hiding models behind a scrollbar. */
 
-
-
   /* The ECharts legend moves below the donut on narrow phones so the color
      mapping stays visible instead of requiring a hover tooltip. */
   .tool-distribution-panel.is-compact {
@@ -7949,14 +7762,6 @@
 
   .settings-section {
     scroll-margin-top: 270px;
-  }  .settings-nav-group-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .settings-nav-group-items {
-    min-width: 0;
   }
 
   .settings-nav-link {
