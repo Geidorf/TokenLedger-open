@@ -286,6 +286,14 @@ fun dashboardErrorText(error: DashboardUiError, res: Resources): String
    要改成对 `dashboardErrorText(...)` 的结果断言（需要给测试一个 `Resources`——
    这里可以复用「返回 `@StringRes` 再断言 id」的思路，避免在 JVM 里造 `Resources` 桩）。
 
+**第三次勘察（2026-12-04，动手后回滚）**：按上面的形状改到一半发现 `userVisibleError` 改成
+`fun userVisibleError(res)` 之后，**三个消费点拿不到 `Resources`**：
+`MainActivity`（`resources` 解析成了 Compose 的 `resources()` 扩展，编译报「Unit 不是 Resources」）、
+`V2MeModels`（那层没有 `res` 变量）、`V2AtomicComponents`（`V2TopStatus.Error` 的**构造处不是 composable**）。
+所以第 2 步真正要做的是**先把 `res` 送到这三个点**（`V2AtomicComponents` 那处要把整句算好再传进去），
+或者干脆改成 `V2TopStatus.Error(error: DashboardUiError)`、由组件内部 `stringResource` 解析。
+**这一批至少要一整轮预算**，分两次做会在中途红灯。
+
 **执行顺序**（每步都能编译、都能跑门禁）：
 1. 加类型与 `dashboardErrorText`，旧的两个类暂时保留（`Local`/`Remote` 并存也能编译）；
 2. 逐文件把构造点改成 `Local(kind, R.string.…)` / `Remote(message)`（一个文件一笔提交）；
