@@ -1235,4 +1235,7 @@
     <string name="split_unavailable_device_missing">云端这次没有返回设备分布，下拉刷新后再看。</string>
     <string name="split_unavailable_device_filtered">已按设备筛选，清除设备筛选后才能按设备拆分。</string>
     <string name="split_unavailable_device_single">只有一台设备上传过这段时间的数据，按设备拆分没有可比的项。</string>
+    <string name="ambient_legend_current">本期</string>
+    <string name="ambient_peak_now">峰值 %1$s</string>
+    <string name="ambient_current_hour">当前 %1$s</string>
 </resources>

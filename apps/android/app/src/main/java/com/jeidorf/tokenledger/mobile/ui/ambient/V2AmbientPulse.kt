@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * D2 节奏：主角是 24 小时曲线与昨日对比线，数字退居标题行。
@@ -144,13 +146,17 @@ internal fun V2AmbientPulse(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                V2LineLegend(palette.blue, false, "本期", palette)
+                V2LineLegend(palette.blue, false, stringResource(R.string.ambient_legend_current), palette)
                 if (series.previous.isNotEmpty()) {
                     V2LineLegend(palette.muted, true, series.previousLabel, palette)
                 }
                 Spacer(Modifier.weight(1f))
+                val pulseRes = LocalContext.current.resources
                 Text(
-                    listOfNotNull("峰值 $peak", currentHour?.let { "当前 $it" }).joinToString(" · "),
+                    listOfNotNull(
+                        pulseRes.getString(R.string.ambient_peak_now, peak),
+                        currentHour?.let { pulseRes.getString(R.string.ambient_current_hour, it) }
+                    ).joinToString(" · "),
                     color = palette.faint,
                     fontSize = AmbientFont.small
                 )

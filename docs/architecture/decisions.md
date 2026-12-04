@@ -346,6 +346,7 @@
 - [ADR-ARCH-361](#adr-arch-361) 登录页结束段归零：顶层 `val listOf(文案)` 是最容易被忽略的一类硬编码
 - [ADR-ARCH-362](#adr-arch-362) 日历月摘要归零：日期段的「日」字是句子，不是格式
 - [ADR-ARCH-363](#adr-arch-363) 用量拆分的四种「拆不出来」：`SplitResult.Unavailable` 存资源 id 而不是句子
+- [ADR-ARCH-364](#adr-arch-364) 全屏节奏档的图例与角标：契约测试守的是「位置」，锚点要跟着换
 
 ---
 
@@ -7821,6 +7822,24 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 枚举/资源 id 存原因，文案在渲染侧取。`@StringRes` 让编译器帮忙挡住「把字符串塞进 id 位置」。
 
 **收敛**：`UsageSplit.kt` **4 → 0**（整份归零、从基线移除）；安卓 231/49 → **227/48**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-364 全屏节奏档的图例与角标：契约测试守的是「位置」，锚点要跟着换
+
+**背景**：`ui/ambient/V2AmbientPulse.kt` 3 条——图例「本期」、角标「峰值 X」「当前 Y」。
+
+**做法**：三句入资源。**这张预览里有一处必须小心**：契约测试第 327 条守的是
+「蓝色图例只能在 `series.current.isNotEmpty()` 的空态保护**之后**出现」——
+它用字符串索引比较位置，锚点是 `V2LineLegend(palette.blue, false, "本期"`。
+文案入资源后锚点必须同步改成 `stringResource(R.string.ambient_legend_current)`，
+**否则这条守卫会静默失效**（找不到锚点就断言失败，或者更糟：被改宽后永远通过）。
+
+**这条测试值得留着**：它防的是「曲线没画出来却留着蓝色图例」——一块蓝色图例等于在说
+「本期那条线就在上面」。这是**语义正确性**，不是样式偏好。
+
+**收敛**：`V2AmbientPulse.kt` **3 → 0**（整份归零、从基线移除）；安卓 227/48 → **224/47**。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

@@ -541,3 +541,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 登录页结束段 5 条：三步引导列表（顶层 `val`）、步骤标题、隐私说明 | 顶层 `listOf(文案)` 改成 `v2LoginNextSteps(res)` 函数；预览补 `locale` 后重录，与旧金图逐字节一致。`V2LoginIntro` 5 → 0（归零），安卓 241/51 → 236/50 | ADR-ARCH-361 |
 | 日历月摘要 5 条：两段覆盖说明、无可信数据句、日期段的单日/区间 | `dayRunsPhrase` 收 `look`；分号入模板、顿号留调用点；「日」这类量词随句子入资源。`InsightCalendarMonths` 5 → 0（归零），安卓 236/50 → 231/49，截图零重录 | ADR-ARCH-362 |
 | 用量拆分 4 条「拆不出来」的原因：账号只在桌面、设备分布缺失、已按设备筛选、只有一台设备 | `SplitResult.Unavailable` 改存 `@StringRes reasonRes`，渲染侧 `stringResource` 取；四个常量保留同名指向资源 id。`UsageSplit` 4 → 0（归零），安卓 231/49 → 227/48，截图零重录 | ADR-ARCH-363 |
+| 全屏节奏档 3 条：图例「本期」、角标「峰值 X」「当前 Y」 | 三句入资源；契约第 327 条守「图例只能在空态保护之后」，锚点同步改成 `stringResource` 以免守卫静默失效。`V2AmbientPulse` 3 → 0（归零），安卓 227/48 → 224/47，截图零重录 | ADR-ARCH-364 |

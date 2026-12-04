@@ -7137,7 +7137,7 @@ test('Android 全屏节奏档的图例与时刻轴不替不存在的曲线背书
   const guard = pulse.indexOf('if (series.current.isNotEmpty()) {');
   assert.ok(guard > 0, '全屏节奏档的图例/时刻轴没有空态保护');
   assert.ok(
-    pulse.indexOf('V2LineLegend(palette.blue, false, "本期"') > guard,
+    pulse.indexOf('V2LineLegend(palette.blue, false, stringResource(R.string.ambient_legend_current)') > guard,
     '本期图例跑到了空态保护之外',
   );
   assert.ok(

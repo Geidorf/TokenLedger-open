@@ -1235,4 +1235,7 @@
     <string name="split_unavailable_device_missing">The cloud did not return a device breakdown this time; pull to refresh and check again.</string>
     <string name="split_unavailable_device_filtered">A device filter is active; clear it before splitting by device.</string>
     <string name="split_unavailable_device_single">Only one device uploaded data in this range, so there is nothing to compare.</string>
+    <string name="ambient_legend_current">This period</string>
+    <string name="ambient_peak_now">Peak %1$s</string>
+    <string name="ambient_current_hour">Now %1$s</string>
 </resources>
