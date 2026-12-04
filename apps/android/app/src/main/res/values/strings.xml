@@ -1238,4 +1238,6 @@
     <string name="ambient_legend_current">本期</string>
     <string name="ambient_peak_now">峰值 %1$s</string>
     <string name="ambient_current_hour">当前 %1$s</string>
+    <string name="widget_value_stale_suffix">%1$s 历史</string>
+    <string name="widget_extra_sources_compact"> · +%1$d 来源</string>
 </resources>

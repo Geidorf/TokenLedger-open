@@ -108,9 +108,12 @@ internal fun ProviderBarRow(provider: WidgetQuotaProvider, compact: Boolean = fa
             }
             WidgetText(
                 when {
-                    status == QuotaProviderStatus.Ok -> window?.availableText ?: "不可用"
+                    status == QuotaProviderStatus.Ok -> window?.availableText
+                        ?: widgetLook.text(R.string.widget_unavailable)
                     status == QuotaProviderStatus.Stale ->
-                        window?.availableText?.let { "$it 历史" } ?: "历史数据"
+                        window?.availableText?.let {
+                            widgetLook.text(R.string.widget_value_stale_suffix, it)
+                        } ?: widgetLook.text(R.string.widget_status_stale)
                     else -> statusLabel(status, widgetLook)
                 },
                 if (status == QuotaProviderStatus.Ok) colors.text else providerAccentColor(colors, provider),
@@ -151,8 +154,16 @@ internal fun ComboQuotaRow(provider: WidgetQuotaProvider, heightDp: Float, hidde
                 colors.text, 11.sp, FontWeight.Bold, modifier = GlanceModifier.defaultWeight())
             WidgetText(widgetQuotaValue(provider, widgetLook), providerAccentColor(colors, provider), 11.sp, FontWeight.Bold)
         }
-        WidgetText(widgetQuotaCaption(provider, widgetLook) +
-            (if (hiddenSources > 0) " · +$hiddenSources 来源" else ""), colors.muted, 11.sp)
+        WidgetText(
+            widgetQuotaCaption(provider, widgetLook) +
+                (if (hiddenSources > 0) {
+                    widgetLook.text(R.string.widget_extra_sources_compact, hiddenSources)
+                } else {
+                    ""
+                }),
+            colors.muted,
+            11.sp
+        )
         Spacer(GlanceModifier.height(2.dp))
         Image(ImageProvider(bitmap), contentDescription = null,
             modifier = GlanceModifier.fillMaxWidth().height(4.dp), contentScale = ContentScale.FillBounds)

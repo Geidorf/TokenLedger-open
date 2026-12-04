@@ -347,6 +347,7 @@
 - [ADR-ARCH-362](#adr-arch-362) 日历月摘要归零：日期段的「日」字是句子，不是格式
 - [ADR-ARCH-363](#adr-arch-363) 用量拆分的四种「拆不出来」：`SplitResult.Unavailable` 存资源 id 而不是句子
 - [ADR-ARCH-364](#adr-arch-364) 全屏节奏档的图例与角标：契约测试守的是「位置」，锚点要跟着换
+- [ADR-ARCH-365](#adr-arch-365) 挂件卡片的「不可用 / 历史 / +N 来源」：三句都能复用既有键
 
 ---
 
@@ -7840,6 +7841,21 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 「本期那条线就在上面」。这是**语义正确性**，不是样式偏好。
 
 **收敛**：`V2AmbientPulse.kt` **3 → 0**（整份归零、从基线移除）；安卓 227/48 → **224/47**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-365 挂件卡片的「不可用 / 历史 / +N 来源」：三句都能复用既有键
+
+**背景**：`widget/WidgetCardRows.kt` 4 条——数值缺值「不可用」、旧值后缀「… 历史」、状态词「历史数据」、
+截断提示「 · +N 来源」。
+
+**做法**：**三条直接复用**：`widget_unavailable`、`widget_status_stale`（就是「历史数据」）、
+`widget_extra_sources`（「；+N 来源」）；只有「… 历史」这个后缀词序特殊，新立 `widget_value_stale_suffix`。
+另立 `widget_extra_sources_compact`（「 · +N 来源」）而不是复用带「；」的那条——**前导分隔符不同，
+句子就不同**（ADR-ARCH-283/341 的第三次复现）。
+
+**收敛**：`WidgetCardRows.kt` **4 → 0**（整份归零、从基线移除）；安卓 224/47 → **220/46**。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

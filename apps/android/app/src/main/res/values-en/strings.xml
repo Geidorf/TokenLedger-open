@@ -1238,4 +1238,6 @@
     <string name="ambient_legend_current">This period</string>
     <string name="ambient_peak_now">Peak %1$s</string>
     <string name="ambient_current_hour">Now %1$s</string>
+    <string name="widget_value_stale_suffix">%1$s cached</string>
+    <string name="widget_extra_sources_compact"> · +%1$d sources</string>
 </resources>
