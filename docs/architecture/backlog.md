@@ -233,17 +233,18 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 ### (R) 安卓界面文案 i18n：**已拍板跟随、按域分批迁移中**（棘轮已立，进度见下表）
 
-**当前进度（2026-12-04 晚）**：安卓基线 **445 条 / 71 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-334**，
-**40 个文件整份归零**。剩下的按性质分类，**先看分类再动手**：
+**当前进度（2026-12-04 11:15）**：安卓基线 **257 条 / 54 文件**（起点 1,648/125），ADR 到 **ADR-ARCH-357**，
+**50+ 个文件整份归零**。剩下的按性质分类，**先看分类再动手**：
 
 | 类别 | 文件（条数） | 结论 |
 |---|---|---|
-| **需产品拍板** | `DailyQuote`(25)、`RoutingSnapshots`(19)、`RoutingLiveWidgetModel`(18)、`WallpaperModel`(16) | 引文/壁纸类文案，与「壁纸 43 条」同级，等产品决定跟随哪种语言口径后再做（ADR-ARCH-289） |
-| **数据而非文案** | `QuotaLabels`(17) | 上游标签去重表与时长正则，**不迁**（ADR-ARCH-235 已定性） |
-| **错误消息管线** | `SupabaseGateway`(16) | 与 `DashboardUiError` 同一条管线，暂不动 |
+| **需产品拍板** | `DailyQuote`(25)、`WallpaperModel`(16) | 古典引文与壁纸类文案，与「壁纸 43 条」同级，等产品决定跟随哪种语言口径后再做（ADR-ARCH-289） |
+| **上游数据而非文案** | `QuotaLabels`(17)、`RoutingSnapshots`(19) | 去重表、时长正则与快照里的 `description` 由桌面写进 payload，**英文环境也照原样显示**（ADR-ARCH-235 已定性） |
+| **错误消息管线** | `SupabaseGateway`(16)、`coordinator/DashboardStatsCoordinator`(7) | 与 `DashboardUiError` 同一条管线，等 `QuotaNotice`（ADR-ARCH-349）那套枚举经验搬到这条线上再做 |
+| **通知管线** | `budget/BudgetSnapshots`(7) | 通知标题/正文在计划生成时落字，与挂件 `resetText` 同类；要迁就把 `BudgetPeriod/Metric.label` 换成资源 id |
+| **仅预览夹具** | `ui/charts/V2ChartQuotaPreview`(8) | 整个文件只服务截图基准，用户看不到；**不迁**，改它会牵动十几张金图 |
 | **已定格的兼容常量** | `LedgerFormatting`(6) | 专项已收尾（ADR-ARCH-329）：生产调用点为 0，常量只服务测试夹具；要收掉就把包装搬到 `src/test/` |
-| **需先改数据模型** | `WidgetQuotaBars`(15)、`TokenLedgerWidget`(14) | 见下方「`WidgetQuotaBars`」笔记：`resetText` 应改成 `resetAtMillis`（构建期不渲染），或扩 `WidgetQuotaLabels` 注入面 |
-| **零散可做** | `V2UsageSplitCard`(13)、`WidgetRouting`(11)、`V2AmbientQuotaWall`(10) 等 | composable 上下文的界面文案，按域分批即可（已做完 40 个文件的同一套模式） |
+| **零散可做** | `V2UsageSplitCard`(1)、`WidgetQuotaBars`(1)、`ui/…` 各 1–7 条 | composable 上下文的界面文案，按域分批即可 |
 
 **两种迁移手法的分界（ADR-ARCH-317/318 定下来的）**：
 - **无参数、不拼接的短语** → 存 `@StringRes id`，纯逻辑不碰文案，测试调用点不用改（只改断言）；
