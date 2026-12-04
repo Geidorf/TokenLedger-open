@@ -30,6 +30,8 @@ import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 离散对象（按钮、卡片、分段、图标按钮）的按压反馈：缩到 97%（§3.9 `PRESS`，桌面 `.tl-press`）。
@@ -151,6 +153,7 @@ internal fun Modifier.tokenModeToggle(
     onChange: (TokenDisplayMode) -> Unit,
     currentLabel: String,
     nextLabel: String,
+    look: TextLookup,
     displayedValue: String? = null
 ): Modifier {
     val next = nextTokenDisplayMode(current)
@@ -162,11 +165,11 @@ internal fun Modifier.tokenModeToggle(
         }
     ).semantics(mergeDescendants = displayedValue != null) {
         contentDescription = if (displayedValue == null) {
-            "$currentLabel Token，双击切换为$nextLabel Token"
+            look.text(R.string.token_toggle_hint, currentLabel, nextLabel)
         } else {
-            "$currentLabel Token $displayedValue，双击切换为$nextLabel Token"
+            look.text(R.string.token_toggle_hint_value, currentLabel, displayedValue, nextLabel)
         }
-        stateDescription = "当前为$currentLabel Token"
-        onClick("切换为$nextLabel Token", null)
+        stateDescription = look.text(R.string.token_toggle_state, currentLabel)
+        onClick(look.text(R.string.token_toggle_action, nextLabel), null)
     }
 }

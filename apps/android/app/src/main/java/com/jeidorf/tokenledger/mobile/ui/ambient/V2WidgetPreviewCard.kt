@@ -310,7 +310,7 @@ internal fun V2AmbientPreviewHero(
     Row(
         Modifier
             .fillMaxWidth()
-            .tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources)),
+            .tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources), ResourceTextLookup(LocalContext.current.resources)),
         verticalAlignment = Alignment.Bottom
     ) {
         Text(
@@ -437,7 +437,7 @@ internal fun V2WidgetPreview(
             .fillMaxWidth()
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources))
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources), ResourceTextLookup(LocalContext.current.resources))
                 } else {
                     Modifier
                 }

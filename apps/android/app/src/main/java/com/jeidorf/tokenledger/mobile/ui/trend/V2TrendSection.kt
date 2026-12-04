@@ -140,6 +140,7 @@ internal fun V2TrendInsightCard(
                                 onChange = onTokenDisplayModeChange,
                                 currentLabel = tokenDisplayMode.renderLabel(resources),
                                 nextLabel = nextTokenDisplayMode(tokenDisplayMode).renderLabel(resources),
+                                look = ResourceTextLookup(resources),
                                 displayedValue = formattedTokens
                             )
                         } else {

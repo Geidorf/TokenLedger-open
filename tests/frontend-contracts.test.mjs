@@ -1115,7 +1115,11 @@ test('Android token and cost switches expose action-specific TalkBack labels', (
   // 概览卡的主数字本身就是切换入口（Modifier.tokenModeToggle），它仍然是 Switch；
   // T10.130 只把"卡片外的那个双态控件"换成了分段控件。
   // ADR-ARCH-269：两个标签由调用方渲染后传进 Modifier（`tokenModeToggle` 拿不到 `Resources`）。
-  assert.match(androidUi, /"\$currentLabel Token，双击切换为\$nextLabel Token"[\s\S]*?onClick\("切换为\$nextLabel Token", null\)/);
+  // ADR-ARCH-371：四句也进了资源，锚点改成 `look.text(...)` 的形式。
+  assert.match(
+    androidUi,
+    /look\.text\(R\.string\.token_toggle_hint, currentLabel, nextLabel\)[\s\S]*?onClick\(look\.text\(R\.string\.token_toggle_action, nextLabel\), null\)/
+  );
   // ADR-ARCH-305 起三句经 `TextLookup` 取，调用点多了通道参数、句子在 strings.xml。
   assert.match(
     androidUi,
@@ -1145,7 +1149,7 @@ test('Android dashboard token mode exposes exactly one switch entry per surface'
   assert.match(tokenToggle, /\.heightIn\(min = 48\.dp\)\.tokenModeToggle\([\s\S]{0,160}?currentLabel = current\.renderLabel\(/u);
   assert.match(
     androidUiDeclaration('Modifier.tokenModeToggle'),
-    /role = Role\.Switch[\s\S]*?if \(displayedValue == null\) \{\s*"\$currentLabel Token，双击切换为\$nextLabel Token"/u,
+    /role = Role\.Switch[\s\S]*?if \(displayedValue == null\) \{\s*look\.text\(R\.string\.token_toggle_hint, currentLabel, nextLabel\)/u,
   );
   assert.doesNotMatch(tokenToggle, /切换口径/u, '轮转开关的说明行应随控件一起删掉');
 

@@ -1257,4 +1257,8 @@
     <string name="entity_drill_down">来源下钻</string>
     <string name="ambient_screen_motion">屏幕常亮 · 低频像素位移</string>
     <string name="ambient_screen_static">屏幕常亮 · 静态绘制</string>
+    <string name="token_toggle_hint">%1$s Token，双击切换为%2$s Token</string>
+    <string name="token_toggle_hint_value">%1$s Token %2$s，双击切换为%3$s Token</string>
+    <string name="token_toggle_state">当前为%1$s Token</string>
+    <string name="token_toggle_action">切换为%1$s Token</string>
 </resources>

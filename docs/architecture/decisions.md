@@ -353,6 +353,7 @@
 - [ADR-ARCH-368](#adr-arch-368) 详情行的时间兜底：`shortTime` 收 fallback，顺手删掉一个没人调用的格式化器
 - [ADR-ARCH-369](#adr-arch-369) 趋势区的空态与读数：`trendAvailabilityMessage` 收通道，守卫测试扫描面要跟着挪
 - [ADR-ARCH-370](#adr-arch-370) 六处零散残留一次收掉：`其他` 是参数、不是常量
+- [ADR-ARCH-371](#adr-arch-371) 口径开关的四句读屏文案：`Modifier` 扩展收 `look`，11 个调用点一起加
 
 ---
 
@@ -7953,3 +7954,25 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 `LedgerDashboardV2Screen`），`V2UsageSplitCard` 留 1；安卓 206/43 → **199/38**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-371 口径开关的四句读屏文案：`Modifier` 扩展收 `look`，11 个调用点一起加
+
+**背景**：`ui/foundation/V2Modifiers.kt` 的 `tokenModeToggle` 是 **Modifier 扩展**——不是 composable、
+拿不到 `Resources`，所以四句读屏文案（带/不带数值的两种描述、状态、动作标签）一直是字面量。
+ADR-ARCH-269 当年只把两个**标签**由调用方传入，句子没动。
+
+**做法**：给扩展加第 5 个参数 `look: TextLookup`（放在 `displayedValue` 之前），四句进资源，
+11 个调用点各加一个 `ResourceTextLookup(...)`。**这次批量替换踩了三个坑**，都记在下面：
+
+1. **命名参数形式**的调用（`V2TrendSection`、`V2HeroCard` 用 `current = … displayedValue = …`）
+   不能简单在末尾追加位置参数，要显式写 `look = …`；
+2. **位置参数里带 `displayedValue` 的那一处**（`V2SourcesSection`）追加后会错位成
+   `..., displayedValue, look)` → 报「actual type is String, but TextLookup was expected」；
+3. **参数顺序影响到契约测试**：测试匹配 `.tokenModeToggle(\s*current = tokenDisplayMode`，
+   如果把 `look = …` 插在**第一个**参数位置，锚点就失配。**加参数时顺手按「读起来像调用方参数」的顺序摆**，
+   不要贪图脚本方便插在最前面。
+
+**收敛**：`V2Modifiers.kt` **4 → 0**（整份归零、从基线移除）；安卓 199/38 → **195/37**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331（两条锚点已同步）。

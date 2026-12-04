@@ -53,6 +53,7 @@ import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * 用量子页签（重构方案 v2）：对齐参考设计的下划线页签——一整行文字，选中项正文色加粗，
@@ -209,8 +210,7 @@ internal fun V2TokenModeToggle(
             current,
             onChange,
             currentLabel = current.renderLabel(LocalContext.current.resources),
-            nextLabel = nextTokenDisplayMode(current).renderLabel(LocalContext.current.resources)
-        ),
+            nextLabel = nextTokenDisplayMode(current).renderLabel(LocalContext.current.resources), ResourceTextLookup(LocalContext.current.resources)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("${current.renderLabel(LocalContext.current.resources)} Token", color = palette.blue, fontSize = LedgerFont.body)

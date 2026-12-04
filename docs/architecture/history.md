@@ -548,3 +548,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 详情行 4 条：`shortTime` 的三处「当前进度」兜底、`formatTimestamp` 的「未知」，并删除零调用点的 `formatTimestamp` | `shortTime` 收 `fallback` 参数、`"$time · $machineId"` 改模板。`LedgerTheme` 4 → 0（归零），安卓 214/45 → 210/44 | ADR-ARCH-368 |
 | 趋势区 4 条：两条空态、一条上一周期不可得、一条擦洗读数 | `trendAvailabilityMessage` 收 `look`，五个调用点各建通道；`RetiredWordingGuardTest` 的样例从「源集」挪到「资源」而不是删断言。`LedgerTrendLogic` 4 → 0（归零），安卓 210/44 → 206/43 | ADR-ARCH-369 |
 | 六处零散残留：设置页两句、屏幕常亮两种画法、末档「其他」、磁贴无数据读屏句、来源下钻兜底 | 三句复用既有键；`todaySourceRows` 收 `otherLabel` 参数并进 `remember` key；拆分卡的 `onClickLabel` 拿不到资源，宁可留 1 条也不降级读屏文案。五个文件归零，安卓 206/43 → 199/38 | ADR-ARCH-370 |
+| 口径开关 4 句读屏文案：两种描述、状态、动作标签 | `tokenModeToggle` 收 `look`，11 个调用点各加通道；批量替换踩了命名参数、`displayedValue` 位置、契约锚点三处坑并逐条修好。`V2Modifiers` 4 → 0（归零），安卓 199/38 → 195/37 | ADR-ARCH-371 |
