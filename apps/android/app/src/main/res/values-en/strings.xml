@@ -1108,4 +1108,7 @@
     <string name="widget_size_too_small_usage">; too small, enlarge to show usage and quota</string>
     <string name="widget_size_too_small_bars">; too small, enlarge to show quota bars</string>
     <string name="widget_extra_sources">; +%1$d sources</string>
+    <string name="widget_countdown_days_hours">resets in %1$dd %2$dh</string>
+    <string name="widget_countdown_hours_minutes">resets in %1$dh %2$dm</string>
+    <string name="widget_countdown_minutes">resets in %1$dm</string>
 </resources>

@@ -1108,4 +1108,7 @@
     <string name="widget_size_too_small_usage">；尺寸不足，请放大以同时显示消耗与额度</string>
     <string name="widget_size_too_small_bars">；尺寸不足，请放大以显示额度条</string>
     <string name="widget_extra_sources">；+%1$d 来源</string>
+    <string name="widget_countdown_days_hours">%1$d天%2$dh 后重置</string>
+    <string name="widget_countdown_hours_minutes">%1$dh%2$dm 后重置</string>
+    <string name="widget_countdown_minutes">%1$dm 后重置</string>
 </resources>

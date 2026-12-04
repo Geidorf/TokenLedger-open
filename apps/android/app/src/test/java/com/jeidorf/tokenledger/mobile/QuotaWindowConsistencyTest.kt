@@ -156,7 +156,7 @@ class QuotaWindowConsistencyTest {
                 status = QuotaProviderStatus.Ok,
                 primary = widgetWindow,
                 secondary = null,
-                resetText = null,
+                resetAtMillis = null,
                 freshnessText = "刚刚",
                 stale = false
             )

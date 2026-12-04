@@ -74,7 +74,11 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.widget_provider_a11y to "%1\$s，%2\$s，%3\$s，%4\$s，%5\$s，更新于%6\$s",
         R.string.widget_provider_available_a11y to "%1\$s可用",
         R.string.widget_reset_unavailable to "重置时间不可用",
-        R.string.widget_updated_at to "更新于 %1\$s"
+        R.string.widget_updated_at to "更新于 %1\$s",
+        R.string.widget_extra_sources to "；+%1\$d 来源",
+        R.string.widget_countdown_days_hours to "%1\$d天%2\$dh 后重置",
+        R.string.widget_countdown_hours_minutes to "%1\$dh%2\$dm 后重置",
+        R.string.widget_countdown_minutes to "%1\$dm 后重置",
     )
 )
 

@@ -14,6 +14,7 @@ import com.jeidorf.tokenledger.mobile.quotaAvailablePercent
 import kotlin.math.roundToLong
 import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.formatCurrencyAmountOrNull
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /**
  * 小组件呈现模式。前四项是当前公开 Provider 的固定样式；[MultiBar] 仅用于读取旧实例，
@@ -138,8 +139,8 @@ internal data class WidgetQuotaProvider(
     val status: QuotaProviderStatus,
     val primary: WidgetQuotaWindow?,
     val secondary: WidgetQuotaWindow?,
-    /** 最近一次未来重置的倒计时文案，例如 "3h12m 后重置"；无未来重置时为 null。 */
-    val resetText: String?,
+    /** 最近一次未来重置的时刻（epoch 毫秒）；无未来重置时为 null。倒计时在渲染时算（ADR-ARCH-342）。 */
+    val resetAtMillis: Long?,
     /** 该 Provider 最新来源观测时间，而不是云端投影生成时间。 */
     val freshnessText: String,
     val stale: Boolean,
@@ -268,14 +269,14 @@ internal fun formatRelativeTime(ageMillis: Long): String {
     }
 }
 
-/** 重置倒计时。仅用整数分/时/天，避免 Duration 实验性 API。 */
-internal fun formatResetCountdown(untilMillis: Long): String {
+/** 重置倒计时。仅用整数分/时/天，避免 Duration 实验性 API；句子从资源取。 */
+internal fun formatResetCountdown(untilMillis: Long, look: TextLookup): String {
     val totalMinutes = (untilMillis / 60_000L).coerceAtLeast(0L)
     val hours = totalMinutes / 60L
     val minutes = totalMinutes % 60L
     return when {
-        hours >= 24L -> "${hours / 24L}天${hours % 24L}h 后重置"
-        hours > 0L -> "${hours}h${minutes}m 后重置"
-        else -> "${minutes}m 后重置"
+        hours >= 24L -> look.text(R.string.widget_countdown_days_hours, hours / 24L, hours % 24L)
+        hours > 0L -> look.text(R.string.widget_countdown_hours_minutes, hours, minutes)
+        else -> look.text(R.string.widget_countdown_minutes, minutes)
     }
 }

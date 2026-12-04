@@ -91,7 +91,7 @@ class WidgetLogicTest {
         status = QuotaProviderStatus.Ok,
         primary = null,
         secondary = null,
-        resetText = null,
+        resetAtMillis = null,
         freshnessText = "刚刚",
         stale = false
     )
@@ -393,7 +393,7 @@ class WidgetLogicTest {
                 }
             ),
             secondary = null,
-            resetText = "2h 后重置",
+            resetAtMillis = System.currentTimeMillis() + 2 * 3_600_000L + 90_000L,
             freshnessText = "8 分钟前",
             stale = status == QuotaProviderStatus.Stale
         )
@@ -402,7 +402,8 @@ class WidgetLogicTest {
         assertTrue(fresh.contains("Codex · 工作账号"))
         assertTrue(fresh.contains("每周"))
         assertTrue(fresh.contains("42%可用"))
-        assertTrue(fresh.contains("2h 后重置"))
+        // 倒计时在渲染时算（ADR-ARCH-342）：给 90 秒余量，避开分钟边界（2h1m ~ 2h2m）。
+        assertTrue(fresh.contains("h") && fresh.contains("后重置"))
         assertTrue(fresh.contains("更新于8 分钟前"))
 
         val stale = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Stale), widgetFixtures())
@@ -438,11 +439,11 @@ class WidgetLogicTest {
 
     @Test
     fun resetCountdownBoundaries() {
-        assertEquals("0m 后重置", formatResetCountdown(0L))
-        assertEquals("59m 后重置", formatResetCountdown(59L * 60_000L))
-        assertEquals("1h0m 后重置", formatResetCountdown(60L * 60_000L))
-        assertEquals("23h59m 后重置", formatResetCountdown(23L * 3_600_000L + 59L * 60_000L))
-        assertEquals("1天0h 后重置", formatResetCountdown(24L * 3_600_000L))
+        assertEquals("0m 后重置", formatResetCountdown(0L, widgetFixtures()))
+        assertEquals("59m 后重置", formatResetCountdown(59L * 60_000L, widgetFixtures()))
+        assertEquals("1h0m 后重置", formatResetCountdown(60L * 60_000L, widgetFixtures()))
+        assertEquals("23h59m 后重置", formatResetCountdown(23L * 3_600_000L + 59L * 60_000L, widgetFixtures()))
+        assertEquals("1天0h 后重置", formatResetCountdown(24L * 3_600_000L, widgetFixtures()))
     }
 
     // endregion

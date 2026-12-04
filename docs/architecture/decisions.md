@@ -324,6 +324,7 @@
 - [ADR-ARCH-339](#adr-arch-339) 用量拆分卡整份归零：两个枚举 + 一句三段拼接的摘要
 - [ADR-ARCH-340](#adr-arch-340) 挂件状态词进资源：先补测试替身，再顺手删掉一段死代码
 - [ADR-ARCH-341](#adr-arch-341) 主挂件整份归零：尺寸提示、空态两极与一段死代码
+- [ADR-ARCH-342](#adr-arch-342) 缓存层的第二个倒计时：`WidgetQuotaProvider.resetText` 换成时刻
 
 ---
 
@@ -7377,5 +7378,27 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **收敛**：`TokenLedgerWidget.kt` **11 → 0**，整份归零并从基线移除；安卓 381/68 → **370/67**。
 文案逐字未变，**截图零重录**（`344/0` 直接通过）——这是「只换来源、不改字面」应有的样子。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-342 缓存层的第二个倒计时：`WidgetQuotaProvider.resetText` 换成时刻
+
+**背景**：ADR-ARCH-338 只做完了额度条那一半——`WidgetQuotaProvider.resetText` 仍是
+`WidgetStateRepository` 在**写缓存时**调 `formatResetCountdown` 拼出的「3h12m 后重置」。
+挂件一小时后刷新，这句话还是旧的。
+
+**做法**（与 ADR-338 同构，字段同批、一个不多一个不少）：
+1. `WidgetQuotaProvider.resetText: String?` → `resetAtMillis: Long?`；
+2. `WidgetStateRepository` 只存 `primarySource.resetInstant?.toEpochMilli()`，不再算倒计时；
+3. `formatResetCountdown(untilMillis, look)` 收通道，三句模板入资源（`widget_countdown_days_hours/_hours_minutes/_minutes`）；
+4. `WidgetCycling.providerAccessibilityDescription` 在**渲染时**算 `resetAtMillis - System.currentTimeMillis()`。
+   该函数上一批（ADR-ARCH-341）已经收过 `look`，这次不用再追调用点。
+
+**测试的时间坑（ADR-338 记过一次，这里再踩到）**：夹具写 `now + 2h + 120s` 时，
+渲染时刻已经晚了几十毫秒 → `totalMinutes` 落在 121，断言里写死的 `"2h 后重置"` 必崩；
+把断言改成「含 `h` 且含『后重置』」就与具体分钟解耦。**绝对时刻 × 相对断言**是这一族改动的标准姿势。
+
+**收敛**：`WidgetModel.kt` **10 → 7**（剩下的是 freshness 四句与「剩 N」「不可用」「替代·」），
+安卓 370/67 → **367/67**；文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。

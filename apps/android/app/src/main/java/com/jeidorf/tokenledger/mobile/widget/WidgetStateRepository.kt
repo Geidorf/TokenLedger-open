@@ -113,10 +113,8 @@ internal class WidgetStateRepository(context: Context) {
             )
         }
 
-        val nextReset = primarySource?.resetInstant?.takeIf { it.isAfter(now) }
-        val resetText = nextReset?.let {
-            formatResetCountdown(it.toEpochMilli() - now.toEpochMilli())
-        }
+        // 缓存层只存时刻，倒计时由渲染侧算（ADR-ARCH-338 / ADR-ARCH-342）。
+        val resetAtMillis = primarySource?.resetInstant?.takeIf { it.isAfter(now) }?.toEpochMilli()
 
         val windowStale = effectiveStatus == QuotaProviderStatus.Stale
         return WidgetQuotaProvider(
@@ -126,7 +124,7 @@ internal class WidgetStateRepository(context: Context) {
             status = effectiveStatus,
             primary = primary,
             secondary = secondary,
-            resetText = resetText,
+            resetAtMillis = resetAtMillis,
             freshnessText = primaryWindowFreshnessText(primarySource, nowMillis),
             stale = windowStale,
             hiddenWindowCount = envelope.hiddenDrawableWindowCount(

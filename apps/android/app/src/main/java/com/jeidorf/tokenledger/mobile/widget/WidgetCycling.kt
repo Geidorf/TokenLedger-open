@@ -103,7 +103,9 @@ internal fun providerAccessibilityDescription(provider: WidgetQuotaProvider, loo
     } else {
         ""
     }
-    val reset = provider.resetText ?: look.text(R.string.widget_reset_unavailable)
+    val reset = provider.resetAtMillis?.let {
+        formatResetCountdown(it - System.currentTimeMillis(), look)
+    } ?: look.text(R.string.widget_reset_unavailable)
     return look.text(
         R.string.widget_provider_a11y,
         provider.name,
