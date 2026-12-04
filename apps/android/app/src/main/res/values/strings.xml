@@ -1293,4 +1293,6 @@
     <string name="heatmap_card_a11y">活跃日历，%1$d 天有记录，峰值 %2$s，%3$s</string>
     <string name="heatmap_recent_weeks">近 %1$d 周活跃</string>
     <string name="heatmap_active_days">%1$d 天有记录</string>
+    <string name="login_hide_password">隐藏密码</string>
+    <string name="login_show_password">显示密码</string>
 </resources>

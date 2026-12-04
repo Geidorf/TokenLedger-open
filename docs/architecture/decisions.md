@@ -362,6 +362,7 @@
 - [ADR-ARCH-377](#adr-arch-377) 通知渠道名与说明：`BudgetAlerts` 的两个字面量顺手收掉
 - [ADR-ARCH-378](#adr-arch-378) 热力日历的读不出原因：`CalendarNotice` 与「资源 id / 服务端原话」二选一
 - [ADR-ARCH-379](#adr-arch-379) 热力卡片归零：契约锚点别写成「跨整段代码的大正则」
+- [ADR-ARCH-380](#adr-arch-380) 登录页密码可见性按钮：一处两个分支的读屏文案
 
 ---
 
@@ -8139,6 +8140,20 @@ DataUnavailable, LoadFailed }`，`Unavailable` 与 `Available.warning` 都存它
 比在 `androidUi` 全量拼接里跨文件匹配稳得多；拼接语料会让 `[\s\S]` 跨过函数边界。
 
 **收敛**：`V2HeatmapCard.kt` **6 → 0**（整份归零、从基线移除）；安卓 167/32 → **161/31**。
+文案逐字未变，**截图零重录**。
+
+**验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-380 登录页密码可见性按钮：一处两个分支的读屏文案
+
+**背景**：`MainActivity.kt` 的密码框眼睛按钮，`contentDescription` 按可见性在「隐藏密码 / 显示密码」之间切换。
+
+**做法**：两句入资源，`if/else` 各取一条。顺带把同类「开发期断言文案」定性记下来：
+`LedgerTokens` 的 `require(...)`、`WidgetRefreshWriter`/`DashboardCache`/`QuotaCache` 的 `check`/`error`
+**不进基线迁移范围**——它们是给开发者看的异常说明，永远不会出现在界面上；
+把它们搬进 `strings.xml` 只会让「资源文件」混入不属于用户的语言。
+
+**收敛**：`MainActivity.kt` **2 → 0**（整份归零、从基线移除）；安卓 161/31 → **159/30**。
 文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:screenshot` 344/0、`test:frontend` 331。

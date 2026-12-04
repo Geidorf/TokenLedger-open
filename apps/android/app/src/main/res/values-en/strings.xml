@@ -1293,4 +1293,6 @@
     <string name="heatmap_card_a11y">Active calendar, %1$d days with records, peak %2$s, %3$s</string>
     <string name="heatmap_recent_weeks">Active in the last %1$d weeks</string>
     <string name="heatmap_active_days">%1$d days with records</string>
+    <string name="login_hide_password">Hide password</string>
+    <string name="login_show_password">Show password</string>
 </resources>

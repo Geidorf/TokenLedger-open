@@ -84,6 +84,7 @@ import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import com.jeidorf.tokenledger.mobile.widget.WidgetScheduler
 import com.jeidorf.tokenledger.mobile.widget.WidgetConfigStore
 import com.jeidorf.tokenledger.mobile.widget.shouldCancelWidgetRefresh
+import com.jeidorf.tokenledger.mobile.R
 
 class MainActivity : ComponentActivity() {
     private val dashboardViewModel: DashboardViewModel by lazy {
@@ -502,7 +503,11 @@ private fun LoginScreen(
                                 } else {
                                     Icons.Default.Visibility
                                 },
-                                contentDescription = if (passwordVisible) "隐藏密码" else "显示密码"
+                                contentDescription = if (passwordVisible) {
+                                    stringResource(R.string.login_hide_password)
+                                } else {
+                                    stringResource(R.string.login_show_password)
+                                }
                             )
                         }
                     },
