@@ -191,7 +191,7 @@ class RoutingLiveWidgetTest {
     @Test
     fun accessibilityReadsStatusAndEveryRow() {
         val view = routingLiveView(routingLiveSnapshot("u1", busy, captured), captured, routingLook())
-        val spoken = routingLiveAccessibility(view)
+        val spoken = routingLiveAccessibility(view, routingLook())
         assertTrue(spoken.startsWith("实时路由；桌面在线 · 刚刚读取；"))
         assertTrue(spoken.contains("已切换到 p2/m"))
         assertTrue(spoken.endsWith("双击打开 TokenLedger"))

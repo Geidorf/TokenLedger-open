@@ -328,6 +328,7 @@
 - [ADR-ARCH-343](#adr-arch-343) 挂件的相对时间也改成存时刻：三个字段、一条渲染函数
 - [ADR-ARCH-344](#adr-arch-344) 筛选面板整份归零：`@Composable` 不是标在函数签名上就一定成立
 - [ADR-ARCH-345](#adr-arch-345) 路由舞台整份归零：一个纯函数收通道，两段分句留下前导分号
+- [ADR-ARCH-346](#adr-arch-346) 路由 live 模型整份归零：`look` 早在签名里，缺的只是「先看原文再写模板」
 
 ---
 
@@ -7473,5 +7474,23 @@ ADR-ARCH-303 修好 R 桩之后这类断言才有意义。
 
 **收敛**：`V2RoutingStage.kt` **9 → 0**（归零、从基线移除）；安卓 351/64 → **342/63**。
 文案逐字未变，**截图零重录**（`344/0` 直接通过）——这类「只换来源」的批次应当是这个结果。
+
+**验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。
+
+## ADR-ARCH-346 路由 live 模型整份归零：`look` 早在签名里，缺的只是「先看原文再写模板」
+
+**背景**：`widget/RoutingLiveWidgetModel.kt` 18 条——空/未同步/未部署/需登录四组「状态词 + 说明句」、
+在线/离线两句、四个行文本（失败、失败带状态码、已处理、跳转）、读屏整句的两端。
+
+**做法**：`routingLiveView` 在 ADR-ARCH-343 就收了 `look`，`routingLiveRow` 也有，所以这批**不用追调用点**，
+只把字面量换成 `look.text(...)`；`routingLiveAccessibility(view, look)` 收通道（唯一调用点 `RoutingLiveWidget`
+与测试各传一次），句间分隔复用 `widget_a11y_clause_separator`，「请求」复用 `widget_routing_request`。
+
+**一个差点静默改文案的地方**：原文是 `"桌面离线 · ${ago}在线"`——**「在线」在字尾**，模板写成
+`"桌面离线 · %1$s"` 就把它吞了。单元测试当场红（`expected:<…6 分钟前[在线]> but was:<…6 分钟前[]>`），
+这正是「迁移前后必须逐字对齐」的价值：**模板的占位符位置决定词序，回头看一遍原文再落笔**（ADR-ARCH-307 的老教训）。
+
+**收敛**：`RoutingLiveWidgetModel.kt` **18 → 0**（归零、从基线移除）、`RoutingLiveWidget.kt` **9 → 8**；
+安卓 342/63 → **323/62**。文案逐字未变，**截图零重录**。
 
 **验证**：`android:check:offline` 89 类、`android:verify`、`android:screenshot` 344/0、`test:frontend` 331。

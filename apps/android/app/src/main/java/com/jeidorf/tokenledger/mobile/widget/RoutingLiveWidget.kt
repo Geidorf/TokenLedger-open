@@ -58,6 +58,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 「实时路由」桌面小组件（4×3，最小 4×2）：上面一帧路由图（Agent → 网关 → 供应商/模型，10 分钟内的
@@ -131,7 +132,8 @@ private fun RoutingLiveBody(state: RoutingLiveWidgetState, theme: WidgetThemeMod
     val fontScale = LocalContext.current.resources.configuration.fontScale
     val liveLook = ResourceTextLookup(LocalContext.current.resources)
     val view = (state as? RoutingLiveWidgetState.Ready)?.let { routingLiveView(it.snapshot, nowEpochMs, liveLook) }
-    val description = view?.let(::routingLiveAccessibility) ?: "实时路由；需要登录；双击打开 TokenLedger"
+    val description = view?.let { routingLiveAccessibility(it, liveLook) }
+        ?: liveLook.text(R.string.routing_live_a11y_signed_out)
     CompositionLocalProvider(LocalWidgetColors provides colors) {
         Box(
             GlanceModifier.fillMaxSize()

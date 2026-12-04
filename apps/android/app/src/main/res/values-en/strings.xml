@@ -1128,4 +1128,25 @@
     <string name="routing_node_skipped">skipped</string>
     <string name="routing_stage_busy_clause">; answering: %1$s</string>
     <string name="routing_stage_failed_clause">; recent failure: %1$s</string>
+    <string name="routing_live_status_reading">reading…</string>
+    <string name="routing_live_empty_reading">Reading live routing</string>
+    <string name="routing_live_status_unsynced">not synced</string>
+    <string name="routing_live_empty_unsynced">Turn on sync in Desktop widget › Live wallpaper on your computer</string>
+    <string name="routing_live_status_not_deployed">not deployed</string>
+    <string name="routing_live_empty_not_deployed">Live routing sync is not deployed yet</string>
+    <string name="routing_live_status_unauthorized">sign in again</string>
+    <string name="routing_live_empty_unauthorized">Your session expired, open TokenLedger to sign in</string>
+    <string name="routing_live_read_just_now">read just now</string>
+    <string name="routing_live_read_ago">read %1$s</string>
+    <string name="routing_live_online">Desktop online · %1$s</string>
+    <string name="routing_live_offline">Desktop offline · last seen %1$s</string>
+    <string name="routing_live_empty_no_requests">No requests yet</string>
+    <string name="routing_live_row_failed">%1$s failed</string>
+    <string name="routing_live_row_failed_status">%1$s failed · %2$s</string>
+    <string name="routing_live_row_done">%1$s handled</string>
+    <string name="routing_live_row_hop">%1$s → %2$s</string>
+    <string name="routing_live_row_a11y">%1$s, %2$s</string>
+    <string name="routing_live_title">Live routing</string>
+    <string name="routing_live_a11y_signed_out">Live routing; sign-in needed; double tap to open TokenLedger</string>
+    <string name="routing_live_open_hint">Double tap to open TokenLedger</string>
 </resources>

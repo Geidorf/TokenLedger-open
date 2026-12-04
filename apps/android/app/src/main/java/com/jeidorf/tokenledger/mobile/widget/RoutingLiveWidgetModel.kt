@@ -11,6 +11,7 @@ import kotlin.math.floor
 import org.json.JSONArray
 import org.json.JSONObject
 import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 「实时路由」桌面小组件（[RoutingLiveWidget]）的纯逻辑。数据与路由页、锁屏壁纸同一份
@@ -145,23 +146,46 @@ internal fun routingLiveView(
 ): RoutingLiveView {
     fun message(status: String, tone: WidgetRoutingTone, empty: String) =
         RoutingLiveView(status, tone, null, emptyList(), emptyList(), false, emptyList(), empty)
-    if (snapshot == null) return message("正在读取…", WidgetRoutingTone.Neutral, "正在读取实时路由")
+    if (snapshot == null) {
+        return message(
+            look.text(R.string.routing_live_status_reading),
+            WidgetRoutingTone.Neutral,
+            look.text(R.string.routing_live_empty_reading)
+        )
+    }
     val elapsed = (nowEpochMs - snapshot.capturedAtEpochMs).coerceAtLeast(0L)
     return when (snapshot.state) {
         WidgetRoutingState.NoSnapshot -> message(
-            "未同步", WidgetRoutingTone.Neutral, "在电脑端「桌面挂件 › 手机动态壁纸」打开同步后显示"
+            look.text(R.string.routing_live_status_unsynced),
+            WidgetRoutingTone.Neutral,
+            look.text(R.string.routing_live_empty_unsynced)
         )
-        WidgetRoutingState.NotDeployed -> message("未部署", WidgetRoutingTone.Warning, "云端尚未部署实时路由同步")
-        WidgetRoutingState.Unauthorized -> message("需重新登录", WidgetRoutingTone.Warning, "登录已过期，打开 TokenLedger 重新登录")
+        WidgetRoutingState.NotDeployed -> message(
+            look.text(R.string.routing_live_status_not_deployed),
+            WidgetRoutingTone.Warning,
+            look.text(R.string.routing_live_empty_not_deployed)
+        )
+        WidgetRoutingState.Unauthorized -> message(
+            look.text(R.string.routing_live_status_unauthorized),
+            WidgetRoutingTone.Warning,
+            look.text(R.string.routing_live_empty_unauthorized)
+        )
         WidgetRoutingState.Ok -> {
             val snapshotAge = snapshot.snapshotAgeMs ?: 0L
             val onlineAtCapture = snapshotAge <= RoutingSnapshots.OFFLINE_AFTER_MS
             val (status, tone) = if (onlineAtCapture) {
                 // 读到时桌面在线；之后多久没再读就如实写多久前读的，不写「实时」。
-                val read = if (elapsed < 60_000L) "刚刚读取" else "${formatRoutingAgo(elapsed, look)}读取"
-                "桌面在线 · $read" to WidgetRoutingTone.Ok
+                val read = if (elapsed < 60_000L) {
+                    look.text(R.string.routing_live_read_just_now)
+                } else {
+                    look.text(R.string.routing_live_read_ago, formatRoutingAgo(elapsed, look))
+                }
+                look.text(R.string.routing_live_online, read) to WidgetRoutingTone.Ok
             } else {
-                "桌面离线 · ${formatRoutingAgo(snapshotAge + elapsed, look)}在线" to WidgetRoutingTone.Neutral
+                look.text(
+                    R.string.routing_live_offline,
+                    formatRoutingAgo(snapshotAge + elapsed, look)
+                ) to WidgetRoutingTone.Neutral
             }
             val aged = snapshot.flows.map { it to it.ageMs + elapsed }
             val rows = aged.map { (flow, age) -> routingLiveRow(flow, age, look) }
@@ -174,7 +198,7 @@ internal fun routingLiveView(
                 lit = aged.filter { (_, age) -> age < RoutingSnapshots.PLAYABLE_WITHIN_MS }.map { it.first },
                 busy = busy,
                 rows = rows,
-                emptyText = if (rows.isEmpty()) "暂无请求" else null
+                emptyText = if (rows.isEmpty()) look.text(R.string.routing_live_empty_no_requests) else null
             )
         }
     }
@@ -185,17 +209,28 @@ private fun List<RoutingLiveNode>.withoutBusy(): List<RoutingLiveNode> =
     map { if (it.state == RoutingNodeState.Busy) it.copy(state = RoutingNodeState.Idle) else it }
 
 internal fun routingLiveRow(flow: RoutingLiveFlow, ageMs: Long, look: TextLookup): RoutingLiveRow {
-    val who = if (flow.agent == RoutingSnapshots.UNKNOWN_AGENT) "请求" else flow.agent
+    val who = if (flow.agent == RoutingSnapshots.UNKNOWN_AGENT) {
+        look.text(R.string.widget_routing_request)
+    } else {
+        flow.agent
+    }
     val last = flow.hops.lastOrNull()
     val rerouted = flow.hops.size > 1
     val ago = formatRoutingAgo(ageMs, look)
     val (text, tone) = when {
-        flow.phase == RoutingFlowPhase.Failed ->
-            "$who 失败${last?.status?.let { " · $it" } ?: ""}" to WidgetRoutingTone.Failed
-        last == null -> "$who 已处理" to WidgetRoutingTone.Ok
-        else -> "$who → ${last.target}" to WidgetRoutingTone.Ok
+        flow.phase == RoutingFlowPhase.Failed -> (last?.status?.let {
+            look.text(R.string.routing_live_row_failed_status, who, it)
+        } ?: look.text(R.string.routing_live_row_failed, who)) to WidgetRoutingTone.Failed
+        last == null -> look.text(R.string.routing_live_row_done, who) to WidgetRoutingTone.Ok
+        else -> look.text(R.string.routing_live_row_hop, who, last.target) to WidgetRoutingTone.Ok
     }
-    return RoutingLiveRow(text, ago, tone, rerouted && tone == WidgetRoutingTone.Ok, "${flow.description}，$ago")
+    return RoutingLiveRow(
+        text,
+        ago,
+        tone,
+        rerouted && tone == WidgetRoutingTone.Ok,
+        look.text(R.string.routing_live_row_a11y, flow.description, ago)
+    )
 }
 
 /** 帧里要点亮的连线。同一对 Agent/上游只画一次，取最新那条的结果。 */
@@ -220,13 +255,13 @@ internal fun routingLiveEdges(view: RoutingLiveView): List<RoutingLiveEdge> {
 }
 
 /** 整张卡给读屏的一句话。 */
-internal fun routingLiveAccessibility(view: RoutingLiveView): String = buildList {
-    add("实时路由")
+internal fun routingLiveAccessibility(view: RoutingLiveView, look: TextLookup): String = buildList {
+    add(look.text(R.string.routing_live_title))
     add(view.status)
     if (view.rows.isEmpty()) view.emptyText?.let(::add)
     view.rows.forEach { add(it.accessibility) }
-    add("双击打开 TokenLedger")
-}.joinToString("；")
+    add(look.text(R.string.routing_live_open_hint))
+}.joinToString(look.text(R.string.widget_a11y_clause_separator))
 
 // ---------------------------------------------------------------------------------------------
 // 版面

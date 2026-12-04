@@ -1128,4 +1128,25 @@
     <string name="routing_node_skipped">已跳过</string>
     <string name="routing_stage_busy_clause">；正在应答：%1$s</string>
     <string name="routing_stage_failed_clause">；最近失败：%1$s</string>
+    <string name="routing_live_status_reading">正在读取…</string>
+    <string name="routing_live_empty_reading">正在读取实时路由</string>
+    <string name="routing_live_status_unsynced">未同步</string>
+    <string name="routing_live_empty_unsynced">在电脑端「桌面挂件 › 手机动态壁纸」打开同步后显示</string>
+    <string name="routing_live_status_not_deployed">未部署</string>
+    <string name="routing_live_empty_not_deployed">云端尚未部署实时路由同步</string>
+    <string name="routing_live_status_unauthorized">需重新登录</string>
+    <string name="routing_live_empty_unauthorized">登录已过期，打开 TokenLedger 重新登录</string>
+    <string name="routing_live_read_just_now">刚刚读取</string>
+    <string name="routing_live_read_ago">%1$s读取</string>
+    <string name="routing_live_online">桌面在线 · %1$s</string>
+    <string name="routing_live_offline">桌面离线 · %1$s在线</string>
+    <string name="routing_live_empty_no_requests">暂无请求</string>
+    <string name="routing_live_row_failed">%1$s 失败</string>
+    <string name="routing_live_row_failed_status">%1$s 失败 · %2$s</string>
+    <string name="routing_live_row_done">%1$s 已处理</string>
+    <string name="routing_live_row_hop">%1$s → %2$s</string>
+    <string name="routing_live_row_a11y">%1$s，%2$s</string>
+    <string name="routing_live_title">实时路由</string>
+    <string name="routing_live_a11y_signed_out">实时路由；需要登录；双击打开 TokenLedger</string>
+    <string name="routing_live_open_hint">双击打开 TokenLedger</string>
 </resources>
