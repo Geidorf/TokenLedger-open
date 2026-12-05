@@ -508,6 +508,7 @@
 - [ADR-ARCH-523](#adr-arch-523) 11 个跨端字符串联合类型加判据：PhoneSyncState 同类缺口的完整版
 - [ADR-ARCH-526](#adr-arch-526) 判据支持 (typeof CONST)[number] 派生，覆盖最后 6 个跨端类型
 - [ADR-ARCH-527](#adr-arch-527) 第三个口径复核：7 个「名字不同」的跨端类型
+- [ADR-ARCH-528](#adr-arch-528) 第四个口径复核：TS 内联字段里的联合类型
 
 ---
 
@@ -12424,3 +12425,37 @@ ADR-ARCH-523 留下的 6 个「用 `(typeof CONST)[number]` 派生」的类型�
 前四次都是「TS 侧有同名 type」，这次是「TS 侧名字不同」——
 **判据的覆盖面取决于它的匹配口径，而口径总可以更宽**。
 所以判据上线后要不断问「还有什么对象没被这个口径覆盖」，而不是一次补完就收工。
+---
+
+## ADR-ARCH-528 第四个口径复核：TS 内联字段里的联合类型
+
+**背景**：ADR-ARCH-523/524/525/526/527 五次补记把跨端联合类型的守护从 1 个补到 28 个，
+每次都换口径。本轮用**第四个口径**：
+
+> TS 侧**内联在 interface 字段上**的字符串联合（不通过 `export type`），
+> 与 Rust 侧 `derive(Serialize)` 的 enum 按**值集合完全相同**匹配。
+
+**找出 1 个**：`AuthMode`（`gateway/store.rs`，`key` / `none`）↔
+`ProviderDraft.authMode?: 'key' | 'none'`（`features/gateway/providerDrafts.ts`）——
+TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个口径都漏了它。
+
+**做法**：
+
+- 新增 `CROSS_END_UNION_INLINE_FIELDS` 映射（Rust 名 → TS 字段名）；
+- `tsUnionValues` 支持第三种写法：内联字段；
+- 判据的名字列表加上内联字段的键（共 **29 个**类型）。
+
+**实现时踩的一个坑**（会导致假违规）：内联正则第一版在**任何** source 里匹配到
+`authMode: 'none' }` 这种单值就返回——第 206 个 source 里正好有这种窄化写法，
+判据报「Rust 产出 key，但 TS 没有」。已加 `values.size < 2` 的守卫：
+**单值不是联合类型**，要继续找。
+
+**验证**：`findCrossEndUnionDrift` 29 个类型全部一致零违规；
+`test:architecture` 113 条全绿；`check:architecture` 通过（50 条判据）。
+
+**为什么值得记**：这是同一类缺口的**第六次应用**。六次用了六个不同口径：
+`PhoneSyncState` 单点 → TS 有同名 `export type` → `rename_all` 口径 → 最宽口径 →
+`(typeof CONST)[number]` 派生 → **TS 内联字段**。
+**每次换口径都能再找出遗漏，说明「一次补完」是幻觉**——
+判据的覆盖面取决于口径，而口径总可以更宽。
+这条经验对所有「清单型判据」都成立：清单要持续复核，且每次复核换一个新口径。

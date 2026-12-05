@@ -2136,32 +2136,53 @@ export function rustEnumWireValues(sources, name) {
 }
 
 /** 从 TS 源码里读出某个 `export type X = 'a' | 'b';` 的取值集合；找不到返回 null。 */
+/** TS 侧内联在 interface 字段里的联合（不通过 export type）。 */
+export const CROSS_END_UNION_INLINE_FIELDS = {
+  // `ProviderDraft.authMode?: 'key' | 'none';`——TS 侧没有 export type，
+  // 而是内联在字段上（ADR-ARCH-528 的第四个口径复核找出）。
+  AuthMode: 'authMode',
+};
+
 /**
  * 从 TS 源码里读出某个类型的取值集合；找不到返回 null。
  *
- * 支持两种写法：
+ * 支持三种写法：
  * 1. `export type X = 'a' | 'b';`（字面量联合）；
  * 2. `export type X = (typeof CONST)[number];`（从 `as const` 常量数组派生）——
  *    `AlertKind` / `AnomalyKind` / `BudgetMetric` / `BudgetPeriod` /
- *    `BudgetScopeKind` / `WebhookPlatform` 都是这种（ADR-ARCH-526）。
+ *    `BudgetScopeKind` / `WebhookPlatform` 都是这种（ADR-ARCH-526）；
+ * 3. 内联在 interface 字段上：`field?: 'a' | 'b';`——`AuthMode`↔`authMode`
+ *    是这种（ADR-ARCH-528）。
  */
 export function tsUnionValues(sources, name) {
   for (const source of sources) {
     const match = new RegExp('export type ' + name + ' = ([^;]+);', 'u').exec(source);
-    if (!match) continue;
-    const body = match[1];
-    const derived = /\(typeof (\w+)\)\[number\]/u.exec(body);
-    if (derived) {
-      // 派生写法：去常量数组的定义里读取。
-      for (const candidate of sources) {
-        const array = new RegExp('const ' + derived[1] + ' = \\[([^\\]]*)\\] as const', 'u').exec(candidate);
-        if (!array) continue;
-        return new Set([...array[1].matchAll(/'([A-Za-z][A-Za-z0-9_-]*)'/gu)].map((entry) => entry[1]));
+    if (match) {
+      const body = match[1];
+      const derived = /\(typeof (\w+)\)\[number\]/u.exec(body);
+      if (derived) {
+        // 派生写法：去常量数组的定义里读取。
+        for (const candidate of sources) {
+          const array = new RegExp('const ' + derived[1] + ' = \\[([^\\]]*)\\] as const', 'u').exec(candidate);
+          if (!array) continue;
+          return new Set([...array[1].matchAll(/'([A-Za-z][A-Za-z0-9_-]*)'/gu)].map((entry) => entry[1]));
+        }
+        // 常量数组找不到定义：结构变了，交给别的判据。
+        return null;
       }
-      // 常量数组找不到定义：结构变了，交给别的判据。
-      return null;
+      return new Set([...body.matchAll(/'([A-Za-z][A-Za-z0-9_-]*)'/gu)].map((entry) => entry[1]));
     }
-    return new Set([...body.matchAll(/'([A-Za-z][A-Za-z0-9_-]*)'/gu)].map((entry) => entry[1]));
+    // 内联字段写法。
+    const field = CROSS_END_UNION_INLINE_FIELDS[name];
+    if (field) {
+      const inline = new RegExp('\\b' + field + '\\??\\s*:\\s*([^;\\n]+);', 'u').exec(source);
+      if (!inline) continue;
+      const values = new Set([...inline[1].matchAll(/'([A-Za-z][A-Za-z0-9_-]*)'/gu)].map((entry) => entry[1]));
+      // 单值不是联合类型：别的文件里可能有 `authMode: 'none' }` 这样的窄化，
+      // 误当成联合会让判据报假违规（ADR-ARCH-528）。
+      if (values.size < 2) continue;
+      return values;
+    }
   }
   return null;
 }
@@ -2202,7 +2223,7 @@ export function findCrossEndUnionDrift(root = ROOT, readFile = (file) => fs.read
   walkTs('src');
 
   const drift = [];
-  const names = [...CROSS_END_UNION_TYPES, ...Object.keys(CROSS_END_UNION_ALIASES)];
+  const names = [...CROSS_END_UNION_TYPES, ...Object.keys(CROSS_END_UNION_ALIASES), ...Object.keys(CROSS_END_UNION_INLINE_FIELDS)];
   for (const name of names) {
     const rust = rustEnumWireValues(rustSources, name);
     const ts = tsUnionValues(tsSources, CROSS_END_UNION_ALIASES[name] ?? name);
