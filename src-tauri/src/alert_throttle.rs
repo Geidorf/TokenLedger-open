@@ -23,6 +23,28 @@ pub(crate) fn retain_sent_in_window(sent: &mut Vec<DateTime<Utc>>, now: DateTime
     sent.retain(|sent_at| (0..ALERT_WINDOW_SECONDS).contains(&(now - *sent_at).num_seconds()));
 }
 
+/// 一轮评估开头的两件事：清掉滑出窗口的记录，然后看通知开关。
+///
+/// 预算与用量异常的 `plan_alerts` 此前各写一遍这三步（两次 `retain` + `if !notify`）。
+/// 清理必须**先于**开关判断：否则用户关掉通知期间 `fired` 会一直涨，
+/// 重新打开时被旧记录挡住，该提醒的反而不再提醒——这个顺序写反不会报错，
+/// 只在「关一段时间再打开」时表现异常。
+///
+/// 返回 `false` 表示通知已关，调用方应当直接返回空计划。
+///
+/// `retention_days` 由调用方给：预算 40 天、用量异常 8 天，是各自有意的差异。
+/// 额度提醒不在此列——它的开关叫 `enabled` 而非 `notify`，清理走自己的 `prune`，语义不同。
+pub(crate) fn prepare_round<T>(
+    state: &mut crate::alert_state::AlertState<T, DateTime<Utc>>,
+    fired_at: impl Fn(&T) -> DateTime<Utc>,
+    now: DateTime<Utc>,
+    retention_days: i64,
+    notify: bool,
+) -> bool {
+    retain_sent_in_window(&mut state.sent, now);
+    retain_recent_fired(&mut state.fired, fired_at, now, retention_days);
+    notify
+}
 /// 去掉超过保留期的 `fired` 条目。保留期按告警类型不同，由调用方给出。
 pub(crate) fn retain_recent_fired<T>(
     fired: &mut Vec<T>,

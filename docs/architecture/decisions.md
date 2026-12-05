@@ -441,6 +441,7 @@
 - [ADR-ARCH-456](#adr-arch-456) 第 42 条判据：安卓系统栏图标深浅只允许一处设置
 - [ADR-ARCH-457](#adr-arch-457) 判据不是越多越好：loadingMode 那处为什么不立
 - [ADR-ARCH-458](#adr-arch-458) 发布去重的记账结构只留一处：`cloud_snapshot::Published`
+- [ADR-ARCH-459](#adr-arch-459) 一轮评估开头的「清理 + 开关」只留一处：`prepare_round`
 
 ---
 
@@ -10104,3 +10105,26 @@ routing_publish 还多一个 pending_clear 字段处理「旧设备快照待删�
 **验证**：cargo check --lib 通过、clippy --all-targets -- -D warnings 0 警告、
 cargo test --lib -- --test-threads=1 1,763 passed / 0 failed（与基线一致）、
 check:architecture 与 check:docs 通过。
+
+## ADR-ARCH-459 一轮评估开头的「清理 + 开关」只留一处：prepare_round
+
+**背景**：budget 与 usage_anomaly 的 `plan_alerts` 开头各写一遍**逐字相同**的十行：
+`retain_sent_in_window` → `retain_recent_fired` → `if !settings.notify { return Vec::new(); }`。
+
+**与 ADR-ARCH-454 的区别**：那处判断不合并的是 `run_alerts`（各自独立状态文件、独立锁、
+不同字节上限，合并会让额度提醒被预算提醒阻塞）。这里收的是 `plan_alerts` 开头的**纯策略**，
+没有任何领域参数——只有 `retention_days` 与 `notify` 两个可配置值。
+
+**为什么值得收**：**顺序**是这个策略的核心——清理必须先于开关判断。
+否则用户关掉通知期间 `fired` 会一直涨，重新打开时被旧记录挡住，该提醒的反而不再提醒。
+两处各写一遍时，顺序写反不会报错，只在「关一段时间再打开」时表现异常。
+
+**做法**：alert_throttle 加 `prepare_round(state, fired_at, now, retention_days, notify) -> bool`，
+返回 `false` 表示通知已关、调用方应当直接返回空计划。两处改为调它。
+`retention_days` 仍由调用方给（预算 40 天、用量异常 8 天），是各自有意的差异。
+
+**没有一起收的**：额度提醒的 `plan_alerts` 开头是 `if !settings.enabled` + `prune(state, now)`——
+开关叫 `enabled` 而非 `notify`，清理走自己的 `prune`，语义不同。
+
+**验证**：cargo fmt --check 通过、clippy --all-targets -- -D warnings 0 警告、
+cargo test --lib -- --test-threads=1 1,763 passed / 0 failed（与基线一致）。

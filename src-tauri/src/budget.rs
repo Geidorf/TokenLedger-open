@@ -495,14 +495,14 @@ pub(crate) fn plan_alerts(
     statuses: &[BudgetStatus],
     now: DateTime<Utc>,
 ) -> Vec<PlannedAlert> {
-    crate::alert_throttle::retain_sent_in_window(&mut state.sent, now);
-    crate::alert_throttle::retain_recent_fired(
-        &mut state.fired,
+    // 清理必须先于开关判断：否则关掉通知期间 fired 会一直涨，重新打开时被旧记录挡住。
+    if !crate::alert_throttle::prepare_round(
+        state,
         |entry| entry.fired_at,
         now,
         FIRED_RETENTION_DAYS,
-    );
-    if !settings.notify {
+        settings.notify,
+    ) {
         return Vec::new();
     }
     // An entry expires once its rule is deleted or its evaluated period has
