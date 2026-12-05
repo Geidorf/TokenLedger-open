@@ -305,12 +305,16 @@ pub async fn get_budget_status(
 }
 
 pub(crate) fn load_settings(app_data_dir: &Path) -> BudgetSettings {
-    crate::quota::read_private_app_data_file(app_data_dir, SETTINGS_FILE, MAX_SETTINGS_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .map(|value| settings_from_value(&value))
-        .unwrap_or_default()
+    crate::private_app_data::read_private_app_data_file(
+        app_data_dir,
+        SETTINGS_FILE,
+        MAX_SETTINGS_BYTES,
+    )
+    .ok()
+    .flatten()
+    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    .map(|value| settings_from_value(&value))
+    .unwrap_or_default()
 }
 
 /// Each rule is parsed on its own: one row an older or newer build cannot
@@ -345,7 +349,7 @@ pub(crate) fn save_settings(app_data_dir: &Path, settings: &BudgetSettings) -> R
     if bytes.len() > MAX_SETTINGS_BYTES {
         return Err("budget settings are too large".to_string());
     }
-    crate::quota::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
+    crate::private_app_data::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
 
 pub(crate) fn evaluate_report(app: &AppContext, settings: &BudgetSettings) -> BudgetStatusReport {

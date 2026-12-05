@@ -136,7 +136,7 @@ fn entry_location(path: &std::path::Path) -> Result<(&std::path::Path, &str), St
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
 fn read_entry_file(path: &std::path::Path) -> Result<Option<Vec<u8>>, String> {
     let (directory, name) = entry_location(path)?;
-    crate::quota::read_private_app_data_file(directory, name, 64 * 1024)
+    crate::private_app_data::read_private_app_data_file(directory, name, 64 * 1024)
         .map_err(|_| "无法读取登录启动条目，请检查文件权限与格式。".to_string())
 }
 
@@ -149,8 +149,8 @@ fn replace_entry_file(path: &std::path::Path, bytes: Option<&[u8]>) -> Result<()
         return Ok(());
     }
     match bytes {
-        Some(bytes) => crate::quota::write_private_app_data_file(directory, name, bytes),
-        None => crate::quota::remove_private_app_data_file_checked(directory, name),
+        Some(bytes) => crate::private_app_data::write_private_app_data_file(directory, name, bytes),
+        None => crate::private_app_data::remove_private_app_data_file_checked(directory, name),
     }
     .map_err(|_| "无法更新登录启动条目，请检查文件权限。".to_string())
 }

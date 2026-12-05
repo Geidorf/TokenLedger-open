@@ -100,7 +100,7 @@ pub fn load(app: &AppContext) -> AutoConfig {
 
 fn store(app: &AppContext, config: &AutoConfig) -> Result<(), String> {
     let body = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
-    crate::quota::write_private_app_data_file(app.app_data_dir(), CONFIG_FILE, &body)
+    crate::private_app_data::write_private_app_data_file(app.app_data_dir(), CONFIG_FILE, &body)
 }
 
 fn due_at(config: &AutoConfig) -> Option<DateTime<Utc>> {

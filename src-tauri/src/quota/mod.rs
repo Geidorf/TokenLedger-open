@@ -666,18 +666,13 @@ use codex_launch::{
     resolve_codex_launch_plans_from,
 };
 
-// 私有 app data 文件的原语已搬到 `crate::private_app_data`；这里保留转发导出，
-// 让既有调用点（`crate::quota::read_private_app_data_file` 等，含 `crate::commands`）
-// 不必同时改动。等 `commands/mod.rs` 拆分完成、调用点迁移完毕后删除这层转发。
+// 私有 app data 文件的原语住在 `crate::private_app_data`（ADR-ARCH-040）。这里只导入
+// **本模块子树自己要用**的那几个，外部调用方一律直接写 `crate::private_app_data::…`——
+// 转发导出已随调用点迁移删除，不再有第二处入口。
 use crate::private_app_data::{
-    atomic_replace, read_bounded_private_file, remove_persisted_snapshot, same_object_identity,
-    secure_app_data_root, ATOMIC_FILE_COUNTER,
-};
-#[allow(unused_imports)] // 转发导出：外部调用方仍走 `crate::quota::…`（ADR-ARCH-040）
-pub(crate) use crate::private_app_data::{
-    atomic_write_private, private_app_data_path, read_private_app_data_file,
-    remove_private_app_data_file, remove_private_app_data_file_checked,
-    replace_private_app_data_file, write_private_app_data_file, SnapshotFailure,
+    atomic_replace, atomic_write_private, read_bounded_private_file, read_private_app_data_file,
+    remove_persisted_snapshot, remove_private_app_data_file_checked, same_object_identity,
+    secure_app_data_root, write_private_app_data_file, SnapshotFailure, ATOMIC_FILE_COUNTER,
 };
 
 mod codex_app_server;

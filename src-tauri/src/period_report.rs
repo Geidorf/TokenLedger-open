@@ -237,7 +237,7 @@ fn load_state(app_data_dir: &Path) -> ReportState {
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(app_data_dir: &Path, file: &str) -> Option<T> {
-    crate::quota::read_private_app_data_file(app_data_dir, file, MAX_FILE_BYTES)
+    crate::private_app_data::read_private_app_data_file(app_data_dir, file, MAX_FILE_BYTES)
         .ok()
         .flatten()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -245,7 +245,7 @@ fn read_json<T: for<'de> Deserialize<'de>>(app_data_dir: &Path, file: &str) -> O
 
 fn write_json<T: Serialize>(app_data_dir: &Path, file: &str, value: &T) -> Result<(), String> {
     let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
-    crate::quota::write_private_app_data_file(app_data_dir, file, &bytes)
+    crate::private_app_data::write_private_app_data_file(app_data_dir, file, &bytes)
 }
 
 /// Announces every due period once. `tokens` reads a period's effective

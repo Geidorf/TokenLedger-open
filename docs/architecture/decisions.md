@@ -376,6 +376,7 @@
 - [ADR-ARCH-391](#adr-arch-391) 评审 P1 修复（第一批）：能力不足不再泄露 "capability"、百分号不再双转义
 - [ADR-ARCH-392](#adr-arch-392) 非有限变化率：先判有限性，再决定走不走 Percent
 - [ADR-ARCH-393](#adr-arch-393) 文档里同级标题不得重复：把「任务池被抄成两份」变成判据
+- [ADR-ARCH-394](#adr-arch-394) 删掉 `crate::quota::` 上的私有文件转发导出：原语只有一个入口
 
 ---
 
@@ -8454,3 +8455,23 @@ root.walkRules(rule => {
 
 **教训**：**文档也会长出「同一语义两套实现」**，而且比代码更难发现——代码有编译器和测试，文档只有
 人眼。判据上线当天就抓到一条真实的 89 行重复，说明这类熵此前完全没有防线。
+
+## ADR-ARCH-394 删掉 `crate::quota::` 上的私有文件转发导出：原语只有一个入口
+
+**背景**：ADR-ARCH-040 把「应用私有数据目录里怎么安全读写一个文件」从 `quota/mod.rs` 搬到
+`crate::private_app_data`，但为了不同时改动调用点，留了一层 `pub(crate) use` 转发导出
+（8 个符号），并写下「等 `commands/mod.rs` 拆分完成、调用点迁移完毕后删除这层转发」。
+拆分后来结案了（ADR-ARCH-390），转发层却一直留着——**它的阻塞条件消失了，债务没跟着消失**。
+
+**做法**：
+1. 外部调用点（14 个文件、约 50 处 `crate::quota::X` / `quota::X`）改成 `crate::private_app_data::X`；
+2. `quota/mod.rs` 删掉 `pub(crate) use` 转发块，只留**本模块子树自己要用**的私有 `use`
+   （子模块的 `super::X` 仍能解析——父模块的私有导入对后代可见）；
+3. `quota_sync/persistence.rs` 因此变成未使用的 `use crate::quota;` 一并删掉。
+
+**验证**：`cargo check --all-targets`、`cargo clippy --all-targets -- -D warnings`（0 警告）、
+`cargo test -- --test-threads=1` 全绿。编译期就是判据：转发层删掉后，任何漏改的调用点都会直接报错，
+所以「删掉一层」比「保留一层」更安全——**兼容性层的存在本身会掩盖它已经没有调用方这件事**。
+
+**Deletion Test**：删掉转发层后，复杂性没有扩散到调用方——它们本来就该写全路径，
+`quota` 与「私有文件读写」之间也不存在语义关系（那正是 ADR-ARCH-040 搬走的理由）。

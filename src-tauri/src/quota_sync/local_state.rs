@@ -144,14 +144,18 @@ pub(super) fn write_remote_clear_pending_store_unlocked(
     if bytes.len() > MAX_REMOTE_CLEAR_PENDING_BYTES {
         return Err("quota_sync_pending_too_large".to_string());
     }
-    quota::write_private_app_data_file(app.app_data_dir(), REMOTE_CLEAR_PENDING_FILE, &bytes)
+    crate::private_app_data::write_private_app_data_file(
+        app.app_data_dir(),
+        REMOTE_CLEAR_PENDING_FILE,
+        &bytes,
+    )
 }
 
 pub(super) fn load_remote_clear_pending_at_unlocked(
     app: &AppContext,
     now: DateTime<Utc>,
 ) -> Result<Vec<RemoteClearPendingEntry>, String> {
-    let bytes = match quota::read_private_app_data_file(
+    let bytes = match crate::private_app_data::read_private_app_data_file(
         app.app_data_dir(),
         REMOTE_CLEAR_PENDING_FILE,
         MAX_REMOTE_CLEAR_PENDING_BYTES,
@@ -382,11 +386,15 @@ pub(super) fn write_local_stop_store_unlocked(
     if bytes.len() > MAX_LOCAL_STOP_BYTES {
         return Err("quota_sync_local_stop_too_large".to_string());
     }
-    quota::write_private_app_data_file(app.app_data_dir(), LOCAL_STOP_FILE, &bytes)
+    crate::private_app_data::write_private_app_data_file(
+        app.app_data_dir(),
+        LOCAL_STOP_FILE,
+        &bytes,
+    )
 }
 
 pub(super) fn load_local_stop_active_unlocked(app: &AppContext) -> Result<bool, String> {
-    let bytes = match quota::read_private_app_data_file(
+    let bytes = match crate::private_app_data::read_private_app_data_file(
         app.app_data_dir(),
         LOCAL_STOP_FILE,
         MAX_LOCAL_STOP_BYTES,

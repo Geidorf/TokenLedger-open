@@ -697,7 +697,7 @@ impl PublishIo for AppIo {
         } else {
             let bytes =
                 serde_json::to_vec(owners).map_err(|_| "保存用量维度清理标记失败".to_string())?;
-            crate::quota::write_private_app_data_file(
+            crate::private_app_data::write_private_app_data_file(
                 &self.data_dir,
                 &dimension.marker_file(),
                 &bytes,
@@ -721,7 +721,7 @@ impl PublishIo for AppIo {
     fn save_state(&self, state: &UploadState) -> Result<(), String> {
         let bytes =
             serde_json::to_vec(state).map_err(|_| "保存用量维度同步状态失败".to_string())?;
-        crate::quota::write_private_app_data_file(&self.data_dir, STATE_FILE, &bytes)
+        crate::private_app_data::write_private_app_data_file(&self.data_dir, STATE_FILE, &bytes)
             .map_err(|_| "保存用量维度同步状态失败".to_string())
     }
 

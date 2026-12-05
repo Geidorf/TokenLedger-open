@@ -20,7 +20,7 @@ pub(crate) fn invalidate(dir: &Path) -> Result<(), String> {
     if !dir.try_exists().map_err(|error| error.to_string())? {
         return Ok(());
     }
-    crate::quota::remove_private_app_data_file_checked(dir, FILE)
+    crate::private_app_data::remove_private_app_data_file_checked(dir, FILE)
 }
 
 pub(crate) fn publish(
@@ -30,7 +30,7 @@ pub(crate) fn publish(
     captured_at: DateTime<Utc>,
     install_overlay: impl FnOnce(&Connection) -> rusqlite::Result<()>,
 ) -> Result<(), String> {
-    let (target, root) = crate::quota::private_app_data_path(dir, FILE)?;
+    let (target, root) = crate::private_app_data::private_app_data_path(dir, FILE)?;
     let mut nonce = [0_u8; 8];
     getrandom::fill(&mut nonce).map_err(|error| error.to_string())?;
     let temp = root.join(format!(".{FILE}.{:016x}.tmp", u64::from_ne_bytes(nonce)));
@@ -102,7 +102,7 @@ pub(crate) fn publish(
 
 #[cfg(not(windows))]
 fn replace_snapshot(source: &Path, target: &Path) -> Result<(), String> {
-    crate::quota::replace_private_app_data_file(source, target)
+    crate::private_app_data::replace_private_app_data_file(source, target)
 }
 
 #[cfg(windows)]
@@ -163,7 +163,7 @@ fn replace_snapshot(source_path: &Path, target: &Path) -> Result<(), String> {
         return Ok(());
     }
     drop(source);
-    crate::quota::replace_private_app_data_file(source_path, target)
+    crate::private_app_data::replace_private_app_data_file(source_path, target)
 }
 
 #[cfg(all(test, windows))]
@@ -220,7 +220,7 @@ pub(crate) fn open(dir: &Path) -> Result<(Connection, Freshness, bool), String> 
 }
 
 fn open_checked(dir: &Path) -> Result<(Connection, Freshness, bool), Box<dyn std::error::Error>> {
-    let (path, _) = crate::quota::private_app_data_path(dir, FILE)?;
+    let (path, _) = crate::private_app_data::private_app_data_path(dir, FILE)?;
     let metadata = fs::symlink_metadata(&path)?;
     if !metadata.is_file() {
         return Err(UNAVAILABLE.into());

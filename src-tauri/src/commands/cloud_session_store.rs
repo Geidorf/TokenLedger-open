@@ -46,7 +46,7 @@ pub(crate) fn parse_cloud_session_gate_nonce(value: &str) -> Option<u128> {
 pub(crate) fn load_cloud_session_gate_state(
     app: &AppContext,
 ) -> Result<CloudSessionGateState, String> {
-    let bytes = match crate::quota::read_private_app_data_file(
+    let bytes = match crate::private_app_data::read_private_app_data_file(
         app.app_data_dir(),
         CLOUD_SESSION_GATE_FILE,
         MAX_CLOUD_SESSION_GATE_BYTES,
@@ -151,11 +151,15 @@ pub(crate) fn save_cloud_session_gate_state(
     };
     let bytes = serde_json::to_vec(&record)
         .map_err(|_| "Unable to save cloud session safety state.".to_string())?;
-    crate::quota::write_private_app_data_file(app.app_data_dir(), CLOUD_SESSION_GATE_FILE, &bytes)
+    crate::private_app_data::write_private_app_data_file(
+        app.app_data_dir(),
+        CLOUD_SESSION_GATE_FILE,
+        &bytes,
+    )
 }
 
 pub(crate) fn load_keyring_failure_epoch(app: &AppContext) -> Result<Option<u64>, String> {
-    let Some(bytes) = crate::quota::read_private_app_data_file(
+    let Some(bytes) = crate::private_app_data::read_private_app_data_file(
         app.app_data_dir(),
         CLOUD_SESSION_KEYRING_FAILURE_FILE,
         MAX_CLOUD_SESSION_KEYRING_FAILURE_BYTES,
@@ -181,7 +185,7 @@ pub(crate) fn persist_keyring_failure_epoch(
     };
     let bytes = serde_json::to_vec(&record)
         .map_err(|_| "Unable to save cloud session keyring safety state.".to_string())?;
-    crate::quota::write_private_app_data_file(
+    crate::private_app_data::write_private_app_data_file(
         app.app_data_dir(),
         CLOUD_SESSION_KEYRING_FAILURE_FILE,
         &bytes,
@@ -197,7 +201,7 @@ pub(crate) fn load_cloud_session_gate(app: &AppContext) -> Result<bool, String> 
 #[cfg(test)]
 pub(crate) fn save_cloud_session_gate(app: &AppContext, blocked: bool) -> Result<(), String> {
     if blocked {
-        crate::quota::write_private_app_data_file(
+        crate::private_app_data::write_private_app_data_file(
             app.app_data_dir(),
             CLOUD_SESSION_GATE_FILE,
             b"blocked",
@@ -767,7 +771,7 @@ pub(crate) fn load_cloud_config_file_with_keyring_ops_at_generation(
 
 pub(crate) fn save_cloud_config_file(app: &AppContext, config: &CloudConfig) -> Result<(), String> {
     let content = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
-    crate::quota::write_private_app_data_file(
+    crate::private_app_data::write_private_app_data_file(
         app.app_data_dir(),
         CLOUD_CONFIG_FILE,
         content.as_bytes(),

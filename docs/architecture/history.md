@@ -570,3 +570,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 三条结构性大件结案：(1) commands 文件级拆分、(1b) SyncSession、(3) dev mock 拆分 | (1) 到安全上限（Deletion Test 不过）；(1b) `SyncSession` 已落地、主体 380 → 276 行；(3) 决定不做——不进生产包、拆分只能搬模块级可变状态、无消费者压力。判据：文件大小不是重构理由，「下一处改动被绊住」才是 | ADR-ARCH-390 |
 | 评审 P1-1 / P1-2：能力不足泄露 "capability"、英文百分号双转义 | `PaginationFailure`/`CalendarNotice` 增 `Local` 分支并在两条协调器路径先判能力不足；`0%% → 0%`（中英）、`%1$d%%%% → %1$d%%`（英文 5 条）；新增「双语百分号」合约体检 | ADR-ARCH-391 |
 | 评审 P1-4：非有限变化率显示空白并着色 | `deltaPresentation` 先判 `isFinite()`：null → NoBaseline、非有限 → Unavailable + Neutral；补 NaN 断言 | ADR-ARCH-392 |
+| `crate::quota::` 上的私有文件转发导出（8 个符号、约 50 个调用点） | 外部调用点全部改成 `crate::private_app_data::…`（14 个文件），`quota/mod.rs` 只保留本子树自用的私有 `use`，`pub(crate) use` 转发层删除——同一组原语不再有第二个入口；`quota_sync/persistence.rs` 顺带删掉变成未使用的 `use crate::quota;` | ADR-ARCH-394 |

@@ -20,7 +20,6 @@ use super::{
     MAX_SAFE_INTEGER, MAX_STRING_BYTES, REMOTE_CACHE_FILE, REMOTE_CACHE_SCHEMA_VERSION,
     TRANSPORT_VERSION,
 };
-use crate::quota;
 
 pub(super) fn validate_binding(binding: &QuotaSyncBinding) -> bool {
     binding.schema_version == BINDING_SCHEMA_VERSION
@@ -33,7 +32,7 @@ pub(super) fn validate_binding(binding: &QuotaSyncBinding) -> bool {
 }
 
 pub(super) fn load_binding_result(app: &AppContext) -> Result<Option<QuotaSyncBinding>, String> {
-    let bytes = match quota::read_private_app_data_file(
+    let bytes = match crate::private_app_data::read_private_app_data_file(
         app.app_data_dir(),
         BINDING_FILE,
         MAX_BINDING_BYTES,
@@ -60,16 +59,20 @@ pub(super) fn save_binding(app: &AppContext, binding: &QuotaSyncBinding) -> Resu
     }
     let bytes =
         serde_json::to_vec(binding).map_err(|_| "quota_sync_invalid_binding".to_string())?;
-    quota::write_private_app_data_file(app.app_data_dir(), BINDING_FILE, &bytes)
+    crate::private_app_data::write_private_app_data_file(app.app_data_dir(), BINDING_FILE, &bytes)
 }
 
 pub(super) fn clear_binding(app: &AppContext) {
-    quota::remove_private_app_data_file(app.app_data_dir(), BINDING_FILE);
+    crate::private_app_data::remove_private_app_data_file(app.app_data_dir(), BINDING_FILE);
 }
 
 pub(super) fn clear_binding_checked(app: &AppContext) -> Result<(), String> {
     clear_binding(app);
-    match quota::read_private_app_data_file(app.app_data_dir(), BINDING_FILE, MAX_BINDING_BYTES) {
+    match crate::private_app_data::read_private_app_data_file(
+        app.app_data_dir(),
+        BINDING_FILE,
+        MAX_BINDING_BYTES,
+    ) {
         Ok(None) => Ok(()),
         Ok(Some(_)) | Err(_) => Err("quota_sync_binding_clear_unconfirmed".to_string()),
     }
@@ -103,12 +106,16 @@ pub(super) fn save_remote_cache(app: &AppContext, cache: &RemoteQuotaCache) -> R
     if bytes.len() > MAX_REMOTE_CACHE_BYTES {
         return Err("quota_sync_remote_cache_too_large".to_string());
     }
-    quota::write_private_app_data_file(app.app_data_dir(), REMOTE_CACHE_FILE, &bytes)
+    crate::private_app_data::write_private_app_data_file(
+        app.app_data_dir(),
+        REMOTE_CACHE_FILE,
+        &bytes,
+    )
 }
 
 #[cfg(not(test))]
 pub(super) fn load_remote_cache(app: &AppContext) -> Result<Option<RemoteQuotaCache>, String> {
-    let bytes = match quota::read_private_app_data_file(
+    let bytes = match crate::private_app_data::read_private_app_data_file(
         app.app_data_dir(),
         REMOTE_CACHE_FILE,
         MAX_REMOTE_CACHE_BYTES,
@@ -124,7 +131,7 @@ pub(super) fn load_remote_cache(app: &AppContext) -> Result<Option<RemoteQuotaCa
 }
 
 pub(super) fn clear_remote_cache(app: &AppContext) {
-    quota::remove_private_app_data_file(app.app_data_dir(), REMOTE_CACHE_FILE);
+    crate::private_app_data::remove_private_app_data_file(app.app_data_dir(), REMOTE_CACHE_FILE);
 }
 
 pub(super) fn remote_cache_from_get(

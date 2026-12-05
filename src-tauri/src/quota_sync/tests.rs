@@ -1675,7 +1675,7 @@ fn capacity_fixture_keeps_tombstones_and_enforces_active_states_on_both_transpor
             );
             let cache = remote_cache_from_get(&test_identity("capacity"), &response);
             save_remote_cache(&app, &cache).expect("cache with tombstones");
-            let bytes = quota::read_private_app_data_file(
+            let bytes = crate::private_app_data::read_private_app_data_file(
                 app.app_data_dir(),
                 REMOTE_CACHE_FILE,
                 MAX_REMOTE_CACHE_BYTES,
@@ -1801,7 +1801,7 @@ fn capacity_fixture_cache_keeps_the_existing_byte_budget() {
         save_remote_cache(&app, &cache),
         Err("quota_sync_remote_cache_too_large".to_string())
     );
-    assert!(quota::read_private_app_data_file(
+    assert!(crate::private_app_data::read_private_app_data_file(
         app.app_data_dir(),
         REMOTE_CACHE_FILE,
         MAX_REMOTE_CACHE_BYTES

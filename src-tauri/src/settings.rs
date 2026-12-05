@@ -790,7 +790,11 @@ pub fn save_settings_file(app: &AppContext, settings: &AppSettings) -> Result<()
 
 fn save_settings_file_unlocked(app: &AppContext, settings: &AppSettings) -> Result<(), String> {
     let content = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    crate::quota::write_private_app_data_file(app.app_data_dir(), SETTINGS_FILE, content.as_bytes())
+    crate::private_app_data::write_private_app_data_file(
+        app.app_data_dir(),
+        SETTINGS_FILE,
+        content.as_bytes(),
+    )
 }
 
 /// Atomically updates the quota sync opt-in from the authoritative on-disk

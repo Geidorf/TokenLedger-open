@@ -1266,7 +1266,7 @@ impl CloudSessionCoordinator {
                     // fails (file locked, permissions), silently continuing
                     // would leave the user pressing a retry button that can
                     // never work. Surface it instead.
-                    crate::quota::remove_private_app_data_file_checked(
+                    crate::private_app_data::remove_private_app_data_file_checked(
                         app.app_data_dir(),
                         CLOUD_SESSION_KEYRING_FAILURE_FILE,
                     )
@@ -1279,7 +1279,7 @@ impl CloudSessionCoordinator {
             let session = load_secure_session();
             match &session {
                 Ok(_) => {
-                    crate::quota::remove_private_app_data_file_checked(
+                    crate::private_app_data::remove_private_app_data_file_checked(
                         app.app_data_dir(),
                         CLOUD_SESSION_KEYRING_FAILURE_FILE,
                     )

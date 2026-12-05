@@ -308,16 +308,20 @@ pub async fn set_usage_anomaly_settings(
 }
 
 pub(crate) fn load_settings(app_data_dir: &Path) -> AnomalySettings {
-    crate::quota::read_private_app_data_file(app_data_dir, SETTINGS_FILE, MAX_SETTINGS_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<AnomalySettings>(&bytes).ok())
-        .unwrap_or_default()
+    crate::private_app_data::read_private_app_data_file(
+        app_data_dir,
+        SETTINGS_FILE,
+        MAX_SETTINGS_BYTES,
+    )
+    .ok()
+    .flatten()
+    .and_then(|bytes| serde_json::from_slice::<AnomalySettings>(&bytes).ok())
+    .unwrap_or_default()
 }
 
 fn save_settings(app_data_dir: &Path, settings: &AnomalySettings) -> Result<(), String> {
     let bytes = serde_json::to_vec(settings).map_err(|error| error.to_string())?;
-    crate::quota::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
+    crate::private_app_data::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
 
 /// Start of the read window: the recent days plus their baseline.

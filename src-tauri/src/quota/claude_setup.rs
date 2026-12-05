@@ -945,7 +945,8 @@ mod tests {
             "statusLine": { "type": "command", "command": COMMAND }
         }))
         .unwrap();
-        crate::quota::write_private_app_data_file(&home.app(), CHAIN_FILE, &body).unwrap();
+        crate::private_app_data::write_private_app_data_file(&home.app(), CHAIN_FILE, &body)
+            .unwrap();
         assert!(chained_command(&home.app()).is_none());
     }
 

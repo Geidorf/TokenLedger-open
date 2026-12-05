@@ -350,12 +350,14 @@ fn default_name(platform: WebhookPlatform) -> &'static str {
 /// Endpoints are parsed one by one: a row another build cannot read is
 /// dropped without losing the rest.
 pub(crate) fn load_settings(app_data_dir: &Path) -> AlertWebhookSettings {
-    let Some(value) =
-        crate::quota::read_private_app_data_file(app_data_dir, SETTINGS_FILE, MAX_SETTINGS_BYTES)
-            .ok()
-            .flatten()
-            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-    else {
+    let Some(value) = crate::private_app_data::read_private_app_data_file(
+        app_data_dir,
+        SETTINGS_FILE,
+        MAX_SETTINGS_BYTES,
+    )
+    .ok()
+    .flatten()
+    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok()) else {
         return AlertWebhookSettings::default();
     };
     let mut endpoints: Vec<WebhookEndpoint> = value
@@ -400,11 +402,11 @@ fn save_settings(app_data_dir: &Path, settings: &AlertWebhookSettings) -> Result
     if bytes.len() > MAX_SETTINGS_BYTES {
         return Err("Webhook 设置过大。".to_string());
     }
-    crate::quota::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
+    crate::private_app_data::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
 
 fn load_state(app_data_dir: &Path) -> DeliveryState {
-    crate::quota::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
+    crate::private_app_data::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
         .ok()
         .flatten()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -428,9 +430,11 @@ fn record_result(app_data_dir: &Path, id: &str, result: DeliveryResult) {
     }
     match serde_json::to_vec(&state) {
         Ok(bytes) => {
-            if let Err(error) =
-                crate::quota::write_private_app_data_file(app_data_dir, STATE_FILE, &bytes)
-            {
+            if let Err(error) = crate::private_app_data::write_private_app_data_file(
+                app_data_dir,
+                STATE_FILE,
+                &bytes,
+            ) {
                 log::warn!("alert webhook state not saved: {error}");
             }
         }
