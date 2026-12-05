@@ -11,6 +11,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::agent_config::transaction::{self, Change};
+use super::agent_config::AgentPreview;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use toml_edit::{Document, Item, Table};
@@ -56,17 +57,6 @@ pub struct CodexInspection {
     pub model: Option<String>,
     pub active_profile: Option<String>,
     pub backup: Option<CodexBackupView>,
-    pub warnings: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CodexPreview {
-    pub config_path: String,
-    pub changed: bool,
-    pub before_version: String,
-    /// Line diff with the local token masked; empty when nothing changes.
-    pub diff: String,
     pub warnings: Vec<String>,
 }
 
@@ -571,7 +561,9 @@ impl CodexConfig {
         })
     }
 
-    pub fn preview(&self, target: &CodexTarget<'_>) -> Result<CodexPreview, String> {
+    /// 预览结果与 `AgentPreview` 是同一个形状（前端 `codexPreview` 也直接用 `AgentPreview` 接收），
+    /// 所以这里不再各定义一份结构。
+    pub fn preview(&self, target: &CodexTarget<'_>) -> Result<AgentPreview, String> {
         let _lock = transaction::lock();
         self.recover()?;
         let before = read_config(&self.path)?;
@@ -621,7 +613,7 @@ impl CodexConfig {
             String::new()
         };
         let (_, warnings) = profile_warnings(&parse(&rendered)?);
-        Ok(CodexPreview {
+        Ok(AgentPreview {
             config_path: self.display_path(),
             changed,
             before_version: version(before.as_deref()),

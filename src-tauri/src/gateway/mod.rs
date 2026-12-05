@@ -34,9 +34,7 @@ pub use agent_config::{AgentApplyResult, AgentInspection, AgentPreview, AgentRes
 use agent_config::{AgentConfig, AgentTarget};
 use codex_config::CodexTarget;
 pub(crate) use codex_config::{atomic_write, line_diff, version};
-pub use codex_config::{
-    CodexApplyResult, CodexConfig, CodexInspection, CodexPreview, CodexRestoreResult,
-};
+pub use codex_config::{CodexApplyResult, CodexConfig, CodexInspection, CodexRestoreResult};
 pub(crate) use content_sampling::SamplingActivity;
 #[cfg(test)]
 pub use content_sampling::SamplingMode;
@@ -604,7 +602,7 @@ impl Gateway {
         codex.inspect(&self.local_base_url())
     }
 
-    pub fn codex_preview(&self, codex: &CodexConfig, model: &str) -> Result<CodexPreview, String> {
+    pub fn codex_preview(&self, codex: &CodexConfig, model: &str) -> Result<AgentPreview, String> {
         let warnings = self.check_agent_model(model)?;
         self.check_agent_wire("codex", model)?;
         let token = self.local_token()?;
@@ -1055,7 +1053,7 @@ pub fn gateway_codex_preview(
     window: tauri::WebviewWindow,
     gateway: tauri::State<'_, Arc<Gateway>>,
     model: String,
-) -> Result<CodexPreview, String> {
+) -> Result<AgentPreview, String> {
     ensure_main(&window)?;
     gateway.codex_preview(&CodexConfig::discover(gateway.dir())?, &model)
 }

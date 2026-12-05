@@ -384,6 +384,7 @@
 - [ADR-ARCH-399](#adr-arch-399) 五个对话框共用一个外壳：同一段 30 行壳只留一份
 - [ADR-ARCH-400](#adr-arch-400) e2e 的 16 条常红：一条是测试自己的语言假设，一条是动画中途量盒子
 - [ADR-ARCH-401](#adr-arch-401) 对端 wire 记录只定义一次：`magpie_import` 与 `peer_shared` 共用 `WireRecord`
+- [ADR-ARCH-402](#adr-arch-402) `CodexPreview` 与 `AgentPreview` 是同一个形状：删掉第二份
 
 ---
 
@@ -8651,3 +8652,32 @@ confirm-overlay` 遮罩、`modal-content confirm-dialog` 的 `section`、`confir
 
 **验证**：`cargo clippy --all-targets -- -D warnings`（0 警告）、`cargo fmt --check`、
 `cargo test -- --test-threads=1` 1,757 + 5 + 267 全绿。
+
+## ADR-ARCH-402 `CodexPreview` 与 `AgentPreview` 是同一个形状：删掉第二份
+
+**背景**：`gateway/codex_config.rs` 的 `CodexPreview` 与 `gateway/agent_config.rs` 的 `AgentPreview`
+字段逐字相同（`config_path` / `changed` / `before_version` / `diff` / `warnings`），
+序列化方式也相同（`camelCase`）。两处是同一个语义——「改配置之前给用户看的预览」。
+
+**最硬的证据在前端**：`src/features/gateway/api.ts` 里 `codexPreview` 已经写成
+`invoke<AgentPreview>('gateway_codex_preview', …)`——**前端早就把两者当同一个类型**。
+Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时前端照样能编译（TS 是结构化类型），
+只有真到运行时才会缺字段。
+
+**做法**：删掉 `CodexPreview`，`CodexConfig::preview` 与 `gateway_codex_preview` 命令改为返回
+`AgentPreview`。`codex_config.rs` 本来就已经复用 `agent_config::preview::projection` 与 `line_diff`，
+所以这次只是把返回类型也统一到同一处。
+
+**同批排查了另外两组「字段完全相同」的结构，判断都是不合并**：
+1. `routing::MemberTrace` 与 `request_log::StoredTrace`：JSON 形状相同，但前者用
+   `&'static str`（verdict / reasons 都是编译期常量，零拷贝），后者必须 `Deserialize`
+   所以用 `String`。两边靠 `serde_json` 往返转换，**类型差异是刻意的性能选择**，合并会丢掉零拷贝；
+2. `commands::LocalStatsSnapshot` 与 `stats_perf_oracle::LocalStatsSnapshot`：后者是
+   **独立 oracle**，文件头自述「锁定 T10.167 那次结果不变的重构」，本地副本是它的存在理由。
+
+**判据**：字段相同 ≠ 同一语义。要问三件事：**它们序列化出去是同一份契约吗**（是 → 合并）、
+**类型差异是不是为了性能或所有权**（是 → 保留）、**其中一份是不是刻意保留的旧实现**（是 → 保留）。
+`CodexPreview` 三问都是「前者」，另两组是「后者」。
+
+**验证**：`cargo clippy --all-targets -- -D warnings`、`cargo fmt --check`、
+`cargo test -- --test-threads=1` 1,763 + 5 + 267 全绿。
