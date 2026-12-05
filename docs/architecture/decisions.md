@@ -405,6 +405,7 @@
 - [ADR-ARCH-420](#adr-arch-420) 第 39 条判据：Supabase 迁移编号必须唯一且格式正确
 - [ADR-ARCH-421](#adr-arch-421) 删掉被覆盖的 `.mw-table` 死规则，并修掉一条「拖放后立即断言」的 e2e
 - [ADR-ARCH-422](#adr-arch-422) 逐属性核对后删掉 surfaces.css 里 3 条被覆盖的 usage 规则
+- [ADR-ARCH-423](#adr-arch-423) 消除一条「靠缺席生效」的 CSS 隐式耦合
 
 ---
 
@@ -9201,3 +9202,34 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 （与 ADR-ARCH-386「选择器含活类就不删」是同一类判断：不能只看一个维度。）
 
 **验证**：`vite build`、`test:frontend` 333、`test:e2e` 632 全绿。
+
+## ADR-ARCH-423 消除一条「靠缺席生效」的 CSS 隐式耦合
+
+**背景**：上一步扫「同选择器跨文件且值不同」时，第 5 组 `.behavior-stat-icon` 值得单独看：
+`surfaces.css` 写 `display: none`（隐藏），`workbuddyAnalytics.css` 写完整样式（显示）。
+
+**它不是死规则**——两个组件用这个 class：
+- `BehaviorAnalysisView` import `workbuddyAnalytics.css` → 图标**显示**；
+- `SessionDetailPage` 只 import `sessionDetail.css` → 图标**被 `surfaces.css` 隐藏**。
+
+**真正的问题是隐式耦合**：会话详情「不显示图标」这件事，取决于**它没有 import 另一份 CSS**。
+谁给 `SessionDetailPage` 加一行 `import '../../styles/workbuddyAnalytics.css'`（比如为了复用别的
+行为分析样式），图标就会突然全部冒出来——而那一行 import 看起来完全无害。
+
+**做法**：在 `sessionDetail.css` 里显式写一遍，用**更高特异性**（`0,2,0` vs `0,1,0`）：
+```css
+.session-detail-stat .behavior-stat-icon { display: none; }
+```
+即使 `workbuddyAnalytics.css` 后加载，这条仍然胜出。「会话明细要不要图标」从此是这个组件
+自己的决定，不依赖另一个文件的加载状态。
+
+**为什么用特异性而不是删掉 `surfaces.css` 那条**：那条对 `SessionDetailPage` 仍然生效
+（它没有别的地方声明），删掉会改视觉。显式规则 + 更高特异性是「把隐式依赖写成显式契约」，
+不改变任何现有渲染结果。
+
+**验证**：`vite build`、`test:frontend` 333、`test:e2e` 632 全绿；
+`session-detail.spec` + `behavior.spec` 20 条专项通过。
+
+**教训**：**「靠某个 import 的缺席生效」是最脆弱的一类隐式耦合**——它没有任何声明，
+只存在于「谁没做什么」里。判据守不了它（机器不知道「没 import」是意图还是巧合），
+但扫「同选择器跨文件冲突」能把它暴露出来。修法是**把隐式依赖显式化**，不是删规则。
