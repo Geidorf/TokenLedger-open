@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AppSettings, StatsData } from '../types';
 import { parseStatsDataContract } from '../utils/contracts/statsQuery';
+import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import {
   DEFAULT_WIDGET_CONFIG,
   resolveWidgetTheme,
@@ -96,7 +97,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   needsQuotaRef.current = needsQuota;
 
   const load = useCallback(async (nextRange: WidgetRange) => {
-    const current = ++generation.current;
+    const current = beginRequest(generation);
     try {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       // 整次读取失败（invoke 被拒绝）与「成功读到但没有来源」分开携带，不在这里就地吞成 []
@@ -117,20 +118,20 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
         search: null,
         tokenMode: 'effective',
       });
-      if (current !== generation.current) return;
+      if (!isCurrentRequest(generation, current)) return;
       const stats = parseStatsDataContract(statsResponse);
       const loadedAt = new Date();
       lastLoadedAt.current = loadedAt.getTime();
       setSnapshot({ stats, range: nextRange, quota: null, loadedAt });
       // 额度来源可能耗时数十秒，不能挡住本机缓存统计的首屏。
       void quotaRequest?.then((result) => {
-        if (current !== generation.current) return;
+        if (!isCurrentRequest(generation, current)) return;
         const quota = result.failed ? failedWidgetQuota() : readWidgetQuota(result.response);
         setSnapshot((value) => value && ({ ...value, quota }));
       });
       setErrors((value) => ({ ...value, [nextRange]: undefined }));
     } catch {
-      if (current !== generation.current) return;
+      if (!isCurrentRequest(generation, current)) return;
       setErrors((value) => ({ ...value, [nextRange]: 'read' }));
     }
   }, []);
@@ -215,7 +216,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     const clock = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => {
       disposed = true;
-      generation.current += 1;
+      invalidateRequest(generation);
       unlisteners.forEach((unlisten) => unlisten());
       window.clearInterval(timer);
       window.clearInterval(clock);

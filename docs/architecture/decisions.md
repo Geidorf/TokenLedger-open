@@ -416,6 +416,7 @@
 - [ADR-ARCH-431](#adr-arch-431) 迁 `check-effective-tokens` 的遍历，并记下 `relativeBase` 的坑
 - [ADR-ARCH-432](#adr-arch-432) 两个行为分析 hook 的竞态保护并进 `beginRequest` / `isCurrentRequest`
 - [ADR-ARCH-433](#adr-arch-433) 竞态保护全部收进 `beginRequest` / `invalidateRequest` / `isCurrentRequest`
+- [ADR-ARCH-434](#adr-arch-434) 三处组件级竞态保护收进权威实现，竞态保护至此全部统一
 
 ---
 
@@ -9469,3 +9470,22 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **还剩的手写**：`LiveWallpaperView` / `WidgetView` / `LocalBackupCard` 三处用 `generation.current`——
 它们的形态与权威实现一致，留待下一批（这三处都在组件里，与 hook 的清理时机耦合）。
+
+## ADR-ARCH-434 三处组件级竞态保护收进权威实现，竞态保护至此全部统一
+
+**背景**：ADR-ARCH-433 迁完 hook 层，留下三处组件级手写：`LiveWallpaperView`、
+`WidgetView`、`LocalBackupCard`（都用 `generation.current`）。
+
+**做法**：
+- `LiveWallpaperView`：`++generation.current` → `beginRequest(generation)`，比较 → `isCurrentRequest`，
+  卸载清理的 `+= 1` → `invalidateRequest`；
+- `WidgetView`：同上（3 处）；
+- `LocalBackupCard`：**只读当前值**（`const generation = restoreGeneration.current`，不自增）
+  + 比较 + 卸载清理失效——它不需要 `beginRequest`，只用 `isCurrentRequest` / `invalidateRequest`。
+
+**至此全仓的竞态保护只有一种写法**：`beginRequest` / `invalidateRequest` / `isCurrentRequest`。
+唯一剩下的是 `useQuota.ts` 的 `quotaLoadCount.current += 1`——它是**计数器**
+（记录发起过几次加载），不是竞态保护，刻意保留。
+
+**验证**：`typecheck`、`lint`、`test:unit` 2,376（与基线一致）、`test:frontend` 333、
+`test:e2e` 632 passed / 0 failed。

@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { useT, type MessageKey } from '../../i18n';
 import { formatNum } from '../../utils/format';
+import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 
 export interface LocalBackupAutoView {
@@ -178,7 +179,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   const restoreGeneration = useRef(0);
 
   useLayoutEffect(() => {
-    if (isActive) return () => { restoreGeneration.current += 1; };
+    if (isActive) return () => { invalidateRequest(restoreGeneration); };
     setExportPass('');
     setExportConfirm('');
     setRestorePass('');
@@ -250,13 +251,13 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     setSections(null);
     try {
       const next = await invoke<LocalBackupPreview>('local_backup_preview', { input: { path, passphrase: restorePass } });
-      if (generation !== restoreGeneration.current) return;
+      if (!isCurrentRequest(restoreGeneration, generation)) return;
       // 确认恢复仍需同一口令；仅在同一次分区访问内保留到确认。
       setPreview(next);
       setSections(defaultSections(next));
       setResult(null);
     } catch (cause) {
-      if (generation !== restoreGeneration.current) return;
+      if (!isCurrentRequest(restoreGeneration, generation)) return;
       setRestorePass('');
       throw cause;
     }

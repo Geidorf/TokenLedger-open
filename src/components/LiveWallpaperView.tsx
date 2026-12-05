@@ -6,6 +6,7 @@ import { formatEstimatedUsd, formatNum, formatTokens, localeForLang } from '../u
 import { getLang, t, useLang, type MessageKey } from '../i18n';
 import { buildWallpaperSnapshot, isHistoricalWallpaperSnapshot } from '../utils/liveWallpaper';
 import { normalizeStatsQuery, parseStatsDataContract, queryEchoMatches, scopeMachineSelection } from '../utils/contracts/statsQuery';
+import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { createVisibleStatsReconciler } from '../utils/statsRefreshSubscription';
 import '../styles/live-wallpaper.css';
 
@@ -40,7 +41,7 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
   const generation = useRef(0);
 
   const loadStats = useCallback(async ({ resetSnapshot = false } = {}) => {
-    const requestGeneration = ++generation.current;
+    const requestGeneration = beginRequest(generation);
     if (resetSnapshot) setSnapshot(null);
     setLoading(true);
     try {
@@ -51,7 +52,7 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
       const query = normalizeStatsQuery({ range: 'today', timezone, machines: selection.machines });
       const identity: WallpaperIdentity = { scope, deviceFilter: selection.deviceFilter, timezone, query };
       const key = JSON.stringify(identity);
-      if (requestGeneration !== generation.current) return;
+      if (!isCurrentRequest(generation, requestGeneration)) return;
       setSnapshot((previous) => previous && JSON.stringify(previous.identity) !== key ? null : previous);
       let request = requests.current.get(key);
       if (!request) {
@@ -60,7 +61,7 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
         void request.finally(() => { if (requests.current.get(key) === request) requests.current.delete(key); }).catch(() => undefined);
       }
       const stats = parseStatsDataContract(await request);
-      if (requestGeneration !== generation.current) return;
+      if (!isCurrentRequest(generation, requestGeneration)) return;
       if (!stats.meta?.query || !queryEchoMatches(stats.meta.query, query) || (stats.meta.timezone !== undefined && stats.meta.timezone !== timezone)) {
         // 这句永远被下面的 catch 吞掉，只作排查线索，不进界面——所以用中性技术描述，不进词表。
         throw new Error('stats response does not match the requested scope or timezone');
@@ -68,7 +69,7 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
       setSnapshot({ stats, identity, loadedAt: new Date() });
       setError(null);
     } catch {
-      if (requestGeneration !== generation.current) return;
+      if (!isCurrentRequest(generation, requestGeneration)) return;
       setError('wallpaper.loadFailed');
     } finally {
       if (requestGeneration === generation.current) setLoading(false);
@@ -87,7 +88,7 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
     void loadStats();
     const interval = window.setInterval(() => visibleReconciler.request(), 5 * 60_000);
     document.addEventListener('visibilitychange', visibleReconciler.request);
-    return () => { disposed = true; generation.current += 1; window.clearInterval(interval); document.removeEventListener('visibilitychange', visibleReconciler.request); visibleReconciler.cancel(); unlisteners.forEach((unlisten) => unlisten()); };
+    return () => { disposed = true; invalidateRequest(generation); window.clearInterval(interval); document.removeEventListener('visibilitychange', visibleReconciler.request); visibleReconciler.cancel(); unlisteners.forEach((unlisten) => unlisten()); };
   }, [loadStats]);
 
   const presentation = useMemo(() => snapshot ? buildWallpaperSnapshot(snapshot.stats) : null, [snapshot]);
