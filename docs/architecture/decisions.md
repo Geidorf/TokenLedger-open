@@ -426,6 +426,7 @@
 - [ADR-ARCH-441](#adr-arch-441) 阻塞任务封装只留一份：`blocking_task::run_blocking`
 - [ADR-ARCH-442](#adr-arch-442) 缓存键的构造只留一处：`dashboardCacheKeyOf`
 - [ADR-ARCH-443](#adr-arch-443) 系统栏图标深浅只留一处：`SystemBarsForAppearance`
+- [ADR-ARCH-444](#adr-arch-444) 新请求的加载态判定只留一处：`loadingModeForNewRequest`
 
 ---
 
@@ -9700,3 +9701,25 @@ tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
 
 **验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条、`lintDebug` 通过；
 全仓 `isAppearanceLightStatusBars` 只剩权威实现一处。
+
+## ADR-ARCH-444 新请求的加载态判定只留一处：`loadingModeForNewRequest`
+
+**背景**：「开启一次新加载」时该显示骨架屏还是「旧数据 + 刷新指示」——
+`if (it.visibleData == null) InitialLoad else Refreshing` 连同 `error = null`、
+`loadingMore = false`、`paginationError = null` 这四个字段的复位，
+在 `DashboardViewModel` 写了 6 处、在 `DashboardStatsCoordinator` 写了 1 处，逐字相同。
+
+**为什么值得收**：判错不会报错，只会让已有数据被骨架屏顶掉
+（或反过来，该转圈时一片空白）。7 处里漏改一处，测试不会红。
+
+**做法**：`DashboardUiState.kt` 在 `DashboardLoadingMode` 旁加
+`internal fun loadingModeForNewRequest(hasVisibleData: Boolean)`；7 处改为调它。
+放在枚举旁而不是某个状态类里，是因为这段判断跨了两个类型
+（`DashboardUiState` 与协调器的 `StatsSubState`），它本身与字段归属无关。
+
+**没有一起收的**：`restoreGlobalQueryFromDayReview` 里的 `val mode = if (source != null) …`
+判的是「有没有日视图快照」而不是「有没有可见数据」，语义不同；
+那处还连带 `data` / `cachedData` / `lastUpdatedEpochMillis` 的复位，不是同一组字段。
+
+**验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
+全仓已无 `loadingMode = if (it.visibleData` 字面写法。

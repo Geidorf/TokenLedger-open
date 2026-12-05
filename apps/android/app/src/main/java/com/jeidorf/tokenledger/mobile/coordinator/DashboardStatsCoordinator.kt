@@ -7,6 +7,7 @@ import com.jeidorf.tokenledger.mobile.DashboardCachedSnapshot
 import com.jeidorf.tokenledger.mobile.DashboardDataSource
 import com.jeidorf.tokenledger.mobile.DashboardEntity
 import com.jeidorf.tokenledger.mobile.DashboardLoadingMode
+import com.jeidorf.tokenledger.mobile.loadingModeForNewRequest
 import com.jeidorf.tokenledger.mobile.DashboardQuery
 import com.jeidorf.tokenledger.mobile.DashboardQueryContract
 import com.jeidorf.tokenledger.mobile.DashboardRequestIdentity
@@ -170,11 +171,7 @@ internal class DashboardStatsCoordinator(
 
         _statsState.update {
             if (!matches(requestKey, currentQuery, currentEntity)) it else it.copy(
-                loadingMode = if (it.visibleData == null) {
-                    DashboardLoadingMode.InitialLoad
-                } else {
-                    DashboardLoadingMode.Refreshing
-                },
+                loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                 error = null,
                 loadingMore = false,
                 paginationError = null

@@ -25,6 +25,19 @@ enum class DashboardLoadingMode {
     Idle
 }
 
+/**
+ * 开启一次新的看板加载时 `loadingMode` 该取什么：有可见数据就是刷新，没有就是首屏加载。
+ *
+ * 这段判断此前在 `DashboardViewModel`（6 处）与 `DashboardStatsCoordinator`（1 处）各写一遍。
+ * 它决定用户看到的是骨架屏还是「旧数据 + 刷新指示」——判错不会报错，
+ * 只会让已有数据被骨架屏顶掉（或反过来，该转圈时一片空白）。
+ *
+ * 放在枚举旁而不是某个状态类里：两个状态类（[DashboardUiState] 与协调器的
+ * `StatsSubState`）各有一份自己的字段，但这个判断本身与字段归属无关。
+ */
+internal fun loadingModeForNewRequest(hasVisibleData: Boolean): DashboardLoadingMode =
+    if (hasVisibleData) DashboardLoadingMode.Refreshing else DashboardLoadingMode.InitialLoad
+
 enum class DashboardSection {
     Overview,
     Trends,

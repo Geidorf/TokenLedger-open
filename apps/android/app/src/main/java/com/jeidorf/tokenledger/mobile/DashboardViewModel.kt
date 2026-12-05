@@ -92,11 +92,7 @@ class DashboardViewModel internal constructor(
             mutableUiState.update {
                 it.copy(
                     query = newQuery,
-                    loadingMode = if (it.visibleData == null) {
-                        DashboardLoadingMode.InitialLoad
-                    } else {
-                        DashboardLoadingMode.Refreshing
-                    },
+                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                     error = null,
                     loadingMore = false,
                     paginationError = null
@@ -395,11 +391,7 @@ class DashboardViewModel internal constructor(
             mutableUiState.update {
                 it.copy(
                     query = query,
-                    loadingMode = if (it.visibleData == null) {
-                        DashboardLoadingMode.InitialLoad
-                    } else {
-                        DashboardLoadingMode.Refreshing
-                    },
+                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                     error = null,
                     loadingMore = false,
                     paginationError = null
@@ -428,11 +420,7 @@ class DashboardViewModel internal constructor(
                 mutableUiState.update {
                     it.copy(
                         query = query,
-                        loadingMode = if (it.visibleData == null) {
-                            DashboardLoadingMode.InitialLoad
-                        } else {
-                            DashboardLoadingMode.Refreshing
-                        },
+                        loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                         error = null,
                         loadingMore = false,
                         paginationError = null
@@ -539,11 +527,7 @@ class DashboardViewModel internal constructor(
                     entity = targetEntity,
                     section = DashboardSection.Entity,
                     navigationStack = newStack,
-                    loadingMode = if (it.visibleData == null) {
-                        DashboardLoadingMode.InitialLoad
-                    } else {
-                        DashboardLoadingMode.Refreshing
-                    },
+                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                     error = null,
                     loadingMore = false,
                     paginationError = null
@@ -566,11 +550,7 @@ class DashboardViewModel internal constructor(
                     entity = targetEntity,
                     section = DashboardSection.Entity,
                     navigationStack = newStack,
-                    loadingMode = if (it.visibleData == null) {
-                        DashboardLoadingMode.InitialLoad
-                    } else {
-                        DashboardLoadingMode.Refreshing
-                    },
+                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                     error = null,
                     loadingMore = false,
                     paginationError = null
@@ -593,11 +573,7 @@ class DashboardViewModel internal constructor(
                         entity = destination.entity,
                         section = destination.section,
                         contributionMode = destination.contributionMode,
-                        loadingMode = if (it.visibleData == null) {
-                            DashboardLoadingMode.InitialLoad
-                        } else {
-                            DashboardLoadingMode.Refreshing
-                        },
+                        loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                         error = null,
                         loadingMore = false,
                         paginationError = null
