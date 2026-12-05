@@ -9921,6 +9921,6 @@ error = null, lastUpdatedEpochMillis = null, showingCachedData = false) }`——
 **为什么 `setBusy` 不导出**：四处都只在 `run` 内部用它，解构出来会触发 `TS6133`。
 `busy` 导出是因为渲染要按它禁用按钮。
 
-**验证**：`tsc --noEmit` 0 错误、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
+**踩过的坑（ESLint 抓到的）**：迁移后 `npm run lint` 红了两条
 `vitest run` 2,376 条全绿（196 文件）、`check:architecture` 通过
 （模块 243→244、依赖 1046→1049，新 hook 被正确识别为 hooks 层）。

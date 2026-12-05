@@ -76,7 +76,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     } catch (cause) {
       setError(userFacingErrorText(cause));
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     void refresh();

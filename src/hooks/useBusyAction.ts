@@ -49,7 +49,13 @@ export function useBusyAction<Busy extends string>(options: {
     [busy, isActive, withNote],
   );
 
-  return { busy, error, note, setError, setNote, run };
+  // 包一层 useCallback：`useState` 的 setter 本来引用稳定，但调用方把它放进
+  // `useCallback` 的依赖数组时，裸 setter 会被 react-hooks/exhaustive-deps 当成
+  // 「每次渲染都变」而报缺失依赖。包过之后引用稳定、ESLint 也认。
+  const setErrorStable = useCallback((value: string) => setError(value), []);
+  const setNoteStable = useCallback((value: string) => setNote(value), []);
+
+  return { busy, error, note, setError: setErrorStable, setNote: setNoteStable, run };
 }
 
 export default useBusyAction;

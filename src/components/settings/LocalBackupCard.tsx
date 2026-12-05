@@ -204,7 +204,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     } catch (cause) {
       setError(errorText(cause, ''));
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     void refresh();
