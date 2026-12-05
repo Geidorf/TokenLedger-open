@@ -2628,6 +2628,22 @@ export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFil
     // 基线读不到时有别的判据负责报错，这里不重复。
   }
 
+  // 敏感词基线同理：README 写的「存量 N 文件 / M 处」必须等于基线实际值。
+  // ADR-ARCH-513 把它从 535 收紧到 524 时，README 漂了一轮才发现——
+  // 「变少要报」只守基线文件，守不住 README 上的数字。
+  try {
+    const sensitive = JSON.parse(readFile(path.join(root, 'docs/architecture/sensitive-terms-baseline.json')));
+    const sensitiveEntries = Object.entries(sensitive);
+    const sensitiveTotal = sensitiveEntries.reduce((sum, [, count]) => sum + count, 0);
+    const sensitiveClaim = /存量 (\d+) 文件 \/ (\d+) 处/u.exec(doc);
+    if (sensitiveClaim) {
+      expect('status-sensitive-entries', sensitiveTotal, Number(sensitiveClaim[2]));
+      expect('status-sensitive-files', sensitiveEntries.length, Number(sensitiveClaim[1]));
+    }
+  } catch {
+    // 同上：读不到时由 check:sensitive 负责。
+  }
+
   return drift;
 }
 

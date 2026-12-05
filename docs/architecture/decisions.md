@@ -11979,4 +11979,18 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 > （`findStatusPageDrift` 会核 README 数字）。
 > 机械照抄「让所有棘轮一致」会把有意的宽松变成摩擦。
 
+**补记（ADR-ARCH-514 之后发现）**：敏感词基线的数字此前**没有任何判据核**。
+`findStatusPageDrift` 核 ADR 数、`commands/mod.rs` 行数、门禁步数、判据脚本数、
+文件行数与**文案基线**（`status-copy-entries` / `status-copy-files`），
+但没有核敏感词基线——所以 ADR-ARCH-513 把它从 535 收紧到 524 时，
+README 第 61 行的数字漂了一轮才发现。
+
+**「变少要报」只守基线文件，守不住 README 上的数字**——这是两个不同的位置。
+已补 `status-sensitive-entries` / `status-sensitive-files`，与文案基线同型；
+负向验证确认能报出漂移（故意把 README 改成 99 文件 / 999 处，门禁报「状态页写 999，实测 524」）。
+
+**为什么值得记**：ADR-ARCH-514 说「文案棘轮的 improvements 只提示不报错是合理的，
+因为它有 `findStatusPageDrift` 兜底」——那句话反过来暴露了敏感词基线**缺**这个兜底。
+**一个判据的宽松通常依赖另一个判据的兜底，所以评估某个判据时要看它依赖的守护链是否完整**。
+
 **验证**：本批无代码改动；`check:copy`、`check:docs`、`check:sensitive` 通过。
