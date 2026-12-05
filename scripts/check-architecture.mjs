@@ -1902,20 +1902,22 @@ export function findUnmappedQuotaReasons(
   return drift;
 }
 /**
- * 三份命令注册表必须一致：`lib.rs` 的 `generate_handler!`、`build.rs` 的 `APP_COMMANDS`
- * （喂给 `tauri_build::AppManifest` 生成 ACL 权限清单）与全仓的 devMock `case`。
+ * 每个注册的命令都必须有 devMock case。
  *
- * 为什么需要机器守（ADR-ARCH-508）：加一个 Tauri 命令要改三处——
- * 注册进 `generate_handler!`、加进 ACL 清单、补 devMock。漏掉任何一处的后果都是静默的：
+ * **与 `tests/tauri-command-acl.test.mjs` 的分工**：那份测试已经核 `generate_handler!` 与
+ * `build.rs` 的 `APP_COMMANDS` 逐项相等、逐窗口授权矩阵与权限标识符格式，比这里能做的更强；
+ * 但它**不核 devMock**（`rg -c devMockTauri` 在那份文件里是 0）。
+ * 所以本判据只守 devMock 这一半，不重复守护 handler↔ACL。
  *
- * - 漏 `build.rs` → 命令注册了但 ACL 没放行，运行时被拒；
- * - 漏 `devMock` → 浏览器里（没有 Tauri 时）这个功能直接不可用，而测试都绿。
+ * 为什么 devMock 缺口要守（ADR-ARCH-508）：漏 mock 时浏览器里（没有 Tauri 的环境）
+ * 该功能直接不可用，而所有测试都绿——实测抓到 `peer_sync_import_providers` 与
+ * `peer_sync_preview` 两个（`PeerSyncCard.tsx` 在生产代码里调它们）。
  *
- * 判据核两件事：`handler` 与 `acl` 必须逐项相等；`handler` 里的每个命令都必须有 mock case
- * （devMock 可能分散在多个文件，所以扫全仓的 `case '...':`）。
+ * devMock 可能分散在多个文件（gateway 的在 `features/gateway/devMock.ts`，
+ * `devMockTauri.ts` 转发过去），所以扫全仓的 `case '...':`。
  */
 export const COMMAND_HANDLER_FILE = 'src-tauri/src/lib.rs';
-export const COMMAND_ACL_FILE = 'src-tauri/build.rs';
+
 
 export function registeredCommands(text) {
   const start = text.indexOf('tauri::generate_handler![');
@@ -1925,13 +1927,6 @@ export function registeredCommands(text) {
   return new Set([...block.matchAll(/([a-z_][a-z0-9_]*)\s*,/gu)].map((match) => match[1]));
 }
 
-export function aclCommands(text) {
-  const start = text.indexOf('APP_COMMANDS');
-  if (start < 0) return new Set();
-  const end = text.indexOf('];', start);
-  const block = text.slice(start, end < 0 ? undefined : end);
-  return new Set([...block.matchAll(/"([a-z_][a-z0-9_]*)"/gu)].map((match) => match[1]));
-}
 
 export function mockedCommands(texts) {
   const codes = new Set();
@@ -1949,15 +1944,12 @@ export function findCommandRegistryDrift(
   // 只在真实应用仓库里生效。
   if (!fs.existsSync(path.join(root, COMMAND_HANDLER_FILE))) return [];
   let handlerText;
-  let aclText;
   try {
     handlerText = readFile(path.join(root, COMMAND_HANDLER_FILE));
-    aclText = readFile(path.join(root, COMMAND_ACL_FILE));
   } catch {
     return [];
   }
   const handler = registeredCommands(handlerText);
-  const acl = aclCommands(aclText);
   // devMock 可能分散在多个文件（gateway 的在 features/gateway/devMock.ts）。
   const mockTexts = [];
   const walk = (directory) => {
@@ -1985,15 +1977,9 @@ export function findCommandRegistryDrift(
   walk('src');
   const mocked = mockedCommands(mockTexts);
 
+  // handler↔ACL 的一致性由 tests/tauri-command-acl.test.mjs 守（那份更强），这里不重复。
   const drift = [];
   for (const command of [...handler].sort()) {
-    if (!acl.has(command)) {
-      drift.push({
-        kind: 'command-missing-from-acl',
-        signature: 'command-acl:' + command,
-        detail: '命令 ' + command + ' 注册进了 generate_handler!，但 src-tauri/build.rs 的 APP_COMMANDS 没有它——ACL 没放行，运行时会被拒。',
-      });
-    }
     if (!mocked.has(command)) {
       drift.push({
         kind: 'command-without-dev-mock',
@@ -2002,15 +1988,7 @@ export function findCommandRegistryDrift(
       });
     }
   }
-  for (const command of [...acl].sort()) {
-    if (!handler.has(command)) {
-      drift.push({
-        kind: 'acl-command-not-registered',
-        signature: 'command-orphan-acl:' + command,
-        detail: 'APP_COMMANDS 里有 ' + command + '，但 generate_handler! 没注册它——ACL 放行了一个不存在的命令。',
-      });
-    }
-  }
+
   return drift;
 }
 

@@ -29,7 +29,6 @@
     "allow-restore-claude-statusline-setup",
     "allow-get-settings",
     "allow-save-settings",
-    "allow-autostart-supported",
     "allow-get-autostart-status",
     "allow-set-autostart-enabled",
     "allow-get-cost-profile",

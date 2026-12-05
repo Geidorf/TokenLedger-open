@@ -11744,6 +11744,7 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 `show_widget_window`、`toggle_widget_window` 确实零生产调用，但**找不到已生效的替代物**——
 按 (S) 的判据「没有替代物 → 保留并问人」，记入任务池 (W3)。
 
+`tests/tauri-command-acl.test.mjs` 12 条全绿（命令数 155 → 154 同步）；
 **验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
 `npm run typecheck` 0 错误；`test:architecture` 103 → **105 条**全绿；
 `check:architecture`、`check:docs`、`check:sensitive` 通过。
