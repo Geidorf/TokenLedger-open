@@ -1255,17 +1255,19 @@ test('跨端黄金用例缺失、schema 不符、内容为空或某一端不再�
     'fixtures/token-format-v1/cases.json': JSON.stringify({ schema: 'token-format-v1', cases }),
     'fixtures/estimated-usd-format-v1/cases.json': JSON.stringify({ schema: 'estimated-usd-format-v1', cases }),
     'fixtures/tool-display-names-v1/names.json': JSON.stringify({ $schema: 'tool-display-names-v1', names }),
-    'src/utils/format.test.ts': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/tool-display-names-v1/names.json',
+    'fixtures/model-cost-distribution-v1/cases.json': JSON.stringify({ $schema: 'model-cost-distribution-v1', cases }),
+    'src/utils/format.test.ts': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/tool-display-names-v1/names.json fixtures/model-cost-distribution-v1/cases.json',
     'src-tauri/src/widget_window.rs': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/tool-display-names-v1/names.json',
-    'apps/android/app/src/test/FormatLayerBoundaryTest.kt': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json',
+    'apps/android/app/src/test/FormatLayerBoundaryTest.kt': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/model-cost-distribution-v1/cases.json',
   };
   assert.deepEqual(findGoldenFormatFixtureDrift(fixture(base)), []);
 
-  // 安卓端不再读格式化 fixture（改成内联副本）：那两份各报一条。
+  // 安卓端不再读它（改成内联副本）：三份声明了安卓的 fixture 各报一条
+  // （token、estimated-usd、model-cost-distribution）。
   const withoutAndroid = { ...base };
   delete withoutAndroid['apps/android/app/src/test/FormatLayerBoundaryTest.kt'];
   const surfaceDrift = findGoldenFormatFixtureDrift(fixture(withoutAndroid));
-  assert.equal(surfaceDrift.filter((entry) => entry.kind === 'golden-fixture-surface').length, 2);
+  assert.equal(surfaceDrift.filter((entry) => entry.kind === 'golden-fixture-surface').length, 3);
   assert.match(surfaceDrift[0].detail, /apps\/android\/app\/src/u);
   // 工具显示名 fixture 只声明桌面与 Rust 两端：安卓不参与，所以删掉安卓文件不该报它。
   assert.equal(surfaceDrift.filter((entry) => entry.signature.includes('tool-display-names')).length, 0);
