@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
 /**
@@ -11,6 +12,23 @@ import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
  * 断言的是可观察的版面事实：三个动作在同一行、各自有足够的宽度写下自己的文字、
  * 触控高度不低于 44px，且容器不横向溢出。
  */
+/**
+ * 等入场动画跑完再量盒子。
+ *
+ * `.share-modal-surface` 挂的是 `tl-enter-scale`（`backwards` 填充、260ms）：动画未结束时
+ * `getBoundingClientRect()` 会带上 `scale(0.98)`，一个 `height: 44px` 的按钮量出来是 43.85px，
+ * 于是「触控高度不低于 44px」的断言在**动画中途**误报。computed `height` 已经是 44px，
+ * 只有几何尺寸受 transform 影响——所以这里等的是「动画真正结束」，不是「等够时间」。
+ *
+ * 动画挂在 surface 上而不是 `role="dialog"` 上，所以不能用 `toHaveCSS('transform', 'none')`
+ * （那会在动画开始前就通过）；等 `getAnimations()` 归零才是唯一可靠的信号。
+ */
+async function settleDialogEnter(dialog: Locator) {
+  await dialog.locator('.share-modal-surface').evaluate((surface) => Promise.all(
+    surface.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+  ));
+}
+
 test.describe('分享弹窗：页脚动作行', () => {
   test('三个导出动作同排显示，文字不被挤成竖排', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -38,6 +56,7 @@ test.describe('分享弹窗：页脚动作行', () => {
 
     const actions = dialog.locator('.share-modal-actions > button');
     await expect(actions).toHaveCount(3);
+    await settleDialogEnter(dialog);
 
     const boxes = [];
     for (let index = 0; index < 3; index += 1) {
@@ -73,6 +92,7 @@ test.describe('分享弹窗：页脚动作行', () => {
 
     const actions = dialog.locator('.share-modal-actions > button');
     await expect(actions).toHaveCount(3);
+    await settleDialogEnter(dialog);
     for (let index = 0; index < 3; index += 1) {
       const box = await actions.nth(index).boundingBox();
       expect(box!.height, `第 ${index + 1} 个动作按钮低于 44px 触控下限`).toBeGreaterThanOrEqual(44);

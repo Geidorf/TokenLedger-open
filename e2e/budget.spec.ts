@@ -78,7 +78,11 @@ async function configureOverview(ipc: IpcFixture, rules = [OVERVIEW_RULE], statu
 
 async function openBudgetOverview(page: Page, lang: 'zh' | 'en' = 'zh') {
   await openPage(page, 'dashboard', `?lang=${lang}`);
-  await page.getByRole('radiogroup', { name: '概览布局' }).getByRole('radio', { name: '省钱', exact: true }).click();
+  // 定位器必须跟着 `?lang=` 走：这里原先写死中文，英文用例在 radiogroup 上等到超时。
+  const labels = lang === 'en'
+    ? { group: 'Overview layout', preset: 'Thrifty' }
+    : { group: '概览布局', preset: '省钱' };
+  await page.getByRole('radiogroup', { name: labels.group }).getByRole('radio', { name: labels.preset, exact: true }).click();
   const card = page.locator('.budget-overview-card');
   await expect(card).toBeVisible();
   return card;

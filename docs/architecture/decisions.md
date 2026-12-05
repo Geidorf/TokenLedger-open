@@ -382,6 +382,7 @@
 - [ADR-ARCH-397](#adr-arch-397) `check:exports` 长期红着：`kit.tsx` 里 121 行是原型遗留
 - [ADR-ARCH-398](#adr-arch-398) 路径豁免表跟着金图哈希漂开：`check:paths` 与 `test:paths` 双双红着
 - [ADR-ARCH-399](#adr-arch-399) 五个对话框共用一个外壳：同一段 30 行壳只留一份
+- [ADR-ARCH-400](#adr-arch-400) e2e 的 16 条常红：一条是测试自己的语言假设，一条是动画中途量盒子
 
 ---
 
@@ -8589,3 +8590,32 @@ confirm-overlay` 遮罩、`modal-content confirm-dialog` 的 `section`、`confir
 
 **验证**：`typecheck`、`lint`、`test:unit` 2,359、`test:frontend` 333、`test:e2e` **632 passed / 0 failed**
 （Chromium + WebKit × zh/en）。
+
+## ADR-ARCH-400 e2e 的 16 条常红：一条是测试自己的语言假设，一条是动画中途量盒子
+
+**背景**：`npm run test:e2e` 在本轮之前是 **616 passed / 16 failed**——四个 project
+（Chromium/WebKit × zh/en）各 4 条，全在 `budget.spec.ts` 与 `share-card.spec.ts`。
+这两处都与我本轮的改动无关（`git stash` 后同样失败），但它们让 e2e 无法作为门禁使用。
+
+**第一条：`budget.spec.ts` 的定位器写死中文**。`openBudgetOverview(page, lang)` 用
+`?lang=en` 打开页面，却仍然找 `概览布局` / `省钱`——英文界面里它们是 `Overview layout` / `Thrifty`，
+于是 radiogroup 上等到 45 秒超时。这是**测试自己假设「语言不会变」**，而它测的正是英文布局。
+改成按 `lang` 取标签后 8 条全绿。
+
+**第二条：`share-card.spec.ts` 在动画中途量盒子**。断言「动作按钮不低于 44px」，实测 43.9067px。
+排查过程值得记下来：
+1. 先怀疑 `.primary-action` / `.secondary-action` 的 `min-height: var(--space-8)`（32px）加 `padding: 10px`
+   凑不出 44——这条**确实是真的**：它靠内容高 + 20px 浮动出 43.9px，已改成字面量 `44px`
+   （全仓其余触控下限都是字面量，只有这里用了间距 token）；
+2. 改完仍差 0.06px。量 computed 样式发现 `height` **已经是 44px**，只有 `getBoundingClientRect()` 是 43.85px
+   ——差异只能来自 transform；
+3. 沿祖先链查到 `.share-modal-surface` 挂着 `tl-enter-scale`（`backwards` 填充、260ms），
+   动画未结束时 `scale(0.98)` 让 44px 盒子量出 43.85px。等 `getAnimations()` 归零后量到精确 44。
+
+**两个教训**：
+- **`.share-action-digest` 那条「漏了一个就单独补」的 CSS 补丁是错的信号**：它暗示触控下限可以
+  按 class 逐个补，而正确做法是让全局组直接给出 44px。现在三个动作由同一条规则钉住。
+- **在动效项目里量几何尺寸必须先等动画结束**。这里量到的是「动画某一帧的盒子」而不是「用户看到的稳态」，
+  断言因此对真实的 44px 报假红。等动画结束不是放宽标准，是量对东西。
+
+**验证**：`npm run test:e2e` **632 passed / 108 skipped / 0 failed**。
