@@ -452,6 +452,7 @@
 - [ADR-ARCH-467](#adr-arch-467) 降级响应的公共部分只留一处：`UnavailableEnvelope` 与 `EntityRef`
 - [ADR-ARCH-468](#adr-arch-468) 遍历 JSONObject 取对象项只留一处：`objectEntries`
 - [ADR-ARCH-469](#adr-arch-469) `putNullable` 只留一处：新建 `JsonExtensions.kt`
+- [ADR-ARCH-470](#adr-arch-470) 数值判定谓词只留一处：`contracts/numeric.ts`
 
 ---
 
@@ -10392,3 +10393,32 @@ val item = obj.optJSONObject(key) ?: continue; ... }`。
   调用方靠异常类型区分「查询契约错」与「普通参数错」——合并会丢掉这个区分。
 
 **验证**：`compileDebugKotlin` 通过、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过。
+
+## ADR-ARCH-470 数值判定谓词只留一处：contracts/numeric.ts
+
+**背景**：两个谓词各在两个文件里**逐字定义**一份：
+
+| 谓词 | 重复处 | 调用数 |
+|---|---|---|
+| `finite(value): value is number` | `utils/periodReport.ts` / `utils/shareSummary.ts` | 6 / 8 |
+| `finiteNumber(value): number \| null` | `utils/contracts/budget.ts` / `utils/projectDimension.ts` | 2 / 9 |
+
+**为什么值得收**：两份拷贝不会同时漂开，但「加一个判定」要改两处，
+漏改一处只表现为「某个面板把 Infinity 显示成数字」——不报错、无测试红。
+
+**放在哪**：`src/utils/contracts/numeric.ts`（contracts 层）。
+`budget.ts` 属 contracts 而 **contracts 禁止依赖 utils**（`FORBIDDEN_EDGES.contract` 含 `utils`），
+而 `utils → contracts` 允许（已有 5 处先例，如 `periodReport.ts` import `contracts/budget`）。
+所以权威实现只能放 contracts 层。
+
+**做法**：新建 `numeric.ts` 导出 `finite` / `finiteNumber`（后者用前者实现），四处删本地定义并 import。
+
+**同批扫描出但不收的**：
+
+- `knownNonNegative` 两处**签名不同**（`forecast.ts` 返回 `number | null`、
+  `shareSummary.ts` 是类型守卫 `value is number`），合并要统一签名。
+- `prettyBytes` 两处**逻辑不同**：`DataHelpSection` 固定写 MB、`LocalBackupCard` 按 1 MB 阈值选 MB/KB。
+  后者是为备份文件大小专门写的，前者用于导出体积——两种场景的精度需求不同。
+
+**验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
+`vitest run` 2,376 条全绿、`check:architecture` 通过（模块 245→246、依赖 1055→1059）。

@@ -5,6 +5,7 @@ import { deriveInsightTimeContext, type InsightTimeContext } from './insightRule
 import { trendBucketKind, trendBucketTokens } from './trendsAggregate';
 import { getLang, t } from '../i18n';
 import { localeForLang } from './format';
+import { finite } from './contracts/numeric';
 
 export type ShareLayoutKey = 'scorecard' | 'journal' | 'achievement' | 'receipt' | 'signal';
 
@@ -79,9 +80,6 @@ const EXPECTED_COMPARISON: Partial<Record<RangeKey, UsageComparison['window']['k
   custom: 'periodOverPeriod',
 };
 
-function finite(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
 
 function knownNonNegative(value: unknown): value is number {
   return finite(value) && value >= 0;

@@ -8,6 +8,7 @@
 // 模块反向依赖 React 侧文件（架构门禁 `scripts/check-architecture.mjs` 会拦住）。
 
 import { localized } from '../../i18n';
+import { finiteNumber } from './numeric';
 
 export const BUDGET_PERIODS = ['day', 'week', 'month'] as const;
 export const BUDGET_METRICS = ['cost', 'tokens'] as const;
@@ -85,9 +86,6 @@ export const BUDGET_SCOPE_LABELS = localized<BudgetScopeKind>({
 const oneOf = <T extends string>(values: readonly T[], value: unknown): T | null =>
   typeof value === 'string' && (values as readonly string[]).includes(value) ? (value as T) : null;
 
-function finiteNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
 
 function parseRule(value: unknown): BudgetRule | null {
   if (!value || typeof value !== 'object') return null;
