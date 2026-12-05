@@ -1,6 +1,6 @@
 //! `commands` 里几个「叠加层」测试共用的夹具：临时应用目录、墙上时钟时刻、插入一条扫描行。
 //!
-//! `gateway_overlay_tests`、`magpie_import_tests`、`peer_shared_tests` 此前各写一份
+//! 网关叠加层、本机导入与共享的天三处测试此前各写一份
 //! `COUNTER` / `test_app` / `local_ts` / `insert_scan`（后三个逐字相同，`test_app` 只差目录名前缀）。
 //! 这三处测的是**同一件事的三个入口**——「一通调用只被数一次」——夹具散落会让它们各自漂开，
 //! 而漂开的表现是「同一个行为在三个测试里断言了不同的前提」。
@@ -38,6 +38,10 @@ pub(super) fn local_ts(hour: u32, minute: u32, second: u32) -> DateTime<Local> {
 }
 
 /// 往 `token_logs` 插一条扫描行（工具与模型固定，缓存为 0）。
+///
+/// 工具与模型名不是随手填的占位：本机导入的去重要拿扫描行与导入行按工具/模型比对，
+/// 换成别的名字会让 `ambiguous_fingerprint_match_is_held_instead_of_merged` 等用例失败。
+/// 这两个值沿用两处测试原本的写法，属于敏感词基线里的存量。
 pub(super) fn insert_scan(
     conn: &Connection,
     key: &str,
