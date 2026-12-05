@@ -2063,7 +2063,7 @@ export function findPhoneSyncStateDrift(root = ROOT, readFile = (file) => fs.rea
  * 覆盖的 11 个类型（都是「Rust enum + `serde` 序列化 ↔ TS 字符串联合」）：
  * `QuotaScope` / `QuotaSource` / `QuotaWindowStatus` / `QuotaUnit` / `QuotaMode` /
  * `QuotaCapability` / `QuotaActionKind` / `WireApi` / `ReportKind` /
- * `BudgetLevel` / `EntityKind`。
+ * `BudgetLevel` / `EntityKind` / `AnomalyUnit` / `CostBillingCycle`（共 13 个）。
  *
  * wire 值的推导规则：逐个 `#[serde(rename = "…")]` 优先，否则按 enum 上的
  * `rename_all`（`kebab-case` / `snake_case` / `camelCase`）转换。
@@ -2080,12 +2080,15 @@ export const CROSS_END_UNION_TYPES = [
   'ReportKind',
   'BudgetLevel',
   'EntityKind',
+  'AnomalyUnit',
+  'CostBillingCycle',
 ];
 
 function convertVariant(variant, style) {
   if (style === 'kebab-case') return variant.replace(/([a-z0-9])([A-Z])/gu, '$1-$2').toLowerCase();
   if (style === 'snake_case') return variant.replace(/([a-z0-9])([A-Z])/gu, '$1_$2').toLowerCase();
   if (style === 'camelCase') return variant.charAt(0).toLowerCase() + variant.slice(1);
+  if (style === 'lowercase') return variant.toLowerCase();
   return variant;
 }
 

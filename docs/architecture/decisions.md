@@ -12312,6 +12312,19 @@ TS 侧 `src/utils/contracts/budget.ts` 声明 `PhoneSyncState` 联合类型、
 2. 属性块匹配不能只用一条大正则（`#[serde(...)]` 里可能有多个参数）——
    改成「先抓属性块、再在块内找 `rename_all`」两步。
 
+**补记（判据写完后又扫出 2 个遗漏）**：判据上线后我按「Rust 侧带 `rename_all` 的 enum
+∩ TS 侧字符串联合类型」这个更宽的口径复核，找出 **2 个判据没覆盖的类型**：
+`AnomalyUnit`（`usage_anomaly.rs`，3 值）与 `CostBillingCycle`（`model.rs`，2 值）。
+两者取值都一致，只是我列清单时漏了。
+
+已补进 `CROSS_END_UNION_TYPES`（共 13 个），并给 `convertVariant` 补了 `lowercase`
+支持（`CostBillingCycle` 用的是 `rename_all = "lowercase"`，而我最初只处理
+`kebab-case` / `snake_case` / `camelCase` 三种）。
+
+**为什么值得记**：这验证了「判据的清单本身也会漏」——
+写完判据后要**用判据之外的口径复核一遍**（这里是「Rust enum ∩ TS 联合类型」的交集），
+而不是相信手写的清单是完整的。
+
 **验证**：`test:architecture` 111 → **113 条**全绿；`check:architecture` 通过（50 条判据）；
 判据数 49 → 50、README 与 `scripts.md` 已同步。
 
