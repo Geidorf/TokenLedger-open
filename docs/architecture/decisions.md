@@ -503,6 +503,7 @@
 - [ADR-ARCH-518](#adr-arch-518) 架构门禁的通过文案只列举 8 项，实际核 47 条判据
 - [ADR-ARCH-519](#adr-arch-519) DESIGN.md 的 schema 版本声明也加锚点守护
 - [ADR-ARCH-520](#adr-arch-520) check-docs 台账缺席时整段跳过，输出必须如实说明
+- [ADR-ARCH-521](#adr-arch-521) 两个领域扫完：错误处理与重试、日志与可观测性
 
 ---
 
@@ -12205,3 +12206,37 @@ export function findSchemaVersionDrift(root, readFile) {
 **为什么值得记**：这是 ADR-ARCH-517/518 那条原则的**第三次应用**，也是最严重的一次。
 **同一个脚本里可能有多处「跳过被文案掩盖」，修完一处要问「还有哪些检查依赖同一个前提」**——
 517 只看了 `checkLogs`，这次是同一个 `if (!fs.existsSync(TASKS)) return` 影响五项。
+---
+
+## ADR-ARCH-521 两个领域扫完：错误处理与重试、日志与可观测性
+
+**一、错误处理**：扫 `enum *Error*` / `enum *Failure*` 的**取值集合**是否跨文件重复——
+**0 组**。10 个错误枚举命名与取值都不同（`QuotaRpcError` / `BoundedReadError` / `ScanFailure` /
+`AppServerFailure` / `FallbackCliFailure` / `ClaudeNativeFailure` / `AntigravityFailure` /
+`ProbeError` / `SnapshotFailure` / `OpenError`），各自服务自己的失败语义。
+前端 3 个错误类（`QueryContractError` / `CostProfileContractError` / `LocalizedError`）同样各不相同。
+
+**二、重试机制**：3 处指数退避实现，参数与语义都不同，**不收拢**：
+
+| 位置 | 基础 | 指数上限 | 封顶 | 额外逻辑 |
+|---|---|---|---|---|
+| `gateway/routing.rs` | 30s | 16 | 300s | 无（成员级冷却：把失败成员排到后面） |
+| `gateway/routing_health.rs` | 60s | 3 | 300s | 无（健康探测阻断：失败达阈值后暂停探测） |
+| `quota/mod.rs` | 默认值 | 6 | 3600s | 与 `Retry-After` 取较大值（已被 ADR 收拢为 `rate_limit_backoff_seconds`） |
+
+**特别核实一组同值不同名**：`COOLDOWN_MAX_SECS`（`routing.rs:32`）与 `BLOCK_MAX_SECS`
+（`routing_health.rs:22`）都是 `u64 = 300`——**封顶相同是巧合**：
+基础值（30 vs 60）、翻倍规则（按 strikes 上限 16 vs 按 block_level 上限 3）、
+用途（成员冷却 vs 探测阻断）都不同。与 ADR-ARCH-501「同名同值但分属不同对象」同类。
+
+**三、日志与可观测性**：
+
+- 日志统一用标准 `log` crate（`warn!` 115 / `info!` 32 / `debug!` 29 / `error!` 17），
+  **无自建日志包装**；
+- 已有判据 `findRawErrorTextDrift` 管「给用户看的错误文案不得直接 `String(cause)`」，
+  但它只覆盖前端三个 setter（`setError`/`setMessage`/`setNote`），不管日志——
+  **这是合理的**：日志与用户文案是不同出口，用户文案要求可读，日志要求可诊断；
+- 核实处理上游响应的模块（`quota/`、`content_sampling.rs`、`probe.rs`）**没有**把 body/text 写进日志，
+  需要脱敏的地方都有 `redact` 包裹且有测试（`health.rs:360`、`agent_config/preview.rs:58`）。
+
+**验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
