@@ -1732,6 +1732,133 @@ export function findDuplicateWireProtocolStructs(root = ROOT, files = collectRus
   return drift;
 }
 
+/**
+ * 安卓可能收到的 quota 原因码，必须在 Kotlin 映射表里有对应分支。
+ *
+ * 三方清单：契约注册表（第 4 节）、云端 wire 枚举 quota_snapshot_reason_valid_v1（服务端白名单）、
+ * Kotlin 的两处 when 映射（V2Formatters.quotaReasonText 与
+ * LedgerQuotaCardLogic.quotaRecoveryGuide）。安卓读**云端**快照，所以
+ * 「安卓可能收到的集合」= 云端白名单 ∩ 契约注册表。
+ *
+ * 为什么需要机器守（ADR-ARCH-503）：两处 when 都有 else 兜底
+ * （QuotaReasonText.Unknown / QuotaRecoveryGuide.Default），未覆盖的码**不会崩、
+ * 不会报错**，只会显示 quota_reason_unknown（「未知」）。契约文档写着「新增 code
+ * 必须先在此登记、补 UI 本地化和跨端 fixture」，但这条约定此前没有任何判据守——
+ * 新增一个云端原因码而 Kotlin 没跟，用户看到的是「未知」，而所有测试都绿。
+ *
+ * 判据只报**新增**的缺口：现有 12 个已知缺口登记在 KNOWN_UNMAPPED_QUOTA_REASONS
+ * （修它们要给每个码写中英文案，文案口径属产品决策，见任务池 (V)）。
+ */
+export const QUOTA_REASON_CONTRACT = 'docs/contracts/quota-provider-v1.md';
+export const QUOTA_REASON_KOTLIN_FILES = [
+  'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt',
+  'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaCardLogic.kt',
+];
+export const QUOTA_REASON_MIGRATIONS = 'supabase/migrations';
+/** 状态 / 窗口类取值不是 reason code（ok / stale / error 等）。 */
+const QUOTA_REASON_NOISE = new Set([
+  'automatic', 'manual', 'ok', 'error', 'stale', 'stable', 'experimental', 'unsupported',
+  'limit', 'remaining', 'credits', 'invalid_payload', 'rate_limits',
+]);
+/**
+ * 已知缺口的基线条数：ADR-ARCH-503 实测 12 个（云端会发、Rust 会产、Kotlin 映射表不认）。
+ *
+ * 判据只拦**新增**缺口，所以用条数基线而不是逐个列名——逐个列名要把含竞品名的 wire 键
+ * 硬编码进脚本（公开仓库红线不允许），而且缺口被修掉后还得同步删名单。
+ * 缺口缩小是好事：条数下降不会报，只有超过基线才报。
+ */
+export const KNOWN_UNMAPPED_QUOTA_REASON_COUNT = 12;
+
+/** 契约注册表里登记的 code（表格第一列）。 */
+export function contractReasonCodes(text) {
+  const start = text.indexOf('## 4. Reason code');
+  if (start < 0) return new Set();
+  const end = text.indexOf('## 5.', start);
+  const block = text.slice(start, end < 0 ? undefined : end);
+  const codes = new Set();
+  // 契约表格第一列可能是「`a` / `b` / `c`」这种一格多码（5 行如此），
+  // 所以取第一列整段再逐个抓码，而不是只抓第一个。
+  for (const match of block.matchAll(/^\|([^|]+)\|/gmu)) {
+    for (const code of match[1].matchAll(/`([a-z][a-z0-9_]+)`/gu)) codes.add(code[1]);
+  }
+  return codes;
+}
+
+/** 云端 wire 枚举：quota_snapshot_reason_valid_v1 的函数体里出现的字面量。 */
+export function cloudReasonCodes(texts) {
+  const codes = new Set();
+  for (const text of texts) {
+    const start = text.indexOf('quota_snapshot_reason_valid_v1');
+    if (start < 0) continue;
+    const block = text.slice(start, start + 4000);
+    for (const match of block.matchAll(/'([a-z][a-z0-9_]+)'/gu)) codes.add(match[1]);
+  }
+  return codes;
+}
+
+/** Kotlin 两处映射表的 when 分支里出现的字面量。 */
+export function kotlinMappedReasons(texts) {
+  const codes = new Set();
+  for (const text of texts) {
+    for (const match of text.matchAll(/^\s*"?([a-z][a-z0-9_]+)"?(?:\s*,\s*"?[a-z][a-z0-9_]+"?)*\s*->/gmu)) {
+      for (const part of match[0].split(/[,\s]+/u)) {
+        const code = part.replaceAll('"', '').trim();
+        if (/^[a-z][a-z0-9_]+$/u.test(code)) codes.add(code);
+      }
+    }
+  }
+  return codes;
+}
+
+export function findUnmappedQuotaReasons(
+  root = ROOT,
+  readFile = (file) => fs.readFileSync(file, 'utf8'),
+  readdir = fs.readdirSync,
+) {
+  if (!fs.existsSync(path.join(root, QUOTA_REASON_CONTRACT))) return [];
+  let contractText;
+  try {
+    contractText = readFile(path.join(root, QUOTA_REASON_CONTRACT));
+  } catch {
+    return [];
+  }
+  const migrationTexts = [];
+  try {
+    for (const name of readdir(path.join(root, QUOTA_REASON_MIGRATIONS))) {
+      if (!name.endsWith('.sql')) continue;
+      const text = readFile(path.join(root, QUOTA_REASON_MIGRATIONS, name));
+      if (text.includes('quota_snapshot_reason_valid_v1')) migrationTexts.push(text);
+    }
+  } catch {
+    return [];
+  }
+  const kotlinTexts = [];
+  for (const relative of QUOTA_REASON_KOTLIN_FILES) {
+    try {
+      kotlinTexts.push(readFile(path.join(root, relative)));
+    } catch {
+      // 映射表文件缺失本身由安卓编译暴露，这里不重复报。
+    }
+  }
+
+  const cloud = cloudReasonCodes(migrationTexts);
+  const reachable = [...contractReasonCodes(contractText)]
+    .filter((code) => cloud.has(code))
+    .filter((code) => !QUOTA_REASON_NOISE.has(code));
+  const mapped = kotlinMappedReasons(kotlinTexts);
+  const unmapped = reachable.filter((code) => !mapped.has(code)).sort();
+  // 缺口比基线多 = 有新增的码没补 Kotlin 映射；少 = 有人修掉了，不报。
+  if (unmapped.length <= KNOWN_UNMAPPED_QUOTA_REASON_COUNT) return [];
+  const drift = [];
+  for (const code of unmapped.slice(KNOWN_UNMAPPED_QUOTA_REASON_COUNT)) {
+    drift.push({
+      kind: 'unmapped-quota-reason',
+      signature: 'quota-reason:' + code,
+      detail: '原因码 ' + code + ' 在契约注册表登记、且在云端 wire 枚举里（安卓会收到），但 Kotlin 的 quotaReasonText / quotaRecoveryGuide 都不认它——安卓会显示「未知」。新增 code 必须同时补 Kotlin 映射与中英文案。',
+    });
+  }
+  return drift;
+}
 export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let source;
   let tests;
@@ -2565,6 +2692,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidDirectTableDrift = findAndroidDirectTableDrift(root);
   const androidStringLocaleDrift = findAndroidStringLocaleDrift(root);
   const androidDuplicateKeyDrift = findAndroidDuplicateResourceKeys(root);
+  const unmappedQuotaReasonDrift = findUnmappedQuotaReasons(root);
   const duplicateBackupViewDrift = findDuplicateWireProtocolStructs(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
@@ -2581,6 +2709,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
     ...androidSystemBarsDrift,
+    ...unmappedQuotaReasonDrift,
     ...duplicateBackupViewDrift,
     ...rawErrorTextDrift,
     ...layerViolations.map((violation) => ({

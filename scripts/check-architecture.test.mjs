@@ -44,6 +44,7 @@ import {
   findAndroidSystemBarsDrift,
   findUnreferencedContracts,
   findDuplicateWireProtocolStructs,
+  findUnmappedQuotaReasons,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
   findGateParityDrift,
@@ -324,6 +325,74 @@ test('线协议类型的第二份 struct 必须报出来，权威定义不报', 
     'rust-wire-protocol:src-tauri/src/backup_copy.rs#SecondBackupView',
     'rust-wire-protocol:src-tauri/src/restore_copy.rs#SecondRestoreResult',
   ]);
+});
+
+test('新增云端原因码而 Kotlin 映射表没跟必须报出来', () => {
+  // 夹具里造 13 个缺口（基线 12）：只有超过基线的第 13 个该被报出来。
+  const gaps = Array.from({ length: 13 }, (_, index) => `gap_reason_${index}`);
+  const contractRows = gaps.map((code) => `| \`${code}\` | envelope | 新增 | 待定 | 已实现 |`).join(String.fromCharCode(10));
+  const cloudList = gaps.map((code) => `'${code}'`).join(', ');
+  const root = fixture({
+    'docs/contracts/quota-provider-v1.md': [
+      '## 4. Reason code',
+      '',
+      '| Code | 载体 | 含义 | 呈现 | 阶段 |',
+      '|---|---|---|---|---|',
+      '| `rate_limited` | envelope | 限流 | 显示 LKG | 已实现 |',
+      contractRows,
+      '',
+      '## 5. Provider 映射',
+    ].join(String.fromCharCode(10)),
+    'supabase/migrations/001_init.sql': [
+      'create or replace function private.quota_snapshot_reason_valid_v1(p_reason text)',
+      `  select p_reason in ('rate_limited', ${cloudList}, 'ok', 'stale');`,
+    ].join(String.fromCharCode(10)),
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt': [
+      'internal fun quotaReasonText(reason: String?) = when (reason) {',
+      '    "rate_limited" -> QuotaReasonText.RateLimited',
+      '    else -> QuotaReasonText.Unknown',
+      '}',
+    ].join(String.fromCharCode(10)),
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaCardLogic.kt': [
+      'internal fun quotaRecoveryGuide(p: QuotaProviderEnvelope) = when (p.reasonCode) {',
+      '    "rate_limited" -> QuotaRecoveryGuide.RateLimited',
+      '    else -> QuotaRecoveryGuide.Default',
+      '}',
+    ].join(String.fromCharCode(10)),
+  });
+  const drift = findUnmappedQuotaReasons(root);
+  // rate_limited 已被 Kotlin 覆盖；13 个缺口里只有超出基线的第 13 个报出来。
+  // 判据按字典序排序后取超出基线的部分，所以报出来的是字典序最靠前的那个；
+  // 这里只断言「恰好报出 1 个」，不绑具体名字（字典序与数字序不同）。
+  assert.equal(drift.length, 1);
+  assert.ok(drift[0].signature.startsWith('quota-reason:gap_reason_'));
+});
+
+test('缺口不超过基线不报：缺口缩小是好事', () => {
+  const root = fixture({
+    'docs/contracts/quota-provider-v1.md': [
+      '## 4. Reason code',
+      '',
+      '| Code | 载体 | 含义 | 呈现 | 阶段 |',
+      '|---|---|---|---|---|',
+      '| `rate_limited` | envelope | 限流 | 显示 LKG | 已实现 |',
+      '',
+      '## 5. Provider 映射',
+    ].join(String.fromCharCode(10)),
+    'supabase/migrations/001_init.sql': [
+      'create or replace function private.quota_snapshot_reason_valid_v1(p_reason text)',
+      "  select p_reason in ('rate_limited');",
+    ].join(String.fromCharCode(10)),
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt':
+      'internal fun quotaReasonText(reason: String?) = when (reason) { "rate_limited" -> QuotaReasonText.RateLimited else -> QuotaReasonText.Unknown }',
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaCardLogic.kt':
+      'internal fun quotaRecoveryGuide(p: QuotaProviderEnvelope) = when (p.reasonCode) { else -> QuotaRecoveryGuide.Default }',
+  });
+  assert.deepEqual(findUnmappedQuotaReasons(root), []);
+});
+
+test('真实仓库里云端原因码都有 Kotlin 映射（12 个已知缺口已登记）', () => {
+  assert.deepEqual(findUnmappedQuotaReasons(), []);
 });
 
 test('真实仓库里三组线协议类型各只有一份定义', () => {
