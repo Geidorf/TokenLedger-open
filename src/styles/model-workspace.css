@@ -238,10 +238,11 @@ button.mw-chip { cursor: pointer; }
 .mw-panel-head.is-sub :is(h2, h3) { color: var(--color-text-label); font-size: var(--font-size-xs); }
 .mw-panel-tools { display: flex; align-items: center; gap: 8px; }
 
-.mw-table-wrap { overflow-x: auto; }
-.mw-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
-.mw-table th { padding: 9px 10px; border-bottom: 1px solid var(--color-border-faint); color: var(--color-text-tertiary); font-weight: var(--weight-medium); text-align: left; white-space: nowrap; }
-.mw-table td { padding: 9px 10px; color: var(--color-text-secondary); white-space: nowrap; }
+/* `.mw-table` / `.mw-table th` / `.mw-table td` / `.mw-table-wrap` 的基础规则只在
+   `features/gateway/gateway.css` 里定义：唯一 import 本文件的 `ui.tsx` 同时 import
+   那一份且后加载，本文件里的同名规则**永不生效**（逐字相同的那条基础规则之外，th/td 的
+   padding、边框与字重也不同——两份是同一组件的两套皮肤，权威版本在 gateway.css）。
+   下面保留的是本文件独有的补充规则（行分隔、悬停、is-time / is-cost），它们没有被覆盖。 */
 .mw-table tbody tr + tr td { border-top: 1px solid var(--color-border-faint); }
 .mw-table tbody tr:hover td { background: var(--color-bg-hover-soft); }
 .mw-table .is-num { text-align: right; }
