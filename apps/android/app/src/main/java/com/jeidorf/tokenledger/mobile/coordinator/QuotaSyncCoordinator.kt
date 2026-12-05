@@ -20,7 +20,7 @@ import com.jeidorf.tokenledger.mobile.isQuotaCacheReadable
 import com.jeidorf.tokenledger.mobile.nextFreshnessDeadline
 import java.io.IOException
 import java.time.Instant
-import java.util.concurrent.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

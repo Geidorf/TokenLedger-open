@@ -6,7 +6,7 @@ import com.jeidorf.tokenledger.mobile.DashboardRequestIdentity
 import com.jeidorf.tokenledger.mobile.DashboardSessionState
 import com.jeidorf.tokenledger.mobile.DashboardUiError
 import com.jeidorf.tokenledger.mobile.MobileSession
-import java.util.concurrent.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow

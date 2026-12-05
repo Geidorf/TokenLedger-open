@@ -429,6 +429,7 @@
 - [ADR-ARCH-444](#adr-arch-444) 新请求的加载态判定只留一处：`loadingModeForNewRequest`
 - [ADR-ARCH-445](#adr-arch-445) ambient 容器的填充策略只留一处：`ambientContainerFill`
 - [ADR-ARCH-446](#adr-arch-446) 口径切换开关的调用只留一处：composable 版 `tokenModeToggle`
+- [ADR-ARCH-447](#adr-arch-447) 协程取消异常只用一个 import：`kotlinx.coroutines`
 
 ---
 
@@ -9780,3 +9781,30 @@ tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
 **验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
 `validateDebugScreenshotTest` 344 项 10 失败，失败清单与 ADR-ARCH-445 记录的既有基线
 **逐条一致、无新增**（全是 `Share*` 海报）。
+
+## ADR-ARCH-447 协程取消异常只用一个 import：`kotlinx.coroutines`
+
+**背景**：15 个文件 `catch (… CancellationException)`，其中 4 个（`CalendarHeatmapCoordinator`、
+`DashboardStatsCoordinator`、`QuotaSyncCoordinator`、`SessionCoordinator`）import 的是
+`java.util.concurrent.CancellationException`，另外 11 个 import 的是
+`kotlinx.coroutines.CancellationException`。
+
+**先核实是不是 bug**：两者是**同一个类型**。`kotlinx.coroutines` 里没有独立的
+`CancellationException` 类（1.10.2 的 jar 里只有 `JobCancellationException` 与
+`TimeoutCancellationException`），它是 `java.util.concurrent.CancellationException` 的
+`typealias`——`javap kotlinx/coroutines/ExceptionsKt` 的签名直接返回
+`java.util.concurrent.CancellationException`。所以这不是两套实现，是**同一类型的两种写法**。
+
+**为什么仍要统一**：零行为风险（typealias 编译后完全等价），但它让读代码的人
+以为这里有两种取消语义——「协程取消」与「线程池取消」的区别恰好是这类代码最容易搞错的地方。
+统一成 `kotlinx.coroutines` 是因为 15 处全部在协程语境（`launch` / `withContext` / Worker）里，
+而且 11 比 4 占多数。
+
+**没有一起收的**：「读缓存时取消要重抛、其它异常当没有」这段 try/catch
+（`cache.load(…)` 外面那三层）在两个协调器里逐字相同，但它的**后果不同**：
+`DashboardStatsCoordinator` 之后要按 `shouldLoadCache` 决定用不用缓存，
+`CalendarHeatmapCoordinator` 之后要转成 `CalendarHeatmapUiState`。
+抽成「loadOrNull」会把两个不同的后续决策挤进同一个函数——那是新增耦合，不是去重。
+
+**验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
+全仓已无 `import java.util.concurrent.CancellationException`。
