@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Layers, LayoutDashboard, X } from 'lucide-react';
 import type { EntityKind, StatsData } from '../../types';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
-import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
+import { formatEstimatedUsd, formatNum, formatSharePercent, formatTokens } from '../../utils/format';
 import {
   accountSplitAvailable,
   SPLIT_DIMENSIONS,
@@ -46,7 +46,6 @@ function formatMetric(metric: SplitMetric, value: number | null): string {
   return formatEstimatedUsd(value);
 }
 
-const percent = (value: number | null) => (value === null ? '' : `${(value * 100).toFixed(value >= 0.1 ? 0 : 1)}%`);
 
 /**
  * 用量拆分（按维度拆分，Split by）：同一份数据按 Agent、模型或设备拆，点一行即「只看这一项」，
@@ -144,7 +143,8 @@ export function UsageSplitPanel({
           {result.rows.map((row) => {
             const selected = focus?.dimension === dimension && focus.id === row.id;
             const details = [
-              percent(row.share),
+              // 份额未知时这一项整条不出现（原实现返回空串再被 filter(Boolean) 滤掉）。
+              row.share === null ? '' : formatSharePercent(row.share),
               row.cacheHit !== null ? t('split.cacheHit', { pct: (row.cacheHit * 100).toFixed(0) }) : '',
             ].filter(Boolean).join(' · ');
             return (

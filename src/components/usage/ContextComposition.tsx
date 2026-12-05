@@ -1,9 +1,8 @@
 import type { LogHistoryItem, RequestContext } from '../../types';
-import { formatNum } from '../../utils/format';
+import { formatNum, formatSharePercent } from '../../utils/format';
 import { contextComposition } from '../../utils/contextComposition';
 import { useT } from '../../i18n';
 
-const percent = (share: number) => `${(share * 100).toFixed(share >= 0.1 ? 0 : 1)}%`;
 
 interface ContextCompositionBarProps {
   context: RequestContext;
@@ -21,7 +20,7 @@ export function ContextCompositionBar({ context, promptTokens, title, counts }: 
   return (
     <div className="log-detail-context">
       <span>{title}</span>
-      <div className="log-context-bar" role="img" aria-label={segments.map((s) => `${s.label} ${percent(s.share)}`).join(t('context.listSeparator'))}>
+      <div className="log-context-bar" role="img" aria-label={segments.map((s) => `${s.label} ${formatSharePercent(s.share)}`).join(t('context.listSeparator'))}>
         {segments.map((segment) => (
           <i key={segment.key} className={`is-${segment.key}`} style={{ flexGrow: segment.share }} />
         ))}
@@ -31,8 +30,8 @@ export function ContextCompositionBar({ context, promptTokens, title, counts }: 
           <li key={segment.key} title={t('context.bytes', { count: formatNum(segment.bytes) })}>
             <i className={`is-${segment.key}`} aria-hidden="true" />
             {segment.label}
-            <b>{segment.estimatedTokens === null ? percent(segment.share) : `≈${formatNum(segment.estimatedTokens)}`}</b>
-            {segment.estimatedTokens !== null && <small>{percent(segment.share)}</small>}
+            <b>{segment.estimatedTokens === null ? formatSharePercent(segment.share) : `≈${formatNum(segment.estimatedTokens)}`}</b>
+            {segment.estimatedTokens !== null && <small>{formatSharePercent(segment.share)}</small>}
           </li>
         ))}
       </ul>

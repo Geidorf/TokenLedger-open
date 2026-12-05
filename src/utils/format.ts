@@ -89,6 +89,20 @@ export function formatSignedPercent(value: number | null | undefined, digits = 1
 }
 
 /**
+ * 占比（0–1 的份额）写成百分比：**不低于 10% 写整数，低于 10% 保留 1 位小数，恰好为 0 写 `0%`**。
+ *
+ * 这条规则此前在 `ContextComposition`、`UsageSplitPanel`、`SessionDetailPage` 各写一遍
+ * （只有 null 的处理与 `0` 的写法不同——null 是调用点自己的形态）。三处都是「构成里的一项占多少」，
+ * 同一个口径不该有三份实现：改一处精度而漏掉另两处，用户会在同一屏看到两种舍入。
+ *
+ * 与 `formatSignedPercent` 的区别：那个写**变化率**（带正负号、未知写「不可得」），这个写**份额**
+ * （无符号、未知由调用方决定写什么）。两者语义不同，不合并。
+ */
+export function formatSharePercent(share: number): string {
+  return `${(share * 100).toFixed(share >= 0.1 || share === 0 ? 0 : 1)}%`;
+}
+
+/**
  * @deprecated 用 `formatEstimatedUsd(value)`。保留旧名给尚未迁移的调用方，行为与汇总格式一致：
  * 未知写「不可得」而不是旧版的 `≈$0.00`（GLB-01）。
  */

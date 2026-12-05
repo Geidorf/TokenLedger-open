@@ -386,6 +386,7 @@
 - [ADR-ARCH-401](#adr-arch-401) 对端 wire 记录只定义一次：本机导入与共享的天共用 `WireRecord`
 - [ADR-ARCH-402](#adr-arch-402) `CodexPreview` 与 `AgentPreview` 是同一个形状：删掉第二份
 - [ADR-ARCH-403](#adr-arch-403) dev mock 不再手抄生产类型：`MockEndpoint` / `MockBudgetRule` 删掉
+- [ADR-ARCH-404](#adr-arch-404) 「份额写成百分比」只留一个实现：`formatSharePercent`
 
 ---
 
@@ -8712,3 +8713,34 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 
 **验证**：`typecheck`、`lint`、`check:architecture`、`check:exports`、`test:unit` 2,359、
 `test:frontend` 333、`vite build`、`test:e2e` **632 passed / 0 failed**。
+
+## ADR-ARCH-404 「份额写成百分比」只留一个实现：`formatSharePercent`
+
+**背景**：三个界面各自写了一遍同一个规则——「份额 ≥ 10% 写整数，低于 10% 保留 1 位小数」：
+`components/usage/ContextComposition.tsx`、`components/usage/UsageSplitPanel.tsx`、
+`features/sessionDetail/SessionDetailPage.tsx` 各有一个叫 `percent` 的局部函数。
+
+**两处真实差异（都不是「语义不同」）**：
+1. `SessionDetailPage` 多一个 `|| value === 0`，所以份额恰好为 0 时它写 `0%`、另两处写 `0.0%`——
+   **同一个口径在三个界面上有两种写法**，而没有任何一条测试钉住其中任何一个；
+2. `UsageSplitPanel` 的入参是 `number | null`（未知时写空串再被 `filter(Boolean)` 滤掉）——
+   那是**调用点自己的形态**，不是口径的一部分。
+
+**做法**：`utils/format.ts` 新增 `formatSharePercent(share: number)`，采用 `0 → 0%` 的写法；
+三处删掉各自的 `percent`，null 的处理留在调用点。
+
+**为什么不并进 `formatSignedPercent`**：那个写**变化率**（带正负号、未知写「不可得」），
+这个写**份额**（无符号）。两者语义不同，合并会逼出一个没人要的「带符号的份额」。
+
+**同批排查、决定不动**：`cardModel::formatShare`（挂件要整数百分比 + `<1%` 下限）、
+`BehaviorProjectPanel::formatShare`（`<0.1%` 下限 + 10% 以下一位小数）、
+`UsageRhythmPanel::percent`（四舍五入整数）、`PeriodReportView::percent`（固定 digits）——
+它们各自的精度与下限是**不同表面的设计决定**，不是同一个口径的多份实现。
+
+**判据**：**函数名相同不等于同一语义，函数名不同也不等于不同语义**。判断依据是
+「这几处回答的是同一个问题吗」——三处都在回答「构成里的一项占多少」，是；挂件与行为面板的
+下限与精度是各自的设计决定，不是。
+
+**验证**：新增 2 条用例钉住 `0` 的写法与「无符号」；`typecheck`、`lint`、`test:unit` 2,361、
+`test:frontend` 333、`check:exports`、`check:architecture`、`vite build`、
+`test:e2e` **632 passed / 0 failed**。
