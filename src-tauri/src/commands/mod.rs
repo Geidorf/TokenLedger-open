@@ -36,13 +36,13 @@ static EVENT_LOCKSCREEN_REFRESH_PENDING: AtomicBool = AtomicBool::new(false);
 // =============================================================================
 // Tauri command wrappers
 // =============================================================================
-// The original `pub fn xxx(app: &AppContext, ...)` signatures are kept as
-// the canonical internal API (used by the background scheduler and the
-// eframe path during transition). Each command that the React frontend
-// invokes has a sibling `#[tauri::command] xxx_cmd` wrapper that resolves
-// the AppContext from `tauri::State<Arc<AppContext>>` and forwards to the
-// internal version. This keeps the surface to the Tauri runtime tiny
-// while preserving the existing call sites.
+// 每个 `#[tauri::command]` 函数**自己就是薄转发层**：从
+// `tauri::State<Arc<AppContext>>` 取出 `AppContext` 后转给同名的 `xxx_impl`，
+// 真正的实现在 `_impl` 里（后台调度器与 eframe 路径直接调 `_impl`）。
+//
+// 这里没有第二层包装：命令名不带 `_cmd` 后缀。全仓 `fn *_cmd` 为 0 处——
+// 早先这段注释描述的「内部 `xxx` + 兄弟 `xxx_cmd` 包装」两层结构已经不存在了，
+// 留下它只会让读的人去找一个找不到的函数。
 
 #[tauri::command]
 pub fn get_app_version() -> String {
@@ -7802,11 +7802,11 @@ pub fn perform_wallpaper_update(
     Ok((set_bg_ok, set_ls_ok, returned_path))
 }
 
-// Legacy wrapper retained so the eframe path (now removed) could format
-// its own status JSON. The Tauri command goes through
-// `perform_wallpaper_update` directly via `update_wallpaper_cmd`. Not
-// dead per se, just no longer wired.
-#[allow(dead_code)]
+/// 把 [perform_wallpaper_update] 的结果格式化成给前端的状态 JSON。
+///
+/// 调用方是 `save_settings` 里 macOS 分支：用户改了壁纸设置后立刻应用一次。
+/// 此前这里标着 `#[allow(dead_code)]` 并说「eframe 路径已移除、不再接线」——
+/// 与事实不符：macOS 上它有真实调用方，删掉会让保存设置后不再应用壁纸。
 pub fn update_wallpaper_impl(app: &AppContext, target: String) -> Result<Value, String> {
     match perform_wallpaper_update(app, &target) {
         Ok((set_bg_ok, set_ls_ok, path)) => Ok(json!({

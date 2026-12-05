@@ -432,6 +432,7 @@
 - [ADR-ARCH-447](#adr-arch-447) 协程取消异常只用一个 import：`kotlinx.coroutines`
 - [ADR-ARCH-448](#adr-arch-448) 面积图路径只留一处：`buildSmoothAreaPath`
 - [ADR-ARCH-449](#adr-arch-449) 跨零点清空时钟敏感数据只留一处：删掉 ViewModel 的冗余重置
+- [ADR-ARCH-450](#adr-arch-450) 删掉两处描述已不存在代码的注释：`_cmd` 包装与壁纸 `dead_code`
 
 ---
 
@@ -9860,3 +9861,33 @@ error = null, lastUpdatedEpochMillis = null, showingCachedData = false) }`——
 按 Deletion Test：删掉这一层后复杂性没有扩散——`collect` 已经承担了同步。
 
 **验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过。
+
+## ADR-ARCH-450 删掉两处描述已不存在代码的注释：`_cmd` 包装与壁纸 `dead_code`
+
+**背景**：`commands/mod.rs` 里找到两处**注释与代码不符**的地方。
+
+**第一处**——文件头「Tauri command wrappers」注释写着：
+「每个前端调用的命令都有一个兄弟 `#[tauri::command] xxx_cmd` 包装，从 `tauri::State` 解析
+`AppContext` 后转给内部版本」。实测**全仓 `fn *_cmd` 为 0 处**：46 个命令**自己就是薄转发层**，
+直接调同名的 `xxx_impl`，没有第二层包装。读的人会去找一个找不到的函数。
+
+**第二处**——`update_wallpaper_impl` 标着 `#[allow(dead_code)]`，注释说
+「为已移除的 eframe 路径保留，Tauri 命令经 `update_wallpaper_cmd` 走 `perform_wallpaper_update`，
+不算死代码、只是不再接线」。两件事都是错的：`update_wallpaper_cmd` 不存在，
+而这个函数**有真实调用方**——`save_settings` 的 macOS 分支在用户改完壁纸设置后调它应用一次。
+
+**为什么按「唯一真相来源」处理**：注释是**关于代码的事实**的来源之一。
+它撒谎时，代价不只是多读一遍——`#[allow(dead_code)]` 会让下一个人以为可以删，
+删掉之后「保存壁纸设置后不再应用壁纸」，而那是一个只在 macOS 上出现、
+单测覆盖不到的行为。
+
+**做法**：两处注释改成对真实架构的描述；`update_wallpaper_impl` 去掉 `#[allow(dead_code)]`
+（它本来就不该有）。**只改注释与标注，不动行为**。
+
+**顺带全仓扫了一遍**：写了个一次性脚本找「标了 `#[allow(dead_code)]` 但实际有引用」的函数——
+**0 处**，说明这两处是孤例，不是系统性问题。
+另找「注释提到但代码里不存在的标识符」，12 处里 10 处是数据库 RPC 名
+（`get_routing_snapshots_v1` 这类，定义在 Supabase 而非本仓），属误报。
+
+**验证**：`cargo check --lib` 通过、`cargo clippy --all-targets -- -D warnings` 0 警告
+（去掉 `#[allow(dead_code)]` 后仍无警告，印证它确实有调用方）。
