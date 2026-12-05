@@ -20,7 +20,9 @@ import path from 'node:path';
  * @param {(name: string) => boolean} [options.accept] 文件名是否要；默认全要
  * @param {(name: string) => boolean} [options.skipDir] 目录名是否跳过；默认跳过 `node_modules` 与点开头
  * @param {boolean} [options.relative] 返回相对 `root` 的路径（默认返回绝对路径）
- * @param {string} [options.relativeBase] `relative` 时相对谁；默认 `root`
+ * @param {string} [options.relativeBase] `relative` 时相对谁；默认 `root`（即传入的起始目录）。
+ *   **要相对仓库根时必须显式传**：`collectFiles(path.join(repoRoot, 'src'), { relative: true, relativeBase: repoRoot })`
+ *   ——否则返回的是 `App.tsx` 而不是 `src/App.tsx`，调用方再拼一次就路径翻倍（`check-effective-tokens` 踩过）。
  * @param {boolean} [options.tolerant] 读不到目录时静默返回（默认 true——判据不该因缺目录而崩）
  * @returns {string[]}
  */

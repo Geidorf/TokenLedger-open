@@ -9,6 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { collectFiles as collectRelativeFiles } from './collect-files.mjs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -60,17 +61,11 @@ export function inlineEffectiveTokenSums(source, fileName = 'x.tsx') {
 }
 
 function collectFiles(root) {
-  const files = [];
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { walk(full); continue; }
-      if (!/\.tsx?$/u.test(entry.name)) continue;
-      files.push(path.relative(root, full).replaceAll('\\', '/'));
-    }
-  };
-  walk(path.join(root, 'src'));
-  return files;
+  return collectRelativeFiles(path.join(root, 'src'), {
+    accept: (name) => /\.tsx?$/u.test(name),
+    relative: true,
+    relativeBase: root,
+  });
 }
 
 /**

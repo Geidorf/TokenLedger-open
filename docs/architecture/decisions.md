@@ -413,6 +413,7 @@
 - [ADR-ARCH-428](#adr-arch-428) `--flag value` 解析只留一份：`parse-flag-pairs.mjs`
 - [ADR-ARCH-429](#adr-arch-429) 判据脚本的目录遍历收进 `collect-files.mjs`（先迁 `check-hardcoded-copy`）
 - [ADR-ARCH-430](#adr-arch-430) `check-architecture` 的目录遍历不迁：失败的一次尝试与真实约束
+- [ADR-ARCH-431](#adr-arch-431) 迁 `check-effective-tokens` 的遍历，并记下 `relativeBase` 的坑
 
 ---
 
@@ -9399,3 +9400,25 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 这次有基线（`--json` + 90 条自测），所以失败立刻可见且能干净回退；
 如果先改再验证，7 条红要逐个排查「是迁移错了还是判据本来就红」。
 另外**「耦合更深」是模糊判断**——真正该问的是「这几处的差异是实现细节还是语义」。
+
+## ADR-ARCH-431 迁 `check-effective-tokens` 的遍历，并记下 `relativeBase` 的坑
+
+**背景**：ADR-ARCH-430 的失败让这轮先建行为基线（判据输出 + 5 条自测），再动 `check-effective-tokens.mjs`
+里那处目录遍历——它与 `collect-files.mjs` 语义完全匹配（从 `src` 起、`.tsx?`、返回相对路径）。
+
+**第一次尝试失败（基线立刻抓到）**：判据报 `ENOENT …/src/App.tsx` 路径翻倍。
+根因是 `collect-files.mjs` 的 `relativeBase` **默认是传入的起始目录**（这里是 `src` 的绝对路径），
+于是返回 `App.tsx` 而非 `src/App.tsx`，调用方 `path.join(root, relative)` 再拼一次就翻倍。
+
+**做法**：显式传 `relative: true, relativeBase: root`；并在 `collect-files.mjs` 的 JSDoc 里
+写明「要相对仓库根时必须显式传」，把这个坑留给下一个人。
+
+**验证**：判据输出**逐字不变**（「有效 Token 口径判据通过：加法只出现在 src/types.ts。」），
+5 条自测全绿，`check:architecture` 通过。
+
+**与 ADR-ARCH-430 的对照（同一个模块，两种结果）**：
+- 430 失败：迁移改变了**扫描范围**（`root` 起 → `src-tauri/src` 起），那是判据语义；
+- 431 成功：迁移只换了**遍历的实现**，起点、过滤与返回形态都保持。
+
+**判据**：**能不能迁，看「差异是实现细节还是语义」**。实现细节（怎么递归、怎么容错）可以收；
+语义（从哪起、跳过什么、返回什么形态）不能动——而后者恰恰是判据的有效性所在。
