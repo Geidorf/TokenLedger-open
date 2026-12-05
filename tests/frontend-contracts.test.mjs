@@ -4320,7 +4320,9 @@ test('pricing load failures retain the editor snapshot and expose a retry action
   assert.match(settings, /const \[pricesLoadError, setPricesLoadError\] = useState\(''\);/);
   assert.match(settings, /const \[pricesLoading, setPricesLoading\] = useState\(false\);/);
   assert.match(settings, /const pricesRequestId = useRef\(0\);/);
-  assert.match(settings, /const requestId = \+\+pricesRequestId\.current;[\s\S]*setPricesLoadError\(''\);/);
+  // 竞态保护用权威的 beginRequest（ADR-ARCH-433）：这条守的是「读表前先清空错误」，
+  // 不是「用 ++ 自增」这个写法。
+  assert.match(settings, /const requestId = beginRequest\(pricesRequestId\);[\s\S]*setPricesLoadError\(''\);/);
   assert.match(settings, /const errorMessage = t\('settingsHook\.read\.pricesFailed', \{ error: String\(err\) \}\);[\s\S]*setPricesLoadError\(errorMessage\);/);
   assert.match(pricing, /pricesLoadError: string;/);
   assert.match(pricing, /pricesLoading: boolean;/);

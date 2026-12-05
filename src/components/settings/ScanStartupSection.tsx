@@ -4,6 +4,7 @@ import { t } from "../../i18n";
 import { Coins, FolderSearch, Gauge, Power, Rocket, Timer } from "lucide-react";
 import type { AppSettings, BusyState } from "../../types";
 import { TRAY_TEXT_METRICS, parseTrayTextMetric } from "../../utils/widgetConfig";
+import { beginRequest, invalidateRequest, isCurrentRequest } from "../../utils/contracts/statsQuery";
 import {
   SettingsCard,
   SettingsGroup,
@@ -86,11 +87,11 @@ function useAutostartStatus(busy: boolean) {
 
   const reload = useCallback(async (allowWhileBusy = false) => {
     if (!allowWhileBusy && mutationBusyRef.current) return;
-    const requestId = ++requestIdRef.current;
+    const requestId = beginRequest(requestIdRef);
     setState({ phase: "loading" });
     try {
       const value = await invoke<unknown>("get_autostart_status");
-      if (requestId !== requestIdRef.current) return;
+      if (!isCurrentRequest(requestIdRef, requestId)) return;
       const status = parseAutostartStatus(value);
       if (!status) {
         setState({
@@ -112,7 +113,7 @@ function useAutostartStatus(busy: boolean) {
         });
       }
     } catch (error) {
-      if (requestId === requestIdRef.current) {
+      if (isCurrentRequest(requestIdRef, requestId)) {
         setState({
           phase: "error",
           message: t("scanStartup.autostart.readFailed", { error: String(error) }),
@@ -129,7 +130,7 @@ function useAutostartStatus(busy: boolean) {
     document.addEventListener("visibilitychange", refreshStatus);
     return () => {
       mountedRef.current = false;
-      requestIdRef.current += 1;
+      invalidateRequest(requestIdRef);
       window.removeEventListener("focus", refreshStatus);
       document.removeEventListener("visibilitychange", refreshStatus);
     };

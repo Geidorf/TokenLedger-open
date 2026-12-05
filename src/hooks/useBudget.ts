@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
+import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import {
   DEFAULT_BUDGET_SETTINGS,
   parseBudgetSettings,
@@ -55,7 +55,7 @@ export function useBudgetSettings() {
     reload();
     return () => {
       mounted.current = false;
-      loadId.current += 1;
+      invalidateRequest(loadId);
     };
   }, [reload]);
 
@@ -111,7 +111,7 @@ export function useBudgetStatus(revision: unknown) {
     reload();
     return () => {
       mounted.current = false;
-      loadId.current += 1;
+      invalidateRequest(loadId);
     };
   }, [reload]);
 

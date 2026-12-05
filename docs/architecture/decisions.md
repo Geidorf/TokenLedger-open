@@ -415,6 +415,7 @@
 - [ADR-ARCH-430](#adr-arch-430) `check-architecture` 的目录遍历不迁：失败的一次尝试与真实约束
 - [ADR-ARCH-431](#adr-arch-431) 迁 `check-effective-tokens` 的遍历，并记下 `relativeBase` 的坑
 - [ADR-ARCH-432](#adr-arch-432) 两个行为分析 hook 的竞态保护并进 `beginRequest` / `isCurrentRequest`
+- [ADR-ARCH-433](#adr-arch-433) 竞态保护全部收进 `beginRequest` / `invalidateRequest` / `isCurrentRequest`
 
 ---
 
@@ -9445,3 +9446,26 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **验证**：`typecheck`、`lint`、`test:unit` 2,376（与基线一致）、`test:frontend` 333 全绿；
 两个 hook 的专项测试 33 + 18 条通过。
+
+## ADR-ARCH-433 竞态保护全部收进 `beginRequest` / `invalidateRequest` / `isCurrentRequest`
+
+**背景**：ADR-ARCH-432 迁了两个行为分析 hook。这轮扫完剩下的手写竞态保护，共 3 个文件：
+
+- `useSettings.ts`（4 处）：`++pricesRequestId.current` 与比较；
+- `useBudget.ts`（2 处）：卸载清理里的 `loadId.current += 1`（它已 import 权威实现，只差这两处）；
+- `ScanStartupSection.tsx`（4 处）：`++requestIdRef.current`、比较、卸载清理。
+
+**语义对应**：`++ref.current` → `beginRequest(ref)`；`ref.current += 1`（卸载清理里，
+让在途请求的结果失效）→ `invalidateRequest(ref)`；比较 → `isCurrentRequest(ref, id)`。
+
+**一处刻意不动**：`useQuota.ts` 的 `quotaLoadCount.current += 1`——它是**计数器**
+（记录发起过几次加载），不是竞态保护；该文件另有 `beginRequest(quotaRequestId)`。
+
+**契约断言跟着迁移**：`frontend-contracts` 有一条锚在 `++pricesRequestId.current` 上，
+它守的是「读表前先清空错误」这个**行为**，不是「用 ++ 自增」这个**写法**。锚点改为
+`beginRequest(pricesRequestId)` 并写明理由。
+
+**验证**：`typecheck`、`lint`、`test:unit` 2,376、`test:frontend` 333 全绿。
+
+**还剩的手写**：`LiveWallpaperView` / `WidgetView` / `LocalBackupCard` 三处用 `generation.current`——
+它们的形态与权威实现一致，留待下一批（这三处都在组件里，与 hook 的清理时机耦合）。

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { parsePriceTableStatus } from '../utils/priceTableStatus';
 import { isRecord } from '../utils/typeGuards';
+import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { invoke } from '@tauri-apps/api/core';
 import {
   resolveWallpaperConsentSettings,
@@ -141,7 +142,7 @@ export function useSettings({
   }, [showMessage]);
 
   const loadPrices = useCallback(async () => {
-    const requestId = ++pricesRequestId.current;
+    const requestId = beginRequest(pricesRequestId);
     setPricesLoading(true);
     setPricesLoadError('');
     try {
@@ -163,17 +164,17 @@ export function useSettings({
         if (before === after) break;
       }
       const nextPricesText = JSON.stringify(table, null, 2);
-      if (requestId !== pricesRequestId.current) return;
+      if (!isCurrentRequest(pricesRequestId, requestId)) return;
       pricesRevisionRef.current = revision;
       setPricesText(nextPricesText);
       setPricesDirty(false);
     } catch (err) {
-      if (requestId !== pricesRequestId.current) return;
+      if (!isCurrentRequest(pricesRequestId, requestId)) return;
       const errorMessage = t('settingsHook.read.pricesFailed', { error: String(err) });
       setPricesLoadError(errorMessage);
       showMessage('error', errorMessage);
     } finally {
-      if (requestId === pricesRequestId.current) setPricesLoading(false);
+      if (isCurrentRequest(pricesRequestId, requestId)) setPricesLoading(false);
     }
   }, [showMessage]);
 
