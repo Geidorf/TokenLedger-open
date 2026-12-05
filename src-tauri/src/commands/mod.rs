@@ -232,13 +232,6 @@ pub fn set_quota_experimental_plan(
     )
 }
 
-#[tauri::command]
-pub fn get_claude_statusline_command() -> Result<String, String> {
-    let executable = std::env::current_exe()
-        .map_err(|_| "Unable to resolve the TokenLedger executable.".to_string())?;
-    statusline_settings_command(&executable)
-}
-
 /// 预览一键接入要对 Claude Code `settings.json` 做的改动（只含 `statusLine`）。
 #[tauri::command]
 pub fn preview_claude_statusline_setup(

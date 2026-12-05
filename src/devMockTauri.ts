@@ -2385,8 +2385,6 @@ export function installDevMockTauri() {
         };
       case 'get_app_version':
         return packageJson.version;
-      case 'get_claude_statusline_command':
-        return "\"command\": \"'/Applications/TokenLedger.app/Contents/MacOS/tokenledger' --claude-statusline\"";
       case 'detect_quota_sources':
         return mockQuotaSourceDetections();
       case 'detect_scan_agents':

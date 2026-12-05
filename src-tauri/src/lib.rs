@@ -1222,7 +1222,6 @@ pub fn run() {
             gateway::gateway_reveal_local_token,
             commands::get_app_version,
             commands::get_device_id,
-            commands::get_claude_statusline_command,
             commands::preview_claude_statusline_setup,
             commands::apply_claude_statusline_setup,
             commands::restore_claude_statusline_setup,

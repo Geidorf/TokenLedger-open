@@ -492,6 +492,7 @@
 - [ADR-ARCH-507](#adr-arch-507) 一整套 4,900 行的成本档案功能在生产 UI 里零调用
 - [ADR-ARCH-508](#adr-arch-508) 删掉已被替代的 autostart_supported 命令，并给三份命令注册表加判据
 - [ADR-ARCH-509](#adr-arch-509) 两个注册表角度扫完：Supabase RPC 与 Tauri capability 重叠
+- [ADR-ARCH-510](#adr-arch-510) 删掉第 2 个已被替代的命令 get_claude_statusline_command
 
 ---
 
@@ -11797,3 +11798,38 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 （ADR-ARCH-508 已记两个坑）。
 
 **验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
+---
+
+## ADR-ARCH-510 删掉第 2 个已被替代的命令 `get_claude_statusline_command`
+
+**背景**：任务池 (W3) 记着 4 个「零生产调用但找不到替代物」的死命令。
+这轮核实发现其中 `get_claude_statusline_command` **有已生效的替代物**，按 (S) 的判据该删。
+
+**替代关系**（`commands/mod.rs:70-73` 的注释自己写着）：
+
+> 此前设置页只给 `"command": …` 这一行**片段**，既没有外层 `statusLine` 对象也没有 `"type"`，
+> 用户复制过去无法直接使用——这是「两个开关都开了却一直读不到」的根因。
+
+于是改成 `claude_helper_command()` 返回**完整可粘贴的 `statusLine` 对象**，
+设置页从 `preview_claude_statusline_setup` 的 `settingsBlock` 拿它。
+
+**实测生产代码零调用**：`useQuotaClaudeStatusline.ts` 里 `claudeStatuslineCommand` 只是初始
+占位文案（`useState(t('qs.claude.readingPath'))`），真正的数据来自 `claudeSetup.settingsBlock`；
+设置页**从不调** `get_claude_statusline_command`。`QuotaSection.test.tsx` 里那 4 处
+`if (command === 'get_claude_statusline_command')` 是 `mockImplementation` 的兜底分支，
+命令删掉后永远不命中——一并删掉。
+
+**`statusline_settings_command()` 本身保留**：它仍被 `get_claude_quota_setup:170` 与
+`quota_setup_command_tests.rs:47` 使用。
+
+**同样要改五处**（与 ADR-ARCH-508 一致）：`commands/mod.rs` 的命令包装、`lib.rs` 的注册、
+`build.rs` 的 `APP_COMMANDS`、`capabilities/main-app.json` 的 `allow-*` 权限、
+`devMockTauri.ts` 的 mock case。
+
+**验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
+`npm run typecheck` 0 错误；`tests/tauri-command-acl.test.mjs` 12 条全绿（命令数 154 → 153）；
+`test:architecture` 105 条全绿；`check:architecture` 通过。
+状态页 `commands/mod.rs` 10,068 → 10,061、`devMockTauri.ts` 2,747 → 2,745 已同步。
+
+**任务池 (W3) 剩 3 个**：`detect_scan_agents`、`show_widget_window`、`toggle_widget_window`
+仍找不到替代物，保留并问人。

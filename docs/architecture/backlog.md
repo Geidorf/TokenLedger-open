@@ -396,7 +396,7 @@ Provider worker 失败、Provider 缓存不可用、来源未找到。（逐个 
 
 **修的时候**：按拍板结果补映射与文案（`QuotaReasonText` 是既有的 `@StringRes id` 模式，
 加枚举值 + 资源键即可），然后把基线从 12 改成 0——判据会自动开始守「零缺口」。
-### (W3) 4 个死命令零生产调用——**找不到替代物，保留并问人**
+### (W3) 3 个死命令零生产调用——**已删 2 个有替代物的，剩下 3 个仍保留**
 
 **实测（ADR-ARCH-508）**：扫「Rust 注册的命令里哪些前端生产代码零调用」，严格口径下 5 个：
 `autostart_supported`、`detect_scan_agents`、`get_claude_statusline_command`、
@@ -408,12 +408,20 @@ Provider worker 失败、Provider 缓存不可用、来源未找到。（逐个 
 证明迁移已完成）。按 (S) 的判据「有替代物 → 删」，连 `lib.rs` 注册、`build.rs` ACL、
 `devMockTauri.ts` mock 与那条已恒真的测试断言一起删掉。
 
-**剩下 4 个保留**：它们确实零生产调用（Rust 侧也只有定义与注册），但**找不到已生效的替代物**：
+**已删第 2 个（ADR-ARCH-510）**：`get_claude_statusline_command` 也有已生效的替代物——
+`commands/mod.rs:70-73` 的注释写着它只给 `"command": …` 这一行**片段**，既没有外层
+`statusLine` 对象也没有`"type"` ，用户复制过去无法直接使用。
+于是改成 `claude_helper_command()` 返回完整可贴对象，设置页从 `preview_claude_statusline_setup` 的 `settingsBlock` 拿它。
+实测 `useQuotaClaudeStatusline.ts` 里 `claudeStatuslineCommand` 只是初始占位文案，
+设置页从不调这个命令；`QuotaSection.test.tsx` 里 4 处 `if (command === …)` 是
+`mockImplementation` 的兜底分支，命令删掉后永远不命中，一并删掉。
+`statusline_settings_command()` 本身保留（`get_claude_quota_setup:170` 与测试仍在用）。
+
+**剩下 3 个保留**：它们确实零生产调用（Rust 侧也只有定义与注册），但**找不到已生效的替代物**：
 
 | 命令 | 现状 |
 |---|---|
 | `detect_scan_agents` | 只有 mock case；`scanner::detect_local_agents()` 本身在用 |
-| `get_claude_statusline_command` | 只在测试的 mock 里出现 |
 | `show_widget_window` | 姊妹命令 `hide_widget_window` 与 `widget_pointer_hover` 在用 |
 | `toggle_widget_window` | 同上 |
 
