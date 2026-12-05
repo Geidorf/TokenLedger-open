@@ -119,7 +119,7 @@ pub fn config_dir() -> Option<PathBuf> {
 
 /// One line of the peer's `usage.jsonl`, only the fields TokenLedger counts.
 ///
-/// 本机导入（`commands::magpie_import`）与读取其它电脑共享的天（`commands::peer_shared`）
+/// 本机导入（对端自己的 `usage.jsonl`）与读取其它电脑共享的天（`commands::peer_shared`）
 /// 读的是**同一份 wire 格式**，此前两处各定义一份逐字相同的结构、各写一遍 `model_of` 与
 /// 「是否被拒」判定。这里是唯一的定义：字段名与 `in` 的重命名是它的协议，不能在别处再写一遍。
 #[derive(Debug, Default, Deserialize)]
