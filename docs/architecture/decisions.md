@@ -494,6 +494,7 @@
 - [ADR-ARCH-509](#adr-arch-509) 两个注册表角度扫完：Supabase RPC 与 Tauri capability 重叠
 - [ADR-ARCH-510](#adr-arch-510) 删掉第 2 个已被替代的命令 get_claude_statusline_command
 - [ADR-ARCH-511](#adr-arch-511) 删掉两个挂件命令：托盘走 Rust 内部调用，前端包装多余
+- [ADR-ARCH-512](#adr-arch-512) 「命令包装独占下层函数」不机器化：45 处全是有意的解耦
 
 ---
 
@@ -11873,3 +11874,33 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 
 **任务池 (W3) 只剩 1 个**：`detect_scan_agents`（`detect_local_agents()` 有完整实现但只有
 这个命令包装在用，前端零调用——要判断它是「为未来预留」还是「该删」）。
+---
+
+## ADR-ARCH-512 「命令包装独占下层函数」不机器化：45 处候选全是有意的解耦模式
+
+**背景**：ADR-ARCH-511 删 `show_widget_window` 时连带删掉了 `show_pinned_on_main_thread`
+（它的唯一调用方就是被删的包装，否则会变成新的死代码）。这条手法可以推广成判据：
+扫「`#[tauri::command]` 包装独占的下层函数」，防止删入口后留下孤儿。
+
+**实测 45 个候选，绝大部分是 `xxx` → `xxx_impl` 的标准包装**：
+`get_settings` → `get_settings_impl`、`refresh_scan` → `refresh_scan_impl`、
+`cleanup_db` → `cleanup_db_impl`、`list_quota_balance_sources` → `list_quota_balance_sources_impl`……
+
+**为什么不收拢也不加判据**：`#[tauri::command]` 要求签名是
+`State<'_, Arc<AppContext>>`，而实现要 `&AppContext`——`_impl` 存在的目的就是
+**把 Tauri 的状态注入与业务实现分开**（`commands/mod.rs:289` 的 `get_settings_impl(state.inner())`）。
+删掉它会把 `State` 解包混进业务实现，让实现无法脱离 Tauri 独立测试。
+
+**这条与 ADR-ARCH-504 补记、ADR-ARCH-508 同类**：
+「看起来同类的问题，守护机制/设计意图可能完全不同」。
+机器化前必须先看这个模式是否**普遍且有意**——45 处同型就是有意的信号，
+而只有 1 处（上轮那个孤儿）才是该修的。**单例靠删除时顺手处理，模式靠判断不靠判据。**
+
+**顺带核实 (W3) 最后一个 `detect_scan_agents`**：`scanner/runner.rs:500` 的
+`detect_local_agents()` 是完整业务能力（探测 24 个本机 agent 目录，
+注释写着「只读、不启子进程、不读凭据内容」），但唯一调用方是这个命令包装、
+前端类型 `DetectedScanAgent` 零使用、无测试覆盖。与成本档案（ADR-ARCH-507）同型——
+**实现完整但界面没接**，需要产品判断「是否要做『显示本机可扫描 agent』这个功能」，
+所以保留并问人，不删。
+
+**验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
