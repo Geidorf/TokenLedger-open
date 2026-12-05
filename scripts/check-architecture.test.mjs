@@ -43,7 +43,7 @@ import {
   findRawErrorTextDrift,
   findAndroidSystemBarsDrift,
   findUnreferencedContracts,
-  findDuplicateBackupViewStructs,
+  findDuplicateWireProtocolStructs,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
   findGateParityDrift,
@@ -280,7 +280,7 @@ test('环境变量清单缺少标记直接报错，而不是静默通过', () =>
   assert.equal(drift[0].kind, 'env-doc-missing');
 });
 
-test('备份清单的第二份 struct 必须报出来，权威定义不报', () => {
+test('线协议类型的第二份 struct 必须报出来，权威定义不报', () => {
   const root = fixture({
     'src-tauri/src/gateway/agent_config.rs': `pub struct AgentBackupView {
     pub created_at: String,
@@ -288,27 +288,46 @@ test('备份清单的第二份 struct 必须报出来，权威定义不报', () 
     pub restorable_without_force: bool,
 }
 `,
-    'src-tauri/src/other.rs': `#[derive(Debug, Serialize)]
-pub struct SecondBackupView {
+    // 备份清单的第二份。
+    'src-tauri/src/backup_copy.rs': `pub struct SecondBackupView {
     pub created_at: String,
     pub original_existed: bool,
     pub restorable_without_force: bool,
 }
 `,
-    // 只有两个字段的 struct 不是备份清单，不该被误报。
-    'src-tauri/src/third.rs': `pub struct Unrelated {
+    // 接入结果的第二份（四个字段）。
+    'src-tauri/src/apply_copy.rs': `pub struct SecondApplyResult {
+    pub config_path: String,
+    pub changed: bool,
+    pub version: String,
+    pub backup_created: bool,
+}
+`,
+    // 恢复结果的第二份（三个字段）。
+    'src-tauri/src/restore_copy.rs': `pub struct SecondRestoreResult {
+    pub config_path: String,
+    pub removed: bool,
+    pub version: String,
+}
+`,
+    // 字段不全的 struct 不是这三组指纹，不该被误报。
+    'src-tauri/src/unrelated.rs': `pub struct Unrelated {
     pub created_at: String,
     pub original_existed: bool,
     pub other: u8,
 }
 `,
   });
-  const drift = findDuplicateBackupViewStructs(root);
-  assert.deepEqual(drift.map((entry) => entry.signature), ['rust-backup-view:src-tauri/src/other.rs#SecondBackupView']);
+  const drift = findDuplicateWireProtocolStructs(root);
+  assert.deepEqual(drift.map((entry) => entry.signature).sort(), [
+    'rust-wire-protocol:src-tauri/src/apply_copy.rs#SecondApplyResult',
+    'rust-wire-protocol:src-tauri/src/backup_copy.rs#SecondBackupView',
+    'rust-wire-protocol:src-tauri/src/restore_copy.rs#SecondRestoreResult',
+  ]);
 });
 
-test('真实仓库里备份清单只有一份定义', () => {
-  assert.deepEqual(findDuplicateBackupViewStructs(), []);
+test('真实仓库里三组线协议类型各只有一份定义', () => {
+  assert.deepEqual(findDuplicateWireProtocolStructs(), []);
 });
 
 test('真实仓库的环境变量清单与代码一致', () => {

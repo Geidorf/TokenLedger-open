@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::agent_config::transaction::{self, Change};
-use super::agent_config::{AgentBackupView, AgentPreview};
+use super::agent_config::{AgentApplyResult, AgentBackupView, AgentPreview, AgentRestoreResult};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use toml_edit::{Document, Item, Table};
@@ -49,24 +49,6 @@ pub struct CodexInspection {
     pub active_profile: Option<String>,
     pub backup: Option<AgentBackupView>,
     pub warnings: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CodexApplyResult {
-    pub config_path: String,
-    pub changed: bool,
-    pub version: String,
-    pub backup_created: bool,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CodexRestoreResult {
-    pub config_path: String,
-    /// The original had no config.toml, so the file was removed.
-    pub removed: bool,
-    pub version: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -617,7 +599,7 @@ impl CodexConfig {
         &self,
         target: &CodexTarget<'_>,
         expected_version: Option<&str>,
-    ) -> Result<CodexApplyResult, String> {
+    ) -> Result<AgentApplyResult, String> {
         let _lock = transaction::lock();
         self.recover()?;
         let before = read_config(&self.path)?;
@@ -628,7 +610,7 @@ impl CodexConfig {
         let rendered = render(before.as_deref().unwrap_or_default(), target)?;
         let applied = version(Some(&rendered));
         if before.as_deref() == Some(rendered.as_slice()) {
-            return Ok(CodexApplyResult {
+            return Ok(AgentApplyResult {
                 config_path: self.display_path(),
                 changed: false,
                 version: applied,
@@ -692,7 +674,7 @@ impl CodexConfig {
             Some(body),
         ));
         transaction::execute(&self.backup_dir, changes)?;
-        Ok(CodexApplyResult {
+        Ok(AgentApplyResult {
             config_path: self.display_path(),
             changed: true,
             version: applied,
@@ -700,7 +682,7 @@ impl CodexConfig {
         })
     }
 
-    pub fn restore(&self, force: bool) -> Result<CodexRestoreResult, String> {
+    pub fn restore(&self, force: bool) -> Result<AgentRestoreResult, String> {
         let _lock = transaction::lock();
         self.recover()?;
         let manifest = self
@@ -757,7 +739,7 @@ impl CodexConfig {
             changes.push(Change::new(path.clone(), transaction::read(&path)?, None));
         }
         transaction::execute(&self.backup_dir, changes)?;
-        Ok(CodexRestoreResult {
+        Ok(AgentRestoreResult {
             config_path: self.display_path(),
             removed,
             version: restored_version,

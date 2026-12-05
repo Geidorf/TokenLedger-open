@@ -479,6 +479,7 @@
 - [ADR-ARCH-494](#adr-arch-494) 23 条重复文案全部核实完 + `map_err` 惯用法不收拢
 - [ADR-ARCH-495](#adr-arch-495) 任务池 (W) 从「等拍板」改为「已核实完」：第二条过时记录
 - [ADR-ARCH-496](#adr-arch-496) 后端备份清单只留一处：三份字段相同的 struct 收进 `AgentBackupView`
+- [ADR-ARCH-497](#adr-arch-497) 后端接入结果与恢复结果也只留一份：同一批收拢的另外两组
 
 ---
 
@@ -11212,3 +11213,44 @@ Rust 侧有 **393 处** `.map_err(|e| e.to_string())` 与 **180 处** `.map_err(
 `cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）；
 `test:architecture` 96 → **98 条**全绿；`check:architecture` 通过（246 个模块、1059 条内部依赖）。
 `scripts.md` 与 `README.md` 的判据数同步（原 README 写的 40 条已过时，一并改为 43）。
+---
+
+## ADR-ARCH-497 后端接入结果与恢复结果也只留一份：同一批收拢的另外两组
+
+**背景**：ADR-ARCH-496 收拢备份清单时，用「字段集合相同」扫了全部 Rust struct，
+发现同一个线协议还有另外两组重复：
+
+| 权威（`gateway/agent_config.rs`） | 重复（`gateway/codex_config.rs`） | 字段 |
+|---|---|---|
+| `AgentApplyResult` | `CodexApplyResult` | `config_path` / `changed` / `version` / `backup_created` |
+| `AgentRestoreResult` | `CodexRestoreResult` | `config_path` / `removed` / `version` |
+
+两组的字段与修饰（`Debug` + `Serialize` + `rename_all = "camelCase"`）逐字相同。
+
+**与 496 同类但更明确**：前端 `src/features/gateway/types.ts` **一直只定义一份**
+`AgentApplyResult` / `AgentRestoreResult`，而 `api.ts` 里 `codexApply` / `codexRestore`
+返回的正是这两个类型——也就是说后端的两份 struct 从来就没有对应的第二个前端类型，
+`CodexApplyResult` 只是后端内部多写的一份形状。
+
+**为什么值得收**：与备份清单同一个理由——加一个字段要改两处，漏改一处只表现为
+「某个面板少一个字段」，而字段全是可选语义，编译与测试都不会红。
+
+**做法**：
+
+- `codex_config.rs` 删两份本地 struct，`apply()` / `restore()` 的返回类型改为
+  `agent_config` 的 `AgentApplyResult` / `AgentRestoreResult`（构造点字段不变）；
+- `gateway/mod.rs` 的导出与 `codex_apply` / `codex_restore` 签名跟着改，
+  删掉 `pub use codex_config::{CodexApplyResult, CodexRestoreResult}`；
+- 同样不留别名。
+
+**线协议不变**：字段名、命令返回形状与前端类型都不变，本批不改任何对外行为。
+
+**防回归**：把 ADR-ARCH-496 的判据从「只守备份清单」扩成
+`findDuplicateWireProtocolStructs`，守三组字段指纹（`WIRE_PROTOCOL_FIELDS`）；
+权威文件 `gateway/agent_config.rs` 整体白名单。
+为什么按字段指纹而不是按名字：名字白名单在别人换个名字（例如按新工具命名）时直接失效，
+而「这组字段同时出现在一个 struct 体里」本身就是这个线协议的识别指纹。
+
+**验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
+`cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）；
+`test:architecture` 98 条全绿；`check:architecture` 通过（246 个模块、1059 条内部依赖）。

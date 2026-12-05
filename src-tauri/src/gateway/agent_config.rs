@@ -125,6 +125,11 @@ pub struct AgentPreview {
     pub warnings: Vec<String>,
 }
 
+/// 接入网关后的结果（线协议）。
+///
+/// 与 `AgentBackupView` 同一批收拢（ADR-ARCH-497）：`codex_config.rs` 此前各定义一份
+/// 字段完全相同的 struct，而前端一直只认 `AgentApplyResult`
+/// （`gateway_codex_apply` 返回的也是它）。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentApplyResult {
@@ -134,6 +139,10 @@ pub struct AgentApplyResult {
     pub backup_created: bool,
 }
 
+/// 恢复到接入前的结果（线协议）。
+///
+/// `removed` 为 true 即原来没有这个配置文件，恢复后文件被删除。
+/// 与 `AgentApplyResult` 同一批收拢（ADR-ARCH-497）。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentRestoreResult {

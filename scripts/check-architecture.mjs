@@ -1687,11 +1687,11 @@ export function findAndroidStateDrift(root = ROOT, readFile = (file) => fs.readF
 }
 
 /**
- * 备份清单只能有一份 struct 定义。
+ * 后端线协议类型只能有一份 struct 定义。
  *
- * 网关接管 Agent 配置时留下的备份清单是一个线协议类型：`created_at` / `original_existed` /
- * `restorable_without_force` 三个字段，序列化名与前端 `AgentBackup` 对应。
- * 它曾经在后端被定义三次（ADR-ARCH-496 收成一份）。
+ * 网关接管 Agent 配置时对外返回三组线协议类型：备份清单、接入结果、恢复结果。
+ * 它们曾经在后端各被定义两到三份，而前端一直只认一份
+ * （`gateway_codex_apply` 返回的就是 `AgentApplyResult`）。ADR-ARCH-496/497 收拢后各只剩一份。
  *
  * 为什么需要机器守：这类重复的后果是「静默的」——后端加一个字段只改了其中一份，
  * 漏改的那个面板就少一个字段；而字段全是可选语义（缺了只是不展示），
@@ -1700,10 +1700,16 @@ export function findAndroidStateDrift(root = ROOT, readFile = (file) => fs.readF
  * 判定：任何 Rust 文件里出现「这三个字段同时在一个 struct 体里」就报违规。
  * 三个字段同时出现的概率极低，而且它们本身就是这个线协议的识别指纹，所以不需要维护名字白名单。
  */
-export const BACKUP_VIEW_FIELDS = ['created_at', 'original_existed', 'restorable_without_force'];
-export const BACKUP_VIEW_AUTHORITY = 'src-tauri/src/gateway/agent_config.rs';
+// 三组线协议字段指纹：备份清单（ADR-ARCH-496）、接入结果与恢复结果（ADR-ARCH-497）。
+// 它们都是后端曾经定义过两到三份、而前端只认一份的类型。
+export const WIRE_PROTOCOL_FIELDS = [
+  ['created_at', 'original_existed', 'restorable_without_force'],
+  ['backup_created', 'changed', 'config_path', 'version'],
+  ['config_path', 'removed', 'version'],
+];
+export const WIRE_PROTOCOL_AUTHORITY = 'src-tauri/src/gateway/agent_config.rs';
 
-export function findDuplicateBackupViewStructs(root = ROOT, files = collectRustFiles(root), readFile = (file) => fs.readFileSync(file, 'utf8')) {
+export function findDuplicateWireProtocolStructs(root = ROOT, files = collectRustFiles(root), readFile = (file) => fs.readFileSync(file, 'utf8')) {
   if (files.length === 0 && !fs.existsSync(path.join(root, 'src-tauri'))) return [];
   const drift = [];
   for (const file of files) {
@@ -1711,15 +1717,15 @@ export function findDuplicateBackupViewStructs(root = ROOT, files = collectRustF
     // 只看 struct 体：从 `struct X {` 到第一个配平的 `}` 为止。
     for (const match of source.matchAll(/(?:pub(?:\(crate\))?\s+)?struct\s+(\w+)\s*\{([^}]*)\}/gu)) {
       const [, name, body] = match;
-      const fields = BACKUP_VIEW_FIELDS.filter((field) => new RegExp(`\\b${field}\\s*:`, 'u').test(body));
-      if (fields.length < BACKUP_VIEW_FIELDS.length) continue;
       const relative = path.relative(root, file).split(path.sep).join('/');
       // 权威定义本身不是违规；要拦的是第二份。
-      if (relative === BACKUP_VIEW_AUTHORITY && name === 'AgentBackupView') continue;
+      if (relative === WIRE_PROTOCOL_AUTHORITY) continue;
+      const matched = WIRE_PROTOCOL_FIELDS.find((group) => group.every((field) => new RegExp(`\\b${field}\\s*:`, 'u').test(body)));
+      if (!matched) continue;
       drift.push({
-        kind: 'duplicate-backup-view-struct',
-        signature: `rust-backup-view:${relative}#${name}`,
-        detail: `${name} 重新定义了备份清单（${BACKUP_VIEW_FIELDS.join(' / ')}）；它是线协议类型，权威定义在 gateway/agent_config.rs 的 AgentBackupView（ADR-ARCH-496）`,
+        kind: 'duplicate-wire-protocol-struct',
+        signature: `rust-wire-protocol:${relative}#${name}`,
+        detail: `${name} 重新定义了线协议类型（${matched.join(' / ')}）；权威定义在 gateway/agent_config.rs（ADR-ARCH-496/497），前端也只认这一份。字段全是可选语义，漏改一处不会让编译或测试变红。`,
       });
     }
   }
@@ -2559,7 +2565,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidDirectTableDrift = findAndroidDirectTableDrift(root);
   const androidStringLocaleDrift = findAndroidStringLocaleDrift(root);
   const androidDuplicateKeyDrift = findAndroidDuplicateResourceKeys(root);
-  const duplicateBackupViewDrift = findDuplicateBackupViewStructs(root);
+  const duplicateBackupViewDrift = findDuplicateWireProtocolStructs(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const latencyPrecisionDrift = findLatencyPrecisionDrift(root);

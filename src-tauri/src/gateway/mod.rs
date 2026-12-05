@@ -31,12 +31,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
-pub use agent_config::AgentBackupView;
-pub use agent_config::{AgentApplyResult, AgentInspection, AgentPreview, AgentRestoreResult};
+pub use agent_config::{
+    AgentApplyResult, AgentBackupView, AgentInspection, AgentPreview, AgentRestoreResult,
+};
 use agent_config::{AgentConfig, AgentTarget};
 use codex_config::CodexTarget;
 pub(crate) use codex_config::{atomic_write, line_diff, version};
-pub use codex_config::{CodexApplyResult, CodexConfig, CodexInspection, CodexRestoreResult};
+pub use codex_config::{CodexConfig, CodexInspection};
 pub(crate) use content_sampling::SamplingActivity;
 #[cfg(test)]
 pub use content_sampling::SamplingMode;
@@ -574,7 +575,7 @@ impl Gateway {
         &self,
         codex: &CodexConfig,
         input: CodexApplyInput,
-    ) -> Result<CodexApplyResult, String> {
+    ) -> Result<AgentApplyResult, String> {
         self.check_agent_model(&input.model)?;
         self.check_agent_wire("codex", &input.model)?;
         let token = self.local_token()?;
@@ -595,7 +596,7 @@ impl Gateway {
         &self,
         codex: &CodexConfig,
         force: bool,
-    ) -> Result<CodexRestoreResult, String> {
+    ) -> Result<AgentRestoreResult, String> {
         codex.restore(force)
     }
 
@@ -1029,7 +1030,7 @@ pub fn gateway_codex_apply(
     window: tauri::WebviewWindow,
     gateway: tauri::State<'_, Arc<Gateway>>,
     input: CodexApplyInput,
-) -> Result<CodexApplyResult, String> {
+) -> Result<AgentApplyResult, String> {
     ensure_main(&window)?;
     gateway.codex_apply(&CodexConfig::discover(gateway.dir())?, input)
 }
@@ -1039,7 +1040,7 @@ pub fn gateway_codex_restore(
     window: tauri::WebviewWindow,
     gateway: tauri::State<'_, Arc<Gateway>>,
     force: Option<bool>,
-) -> Result<CodexRestoreResult, String> {
+) -> Result<AgentRestoreResult, String> {
     ensure_main(&window)?;
     gateway.codex_restore(
         &CodexConfig::discover(gateway.dir())?,
