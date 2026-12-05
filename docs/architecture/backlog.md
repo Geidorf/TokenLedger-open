@@ -396,6 +396,42 @@ Provider worker 失败、Provider 缓存不可用、来源未找到。（逐个 
 
 **修的时候**：按拍板结果补映射与文案（`QuotaReasonText` 是既有的 `@StringRes id` 模式，
 加枚举值 + 资源键即可），然后把基线从 12 改成 0——判据会自动开始守「零缺口」。
+### (W2) 一整套 4,900 行的成本档案功能在生产 UI 里零调用——**等拍板是「待接线」还是「已被替代」**
+
+**实测（ADR-ARCH-507）**：
+
+| 位置 | 内容 | 行数 |
+|---|---|---|
+| `src-tauri/src/cost_profile/{mod,model,cycle}.rs` | Rust 实现 | 1,921 |
+| `src-tauri/src/cost_profile/tests.rs` | Rust 测试 | 1,832 |
+| `src/utils/contracts/costProfile.ts` | 前端契约 + 4 个 IPC 包装 + 5 个解析函数 | 674 |
+| `src/utils/contracts/costProfile.test.ts` | 前端契约测试 | 487 |
+| `src/devMockTauri.ts` | 4 个命令的 mock 实现 | — |
+
+**生产 UI 对它的引用是零**：没有任何 `.tsx` 引用 `CostProfile` 系列类型；
+`src/components/settings/` 与 `src/features/` 里没有相关设置项；
+除 `costProfile.test.ts` 外没有任何地方调那 4 个 IPC 包装，
+也没有任何地方直接 `invoke('get_cost_profile')`。
+
+**为什么不是「死代码」**：`src-tauri/src/lib.rs:1239-1242` 把 4 个命令注册进了
+`invoke_handler`，Rust 侧实现完整（`mod.rs` 322 行 + `model.rs` 1,508 行）、有 1,832 行测试，
+契约测试覆盖了「Rust 返回的形状能被 `parse*` 正确解析」。
+这是一套**已实现、已测试、已注册，但界面还没接上**的功能。
+
+**与 (S) 的关系**：(S) 说的是「366 行未接线 UI 组件 + 3 个 `draw_lockscreen_*`」；
+这条规模是它的 13 倍，而且是**跨端全套**（Rust 命令 + 前端契约 + mock + 测试），
+此前不在任何条目里。
+
+**要拍板的是**：这套功能是「马上要接线的进行中工作」还是「已被替代的旧实现」。
+两者处置完全不同——前者保留并等界面，后者按「删除超过积累」删掉 4,900 行。
+判据沿用 (S) 的：**有没有一个已生效的替代物**。有 → 删；没有 → 保留并问人。
+目前看不到替代物，所以保留并问人。
+
+**顺带核实（不是问题）**：`utils/contracts/costProfile.ts` 直接 `import { invoke }`
+看起来像「业务逻辑泄漏到框架」，但 `costProfile.test.ts` 用 `mockIPC` 模拟 Tauri 后端、
+验证的是「Rust 返回的形状能被 `parse*` 正确解析」——它测的正是**跨端契约**，
+mock IPC 是手段而非被迫的妥协。所以 `utils` 层的 `invoke` 包装是契约测试的合理归属；
+真正的问题是那 4 个包装**只有测试在用**。
 ### (W) Rust 侧跨文件重复的中文消息——**已逐条核实完（23 条），不再需要拍板**
 
 **2026-12-06 已逐条核实完（ADR-ARCH-491/492/493/494）**：实测 **23 条**，

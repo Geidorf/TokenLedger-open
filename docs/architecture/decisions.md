@@ -489,6 +489,7 @@
 - [ADR-ARCH-504](#adr-arch-504) 桌面端对 43 个原因码全覆盖，只有安卓缺 12 个；云端白名单有 1 个死码
 - [ADR-ARCH-505](#adr-arch-505) 两个新角度扫完：同名 trait/interface 与多余 pub use
 - [ADR-ARCH-506](#adr-arch-506) 已扫尽角度清单的当前完整版：20 个角度
+- [ADR-ARCH-507](#adr-arch-507) 一整套 4,900 行的成本档案功能在生产 UI 里零调用
 
 ---
 
@@ -11647,3 +11648,49 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
   外部平台 API 常量（真相在平台文档不在本仓）；有价值的语义命名包装。
 
 **验证**：本批无代码改动，仅整理清单。
+---
+
+## ADR-ARCH-507 一整套 4,900 行的成本档案功能在生产 UI 里零调用
+
+**背景**：扫「`src/utils` 里调 Tauri IPC」（验收标准「业务逻辑与 UI、存储、框架和外部服务
+合理解耦」对应的维度）时发现 `src/utils/contracts/costProfile.ts` 直接
+`import { invoke } from '@tauri-apps/api/core'`，而 `utils/contracts` 下 6 个生产文件里
+只有它一个这么做。顺着查下去发现问题比「框架泄漏」大得多。
+
+**实测：整套功能没有接线**
+
+| 位置 | 内容 | 行数 |
+|---|---|---|
+| `src-tauri/src/cost_profile/{mod,model,cycle}.rs` | Rust 实现 | 1,921 |
+| `src-tauri/src/cost_profile/tests.rs` | Rust 测试 | 1,832 |
+| `src/utils/contracts/costProfile.ts` | 前端契约 + 4 个 IPC 包装 + 5 个解析函数 | 674 |
+| `src/utils/contracts/costProfile.test.ts` | 前端契约测试 | 487 |
+| `src/devMockTauri.ts` | 4 个命令的 mock 实现 | — |
+
+**而生产 UI 对它的引用是零**：
+
+- 没有任何 `.tsx` 引用 `CostProfile` / `CostProfileInput` / `CostProfileValidation` 类型；
+- `src/components/settings/` 与 `src/features/` 里没有相关设置项；
+- 除 `costProfile.test.ts` 外，**没有任何地方调那 4 个 IPC 包装**（`getCostProfile` /
+  `validateCostProfile` / `saveCostProfile` / `clearCostProfile` 只有测试在用）；
+- 也没有任何地方直接 `invoke('get_cost_profile')` 之类。
+
+**为什么不是「死代码」**：`src-tauri/src/lib.rs:1239-1242` 把 4 个命令注册进了
+`invoke_handler`，Rust 侧实现完整（`cost_profile/mod.rs` 322 行 + `model.rs` 1,508 行）、
+有 1,832 行测试，契约测试还覆盖了「Rust 返回的形状能被 `parse*` 正确解析」。
+这是一套**已实现、已测试、已注册，但界面还没接上**的功能——
+与任务池 (S) 那条「366 行未接线 UI 组件」同类，但规模是它的 13 倍，
+而且此前不在任何条目里。
+
+**要拍板的是**：这套功能是「马上要接线的进行中工作」还是「已被替代的旧实现」。
+两者处置完全不同——前者保留并等界面，后者按「删除超过积累」删掉 4,900 行。
+判据（沿用任务池 (S) 的）：**有没有一个已生效的替代物**。有 → 删；没有 → 保留并问人。
+目前看不到替代物，所以保留并问人，记入任务池 (W2)。
+
+**顺带核实：那条「utils 调 IPC」不是框架泄漏**。`costProfile.test.ts` 用 `mockIPC`
+模拟 Tauri 后端，验证的是「Rust 返回的形状能被 `parse*` 正确解析」——
+它测的正是**跨端契约**，mock IPC 是它的手段而不是被迫的妥协。
+所以 `utils` 层的 `invoke` 包装是**契约测试的合理归属**；
+真正的问题是那 4 个包装**只有测试在用**，生产代码零调用。
+
+**验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
