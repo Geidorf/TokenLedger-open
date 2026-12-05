@@ -123,7 +123,6 @@ pub(crate) fn stored_user(app: &AppContext) -> Option<String> {
     )
 }
 
-
 fn enabled(settings: &Arc<Mutex<AppSettings>>) -> bool {
     settings
         .lock()

@@ -179,7 +179,6 @@ pub(crate) fn build_snapshot(
     }
 }
 
-
 /// Everything a pass touches outside its own state, so the pass order can be
 /// tested without a cloud session or an app data directory.
 trait PublishIo {
