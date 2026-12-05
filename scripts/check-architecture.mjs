@@ -1656,6 +1656,104 @@ export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) 
   }];
 }
 
+/**
+ * 跨端「黄金用例」fixture 必须存在、且三端都在读。
+ *
+ * `fixtures/token-format-v1` 与 `fixtures/estimated-usd-format-v1` 是**前端、Rust 托盘、安卓三方共用**
+ * 的格式化黄金用例：同一份输入必须写出同一串。这条不变量全靠「三处都去读那一个文件」成立，
+ * 而**没有任何判据守它**——文件被删、被改名、或某一端悄悄改成内联副本，都不会立刻红，
+ * 只会在下一次有人跑那一端的测试时才发现口径已经分叉。
+ *
+ * 判据核三件事：
+ * 1. fixture 文件存在且 `schema` 与目录名一致（目录名是版本号，`schema` 是它自己的声明）；
+ * 2. 桌面、Rust、安卓**三端都至少有一个文件提到它**（内联副本会让某一端从这里消失）；
+ * 3. `cases` 不是空的。
+ *
+ * `consumers` 字段是给人看的说明，**不参与判定**：它记的是「谁该读」，而这条判据守的是
+ * 「谁真的在读」——两者不一致本身就是需要人看一眼的信号，但不该由机器按声明去判对错。
+ */
+export const GOLDEN_FORMAT_FIXTURES = ['token-format-v1', 'estimated-usd-format-v1'];
+const GOLDEN_FORMAT_SURFACES = ['src', 'src-tauri/src', 'apps/android/app/src'];
+
+export function findGoldenFormatFixtureDrift(
+  root = ROOT,
+  readFile = (file) => fs.readFileSync(file, 'utf8'),
+  readdir = fs.readdirSync,
+) {
+  const drift = [];
+  // 与环境变量/持久化文件判据同一条作用域规则：合成夹具（判据自测）通常没有 `fixtures/`，
+  // 不该被这条判据牵连。但只要有 `fixtures/` 就照判——违规样本测试靠的就是这个。
+  if (!fs.existsSync(path.join(root, 'fixtures'))) return [];
+  for (const name of GOLDEN_FORMAT_FIXTURES) {
+    const relative = `fixtures/${name}/cases.json`;
+    let parsed;
+    try {
+      parsed = JSON.parse(readFile(path.join(root, relative)));
+    } catch {
+      drift.push({
+        kind: 'golden-fixture-missing',
+        signature: `golden-fixture:${name}`,
+        detail: `${relative} 读不到或不是 JSON；跨端格式化黄金用例必须存在`,
+      });
+      continue;
+    }
+    if (parsed.schema !== name) {
+      drift.push({
+        kind: 'golden-fixture-schema',
+        signature: `golden-fixture:${name}`,
+        detail: `${relative} 的 schema 写的是「${parsed.schema}」，与目录名「${name}」不一致`,
+      });
+    }
+    if (!Array.isArray(parsed.cases) || parsed.cases.length === 0) {
+      drift.push({
+        kind: 'golden-fixture-empty',
+        signature: `golden-fixture:${name}`,
+        detail: `${relative} 里没有用例；空文件等于三端各自为政`,
+      });
+    }
+    for (const surface of GOLDEN_FORMAT_SURFACES) {
+      let mentions = false;
+      const walk = (dir) => {
+        if (mentions) return;
+        let entries;
+        try {
+          entries = readdir(dir, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const entry of entries) {
+          if (mentions) return;
+          if (entry.name === 'build' || entry.name === 'target') continue;
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            walk(full);
+            continue;
+          }
+          if (!/\.(ts|tsx|rs|kt)$/u.test(entry.name)) continue;
+          let text;
+          try {
+            text = readFile(full);
+          } catch {
+            continue;
+          }
+          // 只认**真正读它**的文件：路径字符串出现在代码里（`fixtures/<name>/cases.json`）才算，
+          // 注释里提一句名字不算——否则一句「见 xxx」的文档注释就能让判据通过，
+          // 而这一端实际早已改成内联副本。
+          if (text.includes(`fixtures/${name}/cases.json`)) mentions = true;
+        }
+      };
+      walk(path.join(root, surface));
+      if (!mentions) {
+        drift.push({
+          kind: 'golden-fixture-surface',
+          signature: `golden-fixture:${name}:${surface}`,
+          detail: `${surface} 里没有任何文件提到 ${name}；这一端可能改用了内联副本，跨端口径会分叉`,
+        });
+      }
+    }
+  }
+  return drift;
+}
 export function findUnreferencedContracts(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let names;
   try {
@@ -2187,6 +2285,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const latencyPrecisionDrift = findLatencyPrecisionDrift(root);
+  const goldenFixtureDrift = findGoldenFormatFixtureDrift(root);
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -2243,6 +2342,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...androidStringPlaceholderDrift,
     ...deadDesignTokenDrift,
     ...latencyPrecisionDrift,
+    ...goldenFixtureDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

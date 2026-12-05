@@ -33,6 +33,7 @@ import {
   findAdrDrift,
   findDocPathDrift,
   findDuplicateDocHeadings,
+  findGoldenFormatFixtureDrift,
   findTestCountDrift,
   findSchemaVersionDrift,
   findMapModuleDrift,
@@ -1244,4 +1245,44 @@ test('同一份文档里同级标题出现两次要报出来（围栏里的 # �
 
 test('真实仓库的当前事实类文档没有重复标题', () => {
   assert.deepEqual(findDuplicateDocHeadings(process.cwd()), []);
+});
+
+test('跨端黄金用例缺失、schema 不符、用例为空或某一端不再读它都要报出来', () => {
+  const cases = [{ input: 1, expected: "1" }];
+  const base = {
+    'fixtures/token-format-v1/cases.json': JSON.stringify({ schema: 'token-format-v1', cases }),
+    'fixtures/estimated-usd-format-v1/cases.json': JSON.stringify({ schema: 'estimated-usd-format-v1', cases }),
+    'src/utils/format.test.ts': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json',
+    'src-tauri/src/widget_window.rs': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json',
+    'apps/android/app/src/test/FormatLayerBoundaryTest.kt': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json',
+  };
+  // 齐全时不报。
+  assert.deepEqual(findGoldenFormatFixtureDrift(fixture(base)), []);
+
+  // 某一端不再读它（改成内联副本）：那一端从读取面消失。
+  const withoutAndroid = { ...base };
+  delete withoutAndroid['apps/android/app/src/test/FormatLayerBoundaryTest.kt'];
+  const surfaceDrift = findGoldenFormatFixtureDrift(fixture(withoutAndroid));
+  assert.equal(surfaceDrift.filter((entry) => entry.kind === 'golden-fixture-surface').length, 2);
+  assert.match(surfaceDrift[0].detail, /apps\/android\/app\/src/u);
+
+  // schema 与目录名不一致。
+  const wrongSchema = { ...base };
+  wrongSchema['fixtures/token-format-v1/cases.json'] = JSON.stringify({ schema: 'token-format-v2', cases });
+  const schemaDrift = findGoldenFormatFixtureDrift(fixture(wrongSchema));
+  assert.equal(schemaDrift.filter((entry) => entry.kind === 'golden-fixture-schema').length, 1);
+
+  // 用例为空。
+  const empty = { ...base };
+  empty['fixtures/token-format-v1/cases.json'] = JSON.stringify({ schema: 'token-format-v1', cases: [] });
+  assert.equal(findGoldenFormatFixtureDrift(fixture(empty)).filter((entry) => entry.kind === 'golden-fixture-empty').length, 1);
+
+  // 文件缺失。
+  const missing = { ...base };
+  delete missing['fixtures/token-format-v1/cases.json'];
+  assert.equal(findGoldenFormatFixtureDrift(fixture(missing)).filter((entry) => entry.kind === 'golden-fixture-missing').length, 1);
+});
+
+test('真实仓库的跨端黄金用例存在且三端都在读', () => {
+  assert.deepEqual(findGoldenFormatFixtureDrift(process.cwd()), []);
 });

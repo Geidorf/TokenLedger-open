@@ -392,6 +392,7 @@
 - [ADR-ARCH-407](#adr-arch-407) 叠加层三处测试共用夹具：`commands::overlay_test_support`
 - [ADR-ARCH-408](#adr-arch-408) 删掉被替代的 `V2QueryContext.kt`：区分「未接线」与「被替代」
 - [ADR-ARCH-409](#adr-arch-409) 安卓金额用例不再内联副本：与 token 用例一样从 fixture 读
+- [ADR-ARCH-410](#adr-arch-410) 第 38 条判据：跨端格式化黄金用例必须存在且三端都在读
 
 ---
 
@@ -8857,3 +8858,30 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 因为那时文件根本不参与测试。
 
 **验证**：`android testDebugUnitTest` 982 条全绿、`lintDebug` 通过。
+
+## ADR-ARCH-410 第 38 条判据：跨端格式化黄金用例必须存在且三端都在读
+
+**背景**：`fixtures/token-format-v1` 与 `fixtures/estimated-usd-format-v1` 是**前端、Rust 托盘、安卓
+三方共用**的格式化黄金用例——同一份输入必须写出同一串。这条不变量全靠「三处都去读那一个文件」成立，
+而**此前没有任何判据守它**：文件被删、被改名、或某一端悄悄改成内联副本，都不会立刻红，
+只会在下一次有人跑那一端的测试时才发现口径已经分叉。
+
+**做法**：`findGoldenFormatFixtureDrift` 核三件事——
+1. fixture 存在且 `schema` 与目录名一致（目录名是版本号，`schema` 是它自己的声明）；
+2. 桌面、Rust、安卓**三端各至少有一个文件真的读它**；
+3. `cases` 不是空的。
+
+**两个刻意的设计**：
+- **`consumers` 字段不参与判定**。它记的是「谁该读」，判据守的是「谁真的在读」——
+  两者不一致本身是需要人看一眼的信号，但不该由机器按一份可能过期的声明去判对错。
+  实测这两份 fixture 的 `consumers` 只列了前端与 Rust 两端，而安卓（上一轮刚改成读文件）也读。
+- **只认真正读取它的文件**（路径字符串 `fixtures/<name>/cases.json` 出现在代码里），
+  注释里提一句名字不算。第一版用 `text.includes(name)`，**负向验证直接失败**——
+  把安卓测试改成内联副本后判据仍然通过，因为 `LedgerFormatting.kt` 的注释里写着
+  「`fixtures/token-format-v1/cases.json`，`FormatLayerBoundaryTest` 直接读这份文件」。
+  一句文档注释就能骗过判据，而这一端实际早已不再读它。
+
+**负向验证**：把安卓测试文件里的两处 fixture 路径换掉，`check:architecture` 立刻报
+`golden-fixture-surface`；恢复后通过。
+
+**验证**：`check-architecture.test.mjs` 87 条全绿；`check:architecture` 通过。
