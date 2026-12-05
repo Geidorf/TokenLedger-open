@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { assertAllowedSupabaseClientKey } from './supabase-client-key.mjs';
+import { parseFlagPairs } from './parse-flag-pairs.mjs';
 import { assertReleaseLedgerForChannel } from './m10-public-rc-exit.mjs';
 
 export const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -242,15 +243,7 @@ export function evaluateReleaseReadiness({
 }
 
 export function parseReleaseArgs(args) {
-  const options = new Map();
-  for (let index = 0; index < args.length; index += 2) {
-    const flag = args[index];
-    const value = args[index + 1];
-    if (!flag?.startsWith('--') || value === undefined) {
-      throw new Error(`invalid argument ${flag ?? '<missing>'}`);
-    }
-    options.set(flag.slice(2), value);
-  }
+  const options = parseFlagPairs(args);
   return { channel: options.get('channel'), platform: options.get('platform') };
 }
 

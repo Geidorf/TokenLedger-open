@@ -207,6 +207,7 @@
 - `list-apk-entries.mjs`
 - `m10-public-rc-exit.mjs`
 - `m10-public-rc-exit.test.mjs`
+- `parse-flag-pairs.mjs`
 - `production-migration-evidence.mjs`
 - `production-migration-evidence.test.mjs`
 - `release-lineage.mjs`

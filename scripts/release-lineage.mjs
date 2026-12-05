@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseFlagPairs } from './parse-flag-pairs.mjs';
 
 // 发布血统：当前 tag 之前最近的一个正式发布（vMAJOR.MINOR.PATCH）。
 //
@@ -63,16 +64,7 @@ export function listReleaseTags(cwd = root) {
 }
 
 function parseArgs(args) {
-  const options = new Map();
-  for (let index = 0; index < args.length; index += 2) {
-    const flag = args[index];
-    const value = args[index + 1];
-    if (!flag?.startsWith('--') || value === undefined) {
-      throw new Error(`invalid argument ${flag ?? '<missing>'}`);
-    }
-    options.set(flag.slice(2), value);
-  }
-  return options;
+  return parseFlagPairs(args);
 }
 
 function main(args) {

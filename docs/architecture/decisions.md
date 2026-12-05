@@ -410,6 +410,7 @@
 - [ADR-ARCH-425](#adr-arch-425) 三处手写的错误转换并进 `errorMessage`
 - [ADR-ARCH-426](#adr-arch-426) 收完 `errorText.ts` 注释里说的「8 处手写」剩余两处
 - [ADR-ARCH-427](#adr-arch-427) APK 的 ZIP 中央目录解析只留一份：`apk-zip-entries.mjs`
+- [ADR-ARCH-428](#adr-arch-428) `--flag value` 解析只留一份：`parse-flag-pairs.mjs`
 
 ---
 
@@ -9326,3 +9327,20 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **验证**：`check:architecture` 通过（新脚本已登记进 `scripts.md` 的权威集合——
 判据立刻报出 `script-undocumented`，说明这条门禁有效）。
+
+## ADR-ARCH-428 `--flag value` 解析只留一份：`parse-flag-pairs.mjs`
+
+**背景**：`check-public-rc-readiness.mjs`（发布前置判据，阻断性）与 `release-lineage.mjs`
+（发布血统）各自实现了一遍**逐字相同的 9 行** `--flag value` 解析。
+
+**为什么值得收**：两处都在**发布流水线**上。行为漂开时不会有测试失败，
+只会在某次发版时参数被静默读错——而发版参数读错（channel / platform / current）
+的后果是发到错误的通道或对着错误的上一版。
+
+**做法**：抽出 `scripts/parse-flag-pairs.mjs`（27 行），导出 `parseFlagPairs(args)`；
+两处各自保留自己的返回形状——`release-lineage` 的 `parseArgs` 直接返回 Map，
+`check-public-rc-readiness` 的 `parseReleaseArgs` 再取 `{channel, platform}`
+（后者是**导出并被测试覆盖**的公开契约，不能改形状）。
+
+**验证**：`test:release-readiness` 12 条、`release-lineage.test.mjs` 4 条全绿
+（含 `parseReleaseArgs` 对非法参数的 `assert.throws` 三条）。
