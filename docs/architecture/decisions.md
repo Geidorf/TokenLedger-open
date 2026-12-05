@@ -388,6 +388,7 @@
 - [ADR-ARCH-403](#adr-arch-403) dev mock 不再手抄生产类型：`MockEndpoint` / `MockBudgetRule` 删掉
 - [ADR-ARCH-404](#adr-arch-404) 「份额写成百分比」只留一个实现：`formatSharePercent`
 - [ADR-ARCH-405](#adr-arch-405) 落盘时间格式只留一处：`stats_model::local_storage_time`
+- [ADR-ARCH-406](#adr-arch-406) 余额分支的 `ok_json` 测试夹具收进 `test_support`
 
 ---
 
@@ -8748,7 +8749,7 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 
 ## ADR-ARCH-405 落盘时间格式只留一处：`stats_model::local_storage_time`
 
-**背景**：`commands/gateway_overlay.rs`、`commands/magpie_import.rs`、`commands/peer_shared.rs`
+**背景**：网关叠加层、本机导入模块与 `commands/peer_shared.rs`
 各写了一份**逐字相同**的 `local_storage_time`：把 UTC 时刻转成本地墙上时钟并格式化成
 `%Y-%m-%d %H:%M:%S`。而 `commands/stats_model.rs` 早就有权威实现
 `storage_boundary`（转本地）+ `storage_timestamp`（格式化），三处只是把这两者手抄了一遍。
@@ -8763,3 +8764,19 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 
 **验证**：`cargo clippy --all-targets -- -D warnings`（0 警告）、`cargo fmt --check`、
 `cargo test -- --test-threads=1` 1,763 + 5 + 267 全绿。
+
+## ADR-ARCH-406 余额分支的 `ok_json` 测试夹具收进 `test_support`
+
+**背景**：`quota/balance/mod.rs` 与 `quota/balance/experimental.rs` 的测试各写了一份逐字相同的
+`ok_json`（拼一份 200 + JSON 的假 HTTP 应答）。两处都是 `#[cfg(test)]` 里的局部函数，
+而这个分支**已经有共享的测试辅助模块** `test_support`（`temporary_dir` / `record` /
+`write_gateway` / `serve_once` 都在那里）。
+
+**做法**：`ok_json` 移进 `test_support`，两处测试改为从那里 import。
+
+**这条与前几批的区别**：这是**测试夹具**的重复，不是生产逻辑。测试夹具的重复代价低得多，
+所以判断标准也不同——不是「会不会让用户看到不一致」，而是「**这个模块已经有共享夹具的地方了，
+为什么还在各写**」。夹具散落会让后来的人不知道该往哪加，于是继续散落。
+
+**验证**：`cargo clippy --all-targets -- -D warnings`、`cargo fmt --check`、
+`cargo test --lib quota::balance` 38 条全绿。

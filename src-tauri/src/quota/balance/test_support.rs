@@ -50,6 +50,15 @@ pub(super) fn write_gateway(dir: &Path, records: &[ProviderRecord]) {
 }
 
 /// 起一个只应答一次的 HTTP 服务，返回基础地址与「收到请求行」的线程句柄。
+/// 一份 200 + JSON 的应答体：两个分支的测试此前各写一份逐字相同的 `ok_json`。
+pub(super) fn ok_json(body: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    )
+}
+
 pub(super) fn serve_once(response: String) -> (String, thread::JoinHandle<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let address = listener.local_addr().unwrap();

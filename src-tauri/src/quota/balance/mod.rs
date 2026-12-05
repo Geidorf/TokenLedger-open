@@ -842,7 +842,7 @@ async fn collect_vendor_balances(
 
 #[cfg(test)]
 mod tests {
-    use super::test_support::{record, serve_once, temporary_dir, write_gateway};
+    use super::test_support::{ok_json, record, serve_once, temporary_dir, write_gateway};
     use super::*;
     use std::fs;
     use std::net::TcpListener;
@@ -859,15 +859,6 @@ mod tests {
             }),
         };
         plan_for(&record, &config).expect("relay plan")
-    }
-
-    /// Serves one canned HTTP response and returns the raw request text.
-    fn ok_json(body: &str) -> String {
-        format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(),
-            body
-        )
     }
 
     #[test]
