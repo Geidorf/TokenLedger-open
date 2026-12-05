@@ -491,6 +491,7 @@
 - [ADR-ARCH-506](#adr-arch-506) 已扫尽角度清单的当前完整版：20 个角度
 - [ADR-ARCH-507](#adr-arch-507) 一整套 4,900 行的成本档案功能在生产 UI 里零调用
 - [ADR-ARCH-508](#adr-arch-508) 删掉已被替代的 autostart_supported 命令，并给三份命令注册表加判据
+- [ADR-ARCH-509](#adr-arch-509) 两个注册表角度扫完：Supabase RPC 与 Tauri capability 重叠
 
 ---
 
@@ -11592,7 +11593,7 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 **验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
 ---
 
-## ADR-ARCH-506 已扫尽角度清单的当前完整版：20 个角度
+## ADR-ARCH-506 已扫尽角度清单的当前完整版：20 个角度（ADR-ARCH-507/508/509 补到 22 个）
 
 **背景**：ADR-ARCH-488 列过「13 个角度」的完整版，之后几轮又新增了 7 个角度
 （同名同值常量、同名 static、跨端错误码映射、同名 trait/interface、多余 pub use、
@@ -11621,6 +11622,8 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 | 18 | **同一判断散在两处** | 续期失败的判断收进 `classify`（ADR-ARCH-499） | 其余 `catch` 是改变控制流；`isTransient` 与 `classify` 回答两个不同问题 |
 | 19 | **同一错误码两端各写一遍** | 加两条判据（ADR-ARCH-503/504/本轮） | 12 个安卓缺口与 1 个云端死码等拍板（任务池 (V)） |
 | 20 | **同名 trait/interface 跨文件 + 多余 pub use** | — | `PublishIo` 三份方法集不同、`Backend` 两份职责不同；多余 `pub use` 严格匹配下 0 个（ADR-ARCH-505） |
+| 21 | **注册表里的死项**（Tauri 命令 / Supabase RPC / capability） | 删掉已被替代的 `autostart_supported` 命令（ADR-ARCH-508）；补 2 个缺失的 devMock | Supabase 90 个函数里 61 个「零提及」全是数据库内部函数；客户端入口类 4 个逐一有解释（SQL 内部调用或旧版本协商）；capability 的 13 处重叠是跨窗口授权的必然，且被逐窗口断言精确审计（ADR-ARCH-509） |
+| 22 | **已实现但零生产调用**（跨端全套功能） | — | 成本档案 4,900 行（Rust 1,921 + 测试 1,832、前端 674 + 测试 487、4 个命令已注册）生产 UI 引用为零，但实现完整有测试——按「没有替代物 → 保留并问人」记入任务池 (W2)（ADR-ARCH-507） |
 
 ### 还没扫的
 
@@ -11749,3 +11752,34 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 `npm run typecheck` 0 错误；`test:architecture` 103 → **105 条**全绿；
 `check:architecture`、`check:docs`、`check:sensitive` 通过。
 状态页 `commands/mod.rs` 10,074 → 10,068、`devMockTauri.ts` 2,733 → 2,747 已同步。
+---
+
+## ADR-ARCH-509 两个注册表角度扫完：Supabase RPC 与 Tauri capability 重叠
+
+**背景**：ADR-ARCH-508 用「按注册表扫已实现但零生产调用」找出 5 个死命令与 4,900 行未接线功能。
+同一手法用在另外两个注册表上。
+
+**一、Supabase RPC**：90 个函数里，61 个在 Rust 与 Kotlin 侧都「零提及」——
+但绝大多数是**数据库内部函数**（`validate_*` / `purge_*` / `tokenledger_*_v2` 辅助函数），
+被 SQL 内部调用、不需要客户端提及。收窄到「客户端入口类」
+（`get_` / `upsert_` / `replace_` / `sync_` / `list_` 前缀）后只剩 4 个，逐个核实**全部有合理解释**：
+
+| 函数 | 为什么不是死代码 |
+|---|---|
+| `get_dashboard_stats_v2_base_t63` | SQL 内部调用（`20260723042753:120`），是 v2 的基座、被 `get_dashboard_stats_v2` 包一层 |
+| `get_quota_snapshots_v1` | 旧版本，`grant execute` 给了 anon/authenticated——契约文档明说 v2/v3 并存是版本协商 |
+| `replace_quota_snapshots_v1` | 同上 |
+| `sync_token_log` | SQL 内部调用（`20260611033024:430`） |
+
+**二、Tauri capability 重叠**：7 个 capability 文件共 175 个权限项、去重后 160 个，
+13 个权限出现在多个 capability（`allow-get-settings` 在 main / wallpaper / widget 三处）。
+**这不是重复**：同一个命令要授权给不同窗口就必须出现在各自的 capability 里
+（`main` 与 `widget` 是不同窗口，权限无法跨 capability 继承）。
+而且 `tests/tauri-command-acl.test.mjs` 的 `surfaceCommands` 精确声明每个窗口该有哪些命令、
+`validatePolicy:123-125` 逐窗口断言相等——**重叠是被精确审计过的，不是漂移**。
+
+**顺带核实：main 窗口的权限按域分在两个文件**（`main-app.json` 125 个 + `gateway.json` 29 个，
+零重叠，后者全是 `allow-gateway-*`）。这是**按域组织**而非分散——
+合并会破坏按域可读性，而逐窗口断言已经守住了正确性。
+
+**验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
