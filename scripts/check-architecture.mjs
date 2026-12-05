@@ -1119,6 +1119,60 @@ export function findAndroidUnusedResourceDrift(root = ROOT, readFile = (file) =>
  * 只核 `<string>`（与「安卓资源必须被引用」一致）；`plurals` / `string-array` 将来加了再说，
  * 现在一条都没有，写进来只会是没被测过的分支。
  */
+/**
+ * 同一个 values 通配目录里的资源键不得重复定义。
+ *
+ * Android 的资源键在**一个目录内**必须唯一：同名键出现两次时，aapt 的行为取决于工具链版本
+ * （报错或后者静默覆盖前者），而「中英成对」那条判据只核两个目录的键集合是否一致——
+ * 两边都写两遍时它照样通过。重复键的典型来源是复制粘贴一个 `<string>` 忘了改名，
+ * 后果是**用户看到哪一句取决于构建顺序**。
+ *
+ * 只核 values 通配目录（同语言内必须唯一）；跨语言同名是**要求**，不是重复。
+ */
+export function findAndroidDuplicateResourceKeys(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  let folders = [];
+  try {
+    folders = fs.readdirSync(resRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith('values'))
+      .map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+  const drift = [];
+  for (const folder of folders) {
+    const seen = new Map();
+    let files = [];
+    try {
+      files = fs.readdirSync(path.join(resRoot, folder)).filter((name) => name.endsWith('.xml'));
+    } catch {
+      continue;
+    }
+    for (const file of files) {
+      let content;
+      try {
+        content = readFile(path.join(resRoot, folder, file));
+      } catch {
+        continue;
+      }
+      for (const match of content.matchAll(/<(?:string|plurals|string-array) name="([\w.]+)"/gu)) {
+        const key = match[1];
+        const first = seen.get(key);
+        if (first === undefined) {
+          seen.set(key, file);
+          continue;
+        }
+        drift.push({
+          kind: 'android-duplicate-resource-key',
+          signature: `android-resource:${folder}/${key}`,
+          detail: `res/${folder} 里资源键 ${key} 定义了两次（${first} 与 ${file}）；同名键在同语言内必须唯一，否则显示哪一句取决于构建顺序`,
+        });
+      }
+    }
+  }
+  return drift;
+}
+
 export function findAndroidStringLocaleDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
   const readKeys = (folder) => {
@@ -2367,6 +2421,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidResourceDrift = findAndroidUnusedResourceDrift(root);
   const androidDirectTableDrift = findAndroidDirectTableDrift(root);
   const androidStringLocaleDrift = findAndroidStringLocaleDrift(root);
+  const androidDuplicateKeyDrift = findAndroidDuplicateResourceKeys(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const latencyPrecisionDrift = findLatencyPrecisionDrift(root);
@@ -2430,6 +2485,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...androidResourceDrift,
     ...androidDirectTableDrift,
     ...androidStringLocaleDrift,
+    ...androidDuplicateKeyDrift,
     ...androidStringPlaceholderDrift,
     ...deadDesignTokenDrift,
     ...latencyPrecisionDrift,

@@ -35,6 +35,7 @@ import {
   findDuplicateDocHeadings,
   findGoldenFormatFixtureDrift,
   findMigrationNumberDrift,
+  findAndroidDuplicateResourceKeys,
   findTestCountDrift,
   findSchemaVersionDrift,
   findMapModuleDrift,
@@ -1323,4 +1324,42 @@ test('迁移编号重复或格式不对要报出来', () => {
 test('真实仓库的 Supabase 迁移编号唯一且格式正确', () => {
   const names = fs.readdirSync(path.join(process.cwd(), 'supabase', 'migrations'));
   assert.deepEqual(findMigrationNumberDrift(names), []);
+});
+
+test('安卓同一个 values 目录里资源键重复要报出来；跨语言同名不算', () => {
+  const root = fixture({
+    'apps/android/app/src/main/res/values/strings.xml': [
+      '<resources>',
+      '  <string name="a">甲</string>',
+      '  <string name="b">乙</string>',
+      '</resources>',
+      '',
+    ].join('\n'),
+    // 同一目录的第二个文件里重复了 a —— 同语言内必须唯一。
+    'apps/android/app/src/main/res/values/extra.xml': [
+      '<resources>',
+      '  <string name="a">甲二</string>',
+      '</resources>',
+      '',
+    ].join('\n'),
+    // 英文目录有同名键是要求（中英成对），不算重复。
+    'apps/android/app/src/main/res/values-en/strings.xml': [
+      '<resources>',
+      '  <string name="a">A</string>',
+      '  <string name="b">B</string>',
+      '</resources>',
+      '',
+    ].join('\n'),
+  });
+  const drift = findAndroidDuplicateResourceKeys(root);
+  assert.equal(drift.length, 1);
+  assert.equal(drift[0].kind, 'android-duplicate-resource-key');
+  assert.match(drift[0].signature, /values\/a/u);
+  // readdir 的顺序不保证：两个文件名都要在，顺序不挑。
+  assert.match(drift[0].detail, /extra\.xml/u);
+  assert.match(drift[0].detail, /strings\.xml/u);
+});
+
+test('真实仓库的安卓资源键在同语言内唯一', () => {
+  assert.deepEqual(findAndroidDuplicateResourceKeys(process.cwd()), []);
 });
