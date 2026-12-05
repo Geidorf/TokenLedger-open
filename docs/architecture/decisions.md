@@ -383,6 +383,7 @@
 - [ADR-ARCH-398](#adr-arch-398) 路径豁免表跟着金图哈希漂开：`check:paths` 与 `test:paths` 双双红着
 - [ADR-ARCH-399](#adr-arch-399) 五个对话框共用一个外壳：同一段 30 行壳只留一份
 - [ADR-ARCH-400](#adr-arch-400) e2e 的 16 条常红：一条是测试自己的语言假设，一条是动画中途量盒子
+- [ADR-ARCH-401](#adr-arch-401) 对端 wire 记录只定义一次：`magpie_import` 与 `peer_shared` 共用 `WireRecord`
 
 ---
 
@@ -8619,3 +8620,34 @@ confirm-overlay` 遮罩、`modal-content confirm-dialog` 的 `section`、`confir
   断言因此对真实的 44px 报假红。等动画结束不是放宽标准，是量对东西。
 
 **验证**：`npm run test:e2e` **632 passed / 108 skipped / 0 failed**。
+
+## ADR-ARCH-401 对端 wire 记录只定义一次：`magpie_import` 与 `peer_shared` 共用 `WireRecord`
+
+**背景**：`commands/magpie_import.rs`（本机导入对端的 `usage.jsonl`）与 `commands/peer_shared.rs`
+（读取其它电脑共享的天）解析的是**同一份 wire 格式**——对端导出的记录行。两处各自定义了
+逐字相同的 16 字段结构（`t` / `agent` / `provider` / `model` / `req` / `served` / `in` / `out` /
+`cache_read` / `cache_write` / `ms` / `status` / `rejected` / `session` / `route_id` / `rid`），
+并且各自写了一遍 `model_of`（model → served → `req` 的 `厂商/模型` 后半段）、
+「是否被拒」判定（`rejected || (provider 空 && status >= 400)`）、token 负值/全零判定，
+以及**去重身份串的格式**（九个字段用 `\u{1f}` 拼起来再 `fnv1a_hex`）。
+
+**风险**：字段名与 `in` 的重命名是**对端的协议**。两份定义漂开时不会编译报错——只会让同一通调用
+在两条路径上算出不同的去重键，于是被数两次，或者在某条路径上被悄悄丢掉。
+
+**做法**：`peer_wire.rs` 已经是「对端在磁盘与线上的名字只在这里」的权威（ADR-ARCH-040 一脉），
+把记录结构与它的五个判定一并放进去：`WireRecord` + `tokens` / `has_negative_tokens` /
+`has_no_tokens` / `is_rejected` / `model_name` / `identity` / `ended_at`。两处调用点改为直接用，
+各自删掉自己的结构与函数。**过滤顺序仍然各自保留**——本机导入多一层「`computer` 非空即跳过」
+（那是别的电脑的账），共享的天不带这个字段；这两条语义确实不同，不合并。
+
+**一次真实的行为回归与修复（值得记住）**：第一版把 `ended_at()` 统一返回 UTC，两条用例立刻红——
+`peer_shared` 的 `source_hour` 要的是**来源墙上时钟**（`10:12+08:00` → `10:00`），与时区无关；
+转成 UTC 后变成 `02:00`，跨时区分桶就错了。改为返回 `DateTime<FixedOffset>`，需要 UTC 的
+`t` 字段由调用方显式 `with_timezone(&Utc)`。**「统一成一个时区」看起来更规整，但分桶口径是业务事实**——
+这次合并差点把一个正确的不变量抹掉。
+
+**补的测试**：`peer_wire` 新增 6 条契约用例——模型名三级回退、拒绝对端规则、负值与全零分开、
+`ended_at` 保留来源偏移、身份串对空白不敏感但对任一被计数字段敏感、`computer` 缺省为空。
+
+**验证**：`cargo clippy --all-targets -- -D warnings`（0 警告）、`cargo fmt --check`、
+`cargo test -- --test-threads=1` 1,757 + 5 + 267 全绿。

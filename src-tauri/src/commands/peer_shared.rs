@@ -28,29 +28,6 @@ const STORE_FILE: &str = "peer-shared-v1.jsonl";
 const META_FILE: &str = "peer-shared-v1.json";
 const ID_PREFIX: &str = "peer-shared:";
 
-/// A shared call as the peer writes it, only the fields counted here.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct SharedRecord {
-    t: String,
-    agent: String,
-    provider: String,
-    model: String,
-    req: String,
-    served: String,
-    #[serde(rename = "in")]
-    input: i64,
-    out: i64,
-    cache_read: i64,
-    cache_write: i64,
-    ms: i64,
-    status: i64,
-    rejected: bool,
-    session: String,
-    route_id: i64,
-    rid: String,
-}
-
 /// One shared call as TokenLedger keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct SharedCall {
@@ -96,44 +73,17 @@ pub(crate) struct SharedMeta {
 /// One call of a shared day; `None` when it isn't counted: unreadable,
 /// refused before reaching a vendor, or without tokens.
 pub(crate) fn parse_call(computer: &str, value: &serde_json::Value) -> Option<SharedCall> {
-    let record = SharedRecord::deserialize(value).ok()?;
-    let at = DateTime::parse_from_rfc3339(record.t.trim()).ok()?;
-    let tokens = [
-        record.input,
-        record.out,
-        record.cache_read,
-        record.cache_write,
-    ];
-    if tokens.iter().any(|value| *value < 0) || tokens.iter().all(|value| *value == 0) {
+    let record = crate::peer_wire::WireRecord::deserialize(value).ok()?;
+    let at = record.ended_at()?;
+    if record.has_negative_tokens() || record.has_no_tokens() {
         return None;
     }
-    if record.rejected || (record.provider.trim().is_empty() && record.status >= 400) {
+    if record.is_rejected() {
         return None;
     }
     let t = at.with_timezone(&Utc).to_rfc3339();
-    let model = [&record.model, &record.served]
-        .into_iter()
-        .map(|value| value.trim())
-        .find(|value| !value.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| {
-            let requested = record.req.trim();
-            requested
-                .split_once('/')
-                .map_or(requested, |(_, model)| model)
-                .to_string()
-        });
-    let identity = format!(
-        "{t}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{model}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
-        record.route_id,
-        record.rid.trim(),
-        record.agent.trim(),
-        record.provider.trim(),
-        record.input,
-        record.out,
-        record.cache_read,
-        record.cache_write,
-    );
+    let model = record.model_name();
+    let identity = record.identity(&t, &model);
     Some(SharedCall {
         computer: computer.to_string(),
         key: crate::stable_hash::fnv1a_hex(&identity),
