@@ -129,17 +129,9 @@ class DashboardViewModel internal constructor(
             }
         },
         onTriggerMidnightRefresh = {
+            // 协调器清空这六个字段后，statsState 的 collect 会立刻把它们同步到 uiState；
+            // 这里不需要再手写一遍（另两处 invalidateClockSensitiveData 调用同样只调协调器）。
             statsCoordinator.invalidateClockSensitiveData()
-            mutableUiState.update {
-                it.copy(
-                    data = null,
-                    cachedData = null,
-                    loadingMode = DashboardLoadingMode.InitialLoad,
-                    error = null,
-                    lastUpdatedEpochMillis = null,
-                    showingCachedData = false
-                )
-            }
             startDashboardRequest()
         }
     )

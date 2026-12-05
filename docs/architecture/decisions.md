@@ -431,6 +431,7 @@
 - [ADR-ARCH-446](#adr-arch-446) 口径切换开关只留一个声明：composable 版 `tokenModeToggle`
 - [ADR-ARCH-447](#adr-arch-447) 协程取消异常只用一个 import：`kotlinx.coroutines`
 - [ADR-ARCH-448](#adr-arch-448) 面积图路径只留一处：`buildSmoothAreaPath`
+- [ADR-ARCH-449](#adr-arch-449) 跨零点清空时钟敏感数据只留一处：删掉 ViewModel 的冗余重置
 
 ---
 
@@ -9836,3 +9837,26 @@ tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
 **验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
 `validateDebugScreenshotTest` 344 项 10 失败，失败清单与 ADR-ARCH-445 记录的既有基线
 **逐条一致、无新增**——摆件与看板两处走势图的截图全部通过，即视觉零变化。
+
+## ADR-ARCH-449 跨零点清空时钟敏感数据只留一处：删掉 ViewModel 的冗余重置
+
+**背景**：`onTriggerMidnightRefresh` 里，`DashboardViewModel` 先调
+`statsCoordinator.invalidateClockSensitiveData()`，紧接着又手写一遍
+`mutableUiState.update { it.copy(data = null, cachedData = null, loadingMode = InitialLoad,
+error = null, lastUpdatedEpochMillis = null, showingCachedData = false) }`——
+与协调器 `_statsState` 里那段逐字相同（只多一个 `contentIdentity = null`）。
+
+**为什么是删除而不是抽公共函数**：这两段作用于**两个不同的状态对象**
+（`DashboardUiState` 与 `StatsSubState`），抽公共函数要引入跨类型的耦合。
+而真正的问题是——**VM 那段本来就是冗余的**：VM 在 `init` 里 `collect` 协调器的 `statsState`
+并把 `data`/`cachedData`/`loadingMode`/`error`/`lastUpdatedEpochMillis`/`showingCachedData`
+六个字段覆盖到 `uiState`。协调器一改，`StateFlow` 立刻推新值，VM 自己再写一遍是**多写一次**。
+
+**证据**：同一个 VM 里另两处 `invalidateClockSensitiveData()` 调用
+（`onForeground` 的日期/时区变化分支、`onClockChanged`）**都只调协调器、不手写重置**。
+三处行为一致才是正确的，那一处是历史遗留。
+
+**做法**：删掉 VM 的手写重置（-11 行），只留 `statsCoordinator.invalidateClockSensitiveData()`。
+按 Deletion Test：删掉这一层后复杂性没有扩散——`collect` 已经承担了同步。
+
+**验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过。
