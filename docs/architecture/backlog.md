@@ -303,7 +303,8 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 ### (W) Rust 侧 33 条跨文件重复的中文消息（73 处）——**等拍板哪些是同一语义**
 
-实测（2026-12-05，ADR-ARCH-440）：跨**生产**文件重复的中文消息 33 条，涉及 73 处。代表条目：
+实测（2026-12-05，ADR-ARCH-440）：跨**生产**文件重复的中文消息 33 条，涉及 73 处。
+**同日复测（ADR-ARCH-463）为 28 条**——数字随代码变化，读到时先重测。代表条目：
 
 | 消息 | 出现处 | 性质 |
 |---|---|---|
@@ -311,6 +312,13 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 | 「读取云端登录信息失败」 | 两个 publish 模块 + `mod.rs` | 同一操作的错误文案 |
 | 「找不到用户主目录。」 | `agents.rs`/网关配置/本机导入 | 三个模块各自发现同一事实 |
 | 「凭据读取繁忙，请稍后重试。」 | `health`/`routing_health`/`server` | 同一重试提示 |
+
+**最清楚的一个反例（2026-12-05 实测）**：`gateway/anthropic.rs` 与 `gateway/convert.rs`
+各有 4 条逐字相同的校验文案（「消息缺少 content。」「工具缺少 name。」
+「Chat 转换不支持 tool_choice 或其工具不存在。」等），但它们校验的是**两个不同协议**：
+前者是 Anthropic Messages API 的入参，后者是 OpenAI Responses → Chat 的转换。
+字段集不同（`convert.rs` 的 role 多接受 `developer`/`system`，工具还多校验 `parameters` 必须是对象）。
+合并成一份校验会把两个协议的要求混在一起。
 
 **为什么没当场统一**：字面相同不等于同一语义。「找不到用户主目录」在三个模块里发生时，
 用户看到的上下文不同（Agent 配置 vs 网关配置 vs 导入），统一成一句可能丢掉有用信息。
