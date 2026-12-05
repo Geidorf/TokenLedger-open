@@ -1657,23 +1657,43 @@ export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) 
 }
 
 /**
- * 跨端「黄金用例」fixture 必须存在、且三端都在读。
+ * 跨端「黄金用例」fixture 必须存在、且声明的每一端都在读。
  *
- * `fixtures/token-format-v1` 与 `fixtures/estimated-usd-format-v1` 是**前端、Rust 托盘、安卓三方共用**
- * 的格式化黄金用例：同一份输入必须写出同一串。这条不变量全靠「三处都去读那一个文件」成立，
- * 而**没有任何判据守它**——文件被删、被改名、或某一端悄悄改成内联副本，都不会立刻红，
- * 只会在下一次有人跑那一端的测试时才发现口径已经分叉。
+ * 三份 fixture 是**多端共用**的唯一真相：`token-format-v1` / `estimated-usd-format-v1`（前端、Rust 托盘、
+ * 安卓三方的格式化口径）、`tool-display-names-v1`（看板、挂件、静态壁纸三处的工具显示名）。
+ * 这条不变量全靠「每一端都去读那一个文件」成立，而**此前没有任何判据守它**——文件被删、被改名、
+ * 或某一端悄悄改成内联副本，都不会立刻红，只会在下一次有人跑那一端的测试时才发现口径已经分叉。
  *
  * 判据核三件事：
  * 1. fixture 文件存在且 `schema` 与目录名一致（目录名是版本号，`schema` 是它自己的声明）；
- * 2. 桌面、Rust、安卓**三端都至少有一个文件提到它**（内联副本会让某一端从这里消失）；
- * 3. `cases` 不是空的。
+ * 2. 该 fixture 声明的**每一端**都至少有一个文件真的读它（内联副本会让那一端从这里消失）；
+ * 3. 用例不是空的（`cases` / `names` / `slots`——按这份 fixture 自己的字段名）。
  *
  * `consumers` 字段是给人看的说明，**不参与判定**：它记的是「谁该读」，而这条判据守的是
  * 「谁真的在读」——两者不一致本身就是需要人看一眼的信号，但不该由机器按声明去判对错。
  */
-export const GOLDEN_FORMAT_FIXTURES = ['token-format-v1', 'estimated-usd-format-v1'];
-const GOLDEN_FORMAT_SURFACES = ['src', 'src-tauri/src', 'apps/android/app/src'];
+export const GOLDEN_FIXTURES = [
+  {
+    name: 'token-format-v1',
+    file: 'cases.json',
+    // 用例字段名：格式化类叫 `cases`，名字表叫 `names`，槽位表叫 `slots`。
+    casesKey: 'cases',
+    surfaces: ['src', 'src-tauri/src', 'apps/android/app/src'],
+  },
+  {
+    name: 'estimated-usd-format-v1',
+    file: 'cases.json',
+    casesKey: 'cases',
+    surfaces: ['src', 'src-tauri/src', 'apps/android/app/src'],
+  },
+  {
+    // 工具显示名：看板与挂件（前端）+ 静态壁纸（Rust）。安卓不画工具名，不参与。
+    name: 'tool-display-names-v1',
+    file: 'names.json',
+    casesKey: 'names',
+    surfaces: ['src', 'src-tauri/src'],
+  },
+];
 
 export function findGoldenFormatFixtureDrift(
   root = ROOT,
@@ -1684,8 +1704,8 @@ export function findGoldenFormatFixtureDrift(
   // 与环境变量/持久化文件判据同一条作用域规则：合成夹具（判据自测）通常没有 `fixtures/`，
   // 不该被这条判据牵连。但只要有 `fixtures/` 就照判——违规样本测试靠的就是这个。
   if (!fs.existsSync(path.join(root, 'fixtures'))) return [];
-  for (const name of GOLDEN_FORMAT_FIXTURES) {
-    const relative = `fixtures/${name}/cases.json`;
+  for (const { name, file, casesKey, surfaces } of GOLDEN_FIXTURES) {
+    const relative = `fixtures/${name}/${file}`;
     let parsed;
     try {
       parsed = JSON.parse(readFile(path.join(root, relative)));
@@ -1693,25 +1713,27 @@ export function findGoldenFormatFixtureDrift(
       drift.push({
         kind: 'golden-fixture-missing',
         signature: `golden-fixture:${name}`,
-        detail: `${relative} 读不到或不是 JSON；跨端格式化黄金用例必须存在`,
+        detail: `${relative} 读不到或不是 JSON；跨端共用的黄金用例必须存在`,
       });
       continue;
     }
-    if (parsed.schema !== name) {
+    // 两份格式化 fixture 写 `schema`，工具显示名那份写 `$schema`（JSON Schema 的惯例）。
+    const declared = parsed.schema ?? parsed.$schema;
+    if (declared !== name) {
       drift.push({
         kind: 'golden-fixture-schema',
         signature: `golden-fixture:${name}`,
-        detail: `${relative} 的 schema 写的是「${parsed.schema}」，与目录名「${name}」不一致`,
+        detail: `${relative} 的 schema 写的是「${declared}」，与目录名「${name}」不一致`,
       });
     }
-    if (!Array.isArray(parsed.cases) || parsed.cases.length === 0) {
+    if (!parsed[casesKey] || Object.keys(parsed[casesKey]).length === 0) {
       drift.push({
         kind: 'golden-fixture-empty',
         signature: `golden-fixture:${name}`,
-        detail: `${relative} 里没有用例；空文件等于三端各自为政`,
+        detail: `${relative} 的 \`${casesKey}\` 是空的；空文件等于各端各自为政`,
       });
     }
-    for (const surface of GOLDEN_FORMAT_SURFACES) {
+    for (const surface of surfaces) {
       let mentions = false;
       const walk = (dir) => {
         if (mentions) return;
@@ -1723,7 +1745,6 @@ export function findGoldenFormatFixtureDrift(
         }
         for (const entry of entries) {
           if (mentions) return;
-          if (entry.name === 'build' || entry.name === 'target') continue;
           const full = path.join(dir, entry.name);
           if (entry.isDirectory()) {
             walk(full);
@@ -1739,7 +1760,7 @@ export function findGoldenFormatFixtureDrift(
           // 只认**真正读它**的文件：路径字符串出现在代码里（`fixtures/<name>/cases.json`）才算，
           // 注释里提一句名字不算——否则一句「见 xxx」的文档注释就能让判据通过，
           // 而这一端实际早已改成内联副本。
-          if (text.includes(`fixtures/${name}/cases.json`)) mentions = true;
+          if (text.includes(`fixtures/${name}/${file}`)) mentions = true;
         }
       };
       walk(path.join(root, surface));

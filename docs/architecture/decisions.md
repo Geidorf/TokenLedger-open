@@ -393,6 +393,7 @@
 - [ADR-ARCH-408](#adr-arch-408) 删掉被替代的 `V2QueryContext.kt`：区分「未接线」与「被替代」
 - [ADR-ARCH-409](#adr-arch-409) 安卓金额用例不再内联副本：与 token 用例一样从 fixture 读
 - [ADR-ARCH-410](#adr-arch-410) 第 38 条判据：跨端格式化黄金用例必须存在且三端都在读
+- [ADR-ARCH-411](#adr-arch-411) 第 38 条判据扩到三份 fixture，并纠正一次错误的收紧
 
 ---
 
@@ -8885,3 +8886,32 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 `golden-fixture-surface`；恢复后通过。
 
 **验证**：`check-architecture.test.mjs` 87 条全绿；`check:architecture` 通过。
+
+## ADR-ARCH-411 第 38 条判据扩到三份 fixture，并纠正一次错误的收紧
+
+**背景**：ADR-ARCH-410 的判据只覆盖两份格式化 fixture。扫其余 fixture 时发现
+`tool-display-names-v1`（工具 id → 显示名，看板、挂件、静态壁纸三处共用）**同样没有任何判据守**。
+
+**做法**：把判据从「写死两份 + 写死三端」泛化成一张表——每份 fixture 声明自己的文件名
+（`cases.json` / `names.json`）、内容字段名（`cases` / `names`）与参与的端。
+`tool-display-names-v1` 只声明桌面与 Rust 两端：安卓不画工具名，不参与。
+`schema` 字段也兼容两种写法：两份格式化 fixture 写 `schema`，工具显示名那份写 `$schema`。
+
+**一次错误的收紧与回退（值得记）**：负向验证时我把 Rust 侧的 `tool_chart.rs` 换成内联副本，
+判据**没有红**——因为 `wallpaper/tests/tool_display_name.rs` 还在读它。于是我加了一条
+「只认生产代码的读者」，结果判据立刻报出**三条真实告警**：
+`token-format-v1` 与 `estimated-usd-format-v1` 在 `src` 与安卓的**生产代码里根本不读它们**，
+只有测试读。查证后确认这不是缺陷，而是这两份 fixture 的**本来用途**：
+三端各有独立的格式化实现（`formatTokens` / `format_tokens` / `v2FormatTokens`），
+fixture 的作用是**让三套实现产出同一串**（黄金用例验证），而不是被生产代码读取；
+生产代码里出现的那两处路径只是**注释**（说明规则出处）。
+
+**所以判据守的是「每一端的测试都读它」**——因为「三套实现口径一致」这件事只在测试里被验证。
+那条「只认生产代码」的收紧已回退。
+
+**教训**：**负向验证失败时，先查「判据的假设是否成立」，再改判据**。我第一次的反应是
+「判据不够严」，于是加严；加严后判据报出的告警反而暴露了「我误解了 fixture 的用途」。
+如果当时直接改严判据并顺手「修掉」那三条告警，就会把三端各自的实现强行改成读同一个文件——
+那是把黄金用例变成了运行时依赖。
+
+**验证**：`check-architecture.test.mjs` 88 条全绿；负向验证（安卓端改内联副本）判据立刻报出。
