@@ -377,6 +377,7 @@
 - [ADR-ARCH-392](#adr-arch-392) 非有限变化率：先判有限性，再决定走不走 Percent
 - [ADR-ARCH-393](#adr-arch-393) 文档里同级标题不得重复：把「任务池被抄成两份」变成判据
 - [ADR-ARCH-394](#adr-arch-394) 删掉 `crate::quota::` 上的私有文件转发导出：原语只有一个入口
+- [ADR-ARCH-395](#adr-arch-395) 删掉只服务一个测试的 `calendarHeatmapQuery` 转发壳
 
 ---
 
@@ -8475,3 +8476,21 @@ root.walkRules(rule => {
 
 **Deletion Test**：删掉转发层后，复杂性没有扩散到调用方——它们本来就该写全路径，
 `quota` 与「私有文件读写」之间也不存在语义关系（那正是 ADR-ARCH-040 搬走的理由）。
+
+## ADR-ARCH-395 删掉只服务一个测试的 `calendarHeatmapQuery` 转发壳
+
+**背景**：`DashboardViewModel.kt` 里有一个三行转发函数，函数体只有一句
+`com.jeidorf.tokenledger.mobile.coordinator.calendarHeatmapQuery(query, today)`。
+它**没有任何生产调用方**：唯一的使用者是 `DashboardViewModelQueryTest`（`mobile` 包）里的一个断言，
+而 `CoordinatorAdversarialTest`（`coordinator` 包）本来就在直接调真身。
+
+**为什么它存在**：早期这个函数住在 `mobile` 包，搬进 `coordinator` 之后为了不让那个测试改 import 留了壳。
+测试改一行 import 就能解决的事，不该由生产代码付一层转发。
+
+**做法**：删掉转发壳，测试加 `import com.jeidorf.tokenledger.mobile.coordinator.calendarHeatmapQuery`
+（`internal` 可见性，同模块测试本来就能直接用）。
+
+**验证**：`testDebugUnitTest` 982 条全绿（89 个测试类）、`lintDebug` 通过。
+
+**判据**：**「为测试而存在的产品代码」是隐性兼容层**。它让读者以为 `mobile` 包对外提供这个能力，
+而实际上真身只在 `coordinator`——同一语义两个入口，删掉壳之后入口唯一。

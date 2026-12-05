@@ -571,3 +571,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 评审 P1-1 / P1-2：能力不足泄露 "capability"、英文百分号双转义 | `PaginationFailure`/`CalendarNotice` 增 `Local` 分支并在两条协调器路径先判能力不足；`0%% → 0%`（中英）、`%1$d%%%% → %1$d%%`（英文 5 条）；新增「双语百分号」合约体检 | ADR-ARCH-391 |
 | 评审 P1-4：非有限变化率显示空白并着色 | `deltaPresentation` 先判 `isFinite()`：null → NoBaseline、非有限 → Unavailable + Neutral；补 NaN 断言 | ADR-ARCH-392 |
 | `crate::quota::` 上的私有文件转发导出（8 个符号、约 50 个调用点） | 外部调用点全部改成 `crate::private_app_data::…`（14 个文件），`quota/mod.rs` 只保留本子树自用的私有 `use`，`pub(crate) use` 转发层删除——同一组原语不再有第二个入口；`quota_sync/persistence.rs` 顺带删掉变成未使用的 `use crate::quota;` | ADR-ARCH-394 |
+| `DashboardViewModel.kt` 里只服务一个测试的 `calendarHeatmapQuery` 转发壳 | 删掉壳，测试改 import 直接用 `coordinator` 里的真身；`testDebugUnitTest` 982 条全绿、`lintDebug` 通过 | ADR-ARCH-395 |

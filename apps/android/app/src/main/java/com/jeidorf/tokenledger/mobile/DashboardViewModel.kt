@@ -66,9 +66,6 @@ internal object SystemDashboardTimeProvider : DashboardTimeProvider {
     }
 }
 
-internal fun calendarHeatmapQuery(query: DashboardQuery, today: LocalDate): DashboardQuery =
-    com.jeidorf.tokenledger.mobile.coordinator.calendarHeatmapQuery(query, today)
-
 class DashboardViewModel internal constructor(
     private val repository: DashboardDataSource,
     private val cache: DashboardSnapshotStore,
