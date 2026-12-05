@@ -41,6 +41,7 @@ import {
   findMapModuleDrift,
   findAndroidCipherDrift,
   findRawErrorTextDrift,
+  findAndroidSystemBarsDrift,
   findUnreferencedContracts,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
@@ -1387,4 +1388,37 @@ test('给用户看的错误文案直接 String(cause) 要报出来', () => {
 
 test('真实仓库里给用户看的错误文案不裸转 String', () => {
   assert.deepEqual(findRawErrorTextDrift(process.cwd()), []);
+});
+
+test('安卓系统栏图标深浅在权威实现之外手写要报出来', () => {
+  const root = fixture({});
+  const dir = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile');
+  fs.mkdirSync(dir, { recursive: true });
+  // 违规：Activity 自己赋值。
+  fs.writeFileSync(
+    path.join(dir, 'MainActivity.kt'),
+    'WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }',
+  );
+  // 合法：只读取 controller，不赋值。
+  fs.writeFileSync(
+    path.join(dir, 'LowPowerDisplayScreen.kt'),
+    'val controller = activity?.let { WindowCompat.getInsetsController(it.window, view) }',
+  );
+  // 合法：权威实现本身。
+  fs.writeFileSync(
+    path.join(dir, 'LedgerMaterialTheme.kt'),
+    'isAppearanceLightStatusBars = light',
+  );
+  const drift = findAndroidSystemBarsDrift(root);
+  assert.equal(drift.length, 1);
+  assert.match(drift[0].detail, /MainActivity\.kt/u);
+  // 报错正文前半句是说明（含权威实现的文件名），只有「又手写了一遍：」之后才是违规清单。
+  const offenders = drift[0].detail.split('又手写了一遍：')[1] ?? '';
+  assert.match(offenders, /MainActivity\.kt/u);
+  assert.doesNotMatch(offenders, /LowPowerDisplayScreen/u);
+  assert.doesNotMatch(offenders, /LedgerMaterialTheme/u);
+});
+
+test('真实仓库的系统栏图标深浅只在权威实现里设置', () => {
+  assert.deepEqual(findAndroidSystemBarsDrift(process.cwd()), []);
 });

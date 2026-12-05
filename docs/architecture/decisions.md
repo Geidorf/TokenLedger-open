@@ -438,6 +438,7 @@
 - [ADR-ARCH-453](#adr-arch-453) 集合成员切换只留一处：`toggleSetMember`
 - [ADR-ARCH-454](#adr-arch-454) 三类告警的 `run_alerts` 与四处 `load_settings`：核实与不合并的理由
 - [ADR-ARCH-455](#adr-arch-455) 第 41 条判据：给用户看的错误文案不得直接 String(cause)
+- [ADR-ARCH-456](#adr-arch-456) 第 42 条判据：安卓系统栏图标深浅只允许一处设置
 
 ---
 
@@ -10030,3 +10031,26 @@ String(x) 用在 key、字符串拼接、日志、文件名上是对的，判据
 **验证**：负向样本报出 Bad.tsx 且不误报 Good.tsx；真实仓库零违规；
 check:architecture 通过、test:architecture 94 条全绿（92→94）；
 scripts.md 的自测条数与判据条数已同步（判据 40→41）。
+
+## ADR-ARCH-456 第 42 条判据：安卓系统栏图标深浅只允许一处设置
+
+**背景**：ADR-ARCH-443 把 `MainActivity` 与 `WidgetConfigureActivity` 各写一份的
+`SideEffect` 块收成 `SystemBarsForAppearance`。那段 ADR 写着：
+「这段必须与主题**同批**生效：漏掉一处，那块表面就会在深色主题下用浅色图标（或反之），
+而那是「看不清」级别的可见缺陷」——不报错、不崩溃、没有任何单测会红。
+
+**为什么值得立判据**：这是本轮收拢的四处里**最容易复发**的一处。
+新加一个 Activity 时，「顺手写一遍系统栏设置」是最自然的事，
+而写错的后果要用户肉眼发现。判据把它变成机器守。
+
+**做法**：新增 `findAndroidSystemBarsDrift`，扫 `apps/android/app/src/main` 的 `.kt`，
+匹配 `isAppearanceLightStatusBars =` / `isAppearanceLightNavigationBars =` **赋值语句**；
+`LedgerMaterialTheme.kt` 是白名单（权威实现）。
+
+**只拦赋值、不拦读取**：`LowPowerDisplayScreen.kt` 也 import 了 `WindowCompat`，
+但它只是 `val controller = activity?.let { ... }` **读取** controller，语义不同。
+负向验证里它与权威实现都不被误报。
+
+**验证**：负向样本报出 `MainActivity.kt`（2 处）且不误报只读取的文件；真实仓库零违规；
+`check:architecture` 通过、`test:architecture` 96 条全绿（94→96）；
+`scripts.md` 判据 41→42。

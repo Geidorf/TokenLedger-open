@@ -2007,6 +2007,53 @@ export function findRawErrorTextDrift(root = ROOT, readFile = (file) => fs.readF
     detail: `给用户看的错误文案不能直接 String(cause)：非字符串/非 Error 会显示成 [object Object] 或 null。改用 utils/errorText 的 userFacingErrorText / errorText。违规：${offenders.join('、')}`,
   }];
 }
+/**
+ * 安卓系统栏图标深浅只允许在 `LedgerMaterialTheme.kt` 一处设置。
+ *
+ * ADR-ARCH-443：`MainActivity` 与 `WidgetConfigureActivity` 此前各写一份逐字相同的
+ * `SideEffect` 块，收成 `SystemBarsForAppearance`。这段必须与主题**同批**生效：
+ * 漏掉一处，那块表面就会在深色主题下用浅色图标（或反之），而那是「看不清」级别的可见缺陷——
+ * 不报错、不崩溃、没有任何单测会红。
+ *
+ * 判据拦的是「又手写一遍」：`isAppearanceLightStatusBars` / `isAppearanceLightNavigationBars`
+ * 这两个赋值只允许出现在权威实现里。
+ *
+ * `LowPowerDisplayScreen.kt` 只**读取** controller，不赋值，所以不在此列——
+ * 判据匹配的是赋值语句，不是 `WindowCompat` 的出现。
+ */
+export function findAndroidSystemBarsDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const allowed = new Set(['LedgerMaterialTheme.kt']);
+  const offenders = [];
+  const walk = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const next = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) { walk(next); continue; }
+      if (!entry.name.endsWith('.kt') || allowed.has(entry.name)) continue;
+      let text;
+      try {
+        text = readFile(path.join(root, next));
+      } catch {
+        continue;
+      }
+      // 只匹配赋值，不匹配读取。
+      const hits = text.match(/isAppearanceLight(?:Status|Navigation)Bars\s*=/g) ?? [];
+      if (hits.length > 0) offenders.push(`${next}（${hits.length} 处）`);
+    }
+  };
+  walk(ANDROID_MAIN);
+  if (offenders.length === 0) return [];
+  return [{
+    kind: 'android-system-bars-duplicate',
+    signature: 'android:system-bars',
+    detail: `系统栏图标深浅只允许在 LedgerMaterialTheme.kt 的 SystemBarsForAppearance 里设置（ADR-ARCH-443），这些文件又手写了一遍：${offenders.join('、')}`,
+  }];
+}
 export function findMapModuleDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let map;
   let names;
@@ -2459,6 +2506,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const mapModuleDrift = findMapModuleDrift(root);
   const androidCipherDrift = findAndroidCipherDrift(root);
   const rawErrorTextDrift = findRawErrorTextDrift(root);
+  const androidSystemBarsDrift = findAndroidSystemBarsDrift(root);
   const contractDrift = findUnreferencedContracts(root);
   const judgeFixtureDrift = findJudgeWithoutViolationFixture(root);
   const androidStateDrift = findAndroidStateDrift(root);
@@ -2485,6 +2533,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
+    ...androidSystemBarsDrift,
     ...rawErrorTextDrift,
     ...layerViolations.map((violation) => ({
       kind: 'layer',
