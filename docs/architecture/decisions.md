@@ -11428,5 +11428,20 @@ SDK XML 版本，与本改动无关）。
 
 **对外行为不变**：四个常量的值都没改。
 
+**这次扫描的完整判定**（20 组，避免下一轮重复推导）：
+
+| 组 | 判定 | 依据 |
+|---|---|---|
+| `MAX_FUTURE_CLOCK_SKEW_SECONDS`、`ERROR_CHARS` | **已收** | 权威定义已在别处且被多处导入，影子副本漂开的后果是静默的 |
+| `MAX_SSE_LINE_BYTES`、`MAX_SSE_EVENT_BYTES` | **已收**（ADR-ARCH-500） | 上限是网关对上游的统一资源边界；两条路径的失败策略有意不同 |
+| `CAN_JOIN_ALL_SPACES`、`STATIONARY`、`CREATE_NO_WINDOW` | 不收 | 外部平台 API 常量，真相在平台头文件（ADR-ARCH-489） |
+| `PARSER_VERSION`、`CONFIG_SCHEMA_VERSION`、`STORE_SCHEMA_VERSION`、`VERSION` | 不收 | 各自是**不同文件/不同解析器**的 schema 版本；合并会让「哪个升版」这个信息消失 |
+| `MAX_URL_BYTES`（webhook / 自定义端点 / 余额来源三处） | 不收 | 三个不同的输入面，各有 `normalize_*` 与错误文案；语义相近但对象不同（与 ADR-ARCH-493「两个不同对象的校验阈值」同类） |
+| `MAX_API_KEY_BYTES`、`MAX_IDENTIFIER_BYTES`、`MAX_RULES`、`MAX_WINDOWS`、`MAX_WINDOW_MINUTES`、`MAX_RESET_FUTURE_SECONDS`、`ITERATIONS`、`CONTEXT_WINDOW`、`SIGNED_OUT_RETRY` | 不收 | 同名同值但分属不同模块的不同对象（各 agent 的上下文窗口、各 provider 的窗口上限等），值相同是巧合 |
+
+**「同名同值」本身不是重复的证据**——同一个数字出现在两个地方，可能是同一个口径（该收），
+也可能是两个不同对象碰巧同值（不该收）。判据是**改这个值时该不该一起改**：
+该一起改 → 收；各自独立演进 → 不收。
+
 **验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
 `cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）。
