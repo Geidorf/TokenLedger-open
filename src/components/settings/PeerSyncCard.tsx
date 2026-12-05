@@ -1,3 +1,4 @@
+import { toggleSetMember } from '../../utils/toggleSetMember';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
@@ -128,12 +129,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
   });
 
   const toggle = (id: string) => {
-    setPicked((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setPicked((current) => toggleSetMember(current, id));
   };
 
   const ready = Boolean(config?.url) && config?.hasPassphrase === true;

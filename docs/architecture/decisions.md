@@ -435,6 +435,7 @@
 - [ADR-ARCH-450](#adr-arch-450) 删掉两处描述已不存在代码的注释：`_cmd` 包装与壁纸 `dead_code`
 - [ADR-ARCH-451](#adr-arch-451) 带忙碌态的异步操作只留一处：`useBusyAction`
 - [ADR-ARCH-452](#adr-arch-452) 最后 5 处 `String(cause)` 噪音改用 `userFacingErrorText`
+- [ADR-ARCH-453](#adr-arch-453) 集合成员切换只留一处：`toggleSetMember`
 
 ---
 
@@ -9946,3 +9947,23 @@ error = null, lastUpdatedEpochMillis = null, showingCachedData = false) }`——
 
 **验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿
 （332 通过 + 1 跳过）、`vitest run` 2,376 条全绿（196 文件）。
+
+## ADR-ARCH-453 集合成员切换只留一处：`toggleSetMember`
+
+**背景**：`PeerSyncCard` 与 `PeerSharedUsageCard` 的勾选框各写了一份**逐字相同**的八行
+`toggle`：复制一份 Set、在就删、不在就加。
+
+**为什么值得收**：这段最容易写错的是**忘了复制**——直接 `current.add(id)` / `current.delete(id)`
+会改到 React 持有的那一份，界面不刷新（React 靠引用变化判断重渲染）。
+而这种 bug 的表现是「点了没反应」，没有任何测试会红。
+
+**做法**：新增 `src/utils/toggleSetMember.ts`，导出
+`toggleSetMember<T>(current: ReadonlySet<T>, member: T): Set<T>`；两处改为调它。
+参数用 `ReadonlySet<T>` 是为了让「忘记复制」在类型层面就不可写。
+
+**没有一起收的**：全仓另 20 处 `new Set(...)` 都是**构造**（常量集合、去重、订阅者列表），
+不是切换成员，语义不同。
+
+**验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿
+（332 通过 + 1 跳过）、`vitest run` 2,376 条全绿、`check:architecture` 通过
+（模块 244→245、依赖 1052→1054）。

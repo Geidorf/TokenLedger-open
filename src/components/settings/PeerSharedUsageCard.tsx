@@ -1,3 +1,4 @@
+import { toggleSetMember } from '../../utils/toggleSetMember';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -77,12 +78,7 @@ export function PeerSharedUsageCard() {
   });
 
   const toggle = (id: string) => {
-    setPicked((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setPicked((current) => toggleSetMember(current, id));
   };
 
   return (
