@@ -427,6 +427,7 @@
 - [ADR-ARCH-442](#adr-arch-442) 缓存键的构造只留一处：`dashboardCacheKeyOf`
 - [ADR-ARCH-443](#adr-arch-443) 系统栏图标深浅只留一处：`SystemBarsForAppearance`
 - [ADR-ARCH-444](#adr-arch-444) 新请求的加载态判定只留一处：`loadingModeForNewRequest`
+- [ADR-ARCH-445](#adr-arch-445) ambient 容器的填充策略只留一处：`ambientContainerFill`
 
 ---
 
@@ -9723,3 +9724,28 @@ tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
 
 **验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
 全仓已无 `loadingMode = if (it.visibleData` 字面写法。
+
+## ADR-ARCH-445 ambient 容器的填充策略只留一处：`ambientContainerFill`
+
+**背景**：`V2AmbientMetricTriple`（`V2AmbientComponents.kt`）与 `V2AmbientQuotaRow`
+（`V2AmbientQuotaComponents.kt`）各写了一份**逐字相同**的七行：`val shape = RoundedCornerShape(profile.cornerRadiusDp.dp)`
+加 `modifier.clip(shape).then(if (fillPolicy == Outline) border(…) else background(palette.surface))`。
+
+**为什么值得收**：这段是「墨水屏不许用实心填充」这条物理约束（REQ-ANDROID-04）在容器上的落点。
+写错不会报错、不会有单测红，只会在 1bit 屏上渲染出一片糊掉的色块；
+而两个文件里各写一遍时，改对一处、漏掉另一处是最可能的结局。
+
+**做法**：`V2AmbientComponents.kt` 末尾加 `internal fun Modifier.ambientContainerFill(profile, palette)`；
+两处改为 `.ambientContainerFill(profile, palette)`，各自删掉只服务这一块的 `val shape`。
+
+**放在哪**：`AmbientMode.kt` 是 `FillPolicy` 与 `AmbientRenderProfile` 的权威所在，
+但它开头明确写了「刻意不依赖 Compose 或 Android」（好让渲染策略能在 JVM 单测里穷举验证），
+而这个扩展需要 `Modifier` 与 `RoundedCornerShape`——所以放回 ambient UI 包，不破坏那层无依赖约定。
+
+**没有一起收的**：`V2AmbientComponents` 第 809 行与 `V2AmbientQuotaComponents` 第 684 行的
+`clip`/`background`/`border` 是**另外两套画法**（字标徽章固定透明底 + 按 `isEInk` 变描边粗细；
+额度条固定表面底 + 固定描边），既不按 `fillPolicy` 分支，也不共用 `shape` 变量。合并会引入新分支。
+
+**验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
+`validateDebugScreenshotTest` 344 项中 ambient 相关全绿——另有 10 条 `Share*` 海报截图失败
+**在未改动的干净提交上同样复现**（已用 stash 对照验证），是既有基线失败，与本次改动无关。

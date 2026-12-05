@@ -518,18 +518,10 @@ internal fun V2AmbientQuotaRow(
     ) {
         window.renderCompactWindowLabel(res, providerName)
     }
-    val shape = RoundedCornerShape(profile.cornerRadiusDp.dp)
     val mono = if (profile.useMonospaceNumerals) FontFamily.Monospace else FontFamily.Default
     Column(
         modifier
-            .clip(shape)
-            .then(
-                if (profile.fillPolicy == FillPolicy.Outline) {
-                    Modifier.border(profile.strokeWidthDp.dp, palette.divider, shape)
-                } else {
-                    Modifier.background(palette.surface)
-                }
-            )
+            .ambientContainerFill(profile, palette)
             .padding(10.dp)
             .semantics {
                 contentDescription = quotaWindowAccessibilityDescription(

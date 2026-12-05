@@ -431,17 +431,9 @@ internal fun V2AmbientMetricTriple(
 ) {
     val costMasked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
-    val shape = RoundedCornerShape(profile.cornerRadiusDp.dp)
     Row(
         modifier
-            .clip(shape)
-            .then(
-                if (profile.fillPolicy == FillPolicy.Outline) {
-                    Modifier.border(profile.strokeWidthDp.dp, palette.divider, shape)
-                } else {
-                    Modifier.background(palette.surface)
-                }
-            )
+            .ambientContainerFill(profile, palette)
             .padding(vertical = 10.dp, horizontal = 6.dp)
     ) {
                 V2MiniMetric(
@@ -827,4 +819,30 @@ internal fun V2JeidorfWordmark(
             letterSpacing = if (compact) 1.2.sp else 1.8.sp
         )
     }
+}
+
+/**
+ * 按渲染策略给容器加底：报纸式排版只描边，其余用表面色填充；圆角与描边粗细都取自 profile。
+ *
+ * `V2AmbientMetricTriple` 与额度窗口卡片此前各写一份逐字相同的七行。
+ * 这段是「墨水屏不许用实心填充」这条物理约束在容器上的落点——写错不会报错，
+ * 只会在 1bit 屏上渲染出一片糊掉的色块。
+ *
+ * 刻意不放在 `AmbientMode.kt`：那里明确写了不依赖 Compose（好让渲染策略能在 JVM 单测里穷举），
+ * 而这个扩展需要 `Modifier` 与 `RoundedCornerShape`。
+ */
+internal fun Modifier.ambientContainerFill(
+    profile: AmbientRenderProfile,
+    palette: MobileV2Palette
+): Modifier {
+    val shape = RoundedCornerShape(profile.cornerRadiusDp.dp)
+    return this
+        .clip(shape)
+        .then(
+            if (profile.fillPolicy == FillPolicy.Outline) {
+                Modifier.border(profile.strokeWidthDp.dp, palette.divider, shape)
+            } else {
+                Modifier.background(palette.surface)
+            }
+        )
 }
