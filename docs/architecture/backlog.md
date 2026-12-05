@@ -252,6 +252,49 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 `REQUEST_SLOTS` 当时被谁占着——没有那一步之前，改并发代码是盲改。
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
+### (Z) `commands/mod.rs` 里 9 行 SQL 子句重复两次——**收拢需要引入宏，收益不抵复杂度**
+
+实测（2026-12-06）：`PENDING_SYNC_WORK_SQL` 与 `RAW_SYNC_LOGS_SQL` 两个常量里，
+「本机这台机器上、尚未清理完的 codex 记录不算待同步」这段子句**逐字出现两次**：
+
+```sql
+AND NOT (
+    tool = 'codex'
+    AND (machine_id = ?2 OR machine_id = '')
+    AND EXISTS(
+        SELECT 1 FROM pending_cloud_purges p
+        WHERE p.tool = 'codex'
+          AND p.machine_id = ?2
+          AND p.ready = 0
+    )
+)
+```
+
+**漂开的后果**：它决定「哪些行还要同步」。两处不一致时，一条记录会在一个查询里算待同步、
+在另一个里算已同步——表现为「同步卡住不前进」或「同一批数据反复上传」，
+而 SQL 文本没有任何类型或测试会提醒。现有的 `project_dimension_guard_tests` 只检查
+「这两个 SQL 读哪些表」，**不检查子句一致性**。
+
+**为什么本轮没做**：
+
+1. `concat!` 只接受字面量，常量引用过不了编译（实测报 `expected a literal`），
+   所以不能用 `const NOT_PENDING_PURGE_CLAUSE` + `concat!`。
+2. 可行的替代是 `macro_rules!`（实测能编译通过），但**为 2 处引入一个宏**——
+   宏在 Rust 里是较重的工具，读代码的人要多一层间接才能看到完整 SQL。
+3. 两次尝试都在中途失败并回退（第二次是 `RAW_SYNC_LOGS_SQL` 的定位算错）。
+   风险收益比不划算。
+
+**已补的守护测试（2026-12-06）**：`project_dimension_guard_tests` 加了
+`pending_purge_clause_is_identical_in_both_sync_statements`——从两个常量里各提取该子句后断言逐字相等。
+负向验证：把 `RAW_SYNC_LOGS_SQL` 里的 `ready = 0` 改成 `1`，测试立刻报
+「两个 SQL 的待清理排除子句漂开了」。
+**这一步的收益比收拢本身更高且零风险**——即使不收拢，漂开也会被立刻发现。
+
+**收拢仍留给愿意为它引入宏的人**（`concat!` 只接受字面量，常量引用过不了编译；
+可行的替代是 `macro_rules!`，实测能编译通过，但为 2 处引入宏的复杂度与收益相当）。
+这样即使不收拢，漂开也会被立刻发现——**这一步的收益比收拢本身更高且零风险**。
+收拢留到有人愿意为它引入宏时再做。
+
 ### (Y) `quota_app_server_child_is_terminated_after_a_successful_snapshot` 在门禁满负载下稳定超时——测试对机器负载敏感
 
 实测（2026-12-05）：`npm run check` 连续两次在 `Rust tests (TZ=Asia/Kathmandu)` 这一步红，
