@@ -87,6 +87,93 @@ export function compareCommands(declared, registered, exceptions = KNOWN_UNREGIS
   return { unregistered, undeclared, staleExceptions };
 }
 
+/**
+ * 前端 `invoke` 必须传齐命令的**必填参数**（Rust 侧非 `Option` 的那些）。
+ *
+ * 现有判据只守「声明 ↔ 注册」，不守「调用点是否传齐」。`get_cached_stats` 有 11 个参数、
+ * 前端 5 处调用各传不同子集——必填项（`scope` / `range` / `timezone`）一旦在某处漏传，
+ * Tauri 会按缺参拒绝或后端拿到 `None`，而**没有判据会红**。
+ *
+ * 只核必填项：可选参数（`Option<…>`）本来就该按需省略，各处传不同子集是合理的。
+ * 跳过的参数按**类型**认，不按名字：`tauri::State` / `tauri::AppHandle` /
+ * `tauri::WebviewWindow` 是 Tauri 注入的上下文，前端不传。第一版按名字白名单
+ * （`state`/`window`/`app`）漏了 `app_state` / `app_handle` / `std`，误报 23 处。
+ */
+// 泛型里可能有逗号，按逗号切分会把类型截断成 std，所以用「类型里出现注入类型」判断，
+// 而不是要求类型串以它开头。
+const INJECTED_TYPES = /(?:tauri::)?(?:State|AppHandle|WebviewWindow|Window)\b/u;
+
+/**
+ * 从 `(` 所在位置起取到配平的 `)`，返回括号内的原文。
+ *
+ * 参数类型里有嵌套括号（`State<'_, Arc<AppContext>>` 之外还有 `Option<(String, i64)>`），
+ * 用 `[^)]*` 会在第一个 `)` 处截断，把后面的参数丢掉、把类型截成半截。
+ */
+function balancedParams(text, openIndex) {
+  let depth = 0;
+  for (let index = openIndex; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === '(') depth += 1;
+    else if (char === ')') {
+      depth -= 1;
+      if (depth === 0) return text.slice(openIndex + 1, index);
+    }
+  }
+  return '';
+}
+
+/**
+ * 命令名 → 必填参数名（snake_case）。
+ *
+ * @param {Record<string, string>} sources 相对路径 → Rust 源码
+ * @returns {Map<string, string[]>}
+ */
+export function requiredParams(sources) {
+  const required = new Map();
+  for (const text of Object.values(sources)) {
+    for (const match of text.matchAll(/^[ \t]*#\[tauri::command\][\s\S]{0,300}?pub (?:async )?fn ([a-z_0-9]+)\(/gmu)) {
+      const raw = balancedParams(text, match.index + match[0].length - 1);
+      const names = [];
+      // 前瞻要求参数名后是「空白 + 类型」，否则 std::sync::Arc 里的 std 与冒号会被
+      // 当成下一个参数——双冒号是路径分隔符，不是参数名与类型的分隔。
+      for (const param of raw.matchAll(/(?:^|,)\s*([a-z_0-9]+)\s*:\s*(.*?)(?=(?:,\s*[a-z_0-9]+\s*:\s)|\s*$)/gu)) {
+        const [, name, type] = param;
+        if (INJECTED_TYPES.test(type)) continue;
+        if (/^\s*Option\b/u.test(type)) continue;
+        names.push(name);
+      }
+      required.set(match[1], names);
+    }
+  }
+  return required;
+}
+/**
+ * 前端每个 `invoke(命令, { … })` 是否传齐了必填参数。
+ *
+ * @param {Record<string, string>} sources 相对路径 → 前端源码
+ * @param {Map<string, string[]>} required 命令名 → 必填参数
+ * @returns {Array<{command: string, file: string, missing: string[]}>}
+ */
+const toSnake = (name) => name.replace(/[A-Z]/gu, (char) => `_${char.toLowerCase()}`);
+
+export function missingInvokeParams(sources, required) {
+  const problems = [];
+  for (const [file, text] of Object.entries(sources)) {
+    for (const match of text.matchAll(/invoke(?:<[^>]*>)?\(\s*['"]([a-z_0-9]+)['"]\s*,\s*\{([\s\S]{0,1200}?)\n\s*\}\)/gu)) {
+      const command = match[1];
+      const needed = required.get(command);
+      if (!needed || needed.length === 0) continue;
+      // 简写属性（{ query }）也算传了该参数。
+      const keys = new Set([
+        ...[...match[2].matchAll(/(?:^|[,{\s])([a-zA-Z_][a-zA-Z0-9_]*)\s*[:,]/gu)].map((entry) => toSnake(entry[1])),
+        ...[...match[2].matchAll(/(?:^|[,{\s])([a-zA-Z_][a-zA-Z0-9_]*)\s*(?=[,}])/gu)].map((entry) => toSnake(entry[1])),
+      ]);
+      const missing = needed.filter((name) => !keys.has(name));
+      if (missing.length > 0) problems.push({ command, file, missing });
+    }
+  }
+  return problems;
+}
 function readRustSources(root) {
   const sources = {};
   const walk = (dir) => {
@@ -101,15 +188,33 @@ function readRustSources(root) {
   return sources;
 }
 
+function readFrontendSources(root) {
+  const sources = {};
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const relative = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) { walk(relative); continue; }
+      if (!/\.(ts|tsx)$/u.test(entry.name) || /\.test\./u.test(entry.name)) continue;
+      sources[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
+    }
+  };
+  walk('src');
+  return sources;
+}
+
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const { unregistered, undeclared, staleExceptions } = compareCommands(
     declaredCommands(readRustSources(root)),
     registeredCommands(fs.readFileSync(path.join(root, 'src-tauri/src/lib.rs'), 'utf8')),
   );
-  if (!unregistered.length && !undeclared.length && !staleExceptions.length) {
-    console.log('Tauri 命令门禁通过：声明与注册一一对应。');
+  const missingParams = missingInvokeParams(readFrontendSources(root), requiredParams(readRustSources(root)));
+  if (!unregistered.length && !undeclared.length && !staleExceptions.length && !missingParams.length) {
+    console.log('Tauri 命令门禁通过：声明与注册一一对应；前端 invoke 传齐了必填参数。');
     return 0;
+  }
+  for (const problem of missingParams) {
+    console.error(`${problem.command}: ${problem.file} 的 invoke 漏传必填参数 ${problem.missing.join('、')}`);
   }
   for (const name of unregistered) {
     console.error(`${name}: 带 #[tauri::command] 但不在 generate_handler! 里`);

@@ -9048,3 +9048,27 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
   合并会同时改坏两边；
 - **真正的漂移形状是**：同一个业务指标、同一个公式，精度或舍入方式不同，
   **且两端测试都没有钉住那一维**（ADR-ARCH-415 的复用率正是这样）。
+
+## ADR-ARCH-417 Tauri 命令判据扩到「前端 invoke 必须传齐必填参数」
+
+**背景**：`check-tauri-commands.mjs` 原先只守「`#[tauri::command]` 声明 ↔ `generate_handler!` 注册」，
+**不守调用点**。而 `get_cached_stats` 有 11 个参数、前端 5 处调用各传不同子集——
+必填项（`scope` / `range` / `timezone`）一旦在某处漏传，Tauri 会拒绝或后端拿到 `None`，
+而**没有判据会红**。
+
+**做法**：`requiredParams` 从 Rust 侧解析每个命令的必填参数（非 `Option`、非 Tauri 注入），
+`missingInvokeParams` 核前端每个 `invoke(命令, { … })` 是否传齐；接进 `main()`。
+
+**只核必填项**：可选参数本来就该按需省略——五处调用传不同子集是合理的，不是漂移。
+
+**解析上踩过的四个坑（都记在代码注释里）**：
+1. **注入参数按类型认，不按名字**：第一版白名单是 `state`/`window`/`app`，
+   漏了 `app_state` / `app_handle` / `std`，误报 23 处。改成认 `tauri::State` / `AppHandle` / `WebviewWindow`；
+2. **类型里可能有泛型逗号**：`State<'_, std::sync::Arc<A, B>>` 按逗号切会截成 `std`，
+   于是 `std` 被当成必填参数。改为按「下一个参数名 + 冒号 + 空白」切分；
+3. **参数表要括号配平**：`[^)]*` 会在第一个 `)` 处截断，用 `balancedParams` 取；
+4. **简写属性算传了**：`{ query }` 这种写法第一版没认，误报 `query` 缺失。
+
+**验证**：`check-tauri-commands.test.mjs` 9 条全绿（新增 3 条）；真实仓库零违规
+（说明当前五处调用确实都传齐了）；负向验证（删掉 `useStats.ts` 的 `timezone`）
+门禁立刻报 `get_cached_stats: … 漏传必填参数 timezone`，恢复后干净。

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 
 import {
@@ -6,6 +8,8 @@ import {
   declaredCommands,
   KNOWN_UNREGISTERED,
   registeredCommands,
+  requiredParams,
+  missingInvokeParams,
 } from './check-tauri-commands.mjs';
 
 // 判据的起因：一个函数带着 `#[tauri::command]` 却不在 `generate_handler!` 里，属性在说谎。
@@ -96,4 +100,83 @@ test('真实仓库的声明与注册一一对应（已知例外除外）', async
   assert.deepEqual(result.staleExceptions, []);
   // 例外表已清空：这条轴现在是零容忍。
   assert.deepEqual(Object.keys(KNOWN_UNREGISTERED), []);
+});
+
+test('必填参数解析：注入类型与 Option 都跳过，泛型逗号不误切', () => {
+  const nl = String.fromCharCode(10);
+  const sources = {
+    'src-tauri/src/commands/mod.rs': [
+      '#[tauri::command]',
+      'pub async fn get_cached_stats(',
+      "    state: tauri::State<'_, Arc<AppContext>>,",
+      '    scope: String,',
+      '    range: String,',
+      '    device_filter: Option<String>,',
+      '    timezone: String,',
+      '    machines: Option<Vec<String>>,',
+      ') -> Result<Value, String> {',
+    ].join(nl),
+    'src-tauri/src/budget.rs': [
+      '#[tauri::command]',
+      'pub async fn set_budget_settings(',
+      "    app_state: tauri::State<'_, std::sync::Arc<crate::app_paths::AppContext>>,",
+      '    app_handle: tauri::AppHandle,',
+      '    settings: BudgetSettings,',
+      ') -> Result<BudgetSettings, String> {',
+    ].join(nl),
+  };
+  const required = requiredParams(sources);
+  assert.deepEqual(required.get('get_cached_stats'), ['scope', 'range', 'timezone']);
+  assert.deepEqual(required.get('set_budget_settings'), ['settings']);
+});
+
+test('invoke 漏传必填参数要报出来；简写属性与可选参数不算漏', () => {
+  const nl = String.fromCharCode(10);
+  const required = new Map([['get_cached_stats', ['scope', 'range', 'timezone']]]);
+  const sources = {
+    'src/hooks/useStats.ts': [
+      'const r = await invoke<unknown>(\'get_cached_stats\', {',
+      '  scope: dataScope,',
+      '  range,',
+      '  timezone: canonicalQuery.timezone,',
+      '  start: canonicalQuery.start ?? null,',
+      '});',
+    ].join(nl),
+    'src/components/WidgetView.tsx': [
+      'const r = await invoke<unknown>(\'get_cached_stats\', {',
+      '  scope: \'local\',',
+      '  range: nextRange,',
+      '  tokenMode: \'effective\',',
+      '});',
+    ].join(nl),
+  };
+  const problems = missingInvokeParams(sources, required);
+  assert.equal(problems.length, 1);
+  assert.equal(problems[0].file, 'src/components/WidgetView.tsx');
+  assert.deepEqual(problems[0].missing, ['timezone']);
+});
+
+test('真实仓库的前端 invoke 都传齐了必填参数', () => {
+  const root = process.cwd();
+  const rust = {};
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const relative = dir + "/" + entry.name;
+      if (entry.isDirectory()) { walk(relative); continue; }
+      if (!entry.name.endsWith('.rs')) continue;
+      rust[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
+    }
+  };
+  walk('src-tauri/src');
+  const frontend = {};
+  const walkFrontend = (dir) => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const relative = dir + "/" + entry.name;
+      if (entry.isDirectory()) { walkFrontend(relative); continue; }
+      if (!/\.(ts|tsx)$/u.test(entry.name) || /\.test\./u.test(entry.name)) continue;
+      frontend[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
+    }
+  };
+  walkFrontend('src');
+  assert.deepEqual(missingInvokeParams(frontend, requiredParams(rust)), []);
 });

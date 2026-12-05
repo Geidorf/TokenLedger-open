@@ -26,7 +26,7 @@
 | `check-unused-exports.mjs` | `check-unused-exports.test.mjs` | 8 条 |
 | `check-sensitive-terms.mjs` | `check-sensitive-terms.test.mjs` | 8 条 |
 | `check-effective-tokens.mjs` | `check-effective-tokens.test.mjs` | 5 条 |
-| `check-tauri-commands.mjs` | `check-tauri-commands.test.mjs` | 6 条 |
+| `check-tauri-commands.mjs` | `check-tauri-commands.test.mjs` | 9 条 |
 | `check-commit-message.mjs` | `check-commit-message.test.mjs` | 8 条 |
 | `check-version.mjs` | `check-version.test.mjs` | 7 条 |
 | `check-widget-preview-assets.mjs` | `check-widget-preview-assets.test.mjs` | 9 条 |
