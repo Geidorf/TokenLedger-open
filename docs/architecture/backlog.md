@@ -252,6 +252,32 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 `REQUEST_SLOTS` 当时被谁占着——没有那一步之前，改并发代码是盲改。
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
+### (Y) `quota_app_server_child_is_terminated_after_a_successful_snapshot` 在门禁满负载下稳定超时——测试对机器负载敏感
+
+实测（2026-12-05）：`npm run check` 连续两次在 `Rust tests (TZ=Asia/Kathmandu)` 这一步红，
+失败的都是同一个用例：`quota::tests::coordinator::quota_app_server_child_is_terminated_after_a_successful_snapshot`，
+报 `query fake Codex app-server: Timeout`。
+
+**不是代码缺陷，也不是某批改动引入的**：
+
+- 单独跑该用例：**通过**（0.19s）；
+- 单独跑整个 `TZ=Asia/Kathmandu cargo test --lib -- --test-threads=1`：**1,763 passed / 0 failed**（127s）；
+- 只在 `npm run check` 的完整负载下失败。
+
+**根因**：该用例写一个 `fake-codex` shell 脚本、启动它、等它回一行 JSON，
+超时是 `APP_SERVER_TIMEOUT = 3s`（`src-tauri/src/quota/mod.rs:28`）。
+3 秒对「起一个子进程 + 读两行」本来够用，但门禁里同时有 vitest 与另一个时区的 cargo 在跑，
+子进程调度被挤占就超了。**这个测试的稳定性依赖机器空闲，不依赖代码正确性。**
+
+**修的方向（需拍板，因为改的是安全相关的超时口径）**：
+
+1. 测试里用**测试专用的更宽超时**，生产 `APP_SERVER_TIMEOUT` 保持 3s 不变——
+   代价是测试与生产口径分离（但这个用例本来就不测超时边界，测的是「成功快照后子进程被终止」）；
+2. 或者把该用例标记为 `#[ignore]` 并在门禁里单独串行跑——代价是它不再随全量门禁覆盖；
+3. 或者什么都不改，接受门禁偶发红，靠「重跑确认」兜底。
+
+**在修好之前**：门禁红在 `quota_app_server_child_is_terminated…` 这一个用例上时，
+**先单独重跑确认，不要当成自己改动的信号**（与截图回归那 10 条 `Share*` 同一类处理）。
 ### (X) 安卓三份 `*ReadFailure` 枚举与 `classify`——**等拍板是否算同一语义**
 
 实测（2026-12-05）：`RhythmReadFailure`（`rhythm/ActivityRhythm.kt`）、
