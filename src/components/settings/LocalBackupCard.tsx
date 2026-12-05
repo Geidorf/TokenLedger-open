@@ -1,4 +1,5 @@
-import { errorText, userFacingErrorText } from '../../utils/errorText';
+import { useBusyAction } from '../../hooks/useBusyAction';
+import { errorText } from '../../utils/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-react';
@@ -173,9 +174,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   const [autoInterval, setAutoInterval] = useState(24);
   const [autoKeep, setAutoKeep] = useState(7);
   const [autoPass, setAutoPass] = useState('');
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
+  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>(isActive);
   const restoreGeneration = useRef(0);
 
   useLayoutEffect(() => {
@@ -211,20 +210,6 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     void refresh();
   }, [refresh]);
 
-  const run = async <T,>(action: Busy, task: () => Promise<T>) => {
-    if (busy || !isActive) return undefined;
-    setBusy(action);
-    setError('');
-    setNote('');
-    try {
-      return await task();
-    } catch (cause) {
-      setError(userFacingErrorText(cause));
-      return undefined;
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const exportReady = exportPass.length >= MIN_PASSPHRASE && exportPass === exportConfirm && dir.trim() !== '';
   const doExport = () => run('export', async () => {

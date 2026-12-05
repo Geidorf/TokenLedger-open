@@ -433,6 +433,7 @@
 - [ADR-ARCH-448](#adr-arch-448) 面积图路径只留一处：`buildSmoothAreaPath`
 - [ADR-ARCH-449](#adr-arch-449) 跨零点清空时钟敏感数据只留一处：删掉 ViewModel 的冗余重置
 - [ADR-ARCH-450](#adr-arch-450) 删掉两处描述已不存在代码的注释：`_cmd` 包装与壁纸 `dead_code`
+- [ADR-ARCH-451](#adr-arch-451) 带忙碌态的异步操作只留一处：`useBusyAction`
 
 ---
 
@@ -9891,3 +9892,30 @@ error = null, lastUpdatedEpochMillis = null, showingCachedData = false) }`——
 
 **验证**：`cargo check --lib` 通过、`cargo clippy --all-targets -- -D warnings` 0 警告
 （去掉 `#[allow(dead_code)]` 后仍无警告，印证它确实有调用方）。
+
+## ADR-ARCH-451 带忙碌态的异步操作只留一处：`useBusyAction`
+
+**背景**：`LocalBackupCard` 与 `PeerSyncCard` 各写了一份**逐字相同**的十五行
+`run`：进门前看 `busy`/`isActive`、置忙碌、清空 error/note、跑任务、
+出错转成给用户看的话、`finally` 复位忙碌。两张卡片的 `Busy` 联合类型不同
+（前者 7 个动作、后者 3 个），但**这段流程与动作无关**。
+
+**为什么值得收**：代价不是行数，是**两处行为会漂开**。比如有人给其中一处加上
+「卸载后不再 setState」，另一处不会跟着改——而那种问题只在快速切页时出现、不报错。
+
+**做法**：新增 `src/hooks/useBusyAction.ts`，导出 `useBusyAction<Busy>(isActive)`，
+返回 `{ busy, error, note, setError, setNote, run }`；两张卡片改为调它。
+
+**为什么连 `setError` / `setNote` 一起导出**：两张卡片在 `run` 之外还要直接写这两个值
+（`LocalBackupCard` 的 `refresh` 出错、导出成功后写完成提示、读取自动备份状态后写 error 或 note）。
+只导出 `run` 会逼调用方再养一份 state——那就成了「收拢后又多一份」。
+
+**为什么 `setBusy` 不导出**：两处都只在 `run` 内部用它，解构出来会触发 `TS6133`。
+`busy` 导出是因为渲染要按它禁用按钮。
+
+**`isActive` 由调用方传**：两张卡片都用它表示「卡片当前是否可见/挂载」，语义一致，
+但判定方式各自不同（一个只看 props、`PeerSyncCard` 还额外清密码），所以不收进 hook。
+
+**验证**：`tsc --noEmit` 0 错误、`test:frontend` 333 项全绿（332 通过 + 1 跳过，与迁移前一致）、
+`vitest run` 2,376 条全绿（196 文件）、`check:architecture` 通过
+（模块 243→244、依赖 1046→1049，新 hook 被正确识别为 hooks 层）。

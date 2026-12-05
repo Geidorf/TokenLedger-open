@@ -1,3 +1,4 @@
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -61,9 +62,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
   const [passphrase, setPassphrase] = useState('');
   const [preview, setPreview] = useState<PeerSyncPreview | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
+  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>(isActive);
 
   const apply = (next: PeerSyncConfig) => {
     setConfig(next);
@@ -90,20 +89,6 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     }
   }, [isActive]);
 
-  const run = async <T,>(action: Busy, task: () => Promise<T>) => {
-    if (busy || !isActive) return undefined;
-    setBusy(action);
-    setError('');
-    setNote('');
-    try {
-      return await task();
-    } catch (cause) {
-      setError(userFacingErrorText(cause));
-      return undefined;
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const save = () => run('save', async () => {
     setPassword('');
