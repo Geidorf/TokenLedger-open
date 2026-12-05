@@ -252,6 +252,29 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 `REQUEST_SLOTS` 当时被谁占着——没有那一步之前，改并发代码是盲改。
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
+### (X) 安卓三份 `*ReadFailure` 枚举与 `classify`——**等拍板是否算同一语义**
+
+实测（2026-12-05）：`RhythmReadFailure`（`rhythm/ActivityRhythm.kt`）、
+`RoutingReadFailure`（`routing/RoutingRepository.kt`）、`DimensionsReadFailure`
+（`dimensions/UsageDimensions.kt`）三份枚举取值**逐字相同**（`NotDeployed` / `Unauthorized` /
+`BadFormat` / `Unavailable`），`classify` 的骨架也相同：`FormatException → BadFormat`、
+`isMissingRpcSignature(本模块的 RPC 名) → NotDeployed`、`401/403 → Unauthorized`、`else → Unavailable`。
+
+**为什么没当场统一**：三条差异是实质性的，不是复制粘贴的笔误——
+
+1. 维度那份多判一条 `error is DashboardAuthExpiredException -> Unauthorized`（另外两份没有），
+   有对应单测（`UsageDimensionsTest`）；合并后要么全量加上这条（改变另外两个模块的行为），
+   要么保留分支（那就不是「一份实现」）。
+2. 三者各自的 `render()` 映射到**三套不同的资源键**（`rhythm_failure_*` / `routing_blocked_*` /
+   `dimensions_failure_*`），合并成一个枚举后这层映射要改成按来源分发——那是**新增**分支，不是删除。
+3. 三个 `FormatException` 是三个独立类型，判「返回体不符合契约」没有共同父类可判。
+
+**要拍板的是**：三个读取面在产品上是不是同一件事。如果是，值得抽一个
+「RPC 读取失败的分类」通用实现 + 三个薄枚举（各自只留 `render()`）；如果不是（例如壁纸与看板的
+失败文案口径本来就该独立演进），维持现状并在此记一笔即可。
+
+**统一后的收益**：分类逻辑改动只动一处。**代价**：把三个模块的独立判断压成一个。
+
 ### (W) Rust 侧 33 条跨文件重复的中文消息（73 处）——**等拍板哪些是同一语义**
 
 实测（2026-12-05，ADR-ARCH-440）：跨**生产**文件重复的中文消息 33 条，涉及 73 处。代表条目：
