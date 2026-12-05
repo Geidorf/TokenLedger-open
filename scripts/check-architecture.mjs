@@ -3025,7 +3025,13 @@ if (isMainModule) {
     console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
   } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
     const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
-    console.log(`架构分层门禁通过：${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件、脚本索引、判据测试覆盖、PR 主路径接入与 memo 组件的语言订阅均与代码一致。`);
+    // 文案要如实反映核了多少：evaluateArchitecture 汇总 47 条判据，
+    // 而下面这句只列举了 8 项——读日志的人会以为门禁只核这 8 项（ADR-ARCH-518）。
+    // 列举的 8 项保留（它们是最容易出问题的），但要说明「等 N 条判据全部零违规」。
+    const judgeCount = [...new Set(
+      [...fs.readFileSync(path.join(ROOT, 'scripts', 'check-architecture.mjs'), 'utf8').matchAll(/export function (find\w+)/gu)].map((match) => match[1]),
+    )].length + 1;
+    console.log(`架构分层门禁通过：${judgeCount} 条判据全部零违规；${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件、脚本索引、判据测试覆盖、PR 主路径接入与 memo 组件的语言订阅均与代码一致。`);
   } else {
     console.error('架构分层门禁失败：');
     console.error(formatReport(result));
