@@ -394,6 +394,7 @@
 - [ADR-ARCH-409](#adr-arch-409) 安卓金额用例不再内联副本：与 token 用例一样从 fixture 读
 - [ADR-ARCH-410](#adr-arch-410) 第 38 条判据：跨端格式化黄金用例必须存在且三端都在读
 - [ADR-ARCH-411](#adr-arch-411) 第 38 条判据扩到三份 fixture，并纠正一次错误的收紧
+- [ADR-ARCH-412](#adr-arch-412) 模型成本分布：给跨端双实现建一份黄金用例
 
 ---
 
@@ -8915,3 +8916,26 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 那是把黄金用例变成了运行时依赖。
 
 **验证**：`check-architecture.test.mjs` 88 条全绿；负向验证（安卓端改内联副本）判据立刻报出。
+
+## ADR-ARCH-412 模型成本分布：给跨端双实现建一份黄金用例
+
+**背景**：桌面 `src/utils/modelDistribution.ts` 与安卓 `ModelDistribution.kt` 的 `modelCostDistribution`
+是**同一业务规则的两套实现**——过滤条件、金额占比分母、三级排序 tiebreak（成本 → 有效 Token → 模型名）
+逐行对应，输出字段也一一相同（`cost` / `costSharePercent` / `effectiveTokens` / `cacheReusePercent`）。
+但两端各有自己的测试用例，**没有跨端一致性守卫**：一边改了口径，另一边不会红。
+
+**为什么不合进一份实现**：两端语言不同、跑在不同设备上，且各自还有本地特有行为
+（安卓有 `Long` 溢出保护，桌面有 `splitModelCacheRead`）。合并需要一套跨端共享逻辑层，
+那是另一个量级的投入。**黄金用例是这类「必须一致但不能合并」的规则的标准解法**——
+它把「一致」这件事变成可执行的约束，而不是靠人记得两端都要改。
+
+**做法**：新建 `fixtures/model-cost-distribution-v1/cases.json`（6 条用例），两端测试都读它：
+- 桌面：`modelDistribution.test.ts` 遍历 `golden.cases` 逐条断言；
+- 安卓：`ModelDistributionTest.matchesTheDesktopGoldenCases` 用 `org.json` 解析同一份文件。
+
+**两条用例是新增的边界**：
+- 「成本相同时按有效 Token 降序，再按模型名升序」——三级 tiebreak 此前两端都**没有测试**；
+- 「复用率 80%」——`cacheRead/(input+cacheRead)` 的具体数值此前只在桌面测。
+
+**验证**：桌面 15 条、安卓 11 条全绿；负向验证（改坏 fixture 的 `expectedOrder`）
+安卓 `BUILD FAILED`，恢复后干净。第 38 条判据加进这张表，两端都在读所以通过。

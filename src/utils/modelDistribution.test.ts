@@ -1,10 +1,57 @@
 import { describe, expect, it } from 'vitest';
+import golden from '../../fixtures/model-cost-distribution-v1/cases.json';
 import type { ModelStat } from '../types';
 import { modelCacheBreakdown, modelCostDistribution, splitModelCacheRead } from './modelDistribution';
 
 function model(overrides: Partial<ModelStat> = {}): ModelStat {
   return { name: 'gpt-test', total: 1000, requests: 10, cost: 1.0, ...overrides };
 }
+
+// 跨端黄金用例：桌面与安卓读同一份 fixtures/model-cost-distribution-v1/cases.json。
+// 两端是同一业务规则的两套实现，改规则必须两端一起过。
+describe('modelCostDistribution 跨端黄金用例', () => {
+  for (const item of golden.cases) {
+    it(item.name, () => {
+      const rows = modelCostDistribution(
+        item.models.map((raw) => {
+          // fixture 的 JSON 推断成联合类型（只有部分用例带 cacheRead/cacheWrite），
+          // 先收成统一形状再逐字段读。
+          const m = raw as {
+            name: string;
+            cost: number | null;
+            input: number;
+            output: number;
+            cached: number;
+            cacheRead?: number;
+            cacheWrite?: number;
+            requests: number;
+          };
+          return model({
+            name: m.name,
+            cost: m.cost ?? undefined,
+            input: m.input,
+            output: m.output,
+            cached: m.cached,
+            cacheRead: m.cacheRead ?? undefined,
+            cacheWrite: m.cacheWrite ?? undefined,
+            requests: m.requests,
+            total: m.input + m.output + m.cached,
+          });
+        }),
+        item.summaryTotalCost ?? undefined,
+      );
+      expect(rows.map((row) => row.model.name)).toEqual(item.expectedOrder);
+      for (const want of item.expected) {
+        const row = rows.find((candidate) => candidate.model.name === want.name);
+        expect(row, want.name).toBeDefined();
+        if ('cost' in want) expect(row!.cost).toBe(want.cost);
+        if ('costSharePercent' in want) expect(row!.costSharePercent).toBe(want.costSharePercent);
+        if ('effectiveTokens' in want) expect(row!.effectiveTokens).toBe(want.effectiveTokens);
+        if ('cacheReusePercent' in want) expect(row!.cacheReusePercent).toBe(want.cacheReusePercent);
+      }
+    });
+  }
+});
 
 describe('modelCostDistribution', () => {
   it('按预估成本降序并计算金额占比', () => {

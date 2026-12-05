@@ -1693,6 +1693,13 @@ export const GOLDEN_FIXTURES = [
     casesKey: 'names',
     surfaces: ['src', 'src-tauri/src'],
   },
+  {
+    // 模型成本分布：桌面与安卓是同一业务规则的两套实现（过滤、金额占比、三级排序逐行对应）。
+    name: 'model-cost-distribution-v1',
+    file: 'cases.json',
+    casesKey: 'cases',
+    surfaces: ['src', 'apps/android/app/src'],
+  },
 ];
 
 export function findGoldenFormatFixtureDrift(

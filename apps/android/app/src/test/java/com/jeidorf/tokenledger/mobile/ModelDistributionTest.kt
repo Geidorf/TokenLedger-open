@@ -7,6 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
+import java.io.File
 import org.junit.Test
 
 class ModelDistributionTest {
@@ -230,4 +232,69 @@ class ModelDistributionTest {
         cost = cost,
         cacheReadTokens = cacheRead
     )
+
+    /**
+     * 跨端黄金用例：与桌面读同一份 `fixtures/model-cost-distribution-v1/cases.json`。
+     * 两端是同一业务规则的两套实现（过滤、金额占比、三级排序 tiebreak），改规则必须两端一起过。
+     */
+    @Test
+    fun matchesTheDesktopGoldenCases() {
+        val file = generateSequence(File("").absoluteFile) { it.parentFile }
+            .take(8)
+            .map { File(it, "fixtures/model-cost-distribution-v1/cases.json") }
+            .firstOrNull { it.isFile }
+            ?: error("找不到 fixtures/model-cost-distribution-v1/cases.json（当前目录 ${File("").absolutePath}）")
+        val cases = JSONObject(file.readText(Charsets.UTF_8)).getJSONArray("cases")
+        assertTrue("黄金用例条数 ${cases.length()}", cases.length() >= 6)
+        for (index in 0 until cases.length()) {
+            val item = cases.getJSONObject(index)
+            val name = item.getString("name")
+            val summary = if (item.isNull("summaryTotalCost")) null else item.getDouble("summaryTotalCost")
+            val models = item.getJSONArray("models")
+            val rows = modelCostDistribution(
+                (0 until models.length()).map { i ->
+                    val m = models.getJSONObject(i)
+                    val input = m.getLong("input")
+                    val output = m.getLong("output")
+                    val cached = m.getLong("cached")
+                    ModelStat(
+                        name = m.getString("name"),
+                        total = input + output + cached,
+                        requests = m.getLong("requests"),
+                        input = input,
+                        output = output,
+                        cached = cached,
+                        cost = if (m.isNull("cost")) null else m.getDouble("cost"),
+                        cacheRead = if (m.has("cacheRead")) m.getLong("cacheRead") else null,
+                        cacheWrite = if (m.has("cacheWrite")) m.getLong("cacheWrite") else null
+                    )
+                },
+                summary
+            )
+            val expectedOrder = item.getJSONArray("expectedOrder")
+            assertEquals(
+                name,
+                (0 until expectedOrder.length()).map { expectedOrder.getString(it) },
+                rows.map { it.model.name }
+            )
+            val expected = item.getJSONArray("expected")
+            for (i in 0 until expected.length()) {
+                val want = expected.getJSONObject(i)
+                val row = rows.first { it.model.name == want.getString("name") }
+                if (want.has("cost")) {
+                    if (want.isNull("cost")) assertNull(name, row.cost) else assertEquals(name, want.getDouble("cost"), row.cost!!, 1e-9)
+                }
+                if (want.has("costSharePercent")) {
+                    if (want.isNull("costSharePercent")) assertNull(name, row.costSharePercent)
+                    else assertEquals(name, want.getDouble("costSharePercent"), row.costSharePercent!!, 1e-9)
+                }
+                if (want.has("effectiveTokens")) {
+                    assertEquals(name, want.getLong("effectiveTokens"), row.effectiveTokens)
+                }
+                if (want.has("cacheReusePercent")) {
+                    assertEquals(name, want.getDouble("cacheReusePercent"), row.cacheReusePercent!!, 1e-9)
+                }
+            }
+        }
+    }
 }
