@@ -795,4 +795,29 @@ class SharePosterTest {
             writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47))
             assertTrue(setLastModified(modifiedAt))
         }
+
+    /**
+     * 复用率保留 1 位小数，与桌面 `shareSummary` 及 `ModelDistribution` 同一口径。
+     *
+     * 这条钉的是精度本身：此前安卓这里是整数、桌面是一位小数，而两端测试都只断言 null 情况，
+     * 精度漂移没有任何守卫——同一份数据桌面海报印 80.5%、安卓海报印 81%。
+     */
+    @Test
+    fun cacheReusePercentKeepsOneDecimalLikeTheDesktop() {
+        // 读 805、输入 195：805 / (195 + 805) = 80.5%。整数口径会写成 81%。
+        val summary = Summary(
+            totalTokens = 1_000,
+            inputTokens = 195,
+            outputTokens = 0,
+            cachedTokens = 805,
+            cacheReadTokens = 805,
+            cacheWriteTokens = 0,
+            cacheSplitKnown = true,
+            totalRequests = 1,
+            totalCost = 0.0
+        )
+        val stats = ledgerSnapshotFixture(RangeKey.Month).data!!.copy(summary = summary)
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, look = shareFixtures())
+        assertEquals(80.5, requireNotNull(result.cacheReusePercent), 1e-9)
+    }
 }

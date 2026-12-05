@@ -52,7 +52,7 @@ internal data class ShareSummary(
     val longestStreakDays: Int?,
     val peakLabel: String?,
     val peakTokens: Long?,
-    val cacheReusePercent: Int?,
+    val cacheReusePercent: Double?,
     val costCny: Double?,
     val netSavedCostCny: Double?,
     val topTool: String?,
@@ -142,11 +142,14 @@ internal fun buildShareSummary(
     val write = summary.cacheWriteTokens
     val reliableCacheSplit = summary.cacheSplitKnown && read >= 0L && write >= 0L &&
         runCatching { Math.addExact(read, write) }.getOrNull() == summary.cachedTokens
+    // 复用率保留 1 位小数，与桌面 `shareSummary` 及本模块的 `ModelDistribution` 同一口径。
+    // 此前这里是整数（`roundToLong`），而海报直接印 "$it%"——同一份数据桌面海报印 80.5%、
+    // 安卓海报印 81%，两端各有一份测试却都只断言 null，精度漂移没有任何守卫。
     val cacheReusePercent = if (reliableCacheSplit) {
         val cacheRead = read
         val denominator = runCatching { Math.addExact(summary.inputTokens, cacheRead) }.getOrNull()
         if (cacheRead > 0L && denominator != null && denominator > 0L) {
-            (cacheRead * 100.0 / denominator).roundToLong().toInt().coerceIn(0, 100)
+            (cacheRead * 100.0 / denominator).coerceIn(0.0, 100.0).let { Math.round(it * 10) / 10.0 }
         } else {
             null
         }

@@ -397,6 +397,7 @@
 - [ADR-ARCH-412](#adr-arch-412) 模型成本分布：给跨端双实现建一份黄金用例
 - [ADR-ARCH-413](#adr-arch-413) 命中缓存读写拆分：第二条跨端黄金用例
 - [ADR-ARCH-414](#adr-arch-414) 工具身份色槽位：安卓改读共享 fixture，三端同源
+- [ADR-ARCH-415](#adr-arch-415) 缓存复用率：安卓海报的整数口径与桌面不一致，统一到一位小数
 
 ---
 
@@ -8984,3 +8985,26 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **验证**：`LedgerTokensTest` 26 条全绿；负向验证（把 `registered.codex` 改成 5）立刻 FAILED，
 恢复后干净；判据自测 88 条全绿。
+
+## ADR-ARCH-415 缓存复用率：安卓海报的整数口径与桌面不一致，统一到一位小数
+
+**背景**：查 `buildShareSummary` 的跨端实现时发现一处真实的口径漂移——
+桌面 `shareSummary.ts` 的 `cacheReusePercent` 是**一位小数**（`Math.round(x * 1000) / 10`），
+安卓 `ShareSummary.kt` 的是**整数**（`roundToLong().toInt()`）。海报直接印 `"$it%"`，
+所以同一份数据**桌面海报印 80.5%、安卓海报印 81%**。
+
+**更糟的是安卓内部也不一致**：`ModelDistribution.kt` 的 `cacheReusePercent` 是 `Double?`（一位小数，
+与桌面一致），只有 `ShareSummary.kt` 是 `Int?`。同一个指标在安卓两个界面精度不同。
+
+**为什么一直没被发现**：两端各有一份测试，但**都只断言 null 情况**（缓存未拆分时不可得）。
+精度这一维没有任何守卫——这是「无守卫的漂移」的典型形状：不是有人改错了，是从来没人对过。
+
+**做法**：`ShareSummary.cacheReusePercent` 改成 `Double?`，算法换成与桌面、与
+`ModelDistribution` 相同的 `Math.round(x * 10) / 10.0`；补一条测试钉住精度本身
+（读 805、输入 195 → 80.5%，整数口径会写成 81%）。
+
+**文档依据**：`docs/DESIGN.md` 只规定公式「缓存读 ÷（输入 + 缓存读）」，**未规定精度**——
+所以这不是「违反规格」，是规格留白处的两端各自选择。把选择统一到与桌面、与安卓另一处一致的那一个。
+
+**验证**：`android testDebugUnitTest` 986 条、`lintDebug` 通过；
+负向验证（把期望改成 81.0）该用例立刻 FAILED，恢复后干净。
