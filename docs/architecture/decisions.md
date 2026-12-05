@@ -10691,9 +10691,8 @@ Kotlin 侧 `UNKNOWN_AGENT` 改 `"Unknown"` → 立刻报「`UNKNOWN_AGENT` 两�
 
 ### 还没扫的角度（留给下一轮）
 
-- **类型定义**：`src/types.ts` 已扫（ADR-ARCH-464~467），但 `src/types/sessionAnalysis.ts`（55 行）
-  与安卓 `StatsContracts.kt`（427 行）的字段是否逐字对齐未核。
-- **CSS 类名**：ADR-ARCH-389 已做模板取值域分析（差集为 0），但之后新增的类名未复查。
+- **CSS 类名**：ADR-ARCH-389 做过模板取值域分析（差集为 0），但之后 `src/index.css` 从 8,583 行
+  降到 8,414 行——期间有清理，新增与删除的类名未复查。
 - **`commands/mod.rs` 的 46 个命令**：拆分受 ADR-ARCH-114 的并发边界约束，需专门窗口。
 
 **验证**：本批无代码改动，仅扫描与记录。
