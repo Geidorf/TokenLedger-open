@@ -12154,6 +12154,17 @@ export function findSchemaVersionDrift(root, readFile) {
 锚点用**宽松模式**（版本号语境附近出现 `v + 数字`），比 `findSchemaVersionDrift`
 的精确正则更宽：措辞小幅调整不误报，整项删掉或大改一定报。
 
+**补记（ADR-ARCH-519 同批）**：`scripts.md` 的自测条数表此前只列 12 个脚本，
+而磁盘上有自测的脚本共 **17 个**——`check-docs`（19 条）、`check-macos-window-launch`（31 条）、
+`check-path-length`（5 条）、`check-required-gates`（9 条）、`check-run-health`（23 条）
+这 5 个**不在表里，它们的自测条数漂移无人核**（共 87 条）。
+
+已补进表里，负向验证确认有效（把 `check-docs` 改成 99 条，门禁报「索引写 99 条，实际 19 条」）。
+
+**这是「守护不完整」而非「守护失效」**：与 ADR-ARCH-515/519 的区别是那两处判据写好了但会静默跳过，
+这里是 5 个脚本**从来没被纳入**。两者都需要扫一遍才能发现——
+**加了一条判据后要问「它覆盖了全部应覆盖的对象吗」，而不只是「它能报出违规吗」。**
+
 **验证**：`test:architecture` 107 → **109 条**全绿；`check:architecture` 通过（48 条判据）；
 判据数 47 → 48、README 与 `scripts.md` 的数字已同步。
 

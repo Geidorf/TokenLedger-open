@@ -32,6 +32,11 @@
 | `check-widget-preview-assets.mjs` | `check-widget-preview-assets.test.mjs` | 9 条 |
 | `check-public-rc-readiness.mjs` | `check-public-rc-readiness.test.mjs` | 12 条 |
 | `verify-release-artifact-clean.mjs` | `verify-release-artifact-clean.test.mjs` | 11 条 |
+| `check-docs.mjs` | `check-docs.test.mjs` | 19 条 |
+| `check-macos-window-launch.mjs` | `check-macos-window-launch.test.mjs` | 31 条 |
+| `check-path-length.mjs` | `check-path-length.test.mjs` | 5 条 |
+| `check-required-gates.mjs` | `check-required-gates.test.mjs` | 9 条 |
+| `check-run-health.mjs` | `check-run-health.test.mjs` | 23 条 |
 | `check-android-kotlin.mjs` | —（见下） | 工具型 |
 | `check-bundle-budget.mjs` | —（见下） | CLI 包装 |
 
