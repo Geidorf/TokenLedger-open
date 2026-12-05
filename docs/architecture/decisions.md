@@ -434,6 +434,7 @@
 - [ADR-ARCH-449](#adr-arch-449) 跨零点清空时钟敏感数据只留一处：删掉 ViewModel 的冗余重置
 - [ADR-ARCH-450](#adr-arch-450) 删掉两处描述已不存在代码的注释：`_cmd` 包装与壁纸 `dead_code`
 - [ADR-ARCH-451](#adr-arch-451) 带忙碌态的异步操作只留一处：`useBusyAction`
+- [ADR-ARCH-452](#adr-arch-452) 最后 5 处 `String(cause)` 噪音改用 `userFacingErrorText`
 
 ---
 
@@ -9924,3 +9925,24 @@ error = null, lastUpdatedEpochMillis = null, showingCachedData = false) }`——
 **踩过的坑（ESLint 抓到的）**：迁移后 `npm run lint` 红了两条
 `vitest run` 2,376 条全绿（196 文件）、`check:architecture` 通过
 （模块 243→244、依赖 1046→1049，新 hook 被正确识别为 hooks 层）。
+
+## ADR-ARCH-452 最后 5 处 `String(cause)` 噪音改用 `userFacingErrorText`
+
+**背景**：ADR-ARCH-425/426 把「`catch` 到的值怎么变成给用户看的话」收进 `utils/errorText.ts`，
+并在注释里写明「两处混淆过一次（把 `[object Object]` 显示给用户）」。
+但还剩 **5 处**漏网：`QuotaBalanceCard`（2）、`QuotaExperimentalPlansCard`（2）、
+`ModelsDevImportDialog`（1），都是 `setError(String(reason))`。
+
+**为什么是缺陷而非风格差异**：这 5 处的 `error` 都直接渲染给用户
+（`{error && <p className="settings-error" role="alert">{error}</p>}`）。
+`String(x)` 对非字符串/非 Error 值会产出 `[object Object]`、`"null"`、`"undefined"`——
+正是 ADR-ARCH-425 修掉的那类噪音。`userFacingErrorText` 会给出兜底句
+（`ui.actionFailedRetry`），用户至少看到一句能行动的话。
+
+**做法**：5 处改用 `userFacingErrorText(cause)`。
+**没有顺手改成 `useBusyAction`**：这两张卡片的忙碌态是 `busyId`（按条目 id 记录，
+不是单一 action），且错误文案语义不同——合进去要么改 hook 接口、要么放弃「按条目 id」
+这个能力，两者都会引入新的复杂度。错误转换这一件事先统一，忙碌态维持现状。
+
+**验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿
+（332 通过 + 1 跳过）、`vitest run` 2,376 条全绿（196 文件）。

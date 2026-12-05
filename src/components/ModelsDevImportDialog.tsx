@@ -1,3 +1,4 @@
+import { userFacingErrorText } from '../utils/errorText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
@@ -91,7 +92,7 @@ export function ModelsDevImportDialog({
       setSelectedIndex(0);
     } catch (requestError) {
       setResult(null);
-      setError(String(requestError));
+      setError(userFacingErrorText(requestError));
     } finally {
       setLoadingAction(null);
     }

@@ -3,6 +3,7 @@
 // 从 `QuotaSection.tsx` 拆出（该文件原有 2,116 行、九个组件）。风险确认是这条来源特有的
 // 交互，独立成文件后「确认后方可读取」的流程只在一处。
 
+import { userFacingErrorText } from '../../utils/errorText';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
@@ -80,7 +81,7 @@ export function QuotaExperimentalPlansCard({ quotaProviders, now, disabled, onCh
         if (active) setPlans(next);
       })
       .catch((reason) => {
-        if (active) setError(String(reason));
+        if (active) setError(userFacingErrorText(reason));
       });
     return () => {
       active = false;
@@ -98,7 +99,7 @@ export function QuotaExperimentalPlansCard({ quotaProviders, now, disabled, onCh
       setRiskPlan(null);
       onChanged();
     } catch (reason) {
-      setError(String(reason));
+      setError(userFacingErrorText(reason));
     } finally {
       setBusyId(null);
     }

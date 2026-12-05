@@ -3,6 +3,7 @@
 // 从 `QuotaSection.tsx` 拆出（该文件原有 2,116 行、九个组件）。视图模型仍在
 // `src/utils/quotaSourceView.ts`，这里只负责渲染与本地表单状态。
 
+import { userFacingErrorText } from '../../utils/errorText';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { LoaderCircle, Wallet } from 'lucide-react';
@@ -97,7 +98,7 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
         if (active) setSources(next);
       })
       .catch((reason) => {
-        if (active) setError(String(reason));
+        if (active) setError(userFacingErrorText(reason));
       });
     return () => {
       active = false;
@@ -116,7 +117,7 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
       setRelayDraft(null);
       onChanged();
     } catch (reason) {
-      setError(String(reason));
+      setError(userFacingErrorText(reason));
     } finally {
       setBusyId(null);
     }
