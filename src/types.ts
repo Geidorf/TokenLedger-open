@@ -938,23 +938,13 @@ export type BehaviorProjectDimensionMeta =
  * 单条估价之和，任一记录不可得时为 `null`（不是 0）；`share` 的分母是 `summary.tokens`
  * （含未归属），分母为 0 时为 `null`。
  */
-export interface BehaviorProject extends BehaviorProjectRef {
-  tokens: number;
-  requests: number;
-  sessionCount: number;
-  cost: number | null;
-  share: number | null;
+export interface BehaviorProject extends BehaviorProjectRef, BehaviorMetrics {
   /** 该项目的工具构成，按有效 Token 倒序；`id` 与顶层 `tools[].id` 同值。 */
   tools: Array<{ id: string; tokens: number }>;
 }
 
 /** 超出 `projectLimit` 的项目合计；费用口径与 `BehaviorProject` 相同。 */
-export interface BehaviorProjectsRemainder {
-  tokens: number;
-  requests: number;
-  sessionCount: number;
-  cost: number | null;
-  share: number | null;
+export interface BehaviorProjectsRemainder extends BehaviorMetrics {
   projectCount: number;
 }
 
@@ -968,12 +958,7 @@ export interface BehaviorUnattributedReasonRow {
 }
 
 /** 未归属合计；`sessionCount` 与 `summary.sessionCount` 同口径，不含缺少会话 ID 的记录。为 0 的原因不列出。 */
-export interface BehaviorUnattributed {
-  tokens: number;
-  requests: number;
-  sessionCount: number;
-  cost: number | null;
-  share: number | null;
+export interface BehaviorUnattributed extends BehaviorMetrics {
   reasons: BehaviorUnattributedReasonRow[];
 }
 
@@ -1518,4 +1503,24 @@ export interface StatsMeta {
   timezone?: string;
   query?: StatsQueryContext;
   entity?: EntitySelector;
+}
+
+/**
+ * 行为分析里「一组记录的度量」的公共部分。
+ *
+ * tokens 是有效 Token（输入 + 输出），requests 是记录数，cost 是单条估价之和
+ * （任一记录不可得时为 null，不是 0），share 的分母是 summary.tokens（含未归属），
+ * 分母为 0 时为 null。
+ *
+ * 这五个字段此前在 BehaviorProject / BehaviorProjectsRemainder / BehaviorUnattributed
+ * 逐字出现三次，而 BehaviorProjectsRemainder 的注释正写着「费用口径与 BehaviorProject 相同」——
+ * 口径已经是同一件事，却有三份声明。改口径（例如 cost 改成别的可空语义）要改三处，
+ * 漏改一处只表现为「某一行费用显示不对」，而这三个接口都在同一个面板上。
+ */
+export interface BehaviorMetrics {
+  tokens: number;
+  requests: number;
+  sessionCount: number;
+  cost: number | null;
+  share: number | null;
 }

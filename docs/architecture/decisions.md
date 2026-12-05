@@ -448,6 +448,7 @@
 - [ADR-ARCH-463](#adr-arch-463) 复测 Rust 侧重复中文消息：28 条，并给出一条最清楚的反例
 - [ADR-ARCH-464](#adr-arch-464) 网关备份清单只留一处：`AgentBackup` 进 contract 层
 - [ADR-ARCH-465](#adr-arch-465) 统计响应的 meta 公共字段只留一处：`StatsMeta`
+- [ADR-ARCH-466](#adr-arch-466) 行为分析的度量字段只留一处：`BehaviorMetrics`
 
 ---
 
@@ -10292,3 +10293,27 @@ return () => { active = false; };
 
 **验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
 `vitest run` 2,376 条全绿、`check:architecture` 通过（状态页 `types.ts` 行数同步 1,528→1,521）。
+
+## ADR-ARCH-466 行为分析的度量字段只留一处：BehaviorMetrics
+
+**背景**：`tokens` / `requests` / `sessionCount` / `cost` / `share` 这五个字段在
+`BehaviorProject` / `BehaviorProjectsRemainder` / `BehaviorUnattributed` 里**逐字出现三次**。
+
+**为什么值得收**：`BehaviorProjectsRemainder` 的注释正写着「费用口径与 `BehaviorProject` 相同」——
+口径已经是同一件事，却有三份声明。改口径（例如 `cost` 改成别的可空语义）要改三处，
+漏改一处只表现为「某一行费用显示不对」，而这三个接口**都在同一个面板上**，
+用户会同时看到两种口径。
+
+**做法**：新增 `export interface BehaviorMetrics`（那五个字段），三个接口改为 `extends`。
+`BehaviorProject` 同时 `extends BehaviorProjectRef, BehaviorMetrics`。
+
+**没有一起收的**：
+
+- `BehaviorUnattributedReasonRow`（961 行）的 `sessionCount` 是 `number | null`——
+  注释写明「`missing_session` 的记录不是会话，会话数未知，恒为 `null`（不是 0）」，
+  与基类型的 `number` 不同，不能 extends。
+- `tools[].{tokens,requests,sessionCount}`（1029 行）是**工具维度**的度量，
+  还多一个 `unknownSessionRecords?: number`（契约 v1.1 只增字段），形状不同。
+
+**验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
+`vitest run` 2,376 条全绿、`check:architecture` 通过（状态页 `types.ts` 行数同步 1,521→1,526）。
