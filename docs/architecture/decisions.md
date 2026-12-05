@@ -460,6 +460,7 @@
 - [ADR-ARCH-475](#adr-arch-475) 删掉两个零引用的公开成员函数：`setQuota` 与 `createCanonicalQueryPayload`
 - [ADR-ARCH-476](#adr-arch-476) 补扫「类成员函数」与「前端导出」两个角度：为什么上轮结论下早了
 - [ADR-ARCH-477](#adr-arch-477) 费用档案的五个输入上限加契约测试：跨端同名同值常量里的无守护项
+- [ADR-ARCH-478](#adr-arch-478) 路由权重上限与未知 Agent 兜底名也加契约测试：跨端常量全部有守护
 
 ---
 
@@ -10634,3 +10635,22 @@ ADR-ARCH-474 的「剩余全部不收」实际是「那三类命中全部不收�
 要不要守需要先确认语义。
 
 **验证**：`test:frontend` 334 项（333 通过 + 1 跳过，与基线一致）、负向验证通过。
+
+## ADR-ARCH-478 路由权重上限与未知 Agent 兜底名也加契约测试：跨端常量全部有守护
+
+**背景**：ADR-ARCH-477 扫出 6 组无守护的跨端同名同值常量，给其中 5 个（费用档案输入上限）加了测试，
+留下 2 个说「要先确认语义」。这轮核实完，两个都该守。
+
+| 常量 | 值 | 两端 | 漂开的后果 |
+|---|---|---|---|
+| `MAX_WEIGHT` | 100 | `gateway/routing.rs` / `features/gateway/helpers.ts` | TS 做输入框 `max` 限制、Rust 校验同一份权重；漂开时用户能填 150、前端放行、后端拒绝 |
+| `UNKNOWN_AGENT` | `"Agent"` | `routing_publish.rs` / `routing/RoutingSnapshots.kt` | Rust 发布快照时填这个兜底名，安卓读快照时用它判断「agent 未知」并改显示为「请求」；漂开时安卓会把正常 agent 误判为未知（或反之） |
+
+**做法**：与 ADR-ARCH-477 同一手法——从两端源码各读出值后断言相等，不硬编码期望值。
+
+**负向验证**：TS 侧 `MAX_WEIGHT` 改 150 → 立刻报「`MAX_WEIGHT` 两端不一致」；
+Kotlin 侧 `UNKNOWN_AGENT` 改 `"Unknown"` → 立刻报「`UNKNOWN_AGENT` 两端不一致」。两者恢复后全绿。
+
+**至此 16 组跨语言同名同值常量全部有守护或已确认语义**。
+
+**验证**：`test:frontend` 335 项（334 通过 + 1 跳过）、两处负向验证通过、工作区干净。

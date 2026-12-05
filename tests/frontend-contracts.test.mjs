@@ -7346,3 +7346,27 @@ test('费用档案的输入上限在 Rust 与 TS 两端必须逐字一致', () =
   assert.ok(rustFee && tsFee, 'MAX_FEE 两端都要有');
   assert.equal(rustFee, tsFee, 'MAX_FEE 两端不一致');
 });
+
+test('路由权重的上限与未知 Agent 的兜底名在跨端必须一致', () => {
+  // MAX_WEIGHT：TS 侧做输入框 max 限制，Rust 侧校验同一份权重。
+  // 漂开时用户能填 150、前端放行，后端拒绝——表现为「保存路由时报权重超范围」。
+  const rustRouting = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'gateway', 'routing.rs'));
+  const tsHelpers = readSource(path.join(process.cwd(), 'src', 'features', 'gateway', 'helpers.ts'));
+  const rustWeight = /const MAX_WEIGHT: u32 = (\d+);/.exec(rustRouting)?.[1];
+  const tsWeight = /export const MAX_WEIGHT = (\d+);/.exec(tsHelpers)?.[1];
+  assert.ok(rustWeight && tsWeight, 'MAX_WEIGHT 两端都要有');
+  assert.equal(rustWeight, tsWeight, 'MAX_WEIGHT 两端不一致');
+
+  // UNKNOWN_AGENT：Rust 发布快照时填这个兜底名，安卓读快照时用它判断
+  // 「这条 flow 的 agent 未知」并改显示为「请求」。漂开时安卓会把正常 agent
+  // 误判为未知（或把未知当成正常 agent 显示）。
+  const rustPublish = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'routing_publish.rs'));
+  const kotlinSnapshots = readSource(path.join(
+    process.cwd(),
+    'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'routing', 'RoutingSnapshots.kt',
+  ));
+  const rustAgent = /const UNKNOWN_AGENT: &str = "([^"]+)";/.exec(rustPublish)?.[1];
+  const kotlinAgent = /const val UNKNOWN_AGENT = "([^"]+)"/.exec(kotlinSnapshots)?.[1];
+  assert.ok(rustAgent && kotlinAgent, 'UNKNOWN_AGENT 两端都要有');
+  assert.equal(rustAgent, kotlinAgent, 'UNKNOWN_AGENT 两端不一致');
+});
