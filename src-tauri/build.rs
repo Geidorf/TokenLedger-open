@@ -95,7 +95,6 @@ fn main() {
         "restore_claude_statusline_setup",
         "get_settings",
         "save_settings",
-        "autostart_supported",
         "get_autostart_status",
         "set_autostart_enabled",
         "get_cost_profile",

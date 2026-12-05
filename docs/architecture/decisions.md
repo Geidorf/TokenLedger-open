@@ -490,6 +490,7 @@
 - [ADR-ARCH-505](#adr-arch-505) 两个新角度扫完：同名 trait/interface 与多余 pub use
 - [ADR-ARCH-506](#adr-arch-506) 已扫尽角度清单的当前完整版：20 个角度
 - [ADR-ARCH-507](#adr-arch-507) 一整套 4,900 行的成本档案功能在生产 UI 里零调用
+- [ADR-ARCH-508](#adr-arch-508) 删掉已被替代的 autostart_supported 命令，并给三份命令注册表加判据
 
 ---
 
@@ -11694,3 +11695,56 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 真正的问题是那 4 个包装**只有测试在用**，生产代码零调用。
 
 **验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
+---
+
+## ADR-ARCH-508 删掉已被替代的 `autostart_supported` 命令，并给三份命令注册表加判据
+
+**背景**：扫「Rust 注册的命令里哪些前端生产代码零调用」时发现 5 个：
+`autostart_supported`、`detect_scan_agents`、`get_claude_statusline_command`、
+`show_widget_window`、`toggle_widget_window`。逐个核实后只有第一个是「已被替代」。
+
+**`autostart_supported` 为什么该删**（判据沿用任务池 (S) 的「有没有一个已生效的替代物」）：
+
+- 它的注释写着「设置页据此决定显示『开机自动启动』开关还是『应用内暂不支持』」，
+  返回 `bool`；而设置页 `ScanStartupSection.tsx:93` 调的是 `get_autostart_status`，
+  后者返回 `Status { supported, enabled, error }`——**信息更全**；
+- `ScanStartupSection.test.tsx:53` 有一条 `expect(invokeMock).not.toHaveBeenCalledWith(
+  "autostart_supported")`——这是**迁移后的回归保护**，证明设置页已刻意不再用它；
+- `crate::autostart::supported()` 本身**不能删**（`status()` 内部在用，`:41/:42/:46`），
+  删的只是 `commands::autostart_supported` 这个命令包装。
+
+**删除要改四处**——这本身暴露了一个问题：
+
+| 位置 | 内容 |
+|---|---|
+| `src-tauri/src/commands/mod.rs` | `#[tauri::command] pub fn autostart_supported()` |
+| `src-tauri/src/lib.rs:1161` | `generate_handler!` 里的注册 |
+| `src-tauri/build.rs:98` | `APP_COMMANDS`（喂给 `tauri_build::AppManifest` 生成 ACL） |
+| `src/devMockTauri.ts:2165` | mock case |
+
+**由此加第 46 条判据 `findCommandRegistryDrift`**：三份命令注册表必须一致——
+`generate_handler!` 与 `APP_COMMANDS` 逐项相等，且每个命令都要有 devMock case。
+漏掉任何一处的后果都是静默的：漏 `build.rs` → 命令注册了但 ACL 没放行、运行时被拒；
+漏 devMock → 浏览器里（没有 Tauri 时）该功能直接不可用，而测试都绿。
+
+**判据立刻抓到 2 个缺口**：`peer_sync_import_providers` 与 `peer_sync_preview`
+没有任何 mock，而 `PeerSyncCard.tsx:113/120` 在生产代码里调它们——
+浏览器走查时这个卡片用不了。已补 mock（一个可导入的候选 + 一个因没有接口地址被排除的）。
+
+**扫描口径的两个坑**（都会导致错误结论）：
+
+1. 第一版只按「`invoke('字面量')`」统计调用方，报出 18 个「零调用」；实际很多是通过
+   **动态命令名**（`const cmd = mode === 'signIn' ? 'supabase_sign_in' : 'supabase_sign_up'`）
+   或带泛型的 `invoke<Record<string, unknown>>('get_prices')` 调的。改成「命令名是否在生产代码里
+   以任何形式出现」后降到 5 个。
+2. 第一版只扫 `devMockTauri.ts` 一个文件，报出 42 个「缺 mock」；实际 gateway 的 mock
+   在 `src/features/gateway/devMock.ts`（`devMockTauri.ts` 转发过去）。改成扫全仓 `case '...':` 后降到 2 个。
+
+**剩下 4 个死命令不动**：`detect_scan_agents`、`get_claude_statusline_command`、
+`show_widget_window`、`toggle_widget_window` 确实零生产调用，但**找不到已生效的替代物**——
+按 (S) 的判据「没有替代物 → 保留并问人」，记入任务池 (W3)。
+
+**验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
+`npm run typecheck` 0 错误；`test:architecture` 103 → **105 条**全绿；
+`check:architecture`、`check:docs`、`check:sensitive` 通过。
+状态页 `commands/mod.rs` 10,074 → 10,068、`devMockTauri.ts` 2,733 → 2,747 已同步。

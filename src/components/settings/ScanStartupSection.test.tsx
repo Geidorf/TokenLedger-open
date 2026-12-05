@@ -50,7 +50,6 @@ describe("ScanStartupSection", () => {
     const toggle = await screen.findByRole("switch", { name: "开机自动启动" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(invokeMock).toHaveBeenCalledWith("get_autostart_status");
-    expect(invokeMock).not.toHaveBeenCalledWith("autostart_supported");
 
     fireEvent.click(toggle);
     expect(onSettingChange).toHaveBeenCalledExactlyOnceWith("autostart_enabled", true);

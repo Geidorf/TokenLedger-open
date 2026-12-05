@@ -1158,7 +1158,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::autostart_supported,
             commands::get_autostart_status,
             commands::set_autostart_enabled,
             commands::magpie_import::magpie_import_status,

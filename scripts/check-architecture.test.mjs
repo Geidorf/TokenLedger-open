@@ -46,6 +46,7 @@ import {
   findDuplicateWireProtocolStructs,
   findUnmappedQuotaReasons,
   findUnmappedFrontendQuotaReasons,
+  findCommandRegistryDrift,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
   findGateParityDrift,
@@ -414,6 +415,41 @@ test('契约码在前端映射表里缺失必须报出来（零缺口，不留�
   assert.deepEqual(drift.map((entry) => entry.signature), ['frontend-quota-reason:brand_new_reason']);
 });
 
+test('命令注册表三处不一致必须报出来', () => {
+  const root = fixture({
+    'src-tauri/src/lib.rs': [
+      'tauri::generate_handler![',
+      '    commands::alpha,',
+      '    commands::beta,',
+      '    commands::gamma,',
+      '])',
+    ].join(String.fromCharCode(10)),
+    'src-tauri/build.rs': [
+      'const APP_COMMANDS: &[&str] = &[',
+      '    "alpha",',
+      '    "beta",',
+      '    "orphan",',
+      '];',
+    ].join(String.fromCharCode(10)),
+    // alpha 有 mock；beta 与 gamma 没有。
+    'src/devMockTauri.ts': [
+      "    case 'alpha':",
+      '      return 1;',
+    ].join(String.fromCharCode(10)),
+  });
+  const drift = findCommandRegistryDrift(root);
+  // gamma 注册了但 ACL 没放行；beta 与 gamma 没有 mock；orphan 在 ACL 里但没注册。
+  assert.deepEqual(drift.map((entry) => entry.signature).sort(), [
+    'command-acl:gamma',
+    'command-mock:beta',
+    'command-mock:gamma',
+    'command-orphan-acl:orphan',
+  ]);
+});
+
+test('真实仓库的三份命令注册表一致', () => {
+  assert.deepEqual(findCommandRegistryDrift(), []);
+});
 test('真实仓库里契约码在前端映射表零缺口', () => {
   assert.deepEqual(findUnmappedFrontendQuotaReasons(), []);
 });

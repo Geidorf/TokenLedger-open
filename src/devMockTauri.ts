@@ -2162,8 +2162,6 @@ export function installDevMockTauri() {
         };
       case 'get_settings':
         return mockSettings;
-      case 'autostart_supported':
-        return false;
       case 'get_autostart_status':
         return { supported: false, enabled: null, error: null };
       case 'set_autostart_enabled':
@@ -2666,6 +2664,22 @@ export function installDevMockTauri() {
       }
       case 'peer_sync_shared_clear':
         return null;
+      case 'peer_sync_preview':
+        // 预览一份对端备份：两个候选，一个可导入、一个因没有接口地址被排除。
+        return {
+          created: '2026-10-20T08:00:00Z',
+          app: 'studio-mac',
+          carriesKeys: true,
+          providers: [
+            { peerId: 'deepseek', id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', wire: 'chat', models: 1, hasKey: true, enabled: true, exists: false, unsupported: null },
+            { peerId: 'subscription', id: 'subscription', name: '订阅登录', baseUrl: '', wire: null, models: 0, hasKey: false, enabled: true, exists: false, unsupported: '没有接口地址（多为订阅登录，不在同步范围内）。' },
+          ],
+          digest: 'ab'.repeat(32),
+        };
+      case 'peer_sync_import_providers': {
+        const peerIds = Array.isArray(payload.peerIds) ? (payload.peerIds as string[]) : [];
+        return { imported: peerIds, keysSaved: peerIds.length, skipped: [] };
+      }
       case 'local_backup_status':
         return { defaultDir: MOCK_BACKUP_DIR, auto: mockBackupAuto, repair: null };
       case 'local_backup_export': {

@@ -296,12 +296,6 @@ pub fn get_settings(
     get_settings_impl(state.inner())
 }
 
-/// 设置页据此决定显示「开机自动启动」开关还是「应用内暂不支持」。
-#[tauri::command]
-pub fn autostart_supported() -> bool {
-    crate::autostart::supported()
-}
-
 #[tauri::command]
 pub async fn get_autostart_status() -> Result<crate::autostart::Status, String> {
     tauri::async_runtime::spawn_blocking(crate::autostart::status)

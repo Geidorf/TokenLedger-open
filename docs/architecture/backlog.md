@@ -396,6 +396,34 @@ Provider worker 失败、Provider 缓存不可用、来源未找到。（逐个 
 
 **修的时候**：按拍板结果补映射与文案（`QuotaReasonText` 是既有的 `@StringRes id` 模式，
 加枚举值 + 资源键即可），然后把基线从 12 改成 0——判据会自动开始守「零缺口」。
+### (W3) 4 个死命令零生产调用——**找不到替代物，保留并问人**
+
+**实测（ADR-ARCH-508）**：扫「Rust 注册的命令里哪些前端生产代码零调用」，严格口径下 5 个：
+`autostart_supported`、`detect_scan_agents`、`get_claude_statusline_command`、
+`show_widget_window`、`toggle_widget_window`。
+
+**已删 1 个**：`autostart_supported` 有已生效的替代物（设置页改用 `get_autostart_status`，
+后者返回 `Status { supported, enabled, error }` 信息更全；
+`ScanStartupSection.test.tsx` 有一条 `not.toHaveBeenCalledWith("autostart_supported")`
+证明迁移已完成）。按 (S) 的判据「有替代物 → 删」，连 `lib.rs` 注册、`build.rs` ACL、
+`devMockTauri.ts` mock 与那条已恒真的测试断言一起删掉。
+
+**剩下 4 个保留**：它们确实零生产调用（Rust 侧也只有定义与注册），但**找不到已生效的替代物**：
+
+| 命令 | 现状 |
+|---|---|
+| `detect_scan_agents` | 只有 mock case；`scanner::detect_local_agents()` 本身在用 |
+| `get_claude_statusline_command` | 只在测试的 mock 里出现 |
+| `show_widget_window` | 姊妹命令 `hide_widget_window` 与 `widget_pointer_hover` 在用 |
+| `toggle_widget_window` | 同上 |
+
+**要拍板的是**：这 4 个是「为未来功能预留的入口」还是「已被替代但替代物还没接上」。
+按 (S) 的判据「没有替代物 → 保留并问人」，本轮不动。
+
+**已加第 46 条判据** `findCommandRegistryDrift`：三份命令注册表（`generate_handler!` /
+`build.rs` 的 `APP_COMMANDS` / 全仓 devMock case）必须一致。它立刻抓到 2 个缺口
+（`peer_sync_import_providers` 与 `peer_sync_preview` 没有 mock，而 `PeerSyncCard.tsx`
+在生产代码里调它们），已补 mock。
 ### (W2) 一整套 4,900 行的成本档案功能在生产 UI 里零调用——**等拍板是「待接线」还是「已被替代」**
 
 **实测（ADR-ARCH-507）**：
