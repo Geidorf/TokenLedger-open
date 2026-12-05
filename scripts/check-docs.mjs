@@ -414,8 +414,15 @@ function checkMilestonesDeclared(lines, rows) {
   }
 }
 
-function checkLogs(idSet) {
-  if (!fs.existsSync(LOG_DIR)) return;
+/**
+ * 日志目录 ↔ 任务行的双向核对。
+ *
+ * 返回 false 表示**目录不存在、整项跳过**——调用方必须如实说明，不能在输出里声称核过。
+ * ADR-ARCH-517：`docs/task-logs/` 已随协作流程归档而不再存在，
+ * 而门禁输出仍写「任务日志双向一致」，等于声称核了没核的事。
+ */
+export function checkLogs(idSet) {
+  if (!fs.existsSync(LOG_DIR)) return false;
 
   const dirs = fs.readdirSync(LOG_DIR, { withFileTypes: true })
     .filter((e) => e.isDirectory())
@@ -519,6 +526,7 @@ function checkLogs(idSet) {
       }
     }
   }
+  return true;
 }
 
 // 与 scripts/archive-tasks.mjs 的自动释放条件一致：已合入且不再是 [~]/[r]。
@@ -643,7 +651,7 @@ export function runChecks() {
   checkMilestonesDeclared(taskLines, [...rows, ...archiveRows]);
   const rowById = new Map(rows.map((row) => [row.id, row]));
   checkActiveClaims(taskLines, idSet, rowById);
-  checkLogs(combinedIdSet);
+  const logsChecked = checkLogs(combinedIdSet);
   checkRemoteIntegration(rows);
   checkPendingIndexed(taskLines, archiveRows);
 
@@ -652,6 +660,7 @@ export function runChecks() {
     warnings: [...warnings],
     rowCount: rows.length,
     archiveRowCount: archiveRows.length,
+    logsChecked,
   };
 }
 
@@ -733,7 +742,11 @@ function main(args) {
 
   if (found.length === 0) {
     const archiveNote = archiveRowCount > 0 ? `（另含归档 ${archiveRowCount} 行）` : '';
-    console.log(`文档门禁通过：${rowCount} 行任务${archiveNote}、状态枚举、DoD、依赖、里程碑与任务日志双向一致。`);
+    // 如实说明核了什么：日志目录不存在时整项跳过，不能声称「双向一致」。
+    const logsNote = result.logsChecked
+      ? '任务日志双向一致'
+      : '任务日志未核（docs/task-logs/ 不存在，该机制已随协作流程归档）';
+    console.log(`文档门禁通过：${rowCount} 行任务${archiveNote}、状态枚举、DoD、依赖、里程碑与${logsNote}。`);
     if (softWarnings.length > 0) {
       console.error(`\n文档门禁警告：${softWarnings.length} 个（观察期内不阻断；加 --strict 或 TOKENLEDGER_DOCS_STRICT=1 转为失败）\n`);
       printGrouped(softWarnings, '· 警告');
