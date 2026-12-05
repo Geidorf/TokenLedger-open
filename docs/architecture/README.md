@@ -44,14 +44,14 @@
 
 | 指标 | 值 |
 |---|---|
-| 结构决策 | **408 条 ADR**（`decisions.md`，带主题索引） |
+| 结构决策 | **409 条 ADR**（`decisions.md`，带主题索引） |
 | 机器判据 | `check-architecture.mjs` 内 **40 条**（分层、依赖环、测试锚点、环境变量、持久化文件、脚本索引、判据测试、门禁接入、memo 订阅、索引脚本名、状态页数字、文档标题不得重复、跨端黄金用例三端共读、Supabase 迁移编号唯一、安卓资源键同语言内唯一、中英资源成对与占位符一致等）；`scripts/check-*.mjs` 共 **18 个**，各有配套自测 |
 | 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
 | 全量门禁 | **`npm run check` 已整段跑通 47 步**（2026-12-01 两次：46 步那次含一次「运行期间改了已跟踪文件」的自撞；补入 `typecheck:e2e` 后 47 步整段通过，末行 `All checks passed; tracked files are unchanged.`）。覆盖 vitest 2,349（两个时区各跑一遍）、`test:frontend` 336（另跑 Kathmandu 时区）、`cargo test` 1,731 + 5 + 243（19 分钟）、clippy/fmt、`vite build`、19 个 Node 判据测试套。Supabase SQL 回归在无本地容器时显式 SKIP；Android 截图回归 **344 项 0 失败**（2026-12-03，ADR-ARCH-237）；真机与 Supabase 容器门禁仍需外部条件，见 `backlog.md` |
 
 **CI 有、`npm run check` 没有的三步**（都需要外部环境，本地跑不了）：`npm run build`（Tauri release 构建）、`npm run supabase:verify:release`（需要本地 Supabase 容器）、`npm run test:e2e`（需要 Playwright 浏览器）。其余 CI 步骤本地都有——**`typecheck:e2e` 曾经是例外**（纯 `tsc`、不需要任何外部环境），导致「本地全绿、CI 红」可能发生；2026-12-01 已补入，并顺带修掉一处因类型迁走而失效的 e2e import。
 
-| 最大的 Rust 文件 | `commands/mod.rs` **10,072 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114；同步管线已收出 `SyncSession`，见 `sync-session-design.md`） |
+| 最大的 Rust 文件 | `commands/mod.rs` **10,074 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114；同步管线已收出 `SyncSession`，见 `sync-session-design.md`） |
 | 其次 | `quota_sync/{tests,mod}.rs` 3,289 / 2,244；`gateway/server.rs` 1,909；`quota/antigravity.rs` 1,773 |
 | 前端最大源文件 | `i18n/zh.ts` 4,090（词表，不拆）；`devMockTauri.ts` 2,733（开发 mock）；`types.ts` 1,539 |
 | Android 最大源文件 | `ui/LedgerDashboardV2Screen.kt` 1,192；`SupabaseGateway.kt` 958；逻辑层 `Ledger*.kt` 最大 403 |

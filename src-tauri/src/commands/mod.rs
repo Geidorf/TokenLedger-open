@@ -7503,6 +7503,36 @@ async fn fetch_cloud_yesterday(
     Ok((total, requests, hourly))
 }
 
+/// 向 `get_yesterday_stats` 发一次 POST：带上 apikey / Bearer / JSON 头，并在发出前后各校验一次
+/// 会话租约（发出前若已被抢占就不发，发出后若已被抢占就不采用结果）。
+///
+/// 此前「新签名」与「退回旧签名」两条路径各写一遍逐字相同的八行。
+/// 少写一个 header 或漏掉一次租约校验，只在「同步期间会话刚好失效」时暴露，
+/// 而那正是最难复现的一类。
+async fn post_yesterday_rpc(
+    app: &AppContext,
+    context: &CloudRpcContext,
+    url: &str,
+    payload: &Value,
+) -> Result<reqwest::Response, String> {
+    context.session_lease.ensure_current(app)?;
+    let response = context
+        .client
+        .post(url)
+        .header("apikey", &context.config.supabase_key)
+        .header(
+            "Authorization",
+            format!("Bearer {}", context.session.access_token),
+        )
+        .header("Content-Type", "application/json")
+        .json(payload)
+        .send()
+        .await
+        .map_err(|e| format!("Cloud yesterday request failed: {}", e))?;
+    context.session_lease.ensure_current(app)?;
+    Ok(response)
+}
+
 /// Slow path for `fetch_cloud_yesterday`: one POST to the
 /// `get_yesterday_stats` RPC. Returns the raw jsonb body so the caller can
 /// cache it verbatim.
@@ -7523,21 +7553,7 @@ async fn fetch_cloud_yesterday_uncached(
         "p_timezone": timezone,
     });
 
-    context.session_lease.ensure_current(app)?;
-    let res = context
-        .client
-        .post(&url)
-        .header("apikey", &context.config.supabase_key)
-        .header(
-            "Authorization",
-            format!("Bearer {}", context.session.access_token),
-        )
-        .header("Content-Type", "application/json")
-        .json(&payload)
-        .send()
-        .await
-        .map_err(|e| format!("Cloud yesterday request failed: {}", e))?;
-    context.session_lease.ensure_current(app)?;
+    let res = post_yesterday_rpc(app, &context, &url, &payload).await?;
 
     if !res.status().is_success() {
         let status = res.status();
@@ -7551,21 +7567,7 @@ async fn fetch_cloud_yesterday_uncached(
                 "p_user": context.session.user_id.clone(),
                 "p_machine": device_filter,
             });
-            context.session_lease.ensure_current(app)?;
-            let legacy_res = context
-                .client
-                .post(&url)
-                .header("apikey", &context.config.supabase_key)
-                .header(
-                    "Authorization",
-                    format!("Bearer {}", context.session.access_token),
-                )
-                .header("Content-Type", "application/json")
-                .json(&legacy_payload)
-                .send()
-                .await
-                .map_err(|e| format!("Cloud yesterday request failed: {}", e))?;
-            context.session_lease.ensure_current(app)?;
+            let legacy_res = post_yesterday_rpc(app, &context, &url, &legacy_payload).await?;
 
             if !legacy_res.status().is_success() {
                 let legacy_status = legacy_res.status();

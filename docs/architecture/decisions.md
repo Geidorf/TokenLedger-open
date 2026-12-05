@@ -466,6 +466,7 @@
 - [ADR-ARCH-481](#adr-arch-481) `commands/mod.rs` 上默认 `grep` 失效：扫描工具的口径坑
 - [ADR-ARCH-482](#adr-arch-482) 用 `rg` 重扫 Rust 顶层函数：两个口径坑与最终结论
 - [ADR-ARCH-483](#adr-arch-483) 两个同步 SQL 的待清理子句：收拢要引入宏，改补守护测试
+- [ADR-ARCH-484](#adr-arch-484) 昨日统计的 POST 收进 `post_yesterday_rpc`：两处逐字相同的八行
 
 ---
 
@@ -10818,3 +10819,34 @@ Kotlin 侧 `UNKNOWN_AGENT` 改 `"Unknown"` → 立刻报「`UNKNOWN_AGENT` 两�
 **验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
 `cargo test --lib -- --test-threads=1` **1,767 passed**（基线 1,766 + 新增 1 条）、
 负向验证通过。
+
+## ADR-ARCH-484 昨日统计的 POST 收进 post_yesterday_rpc：两处逐字相同的八行
+
+**背景**：`fetch_cloud_yesterday_uncached` 里「新签名」与「退回旧签名」两条路径
+各写一遍**逐字相同**的八行：
+
+```rust
+context.session_lease.ensure_current(app)?;
+let res = context.client.post(&url)
+    .header("apikey", &context.config.supabase_key)
+    .header("Authorization", format!("Bearer {}", context.session.access_token))
+    .header("Content-Type", "application/json")
+    .json(&payload).send().await
+    .map_err(|e| format!("Cloud yesterday request failed: {}", e))?;
+context.session_lease.ensure_current(app)?;
+```
+
+**为什么值得收**：这段里有两处**容易漏的守卫**——发出前后各一次会话租约校验。
+漏掉任一次，只在「同步期间会话刚好失效」时暴露（发出前漏 → 用了已失效的会话发请求；
+发出后漏 → 采用已被抢占的结果），而那正是最难复现的一类。
+
+**做法**：抽 `async fn post_yesterday_rpc(app, context, url, payload)`，两处调用。
+净变化 +2 行（函数签名与文档比省下的多）。
+
+**与 ADR-ARCH-483 的区别**：那条放弃收拢是因为 `concat!` 只接受字面量、
+收拢 2 处 SQL 片段必须引入宏；这里是普通函数抽取，不需要宏，
+且守卫逻辑比 SQL 文本更容易写错。
+
+**验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
+`cargo test --lib -- --test-threads=1` 1,767 passed / 0 failed（与基线一致）、
+`check:architecture` 通过（状态页 `commands/mod.rs` 行数同步 10,072→10,074）。
