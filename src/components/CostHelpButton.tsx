@@ -10,12 +10,11 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { invoke } from '@tauri-apps/api/core';
 import { estimatedCostHelp, estimatedCostLabel } from '../utils/costCopy';
 import { t } from '../i18n';
 import { placeAnchoredPopover } from './anchoredPopover';
 import type { DataScope, PriceTableStatus } from '../types';
-import { describePriceTableSource, parsePriceTableStatus } from '../utils/priceTableStatus';
+import { describePriceTableSource, readPriceTableStatus } from '../utils/priceTableStatus';
 import '../styles/costHelp.css';
 
 const EDGE = 8;
@@ -71,10 +70,7 @@ export function CostHelpButton({ scope }: CostHelpButtonProps = {}) {
   useEffect(() => {
     if (!open || scope === 'cloud') return undefined;
     let active = true;
-    Promise.resolve()
-      .then(() => invoke<unknown>('get_price_table_status'))
-      .then((value) => { if (active) setPriceTable(parsePriceTableStatus(value)); })
-      .catch(() => { if (active) setPriceTable(null); });
+    void readPriceTableStatus().then((value) => { if (active) setPriceTable(value); });
     return () => { active = false; };
   }, [open, scope]);
 

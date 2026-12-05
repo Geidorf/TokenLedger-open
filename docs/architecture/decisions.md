@@ -420,6 +420,7 @@
 - [ADR-ARCH-435](#adr-arch-435) 锁解毒收进 `poisoned_lock`：注释声称已收拢、实际散在 103 处
 - [ADR-ARCH-436](#adr-arch-436) 锁解毒迁完 75 处，剩余 14 处是三类「不该迁或未匹配」
 - [ADR-ARCH-437](#adr-arch-437) 锁解毒全部收完：剩 3 处是语义不同，不是遗漏
+- [ADR-ARCH-438](#adr-arch-438) 读价格表出处只留一处：`readPriceTableStatus`
 
 ---
 
@@ -9563,3 +9564,21 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **验证**：`clippy --all-targets -- -D warnings` 0 error、`cargo fmt --check`、
 `cargo test -- --test-threads=1` 1,763 + 5 + 267（与基线逐字一致）。
+
+## ADR-ARCH-438 读价格表出处只留一处：`readPriceTableStatus`
+
+**背景**：「调 `get_price_table_status` → `parsePriceTableStatus` 校验 → 失败给 null」
+这三步在 `useSettings`、`CostHelpButton`、`PriceTableStatusRow` **各写一遍**。
+
+**为什么值得收**：三处都是「出处读不到就不显示」，但三份判断各自独立——
+某一处忘了 catch 或忘了校验，用户就会看到 `undefined` 或一个形状不对的对象，
+而那种错误只在「后端暂时不可用」时出现，平时测不到。
+
+**做法**：`utils/priceTableStatus.ts` 加 `readPriceTableStatus()`（`try` 里调命令 + 校验，
+`catch` 给 null）；三处调用点改为调它。
+
+**一处不能一起收**：`PriceTableStatusRow` 里还有 `check_price_table_update` 与
+`set_price_table_auto_update` 两个命令，它们各自返回状态、**失败时保持原值**（不是给 null），
+语义不同——那两处继续用 `parsePriceTableStatus`。
+
+**验证**：`typecheck`、`lint`、`test:unit` 2,376、`test:frontend` 333 全绿。

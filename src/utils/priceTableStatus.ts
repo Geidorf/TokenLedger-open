@@ -1,10 +1,26 @@
 import type { PriceTableStatus } from '../types';
+import { invoke } from '@tauri-apps/api/core';
 import { formatLocalDateTime } from './format';
 import { t } from '../i18n';
 import { isRecord } from './typeGuards';
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 const isOptionalString = (value: unknown): value is string | null => value === null || typeof value === 'string';
+
+/**
+ * 读一次价格表出处：调 `get_price_table_status` 并校验，**任何失败都当作不可得**（null）。
+ *
+ * 「调命令 → 校验 → 失败给 null」这三步此前在 `useSettings`、`CostHelpButton`、
+ * `PriceTableStatusRow` 各写一遍。三处都是「出处读不到就不显示」，不该有三份判断：
+ * 某一处忘了 catch 或忘了校验，用户就会看到「undefined」或一个形状不对的对象。
+ */
+export async function readPriceTableStatus(): Promise<PriceTableStatus | null> {
+  try {
+    return parsePriceTableStatus(await invoke<unknown>('get_price_table_status'));
+  } catch {
+    return null;
+  }
+}
 
 /** 校验 `get_price_table_status` 的返回；形状不对时当作不可得，不拼凑出处。 */
 export function parsePriceTableStatus(value: unknown): PriceTableStatus | null {

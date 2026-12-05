@@ -6,6 +6,7 @@ import {
   describePriceTableCheck,
   describePriceTableSource,
   parsePriceTableStatus,
+  readPriceTableStatus,
 } from '../../utils/priceTableStatus';
 import { SettingsRow, SettingsToggleRow } from './SettingsPrimitives';
 import { t } from '../../i18n';
@@ -28,10 +29,7 @@ export function PriceTableStatusRow({ refreshKey = '' }: {
 
   useEffect(() => {
     let active = true;
-    Promise.resolve()
-      .then(() => invoke<unknown>('get_price_table_status'))
-      .then((value) => { if (active) setStatus(parsePriceTableStatus(value)); })
-      .catch(() => { if (active) setStatus(null); });
+    void readPriceTableStatus().then((value) => { if (active) setStatus(value); });
     return () => { active = false; };
   }, [refreshKey, updates]);
 
