@@ -425,6 +425,7 @@
 - [ADR-ARCH-440](#adr-arch-440) 两处「已有机器守、不必加判据」与一处需要产品判断的重复
 - [ADR-ARCH-441](#adr-arch-441) 阻塞任务封装只留一份：`blocking_task::run_blocking`
 - [ADR-ARCH-442](#adr-arch-442) 缓存键的构造只留一处：`dashboardCacheKeyOf`
+- [ADR-ARCH-443](#adr-arch-443) 系统栏图标深浅只留一处：`SystemBarsForAppearance`
 
 ---
 
@@ -9678,3 +9679,24 @@ tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
 但它们**没有自己的 `cacheKey()` 方法**——那是直接用 API，不是重复实现。
 
 **验证**：`testDebugUnitTest` 986 条、`lintDebug` 通过。
+
+## ADR-ARCH-443 系统栏图标深浅只留一处：`SystemBarsForAppearance`
+
+**背景**：`MainActivity` 与 `WidgetConfigureActivity` 的 `setContent` 里各写了一份**逐字相同**的七行：
+取 `LocalView.current`，在 `SideEffect` 里按 `appearance != LedgerAppearance.Dark` 设
+`isAppearanceLightStatusBars` 与 `isAppearanceLightNavigationBars`。
+
+**为什么值得收**：两个 Activity 都调 `enableEdgeToEdge()`，系统栏是**画在应用内容之上**的，
+图标深浅与主题不匹配时用户看到的是「深色主题上叠着浅色图标」——不报错、不崩溃，
+只是看不清。改错其中一处（比如只调状态栏忘了导航栏）不会有任何测试红。
+
+**做法**：`LedgerMaterialTheme.kt` 加 `internal fun SystemBarsForAppearance(window, appearance)`；
+两个 Activity 改为调它，各自删掉 `SideEffect` / `LocalView` / `WindowCompat` 三个 import。
+`window` 仍由调用方传：`LocalView.current.context` 在 Compose 里不保证是 Activity，
+在主题内部猜会引入一个比重复更糟的隐性依赖。
+
+**没有一起收的**：`LowPowerDisplayScreen.kt` 也 import `WindowCompat`，但它只是**读取** controller
+（`val controller = activity?.let { … }`），语义不同，不合并。
+
+**验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条、`lintDebug` 通过；
+全仓 `isAppearanceLightStatusBars` 只剩权威实现一处。

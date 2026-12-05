@@ -8,6 +8,10 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import android.view.Window
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
@@ -35,6 +39,28 @@ internal fun LedgerMaterialTheme(
         typography = LedgerTypography
     ) {
         CompositionLocalProvider(LocalTonalElevationEnabled provides false, content = content)
+    }
+}
+
+/**
+ * 按当前外观设置系统栏图标的深浅：状态栏与导航栏一起跟随主题。
+ *
+ * `MainActivity` 与 `WidgetConfigureActivity` 此前各写一份逐字相同的 `SideEffect` 块。
+ * 这段必须与主题**同批**生效：漏掉一处，那块表面就会在深色主题下用浅色图标
+ * （或反之），而那是「看不清」级别的可见缺陷。
+ *
+ * `window` 由调用方给：两个 Activity 都在 `setContent` 里拿自己的 `window`，
+ * 这里不猜（`LocalView.current.context` 在 Compose 里不保证是 Activity）。
+ */
+@Composable
+internal fun SystemBarsForAppearance(window: Window, appearance: LedgerAppearance) {
+    val view = LocalView.current
+    SideEffect {
+        val lightBars = appearance != LedgerAppearance.Dark
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightNavigationBars = lightBars
+        }
     }
 }
 
