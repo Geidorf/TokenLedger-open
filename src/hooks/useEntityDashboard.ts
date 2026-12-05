@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { LocalizedError, type LocalizedText } from '../i18n/localizedText';
+import { errorMessage } from '../utils/errorText';
 import { invoke } from '@tauri-apps/api/core';
 import type { DetailFilters, EntityKind } from '../types';
 import {
@@ -122,7 +123,7 @@ export function useEntityDashboard({
         if (!isCurrentRequest(entityRequestId, requestId)) return;
         setEntityError(err instanceof LocalizedError
           ? err.localized
-          : { text: err instanceof Error ? err.message : String(err) });
+          : { text: errorMessage(err) });
       })
       .finally(() => {
         if (isCurrentRequest(entityRequestId, requestId)) setEntityLoading(false);

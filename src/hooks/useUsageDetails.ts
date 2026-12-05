@@ -11,6 +11,7 @@ import {
 } from '../utils/frontendContracts';
 import { compareUnsignedUtf8, trimAsciiQueryEdges } from '../utils/contracts/statsQuery';
 import { isRecord } from '../utils/typeGuards';
+import { errorMessage } from '../utils/errorText';
 export { EMPTY_DETAIL_FILTERS };
 import { collectAllDetails, REQUESTS_CSV_MAX_ROWS, requestsToCsv } from '../utils/requestsCsv';
 import {
@@ -155,7 +156,7 @@ export function useUsageDetails({
       setDetailsError('');
     } catch (err) {
       if (!isCurrentRequest(detailRequestId, requestId)) return;
-      setDetailsError(err instanceof Error ? err.message : String(err));
+      setDetailsError(errorMessage(err));
       if (!append) setDetails(null);
     } finally {
       if (isCurrentRequest(detailRequestId, requestId)) {

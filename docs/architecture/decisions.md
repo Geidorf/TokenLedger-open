@@ -407,6 +407,7 @@
 - [ADR-ARCH-422](#adr-arch-422) 逐属性核对后删掉 surfaces.css 里 3 条被覆盖的 usage 规则
 - [ADR-ARCH-423](#adr-arch-423) 消除一条「靠缺席生效」的 CSS 隐式耦合
 - [ADR-ARCH-424](#adr-arch-424) 「组件用了未 import 的 CSS class」不是缺陷：CSS 全局性的固有结果
+- [ADR-ARCH-425](#adr-arch-425) 三处手写的错误转换并进 `errorMessage`
 
 ---
 
@@ -9262,3 +9263,22 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 - **CSS 的全局性让「间接依赖」成为常态**——不要用 JS 模块的直觉去判断 CSS 依赖；
 - **只有否定式依赖（「靠没做什么生效」）值得修**，修法是显式化（ADR-ARCH-423）；
 - **误报率决定判据能不能活**（第三次验证这条）：272 处里 0 处真问题。
+
+## ADR-ARCH-425 三处手写的错误转换并进 `errorMessage`
+
+**背景**：`utils/errorText.ts` 的注释写着「这段三分支判断在 8 处出现」，并明确区分两种语义：
+`errorText(cause, fallback)`（非 Error 用兜底句）与 `errorMessage(cause)`（任何值都转文本）。
+但 `usePeriodReport` / `useUsageDetails` / `useEntityDashboard` 三处**各自手写**了一遍
+`cause instanceof Error ? cause.message : String(cause)`——那正是 `errorMessage` 的实现。
+
+**做法**：三处改用 `errorMessage`。
+
+**语义差异是改进，不是回归**：逐个输入对拍后只有 `null` / `undefined` 不同——
+手写版显示 `"null"` / `"undefined"`（对用户毫无意义），`errorMessage` 显示空串。
+`errorText.ts` 的注释正记着「两处混淆过一次（把 `[object Object]` 显示给用户）」，
+这次是同一类问题：`String(null)` 同样是给用户看的噪音。
+
+**为什么 `useEntityDashboard` 那处保留 `LocalizedError` 分支**：它先判「是不是已本地化的错误」，
+是**两种语义的选择**（本地化优先，否则退回原始文本），不是重复实现。
+
+**验证**：`typecheck`、`lint`、`test:unit` 2,376、`test:frontend` 333 全绿。

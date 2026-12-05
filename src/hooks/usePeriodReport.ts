@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, DataScope, StatsData } from '../types';
 import { beginRequest, isCurrentRequest, normalizeStatsQuery, parseStatsDataContract, queryEchoMatches } from '../utils/frontendContracts';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
+import { errorMessage } from '../utils/errorText';
 import { parseBudgetSettings, type BudgetRule } from '../utils/contracts/budget';
 import type { ReportPeriod } from '../utils/periodReport';
 import { t } from '../i18n';
@@ -103,7 +104,7 @@ export function usePeriodReport({ scope, period, timezone, active }: {
       setData(next);
     } catch (cause) {
       if (!isCurrentRequest(requestId, id)) return;
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       if (isCurrentRequest(requestId, id)) setLoading(false);
     }
