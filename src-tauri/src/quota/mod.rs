@@ -23,7 +23,12 @@ pub(crate) const CODEX_PROVIDER_ID: &str = "openai-codex-local";
 pub(crate) const CLAUDE_PROVIDER_ID: &str = "anthropic-claude-consumer";
 pub(crate) const ANTIGRAVITY_PROVIDER_ID: &str = "google-antigravity-consumer";
 const STALE_AFTER_SECONDS: i64 = 15 * 60;
-const MAX_FUTURE_CLOCK_SKEW_SECONDS: i64 = 5 * 60;
+/// 允许的未来时钟偏移： 5 分钟。
+///
+/// 观测时间比现在晚超过这个数的快照，一律丢弃。
+/// 被 antigravity / codex_sessions / claude / balance / persisted_envelope 与 alerts 共用；
+/// `alerts.rs` 此前另有一份同名同值的私有副本，漂开时两条路径会对同一个上游给出不同结论（ADR-ARCH-501）。
+pub(crate) const MAX_FUTURE_CLOCK_SKEW_SECONDS: i64 = 5 * 60;
 const RECENT_RESULT_REUSE: Duration = Duration::from_secs(5);
 const LAST_GOOD_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const APP_SERVER_TIMEOUT: Duration = Duration::from_secs(3);

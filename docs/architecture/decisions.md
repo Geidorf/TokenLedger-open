@@ -482,6 +482,8 @@
 - [ADR-ARCH-497](#adr-arch-497) 后端接入结果与恢复结果也只留一份：同一批收拢的另外两组
 - [ADR-ARCH-498](#adr-arch-498) 限流状态读写只留一处：两条来源共用 quota/mod.rs
 - [ADR-ARCH-499](#adr-arch-499) 续期失败也算 Unauthorized：判断只留在 classify 里
+- [ADR-ARCH-500](#adr-arch-500) 上游 SSE 的两个上限只留一处
+- [ADR-ARCH-501](#adr-arch-501) 两组影子常量：权威定义已在别处，却另写一份私有副本
 
 ---
 
@@ -11358,3 +11360,73 @@ Rust 侧有 **393 处** `.map_err(|e| e.to_string())` 与 **180 处** `.map_err(
 
 **验证**：`testDebugUnitTest` **986 → 987 条、0 失败**；`lintDebug` 通过（唯一警告是
 SDK XML 版本，与本改动无关）。
+---
+
+## ADR-ARCH-500 上游 SSE 的两个上限只留一处
+
+**背景**：按「同名同值常量跨文件」扫 Rust 时发现 `gateway/content_stream.rs` 与
+`gateway/ledger.rs` 各定义一份 `MAX_SSE_LINE_BYTES = 1024 * 1024` 与
+`MAX_SSE_EVENT_BYTES = 2 * 1024 * 1024`。
+
+**两条路径的失败策略有意不同，不是重复**：
+
+| | `ledger::SseLines`（转发主路径） | `content_capture`（内容采样旁路） |
+|---|---|---|
+| 超限 | 返回 `Err`（拒绝整个响应） | 丢弃该行/事件并标记 `truncated`（继续解析） |
+| 用途 | 决定要不要把上游响应转给客户端 | 决定采样内容要不要截断 |
+
+**但上限值是同一个口径**：「上游 SSE 单行不超过 1MiB、单事件不超过 2MiB」是网关对上游的
+资源边界，不是两个解析器各自的决定。上限各写一份时，漂开会让主路径与采样旁路对**同一个上游**
+给出不同结论（一边在 1MiB 报错、另一边到 2MiB 才报错）。
+
+**做法**：权威定义留在 `content_stream.rs`（`content_capture.rs` 的模块注释本就写着
+「SSE framing 与 stream rendering 住在 `content_stream`」），提升为 `pub(crate)`；
+`ledger.rs` 删本地定义、改 `pub(crate) use super::content_stream::{…}`。
+`server_tests.rs` 的 `ledger::MAX_SSE_LINE_BYTES` 引用经 re-export 保持不变。
+
+**对外行为不变**：两个上限的值、两条路径的失败策略与错误文案都没改。
+
+**验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
+`cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）。
+---
+
+## ADR-ARCH-501 两组影子常量：权威定义已在别处，却另写一份私有副本
+
+**背景**：按「同名同值常量跨文件」扫 Rust 找出 20 组，逐组判断后，4 组是外部平台 API 常量
+（ADR-ARCH-489 已判不收）、1 组是解析器版本号，剩下两组是**我们自己定的业务口径**：
+
+| 常量 | 权威 | 影子副本 | 值 |
+|---|---|---|---|
+| `MAX_FUTURE_CLOCK_SKEW_SECONDS` | `quota/mod.rs`（被 antigravity / codex_sessions / claude / balance/experimental / persisted_envelope / tests 六个模块导入） | `quota/alerts.rs` 私有 | `5 * 60` |
+| `ERROR_CHARS` | `gateway/health.rs` | `gateway/probe.rs` 私有 | `160` |
+
+**为什么这两组值得收**：与备份清单那批同一个理由——漂开的后果是静默的。
+
+- `MAX_FUTURE_CLOCK_SKEW_SECONDS`：语义是「观测时间不能比现在晚 5 分钟以上」。
+  它已经是 `quota` 的权威口径（六个模块导入），而 `alerts.rs` 另写一份——
+  改权威值时 `alerts.rs` 不会跟着变，于是**同一条额度快照**在「告警判定」与
+  「信封校验」两条路径上会得出不同的合法性结论，而两条路径都不报错。
+- `ERROR_CHARS`：`health.rs` 与 `probe.rs` 的 `clip()` 都用它截断上游错误文本。
+  漂开时两个面板会截出不同长度的同一段错误。
+
+**与 ADR-ARCH-489 的界线**（那条判「外部平台 API 常量不收」）：
+
+| | 真相在哪 | 漂开是不是 bug |
+|---|---|---|
+| `CAN_JOIN_ALL_SPACES` / `CREATE_NO_WINDOW` / `STATIONARY` | 平台头文件 | 不是——改它等于改平台语义，收拢反而让「这个值来自 AppKit」变得不透明 |
+| `MAX_FUTURE_CLOCK_SKEW_SECONDS` / `ERROR_CHARS` / `MAX_SSE_*` | **本仓** | 是——我们定的口径，两处不一致就是 bug |
+
+**做法**：
+
+- `quota/mod.rs` 的 `MAX_FUTURE_CLOCK_SKEW_SECONDS` 提升为 `pub(crate)` 并写清语义，
+  `alerts.rs` 删私有副本改 `use super::MAX_FUTURE_CLOCK_SKEW_SECONDS`；
+- `gateway/health.rs` 的 `ERROR_CHARS` 提升为 `pub(crate)`，
+  `probe.rs` 删私有副本改 `use super::health::ERROR_CHARS`。
+
+两个 `clip()` **不收拢**：`health.rs` 的先 `redact(text)` 再截断（抹掉凭据形状），
+`probe.rs` 的直接截断——脱敏要求不同，合并不了。
+
+**对外行为不变**：四个常量的值都没改。
+
+**验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
+`cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）。

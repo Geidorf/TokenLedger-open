@@ -21,10 +21,11 @@ const STORE_FILE: &str = "health-probe-v1.json";
 pub const MIN_INTERVAL_MINS: u32 = 5;
 pub const MAX_INTERVAL_MINS: u32 = 120;
 const DEFAULT_INTERVAL_MINS: u32 = 15;
+use super::health::ERROR_CHARS;
+
 /// Probes kept per provider, newest first.
 pub const KEEP: usize = 12;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
-const ERROR_CHARS: usize = 160;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

@@ -8,6 +8,7 @@
 //! Notification text carries the source name, window name, remaining percent
 //! and reset time — never an account, amount or path.
 
+use super::MAX_FUTURE_CLOCK_SKEW_SECONDS;
 use super::{
     QuotaProviderEnvelope, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
 };
@@ -24,7 +25,6 @@ pub(crate) const DEFAULT_THRESHOLD: u8 = 20;
 pub(crate) const ALLOWED_THRESHOLDS: [u8; 3] = [50, 20, 5];
 const PER_SOURCE_INTERVAL_SECONDS: i64 = 15 * 60;
 const GLOBAL_LIMIT: usize = 4;
-const MAX_FUTURE_CLOCK_SKEW_SECONDS: i64 = 5 * 60;
 /// Sources such as Codex derive `resetsAt` from "seconds until reset", so the
 /// same cycle can drift by a few seconds between observations.
 const RESET_JITTER_SECONDS: i64 = 10 * 60;
