@@ -671,10 +671,7 @@ pub(crate) fn forward(
         return;
     }
     let planned = {
-        let mut sent = SENT
-            .get_or_init(|| Mutex::new(HashMap::new()))
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut sent = poisoned_lock::lock(SENT.get_or_init(|| Mutex::new(HashMap::new())));
         plan_deliveries(&settings, &mut sent, kind, title, body, cost, Utc::now())
     };
     if planned.is_empty() {
@@ -926,10 +923,7 @@ pub async fn test_alert_webhook(
     }
     let now = Utc::now();
     {
-        let mut last = LAST_TEST
-            .get_or_init(|| Mutex::new(HashMap::new()))
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut last = poisoned_lock::lock(LAST_TEST.get_or_init(|| Mutex::new(HashMap::new())));
         if last
             .get(&id)
             .is_some_and(|at| (now - *at).num_seconds() < TEST_INTERVAL_SECONDS)

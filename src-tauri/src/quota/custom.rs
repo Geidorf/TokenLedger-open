@@ -356,10 +356,7 @@ pub(super) fn endpoint_requires_api_key(existing: bool, enabled: bool) -> bool {
 }
 
 pub(super) fn lock_endpoint_mutations() -> MutexGuard<'static, ()> {
-    ENDPOINT_MUTATIONS
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(ENDPOINT_MUTATIONS.get_or_init(|| Mutex::new(())))
 }
 
 pub(super) fn same_endpoint_origin(previous: &str, next: &str) -> bool {

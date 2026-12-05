@@ -27,6 +27,7 @@ mod store;
 mod tests;
 
 use crate::app_paths::AppContext;
+use crate::poisoned_lock;
 use git_probe::{FsGitProbe, GitProbe, NoGitProbe};
 use label::{derive_project, HostEnv, ProjectRef, Resolution, ResolverInput};
 use serde::Serialize;
@@ -430,10 +431,7 @@ struct Slot {
 
 fn slots() -> MutexGuard<'static, HashMap<PathBuf, Slot>> {
     static SLOTS: OnceLock<Mutex<HashMap<PathBuf, Slot>>> = OnceLock::new();
-    SLOTS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(SLOTS.get_or_init(|| Mutex::new(HashMap::new())))
 }
 
 fn current_epoch(db_path: &Path) -> u64 {

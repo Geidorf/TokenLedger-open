@@ -485,10 +485,7 @@ pub(crate) fn clear_codex_local_cache() {
 }
 
 fn persistence_guard() -> MutexGuard<'static, ()> {
-    match QUOTA_PERSISTENCE_LOCK.get_or_init(|| Mutex::new(())).lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    }
+    poisoned_lock::lock(QUOTA_PERSISTENCE_LOCK.get_or_init(|| Mutex::new(())))
 }
 
 pub(crate) fn clear_disabled_provider_data(

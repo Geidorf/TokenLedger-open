@@ -11,15 +11,13 @@
 //! 两份状态各有自己的跨进程锁（`crate::cross_process_lock`），并且都遵循同一条锁序：
 //! 进程内 mutex → 跨进程 SQLite 锁，action 里只做本地文件读写。
 
+use crate::poisoned_lock;
 use std::sync::MutexGuard;
 
 use super::*;
 
 pub(super) fn remote_clear_pending_store_lock() -> MutexGuard<'static, ()> {
-    REMOTE_CLEAR_PENDING_STORE_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(REMOTE_CLEAR_PENDING_STORE_LOCK.get_or_init(|| Mutex::new(())))
 }
 
 pub(super) fn with_remote_clear_pending_cross_process_lock<T>(
@@ -52,10 +50,7 @@ pub(super) fn with_remote_clear_pending_store_lock<T>(
 }
 
 pub(super) fn local_state_process_lock() -> MutexGuard<'static, ()> {
-    LOCAL_STATE_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(LOCAL_STATE_LOCK.get_or_init(|| Mutex::new(())))
 }
 
 pub(super) fn with_local_state_cross_process_lock<T>(

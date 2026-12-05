@@ -1,3 +1,4 @@
+use crate::poisoned_lock;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -34,10 +35,7 @@ pub struct CustomQuotaEndpointConfig {
 }
 
 fn settings_file_lock() -> MutexGuard<'static, ()> {
-    SETTINGS_FILE_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(SETTINGS_FILE_LOCK.get_or_init(|| Mutex::new(())))
 }
 
 fn with_settings_cross_process_lock<T>(

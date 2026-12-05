@@ -419,6 +419,7 @@
 - [ADR-ARCH-434](#adr-arch-434) 三处组件级竞态保护收进权威实现，竞态保护至此全部统一
 - [ADR-ARCH-435](#adr-arch-435) 锁解毒收进 `poisoned_lock`：注释声称已收拢、实际散在 103 处
 - [ADR-ARCH-436](#adr-arch-436) 锁解毒迁完 75 处，剩余 14 处是三类「不该迁或未匹配」
+- [ADR-ARCH-437](#adr-arch-437) 锁解毒全部收完：剩 3 处是语义不同，不是遗漏
 
 ---
 
@@ -9538,4 +9539,27 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 - `get_or_init(|| …)` 形态 11 处：正则未覆盖闭包表达式，可后续手工迁。
 
 **验证**：`clippy --all-targets -- -D warnings` **0 error**、`cargo fmt --check`、
+`cargo test -- --test-threads=1` 1,763 + 5 + 267（与基线逐字一致）。
+
+## ADR-ARCH-437 锁解毒全部收完：剩 3 处是语义不同，不是遗漏
+
+**背景**：ADR-ARCH-436 迁了 75 处，剩 14 处。这轮把其中的 `get_or_init(|| …)` 形态
+（11 处）逐个迁完——**正则覆盖不到闭包表达式**，所以改成按文件精确替换（数量小，不需要正则）。
+
+**做法**：`X.get_or_init(|| …).lock().unwrap_or_else(|p| p.into_inner())` →
+`poisoned_lock::lock(X.get_or_init(|| …))`。覆盖 `quota_sync/local_state`（2）、
+`project_index`、`settings`、`alert_webhook`（2）、`quota/antigravity`、`quota/mod`、`quota/custom`。
+
+**至此全仓的锁解毒只有一种写法**。剩下 3 处是**语义不同**，不是遗漏：
+
+| 位置 | 为什么不同 |
+|---|---|
+| `gateway/content_sampling.rs` 的 `lock()` | 解毒后**还要重置状态**（`configuration = default()`、`revoke_tickets()`、写错误标记）——它不是「取值」，是「取值 + 复位」 |
+| `quota/mod.rs` 与 `scanner/runner.rs` 的 `Condvar::wait` | `wait()` 的 `Err(poisoned)` 是**等待被唤醒时中毒**，不是锁获取失败——`poisoned_lock` 的三个函数都不覆盖这个语义 |
+
+**判据（这轮的收获）**：**「同一个 `poisoned.into_inner()` 字面量」不等于同一个语义**。
+判断依据是「中毒之后做什么」：只取值 → 收进 `poisoned_lock`；
+取值后还要复位 → 那段逻辑本身就是该模块的职责；等待唤醒 → 是 Condvar 的语义。
+
+**验证**：`clippy --all-targets -- -D warnings` 0 error、`cargo fmt --check`、
 `cargo test -- --test-threads=1` 1,763 + 5 + 267（与基线逐字一致）。

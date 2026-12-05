@@ -7,6 +7,7 @@ use super::{
     CODEX_MAX_WINDOW_MINUTES, LAST_GOOD_RETENTION, MAX_FUTURE_CLOCK_SKEW_SECONDS,
     RECENT_RESULT_REUSE, STALE_AFTER_SECONDS,
 };
+use crate::poisoned_lock;
 use chrono::{DateTime, Utc};
 use portable_pty::{native_pty_system, CommandBuilder as PtyCommandBuilder, MasterPty, PtySize};
 use serde_json::{json, Value};
@@ -99,13 +100,7 @@ fn prefer_failure(
 }
 
 fn lock_probe_state() -> MutexGuard<'static, AntigravityProbeState> {
-    match PROBE_STATE
-        .get_or_init(|| Mutex::new(AntigravityProbeState::default()))
-        .lock()
-    {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    }
+    poisoned_lock::lock(PROBE_STATE.get_or_init(|| Mutex::new(AntigravityProbeState::default())))
 }
 
 pub(super) fn clear_antigravity_probe_cache() {
