@@ -487,6 +487,7 @@
 - [ADR-ARCH-502](#adr-arch-502) 「同名 static 跨文件」扫完：9 组全部不收
 - [ADR-ARCH-503](#adr-arch-503) 12 个原因码在安卓会显示「未知」：跨端差集此前无人核
 - [ADR-ARCH-504](#adr-arch-504) 桌面端对 43 个原因码全覆盖，只有安卓缺 12 个；云端白名单有 1 个死码
+- [ADR-ARCH-505](#adr-arch-505) 两个新角度扫完：同名 trait/interface 与多余 pub use
 
 ---
 
@@ -11559,5 +11560,30 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 **为什么值得记**：这条链的三环里，前两环（安卓映射、前端映射）此前都没有守护、
 需要新加判据；第三环看起来一样，实则由**类型系统**守着——
 「看起来同类的问题，守护机制可能完全不同」，扫描时不能只按形态归类。
+
+**验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
+---
+
+## ADR-ARCH-505 两个新角度扫完：同名 trait/interface 与多余 pub use
+
+**一、同名 trait / interface 跨文件**（Rust 2 组、Kotlin 0 组），**全部不收**：
+
+- `PublishIo`（`budget_publish.rs` / `routing_publish.rs` / `usage_dimensions_publish/mod.rs`）：
+  三份方法集**完全不同**（预算 6 个、路由 6 个、维度 12 个），各自服务自己的发布流程。
+  同名但不同契约——与 ADR-ARCH-502 的 `EVALUATION_LOCK` 同类。
+- `Backend`（`autostart.rs` / `autostart/windows.rs`）：前者 4 个方法管自启动快照与开关，
+  后者 3 个方法管注册表槽位读写。
+
+**二、多余 `pub use`**：21 个 `mod.rs` 逐个核 `pub use` 出去的名字是否在 `mod.rs` 之外被引用，
+**严格匹配下 0 个**（与状态页「多余导出 0」一致）。
+
+**扫描口径的一个坑**：第一版正则把 `pub(crate) mod xxx;` 误当成 `pub use`，
+报出 4 个「零引用」（`cloud_session_store` / `ledger_export` / `maintenance` / `stats_rows`）。
+它们其实是 `mod` 声明，被 `#[tauri::command]` 宏按路径注册。
+改成「整行以 `pub use` 开头且不跨行」的严格匹配后归零。
+**与 ADR-ARCH-481 的 `grep` 在 `mod.rs` 失效同类**：扫描 `mod.rs` 时工具口径要先核。
+
+**三、顺带核实：跨层访问已被门禁完整守住**——`FORBIDDEN_EDGES` 六条规则全部生效，
+`KNOWN_EXEMPTIONS` 为空（没有豁免）。
 
 **验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
