@@ -467,6 +467,7 @@
 - [ADR-ARCH-482](#adr-arch-482) 用 `rg` 重扫 Rust 顶层函数：两个口径坑与最终结论
 - [ADR-ARCH-483](#adr-arch-483) 两个同步 SQL 的待清理子句：收拢要引入宏，改补守护测试
 - [ADR-ARCH-484](#adr-arch-484) 昨日统计的 POST 收进 `post_yesterday_rpc`：两处逐字相同的八行
+- [ADR-ARCH-485](#adr-arch-485) `mod.rs` 剩余重复块核完：`cfg` 分支与泛型重载都不是重复
 
 ---
 
@@ -10850,3 +10851,26 @@ context.session_lease.ensure_current(app)?;
 **验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
 `cargo test --lib -- --test-threads=1` 1,767 passed / 0 failed（与基线一致）、
 `check:architecture` 通过（状态页 `commands/mod.rs` 行数同步 10,072→10,074）。
+
+## ADR-ARCH-485 mod.rs 剩余重复块核完：cfg 分支与泛型重载都不是重复
+
+**背景**：ADR-ARCH-484 收拢了 `post_yesterday_rpc` 之后，`commands/mod.rs` 里还剩 8 组
+「8 行逐字相同」的块。逐个核完，结论如下。
+
+| 行 | 性质 | 判定 |
+|---|---|---|
+| 5415 / 5556 | `build_local_behavior_analysis` 与 `build_local_behavior_analysis_with_limit<const SESSION_LIMIT>` 的**参数列表相同** | 后者是泛型重载、前者委托给它——**正确的复用**，不是重复 |
+| 5878 / 5968 | 四个查询函数都调 `append_stats_filters_with_entity` 拼 SQL | 调同一个辅助函数不是重复实现 |
+| 7741 / 7760 | 壁纸更新的 `#[cfg(target_os = "macos")]` 与 `#[cfg(not(target_os = "macos"))]` 两个分支 | **条件编译**——运行时只有一份生效，从不同时存在 |
+| 8100-8104 / 8146-8150 | 上一轮那个 SQL 子句（5 个重叠窗口） | ADR-ARCH-483 已决策：守护测试已补，收拢需引入宏 |
+
+**7741 / 7760 那组特别值得写清**：文本上看是「6 行逐字相同」，
+但它们分处 `#[cfg(target_os = "macos")]` 与 `#[cfg(not(target_os = "macos"))]` 两个块里。
+**条件编译的两个分支从不同时编译进同一个二进制**——收拢它们要把 `cfg` 提到辅助函数，
+而两个分支的差异（macOS 走动态背景 / 其他平台走静态 PNG）本身就是要分开编译的。
+
+**判断标准（补充 ADR-ARCH-474 的清单）**：
+文本相同还要看**它们是否会同时存在于一次构建里**。
+`cfg` 分支、泛型重载、trait 实现这三类即使文本相同也不是重复。
+
+**验证**：本批无代码改动，仅核实与记录。
