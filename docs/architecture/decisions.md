@@ -436,6 +436,7 @@
 - [ADR-ARCH-451](#adr-arch-451) 带忙碌态的异步操作只留一处：`useBusyAction`
 - [ADR-ARCH-452](#adr-arch-452) 最后 5 处 `String(cause)` 噪音改用 `userFacingErrorText`
 - [ADR-ARCH-453](#adr-arch-453) 集合成员切换只留一处：`toggleSetMember`
+- [ADR-ARCH-454](#adr-arch-454) 三类告警的 `run_alerts` 与四处 `load_settings`：核实与不合并的理由
 
 ---
 
@@ -9967,3 +9968,38 @@ error = null, lastUpdatedEpochMillis = null, showingCachedData = false) }`——
 **验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿
 （332 通过 + 1 跳过）、`vitest run` 2,376 条全绿、`check:architecture` 通过
 （模块 244→245、依赖 1052→1054）。
+
+## ADR-ARCH-454 三类告警的 `run_alerts` 与四处 `load_settings`：核实与不合并的理由
+
+**背景**：扫 Rust 侧跨文件重复时找到两组形似的东西，逐个核实后结论都是**不合并**，理由写在这里，
+免得下一个人再花一遍力气。
+
+### 第一组：三类告警的 `run_alerts`（预算 / 用量异常 / 额度）
+
+三处的骨架相同：`alert_state::run_round(...)` → `alert_delivery::deliver_alerts(...)` → 返回 planned。
+
+**不合并**：三处各有**独立的状态文件、独立的锁、不同的字节上限**——
+`budget_alert_state.json` / `usage_anomaly_alert_state.json` / `quota_alert_state.json`，
+`EVALUATION_LOCK` 三把，`MAX_STATE_BYTES` 分别是 256K / 128K / 256K。
+合并会强制三类提醒**共享一把锁和同一个上限**，额度提醒的评估会被预算提醒阻塞——
+那是真实的隔离与性能损失，不是「更规整」。
+
+ADR-ARCH-177 已经收拢了真正该收的那一层（**投递策略**：逐条发通知 + 无论成败都转 webhook）。
+`run_alerts` 剩下的差异是各自的领域参数，不是重复的策略。
+
+### 第二组：四处 `load_settings`
+
+四处都是「读私有文件 → 解析 JSON → 兜底默认值」，骨架逐字相同。
+`private_state::load_json` 的文档注释正是为这件事写的（「三套告警各自维护一份状态文件，写法逐字相同……
+它是**一条策略**，不该有三份实现」）。
+
+**核实结果**：那条注释描述的问题**已经解决了**——三套告警的 `load_state` 现在都走
+`alert_state::run_round` → `private_state::load_json`，`load_json` 的调用方是 `alert_state.rs`。
+注释说的是历史状态，但结论仍成立。
+
+**剩下四处是设置文件，不合并**：它们读的是**用户设置**而非提醒状态，后处理各不相同——
+预算要 `settings_from_value`（规则逐条解析，旧/新版本读不了的行各自丢弃）、
+额度要 `QuotaAlertSettings::sanitized`、用量异常无后处理、webhook 要逐条 `filter_map`（新增的 kind 跳过而非致命）。
+给 `load_json` 加「解析后映射」参数会让它从一条策略变成通用读取器，而四处里只有一处能直接受益。
+
+**验证**：本批无代码改动，仅核实与记录。`cargo check --lib` 通过。
