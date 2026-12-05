@@ -385,6 +385,7 @@
 - [ADR-ARCH-400](#adr-arch-400) e2e 的 16 条常红：一条是测试自己的语言假设，一条是动画中途量盒子
 - [ADR-ARCH-401](#adr-arch-401) 对端 wire 记录只定义一次：本机导入与共享的天共用 `WireRecord`
 - [ADR-ARCH-402](#adr-arch-402) `CodexPreview` 与 `AgentPreview` 是同一个形状：删掉第二份
+- [ADR-ARCH-403](#adr-arch-403) dev mock 不再手抄生产类型：`MockEndpoint` / `MockBudgetRule` 删掉
 
 ---
 
@@ -8681,3 +8682,33 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 
 **验证**：`cargo clippy --all-targets -- -D warnings`、`cargo fmt --check`、
 `cargo test -- --test-threads=1` 1,763 + 5 + 267 全绿。
+
+## ADR-ARCH-403 dev mock 不再手抄生产类型：`MockEndpoint` / `MockBudgetRule` 删掉
+
+**背景**：`src/devMockAlertWebhook.ts` 的 `MockEndpoint` 与 `src/devMockTauri.ts` 的 `MockBudgetRule`
+是生产契约 `WebhookEndpoint` / `BudgetRule` 的**手抄副本**——字段逐字相同，只是把枚举宽化成
+`string`、把 `lastResult` 内联展开。dev mock 正是浏览器预览与 e2e 走的路径。
+
+**风险**：生产契约加字段或收紧枚举时，手抄件不会报错，于是浏览器预览返回一份与真实后端**不同形**
+的对象。而预览的存在理由就是提前发现这类差异——它自己成了差异的来源。
+
+**做法**：两个 mock 直接 `import type` 生产类型（`dev-mock` 层不在 `FORBIDDEN_EDGES` 的任何禁止项里，
+允许依赖 `utils/contracts`）。`MockEndpoint` / `MockBudgetRule` 删除；窄化处显式断言
+（`as WebhookPlatform` / `as AlertKind[]` / `as BudgetRule[]`）只留在**来自 `unknown` payload** 的入口，
+类型本身不再有第二份。
+
+**同批排查了另外五组「字段完全相同」的类型，判断都是不合并**：
+1. `contracts/costProfile::Draft`（全字段可选的逐字段解析中间态）与 `types::CostSubscriptionPlan`（权威契约）；
+2. `routingScene::ExternalLiveSnapshot` 与 `usePeerLive::PeerLiveSnapshot`：后者是后端 wire 契约
+   （`id: number`），前者是场景层契约（`id: string`），`toExternalSnapshot` 是刻意的适配边界；
+3. `AlertWebhookCard::Draft`（表单草稿，`id: string | null`）与 `useAlertWebhooks::EndpointInput`（提交体）；
+4. `WallpaperPreview::WallpaperPreviewImage` 与 `devMockWallpaperPreview::MockWallpaperPreview`；
+5. `devMockTauri` 的 `LocalStatsSnapshot` 类 oracle 副本（自述用途）。
+
+**判据（与 ADR-ARCH-402 同一套三问，这里补第四问）**：字段相同 ≠ 同一语义。要问：
+**序列化出去是同一份契约吗 / 类型差异是否为了性能或所有权 / 其中一份是否是刻意保留的旧实现 /**
+**其中一份是不是「边界上的适配」**（wire ↔ 场景、提交体 ↔ 草稿、解析中间态 ↔ 权威）——
+第四问是这批的多数答案：适配层有存在理由，合并会把两个层的语义压成一个。
+
+**验证**：`typecheck`、`lint`、`check:architecture`、`check:exports`、`test:unit` 2,359、
+`test:frontend` 333、`vite build`、`test:e2e` **632 passed / 0 failed**。

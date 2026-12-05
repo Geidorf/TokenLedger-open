@@ -42,6 +42,7 @@ import { mockWallpaperPreview } from './devMockWallpaperPreview';
 import { SESSION_DETAIL_FIXTURE_ID, sessionDetailFixtureRows } from './devMockSessionDetail';
 import { attachE2eHarness, resolveE2eOverride } from './devMockE2e';
 import { COST_PROFILE_DEFAULT_CNY_PER_USD, checkCostProfileInput, isCostProfileCleared } from './utils/contracts/costProfile';
+import type { BudgetRule, BudgetSettings } from './utils/contracts/budget';
 
 const MOCK_BACKUP_DIR = '~/Documents/TokenLedger Backups';
 let mockBackupAuto = {
@@ -1562,23 +1563,15 @@ let mockSettings: AppSettings = normalizeMockClaudeToggles({
   model_access_version: 1,
 });
 let mockQuotaSyncStatus: QuotaSyncStatus = { enabled: false, state: 'disabled' };
-interface MockBudgetRule {
-  id: string;
-  enabled: boolean;
-  period: 'day' | 'week' | 'month';
-  metric: 'cost' | 'tokens';
-  scopeKind: 'all' | EntityKind | 'provider';
-  scopeId: string;
-  limit: number;
-  warnPercent: number;
-}
-let mockBudgetSettings: { notify: boolean; syncToPhone: boolean; rules: MockBudgetRule[] } = { notify: false, syncToPhone: false, rules: [] };
+// 预算规则直接用 `utils/contracts/budget` 的 `BudgetRule`：此前这里手抄了一份 `MockBudgetRule`，
+// 生产契约加字段或收紧 `scopeKind` 时这里不会报错，浏览器预览就会返回不同形的对象。
+let mockBudgetSettings: BudgetSettings = { notify: false, syncToPhone: false, rules: [] };
 let mockPeriodReportSettings = { weekly: true, monthly: false };
 
 /** 与 `budget.rs` 同一读法：从同一份本机统计取今日 / 本周 / 本月的合计或分组行。 */
 function mockBudgetStatus() {
   const range = { day: 'today', week: 'week', month: 'month' } as const;
-  const snapshot = (period: MockBudgetRule['period']) => statsForQuery({ range: range[period], tokenMode: 'effective' }) as unknown as Record<string, unknown>;
+  const snapshot = (period: BudgetRule['period']) => statsForQuery({ range: range[period], tokenMode: 'effective' }) as unknown as Record<string, unknown>;
   const month = snapshot('month');
   const group = (stats: Record<string, unknown>, key: string) =>
     (stats[key] && typeof stats[key] === 'object' ? stats[key] : null) as Record<string, { total?: number; cost?: number | null }> | null;
@@ -2263,7 +2256,7 @@ export function installDevMockTauri() {
         mockBudgetSettings = {
           notify: next.notify === true,
           syncToPhone: next.syncToPhone === true,
-          rules: Array.isArray(next.rules) ? next.rules.slice(0, 32) as MockBudgetRule[] : [],
+          rules: Array.isArray(next.rules) ? next.rules.slice(0, 32) as BudgetRule[] : [],
         };
         return mockBudgetSettings;
       }
