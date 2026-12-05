@@ -11,7 +11,6 @@
 // Tauri 2 builder below makes the React UI canonical and removes the
 // eframe dependency from the build.
 
-
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
