@@ -2571,8 +2571,10 @@ export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFil
   const modClaim = /`commands\/mod\.rs` \*\*([\d,]+) 行\*\*/u.exec(doc);
   if (modClaim) expect('status-mod-lines', linesOf('src-tauri/src/commands/mod.rs'), Number(modClaim[1].replaceAll(',', '')));
   // 词表与契约文件的行数也在这张表里，同样会漂——`i18n/zh.ts` 已经错过两次。
-  // `npm run check` 的步数：状态页写「补入后为 **N 步**」，N 就是 `run-checks.mjs` 的 checks 数组长度。
-  const stepClaim = /\u540e\u4e3a \*{0,2}(\d+) \u6b65\*{0,2}/u.exec(doc);
+  // `npm run check` 的步数：N 就是 `run-checks.mjs` 的 checks 数组长度。
+  // 状态页有两种措辞（「补入后为 **N 步**」与「已整段跑通 N 步」），两种都要核——
+  // 此前只匹配前一种，改成后一种措辞时判据静默失效、步数漂到 47（实际 48）才发现（ADR-ARCH-515）。
+  const stepClaim = /(?:\u540e\u4e3a|\u8dd1\u901a)\s+\*{0,2}(\d+)\s*\u6b65/u.exec(doc);
   if (stepClaim) {
     try {
       const pipeline = readFile(path.join(root, 'scripts', 'run-checks.mjs'));
@@ -2584,6 +2586,20 @@ export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFil
       // 读不到流水线脚本时跳过（判据不该因为缺文件而红）。
     }
   }
+
+  // 判据条数：`export function find*` 的个数加 1（`evaluateArchitecture` 是汇总函数，
+  // 也算一条判据）。此前这个数字没被核，只核了判据脚本的个数（ADR-ARCH-515）。
+  const judgeCountClaim = /`check-architecture\.mjs` \u5185 \*\*(\d+) \u6761/u.exec(doc);
+  if (judgeCountClaim) {
+    try {
+      const source = readFile(path.join(root, 'scripts', 'check-architecture.mjs'));
+      const finders = new Set([...source.matchAll(/export function (find\w+)/gu)].map((match) => match[1]));
+      expect('status-judge-count', finders.size + 1, Number(judgeCountClaim[1]));
+    } catch {
+      // 读不到判据脚本时跳过。
+    }
+  }
+
 
   // 判据脚本的个数同样能从仓库算出来——它写在「机器判据」那一行，会随新增判据漂。
   const judgeClaim = /`scripts\/check-\*\.mjs` 共 \*\*(\d+) 个\*\*/u.exec(doc);
