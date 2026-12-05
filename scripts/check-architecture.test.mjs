@@ -30,6 +30,7 @@ import {
   findLayerDocDrift,
   LAYER_ORDER,
   findStatusPageDrift,
+  findStatusPageAnchorDrift,
   findAdrDrift,
   findDocPathDrift,
   findDuplicateDocHeadings,
@@ -90,6 +91,25 @@ function fixture(files) {
 function graphOf(root) {
   return buildGraph(root, collectSourceFiles(root));
 }
+
+test('状态页缺少某项声明的锚点必须报出来', () => {
+  const root = fixture({
+    'docs/architecture/README.md': [
+      '| 结构决策 | **10 条 ADR** |',
+      '| 最大的 Rust 文件 | `commands/mod.rs` **1,234 行** |',
+      '| 全量门禁 | `npm run check` 已整段跑通 47 步 |',
+      '| 机器判据 | `check-architecture.mjs` 内 **46 条**；`scripts/check-*.mjs` 共 **18 个** |',
+      '| 文案棘轮 | → **434 条 / 20 文件** |',
+      // 「门禁步数」与「判据条数」之外的锚点都在；这里故意删掉敏感词存量那一行。
+    ].join(String.fromCharCode(10)),
+  });
+  const drift = findStatusPageAnchorDrift(root);
+  assert.deepEqual(drift.map((entry) => entry.signature), ['status-anchor-sensitive']);
+});
+
+test('真实仓库的状态页七项锚点齐全', () => {
+  assert.deepEqual(findStatusPageAnchorDrift(), []);
+});
 
 test('注释里的 import 文本不算依赖', () => {
   const root = fixture({

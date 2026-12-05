@@ -2549,6 +2549,50 @@ export function findAdrDrift(root = ROOT, readFile = (file) => fs.readFileSync(f
   return drift;
 }
 
+/**
+ * 状态页的每一项声明都必须能被判据读到。
+ *
+ * 为什么需要这一条（ADR-ARCH-516）：`findStatusPageDrift` 的八项都写成
+ * `if (xxxClaim) expect(...)`——**匹配不到就静默跳过**，于是「文档改了措辞」
+ * 会让判据悄悄不再核任何东西，而门禁照样绿。ADR-ARCH-515 的 `stepClaim` 就是这样
+ * 失效的：正则只匹配「补入后为 N 步」，README 改成「已整段跑通 N 步」后判据静默失效。
+ *
+ * 这条元判据把「匹配不到」从静默变成报错：状态页必须同时包含这八个锚点，
+ * 缺任何一个就说明某项声明失去了守护。
+ *
+ * 锚点用**宽松**的模式（只要求关键字与数字同时出现），比 `findStatusPageDrift` 的
+ * 精确正则更宽——这样措辞小幅调整不会误报，而整项删掉一定会报。
+ */
+export const STATUS_PAGE_ANCHORS = [
+  { kind: 'status-anchor-adr-count', pattern: /\d+\s*\u6761\s*ADR/u, what: 'ADR 条数' },
+  { kind: 'status-anchor-mod-lines', pattern: /commands\/mod\.rs.{0,20}\d/u, what: 'commands/mod.rs 行数' },
+  { kind: 'status-anchor-gate-steps', pattern: /(?:\u540e\u4e3a|\u8dd1\u901a).{0,10}\d+\s*\u6b65/u, what: '门禁步数' },
+  { kind: 'status-anchor-judge-count', pattern: /check-architecture\.mjs.{0,20}\d+\s*\u6761/u, what: '判据条数' },
+  { kind: 'status-anchor-judge-scripts', pattern: /check-\*\.mjs.{0,20}\d+\s*\u4e2a/u, what: '判据脚本数' },
+  { kind: 'status-anchor-copy', pattern: /\d+\s*\u6761\s*\/\s*\d+\s*\u6587\u4ef6/u, what: '文案棘轮条数与文件数' },
+  { kind: 'status-anchor-sensitive', pattern: /\u5b58\u91cf.{0,10}\d+/u, what: '敏感词存量' },
+];
+
+export function findStatusPageAnchorDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  if (!fs.existsSync(path.join(root, 'docs', 'architecture', 'README.md'))) return [];
+  let doc;
+  try {
+    doc = readFile(path.join(root, 'docs', 'architecture', 'README.md'));
+  } catch {
+    return [];
+  }
+  const drift = [];
+  for (const { kind, pattern, what } of STATUS_PAGE_ANCHORS) {
+    if (pattern.test(doc)) continue;
+    drift.push({
+      kind,
+      signature: kind,
+      detail: `状态页里找不到「${what}」的声明——findStatusPageDrift 的对应正则匹配不到时**静默跳过**，所以这项数字已经失去守护。请检查措辞是否还含该锚点。`,
+    });
+  }
+  return drift;
+}
+
 export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let doc;
   try {
@@ -2836,6 +2880,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const untestedJudges = findUntestedJudges(root);
   const docScriptRefs = findDocScriptRefs(root);
   const statusPageDrift = findStatusPageDrift(root);
+  const statusPageAnchorDrift = findStatusPageAnchorDrift(root);
   const adrDrift = findAdrDrift(root);
   const docPathDrift = findDocPathDrift(root);
   const duplicateHeadingDrift = findDuplicateDocHeadings(root);
@@ -2912,6 +2957,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...untestedJudges,
     ...docScriptRefs,
     ...statusPageDrift,
+    ...statusPageAnchorDrift,
     ...adrDrift,
     ...docPathDrift,
     ...duplicateHeadingDrift,

@@ -20,7 +20,7 @@
 
 | 判据 | 配套测试 | 状态 |
 |---|---|---|
-| `check-architecture.mjs` | `check-architecture.test.mjs` | 105 条 |
+| `check-architecture.mjs` | `check-architecture.test.mjs` | 107 条 |
 | `check-workflow-runs.mjs` | `check-workflow-runs.test.mjs` | 7 条 |
 | `check-hardcoded-copy.mjs` | `check-hardcoded-copy.test.mjs` | 14 条 |
 | `check-unused-exports.mjs` | `check-unused-exports.test.mjs` | 8 条 |
@@ -75,7 +75,7 @@
 | `build-guide-site.test.mjs` | build-guide-site 的链接重写判据测试 | CI 工作流 |
 | `bundle-budget.mjs` | 包体预算的判据库（分组上限、余量计算）；CLI 包装是 check-bundle-budget.mjs | CI 工作流、被 check-bundle-budget.mjs、tests/frontend-contracts.test.mjs 引用 |
 | `check-android-kotlin.mjs` | 本机 Gradle 跑不了任何真实 task（Windows 上的 AF_UNIX/NIO 全局故障，见 | `npm run android:check:offline` |
-| `check-architecture.mjs` | 架构判据（46 条）：分层方向、原型/mock 泄漏、依赖环、未锚定切片、环境变量与持久化文件清单漂移、脚本索引、判据测试覆盖、门禁接入 CI、状态页数字、架构地图分层表、**ADR 索引完整与引用落地**、**当前事实类文档里的路径必须存在**、**当前事实类文档里同级标题不得重复**、**跨端格式化黄金用例必须存在且三端都在读**、**Supabase 迁移编号必须唯一且格式正确**、**安卓资源键在同语言内必须唯一**、**本表自测条数必须等于测试文件里的 `test(` 个数**、**设计文档里的「当前 schema 版本」必须等于代码里的最大版本**、**每个顶层 Rust 模块都必须进架构地图**、**安卓加密信封只允许白名单两处**、**每份契约都必须被引用**、**每条判据的测试必须构造违规样本**、**安卓偏好文件必须登记**、**本地门禁覆盖 CI 里不需外部环境的每一步**、**required-gates 点名的门禁必须存在**、**文档里点名的 npm 脚本必须存在**、**`cargo test` 必须带 `-- --test-threads=1`**、**工具链版本在 README、`engines`、CI 与 `rust-toolchain.toml` 四处必须一致**、**安卓字符串的占位符必须跨语言一致且不得是 Kotlin 插值**、**给用户看的错误文案不得直接 `String(cause)`**、**安卓系统栏图标深浅只允许在 `LedgerMaterialTheme.kt` 一处设置**、**后端线协议类型（备份清单 / 接入结果 / 恢复结果）只允许定义一份 struct**、**安卓可能收到的 quota 原因码必须在 Kotlin 映射表里**、**契约注册表的每个码必须在前端映射表里（零缺口）**、**每个注册的命令必须有 devMock（handler/ACL 由 tests/tauri-command-acl.test.mjs 守）** | `npm run check:architecture`、被 check-architecture.test.mjs 引用 |
+| `check-architecture.mjs` | 架构判据（47 条）：分层方向、原型/mock 泄漏、依赖环、未锚定切片、环境变量与持久化文件清单漂移、脚本索引、判据测试覆盖、门禁接入 CI、状态页数字、架构地图分层表、**ADR 索引完整与引用落地**、**当前事实类文档里的路径必须存在**、**当前事实类文档里同级标题不得重复**、**跨端格式化黄金用例必须存在且三端都在读**、**Supabase 迁移编号必须唯一且格式正确**、**安卓资源键在同语言内必须唯一**、**本表自测条数必须等于测试文件里的 `test(` 个数**、**设计文档里的「当前 schema 版本」必须等于代码里的最大版本**、**每个顶层 Rust 模块都必须进架构地图**、**安卓加密信封只允许白名单两处**、**每份契约都必须被引用**、**每条判据的测试必须构造违规样本**、**安卓偏好文件必须登记**、**本地门禁覆盖 CI 里不需外部环境的每一步**、**required-gates 点名的门禁必须存在**、**文档里点名的 npm 脚本必须存在**、**`cargo test` 必须带 `-- --test-threads=1`**、**工具链版本在 README、`engines`、CI 与 `rust-toolchain.toml` 四处必须一致**、**安卓字符串的占位符必须跨语言一致且不得是 Kotlin 插值**、**给用户看的错误文案不得直接 `String(cause)`**、**安卓系统栏图标深浅只允许在 `LedgerMaterialTheme.kt` 一处设置**、**后端线协议类型（备份清单 / 接入结果 / 恢复结果）只允许定义一份 struct**、**安卓可能收到的 quota 原因码必须在 Kotlin 映射表里**、**契约注册表的每个码必须在前端映射表里（零缺口）**、**每个注册的命令必须有 devMock（handler/ACL 由 tests/tauri-command-acl.test.mjs 守）** | `npm run check:architecture`、被 check-architecture.test.mjs 引用 |
 | `check-workflow-runs.mjs` | 工作流写法判据：`run:` 不得是裸多行值（YAML 会把它折叠成一条命令，让后续门禁变成参数） | `npm run check:workflows` |
 | `check-workflow-runs.test.mjs` | 上面那条判据的测试 | `npm run test:workflows` |
 | `check-hardcoded-copy.mjs` | 文案门禁三条规则：硬编码文案棘轮（**两个表面各一份基线**——桌面 `hardcoded-copy-baseline.json`、安卓 `android-copy-baseline.json`）、模块级表不得直接调 `t()`、不得自己拼 locale 三元组 | `npm run check:copy` |
