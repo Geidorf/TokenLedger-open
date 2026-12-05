@@ -484,6 +484,7 @@
 - [ADR-ARCH-499](#adr-arch-499) 续期失败也算 Unauthorized：判断只留在 classify 里
 - [ADR-ARCH-500](#adr-arch-500) 上游 SSE 的两个上限只留一处
 - [ADR-ARCH-501](#adr-arch-501) 两组影子常量：权威定义已在别处，却另写一份私有副本
+- [ADR-ARCH-502](#adr-arch-502) 「同名 static 跨文件」扫完：9 组全部不收
 
 ---
 
@@ -11445,3 +11446,26 @@ SDK XML 版本，与本改动无关）。
 
 **验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
 `cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）。
+---
+
+## ADR-ARCH-502 「同名 static 跨文件」扫完：9 组全部不收
+
+**背景**：ADR-ARCH-501 按「同名同值常量跨文件」扫了 20 组，收了 4 组。姊妹维度是
+「同名 static 跨文件」——常量是编译期值，static 是**运行期共享可变状态**，
+「共享可变状态」在架构上是更敏感的东西（验收标准里点名要消除的）。
+
+实测 9 组，逐组判定**全部不收**：
+
+| 组 | 出现处 | 为什么不收 |
+|---|---|---|
+| `KEYRING_READ_FAILURES` | `quota/custom.rs`、`quota/balance/mod.rs` | **名字与用途相同但语义不同**：custom 用 `HashMap<String, String>` 缓存**失败原因**（重试时返回缓存的原始错误文案）；balance 用 `HashSet<String>` 只记 id、失败一律返回 `KeyRead::Unavailable`，并额外校验 key 内容（非空 / 长度 / 无控制字符）。数据结构、返回类型与校验逻辑都不同 |
+| `EVALUATION_LOCK` | `budget.rs`、`quota/alerts.rs`、`usage_anomaly.rs` | 三把锁都传给同一个 `alert_state::run_round`，但各自保护**不同的状态文件**（`budget alert state` / `quota alert state` / 用量异常）。合并成一把会让三类告警互相阻塞——锁必须按被保护的资源分 |
+| `CACHE`、`COUNTER`、`NEXT`、`SEQUENCE`、`STATUS`、`TEMP_COUNTER`、`TEST_COUNTER` | 各模块与测试文件 | 模块私有的计数器与缓存，名字相同纯属通用命名习惯（`COUNTER` 19 处、`TEST_COUNTER` 7 处） |
+
+**由此补一条判定标准**（与 ADR-ARCH-501 的「改这个值时该不该一起改」互补）：
+
+> **共享可变状态看的是「它保护/缓存的是不是同一个东西」**，而不是名字或类型。
+> 两把同名同类型的锁保护不同资源时，合并会把不相关的并发串行化——
+> 这是**引入**耦合，不是消除重复。
+
+**验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
