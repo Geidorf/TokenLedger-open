@@ -473,6 +473,7 @@
 - [ADR-ARCH-488](#adr-arch-488) 已扫尽角度清单的完整版：13 个角度与各自的收尾结论
 - [ADR-ARCH-489](#adr-arch-489) `impl` 块内联常量扫完：4 组全是外部平台 API 常量
 - [ADR-ARCH-490](#adr-arch-490) 任务池里有过时记录：核实两条「待清理/待决定」的现状
+- [ADR-ARCH-491](#adr-arch-491) 有上限的 HTTP 响应体读取只留一处：`bounded_http.rs`
 
 ---
 
@@ -11014,3 +11015,30 @@ context.session_lease.ensure_current(app)?;
 **做法**：本批只更新任务池里那条过时记录，并把核实结论写在这里。
 
 **验证**：`check:docs` 与 `check:sensitive` 通过。
+
+## ADR-ARCH-491 有上限的 HTTP 响应体读取只留一处：bounded_http.rs
+
+**背景**：`commands/price_feed`（在线价格表）与 `models_dev`（模型目录）各写一遍
+**逐字相同**的约 20 行：GET → 查状态 → 查 `Content-Length` → 流式读 chunk 并累计字节数上限。
+差异只有上限值（2 MB / 12 MB）、URL 与错误文案（「服务器」/「接口」）。
+
+**为什么值得收**：这段最容易写错的是**两道上限检查**——先看 `Content-Length`、
+再在流式读取里累计。**只写第一道**时，chunked 响应（没有 `Content-Length`）会一路读进内存；
+**只写第二道**时，超大响应会先被整个读进来才检查。两种漏法都不会报错，
+只在对方服务器用 chunked 传输时暴露。
+
+**做法**：新建 `src-tauri/src/bounded_http.rs` 导出
+`fetch_bounded_bytes(client, url, max_bytes, label)`；两处改为委托。
+`label` 参数保持各自的错误文案说法——那是有意的差异。
+
+**与 ADR-ARCH-463 那组的区别**：那条记的是 `gateway/anthropic.rs` 与 `gateway/convert.rs` 的
+校验文案重复，结论是「两个不同协议，不合并」。这组不同——**两处读的是同一件事**
+（带上限的 HTTP 响应体），只有上限值与文案不同。
+
+**怎么找到的**：ADR-ARCH-490 核实任务池时顺手重测了 (W) 条目的重复中文消息（28 → 27 条），
+在 27 条里看到 `price_feed.rs` / `models_dev.rs` 的三条网络错误文案，
+顺着查下去发现它们背后是同一段逻辑的两份实现——**重复的文案只是重复逻辑的表象**。
+
+**验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
+`cargo test --lib -- --test-threads=1` 1,767 passed / 0 failed（与基线一致）、
+`check:architecture` 通过（新模块已登记进架构地图的「共享机制」表）。

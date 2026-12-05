@@ -319,33 +319,7 @@ fn decide(
 }
 
 async fn fetch_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| format!("网络请求失败：{error}"))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!("服务器返回 HTTP {status}"));
-    }
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
-    {
-        return Err("响应超过允许大小".to_string());
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| format!("读取响应失败：{error}"))?
-    {
-        if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-            return Err("响应超过允许大小".to_string());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
+    crate::bounded_http::fetch_bounded_bytes(client, url, MAX_RESPONSE_BYTES, "服务器").await
 }
 
 async fn fetch_feed() -> Result<(TableMeta, Vec<u8>), String> {

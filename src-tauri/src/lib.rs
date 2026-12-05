@@ -27,6 +27,7 @@ mod alert_webhook;
 mod app_paths;
 mod autostart;
 mod blocking_task;
+mod bounded_http;
 mod budget;
 mod budget_publish;
 mod cache;
