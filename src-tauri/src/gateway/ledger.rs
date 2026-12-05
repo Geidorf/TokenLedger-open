@@ -93,8 +93,8 @@ impl Usage {
     }
 }
 
-pub const MAX_SSE_LINE_BYTES: usize = 1024 * 1024;
-pub const MAX_SSE_EVENT_BYTES: usize = 2 * 1024 * 1024;
+// SSE 上限是网关的统一资源边界，权威定义在 `content_stream`（ADR-ARCH-500）。
+pub(crate) use super::content_stream::{MAX_SSE_EVENT_BYTES, MAX_SSE_LINE_BYTES};
 
 /// Split into complete lines without permitting an unterminated line or
 /// multi-line event to retain unbounded memory. CRLF counts toward the limits.

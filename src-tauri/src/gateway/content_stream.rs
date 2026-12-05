@@ -7,8 +7,14 @@
 use super::content_sanitize::sanitize_argument;
 use serde_json::{json, Map, Value};
 
-pub(super) const MAX_SSE_LINE_BYTES: usize = 1024 * 1024;
-pub(super) const MAX_SSE_EVENT_BYTES: usize = 2 * 1024 * 1024;
+/// 上游 SSE 的资源边界：单行不超过 1MiB、单事件不超过 2MiB。
+///
+/// 这是**网关对上游的统一口径**，不是某个解析器自己的决定（ADR-ARCH-500）：
+/// `ledger::SseLines`（转发主路径，超限返回 Err）与 `content_capture`（内容采样旁路，
+/// 超限丢弃该行/事件并标记 truncated）用同一组上限，但失败策略有意不同。
+/// 上限若各写一份，漂开时两条路径会对同一个上游给出不同结论。
+pub(crate) const MAX_SSE_LINE_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_SSE_EVENT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_TOOL_CALLS: usize = 128;
 const MAX_IDENTIFIER_BYTES: usize = 256;
 
