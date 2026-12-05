@@ -442,6 +442,7 @@
 - [ADR-ARCH-457](#adr-arch-457) 判据不是越多越好：loadingMode 那处为什么不立
 - [ADR-ARCH-458](#adr-arch-458) 发布去重的记账结构只留一处：`cloud_snapshot::Published`
 - [ADR-ARCH-459](#adr-arch-459) 一轮评估开头的「清理 + 开关」只留一处：`prepare_round`
+- [ADR-ARCH-460](#adr-arch-460) 删掉安卓 6 个零引用的 internal 函数
 
 ---
 
@@ -10128,3 +10129,28 @@ check:architecture 与 check:docs 通过。
 
 **验证**：cargo fmt --check 通过、clippy --all-targets -- -D warnings 0 警告、
 cargo test --lib -- --test-threads=1 1,763 passed / 0 failed（与基线一致）。
+
+## ADR-ARCH-460 删掉安卓 6 个零引用的 internal 函数
+
+**背景**：扫安卓主源码的 `internal`/`public fun`（651 个）找「声明了但全仓零引用」。
+命中 31 个，逐个核对后分成三类：
+
+| 命中 | 判定 |
+|---|---|
+| `smoothCurveSegments` / `filterModelsForTool` / `donutSliceAtOffset` / `dashboardStatusMaxLines` / `chartXFractions` / `shareLayoutSignature` 等 | **测试源集有真实调用方**，是测试覆盖的纯逻辑，保留 |
+| `*PreviewContent` 系列（`V2ChartQuotaPreview` / `V2CustomRangeDialog` / `V2FilterControls` 等） | 只服务截图基准，任务池已定性不迁、保留 |
+| `buildSmoothCurvePath` / `v2SignedTokens` / `v2SignedMoney` / `v2ModelTokens` / `v2ModelEffectiveTokens` / `renderSource` | **零引用、无 KDoc 引用、无文档记录 → 删除** |
+
+**为什么删而不是留**：`v2ModelEffectiveTokens` 注释写着「有效 Token 恒等于 输入+输出，
+不回退到 model.total（与桌面/Rust/Supabase 口径一致）」——听起来像口径守卫，
+但它只被同样零引用的 `v2ModelTokens` 调用，两个一起构成死代码。
+留着它们的代价是：下一个人读注释会以为「口径在这里守」，改口径时来找它，
+却不知道它根本没生效。**注释描述的约束与实际不符，比没有注释更糟**。
+
+**做法**：删 6 个函数 + 随之变成未使用的 6 个 import。**判据立刻抓到连带影响**：`findAndroidUnusedResourceDrift` 报出 5 个字符串资源（`quota_source_{stable,experimental,plan_dependent,configured,unsupported}`，中英各一份）变成孤儿——它们只为 `renderSource` 服务。一并删掉，共净删 64 行。
+
+**与 ADR-ARCH-045 的区别**：那条扫的是 Rust 侧，15 个命中全部有意保留，
+并判断「这类扫描误报率高，不做成门禁」。这次是安卓侧、且命中里确实有真死代码。
+**同样不做成门禁**：误报（测试源集调用、预览夹具）会让门禁不可信。
+
+**验证**：`compileDebugKotlin` 通过、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过、`check:architecture` 通过（资源孤儿已清）。

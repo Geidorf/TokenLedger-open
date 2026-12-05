@@ -6,17 +6,13 @@ import android.content.Context
 import com.jeidorf.tokenledger.mobile.BuildConfig
 import com.jeidorf.tokenledger.mobile.CostPrecision
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
-import com.jeidorf.tokenledger.mobile.ModelStat
 import com.jeidorf.tokenledger.mobile.PrivacyStore
 import com.jeidorf.tokenledger.mobile.QuotaCapability
 import com.jeidorf.tokenledger.mobile.QuotaDisplayValue
-import com.jeidorf.tokenledger.mobile.QuotaProviderEnvelope
 import com.jeidorf.tokenledger.mobile.QuotaScope
 import com.jeidorf.tokenledger.mobile.QuotaUnit
 import com.jeidorf.tokenledger.mobile.Summary
-import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.UsageComparison
-import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.formatChangePercent
 import com.jeidorf.tokenledger.mobile.formatCostForDisplay
 import com.jeidorf.tokenledger.mobile.formatCurrencyAmount
@@ -24,7 +20,6 @@ import com.jeidorf.tokenledger.mobile.formatQuotaCurrencyAmount
 import com.jeidorf.tokenledger.mobile.formatSharePercent
 import com.jeidorf.tokenledger.mobile.formatSignedCurrencyAmount
 import com.jeidorf.tokenledger.mobile.formatSignedInteger
-import com.jeidorf.tokenledger.mobile.formatSignedTokens
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.Instant
@@ -35,7 +30,6 @@ import java.util.Locale
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
 import com.jeidorf.tokenledger.mobile.formatCostForDisplayOrNull
-import com.jeidorf.tokenledger.mobile.formatSignedCurrencyAmountOrNull
 
 /** 美元金额 → 本币种文案（[formatCostForDisplay]）；读不到写「不可得」，明细单条记录用 [CostPrecision.Record]。 */
 internal fun v2FormatMoney(
@@ -78,34 +72,13 @@ internal fun v2CacheHit(summary: Summary): String? {
 /** 指标缺失时统一的占位符（`—` 是符号，不进词表）。 */
 internal const val V2_METRIC_UNAVAILABLE = "—"
 
-/** Token 差值：`+1.5K`、`−2.30M`（U+2212）；读不到写「—」（与桌面 `formatTokens` 的未知写法相同）。 */
-internal fun v2SignedTokens(value: Double?): String =
-    value?.takeIf { it.isFinite() }?.let { formatSignedTokens(it.toLong()) } ?: "—"
 
 /** 整数差值：`+348`、`−12`（U+2212）；读不到写「—」。 */
 internal fun v2SignedNumber(value: Double?): String =
     value?.takeIf { it.isFinite() }?.let { formatSignedInteger(it.toLong()) } ?: "—"
 
-/** 金额差值：`+¥3.20`、`−¥1.05`、`+<¥0.01`；隐藏费用时只给掩码；读不到写「不可得」。 */
-internal fun v2SignedMoney(
-    context: Context,
-    value: Double?,
-    masked: Boolean = PrivacyStore.isCostMaskEnabled(context),
-    currency: CurrencyUnit = CurrencyUnit.CNY
-): String = if (masked) "${currency.symbol}***.*"
-    else formatSignedCurrencyAmountOrNull(
-        value?.let { currency.convertFromUsd(it, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE) },
-        currency
-    ) ?: context.getString(R.string.common_unavailable)
 
-// 有效 Token 恒等于 输入+输出，不回退到 model.total（与桌面/Rust/Supabase 口径一致）。
-internal fun v2ModelEffectiveTokens(model: ModelStat): Long = model.effectiveTokens
 
-internal fun v2ModelTokens(model: ModelStat, tokenDisplayMode: TokenDisplayMode): Long = displayedTokenCount(
-    tokenDisplayMode,
-    v2ModelEffectiveTokens(model),
-    model.cached
-)
 
 /** 对比窗口的种类（ADR-ARCH-264）：语义在这里，句子在资源里。 */
 internal enum class ComparisonKindText { DayOverDay, WeekOverWeek, MonthOverMonth, PeriodOverPeriod, None }
@@ -171,15 +144,6 @@ internal fun QuotaScope.render(res: Resources): String = res.getString(
     }
 )
 
-internal fun QuotaProviderEnvelope.renderSource(res: Resources): String = res.getString(
-    when (capability) {
-        QuotaCapability.Stable -> R.string.quota_source_stable
-        QuotaCapability.Experimental -> R.string.quota_source_experimental
-        QuotaCapability.PlanDependent -> R.string.quota_source_plan_dependent
-        QuotaCapability.Manual -> R.string.quota_source_configured
-        QuotaCapability.Unsupported -> R.string.quota_source_unsupported
-    }
-)
 
 /**
  * 额度来源的失败原因（ADR-ARCH-253）：先归一成**语义**，再由 [render] 说人话。

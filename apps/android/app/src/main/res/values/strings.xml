@@ -319,11 +319,6 @@
     <string name="quota_scope_consumer">消费者订阅</string>
     <string name="quota_scope_api_org">API 组织</string>
     <string name="quota_scope_manual_budget">手工预算</string>
-    <string name="quota_source_stable">官方或受支持来源 · 桌面端脱敏同步</string>
-    <string name="quota_source_experimental">用户授权增强来源 · 可随时撤销</string>
-    <string name="quota_source_plan_dependent">本地授权来源 · 能力取决于账户计划</string>
-    <string name="quota_source_configured">用户手工配置</string>
-    <string name="quota_source_unsupported">当前计划或平台没有可用来源</string>
     <string name="quota_reason_local_authorization">需要在桌面设置中显式授权</string>
     <string name="quota_reason_admin_key">需要在桌面端配置公司 API key</string>
     <string name="quota_reason_experimental_consent">需要在桌面端确认实验性风险提示</string>

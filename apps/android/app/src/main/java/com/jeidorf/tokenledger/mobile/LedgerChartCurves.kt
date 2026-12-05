@@ -165,21 +165,6 @@ internal fun Path.addSmoothCurve(
     addMonotoneCubicCurve(points, tension, minY, maxY)
 }
 
-/**
- * Constructs or populates a [Path] with cubic Bézier curves connecting [points].
- */
-internal fun buildSmoothCurvePath(
-    points: List<SmoothCurvePoint>,
-    tension: Float = 1.0f,
-    minY: Float = Float.NEGATIVE_INFINITY,
-    maxY: Float = Float.POSITIVE_INFINITY,
-    destination: Path = Path()
-): Path {
-    if (points.isEmpty()) return destination
-    destination.moveTo(points.first().x, points.first().y)
-    destination.addSmoothCurve(points, tension, minY, maxY)
-    return destination
-}
 
 /**
  * Converts sampled values to a Fritsch-Carlson monotone cubic curve. Control-point Y values

@@ -319,11 +319,6 @@
     <string name="quota_scope_consumer">Consumer subscription</string>
     <string name="quota_scope_api_org">API organization</string>
     <string name="quota_scope_manual_budget">Manual budget</string>
-    <string name="quota_source_stable">Official or supported source · sanitized desktop sync</string>
-    <string name="quota_source_experimental">User-authorized enhanced source · revocable anytime</string>
-    <string name="quota_source_plan_dependent">Locally authorized source · capability depends on your plan</string>
-    <string name="quota_source_configured">Configured by hand</string>
-    <string name="quota_source_unsupported">No usable source for this plan or platform</string>
     <string name="quota_reason_local_authorization">Authorize explicitly in the desktop settings</string>
     <string name="quota_reason_admin_key">Configure the company API key on the desktop</string>
     <string name="quota_reason_experimental_consent">Confirm the experimental risk notice on the desktop</string>
