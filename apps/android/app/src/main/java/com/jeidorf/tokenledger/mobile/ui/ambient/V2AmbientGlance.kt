@@ -37,7 +37,6 @@ import kotlin.math.max
 import kotlin.math.min
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.renderLabel
-import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
 
@@ -82,7 +81,7 @@ internal fun V2AmbientGlance(
             .fillMaxSize()
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources), ResourceTextLookup(LocalContext.current.resources))
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources)
                 } else {
                     Modifier
                 }

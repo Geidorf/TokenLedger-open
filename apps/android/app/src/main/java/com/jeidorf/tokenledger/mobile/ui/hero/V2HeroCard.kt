@@ -216,11 +216,9 @@ internal fun V2HeroTokenValueRow(
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(LedgerRadius.sm))
             .tokenModeToggle(
-                current = tokenDisplayMode,
-                onChange = onTokenDisplayModeChange,
-                currentLabel = tokenDisplayMode.renderLabel(LocalContext.current.resources),
-                nextLabel = nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources),
-                look = ResourceTextLookup(LocalContext.current.resources),
+                tokenDisplayMode,
+                onTokenDisplayModeChange,
+                LocalContext.current.resources,
                 displayedValue = formattedTokens
             ),
         horizontalArrangement = Arrangement.spacedBy(LedgerSpace.sm),

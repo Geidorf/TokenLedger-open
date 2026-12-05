@@ -50,7 +50,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.renderLabel
-import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
@@ -131,7 +130,7 @@ internal fun V2AmbientLedger(
                 .fillMaxWidth()
                 .then(
                     if (onTokenDisplayModeChange != null) {
-                        Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources), ResourceTextLookup(LocalContext.current.resources))
+                        Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources)
                     } else {
                         Modifier
                     }
@@ -281,7 +280,7 @@ internal fun V2AmbientLedgerLandscape(
                         .fillMaxWidth()
                         .then(
                             if (onTokenDisplayModeChange != null) {
-                                Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources), ResourceTextLookup(LocalContext.current.resources))
+                                Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources)
                             } else {
                                 Modifier
                             }

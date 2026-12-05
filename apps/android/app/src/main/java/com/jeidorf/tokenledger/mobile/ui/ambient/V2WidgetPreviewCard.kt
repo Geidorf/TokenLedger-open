@@ -95,7 +95,6 @@ import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
-import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -310,7 +309,7 @@ internal fun V2AmbientPreviewHero(
     Row(
         Modifier
             .fillMaxWidth()
-            .tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources), ResourceTextLookup(LocalContext.current.resources)),
+            .tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources),
         verticalAlignment = Alignment.Bottom
     ) {
         Text(
@@ -437,7 +436,7 @@ internal fun V2WidgetPreview(
             .fillMaxWidth()
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources), ResourceTextLookup(LocalContext.current.resources))
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources)
                 } else {
                     Modifier
                 }

@@ -115,13 +115,11 @@ import kotlin.math.min
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
-import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalConfiguration
 import com.jeidorf.tokenledger.mobile.ComparisonKindPresentation
-import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /** 涨跌语义 -> 颜色。E-ink 调色板里 green/amber 本身已是灰阶，无需特判。 */
 internal fun MobileV2Palette.deltaColor(tone: DeltaTone): Color = when (tone) {
@@ -241,7 +239,7 @@ internal fun V2AmbientTokenBlock(
         modifier = modifier
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, tokenDisplayMode.renderLabel(LocalContext.current.resources), nextTokenDisplayMode(tokenDisplayMode).renderLabel(LocalContext.current.resources), ResourceTextLookup(LocalContext.current.resources))
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources)
                 } else {
                     Modifier
                 }

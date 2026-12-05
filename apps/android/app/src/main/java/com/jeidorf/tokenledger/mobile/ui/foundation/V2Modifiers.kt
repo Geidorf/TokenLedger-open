@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import android.content.res.Resources
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,9 +29,11 @@ import androidx.compose.ui.semantics.stateDescription
 import com.jeidorf.tokenledger.mobile.LedgerEasing
 import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
+import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
 
 /**
@@ -144,6 +147,36 @@ internal fun nextTokenDisplayMode(current: TokenDisplayMode): TokenDisplayMode =
     TokenDisplayMode.All -> TokenDisplayMode.Effective
 }
 
+/**
+ * 口径切换开关的**唯一调用入口**。
+ *
+ * [tokenModeToggle] 的四个参数（两个标签 + [TextLookup]）全部由 `current` 与 `Resources` 推出，
+ * 而它此前在 11 个调用点各写一遍——`LocalContext.current.resources`、
+ * `renderLabel(res)`、`nextTokenDisplayMode(current).renderLabel(res)`、`ResourceTextLookup(res)`
+ * 四个表达式逐字重复 11 次。少写一处（比如标签用错模式）不会有任何测试红，
+ * 只会在读屏时念错当前口径。
+ *
+ * 为什么不直接给 [tokenModeToggle] 加默认参数：ADR-ARCH-269 刻意让它保持
+ * 「Modifier 扩展、拿不到 Resources」——写死中文会让英文界面下读屏念中文。
+ * 所以这里用 composable 包装：读资源这件事只发生一次，底层扩展的约束不变。
+ */
+@Composable
+internal fun Modifier.tokenModeToggle(
+    current: TokenDisplayMode,
+    onChange: (TokenDisplayMode) -> Unit,
+    resources: Resources,
+    displayedValue: String? = null
+): Modifier {
+    val next = nextTokenDisplayMode(current)
+    return tokenModeToggle(
+        current = current,
+        onChange = onChange,
+        currentLabel = current.renderLabel(resources),
+        nextLabel = next.renderLabel(resources),
+        look = ResourceTextLookup(resources),
+        displayedValue = displayedValue
+    )
+}
 /**
  * 口径切换开关。两个标签由调用方渲染后传入（ADR-ARCH-269）：这里是 **Modifier 扩展、不是 composable**，
  * 拿不到 `Resources`——写死中文会让英文界面下读屏念中文。
