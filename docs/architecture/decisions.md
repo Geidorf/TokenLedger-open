@@ -8818,4 +8818,16 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 **同批扫描出的另外 12 个零引用函数仍然保留**（`V2DonutChart` / `V2SectionHeader` / `V2QuotaWindow` /
 `V2ToolSourceRows` / `V2CalendarSummary` / `V2HeatmapLegend` 等）：它们没有替代物，属于「未接线」。
 
+**三条契约断言跟着迁移（不是放宽）**：删完之后 `test:frontend` 红了三条，逐条看它们守的是什么：
+1. 「查询摘要显示当前查询」原先锚在 `V2QueryContext` 上 → 迁到真正渲染摘要的
+   `LedgerDashboardV2Screen`（`dashboardQuerySummary(state.query, …)`）；
+2. `block('V2RangeOption', 'V2QueryContext', 'V2FilterButton')` 是「从 A 声明切到 B 声明」的
+   切片锚点 → 收窄为 `block('V2RangeOption')`；
+3. 「筛选入口是按钮角色 + 带动作名」原先锚 `nav_open_filter` 资源键 → 锚到 `V2TopBar` 的
+   `openFilters`。**动作名这一格是已知例外**：ADR-ARCH-354 二分出 `onClickLabel` 改取资源会让
+   5 张顶栏预览集体 `initializationError`，所以它有意保留字面量。
+
+**教训**：契约断言锚在「某个声明」上时，删掉那个声明会让断言失去对象——但**断言守的不变量往往还在**，
+只是搬到了新落点。正确做法是**把锚点迁到新落点**，而不是删掉断言（那会让不变量失守）。
+
 **验证**：`android testDebugUnitTest` 982 条、`lintDebug` 通过；`check:architecture` 通过。

@@ -963,8 +963,12 @@ test('T10.178 review P1-1 fix round: every tool-coloured panel resolves colours 
 test('Android dashboard action rows merge visible content into explicit TalkBack actions', () => {
   // T10.143f 起看板界面拆进 ui/**；熵治理 261 删掉门面后只剩 ui/**，取源方式见 readAndroidDashboardUi。
   const androidUi = readAndroidDashboardUi();
-  // 动作名已进资源（ADR-ARCH-252）：守「按钮角色 + 本地化的动作名 + 合并语义」，不再钉死中文。
-  assert.match(androidUi, /role = Role\.Button,\s*onClickLabel = resources\.getString\(R\.string\.nav_open_filter\),\s*onClick = onClick[\s\S]*?semantics\(mergeDescendants = true\)\s*\{\s*contentDescription = accessibilityDescription/);
+  // 守「筛选入口是按钮角色 + 带动作名」。动作名这一格是**已知例外**：ADR-ARCH-354 二分出
+  // `onClickLabel` 改取资源会让 5 张顶栏预览集体 `initializationError`，所以它有意保留字面量；
+  // `nav_open_filter` 资源键随旧的 `V2QueryContext` 一起删除（ADR-ARCH-408）。
+  // 断言锚在现在的落点 `V2TopBar` 的 `openFilters` 上，而不是已不存在的旧组件。
+  const topBar = androidUiDeclaration('V2TopBar');
+  assert.match(topBar, /Modifier\.clickable\(role = Role\.Button, onClickLabel = "打开筛选", onClick = \{ onOpenFilters\?\.invoke\(\) \}\)/);
   const sourceRow = androidUiDeclaration('V2SourceRow');
   assert.match(sourceRow, /clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
   assert.match(sourceRow, /semantics\(mergeDescendants = true\)[\s\S]*?contentDescription/);
@@ -1055,13 +1059,14 @@ test('Android filter sheet exposes its title as a TalkBack heading', () => {
 
 test('Android dashboard range and insight selectors expose one selected radio option', () => {
   // 各段覆盖的声明与拆分前的旧切片逐一对应（例如 V2RangeOption 那段原本一直切到 V2HeroCard，
-  // 顺带跨过 V2QueryContext 与 V2FilterButton）。
+  // 顺带跨过 V2QueryContext 与 V2FilterButton）。那两个已随 ADR-ARCH-408 删除，
+  // 切片不再需要跨过它们——锚点收窄到声明本身。
   const block = (...names) => androidUiDeclaration(...names);
   const rangeSelector = block('V2GlobalRangeControl');
   assert.match(rangeSelector, /\.semantics \{ selectableGroup\(\) \}/);
   assert.match(rangeSelector, /V2RangeOption\(palette, range, query\.range == range, onSelect/);
   assert.match(rangeSelector, /selected = query\.range == RangeKey\.Custom[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(query\.range == RangeKey\.Custom\) selectedWord else unselectedWord/);
-  const rangeOption = block('V2RangeOption', 'V2QueryContext', 'V2FilterButton');
+  const rangeOption = block('V2RangeOption');
   assert.match(rangeOption, /this\.selected = active[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(active\) selectedWord else unselectedWord/);
   // 重构 R2 把用量子页签换成下划线页签：不再走分段控件，单选语义在它自己身上查。
   const insightStrip = block('V2InsightStrip');
@@ -6936,8 +6941,8 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
   // T10.208（A1 导航壳，root 决定 V-Q3「筛选入口并入顶栏副标题」）把这行摘要从独立一行
   // V2QueryContext 并进了 V2TopBar 的 subtitle 参数，取值逻辑抽成纯函数 v2TopBarSubtitle
   // （ui/navigation/V2TopBar.kt）方便单测，调用点（LedgerDashboardV2Screen）只传参、不重复
-  // 写分支。V2QueryContext 函数本身没删（供其它契约按声明计数），只是没人再调用。断言跟着
-  // 并入后的新落点走，「概览/洞察/下钻共用、额度不继承」这条不变量本身没有变。
+  // 写分支。V2QueryContext 整份文件已删除（ADR-ARCH-408：它是被替代的旧实现，不是未接线的零件），
+  // 断言跟着并入后的新落点走，「概览/洞察/下钻共用、额度不继承」这条不变量本身没有变。
   const topBarSubtitle = androidUiDeclaration('v2TopBarSubtitle');
   assert.match(topBarSubtitle,
     /destination == MobileDestination\.Quota -> ""[\s\S]*?else -> querySummary/u,
@@ -6946,9 +6951,10 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
   assert.match(screen, /subtitle = v2TopBarSubtitle\(/u,
     '顶栏副标题不再调用 v2TopBarSubtitle（或摘要改读了别的查询）');
   // ADR-ARCH-303 起摘要函数收 `TextLookup`（纯逻辑层拿不到 `Resources`），锚点跟着换成带通道的调用。
+  // 「摘要显示当前查询」这条原先锚在 V2QueryContext 上；它删除后锚到真正渲染摘要的调用点。
   assert.match(
-    androidUiDeclaration('V2QueryContext'),
-    /Text\(\s*dashboardQuerySummary\(query, ResourceTextLookup\(resources\)\),/u,
+    screen,
+    /dashboardQuerySummary\(state\.query, ResourceTextLookup\(/u,
     '查询摘要不再显示当前查询'
   );
   const auditPresentation = readSource(path.join(ANDROID_MOBILE_DIR, 'AuditPresentation.kt'));
