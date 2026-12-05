@@ -174,7 +174,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   const [autoInterval, setAutoInterval] = useState(24);
   const [autoKeep, setAutoKeep] = useState(7);
   const [autoPass, setAutoPass] = useState('');
-  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>(isActive);
+  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>({ isActive });
   const restoreGeneration = useRef(0);
 
   useLayoutEffect(() => {

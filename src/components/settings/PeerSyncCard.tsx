@@ -62,7 +62,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
   const [passphrase, setPassphrase] = useState('');
   const [preview, setPreview] = useState<PeerSyncPreview | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>(isActive);
+  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>({ isActive });
 
   const apply = (next: PeerSyncConfig) => {
     setConfig(next);

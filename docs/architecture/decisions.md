@@ -9895,27 +9895,32 @@ error = null, lastUpdatedEpochMillis = null, showingCachedData = false) }`——
 
 ## ADR-ARCH-451 带忙碌态的异步操作只留一处：`useBusyAction`
 
-**背景**：`LocalBackupCard` 与 `PeerSyncCard` 各写了一份**逐字相同**的十五行
-`run`：进门前看 `busy`/`isActive`、置忙碌、清空 error/note、跑任务、
-出错转成给用户看的话、`finally` 复位忙碌。两张卡片的 `Busy` 联合类型不同
-（前者 7 个动作、后者 3 个），但**这段流程与动作无关**。
+**背景**：**四张**设置卡片各写了一份几乎逐字相同的 `run`：
+`LocalBackupCard`、`PeerSyncCard`、`DatabaseHealthCard`、`PeerSharedUsageCard`。
+流程都是：进门前看 `busy`、置忙碌、清空 error（与 note）、跑任务、
+出错转成给用户看的话、`finally` 复位忙碌。
 
-**为什么值得收**：代价不是行数，是**两处行为会漂开**。比如有人给其中一处加上
-「卸载后不再 setState」，另一处不会跟着改——而那种问题只在快速切页时出现、不报错。
+**为什么值得收**：代价不是行数，是**几处行为会漂开**。比如有人给其中一处加上
+「卸载后不再 setState」，其余几处不会跟着改——而那种问题只在快速切页时出现、不报错。
 
-**做法**：新增 `src/hooks/useBusyAction.ts`，导出 `useBusyAction<Busy>(isActive)`，
-返回 `{ busy, error, note, setError, setNote, run }`；两张卡片改为调它。
+**做法**：新增 `src/hooks/useBusyAction.ts`，导出
+`useBusyAction<Busy>({ isActive?, withNote? })`，返回 `{ busy, error, note, setError, setNote, run }`；
+四张卡片改为调它。
 
-**为什么连 `setError` / `setNote` 一起导出**：两张卡片在 `run` 之外还要直接写这两个值
-（`LocalBackupCard` 的 `refresh` 出错、导出成功后写完成提示、读取自动备份状态后写 error 或 note）。
+**两个可选项对应真实差异，不是一刀切**：
+
+- `isActive`（默认 `true`）：卡片当前是否可见/挂载。`LocalBackupCard` 与 `PeerSyncCard`
+  有这个概念（后者还额外清密码），另外两张没有。判定方式各自不同，所以由调用方传。
+- `withNote`（默认 `true`）：是否需要一条成功提示。`DatabaseHealthCard` 只报错误、不报成功——
+  多养一个永远为空的 `note` 会让人以为它有成功态。
+
+**为什么 `setError` / `setNote` 一起导出**：任务体内部还要直接写它们
+（`PeerSharedUsageCard` 的「拉到几条」、`LocalBackupCard` 的导出完成提示）。
 只导出 `run` 会逼调用方再养一份 state——那就成了「收拢后又多一份」。
 
-**为什么 `setBusy` 不导出**：两处都只在 `run` 内部用它，解构出来会触发 `TS6133`。
+**为什么 `setBusy` 不导出**：四处都只在 `run` 内部用它，解构出来会触发 `TS6133`。
 `busy` 导出是因为渲染要按它禁用按钮。
 
-**`isActive` 由调用方传**：两张卡片都用它表示「卡片当前是否可见/挂载」，语义一致，
-但判定方式各自不同（一个只看 props、`PeerSyncCard` 还额外清密码），所以不收进 hook。
-
-**验证**：`tsc --noEmit` 0 错误、`test:frontend` 333 项全绿（332 通过 + 1 跳过，与迁移前一致）、
+**验证**：`tsc --noEmit` 0 错误、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
 `vitest run` 2,376 条全绿（196 文件）、`check:architecture` 通过
 （模块 243→244、依赖 1046→1049，新 hook 被正确识别为 hooks 层）。

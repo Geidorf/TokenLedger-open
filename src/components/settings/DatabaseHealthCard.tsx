@@ -1,4 +1,4 @@
-import { userFacingErrorText } from '../../utils/errorText';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { LogOut, RefreshCw, Stethoscope, Wrench } from 'lucide-react';
@@ -53,21 +53,7 @@ export function DatabaseHealthCard() {
   const t = useT();
   const [report, setReport] = useState<DatabaseHealthReport | null>(null);
   const [outcome, setOutcome] = useState<DatabaseRepairOutcome | null>(null);
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [error, setError] = useState('');
-
-  const run = async (action: Busy, task: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(action);
-    setError('');
-    try {
-      await task();
-    } catch (cause) {
-      setError(userFacingErrorText(cause));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const { busy, error, run } = useBusyAction<Busy>({ withNote: false });
 
   const check = () => run('check', async () => {
     setOutcome(null);

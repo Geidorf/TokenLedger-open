@@ -1,4 +1,4 @@
-import { userFacingErrorText } from '../../utils/errorText';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Monitor, RefreshCw, Trash2 } from 'lucide-react';
@@ -47,23 +47,7 @@ export function PeerSharedUsageCard() {
   useLang();
   const [listing, setListing] = useState<PeerSharedListing | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
-
-  const run = async (action: Busy, task: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(action);
-    setError('');
-    setNote('');
-    try {
-      await task();
-    } catch (cause) {
-      setError(userFacingErrorText(cause));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const { busy, error, note, setNote, run } = useBusyAction<Busy>();
 
   const list = () => run('list', async () => {
     const next = await invoke<PeerSharedListing>('peer_sync_shared_list');
