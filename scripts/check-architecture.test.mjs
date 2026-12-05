@@ -40,6 +40,7 @@ import {
   findSchemaVersionDrift,
   findMapModuleDrift,
   findAndroidCipherDrift,
+  findRawErrorTextDrift,
   findUnreferencedContracts,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
@@ -1362,4 +1363,28 @@ test('安卓同一个 values 目录里资源键重复要报出来；跨语言同
 
 test('真实仓库的安卓资源键在同语言内唯一', () => {
   assert.deepEqual(findAndroidDuplicateResourceKeys(process.cwd()), []);
+});
+
+test('给用户看的错误文案直接 String(cause) 要报出来', () => {
+  const root = fixture({});
+  const dir = path.join(root, 'src', 'components');
+  fs.mkdirSync(dir, { recursive: true });
+  // 违规：把 catch 到的值裸转后交给会渲染给用户的 setter。
+  fs.writeFileSync(
+    path.join(dir, 'Bad.tsx'),
+    'export function Bad() { const run = () => { try { go(); } catch (cause) { setError(String(cause)); } }; return null; }',
+  );
+  // 合法：String() 用在 key、拼接、日志上都不是「显示给用户」。
+  fs.writeFileSync(
+    path.join(dir, 'Good.tsx'),
+    'export function Good() { const key = String(raw); const label = `id-${String(n)}`; return null; }',
+  );
+  const drift = findRawErrorTextDrift(root);
+  assert.equal(drift.length, 1);
+  assert.match(drift[0].detail, /Bad\.tsx/u);
+  assert.doesNotMatch(drift[0].detail, /Good\.tsx/u);
+});
+
+test('真实仓库里给用户看的错误文案不裸转 String', () => {
+  assert.deepEqual(findRawErrorTextDrift(process.cwd()), []);
 });

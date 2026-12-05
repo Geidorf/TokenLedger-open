@@ -1959,6 +1959,54 @@ export function findAndroidCipherDrift(root = ROOT, readFile = (file) => fs.read
   }];
 }
 
+/**
+ * 前端把 `catch` 到的值直接 `String()` 后显示给用户的写法要报出来。
+ *
+ * ADR-ARCH-425/426 把「catch 到的 unknown 怎么变成给用户看的话」收进 `utils/errorText.ts`，
+ * 并在注释里写明「两处混淆过一次（把 `[object Object]` 显示给用户）」。
+ * 但那两批是**逐处手改**的：ADR-ARCH-452 又在 `QuotaBalanceCard` /
+ * `QuotaExperimentalPlansCard` / `ModelsDevImportDialog` 找到 5 处漏网。
+ * 说明靠人守不住——所以立这条判据。
+ *
+ * 只拦「显示给用户」的那一类：`setError(String(...))`、`setMessage(String(...))`、
+ * `setNote(String(...))` 这三种 setter。`String(x)` 用在日志、key、文件名上是对的，
+ * 判据不该拦。
+ */
+export function findRawErrorTextDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const offenders = [];
+  const walk = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const next = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(next);
+        continue;
+      }
+      if (!/\.(ts|tsx)$/.test(entry.name) || /\.test\./.test(entry.name)) continue;
+      let text;
+      try {
+        text = readFile(path.join(root, next));
+      } catch {
+        continue;
+      }
+      // 只看真正会显示给用户的三个 setter。
+      const hits = text.match(/set(?:Error|Message|Note)\(\s*String\(/g) ?? [];
+      if (hits.length > 0) offenders.push(`${next}（${hits.length} 处）`);
+    }
+  };
+  walk('src');
+  if (offenders.length === 0) return [];
+  return [{
+    kind: 'raw-error-text',
+    signature: 'frontend:raw-error-text',
+    detail: `给用户看的错误文案不能直接 String(cause)：非字符串/非 Error 会显示成 [object Object] 或 null。改用 utils/errorText 的 userFacingErrorText / errorText。违规：${offenders.join('、')}`,
+  }];
+}
 export function findMapModuleDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let map;
   let names;
@@ -2410,6 +2458,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const schemaVersionDrift = findSchemaVersionDrift(root);
   const mapModuleDrift = findMapModuleDrift(root);
   const androidCipherDrift = findAndroidCipherDrift(root);
+  const rawErrorTextDrift = findRawErrorTextDrift(root);
   const contractDrift = findUnreferencedContracts(root);
   const judgeFixtureDrift = findJudgeWithoutViolationFixture(root);
   const androidStateDrift = findAndroidStateDrift(root);
@@ -2436,6 +2485,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
+    ...rawErrorTextDrift,
     ...layerViolations.map((violation) => ({
       kind: 'layer',
       signature: `${violation.from} -> ${violation.to}`,

@@ -437,6 +437,7 @@
 - [ADR-ARCH-452](#adr-arch-452) 最后 5 处 `String(cause)` 噪音改用 `userFacingErrorText`
 - [ADR-ARCH-453](#adr-arch-453) 集合成员切换只留一处：`toggleSetMember`
 - [ADR-ARCH-454](#adr-arch-454) 三类告警的 `run_alerts` 与四处 `load_settings`：核实与不合并的理由
+- [ADR-ARCH-455](#adr-arch-455) 第 41 条判据：给用户看的错误文案不得直接 String(cause)
 
 ---
 
@@ -10003,3 +10004,29 @@ ADR-ARCH-177 已经收拢了真正该收的那一层（**投递策略**：逐条
 给 `load_json` 加「解析后映射」参数会让它从一条策略变成通用读取器，而四处里只有一处能直接受益。
 
 **验证**：本批无代码改动，仅核实与记录。`cargo check --lib` 通过。
+
+## ADR-ARCH-455 第 41 条判据：给用户看的错误文案不得直接 String(cause)
+
+**背景**：ADR-ARCH-425/426 把「catch 到的 unknown 怎么变成给用户看的话」收进 utils/errorText.ts，
+并在注释里写明「两处混淆过一次（把 [object Object] 显示给用户）」。
+本轮 ADR-ARCH-452 又在 QuotaBalanceCard / QuotaExperimentalPlansCard / ModelsDevImportDialog
+找到 **5 处漏网**的 setError(String(reason))。
+
+**为什么立判据**：两批都是**逐处手改**，第二批仍漏了 5 处——说明靠人守不住。
+而这个缺陷的表现是用户看到 [object Object] 或 null 字样，
+只在特定错误路径出现，没有任何测试会红。
+
+**做法**：新增 findRawErrorTextDrift，扫 src/** 的 .ts/.tsx（排除测试文件），
+匹配 setError(String( / setMessage(String( / setNote(String(。
+
+**只拦「显示给用户」那一类**：这三个 setter 的值会渲染到界面。
+String(x) 用在 key、字符串拼接、日志、文件名上是对的，判据不该拦——
+负向验证里 Good.tsx（key 拼接与模板串里嵌 String）确认不被误报。
+
+**判据自己被另一条判据管着**：写完立刻被 findJudgeWithoutViolationFixture 拦下
+（「这些判据的测试只跑真实仓库、没有构造违规样本」）——先补了带违规样本的测试才通过。
+这正是「可执行架构」该有的样子：新判据不能只写不验。
+
+**验证**：负向样本报出 Bad.tsx 且不误报 Good.tsx；真实仓库零违规；
+check:architecture 通过、test:architecture 94 条全绿（92→94）；
+scripts.md 的自测条数与判据条数已同步（判据 40→41）。
