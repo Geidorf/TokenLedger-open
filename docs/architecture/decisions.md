@@ -409,6 +409,7 @@
 - [ADR-ARCH-424](#adr-arch-424) 「组件用了未 import 的 CSS class」不是缺陷：CSS 全局性的固有结果
 - [ADR-ARCH-425](#adr-arch-425) 三处手写的错误转换并进 `errorMessage`
 - [ADR-ARCH-426](#adr-arch-426) 收完 `errorText.ts` 注释里说的「8 处手写」剩余两处
+- [ADR-ARCH-427](#adr-arch-427) APK 的 ZIP 中央目录解析只留一份：`apk-zip-entries.mjs`
 
 ---
 
@@ -9302,3 +9303,26 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 契约层不 import i18n、不依赖 UI，刻意保持独立。`errorText.ts` 的注释已更新说明这个边界。
 
 **验证**：`typecheck`、`lint`、`test:unit` 2,376、`test:frontend` 333 全绿。
+
+## ADR-ARCH-427 APK 的 ZIP 中央目录解析只留一份：`apk-zip-entries.mjs`
+
+**背景**：扫判据脚本自身的跨文件重复时发现 `extract-apk-dex.mjs` 与 `list-apk-entries.mjs`
+各自实现了一遍 **ZIP 中央目录解析**——EOCD 定位 + 条目遍历，10 行逐字相同。
+
+**为什么这类重复比业务代码更危险**：这是**二进制格式解析**。两份漂开时不会报错，
+只会静默读错条目（偏移错一个字节就读到别的字段）。而这两个脚本的用途正是
+「核对编译进包的实际配置值」与「核对产物完整性」——**读错等于核对失效**，
+而核对失效不会有人知道。
+
+**做法**：抽出 `scripts/apk-zip-entries.mjs`（60 行），导出 `readApkEntries(file)`；
+两个脚本改为遍历它。`list-apk-entries` 45 → 23 行，`extract-apk-dex` 44 → 19 行。
+
+**功能等价的实证**：用仓库里真实的 `app-debug.apk`（1199 个条目）跑新旧两版，
+分组与字节数**逐字一致**（`entries=1199  compressed=21.16 MB` 与全部 26 组明细）。
+过程中发现我把 `entries` 显示成了组数（26）而非条目数（1199），已按旧版行为改回。
+
+**顺带补上一个原有疏漏**：`list-apk-entries` 原本读了解出 `method` 却不用（压缩方式），
+共享模块里把它用在 `data` 上（存原样 / deflate 要 `inflateRaw`），语义更完整。
+
+**验证**：`check:architecture` 通过（新脚本已登记进 `scripts.md` 的权威集合——
+判据立刻报出 `script-undocumented`，说明这条门禁有效）。

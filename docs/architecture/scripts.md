@@ -110,6 +110,7 @@
 | `check-widget-preview-assets.mjs` | Android 挂件预览资源与配置的一致性检查 | `npm run check:android:widget-previews` |
 | `check-widget-preview-assets.test.mjs` | `check-widget-preview-assets.mjs` 的判据测试：PNG 比例与 targetCell、布局 src 与 contentDescription、资源引用格式、过期说明 | `npm run test:widget-previews` |
 | `codex-config-rpc-smoke.mjs` | 对真实 codex 可执行文件做一次 JSON-RPC 冒烟（手工，需绝对路径） | 手工执行 |
+| `apk-zip-entries.mjs` | APK（zip）中央目录的只读遍历；`extract-apk-dex` 与 `list-apk-entries` 共用（二进制格式解析只留一份） | 被这两个脚本引用 |
 | `extract-apk-dex.mjs` | 从 APK 提取 dex，用于核对编译进包的实际配置（手工） | 手工执行 |
 | `find-private-android-release-run.mjs` | 在 CI 运行记录里找回私有 Android 发布产物的来源 | CI 工作流、被 find-private-android-release-run.test.mjs 引用 |
 | `find-private-android-release-run.test.mjs` | find-private-android-release-run 的选择判据测试 | `npm run test:release-security` |
@@ -149,6 +150,7 @@
 下面这段是判据读取的权威集合。格式固定为反引号包裹的文件名，**不要改格式**，只增删条目。
 
 <!-- scripts:start -->
+- `apk-zip-entries.mjs`
 - `android-perf-probe.mjs`
 - `android-perf-probe.test.mjs`
 - `archive-tasks.mjs`
