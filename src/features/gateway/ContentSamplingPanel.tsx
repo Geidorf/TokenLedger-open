@@ -8,6 +8,7 @@ import { userFacingErrorText } from '../../utils/errorText';
 import { contentSamplingApi } from './contentSamplingApi';
 import type { ContentSamplingInput, ContentSamplingMode, ContentSamplingStatus } from './types';
 import { useModalFocus } from './useModalFocus';
+import { ModalDialogShell } from '../../components/ModalDialogShell';
 import './contentSampling.css';
 
 const CONTENT_SAMPLING_POLL_MS = 5000;
@@ -66,18 +67,21 @@ function Modal({ title, description, busy, onClose, children }: {
   const descriptionId = useId();
   useModalFocus(dialog, onClose);
   return createPortal(
-    <div className="modal-overlay confirm-overlay" data-gateway-modal role="presentation" onClick={(event) => {
-      if (event.target === event.currentTarget && !busy) onClose();
-    }}>
-      <section ref={dialog} tabIndex={-1} className="modal-content confirm-dialog content-sampling-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}>
-        <div className="confirm-dialog-icon" aria-hidden="true"><ShieldCheck className="h-5 w-5" /></div>
-        <div className="confirm-dialog-copy">
-          <h2 id={titleId} className="confirm-dialog-title">{title}</h2>
-          {description && <p id={descriptionId} className="confirm-dialog-description">{description}</p>}
-          {children}
-        </div>
-      </section>
-    </div>,
+    <ModalDialogShell
+      title={title}
+      titleId={titleId}
+      describedBy={description ? descriptionId : undefined}
+      role="alertdialog"
+      variantClass="content-sampling-dialog"
+      icon={<ShieldCheck className="h-5 w-5" />}
+      busy={busy}
+      onClose={onClose}
+      sectionRef={dialog}
+      overlayAttrs={{ 'data-gateway-modal': true }}
+    >
+      {description && <p id={descriptionId} className="confirm-dialog-description">{description}</p>}
+      {children}
+    </ModalDialogShell>,
     document.body,
   );
 }

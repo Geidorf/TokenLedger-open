@@ -13,6 +13,7 @@ import { useModalDialogFocus } from '../../hooks/useModalDialogFocus';
 import { t, useLang } from '../../i18n';
 import { DisclosurePanel, SettingsCard, SettingsGroup, SettingsToggleRow } from './SettingsPrimitives';
 import { QuotaSourceStatus } from './QuotaSourceStatus';
+import { ModalDialogShell } from '../ModalDialogShell';
 
 function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
   plan: QuotaExperimentalPlanView;
@@ -27,44 +28,33 @@ function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
 
   const host = plan.host ?? t('qs.plan.officialHost');
   const dialog = (
-    <div
-      className="modal-overlay confirm-overlay"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) onCancel();
-      }}
-    >
-      <section
-        ref={dialogRef}
-        className="modal-content confirm-dialog confirm-dialog-primary"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="experimental-plan-risk-title"
-        aria-describedby="experimental-plan-risk-body"
-        tabIndex={-1}
-      >
-        <div className="confirm-dialog-icon" aria-hidden="true">
-          <FlaskConical className="h-5 w-5" />
-        </div>
-        <div className="confirm-dialog-copy">
-          <h2 id="experimental-plan-risk-title" className="confirm-dialog-title">{t('qs.plan.riskTitle', { name: plan.displayName })}</h2>
-          <div id="experimental-plan-risk-body">
-            <p className="confirm-dialog-description">{t('qs.plan.riskUndocumented')}</p>
-            <p className="confirm-dialog-description">{t('qs.plan.riskKey', { host })}</p>
-            <p className="confirm-dialog-description">{t('qs.plan.riskNoLogin')}</p>
-          </div>
-          <p className="confirm-dialog-description">{t('qs.plan.riskVersion', { version: plan.riskVersion })}</p>
-        </div>
-        <footer className="confirm-dialog-actions">
+    <ModalDialogShell
+      title={t('qs.plan.riskTitle', { name: plan.displayName })}
+      titleId="experimental-plan-risk-title"
+      describedBy="experimental-plan-risk-body"
+      role="dialog"
+      icon={<FlaskConical className="h-5 w-5" />}
+      busy={busy}
+      onClose={onCancel}
+      sectionRef={dialogRef}
+      footer={
+        <>
           <button ref={cancelRef} className="ghost-inline" type="button" onClick={onCancel} disabled={busy}>
             {t('qs.cancel')}
           </button>
           <button className="primary-inline" type="button" onClick={onConfirm} disabled={busy} aria-busy={busy || undefined}>
             {busy ? t('qs.plan.enabling') : t('qs.plan.confirmEnable')}
           </button>
-        </footer>
-      </section>
-    </div>
+        </>
+      }
+    >
+      <div id="experimental-plan-risk-body">
+        <p className="confirm-dialog-description">{t('qs.plan.riskUndocumented')}</p>
+        <p className="confirm-dialog-description">{t('qs.plan.riskKey', { host })}</p>
+        <p className="confirm-dialog-description">{t('qs.plan.riskNoLogin')}</p>
+      </div>
+      <p className="confirm-dialog-description">{t('qs.plan.riskVersion', { version: plan.riskVersion })}</p>
+    </ModalDialogShell>
   );
 
   return typeof document !== 'undefined' ? createPortal(dialog, document.body) : dialog;

@@ -2873,6 +2873,7 @@ test('设置危险操作统一使用可访问的确认对话框而不是原生 c
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const quotaSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
   const dialog = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
+  const shell = readSource(path.join(process.cwd(), 'src', 'components', 'ModalDialogShell.tsx'));
   const popover = readSource(path.join(process.cwd(), 'src', 'components', 'anchoredPopover.ts'));
   const focusTrap = readSource(path.join(process.cwd(), 'src', 'utils', 'focusTrap.ts'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
@@ -2880,7 +2881,10 @@ test('设置危险操作统一使用可访问的确认对话框而不是原生 c
   assert.match(app, /<ConfirmDialog[\s\S]*onCancel=\{\(\) => settleConfirmation\(false\)\}/);
   assert.doesNotMatch(`${settings}\n${quota}\n${quotaSection}`, /window\.confirm/);
   assert.match(dialog, /role="alertdialog"/);
-  assert.match(dialog, /aria-modal="true"/);
+  // `aria-modal` 现在由五个对话框共用的外壳统一提供（ADR-ARCH-399）：壳里写一次，
+  // 比「每个对话框各写一遍、漏一个就少一个模态语义」更可靠。
+  assert.match(shell, /aria-modal="true"/);
+  assert.match(shell, /aria-labelledby/);
   // 焦点生命周期（初始聚焦、Escape、Tab 环绕、卸载恢复）收在 `useModalDialogFocus` 一处，
   // 环绕规则本身在 `utils/focusTrap` 一处：对话框只接线，规则在那边断言。
   assert.match(dialog, /useModalDialogFocus/);

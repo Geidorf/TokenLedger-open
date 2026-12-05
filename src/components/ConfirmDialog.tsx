@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { ConfirmationRequest } from '../utils/confirmation';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { t } from '../i18n';
+import { ModalDialogShell } from './ModalDialogShell';
 
 interface ConfirmDialogProps extends ConfirmationRequest {
   onCancel: () => void;
@@ -21,40 +22,29 @@ export function ConfirmDialog({
   const { dialogRef, cancelRef } = useModalDialogFocus({ onEscape: onCancel });
 
   const dialog = (
-    <div
-      className="modal-overlay confirm-overlay"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onCancel();
-      }}
-    >
-      <section
-        ref={dialogRef}
-        className={`modal-content confirm-dialog confirm-dialog-${tone}`}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-dialog-title"
-        aria-describedby="confirm-dialog-description"
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="confirm-dialog-icon" aria-hidden="true">
-          <AlertTriangle className="h-5 w-5" />
-        </div>
-        <div className="confirm-dialog-copy">
-          <h2 id="confirm-dialog-title" className="confirm-dialog-title">{title}</h2>
-          <p id="confirm-dialog-description" className="confirm-dialog-description">{description}</p>
-        </div>
-        <footer className="confirm-dialog-actions">
+    <ModalDialogShell
+      title={title}
+      titleId="confirm-dialog-title"
+      describedBy="confirm-dialog-description"
+      role="alertdialog"
+      variantClass={`confirm-dialog-${tone}`}
+      icon={<AlertTriangle className="h-5 w-5" />}
+      onClose={onCancel}
+      sectionRef={dialogRef}
+      stopPropagation
+      footer={
+        <>
           <button ref={cancelRef} className="ghost-inline" type="button" onClick={onCancel}>
             {cancelLabel}
           </button>
           <button className={tone === 'danger' ? 'danger-inline' : 'primary-inline'} type="button" onClick={onConfirm}>
             {confirmLabel}
           </button>
-        </footer>
-      </section>
-    </div>
+        </>
+      }
+    >
+      <p id="confirm-dialog-description" className="confirm-dialog-description">{description}</p>
+    </ModalDialogShell>
   );
 
   return typeof document !== 'undefined' ? createPortal(dialog, document.body) : dialog;

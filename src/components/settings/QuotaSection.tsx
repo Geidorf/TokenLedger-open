@@ -27,6 +27,7 @@ import { useQuotaSourceRead } from '../../hooks/useQuotaSourceRead';
 import { QuotaBalanceCard } from './QuotaBalanceCard';
 import { QuotaExperimentalPlansCard } from './QuotaExperimentalPlansCard';
 import { QuotaSourceStatus } from './QuotaSourceStatus';
+import { ModalDialogShell } from '../ModalDialogShell';
 import {
   DangerZone,
   DisclosurePanel,
@@ -77,39 +78,16 @@ function ClaudeSetupPreviewDialog({ preview, busy, onCancel, onConfirm }: {
   });
 
   const dialog = (
-    <div
-      className="modal-overlay confirm-overlay"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) onCancel();
-      }}
-    >
-      <section
-        ref={dialogRef}
-        className="modal-content confirm-dialog confirm-dialog-primary"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="claude-setup-preview-title"
-        tabIndex={-1}
-      >
-        <div className="confirm-dialog-icon" aria-hidden="true">
-          <FileDiff className="h-5 w-5" />
-        </div>
-        <div className="confirm-dialog-copy">
-          <h2 id="claude-setup-preview-title" className="confirm-dialog-title">{t('qs.claude.previewTitle')}</h2>
-          <p className="confirm-dialog-description">
-            {preview.fileExists ? preview.settingsPath : t('qs.newFile', { path: preview.settingsPath })}
-          </p>
-          {preview.changed ? (
-            <pre className="settings-code settings-code-block" aria-label={t('qs.claude.previewAria')} tabIndex={0}>{preview.diff}</pre>
-          ) : (
-            <p className="confirm-dialog-description">{t('qs.claude.alreadyWired')}</p>
-          )}
-          <p className="confirm-dialog-description">
-            {preview.keepsOriginal ? t('qs.claude.keepsOriginal') : t('qs.claude.backupFirst')}
-          </p>
-        </div>
-        <footer className="confirm-dialog-actions">
+    <ModalDialogShell
+      title={t('qs.claude.previewTitle')}
+      titleId="claude-setup-preview-title"
+      role="dialog"
+      icon={<FileDiff className="h-5 w-5" />}
+      busy={busy}
+      onClose={onCancel}
+      sectionRef={dialogRef}
+      footer={
+        <>
           <button ref={cancelRef} className="ghost-inline" type="button" onClick={onCancel} disabled={busy}>
             {t('qs.cancel')}
           </button>
@@ -122,9 +100,21 @@ function ClaudeSetupPreviewDialog({ preview, busy, onCancel, onConfirm }: {
           >
             {busy ? t('qs.writing') : t('qs.confirmWrite')}
           </button>
-        </footer>
-      </section>
-    </div>
+        </>
+      }
+    >
+      <p className="confirm-dialog-description">
+        {preview.fileExists ? preview.settingsPath : t('qs.newFile', { path: preview.settingsPath })}
+      </p>
+      {preview.changed ? (
+        <pre className="settings-code settings-code-block" aria-label={t('qs.claude.previewAria')} tabIndex={0}>{preview.diff}</pre>
+      ) : (
+        <p className="confirm-dialog-description">{t('qs.claude.alreadyWired')}</p>
+      )}
+      <p className="confirm-dialog-description">
+        {preview.keepsOriginal ? t('qs.claude.keepsOriginal') : t('qs.claude.backupFirst')}
+      </p>
+    </ModalDialogShell>
   );
 
   return typeof document !== 'undefined' ? createPortal(dialog, document.body) : dialog;

@@ -381,6 +381,7 @@
 - [ADR-ARCH-396](#adr-arch-396) 两张额度卡共用一个状态外壳：同一段 DOM 只留一份
 - [ADR-ARCH-397](#adr-arch-397) `check:exports` 长期红着：`kit.tsx` 里 121 行是原型遗留
 - [ADR-ARCH-398](#adr-arch-398) 路径豁免表跟着金图哈希漂开：`check:paths` 与 `test:paths` 双双红着
+- [ADR-ARCH-399](#adr-arch-399) 五个对话框共用一个外壳：同一段 30 行壳只留一份
 
 ---
 
@@ -8563,3 +8564,28 @@ root.walkRules(rule => {
 **教训**：**「门禁红了多久」没人知道，就是它红着的理由**。`npm run check` 一旦不能整段通过，
 后续每一轮都会把它的失败当成背景噪音，于是真正的回归也一起被吞掉。本轮把两条常红判据
 （`check:exports` 与 `check:paths`）都清掉之后，全量门禁才第一次回到整段可跑的状态。
+
+## ADR-ARCH-399 五个对话框共用一个外壳：同一段 30 行壳只留一份
+
+**背景**：仓库里有五个模态确认框——`ConfirmDialog`、额度区的 Claude 预览、实验套餐风险确认、
+内容采样的三个弹窗、模型接入的关闭确认。它们**各写一遍同样的 30 行壳**：`modal-overlay
+confirm-overlay` 遮罩、`modal-content confirm-dialog` 的 `section`、`confirm-dialog-icon`、
+`confirm-dialog-copy` 与 `confirm-dialog-actions` 页脚，差异只有变体 class、`role`、图标、文案与按钮。
+
+**风险**：「确认框长什么样」因此有五个答案。改一处样式或无障碍属性要同时改五处，而五处都不会报错。
+
+**做法**：新增 `ModalDialogShell`（82 行），只负责壳；五个调用方各自传 `role` / `variantClass` /
+`icon` / `busy` / `children` / `footer`。**DOM 与 class 逐字不变**，CSS 与截图金图不受影响。
+
+**明确没有收进去的**（因为它们确实不同，合并等于牺牲语义）：
+- 焦点生命周期：`useModalDialogFocus`（带 `cancelRef` 与初始聚焦）与 `useModalFocus`（带触发器恢复）
+  是两套有意不同的策略，壳只接收 `sectionRef`；
+- Portal：五个调用方各自 `createPortal(dialog, document.body)`（契约测试也逐个断言），壳不代劳；
+- 文案与按钮：都是各对话框自己的业务内容。
+
+**契约测试同步**：`frontend-contracts.test.mjs` 原先断言 `ConfirmDialog.tsx` 里有 `aria-modal="true"`，
+现在这条属性在壳里——断言改为核壳，并补 `aria-labelledby`。这是**契约没变、实现位置变了**：
+五个对话框的 `aria-modal` 从五份变成一份，漏写的可能反而更小。
+
+**验证**：`typecheck`、`lint`、`test:unit` 2,359、`test:frontend` 333、`test:e2e` **632 passed / 0 failed**
+（Chromium + WebKit × zh/en）。

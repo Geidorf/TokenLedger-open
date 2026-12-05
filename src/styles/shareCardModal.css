@@ -387,8 +387,12 @@
   flex-wrap: wrap;
 }
 
-/* 「导出 HTML 简报」是第三个动作按钮，与另外两个共用 44px 触控下限（其余动作按钮的
-   下限在 index.css 的全局选择器组里；新按钮当时漏了，单独补在这里）。 */
+/* 三个导出动作共用 44px 触控下限。原先只有「导出 HTML 简报」在这里补了一条，其余两个靠
+   index.css 的 `.primary-action` / `.secondary-action`（当时的 `min-height: var(--space-8)`
+   加 `padding: 10px`）凑出 43.9px——低于下限且随字体浮动。现在全局组已改成字面量 44px，
+   三个按钮由同一条规则统一钉住，不再需要「漏了一个就单独补」的补丁。 */
+.share-action-copy,
+.share-action-download,
 .share-action-digest {
   min-block-size: 44px;
 }

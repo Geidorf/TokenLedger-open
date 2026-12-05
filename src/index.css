@@ -569,7 +569,11 @@
   .primary-action,
   .secondary-action {
     width: 100%;
-    min-height: var(--space-8);
+    /* 触控下限与全仓其余处一样是字面量 44px（见各处 min-height: 44px）。这里原先写
+       `var(--space-8)`（32px）再靠 `padding: 10px` 撑高，实际盒高是内容高 + 20px =
+       43.9067px——低于 44px 触控下限，且随字体/缩放浮动。e2e 的 `share-card.spec.ts`
+       两条断言一直因此红着。 */
+    min-height: 44px;
     padding: 10px var(--space-3);
     font-size: var(--font-size-base);
     font-weight: 600;
