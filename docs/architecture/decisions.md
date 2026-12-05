@@ -506,6 +506,7 @@
 - [ADR-ARCH-521](#adr-arch-521) 两个领域扫完：错误处理与重试、日志与可观测性
 - [ADR-ARCH-522](#adr-arch-522) PhoneSyncState 的跨端取值加判据
 - [ADR-ARCH-523](#adr-arch-523) 11 个跨端字符串联合类型加判据：PhoneSyncState 同类缺口的完整版
+- [ADR-ARCH-526](#adr-arch-526) 判据支持 (typeof CONST)[number] 派生，覆盖最后 6 个跨端类型
 
 ---
 
@@ -12351,3 +12352,34 @@ TS 侧 `src/utils/contracts/budget.ts` 声明 `PhoneSyncState` 联合类型、
 **修完一个具体问题后要问「同类问题还有多少个」**——522 只扫了 `budget_publish.rs` 附近的
 状态结构，523 系统扫了全部 76 个前端字符串联合类型、找出 12 个跨端的（11 个加
 `PhoneSyncState`），逐一核实后全部一致。
+---
+
+## ADR-ARCH-526 判据支持 `(typeof CONST)[number]` 派生，覆盖最后 6 个跨端类型
+
+**背景**：ADR-ARCH-523/524/525 三次补记后，判据覆盖 15 个跨端联合类型。
+ADR-ARCH-525 留下的 6 个「用 `(typeof CONST)[number]` 派生」的类型本轮处理。
+
+**实测这 6 个全部一致**：
+
+| 类型 | 值数 | Rust 侧 | TS 侧常量 |
+|---|---|---|---|
+| `AlertKind` | 4 | `alert_webhook/mod.rs` | `ALERT_KINDS` |
+| `AnomalyKind` | 7 | `usage_anomaly.rs` | `ANOMALY_KINDS` |
+| `BudgetMetric` | 2 | `budget.rs` | `BUDGET_METRICS` |
+| `BudgetPeriod` | 3 | `budget.rs` | `BUDGET_PERIODS` |
+| `BudgetScopeKind` | 4 | `budget.rs` | `BUDGET_SCOPE_KINDS` |
+| `WebhookPlatform` | 6 | `alert_webhook/mod.rs` | `WEBHOOK_PLATFORMS` |
+
+它们当前没漂，但同样没有守护——与前 15 个同类。
+
+**做法**：`tsUnionValues` 支持第二种写法——遇到 `(typeof CONST)[number]` 时
+去常量数组的定义里读取值（常量数组找不到定义就返回 `null`，让别的判据负责）；
+6 个类型补进 `CROSS_END_UNION_TYPES`（共 **21 个**）。
+
+**验证**：`findCrossEndUnionDrift` 21 个类型全部一致零违规；
+`test:architecture` 113 条全绿；`check:architecture` 通过（50 条判据）。
+
+**为什么值得记**：这是 ADR-ARCH-523 那条「修完一个具体问题后要问同类还有多少个」的
+**第三次应用**，也是收尾——从 1 个（522）→ 11 个（523）→ 13 个（524）→ 15 个（525）
+→ 21 个（526）。**清单是逐轮补全的，每次补完都以为完整了，下一次用更宽的口径复核
+又能找出遗漏**——所以判据上线后要持续复核，而不是一次写完就信任。

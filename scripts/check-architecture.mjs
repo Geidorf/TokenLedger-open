@@ -2084,6 +2084,13 @@ export const CROSS_END_UNION_TYPES = [
   'CostBillingCycle',
   'CostCurrency',
   'CostProvider',
+  // (typeof CONST)[number] 派生：tsUnionValues 会去常量数组里读。
+  'AlertKind',
+  'AnomalyKind',
+  'BudgetMetric',
+  'BudgetPeriod',
+  'BudgetScopeKind',
+  'WebhookPlatform',
 ];
 
 function convertVariant(variant, style) {
@@ -2119,11 +2126,32 @@ export function rustEnumWireValues(sources, name) {
 }
 
 /** 从 TS 源码里读出某个 `export type X = 'a' | 'b';` 的取值集合；找不到返回 null。 */
+/**
+ * 从 TS 源码里读出某个类型的取值集合；找不到返回 null。
+ *
+ * 支持两种写法：
+ * 1. `export type X = 'a' | 'b';`（字面量联合）；
+ * 2. `export type X = (typeof CONST)[number];`（从 `as const` 常量数组派生）——
+ *    `AlertKind` / `AnomalyKind` / `BudgetMetric` / `BudgetPeriod` /
+ *    `BudgetScopeKind` / `WebhookPlatform` 都是这种（ADR-ARCH-526）。
+ */
 export function tsUnionValues(sources, name) {
   for (const source of sources) {
     const match = new RegExp('export type ' + name + ' = ([^;]+);', 'u').exec(source);
     if (!match) continue;
-    return new Set([...match[1].matchAll(/'([A-Za-z][A-Za-z0-9_-]*)'/gu)].map((entry) => entry[1]));
+    const body = match[1];
+    const derived = /\(typeof (\w+)\)\[number\]/u.exec(body);
+    if (derived) {
+      // 派生写法：去常量数组的定义里读取。
+      for (const candidate of sources) {
+        const array = new RegExp('const ' + derived[1] + ' = \\[([^\\]]*)\\] as const', 'u').exec(candidate);
+        if (!array) continue;
+        return new Set([...array[1].matchAll(/'([A-Za-z][A-Za-z0-9_-]*)'/gu)].map((entry) => entry[1]));
+      }
+      // 常量数组找不到定义：结构变了，交给别的判据。
+      return null;
+    }
+    return new Set([...body.matchAll(/'([A-Za-z][A-Za-z0-9_-]*)'/gu)].map((entry) => entry[1]));
   }
   return null;
 }
