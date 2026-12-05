@@ -507,6 +507,7 @@
 - [ADR-ARCH-522](#adr-arch-522) PhoneSyncState 的跨端取值加判据
 - [ADR-ARCH-523](#adr-arch-523) 11 个跨端字符串联合类型加判据：PhoneSyncState 同类缺口的完整版
 - [ADR-ARCH-526](#adr-arch-526) 判据支持 (typeof CONST)[number] 派生，覆盖最后 6 个跨端类型
+- [ADR-ARCH-527](#adr-arch-527) 第三个口径复核：7 个「名字不同」的跨端类型
 
 ---
 
@@ -12383,3 +12384,43 @@ ADR-ARCH-523 留下的 6 个「用 `(typeof CONST)[number]` 派生」的类型�
 **第三次应用**，也是收尾——从 1 个（522）→ 11 个（523）→ 13 个（524）→ 15 个（525）
 → 21 个（526）。**清单是逐轮补全的，每次补完都以为完整了，下一次用更宽的口径复核
 又能找出遗漏**——所以判据上线后要持续复核，而不是一次写完就信任。
+---
+
+## ADR-ARCH-527 第三个口径复核：7 个「名字不同」的跨端类型
+
+**背景**：ADR-ARCH-523/524/525/526 四次补记把跨端联合类型的守护从 1 个补到 21 个。
+每次都换了口径（`rename_all` → 最宽 → `(typeof CONST)[number]`），本轮用**第三个口径**：
+
+> Rust 侧所有 `derive(Serialize)` 的 enum（36 个） ∩ TS 侧所有 `export type` / `export interface`
+> ——**不要求名字相同**，只看 TS 侧是否有「同名前缀/后缀」的近似名。
+
+**找出 8 个候选，其中 7 个是真实的跨端类型但名字不同**：
+
+| Rust 名 | TS 名 | 值数 |
+|---|---|---|
+| `BalanceVendor` | `QuotaBalanceVendor` | 5 |
+| `CheckState` | `AnomalyCheckState` | 3 |
+| `Granularity` | `AnomalyGranularity` | 3 |
+| `ItemStatus` | `LocalBackupItemStatus` | 3 |
+| `PlanVendor` | `QuotaExperimentalPlanVendor` | 3 |
+| `SamplingMode` | `ContentSamplingMode` | 3 |
+| `Strategy` | `RoutingStrategy` | 4 |
+
+（第 8 个 `CostBillingMode` 名字相同但只有 1 个值，已在清单里。）
+
+**实测 7 个全部一致**（Rust kebab/snake/camel ↔ TS 字面量），但**判据的清单靠名字匹配，
+所以这 7 个完全不在守护范围内**——这是真实的缺口。
+
+**做法**：新增 `CROSS_END_UNION_ALIASES` 显式映射 Rust 名 → TS 名，
+判据循环改为遍历 `CROSS_END_UNION_TYPES` + 别名的键，TS 侧按别名查。
+
+**负向验证**：把 `QuotaBalanceVendor` 的 `relay` 改成 `relayx`，判据同时报出
+「Rust enum 产出 relay，但 TS 没有」与「TS 声明了 relayx，但 Rust 不产出」；恢复后通过。
+
+**验证**：`findCrossEndUnionDrift` **28 个类型**全部一致零违规；
+`test:architecture` 113 条全绿；`check:architecture` 通过（50 条判据）。
+
+**为什么值得记**：这是同一类缺口的**第五次应用**，也是口径最宽的一次。
+前四次都是「TS 侧有同名 type」，这次是「TS 侧名字不同」——
+**判据的覆盖面取决于它的匹配口径，而口径总可以更宽**。
+所以判据上线后要不断问「还有什么对象没被这个口径覆盖」，而不是一次补完就收工。

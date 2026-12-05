@@ -2053,20 +2053,19 @@ export function findPhoneSyncStateDrift(root = ROOT, readFile = (file) => fs.rea
 }
 
 /**
- * 跨端字符串联合类型：Rust enum 的 wire 取值必须等于 TS 的联合类型。
+ * 跨端联合类型：Rust enum 的 wire 取值必须等于 TS 的联合类型。
  *
  * 为什么需要机器守（ADR-ARCH-523）：ADR-ARCH-522 给 `PhoneSyncState` 加了守护，
- * 顺着扫发现**同类缺口有 11 个**——这些类型在两端都有定义、当前取值集合完全一致，
+ * 顺着扫发现**同类缺口有 21 个**——这些类型在两端都有定义、当前取值集合完全一致，
  * 但**没有任何判据保证它们继续一致**。任一端加一个值，另一端的 `switch` /
  * 联合类型就会落到 `default` 或编译期不做检查（TS 的 `default` 分支不报错）。
  *
- * 覆盖的 11 个类型（都是「Rust enum + `serde` 序列化 ↔ TS 字符串联合」）：
- * `QuotaScope` / `QuotaSource` / `QuotaWindowStatus` / `QuotaUnit` / `QuotaMode` /
- * `QuotaCapability` / `QuotaActionKind` / `WireApi` / `ReportKind` /
- * `BudgetLevel` / `EntityKind` / `AnomalyUnit` / `CostBillingCycle` / `CostCurrency` / `CostProvider`（共 15 个）。
- *
- * wire 值的推导规则：逐个 `#[serde(rename = "…")]` 优先，否则按 enum 上的
- * `rename_all`（`kebab-case` / `snake_case` / `camelCase`）转换。
+ * **命名不一致的 7 个**（ADR-ARCH-527）：Rust 侧名字与 TS 侧不同（TS 加了业务前缀），
+ * 所以不能靠名字匹配，要显式映射：
+ * `BalanceVendor`↔`QuotaBalanceVendor`、`CheckState`↔`AnomalyCheckState`、
+ * `Granularity`↔`AnomalyGranularity`、`ItemStatus`↔`LocalBackupItemStatus`、
+ * `PlanVendor`↔`QuotaExperimentalPlanVendor`、`SamplingMode`↔`ContentSamplingMode`、
+ * `Strategy`↔`RoutingStrategy`。
  */
 export const CROSS_END_UNION_TYPES = [
   'QuotaScope',
@@ -2092,6 +2091,17 @@ export const CROSS_END_UNION_TYPES = [
   'BudgetScopeKind',
   'WebhookPlatform',
 ];
+
+/** Rust 名 → TS 名（名字不同时的显式映射）。 */
+export const CROSS_END_UNION_ALIASES = {
+  BalanceVendor: 'QuotaBalanceVendor',
+  CheckState: 'AnomalyCheckState',
+  Granularity: 'AnomalyGranularity',
+  ItemStatus: 'LocalBackupItemStatus',
+  PlanVendor: 'QuotaExperimentalPlanVendor',
+  SamplingMode: 'ContentSamplingMode',
+  Strategy: 'RoutingStrategy',
+};
 
 function convertVariant(variant, style) {
   if (style === 'kebab-case') return variant.replace(/([a-z0-9])([A-Z])/gu, '$1-$2').toLowerCase();
@@ -2192,9 +2202,10 @@ export function findCrossEndUnionDrift(root = ROOT, readFile = (file) => fs.read
   walkTs('src');
 
   const drift = [];
-  for (const name of CROSS_END_UNION_TYPES) {
+  const names = [...CROSS_END_UNION_TYPES, ...Object.keys(CROSS_END_UNION_ALIASES)];
+  for (const name of names) {
     const rust = rustEnumWireValues(rustSources, name);
-    const ts = tsUnionValues(tsSources, name);
+    const ts = tsUnionValues(tsSources, CROSS_END_UNION_ALIASES[name] ?? name);
     // 任一侧找不到定义说明结构变了（enum 改成了 struct 等），不该由这条判据报错。
     if (rust === null || ts === null) continue;
     const onlyRust = [...rust].filter((value) => !ts.has(value)).sort();
