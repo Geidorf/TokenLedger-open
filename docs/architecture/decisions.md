@@ -469,6 +469,7 @@
 - [ADR-ARCH-484](#adr-arch-484) 昨日统计的 POST 收进 `post_yesterday_rpc`：两处逐字相同的八行
 - [ADR-ARCH-485](#adr-arch-485) `mod.rs` 剩余重复块核完：`cfg` 分支与泛型重载都不是重复
 - [ADR-ARCH-486](#adr-arch-486) 扫「同名不同值」的跨端常量：绝大多数是巧合同名
+- [ADR-ARCH-487](#adr-arch-487) 路由动画的时序只留一处：`V2RoutingStage` 改用 `WallpaperTimeline`
 
 ---
 
@@ -10897,3 +10898,22 @@ context.session_lease.ensure_current(app)?;
 一眼能看出约束的是不同字段。
 
 **验证**：本批无代码改动，仅扫描与记录。
+
+## ADR-ARCH-487 路由动画的时序只留一处：V2RoutingStage 改用 WallpaperTimeline
+
+**背景**：`wallpaper/WallpaperTimeline` 与 `ui/routing/V2RoutingStage` 各定义一份
+**逐字相同**的三个常量：`SEGMENT_MS = 700` / 段间隔 `250` / `MAX_PLAY_MS = 4_000`。
+
+**为什么是同一概念**：`WallpaperTimeline` 的注释写着「数字与桌面路由舞台一致
+（`docs/design/routing-animation-v1.md`「动画时序」）」——它就是这套时序的权威定义；
+而 `V2RoutingStage` 的用法（`perSegment = minOf(SEGMENT_MS, MAX_PLAY_MS / segments)`）
+与 `WallpaperTimeline.plan(hopCount)` 算的是同一件事：每段 0.7 秒、总时长压到 4 秒内。
+
+**为什么值得收**：漂开时**壁纸与看板的路由动画快慢会不同**——用户看得出，
+而两处都只是数字，没有类型或测试会提醒（`WallpaperTimeline` 有单测，
+`V2RoutingStage` 那三个是 `private`）。
+
+**做法**：`V2RoutingStage` 删本地常量，改为 `private val SEGMENT_MS get() = WallpaperTimeline.SEGMENT_MS.toInt()` 等。
+用 `val` + `get()` 而不是 `const`：后者要求编译期字面量，跨对象引用过不了。
+
+**验证**：`compileDebugKotlin` 通过、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过。

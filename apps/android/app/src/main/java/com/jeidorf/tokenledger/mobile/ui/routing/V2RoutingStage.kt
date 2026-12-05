@@ -1,4 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.routing
+import com.jeidorf.tokenledger.mobile.wallpaper.WallpaperTimeline
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -105,12 +106,15 @@ private val TARGET_ROW_GAP = 6.dp
 private val TARGET_INSET = 22.dp
 private val GUTTER_X = 8.dp
 
-private const val SEGMENT_MS = 700
 /** 虚线流动只要 30 帧就看起来连贯；不跟着 90/120 Hz 屏逐帧重画。 */
 internal const val DASH_FRAME_MS = 33L
-private const val SEGMENT_GAP_MS = 250L
-private const val MAX_PLAY_MS = 4_000
 
+// 段落时长、段间隔与总时长上限都取自 [WallpaperTimeline]：那才是这套动画时序的权威定义
+//（它的注释写着「数字与桌面路由舞台一致」）。此前这里自己写了一份 700 / 250 / 4000，
+// 漂开时壁纸与看板的路由动画快慢会不同——而两处都只是数字，没有测试会提醒。
+private val SEGMENT_MS get() = WallpaperTimeline.SEGMENT_MS.toInt()
+private val SEGMENT_GAP_MS get() = WallpaperTimeline.GAP_MS
+private val MAX_PLAY_MS get() = WallpaperTimeline.MAX_PLAY_MS.toInt()
 /** Agent 身份色：图表色 1/2/7/3，不用红绿琥珀，免得和状态混淆（与桌面同序）。 */
 internal fun routingAgentColor(palette: MobileV2Palette, index: Int): Color {
     val slots = intArrayOf(0, 1, 6, 2)
