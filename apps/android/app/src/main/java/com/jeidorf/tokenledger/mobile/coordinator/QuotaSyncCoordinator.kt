@@ -68,10 +68,6 @@ internal class QuotaSyncCoordinator(
     private var quotaFreshnessJob: Job? = null
     private var quotaCacheMutationJob: Job? = null
 
-    fun setQuota(state: QuotaUiState) {
-        _quotaState.value = state
-    }
-
     fun restoreQuotaCache(session: MobileSession) {
         val requestKey = newQuotaRequestKey(session)
         quotaRestoreJob?.cancel()

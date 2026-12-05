@@ -457,6 +457,7 @@
 - [ADR-ARCH-472](#adr-arch-472) 导入类存储的布局只留一处：`commands/import_store.rs`
 - [ADR-ARCH-473](#adr-arch-473) 删掉两处 `read_bounded` 转发包装：Deletion Test 的正例
 - [ADR-ARCH-474](#adr-arch-474) 三类形似重复扫尽后的结论：何时是重复、何时是语义命名
+- [ADR-ARCH-475](#adr-arch-475) 删掉两个零引用的公开成员函数：`setQuota` 与 `createCanonicalQueryPayload`
 
 ---
 
@@ -10545,3 +10546,29 @@ async fn read_bounded(response: reqwest::Response) -> Result<Vec<u8>, RpcError> 
 | `prettyBytes` | 一处固定写 MB、一处按 1 MB 阈值选 MB/KB |
 
 **验证**：本批无代码改动，仅核实与记录。
+
+## ADR-ARCH-475 删掉两个零引用的公开成员函数：setQuota 与 createCanonicalQueryPayload
+
+**背景**：ADR-ARCH-474 说「剩余命中全部不收」，但那轮只扫了**顶层函数**与**同名函数**。
+这轮换了个角度：扫**类里的 public/internal 成员函数**（排除 `@Composable` / `@Test` / `override`），
+找出 2 个零引用的。
+
+| 命中 | 性质 |
+|---|---|
+| `QuotaSyncCoordinator.setQuota(state)` | 唯一从外部直接写 `_quotaState` 的入口，零引用——所有实际写入都走协调器内部方法（restore / refresh / invalidate） |
+| `SupabaseGateway.createCanonicalQueryPayload(...)` | 只是 `DashboardQueryContract.canonical(...).toJson()` 的一行包装，零引用；紧邻的 `createV2QueryPayload` 才有测试调用 |
+
+**为什么删**：`setQuota` 给外部一个「绕过协调器状态机直接改状态」的能力，
+而没人用——留着它，下一个人可能以为「外部可以改额度状态」，写出绕过竞态保护的代码。
+`createCanonicalQueryPayload` 的权威实现是 `DashboardQueryContract.canonical`（紧邻的
+`createDashboardV2Payload` 也在用它），这个包装没有独立价值。
+
+**做法**：删两个函数（用精确文本匹配，遵循任务池 (S) 的经验——行号与正则都是猜）。净减 9 行。
+
+**与 ADR-ARCH-408 的界线**：那条立的标准是「有已生效的替代物 → 删；没有 → 保留并问人」。
+这两个都属于「有替代物」：`_quotaState` 的写入由协调器内部方法承担，
+`canonical` 由 `DashboardQueryContract` 承担。而任务池 (S) 里那 19 个 `@Composable` 组件
+**没有**替代物（是「还没接上的手臂」），所以保留。
+
+**验证**：`compileDebugKotlin` 通过、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
+全仓（含测试源集）已无 `setQuota` 与 `createCanonicalQueryPayload`。

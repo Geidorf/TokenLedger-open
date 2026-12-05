@@ -591,12 +591,6 @@ class SupabaseGateway(
         .putNullable("p_cursor", cursor?.takeIf(String::isNotBlank))
         .put("p_limit", limit.coerceIn(1, 100))
 
-    fun createCanonicalQueryPayload(
-        query: DashboardQuery,
-        timezone: String,
-        entity: DashboardEntity? = null
-    ): JSONObject = DashboardQueryContract.canonical(query, timezone, entity).toJson()
-
     fun createDashboardV2Payload(
         userId: String,
         query: DashboardQuery,
