@@ -300,14 +300,7 @@ export interface UsageDetailsResponse {
     machines: FacetOption[];
   };
   granularity: 'request' | 'hour';
-  meta?: {
-    contractVersion?: number;
-    generatedAt?: string;
-    timezone?: string;
-    query?: StatsQueryContext;
-    entity?: EntitySelector;
-    capabilities?: { gatewayLedger?: boolean };
-  };
+  meta?: StatsMeta & { capabilities?: { gatewayLedger?: boolean } };
 }
 
 /** Honest legacy-cloud shape: v2-only fields are null, never fake success values. */
@@ -322,13 +315,7 @@ export interface UsageDetailsUnavailable {
   filteredSummary: null;
   availableFilters: null;
   granularity: null;
-  meta?: {
-    contractVersion?: number;
-    generatedAt?: string;
-    timezone?: string;
-    query?: StatsQueryContext;
-    entity?: EntitySelector;
-  };
+  meta?: StatsMeta;
 }
 
 export type UsageDetailsEnvelope = UsageDetailsResponse | UsageDetailsUnavailable;
@@ -405,13 +392,7 @@ export interface EntityDashboard {
   };
   historyPage: UsageDetailsResponse;
   granularity: 'request' | 'hour';
-  meta?: {
-    contractVersion?: number;
-    generatedAt?: string;
-    timezone?: string;
-    query?: StatsQueryContext;
-    entity?: EntitySelector;
-  };
+  meta?: StatsMeta;
 }
 
 export interface EntityDashboardUnavailable {
@@ -431,13 +412,7 @@ export interface EntityDashboardUnavailable {
   activity: null;
   historyPage: UsageDetailsUnavailable;
   granularity: null;
-  meta?: {
-    contractVersion?: number;
-    generatedAt?: string;
-    timezone?: string;
-    query?: StatsQueryContext;
-    entity?: EntitySelector;
-  };
+  meta?: StatsMeta;
 }
 
 export type EntityDashboardEnvelope = EntityDashboard | EntityDashboardUnavailable;
@@ -1525,4 +1500,22 @@ export interface AgentBackup {
   createdAt: string;
   originalExisted: boolean;
   restorableWithoutForce: boolean;
+}
+
+/**
+ * 统计类 RPC 响应里 meta 的公共部分。
+ *
+ * contractVersion / generatedAt / timezone / query / entity 这五个字段此前在
+ * src/types.ts 里逐字出现四次（UsageDetailsResponse / UsageDetailsUnavailable /
+ * EntityDashboard / EntityDashboardUnavailable）。加一个 meta 字段要改四处，
+ * 漏改一处只表现为「某个响应少一个字段」，而 meta 全是可选字段——类型检查不会红。
+ *
+ * 各响应仍可用 extends 或交集加自己的字段（如 capabilities、lastRefreshedAt）。
+ */
+export interface StatsMeta {
+  contractVersion?: number;
+  generatedAt?: string;
+  timezone?: string;
+  query?: StatsQueryContext;
+  entity?: EntitySelector;
 }

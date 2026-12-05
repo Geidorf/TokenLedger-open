@@ -447,6 +447,7 @@
 - [ADR-ARCH-462](#adr-arch-462) 十处「挂载读一次 + 卸载保护」不收拢：Deletion Test 的反例
 - [ADR-ARCH-463](#adr-arch-463) 复测 Rust 侧重复中文消息：28 条，并给出一条最清楚的反例
 - [ADR-ARCH-464](#adr-arch-464) 网关备份清单只留一处：`AgentBackup` 进 contract 层
+- [ADR-ARCH-465](#adr-arch-465) 统计响应的 meta 公共字段只留一处：`StatsMeta`
 
 ---
 
@@ -10267,3 +10268,27 @@ return () => { active = false; };
 **验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
 `vitest run` 2,376 条全绿、`check:architecture` 通过（依赖 1054→1055）。
 状态页 `types.ts` 行数同步 1,511→1,528（判据要求）。
+
+## ADR-ARCH-465 统计响应的 meta 公共字段只留一处：StatsMeta
+
+**背景**：`src/types.ts` 里 `meta` 的五个公共字段（`contractVersion` / `generatedAt` /
+`timezone` / `query` / `entity`）**逐字出现四次**：`UsageDetailsResponse`、
+`UsageDetailsUnavailable`、`EntityDashboard`、`EntityDashboardUnavailable`。
+
+**为什么值得收**：加一个 meta 字段要改四处，而漏改一处只表现为「某个响应少一个字段」——
+`meta` 里全是可选字段，**类型检查不会红**。这正是「唯一真相来源」要防的那类漂移。
+
+**做法**：新增 `export interface StatsMeta`（那五个字段），四处改为 `meta?: StatsMeta`；
+`UsageDetailsResponse` 额外有 `capabilities`，用交集 `StatsMeta & { capabilities?: ... }`。
+净减 7 行。
+
+**没有一起收的**：
+
+- 第 536 行那个 `meta`（`StatsData` 的）是**另一个变体**——多 `lastRefreshedAt` / `range` /
+  `machine` / `stale` / `capabilities`，且 `entity` 换成别的形状。它与前四处不同源，不合并。
+- `UsageDetailsUnavailable` 与 `EntityDashboardUnavailable` 各自的**降级字段集**完全不同
+  （前者 `items: []` / `nextCursor: null`…，后者 `entity: {...}` / `summary: null`…）——
+  那是两个 RPC 的响应形状，不是重复。
+
+**验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
+`vitest run` 2,376 条全绿、`check:architecture` 通过（状态页 `types.ts` 行数同步 1,528→1,521）。
