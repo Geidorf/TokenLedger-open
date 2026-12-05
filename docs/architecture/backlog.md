@@ -321,7 +321,7 @@ AND NOT (
 
 **在修好之前**：门禁红在 `quota_app_server_child_is_terminated…` 这一个用例上时，
 **先单独重跑确认，不要当成自己改动的信号**（与截图回归那 10 条 `Share*` 同一类处理）。
-### (X) 安卓三份 `*ReadFailure` 枚举与 `classify`——**等拍板是否算同一语义**
+### (X) 安卓三份 `*ReadFailure` 枚举与 `classify`——**已修掉一处判断位置重复，剩下仍等拍板**
 
 实测（2026-12-05）：`RhythmReadFailure`（`rhythm/ActivityRhythm.kt`）、
 `RoutingReadFailure`（`routing/RoutingRepository.kt`）、`DimensionsReadFailure`
@@ -329,14 +329,28 @@ AND NOT (
 `BadFormat` / `Unavailable`），`classify` 的骨架也相同：`FormatException → BadFormat`、
 `isMissingRpcSignature(本模块的 RPC 名) → NotDeployed`、`401/403 → Unauthorized`、`else → Unavailable`。
 
-**为什么没当场统一**：三条差异是实质性的，不是复制粘贴的笔误——
+**2026-12-06 核实：原列的三条「实质差异」里有两条不成立，一条已修（ADR-ARCH-499）**
 
-1. 维度那份多判一条 `error is DashboardAuthExpiredException -> Unauthorized`（另外两份没有），
-   有对应单测（`UsageDimensionsTest`）；合并后要么全量加上这条（改变另外两个模块的行为），
-   要么保留分支（那就不是「一份实现」）。
-2. 三者各自的 `render()` 映射到**三套不同的资源键**（`rhythm_failure_*` / `routing_blocked_*` /
+- ~~「三个 `FormatException` 是三个独立类型，没有共同父类可判」~~——**不成立**：
+  三者都继承 `IllegalArgumentException`（`UsageDimensions.kt:97`、`RoutingSnapshots.kt:90`、
+  `ActivityRhythm.kt` 同款），共同父类是有的。
+- ~~「维度那份多判一条 `DashboardAuthExpiredException`，合并后要么全量加上、要么保留分支」~~——
+  **这不是产品语义差异，而是判断位置不一致**：维度与路由**都**经
+  `DashboardRepository.readWithStoredSession` 读取、都可能收到这个异常（由 `refreshToken`
+  在 `gateway.refresh` 返回 400..403 时抛出）；维度把判断放在 `classify` 里，路由的
+  `classify` 不认它、于是 `WallpaperReader.kt` 在 `classify` **之外**单独 catch 补判。
+  rhythm 不走 `readWithStoredSession`，不判是对的。**已修**：判断收进
+  `RoutingReadFailure.classify`，`WallpaperReader` 的补判分支删除，并补了 `classify` 的
+  单测（此前 `RoutingReadFailure.classify` 一条单测都没有，而维度那份有）。
+- 「三者的 `render()` 映射到三套不同的资源键，合并后要按来源分发」——**仍然成立**，
+  这是本条剩下要拍板的核心。
+
+**为什么没当场统一**：剩下的差异是实质性的，不是复制粘贴的笔误——
+
+1. 三者各自的 `render()` 映射到**三套不同的资源键**（`rhythm_failure_*` / `routing_blocked_*` /
    `dimensions_failure_*`），合并成一个枚举后这层映射要改成按来源分发——那是**新增**分支，不是删除。
-3. 三个 `FormatException` 是三个独立类型，判「返回体不符合契约」没有共同父类可判。
+2. 三个 `FormatException` 虽同父类，但各自断言的是本模块的契约字段，合并成一个类型会让
+   「哪个契约坏了」这个信息消失。
 
 **要拍板的是**：三个读取面在产品上是不是同一件事。如果是，值得抽一个
 「RPC 读取失败的分类」通用实现 + 三个薄枚举（各自只留 `render()`）；如果不是（例如壁纸与看板的

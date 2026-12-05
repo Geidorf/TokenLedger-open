@@ -481,6 +481,7 @@
 - [ADR-ARCH-496](#adr-arch-496) 后端备份清单只留一处：三份字段相同的 struct 收进 `AgentBackupView`
 - [ADR-ARCH-497](#adr-arch-497) 后端接入结果与恢复结果也只留一份：同一批收拢的另外两组
 - [ADR-ARCH-498](#adr-arch-498) 限流状态读写只留一处：两条来源共用 quota/mod.rs
+- [ADR-ARCH-499](#adr-arch-499) 续期失败也算 Unauthorized：判断只留在 classify 里
 
 ---
 
@@ -11296,3 +11297,48 @@ Rust 侧有 **393 处** `.map_err(|e| e.to_string())` 与 **180 处** `.map_err(
 
 **验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
 `cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）。
+---
+
+## ADR-ARCH-499 续期失败也算 Unauthorized：判断只留在 classify 里
+
+**背景**：任务池 (X) 记着安卓三份 `*ReadFailure` 枚举（`RhythmReadFailure` /
+`RoutingReadFailure` / `DimensionsReadFailure`）取值逐字相同、`classify` 骨架相同，
+标着「等拍板是否算同一语义」，并列出三条「实质差异」。
+
+**核实后有两条不成立**：
+
+1. 条目写「三个 `FormatException` 是三个独立类型，判『返回体不符合契约』没有共同父类可判」——
+   实测三者**都继承 `IllegalArgumentException`**（`UsageDimensions.kt:97`、
+   `RoutingSnapshots.kt:90`、`ActivityRhythm.kt` 同款），共同父类是有的。
+2. 条目写「维度那份多判一条 `DashboardAuthExpiredException`，合并后要么全量加上（改变另两个模块的行为），
+   要么保留分支（那就不是一份实现）」——实测这**不是产品语义差异，而是判断位置不一致**：
+   - 维度与路由**都**经 `DashboardRepository.readWithStoredSession` 读取，都可能收到这个异常
+     （它由 `refreshToken` 在 `gateway.refresh` 返回 400..403 时抛出）；
+   - 维度把判断放在 `classify` 里；
+   - 路由的 `classify` **不认它**，于是 `WallpaperReader.kt` 在 `classify` **之外**
+     单独 `catch (_: DashboardAuthExpiredException)` 补判成 `Unauthorized`；
+   - rhythm 不走 `readWithStoredSession`，不判是对的。
+
+**所以要修的不是「要不要统一」，而是「同一个判断为什么有两处」**：
+`DashboardAuthExpiredException → Unauthorized` 这条语义此前由「classify 里一条」+
+「classify 外一个 catch 分支」两处共同承担，而后者还让 `RoutingReadFailure.classify`
+对壁纸路径失真（挂件与路由页走 classify，只有壁纸走补判）。
+
+**做法**：
+
+- `RoutingReadFailure.classify` 补 `error is DashboardAuthExpiredException -> Unauthorized`；
+- `WallpaperReader` 删掉那个单独 catch 分支与随之不再使用的 import，
+  续期失败由 `classify` 统一判为 `Unauthorized`；
+- 补 `RoutingSnapshotsTest` 的 `classify` 单测（五条分支各锁一次）——
+  此前 `RoutingReadFailure.classify` **一条单测都没有**，而维度那份有。
+
+**行为不变**：壁纸路径的结果与改前逐字相同（原本也是 `Unauthorized`）；
+变化只在于这个判断现在只有一个位置。
+
+**(X) 剩下的部分仍然要拍板**：三个读取面是否统一成一个「RPC 读取失败的分类」通用实现 +
+三个薄枚举，仍取决于「三个读取面在产品上是不是同一件事」，且三条 `render()` 映射到三套
+不同的资源键（合并后要按来源分发，那是新增分支）。本条只修掉其中一处**不依赖拍板**的
+判断位置重复，并把任务池里那两条已不成立的依据改掉。
+
+**验证**：`testDebugUnitTest` **986 → 987 条、0 失败**；`lintDebug` 通过（唯一警告是
+SDK XML 版本，与本改动无关）。
