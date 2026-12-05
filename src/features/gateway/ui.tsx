@@ -84,7 +84,7 @@ export function RevealCopyButton({ resolve, label, children }: { resolve: () => 
       setError(ok ? '' : t('ui.copy.clipboardFailed'));
       setState(ok ? 'copied' : 'failed');
     } catch (cause) {
-      setError(typeof cause === 'string' ? cause : errorText(cause, t('ui.copy.readFailed')));
+      setError(errorText(cause, t('ui.copy.readFailed')));
       setState('failed');
     }
   };

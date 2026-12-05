@@ -408,6 +408,7 @@
 - [ADR-ARCH-423](#adr-arch-423) 消除一条「靠缺席生效」的 CSS 隐式耦合
 - [ADR-ARCH-424](#adr-arch-424) 「组件用了未 import 的 CSS class」不是缺陷：CSS 全局性的固有结果
 - [ADR-ARCH-425](#adr-arch-425) 三处手写的错误转换并进 `errorMessage`
+- [ADR-ARCH-426](#adr-arch-426) 收完 `errorText.ts` 注释里说的「8 处手写」剩余两处
 
 ---
 
@@ -9280,5 +9281,24 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **为什么 `useEntityDashboard` 那处保留 `LocalizedError` 分支**：它先判「是不是已本地化的错误」，
 是**两种语义的选择**（本地化优先，否则退回原始文本），不是重复实现。
+
+**验证**：`typecheck`、`lint`、`test:unit` 2,376、`test:frontend` 333 全绿。
+
+## ADR-ARCH-426 收完 `errorText.ts` 注释里说的「8 处手写」剩余两处
+
+**背景**：`errorText.ts` 的注释写着「这段三分支判断在 8 处出现」。ADR-ARCH-425 修了三处
+（`usePeriodReport` / `useUsageDetails` / `useEntityDashboard`），这轮把剩下的找齐：
+
+- `usePeerLive.ts`：`typeof cause === 'string' ? cause : t('peer.liveReadFailed')`
+  ——正是 `errorText` 语义（string 优先、否则兜底）；
+- `features/gateway/ui.tsx`：`typeof cause === 'string' ? cause : errorText(cause, …)`
+  ——**`errorText` 的展开写法**：外层已经判过 string，内层又判一遍，是同一函数被拆成两半。
+
+**两处的语义差异都是改进**：
+- 空串与纯空白不再当错误文本（`errorText` 会 `trim()`），此前 `usePeerLive` 会把 `''` 直接放进 UI；
+- `Error('boom')` 现在能显示真实原因，此前 `usePeerLive` 会丢掉它改用兜底句。
+
+**剩下两处刻意不动**：`utils/contracts/cloud.ts` 与 `utils/contracts/quota.ts` 各有一处手写——
+契约层不 import i18n、不依赖 UI，刻意保持独立。`errorText.ts` 的注释已更新说明这个边界。
 
 **验证**：`typecheck`、`lint`、`test:unit` 2,376、`test:frontend` 333 全绿。

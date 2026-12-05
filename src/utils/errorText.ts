@@ -2,7 +2,9 @@ import { t } from '../i18n';
 
 // 把 catch 到的 `unknown` 变成一句能给用户看的话。
 //
-// 这段三分支判断（字符串原样 / Error 取 message / 其余用兜底）在 8 处出现，
+// 这段三分支判断（字符串原样 / Error 取 message / 其余用兜底）此前在 8 处手写，
+// 已全部收进下面两个函数（ADR-ARCH-425/426）。剩下的两处手写在 `utils/contracts/`——
+// 契约层不 import i18n、不依赖 UI，刻意保持独立，不算重复实现。
 // 其中 `String(cause)` 与「用兜底」是两种不同语义，不能合成一个函数：
 //   - `errorText(cause, fallback)`：非 Error 也不当文本，直接用调用方给的兜底句；
 //   - `errorMessage(cause)`：任何值都转成文本，适合「详情后面还要接一句」的日志式提示。
