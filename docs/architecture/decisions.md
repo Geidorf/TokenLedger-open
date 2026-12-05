@@ -456,6 +456,7 @@
 - [ADR-ARCH-471](#adr-arch-471) 延迟动作的世代号只留一处：`generation.rs`
 - [ADR-ARCH-472](#adr-arch-472) 导入类存储的布局只留一处：`commands/import_store.rs`
 - [ADR-ARCH-473](#adr-arch-473) 删掉两处 `read_bounded` 转发包装：Deletion Test 的正例
+- [ADR-ARCH-474](#adr-arch-474) 三类形似重复扫尽后的结论：何时是重复、何时是语义命名
 
 ---
 
@@ -10502,3 +10503,45 @@ async fn read_bounded(response: reqwest::Response) -> Result<Vec<u8>, RpcError> 
 
 **验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
 `cargo test --lib -- --test-threads=1` 1,766 passed / 0 failed（与基线一致）。
+
+## ADR-ARCH-474 三类形似重复扫尽后的结论：何时是重复、何时是语义命名
+
+**背景**：前几轮按「函数体逐字相同」「同名函数跨文件」「单语句转发」三种角度扫了全仓，
+收拢了 10 余处。这轮把**剩余的全部命中**逐个核完，把判断标准写下来——
+下一个人不必重新分析。
+
+### 一、Rust 生产代码：函数体逐字相同且跨文件，剩 4 组，全部不收
+
+| 命中 | 为什么不收 |
+|---|---|
+| `stored_user`（budget_publish / routing_publish） | 两处是**各自 PublishIo trait 的实现**，方法体相同因为都委托给同名自由函数 |
+| `with_legacy`（同上） | 两处的 Publisher 结构不同（一个泛型、一个非泛型），方法体相同是巧合 |
+| `usage`（gateway/convert.rs / gateway/gemini.rs） | 两个**不同协议**的响应结构，各有自己的 chat_usage 字段 |
+| `recover_pending`（agent_config / codex_config） | 两个不同的配置写入器，各自的 backup_dir 与 transaction_paths |
+
+### 二、安卓：单语句转发给同文件已有函数，36 个，全部不收
+
+这 36 个**看起来是浅包装**，但按 Deletion Test 删掉后复杂性会扩散：
+
+- `addSmoothCurve` → `addMonotoneCubicCurve`：**4 个文件**在用前者、只有它自己用后者。
+  前者是公开概念，后者是实现细节——删掉会让 4 个调用点都写实现名。
+- `SessionStore.clear()` → `revoke()`：`clear` 是业务说法（清空），`revoke` 是实现（撤销令牌）。
+- `returnFromDayDetails()` → `restoreGlobalQueryFromDayReview()`：前者是 **UI 事件名**，
+  后者是实现细节，4 个调用点（含两个测试）用业务语言。
+- `SupabaseGateway.fetchRoutingSnapshots` 等 4 个 → `request(...)`：把 RPC 路径与参数
+  封装成业务方法，调用点不必知道 `/rest/v1/rpc/` 的拼法。
+
+**判断标准**：一个转发包装值得留，当它**给调用点一个更贴近业务的名字**，
+或**封装了一个容易拼错的细节**（RPC 路径、参数名）。只是换个名字而无语义差别的才是浅包装。
+
+### 三、前端：同名函数跨文件，18 组，全部不收
+
+| 命中 | 为什么不收 |
+|---|---|
+| `median` | 一处返回 number（假定非空）、一处 number 或 null（空数组返回 null） |
+| `dayLabel` | 一处直接 split（信任输入）、一处正则校验并返回 null |
+| `roundRect` | 一处手写 arcTo（兼容旧浏览器）、一处用原生 ctx.roundRect 且多 lineWidth |
+| `knownNonNegative` | 一处返回 number 或 null、一处是类型守卫 value is number |
+| `prettyBytes` | 一处固定写 MB、一处按 1 MB 阈值选 MB/KB |
+
+**验证**：本批无代码改动，仅核实与记录。
