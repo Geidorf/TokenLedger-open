@@ -12356,8 +12356,8 @@ TS 侧 `src/utils/contracts/budget.ts` 声明 `PhoneSyncState` 联合类型、
 
 ## ADR-ARCH-526 判据支持 `(typeof CONST)[number]` 派生，覆盖最后 6 个跨端类型
 
-**背景**：ADR-ARCH-523/524/525 三次补记后，判据覆盖 15 个跨端联合类型。
-ADR-ARCH-525 留下的 6 个「用 `(typeof CONST)[number]` 派生」的类型本轮处理。
+**背景**：ADR-ARCH-523 及其两次补记，判据覆盖 15 个跨端联合类型。
+ADR-ARCH-523 留下的 6 个「用 `(typeof CONST)[number]` 派生」的类型本轮处理。
 
 **实测这 6 个全部一致**：
 
