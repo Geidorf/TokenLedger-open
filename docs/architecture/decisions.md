@@ -403,6 +403,7 @@
 - [ADR-ARCH-418](#adr-arch-418) Tauri 命令调用点的两个「不设判据」与一个已规范的事实
 - [ADR-ARCH-419](#adr-arch-419) 四处「操作失败」兜底句并进权威的 `userFacingErrorText`
 - [ADR-ARCH-420](#adr-arch-420) 第 39 条判据：Supabase 迁移编号必须唯一且格式正确
+- [ADR-ARCH-421](#adr-arch-421) 删掉被覆盖的 `.mw-table` 死规则，并修掉一条「拖放后立即断言」的 e2e
 
 ---
 
@@ -9141,3 +9142,30 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **同批排查、确认无需动**：15 份契约文档全部有引用（第 17 条判据守）；
 词表里「中英都相同」的键只有 1 组（「Agent」——专有名词，不该翻译）。
+
+## ADR-ARCH-421 删掉被覆盖的 `.mw-table` 死规则，并修掉一条「拖放后立即断言」的 e2e
+
+**背景**：扫 CSS 里「跨文件完全相同的规则」时发现 `.mw-table` 的基础规则在
+`src/styles/model-workspace.css` 与 `src/features/gateway/gateway.css` 各写一遍。
+
+**为什么其中一份永不生效**：唯一 import `model-workspace.css` 的是 `features/gateway/ui.tsx`，
+而它**同时** import `gateway.css` 且后加载——所以 `model-workspace.css` 里那 4 条同名规则
+（`.mw-table` / `th` / `td` / `.mw-table-wrap`）**永远被覆盖**。
+
+**两份不只是重复一行**：`th`/`td` 的 padding、边框色与字重都不同——它们是同一组件的
+**两套完整皮肤**，权威版本在 `gateway.css`（`ModelWorkspace.tsx` 只 import 那一份）。
+删掉被覆盖的 4 条零视觉影响；`model-workspace.css` 独有的补充规则（行分隔、悬停、
+`is-time` / `is-cost`）保留，它们没有被覆盖。
+
+**验证**：`vite build`、`test:frontend` 333、`test:e2e` 632 全绿。
+
+**顺带修掉一条既有 e2e 失败**（`dashboard-layout.spec.ts` 的「窄窗口下按上下半边决定落点」）。
+排查过程值得记：先用探针确认**拖拽本身是成功的**（`metrics` 确实移到了 `budget` 之后），
+而测试的 `order.indexOf('metrics')` 拿到 `-1`——因为它在 `mouse.up()` 之后**立即**取 DOM，
+拿到的是拖动中的中间态。改成 `expect.poll` 等重渲染完成。
+
+**这与 ADR-ARCH-400 的 share-card 那条是同一个形状**：在动效/过渡项目里**立即断言会读到中间态**。
+两次都是「不是放宽标准，是等到该等的东西」。
+
+**教训**：CSS 层的「同一语义两套实现」比代码更难发现——两份样式表都合法、都能构建，
+只是其中一份被加载顺序默默吃掉。判据只能靠「跨文件相同规则」这类扫描发现它。
