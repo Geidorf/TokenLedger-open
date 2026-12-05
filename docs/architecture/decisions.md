@@ -504,6 +504,7 @@
 - [ADR-ARCH-519](#adr-arch-519) DESIGN.md 的 schema 版本声明也加锚点守护
 - [ADR-ARCH-520](#adr-arch-520) check-docs 台账缺席时整段跳过，输出必须如实说明
 - [ADR-ARCH-521](#adr-arch-521) 两个领域扫完：错误处理与重试、日志与可观测性
+- [ADR-ARCH-522](#adr-arch-522) PhoneSyncState 的跨端取值加判据
 
 ---
 
@@ -12240,3 +12241,39 @@ export function findSchemaVersionDrift(root, readFile) {
   需要脱敏的地方都有 `redact` 包裹且有测试（`health.rs:360`、`agent_config/preview.rs:58`）。
 
 **验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
+---
+
+## ADR-ARCH-522 `PhoneSyncState` 的跨端取值加判据
+
+**背景**：扫「状态管理与数据流」时发现 `budget_publish.rs`、`usage_dimensions_publish/mod.rs`、
+`routing_publish/snapshot.rs` 三处各有 `static STATUS`——先核实是否可收拢：
+**不能**，三个状态结构字段不同（`PhoneSyncStatus` 3 个字段、`RoutingPublishStatus`
+多一个 `flows: usize` 且 `state` 取值集合不同、`UsageDimensionsStatus` 按维度分三档），
+与 ADR-ARCH-497 的「字段完全相同」不同——这里是「部分相同」，
+收拢会引入可选字段或语义混淆。
+
+**但顺着查 `state` 的取值集合时发现一个守护缺口**：`PhoneSyncStatus.state` 的注释写着
+「`off`, `signed-out`, `ok`, `not-deployed` or `error`」共 5 个值，
+TS 侧 `src/utils/contracts/budget.ts` 声明 `PhoneSyncState` 联合类型、
+`budgetDisplay.phoneSyncHint` 用 `switch` 消费。
+
+**Rust 新增第 6 个 state 而 TS 没跟时**，前端会落到 `default` 分支显示「pending」——
+不报错、不崩，只是用户看到的状态说明不对，而所有测试都绿。
+前端测试只覆盖了 5 个已知的 state（`BudgetSection.test.tsx:108-112`），
+**没有任何守护保证两端取值集合相等**。
+
+**做法**：新增第 49 条判据 `findPhoneSyncStateDrift`——
+从 Rust 侧扫 `state: "…"` / `state = "…"` 的字面量、
+从 TS 侧读 `PhoneSyncState` 联合类型，要求两侧集合相等；
+任一侧多出的值都报（Rust-only = 前端会落到 default；TS-only = 死分支）。
+
+**实测两端各 5 个值完全一致**（`error` / `not-deployed` / `off` / `ok` / `signed-out`），
+负向验证确认能检出漂移。
+
+**验证**：`test:architecture` 109 → **111 条**全绿；`check:architecture` 通过（49 条判据）；
+判据数 48 → 49、README 与 `scripts.md` 已同步。
+
+**为什么值得记**：这是 ADR-ARCH-503 那条（quota 原因码跨端差集）的**同型但更简单**的版本。
+**同一类漏洞会以不同规模反复出现**——503 是 27 个码里 12 个缺口（需要拍板文案），
+这条是 5 个值里 0 个缺口（只需守护）。
+扫一个领域时要问「这个领域的跨端取值有没有守护」，而不只是「有没有重复实现」。

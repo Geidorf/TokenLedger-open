@@ -32,6 +32,7 @@ import {
   findStatusPageDrift,
   findStatusPageAnchorDrift,
   findSchemaVersionAnchorDrift,
+  findPhoneSyncStateDrift,
   findAdrDrift,
   findDocPathDrift,
   findDuplicateDocHeadings,
@@ -92,6 +93,36 @@ function fixture(files) {
 function graphOf(root) {
   return buildGraph(root, collectSourceFiles(root));
 }
+
+test('PhoneSyncState 在 Rust 与 TS 两端不一致必须报出来', () => {
+  const root = fixture({
+    // Rust 产出 5 个值；TS 只声明 4 个（少了 not-deployed）、多了 starting。
+    'src-tauri/src/budget_publish.rs': [
+      'pub struct PhoneSyncStatus {',
+      '    pub state: &\'static str,',
+      '}',
+      'fn f() {',
+      '    let a = PhoneSyncStatus { state: "off" };',
+      '    let b = PhoneSyncStatus { state: "signed-out" };',
+      '    let c = PhoneSyncStatus { state: "ok" };',
+      '    status.state = "error";',
+      '    status.state = "not-deployed";',
+      '}',
+    ].join(String.fromCharCode(10)),
+    'src/utils/contracts/budget.ts':
+      "export type PhoneSyncState = 'off' | 'signed-out' | 'ok' | 'error' | 'starting';",
+  });
+  const drift = findPhoneSyncStateDrift(root);
+  assert.deepEqual(drift.map((entry) => entry.kind).sort(), [
+    // not-deployed 只在 Rust 有；starting 只在 TS 有。
+    'phone-sync-state-rust-only',
+    'phone-sync-state-ts-only',
+  ]);
+});
+
+test('真实仓库的 PhoneSyncState 两端一致', () => {
+  assert.deepEqual(findPhoneSyncStateDrift(), []);
+});
 
 test('DESIGN.md 缺 schema 版本声明的锚点必须报出来', () => {
   const root = fixture({
