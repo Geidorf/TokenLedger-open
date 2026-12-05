@@ -1144,9 +1144,8 @@ fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
 async fn blocking<T: Send + 'static>(
     task: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(task)
-        .await
-        .map_err(|error| format!("备份任务异常结束：{error}"))?
+    // 带原文：给用户看（ADR-ARCH-441）。
+    crate::blocking_task::run_blocking(task, |error| format!("备份任务异常结束：{error}")).await
 }
 
 fn emit_stats_updated(app_handle: &tauri::AppHandle) {

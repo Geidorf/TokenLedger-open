@@ -423,6 +423,7 @@
 - [ADR-ARCH-438](#adr-arch-438) 读价格表出处只留一处：`readPriceTableStatus`
 - [ADR-ARCH-439](#adr-arch-439) 第 40 条判据：安卓资源键在同语言内必须唯一
 - [ADR-ARCH-440](#adr-arch-440) 两处「已有机器守、不必加判据」与一处需要产品判断的重复
+- [ADR-ARCH-441](#adr-arch-441) 阻塞任务封装只留一份：`blocking_task::run_blocking`
 
 ---
 
@@ -9635,3 +9636,27 @@ multiple properties with the same name」**，而 `typecheck` 在门禁里。所
   这正是守则警告的「为了形式统一而合并语义不同的概念」。
 
 **结论**：记入任务池，等产品对「哪些消息是同一语义」拍板。
+
+## ADR-ARCH-441 阻塞任务封装只留一份：`blocking_task::run_blocking`
+
+**背景**：`project_index::run_blocking` 与 `local_backup::blocking` 各自实现了**逐字相同的三行**：
+```rust
+tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
+```
+差异只有 `JoinError` 映射成的文案：前者给**稳定错误码** `project_index_task_failed`
+（调用方按码分支），后者给**带原文**的 `备份任务异常结束：{error}`（给用户看）。
+
+**为什么值得收**：「异步任务 panic 或被取消」这件事只有一个答案——它不是业务失败，
+是**基础设施层失败**。两处各写一遍时，改错其中一处不会有人发现；
+而且 `spawn_blocking` 的返回类型是 `tauri::Error`（不是 `tokio::task::JoinError`），
+这个细节在两处各写一遍时更容易写错。
+
+**做法**：新增 `src-tauri/src/blocking_task.rs`，导出 `run_blocking(job, join_error)`；
+两个模块的封装改为委托，各自传入自己的文案闭包（**文案差异是有意的**，不是重复）。
+
+**验证**：`clippy --all-targets -- -D warnings` 0 error、`cargo fmt --check`、
+`cargo test -- --test-threads=1` 1,763 + 5 + 267 全绿；新模块登记进架构地图（判据立刻要求）。
+
+**顺带确认不统一的一处**：73 处 `spawn_blocking` 里只有 4 处显式映射 `JoinError`，
+其余用 `?` 或 `unwrap`——那 4 处的文案描述的是**各自不同的任务**（钥匙串、登录状态、项目索引），
+不是同一语义，不合并。
