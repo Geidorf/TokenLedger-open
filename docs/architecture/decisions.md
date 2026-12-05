@@ -443,6 +443,7 @@
 - [ADR-ARCH-458](#adr-arch-458) 发布去重的记账结构只留一处：`cloud_snapshot::Published`
 - [ADR-ARCH-459](#adr-arch-459) 一轮评估开头的「清理 + 开关」只留一处：`prepare_round`
 - [ADR-ARCH-460](#adr-arch-460) 删掉安卓 6 个零引用的 internal 函数
+- [ADR-ARCH-461](#adr-arch-461) 复核 ADR-ARCH-460 的删除是否符合 ADR-ARCH-408 的「未接线 vs 被替代」标准
 
 ---
 
@@ -10154,3 +10155,34 @@ cargo test --lib -- --test-threads=1 1,763 passed / 0 failed（与基线一致�
 **同样不做成门禁**：误报（测试源集调用、预览夹具）会让门禁不可信。
 
 **验证**：`compileDebugKotlin` 通过、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过、`check:architecture` 通过（资源孤儿已清）。
+
+## ADR-ARCH-461 复核 ADR-ARCH-460 的删除是否符合 ADR-ARCH-408 的标准
+
+**背景**：ADR-ARCH-408 立过一条判断标准——**有已生效的替代物 → 删；没有 → 保留并问人**，
+并明确「同批扫描出的另外 12 个零引用函数仍然保留」（`V2DonutChart` / `V2SectionHeader` /
+`V2QuotaWindow` / `V2ToolSourceRows` / `V2CalendarSummary` 等），理由是「它们是某个屏幕会用的零件，
+只是那个屏幕还没做」。
+
+ADR-ARCH-460 删了 6 个零引用函数，**当时没有对照这条标准**。这轮补上复核：
+
+| 删掉的 | 替代物 | 判定 |
+|---|---|---|
+| `buildSmoothCurvePath` | `addSmoothCurve` + `buildSmoothAreaPath`（ADR-ARCH-448 收拢的面积路径） | 符合 |
+| `v2SignedTokens` | `formatSignedTokens`（仍在 `LedgerFormatting`，有测试） | 符合 |
+| `v2SignedMoney` | `formatSignedCurrencyAmountOrNull` + `v2FormatMoney` | 符合 |
+| `v2ModelTokens` / `v2ModelEffectiveTokens` | `displayedTokenCount`（口径权威，30+ 处调用） | 符合 |
+| `renderSource` | `QuotaCapability.render(res)`（`V2Formatters.kt:129`，同类但更完整） | 符合 |
+
+**六个都符合标准**，删除没有问题。
+
+**顺带发现一处需要留意的**：`formatSignedTokens` 在 ADR-ARCH-460 之后只剩测试引用
+（生产侧唯一的调用方 `v2SignedTokens` 被删了）。但它**不是孤儿**——注释写着
+「与桌面 `describeMetricChange` 的 `signed(absolute, formatTokens)` 相同」，
+是跨端对齐的格式化口径，与有生产调用方的 `formatSignedInteger` 成对存在，
+并被 `FormatLayerBoundaryTest` 断言真减号（U+2212）。**保留。**
+
+**这轮没删的**：`V2DonutChart` / `V2SectionHeader` / `V2QuotaWindow` / `V2ToolSourceRows` /
+`V2CalendarSummary` / `renderQuotaDuration`（合计约 366 行）仍零引用，但 ADR-ARCH-408 已决策保留；
+它们从开源首次提交起就是孤儿、无替代物，属「未接线」。要删需要产品判断「那个屏幕还做不做」。
+
+**验证**：本批无代码改动，仅复核与记录。
