@@ -458,6 +458,7 @@
 - [ADR-ARCH-473](#adr-arch-473) 删掉两处 `read_bounded` 转发包装：Deletion Test 的正例
 - [ADR-ARCH-474](#adr-arch-474) 三类形似重复扫尽后的结论：何时是重复、何时是语义命名
 - [ADR-ARCH-475](#adr-arch-475) 删掉两个零引用的公开成员函数：`setQuota` 与 `createCanonicalQueryPayload`
+- [ADR-ARCH-476](#adr-arch-476) 补扫「类成员函数」与「前端导出」两个角度：为什么上轮结论下早了
 
 ---
 
@@ -10572,3 +10573,33 @@ async fn read_bounded(response: reqwest::Response) -> Result<Vec<u8>, RpcError> 
 
 **验证**：`compileDebugKotlin` 通过、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
 全仓（含测试源集）已无 `setQuota` 与 `createCanonicalQueryPayload`。
+
+## ADR-ARCH-476 补扫「类成员函数」与「前端导出」两个角度：为什么上轮结论下早了
+
+**背景**：ADR-ARCH-474 核完了「函数体逐字相同」「同名函数跨文件」「单语句转发」三类命中，
+写下「剩余全部不收」。但 ADR-ARCH-475 换个角度（**类里的 public/internal 成员函数**）
+立刻找出 2 个零引用并删掉——说明 474 那句「剩余全部不收」**只对那三个角度成立**，
+写成了像是「全仓已扫尽」。这轮把另外两个角度补扫完。
+
+### 一、Rust 的 impl 方法：0 个零引用
+
+扫 `src-tauri/src/**` 的 `impl` 块方法（排除 `#[cfg(test)]` 之后的部分），零引用 0 个。这个面干净。
+
+### 二、前端 export 但全仓零引用：1 个，保留
+
+`utils/contracts/quota.ts` 的 `quotaPercent` 只被 `tests/frontend-contracts.test.mjs` 断言（8 处），
+**没有生产调用方**——生产侧用 `validateQuotaWindowValues`（`quotaOverview` / `quotaDisplay` / `quota.currency.test`）。
+
+**为什么保留**：契约测试用它断言百分比口径的**边界值**（42 返回 42；106 / -2 / NaN / Infinity /
+带 limit 或 remaining / unit 不是 percent 都返回 null）。删掉它，测试每个用例都得写
+`validateQuotaWindowValues(window)?.kind === 'percent' ? values.used : null`——
+按 Deletion Test，删掉会让测试更冗长。**「只服务测试」不等于「死代码」。**
+
+### 三、这轮确立的教训
+
+写「扫描已尽」的结论时，**必须写清是哪个角度的扫描已尽**。
+ADR-ARCH-474 的「剩余全部不收」实际是「那三类命中全部不收」，但读起来像全仓结论，
+导致下一轮差点直接收工。角度至少包括：函数体相同、同名函数、单语句转发、
+类成员函数、前端导出、顶层函数、测试辅助——**每个角度的命中率差别很大**。
+
+**验证**：本批无代码改动，仅补扫与记录。
