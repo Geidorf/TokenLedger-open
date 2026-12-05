@@ -471,6 +471,7 @@
 - [ADR-ARCH-486](#adr-arch-486) 扫「同名不同值」的跨端常量：绝大多数是巧合同名
 - [ADR-ARCH-487](#adr-arch-487) 路由动画的时序只留一处：`V2RoutingStage` 改用 `WallpaperTimeline`
 - [ADR-ARCH-488](#adr-arch-488) 已扫尽角度清单的完整版：13 个角度与各自的收尾结论
+- [ADR-ARCH-489](#adr-arch-489) `impl` 块内联常量扫完：4 组全是外部平台 API 常量
 
 ---
 
@@ -10943,7 +10944,7 @@ context.session_lease.ensure_current(app)?;
 ### 还没扫的
 
 - **`commands/mod.rs` 的 46 个命令拆分**：受 ADR-ARCH-114 的并发边界约束，需专门窗口。
-- **Rust 侧的 `impl` 块内联常量**：本轮只扫了 `const`/`val` 顶层常量，`impl` 块里的常量未系统扫。
+- **Rust 侧的 `impl` 块内联常量**：已扫（ADR-ARCH-489），4 组全是外部平台 API 常量，不收。
 
 ### 扫描工具的三条口径坑（都会导致错误结论）
 
@@ -10955,3 +10956,26 @@ context.session_lease.ensure_current(app)?;
    595 vs ADR 记的 1,356 差 2.3 倍，立刻能发现漏了文件。
 
 **验证**：本批无代码改动，仅整理清单。
+
+## ADR-ARCH-489 impl 块内联常量扫完：4 组全是外部平台 API 常量
+
+**背景**：ADR-ARCH-488 把「Rust 的 `impl` 块内联常量」列为还没扫的角度。这轮扫完。
+
+| 常量 | 值 | 出现处 | 性质 |
+|---|---|---|---|
+| `CAN_JOIN_ALL_SPACES` | `1 << 0` | `macos_wallpaper_window.rs` / `widget_window.rs` | macOS AppKit 公开常量 |
+| `STATIONARY` | `1 << 4` | 同上 | 同上 |
+| `CREATE_NO_WINDOW` | `0x0800_0000` | `quota/claude_setup.rs` / `quota/codex_app_server.rs` | Windows API 常量 |
+| `PARSER_VERSION` | `1` | `scanner/other_tools/marvis.rs` / `opencode.rs` | 各自解析器的版本 |
+
+**为什么不收**：前三组是**外部平台 API 定义的字面量**——
+`macos_wallpaper_window.rs` 的注释写着「Public NSWindowCollectionBehavior values from AppKit/NSWindow.h」，
+`widget_window.rs` 的注释还明确说「与 `macos_wallpaper_window.rs` 相同的两个常量」。
+它们不是业务口径，是**别人定的值**：收拢成一个共享常量会让「这个值来自 AppKit」这件事变得不透明，
+而两处各写一份反而让读者知道这是平台 API。
+
+**判断标准（再补一条）**：**外部 API / 协议定义的常量**不属于「唯一真相来源」的治理范围——
+真相在平台文档里，不在本仓。这与 ADR-ARCH-477/478 守的那些**业务口径常量**（
+`MAX_FEE`、`MAX_WEIGHT`、`UNKNOWN_AGENT`）性质不同：后者是我们自己定的，漂开就是 bug。
+
+**验证**：本批无代码改动，仅扫描与记录。
