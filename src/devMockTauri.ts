@@ -2580,9 +2580,7 @@ export function installDevMockTauri() {
       case 'rebuild_project_index':
         if (!mockProjectDimensionEnabled) return Promise.reject('project_dimension_disabled');
         return mockProjectDimensionStatus();
-      case 'show_widget_window':
       case 'hide_widget_window':
-      case 'toggle_widget_window':
       case 'widget_pointer_hover':
       case 'set_desktop_widget_enabled':
       case 'open_main_settings':

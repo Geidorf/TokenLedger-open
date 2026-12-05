@@ -652,15 +652,6 @@ fn on_main_thread<R: tauri::Runtime>(
     .map_err(|error| error.to_string())
 }
 
-pub fn show_pinned_on_main_thread<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    state: &Arc<WidgetPopoverState>,
-    anchor: Option<Anchor>,
-) -> Result<(), String> {
-    let state = state.clone();
-    on_main_thread(app, move |handle| show_pinned(handle, &state, anchor))
-}
-
 pub fn hide_on_main_thread<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<(), String> {
     on_main_thread(app, hide)
 }
@@ -684,27 +675,11 @@ pub fn toggle_on_main_thread<R: tauri::Runtime>(
 }
 
 #[tauri::command]
-pub fn show_widget_window(
-    app_handle: tauri::AppHandle,
-    state: tauri::State<'_, Arc<WidgetPopoverState>>,
-) -> Result<(), String> {
-    show_pinned_on_main_thread(&app_handle, state.inner(), None)
-}
-
-#[tauri::command]
 pub fn hide_widget_window(
     app_handle: tauri::AppHandle,
     state: tauri::State<'_, Arc<WidgetPopoverState>>,
 ) -> Result<(), String> {
     dismiss_on_main_thread(&app_handle, state.inner())
-}
-
-#[tauri::command]
-pub fn toggle_widget_window(
-    app_handle: tauri::AppHandle,
-    state: tauri::State<'_, Arc<WidgetPopoverState>>,
-) -> Result<(), String> {
-    toggle_on_main_thread(&app_handle, state.inner(), None)
 }
 
 /// 挂件 Webview 的 mouseenter / mouseleave 上报；悬停期间不自动隐藏。

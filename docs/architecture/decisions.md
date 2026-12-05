@@ -493,6 +493,7 @@
 - [ADR-ARCH-508](#adr-arch-508) 删掉已被替代的 autostart_supported 命令，并给三份命令注册表加判据
 - [ADR-ARCH-509](#adr-arch-509) 两个注册表角度扫完：Supabase RPC 与 Tauri capability 重叠
 - [ADR-ARCH-510](#adr-arch-510) 删掉第 2 个已被替代的命令 get_claude_statusline_command
+- [ADR-ARCH-511](#adr-arch-511) 删掉两个挂件命令：托盘走 Rust 内部调用，前端包装多余
 
 ---
 
@@ -11833,3 +11834,42 @@ Provider 缓存不可用、来源未找到——共 **12 个**（逐个 wire 键
 
 **任务池 (W3) 剩 3 个**：`detect_scan_agents`、`show_widget_window`、`toggle_widget_window`
 仍找不到替代物，保留并问人。
+---
+
+## ADR-ARCH-511 删掉两个挂件命令：托盘走 Rust 内部调用，前端包装是多余的
+
+**背景**：任务池 (W3) 记着 `show_widget_window` 与 `toggle_widget_window` 零生产调用但
+「找不到替代物」。这轮核实发现**替代物一直都在**，只是走的是 Rust 内部路径而非前端 IPC。
+
+**三者的调用方对比**（`widget_window.rs`）：
+
+| 底层函数 | Rust 内部调用 | 前端 IPC 包装 | 前端调用 |
+|---|---|---|---|
+| `dismiss_on_main_thread` | 托盘 2 处（`lib.rs:1038/1057`） | `hide_widget_window` | **有**（`WidgetView.tsx:297`） |
+| `toggle_on_main_thread` | 托盘 2 处（`lib.rs:988/1045`） | `toggle_widget_window` | **无** |
+| `show_pinned_on_main_thread` | **无** | `show_widget_window` | **无** |
+
+**`toggle_widget_window`**：`toggle_on_main_thread` 的注释写着「**托盘单击/菜单『显示 / 隐藏挂件』**」，
+托盘是它的正主（`lib.rs:988` 的 `"widget"` 菜单项与 `:1045`）。前端包装从未被调——
+功能已由托盘内部调用承担，包装是多余的。
+
+**`show_widget_window`**：`show_pinned_on_main_thread` 的**唯一**调用方就是这个命令包装
+（`widget_window.rs:691`），而包装前端零调用、无测试覆盖——**整条链都死了**。
+删命令时连带删掉 `show_pinned_on_main_thread`（否则它会变成新的死代码）；
+`show_pinned` 本身保留（`lib.rs:1102` 仍在用）。
+
+**删除要改五处**（与 ADR-ARCH-508/510 一致）：`widget_window.rs` 的命令包装、
+`lib.rs` 的注册、`build.rs` 的 `APP_COMMANDS`、`capabilities/main-app.json` 的 `allow-*`、
+`devMockTauri.ts` 的 mock case。
+
+**由此补一条判定标准**：判断「死命令有没有替代物」不能只看前端有没有别处调它，
+还要看**底层函数有没有 Rust 内部调用方**——同一个能力可能通过托盘/菜单/定时器
+走内部路径，而不是前端 IPC。只查前端会误判成「找不到替代物」。
+
+**验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
+`npm run typecheck` 0 错误；`tests/tauri-command-acl.test.mjs` 12 条全绿（命令数 153 → 151）；
+`test:architecture` 105 条全绿；`check:architecture`、`check:docs`、`check:sensitive` 通过。
+状态页 `devMockTauri.ts` 2,745 → 2,743 已同步。
+
+**任务池 (W3) 只剩 1 个**：`detect_scan_agents`（`detect_local_agents()` 有完整实现但只有
+这个命令包装在用，前端零调用——要判断它是「为未来预留」还是「该删」）。

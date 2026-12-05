@@ -396,7 +396,7 @@ Provider worker 失败、Provider 缓存不可用、来源未找到。（逐个 
 
 **修的时候**：按拍板结果补映射与文案（`QuotaReasonText` 是既有的 `@StringRes id` 模式，
 加枚举值 + 资源键即可），然后把基线从 12 改成 0——判据会自动开始守「零缺口」。
-### (W3) 3 个死命令零生产调用——**已删 2 个有替代物的，剩下 3 个仍保留**
+### (W3) 1 个死命令零生产调用——**已删 4 个有替代物的，只剩 1 个仍保留**
 
 **实测（ADR-ARCH-508）**：扫「Rust 注册的命令里哪些前端生产代码零调用」，严格口径下 5 个：
 `autostart_supported`、`detect_scan_agents`、`get_claude_statusline_command`、
@@ -417,13 +417,31 @@ Provider worker 失败、Provider 缓存不可用、来源未找到。（逐个 
 `mockImplementation` 的兜底分支，命令删掉后永远不命中，一并删掉。
 `statusline_settings_command()` 本身保留（`get_claude_quota_setup:170` 与测试仍在用）。
 
-**剩下 3 个保留**：它们确实零生产调用（Rust 侧也只有定义与注册），但**找不到已生效的替代物**：
+**已删第 3、4 个（ADR-ARCH-511）**：替代物一直都在，只是走的是 Rust 内部路径而非前端 IPC。
+
+| 底层函数 | Rust 内部调用 | 前端 IPC 包装 | 前端调用 |
+|---|---|---|---|
+| `dismiss_on_main_thread` | 托盘 2 处（`lib.rs:1038/1057`） | `hide_widget_window` | **有**（`WidgetView.tsx:297`） |
+| `toggle_on_main_thread` | 托盘 2 处（`lib.rs:988/1045`） | `toggle_widget_window` | 无 |
+| `show_pinned_on_main_thread` | **无** | `show_widget_window` | 无 |
+
+`toggle_on_main_thread` 的注释写着「**托盘单击/菜单『显示 / 隐藏挂件』**」，托盘是它的正主；
+前端包装从未被调——功能已由托盘内部调用承担，包装是多余的。
+`show_widget_window` 更弱：`show_pinned_on_main_thread` 的**唯一**调用方就是这个命令包装，
+而包装前端零调用、无测试覆盖——**整条链都死了**。
+删时连带删掉 `show_pinned_on_main_thread`（否则它会变成新的死代码）；
+`show_pinned` 本身保留（`lib.rs:1102` 仍在用）。
+
+**由此补一条判定标准**：判断「死命令有没有替代物」不能只看前端有没有别处调它，
+还要看**底层函数有没有 Rust 内部调用方**——同一个能力可能通过托盘/菜单/定时器走内部路径，
+而不是前端 IPC。只查前端会误判成「找不到替代物」。
+
+**剩下 1 个保留**：`detect_scan_agents`（`detect_local_agents()` 有完整实现但只有这个命令包装在用，
+前端零调用——要判断它是「为未来预留」还是「该删」）。：它们确实零生产调用（Rust 侧也只有定义与注册），但**找不到已生效的替代物**：
 
 | 命令 | 现状 |
 |---|---|
 | `detect_scan_agents` | 只有 mock case；`scanner::detect_local_agents()` 本身在用 |
-| `show_widget_window` | 姊妹命令 `hide_widget_window` 与 `widget_pointer_hover` 在用 |
-| `toggle_widget_window` | 同上 |
 
 **要拍板的是**：这 4 个是「为未来功能预留的入口」还是「已被替代但替代物还没接上」。
 按 (S) 的判据「没有替代物 → 保留并问人」，本轮不动。
