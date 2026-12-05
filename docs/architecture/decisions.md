@@ -12325,6 +12325,25 @@ TS 侧 `src/utils/contracts/budget.ts` 声明 `PhoneSyncState` 联合类型、
 写完判据后要**用判据之外的口径复核一遍**（这里是「Rust enum ∩ TS 联合类型」的交集），
 而不是相信手写的清单是完整的。
 
+**第二次补记（最宽口径复核又找出 2 个）**：按「Rust `enum`（不限 `pub`、不限有无 `rename_all`）
+∩ TS `export type X =`」这个最宽口径复核，23 个交集里有 10 个不在清单。逐个核实后：
+
+- **6 个用 `(typeof CONST)[number]` 派生**（`AlertKind` / `AnomalyKind` / `BudgetMetric` /
+  `BudgetPeriod` / `BudgetScopeKind` / `WebhookPlatform`）——值来自常量数组，
+  判据要覆盖它们得额外解析常量定义；本轮不做（成本高于收益，且这些常量的跨端漂移
+  会被现有的类型检查与契约测试拦住）；
+- **2 个非字符串联合**（`ToolChartSlotAssignment = number | 'other'`、
+  `CostBillingMode = 'payg'` 单值）——不是同类；
+- **2 个真字符串联合**（`CostCurrency`、`CostProvider`）——**已补进清单**（共 15 个）。
+
+补进去时又发现判据的一个缺陷：`tsUnionValues` 的正则要求 wire 值**小写开头**
+（`[a-z]`），而 `CostCurrency` 是 `'USD' | 'CNY'`（大写）——判据误报「TS 侧没有」。
+已放宽为 `[A-Za-z]`。
+
+**这两次补记的共同教训**：判据的清单与正则都会漏/过窄，
+**写完判据后要用判据之外的口径复核两遍**（第一次按 `rename_all` 口径、第二次按最宽口径），
+而且每补一个类型都要跑一遍判据——`CostCurrency` 就是补进去之后才暴露正则过窄的。
+
 **验证**：`test:architecture` 111 → **113 条**全绿；`check:architecture` 通过（50 条判据）；
 判据数 49 → 50、README 与 `scripts.md` 已同步。
 

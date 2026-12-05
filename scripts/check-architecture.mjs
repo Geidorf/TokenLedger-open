@@ -2063,7 +2063,7 @@ export function findPhoneSyncStateDrift(root = ROOT, readFile = (file) => fs.rea
  * 覆盖的 11 个类型（都是「Rust enum + `serde` 序列化 ↔ TS 字符串联合」）：
  * `QuotaScope` / `QuotaSource` / `QuotaWindowStatus` / `QuotaUnit` / `QuotaMode` /
  * `QuotaCapability` / `QuotaActionKind` / `WireApi` / `ReportKind` /
- * `BudgetLevel` / `EntityKind` / `AnomalyUnit` / `CostBillingCycle`（共 13 个）。
+ * `BudgetLevel` / `EntityKind` / `AnomalyUnit` / `CostBillingCycle` / `CostCurrency` / `CostProvider`（共 15 个）。
  *
  * wire 值的推导规则：逐个 `#[serde(rename = "…")]` 优先，否则按 enum 上的
  * `rename_all`（`kebab-case` / `snake_case` / `camelCase`）转换。
@@ -2082,6 +2082,8 @@ export const CROSS_END_UNION_TYPES = [
   'EntityKind',
   'AnomalyUnit',
   'CostBillingCycle',
+  'CostCurrency',
+  'CostProvider',
 ];
 
 function convertVariant(variant, style) {
@@ -2121,7 +2123,7 @@ export function tsUnionValues(sources, name) {
   for (const source of sources) {
     const match = new RegExp('export type ' + name + ' = ([^;]+);', 'u').exec(source);
     if (!match) continue;
-    return new Set([...match[1].matchAll(/'([a-z][a-z0-9-]*)'/gu)].map((entry) => entry[1]));
+    return new Set([...match[1].matchAll(/'([A-Za-z][A-Za-z0-9_-]*)'/gu)].map((entry) => entry[1]));
   }
   return null;
 }
