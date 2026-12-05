@@ -412,6 +412,7 @@
 - [ADR-ARCH-427](#adr-arch-427) APK 的 ZIP 中央目录解析只留一份：`apk-zip-entries.mjs`
 - [ADR-ARCH-428](#adr-arch-428) `--flag value` 解析只留一份：`parse-flag-pairs.mjs`
 - [ADR-ARCH-429](#adr-arch-429) 判据脚本的目录遍历收进 `collect-files.mjs`（先迁 `check-hardcoded-copy`）
+- [ADR-ARCH-430](#adr-arch-430) `check-architecture` 的目录遍历不迁：失败的一次尝试与真实约束
 
 ---
 
@@ -9367,3 +9368,34 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 **`check-architecture.mjs` 的 10 处留待下轮**：它的遍历与判据逻辑耦合更深
 （多处要在遍历中做 `path.relative` 与分层判定），且它是 39 条判据的宿主——
 一次改 10 处风险高于收益。分批做，每批用「计数不变」验证。
+
+## ADR-ARCH-430 `check-architecture` 的目录遍历不迁：失败的一次尝试与真实约束
+
+**背景**：ADR-ARCH-429 抽出 `collect-files.mjs` 并迁了 `check-hardcoded-copy` 的 4 处，
+当时判断 `check-architecture.mjs` 的 10 处「耦合更深，留待下轮」。这一轮试了，**失败了**。
+
+**做法与结果**：先建立行为基线（`--json` 输出 + 90 条自测），然后迁 4 处纯收集型的
+（`collectSourceFiles` / `collectTestFiles` / `collectRustFiles` / `findLatencyPrecisionDrift`）。
+判据立刻报出**大量违规**（env-stale 3 条、unanchored-slice 2 条、还有一整串源文件路径）。
+已整体回退，基线恢复逐字一致。
+
+**根因**：我误判了扫描起点。`collectRustFiles` 原先从 `root` 起递归（靠 `skipDir` 排除
+`node_modules` / 点开头 / `target`），我改成了从 `src-tauri/src` 起——**扫描范围变了**。
+另外 `collectSourceFiles` 的返回值要喂给 `toRepoPath`（需要绝对路径），
+我第一次没核对这个契约。
+
+**真正的约束（比「耦合更深」更准确）**：
+1. **扫描起点是判据语义的一部分**。`collectRustFiles` 从 `root` 起、
+   `collectSourceFiles` 从 `src` 起——两者的 `skipDir` 承担了不同的排除责任。
+   统一成「都从某个子目录起」会改变覆盖面，而覆盖面就是判据的有效性；
+2. **返回值形态是契约**。`collect*` 的结果要喂给 `toRepoPath` / `buildGraph` / `resolveLocalImports`，
+   它们都按绝对路径工作。
+
+**结论：不迁**。三处 `collect*` 各自保留——它们的差异（起点、排除规则、返回形态）
+是**判据语义**，不是重复。`collect-files.mjs` 只服务 `check-hardcoded-copy` 那类
+「从固定子目录收集、返回绝对路径」的简单场景。
+
+**教训（与 ADR-ARCH-429 的「分批做」互补）**：**行为基线要在动手前建立**。
+这次有基线（`--json` + 90 条自测），所以失败立刻可见且能干净回退；
+如果先改再验证，7 条红要逐个排查「是迁移错了还是判据本来就红」。
+另外**「耦合更深」是模糊判断**——真正该问的是「这几处的差异是实现细节还是语义」。
