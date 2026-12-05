@@ -4,6 +4,7 @@
 //! 访问该模块的私有项。
 
 use super::*;
+use crate::poisoned_lock;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 
 const SECRET: [u8; 32] = [7u8; 32];
@@ -550,9 +551,7 @@ impl PublishIo for FakeIo {
 
 fn block_on<F: std::future::Future>(future: F) -> F::Output {
     static PUBLISHER_TEST_LOCK: Mutex<()> = Mutex::new(());
-    let _guard = PUBLISHER_TEST_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&PUBLISHER_TEST_LOCK);
     tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()

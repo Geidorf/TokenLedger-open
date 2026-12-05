@@ -9,6 +9,7 @@
 
 use crate::app_paths::AppContext;
 use crate::commands;
+use crate::poisoned_lock;
 use crate::quota::{
     self, QuotaProviderEnvelope, QuotaScope, QuotaStatus, QuotaUnit, QuotaWindowStatus,
 };
@@ -107,10 +108,7 @@ struct QuotaSyncCoordinator {
 
 impl QuotaSyncCoordinator {
     fn lock(&self) -> MutexGuard<'_, CoordinatorState> {
-        match self.state.lock() {
-            Ok(state) => state,
-            Err(poisoned) => poisoned.into_inner(),
-        }
+        poisoned_lock::lock(&self.state)
     }
 
     fn begin(&self) -> Option<OperationClaim> {

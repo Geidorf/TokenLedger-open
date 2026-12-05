@@ -11,6 +11,7 @@
 //! - 更新不重算、不改写已存金额：调价写在条目的 `history` 里，历史记录仍按当时的价格计
 //!   （见 `price_schedule` 与 MODEL_PRICING.md「价格变动与历史记录」）。
 
+use crate::poisoned_lock;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -178,9 +179,7 @@ fn write_json_atomically<T: Serialize>(path: &Path, value: &T) -> Result<(), Str
     fs::write(&temp, bytes).map_err(|error| error.to_string())?;
     let renamed = fs::rename(&temp, path).map_err(|error| error.to_string());
     // 本进程写的文件可能与上次读取同一修改时间、同一长度，直接作废缓存。
-    *USABLE_FEED_CACHE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    *poisoned_lock::lock(&USABLE_FEED_CACHE) = None;
     renamed
 }
 
@@ -201,9 +200,7 @@ static USABLE_FEED_CACHE: Mutex<Option<(FeedFileKey, Option<CachedFeed>)>> = Mut
 static FEED_STATE_LOCK: Mutex<()> = Mutex::new(());
 
 fn lock_feed_state() -> std::sync::MutexGuard<'static, ()> {
-    FEED_STATE_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&FEED_STATE_LOCK)
 }
 
 /// 可用的在线表：格式受支持、内容校验通过，且修订号比内置表新。
@@ -211,9 +208,7 @@ fn usable_feed(app_dir: &Path, bundled: &TableMeta) -> Option<CachedFeed> {
     let path = app_dir.join(FEED_FILE);
     let metadata = fs::metadata(&path).ok()?;
     let key = (path.clone(), metadata.modified().ok(), metadata.len());
-    let mut cache = USABLE_FEED_CACHE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut cache = poisoned_lock::lock(&USABLE_FEED_CACHE);
     let checked = match cache.as_ref() {
         Some((cached_key, feed)) if *cached_key == key && key.1.is_some() => feed.clone(),
         _ => {

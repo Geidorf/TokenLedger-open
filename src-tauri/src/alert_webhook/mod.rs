@@ -16,6 +16,7 @@ mod payload;
 #[cfg(test)]
 mod tests;
 
+use crate::poisoned_lock;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -244,10 +245,7 @@ fn keyring_entry(id: &str) -> Result<keyring::Entry, String> {
 
 impl CredentialStore for KeyringStore {
     fn load(&self, id: &str) -> Result<Option<StoredCredential>, String> {
-        let mut cache = self
-            .cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = poisoned_lock::lock(&self.cache);
         if let Some(credential) = cache.get(id) {
             return Ok(Some(credential.clone()));
         }
@@ -267,10 +265,7 @@ impl CredentialStore for KeyringStore {
 
     fn save(&self, id: &str, credential: &StoredCredential) -> Result<(), String> {
         let raw = serde_json::to_string(credential).map_err(|error| error.to_string())?;
-        let mut cache = self
-            .cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = poisoned_lock::lock(&self.cache);
         cache.remove(id);
         keyring_entry(id)?
             .set_password(&raw)
@@ -280,10 +275,7 @@ impl CredentialStore for KeyringStore {
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
-        let mut cache = self
-            .cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = poisoned_lock::lock(&self.cache);
         cache.remove(id);
         match keyring_entry(id)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -414,9 +406,7 @@ fn load_state(app_data_dir: &Path) -> DeliveryState {
 }
 
 fn record_result(app_data_dir: &Path, id: &str, result: DeliveryResult) {
-    let _guard = STATE_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&STATE_LOCK);
     let settings = load_settings(app_data_dir);
     let mut state = load_state(app_data_dir);
     state.results.retain(|key, _| {
@@ -481,9 +471,7 @@ pub(crate) fn upsert_endpoint(
     store: &dyn CredentialStore,
     input: EndpointInput,
 ) -> Result<WebhookEndpoint, String> {
-    let _guard = SETTINGS_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&SETTINGS_LOCK);
     let mut settings = load_settings(app_data_dir);
     let existing = match input.id.as_deref() {
         Some(id) => Some(
@@ -593,9 +581,7 @@ pub(crate) fn remove_endpoint(
     store: &dyn CredentialStore,
     id: &str,
 ) -> Result<(), String> {
-    let _guard = SETTINGS_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&SETTINGS_LOCK);
     let mut settings = load_settings(app_data_dir);
     let before = settings.endpoints.len();
     settings.endpoints.retain(|endpoint| endpoint.id != id);
@@ -608,9 +594,7 @@ pub(crate) fn remove_endpoint(
 }
 
 fn set_enabled(app_data_dir: &Path, enabled: bool) -> Result<(), String> {
-    let _guard = SETTINGS_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&SETTINGS_LOCK);
     let mut settings = load_settings(app_data_dir);
     settings.enabled = enabled;
     save_settings(app_data_dir, &settings)
@@ -720,9 +704,7 @@ fn current_credential(
     store: &dyn CredentialStore,
     planned: &WebhookEndpoint,
 ) -> Result<Option<StoredCredential>, String> {
-    let _guard = SETTINGS_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&SETTINGS_LOCK);
     let settings = load_settings(app_data_dir);
     let unchanged = settings.enabled
         && settings

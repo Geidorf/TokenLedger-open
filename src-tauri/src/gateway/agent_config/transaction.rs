@@ -2,6 +2,7 @@
 //! manifest; an uncommitted journal rolls back, a committed journal replays.
 //! Recovery accepts only known before/after bytes and never overwrites drift.
 use super::super::codex_config::{atomic_write, create_dir_durable, sync_dir};
+use crate::poisoned_lock;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -12,7 +13,7 @@ const JOURNAL: &str = "transaction-v1.json";
 const COMMIT: &str = "transaction-v1.commit";
 static LOCK: Mutex<()> = Mutex::new(());
 pub(crate) fn lock() -> MutexGuard<'static, ()> {
-    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&LOCK)
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Change {

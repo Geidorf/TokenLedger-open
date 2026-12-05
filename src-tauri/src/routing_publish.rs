@@ -10,6 +10,7 @@
 //! Off by default (`routing_publish_enabled`). Turning it off deletes this
 //! device's row; signing out stops publishing.
 
+use crate::poisoned_lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -48,10 +49,7 @@ pub fn routing_publish_status(
     if window.label() != "main" {
         return Err("实时路由同步状态只允许主窗口读取。".to_string());
     }
-    Ok(status_cell()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone())
+    Ok(poisoned_lock::lock(status_cell()).clone())
 }
 
 pub(crate) use crate::cloud_rpc::RpcError;

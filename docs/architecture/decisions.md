@@ -418,6 +418,7 @@
 - [ADR-ARCH-433](#adr-arch-433) 竞态保护全部收进 `beginRequest` / `invalidateRequest` / `isCurrentRequest`
 - [ADR-ARCH-434](#adr-arch-434) 三处组件级竞态保护收进权威实现，竞态保护至此全部统一
 - [ADR-ARCH-435](#adr-arch-435) 锁解毒收进 `poisoned_lock`：注释声称已收拢、实际散在 103 处
+- [ADR-ARCH-436](#adr-arch-436) 锁解毒迁完 75 处，剩余 14 处是三类「不该迁或未匹配」
 
 ---
 
@@ -9513,3 +9514,28 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **剩余 80 处留待后续批次**：分布在 `commands/mod.rs`（19）、`alert_webhook`（10）等 30 个文件。
 分批做，每批跑全量测试——`poisoned_lock` 的三个函数已就位，后续只是机械替换。
+
+## ADR-ARCH-436 锁解毒迁完 75 处，剩余 14 处是三类「不该迁或未匹配」
+
+**背景**：ADR-ARCH-435 建了 `poisoned_lock.rs` 并迁了 `gateway` 模块的 23 处。这轮把剩余 80 处
+按形态分三批迁完（`unwrap_or_else` 形态、`match Ok/Err` 形态、函数调用表达式形态）。
+
+**迁移过程踩到的四个坑（都用 clippy/编译逐个定位）**：
+1. **`&` 该不该去**：clippy 的 `needless_borrow` 指出裸标识符与函数调用的 `&` 多余。
+   我先用正则批量去 `&`，结果把 `&LATEST` / `&state` 这类**必须保留**的也去了（编译报
+   `expected &Mutex<_>, found Mutex<…>`）——**批量改完必须让编译器逐个指出，而不是自己猜**；
+2. **`#[cfg(not(target_os = "macos"))]` 块**：`widget_window.rs` 的使用点在 Windows/Linux 分支里，
+   本机是 macOS 时不编译，于是 `use` 成了未使用。给 import 加同一 cfg 条件；
+3. **`tests/quota_parser.rs` 的双份清单**：它用 `#[path]` 编译生产源文件，那套编译里没有
+   `poisoned_lock` 模块。任务池「工具链遗留」条目写着「新模块必须同步登记」——照做，登记进去；
+4. **正则覆盖不到闭包**：`get_or_init(|| Mutex::new(…))` 这类表达式没被匹配，留在原地。
+
+**剩余 14 处刻意保留或未匹配**：
+- `content_sampling.rs` 的 `lock`：解毒后**还要重置状态**（`configuration = default()`、
+  `revoke_tickets()`），不是纯取值——语义不同，不该迁；
+- `quota/mod.rs` 的 `Condvar::wait`：`wait()` 的 `Err(poisoned)` 是**等待被唤醒时中毒**，
+  不是锁获取——语义不同；
+- `get_or_init(|| …)` 形态 11 处：正则未覆盖闭包表达式，可后续手工迁。
+
+**验证**：`clippy --all-targets -- -D warnings` **0 error**、`cargo fmt --check`、
+`cargo test -- --test-threads=1` 1,763 + 5 + 267（与基线逐字一致）。

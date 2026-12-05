@@ -5,6 +5,7 @@
 //! and retains only the normalized quota fields. It never returns or logs a
 //! session path, raw JSON, prompts, responses, or account credentials.
 
+use crate::poisoned_lock;
 use chrono::{DateTime, SecondsFormat, Utc};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -852,10 +853,7 @@ impl QuotaCoordinator {
     }
 
     fn lock_state(&self) -> MutexGuard<'_, CoordinatorState> {
-        match self.state.lock() {
-            Ok(state) => state,
-            Err(poisoned) => poisoned.into_inner(),
-        }
+        poisoned_lock::lock(&self.state)
     }
 
     fn wait_for_completion<'a>(

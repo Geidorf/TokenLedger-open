@@ -15,6 +15,7 @@
 // 注意：`fired` / `sent` 的**元素类型**由各模块决定（预算记规则快照、异常只记 id+时间、
 // 额度记 provider+窗口），这里只提供「装它们的盒子」与「一轮评估的形状」。
 
+use crate::poisoned_lock;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -76,7 +77,7 @@ pub(crate) fn run_round<F, S, A>(
 where
     AlertState<F, S>: Clone + PartialEq + Serialize + DeserializeOwned + Default,
 {
-    let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(lock);
     let mut state: AlertState<F, S> = load(app_data_dir, file_name, max_bytes);
     let before = state.clone();
     let planned = plan(&mut state);

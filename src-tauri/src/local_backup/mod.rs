@@ -20,6 +20,7 @@
 pub mod auto;
 pub mod health;
 
+use crate::poisoned_lock;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -83,7 +84,7 @@ const SNAPSHOT_FILES: [&str; 7] = [
 static BUSY: Mutex<()> = Mutex::new(());
 
 pub(crate) fn busy_lock() -> std::sync::MutexGuard<'static, ()> {
-    BUSY.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&BUSY)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -1286,9 +1287,7 @@ pub async fn local_backup_apply(
         let result = apply(&app, &gateway, &bundle, &input.sections, input.conflict)?;
         if result.settings_restored {
             if let Ok(restored) = settings::load_settings_result(&app) {
-                *state
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = restored;
+                *poisoned_lock::lock(&state) = restored;
             }
         }
         Ok(result)

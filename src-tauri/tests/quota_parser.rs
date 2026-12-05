@@ -30,6 +30,10 @@ mod cross_process_lock;
 #[allow(dead_code)]
 #[path = "../src/gateway/store.rs"]
 mod gateway_store;
+// 锁解毒：生产模块用 crate::poisoned_lock，这里按路径编进来（与其它模块同一套登记）。
+#[allow(dead_code)]
+#[path = "../src/poisoned_lock.rs"]
+mod poisoned_lock;
 #[allow(dead_code)]
 #[path = "../src/private_app_data.rs"]
 mod private_app_data;

@@ -10,6 +10,7 @@
 //! - **窗口**：只取最近 `FLOW_WINDOW_SECS` 内的流水，且最多 `MAX_FLOWS` 条；
 //! - **跳数**：一次请求经过的节点最多 `MAX_HOPS` 个，更长的链条尾部丢弃。
 
+use crate::poisoned_lock;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 
@@ -46,9 +47,7 @@ pub(crate) fn status_cell() -> &'static Mutex<RoutingPublishStatus> {
 }
 
 pub(crate) fn set_status(update: impl FnOnce(&mut RoutingPublishStatus)) {
-    let mut guard = status_cell()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut guard = poisoned_lock::lock(status_cell());
     update(&mut guard);
 }
 

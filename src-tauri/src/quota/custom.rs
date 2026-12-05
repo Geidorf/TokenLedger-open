@@ -4,6 +4,7 @@
 //! the operating-system credential store and are never serialized into
 //! settings, envelopes, logs, cloud snapshots, or Android payloads.
 
+use crate::poisoned_lock;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::Path;
@@ -251,9 +252,7 @@ pub(super) fn keyring_read_failures() -> &'static Mutex<HashMap<String, String>>
 }
 
 pub(super) fn clear_keyring_read_failure(id: &str) {
-    let mut failures = keyring_read_failures()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut failures = poisoned_lock::lock(keyring_read_failures());
     failures.remove(id);
 }
 
@@ -265,9 +264,7 @@ pub(super) fn load_api_key_with_failure_cache<F>(
 where
     F: FnOnce() -> Result<Option<String>, String>,
 {
-    let mut failures = keyring_read_failures()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut failures = poisoned_lock::lock(keyring_read_failures());
     if !retry {
         if let Some(error) = failures.get(id) {
             return Err(error.clone());

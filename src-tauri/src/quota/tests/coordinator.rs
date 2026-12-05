@@ -3,6 +3,7 @@
 //! 原先内联在 `quota/mod.rs`（1,845 行），比协调器本身还长；拆开后编辑协调器不必先滚过测试。
 
 use super::*;
+use crate::poisoned_lock;
 use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 use std::sync::Barrier;
 
@@ -143,10 +144,7 @@ fn fetched_at_is_captured_after_the_scan_finishes() {
 
     let envelope = coordinator.refresh_with(root, move || {
         std::thread::sleep(Duration::from_millis(10));
-        let mut completed = match completed_for_scan.lock() {
-            Ok(completed) => completed,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut completed = poisoned_lock::lock(&completed_for_scan);
         *completed = Some(Utc::now());
         Ok(synthetic_event(observed_at, 29.0))
     });

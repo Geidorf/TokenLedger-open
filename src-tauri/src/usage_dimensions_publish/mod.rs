@@ -18,6 +18,7 @@
 //! upload: the launch backfill, failure retries and nudges from background syncs. A
 //! manual sync still uploads, and pending clears still run (they delete data).
 
+use crate::poisoned_lock;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -186,9 +187,7 @@ fn status_cell() -> &'static Mutex<UsageDimensionsStatus> {
 }
 
 fn set_status(dimension: Dimension, update: impl FnOnce(&mut DimensionStatus)) {
-    let mut guard = status_cell()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut guard = poisoned_lock::lock(status_cell());
     update(guard.get_mut(dimension));
 }
 
@@ -206,10 +205,7 @@ pub fn usage_dimensions_publish_status(
     if window.label() != "main" {
         return Err("用量维度同步状态只允许主窗口读取。".to_string());
     }
-    Ok(status_cell()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone())
+    Ok(poisoned_lock::lock(status_cell()).clone())
 }
 
 // ---------------------------------------------------------------------------
@@ -726,10 +722,7 @@ impl PublishIo for AppIo {
     }
 
     fn session_secret(&self) -> Result<[u8; 32], String> {
-        let mut cached = self
-            .secret
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cached = poisoned_lock::lock(&self.secret);
         if let Some(secret) = *cached {
             return Ok(secret);
         }

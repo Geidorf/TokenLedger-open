@@ -1,3 +1,4 @@
+use crate::poisoned_lock;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -1222,10 +1223,7 @@ impl CloudSessionCoordinator {
         // cloud work. The durable gate epoch is the stable account boundary
         // for this read failure, so it intentionally outlives that fence.
         {
-            let mut failure = self
-                .keyring_read_failure
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut failure = poisoned_lock::lock(&self.keyring_read_failure);
             if retry_keyring_read
                 || failure
                     .as_ref()
@@ -1240,10 +1238,7 @@ impl CloudSessionCoordinator {
             }
         }
         {
-            let cache = self
-                .session_cache
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let cache = poisoned_lock::lock(&self.session_cache);
             if let Some(cached) = cache
                 .as_ref()
                 .filter(|cached| cached.generation == generation && cached.gate_epoch == gate_epoch)
@@ -1299,26 +1294,18 @@ impl CloudSessionCoordinator {
         let session = match outcome {
             KeyringReadOutcome::Loaded(Ok(session)) => session,
             KeyringReadOutcome::Loaded(Err(error)) => {
-                *self
-                    .keyring_read_failure
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                    Some(CachedKeyringReadFailure {
-                        gate_epoch,
-                        error: error.clone(),
-                    });
+                *poisoned_lock::lock(&self.keyring_read_failure) = Some(CachedKeyringReadFailure {
+                    gate_epoch,
+                    error: error.clone(),
+                });
                 return Err(error);
             }
             KeyringReadOutcome::CachedFailure => {
                 let error = CACHED_KEYRING_READ_FAILURE.to_string();
-                *self
-                    .keyring_read_failure
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                    Some(CachedKeyringReadFailure {
-                        gate_epoch,
-                        error: error.clone(),
-                    });
+                *poisoned_lock::lock(&self.keyring_read_failure) = Some(CachedKeyringReadFailure {
+                    gate_epoch,
+                    error: error.clone(),
+                });
                 return Err(error);
             }
             KeyringReadOutcome::Superseded => return Err(SESSION_OPERATION_SUPERSEDED.to_string()),
@@ -1327,10 +1314,7 @@ impl CloudSessionCoordinator {
         if self.ready_gate_epoch(app)? != gate_epoch {
             return Err(SESSION_OPERATION_SUPERSEDED.to_string());
         }
-        let mut cache = self
-            .session_cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = poisoned_lock::lock(&self.session_cache);
         *cache = Some(CachedCloudSession {
             generation,
             gate_epoch,
@@ -1346,10 +1330,7 @@ impl CloudSessionCoordinator {
     fn begin_auth_change(&self, app: &AppContext) -> Result<AuthChangeClaim, String> {
         // Match session commits: commit lock first, then the durable gate lock.
         // Every explicit auth attempt replaces earlier attempts before HTTP starts.
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         if self.sign_out_in_progress.load(Ordering::SeqCst) {
             return Err(SESSION_OPERATION_SUPERSEDED.to_string());
         }
@@ -1365,10 +1346,7 @@ impl CloudSessionCoordinator {
         let generation = previous_generation.wrapping_add(1);
         // Auth entry does not change the account or durable epoch. Reuse an
         // already-read session without prompting the keyring again.
-        if let Some(cached) = self
-            .session_cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        if let Some(cached) = poisoned_lock::lock(&self.session_cache)
             .as_mut()
             .filter(|cached| {
                 cached.generation == previous_generation && cached.gate_epoch == gate.epoch()
@@ -1552,10 +1530,7 @@ impl CloudSessionCoordinator {
         self.sign_out_attempt.store(attempt_id, Ordering::SeqCst);
         self.session_blocked.store(true, Ordering::SeqCst);
         self.invalidate_claims();
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         let result = persist_blocked_gate(attempt);
         self.generation.fetch_add(1, Ordering::SeqCst);
         if let Err(error) = result {
@@ -1724,10 +1699,7 @@ impl CloudSessionCoordinator {
         attempt: SignOutAttempt,
         local_success: bool,
     ) -> Result<(), String> {
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         self.ensure_sign_out_attempt(attempt)?;
         self.session_blocked.store(!local_success, Ordering::SeqCst);
         self.sign_out_attempt.store(0, Ordering::SeqCst);
@@ -1751,10 +1723,7 @@ impl CloudSessionCoordinator {
         attempt: SignOutAttempt,
         mutation: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         self.ensure_sign_out_attempt(attempt)?;
         let result = mutation();
         self.generation.fetch_add(1, Ordering::SeqCst);
@@ -1768,10 +1737,7 @@ impl CloudSessionCoordinator {
         {
             return Err(SESSION_OPERATION_SUPERSEDED.to_string());
         }
-        let mut state = self
-            .refresh_state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = poisoned_lock::lock(&self.refresh_state);
         if let Some(flight) = state.flights.get_mut(&generation) {
             flight.participants = flight.participants.saturating_add(1);
             return Ok(RefreshClaim {
@@ -1807,10 +1773,7 @@ impl CloudSessionCoordinator {
         flight_id: u64,
         result: Result<CloudConfig, String>,
     ) -> Result<(), String> {
-        let mut state = self
-            .refresh_state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = poisoned_lock::lock(&self.refresh_state);
         let flight = state
             .flights
             .get_mut(&generation)
@@ -1828,10 +1791,7 @@ impl CloudSessionCoordinator {
         generation: u64,
         flight_id: u64,
     ) -> Result<Option<Result<CloudConfig, String>>, String> {
-        let state = self
-            .refresh_state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let state = poisoned_lock::lock(&self.refresh_state);
         let flight = state
             .flights
             .get(&generation)
@@ -1847,10 +1807,7 @@ impl CloudSessionCoordinator {
         leader: bool,
         published: bool,
     ) {
-        let mut state = self
-            .refresh_state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = poisoned_lock::lock(&self.refresh_state);
         let mut remove = false;
         if let Some(flight) = state
             .flights
@@ -1873,10 +1830,7 @@ impl CloudSessionCoordinator {
         expected: u64,
         mutation: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         self.ensure_current(expected)?;
         let result = mutation();
         match self.generation.compare_exchange(
@@ -1895,10 +1849,7 @@ impl CloudSessionCoordinator {
         expected: u64,
         inspection: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         self.ensure_current(expected)?;
         let result = inspection();
         self.ensure_current(expected)?;
@@ -1909,10 +1860,7 @@ impl CloudSessionCoordinator {
         // Advance before waiting for the commit lock so a slow refresh cannot
         // pass its final generation check while sign-out is queued.
         self.generation.fetch_add(1, Ordering::SeqCst);
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         let result = mutation();
         self.generation.fetch_add(1, Ordering::SeqCst);
         result
@@ -3176,9 +3124,7 @@ fn remove_price_overrides(app_dir: &Path) -> Result<(), String> {
 }
 
 fn lock_price_overrides() -> std::sync::MutexGuard<'static, ()> {
-    PRICE_OVERRIDES_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&PRICE_OVERRIDES_LOCK)
 }
 
 fn load_saved_prices(app: &AppContext) -> Value {
@@ -3231,9 +3177,7 @@ struct PriceOverridesRead {
 static POSTPONED_PRICE_MIGRATIONS: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 
 fn postponed_price_migrations() -> std::sync::MutexGuard<'static, Vec<(PathBuf, String)>> {
-    POSTPONED_PRICE_MIGRATIONS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&POSTPONED_PRICE_MIGRATIONS)
 }
 
 /// Set once a failure to save the migration, the state record or the

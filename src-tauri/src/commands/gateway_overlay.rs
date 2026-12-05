@@ -6,6 +6,7 @@
 //! "scanned rows not superseded by the gateway" ∪ "counted gateway rows"
 //! without changing its SQL. Writers must never use such a connection.
 
+use crate::poisoned_lock;
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -461,9 +462,7 @@ pub(super) fn gateway_rows_cached(
     db_path: &Path,
     signature: &str,
 ) -> Result<Arc<Vec<GatewayRow>>, String> {
-    let mut cache = ROWS_CACHE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut cache = poisoned_lock::lock(&ROWS_CACHE);
     if let Some((path, (cached_signature, rows))) = cache.as_ref() {
         if path == db_path && cached_signature == signature {
             return Ok(rows.clone());

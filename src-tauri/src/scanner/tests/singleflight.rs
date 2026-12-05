@@ -4,6 +4,7 @@
 //! 且 `super::super::` 仍指向 `scanner`（与拆分前的层级深度一致）。
 
 use super::*;
+use crate::poisoned_lock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
@@ -36,9 +37,7 @@ fn concurrent_callers_share_one_scan_result() {
 
     started_rx.recv().expect("leader started");
     let flight = {
-        let active = active_scan_flights()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let active = poisoned_lock::lock(active_scan_flights());
         Arc::clone(active.get(&key).expect("active scan flight"))
     };
 

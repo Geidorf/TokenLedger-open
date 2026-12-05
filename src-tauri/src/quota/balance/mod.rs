@@ -16,6 +16,7 @@ mod plan_vendors;
 mod test_support;
 mod vendors;
 
+use crate::poisoned_lock;
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -726,9 +727,7 @@ fn read_key_with_failure_cache<F>(gateway_provider_id: &str, retry: bool, read: 
 where
     F: FnOnce() -> Result<Option<String>, String>,
 {
-    let mut failures = keyring_read_failures()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut failures = poisoned_lock::lock(keyring_read_failures());
     if retry {
         failures.remove(gateway_provider_id);
     } else if failures.contains(gateway_provider_id) {

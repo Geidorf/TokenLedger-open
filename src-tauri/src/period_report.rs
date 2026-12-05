@@ -11,6 +11,7 @@
 //! live only in the app data directory. The notification names the period and
 //! the token change in percent, never an amount, account or path.
 
+use crate::poisoned_lock;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -258,9 +259,7 @@ pub(crate) fn run_due(
     mut tokens: impl FnMut(NaiveDate, NaiveDate) -> Option<f64>,
     mut forward: impl FnMut(&str, &str),
 ) -> Vec<DuePeriod> {
-    let _guard = CHECK_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&CHECK_LOCK);
     let settings = load_settings(app_data_dir);
     let mut state = load_state(app_data_dir);
     let due = plan_due(&settings, &state, now);
@@ -332,9 +331,7 @@ pub fn set_period_report_settings(
     settings: PeriodReportSettings,
 ) -> Result<PeriodReportSettings, String> {
     let dir = app_state.inner().app_data_dir();
-    let _guard = CHECK_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&CHECK_LOCK);
     let before = load_settings(dir);
     let mut state = load_state(dir);
     let seeded = state.clone();

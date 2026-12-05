@@ -10,6 +10,7 @@
 //! the user's home, and skips UNC, WSL, network and removable volumes.
 
 use super::label::{HostEnv, HostStyle, NormPath, PathPrefix, Resolution};
+use crate::poisoned_lock;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
@@ -68,10 +69,7 @@ impl FsGitProbe {
 
     #[cfg(test)]
     pub(crate) fn reads(&self) -> Vec<SmallFile> {
-        self.reads
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        poisoned_lock::lock(&self.reads).clone()
     }
 
     fn probe_allowed(&self, path: &NormPath, env: &HostEnv) -> bool {
@@ -84,10 +82,7 @@ impl FsGitProbe {
     }
 
     fn is_fixed_drive(&self, letter: char) -> bool {
-        let mut cache = self
-            .fixed_drives
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = poisoned_lock::lock(&self.fixed_drives);
         *cache
             .entry(letter)
             .or_insert_with(|| drive_is_fixed(letter))
@@ -103,10 +98,7 @@ impl FsGitProbe {
         if path.file_name().and_then(|name| name.to_str()) != Some(expected) {
             return None;
         }
-        self.reads
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .push(kind);
+        poisoned_lock::lock(&self.reads).push(kind);
         let file = fs::File::open(path).ok()?;
         let mut bytes = Vec::new();
         file.take(MAX_SMALL_FILE_BYTES)

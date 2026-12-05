@@ -6,6 +6,7 @@
 //! atomic replace and restore. A status line that is not ours is moved into a
 //! private chain file so `--claude-statusline` can keep running it.
 
+use crate::poisoned_lock;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -40,9 +41,7 @@ pub const RESTORE_NEEDS_FORCE: &str =
 static SETUP_LOCK: Mutex<()> = Mutex::new(());
 
 fn setup_lock() -> MutexGuard<'static, ()> {
-    SETUP_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&SETUP_LOCK)
 }
 
 #[derive(Debug, Serialize)]

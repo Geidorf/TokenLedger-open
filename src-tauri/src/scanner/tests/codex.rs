@@ -4,6 +4,7 @@
 //! 且 `super::super::` 仍指向 `scanner`（与拆分前的层级深度一致）。
 
 use super::*;
+use crate::poisoned_lock;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -584,9 +585,7 @@ fn checkpointed_scan_is_singleflight_and_repeat_is_skipped() {
     });
 
     let flight = {
-        let active = active_scan_flights()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let active = poisoned_lock::lock(active_scan_flights());
         Arc::clone(
             active
                 .get(&fixture.db_path)

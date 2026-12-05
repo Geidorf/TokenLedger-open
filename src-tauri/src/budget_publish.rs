@@ -8,6 +8,7 @@
 //! "over" levels into local notifications. Turning the switch off deletes this
 //! computer's row; a marker file carries a pending delete across restarts.
 
+use crate::poisoned_lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -59,17 +60,11 @@ static WAKE: Notify = Notify::const_new();
 static LATEST: Mutex<Option<(BudgetSettings, Vec<BudgetStatus>, Instant)>> = Mutex::new(None);
 
 pub fn status() -> PhoneSyncStatus {
-    STATUS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
-        .unwrap_or_default()
+    poisoned_lock::lock(&STATUS).clone().unwrap_or_default()
 }
 
 fn set_status(update: impl FnOnce(&mut PhoneSyncStatus)) {
-    let mut guard = STATUS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut guard = poisoned_lock::lock(&STATUS);
     update(guard.get_or_insert_with(PhoneSyncStatus::default));
 }
 
@@ -84,10 +79,7 @@ pub(crate) fn hand_over(settings: &BudgetSettings, statuses: &[BudgetStatus]) {
     if !settings.sync_to_phone {
         return;
     }
-    *LATEST
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-        Some((settings.clone(), statuses.to_vec(), Instant::now()));
+    *poisoned_lock::lock(&LATEST) = Some((settings.clone(), statuses.to_vec(), Instant::now()));
     wake();
 }
 
@@ -241,10 +233,7 @@ impl PublishIo for AppIo {
     }
 
     async fn statuses(&self, settings: &BudgetSettings) -> Vec<BudgetStatus> {
-        let cached = LATEST
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        let cached = poisoned_lock::lock(&LATEST).clone();
         if let Some((seen, statuses, at)) = cached {
             if &seen == settings && at.elapsed() < FRESH_STATUSES {
                 return statuses;

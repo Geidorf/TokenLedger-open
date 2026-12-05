@@ -24,6 +24,7 @@
 //! most three per hour. Their text carries a rule, a time and a ratio, never
 //! an amount, path or session id.
 
+use crate::poisoned_lock;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -367,9 +368,7 @@ pub(crate) fn check_anomaly_alerts(app: &AppContext) {
     }
     let now = Utc::now();
     {
-        let mut last = LAST_CHECK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut last = poisoned_lock::lock(&LAST_CHECK);
         if last.is_some_and(|last| (now - last).num_seconds() < CHECK_INTERVAL_SECONDS) {
             return;
         }
