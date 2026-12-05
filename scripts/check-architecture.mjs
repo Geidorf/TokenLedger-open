@@ -1755,6 +1755,8 @@ export const QUOTA_REASON_KOTLIN_FILES = [
   'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaCardLogic.kt',
 ];
 export const QUOTA_REASON_MIGRATIONS = 'supabase/migrations';
+/** 前端把 reasonCode 映射成 i18n 键的表（桌面端覆盖全部 43 个契约码）。 */
+export const QUOTA_REASON_FRONTEND_FILE = 'src/utils/quotaDisplay.ts';
 /** 状态 / 窗口类取值不是 reason code（ok / stale / error 等）。 */
 const QUOTA_REASON_NOISE = new Set([
   'automatic', 'manual', 'ok', 'error', 'stale', 'stable', 'experimental', 'unsupported',
@@ -1808,6 +1810,46 @@ export function kotlinMappedReasons(texts) {
     }
   }
   return codes;
+}
+
+/** 前端映射表里的 reasonCode 键。 */
+export function frontendMappedReasons(text) {
+  const codes = new Set();
+  for (const match of text.matchAll(/^\s+([a-z][a-z0-9_]+):\s*['"]quota\.reason\./gmu)) codes.add(match[1]);
+  return codes;
+}
+
+/**
+ * 前端映射表必须覆盖契约注册表的每一个码（零缺口，不留基线）。
+ *
+ * 桌面端现在全覆盖（ADR-ARCH-504 实测 43 个码差集为 0），但没有任何判据守它：
+ * 新增一个契约码而前端没加映射时，用户会看到**原始 wire 键**（比安卓显示「未知」更糟）。
+ * 这里不留基线——差集必须恒为 0。
+ */
+export function findUnmappedFrontendQuotaReasons(
+  root = ROOT,
+  readFile = (file) => fs.readFileSync(file, 'utf8'),
+) {
+  if (!fs.existsSync(path.join(root, QUOTA_REASON_CONTRACT))) return [];
+  let contractText;
+  let frontendText;
+  try {
+    contractText = readFile(path.join(root, QUOTA_REASON_CONTRACT));
+    frontendText = readFile(path.join(root, QUOTA_REASON_FRONTEND_FILE));
+  } catch {
+    return [];
+  }
+  const contract = [...contractReasonCodes(contractText)]
+    .filter((code) => !QUOTA_REASON_NOISE.has(code))
+    .sort();
+  const mapped = frontendMappedReasons(frontendText);
+  return contract
+    .filter((code) => !mapped.has(code))
+    .map((code) => ({
+      kind: 'unmapped-frontend-quota-reason',
+      signature: 'frontend-quota-reason:' + code,
+      detail: '原因码 ' + code + ' 在契约注册表登记，但 src/utils/quotaDisplay.ts 的映射表没有它——桌面端会显示原始 wire 键。新增 code 必须同时补前端映射与中英 i18n 键。',
+    }));
 }
 
 export function findUnmappedQuotaReasons(
@@ -2693,6 +2735,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidStringLocaleDrift = findAndroidStringLocaleDrift(root);
   const androidDuplicateKeyDrift = findAndroidDuplicateResourceKeys(root);
   const unmappedQuotaReasonDrift = findUnmappedQuotaReasons(root);
+  const unmappedFrontendQuotaReasonDrift = findUnmappedFrontendQuotaReasons(root);
   const duplicateBackupViewDrift = findDuplicateWireProtocolStructs(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
@@ -2710,6 +2753,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const all = [
     ...androidSystemBarsDrift,
     ...unmappedQuotaReasonDrift,
+    ...unmappedFrontendQuotaReasonDrift,
     ...duplicateBackupViewDrift,
     ...rawErrorTextDrift,
     ...layerViolations.map((violation) => ({

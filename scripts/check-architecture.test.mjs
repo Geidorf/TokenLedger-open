@@ -45,6 +45,7 @@ import {
   findUnreferencedContracts,
   findDuplicateWireProtocolStructs,
   findUnmappedQuotaReasons,
+  findUnmappedFrontendQuotaReasons,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
   findGateParityDrift,
@@ -391,6 +392,31 @@ test('缺口不超过基线不报：缺口缩小是好事', () => {
   assert.deepEqual(findUnmappedQuotaReasons(root), []);
 });
 
+test('契约码在前端映射表里缺失必须报出来（零缺口，不留基线）', () => {
+  const root = fixture({
+    'docs/contracts/quota-provider-v1.md': [
+      '## 4. Reason code',
+      '',
+      '| Code | 载体 | 含义 | 呈现 | 阶段 |',
+      '|---|---|---|---|---|',
+      '| `rate_limited` | envelope | 限流 | 显示 LKG | 已实现 |',
+      '| `brand_new_reason` | envelope | 新增 | 待定 | 已实现 |',
+      '',
+      '## 5. Provider 映射',
+    ].join(String.fromCharCode(10)),
+    'src/utils/quotaDisplay.ts': [
+      'const QUOTA_REASON_COPY_KEYS = {',
+      "  rate_limited: 'quota.reason.rateLimited',",
+      '};',
+    ].join(String.fromCharCode(10)),
+  });
+  const drift = findUnmappedFrontendQuotaReasons(root);
+  assert.deepEqual(drift.map((entry) => entry.signature), ['frontend-quota-reason:brand_new_reason']);
+});
+
+test('真实仓库里契约码在前端映射表零缺口', () => {
+  assert.deepEqual(findUnmappedFrontendQuotaReasons(), []);
+});
 test('真实仓库里云端原因码都有 Kotlin 映射（12 个已知缺口已登记）', () => {
   assert.deepEqual(findUnmappedQuotaReasons(), []);
 });
