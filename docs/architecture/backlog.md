@@ -372,6 +372,19 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 
 ### 剩下的 19 个候选：成型的 UI 组件，**决定不删**
 
+**2026-12-05 的例外：`V2QueryContext.kt` 整份删除（139 行）**。它不在这条结论里——
+这里说的是「某个屏幕会用的零件，只是那个屏幕还没做」，而 `V2QueryContext` 是**已被替代的旧实现**：
+`V2TopBar.kt` 的注释写着用户决定 V-Q3「筛选入口并入顶栏副标题」，副标题现在就是筛选入口。
+一个被替代的旧实现不是「还没接上的手臂」，是**该删而没删的**。
+
+删的时候连带清掉 **10 个只被它引用的字符串资源**（`nav_collapse_query`、`nav_expand_query`、
+`nav_adjust_filter`、`nav_clear_filters`、`nav_devices_count`、`nav_filter_a11y`、
+`nav_filter_sources_suffix`、`nav_open_filter`、`nav_source_filters_count`、`nav_filter`）——
+「安卓字符串资源必须被引用」这条判据在删完之后立刻报出了孤儿键，**它就是这次删除的验收**。
+`android testDebugUnitTest` 982 条 + `lintDebug` 通过。
+
+**判据**：区分「未接线」与「被替代」看的是**有没有一个已生效的替代物**。有 → 删；没有 → 保留并问人。
+
 抽样看过 6 个 `@Composable`，全是**有完整实现、只是还没接线**的组件：
 
 | 组件 | 文件行数 |

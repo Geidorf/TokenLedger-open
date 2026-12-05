@@ -390,6 +390,7 @@
 - [ADR-ARCH-405](#adr-arch-405) 落盘时间格式只留一处：`stats_model::local_storage_time`
 - [ADR-ARCH-406](#adr-arch-406) 余额分支的 `ok_json` 测试夹具收进 `test_support`
 - [ADR-ARCH-407](#adr-arch-407) 叠加层三处测试共用夹具：`commands::overlay_test_support`
+- [ADR-ARCH-408](#adr-arch-408) 删掉被替代的 `V2QueryContext.kt`：区分「未接线」与「被替代」
 
 ---
 
@@ -8797,3 +8798,24 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 
 **验证**：`cargo clippy --all-targets -- -D warnings`（0 警告）、`cargo fmt --check`、
 `cargo test -- --test-threads=1` 1,763 + 5 + 267 全绿。
+
+## ADR-ARCH-408 删掉被替代的 `V2QueryContext.kt`：区分「未接线」与「被替代」
+
+**背景**：`backlog.md` 的 (S) 条目里有一条结论——安卓那些「零引用的成型 UI 组件」**决定不删**，
+理由是「它们是某个屏幕会用的零件，只是那个屏幕还没做」。
+
+**这次的例外**：`ui/navigation/V2QueryContext.kt`（139 行，两个 `@Composable`）不适用那条结论。
+`V2TopBar.kt` 的注释写明用户决定 V-Q3「筛选入口并入顶栏副标题」，副标题现在就是筛选入口。
+所以它不是「还没接上的手臂」，是**已被替代的旧实现**——按「删除超过积累」该删而没删。
+
+**做法**：删整份文件 + 连带清掉 **10 个只被它引用的字符串资源**（中英各 10 条）。
+「安卓字符串资源必须被引用」这条判据在删完后立刻报出孤儿键 `nav_filter`——**它就是这次删除的验收**：
+不是「我觉得没人用了」，是判据说的。
+
+**新增的判据**：区分「未接线」与「被替代」看的是**有没有一个已生效的替代物**。
+有 → 删；没有 → 保留并问人。这条把 (S) 原来的「一律不删」细化成可判断的两类。
+
+**同批扫描出的另外 12 个零引用函数仍然保留**（`V2DonutChart` / `V2SectionHeader` / `V2QuotaWindow` /
+`V2ToolSourceRows` / `V2CalendarSummary` / `V2HeatmapLegend` 等）：它们没有替代物，属于「未接线」。
+
+**验证**：`android testDebugUnitTest` 982 条、`lintDebug` 通过；`check:architecture` 通过。
