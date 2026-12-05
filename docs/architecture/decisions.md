@@ -11340,5 +11340,21 @@ Rust 侧有 **393 处** `.map_err(|e| e.to_string())` 与 **180 处** `.map_err(
 不同的资源键（合并后要按来源分发，那是新增分支）。本条只修掉其中一处**不依赖拍板**的
 判断位置重复，并把任务池里那两条已不成立的依据改掉。
 
+
+**由此确立的扫描角度：「同一判断散在两处」不只存在于重复代码里**——
+还包括「一个在分类函数里、一个在调用方的 catch 分支里」。按这个口径扫了全仓：
+
+- 安卓 `catch` 后直接映射成 `*ReadFailure` 的只有刚修掉的那一处，其余 `catch` 都是
+  改变控制流（`SessionRevokedException → return false`、
+  `DashboardAuthExpiredException → transientFailure = false; break` 退出循环）或重新抛出
+  `CancellationException`，与「给用户看什么原因」是不同职责，**不收**。
+- `WidgetRefreshWriter.isTransient`（判 408/429/5xx 是否值得重试）与 `classify`
+  （判 404 缺签名 / 401 / 格式错，给用户看什么原因）回答的是**两个不同问题**，
+  判据不同、后果不同，**不收**。
+- Rust 侧 `classify_failure` / `classify_app_server_error` 的调用点都是正常的错误传播。
+
+**判定标准**：只有当两处做的是**同一个判断**（同样的输入 → 同样的结论，且结论被同样地使用）
+时才是重复；如果一处改变控制流、另一处产生展示文案，那是两个职责。
+
 **验证**：`testDebugUnitTest` **986 → 987 条、0 失败**；`lintDebug` 通过（唯一警告是
 SDK XML 版本，与本改动无关）。
