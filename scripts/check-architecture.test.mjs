@@ -34,6 +34,7 @@ import {
   findDocPathDrift,
   findDuplicateDocHeadings,
   findGoldenFormatFixtureDrift,
+  findMigrationNumberDrift,
   findTestCountDrift,
   findSchemaVersionDrift,
   findMapModuleDrift,
@@ -1296,4 +1297,30 @@ test('真实仓库的跨端黄金用例存在且每一端都在读', () => {
 });
 test('真实仓库的跨端黄金用例存在且三端都在读', () => {
   assert.deepEqual(findGoldenFormatFixtureDrift(process.cwd()), []);
+});
+
+test('迁移编号重复或格式不对要报出来', () => {
+  // 建一个带 migrations 目录的合成夹具：判据按目录扫，这样也覆盖「读目录」这条路径。
+  const root = fixture({
+    'supabase/migrations/20260611033024_a.sql': '-- a',
+    'supabase/migrations/20260715001948_b.sql': '-- b',
+  });
+  const names = (dir) => fs.readdirSync(path.join(dir, 'supabase', 'migrations'));
+  assert.deepEqual(findMigrationNumberDrift(names(root)), []);
+
+  const ok = ['20260611033024_a.sql', '20260715001948_b.sql'];
+  assert.deepEqual(findMigrationNumberDrift(ok), []);
+
+  const duplicate = [...ok, '20260611033024_c.sql'];
+  const dupDrift = findMigrationNumberDrift(duplicate);
+  assert.equal(dupDrift.filter((entry) => entry.kind === 'migration-number-duplicate').length, 1);
+  assert.match(dupDrift[0].detail, /20260611033024/u);
+
+  const badFormat = [...ok, 'add_index.sql', '2026061_x.sql'];
+  assert.equal(findMigrationNumberDrift(badFormat).filter((entry) => entry.kind === 'migration-name-format').length, 2);
+});
+
+test('真实仓库的 Supabase 迁移编号唯一且格式正确', () => {
+  const names = fs.readdirSync(path.join(process.cwd(), 'supabase', 'migrations'));
+  assert.deepEqual(findMigrationNumberDrift(names), []);
 });

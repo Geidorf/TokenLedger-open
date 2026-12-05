@@ -1801,6 +1801,44 @@ export function findGoldenFormatFixtureDrift(
   }
   return drift;
 }
+/**
+ * Supabase 迁移文件的编号必须唯一、且符合 `YYYYMMDDHHMMSS_<slug>.sql`。
+ *
+ * `AGENTS.md` 写着「Supabase 迁移编号由唯一拥有者维护」，但**没有判据守它**——
+ * 两个迁移撞号只会在部署时炸（Supabase 按文件名排序执行，撞号的那两个顺序不确定），
+ * 而那一刻已经太晚：迁移已经进了仓库、可能已经被人拉到本地跑过。
+ *
+ * 格式也核：编号是时间戳，格式不对说明它不是按约定生成的（手工改名、复制粘贴漏了前缀）。
+ */
+const MIGRATION_NAME = /^(\d{14})_[a-z0-9_]+\.sql$/u;
+
+export function findMigrationNumberDrift(names) {
+  const drift = [];
+  const seen = new Map();
+  for (const name of names) {
+    const match = MIGRATION_NAME.exec(name);
+    if (!match) {
+      drift.push({
+        kind: 'migration-name-format',
+        signature: `migration:${name}`,
+        detail: `${name} 不符合 \`YYYYMMDDHHMMSS_<slug>.sql\`；迁移编号是时间戳，格式不对说明不是按约定生成的`,
+      });
+      continue;
+    }
+    const first = seen.get(match[1]);
+    if (first !== undefined) {
+      drift.push({
+        kind: 'migration-number-duplicate',
+        signature: `migration:${match[1]}`,
+        detail: `迁移编号 ${match[1]} 重复：${first} 与 ${name}；Supabase 按文件名排序执行，撞号的两个顺序不确定`,
+      });
+      continue;
+    }
+    seen.set(match[1], name);
+  }
+  return drift;
+}
+
 export function findUnreferencedContracts(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let names;
   try {
@@ -2333,6 +2371,12 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const latencyPrecisionDrift = findLatencyPrecisionDrift(root);
   const goldenFixtureDrift = findGoldenFormatFixtureDrift(root);
+  let migrationDrift = [];
+  try {
+    migrationDrift = findMigrationNumberDrift(fs.readdirSync(path.join(root, 'supabase', 'migrations')));
+  } catch {
+    // 没有 migrations 目录（合成夹具）时跳过。
+  }
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
@@ -2390,6 +2434,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...deadDesignTokenDrift,
     ...latencyPrecisionDrift,
     ...goldenFixtureDrift,
+    ...migrationDrift,
     ...layerDocDrift,
     ...unwiredGates,
     ...memoWithoutLanguage.map((file) => ({

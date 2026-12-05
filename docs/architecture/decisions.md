@@ -402,6 +402,7 @@
 - [ADR-ARCH-417](#adr-arch-417) Tauri 命令判据扩到「前端 invoke 必须传齐必填参数」
 - [ADR-ARCH-418](#adr-arch-418) Tauri 命令调用点的两个「不设判据」与一个已规范的事实
 - [ADR-ARCH-419](#adr-arch-419) 四处「操作失败」兜底句并进权威的 `userFacingErrorText`
+- [ADR-ARCH-420](#adr-arch-420) 第 39 条判据：Supabase 迁移编号必须唯一且格式正确
 
 ---
 
@@ -9122,3 +9123,21 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 `LocalBackupCard` 里那处 `errorText(cause, '')`（**空兜底**，不是这句）保留不动。
 
 **验证**：`typecheck`、`lint`、`test:unit` 2,376、`test:frontend` 333 全绿。
+
+## ADR-ARCH-420 第 39 条判据：Supabase 迁移编号必须唯一且格式正确
+
+**背景**：`AGENTS.md` 写着「Supabase 迁移编号由唯一拥有者维护」，但**没有判据守它**。
+两个迁移撞号只会在部署时炸——Supabase 按文件名排序执行，撞号的两个顺序不确定——
+而那一刻已经太晚：迁移已经进了仓库、可能已经被人拉到本地跑过。
+
+**做法**：`findMigrationNumberDrift` 核两件事：编号（`YYYYMMDDHHMMSS_` 前缀）唯一；
+文件名整体符合 `YYYYMMDDHHMMSS_<slug>.sql`。格式也核，因为编号是时间戳——
+格式不对说明它不是按约定生成的（手工改名、复制粘贴漏了前缀）。
+
+**实测**：31 个迁移全部符合格式、无重复（判据上线即通过）。
+
+**验证**：`check-architecture.test.mjs` 90 条全绿；负向验证（临时造一个撞号的迁移）
+门禁立刻报出两个文件名，恢复后干净。
+
+**同批排查、确认无需动**：15 份契约文档全部有引用（第 17 条判据守）；
+词表里「中英都相同」的键只有 1 组（「Agent」——专有名词，不该翻译）。
