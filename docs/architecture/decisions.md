@@ -446,6 +446,7 @@
 - [ADR-ARCH-461](#adr-arch-461) 复核 ADR-ARCH-460 的删除是否符合 ADR-ARCH-408 的「未接线 vs 被替代」标准
 - [ADR-ARCH-462](#adr-arch-462) 十处「挂载读一次 + 卸载保护」不收拢：Deletion Test 的反例
 - [ADR-ARCH-463](#adr-arch-463) 复测 Rust 侧重复中文消息：28 条，并给出一条最清楚的反例
+- [ADR-ARCH-464](#adr-arch-464) 网关备份清单只留一处：`AgentBackup` 进 contract 层
 
 ---
 
@@ -10244,3 +10245,25 @@ return () => { active = false; };
 **做法**：无代码改动。把复测数字与这条反例写进任务池，替换掉过时的 33 条。
 
 **验证**：check:docs 与 check:sensitive 通过。
+
+## ADR-ARCH-464 网关备份清单只留一处：AgentBackup 进 contract 层
+
+**背景**：`features/gateway/types.ts` 的 `AgentBackup` 与
+`hooks/useQuotaClaudeStatusline.ts` 的 `ClaudeStatuslineBackup` 字段**完全相同**
+（`createdAt` / `originalExisted` / `restorableWithoutForce`），
+对应同一个 Rust 契约 `backup { created_at, original_existed, restorable_without_force }`。
+
+**为什么值得收**：这是「唯一真相来源」的直接违反——后端加字段时两处都要改，
+而漏改一处只表现为「某个面板少一个字段」，不会报错、不会有测试红。
+
+**放在哪**：`src/types.ts`（contract 层）。
+`features` 属于 `ui` 层，而 `hooks` **禁止依赖 `ui`**（`FORBIDDEN_EDGES.hooks`），
+所以 hook 不能从 `features/gateway/types.ts` import。contract 层不依赖任何其他层，
+是这类「两处都要用」的类型定义的正确位置。
+
+**做法**：`AgentBackup` 移进 `src/types.ts`；`features/gateway/types.ts` 删本地定义并 import；
+`hooks/useQuotaClaudeStatusline.ts` 删 `ClaudeStatuslineBackup`、改用 `AgentBackup`。
+
+**验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
+`vitest run` 2,376 条全绿、`check:architecture` 通过（依赖 1054→1055）。
+状态页 `types.ts` 行数同步 1,511→1,528（判据要求）。

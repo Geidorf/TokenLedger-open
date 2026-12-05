@@ -1,7 +1,7 @@
 // Mirrors src-tauri/src/gateway (camelCase over IPC). Provider keys never
 // appear here: the frontend can set or delete a key, never read one back.
 
-import type { RequestContext } from '../../types';
+import type { AgentBackup, RequestContext } from '../../types';
 
 export type WireApi = 'responses' | 'chat' | 'anthropic';
 
@@ -205,11 +205,6 @@ export interface RoutingFeed {
   requests: RoutingFeedRequest[];
 }
 
-export interface AgentBackup {
-  createdAt: string;
-  originalExisted: boolean;
-  restorableWithoutForce: boolean;
-}
 
 /** Common shape of an Agent config writer's inspection (Codex first). */
 export interface AgentInspection {

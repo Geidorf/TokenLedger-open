@@ -1509,3 +1509,20 @@ export interface PriceTableStatus {
   /** 自定义了价格的型号数。 */
   overrideModels: number;
 }
+
+/**
+ * 网关接管 Agent 配置时留下的备份清单。
+ *
+ * 与 Rust 侧 backup { created_at, original_existed, restorable_without_force } 是同一个契约。
+ * 此前 features/gateway/types.ts（AgentBackup）与 hooks/useQuotaClaudeStatusline.ts
+ * （ClaudeStatuslineBackup）各定义一份字段完全相同的副本——后端加字段时两处都要改，
+ * 而漏改一处只表现为「某个面板少一个字段」，不会报错。
+ *
+ * 放在 contract 层而不是 features：hooks 禁止依赖 ui（FORBIDDEN_EDGES），
+ * 所以 hook 不能从 features/gateway/types.ts import，只能从 src/types.ts 拿。
+ */
+export interface AgentBackup {
+  createdAt: string;
+  originalExisted: boolean;
+  restorableWithoutForce: boolean;
+}

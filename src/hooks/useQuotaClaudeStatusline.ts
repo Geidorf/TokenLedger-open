@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
+import type { AgentBackup } from '../types';
 
 /** `get_claude_quota_setup` 的返回值。用来让设置页能直说「接没接上」。 */
 export interface ClaudeQuotaSetup {
@@ -18,16 +19,11 @@ export interface ClaudeQuotaSetup {
   /** 内置 /usage 探针会依次尝试的 CLI。 */
   cliCandidates: string[];
   /** 一键接入留下的备份；没有写入过则为空。 */
-  backup?: ClaudeStatuslineBackup | null;
+  backup?: AgentBackup | null;
   /** 原有 status line 是否由 TokenLedger 继续执行。 */
   chainPresent?: boolean;
 }
 
-export interface ClaudeStatuslineBackup {
-  createdAt: string;
-  originalExisted: boolean;
-  restorableWithoutForce: boolean;
-}
 
 /** `preview_claude_statusline_setup` 的返回值：只含 statusLine 的改动。 */
 export interface ClaudeStatuslinePreview {
