@@ -612,7 +612,7 @@ export function runChecks() {
   // 开源发行版不随仓库发布任务台账与任务日志（内部协作材料）。台账缺席时，
   // 只校验与台账无关的契约部分（枚举、跨端事实），台账专项整段跳过。
   if (!fs.existsSync(TASKS)) {
-    return { problems: [...problems], warnings: [...warnings], rowCount: 0, archiveRowCount: 0 };
+    return { problems: [...problems], warnings: [...warnings], rowCount: 0, archiveRowCount: 0, ledgerChecked: false, logsChecked: false };
   }
 
   const taskLines = readLines(TASKS);
@@ -661,6 +661,7 @@ export function runChecks() {
     rowCount: rows.length,
     archiveRowCount: archiveRows.length,
     logsChecked,
+    ledgerChecked: true,
   };
 }
 
@@ -743,6 +744,12 @@ function main(args) {
   if (found.length === 0) {
     const archiveNote = archiveRowCount > 0 ? `（另含归档 ${archiveRowCount} 行）` : '';
     // 如实说明核了什么：日志目录不存在时整项跳过，不能声称「双向一致」。
+    // 如实说明核了什么（ADR-ARCH-520）：台账缺席时整段跳过（只核了枚举），
+    // 不能声称核了 DoD / 依赖 / 里程碑——它们都依赖台账行。
+    if (!result.ledgerChecked) {
+      console.log('文档门禁通过：状态枚举与 PROJECT §3.2 一致；任务台账与日志未核（docs/TASKS.md 不存在，开源发行版不随仓库发布内部协作材料）。');
+      return 0;
+    }
     const logsNote = result.logsChecked
       ? '任务日志双向一致'
       : '任务日志未核（docs/task-logs/ 不存在，该机制已随协作流程归档）';
