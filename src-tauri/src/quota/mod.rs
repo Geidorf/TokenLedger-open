@@ -7,6 +7,7 @@
 
 use crate::poisoned_lock;
 use chrono::{DateTime, SecondsFormat, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
@@ -187,6 +188,98 @@ pub(crate) fn rate_limit_backoff_seconds(
         .min(MAX_EXPONENTIAL_BACKOFF_SECONDS)
         .max(retry_after_seconds(retry_after, now).unwrap_or(0))
         .min(MAX_RETRY_AFTER_SECONDS)
+}
+
+/// 限流状态的 schema 版本与体积上限：两条来源（余额 Provider、自定义额度端点）共用。
+///
+/// 这两个常量与 `RateLimitState` 此前在 `quota/custom.rs` 与 `quota/balance/mod.rs`
+/// 各写一份（都是 `1` 与 `1_024`）。体积上限被突破时两边要一起改，漏改一处只表现为
+/// 「某一条来源的限流状态被静默丢弃」，不会有编译或测试报错。
+pub(crate) const RATE_LIMIT_STATE_SCHEMA_VERSION: u8 = 1;
+pub(crate) const MAX_RATE_LIMIT_STATE_BYTES: usize = 1_024;
+
+/// 一条来源的限流状态：连续被限流几次、下一次最早什么时候可以再试。
+///
+/// 两条来源的字段、修饰与校验规则此前各写一份（ADR-ARCH-498）。按 `file_name`
+/// 参数化后，两条路径只剩「文件名怎么拼」这一处差异。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RateLimitState {
+    schema_version: u8,
+    retry_at: String,
+    consecutive_limits: u8,
+}
+
+/// 读限流状态；任何一处不合法都把文件删掉并当作「没有状态」。
+///
+/// 校验规则（schema 版本、次数非零、`retry_at` 落在「30 天前 ~ 上限」之间）此前在
+/// `custom.rs` 用 `match` + 提前返回写一遍、在 `balance/mod.rs` 用 `and_then` +
+/// `valid.then_some` 又写一遍——语义相同而写法不同，改一处必漏另一处。
+fn load_rate_limit_state_unlocked(
+    app_data_dir: &Path,
+    file_name: &str,
+    now: DateTime<Utc>,
+) -> Option<(RateLimitState, DateTime<Utc>)> {
+    let bytes =
+        read_bounded_private_file(app_data_dir, file_name, MAX_RATE_LIMIT_STATE_BYTES).ok()?;
+    let parsed = serde_json::from_slice::<RateLimitState>(&bytes)
+        .ok()
+        .and_then(|state| {
+            let retry_at = DateTime::parse_from_rfc3339(&state.retry_at)
+                .ok()?
+                .with_timezone(&Utc);
+            let valid = state.schema_version == RATE_LIMIT_STATE_SCHEMA_VERSION
+                && state.consecutive_limits > 0
+                && retry_at <= now + chrono::Duration::seconds(MAX_RETRY_AFTER_SECONDS as i64)
+                && retry_at >= now - chrono::Duration::days(30);
+            valid.then_some((state, retry_at))
+        });
+    if parsed.is_none() {
+        remove_persisted_snapshot(app_data_dir, file_name);
+    }
+    parsed
+}
+
+/// 限流窗口是否还没过去。
+pub(crate) fn rate_limit_is_active(
+    app_data_dir: &Path,
+    file_name: &str,
+    now: DateTime<Utc>,
+) -> bool {
+    let _persistence = persistence_guard();
+    load_rate_limit_state_unlocked(app_data_dir, file_name, now)
+        .is_some_and(|(_, retry_at)| retry_at > now)
+}
+
+/// 记一次被限流：连续次数加一（封顶 16），按共用退避策略算出下一次可试时间并写回。
+pub(crate) fn register_rate_limit(
+    app_data_dir: &Path,
+    file_name: &str,
+    retry_after: Option<&str>,
+    now: DateTime<Utc>,
+) {
+    let _persistence = persistence_guard();
+    let consecutive = load_rate_limit_state_unlocked(app_data_dir, file_name, now)
+        .map(|(state, _)| state.consecutive_limits.saturating_add(1))
+        .unwrap_or(1)
+        .min(16);
+    let delay = rate_limit_backoff_seconds(consecutive, retry_after, now);
+    let state = RateLimitState {
+        schema_version: RATE_LIMIT_STATE_SCHEMA_VERSION,
+        retry_at: format_timestamp(now + chrono::Duration::seconds(delay as i64)),
+        consecutive_limits: consecutive,
+    };
+    if let Ok(bytes) = serde_json::to_vec(&state) {
+        if bytes.len() <= MAX_RATE_LIMIT_STATE_BYTES {
+            let _ = atomic_write_private(app_data_dir, file_name, &bytes);
+        }
+    }
+}
+
+/// 清掉限流状态（成功一次即解除）。
+pub(crate) fn clear_rate_limit(app_data_dir: &Path, file_name: &str) {
+    let _persistence = persistence_guard();
+    remove_persisted_snapshot(app_data_dir, file_name);
 }
 
 /** `Retry-After` 的上限：一天。超过一天的重试窗口等价于「今天别再试」，不必照抄上游数值。 */

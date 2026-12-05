@@ -23,10 +23,7 @@ use crate::settings::{self, CustomQuotaEndpointConfig};
 // 所以在这里再导出一次，保持模块表面不变。
 pub(crate) use super::custom_response::*;
 
-use super::{
-    atomic_write_private, format_timestamp, persistence_guard, read_bounded_private_file,
-    remove_persisted_snapshot, QuotaCapability, QuotaProviderEnvelope, QuotaStatus,
-};
+use super::{remove_persisted_snapshot, QuotaCapability, QuotaProviderEnvelope, QuotaStatus};
 
 pub(crate) const PROVIDER_PREFIX: &str = "company-openapi-";
 pub(super) const KEYRING_SERVICE: &str = "com.jeidorf.tokenledger.custom-quota";
@@ -42,8 +39,6 @@ pub(super) const MAX_RESPONSE_BYTES: usize = 256 * 1_024;
 pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) const STALE_AFTER_SECONDS: u64 = 5 * 60;
-pub(super) const RATE_LIMIT_STATE_SCHEMA_VERSION: u8 = 1;
-pub(super) const MAX_RATE_LIMIT_STATE_BYTES: usize = 1_024;
 pub(super) static KEYRING_READ_FAILURES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 pub(super) static ENDPOINT_MUTATIONS: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -63,14 +58,6 @@ pub struct CustomQuotaEndpointView {
     pub enabled: bool,
     pub has_api_key: Option<bool>,
     pub schema_verified: bool,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct RateLimitState {
-    schema_version: u8,
-    retry_at: String,
-    consecutive_limits: u8,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -610,49 +597,14 @@ pub(super) fn remove_legacy_endpoint_snapshots(app_data_dir: &Path, id: &str) {
     remove_persisted_snapshot(app_data_dir, &format!("quota_rate_custom_{id}.json"));
 }
 
-pub(super) fn load_rate_limit_state_unlocked(
-    app_data_dir: &Path,
-    config: &CustomQuotaEndpointConfig,
-    now: DateTime<Utc>,
-) -> Option<(RateLimitState, DateTime<Utc>)> {
-    let file_name = rate_limit_file_name(config);
-    let bytes =
-        read_bounded_private_file(app_data_dir, &file_name, MAX_RATE_LIMIT_STATE_BYTES).ok()?;
-    let state = match serde_json::from_slice::<RateLimitState>(&bytes) {
-        Ok(state) => state,
-        Err(_) => {
-            remove_persisted_snapshot(app_data_dir, &file_name);
-            return None;
-        }
-    };
-    let retry_at = match DateTime::parse_from_rfc3339(&state.retry_at) {
-        Ok(value) => value.with_timezone(&Utc),
-        Err(_) => {
-            remove_persisted_snapshot(app_data_dir, &file_name);
-            return None;
-        }
-    };
-    let latest_allowed = now + chrono::Duration::seconds(super::MAX_RETRY_AFTER_SECONDS as i64);
-    let earliest_allowed = now - chrono::Duration::days(30);
-    if state.schema_version != RATE_LIMIT_STATE_SCHEMA_VERSION
-        || state.consecutive_limits == 0
-        || retry_at > latest_allowed
-        || retry_at < earliest_allowed
-    {
-        remove_persisted_snapshot(app_data_dir, &file_name);
-        return None;
-    }
-    Some((state, retry_at))
-}
-
+/// 本地封装：与余额 Provider 共用 `super` 的限流状态读写（ADR-ARCH-498），
+/// 两条路径唯一的差异是「文件名怎么拼」。
 pub(super) fn rate_limit_is_active(
     app_data_dir: &Path,
     config: &CustomQuotaEndpointConfig,
     now: DateTime<Utc>,
 ) -> bool {
-    let _persistence = persistence_guard();
-    load_rate_limit_state_unlocked(app_data_dir, config, now)
-        .is_some_and(|(_, retry_at)| retry_at > now)
+    super::rate_limit_is_active(app_data_dir, &rate_limit_file_name(config), now)
 }
 
 pub(super) fn register_rate_limit(
@@ -661,27 +613,16 @@ pub(super) fn register_rate_limit(
     retry_after: Option<&str>,
     now: DateTime<Utc>,
 ) {
-    let _persistence = persistence_guard();
-    let consecutive = load_rate_limit_state_unlocked(app_data_dir, config, now)
-        .map(|(state, _)| state.consecutive_limits.saturating_add(1))
-        .unwrap_or(1)
-        .min(16);
-    let delay = super::rate_limit_backoff_seconds(consecutive, retry_after, now);
-    let state = RateLimitState {
-        schema_version: RATE_LIMIT_STATE_SCHEMA_VERSION,
-        retry_at: format_timestamp(now + chrono::Duration::seconds(delay as i64)),
-        consecutive_limits: consecutive,
-    };
-    if let Ok(bytes) = serde_json::to_vec(&state) {
-        if bytes.len() <= MAX_RATE_LIMIT_STATE_BYTES {
-            let _ = atomic_write_private(app_data_dir, &rate_limit_file_name(config), &bytes);
-        }
-    }
+    super::register_rate_limit(
+        app_data_dir,
+        &rate_limit_file_name(config),
+        retry_after,
+        now,
+    )
 }
 
 pub(super) fn clear_rate_limit(app_data_dir: &Path, config: &CustomQuotaEndpointConfig) {
-    let _persistence = persistence_guard();
-    remove_persisted_snapshot(app_data_dir, &rate_limit_file_name(config));
+    super::clear_rate_limit(app_data_dir, &rate_limit_file_name(config))
 }
 
 pub(crate) fn is_enabled_provider(provider: &str, configs: &[CustomQuotaEndpointConfig]) -> bool {

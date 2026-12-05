@@ -480,6 +480,7 @@
 - [ADR-ARCH-495](#adr-arch-495) 任务池 (W) 从「等拍板」改为「已核实完」：第二条过时记录
 - [ADR-ARCH-496](#adr-arch-496) 后端备份清单只留一处：三份字段相同的 struct 收进 `AgentBackupView`
 - [ADR-ARCH-497](#adr-arch-497) 后端接入结果与恢复结果也只留一份：同一批收拢的另外两组
+- [ADR-ARCH-498](#adr-arch-498) 限流状态读写只留一处：两条来源共用 quota/mod.rs
 
 ---
 
@@ -11254,3 +11255,44 @@ Rust 侧有 **393 处** `.map_err(|e| e.to_string())` 与 **180 处** `.map_err(
 **验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
 `cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）；
 `test:architecture` 98 条全绿；`check:architecture` 通过（246 个模块、1059 条内部依赖）。
+
+## ADR-ARCH-498 限流状态读写只留一处：两条来源共用 `quota/mod.rs`
+
+**背景**：用「字段集合相同」扫 Rust struct 时发现 `quota/custom.rs` 与
+`quota/balance/mod.rs` 各有一份 `RateLimitState`（`schema_version` / `retry_at` /
+`consecutive_limits`），连修饰与两个常量（`RATE_LIMIT_STATE_SCHEMA_VERSION = 1`、
+`MAX_RATE_LIMIT_STATE_BYTES = 1_024`）都逐字相同。
+
+**这不是巧合，是同一批收拢的遗漏**：更早的 ADR 已把「退避秒数」
+（`rate_limit_backoff_seconds`）与「`Retry-After` 解析」（`retry_after_seconds`）抽进
+`quota/mod.rs`，理由写的是「两条路径只差在服务商 id 从哪来」。但**状态读写这一层没跟着走**，
+于是「读状态 → 校验 → 退避 → 写回」仍是两套。
+
+**漂移风险是真实的，不只是「有两份」**：两处校验规则的**语义相同而写法不同**——
+`custom.rs` 用 `match` + 提前返回，`balance/mod.rs` 用 `and_then` +
+`valid.then_some`。改一处（比如放宽 `retry_at` 的合法区间）必然漏另一处，
+而后果是「某一条来源的限流状态被静默丢弃」，不会有编译或测试报错。
+`register_rate_limit` 则是逐字相同的两份。
+
+**做法**：
+
+- `quota/mod.rs` 新增权威的 `RateLimitState`、两个常量与四个操作
+  （`load_rate_limit_state_unlocked` / `rate_limit_is_active` /
+  `register_rate_limit` / `clear_rate_limit`），**按 `file_name` 参数化**；
+- 两个调用方各留一个按本地参数取文件名的薄封装
+  （`&CustomQuotaEndpointConfig` / `&str` provider_id）——
+  两条路径真正的差异只有「文件名怎么拼」（`quota_rate_custom_*` vs `quota_rate_balance_*`），
+  这层封装不隐藏任何复杂性，只是把本地参数换算成文件名；
+- 校验规则统一取 `balance/mod.rs` 的 `and_then` 写法（两处语义等价）；
+- 删掉两处的本地 struct、两个常量与四个函数。
+
+**对外行为不变**：文件名、schema 版本、体积上限、退避策略与校验区间都没改，
+`custom_response.rs` 与 `balance` 的调用点签名不变。
+
+**为什么不用 Deletion Test 删掉那层薄封装**：删掉后「文件名怎么拼」会扩散到
+每个调用点（`custom_response.rs` 三处、`balance` 三处、测试若干），
+每次都要 `rate_limit_file_name(...)` 一次——这正是 Deletion Test 说的「复杂性扩散」，
+所以保留。
+
+**验证**：`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；
+`cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）。

@@ -57,8 +57,6 @@ const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const STALE_AFTER_SECONDS: u64 = 60 * 60;
-const RATE_LIMIT_STATE_SCHEMA_VERSION: u8 = 1;
-const MAX_RATE_LIMIT_STATE_BYTES: usize = 1_024;
 static KEYRING_READ_FAILURES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,14 +102,6 @@ pub struct SetBalanceSourceInput {
     pub enabled: bool,
     #[serde(default)]
     pub relay: Option<RelayBalanceConfig>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RateLimitState {
-    schema_version: u8,
-    retry_at: String,
-    consecutive_limits: u8,
 }
 
 /// What one enabled source will request; `request_url_allowed` re-checks the
@@ -180,6 +170,30 @@ pub(super) fn read_saved_providers(dir: &Path, now: DateTime<Utc>) -> Vec<QuotaP
 
 fn rate_limit_file_name(provider_id: &str) -> String {
     format!("quota_rate_balance_{}.json", file_slug(provider_id))
+}
+
+/// 本地封装：与自定义额度端点共用 `super` 的限流状态读写（ADR-ARCH-498），
+/// 两条路径唯一的差异是「文件名怎么拼」。
+fn rate_limit_is_active(app_data_dir: &Path, provider_id: &str, now: DateTime<Utc>) -> bool {
+    super::rate_limit_is_active(app_data_dir, &rate_limit_file_name(provider_id), now)
+}
+
+fn register_rate_limit(
+    app_data_dir: &Path,
+    provider_id: &str,
+    retry_after: Option<&str>,
+    now: DateTime<Utc>,
+) {
+    super::register_rate_limit(
+        app_data_dir,
+        &rate_limit_file_name(provider_id),
+        retry_after,
+        now,
+    )
+}
+
+fn clear_rate_limit(app_data_dir: &Path, provider_id: &str) {
+    super::clear_rate_limit(app_data_dir, &rate_limit_file_name(provider_id))
 }
 
 pub(super) fn gateway_dir(app_data_dir: &Path) -> PathBuf {
@@ -556,39 +570,6 @@ fn parse_plan_response(
     }
 }
 
-fn load_rate_limit_state_unlocked(
-    app_data_dir: &Path,
-    provider_id: &str,
-    now: DateTime<Utc>,
-) -> Option<(RateLimitState, DateTime<Utc>)> {
-    let file_name = rate_limit_file_name(provider_id);
-    let bytes =
-        read_bounded_private_file(app_data_dir, &file_name, MAX_RATE_LIMIT_STATE_BYTES).ok()?;
-    let parsed = serde_json::from_slice::<RateLimitState>(&bytes)
-        .ok()
-        .and_then(|state| {
-            let retry_at = DateTime::parse_from_rfc3339(&state.retry_at)
-                .ok()?
-                .with_timezone(&Utc);
-            let valid = state.schema_version == RATE_LIMIT_STATE_SCHEMA_VERSION
-                && state.consecutive_limits > 0
-                && retry_at
-                    <= now + chrono::Duration::seconds(super::MAX_RETRY_AFTER_SECONDS as i64)
-                && retry_at >= now - chrono::Duration::days(30);
-            valid.then_some((state, retry_at))
-        });
-    if parsed.is_none() {
-        remove_persisted_snapshot(app_data_dir, &file_name);
-    }
-    parsed
-}
-
-fn rate_limit_is_active(app_data_dir: &Path, provider_id: &str, now: DateTime<Utc>) -> bool {
-    let _persistence = persistence_guard();
-    load_rate_limit_state_unlocked(app_data_dir, provider_id, now)
-        .is_some_and(|(_, retry_at)| retry_at > now)
-}
-
 /**
  * 把余额字段解析成非负有限金额：接受 JSON 数字，也接受去掉首尾空白后能解析的数字字符串；
  * NaN、无穷与负数一律返回 `None`（不把畸形上游值当成 0）。
@@ -603,35 +584,6 @@ pub(super) fn non_negative_amount(value: &Value) -> Option<f64> {
         _ => None,
     }?;
     (number.is_finite() && number >= 0.0).then_some(number)
-}
-
-fn register_rate_limit(
-    app_data_dir: &Path,
-    provider_id: &str,
-    retry_after: Option<&str>,
-    now: DateTime<Utc>,
-) {
-    let _persistence = persistence_guard();
-    let consecutive = load_rate_limit_state_unlocked(app_data_dir, provider_id, now)
-        .map(|(state, _)| state.consecutive_limits.saturating_add(1))
-        .unwrap_or(1)
-        .min(16);
-    let delay = super::rate_limit_backoff_seconds(consecutive, retry_after, now);
-    let state = RateLimitState {
-        schema_version: RATE_LIMIT_STATE_SCHEMA_VERSION,
-        retry_at: format_timestamp(now + chrono::Duration::seconds(delay as i64)),
-        consecutive_limits: consecutive,
-    };
-    if let Ok(bytes) = serde_json::to_vec(&state) {
-        if bytes.len() <= MAX_RATE_LIMIT_STATE_BYTES {
-            let _ = atomic_write_private(app_data_dir, &rate_limit_file_name(provider_id), &bytes);
-        }
-    }
-}
-
-fn clear_rate_limit(app_data_dir: &Path, provider_id: &str) {
-    let _persistence = persistence_guard();
-    remove_persisted_snapshot(app_data_dir, &rate_limit_file_name(provider_id));
 }
 
 async fn request_plan(
