@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import golden from '../../fixtures/model-cost-distribution-v1/cases.json';
+import goldenSplit from '../../fixtures/model-cache-split-v1/cases.json';
 import type { ModelStat } from '../types';
 import { modelCacheBreakdown, modelCostDistribution, splitModelCacheRead } from './modelDistribution';
 
@@ -141,4 +142,19 @@ describe('splitModelCacheRead', () => {
     expect(splitModelCacheRead({ cached: 1300, cacheRead: 800 })).toEqual({ cacheRead: null, cacheWrite: null });
     expect(splitModelCacheRead({ cached: 1300, cacheWrite: 500 })).toEqual({ cacheRead: null, cacheWrite: null });
   });
+});
+
+describe('splitModelCacheRead 跨端黄金用例', () => {
+  for (const item of goldenSplit.cases) {
+    it(item.name, () => {
+      const result = splitModelCacheRead({
+        cached: item.cached,
+        cacheRead: item.cacheRead ?? undefined,
+        cacheWrite: item.cacheWrite ?? undefined,
+      });
+      expect(result.cacheRead !== null && result.cacheWrite !== null).toBe(item.expectSplit);
+      expect(result.cacheRead).toBe(item.expectRead);
+      expect(result.cacheWrite).toBe(item.expectWrite);
+    });
+  }
 });

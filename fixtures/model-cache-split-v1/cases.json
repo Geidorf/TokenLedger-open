@@ -1,0 +1,92 @@
+{
+  "$schema": "model-cache-split-v1",
+  "note": "命中缓存读写拆分的跨端黄金用例：桌面 splitModelCacheRead 与安卓 ModelStat.provenCacheSplit 是同一条判据的两套实现——只有 cacheRead 与 cacheWrite 同时出现、且两者之和恰好等于 cached 时才认这个拆分；任一侧缺失或和不一致都降级为「缓存合计」，绝不从一侧反推另一侧，也不伪装成命中缓存。",
+  "rules": "认拆分的前提：cacheRead 与 cacheWrite 都在、各自非负、且 cacheRead + cacheWrite === cached。任一条件不满足 → 拆分不成立（两端都返回「无拆分」）。负数同样不成立。这条判据决定 UI 上画四段还是三段，也决定复用率能否计算。",
+  "consumers": [
+    "src/utils/modelDistribution.test.ts：splitModelCacheRead(model)",
+    "apps/android/app/src/test/.../ModelDistributionTest.kt：modelCacheBreakdown(model).hasReadWriteSplit"
+  ],
+  "cases": [
+    {
+      "name": "读写都在且和等于 cached：认拆分",
+      "cached": 1300,
+      "cacheRead": 800,
+      "cacheWrite": 500,
+      "expectSplit": true,
+      "expectRead": 800,
+      "expectWrite": 500
+    },
+    {
+      "name": "两侧都缺失：降级为缓存合计",
+      "cached": 1300,
+      "cacheRead": null,
+      "cacheWrite": null,
+      "expectSplit": false,
+      "expectRead": null,
+      "expectWrite": null
+    },
+    {
+      "name": "只有读：降级，不从合计反推写",
+      "cached": 1300,
+      "cacheRead": 800,
+      "cacheWrite": null,
+      "expectSplit": false,
+      "expectRead": null,
+      "expectWrite": null
+    },
+    {
+      "name": "只有写：降级，不从合计反推读",
+      "cached": 1300,
+      "cacheRead": null,
+      "cacheWrite": 500,
+      "expectSplit": false,
+      "expectRead": null,
+      "expectWrite": null
+    },
+    {
+      "name": "两侧都在但和不等：降级",
+      "cached": 1300,
+      "cacheRead": 800,
+      "cacheWrite": 400,
+      "expectSplit": false,
+      "expectRead": null,
+      "expectWrite": null
+    },
+    {
+      "name": "读为负：降级",
+      "cached": 1300,
+      "cacheRead": -800,
+      "cacheWrite": 2100,
+      "expectSplit": false,
+      "expectRead": null,
+      "expectWrite": null
+    },
+    {
+      "name": "写为负：降级",
+      "cached": 1300,
+      "cacheRead": 2100,
+      "cacheWrite": -800,
+      "expectSplit": false,
+      "expectRead": null,
+      "expectWrite": null
+    },
+    {
+      "name": "cached 为负：降级",
+      "cached": -1,
+      "cacheRead": 800,
+      "cacheWrite": 500,
+      "expectSplit": false,
+      "expectRead": null,
+      "expectWrite": null
+    },
+    {
+      "name": "全为 0：认拆分（0 是合法值）",
+      "cached": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "expectSplit": true,
+      "expectRead": 0,
+      "expectWrite": 0
+    }
+  ]
+}

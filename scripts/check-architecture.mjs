@@ -1700,6 +1700,13 @@ export const GOLDEN_FIXTURES = [
     casesKey: 'cases',
     surfaces: ['src', 'apps/android/app/src'],
   },
+  {
+    // 命中缓存读写拆分：桌面 splitModelCacheRead 与安卓 provenCacheSplit 是同一条判据的两套实现。
+    name: 'model-cache-split-v1',
+    file: 'cases.json',
+    casesKey: 'cases',
+    surfaces: ['src', 'apps/android/app/src'],
+  },
 ];
 
 export function findGoldenFormatFixtureDrift(

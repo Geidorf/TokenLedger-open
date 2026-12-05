@@ -297,4 +297,47 @@ class ModelDistributionTest {
             }
         }
     }
+
+    /**
+     * 命中缓存读写拆分的跨端黄金用例：与桌面读同一份 `fixtures/model-cache-split-v1/cases.json`。
+     * 两端是同一条判据的两套实现（`splitModelCacheRead` / `provenCacheSplit`），
+     * 决定 UI 画四段还是三段、复用率能否计算。
+     */
+    @Test
+    fun cacheSplitMatchesTheDesktopGoldenCases() {
+        val file = generateSequence(File("").absoluteFile) { it.parentFile }
+            .take(8)
+            .map { File(it, "fixtures/model-cache-split-v1/cases.json") }
+            .firstOrNull { it.isFile }
+            ?: error("找不到 fixtures/model-cache-split-v1/cases.json（当前目录 ${File("").absolutePath}）")
+        val cases = JSONObject(file.readText(Charsets.UTF_8)).getJSONArray("cases")
+        assertTrue("黄金用例条数 ${cases.length()}", cases.length() >= 9)
+        for (index in 0 until cases.length()) {
+            val item = cases.getJSONObject(index)
+            val name = item.getString("name")
+            val model = ModelStat(
+                name = name,
+                total = 0,
+                requests = 1,
+                input = 0,
+                output = 0,
+                cached = item.getLong("cached"),
+                cost = null,
+                cacheRead = if (item.isNull("cacheRead")) null else item.getLong("cacheRead"),
+                cacheWrite = if (item.isNull("cacheWrite")) null else item.getLong("cacheWrite")
+            )
+            val breakdown = modelCacheBreakdown(model)
+            assertEquals(name, item.getBoolean("expectSplit"), breakdown.hasReadWriteSplit)
+            val segments = breakdown.segments.associateBy { it.kind }
+            if (item.getBoolean("expectSplit")) {
+                assertEquals(name, item.getLong("expectRead"), segments.getValue("cacheRead").tokens)
+                assertEquals(name, item.getLong("expectWrite"), segments.getValue("cacheWrite").tokens)
+            } else {
+                // 不认拆分时降级为「缓存合计」，不出现读写两段。
+                assertNull(name, segments["cacheRead"])
+                assertNull(name, segments["cacheWrite"])
+                assertEquals(name, item.getLong("cached"), segments.getValue("cacheCombined").tokens)
+            }
+        }
+    }
 }
