@@ -942,6 +942,19 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 
 ## 待平台验收窗口（本机 Android 门禁：编译/单测/lint/打包/**截图回归都可跑**；真机与 Supabase 容器仍不可）
 
+> **2026-12-05 复测：截图回归不是 0 失败了。** `node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest`
+> 现在是 **344 项 / 10 失败**，全部集中在 `LedgerDashboardScreenshotTestKt` 的 `Share*`（分享海报与导出）：
+> `SharePosterLight390`、`SharePosterFontScale200`、`ShareScorecardExport1080`、`ShareSignalExport1080`、
+> `ShareAchievementPoster390`、`ShareScorecardLongHeroExport1080`、`ShareReceiptPoster390`、
+> `ShareSignalPoster390`、`SharePosterPicker390`、`ShareJournalPoster390`。
+>
+> **已确认与近期改动无关**：在未改动的干净提交（`5ee24a90` 的前一个提交）上跑同一命令，
+> 同样 344 项 / 10 失败（用 `git stash push -- <路径>` 临时收起改动后对照，再 `stash pop` 取回）。
+> 所以这是**既有基线失败**，不是某一批熵治理引入的。
+>
+> **待办**：这 10 张参考图需要重新录制（`npm run android:screenshot`）或确认是渲染漂移。
+> 在修好之前，**读这条的人不要把「截图回归红」当成自己改动的信号**——先看失败的是不是 `Share*`。
+
 > **2026-12-03 更正**：早先这条写着「截图回归不可」。它在 macOS + Android SDK 的机器上**能跑**：
 > `npm run android:screenshot` 实测 344 项 **0 失败**（ADR-ARCH-232 / 237），并按「预览里有非 Latin 字符就补
 > `locale = "zh-rCN"`」的规则重录过 71 张参考图。仍然不可的只有：真机/模拟器上的 instrumented 交互用例
