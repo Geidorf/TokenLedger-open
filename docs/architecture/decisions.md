@@ -472,6 +472,7 @@
 - [ADR-ARCH-487](#adr-arch-487) 路由动画的时序只留一处：`V2RoutingStage` 改用 `WallpaperTimeline`
 - [ADR-ARCH-488](#adr-arch-488) 已扫尽角度清单的完整版：13 个角度与各自的收尾结论
 - [ADR-ARCH-489](#adr-arch-489) `impl` 块内联常量扫完：4 组全是外部平台 API 常量
+- [ADR-ARCH-490](#adr-arch-490) 任务池里有过时记录：核实两条「待清理/待决定」的现状
 
 ---
 
@@ -10979,3 +10980,37 @@ context.session_lease.ensure_current(app)?;
 `MAX_FEE`、`MAX_WEIGHT`、`UNKNOWN_AGENT`）性质不同：后者是我们自己定的，漂开就是 bug。
 
 **验证**：本批无代码改动，仅扫描与记录。
+
+## ADR-ARCH-490 任务池里有过时记录：核实两条「待清理/待决定」的现状
+
+**背景**：ADR-ARCH-489 之后本轮继续找可做的改进，读任务池时发现一条**过时记录**。
+
+### 已过时的一条（已更新任务池）
+
+任务池的「死代码审计（2026-11-28）」表里写着：
+`commands/mod.rs::{append_stats_filters, get_cloud_stats_impl}` — **待清理**：在途分支占用的文件，等拆分时一并处理。
+
+**2026-12-06 核实**：
+
+- `append_stats_filters` **已不存在**——它被重命名为 `append_stats_filters_with_entity` 并搬进
+  `commands/stats_rows.rs`，现有 8 处调用（`mod.rs` 4 + `stats_perf_oracle` 2 + `usage_dimension_days` 1 + `stats_rows` 1）；
+- `get_cloud_stats_impl` **已不存在**（现存的是 `get_cloud_stats_for_query_impl`）。
+
+这条记录是 2026-11-28 的快照，之后的拆分已经把它清掉了。**留着它会让下一个人去找一个不存在的东西清理。**
+
+### 未过时的一条
+
+同一张表里的 `wallpaper.rs::draw_lockscreen_{main_trend,kpi_panel,tool_distribution_panel}`
+（**待维护者决定**，336 行未用的锁屏布局）核实后**仍然成立**：三个函数都在 `wallpaper/lockscreen.rs`、
+都标着 `#[allow(dead_code)]`、都只有定义无调用。它们与任务池 (S) 里那 19 个安卓「未接线」组件
+是同一类——无替代物，保留并问人。
+
+### 为什么值得记
+
+任务池开头写着「**证据里的数字是「测量那天」的**：读到某个数字时先重测一次再据此判断工作量」。
+这条规则对**计数**成立，但**具体标识符**更容易过时——函数被重命名或删除后，
+记录里的名字就指向了不存在的东西，而「先重测」对标识符不适用（重测什么？）。
+
+**做法**：本批只更新任务池里那条过时记录，并把核实结论写在这里。
+
+**验证**：`check:docs` 与 `check:sensitive` 通过。

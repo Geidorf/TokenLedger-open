@@ -588,7 +588,7 @@ Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于�
 | `cache.rs::age_secs` | 注释写明「诊断辅助，等设置面板接线」，保留 |
 | `project_index/sources.rs::visit_some` | serde visitor 方法，经 trait 调用，扫描误报 |
 | `wallpaper.rs::draw_lockscreen_{main_trend,kpi_panel,tool_distribution_panel}` | **待维护者决定**：336 行未用的锁屏布局，注释写明「留给未来的可选锁屏模式」 |
-| `commands/mod.rs::{append_stats_filters, get_cloud_stats_impl}` | **待清理**：在途分支占用的文件，等拆分时一并处理 |
+| ~~`commands/mod.rs::{append_stats_filters, get_cloud_stats_impl}`~~ | **已过时（2026-12-06 核实）**：`append_stats_filters` 已重命名为 `append_stats_filters_with_entity` 并搬进 `commands/stats_rows.rs`（8 处调用）；`get_cloud_stats_impl` 已不存在（现存的是 `get_cloud_stats_for_query_impl`）。这条 2026-11-28 的审计记录已不适用，不要再去找它们清理 |
 
 审计脚本是临时的（未入库）：这类扫描的启发式误报率高（如 trait 方法与 `#[ignore]` 用例），
 做成门禁会毁掉门禁的可信度，与 ADR-ARCH-009 的结论一致。
