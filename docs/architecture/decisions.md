@@ -383,7 +383,7 @@
 - [ADR-ARCH-398](#adr-arch-398) 路径豁免表跟着金图哈希漂开：`check:paths` 与 `test:paths` 双双红着
 - [ADR-ARCH-399](#adr-arch-399) 五个对话框共用一个外壳：同一段 30 行壳只留一份
 - [ADR-ARCH-400](#adr-arch-400) e2e 的 16 条常红：一条是测试自己的语言假设，一条是动画中途量盒子
-- [ADR-ARCH-401](#adr-arch-401) 对端 wire 记录只定义一次：`magpie_import` 与 `peer_shared` 共用 `WireRecord`
+- [ADR-ARCH-401](#adr-arch-401) 对端 wire 记录只定义一次：本机导入与共享的天共用 `WireRecord`
 - [ADR-ARCH-402](#adr-arch-402) `CodexPreview` 与 `AgentPreview` 是同一个形状：删掉第二份
 
 ---
@@ -8622,9 +8622,9 @@ confirm-overlay` 遮罩、`modal-content confirm-dialog` 的 `section`、`confir
 
 **验证**：`npm run test:e2e` **632 passed / 108 skipped / 0 failed**。
 
-## ADR-ARCH-401 对端 wire 记录只定义一次：`magpie_import` 与 `peer_shared` 共用 `WireRecord`
+## ADR-ARCH-401 对端 wire 记录只定义一次：本机导入与共享的天共用 `WireRecord`
 
-**背景**：`commands/magpie_import.rs`（本机导入对端的 `usage.jsonl`）与 `commands/peer_shared.rs`
+**背景**：本机导入模块（读对端自己的 `usage.jsonl`）与 `commands/peer_shared.rs`
 （读取其它电脑共享的天）解析的是**同一份 wire 格式**——对端导出的记录行。两处各自定义了
 逐字相同的 16 字段结构（`t` / `agent` / `provider` / `model` / `req` / `served` / `in` / `out` /
 `cache_read` / `cache_write` / `ms` / `status` / `rejected` / `session` / `route_id` / `rid`），
