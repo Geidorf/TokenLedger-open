@@ -119,21 +119,28 @@ class FormatLayerBoundaryTest {
 
     // region 金额（T10.154 §4.1 Android 行：千分位、两位、不带 ≈；<0.01；不可得；已知 0）
 
-    /** estimated-usd-format-v1 的全部用例；Android 不带 ≈，其余逐字相同。null 表示读不到。 */
-    private val desktopUsdCases = listOf(
-        null to "不可得", "NaN" to "不可得", "Infinity" to "不可得", "-Infinity" to "不可得",
-        "-0.5" to "不可得", "-1e-9" to "不可得",
-        "0" to "≈$0.00", "-0" to "≈$0.00",
-        "5e-324" to "<$0.01", "1e-9" to "<$0.01", "0.004" to "<$0.01", "0.005" to "<$0.01", "0.00999" to "<$0.01",
-        "0.01" to "≈$0.01", "0.015" to "≈$0.02", "0.125" to "≈$0.13", "1" to "≈$1.00",
-        "1.004999" to "≈$1.00", "1.005" to "≈$1.01", "2.675" to "≈$2.68", "12.345" to "≈$12.35",
-        "999.994" to "≈$999.99", "999.995" to "≈$1,000.00", "1234.5" to "≈$1,234.50", "1422.78" to "≈$1,422.78",
-        "1e6" to "≈$1,000,000.00", "999999.995" to "≈$1,000,000.00", "123456789.123" to "≈$123,456,789.12",
-        "1e21" to "≈$1,000,000,000,000,000,000,000.00"
-    )
+    /**
+     * estimated-usd-format-v1 的全部用例，从仓库根目录的文件读（与 token 用例同一套找法）。
+     *
+     * 此前这里**逐字内联**了一份 29 条副本。Android 与桌面只差一个 `≈` 前缀（断言里
+     * `expected.replace("≈", "")` 剥掉），所以内联没有任何好处——只会让 fixture 加一条边界值时
+     * 安卓悄悄少测一条，而两边都不会报错。
+     */
+    private val desktopUsdCases: List<Pair<String?, String>> by lazy {
+        val file = generateSequence(File("").absoluteFile) { it.parentFile }
+            .take(8)
+            .map { File(it, "fixtures/estimated-usd-format-v1/cases.json") }
+            .firstOrNull { it.isFile }
+            ?: error("找不到 fixtures/estimated-usd-format-v1/cases.json（当前目录 ${File("").absolutePath}）")
+        // input 是十进制字符串或 null（读不到）；expected 是带 ≈ 的桌面写法。
+        Regex(""""input":\s*(null|"([^"]*)")\s*,\s*"expected":\s*"([^"]*)"""").findAll(file.readText(Charsets.UTF_8))
+            .map { it.groupValues[2].takeIf(String::isNotEmpty) to it.groupValues[3] }
+            .toList()
+    }
 
     @Test
     fun moneyMatchesTheDesktopGoldenCasesWithoutTheApproxSign() {
+        assertTrue("黄金用例条数 ${desktopUsdCases.size}", desktopUsdCases.size >= 29)
         for ((input, expected) in desktopUsdCases) {
             val value = input?.toDouble()
             assertEquals("USD $input", expected.replace("≈", ""), formatCurrencyAmount(value, CurrencyUnit.USD))

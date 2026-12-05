@@ -391,6 +391,7 @@
 - [ADR-ARCH-406](#adr-arch-406) 余额分支的 `ok_json` 测试夹具收进 `test_support`
 - [ADR-ARCH-407](#adr-arch-407) 叠加层三处测试共用夹具：`commands::overlay_test_support`
 - [ADR-ARCH-408](#adr-arch-408) 删掉被替代的 `V2QueryContext.kt`：区分「未接线」与「被替代」
+- [ADR-ARCH-409](#adr-arch-409) 安卓金额用例不再内联副本：与 token 用例一样从 fixture 读
 
 ---
 
@@ -8838,3 +8839,21 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 只是搬到了新落点。正确做法是**把锚点迁到新落点**，而不是删掉断言（那会让不变量失守）。
 
 **验证**：`android testDebugUnitTest` 982 条、`lintDebug` 通过；`check:architecture` 通过。
+
+## ADR-ARCH-409 安卓金额用例不再内联副本：与 token 用例一样从 fixture 读
+
+**背景**：`FormatLayerBoundaryTest` 里 token 用例已经从 `fixtures/token-format-v1/cases.json` 读，
+金额用例却**逐字内联**了一份 29 条副本（注释写着「金额用例仍逐字内联…Android 金额不带 ≈」）。
+
+**内联没有任何好处**：断言本来就是 `expected.replace("≈", "")` 剥掉前缀再比——
+也就是说**唯一的差异只是一个前缀**，而这个差异在断言里处理，与数据放在哪无关。
+内联的代价是：fixture 加一条边界值时安卓会**悄悄少测一条**，而两边都不会报错。
+
+**做法**：改为与 token 用例同一套找法（从当前目录逐级向上找 `fixtures/estimated-usd-format-v1/cases.json`），
+用正则取 `input` / `expected`；加一条 `size >= 29` 的条数守卫。
+
+**负向验证（证明它真的读文件）**：临时把 fixture 第 1 条的 `expected` 改坏，
+`testDebugUnitTest` 立刻 BUILD FAILED；恢复后干净。改坏内联副本做不到这一点——
+因为那时文件根本不参与测试。
+
+**验证**：`android testDebugUnitTest` 982 条全绿、`lintDebug` 通过。

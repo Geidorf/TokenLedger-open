@@ -585,3 +585,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 余额分支两个文件的测试各写一份逐字相同的 `ok_json`（该分支已有共享夹具模块 `test_support`） | `ok_json` 移进 `test_support`，两处测试改为 import。clippy 0 警告、`quota::balance` 38 条全绿 | ADR-ARCH-406 |
 | 叠加层三处测试（网关叠加、本机导入、共享的天）各写一份 `COUNTER`/`test_app`/`local_ts`/`insert_scan`，后三个逐字相同 | 新增 `commands::overlay_test_support` 收进三处真正相同的部分；网关叠加层特有的 `local_ts`（日期不同）与 `insert_scan`（工具/模型不同且返回 rowid）保留原样。Rust 1,763 + 5 + 267 全绿 | ADR-ARCH-407 |
 | `ui/navigation/V2QueryContext.kt`（139 行、两个 Composable）零引用，且已被「筛选入口并入顶栏副标题」（V-Q3）替代 | 删整份文件 + 连带清掉 10 个只被它引用的字符串资源（中英各 10 条）；「安卓资源必须被引用」判据在删完后报出孤儿键，作为删除的验收。另 12 个零引用函数无替代物，仍按「未接线」保留。982 条单测 + lint 通过 | ADR-ARCH-408 |
+| 安卓 `FormatLayerBoundaryTest` 的金额用例逐字内联了一份 29 条副本（token 用例早已从 fixture 读） | 改为从 `fixtures/estimated-usd-format-v1/cases.json` 读并加条数守卫；负向验证（改坏 fixture 立刻红）证明它真的读文件。982 条单测 + lint 通过 | ADR-ARCH-409 |
