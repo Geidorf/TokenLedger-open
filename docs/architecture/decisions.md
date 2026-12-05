@@ -505,6 +505,7 @@
 - [ADR-ARCH-520](#adr-arch-520) check-docs 台账缺席时整段跳过，输出必须如实说明
 - [ADR-ARCH-521](#adr-arch-521) 两个领域扫完：错误处理与重试、日志与可观测性
 - [ADR-ARCH-522](#adr-arch-522) PhoneSyncState 的跨端取值加判据
+- [ADR-ARCH-523](#adr-arch-523) 11 个跨端字符串联合类型加判据：PhoneSyncState 同类缺口的完整版
 
 ---
 
@@ -12277,3 +12278,44 @@ TS 侧 `src/utils/contracts/budget.ts` 声明 `PhoneSyncState` 联合类型、
 **同一类漏洞会以不同规模反复出现**——503 是 27 个码里 12 个缺口（需要拍板文案），
 这条是 5 个值里 0 个缺口（只需守护）。
 扫一个领域时要问「这个领域的跨端取值有没有守护」，而不只是「有没有重复实现」。
+---
+
+## ADR-ARCH-523 11 个跨端字符串联合类型加判据：`PhoneSyncState` 同类缺口的完整版
+
+**背景**：ADR-ARCH-522 给 `PhoneSyncState` 加了守护。顺着扫发现**同类缺口有 11 个**——
+这些类型在 Rust（enum + `serde` 序列化）与 TS（字符串联合类型）两端都有定义、
+**当前取值集合完全一致，但没有任何判据保证它们继续一致**。
+
+| 类型 | 值数 | Rust 侧 |
+|---|---|---|
+| `QuotaScope` / `QuotaSource` / `QuotaMode` / `QuotaActionKind` | 3 | `quota/types.rs` |
+| `QuotaWindowStatus` / `BudgetLevel` | 4 | `quota/types.rs` / `budget.rs` |
+| `QuotaCapability` | 5 | `quota/types.rs` |
+| `QuotaUnit` | 6 | `quota/types.rs` |
+| `WireApi` | 3 | `gateway/store.rs` |
+| `ReportKind` / `EntityKind` | 2 | `period_report.rs` / `stats_query.rs` |
+
+**任一端加一个值**，另一端的 `switch` / 联合类型就会落到 `default` 或类型不匹配——
+不报错、不崩，只是行为不对，而所有测试都绿。
+
+**做法**：新增第 50 条判据 `findCrossEndUnionDrift`——
+从 Rust 侧读 enum 的 wire 取值（逐个 `#[serde(rename = "…")]` 优先，
+否则按 enum 上的 `rename_all`（`kebab-case` / `snake_case` / `camelCase`）转换），
+从 TS 侧读 `export type X = 'a' | 'b';` 的取值集合，要求两侧相等。
+
+**实现时踩的两个正则坑**（都会导致全部误报）：
+
+1. `rename_all` 的值可能是 `snake_case`（含下划线）也可能是 `kebab-case`（含连字符）——
+   字符类写成 `[a-zA-Z-]` 漏了下划线、改成 `[a-zA-Z_]` 又漏了连字符，
+   最终必须是 `[a-zA-Z_-]`。**这条坑的诊断过程值得记**：`lastBlock` 抓对了、
+   `styleMatch` 却是 `null`，插桩打印 `style` 才发现是字符类漏字符。
+2. 属性块匹配不能只用一条大正则（`#[serde(...)]` 里可能有多个参数）——
+   改成「先抓属性块、再在块内找 `rename_all`」两步。
+
+**验证**：`test:architecture` 111 → **113 条**全绿；`check:architecture` 通过（50 条判据）；
+判据数 49 → 50、README 与 `scripts.md` 已同步。
+
+**为什么值得记**：ADR-ARCH-522 修的是 1 个类型，这条是**同类缺口的完整版**（11 个）。
+**修完一个具体问题后要问「同类问题还有多少个」**——522 只扫了 `budget_publish.rs` 附近的
+状态结构，523 系统扫了全部 76 个前端字符串联合类型、找出 12 个跨端的（11 个加
+`PhoneSyncState`），逐一核实后全部一致。

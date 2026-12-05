@@ -2052,6 +2052,138 @@ export function findPhoneSyncStateDrift(root = ROOT, readFile = (file) => fs.rea
   return drift;
 }
 
+/**
+ * 跨端字符串联合类型：Rust enum 的 wire 取值必须等于 TS 的联合类型。
+ *
+ * 为什么需要机器守（ADR-ARCH-523）：ADR-ARCH-522 给 `PhoneSyncState` 加了守护，
+ * 顺着扫发现**同类缺口有 11 个**——这些类型在两端都有定义、当前取值集合完全一致，
+ * 但**没有任何判据保证它们继续一致**。任一端加一个值，另一端的 `switch` /
+ * 联合类型就会落到 `default` 或编译期不做检查（TS 的 `default` 分支不报错）。
+ *
+ * 覆盖的 11 个类型（都是「Rust enum + `serde` 序列化 ↔ TS 字符串联合」）：
+ * `QuotaScope` / `QuotaSource` / `QuotaWindowStatus` / `QuotaUnit` / `QuotaMode` /
+ * `QuotaCapability` / `QuotaActionKind` / `WireApi` / `ReportKind` /
+ * `BudgetLevel` / `EntityKind`。
+ *
+ * wire 值的推导规则：逐个 `#[serde(rename = "…")]` 优先，否则按 enum 上的
+ * `rename_all`（`kebab-case` / `snake_case` / `camelCase`）转换。
+ */
+export const CROSS_END_UNION_TYPES = [
+  'QuotaScope',
+  'QuotaSource',
+  'QuotaWindowStatus',
+  'QuotaUnit',
+  'QuotaMode',
+  'QuotaCapability',
+  'QuotaActionKind',
+  'WireApi',
+  'ReportKind',
+  'BudgetLevel',
+  'EntityKind',
+];
+
+function convertVariant(variant, style) {
+  if (style === 'kebab-case') return variant.replace(/([a-z0-9])([A-Z])/gu, '$1-$2').toLowerCase();
+  if (style === 'snake_case') return variant.replace(/([a-z0-9])([A-Z])/gu, '$1_$2').toLowerCase();
+  if (style === 'camelCase') return variant.charAt(0).toLowerCase() + variant.slice(1);
+  return variant;
+}
+
+/** 从 Rust 源码里读出某个 enum 的 wire 取值集合；找不到返回 null。 */
+export function rustEnumWireValues(sources, name) {
+  for (const source of sources) {
+    const match = new RegExp('enum\\s+' + name + '\\s*\\{([^}]*)\\}', 'su').exec(source);
+    if (!match) continue;
+    const body = match[1];
+    // enum 上的 rename_all：在 `enum X {` 之前的属性块里（可能隔着 #[derive(...)]），取最近的一个。
+    const before = source.slice(0, match.index);
+    // 先抓 enum 之前最近的 #[serde(...)] 属性块，再在块内找 rename_all——
+    // 比一条大正则可靠（属性里可能有嵌套括号或多个参数）。
+    const attributeBlocks = [...before.matchAll(/#\[serde\(([^\]]*)\)\]/gu)];
+    const lastBlock = attributeBlocks.length > 0 ? attributeBlocks[attributeBlocks.length - 1][1] : '';
+    const styleMatch = /rename_all\s*=\s*"([a-zA-Z_-]+)"/u.exec(lastBlock);
+    const style = styleMatch ? styleMatch[1] : null;
+    const renames = new Map();
+    for (const rename of body.matchAll(/#\[serde\(rename\s*=\s*"([^"]+)"\)\]\s*\n\s*([A-Z][A-Za-z0-9]*)/gu)) {
+      renames.set(rename[2], rename[1]);
+    }
+    const variants = [...body.matchAll(/^\s*([A-Z][A-Za-z0-9]*)\s*,/gmu)].map((entry) => entry[1]);
+    return new Set(variants.map((variant) => renames.get(variant) ?? convertVariant(variant, style)));
+  }
+  return null;
+}
+
+/** 从 TS 源码里读出某个 `export type X = 'a' | 'b';` 的取值集合；找不到返回 null。 */
+export function tsUnionValues(sources, name) {
+  for (const source of sources) {
+    const match = new RegExp('export type ' + name + ' = ([^;]+);', 'u').exec(source);
+    if (!match) continue;
+    return new Set([...match[1].matchAll(/'([a-z][a-z0-9-]*)'/gu)].map((entry) => entry[1]));
+  }
+  return null;
+}
+
+export function findCrossEndUnionDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  if (!fs.existsSync(path.join(root, 'src-tauri', 'src'))) return [];
+  const rustSources = [];
+  const walk = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const next = relative + '/' + entry.name;
+      if (entry.isDirectory()) { walk(next); continue; }
+      if (!entry.name.endsWith('.rs')) continue;
+      try { rustSources.push(readFile(path.join(root, next))); } catch { /* 读不到就跳过 */ }
+    }
+  };
+  walk('src-tauri/src');
+  const tsSources = [];
+  const walkTs = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const next = relative + '/' + entry.name;
+      if (entry.isDirectory()) { walkTs(next); continue; }
+      if (!/\.tsx?$/u.test(entry.name)) continue;
+      try { tsSources.push(readFile(path.join(root, next))); } catch { /* 读不到就跳过 */ }
+    }
+  };
+  walkTs('src');
+
+  const drift = [];
+  for (const name of CROSS_END_UNION_TYPES) {
+    const rust = rustEnumWireValues(rustSources, name);
+    const ts = tsUnionValues(tsSources, name);
+    // 任一侧找不到定义说明结构变了（enum 改成了 struct 等），不该由这条判据报错。
+    if (rust === null || ts === null) continue;
+    const onlyRust = [...rust].filter((value) => !ts.has(value)).sort();
+    const onlyTs = [...ts].filter((value) => !rust.has(value)).sort();
+    if (onlyRust.length > 0) {
+      drift.push({
+        kind: 'cross-end-union-rust-only',
+        signature: 'cross-end-union:' + name,
+        detail: name + ' 的 Rust enum 产出 ' + onlyRust.join(' / ') + '，但 TS 的联合类型没有——TS 侧会落到 default 分支或类型不匹配。',
+      });
+    }
+    if (onlyTs.length > 0) {
+      drift.push({
+        kind: 'cross-end-union-ts-only',
+        signature: 'cross-end-union:' + name,
+        detail: name + ' 的 TS 联合类型声明了 ' + onlyTs.join(' / ') + '，但 Rust enum 从不产出——TS 侧对应的分支是死代码。',
+      });
+    }
+  }
+  return drift;
+}
+
 export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let source;
   let tests;
@@ -2978,6 +3110,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const schemaVersionDrift = findSchemaVersionDrift(root);
   const schemaVersionAnchorDrift = findSchemaVersionAnchorDrift(root);
   const phoneSyncStateDrift = findPhoneSyncStateDrift(root);
+  const crossEndUnionDrift = findCrossEndUnionDrift(root);
   const mapModuleDrift = findMapModuleDrift(root);
   const androidCipherDrift = findAndroidCipherDrift(root);
   const rawErrorTextDrift = findRawErrorTextDrift(root);
@@ -3057,6 +3190,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...schemaVersionDrift,
     ...schemaVersionAnchorDrift,
     ...phoneSyncStateDrift,
+    ...crossEndUnionDrift,
     ...mapModuleDrift,
     ...androidCipherDrift,
     ...contractDrift,

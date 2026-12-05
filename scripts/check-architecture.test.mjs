@@ -33,6 +33,7 @@ import {
   findStatusPageAnchorDrift,
   findSchemaVersionAnchorDrift,
   findPhoneSyncStateDrift,
+  findCrossEndUnionDrift,
   findAdrDrift,
   findDocPathDrift,
   findDuplicateDocHeadings,
@@ -93,6 +94,34 @@ function fixture(files) {
 function graphOf(root) {
   return buildGraph(root, collectSourceFiles(root));
 }
+
+test('跨端联合类型在 Rust 与 TS 两端不一致必须报出来', () => {
+  const root = fixture({
+    // Rust 用 kebab-case 产出 3 个值；TS 少了 auth-required、多了 unknown。
+    'src-tauri/src/quota/types.rs': [
+      '#[derive(Clone, Serialize)]',
+      '#[serde(rename_all = "kebab-case")]',
+      'pub enum QuotaWindowStatus {',
+      '    Ok,',
+      '    Stale,',
+      '    AuthRequired,',
+      '}',
+    ].join(String.fromCharCode(10)),
+    'src/types.ts':
+      "export type QuotaWindowStatus = 'ok' | 'stale' | 'unknown';",
+  });
+  const drift = findCrossEndUnionDrift(root);
+  assert.deepEqual(drift.map((entry) => entry.kind).sort(), [
+    // auth-required 只在 Rust 有；unknown 只在 TS 有。
+    'cross-end-union-rust-only',
+    'cross-end-union-ts-only',
+  ]);
+  assert.deepEqual([...new Set(drift.map((entry) => entry.signature))], ['cross-end-union:QuotaWindowStatus']);
+});
+
+test('真实仓库的 11 个跨端联合类型两端一致', () => {
+  assert.deepEqual(findCrossEndUnionDrift(), []);
+});
 
 test('PhoneSyncState 在 Rust 与 TS 两端不一致必须报出来', () => {
   const root = fixture({
