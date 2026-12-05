@@ -152,7 +152,7 @@ pub struct ClaudeQuotaSetup {
     /// 内置 `/usage` 探针实际会依次尝试的 CLI。为空即本机找不到 Claude CLI。
     cli_candidates: Vec<String>,
     /// 一键接入留下的备份；为空即没有可恢复的写入。
-    backup: Option<crate::quota::claude_setup::ClaudeStatuslineBackup>,
+    backup: Option<crate::gateway::AgentBackupView>,
     /// 是否有原 status line 由 helper 继续执行。
     chain_present: bool,
 }

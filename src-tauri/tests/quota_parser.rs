@@ -50,6 +50,9 @@ mod redact;
 #[path = "../src/settings.rs"]
 mod settings;
 mod gateway {
+    // 备份清单现在只有 `agent_config` 一份定义（ADR-ARCH-496），
+    // 这里跟着补一个导出，不再在测试里重定义一份。
+    pub(crate) use crate::agent_config::AgentBackupView;
     pub(crate) use crate::gateway_codex_config::{atomic_write, line_diff, version};
     pub(crate) use crate::gateway_store::{load_providers_readonly, read_provider_key};
     pub use crate::gateway_store::{KeyringSecrets, ProviderRecord};

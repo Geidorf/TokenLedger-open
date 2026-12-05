@@ -478,6 +478,7 @@
 - [ADR-ARCH-493](#adr-arch-493) 三组「模型名/接口地址」重复文案核实：都不合并，理由各不同
 - [ADR-ARCH-494](#adr-arch-494) 23 条重复文案全部核实完 + `map_err` 惯用法不收拢
 - [ADR-ARCH-495](#adr-arch-495) 任务池 (W) 从「等拍板」改为「已核实完」：第二条过时记录
+- [ADR-ARCH-496](#adr-arch-496) 后端备份清单只留一处：三份字段相同的 struct 收进 `AgentBackupView`
 
 ---
 
@@ -11149,3 +11150,65 @@ Rust 侧有 **393 处** `.map_err(|e| e.to_string())` 与 **180 处** `.map_err(
 做法：每轮收尾时把**已核实完的条目**从任务池里改掉状态，不只是更新数字。
 
 **验证**：本批无代码改动，仅更新任务池；`check:docs` 与 `check:sensitive` 通过。
+
+---
+
+## ADR-ARCH-496 后端备份清单只留一处：三份字段相同的 struct 收进 `AgentBackupView`
+
+**背景**：ADR-ARCH-464 把前端的两份备份清单收成了 `AgentBackup`（`src/types.ts`），
+但当时只看了前端。后端同一个线协议类型仍然有三份：
+
+- `gateway/agent_config.rs` 的 `AgentBackupView`；
+- `gateway/codex_config.rs` 的 `CodexBackupView`；
+- `quota/claude_setup.rs` 的 `ClaudeStatuslineBackup`。
+
+三者字段完全相同（`created_at` / `original_existed` /
+`restorable_without_force`），修饰也相同（`Debug` + `Serialize` +
+`rename_all = "camelCase"`）。
+
+**为什么值得收**：这是「唯一真相来源」的直接违反，而且它比大多数重复更危险：
+后端加一个字段要改三处，而漏改一处只表现为「某个面板少一个字段」——
+不报错、不会有测试红，因为字段全是可选语义（缺了只是不展示）。
+这正是 ADR-ARCH-493 补的那条标准：收拢收益要看「这段逻辑多容易被写错」，
+而不是「有两份」——这里的写错方式就是「忘记改其中一处」。
+
+**放在哪**：`gateway/agent_config.rs` 的 `AgentBackupView` 作为权威定义，
+经 `gateway/mod.rs` 导出（`pub use agent_config::AgentBackupView`）。
+理由与 ADR-ARCH-464 同类：两个消费方都在用，而 `gateway` 已是
+`quota/claude_setup.rs` 的现成依赖（它本来就 `use crate::gateway::{atomic_write, line_diff, version}`），
+所以不新增任何依赖方向（`gateway` 不依赖 `quota`，方向仍是单向的）。
+
+**为什么不留别名**：改法上有一个看似更安全的选择——
+`pub use super::agent_config::AgentBackupView as CodexBackupView`，把旧名字留成别名。已试过并放弃：
+别名不带来任何语义信息（两个旧名字一个按工具命名、一个按用途命名，
+但字段与修饰完全一样），只会让下一个人以为它们是不同的类型，
+于是又回到「后端有三个备份清单类型」的错觉里。按 Deletion Test：删掉别名后
+复杂性消失（调用方只多写一个实际类型名），而不是扩散，所以别名该删。
+
+**做法**：
+
+- `agent_config.rs` 的 `AgentBackupView` 留作权威定义，补文档说明。
+- `gateway/mod.rs` 新增 `pub use agent_config::AgentBackupView;`。
+- `codex_config.rs` 删本地 struct，改为从 `super::agent_config` 导入；
+  字段名、构造点（`inspect`）不变。
+- `quota/claude_setup.rs` 删本地 struct，改为从 `crate::gateway` 导入；
+  公开函数 `backup()` 的返回类型不变。
+- `commands/mod.rs` 的 `ClaudeQuotaSetup.backup` 字段类型改为 `crate::gateway::AgentBackupView`。
+- `tests/quota_parser.rs` 的测试 crate 把 `src/` 按路径原样编入（它自己有一个
+  `mod gateway` 垫片），所以它的基子里跟着加一条
+  `pub(crate) use crate::agent_config::AgentBackupView;`——而不是在测试里重定义一份。
+
+**线协议不变**：三处的序列化字段名与前端 `AgentBackup` 一致，
+本批不改任何字段、不改任何命令返回形状。
+
+**防回归**：新增第 43 条判据 `findDuplicateBackupViewStructs`：任何 Rust 文件里出现「这三个字段
+同时在一个 struct 体里」就报违规，权威定义（`gateway/agent_config.rs` 的 `AgentBackupView`）白名单。
+为什么不用名字白名单：三个字段同时出现的概率极低，而它们本身就是这个线协议的
+识别指纹；而名字白名单会在别人换个名字（比如按新工具命名）时直接失效。
+这也是本条最容易复发的地方：下次接入新工具时「顺手写一个备份 struct」是最自然的做法，
+而它的后果到人看面板为止都不会红。
+
+**验证**：`cargo fmt --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过；
+`cargo test -- --test-threads=1` 全绿（lib 1,767 + quota_parser 267 + cli 5，0 失败）；
+`test:architecture` 96 → **98 条**全绿；`check:architecture` 通过（246 个模块、1059 条内部依赖）。
+`scripts.md` 与 `README.md` 的判据数同步（原 README 写的 40 条已过时，一并改为 43）。

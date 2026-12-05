@@ -43,6 +43,7 @@ import {
   findRawErrorTextDrift,
   findAndroidSystemBarsDrift,
   findUnreferencedContracts,
+  findDuplicateBackupViewStructs,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
   findGateParityDrift,
@@ -277,6 +278,37 @@ test('环境变量清单缺少标记直接报错，而不是静默通过', () =>
   const drift = findEnvironmentDrift(root, []);
   assert.equal(drift.length, 1);
   assert.equal(drift[0].kind, 'env-doc-missing');
+});
+
+test('备份清单的第二份 struct 必须报出来，权威定义不报', () => {
+  const root = fixture({
+    'src-tauri/src/gateway/agent_config.rs': `pub struct AgentBackupView {
+    pub created_at: String,
+    pub original_existed: bool,
+    pub restorable_without_force: bool,
+}
+`,
+    'src-tauri/src/other.rs': `#[derive(Debug, Serialize)]
+pub struct SecondBackupView {
+    pub created_at: String,
+    pub original_existed: bool,
+    pub restorable_without_force: bool,
+}
+`,
+    // 只有两个字段的 struct 不是备份清单，不该被误报。
+    'src-tauri/src/third.rs': `pub struct Unrelated {
+    pub created_at: String,
+    pub original_existed: bool,
+    pub other: u8,
+}
+`,
+  });
+  const drift = findDuplicateBackupViewStructs(root);
+  assert.deepEqual(drift.map((entry) => entry.signature), ['rust-backup-view:src-tauri/src/other.rs#SecondBackupView']);
+});
+
+test('真实仓库里备份清单只有一份定义', () => {
+  assert.deepEqual(findDuplicateBackupViewStructs(), []);
 });
 
 test('真实仓库的环境变量清单与代码一致', () => {

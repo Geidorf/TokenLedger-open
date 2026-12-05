@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::agent_config::transaction::{self, Change};
-use super::agent_config::AgentPreview;
+use super::agent_config::{AgentBackupView, AgentPreview};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use toml_edit::{Document, Item, Table};
@@ -39,15 +39,6 @@ pub struct CodexConfig {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CodexBackupView {
-    pub created_at: String,
-    pub original_existed: bool,
-    /// The file still matches what TokenLedger wrote, so restoring loses nothing.
-    pub restorable_without_force: bool,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct CodexInspection {
     pub config_path: String,
     pub exists: bool,
@@ -56,7 +47,7 @@ pub struct CodexInspection {
     pub model_provider: Option<String>,
     pub model: Option<String>,
     pub active_profile: Option<String>,
-    pub backup: Option<CodexBackupView>,
+    pub backup: Option<AgentBackupView>,
     pub warnings: Vec<String>,
 }
 
@@ -543,7 +534,7 @@ impl CodexConfig {
         let current = version(before.as_deref());
         let document = parse(before.as_deref().unwrap_or_default())?;
         let (active_profile, warnings) = profile_warnings(&document);
-        let backup = self.load_manifest().map(|manifest| CodexBackupView {
+        let backup = self.load_manifest().map(|manifest| AgentBackupView {
             restorable_without_force: is_owned(&manifest, &current, &document),
             created_at: manifest.created_at,
             original_existed: manifest.original_existed,

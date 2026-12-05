@@ -31,6 +31,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
+pub use agent_config::AgentBackupView;
 pub use agent_config::{AgentApplyResult, AgentInspection, AgentPreview, AgentRestoreResult};
 use agent_config::{AgentConfig, AgentTarget};
 use codex_config::CodexTarget;

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::gateway::{atomic_write, line_diff, version};
+use crate::gateway::{atomic_write, line_diff, version, AgentBackupView};
 
 pub const HELPER_FLAG: &str = "--claude-statusline";
 const STATUS_LINE_KEY: &str = "statusLine";
@@ -42,14 +42,6 @@ static SETUP_LOCK: Mutex<()> = Mutex::new(());
 
 fn setup_lock() -> MutexGuard<'static, ()> {
     poisoned_lock::lock(&SETUP_LOCK)
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClaudeStatuslineBackup {
-    pub created_at: String,
-    pub original_existed: bool,
-    pub restorable_without_force: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -414,10 +406,10 @@ fn status_line_is_ours(raw: Option<&[u8]>) -> bool {
         .is_some_and(|value| points_to_helper(&value))
 }
 
-pub fn backup(settings: &Path, app_data_dir: &Path) -> Option<ClaudeStatuslineBackup> {
+pub fn backup(settings: &Path, app_data_dir: &Path) -> Option<AgentBackupView> {
     let manifest = load_manifest(app_data_dir, settings)?;
     let raw = read_settings(settings).ok()?;
-    Some(ClaudeStatuslineBackup {
+    Some(AgentBackupView {
         restorable_without_force: status_line_is_ours(raw.as_deref()),
         original_existed: manifest.original_existed,
         created_at: manifest.created_at,

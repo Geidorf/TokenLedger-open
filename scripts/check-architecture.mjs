@@ -1686,6 +1686,46 @@ export function findAndroidStateDrift(root = ROOT, readFile = (file) => fs.readF
   }];
 }
 
+/**
+ * 备份清单只能有一份 struct 定义。
+ *
+ * 网关接管 Agent 配置时留下的备份清单是一个线协议类型：`created_at` / `original_existed` /
+ * `restorable_without_force` 三个字段，序列化名与前端 `AgentBackup` 对应。
+ * 它曾经在后端被定义三次（ADR-ARCH-496 收成一份）。
+ *
+ * 为什么需要机器守：这类重复的后果是「静默的」——后端加一个字段只改了其中一份，
+ * 漏改的那个面板就少一个字段；而字段全是可选语义（缺了只是不展示），
+ * 编译不红、测试不红、只有人看面板时才发现。人工复审抓不住。
+ *
+ * 判定：任何 Rust 文件里出现「这三个字段同时在一个 struct 体里」就报违规。
+ * 三个字段同时出现的概率极低，而且它们本身就是这个线协议的识别指纹，所以不需要维护名字白名单。
+ */
+export const BACKUP_VIEW_FIELDS = ['created_at', 'original_existed', 'restorable_without_force'];
+export const BACKUP_VIEW_AUTHORITY = 'src-tauri/src/gateway/agent_config.rs';
+
+export function findDuplicateBackupViewStructs(root = ROOT, files = collectRustFiles(root), readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  if (files.length === 0 && !fs.existsSync(path.join(root, 'src-tauri'))) return [];
+  const drift = [];
+  for (const file of files) {
+    const source = readFile(file);
+    // 只看 struct 体：从 `struct X {` 到第一个配平的 `}` 为止。
+    for (const match of source.matchAll(/(?:pub(?:\(crate\))?\s+)?struct\s+(\w+)\s*\{([^}]*)\}/gu)) {
+      const [, name, body] = match;
+      const fields = BACKUP_VIEW_FIELDS.filter((field) => new RegExp(`\\b${field}\\s*:`, 'u').test(body));
+      if (fields.length < BACKUP_VIEW_FIELDS.length) continue;
+      const relative = path.relative(root, file).split(path.sep).join('/');
+      // 权威定义本身不是违规；要拦的是第二份。
+      if (relative === BACKUP_VIEW_AUTHORITY && name === 'AgentBackupView') continue;
+      drift.push({
+        kind: 'duplicate-backup-view-struct',
+        signature: `rust-backup-view:${relative}#${name}`,
+        detail: `${name} 重新定义了备份清单（${BACKUP_VIEW_FIELDS.join(' / ')}）；它是线协议类型，权威定义在 gateway/agent_config.rs 的 AgentBackupView（ADR-ARCH-496）`,
+      });
+    }
+  }
+  return drift;
+}
+
 export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let source;
   let tests;
@@ -2519,6 +2559,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const androidDirectTableDrift = findAndroidDirectTableDrift(root);
   const androidStringLocaleDrift = findAndroidStringLocaleDrift(root);
   const androidDuplicateKeyDrift = findAndroidDuplicateResourceKeys(root);
+  const duplicateBackupViewDrift = findDuplicateBackupViewStructs(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const latencyPrecisionDrift = findLatencyPrecisionDrift(root);
@@ -2534,6 +2575,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
     ...androidSystemBarsDrift,
+    ...duplicateBackupViewDrift,
     ...rawErrorTextDrift,
     ...layerViolations.map((violation) => ({
       kind: 'layer',

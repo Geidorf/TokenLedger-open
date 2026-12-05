@@ -84,6 +84,16 @@ pub struct AgentConfig {
     managed: Option<KeyPaths>,
 }
 
+/// 网关接管 Agent 配置时留下的备份清单（线协议）。
+///
+/// 这是后端唯一的定义（ADR-ARCH-496）；前端对应 `AgentBackup`（ADR-ARCH-464）。
+///
+/// 此前 `codex_config.rs` 与 `quota/claude_setup.rs` 各自定义一份字段完全相同的 struct，
+/// 并且两处都各有一个不同的名字。加一个字段要改三处，
+/// 而漏改一处只表现为「某个面板少一个字段」，类型检查不会红。
+///
+/// 两个旧名字（一个按工具命名、一个按用途命名）已删除，而不是留作别名：
+/// 别名不会带来任何语义信息，只会让下一个人以为它们是不同的类型。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentBackupView {
