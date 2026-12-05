@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -252,13 +252,6 @@ pub(super) fn signature(db_path: &Path) -> Option<String> {
     Some(format!("magpie:{}:{modified}", metadata.len()))
 }
 
-fn local_storage_time(ts: DateTime<Utc>) -> String {
-    ts.with_timezone(&Local)
-        .naive_local()
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string()
-}
-
 pub(super) fn call_to_row(
     call: &ImportedCall,
     storage_time: &dyn Fn(DateTime<Utc>) -> String,
@@ -309,7 +302,7 @@ pub(super) fn read_rows(db_path: &Path) -> Result<Vec<GatewayRow>, String> {
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let call: ImportedCall = serde_json::from_str(line)
             .map_err(|_| "已导入的 magpie 用量文件已损坏，请重新导入。".to_string())?;
-        let row = call_to_row(&call, &local_storage_time)
+        let row = call_to_row(&call, &super::stats_model::local_storage_time)
             .ok_or_else(|| "已导入的 magpie 用量文件已损坏，请重新导入。".to_string())?;
         rows.push(row);
     }

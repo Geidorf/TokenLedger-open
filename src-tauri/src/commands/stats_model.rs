@@ -627,6 +627,15 @@ pub(crate) fn storage_boundary(value: &DateTime<Tz>) -> NaiveDateTime {
     value.with_timezone(&Local).naive_local()
 }
 
+/// UTC 时刻写成**落盘用的本地墙上时钟**（`storage_boundary` + `storage_timestamp` 的组合）。
+///
+/// 网关叠加层、本机导入、共享的天三处此前各写一份逐字相同的 `local_storage_time`。它们产出的
+/// 字符串会进**去重键与 SQL 参数**：格式漂开时不会编译报错，只会让同一通调用在三条路径上
+/// 匹配不上——而这正是叠加层要解决的问题。
+pub(crate) fn local_storage_time(ts: DateTime<Utc>) -> String {
+    storage_timestamp(ts.with_timezone(&Local).naive_local())
+}
+
 pub(crate) fn resolve_storage_timestamp(value: NaiveDateTime) -> Result<DateTime<Local>, String> {
     let choose = |result| match result {
         LocalResult::Single(value) => Some(value),

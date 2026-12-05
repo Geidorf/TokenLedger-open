@@ -387,6 +387,7 @@
 - [ADR-ARCH-402](#adr-arch-402) `CodexPreview` 与 `AgentPreview` 是同一个形状：删掉第二份
 - [ADR-ARCH-403](#adr-arch-403) dev mock 不再手抄生产类型：`MockEndpoint` / `MockBudgetRule` 删掉
 - [ADR-ARCH-404](#adr-arch-404) 「份额写成百分比」只留一个实现：`formatSharePercent`
+- [ADR-ARCH-405](#adr-arch-405) 落盘时间格式只留一处：`stats_model::local_storage_time`
 
 ---
 
@@ -8744,3 +8745,21 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 **验证**：新增 2 条用例钉住 `0` 的写法与「无符号」；`typecheck`、`lint`、`test:unit` 2,361、
 `test:frontend` 333、`check:exports`、`check:architecture`、`vite build`、
 `test:e2e` **632 passed / 0 failed**。
+
+## ADR-ARCH-405 落盘时间格式只留一处：`stats_model::local_storage_time`
+
+**背景**：`commands/gateway_overlay.rs`、`commands/magpie_import.rs`、`commands/peer_shared.rs`
+各写了一份**逐字相同**的 `local_storage_time`：把 UTC 时刻转成本地墙上时钟并格式化成
+`%Y-%m-%d %H:%M:%S`。而 `commands/stats_model.rs` 早就有权威实现
+`storage_boundary`（转本地）+ `storage_timestamp`（格式化），三处只是把这两者手抄了一遍。
+
+**风险**：这三处产出的字符串会进**去重键与 SQL 参数**。格式一旦漂开不会编译报错，
+只会让同一通调用在三条路径上匹配不上——而「同一通调用只数一次」正是叠加层存在的理由。
+
+**做法**：`stats_model` 加 `local_storage_time(ts: DateTime<Utc>)`（两者组合），三处删掉自己的副本，
+调用点改为 `&super::stats_model::local_storage_time`。顺带把三个测试文件对 `Local` 的隐式依赖
+（经 `use super::*` 取生产侧的 import）改成自己 `use chrono::{Local, TimeZone}`——
+生产代码不该为测试保留 import。
+
+**验证**：`cargo clippy --all-targets -- -D warnings`（0 警告）、`cargo fmt --check`、
+`cargo test -- --test-threads=1` 1,763 + 5 + 267 全绿。

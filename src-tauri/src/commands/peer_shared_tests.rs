@@ -1,5 +1,5 @@
 use super::*;
-use chrono::TimeZone;
+use chrono::{Local, TimeZone};
 use rusqlite::{params, Connection};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -149,7 +149,7 @@ fn shared_calls_are_counted_under_their_computer_and_never_replace_a_scan() {
 #[test]
 fn rows_keep_session_tool_and_tokens() {
     let call = shared("aa", local_ts(9, 30, 0), "", 7, 3);
-    let row = call_to_row(&call, &local_storage_time).unwrap();
+    let row = call_to_row(&call, &crate::commands::stats_model::local_storage_time).unwrap();
     assert_eq!(row.source, RowSource::SharedPeer);
     assert_eq!(row.machine_id.as_deref(), Some("peer:aa"));
     assert!(!row.real_session);

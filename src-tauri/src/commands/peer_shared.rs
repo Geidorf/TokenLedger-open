@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::gateway_overlay::{self, GatewayRow, RowSource};
@@ -187,13 +187,6 @@ pub(super) fn signature(db_path: &Path) -> Option<String> {
     Some(format!("shared:{}:{modified}", metadata.len()))
 }
 
-fn local_storage_time(ts: DateTime<Utc>) -> String {
-    ts.with_timezone(&Local)
-        .naive_local()
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string()
-}
-
 /// The machine id another computer's rows are counted under.
 pub(super) fn machine_id(computer: &str) -> String {
     format!("peer:{computer}")
@@ -240,7 +233,9 @@ pub(super) fn call_to_row(
 pub(super) fn read_rows(db_path: &Path) -> Result<Vec<GatewayRow>, String> {
     read_calls(db_path)?
         .iter()
-        .map(|call| call_to_row(call, &local_storage_time).ok_or_else(broken_store))
+        .map(|call| {
+            call_to_row(call, &super::stats_model::local_storage_time).ok_or_else(broken_store)
+        })
         .collect()
 }
 

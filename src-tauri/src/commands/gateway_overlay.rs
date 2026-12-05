@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Local, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use rusqlite::{params, params_from_iter, types::Value as SqlValue, Connection};
 
 use crate::db;
@@ -376,13 +376,6 @@ pub(super) fn ledger_signature(db_path: &Path) -> Option<String> {
     }
 }
 
-fn local_storage_time(ts: DateTime<Utc>) -> String {
-    ts.with_timezone(&Local)
-        .naive_local()
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string()
-}
-
 fn accounting_id(record: &LedgerRecord) -> String {
     accounting::accounting_id(record)
 }
@@ -453,7 +446,7 @@ fn gather_gateway_rows(
         }
         after = page.last().expect("nonempty page").0;
         for (_, record) in page {
-            let row = map_record(&record, &local_storage_time)
+            let row = map_record(&record, &super::local_storage_time)
                 .ok_or_else(|| "网关持久账本包含无法安全统计的记录。".to_string())?;
             rows.push(row);
         }
