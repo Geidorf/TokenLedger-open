@@ -54,6 +54,7 @@ import com.jeidorf.tokenledger.mobile.SmoothCurvePoint
 import com.jeidorf.tokenledger.mobile.TrendPoint
 import com.jeidorf.tokenledger.mobile.UsageComparison
 import com.jeidorf.tokenledger.mobile.addSmoothCurve
+import com.jeidorf.tokenledger.mobile.buildSmoothAreaPath
 import com.jeidorf.tokenledger.mobile.formatInteger
 import com.jeidorf.tokenledger.mobile.formatScrubAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.formatScrubBucketLabel
@@ -285,14 +286,8 @@ internal fun V2TrendChart(
                                     }
                                 }
                             } else null
-                            val areaPath = if (palette.isEInk || currentPoints.isEmpty()) null else Path().apply {
-                                val first = currentPoints.first()
-                                moveTo(first.x, bottom)
-                                lineTo(first.x, first.y)
-                                addSmoothCurve(currentPoints, minY = top, maxY = bottom)
-                                lineTo(currentPoints.last().x, bottom)
-                                close()
-                            }
+                            val areaPath = if (palette.isEInk || currentPoints.isEmpty()) null
+                            else buildSmoothAreaPath(currentPoints, baselineY = bottom, minY = top, maxY = bottom)
                             val areaBrush = Brush.verticalGradient(
                                 colorStops = arrayOf(
                                     0.0f to activeColor.copy(alpha = if (palette.isEInk) 0f else 0.22f),

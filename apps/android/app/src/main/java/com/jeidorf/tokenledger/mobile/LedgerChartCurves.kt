@@ -207,3 +207,32 @@ internal fun smoothCurveSegments(
     }
     return result
 }
+
+/**
+ * 面积图的填充路径：从基线起笔、沿曲线到终点、再沿基线闭合。
+ *
+ * 这六行此前在 `V2AmbientComponents`（摆件走势图）与 `TrendChartCanvas`（看板走势图）各写一遍，
+ * 逐字相同。闭合一旦漏写或顺序写错，填充区域会跑到曲线**上方**——
+ * 那是「图看起来在说相反的事」，而截图回归只在参考图被重录时才会发现。
+ *
+ * 放在这里是因为本文件就是曲线数学的权威来源：面积路径与 [addSmoothCurve] 必须用同一套
+ * 单调三次插值，分开写就可能一个用 `tension` 一个不用。
+ *
+ * 调用方仍各自决定「要不要填充」（墨水屏不填充、列表为空不填充），这里只负责形状。
+ */
+internal fun buildSmoothAreaPath(
+    points: List<SmoothCurvePoint>,
+    baselineY: Float,
+    tension: Float = 1.0f,
+    minY: Float = Float.NEGATIVE_INFINITY,
+    maxY: Float = Float.POSITIVE_INFINITY
+): Path {
+    val first = points.first()
+    return Path().apply {
+        moveTo(first.x, baselineY)
+        lineTo(first.x, first.y)
+        addSmoothCurve(points, tension, minY, maxY)
+        lineTo(points.last().x, baselineY)
+        close()
+    }
+}

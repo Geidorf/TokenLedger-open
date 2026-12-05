@@ -75,6 +75,7 @@ import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TABULAR_NUMERALS
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.addSmoothCurve
+import com.jeidorf.tokenledger.mobile.buildSmoothAreaPath
 import com.jeidorf.tokenledger.mobile.comparisonKindPresentation
 import com.jeidorf.tokenledger.mobile.dailyQuoteFor
 import com.jeidorf.tokenledger.mobile.deltaPresentation
@@ -532,14 +533,7 @@ internal fun V2AmbientRhythmChart(
                     val areaPath = if (stepped || !fillArea || currentPoints.isEmpty()) {
                         null
                     } else {
-                        Path().apply {
-                            val first = currentPoints.first()
-                            moveTo(first.x, bottom)
-                            lineTo(first.x, first.y)
-                            addSmoothCurve(currentPoints, minY = top, maxY = bottom)
-                            lineTo(currentPoints.last().x, bottom)
-                            close()
-                        }
+                        buildSmoothAreaPath(currentPoints, baselineY = bottom, minY = top, maxY = bottom)
                     }
                     val areaBrush = Brush.verticalGradient(
                         listOf(palette.blue.copy(alpha = 0.24f), Color.Transparent)

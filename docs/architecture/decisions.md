@@ -430,6 +430,7 @@
 - [ADR-ARCH-445](#adr-arch-445) ambient 容器的填充策略只留一处：`ambientContainerFill`
 - [ADR-ARCH-446](#adr-arch-446) 口径切换开关的调用只留一处：composable 版 `tokenModeToggle`
 - [ADR-ARCH-447](#adr-arch-447) 协程取消异常只用一个 import：`kotlinx.coroutines`
+- [ADR-ARCH-448](#adr-arch-448) 面积图路径只留一处：`buildSmoothAreaPath`
 
 ---
 
@@ -9808,3 +9809,26 @@ tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
 
 **验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
 全仓已无 `import java.util.concurrent.CancellationException`。
+
+## ADR-ARCH-448 面积图路径只留一处：`buildSmoothAreaPath`
+
+**背景**：`V2AmbientComponents`（摆件走势）与 `TrendChartCanvas`（看板走势）各写了一份
+**逐字相同**的面积路径构造：`moveTo(first.x, bottom)` → `lineTo(first.x, first.y)` →
+`addSmoothCurve(...)` → `lineTo(last.x, bottom)` → `close()`。
+
+**为什么值得收**：闭合顺序一旦写错或漏掉 `close()`，填充区域会跑到曲线**上方**——
+「图看起来在说相反的事」。它不会报错、不会有单测红，
+只有截图回归能发现，而截图回归只在参考图被重录时才比对得上。
+
+**做法**：`LedgerChartCurves.kt` 加 `internal fun buildSmoothAreaPath(points, baselineY, tension, minY, maxY)`；
+两处改为调它。放在这个文件是因为它已经是曲线数学的权威来源：
+面积路径与 `addSmoothCurve` 必须用同一套单调三次插值，分开写就可能一个传 `tension` 一个不传。
+
+**没有一起收的**：两处的**填充决策**不同且都留在调用方——
+摆件是 `stepped || !fillArea || currentPoints.isEmpty()`，看板是 `palette.isEInk || currentPoints.isEmpty()`；
+墨水屏不填充是物理约束（REQ-ANDROID-04），不是重复。
+`addSmoothCurve` 与 `Path` 的 import 也都保留：画线路径（不带面积）仍在用。
+
+**验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
+`validateDebugScreenshotTest` 344 项 10 失败，失败清单与 ADR-ARCH-445 记录的既有基线
+**逐条一致、无新增**——摆件与看板两处走势图的截图全部通过，即视觉零变化。
