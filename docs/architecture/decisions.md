@@ -474,6 +474,7 @@
 - [ADR-ARCH-489](#adr-arch-489) `impl` 块内联常量扫完：4 组全是外部平台 API 常量
 - [ADR-ARCH-490](#adr-arch-490) 任务池里有过时记录：核实两条「待清理/待决定」的现状
 - [ADR-ARCH-491](#adr-arch-491) 有上限的 HTTP 响应体读取只留一处：`bounded_http.rs`
+- [ADR-ARCH-492](#adr-arch-492) 「拆分模型名 + 找启用供应商」只留一处：`resolve_enabled_provider`
 
 ---
 
@@ -11042,3 +11043,27 @@ context.session_lease.ensure_current(app)?;
 **验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
 `cargo test --lib -- --test-threads=1` 1,767 passed / 0 failed（与基线一致）、
 `check:architecture` 通过（新模块已登记进架构地图的「共享机制」表）。
+
+## ADR-ARCH-492 「拆分模型名 + 找启用供应商」只留一处：resolve_enabled_provider
+
+**背景**：`gateway/mod.rs` 的 `check_agent_model` 与 `gateway/server.rs` 的 `find_provider`
+各写一遍**逐字相同**的七行与两条错误文案：按 `/` 拆出 `供应商ID/模型` → 找已启用的供应商 →
+找不到就给「模型名需要写成 供应商ID/模型。」或「没有启用的供应商。」。
+
+**为什么值得收**：这是**同一次请求的两个阶段**——`check_agent_model` 在校验阶段、
+`find_provider` 在实际转发阶段。漂开时会出现「校验通过但转发拒绝」或反过来，
+表现为「模型列表里明明有、却报没有启用的供应商」这类难复现的错；
+而两条路径的测试各自都绿。
+
+**做法**：`gateway/mod.rs` 加 `pub(crate) fn resolve_enabled_provider(providers, model)`，
+两处改为调用。`check_agent_model` 保留它自己更完整的部分（路由组前缀、模型名合法性、软警告）。
+
+**与 ADR-ARCH-463 那组的区别**：那条记的是 `anthropic.rs` / `convert.rs` 的校验文案重复，
+结论「两个不同协议，不合并」。这组不同——两处做的是**同一件事**，
+只是 `check_agent_model` 在它前面多做了几项检查。
+
+**怎么找到的**：沿 ADR-ARCH-491 的路径——重复的文案只是重复逻辑的表象。
+在 25 条重复中文文案里看到这两处的两条模型名错误文案，查下去发现背后是同一段逻辑。
+
+**验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
+`cargo test --lib -- --test-threads=1` 1,767 passed / 0 failed（与基线一致）。

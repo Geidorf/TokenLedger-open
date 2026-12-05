@@ -508,20 +508,12 @@ impl Gateway {
                 None => Err(format!("没有启用的路由组「{group_id}」。")),
             };
         }
-        let (provider_id, upstream_model) = model
-            .split_once('/')
-            .filter(|(id, rest)| !id.is_empty() && !rest.is_empty())
-            .ok_or_else(|| format!("模型名「{model}」需要写成 供应商ID/模型。"))?;
         if model.len() > 160 || model.chars().any(|c| c.is_whitespace() || c.is_control()) {
             return Err(format!("模型名「{model}」无效。"));
         }
-        let providers = self.providers();
-        let provider = providers
-            .iter()
-            .find(|provider| provider.id == provider_id && provider.enabled)
-            .ok_or_else(|| format!("没有启用的供应商「{provider_id}」。"))?;
+        let (provider, upstream_model) = resolve_enabled_provider(&self.providers(), model)?;
         let mut warnings = Vec::new();
-        if !provider.models.is_empty() && !provider.models.iter().any(|m| m == upstream_model) {
+        if !provider.models.is_empty() && !provider.models.contains(&upstream_model) {
             warnings.push(format!(
                 "供应商「{}」的模型列表里没有「{upstream_model}」，请确认上游支持它。",
                 provider.name
@@ -820,6 +812,27 @@ impl Gateway {
             requests: requests.into_iter().map(Into::into).collect(),
         })
     }
+}
+
+/// 按 `供应商ID/模型` 拆出供应商与上游模型名，并要求该供应商已启用。
+///
+/// `check_agent_model` 与 `server.rs` 的 `find_provider` 此前各写一遍**逐字相同**的七行
+/// 与两条错误文案。漂开时同一次请求会在「校验」与「实际转发」两个阶段给出不同的错，
+/// 或者一边放行、一边拒绝——而两条路径的测试各自都绿。
+pub(crate) fn resolve_enabled_provider(
+    providers: &[ProviderRecord],
+    model: &str,
+) -> Result<(ProviderRecord, String), String> {
+    let (provider_id, upstream_model) = model
+        .split_once('/')
+        .filter(|(id, rest)| !id.is_empty() && !rest.is_empty())
+        .ok_or_else(|| format!("模型名「{model}」需要写成 供应商ID/模型。"))?;
+    let provider = providers
+        .iter()
+        .find(|provider| provider.id == provider_id && provider.enabled)
+        .cloned()
+        .ok_or_else(|| format!("没有启用的供应商「{provider_id}」。"))?;
+    Ok((provider, upstream_model.to_string()))
 }
 
 fn ensure_main_label(label: &str) -> Result<(), String> {
