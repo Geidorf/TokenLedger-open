@@ -667,7 +667,6 @@ export const en: Record<MessageKey, string> = {
   'entity.echoMismatch': 'The entity dashboard response does not match the current entity or filters. Please retry.',
   'entity.historyEchoMismatch': 'The entity dashboard details do not match the current entity or filters. Please retry.',
   'heldRange.notice': 'Loading “{loading}”; the content below is still “{shown}”',
-  'kit.rankMore': '{rest} more',
   'logs.source.scan': 'Log scan',
   'logs.source.gateway': 'Gateway',
   'logs.source.imported': 'Imported',

@@ -687,7 +687,6 @@ export const zh = {
   'entity.echoMismatch': '专属看板响应与当前实体或筛选不一致，请重试。',
   'entity.historyEchoMismatch': '专属看板明细与当前实体或筛选不一致，请重试。',
   'heldRange.notice': '正在加载「{loading}」，下方暂为「{shown}」的数据',
-  'kit.rankMore': '还有 {rest} 项',
   'logs.source.scan': '日志扫描',
   'logs.source.gateway': '网关',
   'logs.source.imported': '导入',

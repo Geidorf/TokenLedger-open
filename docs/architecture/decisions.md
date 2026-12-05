@@ -378,6 +378,8 @@
 - [ADR-ARCH-393](#adr-arch-393) 文档里同级标题不得重复：把「任务池被抄成两份」变成判据
 - [ADR-ARCH-394](#adr-arch-394) 删掉 `crate::quota::` 上的私有文件转发导出：原语只有一个入口
 - [ADR-ARCH-395](#adr-arch-395) 删掉只服务一个测试的 `calendarHeatmapQuery` 转发壳
+- [ADR-ARCH-396](#adr-arch-396) 两张额度卡共用一个状态外壳：同一段 DOM 只留一份
+- [ADR-ARCH-397](#adr-arch-397) `check:exports` 长期红着：`kit.tsx` 里 121 行是原型遗留
 
 ---
 
@@ -8494,3 +8496,48 @@ root.walkRules(rule => {
 
 **判据**：**「为测试而存在的产品代码」是隐性兼容层**。它让读者以为 `mobile` 包对外提供这个能力，
 而实际上真身只在 `coordinator`——同一语义两个入口，删掉壳之后入口唯一。
+
+## ADR-ARCH-396 两张额度卡共用一个状态外壳：同一段 DOM 只留一份
+
+**背景**：`QuotaSourceStatus`（来源类）与 `QuotaBalanceCard` 里的 `BalanceSourceStatus`（余额类）
+各自渲染**完全相同**的外壳：`quota-source-status` / `-head` / `-message` / `-info` /
+`quota-source-asof` 五个 class 的 DOM 结构、ⓘ 详情提示的 `role`/`title`/`aria-label` 都一样，
+只差三处：色调表（两套状态枚举）、说明段里的动作（安装入口 / 读取按钮）、下方内容（额度窗口 / 余额）。
+
+**风险**：改一处样式或无障碍文案要同时改两处，而**两处都不会报错**——这正是「同一语义两套实现」
+最难发现的那种：编译过、测试过，只是慢慢漂开。
+
+**做法**：新增 `QuotaSourceStatusShell`，只负责外壳 + 状态头 + 说明段；两张卡各自传入 `tone`、
+`actions` 与 `children`。**DOM 与 class 逐字不变**，所以 CSS、截图金图与既有测试都不受影响。
+色调映射**不**搬进外壳：两套状态枚举语义不同，合并它们等于为了形式统一牺牲语义。
+
+**补的测试**：两张卡原先都没有断言外壳 DOM 的用例（`QuotaBalanceCard.test.tsx` 只测列表与表单），
+所以新加 `QuotaSourceStatusShell.test.tsx` 四条：色调 class 与 `data-state`、`asOf` 有无、
+ⓘ 的 `role`/`title`/`aria-label`、动作与内容相对说明段的位置。这层契约此后只有一份。
+
+**验证**：`typecheck`、`test:unit` 2,354、`test:frontend` 333、`lint`、`vite build` 全绿；
+新文件加进 `messages.test.ts` 的 `FULLY_LOCALIZED` 棘轮。
+
+## ADR-ARCH-397 `check:exports` 长期红着：`kit.tsx` 里 121 行是原型遗留
+
+**背景**：`npm run check:exports` 在本轮之前**一直是红的**——`src/components/kit.tsx` 的
+`CHART_COLORS` / `StackedBars` / `RankList` / `HourHeatmap` 四个导出全仓库零引用。
+它们是 `src/prototypes/` 设计验证页的依赖，验证页删除后没人回收。
+
+**这条红灯的含义**：「门禁长期红着」比「门禁不存在」更糟——它让 `npm run check` 无法整段通过，
+于是**其它判据的失败被当成背景噪音**。本轮发现它时已经不知道红了多久。
+
+**做法**：
+1. 删掉 6 个零引用导出（4 个 + `StackSeries` / `RankRow` 两个类型），`kit.tsx` **171 → 50 行**；
+2. 连带清掉随之失去全部引用的 **40 条 CSS 规则**（`.mw-rank*` / `.mw-heat*` / `.mw-bars*`，43 行）——
+   用 postcss 按选择器过滤，只删「整条规则的选择器全是死类」的块，不数括号（ADR-ARCH-386 的教训）；
+3. 删掉孤儿文案键 `kit.rankMore`（中英各一）。
+
+**没有误删**：删除前逐个确认 22 个类名在 `src/**/*.tsx` 里引用数为 0，且无动态拼接（模板里只有
+`mw-seg` / `mw-chip` / `mw-switch` / `mw-pick` / `mw-row` / `mw-trace-item` 等活类）。
+
+**验证**：`check:exports` 转绿；`typecheck`、`test:unit` 2,354、`test:frontend` 333、`lint`、
+`vite build`、`check:copy`、`check:architecture` 全绿。
+
+**教训**：**原型代码被删除时，它独占的组件、样式与文案键不会跟着消失**，只会变成一批谁也不敢动的
+「看起来还有用」的死代码。而一条常红的门禁会让这类事一直不被看见——所以门禁红着要当事故处理。

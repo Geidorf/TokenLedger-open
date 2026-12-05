@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Info, LoaderCircle, Wallet } from 'lucide-react';
+import { LoaderCircle, Wallet } from 'lucide-react';
 import type {
   QuotaBalanceSourceView,
   QuotaBalanceVendor,
@@ -14,7 +14,6 @@ import type {
 } from '../../types';
 import {
   balanceCardView,
-  formatSourceAsOf,
   type BalanceCardState,
   type BalanceCardView,
 } from '../../utils/quotaSourceView';
@@ -26,6 +25,7 @@ import {
   SettingsRow,
   SettingsToggleRow,
 } from './SettingsPrimitives';
+import { QuotaSourceStatusShell } from './QuotaSourceStatusShell';
 
 const BALANCE_STATE_TONES: Record<BalanceCardState, 'pending' | 'waiting' | 'ready' | 'blocked'> = {
   off: 'pending',
@@ -51,23 +51,15 @@ function emptyRelayDraft(source: QuotaBalanceSourceView): RelayDraft {
 
 function BalanceSourceStatus({ name, view }: { name: string; view: BalanceCardView }) {
   return (
-    <div className="quota-source-status" data-state={view.state}>
-      <div className="quota-source-status-head">
-        <span className={`settings-value quota-setup-stage quota-setup-stage-${BALANCE_STATE_TONES[view.state]}`} role="status">
-          {view.label}
-        </span>
-        {view.asOf && <span className="quota-source-asof">{t('qs.asOf', { time: formatSourceAsOf(view.asOf) })}</span>}
-      </div>
-      <div className="quota-source-message">
-        <p>
-          {view.sentence}
-          {view.detail && (
-            <span className="quota-source-info" role="note" tabIndex={0} title={view.detail} aria-label={t('qs.detailAria', { name, detail: view.detail })}>
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
-          )}
-        </p>
-      </div>
+    <QuotaSourceStatusShell
+      state={view.state}
+      tone={BALANCE_STATE_TONES[view.state]}
+      label={view.label}
+      asOf={view.asOf}
+      sentence={view.sentence}
+      detail={view.detail}
+      name={name}
+    >
       {view.amounts.length > 0 && (
         <ul className="quota-source-windows" aria-label={t('qs.balance.ofName', { name })}>
           {view.amounts.map((amount) => (
@@ -80,7 +72,7 @@ function BalanceSourceStatus({ name, view }: { name: string; view: BalanceCardVi
           ))}
         </ul>
       )}
-    </div>
+    </QuotaSourceStatusShell>
   );
 }
 

@@ -69,6 +69,7 @@ const FULLY_LOCALIZED = [
   'src/utils/costCopy.ts',
   'src/components/settings/QuotaSection.tsx',
   'src/components/settings/QuotaSourceStatus.tsx',
+  'src/components/settings/QuotaSourceStatusShell.tsx',
   'src/components/settings/QuotaBalanceCard.tsx',
   'src/components/settings/QuotaExperimentalPlansCard.tsx',
   'src/components/BehaviorAnalysisView.tsx',
