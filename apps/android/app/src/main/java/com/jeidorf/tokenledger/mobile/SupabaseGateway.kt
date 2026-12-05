@@ -828,9 +828,6 @@ internal fun normalizeRpcObjectEnvelope(
     return raw
 }
 
-private fun JSONObject.putNullable(key: String, value: String?): JSONObject =
-    put(key, value ?: JSONObject.NULL)
-
 private fun CanonicalDashboardQuery.canFallbackMainDashboard(): Boolean =
     range != RangeKey.Custom.rpcValue &&
         machines.size <= 1 && tools.isEmpty() && models.isEmpty() && search == null

@@ -494,9 +494,6 @@ internal object DashboardSnapshotJson {
         values.forEach { (key, value) -> put(key, value) }
     }
 
-    private fun JSONObject.putNullable(key: String, value: String?): JSONObject =
-        put(key, value ?: JSONObject.NULL)
-
     private fun JSONObject.putCompatibilityEcho(
         key: String,
         values: List<String>

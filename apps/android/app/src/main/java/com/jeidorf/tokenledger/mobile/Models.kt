@@ -754,9 +754,6 @@ private fun JSONArray?.objects(): List<JSONObject> {
 private fun JSONObject.nullableDouble(key: String): Double? =
     if (!has(key) || isNull(key)) null else doubleValue(key)
 
-private fun JSONObject.putNullable(key: String, value: String?): JSONObject =
-    put(key, value ?: JSONObject.NULL)
-
 fun JSONObject.optNullableString(key: String): String? =
     if (!has(key) || isNull(key)) null else optString(key)
 

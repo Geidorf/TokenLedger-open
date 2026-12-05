@@ -451,6 +451,7 @@
 - [ADR-ARCH-466](#adr-arch-466) 行为分析的度量字段只留一处：`BehaviorMetrics`
 - [ADR-ARCH-467](#adr-arch-467) 降级响应的公共部分只留一处：`UnavailableEnvelope` 与 `EntityRef`
 - [ADR-ARCH-468](#adr-arch-468) 遍历 JSONObject 取对象项只留一处：`objectEntries`
+- [ADR-ARCH-469](#adr-arch-469) `putNullable` 只留一处：新建 `JsonExtensions.kt`
 
 ---
 
@@ -10363,5 +10364,31 @@ val item = obj.optJSONObject(key) ?: continue; ... }`。
 
 **顺带确认**：`RoutingSnapshots.kt` 与 `ActivityRhythm.kt` 已有各自的 `JSONArray?.objects()` 扩展，
 那是**数组**遍历，与这里的对象遍历不同源。
+
+**验证**：`compileDebugKotlin` 通过、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过。
+
+## ADR-ARCH-469 putNullable 只留一处：新建 JsonExtensions.kt
+
+**背景**：`JSONObject.putNullable` 在 `DashboardCache` / `Models` / `QueryContract` /
+`SupabaseGateway` 各定义一份**逐字相同**的两行，共 43 处调用。
+
+**为什么值得收**：它只有一行逻辑（`put(key, value ?: JSONObject.NULL)`），
+但四份拷贝意味着：哪天有人给其中一处加上「空串也写成 NULL」或改成 `remove(key)`，
+另外三处不会跟着改——而那类差异只在「某个可选字段恰好为空」时才暴露。
+
+**做法**：新建 `JsonExtensions.kt`（`internal fun JSONObject.putNullable`），四处删本地定义。
+四个文件都在 `com.jeidorf.tokenledger.mobile` 包下，不需要 import。
+
+**新建文件不需要登记架构地图**：判据 `findAndroidStateDrift` 只要求登记**偏好文件**
+（`ANDROID_PREFS_PATTERNS`），普通 `.kt` 文件不在其列。
+
+**同批扫描出的另外两组同名扩展不收**：
+
+- `JSONArray?.objects()` 三处**实现各不相同**：`ActivityRhythm` 用 `getJSONObject`（会抛）、
+  `Models` 用 `optJSONObject` + `buildList`（跳过 null）、`RoutingSnapshots` 用 `mapNotNull`（跳过 null）。
+  前者「遇到非对象就抛」与后两者「跳过」是**不同的容错策略**，统一要拍板取哪一个。
+- `JSONObject.requiredString` 两处**抛的异常类型不同**：`Models` 用 `require`（抛 `IllegalArgumentException`）、
+  `QueryContract` 抛 `DashboardQueryContractException`。后者是契约层的专属异常，
+  调用方靠异常类型区分「查询契约错」与「普通参数错」——合并会丢掉这个区分。
 
 **验证**：`compileDebugKotlin` 通过、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过。
