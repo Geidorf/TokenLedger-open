@@ -450,6 +450,7 @@
 - [ADR-ARCH-465](#adr-arch-465) 统计响应的 meta 公共字段只留一处：`StatsMeta`
 - [ADR-ARCH-466](#adr-arch-466) 行为分析的度量字段只留一处：`BehaviorMetrics`
 - [ADR-ARCH-467](#adr-arch-467) 降级响应的公共部分只留一处：`UnavailableEnvelope` 与 `EntityRef`
+- [ADR-ARCH-468](#adr-arch-468) 遍历 JSONObject 取对象项只留一处：`objectEntries`
 
 ---
 
@@ -10343,3 +10344,24 @@ return () => { active = false; };
 
 **验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
 `vitest run` 2,376 条全绿、`check:architecture` 通过（状态页 `types.ts` 行数同步 1,526→1,539）。
+
+## ADR-ARCH-468 遍历 JSONObject 取对象项只留一处：objectEntries
+
+**背景**：`Models.kt` 的 `parseTools` 与 `parseModels` 各写一遍**逐字相同**的五行：
+`val keys = obj.keys()` + `while (keys.hasNext()) { val key = keys.next();
+val item = obj.optJSONObject(key) ?: continue; ... }`。
+
+**为什么值得收**：**跳过非对象项**这一步容易漏——漏了就等于把 `null` 当对象解析，
+而 `optJSONObject` 返回 null 时后续取值会静默变成 0，
+表现为「某个工具的 token 突然全是 0」，不会有任何测试红。
+
+**做法**：`Models.kt` 加 `private fun JSONObject?.objectEntries(): List<Pair<String, JSONObject>>`，
+两处改为 `for ((key, item) in obj.objectEntries())`。
+
+**没有一起收的**：`parseLongMap`（744 行）也用 `obj.keys()` 循环，但它**不跳过**非对象项——
+它取的是 `obj.longValue(key)`（标量），语义不同。合并会让它多一次无用的 `optJSONObject` 调用。
+
+**顺带确认**：`RoutingSnapshots.kt` 与 `ActivityRhythm.kt` 已有各自的 `JSONArray?.objects()` 扩展，
+那是**数组**遍历，与这里的对象遍历不同源。
+
+**验证**：`compileDebugKotlin` 通过、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过。

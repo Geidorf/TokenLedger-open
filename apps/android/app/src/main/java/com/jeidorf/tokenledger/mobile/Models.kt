@@ -308,10 +308,7 @@ object StatsJson {
     private fun parseTools(obj: JSONObject?): Map<String, ToolStat> {
         if (obj == null) return emptyMap()
         val result = linkedMapOf<String, ToolStat>()
-        val keys = obj.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            val item = obj.optJSONObject(key) ?: continue
+        for ((key, item) in obj.objectEntries()) {
             result[key] = ToolStat(
                 name = item.optString("name", key),
                 input = item.longValue("input"),
@@ -332,10 +329,7 @@ object StatsJson {
     private fun parseModels(obj: JSONObject?): Map<String, ModelStat> {
         if (obj == null) return emptyMap()
         val result = linkedMapOf<String, ModelStat>()
-        val keys = obj.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            val item = obj.optJSONObject(key) ?: continue
+        for ((key, item) in obj.objectEntries()) {
             result[key] = ModelStat(
                 name = item.optString("name", key),
                 total = item.longValue("total"),
@@ -822,4 +816,25 @@ private fun parseDailyCostsCutoff(raw: String, zone: ZoneId): LocalDate? {
             .atZoneSameInstant(zone)
             .toLocalDate()
     }.getOrNull()
+}
+
+/**
+ * 遍历对象里的每个键值对，值不是 JSON 对象时跳过。
+ *
+ * `parseTools` 与 `parseModels` 此前各写一遍 `val keys = obj.keys()` +
+ * `while (keys.hasNext()) { ... obj.optJSONObject(key) ?: continue }`。
+ * 跳过非对象项这一步容易漏——漏了就等于把 `null` 当对象解析，
+ * 而 `optJSONObject` 返回 null 时后续取值会静默变成 0，
+ * 表现为「某个工具的 token 突然全是 0」，不会有任何测试红。
+ */
+private fun JSONObject?.objectEntries(): List<Pair<String, JSONObject>> {
+    if (this == null) return emptyList()
+    val result = ArrayList<Pair<String, JSONObject>>()
+    val keys = keys()
+    while (keys.hasNext()) {
+        val key = keys.next()
+        val item = optJSONObject(key) ?: continue
+        result.add(key to item)
+    }
+    return result
 }
