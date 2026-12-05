@@ -1096,7 +1096,14 @@ test('Android 导航复用分段控件，内容指标直接点击切换', () => 
   const tokenToggle = androidUiDeclaration('V2TokenModeToggle');
   assert.doesNotMatch(tokenToggle, /V2SegmentedToggle\(/u, 'Token 口径又长出了一整行分段按钮');
   // ADR-ARCH-269：多了两个标签参数（currentLabel / nextLabel）。
-  assert.match(tokenToggle, /\.tokenModeToggle\([\s\S]{0,120}?currentLabel = current\.renderLabel\(/u, 'Token 口径没走 Switch 语义的直接点击');
+  // ADR-ARCH-446：11 处调用收成 composable 包装版 `tokenModeToggle(current, onChange, resources, displayedValue)`，
+  // 标签与 TextLookup 由包装版内部读资源后算出。锚点跟着移到包装版——它守的是
+  // 「仍然走 Switch 语义的直接点击」，而 doesNotMatch(V2SegmentedToggle) 那条行为约束没有变。
+  assert.match(
+    tokenToggle,
+    /\.heightIn\(min = 48\.dp\)\.tokenModeToggle\(\s*current,\s*onChange,\s*LocalContext\.current\.resources/u,
+    'Token 口径没走 Switch 语义的直接点击',
+  );
   // 模型分布此前是两个全宽 TextButton，语义还是 RadioButton，与趋势卡的 Tab 对不上。
   const modelCard = androidUiDeclaration('V2ModelDistributionCard');
   assert.match(modelCard, /clickable\(\s*role = Role\.Button, onClickLabel =/u);
@@ -1156,7 +1163,11 @@ test('Android dashboard token mode exposes exactly one switch entry per surface'
   // 念到名字：不带数值时描述是「当前口径 Token，双击切换为下一口径 Token」。
   const tokenToggle = androidUiDeclaration('V2TokenModeToggle');
   assert.doesNotMatch(tokenToggle, /V2SegmentedToggle\(/u);
-  assert.match(tokenToggle, /\.heightIn\(min = 48\.dp\)\.tokenModeToggle\([\s\S]{0,160}?currentLabel = current\.renderLabel\(/u);
+  // ADR-ARCH-446：调用点不再自己算 currentLabel，改走 composable 包装版。
+  assert.match(
+    tokenToggle,
+    /\.heightIn\(min = 48\.dp\)\.tokenModeToggle\(\s*current,\s*onChange,\s*LocalContext\.current\.resources/u,
+  );
   assert.match(
     androidUiDeclaration('Modifier.tokenModeToggle'),
     /role = Role\.Switch[\s\S]*?if \(displayedValue == null\) \{\s*look\.text\(R\.string\.token_toggle_hint, currentLabel, nextLabel\)/u,
@@ -1171,15 +1182,17 @@ test('Android dashboard token mode exposes exactly one switch entry per surface'
 
   const trendHero = androidUiDeclaration('V2TrendInsightCard');
   assert.doesNotMatch(trendHero, /V2TokenModeToggle\(/);
-  assert.match(trendHero, /\.tokenModeToggle\(\s*current = tokenDisplayMode/);
+  // ADR-ARCH-446：调用点不再自己算标签，改走 composable 版（位置参数）；
+  // 守的仍是「趋势卡以主数字为唯一切换入口」——上面 doesNotMatch 那条行为约束没变。
+  assert.match(trendHero, /\.tokenModeToggle\(\s*tokenDisplayMode,\s*onTokenDisplayModeChange/);
 
   // 旧切片从 V2HeroCard 切到 V2MiniMetric，跨过了主卡的三个辅助声明，这里原样一并取。
   const overviewHero = androidUiDeclaration('V2HeroCard', 'V2HeroTokenValueRow', 'V2HeroCostToggle', 'V2HeroCostLabel');
   assert.doesNotMatch(overviewHero, /V2TokenModeToggle\(/);
   assert.match(
     overviewHero,
-    // ADR-ARCH-269：两个标签参数插在 displayedValue 之前，跨度放到 400 字。
-    /\.heightIn\(min = 48\.dp\)[\s\S]{0,160}?\.tokenModeToggle\(\s*current = tokenDisplayMode,[\s\S]{0,400}?displayedValue = formattedTokens/,
+    // ADR-ARCH-446：调用点不再自己算标签，改走 composable 版；标签由包装版内部读资源后算出。
+    /\.heightIn\(min = 48\.dp\)[\s\S]{0,160}?\.tokenModeToggle\(\s*tokenDisplayMode,\s*onTokenDisplayModeChange,[\s\S]{0,400}?displayedValue = formattedTokens/,
   );
   assert.match(
     androidUi,

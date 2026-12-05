@@ -148,17 +148,17 @@ internal fun nextTokenDisplayMode(current: TokenDisplayMode): TokenDisplayMode =
 }
 
 /**
- * 口径切换开关的**唯一调用入口**。
+ * 口径切换开关：向 TalkBack 暴露 Switch 状态，点击即在两个口径间切换。
  *
- * [tokenModeToggle] 的四个参数（两个标签 + [TextLookup]）全部由 `current` 与 `Resources` 推出，
- * 而它此前在 11 个调用点各写一遍——`LocalContext.current.resources`、
- * `renderLabel(res)`、`nextTokenDisplayMode(current).renderLabel(res)`、`ResourceTextLookup(res)`
- * 四个表达式逐字重复 11 次。少写一处（比如标签用错模式）不会有任何测试红，
- * 只会在读屏时念错当前口径。
+ * 两个标签与 [TextLookup] 都由 `current` 与 `resources` 在这里推出——它们此前在 11 个调用点各写一遍
+ * （`LocalContext.current.resources`、`renderLabel(res)`、`nextTokenDisplayMode(current).renderLabel(res)`、
+ * `ResourceTextLookup(res)`）。少写或写错一处不会有任何测试红，只会在读屏时念错当前口径；
+ * 而这个开关存在的意义正是让读屏念对口径。
  *
- * 为什么不直接给 [tokenModeToggle] 加默认参数：ADR-ARCH-269 刻意让它保持
- * 「Modifier 扩展、拿不到 Resources」——写死中文会让英文界面下读屏念中文。
- * 所以这里用 composable 包装：读资源这件事只发生一次，底层扩展的约束不变。
+ * 为什么是 `@Composable` 而不是纯 Modifier 扩展：ADR-ARCH-269 当初让它保持「拿不到 Resources」，
+ * 是为了不让写死的中文进到英文界面。现在资源由调用方以参数传入、文案全在 strings.xml，
+ * 那条约束已经由「文案不写死」满足，不需要再靠「扩展拿不到资源」来保证。
+ * 合成一个声明后，语义逻辑与取资源在同一处，改动只看一个函数。
  */
 @Composable
 internal fun Modifier.tokenModeToggle(
@@ -168,28 +168,9 @@ internal fun Modifier.tokenModeToggle(
     displayedValue: String? = null
 ): Modifier {
     val next = nextTokenDisplayMode(current)
-    return tokenModeToggle(
-        current = current,
-        onChange = onChange,
-        currentLabel = current.renderLabel(resources),
-        nextLabel = next.renderLabel(resources),
-        look = ResourceTextLookup(resources),
-        displayedValue = displayedValue
-    )
-}
-/**
- * 口径切换开关。两个标签由调用方渲染后传入（ADR-ARCH-269）：这里是 **Modifier 扩展、不是 composable**，
- * 拿不到 `Resources`——写死中文会让英文界面下读屏念中文。
- */
-internal fun Modifier.tokenModeToggle(
-    current: TokenDisplayMode,
-    onChange: (TokenDisplayMode) -> Unit,
-    currentLabel: String,
-    nextLabel: String,
-    look: TextLookup,
-    displayedValue: String? = null
-): Modifier {
-    val next = nextTokenDisplayMode(current)
+    val look = ResourceTextLookup(resources)
+    val currentLabel = current.renderLabel(resources)
+    val nextLabel = next.renderLabel(resources)
     return toggleable(
         value = current == TokenDisplayMode.All,
         role = Role.Switch,

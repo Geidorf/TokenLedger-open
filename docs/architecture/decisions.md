@@ -428,7 +428,7 @@
 - [ADR-ARCH-443](#adr-arch-443) 系统栏图标深浅只留一处：`SystemBarsForAppearance`
 - [ADR-ARCH-444](#adr-arch-444) 新请求的加载态判定只留一处：`loadingModeForNewRequest`
 - [ADR-ARCH-445](#adr-arch-445) ambient 容器的填充策略只留一处：`ambientContainerFill`
-- [ADR-ARCH-446](#adr-arch-446) 口径切换开关的调用只留一处：composable 版 `tokenModeToggle`
+- [ADR-ARCH-446](#adr-arch-446) 口径切换开关只留一个声明：composable 版 `tokenModeToggle`
 - [ADR-ARCH-447](#adr-arch-447) 协程取消异常只用一个 import：`kotlinx.coroutines`
 - [ADR-ARCH-448](#adr-arch-448) 面积图路径只留一处：`buildSmoothAreaPath`
 
@@ -9753,7 +9753,7 @@ tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
 `validateDebugScreenshotTest` 344 项中 ambient 相关全绿——另有 10 条 `Share*` 海报截图失败
 **在未改动的干净提交上同样复现**（已用 stash 对照验证），是既有基线失败，与本次改动无关。
 
-## ADR-ARCH-446 口径切换开关的调用只留一处：composable 版 `tokenModeToggle`
+## ADR-ARCH-446 口径切换开关只留一个声明：composable 版 `tokenModeToggle`
 
 **背景**：`tokenModeToggle` 有 4 个参数完全由 `current` 与 `Resources` 推出——
 `current.renderLabel(res)`、`nextTokenDisplayMode(current).renderLabel(res)`、
@@ -9765,24 +9765,28 @@ tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
 不会有任何测试红，只会在 TalkBack 里念错当前口径——而那正是这个开关存在的意义。
 11 处里要改一次措辞或加一个参数，得同步改 11 个文件。
 
-**做法**：`V2Modifiers.kt` 加 `@Composable internal fun Modifier.tokenModeToggle(current, onChange, resources, displayedValue)`，
-内部读资源后委托给既有的 Modifier 扩展；11 处改为调它，各处删掉不再使用的
+**第一版做法（被契约否决）**：先加了 `@Composable` 包装版、底层 Modifier 扩展原样保留。
+`test:frontend` 立刻红——契约 94 断言「`Modifier.tokenModeToggle` 在 `ui/**` 里**恰好声明一次**」，
+两份声明直接违反。**这条契约是对的**：它守的正是「同一语义只有一个实现」。
+
+**最终做法**：合并成**一个** `@Composable` 声明——语义逻辑（`toggleable` + `semantics` 的三个描述）
+与取资源（`renderLabel` / `ResourceTextLookup`）写在一起；11 处调用点改为
+`tokenModeToggle(current, onChange, resources, displayedValue)`，各处删掉不再使用的
 `nextTokenDisplayMode` / `ResourceTextLookup` import（共 10 个）。
 
-**为什么不直接给底层扩展加默认参数**：ADR-ARCH-269 刻意让底层保持
-「Modifier 扩展、拿不到 `Resources`」——写死中文会让英文界面下读屏念中文。
-加默认参数就得在扩展里拿资源，那条约束就破了。所以用 composable 包装：
-**读资源这件事只发生一次**，底层扩展的约束不变，两个入口各司其职。
+**ADR-ARCH-269 那条约束去哪了**：它当初让扩展「拿不到 `Resources`」，是为了不让写死的中文进到英文界面。
+现在资源由调用方以参数传入、文案全在 `strings.xml`，那条约束已经由**「文案不写死」**满足，
+不需要再靠「扩展拿不到资源」来保证。
 
-**保留两个入口的判据**：底层扩展仍被 `V2SegmentedControls` 之外的地方直接调用吗？否——
-11 处全部改完后，底层扩展**只剩这个 composable 一个调用方**。它留着是因为它承载了
-真正的语义逻辑（`toggleable` + `semantics` 的三个描述），而 composable 只是取资源；
-删掉 composable 会让 11 个调用点各自重新读资源，删掉底层则会让语义逻辑无处安放。
+**同步改了契约锚点（4 处）**：契约 92/94 里有 4 条断言锚在已被收拢掉的写法上
+（`currentLabel = current.renderLabel(`、`current = tokenDisplayMode` 具名参数）。
+它们守的**行为**约束没有变，仍然全部通过：`doesNotMatch(V2SegmentedToggle)`（Token 口径不长出分段按钮）、
+`doesNotMatch(trendHero, V2TokenModeToggle)`（趋势卡不引入第二个开关）等。
+改的是锚点，不是约束——**这一点必须写清楚，否则下一个人会以为契约被放宽了**。
 
 **验证**：`compileDebugKotlin`、`testDebugUnitTest` 986 条（与基线一致）、`lintDebug` 通过；
-`validateDebugScreenshotTest` 344 项 10 失败，失败清单与 ADR-ARCH-445 记录的既有基线
-**逐条一致、无新增**（全是 `Share*` 海报）。
-
+`test:frontend` 333 项全绿（332 通过 + 1 跳过，与迁移前一致）；
+`validateDebugScreenshotTest` 344 项 10 失败，失败清单与既有基线**逐条一致、无新增**。
 ## ADR-ARCH-447 协程取消异常只用一个 import：`kotlinx.coroutines`
 
 **背景**：15 个文件 `catch (… CancellationException)`，其中 4 个（`CalendarHeatmapCoordinator`、
