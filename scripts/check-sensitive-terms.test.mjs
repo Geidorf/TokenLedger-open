@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
-import { TERM_DIGESTS, containsSensitiveTerm, diffRange, patchPath, ratchetViolations, redact } from './check-sensitive-terms.mjs';
+import { TERM_DIGESTS, containsSensitiveTerm, diffRange, patchPath, ratchetViolations, redact, validateBaseline } from './check-sensitive-terms.mjs';
 
 // 名单本身不能以明文出现在仓库里，所以用一个无关的替身词验证匹配规则。
 const word = 'zebrafish';
@@ -58,11 +58,35 @@ test('redacts the term out of reported paths', () => {
   assert.equal(redact('docs/plain.md:3', digests, lengths), 'docs/plain.md:3');
 });
 
-test('ratchet only fails on new or increased mentions', () => {
-  const counts = new Map([['a.md', 3], ['b.md', 1], ['c.md', 2]]);
-  const baseline = { 'a.md': 3, 'b.md': 5 };
-  // a.md 与基线持平、b.md 变少都不报；c.md 不在基线里（从 0 变成 2）要报。
+test('ratchet reports new or increased mentions', () => {
+  const counts = new Map([['a.md', 3], ['c.md', 2]]);
+  const baseline = { 'a.md': 3 };
+  // a.md 与基线持平不报；c.md 不在基线里（从 0 变成 2）要报。
   assert.deepEqual(ratchetViolations(counts, baseline), ['c.md：0 → 2']);
+});
+
+test('ratchet also reports decreases so the baseline gets tightened', () => {
+  const counts = new Map([['a.md', 1]]);
+  // 只拦「变多」时，清理存量后基线不会跟着降——下次加回同样数量也不会红，
+  // 棘轮就失去持续约束力（ADR-ARCH-513）。
+  assert.deepEqual(ratchetViolations(counts, { 'a.md': 5 }), [
+    'a.md：存量从 5 降到 1，请把基线收紧到 1（否则下次加回同样数量不会红，棘轮就失去约束力）',
+  ]);
+});
+
+test('baseline with a malformed key or count fails instead of silently passing', () => {
+  // 一次手误把基线的键写成 Object.entries(array) 的产物（`a.md,1`）、值变成 0..7，
+  // 棘轮只拦「超过基线」于是照样通过——基线坏了比不装还危险。
+  const broken = { 'a.md,1': 3, 'b.md': 0, 'c.md': 1.5, 'd.md': 2 };
+  assert.deepEqual(validateBaseline(broken), [
+    '基线里的键不像文件路径（疑似 Object.entries 的产物）：a.md,1',
+    '基线里的条数必须是正整数：b.md = 0',
+    '基线里的条数必须是正整数：c.md = 1.5',
+  ]);
+  // 合法基线不报。
+  assert.deepEqual(validateBaseline({ 'a.md': 1 }), []);
+  assert.deepEqual(validateBaseline(null), ['基线必须是一个对象']);
+  assert.deepEqual(validateBaseline([]), ['基线必须是一个对象']);
 });
 
 test('ratchet reports an increase with both numbers so the diff is self-explaining', () => {
