@@ -444,6 +444,7 @@
 - [ADR-ARCH-459](#adr-arch-459) 一轮评估开头的「清理 + 开关」只留一处：`prepare_round`
 - [ADR-ARCH-460](#adr-arch-460) 删掉安卓 6 个零引用的 internal 函数
 - [ADR-ARCH-461](#adr-arch-461) 复核 ADR-ARCH-460 的删除是否符合 ADR-ARCH-408 的「未接线 vs 被替代」标准
+- [ADR-ARCH-462](#adr-arch-462) 十处「挂载读一次 + 卸载保护」不收拢：Deletion Test 的反例
 
 ---
 
@@ -10186,3 +10187,37 @@ ADR-ARCH-460 删了 6 个零引用函数，**当时没有对照这条标准**。
 它们从开源首次提交起就是孤儿、无替代物，属「未接线」。要删需要产品判断「那个屏幕还做不做」。
 
 **验证**：本批无代码改动，仅复核与记录。
+
+## ADR-ARCH-462 十处「挂载读一次 + 卸载保护」不收拢：Deletion Test 的反例
+
+**背景**：前端 10 处写着**逐字相同**的三行：
+
+```ts
+let active = true;
+invoke<T>('cmd').then((v) => { if (active) setX(v); }).catch((e) => { if (active) setError(...); });
+return () => { active = false; };
+```
+
+分布在 `useQuota` / `useQuotaSourceDetections` / `usePeriodReport` / `useUsageAnomalies` /
+`useQuotaClaudeStatusline` / `useAlertWebhooks` / `CostHelpButton` / `PriceTableStatusRow` /
+`QuotaBalanceCard` / `QuotaExperimentalPlansCard`。
+
+**为什么看起来该收**：ADR-ARCH-432/433/434 刚把**请求竞态**（多次请求间防旧响应覆盖新响应）
+全仓收进 `beginRequest` / `invalidateRequest` / `isCurrentRequest`。这 10 处形似。
+
+**为什么不该收**：
+
+1. **语义不同**：那三个函数是**世代号**机制，需要 `useRef` 存世代、每次请求自增、
+   用 `isCurrentRequest(gen, id)` 比较。这 10 处只在挂载时读一次，
+   只需要一个布尔值表达「卸载后别 setState」。用世代号要引入 `useRef`，
+   比局部变量更重。
+2. **Deletion Test 不通过**：收成一个 hook 需要传命令名、解析器、成功回调、失败回调、
+   错误文案（这 10 处里有 `t('quotaSync.alertReadFailed')`、`t('webhook.error.load')`、
+   `userFacingErrorText` 等不同来源）。删掉这个抽象后，每个调用点**仍然要写**
+   `invoke` + `then/catch` + `active` 检查——复杂性没有消失，只是换了个名字。
+3. `let active = true` 是 React 社区的标准惯用法，三行、零抽象成本、读的人一眼懂。
+
+**结论**：`beginRequest` 系列收的是「多次请求的先后」，这 10 处是「一次请求的生死」。
+两件事，不合并。
+
+**验证**：本批无代码改动，仅核实与记录。
