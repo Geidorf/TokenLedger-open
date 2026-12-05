@@ -16,6 +16,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { collectFiles } from './collect-files.mjs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -200,40 +201,22 @@ export function kotlinChineseLiterals(source) {
 export function scanAndroidDirectory(root) {
   const counts = {};
   const base = path.join(root, 'apps', 'android', 'app', 'src', 'main');
-  const walk = (dir) => {
-    let entries = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { walk(full); continue; }
-      if (!entry.name.endsWith('.kt')) continue;
-      const relative = path.relative(root, full).replaceAll('\\', '/');
-      const hits = kotlinChineseLiterals(fs.readFileSync(full, 'utf8'));
-      if (hits) counts[relative] = hits;
-    }
-  };
-  walk(base);
+  for (const full of collectFiles(base, { accept: (name) => name.endsWith('.kt') })) {
+    const relative = path.relative(root, full).replaceAll('\\', '/');
+    const hits = kotlinChineseLiterals(fs.readFileSync(full, 'utf8'));
+    if (hits) counts[relative] = hits;
+  }
   return counts;
 }
 
 export function scanDirectory(root) {
   const counts = {};
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { walk(full); continue; }
-      if (!/\.tsx?$/u.test(entry.name)) continue;
-      const relative = path.relative(root, full).replaceAll('\\', '/');
-      if (SKIP.some((pattern) => pattern.test(relative))) continue;
-      const hits = chineseLiterals(fs.readFileSync(full, 'utf8'), relative);
-      if (hits.length) counts[relative] = hits.length;
-    }
-  };
-  walk(path.join(root, 'src'));
+  for (const full of collectFiles(path.join(root, 'src'), { accept: (name) => /\.tsx?$/u.test(name) })) {
+    const relative = path.relative(root, full).replaceAll('\\', '/');
+    if (SKIP.some((pattern) => pattern.test(relative))) continue;
+    const hits = chineseLiterals(fs.readFileSync(full, 'utf8'), relative);
+    if (hits.length) counts[relative] = hits.length;
+  }
   return counts;
 }
 
@@ -284,40 +267,28 @@ export function validateBaseline(baseline, options = {}) {
 /** 扫全部参与统计的源文件，找出内联的 en-US / zh-CN 三元组。 */
 export function scanInlineLocales(root) {
   const found = [];
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { walk(full); continue; }
-      if (!/\.tsx?$/u.test(entry.name)) continue;
-      const relative = path.relative(root, full).replaceAll('\\', '/');
-      if (SKIP.some((pattern) => pattern.test(relative))) continue;
-      // localeForLang 本身就在这里定义，它当然是「一处三元组」。
-      if (relative === 'src/utils/format.ts') continue;
-      for (const hit of inlineLocaleTernaries(fs.readFileSync(full, 'utf8'), relative)) {
-        found.push({ file: relative, ...hit });
-      }
+  for (const full of collectFiles(path.join(root, 'src'), { accept: (name) => /\.tsx?$/u.test(name) })) {
+    const relative = path.relative(root, full).replaceAll('\\', '/');
+    if (SKIP.some((pattern) => pattern.test(relative))) continue;
+    // localeForLang 本身就在这里定义，它当然是「一处三元组」。
+    if (relative === 'src/utils/format.ts') continue;
+    for (const hit of inlineLocaleTernaries(fs.readFileSync(full, 'utf8'), relative)) {
+      found.push({ file: relative, ...hit });
     }
-  };
-  walk(path.join(root, 'src'));
+  }
   return found;
 }
 
 /** 扫全部参与统计的源文件，找出模块级表里直接调 `t()` 的写法。 */
 export function scanFrozenTables(root) {
   const found = [];
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { walk(full); continue; }
-      if (!/\.tsx?$/u.test(entry.name)) continue;
-      const relative = path.relative(root, full).replaceAll('\\', '/');
-      if (SKIP.some((pattern) => pattern.test(relative))) continue;
-      for (const hit of frozenLanguageTables(fs.readFileSync(full, 'utf8'), relative)) {
-        found.push({ file: relative, ...hit });
-      }
+  for (const full of collectFiles(path.join(root, 'src'), { accept: (name) => /\.tsx?$/u.test(name) })) {
+    const relative = path.relative(root, full).replaceAll('\\', '/');
+    if (SKIP.some((pattern) => pattern.test(relative))) continue;
+    for (const hit of frozenLanguageTables(fs.readFileSync(full, 'utf8'), relative)) {
+      found.push({ file: relative, ...hit });
     }
-  };
-  walk(path.join(root, 'src'));
+  }
   return found;
 }
 

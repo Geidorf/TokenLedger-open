@@ -197,6 +197,7 @@
 - `check-unused-exports.mjs`
 - `check-unused-exports.test.mjs`
 - `codex-config-rpc-smoke.mjs`
+- `collect-files.mjs`
 - `extract-apk-dex.mjs`
 - `find-private-android-release-run.mjs`
 - `find-private-android-release-run.test.mjs`

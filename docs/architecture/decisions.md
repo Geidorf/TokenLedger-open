@@ -411,6 +411,7 @@
 - [ADR-ARCH-426](#adr-arch-426) 收完 `errorText.ts` 注释里说的「8 处手写」剩余两处
 - [ADR-ARCH-427](#adr-arch-427) APK 的 ZIP 中央目录解析只留一份：`apk-zip-entries.mjs`
 - [ADR-ARCH-428](#adr-arch-428) `--flag value` 解析只留一份：`parse-flag-pairs.mjs`
+- [ADR-ARCH-429](#adr-arch-429) 判据脚本的目录遍历收进 `collect-files.mjs`（先迁 `check-hardcoded-copy`）
 
 ---
 
@@ -9344,3 +9345,25 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **验证**：`test:release-readiness` 12 条、`release-lineage.test.mjs` 4 条全绿
 （含 `parseReleaseArgs` 对非法参数的 `assert.throws` 三条）。
+
+## ADR-ARCH-429 判据脚本的目录遍历收进 `collect-files.mjs`（先迁 `check-hardcoded-copy`）
+
+**背景**：目录遍历在判据脚本里出现 **19 次**——`check-architecture.mjs` 10 处、
+`check-hardcoded-copy.mjs` 5 处、`check-effective-tokens.mjs` 1 处。
+各处差异只有三件事：跳过哪些目录、要哪些文件、返回绝对还是相对路径。
+
+**为什么值得收**：判据脚本本身就是「可执行架构」的一部分——**它写错时不会有人发现**，
+门禁只会静默少扫文件。「跳过哪些目录」这类决定散在 19 处时，
+改错一处就会让那条判据的覆盖面悄悄缩小，而没有任何信号。
+
+**做法**：抽出 `scripts/collect-files.mjs`（56 行），导出参数化的 `collectFiles(root, options)`：
+`accept`（文件名过滤）、`skipDir`（默认跳 `node_modules` 与点开头）、`relative` / `relativeBase`、
+`tolerant`（读不到目录时静默返回——判据不该因缺目录而崩）。
+
+**这轮只迁 `check-hardcoded-copy` 的 4 处**（第 5 处是 TypeScript AST 遍历，不是目录遍历）：
+净删 29 行（55 删 / 26 增），**计数与迁移前完全一致**（桌面 434 条 / 20 文件、安卓 116 条 / 22 文件），
+`test:copy` 14 条全绿。
+
+**`check-architecture.mjs` 的 10 处留待下轮**：它的遍历与判据逻辑耦合更深
+（多处要在遍历中做 `path.relative` 与分层判定），且它是 39 条判据的宿主——
+一次改 10 处风险高于收益。分批做，每批用「计数不变」验证。
