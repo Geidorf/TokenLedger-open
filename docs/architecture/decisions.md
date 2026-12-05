@@ -475,6 +475,7 @@
 - [ADR-ARCH-490](#adr-arch-490) 任务池里有过时记录：核实两条「待清理/待决定」的现状
 - [ADR-ARCH-491](#adr-arch-491) 有上限的 HTTP 响应体读取只留一处：`bounded_http.rs`
 - [ADR-ARCH-492](#adr-arch-492) 「拆分模型名 + 找启用供应商」只留一处：`resolve_enabled_provider`
+- [ADR-ARCH-493](#adr-arch-493) 三组「模型名/接口地址」重复文案核实：都不合并，理由各不同
 
 ---
 
@@ -11067,3 +11068,25 @@ context.session_lease.ensure_current(app)?;
 
 **验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
 `cargo test --lib -- --test-threads=1` 1,767 passed / 0 failed（与基线一致）。
+
+## ADR-ARCH-493 三组「模型名/接口地址」重复文案核实：都不合并，理由各不同
+
+**背景**：ADR-ARCH-491/492 连续两轮沿「重复文案 → 重复逻辑」找到实质改进。
+这轮把 23 条重复文案里剩下的三组「模型名/接口地址」逐个核实，**结论都不合并**，
+但**理由各不相同**——写清楚是为了让下一个人不必重新推导。
+
+| 重复文案 | 出现处 | 为什么不合并 |
+|---|---|---|
+| 模型名「{model}」无效。 | `gateway/mod.rs` / `gateway/store.rs` | **两个不同对象的校验**：前者校验**请求里的模型名**（上限 160 字节、查空白与控制字符），后者校验**供应商配置里保存的模型列表**（上限 128 字节、只查空白）。阈值与检查项都不同，合并会强行统一两个本该不同的上限 |
+| 接口地址缺少主机名。 | `gateway/policy.rs`（`classify` 与 `resolve`）| **同一文件内同一行写两次**（`url.host_str().ok_or_else(...)`）。抽成 `host_of(url)` 技术上可行，但两行极简、抽完多一层间接——按 Deletion Test，删掉抽象后扩散的量只有 2 行，不值得 |
+| 供应商接口地址无效。 | `gateway/probe.rs`（`models_url`）/ `gateway/server.rs`（`upstream_url`）| **两条不同路径**：前者拼「模型列表端点」、后者拼「实际转发端点」，按 wire 类型拼不同后缀，只是共用同一个错误文案 |
+
+**`policy.rs` 那组值得单独说**：它是**同一文件内的真重复**（`resolve` 最后会调 `classify`，
+而两者开头都查 `host_str`）。但收拢它要给一个 2 行的操作加一层间接，
+而收益只是「错误文案只有一个地方」——这两行的错误文案不会被单独改动。**判定不值得。**
+
+**判断标准（再补一条）**：收拢的收益要看**这段逻辑有多容易被写错**，
+不只是「有两份」。`resolve_enabled_provider`（ADR-ARCH-492）值得收是因为它有七行且
+两个阶段漂开会导致「校验通过但转发拒绝」；`host_str` 那两行不值得是因为它只有一行且不会漂开。
+
+**验证**：本批无代码改动，仅核实与记录；`cargo test --lib` 1,767 passed（基线正常）。
