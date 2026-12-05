@@ -449,6 +449,7 @@
 - [ADR-ARCH-464](#adr-arch-464) 网关备份清单只留一处：`AgentBackup` 进 contract 层
 - [ADR-ARCH-465](#adr-arch-465) 统计响应的 meta 公共字段只留一处：`StatsMeta`
 - [ADR-ARCH-466](#adr-arch-466) 行为分析的度量字段只留一处：`BehaviorMetrics`
+- [ADR-ARCH-467](#adr-arch-467) 降级响应的公共部分只留一处：`UnavailableEnvelope` 与 `EntityRef`
 
 ---
 
@@ -10317,3 +10318,28 @@ return () => { active = false; };
 
 **验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
 `vitest run` 2,376 条全绿、`check:architecture` 通过（状态页 `types.ts` 行数同步 1,521→1,526）。
+
+## ADR-ARCH-467 降级响应的公共部分只留一处：UnavailableEnvelope 与 EntityRef
+
+**背景**：`src/types.ts` 里还有两处逐字重复：
+
+1. `status: 'unavailable'` / `reasonCode?` / `unavailable: { code, message }` ——
+   在 `UsageDetailsUnavailable` 与 `EntityDashboardUnavailable` 各写一遍；
+2. `entity: { kind: EntityKind; tool?: string | null; model?: string | null }` ——
+   在 `EntityDashboard` 与 `EntityDashboardUnavailable` 各写一遍。
+
+**为什么值得收**：第二处尤其要紧——`EntityDashboard` 与 `EntityDashboardUnavailable`
+是**同一个 RPC 的成功与降级分支**。两个分支的实体标识必须一致，
+否则「降级时换个实体显示」这种错位不会被任何测试发现（降级路径本来就少走）。
+
+**做法**：新增 `UnavailableEnvelope`（那三个字段）与 `EntityRef`（那三个字段），四处改为 extends / 引用。
+
+**没有一起收的**：
+
+- `EntitySelector`（`{ kind, id }`）是**查询入参**，响应里不返回 `id`、给的是 `tool` / `model` 名字，
+  语义不同，不能复用 `EntityRef`。
+- 两个 `*Unavailable` 各自的**降级字段集**（`items: []` / `summary: null` 等）完全不同，
+  那是各自 RPC 的响应形状。
+
+**验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
+`vitest run` 2,376 条全绿、`check:architecture` 通过（状态页 `types.ts` 行数同步 1,526→1,539）。

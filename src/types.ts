@@ -304,10 +304,7 @@ export interface UsageDetailsResponse {
 }
 
 /** Honest legacy-cloud shape: v2-only fields are null, never fake success values. */
-export interface UsageDetailsUnavailable {
-  status: 'unavailable';
-  reasonCode?: string;
-  unavailable: { code: string; message: string };
+export interface UsageDetailsUnavailable extends UnavailableEnvelope {
   items: [];
   nextCursor: null;
   hasMore: null;
@@ -366,11 +363,7 @@ export interface CompositionItem {
 
 export interface EntityDashboard {
   status?: 'ok';
-  entity: {
-    kind: EntityKind;
-    tool?: string | null;
-    model?: string | null;
-  };
+  entity: EntityRef;
   summary: Summary;
   comparison?: UsageComparison | null;
   composition: {
@@ -395,15 +388,8 @@ export interface EntityDashboard {
   meta?: StatsMeta;
 }
 
-export interface EntityDashboardUnavailable {
-  status: 'unavailable';
-  reasonCode?: string;
-  unavailable: { code: string; message: string };
-  entity: {
-    kind: EntityKind;
-    tool?: string | null;
-    model?: string | null;
-  };
+export interface EntityDashboardUnavailable extends UnavailableEnvelope {
+  entity: EntityRef;
   summary: null;
   comparison: null;
   composition: null;
@@ -1523,4 +1509,31 @@ export interface BehaviorMetrics {
   sessionCount: number;
   cost: number | null;
   share: number | null;
+}
+
+/**
+ * 实体看板响应里「查的是哪个实体」。
+ *
+ * 与查询入参 EntitySelector（{ kind, id }）不同：响应里不返回 id，
+ * 而是给出 tool / model 的名字（可空）。此前在 EntityDashboard 与
+ * EntityDashboardUnavailable 里逐字出现两次——它们是同一个 RPC 的成功与降级分支，
+ * 实体标识必须一致，否则「降级时换个实体显示」这种错位不会被任何测试发现。
+ */
+export interface EntityRef {
+  kind: EntityKind;
+  tool?: string | null;
+  model?: string | null;
+}
+
+/**
+ * 云端 RPC 的降级响应公共部分。
+ *
+ * status 固定为 unavailable，reasonCode 是机器可读的原因，unavailable 是给用户看的一句。
+ * 此前在 UsageDetailsUnavailable 与 EntityDashboardUnavailable 里逐字出现两次。
+ * 各响应仍各自声明「降级为 null 的字段集」——那是各自 RPC 的响应形状，不合并。
+ */
+export interface UnavailableEnvelope {
+  status: 'unavailable';
+  reasonCode?: string;
+  unavailable: { code: string; message: string };
 }
