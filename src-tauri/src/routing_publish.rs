@@ -55,9 +55,6 @@ pub fn routing_publish_status(
 
 pub(crate) use crate::cloud_rpc::RpcError;
 
-async fn read_bounded(response: reqwest::Response) -> Result<Vec<u8>, RpcError> {
-    crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await
-}
 /// 本模块认得的服务端错误码前缀；别的文本一律折叠成 `HTTP {status}`。
 fn classify_failure(status: u16, body: &[u8]) -> RpcError {
     crate::cloud_rpc::classify_failure(status, body, |message| {
@@ -103,7 +100,7 @@ pub(crate) async fn call_rpc(
         .await
         .map_err(|error| RpcError::Failed(format!("连接云端失败：{}", error.without_url())))?;
     let status = response.status().as_u16();
-    let bytes = read_bounded(response).await?;
+    let bytes = crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await?;
     lease.ensure_current(app).map_err(RpcError::Failed)?;
     if !(200..300).contains(&status) {
         return Err(classify_failure(status, &bytes));

@@ -471,9 +471,6 @@ impl UploadState {
 
 use crate::cloud_rpc::RpcError;
 
-async fn read_bounded(response: reqwest::Response) -> Result<Vec<u8>, RpcError> {
-    crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await
-}
 /// 本 RPC 认得的那组服务端错误码；别的文本一律折叠成 `HTTP {status}`。
 fn classify_failure(status: u16, body: &[u8]) -> RpcError {
     crate::cloud_rpc::classify_failure(status, body, |message| {
@@ -526,7 +523,7 @@ async fn call_rpc(
         .await
         .map_err(|_| RpcError::Failed("连接云端失败".to_string()))?;
     let status = response.status().as_u16();
-    let bytes = read_bounded(response).await?;
+    let bytes = crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await?;
     lease
         .ensure_current(app)
         .map_err(|_| RpcError::AccountChanged)?;

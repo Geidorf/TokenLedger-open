@@ -455,6 +455,7 @@
 - [ADR-ARCH-470](#adr-arch-470) 数值判定谓词只留一处：`contracts/numeric.ts`
 - [ADR-ARCH-471](#adr-arch-471) 延迟动作的世代号只留一处：`generation.rs`
 - [ADR-ARCH-472](#adr-arch-472) 导入类存储的布局只留一处：`commands/import_store.rs`
+- [ADR-ARCH-473](#adr-arch-473) 删掉两处 `read_bounded` 转发包装：Deletion Test 的正例
 
 ---
 
@@ -10470,3 +10471,34 @@ val item = obj.optJSONObject(key) ?: continue; ... }`。
 **验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
 `cargo test --lib -- --test-threads=1` 1,766 passed / 0 failed（与基线一致）、
 `check:architecture` 通过（状态页 `commands/mod.rs` 行数同步 10,071→10,072）。
+
+## ADR-ARCH-473 删掉两处 read_bounded 转发包装：Deletion Test 的正例
+
+**背景**：`routing_publish` 与 `usage_dimensions_publish` 各写一份**逐字相同**的三行：
+
+```rust
+async fn read_bounded(response: reqwest::Response) -> Result<Vec<u8>, RpcError> {
+    crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await
+}
+```
+
+两处各只有 **1 个调用点**，且这个包装只做一件事——把本模块的 `MAX_RESPONSE_BYTES` 绑进去。
+
+**为什么删而不是抽共享函数**：按 Deletion Test，**删掉这一层后复杂性消失**（不会扩散）——
+调用点直接写 `cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await?` 即可，
+少一层间接。而抽成共享函数反而要给两个模块各自的上限做参数化，比现状更绕。
+
+**做法**：删两处包装，两个调用点改为直接调 `crate::cloud_rpc::read_bounded`。净减 6 行。
+
+**没有一起收的**：两处的 `classify_failure` 闭包不同（`routing_publish` 认
+`routing_snapshot_` / `budget_snapshot_` 前缀，`usage_dimensions_publish` 认自己的三个错误码）——
+那是各自 RPC 的错误码集合，有意的差异。
+
+**同批扫描出的其他「逐字相同」不收**：
+
+- `day`（`budget.rs` / `period_report.rs`）两处都在 **`#[cfg(test)]` 模块里**，是测试辅助函数。
+- `commands/mod.rs` 与 `commands/stats_perf_oracle.rs` 的 4 组是**测试 oracle 刻意复刻生产实现**——
+  删掉 oracle 就失去对比基准，那正是它的用途。
+
+**验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
+`cargo test --lib -- --test-threads=1` 1,766 passed / 0 failed（与基线一致）。
