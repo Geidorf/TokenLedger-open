@@ -396,6 +396,7 @@
 - [ADR-ARCH-411](#adr-arch-411) 第 38 条判据扩到三份 fixture，并纠正一次错误的收紧
 - [ADR-ARCH-412](#adr-arch-412) 模型成本分布：给跨端双实现建一份黄金用例
 - [ADR-ARCH-413](#adr-arch-413) 命中缓存读写拆分：第二条跨端黄金用例
+- [ADR-ARCH-414](#adr-arch-414) 工具身份色槽位：安卓改读共享 fixture，三端同源
 
 ---
 
@@ -8962,3 +8963,24 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **验证**：桌面 24 条、安卓 12 条全绿；负向验证（把第 1 条的 `expectSplit` 改成 false）
 安卓立刻 FAILED，恢复后两端都绿。第 38 条判据纳入这张表。
+
+## ADR-ARCH-414 工具身份色槽位：安卓改读共享 fixture，三端同源
+
+**背景**：`fixtures/tool-chart-slots-v1/slots.json` 是**桌面、Rust、安卓三端共用**的工具色槽位向量
+（规范化 → 别名 → 注册表 → FNV-1a 哈希 → 撞槽顺延 → 第 9 名归「其他」）。桌面与 Rust 早就读它，
+**安卓却一直留着内联副本**——注册表、别名、哈希向量、trimProbes 四份都手抄在 `LedgerTokensTest.kt` 里。
+
+**最有意思的一点**：这份 fixture 的 `note` 写着 trimProbes 是「ported verbatim from Android」——
+**安卓是这份 fixture 的源头**，它把向量搬出去之后自己却没改成读文件。于是三端里只有源头在漂。
+
+**做法**：新增 `LedgerTokensTest.chartSlotsMatchTheSharedFixture`，五组向量（注册表、别名、哈希、
+撞槽与回绕、九工具视图、trimProbes）全部从 fixture 读；原有的内联副本保留——
+它们断言的是**比 fixture 更细的东西**（500 个名字的稳定性、大小写与空白的各种组合），不是同一份真相。
+
+**判据的两处适配**：
+- 这份 fixture 的向量不是 `cases` 数组而是几组命名对象，`casesKey` 给 `registered`；
+- 桌面侧读它的是 `tests/frontend-contracts.test.mjs`（**`.mjs`**，不在 `src/**` 下）——
+  判据的扫描范围因此补上 `.mjs`，surface 声明为 `tests`。
+
+**验证**：`LedgerTokensTest` 26 条全绿；负向验证（把 `registered.codex` 改成 5）立刻 FAILED，
+恢复后干净；判据自测 88 条全绿。

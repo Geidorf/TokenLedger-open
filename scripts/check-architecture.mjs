@@ -1707,6 +1707,17 @@ export const GOLDEN_FIXTURES = [
     casesKey: 'cases',
     surfaces: ['src', 'apps/android/app/src'],
   },
+  {
+    // 工具身份色槽位：桌面 types.ts、Rust wallpaper/tool_chart.rs、安卓 AuditPresentation.kt
+    // 三端各有一份实现（规范化 → 别名 → 注册表 → FNV-1a 哈希 → 撞槽顺延 → 第 9 名归「其他」）。
+    name: 'tool-chart-slots-v1',
+    file: 'slots.json',
+    // 这份 fixture 的向量不是数组而是几组命名对象，所以只核存在与非空由 casesKey 兜不住；
+    // 这里给一个一定存在的键，判定退化为「文件存在 + schema 一致 + 三端都在读」。
+    casesKey: 'registered',
+    // 桌面侧读它的是 tests/frontend-contracts.test.mjs（契约测试），不是 src/**。
+    surfaces: ['tests', 'src-tauri/src', 'apps/android/app/src'],
+  },
 ];
 
 export function findGoldenFormatFixtureDrift(
@@ -1764,7 +1775,8 @@ export function findGoldenFormatFixtureDrift(
             walk(full);
             continue;
           }
-          if (!/\.(ts|tsx|rs|kt)$/u.test(entry.name)) continue;
+          // 契约测试是 .mjs，也要认——桌面侧读工具色槽位 fixture 的正是 tests/frontend-contracts.test.mjs。
+          if (!/\.(ts|tsx|rs|kt|mjs)$/u.test(entry.name)) continue;
           let text;
           try {
             text = readFile(full);

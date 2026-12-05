@@ -35,6 +35,7 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 
 /**
@@ -730,4 +731,79 @@ class LedgerTokensTest {
         Regex("""<color name="(\w+)">(#[0-9A-Fa-f]{6,8})</color>""")
             .findAll(resourceFile(path).readText())
             .associate { it.groupValues[1] to it.groupValues[2].uppercase() }
+
+    /**
+     * 工具身份色表的跨端黄金用例：与桌面、Rust 读同一份 `fixtures/tool-chart-slots-v1/slots.json`。
+     *
+     * 这份 fixture 的 trimProbes 原本就**是从这里搬出去的**（见它的 note），但安卓侧此后一直留着内联副本——
+     * 桌面与 Rust 早就改成读文件了。注册表、别名、哈希向量、撞槽与九工具视图五组向量都从这里读，
+     * 三端改规则必须一起过。
+     */
+    @Test
+    fun chartSlotsMatchTheSharedFixture() {
+        val file = generateSequence(File("").absoluteFile) { it.parentFile }
+            .take(8)
+            .map { File(it, "fixtures/tool-chart-slots-v1/slots.json") }
+            .firstOrNull { it.isFile }
+            ?: error("找不到 fixtures/tool-chart-slots-v1/slots.json（当前目录 ${File("").absolutePath}）")
+        val fixture = JSONObject(file.readText(Charsets.UTF_8))
+
+        // 注册表：名字（含大写与首尾空白）都落到同一个槽。
+        val registered = fixture.getJSONObject("registered")
+        assertTrue("注册表非空", registered.length() > 0)
+        for (name in registered.keys()) {
+            val slot = registered.getInt(name)
+            assertEquals(name, slot, toolChartSlot(name))
+            assertEquals("$name 大写", slot, toolChartSlot(name.uppercase()))
+            assertEquals("$name 首尾空白", slot, toolChartSlot("  ${name.uppercase()}\t"))
+        }
+
+        // 别名：与本名同槽（含大写加空白）。
+        val aliases = fixture.getJSONObject("aliases")
+        assertTrue("别名表非空", aliases.length() > 0)
+        for (alias in aliases.keys()) {
+            val slot = aliases.getInt(alias)
+            assertEquals(alias, slot, toolChartSlot(alias))
+            assertEquals("$alias 大写加空白", slot, toolChartSlot(" ${alias.uppercase()} "))
+        }
+
+        // 未注册名字走哈希。
+        val hashed = fixture.getJSONObject("hashedUnregistered")
+        assertTrue("哈希向量非空", hashed.length() > 0)
+        for (name in hashed.keys()) {
+            assertEquals(name, hashed.getInt(name), toolChartSlot(name))
+        }
+
+        // 撞槽顺延与 8 → 1 回绕。
+        val collision = fixture.getJSONObject("collisionAndWrap")
+        val collisionNames = collision.getJSONArray("namesInRankOrder")
+        val collisionSlots = collision.getJSONArray("slots")
+        assertEquals(
+            collision.getString("comment"),
+            (0 until collisionSlots.length()).map { collisionSlots.getInt(it) },
+            assignToolChartSlots((0 until collisionNames.length()).map { collisionNames.getString(it) })
+        )
+
+        // 九工具视图：第 9 名起一律「其他」。
+        val nine = fixture.getJSONObject("nineToolView")
+        val nineNames = nine.getJSONArray("namesInRankOrder")
+        val nineAssignment = nine.getJSONArray("assignment")
+        assertEquals(
+            nine.getString("comment"),
+            (0 until nineAssignment.length()).map { index ->
+                // 第 9 名起 fixture 写字符串 "other"（桌面 slot 类型是 1..8 | 'other'），安卓用哨兵值表示。
+                val value = nineAssignment.get(index)
+                if (value is String) LEDGER_CHART_SLOT_OTHER else (value as Number).toInt()
+            },
+            assignToolChartSlots((0 until nineNames.length()).map { nineNames.getString(it) })
+        )
+
+        // trim 探针：ECMAScript 字符集边界（U+FEFF 去、U+001C–U+001F 不去）。
+        val probes = fixture.getJSONObject("trimProbes").getJSONArray("cases")
+        assertTrue("trim 探针非空", probes.length() > 0)
+        for (index in 0 until probes.length()) {
+            val probe = probes.getJSONObject(index)
+            assertEquals(probe.getString("name"), probe.getInt("slot"), toolChartSlot(probe.getString("name")))
+        }
+    }
 }
