@@ -1805,6 +1805,64 @@ export function findDocPathDrift(root = ROOT, readFile = (file) => fs.readFileSy
   return drift;
 }
 
+/**
+ * 「当前事实」类文档里，同一级标题不得出现两次。
+ *
+ * `backlog.md` 曾把「已知不稳定用例 / 归属待纠正 / 死代码审计 / 验收状态 / 工具链遗留 /
+ * 文案迁移」六个小节连同正文**逐字抄了两份**（约 90 行），两份还各自漂了一点：第二份少了
+ * 一行安卓截图抖动记录。读者按标题跳过去只会看到其中一份，改其中一份也不会有人知道另一份
+ * 存在——任务池一旦读不出「还剩什么」，它就不再是任务池（这正是 backlog 自己开头写的话）。
+ *
+ * 范围沿用 `currentTruthDocs()`：那已经是「哪些文档描述现状」的唯一清单，本条不另立一份。
+ * `decisions.md` 与 `history.md` 因此天然不在范围内——每条 ADR 都用同一组小标题
+ * （「一条通用判断 / 判据 / 处置」），那里的重复是体例不是熵。
+ *
+ * 只认 ATX（`#`）标题，且**围栏代码块里的 `# 注释` 不算标题**；同级同文才算重复，
+ * 不同级同名（`## 判据` 与 `### 判据`）是两个不同的节，不报。
+ */
+const ATX_HEADING = /^(#{1,6})\s+(.*?)\s*#*$/u;
+const FENCE_MARKER = /^\s{0,3}(`{3,}|~{3,})/u;
+
+export function findDuplicateDocHeadings(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const drift = [];
+  for (const file of currentTruthDocs(root)) {
+    let text;
+    try {
+      text = readFile(path.join(root, file));
+    } catch {
+      continue;
+    }
+    const firstLineOf = new Map();
+    let fence = null;
+    const lines = text.split('\n');
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index];
+      const marker = FENCE_MARKER.exec(line);
+      if (marker) {
+        const symbol = marker[1][0];
+        if (fence === null) fence = symbol;
+        else if (fence === symbol) fence = null;
+        continue;
+      }
+      if (fence !== null) continue;
+      const heading = ATX_HEADING.exec(line);
+      if (!heading) continue;
+      const key = `${heading[1].length}:${heading[2]}`;
+      const first = firstLineOf.get(key);
+      if (first === undefined) {
+        firstLineOf.set(key, index + 1);
+        continue;
+      }
+      drift.push({
+        kind: 'duplicate-doc-heading',
+        signature: `${file}:${heading[2]}`,
+        detail: `${file} 里「${heading[2]}」出现了两次（第 ${first} 行与第 ${index + 1} 行）`,
+      });
+    }
+  }
+  return drift;
+}
+
 export function findAdrDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let decisions;
   try {
@@ -2110,6 +2168,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const statusPageDrift = findStatusPageDrift(root);
   const adrDrift = findAdrDrift(root);
   const docPathDrift = findDocPathDrift(root);
+  const duplicateHeadingDrift = findDuplicateDocHeadings(root);
   const testCountDrift = findTestCountDrift(root);
   const schemaVersionDrift = findSchemaVersionDrift(root);
   const mapModuleDrift = findMapModuleDrift(root);
@@ -2165,6 +2224,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...statusPageDrift,
     ...adrDrift,
     ...docPathDrift,
+    ...duplicateHeadingDrift,
     ...testCountDrift,
     ...schemaVersionDrift,
     ...mapModuleDrift,

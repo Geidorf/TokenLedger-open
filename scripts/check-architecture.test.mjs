@@ -32,6 +32,7 @@ import {
   findStatusPageDrift,
   findAdrDrift,
   findDocPathDrift,
+  findDuplicateDocHeadings,
   findTestCountDrift,
   findSchemaVersionDrift,
   findMapModuleDrift,
@@ -1211,4 +1212,36 @@ test('架构地图里的分层表必须与判据执行的分层一致', () => {
 
 test('真实仓库的架构地图分层表与判据一致', () => {
   assert.deepEqual(findLayerDocDrift(process.cwd()), []);
+});
+
+test('同一份文档里同级标题出现两次要报出来（围栏里的 # 不算）', () => {
+  const root = fixture({
+    'docs/architecture/backlog.md': [
+      '# 任务池',
+      '',
+      '## 已知不稳定用例',
+      '',
+      '正文',
+      '',
+      '```bash',
+      '# 注释里的井号不是标题',
+      '```',
+      '',
+      '### 判据',
+      '',
+      '## 已知不稳定用例',
+      '',
+      '又一份',
+      '',
+    ].join('\n'),
+  });
+  const drift = findDuplicateDocHeadings(root);
+  assert.equal(drift.length, 1);
+  assert.equal(drift[0].kind, 'duplicate-doc-heading');
+  assert.match(drift[0].signature, /backlog\.md:已知不稳定用例/u);
+  assert.match(drift[0].detail, /第 3 行与第 13 行/u);
+});
+
+test('真实仓库的当前事实类文档没有重复标题', () => {
+  assert.deepEqual(findDuplicateDocHeadings(process.cwd()), []);
 });
