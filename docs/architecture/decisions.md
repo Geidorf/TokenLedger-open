@@ -398,6 +398,7 @@
 - [ADR-ARCH-413](#adr-arch-413) 命中缓存读写拆分：第二条跨端黄金用例
 - [ADR-ARCH-414](#adr-arch-414) 工具身份色槽位：安卓改读共享 fixture，三端同源
 - [ADR-ARCH-415](#adr-arch-415) 缓存复用率：安卓海报的整数口径与桌面不一致，统一到一位小数
+- [ADR-ARCH-416](#adr-arch-416) 跨端口径漂移的系统性排查：四类形状与各自的结论
 
 ---
 
@@ -9008,3 +9009,42 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **验证**：`android testDebugUnitTest` 986 条、`lintDebug` 通过；
 负向验证（把期望改成 81.0）该用例立刻 FAILED，恢复后干净。
+
+## ADR-ARCH-416 跨端口径漂移的系统性排查：四类形状与各自的结论
+
+**背景**：ADR-ARCH-415 抓到一处真实的跨端漂移（缓存复用率：桌面一位小数、安卓整数）。
+那处是偶然撞见的，所以这一轮按四个形状系统地扫了一遍，确认还有没有同类。
+
+**四个形状与结论**：
+
+1. **同名字段的数字精度**（132 组同名字段）：只报「一端整数、一端小数」的比率类字段——
+   **0 组**。`Long` vs `number` 是语言差异（TS 没有 64 位整数），不是漂移；
+   纯计数字段（tokens / requests / activeDays）用 `Long` / `Int` 是正确选择。
+   **判据**：只比「整数 vs 小数」，且只看字段名含 percent/ratio/share/rate/reuse 的。
+
+2. **同名函数的返回类型**（15 组）：唯一命中是 `toolChartSlot`（`Int` vs `number`）——
+   槽位编号 1–8，语义上就该是整数。不是漂移。
+
+3. **百分比舍入方式的分布**：桌面 105 处 `Math.round`、40 处 `toFixed(1)`、9 处 `round(x*1000)/10`；
+   安卓 9 处 `Math.round`、4 处 `roundToLong`、3 处 `round(x*1000)/10`。
+   各种精度都有真实用途（状态判据要精确、通知文案要「不超过」），分布本身不说明问题。
+   抽查两处可疑的：`budget.rs` 用 `round`（状态判据）、`usage_anomaly.rs` 用 `floor`（通知文案，
+   「不超过」的口径）——**量纲与用途都不同，不合并**。
+
+4. **排序 tiebreak**：`liveWallpaper.ts` 用 `localeCompare(…, 'zh-CN')`、安卓 `ActivityRhythm.kt`
+   用 `thenBy { it.first }`——前者是动态壁纸取前 3 个工具，后者是节奏图的模型合计，
+   **不是同一个功能**，不构成跨端漂移。
+
+**安卓那 12 个零引用函数**：逐个查了有没有「已被替代」的证据（像 ADR-ARCH-408 的
+`V2QueryContext` 那样）——**没有**。它们都符合 `backlog.md` (S) 的「未接线」结论，继续保留。
+
+**结论**：上一轮那处是这一类里唯一的真实漂移，已修。跨端一致性现在由 6 份黄金用例 +
+第 38 条判据守着：`token-format-v1` / `estimated-usd-format-v1` / `tool-display-names-v1` /
+`model-cost-distribution-v1` / `model-cache-split-v1` / `tool-chart-slots-v1`。
+
+**可复用的判据（比结论更值钱）**：
+- **「语言差异」不是漂移**：`Long` vs `number`、`Int` vs `number` 是类型系统的差别；
+- **「不同功能」不是漂移**：名字或公式相似但用途不同（状态判据 vs 通知文案、壁纸 vs 节奏图）时，
+  合并会同时改坏两边；
+- **真正的漂移形状是**：同一个业务指标、同一个公式，精度或舍入方式不同，
+  **且两端测试都没有钉住那一维**（ADR-ARCH-415 的复用率正是这样）。
