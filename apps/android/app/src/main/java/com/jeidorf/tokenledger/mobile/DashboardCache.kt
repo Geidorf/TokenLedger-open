@@ -10,6 +10,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 
+/**
+ * 由「谁 + 查什么 + 哪个时区 + 哪个实体」四元组构造缓存键。
+ *
+ * `CalendarHeatmapRequestKey.cacheKey()` 与 `DashboardRequestKey.cacheKey()` 此前各写一份
+ * 逐字相同的五参数调用。两个请求键是不同的类型（前者多一个 `sourceQuery`），
+ * 但「缓存键由这四个字段决定」是同一件事——缓存键一旦漂开，
+ * 同一个响应会被当成两份（或读不到），而读不到只会表现为「偶发重新加载」。
+ */
+internal fun dashboardCacheKeyOf(
+    userId: String,
+    query: DashboardQuery,
+    timezoneId: String,
+    entity: DashboardEntity?
+): DashboardCacheKey = DashboardCacheKey.from(
+    userId = userId,
+    query = query,
+    timezoneId = timezoneId,
+    entity = entity
+)
+
 internal data class DashboardCacheKey(
     val userId: String,
     val range: RangeKey,

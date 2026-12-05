@@ -424,6 +424,7 @@
 - [ADR-ARCH-439](#adr-arch-439) 第 40 条判据：安卓资源键在同语言内必须唯一
 - [ADR-ARCH-440](#adr-arch-440) 两处「已有机器守、不必加判据」与一处需要产品判断的重复
 - [ADR-ARCH-441](#adr-arch-441) 阻塞任务封装只留一份：`blocking_task::run_blocking`
+- [ADR-ARCH-442](#adr-arch-442) 缓存键的构造只留一处：`dashboardCacheKeyOf`
 
 ---
 
@@ -9660,3 +9661,20 @@ tauri::async_runtime::spawn_blocking(job).await.map_err(|_| <文案>)?
 **顺带确认不统一的一处**：73 处 `spawn_blocking` 里只有 4 处显式映射 `JoinError`，
 其余用 `?` 或 `unwrap`——那 4 处的文案描述的是**各自不同的任务**（钥匙串、登录状态、项目索引），
 不是同一语义，不合并。
+
+## ADR-ARCH-442 缓存键的构造只留一处：`dashboardCacheKeyOf`
+
+**背景**：`CalendarHeatmapRequestKey.cacheKey()` 与 `DashboardRequestKey.cacheKey()`
+各写了一份**逐字相同**的五参数调用（`DashboardCacheKey.from(userId, query, timezoneId, entity)`）。
+
+**为什么值得收**：两个请求键是不同的类型（前者多一个 `sourceQuery`），
+但「缓存键由这四个字段决定」是**同一件事**。缓存键一旦漂开，同一个响应会被当成两份
+（或读不到），而读不到只会表现为「偶发重新加载」——不报错、不明显。
+
+**做法**：`DashboardCache.kt` 加 `dashboardCacheKeyOf(userId, query, timezoneId, entity)`；
+两处 `cacheKey()` 改为调它。
+
+**没有一起收的**：`WidgetStateRepository` 与 `WidgetRefreshWriter` 也调 `DashboardCacheKey.from`，
+但它们**没有自己的 `cacheKey()` 方法**——那是直接用 API，不是重复实现。
+
+**验证**：`testDebugUnitTest` 986 条、`lintDebug` 通过。

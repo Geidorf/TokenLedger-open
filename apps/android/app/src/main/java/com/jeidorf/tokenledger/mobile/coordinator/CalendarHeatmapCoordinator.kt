@@ -3,6 +3,7 @@ package com.jeidorf.tokenledger.mobile.coordinator
 import com.jeidorf.tokenledger.mobile.CalendarHeatmapUiState
 import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
 import com.jeidorf.tokenledger.mobile.DashboardCacheKey
+import com.jeidorf.tokenledger.mobile.dashboardCacheKeyOf
 import com.jeidorf.tokenledger.mobile.DashboardCachedSnapshot
 import com.jeidorf.tokenledger.mobile.DashboardDataSource
 import com.jeidorf.tokenledger.mobile.DashboardEntity
@@ -43,7 +44,7 @@ internal data class CalendarHeatmapRequestKey(
     val entity: DashboardEntity?,
     val timezoneId: String
 ) {
-    fun cacheKey(): DashboardCacheKey = DashboardCacheKey.from(
+    fun cacheKey(): DashboardCacheKey = dashboardCacheKeyOf(
         userId = userId,
         query = query,
         timezoneId = timezoneId,
