@@ -5,6 +5,7 @@
 //! small in-memory ring for the UI.
 
 use super::lock;
+use crate::poisoned_lock;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, RwLock};
@@ -744,10 +745,7 @@ impl Router {
     }
 
     pub fn groups(&self) -> Vec<RoutingGroup> {
-        self.groups
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        poisoned_lock::read(&self.groups).clone()
     }
 
     pub fn enabled_group(&self, id: &str) -> Option<RoutingGroup> {
@@ -772,10 +770,7 @@ impl Router {
         provider_ids: &[String],
     ) -> Result<Vec<RoutingGroup>, String> {
         validate_group(&group, provider_ids)?;
-        let mut groups = self
-            .groups
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut groups = poisoned_lock::write(&self.groups);
         let mut next = groups.clone();
         if let Some(existing) = next.iter_mut().find(|item| item.id == group.id) {
             *existing = group;
@@ -790,10 +785,7 @@ impl Router {
     }
 
     pub fn delete(&self, id: &str) -> Result<Vec<RoutingGroup>, String> {
-        let mut groups = self
-            .groups
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut groups = poisoned_lock::write(&self.groups);
         let next: Vec<RoutingGroup> = groups.iter().filter(|g| g.id != id).cloned().collect();
         if next.len() == groups.len() {
             return Err("找不到这个路由组。".to_string());

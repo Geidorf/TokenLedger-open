@@ -26,6 +26,7 @@ mod routing_health;
 mod server;
 mod store;
 
+use crate::poisoned_lock;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -65,9 +66,7 @@ pub use store::{
 /// 这段实现曾在 `probe`、`routing`、`routing_health` 各写一份；它定义的是**网关的锁语义**，
 /// 所以归到模块根。
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(mutex)
 }
 
 pub const DEFAULT_PORT: u16 = 3462;
@@ -184,13 +183,7 @@ impl Gateway {
         if current_port == port {
             return Ok(port);
         }
-        let was_running = matches!(
-            *self
-                .state
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-            RunState::Running { .. }
-        );
+        let was_running = matches!(*poisoned_lock::lock(&self.state), RunState::Running { .. });
         let should_restart = was_running
             || (self.enabled.load(Ordering::SeqCst) && !self.paused.load(Ordering::SeqCst));
         if should_restart {
@@ -240,16 +233,8 @@ impl Gateway {
     }
 
     fn stop(&self) {
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(run) = self
-            .listener
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .take()
-        {
+        let mut state = poisoned_lock::lock(&self.state);
+        if let Some(run) = poisoned_lock::lock(&self.listener).take() {
             run.gate.store(false, Ordering::SeqCst);
             run.listener.close();
             run.task.abort();
@@ -276,11 +261,7 @@ impl Gateway {
     }
 
     fn providers(&self) -> Vec<ProviderRecord> {
-        self.shared
-            .providers
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        poisoned_lock::read(&self.shared.providers).clone()
     }
 
     /// Recover only application-owned pending journals. With no journal this
@@ -314,10 +295,7 @@ impl Gateway {
     /// Starts listening once at least one provider is enabled; a no-op when
     /// already running or when model access is switched off.
     pub fn start_if_needed(&self) {
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = poisoned_lock::lock(&self.state);
         if !self.enabled.load(Ordering::SeqCst)
             || self.paused.load(Ordering::SeqCst)
             || matches!(*state, RunState::Running { .. })
@@ -360,10 +338,7 @@ impl Gateway {
         let task = tauri::async_runtime::spawn(async move {
             server::serve_owned(serving_listener, shared, token, serving_gate).await;
         });
-        *self
-            .listener
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(ListenerRun {
+        *poisoned_lock::lock(&self.listener) = Some(ListenerRun {
             task,
             gate,
             listener,
@@ -374,10 +349,7 @@ impl Gateway {
     pub fn status(&self) -> GatewayStatus {
         let providers = self.providers();
         let configured_port = self.port.load(Ordering::SeqCst);
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let state = poisoned_lock::lock(&self.state);
         let (running, port, token_hint, error) = match &*state {
             RunState::Running { port, token_hint } => (true, *port, Some(token_hint.clone()), None),
             RunState::Failed(error) => (false, configured_port, None, Some(error.clone())),
@@ -412,11 +384,7 @@ impl Gateway {
     pub fn upsert_provider(&self, record: ProviderRecord) -> Result<Vec<ProviderView>, String> {
         let id = record.id.clone();
         let moved = {
-            let mut providers = self
-                .shared
-                .providers
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut providers = poisoned_lock::write(&self.shared.providers);
             let moved = providers
                 .iter()
                 .find(|old| old.id == id)
@@ -474,11 +442,7 @@ impl Gateway {
 
     pub fn delete_provider(&self, id: &str) -> Result<Vec<ProviderView>, String> {
         {
-            let mut providers = self
-                .shared
-                .providers
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut providers = poisoned_lock::write(&self.shared.providers);
             let next: Vec<ProviderRecord> = providers
                 .iter()
                 .filter(|provider| provider.id != id)
@@ -523,10 +487,7 @@ impl Gateway {
     }
 
     fn local_base_url(&self) -> String {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let state = poisoned_lock::lock(&self.state);
         let port = match &*state {
             RunState::Running { port, .. } => *port,
             _ => self.port.load(Ordering::SeqCst),
@@ -909,10 +870,7 @@ pub fn gateway_set_model_access(
 ) -> Result<crate::settings::AppSettings, String> {
     ensure_main(&window)?;
     let settings = crate::settings::update_model_access_enabled(&app, enabled)?;
-    settings_state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .model_access_enabled = settings.model_access_enabled;
+    poisoned_lock::lock(&settings_state).model_access_enabled = settings.model_access_enabled;
     gateway.set_enabled(settings.model_access_enabled);
     Ok(settings)
 }
@@ -937,10 +895,7 @@ pub fn gateway_set_port(
     ensure_main(&window)?;
     let port = gateway.set_port(port)?;
     let settings = crate::settings::update_gateway_port(&app, port)?;
-    settings_state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .gateway_port = settings.gateway_port;
+    poisoned_lock::lock(&settings_state).gateway_port = settings.gateway_port;
     Ok(settings)
 }
 
@@ -954,10 +909,7 @@ pub fn gateway_set_paused(
 ) -> Result<crate::settings::AppSettings, String> {
     ensure_main(&window)?;
     let settings = crate::settings::update_gateway_paused(&app, paused)?;
-    settings_state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .gateway_paused = settings.gateway_paused;
+    poisoned_lock::lock(&settings_state).gateway_paused = settings.gateway_paused;
     gateway.set_paused(settings.gateway_paused);
     Ok(settings)
 }

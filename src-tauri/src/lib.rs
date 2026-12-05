@@ -52,6 +52,7 @@ mod peer_live;
 mod peer_sync;
 mod peer_wire;
 mod period_report;
+mod poisoned_lock;
 mod private_app_data;
 mod private_state;
 mod quota_sync;

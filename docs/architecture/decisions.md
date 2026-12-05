@@ -417,6 +417,7 @@
 - [ADR-ARCH-432](#adr-arch-432) 两个行为分析 hook 的竞态保护并进 `beginRequest` / `isCurrentRequest`
 - [ADR-ARCH-433](#adr-arch-433) 竞态保护全部收进 `beginRequest` / `invalidateRequest` / `isCurrentRequest`
 - [ADR-ARCH-434](#adr-arch-434) 三处组件级竞态保护收进权威实现，竞态保护至此全部统一
+- [ADR-ARCH-435](#adr-arch-435) 锁解毒收进 `poisoned_lock`：注释声称已收拢、实际散在 103 处
 
 ---
 
@@ -9489,3 +9490,26 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **验证**：`typecheck`、`lint`、`test:unit` 2,376（与基线一致）、`test:frontend` 333、
 `test:e2e` 632 passed / 0 failed。
+
+## ADR-ARCH-435 锁解毒收进 `poisoned_lock`：注释声称已收拢、实际散在 103 处
+
+**背景**：`gateway/mod.rs` 的 `lock` 函数注释写着「这段实现曾在 `probe`、`routing`、
+`routing_health` 各写一份；它定义的是**网关的锁语义**，所以归到模块根」。
+扫全仓后发现**注释与实际不符**：`lock().unwrap_or_else(|poisoned| poisoned.into_inner())`
+这段写法在 **30 多个文件里出现 103 处**（95 个 `Mutex`、8 个 `RwLock`）——收拢只做了一处。
+
+**这正是任务池警告的那类熵**：「注释说做了、实际没做」。读注释的人会以为已有权威实现，
+于是继续在别处手写。
+
+**为什么值得统一**：解毒的语义是「锁住的数据仍然可读」，它不该在某些地方 panic、
+在另一些地方继续。一处改成 `expect` 就可能让某个后台任务在锁中毒时整体崩掉，
+而中毒本身往往只是「上一次 panic 留下的数据」——那数据通常还是可用的。
+
+**做法**：新增 `src-tauri/src/poisoned_lock.rs`（26 行），导出 `lock` / `read` / `write` 三个函数；
+本轮迁 `gateway` 模块的 **23 处**（`mod.rs` 17、`routing.rs` 3、`ledger.rs` 6 中的全部）。
+
+**验证**：`cargo fmt --check`、`clippy --all-targets -- -D warnings`（0 警告）、
+`cargo test -- --test-threads=1` 1,763 + 5 + 267 全绿。
+
+**剩余 80 处留待后续批次**：分布在 `commands/mod.rs`（19）、`alert_webhook`（10）等 30 个文件。
+分批做，每批跑全量测试——`poisoned_lock` 的三个函数已就位，后续只是机械替换。
