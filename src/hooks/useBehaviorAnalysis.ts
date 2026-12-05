@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, CustomDateRange, DataScope, RangeKey } from '../types';
 import { localDateKey } from '../utils/localDate';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
+import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { reportError } from '../utils/reportError';
 
 /**
@@ -94,7 +95,7 @@ export function useBehaviorAnalysis({
   }, []);
 
   const reload = useCallback(async () => {
-    const id = ++requestId.current;
+    const id = beginRequest(requestId);
     backgroundRefresh.current?.cancel();
     const reset = (message: LocalizedText | null) => {
       dataQueryKey.current = null;
@@ -133,7 +134,7 @@ export function useBehaviorAnalysis({
     }
     inFlight.current = true;
     await listenerReady.current;
-    if (id !== requestId.current) return;
+    if (!isCurrentRequest(requestId, id)) return;
     // This read covers every update seen so far.
     ledgerStale.current = false;
     const day = selectedZoneDay(timezone);
@@ -155,7 +156,7 @@ export function useBehaviorAnalysis({
       // 空筛选不带 `projects`，与旧客户端的请求形状相同。
       if (projectFilter.length > 0) request.projects = projectFilter;
       const response = parseBehaviorProjectFields(await invoke<BehaviorAnalysisResponse>('get_local_behavior_analysis', request));
-      if (id !== requestId.current) return;
+      if (!isCurrentRequest(requestId, id)) return;
       dataQueryKey.current = queryKey;
       loadedDay.current = { timezone, day };
       setData((previous) => (sameBehaviorSnapshot(previous, response) ? previous : response));
@@ -163,9 +164,9 @@ export function useBehaviorAnalysis({
       setError(null);
     } catch (cause) {
       const { message } = reportError(cause, 'behavior-analysis', String(cause));
-      if (id === requestId.current) setError({ key: 'behavior.loadFailed', vars: { message } });
+      if (isCurrentRequest(requestId, id)) setError({ key: 'behavior.loadFailed', vars: { message } });
     } finally {
-      if (id === requestId.current) {
+      if (isCurrentRequest(requestId, id)) {
         inFlight.current = false;
         setLoading(false);
         setRefreshing(false);

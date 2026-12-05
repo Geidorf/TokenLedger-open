@@ -414,6 +414,7 @@
 - [ADR-ARCH-429](#adr-arch-429) 判据脚本的目录遍历收进 `collect-files.mjs`（先迁 `check-hardcoded-copy`）
 - [ADR-ARCH-430](#adr-arch-430) `check-architecture` 的目录遍历不迁：失败的一次尝试与真实约束
 - [ADR-ARCH-431](#adr-arch-431) 迁 `check-effective-tokens` 的遍历，并记下 `relativeBase` 的坑
+- [ADR-ARCH-432](#adr-arch-432) 两个行为分析 hook 的竞态保护并进 `beginRequest` / `isCurrentRequest`
 
 ---
 
@@ -9422,3 +9423,25 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **判据**：**能不能迁，看「差异是实现细节还是语义」**。实现细节（怎么递归、怎么容错）可以收；
 语义（从哪起、跳过什么、返回什么形态）不能动——而后者恰恰是判据的有效性所在。
+
+## ADR-ARCH-432 两个行为分析 hook 的竞态保护并进 `beginRequest` / `isCurrentRequest`
+
+**背景**：9 个 hook 用 `utils/contracts/statsQuery.ts` 的 `beginRequest` / `invalidateRequest` /
+`isCurrentRequest` 做请求竞态保护，但 `useBehaviorAnalysis` 与 `useBehaviorAnalysisSession`
+**各自手写了一遍**：`++requestId.current` / `id !== requestId.current` / `id === requestId.current`。
+
+**语义完全对应**：
+- `++ref.current` → `beginRequest(ref)`（返回新 id）；
+- `ref.current += 1`（不取值）→ `invalidateRequest(ref)`；
+- `id !== ref.current` → `!isCurrentRequest(ref, id)`；
+- `id === ref.current` → `isCurrentRequest(ref, id)`。
+
+**做法**：两个 hook 的 11 处手写全部换成权威实现（`useBehaviorAnalysis` 5 处、
+`useBehaviorAnalysisSession` 6 处）。
+
+**为什么这值得收**：竞态保护写错的后果是**旧响应覆盖新响应**——用户看到过期数据，
+而这种 bug 只在快速切换时出现、且不报错。9 处用权威实现、2 处手写时，
+「加一处保护该用哪个」这个问题没有唯一答案。
+
+**验证**：`typecheck`、`lint`、`test:unit` 2,376（与基线一致）、`test:frontend` 333 全绿；
+两个 hook 的专项测试 33 + 18 条通过。

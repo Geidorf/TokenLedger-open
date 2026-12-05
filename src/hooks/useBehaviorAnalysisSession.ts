@@ -6,6 +6,7 @@ import type { DetailFilters } from '../types';
 import type { BehaviorAnalysisResponse, CustomDateRange, UsageDetailsEnvelope } from '../types';
 import type { SessionAnalysisRecord } from '../types/sessionAnalysis';
 import { isUnavailableEnvelope, normalizeStatsQuery } from '../utils/frontendContracts';
+import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { selectedZoneDay } from './useBehaviorAnalysis';
 
 /**
@@ -154,22 +155,22 @@ export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow
   // A changed analysis window makes the record invalid. Run before paint so
   // the old drawer never briefly represents the newly selected window.
   useLayoutEffect(() => {
-    generation.current += 1;
+    invalidateRequest(generation);
     setRecord(null);
     setLocatingKey(null);
     setFailure(null);
   }, [start, end, timezone]);
 
-  useEffect(() => () => { generation.current += 1; }, []);
+  useEffect(() => () => { invalidateRequest(generation); }, []);
 
   const open = useCallback(async (session: BehaviorSessionRef) => {
     if (start === null || end === null || timezone === null) return;
-    const id = ++generation.current;
+    const id = beginRequest(generation);
     setLocatingKey(behaviorSessionKey(session));
     setFailure(null);
     try {
       const found = await findBehaviorSessionRecord(session, { start, end, timezone });
-      if (id !== generation.current) return;
+      if (!isCurrentRequest(generation, id)) return;
       if (found) setRecord(found);
       else {
         setFailure({
@@ -178,11 +179,11 @@ export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow
         });
       }
     } catch {
-      if (id === generation.current) {
+      if (isCurrentRequest(generation, id)) {
         setFailure({ key: 'behavior.sessionUnreadable', vars: { session: session.id } });
       }
     } finally {
-      if (id === generation.current) setLocatingKey(null);
+      if (isCurrentRequest(generation, id)) setLocatingKey(null);
     }
   }, [end, start, timezone]);
 
