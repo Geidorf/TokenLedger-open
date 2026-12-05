@@ -501,6 +501,7 @@
 - [ADR-ARCH-516](#adr-arch-516) 状态页锚点元判据：把「匹配不到」从静默变成报错
 - [ADR-ARCH-517](#adr-arch-517) check-docs 曾声称核了没核的事：日志目录不存在时必须如实报告
 - [ADR-ARCH-518](#adr-arch-518) 架构门禁的通过文案只列举 8 项，实际核 47 条判据
+- [ADR-ARCH-519](#adr-arch-519) DESIGN.md 的 schema 版本声明也加锚点守护
 
 ---
 
@@ -12127,3 +12128,35 @@ README 的「内 **47 条**」与运行时数出的一致（`status-judge-count`
 517 是「声称核了没核」（正确性问题），这条是「核了但没说清」（表述问题）。
 两者都指向同一条原则：**判据的输出文案是它向读日志的人作出的承诺**，
 承诺的范围要与实际一致——不能多说（517），也不该少说（本条）。
+---
+
+## ADR-ARCH-519 `DESIGN.md` 的 schema 版本声明也加锚点守护
+
+**背景**：ADR-ARCH-515/516 给状态页的 8 处 `if (xxxClaim)` 加了锚点元判据。
+我系统扫了 `check-architecture.mjs` 里**所有**早退形式（57 处 `return []`），
+按「零违规返回空」（正常）与「条件不满足返回空」（可能跳过）分类，
+找出还有一处与 `stepClaim` 同型：
+
+```js
+export function findSchemaVersionDrift(root, readFile) {
+  const claim = /当前 v(\d+)/u.exec(design);
+  if (!claim) return [];        // ← 匹配不到就静默跳过
+  ...
+}
+```
+
+**DESIGN.md 改个说法**（「现行版本 v16」「schema v16」）判据就悄悄不再核，
+而门禁照样绿。当前它匹配且一致（DESIGN.md 写「当前 v16」，`db.rs` 最大也是 v16），
+但没有守护防止失效。
+
+**做法**：新增第 48 条判据 `findSchemaVersionAnchorDrift`——
+`docs/DESIGN.md` 必须包含 schema 版本声明锚点，缺了就报。
+锚点用**宽松模式**（版本号语境附近出现 `v + 数字`），比 `findSchemaVersionDrift`
+的精确正则更宽：措辞小幅调整不误报，整项删掉或大改一定报。
+
+**验证**：`test:architecture` 107 → **109 条**全绿；`check:architecture` 通过（48 条判据）；
+判据数 47 → 48、README 与 `scripts.md` 的数字已同步。
+
+**为什么值得记**：这是 ADR-ARCH-516 那条元判据的**第二次应用**——
+516 覆盖状态页的 8 处，这次覆盖 `findSchemaVersionDrift`。
+**同一类失效（匹配不到就静默跳过）可能散在多处，修完一处要系统扫一遍剩余的早退。**

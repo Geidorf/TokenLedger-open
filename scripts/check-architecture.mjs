@@ -2382,6 +2382,36 @@ export function findMapModuleDrift(root = ROOT, readFile = (file) => fs.readFile
   }];
 }
 
+/**
+ * `docs/DESIGN.md` 必须包含「当前 vN」的 schema 版本声明。
+ *
+ * 为什么需要这一条（ADR-ARCH-519）：`findSchemaVersionDrift` 写成
+ * `const claim = /当前 v(\d+)/.exec(design); if (!claim) return [];`——
+ * **匹配不到就静默跳过**，与 ADR-ARCH-515 的 `stepClaim` 同型：
+ * DESIGN.md 改个说法（「现行版本 v16」「schema v16」）判据就悄悄不再核，
+ * 而门禁照样绿。当前它匹配且一致（v16 = db.rs 最大 v16），但没有守护。
+ *
+ * 这条元判据把「匹配不到」从静默变成报错。锚点用宽松模式
+ * （只要求「v + 数字」与版本语境同时出现），比精确正则更宽。
+ */
+export function findSchemaVersionAnchorDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  if (!fs.existsSync(path.join(root, 'docs', 'DESIGN.md'))) return [];
+  let design;
+  try {
+    design = readFile(path.join(root, 'docs', 'DESIGN.md'));
+  } catch {
+    return [];
+  }
+  // 宽松锚点：版本号语境（schema / 版本 / version）附近出现 v + 数字。
+  const anchor = /(?:schema|\u7248\u672c|version)[^\n]{0,40}\bv(\d+)\b/iu;
+  if (anchor.test(design)) return [];
+  return [{
+    kind: 'schema-version-anchor-missing',
+    signature: 'docs/DESIGN.md:schema-version-anchor',
+    detail: 'DESIGN.md 里找不到 schema 版本声明（形如「当前 v16」）——findSchemaVersionDrift 的正则匹配不到时**静默跳过**，所以「DESIGN.md 的 schema 版本必须等于 db.rs 的最大版本」这条已经失去守护。',
+  }];
+}
+
 export function findSchemaVersionDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let design;
   let dbSource;
@@ -2886,6 +2916,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const duplicateHeadingDrift = findDuplicateDocHeadings(root);
   const testCountDrift = findTestCountDrift(root);
   const schemaVersionDrift = findSchemaVersionDrift(root);
+  const schemaVersionAnchorDrift = findSchemaVersionAnchorDrift(root);
   const mapModuleDrift = findMapModuleDrift(root);
   const androidCipherDrift = findAndroidCipherDrift(root);
   const rawErrorTextDrift = findRawErrorTextDrift(root);
@@ -2963,6 +2994,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...duplicateHeadingDrift,
     ...testCountDrift,
     ...schemaVersionDrift,
+    ...schemaVersionAnchorDrift,
     ...mapModuleDrift,
     ...androidCipherDrift,
     ...contractDrift,

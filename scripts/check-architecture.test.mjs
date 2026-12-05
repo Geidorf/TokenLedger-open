@@ -31,6 +31,7 @@ import {
   LAYER_ORDER,
   findStatusPageDrift,
   findStatusPageAnchorDrift,
+  findSchemaVersionAnchorDrift,
   findAdrDrift,
   findDocPathDrift,
   findDuplicateDocHeadings,
@@ -91,6 +92,19 @@ function fixture(files) {
 function graphOf(root) {
   return buildGraph(root, collectSourceFiles(root));
 }
+
+test('DESIGN.md 缺 schema 版本声明的锚点必须报出来', () => {
+  const root = fixture({
+    // 有版本号语境但没有「v + 数字」——精确正则匹配不到，判据会静默跳过。
+    'docs/DESIGN.md': '# 设计' + String.fromCharCode(10) + String.fromCharCode(10) + '本文件的 schema 版本见 db.rs。' + String.fromCharCode(10),
+  });
+  const drift = findSchemaVersionAnchorDrift(root);
+  assert.deepEqual(drift.map((entry) => entry.signature), ['docs/DESIGN.md:schema-version-anchor']);
+});
+
+test('真实仓库的 DESIGN.md 有 schema 版本声明', () => {
+  assert.deepEqual(findSchemaVersionAnchorDrift(), []);
+});
 
 test('状态页缺少某项声明的锚点必须报出来', () => {
   const root = fixture({
