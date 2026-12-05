@@ -8,6 +8,7 @@
 //! "over" levels into local notifications. Turning the switch off deletes this
 //! computer's row; a marker file carries a pending delete across restarts.
 
+use crate::cloud_snapshot::Published;
 use crate::poisoned_lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -178,12 +179,6 @@ pub(crate) fn build_snapshot(
     }
 }
 
-struct Published {
-    user: String,
-    device: String,
-    key: String,
-    at: Instant,
-}
 
 /// Everything a pass touches outside its own state, so the pass order can be
 /// tested without a cloud session or an app data directory.

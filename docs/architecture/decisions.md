@@ -440,6 +440,7 @@
 - [ADR-ARCH-455](#adr-arch-455) 第 41 条判据：给用户看的错误文案不得直接 String(cause)
 - [ADR-ARCH-456](#adr-arch-456) 第 42 条判据：安卓系统栏图标深浅只允许一处设置
 - [ADR-ARCH-457](#adr-arch-457) 判据不是越多越好：loadingMode 那处为什么不立
+- [ADR-ARCH-458](#adr-arch-458) 发布去重的记账结构只留一处：`cloud_snapshot::Published`
 
 ---
 
@@ -10080,3 +10081,26 @@ loadingModeForNewRequest，7 处调用。那处 ADR 同样写着「判错不会�
 （多一个 isEInk 条件），addSmoothCurve 也仍被画线路径（不带面积）使用。两者都不适合立判据。
 
 **验证**：本批无代码改动，仅核实与记录。
+
+## ADR-ARCH-458 发布去重的记账结构只留一处：cloud_snapshot::Published
+
+**背景**：budget_publish 与 routing_publish 各定义了一份**逐字相同**的四字段结构：
+struct Published { user, device, key, at: Instant }。
+
+**为什么值得收**：它承载的是**发布去重**这一条语义——同一 user + device + key
+在心跳窗口内不重传。两处的 TICK / HEARTBEAT 有意不同（预算 30 分钟、路由 60 秒），
+但「记什么」没有区别。哪天有人给其中一处加上「账号变了就清空」，另一处不会跟着改，
+而那类问题只在切换账号时出现。
+
+**做法**：结构搬进 cloud_snapshot.rs（它已经是「云端快照共享口径」的权威文件，
+与 content_key / server_text_len 同类），两处改为 import。
+
+**没有一起收的**：两处的**发布流程**（run_round 式的重试、backoff、状态更新）
+差异是实质的——RPC 名不同、状态类型不同（PhoneSyncStatus vs RoutingPublishStatus）、
+backoff 策略不同（预算从 MIN_BACKOFF 起、路由固定 TICK），
+routing_publish 还多一个 pending_clear 字段处理「旧设备快照待删」。
+合并流程会把两类不同节奏的同步挤进一个函数。
+
+**验证**：cargo check --lib 通过、clippy --all-targets -- -D warnings 0 警告、
+cargo test --lib -- --test-threads=1 1,763 passed / 0 failed（与基线一致）、
+check:architecture 与 check:docs 通过。

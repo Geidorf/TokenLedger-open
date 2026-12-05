@@ -10,6 +10,7 @@
 //! Off by default (`routing_publish_enabled`). Turning it off deletes this
 //! device's row; signing out stops publishing.
 
+use crate::cloud_snapshot::Published;
 use crate::poisoned_lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -122,12 +123,6 @@ pub(crate) fn stored_user(app: &AppContext) -> Option<String> {
     )
 }
 
-struct Published {
-    user: String,
-    device: String,
-    key: String,
-    at: Instant,
-}
 
 fn enabled(settings: &Arc<Mutex<AppSettings>>) -> bool {
     settings
