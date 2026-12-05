@@ -404,6 +404,7 @@
 - [ADR-ARCH-419](#adr-arch-419) 四处「操作失败」兜底句并进权威的 `userFacingErrorText`
 - [ADR-ARCH-420](#adr-arch-420) 第 39 条判据：Supabase 迁移编号必须唯一且格式正确
 - [ADR-ARCH-421](#adr-arch-421) 删掉被覆盖的 `.mw-table` 死规则，并修掉一条「拖放后立即断言」的 e2e
+- [ADR-ARCH-422](#adr-arch-422) 逐属性核对后删掉 surfaces.css 里 3 条被覆盖的 usage 规则
 
 ---
 
@@ -9169,3 +9170,34 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
 
 **教训**：CSS 层的「同一语义两套实现」比代码更难发现——两份样式表都合法、都能构建，
 只是其中一份被加载顺序默默吃掉。判据只能靠「跨文件相同规则」这类扫描发现它。
+
+## ADR-ARCH-422 逐属性核对后删掉 surfaces.css 里 3 条被覆盖的 usage 规则
+
+**背景**：上一步查了「跨文件完全相同的规则」，这一步查**同选择器跨文件但值不同**——
+那是更隐蔽的覆盖关系。扫出 5 组，其中 4 组是 `surfaces.css` 与 `usage-page.css` 的
+`.usage-*` 选择器。
+
+**加载顺序**：`styles/app.css` 在 `main.tsx` 顶层引入（`surfaces.css` 经它），
+`usage-page.css` 由 `UsagePage.tsx` 组件引入（后加载）——所以 `usage-page.css` 胜出。
+
+**关键判断：不是「被覆盖就都能删」**。`app.css` 的注释写着「组件私有 CSS 只在自己子树里生效，
+不参与全局层叠竞争」，但 CSS 的层叠是全局的——后加载的组件 CSS 照样覆盖全局规则。
+所以要**逐属性核对**：`usage-page.css` 是否覆盖了 `surfaces.css` 那条的**全部属性**。
+
+| 选择器 | surfaces 独有属性 | 结论 |
+|---|---|---|
+| `.usage-toolbar` | 无 | 删 |
+| `.usage-summary` | 无 | 删 |
+| `.usage-cost` | 无 | 删 |
+| `.usage-summary::before` | `display` | **保留** |
+| `.usage-summary .usage-conclusion` | `color`、`font-size` | **保留** |
+| `.usage-cost b` | `letter-spacing` | **保留** |
+
+后三条虽然同名规则被覆盖，但 `surfaces.css` 侧有 `usage-page.css` **没有**的属性——
+删掉会丢样式。只删前三条。
+
+**教训**：**「同名规则被覆盖」不等于「可以删」**。CSS 的覆盖是**逐属性**的：
+同名规则里未被覆盖的属性仍然生效。判断依据必须是属性集合的差集，不是选择器是否重名。
+（与 ADR-ARCH-386「选择器含活类就不删」是同一类判断：不能只看一个维度。）
+
+**验证**：`vite build`、`test:frontend` 333、`test:e2e` 632 全绿。
