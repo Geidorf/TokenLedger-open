@@ -277,7 +277,8 @@ if (invokedPath === import.meta.url) {
       process.exit(1);
     }
     if (process.argv[2] === '--tree-ratchet') {
-      console.log('公开仓库红线棘轮通过：没有新增或变多的竞品提及。');
+      // 文案要与实现一致：棘轮现在也报「变少」（要求收紧基线），不能只说「没有变多」。
+      console.log('公开仓库红线棘轮通过：没有新增、变多或变少的竞品提及（变少时会要求收紧基线）。');
     }
   } catch (error) {
     console.error(`\n竞品信息检查失败：${error instanceof Error ? error.message : String(error)}\n`);
