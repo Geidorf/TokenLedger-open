@@ -1,4 +1,4 @@
-import { errorText } from '../../utils/errorText';
+import { userFacingErrorText } from '../../utils/errorText';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { LogOut, RefreshCw, Stethoscope, Wrench } from 'lucide-react';
@@ -63,7 +63,7 @@ export function DatabaseHealthCard() {
     try {
       await task();
     } catch (cause) {
-      setError(errorText(cause, t('backup.error.generic')));
+      setError(userFacingErrorText(cause));
     } finally {
       setBusy(null);
     }

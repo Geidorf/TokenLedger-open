@@ -1,4 +1,4 @@
-import { errorText } from '../../utils/errorText';
+import { userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Download, RefreshCw, Trash2 } from 'lucide-react';
@@ -75,7 +75,7 @@ export function MagpieImportCard() {
       setStatus(await invoke<MagpieImportStatus>('magpie_import_status'));
       setError('');
     } catch (cause) {
-      setError(errorText(cause, t('magpie.error')));
+      setError(userFacingErrorText(cause));
     }
   }, []);
 
@@ -90,7 +90,7 @@ export function MagpieImportCard() {
     try {
       await invoke(action === 'import' ? 'magpie_import_run' : 'magpie_import_clear');
     } catch (cause) {
-      setError(errorText(cause, t('magpie.error')));
+      setError(userFacingErrorText(cause));
     } finally {
       setBusy(null);
       await refresh();

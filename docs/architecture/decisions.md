@@ -401,6 +401,7 @@
 - [ADR-ARCH-416](#adr-arch-416) 跨端口径漂移的系统性排查：四类形状与各自的结论
 - [ADR-ARCH-417](#adr-arch-417) Tauri 命令判据扩到「前端 invoke 必须传齐必填参数」
 - [ADR-ARCH-418](#adr-arch-418) Tauri 命令调用点的两个「不设判据」与一个已规范的事实
+- [ADR-ARCH-419](#adr-arch-419) 四处「操作失败」兜底句并进权威的 `userFacingErrorText`
 
 ---
 
@@ -9099,3 +9100,25 @@ fixture 的作用是**让三套实现产出同一串**（黄金用例验证）�
   29 处里 0 处真问题，说明这类检查的形状本身不可靠；
 - **判据守「一致性」，不守「该不该做」**。后者的答案依赖场景（挂件 vs 主界面），
   机器没有那个上下文，硬守会把合理的差异抹平。
+
+## ADR-ARCH-419 四处「操作失败」兜底句并进权威的 `userFacingErrorText`
+
+**背景**：扫中英词表里「值完全相同的键」时发现一组真实的文案层重复——
+`peer.error` / `backup.error.generic` / 本机导入的错误键 / `peerSync.error` 四个键的
+**中文完全相同**（「操作失败，请稍后重试。」），**英文却各不相同**：
+「Something went wrong. Please try again later.」/「…Please try again.」/
+「That did not work. Please try again in a moment.」。
+
+**为什么这是漂移而不是合理差异**：四个键的用法**完全一样**——都是 `errorText(cause, t('…'))`
+的兜底句，出现在 6 个调用点。中文侧看不出差异，英文侧已经漂出三种说法。
+这与任务池里「有效 Token 有 14 个键」那条**不同**：那是不同表格的列头，各自拥有键才能
+各自调整措辞与列宽（合理）；这里是同一个兜底句的四份拷贝（漂移）。
+
+**权威实现本来就在**：`utils/errorText.ts` 的 `userFacingErrorText(cause)` 内部就是
+`errorText(cause, t('ui.actionFailedRetry'))`，注释写着「面向用户的默认兜底句：各处不必自己挑措辞」。
+四个键是它之外的平行实现。
+
+**做法**：6 个调用点改用 `userFacingErrorText(cause)`；删除四个键（中英各 4 条）。
+`LocalBackupCard` 里那处 `errorText(cause, '')`（**空兜底**，不是这句）保留不动。
+
+**验证**：`typecheck`、`lint`、`test:unit` 2,376、`test:frontend` 333 全绿。

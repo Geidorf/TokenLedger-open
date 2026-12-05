@@ -1,4 +1,4 @@
-import { errorText } from '../../utils/errorText';
+import { errorText, userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-react';
@@ -218,7 +218,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     try {
       return await task();
     } catch (cause) {
-      setError(errorText(cause, t('backup.error.generic')));
+      setError(userFacingErrorText(cause));
       return undefined;
     } finally {
       setBusy(null);

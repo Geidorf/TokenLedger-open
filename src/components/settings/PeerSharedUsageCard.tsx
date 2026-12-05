@@ -1,4 +1,4 @@
-import { errorText } from '../../utils/errorText';
+import { userFacingErrorText } from '../../utils/errorText';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Monitor, RefreshCw, Trash2 } from 'lucide-react';
@@ -59,7 +59,7 @@ export function PeerSharedUsageCard() {
     try {
       await task();
     } catch (cause) {
-      setError(errorText(cause, t('peer.error')));
+      setError(userFacingErrorText(cause));
     } finally {
       setBusy(null);
     }

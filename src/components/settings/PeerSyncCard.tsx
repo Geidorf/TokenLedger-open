@@ -1,4 +1,4 @@
-import { errorText } from '../../utils/errorText';
+import { userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { CloudDownload, RefreshCw, Save } from 'lucide-react';
@@ -75,7 +75,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     try {
       apply(await invoke<PeerSyncConfig>('peer_sync_get_config'));
     } catch (cause) {
-      setError(errorText(cause, t('peerSync.error')));
+      setError(userFacingErrorText(cause));
     }
   }, []);
 
@@ -98,7 +98,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     try {
       return await task();
     } catch (cause) {
-      setError(errorText(cause, t('peerSync.error')));
+      setError(userFacingErrorText(cause));
       return undefined;
     } finally {
       setBusy(null);

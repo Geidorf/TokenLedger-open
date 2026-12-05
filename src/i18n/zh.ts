@@ -1509,7 +1509,6 @@ export const zh = {
   'publish.title': '手机动态壁纸',
   'publish.description': 'Android 锁屏动态壁纸显示这台电脑网关的实时路由，延迟几秒到一分钟。',
   'publish.toggle': '把实时路由同步到手机',
-  'peer.error': '操作失败，请稍后重试。',
   'peer.none': '没有统计其他电脑的共享用量。',
   'peer.pulled': '已统计 {computers} 台电脑的 {calls} 次调用（{at}）。',
   'peer.emptyRemote': 'WebDAV 上还没有其他电脑共享的用量。',
@@ -1698,12 +1697,10 @@ export const zh = {
   'granularity.perRequest': '逐次请求',
   'backup.title': '备份与迁移',
   'backup.description': '把账本、设置、供应商与路由组、预算、价格表导出成一个加密文件，换电脑时在新电脑上预览并去重合并恢复。API key 等密钥不进备份。',
-  'backup.error.generic': '操作失败，请稍后重试。',
   // 从 magpie 导入用量（MagpieImportCard）
   'magpie.title': '从 magpie 导入',
   'magpie.notFound': '这台电脑上没有找到 magpie。',
   'magpie.noUsage': '找到了 magpie，但还没有用量记录。',
-  'magpie.error': '操作失败，请稍后重试。',
   'magpie.importing': '导入中…',
   'magpie.reimport': '重新导入',
   'magpie.import': '一键导入',
@@ -2084,7 +2081,6 @@ export const zh = {
   'settings.danger.default': '危险区',
 
   // 设置：外部网关 WebDAV 同步、按项目统计
-  'peerSync.error': '操作失败，请稍后重试。',
   'peerSync.saved': '已保存。密码与同步密码只存在系统钥匙串里。',
   'peerSync.keysCleared': '{count} 个供应商的接口地址换了主机，原来的 API key 已清除，请重新填写。',
   'peerSync.imported': '已导入 {count} 个供应商，{keys} 个 API key 存入系统钥匙串。{cleared}可在「供应商」页查看。',
