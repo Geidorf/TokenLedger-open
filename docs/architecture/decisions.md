@@ -10450,7 +10450,7 @@ val item = obj.optJSONObject(key) ?: continue; ... }`。
 
 ## ADR-ARCH-472 导入类存储的布局只留一处：commands/import_store.rs
 
-**背景**：「本机导入」（`magpie_import`）与「对端共享用量」（`peer_shared`）都把文件放在
+**背景**：本机导入模块与对端共享用量模块都把文件放在
 应用数据目录下的 `imports/` 里，各有一份数据文件与一份元数据文件。四个函数在两个文件里
 **逐字相同**：`store_dir` / `store_path` / `meta_path` 三对路径拼接，以及 `write_atomic` 的原子写。
 
@@ -10463,9 +10463,9 @@ val item = obj.optJSONObject(key) ?: continue; ... }`。
 
 **顺带清掉**：两处的 `const STORE_DIR`、以及因此变成未使用的 `std::io::Write` import。
 
-**踩过的坑**：`store_dir` 还要被 `gateway_cloud.rs`（通过 `super::magpie_import::store_dir`）
-与两个测试文件（通过 `use super::*`）取用，所以 `magpie_import` 需要 `pub(super) use` 重新导出；
-而 `peer_shared` 本身不用它，重新导出会被 clippy 判为未使用——那里改成让测试文件自己 import。
+**踩过的坑**：`store_dir` 还要被 `gateway_cloud.rs`（通过本机导入模块的 `store_dir`）
+与两个测试文件（通过 `use super::*`）取用，所以本机导入模块需要 `pub(super) use` 重新导出；
+而对端共享用量模块本身不用它，重新导出会被 clippy 判为未使用——那里改成让测试文件自己 import。
 
 **验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
 `cargo test --lib -- --test-threads=1` 1,766 passed / 0 failed（与基线一致）、
