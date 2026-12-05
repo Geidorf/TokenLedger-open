@@ -439,6 +439,7 @@
 - [ADR-ARCH-454](#adr-arch-454) 三类告警的 `run_alerts` 与四处 `load_settings`：核实与不合并的理由
 - [ADR-ARCH-455](#adr-arch-455) 第 41 条判据：给用户看的错误文案不得直接 String(cause)
 - [ADR-ARCH-456](#adr-arch-456) 第 42 条判据：安卓系统栏图标深浅只允许一处设置
+- [ADR-ARCH-457](#adr-arch-457) 判据不是越多越好：loadingMode 那处为什么不立
 
 ---
 
@@ -10054,3 +10055,28 @@ scripts.md 的自测条数与判据条数已同步（判据 40→41）。
 **验证**：负向样本报出 `MainActivity.kt`（2 处）且不误报只读取的文件；真实仓库零违规；
 `check:architecture` 通过、`test:architecture` 96 条全绿（94→96）；
 `scripts.md` 判据 41→42。
+
+## ADR-ARCH-457 判据不是越多越好：loadingMode 那处为什么不立
+
+**背景**：ADR-ARCH-444 把「新加载该显示骨架屏还是刷新指示」的判定收成
+loadingModeForNewRequest，7 处调用。那处 ADR 同样写着「判错不会报错，
+只会让已有数据被骨架屏顶掉」——看起来和 ADR-ARCH-456 立判据的理由一样充分。
+
+**为什么不立**：loadingMode 全仓有 20 多处赋值，绝大多数是**直接指定**具体状态
+（Idle / SigningIn / InitialLoad），那些是各自不同的语义，判据不能拦。
+要拦的只有「InitialLoad 与 Refreshing 二选一」这一种形态，而它在文本上与两处**合法**写法无法区分：
+
+- DashboardUiState.kt:39：权威实现本身；
+- DashboardViewModel.kt:431：val mode = if (source != null) Refreshing else InitialLoad，
+  判的是「有没有日视图快照」，ADR-ARCH-444 明确记为语义不同、刻意不合并；
+- DashboardUiState.kt:262：loadingMode == InitialLoad || loadingMode == Refreshing 是**读取**比较。
+
+**结论**：一条会误报三处的判据比没有判据更糟——它会让人开始加豁免白名单，
+而豁免表一旦腐烂成没人敢动的清单（KNOWN_EXEMPTIONS 的注释正警告这件事），
+判据就失去意义。**判据要立在「违规与合法在文本上可区分」的地方**。
+
+**顺带核实的**：ambientContainerFill（ADR-ARCH-445）与 buildSmoothAreaPath（ADR-ARCH-448）
+也有类似情况——fillPolicy == FillPolicy.Outline 在 V2WidgetPreviewCard 另有一处合法用法
+（多一个 isEInk 条件），addSmoothCurve 也仍被画线路径（不带面积）使用。两者都不适合立判据。
+
+**验证**：本批无代码改动，仅核实与记录。
