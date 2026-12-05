@@ -454,6 +454,7 @@
 - [ADR-ARCH-469](#adr-arch-469) `putNullable` 只留一处：新建 `JsonExtensions.kt`
 - [ADR-ARCH-470](#adr-arch-470) 数值判定谓词只留一处：`contracts/numeric.ts`
 - [ADR-ARCH-471](#adr-arch-471) 延迟动作的世代号只留一处：`generation.rs`
+- [ADR-ARCH-472](#adr-arch-472) 导入类存储的布局只留一处：`commands/import_store.rs`
 
 ---
 
@@ -10446,3 +10447,26 @@ val item = obj.optJSONObject(key) ?: continue; ... }`。
 **验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
 `cargo test --lib -- --test-threads=1` **1,766 passed**（基线 1,763 + 新增 3 条）、
 `check:architecture` 通过（新模块已登记进架构地图的「共享机制」表）。
+
+## ADR-ARCH-472 导入类存储的布局只留一处：commands/import_store.rs
+
+**背景**：「本机导入」（`magpie_import`）与「对端共享用量」（`peer_shared`）都把文件放在
+应用数据目录下的 `imports/` 里，各有一份数据文件与一份元数据文件。四个函数在两个文件里
+**逐字相同**：`store_dir` / `store_path` / `meta_path` 三对路径拼接，以及 `write_atomic` 的原子写。
+
+**为什么值得收**：路径拼接错一处（少一层目录、文件名写错）会让导入**静默写到别处**，
+而读的那一侧读不到——表现为「导入成功但列表里没有」，不报错。
+
+**做法**：新建 `src-tauri/src/commands/import_store.rs` 导出 `store_dir` / `store_file` / `write_atomic`；
+两处改为委托，`write_atomic` 的错误文案里带操作名（`导入文件` / `共享用量`）——
+那是有意的差异，不是重复。
+
+**顺带清掉**：两处的 `const STORE_DIR`、以及因此变成未使用的 `std::io::Write` import。
+
+**踩过的坑**：`store_dir` 还要被 `gateway_cloud.rs`（通过 `super::magpie_import::store_dir`）
+与两个测试文件（通过 `use super::*`）取用，所以 `magpie_import` 需要 `pub(super) use` 重新导出；
+而 `peer_shared` 本身不用它，重新导出会被 clippy 判为未使用——那里改成让测试文件自己 import。
+
+**验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
+`cargo test --lib -- --test-threads=1` 1,766 passed / 0 failed（与基线一致）、
+`check:architecture` 通过（状态页 `commands/mod.rs` 行数同步 10,071→10,072）。

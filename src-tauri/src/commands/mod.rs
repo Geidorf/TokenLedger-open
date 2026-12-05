@@ -4212,6 +4212,7 @@ pub(crate) use stats_rows::*;
 mod device_cloud_move;
 mod gateway_cloud;
 mod gateway_overlay;
+mod import_store;
 
 pub(crate) use gateway_overlay::publish_query_snapshot;
 pub mod gateway_request_log;

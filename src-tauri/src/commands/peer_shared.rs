@@ -11,7 +11,6 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
@@ -23,7 +22,6 @@ use super::gateway_overlay::{self, GatewayRow, RowSource};
 use crate::app_paths::AppContext;
 use crate::{cache, db, peer_sync};
 
-const STORE_DIR: &str = "imports";
 const STORE_FILE: &str = "peer-shared-v1.jsonl";
 const META_FILE: &str = "peer-shared-v1.json";
 const ID_PREFIX: &str = "peer-shared:";
@@ -101,32 +99,18 @@ pub(crate) fn parse_call(computer: &str, value: &serde_json::Value) -> Option<Sh
     })
 }
 
-fn store_dir(db_path: &Path) -> PathBuf {
-    db_path
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(STORE_DIR)
-}
+use super::import_store::{store_file, write_atomic as write_atomic_named};
 
 fn store_path(db_path: &Path) -> PathBuf {
-    store_dir(db_path).join(STORE_FILE)
+    store_file(db_path, STORE_FILE)
 }
 
 fn meta_path(db_path: &Path) -> PathBuf {
-    store_dir(db_path).join(META_FILE)
+    store_file(db_path, META_FILE)
 }
 
 fn write_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("创建导入目录失败：{error}"))?;
-    }
-    let tmp = path.with_extension("tmp");
-    let mut file = fs::File::create(&tmp).map_err(|error| format!("写入共享用量失败：{error}"))?;
-    file.write_all(body)
-        .and_then(|_| file.sync_all())
-        .map_err(|error| format!("写入共享用量失败：{error}"))?;
-    drop(file);
-    fs::rename(&tmp, path).map_err(|error| format!("写入共享用量失败：{error}"))
+    write_atomic_named(path, body, "共享用量")
 }
 
 /// Replaces the kept shared usage with `calls` (each counted once).

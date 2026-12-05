@@ -16,7 +16,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
@@ -29,7 +29,6 @@ use super::gateway_overlay::{self, GatewayRow, RowSource};
 use crate::app_paths::AppContext;
 use crate::{cache, db};
 
-const STORE_DIR: &str = "imports";
 const STORE_FILE: &str = "magpie-usage-v1.jsonl";
 const META_FILE: &str = "magpie-import-v1.json";
 const SOURCE_FILE: &str = "usage.jsonl";
@@ -203,32 +202,20 @@ pub(crate) fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts
     Ok((calls, counts))
 }
 
-pub(super) fn store_dir(db_path: &Path) -> PathBuf {
-    db_path
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(STORE_DIR)
-}
+// store_dir 也要被 gateway_cloud 通过 super::magpie_import::store_dir 取用，所以重新导出。
+pub(super) use super::import_store::store_dir;
+use super::import_store::{store_file, write_atomic as write_atomic_named};
 
 fn store_path(db_path: &Path) -> PathBuf {
-    store_dir(db_path).join(STORE_FILE)
+    store_file(db_path, STORE_FILE)
 }
 
 fn meta_path(db_path: &Path) -> PathBuf {
-    store_dir(db_path).join(META_FILE)
+    store_file(db_path, META_FILE)
 }
 
 fn write_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("创建导入目录失败：{error}"))?;
-    }
-    let tmp = path.with_extension("tmp");
-    let mut file = fs::File::create(&tmp).map_err(|error| format!("写入导入文件失败：{error}"))?;
-    file.write_all(body)
-        .and_then(|_| file.sync_all())
-        .map_err(|error| format!("写入导入文件失败：{error}"))?;
-    drop(file);
-    fs::rename(&tmp, path).map_err(|error| format!("写入导入文件失败：{error}"))
+    write_atomic_named(path, body, "导入文件")
 }
 
 /// Replaces the imported store with `calls`.

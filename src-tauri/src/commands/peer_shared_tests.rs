@@ -2,6 +2,7 @@ use super::*;
 use chrono::Local;
 use serde_json::json;
 
+use super::super::import_store::store_dir;
 use super::super::overlay_test_support::{insert_scan, local_ts, test_app};
 
 fn shared(
