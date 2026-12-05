@@ -2,7 +2,6 @@ use super::*;
 use crate::app_paths::AppContext;
 use chrono::{Local, TimeZone};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 const FIXTURE: &str = include_str!("../../../fixtures/dashboard-stats-v2/gateway-dedupe-v2.json");
 
@@ -118,19 +117,7 @@ fn unknown_agent_and_empty_upstream_fall_back() {
     assert_eq!(tool_for_agent(Some("opencode")), "opencode");
 }
 
-static COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-fn test_app() -> (AppContext, std::path::PathBuf) {
-    let path = std::env::temp_dir().join(format!(
-        "tokenledger_gw_overlay_{}_{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::SeqCst)
-    ));
-    let _ = fs::remove_dir_all(&path);
-    let app = AppContext::for_test(path.clone());
-    db::init_db(&db::get_db_path(&app)).expect("init test db");
-    (app, path)
-}
+use super::super::overlay_test_support::test_app;
 
 fn local_ts(hour: u32, minute: u32, second: u32) -> chrono::DateTime<Local> {
     Local
@@ -182,7 +169,7 @@ fn ledger_line(
 
 #[test]
 fn stats_connection_merges_ledger_without_touching_scanned_rows() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     let duplicate = insert_scan(&conn, "a", "s1", "2026-10-04 10:00:05", 200, 80);
@@ -253,7 +240,7 @@ fn stats_connection_merges_ledger_without_touching_scanned_rows() {
 
 #[test]
 fn usage_details_mark_gateway_source_and_capability() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     insert_scan(&conn, "a", "s9", "2026-10-04 09:00:00", 7, 3);
@@ -306,7 +293,7 @@ fn usage_details_mark_gateway_source_and_capability() {
 
 #[test]
 fn published_snapshot_keeps_both_ledgers_available_offline() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     insert_scan(&conn, "duplicate", "s1", "2026-10-04 10:00:05", 200, 80);
@@ -389,7 +376,7 @@ fn published_snapshot_keeps_both_ledgers_available_offline() {
 
 #[test]
 fn permanent_stats_survive_diagnostic_rotation_and_revision_invalidates_cache() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let line = ledger_line("durable-first", None, local_ts(10, 0, 10), 10, 2);
     write_ledger(&app, std::slice::from_ref(&line));
@@ -422,7 +409,7 @@ fn permanent_stats_survive_diagnostic_rotation_and_revision_invalidates_cache() 
 
 #[test]
 fn corrupt_permanent_accounting_returns_error_instead_of_pure_scan_fallback() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let dir = gateway_dir(&db_path);
     fs::create_dir_all(&dir).unwrap();
@@ -438,7 +425,7 @@ fn corrupt_permanent_accounting_returns_error_instead_of_pure_scan_fallback() {
 #[cfg(unix)]
 #[test]
 fn dangling_accounting_symlink_is_not_mistaken_for_an_absent_gateway() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let dir = gateway_dir(&db_path);
     fs::create_dir_all(&dir).unwrap();
@@ -647,7 +634,7 @@ fn indexed_dedupe_matches_reference_across_mixed_sessions_and_fingerprints() {
 
 #[test]
 fn retained_shared_rows_remain_immutable_when_accounting_revision_changes() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     write_ledger(
         &app,
@@ -679,7 +666,7 @@ fn retained_shared_rows_remain_immutable_when_accounting_revision_changes() {
 
 #[test]
 fn antigravity_cache_unknown_survives_temp_gateway_union() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let conn = db::get_connection(&db::get_db_path(&app)).unwrap();
     conn.execute("INSERT INTO token_logs(tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,timestamp,session_id,unique_key,machine_id,usage_provenance,cache_write_known) VALUES('antigravity','selected',10,2,0,0,'2026-10-08 00:00:00','fixture','ag-overlay','fixture','reported',0)",[]).unwrap();
     install_overlay(&conn, &[]).unwrap();
@@ -693,7 +680,7 @@ fn antigravity_cache_unknown_survives_temp_gateway_union() {
 
 #[test]
 fn overview_splits_gateway_rows_by_provider_account() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     insert_scan(&conn, "a", "s9", "2026-10-04 09:00:00", 7, 3);
@@ -725,7 +712,7 @@ fn overview_splits_gateway_rows_by_provider_account() {
 
 #[test]
 fn account_split_matches_deduplicated_summary_in_a_non_default_time_zone() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     // 被 g1 取代的扫描行不得计入任何账号，也不得重复进入汇总。
@@ -769,7 +756,7 @@ fn account_split_matches_deduplicated_summary_in_a_non_default_time_zone() {
 
 #[test]
 fn overview_sums_context_composition_of_gateway_rows_in_the_window() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     insert_scan(&conn, "a", "s9", "2026-10-04 09:00:00", 7, 3);
@@ -806,7 +793,7 @@ fn overview_sums_context_composition_of_gateway_rows_in_the_window() {
 
 #[test]
 fn overview_omits_context_composition_without_measured_rows() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     write_ledger(
         &app,
         &[ledger_line("g1", Some("s1"), local_ts(10, 0, 10), 200, 80)],
@@ -823,7 +810,7 @@ fn overview_omits_context_composition_without_measured_rows() {
 
 #[test]
 fn usage_details_filter_by_provider_account_and_page_through_gateway_rows() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     insert_scan(&conn, "a", "s9", "2026-10-04 09:00:00", 7, 3);
@@ -878,7 +865,7 @@ fn usage_details_filter_by_provider_account_and_page_through_gateway_rows() {
 
 #[test]
 fn usage_details_provider_filter_without_a_gateway_ledger_is_empty() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("gw_overlay");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     insert_scan(&conn, "a", "s9", "2026-10-04 09:00:00", 7, 3);

@@ -389,6 +389,7 @@
 - [ADR-ARCH-404](#adr-arch-404) 「份额写成百分比」只留一个实现：`formatSharePercent`
 - [ADR-ARCH-405](#adr-arch-405) 落盘时间格式只留一处：`stats_model::local_storage_time`
 - [ADR-ARCH-406](#adr-arch-406) 余额分支的 `ok_json` 测试夹具收进 `test_support`
+- [ADR-ARCH-407](#adr-arch-407) 叠加层三处测试共用夹具：`commands::overlay_test_support`
 
 ---
 
@@ -8780,3 +8781,19 @@ Rust 侧却各留一份结构：加一个字段要改两处，而只改一处时
 
 **验证**：`cargo clippy --all-targets -- -D warnings`、`cargo fmt --check`、
 `cargo test --lib quota::balance` 38 条全绿。
+
+## ADR-ARCH-407 叠加层三处测试共用夹具：`commands::overlay_test_support`
+
+**背景**：网关叠加层、本机导入与共享的天三处测试各写了一份
+`COUNTER` / `test_app` / `local_ts` / `insert_scan`。后三个**逐字相同**（`test_app` 只差临时目录名前缀）。
+这三处测的是同一件事的三个入口——「一通调用只被数一次」。
+
+**做法**：新增 `commands::overlay_test_support.rs`（`#[cfg(test)]`），收进 `test_app(scope)` /
+`local_ts` / `insert_scan`；三处删掉自己的副本并 import。
+
+**只共享了真正相同的部分**：`gateway_overlay_tests` 的 `local_ts`（日期是 10-04 而非 10-20）与
+`insert_scan`（工具/模型是网关自己的、且返回 `last_insert_rowid`）**保留原样**——它们是网关叠加层
+特有的夹具，语义不同。合并进去会让三处测试断言在不同的前提上。
+
+**验证**：`cargo clippy --all-targets -- -D warnings`（0 警告）、`cargo fmt --check`、
+`cargo test -- --test-threads=1` 1,763 + 5 + 267 全绿。

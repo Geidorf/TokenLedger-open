@@ -1,39 +1,8 @@
 use super::*;
-use chrono::{Local, TimeZone};
-use rusqlite::{params, Connection};
+use chrono::Local;
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
-static COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-fn test_app() -> (AppContext, PathBuf) {
-    let path = std::env::temp_dir().join(format!(
-        "tokenledger_peer_shared_{}_{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::SeqCst)
-    ));
-    let _ = fs::remove_dir_all(&path);
-    let app = AppContext::for_test(path.clone());
-    db::init_db(&db::get_db_path(&app)).expect("init test db");
-    (app, path)
-}
-
-fn local_ts(hour: u32, minute: u32, second: u32) -> DateTime<Local> {
-    Local
-        .with_ymd_and_hms(2026, 10, 20, hour, minute, second)
-        .single()
-        .expect("test wall-clock time exists")
-}
-
-fn insert_scan(conn: &Connection, key: &str, session: &str, at: &str, input: i64, output: i64) {
-    conn.execute(
-        "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, cached_tokens,
-             cache_write_tokens, timestamp, session_id, unique_key, cost_usd, machine_id, sync_status)
-         VALUES ('claude', 'claude-sonnet-5', ?1, ?2, 0, 0, ?3, ?4, ?5, NULL, 'mac', 0)",
-        params![input, output, at, session, key],
-    )
-    .unwrap();
-}
+use super::super::overlay_test_support::{insert_scan, local_ts, test_app};
 
 fn shared(
     computer: &str,
@@ -70,7 +39,7 @@ fn merged(db_path: &Path) -> Vec<(i64, String)> {
 
 #[test]
 fn shared_calls_are_counted_under_their_computer_and_never_replace_a_scan() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("peer_shared");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     insert_scan(
@@ -173,7 +142,7 @@ fn identity_is_stable_and_model_falls_back() {
 
 #[test]
 fn corrupt_store_is_an_error_not_dropped() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("peer_shared");
     let db_path = db::get_db_path(&app);
     fs::create_dir_all(store_dir(&db_path)).unwrap();
     fs::write(store_path(&db_path), "not json\n").unwrap();

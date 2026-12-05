@@ -583,3 +583,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | 三个界面各写一遍「份额 ≥10% 写整数、否则 1 位小数」的 `percent`；份额恰为 0 时一处写 `0%`、两处写 `0.0%` | 收进 `utils/format.ts` 的 `formatSharePercent`，三处删掉局部实现；null 的处理留在调用点；不并进 `formatSignedPercent`（变化率 vs 份额语义不同）。补 2 条用例。`test:unit` 2,361、`test:e2e` 632 passed / 0 failed | ADR-ARCH-404 |
 | 网关叠加层、本机导入、共享的天各写一份逐字相同的 `local_storage_time`（落盘时间格式进过去重键与 SQL 参数） | 收进 `stats_model::local_storage_time`（`storage_boundary` + `storage_timestamp` 的组合，两者是既有权威），三处删掉副本；三个测试文件改为自己 import `Local`，不再依赖生产侧的 import。Rust 1,763 + 5 + 267 全绿 | ADR-ARCH-405 |
 | 余额分支两个文件的测试各写一份逐字相同的 `ok_json`（该分支已有共享夹具模块 `test_support`） | `ok_json` 移进 `test_support`，两处测试改为 import。clippy 0 警告、`quota::balance` 38 条全绿 | ADR-ARCH-406 |
+| 叠加层三处测试（网关叠加、本机导入、共享的天）各写一份 `COUNTER`/`test_app`/`local_ts`/`insert_scan`，后三个逐字相同 | 新增 `commands::overlay_test_support` 收进三处真正相同的部分；网关叠加层特有的 `local_ts`（日期不同）与 `insert_scan`（工具/模型不同且返回 rowid）保留原样。Rust 1,763 + 5 + 267 全绿 | ADR-ARCH-407 |

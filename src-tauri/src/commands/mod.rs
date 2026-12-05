@@ -284,6 +284,10 @@ pub fn restore_claude_statusline_setup(
 #[path = "tests/quota_setup_command_tests.rs"]
 mod quota_setup_command_tests;
 
+/// 叠加层三处测试（网关叠加、本机导入、共享的天）共用的夹具。
+#[cfg(test)]
+mod overlay_test_support;
+
 #[tauri::command]
 pub fn get_settings(
     state: tauri::State<'_, Arc<AppContext>>,
