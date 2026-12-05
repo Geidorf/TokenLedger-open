@@ -453,6 +453,7 @@
 - [ADR-ARCH-468](#adr-arch-468) 遍历 JSONObject 取对象项只留一处：`objectEntries`
 - [ADR-ARCH-469](#adr-arch-469) `putNullable` 只留一处：新建 `JsonExtensions.kt`
 - [ADR-ARCH-470](#adr-arch-470) 数值判定谓词只留一处：`contracts/numeric.ts`
+- [ADR-ARCH-471](#adr-arch-471) 延迟动作的世代号只留一处：`generation.rs`
 
 ---
 
@@ -10422,3 +10423,26 @@ val item = obj.optJSONObject(key) ?: continue; ... }`。
 
 **验证**：`tsc --noEmit` 0 错误、`npm run lint` 通过、`test:frontend` 333 项全绿（332 通过 + 1 跳过）、
 `vitest run` 2,376 条全绿、`check:architecture` 通过（模块 245→246、依赖 1055→1059）。
+
+## ADR-ARCH-471 延迟动作的世代号只留一处：generation.rs
+
+**背景**：托盘窗口（`lib.rs` 的 `TrayWindowState`）与挂件弹层（`widget_window.rs` 的
+`WidgetPopoverState`）各写一遍**逐字相同**的三个方法：
+`begin_*` 自增并返回、`cancel_pending_*` 只自增（让待执行的动作失效）、`owns_*` 比较。
+后者还有第二份（`show_generation`），所以**一共五处相同的三行**。
+
+**为什么值得收**：`lib.rs` 那处注释原话是「generation arithmetic itself is platform independent」——
+作者知道它可共享。但它是**一条容易写错的规则**：`begin` 必须返回自增**之后**的值、
+`cancel` 必须真的自增（否则待执行的动作不会失效）。
+写错的后果是「隐藏动画播完后窗口没消失」或「该隐藏时没隐藏」，
+只在快速进出时出现、没有任何单测会红。
+
+**做法**：新建 `src-tauri/src/generation.rs` 导出 `Generation { begin, cancel_pending, owns }`，
+五处改为委托。带 3 条单测（`begin` 返回它拥有的世代、`cancel` 让更早的失效、
+后来的 `begin` 取代更早的）。
+
+**顺带清掉**：`lib.rs` 的 `use std::sync::atomic::{AtomicU64, Ordering}` 变成未使用（clippy 会拦），一并删。
+
+**验证**：`cargo fmt --check` 通过、`clippy --all-targets -- -D warnings` 0 警告、
+`cargo test --lib -- --test-threads=1` **1,766 passed**（基线 1,763 + 新增 3 条）、
+`check:architecture` 通过（新模块已登记进架构地图的「共享机制」表）。

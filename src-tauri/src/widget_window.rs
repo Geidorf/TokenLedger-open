@@ -58,8 +58,8 @@ pub struct WidgetPopoverState {
     pinned: AtomicBool,
     tray_hovered: AtomicBool,
     widget_hovered: AtomicBool,
-    hide_generation: AtomicU64,
-    show_generation: AtomicU64,
+    hide_generation: crate::generation::Generation,
+    show_generation: crate::generation::Generation,
 }
 
 /// 只有既没钉住、指针又不在托盘和挂件上时才允许自动隐藏。
@@ -107,27 +107,27 @@ impl WidgetPopoverState {
     }
 
     fn begin_hide(&self) -> u64 {
-        self.hide_generation.fetch_add(1, Ordering::AcqRel) + 1
+        self.hide_generation.begin()
     }
 
     fn cancel_pending_hide(&self) {
-        self.hide_generation.fetch_add(1, Ordering::AcqRel);
+        self.hide_generation.cancel_pending();
     }
 
     fn owns_hide(&self, generation: u64) -> bool {
-        self.hide_generation.load(Ordering::Acquire) == generation
+        self.hide_generation.owns(generation)
     }
 
     fn begin_show(&self) -> u64 {
-        self.show_generation.fetch_add(1, Ordering::AcqRel) + 1
+        self.show_generation.begin()
     }
 
     fn cancel_pending_show(&self) {
-        self.show_generation.fetch_add(1, Ordering::AcqRel);
+        self.show_generation.cancel_pending();
     }
 
     fn owns_show(&self, generation: u64) -> bool {
-        self.show_generation.load(Ordering::Acquire) == generation
+        self.show_generation.owns(generation)
     }
 
     fn should_show_generation(&self, generation: u64, visible: bool) -> bool {

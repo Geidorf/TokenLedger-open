@@ -11,7 +11,7 @@
 // Tauri 2 builder below makes the React UI canonical and removes the
 // eframe dependency from the build.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -35,6 +35,7 @@ mod cli;
 mod cloud_rpc;
 mod cloud_snapshot;
 mod cross_process_lock;
+mod generation;
 mod mcp;
 pub use cli::run_cli;
 mod commands;
@@ -74,22 +75,22 @@ mod wallpaper;
 mod widget_window;
 
 struct TrayWindowState {
-    hide_generation: AtomicU64,
+    hide_generation: crate::generation::Generation,
 }
 
 impl TrayWindowState {
     fn new() -> Self {
         Self {
-            hide_generation: AtomicU64::new(0),
+            hide_generation: crate::generation::Generation::new(),
         }
     }
 
     fn begin_hide(&self) -> u64 {
-        self.hide_generation.fetch_add(1, Ordering::AcqRel) + 1
+        self.hide_generation.begin()
     }
 
     fn cancel_pending_hide(&self) {
-        self.hide_generation.fetch_add(1, Ordering::AcqRel);
+        self.hide_generation.cancel_pending();
     }
 
     // Only macOS defers the hide: leaving fullscreen needs an animation window
@@ -100,7 +101,7 @@ impl TrayWindowState {
     // exercising it everywhere (same idiom as `should_refresh_lockscreen`).
     #[cfg(any(target_os = "macos", test))]
     fn owns_hide(&self, generation: u64) -> bool {
-        self.hide_generation.load(Ordering::Acquire) == generation
+        self.hide_generation.owns(generation)
     }
 }
 
