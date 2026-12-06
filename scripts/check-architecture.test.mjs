@@ -423,11 +423,7 @@ test('线协议类型的第二份 struct 必须报出来，权威定义不报', 
   ]);
 });
 
-test('新增云端原因码而 Kotlin 映射表没跟必须报出来', () => {
-  // 夹具里造 13 个缺口（基线 12）：只有超过基线的第 13 个该被报出来。
-  const gaps = Array.from({ length: 13 }, (_, index) => `gap_reason_${index}`);
-  const contractRows = gaps.map((code) => `| \`${code}\` | envelope | 新增 | 待定 | 已实现 |`).join(String.fromCharCode(10));
-  const cloudList = gaps.map((code) => `'${code}'`).join(', ');
+test('新增云端原因码而 Kotlin 映射表没跟必须报出来（基线为 0）', () => {
   const root = fixture({
     'docs/contracts/quota-provider-v1.md': [
       '## 4. Reason code',
@@ -435,13 +431,20 @@ test('新增云端原因码而 Kotlin 映射表没跟必须报出来', () => {
       '| Code | 载体 | 含义 | 呈现 | 阶段 |',
       '|---|---|---|---|---|',
       '| `rate_limited` | envelope | 限流 | 显示 LKG | 已实现 |',
-      contractRows,
+      '| `gap_reason_0` | envelope | 新增 | 待定 | 已实现 |',
+      '| `legacy_prefix_timeout` | envelope | 桥接超时 | 显示 LKG | 已实现 |',
+      '| `retired_reason` | envelope | 已移除 | 无 | 已实现 |',
       '',
       '## 5. Provider 映射',
     ].join(String.fromCharCode(10)),
+    // 旧迁移包含 retired_reason，最新迁移已通过 create or replace function 移除它，不应误报。
     'supabase/migrations/001_init.sql': [
       'create or replace function private.quota_snapshot_reason_valid_v1(p_reason text)',
-      `  select p_reason in ('rate_limited', ${cloudList}, 'ok', 'stale');`,
+      "  select p_reason in ('rate_limited', 'retired_reason');",
+    ].join(String.fromCharCode(10)),
+    'supabase/migrations/002_latest.sql': [
+      'create or replace function private.quota_snapshot_reason_valid_v1(p_reason text)',
+      "  select p_reason in ('rate_limited', 'gap_reason_0', 'legacy_prefix_timeout', 'ok', 'stale');",
     ].join(String.fromCharCode(10)),
     'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt': [
       'internal fun quotaReasonText(reason: String?) = when (reason) {',
@@ -455,16 +458,16 @@ test('新增云端原因码而 Kotlin 映射表没跟必须报出来', () => {
       '    else -> QuotaRecoveryGuide.Default',
       '}',
     ].join(String.fromCharCode(10)),
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaLabels.kt': [
+      'internal const val TEST_BRIDGE_PREFIX = "prefix"',
+      'internal fun isBridgeFailure(reason: String?) = reason == "legacy_${TEST_BRIDGE_PREFIX}_timeout"',
+    ].join(String.fromCharCode(10)),
   });
   const drift = findUnmappedQuotaReasons(root);
-  // rate_limited 已被 Kotlin 覆盖；13 个缺口里只有超出基线的第 13 个报出来。
-  // 判据按字典序排序后取超出基线的部分，所以报出来的是字典序最靠前的那个；
-  // 这里只断言「恰好报出 1 个」，不绑具体名字（字典序与数字序不同）。
-  assert.equal(drift.length, 1);
-  assert.ok(drift[0].signature.startsWith('quota-reason:gap_reason_'));
+  assert.deepEqual(drift.map((entry) => entry.signature), ['quota-reason:gap_reason_0']);
 });
 
-test('缺口不超过基线不报：缺口缩小是好事', () => {
+test('全部云端原因码都已映射时不报', () => {
   const root = fixture({
     'docs/contracts/quota-provider-v1.md': [
       '## 4. Reason code',
@@ -479,8 +482,12 @@ test('缺口不超过基线不报：缺口缩小是好事', () => {
       'create or replace function private.quota_snapshot_reason_valid_v1(p_reason text)',
       "  select p_reason in ('rate_limited');",
     ].join(String.fromCharCode(10)),
-    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt':
-      'internal fun quotaReasonText(reason: String?) = when (reason) { "rate_limited" -> QuotaReasonText.RateLimited else -> QuotaReasonText.Unknown }',
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt': [
+      'internal fun quotaReasonText(reason: String?) = when (reason) {',
+      '    "rate_limited" -> QuotaReasonText.RateLimited',
+      '    else -> QuotaReasonText.Unknown',
+      '}',
+    ].join(String.fromCharCode(10)),
     'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaCardLogic.kt':
       'internal fun quotaRecoveryGuide(p: QuotaProviderEnvelope) = when (p.reasonCode) { else -> QuotaRecoveryGuide.Default }',
   });
@@ -533,7 +540,7 @@ test('真实仓库里每个注册的命令都有 devMock', () => {
 test('真实仓库里契约码在前端映射表零缺口', () => {
   assert.deepEqual(findUnmappedFrontendQuotaReasons(), []);
 });
-test('真实仓库里云端原因码都有 Kotlin 映射（12 个已知缺口已登记）', () => {
+test('真实仓库里云端原因码都有 Kotlin 映射（零缺口）', () => {
   assert.deepEqual(findUnmappedQuotaReasons(), []);
 });
 

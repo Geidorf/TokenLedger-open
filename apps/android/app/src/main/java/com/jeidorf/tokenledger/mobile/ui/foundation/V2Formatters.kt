@@ -28,6 +28,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.isLegacyBridgeQuotaFailureReason
 import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
 import com.jeidorf.tokenledger.mobile.formatCostForDisplayOrNull
 
@@ -179,13 +180,26 @@ internal fun quotaReasonText(reason: String?, scope: QuotaScope? = null): QuotaR
     "secure_storage_unavailable" -> QuotaReasonText.SecureStorage
     "source_temporarily_unavailable" ->
         if (scope == QuotaScope.ApiOrganization) QuotaReasonText.UpstreamUnavailableOrg else QuotaReasonText.UpstreamUnavailable
+    "app_server_timeout",
+    "app_server_unavailable",
+    "claude_statusline_snapshot_invalid",
+    "consumer_api_unavailable",
+    "permission_denied",
+    "provider_cache_unavailable",
+    "provider_worker_failed",
+    "source_not_found",
+    "source_scan_truncated" -> QuotaReasonText.UpstreamUnavailable
     "source_schema_unsupported" ->
         if (scope == QuotaScope.ApiOrganization) QuotaReasonText.SourceSchemaUnsupportedOrg else QuotaReasonText.SourceSchemaUnsupported
     "observation_stale" -> QuotaReasonText.ObservationStale
     "reset_elapsed" -> QuotaReasonText.ResetElapsed
     "credits_unlimited" -> QuotaReasonText.CreditsUnlimited
     null -> QuotaReasonText.NoWindow
-    else -> QuotaReasonText.Unknown
+    else -> if (isLegacyBridgeQuotaFailureReason(reason)) {
+        QuotaReasonText.UpstreamUnavailable
+    } else {
+        QuotaReasonText.Unknown
+    }
 }
 
 internal fun QuotaReasonText.render(res: Resources): String = res.getString(

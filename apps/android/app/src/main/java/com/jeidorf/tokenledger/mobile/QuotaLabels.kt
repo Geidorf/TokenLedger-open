@@ -307,9 +307,19 @@ internal fun QuotaWindowSnapshot.isCreditsWindow(): Boolean {
 }
 
 
+/** 历史第三方标准化桥接的 wire 标识前缀（见 quota-provider-v1 §4，保持兼容）。 */
+internal const val LEGACY_BRIDGE_WIRE_PREFIX = "codexbar"
+
+/** 历史第三方标准化桥接的桌面端本机失败原因码，安卓统一呈现为「额度来源暂不可用」。 */
+internal fun isLegacyBridgeQuotaFailureReason(reason: String?): Boolean =
+    reason == "claude_${LEGACY_BRIDGE_WIRE_PREFIX}_unavailable" ||
+        reason == "claude_${LEGACY_BRIDGE_WIRE_PREFIX}_timeout" ||
+        reason == "claude_${LEGACY_BRIDGE_WIRE_PREFIX}_response_invalid"
+
+
 internal fun QuotaWindowSnapshot.stableWindowKind(): String = windowId
     .substringAfterLast(':')
-    .removePrefix("codexbar-")
+    .removePrefix("${LEGACY_BRIDGE_WIRE_PREFIX}-")
     .lowercase(Locale.ROOT)
 
 

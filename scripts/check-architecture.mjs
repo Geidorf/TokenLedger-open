@@ -1746,13 +1746,14 @@ export function findDuplicateWireProtocolStructs(root = ROOT, files = collectRus
  * 必须先在此登记、补 UI 本地化和跨端 fixture」，但这条约定此前没有任何判据守——
  * 新增一个云端原因码而 Kotlin 没跟，用户看到的是「未知」，而所有测试都绿。
  *
- * 判据只报**新增**的缺口：现有 12 个已知缺口登记在 KNOWN_UNMAPPED_QUOTA_REASONS
- * （修它们要给每个码写中英文案，文案口径属产品决策，见任务池 (V)）。
+ * 12 个桌面本机来源失败码已按任务池 (V) 统一映射到 `QuotaReasonText.UpstreamUnavailable`
+ * （`quota_reason_upstream_unavailable`），基线已收紧至 0——任何未映射的云端原因码都会报错。
  */
 export const QUOTA_REASON_CONTRACT = 'docs/contracts/quota-provider-v1.md';
 export const QUOTA_REASON_KOTLIN_FILES = [
   'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt',
   'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaCardLogic.kt',
+  'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaLabels.kt',
 ];
 export const QUOTA_REASON_MIGRATIONS = 'supabase/migrations';
 /** 前端把 reasonCode 映射成 i18n 键的表（桌面端覆盖全部 43 个契约码）。 */
@@ -1763,13 +1764,10 @@ const QUOTA_REASON_NOISE = new Set([
   'limit', 'remaining', 'credits', 'invalid_payload', 'rate_limits',
 ]);
 /**
- * 已知缺口的基线条数：ADR-ARCH-503 实测 12 个（云端会发、Rust 会产、Kotlin 映射表不认）。
- *
- * 判据只拦**新增**缺口，所以用条数基线而不是逐个列名——逐个列名要把含竞品名的 wire 键
- * 硬编码进脚本（公开仓库红线不允许），而且缺口被修掉后还得同步删名单。
- * 缺口缩小是好事：条数下降不会报，只有超过基线才报。
+ * 已知缺口的基线条数：已从 12 收紧至 0（任务池 (V) 已闭环）。
+ * 任何云端白名单 ∩ 契约注册表里的原因码都必须在 Kotlin 映射表中有明确落点。
  */
-export const KNOWN_UNMAPPED_QUOTA_REASON_COUNT = 12;
+export const KNOWN_UNMAPPED_QUOTA_REASON_COUNT = 0;
 
 /** 契约注册表里登记的 code（表格第一列）。 */
 export function contractReasonCodes(text) {
@@ -1798,15 +1796,25 @@ export function cloudReasonCodes(texts) {
   return codes;
 }
 
-/** Kotlin 两处映射表的 when 分支里出现的字面量。 */
+/** Kotlin 映射表里的原因码字面量（含同文件 `const val` 字符串模板展开）。 */
 export function kotlinMappedReasons(texts) {
   const codes = new Set();
   for (const text of texts) {
-    for (const match of text.matchAll(/^\s*"?([a-z][a-z0-9_]+)"?(?:\s*,\s*"?[a-z][a-z0-9_]+"?)*\s*->/gmu)) {
+    const consts = new Map();
+    for (const match of text.matchAll(/\bconst\s+val\s+([A-Z0-9_]+)\s*=\s*"([a-z0-9_]+)"/gu)) {
+      consts.set(match[1], match[2]);
+    }
+    const expanded = consts.size === 0
+      ? text
+      : text.replace(/\$\{([A-Z0-9_]+)\}/gu, (full, name) => consts.get(name) ?? full);
+    for (const match of expanded.matchAll(/^\s*"?([a-z][a-z0-9_]+)"?(?:\s*,\s*"?[a-z][a-z0-9_]+"?)*\s*->/gmu)) {
       for (const part of match[0].split(/[,\s]+/u)) {
         const code = part.replaceAll('"', '').trim();
         if (/^[a-z][a-z0-9_]+$/u.test(code)) codes.add(code);
       }
+    }
+    for (const match of expanded.matchAll(/==\s*"([a-z][a-z0-9_]+)"/gu)) {
+      codes.add(match[1]);
     }
   }
   return codes;
@@ -1866,11 +1874,17 @@ export function findUnmappedQuotaReasons(
   }
   const migrationTexts = [];
   try {
-    for (const name of readdir(path.join(root, QUOTA_REASON_MIGRATIONS))) {
-      if (!name.endsWith('.sql')) continue;
+    const migrationNames = [...readdir(path.join(root, QUOTA_REASON_MIGRATIONS))]
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+    let latestDefinition = null;
+    for (const name of migrationNames) {
       const text = readFile(path.join(root, QUOTA_REASON_MIGRATIONS, name));
-      if (text.includes('quota_snapshot_reason_valid_v1')) migrationTexts.push(text);
+      if (/create\s+or\s+replace\s+function\s+private\.quota_snapshot_reason_valid_v1\b/iu.test(text)) {
+        latestDefinition = text;
+      }
     }
+    if (latestDefinition) migrationTexts.push(latestDefinition);
   } catch {
     return [];
   }

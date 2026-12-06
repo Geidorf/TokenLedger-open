@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.QuotaReasonText
+import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import java.time.Instant
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -411,6 +413,35 @@ class QuotaContractTest {
         assertEquals(100.0, display.limit, 0.0)
         assertEquals(62.0, display.remaining ?: Double.NaN, 0.0)
         assertEquals(0.38f, display.fraction, 0.0001f)
+    }
+
+    @Test
+    fun desktopLocalFailureReasonsMapToUpstreamUnavailableInsteadOfUnknown() {
+        val desktopLocalReasons = listOf(
+            "app_server_timeout",
+            "app_server_unavailable",
+            "claude_${LEGACY_BRIDGE_WIRE_PREFIX}_response_invalid",
+            "claude_${LEGACY_BRIDGE_WIRE_PREFIX}_timeout",
+            "claude_${LEGACY_BRIDGE_WIRE_PREFIX}_unavailable",
+            "claude_statusline_snapshot_invalid",
+            "consumer_api_unavailable",
+            "permission_denied",
+            "provider_cache_unavailable",
+            "provider_worker_failed",
+            "source_not_found",
+            "source_scan_truncated"
+        )
+        for (code in desktopLocalReasons) {
+            assertEquals(
+                "reason $code should map to UpstreamUnavailable",
+                QuotaReasonText.UpstreamUnavailable,
+                quotaReasonText(code, QuotaScope.ConsumerSubscription)
+            )
+        }
+        assertEquals(
+            QuotaReasonText.Unknown,
+            quotaReasonText("unregistered_reason_code", QuotaScope.ConsumerSubscription)
+        )
     }
 
     private fun fixture(name: String): String {
