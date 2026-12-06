@@ -73,7 +73,7 @@ export function YearHeatmap({ heatmap, onSelectDate, year: yearProp, coverage, t
         }
 
         for (let day = 1; day <= daysInMonth; day += 1) {
-          const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const date = localDateKey(new Date(year, month - 1, day));
           const isFuture = date > todayKey;
           const known = !isFuture && (inCoverage(date) || Object.prototype.hasOwnProperty.call(heatmap, date));
           const tokens = known ? heatmap[date] || 0 : 0;

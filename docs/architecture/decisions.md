@@ -520,6 +520,7 @@
 - [ADR-ARCH-537](#adr-arch-537) `CodexTarget` 删除：与 `AgentTarget` 字段逐字相同，且权威位置就在隔壁
 - [ADR-ARCH-538](#adr-arch-538) 复查 24 处「自述已收拢」的注释：只有 `create_private_temp_file` 没兑现
 - [ADR-ARCH-539](#adr-arch-539) 把「用注释描述的形状去搜」做成复查方法：24 处声明全部核实完
+- [ADR-ARCH-540](#adr-arch-540) 前端两处漏迁移：注释点名的文件自己还在手写
 
 ---
 
@@ -12777,3 +12778,24 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：这个复查方法**可复现且有明确产出**——上一批抓到 4 处漏迁移，这批确认剩下 23 处干净。它也暴露了形状搜索的固有风险：**搜出来的邻居大半是形似而语义不同的**，所以每一条都要逐个判，不能批量收。判据是「这个形状承载的是不是同一条业务规则」，而不是「长得像不像」。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` 通过。
+---
+
+## ADR-ARCH-540 前端两处漏迁移：注释点名的文件自己还在手写
+
+**背景**：ADR-ARCH-538/539 把「读注释自述 → 用它描述的代码形状全仓搜」用在 Rust 侧，24 处声明全部核实完。这轮把同一方法用到**前端**——扫出 20+ 处同类声明，逐个用形状搜索验证，找到 2 处漏迁移。
+
+**第一处：`YearHeatmap.tsx:76` 手写日桶拼接。** `utils/localDate.ts` 的注释明确点名「这个 `YYYY-MM-DD` 拼接此前散落在 9 个文件里（日期选择器、**年热力图**、行为分析预设、异常分桶、开发 mock 等）」——年热力图就是它点名的那个，而 `YearHeatmap.tsx` **已经 import 了 `localDateKey`**（第 33 行用它算 `todayKey`），第 76 行却还在手写 `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`。改为 `localDateKey(new Date(year, month - 1, day))`——`year` / `month` / `day` 都是纯整数，构造后结果逐字相同。23 条 `YearHeatmap.test.tsx` 全绿。
+
+**第二处：`quotaError.ts:3` 的 `rawQuotaErrorMessage` 与 `errorMessage` 逐字相同。** `utils/errorText.ts` 的注释写着「剩下的两处手写在 `utils/contracts/`——契约层不 import i18n、不依赖 UI，刻意保持独立」。但 `quotaError.ts` **第 1 行就 `import { t } from '../i18n'`**——「刻意独立」对它不成立，它只是漏了。两函数只差 `String(error)` vs `String(cause ?? '')`，而在 `formatQuotaLoadError` 里 `.toLowerCase().includes(关键词)` 对 `'undefined'` 与 `''` 的结果相同（都不含任何关键词，都走兜底）。删掉本地函数改调 `errorMessage`，3 条测试全绿；`errorText.ts` 只依赖 i18n，无循环依赖。
+
+**顺带核实 3 处形似而语义不同的，不收**：
+
+| 位置 | 为什么不收 |
+|---|---|
+| `shareSummary.ts:202` `civilDayInTimeZone` | 按**指定时区**取日历日（`localizedDateParts(value, timezone)`），不是主机本地日——`localDate.ts` 的文件头专门写了这两者不能混用 |
+| `periodReport.ts:48` `formatDay` | `getUTCFullYear` 版本，导出件的日期口径是有意的 UTC |
+| `shareCardRenderer.ts:923` | 文件名标签，**无分隔符**的 `YYYYMMDD_HHMM`，语义不同 |
+
+**为什么值得记**：两处漏迁移的形态都是「**同一个文件里已经 import 了权威实现，却还在手写一份**」。`YearHeatmap.tsx` 用 `localDateKey` 算今天、用手写拼接算每一格；`quotaError.ts` 的注释把「刻意独立」的范围划在 `contracts/`，而它自己在范围之外却照着做了。**注释描述的边界要逐个文件核，不能只看它点名的那几个**——这与 ADR-ARCH-539 的结论一致，但这次的对象是「注释声明的例外清单」而不是「注释声明的收拢范围」。
+
+**验证**：`npm run typecheck` 0 错误；`npx eslint` 两文件 0 警告；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**，与基线一致；`npm run check` 整段通过。
