@@ -522,6 +522,7 @@
 - [ADR-ARCH-539](#adr-arch-539) 把「用注释描述的形状去搜」做成复查方法：24 处声明全部核实完
 - [ADR-ARCH-540](#adr-arch-540) 前端两处漏迁移：注释点名的文件自己还在手写
 - [ADR-ARCH-541](#adr-arch-541) 前端与安卓 26 处声明核实完：全部兑现，但找到一条「分层强制的必要手写」
+- [ADR-ARCH-542](#adr-arch-542) 修正 `numeric.ts` 的误导性注释：目录名 `contracts` 不代表分层
 
 ---
 
@@ -12824,3 +12825,22 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **顺带核实 1 处形似而语义不同的，不收**：`SessionStore.kt:46/107` 也用 AES-GCM，但**落盘格式不同**——它存**两个独立 preference key**（`KEY_IV` / `KEY_PAYLOAD`）而不是 `.` 拼接、**不绑 AAD**、且有 `testCipher` 测试注入分支。信封格式是落盘契约，合并会让一种格式读不出另一种。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` 通过。
+---
+
+## ADR-ARCH-542 修正 `numeric.ts` 的误导性注释：目录名 `contracts` 不代表分层
+
+**背景**：ADR-ARCH-541 记下「`types.ts:137` 手写 `finite` 的等价逻辑是判据强制的」，依据是 `layerOf()` 把 `src/utils/contracts/numeric.ts` 判成 `utils` 层。顺着核实这个依据本身是否可靠——**`numeric.ts` 的文件头自己写着「放在 contracts 层而不是 utils」**，与判据的实际判定矛盾。
+
+**核实**：`layerOf()` 按 `src/` 下的**第一段**判层（`if (top === 'utils') return 'utils'`），不看 `contracts` 子目录。所以 `src/utils/contracts/*` **一律是 utils 层**。
+
+**而目录里的其他文件印证了这一点**：`quota.ts` 依赖 `../typeGuards` 与 `../rfc3339`、`statsQuery.ts` 依赖 `../localDate`、`costProfile.ts` 依赖 `../typeGuards`——**如果它们真是 contract 层，这些 `utils → utils` 的依赖就违反 `FORBIDDEN_EDGES.contract` 了**。它们能通过门禁，正因为它们是 utils 层。
+
+**所以注释是错的，判据是对的**：不是判据误判，而是注释把「目录名」当成了「分层」。而这个误解有实际后果——ADR-ARCH-541 差点据此把 `types.ts:137` 判成「该收拢的漏迁移」，若真去收会直接撞上 `FORBIDDEN_EDGES.contract`。
+
+**做法**：改写注释，说明「为什么在 `utils/contracts/` 而不是 `src/types.ts`」——`types.ts` 属 contract 层、禁止依赖 utils，放进来它就用不了；并写明 `layerOf()` 的判层规则与同目录的印证证据。
+
+**顺带核实两处同类声明，都准确**：`errorText.ts:7` 的「契约层不 import i18n」（上一批已核实 `quotaError.ts` 不属此列——它自己就 import 了 i18n，所以已被收拢）；`statsQuery.ts:167` 的「判等归契约层，三处只 import」——`sameCustomRange` 的三个点名调用点（`useStats.ts:413` / `DashboardTab.tsx:435` / `BehaviorAnalysisView.tsx:274`）全部 import，形状搜索无手写。
+
+**为什么值得记**：这是「**目录名会骗人，判据不会**」的一个实例，也是 ADR-ARCH-541 那条方法论的反向校验——**当注释与判据矛盾时，先核实判据的判定规则，再决定信哪个**。本次的证据链是完整的：注释声称 contracts 层 → 判据说 utils 层 → 同目录文件大量依赖 `../`（若是 contracts 层就该违规）→ 门禁绿 → **注释错**。
+
+**验证**：`npm run typecheck` 0 错误；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**，与基线一致；`npm run check` 整段通过。

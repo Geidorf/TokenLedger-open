@@ -6,8 +6,11 @@
 // 四个文件里两份拷贝不会同时漂开，但「加一个判定（比如拒绝 NaN 之外的 Infinity）」要改两处，
 // 漏改一处只表现为「某个面板把 Infinity 显示成数字」。
 //
-// 放在 contracts 层而不是 utils：`budget.ts` 属 contracts，**禁止依赖 utils**
-// （`FORBIDDEN_EDGES.contract` 含 `utils`），而 `utils → contracts` 是允许的（已有 5 处先例）。
+// 为什么在 `utils/contracts/` 而不是 `src/types.ts`：`budget.ts` 与 `types.ts` 都在这里，
+// 而 `src/types.ts` 属 contract 层、**禁止依赖 utils**（`FORBIDDEN_EDGES.contract` 含 `utils`），
+// 放进来 `types.ts` 就用不了。目录名 `contracts` 不代表分层——`layerOf()` 按 `src/` 下的
+// 第一段判层，`src/utils/contracts/*` 一律是 **utils 层**（同目录的 `quota.ts` 依赖
+// `../typeGuards`、`statsQuery.ts` 依赖 `../localDate`，也印证了这一点）。
 
 /** 是不是一个有限数值（类型守卫）。 */
 export function finite(value: unknown): value is number {
