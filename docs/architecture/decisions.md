@@ -535,6 +535,7 @@
 - [ADR-ARCH-551](#adr-arch-551) 统计口径字段在 9 个 struct 各写一份；`check:tokens` 只守前端，Rust 侧三处实现口径一致
 - [ADR-ARCH-552](#adr-arch-552) 实测复核 ADR-ARCH-551 的「`check:tokens` 不扫 Rust 不是缺口」：三处都有有效守护
 - [ADR-ARCH-553](#adr-arch-553) SQL 片段与 SQL 字符串两个口径都无收获；任务池 (Z) 的守护测试确认在跑
+- [ADR-ARCH-554](#adr-arch-554) 上游契约注释与 `cfg` 分支两个口径核实完：都是「必然不同」而非重复
 
 ---
 
@@ -13125,5 +13126,34 @@ pub(crate) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
 **顺带核实任务池 (Z) 的守护测试**：`project_dimension_guard_tests.rs:596` 的 `pending_purge_clause_is_identical_in_both_sync_statements` 确实在跑，且实现严谨——用**字符扫描数右括号**定位子句结尾，而不是朴素切片（ADR-ARCH-388 记过「数括号」的 CSS 脚本误删过活规则）。它守的是「两个 SQL 常量的待清理排除子句逐字相等」，负向验证已做过（改 `ready = 0` → `1` 立刻报漂开）。
 
 **为什么值得记**：两个 SQL 口径都无收获，但它们**划清了一条边界**——SQL 文本的重复与代码的重复不同：注释里的 SQL 片段是**契约说明**（如 `pi.rs` / `zcode.rs` 描述上游格式），与本项目铁律的实现并存是正常的。判断标准是「这段文本是在描述别人的格式，还是在实现我们的规则」。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
+---
+
+## ADR-ARCH-554 上游契约注释与 `cfg` 分支两个口径核实完：都是「必然不同」而非重复
+
+**背景**：ADR-ARCH-553 发现 `pi.rs` 有两种 `input + output` 语义（上游 `totalTokens` 契约 vs 本项目铁律）。顺着核实这两条边界是否稳固。
+
+**口径一：含缓存的 token 加法是否只出现在上游契约里。** 全仓只有 **2 个 scanner**（`pi.rs:312/327/460` 与 `minimax.rs:64`），且都标明来源与验证方式——`pi.rs` 的注释写着「`totalTokens` equals input + output + cacheRead + cacheWrite」，`minimax.rs` 写着「both were verified to agree on every real v2 row」。**没有第三处混淆**：本项目铁律（不含缓存）的实现仍只有 ADR-ARCH-551 核实的那三处。
+
+**口径二：`#[cfg]` 分支内的同名函数。** 5 处，全部是**平台 API 差异**：
+
+| 函数 | 分支 | 差异 |
+|---|---|---|
+| `price_override_dry_run::file_identity` | windows / unix | `ByHandleFileInformation` vs `MetadataExt::dev/ino` |
+| `codex_app_server::terminate_process_tree` | unix / windows | `kill(-pgid, SIGKILL)` vs `taskkill.exe` |
+| `checkpoints::platform_source_identity` | unix / windows | `dev:ino` vs 文件句柄 + `WindowsFileTime` |
+| `session_analysis::handle::identity_and_path` | windows / unix | 同上 |
+| `wallpaper::set_wallpaper` | windows / macos / 其他 | `SystemParametersInfoW` vs `osascript`（含「先清后设」避免 1s 闪烁）vs 仅警告 |
+
+**不收拢**——这正是 `#[cfg]` 的用途：语义相同但平台 API 必然不同。
+
+**为什么值得记**：这批与 ADR-ARCH-550/551/553 一起，把「看起来重复但不该收」的三类边界补齐了：
+
+1. **语法要求**（普通函数参数，Rust 必须逐个写出）——ADR-ARCH-550；
+2. **接口契约**（trait 方法实现，各类型自己的语义）——ADR-ARCH-550；
+3. **平台差异**（`#[cfg]` 分支，语义相同但 API 必然不同）——本条；
+4. **外部契约**（上游数据格式的注释与实现，与本项目铁律并存）——本条；
+5. **表示差异**（同一规则在 `i64` 参数 / JSON 读取 / SQL 表达式三种来源下）——ADR-ARCH-551。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
