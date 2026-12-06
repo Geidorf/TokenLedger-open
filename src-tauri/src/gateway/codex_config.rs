@@ -11,7 +11,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::agent_config::transaction::{self, Change};
-use super::agent_config::{AgentApplyResult, AgentBackupView, AgentPreview, AgentRestoreResult};
+use super::agent_config::{
+    AgentApplyResult, AgentBackupView, AgentPreview, AgentRestoreResult, AgentTarget,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use toml_edit::{Document, Item, Table};
@@ -25,12 +27,6 @@ const MANIFEST_FILE: &str = "manifest.json";
 const MISSING: &str = "missing";
 const DIFF_CONTEXT: usize = 2;
 const MAX_DIFF_LINES: usize = 4000;
-
-pub struct CodexTarget<'a> {
-    pub base_url: &'a str,
-    pub token: &'a str,
-    pub model: &'a str,
-}
 
 pub struct CodexConfig {
     path: PathBuf,
@@ -119,7 +115,7 @@ fn provider_table(document: &Document) -> Option<&Table> {
         .and_then(Item::as_table)
 }
 
-fn render(before: &[u8], target: &CodexTarget<'_>) -> Result<Vec<u8>, String> {
+fn render(before: &[u8], target: &AgentTarget<'_>) -> Result<Vec<u8>, String> {
     let mut document = parse(before)?;
     let root = document.as_table_mut();
     set_str(root, "model_provider", PROVIDER_ID);
@@ -536,7 +532,7 @@ impl CodexConfig {
 
     /// 预览结果与 `AgentPreview` 是同一个形状（前端 `codexPreview` 也直接用 `AgentPreview` 接收），
     /// 所以这里不再各定义一份结构。
-    pub fn preview(&self, target: &CodexTarget<'_>) -> Result<AgentPreview, String> {
+    pub fn preview(&self, target: &AgentTarget<'_>) -> Result<AgentPreview, String> {
         let _lock = transaction::lock();
         self.recover()?;
         let before = read_config(&self.path)?;
@@ -597,7 +593,7 @@ impl CodexConfig {
 
     pub fn apply(
         &self,
-        target: &CodexTarget<'_>,
+        target: &AgentTarget<'_>,
         expected_version: Option<&str>,
     ) -> Result<AgentApplyResult, String> {
         let _lock = transaction::lock();
@@ -754,8 +750,8 @@ mod tests {
     const TOKEN: &str = "tl-0123456789abcdef0123456789abcdef0123456789abcd";
     const BASE: &str = "http://127.0.0.1:3462/v1";
 
-    fn target(model: &str) -> CodexTarget<'_> {
-        CodexTarget {
+    fn target(model: &str) -> AgentTarget<'_> {
+        AgentTarget {
             base_url: BASE,
             token: TOKEN,
             model,

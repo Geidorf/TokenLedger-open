@@ -35,7 +35,6 @@ pub use agent_config::{
     AgentApplyResult, AgentBackupView, AgentInspection, AgentPreview, AgentRestoreResult,
 };
 use agent_config::{AgentConfig, AgentTarget};
-use codex_config::CodexTarget;
 pub(crate) use codex_config::{atomic_write, line_diff, version};
 pub use codex_config::{CodexConfig, CodexInspection};
 pub(crate) use content_sampling::SamplingActivity;
@@ -562,7 +561,7 @@ impl Gateway {
         self.check_agent_wire("codex", model)?;
         let token = self.local_token()?;
         let base_url = self.local_base_url();
-        let mut preview = codex.preview(&CodexTarget {
+        let mut preview = codex.preview(&AgentTarget {
             base_url: &base_url,
             token: &token,
             model,
@@ -581,7 +580,7 @@ impl Gateway {
         let token = self.local_token()?;
         let base_url = self.local_base_url();
         let result = codex.apply(
-            &CodexTarget {
+            &AgentTarget {
                 base_url: &base_url,
                 token: &token,
                 model: &input.model,

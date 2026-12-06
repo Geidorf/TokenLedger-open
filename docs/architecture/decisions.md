@@ -517,6 +517,7 @@
 - [ADR-ARCH-534](#adr-arch-534) 补完 ADR-ARCH-533 的漏项：`StreamConverter` 自己也该用共享解析
 - [ADR-ARCH-535](#adr-arch-535) 逐字相同函数体只剩 3 组，全是刻意的等价性基准；安卓与前端命名无重复
 - [ADR-ARCH-536](#adr-arch-536) 结构相同的函数体扫完：3 组候选全部不收拢
+- [ADR-ARCH-537](#adr-arch-537) `CodexTarget` 删除：与 `AgentTarget` 字段逐字相同，且权威位置就在隔壁
 
 ---
 
@@ -12690,3 +12691,29 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **顺带**：前端侧逐字相同的函数体（≥8 行）**0 组**。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` 通过。
+---
+
+## ADR-ARCH-537 `CodexTarget` 删除：与 `AgentTarget` 字段逐字相同，且权威位置就在隔壁
+
+**背景**：扫「跨文件字段集完全相同的 struct」（≥3 字段）得到 5 组候选，逐个核实后 4 组是刻意的边界隔离，只有 1 组是真重复。
+
+**先说 4 组不收的**：
+
+| 候选 | 为什么不收 |
+|---|---|
+| `RawActive` / `LiveRequest`（`peer_live.rs`） | 序列化边界的内外两套：前者 `Deserialize` 读对端响应、后者 `Serialize` 发给前端 |
+| `BalanceSourceConfig` / `SetBalanceSourceInput`（`quota/balance`） | 前者落盘（`deny_unknown_fields`）、后者入参，合并会让落盘格式与 API 契约互相牵连 |
+| `Anchor` / `Bounds`（`widget_window.rs`） | 托盘点击位置 vs 显示器工作区——**语义不同**（`Anchor` 宽高为 0 表示只是一个点），不是同一个概念 |
+| `CodexUsageCounters` / `Usage` | 前者是 scanner 的高水位差分计数（有 `delta_from_high_water`），后者是网关账本 |
+
+**`AgentTarget` / `CodexTarget` 该收**，理由三条：
+
+1. **字段逐字相同**：`base_url` / `token` / `model`，都是 `&'a str` 借用；`AgentTarget` 只多一行注释说明 `model` 的取值形态。
+2. **权威位置就在隔壁**：`agent_config.rs` 的文件头写着「following the Codex writer (T10.265)」——`CodexTarget` 是先写的，`AgentTarget` 是后建的通用版。而 `codex_config.rs` **已经从 `agent_config` 导入 4 个类型**（`AgentApplyResult` / `AgentBackupView` / `AgentPreview` / `AgentRestoreResult`），再留一个同字段的 `CodexTarget` 没有任何理由。
+3. **同一个调用方**：`gateway/mod.rs` 里 `codex_preview` / `codex_apply` 与 `agent_preview` / `agent_apply` 的构造代码逐字相同，只是类型名不同。
+
+**做法**：删掉 `CodexTarget` 定义，`codex_config.rs` 的 `render` / `preview` / `apply` 与测试的 `target()` 改用 `AgentTarget`，`gateway/mod.rs` 两处构造同步改名并删掉 `use codex_config::CodexTarget;`。**5 处引用全部迁移，0 处残留**。净删 5 行。
+
+**为什么值得记**：`agent_config.rs` 的文件头自己写着「following the Codex writer」——**当一份代码明说自己是仿照另一份写的，就该检查有没有把「仿照」做成了「复制」**。这里 `CodexTarget` 与 `AgentTarget` 就是复制出来的一对，而后续的 `AgentPreview` / `AgentApplyResult` 等 4 个类型都已经收拢成了共享——**说明当时的收拢做到了一半**。这与 ADR-ARCH-534「加抽象的地方最容易漏」是同一类问题的另一面：抽象建好之后，先写的那个旧类型没跟着迁移。
+
+**验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过（含按 `#[path]` 编进 `codex_config.rs` 的 `tests/quota_parser.rs`）；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）。
