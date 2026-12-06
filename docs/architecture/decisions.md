@@ -536,6 +536,7 @@
 - [ADR-ARCH-552](#adr-arch-552) 实测复核 ADR-ARCH-551 的「`check:tokens` 不扫 Rust 不是缺口」：三处都有有效守护
 - [ADR-ARCH-553](#adr-arch-553) SQL 片段与 SQL 字符串两个口径都无收获；任务池 (Z) 的守护测试确认在跑
 - [ADR-ARCH-554](#adr-arch-554) 上游契约注释与 `cfg` 分支两个口径核实完：都是「必然不同」而非重复
+- [ADR-ARCH-555](#adr-arch-555) 三处过期的 `#[allow(dead_code)]` 删除：注释说「暂无调用方」但都有生产调用
 
 ---
 
@@ -13157,3 +13158,33 @@ pub(crate) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
 5. **表示差异**（同一规则在 `i64` 参数 / JSON 读取 / SQL 表达式三种来源下）——ADR-ARCH-551。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
+---
+
+## ADR-ARCH-555 三处过期的 `#[allow(dead_code)]` 删除：注释说「暂无调用方」但都有生产调用
+
+**背景**：前几批扫的都是「重复」，这轮换方向——扫**注释声称的状态与实际不符**的地方。`commands/mod.rs` 有两处 `#[allow(dead_code)]` 配 TODO：
+
+```rust
+// TODO(T7.3b 跟进)：v1 命令移除后本函数暂无调用方，保留待后续统一清理；allow 防止 clippy -D warnings 门禁误伤。
+#[allow(dead_code)]
+pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Result<Value, String> {
+```
+
+**实测：两处都有真实生产调用方。** `get_local_stats_v2_impl` 被 `period_report.rs:225` 用；`get_stats_impl` 被 `widget_window.rs:1194` 与 `budget.rs:338` 用。去掉 `#[allow(dead_code)]` 后 `cargo clippy --all-targets -- -D warnings` **不报 dead_code**——这是最直接的证据。
+
+**第三处：`cache.rs:146` 的 `invalidate_all`** 同样标着 `#[allow(dead_code)]`，但 `lib.rs:188` 在生产代码里调它。
+
+**做法**：三处删掉 `#[allow(dead_code)]` 与那条过期 TODO，净删 5 行。
+
+**顺带核实全仓其余 6 处 `#[allow(dead_code)]`，都必要**：
+
+| 位置 | 为什么必要 |
+|---|---|
+| `quota/mod.rs` 4 处 | `#[cfg(test)]` 测试夹具，被 `tests/quota_parser.rs` 用 |
+| `cache.rs:48` `CacheKey::new` | 只被 `cache.rs` 自己的测试用（实测去掉后 clippy 报 `associated function new is never used`） |
+| `cache.rs:166` `age_secs` | 零引用（实测去掉后 clippy 报 `function age_secs is never used`） |
+| `stats_query.rs:183` `literal_search_matches` | 只被 `commands/local_stats_v2_tests.rs` 用（实测去掉后 clippy 报 `never used`） |
+
+**为什么值得记**：`#[allow(dead_code)]` 的危害不是「多一行」而是**它让死代码检测失效**——一旦标上，这个函数永远不会被 clippy 检查，而 TODO 说的「待后续统一清理」在有生产调用方时是错的。**验证方法极简：删掉 `allow` 跑一次 clippy**——报就是真死代码，不报就是 `allow` 过期。这个方法比读注释可靠，因为注释会过期而编译器不会。
+
+**验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）；`npm run check` 整段通过。

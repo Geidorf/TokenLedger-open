@@ -4656,8 +4656,6 @@ fn get_local_stats_v2_snapshot_with_entity_at_mode(
     })
 }
 
-// TODO(T7.3b 跟进)：v1 命令移除后本函数暂无调用方，保留待后续统一清理；allow 防止 clippy -D warnings 门禁误伤。
-#[allow(dead_code)]
 pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Result<Value, String> {
     get_local_stats_v2_impl_at(app, query, Local::now())
 }
@@ -7181,8 +7179,6 @@ pub(crate) fn refresh_scan_with(
     }
 }
 
-// TODO(T7.3b 跟进)：v1 命令移除后本函数暂无调用方，保留待后续统一清理；allow 防止 clippy -D warnings 门禁误伤。
-#[allow(dead_code)]
 pub fn get_stats_impl(app: &AppContext, range: String) -> Result<Value, String> {
     get_local_stats_v2_impl(
         app,
