@@ -541,6 +541,8 @@
 - [ADR-ARCH-557](#adr-arch-557) 锁屏三个未接线路板核实：KPI 已被覆盖、工具分布无替代物（待产品确认）
 - [ADR-ARCH-558](#adr-arch-558) 全仓零引用函数扫完：10 个全部有明确归属，无需新增删除
 - [ADR-ARCH-559](#adr-arch-559) 按维护者拍板整套删除未接线成本档案（任务池 (W2)）
+- [ADR-ARCH-560](#adr-arch-560) 安卓 12 个桌面本机 quota 原因码统一映射至「额度来源暂不可用」，第 44 条判据基线收紧至 0（任务池 (V)）
+- [ADR-ARCH-561](#adr-arch-561) 进程回收用例使用测试专用超时，消除满负载门禁偶发红灯（任务池 (Y)）
 
 ---
 
@@ -13290,3 +13292,24 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 - **文档与基线**：从 `docs/architecture/backlog.md` 移除已完成项 `(W2)`；更新 `docs/architecture/state-files.md`（`app_settings.json` 与 `app_settings.lock.sqlite3` 归属更正为 `src-tauri\src\settings.rs`）、`docs/architecture/hardcoded-copy-baseline.json`（移除 `costProfile.ts` 53 条）、`docs/architecture/architecture-map.md`、`docs/architecture/history.md` 与 `docs/architecture/README.md`；同步清理 `docs/DESIGN.md` 与 `docs/contracts/cost-profile-local-v1.md` 中指向已删文件的失效路径引用（归档说明保留）。
 
 **验证**：`check:architecture`、`check:docs`、`check:sensitive`、`typecheck`、`test:frontend`、`build:web`、`lint:rust:fmt`、`lint:rust:clippy`、`test:rust -- --test-threads=1` 全量通过。
+---
+
+## ADR-ARCH-560 安卓 12 个桌面本机 quota 原因码统一映射至「额度来源暂不可用」，第 44 条判据基线收紧至 0（任务池 (V)）
+
+**背景**：ADR-ARCH-503/504 发现 12 个桌面端本机来源的 quota 失败原因码在 Android `quotaReasonText` 中落入 `else` 显示「未知」，当时通过第 44 条判据 `findUnmappedQuotaReasons` 以基线 `12` 兜底不扩大；另记录云端白名单存在 1 个历史死码 `claude_statusline_authorization_required`。
+
+**决定**：
+1. **Android 端统一映射（选项 B）**：在 `V2Formatters.kt` 将 9 个中性桌面本机来源失败码（`app_server_timeout` / `app_server_unavailable` / `claude_statusline_snapshot_invalid` / `consumer_api_unavailable` / `permission_denied` / `provider_cache_unavailable` / `provider_worker_failed` / `source_not_found` / `source_scan_truncated`）直接映射至既有 `QuotaReasonText.UpstreamUnavailable`（`quota_reason_upstream_unavailable`「额度来源暂不可用」）；在 `QuotaLabels.kt` 复用既有历史桥接前缀常量新增 `isLegacyBridgeQuotaFailureReason`，覆盖 3 个历史第三方标准化桥接失败码并同样映射至 `QuotaReasonText.UpstreamUnavailable`，零新增公开仓库敏感词存量。
+2. **第 44 条判据收紧至 0**：`scripts/check-architecture.mjs` 将 `KNOWN_UNMAPPED_QUOTA_REASON_COUNT` 从 `12` 降至 `0`；`kotlinMappedReasons` 纳入 `QuotaLabels.kt` 并支持同文件 `const val` 模板展开；`findUnmappedQuotaReasons` 按迁移文件名升序仅取最新一份 `create or replace function private.quota_snapshot_reason_valid_v1` 定义，符合 SQL 运行时语义。
+3. **云端白名单 1 个死码核实**：`claude_statusline_authorization_required` 仅存于早期历史迁移 `supabase/migrations/20260715012217_quota_snapshot_sync.sql`，后续迁移（含最新 `20261004150000_quota_balance_reason_codes.sql`）已通过 `create or replace function` 将其替换为 `claude_local_authorization_required`。线上生效白名单已无该死码，不改历史迁移文件，也不新增冗余迁移。
+
+**验证**：`QuotaContractTest` 补充 12 码映射断言；`check:architecture`（50 判据零违规）、`test:architecture`、`check:sensitive`、`android:check:offline`、`android:verify` 全部通过。
+---
+
+## ADR-ARCH-561 进程回收用例使用测试专用超时，消除满负载门禁偶发红灯（任务池 (Y)）
+
+**背景**：`quota::tests::coordinator::quota_app_server_child_is_terminated_after_a_successful_snapshot` 单跑约 0.19s，但在全量并发门禁满负载下偶发触发 `APP_SERVER_TIMEOUT`（3s）超时。该用例验证的是「成功拿到快照后子进程被立即终止，不会等到 fake 脚本的 `sleep 30`」，并非测试 3s 超时边界。
+
+**决定**：保持生产代码 `src-tauri/src/quota/mod.rs` 中的 `APP_SERVER_TIMEOUT = Duration::from_secs(3)` 语义完全不变；在 `src-tauri/src/quota/tests/coordinator.rs` 新增测试专用常量 `APP_SERVER_PROCESS_CLEANUP_TEST_TIMEOUT = Duration::from_secs(15)`（远小于 fake 脚本的 `sleep 30`），用于该用例及其紧邻的进程树回收用例 `quota_app_server_kills_wrapper_descendants_that_hold_stdout_open`。
+
+**验证**：`lint:rust:fmt`、`lint:rust:clippy`、`test:rust`（`--test-threads=1`）全量通过。

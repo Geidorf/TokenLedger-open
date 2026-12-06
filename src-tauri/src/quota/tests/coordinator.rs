@@ -516,6 +516,12 @@ fn quota_jsonl_rejects_unreasonable_timing_and_marks_expired_reset_stale() {
     assert_eq!(envelope.reason_code.as_deref(), Some("observation_stale"));
 }
 
+/// 仅用于「验证成功快照后子进程/进程树被及时回收」的非超时边界测试。
+/// 生产路径 `APP_SERVER_TIMEOUT`（3s）保持不变；这里远小于 fake 脚本的 `sleep 30`，
+/// 仍严格证明子进程在返回后即被终止，同时避免并发满负载门禁下进程调度抖动导致偶发超时。
+#[cfg(unix)]
+const APP_SERVER_PROCESS_CLEANUP_TEST_TIMEOUT: Duration = Duration::from_secs(15);
+
 #[cfg(unix)]
 #[test]
 fn quota_app_server_child_is_terminated_after_a_successful_snapshot() {
@@ -541,7 +547,7 @@ sleep 30
     permissions.set_mode(0o700);
     fs::set_permissions(&script, permissions).expect("make fake Codex executable");
 
-    let timeout = APP_SERVER_TIMEOUT;
+    let timeout = APP_SERVER_PROCESS_CLEANUP_TEST_TIMEOUT;
     let started = Instant::now();
     let observation =
         query_codex_app_server(script.as_os_str(), timeout).expect("query fake Codex app-server");
@@ -585,7 +591,7 @@ exit 0
     permissions.set_mode(0o700);
     fs::set_permissions(&script, permissions).expect("make process-tree fake executable");
 
-    let timeout = APP_SERVER_TIMEOUT;
+    let timeout = APP_SERVER_PROCESS_CLEANUP_TEST_TIMEOUT;
     let started = Instant::now();
     let observation =
         query_codex_app_server(script.as_os_str(), timeout).expect("query process-tree fake Codex");
