@@ -7321,32 +7321,6 @@ test('Android 摆件每一档的墨水屏摘要与彩色摘要不得雷同', () 
   }
 });
 
-test('费用档案的输入上限在 Rust 与 TS 两端必须逐字一致', () => {
-  // 这五个上限各在两端写一份（前端校验用户输入、后端校验同一份数据）。
-  // 数值漂开时前端放行、后端拒绝（或反之），表现为「保存时莫名报错」，
-  // 而两处都只是数字、没有类型或测试会提醒。
-  const rust = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'cost_profile', 'model.rs'));
-  const ts = readSource(path.join(process.cwd(), 'src', 'utils', 'contracts', 'costProfile.ts'));
-  const names = [
-    'MAX_NAME_CHARS',
-    'MAX_MODEL_PREFIX_CHARS',
-    'MAX_IDENTIFIER_BYTES',
-    'MAX_BILLING_MODES',
-  ];
-  for (const name of names) {
-    const rustValue = new RegExp(`const ${name}: usize = (\\d+);`).exec(rust)?.[1];
-    const tsValue = new RegExp(`const ${name} = (\\d+);`).exec(ts)?.[1];
-    assert.ok(rustValue, `Rust 侧找不到 ${name}`);
-    assert.ok(tsValue, `TS 侧找不到 ${name}`);
-    assert.equal(rustValue, tsValue, `${name} 两端不一致`);
-  }
-  // MAX_FEE 两端写法不同（Rust 是 f64 = 100_000.0，TS 是 100_000），单独比。
-  const rustFee = /const MAX_FEE: f64 = ([\d_]+)\.0;/.exec(rust)?.[1]?.replaceAll('_', '');
-  const tsFee = /const MAX_FEE = ([\d_]+);/.exec(ts)?.[1]?.replaceAll('_', '');
-  assert.ok(rustFee && tsFee, 'MAX_FEE 两端都要有');
-  assert.equal(rustFee, tsFee, 'MAX_FEE 两端不一致');
-});
-
 test('路由权重的上限与未知 Agent 的兜底名在跨端必须一致', () => {
   // MAX_WEIGHT：TS 侧做输入框 max 限制，Rust 侧校验同一份权重。
   // 漂开时用户能填 150、前端放行，后端拒绝——表现为「保存路由时报权重超范围」。

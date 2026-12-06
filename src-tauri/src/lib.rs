@@ -39,7 +39,6 @@ mod generation;
 mod mcp;
 pub use cli::run_cli;
 mod commands;
-mod cost_profile;
 mod db;
 mod device_identity;
 mod gateway;
@@ -1234,10 +1233,6 @@ pub fn run() {
             commands::set_quota_experimental_plan,
             commands::get_settings,
             commands::save_settings,
-            cost_profile::get_cost_profile,
-            cost_profile::validate_cost_profile,
-            cost_profile::save_cost_profile,
-            cost_profile::clear_cost_profile,
             quota::get_quota_providers,
             quota::get_local_quota_providers,
             quota::retry_quota_providers,

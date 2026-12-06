@@ -36,12 +36,11 @@ import {
   statsQueryKey,
 } from './utils/frontendContracts';
 import { BEHAVIOR_PROJECT_DIMENSION_DISABLED, BEHAVIOR_PROJECT_DIMENSION_UNAVAILABLE, BEHAVIOR_UNATTRIBUTED_FILTER_KEY } from './utils/contracts/behaviorProjects';
-import type { CostProfile, CostProfileSaveResult, EntityKind } from './types';
+import type { EntityKind } from './types';
 import { handleGatewayMock, resetGatewayMockToFresh } from './features/gateway/devMock';
 import { mockWallpaperPreview } from './devMockWallpaperPreview';
 import { SESSION_DETAIL_FIXTURE_ID, sessionDetailFixtureRows } from './devMockSessionDetail';
 import { attachE2eHarness, resolveE2eOverride } from './devMockE2e';
-import { COST_PROFILE_DEFAULT_CNY_PER_USD, checkCostProfileInput, isCostProfileCleared } from './utils/contracts/costProfile';
 import type { BudgetRule, BudgetSettings } from './utils/contracts/budget';
 
 const MOCK_BACKUP_DIR = '~/Documents/TokenLedger Backups';
@@ -1646,63 +1645,6 @@ function syncMockCustomSettings() {
   };
 }
 
-// 订阅设置（T10.188）：与 mockSettings 分开存放，通用 save_settings 覆盖不了它；
-// 校验用契约模块里 Rust 规则的前端镜像，「今天」取 mockNow；保存与删除全部都按 revision 条件执行。
-function emptyMockCostProfile(): CostProfile {
-  return { revision: 0, plans: [], toolBillingModes: {}, cnyPerUsd: COST_PROFILE_DEFAULT_CNY_PER_USD };
-}
-
-let mockCostProfile = emptyMockCostProfile();
-let mockCostPlanSequence = 0;
-
-/** 与 IPC 一样经过一次 JSON：NaN 变 null、值为 undefined 的字段消失，返回值也不与内部状态共享。 */
-function mockIpcJson<T>(value: T): T {
-  return value === undefined ? value : JSON.parse(JSON.stringify(value)) as T;
-}
-
-function nextMockCostPlanId(taken: Set<string | null>): string {
-  let id = '';
-  do {
-    mockCostPlanSequence += 1;
-    id = `sub-${mockCostPlanSequence.toString(16).padStart(16, '0')}`;
-  } while (taken.has(id));
-  taken.add(id);
-  return id;
-}
-
-/** 与原生端一样，参数缺失或类型不对时整个调用失败（Tauri 的参数反序列化错误）。 */
-function invalidMockArgs(command: string, name: string): Promise<never> {
-  return Promise.reject(`invalid args \`${name}\` for command ${command}`);
-}
-
-function isMockRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-/** 写入新的订阅设置（其 revision 忽略），revision 加一。 */
-function storeMockCostProfile(next: CostProfile): CostProfileSaveResult {
-  mockCostProfile = { ...next, revision: mockCostProfile.revision + 1 };
-  return { status: 'saved', profile: mockIpcJson(mockCostProfile), cleared: isCostProfileCleared(mockCostProfile) };
-}
-
-function saveMockCostProfile(profile: unknown, expectedRevision: unknown): CostProfileSaveResult | Promise<never> {
-  if (profile === undefined) return invalidMockArgs('save_cost_profile', 'profile');
-  if (!isMockRevision(expectedRevision)) return invalidMockArgs('save_cost_profile', 'expectedRevision');
-  if (expectedRevision !== mockCostProfile.revision) return { status: 'conflict', currentRevision: mockCostProfile.revision };
-  // null 不是订阅设置：与原生端一样报 profile 的 required，不清空（删除全部走 clear_cost_profile）。
-  const checked = checkCostProfileInput(mockIpcJson(profile), mockCostProfile, localDateKey(mockNow));
-  if (!checked.profile) return { status: 'invalid', errors: checked.errors };
-  const taken = new Set([...mockCostProfile.plans, ...checked.profile.plans].map((plan) => plan.id));
-  const plans = checked.profile.plans.map((plan) => ({ ...plan, id: plan.id ?? nextMockCostPlanId(taken) }));
-  return storeMockCostProfile({ ...checked.profile, revision: 0, plans });
-}
-
-function clearMockCostProfile(expectedRevision: unknown): CostProfileSaveResult | Promise<never> {
-  if (!isMockRevision(expectedRevision)) return invalidMockArgs('clear_cost_profile', 'expectedRevision');
-  if (expectedRevision !== mockCostProfile.revision) return { status: 'conflict', currentRevision: mockCostProfile.revision };
-  return storeMockCostProfile(emptyMockCostProfile());
-}
-
 function mockCustomQuotaResponse(): QuotaProviderEnvelope[] {
   return mockCustomEndpoints
     .filter((endpoint) => endpoint.enabled)
@@ -2133,7 +2075,6 @@ export function installDevMockTauri() {
     mockSettings = { ...mockSettings, model_access_enabled: fresh === 'gateway', routing_publish_enabled: false };
     resetGatewayMockToFresh();
   }
-  mockCostProfile = emptyMockCostProfile();
   resetMockProjectDimension();
   resetMockAlertWebhooks();
   attachE2eHarness();
@@ -2205,17 +2146,6 @@ export function installDevMockTauri() {
       }
       case 'tray_panel_status':
         return mockTrayPanelStatus();
-      case 'get_cost_profile':
-        return mockIpcJson(mockCostProfile);
-      case 'validate_cost_profile': {
-        if (payload.profile === undefined) return invalidMockArgs('validate_cost_profile', 'profile');
-        const { errors } = checkCostProfileInput(mockIpcJson(payload.profile), mockCostProfile, localDateKey(mockNow));
-        return { valid: errors.length === 0, errors };
-      }
-      case 'save_cost_profile':
-        return saveMockCostProfile(payload.profile, payload.expectedRevision);
-      case 'clear_cost_profile':
-        return clearMockCostProfile(payload.expectedRevision);
       case 'list_custom_quota_endpoints':
         return mockCustomEndpoints;
       case 'upsert_custom_quota_endpoint': {

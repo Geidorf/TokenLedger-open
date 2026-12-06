@@ -44,7 +44,7 @@
 
 | 指标 | 值 |
 |---|---|
-| 结构决策 | **482 条 ADR**（`decisions.md`，编号至 `ADR-ARCH-558`，带主题索引） |
+| 结构决策 | **483 条 ADR**（`decisions.md`，编号至 `ADR-ARCH-559`，带主题索引） |
 | 机器判据 | `check-architecture.mjs` 内 **50 条**（分层、依赖环、测试锚点、环境变量、持久化文件、脚本索引、判据测试、门禁接入、memo 订阅、索引脚本名、状态页数字、文档标题不得重复、跨端黄金用例三端共读、Supabase 迁移编号唯一、安卓资源键同语言内唯一、中英资源成对与占位符一致、备份清单只允许一份 struct 定义、安卓可能收到的 quota 原因码须有 Kotlin 映射等）；`scripts/check-*.mjs` 共 **18 个**（其中 16 个及 `verify-release-artifact-clean.mjs` 共 17 份配套自测、**300 条**用例；另 2 个工具/包装型免测原因见 `scripts.md`） |
 | 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
 | 全量门禁 | **`npm run check` 已整段跑通 47 步**（2026-12-01 两次：46 步那次含一次「运行期间改了已跟踪文件」的自撞；补入 `typecheck:e2e` 后 47 步整段通过，末行 `All checks passed; tracked files are unchanged.`）。覆盖 vitest 2,349（两个时区各跑一遍）、`test:frontend` 336（另跑 Kathmandu 时区）、`cargo test` 1,731 + 5 + 243（19 分钟）、clippy/fmt、`vite build`、20 个 Node 判据/脚本测试步骤（全仓 `scripts/*.test.mjs` 共 33 份）。Supabase SQL 回归在无本地容器时显式 SKIP；Android 截图回归 2026-12-05 复测为 **344 项 / 10 失败**（全部集中在 `Share*` 分享海报与导出，干净基线可复现，属既有基线失败，待重录或确认，见 `backlog.md`）；真机与 Supabase 容器门禁仍需外部条件，见 `backlog.md` |
@@ -55,9 +55,9 @@
 |---|---|
 | 最大的 Rust 文件 | `commands/mod.rs` **10,057 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114；同步管线已收出 `SyncSession`，见 `sync-session-design.md`） |
 | 其次 | `quota_sync/{tests,mod}.rs` 3,289 / 2,244；`gateway/server.rs` 1,900；`quota/antigravity.rs` 1,773 |
-| 前端最大源文件 | `i18n/zh.ts` 4,090（词表，不拆）；`devMockTauri.ts` 2,743（开发 mock）；`types.ts` 1,561 |
+| 前端最大源文件 | `i18n/zh.ts` 4,090（词表，不拆）；`devMockTauri.ts` 2,673（开发 mock）；`types.ts` 1,433 |
 | Android 最大源文件 | `ui/LedgerDashboardV2Screen.kt` 1,192；`SupabaseGateway.kt` 958；逻辑层 `Ledger*.kt` 最大 403 |
-| 文案棘轮 | 桌面 1,656 条 / 72 文件 → **434 条 / 20 文件**（另：`test:frontend` 契约测试 336 条），余下全是导出模板 / 数据 / 海报 / 壁纸（见 `backlog.md` 分诊表）；安卓已拍板跟随并完成全部本机可执行项，1,648 条 / 125 文件 → **116 条 / 22 文件**（103 文件归零，余下 116 条已全部定性，其中 45 条古典引文/壁纸待产品拍板，见 `backlog.md` (R)） |
+| 文案棘轮 | 桌面 1,656 条 / 72 文件 → **381 条 / 19 文件**（另：`test:frontend` 契约测试 335 条），余下全是导出模板 / 数据 / 海报 / 壁纸（见 `backlog.md` 分诊表）；安卓已拍板跟随并完成全部本机可执行项，1,648 条 / 125 文件 → **116 条 / 22 文件**（103 文件归零，余下 116 条已全部定性，其中 45 条古典引文/壁纸待产品拍板，见 `backlog.md` (R)） |
 | 多余导出 | **0**；`utils` 导出名无第二份实现（零容忍，ADR-ARCH-135/136/149） |
 | 文案键 | **0 个死键**（当前 `zh.ts` 3,959 键；历史全量回扫 3,784 键均无死键，`src/i18n/LanguageSelect.tsx` 也是消费者，扫描不能整目录排除） |
 | 公开仓库红线 | 存量 64 文件 / 524 处**已归档为棘轮**，拦新增与变少（ADR-ARCH-142/513）；清理待拍板 |

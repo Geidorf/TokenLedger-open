@@ -123,39 +123,21 @@ fn invalid_settings_are_not_overwritten_by_the_autostart_toggle() {
 fn device_filters_follow_the_device_id_once() {
     let app = test_app_context("device-filters");
     fs::create_dir_all(app.app_data_dir()).expect("create app dir");
-    let plan = |machines: serde_json::Value| {
-        serde_json::json!({
-            "id": "sub-0123456789abcdef", "name": "Max", "provider": "anthropic",
-            "fee": 200, "currency": "USD", "cycle": "monthly", "anchorDay": 15,
-            "startDate": "2026-03-15", "endDate": null, "tools": ["claude"],
-            "modelPrefixes": [], "machines": machines
-        })
-    };
     let device = "tl-0123456789abcdef";
     let mut seed = serde_json::to_value(AppSettings::default()).expect("default settings");
     seed["wallpaper_device_filter"] = "OLD-PC".into();
-    seed["cost_subscription_plans"] =
-        serde_json::json!([plan(serde_json::json!(["OLD-PC", "peer-pc", device]))]);
-    seed["cost_profile_revision"] = 3.into();
     fs::write(app.app_data_dir().join(SETTINGS_FILE), seed.to_string()).expect("seed settings");
     let loaded = load_settings(&app);
-    assert_eq!(
-        loaded.cost_subscription_plans.len(),
-        1,
-        "seed plan must parse"
-    );
 
     let moved = move_device_filters(&app, loaded, "OLD-PC", device);
     assert_eq!(moved.wallpaper_device_filter, device);
-    assert_eq!(
-        moved.cost_subscription_plans[0].machines,
-        vec![device, "peer-pc"]
-    );
-    assert_eq!(moved.cost_profile_revision, 4);
     assert_eq!(load_settings(&app).wallpaper_device_filter, device);
 
     let again = move_device_filters(&app, moved.clone(), "OLD-PC", device);
-    assert_eq!(again.cost_profile_revision, 4, "nothing left to move");
+    assert_eq!(
+        again.wallpaper_device_filter, device,
+        "nothing left to move"
+    );
     let _ = fs::remove_dir_all(app.app_data_dir());
 }
 

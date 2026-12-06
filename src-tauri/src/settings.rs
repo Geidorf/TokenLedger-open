@@ -1,5 +1,4 @@
 use crate::poisoned_lock;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -7,12 +6,6 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use serde::{Deserialize, Serialize};
 
 use crate::app_paths::AppContext;
-
-/// 订阅设置的存储模型与校验（T10.188）。文件在 `cost_profile/` 目录、命令在
-/// `crate::cost_profile`；在这里声明，是因为 `tests/quota_parser.rs` 按路径单独编译本文件，
-/// 那个测试 crate 里没有 `crate::cost_profile`。
-#[path = "cost_profile/model.rs"]
-pub(crate) mod cost_model;
 
 const SETTINGS_FILE: &str = "app_settings.json";
 const SETTINGS_LOCK_FILE: &str = "app_settings.lock.sqlite3";
@@ -214,27 +207,6 @@ pub struct AppSettings {
     /// from each local Provider authorization and defaults to disabled.
     #[serde(default)]
     pub quota_snapshot_sync_enabled: bool,
-    /// 订阅设置（T10.188，契约 docs/contracts/cost-profile-local-v1.md）。这四个
-    /// `cost_*` 字段只经 `cost_profile` 的专用命令按 revision 条件写入；通用
-    /// `save_settings` 不合并它们，陈旧的设置页状态因此覆盖不了订阅设置。读取宽松：
-    /// 任何一项不合法只丢这一项并记条数，绝不让整份设置文件解析失败。
-    #[serde(default, deserialize_with = "cost_model::deserialize_stored_plans")]
-    pub cost_subscription_plans: Vec<cost_model::CostSubscriptionPlan>,
-    /// 标为按量付费的工具；不在其中的工具即「未设置」，不默认视为按量。
-    #[serde(
-        default,
-        deserialize_with = "cost_model::deserialize_stored_billing_modes"
-    )]
-    pub cost_tool_billing_modes: BTreeMap<String, cost_model::CostBillingMode>,
-    /// 1 美元 = x 元，默认 7.2；`None` 表示文件里的值无法识别，人民币换算不可得。
-    #[serde(
-        default = "cost_model::default_cny_per_usd",
-        deserialize_with = "cost_model::deserialize_stored_cny_per_usd"
-    )]
-    pub cost_cny_per_usd: Option<f64>,
-    /// 订阅设置的版本号：每次成功保存（含「删除全部订阅设置」）加一。
-    #[serde(default, deserialize_with = "cost_model::deserialize_stored_revision")]
-    pub cost_profile_revision: u64,
     /// 模型接入总开关（U-112）：供应商、Agent、网关、路由四个入口与本地网关监听。
     /// 只经 `update_model_access_enabled` 写入，通用 `save_settings` 不合并它。
     #[serde(default)]
@@ -459,10 +431,6 @@ impl Default for AppSettings {
             quota_antigravity_codexbar_enabled: false,
             quota_custom_endpoints: Vec::new(),
             quota_snapshot_sync_enabled: false,
-            cost_subscription_plans: Vec::new(),
-            cost_tool_billing_modes: BTreeMap::new(),
-            cost_cny_per_usd: cost_model::default_cny_per_usd(),
-            cost_profile_revision: 0,
             model_access_enabled: false,
             model_access_version: MODEL_ACCESS_VERSION,
             widget_panel_version: WIDGET_PANEL_VERSION,
@@ -569,8 +537,6 @@ impl AppSettings {
             .widget_desktop_provider
             .take()
             .filter(|value| !value.trim().is_empty());
-        // 订阅设置：不合法的条目丢弃并只记条数，从不改写成默认值（T10.188）。
-        cost_model::sanitize_stored(&mut self);
         self.reduced_motion =
             sanitize_enum(&self.reduced_motion, &REDUCED_MOTIONS, REDUCED_MOTIONS[0]);
         self.tray_click_action = sanitize_enum(
@@ -870,34 +836,6 @@ pub(crate) fn replace_custom_quota_endpoints(
     })
 }
 
-/// 订阅设置（T10.188）的专用读改写，照 `replace_custom_quota_endpoints` 的做法：在设置
-/// 写锁内读取磁盘上的权威设置交给 `decide`，revision 比对与校验都在锁内完成；`decide`
-/// 给出新值时只替换四个 `cost_*` 字段，其余字段一律保留磁盘上的值，不给出时什么都不写。
-/// 失败只报告发生在哪一步：底层错误原文可能引用设置文件内容，不往外传。
-pub(crate) fn update_cost_profile<T>(
-    app: &AppContext,
-    decide: impl FnOnce(&AppSettings) -> (T, Option<cost_model::StoredCostProfile>),
-) -> Result<(T, Option<AppSettings>), cost_model::StoreFailure> {
-    let mut stage = cost_model::StoreFailure::Lock;
-    let result = with_settings_write_lock(app, || {
-        stage = cost_model::StoreFailure::Read;
-        let mut current = load_settings_result_unlocked(app)?;
-        let (outcome, next) = decide(&current);
-        let written = match next {
-            Some(next) => {
-                next.store_into(&mut current);
-                stage = cost_model::StoreFailure::Write;
-                save_settings_file_unlocked(app, &current)?;
-                Some(current)
-            }
-            None => None,
-        };
-        stage = cost_model::StoreFailure::Release;
-        Ok((outcome, written))
-    });
-    result.map_err(|_| stage)
-}
-
 /// Persists the desktop-widget switch from Rust-side entry points (tray menu,
 /// window close) while preserving every unrelated field (T10.110).
 pub(crate) fn update_desktop_widget_enabled(
@@ -1012,20 +950,14 @@ pub(crate) enum BackgroundPause {
 }
 
 /// 设备标识从主机名换成随机设备 ID 后（`crate::device_identity`），按机器筛选的设置跟着改：
-/// 壁纸的设备筛选，以及订阅设置里的设备范围（改了就把 revision 加一）。没有用到旧名时不写。
+/// 壁纸的设备筛选。没有用到旧名时不写。
 pub(crate) fn move_device_filters(
     app: &AppContext,
     loaded: AppSettings,
     legacy: &str,
     device_id: &str,
 ) -> AppSettings {
-    let mentions = |settings: &AppSettings| {
-        settings.wallpaper_device_filter == legacy
-            || settings
-                .cost_subscription_plans
-                .iter()
-                .any(|plan| plan.machines.iter().any(|machine| machine == legacy))
-    };
+    let mentions = |settings: &AppSettings| settings.wallpaper_device_filter == legacy;
     if legacy == device_id || !mentions(&loaded) {
         return loaded;
     }
@@ -1036,20 +968,6 @@ pub(crate) fn move_device_filters(
         }
         if current.wallpaper_device_filter == legacy {
             current.wallpaper_device_filter = device_id.to_string();
-        }
-        let mut plans_changed = false;
-        for plan in &mut current.cost_subscription_plans {
-            for machine in &mut plan.machines {
-                if machine == legacy {
-                    *machine = device_id.to_string();
-                    plans_changed = true;
-                }
-            }
-            let mut seen = std::collections::BTreeSet::new();
-            plan.machines.retain(|machine| seen.insert(machine.clone()));
-        }
-        if plans_changed {
-            current.cost_profile_revision += 1;
         }
         save_settings_file_unlocked(app, &current)?;
         Ok(current)
@@ -1155,8 +1073,6 @@ pub(crate) fn save_general_settings_preserving_quota_sync(
         // the operating-system credential store without exposing secrets.
         // quota_snapshot_sync_enabled is intentionally never merged here. It
         // remains owned by its dedicated coordinated command.
-        // The cost_* subscription profile fields (T10.188) are never merged here
-        // either: only `save_cost_profile` writes them, conditioned on revision.
         // model_access_* likewise belong to `update_model_access_enabled`.
         save_settings_file_unlocked(app, &next)?;
         Ok(next)
@@ -1186,7 +1102,6 @@ pub(crate) fn restored_settings(current: &AppSettings, incoming: AppSettings) ->
         desktop_widget_position,
         model_access_enabled,
         model_access_version,
-        cost_profile_revision,
         peer_data_dir,
         gateway_port,
         gateway_paused,
@@ -1218,17 +1133,14 @@ fn keep_local_quota_switches(current: &AppSettings, next: AppSettings) -> AppSet
     serde_json::from_value(serde_json::Value::Object(merged)).unwrap_or(next)
 }
 
-/// Writes [`restored_settings`] under the settings lock. The subscription
-/// profile revision moves on, so a settings page opened before the restore
-/// cannot save its stale copy over it.
+/// Writes [`restored_settings`] under the settings lock.
 pub(crate) fn restore_backup_settings(
     app: &AppContext,
     incoming: AppSettings,
 ) -> Result<AppSettings, String> {
     with_settings_write_lock(app, || {
         let current = load_settings_result_unlocked(app)?;
-        let mut next = restored_settings(&current, incoming);
-        next.cost_profile_revision = current.cost_profile_revision.saturating_add(1);
+        let next = restored_settings(&current, incoming);
         save_settings_file_unlocked(app, &next)?;
         Ok(next)
     })

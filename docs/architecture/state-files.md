@@ -43,8 +43,8 @@
 | `prices.feed-state.json` | `src-tauri\src\commands\price_feed.rs` | 价目订阅源的抓取状态 |  |
 | `prices.feed.json` | `src-tauri\src\commands\price_feed.rs` | 价目订阅源的缓存 |  |
 | `prices.repricing-intent-v1.json` | `src-tauri\src\commands\price_repricing.rs` | 重新计价的进行中意图 |  |
-| `app_settings.json` | `src-tauri\src\cost_profile\tests.rs` | 应用设置（唯一权威，云端账户不含令牌） |  |
-| `app_settings.lock.sqlite3` | `src-tauri\src\cost_profile\tests.rs` | 设置文件的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `app_settings.json` | `src-tauri\src\settings.rs` | 应用设置（唯一权威，云端账户不含令牌） |  |
+| `app_settings.lock.sqlite3` | `src-tauri\src\settings.rs` | 设置文件的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
 | `device-id` | `src-tauri\src\device_identity.rs` | 本机稳定标识（跨重装保留） |  |
 | `manifest.json` | `src-tauri\src\gateway\agent_config.rs` | 被接管的外部工具配置的清单（按工具分别存放） |  |
 | `config.toml` | `src-tauri\src\gateway\codex_config.rs` | 被改写前的原生配置文件备份 |  |

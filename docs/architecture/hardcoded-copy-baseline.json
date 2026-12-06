@@ -7,7 +7,6 @@
   "src/features/gateway/presets.ts": 1,
   "src/hooks/useSettings.ts": 1,
   "src/utils/contracts/cloud.ts": 15,
-  "src/utils/contracts/costProfile.ts": 53,
   "src/utils/contracts/quota.ts": 23,
   "src/utils/contracts/statsQuery.ts": 33,
   "src/utils/format.ts": 2,

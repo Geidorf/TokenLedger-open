@@ -540,6 +540,7 @@
 - [ADR-ARCH-556](#adr-arch-556) 全仓 62 处 `#[allow(...)]` 逐个实测：剩余 59 处全部必要
 - [ADR-ARCH-557](#adr-arch-557) 锁屏三个未接线路板核实：KPI 已被覆盖、工具分布无替代物（待产品确认）
 - [ADR-ARCH-558](#adr-arch-558) 全仓零引用函数扫完：10 个全部有明确归属，无需新增删除
+- [ADR-ARCH-559](#adr-arch-559) 按维护者拍板整套删除未接线成本档案（任务池 (W2)）
 
 ---
 
@@ -13277,3 +13278,15 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 **为什么值得记**：这批确认了「零引用」这个口径已经**扫尽**——10 个命中全部有明确归属（测试辅助 / trait 实现 / 已登记的产品决策项），没有新的可安全删除项。同时记下一个扫描陷阱（排除整个文件 vs 排除定义行），它会让「零引用」扫描产生假阳性。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
+---
+
+## ADR-ARCH-559 按维护者拍板整套删除未接线成本档案（任务池 (W2)）
+
+**背景**：ADR-ARCH-507 实测发现整套约 4,900 行的成本档案功能（`src-tauri/src/cost_profile/`、前端契约 `src/utils/contracts/costProfile.ts`、4 个已注册 Tauri 命令及 devMock）在生产 UI 中零调用，登记为任务池 `(W2)` 待拍板。2026-12-06 维护者拍板：整套清理删除。
+
+**决定与清理范围**：
+- **Rust 侧**：删除 `src-tauri/src/cost_profile/{mod,model,cycle,tests}.rs` 整目录；移除 `src-tauri/src/lib.rs` 模块声明与 4 个命令注册（`get_cost_profile` / `validate_cost_profile` / `save_cost_profile` / `clear_cost_profile`）；移除 `src-tauri/build.rs` 与 `src-tauri/capabilities/main-app.json` 中对应权限条目；移除 `src-tauri/src/settings.rs` 中的 `cost_model` 模块声明、4 个 `cost_*` 字段、`update_cost_profile` 以及 `move_device_filters` / `restored_settings` / `restore_backup_settings` 中仅服务于成本档案的逻辑（`AppSettings` 反序列化默认忽略未知键，旧设置文件兼容性不受影响）；同步精简 `src-tauri/src/settings_tests.rs`。
+- **前端与测试侧**：删除 `src/utils/contracts/costProfile.ts` 与 `src/utils/contracts/costProfile.test.ts`；移除 `src/types.ts` 中的 `Cost*` 类型与 `AppSettings` 的 4 个只读镜像字段；移除 `src/devMockTauri.ts` 中 4 个命令的 mock 与专属辅助函数；移除 `tests/frontend-contracts.test.mjs` 中仅针对费用档案常量的断言。
+- **文档与基线**：从 `docs/architecture/backlog.md` 移除已完成项 `(W2)`；更新 `docs/architecture/state-files.md`（`app_settings.json` 与 `app_settings.lock.sqlite3` 归属更正为 `src-tauri\src\settings.rs`）、`docs/architecture/hardcoded-copy-baseline.json`（移除 `costProfile.ts` 53 条）、`docs/architecture/architecture-map.md`、`docs/architecture/history.md` 与 `docs/architecture/README.md`；同步清理 `docs/DESIGN.md` 与 `docs/contracts/cost-profile-local-v1.md` 中指向已删文件的失效路径引用（归档说明保留）。
+
+**验证**：`check:architecture`、`check:docs`、`check:sensitive`、`typecheck`、`test:frontend`、`build:web`、`lint:rust:fmt`、`lint:rust:clippy`、`test:rust -- --test-threads=1` 全量通过。

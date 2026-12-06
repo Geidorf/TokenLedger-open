@@ -172,7 +172,7 @@
 | 本机网关能力与资源边界 | `docs/contracts/gateway-safety-v1.md` | `src-tauri/src/gateway/`（仅监听 127.0.0.1、凭据只在 Rust 侧、费用不由成功状态推断） |
 | 旧版配置只恢复桥 | `docs/contracts/legacy-codex-restore-v1.md` | `gateway_legacy_inspect` / `gateway_legacy_restore` 两条命令 |
 | 会话元数据 | `docs/contracts/session-analysis-v1.md` | `src-tauri/src/session_analysis/`、`fixtures/session-analysis-v1/` |
-| 成本档案（订阅） | `docs/contracts/cost-profile-local-v1.md` | `src-tauri/src/cost_profile/` |
+| 成本档案（订阅） | `docs/contracts/cost-profile-local-v1.md` | 实现已按 ADR-ARCH-559 整套移除（零生产调用），仅保留历史契约文档 |
 | 本机备份 | `docs/contracts/local-backup-v1.md` | `src-tauri/src/local_backup/` |
 | 用量维度（云端发布） | `docs/contracts/usage-dimensions-cloud-v1.md` | `usage_dimensions_publish/` |
 | 活动节奏（云端） | `docs/contracts/activity-rhythm-cloud-v1.md` | `supabase/tests/cloud_heatmap_metrics_activity_rhythm_regression.sql` |

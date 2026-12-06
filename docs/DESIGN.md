@@ -26,7 +26,7 @@ flowchart LR
   Ledger --> LocalRPC
 ```
 
-`src-tauri/src/` 模块地图：`scanner/`（按工具拆分的日志扫描，`runner.rs` 调度）、`db.rs`（SQLite 与 schema 迁移，当前 v16）、`commands/`（Tauri IPC、统计聚合、云同步）、`stats_query.rs`（查询下推）、`quota/` 与 `quota_sync.rs`（额度 Provider、供应商余额与跨设备同步，§5）、`gateway/`（本地 OpenAI 兼容网关、Agent 配置写入、路由与用量账本，§4.15～4.17）、`project_index/`（本机项目维度，默认关闭，§4.9）、`session_analysis/`（按需会话元数据，不进 Stats v2 与云同步）、`cost_profile/`（订阅设置，§4.14）、`widget_window.rs`（桌面挂件，§4.10）、`wallpaper.rs`（壁纸，§4.5）。前端 `src/components/` 放看板与设置，`src/features/gateway/` 放模型接入界面。
+`src-tauri/src/` 模块地图：`scanner/`（按工具拆分的日志扫描，`runner.rs` 调度）、`db.rs`（SQLite 与 schema 迁移，当前 v16）、`commands/`（Tauri IPC、统计聚合、云同步）、`stats_query.rs`（查询下推）、`quota/` 与 `quota_sync.rs`（额度 Provider、供应商余额与跨设备同步，§5）、`gateway/`（本地 OpenAI 兼容网关、Agent 配置写入、路由与用量账本，§4.15～4.17）、`project_index/`（本机项目维度，默认关闭，§4.9）、`session_analysis/`（按需会话元数据，不进 Stats v2 与云同步）、`widget_window.rs`（桌面挂件，§4.10）、`wallpaper.rs`（壁纸，§4.5）。前端 `src/components/` 放看板与设置，`src/features/gateway/` 放模型接入界面。
 
 现有栈不重写。近期改造以统一 Stats Service、数据下推、latest-wins 状态和视图组件复用为主。
 
@@ -416,10 +416,10 @@ Windows 回读同时核对启动项登记的程序位置；位置不一致时显
 
 ### 4.14 费用口径与订阅回本（T10.154）
 
-口径、术语表、全表面盘点与文案以 [cost-naming-subscription-v1](design/cost-naming-subscription-v1.md) 为准；本节只记录架构决定（需求见 REQUIREMENTS GLB-12）。本节除 A 期的桌面与托盘部分（T10.186）与订阅设置模型及命令（T10.188）外均未实现，括号内为实施分期。
+口径、术语表、全表面盘点与文案以 [cost-naming-subscription-v1](design/cost-naming-subscription-v1.md) 为准；本节只记录架构决定（需求见 REQUIREMENTS GLB-12）。本节除 A 期的桌面与托盘部分（T10.186）外均未实现（原 B1 订阅设置未接线实现已按 `ADR-ARCH-559` 整套移除），括号内为实施分期。
 
 - 记录费用沿用「来源 `cost_usd` 优先、价格表估算兜底」，Stats v2 字段不变。未知在格式化层显示「不可得」：格式化函数接受 `number | null | undefined`，`formatUsd` 只用于坐标刻度。（A 期；桌面、托盘与 CSV 已实现（T10.186）：固定文案在 `src/utils/costCopy.ts`，总览与专属看板 KPI 旁有「预估费用 ⓘ」非模态帮助弹层，托盘提示与菜单栏标题读不到费用时写「不可得」，CSV 的 `cost_usd` 空值留空，另有 `estimated_cost_usd` 复用看板逐行估价（`PriceMemo::row_price`，每次导出重读价格表；T10.196）；设置分区更名随 B 期；Android 待 A3）
-- 订阅设置是 `AppSettings` 的四个 `cost_*` 字段（模型与校验在 `src-tauri/src/cost_profile/model.rs`，作为 `settings::cost_model` 声明；命令在 `src-tauri/src/cost_profile/`），只能经 `get_cost_profile`、`validate_cost_profile(profile)`、`save_cost_profile(profile, expectedRevision)` 与 `clear_cost_profile(expectedRevision)` 读写（`get_settings` 只带回只读镜像），不经通用 `save_settings`。保存与删除都在设置写锁内按 revision 条件执行：revision 不符或校验不过时什么都不写，成功后 revision 加一并发 `settings-updated`；`clear_cost_profile` 即「删除全部订阅设置」，回到规范空状态，C1 把它映射为云端墓碑；`save_cost_profile` 收到 `null` 报校验错误，不会清空。命令的系统错误是固定的中文句子，不回显设置文件内容。读取设置文件时逐条校验，非法条目丢弃并只记条数（同一类每个进程只记一次），未知取值不改写成默认值，汇率非法读成不可得。契约 `contracts/cost-profile-local-v1.md`。（B1 已实现，T10.188；设置页随 B4）
+- 订阅设置（历史设计，契约 `contracts/cost-profile-local-v1.md`）：原规划在 `AppSettings` 保存四个 `cost_*` 字段并经专用命令按 revision 条件读写、不经通用 `save_settings`；由于生产 UI 长期零调用，原 B1 未接线代码已于 2026-12-06 按 `ADR-ARCH-559` 整套删除，若未来重启 B 期可按契约重新实现。
 - 订阅设置跨设备同步采用方案 ②（用户决定）：登录云端后默认同步，桌面开关「同步订阅设置到我的设备」可以关闭（用户决定 S-Q1，取代方案 ② 原文的“默认关闭”）；同步时设置 JSON 存入专用云端表，RLS 只允许本人读写，按云端版本号条件更新（本机 revision 只是本机计数，见 `contracts/cost-profile-local-v1.md` §9），删除写墓碑；需要新迁移、RLS、RPC 与契约 `cost-profile-sync-v1`，旧客户端不读该表、不受影响。关闭同步时询问是否同时删除云端副本，默认保留（用户决定 U-1）；「删除全部订阅设置」连同云端副本一起删除，即同时写云端墓碑（U-2）；登录后的第一次默认同步前提示一次，不拦截（U-3）。订阅设置不进日志（只记条数）与 CSV 导出；未登录、同步已关闭或云端未部署时只存本机。各端读取同一份设置后用自己的查询计算，不上传计算结果。Android 读取同步设置并显示拆分与回本，在桌面稳定一个版本后移植，与预测类指标同一节奏（用户决定 S-Q2）。（C1、C2）
 - 付费方式归类（订阅覆盖 → 按量付费 → 其余）与计费周期窗口，由 Rust 本机命令 `get_cost_breakdown_local` 逐行一次算完，契约为 `contracts/cost-breakdown-local-v1.md`（B 期新增）；前端只负责展示。未被订阅覆盖、也未标为按量付费的工具归入「其余」，不默认视为按量。云端只在两种情况下直接算：订阅覆盖整个所选范围且没有模型前缀和设备范围时用 `tools[].cost`；按计费周期统计用自定义范围查询（桌面云端自 T10.185 起支持，生产迁移已确认）。其余情况显示不可得。（B 期）
 - 回本倍数只按计费周期计算：进行中周期用全额订阅费、不外推；部分周期按日历天折算；人民币订阅费按设置汇率（默认 7.2）折算并注明。看板显示包含所选范围截止时刻的那个周期。订阅回本卡是总览的独立模块（`subscription`），放在工具与模型排行之后、活跃日历之前，不与额度窗口合并（用户决定，T10.156）；分享海报首期不展示回本倍数（用户决定）。（B 期）
