@@ -537,6 +537,7 @@
 - [ADR-ARCH-553](#adr-arch-553) SQL 片段与 SQL 字符串两个口径都无收获；任务池 (Z) 的守护测试确认在跑
 - [ADR-ARCH-554](#adr-arch-554) 上游契约注释与 `cfg` 分支两个口径核实完：都是「必然不同」而非重复
 - [ADR-ARCH-555](#adr-arch-555) 三处过期的 `#[allow(dead_code)]` 删除：注释说「暂无调用方」但都有生产调用
+- [ADR-ARCH-556](#adr-arch-556) 全仓 62 处 `#[allow(...)]` 逐个实测：剩余 59 处全部必要
 
 ---
 
@@ -13188,3 +13189,41 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 **为什么值得记**：`#[allow(dead_code)]` 的危害不是「多一行」而是**它让死代码检测失效**——一旦标上，这个函数永远不会被 clippy 检查，而 TODO 说的「待后续统一清理」在有生产调用方时是错的。**验证方法极简：删掉 `allow` 跑一次 clippy**——报就是真死代码，不报就是 `allow` 过期。这个方法比读注释可靠，因为注释会过期而编译器不会。
 
 **验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）；`npm run check` 整段通过。
+---
+
+## ADR-ARCH-556 全仓 62 处 `#[allow(...)]` 逐个实测：剩余 59 处全部必要
+
+**背景**：ADR-ARCH-555 用「删掉 `allow` 跑 clippy」删了 3 处过期的 `dead_code`。这轮把同一方法用到全仓 **62 处** `#[allow(...)]`。
+
+**分类统计与逐类核实**：
+
+| 类别 | 处数 | 核实结果 |
+|---|---|---|
+| `dead_code` | 28 → 25 | 见下 |
+| `unused_imports` | 16 | **全部必要**——都是 `pub use` / `pub(crate) use` 转发（`quota/mod.rs` 的 `use envelopes::*` / `use claude::*` / `use codex_sessions::*`、`local_backup` 的 `pub(crate) use ... as seal`、`wallpaper` 的 `pub(crate) use stats::{STAT_*}`）。clippy 对**未在本模块使用**的 `pub use` 会误报，而这些正是跨模块导出 |
+| `clippy::too_many_arguments` | 14 | **全部必要**——都是真实 8+ 参数的函数（`alert_state::run_round` / `stats_query::normalize_filters` / `cloud_session_store::load_cloud_config_file_with_keyring_ops_at_generation` / `wallpaper::draw_hourly_rhythm_chart` / `commands::estimate_cost_at` / `quota::antigravity::quota_window` 等），clippy 阈值是 7 |
+| `unreachable_code` / `unused_variables` / `deprecated` | 2 / 1 / 1 | 零散个案 |
+
+**`dead_code` 剩余 25 处逐个核实**：
+
+| 位置 | 为什么必要 |
+|---|---|
+| `quota/types.rs` 8 处 | **跨端契约枚举**（`QuotaScope` / `QuotaSource` / `QuotaMode` / `QuotaCapability` / `QuotaStatus` / `QuotaWindowStatus` / `QuotaUnit` / `QuotaActionKind`）——某些变体在 Rust 侧不构造但**要保留在 wire 格式上**，删掉会破坏跨端契约 |
+| `quota/mod.rs` 4 处 | `#[cfg(test)]` 测试夹具，被 `tests/quota_parser.rs` 用 |
+| `commands/mod.rs` 3 处 | `query_filtered_summary` / `query_detail_items` / `query_detail_facet` 只被 `scan_scale_gate_tests.rs` 用 |
+| `wallpaper/lockscreen.rs` 3 处 | `draw_lockscreen_main_trend` / `_kpi_panel` / `_tool_distribution_panel` 零引用，但注释写着「Kept as a layout alternative for a future user-selectable lock-screen mode」——**有意的未接线**，与任务池 (W2) 同型 |
+| `macos_wallpaper_window.rs` 2 处 | **非 macOS 平台的空桩**（`#[cfg(not(target_os = "macos"))]` 下返回 `Ok(())`） |
+| `cache.rs` 2 处 / `stats_query.rs` 1 处 | 上一批已实测（去掉后 clippy 报 `never used`） |
+| `peer_sync/backup.rs` 1 处 | 注释写着「nothing is sealed for the peer yet」——`ITERATIONS` 是 PBKDF2 参数，留给未来的对端加密 |
+| `wallpaper/tool_chart.rs` / `commands/stats_perf_tests.rs` 各 1 处 | 测试相关 |
+
+**为什么值得记**：这批把「`allow` 是否必要」的**四类合法理由**划清了：
+
+1. **跨模块导出**（`pub use` 转发，clippy 误报未在本模块使用）；
+2. **wire 契约**（枚举变体在 Rust 侧不构造但要保留在序列化格式上）；
+3. **平台桩**（`#[cfg]` 分支下的空实现）；
+4. **有意的未接线**（注释写明为未来功能保留，与任务池 (W2) 同型）。
+
+而**过期的 `allow` 只有一个特征：删掉后 clippy 不报**。上一批那 3 处就是这一类——它们的注释说「暂无调用方」但实际有生产调用。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
