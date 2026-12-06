@@ -513,6 +513,7 @@
 - [ADR-ARCH-530](#adr-arch-530) 数据访问与缓存扫完：无重复、无泄漏、身份单一来源
 - [ADR-ARCH-531](#adr-arch-531) UI 组件与设计系统扫完：色值硬编码的 87 个交集全是合法用法
 - [ADR-ARCH-532](#adr-arch-532) `PlannedAlert` 三份定义收拢为一份：三类提醒共用同一个结构
+- [ADR-ARCH-533](#adr-arch-533) 上游 chunk 的解析口径收拢为一份：`anthropic` 与 `gemini` 的 `push_chunk` 逐字重复
 
 ---
 
@@ -12585,3 +12586,35 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：ADR-ARCH-177/178 收的是「投递策略」，本批收的是「投递载荷」。两者都收完之后，`alert_delivery` 才真正成为三类提醒的单一入口：模块只负责「算哪些要发」，投递需要的一切（结构、顺序、失败策略）都在这一个文件里。另外，测试里的手写替身是**平行实现的另一种形态**——它不会出现在「同名函数跨文件」的扫描里，因为名字和位置都不同，只有顺着 `#[path]` include 关系才能发现。
 
 **验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）；`cargo test --test quota_parser` **267 passed / 0 failed**；`npm run check` 整段通过。
+---
+
+## ADR-ARCH-533 上游 chunk 的解析口径收拢为一份：`anthropic` 与 `gemini` 的 `push_chunk` 逐字重复
+
+**背景**：扫「Rust 侧同名方法」时，`push_chunk` 出现 4 次——它是 `ChatStream` trait 的方法，三个转换器各实现一次（`convert.rs` 的 `StreamConverter`、`anthropic.rs` 的 `MessageStream`、`gemini.rs` 的 `GeminiStream`）。逐个对比实现体发现 `anthropic` 与 `gemini` 那两份**高度重复**。
+
+**实测**：两份的 55 行里 **47 行逐字相同**（只差变量名 `tool` / `state`）：
+
+| 重复的部分 | 内容 |
+|---|---|
+| `usage` 抓取 | `chunk.get("usage").filter(is_object)` |
+| `choice` 定位 | `chunk.pointer("/choices/0")` |
+| `delta` 取值 | `choice.get("delta").cloned().unwrap_or_default()` |
+| `reasoning` 提取 | `reasoning_content` 优先、其次 `reasoning`、空串视为没有 |
+| `text` 提取 | `delta.content` 且非空 |
+| `tool_calls` 累加（22 行） | `index` 缺省 0；`id` 覆盖、`name` 与 `arguments` **增量 `push_str`** |
+| `finish_reason` | `choice.finish_reason` |
+
+连两个 tool 状态结构体都逐字相同：`anthropic` 叫 `PendingTool`、`gemini` 叫 `ToolState`，字段都是 `id` / `name` / `arguments`。
+
+**为什么该收**：这不是形式统一。`name` 与 `arguments` 是**增量累加而不是覆盖**——这个口径只写在代码里、没有注释解释，改错的表现是「某个协议下工具调用参数丢了一半」，而它只在流式分片时出现，现有测试很难碰巧覆盖。`reasoning_content` 与 `reasoning` 的回退顺序同理。
+
+**做法**：在 `convert.rs`（`ChatStream` trait 的权威位置，`anthropic.rs` 本来就从它导入）加 `ChatChunk` / `chat_chunk()` / `PendingToolCall` / `tool_call_key()`。两个转换器改成「读公共部分 → 各自输出」：
+
+- `anthropic` 输出 `content_block_delta` 事件；`gemini` 输出 `parts` 数组——**输出格式完全不动**；
+- 净删 61 行（两处各删 45/46 行，`convert.rs` 加 101 行）。
+
+**`convert.rs` 自己的 `ToolState` 不收拢**：它有 7 个字段（多 `output_index` / `call_id` / `custom` / `opened`），因为 Responses 协议要给每个工具调用分配 `output_index`、要区分 custom tool、要在 `added` 事件里标记是否已开——与那两份的三字段结构语义不同，合并会把它退化成需要大量 `Option` 的宽结构。
+
+**为什么值得记**：这是「同名方法」这个口径第一次抓到**跨协议的输入解析重复**。此前扫过的重复都在同一个领域内（三个 publish 模块、三个提醒模块），而这里是「两个协议转换器读同一份上游格式」——**上游格式是唯一的，读它的口径就该只有一份**。同时它也印证了 ADR-ARCH-529 的边界：形式相同不等于语义重复（`convert.rs` 的 `ToolState` 就是反例），要逐字段看语义。
+
+**验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）。
