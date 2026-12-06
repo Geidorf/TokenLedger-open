@@ -516,6 +516,7 @@
 - [ADR-ARCH-533](#adr-arch-533) 上游 chunk 的解析口径收拢为一份：`anthropic` 与 `gemini` 的 `push_chunk` 逐字重复
 - [ADR-ARCH-534](#adr-arch-534) 补完 ADR-ARCH-533 的漏项：`StreamConverter` 自己也该用共享解析
 - [ADR-ARCH-535](#adr-arch-535) 逐字相同函数体只剩 3 组，全是刻意的等价性基准；安卓与前端命名无重复
+- [ADR-ARCH-536](#adr-arch-536) 结构相同的函数体扫完：3 组候选全部不收拢
 
 ---
 
@@ -12656,5 +12657,36 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：这是「删除超过积累」的一个明确边界。**重复不等于熵**——当两份代码的关系是「一份是另一份的历史快照，且有测试逐字段核它们相等」时，删掉快照会让测试失去意义。判断标准不是「有几份」，而是「删掉其中一份，剩下的一份还能不能证明它是对的」。
 
 **顺带核了三个命名口径，均无重复**：前端 52 个自定义 hook 无重名；安卓 `object` 单例无重名、安卓 `class` 无重名；安卓同名 `fun` 里只有两个 `formatCompactTokens` 是跨文件同名——但它们单位精度不同（海报用 `APP_TOKEN_UNITS` 的 M/B 两位、挂件用 `WIDGET_TOKEN_UNITS` 的一位），`FormatLayerBoundaryTest` 正是守这个差异的，**不收拢**。`custom_response.rs` 的 `generatedAt` 与 `cloud_snapshot::content_key` 也不同：前者解析**别人写的**响应（5 个字段回退 + 5 分钟时钟容差），后者去掉**自己的**时间戳。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` 通过。
+---
+
+## ADR-ARCH-536 结构相同的函数体扫完：3 组候选全部不收拢
+
+**背景**：ADR-ARCH-535 扫的是「逐字相同」，只能抓到连变量名都一样的情况。这轮把**标识符归一化**后再比（保留控制流、字面量与调用形状），能抓到「改名后的重复」。
+
+**实测只有 3 组**：
+
+| 候选 | 行数 | 判定 |
+|---|---|---|
+| `gateway_set_model_access` / `gateway_set_paused` | 13 | 不收——`#[tauri::command]` 包装 |
+| `scan_gemini` / `scan_grok` / `scan_dsh` | 12 | 不收——各自的目录约定 |
+| `update_quota_snapshot_sync_enabled` / `update_desktop_widget_enabled` | 11 | 不收——具名入口本身有价值 |
+
+**逐个说明**：
+
+1. **网关两个 setter**：签名由 `#[tauri::command]` 契约决定（`State<'_, Arc<Mutex<AppSettings>>>` 等），且操作的是不同字段（`model_access_enabled` / `gateway_paused`）。与 ADR-ARCH-512「45 处 `xxx` → `xxx_impl` 是有意的状态注入解耦」同类。
+
+2. **三个 scanner 入口**：都是「用各自的 home 目录调各自的 `_root` 函数」的两行转发。收成泛型要传「home 目录函数 + root 函数」两个参数，**Deletion Test 不通过**——删掉这层后调用点仍要写 `scan_gemini_root(&gemini_chats_root(&gemini_home_dir()), ...)`，而三个目录约定（`~/.gemini/chats` / `~/.grok` / `~/.dsh/sessions`）各不相同，抽象只会把它们混在一处。
+
+3. **settings 的单字段更新**（这个最像该收的）：`update_quota_snapshot_sync_enabled` / `update_desktop_widget_enabled` / `update_gateway_paused` 三个的函数体**逐字相同**，都是「取锁 → 读最新 → 改一个 bool → 落盘 → 返回」。但**不收**：
+
+   - 底下已经有 `with_settings_write_lock`（18 处共用，锁顺序与跨进程 SQLite 事务都封装在内）——**复杂性的那一层已经收拢过了**；
+   - 再往上收成 `update_bool_field(app, |s| &mut s.xxx, value)`，调用点仍要写一次字段名，而**具名函数本身是给调用方看的文档**（`quota_sync/mod.rs:1539` 与 `widget_window.rs:917` 读起来是「更新额度同步开关」「更新挂件开关」，而不是「更新某个 bool 字段」）；
+   - 同文件里 `update_model_access_enabled` 多写一个 `model_access_version`、`update_gateway_port` 有端口下限回退、`update_background_pause` 是 `match` 两个字段——**收进去之后这些变体都要走 `Option`/分支**，正是 ADR-ARCH-529 说的「口径复杂度远高于收益」。
+
+**为什么值得记**：`update_*` 那组是这轮最像重复的候选（函数体真的逐字相同），但**Deletion Test 的答案是「复杂性不会消失」**——锁语义已经在 `with_settings_write_lock` 里了，剩下的三行是「哪个字段」的声明，而那个声明恰恰应该留在具名函数上。这是「同一语义只留一种标准实现」的一个反例边界：标准实现是**锁与读改写的顺序**（已收拢），不是**每个字段的具名入口**。
+
+**顺带**：前端侧逐字相同的函数体（≥8 行）**0 组**。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` 通过。
