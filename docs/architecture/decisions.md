@@ -532,6 +532,7 @@
 - [ADR-ARCH-548](#adr-arch-548) 修正 ADR-ARCH-547 补记：`dyn FnMut` 签名**可以收**，带 `'_` 的别名即可
 - [ADR-ARCH-549](#adr-arch-549) `storage_time` 的三处签名收成 `StorageTime`：调用点传的是同一个函数
 - [ADR-ARCH-550](#adr-arch-550) 跨文件闭包签名清零；同名方法与普通参数不适用「看实参」判据
+- [ADR-ARCH-551](#adr-arch-551) 统计口径字段在 9 个 struct 各写一份；`check:tokens` 只守前端，Rust 侧三处实现口径一致
 
 ---
 
@@ -13054,3 +13055,28 @@ pub(crate) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
 **为什么值得记**：这批把「看实参」判据的**适用边界**划清楚了——它适用于**闭包/函数类型**（可以用别名收成一份），不适用于**普通函数参数**（Rust 要求逐个写出）与 **trait 方法实现**（各类型自己的语义）。三条边界都是「看起来同名但无法收拢」，而判断依据各不相同：参数是语法要求、trait 实现是接口契约、闭包类型才是可收拢的声明。
 
 **验证**：本批只改注释（修正过期判断）；`check:docs` / `check:sensitive` / `check:architecture` 通过。
+---
+
+## ADR-ARCH-551 统计口径字段在 9 个 struct 各写一份；`check:tokens` 只守前端，Rust 侧三处实现口径一致
+
+**背景**：ADR-ARCH-550 划清了「看实参」判据的边界。这轮换口径扫**同名字段 + 同类型跨 struct 出现**（≥3 个 struct 且跨文件），实测 92 组。逐个核实后全部不收拢，但其中一组引出一个值得记的事实。
+
+**92 组都不收**：`provider_id`（14 struct / 7 文件）、`revision`（12 / 5）、`epoch`（11 / 4）是**不同对象的标识**；`session_id` / `timestamp` / `ok` / `group` / `member` / `display_name` 各有自己的语义。判断标准与 ADR-ARCH-550 一致：**struct 的字段集是它的契约，同名字段不代表同一个值**。
+
+**但 `input_tokens` / `output_tokens` / `cached_tokens` / `cache_write_tokens` 这组值得单独说**：它们出现在 **9 个 struct**（`LogRecord` / `HourRow` / `Aggregate` / `GatewayRow` / `ScanCandidate` / `StatRow` / `BehaviorAccumulator` / `RawLog` / `session_analysis::Usage`），而**没有共享的 token 聚合类型**。不收拢的理由是每个 struct 都有自己特有的其他字段（`LogRecord` 有 `unique_key` / `cumulative`、`HourRow` 有 `sync_revision` / `cache_write_known`、`GatewayRow` 有 `latency_ms` / `context`）——抽成共享类型会退化成满是 `Option` 的宽结构，与 ADR-ARCH-529 的结论一致。
+
+**顺带核实项目铁律「有效 Token = 输入 + 输出」在 Rust 侧的实现**：
+
+| 位置 | 形式 |
+|---|---|
+| `commands/mod.rs:4159` | `fn effective_tokens(input: i64, output: i64) -> i64`（内部聚合，11 处调用） |
+| `period_report.rs:200` | `fn effective_tokens(stats: &Value) -> Option<f64>`（从 Stats v2 JSON 读 `inputTokens` / `outputTokens`） |
+| `wallpaper/stats.rs:170` | SQL 表达式 `input_tokens + output_tokens` |
+
+**三处口径一致**（都是 input + output，缓存不并入），但**类型与数据来源不同**——它们是同一规则在三种表示下的必然结果，不是重复实现。
+
+**而 `check:tokens` 只守前端**：`scripts/check-effective-tokens.mjs` 的 `ALLOWED_FILE = 'src/types.ts'`，`collectFiles` 只扫 `src/`。它守的是「前端内联的 `input + output` 加法只能出现在 `types.ts`」，**Rust 侧不在它的范围内**。这不是缺口——前端能内联加法（类型系统拦不住），Rust 侧这三处各自被类型与 SQL 边界约束；而要跨语言核「三者口径一致」需要另一条判据，成本与收益不匹配（当前三处都有测试或调用点守护）。
+
+**为什么值得记**：这批把「字段级重复」的边界也划清了——**同名字段跨 struct 出现是常态，判断依据是「这个 struct 的字段集是不是它的契约」**；而「同一业务规则在三种表示下各写一遍」与「重复实现」的区别在于**数据来源是否相同**：`i64` 参数、JSON 读取、SQL 表达式三者的输入根本不是同一个东西。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
