@@ -24,6 +24,7 @@
 //! most three per hour. Their text carries a rule, a time and a ratio, never
 //! an amount, path or session id.
 
+use crate::alert_delivery::PlannedAlert;
 use crate::poisoned_lock;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Timelike, Utc};
 use serde::{Deserialize, Serialize};
@@ -239,27 +240,6 @@ pub(crate) type AlertState = crate::alert_state::AlertState<FiredEntry, DateTime
 pub(crate) struct FiredEntry {
     id: String,
     fired_at: DateTime<Utc>,
-}
-
-impl crate::alert_delivery::DeliverableAlert for PlannedAlert {
-    fn title(&self) -> &str {
-        &self.title
-    }
-    fn body(&self) -> &str {
-        &self.body
-    }
-    fn cost(&self) -> Option<&str> {
-        self.cost.as_deref()
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PlannedAlert {
-    pub id: String,
-    pub title: String,
-    pub body: String,
-    /// Cost figures for webhooks that opted in; never in the notification.
-    pub cost: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -486,7 +466,7 @@ pub(crate) fn plan_alerts(
         state.sent.push(now);
         let (title, body) = notification_text(finding, local_now.date());
         planned.push(PlannedAlert {
-            id: finding.id.clone(),
+            source_id: finding.id.clone(),
             title,
             body,
             cost: cost_text(finding),

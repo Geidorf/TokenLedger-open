@@ -512,6 +512,7 @@
 - [ADR-ARCH-529](#adr-arch-529) 字段级跨端守护**不做**：口径复杂度远高于枚举，且已有精确先例
 - [ADR-ARCH-530](#adr-arch-530) 数据访问与缓存扫完：无重复、无泄漏、身份单一来源
 - [ADR-ARCH-531](#adr-arch-531) UI 组件与设计系统扫完：色值硬编码的 87 个交集全是合法用法
+- [ADR-ARCH-532](#adr-arch-532) `PlannedAlert` 三份定义收拢为一份：三类提醒共用同一个结构
 
 ---
 
@@ -12567,3 +12568,20 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 这与 ADR-ARCH-529 的字段级守护同类：**形式相同不等于语义重复**。
 
 **验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
+---
+
+## ADR-ARCH-532 `PlannedAlert` 三份定义收拢为一份：三类提醒共用同一个结构
+
+**背景**：ADR-ARCH-177/178 把「怎么投递」收进了 `alert_delivery`，但「投什么」这个结构体当时留在了各自的模块里。上一轮（ADR-ARCH-531）扫 UI 组件时顺带发现：`budget.rs`、`usage_anomaly.rs`、`quota/alerts.rs` 各定义一份 `PlannedAlert`。
+
+**实测**：前两份的字段**逐字相同**（连 `cost` 的注释都一样），第三份少一个 `cost` 字段；三份的 `DeliverableAlert` 实现也逐字相同。标识字段名各不相同（`rule_id` / `id` / `provider_id`），但语义都是「这条提醒属于哪个来源」，而 `DeliverableAlert` **根本不读它**——它只读 `title` / `body` / `cost`。
+
+**为什么该收**：这不是「形式相同」，而是**加字段要改三处**的真实风险。第四类提醒（或给某类提醒加一个字段）一旦出现，漏改一处不会编译失败，只会表现为「某类提醒的 webhook 少了费用」——正是 ADR-ARCH-177 记录的那类静默退化。
+
+**做法**：权威定义放进 `alert_delivery::PlannedAlert`，标识字段统一叫 `source_id`；额度提醒原本没有 `cost`，现在显式传 `None`（语义写在构造点注释里，不再靠「结构体少一个字段」来表达）。
+
+**顺带删掉一份会漂移的替身**：`tests/quota_parser.rs` 按 `#[path]` 原样编进 `src/quota/alerts.rs`，为此在测试里手写了一份 `mod alert_delivery` 替身（`DeliverableAlert` trait + `deliver_alerts`）。替身与生产文件是两份定义，字段一变就漂——正是本批要消灭的东西。改为 `#[path = "../src/alert_delivery.rs"]` 直接编入生产文件；它的两个依赖（`alert_webhook` 空替身、`quota::alerts::AlertNotifier`）本来就都在，唯一要补的是让替身的 `AlertKind` 也是 `Copy`（生产里是 `Copy`，`deliver_alerts` 每条提醒都要用它）。
+
+**为什么值得记**：ADR-ARCH-177/178 收的是「投递策略」，本批收的是「投递载荷」。两者都收完之后，`alert_delivery` 才真正成为三类提醒的单一入口：模块只负责「算哪些要发」，投递需要的一切（结构、顺序、失败策略）都在这一个文件里。另外，测试里的手写替身是**平行实现的另一种形态**——它不会出现在「同名函数跨文件」的扫描里，因为名字和位置都不同，只有顺着 `#[path]` include 关系才能发现。
+
+**验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）；`cargo test --test quota_parser` **267 passed / 0 failed**；`npm run check` 整段通过。

@@ -12,6 +12,7 @@ use super::MAX_FUTURE_CLOCK_SKEW_SECONDS;
 use super::{
     QuotaProviderEnvelope, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
 };
+use crate::alert_delivery::PlannedAlert;
 use chrono::{DateTime, Duration, Local, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -152,26 +153,6 @@ pub(crate) struct FiredEntry {
 pub(crate) struct SentEntry {
     provider_id: String,
     sent_at: DateTime<Utc>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PlannedAlert {
-    pub provider_id: String,
-    pub title: String,
-    pub body: String,
-}
-
-impl crate::alert_delivery::DeliverableAlert for PlannedAlert {
-    fn title(&self) -> &str {
-        &self.title
-    }
-    fn body(&self) -> &str {
-        &self.body
-    }
-    /// 额度提醒没有费用数字：webhook 里不带金额。
-    fn cost(&self) -> Option<&str> {
-        None
-    }
 }
 
 struct Candidate<'a> {
@@ -366,9 +347,11 @@ pub(crate) fn plan_alerts(
             candidate.resets_at,
         );
         planned.push(PlannedAlert {
-            provider_id: provider_id.clone(),
+            source_id: provider_id.clone(),
             title,
             body,
+            // 额度提醒没有费用数字：webhook 里不带金额。
+            cost: None,
         });
     }
     if state.fired.len() > MAX_FIRED_ENTRIES {

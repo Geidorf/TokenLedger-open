@@ -61,6 +61,8 @@ mod gateway {
 /// forwarder is a no-op stand-in for `src/alert_webhook`.
 #[allow(dead_code)]
 mod alert_webhook {
+    // 生产里的 `AlertKind` 是 `Copy`（`deliver_alerts` 每条提醒都要用它）；替身跟着保持一致。
+    #[derive(Clone, Copy)]
     pub(crate) enum AlertKind {
         Quota,
     }
@@ -74,33 +76,12 @@ mod alert_webhook {
     }
 }
 
-/// 同理：额度提醒的投递在生产里走 `src/alert_delivery`，这个测试 crate 从不发送，
-/// 于是给一个同签名、什么都不做的替身，让 `src/quota/alerts.rs` 能原样编进来。
+/// 额度提醒的投递走 `src/alert_delivery`（三类提醒共用，ADR-ARCH-532）。这个测试 crate
+/// 从不发送：`src/alert_webhook` 是空替身，桌面通知也走 `RecordingNotifier`，所以生产文件
+/// 可以原样编进来——这样 `PlannedAlert` 只有一份定义，替身不会随字段变化漂移。
 #[allow(dead_code)]
-mod alert_delivery {
-    use std::path::Path;
-
-    pub(crate) trait DeliverableAlert {
-        fn title(&self) -> &str;
-        fn body(&self) -> &str;
-        fn cost(&self) -> Option<&str>;
-    }
-
-    /// 只发桌面通知、不转发 webhook：这个测试 crate 里的 `alert_webhook` 就是空替身，
-    /// 而有些用例要断言「通知确实发了一次」，所以这里不能整个空掉。
-    pub(crate) fn deliver_alerts<A: DeliverableAlert>(
-        _app_data_dir: &Path,
-        _kind: crate::alert_webhook::AlertKind,
-        notifier: &dyn crate::quota::alerts::AlertNotifier,
-        _log_label: &str,
-        alerts: &[A],
-    ) {
-        for alert in alerts {
-            let _ = notifier.notify(alert.title(), alert.body());
-        }
-    }
-}
-
+#[path = "../src/alert_delivery.rs"]
+mod alert_delivery;
 use chrono::{DateTime, Utc};
 use quota::{
     codex_envelope_from_root_at_for_test, codex_envelope_from_root_for_test,

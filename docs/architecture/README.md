@@ -44,7 +44,7 @@
 
 | 指标 | 值 |
 |---|---|
-| 结构决策 | **454 条 ADR**（`decisions.md`，带主题索引） |
+| 结构决策 | **455 条 ADR**（`decisions.md`，带主题索引） |
 | 机器判据 | `check-architecture.mjs` 内 **50 条**（分层、依赖环、测试锚点、环境变量、持久化文件、脚本索引、判据测试、门禁接入、memo 订阅、索引脚本名、状态页数字、文档标题不得重复、跨端黄金用例三端共读、Supabase 迁移编号唯一、安卓资源键同语言内唯一、中英资源成对与占位符一致、备份清单只允许一份 struct 定义、安卓可能收到的 quota 原因码须有 Kotlin 映射等）；`scripts/check-*.mjs` 共 **18 个**，各有配套自测 |
 | 权威清单 | 3 份：环境变量、持久化文件、开发脚本（均由判据双向核对） |
 | 全量门禁 | **`npm run check` 已整段跑通 47 步**（2026-12-01 两次：46 步那次含一次「运行期间改了已跟踪文件」的自撞；补入 `typecheck:e2e` 后 47 步整段通过，末行 `All checks passed; tracked files are unchanged.`）。覆盖 vitest 2,349（两个时区各跑一遍）、`test:frontend` 336（另跑 Kathmandu 时区）、`cargo test` 1,731 + 5 + 243（19 分钟）、clippy/fmt、`vite build`、19 个 Node 判据测试套。Supabase SQL 回归在无本地容器时显式 SKIP；Android 截图回归 **344 项 0 失败**（2026-12-03，ADR-ARCH-237）；真机与 Supabase 容器门禁仍需外部条件，见 `backlog.md` |
@@ -60,7 +60,7 @@
 | 文案键 | **0 个死键**（3,784 键逐个回扫 `src` / `tests` / `e2e`；`src/i18n/LanguageSelect.tsx` 也是消费者，扫描不能整目录排除） |
 | 公开仓库红线 | 存量 64 文件 / 524 处**已归档为棘轮**，拦新增与变少（ADR-ARCH-142/513）；清理待拍板 |
 | 有效 Token 加法 | **只在 `src/types.ts`**（ADR-ARCH-148） |
-| 提醒投递 | 三类提醒（额度 / 预算 / 用量异常）共用 `alert_delivery`，各自只负责「算哪些要发」（ADR-ARCH-177/178） |
+| 提醒投递 | 三类提醒（额度 / 预算 / 用量异常）共用 `alert_delivery`——**投递策略与投递载荷都在这一个文件里**，各自只负责「算哪些要发」（ADR-ARCH-177/178/532） |
 | Tab 环绕 | 六个对话框共用 `anchoredPopover.trapTabKey`，判据拦「第七个手写一遍」（ADR-ARCH-170/173） |
 | Android 本地可验证 | 离线 Kotlin 编译 + JVM 单测、`testDebugUnitTest`、`lintDebug`、`assembleDebug`（需 `ANDROID_HOME`）；截图回归需匹配渲染环境 |
 

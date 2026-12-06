@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
 
+use crate::alert_delivery::PlannedAlert;
 use crate::app_paths::AppContext;
 use crate::quota::alerts::AlertNotifier;
 
@@ -243,27 +244,6 @@ pub(crate) struct FiredEntry {
     /// period or limit makes a new budget that re-arms both tiers.
     definition: String,
     fired_at: DateTime<Utc>,
-}
-
-impl crate::alert_delivery::DeliverableAlert for PlannedAlert {
-    fn title(&self) -> &str {
-        &self.title
-    }
-    fn body(&self) -> &str {
-        &self.body
-    }
-    fn cost(&self) -> Option<&str> {
-        self.cost.as_deref()
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PlannedAlert {
-    pub rule_id: String,
-    pub title: String,
-    pub body: String,
-    /// Cost figures for webhooks that opted in; never in the notification.
-    pub cost: Option<String>,
 }
 
 #[tauri::command]
@@ -577,7 +557,7 @@ pub(crate) fn plan_alerts(
         state.sent.push(now);
         let (title, body) = notification_text(rule, status);
         planned.push(PlannedAlert {
-            rule_id: rule.id.clone(),
+            source_id: rule.id.clone(),
             title,
             body,
             cost: cost_text(rule, status),
@@ -989,7 +969,10 @@ mod tests {
             for hour in 0..4 {
                 let now = start + Duration::days(i64::from(day) - 1) + Duration::hours(hour * 2);
                 let sent = plan_alerts(&settings, &mut state, &statuses, now);
-                monthly_alerts += sent.iter().filter(|alert| alert.rule_id == "month").count();
+                monthly_alerts += sent
+                    .iter()
+                    .filter(|alert| alert.source_id == "month")
+                    .count();
             }
             assert!(state.fired.len() <= rules.len() * 2);
         }
@@ -1080,7 +1063,7 @@ mod tests {
         let mut state = AlertState::default();
         let now = at("2026-10-24T08:00:00Z");
         let first = plan_alerts(&settings, &mut state, &statuses, now);
-        let ids: Vec<_> = first.iter().map(|a| a.rule_id.as_str()).collect();
+        let ids: Vec<_> = first.iter().map(|a| a.source_id.as_str()).collect();
         // Over budgets first (fullest first), then the fullest warning.
         assert_eq!(ids, vec!["r4", "r2", "r0", "r5"]);
         assert!(
