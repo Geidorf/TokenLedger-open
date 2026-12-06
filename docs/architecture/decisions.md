@@ -510,6 +510,7 @@
 - [ADR-ARCH-527](#adr-arch-527) 第三个口径复核：7 个「名字不同」的跨端类型
 - [ADR-ARCH-528](#adr-arch-528) 第四个口径复核：TS 内联字段里的联合类型
 - [ADR-ARCH-529](#adr-arch-529) 字段级跨端守护**不做**：口径复杂度远高于枚举，且已有精确先例
+- [ADR-ARCH-530](#adr-arch-530) 数据访问与缓存扫完：无重复、无泄漏、身份单一来源
 
 ---
 
@@ -12499,5 +12500,39 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **顺带核实第七个口径（Kotlin）**：安卓侧 54 个 `enum class` 与 Rust 侧 36 个
 `derive(Serialize)` enum **交集为 0**——安卓只读云端快照、不直接消费 Rust 的序列化，
 命名完全不同。这符合架构，无缺口。
+
+**验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
+---
+
+## ADR-ARCH-530 数据访问与缓存扫完：无重复、无泄漏、身份单一来源
+
+**背景**：题目列出的领域里「数据访问与缓存」还没系统扫过。
+
+**一、三个同名 `struct StoreFile`**（`gateway/routing.rs:713` / `gateway/probe.rs:48` /
+`gateway/store.rs:68`）——**不收拢**：它们是三个不同文件的持久化格式
+（`groups` / `settings` / `providers`），只有 `schema_version` 相同。
+与 ADR-ARCH-501 的 `CONFIG_SCHEMA_VERSION` 同类：
+各自不同文件的 schema 版本，合并会让「哪个文件升版」这个信息消失。
+
+**二、内存缓存的失效键与有界性**（逐个核实）：
+
+| 缓存 | 键 | 失效/清理 | 有界 |
+|---|---|---|---|
+| `commands/price_feed.rs` `USABLE_FEED_CACHE` | `FeedFileKey` =（路径, mtime, 大小） | 文件变了键就变 | 单值 |
+| `commands/gateway_overlay.rs` `ROWS_CACHE` | （PathBuf, 内容字符串） | 同上 | 单值 |
+| `session_analysis` `REQUESTS` | 窗口 label | 请求完成即 `remove`；新请求取消旧的 | 窗口数有界 |
+| `device_identity` `CACHE` | 数据目录 PathBuf | 无（身份不变） | 单机上路径数有界 |
+| `project_index` `SLOTS` | db 路径 PathBuf | 无 | 同上 |
+| `tray_panel` `CACHE` | — | — | 单值 |
+| `scanner/checkpoints` `CACHE` | 来源标识 | — | 来源数有界 |
+
+**三、清理入口**：4 个（`clear_antigravity_probe_cache` / `clear_remote_cache` /
+`clear_codex_local_cache` / `clear_claude_native_probe_cache`），
+对应四条数据来源，各自独立——与 ADR-ARCH-493「两个不同对象的校验阈值不同」同类，**不收拢**。
+
+**四、设备 ID 单一来源**：`device_identity::CACHE` 是唯一缓存，
+其他 7 个模块（`settings` / `routing_publish` / `budget_publish` /
+`usage_dimensions_publish` / `lib.rs` 等）都通过 `for_data_dir` / `for_db` 取——
+**没有第二个副本**。
 
 **验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
