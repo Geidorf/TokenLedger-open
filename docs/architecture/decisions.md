@@ -528,6 +528,7 @@
 - [ADR-ARCH-545](#adr-arch-545) `EntitySelection` 的手写子集改为 `Pick`：同名类型两份声明
 - [ADR-ARCH-546](#adr-arch-546) `onNotify` 的回调签名收成 `GatewayNotify`：6 处手写同一行
 - [ADR-ARCH-547](#adr-arch-547) 回调签名扫全仓：再收两处，`ShowMessage` 上移到 `types.ts`
+- [ADR-ARCH-547 补记](#adr-arch-547) Rust 侧 `dyn FnMut` 签名**不收**：类型别名会引入 `'static` 约束
 
 ---
 
@@ -12957,3 +12958,30 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **顺带**：状态页行数判据两次抓到 `types.ts` 从 1,539 → 1,550 → 1,561，已同步——它证明这条判据对「加类型」的改动是敏感的。
 
 **验证**：`npm run typecheck` 0 错误；`npx eslint` 0 警告；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**与基线一致；`check:architecture` 50 条判据零违规；`npm run check` 整段通过。
+---
+
+## ADR-ARCH-547 补记：Rust 侧 `dyn FnMut` 签名**不收**——类型别名会引入 `'static` 约束
+
+**背景**：ADR-ARCH-547 把「手写回调签名」的口径扫了前端（收 `ShowMessage` / `SettingChange`）。顺手扫 Rust 侧，实测跨文件重复 3 组，其中 `cloud_session_store.rs` 那组最像该收：`load_secure_session` / `save_secure_session` / `clear_secure_session` 三个签名在 **11 + 2 处**手写，且它们是**同一组钥匙串能力的三种操作**（模块文件头写着「会话只进系统钥匙串」）。
+
+**尝试**：在 `cloud_session_store.rs` 加三个类型别名（`LoadSecureSession` / `SaveSecureSession` / `ClearSecureSession`），13 处改为引用。
+
+**结果：编译失败，已回退。** 14 个错误集中在 `commands/tests/cloud_config_security_tests.rs`——测试传的是**借用闭包**：
+
+```rust
+let reads = AtomicUsize::new(0);
+load_cloud_config_file_with_keyring_ops(
+    &app, &coordinator,
+    &mut || { reads.fetch_add(1, Ordering::SeqCst); Ok(Some(expected_session.clone())) },
+    //  ^^^^ 借用了 reads 与 expected_session
+```
+
+**根因**：`&mut dyn FnMut() -> Result<Option<CloudSession>, String>` 写在**参数位置**时，生命周期由调用方推断，闭包可以借用局部变量；而 `type LoadSecureSession = dyn FnMut() -> ...` 作为**类型别名**时，`dyn` 的生命周期默认是 `'static`，于是要求闭包不借用任何东西——`E0373`（闭包可能超出借用期）与 `E0503`（借用被移动）同时出现。
+
+**所以不收**。这与前端的 `ShowMessage` / `SettingChange` **不是同一类**：TS 的函数类型别名不引入生命周期约束，Rust 的 `dyn` 别名会。要收就得写成带生命周期参数的别名（`type LoadSecureSession<'a> = dyn FnMut() -> ... + 'a`），那样每个签名反而要多带一个泛型参数、调用点也要改——**抽象成本高于它省下的 13 行**。
+
+**为什么值得记**：这是「**同一语义多份声明**」在 Rust 里的一个真实边界，也是 Deletion Test 的一个直接反例：**删掉这 13 处手写不会让复杂性消失，只会把生命周期约束从「调用方推断」变成「别名默认 `'static`」**。判断标准不是「有几份」，而是「收拢之后调用方的负担是变轻还是变重」。
+
+**另外两组跨文件的也不收**：`DateTime<Utc> -> String`（3 处，`gateway_overlay` / `本机导入模块` / `peer_shared` 各是自己的时间格式化参数）与 `Result<(), String>`（`commands/mod.rs:7844` 的 `persist_cloud_config_change` 与 `cloud_session_store` 的 4 处语义不同——前者是「清会话」作为参数、后者是同一模块内的重载）。
+
+**验证**：改动已回退（`git status` 干净）；`cargo clippy --all-targets -- -D warnings` 通过；本批无代码改动，`check:docs` / `check:sensitive` / `check:architecture` 通过。
