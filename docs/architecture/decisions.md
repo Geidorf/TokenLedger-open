@@ -509,6 +509,7 @@
 - [ADR-ARCH-526](#adr-arch-526) 判据支持 (typeof CONST)[number] 派生，覆盖最后 6 个跨端类型
 - [ADR-ARCH-527](#adr-arch-527) 第三个口径复核：7 个「名字不同」的跨端类型
 - [ADR-ARCH-528](#adr-arch-528) 第四个口径复核：TS 内联字段里的联合类型
+- [ADR-ARCH-529](#adr-arch-529) 字段级跨端守护**不做**：口径复杂度远高于枚举，且已有精确先例
 
 ---
 
@@ -12459,3 +12460,44 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **每次换口径都能再找出遗漏，说明「一次补完」是幻觉**——
 判据的覆盖面取决于口径，而口径总可以更宽。
 这条经验对所有「清单型判据」都成立：清单要持续复核，且每次复核换一个新口径。
+---
+
+## ADR-ARCH-529 字段级跨端守护**不做**：口径复杂度远高于枚举，且已有精确先例
+
+**背景**：ADR-ARCH-523 到 528 六次用不同口径把「跨端联合类型」的守护从 1 个补到 29 个。
+自然的下一个问题是：**跨端 struct 的字段级契约**要不要也这样守护？
+
+**实测规模**：Rust 侧 185 个 `derive(Serialize)` struct、TS 侧 493 个 interface/type，
+**70 个同名**；只算 `pub` 字段（私有字段不序列化）后 59 个有字段交集，
+其中 **50 个字段完全一致、9 个有差异**。
+
+**但这 9 个差异经核实全部不是漂移，而是口径问题**：
+
+| 类型 | 差异 | 真实原因 |
+|---|---|---|
+| `HealthReport` | Rust 7 字段 vs TS 4 字段 | `health.rs` 里有**两个** `HealthReport`（生产 + 测试），我的扫描取了错误的定义；权威定义实际 4 = 4 一致 |
+| `AppSettings` / `CloudConfig` | TS-only 全是 snake_case | TS 侧有**两套** interface：给 IPC 用的 snake_case 与给 UI 用的 camelCase——机械比对会把它们当成漂移 |
+| `AnomalyFinding.lastAt` / `ModelsDevCandidate.score` | Rust-only | 都是**私有字段**（无 `pub`），不序列化；第一版扫描没区分 `pub` |
+| `RouteAttempt` / `WebhookEndpoint` | 字段名不同 | Rust 侧与 TS 侧是**不同语义的结构**（TS 的 `RouteAttempt` 在 `features/gateway/types.ts`，Rust 的在 `peer_live.rs`），只是碰巧同名 |
+
+**为什么不做**：
+
+1. **口径复杂度远高于枚举**：枚举只有「取值集合」一个维度，
+   struct 有字段名、camelCase/snake_case 转换、可选性（`probe?` vs `probe`）、
+   同名多定义、两套 interface 五六个维度——机械比对必然大量误报。
+2. **已有精确先例**：`tests/frontend-contracts.test.mjs:4408` 的
+   「AppSettings 的字段在 Rust 与 TypeScript 两侧一致」做了双向比对 +
+   **豁免登记表（Rust-only 字段必须写明理由）+ 登记表失效检查**——
+   这说明字段级契约**需要人工判断哪些字段是「Rust-only 且前端不需要」**，
+   不能机械要求相等。
+3. 为 59 个类型各写一份带豁免表的守护，成本远高于它拦下的东西，
+   且会诱使下一个人为了通过门禁而机械补齐字段（那正是「为了形式统一而合并语义不同的概念」）。
+
+**所以本轮不做**，但把规模与判断依据记下来——
+下次有人想「把字段级也机器化」时，先读这条。
+
+**顺带核实第七个口径（Kotlin）**：安卓侧 54 个 `enum class` 与 Rust 侧 36 个
+`derive(Serialize)` enum **交集为 0**——安卓只读云端快照、不直接消费 Rust 的序列化，
+命名完全不同。这符合架构，无缺口。
+
+**验证**：本批无代码改动；`check:docs` 与 `check:sensitive` 通过。
