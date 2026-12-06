@@ -529,6 +529,7 @@
 - [ADR-ARCH-546](#adr-arch-546) `onNotify` 的回调签名收成 `GatewayNotify`：6 处手写同一行
 - [ADR-ARCH-547](#adr-arch-547) 回调签名扫全仓：再收两处，`ShowMessage` 上移到 `types.ts`
 - [ADR-ARCH-547 补记](#adr-arch-547) Rust 侧 `dyn FnMut` 签名**不收**：类型别名会引入 `'static` 约束
+- [ADR-ARCH-548](#adr-arch-548) 修正 ADR-ARCH-547 补记：`dyn FnMut` 签名**可以收**，带 `'_` 的别名即可
 
 ---
 
@@ -12978,10 +12979,33 @@ load_cloud_config_file_with_keyring_ops(
 
 **根因**：`&mut dyn FnMut() -> Result<Option<CloudSession>, String>` 写在**参数位置**时，生命周期由调用方推断，闭包可以借用局部变量；而 `type LoadSecureSession = dyn FnMut() -> ...` 作为**类型别名**时，`dyn` 的生命周期默认是 `'static`，于是要求闭包不借用任何东西——`E0373`（闭包可能超出借用期）与 `E0503`（借用被移动）同时出现。
 
+> **已被 ADR-ARCH-548 推翻**：本条说「要收就得写成带 `'a` 的别名、抽象成本高于收益」，那是**推测**。实测带 `'_` 的别名可行、调用点零改动、13 处手写 0 残留。**结论应为「收」，见 ADR-ARCH-548。**
+
 **所以不收**。这与前端的 `ShowMessage` / `SettingChange` **不是同一类**：TS 的函数类型别名不引入生命周期约束，Rust 的 `dyn` 别名会。要收就得写成带生命周期参数的别名（`type LoadSecureSession<'a> = dyn FnMut() -> ... + 'a`），那样每个签名反而要多带一个泛型参数、调用点也要改——**抽象成本高于它省下的 13 行**。
 
 **为什么值得记**：这是「**同一语义多份声明**」在 Rust 里的一个真实边界，也是 Deletion Test 的一个直接反例：**删掉这 13 处手写不会让复杂性消失，只会把生命周期约束从「调用方推断」变成「别名默认 `'static`」**。判断标准不是「有几份」，而是「收拢之后调用方的负担是变轻还是变重」。
 
 **另外两组跨文件的也不收**：`DateTime<Utc> -> String`（3 处，`gateway_overlay` / `本机导入模块` / `peer_shared` 各是自己的时间格式化参数）与 `Result<(), String>`（`commands/mod.rs:7844` 的 `persist_cloud_config_change` 与 `cloud_session_store` 的 4 处语义不同——前者是「清会话」作为参数、后者是同一模块内的重载）。
 
-**验证**：改动已回退（`git status` 干净）；`cargo clippy --all-targets -- -D warnings` 通过；本批无代码改动，`check:docs` / `check:sensitive` / `check:architecture` 通过。
+**验证**：改动已回退（`git status` 干净）；`cargo clippy --all-targets -- -D warnings` 通过；本批无代码改动，`check:docs` / `check:sensitive` / `check:architecture` 通过。**（后续：ADR-ARCH-548 用带 `'_` 的别名重新收拢成功，本条的回退结论作废。）**
+---
+
+## ADR-ARCH-548 修正 ADR-ARCH-547 补记：`dyn FnMut` 签名**可以收**，带 `'_` 的别名即可
+
+**背景**：ADR-ARCH-547 补记记下「Rust 侧 `dyn FnMut` 签名不收」，理由是「要收就得写成 `dyn FnMut() -> ... + 'a`，那样每个签名要多带一个泛型参数、调用点也要改——抽象成本高于它省下的 13 行」。**这个判断是推测，没有实测。**
+
+**实测：可行，且成本极低。**
+
+```rust
+pub(crate) type LoadSecureSession<'a> = dyn FnMut() -> Result<Option<CloudSession>, String> + 'a;
+pub(crate) type SaveSecureSession<'a> = dyn FnMut(&CloudSession) -> Result<(), String> + 'a;
+pub(crate) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
+```
+
+13 处签名改为 `&mut LoadSecureSession<'_>` 等。**调用点零改动**——`'_` 由编译器推断，测试里的借用闭包照常工作。`cargo clippy --all-targets -- -D warnings` 通过、`cargo test --lib` **1,767 passed / 0 failed**、13 处手写 0 残留。
+
+**上一批错在哪**：它把「别名默认 `'static`」这个**真实约束**与「要写成带 `'a` 的别名」这个**推测成本**混在一起，得出了「不收」的结论。实际上 `'_` 就是为这种情况准备的——它让别名与参数位置的手写签名行为一致，而代价只是签名里多三个字符。
+
+**为什么值得记**：这是「**回退之后要复查结论**」的一个实例。上一批的实验确实失败了（编译错误），但失败的**根因是别名写法不对，不是这个抽象不该建**。正确的做法是：先试不带生命周期的别名 → 失败 → 试带 `'_` 的别名 → 成功；而不是失败一次就记成「不收」。**Deletion Test 的答案要是实测出来的，不能是推测出来的。**
+
+**验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）；`npm run check` 整段通过。

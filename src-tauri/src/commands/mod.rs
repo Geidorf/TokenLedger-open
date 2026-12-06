@@ -1201,7 +1201,7 @@ impl CloudSessionCoordinator {
     fn load_session_for_ready_epoch(
         &self,
         app: &AppContext,
-        load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
+        load_secure_session: &mut cloud_session_store::LoadSecureSession<'_>,
         retry_keyring_read: bool,
     ) -> Result<Option<CloudSession>, String> {
         let generation = self.current();
@@ -7841,7 +7841,7 @@ fn persist_cloud_config_change(
     app: &AppContext,
     existing: CloudConfig,
     mut next: CloudConfig,
-    clear_secure_session: &mut dyn FnMut() -> Result<(), String>,
+    clear_secure_session: &mut cloud_session_store::ClearSecureSession<'_>,
 ) -> Result<Value, String> {
     let identity_changes =
         existing.supabase_url != next.supabase_url || existing.supabase_key != next.supabase_key;

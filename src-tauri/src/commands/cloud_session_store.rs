@@ -11,6 +11,10 @@
 
 use super::*;
 
+/// 钥匙串三操作的签名别名（带生命周期，避免 `dyn` 默认的 `'static`）。
+pub(crate) type LoadSecureSession<'a> = dyn FnMut() -> Result<Option<CloudSession>, String> + 'a;
+pub(crate) type SaveSecureSession<'a> = dyn FnMut(&CloudSession) -> Result<(), String> + 'a;
+pub(crate) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
 pub(crate) fn cloud_session_gate_now() -> i64 {
     Utc::now().timestamp_millis()
 }
@@ -568,7 +572,7 @@ pub(crate) fn load_cloud_config_file_for_status_check(
 #[cfg(test)]
 pub(crate) fn load_cloud_config_file_with_forbidden_clear(
     app: &AppContext,
-    forbidden_clear: &mut dyn FnMut() -> Result<(), String>,
+    forbidden_clear: &mut ClearSecureSession<'_>,
 ) -> Result<CloudConfig, String> {
     let mut load_secure_session = load_session_from_keyring;
     let mut save_secure_session = save_session_to_keyring;
@@ -584,9 +588,9 @@ pub(crate) fn load_cloud_config_file_with_forbidden_clear(
 pub(crate) fn load_cloud_config_file_with_keyring_ops(
     app: &AppContext,
     session_coordinator: &CloudSessionCoordinator,
-    load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
-    save_secure_session: &mut dyn FnMut(&CloudSession) -> Result<(), String>,
-    clear_secure_session: &mut dyn FnMut() -> Result<(), String>,
+    load_secure_session: &mut LoadSecureSession<'_>,
+    save_secure_session: &mut SaveSecureSession<'_>,
+    clear_secure_session: &mut ClearSecureSession<'_>,
 ) -> Result<CloudConfig, String> {
     load_cloud_config_file_with_keyring_ops_mode(
         app,
@@ -602,9 +606,9 @@ pub(crate) fn load_cloud_config_file_with_keyring_ops(
 pub(crate) fn load_cloud_config_file_with_keyring_ops_mode(
     app: &AppContext,
     session_coordinator: &CloudSessionCoordinator,
-    load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
-    save_secure_session: &mut dyn FnMut(&CloudSession) -> Result<(), String>,
-    clear_secure_session: &mut dyn FnMut() -> Result<(), String>,
+    load_secure_session: &mut LoadSecureSession<'_>,
+    save_secure_session: &mut SaveSecureSession<'_>,
+    clear_secure_session: &mut ClearSecureSession<'_>,
     allow_blocked_session: bool,
     retry_keyring_read: bool,
 ) -> Result<CloudConfig, String> {
@@ -632,7 +636,7 @@ pub(crate) fn load_cloud_config_file_with_keyring_ops_mode(
 fn load_session_for_generation(
     app: &AppContext,
     session_coordinator: &CloudSessionCoordinator,
-    load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
+    load_secure_session: &mut LoadSecureSession<'_>,
     allow_blocked_session: bool,
     retry_keyring_read: bool,
     expected_generation: u64,
@@ -668,9 +672,9 @@ fn load_session_for_generation(
 pub(crate) fn load_cloud_config_file_with_keyring_ops_at_generation(
     app: &AppContext,
     session_coordinator: &CloudSessionCoordinator,
-    load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
-    save_secure_session: &mut dyn FnMut(&CloudSession) -> Result<(), String>,
-    clear_secure_session: &mut dyn FnMut() -> Result<(), String>,
+    load_secure_session: &mut LoadSecureSession<'_>,
+    save_secure_session: &mut SaveSecureSession<'_>,
+    clear_secure_session: &mut ClearSecureSession<'_>,
     allow_blocked_session: bool,
     retry_keyring_read: bool,
     expected_generation: u64,
