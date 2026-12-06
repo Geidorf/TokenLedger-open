@@ -1,7 +1,7 @@
 // Mirrors src-tauri/src/gateway (camelCase over IPC). Provider keys never
 // appear here: the frontend can set or delete a key, never read one back.
 
-import type { AgentBackup, RequestContext, ToastType } from '../../types';
+import type { AgentBackup, RequestContext, ShowMessage } from '../../types';
 
 /**
  * 网关工作区里「弹一条提示」的回调签名。
@@ -12,7 +12,8 @@ import type { AgentBackup, RequestContext, ToastType } from '../../types';
  * 调用方仍能编译，只在运行时少传一个参数。`onConfirm` 已经有权威类型 `RequestConfirmation`
  * （8 处都在用），`onNotify` 缺的正是同一个东西。
  */
-export type GatewayNotify = (type: ToastType, text: string) => void;
+/** 网关工作区用的提示回调；权威定义在 `src/types.ts` 的 [ShowMessage]（hooks 也要用它）。 */
+export type GatewayNotify = ShowMessage;
 
 export type WireApi = 'responses' | 'chat' | 'anthropic';
 

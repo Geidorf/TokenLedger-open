@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Gauge, Layers, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
-import type { AppSettings, BusyState } from '../../types';
+import type { AppSettings, BusyState, SettingChange } from '../../types';
 import { t, useT } from '../../i18n';
 import { DisclosurePanel, SettingsCard, SettingsGroup, SettingsToggleRow } from './SettingsPrimitives';
 
@@ -92,7 +92,7 @@ export function usageDimensionHint(
 interface UsageDimensionsCardProps {
   appSettings: AppSettings;
   busy: BusyState;
-  onSettingChange: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+  onSettingChange: SettingChange;
 }
 
 /** 「数据与帮助」里的云端用量维度：会话、账号与 Context 构成，供 Android 只读查看。 */

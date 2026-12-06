@@ -7,6 +7,7 @@ import type {
   CloudStatus,
   QuotaProviderEnvelope,
   QuotaSyncStatus,
+  SettingChange,
 } from '../../types';
 import { FALLBACK_CLI_NAME } from '../../utils/quotaDisplay';
 import {
@@ -51,7 +52,7 @@ export interface QuotaSectionProps {
   quotaProviders: QuotaProviderEnvelope[];
   quotaSyncStatus: QuotaSyncStatus;
   busy: BusyState;
-  onSettingChange: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+  onSettingChange: SettingChange;
   onClaudeNativeQuotaChange: (enabled: boolean) => void;
   onAntigravityLocalQuotaChange: (enabled: boolean) => void;
   onAuthorizeClaudeNativeQuota: () => void;

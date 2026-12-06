@@ -1050,6 +1050,28 @@ export interface ToastMessage {
   text: string;
 }
 
+/**
+ * 「弹一条提示」的回调签名，与 [ToastMessage] 同源（`type` + `text`）。
+ *
+ * 此前 hooks 的 `showMessage`（`useStats` / `useCloud` / `useSettings` / `useQuota`）与网关工作区的
+ * `onNotify`（6 个文件）各自手写一遍 `(type: ToastType, text: string) => void`。这类签名的失败
+ * 模式是**静默的**：某处把 `text` 写成可选、或把 `ToastType` 换成 `string`，调用方仍能编译，
+ * 只在运行时少传一个参数。放在 contract 层而不是 `features/gateway/`：hooks 禁止依赖 ui
+ * （`FORBIDDEN_EDGES.hooks` 含 `ui`），而 `src/types.ts` 是两边都能依赖的权威位置。
+ */
+export type ShowMessage = (type: ToastType, text: string) => void;
+
+/**
+ * 「改一项设置」的回调签名：键与值保持 `AppSettings` 的对应关系。
+ *
+ * 此前设置页的五个组件（`QuotaSection` / `WallpaperSection`（含 debounced 变体）/
+ * `RoutingPublishCard` / `DataHelpSection` / `UsageDimensionsCard`）各自手写一遍这个泛型签名。
+ * 泛型签名比普通签名更容易写错——把 `value` 写成 `AppSettings[keyof AppSettings]` 会让
+ * 调用方能把任意值塞给任意键，而那正是设置页要防的事。实现侧 `useSettings` 的
+ * `updateSetting` / `updateSettingDebounced` 是同签名，这里与它对齐。
+ */
+export type SettingChange = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+
 export interface BusyState {
   scan: boolean;
   sync: boolean;

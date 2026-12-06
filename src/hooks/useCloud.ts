@@ -13,7 +13,7 @@ import {
   validateCloudConnectionConfig,
   validateCloudCredentials,
 } from '../utils/frontendContracts';
-import { CloudConfig, CloudStatus, ToastType } from '../types';
+import { CloudConfig, CloudStatus, ShowMessage } from '../types';
 import { t } from '../i18n';
 
 const INITIAL_CLOUD: CloudStatus = { configured: false, authenticated: false, email: '', userId: '' };
@@ -84,7 +84,7 @@ function writePersistedCloudSetup(identity: string | null, setup: Partial<Persis
 }
 
 export interface UseCloudProps {
-  showMessage: (type: ToastType, text: string) => void;
+  showMessage: ShowMessage;
   onClearCloudScopedState: () => void;
   currentTimezone: () => string;
 }

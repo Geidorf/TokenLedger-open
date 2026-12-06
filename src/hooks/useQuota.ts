@@ -11,7 +11,7 @@ import {
   quotaSyncNowFeedback,
   shouldRefreshVisibleQuotas,
 } from '../utils/frontendContracts';
-import { AppSettings, QuotaProviderEnvelope, QuotaSyncStatus, ToastType } from '../types';
+import { AppSettings, QuotaProviderEnvelope, QuotaSyncStatus, ShowMessage } from '../types';
 import { formatQuotaLoadError } from '../utils/quotaError';
 import { nextQuotaResetTimerDelay, quotaResetSchedules } from '../utils/quotaReset';
 import type { RequestConfirmation } from '../utils/confirmation';
@@ -23,7 +23,7 @@ const QUOTA_AUTO_REFRESH_INTERVAL_MS = 5 * 60_000;
 const MAX_RECORDED_QUOTA_RESETS = 256;
 
 export interface UseQuotaProps {
-  showMessage: (type: ToastType, text: string) => void;
+  showMessage: ShowMessage;
   confirm: RequestConfirmation;
   loadSettings: (silent?: boolean) => Promise<boolean | void>;
   saveAppSettings: (next: AppSettings) => Promise<boolean>;

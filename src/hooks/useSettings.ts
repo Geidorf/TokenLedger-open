@@ -12,7 +12,7 @@ import {
   DbInfo,
   DEFAULT_SETTINGS,
   ModelsDevCandidate,
-  ToastType,
+  ShowMessage,
 } from '../types';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
@@ -68,7 +68,7 @@ function validatePricesConfig(value: unknown): string | null {
 }
 
 export interface UseSettingsProps {
-  showMessage: (type: ToastType, text: string) => void;
+  showMessage: ShowMessage;
   confirm: RequestConfirmation;
   loadStats: () => Promise<void>;
   loadQuotas: () => Promise<boolean | void>;

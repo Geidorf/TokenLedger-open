@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Smartphone } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
-import type { AppSettings, BusyState } from "../../types";
+import type { AppSettings, BusyState, SettingChange } from "../../types";
 import { SettingsCard, SettingsGroup, SettingsToggleRow } from "./SettingsPrimitives";
 import { t, useLang } from "../../i18n";
 
@@ -39,7 +39,7 @@ export function routingPublishStatusText(status: RoutingPublishStatus | null, en
 interface RoutingPublishCardProps {
   appSettings: AppSettings;
   busy: BusyState;
-  onSettingChange: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+  onSettingChange: SettingChange;
 }
 
 /** 手机锁屏动态壁纸的数据来源：把实时路由经云端同步给 Android。 */

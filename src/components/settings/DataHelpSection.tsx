@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Cloud, Database, Download, HardDrive, RefreshCw, RotateCcw, Share2, Sparkles, Timer, Trash2 } from 'lucide-react';
 import { requestOpenOnboarding } from '../../features/onboarding/onboardingState';
-import type { AppSettings, BusyState, DbInfo } from '../../types';
+import type { AppSettings, BusyState, DbInfo, SettingChange } from '../../types';
 import { formatNum } from '../../utils/format';
 import {
   DangerZone,
@@ -44,7 +44,7 @@ export interface DataHelpSectionProps {
   onResetSync: () => void | Promise<void>;
   onOpenCloudSection: () => void;
   appSettings?: AppSettings;
-  onSettingChange?: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+  onSettingChange?: SettingChange;
 }
 
 export interface DataSyncGuidance {

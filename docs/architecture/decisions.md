@@ -527,6 +527,7 @@
 - [ADR-ARCH-544](#adr-arch-544) 40 处「声称一致」的注释核实完：只有 `usageAnomaly.ts` 一处误导
 - [ADR-ARCH-545](#adr-arch-545) `EntitySelection` 的手写子集改为 `Pick`：同名类型两份声明
 - [ADR-ARCH-546](#adr-arch-546) `onNotify` 的回调签名收成 `GatewayNotify`：6 处手写同一行
+- [ADR-ARCH-547](#adr-arch-547) 回调签名扫全仓：再收两处，`ShowMessage` 上移到 `types.ts`
 
 ---
 
@@ -12937,3 +12938,22 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：这是「**回调签名**也是类型」的一个实例。此前扫的重复都在数据结构上，而 `(type: ToastType, text: string) => void` 这种**函数类型**同样是「同一语义多份声明」——而且比结构体更容易漏，因为它通常藏在 props 声明里、不占独立行。判断标准与 ADR-ARCH-545 相同：**同一目录里已有权威类型却还手写同签名，就是缺口**（`onConfirm` 有 `RequestConfirmation` 而 `onNotify` 没有，这个不对称就是信号）。
 
 **验证**：`npm run typecheck` 0 错误；`npx eslint src/features/gateway/` 0 警告；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**与基线一致；`check:architecture` 50 条判据零违规；`npm run check` 整段通过。
+---
+
+## ADR-ARCH-547 回调签名扫全仓：再收两处，`ShowMessage` 上移到 `types.ts`
+
+**背景**：ADR-ARCH-546 收了 `features/gateway/` 的 `onNotify`。这轮把「手写回调签名」这个口径扫全仓（参数名归一化后跨文件比对），实测 **11 组**，收 2 组。
+
+**第一处：`(type: ToastType, text: string) => void` 在 `hooks/` 还有 4 处**。ADR-ARCH-546 把权威类型放在 `features/gateway/types.ts`，但 `useStats` / `useCloud` / `useSettings` / `useQuota` 的 `showMessage` 是**同一个签名**——而 `hooks` 禁止依赖 `ui`（`FORBIDDEN_EDGES.hooks` 含 `ui`，`features` 归 `ui` 层），**它们用不了 `GatewayNotify`**。所以权威位置选错了：上移到 `src/types.ts`（contract 层，hooks 与 ui 都能依赖），命名 `ShowMessage` 并与同源的 `ToastMessage` 放在一起；`GatewayNotify` 保留为别名（`export type GatewayNotify = ShowMessage`），该目录的 6 处引用不必改。
+
+**这是上一批的一个真实疏漏**：把类型放在 `features/` 下时没有检查「还有谁需要它」。分层判据会在编译通过后拦住 `hooks → features` 的 import，但**不会提醒「这个类型本该放在更低的层」**——只有把所有需要它的地方列出来才会发现。
+
+**第二处：`<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void` 在 6 处手写**（`QuotaSection` / `WallpaperSection` 的 `onSettingChange` 与 `onSettingChangeDebounced` / `RoutingPublishCard` / `DataHelpSection` / `UsageDimensionsCard`），实现侧是 `useSettings.ts:267/285` 的 `updateSetting` / `updateSettingDebounced`。收成 `types.ts` 的 `SettingChange`。
+
+**泛型签名比普通签名更值得收**：把 `value` 写成 `AppSettings[keyof AppSettings]` 会让调用方能把任意值塞给任意键——而那正是设置页要防的事，类型系统本该拦住它。
+
+**剩下 9 组不收**：`(type: 'success' | 'error', text: string) => void`（3 处，**取值域更窄**、与 `ToastType` 的 4 个值不同）、`(kind: EntityKind, name: string, tool?: string) => void`（3 处，其中 2 处在同一文件 `LogsTable.tsx` 内）、`DashboardCardId` 相关的 3 组（`DashboardDisplayPreferencesDialog` 与 `DashboardLayoutGrid` 之间是**父传子**的 props，不是重复声明）、`(modelKey: string, candidate: ModelsDevCandidate) => Promise<boolean>` 与 `(providerId: string, scope: string) => Promise<boolean>`（各 2 处，语义不同）。
+
+**顺带**：状态页行数判据两次抓到 `types.ts` 从 1,539 → 1,550 → 1,561，已同步——它证明这条判据对「加类型」的改动是敏感的。
+
+**验证**：`npm run typecheck` 0 错误；`npx eslint` 0 警告；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**与基线一致；`check:architecture` 50 条判据零违规；`npm run check` 整段通过。

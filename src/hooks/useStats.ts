@@ -33,13 +33,13 @@ import {
   StatsData,
   StatsErrorAction,
   Tab,
-  ToastType,
+  ShowMessage,
 } from '../types';
 import { t } from '../i18n';
 import { reportError } from '../utils/reportError';
 
 export interface UseStatsProps {
-  showMessage: (type: ToastType, text: string) => void;
+  showMessage: ShowMessage;
   activeCloudConfig: CloudConfig;
   cloudStatus: CloudStatus;
   cloudStatusKnown: boolean;
