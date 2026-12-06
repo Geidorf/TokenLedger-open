@@ -525,6 +525,7 @@
 - [ADR-ARCH-542](#adr-arch-542) 修正 `numeric.ts` 的误导性注释：目录名 `contracts` 不代表分层
 - [ADR-ARCH-543](#adr-arch-543) 105 组同名常量核实完：全部不收拢，一处注释措辞误导已修正
 - [ADR-ARCH-544](#adr-arch-544) 40 处「声称一致」的注释核实完：只有 `usageAnomaly.ts` 一处误导
+- [ADR-ARCH-545](#adr-arch-545) `EntitySelection` 的手写子集改为 `Pick`：同名类型两份声明
 
 ---
 
@@ -12888,3 +12889,27 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：这类注释的危害是**指向一个不存在的同步义务**。`usageAnomaly.ts` 那句会让人以为改 Rust 阈值时还要找前端改什么，而前端根本没有对应物——下一个人可能因此在前端**新增一份阈值副本**来「满足」注释说的同步，把单源变成双源。这与 ADR-ARCH-543 的 `cost_profile` 是同一类（注释声称的对齐关系与实际不符），但方向相反：那处是**两个真实常量被说成同一个**，这处是**一个常量被说成两个**。
 
 **验证**：`npm run typecheck` 0 错误；`npx eslint` 0 警告；本批只改注释，`npm run check` 整段通过。
+---
+
+## ADR-ARCH-545 `EntitySelection` 的手写子集改为 `Pick`：同名类型两份声明
+
+**背景**：ADR-ARCH-544 核实了 40 处「声称一致」的注释。这轮顺着 `types.ts:1522` 的 `EntityRef` 声明（它写着「此前在 `EntityDashboard` 与 `EntityDashboardUnavailable` 里逐字出现两次」）往下查——那两个已收拢，但同一文件里还留着一条**同型但没被点名**的缺口。
+
+**实测**：`EntitySelection` 有两份定义：
+
+| 位置 | 字段 |
+|---|---|
+| `src/hooks/useEntityDashboard.ts:33`（`export`） | `kind` / `name` / `tool?` / `machine?` / `filters` |
+| `src/components/EntityDashboardModal.tsx:18`（局部 `interface`） | `kind` / `name` / `tool?` |
+
+后者是前者的**子集**。而 `App.tsx:1097` 传进 Modal 的 `selection` 就是 `entityDashboard.entitySelection`——**完整的那个**。所以 Modal 里的局部 interface 是手写的窄化视图，与 `types.ts:1522` 记的 `EntityRef` 完全同型。
+
+**为什么该收**：字段一旦在 hook 侧改名或改语义，Modal 这份**不会报错**——TypeScript 的结构化类型允许窄类型接收宽值，局部 interface 只在 Modal 内部被读，改名后 `selection.tool` 会静默停在旧形状上。而 `machine` 与 `filters` 本来就没被 Modal 读，所以真正的风险不是「多字段」而是「**两份声明**」。
+
+**做法**：`type EntitySelection = Pick<HookEntitySelection, 'kind' | 'name' | 'tool'>`，并 import 权威类型。`Pick` 表达的是「本组件只读这三个字段」——**类型来源只有一份**，同时保留「Modal 不关心 `machine` / `filters`」这个信息（如果直接用完整类型，就丢掉了这个意图）。
+
+**依赖方向合法**：`FORBIDDEN_EDGES.ui` 只禁 `shell` 与 `dev-mock`，`ui → hooks` 有 6 处先例（`BehaviorAnalysisView` / `UsageAnomalyPanel` / `Sidebar` 等）。架构门禁通过。
+
+**为什么值得记**：这是「**同名类型的窄化副本**」这一类——它比字段完全相同的重复更隐蔽，因为结构化类型不会报错。判断标准是：**如果两份声明描述的是同一个值，就该有一份来源**；窄化用 `Pick` / `Omit` 表达，而不是手写一份。`types.ts:1522` 的 `EntityRef` 注释记着同型的收拢，说明这个模式在本仓已被识别过，而 `EntitySelection` 是漏掉的那一个。
+
+**验证**：`npm run typecheck` 0 错误；`npx eslint` 0 警告；`EntityDashboardModal.test.tsx` 32 条通过；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**与基线一致；`check:architecture` 50 条判据零违规；`npm run check` 整段通过。

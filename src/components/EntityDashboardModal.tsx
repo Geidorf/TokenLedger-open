@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, DollarSign, Layers3, LoaderCircle, Monitor, PieChart, TableProperties, X } from 'lucide-react';
 import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type DataScope, type EntityDashboard, type EntityKind, type RangeKey, type StatsQueryContext } from '../types';
+import type { EntitySelection as HookEntitySelection } from '../hooks/useEntityDashboard';
 import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { rangeDisplayName } from '../utils/rangeDisplay';
 import { detailGranularityLabel } from '../utils/detailGranularity';
@@ -15,11 +16,14 @@ import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { getLang, t, useLang } from '../i18n';
 import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparability';
 
-interface EntitySelection {
-  kind: EntityKind;
-  name: string;
-  tool?: string;
-}
+/**
+ * 只取 `useEntityDashboard` 的 `EntitySelection` 里本组件真正读到的三个字段。
+ *
+ * 此前这里手写了一份子集（`kind` / `name` / `tool`），而 `App.tsx` 传进来的是完整的
+ * `EntitySelection`——两个同名类型、两份声明。字段一旦在 hook 侧改名或改语义，这里不会报错，
+ * 只会静默停在旧形状上。用 `Pick` 表达「只要这三个」，类型来源仍然只有一份。
+ */
+type EntitySelection = Pick<HookEntitySelection, 'kind' | 'name' | 'tool'>;
 
 interface EntityDashboardModalProps {
   selection: EntitySelection;
