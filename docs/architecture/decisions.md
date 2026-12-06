@@ -530,6 +530,7 @@
 - [ADR-ARCH-547](#adr-arch-547) 回调签名扫全仓：再收两处，`ShowMessage` 上移到 `types.ts`
 - [ADR-ARCH-547 补记](#adr-arch-547) Rust 侧 `dyn FnMut` 签名**不收**：类型别名会引入 `'static` 约束
 - [ADR-ARCH-548](#adr-arch-548) 修正 ADR-ARCH-547 补记：`dyn FnMut` 签名**可以收**，带 `'_` 的别名即可
+- [ADR-ARCH-549](#adr-arch-549) `storage_time` 的三处签名收成 `StorageTime`：调用点传的是同一个函数
 
 ---
 
@@ -12985,7 +12986,11 @@ load_cloud_config_file_with_keyring_ops(
 
 **为什么值得记**：这是「**同一语义多份声明**」在 Rust 里的一个真实边界，也是 Deletion Test 的一个直接反例：**删掉这 13 处手写不会让复杂性消失，只会把生命周期约束从「调用方推断」变成「别名默认 `'static`」**。判断标准不是「有几份」，而是「收拢之后调用方的负担是变轻还是变重」。
 
-**另外两组跨文件的也不收**：`DateTime<Utc> -> String`（3 处，`gateway_overlay` / `本机导入模块` / `peer_shared` 各是自己的时间格式化参数）与 `Result<(), String>`（`commands/mod.rs:7844` 的 `persist_cloud_config_change` 与 `cloud_session_store` 的 4 处语义不同——前者是「清会话」作为参数、后者是同一模块内的重载）。
+**另外两组跨文件的**：
+
+> **已被 ADR-ARCH-549 推翻**：`DateTime<Utc> -> String` 那组（3 处）**该收**——三处调用点传的都是同一个 `stats_model::local_storage_time`，上条说「各是自己的时间格式化参数」是错的（没看实参）。已收成 `StorageTime<'a>`。
+
+`Result<(), String>` 那组仍不收（`commands/mod.rs:7844` 的 `persist_cloud_config_change` 与 `cloud_session_store` 的 4 处语义不同——前者是「清会话」作为参数、后者是同一模块内的重载）。
 
 **验证**：改动已回退（`git status` 干净）；`cargo clippy --all-targets -- -D warnings` 通过；本批无代码改动，`check:docs` / `check:sensitive` / `check:architecture` 通过。**（后续：ADR-ARCH-548 用带 `'_` 的别名重新收拢成功，本条的回退结论作废。）**
 ---
@@ -13007,5 +13012,20 @@ pub(crate) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
 **上一批错在哪**：它把「别名默认 `'static`」这个**真实约束**与「要写成带 `'a` 的别名」这个**推测成本**混在一起，得出了「不收」的结论。实际上 `'_` 就是为这种情况准备的——它让别名与参数位置的手写签名行为一致，而代价只是签名里多三个字符。
 
 **为什么值得记**：这是「**回退之后要复查结论**」的一个实例。上一批的实验确实失败了（编译错误），但失败的**根因是别名写法不对，不是这个抽象不该建**。正确的做法是：先试不带生命周期的别名 → 失败 → 试带 `'_` 的别名 → 成功；而不是失败一次就记成「不收」。**Deletion Test 的答案要是实测出来的，不能是推测出来的。**
+
+**验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）；`npm run check` 整段通过。
+---
+
+## ADR-ARCH-549 `storage_time` 的三处签名收成 `StorageTime`：调用点传的是同一个函数
+
+**背景**：ADR-ARCH-548 用实测推翻了「`dyn FnMut` 签名不收」。同一份扫描里还有两组被记为「不收」，按同样的原则**用实测复核**——其中一组该收。
+
+**实测**：`gateway_overlay::map_record`、`peer_shared::call_to_row`、本机导入模块的 `call_to_row` 三个函数都接 `storage_time: &dyn Fn(DateTime<Utc>) -> String`，而**三处调用点传的都是同一个 `stats_model::local_storage_time`**（`gateway_overlay.rs:450` / `peer_shared.rs:221` / 本机导入模块:292）。
+
+**权威实现早已存在**：`stats_model.rs:635` 的 `local_storage_time` 是唯一实现（`storage_timestamp(ts.with_timezone(&Local).naive_local())`）。三处签名只是把它的类型手写一遍——上一批记的「三处各是自己的时间格式化参数」是错的：参数名、类型、传的实参全都相同。
+
+**做法**：`stats_model.rs` 加 `pub(crate) type StorageTime<'a> = dyn Fn(DateTime<Utc>) -> String + 'a;`，三处改为 `storage_time: &super::stats_model::StorageTime<'_>`。**调用点零改动**、clippy 通过、1,767 条测试与基线一致。
+
+**为什么值得记**：这是 ADR-ARCH-548 那条教训的**第二次应用**——「不收」的结论要实测复核。上一批对这两组的判断依据是「各是自己的时间格式化参数」，但只要**看调用点传的是什么**就能发现它们传的是同一个函数。**判断重复不看声明、看实参**：`storage_time` 这个名字在三个模块里都出现，而实参都是 `local_storage_time`，那么声明就一定是同一份。
 
 **验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）；`npm run check` 整段通过。

@@ -178,7 +178,7 @@ pub(super) fn machine_id(computer: &str) -> String {
 
 pub(super) fn call_to_row(
     call: &SharedCall,
-    storage_time: &dyn Fn(DateTime<Utc>) -> String,
+    storage_time: &super::stats_model::StorageTime<'_>,
 ) -> Option<GatewayRow> {
     let ts = DateTime::parse_from_rfc3339(&call.t)
         .ok()?

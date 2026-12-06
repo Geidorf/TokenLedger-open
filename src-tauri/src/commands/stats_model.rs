@@ -636,6 +636,16 @@ pub(crate) fn local_storage_time(ts: DateTime<Utc>) -> String {
     storage_timestamp(ts.with_timezone(&Local).naive_local())
 }
 
+/// 「把 UTC 时刻写成存储时间字符串」的能力：权威实现是上面的 [local_storage_time]。
+///
+/// 三个把对端记录映射成看板行的函数（`gateway_overlay::map_record` /
+/// `peer_shared::call_to_row` / 本机导入模块的 `call_to_row`）都接这个参数，
+/// 而三处调用点传的都是同一个 `local_storage_time`。签名此前在三处各手写一遍
+/// `&dyn Fn(DateTime<Utc>) -> String`——参数是 `dyn Fn` 而不是函数指针，是为了让
+/// 测试能传一个带状态的闭包；带 `'a` 的别名与手写签名行为一致（`dyn` 默认 `'static`
+/// 会让借用闭包编译不过）。
+pub(crate) type StorageTime<'a> = dyn Fn(DateTime<Utc>) -> String + 'a;
+
 pub(crate) fn resolve_storage_timestamp(value: NaiveDateTime) -> Result<DateTime<Local>, String> {
     let choose = |result| match result {
         LocalResult::Single(value) => Some(value),

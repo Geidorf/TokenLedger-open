@@ -241,7 +241,7 @@ pub(super) fn signature(db_path: &Path) -> Option<String> {
 
 pub(super) fn call_to_row(
     call: &ImportedCall,
-    storage_time: &dyn Fn(DateTime<Utc>) -> String,
+    storage_time: &super::stats_model::StorageTime<'_>,
 ) -> Option<GatewayRow> {
     let ts = DateTime::parse_from_rfc3339(&call.t)
         .ok()?

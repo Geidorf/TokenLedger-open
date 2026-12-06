@@ -128,7 +128,7 @@ fn to_i64(value: u64) -> i64 {
 /// (zero tokens) or its timestamp cannot be read.
 pub(super) fn map_record(
     record: &LedgerRecord,
-    storage_time: &dyn Fn(DateTime<Utc>) -> String,
+    storage_time: &super::stats_model::StorageTime<'_>,
 ) -> Option<GatewayRow> {
     let tokens = [
         record.input,
