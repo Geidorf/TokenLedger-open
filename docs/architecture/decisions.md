@@ -534,6 +534,7 @@
 - [ADR-ARCH-550](#adr-arch-550) 跨文件闭包签名清零；同名方法与普通参数不适用「看实参」判据
 - [ADR-ARCH-551](#adr-arch-551) 统计口径字段在 9 个 struct 各写一份；`check:tokens` 只守前端，Rust 侧三处实现口径一致
 - [ADR-ARCH-552](#adr-arch-552) 实测复核 ADR-ARCH-551 的「`check:tokens` 不扫 Rust 不是缺口」：三处都有有效守护
+- [ADR-ARCH-553](#adr-arch-553) SQL 片段与 SQL 字符串两个口径都无收获；任务池 (Z) 的守护测试确认在跑
 
 ---
 
@@ -13102,5 +13103,27 @@ pub(crate) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
 **顺带试了一个新口径（SQL 表名跨文件重复）并否决**：49 组，其中 `token_logs` 107 处 / 29 文件、`pending_cloud_purges` 27 处 / 6 文件。**表名跨文件出现是常态**——每条查询都要写表名，这与「字段名跨 struct 出现」同类（ADR-ARCH-551）。这个口径抓不到重复，已放弃。
 
 **为什么值得记**：ADR-ARCH-548/549 之后，「实测优先于推测」已经第三次应用——这次的对象是「判据的覆盖边界是否真的够」。结论是**够**，而支撑它的证据不是「看起来没问题」而是**三个具体测试 + 一个内部变量收拢**。同时这次也记下一个**被否决的口径**（SQL 表名），它与 ADR-ARCH-551 的字段名同类，避免下轮重试。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
+---
+
+## ADR-ARCH-553 SQL 片段与 SQL 字符串两个口径都无收获；任务池 (Z) 的守护测试确认在跑
+
+**背景**：ADR-ARCH-552 发现 `wallpaper/stats.rs` 用单一变量 `token_total_expr` 收拢了 6 处 SQL。顺着试两个 SQL 相关的口径。
+
+**口径一：同一文件内重复的 SQL 表达式片段。** 命中 9 个文件，逐个核实后**全部不收**：
+
+| 文件 | 命中 | 为什么不收 |
+|---|---|---|
+| `usage_anomaly.rs` / `budget.rs` / `period_report.rs` / `mcp/mod.rs` / `commands/mod.rs` | `input + output` ×2 | **注释 + 实现的配对**——注释解释口径、代码实现它，不是两份实现 |
+| `scanner/pi.rs` | `input + output` ×4 | **两种语义**：第 312/327/460 行是上游 `totalTokens` 契约（**含**缓存），只有第 988 行是本项目铁律（**不含**缓存） |
+| `scanner/other_tools/zcode.rs` | `input + output` ×3 | 全是**上游数据格式的说明**（`computed_total == input + output`），不是本项目铁律的实现 |
+| `wallpaper/stats.rs` | `input_tokens + output_tokens` ×2 | 已是权威位置（变量定义 + 使用） |
+
+**口径二：同一文件内重复的 SQL 字符串（≥30 字符）。** 只命中 **3 个测试文件**（`db/tests/schema_upgrade.rs` / `db/tests/antigravity_provenance_v16.rs` / `gateway/legacy_restore/mod.rs`），生产代码**零重复**。测试里重复是因为各用例断言同一个查询的结果。
+
+**顺带核实任务池 (Z) 的守护测试**：`project_dimension_guard_tests.rs:596` 的 `pending_purge_clause_is_identical_in_both_sync_statements` 确实在跑，且实现严谨——用**字符扫描数右括号**定位子句结尾，而不是朴素切片（ADR-ARCH-388 记过「数括号」的 CSS 脚本误删过活规则）。它守的是「两个 SQL 常量的待清理排除子句逐字相等」，负向验证已做过（改 `ready = 0` → `1` 立刻报漂开）。
+
+**为什么值得记**：两个 SQL 口径都无收获，但它们**划清了一条边界**——SQL 文本的重复与代码的重复不同：注释里的 SQL 片段是**契约说明**（如 `pi.rs` / `zcode.rs` 描述上游格式），与本项目铁律的实现并存是正常的。判断标准是「这段文本是在描述别人的格式，还是在实现我们的规则」。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
