@@ -518,6 +518,7 @@
 - [ADR-ARCH-535](#adr-arch-535) 逐字相同函数体只剩 3 组，全是刻意的等价性基准；安卓与前端命名无重复
 - [ADR-ARCH-536](#adr-arch-536) 结构相同的函数体扫完：3 组候选全部不收拢
 - [ADR-ARCH-537](#adr-arch-537) `CodexTarget` 删除：与 `AgentTarget` 字段逐字相同，且权威位置就在隔壁
+- [ADR-ARCH-538](#adr-arch-538) 复查 24 处「自述已收拢」的注释：只有 `create_private_temp_file` 没兑现
 
 ---
 
@@ -12717,3 +12718,33 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：`agent_config.rs` 的文件头自己写着「following the Codex writer」——**当一份代码明说自己是仿照另一份写的，就该检查有没有把「仿照」做成了「复制」**。这里 `CodexTarget` 与 `AgentTarget` 就是复制出来的一对，而后续的 `AgentPreview` / `AgentApplyResult` 等 4 个类型都已经收拢成了共享——**说明当时的收拢做到了一半**。这与 ADR-ARCH-534「加抽象的地方最容易漏」是同一类问题的另一面：抽象建好之后，先写的那个旧类型没跟着迁移。
 
 **验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过（含按 `#[path]` 编进 `codex_config.rs` 的 `tests/quota_parser.rs`）；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）。
+---
+
+## ADR-ARCH-538 复查 24 处「自述已收拢」的注释：只有 `create_private_temp_file` 没兑现
+
+**背景**：ADR-ARCH-537 发现一个网关目标类型是「收拢做到一半」的产物。顺着这个教训系统化复查：扫出全仓 **24 处自述「此前各写一份 / 现在只有一份」的注释**，逐个核实它们声称的收拢是否真的兑现。
+
+**结果：23 处已兑现，1 处没有。**
+
+已核实的（各举一个证据）：`resolve_enabled_provider`（`server.rs:645` 的 `find_provider` 确实只剩一行转发）、`ERROR_CHARS`（`probe.rs:24` 从 `health` 导入）、`fetch_bounded_bytes`（`models_dev.rs:167` 与 `price_feed.rs:322` 都调它）、`WireRecord`（`peer_shared.rs:74` 与 `本机导入模块:91` 都用 `peer_wire::WireRecord`）、`cloud_snapshot`（三处都用）、`alert_throttle`（两处都调 `prepare_round`）、`non_negative_amount`（`balance` 的两个 vendor 文件都调它）。
+
+**没兑现的是 `create_private_temp_file`**：它的注释写着「此前在三处各写一遍（这里、`query_snapshot`、网关配置事务）」——那三处确实都迁移了，但**同样的 8 行模板还有 4 处裸用**：
+
+| 位置 | 用途 |
+|---|---|
+| `gateway/ledger/accounting.rs:66` | 网关会计账本初始化 |
+| `local_backup/mod.rs:674` | `VACUUM INTO` 的目标文件 |
+| `local_backup/bundle.rs:305` | 备份包的临时文件 |
+| `quota/` 下的 CLI 设置写入:330 | 设置文件的原子替换临时文件 |
+
+四处**逐字相同**：`OpenOptions::new()` + `write(true).create_new(true)` + `#[cfg(unix)] { mode(0o600) }`。
+
+**为什么必须收**：这条不变量的注释自己写着「漏掉 `mode(0o600)` 不会有任何测试变红，且**只在 unix 上体现**」——正因如此，四处裸用是最危险的形态：它们看起来一样，但没有任何机制保证它们一起改。
+
+**做法**：四处改为调 `create_private_temp_file`，净删 29 行。差异只在错误处理（`accounting` 要区分 `AlreadyExists` 重试、`bundle` 要在 64 个候选名里重试、CLI 设置写入那处映射成 `CliUnavailable`），所以保留各自的 `match` / 闭包，只把「怎么创建」换成权威函数。
+
+**剩下两处 `mode(0o600)` 不收**：`cross_process_lock.rs:63` 与 `commands/cloud_session_store.rs:229` 是**锁文件**，用 `create(true)`（存在就打开）而不是 `create_new(true)`（存在就失败），且后面还要 `set_permissions` 修正既有文件的权限——语义不同。
+
+**为什么值得记**：这是「收拢做到一半」的**可复现判据**——**当代码注释自述「此前在某几处各写一遍」时，那几处通常真的迁移了，但同类的其他调用点往往漏了**。因为写注释的人只清点了他当时想到的那几处。复查方法不是读注释，而是**用注释里描述的代码形状去全仓搜**（这里是 `mode(0o600)` + `create_new`）。
+
+**验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）。

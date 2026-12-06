@@ -671,14 +671,7 @@ fn private_dir(dir: &Path) -> std::io::Result<()> {
 fn vacuum_into(source: &Path, target: &Path) -> Result<(), String> {
     // VACUUM INTO accepts an empty file; creating it first keeps the copy
     // owner-only instead of following the umask.
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    options.open(target).map_err(|error| error.to_string())?;
+    crate::private_app_data::create_private_temp_file(target).map_err(|error| error.to_string())?;
     let conn = Connection::open_with_flags(source, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| error.to_string())?;
     conn.busy_timeout(std::time::Duration::from_secs(5))

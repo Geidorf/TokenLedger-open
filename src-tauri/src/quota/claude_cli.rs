@@ -9,7 +9,7 @@
 
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering as AtomicOrdering;
@@ -328,16 +328,8 @@ pub(super) fn prepare_claude_probe_directory(
         std::process::id(),
         ATOMIC_FILE_COUNTER.fetch_add(1, AtomicOrdering::Relaxed)
     ));
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
     let write_result = (|| {
-        let mut file = options
-            .open(&temp_path)
+        let mut file = crate::private_app_data::create_private_temp_file(&temp_path)
             .map_err(|_| ClaudeNativeFailure::CliUnavailable)?;
         file.write_all(&bytes)
             .and_then(|_| file.sync_all())
