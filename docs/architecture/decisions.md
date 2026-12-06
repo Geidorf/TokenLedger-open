@@ -519,6 +519,7 @@
 - [ADR-ARCH-536](#adr-arch-536) 结构相同的函数体扫完：3 组候选全部不收拢
 - [ADR-ARCH-537](#adr-arch-537) `CodexTarget` 删除：与 `AgentTarget` 字段逐字相同，且权威位置就在隔壁
 - [ADR-ARCH-538](#adr-arch-538) 复查 24 处「自述已收拢」的注释：只有 `create_private_temp_file` 没兑现
+- [ADR-ARCH-539](#adr-arch-539) 把「用注释描述的形状去搜」做成复查方法：24 处声明全部核实完
 
 ---
 
@@ -12748,3 +12749,31 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：这是「收拢做到一半」的**可复现判据**——**当代码注释自述「此前在某几处各写一遍」时，那几处通常真的迁移了，但同类的其他调用点往往漏了**。因为写注释的人只清点了他当时想到的那几处。复查方法不是读注释，而是**用注释里描述的代码形状去全仓搜**（这里是 `mode(0o600)` + `create_new`）。
 
 **验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）。
+---
+
+## ADR-ARCH-539 把「用注释描述的形状去搜」做成复查方法：24 处声明全部核实完
+
+**背景**：ADR-ARCH-538 用「读注释自述 → 用它描述的代码形状全仓搜」抓到 4 处漏迁移。那批只核了 `create_private_temp_file` 一个；这批把剩下 23 处声明**逐个用同样的方法**核实完。
+
+**方法**：对每条注释声称「此前各写一份 / 现在只有一份」的东西，取它**最具辨识度的代码形状**去全仓搜，确认没有第二份：
+
+| 声明 | 用的形状 | 结果 |
+|---|---|---|
+| `redact::notification_label`（三个提醒模块共用） | `is_control()` + 可疑符号集合 | 三处都调它；`settings.rs:628` / `cost_profile/model.rs:403` / `project_index/label.rs:1169` 也有 `is_control()` 但**语义不同**（快捷键要 ASCII、名称拦零宽字符、标签是剥离而非拒绝） |
+| `blocking_task::run_blocking` | `spawn_blocking` + `map_err(JoinError)` | `project_index.rs:781` 与 `local_backup/mod.rs:1141` 都调它 |
+| `generation::Generation`（托盘与挂件五处） | `fetch_add` + `owns_*` 比较 | `lib.rs:78/84` 与 `widget_window.rs:61/62` 都用它 |
+| `quota::rate_limit_backoff_seconds` / `retry_after_seconds` | `1_u64 << exponent` / `parse_from_rfc2829` | 单一实现，两条来源都调 |
+| `RateLimitState` + 两个常量 | `consecutive_limits` 字段 | 单一 struct、单一 `load_rate_limit_state_unlocked` |
+| `cloud_http::send_with_lease`（四个请求） | 前后各一次 `ensure_current` | `device_cloud_move.rs` 4 处 + `commands/mod.rs:8797` 都调它 |
+
+**全部兑现，没有第二处漏迁移。**
+
+**但形状搜索会带出「形似而语义不同」的邻居**，这次核了 4 组，都不收：
+
+- **三处 `is_control()`**（上一批已记）：快捷键 / 名称 / 标签三种语义；
+- **三处 `ensure_current` 密度不同**：`auth_http.rs` 有重试循环 + 取消轮询（每次尝试前 + 拿到响应后 + 轮询里都查）、`peer_shared_cloud.rs` 有三种错误分支（回执无效 / 缺 RPC 签名 / HTTP 失败）、`cloud_http::send_with_lease` 是最简形态。**`send_with_lease` 只能服务「非 2xx 直接折叠」这一种**，硬套到另两处会丢掉它们的错误分类；
+- **三处 `mode(0o600)`**（上一批已记）：两处锁文件用 `create(true)`。
+
+**为什么值得记**：这个复查方法**可复现且有明确产出**——上一批抓到 4 处漏迁移，这批确认剩下 23 处干净。它也暴露了形状搜索的固有风险：**搜出来的邻居大半是形似而语义不同的**，所以每一条都要逐个判，不能批量收。判据是「这个形状承载的是不是同一条业务规则」，而不是「长得像不像」。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` 通过。
