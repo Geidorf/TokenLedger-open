@@ -523,6 +523,7 @@
 - [ADR-ARCH-540](#adr-arch-540) 前端两处漏迁移：注释点名的文件自己还在手写
 - [ADR-ARCH-541](#adr-arch-541) 前端与安卓 26 处声明核实完：全部兑现，但找到一条「分层强制的必要手写」
 - [ADR-ARCH-542](#adr-arch-542) 修正 `numeric.ts` 的误导性注释：目录名 `contracts` 不代表分层
+- [ADR-ARCH-543](#adr-arch-543) 105 组同名常量核实完：全部不收拢，一处注释措辞误导已修正
 
 ---
 
@@ -12844,3 +12845,25 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：这是「**目录名会骗人，判据不会**」的一个实例，也是 ADR-ARCH-541 那条方法论的反向校验——**当注释与判据矛盾时，先核实判据的判定规则，再决定信哪个**。本次的证据链是完整的：注释声称 contracts 层 → 判据说 utils 层 → 同目录文件大量依赖 `../`（若是 contracts 层就该违规）→ 门禁绿 → **注释错**。
 
 **验证**：`npm run typecheck` 0 错误；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**，与基线一致；`npm run check` 整段通过。
+---
+
+## ADR-ARCH-543 105 组同名常量核实完：全部不收拢，一处注释措辞误导已修正
+
+**背景**：上一批发现「目录名不代表分层」，这轮换一个还没用过的口径——**跨文件同名常量**（排除测试、oracle 与 mock）。实测 **105 组**。
+
+**绝大多数是「同名不同值」，不收拢**：`STATE_FILE`（8 处，各自的持久化文件名）、`MAX_RESPONSE_BYTES`（7 处，12MB / 8KB / 16KB / 2MB / 256KB 各自的上限）、`SETTINGS_FILE`（6 处）、`MAX_SETTINGS_BYTES`（5 处）、`TICK` / `MAX_BACKOFF`（3 处，预算 5min→30min vs 另两个 5s→300s）。**名字相同是因为它们描述的是同一类角色，不是同一个值**——这与 ADR-ARCH-501 的 `CONFIG_SCHEMA_VERSION`、ADR-ARCH-521 的 `StoreFile` 同类。
+
+**两组「同名同值」也核实过，都不收**：
+
+| 组 | 为什么不收 |
+|---|---|
+| `CONTEXT_WINDOW`（4 处 `128_000`） | 四个 agent 适配器各声明**自己支持的模型能力**，且类型与字段名都不同（`kimi.rs` 是 `i64` + `max_context_size`，其余是 `u64` + `contextWindow` / `context_window`）。收成一个共享常量会让「某个 agent 改了自己的上下文窗口」变成要动公共文件 |
+| `MAX_IDENTIFIER_BYTES`（3 处 `256`） | `cost_profile/model.rs` 与 `content_stream.rs` **语义完全不同**（前者是成本档案的工具/设备 ID 校验，后者是 SSE 流的标识符截断上限）；而 `stats_query.rs` 的 `MAX_FILTER_BYTES` 是第三份 |
+
+**发现一处误导性注释并修正**：`cost_profile/model.rs:51` 原写「工具与设备 ID 的上限，**与 Stats v2 筛选项同为** 256 个 UTF-8 字节」——这个措辞暗示两者应当一起改，但核实后它们分属**两份独立契约**：`docs/contracts/cost-profile-local-v1.md:98`（工具/设备 ID）与 `docs/contracts/dashboard-stats-v2.md:283/286/324`（查询数组元素、`search`、`entity.id` 的预算），前端 `src/utils/contracts/statsQuery.ts:155` 的 `QUERY_VALUE_UTF8_LIMIT` 是第三份。**改一处不该牵动另一处**，注释改成写明各自的契约出处与「不是同一个常量」。
+
+**顺带核实 `layerOf()` 的判层完整性**：`src/` 下 8 个顶层目录里只有 `src/assets/brand/tokenLedgerGeometry.ts` 未判层（返回 `null`）。它是 `scripts/generate-app-icons.mjs` **生成的常量文件**（无 import、只被读），不参与依赖约束是合理的——它不可能引入反向依赖。
+
+**为什么值得记**：「同名同值」是重复扫描里最容易误判的一类。本次两组都通过了 Deletion Test 的反向检验：**如果它们真是同一个概念，就不会各自带不同的类型、字段名或契约出处**。而 `cost_profile` 那处注释是「**注释把「数值相同」说成「同一个东西」**」的实例——这类注释比没有注释更糟，因为它会让下一个人以为改一处就够了。
+
+**验证**：`cargo clippy --all-targets -- -D warnings` 通过；本批只改注释，`npm run check` 整段通过。

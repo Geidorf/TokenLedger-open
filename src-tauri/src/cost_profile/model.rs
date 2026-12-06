@@ -48,7 +48,11 @@ const MAX_PLAN_TOOLS: usize = 16;
 const MAX_PLAN_MODEL_PREFIXES: usize = 16;
 const MAX_PLAN_MACHINES: usize = 16;
 const MAX_MODEL_PREFIX_CHARS: usize = 64;
-/// 工具与设备 ID 的上限，与 Stats v2 筛选项同为 256 个 UTF-8 字节。
+/// 工具与设备 ID 的上限（`docs/contracts/cost-profile-local-v1.md` §98）。
+///
+/// 数值与 Stats v2 筛选项的 `MAX_FILTER_BYTES` 相同，但**不是同一个常量**：两者分属两份契约
+/// （`dashboard-stats-v2.md` §283/286/324 规定的是查询数组元素与 `search` 的预算），
+/// 各自按自己的契约演进——改一处不该牵动另一处。
 const MAX_IDENTIFIER_BYTES: usize = 256;
 /// 付费方式条目上限。方案未规定；工具总数远小于它，只为让输入有界。
 const MAX_BILLING_MODES: usize = 64;
