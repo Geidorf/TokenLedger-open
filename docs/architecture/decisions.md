@@ -521,6 +521,7 @@
 - [ADR-ARCH-538](#adr-arch-538) 复查 24 处「自述已收拢」的注释：只有 `create_private_temp_file` 没兑现
 - [ADR-ARCH-539](#adr-arch-539) 把「用注释描述的形状去搜」做成复查方法：24 处声明全部核实完
 - [ADR-ARCH-540](#adr-arch-540) 前端两处漏迁移：注释点名的文件自己还在手写
+- [ADR-ARCH-541](#adr-arch-541) 前端与安卓 26 处声明核实完：全部兑现，但找到一条「分层强制的必要手写」
 
 ---
 
@@ -12799,3 +12800,27 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：两处漏迁移的形态都是「**同一个文件里已经 import 了权威实现，却还在手写一份**」。`YearHeatmap.tsx` 用 `localDateKey` 算今天、用手写拼接算每一格；`quotaError.ts` 的注释把「刻意独立」的范围划在 `contracts/`，而它自己在范围之外却照着做了。**注释描述的边界要逐个文件核，不能只看它点名的那几个**——这与 ADR-ARCH-539 的结论一致，但这次的对象是「注释声明的例外清单」而不是「注释声明的收拢范围」。
 
 **验证**：`npm run typecheck` 0 错误；`npx eslint` 两文件 0 警告；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**，与基线一致；`npm run check` 整段通过。
+---
+
+## ADR-ARCH-541 前端与安卓 26 处声明核实完：全部兑现，但找到一条「分层强制的必要手写」
+
+**背景**：ADR-ARCH-540 在前端抓到 2 处漏迁移，形态是「同一文件已 import 权威实现却仍手写一份」。这轮把剩下 **26 处**前端/安卓的同类声明逐个用形状搜索核实完。
+
+**全部兑现，没有第二处漏迁移。** 逐条证据：
+
+| 声明 | 形状搜索 | 结果 |
+|---|---|---|
+| `EntityKind`（七个文件各写一遍联合） | `'model' \| 'tool'` | 生产代码无手写，只剩测试夹具；已在 ADR-ARCH-522~528 的跨端联合类型判据守护范围内 |
+| `finite` / `finiteNumber`（四个文件两份拷贝） | `typeof x === 'number' && Number.isFinite` | `periodReport.ts` / `shareSummary.ts` / `contracts/budget.ts` / `projectDimension.ts` 四个点名文件全部 import |
+| `toggleSetMember`（两处八行） | `new Set(current)` + `has` 后 `delete`/`add` | 只剩权威实现一处；两个卡片都调它 |
+| `AesGcmPreferenceCipher`（`DashboardCache` 与 `QuotaCache` 各写一遍） | `GCMParameterSpec` / `updateAAD` / `Base64(iv) + "." + Base64(ct)` | 两个 cache 都用它；`KeystoreAesGcm` 也已收拢三处密钥创建 |
+
+**但核实过程中找到一条「看起来像漏迁移、其实是判据强制的」**：`types.ts:137` 的 `summaryCacheReuse` 手写 `typeof read !== 'number' || !Number.isFinite(read)`——与 `contracts/numeric.ts` 的 `finite()` **完全等价**，而 `types.ts` 没有 import 它。
+
+**这不是漏迁移**：`FORBIDDEN_EDGES.contract` 含 `utils`，而 `layerOf()` 把 `src/types.ts` 判为 `contract` 层、把 `src/utils/contracts/numeric.ts` 判为 `utils` 层（按 `top === 'utils'`，不看 `contracts` 子目录）。**`types.ts` 禁止依赖 `numeric.ts`**，手写是判据强制的。
+
+**为什么值得记**：这是「注释说收拢了、形状搜索找到手写、但其实不该收」的完整判例。它给形状搜索补了一条必要步骤：**候选要过一遍分层判据**——`numeric.ts` 放在 `utils/contracts/` 下而不是 `src/types/` 下，正是为了让 `utils` 能用而 `contract` 不能用（它的文件头写着「`budget.ts` 属 contracts，**禁止依赖 utils**，而 `utils → contracts` 是允许的」）。**分层约束是「必要手写」的合法理由**，与 ADR-ARCH-539 记的「形似而语义不同」并列。
+
+**顺带核实 1 处形似而语义不同的，不收**：`SessionStore.kt:46/107` 也用 AES-GCM，但**落盘格式不同**——它存**两个独立 preference key**（`KEY_IV` / `KEY_PAYLOAD`）而不是 `.` 拼接、**不绑 AAD**、且有 `testCipher` 测试注入分支。信封格式是落盘契约，合并会让一种格式读不出另一种。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` 通过。
