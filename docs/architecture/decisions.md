@@ -533,6 +533,7 @@
 - [ADR-ARCH-549](#adr-arch-549) `storage_time` 的三处签名收成 `StorageTime`：调用点传的是同一个函数
 - [ADR-ARCH-550](#adr-arch-550) 跨文件闭包签名清零；同名方法与普通参数不适用「看实参」判据
 - [ADR-ARCH-551](#adr-arch-551) 统计口径字段在 9 个 struct 各写一份；`check:tokens` 只守前端，Rust 侧三处实现口径一致
+- [ADR-ARCH-552](#adr-arch-552) 实测复核 ADR-ARCH-551 的「`check:tokens` 不扫 Rust 不是缺口」：三处都有有效守护
 
 ---
 
@@ -13078,5 +13079,28 @@ pub(crate) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
 **而 `check:tokens` 只守前端**：`scripts/check-effective-tokens.mjs` 的 `ALLOWED_FILE = 'src/types.ts'`，`collectFiles` 只扫 `src/`。它守的是「前端内联的 `input + output` 加法只能出现在 `types.ts`」，**Rust 侧不在它的范围内**。这不是缺口——前端能内联加法（类型系统拦不住），Rust 侧这三处各自被类型与 SQL 边界约束；而要跨语言核「三者口径一致」需要另一条判据，成本与收益不匹配（当前三处都有测试或调用点守护）。
 
 **为什么值得记**：这批把「字段级重复」的边界也划清了——**同名字段跨 struct 出现是常态，判断依据是「这个 struct 的字段集是不是它的契约」**；而「同一业务规则在三种表示下各写一遍」与「重复实现」的区别在于**数据来源是否相同**：`i64` 参数、JSON 读取、SQL 表达式三者的输入根本不是同一个东西。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
+---
+
+## ADR-ARCH-552 实测复核 ADR-ARCH-551 的「`check:tokens` 不扫 Rust 不是缺口」：三处都有有效守护
+
+**背景**：ADR-ARCH-551 记下「`check-effective-tokens.mjs` 只扫前端 `src/`，Rust 侧三处实现口径一致」，并判断「这不是缺口」。**这个判断同样是推测**——按 ADR-ARCH-548/549 的教训，「不是缺口」要实测。
+
+**实测：三处都有有效守护。**
+
+| 位置 | 守护 |
+|---|---|
+| `commands/mod.rs:4159`（`i64` 参数） | 4 个测试直接断言：`cache_savings_tests.rs:594` `effective_tokens_cost_and_cache_split_are_unchanged_by_the_new_object`、`gateway_overlay_tests.rs:75`、`cloud_stats_v2_tests.rs:591`、`behavior_project_tests.rs:621` |
+| `period_report.rs:200`（`f64`） | `period_report.rs:586` `assert_eq!(effective_tokens(&stats), Some(7.0))` |
+| `wallpaper/stats.rs:170`（SQL） | `wallpaper/tests/fetch_stats.rs:17` `fetch_stats_uses_effective_tokens_without_cached_volume` |
+
+**壁纸那个测试是有效的守护**：两行数据（`100+50` 配 `900` 缓存、`20+30` 配 `400` 缓存）断言 `today_total == 200`（=150+50，**不含缓存**），并核了 `hourly_trend` / `tool_distribution` / `heatmap` 四个出口。若有人把 `token_total_expr` 改成含缓存，测试立刻红。
+
+**另外 `wallpaper/stats.rs` 内部已经收拢过**：6 处 SQL 都插值同一个 `token_total_expr` 变量（`today_query` / `yesterday_query` / `hourly_query` / `yesterday_hourly_query` / `tool_query` / `model_query` / `heatmap_query`），改一处就全改——这正是 ADR-ARCH-538 那条「带 `'_` 的别名」在 SQL 场景下的对应做法（用变量而非别名）。
+
+**顺带试了一个新口径（SQL 表名跨文件重复）并否决**：49 组，其中 `token_logs` 107 处 / 29 文件、`pending_cloud_purges` 27 处 / 6 文件。**表名跨文件出现是常态**——每条查询都要写表名，这与「字段名跨 struct 出现」同类（ADR-ARCH-551）。这个口径抓不到重复，已放弃。
+
+**为什么值得记**：ADR-ARCH-548/549 之后，「实测优先于推测」已经第三次应用——这次的对象是「判据的覆盖边界是否真的够」。结论是**够**，而支撑它的证据不是「看起来没问题」而是**三个具体测试 + 一个内部变量收拢**。同时这次也记下一个**被否决的口径**（SQL 表名），它与 ADR-ARCH-551 的字段名同类，避免下轮重试。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
