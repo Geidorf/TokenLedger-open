@@ -531,6 +531,7 @@
 - [ADR-ARCH-547 补记](#adr-arch-547) Rust 侧 `dyn FnMut` 签名**不收**：类型别名会引入 `'static` 约束
 - [ADR-ARCH-548](#adr-arch-548) 修正 ADR-ARCH-547 补记：`dyn FnMut` 签名**可以收**，带 `'_` 的别名即可
 - [ADR-ARCH-549](#adr-arch-549) `storage_time` 的三处签名收成 `StorageTime`：调用点传的是同一个函数
+- [ADR-ARCH-550](#adr-arch-550) 跨文件闭包签名清零；同名方法与普通参数不适用「看实参」判据
 
 ---
 
@@ -12990,7 +12991,7 @@ load_cloud_config_file_with_keyring_ops(
 
 > **已被 ADR-ARCH-549 推翻**：`DateTime<Utc> -> String` 那组（3 处）**该收**——三处调用点传的都是同一个 `stats_model::local_storage_time`，上条说「各是自己的时间格式化参数」是错的（没看实参）。已收成 `StorageTime<'a>`。
 
-`Result<(), String>` 那组仍不收（`commands/mod.rs:7844` 的 `persist_cloud_config_change` 与 `cloud_session_store` 的 4 处语义不同——前者是「清会话」作为参数、后者是同一模块内的重载）。
+`Result<(), String>` 那组**也已收**——ADR-ARCH-548 的 `ClearSecureSession` 覆盖了 `cloud_session_store` 的 4 处与 `commands/mod.rs:7844` 的 `persist_cloud_config_change`（本条写于 548 之前，已过期）。
 
 **验证**：改动已回退（`git status` 干净）；`cargo clippy --all-targets -- -D warnings` 通过；本批无代码改动，`check:docs` / `check:sensitive` / `check:architecture` 通过。**（后续：ADR-ARCH-548 用带 `'_` 的别名重新收拢成功，本条的回退结论作废。）**
 ---
@@ -13029,3 +13030,27 @@ pub(crate) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
 **为什么值得记**：这是 ADR-ARCH-548 那条教训的**第二次应用**——「不收」的结论要实测复核。上一批对这两组的判断依据是「各是自己的时间格式化参数」，但只要**看调用点传的是什么**就能发现它们传的是同一个函数。**判断重复不看声明、看实参**：`storage_time` 这个名字在三个模块里都出现，而实参都是 `local_storage_time`，那么声明就一定是同一份。
 
 **验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）；`npm run check` 整段通过。
+---
+
+## ADR-ARCH-550 跨文件闭包签名清零；同名方法与普通参数不适用「看实参」判据
+
+**背景**：ADR-ARCH-549 的判据是「判断重复不看声明、看实参」。这轮把它系统化复核：
+
+**① 跨文件闭包签名已清零。** 重新扫全仓（排除测试与 oracle），**0 组**。前三批收掉的 `LoadSecureSession` / `SaveSecureSession` / `ClearSecureSession`（13 处）与 `StorageTime`（3 处）覆盖了全部跨文件重复。
+
+**② 同名同类型的普通参数不适用这条判据。** `app: &AppContext` 出现 **141 处 / 25 个文件**、`app_data_dir: &Path` 57 处 / 18 文件、`now: DateTime<Utc>` 51 处 / 19 文件、`logs: &mut Vec<LogRecord>` 43 处 / 18 文件——**Rust 的参数必须在每个函数上写出**，它们不是「声明」而是「用法」。这条判据只适用于**闭包类型**（可以用别名把类型收成一份），因为函数参数的类型无法用别名省掉。
+
+**③ `impl` 块内同名方法跨文件 25 组，全部不收**：
+
+| 组 | 处数 | 为什么不收 |
+|---|---|---|
+| `new` / `default` / `from` / `drop` / `fmt` / `as_str` | 52 / 12 / 6 / 13 / 15 / 13 | 语言与生态惯用法，各类型自己的实现 |
+| `reason_code` | 5 | 五个**不同错误枚举**的取值映射（`QuotaRpcError` 15 个值 / `FallbackCliFailure` 3 个 / `ClaudeNativeFailure` / `ScanFailure` 9 个 / `AntigravityFailure` 8 个），取值与前缀都不同——ADR-ARCH-521 已核实 10 个错误枚举无取值重复 |
+| `start` | 3 | `ChatStream` trait 的三个实现（ADR-ARCH-533/534 已收拢输入解析，输出格式各自保留） |
+| `sanitized` / `parse` / `label` / `load` / `tokens` / `key` / `add` | 2–4 | 各类型自己的方法 |
+
+**顺带修正 ADR-ARCH-547 补记的一处过期判断**：它写着「`Result<(), String>` 那组仍不收」，但 ADR-ARCH-548 的 `ClearSecureSession` 已经覆盖了 `cloud_session_store` 的 4 处与 `commands/mod.rs:7844`——本条写于 548 之前。已加标注。
+
+**为什么值得记**：这批把「看实参」判据的**适用边界**划清楚了——它适用于**闭包/函数类型**（可以用别名收成一份），不适用于**普通函数参数**（Rust 要求逐个写出）与 **trait 方法实现**（各类型自己的语义）。三条边界都是「看起来同名但无法收拢」，而判断依据各不相同：参数是语法要求、trait 实现是接口契约、闭包类型才是可收拢的声明。
+
+**验证**：本批只改注释（修正过期判断）；`check:docs` / `check:sensitive` / `check:architecture` 通过。
