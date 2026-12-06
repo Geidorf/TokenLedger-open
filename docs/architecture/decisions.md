@@ -514,6 +514,7 @@
 - [ADR-ARCH-531](#adr-arch-531) UI 组件与设计系统扫完：色值硬编码的 87 个交集全是合法用法
 - [ADR-ARCH-532](#adr-arch-532) `PlannedAlert` 三份定义收拢为一份：三类提醒共用同一个结构
 - [ADR-ARCH-533](#adr-arch-533) 上游 chunk 的解析口径收拢为一份：`anthropic` 与 `gemini` 的 `push_chunk` 逐字重复
+- [ADR-ARCH-534](#adr-arch-534) 补完 ADR-ARCH-533 的漏项：`StreamConverter` 自己也该用共享解析
 
 ---
 
@@ -12616,5 +12617,20 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **`convert.rs` 自己的 `ToolState` 不收拢**：它有 7 个字段（多 `output_index` / `call_id` / `custom` / `opened`），因为 Responses 协议要给每个工具调用分配 `output_index`、要区分 custom tool、要在 `added` 事件里标记是否已开——与那两份的三字段结构语义不同，合并会把它退化成需要大量 `Option` 的宽结构。
 
 **为什么值得记**：这是「同名方法」这个口径第一次抓到**跨协议的输入解析重复**。此前扫过的重复都在同一个领域内（三个 publish 模块、三个提醒模块），而这里是「两个协议转换器读同一份上游格式」——**上游格式是唯一的，读它的口径就该只有一份**。同时它也印证了 ADR-ARCH-529 的边界：形式相同不等于语义重复（`convert.rs` 的 `ToolState` 就是反例），要逐字段看语义。
+
+**验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）。
+---
+
+## ADR-ARCH-534 补完 ADR-ARCH-533 的漏项：`StreamConverter` 自己也该用共享解析
+
+**背景**：ADR-ARCH-533 把 `anthropic.rs` 与 `gemini.rs` 的 `push_chunk` 收拢到 `convert.rs` 的 `chat_chunk()`。收完复查发现**权威文件自己漏了**——`convert.rs` 里的 `StreamConverter::push_chunk` 仍然手写一遍同样的解析（`usage` 抓取、`/choices/0` 定位、`delta` 取值、`reasoning_content`→`reasoning` 回退、`content` 非空、`tool_calls` 遍历、`finish_reason`），`on_tool_call` 里的 `index` 缺省 0 也还是内联。
+
+**实测**：三处 `push_chunk` 现在是「两处用共享层、一处手写」。改动前 `StreamConverter` 那份与另两份的差异只在**输出**（`on_reasoning` / `on_text` / `on_tool_call` 回调）与 `reasoning` 用 `unwrap_or_default()` 而非 `Option`——输入解析口径完全相同。
+
+**做法**：`StreamConverter::push_chunk` 改成 `let chunk = chat_chunk(chunk);` 后按字段分发，`on_tool_call` 的 key 提取改用 `tool_call_key(call)`。净删 11 行。
+
+**为什么不与 ADR-ARCH-533 合并成一批**：那批的判断依据是「`anthropic` 与 `gemini` 两份逐字重复」；这一处当时被判为「语义不同不收」（因为 `ToolState` 有 7 个字段），那个判断对**状态结构**成立，但对**输入解析**不成立。分两批才能把「状态结构不收」与「输入解析要收」这两个不同结论分别记清楚——合并会让人以为整块都不该动。
+
+**为什么值得记**：这是「收拢后要复查权威文件自己」的一个实例。新抽象加在 `convert.rs`，而 `convert.rs` 里恰好还有一份同类实现——**加抽象的地方往往正是最容易漏掉的地方**，因为写的人会默认「这里已经是权威的了」。现在三处 `push_chunk` 的输入解析口径只有一份，输出格式各自保留。
 
 **验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）。

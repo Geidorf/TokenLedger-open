@@ -906,7 +906,7 @@ impl StreamConverter {
     fn on_tool_call(&mut self, call: &Value, out: &mut Vec<String>) {
         self.close_reasoning(out);
         self.close_text(out);
-        let key = call.get("index").and_then(Value::as_u64).unwrap_or(0);
+        let key = tool_call_key(call);
         if !self.tools.contains_key(&key) {
             let index = self.allocate();
             let id = format!("fc_{}_{index}", self.response_id);
@@ -974,35 +974,24 @@ impl StreamConverter {
 
     pub fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
         let mut out = Vec::new();
-        if let Some(usage) = chunk.get("usage").filter(|usage| usage.is_object()) {
-            self.chat_usage = Some(usage.clone());
+        let chunk = chat_chunk(chunk);
+        if let Some(usage) = chunk.usage {
+            self.chat_usage = Some(usage);
         }
-        let Some(choice) = chunk.pointer("/choices/0") else {
+        if chunk.choice.is_none() {
             return out;
-        };
-        let delta = choice.get("delta").cloned().unwrap_or_default();
-        let reasoning = delta
-            .get("reasoning_content")
-            .or_else(|| delta.get("reasoning"))
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        if !reasoning.is_empty() {
-            self.on_reasoning(reasoning, &mut out);
         }
-        if let Some(text) = delta
-            .get("content")
-            .and_then(Value::as_str)
-            .filter(|text| !text.is_empty())
-        {
-            self.on_text(text, &mut out);
+        if let Some(reasoning) = chunk.reasoning {
+            self.on_reasoning(&reasoning, &mut out);
         }
-        if let Some(Value::Array(calls)) = delta.get("tool_calls") {
-            for call in calls {
-                self.on_tool_call(call, &mut out);
-            }
+        if let Some(text) = chunk.text {
+            self.on_text(&text, &mut out);
         }
-        if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
-            self.finish_reason = Some(reason.to_string());
+        for call in &chunk.tool_calls {
+            self.on_tool_call(call, &mut out);
+        }
+        if let Some(reason) = chunk.finish_reason {
+            self.finish_reason = Some(reason);
         }
         out
     }
