@@ -539,6 +539,7 @@
 - [ADR-ARCH-555](#adr-arch-555) 三处过期的 `#[allow(dead_code)]` 删除：注释说「暂无调用方」但都有生产调用
 - [ADR-ARCH-556](#adr-arch-556) 全仓 62 处 `#[allow(...)]` 逐个实测：剩余 59 处全部必要
 - [ADR-ARCH-557](#adr-arch-557) 锁屏三个未接线路板核实：KPI 已被覆盖、工具分布无替代物（待产品确认）
+- [ADR-ARCH-558](#adr-arch-558) 全仓零引用函数扫完：10 个全部有明确归属，无需新增删除
 
 ---
 
@@ -13249,5 +13250,30 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 **已登记为待确认**：这 336 行的去留取决于产品是否要做「可选锁屏版式」。若不做，三个都可删（净删 336 行）；若做，三个都要留。
 
 **为什么值得记**：这是 ADR-ARCH-408 那条标准（「有替代物 → 删、无替代物 → 保留」）在**同一组代码里出现两种答案**的实例——前两个函数有替代物、第三个没有。这说明标准要**逐个函数**应用，不能按「一组未接线代码」整体判断；同时也说明「注释说为未来保留」不足以让它免于审查——审查的价值正是把「有替代物的」与「没替代物的」分开。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
+---
+
+## ADR-ARCH-558 全仓零引用函数扫完：10 个全部有明确归属，无需新增删除
+
+**背景**：ADR-ARCH-557 核实了锁屏三个未接线路板。这轮把「零引用函数」扫全仓（Rust 生产代码，排除 `#[test]` 与测试文件），看是否还有没被判过的。
+
+**实测 10 个，逐个有归属**：
+
+| 函数 | 归属 |
+|---|---|
+| `cache.rs:166` `age_secs` | 上一批已实测（去掉 `allow` 后 clippy 报 `never used`）——**真死代码但有 `#[allow(dead_code)]` 标着** |
+| `stats_query.rs:184` `literal_search_matches` | 只被 `commands/local_stats_v2_tests.rs` 用 |
+| `project_index/behavior_view.rs:342` `hide_table` | 只被 `commands/behavior_project_tests.rs:854` 用（测试辅助：把表改名模拟损坏的索引） |
+| `project_index/sources.rs:1533` `visit_some` | **serde `Visitor` trait 实现**（`impl<'de> Visitor<'de> for StringOnly`）——由框架调用，不是死代码 |
+| `cost_profile/cycle.rs:30` `billing_cycle_containing` | 只被 `cost_profile/tests.rs` 用——属**任务池 (W2)** 的成本档案（4,900 行未接线，已登记待拍板） |
+| `wallpaper/lockscreen.rs` 3 个 `draw_lockscreen_*` | 上一批已核实（任务池 (W4) 待拍板） |
+| `commands/mod.rs:5840/5998` `query_filtered_summary` / `query_detail_facet` | 只被 `scan_scale_gate_tests.rs` 用 |
+
+**没有新的可安全删除项。** 唯一「真死代码」`age_secs` 已在 ADR-ARCH-556 核实过（`allow` 必要，因为零引用），而它是否该删属产品/维护决策——它与 `CacheKey::new` 同组，都是缓存模块的 API 表面。
+
+**顺带修正一个扫描陷阱**：第一版扫描**排除整个自身文件**，导致 `normalize_tool_chart_name` 被误报为零引用——它其实在同文件的 `tool_chart_slot`（L181）被调。正确做法是**只排除自身定义行**而非整个文件。这个陷阱与 ADR-ARCH-388 记的「数括号的 CSS 脚本」同类：扫描工具的边界处理错了，结果就不可信。
+
+**为什么值得记**：这批确认了「零引用」这个口径已经**扫尽**——10 个命中全部有明确归属（测试辅助 / trait 实现 / 已登记的产品决策项），没有新的可安全删除项。同时记下一个扫描陷阱（排除整个文件 vs 排除定义行），它会让「零引用」扫描产生假阳性。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
