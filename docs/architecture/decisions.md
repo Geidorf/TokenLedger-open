@@ -515,6 +515,7 @@
 - [ADR-ARCH-532](#adr-arch-532) `PlannedAlert` 三份定义收拢为一份：三类提醒共用同一个结构
 - [ADR-ARCH-533](#adr-arch-533) 上游 chunk 的解析口径收拢为一份：`anthropic` 与 `gemini` 的 `push_chunk` 逐字重复
 - [ADR-ARCH-534](#adr-arch-534) 补完 ADR-ARCH-533 的漏项：`StreamConverter` 自己也该用共享解析
+- [ADR-ARCH-535](#adr-arch-535) 逐字相同函数体只剩 3 组，全是刻意的等价性基准；安卓与前端命名无重复
 
 ---
 
@@ -12634,3 +12635,26 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：这是「收拢后要复查权威文件自己」的一个实例。新抽象加在 `convert.rs`，而 `convert.rs` 里恰好还有一份同类实现——**加抽象的地方往往正是最容易漏掉的地方**，因为写的人会默认「这里已经是权威的了」。现在三处 `push_chunk` 的输入解析口径只有一份，输出格式各自保留。
 
 **验证**：`cargo fmt` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --lib` **1,767 passed / 0 failed**（与基线一致）。
+---
+
+## ADR-ARCH-535 逐字相同函数体只剩 3 组，全是刻意的等价性基准；安卓与前端命名无重复
+
+**背景**：ADR-ARCH-534 的教训是「加抽象的地方最容易漏」，顺着它复查已收拢抽象是否漏了权威文件自己——`alert_throttle`（ADR-ARCH-459）两处调用点都已迁移、`cloud_snapshot` 三处都用上了，没有漏项。接着用最硬的口径扫了一遍全仓：**Rust 侧函数体逐字相同**（≥6 行、剥掉注释与缩进后哈希）。
+
+**实测只有 3 组，全在 `commands/stats_perf_oracle.rs` 与 `commands/mod.rs` 之间**：
+
+| 函数 | 行数 |
+|---|---|
+| `get_local_entity_dashboard_impl_at` | 31 |
+| `sort_entity_distribution` | 11 |
+| `get_local_stats_v2_snapshot_at` | 7 |
+
+**不收拢——这是刻意的**：oracle 的文件头写着「下方分隔线之间是 `945cc718:src-tauri/src/commands/mod.rs` 中被 T10.167 改动或依赖其改动的函数（**同名、同实现**，局部定义遮蔽 `super::super::*` 的同名新实现）」。`stats_perf_tests` 在两本合成账本上把 `oracle::overview` / `oracle::details` / `oracle::entity` 与生产实现的完整 JSON **逐字段比较**。
+
+**这正是「行为基线」的标准形态**：它与生产实现的重复是**目的本身**——一旦收拢成一份，等价性测试就变成「自己跟自己比」，T10.167 那次「结果不变」的重构就失去了证据。文件头也写了出路：「若以后有意改变 Stats v2 / 明细 / 专属看板的输出，请同步改这里或连同对应等价测试一起删除」。
+
+**为什么值得记**：这是「删除超过积累」的一个明确边界。**重复不等于熵**——当两份代码的关系是「一份是另一份的历史快照，且有测试逐字段核它们相等」时，删掉快照会让测试失去意义。判断标准不是「有几份」，而是「删掉其中一份，剩下的一份还能不能证明它是对的」。
+
+**顺带核了三个命名口径，均无重复**：前端 52 个自定义 hook 无重名；安卓 `object` 单例无重名、安卓 `class` 无重名；安卓同名 `fun` 里只有两个 `formatCompactTokens` 是跨文件同名——但它们单位精度不同（海报用 `APP_TOKEN_UNITS` 的 M/B 两位、挂件用 `WIDGET_TOKEN_UNITS` 的一位），`FormatLayerBoundaryTest` 正是守这个差异的，**不收拢**。`custom_response.rs` 的 `generatedAt` 与 `cloud_snapshot::content_key` 也不同：前者解析**别人写的**响应（5 个字段回退 + 5 分钟时钟容差），后者去掉**自己的**时间戳。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` 通过。
