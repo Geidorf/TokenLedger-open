@@ -4,7 +4,6 @@ import { ChevronDown, ChevronRight, KeyRound, Plug, Plus, Search, Wallet } from 
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon } from '../../components/kit';
 import type { RequestConfirmation } from '../../utils/confirmation';
-import type { ToastType } from '../../types';
 import { deleteProvider, listProviders, setProviderKey, upsertProvider } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
 import { parseModels, slugId } from './helpers';
@@ -14,9 +13,10 @@ import type { ProviderHealth, ProviderRecord, ProviderView, WireApi } from './ty
 import { beginProviderSave, clearProviderDraft, endProviderSave, readProviderDraft, useProviderSaving, writeProviderDraft } from './providerDrafts';
 import { ProviderIcon, Sheet } from './ui';
 import { t, useLang } from '../../i18n';
+import type { GatewayNotify } from './types';
 
 interface PageProps {
-  onNotify: (type: ToastType, text: string) => void;
+  onNotify: GatewayNotify;
   onConfirm: RequestConfirmation;
   onChanged?: () => void;
 }

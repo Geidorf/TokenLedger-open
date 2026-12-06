@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ClipboardList, FileDiff, LoaderCircle, Plus, Search, Undo2, Waypoints } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon, GroupIcon } from '../../components/kit';
-import type { ToastType } from '../../types';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { MANUAL_AGENTS, PENDING_AGENTS, SUPPORTED_AGENTS, type AgentAdapter, type ManualAgent, type ManualField, type PendingAgent } from './agents';
 import { gatewayStatus, listProviders, listRoutingGroups, revealLocalToken } from './api';
@@ -12,11 +11,12 @@ import type { AgentInspection, AgentPreview } from './types';
 import { CopyButton, RevealCopyButton, Sheet } from './ui';
 import { LegacyRestoreCard } from './LegacyRestoreCard';
 import { t, useLang } from '../../i18n';
+import type { GatewayNotify } from './types';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:3462/v1';
 
 interface PageProps {
-  onNotify: (type: ToastType, text: string) => void;
+  onNotify: GatewayNotify;
   onConfirm: RequestConfirmation;
   supported?: AgentAdapter[];
   manual?: ManualAgent[];

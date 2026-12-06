@@ -526,6 +526,7 @@
 - [ADR-ARCH-543](#adr-arch-543) 105 组同名常量核实完：全部不收拢，一处注释措辞误导已修正
 - [ADR-ARCH-544](#adr-arch-544) 40 处「声称一致」的注释核实完：只有 `usageAnomaly.ts` 一处误导
 - [ADR-ARCH-545](#adr-arch-545) `EntitySelection` 的手写子集改为 `Pick`：同名类型两份声明
+- [ADR-ARCH-546](#adr-arch-546) `onNotify` 的回调签名收成 `GatewayNotify`：6 处手写同一行
 
 ---
 
@@ -12913,3 +12914,26 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：这是「**同名类型的窄化副本**」这一类——它比字段完全相同的重复更隐蔽，因为结构化类型不会报错。判断标准是：**如果两份声明描述的是同一个值，就该有一份来源**；窄化用 `Pick` / `Omit` 表达，而不是手写一份。`types.ts:1522` 的 `EntityRef` 注释记着同型的收拢，说明这个模式在本仓已被识别过，而 `EntitySelection` 是漏掉的那一个。
 
 **验证**：`npm run typecheck` 0 错误；`npx eslint` 0 警告；`EntityDashboardModal.test.tsx` 32 条通过；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**与基线一致；`check:architecture` 50 条判据零违规；`npm run check` 整段通过。
+---
+
+## ADR-ARCH-546 `onNotify` 的回调签名收成 `GatewayNotify`：6 处手写同一行
+
+**背景**：ADR-ARCH-545 抓到「同名类型的窄化副本」，顺着这个口径扫全仓同名 `interface` / `type`。除各组件自己的 `Props` / `Draft` / `Busy`（语义不同，不收）外，找到一组**字段逐字相同**的：
+
+| 位置 | 字段 |
+|---|---|
+| `AgentsPage.tsx:19` | `onNotify` / `onConfirm` / `supported?` / `manual?` / `pending?` / `onOpenProviders?` |
+| `ProvidersPage.tsx:19` | `onNotify` / `onConfirm` / `onChanged?` |
+| `RoutingPage.tsx:37` | `onNotify` / `onConfirm` |
+
+三个 `PageProps` 都由 `ModelWorkspace.tsx:67-71` 传入**同一对** `onNotify` / `onConfirm`。而 `onNotify` 的签名 `(type: ToastType, text: string) => void` 在 **6 个文件**手写：`AgentsPage` / `ProvidersPage` / `RoutingPage` / `RequestLogPage` / `ContentSamplingPanel` / `ModelWorkspace`。
+
+**为什么该收**：`onConfirm` 已经有权威类型 `RequestConfirmation`（`utils/confirmation.ts`，**8 处**都在用），`onNotify` 缺的正是同一个东西。而手写签名的失败模式是**静默的**：某处把 `text` 写成可选、或把 `ToastType` 换成 `string`，调用方仍能编译，只在运行时少传一个参数——与 ADR-ARCH-545 的 `EntitySelection` 同型（结构化类型不会报错）。
+
+**做法**：在 `src/features/gateway/types.ts`（该目录的类型权威位置，文件头写着「Mirrors `src-tauri/src/gateway`」）加 `export type GatewayNotify = (type: ToastType, text: string) => void;`，6 处改为引用它，并清掉因此不再需要的 `ToastType` import（5 个文件整行删除、`ModelWorkspace` 从合并 import 里去掉）。
+
+**顺带核实 4 组同名类型，都不收**：三个 `Draft`（`costProfile` / `AlertWebhookCard` / `BudgetSection` 各是自己的表单草稿）、四个 `Busy`（各卡片的操作名联合：`'check' | 'repair' | 'quit'` vs `'list' | 'pull' | 'clear'` vs 7 个 vs 3 个）、两个 `Summary`（`types.ts` 的看板总览 vs `behaviorProjects.ts` 的行为分析摘要，字段完全不同）、四个 `Props`（各组件自己的）。
+
+**为什么值得记**：这是「**回调签名**也是类型」的一个实例。此前扫的重复都在数据结构上，而 `(type: ToastType, text: string) => void` 这种**函数类型**同样是「同一语义多份声明」——而且比结构体更容易漏，因为它通常藏在 props 声明里、不占独立行。判断标准与 ADR-ARCH-545 相同：**同一目录里已有权威类型却还手写同签名，就是缺口**（`onConfirm` 有 `RequestConfirmation` 而 `onNotify` 没有，这个不对称就是信号）。
+
+**验证**：`npm run typecheck` 0 错误；`npx eslint src/features/gateway/` 0 警告；`npm run test:frontend` **335 项（334 通过 + 1 跳过）**与基线一致；`check:architecture` 50 条判据零违规；`npm run check` 整段通过。

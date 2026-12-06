@@ -2,7 +2,6 @@ import { EyeOff, ShieldCheck, Trash2 } from 'lucide-react';
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t, useLang } from '../../i18n';
-import type { ToastType } from '../../types';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { userFacingErrorText } from '../../utils/errorText';
 import { contentSamplingApi } from './contentSamplingApi';
@@ -10,6 +9,7 @@ import type { ContentSamplingInput, ContentSamplingMode, ContentSamplingStatus }
 import { useModalFocus } from './useModalFocus';
 import { ModalDialogShell } from '../../components/ModalDialogShell';
 import './contentSampling.css';
+import type { GatewayNotify } from './types';
 
 const CONTENT_SAMPLING_POLL_MS = 5000;
 
@@ -91,7 +91,7 @@ type Dialog = 'enable' | 'stop' | 'delete' | null;
 export function ContentSamplingPanel({ compact = false, controller, onNotify }: {
   compact?: boolean;
   controller?: SamplingController;
-  onNotify?: (type: ToastType, text: string) => void;
+  onNotify?: GatewayNotify;
 }) {
   useLang();
   const ownSampling = useContentSamplingStatus(controller == null);

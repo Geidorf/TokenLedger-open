@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { ArrowDown, ArrowUp, Pencil, Plus, Split, Trash2 } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
-import type { ToastType } from '../../types';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteRoutingGroup, listProviders, listRoutingGroups, recentRouteDecisions, routingCooldowns, upsertRoutingGroup } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
@@ -32,9 +31,10 @@ import { RoutingStage, RoutingStageEmpty } from './RoutingStage';
 import { DecisionTrace } from './DecisionTrace';
 import { readExternalGateway, useRoutingLive } from './useRoutingLive';
 import { t, useLang } from '../../i18n';
+import type { GatewayNotify } from './types';
 
 interface PageProps {
-  onNotify: (type: ToastType, text: string) => void;
+  onNotify: GatewayNotify;
   onConfirm: RequestConfirmation;
 }
 

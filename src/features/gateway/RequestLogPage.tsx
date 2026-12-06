@@ -1,6 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Radio, RefreshCw, ScrollText, Search } from 'lucide-react';
-import type { ToastType } from '../../types';
 import { EmptyState } from '../../components/EmptyState';
 import { InfoTip } from '../../components/InfoTip';
 import { contextComposition } from '../../utils/contextComposition';
@@ -17,6 +16,7 @@ import type { ProviderHealth, RequestLogAttempt, RequestLogEntry, RequestLogPage
 import { ContentSampleSection } from './ContentSampleSection';
 import { ContentSamplingPanel, useContentSamplingStatus, type SamplingController } from './ContentSamplingPanel';
 import './requestLog.css';
+import type { GatewayNotify } from './types';
 
 const PAGE_SIZE = 50;
 /** 实时尾随的轮询间隔；窗口隐藏时跳过。 */
@@ -213,7 +213,7 @@ function EntryDetail({ entry, health, sampling }: { entry: RequestLogEntry; heal
   );
 }
 
-export function RequestLogPage({ onNotify }: { onNotify?: (type: ToastType, text: string) => void }) {
+export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
   // Subscribing re-renders the page when the language changes.
   useLang();
   // 尝试行旁显示该供应商当前（近 24 小时）的健康度，便于判断失败是偶发还是持续。

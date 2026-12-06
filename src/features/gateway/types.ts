@@ -1,7 +1,18 @@
 // Mirrors src-tauri/src/gateway (camelCase over IPC). Provider keys never
 // appear here: the frontend can set or delete a key, never read one back.
 
-import type { AgentBackup, RequestContext } from '../../types';
+import type { AgentBackup, RequestContext, ToastType } from '../../types';
+
+/**
+ * 网关工作区里「弹一条提示」的回调签名。
+ *
+ * 此前 `AgentsPage` / `ProvidersPage` / `RoutingPage` / `RequestLogPage` / `ContentSamplingPanel` 与
+ * `ModelWorkspace` 六个文件各自手写一遍 `(type: ToastType, text: string) => void`。这类签名
+ * 写错不会有任何测试变红——比如某处把 `text` 写成可选、或把 `ToastType` 换成 `string`，
+ * 调用方仍能编译，只在运行时少传一个参数。`onConfirm` 已经有权威类型 `RequestConfirmation`
+ * （8 处都在用），`onNotify` 缺的正是同一个东西。
+ */
+export type GatewayNotify = (type: ToastType, text: string) => void;
 
 export type WireApi = 'responses' | 'chat' | 'anthropic';
 
