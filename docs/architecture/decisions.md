@@ -538,6 +538,7 @@
 - [ADR-ARCH-554](#adr-arch-554) 上游契约注释与 `cfg` 分支两个口径核实完：都是「必然不同」而非重复
 - [ADR-ARCH-555](#adr-arch-555) 三处过期的 `#[allow(dead_code)]` 删除：注释说「暂无调用方」但都有生产调用
 - [ADR-ARCH-556](#adr-arch-556) 全仓 62 处 `#[allow(...)]` 逐个实测：剩余 59 处全部必要
+- [ADR-ARCH-557](#adr-arch-557) 锁屏三个未接线路板核实：KPI 已被覆盖、工具分布无替代物（待产品确认）
 
 ---
 
@@ -13225,5 +13226,28 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 4. **有意的未接线**（注释写明为未来功能保留，与任务池 (W2) 同型）。
 
 而**过期的 `allow` 只有一个特征：删掉后 clippy 不报**。上一批那 3 处就是这一类——它们的注释说「暂无调用方」但实际有生产调用。
+
+**验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。
+---
+
+## ADR-ARCH-557 锁屏三个未接线路板核实：KPI 已被覆盖、工具分布无替代物（待产品确认）
+
+**背景**：ADR-ARCH-556 把 `wallpaper/lockscreen.rs` 的 3 处 `#[allow(dead_code)]` 归为「有意的未接线」。按 ADR-ARCH-408 的标准（**有替代物 → 删、无替代物 → 保留**）逐个核实。
+
+**三个函数共 336 行**：
+
+| 函数 | 行数 | 核实结果 |
+|---|---|---|
+| `draw_lockscreen_main_trend` | 22 | **已被覆盖**——它与 `draw_lockscreen_summary_card` 共用 `draw_hourly_rhythm_chart`（注释自己写着「it now shares `draw_hourly_rhythm_chart` with the summary card」），而 summary card 是当前锁屏实际画的 |
+| `draw_lockscreen_kpi_panel` | 170 | **已被覆盖**——`draw_lockscreen_summary_card` 已画有效 Token + 记录数 + 主力模型三块 KPI（`metric_texts` 统一计算），功能重叠 |
+| `draw_lockscreen_tool_distribution_panel` | 144 | **无替代物**——锁屏当前**不画工具分布**，而桌面壁纸有已生效的 `panels::draw_reference_tool_distribution`；这个函数是同一功能的锁屏版本 |
+
+**所以不能一刀切**：前两个有已生效的替代物（按 ADR-ARCH-408 可删），第三个没有（按同一标准应保留）。
+
+**为什么本轮不动**：三个函数的注释都写着「Kept as a layout alternative for a future user-selectable lock-screen mode」——它们是**一整套**为「未来可选锁屏模式」保留的版式，删掉前两个会让第三个变成孤立的半套。而「要不要做用户可选的锁屏模式」是**产品决策**，与任务池 (W2)（成本档案 4,900 行未接线）同型。
+
+**已登记为待确认**：这 336 行的去留取决于产品是否要做「可选锁屏版式」。若不做，三个都可删（净删 336 行）；若做，三个都要留。
+
+**为什么值得记**：这是 ADR-ARCH-408 那条标准（「有替代物 → 删、无替代物 → 保留」）在**同一组代码里出现两种答案**的实例——前两个函数有替代物、第三个没有。这说明标准要**逐个函数**应用，不能按「一组未接线代码」整体判断；同时也说明「注释说为未来保留」不足以让它免于审查——审查的价值正是把「有替代物的」与「没替代物的」分开。
 
 **验证**：本批无代码改动；`check:docs` / `check:sensitive` / `check:architecture` / `check:tokens` 通过。

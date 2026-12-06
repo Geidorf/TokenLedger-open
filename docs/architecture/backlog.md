@@ -450,6 +450,21 @@ Provider worker 失败、Provider 缓存不可用、来源未找到。（逐个 
 `build.rs` 的 `APP_COMMANDS` / 全仓 devMock case）必须一致。它立刻抓到 2 个缺口
 （`peer_sync_import_providers` 与 `peer_sync_preview` 没有 mock，而 `PeerSyncCard.tsx`
 在生产代码里调它们），已补 mock。
+### (W4) 锁屏三个未接线路板共 336 行——**等拍板是「做可选锁屏版式」还是「删掉」**
+
+**实测（ADR-ARCH-557）**：`wallpaper/lockscreen.rs` 三个 `#[allow(dead_code)]` 函数，
+注释写着「Kept as a layout alternative for a future user-selectable lock-screen mode」。
+按 ADR-ARCH-408 的「有替代物 → 删、无替代物 → 保留」逐个核实，**得出两种答案**：
+
+| 函数 | 行数 | 有无已生效替代物 |
+|---|---|---|
+| `draw_lockscreen_main_trend` | 22 | **有**——与 `draw_lockscreen_summary_card` 共用 `draw_hourly_rhythm_chart` |
+| `draw_lockscreen_kpi_panel` | 170 | **有**——`summary_card` 已画有效 Token + 记录数 + 主力模型 |
+| `draw_lockscreen_tool_distribution_panel` | 144 | **无**——锁屏当前不画工具分布，桌面壁纸有 `panels::draw_reference_tool_distribution` |
+
+**要拍板的是**：要不要做「用户可选的锁屏版式」这个功能。
+不做 → 三个都可删（净删 336 行）；做 → 三个都要留。
+它们是**一整套**版式，删掉前两个会让第三个变成孤立的半套，所以不能按「有替代物」逐个删。
 ### (W2) 一整套 4,900 行的成本档案功能在生产 UI 里零调用——**等拍板是「待接线」还是「已被替代」**
 
 **实测（ADR-ARCH-507）**：
