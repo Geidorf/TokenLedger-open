@@ -60,7 +60,12 @@ export const KIND_LABELS = localized<AnomalyKind>({
   gatewayErrors: 'usageAnomaly.kind.gatewayErrors',
 });
 
-/** 每条规则的判定口径，与 Rust 常量一致；改阈值时两边一起改（文案在 i18n 的 `usageAnomaly.rule.*`）。 */
+/**
+ * 每条规则的一句话说明（文案在 i18n 的 `usageAnomaly.rule.*`）。
+ *
+ * 判定阈值**只在 Rust 侧**（`usage_anomaly.rs` 的 `HOUR_RATIO` / `DAY_RATIO` / `ENTITY_RATIO` /
+ * `SESSION_RATIO` 与各 `*_FLOOR`），前端不复制一份——这里只负责把已经判定好的 `kind` 映射成文案。
+ */
 export const RULE_TEXT = localized<AnomalyKind>({
   tokenSpike: 'usageAnomaly.rule.tokenSpike',
   costSpike: 'usageAnomaly.rule.costSpike',

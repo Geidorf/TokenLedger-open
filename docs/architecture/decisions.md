@@ -524,6 +524,7 @@
 - [ADR-ARCH-541](#adr-arch-541) 前端与安卓 26 处声明核实完：全部兑现，但找到一条「分层强制的必要手写」
 - [ADR-ARCH-542](#adr-arch-542) 修正 `numeric.ts` 的误导性注释：目录名 `contracts` 不代表分层
 - [ADR-ARCH-543](#adr-arch-543) 105 组同名常量核实完：全部不收拢，一处注释措辞误导已修正
+- [ADR-ARCH-544](#adr-arch-544) 40 处「声称一致」的注释核实完：只有 `usageAnomaly.ts` 一处误导
 
 ---
 
@@ -12867,3 +12868,23 @@ TS 侧没有 `export type AuthMode`，而是内联在字段上，所以前五个
 **为什么值得记**：「同名同值」是重复扫描里最容易误判的一类。本次两组都通过了 Deletion Test 的反向检验：**如果它们真是同一个概念，就不会各自带不同的类型、字段名或契约出处**。而 `cost_profile` 那处注释是「**注释把「数值相同」说成「同一个东西」**」的实例——这类注释比没有注释更糟，因为它会让下一个人以为改一处就够了。
 
 **验证**：`cargo clippy --all-targets -- -D warnings` 通过；本批只改注释，`npm run check` 整段通过。
+---
+
+## ADR-ARCH-544 40 处「声称一致」的注释核实完：只有 `usageAnomaly.ts` 一处误导
+
+**背景**：ADR-ARCH-543 发现 `cost_profile/model.rs` 的注释把「数值相同」说成「同一个东西」。顺着这个形态系统化：扫出全仓 **40 处**声称「与 X 一致 / 对齐 / 相同 / 同步」的注释，逐个核实它们声称的一致是否真有机制保证。
+
+**39 处准确。** 逐类证据：
+
+| 声明 | 保证机制 |
+|---|---|
+| `LedgerQuotaLogic.kt:35`「阈值与桌面 `quotaLevel`、小组件 `widgetAvailabilityBand` 三端一致」 | **有契约测试**：`QuotaWindowConsistencyTest` 逐条核三把尺的边界（49.5 / 50.4 / 79.5 / 80.4 / 99.6 及两侧两端），`quotaOverview.test.ts` 核桌面侧 |
+| `wallpaper/stats.rs:141`「内联与 `db::get_connection` 相同的连接参数」 | **约束真实**：`examples/render_wallpaper.rs` 以 `#[path = "../src/wallpaper/mod.rs"]` 独立编译，不能引用 `crate::db`。内联的 open + `busy_timeout(5s)` + `synchronous NORMAL` 与 `db::get_connection` 逐字相同 |
+| `focusTrap.ts:22`「此前多个对话框各自抄了一遍选择器」 | 形状搜索 `button, [href]` 等字面量**零命中**，选择器只有 `FOCUSABLE_SELECTOR` 一份 |
+| `cloud_snapshot.rs` / `blocking_task.rs` / `alert_throttle.rs` / `generation.rs` 等 | ADR-ARCH-538/539 已逐个核实兑现 |
+
+**一处误导已修正**：`src/utils/usageAnomaly.ts:63` 原写「每条规则的判定口径，**与 Rust 常量一致；改阈值时两边一起改**」。核实后：前端 `usageAnomaly.ts` 只导出类型、解析器与**文案键**（`ANOMALY_KINDS` / `KIND_LABELS` / `RULE_TEXT` / `CHECK_STATE_TEXT` / `parseAnomalyReport` / `describeFinding` 等），**不定义任何阈值**——`HOUR_RATIO` / `DAY_RATIO` / `ENTITY_RATIO` / `SESSION_RATIO` 与各 `*_FLOOR` 全在 `src-tauri/src/usage_anomaly.rs`。所以「改阈值时两边一起改」是错的：**前端没有阈值可改**。注释改为写明「判定阈值只在 Rust 侧，前端不复制一份——这里只负责把已经判定好的 `kind` 映射成文案」。
+
+**为什么值得记**：这类注释的危害是**指向一个不存在的同步义务**。`usageAnomaly.ts` 那句会让人以为改 Rust 阈值时还要找前端改什么，而前端根本没有对应物——下一个人可能因此在前端**新增一份阈值副本**来「满足」注释说的同步，把单源变成双源。这与 ADR-ARCH-543 的 `cost_profile` 是同一类（注释声称的对齐关系与实际不符），但方向相反：那处是**两个真实常量被说成同一个**，这处是**一个常量被说成两个**。
+
+**验证**：`npm run typecheck` 0 错误；`npx eslint` 0 警告；本批只改注释，`npm run check` 整段通过。
