@@ -140,6 +140,24 @@ export function DataHelpSection(props: DataHelpSectionProps) {
 
   const actionBusy = (action: DataAction) => activeAction === action;
   const actionLocked = busy.db || activeAction !== null;
+  const reclaimDisabledReason = !dbInfo || typeof dbInfo.reclaimableBytes !== 'number'
+    ? t('dataHelp.reclaim.disabledUnknown')
+    : dbInfo.reclaimableBytes < 1_048_576
+      ? t('dataHelp.reclaim.disabledNone')
+      : null;
+  const resetSyncDisabledReason = dbInfo !== null && dbInfo.totalRecords <= 0
+    ? t('dataHelp.resetSync.disabledEmpty')
+    : null;
+  const cleanupDisabledReason = !props.cleanupDate
+    ? t('dataHelp.cleanup.disabledNoDate')
+    : null;
+  const maintenanceHintReasons = [
+    resetSyncDisabledReason,
+    onReclaimSpace ? reclaimDisabledReason : null,
+  ].filter((reason): reason is string => Boolean(reason));
+  const reclaimReasonId = onReclaimSpace && reclaimDisabledReason ? 'data-help-reclaim-reason' : undefined;
+  const resetSyncReasonId = resetSyncDisabledReason ? 'data-help-reset-sync-reason' : undefined;
+  const cleanupReasonId = cleanupDisabledReason ? 'data-help-cleanup-reason' : undefined;
   return (
     <SettingsSection id="data" title={t('dataHelp.section.title')}>
       <SettingsCard title={t('dataHelp.dbCard.title')}>
@@ -253,10 +271,11 @@ export function DataHelpSection(props: DataHelpSectionProps) {
               className="secondary-inline"
               type="button"
               onClick={() => void runDataAction('reset', props.onResetSync)}
-              disabled={actionLocked}
+              disabled={actionLocked || resetSyncDisabledReason !== null}
               aria-busy={actionBusy('reset') || undefined}
+              aria-describedby={resetSyncReasonId}
               aria-label={activeAction === 'reset' ? t('dataHelp.resetSync.busy') : t('dataHelp.resetSync.label')}
-              title={activeAction === 'reset' ? t('dataHelp.resetSync.busy') : t('dataHelp.resetSync.title')}
+              title={activeAction === 'reset' ? t('dataHelp.resetSync.busy') : (resetSyncDisabledReason ?? t('dataHelp.resetSync.title'))}
             >
               {activeAction === 'reset' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
               {activeAction === 'reset' ? t('dataHelp.resetSync.busyShort') : t('dataHelp.resetSync.label')}
@@ -266,16 +285,24 @@ export function DataHelpSection(props: DataHelpSectionProps) {
                 className="secondary-inline"
                 type="button"
                 onClick={() => void runDataAction('reclaim', onReclaimSpace)}
-                disabled={actionLocked}
+                disabled={actionLocked || reclaimDisabledReason !== null}
                 aria-busy={actionBusy('reclaim') || undefined}
+                aria-describedby={reclaimReasonId}
                 aria-label={activeAction === 'reclaim' ? t('dataHelp.reclaim.busy') : t('dataHelp.reclaim.label')}
-                title={activeAction === 'reclaim' ? t('dataHelp.reclaim.titleBusy') : t('dataHelp.reclaim.title')}
+                title={activeAction === 'reclaim' ? t('dataHelp.reclaim.titleBusy') : (reclaimDisabledReason ?? t('dataHelp.reclaim.title'))}
               >
                 {activeAction === 'reclaim' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <HardDrive className="h-4 w-4" />}
                 {activeAction === 'reclaim' ? t('dataHelp.reclaim.busyShort') : t('dataHelp.reclaim.label')}
               </button>
             )}
           </SettingsActionRow>
+          {maintenanceHintReasons.length > 0 && (
+            <div className="settings-action-hint">
+              {resetSyncDisabledReason && <span id={resetSyncReasonId}>{resetSyncDisabledReason}</span>}
+              {resetSyncDisabledReason && onReclaimSpace && reclaimDisabledReason && ' · '}
+              {onReclaimSpace && reclaimDisabledReason && <span id={reclaimReasonId}>{reclaimDisabledReason}</span>}
+            </div>
+          )}
           <p className="settings-action-hint">{t('dataHelp.maint.hint')}</p>
         </SettingsGroup>
       </SettingsCard>
@@ -298,13 +325,17 @@ export function DataHelpSection(props: DataHelpSectionProps) {
                 onClick={() => void runDataAction('cleanup', props.onCleanup)}
                 disabled={actionLocked || !props.cleanupDate}
                 aria-busy={actionBusy('cleanup') || undefined}
+                aria-describedby={cleanupReasonId}
                 aria-label={activeAction === 'cleanup' ? t('dataHelp.cleanup.busy') : t('dataHelp.cleanup.label')}
-                title={activeAction === 'cleanup' ? t('dataHelp.cleanup.busy') : t('dataHelp.cleanup.label')}
+                title={activeAction === 'cleanup' ? t('dataHelp.cleanup.busy') : (cleanupDisabledReason ?? t('dataHelp.cleanup.label'))}
               >
                 {activeAction === 'cleanup' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                 {activeAction === 'cleanup' ? t('dataHelp.cleanup.busyShort') : t('dataHelp.cleanup.label')}
               </button>
             </SettingsActionRow>
+            {cleanupDisabledReason && (
+              <p className="settings-action-hint" id={cleanupReasonId}>{cleanupDisabledReason}</p>
+            )}
             <p className="settings-action-hint">{t('dataHelp.cleanup.hint')}</p>
           </DangerZone>
         </SettingsGroup>

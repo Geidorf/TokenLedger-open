@@ -5,6 +5,7 @@ import { t, useLang } from '../i18n';
 
 interface ToastProps {
   message: ToastMessage;
+  pendingCount?: number;
   onDismiss?: () => void;
   onPauseChange?: (paused: boolean) => void;
 }
@@ -28,7 +29,7 @@ function isFocusableCandidate(element: HTMLElement | null): element is HTMLEleme
   return element !== document.body;
 }
 
-export function Toast({ message, onDismiss, onPauseChange }: ToastProps) {
+export function Toast({ message, pendingCount = 0, onDismiss, onPauseChange }: ToastProps) {
   useLang();
   const rootRef = useRef<HTMLDivElement>(null);
   const hoveredRef = useRef(false);
@@ -58,23 +59,27 @@ export function Toast({ message, onDismiss, onPauseChange }: ToastProps) {
 
   const handleDismiss = () => {
     const root = rootRef.current;
-    if (root && document.activeElement instanceof Node && root.contains(document.activeElement)) {
-      const previous = previousFocusRef.current;
-      let restored = false;
-      if (isFocusableCandidate(previous) && !root.contains(previous)) {
-        previous.focus();
-        restored = document.activeElement === previous;
-      }
-      if (!restored) {
-        const mainContent = document.getElementById('main-content');
-        if (mainContent instanceof HTMLElement) {
-          mainContent.focus({ preventScroll: true });
+    // 队列里还有下一条待播时，组件保留挂载并切到下一条，不抢走关闭按钮上的键盘焦点；
+    // 关闭最后一条卸载时再归还先前焦点或回落 #main-content。
+    if (pendingCount <= 0) {
+      if (root && document.activeElement instanceof Node && root.contains(document.activeElement)) {
+        const previous = previousFocusRef.current;
+        let restored = false;
+        if (isFocusableCandidate(previous) && !root.contains(previous)) {
+          previous.focus();
+          restored = document.activeElement === previous;
+        }
+        if (!restored) {
+          const mainContent = document.getElementById('main-content');
+          if (mainContent instanceof HTMLElement) {
+            mainContent.focus({ preventScroll: true });
+          }
         }
       }
+      hoveredRef.current = false;
+      focusedRef.current = false;
+      syncPause();
     }
-    hoveredRef.current = false;
-    focusedRef.current = false;
-    syncPause();
     onDismiss?.();
   };
 
@@ -113,6 +118,11 @@ export function Toast({ message, onDismiss, onPauseChange }: ToastProps) {
     >
       <Icon className="toast-icon h-4 w-4" aria-hidden="true" />
       <span>{message.text}</span>
+      {pendingCount > 0 && (
+        <span className="toast-pending" aria-label={t('ui.toastPending', { count: pendingCount })}>
+          +{pendingCount}
+        </span>
+      )}
       {onDismiss && (
         <button
           type="button"

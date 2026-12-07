@@ -1047,6 +1047,17 @@
     animation: toast-enter var(--motion-modal) var(--ease-out-expo) backwards;
   }
 
+  .toast-pending {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-subtle);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+  }
+
   .toast-dismiss {
     display: inline-grid;
     place-items: center;
@@ -2451,7 +2462,7 @@
 
   .sf-switch:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px var(--color-primary-soft-bg);
+    box-shadow: 0 0 0 3px var(--color-primary-focus-soft);
   }
 
   .sf-switch:disabled {
@@ -6716,6 +6727,7 @@
 .sf-switch {
   width: 44px;
   height: 44px;
+  border-radius: var(--radius-button);
   background: transparent;
 }
 

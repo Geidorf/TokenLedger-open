@@ -91,10 +91,11 @@ interface FormState {
   key: string;
 }
 
-function ProviderForm({ target, initial, isNew, hasKey, busy, onSubmit, onBack, onDeleteKey }: {
+function ProviderForm({ target, initial, isNew, takenIds = [], hasKey, busy, onSubmit, onBack, onDeleteKey }: {
   target: string;
   initial: FormState;
   isNew: boolean;
+  takenIds?: string[];
   hasKey: boolean;
   busy: boolean;
   onSubmit: (form: FormState) => void;
@@ -103,23 +104,37 @@ function ProviderForm({ target, initial, isNew, hasKey, busy, onSubmit, onBack, 
 }) {
   const saving = useProviderSaving(target);
   const disabled = busy || saving;
-  const [form, setForm] = useState<FormState>(() => ({ ...initial, ...readProviderDraft(target), key: '' }));
+  const draft = readProviderDraft(target);
+  const [form, setForm] = useState<FormState>(() => ({ ...initial, ...draft, key: '' }));
+  const [idEditedManually, setIdEditedManually] = useState(() => Boolean(draft?.id && draft.id !== initial.id));
+  const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(draft?.id && draft.id !== initial.id));
   const set = (patch: Partial<FormState>) => setForm((current) => {
     const next = { ...current, ...patch };
     writeProviderDraft(target, next);
     return next;
   });
+  const handleNameChange = (name: string) => {
+    setForm((current) => {
+      const next: FormState = { ...current, name };
+      if (isNew && !idEditedManually) {
+        const source = name.trim();
+        next.id = source ? slugId(source, takenIds) : initial.id;
+      }
+      writeProviderDraft(target, next);
+      return next;
+    });
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (disabled) return;
-    onSubmit(form);
+    const normalizedId = form.id.trim() || slugId(form.name.trim() || initial.id, takenIds);
+    onSubmit({ ...form, id: normalizedId });
     setForm((current) => ({ ...current, key: '' }));
   };
   return (
     <form className="mw-add-form" onSubmit={submit}>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'contents' }}>
-      <label className="mw-field"><span>{t('providers.form.name')}</span><input value={form.name} onChange={(event) => set({ name: event.target.value })} placeholder={t('providers.form.namePlaceholder')} required /></label>
-      {isNew && <label className="mw-field"><span>ID</span><input value={form.id} onChange={(event) => set({ id: event.target.value })} required /><small>{t('providers.form.idHint')}</small></label>}
+      <label className="mw-field"><span>{t('providers.form.name')}</span><input value={form.name} onChange={(event) => handleNameChange(event.target.value)} placeholder={t('providers.form.namePlaceholder')} required /></label>
       <label className="mw-field"><span>{t('providers.form.baseUrl')}</span><input value={form.baseUrl} onChange={(event) => set({ baseUrl: event.target.value })} placeholder="https://relay.example.com/v1" required /><small>{t(form.wire === 'anthropic' ? 'providers.form.baseUrlAnthropic' : 'providers.form.baseUrlOpenai')}</small></label>
       <label className="mw-field">
         <span>{t('providers.form.wire')}</span>
@@ -137,12 +152,40 @@ function ProviderForm({ target, initial, isNew, hasKey, busy, onSubmit, onBack, 
           <small>{t('providers.form.keyHint')}</small>
         </label>
       )}
+      {isNew && (
+        <div className="mw-advanced-id">
+          <button
+            type="button"
+            className="mw-collapse mw-advanced-toggle"
+            aria-expanded={advancedOpen}
+            aria-label={t('providers.form.advancedToggleAria')}
+            onClick={() => setAdvancedOpen((open) => !open)}
+          >
+            <ChevronDown className={`h-4 w-4 ${advancedOpen ? '' : 'is-closed'}`} aria-hidden="true" />
+            <span>{t('providers.form.advancedId', { id: form.id || initial.id })}</span>
+          </button>
+          {advancedOpen && (
+            <label className="mw-field mw-advanced-body">
+              <span>ID</span>
+              <input
+                value={form.id}
+                onChange={(event) => {
+                  setIdEditedManually(true);
+                  set({ id: event.target.value });
+                }}
+                required
+              />
+              <small>{t('providers.form.idHint')}</small>
+            </label>
+          )}
+        </div>
+      )}
       {form.authMode !== 'none' && hasKey && onDeleteKey && (
         <div className="mw-key-row"><KeyRound className="h-4 w-4" aria-hidden="true" /><span>{t('providers.key.set')}</span><button type="button" className="mw-btn is-ghost" disabled={busy} onClick={onDeleteKey}>{t('providers.form.deleteKey')}</button></div>
       )}
       <div className="mw-form-actions">
         {onBack && <button type="button" className="mw-btn is-ghost" onClick={onBack}>{t('providers.form.back')}</button>}
-        <button type="button" className="mw-btn is-ghost" disabled={disabled} onClick={() => { clearProviderDraft(target); setForm({ ...initial, key: '' }); }}>{t('providers.form.discard')}</button>
+        <button type="button" className="mw-btn is-ghost" disabled={disabled} onClick={() => { clearProviderDraft(target); setIdEditedManually(false); setForm({ ...initial, key: '' }); }}>{t('providers.form.discard')}</button>
         <button type="submit" className="mw-btn is-primary" disabled={disabled}>{disabled ? t('providers.form.saving') : t('providers.form.save')}</button>
       </div>
       </fieldset>
@@ -322,6 +365,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
               key={adding.id}
               target={`new:${adding.id}`}
               isNew
+              takenIds={takenIds}
               hasKey={false}
               busy={busy || saving}
               initial={{ id: slugId(adding.custom ? 'custom' : adding.id, takenIds), name: adding.custom ? '' : adding.name, baseUrl: adding.baseUrl, wire: adding.wire, authMode: adding.authMode ?? 'key', models: adding.models.join('\n'), key: '' }}

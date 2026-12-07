@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { DASHBOARD_CARD_WIDTH_LABELS, type DashboardCardId, type DashboardCardWidth } from '../utils/dashboardLayout';
@@ -19,7 +19,7 @@ interface DashboardDisplayPreferencesDialogProps {
   modules: DisplayPreferenceItem[];
   sources: DisplayPreferenceItem[];
   onClose: () => void;
-  onReset: () => void;
+  onReset: () => void | Promise<void>;
   onModuleVisible: (id: DashboardCardId, visible: boolean) => void;
   onModuleMove: (id: DashboardCardId, direction: -1 | 1) => void;
   onModuleWidth: (id: DashboardCardId, width: DashboardCardWidth) => void;
@@ -60,18 +60,96 @@ function PreferenceRows({ kind, items, onVisible, onMove, onWidth }: {
   </div>;
 }
 
+function tryFocusElement(element: HTMLElement | null | undefined): boolean {
+  if (!element || !element.isConnected) return false;
+  if ('disabled' in element && Boolean((element as HTMLButtonElement).disabled)) return false;
+  element.focus();
+  return document.activeElement === element;
+}
+
 export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPreferencesDialogProps) {
-  const { open, onClose } = props;
+  const { open, onClose, onReset } = props;
   const [activePanel, setActivePanel] = useState<'modules' | 'sources'>('modules');
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
+  const resetTriggerRef = useRef<HTMLButtonElement>(null);
+  const resetCancelRef = useRef<HTMLButtonElement>(null);
+  const resetConfirmGroupRef = useRef<HTMLSpanElement>(null);
+  const confirmingResetRef = useRef(false);
+  const resettingRef = useRef(false);
+  const pointerInsideResetRef = useRef(false);
+  const pendingResetFocusRef = useRef<'cancel' | 'trigger' | 'trigger-async' | null>(null);
   const tabRefs = useRef<Record<'modules' | 'sources', HTMLButtonElement | null>>({ modules: null, sources: null });
+
+  const dismissResetConfirm = useCallback(() => {
+    if (resettingRef.current) return;
+    pendingResetFocusRef.current = null;
+    confirmingResetRef.current = false;
+    setConfirmingReset(false);
+  }, []);
+
+  const cancelResetConfirm = useCallback(() => {
+    if (resettingRef.current) return;
+    pendingResetFocusRef.current = 'trigger';
+    confirmingResetRef.current = false;
+    setConfirmingReset(false);
+  }, []);
+
+  const requestResetConfirm = useCallback(() => {
+    if (resettingRef.current) return;
+    pendingResetFocusRef.current = 'cancel';
+    confirmingResetRef.current = true;
+    setConfirmingReset(true);
+  }, []);
+
+  const handleConfirmReset = useCallback(async () => {
+    if (resettingRef.current) return;
+    resettingRef.current = true;
+    setResetting(true);
+    try {
+      await onReset();
+    } finally {
+      resettingRef.current = false;
+      setResetting(false);
+      const active = document.activeElement;
+      const group = resetConfirmGroupRef.current;
+      const dialog = dialogRef.current;
+      const mayRestore = !active
+        || active === document.body
+        || active === document.documentElement
+        || (group !== null && group.contains(active))
+        || (dialog !== null && active === dialog);
+      pendingResetFocusRef.current = mayRestore ? 'trigger-async' : null;
+      confirmingResetRef.current = false;
+      setConfirmingReset(false);
+    }
+  }, [onReset]);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      confirmingResetRef.current = false;
+      resettingRef.current = false;
+      pendingResetFocusRef.current = null;
+      setConfirmingReset(false);
+      setResetting(false);
+      return;
+    }
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { onClose(); return; }
+      if (event.key === 'Escape') {
+        if (confirmingResetRef.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelResetConfirm();
+          return;
+        }
+        onClose();
+        return;
+      }
       if (event.key !== 'Tab') return;
       const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])') || []);
       if (!focusable.length) return;
@@ -83,7 +161,73 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
     };
     window.addEventListener('keydown', onKeyDown);
     return () => { window.removeEventListener('keydown', onKeyDown); previous?.focus(); };
-  }, [open, onClose]);
+  }, [open, onClose, cancelResetConfirm]);
+
+  useEffect(() => {
+    if (!open || !confirmingReset) return undefined;
+    let resetTimer: number | null = null;
+    const clearInsideFlag = () => {
+      if (resetTimer !== null) {
+        window.clearTimeout(resetTimer);
+        resetTimer = null;
+      }
+      pointerInsideResetRef.current = false;
+    };
+    const onPointerDown = (event: Event) => {
+      if (resettingRef.current) return;
+      const group = resetConfirmGroupRef.current;
+      if (!(event.target instanceof Node) || !group) return;
+      if (group.contains(event.target)) {
+        pointerInsideResetRef.current = true;
+        if (resetTimer !== null) window.clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(clearInsideFlag, 0);
+      } else {
+        clearInsideFlag();
+        dismissResetConfirm();
+      }
+    };
+    const onFocusIn = (event: Event) => {
+      if (resettingRef.current || pointerInsideResetRef.current) return;
+      const group = resetConfirmGroupRef.current;
+      if (event.target instanceof Node && group && !group.contains(event.target)) {
+        dismissResetConfirm();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('focusin', onFocusIn);
+    return () => {
+      clearInsideFlag();
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('mousedown', onPointerDown, true);
+      document.removeEventListener('focusin', onFocusIn);
+    };
+  }, [open, confirmingReset, dismissResetConfirm]);
+
+  useEffect(() => {
+    const pending = pendingResetFocusRef.current;
+    if (!pending) return;
+    if (pending === 'cancel' && confirmingReset) {
+      pendingResetFocusRef.current = null;
+      tryFocusElement(resetCancelRef.current);
+      return;
+    }
+    if ((pending === 'trigger' || pending === 'trigger-async') && !confirmingReset) {
+      pendingResetFocusRef.current = null;
+      if (pending === 'trigger-async') {
+        const active = document.activeElement;
+        const dialog = dialogRef.current;
+        if (active && active !== document.body && active !== document.documentElement && active !== dialog) {
+          return;
+        }
+      }
+      if (tryFocusElement(resetTriggerRef.current)) return;
+      if (tryFocusElement(doneRef.current)) return;
+      if (tryFocusElement(closeRef.current)) return;
+      dialogRef.current?.focus();
+    }
+  }, [confirmingReset]);
+
   const selectPanel = (panel: 'modules' | 'sources', focus = false) => {
     if (focus) tabRefs.current[panel]?.focus();
     setActivePanel(panel);
@@ -111,7 +255,51 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
         {activePanel === 'modules' ? <><h3>{t('displayPref.tab.modules')}</h3><p className="dashboard-preferences-note">{t('displayPref.modulesNote')}</p><PreferenceRows kind="card" items={props.modules} onVisible={(id, visible) => props.onModuleVisible(id as DashboardCardId, visible)} onMove={(id, direction) => props.onModuleMove(id as DashboardCardId, direction)} onWidth={(id, width) => props.onModuleWidth(id as DashboardCardId, width)} /></>
           : <><h3>{t('displayPref.tab.sources')}</h3>{props.sources.length ? <PreferenceRows kind="source" items={props.sources} onVisible={props.onSourceVisible} onMove={props.onSourceMove} /> : <p className="dashboard-preferences-empty">{t('displayPref.emptySources')}</p>}</>}
       </section>
-      <footer className="dashboard-preferences-footer"><button type="button" className="ghost-inline" onClick={props.onReset}><RotateCcw />{t('displayPref.reset')}</button><button type="button" className="secondary-inline" onClick={onClose}>{t('displayPref.done')}</button></footer>
+      <footer className="dashboard-preferences-footer">
+        {confirmingReset ? (
+          <span
+            ref={resetConfirmGroupRef}
+            className="dashboard-preferences-reset-confirm"
+            role="group"
+            aria-label={t('displayPref.resetConfirmGroup')}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.preventDefault();
+              event.stopPropagation();
+              cancelResetConfirm();
+            }}
+          >
+            <button
+              ref={resetCancelRef}
+              type="button"
+              className="ghost-inline"
+              disabled={resetting}
+              onClick={cancelResetConfirm}
+            >
+              {t('displayPref.resetCancel')}
+            </button>
+            <button
+              type="button"
+              className="danger-inline"
+              disabled={resetting}
+              aria-busy={resetting || undefined}
+              onClick={() => void handleConfirmReset()}
+            >
+              {resetting ? t('displayPref.resetting') : t('displayPref.resetConfirm')}
+            </button>
+          </span>
+        ) : (
+          <button
+            ref={resetTriggerRef}
+            type="button"
+            className="ghost-inline"
+            onClick={requestResetConfirm}
+          >
+            <RotateCcw />{t('displayPref.reset')}
+          </button>
+        )}
+        <button ref={doneRef} type="button" className="secondary-inline" onClick={onClose}>{t('displayPref.done')}</button>
+      </footer>
     </section>
   </div>;
 

@@ -9,6 +9,7 @@
 // 全仓库零引用（`npm run check:exports` 一直为此报 4 条），已整段删除。
 
 import { Route } from 'lucide-react';
+import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { brandIconSvg, type BrandIconId } from './brand/brandIcons';
 
 export type { BrandIconId } from './brand/brandIcons';
@@ -38,8 +39,9 @@ export function Seg<T extends string>({ value, options, onChange, label, size = 
   label: string;
   size?: 'sm' | 'md';
 }) {
+  const indicatorRef = useSegmentedIndicator<HTMLDivElement>();
   return (
-    <div className={`mw-seg ${size === 'sm' ? 'is-sm' : ''}`} role="radiogroup" aria-label={label}>
+    <div ref={indicatorRef} className={`mw-seg tl-seg ${size === 'sm' ? 'is-sm' : ''}`} role="radiogroup" aria-label={label}>
       {options.map((option) => (
         <button key={option.id} type="button" role="radio" aria-checked={value === option.id} className={value === option.id ? 'is-on' : ''} onClick={() => onChange(option.id)}>
           {option.label}

@@ -74,9 +74,8 @@ describe('CloudAccountSection', () => {
     expect(signUp).not.toHaveAttribute('aria-busy');
     expect(signUp).toHaveTextContent('注册');
 
-    const signOut = screen.getByRole('button', { name: '退出云端账户' });
-    expect(signOut).toBeDisabled();
-    expect(signOut).not.toHaveAttribute('aria-busy');
+    // 未登录态不渲染无效的「退出云端账户」按钮
+    expect(screen.queryByRole('button', { name: '退出云端账户' })).not.toBeInTheDocument();
 
     view.rerender(<CloudAccountSection {...props} busy={busyState()} />);
     expect(screen.getByRole('button', { name: '登录' })).toBeEnabled();
@@ -240,5 +239,58 @@ describe('CloudAccountSection', () => {
     expect(retryButton).toBeEnabled();
     expect(retryButton).toHaveAttribute('aria-describedby', 'cloud-status-gate-error');
     expect(screen.getByText(/当前授权周期内不会重复读取本机钥匙串/)).toHaveAttribute('id', 'cloud-status-gate-error');
+  });
+
+  it('按登录态条件渲染有效动作，消除无效的常驻禁用按钮', () => {
+    const baseProps = {
+      cloudConfig: { supabase_url: 'https://project.supabase.co', supabase_key: 'publishable-key' },
+      cloudStatus: { configured: true, authenticated: false, email: '', userId: '' },
+      authForm: { email: 'user@example.com', password: '' },
+      busy: busyState(false),
+      onConfigChange: vi.fn(),
+      onAuthFormChange: vi.fn(),
+      onClearPassword: vi.fn(),
+      onSaveConfig: vi.fn(),
+      onSync: vi.fn(),
+      onSignIn: vi.fn(),
+      onSignUp: vi.fn(),
+      onSignOut: vi.fn(),
+      configError: '',
+      authError: '',
+      setup: {
+        configured: true,
+        authenticated: false,
+        capabilityVerified: false,
+        firstSyncCompleted: false,
+        validating: false,
+        lastError: '',
+      },
+      onValidateCapability: vi.fn(),
+    };
+    const view = render(<CloudAccountSection {...baseProps} />);
+
+    // 未登录态：只显示登录/注册/保存连接配置与登录云端账户，不出现禁用的退出、验证与同步按钮
+    expect(screen.getByRole('button', { name: '登录云端账户' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '保存连接配置' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '登录' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '注册' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '退出云端账户' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '验证 Stats v2' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '立即同步云端数据' })).not.toBeInTheDocument();
+
+    // 已登录态：隐藏登录/注册/保存连接配置，只展示当前可用的退出、验证与同步动作
+    view.rerender(
+      <CloudAccountSection
+        {...baseProps}
+        cloudStatus={{ configured: true, authenticated: true, email: 'user@example.com', userId: 'u1' }}
+        setup={{ ...baseProps.setup, authenticated: true, capabilityVerified: true, firstSyncCompleted: true }}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: '登录' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '注册' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '保存连接配置' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '退出云端账户' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '立即同步云端数据' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '重新验证 Stats v2' })).toBeEnabled();
   });
 });

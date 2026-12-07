@@ -1,28 +1,28 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ToastMessage, ToastType } from '../types';
+import type { ToastType } from '../types';
+import { dismissActiveToast, enqueueToast, type QueuedToast } from '../utils/toastQueue';
 import { Toast, toastAutoDismissMs } from './Toast';
 
-function ToastHostHarness() {
-  const seqRef = useRef(0);
-  const [message, setMessage] = useState<(ToastMessage & { id: number }) | null>({
-    id: 1,
-    type: 'info',
-    text: '第一条通知',
-  });
+function ToastHostHarness({ initial }: { initial?: QueuedToast } = {}) {
+  const seqRef = useRef(1);
+  const [queue, setQueue] = useState<QueuedToast[]>([
+    initial ?? { id: 1, type: 'info', text: '第一条通知' },
+  ]);
+  const message = queue[0] ?? null;
   const [paused, setPaused] = useState(false);
 
   const push = useCallback((type: ToastType, text: string) => {
-    const id = ++seqRef.current + 1;
-    setMessage({ id, type, text });
+    const id = ++seqRef.current;
+    setQueue((current) => enqueueToast(current, { id, type, text }));
   }, []);
 
   useEffect(() => {
     if (!message || paused) return undefined;
     const activeId = message.id;
     const timer = window.setTimeout(() => {
-      setMessage((current) => (current?.id === activeId ? null : current));
+      setQueue((current) => dismissActiveToast(current, activeId));
     }, toastAutoDismissMs(message.type));
     return () => window.clearTimeout(timer);
   }, [message, paused]);
@@ -30,13 +30,18 @@ function ToastHostHarness() {
   return (
     <div>
       <button type="button" onClick={() => push('error', '第二条错误通知')}>推送新通知</button>
+      <button type="button" onClick={() => push('info', '后台静默扫描完成')}>推送后台提示</button>
       <section id="main-content" tabIndex={-1}>主内容</section>
       {message && (
         <Toast
           message={message}
+          pendingCount={Math.max(0, queue.length - 1)}
           onDismiss={() => {
-            setPaused(false);
-            setMessage(null);
+            setQueue((current) => {
+              const next = dismissActiveToast(current);
+              if (next.length === 0) setPaused(false);
+              return next;
+            });
           }}
           onPauseChange={setPaused}
         />
@@ -175,5 +180,22 @@ describe('Toast', () => {
     fireEvent.click(closeBtn);
     expect(onDismiss).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(document.getElementById('main-content'));
+  });
+
+  it('queues background info notices behind an active error notice and shows them in order after dismiss', () => {
+    vi.useFakeTimers();
+    render(<ToastHostHarness initial={{ id: 1, type: 'error', text: '同步失败：令牌失效' }} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('同步失败：令牌失效');
+    fireEvent.click(screen.getByRole('button', { name: '推送后台提示' }));
+
+    // 后台 info 不得冲掉当前未看完的 error，并展示待播数量角标
+    expect(screen.getByRole('alert')).toHaveTextContent('同步失败：令牌失效');
+    expect(screen.getByLabelText('另有 1 条提示待查看')).toHaveTextContent('+1');
+
+    // 手动关闭 error 后顺位展示排队的后台 info
+    fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
+    expect(screen.getByRole('status')).toHaveTextContent('后台静默扫描完成');
+    expect(screen.queryByLabelText(/另有 .* 条提示待查看/)).toBeNull();
   });
 });

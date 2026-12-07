@@ -14,6 +14,7 @@ import { UsageToolbar } from './components/usage/UsageToolbar';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
 import { Sidebar } from './components/Sidebar';
 import { Toast, toastAutoDismissMs } from './components/Toast';
+import { dismissActiveToast, enqueueToast, type QueuedToast } from './utils/toastQueue';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FirstRunGuide } from './features/onboarding/FirstRunGuide';
 import {
@@ -116,26 +117,30 @@ function MainApp() {
   });
   const [shareCardOpen, setShareCardOpen] = useState(false);
   const toastSeqRef = useRef(0);
-  const [message, setMessage] = useState<(ToastMessage & { id: number }) | null>(null);
+  const [toastQueue, setToastQueue] = useState<QueuedToast[]>([]);
+  const message = toastQueue[0] ?? null;
   const [toastPaused, setToastPaused] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null);
   const confirmationResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
   const showMessage = useCallback((type: ToastType, text: string) => {
     const id = ++toastSeqRef.current;
-    setMessage({ id, type, text });
+    setToastQueue((current) => enqueueToast(current, { id, type, text }));
   }, []);
   const setToastMessage = useCallback((next: ToastMessage | null) => {
     if (!next) {
       setToastPaused(false);
-      setMessage(null);
+      setToastQueue([]);
     } else {
       const id = ++toastSeqRef.current;
-      setMessage({ id, ...next });
+      setToastQueue((current) => enqueueToast(current, { id, ...next }));
     }
   }, []);
   const dismissMessage = useCallback(() => {
-    setToastPaused(false);
-    setMessage(null);
+    setToastQueue((current) => {
+      const next = dismissActiveToast(current);
+      if (next.length === 0) setToastPaused(false);
+      return next;
+    });
   }, []);
   // 每周一 / 每月 1 日后台生成报告提醒时（`period_report.rs`），开着的窗口也提示一次。
   useEffect(() => {
@@ -549,12 +554,12 @@ function MainApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
-  // Toast message auto-clear (pauses on hover/focus; old timer token never closes a newer notice)
+  // Toast message auto-clear (bounded queue; pauses on hover/focus; old timer token never closes a newer notice)
   useEffect(() => {
     if (!message || toastPaused) return undefined;
     const activeId = message.id;
     const timer = window.setTimeout(() => {
-      setMessage((current) => (current?.id === activeId ? null : current));
+      setToastQueue((current) => dismissActiveToast(current, activeId));
     }, toastAutoDismissMs(message.type));
     return () => window.clearTimeout(timer);
   }, [message, toastPaused]);
@@ -776,7 +781,7 @@ function MainApp() {
           }}
         />}
         <div className="toast-region" aria-live="polite" aria-atomic="true">
-          {message && <Toast message={message} onDismiss={dismissMessage} onPauseChange={setToastPaused} />}
+          {message && <Toast message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={dismissMessage} onPauseChange={setToastPaused} />}
         </div>
         <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
           {isUsageTab(activeTab) && (

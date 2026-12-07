@@ -131,6 +131,38 @@ describe('ProvidersPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看 DeepSeek 余额' }));
     await waitFor(() => expect(emit).toHaveBeenCalledWith('open-settings', { anchor: 'settings-quota' }));
   });
+
+  it('新增自定义供应商时按名称自动派生 ID，且 ID 字段默认折叠为高级项', async () => {
+    clearProviderDraft('new:custom');
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /添加供应商/ }));
+    fireEvent.click(screen.getByRole('button', { name: /自定义 OpenAI 兼容/ }));
+
+    // 默认折叠，不直接铺开技术性 ID 输入框
+    const toggle = screen.getByRole('button', { name: '展开或收起供应商 ID 高级设置' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText(/^ID/)).not.toBeInTheDocument();
+
+    // 输入名称自动派生 ID，并实时显示在高级项摘要中
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'My Team Gateway' } });
+    expect(toggle).toHaveTextContent('高级设置 · 标识：my-team-gateway');
+
+    // 展开后可手工覆写 ID，手工覆写后改名称不再覆盖 ID
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const idInput = screen.getByLabelText(/^ID/);
+    expect(idInput).toHaveValue('my-team-gateway');
+    fireEvent.change(idInput, { target: { value: 'corp-relay' } });
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Another Name' } });
+    expect(idInput).toHaveValue('corp-relay');
+
+    fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://corp.example/v1' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(api.upsertProvider).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'corp-relay',
+      name: 'Another Name',
+    })));
+  });
 });
 
 describe('供应商草稿与迟到保存', () => {
