@@ -191,4 +191,72 @@ describe('DashboardLayoutGrid', () => {
       vi.useRealTimers();
     }
   });
+
+  it('严格按 pointerId 隔离拖拽，且退出编辑后其他或原指针抬起绝不提交旧拖拽', () => {
+    const onMove = vi.fn();
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+    const rectById = new Map<string, number>([
+      ['metrics', 0],
+      ['trend', 120],
+      ['heatmap', 240],
+      ['tools', 360],
+    ]);
+    HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
+      const id = this.dataset?.layoutCard;
+      const top = id ? (rectById.get(id) ?? 0) : 0;
+      return { left: 0, top, right: 400, bottom: top + 100, width: 400, height: 100, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    };
+
+    try {
+      const { rerender } = render(
+        <DashboardLayoutGrid
+          cards={START}
+          editing
+          renderCard={id => <div data-testid={`card-${id}`}>{id}</div>}
+          emptyNote={() => ''}
+          onMove={onMove}
+          onVisible={vi.fn()}
+          onWidth={vi.fn()}
+        />,
+      );
+      const metricsHandle = screen.getByRole('button', { name: /移动卡片：统计条/ });
+
+      // 指针 1 起拖并移到 trend 下半部
+      fireEvent.pointerDown(metricsHandle, { button: 0, pointerId: 1, clientX: 20, clientY: 20 });
+      const move1 = new Event('pointermove', { bubbles: true });
+      Object.defineProperties(move1, {
+        pointerId: { value: 1 },
+        clientX: { value: 20 },
+        clientY: { value: 200 },
+      });
+      act(() => { window.dispatchEvent(move1); });
+
+      // 非起拖指针 2 抬起 -> 必须忽略，不提交也不结束指针 1
+      const up2WhileEditing = new Event('pointerup', { bubbles: true });
+      Object.defineProperty(up2WhileEditing, 'pointerId', { value: 2 });
+      act(() => { window.dispatchEvent(up2WhileEditing); });
+      expect(onMove).not.toHaveBeenCalled();
+
+      // 切 editing=false 结束编辑 -> 拖拽会话被清理，随后指针 1 或指针 2 抬起都绝不触发 onMove
+      rerender(
+        <DashboardLayoutGrid
+          cards={START}
+          editing={false}
+          renderCard={id => <div data-testid={`card-${id}`}>{id}</div>}
+          emptyNote={() => ''}
+          onMove={onMove}
+          onVisible={vi.fn()}
+          onWidth={vi.fn()}
+        />,
+      );
+      for (const pid of [2, 1]) {
+        const up = new Event('pointerup', { bubbles: true });
+        Object.defineProperty(up, 'pointerId', { value: pid });
+        act(() => { window.dispatchEvent(up); });
+      }
+      expect(onMove).not.toHaveBeenCalled();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect;
+    }
+  });
 });

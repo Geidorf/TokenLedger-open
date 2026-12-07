@@ -19,6 +19,10 @@ function ToastHostHarness({ initial }: { initial?: QueuedToast } = {}) {
   }, []);
 
   useEffect(() => {
+    if (!message) setPaused(false);
+  }, [message]);
+
+  useEffect(() => {
     if (!message || paused) return undefined;
     const activeId = message.id;
     const timer = window.setTimeout(() => {
@@ -37,11 +41,8 @@ function ToastHostHarness({ initial }: { initial?: QueuedToast } = {}) {
           message={message}
           pendingCount={Math.max(0, queue.length - 1)}
           onDismiss={() => {
-            setQueue((current) => {
-              const next = dismissActiveToast(current);
-              if (next.length === 0) setPaused(false);
-              return next;
-            });
+            const activeId = message.id;
+            setQueue((current) => dismissActiveToast(current, activeId));
           }}
           onPauseChange={setPaused}
         />
@@ -197,5 +198,17 @@ describe('Toast', () => {
     fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
     expect(screen.getByRole('status')).toHaveTextContent('后台静默扫描完成');
     expect(screen.queryByLabelText(/另有 .* 条提示待查看/)).toBeNull();
+  });
+
+  it('并发入队高优 error 后，旧关闭回调绑定原 id 不会误关新 error', () => {
+    let queue: QueuedToast[] = [{ id: 1, type: 'info', text: '旧普通提示' }];
+    const staleDismissId = queue[0].id;
+    // 在旧关闭回调执行前，高优 error 抢占队首
+    queue = enqueueToast(queue, { id: 2, type: 'error', text: '紧急错误' });
+    expect(queue[0].id).toBe(2);
+
+    // 携带旧 id=1 的手动关闭不得误删 id=2 的新 error
+    queue = dismissActiveToast(queue, staleDismissId);
+    expect(queue).toEqual([{ id: 2, type: 'error', text: '紧急错误' }]);
   });
 });

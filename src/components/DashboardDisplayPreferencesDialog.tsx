@@ -60,11 +60,19 @@ function PreferenceRows({ kind, items, onVisible, onMove, onWidth }: {
   </div>;
 }
 
+const DIALOG_FOCUSABLE_SELECTOR = 'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+
 function tryFocusElement(element: HTMLElement | null | undefined): boolean {
   if (!element || !element.isConnected) return false;
   if ('disabled' in element && Boolean((element as HTMLButtonElement).disabled)) return false;
   element.focus();
   return document.activeElement === element;
+}
+
+function isPointerTargetFocusable(target: EventTarget | null, dialog: HTMLElement | null): boolean {
+  if (!(target instanceof Element) || !dialog || !dialog.contains(target)) return false;
+  const focusable = target.closest(DIALOG_FOCUSABLE_SELECTOR);
+  return focusable !== null && dialog.contains(focusable);
 }
 
 export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPreferencesDialogProps) {
@@ -81,12 +89,19 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
   const confirmingResetRef = useRef(false);
   const resettingRef = useRef(false);
   const pointerInsideResetRef = useRef(false);
-  const pendingResetFocusRef = useRef<'cancel' | 'trigger' | 'trigger-async' | null>(null);
+  const pendingResetFocusRef = useRef<'cancel' | 'trigger' | 'trigger-async' | 'restore-if-lost' | null>(null);
   const tabRefs = useRef<Record<'modules' | 'sources', HTMLButtonElement | null>>({ modules: null, sources: null });
 
-  const dismissResetConfirm = useCallback(() => {
+  const restoreFocusInDialog = useCallback(() => {
+    if (tryFocusElement(resetTriggerRef.current)) return;
+    if (tryFocusElement(doneRef.current)) return;
+    if (tryFocusElement(closeRef.current)) return;
+    tryFocusElement(dialogRef.current);
+  }, []);
+
+  const dismissResetConfirm = useCallback((mode: 'none' | 'trigger' | 'restore-if-lost' = 'none') => {
     if (resettingRef.current) return;
-    pendingResetFocusRef.current = null;
+    pendingResetFocusRef.current = mode === 'none' ? null : mode;
     confirmingResetRef.current = false;
     setConfirmingReset(false);
   }, []);
@@ -151,10 +166,15 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
         return;
       }
       if (event.key !== 'Tab') return;
-      const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])') || []);
+      const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR) || []);
       if (!focusable.length) return;
       const index = focusable.indexOf(document.activeElement as HTMLElement);
-      if ((!event.shiftKey && index === focusable.length - 1) || (event.shiftKey && index <= 0)) {
+      if (index === -1) {
+        event.preventDefault();
+        focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
+        return;
+      }
+      if ((!event.shiftKey && index === focusable.length - 1) || (event.shiftKey && index === 0)) {
         event.preventDefault();
         focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
       }
@@ -176,6 +196,7 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
     const onPointerDown = (event: Event) => {
       if (resettingRef.current) return;
       const group = resetConfirmGroupRef.current;
+      const dialog = dialogRef.current;
       if (!(event.target instanceof Node) || !group) return;
       if (group.contains(event.target)) {
         pointerInsideResetRef.current = true;
@@ -183,14 +204,23 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
         resetTimer = window.setTimeout(clearInsideFlag, 0);
       } else {
         clearInsideFlag();
-        dismissResetConfirm();
+        // 点击遮罩外层会走 onClose；点击弹窗内不可聚焦目标（空白区/禁用控件）时，
+        // 原按钮卸载会让焦点掉到 BODY，须显式归还到弹窗内稳定控件；点击可聚焦目标时
+        // 仅在浏览器未交接焦点时兜底救回，不抢合法控件的焦点。
+        if (!dialog || !dialog.contains(event.target)) {
+          dismissResetConfirm('none');
+        } else if (isPointerTargetFocusable(event.target, dialog)) {
+          dismissResetConfirm('restore-if-lost');
+        } else {
+          dismissResetConfirm('trigger');
+        }
       }
     };
     const onFocusIn = (event: Event) => {
       if (resettingRef.current || pointerInsideResetRef.current) return;
       const group = resetConfirmGroupRef.current;
       if (event.target instanceof Node && group && !group.contains(event.target)) {
-        dismissResetConfirm();
+        dismissResetConfirm('none');
       }
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -206,11 +236,23 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
 
   useEffect(() => {
     const pending = pendingResetFocusRef.current;
-    if (!pending) return;
+    if (!pending) return undefined;
     if (pending === 'cancel' && confirmingReset) {
       pendingResetFocusRef.current = null;
       tryFocusElement(resetCancelRef.current);
-      return;
+      return undefined;
+    }
+    if (!confirmingReset && pending === 'restore-if-lost') {
+      pendingResetFocusRef.current = null;
+      const timer = window.setTimeout(() => {
+        const active = document.activeElement;
+        const dialog = dialogRef.current;
+        if (!dialog || !dialog.isConnected) return;
+        if (!active || active === document.body || active === document.documentElement || !dialog.contains(active)) {
+          restoreFocusInDialog();
+        }
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
     if ((pending === 'trigger' || pending === 'trigger-async') && !confirmingReset) {
       pendingResetFocusRef.current = null;
@@ -218,15 +260,13 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
         const active = document.activeElement;
         const dialog = dialogRef.current;
         if (active && active !== document.body && active !== document.documentElement && active !== dialog) {
-          return;
+          return undefined;
         }
       }
-      if (tryFocusElement(resetTriggerRef.current)) return;
-      if (tryFocusElement(doneRef.current)) return;
-      if (tryFocusElement(closeRef.current)) return;
-      dialogRef.current?.focus();
+      restoreFocusInDialog();
     }
-  }, [confirmingReset]);
+    return undefined;
+  }, [confirmingReset, restoreFocusInDialog]);
 
   const selectPanel = (panel: 'modules' | 'sources', focus = false) => {
     if (focus) tabRefs.current[panel]?.focus();

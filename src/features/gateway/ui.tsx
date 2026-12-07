@@ -51,6 +51,7 @@ export function CopyButton({ text, label, children }: { text: string; label: str
   });
   const [announcement, setAnnouncement] = useState('');
   const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
   const announceFrameRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -108,8 +109,9 @@ export function CopyButton({ text, label, children }: { text: string; label: str
         title={title}
         data-copy-state={feedback.status}
         onClick={() => {
+          const requestId = ++requestSeqRef.current;
           void writeClipboard(text).then((ok) => {
-            if (!mountedRef.current) return;
+            if (!mountedRef.current || requestSeqRef.current !== requestId) return;
             setFeedback((current) => ({
               status: ok ? 'copied' : 'failed',
               seq: current.seq + 1,

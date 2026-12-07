@@ -25,8 +25,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -86,8 +88,37 @@ class WideDashboardNativeTest {
         save("settings-844-landscape")
         compose.onNodeWithTag("wide-settings-content").performScrollToNode(hasText("退出登录"))
         compose.onNodeWithText("退出登录").assertIsDisplayed().performClick()
+        assertEquals("首次点击仅打开确认弹窗，不立即退出", 0, signOutCalls)
+        compose.onNodeWithText("确认退出登录？").assertIsDisplayed()
+        compose.onNode(hasAnyAncestor(isDialog()) and hasText("取消")).assertIsDisplayed().performClick()
+        assertEquals("点击取消后不退出", 0, signOutCalls)
+        compose.onNodeWithText("退出登录").assertIsDisplayed().performClick()
+        compose.onNodeWithText("确认退出登录？").assertIsDisplayed()
+        compose.onNode(hasAnyAncestor(isDialog()) and hasText("退出登录")).assertIsDisplayed().performClick()
         assertEquals(1, signOutCalls)
         save("settings-844-signout")
+    }
+
+    @Test
+    fun meTabSignOutRequiresDialogConfirmation() {
+        var signOutCalls = 0
+        mount(844.dp, 390.dp) {
+            screen(
+                ledgerSnapshotFixture(),
+                destination = MobileDestination.Me,
+                onSignOut = { signOutCalls++ }
+            )
+        }
+        val list = compose.onAllNodes(verticalList)[0]
+        list.performScrollToNode(hasText("退出登录"))
+        compose.onNodeWithText("退出登录").assertIsDisplayed().performClick()
+        assertEquals("首次点击我的页退出行不立即退出", 0, signOutCalls)
+        compose.onNodeWithText("确认退出登录？").assertIsDisplayed()
+        compose.onNode(hasAnyAncestor(isDialog()) and hasText("取消")).assertIsDisplayed().performClick()
+        assertEquals("取消后不退出", 0, signOutCalls)
+        compose.onNodeWithText("退出登录").assertIsDisplayed().performClick()
+        compose.onNode(hasAnyAncestor(isDialog()) and hasText("退出登录")).assertIsDisplayed().performClick()
+        assertEquals(1, signOutCalls)
     }
 
     @Test
@@ -291,6 +322,7 @@ class WideDashboardNativeTest {
     private fun screen(
         state: DashboardUiState,
         settings: Boolean = false,
+        destination: MobileDestination = MobileDestination.Usage,
         pane: InsightPane = InsightPane.Overview,
         appearance: LedgerAppearance = LedgerAppearance.Light,
         onLoadMore: () -> Unit = {},
@@ -326,7 +358,7 @@ class WideDashboardNativeTest {
                         onOpenLowPowerDisplay = {},
                         onRefresh = {},
                         onSignOut = onSignOut,
-                        initialDestination = MobileDestination.Usage,
+                        initialDestination = destination,
                         initialInsightPane = pane,
                         initialSettingsVisible = settings
                     )

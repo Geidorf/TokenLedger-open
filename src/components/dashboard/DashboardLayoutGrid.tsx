@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Eye, EyeOff, GripVertical } from 'lucide-react';
 import {
   DASHBOARD_CARDS,
@@ -47,6 +47,20 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
   const prevRectsRef = useRef(new Map<string, DOMRect>());
   const prevOrderKeyRef = useRef('');
   const flipCleanupRef = useRef<Array<() => void>>([]);
+  const activeDragCleanupRef = useRef<(() => void) | null>(null);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+
+  useEffect(() => {
+    if (!editing) {
+      activeDragCleanupRef.current?.();
+      setGrabbed(null);
+    }
+  }, [editing]);
+
+  useEffect(() => () => {
+    activeDragCleanupRef.current?.();
+  }, []);
   // 「至少保留一张」按当前真有内容的可见卡片算：热力图在短范围、Context 没有网关构成时都不渲染。
   const contents = new Map(cards.map(item => [item.id, renderCard(item.id)]));
   const shownCount = cards.filter(item => item.visible && contents.get(item.id) !== null).length;
@@ -251,16 +265,25 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
   };
 
   // 拖动时卡片不动，只在目标卡片边上画落点；松手才重排，命中测试不会被移动中的卡片干扰。
+  // 严格按起拖 pointerId 隔离，并在退出编辑、卸载、pointercancel 或 lostpointercapture 时幂等终止。
   const startPointerDrag = (event: ReactPointerEvent<HTMLButtonElement>, id: DashboardCardId) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !editingRef.current) return;
     event.preventDefault();
+    activeDragCleanupRef.current?.();
     const handle = event.currentTarget;
-    handle.setPointerCapture?.(event.pointerId);
+    const activePointerId = event.pointerId;
+    try {
+      handle.setPointerCapture?.(activePointerId);
+    } catch {
+      // 合成事件或不支持 pointer capture 的环境忽略
+    }
     const grid = handle.closest('.dashboard-layout-grid');
     let target: { id: DashboardCardId; after: boolean; axis: 'x' | 'y' } | null = null;
+    let finished = false;
     setGrabbed(null);
     setDraggingId(id);
     const onPointerMove = (move: PointerEvent) => {
+      if (move.pointerId !== activePointerId || !editingRef.current) return;
       const elements = Array.from(grid?.querySelectorAll<HTMLElement>('[data-layout-card]') ?? []);
       const hit = elements.find(element => {
         const rect = element.getBoundingClientRect();
@@ -282,14 +305,27 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
       target = next;
       setDropTarget(next);
     };
-    const finish = (commit: boolean) => {
+    const cancelOrFinishDrag = (commit: boolean) => {
+      if (finished) return;
+      finished = true;
+      if (activeDragCleanupRef.current === abortDrag) {
+        activeDragCleanupRef.current = null;
+      }
       window.removeEventListener('pointermove', onPointerMove, true);
       window.removeEventListener('pointerup', onPointerUp, true);
       window.removeEventListener('pointercancel', onPointerCancel, true);
       window.removeEventListener('keydown', onEscape, true);
+      handle.removeEventListener('lostpointercapture', onLostCapture);
+      try {
+        if (handle.hasPointerCapture?.(activePointerId)) {
+          handle.releasePointerCapture?.(activePointerId);
+        }
+      } catch {
+        // 节点已卸载或未持有捕获时忽略
+      }
       setDropTarget(null);
       setDraggingId(null);
-      if (!commit || !target) return;
+      if (!commit || !editingRef.current || !target) return;
       const rest = order.filter(item => item !== id);
       const to = rest.indexOf(target.id) + (target.after ? 1 : 0);
       if (to === order.indexOf(id)) return;
@@ -297,18 +333,31 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
       onMove(id, to);
       setAnnouncement(t('layoutGrid.pointerMoved', { label: labelOf(id), position: positionText(id, rest) }));
     };
-    const onPointerUp = () => finish(true);
-    const onPointerCancel = () => finish(false);
+    const abortDrag = () => cancelOrFinishDrag(false);
+    const onPointerUp = (up: PointerEvent) => {
+      if (up.pointerId !== activePointerId) return;
+      cancelOrFinishDrag(true);
+    };
+    const onPointerCancel = (cancel: PointerEvent) => {
+      if (cancel.pointerId !== activePointerId) return;
+      cancelOrFinishDrag(false);
+    };
+    const onLostCapture = (lost: PointerEvent) => {
+      if (lost.pointerId !== activePointerId) return;
+      cancelOrFinishDrag(false);
+    };
     const onEscape = (key: KeyboardEvent) => {
       if (key.key !== 'Escape') return;
       key.preventDefault();
       key.stopPropagation();
-      finish(false);
+      cancelOrFinishDrag(false);
     };
+    activeDragCleanupRef.current = abortDrag;
     window.addEventListener('pointermove', onPointerMove, true);
     window.addEventListener('pointerup', onPointerUp, true);
     window.addEventListener('pointercancel', onPointerCancel, true);
     window.addEventListener('keydown', onEscape, true);
+    handle.addEventListener('lostpointercapture', onLostCapture);
   };
 
   return (

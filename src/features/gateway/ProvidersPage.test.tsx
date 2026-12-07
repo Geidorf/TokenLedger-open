@@ -163,6 +163,46 @@ describe('ProvidersPage', () => {
       name: 'Another Name',
     })));
   });
+
+  it('延迟名单返回前阻断保存，名单到达后自动重算不撞已有 ID；手填重复或保留 ID 被拦截', async () => {
+    clearProviderDraft('new:deepseek');
+    clearProviderDraft('new:custom');
+    let resolveList!: (items: ProviderView[]) => void;
+    vi.mocked(api.listProviders).mockImplementationOnce(() => new Promise((resolve) => { resolveList = resolve; }));
+
+    renderPage();
+    // 1. 名单尚未返回时打开 DeepSeek 预设 -> 此时保存按钮禁用并提示等待名单
+    fireEvent.click(screen.getByRole('button', { name: /添加供应商/ }));
+    fireEvent.click(screen.getByRole('button', { name: /DeepSeek/ }));
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('正在读取现有供应商名单');
+
+    // 2. 延迟名单返回（已有 id = deepseek）-> 自动重算为 deepseek-2，避免覆盖已有供应商
+    await act(async () => { resolveList([deepseek, relay]); });
+    const toggle = screen.getByRole('button', { name: '展开或收起供应商 ID 高级设置' });
+    await waitFor(() => expect(toggle).toHaveTextContent('高级设置 · 标识：deepseek-2'));
+    expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
+
+    // 3. 手工输入已有 ID 或后端保留 ID ("group") -> 显示错误并禁用保存、阻止覆盖
+    fireEvent.click(toggle);
+    const idInput = screen.getByLabelText(/^ID/);
+    fireEvent.change(idInput, { target: { value: 'deepseek' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/已存在/);
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+
+    fireEvent.change(idInput, { target: { value: 'group' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/保留标识/);
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+
+    fireEvent.submit(idInput.closest('form')!);
+    expect(api.upsertProvider).not.toHaveBeenCalled();
+
+    // 改为未冲突 ID 后可正常保存
+    fireEvent.change(idInput, { target: { value: 'deepseek-alt' } });
+    expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(api.upsertProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'deepseek-alt' })));
+  });
 });
 
 describe('供应商草稿与迟到保存', () => {

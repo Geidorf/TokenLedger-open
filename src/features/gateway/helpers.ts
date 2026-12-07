@@ -47,13 +47,17 @@ export function parseModels(text: string): string[] {
   });
 }
 
+/** 后端保留的供应商 ID（见 `src-tauri/src/gateway/store.rs::validate_provider`）。 */
+export const RESERVED_PROVIDER_IDS: readonly string[] = ['group'];
+
 /** Lower-case id the backend accepts: 1–32 of a–z, 0–9 and '-'. */
 export function slugId(text: string, taken: string[] = []): string {
+  const blocked = new Set([...RESERVED_PROVIDER_IDS, ...taken]);
   const base = text.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || 'provider';
-  if (!taken.includes(base)) return base;
+  if (!blocked.has(base)) return base;
   for (let index = 2; index < 100; index += 1) {
     const candidate = `${base}-${index}`;
-    if (!taken.includes(candidate)) return candidate;
+    if (!blocked.has(candidate)) return candidate;
   }
   return `${base}-${Date.now().toString(36)}`.slice(0, 32);
 }

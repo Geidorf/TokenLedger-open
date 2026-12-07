@@ -135,12 +135,8 @@ function MainApp() {
       setToastQueue((current) => enqueueToast(current, { id, ...next }));
     }
   }, []);
-  const dismissMessage = useCallback(() => {
-    setToastQueue((current) => {
-      const next = dismissActiveToast(current);
-      if (next.length === 0) setToastPaused(false);
-      return next;
-    });
+  const dismissMessage = useCallback((expectedId?: number) => {
+    setToastQueue((current) => dismissActiveToast(current, expectedId));
   }, []);
   // 每周一 / 每月 1 日后台生成报告提醒时（`period_report.rs`），开着的窗口也提示一次。
   useEffect(() => {
@@ -554,6 +550,11 @@ function MainApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
+  // Toast 队列清空时在副作用中复位暂停标记，保持队列 state updater 纯函数
+  useEffect(() => {
+    if (!message) setToastPaused(false);
+  }, [message]);
+
   // Toast message auto-clear (bounded queue; pauses on hover/focus; old timer token never closes a newer notice)
   useEffect(() => {
     if (!message || toastPaused) return undefined;
@@ -781,7 +782,7 @@ function MainApp() {
           }}
         />}
         <div className="toast-region" aria-live="polite" aria-atomic="true">
-          {message && <Toast message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={dismissMessage} onPauseChange={setToastPaused} />}
+          {message && <Toast message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message.id)} onPauseChange={setToastPaused} />}
         </div>
         <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
           {isUsageTab(activeTab) && (

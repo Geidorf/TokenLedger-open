@@ -111,4 +111,36 @@ describe('CopyButton', () => {
     act(() => { vi.advanceTimersByTime(800); });
     expect(btn).toHaveAttribute('data-copy-state', 'idle');
   });
+
+  it('连续点击时乱序返回的旧剪贴板 Promise 不覆盖最新一次结果', async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    let resolveSecond!: () => void;
+    const writeText = vi.fn<() => Promise<void>>()
+      .mockImplementationOnce(() => new Promise<void>((_res, rej) => { rejectFirst = rej; }))
+      .mockImplementationOnce(() => new Promise<void>((res) => { resolveSecond = res; }));
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(<CopyButton text="abc" label="复制" />);
+    const btn = screen.getByRole('button', { name: '复制' });
+
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+
+    // 第二次先成功
+    await act(async () => {
+      resolveSecond();
+      await Promise.resolve();
+    });
+    expect(btn).toHaveAttribute('data-copy-state', 'copied');
+
+    // 第一次迟到失败 -> 必须忽略，不覆盖已成功的 copied 状态
+    await act(async () => {
+      rejectFirst(new Error('late failure'));
+      await Promise.resolve();
+    });
+    expect(btn).toHaveAttribute('data-copy-state', 'copied');
+  });
 });

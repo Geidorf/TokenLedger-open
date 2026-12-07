@@ -6,7 +6,7 @@ import { BrandIcon } from '../../components/kit';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteProvider, listProviders, setProviderKey, upsertProvider } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
-import { parseModels, slugId } from './helpers';
+import { parseModels, RESERVED_PROVIDER_IDS, slugId } from './helpers';
 import { hostOf, PROVIDER_PRESET_GROUPS, type ProviderPreset } from './presets';
 import { healthByProvider, HealthBadge, HealthDetail, HealthSpark, ProbeBar, useHealthReport } from './ProviderHealth';
 import type { ProviderHealth, ProviderRecord, ProviderView, WireApi } from './types';
@@ -91,11 +91,25 @@ interface FormState {
   key: string;
 }
 
-function ProviderForm({ target, initial, isNew, takenIds = [], hasKey, busy, onSubmit, onBack, onDeleteKey }: {
+function newProviderIdError(id: string, takenIds: readonly string[]): string {
+  const trimmed = id.trim();
+  if (!trimmed) return '';
+  if (RESERVED_PROVIDER_IDS.includes(trimmed)) {
+    return t('providers.form.idReserved', { id: trimmed });
+  }
+  if (takenIds.includes(trimmed)) {
+    return t('providers.form.idConflict', { id: trimmed });
+  }
+  return '';
+}
+
+function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listReady = true, hasKey, busy, onSubmit, onBack, onDeleteKey }: {
   target: string;
   initial: FormState;
+  baseSlug: string;
   isNew: boolean;
   takenIds?: string[];
+  listReady?: boolean;
   hasKey: boolean;
   busy: boolean;
   onSubmit: (form: FormState) => void;
@@ -108,6 +122,31 @@ function ProviderForm({ target, initial, isNew, takenIds = [], hasKey, busy, onS
   const [form, setForm] = useState<FormState>(() => ({ ...initial, ...draft, key: '' }));
   const [idEditedManually, setIdEditedManually] = useState(() => Boolean(draft?.id && draft.id !== initial.id));
   const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(draft?.id && draft.id !== initial.id));
+  const [idError, setIdError] = useState('');
+
+  // 名单延迟返回或更新时：新增模式下若用户尚未手改 ID（或草稿未手改），自动重算不冲突且避开保留字的 ID。
+  useEffect(() => {
+    if (!isNew) return;
+    const conflict = newProviderIdError(form.id, takenIds);
+    if (!idEditedManually) {
+      if (conflict) {
+        const nextId = slugId(form.name.trim() || baseSlug, takenIds);
+        setForm((current) => {
+          if (current.id === nextId) return current;
+          const next = { ...current, id: nextId };
+          writeProviderDraft(target, next);
+          return next;
+        });
+      }
+      setIdError('');
+    } else if (conflict) {
+      setIdError(conflict);
+      setAdvancedOpen(true);
+    } else {
+      setIdError('');
+    }
+  }, [isNew, takenIds, idEditedManually, form.id, form.name, baseSlug, target]);
+
   const set = (patch: Partial<FormState>) => setForm((current) => {
     const next = { ...current, ...patch };
     writeProviderDraft(target, next);
@@ -118,7 +157,7 @@ function ProviderForm({ target, initial, isNew, takenIds = [], hasKey, busy, onS
       const next: FormState = { ...current, name };
       if (isNew && !idEditedManually) {
         const source = name.trim();
-        next.id = source ? slugId(source, takenIds) : initial.id;
+        next.id = slugId(source || baseSlug, takenIds);
       }
       writeProviderDraft(target, next);
       return next;
@@ -126,11 +165,21 @@ function ProviderForm({ target, initial, isNew, takenIds = [], hasKey, busy, onS
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (disabled) return;
-    const normalizedId = form.id.trim() || slugId(form.name.trim() || initial.id, takenIds);
+    if (disabled || (isNew && !listReady)) return;
+    const normalizedId = form.id.trim() || slugId(form.name.trim() || baseSlug, takenIds);
+    if (isNew) {
+      const conflict = newProviderIdError(normalizedId, takenIds);
+      if (conflict) {
+        setIdError(conflict);
+        setAdvancedOpen(true);
+        return;
+      }
+    }
+    setIdError('');
     onSubmit({ ...form, id: normalizedId });
     setForm((current) => ({ ...current, key: '' }));
   };
+  const saveBlockedByList = isNew && !listReady;
   return (
     <form className="mw-add-form" onSubmit={submit}>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'contents' }}>
@@ -169,24 +218,32 @@ function ProviderForm({ target, initial, isNew, takenIds = [], hasKey, busy, onS
               <span>ID</span>
               <input
                 value={form.id}
+                aria-invalid={Boolean(idError) || undefined}
+                aria-describedby={idError ? 'provider-id-error' : undefined}
                 onChange={(event) => {
+                  const nextId = event.target.value;
                   setIdEditedManually(true);
-                  set({ id: event.target.value });
+                  setIdError(newProviderIdError(nextId, takenIds));
+                  set({ id: nextId });
                 }}
                 required
               />
               <small>{t('providers.form.idHint')}</small>
+              {idError && <p className="mw-note is-danger" id="provider-id-error" role="alert">{idError}</p>}
             </label>
           )}
         </div>
+      )}
+      {saveBlockedByList && (
+        <p className="mw-note" role="status">{t('providers.form.waitList')}</p>
       )}
       {form.authMode !== 'none' && hasKey && onDeleteKey && (
         <div className="mw-key-row"><KeyRound className="h-4 w-4" aria-hidden="true" /><span>{t('providers.key.set')}</span><button type="button" className="mw-btn is-ghost" disabled={busy} onClick={onDeleteKey}>{t('providers.form.deleteKey')}</button></div>
       )}
       <div className="mw-form-actions">
         {onBack && <button type="button" className="mw-btn is-ghost" onClick={onBack}>{t('providers.form.back')}</button>}
-        <button type="button" className="mw-btn is-ghost" disabled={disabled} onClick={() => { clearProviderDraft(target); setIdEditedManually(false); setForm({ ...initial, key: '' }); }}>{t('providers.form.discard')}</button>
-        <button type="submit" className="mw-btn is-primary" disabled={disabled}>{disabled ? t('providers.form.saving') : t('providers.form.save')}</button>
+        <button type="button" className="mw-btn is-ghost" disabled={disabled} onClick={() => { clearProviderDraft(target); setIdEditedManually(false); setIdError(''); setForm({ ...initial, key: '' }); }}>{t('providers.form.discard')}</button>
+        <button type="submit" className="mw-btn is-primary" disabled={disabled || saveBlockedByList || Boolean(idError)}>{disabled ? t('providers.form.saving') : t('providers.form.save')}</button>
       </div>
       </fieldset>
     </form>
@@ -269,10 +326,22 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   };
 
   const save = async (form: FormState, existing: ProviderView | null, target: string) => {
+    const targetId = existing?.id ?? form.id.trim();
+    if (!existing) {
+      if (providers === null || loadError) {
+        onNotify('error', t('providers.form.waitList'));
+        return;
+      }
+      const conflict = newProviderIdError(targetId, takenIds);
+      if (conflict) {
+        onNotify('error', conflict);
+        return;
+      }
+    }
     if (!beginProviderSave(target)) return;
     const session = editSession.current;
     const record: ProviderRecord = {
-      id: existing?.id ?? form.id.trim(),
+      id: targetId,
       name: form.name.trim(),
       baseUrl: form.baseUrl.trim(),
       wire: form.wire,
@@ -364,8 +433,10 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
             <ProviderForm
               key={adding.id}
               target={`new:${adding.id}`}
+              baseSlug={adding.custom ? 'custom' : adding.id}
               isNew
               takenIds={takenIds}
+              listReady={providers !== null && !loadError}
               hasKey={false}
               busy={busy || saving}
               initial={{ id: slugId(adding.custom ? 'custom' : adding.id, takenIds), name: adding.custom ? '' : adding.name, baseUrl: adding.baseUrl, wire: adding.wire, authMode: adding.authMode ?? 'key', models: adding.models.join('\n'), key: '' }}
@@ -381,6 +452,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
           <ProviderForm
             key={editing.id}
             target={`edit:${editing.id}`}
+            baseSlug={editing.id}
             isNew={false}
             hasKey={editing.hasKey}
             busy={busy || saving}
