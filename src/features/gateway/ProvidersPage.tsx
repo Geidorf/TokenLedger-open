@@ -114,13 +114,15 @@ function newProviderIdError(id: string, takenIds: readonly string[]): string {
   return '';
 }
 
-function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listReady = true, hasKey, busy, onSubmit, onBack, onDeleteKey }: {
+function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listReady = true, loadError = '', onRetryLoad, hasKey, busy, onSubmit, onBack, onDeleteKey }: {
   target: string;
   initial: FormState;
   baseSlug: string;
   isNew: boolean;
   takenIds?: string[];
   listReady?: boolean;
+  loadError?: string;
+  onRetryLoad?: () => void;
   hasKey: boolean;
   busy: boolean;
   onSubmit: (form: FormState) => void;
@@ -246,7 +248,18 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
         </div>
       )}
       {saveBlockedByList && (
-        <p className="mw-note" role="status">{t('providers.form.waitList')}</p>
+        loadError ? (
+          <p className="mw-note is-danger" role="alert">
+            {t('providers.loadFailed', { error: loadError })}{' '}
+            {onRetryLoad && (
+              <button type="button" className="mw-btn is-ghost" onClick={onRetryLoad}>
+                {t('providers.retry')}
+              </button>
+            )}
+          </p>
+        ) : (
+          <p className="mw-note" role="status">{t('providers.form.waitList')}</p>
+        )
       )}
       {form.authMode !== 'none' && hasKey && onDeleteKey && (
         <div className="mw-key-row"><KeyRound className="h-4 w-4" aria-hidden="true" /><span>{t('providers.key.set')}</span><button type="button" className="mw-btn is-ghost" disabled={busy} onClick={onDeleteKey}>{t('providers.form.deleteKey')}</button></div>
@@ -414,13 +427,19 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
       const ok = await run(async () => {
         const next = await upsertProvider(record);
         if (form.key.trim()) {
+          // 供应商主体一经落盘即刻推进写入代次并同步快照，避免写 key 或尾部刷新失败时退回旧名单。
+          commitProviders(next);
           try {
             await setProviderKey(record.id, form.key.trim());
           } catch (error) {
-            commitProviders(next);
             throw new Error(t('providers.toast.keyFailed', { error: userFacingErrorText(error) }));
           }
-          return listProviders();
+          try {
+            return await listProviders();
+          } catch (error) {
+            if (mounted.current) setLoadError(userFacingErrorText(error));
+            throw error;
+          }
         }
         return next;
       }, t(existing ? 'providers.toast.saved' : 'providers.toast.added', { name: record.name }));
@@ -498,6 +517,8 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
               isNew
               takenIds={takenIds}
               listReady={listFresh}
+              loadError={loadError}
+              onRetryLoad={() => { void load(); }}
               hasKey={false}
               busy={busy || saving}
               initial={{ id: slugId(adding.custom ? 'custom' : adding.id, takenIds), name: adding.custom ? '' : adding.name, baseUrl: adding.baseUrl, wire: adding.wire, authMode: adding.authMode ?? 'key', models: adding.models.join('\n'), key: '' }}
