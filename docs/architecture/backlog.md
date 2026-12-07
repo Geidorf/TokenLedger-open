@@ -17,14 +17,13 @@
 
 | 编号 | 事项 | 现状与体量/影响 | 推荐选项 | 详述 |
 |---|---|---|---|---|
-| **1. 截图回归** | Android 10 张 `Share*` 分享海报/导出截图基线失败 | 2026-12-06 逐张核对 diff 定性：全部 10 张差异唯一来源为 `7da7548f`（ADR-ARCH-497）将海报缓存复用率统一至 1 位小数（`19% → 19.0%`），无 locale 缺失或版式退化 | **可直接重录 10 张参考金图拉绿**（属预期文案/数值格式变化） | 见下文「待平台验收窗口」 |
-| **2. (0)** | 公开仓库红线敏感词存量 | 全树 **64 文件 / 524 处**存量已由 `--tree-ratchet` 双向棘轮锁住；其中文档与标识符低风险，少量涉及已落库 Supabase 迁移名与枚举值 | **推荐分两步**：先清理文档与前后端/测试标识符并同步收紧基线；数据库枚举采用「新增中性取值 + 双写兼容」过渡，不改历史迁移文件名 | 见下文 `(0)` |
-| **3. (W4)** | 锁屏 3 个未接线路板（`wallpaper/lockscreen.rs`） | 3 个 `#[allow(dead_code)]` 函数共 **336 行**；前 2 个已有 `summary_card` 替代，第 3 个（工具分布）无替代，三者构成一整套可选版式 | **产品定「要不要做可选锁屏版式」**：不做则整套净删 336 行；要做则整套保留 | 见下文 `(W4)` |
-| **4. (R) / 壁纸** | 原生壁纸、古典引文与海报的 i18n 口径 | Android 余下 116 条中 **45 条**（`DailyQuote` 25 + 壁纸 20）待拍板；桌面原生壁纸 **43 条**卡在「语言未进 `AppSettings`，定时刷新无前端」；桌面海报 `shareSummary` 51 条同属此档 | **推荐明确按表面定口径**：导出模板/壁纸/古典引文保持固定中文（无需改 `AppSettings` schema）；若确定壁纸/海报需跟随界面语言，再单开 schema 迁移与资源化任务 | 见下文 `(R)` 与「原生壁纸渲染器」 |
-| **5. (W3)** | 1 个零生产调用命令 `detect_scan_agents` | 原 5 个死命令已删 4 个，仅剩 `detect_scan_agents` 无前端调用（底层 `scanner::detect_local_agents()` 仍存在） | 确认是否预留给未来设置页引导；若无近期计划则连同注册/ACL/mock 一并删除 | 见下文 `(W3)` |
-| **6. (X)** | Android 三份 `*ReadFailure` 枚举与 `classify` | 已消除 `WallpaperReader` 的重复判断；三份枚举结构相同但 `render()` 映射到三套不同资源键 | **推荐维持现状**：仅保留已完成的 `classify` 纠偏，不为省少量样板把三个独立读取面的失败语义硬合为一处 | 见下文 `(X)` |
-| **7. (S)** | Android 剩余未接线 `@Composable` 组件（6+ 个） | 如 `V2ToolSourceRows`(271)、`V2DonutChart`(151)、`V2QuotaWindow`(136) 等，无已生效替代物（已替代的 `V2QueryContext` 已删） | 确认哪些属于待开发屏幕的预留件、哪些已放弃；未明确放弃前保持不动 | 见下文 `(S)` |
-| **8. (F) / (Z) / 指标键** | 低优先编码约定与局部权衡 | `(F)` 样式三种写法（固定值内联仅剩 3 处）；`(Z)` `commands/mod.rs` 9 行 SQL 重复已有单测防漂移；「有效 Token」等指标名多键并存 | **均推荐维持现状**：收益低于引入全局约定或 Rust 宏的复杂度；仅在未来有统一设计规范窗口时再议 | 见下文 `(F)` / `(Z)` /「待办：有效 Token」 |
+| **1. (0)** | 公开仓库红线敏感词存量 | 全树 **64 文件 / 524 处**存量已由 `--tree-ratchet` 双向棘轮锁住；其中文档与标识符低风险，少量涉及已落库 Supabase 迁移名与枚举值 | **推荐分两步**：先清理文档与前后端/测试标识符并同步收紧基线；数据库枚举采用「新增中性取值 + 双写兼容」过渡，不改历史迁移文件名 | 见下文 `(0)` |
+| **2. (W4)** | 锁屏 3 个未接线路板（`wallpaper/lockscreen.rs`） | 3 个 `#[allow(dead_code)]` 函数共 **336 行**；前 2 个已有 `summary_card` 替代，第 3 个（工具分布）无替代，三者构成一整套可选版式 | **产品定「要不要做可选锁屏版式」**：不做则整套净删 336 行；要做则整套保留 | 见下文 `(W4)` |
+| **3. (R) / 壁纸** | 原生壁纸、古典引文与海报的 i18n 口径 | Android 余下 116 条中 **45 条**（`DailyQuote` 25 + 壁纸 20）待拍板；桌面原生壁纸 **43 条**卡在「语言未进 `AppSettings`，定时刷新无前端」；桌面海报 `shareSummary` 51 条同属此档 | **推荐明确按表面定口径**：导出模板/壁纸/古典引文保持固定中文（无需改 `AppSettings` schema）；若确定壁纸/海报需跟随界面语言，再单开 schema 迁移与资源化任务 | 见下文 `(R)` 与「原生壁纸渲染器」 |
+| **4. (W3)** | 1 个零生产调用命令 `detect_scan_agents` | 原 5 个死命令已删 4 个，仅剩 `detect_scan_agents` 无前端调用（底层 `scanner::detect_local_agents()` 仍存在） | 确认是否预留给未来设置页引导；若无近期计划则连同注册/ACL/mock 一并删除 | 见下文 `(W3)` |
+| **5. (X)** | Android 三份 `*ReadFailure` 枚举与 `classify` | 已消除 `WallpaperReader` 的重复判断；三份枚举结构相同但 `render()` 映射到三套不同资源键 | **推荐维持现状**：仅保留已完成的 `classify` 纠偏，不为省少量样板把三个独立读取面的失败语义硬合为一处 | 见下文 `(X)` |
+| **6. (S)** | Android 剩余未接线 `@Composable` 组件（6+ 个） | 如 `V2ToolSourceRows`(271)、`V2DonutChart`(151)、`V2QuotaWindow`(136) 等，无已生效替代物（已替代的 `V2QueryContext` 已删） | 确认哪些属于待开发屏幕的预留件、哪些已放弃；未明确放弃前保持不动 | 见下文 `(S)` |
+| **7. (F) / (Z) / 指标键** | 低优先编码约定与局部权衡 | `(F)` 样式三种写法（固定值内联仅剩 3 处）；`(Z)` `commands/mod.rs` 9 行 SQL 重复已有单测防漂移；「有效 Token」等指标名多键并存 | **均推荐维持现状**：收益低于引入全局约定或 Rust 宏的复杂度；仅在未来有统一设计规范窗口时再议 | 见下文 `(F)` / `(Z)` /「待办：有效 Token」 |
 
 ## 已完成项去哪了
 
@@ -1097,23 +1096,7 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 
 ## 待平台验收窗口（本机 Android 门禁：编译/单测/lint/打包/**截图回归都可跑**；真机与 Supabase 容器仍不可）
 
-> **2026-12-05 复测：截图回归不是 0 失败了。** `node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest`
-> 现在是 **344 项 / 10 失败**，全部集中在 `LedgerDashboardScreenshotTestKt` 的 `Share*`（分享海报与导出）：
-> `SharePosterLight390`、`SharePosterFontScale200`、`ShareScorecardExport1080`、`ShareSignalExport1080`、
-> `ShareAchievementPoster390`、`ShareScorecardLongHeroExport1080`、`ShareReceiptPoster390`、
-> `ShareSignalPoster390`、`SharePosterPicker390`、`ShareJournalPoster390`。
->
-> **已确认与近期改动无关**：在未改动的干净提交（`5ee24a90` 的前一个提交）上跑同一命令，
-> 同样 344 项 / 10 失败（用 `git stash push -- <路径>` 临时收起改动后对照，再 `stash pop` 取回）。
-> 所以这是**既有基线失败**，不是某一批熵治理引入的。
->
-> **2026-12-06 定性结论**：逐张复测并核对全部 10 张 `Share*` diff（含 `ShareScorecardExport1080`、
-> `ShareSignalExport1080` 与 7 张 picker 缩略图），全部 10 张差异唯一来源为 `7da7548f`（ADR-ARCH-497）将
-> `ShareSummary.cacheReusePercent` 从整数改为保留 1 位小数（与桌面端统一），导致海报中「缓存复用率」
-> 由 `19%` 渲染为 `19.0%`；所有预览均已带 `locale = "zh-rCN"`，无英文退化或版式回归。
-> 属**预期数值格式变化**，可安全直接重录 10 张参考金图拉绿。
->
-> **待办**：执行重录 10 张参考金图拉绿（在重录前，**读这条的人不要把「截图回归红」当成自己改动的信号**——先看失败的是不是 `Share*`）。
+> **2026-12-07 已拉绿（344 项 / 0 失败）**：已重录上述 10 张 `Share*` 参考金图（唯一变更来自 `7da7548f` 将 `ShareSummary.cacheReusePercent` 统一为 1 位小数，`19% → 19.0%`，零版式退化），并以 `npm run android:screenshot` 复测通过 **344 项 / 0 失败**。
 
 > **2026-12-03 更正**：早先这条写着「截图回归不可」。它在 macOS + Android SDK 的机器上**能跑**：
 > `npm run android:screenshot` 实测 344 项 **0 失败**（ADR-ARCH-232 / 237），并按「预览里有非 Latin 字符就补
