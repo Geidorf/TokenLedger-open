@@ -29,6 +29,8 @@
     <string name="me_section_data">数据</string>
     <string name="me_section_help">帮助</string>
     <string name="me_sign_out">退出登录</string>
+    <string name="me_sign_out_confirm_title">确认退出登录？</string>
+    <string name="me_sign_out_confirm_body">退出后会清除本机登录态，外观与偏好设置不受影响；随时可重新登录。</string>
     <string name="me_back_to_me">返回我的</string>
     <string name="me_cloud_sync">云端同步</string>
     <string name="me_refreshing">刷新中</string>

@@ -29,6 +29,8 @@
     <string name="me_section_data">Data</string>
     <string name="me_section_help">Help</string>
     <string name="me_sign_out">Sign out</string>
+    <string name="me_sign_out_confirm_title">Sign out?</string>
+    <string name="me_sign_out_confirm_body">Signing out clears the session on this device. Your appearance and preferences stay intact, and you can sign back in anytime.</string>
     <string name="me_back_to_me">Back to Me</string>
     <string name="me_cloud_sync">Cloud sync</string>
     <string name="me_refreshing">Refreshing</string>

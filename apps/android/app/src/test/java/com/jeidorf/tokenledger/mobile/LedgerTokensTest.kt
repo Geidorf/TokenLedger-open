@@ -653,9 +653,9 @@ class LedgerTokensTest {
     @Test
     fun motionTokensMatchTheDesktopPrimitives() {
         assertEquals(
-            listOf(90, 120, 150, 180, 180, 220, 240, 320, 40, 4, 480, 300, 1800, 900),
+            listOf(90, 90, 120, 150, 180, 180, 220, 240, 320, 40, 4, 480, 300, 1800, 900),
             listOf(
-                LedgerMotion.PRESS_MILLIS, LedgerMotion.FAST_MILLIS, LedgerMotion.POP_MILLIS,
+                LedgerMotion.PRESS_MILLIS, LedgerMotion.EXIT_MILLIS, LedgerMotion.FAST_MILLIS, LedgerMotion.POP_MILLIS,
                 LedgerMotion.UPDATE_MILLIS, LedgerMotion.STANDARD_MILLIS, LedgerMotion.INDICATOR_MILLIS,
                 LedgerMotion.EMPHASIZED_MILLIS, LedgerMotion.GROW_MILLIS, LedgerMotion.STAGGER_MILLIS,
                 LedgerMotion.STAGGER_MAX_ITEMS, LedgerMotion.CHART_REVEAL_MILLIS,

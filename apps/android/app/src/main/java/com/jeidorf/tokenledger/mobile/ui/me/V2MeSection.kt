@@ -103,6 +103,7 @@ import com.jeidorf.tokenledger.mobile.ui.onboarding.doneCount
 import com.jeidorf.tokenledger.mobile.ui.onboarding.rememberV2DeviceFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.v2OnboardingFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.v2OnboardingSteps
+import com.jeidorf.tokenledger.mobile.ui.settings.V2SignOutConfirmDialog
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
@@ -182,12 +183,33 @@ internal fun LazyListScope.v2MeItems(
             item(key = "me-help", contentType = "group") { V2MeHelpCard(palette, state, stats) }
             if (state.session != null) {
                 item(key = "me-sign-out", contentType = "group") {
-                    V2MeGroup(palette) {
-                        V2MeRow(palette, title = stringResource(R.string.me_sign_out), titleColor = palette.danger, onClick = actions.onSignOut)
-                    }
+                    V2MeSignOutRow(palette, actions.onSignOut)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun V2MeSignOutRow(palette: MobileV2Palette, onSignOut: () -> Unit) {
+    var confirmOpen by rememberSaveable { mutableStateOf(false) }
+    V2MeGroup(palette) {
+        V2MeRow(
+            palette,
+            title = stringResource(R.string.me_sign_out),
+            titleColor = palette.danger,
+            onClick = { confirmOpen = true }
+        )
+    }
+    if (confirmOpen) {
+        V2SignOutConfirmDialog(
+            palette = palette,
+            onDismiss = { confirmOpen = false },
+            onConfirm = {
+                confirmOpen = false
+                onSignOut()
+            }
+        )
     }
 }
 

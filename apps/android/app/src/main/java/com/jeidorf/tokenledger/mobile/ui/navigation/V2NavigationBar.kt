@@ -1,9 +1,11 @@
 package com.jeidorf.tokenledger.mobile.ui.navigation
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +43,7 @@ import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
+import com.jeidorf.tokenledger.mobile.ui.foundation.pressScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
@@ -122,6 +126,7 @@ private fun RowScope.V2DockItem(
 ) {
     val tokens = palette.tokens
     val motion = ledgerMotionEnabled(tokens.isEInk)
+    val interactionSource = remember { MutableInteractionSource() }
     val fill by animateColorAsState(
         if (isSelected) v2DockSelectedFill(palette) else Color.Transparent,
         animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
@@ -140,10 +145,16 @@ private fun RowScope.V2DockItem(
         modifier = modifier
             .weight(1f)
             .heightIn(min = 48.dp)
+            .pressScale(interactionSource, motion)
             .clip(RoundedCornerShape(DockItemRadius))
             .background(fill)
             .semantics { selected = isSelected }
-            .clickable(role = Role.Tab, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Tab,
+                onClick = onClick
+            )
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)

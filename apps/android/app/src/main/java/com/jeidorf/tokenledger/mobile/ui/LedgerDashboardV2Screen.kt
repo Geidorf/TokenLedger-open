@@ -756,10 +756,7 @@ internal fun V2DestinationContent(
                 ) + slideInVertically(
                     ledgerTween(LedgerMotion.EMPHASIZED_MILLIS, revealMotion, easing = LedgerEasing.EaseOutExpo)
                 ) { with(revealDensity) { LedgerMotion.ENTER_OFFSET.roundToPx() } }
-                // 90ms 没有单独命名的 LedgerMotion 常量：字面量出自 design §5 同一条 EMPHASIZED
-                // 规则里「旧页 90ms 淡出」那半句，和 ENTER_OFFSET/EMPHASIZED_MILLIS 同一处出处，
-                // 不是另起的数字。
-                val exit = fadeOut(ledgerTween(90, revealMotion))
+                val exit = fadeOut(ledgerTween(LedgerMotion.EXIT_MILLIS, revealMotion))
                 enter togetherWith exit
             },
             label = "destinationReveal"

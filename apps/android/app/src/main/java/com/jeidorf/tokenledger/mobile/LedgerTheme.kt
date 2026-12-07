@@ -175,6 +175,8 @@ private fun ledgerTextStyle(
 internal object LedgerMotion {
     /** 离散对象（按钮、卡片、分段、图标按钮）按压缩到 [PRESSED_SCALE]；列表行保留水波纹，不缩放。 */
     const val PRESS_MILLIS = 90
+    /** 切页与退场淡出时长（对齐桌面 `--motion-press` 90ms）。 */
+    const val EXIT_MILLIS = 90
     /** 颜色类状态：选中文字色、Switch、芯片。 */
     const val FAST_MILLIS = 120
     /** 菜单、读数气泡：淡入并从 97% 放大，原点在触点。 */
