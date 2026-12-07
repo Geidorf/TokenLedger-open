@@ -15,4 +15,11 @@ describe('AnimatedNumber', () => {
     rerender(<AnimatedNumber value={250} format={formatWhole} />);
     await waitFor(() => expect(screen.getByText('250')).toBeInTheDocument(), { timeout: 2_000 });
   });
+
+  it('动画中途再次变化时可无缝打断并落到最新目标值', async () => {
+    const { rerender } = render(<AnimatedNumber value={100} format={formatWhole} />);
+    rerender(<AnimatedNumber value={1_000} format={formatWhole} />);
+    rerender(<AnimatedNumber value={450} format={formatWhole} />);
+    await waitFor(() => expect(screen.getByText('450')).toBeInTheDocument(), { timeout: 2_000 });
+  });
 });

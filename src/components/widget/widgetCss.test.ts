@@ -74,15 +74,15 @@ describe('桌面小组件悬停工具条（方案 §6.6，U-18）', () => {
   it('平时隐藏（透明且 visibility: hidden，点不到），指针移入 120ms 淡入', () => {
     expect(decl('.wl-toolbar', 'opacity')).toBe('0');
     expect(decl('.wl-toolbar', 'visibility')).toBe('hidden');
-    expect(decl('.wl-toolbar', 'transition')).toMatch(/^opacity 120ms ease-out, visibility 0s linear 120ms$/);
+    expect(decl('.wl-toolbar', 'transition')).toMatch(/^opacity var\(--motion-hover\) var\(--ease-out-quart\), visibility 0s linear var\(--motion-hover\)$/);
     expect(decl(".wl-toolbar[data-shown='true']", 'opacity')).toBe('1');
     expect(decl(".wl-toolbar[data-shown='true']", 'visibility')).toBe('visible');
-    expect(decl(".wl-toolbar[data-shown='true']", 'transition')).toMatch(/^opacity 120ms ease-out, visibility 0s linear 0s$/);
+    expect(decl(".wl-toolbar[data-shown='true']", 'transition')).toMatch(/^opacity var\(--motion-hover\) var\(--ease-out-quart\), visibility 0s linear 0s$/);
   });
 
   it('工具条盖住的那一行（「更新于」）同时淡出，不留两层字叠在一起', () => {
     expect(decl(".widget-root[data-toolbar='shown'] .wl-under-toolbar", 'opacity')).toBe('0');
-    expect(decl('.wl-under-toolbar', 'transition')).toBe('opacity 120ms ease-out');
+    expect(decl('.wl-under-toolbar', 'transition')).toBe('opacity var(--motion-hover) var(--ease-out-quart)');
   });
 
   it('减弱动效时直接出现：工具条、被盖住的一行与按钮都不做过渡', () => {

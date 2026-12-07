@@ -36,7 +36,7 @@
   background: var(--color-bg-panel);
   border: 1px solid var(--color-border-subtle);
   box-shadow: var(--shadow-modal);
-  animation: tl-enter-scale 260ms var(--ease-out-expo) backwards;
+  animation: tl-enter-scale var(--motion-modal) var(--ease-out-expo) backwards;
   overflow: hidden;
 }
 
@@ -191,7 +191,16 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--dur-fast) var(--ease-base);
+  transition:
+    background-color var(--motion-hover) var(--ease-out-quart),
+    border-color var(--motion-hover) var(--ease-out-quart),
+    color var(--motion-hover) var(--ease-out-quart),
+    box-shadow var(--motion-hover) var(--ease-out-quart),
+    transform var(--motion-press) var(--ease-out-quart);
+}
+
+.share-layout-btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .share-layout-btn:hover {

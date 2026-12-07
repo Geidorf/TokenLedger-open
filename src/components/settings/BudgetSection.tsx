@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Bell, Pencil, Plus, Smartphone, Trash2, Wallet } from 'lucide-react';
 import {
   BUDGET_METRICS,
@@ -28,6 +28,7 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsToggleRow,
+  useInlineDeleteConfirm,
 } from './SettingsPrimitives';
 import { AlertWebhookCard } from './AlertWebhookCard';
 import '../../styles/budget.css';
@@ -85,6 +86,9 @@ export function BudgetSection() {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [formError, setFormError] = useState('');
   const listId = useId();
+  const fallbackFocusRef = useRef<HTMLSelectElement | null>(null);
+  const ruleIds = useMemo(() => settings.rules.map((rule) => rule.id), [settings.rules]);
+  const deleteConfirm = useInlineDeleteConfirm(ruleIds, fallbackFocusRef);
   const disabled = !loaded || saving;
   const choices = report?.choices ?? EMPTY_BUDGET_CHOICES;
   const statusById = useMemo(
@@ -100,6 +104,7 @@ export function BudgetSection() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    deleteConfirm.dismiss();
     const limit = parseLimit(draft.metric, draft.limit);
     if (limit === null) {
       setFormError(draft.metric === 'tokens' ? t('budget.form.minTokens') : t('budget.form.positive'));
@@ -151,7 +156,7 @@ export function BudgetSection() {
             checked={settings.notify}
             disabled={disabled}
             busy={saving}
-            onChange={(notify) => void save({ ...settings, notify })}
+            onChange={(notify) => { deleteConfirm.dismiss(); void save({ ...settings, notify }); }}
           />
           <SettingsToggleRow
             label={t('budget.phone.label')}
@@ -160,7 +165,7 @@ export function BudgetSection() {
             checked={settings.syncToPhone}
             disabled={disabled}
             busy={saving}
-            onChange={(syncToPhone) => void save({ ...settings, syncToPhone })}
+            onChange={(syncToPhone) => { deleteConfirm.dismiss(); void save({ ...settings, syncToPhone }); }}
           />
           {error && <p className="settings-error" role="alert">{error}</p>}
         </SettingsGroup>
@@ -189,33 +194,64 @@ export function BudgetSection() {
                   {rule.enabled && status && <strong className="budget-rule-level">{LEVEL_LABELS[status.level]}</strong>}
                   <div className="settings-inline-actions">
                     <button
+                      ref={deleteConfirm.bindRowFocus(rule.id)}
                       type="button"
                       className="secondary-inline"
                       aria-pressed={rule.enabled}
                       disabled={disabled}
-                      onClick={() => void save({
-                        ...settings,
-                        rules: settings.rules.map((item) => (item.id === rule.id ? { ...item, enabled: !item.enabled } : item)),
-                      })}
+                      onClick={() => {
+                        deleteConfirm.dismiss();
+                        void save({
+                          ...settings,
+                          rules: settings.rules.map((item) => (item.id === rule.id ? { ...item, enabled: !item.enabled } : item)),
+                        });
+                      }}
                     >
                       {rule.enabled ? t('budget.disable') : t('budget.enable')}
                     </button>
-                    <button type="button" className="secondary-inline" disabled={disabled} onClick={() => edit(rule)} aria-label={t('budget.editAria', { title })} title={t('budget.edit')}>
+                    <button type="button" className="secondary-inline" disabled={disabled} onClick={() => { deleteConfirm.dismiss(); edit(rule); }} aria-label={t('budget.editAria', { title })} title={t('budget.edit')}>
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      className="secondary-inline"
-                      disabled={disabled}
-                      aria-label={t('budget.deleteAria', { title })}
-                      title={t('budget.delete')}
-                      onClick={() => {
-                        if (draft.id === rule.id) setDraft(EMPTY_DRAFT);
-                        void save({ ...settings, rules: settings.rules.filter((item) => item.id !== rule.id) });
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                    {deleteConfirm.confirmId === rule.id ? (
+                      <span className="settings-inline-confirm" {...deleteConfirm.confirmGroupProps(rule.id)}>
+                        <button
+                          type="button"
+                          className="danger-inline"
+                          disabled={disabled}
+                          aria-label={t('budget.deleteConfirmAria', { title })}
+                          onClick={() => {
+                            if (draft.id === rule.id) setDraft(EMPTY_DRAFT);
+                            void deleteConfirm.confirm(rule.id, () => save({
+                              ...settings,
+                              rules: settings.rules.filter((item) => item.id !== rule.id),
+                            }));
+                          }}
+                        >
+                          {t('budget.deleteConfirm')}
+                        </button>
+                        <button
+                          ref={deleteConfirm.cancelRef}
+                          type="button"
+                          className="ghost-inline"
+                          disabled={disabled}
+                          onClick={() => deleteConfirm.cancel(rule.id)}
+                        >
+                          {t('ui.cancel')}
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        ref={deleteConfirm.bindTrigger(rule.id)}
+                        type="button"
+                        className="secondary-inline"
+                        disabled={disabled}
+                        aria-label={t('budget.deleteAria', { title })}
+                        title={t('budget.delete')}
+                        onClick={() => deleteConfirm.request(rule.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 </SettingsRow>
                 <div
@@ -226,7 +262,7 @@ export function BudgetSection() {
                   aria-valuemax={100}
                   aria-valuenow={Math.round(percent)}
                 >
-                  <span style={{ width: `${percent}%` }} />
+                  <span style={{ transform: `scaleX(${percent / 100})` }} />
                 </div>
               </div>
             );
@@ -241,6 +277,7 @@ export function BudgetSection() {
             <SettingsRow label={t('budget.form.scopeLabel')} hint={t('budget.form.scopeHint')} icon={Plus} wideControl>
               <div className="budget-form-fields">
                 <select
+                  ref={fallbackFocusRef}
                   className="settings-select"
                   aria-label={t('budget.form.periodAria')}
                   value={draft.period}

@@ -81,7 +81,7 @@ export function BudgetOverviewCard({ scope, onOpenSettings }: { scope: 'local' |
                       aria-label={t('budget.meterAria', { title })}
                       aria-valuemin={0} aria-valuemax={100}
                       aria-valuenow={capped} aria-valuetext={`${readingText} · ${levelText}`}>
-                      <span style={{ width: `${capped}%` }} />
+                      <span style={{ transform: `scaleX(${capped / 100})` }} />
                     </div>
                   ) : (
                     <div className="budget-overview-unknown" aria-hidden="true" />

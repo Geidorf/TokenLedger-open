@@ -83,7 +83,7 @@
 .rs-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rs-card-head h2 { margin: 0; }
 .rs-livedot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-faint); }
-.rs-livedot.is-on { background: var(--color-success); animation: rs-pulse 1.8s ease-in-out infinite; }
+.rs-livedot.is-on { background: var(--color-success); animation: rs-pulse var(--motion-live) ease-in-out infinite; }
 .rs-stats { display: flex; gap: 14px; margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
 .rs-stats div { display: flex; align-items: baseline; gap: 4px; }
 .rs-stats dt { margin: 0; }

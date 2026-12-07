@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Power } from 'lucide-react';
-import { DisclosurePanel, SettingsToggleRow } from './SettingsPrimitives';
+import { DisclosurePanel, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
 
 describe('DisclosurePanel', () => {
   it('只在展开时声明已挂载的控制目标', () => {
@@ -45,5 +46,112 @@ describe('SettingsToggleRow', () => {
 
     fireEvent.click(toggle);
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+function InlineDeleteHarness({
+  initialIds,
+  disabledNeighbors = [],
+  onDelete,
+}: {
+  initialIds: string[];
+  disabledNeighbors?: string[];
+  onDelete: (id: string, removeFromList: () => void) => Promise<boolean>;
+}) {
+  const [ids, setIds] = useState(initialIds);
+  const fallbackRef = useRef<HTMLButtonElement | null>(null);
+  const confirm = useInlineDeleteConfirm(ids, fallbackRef);
+
+  return (
+    <div>
+      <button type="button">外部操作</button>
+      {ids.map((id) => (
+        <div key={id} className="budget-rule">
+          <button
+            ref={confirm.bindRowFocus(id)}
+            type="button"
+            disabled={disabledNeighbors.includes(id)}
+          >
+            {`行动作 ${id}`}
+          </button>
+          {confirm.confirmId === id ? (
+            <span {...confirm.confirmGroupProps(id)}>
+              <button
+                type="button"
+                onClick={() => void confirm.confirm(id, () => onDelete(id, () => setIds((prev) => prev.filter((item) => item !== id))))}
+              >
+                {`确认删除 ${id}`}
+              </button>
+              <button ref={confirm.cancelRef} type="button" onClick={() => confirm.cancel(id)}>
+                取消
+              </button>
+            </span>
+          ) : (
+            <button ref={confirm.bindTrigger(id)} type="button" onClick={() => confirm.request(id)}>
+              {`删除 ${id}`}
+            </button>
+          )}
+        </div>
+      ))}
+      <button ref={fallbackRef} type="button">稳定兜底控件</button>
+    </div>
+  );
+}
+
+describe('useInlineDeleteConfirm', () => {
+  it('异步删除挂起期间用户把焦点移到外部控件时，完成后不抢焦点', async () => {
+    let resolveDelete!: (ok: boolean) => void;
+    let removeItem!: () => void;
+    render(
+      <InlineDeleteHarness
+        initialIds={['a', 'b']}
+        onDelete={(_id, remove) => {
+          removeItem = remove;
+          return new Promise<boolean>((resolve) => {
+            resolveDelete = resolve;
+          });
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '删除 a' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除 a' }));
+
+    // 异步删除尚未返回期间，用户把焦点移至外部按钮
+    const external = screen.getByRole('button', { name: '外部操作' });
+    act(() => {
+      external.focus();
+    });
+    expect(document.activeElement).toBe(external);
+
+    await act(async () => {
+      removeItem();
+      resolveDelete(true);
+    });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '删除 a' })).toBeNull());
+    expect(document.activeElement).toBe(external);
+  });
+
+  it('相邻行目标按钮不可聚焦（disabled）时自动降级到稳定兜底控件而非 BODY', async () => {
+    render(
+      <InlineDeleteHarness
+        initialIds={['a', 'b']}
+        disabledNeighbors={['b']}
+        onDelete={async (_id, remove) => {
+          remove();
+          return true;
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '删除 a' }));
+    const confirmBtn = screen.getByRole('button', { name: '确认删除 a' });
+    act(() => {
+      confirmBtn.focus();
+    });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: '删除 a' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '稳定兜底控件' })));
   });
 });

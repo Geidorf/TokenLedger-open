@@ -455,15 +455,20 @@
   --motion-gentle: 220ms;
   --motion-decelerate: cubic-bezier(0.0, 0.0, 0.2, 1);
 
-  /* T10.150 motion language: quick, decelerating, never bouncy on data.
-     press 90ms → hover 160ms → indicator 360ms → enter 420ms. */
+  /* Unified motion language (aligned with Android LedgerMotion):
+     quick, decelerating, never bouncy on data.
+     press 90ms → hover 120ms → pop 150ms → indicator/enter 200ms → modal 220ms. */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --motion-press: 90ms;
   --motion-hover: 120ms;
-  --motion-indicator: 180ms;
-  --motion-enter: 180ms;
+  --motion-pop: 150ms;
+  --motion-indicator: 200ms;
+  --motion-enter: 200ms;
+  --motion-modal: 220ms;
   --motion-stagger: 20ms;
+  --motion-shimmer: 1400ms;
+  --motion-live: 1800ms;
 }
 
 /* ==========================================================================

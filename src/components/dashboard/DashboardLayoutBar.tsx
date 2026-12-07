@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, LayoutGrid, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { MAX_DASHBOARD_LAYOUTS, MAX_DASHBOARD_LAYOUT_NAME, type DashboardLayout } from '../../utils/dashboardLayout';
 import { useT } from '../../i18n';
 
@@ -13,6 +14,7 @@ interface LayoutSwitcherProps {
 export function DashboardLayoutSwitcher({ layouts, activeId, onSwitch }: LayoutSwitcherProps) {
   const t = useT();
   const refs = useRef(new Map<string, HTMLButtonElement>());
+  const indicatorRef = useSegmentedIndicator<HTMLDivElement>();
   if (layouts.length < 2) return null;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
@@ -24,7 +26,7 @@ export function DashboardLayoutSwitcher({ layouts, activeId, onSwitch }: LayoutS
     refs.current.get(next.id)?.focus();
   };
   return (
-    <div className="segmented dashboard-layout-switcher" role="radiogroup" aria-label={t('layoutBar.switcherAria')}>
+    <div ref={indicatorRef} className="segmented dashboard-layout-switcher tl-seg" role="radiogroup" aria-label={t('layoutBar.switcherAria')}>
       {layouts.map((layout, index) => (
         <button
           key={layout.id}

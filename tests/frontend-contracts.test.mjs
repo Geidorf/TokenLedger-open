@@ -4159,7 +4159,7 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
 test('toast feedback sits in normal flow below the header instead of covering its context', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(app, /<AppHeader[\s\S]*dataStatus=\{\{[\s\S]*\/>\}[\s\S]*\{message && <Toast message=\{message\} \/>\}[\s\S]*<section id="main-content"/);
+  assert.match(app, /<AppHeader[\s\S]*dataStatus=\{\{[\s\S]*\/>\}[\s\S]*\{message && <Toast message=\{message\}[\s\S]*?\/>\}[\s\S]*<section id="main-content"/);
   assert.match(css, /\.toast \{[\s\S]*position:\s*relative;[\s\S]*align-self:\s*flex-end;[\s\S]*margin:\s*8px 22px 0;/);
   assert.match(css, /@media \(max-width: 600px\) \{[\s\S]*\.toast \{[\s\S]*align-self:\s*stretch;[\s\S]*margin:\s*8px 12px 0;[\s\S]*max-width:\s*none;/);
 });

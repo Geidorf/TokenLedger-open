@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
+import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import type { BusyState, ModelsDevCandidate } from '../../types';
 import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
@@ -105,6 +106,7 @@ export function PricingSection(props: PricingSectionProps) {
   const [pricingMode, setPricingMode] = useState<'visual' | 'json'>('visual');
   const [pricingExpanded, setPricingExpanded] = useState(false);
   const [priceSearch, setPriceSearch] = useState('');
+  const modeIndicatorRef = useSegmentedIndicator<HTMLDivElement>();
   const [modelsDevTarget, setModelsDevTarget] = useState<{
     modelKey: string;
     config: PriceModelConfig;
@@ -220,7 +222,7 @@ export function PricingSection(props: PricingSectionProps) {
         {pricingExpanded && <div className="settings-pricing-expanded" id="settings-pricing-editor">
           <div className="settings-pricing-toolbar">
             <span className="settings-pricing-unit">{t('pricing.unit')}</span>
-            <div className="segmented settings-mode-toggle" role="tablist" aria-label={t('pricing.mode.aria')}>
+            <div ref={modeIndicatorRef} className="segmented settings-mode-toggle tl-seg" role="tablist" aria-label={t('pricing.mode.aria')}>
               <button
                 className={pricingMode === 'visual' ? 'active' : ''}
                 type="button"

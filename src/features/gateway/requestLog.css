@@ -14,7 +14,7 @@
 .mw-log-row.is-open > td { background: var(--color-bg-subtle); }
 .mw-log-row.is-fresh > td { animation: mw-log-fresh 1.6s ease-out; }
 @keyframes mw-log-fresh { from { background: var(--color-info-subtle); } to { background: transparent; } }
-.mw-log-live { color: var(--color-danger); animation: mw-log-pulse 1.4s ease-in-out infinite; }
+.mw-log-live { color: var(--color-danger); animation: mw-log-pulse var(--motion-shimmer) ease-in-out infinite; }
 @keyframes mw-log-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
   .mw-log-row.is-fresh > td, .mw-log-live { animation: none; }

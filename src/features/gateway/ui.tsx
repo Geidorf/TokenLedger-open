@@ -44,6 +44,7 @@ async function writeClipboard(text: string): Promise<boolean> {
 }
 
 export function CopyButton({ text, label, children }: { text: string; label: string; children?: ReactNode }) {
+  useLang();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -51,16 +52,19 @@ export function CopyButton({ text, label, children }: { text: string; label: str
     return () => window.clearTimeout(timer);
   }, [copied]);
   return (
-    <button
-      type="button"
-      className={children ? 'mw-btn is-ghost' : 'mw-icon-btn'}
-      aria-label={label}
-      title={label}
-      onClick={() => { void writeClipboard(text).then(setCopied); }}
-    >
-      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-      {children}
-    </button>
+    <>
+      <button
+        type="button"
+        className={children ? 'mw-btn is-ghost' : 'mw-icon-btn'}
+        aria-label={label}
+        title={copied ? t('ui.copy.copied') : label}
+        onClick={() => { void writeClipboard(text).then(setCopied); }}
+      >
+        {copied ? <Check className="h-3.5 w-3.5 tl-check-pop" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+        {children}
+      </button>
+      <span className="sr-only" role="status" aria-live="polite">{copied ? t('ui.copy.copied') : ''}</span>
+    </>
   );
 }
 
