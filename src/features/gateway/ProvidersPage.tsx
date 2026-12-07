@@ -10,7 +10,18 @@ import { parseModels, RESERVED_PROVIDER_IDS, slugId } from './helpers';
 import { hostOf, PROVIDER_PRESET_GROUPS, type ProviderPreset } from './presets';
 import { healthByProvider, HealthBadge, HealthDetail, HealthSpark, ProbeBar, useHealthReport } from './ProviderHealth';
 import type { ProviderHealth, ProviderRecord, ProviderView, WireApi } from './types';
-import { beginProviderSave, clearProviderDraft, endProviderSave, readProviderDraft, useProviderSaving, writeProviderDraft } from './providerDrafts';
+import {
+  beginProviderSave,
+  bumpProviderMutationEpoch,
+  clearProviderDraft,
+  endProviderSave,
+  getProviderMutationEpoch,
+  isProviderSaving,
+  readProviderDraft,
+  useProviderMutationEpoch,
+  useProviderSaving,
+  writeProviderDraft,
+} from './providerDrafts';
 import { ProviderIcon, Sheet } from './ui';
 import { t, useLang } from '../../i18n';
 import type { GatewayNotify } from './types';
@@ -286,9 +297,11 @@ function PresetPicker({ onPick }: { onPick: (preset: ProviderPreset) => void }) 
 export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   useLang();
   const [providers, setProviders] = useState<ProviderView[] | null>(null);
+  const [syncedEpoch, setSyncedEpoch] = useState<number | null>(null);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const saving = useProviderSaving();
+  const mutationEpoch = useProviderMutationEpoch();
   const mounted = useRef(false);
   const editSession = useRef(0);
   const loadSeqRef = useRef(0);
@@ -301,18 +314,25 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   const health = useMemo(() => healthByProvider(healthReport), [healthReport]);
 
   const commitProviders = useCallback((next: ProviderView[]) => {
+    const committedEpoch = bumpProviderMutationEpoch();
     loadSeqRef.current += 1;
     if (!mounted.current) return;
     setProviders(next);
+    setSyncedEpoch(committedEpoch);
     setLoadError('');
   }, []);
 
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current;
+    const epochAtStart = getProviderMutationEpoch();
+    const savingAtStart = isProviderSaving();
     try {
       const next = await listProviders();
       if (!mounted.current || seq !== loadSeqRef.current) return;
       setProviders(next);
+      // 在途保存期间启动的读取可能拿到写入前的旧快照，不能标记为最新代次；
+      // 仅当无在途保存启动的读取成功返回，才把 syncedEpoch 推进到发起时刻代次。
+      setSyncedEpoch(savingAtStart ? null : epochAtStart);
       setLoadError('');
     } catch (error) {
       if (!mounted.current || seq !== loadSeqRef.current) return;
@@ -321,21 +341,33 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   }, []);
   useEffect(() => {
     // 首次挂载无论是否有跨页在途保存都需要读取一次名单以呈现列表；
-    // 之后仅在 saving 回到 false 时刷新，避免 saving=true 触发无意义的竞态旧读。
+    // 之后仅在无在途保存且当前快照落后于最新写入代次（或在途读未就绪）时刷新，
+    // 避免 saving=true 时发起无意义的竞态旧读，也不留跨页刷新窗口。
     if (!hasLoadedOnceRef.current) {
       hasLoadedOnceRef.current = true;
       void load();
       return;
     }
-    if (!saving) void load();
-  }, [load, saving]);
+    if (!saving && (syncedEpoch === null || syncedEpoch < mutationEpoch)) {
+      void load();
+    }
+  }, [load, saving, mutationEpoch, syncedEpoch]);
+
+  const listFresh = providers !== null
+    && !loadError
+    && !saving
+    && syncedEpoch !== null
+    && syncedEpoch >= mutationEpoch;
 
   const run = async (action: () => Promise<ProviderView[] | void>, success?: string) => {
     setBusy(true);
     try {
       const next = await action();
       if (next) commitProviders(next);
-      else await load();
+      else {
+        bumpProviderMutationEpoch();
+        await load();
+      }
       if (success) onNotify('success', success);
       onChanged?.();
       return true;
@@ -350,7 +382,14 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   const save = async (form: FormState, existing: ProviderView | null, target: string) => {
     const targetId = existing?.id ?? form.id.trim();
     if (!existing) {
-      if (providers === null || loadError) {
+      const currentEpoch = getProviderMutationEpoch();
+      if (
+        providers === null
+        || loadError
+        || isProviderSaving()
+        || syncedEpoch === null
+        || syncedEpoch < currentEpoch
+      ) {
         onNotify('error', t('providers.form.waitList'));
         return;
       }
@@ -458,7 +497,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
               baseSlug={adding.custom ? 'custom' : adding.id}
               isNew
               takenIds={takenIds}
-              listReady={providers !== null && !loadError}
+              listReady={listFresh}
               hasKey={false}
               busy={busy || saving}
               initial={{ id: slugId(adding.custom ? 'custom' : adding.id, takenIds), name: adding.custom ? '' : adding.name, baseUrl: adding.baseUrl, wire: adding.wire, authMode: adding.authMode ?? 'key', models: adding.models.join('\n'), key: '' }}

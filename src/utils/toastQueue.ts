@@ -7,7 +7,7 @@ export interface QueuedToast extends ToastMessage {
 /** 全局通知队列上限：1 条当前展示 + 最多 3 条待播，防止后台通知无限堆积。 */
 export const MAX_TOAST_QUEUE = 4;
 
-export function isImportantToast(type: ToastType): boolean {
+function isImportantToast(type: ToastType): boolean {
   return type === 'error' || type === 'warning';
 }
 

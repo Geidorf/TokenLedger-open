@@ -266,6 +266,87 @@ describe('ProvidersPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(api.upsertProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'provider-2', name: '中文供应商乙' })));
   });
+
+  it('跨页保存完成到新页写后刷新返回之间的窗口禁止用旧空快照提交，刷新到达后自动重算为 provider-2', async () => {
+    clearProviderDraft('new:custom');
+    clearProviderDraft('new:custom-anthropic');
+    const savedA: ProviderView = {
+      id: 'provider',
+      name: '中文供应商甲',
+      baseUrl: 'https://a.example/v1',
+      wire: 'chat',
+      models: [],
+      enabled: true,
+      hasKey: false,
+      authMode: 'key',
+    };
+
+    let resolveWriteA!: (items: ProviderView[]) => void;
+    let resolvePostWriteRefresh!: (items: ProviderView[]) => void;
+    let listCalls = 0;
+    vi.mocked(api.listProviders).mockImplementation(() => {
+      listCalls += 1;
+      // 1: 旧实例首挂读空；2: 新实例在 saving=true 期间重挂读到旧空快照；3: 甲落盘后新实例写后刷新（先挂起）
+      if (listCalls <= 2) return Promise.resolve([]);
+      return new Promise<ProviderView[]>((resolve) => { resolvePostWriteRefresh = resolve; });
+    });
+    vi.mocked(api.upsertProvider).mockImplementation((record) => {
+      if (record.name === '中文供应商甲') {
+        return new Promise<ProviderView[]>((resolve) => { resolveWriteA = resolve; });
+      }
+      return Promise.resolve([savedA, { ...record, hasKey: false }]);
+    });
+
+    const props = { onNotify: vi.fn(), onConfirm: vi.fn() };
+    const view = render(<ProvidersPage {...props} />);
+    await waitFor(() => expect(api.listProviders).toHaveBeenCalledTimes(1));
+
+    // 1. 旧实例发起中文供应商甲（ID = provider）写入并挂起
+    fireEvent.click(screen.getByRole('button', { name: /添加供应商/ }));
+    fireEvent.click(screen.getByRole('button', { name: /自定义 OpenAI 兼容/ }));
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: '中文供应商甲' } });
+    fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://a.example/v1' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(api.upsertProvider).toHaveBeenCalledTimes(1);
+
+    // 2. 切走并回到供应商页（卸载旧实例、挂载新实例），新实例在 saving=true 时拿到旧空名单
+    view.rerender(<div>其他页面</div>);
+    view.rerender(<ProvidersPage {...props} />);
+    await waitFor(() => expect(api.listProviders).toHaveBeenCalledTimes(2));
+
+    // 新实例打开另一预设（自定义 Anthropic 兼容）填写中文供应商乙
+    fireEvent.click(screen.getByRole('button', { name: /添加供应商/ }));
+    fireEvent.click(screen.getByRole('button', { name: /自定义 Anthropic 兼容/ }));
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: '中文供应商乙' } });
+    fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://b.example/v1' } });
+
+    // 3. 甲落盘且 saving 变为 false，但新实例的写后刷新尚未返回：
+    //    保存按钮必须同步保持禁用，直接 submit 也被拦截，绝不用旧空快照以 ID=provider 覆盖甲！
+    await act(async () => {
+      resolveWriteA([savedA]);
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(api.listProviders).toHaveBeenCalledTimes(3));
+    const saveBtn = screen.getByRole('button', { name: '保存' });
+    expect(saveBtn).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText('名称').closest('form')!);
+    expect(api.upsertProvider).toHaveBeenCalledTimes(1);
+
+    // 4. 写后刷新返回 [savedA] -> 自动重算为 provider-2 并恢复可提交
+    await act(async () => {
+      resolvePostWriteRefresh([savedA]);
+      await Promise.resolve();
+    });
+    const toggle = screen.getByRole('button', { name: '展开或收起供应商 ID 高级设置' });
+    await waitFor(() => expect(toggle).toHaveTextContent('高级设置 · 标识：provider-2'));
+    expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(api.upsertProvider).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'provider-2',
+      name: '中文供应商乙',
+    })));
+  });
 });
 
 describe('供应商草稿与迟到保存', () => {
