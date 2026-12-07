@@ -291,6 +291,8 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   const saving = useProviderSaving();
   const mounted = useRef(false);
   const editSession = useRef(0);
+  const loadSeqRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [showOff, setShowOff] = useState(false);
   const [adding, setAdding] = useState<ProviderPreset | 'pick' | null>(null);
@@ -298,21 +300,41 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   const [healthReport, setHealthReport] = useHealthReport();
   const health = useMemo(() => healthByProvider(healthReport), [healthReport]);
 
+  const commitProviders = useCallback((next: ProviderView[]) => {
+    loadSeqRef.current += 1;
+    if (!mounted.current) return;
+    setProviders(next);
+    setLoadError('');
+  }, []);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
-      setProviders(await listProviders());
+      const next = await listProviders();
+      if (!mounted.current || seq !== loadSeqRef.current) return;
+      setProviders(next);
       setLoadError('');
     } catch (error) {
+      if (!mounted.current || seq !== loadSeqRef.current) return;
       setLoadError(userFacingErrorText(error));
     }
   }, []);
-  useEffect(() => { void load(); }, [load, saving]);
+  useEffect(() => {
+    // 首次挂载无论是否有跨页在途保存都需要读取一次名单以呈现列表；
+    // 之后仅在 saving 回到 false 时刷新，避免 saving=true 触发无意义的竞态旧读。
+    if (!hasLoadedOnceRef.current) {
+      hasLoadedOnceRef.current = true;
+      void load();
+      return;
+    }
+    if (!saving) void load();
+  }, [load, saving]);
 
   const run = async (action: () => Promise<ProviderView[] | void>, success?: string) => {
     setBusy(true);
     try {
       const next = await action();
-      if (next) setProviders(next);
+      if (next) commitProviders(next);
       else await load();
       if (success) onNotify('success', success);
       onChanged?.();
@@ -356,7 +378,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
           try {
             await setProviderKey(record.id, form.key.trim());
           } catch (error) {
-            setProviders(next);
+            commitProviders(next);
             throw new Error(t('providers.toast.keyFailed', { error: userFacingErrorText(error) }));
           }
           return listProviders();

@@ -203,6 +203,69 @@ describe('ProvidersPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(api.upsertProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'deepseek-alt' })));
   });
+
+  it('迟到旧读晚于写入成功与写后刷新返回空列表时不回退名单，随后再添中文供应商得到 provider-2', async () => {
+    clearProviderDraft('new:custom');
+    const savedA: ProviderView = {
+      id: 'provider',
+      name: '中文供应商甲',
+      baseUrl: 'https://a.example/v1',
+      wire: 'chat',
+      models: [],
+      enabled: true,
+      hasKey: false,
+      authMode: 'key',
+    };
+
+    let resolveStaleRead!: (items: ProviderView[]) => void;
+    let callCount = 0;
+    // 1) 首挂失败显示「重试」；2) 点「重试」发起慢速旧读（pending）；3) 再点「重试」返回 [] 使表单就绪；
+    // 4) 写入成功返回 [savedA] 且写后刷新返回 [savedA]；5) 旧读此时才迟到 resolve([]) -> 必须被丢弃！
+    vi.mocked(api.listProviders).mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) return Promise.reject('临时读取失败');
+      if (callCount === 2) return new Promise<ProviderView[]>((resolve) => { resolveStaleRead = resolve; });
+      if (callCount === 3) return Promise.resolve([]);
+      return Promise.resolve([savedA]);
+    });
+    vi.mocked(api.upsertProvider).mockImplementation(async (record) => (
+      record.id === 'provider' ? [savedA] : [savedA, { ...record, hasKey: false }]
+    ));
+
+    renderPage();
+    const retryBtn = await screen.findByRole('button', { name: '重试' });
+    // 发起 call 2（慢速旧读，挂起中）与 call 3（快速返回 []，使新增就绪）
+    fireEvent.click(retryBtn);
+    fireEvent.click(retryBtn);
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+
+    // 新增中文供应商甲（纯中文名经 slugId 派生为 provider）
+    fireEvent.click(screen.getByRole('button', { name: /添加供应商/ }));
+    fireEvent.click(screen.getByRole('button', { name: /自定义 OpenAI 兼容/ }));
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: '中文供应商甲' } });
+    fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://a.example/v1' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(api.upsertProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'provider', name: '中文供应商甲' })));
+    expect(await screen.findByText('中文供应商甲', { selector: 'strong' })).toBeInTheDocument();
+
+    // 迟到的旧读 call 2 在写入成功与写后刷新之后才返回空列表 -> 必须被丢弃，不得回退名单
+    await act(async () => {
+      resolveStaleRead([]);
+      await Promise.resolve();
+    });
+    expect(screen.getByText('中文供应商甲', { selector: 'strong' })).toBeInTheDocument();
+
+    // 随后再新增中文供应商乙 -> 自动派生必须避让已有 provider，得到 provider-2
+    fireEvent.click(screen.getByRole('button', { name: /添加供应商/ }));
+    fireEvent.click(screen.getByRole('button', { name: /自定义 OpenAI 兼容/ }));
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: '中文供应商乙' } });
+    fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://b.example/v1' } });
+    const toggle = screen.getByRole('button', { name: '展开或收起供应商 ID 高级设置' });
+    expect(toggle).toHaveTextContent('高级设置 · 标识：provider-2');
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(api.upsertProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'provider-2', name: '中文供应商乙' })));
+  });
 });
 
 describe('供应商草稿与迟到保存', () => {
