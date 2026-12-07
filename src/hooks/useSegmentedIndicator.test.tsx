@@ -101,4 +101,29 @@ describe('useSegmentedIndicator', () => {
     unmount();
     expect(group.hasAttribute('data-seg-ready')).toBe(false);
   });
+
+  it('隐藏态初挂载时（宽度 0）不提前标 ready，切显态首次非零定位完成后再启用过渡', async () => {
+    const { getByTestId } = render(<Segmented initial="b" />);
+    const group = getByTestId('group');
+    const buttons = Array.from(group.querySelectorAll('button'));
+    // 初始隐藏：所有按钮 offsetWidth 为 0
+    buttons.forEach((button) => mockLayout(button, { left: 0, top: 0, width: 0, height: 0 }, group));
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(group.hasAttribute('data-seg-ready')).toBe(false);
+    expect(group.style.getPropertyValue('--seg-opacity')).toBe('0');
+
+    // 切到可见态后触发一次 resize 重测
+    buttons.forEach((button, index) => mockLayout(button, { left: index * 60, top: 2, width: 58, height: 32 }, group));
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(group.style.getPropertyValue('--seg-x')).toBe('60px');
+    expect(group.style.getPropertyValue('--seg-w')).toBe('58px');
+    expect(group.style.getPropertyValue('--seg-opacity')).toBe('1');
+    expect(group.hasAttribute('data-seg-ready')).toBe(true);
+  });
 });

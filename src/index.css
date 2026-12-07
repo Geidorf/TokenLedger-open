@@ -8089,6 +8089,10 @@
   .settings-directory-list > button[aria-current='page'],
   .segmented button.active,
   .segmented button[aria-pressed='true'],
+  .segmented button[aria-checked='true'],
+  .mw-seg button.is-on,
+  .mw-seg button[aria-checked='true'],
+  .tl-seg > [aria-checked='true'],
   .detail-option-row[aria-selected='true'] {
     /* System colors already express this state. Avoid a Canvas text backplate
        obscuring HighlightText inside the highlighted control. */
@@ -8102,7 +8106,8 @@
   .nav-item:hover,
   .settings-nav-link:hover,
   .settings-directory-list > button:hover,
-  .segmented button:hover:not(.active) {
+  .segmented button:hover:not(.active):not([aria-checked='true']),
+  .mw-seg button:hover:not(.is-on):not([aria-checked='true']) {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
@@ -8114,11 +8119,16 @@
     .settings-directory-list > button[aria-current='page'],
     .segmented button.active,
     .segmented button[aria-pressed='true'],
+    .segmented button[aria-checked='true'],
+    .mw-seg button.is-on,
+    .mw-seg button[aria-checked='true'],
+    .tl-seg > [aria-checked='true'],
     .detail-option-row[aria-selected='true'],
     .nav-item:hover,
     .settings-nav-link:hover,
     .settings-directory-list > button:hover,
-    .segmented button:hover:not(.active)
+    .segmented button:hover:not(.active):not([aria-checked='true']),
+    .mw-seg button:hover:not(.is-on):not([aria-checked='true'])
   ) * {
     forced-color-adjust: none;
     color: inherit !important;

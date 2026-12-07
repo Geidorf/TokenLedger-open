@@ -7,6 +7,7 @@ import {
   type DashboardCardWidth,
   type DashboardLayoutCard,
 } from '../../utils/dashboardLayout';
+import { prefersReducedMotion } from '../../utils/motion';
 import { localized, t, useT } from '../../i18n';
 
 interface DashboardLayoutGridProps {
@@ -43,11 +44,15 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
   const handleRefs = useRef(new Map<DashboardCardId, HTMLButtonElement>());
   const refocusRef = useRef<DashboardCardId | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const prevRectsRef = useRef(new Map<string, DOMRect>());
+  const prevOrderKeyRef = useRef('');
+  const flipCleanupRef = useRef<Array<() => void>>([]);
   // 「至少保留一张」按当前真有内容的可见卡片算：热力图在短范围、Context 没有网关构成时都不渲染。
   const contents = new Map(cards.map(item => [item.id, renderCard(item.id)]));
   const shownCount = cards.filter(item => item.visible && contents.get(item.id) !== null).length;
 
   const order = cards.map(item => item.id);
+  const orderKey = cards.map(item => `${item.id}:${item.visible ? 1 : 0}:${item.width}`).join('|');
 
   // 键盘移动后 React 会挪动 DOM 节点，焦点可能丢；挪完把焦点放回同一个手柄。
   useLayoutEffect(() => {
@@ -57,6 +62,117 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
     const handle = handleRefs.current.get(id);
     if (handle && document.activeElement !== handle) handle.focus();
   });
+
+  // 编辑态卡片重排 / 改宽 / 显隐时的轻量 FLIP 过渡：只操作 transform，可被连续重排随时打断且绝不残留内联 transform。
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    const clearInFlight = () => {
+      for (const cleanup of flipCleanupRef.current) cleanup();
+      flipCleanupRef.current = [];
+    };
+    clearInFlight();
+    if (!grid || !editing) {
+      prevRectsRef.current.clear();
+      prevOrderKeyRef.current = '';
+      return clearInFlight;
+    }
+
+    const elements = Array.from(grid.querySelectorAll<HTMLElement>(':scope > [data-layout-card]'));
+    // 先清理可能残余的内联变换，确保拿到真实终态几何坐标
+    for (const el of elements) {
+      el.style.transition = '';
+      el.style.transform = '';
+    }
+
+    const nextRects = new Map<string, DOMRect>();
+    for (const el of elements) {
+      const id = el.dataset.layoutCard;
+      if (id) nextRects.set(id, el.getBoundingClientRect());
+    }
+
+    const prevRects = prevRectsRef.current;
+    const orderChanged = prevOrderKeyRef.current !== '' && prevOrderKeyRef.current !== orderKey;
+    prevRectsRef.current = nextRects;
+    prevOrderKeyRef.current = orderKey;
+
+    if (!orderChanged || prefersReducedMotion()) return clearInFlight;
+
+    const moved: Array<{ el: HTMLElement; dx: number; dy: number }> = [];
+    for (const el of elements) {
+      const id = el.dataset.layoutCard;
+      if (!id) continue;
+      const before = prevRects.get(id);
+      const after = nextRects.get(id);
+      if (!before || !after) continue;
+      if (before.width === 0 && before.height === 0) continue;
+      const dx = before.left - after.left;
+      const dy = before.top - after.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      moved.push({ el, dx, dy });
+    }
+
+    if (moved.length === 0) return clearInFlight;
+
+    for (const { el, dx, dy } of moved) {
+      el.style.transition = 'none';
+      el.style.transform = `translate3d(${Math.round(dx * 100) / 100}px, ${Math.round(dy * 100) / 100}px, 0)`;
+    }
+    // 强制一次同步回流，使初始位移生效后再启动归位过渡
+    void grid.offsetHeight;
+
+    let rafId: number | null = null;
+    const cleanups: Array<() => void> = [];
+    const startTransition = () => {
+      rafId = null;
+      for (const { el } of moved) {
+        let done = false;
+        let fallbackTimer: number | null = null;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (fallbackTimer !== null) {
+            window.clearTimeout(fallbackTimer);
+            fallbackTimer = null;
+          }
+          el.removeEventListener('transitionend', onEnd);
+          el.removeEventListener('transitioncancel', onEnd);
+          el.style.transition = '';
+          el.style.transform = '';
+        };
+        const onEnd = (event: TransitionEvent) => {
+          if (event.target === el && event.propertyName === 'transform') finish();
+        };
+        el.style.transition = 'transform var(--motion-enter, 200ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1))';
+        el.style.transform = '';
+        el.addEventListener('transitionend', onEnd);
+        el.addEventListener('transitioncancel', onEnd);
+        fallbackTimer = window.setTimeout(finish, 260);
+        cleanups.push(finish);
+      }
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(startTransition);
+    } else {
+      startTransition();
+    }
+
+    flipCleanupRef.current = [
+      () => {
+        if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        for (const finish of cleanups) finish();
+        for (const { el } of moved) {
+          el.style.transition = '';
+          el.style.transform = '';
+        }
+      },
+    ];
+
+    return clearInFlight;
+  }, [editing, orderKey]);
 
   // 卡片组件自己判断没内容时什么都不渲染（如时段规律、懒加载中的预算），查看时不留空格子。
   // 用脚本标记而不用 CSS :has(:empty)：WebKit 在内容后到时不会重新计算 :has。
@@ -167,9 +283,9 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
       setDropTarget(next);
     };
     const finish = (commit: boolean) => {
-      handle.removeEventListener('pointermove', onPointerMove);
-      handle.removeEventListener('pointerup', onPointerUp);
-      handle.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('pointermove', onPointerMove, true);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('pointercancel', onPointerCancel, true);
       window.removeEventListener('keydown', onEscape, true);
       setDropTarget(null);
       setDraggingId(null);
@@ -189,9 +305,9 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
       key.stopPropagation();
       finish(false);
     };
-    handle.addEventListener('pointermove', onPointerMove);
-    handle.addEventListener('pointerup', onPointerUp);
-    handle.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('pointermove', onPointerMove, true);
+    window.addEventListener('pointerup', onPointerUp, true);
+    window.addEventListener('pointercancel', onPointerCancel, true);
     window.addEventListener('keydown', onEscape, true);
   };
 

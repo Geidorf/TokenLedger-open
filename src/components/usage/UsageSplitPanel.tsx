@@ -71,6 +71,19 @@ export function UsageSplitPanel({
   const accountAvailable = accountSplitAvailable(stats);
   const shownMetric = result.metrics.includes(metric) ? metric : 'tokens';
   const crossFocus = focus && focus.dimension !== dimension ? focus : null;
+  const visibleDimensions = SPLIT_DIMENSIONS.filter(({ id }) => {
+    if (id === 'device') return deviceAvailable || dimension === 'device';
+    if (id === 'account') return accountAvailable || dimension === 'account';
+    return true;
+  });
+  const unavailableDimensions = SPLIT_DIMENSIONS.filter(({ id }) => {
+    if (id === 'device') return !deviceAvailable && dimension !== 'device';
+    if (id === 'account') return !accountAvailable && dimension !== 'account';
+    return false;
+  });
+  const unavailableDimensionSummary = unavailableDimensions
+    .map(({ id }) => UNAVAILABLE_TITLE[id])
+    .filter((text): text is string => Boolean(text));
 
   return (
     <section className="panel usage-split" aria-labelledby={titleId}>
@@ -80,7 +93,7 @@ export function UsageSplitPanel({
           {t('split.title')}
         </div>
         <div ref={dimensionRef} className="segmented tl-seg" role="group" aria-label={t('split.dimAria')}>
-          {SPLIT_DIMENSIONS.map(({ id, label }) => {
+          {visibleDimensions.map(({ id, label }) => {
             const available = id === 'device' ? deviceAvailable : id === 'account' ? accountAvailable : true;
             return (
               <button
@@ -134,6 +147,11 @@ export function UsageSplitPanel({
       )}
       {crossFocus && !result.focusIgnored && (
         <p className="usage-split-note">{t('split.crossNote', { id: focus!.id, dim: DIMENSION_LABEL[dimension] })}</p>
+      )}
+      {unavailableDimensionSummary.length > 0 && (
+        <p className="usage-split-note usage-split-availability">
+          {unavailableDimensionSummary.join(' · ')}
+        </p>
       )}
 
       {result.rows.length === 0 ? (

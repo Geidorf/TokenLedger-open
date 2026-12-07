@@ -63,20 +63,43 @@ export function placeSegmentIndicator(container: HTMLElement, activeSelector = S
 /**
  * Keeps the sliding indicator of one container in sync with selection,
  * content and size changes. Returns the teardown function.
+ *
+ * 仅在首次有效非零测量定位成功后再标记 `data-seg-ready` 启用滑动过渡，
+ * 避免处于隐藏态初挂载的控件在切回可见态时从 `(0,0)` 飞入。
  */
 function attachSegmentIndicator(container: HTMLElement, activeSelector = SEGMENT_ACTIVE_SELECTOR): () => void {
   let frame: FrameHandle | null = null;
+  let readyFrame: FrameHandle | null = null;
+  let ready = false;
+  let disposed = false;
+
+  const markReadyAfterFirstPlacement = () => {
+    if (ready || readyFrame !== null || disposed) return;
+    readyFrame = requestFrame(() => {
+      readyFrame = null;
+      if (disposed) return;
+      ready = true;
+      container.setAttribute('data-seg-ready', '');
+    });
+  };
+
+  const measure = () => {
+    if (disposed) return;
+    const placed = placeSegmentIndicator(container, activeSelector);
+    if (placed && !ready) {
+      markReadyAfterFirstPlacement();
+    }
+  };
+
   const schedule = () => {
     if (frame !== null) cancelFrame(frame);
     frame = requestFrame(() => {
       frame = null;
-      placeSegmentIndicator(container, activeSelector);
+      measure();
     });
   };
 
-  placeSegmentIndicator(container, activeSelector);
-  // Mark ready one frame later: the first placement must not slide in from 0,0.
-  const readyFrame = requestFrame(() => container.setAttribute('data-seg-ready', ''));
+  measure();
 
   // Our own writes only touch `style` / `data-seg-ready`, which are not observed.
   const mutations = typeof MutationObserver === 'function' ? new MutationObserver(schedule) : null;
@@ -87,8 +110,9 @@ function attachSegmentIndicator(container: HTMLElement, activeSelector = SEGMENT
   if (typeof document !== 'undefined') void document.fonts?.ready?.then(schedule).catch(() => undefined);
 
   return () => {
+    disposed = true;
     if (frame !== null) cancelFrame(frame);
-    cancelFrame(readyFrame);
+    if (readyFrame !== null) cancelFrame(readyFrame);
     mutations?.disconnect();
     resizes?.disconnect();
     if (typeof window !== 'undefined') window.removeEventListener('resize', schedule);
