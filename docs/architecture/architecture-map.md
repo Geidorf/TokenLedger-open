@@ -1,0 +1,262 @@
+# 架构地图与所有权
+
+> 版本：v1（2026-10）｜维护：任何结构改动都要同步本文件
+> 判据实现：`scripts/check-architecture.mjs`（`npm run check:architecture`）
+
+## 1. 一眼看懂
+
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ 桌面壳（Tauri 2）+ React 前端（src/）                             │
+│   shell ──> UI(components/features) ──> hooks ──> utils ──> 契约  │
+│                                     infra（图表运行时）任意层可依赖 │
+└───────────────────────────┬─────────────────────────────────────┘
+                            │ IPC（#[tauri::command]）
+┌───────────────────────────▼─────────────────────────────────────┐
+│ Rust 后端（src-tauri/src/）                                       │
+│   commands ──> 领域模块（scanner / quota / gateway / stats_query…）│
+│              领域模块 ──> db / settings / app_paths              │
+└───────────────────────────┬─────────────────────────────────────┘
+                            │ 可选同步（RLS + RPC）
+┌───────────────────────────▼─────────────────────────────────────┐
+│ Supabase（supabase/migrations/ 是唯一权威）                       │
+└───────────────────────────┬─────────────────────────────────────┘
+                            │ 只读
+┌───────────────────────────▼─────────────────────────────────────┐
+│ Android（apps/android/，Compose + Material 3，只读云端看板）       │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+## 2. 前端分层与依赖方向
+
+依赖只能自上而下。同层之间（`components` 与 `features`）视为一个宽带，允许互相引用。
+
+| 层 | 位置 | 职责 | 不得依赖 |
+|---|---|---|---|
+| shell | `src/App.tsx`、`src/main.tsx` | 应用装配、标签页与全局状态编排、bootstrap | 无（只做装配） |
+| ui | `src/components/`、`src/features/` | 渲染、交互、页面级编排 | shell、dev-mock |
+| hooks | `src/hooks/` | React 状态、副作用、IPC 调用与竞态处理 | ui、shell、dev-mock |
+| utils | `src/utils/` | 纯函数、派生指标、契约解析、展示语义。**不得 import `react`** | ui、hooks、shell、dev-mock |
+| contract | `src/types.ts`、`src/types/` | 跨端数据契约（StatsData、额度、设置等） | ui、hooks、shell、utils |
+| i18n | `src/i18n/` | 文案表与语言状态 | 除自身外全部 |
+| infra | `src/echartsRuntime.ts` 等根级叶子模块 | 图表运行时注册 | ui、hooks、shell |
+| dev-mock | `src/devMock*.ts` | 浏览器里模拟 Tauri IPC，只在 `DEV` 且非 Tauri 时加载 | 被任何非 mock 模块引用 |
+
+**判据（机器执行）**
+
+1. 上表的「不得依赖」出现一条就失败（含「`src/utils/**` 不得直接依赖 `react`」）。
+2. `src/prototypes/**` 只能被 prototypes 内部与 `src/App.tsx` 的懒加载路由引用。
+3. `src/devMock*` 只能被 `src/main.tsx` 与同类 mock 引用。
+4. 任意两个模块不得构成依赖环。
+5. 豁免必须登记在脚本的 `KNOWN_EXEMPTIONS`，且问题消失后门禁主动失败（豁免表不许腐烂）。
+
+## 3. 前端模块所有权
+
+| 业务概念 | 唯一权威实现 | 说明 |
+|---|---|---|
+| 有效 Token、缓存复用率等 `Summary` 派生口径 | `src/types.ts` | `effectiveTokens` / `summaryEffectiveTokens` / `summaryCacheReuse` |
+| 看板 JSON 契约解析与规范化 | `src/utils/contracts/statsQuery.ts` | 与 `docs/contracts/dashboard-stats-v2.md` 一一对应 |
+| 云端身份、故障分类、v2 能力探测 | `src/utils/contracts/cloud.ts` | |
+| 额度 Provider 信封与窗口校验 | `src/utils/contracts/quota.ts` | 契约 `quota-provider-v1` |
+| 预算规则与状态 | `src/utils/contracts/budget.ts` | 纯契约；React 状态在 `src/hooks/useBudget.ts` |
+| 预算读数文案（范围名、规则标题、已用/上限、手机同步说明） | `src/utils/budgetDisplay.ts` | 设置页、概览预算卡与周期总结共用同一句话 |
+| 额度窗口的标签、金额、重置时间、分组、速度预测 | `src/utils/quotaDisplay.ts` | 组件只负责画 |
+| 额度**设置页**的视图模型（来源五态、探测结果、余额/实验套餐卡片） | `src/utils/quotaSourceView.ts` | 状态映射与文案口径在这里，`QuotaSection.tsx` 只渲染 |
+| 用量子页身份与 Tab 映射 | `src/utils/usageNavigation.ts` | 正向映射、反查、标签同源派生 |
+| 明细筛选契约 | `src/types.ts`（`DetailFilters`、`EMPTY_DETAIL_FILTERS`） | |
+| 统计查询的纯投影（工具/模型排序、快照键） | `src/utils/statsProjections.ts` | hook 与组件共用同一份 |
+| 趋势面板的展示语义（口径标签、桶文案、预测叠加层与「为什么没预测」） | `src/utils/trendPresentation.ts` | 组件只负责画；`reportExport` 的判据同层 |
+| 同期变化文案（新增/持平/百分比/基线缺失） | `src/utils/metricChange.ts` | KPI 卡、趋势卡与挂件纯模型共用 |
+| 年热力图的窗口与覆盖率判据 | `src/utils/heatmapWindow.ts` | 画哪一年、哪天算「今天」、覆盖率怎么说；组件只负责画 |
+| 缓存展示（拆分判定、明细指标、净节省格式化） | `src/utils/cacheDisplay.ts` | 单一模块，不再拆出单函数文件 |
+| 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | |
+| 全局样式表的层叠顺序 | `src/styles/app.css`（唯一入口，`main.tsx` 只引它） | 组件私有 CSS 仍随组件 import，不参与全局层叠竞争 |
+| 概览卡片栅栏 | `src/styles/dashboardLayout.css`（`.dashboard-layout*`） | 旧的 `.dashboard-grid`/`.chart-panel` 已删除，守卫断言的是这份 |
+| 特性样式（含断点规则） | 由渲染它的组件 import 对应 `src/styles/<feature>.css` | 例：`modelCostDistribution.css`、`shareCardModal.css`、`quotaHighlights.css`；断点内同类规则要跟着一起搬 |
+| 跨特性无障碍不变量（44px 触控下限） | `src/index.css` 的选择器组 | 特性类名出现在这里是对的，别按类拆散 |
+| 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | |
+| 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
+| 通用类型守卫（`isRecord`） | `src/utils/typeGuards.ts` | |
+| 严格 RFC 3339 解析 | `src/utils/rfc3339.ts` | 契约校验、重置时间与速度推断共用同一份强度 |
+| 单文件报告的文档头（doctype/charset/CSP/color-scheme） | `src/utils/reportHtml.ts` | 周期总结与消耗简报共用；CSP 不得有第二份 |
+| 弹层定位（夹视口、上下翻转） | `src/components/anchoredPopover.ts::placeAnchoredPopover` | 对齐方式是参数；帮助气泡与顶栏弹层共用 |
+| 对话框内「可聚焦元素」的定义与 Tab 环绕 | `src/utils/focusTrap.ts`（`FOCUSABLE_SELECTOR`、`focusablesWithin`、`trapTabKey`） | 纯 DOM，组件与 hook 共用；`anchoredPopover` 只是再导出 |
+| 模态框焦点生命周期（初始聚焦 / Escape / 卸载恢复） | `src/hooks/useModalDialogFocus.ts` | 四处逐行重复的骨架收成一份；实体看板、模型导入、显示偏好三个弹窗**有意不并**（见 ADR-ARCH-203） |
+| 云端基线可信性判定 | `src/utils/comparisonBaseline.ts` | 单独成文件是为了让导出路径够不到预测模块（导入图不变量） |
+| 契约层的对外导入面 | `src/utils/frontendContracts.ts`（barrel） | 有契约理由的转发层，见 ADR-ARCH-014 |
+| 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |
+| 公历日算术（加减天、月界、自然周从周一开始） | `src/utils/civilDate.ts` | 预测与用量分析共用；`DAY_MS` 也只此一份 |
+| 把异常变成一句话 | `src/utils/errorText.ts` | `errorText` 用兜底句，`errorMessage` 转文本 |
+| 耗时格式化 | `src/utils/format.ts` | 两套已存在的精度规则，见 backlog 待确认 (A) |
+| 本机存储的可订阅快照 | `src/utils/localStore.ts` | 概览布局/偏好、后续偏好存储共用 |
+| 共享 UI 基础件（分段选择、条形/排行/热力图） | `src/components/kit.tsx` | 生产页与设计页共用 |
+| 品牌图标资源表与「原始名 → 图标」解析 | `src/components/brand/brandIcons.ts` | 两种外观的渲染组件共享这一份数据 |
+| 品牌资产（图标 SVG、标志几何） | `src/assets/brand/` | `tokenLedgerGeometry.ts` 由 `scripts/generate-app-icons.mjs` 生成 |
+
+## 4. Rust 分层与所有权
+
+`src-tauri/src/lib.rs` 声明模块；**IPC 的注册是集中的，声明不是**。
+
+155 条 `#[tauri::command]` 里只有约 51 条在 `commands/`，其余 104 条写在各领域模块自己身上
+（`gateway/` 31、`local_backup/` 10、`quota/` 6、`widget_window.rs` 5、`quota_sync/` 5、
+`alert_webhook/` 5、`peer_sync/` 4……）。这是**有意的**：命令与它操作的领域状态放在同一个模块里，
+参数校验与 DTO 组装都不必跨模块借用私有字段。**唯一的强制约束是注册**——所有命令必须在
+`commands/mod.rs` 的 `generate_handler!` 里登记，`npm run check:tauri-commands` 双向核对声明与注册。
+
+> 此前这里写着「`commands/` 是唯一的 IPC 边界」——那是拆分早期的形状，早就不成立了；地图写错会
+> 让接手的人去错的地方找命令。
+
+| 层 | 位置 | 职责 |
+|---|---|---|
+| IPC | `commands/`（声明 + 注册）与各领域模块里的 `#[tauri::command]` | 命令与它操作的领域状态同处一个模块；**注册统一在 `commands/mod.rs`**，由 `check:tauri-commands` 双向核对 |
+| 领域 | `scanner/`（含 `other_tools/` 按工具分文件）、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish.rs`、`budget.rs`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs`、`usage_anomaly.rs`（用量异常：每条规则拿近期桶与上一周期中位数比）、`period_report.rs`（周报/月报的**到期判定**，报表本身由前端用同一份 Stats v2 快照生成）、`project_index.rs`（可选的本机项目维度，默认关闭）、`peer_live.rs`（读取对端网关的实时并发状态，供路由动画与 Android 壁纸） | 各自业务规则，不直接处理 UI |
+| 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`device_identity.rs`、`query_snapshot.rs`（把一次查询的结果以只读快照落盘，供明细/导出共用） | 存储、路径、身份 |
+| 共享口径 | `stable_hash.rs`（FNV-1a：行 id 与内容指纹）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
+| 共享机制 | `private_app_data.rs`（私有文件：路径安全/有界读取/原子写）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥）、`cloud_rpc.rs`（云端 RPC 的错误类型、有界读、失败归类）、`alert_throttle.rs`（告警一小时窗口与 `retain`）、`alert_state.rs`（三类提醒共用的去重状态与「一轮评估」骨架）、`alert_delivery.rs`（三类提醒共用的投递策略：通知失败只记日志、webhook 照常转发）、`budget_publish.rs` / `routing_publish.rs`（本机 → 云端的两种小快照发布，各自一份契约）、`peer_wire.rs`（对端网关在磁盘与线上的名字：它是协议，只能有一处拼）、`poisoned_lock.rs`（锁中毒时取里面的数据继续：解毒语义只写一份）、`generation.rs`（延迟动作的世代号：begin 自增并返回、cancel_pending 让已排期的动作失效、owns 比较）、`bounded_http.rs`（带大小上限的 HTTP 响应体读取：先看 Content-Length、再在流式读取里累计，两道检查缺一不可）、`blocking_task.rs`（在阻塞线程池跑同步代码并把 JoinError 映射成调用方给的说法） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040/166/177/179） |
+| 外部目录 | `models_dev.rs`（按需拉取模型价格目录，带缓存与超时；只在用户显式搜索时联网） | 外部事实源，失败不得影响本地统计 |
+| 平台适配 | `autostart/`、`autostart.rs`（登录启动的登记与可回滚设置）、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
+
+**约定（机器与评审共用）**：接受 `home` / 路径参数的函数不得暗中读取环境变量；需要本机
+环境时由生产入口显式取（`cindy_env_app_data_dirs()`），否则测试在装了真实客户端的机器上
+必然与 CI 表现不同。
+
+### `quota/` 的内部所有权
+
+`quota/mod.rs` 是**协调器**：缓存、单飞、陈旧判定、命令入口。各 provider 与机制各有文件：
+
+| 文件 | 职责 |
+|---|---|
+| `quota/mod.rs` | 协调器、`get_*_quota_providers` 命令、`clear_*` 清理入口 |
+| `quota/envelopes.rs` | 观测 → 信封、失败 → 空信封（三条来源共用） |
+| `quota/persisted_envelope.rs` | last-good 的写入/校验/降级 |
+| `quota/codex_launch.rs` | 找 Codex 可执行文件（PATH / npm / 打包布局 / 可信路径） |
+| `quota/codex_app_server.rs` | Codex app-server 子进程协议与进程管理 |
+| `quota/codex_sessions.rs` | 本地会话文件的安全扫描（有界尾巴、身份校验、字节预筛） |
+| `quota/claude.rs` | Claude 三条来源（statusline / 兜底 CLI / 原生 PTY）与合并判断 |
+| `quota/antigravity.rs`、`quota/custom.rs`、`quota/balance/`、`quota/detect.rs`、`quota/types.rs` | 其余 provider 与契约类型 |
+
+**Tauri 命令不出现在子模块里**：`#[tauri::command]` 生成的 `__cmd__` 宏被 `generate_handler!`
+按 `quota::<command>` 引用，搬进子模块会让宏导入变私有、引用失效（ADR-ARCH-041）。
+
+已知结构债：`commands/mod.rs` 是单文件巨型模块（命令 + 大量内联测试），见 `backlog.md`。
+
+## 5. 跨端契约的所有权
+
+| 契约 | 权威文件 | 消费方 |
+|---|---|---|
+| 看板统计 JSON | `docs/contracts/dashboard-stats-v2.md` | `src/types.ts`、`src-tauri/src/stats_query.rs`、Supabase RPC、Kotlin `Models.kt` |
+| 额度 Provider 机器字段 | `docs/contracts/quota-provider-v1.md` | `src/utils/contracts/quota.ts`、`src-tauri/src/quota/`、Kotlin `QuotaSnapshots.kt` |
+| 云端数据库对象与 RLS | `supabase/migrations/` | Rust `quota_sync.rs`、`peer_sync/`、Android `SupabaseGateway.kt` |
+| 版本与发布 | `VERSIONING.md`、`package.json` | `npm run version:check` |
+
+**云端 SQL 的「当前定义」在哪**：`supabase/migrations/` 是唯一权威，但同一个函数会被多份迁移
+`create or replace`（例如 `upsert_quota_snapshots_v` 出现在 7 份里）。规则是**最后一份定义它的迁移
+才是有效定义**；要找当前实现，`grep -l "function <名字>" supabase/migrations/*.sql | tail -1`。
+
+审计过一件容易埋雷的事：31 份迁移里**每个函数名只有一种参数签名**——没有出现
+「`create or replace function f(int)` 改成 `f(bigint)` 后变成两个重载、旧的还留着」那类堆积。
+改签名时必须显式 `drop function` 旧的，否则会悄悄多出一个重载。
+
+**改动规则**：任何字段新增都必须同时改契约文档 + 三个消费端 + 契约测试；跨端契约改动
+由 `scripts/check-required-gates.mjs` 强制跑 `typecheck` / `test:frontend` / `test:unit`。
+
+### 5.1 本机契约（不进云端）
+
+这五份只约束本机行为，但同样是「改动必须先改契约」的对象。**审计时发现其中三份在全仓库无人提及**
+——契约写在那里，实现与测试却从不引用它，改行为的人根本不知道有这份契约。现在每份都在这里挂上
+实现位置（第 23 条判据要求每份契约至少被一处非契约文档/代码引用）。
+
+| 契约 | 权威文件 | 实现与消费方 |
+|---|---|---|
+| 本机行为分析 | `docs/contracts/behavior-analysis-local-v1.md` | `commands/mod.rs` 的 `build_local_behavior_analysis`、`BehaviorAnalysisView.tsx` |
+| 本机网关能力与资源边界 | `docs/contracts/gateway-safety-v1.md` | `src-tauri/src/gateway/`（仅监听 127.0.0.1、凭据只在 Rust 侧、费用不由成功状态推断） |
+| 旧版配置只恢复桥 | `docs/contracts/legacy-codex-restore-v1.md` | `gateway_legacy_inspect` / `gateway_legacy_restore` 两条命令 |
+| 会话元数据 | `docs/contracts/session-analysis-v1.md` | `src-tauri/src/session_analysis/`、`fixtures/session-analysis-v1/` |
+| 成本档案（订阅） | `docs/contracts/cost-profile-local-v1.md` | 实现已按 ADR-ARCH-559 整套移除（零生产调用），仅保留历史契约文档 |
+| 本机备份 | `docs/contracts/local-backup-v1.md` | `src-tauri/src/local_backup/` |
+| 用量维度（云端发布） | `docs/contracts/usage-dimensions-cloud-v1.md` | `usage_dimensions_publish/` |
+| 活动节奏（云端） | `docs/contracts/activity-rhythm-cloud-v1.md` | `supabase/tests/cloud_heatmap_metrics_activity_rhythm_regression.sql` |
+| 对端实时状态 | `docs/contracts/peer-live-v1.md` | `src-tauri/src/peer_live.rs` |
+| 路由快照（云端） | `docs/contracts/routing-snapshot-v1.md` | `src-tauri/src/routing_publish.rs` |
+| 预算快照（云端） | `docs/contracts/budget-snapshot-v1.md` | `src-tauri/src/budget_publish.rs` |
+
+## 6. 现有机器防线一览
+
+| 防线 | 命令 | 拦什么 |
+|---|---|---|
+| 架构分层 | `npm run check:architecture` | 跨层反向依赖、原型泄漏、mock 泄漏、依赖环、未锚定切片、环境变量/持久化文件/脚本索引清单漂移 |
+| 前端契约 | `npm run test:frontend` | 源码级结构断言（同一校验路径、禁用旧布局等）；含 `AppSettings` 在 Rust 与 TS 两侧的字段一致性 |
+| 文档门禁 | `npm run check:docs` | 状态枚举、DoD、台账双向一致 |
+| 必跑门禁推导 | `npm run check:gates` | 改了什么就必须跑什么 |
+| 路径长度 | `npm run check:paths` | Windows runner 检出失败 |
+| 品牌资源 | `npm run icons:check` | 图标与唯一 SVG 源一致 |
+| 包体预算 | `node scripts/check-bundle-budget.mjs` | 图表与聚合 chunk 体积 |
+| 提交语言 | `npm run check:commits` | 中文提交主题 |
+
+## 7. Android 分层与所有权
+
+`apps/android/` 是独立的 Gradle 工程（Compose + Material 3，只读云端看板）。
+包根 `com.jeidorf.tokenledger.mobile` 放模型、契约、网络、缓存与 ViewModel；界面按职责分目录。
+
+| 目录 / 文件 | 职责 | 不得做 |
+|---|---|---|
+| `Models.kt` | `StatsData` 等数据契约的 Kotlin 声明，以及 **`StatsJson`**：所有 `*ToJson` 编码器的唯一实现（缓存也复用它，见 ADR-ARCH-079） | 不画图、不发请求 |
+| `QuotaSnapshots.kt` | 额度契约与解析（与 `quota-provider-v1` 对齐） | 不持有 UI 状态 |
+| `SupabaseGateway.kt` / `SessionStore.kt` | 云端 RPC、会话与钥匙串 | 不直接拼界面文案 |
+| `DashboardViewModel.kt` / `DashboardCache.kt` / `QuotaCache.kt` | 状态编排、磁盘缓存（AES-GCM，密钥经 `KeystoreAesGcm`） | 不写 Compose |
+| `Ledger*.kt`（9 个文件） | **纯逻辑层**：格式化、额度领域、趋势/scrub、图表几何、布局适配、曲线数学、应用外观枚举 | 不持有可变状态、不调用系统 API |
+| `ui/**` | Compose 屏幕与组件（`ui/ambient/` 环境屏、`ui/foundation/` 原子组件、`ui/navigation/`） | 不直接读磁盘或网络 |
+| `widget/**` | 桌面小组件（含预览资源契约） | 不复用屏幕级组件 |
+| `dimensions/**`、`rhythm/**` | 云端维度的上传载荷与节奏聚合 | 不含 UI |
+
+**逻辑层的拆分原则**（ADR-ARCH-075/077/078）：同包顶层声明之间不需要 import，所以「按语义切文件」
+是零风险操作；切分判据是「这个文件能否用一句话说清职责」。当前 `Ledger*.kt` 最大 403 行。
+
+**验证方式**（本机即可，见 ADR-ARCH-075）：
+
+```bash
+npm run android:check:offline                 # 离线 kotlinc 编译 main+test 并跑 JVM 单测（无 Gradle）
+ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk   node scripts/run-android-gradle.mjs testDebugUnitTest lintDebug assembleDebug
+node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹配的渲染环境
+```
+
+**测试对文件布局的依赖**：本仓库有四处守卫测试按路径读源码（`RetiredWordingGuardTest`、
+`QuotaWindowConsistencyTest`、前端 `readAndroidLogicSources()`、`tauri-command-acl`）。
+搬文件后必须一起改，优先改成「扫语义集合」而不是「扫单个文件」（ADR-ARCH-046/077）。
+
+
+### 7.1 包级所有权与文件数
+
+| 包 | 文件数 | 职责 |
+|---|---|---|
+| 根包 `mobile/` | 49 | 取数与契约：`SupabaseGateway`（云端 RPC）、`Models`/`StatsContracts`、三个加密缓存、`AesGcmPreferenceCipher` |
+| `coordinator/` | 7 | ViewModel 的编排层，一个 coordinator 一个关注点 |
+| `ui/foundation/` | 8 | 设计系统：`LedgerTokens`（与桌面 `tokens.css` 同值）、`LedgerMaterialTheme`、原子组件、格式化器 |
+| `ui/` 其余子包 | 各 2–9 | 版面：`hero`、`charts`、`calendar`、`quota`、`sources`、`details`、`navigation`、`controls`、`trend`、`split`、`dimensions`、`me`、`onboarding`、`adaptive`、`routing` |
+| `ui/ambient/` | 9 | 常亮/待机版面与全屏小组件 |
+| `widget/` | 26 | Glance 小组件：账本卡、实时路由、行与图形、配置存储与刷新（标签渲染适配在 `WidgetQuotaLabelsAndroid.kt`，纯逻辑文件不 import Android） |
+| `wallpaper/` | 6 | 动态壁纸服务、渲染器、帧节拍、时间线 |
+
+### 7.2 四条机器约束（都有判据守着）
+
+- **加密信封只有两处实现**：`AesGcmPreferenceCipher.kt` 与 `SessionStore.kt`（后者的信封与 AAD 不同，理由见 ADR-ARCH-205）；
+- **偏好文件必须登记**在 `state-files.md` 的「安卓侧的持久状态」一节；
+- **资源必须被引用**：`strings.xml` 每条与每个非 `values` 资源文件（否则就是没人知道的死资源）；
+- **只读看板**：`/rest/v1/` 后面只能是 `rpc`，不得直连表。
+
+
+## 门禁判据按类别（逐条清单见 `scripts.md`）
+
+**这里不写条数**：条数写在状态页与 `scripts.md`，两处都由判据核过；第三处再抄一遍只会漂——这里曾写着
+「共 10 条」，而脚本当时已经有 32 条。下面按**类别**说明它们拦什么。
+
+| 类别 | 拦什么 |
+|---|---|
+| 分层与依赖 | 跨层反向依赖、模块依赖环、`src/utils/**` 引入 React、`src/hooks/**` 依赖组件 |
+| 泄漏 | 生产代码引用 `src/prototypes/**`；除 `main.tsx` 外引用开发 mock |
+| 测试质量 | 测试里 `x.slice(x.indexOf(...))` 这类无锚点定位；每条判据的测试必须**构造违规样本**（只跑真实仓库不算） |
+| 三份权威清单 | 环境变量（`environment.md`）、持久化文件（`state-files.md`）、脚本索引（`scripts.md`），均**双向**核对：漏登记与过期都报 |
+| 文档与代码同源 | 状态页数字、架构地图分层表、脚本索引的自测条数、`DESIGN.md` 的 schema 版本、顶层模块清单、ADR 索引与引用、当前事实类文档的路径与相对链接、文档里点名的 npm 脚本、工具链版本四处一致 |
+| 契约 | 每份契约都必须被代码或文档引用 |
+| 安卓 | 加密信封只允许白名单两处、偏好文件必须登记、资源必须被引用、只走 RPC 不得直连表 |
+| 门禁自身 | 判据脚本必须有测试、测试必须跑在 PR 主路径、CI 与本地 `npm run check` 步骤对齐、`cargo test` 必须串行 |

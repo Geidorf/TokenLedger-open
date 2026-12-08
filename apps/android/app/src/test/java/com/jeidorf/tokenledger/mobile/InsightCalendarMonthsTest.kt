@@ -7,6 +7,7 @@ import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
 
 class InsightCalendarMonthsTest {
     @Test
@@ -108,7 +109,7 @@ class InsightCalendarMonthsTest {
                     cells = emptyList(),
                     timezone = "Asia/Shanghai",
                     cutoffDate = null,
-                    unavailableReason = "响应未提供可信截止时间"
+                    unavailableReasonRes = R.string.insight_calendar_no_cutoff
                 )
             ).isEmpty()
         )
@@ -237,7 +238,7 @@ class InsightCalendarMonthsTest {
     fun monthSummaryReportsTotalActiveDaysAndPeakDay() {
         val axis = coveredAxis(date("2026-07-01"), date("2026-07-31"))
         val month = insightCalendarMonths(axis).single()
-        val summary = monthAccessibilitySummary(month.yearMonth, month.cells)
+        val summary = monthAccessibilitySummary(month.yearMonth, month.cells, heatmapFixtures())
         // coveredAxis 按 dayOfMonth 赋值 token 数（1..31），合计是等差数列求和，最高必然是月末一天；
         // 不传 highlighted 时整月都在当前查询范围内（R-69 P2-3：查询范围在月摘要里说出来）。
         val total = (1..31).sum().toLong()
@@ -254,7 +255,7 @@ class InsightCalendarMonthsTest {
         val total = (5..24).filterNot { it in JULY_ZERO_DAYS }.sumOf { it * 1_000L }
         assertEquals(
             "7月：合计 ${v2FormatTokens(total)}，活跃 17 天，最高 24 日；当前查询 13 日至 19 日；1 日至 4 日未查询。双击选择日期",
-            monthAccessibilitySummary(month.yearMonth, month.cells)
+            monthAccessibilitySummary(month.yearMonth, month.cells, heatmapFixtures())
         )
     }
 
@@ -271,7 +272,7 @@ class InsightCalendarMonthsTest {
         }
         assertEquals(
             "3月：合计 0，活跃 0 天；当前查询 2 日、5 日至 7 日。双击选择日期",
-            monthAccessibilitySummary(YearMonth.of(2026, 3), cells)
+            monthAccessibilitySummary(YearMonth.of(2026, 3), cells, heatmapFixtures())
         )
     }
 
@@ -285,13 +286,13 @@ class InsightCalendarMonthsTest {
                 inQueryRange = false
             )
         }
-        val summary = monthAccessibilitySummary(YearMonth.of(2026, 4), allZero)
+        val summary = monthAccessibilitySummary(YearMonth.of(2026, 4), allZero, heatmapFixtures())
         assertEquals("4月：合计 0，活跃 0 天。双击选择日期", summary)
     }
 
     @Test
     fun monthSummaryWithNoTrustedCellsDoesNotFabricateNumbers() {
-        val summary = monthAccessibilitySummary(YearMonth.of(2026, 12), List(42) { null })
+        val summary = monthAccessibilitySummary(YearMonth.of(2026, 12), List(42) { null }, heatmapFixtures())
         assertEquals("12月：尚无可信数据。双击选择日期", summary)
     }
 
@@ -302,10 +303,10 @@ class InsightCalendarMonthsTest {
         val future = InsightCalendarCell(date("2026-05-12"), 0L, InsightCalendarCellAvailability.Future)
         val outside = InsightCalendarCell(date("2026-05-13"), 0L, InsightCalendarCellAvailability.OutsideHeatmapCoverage)
 
-        assertEquals("5月10日，${v2FormatTokens(1_500_000L)}", dayAccessibilityLabel(known))
-        assertEquals("5月11日，无消耗", dayAccessibilityLabel(zero))
-        assertEquals("5月12日，未来", dayAccessibilityLabel(future))
-        assertEquals("5月13日，未查询", dayAccessibilityLabel(outside))
+        assertEquals("5月10日，${v2FormatTokens(1_500_000L)}", dayAccessibilityLabel(known, heatmapFixtures()))
+        assertEquals("5月11日，无消耗", dayAccessibilityLabel(zero, heatmapFixtures()))
+        assertEquals("5月12日，未来", dayAccessibilityLabel(future, heatmapFixtures()))
+        assertEquals("5月13日，未查询", dayAccessibilityLabel(outside, heatmapFixtures()))
     }
 
     private fun coveredAxis(

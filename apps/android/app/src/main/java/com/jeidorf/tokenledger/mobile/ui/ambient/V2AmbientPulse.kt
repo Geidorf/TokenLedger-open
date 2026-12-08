@@ -34,6 +34,11 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * D2 节奏：主角是 24 小时曲线与昨日对比线，数字退居标题行。
@@ -53,8 +58,9 @@ internal fun V2AmbientPulse(
         stats.summary.cachedTokens
     )
     val delta = deltaPresentation(stats.comparison?.delta?.tokens)
-    val directionalDelta = ambientDirectionalDelta(delta)
-    val series = remember(stats) { ambientRhythmSeries(stats.comparison, stats.trends) }
+    val directionalDelta = ambientDirectionalDelta(delta, LocalContext.current.resources)
+    val rhythmLook = ResourceTextLookup(LocalContext.current.resources)
+    val series = remember(stats, rhythmLook) { ambientRhythmSeries(stats.comparison, stats.trends, rhythmLook) }
     val peak = remember(series) {
         (series.current + series.previous).maxOrNull()?.toLong()?.let(::v2FormatTokens) ?: "—"
     }
@@ -68,7 +74,7 @@ internal fun V2AmbientPulse(
             .fillMaxSize()
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources)
                 } else {
                     Modifier
                 }
@@ -103,7 +109,9 @@ internal fun V2AmbientPulse(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    comparisonKindPresentation(stats.comparison?.window?.kind).heroBaselineLabel,
+                    LocalContext.current.resources.getString(
+                        comparisonKindPresentation(stats.comparison?.window?.kind).heroBaselineRes
+                    ),
                     color = palette.faint,
                     fontSize = AmbientFont.body
                 )
@@ -119,7 +127,8 @@ internal fun V2AmbientPulse(
                 profile.chartStyle == ChartStyle.SmoothArea,
             showCurrentMarker = true,
             emptyMessage = trendAvailabilityMessage(
-                stats.comparison, stats.trends, ReportMetricMode.Tokens
+                stats.comparison, stats.trends, ReportMetricMode.Tokens,
+                ResourceTextLookup(LocalContext.current.resources)
             )
         )
         if (series.current.isNotEmpty()) {
@@ -137,13 +146,17 @@ internal fun V2AmbientPulse(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                V2LineLegend(palette.blue, false, "本期", palette)
+                V2LineLegend(palette.blue, false, stringResource(R.string.ambient_legend_current), palette)
                 if (series.previous.isNotEmpty()) {
                     V2LineLegend(palette.muted, true, series.previousLabel, palette)
                 }
                 Spacer(Modifier.weight(1f))
+                val pulseRes = LocalContext.current.resources
                 Text(
-                    listOfNotNull("峰值 $peak", currentHour?.let { "当前 $it" }).joinToString(" · "),
+                    listOfNotNull(
+                        pulseRes.getString(R.string.ambient_peak_now, peak),
+                        currentHour?.let { pulseRes.getString(R.string.ambient_current_hour, it) }
+                    ).joinToString(" · "),
                     color = palette.faint,
                     fontSize = AmbientFont.small
                 )
@@ -151,7 +164,7 @@ internal fun V2AmbientPulse(
         }
         V2AmbientMetricTriple(palette, stats, profile, Modifier.fillMaxWidth())
         Text(
-            "${state.query.range.label} · ${tokenDisplayMode.label} Token · ${ambientCadenceLabel(profile)}",
+            "${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
             color = palette.faint,
             fontSize = AmbientFont.small
         )

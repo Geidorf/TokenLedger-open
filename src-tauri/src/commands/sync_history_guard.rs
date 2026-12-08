@@ -9,6 +9,32 @@ use crate::gateway::accounting::Coverage;
 
 pub(super) const WARNING: &str = "旧网关历史可能不完整，已保留云端旧记录并暂停这些时段的覆盖与历史清理；其他完整时段按正常条件继续同步。";
 
+/// 一次同步要上传的网关小时，以及「要不要先等 Codex 重建」。
+///
+/// 「取小时 → 丢掉不完整的小时 → 判断要不要等」**三件事必须成套**，顺序也是语义的一部分：
+/// 不完整的小时如果没被丢掉，`deferred` 判断会看着它们说「没必要等」，于是把合并后的半份数据推
+/// 上去；而漏掉 `retain_complete_hours` 这一步不会有任何测试变红。
+///
+/// 原先这三行在 `sync_to_supabase_locked` 里写了两遍（清库之前、清库之后各一次），变量名都一样。
+pub(super) struct UploadHours {
+    pub hours: BTreeMap<String, Vec<gateway_cloud::HourRow>>,
+    pub deferred: bool,
+}
+
+impl UploadHours {
+    pub(super) fn collect(sync: &super::SyncSession) -> Result<Self, String> {
+        let mut hours = gateway_cloud::collect_hours(
+            &sync.db_path,
+            &sync.session.user_id,
+            &sync.fallback_machine,
+        )?;
+        sync.history_guard.retain_complete_hours(&mut hours);
+        let deferred = !hours.is_empty()
+            && super::codex_rebuild_pending(&sync.db_path, &sync.fallback_machine)?;
+        Ok(Self { hours, deferred })
+    }
+}
+
 pub(super) struct HistoryGuard(Option<Coverage>);
 
 impl HistoryGuard {

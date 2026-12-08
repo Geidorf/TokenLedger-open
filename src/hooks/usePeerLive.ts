@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { t } from '../i18n';
+import { errorText } from '../utils/errorText';
 
 /** `peer_live_snapshot` 的一项：外部网关网关正在处理的请求（契约 peer-live-v1）。 */
 export interface PeerLiveRequest {
@@ -70,7 +72,7 @@ export function usePeerLive(enabled: boolean, intervalMs = 1000, port?: number) 
             setError('');
           }
         } catch (cause) {
-          if (!cancelled) setError(typeof cause === 'string' ? cause : '读取外部网关实时状态失败。');
+          if (!cancelled) setError(errorText(cause, t('peer.liveReadFailed')));
         }
       }
       if (!cancelled) timer = setTimeout(() => void tick(), Math.max(intervalMs, 1000));

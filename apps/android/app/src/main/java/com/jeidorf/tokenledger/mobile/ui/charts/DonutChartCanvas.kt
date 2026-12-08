@@ -33,6 +33,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2DonutChart(
@@ -57,13 +59,18 @@ internal fun V2DonutChart(
             }
         }
     } else Modifier
+    val res = LocalContext.current.resources
     val centerText = when {
-        !presentation.valid -> "数据不一致"
-        !hasBreakdown -> "暂无构成"
+        !presentation.valid -> res.getString(R.string.donut_inconsistent)
+        !hasBreakdown -> res.getString(R.string.donut_empty)
         selected != null -> v2FormatTokens(selected.value)
         else -> centerValue
     }
-    val labelText = if (selected != null) "已选占比 ${v2Share(selected.value, total)}" else centerLabel
+    val labelText = if (selected != null) {
+        res.getString(R.string.donut_selected_share, v2Share(selected.value, total))
+    } else {
+        centerLabel
+    }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
@@ -72,12 +79,33 @@ internal fun V2DonutChart(
                 .then(tapModifier)
                 .semantics {
                     contentDescription = when {
-                        !presentation.valid -> "来源构成数据不一致"
-                        !hasBreakdown -> "暂无来源构成"
-                        selected != null -> "已选 ${formatInteger(selected.value)} Token，占全量 ${v2Share(selected.value, total)}"
-                        else -> "来源构成，总计 ${formatInteger(total)} Token；" + presentation.segments.joinToString("；") {
-                            "${if (it.sourceIndex == null) "未显示" else "来源 ${it.sourceIndex + 1}"} ${formatInteger(it.value)} Token，${v2Share(it.value, total)}"
-                        }
+                        !presentation.valid -> res.getString(R.string.donut_a11y_inconsistent)
+                        !hasBreakdown -> res.getString(R.string.donut_a11y_empty)
+                        selected != null -> res.getString(
+                            R.string.donut_a11y_selected,
+                            formatInteger(selected.value),
+                            v2Share(selected.value, total)
+                        )
+                        else -> res.getString(
+                            R.string.donut_a11y_summary,
+                            formatInteger(total),
+                            presentation.segments.joinToString("; ") { segment ->
+                                // 嵌套 getString 会让 lint 的 StringFormatMatches 数不清实参位置，
+                                // 拆成两句话之后每个模板的参数就一目了然（也更好读）。
+                                val sourceIndex = segment.sourceIndex
+                                val sourceLabel = if (sourceIndex == null) {
+                                    res.getString(R.string.donut_a11y_hidden_source)
+                                } else {
+                                    res.getString(R.string.donut_a11y_source, sourceIndex + 1)
+                                }
+                                res.getString(
+                                    R.string.donut_a11y_segment,
+                                    sourceLabel,
+                                    formatInteger(segment.value),
+                                    v2Share(segment.value, total)
+                                )
+                            }
+                        )
                     }
                 },
             contentAlignment = Alignment.Center
@@ -144,7 +172,7 @@ internal fun V2DonutChart(
         }
         if (hasBreakdown) {
             presentation.segments.firstOrNull { it.sourceIndex == null }?.let {
-                Text("未显示 ${v2Share(it.value, total)}", color = palette.faint, fontSize = LedgerFont.caption, textAlign = TextAlign.Center)
+                Text(res.getString(R.string.donut_hidden, v2Share(it.value, total)), color = palette.faint, fontSize = LedgerFont.caption, textAlign = TextAlign.Center)
             }
         }
     }

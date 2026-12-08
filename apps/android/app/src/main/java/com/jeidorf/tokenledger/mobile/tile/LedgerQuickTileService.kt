@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * 快捷设置磁贴：下拉通知栏时显示最紧额度的「可用 N%」（或今日预估费用），点按打开 TokenLedger。
@@ -68,7 +69,8 @@ class LedgerQuickTileService : TileService() {
                 state = state,
                 costMasked = PrivacyStore.isCostMaskEnabled(applicationContext),
                 supportsSubtitle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
-                todayStartEpochMs = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                todayStartEpochMs = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                look = ResourceTextLookup(resources)
             )
             render(content)
         }

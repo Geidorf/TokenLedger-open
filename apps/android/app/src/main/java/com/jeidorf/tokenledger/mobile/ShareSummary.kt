@@ -11,17 +11,20 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToLong
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
 
 internal enum class ShareLayoutKey(
     val stableKey: String,
-    val label: String,
-    val description: String
+    /** 名称与一句说明进资源（ADR-ARCH-296）；枚举保持无 Compose 依赖。 */
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int
 ) {
-    Scorecard("scorecard", "数据海报", "趋势、构成与关键数据"),
-    Journal("journal", "协作手记", "活跃轨迹与阶段小结"),
-    Achievement("achievement", "连续成就", "用一个数字放大持续协作"),
-    Receipt("receipt", "协作结算单", "逐项列出这一周期的成果"),
-    Signal("signal", "极简信号", "聚焦有效 Token 与输入输出")
+    Scorecard("scorecard", R.string.share_layout_scorecard, R.string.share_layout_scorecard_description),
+    Journal("journal", R.string.share_layout_journal, R.string.share_layout_journal_description),
+    Achievement("achievement", R.string.share_layout_achievement, R.string.share_layout_achievement_description),
+    Receipt("receipt", R.string.share_layout_receipt, R.string.share_layout_receipt_description),
+    Signal("signal", R.string.share_layout_signal, R.string.share_layout_signal_description)
 }
 
 internal data class SharePoint(
@@ -36,6 +39,8 @@ internal data class SharePoint(
 internal data class ShareSummary(
     val range: RangeKey,
     val title: String,
+    /** 手记版式的标题：把「周报/日报/月报/年报」换成「周记/日记/月记/年记」（ADR-ARCH-313）。 */
+    val journalTitle: String,
     val periodLabel: String,
     val effectiveTokens: Long,
     val inputTokens: Long,
@@ -47,7 +52,7 @@ internal data class ShareSummary(
     val longestStreakDays: Int?,
     val peakLabel: String?,
     val peakTokens: Long?,
-    val cacheReusePercent: Int?,
+    val cacheReusePercent: Double?,
     val costCny: Double?,
     val netSavedCostCny: Double?,
     val topTool: String?,
@@ -76,7 +81,8 @@ internal fun buildShareSummary(
     range: RangeKey,
     costMasked: Boolean,
     generatedAt: Instant = Instant.now(),
-    cnyExchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE
+    cnyExchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+    look: TextLookup
 ): ShareSummary {
     val summary = stats.summary
     val effectiveTokens = runCatching {
@@ -92,7 +98,7 @@ internal fun buildShareSummary(
         .mapNotNull { point ->
             if (point.tokens < 0L || point.requests < 0L || timeContext == null) return@mapNotNull null
             if (!bucketIsObserved(point.bucket, range, timeContext)) return@mapNotNull null
-            sharePoint(point.bucket, point.tokens, point.requests, range, timeContext)
+            sharePoint(point.bucket, point.tokens, point.requests, range, look, timeContext)
         }
     val fallbackPoints = if (comparisonPoints.isEmpty() && timeContext != null) {
         stats.trends.mapNotNull { point ->
@@ -100,7 +106,7 @@ internal fun buildShareSummary(
                 point.values.filterKeys { !it.startsWith("__") }.values
             ) ?: return@mapNotNull null
             if (tokens < 0L || !bucketIsObserved(point.date, range, timeContext)) return@mapNotNull null
-            sharePoint(point.date, tokens, point.requests, range, timeContext)
+            sharePoint(point.date, tokens, point.requests, range, look, timeContext)
         }
     } else {
         emptyList()
@@ -120,7 +126,7 @@ internal fun buildShareSummary(
         timeContext == null -> null
         range == RangeKey.Today -> points.filter { it.tokens > 0L }.maxByOrNull { it.tokens }
         else -> points.filter { it.tokens > 0L }.maxByOrNull { it.tokens }
-            ?: heatmapPeakForRange(stats, range, timeContext)
+            ?: heatmapPeakForRange(stats, range, timeContext, look)
     }
     val deltaPercent = comparison
         ?.takeIf { timeContext != null }
@@ -136,11 +142,14 @@ internal fun buildShareSummary(
     val write = summary.cacheWriteTokens
     val reliableCacheSplit = summary.cacheSplitKnown && read >= 0L && write >= 0L &&
         runCatching { Math.addExact(read, write) }.getOrNull() == summary.cachedTokens
+    // 复用率保留 1 位小数，与桌面 `shareSummary` 及本模块的 `ModelDistribution` 同一口径。
+    // 此前这里是整数（`roundToLong`），而海报直接印 "$it%"——同一份数据桌面海报印 80.5%、
+    // 安卓海报印 81%，两端各有一份测试却都只断言 null，精度漂移没有任何守卫。
     val cacheReusePercent = if (reliableCacheSplit) {
         val cacheRead = read
         val denominator = runCatching { Math.addExact(summary.inputTokens, cacheRead) }.getOrNull()
         if (cacheRead > 0L && denominator != null && denominator > 0L) {
-            (cacheRead * 100.0 / denominator).roundToLong().toInt().coerceIn(0, 100)
+            (cacheRead * 100.0 / denominator).coerceIn(0.0, 100.0).let { Math.round(it * 10) / 10.0 }
         } else {
             null
         }
@@ -176,8 +185,9 @@ internal fun buildShareSummary(
 
     return ShareSummary(
         range = range,
-        title = shareTitle(range),
-        periodLabel = sharePeriodLabel(range, comparison, sourceDate, timeContext?.zoneId),
+        title = shareTitle(range, look),
+        journalTitle = shareJournalTitle(range, look),
+        periodLabel = sharePeriodLabel(range, comparison, sourceDate, timeContext?.zoneId, look),
         effectiveTokens = effectiveTokens,
         inputTokens = summary.inputTokens,
         outputTokens = summary.outputTokens,
@@ -186,7 +196,7 @@ internal fun buildShareSummary(
         deltaPercent = deltaPercent,
         activeDays = activeDays,
         longestStreakDays = longestStreak,
-        peakLabel = peak?.let(::peakLabel),
+        peakLabel = peak?.let { peakLabel(it, look) },
         peakTokens = peak?.tokens,
         cacheReusePercent = cacheReusePercent,
         costCny = summary.totalCost.times(exchangeRate).takeIf { visibleCost },
@@ -195,11 +205,13 @@ internal fun buildShareSummary(
         topModel = topModel,
         points = points,
         highlight = if (timeContext == null) {
-            "时间洞察不可得，核心用量仍按来源数据展示"
+            look.text(R.string.share_highlight_unknown)
         } else {
-            shareHighlight(range, activeDays, longestStreak, peak)
+            shareHighlight(range, activeDays, longestStreak, peak, look)
         },
-        dataSourceLabel = if (stale) "已同步账本 · 历史快照" else "已同步账本",
+        dataSourceLabel = look.text(
+            if (stale) R.string.share_data_source_stale else R.string.share_data_source
+        ),
         generatedDateLabel = generatedAt
             .atZone(timeContext?.zoneId ?: ZoneOffset.UTC)
             .toLocalDate()
@@ -323,53 +335,93 @@ private fun comparisonMatchesRange(comparison: UsageComparison, range: RangeKey)
     }
 }
 
-private fun shareTitle(range: RangeKey): String = when (range) {
-    RangeKey.Today -> "我的 AI 协作日报"
-    RangeKey.Week -> "我的 AI 协作周报"
-    RangeKey.Month -> "我的 AI 协作月报"
-    RangeKey.Year -> "我的 AI 协作年报"
-    RangeKey.All -> "AI 协作里程碑"
-    RangeKey.Custom -> "我的 AI 协作复盘"
-}
+private fun shareTitle(range: RangeKey, look: TextLookup): String = look.text(
+    when (range) {
+        RangeKey.Today -> R.string.share_title_today
+        RangeKey.Week -> R.string.share_title_week
+        RangeKey.Month -> R.string.share_title_month
+        RangeKey.Year -> R.string.share_title_year
+        RangeKey.All -> R.string.share_title_all
+        RangeKey.Custom -> R.string.share_title_custom
+    }
+)
+
+private fun shareJournalTitle(range: RangeKey, look: TextLookup): String = look.text(
+    when (range) {
+        RangeKey.Today -> R.string.share_title_journal_today
+        RangeKey.Week -> R.string.share_title_journal_week
+        RangeKey.Month -> R.string.share_title_journal_month
+        RangeKey.Year -> R.string.share_title_journal_year
+        RangeKey.All -> R.string.share_title_all
+        RangeKey.Custom -> R.string.share_title_journal_custom
+    }
+)
 
 private fun sharePeriodLabel(
     range: RangeKey,
     comparison: UsageComparison?,
     sourceDate: LocalDate?,
-    sourceZone: ZoneId?
+    sourceZone: ZoneId?,
+    look: TextLookup
 ): String {
     if (sourceDate == null || sourceZone == null) {
-        return when (range) {
-            RangeKey.Today -> "来源日期不可得"
-            RangeKey.Week -> "本周 · 来源截止不可得"
-            RangeKey.Month -> "本月 · 来源截止不可得"
-            RangeKey.Year -> "今年 · 来源截止不可得"
-            RangeKey.All -> "累计 · 来源截止不可得"
-            RangeKey.Custom -> "自定义区间 · 来源截止不可得"
-        }
+        return look.text(
+            when (range) {
+                RangeKey.Today -> R.string.share_period_unknown_today
+                RangeKey.Week -> R.string.share_period_unknown_week
+                RangeKey.Month -> R.string.share_period_unknown_month
+                RangeKey.Year -> R.string.share_period_unknown_year
+                RangeKey.All -> R.string.share_period_unknown_all
+                RangeKey.Custom -> R.string.share_period_unknown_custom
+            }
+        )
     }
     val matchingComparison = comparison?.takeIf { comparisonMatchesRange(it, range) }
     val start = matchingComparison?.window?.currentStart.toSourceDateOrNull(sourceZone)
     val end = matchingComparison?.window?.currentEnd.toSourceDateOrNull(sourceZone)
         ?.coerceAtMost(sourceDate)
     return when (range) {
-        RangeKey.Today -> formatChineseDate(sourceDate)
+        RangeKey.Today -> formatChineseDate(sourceDate, look)
         RangeKey.Week -> if (start != null && end != null) {
-            "${start.monthValue}月${start.dayOfMonth}日—${end.monthValue}月${end.dayOfMonth}日"
+            look.text(
+                R.string.share_period_week_span,
+                start.monthValue,
+                start.dayOfMonth,
+                end.monthValue,
+                end.dayOfMonth
+            )
         } else {
-            "截至 ${formatChineseDate(sourceDate)}"
+            look.text(R.string.share_period_until_date, formatChineseDate(sourceDate, look))
         }
         RangeKey.Month -> if (start != null && end != null) {
-            "${start.year}年${start.monthValue}月 · 截至${end.dayOfMonth}日"
+            look.text(
+                R.string.share_period_month_span,
+                start.year,
+                start.monthValue,
+                end.dayOfMonth
+            )
         } else {
-            "${sourceDate.year}年${sourceDate.monthValue}月"
+            look.text(R.string.share_period_month, sourceDate.year, sourceDate.monthValue)
         }
-        RangeKey.Year -> "${sourceDate.year}年 · 截至${sourceDate.monthValue}月${sourceDate.dayOfMonth}日"
-        RangeKey.All -> "累计至 ${formatChineseDate(sourceDate)}"
+        RangeKey.Year -> look.text(
+            R.string.share_period_year,
+            sourceDate.year,
+            sourceDate.monthValue,
+            sourceDate.dayOfMonth
+        )
+        RangeKey.All -> look.text(R.string.share_period_all, formatChineseDate(sourceDate, look))
         RangeKey.Custom -> if (start != null && end != null) {
-            "${start.year}年${start.monthValue}月${start.dayOfMonth}日—${end.year}年${end.monthValue}月${end.dayOfMonth}日"
+            look.text(
+                R.string.share_period_custom_span,
+                start.year,
+                start.monthValue,
+                start.dayOfMonth,
+                end.year,
+                end.monthValue,
+                end.dayOfMonth
+            )
         } else {
-            "截至 ${formatChineseDate(sourceDate)}"
+            look.text(R.string.share_period_until_date, formatChineseDate(sourceDate, look))
         }
     }
 }
@@ -387,6 +439,7 @@ private fun sharePoint(
     tokens: Long,
     requests: Long,
     range: RangeKey,
+    look: TextLookup,
     context: ShareTimeContext? = null
 ): SharePoint {
     val date = parseDateBucket(bucket)
@@ -397,7 +450,7 @@ private fun sharePoint(
             range == RangeKey.Today || (range == RangeKey.Custom && bucket.contains(':')) -> bucket.take(5)
             else -> bucket
         },
-        weekdayLabel = date?.let(::weekdayLabel),
+        weekdayLabel = date?.let { weekdayLabel(it, look) },
         tokens = tokens,
         requests = requests,
         inProgress = (range == RangeKey.Today || range == RangeKey.Custom) && context != null &&
@@ -456,10 +509,11 @@ private fun activeHeatmapEntries(
 private fun heatmapPeakForRange(
     stats: StatsData,
     range: RangeKey,
-    context: ShareTimeContext
+    context: ShareTimeContext,
+    look: TextLookup
 ): SharePoint? = activeHeatmapEntries(stats, range, context)
     .maxByOrNull { it.second }
-    ?.let { (date, tokens) -> sharePoint(date.toString(), tokens, 0L, range, context) }
+    ?.let { (date, tokens) -> sharePoint(date.toString(), tokens, 0L, range, look, context) }
 
 private fun longestDateStreak(dates: List<LocalDate>): Int {
     var longest = 0
@@ -477,57 +531,71 @@ private fun shareHighlight(
     range: RangeKey,
     activeDays: Int?,
     longestStreak: Int?,
-    peak: SharePoint?
+    peak: SharePoint?,
+    look: TextLookup
 ): String = when (range) {
-    RangeKey.Today -> peak?.let { "今天的协作峰值出现在 ${peakLabel(it)}" }
-        ?: "今天留下了一段可验证的 AI 协作轨迹"
+    RangeKey.Today -> peak?.let {
+        look.text(R.string.share_highlight_today_peak, peakLabel(it, look))
+    } ?: look.text(R.string.share_highlight_today_trace)
     RangeKey.Week -> when {
-        activeDays != null && activeDays > 0 -> "这周，我和 AI 并肩协作了 $activeDays 天"
-        peak != null -> "本周高光落在 ${peakLabel(peak)}"
-        else -> "这周留下了一段可验证的 AI 协作轨迹"
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_week_days, activeDays)
+        peak != null -> look.text(R.string.share_highlight_week_peak, peakLabel(peak, look))
+        else -> look.text(R.string.share_highlight_week_trace)
     }
     RangeKey.Month -> when {
-        activeDays != null && activeDays > 0 -> "这个月已有 $activeDays 天留下协作记录"
-        else -> "这个月留下了一段可验证的 AI 协作轨迹"
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_month_days, activeDays)
+        else -> look.text(R.string.share_highlight_month_trace)
     }
     RangeKey.Year -> when {
-        longestStreak != null && longestStreak > 1 -> "今年最长连续记录 $longestStreak 天"
-        activeDays != null && activeDays > 0 -> "今年已有 $activeDays 个活跃协作日"
-        else -> "今年的 AI 协作记录仍在积累"
+        longestStreak != null && longestStreak > 1 ->
+            look.text(R.string.share_highlight_year_streak, longestStreak)
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_year_days, activeDays)
+        else -> look.text(R.string.share_highlight_year_trace)
     }
     RangeKey.All -> when {
-        activeDays != null && activeDays > 0 -> "已有 $activeDays 天写入我的 AI 协作账本"
-        else -> "每一次协作，都在累积成个人里程碑"
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_all_days, activeDays)
+        else -> look.text(R.string.share_highlight_all_trace)
     }
     RangeKey.Custom -> when {
-        activeDays != null && activeDays > 0 -> "这段区间有 $activeDays 个活跃协作日"
-        peak != null -> "区间高光落在 ${peakLabel(peak)}"
-        else -> "这段区间留下了一段可验证的 AI 协作轨迹"
+        activeDays != null && activeDays > 0 ->
+            look.text(R.string.share_highlight_custom_days, activeDays)
+        peak != null -> look.text(R.string.share_highlight_custom_peak, peakLabel(peak, look))
+        else -> look.text(R.string.share_highlight_custom_trace)
     }
 }
 
-private fun peakLabel(point: SharePoint): String {
+private fun peakLabel(point: SharePoint, look: TextLookup): String {
     val date = parseDateBucket(point.bucket)
     val label = when {
         point.bucket.matches(Regex("^\\d{1,2}:\\d{2}")) -> point.bucket.take(5)
-        date != null -> "${weekdayLabel(date)} · ${formatCompactTokens(point.tokens)}"
+        date != null -> look.text(
+            R.string.share_peak_weekday_tokens,
+            weekdayLabel(date, look),
+            formatCompactTokens(point.tokens)
+        )
         else -> point.dateLabel
     }
-    return if (point.inProgress) "$label（进行中）" else label
+    return if (point.inProgress) look.text(R.string.share_peak_in_progress, label) else label
 }
 
-private fun weekdayLabel(date: LocalDate): String = when (date.dayOfWeek.value) {
-    1 -> "周一"
-    2 -> "周二"
-    3 -> "周三"
-    4 -> "周四"
-    5 -> "周五"
-    6 -> "周六"
-    else -> "周日"
-}
+private fun weekdayLabel(date: LocalDate, look: TextLookup): String = look.text(
+    when (date.dayOfWeek.value) {
+        1 -> R.string.share_weekday_mon
+        2 -> R.string.share_weekday_tue
+        3 -> R.string.share_weekday_wed
+        4 -> R.string.share_weekday_thu
+        5 -> R.string.share_weekday_fri
+        6 -> R.string.share_weekday_sat
+        else -> R.string.share_weekday_sun
+    }
+)
 
-private fun formatChineseDate(date: LocalDate): String =
-    "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+private fun formatChineseDate(date: LocalDate, look: TextLookup): String =
+    look.text(R.string.share_date_cn, date.year, date.monthValue, date.dayOfMonth)
 
 private fun parseDateBucket(value: String?): LocalDate? {
     val source = value?.trim().orEmpty()

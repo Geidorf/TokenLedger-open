@@ -577,7 +577,7 @@ describe('浏览器预览 IPC 与 hook 的解析入口', () => {
       const { result, unmount } = renderHook(() => useBehaviorAnalysis({ scope: 'local', range: 'week', customRange: null, timezone: 'Asia/Shanghai' }));
       await waitFor(() => expect(result.current.data).not.toBeNull());
       const data = result.current.data!;
-      expect(result.current.error).toBe('');
+      expect(result.current.error).toBeNull();
       unmount();
       return data;
     };

@@ -3,12 +3,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { t } from '../i18n';
+import { reportError } from '../utils/reportError';
 import {
   parseAnomalyReport,
   parseAnomalySettings,
   type AnomalyReport,
   type AnomalySettings,
 } from '../utils/usageAnomaly';
+import { useVisibleReconcile } from './useVisiblePoll';
+import { useOptimisticSave } from './useOptimisticSave';
 
 /** 网关用量不发 `stats-updated`，窗口可见时每 5 分钟也重读一次，与后台提醒同一节奏。 */
 const ANOMALY_REFRESH_MS = 5 * 60_000;
@@ -29,7 +32,8 @@ export function useUsageAnomalies(enabled: boolean) {
         setReport(parsed);
         setError(parsed ? '' : t('usageAnomaly.error.read'));
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
+        reportError(cause, 'usage-anomalies');
         if (isCurrentRequest(loadId, requestId)) setError(t('usageAnomaly.error.read'));
       });
   }, [enabled]);
@@ -47,31 +51,14 @@ export function useUsageAnomalies(enabled: boolean) {
         if (disposed) stop();
         else unlisten = stop;
       })
-      .catch(() => {});
+      .catch((cause: unknown) => { reportError(cause, 'usage-anomalies-listener'); });
     return () => {
       disposed = true;
       unlisten?.();
     };
   }, [enabled, reload]);
 
-  useEffect(() => {
-    if (!enabled || typeof document === 'undefined') return undefined;
-    let lastLoad = Date.now();
-    const reconcile = (force: boolean) => {
-      if (document.visibilityState !== 'visible') return;
-      if (force || Date.now() - lastLoad >= ANOMALY_REFRESH_MS) {
-        lastLoad = Date.now();
-        reload();
-      }
-    };
-    const onVisibility = () => reconcile(true);
-    const timer = setInterval(() => reconcile(false), 60_000);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [enabled, reload]);
+  useVisibleReconcile(reload, { refreshMs: ANOMALY_REFRESH_MS, enabled });
 
   return { report, error, reload };
 }
@@ -81,7 +68,6 @@ export function useUsageAnomalySettings(enabled: boolean) {
   const [settings, setSettings] = useState<AnomalySettings>({ notify: false });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const saveId = useRef(0);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -90,29 +76,22 @@ export function useUsageAnomalySettings(enabled: boolean) {
       .then((value) => {
         if (active) setSettings(parseAnomalySettings(value));
       })
-      .catch(() => {});
+      .catch((cause: unknown) => { reportError(cause, 'usage-anomaly-settings'); });
     return () => {
       active = false;
     };
   }, [enabled]);
 
-  const save = useCallback(async (next: AnomalySettings) => {
-    const requestId = beginRequest(saveId);
-    const previous = settings;
-    setSettings(next);
-    setSaving(true);
-    setError('');
-    try {
-      const response = await invoke<unknown>('set_usage_anomaly_settings', { settings: next });
-      if (isCurrentRequest(saveId, requestId)) setSettings(parseAnomalySettings(response));
-    } catch {
-      if (!isCurrentRequest(saveId, requestId)) return;
-      setSettings(previous);
-      setError(t('usageAnomaly.error.notifySave'));
-    } finally {
-      if (isCurrentRequest(saveId, requestId)) setSaving(false);
-    }
-  }, [settings]);
+  const save = useOptimisticSave<AnomalySettings>({
+    settings,
+    setSettings,
+    setSaving,
+    setError,
+    run: (next) => invoke<unknown>('set_usage_anomaly_settings', { settings: next }),
+    parse: parseAnomalySettings,
+    failureMessage: t('usageAnomaly.error.notifySave'),
+    context: 'usage-anomaly-settings',
+  });
 
   return { settings, saving, error, save };
 }

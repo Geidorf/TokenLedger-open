@@ -30,6 +30,9 @@ import com.jeidorf.tokenledger.mobile.ui.charts.V2HeatmapScaleLegend
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.platform.LocalContext
 
 internal data class V2HeatmapCardAggregates(
     val activeDays: Int,
@@ -46,7 +49,12 @@ internal fun V2HeatmapCard(
 ) {
     if (!axis.isTrusted) {
         V2Card(palette) {
-            Text(axis.unavailableReason ?: "当前范围日历不可得", color = palette.muted, fontSize = LedgerFont.label)
+            Text(
+                axis.unavailableReasonRes?.let { stringResource(it) }
+                    ?: stringResource(R.string.heatmap_calendar_unavailable),
+                color = palette.muted,
+                fontSize = LedgerFont.label
+            )
         }
         return
     }
@@ -71,9 +79,17 @@ internal fun V2HeatmapCard(
         )
     }
     val activeDays = aggregates.activeDays
-    val actionLabel = if (compact) "打开日历洞察" else "查看活跃日历"
+    val calendarRes = LocalContext.current.resources
+    val actionLabel = calendarRes.getString(
+        if (compact) R.string.heatmap_open_insight else R.string.heatmap_view_active_days
+    )
     val contentDesc = remember(activeDays, aggregates.formattedPeak, actionLabel) {
-        "活跃日历，${activeDays} 天有记录，峰值 ${aggregates.formattedPeak}，$actionLabel"
+        calendarRes.getString(
+            R.string.heatmap_card_a11y,
+            activeDays,
+            aggregates.formattedPeak,
+            actionLabel
+        )
     }
     val cardModifier = onClick?.let { action ->
         Modifier
@@ -95,10 +111,26 @@ internal fun V2HeatmapCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("近 ${(previewAxis.cells.size / 7).coerceAtLeast(1)} 周活跃", color = palette.faint, fontSize = LedgerFont.caption)
-                Text("$activeDays 天有记录", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+                Text(
+                    calendarRes.getString(
+                        R.string.heatmap_recent_weeks,
+                        (previewAxis.cells.size / 7).coerceAtLeast(1)
+                    ),
+                    color = palette.faint,
+                    fontSize = LedgerFont.caption
+                )
+                Text(
+                    calendarRes.getString(R.string.heatmap_active_days, activeDays),
+                    color = palette.text,
+                    fontSize = LedgerFont.body,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
-            if (compact && onClick != null) Icon(Icons.Default.ChevronRight, contentDescription = "打开日历洞察", tint = palette.blue)
+            if (compact && onClick != null) Icon(
+                Icons.Default.ChevronRight,
+                contentDescription = calendarRes.getString(R.string.heatmap_open_insight),
+                tint = palette.blue
+            )
         }
         Spacer(Modifier.height(10.dp))
         V2HeatmapChart(

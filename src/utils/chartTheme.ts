@@ -1,4 +1,4 @@
-import type { EffectiveTheme } from './useTheme';
+import type { EffectiveTheme } from '../types';
 
 /**
  * ECharts 统一主题语言（T10.86）。
@@ -142,7 +142,7 @@ export function getChartTooltip(
  * 这里用官方等价写法 `outerBoundsMode: 'same' + outerBoundsContain: 'axisLabel'`
  * 保证窄面板不裁切轴标签。
  */
-export const CHART_GRID_CONTAIN_LABEL = {
+const CHART_GRID_CONTAIN_LABEL = {
   outerBoundsMode: 'same',
   outerBoundsContain: 'axisLabel',
 } as const;

@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AppSettings, StatsData } from '../types';
 import { parseStatsDataContract } from '../utils/contracts/statsQuery';
+import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import {
   DEFAULT_WIDGET_CONFIG,
   resolveWidgetTheme,
@@ -10,7 +11,8 @@ import {
   type WidgetConfig,
   type WidgetRange,
 } from '../utils/widgetConfig';
-import { buildCardModel, buildCardQuota, type CardTheme, type WidgetQuotaRead } from './widget/cardModel';
+import { t } from '../i18n';
+import { buildCardModel, buildCardQuota, type CardFailure, type CardTheme, type WidgetQuotaRead } from './widget/cardModel';
 import { LedgerCard } from './widget/LedgerCard';
 import { RoutingCard } from './widget/RoutingCard';
 import { PanelCard, type PanelToggleTarget, type TrayPanelStatus } from './widget/PanelCard';
@@ -71,7 +73,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   // 顶栏的范围分段是本次会话的临时覆盖，设置里的「默认范围」才是每次打开的起点。
   const [rangeOverride, setRangeOverride] = useState<WidgetRange | null>(null);
   const [snapshot, setSnapshot] = useState<WidgetSnapshot | null>(null);
-  const [errors, setErrors] = useState<Partial<Record<WidgetRange, string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<WidgetRange, CardFailure>>>({});
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [theme, setTheme] = useState<CardTheme>(() => resolveWidgetTheme(DEFAULT_WIDGET_CONFIG.theme, prefersLightScheme()));
@@ -95,7 +97,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   needsQuotaRef.current = needsQuota;
 
   const load = useCallback(async (nextRange: WidgetRange) => {
-    const current = ++generation.current;
+    const current = beginRequest(generation);
     try {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       // 整次读取失败（invoke 被拒绝）与「成功读到但没有来源」分开携带，不在这里就地吞成 []
@@ -116,21 +118,21 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
         search: null,
         tokenMode: 'effective',
       });
-      if (current !== generation.current) return;
+      if (!isCurrentRequest(generation, current)) return;
       const stats = parseStatsDataContract(statsResponse);
       const loadedAt = new Date();
       lastLoadedAt.current = loadedAt.getTime();
       setSnapshot({ stats, range: nextRange, quota: null, loadedAt });
       // 额度来源可能耗时数十秒，不能挡住本机缓存统计的首屏。
       void quotaRequest?.then((result) => {
-        if (current !== generation.current) return;
+        if (!isCurrentRequest(generation, current)) return;
         const quota = result.failed ? failedWidgetQuota() : readWidgetQuota(result.response);
         setSnapshot((value) => value && ({ ...value, quota }));
       });
-      setErrors((value) => ({ ...value, [nextRange]: '' }));
+      setErrors((value) => ({ ...value, [nextRange]: undefined }));
     } catch {
-      if (current !== generation.current) return;
-      setErrors((value) => ({ ...value, [nextRange]: '读取失败' }));
+      if (!isCurrentRequest(generation, current)) return;
+      setErrors((value) => ({ ...value, [nextRange]: 'read' }));
     }
   }, []);
 
@@ -214,7 +216,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     const clock = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => {
       disposed = true;
-      generation.current += 1;
+      invalidateRequest(generation);
       unlisteners.forEach((unlisten) => unlisten());
       window.clearInterval(timer);
       window.clearInterval(clock);
@@ -258,7 +260,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     try {
       setPanelStatus(await invoke<TrayPanelStatus>('tray_panel_toggle', { target, enabled }));
     } catch {
-      setPanelError('切换失败，请到主窗口重试');
+      setPanelError(t('widget.panelSwitchFailed'));
     } finally {
       setPanelPending(null);
     }
@@ -280,7 +282,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     } catch {
       // 迟到的扫描失败不能盖过新范围或后来成功读取的状态。
       if (current === generation.current && requestedRange === rangeRef.current) {
-        setErrors((value) => ({ ...value, [requestedRange]: '扫描失败' }));
+        setErrors((value) => ({ ...value, [requestedRange]: 'scan' }));
       }
     } finally {
       setBusy(false);
@@ -319,7 +321,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     range,
     stats: currentSnapshot?.stats ?? null,
     loadedAt: currentSnapshot?.loadedAt ?? null,
-    error: errors[range] ?? '',
+    failure: errors[range] ?? null,
     quota: buildCardQuota(currentSnapshot?.quota ?? null, config.providerId),
     theme,
   }), [range, currentSnapshot, errors, config.providerId, theme]);

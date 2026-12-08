@@ -1,8 +1,11 @@
+import { useBusyAction } from '../../hooks/useBusyAction';
+import { errorText } from '../../utils/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { useT, type MessageKey } from '../../i18n';
 import { formatNum } from '../../utils/format';
+import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 
 export interface LocalBackupAutoView {
@@ -120,11 +123,8 @@ const INTERVALS: { hours: number; label: MessageKey }[] = [
   { hours: 72, label: 'backup.auto.every3Days' },
   { hours: 168, label: 'backup.auto.weekly' },
 ];
-export const MIN_PASSPHRASE = 8;
+const MIN_PASSPHRASE = 8;
 
-function errorText(cause: unknown, fallback: string) {
-  return typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : fallback;
-}
 
 function prettyBytes(bytes: number) {
   return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -174,13 +174,11 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   const [autoInterval, setAutoInterval] = useState(24);
   const [autoKeep, setAutoKeep] = useState(7);
   const [autoPass, setAutoPass] = useState('');
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
+  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>({ isActive });
   const restoreGeneration = useRef(0);
 
   useLayoutEffect(() => {
-    if (isActive) return () => { restoreGeneration.current += 1; };
+    if (isActive) return () => { invalidateRequest(restoreGeneration); };
     setExportPass('');
     setExportConfirm('');
     setRestorePass('');
@@ -206,26 +204,12 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     } catch (cause) {
       setError(errorText(cause, ''));
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
-  const run = async <T,>(action: Busy, task: () => Promise<T>) => {
-    if (busy || !isActive) return undefined;
-    setBusy(action);
-    setError('');
-    setNote('');
-    try {
-      return await task();
-    } catch (cause) {
-      setError(errorText(cause, t('backup.error.generic')));
-      return undefined;
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const exportReady = exportPass.length >= MIN_PASSPHRASE && exportPass === exportConfirm && dir.trim() !== '';
   const doExport = () => run('export', async () => {
@@ -252,13 +236,13 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     setSections(null);
     try {
       const next = await invoke<LocalBackupPreview>('local_backup_preview', { input: { path, passphrase: restorePass } });
-      if (generation !== restoreGeneration.current) return;
+      if (!isCurrentRequest(restoreGeneration, generation)) return;
       // 确认恢复仍需同一口令；仅在同一次分区访问内保留到确认。
       setPreview(next);
       setSections(defaultSections(next));
       setResult(null);
     } catch (cause) {
-      if (generation !== restoreGeneration.current) return;
+      if (!isCurrentRequest(restoreGeneration, generation)) return;
       setRestorePass('');
       throw cause;
     }

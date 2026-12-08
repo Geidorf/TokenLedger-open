@@ -20,10 +20,12 @@
 }
 .budget-rule-meter > span {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: var(--radius-full);
   background: var(--color-primary);
-  transition: width var(--motion-gentle) var(--ease-out-expo);
+  transform-origin: left center;
+  transition: transform var(--motion-gentle) var(--ease-out-expo);
 }
 .budget-rule[data-level="warn"] .budget-rule-meter > span { background: var(--color-warning); }
 .budget-rule[data-level="over"] .budget-rule-meter > span { background: var(--color-danger); }

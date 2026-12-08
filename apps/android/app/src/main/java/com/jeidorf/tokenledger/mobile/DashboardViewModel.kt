@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.DashboardUiError
 
 /**
  * Process-wide request identities keep cache writes ordered even when an old ViewModel outlives a
@@ -63,9 +66,6 @@ internal object SystemDashboardTimeProvider : DashboardTimeProvider {
     }
 }
 
-internal fun calendarHeatmapQuery(query: DashboardQuery, today: LocalDate): DashboardQuery =
-    com.jeidorf.tokenledger.mobile.coordinator.calendarHeatmapQuery(query, today)
-
 class DashboardViewModel internal constructor(
     private val repository: DashboardDataSource,
     private val cache: DashboardSnapshotStore,
@@ -92,11 +92,7 @@ class DashboardViewModel internal constructor(
             mutableUiState.update {
                 it.copy(
                     query = newQuery,
-                    loadingMode = if (it.visibleData == null) {
-                        DashboardLoadingMode.InitialLoad
-                    } else {
-                        DashboardLoadingMode.Refreshing
-                    },
+                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                     error = null,
                     loadingMore = false,
                     paginationError = null
@@ -133,17 +129,9 @@ class DashboardViewModel internal constructor(
             }
         },
         onTriggerMidnightRefresh = {
+            // 协调器清空这六个字段后，statsState 的 collect 会立刻把它们同步到 uiState；
+            // 这里不需要再手写一遍（另两处 invalidateClockSensitiveData 调用同样只调协调器）。
             statsCoordinator.invalidateClockSensitiveData()
-            mutableUiState.update {
-                it.copy(
-                    data = null,
-                    cachedData = null,
-                    loadingMode = DashboardLoadingMode.InitialLoad,
-                    error = null,
-                    lastUpdatedEpochMillis = null,
-                    showingCachedData = false
-                )
-            }
             startDashboardRequest()
         }
     )
@@ -305,7 +293,14 @@ class DashboardViewModel internal constructor(
         val sessionClearBarrier = try {
             sessionCoordinator.enqueueSessionClear()
         } catch (_: Throwable) {
-            mutableUiState.update { it.copy(error = DashboardUiError.Unexpected("无法撤销旧登录状态，请重试")) }
+            mutableUiState.update {
+                it.copy(
+                    error = DashboardUiError.Local(
+                        DashboardErrorKind.Unexpected,
+                        R.string.view_model_error_undo_sign_out
+                    )
+                )
+            }
             return
         }
         val previousUserId = mutableUiState.value.session?.userId
@@ -388,11 +383,7 @@ class DashboardViewModel internal constructor(
             mutableUiState.update {
                 it.copy(
                     query = query,
-                    loadingMode = if (it.visibleData == null) {
-                        DashboardLoadingMode.InitialLoad
-                    } else {
-                        DashboardLoadingMode.Refreshing
-                    },
+                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                     error = null,
                     loadingMore = false,
                     paginationError = null
@@ -421,11 +412,7 @@ class DashboardViewModel internal constructor(
                 mutableUiState.update {
                     it.copy(
                         query = query,
-                        loadingMode = if (it.visibleData == null) {
-                            DashboardLoadingMode.InitialLoad
-                        } else {
-                            DashboardLoadingMode.Refreshing
-                        },
+                        loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                         error = null,
                         loadingMore = false,
                         paginationError = null
@@ -532,11 +519,7 @@ class DashboardViewModel internal constructor(
                     entity = targetEntity,
                     section = DashboardSection.Entity,
                     navigationStack = newStack,
-                    loadingMode = if (it.visibleData == null) {
-                        DashboardLoadingMode.InitialLoad
-                    } else {
-                        DashboardLoadingMode.Refreshing
-                    },
+                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                     error = null,
                     loadingMore = false,
                     paginationError = null
@@ -559,11 +542,7 @@ class DashboardViewModel internal constructor(
                     entity = targetEntity,
                     section = DashboardSection.Entity,
                     navigationStack = newStack,
-                    loadingMode = if (it.visibleData == null) {
-                        DashboardLoadingMode.InitialLoad
-                    } else {
-                        DashboardLoadingMode.Refreshing
-                    },
+                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                     error = null,
                     loadingMore = false,
                     paginationError = null
@@ -586,11 +565,7 @@ class DashboardViewModel internal constructor(
                         entity = destination.entity,
                         section = destination.section,
                         contributionMode = destination.contributionMode,
-                        loadingMode = if (it.visibleData == null) {
-                            DashboardLoadingMode.InitialLoad
-                        } else {
-                            DashboardLoadingMode.Refreshing
-                        },
+                        loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                         error = null,
                         loadingMore = false,
                         paginationError = null
@@ -697,7 +672,10 @@ class DashboardViewModel internal constructor(
             }
             null
         } catch (_: Exception) {
-            DashboardUiError.Unexpected("无法保存退出登录状态，请重试登录以清除旧会话")
+            DashboardUiError.Local(
+                DashboardErrorKind.Unexpected,
+                R.string.view_model_error_save_sign_out
+            )
         }
         sessionCoordinator.advanceSessionGeneration()
         sessionCoordinator.cancelActiveAuthJobs()
@@ -774,7 +752,10 @@ class DashboardViewModel internal constructor(
             }) return
             null
         } catch (_: Exception) {
-            DashboardUiError.Unexpected("登录已失效，请重试登录以清除旧会话")
+            DashboardUiError.Local(
+                DashboardErrorKind.Unexpected,
+                R.string.view_model_error_session_expired
+            )
         }
         sessionCoordinator.advanceSessionGeneration()
         statsCoordinator.invalidateDashboardRequest()

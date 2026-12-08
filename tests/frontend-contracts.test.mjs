@@ -8,17 +8,17 @@ import { evaluateChartBundle } from '../scripts/bundle-budget.mjs';
 import { validateCommitSubject } from '../scripts/check-commit-message.mjs';
 import { isFullGitSha } from '../scripts/check-docs.mjs';
 import { createVisibleStatsReconciler, subscribeThenReconcile } from '../src/utils/statsRefreshSubscription.ts';
-import { nextThemeMode, resolveEffectiveTheme } from '../src/utils/useTheme.ts';
-import { isCloudComparisonBaselineUnverified } from '../src/components/TrendPanel.tsx';
+import { nextThemeMode, resolveEffectiveTheme } from '../src/hooks/useTheme.ts';
+import { isCloudComparisonBaselineUnverified } from '../src/utils/comparisonBaseline.ts';
 import {
   cloudSyncDisabledReason,
   cloudSyncRecoveryCopy,
   dashboardRefreshCopy,
-  heldRangeNoticeCopy,
   rangeControlLabel,
   shouldShowDeviceDistribution,
   statsErrorRecoveryCopy,
 } from '../src/components/DashboardTab.tsx';
+import { heldRangeNoticeCopy } from '../src/utils/heldRangeNotice.ts';
 import { detailActionCopy } from '../src/components/LogsTable.tsx';
 import { findSettingsDestinations, SETTINGS_DESTINATIONS } from '../src/utils/settingsNavigation.ts';
 import {
@@ -44,9 +44,9 @@ import {
   quotaProviderHasRenderableWindows,
   quotaWindowDisplayLabel,
   selectCompanyQuotaWindows,
-} from '../src/components/QuotaPanel.tsx';
+} from '../src/utils/quotaDisplay.ts';
 import { providerDisplayName } from '../src/utils/quotaOverview.ts';
-import { orphanedCustomQuotaProviders } from '../src/components/settings/QuotaSection.tsx';
+import { orphanedCustomQuotaProviders } from '../src/utils/quotaSourceView.ts';
 import {
   capabilityActionLabel,
   firstSyncActionHint,
@@ -58,7 +58,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { downloadVisualDigest, generateVisualDigestHtml } from '../src/utils/reportExport.ts';
 import { rangeDisplayName } from '../src/utils/rangeDisplay.ts';
 import { modelCostDistribution, splitModelCacheRead } from '../src/utils/modelDistribution.ts';
-import { SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, SHARE_LAYOUTS } from '../src/utils/shareCardRenderer.ts';
+import { SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, SHARE_LAYOUTS, shareLayoutText } from '../src/utils/shareCardRenderer.ts';
 import { cacheDetailMetrics, resolveCacheBreakdown } from '../src/utils/cacheDisplay.ts';
 import {
   handleWindowDragDoubleClick,
@@ -117,14 +117,81 @@ import {
 // 上是绿的、在 Windows 开发机上必红——门禁会因此在半数机器上失信（2026-08-23 实测
 // 本机 5 条失败里有 2 条纯属换行符差异）。断言只表达「源码写成什么样」，不表达
 // 「检出用了哪种换行符」。
+/**
+ * 模型费用分布面板的样式表。`.model-cost-*` / `.model-cache-*` 的规则已从 `index.css`
+ * 迁进这个文件，由组件自己 import（面板出现时样式随之加载）。断点内的规则也在这里，
+ * 因此下面的断言要在这份文本里切片，而不是在全局样式表里找。
+ */
+function readModelCostStyles() {
+  return readSource(path.join(process.cwd(), 'src', 'styles', 'modelCostDistribution.css'));
+}
+
 function readSource(target) {
   return fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n');
 }
 
+/**
+ * 取 `startMarker` 与 `endMarker` 之间的文本。
+ *
+ * 为什么不用「先 indexOf 再 slice」的写法：任一锚点缺失时 `indexOf` 返回 -1，
+ * `slice` 会把它当成「从倒数第一个字符开始」或「切到倒数第一个字符」——切片悄悄变成空串或整段，
+ * 后面的 `includes` 断言照样能过。这里把两个锚点都变成硬前提。
+ */
+function between(text, startMarker, endMarker) {
+  const start = anchorIndex(text, startMarker);
+  const end = anchorIndex(text.slice(start), endMarker) + start;
+  return text.slice(start, end);
+}
+
+/** 同上，但从 `marker` 一直取到文本末尾。 */
+function tailFrom(text, marker) {
+  return text.slice(anchorIndex(text, marker));
+}
+
+/**
+ * 取锚点下标，锚点不存在时直接失败。
+ *
+ * `indexOf` 找不到返回 -1，而「A 在 B 之前」（`a < b`）在 a 或 b 为 -1 时**可能恒真**——
+ * 锚点一改名，断言就静默变成永远通过：ADR-ARCH-028 里那处 `dashboard-grid` 就是这样失效的。
+ * 任何用 `indexOf` 结果做先后比较的地方都应先经过这个助手。
+ */
+function anchorIndex(haystack, marker, label = marker) {
+  const index = haystack.indexOf(marker);
+  assert.ok(index >= 0, `定位锚点不存在：${label}`);
+  return index;
+}
+
 // 订阅额度设置页的文案在 zh.ts 里；只查文字是否还在时，把两份源码拼在一起读。
-function readQuotaSectionWithCopy() {
+/**
+ * 额度面板的「一个校验路径」现在跨两个文件：纯语义在 `src/utils/quotaDisplay.ts`，
+ * 渲染在 `src/components/QuotaPanel.tsx`。断言要跨两者读取，才既能守住语义不回流组件，
+ * 也不会因为拆分而误报「实现消失」。
+ */
+function readQuotaPanelWithDisplay() {
   return [
-    readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx')),
+    readSource(path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx')),
+    readSource(path.join(process.cwd(), 'src', 'utils', 'quotaDisplay.ts')),
+  ].join('\n');
+}
+
+/**
+ * 额度设置界面的全部源码：页面主体、来源状态卡、余额卡、实验套餐卡与中文文案。
+ *
+ * 这些守卫断言的是「设置页里存在这条行为」，不是「它在哪个文件里」。页面按来源拆成多个
+ * 组件之后，只读 `QuotaSection.tsx` 会让守卫静默失效（读到的是搬空后的文件）。
+ */
+function readQuotaSectionWithCopy() {
+  const settingsDir = path.join(process.cwd(), 'src', 'components', 'settings');
+  const hooksDir = path.join(process.cwd(), 'src', 'hooks');
+  return [
+    ...['QuotaSection.tsx', 'QuotaSourceStatus.tsx', 'QuotaBalanceCard.tsx', 'QuotaExperimentalPlansCard.tsx']
+      .map((name) => readSource(path.join(settingsDir, name))),
+    // 额度设置的状态已按资源拆进 hooks（ADR-ARCH-099）。这里断言的是「界面会怎样」，
+    // 而实现可能落在组件里也可能落在 hook 里，所以读整个语义集合而不是一份清单。
+    ...fs.readdirSync(hooksDir)
+      .filter((name) => /^useQuota.*\.ts$/.test(name) && !name.endsWith('.test.ts'))
+      .sort()
+      .map((name) => readSource(path.join(hooksDir, name))),
     readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')),
   ].join('\n');
 }
@@ -253,9 +320,9 @@ test('额度失败在长趋势内容前提供可执行恢复入口', () => {
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(dashboard, /function QuotaRecoveryCue\([\s\S]*className="quota-recovery-cue cloud-recovery-banner"/);
-  assert.match(dashboard, /className="quota-recovery-cue cloud-recovery-banner"[\s\S]*role="region"[\s\S]*aria-label="额度失败恢复入口"/);
+  assert.match(dashboard, /className="quota-recovery-cue cloud-recovery-banner"[\s\S]*role="region"[\s\S]*aria-label=\{t\('dashboard\.quota\.recoveryAria'\)\}/);
   assert.match(dashboard, /quotaError && \([\s\S]*<QuotaRecoveryCue[\s\S]*onRefresh=\{onRefreshQuotas\}[\s\S]*onOpenSettings=\{onOpenQuotaSettings\}/);
-  assert.match(dashboard, /详细额度区位于下方；可以直接重新读取，或检查来源配置。/);
+  assert.match(dashboard, /dashboard\.quota\.unavailableHint/);
   assert.match(css, /\.quota-recovery-cue \{[\s\S]*display: flex;[\s\S]*var\(--color-danger-soft-bg\)/);
   assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.quota-recovery-cue \{[\s\S]*display: flex;/);
 });
@@ -268,14 +335,17 @@ test('窄屏额度连续列表把指标移到来源身份下方，并在最窄�
 
 test('本地扫描失败写入看板恢复状态而不是只显示一次性 Toast', () => {
   const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  assert.match(stats, /const errorMessage = t\('statsMsg\.scanFailed', \{ error: String\(err\) \}\);/);
+  // 错误文本现在统一经 reportError 归一（fallback 仍是 String(err)，所以用户可见文案不变）。
+  assert.match(stats, /const \{ message \} = reportError\(err, 'stats', String\(err\)\);/);
+  assert.match(stats, /const errorMessage = t\('statsMsg\.scanFailed', \{ error: message \}\);/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'statsMsg\.scanFailed': '扫描失败: \{error\}'/);
   assert.match(stats, /setStatsErrorAction\('scan'\);/);
   assert.match(stats, /setStatsError\(errorMessage\);[\s\S]*showMessage\('error', errorMessage\);/);
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboard, /statsErrorAction === 'scan'[\s\S]*onScan/);
-  assert.match(dashboard, /'本地扫描失败，仍在显示最近一次可信数据'/);
-  assert.match(dashboard, /'重试扫描'/);
+  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
+  assert.match(dashboard, /dashboard\.stale\.scan/);
+  assert.match(dashboard, /dashboard\.stats\.retryScan/);
 });
 
 test('后台统计重试失败保留看板恢复态而不打断用户 Toast', () => {
@@ -324,10 +394,11 @@ test('数据库信息失败保留上次快照并明确刷新恢复路径', () =>
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(settings, /const \[dbInfoError, setDbInfoError\] = useState\(''\);/);
   assert.match(settings, /setDbInfoError\(''\);[\s\S]*setDbInfo\(await invoke<DbInfo>\('get_db_info'\)\)/);
-  assert.match(settings, /const errorMessage = `读取数据库信息失败: \$\{err\}`;[\s\S]*setDbInfoError\(errorMessage\);/);
+  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
+  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.dbFailed', \{ error: String\(err\) \}\);[\s\S]*setDbInfoError\(errorMessage\);/);
   assert.match(dataHelp, /dbInfoError: string;/);
   assert.match(dataHelp, /const hasDbInfoSnapshot = dbInfo !== null;/);
-  assert.match(dataHelp, /className="settings-data-error" role="alert"[\s\S]*仍显示上次读取到的本地数据库信息，可点击“刷新信息”重试/);
+  assert.match(dataHelp, /className="settings-data-error" role="alert"[\s\S]*dataHelp\.dbCard\.staleHint/);
   assert.match(css, /\.settings-data-error \{[\s\S]*overflow-wrap: anywhere;/);
   assert.match(css, /\.settings-data-error-detail \{[\s\S]*color: var\(--color-text-secondary\)/);
 });
@@ -343,7 +414,7 @@ test('统计恢复错误详情在窄屏可收缩并对长路径任意断行', ()
 test('统计恢复动作在重试期间暴露忙碌语义并更新可见动作文案', () => {
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboard, /const statsRecoveryBusy = statsErrorAction === 'scan' \? scanBusy : statsLoading;/);
-  assert.match(dashboard, /const statsRecoveryButtonLabel = statsRecoveryBusy[\s\S]*'扫描中…'[\s\S]*'加载中…'/);
+  assert.match(dashboard, /const statsRecoveryButtonLabel = statsRecoveryBusy[\s\S]*dashboard\.action\.scanning[\s\S]*dashboard\.action\.cloudLoading/);
   assert.match(dashboard, /role="alert" aria-busy=\{statsRecoveryBusy\}/);
   assert.match(dashboard, /disabled=\{statsRecoveryBusy\}/);
 });
@@ -890,16 +961,27 @@ test('T10.178 review P1-1 fix round: every tool-coloured panel resolves colours 
 });
 
 test('Android dashboard action rows merge visible content into explicit TalkBack actions', () => {
-  // T10.143f 起看板界面拆在 LedgerDashboardV2Ui.kt 门面 + ui/** 里，取源方式见 readAndroidDashboardUi。
+  // T10.143f 起看板界面拆进 ui/**；熵治理 261 删掉门面后只剩 ui/**，取源方式见 readAndroidDashboardUi。
   const androidUi = readAndroidDashboardUi();
-  assert.match(androidUi, /role = Role\.Button,\s*onClickLabel = "打开筛选",\s*onClick = onClick[\s\S]*?semantics\(mergeDescendants = true\)\s*\{\s*contentDescription = accessibilityDescription/);
+  // 守「筛选入口是按钮角色 + 带动作名」。动作名这一格是**已知例外**：ADR-ARCH-354 二分出
+  // `onClickLabel` 改取资源会让 5 张顶栏预览集体 `initializationError`，所以它有意保留字面量；
+  // `nav_open_filter` 资源键随旧的 `V2QueryContext` 一起删除（ADR-ARCH-408）。
+  // 断言锚在现在的落点 `V2TopBar` 的 `openFilters` 上，而不是已不存在的旧组件。
+  const topBar = androidUiDeclaration('V2TopBar');
+  assert.match(topBar, /Modifier\.clickable\(role = Role\.Button, onClickLabel = "打开筛选", onClick = \{ onOpenFilters\?\.invoke\(\) \}\)/);
   const sourceRow = androidUiDeclaration('V2SourceRow');
   assert.match(sourceRow, /clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
   assert.match(sourceRow, /semantics\(mergeDescendants = true\)[\s\S]*?contentDescription/);
   assert.match(sourceRow, /selectionState[\s\S]*?selected =/);
-  assert.match(androidUi, /if \(isSelected\) "取消筛选工具/);
-  assert.match(androidUi, /else "筛选工具/);
-  assert.match(androidUi, /val actionLabel = if \(compact\) "打开日历洞察" else "查看活跃日历"[\s\S]*?onClickLabel = actionLabel[\s\S]*?semantics\(mergeDescendants = true\)/);
+  // 动作名已进资源（ADR-ARCH-240）：守「选中与未选中是两句不同的资源键」。
+  assert.match(androidUi, /if \(isSelected\) \{[\s\S]{0,120}?sources_clear_tool_filter/);
+  assert.match(androidUi, /else \{[\s\S]{0,120}?sources_filter_tool/);
+  // 文案已入资源（ADR-ARCH-379）：分三条守，而不是一条跨越整段代码的正则——
+  // 跨函数/跨文件拼接时 `[\s\S]{0,400}` 很容易因为中间多一行就失配（这一条改过三次）。
+  const heatmapCard = androidUiDeclaration('V2HeatmapCard');
+  assert.match(heatmapCard, /val actionLabel = calendarRes\.getString\(/);
+  assert.match(heatmapCard, /onClickLabel = actionLabel/);
+  assert.match(heatmapCard, /semantics\(mergeDescendants = true\)/);
 });
 
 test('Android dashboard top actions and navigation expose explicit TalkBack actions', () => {
@@ -914,21 +996,26 @@ test('Android dashboard top actions and navigation expose explicit TalkBack acti
   // 契约仍然是「40dp 圆形实底 + 48dp 命中区」，所以只钉形状与实底，不钉那一次取色。
   assert.match(roundIconButton, /\.clip\(CircleShape\)\s*\.background\(\w+\)/);
   assert.match(roundIconButton, /animateColorAsState\([\s\S]{0,200}?Color\.Transparent/);
-  assert.match(androidUi, /modifier = Modifier\.semantics\s*\{\s*onClick\("切换到\$\{destination\.label\}", null\)\s*\}/);
+  // ADR-ARCH-274：动作名由资源渲染，`semantics { }` 里用提前算好的 `switchLabel`。
+  assert.match(androidUi, /modifier = Modifier\.semantics\s*\{\s*onClick\(switchLabel, null\)\s*\}/);
 });
 
 test('Android dashboard secondary actions keep explicit TalkBack labels', () => {
   const androidUi = readAndroidDashboardUi();
   assert.match(androidUi, /onClickLabel = "打开额度详情"/);
   assert.match(androidUi, /val actionLabel = actionLabelOverride \?\: if \(isExpanded != null\)[\s\S]*?\.clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
-  assert.match(androidUi, /\.clickable\(role = Role\.Button, onClickLabel = "切换为\$nextVisualLabel"\)/);
+  // ADR-ARCH-335 起切换标签进资源，断言改成断「仍然显式给出 onClickLabel」。
+  assert.match(
+    androidUi,
+    /\.clickable\([\s\S]{0,160}?role = Role\.Button,[\s\S]{0,160}?onClickLabel = res\.getString\(R\.string\.quota_wall_switch_to/u
+  );
   // 工具与模型的下钻行都走 V2SourceRow：默认动作名「打开 $label 专属看板」、48dp 命中区与按钮角色锁在这里。
   // 旧断言守的是零调用方的 V2ModelCostDistribution，T10.170 删除它后改守现行实现（T10.166 评审 §5.3）；
   // 旧的可见文字「查看「…」专属看板 →」在现行实现里没有对应物，不再断言。
   const drillRow = androidUiDeclaration('V2SourceRow');
-  assert.match(drillRow, /"打开 \$label 专属看板"/);
+  assert.match(drillRow, /sources_open_tool_dashboard, label/);
   assert.match(drillRow, /\.heightIn\(min = 48\.dp\)[\s\S]*?\.clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
-  assert.match(androidUi, /NavigationRailItem\([\s\S]*?modifier = Modifier\.semantics\s*\{\s*onClick\("切换到\$\{destination\.label\}", null\)/);
+  assert.match(androidUi, /NavigationRailItem\([\s\S]*?modifier = Modifier\.semantics\s*\{\s*onClick\(switchLabel, null\)/);
 });
 
 test('Android day review connects local navigation, system Back and complete query callbacks', () => {
@@ -966,28 +1053,30 @@ test('Android day review connects local navigation, system Back and complete que
 test('Android filter sheet exposes its title as a TalkBack heading', () => {
   // 旧写法从 V2FilterSheetContent 一直切到巨石文件末尾；拆分后只取这张筛选面板本身。
   const filterSheet = androidUiDeclaration('V2FilterSheetContent');
-  assert.match(filterSheet, /Text\(\s*"筛选看板"[\s\S]{0,260}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
+  // 标题文案已入资源（ADR-ARCH-344），锚点跟着改到 stringResource。
+  assert.match(filterSheet, /Text\(\s*stringResource\(R\.string\.filter_title\)[\s\S]{0,260}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
 });
 
 test('Android dashboard range and insight selectors expose one selected radio option', () => {
   // 各段覆盖的声明与拆分前的旧切片逐一对应（例如 V2RangeOption 那段原本一直切到 V2HeroCard，
-  // 顺带跨过 V2QueryContext 与 V2FilterButton）。
+  // 顺带跨过 V2QueryContext 与 V2FilterButton）。那两个已随 ADR-ARCH-408 删除，
+  // 切片不再需要跨过它们——锚点收窄到声明本身。
   const block = (...names) => androidUiDeclaration(...names);
   const rangeSelector = block('V2GlobalRangeControl');
   assert.match(rangeSelector, /\.semantics \{ selectableGroup\(\) \}/);
   assert.match(rangeSelector, /V2RangeOption\(palette, range, query\.range == range, onSelect/);
-  assert.match(rangeSelector, /selected = query\.range == RangeKey\.Custom[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(query\.range == RangeKey\.Custom\) "已选择" else "未选择"/);
-  const rangeOption = block('V2RangeOption', 'V2QueryContext', 'V2FilterButton');
-  assert.match(rangeOption, /this\.selected = active[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(active\) "已选择" else "未选择"/);
+  assert.match(rangeSelector, /selected = query\.range == RangeKey\.Custom[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(query\.range == RangeKey\.Custom\) selectedWord else unselectedWord/);
+  const rangeOption = block('V2RangeOption');
+  assert.match(rangeOption, /this\.selected = active[\s\S]*?role = Role\.RadioButton[\s\S]*?stateDescription = if \(active\) selectedWord else unselectedWord/);
   // 重构 R2 把用量子页签换成下划线页签：不再走分段控件，单选语义在它自己身上查。
   const insightStrip = block('V2InsightStrip');
   assert.match(insightStrip, /\.semantics \{ selectableGroup\(\) \}/);
   assert.match(insightStrip, /val active = pane == selected/);
-  assert.match(insightStrip, /\.clickable\(enabled = enabled, role = Role\.Tab\)[\s\S]*?this\.selected = active[\s\S]*?stateDescription = if \(active\) "已选择" else "未选择"/);
+  assert.match(insightStrip, /\.clickable\(enabled = enabled, role = Role\.Tab\)[\s\S]*?this\.selected = active[\s\S]*?stateDescription = if \(active\) selectedWord else unselectedWord/);
   const segmented = block('V2SegmentedToggle');
   assert.match(segmented, /\.semantics \{ selectableGroup\(\) \}/);
   assert.match(segmented, /val active = option\.value == selected/);
-  assert.match(segmented, /this\.selected = active[\s\S]*?stateDescription = if \(active\) "已选择" else "未选择"/);
+  assert.match(segmented, /this\.selected = active[\s\S]*?stateDescription = if \(active\) selectedWord else unselectedWord/);
 });
 
 // T10.130：第 7 条「有双态的数据图表有些用切页有些用按钮，不统一」。
@@ -1006,7 +1095,15 @@ test('Android 导航复用分段控件，内容指标直接点击切换', () => 
   // 走 tokenModeToggle 的直接点击。它仍是内容指标的直接点击切换，正是本条标题说的那一类。
   const tokenToggle = androidUiDeclaration('V2TokenModeToggle');
   assert.doesNotMatch(tokenToggle, /V2SegmentedToggle\(/u, 'Token 口径又长出了一整行分段按钮');
-  assert.match(tokenToggle, /\.tokenModeToggle\(current, onChange\)/u, 'Token 口径没走 Switch 语义的直接点击');
+  // ADR-ARCH-269：多了两个标签参数（currentLabel / nextLabel）。
+  // ADR-ARCH-446：11 处调用收成 composable 包装版 `tokenModeToggle(current, onChange, resources, displayedValue)`，
+  // 标签与 TextLookup 由包装版内部读资源后算出。锚点跟着移到包装版——它守的是
+  // 「仍然走 Switch 语义的直接点击」，而 doesNotMatch(V2SegmentedToggle) 那条行为约束没有变。
+  assert.match(
+    tokenToggle,
+    /\.heightIn\(min = 48\.dp\)\.tokenModeToggle\(\s*current,\s*onChange,\s*LocalContext\.current\.resources/u,
+    'Token 口径没走 Switch 语义的直接点击',
+  );
   // 模型分布此前是两个全宽 TextButton，语义还是 RadioButton，与趋势卡的 Tab 对不上。
   const modelCard = androidUiDeclaration('V2ModelDistributionCard');
   assert.match(modelCard, /clickable\(\s*role = Role\.Button, onClickLabel =/u);
@@ -1034,13 +1131,26 @@ test('Android token and cost switches expose action-specific TalkBack labels', (
   const androidUi = readAndroidDashboardUi();
   // 概览卡的主数字本身就是切换入口（Modifier.tokenModeToggle），它仍然是 Switch；
   // T10.130 只把"卡片外的那个双态控件"换成了分段控件。
-  assert.match(androidUi, /"\$\{current\.label\} Token，双击切换为\$\{next\.label\} Token"[\s\S]*?onClick\("切换为\$\{next\.label\} Token", null\)/);
-  assert.match(androidUi, /contentDescription = costMaskAccessibilityDescription\(isCostMasked\)[\s\S]*?onClick\(costMaskActionLabel\(isCostMasked\), null\)/);
-  // T10.207（T10.154 A02）：隐藏费用开关的动作名与描述只在 LedgerUiLogic 写一次，叫法「显示 / 隐藏预估费用」。
-  const logic = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'LedgerUiLogic.kt'));
-  assert.match(logic, /internal fun costMaskActionLabel\(masked: Boolean\): String =\s*if \(masked\) "显示预估费用" else "隐藏预估费用"/);
-  assert.match(logic, /internal fun costMaskAccessibilityDescription\(masked: Boolean\): String =\s*if \(masked\) "预估费用已隐藏，双击显示" else "预估费用已显示，双击隐藏"/);
+  // ADR-ARCH-269：两个标签由调用方渲染后传进 Modifier（`tokenModeToggle` 拿不到 `Resources`）。
+  // ADR-ARCH-371：四句也进了资源，锚点改成 `look.text(...)` 的形式。
+  assert.match(
+    androidUi,
+    /look\.text\(R\.string\.token_toggle_hint, currentLabel, nextLabel\)[\s\S]*?onClick\(look\.text\(R\.string\.token_toggle_action, nextLabel\), null\)/
+  );
+  // ADR-ARCH-305 起三句经 `TextLookup` 取，调用点多了通道参数、句子在 strings.xml。
+  assert.match(
+    androidUi,
+    /contentDescription = costMaskAccessibilityDescription\(isCostMasked, costMaskLook\)[\s\S]*?onClick\(costMaskActionLabel\(isCostMasked, costMaskLook\), null\)/
+  );
+  const logic = readAndroidLogicSources();
+  assert.match(
+    logic,
+    /internal fun costMaskActionLabel\(masked: Boolean, look: TextLookup\): String = look\.text\(\s*if \(masked\) R\.string\.cost_mask_show_action else R\.string\.cost_mask_hide_action/
+  );
+  assert.match(
+    logic,
+    /internal fun costMaskAccessibilityDescription\(masked: Boolean, look: TextLookup\): String = look\.text\(\s*if \(masked\) R\.string\.cost_mask_hidden_hint else R\.string\.cost_mask_shown_hint/
+  );
   assert.doesNotMatch(androidUi, /"(?:显示|隐身|隐藏)预估成本"/u, '隐藏费用开关又写回了旧叫法');
 });
 
@@ -1053,10 +1163,14 @@ test('Android dashboard token mode exposes exactly one switch entry per surface'
   // 念到名字：不带数值时描述是「当前口径 Token，双击切换为下一口径 Token」。
   const tokenToggle = androidUiDeclaration('V2TokenModeToggle');
   assert.doesNotMatch(tokenToggle, /V2SegmentedToggle\(/u);
-  assert.match(tokenToggle, /\.heightIn\(min = 48\.dp\)\.tokenModeToggle\(current, onChange\)/u);
+  // ADR-ARCH-446：调用点不再自己算 currentLabel，改走 composable 包装版。
+  assert.match(
+    tokenToggle,
+    /\.heightIn\(min = 48\.dp\)\.tokenModeToggle\(\s*current,\s*onChange,\s*LocalContext\.current\.resources/u,
+  );
   assert.match(
     androidUiDeclaration('Modifier.tokenModeToggle'),
-    /role = Role\.Switch[\s\S]*?if \(displayedValue == null\) \{\s*"\$\{current\.label\} Token，双击切换为\$\{next\.label\} Token"/u,
+    /role = Role\.Switch[\s\S]*?if \(displayedValue == null\) \{\s*look\.text\(R\.string\.token_toggle_hint, currentLabel, nextLabel\)/u,
   );
   assert.doesNotMatch(tokenToggle, /切换口径/u, '轮转开关的说明行应随控件一起删掉');
 
@@ -1068,14 +1182,17 @@ test('Android dashboard token mode exposes exactly one switch entry per surface'
 
   const trendHero = androidUiDeclaration('V2TrendInsightCard');
   assert.doesNotMatch(trendHero, /V2TokenModeToggle\(/);
-  assert.match(trendHero, /\.tokenModeToggle\(\s*current = tokenDisplayMode/);
+  // ADR-ARCH-446：调用点不再自己算标签，改走 composable 版（位置参数）；
+  // 守的仍是「趋势卡以主数字为唯一切换入口」——上面 doesNotMatch 那条行为约束没变。
+  assert.match(trendHero, /\.tokenModeToggle\(\s*tokenDisplayMode,\s*onTokenDisplayModeChange/);
 
   // 旧切片从 V2HeroCard 切到 V2MiniMetric，跨过了主卡的三个辅助声明，这里原样一并取。
   const overviewHero = androidUiDeclaration('V2HeroCard', 'V2HeroTokenValueRow', 'V2HeroCostToggle', 'V2HeroCostLabel');
   assert.doesNotMatch(overviewHero, /V2TokenModeToggle\(/);
   assert.match(
     overviewHero,
-    /\.heightIn\(min = 48\.dp\)[\s\S]{0,160}?\.tokenModeToggle\(\s*current = tokenDisplayMode,[\s\S]{0,160}?displayedValue = formattedTokens/,
+    // ADR-ARCH-446：调用点不再自己算标签，改走 composable 版；标签由包装版内部读资源后算出。
+    /\.heightIn\(min = 48\.dp\)[\s\S]{0,160}?\.tokenModeToggle\(\s*tokenDisplayMode,\s*onTokenDisplayModeChange,[\s\S]{0,400}?displayedValue = formattedTokens/,
   );
   assert.match(
     androidUi,
@@ -1093,15 +1210,20 @@ test('Android filter sheet exposes each filter group as a TalkBack heading', () 
 test('Android share poster exposes period and layout groups as TalkBack headings', () => {
   const shareUi = readSource(
     path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'SharePosterUi.kt'));
-  assert.match(shareUi, /Text\(\s*"选择布局"[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
-  const periodSelector = shareUi.slice(shareUi.indexOf('private fun SharePeriodSelector'), shareUi.indexOf('private fun SharePeriodOption'));
-  assert.match(periodSelector, /Text\(\s*"总结周期"[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
+  // ADR-ARCH-297 起两句标题进资源，锚点跟着换成 `shareRes.getString(...)`。
+  assert.match(shareUi, /Text\(\s*shareRes\.getString\(R\.string\.share_choose_layout\)[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
+  const periodSelector = between(shareUi, 'private fun SharePeriodSelector', 'private fun SharePeriodOption');
+  assert.match(periodSelector, /Text\(\s*shareRes\.getString\(R\.string\.share_period_title\)[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
 });
 
 test('Android share poster announces generation failures assertively', () => {
   const shareUi = readSource(
     path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'SharePosterUi.kt'));
-  const errorBlock = shareUi.slice(shareUi.indexOf('generationError?.let'), shareUi.indexOf('Button(\n                onClick = { onShare'));
+  const errorBlock = between(shareUi, 'generationError?.let', '\n                    Button(');
+  // 这条断言原来用 `slice(indexOf(a), indexOf(b))`，而 b 的缩进写错了 4 个空格：`indexOf` 返回 -1，
+  // 切片取到倒数第二个字符，等于「整份文件」，`assert.match` 永远能过。现在两端都是硬锚点，
+  // 再加一条范围断言，避免以后又被放大成整文件。
+  assert.ok(errorBlock.length < 1200, `错误提示块范围异常：${errorBlock.length}`);
   assert.match(errorBlock, /Text\(\s*error,[\s\S]{0,320}?semantics\s*\{\s*liveRegion = LiveRegionMode\.Assertive\s*\}/);
 });
 
@@ -1134,7 +1256,7 @@ test('Android source analysis keeps long tool and model identities readable', ()
 test('Android drill-down and ambient quota identities keep long labels readable', () => {
   const detailBlock = androidUiDeclaration('V2DetailRow');
   assert.match(detailBlock, /\$\{detail\.tool\} · \$\{detail\.model\}[\s\S]{0,260}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
-  assert.match(detailBlock, /\$\{shortTime\(detail\.timestamp\)\} · \$\{detail\.machineId\}[\s\S]{0,180}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(detailBlock, /detail_time_and_device[\s\S]{0,400}?detail\.machineId[\s\S]{0,400}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   const ambientPill = androidUiDeclaration('V2WidgetQuotaPill');
   assert.match(ambientPill, /Text\(\s*providerName,[\s\S]{0,220}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   const ambientQuotaRow = androidUiDeclaration('V2AmbientQuotaRow');
@@ -1149,10 +1271,15 @@ test('Android quota windows and quota wall preserve long identities at every den
   const quotaWindow = androidUiDeclaration('V2ProviderWindowRow');
   // T10.118c 把窗口标签和重置时间提成了 name / resetText 局部量，重置文案也升级为
   // 完整时间戳并区分「上次记录重置」。断言跟着结构走，行数上限一条都不放。
-  assert.match(quotaWindow, /val name = window\.localizedWindowLabel\(provider\.localizedDisplayName\(\)\)/);
-  assert.match(quotaWindow, /val resetText = [\s\S]{0,160}?quotaFullTimestamp\(window\.resetsAt\)/);
-  const narrowQuotaRow = quotaWindow.slice(quotaWindow.indexOf('Column(verticalArrangement'), quotaWindow.indexOf('} else {'));
-  const regularQuotaRow = quotaWindow.slice(quotaWindow.indexOf('} else {'));
+  // 熵治理 260（ADR-ARCH-235）：渲染 API 从 `localizedWindowLabel()` 换成 `renderWindowLabel(res, providerName)`，
+  // 名字仍由 `name` 这个局部量承载，行数上限的断言不受影响。
+  assert.match(quotaWindow, /val name = window\.renderWindowLabel\(androidRes, providerName\)/);
+  // ADR-ARCH-258：`quotaFullTimestamp` 变成可空，「未知」由这一行从资源补；
+  // 守的仍是「重置文案带完整时间戳」——先解析成 resetsAt，再拼进 resetText。
+  // ADR-ARCH-351：重置整句改走资源模板，`resetsAt` 作为占位符实参传入，不再字符串插值。
+  assert.match(quotaWindow, /val resetsAt = quotaFullTimestamp\(window\.resetsAt\)[\s\S]{0,400}?val resetText = [\s\S]{0,200}?resetsAt/);
+  const narrowQuotaRow = between(quotaWindow, 'Column(verticalArrangement', '} else {');
+  const regularQuotaRow = tailFrom(quotaWindow, '} else {');
   for (const row of [narrowQuotaRow, regularQuotaRow]) {
     // T10.143f 把 Text(...) 改成括号内换行的写法，容许 `Text(` 后与收尾 `)` 前的空白。
     assert.match(row, /Text\(\s*name,[\s\S]{0,220}?maxLines = 2, overflow = TextOverflow\.Ellipsis\s*\)/);
@@ -1162,7 +1289,8 @@ test('Android quota windows and quota wall preserve long identities at every den
   // §5.1 写明「文字放大时优先换行、单列、展开详情或显示 `+N`，不缩小字号、不截断数值、不把多列
   // 硬塞」——省略号截断正是它排除的做法。所以数值改守「不截断」：没有行数上限、没有 overflow。
   const headlineValue = androidUiDeclaration('V2QuotaHeadlineValue');
-  assert.match(headlineValue, /val presentation = quotaHeadlinePresentation\(value, status\)/);
+  // 状态文案改由渲染层传入（ADR-ARCH-235），纯函数不再自己渲染。
+  assert.match(headlineValue, /val presentation = quotaHeadlinePresentation\(value, status, status\.renderLabel\(/);
   const headlineWithQualifier = androidUiDeclaration('V2QuotaHeadlineWithQualifier');
   assert.match(headlineWithQualifier, /color = palette\.text,[\s\S]{0,80}?style = numberStyle/,
     '额度数字必须使用主文字色');
@@ -1176,9 +1304,10 @@ test('Android quota windows and quota wall preserve long identities at every den
   // 「现在」必须是注入进来的：这行渲染的是相对时间（`重置 4 小时后`），
   // 直接读系统时钟就会让钉死绝对时间戳的截图夹具每过一小时自己变红一次。
   assert.match(quotaWindow,
-    /val compactResetText =[\s\S]{0,200}?v2RelativeReset\(window\.resetsAt, LocalLedgerNow\.current\(\)\)/u);
+    // 相对重置时间改为收文本通道（ADR-ARCH-351），锚点跟着改到三参数形式。
+    /val compactResetText =[\s\S]{0,400}?v2RelativeReset\(window\.resetsAt, LocalLedgerNow\.current\(\), \w+\)/u);
   assert.match(regularQuotaRow, /Text\(\s*compactResetText,[\s\S]{0,220}?maxLines = 1, overflow = TextOverflow\.Ellipsis\s*\)/);
-  assert.match(quotaWindow, /contentDescription = quotaWindowAccessibilityDescription\([\s\S]{0,300}?resetText/);
+  assert.match(quotaWindow, /contentDescription = quotaWindowAccessibilityDescription\([\s\S]{0,600}?resetText/);
 
   const quotaRing = androidUiDeclaration('V2AmbientQuotaRing');
   assert.match(quotaRing, /emphasized -> providerName/);
@@ -1186,23 +1315,22 @@ test('Android quota windows and quota wall preserve long identities at every den
   assert.match(quotaRing, /TextAlign\.Center/);
 
   const quotaWall = androidUiDeclaration('V2AmbientQuotaWall');
-  assert.match(quotaWall, /v2QuotaReason\(provider\.reasonCode, provider\.scope\)[\s\S]{0,180}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(quotaWall, /quotaReasonText\(provider\.reasonCode, provider\.scope\)\.render\(res\)[\s\S]{0,180}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
 
   // 旧写法从这里切到巨石文件末尾，它恰是文件里最后一个声明，范围就是它本身。
   const freshnessFooter = androidUiDeclaration('V2AmbientFreshnessFooter');
   // T10.130 给这行加了 tnum（此前是 FontFamily.Monospace，中文会掉到另一套字形），
   // 参数多了一行，跨度放宽。要守的仍然是行数上限。
-  assert.match(freshnessFooter, /provider\.localizedDisplayName\(\)[\s\S]{0,340}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(freshnessFooter, /provider\.renderDisplayName\(res\)[\s\S]{0,340}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
 });
 
 test('Android trend scrub never invents a cost and never reads another series', () => {
-  const logic = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'LedgerUiLogic.kt'));
+  const logic = readAndroidLogicSources();
   const androidUi = readAndroidDashboardUi();
 
   // 费用未知必须是 null。写 0.0 会让提示卡显示「费用: ¥0.00」这个从未观测到的数字。
   assert.match(logic, /internal data class ScrubReadout\([\s\S]{0,400}?val cost: Double\?,/);
-  const scrubReadout = logic.slice(logic.indexOf('internal fun scrubReadout('), logic.indexOf('private val SCRUB_HOUR_REGEX'));
+  const scrubReadout = between(logic, 'internal fun scrubReadout(', 'internal val SCRUB_HOUR_REGEX');
   assert.match(scrubReadout, /if \(comparison != null\) return scrubReadoutForIndex\(comparison, index\)/);
   assert.match(scrubReadout, /cost = null,/);
   // comparison 存在时不得再落到 fallback：诚实空态下槽位数取两条序列的较大值，
@@ -1213,29 +1341,40 @@ test('Android trend scrub never invents a cost and never reads another series', 
 
   // 提示卡与读屏在费用缺失时都只能少一行，不能替来源编金额。
   // T10.207（T10.154 A08）：提示卡「费用: x」，读屏「预估费用 x」，读不到念「预估费用不可得」。
-  assert.match(androidUi, /val costLabel = readout\.cost\?\.let \{ "费用: \$\{v2FormatMoney\(context, it, isCostMasked, currency\)\}" \}/);
+  // ADR-ARCH-331 起提示卡的两行也进资源，断言改成断「取哪个键 + 金额仍走共用出口」。
+  assert.match(
+    androidUi,
+    /val costLabel = readout\.cost\?\.let \{[\s\S]{0,160}?R\.string\.trend_cost_label,[\s\S]{0,120}?v2FormatMoney\(context, it, isCostMasked, currency\)/u
+  );
   assert.match(androidUi, /if \(primaryLabel != null\) \{[\s\S]{0,400}?if \(secondaryLabel != null\) \{/);
-  assert.match(logic, /ReportMetricMode\.Cost -> readout\.cost\?\.takeIf\(::isKnownCost\)\?\.let \{ "预估费用 \$\{currency\.format\(it, exchangeRate, isCostMasked\)\}" \}[\s\S]{0,40}?\?\: COST_UNAVAILABLE_SPOKEN/);
-  assert.match(logic, /internal const val COST_UNAVAILABLE_SPOKEN = "预估费用不可得"/);
+  // ADR-ARCH-328 起费用缺失念的那句也进资源（`common_unavailable` / `daily_amount_unavailable_accessibility`），
+  // 断言改成断「取哪两个键」，不再钉常量。
+  assert.match(
+    logic,
+    /ReportMetricMode\.Cost -> readout\.cost\?\.takeIf\(::isKnownCost\)[\s\S]{0,200}?trend_cost_value[\s\S]{0,200}?daily_amount_unavailable_accessibility/
+  );
 
   // 额度数值按单位取整：remaining 常是 limit - used 的浮点差，
   // used = 99.9 曾经显示成「可用 0.09999999999999432%」。
-  const quotaValue = logic.slice(logic.indexOf('internal fun quotaValueLabel('), logic.indexOf('internal fun quotaProviderHeadlineLabel('));
-  assert.match(quotaValue, /fun number\(amount: Double, unit: QuotaUnit\): String/);
+  // 熵治理 260（ADR-ARCH-235）把「标题」从渲染函数改成语义类型，切片终点跟着改名。
+  // ADR-ARCH-256：取整逻辑抽成了 `quotaAmountNumber`（`QuotaValueText` 之前的纯计算）。
+  const quotaValue = between(logic, 'private fun quotaAmountNumber(', 'private val QUOTA_CURRENCY_SYMBOLS');
+  assert.match(quotaValue, /private fun quotaAmountNumber\(amount: Double, unit: QuotaUnit\): String/);
   assert.match(quotaValue, /\.setScale\(scale, java\.math\.RoundingMode\.HALF_UP\)/);
   assert.doesNotMatch(quotaValue, /BigDecimal\.valueOf\(value\)\.stripTrailingZeros/);
 });
 
 test('Android low-power ledger keeps long quote sources readable in the fixed footer', () => {
   const landscapeLedger = androidUiDeclaration('V2AmbientLedgerLandscape');
-  assert.match(landscapeLedger, /"— \$\{quote\.source\}"[\s\S]{0,240}?lineHeight = 11\.sp,[\s\S]{0,120}?maxLines = 2,[\s\S]{0,120}?overflow = TextOverflow\.Ellipsis/);
+  // ADR-ARCH-289 起出处行走资源模板 `ambient_quote_source_line`，锚点跟着换成 stringResource。
+  assert.match(landscapeLedger, /stringResource\(R\.string\.ambient_quote_source_line, quote\.source\)[\s\S]{0,240}?lineHeight = 11\.sp,[\s\S]{0,120}?maxLines = 2,[\s\S]{0,120}?overflow = TextOverflow\.Ellipsis/);
 });
 
 test('Android quota summary keeps long provider identities readable on the overview', () => {
   // 旧切片止于 V2InsightStrip，顺带跨过了分段控件那几个声明，这里原样一并取。
   const summaryRow = androidUiDeclaration('V2QuotaSummaryRow', 'Modifier.observeChoiceBounds', 'V2SegmentedToggle');
   assert.match(summaryRow, /Text\(\s*providerName,[\s\S]{0,220}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
-  assert.match(summaryRow, /window\.localizedCompactWindowLabel\(providerName\)[\s\S]{0,300}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(summaryRow, /window\.renderCompactWindowLabel\(res, providerName\)[\s\S]{0,300}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
 });
 
 test('Android ambient console keeps long daily quote sources readable', () => {
@@ -1258,7 +1397,7 @@ test('Android heatmap cards do not expose dead click actions', () => {
   assert.match(entity, /V2HeatmapCard\(palette, buildInsightCalendarAxis\(stats\.copy\(heatmap = entity\.heatmap\), state\.query\), compact = true, onClick = null\)/);
   const card = block('V2HeatmapCard');
   assert.match(card, /val cardModifier = onClick\?\.let \{ action ->[\s\S]*?\.clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = action\)[\s\S]*?\}\s*\?: Modifier/);
-  assert.match(card, /if \(compact && onClick != null\) Icon\(Icons\.Default\.ChevronRight/);
+  assert.match(card, /if \(compact && onClick != null\) Icon\(\s*Icons\.Default\.ChevronRight/);
   const calendar = block('V2InsightCalendarCard', 'V2CalendarMonthGrid');
   assert.match(calendar, /buildInsightCalendarAxis\(stats, query, format\)/);
   assert.match(calendar, /buildInsightCalendarAxis\(calendarState, format\)/);
@@ -1286,7 +1425,8 @@ test('Android 日历五级色阶图例与三处格子共用同一张表，不能
   // ...blue.copy(alpha = 0.35f)...)` 手写四档透明度；只挡这个具体形状。
   assert.doesNotMatch(legend, /listOf\(\s*palette\.raised/, '图例又开始手写透明度色阶（P2-9 的成因）');
   // R-69 P2-2（方案 §7.4）：色阶后面要有覆盖外 / 当前查询 / 未来三个线索键，样本与格子同一段画法。
-  assert.match(legend, /V2HeatmapCueKey\(palette, "覆盖外"\)[\s\S]*?V2HeatmapCueKey\(palette, "当前查询"\)[\s\S]*?V2HeatmapCueKey\(palette, "未来"\)/u,
+  // ADR-ARCH-275：线索键的文案已进资源，守「三个键都在、顺序不变」。
+  assert.match(legend, /V2HeatmapCueKey\(palette, stringResource\(R\.string\.heatmap_outside_coverage\)\)[\s\S]*?V2HeatmapCueKey\(palette, stringResource\(R\.string\.heatmap_current_range\)\)[\s\S]*?V2HeatmapCueKey\(palette, stringResource\(R\.string\.heatmap_future\)\)/u,
     '图例缺了覆盖外 / 当前查询 / 未来的线索键');
   assert.match(withoutComments(androidUiDeclaration('V2HeatmapCueKey')), /drawHeatmapCell\(/u, '图例键没有用格子的画法 drawHeatmapCell');
 
@@ -1315,8 +1455,20 @@ test('Android 日历五级色阶图例与三处格子共用同一张表，不能
   assert.doesNotMatch(heatmapChart, /\blerp\(/, '近 12 周热力又改回了线性插值（P2-9 的成因）');
 });
 
+test('Android strings never double-escape percent signs', () => {
+  // ADR-ARCH-391：无参字符串里的 `%%` 会原样显示成两个百分号；带参模板里 `%%%%` 会格式化成两个。
+  // 中英双语都要守住：源文件里出现即报。
+  for (const file of ['values', 'values-en']) {
+    const text = readSource(
+      path.join(process.cwd(), 'apps/android/app/src/main/res', file, 'strings.xml'));
+    assert.doesNotMatch(text, /0%%/, `${file}: 无参文案里的 0%% 会显示成两个百分号`);
+    assert.doesNotMatch(text, /%\d+\$d%%%%/, `${file}: 带参文案里的 %%%% 会格式化成两个百分号`);
+  }
+});
+
 test('Android quota summary keeps one actionable accessibility node', () => {
-  assert.match(androidUiDeclaration('V2QuotaSummaryCard'), /\.clickable\(\s*role = Role\.Button,\s*onClickLabel = "打开额度详情",\s*onClick = onClick\s*\)\s*\.semantics\(mergeDescendants = true\)/);
+  // 点击标签已入资源（ADR-ARCH-359），锚点跟着改成资源取法。
+  assert.match(androidUiDeclaration('V2QuotaSummaryCard'), /\.clickable\(\s*role = Role\.Button,\s*onClickLabel = [\w.]+\.getString\(R\.string\.quota_summary_open_details\),\s*onClick = onClick\s*\)\s*\.semantics\(mergeDescendants = true\)/);
 });
 
 test('CI keeps Android screenshot goldens on the macOS source host', () => {
@@ -1490,7 +1642,9 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
 
   // T10.200（root R-60）：桌面端交给前端的云端错误原文，逐字从 Rust 源码里读出来再归类。Rust 改了
   // 措辞、加了新的失败种类而 classifyCloudFailure 没跟上时，这里变红，不会悄悄落进关键词兜底。
-  const rust = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 读整个 commands 目录而不是 mod.rs：这个模块正在按域拆分（ADR-ARCH-107），
+  // 清单写死一次就多一次假失败。
+  const rust = readCommandSources();
   const rustLiteral = (literal) => {
     assert.ok(rust.includes(`"${literal}"`), `Rust 源码里已找不到这句错误原文，请同步 classifyCloudFailure：${literal}`);
     return literal;
@@ -1847,7 +2001,7 @@ test('overview day drill opens a single-day review and model cost reports use ev
   // date into it always returned zero rows. The drill goes through the
   // single-day hook, which is disabled under cloud scope.
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const dashboardProps = app.slice(app.indexOf('<DashboardTab'), app.indexOf('<BehaviorAnalysisView'));
+  const dashboardProps = between(app, '<DashboardTab', '<BehaviorAnalysisView');
   assert.doesNotMatch(app, /search: date/);
   assert.match(dashboardProps, /onSelectDate=\{dayDrill\.drillIntoDay\}/);
   assert.match(dashboardProps, /dateDrillUnavailable=\{dayDrill\.dayDrillUnavailable\}/);
@@ -1863,7 +2017,9 @@ test('overview day drill opens a single-day review and model cost reports use ev
   assert.match(dashboardProps, /allModels=\{statsHook\.allModels\}/);
   const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
   // T10.200：排行算法抽成 project* 供旧画面换 Token 口径时共用；只有 Token 排行限前 8。
-  assert.match(stats, /export function projectTopModels\(allModels: ModelStat\[\]\): ModelStat\[\] \{\n\s*return allModels\.filter\(\(m\) => \(m\.displayTotal \?\? 0\) > 0\)\.slice\(0, 8\);/);
+  // 这些投影是纯函数，归属 `src/utils/statsProjections.ts`；hook 只调用它们。
+  const projections = readSource(path.join(process.cwd(), 'src', 'utils', 'statsProjections.ts'));
+  assert.match(projections, /export function projectTopModels\(allModels: ModelStat\[\]\): ModelStat\[\] \{\n\s*return allModels\.filter\(\(m\) => \(m\.displayTotal \?\? 0\) > 0\)\.slice\(0, 8\);/);
   assert.match(stats, /const topModels = useMemo\(\(\) => projectTopModels\(allModels\), \[allModels\]\);/);
   assert.match(stats, /const allModels = useMemo\(\(\) => projectAllModels\(stats, showTotalTokens\), \[stats, showTotalTokens\]\);/);
   const source = populatedDashboardSource();
@@ -1877,17 +2033,21 @@ test('populated dashboard groups insight panels in a cache-economics then time-b
   const source = populatedDashboardSource();
   // 贡献者网格之后才是「消费洞察」组，缓存流向先于模型金额，
   // 模型金额先于探索性象限，时段节奏先于异常侦测。
-  const grid = source.indexOf('className={`dashboard-grid');
-  const cacheFlow = source.indexOf('<CacheFlowPanel');
-  const modelCost = source.indexOf('<ModelCostDistributionPanel');
-  const quadrant = source.indexOf('<CostEfficiencyQuadrantPanel');
-  const temporal = source.indexOf('<TemporalInsightsSection');
+  //
+  // 定位锚点必须断言存在：此前用 `className={`dashboard-grid`（该类早随卡片布局消失）取下标，
+  // `indexOf` 返回 -1，于是下面所有「A 在 B 之前」的比较因为 -1 最小而恒真，守卫等于没度量
+  // （ADR-ARCH-028）。现在用仍然生效的卡片栅栏做锚点，并显式检查每个下标。
+  const grid = anchorIndex(source, '<DashboardLayoutGrid');
+  const cacheFlow = anchorIndex(source, '<CacheFlowPanel');
+  const modelCost = anchorIndex(source, '<ModelCostDistributionPanel');
+  const quadrant = anchorIndex(source, '<CostEfficiencyQuadrantPanel');
+  const temporal = anchorIndex(source, '<TemporalInsightsSection');
   assert.ok(grid < cacheFlow, 'cache flow moves below the contributor grid');
   assert.ok(cacheFlow < modelCost && modelCost < quadrant, 'cache economics precedes model cost then the exploratory quadrant');
   assert.ok(quadrant < temporal, 'the combined time-behavior section follows cache economics');
   const temporalSource = readSource(path.join(process.cwd(), 'src', 'components', 'TemporalInsightsSection.tsx'));
   assert.match(temporalSource, /if \(!rhythm && !detection\) return null/);
-  assert.ok(temporalSource.indexOf('<UsageRhythmPanel') < temporalSource.indexOf('<AnomalySpikePanel'));
+  assert.ok(anchorIndex(temporalSource, '<UsageRhythmPanel') < anchorIndex(temporalSource, '<AnomalySpikePanel'));
   // T10.111：分时段节奏的详情卡与相对色阶。成本/请求/同期只来自小时桶的同期序列，
   // 格子颜色按“与本期峰值的比值”单色相渐进，不再按 K/M/B 数量级跳色相。
   assert.match(temporalSource, /buildRhythm\(trends, context, comparison\)/);
@@ -1916,8 +2076,8 @@ test('cache presentation keeps proven splits and falls back to one combined metr
   assert.deepEqual(
     cacheDetailMetrics({ cachedTokens: 120, cacheReadTokens: 100, cacheWriteTokens: 20 }),
     [
-      { label: '缓存读取', tokens: 100 },
-      { label: '缓存写入', tokens: 20 },
+      { kind: 'read', tokens: 100 },
+      { kind: 'write', tokens: 20 },
     ],
   );
 
@@ -1927,7 +2087,7 @@ test('cache presentation keeps proven splits and falls back to one combined metr
   );
   assert.deepEqual(
     cacheDetailMetrics({ cachedTokens: 120 }),
-    [{ label: '缓存合计', tokens: 120 }],
+    [{ kind: 'total', tokens: 120 }],
   );
 
   // MetricsGrid 外层只订阅界面语言，卡片内容由 MetricsGridView 给出，可以直接当函数调用。
@@ -1952,8 +2112,12 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const trend = readSource(path.join(process.cwd(), 'src', 'components', 'TrendPanel.tsx'));
   const entity = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  assert.match(css, /\.dashboard-grid > \.chart-panel \{[\s\S]*height: auto;[\s\S]*min-height: 320px;/);
-  assert.doesNotMatch(css, /\.chart-panel\.model-ranking-panel\s*\{[\s\S]*height:/);
+  // 概览栅栏已改为卡片布局（dashboard-layout-*）：断言现在生效的那份样式，而不是已删除的
+  // .dashboard-grid / .chart-panel（它们的 DOM 早已不存在，旧断言等于在守死代码）。
+  const layoutCss = readSource(path.join(process.cwd(), 'src', 'styles', 'dashboardLayout.css'));
+  assert.match(layoutCss, /\.dashboard-layout-grid \{[^}]*grid-template-columns:\s*repeat\(6, minmax\(0, 1fr\)\)/);
+  assert.match(layoutCss, /\.dashboard-layout-card \{[^}]*grid-column:\s*span 6;[^}]*min-width:\s*0;/);
+  assert.doesNotMatch(css, /\.dashboard-grid|\.chart-panel/);
   assert.match(css, /\.comparison-kpis \{[\s\S]*border:[\s\S]*background:/);
   assert.match(css, /\.chart-fill \{[\s\S]*width:\s*100%;[\s\S]*min-width:\s*0;[\s\S]*overflow:\s*hidden;/);
   assert.match(css, /\.comparison-trend-panel \{\s*height:\s*auto;\s*grid-template-rows:\s*auto auto auto auto;/);
@@ -2007,7 +2171,7 @@ test('effective-token wording never regresses to the plural "有效 Tokens" (T10
 test('metric accounting explanations remain readable instead of being clipped', () => {
   const source = readSource(path.join(process.cwd(), 'src', 'components', 'MetricsGrid.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const metricSub = css.slice(css.indexOf('.metric-sub {'), css.indexOf('.page-heading {'));
+  const metricSub = between(css, '.metric-sub {', '.page-heading {');
 
   // U-102（T10.278）：副行只留一行短文本，补充说明（如 I/O 比）进 title，不靠省略号截断。
   assert.match(source, /className="metric-sub" title=\{card\.subTitle \? `\$\{card\.sub\} · \$\{card\.subTitle\}` : card\.sub\}/);
@@ -2501,8 +2665,9 @@ test('verified company OpenAPI quota uses CNY ratios and stays secret-free', () 
   assert.ok(providers[0].windows.every((window) => window.source === 'official-api'));
   assert.ok(providers[0].windows.every((window) => validateQuotaWindowValues(window) !== null));
 
-  const backend = readSource(
-    path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'custom.rs'));
+  // 公司端点已拆成 custom.rs（端点与凭据）与 custom_response.rs（响应解析，ADR-ARCH-100），
+  // 所以这里读整个 quota 目录的语义集合而不是一份文件。
+  const backend = readQuotaBackendSources();
   const settings = readSource(
     path.join(process.cwd(), 'src-tauri', 'src', 'settings.rs'));
   const quotaSettings = readQuotaSectionWithCopy();
@@ -2530,7 +2695,11 @@ test('verified company OpenAPI quota uses CNY ratios and stays secret-free', () 
   assert.match(settings, /api_key_configured/);
   // Presence metadata no longer proves an origin-bound credential is usable.
   // Keep this guard on the read-only listing boundary; Rust tests exercise its tri-state values.
-  const viewProjection = backend.slice(backend.indexOf('fn view_for('), backend.indexOf('fn list_views('));
+  const viewProjection = between(
+    backend,
+    'pub(super) fn view_for(',
+    'pub(super) fn list_views(app: &AppContext)',
+  );
   assert.match(viewProjection, /has_api_key:/);
   assert.doesNotMatch(viewProjection, /load_api_key|credential_entry|decode_bound_key/);
   assert.match(quotaSettings, /只写入当前电脑的系统安全存储/);
@@ -2539,10 +2708,11 @@ test('verified company OpenAPI quota uses CNY ratios and stays secret-free', () 
   assert.match(quotaSettings, /不上传金额、URL、API key 或原始响应/);
   assert.match(quotaSettings, /Key 过期时间不冒充额度重置时间/);
   assert.match(quotaSettings, /打开设置只读取配置元数据/);
-  assert.match(androidWidget, /选择全部可用来源，或固定一个来源。/);
+  // ADR-ARCH-333 起这句进资源，断言改成断「配置页仍然说明来源怎么选」。
+  assert.match(androidWidget, /R\.string\.widget_config_section_source_hint/);
   assert.match(
     androidWidget,
-    /orderedQuotaProvidersForDisplay\(\)\s*\.map \{ ProviderOption\(it\.providerId, it\.localizedDisplayName\(\)\) \}/,
+    /orderedQuotaProvidersForDisplay\(\)\s*\.map \{ ProviderOption\(it\.providerId, it\.renderDisplayName\(context\.resources\)\) \}/,
   );
   assert.match(androidWidget, /providers\.forEach \{ option ->/);
   assert.doesNotMatch(JSON.stringify(custom), /apiKey|api_key|Authorization|Bearer/);
@@ -2575,6 +2745,8 @@ test('quota stop is local-only while cloud deletion remains explicit and tombsto
   const appSource = [
     readSource(path.join(process.cwd(), 'src', 'App.tsx')),
     readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts')),
+    // 文案迁移后，可读的句子在词表里；断言「界面有没有这么说」要连词表一起读。
+    readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')),
   ].join('\n');
   const settingsSource = readQuotaSectionWithCopy();
   assert.match(appSource, /跨设备额度同步已关闭；本机停止读写，云端历史仍保留/);
@@ -2691,8 +2863,9 @@ test('设置页额度同步在进行中暴露状态并禁用重复点击', () =>
 });
 
 test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重复点击', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
+  // 动作已按资源拆进 `useQuotaSnapshotActions`（ADR-ARCH-099）。断言的是「界面会怎样」与
+  // 「动作在途时会被锁住」，所以读组件 + 额度 hooks 的语义集合，而不是某一行实现。
+  const source = readQuotaSectionWithCopy();
   const hook = readSource(
     path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   assert.match(source, /const runDeleteQuotaSnapshot = async/);
@@ -2702,8 +2875,12 @@ test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重�
   assert.match(source, /\{cloudDeleteBusy \? t\('qs\.deleting'\) : t\('qs\.cloudDelete\.button'\)\}/);
   assert.match(source, /aria-busy=\{quotaSnapshotAllBusy \|\| undefined\}/);
   assert.match(source, /\{quotaSnapshotAllBusy \? t\('qs\.deleting'\) : t\('qs\.snapshots\.deleteAll'\)\}/);
-  assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: '删除这个来源的云端额度快照？'/);
-  assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: '删除全部云端额度快照？'/);
+  // 标题改走词表：钩子里应传 `quotaSync.delete*.title`，措辞在 zh.ts 里对应那两行。
+  assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: t\('quotaSync\.deleteSource\.title'\)/);
+  assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: t\('quotaSync\.deleteAll\.title'\)/);
+  const copy = readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts'));
+  assert.match(copy, /'quotaSync\.deleteSource\.title': '删除这个来源的云端额度快照？'/);
+  assert.match(copy, /'quotaSync\.deleteAll\.title': '删除全部云端额度快照？'/);
   assert.match(source, /onConfirm: RequestConfirmation/);
   assert.match(hook, /return true;[\s\S]*?return false;/);
 });
@@ -2714,15 +2891,51 @@ test('设置危险操作统一使用可访问的确认对话框而不是原生 c
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const quotaSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
   const dialog = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
+  const shell = readSource(path.join(process.cwd(), 'src', 'components', 'ModalDialogShell.tsx'));
+  const popover = readSource(path.join(process.cwd(), 'src', 'components', 'anchoredPopover.ts'));
+  const focusTrap = readSource(path.join(process.cwd(), 'src', 'utils', 'focusTrap.ts'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(app, /const requestConfirmation = useCallback<RequestConfirmation>/);
   assert.match(app, /<ConfirmDialog[\s\S]*onCancel=\{\(\) => settleConfirmation\(false\)\}/);
   assert.doesNotMatch(`${settings}\n${quota}\n${quotaSection}`, /window\.confirm/);
   assert.match(dialog, /role="alertdialog"/);
-  assert.match(dialog, /aria-modal="true"/);
-  assert.match(dialog, /focusWrapTarget/);
+  // `aria-modal` 现在由五个对话框共用的外壳统一提供（ADR-ARCH-399）：壳里写一次，
+  // 比「每个对话框各写一遍、漏一个就少一个模态语义」更可靠。
+  assert.match(shell, /aria-modal="true"/);
+  assert.match(shell, /aria-labelledby/);
+  // 焦点生命周期（初始聚焦、Escape、Tab 环绕、卸载恢复）收在 `useModalDialogFocus` 一处，
+  // 环绕规则本身在 `utils/focusTrap` 一处：对话框只接线，规则在那边断言。
+  assert.match(dialog, /useModalDialogFocus/);
+  assert.match(popover, /export \{ FOCUSABLE_SELECTOR, focusablesWithin, trapTabKey \} from '\.\.\/utils\/focusTrap'/);
+  assert.match(focusTrap, /export function trapTabKey/);
+  assert.match(focusTrap, /focusWrapTarget/);
   assert.match(css, /\.confirm-dialog \{[\s\S]*width: min\(480px/);
   assert.match(css, /\.confirm-dialog-danger \.confirm-dialog-icon/);
+});
+
+test('对话框的 Tab 环绕只有一处实现', () => {
+  // 六个对话框（确认框、实体看板、模型导入、额度实验计划、额度区、引导页）都走
+  // `trapTabKey`。此前它们各写一遍，且「无可聚焦元素」时三种行为不同。
+  // 这条判据拦的是「第七个对话框又手写一遍」。
+  const sources = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(path.join(process.cwd(), dir), { withFileTypes: true })) {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) { walk(rel); continue; }
+      if (!/\.tsx?$/u.test(entry.name) || /\.test\./u.test(entry.name)) continue;
+      sources.push([rel, readSource(path.join(process.cwd(), rel))]);
+    }
+  };
+  walk('src');
+  // 两个允许出现这个名字的文件：定义处（`utils/focusTrap`）与契约层的唯一组装处。
+  const allowed = new Set(['src/utils/contracts/quota.ts', 'src/utils/focusTrap.ts']);
+  const offenders = sources
+    .filter(([rel]) => !allowed.has(rel))
+    .filter(([, text]) => text.includes('focusWrapTarget'))
+    .map(([rel]) => rel);
+  assert.deepEqual(offenders, []);
+  // 规则本身仍在：trapTabKey 用它（它住在 `utils/focusTrap`，弹层与模态框 hook 都从那里取）。
+  assert.match(readSource(path.join(process.cwd(), 'src', 'utils', 'focusTrap.ts')), /focusWrapTarget/);
 });
 
 test('development mock supports read-only sync and keeps deletion explicit', async () => {
@@ -2932,9 +3145,8 @@ test('quota actions use explicit settings and command allowlists and reject arbi
 });
 
 test('quota cards keep one shared validation path and do not invent percentage progress for balances', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
-  const state = source.slice(source.indexOf('function quotaWindowState'), source.indexOf('interface QuotaDisplayGroup'));
+  const source = readQuotaPanelWithDisplay();
+  const state = between(source, 'function quotaWindowState', 'interface QuotaDisplayGroup');
   assert.match(state, /validateQuotaWindowValues\(window\)/);
   assert.match(state, /validateQuotaWindowTimeline\(window\)/);
   assert.match(source, /validateQuotaProviderEnvelopeStructure\(provider\)/);
@@ -2969,8 +3181,7 @@ test('quota dashboard is a continuous provider list without legacy hero, rings, 
 });
 
 test('quota providers without displayable windows move into a compact pending group', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const source = readQuotaPanelWithDisplay();
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const baseWindow = {
     providerId: 'openai-codex-local',
@@ -3037,8 +3248,7 @@ test('quota providers without displayable windows move into a compact pending gr
 });
 
 test('quota dashboard keeps normal windows compact while preserving exceptional freshness details', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const source = readQuotaPanelWithDisplay();
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(source, /effectiveStatus !== 'ok'/);
   assert.match(source, /className="sr-only">\{t\('quota\.fresh', \{ observed: formatObserved\(window\.observedAt\) \}\)\}/);
@@ -3101,13 +3311,13 @@ test('额度待处理来源的复制动作暴露进行中状态并禁用重复�
 
 test('quota dashboard uses one continuous provider list with a shared two-column window grid', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const dashboard = css.slice(css.indexOf('  .quota-dashboard {'), css.indexOf('  .quota-pending-providers {'));
+  const dashboard = between(css, '  .quota-dashboard {', '  .quota-pending-providers {');
   assert.match(dashboard, /grid-template-columns: 1fr;/);
   assert.doesNotMatch(dashboard, /data-view-mode|rings|grid-column: span/);
   assert.match(css, /container: quota-panel \/ inline-size/);
-  const windows = css.slice(css.indexOf('  .quota-window-list {'), css.indexOf('  .quota-window-gauge {'));
+  const windows = between(css, '  .quota-window-list {', '  .quota-window-gauge {');
   assert.match(windows, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
-  const names = css.slice(css.indexOf('  .quota-window-head strong {'), css.indexOf('  .quota-window-meta {'));
+  const names = between(css, '  .quota-window-head strong {', '  .quota-window-meta {');
   assert.match(names, /min-width: 0;[\s\S]*overflow-wrap: anywhere;[\s\S]*white-space: normal;/);
   assert.doesNotMatch(names, /line-clamp|overflow: hidden|max-height/);
   assert.doesNotMatch(css, /\.quota-dashboard\[data-view-mode='rings'\] \.quota-window-list/);
@@ -3115,14 +3325,13 @@ test('quota dashboard uses one continuous provider list with a shared two-column
 
 test('all quota sources retain the shared two-column grid without legacy company-only truncation', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const windows = css.slice(css.indexOf('  .quota-window-list {'), css.indexOf('  .quota-window-gauge {'));
+  const windows = between(css, '  .quota-window-list {', '  .quota-window-gauge {');
   assert.match(windows, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.doesNotMatch(css, /\.quota-company-window-list|\.quota-company-window-head|\.quota-company-window-value/);
 });
 
 test('company quota providers keep their daily/monthly filter while using the shared card path', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const source = readQuotaPanelWithDisplay();
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.equal(isCompanyQuotaProvider('company-openapi-0123456789abcdef01234567'), true);
   assert.equal(isCompanyQuotaProvider('openai-codex-local'), false);
@@ -3237,8 +3446,7 @@ test('quota presentation localizes known provider and window machine labels with
 });
 
 test('quota snapshots become stale in an open window and refresh on a bounded cadence', () => {
-  const panel = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const panel = readQuotaPanelWithDisplay();
   const app = [
     readSource(path.join(process.cwd(), 'src', 'App.tsx')),
     readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts')),
@@ -3264,7 +3472,7 @@ test('quota snapshots become stale in an open window and refresh on a bounded ca
 test('settings switches expose their visible labels to assistive technology', () => {
   const source = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'SettingsPrimitives.tsx'));
-  const toggle = source.slice(source.indexOf('function SettingsToggleRow'), source.indexOf('function SettingsActionRow'));
+  const toggle = between(source, 'function SettingsToggleRow', 'function SettingsActionRow');
   assert.match(toggle, /const actionLabel = busy \? t\('settings\.toggle\.savingAria', \{ label \}\) : label/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'settings\.toggle\.savingAria': '\{label\}，保存中'[\s\S]*'settings\.toggle\.saving': '保存中…'/);
   assert.match(toggle, /role="switch"[\s\S]*aria-label=\{actionLabel\}[\s\S]*aria-describedby=\{hint \? hintId : undefined\}[\s\S]*aria-checked=\{checked\}/);
@@ -3311,7 +3519,9 @@ test('settings form fields expose explicit accessible names', () => {
     const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const key = zhMessages.match(new RegExp(`'([\\w.]+)': '${escaped}',`))?.[1];
     const literal = new RegExp(`aria-label="${escaped}"`).test(source);
-    const viaKey = key !== undefined && source.includes(`aria-label={t('${key}')}`);
+    // 不限定引号风格：settings 下有几个文件统一用双引号。
+    const viaKey = key !== undefined
+      && (source.includes(`aria-label={t('${key}')}`) || source.includes(`aria-label={t("${key}")}`));
     assert.ok(literal || viaKey, `missing accessible name: ${label}`);
   }
 });
@@ -3337,7 +3547,9 @@ test('persistent shell exposes a keyboard skip link to the scrollable main conte
   assert.match(app, /content\.scrollTo\(\{ top: 0, left: 0, behavior: 'auto' \}\)/);
   assert.match(app, /content\.focus\(\{ preventScroll: true \}\)/);
   assert.match(app, /event\.key !== 'Enter' && event\.key !== ' '/);
-  assert.match(app, /<section id="main-content" ref=\{contentRef\} className="app-content tl-scrollbar" tabIndex=\{-1\} aria-label="主要内容">/);
+  // aria-label 现在由 i18n 提供：断言「这个 section 有一个计算出来的 aria-label」，
+  // 而不是钉死某一句中文——文案归 en.ts/zh.ts，不归这条结构契约。
+  assert.match(app, /<section id="main-content" ref=\{contentRef\} className="app-content tl-scrollbar" tabIndex=\{-1\} aria-label=\{[^}]+\}>/);
   assert.match(css, /\.skip-link \{[\s\S]*position: fixed;[\s\S]*transform: translateY\(calc\(-100% - 16px\)\);/);
   assert.match(css, /\.skip-link:focus-visible \{[\s\S]*transform: translateY\(0\);/);
 });
@@ -3349,7 +3561,7 @@ test('desktop settings cards and loading states expose their information hierarc
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(primitives, /title && <h3 className="settings-card-title">\{title\}<\/h3>/);
-  assert.match(dashboard, /className="content-stack" role="status" aria-label="正在加载看板" aria-busy="true"/);
+  assert.match(dashboard, /className="content-stack" role="status" aria-label=\{t\('dashboard\.loading\.boardAria'\)\} aria-busy="true"/);
   assert.match(logs, /className="details-state" role="status" aria-live="polite"/);
   assert.match(css, /\.settings-card-title \{[\s\S]*margin: 0 0 0 4px;/);
   assert.match(css, /\.settings-nav-status \{[\s\S]*border-radius: var\(--radius-full\);/);
@@ -3358,8 +3570,8 @@ test('desktop settings cards and loading states expose their information hierarc
 
 test('desktop settings directory preserves destination labels beside state chips', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  // ADR-ARCH-320：旧侧栏壳（.settings-nav-shell）整簇删除，目录宽度只剩活着的 .settings-nav 守。
   assert.match(css, /\.settings-nav \{[\s\S]*flex:\s*0 0 184px;/);
-  assert.match(css, /\.settings-nav-shell \{[\s\S]*flex:\s*0 0 184px;/);
   assert.match(css, /“数据与帮助”/);
 });
 
@@ -3370,11 +3582,11 @@ test('data management actions expose action-specific busy feedback', () => {
   assert.match(dataHelp, /if \(activeAction !== null \|\| busy\.db\) return;/);
   // T10.105c：空间回收与其它数据库动作共用同一把互斥锁与忙碌反馈。
   assert.match(dataHelp, /aria-busy=\{actionBusy\('reclaim'\) \|\| undefined\}/);
-  assert.match(dataHelp, /activeAction === 'reclaim' \? '回收中…' : '回收空间'/);
+  assert.match(dataHelp, /activeAction === 'reclaim' \? t\('dataHelp\.reclaim\.busyShort'\) : t\('dataHelp\.reclaim\.label'\)/);
   assert.match(dataHelp, /<SettingsActionRow busy=\{busy\.db \|\| activeAction !== null\}>/);
   assert.match(dataHelp, /aria-busy=\{actionBusy\('export'\) \|\| undefined\}/);
-  assert.match(dataHelp, /activeAction === 'export' \? '导出中…' : '导出 CSV'/);
-  assert.match(dataHelp, /activeAction === 'cleanup' \? '清理中…' : '清理旧数据'/);
+  assert.match(dataHelp, /activeAction === 'export' \? t\('dataHelp\.export\.csvBusyShort'\) : t\('dataHelp\.export\.csv'\)/);
+  assert.match(dataHelp, /activeAction === 'cleanup' \? t\('dataHelp\.cleanup\.busyShort'\) : t\('dataHelp\.cleanup\.label'\)/);
 });
 
 test('detail filter actions preserve the shared 44px touch target', () => {
@@ -3404,11 +3616,15 @@ test('dashboard completion and freshness labels share a full local date-time for
   const format = readSource(path.join(process.cwd(), 'src', 'utils', 'format.ts'));
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  assert.match(format, /export function formatLocalDateTime\(value: string \| Date\)/);
-  assert.match(format, /year: 'numeric'/);
-  assert.match(format, /second: '2-digit'/);
+  // 唯一实现现在带 lang/preset/fallback 三个可选参数（默认值保持旧签名的行为）；
+  // 预设表把各调用点的原选项逐字搬了过来，所以这里断言的是「full 预设仍是年月日+秒」。
+  assert.match(format, /export function formatLocalDateTime\(/);
+  assert.match(format, /preset: LocalDateTimePreset = 'full'/);
+  const fullPreset = between(format, 'full: {', '}');
+  assert.match(fullPreset, /year: 'numeric'/);
+  assert.match(fullPreset, /second: '2-digit'/);
   assert.match(dashboard, /formatLocalDateTime\(value\)/);
-  assert.match(dashboard, /完成于 \{formatLocalDateTime\(refreshCompletedAt\)\}/);
+  assert.match(dashboard, /dashboard\.refreshedAt/);
   assert.match(stats, /formatLocalDateTime\(completedAt\)/);
 });
 
@@ -3534,16 +3750,16 @@ test('保留旧画面时页头提示的范围写法与顶栏范围控件一致�
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboard, /const heldRangeStatus = \(\n\s*<div role="status">\n\s*\{heldRangeNotice \? <p className="page-subtitle">\{heldRangeNotice\}<\/p> : null\}/);
   // T10.306f：外层用量页提供可见标题；独立看板保留隐藏标题，范围提示与上下文位置不变。
-  const headingWithContext = /\{!hasPageTitle && <h1 className="sr-only">Token 使用看板<\/h1>\}\n\s*<DashboardContextBar[\s\S]{0,400}?\/>\n\s*\{heldRangeStatus\}\n\s*<\/div>/g;
+  const headingWithContext = /\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}\n\s*<DashboardContextBar[\s\S]{0,400}?\/>\n\s*\{heldRangeStatus\}\n\s*<\/div>/g;
   assert.equal((dashboard.match(headingWithContext) || []).length, 2);
-  assert.match(dashboard, /<div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">Token 使用看板<\/h1>\}/);
-  assert.match(dashboard, /<div className="flex flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">Token 使用看板<\/h1>\}/);
+  assert.match(dashboard, /<div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}/);
+  assert.match(dashboard, /<div className="flex flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}/);
   assert.doesNotMatch(dashboard, /额度状态不依赖消耗记录/);
 });
 
 test('看板查询身份由 App 按口径、设备与云端账户接给 DashboardTab（T10.200，T10.181 R-46 P3-4）', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const dashboardProps = app.slice(app.indexOf('<DashboardTab'), app.indexOf('<BehaviorAnalysisView'));
+  const dashboardProps = between(app, '<DashboardTab', '<BehaviorAnalysisView');
   assert.match(dashboardProps, /queryIdentity=\{dashboardQueryIdentity\(statsHook\.dataScope, statsHook\.deviceFilter, cloud\.cloudIdentity\)\}/);
   assert.match(app, /import \{ DashboardTab, dashboardQueryIdentity \} from '\.\/components\/DashboardTab';/);
 });
@@ -3587,7 +3803,7 @@ test('cloud sync entry points share the Stats v2 capability gate', () => {
   assert.match(app, /if \(!capabilityVerified\)/);
   assert.match(sidebar, /cloudCapabilityVerified/);
   assert.match(sidebar, /disabled=\{syncDisabled\}/);
-  assert.match(dashboard, /先验证 Stats v2，再同步本机数据/);
+  assert.match(dashboard, /dashboard\.syncCue\.verifyTitle/);
   assert.match(dashboard, /const cloudSyncDisabled = syncBusy \|\| !cloudAuthenticated \|\| !cloudCapabilityVerified/);
   assert.match(dashboard, /cloudSyncRecoveryCopy/);
   assert.match(app, /cloudAuthenticated=\{cloud\.cloudStatus\.authenticated\}/);
@@ -3622,14 +3838,13 @@ test('top bar segments and icon actions preserve a 44px target (GLB-03)', () => 
   assert.match(sidebar, /id="sidebar-sync-recovery-hint"/);
 });
 
-test('侧栏紧凑布局：二级入口统一 44px，快捷工具桌面并排，恢复原因只留给读屏（T10.300e）', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
+test('侧栏恢复说明仍以读屏文本存在（T10.300e 的存量契约）', () => {
+  // ADR-ARCH-320：这条原本还断言四条 `.app-sidebar` / `.sidebar-tools` 的旧样式规则，
+  // 而那些类名在组件里早已不存在（守死代码）。样式断言删掉，只留下真正活着的契约：
+  // 恢复原因必须是给读屏看的文本节点，并且被输入控件的 aria-describedby 关联。
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(css, /\.app-sidebar \.nav-sub-item \{[^}]*min-height: 44px;[^}]*min-block-size: 44px;/);
-  assert.match(css, /@media \(min-width: 861px\) \{\n  \.sidebar-tools \{[^}]*grid-auto-flow: column;/);
-  assert.match(css, /\.sidebar-tools\[data-tool-count="3"\] \.sidebar-tool-item > span \{[^}]*clip-path: inset\(50%\);/);
-  assert.match(css, /\n\.app-sidebar \.sidebar-sync-recovery-hint \{[^}]*position: absolute;[^}]*clip-path: inset\(50%\);/);
-  assert.match(sidebar, /id="sidebar-sync-recovery-hint"/);
+  assert.match(sidebar, /<span id="sidebar-sync-recovery-hint" className="sr-only">/);
+  assert.match(sidebar, /aria-describedby=\{syncRecoveryHint \? 'sidebar-sync-recovery-hint' : undefined\}/);
 });
 
 test('顶栏底色：浏览器不透明，只有原生 macOS 窗口标记毛玻璃（T10.277 延续）', () => {
@@ -3663,7 +3878,7 @@ test('price search inputs preserve the shared 44px hit target', () => {
 
 test('phone page actions do not squeeze into vertical labels beside the heading', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
   assert.match(phoneBlock, /\.page-heading \{[\s\S]*align-items:\s*stretch;[\s\S]*flex-direction:\s*column;/);
   assert.match(phoneBlock, /\.dashboard-refresh-status \{[\s\S]*display:\s*flex;[\s\S]*width:\s*100%;/);
   assert.match(phoneBlock, /\.dashboard-refresh-status \.secondary-inline \{[\s\S]*white-space:\s*nowrap;/);
@@ -3671,48 +3886,40 @@ test('phone page actions do not squeeze into vertical labels beside the heading'
 
 test('phone trend comparison cards keep current values readable', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
   assert.match(phoneBlock, /\.comparison-kpi-main \{[\s\S]*align-items:\s*flex-start;[\s\S]*flex-direction:\s*column;/);
   assert.match(phoneBlock, /\.comparison-kpi-main > b \{[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.comparison-kpi small \{[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;/);
 });
 
-test('phone model ranking exposes every drilldown item without a hidden scrollbar', () => {
+test('phone model cost panel exposes every drilldown item without a hidden scrollbar', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const modelCost = readSource(path.join(process.cwd(), 'src', 'components', 'ModelCostDistributionPanel.tsx'));
-  const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
-  assert.match(css, /\.chart-access-list button \{[\s\S]*flex:\s*1 1 0;/);
-  assert.match(phoneBlock, /\.chart-access-list \{[\s\S]*display:\s*grid;[\s\S]*overflow-x:\s*visible;/);
-  assert.match(phoneBlock, /\.model-ranking-panel \{[\s\S]*height:\s*auto;[\s\S]*min-height:\s*0;/);
-  assert.match(phoneBlock, /\.model-ranking-panel \.chart-fill \{[\s\S]*flex:\s*0 0 220px;[\s\S]*min-height:\s*220px;/);
-  assert.match(phoneBlock, /\.chart-access-list button \{[\s\S]*width:\s*100%;/);
-  assert.match(phoneBlock, /\.chart-access-list button span \{[\s\S]*white-space:\s*normal;/);
-  assert.match(phoneBlock, /\.model-cost-row-btn \{[\s\S]*display:\s*grid;[\s\S]*grid-template-areas:/);
-  assert.match(phoneBlock, /\.model-cost-name \{[\s\S]*overflow-wrap:\s*anywhere;/);
+  const panelStyles = readModelCostStyles();
+  const panelPhoneBlock = panelStyles.slice(panelStyles.lastIndexOf('@media (max-width: 600px)'));
+  assert.match(panelPhoneBlock, /\.model-cost-row-btn \{[\s\S]*display:\s*grid;[\s\S]*grid-template-areas:/);
+  assert.match(panelPhoneBlock, /\.model-cost-name \{[\s\S]*overflow-wrap:\s*anywhere;/);
   // T10.154 D27：副标题换成统一叫法，未知仍排最后、不按 0 处理。
   assert.match(modelCost, /t\('modelCost\.info'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'modelCost\.info': '按预估费用排序 · 不可得的排在最后 · 展开行查看缓存构成'/);
   assert.match(modelCost, /LayoutDashboard[\s\S]*model-cost-drilldown-label/);
-  assert.match(css, /\.model-cost-drilldown-btn \{[\s\S]*min-width:\s*64px;[\s\S]*min-height:\s*44px;/);
-  assert.match(css, /\.model-cost-row-btn\s*\{[\s\S]*min-block-size:\s*44px;/);
-  assert.match(css, /\.model-cost-drilldown-label \{[\s\S]*font-size:\s*11px;/);
-  assert.match(phoneBlock, /\.model-cost-row-btn > svg \{\s*display:\s*none;/);
-  assert.match(phoneBlock, /\.model-cost-row-btn \{[\s\S]*grid-template-columns:\s*20px minmax\(0, 1fr\) auto;[\s\S]*"rank name amount"/);
-  assert.match(phoneBlock, /\.model-cost-drilldown-btn \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*padding:\s*0;/);
-  assert.match(phoneBlock, /\.model-cost-drilldown-label \{\s*display:\s*none;/);
-});
-
-test('desktop model ranking keeps long IDs distinguishable in the drilldown list', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const desktopBlock = css.slice(css.indexOf('@media (min-width: 601px)'));
-  assert.match(desktopBlock, /\.chart-access-list button span \{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;[\s\S]*line-height:\s*1\.25;/);
+  assert.match(panelStyles, /\.model-cost-drilldown-btn \{[\s\S]*min-width:\s*64px;[\s\S]*min-height:\s*44px;/);
+  // 展开行本身没有独立规则：它和十几个控件同列在全局 44px 触控下限的选择器组里。
+  // 原先写成 `.model-cost-row-btn { … min-block-size }`，靠通配吃到后面不相关的规则而误过；
+  // 迁移块之后暴露出来，这里改成断那个真实的组。
+  assert.match(css, /\.model-cost-row-btn,[\s\S]{0,200}?\{\s*min-block-size:\s*44px;/);
+  assert.match(panelStyles, /\.model-cost-drilldown-label \{[\s\S]*font-size:\s*11px;/);
+  assert.match(panelPhoneBlock, /\.model-cost-row-btn > svg \{\s*display:\s*none;/);
+  assert.match(panelPhoneBlock, /\.model-cost-row-btn \{[\s\S]*grid-template-columns:\s*20px minmax\(0, 1fr\) auto;[\s\S]*"rank name amount"/);
+  assert.match(panelPhoneBlock, /\.model-cost-drilldown-btn \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*padding:\s*0;/);
+  assert.match(panelPhoneBlock, /\.model-cost-drilldown-label \{\s*display:\s*none;/);
 });
 
 test('desktop model cost distribution keeps long IDs readable before drilldown', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  const styles = readModelCostStyles();
   const modelCost = readSource(path.join(process.cwd(), 'src', 'components', 'ModelCostDistributionPanel.tsx'));
-  const desktopBlock = css.slice(css.indexOf('@media (min-width: 601px)'));
-  const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
+  const desktopBlock = tailFrom(styles, '@media (min-width: 601px)');
+  const phoneBlock = styles.slice(styles.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.model-cost-name \{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;[\s\S]*line-height:\s*1\.3;/);
   assert.match(phoneBlock, /\.model-cost-name \{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;[\s\S]*-webkit-line-clamp:\s*unset;/);
   assert.match(modelCost, /className="model-cost-name"/);
@@ -3721,7 +3928,7 @@ test('desktop model cost distribution keeps long IDs readable before drilldown',
 test('entity recent records keep long model IDs readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const entityModal = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const desktopBlock = css.slice(css.indexOf('.entity-recent-model'));
+  const desktopBlock = tailFrom(css, '.entity-recent-model');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-recent-model\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;[\s\S]*line-height:\s*1\.3;/);
   assert.match(phoneBlock, /\.entity-recent-model\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;[\s\S]*-webkit-line-clamp:\s*unset;/);
@@ -3731,7 +3938,7 @@ test('entity recent records keep long model IDs readable across viewport sizes',
 test('entity composition lists keep long identity values readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const entityModal = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const desktopBlock = css.slice(css.indexOf('.entity-composition-row strong'));
+  const desktopBlock = tailFrom(css, '.entity-composition-row strong');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-composition-row strong\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*min-width:\s*0;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*line-height:\s*1\.3;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.entity-composition-row strong\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;[\s\S]*-webkit-line-clamp:\s*unset;/);
@@ -3764,7 +3971,7 @@ test('models.dev actions expose action-level progress while locking duplicate wo
   assert.match(importSource, /loadingAction === 'search'/);
   assert.match(importSource, /loadingAction === 'refresh'/);
   assert.match(importSource, /aria-busy=\{saving \|\| loading\}/);
-  assert.match(importSource, /saving \? '保存中…' : '导入并保存'/);
+  assert.match(importSource, /saving \? t\('modelsDev\.save\.busy'\) : t\('modelsDev\.save\.label'\)/);
   assert.match(importTest, /搜索和保存进行中显示动作级反馈并阻止重复触发/);
 });
 
@@ -3811,7 +4018,7 @@ test('detail model links and expanded IDs remain readable and selectable', () =>
 test('entity dashboard titles keep long identities readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const entityModal = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const desktopBlock = css.slice(css.indexOf('.entity-heading-line h2'));
+  const desktopBlock = tailFrom(css, '.entity-heading-line h2');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-heading-line h2\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.entity-heading-line h2\s*\{[\s\S]*display:\s*block;[\s\S]*max-width:\s*none;[\s\S]*overflow:\s*visible;[\s\S]*-webkit-line-clamp:\s*unset;[\s\S]*overflow-wrap:\s*anywhere;/);
@@ -3820,7 +4027,7 @@ test('entity dashboard titles keep long identities readable across viewport size
 
 test('entity dashboard insight values keep peak and freshness text readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const desktopBlock = css.slice(css.indexOf('.entity-insight-strip strong'));
+  const desktopBlock = tailFrom(css, '.entity-insight-strip strong');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-insight-strip strong\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.entity-insight-strip strong\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*-webkit-line-clamp:\s*unset;[\s\S]*overflow-wrap:\s*anywhere;/);
@@ -3828,7 +4035,7 @@ test('entity dashboard insight values keep peak and freshness text readable acro
 
 test('detail filter options keep long identities readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const desktopBlock = css.slice(css.indexOf('.detail-option-name'));
+  const desktopBlock = tailFrom(css, '.detail-option-name');
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.detail-option-name\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.detail-option-name\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*-webkit-line-clamp:\s*unset;[\s\S]*overflow-wrap:\s*anywhere;/);
@@ -3854,7 +4061,7 @@ test('detail granularity distinguishes aggregated rows from per-request rows', (
 test('phone detail tables announce horizontally hidden fields and expose a keyboard scroll region', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
   assert.match(logs, /role="region"[\s\S]*aria-label=\{t\('logs\.table\.aria'\)\}[\s\S]*tabIndex=\{0\}/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.table\.aria': '明细记录表格，可横向滚动查看更多字段'/);
   assert.match(logs, /scrollWidth - element\.clientWidth - element\.scrollLeft > 2/);
@@ -3873,8 +4080,8 @@ test('phone detail tables announce horizontally hidden fields and expose a keybo
 test('phone detail rows surface effective tokens, cost and time before expansion', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
-  const narrowPhoneBlock = css.slice(css.indexOf('@media (max-width: 340px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
+  const narrowPhoneBlock = tailFrom(css, '@media (max-width: 340px)');
   // T10.154 D46：窄屏摘要的「成本」改为「费用」，金额按单条记录精度，未知写「不可得」。
   assert.match(logs, /className="log-mobile-summary"[\s\S]*?t\('logs\.effectiveTokens'\)[\s\S]*?formatEstimatedUsd\(log\.cost, 'record'\)[\s\S]*?t\('logs\.row\.cost'\)[\s\S]*?t\('logs\.row\.cache'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.effectiveTokens': '有效 Token'[\s\S]*'logs\.row\.cost': '费用'[\s\S]*'logs\.row\.cache': '缓存'/);
@@ -3894,7 +4101,7 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const tokens = readSource(path.join(process.cwd(), 'src', 'styles', 'tokens.css'));
   const header = readSource(path.join(process.cwd(), 'src', 'components', 'AppHeader.tsx'));
-  const phoneBlock = css.slice(css.indexOf('@media (max-width: 600px)'));
+  const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
   const mediumDesktopBlock = css.slice(css.lastIndexOf('@media (min-width: 601px) and (max-width: 1080px), (min-width: 601px) and (max-height: 640px)'));
   assert.match(phoneBlock, /\.header-controls \{[\s\S]*flex-wrap:\s*nowrap;[\s\S]*overflow-x:\s*auto;/);
   assert.match(phoneBlock, /\.header-controls > \* \{[\s\S]*flex:\s*0 0 auto;/);
@@ -3952,7 +4159,7 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
 test('toast feedback sits in normal flow below the header instead of covering its context', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(app, /<AppHeader[\s\S]*dataStatus=\{\{[\s\S]*\/>\}[\s\S]*\{message && <Toast message=\{message\} \/>\}[\s\S]*<section id="main-content"/);
+  assert.match(app, /<AppHeader[\s\S]*dataStatus=\{\{[\s\S]*\/>\}[\s\S]*\{message && <Toast message=\{message\}[\s\S]*?\/>\}[\s\S]*<section id="main-content"/);
   assert.match(css, /\.toast \{[\s\S]*position:\s*relative;[\s\S]*align-self:\s*flex-end;[\s\S]*margin:\s*8px 22px 0;/);
   assert.match(css, /@media \(max-width: 600px\) \{[\s\S]*\.toast \{[\s\S]*align-self:\s*stretch;[\s\S]*margin:\s*8px 12px 0;[\s\S]*max-width:\s*none;/);
 });
@@ -3965,7 +4172,7 @@ test('medium-width detail filters keep the clear action beside its heading', () 
 
 test('narrow activity tables keep row actions visible while columns scroll', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const narrowTableBlock = css.slice(css.indexOf('@media (max-width: 1100px)'));
+  const narrowTableBlock = tailFrom(css, '@media (max-width: 1100px)');
   assert.match(narrowTableBlock, /\.log-table th:last-child,[\s\S]*\.log-table td:last-child/);
   assert.match(narrowTableBlock, /position:\s*sticky/);
   assert.match(narrowTableBlock, /right:\s*0/);
@@ -3979,7 +4186,8 @@ test('background scan defaults to fifteen minutes and prevents sub-minute pollin
   assert.equal(DEFAULT_SETTINGS.scan_interval_secs, 900);
   assert.equal(DEFAULT_SETTINGS.scan_policy_version, 1);
   assert.match(source, /scanFrequencyHint\(appSettings.scan_interval_secs\)/);
-  assert.match(source, /可从菜单栏或托盘打开它/);
+  // 文案归 i18n：断言用的是哪条键（ADR-ARCH-115）。
+  assert.match(source, /scanStartup\.startMinimized\.hint/);
   assert.match(source, /min=\{60\}/);
 });
 
@@ -4002,7 +4210,8 @@ test('cold-start scans do not trigger idle cloud sync without local changes', ()
 test('cloud status and remote quota reads require an explicit user check', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const cloud = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloud.ts'));
-  const commands = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
+  const commands = readCommandSources();
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const native = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
@@ -4113,7 +4322,8 @@ test('pricing settings default to a compact disclosure and reveal errors', () =>
   assert.match(source, /aria-expanded=\{pricingExpanded\}/);
   assert.match(source, /pricingExpanded && <div className="settings-pricing-expanded"/);
   assert.match(source, /if \(props\.pricesError \|\| props\.pricesLoadError\) setPricingExpanded\(true\)/);
-  assert.match(source, /pendingPriceCount[\s\S]*个待核价/);
+  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
+  assert.match(source, /pendingPriceCount[\s\S]*pricing\.summary\.pending/);
 });
 
 test('pricing load failures retain the editor snapshot and expose a retry action', () => {
@@ -4123,13 +4333,15 @@ test('pricing load failures retain the editor snapshot and expose a retry action
   assert.match(settings, /const \[pricesLoadError, setPricesLoadError\] = useState\(''\);/);
   assert.match(settings, /const \[pricesLoading, setPricesLoading\] = useState\(false\);/);
   assert.match(settings, /const pricesRequestId = useRef\(0\);/);
-  assert.match(settings, /const requestId = \+\+pricesRequestId\.current;[\s\S]*setPricesLoadError\(''\);/);
-  assert.match(settings, /const errorMessage = `读取价格表失败: \$\{err\}`;[\s\S]*setPricesLoadError\(errorMessage\);/);
+  // 竞态保护用权威的 beginRequest（ADR-ARCH-433）：这条守的是「读表前先清空错误」，
+  // 不是「用 ++ 自增」这个写法。
+  assert.match(settings, /const requestId = beginRequest\(pricesRequestId\);[\s\S]*setPricesLoadError\(''\);/);
+  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.pricesFailed', \{ error: String\(err\) \}\);[\s\S]*setPricesLoadError\(errorMessage\);/);
   assert.match(pricing, /pricesLoadError: string;/);
   assert.match(pricing, /pricesLoading: boolean;/);
   assert.match(pricing, /onReloadPrices: \(\) => void \| Promise<void>;/);
-  assert.match(pricing, /className="settings-pricing-load-error"[\s\S]*重新读取价格表/);
-  assert.match(pricing, /仍显示上次读取到的价格表，可点击“重新读取”重试/);
+  assert.match(pricing, /className="settings-pricing-load-error"[\s\S]*pricing\.reload\.aria/);
+  assert.match(pricing, /pricing\.load\.failedHint/);
   assert.match(css, /\.settings-pricing-load-error \{[\s\S]*overflow-wrap: anywhere;/);
   assert.match(css, /\.settings-pricing-load-error \{\n    flex-direction: column;/);
 });
@@ -4139,8 +4351,8 @@ test('pricing save and reset actions expose progress while locking duplicate wor
     path.join(process.cwd(), 'src', 'components', 'settings', 'PricingSection.tsx'));
   assert.match(source, /const pricesBusy = props\.busy\.prices/);
   assert.match(source, /aria-busy=\{pricesBusy \|\| undefined\}/);
-  assert.match(source, /pricesBusy \? '恢复中…' : '恢复默认'/);
-  assert.match(source, /pricesBusy \? '保存中…' : '保存价格表'/);
+  assert.match(source, /pricesBusy \? t\('pricing\.action\.resetting'\) : t\('pricing\.action\.reset'\)/);
+  assert.match(source, /pricesBusy \? t\('pricing\.action\.saving'\) : t\('pricing\.action\.save'\)/);
   assert.match(source, /<SettingsActionRow busy=\{pricesBusy\}>/);
 });
 
@@ -4156,11 +4368,159 @@ test('wallpaper consent and cleanup actions expose progress while locking duplic
   assert.match(wallpaper, /<SettingsActionRow busy=\{actionLocked\}>/);
 });
 
+/**
+ * 从 Rust 的 struct 体里取字段名。只认四空格缩进、以 `pub name:` 开头的行：
+ * 这是本仓库 struct 体的既定写法，注释与嵌套类型不会混进来。
+ */
+function rustStructFields(source, header) {
+  const start = source.indexOf(header);
+  if (start < 0) return null;
+  let depth = 0;
+  let end = start;
+  for (let index = start; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    else if (source[index] === '}') {
+      depth -= 1;
+      if (depth === 0) { end = index; break; }
+    }
+  }
+  const body = source.slice(start, end);
+  return [...body.matchAll(/^ {4}pub ([a-z0-9_]+)\s*:/gm)].map((match) => match[1]).sort();
+}
+
+/** 从 TypeScript 的接口体里取字段名（允许 `readonly` 与可选标记）。 */
+function tsInterfaceFields(source, header) {
+  const start = source.indexOf(header);
+  if (start < 0) return null;
+  let depth = 0;
+  let end = start;
+  for (let index = start; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    else if (source[index] === '}') {
+      depth -= 1;
+      if (depth === 0) { end = index; break; }
+    }
+  }
+  const body = source.slice(start, end);
+  return [...body.matchAll(/^ {2}(?:readonly\s+)?([a-z0-9_]+)\??:/gm)].map((match) => match[1]).sort();
+}
+
+test('AppSettings 的字段在 Rust 与 TypeScript 两侧一致', () => {
+  const rustSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'settings.rs'));
+  const typesSource = readSource(path.join(process.cwd(), 'src', 'types.ts'));
+  const rustFields = rustStructFields(rustSource, 'pub struct AppSettings {');
+  const tsFields = tsInterfaceFields(typesSource, 'export interface AppSettings {');
+  assert.ok(rustFields && rustFields.length > 30, '没能解析 settings.rs 的 AppSettings');
+  assert.ok(tsFields && tsFields.length > 30, '没能解析 types.ts 的 AppSettings');
+
+  // Rust 独有的字段：必须是「前端完全不需要」的，且写明理由。加新字段时若它只在 Rust 侧
+  // 有意义，就在这里登记——否则 UI 会静默地永远看不到这个设置，而两端测试都不会红。
+  const RUST_ONLY = new Map([
+    ['widget_panel_version', '一次性迁移标记：只在 Rust 侧决定托盘挂件要不要换默认板式'],
+  ]);
+
+  const missingInTs = rustFields.filter((field) => !tsFields.includes(field) && !RUST_ONLY.has(field));
+  assert.deepEqual(missingInTs, [], `types.ts 的 AppSettings 缺字段：${missingInTs.join(', ')}`);
+  const missingInRust = tsFields.filter((field) => !rustFields.includes(field));
+  assert.deepEqual(missingInRust, [], `settings.rs 的 AppSettings 缺字段：${missingInRust.join(', ')}`);
+
+  // 登记表失效即报：字段被删或被前端接手后必须一起删掉，避免它变成永久白名单。
+  const staleExemptions = [...RUST_ONLY.keys()].filter((field) => tsFields.includes(field));
+  assert.deepEqual(staleExemptions, [], `字段已在前端出现，请删除豁免：${staleExemptions.join(', ')}`);
+});
+
+test('全局样式表的加载顺序只在 src/styles/app.css 里声明一处', () => {
+  const appCss = readSource(path.join(process.cwd(), 'src', 'styles', 'app.css'));
+  const main = readSource(path.join(process.cwd(), 'src', 'main.tsx'));
+
+  // 顺序即层叠优先级：后引入的覆盖前面的。改动这里等于改视觉表现，必须是有意的。
+  const declared = [...appCss.matchAll(/^@import '([^']+)';$/gm)].map((match) => match[1]);
+  assert.deepEqual(declared, [
+    '../index.css',
+    './shell.css',
+    './surfaces.css',
+    './settings-pages.css',
+    './onboarding.css',
+  ]);
+
+  // 入口只能引一处：main.tsx 再逐个 import 全局样式，顺序就又变成隐式的了。
+  assert.match(main, /^import '\.\/styles\/app\.css';$/m);
+  assert.doesNotMatch(main, /import '\.\/index\.css';/);
+  for (const name of ['shell.css', 'surfaces.css', 'settings-pages.css', 'onboarding.css']) {
+    assert.ok(!main.includes(`./styles/${name}`), `main.tsx 不应直接引入 ${name}，顺序在 app.css 声明`);
+  }
+
+  // 被声明的文件必须真实存在，否则构建会静默少一层样式。
+  for (const specifier of declared) {
+    const resolved = specifier === '../index.css'
+      ? path.join(process.cwd(), 'src', 'index.css')
+      : path.join(process.cwd(), 'src', 'styles', specifier.replace('./', ''));
+    assert.ok(fs.existsSync(resolved), `声明的样式文件不存在：${specifier}`);
+  }
+});
+
+test('模型费用面板的样式只住在它自己的文件里', () => {
+  const indexCss = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  const panelStyles = readModelCostStyles();
+  const component = readSource(
+    path.join(process.cwd(), 'src', 'components', 'ModelCostDistributionPanel.tsx'));
+
+  // 组件自己引入样式表：去掉这行 import，面板会带着无样式的 DOM 渲染出来，而单测仍然通过。
+  assert.match(component, /import '\.\.\/styles\/modelCostDistribution\.css';/);
+  assert.match(panelStyles, /\.model-cost-panel \{/);
+  assert.match(panelStyles, /\.model-cache-segment-fill \{/);
+  // 断点内的规则也要跟着特性走，否则“这条规则的样式在哪”会一半在这里一半在全局表里。
+  assert.match(panelStyles, /@media \(min-width: 601px\) \{[\s\S]*\.model-cost-name \{/);
+  assert.match(panelStyles, /@media \(max-width: 600px\) \{[\s\S]*\.model-cost-drilldown-btn \{/);
+
+  // 全局表里只允许剩下触控下限选择器组里的那一个类名：那是跨特性的无障碍不变量，
+  // 按类拆开会让「44px 清单」不再集中可审。其余 .model-cost-* / .model-cache-* 一律搬回组件。
+  const leftovers = indexCss
+    .split('\n')
+    .filter((line) => /\.model-(cost|cache)-/.test(line))
+    .filter((line) => !/^\.model-cost-row-btn,$/.test(line.trim()));
+  assert.deepEqual(leftovers, [], `index.css 里不该再有面板样式：\n${leftovers.join('\n')}`);
+});
+
+test('分享弹窗的样式只住在它自己的文件里', () => {
+  const indexCss = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  const shareStyles = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
+  const component = readSource(
+    path.join(process.cwd(), 'src', 'components', 'ShareCardModal.tsx'));
+
+  assert.match(component, /import '\.\.\/styles\/shareCardModal\.css';/);
+  assert.match(shareStyles, /\.share-modal-backdrop \{/);
+  assert.match(shareStyles, /\.share-privacy-section \{/);
+  // 断点规则跟着特性走：768 改成纵向堆叠，600 收紧预览高度，340 收窄布局说明。
+  assert.match(shareStyles, /@media \(max-width: 768px\) \{/);
+  assert.match(shareStyles, /@media \(max-width: 600px\) \{/);
+  assert.match(shareStyles, /@media \(max-width: 340px\) \{/);
+
+  // 主体规则不能又长回全局样式表（局部命中允许：触控下限与强制色块的选择器组、
+  // 以及 Apple 打磨段里的两条圆角覆盖，它们属于跨特性规则）。
+  assert.doesNotMatch(indexCss, /\.share-modal-backdrop/);
+  assert.doesNotMatch(indexCss, /\.share-privacy-section/);
+  assert.doesNotMatch(indexCss, /\.share-layout-copy/);
+});
+
+test('报告文档头只有一个实现：两份导出都走 reportDocumentOpen', () => {
+  const periodReport = readSource(path.join(process.cwd(), 'src', 'utils', 'periodReportExport.ts'));
+  const digest = readSource(path.join(process.cwd(), 'src', 'utils', 'reportExport.ts'));
+
+  for (const [name, source] of [['periodReportExport.ts', periodReport], ['reportExport.ts', digest]]) {
+    assert.match(source, /import \{ reportDocumentOpen \} from '\.\/reportHtml';/, `${name} 应引用共享外壳`);
+    assert.match(source, /reportDocumentOpen\(\{/, `${name} 应调用共享外壳`);
+    // 头部约束（CSP / charset / color-scheme）不得再内联一份：那正是两份导出会各自漂移的地方。
+    assert.doesNotMatch(source, /Content-Security-Policy/, `${name} 不应自带 CSP`);
+    assert.doesNotMatch(source, /<!DOCTYPE html>/, `${name} 不应自带 doctype`);
+  }
+});
+
 test('quota provider immediate-read actions expose progress while locking duplicate work', () => {
   const quota = readQuotaSectionWithCopy();
-  assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<'claude' \| 'antigravity' \| null>\(null\);/);
-  assert.match(quota, /const claudeReadBusy = activeQuotaRead === 'claude' && busy\.settings;/);
-  assert.match(quota, /const antigravityReadBusy = activeQuotaRead === 'antigravity' && busy\.settings;/);
+  assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<QuotaSourceReadTarget \| null>\(null\);/);
+  assert.match(quota, /busyFor: \(provider: QuotaSourceReadTarget\) => activeQuotaRead === provider && settingsBusy/);
+  assert.match(quota, /const antigravityReadBusy = quotaSourceBusyFor\('antigravity'\);/);
   assert.match(quota, /正在读取 Claude 订阅额度/);
   assert.match(quota, /正在读取 Antigravity 额度/);
   assert.match(quota, /读取中…/);
@@ -4170,7 +4530,7 @@ test('quota provider immediate-read actions expose progress while locking duplic
   assert.match(quota, /readBusy=\{antigravityReadBusy\}/);
   // Claude 那一路在读取的同时刷新接入状态（T10.83）：读完要能立刻反映出
   // 「是否已收到首个快照」，否则用户点了「立即读取」仍然只看到旧判断。
-  assert.match(quota, /setClaudeSetupReloadKey\(\(key\) => key \+ 1\); runQuotaRead\('claude'\);/u);
+  assert.match(quota, /reloadClaudeSetup\(\); runQuotaRead\('claude'\);/u);
   assert.match(quota, /\(\) => runQuotaRead\('antigravity'\)/);
 });
 
@@ -4180,7 +4540,7 @@ test('custom quota endpoint actions expose provider-specific progress while lock
   assert.match(quota, /正在启用/);
   assert.match(quota, /正在停用/);
   assert.match(quota, /正在删除本机配置/);
-  assert.match(quota, /const customEndpointSaveBusy = customEndpointBusy && activeCustomEndpointAction === null;/);
+  assert.match(quota, /saveBusy: customEndpointSaveBusy,/);
   assert.match(quota, /aria-busy=\{customEndpointSaveBusy \|\| undefined\}/);
   assert.match(quota, /aria-label=\{customEndpointSaveLabel\}/);
   assert.match(quota, /正在添加公司额度来源/);
@@ -4216,141 +4576,8 @@ test('database coverage values remain readable across viewport sizes', () => {
   assert.match(phoneBlock, /\.settings-info-value \{[\s\S]*?display: block;[\s\S]*?overflow: visible;[\s\S]*?-webkit-line-clamp: unset;[\s\S]*?white-space: normal;/);
 });
 
-test('Android prototype keeps forced landscape explicit, reversible, and responsive', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
-  const styles = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-  assert.match(source, /FORCE_LANDSCAPE_STORAGE_KEY/);
-  assert.match(source, /const \[forceLandscape, setForceLandscape\] = useState/);
-  assert.match(source, /title="强制横屏"[\s\S]*description="关闭时跟随系统方向"/);
-  assert.match(source, /role="switch"[\s\S]*aria-checked=\{checked\}/);
-  assert.match(source, /data-orientation=\{forceLandscape \? 'landscape' : 'system'\}/);
-  assert.match(styles, /@media \(max-width: 899px\) and \(orientation: landscape\)/);
-  assert.match(styles, /grid-template-areas:[\s\S]*"nav status"[\s\S]*"nav content"/);
-  assert.match(styles, /prototype-kpi-grid \{ grid-template-columns: repeat\(4/);
-});
-
-test('Android prototype resets scroll position when switching pages', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
-  assert.match(source, /const scrollAreaRef = useRef<HTMLDivElement>\(null\);/);
-  assert.match(source, /useEffect\(\(\) => \{\s*scrollAreaRef\.current\?\.scrollTo\(\{ top: 0, left: 0, behavior: 'auto' \}\);\s*\}, \[tab\]\);/);
-  assert.match(source, /<div ref=\{scrollAreaRef\} className="prototype-scroll-area">/);
-});
-
-test('Android prototype source insight does not expose a dead action', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
-  const styles = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-  assert.doesNotMatch(source, /SOURCE_DATA\.map\(\(item\) => <SourceRow key=\{item\.name\} \{\.\.\.item\} onClick=\{\(\) => undefined\} \/>\)/);
-  assert.match(source, /onClick\?: \(\) => void/);
-  assert.match(source, /if \(!onClick\) return <div className=\{rowClass\}>\{rowContent\}<\/div>/);
-  assert.match(source, /aria-label=\{compact \? `打开\$\{name\}来源分析` : `展开\$\{name\}缓存命中分布`\}/);
-  assert.match(styles, /\.prototype-source-row\.is-static \{ grid-template-columns: 7px 1fr auto; cursor: default; \}/);
-});
-
-test('Android prototype keeps long identities readable in filters, sources, details, and ambient quota', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
-  const styles = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-  assert.match(styles, /\.prototype-filter-button span \{[\s\S]*?-webkit-line-clamp: 2;/);
-  assert.match(styles, /\.prototype-source-row strong,[\s\S]*?-webkit-line-clamp: 2;/);
-  assert.match(styles, /\.prototype-detail-list strong,[\s\S]*?-webkit-line-clamp: 2;/);
-  assert.match(styles, /\.prototype-provider-head strong,[\s\S]*?-webkit-line-clamp: 2;/);
-  assert.match(styles, /\.prototype-window-row strong \{[\s\S]*?-webkit-line-clamp: 2;/);
-  assert.match(styles, /\.prototype-ambient-quota span,[\s\S]*?-webkit-line-clamp: 2;/);
-  assert.match(source, /<span title=\{machine\}>\{machine\}<\/span>/);
-  assert.match(source, /<strong title=\{source\}>\{source\}<\/strong>/);
-  assert.match(source, /<span title=\{`\$\{provider\} · 5 小时`\}>\{provider\} · 5 小时<\/span>/);
-  assert.match(source, /<time title=\{`重置 \$\{reset\}`\}>重置 \{reset\}<\/time>/);
-});
-
-test('Android filter sheet owns keyboard focus and restores its trigger', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
-  assert.match(source, /const sheetRef = useRef<HTMLElement>\(null\)/);
-  assert.match(source, /const closeButtonRef = useRef<HTMLButtonElement>\(null\)/);
-  assert.match(source, /restoreFocusRef\.current = document\.activeElement instanceof HTMLElement/);
-  assert.match(source, /closeButtonRef\.current\?\.focus\(\)/);
-  assert.match(source, /if \(event\.key === 'Escape'\)/);
-  assert.match(source, /if \(event\.key !== 'Tab'\) return/);
-  assert.match(source, /document\.addEventListener\('keydown', handleKeyDown\)/);
-  assert.match(source, /restoreFocusRef\.current\?\.focus\(\)/);
-  assert.match(source, /role="dialog"[\s\S]*tabIndex=\{-1\}/);
-});
-
-test('Android prototype selection groups expose their visual state to assistive tech', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
-  assert.match(source, /className="prototype-segmented" role="group" aria-label="统计时间范围"[\s\S]*aria-pressed=\{range === item\}/);
-  assert.match(source, /className="prototype-mode-strip" role="group" aria-label="洞察视图"[\s\S]*aria-pressed=\{mode === item\}/);
-  assert.match(source, /className="prototype-widget-switch" role="group" aria-label="摆件显示模式"[\s\S]*aria-pressed=\{!eink\}/);
-  assert.match(source, /className=\{eink \? 'is-selected' : ''\} aria-pressed=\{eink\}/);
-});
-
-test('Android prototype keeps only result-bearing affordances interactive', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
-  const styles = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-  assert.match(source, /aria-label="分享数据战报" onClick=\{handleShare\}/);
-  assert.match(source, /aria-label=\{refreshing \? '刷新数据中' : '刷新数据'\}/);
-  assert.match(source, /className="prototype-detail-row"/);
-  assert.doesNotMatch(source, /<button key=\{`\$\{time\}-\$\{source\}`\}/);
-  assert.match(source, /className="prototype-sheet-row is-static"/);
-  assert.doesNotMatch(source, /className="prototype-sheet-row" type="button"/);
-  assert.match(source, /function SettingsRow\([\s\S]*return <div className="prototype-settings-row">/);
-  assert.doesNotMatch(source, /return <button type="button"><span><Icon size=\{17\} \/><\/span><strong>\{title\}/);
-  assert.match(styles, /\.prototype-action-status \{/);
-  assert.match(styles, /\.prototype-detail-list > \.prototype-detail-row \{/);
-  assert.match(styles, /\.prototype-sheet-row\.is-static \{[^}]*cursor: default;/);
-  assert.match(styles, /\.prototype-settings-list > \.prototype-settings-row/);
-});
-
-test('Android prototype interactive surfaces preserve the 48dp touch target', () => {
-  const styles = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-  assert.match(styles, /\.prototype-icon-button \{ width: 48px; height: 48px;/);
-  assert.match(styles, /\.prototype-segmented button \{ min-height: 48px;/);
-  assert.match(styles, /\.prototype-filter-button \{ min-height: 48px;/);
-  assert.match(styles, /\.prototype-card-link \{[\s\S]*?min-height: 48px;/);
-  assert.match(styles, /\.prototype-section-head button \{ min-height: 48px;[\s\S]*?padding: 0 8px;/);
-  assert.match(styles, /\.prototype-source-row\.is-compact \{ min-height: 48px; \}/);
-  assert.match(styles, /\.prototype-mode-strip button,[\s\S]*?\.prototype-widget-switch button \{ min-height: 48px;/);
-  assert.match(styles, /\.prototype-tabbar button \{ min-height: 48px;/);
-  assert.match(styles, /\.prototype-sheet-head button \{ width: 48px; height: 48px;/);
-  assert.match(styles, /\.prototype-choice-grid button \{ min-height: 48px;/);
-  assert.match(styles, /\.prototype-sheet-row \{[\s\S]*?min-height: 48px;/);
-  assert.match(styles, /@media \(max-width: 899px\) and \(orientation: landscape\)[\s\S]*?\.prototype-tabbar button \{ min-height: 48px; \}/);
-});
-
-test('Android ambient prototype is a control-free wake-locked data canvas', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
-  const styles = readSource(
-    path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-  const ambient = source.slice(source.indexOf('function AmbientWidgetScreen'), source.indexOf('function AmbientQuota'));
-  assert.match(source, /new URLSearchParams\(window\.location\.search\)\.get\('widget'\) === 'fullscreen'/);
-  assert.match(source, /wakeLock\.request\('screen'\)/);
-  assert.match(source, /sentinel\.release\(\)/);
-  assert.match(source, /document\.addEventListener\('visibilitychange', handleVisibility\)/);
-  assert.match(ambient, /return \([\s\S]*<main/);
-  assert.match(ambient, /prototype-ambient-primary[\s\S]*aria-checked=\{tokenMode === 'all'\}/);
-  assert.doesNotMatch(ambient, /prototype-tabbar|prototype-icon-button|ScreenRotation|RotateCw/);
-  assert.match(styles, /prototype-ambient-widget[\s\S]*grid-template-rows:/);
-  assert.match(styles, /prototype-ambient-trend[\s\S]*grid-area: trend/);
-  assert.match(styles, /prototype-ambient-heatmap[\s\S]*grid-template-rows/);
-  assert.match(source, /prototype-ambient-quota-value[\s\S]*<strong>\{remaining\}<small>%<\/small><\/strong>[\s\S]*<em>可用<\/em>/);
-  assert.match(styles, /prototype-ambient-quotas[\s\S]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
-  assert.match(styles, /prototype-ambient-quota-value \{ position: absolute; inset: 0; display: grid; place-items: center/);
-});
-
 test('quota backend reason codes have localized user-facing copy', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
+  const source = readQuotaPanelWithDisplay();
   for (const reason of [
     'local_authorization_required',
     'claude_local_authorization_required',
@@ -4385,13 +4612,18 @@ test('quota backend reason codes have localized user-facing copy', () => {
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.reason\.claudeNativeUsageUnavailable': 'Claude Desktop 额度页可能正常/);
   // T10.143f 起这段安卓文案在 ui/foundation/V2Formatters.kt，读整个看板界面源码。
   const android = readAndroidDashboardUi();
-  assert.match(android, /secure_storage_unavailable.*系统安全存储暂时无法读取/);
+  // 文案已进资源（ADR-ARCH-253）：安卓侧只守「这个 reason 落到了专用键」，措辞在 `values*/strings.xml`。
+  assert.match(android, /"secure_storage_unavailable" -> QuotaReasonText\.SecureStorage/);
+  assert.match(readSource(path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'res', 'values', 'strings.xml')),
+    /name="quota_reason_secure_storage">系统安全存储暂时无法读取/);
   assert.doesNotMatch(source, /请先在 Claude 中确认额度页可用/);
 });
 
 test('Claude enhanced quota prefers the bounded in-process PTY and keeps CodexBar as fallback', () => {
-  const backend = readSource(
-    path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'mod.rs'));
+  // 这条契约横跨协调器（命令入口、缓存失效）与 Claude 族模块（PTY 探测、兜底 CLI）。
+  // ADR-ARCH-041/098 把后者继续拆成 quota/claude.rs 与 quota/claude_cli.rs，所以这里读整个
+  // quota 目录而不是一份清单。
+  const backend = readQuotaBackendSources();
   const settings = readQuotaSectionWithCopy();
   assert.match(backend, /capture_claude_cli_usage/);
   assert.match(backend, /native_pty_system/);
@@ -4409,7 +4641,10 @@ test('Claude enhanced quota prefers the bounded in-process PTY and keeps CodexBa
   assert.match(backend, /claude_fallback_cli_envelope\(app_data_dir, fetched_at\)/);
   assert.doesNotMatch(backend, /api\/oauth\/usage|Claude Code-credentials/);
   // U-107：实验来源收进「高级」，默认不参与；边界说明仍写明不碰凭据。
-  assert.match(settings, /FALLBACK_CLI_NAME = 'CodexBar'/);
+  assert.match(
+    readSource(path.join(process.cwd(), 'src', 'utils', 'quotaDisplay.ts')),
+    /FALLBACK_CLI_NAME = 'CodexBar'/,
+  );
   assert.match(settings, /实验来源：内置 \/usage 与 \{cli\}/);
   assert.match(settings, /不读钥匙串、Cookie 或 OAuth Token/);
 });
@@ -4435,8 +4670,8 @@ test('Antigravity quota is native-first on every desktop and restricts CodexBar 
 });
 
 test('Windows lock-screen refresh uses a fresh setter file and never reports a rejected update as success', () => {
-  const commands = readSource(
-    path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
+  const commands = readCommandSources();
   const scheduler = readSource(
     path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
   const app = [
@@ -4455,8 +4690,9 @@ test('Windows lock-screen refresh uses a fresh setter file and never reports a r
 });
 
 test('Claude status-line setup uses the current installed executable instead of assuming PATH', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
+  // 读取动作已移进 `useQuotaClaudeStatusline`（ADR-ARCH-099），界面仍在组件里，
+  // 所以读组件 + 额度 hooks 的语义集合。
+  const source = readQuotaSectionWithCopy();
   // T10.83 起改用 get_claude_quota_setup：它在可执行路径之外还带回目标设置文件、
   // 接入状态与 CLI 候选，把「照着做了却接不上」变成界面能自己说清的事。
   assert.match(source, /invoke<ClaudeQuotaSetup>\('get_claude_quota_setup'\)/);
@@ -4791,7 +5027,7 @@ test('theme state resolves one shared effective palette and cycles deterministic
 });
 
 test('theme sync ignores incomplete browser-side Tauri markers before importing native APIs', () => {
-  const source = readSource(path.join(process.cwd(), 'src', 'utils', 'useTheme.ts'));
+  const source = readSource(path.join(process.cwd(), 'src', 'hooks', 'useTheme.ts'));
   assert.match(source, /const internals = \(window as Window &/);
   assert.match(source, /if \(!internals\?\.metadata\?\.currentWindow\?\.label\) return;/);
   assert.match(source, /import\('@tauri-apps\/api\/window'\)/);
@@ -4980,8 +5216,8 @@ test('visual digest normalizes production Record shapes and ranks by effective t
   // state — the old array-only check left both tables empty in the shipped app.
   assert.doesNotMatch(html, /暂无工具消耗记录/);
   assert.doesNotMatch(html, /暂无模型消耗记录/);
-  assert.ok(html.indexOf('claude') < html.indexOf('codex'), 'tools ranked by effective tokens');
-  assert.ok(html.indexOf('sonnet-y') < html.indexOf('gpt-x'), 'models ranked by effective tokens');
+  assert.ok(anchorIndex(html, 'claude') < anchorIndex(html, 'codex'), 'tools ranked by effective tokens');
+  assert.ok(anchorIndex(html, 'sonnet-y') < anchorIndex(html, 'gpt-x'), 'models ranked by effective tokens');
   assert.match(html, /命中读 48\.0K · 写 12\.0K/);
   assert.match(html, /缓存观察/);
   assert.doesNotMatch(html, /缓存能效评估：/);
@@ -5177,17 +5413,21 @@ test('share card renderer exposes five stable 1080×1920 layout contracts', () =
   for (const key of layoutKeys) {
     const layout = SHARE_LAYOUTS[key];
     assert.ok(layout, `Layout ${key} should exist`);
-    assert.equal(typeof layout.name, 'string');
-    assert.equal(typeof layout.description, 'string');
+    // 版式名与简介走词表（模块级建 `t()` 表会把语言冻住，见 ADR-ARCH-145），所以从访问器取。
+    const text = shareLayoutText(key);
+    assert.equal(typeof text.name, 'string');
+    assert.ok(text.name.length > 0);
+    assert.equal(typeof text.description, 'string');
+    assert.ok(text.description.length > 0);
     assert.match(layout.accent, /^#[0-9a-f]{6}$/i);
   }
 });
 
 test('share modal uses only defined dual-theme surface tokens', () => {
-  const styles = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const tokens = readSource(path.join(process.cwd(), 'src', 'styles', 'tokens.css'));
   const source = readSource(path.join(process.cwd(), 'src', 'components', 'ShareCardModal.tsx'));
-  const shareStyles = styles.slice(styles.indexOf('Share Card Modal & Preview'));
+  // 分享弹窗的样式已整体迁到组件自己的样式表（ADR-ARCH-016），不再从 index.css 切片。
+  const shareStyles = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
   const darkTokens = themeTokenBlock(tokens, 'dark');
   const lightTokens = themeTokenBlock(tokens, 'light');
   assert.doesNotMatch(shareStyles, /var\(--color-surface(?:-[\w-]+)?\s*[,)]/);
@@ -5203,33 +5443,39 @@ test('share modal uses only defined dual-theme surface tokens', () => {
     assert.match(darkTokens, new RegExp(`${token}:`));
     assert.match(lightTokens, new RegExp(`${token}:`));
   }
-  assert.match(source, /<footer className="share-modal-footer">[\s\S]*复制图片[\s\S]*保存高清图片/);
+  // 文案归 i18n（ADR-ARCH-115/116）：断言用的是哪条键，而不是键里的中文。
+  assert.match(source, /<footer className="share-modal-footer">[\s\S]*shareCard\.action\.copy[\s\S]*shareCard\.action\.save/);
   // T10.163 复核修复 P2-3：披露摘要文案改为覆盖三个导出动作（图片与 HTML
   // 简报），「导出 HTML 简报」按钮也关联上同一条摘要，不再只在 title 里
   // 提金额——读屏、键盘和触屏用户都要能看到这句披露，不只是鼠标悬停可见。
-  assert.match(source, /id="share-privacy-export-summary"[\s\S]*分享与导出前：费用已隐藏/);
+  assert.match(source, /id="share-privacy-export-summary"[\s\S]*shareCard\.footer\.hidden/);
   // T10.154 D54、D56：开关叫「隐藏费用」；关闭时按布局写这张图实际画了哪些费用，不再笼统写「会包含金额」。
-  assert.match(source, /<strong>隐藏费用<\/strong>/);
-  assert.match(source, /shareCardCostFacts\(layout,[\s\S]*这张图包含：[\s\S]*这张图不含费用[\s\S]*HTML 简报包含预估费用/);
+  assert.match(source, /<strong>\{t\('shareCard\.privacy\.hideCosts'\)\}<\/strong>/);
+  // 披露摘要要覆盖三个导出动作（图片与 HTML 简报），三条键缺一不可；
+  // 顺序在实现里是 html → included/excluded 嵌套，所以不按顺序断言。
+  const costFacts = tailFrom(source, 'shareCardCostFacts(layout,');
+  for (const key of ['shareCard.costFacts.html', 'shareCard.costFacts.included', 'shareCard.costFacts.excluded']) {
+    assert.ok(costFacts.includes(key), `披露摘要缺少 ${key}`);
+  }
   assert.doesNotMatch(source, /隐藏金额|会包含金额|金额已隐藏/);
   assert.equal((source.match(/aria-describedby="share-privacy-export-summary"/g) || []).length, 3);
-  assert.match(source, /<button ref=\{closeButtonRef\}[^>]*type="button"[^>]*aria-label="关闭弹窗"/);
+  assert.match(source, /<button ref=\{closeButtonRef\}[^>]*type="button"[^>]*aria-label=\{t\('shareCard\.close'\)\}/);
   assert.match(source, /role="dialog"[\s\S]*aria-busy=\{exporting \|\| undefined\}/);
   assert.match(source, /role="radio"[\s\S]*disabled=\{exporting\}/);
   assert.match(source, /role="switch"[\s\S]*disabled=\{exporting\}/);
   assert.match(source, /share-preview-retry[\s\S]*disabled=\{exporting\}/);
-  assert.match(styles, /\.share-modal-footer\s*\{[\s\S]*border-top:\s*1px solid var\(--color-border-subtle\);/);
-  assert.match(styles, /\.share-export-privacy\s*\{[\s\S]*color: var\(--color-text-secondary\);/);
-  assert.match(styles, /\.share-export-privacy\.is-exposed\s*\{[\s\S]*color: var\(--color-warning\);/);
-  assert.match(styles, /\.share-modal-body\s*\{[\s\S]*flex:\s*1 1 auto;/);
-  assert.match(styles, /\.share-modal-preview-stage\s*\{[\s\S]*height:\s*100%;/);
-  assert.match(styles, /\.share-modal-canvas-preview\s*\{[\s\S]*max-height:\s*100%;/);
-  assert.match(styles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.header-controls > \.share-card-toggle\s*\{[\s\S]*position:\s*sticky;[\s\S]*inset-inline-end:\s*44px;[\s\S]*margin-inline-end:\s*44px;/);
-  assert.match(styles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.header-controls > \.segmented:first-child button\s*\{[\s\S]*padding-inline:\s*4px;/);
-  assert.match(styles, /\.share-privacy-mobile\s*\{[\s\S]*display:\s*none;/);
-  assert.match(styles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.share-modal-preview-wrapper\s*\{[\s\S]*min-height:\s*190px;/);
-  assert.match(styles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.share-privacy-section\s*\{[\s\S]*display:\s*none;[\s\S]*\.share-privacy-mobile\s*\{[\s\S]*display:\s*block;[\s\S]*\.share-privacy-toggle-footer\s*\{[\s\S]*min-block-size:\s*44px;/);
-  assert.match(styles, /@media \(max-width: 340px\)\s*\{[\s\S]*\.share-layout-copy small\s*\{[\s\S]*-webkit-line-clamp:\s*2;/);
+  assert.match(shareStyles, /\.share-modal-footer\s*\{[\s\S]*border-top:\s*1px solid var\(--color-border-subtle\);/);
+  assert.match(shareStyles, /\.share-export-privacy\s*\{[\s\S]*color: var\(--color-text-secondary\);/);
+  assert.match(shareStyles, /\.share-export-privacy\.is-exposed\s*\{[\s\S]*color: var\(--color-warning\);/);
+  assert.match(shareStyles, /\.share-modal-body\s*\{[\s\S]*flex:\s*1 1 auto;/);
+  assert.match(shareStyles, /\.share-modal-preview-stage\s*\{[\s\S]*height:\s*100%;/);
+  assert.match(shareStyles, /\.share-modal-canvas-preview\s*\{[\s\S]*max-height:\s*100%;/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'index.css')), /@media \(max-width: 600px\)\s*\{[\s\S]*\.header-controls > \.share-card-toggle\s*\{[\s\S]*position:\s*sticky;[\s\S]*inset-inline-end:\s*44px;[\s\S]*margin-inline-end:\s*44px;/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'index.css')), /@media \(max-width: 600px\)\s*\{[\s\S]*\.header-controls > \.segmented:first-child button\s*\{[\s\S]*padding-inline:\s*4px;/);
+  assert.match(shareStyles, /\.share-privacy-mobile\s*\{[\s\S]*display:\s*none;/);
+  assert.match(shareStyles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.share-modal-preview-wrapper\s*\{[\s\S]*min-height:\s*190px;/);
+  assert.match(shareStyles, /@media \(max-width: 600px\)\s*\{[\s\S]*\.share-privacy-section\s*\{[\s\S]*display:\s*none;[\s\S]*\.share-privacy-mobile\s*\{[\s\S]*display:\s*block;[\s\S]*\.share-privacy-toggle-footer\s*\{[\s\S]*min-block-size:\s*44px;/);
+  assert.match(shareStyles, /@media \(max-width: 340px\)\s*\{[\s\S]*\.share-layout-copy small\s*\{[\s\S]*-webkit-line-clamp:\s*2;/);
 });
 
 test('share modal actions flex-wrap stays unconditional so it leaves no breakpoint gap with index.css (复核修复 R2-4)', () => {
@@ -5241,10 +5487,13 @@ test('share modal actions flex-wrap stays unconditional so it leaves no breakpoi
   // 任何媒体查询里），且 index.css 里的 column 断点仍然是 768px——两者同时
   // 成立时中间才不会再出现缝隙。
   const shareStyles = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
-  const indexStyles = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(shareStyles, /^\.share-modal-actions \{\n {2}flex-wrap: wrap;\n\}$/m);
-  assert.doesNotMatch(shareStyles, /@media[^{]*\{[^}]*\.share-modal-actions/);
-  assert.match(indexStyles, /@media \(max-width: 768px\)\s*\{[\s\S]*?\.share-modal-actions\s*\{[\s\S]*?flex-direction:\s*column;/);
+  // 无条件规则：`flex-wrap` 写进顶层 `.share-modal-actions`，不包在任何媒体查询里。
+  const actionsStart = shareStyles.indexOf('.share-modal-actions {');
+  const actionsRule = shareStyles.slice(actionsStart, shareStyles.indexOf('}', actionsStart));
+  assert.match(actionsRule, /flex-wrap:\s*wrap;/);
+  assert.doesNotMatch(shareStyles, /@media[^{]*\{[^}]*\.share-modal-actions[^}]*flex-wrap/);
+  // 纵向堆叠的断点必须是 768px：两条查询之间不留 (768, 769) 的开区间。
+  assert.match(shareStyles, /@media \(max-width: 768px\)\s*\{[\s\S]*?\.share-modal-actions\s*\{[\s\S]*?flex-direction:\s*column;/);
 });
 
 function themeTokenBlock(tokens, theme) {
@@ -5335,7 +5584,7 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
   assert.match(styles, /\.nav-item-active,[\s\S]*\.settings-nav-link\[aria-current='true'\][\s\S]*background:\s*Highlight !important;/);
   assert.match(styles, /:where\(button, select, input, textarea, a\):focus-visible,[\s\S]*outline:\s*2px solid Highlight !important;/);
   // T10.181：MarkText 在所有 Chromium 强制配色里都是黑色，黑底高对比下警示与危险的文字、图标、边框会整片消失。
-  const forcedTokens = tokens.slice(tokens.indexOf('@media (forced-colors: active)'));
+  const forcedTokens = tailFrom(tokens, '@media (forced-colors: active)');
   assert.doesNotMatch(forcedTokens, /:\s*MarkText;/, 'forced-colors tokens must not map a foreground to MarkText');
   assert.match(forcedTokens, /--color-warning:\s*CanvasText;/);
   assert.match(forcedTokens, /--color-text-danger:\s*CanvasText;/);
@@ -5344,8 +5593,13 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
   const finalForced = styles.slice(styles.lastIndexOf('@media (forced-colors: active)'));
   assert.match(finalForced, /\.price-import-button,\s*\.data-coverage-banner button \{\s*background: ButtonFace;\s*color: ButtonText;\s*border: 1px solid ButtonText;/);
   // 装饰标记使用 Canvas 底、CanvasText 图形；侧栏与分享品牌的 currentColor 也必须落到系统前景色。
-  assert.match(finalForced, /\.panel-icon\.tone-primary,\s*\.badge-subtle,\s*\.share-modal-icon \{\s*background: Canvas;\s*color: CanvasText;\s*\}/);
-  assert.match(finalForced, /\.sidebar-logo \{\s*color: CanvasText;\s*\}/);
+  assert.match(finalForced, /\.panel-icon\.tone-primary,\s*\.badge-subtle \{\s*background: Canvas;\s*color: CanvasText;\s*\}/);
+  // 分享图标的强制色规则随它的样式表迁到组件侧（与其他分享规则相邻），
+  // 否则会被组件里更晚加载的无层级规则盖住。
+  assert.match(
+    readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css')),
+    /@media \(forced-colors: active\) \{\s*\.share-modal-icon \{\s*background: Canvas;\s*color: CanvasText;\s*\}/,
+  );
 });
 
 // T10.75：门禁真实性。这三条守的是「门禁必须真的度量了什么」，而不是某段代码
@@ -5434,8 +5688,10 @@ test('额度面板说明冷启动空窗，而不是留一片空白', () => {
 });
 
 test('钥匙串闸门清除失败必须向上暴露，而不是静默吞掉', () => {
-  const quota = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'mod.rs'));
-  const commands = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 原语住在 crate::private_app_data（ADR-ARCH-040 从 quota/mod.rs 搬出）。
+  const quota = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'private_app_data.rs'));
+  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
+  const commands = readCommandSources();
   // 删除这个标记是「停止再向系统要钥匙串」状态的唯一出口。删除失败却继续往下走，
   // 界面表现就是「点了重试，什么都没发生」，而闸门继续生效。
   assert.match(quota, /pub\(crate\) fn remove_private_app_data_file_checked\(\s*app_data_dir: &Path,\s*file_name: &str,\s*\) -> Result<\(\), String>/);
@@ -5481,71 +5737,39 @@ test('图表包体报告暴露余量，而不是让 0.46% 和 30% 打印同一�
   assert.match(reporter, /不要顺手调高阈值/);
 });
 
-// T10.79：Android 视觉系统。原型是 Compose 侧的设计先行面（本机 Gradle 不可用），
-// 这几条守住的是「规范本身没被悄悄改回去」，不是像素。
-test('Android 原型字阶保持 8 个 role，且可交互界面下限是 11px', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-
-  // 立项依据：Compose 主 UI 有 18 种 fontSize、121 处低于 M3 下限 11sp。
-  assert.match(css, /--type-caption: 11px;/);
-  const declaredRoles = [...css.matchAll(/--type-([a-z-]+): (\d+)px;/gu)].map(([, role, px]) => [role, Number(px)]);
-  assert.deepEqual(
-    declaredRoles.map(([role]) => role).sort(),
-    ['body', 'caption', 'display', 'display-sm', 'headline', 'label', 'subtitle', 'title'],
-    '字阶 role 集合被改动了',
+// T10.79 / ADR-ARCH-232：Android 视觉系统。设计验证页删除后（c1af21f），
+// 字阶与摆件环境屏两条规则直接钉在 Compose 源码上，不依赖已删原型。
+test('Compose 主看板字阶保持 8 个 role 与 11sp 下限，Typography 15 槽填满且全仓不留裸 sp', () => {
+  const androidMobileRoot = path.join(
+    process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile',
   );
-  // caption 必须是最小的一个：它就是那条下限。
-  const smallest = Math.min(...declaredRoles.map(([, px]) => px));
-  assert.equal(smallest, 11, 'caption 之外出现了更小的 role，下限被绕开了');
+  const theme = readSource(path.join(androidMobileRoot, 'LedgerTheme.kt'));
 
-  // 手机面（摆件区段之前）不得再出现裸像素字号，也不得出现比 caption 更小的 role。
-  const ambientStart = css.indexOf('@media (orientation: portrait)');
-  assert.ok(ambientStart > 0, '未找到摆件区段边界');
-  const phoneCss = css.slice(0, ambientStart);
-  assert.doesNotMatch(phoneCss, /font-size: \d+px/u, '手机面出现了绕开字阶的裸像素字号');
-});
-
-// T10.130：上面那条只钉住原型。原型的字阶立了以后一直没落到 Compose 上——主 UI 仍是
-// 32 个互不相干的裸 sp，用户在 APK 上看到的就是「字体不规范」。这条把两边钉在一起。
-test('Compose 主看板字阶与原型 --type-* 逐个对齐，且不留裸 sp', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-  const theme = readSource(path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'LedgerTheme.kt'));
-
-  // 唯一一处命名差异：CSS 侧的 role 叫 display-sm，Kotlin 里写全为 displaySmall。
-  // 别名在这里显式声明，值仍然逐个比对。
-  const ROLE_ALIAS = { displaySm: 'displaySmall' };
-  const cssRoles = Object.fromEntries(
-    [...css.matchAll(/--type-([a-z-]+): (\d+)px;/gu)].map(([, role, px]) => {
-      const camel = role.replace(/-(\w)/gu, (_, c) => c.toUpperCase());
-      return [ROLE_ALIAS[camel] ?? camel, Number(px)];
-    }),
-  );
-  const ledgerFont = theme.slice(theme.indexOf('internal object LedgerFont'), theme.indexOf('internal object AmbientFont'));
+  const ledgerFont = between(theme, 'internal object LedgerFont', 'internal object AmbientFont');
   const composeRoles = Object.fromEntries(
     [...ledgerFont.matchAll(/val (\w+): TextUnit = (\d+)\.sp/gu)].map(([, role, sp]) => [role, Number(sp)]),
   );
-
-  assert.deepEqual(composeRoles, cssRoles, 'Compose 的 LedgerFont 与原型 --type-* 不再一致');
+  assert.deepEqual(
+    composeRoles,
+    {
+      caption: 11,
+      label: 12,
+      body: 14,
+      subtitle: 16,
+      title: 20,
+      headline: 24,
+      displaySmall: 32,
+      display: 40,
+    },
+    'Compose 的 LedgerFont 8 档字阶或取值被改动了',
+  );
   assert.equal(Math.min(...Object.values(composeRoles)), 11, 'caption 之外出现了更小的档位，11sp 下限被绕开了');
 
-  // 主看板与分享面不得再出现裸 sp 字号。息屏 / 挂件预览走 AmbientFont（是一套独立的
-  // 远距离阅读排版，见 LedgerTheme.kt 的注释），所以那边只要求落在档上，不要求同一套值。
-  for (const file of ['LedgerDashboardV2Ui.kt', 'SharePosterUi.kt']) {
-    const source = readSource(path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', file));
-    assert.doesNotMatch(source, /fontSize = \d/u, `${file} 出现了绕开字阶的裸 sp 字号`);
-  }
-
-  // Typography 的 15 个槽位必须填满：留白的槽会回落到 Material 默认（Roboto 16/14/12sp），
-  // 于是没写 fontSize 的 Text() 会跳出本项目的档位——这正是收敛前的现象之一。
-  // T10.177（T10.173 §3.7）：主题从 MainActivity.kt 移到 ui/foundation/LedgerMaterialTheme.kt，槽位改为引用
-  // LedgerType 的文字样式；样式自己的字号仍只经 LedgerFont。bodyLarge / bodyMedium 是 Text() 的默认样式，
-  // A0 暂按旧值直写 TextStyle(fontSize = LedgerFont.*)（root 2026-09-25 决定），同样必须经 LedgerFont。
-  const activity = readSource(path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'MainActivity.kt'));
+  const activity = readSource(path.join(androidMobileRoot, 'MainActivity.kt'));
   assert.doesNotMatch(activity, /\bTypography\(/u, 'MainActivity.kt 又自建了一套 Typography，主题应只在 LedgerMaterialTheme.kt');
-  const materialTheme = readSource(path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'ui', 'foundation', 'LedgerMaterialTheme.kt'));
-  const typographyStart = materialTheme.indexOf('val LedgerTypography: Typography = Typography(');
-  assert.ok(typographyStart >= 0, '找不到 LedgerTypography');
-  const typography = materialTheme.slice(typographyStart, materialTheme.indexOf('\n)', typographyStart) + 2);
+
+  const materialTheme = readSource(path.join(androidMobileRoot, 'ui', 'foundation', 'LedgerMaterialTheme.kt'));
+  const typography = between(materialTheme, 'val LedgerTypography: Typography = Typography(', '\n)');
   const slots = Object.fromEntries(
     [...typography.matchAll(/^ {4}(\w+) = (.+?),?$/gmu)].map(([, slot, value]) => [slot, value]),
   );
@@ -5553,16 +5777,16 @@ test('Compose 主看板字阶与原型 --type-* 逐个对齐，且不留裸 sp',
     Object.keys(slots).sort(),
     ['bodyLarge', 'bodyMedium', 'bodySmall', 'displayLarge', 'displayMedium', 'displaySmall', 'headlineLarge',
       'headlineMedium', 'headlineSmall', 'labelLarge', 'labelMedium', 'labelSmall', 'titleLarge', 'titleMedium', 'titleSmall'],
-    'Typography 槽位没填满',
+    'Typography 15 个槽位没填满',
   );
-  const typeStart = theme.indexOf('internal object LedgerType');
-  assert.ok(typeStart >= 0, '找不到 LedgerType');
-  const ledgerType = theme.slice(typeStart, theme.indexOf('\n}', typeStart));
+
+  const ledgerType = between(theme, 'internal object LedgerType', '\n}');
   const typeStyles = new Set(
     [...ledgerType.matchAll(/val (\w+): TextStyle = ledgerTextStyle\(fontSize = LedgerFont\.\w+,/gu)].map(([, name]) => name),
   );
   assert.equal((ledgerType.match(/val \w+: TextStyle = /gu) ?? []).length, typeStyles.size, 'LedgerType 有样式的字号没有经 LedgerFont');
   assert.doesNotMatch(ledgerType, /fontSize = \d/u, 'LedgerType 里出现了裸 sp 字号');
+
   for (const [slot, value] of Object.entries(slots)) {
     const style = /^LedgerType\.(\w+)$/u.exec(value)?.[1];
     if (style) {
@@ -5572,31 +5796,48 @@ test('Compose 主看板字阶与原型 --type-* 逐个对齐，且不留裸 sp',
     }
   }
   assert.doesNotMatch(typography, /fontSize = \d/u, 'Typography 里出现了裸 sp 字号');
-});
 
-test('Android 原型动效覆盖「因果需要被看见」的位置，并真正尊重 reduced-motion', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-
-  for (const token of ['--motion-fast', '--motion-base', '--motion-slow', '--ease-standard', '--ease-decelerate']) {
-    assert.ok(css.includes(`${token}: `), `缺少动效 token：${token}`);
+  // 整个 Android main 源集不得再出现绕开 LedgerFont / AmbientFont 的裸数字 fontSize。
+  const bareFontOffenders = [];
+  function walkKt(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkKt(full);
+      else if (entry.name.endsWith('.kt')) {
+        const src = withoutComments(readSource(full));
+        if (/\bfontSize\s*=\s*\d/u.test(src)) bareFontOffenders.push(path.relative(androidMobileRoot, full));
+      }
+    }
   }
-  // 立项时全 App 只有 1 处动效：点了筛选后画面整块换掉，用户无法确认是自己那
-  // 一下起了作用还是后台刷新恰好撞上。
-  assert.match(css, /@keyframes prototype-card-enter/);
-  assert.match(css, /@keyframes prototype-value-swap/);
-  assert.match(css, /@keyframes prototype-sheet-in/);
-  assert.match(css, /\.prototype-source-detail \{[\s\S]*?grid-template-rows: 0fr;/);
-
-  // 只关 transition 而不关 animation，对前庭敏感用户等于没关。
-  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
-  assert.match(reduced, /transition: none !important;/);
-  assert.match(reduced, /animation: none !important;/);
+  walkKt(androidMobileRoot);
+  assert.deepEqual(bareFontOffenders, [], `Android Compose 源码出现裸数字 fontSize：${bareFontOffenders.join('、')}`);
 });
 
-// T10.130：上面那条只钉原型。Compose 主 UI 立项时全 App 只有 1 处动画（一个箭头旋转），
-// 而且没有任何关掉的开关——墨水屏上每一帧重绘都是可见残影，补间动画在那儿必须没有。
-// T10.130：中文套等宽字体是字面意义上的"字体不规范"——Android 的等宽族没有 CJK
-// 字形，汉字会逐字回落到系统默认字体，同一行里出现两种字面。数字对齐用 tnum。
+test('Compose 摆件环境屏不暴露表单、开关或常规按钮控件', () => {
+  const ambientDir = path.join(
+    process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'ui', 'ambient',
+  );
+  const forbiddenControls = /\b(?:Button|OutlinedButton|TextButton|FilledTonalButton|ElevatedButton|IconButton|Switch|Checkbox|RadioButton|Slider|TextField|OutlinedTextField)\s*\(/u;
+  const controlOffenders = [];
+  const unexpectedClickables = [];
+
+  for (const name of fs.readdirSync(ambientDir).filter((file) => file.endsWith('.kt')).sort()) {
+    const src = withoutComments(readSource(path.join(ambientDir, name)));
+    if (forbiddenControls.test(src)) controlOffenders.push(name);
+    if (/\.clickable\s*\(/u.test(src)) {
+      if (name === 'V2AmbientQuotaWall.kt') {
+        // 额度墙整面轻点用于切换环形图/条形图视图，必须带显式 Role.Button 与读屏说明。
+        assert.match(src, /\.clickable\(\s*role = Role\.Button,\s*onClickLabel =/u);
+        assert.match(src, /stateDescription =/u);
+      } else {
+        unexpectedClickables.push(name);
+      }
+    }
+  }
+  assert.deepEqual(controlOffenders, [], `摆件环境屏出现了常规表单/按钮控件：${controlOffenders.join('、')}`);
+  assert.deepEqual(unexpectedClickables, [], `摆件环境屏出现了未登记的 clickable 交互：${unexpectedClickables.join('、')}`);
+});
+
 test('Compose 侧不把等宽字体套在含中文的文本上，图标尺寸只有两档', () => {
   const androidUi = readAndroidDashboardUi();
   const theme = readSource(path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'LedgerTheme.kt'));
@@ -5675,29 +5916,6 @@ test('Compose 主看板的动效走统一时长，并且墨水屏与系统关动
   for (const call of animateCalls) {
     assert.match(call, /animationSpec = ledgerTween\(/u, `这处动效没走 ledgerTween：${call.slice(0, 80)}`);
   }
-});
-
-test('Android 原型的额度条颜色只表达剩余量，厂商身份交给圆点', async () => {
-  const { quotaSeverity } = await import('../src/prototypes/AndroidDashboardPrototype.tsx');
-  const css = readSource(path.join(process.cwd(), 'src', 'prototypes', 'android-dashboard-prototype.css'));
-
-  // 此前进度条是厂商色（violet/blue），同一个通道既说「哪个厂商」又被用来暗示
-  // 「数据陈旧」；而且 57% 和 8% 剩余长得一模一样。
-  // D4（T10.161）：与桌面、Android 应用和小组件同为严格小于 20% 告急、小于 50% 偏紧。
-  assert.equal(quotaSeverity(72), 'healthy');
-  assert.equal(quotaSeverity(50), 'healthy');
-  assert.equal(quotaSeverity(49), 'warning');
-  assert.equal(quotaSeverity(20), 'warning');
-  assert.equal(quotaSeverity(19), 'critical');
-  assert.equal(quotaSeverity(0), 'critical');
-
-  assert.doesNotMatch(css, /\.prototype-progress span\.(violet|blue)/u, '进度条不得再用厂商色');
-  for (const level of ['healthy', 'warning', 'critical']) {
-    assert.ok(css.includes(`.prototype-progress span.${level}`), `进度条缺少档位：${level}`);
-    assert.ok(css.includes(`.prototype-quota-remaining.${level}`), `百分比文字缺少档位：${level}`);
-  }
-  // 颜色不能是唯一线索。
-  assert.match(css, /\.prototype-progress:has\(span\.critical\)[\s\S]*?box-shadow/u);
 });
 
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */
@@ -5813,6 +6031,54 @@ test('Android 三套配色的正文色都过 WCAG AA', () => {
 const ANDROID_MOBILE_DIR = path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile');
 
 /**
+ * Android 的展示逻辑：格式化 / 额度 / 曲线 / 其余编排。
+ *
+ * ADR-ARCH-075 把这四类拆成四个文件。契约测试关心的是「这套规则还在、只写一次」，
+ * 不关心它住在哪个文件——所以这里把四份拼起来读，避免下次再拆时假失败。
+ */
+/**
+ * 读 `src-tauri/src/quota/` 下的全部 Rust 源（含子目录）。
+ *
+ * 为什么不写死文件清单：这个目录一直在按语义拆分（`claude.rs` → `claude_cli.rs`，
+ * ADR-ARCH-041/098），清单写死一次就多一次假失败——而假失败会让人去改断言，不是改代码。
+ */
+/**
+ * 读 `src-tauri/src/commands/` 下的全部 Rust 源（含子目录）。
+ *
+ * 为什么不写死文件清单：这个目录正在按域拆分（`ledger_export`/`maintenance`/`prices`/`cloud_http`…，
+ * 见 `docs/architecture/commands-split-plan.md`），清单写死一次就多一次假失败。
+ */
+function readCommandSources() {
+  const root = path.join(process.cwd(), 'src-tauri', 'src', 'commands');
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const target = path.join(dir, entry.name);
+    if (entry.isDirectory()) return walk(target);
+    return entry.name.endsWith('.rs') ? [readSource(target)] : [];
+  });
+  return walk(root).join('\n');
+}
+
+function readQuotaBackendSources() {
+  const root = path.join(process.cwd(), 'src-tauri', 'src', 'quota');
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const target = path.join(dir, entry.name);
+    if (entry.isDirectory()) return walk(target);
+    return entry.name.endsWith('.rs') ? [readSource(target)] : [];
+  });
+  return walk(root).join('\n');
+}
+
+function readAndroidLogicSources() {
+  // 读 `Ledger*.kt` 全集而不是一份固定清单：这些文件会继续按语义拆分
+  // （ADR-ARCH-075/077），清单写死一次就多一次假失败。
+  return fs.readdirSync(ANDROID_MOBILE_DIR)
+    .filter((name) => /^Ledger.*\.kt$/.test(name))
+    .sort()
+    .map((name) => readSource(path.join(ANDROID_MOBILE_DIR, name)))
+    .join('\n');
+}
+
+/**
  * 去掉整行注释再做「两个片段挨得够近」这类断言。
  *
  * 注入验证时踩到过：`current.isEmpty()` 与 `drawLine(palette.divider` 之间隔着三行
@@ -5825,11 +6091,14 @@ const withoutComments = (source) => source.replace(/^\s*\/\/.*$/gmu, '');
  * `ui/**`，原文件只剩转发门面；跨文件调用又把这些声明从 private 改成了 internal。此后仍按
  * 「LedgerDashboardV2Ui.kt 里的 private fun X」取源的契约全部落空——`indexOf` 返回 -1，切出来的
  * 不是空串就是跨文件的错段，这批断言因此常红、被当成基线噪声（T10.166 逐条核对）。
+ * 熵治理 261 把门面本身也删了（ADR-ARCH-236），现在只剩 `ui/**` 一份源码。
  * 这些契约守的是「看板界面有没有这段语义」，与它落在哪个文件、写成哪种可见性无关：
  * 整体断言读门面 + `ui/**` 的全部源码，函数级断言按声明名只取那一个声明。
  */
 function androidDashboardUiFiles() {
-  const files = [path.join(ANDROID_MOBILE_DIR, 'LedgerDashboardV2Ui.kt')];
+  // §熵治理 261（ADR-ARCH-236）：316 行的一行转发门面已删，符号都在 `ui/**` 里，
+  // 所以这里不再把门面排在第一位，`androidUiDeclaration` 也不用再 `slice(1)` 跳它。
+  const files = [];
   (function walk(dir) {
     const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
@@ -5847,12 +6116,12 @@ function readAndroidDashboardUi() {
 
 /**
  * 按名字取 `ui/**` 里的顶层函数声明全文（到下一处顶格的声明、注解或注释为止），不看可见性修饰符。
- * 只在实现里找：门面 LedgerDashboardV2Ui.kt 里的同名函数只是一行转发。找不到或声明了不止一处
+ * 只在实现里找（不再有门面里的同名一行转发）。找不到或声明了不止一处
  * 都直接失败，不会像 `indexOf` 落空那样悄悄切出空串。传多个名字时按顺序拼接，对应旧切片
  * 一并跨过的那几个相邻声明。
  */
 function androidUiDeclaration(...names) {
-  const sources = androidDashboardUiFiles().slice(1).map((file) => readSource(file));
+  const sources = androidDashboardUiFiles().map((file) => readSource(file));
   return names.map((name) => {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
     const header = new RegExp(`^(?:(?:private|internal|public) )?fun (?:<[^>\\n]+> )?${escaped}\\(`, 'gmu');
@@ -6081,7 +6350,13 @@ test('Android 挂件与正文共用同一套配色', () => {
       else if (entry.name.endsWith('.kt')) mobileFiles.push(child);
     }
   })(ANDROID_MOBILE_DIR);
-  const COLOR_SOURCE_EXEMPT = new Set(['ui/foundation/LedgerTokens.kt', 'SharePosterRenderer.kt']);
+  // 海报渲染器有自己的一套「印刷」配色（纸/墨/印金），与 App 主题无关；
+  // ADR-ARCH-080 把它的画布原语拆到 SharePosterCanvasPrimitives.kt，豁免要跟着扩。
+  const COLOR_SOURCE_EXEMPT = new Set([
+    'ui/foundation/LedgerTokens.kt',
+    'SharePosterRenderer.kt',
+    'SharePosterCanvasPrimitives.kt',
+  ]);
   const stripComments = (source) => source
     .replace(/\/\*[\s\S]*?\*\//gu, (block) => block.replace(/[^\n]/gu, ' '))
     .replace(/\/\/[^\n]*/gu, (line) => ' '.repeat(line.length));
@@ -6169,8 +6444,7 @@ test('Android 挂件与正文共用同一套配色', () => {
 });
 
 test('Android 额度条按剩余量着色，与原型同一套阈值', () => {
-  const logic = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'LedgerUiLogic.kt'));
+  const logic = readAndroidLogicSources();
   const androidUi = readAndroidDashboardUi();
 
   // 原型 T10.79 就改成按剩余量分档了，Compose 一直停在厂商状态色：
@@ -6198,37 +6472,19 @@ test('Android 额度条按剩余量着色，与原型同一套阈值', () => {
   assert.match(bar, /severity == QuotaSeverity\.Critical && !degraded[\s\S]{0,160}?Modifier\.border/u,
     '见底档缺少非颜色线索');
   // 读屏也要听得到同一件事。
-  assert.match(androidUi, /severity\?\.let \{ "\$label（\$\{it\.label\}）" \}/u, '读屏描述里没有档位名');
-  assert.match(logic, /Healthy\("额度充足"\),\s*Warning\("额度偏紧"\),\s*Critical\("额度告急"\)/u);
+  // 档位名走资源（ADR-ARCH-375）：整句模板是 `%1$s（%2$s）`。
+  assert.match(androidUi, /severity[\s\S]{0,200}?R\.string\.quota_value_with_severity[\s\S]{0,120}?it\.labelRes/u, '读屏描述里没有档位名');
+  // 档位名进了资源（ADR-ARCH-375），锚点改成资源 id 的顺序。
+  assert.match(
+    logic,
+    /Healthy\(R\.string\.quota_severity_healthy\),\s*Warning\(R\.string\.quota_severity_warning\),\s*Critical\(R\.string\.quota_severity_critical\)/u
+  );
 });
 
-test('Android 原型趋势图带真实时间刻度，单值指标走网格', () => {
-  const tsx = readSource(path.join(process.cwd(), 'src', 'prototypes', 'AndroidDashboardPrototype.tsx'));
-
-  // 此前 xAxis.show = false：图上没有任何时间参照，正下方却写着「峰值位于 10:00」。
-  assert.match(tsx, /axisLabels: string\[\];/);
-  assert.match(tsx, /axisLabels: \['00:00',/);
-  // 只约束手机端的同期趋势图。摆件的迷你走势（makeAmbientTrendOption）是远看的
-  // 装饰性 sparkline，本来就不该有刻度，不在此列。
-  const trendOption = tsx.slice(tsx.indexOf('function makeTrendOption'), tsx.indexOf('function makeSourceOption'));
-  // 只看 xAxis 自身有没有被整体隐藏；axisTick 与 yAxis 的 show:false 是有意的。
-  const xAxisBlock = trendOption.slice(trendOption.indexOf('xAxis: {'), trendOption.indexOf('yAxis:'));
-  assert.doesNotMatch(xAxisBlock, /^\s{6}show: false,/mu, '同期趋势图不得再隐藏 X 轴');
-  assert.match(xAxisBlock, /data: fixture\.axisLabels,/);
-  assert.match(xAxisBlock, /interval:/u, '手机宽度放不下 12 个刻度，必须有抽稀策略');
-  assert.match(trendOption, /bottom: 18/u, '需要给刻度留出行高');
-
-  // 洞察页三个单值指标必须在同一个 2 列网格里，而不是三张整宽卡片。
-  const grid = tsx.slice(tsx.indexOf('<div className="prototype-kpi-grid">'), tsx.indexOf('</div>', tsx.indexOf('<div className="prototype-kpi-grid">')));
-  assert.equal((grid.match(/<KpiCard /gu) || []).length, 3);
-});
-
-// T10.83：Claude 额度接入必须能自己说清「接没接上」。
-// 立项实测：用户两个开关都开着、界面只显示 10 天前的陈旧值，而 ~/.claude/settings.json
-// 里根本没有 statusLine —— 界面既不检查也不提示，只给一行无法直接使用的 JSON 片段。
 test('Claude 接入方式给出完整可粘贴的 statusLine 对象与目标文件路径', () => {
   const quota = readQuotaSectionWithCopy();
-  const commands = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'commands', 'mod.rs'));
+  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
+  const commands = readCommandSources();
 
   // 后端必须能产出带 statusLine 外层与 type 的完整对象，而不只是 "command" 片段。
   assert.match(commands, /fn statusline_settings_block/u);
@@ -6263,7 +6519,7 @@ test('额度来源状态卡五种状态各有文案与色调，Claude 没接上�
 });
 
 test('内置 /usage 探针在 Windows 上认得 npm 生成的 shim 并列出实际候选', () => {
-  const rust = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'mod.rs'));
+  const rust = readQuotaBackendSources();
   const quota = readQuotaSectionWithCopy();
 
   // npm 在 Windows 上只生成 claude / claude.cmd / claude.ps1，没有 .exe；
@@ -6347,9 +6603,10 @@ test('两块桌面挂件有唯一的名字，侧栏不再重复托盘的点击�
 
   // 命名收口：弹层一律叫「托盘挂件」，常驻那块一律叫「桌面小组件」。
   // widget_open_at_startup 打开的是前者，旧文案「启动时显示桌面挂件」指错了对象。
-  assert.match(widgetSection, /title="托盘挂件"/);
-  assert.match(widgetSection, /title="桌面小组件"/);
-  assert.match(widgetSection, /label="启动时直接钉住托盘挂件"/);
+  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
+  assert.match(widgetSection, /widgetSection\.popover\.cardTitle/);
+  assert.match(widgetSection, /widgetSection\.desktop\.cardTitle/);
+  assert.match(widgetSection, /widgetSection\.popover\.pinOnLaunch\.label/);
   // 只禁 JSX 上的旧标签；正文注释里为了说明这次改名，仍要允许提到旧文案。
   assert.doesNotMatch(widgetSection, /label="启动时显示桌面挂件"/);
   assert.match(nativeSource, /"显示 \/ 隐藏托盘挂件"/);
@@ -6472,7 +6729,7 @@ test('托盘悬停要先停留才弹出，停留时长两端同源', () => {
   // 默认值必须落在给出的选项里，否则下拉框一打开就是「自定义」。
   assert.ok(TRAY_HOVER_DELAY_CHOICES.some((item) => item.ms === DEFAULT_TRAY_HOVER_DELAY_MS));
   assert.deepEqual(TRAY_HOVER_DELAY_CHOICES.map((item) => item.ms), [0, 250, 450, 900]);
-  assert.ok(widgetSection.includes('aria-label="托盘挂件停留多久才弹出"'));
+  assert.ok(widgetSection.includes("widgetSection.popoverDelay.aria"));
 });
 
 test('Android 空图表说人话，不画占位横线', () => {
@@ -6496,30 +6753,49 @@ test('Android 空图表说人话，不画占位横线', () => {
 });
 
 test('Android 金额千分位与整数一致，只有一份金额格式化', () => {
-  const logic = readSource(path.join(ANDROID_MOBILE_DIR, 'LedgerUiLogic.kt'));
+  const logic = readAndroidLogicSources();
 
   // 首屏同一张卡里并排出现 `4,321` 和 `¥128640.34`——App 里两个金额格式化器分叉了：
   // dailyAmountLabel 走 %,.2f，CurrencyUnit.format 走 %.2f。
   // T10.207：应用、摆件、小组件与海报收成一个出口 formatCurrencyAmount（T10.154 §4.1 Android 行）。
-  const amount = logic.slice(
-    logic.indexOf('internal fun formatCurrencyAmount('), logic.indexOf('internal fun formatSignedCurrencyAmount('));
+  const amount = between(logic, 'internal fun formatCurrencyAmount(', 'internal fun formatSignedCurrencyAmount(');
   assert.match(amount, /String\.format\(Locale\.US, "%s%,\.2f", symbol, value\)/u, '唯一的金额格式化丢了千分位');
   assert.doesNotMatch(logic, /String\.format\(Locale\.US, "%s%\.2f"/u, '又出现了不带千分位的金额格式化');
   assert.equal((logic.match(/"%s%,\.2f"/gu) || []).length, 1, '金额格式化又分叉成了多份');
-  assert.match(logic, /fun format\([\s\S]{0,200}?\): String = formatCostForDisplay\(usdAmount, exchangeRate, masked, this\)/u,
-    'CurrencyUnit.format 没走共用出口');
-  const daily = logic.slice(
-    logic.indexOf('internal fun dailyAmountLabel('), logic.indexOf('internal data class RecentDailyActivityRow('));
-  assert.match(daily, /val text = formatCurrencyAmount\(amount, currency\)/u, 'dailyAmountLabel 没走共用出口');
+  assert.match(
+    logic,
+    /fun format\([\s\S]{0,200}?\): String\? = formatCostForDisplayOrNull\(usdAmount, exchangeRate, masked, this\)/u,
+    'CurrencyUnit.format 没走共用出口'
+  );
+  const daily = between(logic, 'internal fun dailyAmountLabel(', 'internal data class RecentDailyActivityRow(');
+  // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍然是同一个 formatCurrencyAmountOrNull。
+  assert.match(
+    daily,
+    /val text = formatCurrencyAmountOrNull\(amount, currency\) \?: return unavailable/u,
+    'dailyAmountLabel 没走共用出口'
+  );
   assert.doesNotMatch(daily, /String\.format/u, 'dailyAmountLabel 又自己格式化金额');
   // 小组件与海报不再各写一份不带千分位的 ¥%.2f。
   const widgetModel = readSource(path.join(ANDROID_MOBILE_DIR, 'widget', 'WidgetModel.kt'));
-  assert.match(widgetModel,
-    /internal fun formatCny\(value: Double\?, masked: Boolean = false\): String =\s*if \(masked\) "¥\*\*\*\.\*" else formatCurrencyAmount\(value, CurrencyUnit\.CNY\)/u,
-    '小组件金额没走共用出口');
-  const poster = readSource(path.join(ANDROID_MOBILE_DIR, 'SharePosterRenderer.kt'));
-  assert.match(poster, /internal fun formatNetSavedCny\(value: Double\): String = formatCurrencyAmount\(value, CurrencyUnit\.CNY\)/u,
-    '海报金额没走共用出口');
+  // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍是同一个 formatCurrencyAmountOrNull。
+  assert.match(
+    widgetModel,
+    /internal fun formatCnyOrNull\(value: Double\?, masked: Boolean = false\): String\? =\s*if \(masked\) "¥\*\*\*\.\*" else formatCurrencyAmountOrNull\(value, CurrencyUnit\.CNY\)/u,
+    '小组件金额没走共用出口'
+  );
+  // 海报的文案/格式化按 ADR-ARCH-080 拆到 SharePosterCopyFormatting.kt：读 SharePoster*.kt 全集，
+  // 免得下次再拆一次就假失败。
+  const poster = fs.readdirSync(ANDROID_MOBILE_DIR)
+    .filter((name) => /^SharePoster.*\.kt$/.test(name))
+    .sort()
+    .map((name) => readSource(path.join(ANDROID_MOBILE_DIR, name)))
+    .join('\n');
+  // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍是同一个 formatCurrencyAmountOrNull。
+  assert.match(
+    poster,
+    /internal fun formatNetSavedCnyOrNull\(value: Double\): String\? =\s*formatCurrencyAmountOrNull\(value, CurrencyUnit\.CNY\)/u,
+    '海报金额没走共用出口'
+  );
   assert.doesNotMatch(withoutComments(widgetModel + poster), /String\.format\([^)]*"¥%/u, '小组件或海报又自己格式化人民币');
 });
 
@@ -6531,12 +6807,13 @@ test('Android 额度行副标题写窗口，不复述状态词', () => {
   // 元数据行是「$statusText · 更新于 …」，副标题此前非 Ok 时也写 statusText，
   // 于是同一个词在三行之内出现两次（四种非 Ok 状态都如此），窗口标签反被挤掉——
   // 数据一转历史，就再也看不出这个百分比说的是 5 小时还是每周。
-  assert.match(row, /Text\(\s*window\.localizedCompactWindowLabel\(providerName\),\s*color = palette\.faint,/u,
+  // 熵治理 260（ADR-ARCH-235）：渲染 API 换成 `renderCompactWindowLabel(res, providerName)`，守的语义不变。
+  assert.match(row, /Text\(\s*window\.renderCompactWindowLabel\(res, providerName\),\s*color = palette\.faint,/u,
     '额度行副标题没有固定写窗口标签');
   assert.doesNotMatch(row, /\} else \{\s*statusText\s*\},/u, '额度行副标题又开始复述状态词');
   // 状态词只许出现在语义描述与元数据行；副标题那一段里不许有。
   const subtitle = withoutComments(
-    row.slice(row.indexOf('Column(Modifier.weight(1f))'), row.indexOf('if (remainingFraction != null)')));
+    between(row, 'Column(Modifier.weight(1f))', 'if (remainingFraction != null)'));
   assert.ok(subtitle.length > 0, '找不到额度行副标题那一段');
   assert.doesNotMatch(subtitle, /statusText/u, '额度行副标题又开始复述状态词');
 });
@@ -6596,16 +6873,16 @@ test('Android 额度页外层只写到分钟，完整时间戳留在详情', () 
   // 那里已经有三份（云端投影 / 观测 / 抓取）。
   const header = withoutComments(quotaItems.slice(headerStart, headerEnd));
   assert.ok(header.length > 0, '找不到额度页顶栏');
-  assert.match(header, /timestamp = v2ShortDateTime\(quota\.snapshot\.generatedAt\)/u,
+  // ADR-ARCH-281 起 `v2ShortDateTime` 解析不出来时返回 null，要多传 `Resources` 才拿到一句话。
+  assert.match(header, /timestamp = v2ShortDateTime\(quota\.snapshot\.generatedAt, LocalContext\.current\.resources\)/u,
     '额度页外层又用回了完整时间戳');
   assert.doesNotMatch(header, /quotaFullTimestamp/u, '额度页外层又用回了完整时间戳');
 
   // 详情抽屉那三处必须还在，别把「挪进详情」做成「两处都删」。
   // 详情抽屉自 T10.143f 起是 ui/quota/V2ProviderCard.kt 的 V2QuotaProviderDetails。
   const detailsSource = androidUiDeclaration('V2QuotaProviderDetails');
-  const details = detailsSource.slice(
-    detailsSource.indexOf('Text("云端投影'),
-    detailsSource.indexOf('if (provider.windows.isEmpty())'));
+  // 文案已进资源（ADR-ARCH-244），锚点跟着换成资源引用本身。
+  const details = between(detailsSource, 'quota_cloud_projection', 'if (provider.windows.isEmpty())');
   assert.equal((details.match(/quotaFullTimestamp\(/gu) || []).length, 4,
     '详情抽屉里的完整时间戳数量变了');
 });
@@ -6623,9 +6900,9 @@ test('Android 额度窗口的重置与状态合成一行', () => {
   // T10.217 在同一 FlowRow 前置档位词，顺序为「档位 · 重置 · 状态」；窄屏或大字体由
   // FlowRow 自己折行，不能重新拆成彼此独立的固定行。
   assert.match(win,
-    /FlowRow\([\s\S]{0,240}?severity\?\.let[\s\S]{0,520}?Text\(\s*compactResetText[\s\S]{0,800}?presentation\.status\.localizedLabel\(\)/u,
+    /FlowRow\([\s\S]{0,240}?severity\?\.let[\s\S]{0,520}?Text\(\s*compactResetText[\s\S]{0,800}?presentation\.status\.renderLabel\(androidRes\)/u,
     '档位、重置与状态又拆回不同布局');
-  assert.match(win, /Text\(\s*if \(presentation\.status == QuotaWindowStatus\.Stale\)[\s\S]{0,320}?历史数据 · 观测[\s\S]{0,180}?presentation\.status\.localizedLabel\(\)[\s\S]{0,120}?color = statusColor/u,
+  assert.match(win, /Text\(\s*if \(presentation\.status == QuotaWindowStatus\.Stale\)[\s\S]{0,320}?quota_history_observed[\s\S]{0,180}?presentation\.status\.renderLabel\(androidRes\)[\s\S]{0,120}?color = statusColor/u,
     '窗口状态不见了');
   // 两句仍分开着色：状态是琥珀色信号，不能被并进灰色注脚。
   assert.match(win, /Text\(\s*compactResetText, color = palette\.faint/u, '重置时间不该用状态色');
@@ -6646,8 +6923,17 @@ test('Android 空态不把「没有数据」说成「你条件设错了」', () 
   assert.match(empty, /state\.query\.machines\.isNotEmpty\(\)/u, '明细空态漏了设备筛选');
   assert.match(empty, /state\.query\.tools\.isNotEmpty\(\)/u, '明细空态漏了工具筛选');
   assert.match(empty, /state\.query\.models\.isNotEmpty\(\)/u, '明细空态漏了模型筛选');
-  assert.match(empty, /if \(narrowed\) "没有匹配明细" else "当前范围没有明细"/u, '明细空态标题没有分支');
-  assert.match(empty, /if \(narrowed\) "调整筛选或搜索词后再试。" else/u, '明细空态提示没有分支');
+  // ADR-ARCH-311 起空态文案进资源，断言跟着断「取哪一个键」——分支结构没变。
+  assert.match(
+    empty,
+    /if \(narrowed\) stringResource\(R\.string\.dashboard_no_details\) else stringResource\(R\.string\.dashboard_no_details_range\)/u,
+    '明细空态标题没有分支'
+  );
+  assert.match(
+    empty,
+    /if \(narrowed\) stringResource\(R\.string\.dashboard_no_details_hint\) else/u,
+    '明细空态提示没有分支'
+  );
 });
 
 test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆盖', () => {
@@ -6670,8 +6956,8 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
   // T10.208（A1 导航壳，root 决定 V-Q3「筛选入口并入顶栏副标题」）把这行摘要从独立一行
   // V2QueryContext 并进了 V2TopBar 的 subtitle 参数，取值逻辑抽成纯函数 v2TopBarSubtitle
   // （ui/navigation/V2TopBar.kt）方便单测，调用点（LedgerDashboardV2Screen）只传参、不重复
-  // 写分支。V2QueryContext 函数本身没删（供其它契约按声明计数），只是没人再调用。断言跟着
-  // 并入后的新落点走，「概览/洞察/下钻共用、额度不继承」这条不变量本身没有变。
+  // 写分支。V2QueryContext 整份文件已删除（ADR-ARCH-408：它是被替代的旧实现，不是未接线的零件），
+  // 断言跟着并入后的新落点走，「概览/洞察/下钻共用、额度不继承」这条不变量本身没有变。
   const topBarSubtitle = androidUiDeclaration('v2TopBarSubtitle');
   assert.match(topBarSubtitle,
     /destination == MobileDestination\.Quota -> ""[\s\S]*?else -> querySummary/u,
@@ -6679,15 +6965,26 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
   const screen = androidUiDeclaration('LedgerDashboardV2Screen');
   assert.match(screen, /subtitle = v2TopBarSubtitle\(/u,
     '顶栏副标题不再调用 v2TopBarSubtitle（或摘要改读了别的查询）');
-  assert.match(androidUiDeclaration('V2QueryContext'), /Text\(\s*dashboardQuerySummary\(query\),/u,
-    '查询摘要不再显示当前查询');
+  // ADR-ARCH-303 起摘要函数收 `TextLookup`（纯逻辑层拿不到 `Resources`），锚点跟着换成带通道的调用。
+  // 「摘要显示当前查询」这条原先锚在 V2QueryContext 上；它删除后锚到真正渲染摘要的调用点。
+  assert.match(
+    screen,
+    /dashboardQuerySummary\(state\.query, ResourceTextLookup\(/u,
+    '查询摘要不再显示当前查询'
+  );
   const auditPresentation = readSource(path.join(ANDROID_MOBILE_DIR, 'AuditPresentation.kt'));
-  assert.match(auditPresentation, /dashboardQuerySummary\(query: DashboardQuery\): String = buildList \{\s*add\(dashboardRangeLabel\(query\)\)/u,
-    '查询摘要不再以日期范围开头');
+  assert.match(
+    auditPresentation,
+    /dashboardQuerySummary\(query: DashboardQuery, look: TextLookup\): String = buildList \{\s*add\(dashboardRangeLabel\(query, look\)\)/u,
+    '查询摘要不再以日期范围开头'
+  );
   const calendarCard = androidUiDeclaration('V2InsightCalendarCard');
-  assert.match(calendarCard,
-    /"全局用量日历"[\s\S]*?V2HeatmapScaleLegend\(palette\)[\s\S]*?V2CalendarMonthGrid\(/u,
-    '全局日历必须在月历前保留色阶与当前查询描边图例');
+  // ADR-ARCH-332 起标题进资源，顺序契约（标题 → 色阶 → 月历）不变。
+  assert.match(
+    calendarCard,
+    /R\.string\.calendar_global_title[\s\S]*?V2HeatmapScaleLegend\(palette\)[\s\S]*?V2CalendarMonthGrid\(/u,
+    '全局日历必须在月历前保留色阶与当前查询描边图例'
+  );
   assert.doesNotMatch(calendarCard, /颜色深浅表示有效 Token 用量|点击月份选日，查看用量与费用/u,
     '全局日历不应在图例和可点击月份之外重复解释同一操作');
   assert.doesNotMatch(insights, /dashboardRangeLabel\(state\.dayReviewReturn/u,
@@ -6699,8 +6996,38 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
   const summary = withoutComments(androidUiDeclaration('V2CalendarSummary'));
   assert.doesNotMatch(summary, /coverageLabel/u, '活跃日历卡又开始重复覆盖区间');
   // 但「按日复盘」那一份必须还在，别把「只写一次」做成「一次都不写」。
-  assert.match(calendarCard, /\$\{axis\.selectableStart\} 至 \$\{axis\.selectableEnd\} · \$\{axis\.timezone\}/u,
-    '按日复盘卡丢了覆盖区间');
+  // ADR-ARCH-326 起覆盖区间进了 `heatmap_year_summary` 模板，断言跟着断「五个占位符都在」。
+  assert.match(
+    calendarCard,
+    /R\.string\.heatmap_year_summary,[\s\S]{0,240}?axis\.selectableStart\.toString\(\)[\s\S]{0,120}?axis\.selectableEnd\.toString\(\)[\s\S]{0,120}?axis\.timezone\.orEmpty\(\)/u,
+    '按日复盘卡丢了覆盖区间'
+  );
+});
+
+test('Android 大号额度数值按语义拆分次级标签，不嗅探渲染后的中文', () => {
+  // ADR-ARCH-256：以前是 `raw.startsWith("可用 ")` / `raw.removePrefix("可用 ")`，英文界面
+  // （`5 h available`）下整个失效。现在判断只看 `QuotaValueText.Available`，词从资源取。
+  const card = readSource(path.join(
+    process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile',
+    'ui', 'quota', 'V2ProviderCard.kt'));
+  const headline = between(card, 'internal fun quotaHeadlinePresentation(', 'private fun V2QuotaHeadlineWithQualifier');
+  assert.match(headline, /text is QuotaValueText\.Available/u, '没有按语义判断「可用」');
+  assert.match(headline, /R\.string\.quota_value_available_word/u, '「可用」这个词没有走资源');
+  assert.doesNotMatch(headline, /startsWith\("可用|removePrefix\("可用/u, '又在嗅探渲染好的中文');
+});
+
+test('Android 明细点击提示按身份派生标题，两种身份指向不同资源', () => {
+  // 每晚评审 P1-4：两条 JVM 用例原本都只断「身份枚举」，把标题传错、或把动作名整个丢掉仍然绿。
+  // JVM 里拿不到 Resources（资源桩所有 id 都是 0），所以「两种身份指向不同标题」改在这里读源码守。
+  const row = readSource(path.join(
+    process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile',
+    'ui', 'details', 'V2DetailRow.kt'));
+  const resolver = between(row, 'internal fun v2DetailDialogTitleRes(', 'internal fun v2DetailDialogTitle(');
+  assert.match(resolver, /V2DetailDialogKind\.CloudAggregate -> R\.string\.detail_dialog_aggregate/u);
+  assert.match(resolver, /V2DetailDialogKind\.Session -> R\.string\.detail_dialog_session/u);
+  // 点击提示必须由「模板 + 标题」组成，而不是自己再写一句。
+  assert.match(row, /res\.getString\(R\.string\.detail_open\), v2DetailDialogTitle\(kind, res\)/u,
+    '点击提示没有从弹窗标题派生');
 });
 
 test('Android 构成环没有来源时说「暂无构成」，不写「未显示 100%」', () => {
@@ -6713,11 +7040,12 @@ test('Android 构成环没有来源时说「暂无构成」，不写「未显示
   // 旧写法用的是 segments.isEmpty()，接不住这个状态。
   assert.match(donut, /val hasBreakdown = presentation\.segments\.any \{ it\.sourceIndex != null \}/u,
     '构成环没有区分「有段落」与「有构成」');
-  assert.match(donut, /!hasBreakdown -> "暂无构成"/u, '构成环圆心没有空态');
-  assert.match(donut, /!hasBreakdown -> "暂无来源构成"/u, '构成环读屏描述没有空态');
-  assert.match(donut, /if \(hasBreakdown\) \{[\s\S]{0,260}?Text\("未显示 \$\{v2Share/u,
+  // 文案已进资源（ADR-ARCH-246）：守「空态走哪个键」，措辞归 resources。
+  assert.match(donut, /!hasBreakdown -> res\.getString\(R\.string\.donut_empty\)/u, '构成环圆心没有空态');
+  assert.match(donut, /!hasBreakdown -> res\.getString\(R\.string\.donut_a11y_empty\)/u, '构成环读屏描述没有空态');
+  assert.match(donut, /if \(hasBreakdown\) \{[\s\S]{0,400}?Text\(res\.getString\(R\.string\.donut_hidden/u,
     '「未显示 X%」又会在没有构成时出现');
-  assert.doesNotMatch(donut, /presentation\.segments\.isEmpty\(\) -> "暂无/u, '构成环又用回了 segments.isEmpty()');
+  assert.doesNotMatch(donut, /presentation\.segments\.isEmpty\(\) ->/u, '构成环又用回了 segments.isEmpty()');
 });
 
 test('Android 设置页不替别的屏改口：断网时不写「已连接／已同步」', () => {
@@ -6728,9 +7056,11 @@ test('Android 设置页不替别的屏改口：断网时不写「已连接／已
   // 断网走查时这两行写着「已连接 / 已同步」，而顶栏正写着「网络不可用」、
   // 额度页正写着「本机历史快照」。同一个 App 的三屏不能互相打脸。
   assert.doesNotMatch(settings, /"已连接"/u, '设置页又断言起了连接状态');
-  assert.match(settings, /contractVersion \?: 1\) >= 2\) "已启用" else "兼容模式"/u,
+  // 文案已进资源（ADR-ARCH-239），断言跟着看「走哪个键」：契约版本与连接状态仍是两件事，
+  // 历史快照与已同步仍是两种说法。
+  assert.match(settings, /contractVersion \?: 1\) >= 2\) res\.getString\(R\.string\.me_contract_enabled\) else res\.getString\(R\.string\.me_contract_compat\)/u,
     'Stats v2 那行说的是契约版本，不是连接');
-  assert.match(settings, /is QuotaUiState\.Available -> if \(quota\.showingCachedData\) "本机历史快照" else "已同步"/u,
+  assert.match(settings, /is QuotaUiState\.Available -> if \(quota\.showingCachedData\) res\.getString\(R\.string\.me_quota_local_snapshot\) else res\.getString\(R\.string\.me_quota_synced\)/u,
     '额度快照那行没有区分历史快照与已同步');
 });
 
@@ -6857,7 +7187,7 @@ test('Android 全屏节奏档的图例与时刻轴不替不存在的曲线背书
   const guard = pulse.indexOf('if (series.current.isNotEmpty()) {');
   assert.ok(guard > 0, '全屏节奏档的图例/时刻轴没有空态保护');
   assert.ok(
-    pulse.indexOf('V2LineLegend(palette.blue, false, "本期"') > guard,
+    pulse.indexOf('V2LineLegend(palette.blue, false, stringResource(R.string.ambient_legend_current)') > guard,
     '本期图例跑到了空态保护之外',
   );
   assert.ok(
@@ -6932,15 +7262,85 @@ test('R-30 (T10.177 + T10.187): Android LedgerTokens.kt 的图表 8 槽与「其
 
 test('settings pages draw compact controls inside a 44px target (GLB-03)', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'styles', 'settings-pages.css'));
-  const main = readSource(path.join(process.cwd(), 'src', 'main.tsx'));
+  const appCss = readSource(path.join(process.cwd(), 'src', 'styles', 'app.css'));
   // Loaded after the shared surfaces so it wins over index.css and the lazy section sheets.
-  assert.match(main, /import '\.\/styles\/surfaces\.css';\nimport '\.\/styles\/settings-pages\.css';/);
+  assert.match(appCss, /@import '\.\/surfaces\.css';\n@import '\.\/settings-pages\.css';/);
   assert.match(css, /\.settings-directory-search \{[^}]*height: 44px;/);
   assert.match(css, /\.settings-directory-list > button \{[^}]*min-height: 44px;/);
   assert.match(css, /:is\(\.settings-input, \.settings-number, \.settings-select\) \{[^}]*height: 44px;[^}]*border: 6px solid transparent;/);
   assert.match(css, /:is\(\.primary-inline, \.secondary-inline, \.ghost-inline, \.danger-inline\) \{[^}]*min-height: 44px;/);
   assert.match(css, /:is\(\.primary-inline, \.secondary-inline, \.ghost-inline, \.danger-inline\)::before \{[^}]*inset: 6px 0;/);
   assert.match(css, /\.settings-input-affix \{[^}]*width: 44px;[^}]*height: 44px;/);
-  assert.match(css, /\.share-modal-close \{[^}]*width: 44px;[^}]*height: 44px;/);
-  assert.match(css, /\.share-privacy-toggle \{[^}]*min-height: 44px;/);
+  // 分享弹窗的紧凑控件已随它的样式表迁走（ADR-ARCH-016），触控下限仍要 44px。
+  const shareCard = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
+  assert.match(shareCard, /\.share-modal-close \{[^}]*width: 44px;[^}]*height: 44px;/);
+  assert.match(shareCard, /\.share-privacy-toggle \{[^}]*min-height: 44px;/);
+});
+
+test('安卓 KPI 占比的中英文模板都把同一个分母说在正确的位置', () => {
+  // 调用点是 `getString(kpi_share_of, 口径名, 百分比)`（V2KpiGrid.kt）。中文语序是「占<口径> <百分比>」，
+  // 英文语序是「<百分比> of <口径>」——两条模板的参数顺序因此不同，**任何一个漏改都会显示成
+  // 「Effective of 50%」而不是「50% of Effective」**。这里按位置替换后直接比对最终文案，
+  // 只断言模板里有没有 `%1$s` 是抓不到这种错的。
+  const androidRoot = path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'res');
+  const readTemplate = (locale, key) => {
+    const xml = readSource(path.join(androidRoot, locale, 'strings.xml'));
+    const match = new RegExp(`<string name="${key}">([^<]*)</string>`, 'u').exec(xml);
+    assert.ok(match, `${locale} 缺少 ${key}`);
+    return match[1];
+  };
+  const render = (template, args) => template.replace(/%(\d)\$s/gu, (_, index) => args[Number(index) - 1]);
+  const denominator = '有效';
+  const percent = '50%';
+  const enDenominator = 'Effective';
+  assert.equal(render(readTemplate('values', 'kpi_share_of'), [denominator, percent]), '占有效 50%');
+  assert.equal(render(readTemplate('values-en', 'kpi_share_of'), [enDenominator, percent]), '50% of Effective');
+  assert.equal(render(readTemplate('values-en', 'kpi_share_of_all'), [percent]), '50% of all');
+});
+
+test('Android 摆件每一档的墨水屏摘要与彩色摘要不得雷同', () => {
+  // ADR-ARCH-288 起文案进资源，`AmbientModeTest` 在 JVM 里拿不到 Resources（离线 R 桩的 id 全是 0），
+  // 所以「五档各有各的墨水屏说明」这条改由资源文本守：五个 `*_eink` 必须两两不同，
+  // 且每一档的 eink 文案不能与它自己的彩色摘要一模一样（那样打开墨水屏开关等于没变化）。
+  const resDir = path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'res');
+  const xml = fs.readFileSync(path.join(resDir, 'values', 'strings.xml'), 'utf8');
+  const values = new Map();
+  for (const m of xml.matchAll(/<string name="([a-z0-9_]+)"[^>]*>([\s\S]*?)<\/string>/gu)) {
+    values.set(m[1], m[2].trim());
+  }
+  const modes = ['glance', 'pulse', 'console', 'quota_wall', 'ledger'];
+  const eink = modes.map((mode) => values.get(`ambient_mode_${mode}_eink`));
+  assert.equal(eink.filter(Boolean).length, modes.length, '五档都要有墨水屏摘要资源');
+  assert.equal(new Set(eink).size, modes.length, '五档的墨水屏摘要必须两两不同');
+  for (const mode of modes) {
+    assert.notEqual(
+      values.get(`ambient_mode_${mode}_eink`),
+      values.get(`ambient_mode_${mode}_summary`),
+      `${mode} 的墨水屏摘要与彩色摘要雷同`
+    );
+  }
+});
+
+test('路由权重的上限与未知 Agent 的兜底名在跨端必须一致', () => {
+  // MAX_WEIGHT：TS 侧做输入框 max 限制，Rust 侧校验同一份权重。
+  // 漂开时用户能填 150、前端放行，后端拒绝——表现为「保存路由时报权重超范围」。
+  const rustRouting = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'gateway', 'routing.rs'));
+  const tsHelpers = readSource(path.join(process.cwd(), 'src', 'features', 'gateway', 'helpers.ts'));
+  const rustWeight = /const MAX_WEIGHT: u32 = (\d+);/.exec(rustRouting)?.[1];
+  const tsWeight = /export const MAX_WEIGHT = (\d+);/.exec(tsHelpers)?.[1];
+  assert.ok(rustWeight && tsWeight, 'MAX_WEIGHT 两端都要有');
+  assert.equal(rustWeight, tsWeight, 'MAX_WEIGHT 两端不一致');
+
+  // UNKNOWN_AGENT：Rust 发布快照时填这个兜底名，安卓读快照时用它判断
+  // 「这条 flow 的 agent 未知」并改显示为「请求」。漂开时安卓会把正常 agent
+  // 误判为未知（或把未知当成正常 agent 显示）。
+  const rustPublish = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'routing_publish.rs'));
+  const kotlinSnapshots = readSource(path.join(
+    process.cwd(),
+    'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'routing', 'RoutingSnapshots.kt',
+  ));
+  const rustAgent = /const UNKNOWN_AGENT: &str = "([^"]+)";/.exec(rustPublish)?.[1];
+  const kotlinAgent = /const val UNKNOWN_AGENT = "([^"]+)"/.exec(kotlinSnapshots)?.[1];
+  assert.ok(rustAgent && kotlinAgent, 'UNKNOWN_AGENT 两端都要有');
+  assert.equal(rustAgent, kotlinAgent, 'UNKNOWN_AGENT 两端不一致');
 });

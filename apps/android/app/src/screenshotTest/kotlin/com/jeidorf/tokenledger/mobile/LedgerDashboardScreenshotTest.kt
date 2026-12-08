@@ -1,18 +1,24 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.calendar.V2InsightCalendarPreviewContent
+import com.jeidorf.tokenledger.mobile.ui.controls.V2CustomRangeDialogPreviewContent
+import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
+import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
+import com.jeidorf.tokenledger.mobile.ui.sources.V2ModelDistributionPreviewContent
 import android.content.res.Configuration
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.ui.me.V2MePage
 import java.time.Instant
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * A deliberately small visual matrix: the accepted target, two fixed-top-bar refresh states,
@@ -27,7 +33,7 @@ import java.time.Instant
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboard390Screenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Dark)
@@ -40,7 +46,7 @@ fun LedgerDashboard390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongSourceIdentitiesScreenshot() {
     LedgerDashboardPreviewHost(
@@ -56,7 +62,7 @@ fun LedgerDashboardLongSourceIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongSourceIdentitiesOverviewScreenshot() {
     LedgerDashboardPreviewHost(
@@ -73,7 +79,7 @@ fun LedgerDashboardLongSourceIdentitiesOverviewScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongSourceIdentitiesLargeTextScreenshot() {
     LedgerDashboardPreviewHost(
@@ -91,7 +97,7 @@ fun LedgerDashboardLongSourceIdentitiesLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongQuotaSummaryIdentity390Screenshot() {
     LedgerDashboardPreviewHost(
@@ -148,7 +154,7 @@ private fun ledgerLongSourceIdentitySnapshotFixture(): DashboardUiState {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongDetailIdentitiesScreenshot() {
     LedgerDashboardPreviewHost(
@@ -167,7 +173,7 @@ fun LedgerDashboardLongDetailIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongDetailIdentitiesLargeTextScreenshot() {
     LedgerDashboardPreviewHost(
@@ -185,7 +191,7 @@ fun LedgerDashboardLongDetailIdentitiesLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLongEntityMachineIdentitiesScreenshot() {
     LedgerDashboardPreviewHost(
@@ -201,7 +207,7 @@ fun LedgerDashboardLongEntityMachineIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleLongQuotaIdentitiesScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -218,7 +224,7 @@ fun LowPowerDisplayAmbientConsoleLongQuotaIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleLongQuoteSourceScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -235,7 +241,7 @@ fun LowPowerDisplayAmbientConsoleLongQuoteSourceScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientLedgerLongQuotaIdentitiesScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -252,7 +258,7 @@ fun LowPowerDisplayAmbientLedgerLongQuotaIdentitiesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientLedgerLongQuoteSourceScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -269,7 +275,7 @@ fun LowPowerDisplayAmbientLedgerLongQuoteSourceScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientQuotaWallLongIdentitiesScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -368,12 +374,15 @@ private fun ledgerLongQuoteSourceSnapshotFixture(): DashboardUiState {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun SharePosterPicker390Screenshot() {
     val stats = requireNotNull(ledgerSnapshotFixture(range = RangeKey.Week).data)
     SharePosterPreviewHost(
         summary = buildShareSummary(
+            look = ResourceTextLookup(LocalContext.current.resources),
             stats = stats,
             range = RangeKey.Week,
             costMasked = false,
@@ -390,6 +399,8 @@ fun SharePosterPicker390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun ShareAchievementPoster390Screenshot() {
@@ -407,6 +418,8 @@ fun ShareAchievementPoster390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun ShareJournalPoster390Screenshot() {
@@ -424,6 +437,8 @@ fun ShareJournalPoster390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun ShareReceiptPoster390Screenshot() {
@@ -441,6 +456,8 @@ fun ShareReceiptPoster390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun ShareSignalPoster390Screenshot() {
@@ -456,12 +473,16 @@ fun ShareSignalPoster390Screenshot() {
  * renderer for the same 1080×1920 bitmap delivered to FileProvider, then captures it 1:1.
  */
 @PreviewTest
-@Preview(name = "Share scorecard export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share scorecard export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareScorecardExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Scorecard)
 
 @PreviewTest
-@Preview(name = "Share scorecard long hero export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share scorecard long hero export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareScorecardLongHeroExport1080Screenshot() = FullSharePosterExport(
     layout = ShareLayoutKey.Scorecard,
@@ -469,22 +490,30 @@ fun ShareScorecardLongHeroExport1080Screenshot() = FullSharePosterExport(
 )
 
 @PreviewTest
-@Preview(name = "Share journal export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share journal export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareJournalExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Journal)
 
 @PreviewTest
-@Preview(name = "Share achievement export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share achievement export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareAchievementExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Achievement)
 
 @PreviewTest
-@Preview(name = "Share receipt export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share receipt export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareReceiptExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Receipt)
 
 @PreviewTest
-@Preview(name = "Share receipt long hero export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share receipt long hero export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareReceiptLongHeroExport1080Screenshot() = FullSharePosterExport(
     layout = ShareLayoutKey.Receipt,
@@ -492,7 +521,9 @@ fun ShareReceiptLongHeroExport1080Screenshot() = FullSharePosterExport(
 )
 
 @PreviewTest
-@Preview(name = "Share receipt long row export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share receipt long row export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareReceiptLongRowExport1080Screenshot() = FullSharePosterExport(
     layout = ShareLayoutKey.Receipt,
@@ -500,7 +531,9 @@ fun ShareReceiptLongRowExport1080Screenshot() = FullSharePosterExport(
 )
 
 @PreviewTest
-@Preview(name = "Share signal export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160")
+@Preview(name = "Share signal export 1080x1920", device = "spec:width=1080dp,height=1920dp,dpi=160",
+    locale = "zh-rCN"
+)
 @Composable
 fun ShareSignalExport1080Screenshot() = FullSharePosterExport(ShareLayoutKey.Signal)
 
@@ -525,6 +558,8 @@ private fun FullSharePosterExport(layout: ShareLayoutKey, summary: ShareSummary 
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF5F5F8
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun SharePosterLight390Screenshot() {
@@ -543,6 +578,8 @@ fun SharePosterLight390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun SharePosterFontScale200Screenshot() {
@@ -553,9 +590,11 @@ fun SharePosterFontScale200Screenshot() {
     )
 }
 
+@Composable
 private fun screenshotShareSummary(): ShareSummary {
     val stats = requireNotNull(ledgerSnapshotFixture(range = RangeKey.Week).data)
     return buildShareSummary(
+        look = ResourceTextLookup(LocalContext.current.resources),
         stats = stats,
         range = RangeKey.Week,
         costMasked = false,
@@ -570,7 +609,7 @@ private fun screenshotShareSummary(): ShareSummary {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF4F5FA
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardRefreshing390Screenshot() {
     LedgerDashboardPreviewHost(
@@ -586,6 +625,8 @@ fun LedgerDashboardRefreshing390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF4F5FA
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun LedgerDashboardRefreshingFilterSheet390Screenshot() {
@@ -609,6 +650,8 @@ fun LedgerDashboardRefreshingFilterSheet390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun LedgerDashboardLongFilterIdentities390Screenshot() {
@@ -627,7 +670,7 @@ fun LedgerDashboardLongFilterIdentities390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardRefreshing320Screenshot() {
     LedgerDashboardPreviewHost(
@@ -643,7 +686,7 @@ fun LedgerDashboardRefreshing320Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardAllTokenScreenshot() {
     LedgerDashboardPreviewHost(
@@ -659,7 +702,7 @@ fun LedgerDashboardAllTokenScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardWeekComparisonScreenshot() {
     LedgerDashboardPreviewHost(
@@ -675,7 +718,7 @@ fun LedgerDashboardWeekComparisonScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardMonthComparisonScreenshot() {
     LedgerDashboardPreviewHost(
@@ -691,7 +734,7 @@ fun LedgerDashboardMonthComparisonScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardYearWithoutComparisonScreenshot() {
     LedgerDashboardPreviewHost(
@@ -707,7 +750,7 @@ fun LedgerDashboardYearWithoutComparisonScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboard320CompactScreenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Dark)
@@ -720,7 +763,7 @@ fun LedgerDashboard320CompactScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF4F5FA
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboard430LightScreenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Light)
@@ -734,7 +777,7 @@ fun LedgerDashboard430LightScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardFontScale200Screenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Dark)
@@ -747,7 +790,7 @@ fun LedgerDashboardFontScale200Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardEInkScreenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.EInk)
@@ -760,7 +803,7 @@ fun LedgerDashboardEInkScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardTabletRailScreenshot() {
     LedgerDashboardPreviewHost(LedgerAppearance.Dark)
@@ -773,7 +816,7 @@ fun LedgerDashboardTabletRailScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLandscapeScreenshot() {
     LedgerDashboardPreviewHost(
@@ -789,7 +832,7 @@ fun LedgerDashboardLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsScreenshot() {
     LedgerDashboardPreviewHost(
@@ -806,8 +849,8 @@ fun LedgerDashboardInsightsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
-@Preview(name = "Insights large values 320 font200", device = "spec:width=320dp,height=2200dp,dpi=160", fontScale = 2.0f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+, locale = "zh-rCN")
+@Preview(name = "Insights large values 320 font200", device = "spec:width=320dp,height=2200dp,dpi=160", fontScale = 2.0f, uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsDataBarsScreenshot() {
     LedgerDashboardPreviewHost(
@@ -824,7 +867,7 @@ fun LedgerDashboardInsightsDataBarsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsSourcesScreenshot() {
     LedgerDashboardPreviewHost(
@@ -841,7 +884,7 @@ fun LedgerDashboardInsightsSourcesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsSourcesCompactScreenshot() {
     LedgerDashboardPreviewHost(
@@ -859,7 +902,7 @@ fun LedgerDashboardInsightsSourcesCompactScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardModelAmountToggleScreenshot() {
     val stats = ledgerSnapshotFixture().visibleData ?: return
@@ -874,7 +917,7 @@ fun LedgerDashboardModelAmountToggleScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardModelMetricToggleLargeTextScreenshot() {
     val stats = ledgerSnapshotFixture().visibleData ?: return
@@ -888,7 +931,7 @@ fun LedgerDashboardModelMetricToggleLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsCalendarScreenshot() {
     LedgerDashboardPreviewHost(
@@ -905,7 +948,7 @@ fun LedgerDashboardInsightsCalendarScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsCalendarSelectedDayScreenshot() {
     val stats = ledgerSnapshotFixture(range = RangeKey.Month).visibleData ?: return
@@ -924,7 +967,7 @@ fun LedgerDashboardInsightsCalendarSelectedDayScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsCalendarSelectedDayLargeTextScreenshot() {
     val stats = ledgerSnapshotFixture(range = RangeKey.Month).visibleData ?: return
@@ -957,7 +1000,7 @@ fun LedgerDashboardCustomDateRangeDialogLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsCalendarUntrustedTimezoneScreenshot() {
     val base = ledgerSnapshotFixture()
@@ -978,7 +1021,7 @@ fun LedgerDashboardInsightsCalendarUntrustedTimezoneScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsPaginationErrorScreenshot() {
     LedgerDashboardPreviewHost(
@@ -996,7 +1039,7 @@ fun LedgerDashboardInsightsPaginationErrorScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1013,7 +1056,7 @@ fun LedgerDashboardQuotaScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaFreshScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1031,7 +1074,7 @@ fun LedgerDashboardQuotaFreshScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaLongLabelsLargeTextScreenshot() {
     val base = ledgerFreshQuotaSnapshotFixture()
@@ -1071,7 +1114,7 @@ fun LedgerDashboardQuotaLongLabelsLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaLongLabelsRegularScreenshot() {
     val base = ledgerFreshQuotaSnapshotFixture()
@@ -1111,7 +1154,7 @@ fun LedgerDashboardQuotaLongLabelsRegularScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaPendingSourceScreenshot() {
     val base = ledgerFreshQuotaSnapshotFixture()
@@ -1143,7 +1186,7 @@ fun LedgerDashboardQuotaPendingSourceScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaErrorScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1160,7 +1203,7 @@ fun LedgerDashboardQuotaErrorScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaUnavailableRecoveryScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1177,7 +1220,7 @@ fun LedgerDashboardQuotaUnavailableRecoveryScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaRecoveryRefreshingScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1194,7 +1237,7 @@ fun LedgerDashboardQuotaRecoveryRefreshingScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaEmptyScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1211,7 +1254,7 @@ fun LedgerDashboardQuotaEmptyScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardQuotaLoginRequiredScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1228,7 +1271,7 @@ fun LedgerDashboardQuotaLoginRequiredScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardV2EntityScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1245,7 +1288,7 @@ fun LedgerDashboardV2EntityScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardV2LongEntityTitleLargeTextScreenshot() {
     val base = ledgerEntitySnapshotFixture()
@@ -1272,7 +1315,7 @@ fun LedgerDashboardV2LongEntityTitleLargeTextScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardV2EntityComparisonsScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1288,7 +1331,7 @@ fun LedgerDashboardV2EntityComparisonsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardEInkWidgetScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1307,7 +1350,7 @@ fun LedgerDashboardEInkWidgetScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardWidgetFontScale200Screenshot() {
     LedgerDashboardPreviewHost(
@@ -1325,7 +1368,7 @@ fun LedgerDashboardWidgetFontScale200Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardStandbyScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1344,7 +1387,7 @@ fun LedgerDashboardStandbyScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardStandbyFontScale200Screenshot() {
     LedgerDashboardPreviewHost(
@@ -1362,7 +1405,7 @@ fun LedgerDashboardStandbyFontScale200Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardMeScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1378,7 +1421,7 @@ fun LedgerDashboardMeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardMeLightScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1395,7 +1438,7 @@ fun LedgerDashboardMeLightScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardMeFontScale200Screenshot() {
     LedgerDashboardPreviewHost(
@@ -1411,7 +1454,7 @@ fun LedgerDashboardMeFontScale200Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardLandscapeSettingsScreenshot() {
     LedgerDashboardPreviewHost(
@@ -1428,7 +1471,7 @@ fun LedgerDashboardLandscapeSettingsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF080A0F
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplay390Screenshot() {
     LowPowerDisplayPreviewHost(LedgerAppearance.Dark)
@@ -1441,7 +1484,7 @@ fun LowPowerDisplay390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayEInk390Screenshot() {
     LowPowerDisplayPreviewHost(
@@ -1457,7 +1500,7 @@ fun LowPowerDisplayEInk390Screenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayEInkThemeConsoleLandscapeScreenshot() {
     // 配色轴 × 模式轴的交叉证据：E-ink 调色板下即便选了信息最密的 Console，
@@ -1475,7 +1518,7 @@ fun LowPowerDisplayEInkThemeConsoleLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayDarkThemeLedgerLandscapeScreenshot() {
     // 反向交叉证据：深色调色板 + Ledger 模式。版式来自模式，配色来自主题，两者不得互相夺权。
@@ -1492,7 +1535,7 @@ fun LowPowerDisplayDarkThemeLedgerLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleLandscapeScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1509,6 +1552,8 @@ fun LowPowerDisplayAmbientConsoleLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
+,
+    locale = "zh-rCN"
 )
 @Composable
 fun LowPowerDisplayAmbientGlanceLandscapeScreenshot() {
@@ -1524,7 +1569,8 @@ fun LowPowerDisplayAmbientGlanceLandscapeScreenshot() {
     device = "spec:width=1194dp,height=834dp,dpi=160",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
-    backgroundColor = 0xFF08090C
+    backgroundColor = 0xFF08090C,
+    locale = "zh-rCN"
 )
 @Composable
 fun LowPowerDisplayAmbientPulseLandscapeScreenshot() {
@@ -1540,7 +1586,8 @@ fun LowPowerDisplayAmbientPulseLandscapeScreenshot() {
     device = "spec:width=390dp,height=844dp,dpi=160",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
-    backgroundColor = 0xFF08090C
+    backgroundColor = 0xFF08090C,
+    locale = "zh-rCN"
 )
 @Composable
 fun LowPowerDisplayAmbientPulseNoSeriesScreenshot() {
@@ -1562,7 +1609,7 @@ fun LowPowerDisplayAmbientPulseNoSeriesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleWidgetBandsScreenshot() {
     // 全息档竖屏走的是 V2WidgetPreview，那排额度胶囊就是**挂件预览**。
@@ -1586,7 +1633,7 @@ fun LowPowerDisplayAmbientConsoleWidgetBandsScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientConsoleNoSeriesScreenshot() {
     // 同一状态下的全息档：它走的是另一条渲染路径（V2WidgetPreview → V2TrendChart），
@@ -1606,7 +1653,7 @@ fun LowPowerDisplayAmbientConsoleNoSeriesScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientQuotaWallLandscapeScreenshot() {
     // 额度墙的验收点是"一个窗口都不藏"：Antigravity 有 4 个窗口，这张图必须四个都在。
@@ -1623,7 +1670,7 @@ fun LowPowerDisplayAmbientQuotaWallLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayAmbientCompactSingleQuotaScreenshot() {
     val base = ledgerSnapshotFixture()
@@ -1652,7 +1699,7 @@ fun LowPowerDisplayAmbientCompactSingleQuotaScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayOppoConsoleScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1668,7 +1715,7 @@ fun LowPowerDisplayOppoConsoleScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayOppoLedgerScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1684,7 +1731,7 @@ fun LowPowerDisplayOppoLedgerScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayOppoQuotaWallScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1700,7 +1747,7 @@ fun LowPowerDisplayOppoQuotaWallScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayEInkReaderConsoleScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1716,7 +1763,7 @@ fun LowPowerDisplayEInkReaderConsoleScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFFFFFFF
-)
+, locale = "zh-rCN")
 @Composable
 fun LowPowerDisplayEInkReaderLedgerScreenshot() {
     LowPowerDisplayPreviewHost(
@@ -1749,7 +1796,7 @@ fun T10118DateCalendarMatrixScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Model cost USD 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Model cost USD 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun T10136ModelCurrencyScreenshot() {
     val stats = ledgerSnapshotFixture().visibleData ?: return
@@ -1757,7 +1804,7 @@ fun T10136ModelCurrencyScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Model cost masked 320 large text", device = "spec:width=320dp,height=1000dp,dpi=160", fontScale = 2f)
+@Preview(name = "Model cost masked 320 large text", device = "spec:width=320dp,height=1000dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun T10136ModelMaskedScreenshot() {
     val stats = ledgerSnapshotFixture().visibleData ?: return

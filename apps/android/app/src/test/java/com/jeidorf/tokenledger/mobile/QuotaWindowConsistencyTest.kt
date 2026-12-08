@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaRemainingFraction
 import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaProvider
 import com.jeidorf.tokenledger.mobile.widget.WidgetThresholdBand
 import com.jeidorf.tokenledger.mobile.widget.providerAccessibilityDescription
@@ -12,6 +13,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.widgetFixtures
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.widget.render
 
 /**
  * 同一额度窗口四处同数（T10.207 / T10.172 C1，A-Q2）。
@@ -103,7 +107,8 @@ class QuotaWindowConsistencyTest {
             val envelope = provider(snapshot)
             val progress = snapshot.displayValue() as QuotaDisplayValue.Progress
             val n = case.available
-            val spoken = "可用 $n%（${case.severity.label}）"
+            val look = widgetFixtures()
+            val spoken = look.text(R.string.quota_available_a11y, n, look.text(case.severity.labelRes))
 
             // 桌面 readQuotaWindow + quotaLevel：本表的口径来源。
             assertEquals("$tag 桌面数字", n, desktopRemaining(case.used))
@@ -113,7 +118,7 @@ class QuotaWindowConsistencyTest {
             val today = quotaAvailablePercent(progress)
             assertEquals("$tag 今日卡数字", n, today)
             assertEquals("$tag 今日卡档位", case.severity, quotaSeverityForAvailablePercent(today!!))
-            assertEquals("$tag 今日卡读屏", spoken, quotaAvailableAccessibilityLabel(today))
+            assertEquals("$tag 今日卡读屏", spoken, quotaAvailableAccessibilityLabel(today, look))
             assertEquals(
                 "$tag 今日卡进度条档位",
                 case.severity,
@@ -124,20 +129,24 @@ class QuotaWindowConsistencyTest {
             // 档位 quotaSeverityForFraction(v2QuotaRemainingFraction)；读屏「label（档位）」。
             val page = quotaCardPresentation(envelope, now, cached = false).windows.single()
             val pageValue = page.value as QuotaDisplayValue.Progress
-            val pageLabel = quotaValueLabel(pageValue)
+            val pageText = quotaValueText(pageValue)
             val pageSeverity = quotaSeverityForFraction(v2QuotaRemainingFraction(pageValue))
-            assertEquals("$tag 额度页数字", "可用 $n%", pageLabel)
+            assertEquals(
+                "$tag 额度页数字",
+                QuotaValueText.Available(QuotaAmount("$n", QuotaUnit.Percent, null)),
+                pageText
+            )
             assertEquals("$tag 额度页档位", case.severity, pageSeverity)
-            assertEquals("$tag 额度页读屏", spoken, "$pageLabel（${pageSeverity.label}）")
+            assertEquals("$tag 额度页读屏", spoken, look.text(R.string.quota_available_a11y, n, look.text(pageSeverity.labelRes)))
 
             // 摆件（V2AmbientQuotaRing 等三处）：effectiveQuotaProgressPresentation.availablePercent。
             val ambient = effectiveQuotaProgressPresentation(envelope, snapshot, now, forceStale = false)
             assertEquals("$tag 摆件数字", n, ambient.availablePercent)
-            assertEquals("$tag 摆件读屏", spoken, quotaAvailableAccessibilityLabel(ambient.availablePercent!!))
+            assertEquals("$tag 摆件读屏", spoken, quotaAvailableAccessibilityLabel(ambient.availablePercent!!, look))
 
             // 小组件（Glance）：WidgetStateRepository.mapWindow → widgetProgressQuotaWindow；环/条/档位按量化后的比例。
             val widgetWindow = widgetProgressQuotaWindow(snapshot.windowLabel, progress, QuotaWindowStatus.Ok)
-            assertEquals("$tag 小组件数字", "$n%", widgetWindow.availableText)
+            assertEquals("$tag 小组件数字", "$n%", widgetWindow.value.render(widgetFixtures()))
             assertEquals("$tag 小组件比例", n / 100f, widgetWindow.availableFraction!!, 0f)
             assertEquals(
                 "$tag 小组件档位",
@@ -150,14 +159,14 @@ class QuotaWindowConsistencyTest {
                 status = QuotaProviderStatus.Ok,
                 primary = widgetWindow,
                 secondary = null,
-                resetText = null,
-                freshnessText = "刚刚",
+                resetAtMillis = null,
+                freshnessAtMillis = System.currentTimeMillis(),
                 stale = false
             )
-            assertEquals("$tag 小组件行值", "可用 $n%", widgetQuotaValue(widgetProvider))
+            assertEquals("$tag 小组件行值", "可用 $n%", widgetQuotaValue(widgetProvider, widgetFixtures()))
             assertTrue(
                 "$tag 小组件读屏须念同一个数",
-                providerAccessibilityDescription(widgetProvider).contains("，$n%可用")
+                providerAccessibilityDescription(widgetProvider, widgetFixtures()).contains("，$n%可用")
             )
 
             // 应用内挂件预览（V2WidgetQuotaPill）：同一个整数折回比例，再走 widgetAvailabilityBand。
@@ -165,7 +174,7 @@ class QuotaWindowConsistencyTest {
             val pillSeverity = bandSeverity(widgetAvailabilityBand(pill / 100f))
             assertEquals("$tag 预览数字", n, pill)
             assertEquals("$tag 预览档位", case.severity, pillSeverity)
-            assertEquals("$tag 预览读屏", spoken, "可用 $pill%（${pillSeverity.label}）")
+            assertEquals("$tag 预览读屏", spoken, look.text(R.string.quota_available_a11y, pill, look.text(pillSeverity.labelRes)))
         }
     }
 
@@ -209,7 +218,8 @@ class QuotaWindowConsistencyTest {
                 listOf("quotaValueLabel(", "quotaAvailablePercent("),
                 listOf("quotaSeverityForFraction(", "quotaSeverityForAvailablePercent(")
             ),
-            "$base/ui/ambient/V2AmbientComponents.kt" to listOf(
+            // 额度组件按 ADR-ARCH-078 拆到独立文件；这里跟着搬家，断言的内容不变。
+            "$base/ui/ambient/V2AmbientQuotaComponents.kt" to listOf(
                 listOf("effectiveQuotaProgressPresentation"),
                 listOf("presentation.availablePercent"),
                 listOf("quotaAvailableAccessibilityLabel")

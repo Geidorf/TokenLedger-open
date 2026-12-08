@@ -1,10 +1,11 @@
+import { localDateKey } from '../utils/localDate';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
-import { formatAxisTokens, formatNum, formatTokens, formatUsdApprox } from '../utils/format';
+import { formatApproxCost, formatAxisTokens, formatNum, formatTokens, localeForLang } from '../utils/format';
 import { getChartThemeTokens, getChartTooltip, getChartGrid, getChartAnimation, barSeriesStyle, type ChartThemeTokens } from '../utils/chartTheme';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
   behaviorDrillRange,
@@ -17,12 +18,14 @@ import {
   type BehaviorSessionRef,
 } from '../hooks/useBehaviorAnalysisSession';
 import { EChart } from './EChart';
-import { heldRangeNoticeCopy } from './DashboardTab';
+import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
+import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
+import { sameCustomRange } from '../utils/frontendContracts';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
-import { useHideProjectNames } from '../utils/projectNamePrivacy';
+import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { InfoTip } from './InfoTip';
 import '../styles/workbuddyAnalytics.css';
-import { localized, t, useLang, type MessageKey } from '../i18n';
+import { getLang, localized, t, useLang, type MessageKey } from '../i18n';
 
 // The per-turn drawer is also used by the details page; load it on demand here.
 const SessionAnalysisDrawer = lazy(() => import('./SessionAnalysisDrawer'));
@@ -36,7 +39,7 @@ interface Props {
   refreshing?: boolean;
   /** ISO time the shown result was received. */
   updatedAt?: string | null;
-  error: string;
+  error: LocalizedText | null;
   scope: DataScope;
   range: RangeKey;
   customRange: CustomDateRange | null;
@@ -77,19 +80,10 @@ const rangeOptions = (): Array<[QuickRange, string]> => RANGE_OPTION_KEYS.map(([
 const PRESET_NAMES = localized<Exclude<RangeKey, 'custom'>>({ today: 'behavior.range.today', week: 'behavior.preset.week', month: 'behavior.preset.month', year: 'behavior.preset.year', all: 'behavior.preset.all' });
 
 
-/** Host-local calendar day `YYYY-MM-DD`: the quick picks are host-local day counts. */
-function hostDay(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 /** The page's name for the current selection; dates come from `meta.start/end`. */
 function behaviorRangeName(range: RangeKey, preset: string): string {
   if (range !== 'custom') return PRESET_NAMES[range];
   return rangeOptions().find(([id]) => id === preset)?.[1] ?? t('behavior.customRange');
-}
-
-function sameCustomRange(left: CustomDateRange | null, right: CustomDateRange | null): boolean {
-  return left?.start === right?.start && left?.end === right?.end;
 }
 
 /**
@@ -140,10 +134,7 @@ export function formatBehaviorSessionSpan(firstAt: string | null | undefined, la
  * zero stays ≈$0.00 (GLB-01, T10.154 §4.1).
  */
 export function formatBehaviorSessionCost(cost: number | null | undefined): string {
-  if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) return t('behavior.unavailable');
-  if (cost === 0) return '≈$0.00';
-  if (cost < 0.01) return '<$0.01';
-  return formatUsdApprox(cost);
+  return formatApproxCost(cost, t('behavior.unavailable'));
 }
 
 /** When the shown result was received: `HH:mm` today, `M/D HH:mm` on an earlier day. */
@@ -151,7 +142,7 @@ function formatReceivedAt(value: string | null | undefined, now = new Date()): s
   if (!value) return null;
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return null;
-  const time = at.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const time = at.toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit', hour12: false });
   const sameDay = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
   return sameDay ? time : `${at.getMonth() + 1}/${at.getDate()} ${time}`;
 }
@@ -301,13 +292,13 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   // A 近 N 天 pick includes today, so it is judged again on a new local day:
   // after midnight the same dates are a plain custom range (review F10). The
   // check runs on the next render of that day.
-  const hostToday = hostDay(new Date());
+  const hostToday = localDateKey(new Date());
   useEffect(() => {
     if (range !== 'custom') setPreset(range);
     else if (customRange) {
       const [year, month, day] = hostToday.split('-').map(Number);
       const quick = ([3, 7, 30] as const).find(days => (
-        customRange.start === hostDay(new Date(year, month - 1, day - days + 1)) && customRange.end === hostToday
+        customRange.start === localDateKey(new Date(year, month - 1, day - days + 1)) && customRange.end === hostToday
       ));
       setPreset(quick === 3 ? 'threeDays' : quick === 7 ? 'sevenDays' : quick === 30 ? 'thirtyDays' : 'custom');
     }
@@ -512,7 +503,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     const end = new Date();
     const start = new Date(end);
     start.setDate(start.getDate() - days + 1);
-    onRangeChange('custom', { start: hostDay(start), end: hostDay(end) });
+    onRangeChange('custom', { start: localDateKey(start), end: localDateKey(end) });
   };
   return <section className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
     {/* 范围栏是第一行，与概览/记录的页内工具行同一位置；页名由侧栏与子标签给出，这里不再写可见大标题（T10.276）。 */}
@@ -546,7 +537,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     {rangeTruncated && data && <p className="behavior-range-note"><Info className="h-4 w-4" aria-hidden="true" /><span>{t('behavior.allTruncated', { days: formatNum(rangeDayLimit), start: data.meta.start })}</span></p>}
     {/* A failed refresh keeps the previous result on screen; say it is not the latest. */}
     {/* One text column (review F5): the banner spreads its direct children apart. */}
-    {error && <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{error}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}
+    {error && <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{renderLocalizedText(error, t)}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}
     {loading && !data ? <div className="panel behavior-loading" role="status">{t('behavior.loading')}</div> : data && <>
       <div className="behavior-summary-grid">{([
         [t('behavior.stat.tokens'), formatTokens(data.summary.tokens), Activity, null],
@@ -638,7 +629,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
             {/* The live region exists before its text (review F3): a region inserted
                 together with its text is announced unreliably, and focus stays on
                 the pressed 逐轮分析 button. Empty, it takes no space. */}
-            <div className="behavior-rank-live" role="status">{sessionAnalysis.failure && <p className="behavior-rank-note is-attention">{sessionAnalysis.failure}</p>}</div>
+            <div className="behavior-rank-live" role="status">{sessionAnalysis.failure && <p className="behavior-rank-note is-attention">{renderLocalizedText(sessionAnalysis.failure, t)}</p>}</div>
             {data.sessions.length === 0
               ? <p className="behavior-rank-empty">{t('behavior.noSessions')}</p>
               : <ol className={`behavior-rank-list tl-scrollbar${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{data.sessions.map(session => {

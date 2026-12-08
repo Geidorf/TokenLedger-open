@@ -1,4 +1,4 @@
-import type { BrandIconId } from '../../prototypes/prototypeKit';
+import type { BrandIconId } from '../../components/kit';
 import type { WireApi } from './types';
 import { t } from '../../i18n';
 
@@ -68,7 +68,7 @@ export const PROVIDER_PRESET_GROUPS: ProviderPresetGroup[] = [
   },
 ];
 
-export const ALL_PRESETS = PROVIDER_PRESET_GROUPS.flatMap((group) => group.presets);
+const ALL_PRESETS = PROVIDER_PRESET_GROUPS.flatMap((group) => group.presets);
 
 function hostOf(url: string): string {
   try {

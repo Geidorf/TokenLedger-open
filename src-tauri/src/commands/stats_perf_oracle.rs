@@ -435,7 +435,7 @@ fn aggregate_rows_for_window(
         "heatmap": heatmap_map,
         "history": history_list,
         "machines": machine_list,
-        "machineDistribution": local_machine_distribution(machine_stats)
+        "machineDistribution": oracle_machine_distribution(machine_stats)
     })
 }
 
@@ -991,7 +991,10 @@ fn sort_entity_distribution(items: &mut [Value]) {
     });
 }
 
-fn local_token_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
+// 这三/两个分布函数是**故意**与生产代码分开的独立实现：oracle 的意义就在于不与被检查的
+// 实现共享代码，否则两边会一起错。生产侧已把它们合成一个 `local_distribution`，
+// 这里保留两份并各自命名，别为了「消重」把它们接到生产实现上。
+fn oracle_token_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
     let mut items = source
         .into_iter()
         .map(|(value, summary)| {
@@ -1016,7 +1019,7 @@ fn local_token_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<
     items
 }
 
-fn local_machine_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
+fn oracle_machine_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
     let mut items = source
         .into_iter()
         .map(|(value, summary)| {
@@ -1176,9 +1179,9 @@ fn build_local_entity_metrics(
 
     LocalEntityMetrics {
         composition: json!({
-            "tools": local_token_distribution(tools),
-            "models": local_token_distribution(models),
-            "machines": local_machine_distribution(machines)
+            "tools": oracle_token_distribution(tools),
+            "models": oracle_token_distribution(models),
+            "machines": oracle_machine_distribution(machines)
         }),
         heatmap,
         peak,

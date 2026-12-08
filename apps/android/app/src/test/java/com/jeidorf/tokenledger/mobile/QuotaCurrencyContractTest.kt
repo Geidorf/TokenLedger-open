@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.QuotaReasonText
+import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -33,16 +35,23 @@ class QuotaCurrencyContractTest {
                         want.getBoolean("sameCurrencyLimit"),
                         display is QuotaDisplayValue.Progress
                     )
-                    val label = checkNotNull(quotaValueLabel(display))
+                    // ADR-ARCH-256：断言语义与数字，不再断言整句中文。
+                    val text = checkNotNull(quotaValueText(display)) as QuotaValueText.Available
                     val amount = formatQuotaCurrencyAmount(want.getDouble("remaining"), want.getString("currency"))
-                    assertTrue(label, label.contains(amount))
+                    assertTrue(text.amount.number, text.amount.number.contains(amount))
                 }
             }
         }
         val windows = QuotaSnapshotJson.parseFixtureProviders(raw, QuotaParseMode.OrdinaryReader)
             .flatMap { it.windows }
-        assertEquals("可用 ¥12.50", quotaValueLabel(windows.first { it.windowId == "balance-cny" }.displayValue()))
-        assertEquals("可用 7.00 XTS", quotaValueLabel(windows.first { it.currency == "XTS" }.displayValue()))
+        assertEquals(
+            QuotaValueText.Available(QuotaAmount("¥12.50", QuotaUnit.Currency, "CNY")),
+            quotaValueText(windows.first { it.windowId == "balance-cny" }.displayValue())
+        )
+        assertEquals(
+            QuotaValueText.Available(QuotaAmount("7.00 XTS", QuotaUnit.Currency, "XTS")),
+            quotaValueText(windows.first { it.currency == "XTS" }.displayValue())
+        )
     }
 
     @Test
@@ -71,8 +80,8 @@ class QuotaCurrencyContractTest {
             val provider = QuotaSnapshotJson.parseFixtureProviders(raw, QuotaParseMode.OrdinaryReader).single()
             assertEquals(
                 envelope.getString("providerId"),
-                (0 until display.length()).map { "可用 ${display.getString(it)}" },
-                provider.windows.map { quotaValueLabel(it.displayValue()) }
+                (0 until display.length()).map { display.getString(it) },
+                provider.windows.map { (quotaValueText(it.displayValue()) as QuotaValueText.Available).amount.number }
             )
             checked += provider.windows.size
         }
@@ -81,8 +90,8 @@ class QuotaCurrencyContractTest {
 
     @Test
     fun balanceUnavailableHasDedicatedCopy() {
-        val reason = com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason("balance_unavailable")
-        assertEquals("供应商余额接口没有返回可验证的余额或币种", reason)
+        val reason = quotaReasonText("balance_unavailable")
+        assertEquals(QuotaReasonText.BalanceUnavailable, reason)
         val provider = QuotaProviderEnvelope(
             schemaVersion = 1,
             providerId = "balance-deepseek",
@@ -94,7 +103,8 @@ class QuotaCurrencyContractTest {
             windows = emptyList(),
             reasonCode = "balance_unavailable"
         )
-        assertTrue(quotaRecoveryGuidance(provider).contains("供应商余额"))
+        // ADR-ARCH-257：余额类失败要有自己的恢复指引档，而不是落进「默认」。
+        assertEquals(QuotaRecoveryGuide.Balance, quotaRecoveryGuide(provider))
     }
 
     @Test

@@ -1,4 +1,4 @@
-import { formatCacheNetSavedUsd } from '../utils/cacheSavingsDisplay';
+import { formatCacheNetSavedUsd } from '../utils/cacheDisplay';
 import { memo } from 'react';
 import { ArrowRight, Database, PiggyBank, TriangleAlert } from 'lucide-react';
 import type { CacheSavings, Summary } from '../types';
@@ -20,7 +20,7 @@ function CacheSavingsCard({ savings }: { savings: CacheSavings | null }) {
       <div className="savings-title">{t('cacheFlow.savingsTitle')}</div>
       {savedUsd !== null ? (
         <>
-          <div className="savings-value num">{formatCacheNetSavedUsd(savedUsd)}</div>
+          <div className="savings-value num">{formatCacheNetSavedUsd(savedUsd, t('logs.summary.unavailable'))}</div>
           {savings && <div className="savings-sub">{t('cacheFlow.savingsParts', { read: formatEstimatedUsd(savings.readSavedUsd), write: formatEstimatedUsd(savings.writePremiumUsd) })}</div>}
           <div className="savings-sub">{t('cacheFlow.rounding')}</div>
           {savedUsd < 0 && <div className="savings-sub">{t('cacheFlow.writePremium')}</div>}

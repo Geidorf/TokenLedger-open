@@ -30,7 +30,7 @@ Run the checks that cover your change while developing:
 ```bash
 npm run typecheck
 npm run check:docs
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
 ```
 
 Before a change is merged, a full gate runs against the integrated result:

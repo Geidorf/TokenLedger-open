@@ -2,8 +2,9 @@
 //! manifest; an uncommitted journal rolls back, a committed journal replays.
 //! Recovery accepts only known before/after bytes and never overwrites drift.
 use super::super::codex_config::{atomic_write, create_dir_durable, sync_dir};
+use crate::poisoned_lock;
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -12,7 +13,7 @@ const JOURNAL: &str = "transaction-v1.json";
 const COMMIT: &str = "transaction-v1.commit";
 static LOCK: Mutex<()> = Mutex::new(());
 pub(crate) fn lock() -> MutexGuard<'static, ()> {
-    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&LOCK)
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Change {
@@ -90,15 +91,7 @@ fn stage(change: &Change) -> Result<(), String> {
     let path = temporary(&change.path)?;
     let dir = path.parent().ok_or("事务目标缺少父目录")?;
     create_dir_durable(dir)?;
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options
-        .open(&path)
+    let mut file = crate::private_app_data::create_private_temp_file(&path)
         .map_err(|e| format!("创建事务临时文件失败：{e}"))?;
     file.write_all(bytes)
         .and_then(|_| file.sync_all())
@@ -132,6 +125,19 @@ pub(crate) fn pending(dir: &Path) -> Result<bool, String> {
     Ok(read(&dir.join(JOURNAL))?.is_some() || read(&dir.join(COMMIT))?.is_some())
 }
 /// Caller holds lock. The allowed list comes from the Agent spec, never journal.
+/// 崩溃恢复的统一入口：加锁 → 有未完成事务就恢复 → 释放。
+///
+/// 这段策略（锁的范围、`pending` 与 `recover` 的先后）在 Codex 与 Agent 两个配置写入器里
+/// 曾经各写一份。它是**正确性规则**而不是便利函数：任何一处改成"先恢复再检查"或"不加锁"，
+/// 崩溃恢复就会在另一个写入器上悄悄失效。
+pub(crate) fn recover_pending(dir: &Path, allowed: &[PathBuf]) -> Result<(), String> {
+    let _lock = lock();
+    if pending(dir)? {
+        recover(dir, allowed)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn recover(dir: &Path, allowed: &[PathBuf]) -> Result<(), String> {
     let Some(bytes) = read(&dir.join(JOURNAL))? else {
         if read(&dir.join(COMMIT))?.is_some() {
@@ -366,7 +372,7 @@ mod tests {
             fs::metadata(&journal).unwrap().permissions().mode() & 0o777,
             0o700
         );
-        recover(&journal, &[config.clone()]).unwrap();
+        recover(&journal, std::slice::from_ref(&config)).unwrap();
         assert_eq!(fs::read(config).unwrap(), b"secret-before");
         fs::remove_dir_all(dir).unwrap();
     }

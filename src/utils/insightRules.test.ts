@@ -296,10 +296,11 @@ describe('buildRhythm', () => {
     expect(rhythmLevel(25_000, 50_000)).toBe(3);
     expect(rhythmLevel(50_000, 50_000)).toBe(5);
     expect(rhythmLevel(10, 0)).toBe(0);
-    expect(describeRhythmDelta(50_000, 25_000)).toBe('+100.0%');
-    expect(describeRhythmDelta(20_000, 25_000)).toBe('−20.0%');
-    expect(describeRhythmDelta(5_000, 0)).toBe('新增');
-    expect(describeRhythmDelta(0, 0)).toBe('持平');
+    expect(describeRhythmDelta(50_000, 25_000)).toEqual({ trend: 'up', text: '+100.0%' });
+    expect(describeRhythmDelta(20_000, 25_000)).toEqual({ trend: 'down', text: '−20.0%' });
+    expect(describeRhythmDelta(5_000, 0)).toEqual({ trend: 'up', text: '新增' });
+    expect(describeRhythmDelta(0, 0)).toEqual({ trend: 'flat', text: '持平' });
+    expect(describeRhythmDelta(0, 5_000)).toEqual({ trend: 'down', text: '−100.0%' });
     expect(describeRhythmDelta(1, null)).toBeNull();
   });
 

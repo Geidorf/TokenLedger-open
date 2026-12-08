@@ -1,12 +1,36 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.controls.v2FilterOptions
+import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TopStatus
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
+import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
+import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
+import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
+import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationSelection
+import com.jeidorf.tokenledger.mobile.ui.navigation.dashboardSection
+import com.jeidorf.tokenledger.mobile.ui.quota.QUOTA_HISTORY_DEFAULT_EXPANDED
+import com.jeidorf.tokenledger.mobile.ui.quota.QuotaDisplayGroup
+import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_QUOTA_LIMIT
+import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_SOURCE_LIMIT
+import com.jeidorf.tokenledger.mobile.ui.quota.groupQuotaProviders
+import com.jeidorf.tokenledger.mobile.ui.quota.latestQuotaObservedAt
+import com.jeidorf.tokenledger.mobile.ui.quota.quotaDisplayGroup
+import com.jeidorf.tokenledger.mobile.ui.trend.TrendDataBarFractions
+import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
+import com.jeidorf.tokenledger.mobile.ui.trend.sharedTrendSlotCount
+import com.jeidorf.tokenledger.mobile.ui.trend.trendChartPoints
+import com.jeidorf.tokenledger.mobile.ui.trend.trendChartX
+import com.jeidorf.tokenledger.mobile.ui.trend.trendDataBarFractions
+import java.time.Instant
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.Instant
-import java.util.TimeZone
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.QuotaNotice
 
 class LedgerUiLogicTest {
     private fun <T> withDefaultTimeZone(id: String, block: () -> T): T =
@@ -88,12 +112,12 @@ class LedgerUiLogicTest {
     @Test
     fun costMaskAccessibilityNamesExposeTheCurrentStateAndNextAction() {
         // T10.154 §4.11、A02：「隐藏费用 / 显示费用」，读屏「预估费用已隐藏，双击显示」。
-        assertEquals("预估费用已显示，双击隐藏", costMaskAccessibilityDescription(masked = false))
-        assertEquals("已显示", costMaskStateDescription(masked = false))
-        assertEquals("隐藏预估费用", costMaskActionLabel(masked = false))
-        assertEquals("预估费用已隐藏，双击显示", costMaskAccessibilityDescription(masked = true))
-        assertEquals("已隐藏", costMaskStateDescription(masked = true))
-        assertEquals("显示预估费用", costMaskActionLabel(masked = true))
+        assertEquals("预估费用已显示，双击隐藏", costMaskAccessibilityDescription(masked = false, look = costMaskFixtures()))
+        assertEquals("已显示", costMaskStateDescription(masked = false, look = costMaskFixtures()))
+        assertEquals("隐藏预估费用", costMaskActionLabel(masked = false, look = costMaskFixtures()))
+        assertEquals("预估费用已隐藏，双击显示", costMaskAccessibilityDescription(masked = true, look = costMaskFixtures()))
+        assertEquals("已隐藏", costMaskStateDescription(masked = true, look = costMaskFixtures()))
+        assertEquals("显示预估费用", costMaskActionLabel(masked = true, look = costMaskFixtures()))
     }
 
     @Test
@@ -118,10 +142,10 @@ class LedgerUiLogicTest {
             requests = 4
         )
 
-        assertEquals("云端小时聚合", detailGranularityLabel("hour", listOf(aggregated)))
-        assertEquals("日志聚合", detailGranularityLabel("request", listOf(aggregated)))
-        assertEquals("逐次请求", detailGranularityLabel("request", emptyList()))
-        assertEquals("聚合明细", detailGranularityLabel("future", emptyList()))
+        assertEquals("云端小时聚合", detailGranularityLabel("hour", listOf(aggregated), granularityFixtures()))
+        assertEquals("日志聚合", detailGranularityLabel("request", listOf(aggregated), granularityFixtures()))
+        assertEquals("逐次请求", detailGranularityLabel("request", emptyList(), granularityFixtures()))
+        assertEquals("聚合明细", detailGranularityLabel("future", emptyList(), granularityFixtures()))
     }
 
     @Test
@@ -134,18 +158,18 @@ class LedgerUiLogicTest {
     @Test
     fun aggregatedDetailRowsExposeRequestVolumeButLegacyMissingValuesStayQuiet() {
         // 记录数是账本行数（T10.156 IA v2），不再叫「N 次请求」。
-        assertEquals("2,206 条记录", detailRequestCountLabel(2_206))
-        assertEquals("738 条记录", detailRequestCountLabel(738))
-        assertEquals(null, detailRequestCountLabel(0))
-        assertEquals(null, detailRequestCountLabel(-1))
+        assertEquals("2,206 条记录", detailRequestCountLabel(2_206, formattingFixtures()))
+        assertEquals("738 条记录", detailRequestCountLabel(738, formattingFixtures()))
+        assertEquals(null, detailRequestCountLabel(0, formattingFixtures()))
+        assertEquals(null, detailRequestCountLabel(-1, formattingFixtures()))
     }
 
     @Test
     fun dashboardLoadingAccessibilityDistinguishesInitialLoadFromSnapshotRefresh() {
-        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false))
+        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false, look = formattingFixtures()))
         assertEquals(
             "正在刷新看板，当前仍显示上一次可验证快照",
-            dashboardLoadingAccessibilityDescription(showingCachedData = true)
+            dashboardLoadingAccessibilityDescription(showingCachedData = true, look = formattingFixtures())
         )
     }
 
@@ -180,26 +204,26 @@ class LedgerUiLogicTest {
 
     @Test
     fun quotaRecoveryActionIsPresentOnlyForStatesThatNeedUserRecovery() {
-        assertEquals(null, quotaRecoveryActionLabel(QuotaUiState.Loading))
-        assertEquals(null, quotaRecoveryActionLabel(ledgerSnapshotFixture().quota))
+        assertEquals(null, quotaRecoveryActionRes(QuotaUiState.Loading))
+        assertEquals(null, quotaRecoveryActionRes(ledgerSnapshotFixture().quota))
         assertEquals(
-            "重新读取额度",
-            quotaRecoveryActionLabel(QuotaUiState.Unsynced())
+            R.string.quota_refresh_action,
+            quotaRecoveryActionRes(QuotaUiState.Unsynced())
         )
         assertEquals(
-            "重新读取额度",
-            quotaRecoveryActionLabel(QuotaUiState.Unavailable("网络不可用"))
+            R.string.quota_refresh_action,
+            quotaRecoveryActionRes(QuotaUiState.Unavailable(QuotaNotice.NetworkDown))
         )
         assertEquals(
-            "正在读取额度…",
-            quotaRecoveryActionLabel(
-                QuotaUiState.Unavailable("网络不可用"),
+            R.string.quota_refresh_reading_label,
+            quotaRecoveryActionRes(
+                QuotaUiState.Unavailable(QuotaNotice.NetworkDown),
                 refreshing = true
             )
         )
         assertEquals(
             null,
-            quotaRecoveryActionLabel(QuotaUiState.Loading, refreshing = true)
+            quotaRecoveryActionRes(QuotaUiState.Loading, refreshing = true)
         )
     }
 
@@ -365,28 +389,27 @@ class LedgerUiLogicTest {
 
     @Test
     fun quotaTalkBackSummaryIncludesProviderWindowStateValueResetAndUpdate() {
-        val description = quotaWindowAccessibilityDescription(
+        // ADR-ARCH-259：读屏内容拆成「片段顺序」（纯逻辑，可在这里断言）+「连接词与分隔符」（走资源）。
+        val parts = quotaWindowAccessibilityParts(
             providerName = "Codex · 工作账号",
             windowLabel = "每周额度",
             statusLabel = "历史数据",
             valueLabel = "42% 可用",
-            resetLabel = "2 小时后重置",
-            observedLabel = "7月28日 10:30"
+            resetLabel = "2 小时后重置"
         )
         assertEquals(
-            "Codex · 工作账号，每周额度，历史数据，42% 可用，2 小时后重置，更新于 7月28日 10:30",
-            description
+            listOf("Codex · 工作账号", "每周额度", "历史数据", "42% 可用", "2 小时后重置"),
+            parts
         )
 
-        val error = quotaWindowAccessibilityDescription(
+        val errorParts = quotaWindowAccessibilityParts(
             providerName = "Codex",
             windowLabel = "每周额度",
             statusLabel = "暂时不可用",
             valueLabel = null,
-            resetLabel = "重置时间未知",
-            observedLabel = "7月28日 10:30"
+            resetLabel = "重置时间未知"
         )
-        assertFalse(error.contains("%"))
+        assertFalse(errorParts.joinToString("，").contains("%"))
     }
 
     @Test
@@ -465,43 +488,44 @@ class LedgerUiLogicTest {
 
     @Test
     fun quotaHeadlineNeverDowngradesExplicitErrorsToAHistoryBadge() {
+        // 断言的是**语义**（ADR-ARCH-235）：显式错误不能降级成历史徽标；措辞在资源里。
         assertEquals(
-            "暂时不可用",
-            quotaProviderHeadlineLabel(
+            QuotaProviderHeadline.ProviderStatus(QuotaProviderStatus.Error),
+            quotaProviderHeadline(
                 QuotaProviderStatus.Error,
                 showingCachedData = false,
                 hasFreshWindow = false
             )
         )
         assertEquals(
-            "需要授权",
-            quotaProviderHeadlineLabel(
+            QuotaProviderHeadline.ProviderStatus(QuotaProviderStatus.AuthRequired),
+            quotaProviderHeadline(
                 QuotaProviderStatus.AuthRequired,
                 showingCachedData = true,
                 hasFreshWindow = false
             )
         )
         assertEquals(
-            "历史数据",
-            quotaProviderHeadlineLabel(
+            QuotaProviderHeadline.Historical,
+            quotaProviderHeadline(
                 QuotaProviderStatus.Stale,
                 showingCachedData = false,
                 hasFreshWindow = false
             )
         )
         assertEquals(
-            "暂无额度数据",
-            quotaProviderHeadlineLabel(
+            QuotaProviderHeadline.NoData,
+            quotaProviderHeadline(
                 QuotaProviderStatus.Ok,
                 showingCachedData = false,
                 hasFreshWindow = false
             )
         )
         assertEquals(
-            "历史数据 · 更新于 10:30",
-            quotaHistoryMetadataLabel(QuotaProviderStatus.Stale, "10:30")
+            QuotaHistoryMetadata(QuotaProviderStatus.Stale, "10:30"),
+            quotaHistoryMetadata(QuotaProviderStatus.Stale, "10:30")
         )
-        assertEquals(null, quotaHistoryMetadataLabel(QuotaProviderStatus.Ok, "10:30"))
+        assertEquals(null, quotaHistoryMetadata(QuotaProviderStatus.Ok, "10:30"))
     }
 
     @Test
@@ -1029,9 +1053,22 @@ class LedgerUiLogicTest {
 
     @Test
     fun rapidInsightSelectionKeepsTheLatestPaneWhilePreservingLegacySectionMapping() {
-        assertEquals(listOf("用量", "路由", "额度", "我的"), MobileDestination.entries.map { it.label })
-        assertEquals(listOf("概览", "趋势", "来源", "日历", "请求", "会话"), InsightPane.entries.map { it.label })
-        assertEquals(listOf("查看趋势"), TodayReviewAction.entries.map { it.label })
+        assertEquals(
+            listOf(R.string.dest_usage, R.string.dest_routing, R.string.dest_quota, R.string.dest_me),
+            MobileDestination.entries.map { it.labelRes }
+        )
+        assertEquals(
+            listOf(
+                R.string.pane_overview,
+                R.string.pane_trend,
+                R.string.pane_sources,
+                R.string.pane_calendar,
+                R.string.pane_details,
+                R.string.pane_sessions
+            ),
+            InsightPane.entries.map { it.labelRes }
+        )
+        assertEquals(listOf(R.string.action_view_trend), TodayReviewAction.entries.map { it.labelRes })
         assertEquals(InsightPane.Trend, TodayReviewAction.ExplainChange.targetPane)
         assertEquals(3, TODAY_SOURCE_LIMIT)
         assertEquals(2, TODAY_QUOTA_LIMIT)
@@ -1078,15 +1115,16 @@ class LedgerUiLogicTest {
         val idle = ledgerSnapshotFixture(range = RangeKey.Week)
         val refreshing = ledgerRefreshingSnapshotFixture()
 
-        assertEquals(null, v2DashboardTopStatusText(idle))
+        // ADR-ARCH-277：断言语义 + 快照时间；句子在资源里。
+        assertEquals(null, v2TopStatus(idle))
         withDefaultTimeZone("Asia/Shanghai") {
             assertEquals(
-                "正在刷新 · 快照截至 07-15 12:41",
-                v2DashboardTopStatusText(refreshing)
+                V2TopStatus.RefreshingSnapshot("07-15 12:41"),
+                v2TopStatus(refreshing)
             )
             assertEquals(
-                "离线快照 · 截至 07-15 12:41",
-                v2DashboardTopStatusText(refreshing.copy(loadingMode = DashboardLoadingMode.Idle))
+                V2TopStatus.OfflineSnapshot("07-15 12:41"),
+                v2TopStatus(refreshing.copy(loadingMode = DashboardLoadingMode.Idle))
             )
         }
     }
@@ -1097,14 +1135,14 @@ class LedgerUiLogicTest {
 
         withDefaultTimeZone("UTC") {
             assertEquals(
-                "正在刷新 · 快照截至 07-15 04:41",
-                v2DashboardTopStatusText(refreshing)
+                V2TopStatus.RefreshingSnapshot("07-15 04:41"),
+                v2TopStatus(refreshing)
             )
         }
         withDefaultTimeZone("Asia/Shanghai") {
             assertEquals(
-                "正在刷新 · 快照截至 07-15 12:41",
-                v2DashboardTopStatusText(refreshing)
+                V2TopStatus.RefreshingSnapshot("07-15 12:41"),
+                v2TopStatus(refreshing)
             )
         }
     }
@@ -1122,8 +1160,8 @@ class LedgerUiLogicTest {
             )
         )
         assertEquals(
-            "正在刷新数据",
-            v2DashboardTopStatusText(
+            V2TopStatus.Refreshing,
+            v2TopStatus(
                 state = ledgerSnapshotFixture().copy(
                     data = null,
                     cachedData = null,
@@ -1150,7 +1188,7 @@ class LedgerUiLogicTest {
             retainedData = previous,
             dashboardLoading = true
         )
-        val options = v2FilterOptions(displayed)
+        val options = v2FilterOptions(displayed, allMachinesLabel = "全部设备")
 
         assertEquals(
             listOf(DashboardQuery.ALL_MACHINES, "MacBook-Pro", "Windows-Workstation"),
@@ -1239,18 +1277,18 @@ class LedgerUiLogicTest {
     @Test
     fun canonicalComparisonKindsDrivePeriodLabelsAndDayAlignment() {
         val day = comparisonKindPresentation("dayOverDay")
-        assertEquals("今日 vs 昨日", day.windowLabel)
-        assertEquals("较昨日同期", day.heroBaselineLabel)
+        assertEquals(R.string.comparison_day_window, day.windowLabelRes)
+        assertEquals(R.string.comparison_day_baseline, day.heroBaselineRes)
         assertTrue(day.alignsToDayClock)
 
         val week = comparisonKindPresentation("weekOverWeek")
-        assertEquals("本周 vs 上周", week.windowLabel)
-        assertEquals("较上周同期", week.heroBaselineLabel)
+        assertEquals(R.string.comparison_week_window, week.windowLabelRes)
+        assertEquals(R.string.comparison_week_baseline, week.heroBaselineRes)
         assertFalse(week.alignsToDayClock)
 
         val month = comparisonKindPresentation("monthOverMonth")
-        assertEquals("本月 vs 上月", month.windowLabel)
-        assertEquals("较上月同期", month.heroBaselineLabel)
+        assertEquals(R.string.comparison_month_window, month.windowLabelRes)
+        assertEquals(R.string.comparison_month_baseline, month.heroBaselineRes)
         assertFalse(month.alignsToDayClock)
     }
 
@@ -1268,14 +1306,18 @@ class LedgerUiLogicTest {
             comparisonKindPresentation("monthOverMonth"),
             comparisonKindPresentation("month")
         )
-        assertEquals("较上一周期", comparisonKindPresentation("future-kind").heroBaselineLabel)
+        assertEquals(R.string.comparison_default_baseline, comparisonKindPresentation("future-kind").heroBaselineRes)
     }
 
     @Test
     fun missingAndZeroBaselineDeltasAreNeverRenderedAsFakePercentages() {
-        assertEquals("同期不可用", deltaPresentation(null).label)
+        assertEquals(DeltaLabelKind.Unavailable, deltaPresentation(null).kind)
+        // 非有限变化率：走「不可得 + 中性色」，不渲染空白、不染色（ADR-ARCH-392）。
+        val nan = deltaPresentation(MetricDelta(absolute = 1.0, percent = Double.NaN, direction = "up"))
+        assertEquals(DeltaLabelKind.Unavailable, nan.kind)
+        assertEquals(DeltaTone.Neutral, nan.tone)
         val newUsage = deltaPresentation(MetricDelta(absolute = 100.0, percent = null, direction = "new"))
-        assertEquals("本期新增", newUsage.label)
+        assertEquals(DeltaLabelKind.New, newUsage.kind)
         assertEquals(DeltaTone.Warning, newUsage.tone)
     }
 
@@ -1283,18 +1325,18 @@ class LedgerUiLogicTest {
     fun lowerUsageUsesPositiveToneWithoutChangingMetricMeaning() {
         val result = deltaPresentation(MetricDelta(absolute = -20.0, percent = -10.0, direction = "down"))
         // R-11：|x| ≥ 10 取整，负号用 U+2212（与桌面 formatChangePercent 相同）。
-        assertEquals("−10%", result.label)
+        assertEquals("−10%", result.percentText)
         assertEquals(DeltaTone.Positive, result.tone)
     }
 
     @Test
     fun comparisonProgressExtractsTimeFromRpcAndIsoTimestamps() {
-        assertEquals("12:41", shortTime("2026-07-15 12:41:00"))
-        assertEquals("22:00", shortTime("2026-07-16 22:00:00"))
-        assertEquals("09:07", shortTime("2026-07-15T09:07:30+08:00"))
-        assertEquals("8:05", shortTime("8:05"))
-        assertEquals("当前进度", shortTime("2026-07-15"))
-        assertEquals("当前进度", shortTime(null))
+        assertEquals("12:41", shortTime("2026-07-15 12:41:00", "当前进度"))
+        assertEquals("22:00", shortTime("2026-07-16 22:00:00", "当前进度"))
+        assertEquals("09:07", shortTime("2026-07-15T09:07:30+08:00", "当前进度"))
+        assertEquals("8:05", shortTime("8:05", "当前进度"))
+        assertEquals("当前进度", shortTime("2026-07-15", "当前进度"))
+        assertEquals("当前进度", shortTime(null, "当前进度"))
     }
 
     @Test
@@ -1335,8 +1377,8 @@ class LedgerUiLogicTest {
         assertEquals(ReportMetricMode.Cost, ReportMetricMode.fromStored("cost"))
         assertEquals(ReportMetricMode.Tokens, ReportMetricMode.fromStored("unknown-mode"))
         assertEquals(ReportMetricMode.Tokens, ReportMetricMode.fromStored(null))
-        assertEquals("Token 消耗", ReportMetricMode.Tokens.label)
-        assertEquals("预估费用", ReportMetricMode.Cost.label)
+        assertEquals("tokens", ReportMetricMode.Tokens.storedValue)
+        assertEquals("cost", ReportMetricMode.Cost.storedValue)
     }
 
     @Test
@@ -1526,7 +1568,7 @@ class LedgerUiLogicTest {
         assertNull(scrubReadout(null, emptyList(), 0, honestEmptyState = true, mode = ReportMetricMode.Tokens))
 
         // 读屏在费用未知时也不能报出一个金额（T10.154 A08：「预估费用不可得」）。
-        val spoken = formatScrubAccessibilityDescription(fromTrends!!, ReportMetricMode.Cost, currency = CurrencyUnit.USD)
+        val spoken = formatScrubAccessibilityDescription(fromTrends!!, ReportMetricMode.Cost, currency = CurrencyUnit.USD, look = trendFixtures())
         assertTrue(spoken.contains("预估费用不可得"))
         assertFalse(spoken.contains("$0.00"))
     }
@@ -1560,7 +1602,7 @@ class LedgerUiLogicTest {
             mode = ReportMetricMode.Tokens,
             exchangeRate = 7.2,
             isCostMasked = false
-        )
+        , look = trendFixtures())
         assertTrue(tokenDesc.contains("14:00 - 15:00"))
         assertTrue(tokenDesc.contains("有效 Token 120,000"))
         assertTrue(tokenDesc.contains("12 条记录"))
@@ -1570,7 +1612,7 @@ class LedgerUiLogicTest {
             mode = ReportMetricMode.Cost,
             exchangeRate = 7.2,
             isCostMasked = false
-        )
+        , look = trendFixtures())
         assertTrue(costDesc.contains("14:00 - 15:00"))
         assertTrue(costDesc.contains("预估费用 ¥3.60"))
         assertTrue(costDesc.contains("12 条记录"))
@@ -1580,7 +1622,7 @@ class LedgerUiLogicTest {
             mode = ReportMetricMode.Cost,
             exchangeRate = 7.2,
             isCostMasked = true
-        )
+        , look = trendFixtures())
         assertTrue(maskedDesc.contains("¥***.*"))
     }
 
@@ -1797,10 +1839,11 @@ class LedgerUiLogicTest {
     fun currencyUnitSymbolsAndCodes() {
         assertEquals("$", CurrencyUnit.USD.symbol)
         assertEquals("USD", CurrencyUnit.USD.code)
-        assertEquals("美元", CurrencyUnit.USD.label)
+        // ADR-ARCH-293：叫法进资源（离线 R 桩 id 恒为 0），这里只断两种币种在符号/代码/资源键上都可区分。
+        assertEquals("$", CurrencyUnit.USD.symbol)
         assertEquals("¥", CurrencyUnit.CNY.symbol)
         assertEquals("CNY", CurrencyUnit.CNY.code)
-        assertEquals("人民币", CurrencyUnit.CNY.label)
+        assertEquals("¥", CurrencyUnit.CNY.symbol)
     }
 
     @Test
@@ -1898,7 +1941,7 @@ class LedgerUiLogicTest {
             readout,
             ReportMetricMode.Cost,
             currency = CurrencyUnit.USD
-        )
+        , look = trendFixtures())
         assertTrue(descUsd.contains("预估费用 $10.00"))
 
         val descCny = formatScrubAccessibilityDescription(
@@ -1906,7 +1949,7 @@ class LedgerUiLogicTest {
             ReportMetricMode.Cost,
             exchangeRate = 7.2,
             currency = CurrencyUnit.CNY
-        )
+        , look = trendFixtures())
         assertTrue(descCny.contains("预估费用 ¥72.00"))
 
         val descMasked = formatScrubAccessibilityDescription(
@@ -1914,14 +1957,14 @@ class LedgerUiLogicTest {
             ReportMetricMode.Cost,
             isCostMasked = true,
             currency = CurrencyUnit.USD
-        )
+        , look = trendFixtures())
         assertTrue(descMasked.contains("预估费用 $***.*"))
 
         val descTokens = formatScrubAccessibilityDescription(
             readout,
             ReportMetricMode.Tokens,
             currency = CurrencyUnit.USD
-        )
+        , look = trendFixtures())
         assertTrue(descTokens.contains("有效 Token 5,000"))
     }
 

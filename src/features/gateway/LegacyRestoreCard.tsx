@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RequestConfirmation } from '../../utils/confirmation';
-import { errorText, legacyInspect, legacyRestore } from './api';
+import { legacyInspect, legacyRestore } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import type { LegacyInspection } from './types';
 import { t, useLang } from '../../i18n';
 
@@ -20,7 +21,7 @@ export function LegacyRestoreCard({ onConfirm, onResolved, allowGatewayChoice = 
       const next = await legacyInspect();
       if (!next || typeof next.state !== 'string') throw new Error(t('legacy.invalid'));
       setView(next); setError('');
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) { setError(userFacingErrorText(e)); }
     finally { setBusy(false); }
   }, []);
   useEffect(() => { void inspect(); }, [inspect]);
@@ -43,7 +44,7 @@ export function LegacyRestoreCard({ onConfirm, onResolved, allowGatewayChoice = 
         : t('legacy.restoredSealed'));
       onResolved(choose);
     } catch (e) {
-      setError(errorText(e));
+      setError(userFacingErrorText(e));
       // The file may be restored even if sealing the receipt failed. A fresh
       // inspection and explicit retry reconcile that case without reapplying.
       try { setView(await legacyInspect()); } catch { /* Keep the actionable original failure. */ }

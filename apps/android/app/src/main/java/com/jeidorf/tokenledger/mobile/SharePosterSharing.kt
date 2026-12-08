@@ -11,6 +11,8 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 internal data class PosterShareIntentSpec(
     val action: String,
@@ -26,13 +28,10 @@ internal data class PosterSharePayload(
     val intent: Intent
 )
 
-internal fun sharePosterFailureMessage(error: Throwable): String = when (error) {
-    is ActivityNotFoundException ->
-        "暂时没有可用的分享应用，请安装或启用一个支持图片分享的应用后重试。"
-    is SecurityException ->
-        "系统暂时拒绝了图片分享授权，请返回后重试。"
-    else ->
-        "图片生成失败，请保留当前选择后重试。"
+internal fun sharePosterFailureMessage(error: Throwable, look: TextLookup): String = when (error) {
+    is ActivityNotFoundException -> look.text(R.string.share_error_no_app)
+    is SecurityException -> look.text(R.string.share_error_denied)
+    else -> look.text(R.string.share_error_generation)
 }
 
 internal fun resolveShareExportDimensions(

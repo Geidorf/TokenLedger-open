@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { BudgetSection, budgetReading, budgetRuleTitle, phoneSyncHint } from './BudgetSection';
-import { parseBudgetSettings, parseBudgetStatusReport, type BudgetRule } from '../../hooks/useBudget';
+import { BudgetSection } from './BudgetSection';
+import { budgetReading, budgetRuleTitle, phoneSyncHint } from '../../utils/budgetDisplay';
+import { parseBudgetSettings, parseBudgetStatusReport, type BudgetRule } from '../../utils/contracts/budget';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
@@ -165,8 +166,26 @@ describe('BudgetSection', () => {
     await waitFor(() => expect(stored.rules[0].enabled).toBe(false));
 
     fireEvent.click(screen.getByRole('button', { name: '删除 本月 · Agent · Codex · 预估费用' }));
+    expect(stored.rules).toHaveLength(1);
+    const cancelBtn = screen.getByRole('button', { name: '取消' });
+    expect(document.activeElement).toBe(cancelBtn);
+
+    // Escape 退出确认态并将焦点还回原删除按钮
+    fireEvent.keyDown(cancelBtn, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: '确认删除 本月 · Agent · Codex · 预估费用' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '删除 本月 · Agent · Codex · 预估费用' }));
+
+    // 焦点离开确认组时自动收起待确认态
+    fireEvent.click(screen.getByRole('button', { name: '删除 本月 · Agent · Codex · 预估费用' }));
+    fireEvent.focusIn(screen.getByLabelText('预算周期'));
+    expect(screen.queryByRole('button', { name: '确认删除 本月 · Agent · Codex · 预估费用' })).toBeNull();
+
+    // 确认删除后列表为空，焦点退回区域内稳定控件（不掉到 body）
+    fireEvent.click(screen.getByRole('button', { name: '删除 本月 · Agent · Codex · 预估费用' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除 本月 · Agent · Codex · 预估费用' }));
     await waitFor(() => expect(stored.rules).toHaveLength(0));
     expect(await screen.findByText('还没有预算')).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('预算周期')));
   });
 
   it('turns notifications on and reloads usage when stats update', async () => {

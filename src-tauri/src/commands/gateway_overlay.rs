@@ -6,12 +6,13 @@
 //! "scanned rows not superseded by the gateway" ∪ "counted gateway rows"
 //! without changing its SQL. Writers must never use such a connection.
 
+use crate::poisoned_lock;
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Local, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use rusqlite::{params, params_from_iter, types::Value as SqlValue, Connection};
 
 use crate::db;
@@ -115,11 +116,7 @@ pub(super) fn model_name_for(upstream_model: &str, requested_model: &str) -> Str
 /// Stable negative id so gateway rows never collide with scanned row ids and
 /// detail cursors stay valid across reloads (FNV-1a of the request id).
 pub(super) fn row_id(request_id: &str) -> i64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in request_id.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
+    let hash = crate::stable_hash::fnv1a(request_id.as_bytes());
     -((hash & 0x3fff_ffff_ffff_ffff) as i64) - 1
 }
 
@@ -131,7 +128,7 @@ fn to_i64(value: u64) -> i64 {
 /// (zero tokens) or its timestamp cannot be read.
 pub(super) fn map_record(
     record: &LedgerRecord,
-    storage_time: &dyn Fn(DateTime<Utc>) -> String,
+    storage_time: &super::stats_model::StorageTime<'_>,
 ) -> Option<GatewayRow> {
     let tokens = [
         record.input,
@@ -380,13 +377,6 @@ pub(super) fn ledger_signature(db_path: &Path) -> Option<String> {
     }
 }
 
-fn local_storage_time(ts: DateTime<Utc>) -> String {
-    ts.with_timezone(&Local)
-        .naive_local()
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string()
-}
-
 fn accounting_id(record: &LedgerRecord) -> String {
     accounting::accounting_id(record)
 }
@@ -457,7 +447,7 @@ fn gather_gateway_rows(
         }
         after = page.last().expect("nonempty page").0;
         for (_, record) in page {
-            let row = map_record(&record, &local_storage_time)
+            let row = map_record(&record, &super::local_storage_time)
                 .ok_or_else(|| "网关持久账本包含无法安全统计的记录。".to_string())?;
             rows.push(row);
         }
@@ -472,9 +462,7 @@ pub(super) fn gateway_rows_cached(
     db_path: &Path,
     signature: &str,
 ) -> Result<Arc<Vec<GatewayRow>>, String> {
-    let mut cache = ROWS_CACHE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut cache = poisoned_lock::lock(&ROWS_CACHE);
     if let Some((path, (cached_signature, rows))) = cache.as_ref() {
         if path == db_path && cached_signature == signature {
             return Ok(rows.clone());

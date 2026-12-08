@@ -45,8 +45,9 @@ const RULES = [
     id: 'frontend',
     label: '桌面前端',
     match: (p) => p.startsWith('src/') && /\.(ts|tsx|js|jsx|css)$/.test(p),
-    gates: ['typecheck', 'lint', 'test:unit', 'test:frontend', 'build:web'],
-    why: '类型、Hook 规则、单元测试、契约边界与生产构建同属前端改动范围',
+    gates: ['typecheck', 'lint', 'test:unit', 'test:frontend', 'build:web', 'check:architecture'],
+    why: '类型、Hook 规则、单元测试、契约边界、生产构建与架构分层同属前端改动范围；'
+      + '分层反向依赖不会让任何测试变红，只能靠 check:architecture 拦',
   },
   {
     id: 'rust',

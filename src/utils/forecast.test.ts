@@ -13,7 +13,6 @@ import { parseStatsDataContract } from './contracts/statsQuery';
 import {
   FORECAST_BASELINE_MAX_DAYS,
   FORECAST_NOMINAL_LEVEL,
-  civilDaysBetween,
   describePeriodForecast,
   forecastFromStats,
   forecastInputFromStats,
@@ -21,14 +20,13 @@ import {
   formatForecastUsd,
   formatUsdTriple,
   lag1Autocorrelation,
-  monthBounds,
   tQuantile90,
-  weekBounds,
   type ForecastCopy,
   type ForecastDay,
   type ForecastPeriodInput,
   type MetricForecast,
 } from './forecast';
+import { civilDaysBetween } from './civilDate';
 
 const DAY_MS = 86_400_000;
 
@@ -170,30 +168,7 @@ function expectMonotonicTrajectory(metric: MetricForecast) {
   }
 }
 
-describe('公历日期工具', () => {
-  it('月界按公历计算，覆盖闰年与大小月', () => {
-    expect(monthBounds('2026-02-10')).toEqual({ start: '2026-02-01', end: '2026-02-28' });
-    expect(monthBounds('2028-02-29')).toEqual({ start: '2028-02-01', end: '2028-02-29' });
-    expect(monthBounds('2026-04-30')).toEqual({ start: '2026-04-01', end: '2026-04-30' });
-    expect(monthBounds('2026-12-31')).toEqual({ start: '2026-12-01', end: '2026-12-31' });
-    expect(monthBounds('2026-02-30')).toBeNull();
-  });
-
-  it('自然周从周一开始，周日属于上一个周一', () => {
-    expect(weekBounds('2026-09-24')).toEqual({ start: '2026-09-21', end: '2026-09-27' });
-    expect(weekBounds('2026-09-21')).toEqual({ start: '2026-09-21', end: '2026-09-27' });
-    expect(weekBounds('2026-09-27')).toEqual({ start: '2026-09-21', end: '2026-09-27' });
-    expect(weekBounds('2026-10-01')).toEqual({ start: '2026-09-28', end: '2026-10-04' });
-  });
-
-  it('夏令时切换日仍算一天，天数与宿主时区无关', () => {
-    expect(civilDaysBetween('2026-03-01', '2026-03-31')).toBe(30);
-    expect(civilDaysBetween('2026-11-01', '2026-11-02')).toBe(1);
-    expect(civilDaysBetween('2026-03-08', '2026-03-09')).toBe(1);
-    expect(civilDaysBetween('2026-09-30', '2026-09-01')).toBe(-29);
-    expect(civilDaysBetween('2026-09-31', '2026-10-01')).toBeNull();
-  });
-
+describe('统计工具', () => {
   it('t 分位取不大于自由度的最近一档，自由度不足时为 NaN', () => {
     expect(tQuantile90(2)).toBe(1.8856);
     expect(tQuantile90(13)).toBe(1.3502);

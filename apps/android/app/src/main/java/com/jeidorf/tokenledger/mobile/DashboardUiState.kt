@@ -1,5 +1,9 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.R
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
+
 /** Lifecycle-owned authentication state. Auth expiry is intentionally distinct from a network error. */
 sealed interface DashboardSessionState {
     data object Restoring : DashboardSessionState
@@ -20,6 +24,19 @@ enum class DashboardLoadingMode {
     Refreshing,
     Idle
 }
+
+/**
+ * 开启一次新的看板加载时 `loadingMode` 该取什么：有可见数据就是刷新，没有就是首屏加载。
+ *
+ * 这段判断此前在 `DashboardViewModel`（6 处）与 `DashboardStatsCoordinator`（1 处）各写一遍。
+ * 它决定用户看到的是骨架屏还是「旧数据 + 刷新指示」——判错不会报错，
+ * 只会让已有数据被骨架屏顶掉（或反过来，该转圈时一片空白）。
+ *
+ * 放在枚举旁而不是某个状态类里：两个状态类（[DashboardUiState] 与协调器的
+ * `StatsSubState`）各有一份自己的字段，但这个判断本身与字段归属无关。
+ */
+internal fun loadingModeForNewRequest(hasVisibleData: Boolean): DashboardLoadingMode =
+    if (hasVisibleData) DashboardLoadingMode.Refreshing else DashboardLoadingMode.InitialLoad
 
 enum class DashboardSection {
     Overview,
@@ -81,19 +98,72 @@ data class DashboardQuery(
     }
 }
 
+/** 错误的呈现档位：网络类与服务端异常在 UI 上语气不同。 */
+enum class DashboardErrorKind { Network, Unexpected }
+
 sealed interface DashboardUiError {
-    val message: String
+    val kind: DashboardErrorKind
 
-    data class Network(override val message: String) : DashboardUiError
+    /** 本地原因：文案在渲染侧取（ADR-ARCH-385）。 */
+    data class Local(
+        override val kind: DashboardErrorKind,
+        @param:StringRes val messageRes: Int,
+        val args: List<Any> = emptyList(),
+        @param:StringRes val suffixRes: Int? = null,
+        val suffixArgs: List<Any> = emptyList()
+    ) : DashboardUiError
 
-    data class Unexpected(override val message: String) : DashboardUiError
+    /** 异常或服务端的原话，原样展示、不翻译。 */
+    data class Remote(
+        override val kind: DashboardErrorKind,
+        val message: String
+    ) : DashboardUiError
+}
+
+/** 错误 → 用户可见的一句。`Remote` 原样返回。 */
+fun dashboardErrorText(error: DashboardUiError, res: android.content.res.Resources): String = when (error) {
+    is DashboardUiError.Local -> buildString {
+        append(res.getString(error.messageRes, *error.args.toTypedArray()))
+        error.suffixRes?.let { append(res.getString(it, *error.suffixArgs.toTypedArray())) }
+    }
+    is DashboardUiError.Remote -> error.message
+}
+
+/** 额度同步的用户可见提示。**存枚举、不存句子**：文案由渲染侧从资源取（ADR-ARCH-349）。 */
+enum class QuotaNotice(@param:StringRes val messageRes: Int) {
+    /** 正在显示本机保存的历史快照。 */
+    CachedSnapshot(R.string.quota_notice_cached_snapshot),
+
+    /** 云端返回更旧的修订，保留较新的本机快照。 */
+    StaleRevisionKept(R.string.quota_notice_stale_revision),
+
+    /** 响应无法安全读取（契约不符或超长）。 */
+    UnreadableResponse(R.string.quota_notice_unreadable),
+
+    /** 云端还没部署额度同步。 */
+    NotDeployed(R.string.quota_notice_not_deployed),
+
+    /** 网络不可用。 */
+    NetworkDown(R.string.quota_notice_network),
+
+    /** 鉴权暂不可用。 */
+    AuthUnavailable(R.string.quota_notice_auth),
+
+    /** 服务暂时不可用（408/429/5xx）。 */
+    ServiceDegraded(R.string.quota_notice_service),
+
+    /** 其余同步失败。 */
+    SyncFailed(R.string.quota_notice_failed),
+
+    /** 还没同步过。 */
+    NeverSynced(R.string.quota_notice_never_synced)
 }
 
 sealed interface QuotaUiState {
     data object Loading : QuotaUiState
 
     data class Unsynced(
-        val message: String = "尚未从桌面端同步额度快照"
+        val notice: QuotaNotice = QuotaNotice.NeverSynced
     ) : QuotaUiState
 
     data class Available(
@@ -102,12 +172,32 @@ sealed interface QuotaUiState {
         val savedAtEpochMillis: Long,
         val evaluatedAtEpochMillis: Long,
         val refreshing: Boolean = false,
-        val warning: String? = null
+        val warning: QuotaNotice? = null
     ) : QuotaUiState
 
     data class Unavailable(
-        val message: String
+        val notice: QuotaNotice = QuotaNotice.SyncFailed
     ) : QuotaUiState
+}
+
+/** 热力日历读不出来的原因。**存原因、不存句子**：文案在渲染侧取（ADR-ARCH-378）。 */
+sealed interface CalendarNotice {
+    /** 服务端给的说明，原样展示。 */
+    data class Remote(val message: String) : CalendarNotice
+    /** 登录态刚变过，需要重试。 */
+    data object SessionChanged : CalendarNotice
+    /** 响应与请求范围不一致。 */
+    data object RangeMismatch : CalendarNotice
+    /** 网络/服务暂时不可用。 */
+    data object DataUnavailable : CalendarNotice
+    /** 其余失败。 */
+    data object LoadFailed : CalendarNotice
+
+    /** 我们自己的判断（云端能力不足）：文案取资源，不在协调器里拼（ADR-ARCH-391）。 */
+    data class Local(
+        @param:StringRes val messageRes: Int,
+        val args: List<Any> = emptyList()
+    ) : CalendarNotice
 }
 
 sealed interface CalendarHeatmapUiState {
@@ -127,7 +217,7 @@ sealed interface CalendarHeatmapUiState {
         val coverageStart: String,
         val coverageEnd: String,
         val showingCachedData: Boolean,
-        val warning: String? = null,
+        val warning: CalendarNotice? = null,
         /** §2.6 逐日记录数与费用，各自可缺；缺了日历只能按有效 Token 着色。 */
         val heatmapRequests: Map<String, Long>? = null,
         val heatmapCost: Map<String, Double>? = null
@@ -135,7 +225,7 @@ sealed interface CalendarHeatmapUiState {
 
     data class Unavailable(
         val query: DashboardQuery,
-        val message: String
+        val notice: CalendarNotice
     ) : CalendarHeatmapUiState
 }
 
@@ -155,7 +245,7 @@ data class DashboardUiState(
     val navigationStack: List<DashboardNavigationSnapshot> = emptyList(),
     val dayReviewReturn: DashboardNavigationSnapshot? = null,
     val loadingMore: Boolean = false,
-    val paginationError: String? = null,
+    val paginationError: PaginationFailure? = null,
     val calendarHeatmap: CalendarHeatmapUiState = CalendarHeatmapUiState.Idle,
     val quota: QuotaUiState = QuotaUiState.Unsynced(),
     val lowPowerDisplayVisible: Boolean = false,
@@ -174,11 +264,10 @@ data class DashboardUiState(
     val loginLoading: Boolean
         get() = loadingMode == DashboardLoadingMode.SigningIn
 
-    val userVisibleError: String?
-        get() = when (val currentSession = sessionState) {
-            is DashboardSessionState.Expired -> error?.message ?: currentSession.message
-            else -> error?.message
-        }
+    fun userVisibleError(res: android.content.res.Resources): String? = when (val currentSession = sessionState) {
+        is DashboardSessionState.Expired -> error?.let { dashboardErrorText(it, res) } ?: currentSession.message
+        else -> error?.let { dashboardErrorText(it, res) }
+    }
 
     val hasActiveFilters: Boolean
         get() = query.hasFilters
@@ -190,4 +279,14 @@ data class DashboardUiState(
 class DashboardAuthExpiredException(cause: Throwable? = null) :
     IllegalStateException("Session expired", cause) {
     internal var revokeIfCurrent: (() -> Boolean)? = null
+}
+
+/** `CalendarNotice` → 资源 id；`Remote` 走服务端原话，没有资源 id。 */
+fun calendarNoticeRes(notice: CalendarNotice): Int? = when (notice) {
+    is CalendarNotice.Remote -> null
+    is CalendarNotice.Local -> notice.messageRes
+    CalendarNotice.SessionChanged -> R.string.calendar_notice_session_changed
+    CalendarNotice.RangeMismatch -> R.string.calendar_notice_range_mismatch
+    CalendarNotice.DataUnavailable -> R.string.calendar_notice_unavailable
+    CalendarNotice.LoadFailed -> R.string.calendar_notice_failed
 }

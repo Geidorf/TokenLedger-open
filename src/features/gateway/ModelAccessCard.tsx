@@ -4,10 +4,12 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { AppSettings } from '../../types';
 import { SettingsCard, SettingsGroup, SettingsToggleRow } from '../../components/settings/SettingsPrimitives';
-import { errorText, setModelAccess } from './api';
+import { setModelAccess } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { SUPPORTED_AGENTS, type AgentAdapter } from './agents';
 import { t, useLang } from '../../i18n';
 import { GatewayRuntimeCard } from './GatewayRuntimeCard';
+import { ModalDialogShell } from '../../components/ModalDialogShell';
 
 export interface ModelAccessCardProps {
   /** undefined：设置还没读到，开关先禁用。 */
@@ -27,10 +29,10 @@ export interface AgentCloseState {
 }
 
 /** A failed inspection is unknown, never evidence that closing is safe. */
-export async function inspectCloseAgents(agents: AgentAdapter[]): Promise<AgentCloseState[]> {
+async function inspectCloseAgents(agents: AgentAdapter[]): Promise<AgentCloseState[]> {
   return Promise.all(agents.map(async (agent) => {
     try { return { agent, state: (await agent.inspect()).pointsToGateway ? 'onGateway' : 'offGateway' } as AgentCloseState; }
-    catch (error) { return { agent, state: 'unreadable', error: errorText(error) } as AgentCloseState; }
+    catch (error) { return { agent, state: 'unreadable', error: userFacingErrorText(error) } as AgentCloseState; }
   }));
 }
 
@@ -49,7 +51,7 @@ export function ModelAccessCard({ enabled, onChanged, onNotify, onNotifyResult, 
     try {
       await task();
     } catch (error) {
-      onNotify(errorText(error));
+      onNotify(userFacingErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -91,7 +93,7 @@ export function ModelAccessCard({ enabled, onChanged, onNotify, onNotifyResult, 
         results.push({ ...checked, result: 'restored' });
       } catch (error) {
         const [checked] = await inspectCloseAgents([item.agent]);
-        results.push({ ...checked, result: 'failed', error: errorText(error) });
+        results.push({ ...checked, result: 'failed', error: userFacingErrorText(error) });
       }
       setPending([...results, ...items.slice(results.length)]);
     }
@@ -149,7 +151,7 @@ interface ModelAccessCloseDialogProps {
   onCancel: () => void;
 }
 
-export function ModelAccessCloseDialog({ items, triggerRef, busy, onRetry, onRestore, onCloseOnly, onCancel }: ModelAccessCloseDialogProps) {
+function ModelAccessCloseDialog({ items, triggerRef, busy, onRetry, onRestore, onCloseOnly, onCancel }: ModelAccessCloseDialogProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const summaryRef = useRef<HTMLParagraphElement>(null);
   useModalFocus(dialogRef, onCancel, triggerRef);
@@ -157,29 +159,35 @@ export function ModelAccessCloseDialog({ items, triggerRef, busy, onRetry, onRes
   const hasResults = items.some((item) => item.result);
   useEffect(() => { if (hasResults && !busy) summaryRef.current?.focus(); }, [hasResults, busy]);
   return createPortal(
-    <div className="modal-overlay confirm-overlay" data-gateway-modal role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
-      <section ref={dialogRef} className="modal-content confirm-dialog confirm-dialog-primary" role="alertdialog" aria-modal="true" aria-labelledby="model-access-close-title" aria-describedby="model-access-close-description" tabIndex={-1}>
-        <div className="confirm-dialog-icon" aria-hidden="true"><AlertTriangle className="h-5 w-5" /></div>
-        <div className="confirm-dialog-copy">
-          <h2 id="model-access-close-title" className="confirm-dialog-title">{t('modelAccess.closeTitle')}</h2>
-          <p ref={summaryRef} tabIndex={-1} id="model-access-close-description" className="confirm-dialog-description" role="status" aria-live="polite">
-            {hasResults ? t('modelAccess.results') : t('modelAccess.stillOn')}{t('modelAccess.listSep')}{items.filter((item) => item.state !== 'offGateway' || item.result).map((item) => item.agent.name).join(t('modelAccess.nameJoin'))}
-          </p>
-          <p>{t('modelAccess.closeNote')}</p>
-          <ul>{items.filter((item) => item.state !== 'offGateway' || item.result).map((item) => (
-            <li key={item.agent.id}>
-              {item.agent.name} · {item.result === 'restored' ? t('modelAccess.r.restored') : item.result === 'failed' ? t('modelAccess.r.failed') : item.result === 'unchanged' ? t('modelAccess.r.unchanged') : t('modelAccess.r.notRestored')} · {item.state === 'onGateway' ? t('modelAccess.s.on') : item.state === 'offGateway' ? t('modelAccess.s.off') : t('modelAccess.s.unreadable')}
-              {item.error && <span role="alert">{t('modelAccess.listSep')}{item.error}</span>}
-              {item.state === 'unreadable' && <button type="button" className="ghost-inline" disabled={busy} onClick={() => onRetry(item.agent.id)}>{t('modelAccess.retry', { name: item.agent.name })}</button>}
-            </li>
-          ))}</ul>
-        </div>
-        <footer className="confirm-dialog-actions">
+    <ModalDialogShell
+      title={t('modelAccess.closeTitle')}
+      titleId="model-access-close-title"
+      describedBy="model-access-close-description"
+      role="alertdialog"
+      icon={<AlertTriangle className="h-5 w-5" />}
+      busy={busy}
+      onClose={onCancel}
+      sectionRef={dialogRef}
+      overlayAttrs={{ 'data-gateway-modal': true }}
+      footer={
+        <>
           <button data-initial-focus className="ghost-inline" type="button" disabled={busy} onClick={onCancel}>{hasResults ? t('modelAccess.done') : t('modelAccess.cancel')}</button>
           <button className="ghost-inline" type="button" disabled={busy} onClick={onCloseOnly}>{t('modelAccess.closeOnly')}</button>
           <button className="primary-inline" type="button" disabled={busy || items.some((item) => item.state === 'unreadable') || !items.some((item) => item.state === 'onGateway' && item.result !== 'restored')} onClick={onRestore}>{hasResults ? t('modelAccess.retryClose') : t('modelAccess.restoreClose')}</button>
-        </footer>
-      </section>
-    </div>, document.body,
+        </>
+      }
+    >
+      <p ref={summaryRef} tabIndex={-1} id="model-access-close-description" className="confirm-dialog-description" role="status" aria-live="polite">
+        {hasResults ? t('modelAccess.results') : t('modelAccess.stillOn')}{t('modelAccess.listSep')}{items.filter((item) => item.state !== 'offGateway' || item.result).map((item) => item.agent.name).join(t('modelAccess.nameJoin'))}
+      </p>
+      <p>{t('modelAccess.closeNote')}</p>
+      <ul>{items.filter((item) => item.state !== 'offGateway' || item.result).map((item) => (
+        <li key={item.agent.id}>
+          {item.agent.name} · {item.result === 'restored' ? t('modelAccess.r.restored') : item.result === 'failed' ? t('modelAccess.r.failed') : item.result === 'unchanged' ? t('modelAccess.r.unchanged') : t('modelAccess.r.notRestored')} · {item.state === 'onGateway' ? t('modelAccess.s.on') : item.state === 'offGateway' ? t('modelAccess.s.off') : t('modelAccess.s.unreadable')}
+          {item.error && <span role="alert">{t('modelAccess.listSep')}{item.error}</span>}
+          {item.state === 'unreadable' && <button type="button" className="ghost-inline" disabled={busy} onClick={() => onRetry(item.agent.id)}>{t('modelAccess.retry', { name: item.agent.name })}</button>}
+        </li>
+      ))}</ul>
+    </ModalDialogShell>, document.body,
   );
 }

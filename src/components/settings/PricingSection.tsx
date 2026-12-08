@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
+import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import type { BusyState, ModelsDevCandidate } from '../../types';
 import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
 import { SettingsActionRow, SettingsRow, SettingsSection } from './SettingsPrimitives';
+import { localized, t } from '../../i18n';
 
 export interface PricingSectionProps {
   pricesText: string;
@@ -20,14 +22,18 @@ export interface PricingSectionProps {
   onImportModelsDevPrice: (modelKey: string, candidate: ModelsDevCandidate) => Promise<boolean>;
 }
 
-const PRICE_FIELDS = [
-  { key: 'input', label: '输入' },
-  { key: 'output', label: '输出' },
-  { key: 'cache_input', label: '缓存读' },
-  { key: 'cache_write', label: '缓存写' },
-] as const;
+// 字段顺序与列标题分开：顺序是常量，标题要随语言变。
+// 早先写成 `{ key, label: t(...) }` 会在模块加载时把语言冻住。
+const PRICE_FIELD_KEYS = ['input', 'output', 'cache_input', 'cache_write'] as const;
 
-type PriceField = (typeof PRICE_FIELDS)[number]['key'];
+type PriceField = (typeof PRICE_FIELD_KEYS)[number];
+
+const PRICE_FIELD_LABELS: Record<PriceField, string> = localized({
+  input: 'pricing.column.input',
+  output: 'pricing.column.output',
+  cache_input: 'pricing.column.cacheInput',
+  cache_write: 'pricing.column.cacheWrite',
+});
 type PriceModelConfig = Partial<Record<PriceField, number>> & Record<string, unknown>;
 type PricesConfig = Record<string, PriceModelConfig>;
 
@@ -100,6 +106,7 @@ export function PricingSection(props: PricingSectionProps) {
   const [pricingMode, setPricingMode] = useState<'visual' | 'json'>('visual');
   const [pricingExpanded, setPricingExpanded] = useState(false);
   const [priceSearch, setPriceSearch] = useState('');
+  const modeIndicatorRef = useSegmentedIndicator<HTMLDivElement>();
   const [modelsDevTarget, setModelsDevTarget] = useState<{
     modelKey: string;
     config: PriceModelConfig;
@@ -126,8 +133,8 @@ export function PricingSection(props: PricingSectionProps) {
   }, [priceRows, priceSearch]);
   const pricesBusy = props.busy.prices;
   const hasPriceSnapshot = props.pricesText.trim().length > 0;
-  const resetPricesLabel = pricesBusy ? '正在恢复默认价格表' : '恢复默认价格表';
-  const savePricesLabel = pricesBusy ? '正在保存价格表' : '保存价格表';
+  const resetPricesLabel = pricesBusy ? t('pricing.action.resetAria') : t('pricing.action.reset');
+  const savePricesLabel = pricesBusy ? t('pricing.action.saveAria') : t('pricing.action.save');
 
   useEffect(() => {
     if (props.pricesError || props.pricesLoadError) setPricingExpanded(true);
@@ -159,11 +166,11 @@ export function PricingSection(props: PricingSectionProps) {
   };
 
   return (
-    <SettingsSection id="pricing" title="模型价格">
+    <SettingsSection id="pricing" title={t('pricing.section.title')}>
       <PriceMigrationNotice />
       <div className="settings-group">
         <SettingsRow
-          label="模型价格"
+          label={t('pricing.label')}
           icon={DollarSign}
         >
           <button
@@ -174,11 +181,11 @@ export function PricingSection(props: PricingSectionProps) {
             onClick={() => setPricingExpanded((expanded) => !expanded)}
           >
             <span>
-              <strong>{parsedPrices ? `${priceRows.length} 个模型` : '价格表需修复'}</strong>
+              <strong>{parsedPrices ? t('pricing.summary.models', { count: priceRows.length }) : t('pricing.summary.invalid')}</strong>
               <small>
                 {pendingPriceCount > 0
-                  ? `${pendingPriceCount} 个待核价`
-                  : '无待核价'}
+                  ? t('pricing.summary.pending', { count: pendingPriceCount })
+                  : t('pricing.summary.noPending')}
               </small>
             </span>
             <ChevronDown className={pricingExpanded ? 'is-expanded' : ''} />
@@ -192,10 +199,10 @@ export function PricingSection(props: PricingSectionProps) {
             aria-live={props.pricesLoadError ? 'assertive' : 'polite'}
           >
             <div className="settings-pricing-load-error-copy">
-              <strong>{props.pricesLoading ? '正在读取价格表…' : '价格表读取失败'}</strong>
+              <strong>{props.pricesLoading ? t('pricing.load.reading') : t('pricing.load.failed')}</strong>
               {!props.pricesLoading && <span>{props.pricesLoadError}</span>}
               {!props.pricesLoading && hasPriceSnapshot && (
-                <small>仍显示上次读取到的价格表，可点击“重新读取”重试。</small>
+                <small>{t('pricing.load.failedHint')}</small>
               )}
             </div>
             <button
@@ -204,18 +211,18 @@ export function PricingSection(props: PricingSectionProps) {
               onClick={() => void props.onReloadPrices()}
               disabled={props.pricesLoading || pricesBusy}
               aria-busy={props.pricesLoading || undefined}
-              aria-label={props.pricesLoading ? '正在读取价格表' : '重新读取价格表'}
-              title={props.pricesLoading ? '正在读取价格表' : '重新读取价格表'}
+              aria-label={props.pricesLoading ? t('pricing.reload.ariaReading') : t('pricing.reload.aria')}
+              title={props.pricesLoading ? t('pricing.reload.ariaReading') : t('pricing.reload.aria')}
             >
               <RefreshCw className={`h-4 w-4 ${props.pricesLoading ? 'animate-spin' : ''}`} />
-              {props.pricesLoading ? '读取中…' : '重新读取'}
+              {props.pricesLoading ? t('pricing.reload.reading') : t('pricing.reload.label')}
             </button>
           </div>
         )}
         {pricingExpanded && <div className="settings-pricing-expanded" id="settings-pricing-editor">
           <div className="settings-pricing-toolbar">
-            <span className="settings-pricing-unit">单位：美元 / 百万 Token</span>
-            <div className="segmented settings-mode-toggle" role="tablist" aria-label="价格表显示方式">
+            <span className="settings-pricing-unit">{t('pricing.unit')}</span>
+            <div ref={modeIndicatorRef} className="segmented settings-mode-toggle tl-seg" role="tablist" aria-label={t('pricing.mode.aria')}>
               <button
                 className={pricingMode === 'visual' ? 'active' : ''}
                 type="button"
@@ -223,7 +230,7 @@ export function PricingSection(props: PricingSectionProps) {
                 aria-selected={pricingMode === 'visual'}
                 onClick={() => setPricingMode('visual')}
               >
-                可视化
+                {t('pricing.mode.visual')}
               </button>
               <button
                 className={pricingMode === 'json' ? 'active' : ''}
@@ -238,16 +245,16 @@ export function PricingSection(props: PricingSectionProps) {
             <div className="settings-pricing-toolbar-actions">
               {pricingMode === 'visual' && (
                 <label className="price-search">
-                  <span className="sr-only">搜索模型价格</span>
+                  <span className="sr-only">{t('pricing.search.srLabel')}</span>
                   <Search className="h-4 w-4" aria-hidden="true" />
                   <input
                     type="search"
                     value={priceSearch}
-                    placeholder="搜索模型或来源"
+                    placeholder={t('pricing.search.placeholder')}
                     onChange={(event) => setPriceSearch(event.target.value)}
                   />
                   {priceSearch && (
-                    <button type="button" aria-label="清除价格搜索" onClick={() => setPriceSearch('')}>
+                    <button type="button" aria-label={t('pricing.search.clear')} onClick={() => setPriceSearch('')}>
                       <X className="h-4 w-4" />
                     </button>
                   )}
@@ -263,7 +270,7 @@ export function PricingSection(props: PricingSectionProps) {
                 title={resetPricesLabel}
               >
                 <RefreshCw className={`h-4 w-4 ${pricesBusy ? 'animate-spin' : ''}`} />
-                {pricesBusy ? '恢复中…' : '恢复默认'}
+                {pricesBusy ? t('pricing.action.resetting') : t('pricing.action.reset')}
               </button>
             </div>
           </div>
@@ -274,10 +281,10 @@ export function PricingSection(props: PricingSectionProps) {
                 <table className="price-table">
                   <thead>
                     <tr>
-                      <th scope="col">模型</th>
-                      {PRICE_FIELDS.map((field) => (
-                        <th key={field.key} scope="col">
-                          {field.label}
+                      <th scope="col">{t('pricing.table.model')}</th>
+                      {PRICE_FIELD_KEYS.map((field) => (
+                        <th key={field} scope="col">
+                          {PRICE_FIELD_LABELS[field]}
                         </th>
                       ))}
                     </tr>
@@ -291,25 +298,25 @@ export function PricingSection(props: PricingSectionProps) {
                             {autoDiscoveredInfo(config) && (
                               <span
                                 className="price-status-badge"
-                                title={`当前按 ${autoDiscoveredInfo(config)?.fallback} 暂估，请核对供应商官方价格`}
+                                title={t('pricing.pending.estimate', { source: autoDiscoveredInfo(config)?.fallback ?? '' })}
                               >
-                                待核价（暂按 {autoDiscoveredInfo(config)?.fallback} 估算）
+                                {t('pricing.pending.badge', { source: autoDiscoveredInfo(config)?.fallback ?? '' })}
                               </span>
                             )}
                             {longContextThreshold(config) !== null && (
                               <span
                                 className="price-status-badge price-status-badge-source"
-                                title="单次请求的提示（输入 + 缓存）超过阈值时按长上下文加价计；只对逐请求记账的工具生效"
+                                title={t('pricing.longContext.title')}
                               >
-                                超 {longContextThreshold(config)}K 加价
+                                {t('pricing.longContext.badge', { threshold: longContextThreshold(config) ?? '' })}
                               </span>
                             )}
                             {lastPriceChange(config) && (
                               <span
                                 className="price-status-badge price-status-badge-source"
-                                title="生效日之前的记录仍按旧价估算；自定义价格后对全部记录生效"
+                                title={t('pricing.change.title')}
                               >
-                                {lastPriceChange(config)} 调价
+                                {t('pricing.change.badge', { date: lastPriceChange(config) ?? '' })}
                               </span>
                             )}
                             {modelsDevProvider(config) && (
@@ -334,22 +341,22 @@ export function PricingSection(props: PricingSectionProps) {
                                 disabled={props.busy.prices}
                               >
                                 <Download className="h-3.5 w-3.5" />
-                                从 models.dev 导入
+                                {t('pricing.import')}
                               </button>
                             )}
                           </div>
                         </th>
-                        {PRICE_FIELDS.map((field) => (
-                          <td key={field.key}>
+                        {PRICE_FIELD_KEYS.map((field) => (
+                          <td key={field}>
                             <input
                               className="price-field-input"
                               type="number"
                               min={0}
                               step="0.000001"
-                              value={formatPriceValue(config[field.key])}
-                              onChange={(event) => updatePriceField(model, field.key, event.target.value)}
+                              value={formatPriceValue(config[field])}
+                              onChange={(event) => updatePriceField(model, field, event.target.value)}
                               disabled={props.busy.prices}
-                              aria-label={`${model} ${field.label}`}
+                              aria-label={`${model} ${PRICE_FIELD_LABELS[field]}`}
                             />
                           </td>
                         ))}
@@ -359,13 +366,13 @@ export function PricingSection(props: PricingSectionProps) {
                 </table>
                 {filteredPriceRows.length === 0 && (
                   <div className="price-search-empty" role="status">
-                    没有匹配“{priceSearch.trim()}”的模型价格。
+                    {t('pricing.search.empty', { query: priceSearch.trim() })}
                   </div>
                 )}
               </div>
             ) : (
               <div className="price-visual-empty">
-                当前 JSON 暂时无法解析，请切换到 JSON 修复格式。
+                {t('pricing.json.invalid')}
               </div>
             )
           ) : (
@@ -373,7 +380,7 @@ export function PricingSection(props: PricingSectionProps) {
               className="price-editor tl-scrollbar"
               spellCheck={false}
               value={props.pricesText}
-              aria-label="模型价格 JSON"
+              aria-label={t('pricing.json.aria')}
               onChange={(event) => props.onPricesChange(event.target.value)}
               disabled={props.busy.prices}
               aria-invalid={!!props.pricesError}
@@ -396,7 +403,7 @@ export function PricingSection(props: PricingSectionProps) {
               title={savePricesLabel}
             >
               {pricesBusy && <RefreshCw className="h-4 w-4 animate-spin" />}
-              {pricesBusy ? '保存中…' : '保存价格表'}
+              {pricesBusy ? t('pricing.action.saving') : t('pricing.action.save')}
             </button>
           </SettingsActionRow>
           </div>

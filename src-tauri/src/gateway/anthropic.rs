@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
 
-use super::convert::{supported_fields, ChatStream};
+use super::convert::{chat_chunk, supported_fields, tool_call_key, ChatStream, PendingToolCall};
 use super::ledger::Usage;
 
 pub const DEFAULT_VERSION: &str = "2023-06-01";
@@ -497,13 +497,6 @@ enum Open {
     Text,
 }
 
-#[derive(Default)]
-struct PendingTool {
-    id: String,
-    name: String,
-    arguments: String,
-}
-
 /// Chat chunks → Messages events. Text and thinking stream as they arrive;
 /// tool calls are buffered and sent whole at the end, because Chat may
 /// interleave several calls while Messages blocks must not overlap.
@@ -512,7 +505,7 @@ pub struct MessageStream {
     model: String,
     next_index: usize,
     open: Option<(Open, usize)>,
-    tools: BTreeMap<u64, PendingTool>,
+    tools: BTreeMap<u64, PendingToolCall>,
     finish_reason: Option<String>,
     chat_usage: Option<Value>,
 }
@@ -577,19 +570,14 @@ impl ChatStream for MessageStream {
 
     fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
         let mut out = Vec::new();
-        if let Some(usage) = chunk.get("usage").filter(|usage| usage.is_object()) {
-            self.chat_usage = Some(usage.clone());
+        let chunk = chat_chunk(chunk);
+        if let Some(usage) = chunk.usage {
+            self.chat_usage = Some(usage);
         }
-        let Some(choice) = chunk.pointer("/choices/0") else {
+        if chunk.choice.is_none() {
             return out;
-        };
-        let delta = choice.get("delta").cloned().unwrap_or_default();
-        if let Some(reasoning) = delta
-            .get("reasoning_content")
-            .or_else(|| delta.get("reasoning"))
-            .and_then(Value::as_str)
-            .filter(|text| !text.is_empty())
-        {
+        }
+        if let Some(reasoning) = chunk.reasoning {
             let index = self.open_block(Open::Thinking, thinking_block(""), &mut out);
             Self::event(
                 "content_block_delta",
@@ -597,11 +585,7 @@ impl ChatStream for MessageStream {
                 &mut out,
             );
         }
-        if let Some(text) = delta
-            .get("content")
-            .and_then(Value::as_str)
-            .filter(|text| !text.is_empty())
-        {
+        if let Some(text) = chunk.text {
             let index = self.open_block(Open::Text, json!({"type": "text", "text": ""}), &mut out);
             Self::event(
                 "content_block_delta",
@@ -609,28 +593,14 @@ impl ChatStream for MessageStream {
                 &mut out,
             );
         }
-        if let Some(Value::Array(calls)) = delta.get("tool_calls") {
-            for call in calls {
-                let key = call.get("index").and_then(Value::as_u64).unwrap_or(0);
-                let tool = self.tools.entry(key).or_default();
-                if let Some(id) = call
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .filter(|id| !id.is_empty())
-                {
-                    tool.id = id.to_string();
-                }
-                if let Some(name) = call.pointer("/function/name").and_then(Value::as_str) {
-                    tool.name.push_str(name);
-                }
-                if let Some(arguments) = call.pointer("/function/arguments").and_then(Value::as_str)
-                {
-                    tool.arguments.push_str(arguments);
-                }
-            }
+        for call in &chunk.tool_calls {
+            self.tools
+                .entry(tool_call_key(call))
+                .or_default()
+                .absorb(call);
         }
-        if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
-            self.finish_reason = Some(reason.to_string());
+        if let Some(reason) = chunk.finish_reason {
+            self.finish_reason = Some(reason);
         }
         out
     }

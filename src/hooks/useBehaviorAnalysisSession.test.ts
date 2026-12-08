@@ -153,11 +153,14 @@ describe('useBehaviorSessionAnalysis', () => {
     const { result } = renderHook(() => useBehaviorSessionAnalysis(WEEK));
     await act(async () => { await result.current.open({ id: 'sess-1', tool: 'codex' }); });
     expect(result.current.record).toBeNull();
-    expect(result.current.failure).toBe('本次分析的区间（2026-09-21 至 2026-09-24）内已找不到会话 sess-1 的明细记录，可能已被清理，暂时无法逐轮分析。');
+    expect(result.current.failure).toEqual({
+      key: 'behavior.sessionMissing',
+      vars: { window: '2026-09-21 至 2026-09-24', session: 'sess-1' },
+    });
 
     vi.mocked(invoke).mockRejectedValueOnce(new Error('database is locked'));
     await act(async () => { await result.current.open({ id: 'sess-2', tool: 'codex' }); });
-    expect(result.current.failure).toBe('暂时无法读取本机明细来定位会话 sess-2，请稍后重试。');
+    expect(result.current.failure).toEqual({ key: 'behavior.sessionUnreadable', vars: { session: 'sess-2' } });
     expect(result.current.locatingKey).toBeNull();
   });
 
@@ -179,7 +182,7 @@ describe('useBehaviorSessionAnalysis', () => {
     expect(result.current.locatingKey).toBeNull();
     await act(async () => { resolve(page([row(5, 'sess-1')])); });
     expect(result.current.record).toBeNull();
-    expect(result.current.failure).toBe('');
+    expect(result.current.failure).toBeNull();
   });
 
   it('closes an open drawer as soon as the analysed window changes', async () => {
@@ -194,7 +197,7 @@ describe('useBehaviorSessionAnalysis', () => {
     rerender({ analysed: { ...WEEK, range: 'month', start: '2026-09-01' } });
     expect(result.current.record).toBeNull();
     expect(result.current.locatingKey).toBeNull();
-    expect(result.current.failure).toBe('');
+    expect(result.current.failure).toBeNull();
   });
 
   it('keeps an open drawer across a refresh of the same analysed window', async () => {

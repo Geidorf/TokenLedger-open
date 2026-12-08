@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { WidgetLayout } from '../../utils/widgetConfig';
-import { buildCardModel, type CardModel, type CardQuota, type CardQuotaItem } from './cardModel';
+import { buildCardModel, type CardFailure, type CardModel, type CardQuota, type CardQuotaItem } from './cardModel';
 import { LedgerCard } from './LedgerCard';
 import { LedgerRing, ringGeometry } from './LedgerRing';
 import { sampleStats } from './WidgetPreview';
@@ -38,12 +38,12 @@ function quota(count: number): CardQuota {
   };
 }
 
-function model(overrides: { quota?: CardQuota; error?: string; empty?: boolean } = {}): CardModel {
+function model(overrides: { quota?: CardQuota; failure?: CardFailure | null; empty?: boolean } = {}): CardModel {
   return buildCardModel({
     range: 'today',
     stats: overrides.empty ? null : sampleStats('today'),
     loadedAt: overrides.empty ? null : LOADED_AT,
-    error: overrides.error ?? '',
+    failure: overrides.failure ?? null,
     quota: overrides.quota ?? quota(6),
     theme: 'dark',
   });
@@ -259,7 +259,7 @@ describe('单行消耗 364×104', () => {
   });
 
   it('读取失败写出来并播报', () => {
-    renderCard('compact', model({ error: '读取失败：数据库忙' }));
+    renderCard('compact', model({ failure: 'read' }));
     expect(screen.getByRole('alert')).toHaveTextContent('失败 · 旧快照');
     expect(screen.getByRole('alert').querySelector('.sr-only')).toHaveTextContent('上次成功读取时间');
     expect(screen.getByRole('alert')).not.toHaveTextContent('数据库忙');
@@ -279,7 +279,7 @@ describe('未知值（GLB-01）', () => {
     const stats = sampleStats('today');
     const cardModel = buildCardModel({
       range: 'today', stats: { ...stats, summary: { ...stats.summary, totalCost: Number.NaN } },
-      loadedAt: LOADED_AT, error: '', quota: quota(1), theme: 'dark',
+      loadedAt: LOADED_AT, failure: null, quota: quota(1), theme: 'dark',
     });
     const { container } = renderCard('usage', cardModel);
     expect(container.querySelector('.wl-hero-cost')).toHaveTextContent('不可得');

@@ -5,6 +5,7 @@ import { RoutingStage, RoutingStageEmpty } from '../../features/gateway/RoutingS
 import type { RoutingScene, SceneFlow } from '../../features/gateway/routingScene';
 import { describeQuotaItem, quotaStateTail, type CardModel, type CardQuotaItem } from './cardModel';
 import { ChangeChip, QuotaNotice, Status, type QuotaNoticeActions } from './LedgerCard';
+import { t } from '../../i18n';
 
 /**
  * 「托盘面板」板式 364×560（菜单栏 / 托盘增强）。从上到下：
@@ -16,9 +17,9 @@ import { ChangeChip, QuotaNotice, Status, type QuotaNoticeActions } from './Ledg
  */
 
 /** 面板里最多画几条额度横条；再多写「另有 N 条」。 */
-export const PANEL_QUOTA_LIMIT = 4;
+const PANEL_QUOTA_LIMIT = 4;
 /** 最近路由最多列几条。 */
-export const PANEL_RECENT_LIMIT = 3;
+const PANEL_RECENT_LIMIT = 3;
 
 export type PanelToggleTarget = 'gateway' | 'sync' | 'scan';
 
@@ -48,19 +49,19 @@ export interface PanelControls {
 
 export function gatewayState(status: TrayPanelStatus | null): { text: string; tone: 'ok' | 'off' | 'warn' | 'unknown' } {
   if (!status) return { text: '—', tone: 'unknown' };
-  if (!status.gatewayEnabled) return { text: '已关闭', tone: 'off' };
-  if (status.gatewayRunning) return { text: `运行中 · :${status.gatewayPort}`, tone: 'ok' };
-  if (status.gatewayFailed) return { text: '未运行，去主窗口查看', tone: 'warn' };
-  if (status.gatewayNoProvider) return { text: '没有可用的供应商，去主窗口添加', tone: 'warn' };
-  return { text: '正在启动…', tone: 'warn' };
+  if (!status.gatewayEnabled) return { text: t('widgetPanel.gateway.off'), tone: 'off' };
+  if (status.gatewayRunning) return { text: t('widgetPanel.gateway.running', { port: status.gatewayPort }), tone: 'ok' };
+  if (status.gatewayFailed) return { text: t('widgetPanel.gateway.failed'), tone: 'warn' };
+  if (status.gatewayNoProvider) return { text: t('widgetPanel.gateway.noProvider'), tone: 'warn' };
+  return { text: t('widgetPanel.gateway.starting'), tone: 'warn' };
 }
 
 function formatAgo(at: number, now: number): string {
   const seconds = Math.max(0, Math.round((now - at) / 1000));
-  if (seconds < 60) return `${seconds} 秒前`;
+  if (seconds < 60) return t('widgetPanel.ago.seconds', { count: seconds });
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} 分钟前`;
-  return `${Math.round(minutes / 60)} 小时前`;
+  if (minutes < 60) return t('widgetPanel.ago.minutes', { count: minutes });
+  return t('widgetPanel.ago.hours', { count: Math.round(minutes / 60) });
 }
 
 /** 一条最近路由的短句：「claude → anthropic」，切换过写「relay ✕ → anthropic」。 */
@@ -68,7 +69,7 @@ export function describeRecentRoute(flow: SceneFlow): { path: string; outcome: '
   const hops = flow.hops.map((hop, index) => (
     index < flow.hops.length - 1 || hop.outcome === 'failed' || hop.outcome === 'rejected' ? `${hop.target} ✕` : hop.target
   ));
-  const path = hops.length > 0 ? `${flow.agent} → ${hops.join(' → ')}` : `${flow.agent} → 选路中`;
+  const path = hops.length > 0 ? `${flow.agent} → ${hops.join(' → ')}` : t('widgetPanel.route.picking', { agent: flow.agent });
   const outcome = flow.phase === 'failed' ? 'failed' : flow.phase === 'inflight' ? 'pending' : 'ok';
   return { path, outcome };
 }
@@ -81,7 +82,7 @@ function QuotaBar({ item, now }: { item: CardQuotaItem; now: number }) {
       <div className="wl-qbar-head" aria-hidden="true">
         <span className="wl-qbar-name">{name}</span>
         {tail && <span className="wl-qbar-tail">{tail}</span>}
-        <span className="wl-qbar-value">可用 {item.available}%</span>
+        <span className="wl-qbar-value">{t('widgetPanel.quotaAvailable', { percent: item.available })}</span>
       </div>
       <div className="wl-qbar-track" aria-hidden="true">
         <i style={{ width: `${Math.max(0, Math.min(100, item.available))}%` }} />
@@ -92,9 +93,9 @@ function QuotaBar({ item, now }: { item: CardQuotaItem; now: number }) {
 
 /** 按钮上写短名，读屏与悬停提示用全名。 */
 const TOGGLES: ReadonlyArray<{ id: PanelToggleTarget; label: string; name: string; icon: LucideIcon; hint: string }> = [
-  { id: 'gateway', label: '网关', name: '网关', icon: Power, hint: '模型接入总开关：在这里可以打开；关闭要到主窗口，先检查仍指向网关的 Agent' },
-  { id: 'sync', label: '同步', name: '后台同步', icon: CloudUpload, hint: '后台同步：扫描后自动同步到云端（手动同步不受影响）' },
-  { id: 'scan', label: '扫描', name: '后台扫描', icon: ScanLine, hint: '后台扫描：定时扫描本机日志（顶栏刷新按钮照常可用）' },
+  { id: 'gateway', get label() { return t('widgetPanel.toggle.gateway'); }, get name() { return t('widgetPanel.toggle.gatewayName'); }, icon: Power, get hint() { return t('widgetPanel.toggle.gatewayHint'); } },
+  { id: 'sync', get label() { return t('widgetPanel.toggle.sync'); }, get name() { return t('widgetPanel.toggle.syncName'); }, icon: CloudUpload, get hint() { return t('widgetPanel.toggle.syncHint'); } },
+  { id: 'scan', get label() { return t('widgetPanel.toggle.scan'); }, get name() { return t('widgetPanel.toggle.scanName'); }, icon: ScanLine, get hint() { return t('widgetPanel.toggle.scanHint'); } },
 ];
 
 function toggleOn(status: TrayPanelStatus, id: PanelToggleTarget): boolean {
@@ -115,7 +116,7 @@ function Toggles({
   const status = controls?.status ?? null;
   const visibleToggles = showGateway ? TOGGLES : TOGGLES.filter((toggle) => toggle.id !== 'gateway');
   return (
-    <div className="wl-toggles" role="group" aria-label="快捷开关">
+    <div className="wl-toggles" role="group" aria-label={t('widgetPanel.togglesAria')}>
       {visibleToggles.map((toggle) => {
         const on = status ? toggleOn(status, toggle.id) : toggle.id !== 'gateway';
         const glyph = <toggle.icon size={15} strokeWidth={2} aria-hidden="true" />;
@@ -123,7 +124,7 @@ function Toggles({
           <>
             {glyph}
             <span className="wl-toggle-label">{toggle.label}</span>
-            <span className="wl-toggle-state" aria-hidden="true">{on ? '开' : '关'}</span>
+            <span className="wl-toggle-state" aria-hidden="true">{t(on ? 'widgetPanel.on' : 'widgetPanel.off')}</span>
           </>
         );
         if (staticPreview || !controls || !status) {
@@ -172,30 +173,32 @@ export function PanelCard({ model, now, scene, loaded, controls, noticeActions, 
   const recent = scene && !scene.empty ? scene.flows.slice(0, PANEL_RECENT_LIMIT) : [];
   return (
     <div className="wl-card" data-layout="panel">
-      <section className="wl-panel-usage" aria-label="今日用量">
+      <section className="wl-panel-usage" aria-label={t('widgetPanel.usageAria')}>
         <div className="wl-row wl-title">
-          <span className="wl-cap">今日</span>
+          <span className="wl-cap">{t('widgetPanel.today')}</span>
           <Status status={model.status} className="wl-under-toolbar" />
         </div>
         {toolbar}
         <div className="wl-panel-hero">
           <div className="wl-panel-hero-main">
             <span className="wl-num wl-panel-cost">{model.cost}</span>
-            <span className="wl-meta">预估费用</span>
+            <span className="wl-meta">{t('widget.estimatedCost')}</span>
           </div>
           <div className="wl-panel-hero-side">
-            <span className="wl-panel-tokens"><b>{model.tokens}</b> 有效 Token</span>
-            <span className="wl-meta">{model.records} 条记录</span>
+            <span className="wl-panel-tokens"><b>{model.tokens}</b> {t('widget.effectiveTokens')}</span>
+            <span className="wl-meta">{t('widgetPanel.records', { count: model.records })}</span>
             <ChangeChip change={model.change} short />
           </div>
         </div>
       </section>
       <hr className="wl-hr" />
-      <section className="wl-panel-quota" aria-label="订阅额度">
+      <section className="wl-panel-quota" aria-label={t('widgetPanel.quotaAria')}>
         <div className="wl-row wl-title">
-          <span className="wl-cap">额度</span>
+          <span className="wl-cap">{t('widgetPanel.quotaCap')}</span>
           <span className="wl-meta">
-            {quota.kind !== 'ready' ? '' : hidden > 0 ? `最紧 ${items.length} 个 · 另有 ${hidden} 个在主窗口` : `${quota.items.length} 个窗口 · 按可用排序`}
+            {quota.kind !== 'ready' ? '' : hidden > 0
+              ? t('widgetPanel.quotaHidden', { shown: items.length, hidden })
+              : t('widgetPanel.quotaSorted', { count: quota.items.length })}
           </span>
         </div>
         {quota.kind === 'ready' ? (
@@ -209,32 +212,32 @@ export function PanelCard({ model, now, scene, loaded, controls, noticeActions, 
       {showGateway && (
         <>
           <hr className="wl-hr" />
-          <section className="wl-panel-gateway" aria-label="网关与最近路由">
+          <section className="wl-panel-gateway" aria-label={t('widgetPanel.gatewayAria')}>
             <div className="wl-row wl-title">
-              <span className="wl-cap">网关</span>
+              <span className="wl-cap">{t('widgetPanel.gatewayCap')}</span>
               <span className="wl-gw-state" data-tone={gateway.tone}><i aria-hidden="true" />{gateway.text}</span>
             </div>
             <div className="wl-panel-stage">
               {!scene ? (
                 <div className="rs-empty is-compact" role="note">
-                  <b>Agent → 网关 → 上游</b>
-                  <span>网关有请求时在这里实时流动，失败切换可见。</span>
+                  <b>{t('widgetPanel.stageEmptyTitle')}</b>
+                  <span>{t('widgetPanel.stageEmptyBody')}</span>
                 </div>
               ) : !loaded ? null : scene.empty ? (
                 <RoutingStageEmpty scene={scene} variant="compact" />
               ) : (
-                <RoutingStage scene={scene} variant="compact" title="最近路由动画" />
+                <RoutingStage scene={scene} variant="compact" title={t('widgetPanel.stageAria')} />
               )}
             </div>
             {recent.length > 0 && (
-              <ol className="wl-recent" aria-label="最近路由">
+              <ol className="wl-recent" aria-label={t('widgetPanel.recentAria')}>
                 {recent.map((flow) => {
                   const route = describeRecentRoute(flow);
                   return (
                     <li key={flow.id} data-outcome={route.outcome}>
                       <i aria-hidden="true" />
                       <span className="wl-recent-path">{route.path}</span>
-                      <span className="wl-meta">{route.outcome === 'pending' ? '进行中' : formatAgo(flow.at, Date.now())}</span>
+                      <span className="wl-meta">{route.outcome === 'pending' ? t('widgetPanel.pending') : formatAgo(flow.at, Date.now())}</span>
                     </li>
                   );
                 })}

@@ -2,7 +2,7 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
   "include": ["./**/*.ts", "../playwright.config.ts"]
 }

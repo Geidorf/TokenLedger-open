@@ -23,6 +23,7 @@
  */
 import type { DataScope, RangeKey, StatsData } from '../types';
 import { isoCalendarDayValue } from './contracts/statsQuery';
+import { addCivilDays, civilDaysBetween, monthBounds, weekBounds } from './civilDate';
 import { deriveInsightTimeContext } from './insightRules';
 import { getLang, t } from '../i18n';
 
@@ -185,27 +186,27 @@ export interface ForecastOptions {
 /** 宽度刻度：t 分布 0.9 分位（双侧名义 80%）。不是经过校准的覆盖率。 */
 export const FORECAST_NOMINAL_LEVEL = 0.8;
 /** 月与自定义至少一整周：任意连续 7 天恰好覆盖每个星期几一次；周最多只有 6 个完整日。 */
-export const FORECAST_MIN_COMPLETED_DAYS: Readonly<Record<ForecastPeriodKind, number>> = {
+const FORECAST_MIN_COMPLETED_DAYS: Readonly<Record<ForecastPeriodKind, number>> = {
   month: 7,
   week: 3,
   custom: 7,
 };
 /** 至少两天有消耗，单日活动无法确立速率。 */
-export const FORECAST_MIN_ACTIVE_DAYS = 2;
+const FORECAST_MIN_ACTIVE_DAYS = 2;
 /** 日波动下限（经验值）：样本标准差低于日均的一半时按一半计。 */
-export const FORECAST_CV_FLOOR = 0.5;
+const FORECAST_CV_FLOOR = 0.5;
 /** 相邻两天相关系数的上限：放宽倍数 (1 + r)/(1 − r) 最多 9 倍方差，即 3 倍宽度。 */
-export const FORECAST_AUTOCORRELATION_MAX = 0.8;
+const FORECAST_AUTOCORRELATION_MAX = 0.8;
 /** 近期日均的窗口：7 天恰好覆盖每个星期几一次，不受工作日与周末比例影响。 */
-export const FORECAST_RECENT_DAYS = 7;
+const FORECAST_RECENT_DAYS = 7;
 /** 最近 7 天日均相对此前变化到这个倍数（或其倒数）时附注。 */
-export const FORECAST_RECENT_SHIFT_RATIO = 1.5;
+const FORECAST_RECENT_SHIFT_RATIO = 1.5;
 /** 去掉最高一天后典型日至少下降这个比例时，附注单日高峰的影响。 */
-export const FORECAST_PEAK_INFLUENCE = 0.25;
+const FORECAST_PEAK_INFLUENCE = 0.25;
 /** 速率只看最近 31 个已完成日，长自定义区间不被早期旧习惯拖住。 */
 export const FORECAST_BASELINE_MAX_DAYS = 31;
 /** 剩余天数不超过基线天数的 4 倍，不做远距离外推。 */
-export const FORECAST_MAX_HORIZON_RATIO = 4;
+const FORECAST_MAX_HORIZON_RATIO = 4;
 
 /** 周末占比至少相差这么多，才可能因工作日与周末混合比例不同而偏差。 */
 const WEEKDAY_MIX_SHARE_GAP = 0.1;
@@ -213,8 +214,6 @@ const WEEKDAY_MIX_SHARE_GAP = 0.1;
 const WEEKDAY_EFFECT_RATIO = 1.5;
 /** 相关系数的偏差校正至少需要这么多天；更少时不放宽。 */
 const AUTOCORRELATION_MIN_DAYS = 5;
-
-const DAY_MS = 86_400_000;
 
 const FORECAST_METHOD: ForecastMethod = {
   kind: 'linear-mean',
@@ -248,44 +247,7 @@ export function tQuantile90(df: number): number {
   return value;
 }
 
-function civilDate(value: number): string {
-  return new Date(value).toISOString().slice(0, 10);
-}
-
-function addCivilDays(date: string, days: number): string | null {
-  const value = isoCalendarDayValue(date);
-  return value === null ? null : civilDate(value + days * DAY_MS);
-}
-
-/** 两个公历日期之间相差的天数；按 UTC 公历计算，与宿主时区和夏令时无关。 */
-export function civilDaysBetween(from: string, to: string): number | null {
-  const start = isoCalendarDayValue(from);
-  const end = isoCalendarDayValue(to);
-  if (start === null || end === null) return null;
-  return Math.round((end - start) / DAY_MS);
-}
-
-export function monthBounds(date: string): { start: string; end: string } | null {
-  const value = isoCalendarDayValue(date);
-  if (value === null) return null;
-  const probe = new Date(value);
-  const year = probe.getUTCFullYear();
-  const month = probe.getUTCMonth();
-  return {
-    start: civilDate(Date.UTC(year, month, 1)),
-    end: civilDate(Date.UTC(year, month + 1, 0)),
-  };
-}
-
 /** 周一开始的自然周（DESIGN §3）。 */
-export function weekBounds(date: string): { start: string; end: string } | null {
-  const value = isoCalendarDayValue(date);
-  if (value === null) return null;
-  const offset = (new Date(value).getUTCDay() + 6) % 7;
-  const start = civilDate(value - offset * DAY_MS);
-  return { start, end: civilDate(value + (6 - offset) * DAY_MS) };
-}
-
 function isWeekend(date: string): boolean {
   const value = isoCalendarDayValue(date);
   if (value === null) return false;
@@ -782,7 +744,7 @@ const TOKEN_UNITS: ReadonlyArray<ScaledUnit & { threshold: number }> = [
   { threshold: 999.5, divisor: 1_000, suffix: 'K', decimals: 0 },
 ];
 
-interface FormattedTriple {
+export interface FormattedTriple {
   point: string;
   low: string;
   high: string;
@@ -791,8 +753,12 @@ interface FormattedTriple {
 /**
  * 点值与上下限用同一单位、同一精度。单位按点值取（≥999,500 直接进位到 M，不写“1000K”）；
  * 上下限格式化后相同、或非零下限显示成 0 时多保留一位，最多两位小数。
+ *
+ * 这是 token 三元组格式化的唯一实现：文字行（`describePeriodForecast`）与趋势图上的
+ * 逐日提示（`TrendPanel.formatForecastTriple`）都必须走这里。此前组件里另有一份完全相同的
+ * 算法和一份同内容的单位表，两侧同时改才不漂移。
  */
-function formatTokenTriple(point: number, low: number, high: number): FormattedTriple {
+export function formatTokenTriple(point: number, low: number, high: number): FormattedTriple {
   const unit: ScaledUnit = TOKEN_UNITS.find((candidate) => point >= candidate.threshold)
     ?? { divisor: 1, suffix: '', decimals: 0 };
   let decimals = unit.decimals;

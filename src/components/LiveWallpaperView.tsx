@@ -2,42 +2,46 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AppSettings, DataScope, StatsData, StatsQueryContext } from '../types';
-import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
+import { formatEstimatedUsd, formatNum, formatTokens, localeForLang } from '../utils/format';
+import { getLang, t, useLang, type MessageKey } from '../i18n';
 import { buildWallpaperSnapshot, isHistoricalWallpaperSnapshot } from '../utils/liveWallpaper';
 import { normalizeStatsQuery, parseStatsDataContract, queryEchoMatches, scopeMachineSelection } from '../utils/contracts/statsQuery';
+import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { createVisibleStatsReconciler } from '../utils/statsRefreshSubscription';
 import '../styles/live-wallpaper.css';
 
 interface WallpaperIdentity { scope: DataScope; deviceFilter: string; timezone: string; query: StatsQueryContext; }
 interface WallpaperStatsSnapshot { stats: StatsData; identity: WallpaperIdentity; loadedAt: Date; }
 
-function localDateLabel(now: Date): string { return new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(now); }
+function localDateLabel(now: Date): string { return new Intl.DateTimeFormat(localeForLang(getLang()), { month: 'long', day: 'numeric', weekday: 'long' }).format(now); }
 function formatSnapshotTime(value: string | null | undefined, format: Intl.DateTimeFormatOptions): string {
-  if (!value) return '时间未知';
+  if (!value) return t('wallpaper.timeUnknown');
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '时间未知' : new Intl.DateTimeFormat('zh-CN', format).format(date);
+  return Number.isNaN(date.getTime()) ? t('wallpaper.timeUnknown') : new Intl.DateTimeFormat(localeForLang(getLang()), format).format(date);
 }
 function Clock({ now }: { now: Date }) {
-  return <header className="live-wallpaper__clock"><time className="live-wallpaper__time" dateTime={now.toISOString()}>{now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}</time><p>{localDateLabel(now)}</p></header>;
+  return <header className="live-wallpaper__clock"><time className="live-wallpaper__time" dateTime={now.toISOString()}>{now.toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit', hour12: false })}</time><p>{localDateLabel(now)}</p></header>;
 }
 function Trend({ values, historical }: { values: number[]; historical: boolean }) {
-  if (values.length < 2 || values.every((value) => value === 0)) return <span className="live-wallpaper__muted">暂无可绘制走势</span>;
+  if (values.length < 2 || values.every((value) => value === 0)) return <span className="live-wallpaper__muted">{t('wallpaper.noTrend')}</span>;
   const max = Math.max(...values, 1);
   const points = values.map((value, index) => `${(index / (values.length - 1)) * 100},${100 - (value / max) * 100}`).join(' ');
-  return <svg className="live-wallpaper__trend" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label={historical ? "快照有效 Token 走势" : "今日有效 Token 走势"} role="img"><polyline points={points} fill="none" vectorEffect="non-scaling-stroke" /></svg>;
+  return <svg className="live-wallpaper__trend" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label={historical ? t('wallpaper.trendAria.snapshot') : t('wallpaper.trendAria.today')} role="img"><polyline points={points} fill="none" vectorEffect="non-scaling-stroke" /></svg>;
 }
 
 export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {}) {
+  // 订阅语言：`t()` 是全局读，不订阅的话切语言后要等下一次重渲染（这里的时钟每 60 秒一次）才跟上。
+  useLang();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(timer); }, []);
   const [snapshot, setSnapshot] = useState<WallpaperStatsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageKey | null>(null);
   const requests = useRef(new Map<string, Promise<unknown>>());
   const generation = useRef(0);
 
   const loadStats = useCallback(async ({ resetSnapshot = false } = {}) => {
-    const requestGeneration = ++generation.current;
+    const requestGeneration = beginRequest(generation);
     if (resetSnapshot) setSnapshot(null);
     setLoading(true);
     try {
@@ -45,10 +49,10 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
       const scope: DataScope = settings.wallpaper_use_cloud ? 'cloud' : 'local';
       const selection = scopeMachineSelection(scope, settings.wallpaper_device_filter);
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      const query = normalizeStatsQuery({ range: 'today', timezone, machines: selection.machines, tools: [], models: [], search: null, tokenMode: 'effective' });
+      const query = normalizeStatsQuery({ range: 'today', timezone, machines: selection.machines });
       const identity: WallpaperIdentity = { scope, deviceFilter: selection.deviceFilter, timezone, query };
       const key = JSON.stringify(identity);
-      if (requestGeneration !== generation.current) return;
+      if (!isCurrentRequest(generation, requestGeneration)) return;
       setSnapshot((previous) => previous && JSON.stringify(previous.identity) !== key ? null : previous);
       let request = requests.current.get(key);
       if (!request) {
@@ -57,15 +61,16 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
         void request.finally(() => { if (requests.current.get(key) === request) requests.current.delete(key); }).catch(() => undefined);
       }
       const stats = parseStatsDataContract(await request);
-      if (requestGeneration !== generation.current) return;
+      if (!isCurrentRequest(generation, requestGeneration)) return;
       if (!stats.meta?.query || !queryEchoMatches(stats.meta.query, query) || (stats.meta.timezone !== undefined && stats.meta.timezone !== timezone)) {
-        throw new Error('统计响应与当前数据源或时区不一致');
+        // 这句永远被下面的 catch 吞掉，只作排查线索，不进界面——所以用中性技术描述，不进词表。
+        throw new Error('stats response does not match the requested scope or timezone');
       }
       setSnapshot({ stats, identity, loadedAt: new Date() });
       setError(null);
     } catch {
-      if (requestGeneration !== generation.current) return;
-      setError('统计读取失败，请稍后再试。');
+      if (!isCurrentRequest(generation, requestGeneration)) return;
+      setError('wallpaper.loadFailed');
     } finally {
       if (requestGeneration === generation.current) setLoading(false);
     }
@@ -83,24 +88,24 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
     void loadStats();
     const interval = window.setInterval(() => visibleReconciler.request(), 5 * 60_000);
     document.addEventListener('visibilitychange', visibleReconciler.request);
-    return () => { disposed = true; generation.current += 1; window.clearInterval(interval); document.removeEventListener('visibilitychange', visibleReconciler.request); visibleReconciler.cancel(); unlisteners.forEach((unlisten) => unlisten()); };
+    return () => { disposed = true; invalidateRequest(generation); window.clearInterval(interval); document.removeEventListener('visibilitychange', visibleReconciler.request); visibleReconciler.cancel(); unlisteners.forEach((unlisten) => unlisten()); };
   }, [loadStats]);
 
   const presentation = useMemo(() => snapshot ? buildWallpaperSnapshot(snapshot.stats) : null, [snapshot]);
   const historical = snapshot ? isHistoricalWallpaperSnapshot(snapshot.stats, snapshot.identity.timezone, now) : false;
-  const status = historical ? `历史快照 · ${formatSnapshotTime(snapshot?.stats.meta?.generatedAt, { year: 'numeric', month: 'numeric', day: 'numeric' })}` : null;
+  const status = historical ? t('wallpaper.historySnapshot', { date: formatSnapshotTime(snapshot?.stats.meta?.generatedAt, { year: 'numeric', month: 'numeric', day: 'numeric' }) }) : null;
   const Container = preview ? 'div' : 'main';
   return <Container className={`live-wallpaper${preview ? ' live-wallpaper--preview' : ''}`} aria-live="polite"><section className="live-wallpaper__reading-layer">
     <Clock now={now} />
-    {loading && !presentation ? <p className="live-wallpaper__status">正在读取今日统计</p> : null}
-    {!loading && !presentation ? <p className="live-wallpaper__status">暂无可显示的今日统计</p> : null}
+    {loading && !presentation ? <p className="live-wallpaper__status">{t('wallpaper.loading')}</p> : null}
+    {!loading && !presentation ? <p className="live-wallpaper__status">{t('wallpaper.empty')}</p> : null}
     {presentation ? <>
       {status ? <p className="live-wallpaper__history">{status}</p> : null}
-      <section className="live-wallpaper__primary" aria-label={historical ? '历史有效 Token' : '今日有效 Token'}><p className="live-wallpaper__eyebrow">{historical ? '历史有效 Token' : '今日有效 Token'}</p><strong>{formatTokens(presentation.effectiveTokens)}</strong><p>输入 {formatTokens(presentation.inputTokens)} · 输出 {formatTokens(presentation.outputTokens)}</p></section>
-      <dl className="live-wallpaper__facts"><div><dt>缓存</dt><dd>{formatTokens(presentation.cachedTokens)}</dd></div><div><dt>预估费用</dt><dd>{formatEstimatedUsd(presentation.cost)}</dd></div><div><dt>请求</dt><dd>{formatNum(presentation.requests)}</dd></div></dl>
-      <section className="live-wallpaper__lower" aria-label={historical ? "快照趋势与工具排行" : "今日趋势与工具排行"}><div className="live-wallpaper__trend-block"><p className="live-wallpaper__eyebrow">{historical ? "快照走势" : "今日走势"}</p><Trend values={presentation.trend} historical={!!historical} /></div><div className="live-wallpaper__tools"><p className="live-wallpaper__eyebrow">工具排行</p>{presentation.tools.length === 0 ? <span className="live-wallpaper__muted">暂无工具记录</span> : <ol>{presentation.tools.map((tool) => <li key={tool.name}><span>{tool.name}</span><strong>{formatTokens(tool.effectiveTokens)}</strong></li>)}</ol>}</div></section>
-      <p className="live-wallpaper__source">{snapshot?.identity.scope === 'cloud' ? '云端' : '本机'} · 数据生成于 {formatSnapshotTime(snapshot?.stats.meta?.generatedAt, { hour: '2-digit', minute: '2-digit' })} · 读取于 {snapshot?.loadedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</p>
+      <section className="live-wallpaper__primary" aria-label={historical ? t('wallpaper.effective.snapshot') : t('wallpaper.effective.today')}><p className="live-wallpaper__eyebrow">{historical ? t('wallpaper.effective.snapshot') : t('wallpaper.effective.today')}</p><strong>{formatTokens(presentation.effectiveTokens)}</strong><p>{t('wallpaper.io', { input: formatTokens(presentation.inputTokens), output: formatTokens(presentation.outputTokens) })}</p></section>
+      <dl className="live-wallpaper__facts"><div><dt>{t('wallpaper.cache')}</dt><dd>{formatTokens(presentation.cachedTokens)}</dd></div><div><dt>{t('wallpaper.estimatedCost')}</dt><dd>{formatEstimatedUsd(presentation.cost)}</dd></div><div><dt>{t('wallpaper.requests')}</dt><dd>{formatNum(presentation.requests)}</dd></div></dl>
+      <section className="live-wallpaper__lower" aria-label={historical ? t('wallpaper.lowerAria.snapshot') : t('wallpaper.lowerAria.today')}><div className="live-wallpaper__trend-block"><p className="live-wallpaper__eyebrow">{historical ? t('wallpaper.trendLabel.snapshot') : t('wallpaper.trendLabel.today')}</p><Trend values={presentation.trend} historical={!!historical} /></div><div className="live-wallpaper__tools"><p className="live-wallpaper__eyebrow">{t('wallpaper.toolRanking')}</p>{presentation.tools.length === 0 ? <span className="live-wallpaper__muted">{t('wallpaper.noTools')}</span> : <ol>{presentation.tools.map((tool) => <li key={tool.name}><span>{tool.name}</span><strong>{formatTokens(tool.effectiveTokens)}</strong></li>)}</ol>}</div></section>
+      <p className="live-wallpaper__source">{t('wallpaper.source', { scope: snapshot?.identity.scope === 'cloud' ? t('wallpaper.scope.cloud') : t('wallpaper.scope.local'), generated: formatSnapshotTime(snapshot?.stats.meta?.generatedAt, { hour: '2-digit', minute: '2-digit' }), read: snapshot!.loadedAt.toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit' }) })}</p>
     </> : null}
-    {error ? <p className="live-wallpaper__error">{presentation ? '更新失败，正在显示最近可用数据。' : error}</p> : null}
+    {error ? <p className="live-wallpaper__error">{presentation ? t('wallpaper.staleUpdate') : error ? t(error) : null}</p> : null}
   </section></Container>;
 }

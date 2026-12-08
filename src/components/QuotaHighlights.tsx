@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
 import type { QuotaProviderEnvelope } from '../types';
+import { useNowTick } from '../hooks/useNowTick';
 import { validateQuotaProviderEnvelopeStructure } from '../utils/contracts/quota';
 import { providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
-import { companyQuotaWindowLabel, formatReset, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from './QuotaPanel';
-import { Globe2, Network } from 'lucide-react';
-import { BrandIcon, resolveBrandIconKey } from './brand/BrandIcon';
+import { companyQuotaWindowLabel, formatReset, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
+import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
+import { resolveBrandIconKey } from './brand/brandIcons';
+import { t, useLang } from '../i18n';
 import '../styles/quotaHighlights.css';
 
 /** 与完整额度列表共用契约与标签；仅呈现服务商直接提供的可用百分比。 */
@@ -13,11 +14,8 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
   refreshFailed: boolean;
   onOpen: () => void;
 }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  useLang();
+  const now = useNowTick();
   const highlights = providers.flatMap(provider => {
     if (!validateQuotaProviderEnvelopeStructure(provider) || !['ok', 'stale'].includes(provider.status)) return [];
     const company = isCompanyQuotaProvider(provider.providerId);
@@ -33,25 +31,28 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
     });
   }).sort((a, b) => a.remaining - b.remaining || ((a.resetsAt ? Date.parse(a.resetsAt) : Infinity) - (b.resetsAt ? Date.parse(b.resetsAt) : Infinity)) || a.key.localeCompare(b.key));
   if (!highlights.length) return null;
-  return <section className="quota-highlights" aria-label="首屏额度摘要">
+  const viewAllText = highlights.length > 3
+    ? t('quotaHighlights.viewAllCount', { count: highlights.length })
+    : t('quotaHighlights.viewAll');
+  return <section className="quota-highlights" aria-label={t('quotaHighlights.regionAria')}>
     <div className="quota-highlights-heading">
-      <span>额度速览 · 按剩余比例排序</span>
-      <button type="button" onClick={onOpen}>查看全部额度{highlights.length > 3 ? `（${highlights.length} 个窗口）` : ''} →</button>
+      <span>{t('quotaHighlights.heading')}</span>
+      <button type="button" onClick={onOpen}>{viewAllText} →</button>
     </div>
     <div className="quota-highlights-items">
       {highlights.slice(0, 3).map(item => <div key={item.key} className="quota-highlight" data-level={item.stale ? 'stale' : quotaLevel(item.remaining)}>
         <div className="quota-highlight-title">
           <span className="quota-highlight-provider">
-            {resolveBrandIconKey(item.providerName) ? <BrandIcon name={item.providerName} size={16} /> : (item.providerName.includes('外网') ? <Globe2 size={16} strokeWidth={1.7} aria-hidden="true" /> : <Network size={16} strokeWidth={1.7} aria-hidden="true" />)}
+            {resolveBrandIconKey(item.providerName) ? <BrandIcon name={item.providerName} size={16} /> : <ProviderFallbackIcon name={item.providerName} size={16} />}
             <strong>{item.providerName}</strong>
           </span>
           <span>{item.label}</span>
         </div>
-        <div className="quota-highlight-reading"><strong>{item.remaining}%</strong><span>{item.stale ? '历史可用' : '可用'}</span></div>
+        <div className="quota-highlight-reading"><strong>{item.remaining}%</strong><span>{t(item.stale ? 'quotaHighlights.staleAvailable' : 'quotaHighlights.available')}</span></div>
         <div className="quota-highlight-meter" aria-hidden="true">
-          <span style={{ width: `${Math.max(4, Math.min(100, item.remaining))}%` }} />
+          <span style={{ transform: `scaleX(${Math.max(4, Math.min(100, item.remaining)) / 100})` }} />
         </div>
-        <span className="quota-highlight-reset">{item.stale ? (refreshFailed ? '更新失败 · 请刷新后确认' : '历史数据 · 请刷新后确认') : formatReset(item.resetsAt, now)}</span>
+        <span className="quota-highlight-reset">{item.stale ? t(refreshFailed ? 'quotaHighlights.refreshFailed' : 'quotaHighlights.staleHint') : formatReset(item.resetsAt, now)}</span>
       </div>)}
     </div>
   </section>;

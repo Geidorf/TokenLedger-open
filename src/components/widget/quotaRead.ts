@@ -1,7 +1,7 @@
 import type { QuotaProviderEnvelope } from '../../types';
 import { parseQuotaProviderEnvelopes } from '../../utils/contracts/quota';
 import { collectQuotaHighlights, providerDisplayName } from '../../utils/quotaOverview';
-import { isCompanyQuotaProvider, quotaWindowParts, selectCompanyQuotaWindows } from '../QuotaPanel';
+import { isCompanyQuotaProvider, quotaWindowParts, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import type { WidgetQuotaRead } from './cardModel';
 
 /**

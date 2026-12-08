@@ -1,41 +1,681 @@
-/*
- * T10.163 复核修复（P1-1）：分享弹窗新增的「导出 HTML 简报」按钮把
- * 「复制图片」「保存高清图片」挤成逐字竖排。
+/* 分享弹窗与海报预览（`.share-modal-*` / `.share-action-*` / `.share-privacy-*`）。
  *
- * 根因：三个按钮共享的 `.secondary-action`（index.css）只给了 `width: 100%`，
- * 没有 `flex`。在 `.share-modal-actions`（`display:flex; width:min(100%,360px);
- * flex-direction:row`）这个横向容器里，`width:100%` 会变成一个 ~360px 的
- * flex-basis；而原有两个按钮是 `flex: 1 1 0`（零基数、按比例增长）。三者的
- * flex-basis 加上两条 8px gap 超出容器宽度时，浏览器把负空间几乎全部记在
- * 基数最大的新按钮头上，但新按钮触底 min-content 之前，旧的两个零基数按钮
- * 先被压缩到各自的 min-content（约一个汉字宽）——独立评审的截图证实了这个
- * 现象，本文件不重复贴证据。
+ * 从 `src/index.css` 迁出：这些规则只由 `ShareCardModal.tsx` 与导出动作渲染。
+ * 迁出前它们分居两个文件——主体在 `index.css`，而 `.share-action-digest` 的触控下限与
+ * `.share-modal-actions` 的 `flex-wrap` 曾在一个单独的补丁文件里覆盖全局规则，
+ * 现在合成一份，补丁文件的内容并入对应规则（保留「为什么必须无条件生效」的说明）。
  *
- * 修复对 `.share-modal-actions` 的 `flex-wrap` 不加媒体查询、任何宽度下都
- * 生效：新按钮本来就有的 ~360px 基数在两条 gap 的挤压下会正好换到独立一行，
- * 原有两个按钮的横向空间和这个按钮出现之前完全一致（同样是 flex:1 1 0 平分
- * 容器宽度）。768px 及以下 `.share-modal-actions` 在 index.css 里被改成
- * `flex-direction: column`，此时 flex-wrap 语义是纵轴换出多列；但该容器没有
- * 设置任何 `height`/`max-height`，纵向不受限时不会真的换出第二列，三个按钮
- * 仍然各自独占一行、宽度不受影响。
- *
- * 复核修复 R2-4：初版把这条规则放进了 `@media (min-width: 769px)`，而
- * index.css 里 column 布局用的断点是 `@media (max-width: 768px)`——一个用
- * 768px、一个用 769px，中间 (768, 769) 这段开区间 CSS px 两条媒体查询都不
- * 命中，容器退回未加宽度限制的默认 row + nowrap，页脚挤压会在这段小数宽度上
- * 原样复现（例如系统缩放比例换算出 768.x 这样的宽度）。改成无条件规则后两条
- * 断点之间不再有缝隙，且如上一段所说，对 768px 及以下的 column 布局无副作用。
- *
- * 44px 触控下限对两个宽度都适用：`.secondary-action` 的 `min-height` 取的是
- * `--space-8`（32px，见 src/styles/tokens.css），只有原有两个按钮在 index.css
- * 里单独补了 `min-block-size: 44px`；这条新按钮的规则同样补上，且不放进媒体
- * 查询里，保证移动宽度也达标。
+ * 断点规则与主体放在同一文件：768 及以下改成纵向堆叠，600 及以下收紧预览高度并把
+ * 隐私开关挪到页脚。
  */
+/* ==========================================================================
+   Share Card Modal & Preview
+   ========================================================================== */
+.share-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--color-bg-scrim);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: tl-enter-fade var(--motion-base) var(--ease-out-quart) backwards;
+}
 
+.share-modal-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 980px;
+  max-height: min(92vh, 820px);
+  border-radius: var(--radius-modal);
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-modal);
+  animation: tl-enter-scale var(--motion-modal) var(--ease-out-expo) backwards;
+  overflow: hidden;
+}
+
+.share-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.share-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.share-modal-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+}
+
+.share-modal-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+.share-modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.share-modal-close:hover {
+  background: var(--color-bg-hover-mid);
+  color: var(--color-text-primary);
+}
+
+.share-modal-body {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) 360px;
+  gap: 24px;
+  flex: 1 1 auto;
+  padding: 24px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.share-modal-preview-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 560px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-subtle);
+  overflow: hidden;
+}
+
+.share-modal-preview-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.share-preview-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 280px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.share-preview-error strong {
+  color: var(--color-text-primary);
+  font-size: 14px;
+}
+
+.share-preview-retry {
+  min-height: 44px;
+  padding: 8px 16px;
+}
+
+.share-modal-canvas-preview {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  object-fit: contain;
+}
+
+.share-modal-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.share-modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-modal-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.share-layout-selector {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.share-layout-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 64px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-hover) var(--ease-out-quart),
+    border-color var(--motion-hover) var(--ease-out-quart),
+    color var(--motion-hover) var(--ease-out-quart),
+    box-shadow var(--motion-hover) var(--ease-out-quart),
+    transform var(--motion-press) var(--ease-out-quart);
+}
+
+.share-layout-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.share-layout-btn:hover {
+  background: var(--color-bg-hover-mid);
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+
+.share-layout-btn.is-active {
+  background: var(--color-bg-elevated-2);
+  border-color: var(--color-accent, #3b82f6);
+  color: var(--color-text-primary);
+  box-shadow: 0 0 0 1px var(--color-accent, #3b82f6);
+}
+
+.share-layout-index {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 42px;
+  border-radius: 7px;
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.share-layout-btn.is-scorecard .share-layout-index {
+  background: #ff1f1f;
+  border-color: #ff1f1f;
+  color: #fff8e9;
+}
+
+.share-layout-btn.is-journal .share-layout-index {
+  background: #064cff;
+  border-color: #064cff;
+  color: #ffffff;
+}
+
+.share-layout-btn.is-achievement .share-layout-index {
+  background: #08263c;
+  border-color: #9ed8ff;
+  color: #e9f6ff;
+}
+
+.share-layout-btn.is-receipt .share-layout-index {
+  background: #ff3f9c;
+  border-color: #ff3f9c;
+  color: #2b0646;
+}
+
+.share-layout-btn.is-signal .share-layout-index {
+  background: #e6efd5;
+  border-color: #70b357;
+  color: #0b3427;
+}
+
+.share-layout-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+
+.share-layout-copy strong {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.share-layout-copy small {
+  font-size: 10px;
+  line-height: 1.25;
+  color: var(--color-text-muted);
+}
+
+.share-privacy-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  text-align: left;
+}
+
+.share-privacy-toggle > span:nth-of-type(1) {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.share-privacy-toggle strong {
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.share-privacy-toggle small {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.share-privacy-toggle.is-active {
+  border-color: var(--color-accent, #3b82f6);
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.share-privacy-state {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--color-accent, #3b82f6);
+}
+
+.share-modal-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(59, 130, 246, 0.08);
+  border: 1px solid rgba(59, 130, 246, 0.15);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+.share-modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-end;
+  border-top: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-panel);
+  padding: 12px 24px 16px;
+}
+
+.share-export-status {
+  margin: 0 auto 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.share-export-privacy {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.share-export-privacy svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.share-export-privacy span {
+  overflow-wrap: anywhere;
+}
+
+.share-export-privacy.is-exposed {
+  color: var(--color-warning);
+}
+
+.share-export-privacy.is-exposed svg {
+  color: var(--color-warning);
+}
+
+.share-modal-actions {
+  display: flex;
+  width: min(100%, 360px);
+  flex-direction: row;
+  gap: 8px;
+  /* 无条件生效，不要塞进媒体查询：纵向堆叠的断点是 `max-width: 768px`，若这里用
+     `min-width: 769px`，两条查询之间会留下 (768, 769) 的开区间——系统缩放换算出
+     768.x 宽度时两边都不命中，页脚挤压会原样复现。该容器没有高度限制，纵向不受限时
+     `flex-wrap` 也不会真的换出第二列，因此对窄屏的纵向布局无副作用。 */
+  flex-wrap: wrap;
+}
+
+/* 三个导出动作共用 44px 触控下限。原先只有「导出 HTML 简报」在这里补了一条，其余两个靠
+   index.css 的 `.primary-action` / `.secondary-action`（当时的 `min-height: var(--space-8)`
+   加 `padding: 10px`）凑出 43.9px——低于下限且随字体浮动。现在全局组已改成字面量 44px，
+   三个按钮由同一条规则统一钉住，不再需要「漏了一个就单独补」的补丁。 */
+.share-action-copy,
+.share-action-download,
 .share-action-digest {
   min-block-size: 44px;
 }
 
-.share-modal-actions {
-  flex-wrap: wrap;
+.share-action-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1 1 0;
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.share-action-download {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1 1 0;
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.share-privacy-mobile {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .share-modal-backdrop {
+    padding: 12px;
+  }
+
+  .share-modal-surface {
+    max-height: 94vh;
+  }
+
+  .share-modal-body {
+    grid-template-columns: 1fr;
+  }
+
+  .share-modal-footer {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 10px 12px 12px;
+  }
+
+  .share-export-privacy {
+    width: 100%;
+  }
+
+  .share-modal-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .share-modal-preview-wrapper {
+    min-height: 420px;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Keep the five layout choices in the first decision frame. The full-size
+     poster preview is still available above, but should not push options 3–5
+     below the export footer on a phone. */
+  .share-modal-preview-wrapper {
+    min-height: 190px;
+    padding: 12px;
+  }
+
+  /* Keep the actual privacy decision beside the export actions on phones.
+     The full desktop control stays in the scrollable settings column. */
+  .share-privacy-section {
+    display: none;
+  }
+
+  .share-privacy-mobile {
+    display: block;
+    width: 100%;
+  }
+
+  .share-privacy-toggle-footer {
+    min-block-size: 44px;
+    padding: 8px 10px;
+  }
+
+  .share-privacy-toggle-footer small {
+    display: none;
+  }
+
+  .share-privacy-toggle-footer .share-privacy-state {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 340px) {
+  /* At 320px the two-column choices have only a narrow copy column. Keep the
+     title and a two-line summary legible so all five layouts stay in the
+     first decision frame without shrinking the 44px interaction baseline. */
+  .share-layout-btn {
+    gap: 6px;
+    min-height: 64px;
+    padding: 8px;
+  }
+
+  .share-layout-index {
+    width: 24px;
+    height: 36px;
+    border-radius: 6px;
+  }
+
+  .share-layout-copy {
+    gap: 1px;
+  }
+
+  .share-layout-copy strong {
+    font-size: 11px;
+    line-height: 1.15;
+  }
+
+  .share-layout-copy small {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 9px;
+    line-height: 1.2;
+  }
+}
+
+/* 强制色模式：装饰图标与底色必须分别取系统色，否则 currentColor 会和背景一起变成
+   Highlight。这条原先在 index.css 的共享强制色分组里；样式表迁到组件侧之后分组里的
+   规则会被这里的无层级规则盖住，所以移到这里与图标自身规则相邻。 */
+@media (forced-colors: active) {
+  .share-modal-icon {
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* ----- 弹窗外观（原在 src/styles/settings-pages.css）------------------------
+   这一组是分享弹窗**实际生效**的视觉定稿：`.share-modal-surface …` 的特异性(0,2,0)
+   高于上面的基础规则，因此圆角、内边距、选择卡的配色都以这里为准。
+   它原先住在设置页样式表里——因为弹窗可以从设置页打开——于是「分享弹窗长什么样」
+   分散在两个特性文件里，改一处必须在另一个文件里找有没有覆盖。现在两者相邻：
+   基础规则在前、定稿覆盖在后，读一遍这个文件就能回答。
+   -------------------------------------------------------------------------- */
+/* ----- Report card dialog --------------------------------------------------
+   The poster stays the hero; the chrome around it is a neutral, tighter frame
+   with the same selection language as the settings directory. */
+.share-modal-surface {
+  border-color: var(--color-border);
+  border-radius: 14px;
+}
+
+.share-modal-surface .share-modal-header {
+  padding: 4px 6px 4px 16px;
+  border-bottom-color: var(--color-border-faint);
+}
+
+.share-modal-surface .share-modal-icon {
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  color: var(--color-text-tertiary);
+}
+
+.share-modal-surface .share-modal-title {
+  font-size: 15px;
+}
+
+.share-modal-surface .share-modal-close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.share-modal-surface .share-modal-close:hover {
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+@media (min-width: 769px) {
+  .share-modal-surface .share-modal-body {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .share-modal-surface .share-modal-footer {
+    padding: 6px 16px;
+  }
+}
+
+.share-modal-surface .share-modal-preview-wrapper {
+  border: 0;
+  border-radius: 10px;
+  background: var(--shell-track);
+}
+
+.share-modal-surface .share-modal-controls {
+  gap: 14px;
+}
+
+.share-modal-surface .share-modal-section {
+  gap: 6px;
+}
+
+.share-modal-surface .share-modal-label {
+  color: var(--color-text-tertiary);
+  font-weight: var(--weight-label);
+}
+
+.share-modal-surface .share-layout-selector {
+  gap: 6px;
+}
+
+.share-modal-surface .share-layout-btn {
+  min-height: 48px;
+  padding: 6px 10px;
+  border-color: var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-panel);
+  transition: border-color var(--motion-hover) var(--easing-standard), background-color var(--motion-hover) var(--easing-standard);
+}
+
+.share-modal-surface .share-layout-btn:hover {
+  border-color: var(--color-border-strong);
+  background: var(--shell-hover);
+}
+
+.share-modal-surface .share-layout-btn.is-active {
+  border-color: var(--color-primary);
+  background: var(--color-bg-panel);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.share-modal-surface .share-layout-index {
+  width: 22px;
+  height: 32px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+.share-modal-surface .share-privacy-toggle {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-color: var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-panel);
+}
+
+.share-modal-surface .share-privacy-toggle.is-active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft-bg);
+}
+
+.share-modal-surface .share-privacy-state {
+  color: var(--color-primary);
+}
+
+.share-modal-surface .share-modal-tip {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--shell-track);
+  font-size: 12px;
+}
+
+.share-modal-surface .share-modal-actions {
+  gap: 6px;
 }

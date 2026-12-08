@@ -1,5 +1,8 @@
 package com.jeidorf.tokenledger.mobile
 
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
+
 /**
  * 全屏摆件的信息密度分档与渲染策略。
  *
@@ -69,9 +72,10 @@ internal enum class AmbientElement {
  */
 internal enum class AmbientMode(
     val storedValue: String,
-    val label: String,
+    /** 名称与两句摘要在资源里（ADR-ARCH-288）；枚举本身保持无 Compose / 无 Resources 依赖。 */
+    @StringRes val labelRes: Int,
     /** 设置页 chip 里的一行说明，同时作为 TalkBack 的 stateDescription 素材。 */
-    val summary: String,
+    @StringRes val summaryRes: Int,
     /**
      * 这一档在 1bit 墨水屏上会变成什么样。
      *
@@ -79,15 +83,15 @@ internal enum class AmbientMode(
      * 是因为用户实际反馈"墨水屏效果只有墨水日报那一档能看到"：策略层早就逐档解析了，
      * 但界面从来没把它说出来，也没给出预览入口。
      */
-    val einkSummary: String,
+    @StringRes val einkSummaryRes: Int,
     val density: Int,
     val elements: Set<AmbientElement>
 ) {
     Glance(
         storedValue = "glance",
-        label = "一瞥",
-        summary = "只看一个数字 · 3 米可读",
-        einkSummary = "墨水屏：等宽巨号数字 + 阶梯走势，无灰阶填充",
+        labelRes = R.string.ambient_mode_glance,
+        summaryRes = R.string.ambient_mode_glance_summary,
+        einkSummaryRes = R.string.ambient_mode_glance_eink,
         density = 1,
         elements = setOf(
             AmbientElement.HeroTokens,
@@ -97,9 +101,9 @@ internal enum class AmbientMode(
     ),
     Pulse(
         storedValue = "pulse",
-        label = "节奏",
-        summary = "24 小时曲线 + 昨日对比",
-        einkSummary = "墨水屏：曲线转阶梯柱，昨日线用网点抖动区分",
+        labelRes = R.string.ambient_mode_pulse,
+        summaryRes = R.string.ambient_mode_pulse_summary,
+        einkSummaryRes = R.string.ambient_mode_pulse_eink,
         density = 2,
         elements = setOf(
             AmbientElement.HeroTokens,
@@ -110,9 +114,9 @@ internal enum class AmbientMode(
     ),
     Console(
         storedValue = "console",
-        label = "全息",
-        summary = "曲线、热力与额度俱全",
-        einkSummary = "墨水屏：热力格改网点密度，额度环退化为粗条",
+        labelRes = R.string.ambient_mode_console,
+        summaryRes = R.string.ambient_mode_console_summary,
+        einkSummaryRes = R.string.ambient_mode_console_eink,
         density = 3,
         elements = setOf(
             AmbientElement.HeroTokens,
@@ -126,9 +130,9 @@ internal enum class AmbientMode(
     ),
     QuotaWall(
         storedValue = "quota",
-        label = "额度墙",
-        summary = "大号半环仪表盘 · 只看还剩多少",
-        einkSummary = "墨水屏：半环保留，改粗描边 + 虚线轨道",
+        labelRes = R.string.ambient_mode_quota_wall,
+        summaryRes = R.string.ambient_mode_quota_wall_summary,
+        einkSummaryRes = R.string.ambient_mode_quota_wall_eink,
         density = 3,
         elements = setOf(
             AmbientElement.QuotaGaugeGrid,
@@ -137,9 +141,9 @@ internal enum class AmbientMode(
     ),
     Ledger(
         storedValue = "ledger",
-        label = "墨水日报",
-        summary = "等宽排版全文本 · 报纸式编排",
-        einkSummary = "墨水屏：这一档本就是为 1bit 设计，彩屏上也是报纸",
+        labelRes = R.string.ambient_mode_ledger,
+        summaryRes = R.string.ambient_mode_ledger_summary,
+        einkSummaryRes = R.string.ambient_mode_ledger_eink,
         density = 5,
         elements = setOf(
             AmbientElement.Masthead,
@@ -359,7 +363,8 @@ internal data class AmbientRhythmSeries(
  */
 internal fun ambientRhythmSeries(
     comparison: UsageComparison?,
-    fallback: List<TrendPoint>
+    fallback: List<TrendPoint>,
+    look: TextLookup
 ): AmbientRhythmSeries {
     val current = comparison?.current?.series?.map { it.tokens.toFloat() }
         ?: fallback.map { point ->
@@ -374,14 +379,18 @@ internal fun ambientRhythmSeries(
         // 小时分桶固定 24 格，即使今日只回了 8 个桶也不能把轴压成 8 格。
         axisSpan = if (hourly) 23 else (maxOf(current.size, previous.size) - 1).coerceAtLeast(1),
         isHourly = hourly,
-        title = when (bucket) {
-            "hour" -> "24 小时节奏"
-            "day" -> "按日节奏"
-            "week" -> "按周节奏"
-            "month" -> "按月节奏"
-            else -> "节奏"
-        },
-        previousLabel = if (hourly) "昨日" else "上一周期"
+        title = look.text(
+            when (bucket) {
+                "hour" -> R.string.ambient_rhythm_hour
+                "day" -> R.string.ambient_rhythm_day
+                "week" -> R.string.ambient_rhythm_week
+                "month" -> R.string.ambient_rhythm_month
+                else -> R.string.ambient_rhythm_other
+            }
+        ),
+        previousLabel = look.text(
+            if (hourly) R.string.ambient_previous_yesterday else R.string.ambient_previous_cycle
+        )
     )
 }
 

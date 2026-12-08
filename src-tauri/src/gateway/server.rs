@@ -1,3 +1,4 @@
+use crate::poisoned_lock;
 use std::convert::Infallible;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -411,10 +412,7 @@ async fn count_tokens(request: Request<Incoming>) -> Response<Body> {
 
 /// `(model name, owner)` for every enabled provider model and routing group.
 fn model_ids(shared: &Shared) -> Vec<(String, String)> {
-    let providers = shared
-        .providers
-        .read()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let providers = poisoned_lock::read(&shared.providers);
     let mut ids: Vec<(String, String)> = providers
         .iter()
         .filter(|provider| provider.enabled)
@@ -643,20 +641,8 @@ impl Call {
 }
 
 fn find_provider(shared: &Shared, model: &str) -> Result<(ProviderRecord, String), String> {
-    let (provider_id, upstream_model) = model
-        .split_once('/')
-        .filter(|(id, rest)| !id.is_empty() && !rest.is_empty())
-        .ok_or_else(|| format!("模型名「{model}」需要写成 供应商ID/模型。"))?;
-    let providers = shared
-        .providers
-        .read()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let provider = providers
-        .iter()
-        .find(|provider| provider.id == provider_id && provider.enabled)
-        .cloned()
-        .ok_or_else(|| format!("没有启用的供应商「{provider_id}」。"))?;
-    Ok((provider, upstream_model.to_string()))
+    let providers = poisoned_lock::read(&shared.providers);
+    super::resolve_enabled_provider(&providers, model)
 }
 
 fn upstream_url(provider: &ProviderRecord) -> Result<Url, String> {

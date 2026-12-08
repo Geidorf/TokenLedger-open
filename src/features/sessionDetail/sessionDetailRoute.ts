@@ -42,7 +42,7 @@ export function parseSessionDetailHash(hash: string | null | undefined): Session
   }
 }
 
-export function sameSessionRef(left: SessionDetailRef | null, right: SessionDetailRef | null): boolean {
+function sameSessionRef(left: SessionDetailRef | null, right: SessionDetailRef | null): boolean {
   if (!left || !right) return left === right;
   return left.sessionId === right.sessionId && (left.tool ?? '').toLowerCase() === (right.tool ?? '').toLowerCase();
 }
@@ -66,7 +66,7 @@ export function openSessionDetail(ref: SessionDetailRef): void {
  * 关闭详情，不留一条会被「后退」重新打开的历史：返回列表时地址回到 `#sessions`，
  * 切到别的页面时去掉地址里的锚点。
  */
-export function closeSessionDetail(next: '#sessions' | null = '#sessions'): void {
+function closeSessionDetail(next: '#sessions' | null = '#sessions'): void {
   if (!parseSessionDetailHash(window.location.hash)) return;
   window.history.replaceState(null, '', next ?? `${window.location.pathname}${window.location.search}`);
 }

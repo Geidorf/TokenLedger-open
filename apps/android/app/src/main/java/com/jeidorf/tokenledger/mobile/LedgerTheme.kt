@@ -32,15 +32,12 @@ import java.util.Locale
 import java.util.regex.Pattern
 
 /**
- * 主看板字号档位，8 个 role，取值与 T10.79 立的设计先行面
- * `src/prototypes/android-dashboard-prototype.css` 的 `--type-*` **逐个对齐**。
+ * 主看板字号档位，8 个 role（T10.79 立档，T10.173 §3.7 调整为 11/12/14/16/20/24/32/40sp）。
  *
  * 收敛之前这份 Compose UI 有 32 个互不相干的字号（8…56sp）：同一层级的文字在不同
  * 卡片里差 1–2sp（14/15、16/17、20/21/22 都是同一角色的三种写法），8/9/10sp 又低于
- * 正文可读下限。原型早就把档位定完了，只是一直没落到 Compose 上；
- * `tests/frontend-contracts.test.mjs` 现在同时钉住两边，防止再次跑偏。
- * T10.173 §3.7（T10.177 落地）把 subtitle / title / headline 由 17 / 21 / 28 改为 16 / 20 / 24，
- * 向 M3 与桌面常用档靠拢；原型 CSS 同步改值。
+ * 正文可读下限。`tests/frontend-contracts.test.mjs` 直接钉住 `LedgerFont` 8 档、`LedgerType`、
+ * `LedgerTypography` 15 槽与全仓 0 裸 `sp`，防止再次跑偏。
  *
  * 只定字号，不定 `fontFamily`：`res/font` 里的 Noto Sans SC 是给分享海报做的字形子集
  * （每份 ~124KB，完整 CJK 要 8MB 以上），拿来当全局字体会让子集外的字——模型名、
@@ -178,6 +175,8 @@ private fun ledgerTextStyle(
 internal object LedgerMotion {
     /** 离散对象（按钮、卡片、分段、图标按钮）按压缩到 [PRESSED_SCALE]；列表行保留水波纹，不缩放。 */
     const val PRESS_MILLIS = 90
+    /** 切页与退场淡出时长（对齐桌面 `--motion-press` 90ms）。 */
+    const val EXIT_MILLIS = 90
     /** 颜色类状态：选中文字色、Switch、芯片。 */
     const val FAST_MILLIS = 120
     /** 菜单、读数气泡：淡入并从 97% 放大，原点在触点。 */
@@ -267,10 +266,10 @@ internal fun ProvideLedgerPalette(
 private val TIME_REGEX: Pattern = Pattern.compile("(?:^|[T ])(\\d{1,2}:\\d{2})(?::\\d{2})?")
 private val DAY_PROGRESS_REGEX: Pattern = Pattern.compile("(?:^|[T ])(\\d{1,2}):(\\d{2})(?::\\d{2})?")
 
-internal fun shortTime(value: String?): String {
-    if (value.isNullOrBlank()) return "当前进度"
+internal fun shortTime(value: String?, fallback: String): String {
+    if (value.isNullOrBlank()) return fallback
     val matcher = TIME_REGEX.matcher(value.trim())
-    return if (matcher.find()) matcher.group(1) ?: "当前进度" else "当前进度"
+    return if (matcher.find()) matcher.group(1) ?: fallback else fallback
 }
 
 internal fun dayProgressFraction(value: String?): Float? {
@@ -313,11 +312,6 @@ internal fun chartXFractions(
         if (index == result.lastIndex) normalizedCutoff else fraction.coerceAtMost(normalizedCutoff)
     }
 }
-
-internal fun formatTimestamp(epochMillis: Long): String = runCatching {
-    DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.SIMPLIFIED_CHINESE)
-        .format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
-}.getOrDefault("未知")
 
 /**
  * 系统「移除动画」/ 开发者选项里的动画倍率是否为 0。

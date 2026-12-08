@@ -2,10 +2,12 @@ package com.jeidorf.tokenledger.mobile.coordinator
 
 import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
 import com.jeidorf.tokenledger.mobile.DashboardCacheKey
+import com.jeidorf.tokenledger.mobile.dashboardCacheKeyOf
 import com.jeidorf.tokenledger.mobile.DashboardCachedSnapshot
 import com.jeidorf.tokenledger.mobile.DashboardDataSource
 import com.jeidorf.tokenledger.mobile.DashboardEntity
 import com.jeidorf.tokenledger.mobile.DashboardLoadingMode
+import com.jeidorf.tokenledger.mobile.loadingModeForNewRequest
 import com.jeidorf.tokenledger.mobile.DashboardQuery
 import com.jeidorf.tokenledger.mobile.DashboardQueryContract
 import com.jeidorf.tokenledger.mobile.DashboardRequestIdentity
@@ -21,7 +23,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.concurrent.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,27 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.DashboardCapabilityException
+import androidx.annotation.StringRes
+
+/** 分页失败的原因。**存原因、不存句子**：详情文案由渲染侧取（ADR-ARCH-374）。 */
+sealed interface PaginationFailure {
+    /** 服务端自己给的说明，直接展示。 */
+    data class Remote(val message: String) : PaginationFailure
+
+    /** 我们自己的判断（例如云端能力不足）：文案取资源，不在协调器里拼（ADR-ARCH-391）。 */
+    data class Local(
+        @param:StringRes val messageRes: Int,
+        val args: List<Any> = emptyList()
+    ) : PaginationFailure
+    /** 会话身份变了，要求重新登录。 */
+    data object SessionChanged : PaginationFailure
+    /** 兜底：这一页没加载出来。 */
+    data object LoadMoreFailed : PaginationFailure
+}
 
 internal data class StatsSubState(
     val data: StatsData? = null,
@@ -38,7 +61,7 @@ internal data class StatsSubState(
     val lastUpdatedEpochMillis: Long? = null,
     val showingCachedData: Boolean = false,
     val loadingMore: Boolean = false,
-    val paginationError: String? = null,
+    val paginationError: PaginationFailure? = null,
     /** Canonical session/query/entity identity for [data] or [cachedData]. */
     val contentIdentity: String? = null
 ) {
@@ -54,7 +77,7 @@ internal data class DashboardRequestKey(
     val entity: DashboardEntity?,
     val timezoneId: String
 ) {
-    fun cacheKey(): DashboardCacheKey = DashboardCacheKey.from(
+    fun cacheKey(): DashboardCacheKey = dashboardCacheKeyOf(
         userId = userId,
         query = query,
         timezoneId = timezoneId,
@@ -122,10 +145,6 @@ internal class DashboardStatsCoordinator(
         _statsState.value = state.copy(contentIdentity = identity)
     }
 
-    fun updateStatsState(transform: (StatsSubState) -> StatsSubState) {
-        _statsState.update(transform)
-    }
-
     fun startDashboardRequest(
         currentQuery: DashboardQuery,
         currentEntity: DashboardEntity?
@@ -152,11 +171,7 @@ internal class DashboardStatsCoordinator(
 
         _statsState.update {
             if (!matches(requestKey, currentQuery, currentEntity)) it else it.copy(
-                loadingMode = if (it.visibleData == null) {
-                    DashboardLoadingMode.InitialLoad
-                } else {
-                    DashboardLoadingMode.Refreshing
-                },
+                loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
                 error = null,
                 loadingMore = false,
                 paginationError = null
@@ -350,8 +365,13 @@ internal class DashboardStatsCoordinator(
                     _statsState.update {
                         it.copy(
                             loadingMore = false,
-                            paginationError = error.message?.takeIf(String::isNotBlank)
-                                ?: "无法加载更多"
+                            paginationError = when (error) {
+                                is com.jeidorf.tokenledger.mobile.DashboardCapabilityException ->
+                                    PaginationFailure.Local(error.messageRes, error.args)
+                                else -> error.message?.takeIf(String::isNotBlank)
+                                    ?.let(PaginationFailure::Remote)
+                                    ?: PaginationFailure.LoadMoreFailed
+                            }
                         )
                     }
                 }
@@ -361,7 +381,7 @@ internal class DashboardStatsCoordinator(
             val (freshSession, nextPage) = result
             if (freshSession.userId != session.userId) {
                 _statsState.update {
-                    it.copy(loadingMore = false, paginationError = "会话身份已变化，请重新登录")
+                    it.copy(loadingMore = false, paginationError = PaginationFailure.SessionChanged)
                 }
                 return@launch
             }
@@ -530,20 +550,28 @@ internal class DashboardStatsCoordinator(
         hasVisibleData: Boolean,
         lastUpdatedEpochMillis: Long?
     ): DashboardUiError {
-        val suffix = if (hasVisibleData) {
-            lastUpdatedEpochMillis?.let {
-                "，正在显示 ${formatLastUpdated(it)} 的数据"
-            } ?: "，继续显示上次成功的数据"
-        } else {
-            ""
+        // 后缀三种情况各一条模板，实参（时间戳）由渲染侧代进（ADR-ARCH-385）。
+        val suffixRes = when {
+            !hasVisibleData -> R.string.dashboard_error_suffix_none
+            lastUpdatedEpochMillis == null -> R.string.dashboard_error_suffix_cached
+            else -> R.string.dashboard_error_suffix_stale
         }
+        val suffixArgs = listOfNotNull(
+            lastUpdatedEpochMillis?.takeIf { hasVisibleData }?.let(::formatLastUpdated)
+        )
+        fun local(kind: DashboardErrorKind, messageRes: Int): DashboardUiError =
+            DashboardUiError.Local(kind, messageRes, suffixRes = suffixRes, suffixArgs = suffixArgs)
+
         return when {
-            this is IOException -> DashboardUiError.Network("网络不可用$suffix")
+            // 能力不足是我们自己的判断，文案取资源；不拼进 Remote。
+            this is DashboardCapabilityException ->
+                DashboardUiError.Local(DashboardErrorKind.Unexpected, messageRes, args)
+            this is IOException -> local(DashboardErrorKind.Network, R.string.dashboard_error_network)
             this is SupabaseHttpException && (status == 408 || status == 429 || status >= 500) ->
-                DashboardUiError.Network("云端暂时不可用$suffix")
-            else -> DashboardUiError.Unexpected(
-                message?.takeIf(String::isNotBlank) ?: "加载失败"
-            )
+                local(DashboardErrorKind.Network, R.string.dashboard_error_service)
+            else -> message?.takeIf(String::isNotBlank)
+                ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                ?: DashboardUiError.Local(DashboardErrorKind.Unexpected, R.string.dashboard_error_load_failed)
         }
     }
 

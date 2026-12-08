@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { RoutingStage, RoutingStageEmpty } from '../../features/gateway/RoutingStage';
 import type { RoutingScene } from '../../features/gateway/routingScene';
+import { t } from '../../i18n';
 
 /**
  * 「实时路由」板式 364×300：标题行（在途 / 已改道 / 失败）+ 紧凑舞台。
@@ -10,24 +11,28 @@ import type { RoutingScene } from '../../features/gateway/routingScene';
 export function RoutingCard({ scene, loaded, toolbar }: { scene: RoutingScene | null; loaded: boolean; toolbar?: ReactNode }) {
   const stats = scene?.stats;
   const summary = !scene
-    ? '示例不含实时数据'
+    ? t('widget.routing.previewNote')
     : !loaded
-      ? '正在读取…'
+      ? t('widget.routing.loading')
       : scene.empty || !stats
         ? ''
-        : `在途 ${stats.inflight} · 已改道 ${stats.rerouted} · 失败 ${stats.failed}`;
+        : t('widget.routing.summary', {
+          inflight: stats.inflight,
+          rerouted: stats.rerouted,
+          failed: stats.failed,
+        });
   return (
     <div className="wl-card" data-layout="routing">
       <div className="wl-row wl-title">
-        <span className="wl-cap">实时路由</span>
+        <span className="wl-cap">{t('widget.routing.title')}</span>
         <span className="wl-meta wl-under-toolbar">{summary}</span>
       </div>
       {toolbar}
       <div className="wl-routing">
         {!scene ? (
           <div className="rs-empty is-compact" role="note">
-            <b>Agent → 网关 → 上游</b>
-            <span>网关有请求时在这里实时流动，失败切换到下一个成员时可见。</span>
+            <b>{t('widget.routing.chain')}</b>
+            <span>{t('widget.routing.previewHint')}</span>
           </div>
         ) : !loaded ? null : scene.empty ? (
           <RoutingStageEmpty scene={scene} variant="compact" />

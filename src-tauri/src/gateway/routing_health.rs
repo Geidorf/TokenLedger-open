@@ -5,6 +5,7 @@
 //! so replaying old rows could reintroduce a failure from a replaced key or
 //! endpoint. Probes are read-only inputs to [`RoutingHealth::snapshot`].
 
+use super::lock;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 
@@ -163,12 +164,6 @@ struct RoutingState {
 #[derive(Default)]
 pub(super) struct RoutingHealth {
     state: Mutex<RoutingState>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn parse_ts(text: &str) -> Option<DateTime<Utc>> {

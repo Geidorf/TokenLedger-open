@@ -421,19 +421,9 @@
   --font-size-md: 13px;
   --font-size-title: 14px;
 
-  /* Line-heights — tighter on display sizes, roomier on body (SF type ramp) */
-  --leading-tight: 1.1;
-  --leading-snug: 1.25;
-  --leading-normal: 1.45;
-  --leading-display: 1.05;
-  --leading-body: 1.5;
-  --leading-compact: 1.2;
-
   /* Letter-spacing — SF Pro Display tightens optically at large sizes */
   --tracking-tight: -0.01em;
-  --tracking-normal: 0;
   --tracking-wide: 0.02em;
-  --tracking-display: -0.02em;
   --tracking-label: 0.03em;
 
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -445,7 +435,6 @@
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
-  --weight-heavy: 800;
   /* 界面标签用 500：Windows 中文字体没有 Medium，会回落为 Regular；
      层级靠字号与色阶，而不是把每个标签都加粗。 */
   --weight-label: 500;
@@ -458,36 +447,28 @@
   --motion-fast: 120ms;
   --motion-base: 150ms;
   --motion-slow: 180ms;
-  --motion-toggle: 150ms;
   --easing-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --easing-ease: ease;
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-fast: 120ms;
   --dur-base: 150ms;
-  --dur-slow: 180ms;
   --dur-sheet: 220ms;
-  --motion-instant: 60ms;
   --motion-gentle: 220ms;
-  --motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --motion-decelerate: cubic-bezier(0.0, 0.0, 0.2, 1);
-  --motion-accelerate: cubic-bezier(0.4, 0.0, 1, 1);
 
-  /* T10.150 motion language: quick, decelerating, never bouncy on data.
-     press 90ms → hover 160ms → indicator 360ms → enter 420ms. */
+  /* Unified motion language (aligned with Android LedgerMotion):
+     quick, decelerating, never bouncy on data.
+     press 90ms → hover 120ms → pop 150ms → indicator/enter 200ms → modal 220ms. */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
-  --ease-in-out-soft: cubic-bezier(0.65, 0, 0.35, 1);
   --motion-press: 90ms;
   --motion-hover: 120ms;
-  --motion-indicator: 180ms;
-  --motion-enter: 180ms;
+  --motion-pop: 150ms;
+  --motion-indicator: 200ms;
+  --motion-enter: 200ms;
+  --motion-modal: 220ms;
   --motion-stagger: 20ms;
-}
-
-/* ----- Glass / translucent surfaces ---------------------------------- */
-:root {
-  --glass-blur: 0px;
-  --glass-saturate: 100%;
+  --motion-shimmer: 1400ms;
+  --motion-live: 1800ms;
 }
 
 /* ==========================================================================

@@ -1,6 +1,4 @@
-/* Additions on top of the T10.262 prototype styles (mw-*). */
-.mw-page { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.mw-page .mw-header,
+/* Additions on top of the model workspace styles (mw-*). */
 .mw-header.app-header {
   display: flex;
   width: 100%;
@@ -72,7 +70,6 @@
 .mw-field textarea:focus,
 .mw-native-select:focus { border-color: var(--color-primary-focus); box-shadow: 0 0 0 3px var(--color-primary-focus-soft); }
 .mw-native-select.is-compact { padding: 5px 8px; font-family: inherit; font-size: var(--font-size-xs); }
-.mw-empty { padding: 20px; color: var(--color-text-tertiary); font-size: var(--font-size-sm); }
 .mw-note.is-danger .mw-btn { margin-left: 8px; }
 .mw-warning-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .mw-diff-lines { white-space: pre; }
@@ -113,7 +110,6 @@
 .mw-routing .mw-decision-identity:focus { display:block; -webkit-line-clamp:unset; overflow:visible; }
 .mw-routing .mw-decision-identity:focus-visible, .mw-decision-attempts .mw-chip:focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
 .mw-decision-attempts .mw-chip { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
-@media (max-width:1280px) { .mw-page .mw-routing { grid-template-columns:minmax(0,1fr); } }
 
 /* 可点的胶囊：点击区保持 44px 见方，胶囊本身仍是 22px 高的小标签，不被按钮最小尺寸撑成圆形。 */
 .mw-chip-hit {

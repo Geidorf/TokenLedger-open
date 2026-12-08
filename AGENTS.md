@@ -10,6 +10,7 @@ TokenLedger 是跨平台 AI Token 消耗账本：桌面端负责本地扫描、�
 2. 读 `docs/PROJECT.md` §1.2 权威来源矩阵，先定位你要改的事实归哪个文件；再读 §3.2 状态枚举。
 3. 统计/RPC 任务必须读 `docs/contracts/dashboard-stats-v2.md`，额度任务必须读 `docs/contracts/quota-provider-v1.md`。
 4. 涉及额度来源时必须读 `docs/design/quota-source-compliance.md` 与 `docs/integrations/quota-provider-capabilities.md`。
+5. 改 `src/**` 之前读 `docs/architecture/architecture-map.md`：分层方向、模块所有权与「谁可以依赖谁」都在那里，`npm run check:architecture` 会拦住反向依赖与依赖环。
 
 ## 铁律
 
@@ -55,9 +56,11 @@ TokenLedger 是跨平台 AI Token 消耗账本：桌面端负责本地扫描、�
 ```bash
 npm run check:docs
 npm run check
+npm run check:architecture
 npm run typecheck
 npx vite build
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
 node scripts/run-android-gradle.mjs testDebugUnitTest lintDebug assembleDebug
 node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest
 git diff --check
@@ -73,11 +76,12 @@ git diff --check
 
 - 桌面开发：`npm run dev`
 - 协作文档门禁：`npm run check:docs`（纯 Node 只读，无工具链依赖，改任何文档后都该跑）
+- 架构分层门禁：`npm run check:architecture`（判据跨层反向依赖、原型泄漏、开发 mock 泄漏、依赖环，以及测试定位不得用 `slice(indexOf(…))`；改 `src/**` 或 `tests/**` 后必须跑）
 - 中文提交主题批量检查：`npm run check:commits`
 - 可重复全量门禁：`npm run check`（完成后会验证已跟踪文件未变化）
 - 前端类型检查：`npm run typecheck`
 - 前端静态构建：`npx vite build`
-- Rust 测试：`cargo test --manifest-path src-tauri/Cargo.toml`
+- Rust 测试：`cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1`（**保留串行的理由是「复现不了的不稳定比多花的时间更贵」**：`real_http_ingress_timeout_and_admission_are_bounded` 与 `settings::tests::model_access_is_only_written…` 历史上并行跑偶发红过；2026-12-01 两次全量并行复跑（各 1,731 条）都通过，所以它**不是确定性冲突**，但也没有证据说不会再来。串行 5 分钟，并行 1.7 分钟）
 - Android 门禁：`npm run android:verify`
 - Android 390×844 截图回归：`node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest`
 - 版本一致性：`npm run version:check`

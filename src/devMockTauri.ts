@@ -1,3 +1,4 @@
+import { localDateKey } from './utils/localDate';
 import { emit } from '@tauri-apps/api/event';
 import { mockUsageAnomalyCommand } from './devMockUsageAnomaly';
 import { mockAlertWebhookCommand, resetMockAlertWebhooks } from './devMockAlertWebhook';
@@ -35,12 +36,12 @@ import {
   statsQueryKey,
 } from './utils/frontendContracts';
 import { BEHAVIOR_PROJECT_DIMENSION_DISABLED, BEHAVIOR_PROJECT_DIMENSION_UNAVAILABLE, BEHAVIOR_UNATTRIBUTED_FILTER_KEY } from './utils/contracts/behaviorProjects';
-import type { CostProfile, CostProfileSaveResult } from './types';
+import type { EntityKind } from './types';
 import { handleGatewayMock, resetGatewayMockToFresh } from './features/gateway/devMock';
 import { mockWallpaperPreview } from './devMockWallpaperPreview';
 import { SESSION_DETAIL_FIXTURE_ID, sessionDetailFixtureRows } from './devMockSessionDetail';
 import { attachE2eHarness, resolveE2eOverride } from './devMockE2e';
-import { COST_PROFILE_DEFAULT_CNY_PER_USD, checkCostProfileInput, isCostProfileCleared } from './utils/contracts/costProfile';
+import type { BudgetRule, BudgetSettings } from './utils/contracts/budget';
 
 const MOCK_BACKUP_DIR = '~/Documents/TokenLedger Backups';
 let mockBackupAuto = {
@@ -235,12 +236,8 @@ function startOfMockRange(range: MockRange, bounds: MockCustomBounds | null = nu
   return start;
 }
 
-function formatDateBucket(value: Date) {
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
-}
-
 function formatAlignedThrough(value: Date) {
-  return `${formatDateBucket(value)} ${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+  return `${localDateKey(value)} ${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
 }
 
 function calendarDayDistance(start: Date, end: Date) {
@@ -350,7 +347,7 @@ function comparisonSeries(
     return {
       bucket: bucket === 'hour'
         ? `${String(pointDate.getHours()).padStart(2, '0')}:00`
-        : formatDateBucket(pointDate),
+        : localDateKey(pointDate),
       tokens: 0,
       requests: 0,
       cost: 0,
@@ -407,9 +404,11 @@ function buildComparison(
   };
 }
 
-function groupRows(items: StatsData['history'], key: 'tool' | 'model') {
+function groupRows(items: StatsData['history'], key: EntityKind) {
   const groups = new Map<string, StatsData['history']>();
-  items.forEach((item) => groups.set(item[key], [...(groups.get(item[key]) || []), item]));
+  // `EntityKind` 与 `LogHistoryItem` 上那两个字段同名，但索引仍需显式收窄到 string。
+  const pick = (item: StatsData['history'][number]): string => (key === 'tool' ? item.tool : item.model);
+  items.forEach((item) => groups.set(pick(item), [...(groups.get(pick(item)) || []), item]));
   return groups;
 }
 
@@ -491,7 +490,7 @@ function seedTrendBuckets(
     for (let offset = 0; offset < bounds.days; offset += 1) {
       const date = new Date(bounds.start);
       date.setDate(date.getDate() + offset);
-      const key = formatDateBucket(date);
+      const key = localDateKey(date);
       buckets.set(key, emptyTrendBucket(key));
     }
     return buckets;
@@ -516,7 +515,7 @@ function seedTrendBuckets(
     for (let day = 0; day < 7; day += 1) {
       const date = new Date(mockNow);
       date.setDate(date.getDate() - mondayOffset + day);
-      const key = formatDateBucket(date);
+      const key = localDateKey(date);
       buckets.set(key, emptyTrendBucket(key));
     }
     return buckets;
@@ -1282,7 +1281,7 @@ export function behaviorAnalysisForQuery(
   };
 }
 
-function facet(items: StatsData['history'], key: 'tool' | 'model' | 'machineId') {
+function facet(items: StatsData['history'], key: EntityKind | 'machineId') {
   const counts = new Map<string, number>();
   items.forEach((item) => {
     const value = item[key] || 'localhost';
@@ -1389,7 +1388,7 @@ function currentTimezoneForMock() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
-function composition(items: StatsData['history'], key: 'tool' | 'model' | 'machineId') {
+function composition(items: StatsData['history'], key: EntityKind | 'machineId') {
   const groups = new Map<string, StatsData['history']>();
   items.forEach((item) => groups.set(item[key] || 'localhost', [...(groups.get(item[key] || 'localhost') || []), item]));
   return [...groups.entries()].map(([value, rows]) => {
@@ -1416,14 +1415,14 @@ function comparisonDelta(current: number, previous: number): UsageComparison['de
 
 function entityHeatmap(rows: StatsData['history']) {
   return rows.reduce<Record<string, number>>((result, item) => {
-    const date = formatDateBucket(new Date(item.timestamp));
+    const date = localDateKey(new Date(item.timestamp));
     result[date] = (result[date] || 0) + item.inputTokens + item.outputTokens;
     return result;
   }, {});
 }
 
 function entityActivity(rows: StatsData['history']) {
-  const activeDates = [...new Set(rows.map((item) => formatDateBucket(new Date(item.timestamp))))].sort();
+  const activeDates = [...new Set(rows.map((item) => localDateKey(new Date(item.timestamp))))].sort();
   const chronologicalRows = [...rows].sort((left, right) => left.timestamp.localeCompare(right.timestamp));
   return {
     activeDays: activeDates.length,
@@ -1563,23 +1562,15 @@ let mockSettings: AppSettings = normalizeMockClaudeToggles({
   model_access_version: 1,
 });
 let mockQuotaSyncStatus: QuotaSyncStatus = { enabled: false, state: 'disabled' };
-interface MockBudgetRule {
-  id: string;
-  enabled: boolean;
-  period: 'day' | 'week' | 'month';
-  metric: 'cost' | 'tokens';
-  scopeKind: 'all' | 'tool' | 'model' | 'provider';
-  scopeId: string;
-  limit: number;
-  warnPercent: number;
-}
-let mockBudgetSettings: { notify: boolean; syncToPhone: boolean; rules: MockBudgetRule[] } = { notify: false, syncToPhone: false, rules: [] };
+// 预算规则直接用 `utils/contracts/budget` 的 `BudgetRule`：此前这里手抄了一份 `MockBudgetRule`，
+// 生产契约加字段或收紧 `scopeKind` 时这里不会报错，浏览器预览就会返回不同形的对象。
+let mockBudgetSettings: BudgetSettings = { notify: false, syncToPhone: false, rules: [] };
 let mockPeriodReportSettings = { weekly: true, monthly: false };
 
 /** 与 `budget.rs` 同一读法：从同一份本机统计取今日 / 本周 / 本月的合计或分组行。 */
 function mockBudgetStatus() {
   const range = { day: 'today', week: 'week', month: 'month' } as const;
-  const snapshot = (period: MockBudgetRule['period']) => statsForQuery({ range: range[period], tokenMode: 'effective' }) as unknown as Record<string, unknown>;
+  const snapshot = (period: BudgetRule['period']) => statsForQuery({ range: range[period], tokenMode: 'effective' }) as unknown as Record<string, unknown>;
   const month = snapshot('month');
   const group = (stats: Record<string, unknown>, key: string) =>
     (stats[key] && typeof stats[key] === 'object' ? stats[key] : null) as Record<string, { total?: number; cost?: number | null }> | null;
@@ -1652,63 +1643,6 @@ function syncMockCustomSettings() {
       apiKeyConfigured,
     })),
   };
-}
-
-// 订阅设置（T10.188）：与 mockSettings 分开存放，通用 save_settings 覆盖不了它；
-// 校验用契约模块里 Rust 规则的前端镜像，「今天」取 mockNow；保存与删除全部都按 revision 条件执行。
-function emptyMockCostProfile(): CostProfile {
-  return { revision: 0, plans: [], toolBillingModes: {}, cnyPerUsd: COST_PROFILE_DEFAULT_CNY_PER_USD };
-}
-
-let mockCostProfile = emptyMockCostProfile();
-let mockCostPlanSequence = 0;
-
-/** 与 IPC 一样经过一次 JSON：NaN 变 null、值为 undefined 的字段消失，返回值也不与内部状态共享。 */
-function mockIpcJson<T>(value: T): T {
-  return value === undefined ? value : JSON.parse(JSON.stringify(value)) as T;
-}
-
-function nextMockCostPlanId(taken: Set<string | null>): string {
-  let id = '';
-  do {
-    mockCostPlanSequence += 1;
-    id = `sub-${mockCostPlanSequence.toString(16).padStart(16, '0')}`;
-  } while (taken.has(id));
-  taken.add(id);
-  return id;
-}
-
-/** 与原生端一样，参数缺失或类型不对时整个调用失败（Tauri 的参数反序列化错误）。 */
-function invalidMockArgs(command: string, name: string): Promise<never> {
-  return Promise.reject(`invalid args \`${name}\` for command ${command}`);
-}
-
-function isMockRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-/** 写入新的订阅设置（其 revision 忽略），revision 加一。 */
-function storeMockCostProfile(next: CostProfile): CostProfileSaveResult {
-  mockCostProfile = { ...next, revision: mockCostProfile.revision + 1 };
-  return { status: 'saved', profile: mockIpcJson(mockCostProfile), cleared: isCostProfileCleared(mockCostProfile) };
-}
-
-function saveMockCostProfile(profile: unknown, expectedRevision: unknown): CostProfileSaveResult | Promise<never> {
-  if (profile === undefined) return invalidMockArgs('save_cost_profile', 'profile');
-  if (!isMockRevision(expectedRevision)) return invalidMockArgs('save_cost_profile', 'expectedRevision');
-  if (expectedRevision !== mockCostProfile.revision) return { status: 'conflict', currentRevision: mockCostProfile.revision };
-  // null 不是订阅设置：与原生端一样报 profile 的 required，不清空（删除全部走 clear_cost_profile）。
-  const checked = checkCostProfileInput(mockIpcJson(profile), mockCostProfile, formatDateBucket(mockNow));
-  if (!checked.profile) return { status: 'invalid', errors: checked.errors };
-  const taken = new Set([...mockCostProfile.plans, ...checked.profile.plans].map((plan) => plan.id));
-  const plans = checked.profile.plans.map((plan) => ({ ...plan, id: plan.id ?? nextMockCostPlanId(taken) }));
-  return storeMockCostProfile({ ...checked.profile, revision: 0, plans });
-}
-
-function clearMockCostProfile(expectedRevision: unknown): CostProfileSaveResult | Promise<never> {
-  if (!isMockRevision(expectedRevision)) return invalidMockArgs('clear_cost_profile', 'expectedRevision');
-  if (expectedRevision !== mockCostProfile.revision) return { status: 'conflict', currentRevision: mockCostProfile.revision };
-  return storeMockCostProfile(emptyMockCostProfile());
 }
 
 function mockCustomQuotaResponse(): QuotaProviderEnvelope[] {
@@ -2141,7 +2075,6 @@ export function installDevMockTauri() {
     mockSettings = { ...mockSettings, model_access_enabled: fresh === 'gateway', routing_publish_enabled: false };
     resetGatewayMockToFresh();
   }
-  mockCostProfile = emptyMockCostProfile();
   resetMockProjectDimension();
   resetMockAlertWebhooks();
   attachE2eHarness();
@@ -2170,8 +2103,6 @@ export function installDevMockTauri() {
         };
       case 'get_settings':
         return mockSettings;
-      case 'autostart_supported':
-        return false;
       case 'get_autostart_status':
         return { supported: false, enabled: null, error: null };
       case 'set_autostart_enabled':
@@ -2215,17 +2146,6 @@ export function installDevMockTauri() {
       }
       case 'tray_panel_status':
         return mockTrayPanelStatus();
-      case 'get_cost_profile':
-        return mockIpcJson(mockCostProfile);
-      case 'validate_cost_profile': {
-        if (payload.profile === undefined) return invalidMockArgs('validate_cost_profile', 'profile');
-        const { errors } = checkCostProfileInput(mockIpcJson(payload.profile), mockCostProfile, formatDateBucket(mockNow));
-        return { valid: errors.length === 0, errors };
-      }
-      case 'save_cost_profile':
-        return saveMockCostProfile(payload.profile, payload.expectedRevision);
-      case 'clear_cost_profile':
-        return clearMockCostProfile(payload.expectedRevision);
       case 'list_custom_quota_endpoints':
         return mockCustomEndpoints;
       case 'upsert_custom_quota_endpoint': {
@@ -2264,7 +2184,7 @@ export function installDevMockTauri() {
         mockBudgetSettings = {
           notify: next.notify === true,
           syncToPhone: next.syncToPhone === true,
-          rules: Array.isArray(next.rules) ? next.rules.slice(0, 32) as MockBudgetRule[] : [],
+          rules: Array.isArray(next.rules) ? next.rules.slice(0, 32) as BudgetRule[] : [],
         };
         return mockBudgetSettings;
       }
@@ -2395,8 +2315,6 @@ export function installDevMockTauri() {
         };
       case 'get_app_version':
         return packageJson.version;
-      case 'get_claude_statusline_command':
-        return "\"command\": \"'/Applications/TokenLedger.app/Contents/MacOS/tokenledger' --claude-statusline\"";
       case 'detect_quota_sources':
         return mockQuotaSourceDetections();
       case 'detect_scan_agents':
@@ -2592,9 +2510,7 @@ export function installDevMockTauri() {
       case 'rebuild_project_index':
         if (!mockProjectDimensionEnabled) return Promise.reject('project_dimension_disabled');
         return mockProjectDimensionStatus();
-      case 'show_widget_window':
       case 'hide_widget_window':
-      case 'toggle_widget_window':
       case 'widget_pointer_hover':
       case 'set_desktop_widget_enabled':
       case 'open_main_settings':
@@ -2674,6 +2590,22 @@ export function installDevMockTauri() {
       }
       case 'peer_sync_shared_clear':
         return null;
+      case 'peer_sync_preview':
+        // 预览一份对端备份：两个候选，一个可导入、一个因没有接口地址被排除。
+        return {
+          created: '2026-10-20T08:00:00Z',
+          app: 'studio-mac',
+          carriesKeys: true,
+          providers: [
+            { peerId: 'deepseek', id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', wire: 'chat', models: 1, hasKey: true, enabled: true, exists: false, unsupported: null },
+            { peerId: 'subscription', id: 'subscription', name: '订阅登录', baseUrl: '', wire: null, models: 0, hasKey: false, enabled: true, exists: false, unsupported: '没有接口地址（多为订阅登录，不在同步范围内）。' },
+          ],
+          digest: 'ab'.repeat(32),
+        };
+      case 'peer_sync_import_providers': {
+        const peerIds = Array.isArray(payload.peerIds) ? (payload.peerIds as string[]) : [];
+        return { imported: peerIds, keysSaved: peerIds.length, skipped: [] };
+      }
       case 'local_backup_status':
         return { defaultDir: MOCK_BACKUP_DIR, auto: mockBackupAuto, repair: null };
       case 'local_backup_export': {

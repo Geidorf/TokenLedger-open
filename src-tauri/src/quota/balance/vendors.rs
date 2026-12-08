@@ -8,6 +8,7 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::non_negative_amount;
 use crate::quota::valid_currency_code;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,15 +124,6 @@ pub(crate) fn vendor_url_allowed(url: &Url) -> bool {
 pub(crate) struct BalanceAmount {
     pub currency: String,
     pub remaining: f64,
-}
-
-fn non_negative_amount(value: &Value) -> Option<f64> {
-    let number = match value {
-        Value::Number(number) => number.as_f64(),
-        Value::String(text) => text.trim().parse::<f64>().ok(),
-        _ => None,
-    }?;
-    (number.is_finite() && number >= 0.0).then_some(number)
 }
 
 fn status_not_false(root: &Value) -> bool {

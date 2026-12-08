@@ -1,0 +1,10 @@
+[toolchain]
+# 与 `.github/workflows/ci.yml`（dtolnay/rust-toolchain@1.96.0）保持一致。
+#
+# 之前仓库没有任何工具链声明：CI 显式用 1.96.0，本机 `cargo` 用系统默认版本。
+# 实测默认 1.94.0 会直接编译不过测试目标（`scanner/fuzz_tests.rs` 的类型推断差异），
+# 于是 `npm run lint:rust:clippy` / `npm run check` 在本机红、在 CI 绿——同一道门禁两种结论。
+# rustup 读到这个文件就会自动切到 1.96.0，把「文档里写着固定版本」变成机器约束。
+channel = "1.96.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

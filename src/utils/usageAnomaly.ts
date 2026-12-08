@@ -1,4 +1,5 @@
 import { formatEstimatedUsd, formatTokens } from './format';
+import { localDateKey } from './localDate';
 import { toolDisplayName } from './toolDisplayName';
 import { localized, t } from '../i18n';
 
@@ -59,7 +60,12 @@ export const KIND_LABELS = localized<AnomalyKind>({
   gatewayErrors: 'usageAnomaly.kind.gatewayErrors',
 });
 
-/** 每条规则的判定口径，与 Rust 常量一致；改阈值时两边一起改（文案在 i18n 的 `usageAnomaly.rule.*`）。 */
+/**
+ * 每条规则的一句话说明（文案在 i18n 的 `usageAnomaly.rule.*`）。
+ *
+ * 判定阈值**只在 Rust 侧**（`usage_anomaly.rs` 的 `HOUR_RATIO` / `DAY_RATIO` / `ENTITY_RATIO` /
+ * `SESSION_RATIO` 与各 `*_FLOOR`），前端不复制一份——这里只负责把已经判定好的 `kind` 映射成文案。
+ */
 export const RULE_TEXT = localized<AnomalyKind>({
   tokenSpike: 'usageAnomaly.rule.tokenSpike',
   costSpike: 'usageAnomaly.rule.costSpike',
@@ -144,10 +150,8 @@ function formatValue(value: number, unit: AnomalyUnit): string {
 /** `2026-10-24 15:00` → `今天 15:00`；`2026-10-23` → `昨天`；更早的保留 `10-21`（随界面语言）。 */
 export function bucketLabel(finding: Pick<AnomalyFinding, 'bucket' | 'granularity'>, today: Date = new Date()): string {
   const date = finding.bucket.slice(0, 10);
-  const iso = (offset: number) => {
-    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
-    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-  };
+  const iso = (offset: number) =>
+    localDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
   const dayText = date === iso(0) ? t('usageAnomaly.today') : date === iso(1) ? t('usageAnomaly.yesterday') : date.slice(5);
   if (finding.granularity === 'hour') return `${dayText} ${finding.bucket.slice(11, 16)}`;
   if (finding.granularity === 'session') return t('usageAnomaly.recentActive', { day: dayText });

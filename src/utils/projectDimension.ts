@@ -5,6 +5,7 @@ import type {
   BehaviorUnattributedReason,
 } from '../types';
 import { localized, t } from '../i18n';
+import { finiteNumber } from './contracts/numeric';
 
 /** 授权版本 1：git 探测关闭，并读取三类元数据文件（T10.165，ADR-016）。 */
 export const PROJECT_DIMENSION_CONSENT_VERSION = 1;
@@ -46,9 +47,6 @@ export interface ProjectDimensionStatus {
 
 const STATES = new Set<ProjectDimensionState>(['disabled', 'consent_required', 'indexing', 'ready', 'failed']);
 
-function finiteNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
 
 /** 拒绝残缺负载，避免把未知响应当成“已开启”。 */
 export function parseProjectDimensionStatus(raw: unknown): ProjectDimensionStatus | null {
@@ -109,14 +107,14 @@ export function projectFailureCopy(code: string | null | undefined): string {
   return t('projectDim.fail.generic');
 }
 
-export const FIXED_PROJECT_LABELS = localized<Exclude<BehaviorProjectKind, 'named'>>({
+const FIXED_PROJECT_LABELS = localized<Exclude<BehaviorProjectKind, 'named'>>({
   home: 'projectDim.fixed.home',
   root: 'projectDim.fixed.root',
   temp: 'projectDim.fixed.temp',
   managed: 'projectDim.fixed.managed',
 });
 
-export const UNATTRIBUTED_REASON_LABELS = localized<BehaviorUnattributedReason>({
+const UNATTRIBUTED_REASON_LABELS = localized<BehaviorUnattributedReason>({
   unsupported_source: 'projectDim.reason.unsupported',
   unresolved: 'projectDim.reason.unresolved',
   pending: 'projectDim.reason.pending',

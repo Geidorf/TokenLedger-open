@@ -41,13 +41,16 @@ import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForFullDisplay
-import com.jeidorf.tokenledger.mobile.quotaRecoveryActionLabel
+import com.jeidorf.tokenledger.mobile.quotaRecoveryActionRes
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptyAction
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptyState
 import java.time.Instant
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.platform.LocalContext
 
 internal fun LazyListScope.v2QuotaItems(
     palette: MobileV2Palette,
@@ -57,18 +60,22 @@ internal fun LazyListScope.v2QuotaItems(
     columns: Int = 1
 ) {
     item(key = "quota-heading", contentType = "heading") {
-        Text("订阅窗口", color = palette.text, style = LedgerType.titleM)
+        Text(stringResource(R.string.quota_section_title), color = palette.text, style = LedgerType.titleM)
     }
     when (quota) {
         QuotaUiState.Loading -> item(key = "quota-loading", contentType = "status") {
-            V2QuotaStateCard(palette, "正在读取额度快照", "主看板不会等待额度来源。")
+            V2QuotaStateCard(
+                palette,
+                stringResource(R.string.quota_state_loading_title),
+                stringResource(R.string.quota_state_loading_body)
+            )
         }
         is QuotaUiState.Unsynced -> item(key = "quota-unsynced", contentType = "status") {
             V2QuotaStateCard(
                 palette = palette,
-                title = "尚未同步",
-                body = quota.message,
-                actionLabel = quotaRecoveryActionLabel(quota, refreshing = dashboardLoading),
+                title = stringResource(R.string.quota_state_unsynced),
+                body = stringResource(quota.notice.messageRes),
+                actionLabel = quotaRecoveryActionRes(quota, refreshing = dashboardLoading)?.let { stringResource(it) },
                 actionEnabled = !dashboardLoading,
                 onAction = onRefresh
             )
@@ -76,9 +83,9 @@ internal fun LazyListScope.v2QuotaItems(
         is QuotaUiState.Unavailable -> item(key = "quota-unavailable", contentType = "status") {
             V2QuotaStateCard(
                 palette = palette,
-                title = "额度暂不可用",
-                body = quota.message,
-                actionLabel = quotaRecoveryActionLabel(quota, refreshing = dashboardLoading),
+                title = stringResource(R.string.quota_state_unavailable),
+                body = stringResource(quota.notice.messageRes),
+                actionLabel = quotaRecoveryActionRes(quota, refreshing = dashboardLoading)?.let { stringResource(it) },
                 actionEnabled = !dashboardLoading,
                 onAction = onRefresh
             )
@@ -89,8 +96,8 @@ internal fun LazyListScope.v2QuotaItems(
             if (!quota.showingCachedData) item(key = "quota-transport", contentType = "status") {
                 V2QuotaTransportLine(
                     palette = palette,
-                    label = "额度已同步",
-                    timestamp = v2ShortDateTime(quota.snapshot.generatedAt),
+                    label = stringResource(R.string.quota_synced_label),
+                    timestamp = v2ShortDateTime(quota.snapshot.generatedAt, LocalContext.current.resources),
                     refreshing = quota.refreshing || dashboardLoading,
                     onRefresh = onRefresh
                 )
@@ -101,11 +108,14 @@ internal fun LazyListScope.v2QuotaItems(
                     V2EmptyState(
                         palette = palette,
                         icon = Icons.Default.Speed,
-                        title = "还没有额度来源",
-                        body = "额度由桌面端读取后经云端同步过来。在电脑「设置 › 订阅额度」里选择要读取的来源，" +
-                            "桌面读到后这里会显示各窗口的剩余额度。手机不读取订阅凭据。",
+                        title = stringResource(R.string.quota_empty_title),
+                        body = stringResource(R.string.quota_empty_body),
                         secondary = V2EmptyAction(
-                            if (dashboardLoading) "刷新中…" else "刷新",
+                            if (dashboardLoading) {
+                                stringResource(R.string.common_refreshing)
+                            } else {
+                                stringResource(R.string.me_refresh)
+                            },
                             enabled = !dashboardLoading,
                             onClick = onRefresh
                         )
@@ -132,7 +142,15 @@ internal fun LazyListScope.v2QuotaItems(
                     }
                 }
             }
-            quota.warning?.let { warning -> item(key = "quota-warning", contentType = "status") { V2QuotaStateCard(palette, "快照提醒", warning) } }
+            quota.warning?.let { warning ->
+                item(key = "quota-warning", contentType = "status") {
+                    V2QuotaStateCard(
+                        palette,
+                        stringResource(R.string.quota_warning_title),
+                        stringResource(warning.messageRes)
+                    )
+                }
+            }
             val paceNow = Instant.ofEpochMilli(quota.evaluatedAtEpochMillis)
             val anyPaceLine = providers.any { provider ->
                 quotaCapabilityTrustsTimeline(provider.capability) &&
@@ -140,7 +158,7 @@ internal fun LazyListScope.v2QuotaItems(
             }
             if (anyPaceLine) item(key = "quota-pace-note", contentType = "note") {
                 Text(
-                    QUOTA_PACE_NOTE,
+                    stringResource(R.string.quota_pace_note),
                     color = palette.muted,
                     style = LedgerType.meta,
                     modifier = Modifier.padding(horizontal = 2.dp)
@@ -191,7 +209,7 @@ internal fun V2QuotaGroupHeading(
     count: Int
 ) {
     Text(
-        "${group.label} · $count",
+        stringResource(R.string.quota_group_heading, stringResource(group.labelRes), count),
         color = palette.text,
         style = LedgerType.titleS,
         modifier = Modifier.semantics { heading() }
@@ -206,7 +224,13 @@ internal fun V2QuotaHistoryGroup(
 ) {
     var expanded by rememberSaveable { mutableStateOf(QUOTA_HISTORY_DEFAULT_EXPANDED) }
     val motion = ledgerMotionEnabled(palette.isEInk)
-    val latestObservedAt = latestQuotaObservedAt(providers)?.let(::v2ShortDateTime) ?: "观测时间未知"
+    val res = LocalContext.current.resources
+    val latestObservedAt = latestQuotaObservedAt(providers)?.let { v2ShortDateTime(it, res) }
+        ?: res.getString(R.string.quota_observed_unknown)
+    // `semantics { }` 里不能调 composable：三个句子先算好（ADR-ARCH-272）。
+    val expandedWord = res.getString(R.string.quota_history_expanded)
+    val collapsedWord = res.getString(R.string.quota_history_collapsed)
+    val historyA11y = res.getString(R.string.quota_history_a11y, providers.size, latestObservedAt)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             modifier = Modifier
@@ -215,14 +239,23 @@ internal fun V2QuotaHistoryGroup(
                 .clickable(role = Role.Button) { expanded = !expanded }
                 .semantics {
                     heading()
-                    stateDescription = if (expanded) "历史数据已展开" else "历史数据已收起"
-                    contentDescription = "历史数据，${providers.size} 个来源，最近观测 $latestObservedAt"
+                    // `semantics { }` 不是 composable 上下文（ADR-ARCH-272）。
+                    stateDescription = if (expanded) expandedWord else collapsedWord
+                    contentDescription = historyA11y
                 },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("历史数据 · ${providers.size}", color = palette.text, style = LedgerType.titleS)
-                Text("最近观测 $latestObservedAt", color = palette.muted, style = LedgerType.meta)
+                Text(
+                    res.getString(R.string.quota_history_title, providers.size),
+                    color = palette.text,
+                    style = LedgerType.titleS
+                )
+                Text(
+                    res.getString(R.string.quota_last_observed_at, latestObservedAt),
+                    color = palette.muted,
+                    style = LedgerType.meta
+                )
             }
             Icon(
                 imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -246,5 +279,3 @@ internal fun V2QuotaHistoryGroup(
     }
 }
 
-/** 匀速线的读法，放在额度列表末尾一次说清，不在每条窗口里重复。 */
-internal const val QUOTA_PACE_NOTE = "竖线是按时间匀速用完时此刻应剩的位置，条比它短就是用快了。"

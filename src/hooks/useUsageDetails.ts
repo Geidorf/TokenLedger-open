@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { DetailFilters } from '../components/LogsTable';
 import {
   beginRequest,
   hasCloudCapability,
@@ -11,19 +10,23 @@ import {
   queryEchoMatches,
 } from '../utils/frontendContracts';
 import { compareUnsignedUtf8, trimAsciiQueryEdges } from '../utils/contracts/statsQuery';
+import { isRecord } from '../utils/typeGuards';
+import { errorMessage } from '../utils/errorText';
+export { EMPTY_DETAIL_FILTERS };
 import { collectAllDetails, REQUESTS_CSV_MAX_ROWS, requestsToCsv } from '../utils/requestsCsv';
 import {
   CustomDateRange,
   DataScope,
+  EMPTY_DETAIL_FILTERS,
   RangeKey,
   StatsData,
+  type DetailFilters,
   UsageDetailsEnvelope,
   UsageDetailsQuery,
   UsageDetailsResponse,
 } from '../types';
 import { getLang, localized, t } from '../i18n';
-
-export const EMPTY_DETAIL_FILTERS: DetailFilters = { tools: [], models: [], machines: [], search: '' };
+import { localeForLang } from '../utils/format';
 
 /** 与后端相同的规范形：去掉首尾空白与空值，去重并排序。 */
 export function canonicalProviders(values: readonly string[] | undefined): string[] {
@@ -44,10 +47,6 @@ const BACKEND_REASON_LABELS: Record<string, string> = localized({
   cloud_entity_dashboard_unavailable: 'detailsMsg.entityMissing',
   'cloud-stats-v2-rpc-unavailable': 'detailsMsg.v2Missing',
 });
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
 
 export function unavailableMessage(value: unknown, fallback: string) {
   if (!isRecord(value) || value.status !== 'unavailable') return null;
@@ -105,7 +104,6 @@ export function useUsageDetails({
       tools: detailFilters.tools,
       models: detailFilters.models,
       search: detailFilters.search,
-      tokenMode: 'effective',
     });
     // 账号筛选只有本机支持；不按账号时不发这个键，请求与旧版一致。
     const providers = dataScope === 'local' ? canonicalProviders(detailFilters.providers) : [];
@@ -158,7 +156,7 @@ export function useUsageDetails({
       setDetailsError('');
     } catch (err) {
       if (!isCurrentRequest(detailRequestId, requestId)) return;
-      setDetailsError(err instanceof Error ? err.message : String(err));
+      setDetailsError(errorMessage(err));
       if (!append) setDetails(null);
     } finally {
       if (isCurrentRequest(detailRequestId, requestId)) {
@@ -191,7 +189,7 @@ export function useUsageDetails({
       assertCurrent();
       const result = await invoke<{ message: string; path: string }>('export_usage_csv', { content: requestsToCsv(items, dataScope) });
       return truncated
-        ? { ...result, message: t('detailsMsg.truncated', { message: result.message, max: REQUESTS_CSV_MAX_ROWS.toLocaleString(getLang() === 'en' ? 'en-US' : 'zh-CN') }) }
+        ? { ...result, message: t('detailsMsg.truncated', { message: result.message, max: REQUESTS_CSV_MAX_ROWS.toLocaleString(localeForLang(getLang())) }) }
         : result;
     } finally {
       setDetailsExporting(false);

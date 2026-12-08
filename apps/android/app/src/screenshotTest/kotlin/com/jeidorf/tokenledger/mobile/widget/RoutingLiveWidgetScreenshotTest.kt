@@ -32,6 +32,9 @@ import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.routing.RoutingFlowPhase
 import com.jeidorf.tokenledger.mobile.routing.RoutingHopOutcome
 import com.jeidorf.tokenledger.mobile.routing.RoutingNodeState
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 实时路由小组件（[RoutingLiveWidget]）的主机视觉夹具：Glance 不能直接截图，这里用 Compose 按生产代码的
@@ -84,7 +87,7 @@ private fun RoutingLiveFixture(
     val scale = density.fontScale
     val palette = WidgetColors(night = night)
     val plan = routingLiveLayout(width.toFloat(), height.toFloat(), scale)
-    val view = routingLiveView(snapshot, nowEpochMs)
+    val view = routingLiveView(snapshot, nowEpochMs, ResourceTextLookup(androidx.compose.ui.platform.LocalContext.current.resources))
     fun tone(t: WidgetRoutingTone): Color = when (t) {
         WidgetRoutingTone.Ok -> palette.greenColor
         WidgetRoutingTone.Failed -> palette.dangerColor
@@ -115,7 +118,8 @@ private fun RoutingLiveFixture(
             }
             if (plan.showFrame && view.agents != null) {
                 val bitmap = RoutingLiveFrameRenderer.render(
-                    view, WidgetMetrics.innerWidthDp(width.toFloat()), plan.frameHeightDp, density.density, night
+                    view, WidgetMetrics.innerWidthDp(width.toFloat()), plan.frameHeightDp, density.density, night,
+                    stringResource(R.string.routing_hub_gateway)
                 )
                 Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillBounds,
                     modifier = Modifier.fillMaxWidth().height(plan.frameHeightDp.dp))
@@ -144,23 +148,27 @@ private fun RoutingLiveFixture(
 
 @PreviewTest
 @Preview(name = "RoutingLive Dark", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    locale = "zh-rCN"
+)
 @Composable
 fun RoutingLiveDarkScreenshot() { RoutingLiveFixture(320, 220, night = true) }
 
 @PreviewTest
-@Preview(name = "RoutingLive Light", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "RoutingLive Light", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f,
+    locale = "zh-rCN"
+)
 @Composable
 fun RoutingLiveLightScreenshot() { RoutingLiveFixture(320, 220, night = false) }
 
 @PreviewTest
 @Preview(name = "RoutingLive Short", device = "spec:width=320dp,height=110dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun RoutingLiveShortScreenshot() { RoutingLiveFixture(320, 110, night = true) }
 
 @PreviewTest
-@Preview(name = "RoutingLive Stale", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "RoutingLive Stale", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun RoutingLiveStaleScreenshot() {
     // 读到后 40 分钟没再读（手机省电或离线）：连线全部熄灭，行按真实年龄写。
@@ -169,14 +177,14 @@ fun RoutingLiveStaleScreenshot() {
 
 @PreviewTest
 @Preview(name = "RoutingLive Offline", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun RoutingLiveOfflineScreenshot() {
     RoutingLiveFixture(320, 220, night = true, snapshot = busySnapshot.copy(snapshotAgeMs = 12 * 60_000L, inflight = 0))
 }
 
 @PreviewTest
-@Preview(name = "RoutingLive NoSnapshot", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "RoutingLive NoSnapshot", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun RoutingLiveNoSnapshotScreenshot() {
     RoutingLiveFixture(320, 220, night = false, snapshot = RoutingLiveSnapshot("u1", WidgetRoutingState.NoSnapshot, CAPTURED))
@@ -184,6 +192,6 @@ fun RoutingLiveNoSnapshotScreenshot() {
 
 @PreviewTest
 @Preview(name = "RoutingLive Font200", device = "spec:width=320dp,height=220dp,dpi=160", fontScale = 2.0f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES)
+    uiMode = Configuration.UI_MODE_NIGHT_YES, locale = "zh-rCN")
 @Composable
 fun RoutingLiveFont200Screenshot() { RoutingLiveFixture(320, 220, night = true) }

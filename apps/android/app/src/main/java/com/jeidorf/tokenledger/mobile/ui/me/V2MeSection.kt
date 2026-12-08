@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -102,6 +103,9 @@ import com.jeidorf.tokenledger.mobile.ui.onboarding.doneCount
 import com.jeidorf.tokenledger.mobile.ui.onboarding.rememberV2DeviceFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.v2OnboardingFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.v2OnboardingSteps
+import com.jeidorf.tokenledger.mobile.ui.settings.V2SignOutConfirmDialog
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /** 「我的」页要往外调的动作。偏好类的回调直接改持久化设置，由上层回写状态。 */
 internal class V2MeActions(
@@ -140,8 +144,8 @@ internal fun LazyListScope.v2MeItems(
                 // 平板双栏时待机屏常驻右栏，没有可返回的上一层，不画返回键。
                 V2MeSubPageHeader(
                     palette,
-                    "待机屏 / 墨水屏",
-                    dashboardQuerySummary(state.query),
+                    stringResource(R.string.me_standby_title),
+                    dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources)),
                     onBack = if (embedded) null else ({ onPageChange(V2MePage.Root) })
                 )
             }
@@ -155,37 +159,57 @@ internal fun LazyListScope.v2MeItems(
                     V2EmptyState(
                         palette = palette,
                         icon = Icons.Default.Monitor,
-                        title = "还没有可展示的数据",
-                        body = "待机屏显示的是桌面端同步到云端的用量。桌面完成首次云端同步后，" +
-                            "这里可以预览待机屏，并进入全屏摆件。"
+                        title = stringResource(R.string.me_standby_empty_title),
+                        body = stringResource(R.string.me_standby_empty_body)
                     )
                 }
             }
         }
         V2MePage.Root -> {
             item(key = "me-account", contentType = "account") { V2MeAccountCard(palette, state) }
-            item(key = "me-sync-label", contentType = "eyebrow") { V2MeEyebrow(palette, "同步") }
+            item(key = "me-sync-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_sync)) }
             item(key = "me-sync", contentType = "group") { V2MeSyncCard(palette, state, onRefresh) }
-            item(key = "me-display-label", contentType = "eyebrow") { V2MeEyebrow(palette, "展示") }
+            item(key = "me-display-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_display)) }
             item(key = "me-display", contentType = "group") {
                 V2MeDisplayCard(palette, appearance, ambientMode) { onPageChange(V2MePage.Standby) }
             }
-            item(key = "me-prefs-label", contentType = "eyebrow") { V2MeEyebrow(palette, "偏好") }
+            item(key = "me-prefs-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_prefs)) }
             item(key = "me-prefs", contentType = "group") {
                 V2MePreferencesCard(palette, appearance, tokenDisplayMode, actions, onTokenDisplayModeChange)
             }
-            item(key = "me-data-label", contentType = "eyebrow") { V2MeEyebrow(palette, "数据") }
+            item(key = "me-data-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_data)) }
             item(key = "me-data", contentType = "group") { V2MeDataCard(palette, state) }
-            item(key = "me-help-label", contentType = "eyebrow") { V2MeEyebrow(palette, "帮助") }
+            item(key = "me-help-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_help)) }
             item(key = "me-help", contentType = "group") { V2MeHelpCard(palette, state, stats) }
             if (state.session != null) {
                 item(key = "me-sign-out", contentType = "group") {
-                    V2MeGroup(palette) {
-                        V2MeRow(palette, title = "退出登录", titleColor = palette.danger, onClick = actions.onSignOut)
-                    }
+                    V2MeSignOutRow(palette, actions.onSignOut)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun V2MeSignOutRow(palette: MobileV2Palette, onSignOut: () -> Unit) {
+    var confirmOpen by rememberSaveable { mutableStateOf(false) }
+    V2MeGroup(palette) {
+        V2MeRow(
+            palette,
+            title = stringResource(R.string.me_sign_out),
+            titleColor = palette.danger,
+            onClick = { confirmOpen = true }
+        )
+    }
+    if (confirmOpen) {
+        V2SignOutConfirmDialog(
+            palette = palette,
+            onDismiss = { confirmOpen = false },
+            onConfirm = {
+                confirmOpen = false
+                onSignOut()
+            }
+        )
     }
 }
 
@@ -309,10 +333,10 @@ private fun V2MeSubPageHeader(palette: MobileV2Palette, title: String, subtitle:
             Modifier
                 .size(V2_TOUCH_TARGET)
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "返回我的", onClick = onBack),
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.me_back_to_me), onClick = onBack),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回我的", tint = palette.text)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.me_back_to_me), tint = palette.text)
         }
         Column {
             Text(title, color = palette.text, style = LedgerType.titleM, modifier = Modifier.semantics { heading() })
@@ -323,6 +347,7 @@ private fun V2MeSubPageHeader(palette: MobileV2Palette, title: String, subtitle:
 
 @Composable
 private fun V2MeAccountCard(palette: MobileV2Palette, state: DashboardUiState) {
+    val resources = LocalContext.current.resources
     val account = v2MeAccount(state)
     V2MeGroup(palette) {
         Row(
@@ -345,7 +370,7 @@ private fun V2MeAccountCard(palette: MobileV2Palette, state: DashboardUiState) {
             Spacer(Modifier.width(LedgerSpace.md))
             Column(Modifier.weight(1f)) {
                 Text(
-                    account.title,
+                    account.title(resources),
                     color = palette.text,
                     style = LedgerType.titleS,
                     maxLines = 1,
@@ -356,7 +381,7 @@ private fun V2MeAccountCard(palette: MobileV2Palette, state: DashboardUiState) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(palette.green).clearAndSetSemantics { })
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(account.status, color = palette.muted, style = LedgerType.meta)
+                    Text(account.status(resources), color = palette.muted, style = LedgerType.meta)
                 }
             }
         }
@@ -365,6 +390,7 @@ private fun V2MeAccountCard(palette: MobileV2Palette, state: DashboardUiState) {
 
 @Composable
 private fun V2MeSyncCard(palette: MobileV2Palette, state: DashboardUiState, onRefresh: () -> Unit) {
+    val resources = LocalContext.current.resources
     val sync = v2MeSync(state, LocalLedgerNow.current())
     val dot = when (sync.tone) {
         V2MeSyncTone.Ok -> palette.green
@@ -374,28 +400,28 @@ private fun V2MeSyncCard(palette: MobileV2Palette, state: DashboardUiState, onRe
     V2MeGroup(palette) {
         V2MeRow(
             palette,
-            title = "云端同步",
+            title = stringResource(R.string.me_cloud_sync),
             icon = Icons.Default.Cloud,
-            meta = sync.summary,
+            meta = sync.state.render(resources),
             metaDot = dot,
-            value = if (state.dashboardLoading) "刷新中" else "刷新",
+            value = if (state.dashboardLoading) stringResource(R.string.me_refreshing) else stringResource(R.string.me_refresh),
             onClick = if (state.dashboardLoading) null else onRefresh
         )
         V2MeDivider(palette)
         V2MeRow(
             palette,
-            title = "WebDAV 备份",
+            title = stringResource(R.string.me_webdav_backup),
             icon = Icons.Default.Storage,
-            meta = "在桌面端设置，手机经云端读取",
-            value = "桌面端"
+            meta = stringResource(R.string.me_webdav_meta),
+            value = stringResource(R.string.me_desktop)
         )
         V2MeDivider(palette)
         V2MeRow(
             palette,
-            title = "服务商密钥",
+            title = stringResource(R.string.me_provider_keys),
             icon = Icons.Default.Key,
-            meta = "只存在桌面端本机，手机不保存",
-            value = "桌面端"
+            meta = stringResource(R.string.me_provider_keys_meta),
+            value = stringResource(R.string.me_desktop)
         )
     }
 }
@@ -408,6 +434,9 @@ private fun V2MeDisplayCard(
     onOpenStandby: () -> Unit
 ) {
     val context = LocalContext.current
+    // 本文件 import 了 `androidx.compose.ui.res.stringResource`，局部量不能叫 `res`：
+    // 那个名字会撞上包名 `androidx.compose.ui.res`（编译器报「expression expected, but package name found」）。
+    val resources = context.resources
     val inspection = LocalInspectionMode.current
     var wallpaper by remember { mutableStateOf(V2MeWallpaperState.Unavailable) }
     var placedWidgets by remember { mutableIntStateOf(0) }
@@ -427,10 +456,10 @@ private fun V2MeDisplayCard(
     V2MeGroup(palette) {
         V2MeRow(
             palette,
-            title = "锁屏动态壁纸",
+            title = stringResource(R.string.me_live_wallpaper),
             icon = Icons.Default.Wallpaper,
-            meta = v2MeWallpaperMeta(wallpaper),
-            value = v2MeWallpaperValue(wallpaper),
+            meta = wallpaper.meta(resources),
+            value = wallpaper.value(resources),
             chevron = wallpaper != V2MeWallpaperState.Unavailable,
             onClick = if (wallpaper == V2MeWallpaperState.Unavailable) null else {
                 { V2MeSystemLinks.openWallpaperPicker(context); Unit }
@@ -439,26 +468,26 @@ private fun V2MeDisplayCard(
         V2MeDivider(palette)
         V2MeRow(
             palette,
-            title = "桌面小组件",
+            title = stringResource(R.string.me_widget),
             icon = Icons.Default.Widgets,
-            meta = if (canPin || inspection) "今日用量 · 额度 · 综合看板" else "在桌面长按空白处添加",
-            value = v2MeWidgetValue(placedWidgets),
+            meta = if (canPin || inspection) stringResource(R.string.me_widget_meta_available) else stringResource(R.string.me_widget_meta_howto),
+            value = v2MeWidgetValue(placedWidgets).render(resources),
             chevron = canPin,
             onClick = if (canPin) { { showWidgetPicker = true } } else null
         )
         V2MeDivider(palette)
         V2MeRow(
             palette,
-            title = "待机屏 / 墨水屏",
+            title = stringResource(R.string.me_standby_title),
             icon = Icons.Default.Monitor,
-            meta = if (appearance == LedgerAppearance.EInk) "${ambientMode.label} · 墨水屏低频刷新" else "${ambientMode.label} · 充电时常亮显示",
+            meta = if (appearance == LedgerAppearance.EInk) stringResource(R.string.me_ambient_epaper_meta, stringResource(ambientMode.labelRes)) else stringResource(R.string.me_ambient_charging_meta, stringResource(ambientMode.labelRes)),
             chevron = true,
             onClick = onOpenStandby
         )
     }
     if (showWidgetPicker) {
         V2MeChoiceDialog(
-            title = "添加桌面小组件",
+            title = stringResource(R.string.me_widget_picker_title),
             options = V2MeSystemLinks.WidgetKind.entries,
             selected = null,
             label = { stringResource(it.labelRes) },
@@ -475,13 +504,13 @@ private fun V2MeDisplayCard(
 @Composable
 private fun V2MeHelpCard(palette: MobileV2Palette, state: DashboardUiState, stats: StatsData?) {
     val openGuide = LocalOpenFirstRunGuide.current
-    val steps = v2OnboardingSteps(v2OnboardingFacts(state, stats, rememberV2DeviceFacts()))
+    val steps = v2OnboardingSteps(v2OnboardingFacts(state, stats, rememberV2DeviceFacts()), ResourceTextLookup(LocalContext.current.resources))
     V2MeGroup(palette) {
         V2MeRow(
             palette,
-            title = "接入步骤",
+            title = stringResource(R.string.me_onboarding_steps),
             icon = Icons.Default.Checklist,
-            meta = "登录、桌面同步、锁屏壁纸、小组件",
+            meta = stringResource(R.string.me_onboarding_steps_meta),
             value = "${steps.doneCount()}/${steps.size}",
             chevron = openGuide != null,
             onClick = openGuide
@@ -505,18 +534,18 @@ private fun V2MePreferencesCard(
     val toggleCostMask = LocalToggleCostMask.current
     var dialog by rememberSaveable { mutableStateOf<V2MePreferenceDialog?>(null) }
     V2MeGroup(palette) {
-        V2MeRow(palette, title = "外观", value = appearance.label, chevron = true, onClick = { dialog = V2MePreferenceDialog.Appearance })
+        V2MeRow(palette, title = stringResource(R.string.me_appearance), value = stringResource(appearance.labelRes), chevron = true, onClick = { dialog = V2MePreferenceDialog.Appearance })
         V2MeDivider(palette)
-        V2MeRow(palette, title = "货币", value = "${currency.code} · ${currency.label}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
+        V2MeRow(palette, title = stringResource(R.string.me_currency), value = "${currency.code} · ${stringResource(currency.labelRes)}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
         V2MeDivider(palette)
-        V2MeRow(palette, title = "Token 口径", value = tokenDisplayMode.label, chevron = true, onClick = { dialog = V2MePreferenceDialog.TokenMode })
+        V2MeRow(palette, title = stringResource(R.string.me_token_mode), value = tokenDisplayMode.renderLabel(LocalContext.current.resources), chevron = true, onClick = { dialog = V2MePreferenceDialog.TokenMode })
         V2MeDivider(palette)
-        V2MeSwitchRow(palette, "隐藏费用", "截图或投屏时把费用换成 ••", costMasked) { toggleCostMask() }
+        V2MeSwitchRow(palette, stringResource(R.string.me_hide_costs), stringResource(R.string.me_hide_costs_meta), costMasked) { toggleCostMask() }
         V2MeDivider(palette)
         V2MeSwitchRow(
             palette,
-            "强制横屏",
-            if (actions.forceLandscape) "多窗口下仍服从系统给的窗口尺寸" else "跟随系统方向",
+            stringResource(R.string.me_force_landscape),
+            if (actions.forceLandscape) stringResource(R.string.me_force_landscape_meta) else stringResource(R.string.me_follow_system_orientation),
             actions.forceLandscape,
             actions.onForceLandscapeChange
         )
@@ -525,18 +554,18 @@ private fun V2MePreferencesCard(
     }
     when (dialog) {
         V2MePreferenceDialog.Appearance -> V2MeChoiceDialog(
-            "外观", LedgerAppearance.entries, appearance, { it.label },
+            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; actions.onAppearanceChange(it) }
         )
         V2MePreferenceDialog.Currency -> V2MeChoiceDialog(
-            "货币", CurrencyUnit.entries, currency, { "${it.code} · ${it.label}" },
+            stringResource(R.string.me_currency), CurrencyUnit.entries, currency, { "${it.code} · ${stringResource(it.labelRes)}" },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; setCurrency(it) }
         )
         V2MePreferenceDialog.TokenMode -> V2MeChoiceDialog(
-            "Token 口径", TokenDisplayMode.entries, tokenDisplayMode, {
-                if (it == TokenDisplayMode.Effective) "有效（输入 + 输出）" else "含缓存（另计缓存读写）"
+            stringResource(R.string.me_token_mode), TokenDisplayMode.entries, tokenDisplayMode, {
+                if (it == TokenDisplayMode.Effective) stringResource(R.string.me_token_mode_effective) else stringResource(R.string.me_token_mode_with_cache)
             },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; onTokenDisplayModeChange(it) }
@@ -546,14 +575,15 @@ private fun V2MePreferencesCard(
 }
 
 /** 「预算提醒」开关下的说明：没开时说清从哪来，开了说清现在收不收得到。 */
+@Composable
 internal fun budgetAlertMeta(enabled: Boolean, canPost: Boolean, lastResult: String?): String = when {
-    !enabled -> "桌面在「预算提醒」打开「同步到手机」后，接近或超出预算时推通知"
-    !canPost -> "通知权限未开，请在系统设置里允许 TokenLedger 发通知"
-    lastResult == BudgetAlertWorker.RESULT_SIGNED_OUT -> "需要先登录，与桌面用同一账号"
-    lastResult == BudgetAlertWorker.RESULT_NOT_DEPLOYED -> "云端尚未部署预算同步，部署后自动开始"
-    lastResult == BudgetAlertWorker.RESULT_NO_DESKTOP -> "还没有桌面同步预算；在桌面打开「同步到手机」"
-    lastResult == BudgetAlertWorker.RESULT_FAILED -> "读取失败，稍后自动重试"
-    else -> "约每 30 分钟检查一次，每条预算每个周期接近与超出各提醒一次"
+    !enabled -> stringResource(R.string.me_budget_meta_off)
+    !canPost -> stringResource(R.string.me_budget_meta_no_permission)
+    lastResult == BudgetAlertWorker.RESULT_SIGNED_OUT -> stringResource(R.string.me_budget_meta_signed_out)
+    lastResult == BudgetAlertWorker.RESULT_NOT_DEPLOYED -> stringResource(R.string.me_budget_meta_not_deployed)
+    lastResult == BudgetAlertWorker.RESULT_NO_DESKTOP -> stringResource(R.string.me_budget_meta_no_desktop)
+    lastResult == BudgetAlertWorker.RESULT_FAILED -> stringResource(R.string.me_budget_meta_failed)
+    else -> stringResource(R.string.me_budget_meta_ok)
 }
 
 @Composable
@@ -587,7 +617,7 @@ private fun V2MeBudgetAlertRow(palette: MobileV2Palette) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { apply(true) }
     V2MeSwitchRow(
         palette,
-        "预算提醒",
+        stringResource(R.string.me_budget_alerts),
         budgetAlertMeta(enabled, canPost, lastResult),
         enabled
     ) { on ->
@@ -619,22 +649,22 @@ private fun V2MeSwitchRow(
 @Composable
 private fun V2MeDataCard(palette: MobileV2Palette, state: DashboardUiState) {
     V2MeGroup(palette) {
-        V2MeRow(palette, title = "统计口径", value = "有效 Token = 输入 + 输出")
+        V2MeRow(palette, title = stringResource(R.string.me_stats_basis), value = stringResource(R.string.me_stats_basis_value))
         V2MeDivider(palette)
-        V2MeRow(palette, title = "缓存", value = "读写单列，不计入有效 Token")
+        V2MeRow(palette, title = stringResource(R.string.me_cache), value = stringResource(R.string.me_cache_meta))
         V2MeDivider(palette)
         V2MeRow(
             palette,
             title = "Stats v2",
-            value = if ((state.visibleData?.meta?.contractVersion ?: 1) >= 2) "已启用" else "兼容模式"
+            value = if ((state.visibleData?.meta?.contractVersion ?: 1) >= 2) stringResource(R.string.me_contract_enabled) else stringResource(R.string.me_contract_compat)
         )
         V2MeDivider(palette)
         V2MeRow(
             palette,
-            title = "额度快照",
+            title = stringResource(R.string.me_quota_snapshot),
             value = when (val quota = state.quota) {
-                is QuotaUiState.Available -> if (quota.showingCachedData) "本机历史快照" else "已同步"
-                else -> "未同步"
+                is QuotaUiState.Available -> if (quota.showingCachedData) stringResource(R.string.me_quota_local_snapshot) else stringResource(R.string.me_quota_synced)
+                else -> stringResource(R.string.me_quota_unsynced)
             }
         )
     }
@@ -672,6 +702,6 @@ internal fun <T> V2MeChoiceDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.me_cancel)) } }
     )
 }

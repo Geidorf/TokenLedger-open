@@ -48,6 +48,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import java.time.YearMonth
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /** 年度小格网格的一格宽/高与列间隙：固定值，不再按容器宽度拉伸（T10.173 §3.6）。 */
 private val MONTH_GRID_COLUMNS = 7
@@ -89,7 +93,10 @@ internal fun V2CalendarMonthGrid(
                 )
             ) {
                 row.forEach { month ->
-                    val summary = remember(month, axis.valueFormat) { monthAccessibilitySummary(month.yearMonth, month.cells, axis.valueFormat) }
+                    val gridLook = ResourceTextLookup(LocalContext.current.resources)
+                    val summary = remember(month, axis.valueFormat, gridLook) {
+                        monthAccessibilitySummary(month.yearMonth, month.cells, gridLook, axis.valueFormat)
+                    }
                     val focusRequester = remember(month.yearMonth) { FocusRequester() }
                     LaunchedEffect(focusMonth) {
                         if (month.yearMonth == focusMonth) {
@@ -105,7 +112,7 @@ internal fun V2CalendarMonthGrid(
                             .semantics(mergeDescendants = true) { contentDescription = summary }
                     ) {
                         Text(
-                            "${month.yearMonth.monthValue}月",
+                            stringResource(R.string.calendar_month_value, month.yearMonth.monthValue),
                             color = palette.text,
                             fontSize = LedgerFont.caption,
                             fontWeight = FontWeight.SemiBold,

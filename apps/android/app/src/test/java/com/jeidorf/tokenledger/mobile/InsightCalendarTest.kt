@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
 
 class InsightCalendarTest {
     @Test
@@ -43,7 +44,7 @@ class InsightCalendarTest {
     fun todayActivityRowsExcludeOtherDaysDespiteYearWire() {
         val query = DashboardQuery(range = RangeKey.Today)
         val source = stats(mapOf("2026-01-01" to 999999L, "2026-09-02" to 999L, "2026-09-03" to 3L)).withQuery(query)
-        val rows = recentDailyActivityRows(source, query, false)
+        val rows = recentDailyActivityRows(source, query, false, look = formattingFixtures())
         assertEquals(listOf("2026-09-03"), rows.map { it.date })
         assertEquals(3L, rows.single().effectiveTokens)
     }
@@ -109,10 +110,13 @@ class InsightCalendarTest {
         val timezoneConflict = stats(emptyMap()).copy(
             comparison = comparison("2026-09-03T12:00:00+08:00", "UTC")
         )
-        assertEquals("响应日历时区不一致", buildInsightCalendarAxis(timezoneConflict, year).unavailableReason)
         assertEquals(
-            "响应查询范围与全局范围不一致",
-            buildInsightCalendarAxis(stats(emptyMap()), DashboardQuery(range = RangeKey.Month)).unavailableReason
+            R.string.insight_calendar_timezone_mismatch,
+            buildInsightCalendarAxis(timezoneConflict, year).unavailableReasonRes
+        )
+        assertEquals(
+            R.string.insight_calendar_range_mismatch,
+            buildInsightCalendarAxis(stats(emptyMap()), DashboardQuery(range = RangeKey.Month)).unavailableReasonRes
         )
     }
 
@@ -153,10 +157,16 @@ class InsightCalendarTest {
 
     @Test
     fun customRangeLabelShowsSingleDayAndInterval() {
-        assertEquals("2026-09-03", dashboardRangeLabel(DashboardQuery(range = RangeKey.Custom, start = "2026-09-03", end = "2026-09-03")))
+        assertEquals("2026-09-03", dashboardRangeLabel(
+                DashboardQuery(range = RangeKey.Custom, start = "2026-09-03", end = "2026-09-03"),
+                rangeFixtures()
+            ))
         assertEquals(
             "2026-09-01 至 2026-09-03",
-            dashboardRangeLabel(DashboardQuery(range = RangeKey.Custom, start = "2026-09-01", end = "2026-09-03"))
+            dashboardRangeLabel(
+                DashboardQuery(range = RangeKey.Custom, start = "2026-09-01", end = "2026-09-03"),
+                rangeFixtures()
+            )
         )
     }
 

@@ -14,8 +14,6 @@ use walkdir::WalkDir;
 use super::runner::persist_scan_batch;
 #[cfg(test)]
 use std::fs;
-#[cfg(test)]
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const GROK_CHECKPOINT_SOURCE_KIND: &str = "grok-unified-jsonl-v1";
 
@@ -200,19 +198,10 @@ fn grok_parse_unified_log(
 
 #[cfg(test)]
 mod scanner_grok_tests {
+    use super::super::test_support::temp_root;
     use super::*;
     use serde_json::json;
     use std::collections::HashMap as StdHashMap;
-
-    fn temp_root() -> PathBuf {
-        let suffix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("tokenledger_grok_test_{suffix}"));
-        fs::create_dir_all(&root).expect("create grok test root");
-        root
-    }
 
     const SESSION_ID: &str = "01a014e0-892f-7223-85ca-2b9e4cdc37ca";
 
@@ -286,7 +275,7 @@ mod scanner_grok_tests {
 
     #[test]
     fn parses_inference_done_with_net_input_and_session_model() {
-        let root = temp_root();
+        let root = temp_root("grok");
         write_fixture(
             &root,
             &[
@@ -322,7 +311,7 @@ mod scanner_grok_tests {
 
     #[test]
     fn unknown_session_falls_back_to_placeholder_model() {
-        let root = temp_root();
+        let root = temp_root("grok");
         write_fixture(
             &root,
             &[inference_done("2026-08-18T12:48:21.665Z", 100, 0, 5, 1)],
@@ -343,7 +332,7 @@ mod scanner_grok_tests {
 
     #[test]
     fn cache_larger_than_prompt_is_clamped() {
-        let root = temp_root();
+        let root = temp_root("grok");
         write_fixture(
             &root,
             &[inference_done("2026-08-18T12:48:21.665Z", 100, 500, 5, 1)],
@@ -364,7 +353,7 @@ mod scanner_grok_tests {
 
     #[test]
     fn malformed_line_is_skipped_without_aborting() {
-        let root = temp_root();
+        let root = temp_root("grok");
         let mut lines = vec![noise_line("auth.token_refresh"), "{not json".to_string()];
         lines.push(inference_done("2026-08-18T13:00:00.000Z", 42, 0, 7, 1));
         write_fixture(&root, &lines, false, "");
@@ -381,7 +370,7 @@ mod scanner_grok_tests {
 
     #[test]
     fn distinct_loops_of_same_turn_stay_deduplicated() {
-        let root = temp_root();
+        let root = temp_root("grok");
         write_fixture(
             &root,
             &[
@@ -410,7 +399,7 @@ mod scanner_grok_tests {
     fn unparseable_timestamps_are_skipped_instead_of_keyed_by_now() {
         // A wall-clock fallback would feed "now" into the unique key and
         // re-insert the record on every scan.
-        let root = temp_root();
+        let root = temp_root("grok");
         write_fixture(
             &root,
             &[
@@ -440,7 +429,7 @@ mod scanner_grok_tests {
 
     #[test]
     fn missing_log_dir_yields_zero() {
-        let root = temp_root();
+        let root = temp_root("grok");
         let mut logs = Vec::new();
         let count = scan_grok_root(
             &root.join(".grok"),
@@ -454,7 +443,7 @@ mod scanner_grok_tests {
 
     #[test]
     fn two_scan_rounds_are_idempotent_and_checkpoint_skips_unchanged_file() {
-        let root = temp_root();
+        let root = temp_root("grok");
         let grok = root.join(".grok");
         write_fixture(
             &root,

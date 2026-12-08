@@ -1,1 +1,23 @@
 import '@testing-library/jest-dom/vitest';
+import { afterEach, beforeEach } from 'vitest';
+
+/**
+ * `@tauri-apps/api/event` 的 `unlisten()` 是异步的：`clearMocks()` 之后才落地的取消订阅会调到
+ * `window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener`，而那个对象已被清掉，于是抛出未处理的
+ * rejection（实测出现过两条：`unregisterListener is not a function`）。
+ *
+ * 它不会让任何用例失败，只会让汇总多出「Errors」——**假噪音比假红更难查**，因为它看起来像代码有问题。
+ * 这里在每个用例前后各补一次空实现，让「测试拆掉 mock」与「监听器稍后取消订阅」的先后顺序不再影响结果。
+ */
+const EVENT_INTERNALS = '__TAURI_EVENT_PLUGIN_INTERNALS__';
+
+function ensureUnlisten(): void {
+  const holder = globalThis as unknown as Record<string, unknown>;
+  const internals = (holder[EVENT_INTERNALS] ??= {}) as Record<string, unknown>;
+  if (typeof internals.unregisterListener !== 'function') {
+    internals.unregisterListener = () => {};
+  }
+}
+
+beforeEach(ensureUnlisten);
+afterEach(ensureUnlisten);

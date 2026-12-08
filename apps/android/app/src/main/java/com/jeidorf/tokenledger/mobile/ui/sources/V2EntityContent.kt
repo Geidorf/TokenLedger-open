@@ -85,7 +85,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2ComparisonLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
+import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
@@ -97,12 +98,36 @@ import com.jeidorf.tokenledger.mobile.ui.quota.V2QuotaStateCard
 import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
+import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
+
+/**
+ * 占比的三种结果（ADR-ARCH-243）：有值 / 被脱敏 / 不可得。
+ *
+ * 以前这里直接返回中文，于是纯函数把界面语言钉死在自己身上；现在只回答「哪一种」，
+ * 措辞由资源决定（与 ADR-ARCH-235/238 同一形状）。
+ */
+internal sealed interface ModelCostShare {
+    data class Value(val text: String) : ModelCostShare
+    data object Hidden : ModelCostShare
+    data object Unavailable : ModelCostShare
+}
 
 /** 费用占比与其余占比同一写法（[formatSharePercent]，四舍五入到整数）。 */
-internal fun modelCostShareLabel(costMasked: Boolean, sharePercent: Double?): String = when {
-    costMasked -> "占比已隐藏"
-    sharePercent != null && sharePercent.isFinite() -> formatSharePercent(sharePercent)
-    else -> "占比不可得"
+internal fun modelCostShare(costMasked: Boolean, sharePercent: Double?): ModelCostShare = when {
+    costMasked -> ModelCostShare.Hidden
+    sharePercent != null && sharePercent.isFinite() ->
+        formatSharePercentOrNull(sharePercent)?.let { ModelCostShare.Value(it) } ?: ModelCostShare.Unavailable
+    else -> ModelCostShare.Unavailable
+}
+
+internal fun ModelCostShare.render(res: android.content.res.Resources): String = when (this) {
+    is ModelCostShare.Value -> text
+    ModelCostShare.Hidden -> res.getString(R.string.share_hidden)
+    ModelCostShare.Unavailable -> res.getString(R.string.share_unavailable)
 }
 
 @Composable
@@ -120,6 +145,7 @@ internal fun V2EntityContent(
     onSearchChange: ((String?) -> Unit)? = null,
     onScrolledUnderChange: (Boolean) -> Unit = {}
 ) {
+    val res = LocalContext.current.resources
     val stats = displayedStats
     val entity = stats?.entityDashboard
     val split = arrangement == V2PaneArrangement.Split
@@ -142,16 +168,16 @@ internal fun V2EntityContent(
         )
         stats == null -> V2FullState(
             palette = palette,
-            title = "无法读取来源看板",
-            body = state.userVisibleError ?: "当前来源暂时没有可用数据。",
-            action = "重试",
+            title = res.getString(R.string.entity_error_title),
+            body = state.userVisibleError(res) ?: res.getString(R.string.entity_no_data_body),
+            action = res.getString(R.string.common_retry),
             onAction = onRefresh
         )
         !stats.capabilities.entityDashboard || entity == null -> V2FullState(
             palette = palette,
-            title = "来源下钻暂不可用",
-            body = "当前云端尚未返回 V2 来源看板能力，概览统计不会受影响。",
-            action = "重试",
+            title = res.getString(R.string.entity_unsupported_title),
+            body = res.getString(R.string.entity_unsupported_body),
+            action = res.getString(R.string.common_retry),
             onAction = onRefresh
         )
         else -> {
@@ -176,7 +202,7 @@ internal fun V2EntityContent(
                 }
                 if (entity.entity.kind == DashboardEntity.TOOL && entity.composition.models.isNotEmpty()) {
                     item(key = "entity-models-heading", contentType = "heading") {
-                        V2PlainSectionHeader(palette, "模型组成", "点击模型继续下钻")
+                        V2PlainSectionHeader(palette, res.getString(R.string.entity_models_heading), res.getString(R.string.entity_models_subtitle))
                     }
                     item(key = "entity-models", contentType = "sources") {
                         V2EntityModelsCard(palette, entity, tokenDisplayMode, onOpenModel)
@@ -186,7 +212,7 @@ internal fun V2EntityContent(
 
             fun LazyListScope.secondaryItems() {
                 item(key = "entity-calendar-heading", contentType = "heading") {
-                    V2PlainSectionHeader(palette, "活跃日历", "近12周历史参照 · 保留来源筛选")
+                    V2PlainSectionHeader(palette, res.getString(R.string.entity_calendar_heading), res.getString(R.string.entity_calendar_subtitle))
                 }
                 item(key = "entity-calendar", contentType = "chart") {
                     V2HeatmapCard(palette, buildInsightCalendarAxis(stats.copy(heatmap = entity.heatmap), state.query), compact = true, onClick = null)
@@ -194,8 +220,15 @@ internal fun V2EntityContent(
                 item(key = "entity-details-heading", contentType = "heading") {
                     V2PlainSectionHeader(
                         palette,
-                        "最近明细",
-                        "${detailGranularityLabel(entity.historyPage.granularity, entity.historyPage.items)} · 显示实际桶时间"
+                        res.getString(R.string.entity_details_heading),
+                        res.getString(
+                            R.string.entity_details_subtitle,
+                            detailGranularityLabel(
+                                entity.historyPage.granularity,
+                                entity.historyPage.items,
+                                ResourceTextLookup(LocalContext.current.resources)
+                            )
+                        )
                     )
                 }
                 items(
@@ -216,7 +249,7 @@ internal fun V2EntityContent(
                         key = "entity-pagination-offline",
                         contentType = "status"
                     ) {
-                        V2QuotaStateCard(palette, "离线快照", "恢复联网并刷新后可继续加载来源明细。")
+                        V2QuotaStateCard(palette, res.getString(R.string.entity_offline_title), res.getString(R.string.entity_offline_body))
                     }
                     entity.historyPage.hasMore && state.paginationError == null -> item(key = "entity-pagination", contentType = "action") {
                         OutlinedButton(
@@ -225,7 +258,7 @@ internal fun V2EntityContent(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             border = BorderStroke(1.dp, palette.divider)
                         ) {
-                            Text(if (state.loadingMore) "载入中…" else "加载更多", color = palette.text)
+                            Text(if (state.loadingMore) res.getString(R.string.common_loading) else res.getString(R.string.common_load_more), color = palette.text)
                         }
                     }
                 }
@@ -277,19 +310,20 @@ internal fun V2EntityContent(
 @Composable
 internal fun V2PaginationErrorCard(
     palette: MobileV2Palette,
-    error: String,
+    error: PaginationFailure,
     loading: Boolean,
     onRetry: () -> Unit
 ) {
+    val res = LocalContext.current.resources
     V2Card(palette) {
         Text(
-            "加载更多失败",
+            res.getString(R.string.entity_load_more_failed),
             color = palette.text,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            error,
+            paginationFailureText(error, res),
             color = palette.danger,
             fontSize = LedgerFont.label,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
@@ -300,7 +334,7 @@ internal fun V2PaginationErrorCard(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             border = BorderStroke(1.dp, palette.divider)
         ) {
-            Text(if (loading) "载入中…" else "重试加载更多", color = palette.text)
+            Text(if (loading) res.getString(R.string.common_loading) else res.getString(R.string.entity_retry_load_more), color = palette.text)
         }
     }
 }
@@ -313,6 +347,9 @@ internal fun V2EntityHeroCard(
     tokenDisplayMode: TokenDisplayMode,
     onTokenDisplayModeChange: (TokenDisplayMode) -> Unit
 ) {
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：先取文本通道。
+    val costMaskLook = ResourceTextLookup(LocalContext.current.resources)
+    val res = LocalContext.current.resources
     val summary = entity.summary
     val displayedTokens = displayedTokenCount(tokenDisplayMode, summary.effectiveTokens, summary.cachedTokens)
     V2Card(
@@ -322,7 +359,7 @@ internal fun V2EntityHeroCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(entityKindLabel(entity.entity.kind), color = palette.blue, fontSize = LedgerFont.caption, fontWeight = FontWeight.Bold)
-                Text("${tokenDisplayMode.label} Token", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+                Text("${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
             }
             V2TokenModeToggle(palette, tokenDisplayMode, onTokenDisplayModeChange)
         }
@@ -353,14 +390,14 @@ internal fun V2EntityHeroCard(
                         onValueChange = { onToggleCostMask() }
                     )
                     .semantics {
-                        contentDescription = costMaskAccessibilityDescription(isCostMasked)
-                        stateDescription = costMaskStateDescription(isCostMasked)
-                        onClick(costMaskActionLabel(isCostMasked), null)
+                        contentDescription = costMaskAccessibilityDescription(isCostMasked, costMaskLook)
+                        stateDescription = costMaskStateDescription(isCostMasked, costMaskLook)
+                        onClick(costMaskActionLabel(isCostMasked, costMaskLook), null)
                     }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("预估费用", color = palette.faint, fontSize = LedgerFont.caption)
+                    Text(res.getString(R.string.entity_estimated_cost), color = palette.faint, fontSize = LedgerFont.caption)
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -372,7 +409,11 @@ internal fun V2EntityHeroCard(
                 Text(v2FormatMoney(context, summary.totalCost, isCostMasked, currency), color = palette.text, fontSize = LedgerFont.subtitle, fontWeight = FontWeight.SemiBold)
             }
         }
-        Text(v2ComparisonLabel(entity.comparison), color = palette.faint, fontSize = LedgerFont.caption)
+        Text(
+            comparisonKindText(entity.comparison).render(res),
+            color = palette.faint,
+            fontSize = LedgerFont.caption
+        )
         Spacer(Modifier.height(6.dp))
         val isCompactHeight = isLandscapeOrCompactHeight(LocalConfiguration.current.screenHeightDp)
         V2TrendChart(
@@ -383,8 +424,8 @@ internal fun V2EntityHeroCard(
             compact = false
         )
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            V2LineLegend(palette.blue, false, "当前周期 · 有效", palette)
-            if (entity.comparison != null) V2LineLegend(palette.muted, true, "上一周期 · 有效", palette)
+            V2LineLegend(palette.blue, false, res.getString(R.string.entity_legend_current), palette)
+            if (entity.comparison != null) V2LineLegend(palette.muted, true, res.getString(R.string.entity_legend_previous), palette)
         }
     }
 }
@@ -395,27 +436,28 @@ internal fun V2EntityContextCard(
     entity: EntityDashboard,
     tokenDisplayMode: TokenDisplayMode
 ) {
+    val res = LocalContext.current.resources
     val visibleMachines = entity.composition.machines.take(4)
     val machineMaximum = visibleMachines.mapNotNull { v2CompositionTokens(it, tokenDisplayMode) }.maxOrNull() ?: 0L
     V2Card(palette) {
-        Text("关键上下文", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
+        Text(res.getString(R.string.entity_context), color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
         Spacer(Modifier.height(8.dp))
         Row {
-            V2MiniMetric("活跃日", "${entity.activity.activeDays} 天", palette, Modifier.weight(1f))
+            V2MiniMetric(res.getString(R.string.entity_active_days), res.getString(R.string.entity_active_days_value, entity.activity.activeDays), palette, Modifier.weight(1f))
             V2MetricDivider(palette)
-            V2MiniMetric("峰值", v2FormatTokens(entity.peak.tokens), palette, Modifier.weight(1f))
+            V2MiniMetric(res.getString(R.string.entity_peak), v2FormatTokens(entity.peak.tokens), palette, Modifier.weight(1f))
             V2MetricDivider(palette)
-            V2MiniMetric("设备", v2FormatNumber(entity.composition.machines.size.toLong()), palette, Modifier.weight(1f))
+            V2MiniMetric(res.getString(R.string.entity_devices), v2FormatNumber(entity.composition.machines.size.toLong()), palette, Modifier.weight(1f))
         }
-        V2EntityContextRow(palette, "峰值时间", entity.peak.bucket?.let(::v2ShortDateTime) ?: "—")
-        V2EntityContextRow(palette, "首次记录", v2ShortDateTime(entity.activity.firstSeenAt))
-        V2EntityContextRow(palette, "最近记录", v2ShortDateTime(entity.activity.lastSeenAt))
+        V2EntityContextRow(palette, res.getString(R.string.entity_peak_time), entity.peak.bucket?.let { v2ShortDateTime(it, res) } ?: "—")
+        V2EntityContextRow(palette, res.getString(R.string.entity_first_seen), v2ShortDateTime(entity.activity.firstSeenAt, res))
+        V2EntityContextRow(palette, res.getString(R.string.entity_last_seen), v2ShortDateTime(entity.activity.lastSeenAt, res))
         visibleMachines.forEach { machine ->
             val machineTokens = v2CompositionTokens(machine, tokenDisplayMode)
             V2EntityMachineRow(
                 palette = palette,
-                label = "设备 · ${machine.value}",
-                value = machineTokens?.let(::v2FormatTokens) ?: "不可得",
+                label = res.getString(R.string.entity_machine_label, machine.value),
+                value = machineTokens?.let(::v2FormatTokens) ?: res.getString(R.string.common_unavailable),
                 fraction = machineTokens?.let { normalizedDataBarFraction(it, machineMaximum) } ?: 0f
             )
         }
@@ -468,6 +510,7 @@ internal fun V2EntityModelsCard(
     tokenDisplayMode: TokenDisplayMode,
     onOpenModel: (String) -> Unit
 ) {
+    val res = LocalContext.current.resources
     val visibleModels = entity.composition.models.take(8)
     val modelMaximum = visibleModels.mapNotNull { v2CompositionTokens(it, tokenDisplayMode) }.maxOrNull() ?: 0L
     V2Card(palette) {
@@ -479,12 +522,14 @@ internal fun V2EntityModelsCard(
                     palette = palette,
                     color = palette.violet,
                     label = model.value,
-                    value = modelTokens?.let(::v2FormatTokens) ?: "不可得",
-                    note = "${v2FormatNumber(model.requests)} 条记录",
+                    value = modelTokens?.let(::v2FormatTokens) ?: res.getString(R.string.common_unavailable),
+                    note = res.getString(R.string.entity_records, v2FormatNumber(model.requests)),
                     barFraction = modelTokens?.let { normalizedDataBarFraction(it, modelMaximum) } ?: 0f,
                     onClick = { onOpenModel(model.value) },
-                    accessibilityValue = modelTokens?.let { "${formatInteger(it)} ${tokenDisplayMode.label} Token" } ?: "Token 不可得",
-                    accessibilityNote = "${formatInteger(model.requests)} 条记录"
+                    accessibilityValue = modelTokens?.let {
+                        res.getString(R.string.sources_tokens_accessibility, formatInteger(it), tokenDisplayMode.renderLabel(res))
+                    } ?: res.getString(R.string.entity_tokens_unavailable),
+                    accessibilityNote = res.getString(R.string.entity_records, formatInteger(model.requests))
                 )
             }
         }
@@ -503,3 +548,12 @@ internal fun v2CompositionTokens(entry: CompositionEntry, mode: TokenDisplayMode
     // 有效 Token 恒等于 输入+输出，不回退到 entry.tokens（与桌面/Rust/Supabase 口径一致）。
     return entry.effectiveTokens?.let { displayedTokenCount(mode, it, entry.cachedTokens) }
 }
+
+/** 分页失败原因 → 用户可见的一句（ADR-ARCH-374）。 */
+internal fun paginationFailureText(error: PaginationFailure, res: android.content.res.Resources): String =
+    when (error) {
+        is PaginationFailure.Remote -> error.message
+        is PaginationFailure.Local -> res.getString(error.messageRes, *error.args.toTypedArray())
+        PaginationFailure.SessionChanged -> res.getString(R.string.pagination_session_changed)
+        PaginationFailure.LoadMoreFailed -> res.getString(R.string.pagination_load_more_failed)
+    }

@@ -1,0 +1,94 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useModalDialogFocus } from './useModalDialogFocus';
+
+/**
+ * 模态框焦点生命周期的唯一实现。
+ *
+ * 这四条断言对应三条只在边角上出错的规则：初始焦点落在取消按钮、Escape 调用**最新的**回调、
+ * 卸载时**恰好恢复一次**原焦点。它们此前在四处各写一遍，任何一处漏掉都不会有测试变红。
+ */
+
+function Dialog({ onEscape, tabScope }: { onEscape: () => void; tabScope?: string }) {
+  const { dialogRef, cancelRef } = useModalDialogFocus({ onEscape, tabScope });
+  return (
+    <section ref={dialogRef} role="dialog" tabIndex={-1} data-testid="dialog">
+      <button type="button" data-testid="first">第一</button>
+      <button type="button" ref={cancelRef} data-testid="cancel">取消</button>
+      <button type="button" data-testid="last">最后</button>
+    </section>
+  );
+}
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  // 每一帧立即执行，避免测试里等 rAF。
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback: FrameRequestCallback) => {
+    callback(0);
+    return 0;
+  });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+});
+
+function render(element: React.ReactElement) {
+  act(() => root.render(element));
+}
+
+function press(key: string) {
+  act(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  });
+}
+
+describe('useModalDialogFocus', () => {
+  it('初始焦点落在取消按钮上（默认的最安全选择）', () => {
+    render(<Dialog onEscape={() => {}} />);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('cancel');
+  });
+
+  it('Escape 调用最新一次传入的回调，而不是挂载时那个闭包', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    render(<Dialog onEscape={first} />);
+    render(<Dialog onEscape={second} />);
+    press('Escape');
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('卸载时把焦点还给打开对话框之前的元素', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    render(<Dialog onEscape={() => {}} />);
+    expect(document.activeElement).not.toBe(opener);
+    act(() => root.render(<div />));
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('Tab 在 tabScope 指定的元素之间环绕，不会跑到背后页面', () => {
+    render(<Dialog onEscape={() => {}} tabScope="button" />);
+    const last = document.querySelector<HTMLButtonElement>('[data-testid="last"]')!;
+    last.focus();
+    const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    act(() => {
+      document.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('first');
+  });
+});

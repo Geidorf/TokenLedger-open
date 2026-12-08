@@ -6,7 +6,7 @@ import com.jeidorf.tokenledger.mobile.DashboardRequestIdentity
 import com.jeidorf.tokenledger.mobile.DashboardSessionState
 import com.jeidorf.tokenledger.mobile.DashboardUiError
 import com.jeidorf.tokenledger.mobile.MobileSession
-import java.util.concurrent.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 
 internal class SessionCoordinator(
     private val repository: DashboardDataSource,
@@ -65,9 +67,12 @@ internal class SessionCoordinator(
                 if (sessionGeneration == restoreGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
                     onError(
-                        DashboardUiError.Unexpected(
-                            error.message?.takeIf(String::isNotBlank) ?: "无法恢复登录状态"
-                        )
+                        error.message?.takeIf(String::isNotBlank)
+                            ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                            ?: DashboardUiError.Local(
+                                DashboardErrorKind.Unexpected,
+                                R.string.session_error_restore_failed
+                            )
                     )
                 }
                 return@launch
@@ -101,7 +106,12 @@ internal class SessionCoordinator(
             repository.sessionPersistenceGeneration()
         } catch (_: Exception) {
             _sessionState.value = DashboardSessionState.SignedOut
-            onError(DashboardUiError.Unexpected("无法读取本地登录状态，请重试登录"))
+            onError(
+                DashboardUiError.Local(
+                    DashboardErrorKind.Unexpected,
+                    R.string.session_error_read_local_failed
+                )
+            )
             return
         }
         restoreJob?.cancel()
@@ -119,9 +129,12 @@ internal class SessionCoordinator(
                 if (sessionGeneration == attemptGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
                     onError(
-                        DashboardUiError.Unexpected(
-                            error.message?.takeIf(String::isNotBlank) ?: "登录失败"
-                        )
+                        error.message?.takeIf(String::isNotBlank)
+                            ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                            ?: DashboardUiError.Local(
+                                DashboardErrorKind.Unexpected,
+                                R.string.session_error_sign_in_failed
+                            )
                     )
                 }
                 return@launch
@@ -136,9 +149,12 @@ internal class SessionCoordinator(
                 if (sessionGeneration == attemptGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
                     onError(
-                        DashboardUiError.Unexpected(
-                            error.message?.takeIf(String::isNotBlank) ?: "无法保存登录状态"
-                        )
+                        error.message?.takeIf(String::isNotBlank)
+                            ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                            ?: DashboardUiError.Local(
+                                DashboardErrorKind.Unexpected,
+                                R.string.session_error_save_failed
+                            )
                     )
                 }
                 return@launch

@@ -5,6 +5,7 @@ import { formatEstimatedUsd, formatTokens, formatUsdApprox } from '../utils/form
 import { modelCacheBreakdown, modelCostDistribution, type ModelCostRow } from '../utils/modelDistribution';
 import { InfoTip } from './InfoTip';
 import '../styles/overviewDrill.css';
+import '../styles/modelCostDistribution.css';
 import { localized, t, useLang } from '../i18n';
 
 interface ModelCostDistributionPanelProps {
@@ -15,7 +16,7 @@ interface ModelCostDistributionPanelProps {
 }
 
 /** 默认显示的行数；其余行由“展开全部”原位展开。 */
-export const MODEL_COST_DEFAULT_ROWS = 8;
+const MODEL_COST_DEFAULT_ROWS = 8;
 
 /** 已知行合计与汇总费用相差不足 1 美分时视为舍入误差，不提示无法归属。 */
 const UNATTRIBUTED_MIN_USD = 0.01;
@@ -52,7 +53,7 @@ function shareDenominator(rows: ModelCostRow[], totalCost: number | undefined): 
 /**
  * 默认行之外的模型摘要。只合计已知费用，费用不可得的模型单独计数，不按 0 并入。
  */
-export function hiddenRowsSummary(hiddenRows: ModelCostRow[], denominator: number): string {
+function hiddenRowsSummary(hiddenRows: ModelCostRow[], denominator: number): string {
   const knownRows = hiddenRows.filter((row) => row.cost !== null);
   const unknownCount = hiddenRows.length - knownRows.length;
   if (knownRows.length === 0) return t('modelCost.hidden.allUnknown', { n: hiddenRows.length });
@@ -68,7 +69,7 @@ export function hiddenRowsSummary(hiddenRows: ModelCostRow[], denominator: numbe
  * 真正无法归属到任何模型的费用：汇总费用减去全部模型行的已知费用。
  * 有模型费用不可得时，这部分余额可能属于它们，文案须如实说明。
  */
-export function unattributedCostNote(rows: ModelCostRow[], totalCost: number | undefined): string | null {
+function unattributedCostNote(rows: ModelCostRow[], totalCost: number | undefined): string | null {
   if (typeof totalCost !== 'number' || !Number.isFinite(totalCost)) return null;
   const remainder = totalCost - knownCostOf(rows);
   if (remainder < UNATTRIBUTED_MIN_USD) return null;

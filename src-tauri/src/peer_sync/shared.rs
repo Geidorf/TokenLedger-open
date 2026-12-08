@@ -6,6 +6,7 @@
 //! only reads them, and only for the computers the user picked: a computer
 //! that also runs TokenLedger already counts its calls itself.
 
+use crate::poisoned_lock;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -321,9 +322,7 @@ impl SharedSource {
     async fn open_all(&self, fetched: Vec<(String, Vec<u8>)>) -> Result<Vec<DayRead>, String> {
         let opener = self.opener.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let mut opener = opener
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut opener = poisoned_lock::lock(&opener);
             fetched
                 .into_iter()
                 .map(|(computer, sealed)| {

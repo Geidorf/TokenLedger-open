@@ -1,10 +1,11 @@
+import { localDateKey } from '../utils/localDate';
 import { Calendar, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { deviceOptionLabel, useLocalDeviceId } from '../hooks/useLocalDeviceId';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import type { CustomDateRange, RangeKey } from '../types';
-import { customRangeSpanDays, isoCalendarDayValue, MAX_CUSTOM_RANGE_DAYS } from '../utils/frontendContracts';
+import { MAX_CUSTOM_RANGE_DAYS, validateCustomRange } from '../utils/frontendContracts';
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
 import { FOCUSABLE_SELECTOR, focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
 import { t, useLang, type MessageKey } from '../i18n';
@@ -19,10 +20,6 @@ const RANGE_OPTIONS: Array<[RangeKey, MessageKey]> = [
 
 const defaultNow = () => new Date();
 
-function isoDay(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 function shiftDays(date: Date, days: number): Date {
   const next = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   next.setDate(next.getDate() + days);
@@ -36,40 +33,40 @@ export interface CustomRangePreset {
 }
 
 /** 常用复盘区间，全部相对“今天”按本地日历解析；周一为一周首日，与 Rust `week` 口径一致。 */
-export const CUSTOM_RANGE_PRESETS: ReadonlyArray<CustomRangePreset> = [
+const CUSTOM_RANGE_PRESETS: ReadonlyArray<CustomRangePreset> = [
   {
     id: 'yesterday',
     get label() { return t('range.preset.yesterday'); },
     resolve: (today) => {
-      const day = isoDay(shiftDays(today, -1));
+      const day = localDateKey(shiftDays(today, -1));
       return { start: day, end: day };
     },
   },
-  { id: 'last-7-days', get label() { return t('range.preset.last7'); }, resolve: (today) => ({ start: isoDay(shiftDays(today, -6)), end: isoDay(today) }) },
-  { id: 'last-30-days', get label() { return t('range.preset.last30'); }, resolve: (today) => ({ start: isoDay(shiftDays(today, -29)), end: isoDay(today) }) },
+  { id: 'last-7-days', get label() { return t('range.preset.last7'); }, resolve: (today) => ({ start: localDateKey(shiftDays(today, -6)), end: localDateKey(today) }) },
+  { id: 'last-30-days', get label() { return t('range.preset.last30'); }, resolve: (today) => ({ start: localDateKey(shiftDays(today, -29)), end: localDateKey(today) }) },
   {
     id: 'last-week',
     get label() { return t('range.preset.lastWeek'); },
     resolve: (today) => {
       const monday = shiftDays(today, -((today.getDay() + 6) % 7));
       const start = shiftDays(monday, -7);
-      return { start: isoDay(start), end: isoDay(shiftDays(start, 6)) };
+      return { start: localDateKey(start), end: localDateKey(shiftDays(start, 6)) };
     },
   },
   {
     id: 'last-month',
     get label() { return t('range.preset.lastMonth'); },
     resolve: (today) => ({
-      start: isoDay(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
-      end: isoDay(new Date(today.getFullYear(), today.getMonth(), 0)),
+      start: localDateKey(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
+      end: localDateKey(new Date(today.getFullYear(), today.getMonth(), 0)),
     }),
   },
   {
     id: 'this-quarter',
     get label() { return t('range.preset.thisQuarter'); },
     resolve: (today) => ({
-      start: isoDay(new Date(today.getFullYear(), Math.floor(today.getMonth() / 3) * 3, 1)),
-      end: isoDay(today),
+      start: localDateKey(new Date(today.getFullYear(), Math.floor(today.getMonth() / 3) * 3, 1)),
+      end: localDateKey(today),
     }),
   },
   {
@@ -78,22 +75,24 @@ export const CUSTOM_RANGE_PRESETS: ReadonlyArray<CustomRangePreset> = [
     resolve: (today) => {
       const quarterStart = Math.floor(today.getMonth() / 3) * 3;
       return {
-        start: isoDay(new Date(today.getFullYear(), quarterStart - 3, 1)),
-        end: isoDay(new Date(today.getFullYear(), quarterStart, 0)),
+        start: localDateKey(new Date(today.getFullYear(), quarterStart - 3, 1)),
+        end: localDateKey(new Date(today.getFullYear(), quarterStart, 0)),
       };
     },
   },
 ];
 
 /** 返回给用户看的校验错误；通过时返回 null。规则与 `normalizeStatsQuery` / Rust 一致。 */
-export function validateCustomRangeInput(start: string, end: string, todayIso: string): string | null {
-  if (!start || !end) return t('range.error.missing');
-  if (isoCalendarDayValue(start) === null || isoCalendarDayValue(end) === null) return t('range.error.format');
-  if (start > todayIso) return t('range.error.future');
-  const span = customRangeSpanDays(start, end);
-  if (span === null) return t('range.error.order');
-  if (span > MAX_CUSTOM_RANGE_DAYS) return t('range.error.tooLong', { days: MAX_CUSTOM_RANGE_DAYS });
-  return null;
+function validateCustomRangeInput(start: string, end: string, todayIso: string): string | null {
+  const result = validateCustomRange({ start, end, todayIso });
+  if (result.ok) return null;
+  switch (result.code) {
+    case 'missing': return t('range.error.missing');
+    case 'format': return t('range.error.format');
+    case 'order': return t('range.error.order');
+    case 'future': return t('range.error.future');
+    case 'too-long': return t('range.error.tooLong', { days: MAX_CUSTOM_RANGE_DAYS });
+  }
 }
 
 interface RangeControlProps {
@@ -116,7 +115,7 @@ export function RangeControl({ range, customRange = null, onRangeChange, now = d
   const customPopoverRef = useRef<HTMLDivElement>(null);
   const customButtonRef = useRef<HTMLButtonElement>(null);
   const customStartRef = useRef<HTMLInputElement>(null);
-  const todayIso = isoDay(now());
+  const todayIso = localDateKey(now());
   const customRangeLabel = customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : t('range.custom');
   // One sliding selection pill per segmented group (T10.150); aria-pressed stays the source of truth.
   const rangeIndicatorRef = useSegmentedIndicator<HTMLDivElement>();
@@ -157,8 +156,8 @@ export function RangeControl({ range, customRange = null, onRangeChange, now = d
       return;
     }
     const today = now();
-    setDraftStart(customRange?.start ?? isoDay(shiftDays(today, -6)));
-    setDraftEnd(customRange?.end ?? isoDay(today));
+    setDraftStart(customRange?.start ?? localDateKey(shiftDays(today, -6)));
+    setDraftEnd(customRange?.end ?? localDateKey(today));
     setCustomError('');
     setCustomMenuOpen(true);
   };

@@ -56,6 +56,36 @@ export interface CacheSavings {
   priceBasis: CacheSavingsPriceBasis;
 }
 
+/**
+ * 明细筛选：请求明细与行为分析下钻共用的一份筛选契约（契约 §2.5/§2.7）。
+ *
+ * 归属 `types.ts` 而不是某一个表格组件：它出现在 App 的状态、`useUsageDetails` 的入参、
+ * 行为分析会话下钻与明细表之间，放在组件里会让 hook 反向依赖 UI。
+ */
+export interface DetailFilters {
+  tools: string[];
+  models: string[];
+  machines: string[];
+  search: string;
+  /** 只看这些供应商账号的网关行（契约 §2.7），仅本机；从概览热力图选中账号点日期时设置。 */
+  providers?: string[];
+}
+
+/** 明细筛选的规范空值：清空筛选、首次加载与测试都只认这一份。 */
+export const EMPTY_DETAIL_FILTERS: DetailFilters = { tools: [], models: [], machines: [], search: '' };
+
+/** 从总览下钻来的单日复盘的展示文案（`dayDrillCopy` 产出，明细表消费）。 */
+export interface DayDrillCopy {
+  /** “9月12日”；不在今年时带年份。 */
+  day: string;
+  /** 来源页，如“总览”。 */
+  origin: string;
+  /** 按钮文字，如“返回本月”。 */
+  returnLabel: string;
+  /** 按钮的完整可访问名称；以可见文字开头（WCAG 2.5.3）。 */
+  returnAriaLabel: string;
+}
+
 export interface ToolStat {
   name: string;
   input: number;
@@ -75,16 +105,38 @@ export interface ToolStat {
 }
 
 /**
- * Effective tokens (input + output) computed client-side, so the headline
- * metric is correct on both the local backend and clouds that still run the
- * pre-v2 RPC (whose `total` fields include cache volume).
+ * 有效 Token 的**唯一算法**：输入 + 输出。缓存读写单列，不再并入。
+ *
+ * 这是本项目的口径铁律（`docs/PROJECT.md`），所以只此一处。历史上它被写成五份：
+ * 这里两份、网关两份、请求明细一份内联；任何一份改了另四份不会跟着变。
+ * 需要按具体形状取值的，用下面的两个薄适配器，不要自己再写一次加法。
+ *
+ * 客户端算而不是读后端字段：本地后端与仍跑 pre-v2 RPC 的云端都能拿到正确的主指标
+ * （那些云端的 `total` 字段含缓存量）。
  */
+export function effectiveTokenTotal(input: number | null | undefined, output: number | null | undefined): number {
+  return (input || 0) + (output || 0);
+}
+
 export function effectiveTokens(stat: { input: number; output: number }): number {
-  return (stat.input || 0) + (stat.output || 0);
+  return effectiveTokenTotal(stat.input, stat.output);
 }
 
 export function summaryEffectiveTokens(summary: Summary): number {
-  return (summary.inputTokens || 0) + (summary.outputTokens || 0);
+  return effectiveTokenTotal(summary.inputTokens, summary.outputTokens);
+}
+
+/**
+ * 缓存复用率 = 缓存读 ÷（未命中输入 + 缓存读）；来源不能证明读写拆分时不可得，不按 0 显示。
+ *
+ * 与 `summaryEffectiveTokens` 同属 `Summary` 的派生口径，因此放在契约文件里：
+ * 看板、周期总结都读这一个实现，不再由某个页面自己推导。
+ */
+export function summaryCacheReuse(summary: Summary): number | null {
+  const read = summary.cacheReadTokens;
+  if (typeof read !== 'number' || !Number.isFinite(read)) return null;
+  const denominator = summary.inputTokens + read;
+  return denominator > 0 ? read / denominator : null;
 }
 
 /**
@@ -217,8 +269,16 @@ export interface UsageDetailsQuery extends StatsQueryContext {
   providers?: string[];
 }
 
+/**
+ * 可下钻的实体维度：`tool`（工具）或 `model`（模型）。
+ *
+ * 此前这个联合在七个文件里各写一遍（含顺序不同的 `'model' | 'tool'`），而它们说的是**同一件事**
+ * ——「这个实体下钻要打开哪一种」。具名之后，新增维度只需改这里，编译器会点出所有该处理的分支。
+ */
+export type EntityKind = 'tool' | 'model';
+
 export interface EntitySelector {
-  kind: 'tool' | 'model';
+  kind: EntityKind;
   id: string;
 }
 
@@ -240,21 +300,11 @@ export interface UsageDetailsResponse {
     machines: FacetOption[];
   };
   granularity: 'request' | 'hour';
-  meta?: {
-    contractVersion?: number;
-    generatedAt?: string;
-    timezone?: string;
-    query?: StatsQueryContext;
-    entity?: EntitySelector;
-    capabilities?: { gatewayLedger?: boolean };
-  };
+  meta?: StatsMeta & { capabilities?: { gatewayLedger?: boolean } };
 }
 
 /** Honest legacy-cloud shape: v2-only fields are null, never fake success values. */
-export interface UsageDetailsUnavailable {
-  status: 'unavailable';
-  reasonCode?: string;
-  unavailable: { code: string; message: string };
+export interface UsageDetailsUnavailable extends UnavailableEnvelope {
   items: [];
   nextCursor: null;
   hasMore: null;
@@ -262,13 +312,7 @@ export interface UsageDetailsUnavailable {
   filteredSummary: null;
   availableFilters: null;
   granularity: null;
-  meta?: {
-    contractVersion?: number;
-    generatedAt?: string;
-    timezone?: string;
-    query?: StatsQueryContext;
-    entity?: EntitySelector;
-  };
+  meta?: StatsMeta;
 }
 
 export type UsageDetailsEnvelope = UsageDetailsResponse | UsageDetailsUnavailable;
@@ -319,11 +363,7 @@ export interface CompositionItem {
 
 export interface EntityDashboard {
   status?: 'ok';
-  entity: {
-    kind: 'tool' | 'model';
-    tool?: string | null;
-    model?: string | null;
-  };
+  entity: EntityRef;
   summary: Summary;
   comparison?: UsageComparison | null;
   composition: {
@@ -345,24 +385,11 @@ export interface EntityDashboard {
   };
   historyPage: UsageDetailsResponse;
   granularity: 'request' | 'hour';
-  meta?: {
-    contractVersion?: number;
-    generatedAt?: string;
-    timezone?: string;
-    query?: StatsQueryContext;
-    entity?: EntitySelector;
-  };
+  meta?: StatsMeta;
 }
 
-export interface EntityDashboardUnavailable {
-  status: 'unavailable';
-  reasonCode?: string;
-  unavailable: { code: string; message: string };
-  entity: {
-    kind: 'tool' | 'model';
-    tool?: string | null;
-    model?: string | null;
-  };
+export interface EntityDashboardUnavailable extends UnavailableEnvelope {
+  entity: EntityRef;
   summary: null;
   comparison: null;
   composition: null;
@@ -371,19 +398,27 @@ export interface EntityDashboardUnavailable {
   activity: null;
   historyPage: UsageDetailsUnavailable;
   granularity: null;
-  meta?: {
-    contractVersion?: number;
-    generatedAt?: string;
-    timezone?: string;
-    query?: StatsQueryContext;
-    entity?: EntitySelector;
-  };
+  meta?: StatsMeta;
 }
 
 export type EntityDashboardEnvelope = EntityDashboard | EntityDashboardUnavailable;
 
+// 额度契约的取值集合在这里各给一个名字。
+//
+// 此前它们以字面量联合的形式直接写在各接口上（同一个集合在 `QuotaWindowSnapshot` 与
+// `QuotaProviderEnvelope` 里各写一遍）。具名之后，调用方与校验器可以引用同一个类型，
+// 也让 `docs/contracts/quota-provider-v1.md` 里内联的那份声明第一次有了可对照的锚点。
+export type QuotaScope = 'consumer-subscription' | 'api-organization' | 'manual-budget';
+export type QuotaSource = 'official-api' | 'local-authorized' | 'manual';
+export type QuotaWindowStatus = 'ok' | 'stale' | 'auth-required' | 'error';
+export type QuotaProviderStatus = QuotaWindowStatus | 'unsupported';
+export type QuotaUnit = 'percent' | 'requests' | 'tokens' | 'usd' | 'credits' | 'currency';
+export type QuotaMode = 'automatic' | 'manual' | 'unsupported';
+export type QuotaCapability = 'stable' | 'plan-dependent' | 'experimental' | 'manual' | 'unsupported';
+export type QuotaActionKind = 'open-url' | 'open-settings' | 'show-command';
+
 export interface QuotaAction {
-  kind: 'open-url' | 'open-settings' | 'show-command';
+  kind: QuotaActionKind;
   labelKey: string;
   value: string;
 }
@@ -393,13 +428,13 @@ export interface QuotaWindowSnapshot {
   windowId: string;
   windowLabel: string;
   accountLabel?: string;
-  scope: 'consumer-subscription' | 'api-organization' | 'manual-budget';
-  source: 'official-api' | 'local-authorized' | 'manual';
-  status: 'ok' | 'stale' | 'auth-required' | 'error';
+  scope: QuotaScope;
+  source: QuotaSource;
+  status: QuotaWindowStatus;
   used?: number;
   limit?: number;
   remaining?: number;
-  unit: 'percent' | 'requests' | 'tokens' | 'usd' | 'credits' | 'currency';
+  unit: QuotaUnit;
   /** ISO 4217 alphabetic code; present exactly when `unit === 'currency'`. */
   currency?: string;
   windowMinutes?: number;
@@ -414,10 +449,10 @@ export interface QuotaProviderEnvelope {
   schemaVersion: number;
   providerId: string;
   displayName: string;
-  scope: 'consumer-subscription' | 'api-organization' | 'manual-budget';
-  mode: 'automatic' | 'manual' | 'unsupported';
-  capability: 'stable' | 'plan-dependent' | 'experimental' | 'manual' | 'unsupported';
-  status: 'ok' | 'stale' | 'unsupported' | 'auth-required' | 'error';
+  scope: QuotaScope;
+  mode: QuotaMode;
+  capability: QuotaCapability;
+  status: QuotaProviderStatus;
   windows: QuotaWindowSnapshot[];
   reasonCode?: string;
   action?: QuotaAction;
@@ -574,126 +609,6 @@ export interface QuotaExperimentalPlanView {
   host: string | null;
 }
 
-/**
- * 订阅设置（T10.188，契约 docs/contracts/cost-profile-local-v1.md）。服务商、币种、
- * 计费周期与付费方式都是闭合集合；解析见 `src/utils/contracts/costProfile.ts`。
- */
-export type CostProvider = 'anthropic' | 'openai' | 'google' | 'moonshot' | 'zhipu' | 'minimax' | 'deepseek' | 'other';
-export type CostCurrency = 'USD' | 'CNY';
-export type CostBillingCycle = 'monthly' | 'yearly';
-/** 按量付费。不在 `toolBillingModes` 里的工具即「未设置」，不默认视为按量。 */
-export type CostBillingMode = 'payg';
-
-export interface CostSubscriptionPlan {
-  /** 本机生成的稳定 ID：`sub-` 加 16 位小写十六进制。 */
-  id: string;
-  name: string;
-  provider: CostProvider;
-  /** 每个计费周期的订阅费：大于 0，不超过 100,000，最多两位小数。 */
-  fee: number;
-  currency: CostCurrency;
-  cycle: CostBillingCycle;
-  /** 月付计费日 1–31，大于当月天数时按月末；年付忽略，按开始日期的月日计费。 */
-  anchorDay: number;
-  /** 本地日期 `YYYY-MM-DD`，含。 */
-  startDate: string;
-  /** 本地日期 `YYYY-MM-DD`，含；null 表示仍在订阅。 */
-  endDate: string | null;
-  tools: string[];
-  /** 空表示这些工具的全部模型；按 ASCII 不区分大小写的前缀匹配。 */
-  modelPrefixes: string[];
-  /** 空表示全部设备。 */
-  machines: string[];
-}
-
-/** `get_cost_profile` 的返回；保存成功时同形返回保存后的状态。 */
-export interface CostProfile {
-  revision: number;
-  plans: CostSubscriptionPlan[];
-  toolBillingModes: Record<string, CostBillingMode>;
-  /** 1 美元 = x 元；null 表示设置文件里的汇率无法识别，人民币换算不可得，直到保存有效汇率。 */
-  cnyPerUsd: number | null;
-}
-
-/** 提交给 `validate_cost_profile` / `save_cost_profile` 的订阅；新订阅的 id 为 null。 */
-export interface CostSubscriptionPlanInput extends Omit<CostSubscriptionPlan, 'id'> {
-  id: string | null;
-}
-
-/**
- * 整份提交，不含 revision（另作 `expectedRevision` 传）。「删除全部订阅设置」用
- * `clear_cost_profile`；提交 null 会得到 `profile` 的 required 错误，不会清空。
- */
-export interface CostProfileInput {
-  plans: CostSubscriptionPlanInput[];
-  toolBillingModes: Record<string, CostBillingMode>;
-  /** 汇率不可得时原样提交 null，得到 cnyPerUsd 的 required 错误，由用户填写；不代填默认值。 */
-  cnyPerUsd: number | null;
-}
-
-export type CostProfileErrorCode =
-  | 'required'
-  | 'invalid'
-  | 'too_long'
-  | 'too_many'
-  | 'duplicate'
-  | 'out_of_range'
-  | 'precision'
-  | 'in_future'
-  | 'before_start'
-  | 'overlap';
-
-export type CostProfileErrorField =
-  | 'profile'
-  | 'plans'
-  | 'toolBillingModes'
-  | 'cnyPerUsd'
-  | 'plan'
-  | 'id'
-  | 'name'
-  | 'provider'
-  | 'fee'
-  | 'currency'
-  | 'cycle'
-  | 'anchorDay'
-  | 'startDate'
-  | 'endDate'
-  | 'tools'
-  | 'modelPrefixes'
-  | 'machines';
-
-/** 设置页可以就近显示的字段级错误。 */
-export interface CostProfileFieldError {
-  /** 所属订阅在提交数组里的下标；汇率、付费方式等整份设置的字段为 null。 */
-  planIndex: number | null;
-  field: CostProfileErrorField;
-  /** tools / modelPrefixes / machines 中出错那一项的下标。 */
-  itemIndex: number | null;
-  /** toolBillingModes 中出错的工具，或无法识别的字段名。 */
-  key: string | null;
-  /** 重名、ID 重复或时段重叠时，与之冲突的较早那个订阅的下标。 */
-  relatedPlanIndex: number | null;
-  code: CostProfileErrorCode;
-  /** 可直接显示的中文提示；可能含订阅名称，只用于界面，不得写日志。 */
-  message: string;
-}
-
-export interface CostProfileValidation {
-  valid: boolean;
-  errors: CostProfileFieldError[];
-}
-
-/** `save_cost_profile` 的返回；`cleared` 表示保存后是规范空状态（C1 据此写云端墓碑）。 */
-export type CostProfileSaveResult =
-  | { status: 'saved'; profile: CostProfile; cleared: boolean }
-  | { status: 'conflict'; currentRevision: number }
-  | { status: 'invalid'; errors: CostProfileFieldError[] };
-
-/** `clear_cost_profile`（删除全部订阅设置）的返回：成功后一定是规范空状态，没有校验错误。 */
-export type CostProfileClearResult =
-  | { status: 'saved'; profile: CostProfile; cleared: true }
-  | { status: 'conflict'; currentRevision: number };
-
 export interface AppSettings {
   scan_interval_secs: number;
   /** 额外的 Codex 日志目录（Codex 主目录或 sessions 目录），可用 ~ 与 %APPDATA% 这类占位。 */
@@ -755,14 +670,6 @@ export interface AppSettings {
   quota_custom_endpoints: CustomQuotaEndpointConfig[];
   quota_snapshot_sync_enabled: boolean;
   /**
-   * 订阅设置的存储镜像（T10.188），只读（`readonly`）：读写一律经 `get_cost_profile` 与按
-   * revision 条件的 `save_cost_profile`、`clear_cost_profile`，通用 `save_settings` 忽略这四个字段。
-   */
-  readonly cost_subscription_plans?: CostSubscriptionPlan[];
-  readonly cost_tool_billing_modes?: Record<string, CostBillingMode>;
-  readonly cost_cny_per_usd?: number | null;
-  readonly cost_profile_revision?: number;
-  /**
    * 模型接入总开关（U-112），只读：只经 `gateway_set_model_access` 写入，通用 `save_settings`
    * 忽略它。设置未读到前为 undefined（未知）。
    */
@@ -820,6 +727,13 @@ export type ModelTab = 'agents' | 'providers' | 'gateway' | 'gatewaylog' | 'rout
  * Page surfaces. `dashboard`, `records` and `behavior` are the 概览 / 记录 / 行为分析 sub-views
  * of the single sidebar entry 「用量」 (U-89, U-100); the header still adapts per surface.
  */
+/**
+ * 界面主题身份（`src/hooks/useTheme.ts` 的状态机 + `src/utils/chartTheme.ts` 的图表主题
+ * + 顶栏主题菜单共用）。此前顶栏与 `useTheme` 各写了一份同样的联合类型。
+ */
+export type ThemeMode = 'light' | 'dark' | 'auto';
+export type EffectiveTheme = 'light' | 'dark';
+
 export type Tab = 'dashboard' | 'logs' | 'behavior' | 'allowances' | 'reports' | 'settings' | ModelTab;
 export const MODEL_TABS: readonly ModelTab[] = ['agents', 'providers', 'gateway', 'gatewaylog', 'routing'];
 export const isModelTab = (tab: Tab): tab is ModelTab => (MODEL_TABS as readonly Tab[]).includes(tab);
@@ -828,8 +742,6 @@ export const isModelTab = (tab: Tab): tab is ModelTab => (MODEL_TABS as readonly
 export function isUsageTab(tab: Tab): boolean {
   return tab === 'dashboard' || tab === 'logs' || tab === 'behavior' || tab === 'allowances' || tab === 'reports';
 }
-
-export interface BehaviorAnalysisQuery extends StatsQueryContext {}
 
 /**
  * 行为契约 v1.2 的项目维度（T10.182）：本机索引状态，与 `get_project_dimension_status` 同词。
@@ -884,23 +796,13 @@ export type BehaviorProjectDimensionMeta =
  * 单条估价之和，任一记录不可得时为 `null`（不是 0）；`share` 的分母是 `summary.tokens`
  * （含未归属），分母为 0 时为 `null`。
  */
-export interface BehaviorProject extends BehaviorProjectRef {
-  tokens: number;
-  requests: number;
-  sessionCount: number;
-  cost: number | null;
-  share: number | null;
+export interface BehaviorProject extends BehaviorProjectRef, BehaviorMetrics {
   /** 该项目的工具构成，按有效 Token 倒序；`id` 与顶层 `tools[].id` 同值。 */
   tools: Array<{ id: string; tokens: number }>;
 }
 
 /** 超出 `projectLimit` 的项目合计；费用口径与 `BehaviorProject` 相同。 */
-export interface BehaviorProjectsRemainder {
-  tokens: number;
-  requests: number;
-  sessionCount: number;
-  cost: number | null;
-  share: number | null;
+export interface BehaviorProjectsRemainder extends BehaviorMetrics {
   projectCount: number;
 }
 
@@ -914,24 +816,8 @@ export interface BehaviorUnattributedReasonRow {
 }
 
 /** 未归属合计；`sessionCount` 与 `summary.sessionCount` 同口径，不含缺少会话 ID 的记录。为 0 的原因不列出。 */
-export interface BehaviorUnattributed {
-  tokens: number;
-  requests: number;
-  sessionCount: number;
-  cost: number | null;
-  share: number | null;
+export interface BehaviorUnattributed extends BehaviorMetrics {
   reasons: BehaviorUnattributedReasonRow[];
-}
-
-/**
- * `get_local_behavior_analysis` 的调用参数。`projects` 是契约 v1.2 的可选项目筛选：取值为响应
- * 返回的 `key`，另有保留值 `@unattributed`（全部未归属）；`null`/缺失/空数组都表示不筛选。
- * 项目维度未采集时传非空筛选会得到错误码 `project_dimension_disabled`；本机项目索引读不出来时
- * 传非空筛选得到 `project_dimension_unavailable`。
- */
-export interface BehaviorAnalysisRequest {
-  query: Record<string, unknown>;
-  projects?: string[] | null;
 }
 
 export interface BehaviorAnalysisResponse {
@@ -1035,6 +921,28 @@ export interface ToastMessage {
   type: ToastType;
   text: string;
 }
+
+/**
+ * 「弹一条提示」的回调签名，与 [ToastMessage] 同源（`type` + `text`）。
+ *
+ * 此前 hooks 的 `showMessage`（`useStats` / `useCloud` / `useSettings` / `useQuota`）与网关工作区的
+ * `onNotify`（6 个文件）各自手写一遍 `(type: ToastType, text: string) => void`。这类签名的失败
+ * 模式是**静默的**：某处把 `text` 写成可选、或把 `ToastType` 换成 `string`，调用方仍能编译，
+ * 只在运行时少传一个参数。放在 contract 层而不是 `features/gateway/`：hooks 禁止依赖 ui
+ * （`FORBIDDEN_EDGES.hooks` 含 `ui`），而 `src/types.ts` 是两边都能依赖的权威位置。
+ */
+export type ShowMessage = (type: ToastType, text: string) => void;
+
+/**
+ * 「改一项设置」的回调签名：键与值保持 `AppSettings` 的对应关系。
+ *
+ * 此前设置页的五个组件（`QuotaSection` / `WallpaperSection`（含 debounced 变体）/
+ * `RoutingPublishCard` / `DataHelpSection` / `UsageDimensionsCard`）各自手写一遍这个泛型签名。
+ * 泛型签名比普通签名更容易写错——把 `value` 写成 `AppSettings[keyof AppSettings]` 会让
+ * 调用方能把任意值塞给任意键，而那正是设置页要防的事。实现侧 `useSettings` 的
+ * `updateSetting` / `updateSettingDebounced` 是同签名，这里与它对齐。
+ */
+export type SettingChange = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
 
 export interface BusyState {
   scan: boolean;
@@ -1440,4 +1348,86 @@ export interface PriceTableStatus {
   autoUpdate: boolean;
   /** 自定义了价格的型号数。 */
   overrideModels: number;
+}
+
+/**
+ * 网关接管 Agent 配置时留下的备份清单。
+ *
+ * 与 Rust 侧 backup { created_at, original_existed, restorable_without_force } 是同一个契约。
+ * 此前 features/gateway/types.ts（AgentBackup）与 hooks/useQuotaClaudeStatusline.ts
+ * （ClaudeStatuslineBackup）各定义一份字段完全相同的副本——后端加字段时两处都要改，
+ * 而漏改一处只表现为「某个面板少一个字段」，不会报错。
+ *
+ * 放在 contract 层而不是 features：hooks 禁止依赖 ui（FORBIDDEN_EDGES），
+ * 所以 hook 不能从 features/gateway/types.ts import，只能从 src/types.ts 拿。
+ */
+export interface AgentBackup {
+  createdAt: string;
+  originalExisted: boolean;
+  restorableWithoutForce: boolean;
+}
+
+/**
+ * 统计类 RPC 响应里 meta 的公共部分。
+ *
+ * contractVersion / generatedAt / timezone / query / entity 这五个字段此前在
+ * src/types.ts 里逐字出现四次（UsageDetailsResponse / UsageDetailsUnavailable /
+ * EntityDashboard / EntityDashboardUnavailable）。加一个 meta 字段要改四处，
+ * 漏改一处只表现为「某个响应少一个字段」，而 meta 全是可选字段——类型检查不会红。
+ *
+ * 各响应仍可用 extends 或交集加自己的字段（如 capabilities、lastRefreshedAt）。
+ */
+export interface StatsMeta {
+  contractVersion?: number;
+  generatedAt?: string;
+  timezone?: string;
+  query?: StatsQueryContext;
+  entity?: EntitySelector;
+}
+
+/**
+ * 行为分析里「一组记录的度量」的公共部分。
+ *
+ * tokens 是有效 Token（输入 + 输出），requests 是记录数，cost 是单条估价之和
+ * （任一记录不可得时为 null，不是 0），share 的分母是 summary.tokens（含未归属），
+ * 分母为 0 时为 null。
+ *
+ * 这五个字段此前在 BehaviorProject / BehaviorProjectsRemainder / BehaviorUnattributed
+ * 逐字出现三次，而 BehaviorProjectsRemainder 的注释正写着「费用口径与 BehaviorProject 相同」——
+ * 口径已经是同一件事，却有三份声明。改口径（例如 cost 改成别的可空语义）要改三处，
+ * 漏改一处只表现为「某一行费用显示不对」，而这三个接口都在同一个面板上。
+ */
+export interface BehaviorMetrics {
+  tokens: number;
+  requests: number;
+  sessionCount: number;
+  cost: number | null;
+  share: number | null;
+}
+
+/**
+ * 实体看板响应里「查的是哪个实体」。
+ *
+ * 与查询入参 EntitySelector（{ kind, id }）不同：响应里不返回 id，
+ * 而是给出 tool / model 的名字（可空）。此前在 EntityDashboard 与
+ * EntityDashboardUnavailable 里逐字出现两次——它们是同一个 RPC 的成功与降级分支，
+ * 实体标识必须一致，否则「降级时换个实体显示」这种错位不会被任何测试发现。
+ */
+export interface EntityRef {
+  kind: EntityKind;
+  tool?: string | null;
+  model?: string | null;
+}
+
+/**
+ * 云端 RPC 的降级响应公共部分。
+ *
+ * status 固定为 unavailable，reasonCode 是机器可读的原因，unavailable 是给用户看的一句。
+ * 此前在 UsageDetailsUnavailable 与 EntityDashboardUnavailable 里逐字出现两次。
+ * 各响应仍各自声明「降级为 null 的字段集」——那是各自 RPC 的响应形状，不合并。
+ */
+export interface UnavailableEnvelope {
+  status: 'unavailable';
+  reasonCode?: string;
+  unavailable: { code: string; message: string };
 }

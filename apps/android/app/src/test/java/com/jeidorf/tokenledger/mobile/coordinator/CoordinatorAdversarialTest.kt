@@ -64,6 +64,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.QuotaNotice
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CoordinatorAdversarialTest {
@@ -509,7 +510,7 @@ class CoordinatorAdversarialTest {
         val stateAfter = coordinator.quotaState.value as QuotaUiState.Available
         assertEquals(10L, stateAfter.snapshot.revision)
         assertTrue(stateAfter.showingCachedData)
-        assertEquals("云端返回了较旧的额度修订，已保留较新的本机快照", stateAfter.warning)
+        assertEquals(QuotaNotice.StaleRevisionKept, stateAfter.warning)
     }
 
     @Test
@@ -544,7 +545,7 @@ class CoordinatorAdversarialTest {
         assertEquals(5L, stateAfter.snapshot.epoch)
         assertEquals(2L, stateAfter.snapshot.revision)
         assertTrue(stateAfter.showingCachedData)
-        assertEquals("云端返回了较旧的额度修订，已保留较新的本机快照", stateAfter.warning)
+        assertEquals(QuotaNotice.StaleRevisionKept, stateAfter.warning)
     }
 
     @Test

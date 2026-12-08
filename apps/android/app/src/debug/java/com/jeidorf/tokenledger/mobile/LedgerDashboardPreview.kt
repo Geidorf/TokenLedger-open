@@ -1,9 +1,13 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.controls.V2FilterSheetPreviewContent
+import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
+import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
+import com.jeidorf.tokenledger.mobile.ui.LedgerDashboardV2Screen
 import com.jeidorf.tokenledger.mobile.ui.dimensions.DimensionsFeed
 import com.jeidorf.tokenledger.mobile.ui.dimensions.DimensionsPreviewKind
 import com.jeidorf.tokenledger.mobile.ui.dimensions.LocalDimensionsFeedOverride
@@ -12,6 +16,9 @@ import com.jeidorf.tokenledger.mobile.ui.me.V2MePage
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.roundToLong
+import com.jeidorf.tokenledger.mobile.QuotaNotice
+import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
+import com.jeidorf.tokenledger.mobile.CalendarNotice
 
 /**
  * 所有预览共用的固定"此刻"。
@@ -76,7 +83,7 @@ internal fun LedgerDashboardPreviewHost(
                     state = state.copy(calendarHeatmap = state.visibleData?.let { data ->
                         val axis = buildInsightCalendarAxis(data, state.query)
                         if (!axis.isTrusted || axis.selectableStart == null || axis.selectableEnd == null) {
-                            CalendarHeatmapUiState.Unavailable(state.query, axis.unavailableReason ?: "预览日历不可得")
+                            CalendarHeatmapUiState.Unavailable(state.query, CalendarNotice.RangeMismatch)
                         } else CalendarHeatmapUiState.Available(data.heatmap, state.query, state.query,
                             axis.timezone.orEmpty(), data.meta?.generatedAt, axis.selectableStart.toString(),
                             axis.selectableEnd.toString(), false,
@@ -432,7 +439,7 @@ internal fun ledgerPaginationErrorSnapshotFixture(): DashboardUiState {
             history = detailsPage.items,
             detailsPage = detailsPage
         ),
-        paginationError = "网络暂时不可用，请重试。"
+        paginationError = PaginationFailure.Remote("网络暂时不可用，请重试。")
     )
 }
 
@@ -537,7 +544,7 @@ internal fun ledgerErrorQuotaSnapshotFixture(): DashboardUiState =
 
 internal fun ledgerUnavailableQuotaSnapshotFixture(): DashboardUiState =
     ledgerSnapshotFixture().copy(
-        quota = QuotaUiState.Unavailable("网络不可用，额度同步暂时不可用。")
+        quota = QuotaUiState.Unavailable(QuotaNotice.NetworkDown)
     )
 
 internal fun ledgerUnavailableQuotaRefreshingSnapshotFixture(): DashboardUiState =

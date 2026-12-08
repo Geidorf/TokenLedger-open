@@ -1,45 +1,13 @@
-import { createHash } from 'node:crypto';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { changedTrackedFiles, snapshot } from './tracked-files.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const git = process.platform === 'win32' ? 'git.exe' : 'git';
 
-function trackedFiles() {
-  return execFileSync(git, ['ls-files', '-z'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
-    .split('\0')
-    .filter(Boolean);
-}
-
-function fingerprint(relativePath) {
-  const absolutePath = path.join(root, relativePath);
-  if (!fs.existsSync(absolutePath)) {
-    return 'missing';
-  }
-
-  const stat = fs.lstatSync(absolutePath);
-  const mode = (stat.mode & 0o777).toString(8);
-  const content = stat.isSymbolicLink()
-    ? Buffer.from(fs.readlinkSync(absolutePath))
-    : fs.readFileSync(absolutePath);
-  const digest = createHash('sha256').update(content).digest('hex');
-  return `${mode}:${stat.isSymbolicLink() ? 'link' : 'file'}:${digest}`;
-}
-
-function snapshot() {
-  return new Map(trackedFiles().map((file) => [file, fingerprint(file)]));
-}
-
-function changedTrackedFiles(before, after) {
-  const files = new Set([...before.keys(), ...after.keys()]);
-  return [...files].filter((file) => before.get(file) !== after.get(file)).sort();
-}
 
 // Supabase 本地容器名前缀，与 supabase/README.md「本地验证」章节保持一致
 // （docker exec -i supabase_db_tokenledger psql ...）。
@@ -166,10 +134,40 @@ export function runSupabaseRegressionGate() {
 
 const checks = [
   ['version consistency', npm, ['run', 'version:check']],
+  // 升版是发布关键路径：14 条判据此前没有接进任何门禁（见 tasks pool「工具链遗留」）。
+  ['version bump tests', npm, ['run', 'test:version-bump']],
   // 排在最前：超长路径会让 Windows runner 在 checkout 阶段就失败，后面的门禁
   // 一条都跑不到，所以它必须比任何编译型检查更早给出可读的失败原因。
   ['tracked path length', npm, ['run', 'check:paths']],
   ['tracked path length tests', npm, ['run', 'test:paths']],
+  // 架构分层：反向依赖与依赖环不会让任何测试变红，只会让下一批改动越来越难；判据见脚本头。
+  ['architecture layering', npm, ['run', 'check:architecture']],
+  // CI 的 `run:` 写成裸多行值时，YAML 会把后续命令折叠进同一条命令——
+  // ci.yml 里曾因此让 8 条门禁从未执行（见 check-workflow-runs.mjs 头）。
+  ['workflow run syntax', npm, ['run', 'check:workflows']],
+  // 界面文案不得继续硬编码：棘轮只拦「超过基线」，迁移后把基线调低（ADR-ARCH-116）。
+  ['hardcoded copy ratchet', npm, ['run', 'check:copy']],
+  // 模块的公开面必须等于它真正对外提供的东西（ADR-ARCH-135）。
+  // 公开仓库红线：存量已归档，只拦新增（见 sensitive-terms-baseline.json）。
+  // 有效 Token 口径：加法只能出现在 src/types.ts（见 ADR-ARCH-148）。
+  // `#[tauri::command]` 声明与 generate_handler! 注册必须一一对应（backlog (D)）。
+  ['tauri command wiring', npm, ['run', 'check:tauri-commands']],
+  ['tauri command wiring tests', npm, ['run', 'test:tauri-commands']],
+  ['effective token rule', npm, ['run', 'check:tokens']],
+  ['effective token rule tests', npm, ['run', 'test:tokens']],
+  ['sensitive terms ratchet', npm, ['run', 'check:sensitive']],
+  ['unused exports', npm, ['run', 'check:exports']],
+  ['unused exports tests', npm, ['run', 'test:exports']],
+  ['hardcoded copy ratchet tests', npm, ['run', 'test:copy']],
+  ['workflow run syntax tests', npm, ['run', 'test:workflows']],
+  ['architecture layering tests', npm, ['run', 'test:architecture']],
+  ['commit subject rule tests', npm, ['run', 'test:commit-message']],
+  ['version consistency tests', npm, ['run', 'test:version']],
+  ['release artifact scan tests', npm, ['run', 'test:release-artifact']],
+  ['Android widget preview contract tests', npm, ['run', 'test:widget-previews']],
+  ['release readiness rule tests', npm, ['run', 'test:release-readiness']],
+  // 两条门禁脚本共用「跑完后受跟踪文件没被改动」的快照助手；它的判据自己也要有个门禁。
+  ['tracked file snapshot helper', npm, ['run', 'test:tracked-files']],
   // JEID-38：run 挂死 1h43m 以前只能靠人工发现。run 健康探针的契约（状态判定、
   // 退出码、缺 CLI 退化为 unknown）必须在门禁里跑，否则它自己也会成为盲区。
   ['run health probe tests', npm, ['run', 'test:run-health']],
@@ -177,6 +175,9 @@ const checks = [
   ['brand asset consistency', npm, ['run', 'icons:check']],
   ['brand generator tests', npm, ['run', 'test:icons']],
   ['TypeScript', npm, ['run', 'typecheck']],
+  // e2e 规格也 import 应用代码：组件签名一变，只有这一步会红。此前它只在 CI 里跑，
+  // 于是「本地全绿、CI 红」成为可能（本轮实测到一次：类型迁走后 e2e 仍在旧路径 import）。
+  ['e2e TypeScript', npm, ['run', 'typecheck:e2e']],
   ['ESLint (react-hooks)', npm, ['run', 'lint']],
   ['frontend contracts', npm, ['run', 'test:frontend']],
   ['frontend unit tests (vitest)', npm, ['run', 'test:unit']],
@@ -208,7 +209,7 @@ const checks = [
 const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMainModule) {
-  const before = snapshot();
+  const before = snapshot(root);
   let failedCheck = null;
 
   for (const check of checks) {
@@ -232,7 +233,7 @@ if (isMainModule) {
     }
   }
 
-  const mutations = changedTrackedFiles(before, snapshot());
+  const mutations = changedTrackedFiles(before, snapshot(root));
   if (mutations.length > 0) {
     console.error('\nCheck pipeline modified tracked files:');
     for (const file of mutations) {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { handleWindowDragDoubleClick, handleWindowDragMouseDown } from '../../components/AppHeader';
-import type { ModelTab, ToastType } from '../../types';
+import type { ModelTab } from '../../types';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { AgentsPage } from './AgentsPage';
 import { gatewayStatus } from './api';
@@ -12,6 +12,7 @@ import { RoutingPage } from './RoutingPage';
 import type { GatewayStatus } from './types';
 import './gateway.css';
 import { useT, type MessageKey } from '../../i18n';
+import type { GatewayNotify } from './types';
 
 const PAGE_COPY: Record<ModelTab, { title: MessageKey; subtitle: MessageKey }> = {
   agents: { title: 'shell.nav.agents', subtitle: 'workspace.agents.subtitle' },
@@ -58,7 +59,7 @@ export function ModelWorkspaceHeader({ page, onOpenGateway, refreshKey }: { page
 export function ModelWorkspaceContent({ page, onPage, onNotify, onConfirm, onChanged }: {
   page: ModelTab;
   onPage: (page: ModelTab) => void;
-  onNotify: (type: ToastType, text: string) => void;
+  onNotify: GatewayNotify;
   onConfirm: RequestConfirmation;
   onChanged: () => void;
 }) {

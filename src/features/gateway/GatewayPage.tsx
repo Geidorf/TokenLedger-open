@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Boxes, RefreshCw, Search } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
-import { GroupIcon, Seg } from '../../prototypes/prototypeKit';
+import { GroupIcon, Seg } from '../../components/kit';
 import { formatTokens } from '../../utils/format';
-import { errorText, gatewayStatus, listProviders, listRoutingGroups, recentRequests, recentRouteDecisions, revealLocalToken } from './api';
+import { gatewayStatus, listProviders, listRoutingGroups, recentRequests, recentRouteDecisions, revealLocalToken } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { codeSample, DEFAULT_BASE_URL, effectiveTokens, modelOptions, shortTime, traceHeadline, type ModelOption, type SampleApi, type SampleLang } from './helpers';
 import type { GatewayStatus, LedgerRecord, ProviderView, RouteDecision, RoutingGroup } from './types';
 import { DecisionTrace } from './DecisionTrace';
@@ -28,7 +29,7 @@ function attemptWhy(record: LedgerRecord, decision: RouteDecision | undefined): 
   return item ? traceHeadline(item.reasons) : null;
 }
 
-export function GatewayStatusBar({ status }: { status: GatewayStatus | null }) {
+function GatewayStatusBar({ status }: { status: GatewayStatus | null }) {
   useLang();
   if (!status) return <span className="mw-caption">{t('gateway.status.loading')}</span>;
   if (status.running) {
@@ -67,7 +68,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
       setData({ status, providers, groups, requests, decisions: new Map(recent.map((decision) => [decision.requestId, decision])) });
       setLoadError('');
     } catch (error) {
-      setLoadError(errorText(error));
+      setLoadError(userFacingErrorText(error));
     }
   }, []);
   useEffect(() => { void load(); }, [load]);

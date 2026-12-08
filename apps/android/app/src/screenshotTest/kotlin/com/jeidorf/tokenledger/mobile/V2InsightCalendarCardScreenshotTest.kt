@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
+import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
@@ -16,7 +18,7 @@ import com.android.tools.screenshot.PreviewTest
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsCalendarLandscapeScreenshot() {
     LedgerDashboardPreviewHost(
@@ -35,7 +37,7 @@ fun LedgerDashboardInsightsCalendarLandscapeScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF4F5F7
-)
+, locale = "zh-rCN")
 @Composable
 fun LedgerDashboardInsightsCalendarLandscapeLightScreenshot() {
     LedgerDashboardPreviewHost(

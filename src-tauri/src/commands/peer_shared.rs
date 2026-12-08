@@ -11,45 +11,20 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::gateway_overlay::{self, GatewayRow, RowSource};
 use crate::app_paths::AppContext;
 use crate::{cache, db, peer_sync};
 
-const STORE_DIR: &str = "imports";
 const STORE_FILE: &str = "peer-shared-v1.jsonl";
 const META_FILE: &str = "peer-shared-v1.json";
 const ID_PREFIX: &str = "peer-shared:";
-
-/// A shared call as the peer writes it, only the fields counted here.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct SharedRecord {
-    t: String,
-    agent: String,
-    provider: String,
-    model: String,
-    req: String,
-    served: String,
-    #[serde(rename = "in")]
-    input: i64,
-    out: i64,
-    cache_read: i64,
-    cache_write: i64,
-    ms: i64,
-    status: i64,
-    rejected: bool,
-    session: String,
-    route_id: i64,
-    rid: String,
-}
 
 /// One shared call as TokenLedger keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -93,59 +68,23 @@ pub(crate) struct SharedMeta {
     pub computers: Vec<SharedComputer>,
 }
 
-fn fnv_hex(text: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:016x}")
-}
-
 /// One call of a shared day; `None` when it isn't counted: unreadable,
 /// refused before reaching a vendor, or without tokens.
 pub(crate) fn parse_call(computer: &str, value: &serde_json::Value) -> Option<SharedCall> {
-    let record = SharedRecord::deserialize(value).ok()?;
-    let at = DateTime::parse_from_rfc3339(record.t.trim()).ok()?;
-    let tokens = [
-        record.input,
-        record.out,
-        record.cache_read,
-        record.cache_write,
-    ];
-    if tokens.iter().any(|value| *value < 0) || tokens.iter().all(|value| *value == 0) {
+    let record = crate::peer_wire::WireRecord::deserialize(value).ok()?;
+    let at = record.ended_at()?;
+    if record.has_negative_tokens() || record.has_no_tokens() {
         return None;
     }
-    if record.rejected || (record.provider.trim().is_empty() && record.status >= 400) {
+    if record.is_rejected() {
         return None;
     }
     let t = at.with_timezone(&Utc).to_rfc3339();
-    let model = [&record.model, &record.served]
-        .into_iter()
-        .map(|value| value.trim())
-        .find(|value| !value.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| {
-            let requested = record.req.trim();
-            requested
-                .split_once('/')
-                .map_or(requested, |(_, model)| model)
-                .to_string()
-        });
-    let identity = format!(
-        "{t}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{model}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
-        record.route_id,
-        record.rid.trim(),
-        record.agent.trim(),
-        record.provider.trim(),
-        record.input,
-        record.out,
-        record.cache_read,
-        record.cache_write,
-    );
+    let model = record.model_name();
+    let identity = record.identity(&t, &model);
     Some(SharedCall {
         computer: computer.to_string(),
-        key: fnv_hex(&identity),
+        key: crate::stable_hash::fnv1a_hex(&identity),
         t,
         source_hour: at.format("%Y-%m-%d %H:00:00").to_string(),
         agent: record.agent.trim().to_string(),
@@ -160,32 +99,18 @@ pub(crate) fn parse_call(computer: &str, value: &serde_json::Value) -> Option<Sh
     })
 }
 
-fn store_dir(db_path: &Path) -> PathBuf {
-    db_path
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(STORE_DIR)
-}
+use super::import_store::{store_file, write_atomic as write_atomic_named};
 
 fn store_path(db_path: &Path) -> PathBuf {
-    store_dir(db_path).join(STORE_FILE)
+    store_file(db_path, STORE_FILE)
 }
 
 fn meta_path(db_path: &Path) -> PathBuf {
-    store_dir(db_path).join(META_FILE)
+    store_file(db_path, META_FILE)
 }
 
 fn write_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("创建导入目录失败：{error}"))?;
-    }
-    let tmp = path.with_extension("tmp");
-    let mut file = fs::File::create(&tmp).map_err(|error| format!("写入共享用量失败：{error}"))?;
-    file.write_all(body)
-        .and_then(|_| file.sync_all())
-        .map_err(|error| format!("写入共享用量失败：{error}"))?;
-    drop(file);
-    fs::rename(&tmp, path).map_err(|error| format!("写入共享用量失败：{error}"))
+    write_atomic_named(path, body, "共享用量")
 }
 
 /// Replaces the kept shared usage with `calls` (each counted once).
@@ -246,13 +171,6 @@ pub(super) fn signature(db_path: &Path) -> Option<String> {
     Some(format!("shared:{}:{modified}", metadata.len()))
 }
 
-fn local_storage_time(ts: DateTime<Utc>) -> String {
-    ts.with_timezone(&Local)
-        .naive_local()
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string()
-}
-
 /// The machine id another computer's rows are counted under.
 pub(super) fn machine_id(computer: &str) -> String {
     format!("peer:{computer}")
@@ -260,7 +178,7 @@ pub(super) fn machine_id(computer: &str) -> String {
 
 pub(super) fn call_to_row(
     call: &SharedCall,
-    storage_time: &dyn Fn(DateTime<Utc>) -> String,
+    storage_time: &super::stats_model::StorageTime<'_>,
 ) -> Option<GatewayRow> {
     let ts = DateTime::parse_from_rfc3339(&call.t)
         .ok()?
@@ -299,7 +217,9 @@ pub(super) fn call_to_row(
 pub(super) fn read_rows(db_path: &Path) -> Result<Vec<GatewayRow>, String> {
     read_calls(db_path)?
         .iter()
-        .map(|call| call_to_row(call, &local_storage_time).ok_or_else(broken_store))
+        .map(|call| {
+            call_to_row(call, &super::stats_model::local_storage_time).ok_or_else(broken_store)
+        })
         .collect()
 }
 

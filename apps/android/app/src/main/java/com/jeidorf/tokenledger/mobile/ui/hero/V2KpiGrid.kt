@@ -35,6 +35,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 
 /**
  * 次级指标格（§4.5）：`caption` 标签 → `numS` 数值 → 可选 `meta` 副行。标签贴数值只隔 2dp 半格。
@@ -105,35 +109,45 @@ internal fun V2KpiGrid(
     tokenDisplayMode: TokenDisplayMode,
     wide: Boolean
 ) {
+    val res = LocalContext.current.resources
     val summary = stats.summary
     val displayedTokens = displayedTokenCount(tokenDisplayMode, summary.effectiveTokens, summary.cachedTokens)
-    val denominatorLabel = tokenDisplayMode.label
+    val denominatorLabel = tokenDisplayMode.renderLabel(res)
     val safeDisplayed = displayedTokens.coerceAtLeast(1L).toFloat()
     val safeAll = (summary.effectiveTokens + summary.cachedTokens).coerceAtLeast(1L).toFloat()
     val values = listOf(
         V2KpiSpec(
-            "输入 Tokens",
+            res.getString(R.string.kpi_input),
             v2FormatTokens(summary.inputTokens),
-            "占$denominatorLabel ${v2Share(summary.inputTokens, displayedTokens)}",
+            res.getString(R.string.kpi_share_of, denominatorLabel, v2Share(summary.inputTokens, displayedTokens)),
             palette.blue,
             if (displayedTokens > 0L) (summary.inputTokens.toFloat() / safeDisplayed).coerceIn(0f, 1f) else 0f
         ),
         V2KpiSpec(
-            "输出 Tokens",
+            res.getString(R.string.kpi_output),
             v2FormatTokens(summary.outputTokens),
-            "占$denominatorLabel ${v2Share(summary.outputTokens, displayedTokens)}",
+            res.getString(R.string.kpi_share_of, denominatorLabel, v2Share(summary.outputTokens, displayedTokens)),
             palette.green,
             if (displayedTokens > 0L) (summary.outputTokens.toFloat() / safeDisplayed).coerceIn(0f, 1f) else 0f
         ),
         V2KpiSpec(
-            "缓存 Tokens",
+            res.getString(R.string.kpi_cached),
             v2FormatTokens(summary.cachedTokens),
-            if (tokenDisplayMode == TokenDisplayMode.All) "占全部 ${v2Share(summary.cachedTokens, displayedTokens)}" else "${v2CacheHit(summary)} 命中",
+            if (tokenDisplayMode == TokenDisplayMode.All) {
+                res.getString(R.string.kpi_share_of_all, v2Share(summary.cachedTokens, displayedTokens))
+            } else {
+                res.getString(R.string.kpi_hit, v2CacheHit(summary) ?: V2_METRIC_UNAVAILABLE)
+            },
             palette.amber,
             if (tokenDisplayMode == TokenDisplayMode.All) (summary.cachedTokens.toFloat() / safeDisplayed).coerceIn(0f, 1f)
             else (summary.cachedTokens.toFloat() / safeAll).coerceIn(0f, 1f)
         ),
-        V2KpiSpec("活跃模型", v2FormatNumber(stats.models.size.toLong()), "${stats.tools.size} 个工具在用", palette.violet)
+        V2KpiSpec(
+            res.getString(R.string.kpi_active_models),
+            v2FormatNumber(stats.models.size.toLong()),
+            res.getString(R.string.kpi_tools_in_use, stats.tools.size),
+            palette.violet
+        )
     )
     if (LocalDensity.current.fontScale >= 1.5f) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

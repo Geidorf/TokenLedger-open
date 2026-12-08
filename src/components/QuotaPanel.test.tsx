@@ -4,7 +4,8 @@ import completeFixture from '../../fixtures/quota-provider-v1/complete-v1.json';
 import companyFixture from '../../fixtures/quota-provider-v1/custom-openapi-v1.json';
 import currencyFixture from '../../fixtures/quota-provider-v1/currency-v1.json';
 import type { QuotaProviderEnvelope, QuotaSyncStatus } from '../types';
-import { ProviderEmpty, QuotaPanel, formatQuotaCurrencyAmount, groupQuotaWindows, quotaWindowDisplayLabel } from './QuotaPanel';
+import { ProviderEmpty, QuotaPanel } from './QuotaPanel';
+import { formatQuotaCurrencyAmount, groupQuotaWindows, quotaWindowDisplayLabel } from '../utils/quotaDisplay';
 
 const CLAUDE_PROVIDER: QuotaProviderEnvelope = {
   schemaVersion: 1,

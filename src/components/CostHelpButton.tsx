@@ -10,11 +10,11 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { invoke } from '@tauri-apps/api/core';
 import { estimatedCostHelp, estimatedCostLabel } from '../utils/costCopy';
 import { t } from '../i18n';
+import { placeAnchoredPopover } from './anchoredPopover';
 import type { DataScope, PriceTableStatus } from '../types';
-import { describePriceTableSource, parsePriceTableStatus } from '../utils/priceTableStatus';
+import { describePriceTableSource, readPriceTableStatus } from '../utils/priceTableStatus';
 import '../styles/costHelp.css';
 
 const EDGE = 8;
@@ -28,7 +28,10 @@ interface CostHelpButtonProps {
   scope?: DataScope;
 }
 
-/** 弹层放在按钮下方（放不下且上方够时放上方），左右夹在视口内。 */
+/**
+ * 帮助气泡的位置：交给共用实现，只在这里声明「左缘对齐并左移 12px，让箭头落在按钮中间」。
+ * 夹边与上下翻转的规则只在 `placeAnchoredPopover` 一处（与顶栏弹层共用）。
+ */
 export function placeCostHelp(
   anchor: Pick<DOMRect, 'left' | 'top' | 'bottom'>,
   width: number,
@@ -36,13 +39,16 @@ export function placeCostHelp(
   viewportWidth: number,
   viewportHeight: number,
 ): Pick<CSSProperties, 'left' | 'top'> {
-  const left = Math.min(Math.max(EDGE, anchor.left - 12), Math.max(EDGE, viewportWidth - EDGE - width));
-  const below = anchor.bottom + GAP;
-  const above = anchor.top - GAP - height;
-  const top = below + height <= viewportHeight - EDGE || above < EDGE
-    ? Math.max(EDGE, Math.min(below, viewportHeight - EDGE - height))
-    : above;
-  return { left: Math.round(left), top: Math.round(top) };
+  return placeAnchoredPopover({
+    anchor: { left: anchor.left, right: anchor.left, top: anchor.top, bottom: anchor.bottom },
+    width,
+    height,
+    viewportWidth,
+    viewportHeight,
+    gap: GAP,
+    edge: EDGE,
+    align: { kind: 'start', offset: -12 },
+  });
 }
 
 /**
@@ -64,10 +70,7 @@ export function CostHelpButton({ scope }: CostHelpButtonProps = {}) {
   useEffect(() => {
     if (!open || scope === 'cloud') return undefined;
     let active = true;
-    Promise.resolve()
-      .then(() => invoke<unknown>('get_price_table_status'))
-      .then((value) => { if (active) setPriceTable(parsePriceTableStatus(value)); })
-      .catch(() => { if (active) setPriceTable(null); });
+    void readPriceTableStatus().then((value) => { if (active) setPriceTable(value); });
     return () => { active = false; };
   }, [open, scope]);
 

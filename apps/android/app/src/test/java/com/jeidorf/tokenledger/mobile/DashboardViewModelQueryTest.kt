@@ -18,6 +18,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.DashboardUiError
+import com.jeidorf.tokenledger.mobile.coordinator.calendarHeatmapQuery
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModelQueryTest {
@@ -163,7 +167,7 @@ class DashboardViewModelQueryTest {
         assertNull(viewModel.uiState.value.visibleData)
         assertNull(viewModel.uiState.value.lastUpdatedEpochMillis)
         assertFalse(viewModel.uiState.value.showingCachedData)
-        assertTrue(viewModel.uiState.value.error is DashboardUiError.Network)
+        assertTrue(viewModel.uiState.value.error?.kind == DashboardErrorKind.Network)
         assertEquals(RangeKey.Week, cache.loaded.last().range)
     }
 
@@ -198,7 +202,7 @@ class DashboardViewModelQueryTest {
 
         assertEquals(DashboardEntity(DashboardEntity.TOOL, "codex"), viewModel.uiState.value.entity)
         assertNull(viewModel.uiState.value.visibleData)
-        assertTrue(viewModel.uiState.value.error is DashboardUiError.Network)
+        assertTrue(viewModel.uiState.value.error ?.kind == DashboardErrorKind.Network)
     }
 
     @Test
@@ -224,7 +228,7 @@ class DashboardViewModelQueryTest {
         assertEquals(220L, viewModel.uiState.value.visibleData?.summary?.effectiveTokens)
         assertTrue(viewModel.uiState.value.showingCachedData)
         assertEquals(2_200L, viewModel.uiState.value.lastUpdatedEpochMillis)
-        assertTrue(viewModel.uiState.value.error is DashboardUiError.Network)
+        assertTrue(viewModel.uiState.value.error ?.kind == DashboardErrorKind.Network)
 
         viewModel.refresh()
         runCurrent()
@@ -259,7 +263,7 @@ class DashboardViewModelQueryTest {
         assertEquals(100L, viewModel.uiState.value.visibleData?.summary?.effectiveTokens)
         assertTrue(viewModel.uiState.value.showingCachedData)
         assertEquals(1_100L, viewModel.uiState.value.lastUpdatedEpochMillis)
-        assertTrue(viewModel.uiState.value.error is DashboardUiError.Network)
+        assertTrue(viewModel.uiState.value.error ?.kind == DashboardErrorKind.Network)
     }
 
     @Test
@@ -544,7 +548,7 @@ class DashboardViewModelQueryTest {
         assertFalse(viewModel.openDayDetails("2026-07-16"))
         assertEquals(afterTrusted, repository.requests.size)
         assertEquals(RangeKey.Month, viewModel.uiState.value.query.range)
-        assertTrue(viewModel.uiState.value.error?.message?.isNotBlank() == true)
+        assertTrue(viewModel.uiState.value.error != null)
     }
 
     @Test
@@ -560,7 +564,7 @@ class DashboardViewModelQueryTest {
         runCurrent()
         viewModel.openDayDetails("2026-07-12")
         runCurrent()
-        assertTrue(viewModel.uiState.value.error is DashboardUiError.Network)
+        assertTrue(viewModel.uiState.value.error ?.kind == DashboardErrorKind.Network)
 
         viewModel.refresh()
         runCurrent()
@@ -605,7 +609,7 @@ class DashboardViewModelQueryTest {
         runCurrent()
         assertEquals(global.visibleData, viewModel.uiState.value.visibleData)
         assertEquals(global.lastUpdatedEpochMillis, viewModel.uiState.value.lastUpdatedEpochMillis)
-        assertTrue(viewModel.uiState.value.error is DashboardUiError.Network)
+        assertTrue(viewModel.uiState.value.error ?.kind == DashboardErrorKind.Network)
         assertNull(viewModel.uiState.value.dayReviewReturn)
     }
 
@@ -696,7 +700,7 @@ class DashboardViewModelQueryTest {
             DashboardEntity?,
             String
         ) -> Pair<MobileSession, UsageDetailsPage> = { _, _, _, _ ->
-            throw DashboardCapabilityException("not available")
+            throw DashboardCapabilityException(R.string.capability_details_page_unsupported)
         },
         private val fetch: suspend (
             MobileSession,

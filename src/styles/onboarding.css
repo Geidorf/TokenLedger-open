@@ -68,8 +68,9 @@
   justify-content: center;
   border-radius: var(--radius-button);
   color: var(--color-text-tertiary);
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart);
 }
+.onboarding-icon-button:active:not(:disabled) { transform: scale(0.94); }
 
 .onboarding-lang {
   flex: none;
@@ -98,7 +99,7 @@
   height: 4px;
   border-radius: 999px;
   background: var(--shell-track);
-  transition: background-color 180ms ease;
+  transition: background-color var(--motion-enter) var(--ease-out-quart);
 }
 
 .onboarding-progress span.is-done {
@@ -121,7 +122,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  transition: background-color 150ms ease;
+  transition: background-color var(--motion-pop) var(--ease-out-quart);
 }
 
 .onboarding-step + .onboarding-step {
@@ -267,7 +268,7 @@
   border-radius: 999px;
   background: var(--color-bg-panel);
   box-shadow: var(--shadow-modal);
-  animation: tl-enter-scale 180ms var(--ease-out-expo) backwards;
+  animation: tl-enter-scale var(--motion-enter) var(--ease-out-expo) backwards;
 }
 
 .onboarding-chip-open {
@@ -280,8 +281,9 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-md);
   font-weight: var(--weight-label);
-  transition: background-color 120ms ease;
+  transition: background-color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart);
 }
+.onboarding-chip-open:active:not(:disabled) { transform: scale(0.97); }
 
 .onboarding-chip-open:hover,
 .onboarding-chip-close:hover {
@@ -302,8 +304,9 @@
   justify-content: center;
   border-radius: 999px;
   color: var(--color-text-tertiary);
-  transition: background-color 120ms ease;
+  transition: background-color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart);
 }
+.onboarding-chip-close:active:not(:disabled) { transform: scale(0.94); }
 
 .onboarding-ring {
   flex: none;
@@ -321,7 +324,7 @@
 .onboarding-ring-fill {
   stroke: var(--color-primary);
   stroke-linecap: round;
-  transition: stroke-dasharray 180ms ease;
+  transition: stroke-dasharray var(--motion-enter) var(--ease-out-expo);
 }
 
 /* ---- Shared empty state ------------------------------------------------- */

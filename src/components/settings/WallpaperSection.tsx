@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { WallpaperPreview } from './WallpaperPreview';
 import '../../styles/wallpaper-settings.css';
 import { Cloud, Image as ImageIcon, LoaderCircle, Monitor, ShieldAlert, Timer, Trash2 } from 'lucide-react';
-import type { AppSettings, BusyState } from '../../types';
+import type { AppSettings, BusyState, SettingChange } from '../../types';
 import {
   SettingsActionRow,
   SettingsCard,
@@ -22,8 +22,8 @@ export interface WallpaperSectionProps {
   showLockscreenControls: boolean;
   cloudWallpaperReady: boolean;
   cloudWallpaperHint: string;
-  onSettingChange: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
-  onSettingChangeDebounced: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+  onSettingChange: SettingChange;
+  onSettingChangeDebounced: SettingChange;
   onFlushSettingChange: () => void;
   onConsentDecision: (restoreHistoricalChoices: boolean) => void | Promise<void>;
   onCleanupWallpaper: () => void | Promise<void>;

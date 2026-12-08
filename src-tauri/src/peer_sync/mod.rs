@@ -181,17 +181,6 @@ pub fn shared_selection(app_dir: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Forgets the setup and its keychain entries.
-pub fn clear_config(app_dir: &Path, secrets: &dyn SecretStore) -> Result<(), String> {
-    secrets.delete(PASSWORD_ACCOUNT)?;
-    secrets.delete(PASSPHRASE_ACCOUNT)?;
-    match fs::remove_file(config_path(app_dir)) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("删除外部网关同步设置失败：{error}")),
-    }
-}
-
 /// The parts of a peer backup bundle TokenLedger reads.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -617,15 +606,6 @@ pub fn peer_sync_save_config(
 ) -> Result<SyncConfigView, String> {
     ensure_main(&window)?;
     save_config(app.app_data_dir(), &secrets(), input)
-}
-
-#[tauri::command]
-pub fn peer_sync_clear_config(
-    window: tauri::WebviewWindow,
-    app: tauri::State<'_, Arc<AppContext>>,
-) -> Result<(), String> {
-    ensure_main(&window)?;
-    clear_config(app.app_data_dir(), &secrets())
 }
 
 /// Reads the peer's backup from the server and lists what it would bring in.

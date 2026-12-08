@@ -73,6 +73,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.drawV2SelectionPill
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SegmentTrackHeight
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /** 溢出侧渐隐的宽度（§4.3：28dp）。 */
 internal val V2_RANGE_EDGE_FADE: Dp = LedgerSpace.xxxl - LedgerSpace.xs
@@ -202,6 +205,9 @@ internal fun V2GlobalRangeControl(
         // 同款、只换了视觉：契约「Android dashboard range and insight selectors expose one
         // selected radio option」按字面核对这一段。
         val customShape = RoundedCornerShape(LedgerRadius.segmentTrack)
+        // `semantics { }` 不是 composable 上下文（ADR-ARCH-272）。
+        val selectedWord = LocalContext.current.resources.getString(R.string.common_selected)
+        val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -217,17 +223,17 @@ internal fun V2GlobalRangeControl(
                         else -> Modifier
                     }
                 )
-                .clickable(onClickLabel = "选择自定义日期范围") { onRequestCustomRange() }
+                .clickable(onClickLabel = stringResource(R.string.range_custom_date)) { onRequestCustomRange() }
                 .semantics {
                     selected = query.range == RangeKey.Custom
                     role = Role.RadioButton
-                    stateDescription = if (query.range == RangeKey.Custom) "已选择" else "未选择"
+                    stateDescription = if (query.range == RangeKey.Custom) selectedWord else unselectedWord
                 },
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 Icons.Default.CalendarMonth,
-                contentDescription = "自定义",
+                contentDescription = stringResource(R.string.range_custom),
                 tint = if (customActive) tokens.primary else tokens.muted
             )
         }
@@ -367,6 +373,9 @@ internal fun V2RangeOption(
     minHeight: Dp,
     modifier: Modifier = Modifier
 ) {
+    // `semantics { }` 不是 composable 上下文（ADR-ARCH-272）。
+    val selectedWord = LocalContext.current.resources.getString(R.string.common_selected)
+    val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
     val tokens = palette.tokens
     val motion = ledgerMotionEnabled(tokens.isEInk)
     val content by animateColorAsState(
@@ -378,17 +387,20 @@ internal fun V2RangeOption(
         modifier = modifier
             .widthIn(min = V2_TOUCH_TARGET)
             .heightIn(min = minHeight)
-            .clickable(onClickLabel = if (active) null else "切换到${range.label}") { onSelect(range) }
+            .clickable(onClickLabel = if (active) null else LocalContext.current.resources.getString(
+                R.string.range_switch_to,
+                LocalContext.current.resources.getString(range.labelRes)
+            )) { onSelect(range) }
             .semantics {
                 this.selected = active
                 role = Role.RadioButton
-                stateDescription = if (active) "已选择" else "未选择"
+                stateDescription = if (active) selectedWord else unselectedWord
             }
             .padding(horizontal = LedgerSpace.sm),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            range.label,
+            LocalContext.current.resources.getString(range.labelRes),
             color = content,
             fontSize = LedgerFont.label,
             fontWeight = FontWeight.Medium,

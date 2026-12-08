@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.charts.ChartQuotaPreviewSurface
+import com.jeidorf.tokenledger.mobile.ui.charts.V2ChartQuotaPreviewContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
@@ -40,126 +42,126 @@ internal fun chartQuotaAvailable(kind: String): QuotaUiState.Available {
 }
 
 @PreviewTest
-@Preview(name = "Trend normal USD 390", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Trend normal USD 390", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaTrendNormalScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Trend, chartQuotaStats(), metric = ReportMetricMode.Cost)
 }
 
 @PreviewTest
-@Preview(name = "Trend empty current 390", device = "spec:width=390dp,height=1200dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Trend empty current 390", device = "spec:width=390dp,height=1200dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaTrendEmptyScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Trend, chartQuotaStats("empty"), metric = ReportMetricMode.Cost)
 }
 
 @PreviewTest
-@Preview(name = "Trend missing previous 390", device = "spec:width=390dp,height=1200dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Trend missing previous 390", device = "spec:width=390dp,height=1200dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaTrendMissingScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Trend, chartQuotaStats("missing"))
 }
 
 @PreviewTest
-@Preview(name = "Trend unequal buckets 320 font2", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Trend unequal buckets 320 font2", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaTrendTableLargeScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.TrendTable, chartQuotaStats())
 }
 
 @PreviewTest
-@Preview(name = "Six source denominator 390", device = "spec:width=390dp,height=1500dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Six source denominator 390", device = "spec:width=390dp,height=1500dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSixSourcesScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Sources, chartQuotaStats())
 }
 
 @PreviewTest
-@Preview(name = "Overview six sources 320 font2", device = "spec:width=320dp,height=1500dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Overview six sources 320 font2", device = "spec:width=320dp,height=1500dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaOverviewLargeScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.OverviewTools, chartQuotaStats())
 }
 
 @PreviewTest
-@Preview(name = "Zero composition 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Zero composition 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaZeroCompositionScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Composition, chartQuotaStats("zero"))
 }
 
 @PreviewTest
-@Preview(name = "Model ranking 320 font2", device = "spec:width=320dp,height=1400dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Model ranking 320 font2", device = "spec:width=320dp,height=1400dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaRankingLargeScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.ModelRanking, chartQuotaStats())
 }
 
 @PreviewTest
-@Preview(name = "Model cost masked 320", device = "spec:width=320dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Model cost masked 320", device = "spec:width=320dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaRankingCostMaskedScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.ModelRanking, chartQuotaStats(), metric = ReportMetricMode.Cost, masked = true)
 }
 
 @PreviewTest
-@Preview(name = "Quota fresh 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Quota fresh 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaFreshScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("fresh"))
 }
 
 @PreviewTest
-@Preview(name = "Quota mixed history 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Quota mixed history 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaMixedScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("mixed"))
 }
 
 @PreviewTest
-@Preview(name = "Quota explicit error 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Quota explicit error 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaErrorScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("error"))
 }
 
 @PreviewTest
-@Preview(name = "Quota detail times 320 font2", device = "spec:width=320dp,height=1800dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Quota detail times 320 font2", device = "spec:width=320dp,height=1800dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaDetailsScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("details"), details = true)
 }
 
 @PreviewTest
-@Preview(name = "Quota pending recovery 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Quota pending recovery 390", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaQuotaPendingScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), quota = chartQuotaAvailable("pending"))
 }
 
 @PreviewTest
-@Preview(name = "Trend full 320 font2", device = "spec:width=320dp,height=2100dp,dpi=160", fontScale = 2f)
+@Preview(name = "Trend full 320 font2", device = "spec:width=320dp,height=2100dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaTrendFullLargeScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Trend, chartQuotaStats(), metric = ReportMetricMode.Cost)
 }
 
 @PreviewTest
-@Preview(name = "Sources dark 390", device = "spec:width=390dp,height=1300dp,dpi=160")
+@Preview(name = "Sources dark 390", device = "spec:width=390dp,height=1300dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaSourcesDarkScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Sources, chartQuotaStats(), appearance = LedgerAppearance.Dark)
 }
 
 @PreviewTest
-@Preview(name = "Quota mixed dark 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Quota mixed dark 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaMixedDarkScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.Quota, chartQuotaStats(), appearance = LedgerAppearance.Dark, quota = chartQuotaAvailable("mixed"))
 }
 
 @PreviewTest
-@Preview(name = "Trend table CNY 320 font2", device = "spec:width=320dp,height=1100dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Trend table CNY 320 font2", device = "spec:width=320dp,height=1100dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaTrendTableCurrencyLargeScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.TrendTable, chartQuotaStats(),
@@ -167,7 +169,7 @@ fun ChartQuotaTrendTableCurrencyLargeScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "Trend table tokens 390 font150", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Trend table tokens 390 font150", device = "spec:width=390dp,height=1000dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaTrendTableTokensMediumScreenshot() {
     V2ChartQuotaPreviewContent(ChartQuotaPreviewSurface.TrendTable, chartQuotaStats())

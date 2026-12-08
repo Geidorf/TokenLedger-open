@@ -2,16 +2,8 @@ package com.jeidorf.tokenledger.mobile
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
-import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -252,52 +244,14 @@ internal class QuotaCache internal constructor(
 }
 
 private object AndroidQuotaCacheCipher : QuotaCacheCipher {
-    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "tokenledger_quota_cache_key"
-    private const val TRANSFORMATION = "AES/GCM/NoPadding"
-    private const val GCM_TAG_BITS = 128
-    private val keyLock = Any()
+    private val envelope = AesGcmPreferenceCipher(KEY_ALIAS, "quota cache")
 
-    override fun encrypt(preferenceKey: String, plaintext: String): String {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-        cipher.updateAAD(preferenceKey.toByteArray(Charsets.UTF_8))
-        val payload = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
-        return Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "." +
-            Base64.encodeToString(payload, Base64.NO_WRAP)
-    }
+    override fun encrypt(preferenceKey: String, plaintext: String): String =
+        envelope.encrypt(preferenceKey, plaintext)
 
-    override fun decrypt(preferenceKey: String, encrypted: String): String {
-        val parts = encrypted.split('.', limit = 2)
-        require(parts.size == 2) { "Invalid quota cache envelope" }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            getOrCreateSecretKey(),
-            GCMParameterSpec(GCM_TAG_BITS, Base64.decode(parts[0], Base64.NO_WRAP))
-        )
-        cipher.updateAAD(preferenceKey.toByteArray(Charsets.UTF_8))
-        return String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
-    }
-
-    private fun getOrCreateSecretKey(): SecretKey = synchronized(keyLock) {
-        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-        if (existing != null) return@synchronized existing.secretKey
-
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .build()
-        )
-        generator.generateKey()
-    }
+    override fun decrypt(preferenceKey: String, encrypted: String): String =
+        envelope.decrypt(preferenceKey, encrypted)
 }
 
 internal data class DecodedQuotaCache(

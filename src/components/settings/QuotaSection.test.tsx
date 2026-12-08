@@ -13,7 +13,7 @@ import {
 } from '../../types';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { ConfirmationRequest, RequestConfirmation } from '../../utils/confirmation';
-import { parseQuotaSourceDetections, quotaOverviewSummary, quotaSourceCardView } from './QuotaSection';
+import { parseQuotaSourceDetections, quotaOverviewSummary, quotaSourceCardView } from '../../utils/quotaSourceView';
 import { QuotaSection } from './QuotaSection';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -382,7 +382,6 @@ describe('quotaOverviewSummary', () => {
     ];
     vi.mocked(invoke).mockImplementation((command) => {
       if (command === 'list_custom_quota_endpoints') return Promise.resolve(endpoints) as never;
-      if (command === 'get_claude_statusline_command') return Promise.resolve('/usr/local/bin/tokenledger --claude-statusline') as never;
       return Promise.resolve([]) as never;
     });
 
@@ -425,7 +424,6 @@ describe('quotaOverviewSummary', () => {
     vi.mocked(invoke).mockClear();
     vi.mocked(invoke).mockImplementation((command) => {
       if (command === 'list_custom_quota_endpoints') return Promise.resolve([endpoint]) as never;
-      if (command === 'get_claude_statusline_command') return Promise.resolve('/usr/local/bin/tokenledger --claude-statusline') as never;
       return Promise.resolve([]) as never;
     });
 
@@ -467,7 +465,6 @@ describe('quotaOverviewSummary', () => {
     let resolveToggle!: (value: unknown) => void;
     vi.mocked(invoke).mockImplementation((command) => {
       if (command === 'list_custom_quota_endpoints') return Promise.resolve([endpoint]) as never;
-      if (command === 'get_claude_statusline_command') return Promise.resolve('/usr/local/bin/tokenledger --claude-statusline') as never;
       if (command === 'upsert_custom_quota_endpoint') {
         return new Promise((resolve) => {
           resolveToggle = resolve;
@@ -607,7 +604,6 @@ describe('quotaOverviewSummary', () => {
     let resolveDelete!: (value: boolean) => void;
     vi.mocked(invoke).mockImplementation((command) => {
       if (command === 'list_custom_quota_endpoints') return Promise.resolve([endpoint]) as never;
-      if (command === 'get_claude_statusline_command') return Promise.resolve('/usr/local/bin/tokenledger --claude-statusline') as never;
       return Promise.resolve([]) as never;
     });
     const onDeleteQuotaProvider = vi.fn(() => new Promise<boolean>((resolve) => {

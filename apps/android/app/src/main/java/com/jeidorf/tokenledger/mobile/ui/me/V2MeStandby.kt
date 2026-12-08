@@ -55,6 +55,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * 「我的 › 待机屏 / 墨水屏」子页：预览舞台、进入全屏、显示模式、屏幕四块，与「我的」一级页同一套
@@ -81,11 +84,11 @@ internal fun LazyListScope.v2MeStandbyItems(
     item(key = "me-standby-launch", contentType = "action") {
         V2MeStandbyLaunchButton(palette, onOpenLowPowerDisplay)
     }
-    item(key = "me-standby-modes-label", contentType = "eyebrow") { V2MeEyebrow(palette, "显示模式") }
+    item(key = "me-standby-modes-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_standby_display_modes)) }
     item(key = "me-standby-modes", contentType = "group") {
         V2MeStandbyModeGroup(palette, appearance, ambientMode, onAmbientModeChange)
     }
-    item(key = "me-standby-screen-label", contentType = "eyebrow") { V2MeEyebrow(palette, "屏幕") }
+    item(key = "me-standby-screen-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_standby_screen)) }
     item(key = "me-standby-screen", contentType = "group") {
         V2MeStandbyScreenGroup(palette, appearance, ambientMode, actions)
     }
@@ -108,11 +111,11 @@ private fun V2MeStandbyStage(
         val title: @Composable () -> Unit = {
             Column {
                 Text(
-                    "预览",
+                    stringResource(R.string.me_standby_preview),
                     color = palette.muted,
                     style = LedgerType.caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em)
                 )
-                Text(mode.label, color = palette.text, style = LedgerType.titleL, modifier = Modifier.semantics { heading() })
+                Text(stringResource(mode.labelRes), color = palette.text, style = LedgerType.titleL, modifier = Modifier.semantics { heading() })
             }
         }
         // 大字号下标题与两段切换排不进一行，切换另起一行，不挤掉模式名。
@@ -136,7 +139,7 @@ private fun V2MeStandbyStage(
             onTokenDisplayModeChange = onTokenDisplayModeChange
         )
         Text(
-            if (einkPreview) mode.einkSummary else mode.summary,
+            if (einkPreview) stringResource(mode.einkSummaryRes) else stringResource(mode.summaryRes),
             color = palette.muted,
             style = LedgerType.meta,
             modifier = Modifier.padding(horizontal = 2.dp)
@@ -154,7 +157,7 @@ private fun V2MeStandbyLaunchButton(palette: MobileV2Palette, onClick: () -> Uni
     ) {
         Icon(Icons.Default.Fullscreen, contentDescription = null, modifier = Modifier.size(V2_ICON_INLINE))
         Spacer(Modifier.width(LedgerSpace.sm))
-        Text("进入全屏摆件", style = LedgerType.label.copy(fontWeight = FontWeight.SemiBold))
+        Text(stringResource(R.string.settings_open_fullscreen), style = LedgerType.label.copy(fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -172,8 +175,8 @@ private fun V2MeStandbyModeGroup(
                 val isSelected = mode == selected
                 V2MeRow(
                     palette,
-                    title = mode.label,
-                    meta = if (appearance == LedgerAppearance.EInk) mode.einkSummary else mode.summary,
+                    title = stringResource(mode.labelRes),
+                    meta = if (appearance == LedgerAppearance.EInk) stringResource(mode.einkSummaryRes) else stringResource(mode.summaryRes),
                     modifier = Modifier.selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(mode) }),
                     trailing = { V2MeRadioMark(palette, isSelected) }
                 )
@@ -221,29 +224,46 @@ private fun V2MeStandbyScreenGroup(
     V2MeGroup(palette) {
         V2MeRow(
             palette,
-            title = "外观",
-            meta = if (eink) "整页黑白静态绘制，适合墨水屏" else "墨水屏设备请选 E-ink",
-            value = appearance.label,
+            title = stringResource(R.string.me_appearance),
+            meta = if (eink) {
+                stringResource(R.string.me_standby_appearance_eink_meta)
+            } else {
+                stringResource(R.string.me_standby_appearance_color_meta)
+            },
+            value = stringResource(appearance.labelRes),
             chevron = true,
             onClick = { pickAppearance = true }
         )
         V2MeDivider(palette)
-        V2MeRow(palette, title = "刷新", value = ambientCadenceLabel(profile))
+        V2MeRow(palette, title = stringResource(R.string.me_refresh), value = ambientCadenceLabel(profile, LocalContext.current.resources))
         V2MeDivider(palette)
         // 只写全屏真正做的事：反色刷新由硬件识别决定（MainActivity 的 forceEInkRefresh），
         // 不随外观或模式开启，所以这里不按 profile.ghostBusting 许诺消影。
         V2MeRow(
             palette,
-            title = "防残影",
-            meta = if (eink) "识别为墨水屏的设备，进入或回到全屏时整屏刷新一次" else "省电、过热或关闭动画时停止位移",
-            value = if (eink) "静态绘制" else "每分钟像素位移"
+            title = stringResource(R.string.me_standby_ghost_title),
+            meta = if (eink) {
+                stringResource(R.string.me_standby_ghost_eink)
+            } else {
+                stringResource(R.string.me_standby_ghost_dynamic)
+            },
+            value = if (eink) {
+                stringResource(R.string.me_standby_ghost_static_value)
+            } else {
+                stringResource(R.string.me_standby_ghost_dynamic_value)
+            }
         )
         V2MeDivider(palette)
-        V2MeRow(palette, title = "常亮", meta = "全屏期间不熄屏，也不在后台刷新", value = "仅全屏时")
+        V2MeRow(
+            palette,
+            title = stringResource(R.string.me_standby_awake_title),
+            meta = stringResource(R.string.me_standby_awake_meta),
+            value = stringResource(R.string.me_standby_awake_value)
+        )
     }
     if (pickAppearance) {
         V2MeChoiceDialog(
-            "外观", LedgerAppearance.entries, appearance, { it.label },
+            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { pickAppearance = false },
             onSelect = { pickAppearance = false; actions.onAppearanceChange(it) }
         )

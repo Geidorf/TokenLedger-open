@@ -48,7 +48,7 @@ beforeEach(() => {
         return view;
       }
       case 'delete_alert_webhook':
-        view = { ...view, endpoints: [] };
+        view = { ...view, endpoints: (view.endpoints as WebhookEndpoint[]).filter((item) => item.id !== payload.id) };
         return view;
       case 'test_alert_webhook':
         return testResult;
@@ -161,5 +161,42 @@ describe('AlertWebhookCard', () => {
       });
     });
     expect(screen.getByRole('note').textContent).toContain('用量异常');
+  });
+
+  it('requires inline confirmation and preserves keyboard focus across cancel, escape, blur and delete', async () => {
+    const second = { ...ENDPOINT, id: 'wh-2', name: '告警群' };
+    view = { ...view, enabled: true, endpoints: [ENDPOINT, second] };
+    render(<AlertWebhookCard />);
+    const deleteBtn = await screen.findByRole('button', { name: '删除 值班群' });
+
+    // 点击删除 -> 焦点落到取消按钮且不发删除请求
+    fireEvent.click(deleteBtn);
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'delete_alert_webhook')).toBe(false);
+    const cancelBtn = screen.getByRole('button', { name: '取消' });
+    expect(document.activeElement).toBe(cancelBtn);
+
+    // 点击取消 -> 焦点回到原删除按钮
+    fireEvent.click(cancelBtn);
+    expect(screen.queryByRole('button', { name: '确认删除 值班群' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '删除 值班群' }));
+
+    // 按 Escape -> 退出确认并归还删除按钮焦点
+    fireEvent.click(screen.getByRole('button', { name: '删除 值班群' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: '取消' }), { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: '确认删除 值班群' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '删除 值班群' }));
+
+    // 焦点移出确认组 -> 自动收起待确认态
+    fireEvent.click(screen.getByRole('button', { name: '删除 值班群' }));
+    fireEvent.focusIn(screen.getByLabelText('Webhook 平台'));
+    expect(screen.queryByRole('button', { name: '确认删除 值班群' })).toBeNull();
+
+    // 确认删除第一项 -> 焦点落到相邻项稳定按钮（不掉到 body）
+    fireEvent.click(screen.getByRole('button', { name: '删除 值班群' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除 值班群' }));
+    await waitFor(() => {
+      expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'delete_alert_webhook')).toBe(true);
+    });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '测试发送到 告警群' })));
   });
 });

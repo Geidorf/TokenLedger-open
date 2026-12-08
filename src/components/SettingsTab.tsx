@@ -85,6 +85,7 @@ export function SettingsTab(props: SettingsTabProps) {
   // 「已整理」 badge on 「模型价格」 (T10.202).
   const [priceMigrationNoticeOpen, setPriceMigrationNoticeOpen] = useState(false);
   const [navigationRequest, setNavigationRequest] = useState(0);
+  const previousSectionRef = useRef(activeSection);
   const focusSectionAfterNavigation = useRef(false);
   const pendingExternalAnchor = useRef<string | null>(null);
   const onSettingsAnchorHandledRef = useRef(props.onSettingsAnchorHandled);
@@ -137,7 +138,12 @@ export function SettingsTab(props: SettingsTabProps) {
   }, [props.settingsAnchor]);
   useEffect(() => {
     const content = document.querySelector<HTMLElement>(".app-content");
-    if (content) content.scrollTop = 0;
+    // 只有真正切换到不同设置分区时才回到顶部；同分区内刷新、重点当前目录项或同锚点触发时
+    // 保留当前滚动位置，不打断浏览。
+    if (previousSectionRef.current !== activeSection) {
+      previousSectionRef.current = activeSection;
+      if (content) content.scrollTop = 0;
+    }
     if (
       pendingExternalAnchor.current &&
       pendingExternalAnchor.current !== activeSection
@@ -160,6 +166,7 @@ export function SettingsTab(props: SettingsTabProps) {
       window.history.pushState(null, "", `#${id}`);
     focusSectionAfterNavigation.current = false;
     pendingExternalAnchor.current = null;
+    if (id === activeSection) return;
     setActiveSection(id);
     setNavigationRequest((value) => value + 1);
   };
@@ -208,8 +215,8 @@ export function SettingsTab(props: SettingsTabProps) {
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  <strong>{destination.label}</strong>
-                  <small>{destination.description}</small>
+                  <strong>{t(destination.labelKey)}</strong>
+                  <small>{t(destination.descriptionKey)}</small>
                 </span>
                 {status && (
                   <em

@@ -1,5 +1,6 @@
 import type {
   CacheSavings,
+  CustomDateRange,
   CacheSavingsPriceBasis,
   ComparisonDeltaMetric,
   ComparisonSeriesPoint,
@@ -12,8 +13,9 @@ import type {
   UsageComparison,
   UsageDetailsResponse,
 } from '../../types';
-import { isRecord } from './internal';
+import { isRecord } from '../typeGuards';
 import { t } from '../../i18n';
+import { localDateKey } from '../localDate';
 
 type GenerationRef = { current: number };
 
@@ -156,6 +158,21 @@ const QUERY_RANGES = new Set(['today', 'week', 'month', 'year', 'all', 'custom']
 const ISO_DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** 与 Rust `MAX_CUSTOM_RANGE_DAYS` 一致：日桶轴最多 731 个，够复盘一整年并对比上一年。 */
 export const MAX_CUSTOM_RANGE_DAYS = 731;
+/**
+ * 两个自定义范围是否相同（含「都没选」）。
+ *
+ * 这段判等此前在 `useStats`、`DashboardTab`、`BehaviorAnalysisView` 各写一份。三份**目前**等价，
+ * 但 `null` 的处理写法不同（`!left || !right` 早退 vs `left?.start === right?.start`），
+ * 而它决定的是「范围切换时是否复用屏幕上那一帧」——一次手滑改成 `left?.start === right?.start ||
+ * !left` 就会让「从自定义切回预设」保留旧帧。判等归契约层，三处只 import。
+ */
+export function sameCustomRange(left: CustomDateRange | null, right: CustomDateRange | null): boolean {
+  if (!left || !right) return left === right;
+  return left.start === right.start && left.end === right.end;
+}
+
+export type CustomRangeErrorCode = 'missing' | 'format' | 'order' | 'future' | 'too-long';
+export type CustomRangeValidation = { ok: true } | { ok: false; code: CustomRangeErrorCode };
 const utf8Encoder = new TextEncoder();
 
 /** `YYYY-MM-DD` 且是真实存在的公历日期时返回其 UTC 零点毫秒数，否则 null。 */
@@ -172,6 +189,17 @@ export function isoCalendarDayValue(value: unknown): number | null {
   return time;
 }
 
+/** 校验自定义范围；todayIso 是允许的最晚开始日期（与 UI 历史行为一致）。 */
+export function validateCustomRange({ start, end, todayIso }: { start: unknown; end: unknown; todayIso: string }): CustomRangeValidation {
+  if (typeof start !== 'string' || typeof end !== 'string' || !start || !end) return { ok: false, code: 'missing' };
+  if (isoCalendarDayValue(start) === null || isoCalendarDayValue(end) === null) return { ok: false, code: 'format' };
+  if (start > todayIso) return { ok: false, code: 'future' };
+  const span = customRangeSpanDays(start, end);
+  if (span === null) return { ok: false, code: 'order' };
+  if (span > MAX_CUSTOM_RANGE_DAYS) return { ok: false, code: 'too-long' };
+  return { ok: true };
+}
+
 /** 闭区间天数（两端都算）；任一端无效或 end 早于 start 时返回 null。 */
 export function customRangeSpanDays(start: unknown, end: unknown): number | null {
   const startValue = isoCalendarDayValue(start);
@@ -183,14 +211,17 @@ export function customRangeSpanDays(start: unknown, end: unknown): number | null
 function normalizeCustomBounds(value: Record<string, unknown>): { start: string; end: string } {
   const start = typeof value.start === 'string' ? trimAsciiQueryEdges(value.start) : '';
   const end = typeof value.end === 'string' ? trimAsciiQueryEdges(value.end) : '';
-  if (!start || !end) queryFailure('invalid-custom-range', '自定义范围需要开始与结束日期');
-  if (isoCalendarDayValue(start) === null || isoCalendarDayValue(end) === null) {
-    queryFailure('invalid-custom-range', '自定义范围日期必须是有效的 YYYY-MM-DD');
-  }
-  const span = customRangeSpanDays(start, end);
-  if (span === null) queryFailure('invalid-custom-range', '自定义范围的结束日期不能早于开始日期');
-  if (span > MAX_CUSTOM_RANGE_DAYS) {
-    queryFailure('invalid-custom-range', `自定义范围最多 ${MAX_CUSTOM_RANGE_DAYS} 天`);
+  // 主机本地日历日只有一个实现（`localDateKey`）：拼错一处就会让「未来日期」判定错一天。
+  const validation = validateCustomRange({ start, end, todayIso: localDateKey(new Date()) });
+  if (!validation.ok) {
+    const message: Record<CustomRangeErrorCode, string> = {
+      missing: '自定义范围需要开始与结束日期',
+      format: '自定义范围日期必须是有效的 YYYY-MM-DD',
+      order: '自定义范围的结束日期不能早于开始日期',
+      future: '自定义范围不能晚于今天',
+      'too-long': `自定义范围最多 ${MAX_CUSTOM_RANGE_DAYS} 天`,
+    };
+    queryFailure('invalid-custom-range', message[validation.code]);
   }
   return { start, end };
 }
@@ -273,6 +304,14 @@ function normalizeDimension(
  * Canonicalize the shared desktop/native/cloud query boundary. This accepts
  * singular aliases only for backwards-compatible readers; new producers use
  * the plural fields returned here.
+ */
+/**
+ * 把一次请求的维度规范化成查询身份。
+ *
+ * **省略即中性**：`machines` / `tools` / `models` 不给就是不筛，`search` 不给就是不搜，
+ * `tokenMode` 不给就是 `'effective'`（本项目的口径铁律）。所以调用点只写**本次真正变化的维度**——
+ * 把 `tools: []`、`search: null`、`tokenMode: 'effective'` 一遍遍写出来，等于把默认值抄到各处，
+ * 改口径时又得全找一遍。`devMock` 例外：它模拟的是线上输入，保留完整形状。
  */
 export function normalizeStatsQuery(value: unknown): StatsQueryContext {
   if (!isRecord(value)) queryFailure('invalid-query-type', '查询上下文必须是对象');

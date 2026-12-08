@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.LedgerDashboardV2Screen
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -46,7 +47,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,14 +74,15 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2LoginIntro
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
+import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
 import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import com.jeidorf.tokenledger.mobile.widget.WidgetScheduler
 import com.jeidorf.tokenledger.mobile.widget.WidgetConfigStore
 import com.jeidorf.tokenledger.mobile.widget.shouldCancelWidgetRefresh
+import com.jeidorf.tokenledger.mobile.R
 
 class MainActivity : ComponentActivity() {
     private val dashboardViewModel: DashboardViewModel by lazy {
@@ -143,14 +143,7 @@ class MainActivity : ComponentActivity() {
             }
             val configurationOrientation = LocalConfiguration.current.orientation
             val multiWindowMode = isInMultiWindowMode
-            val view = LocalView.current
-            SideEffect {
-                val lightBars = appearance != LedgerAppearance.Dark
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = lightBars
-                    isAppearanceLightNavigationBars = lightBars
-                }
-            }
+            SystemBarsForAppearance(window, appearance)
             LaunchedEffect(forceLandscape, configurationOrientation, multiWindowMode) {
                 val targetOrientation = if (shouldLockSensorLandscape(forceLandscape, multiWindowMode)) {
                     ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -322,7 +315,7 @@ private fun TokenLedgerApp(
             LoginScreen(
                 palette = v2Palette(appearance),
                 loading = state.loginLoading,
-                error = state.userVisibleError,
+                error = state.userVisibleError(androidx.compose.ui.platform.LocalContext.current.resources),
                 onLogin = viewModel::signIn
             )
         }
@@ -501,7 +494,11 @@ private fun LoginScreen(
                                 } else {
                                     Icons.Default.Visibility
                                 },
-                                contentDescription = if (passwordVisible) "隐藏密码" else "显示密码"
+                                contentDescription = if (passwordVisible) {
+                                    stringResource(R.string.login_hide_password)
+                                } else {
+                                    stringResource(R.string.login_show_password)
+                                }
                             )
                         }
                     },

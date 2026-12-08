@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import com.jeidorf.tokenledger.mobile.toolChartSlot
 import com.jeidorf.tokenledger.mobile.ui.sources.V2SourceTile
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -59,29 +60,34 @@ import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.QuotaWindowStatus
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
-import com.jeidorf.tokenledger.mobile.localizedWindowLabel
 import com.jeidorf.tokenledger.mobile.quotaProviderCanonicalName
 import com.jeidorf.tokenledger.mobile.quotaCacheTimestamp
 import com.jeidorf.tokenledger.mobile.quotaCardPresentation
 import com.jeidorf.tokenledger.mobile.quotaFullTimestamp
-import com.jeidorf.tokenledger.mobile.quotaRecoveryGuidance
+import com.jeidorf.tokenledger.mobile.quotaRecoveryGuide
 import com.jeidorf.tokenledger.mobile.quotaSeverityForFraction
+import com.jeidorf.tokenledger.mobile.QuotaProviderHeadline
 import com.jeidorf.tokenledger.mobile.quotaValueLabel
 import com.jeidorf.tokenledger.mobile.quotaWindowAccessibilityDescription
+import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderWindowLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2BadgeTone
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2StatusBadge
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2Capability
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaReason
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2Scope
+import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
+import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
-import com.jeidorf.tokenledger.mobile.localizedLabel
 import java.time.Instant
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.QuotaValueText
+import com.jeidorf.tokenledger.mobile.quotaValueText
+import com.jeidorf.tokenledger.mobile.render
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 internal fun V2ProviderCard(
@@ -94,11 +100,13 @@ internal fun V2ProviderCard(
     val motion = ledgerMotionEnabled(palette.isEInk)
     val now = Instant.ofEpochMilli(available.evaluatedAtEpochMillis)
     val presentation = quotaCardPresentation(provider, now, available.showingCachedData)
-    val providerName = provider.localizedDisplayName()
+    val androidRes = LocalContext.current.resources
+    val providerName = provider.renderDisplayName(androidRes)
     val largeText = LocalDensity.current.fontScale >= 1.5f
     // 历史组标题已说明全局状态；历史窗口在行内各自说明状态和观测时间。
     // 只有混合、授权或错误等不能由窗口行概括的来源状态才显示卡片徽标。
-    val showProviderHeadline = presentation.headline !in setOf("历史数据", "本机历史快照")
+    val showProviderHeadline = presentation.headline !is QuotaProviderHeadline.Historical &&
+        presentation.headline !is QuotaProviderHeadline.CachedSnapshot
     V2Card(palette) {
         val badgeTone = when (presentation.status) {
             QuotaProviderStatus.Ok -> V2BadgeTone.Positive
@@ -116,16 +124,24 @@ internal fun V2ProviderCard(
                 )
                 if (showProviderHeadline) V2StatusBadge(
                     palette = palette,
-                    label = presentation.headline,
+                    label = presentation.headline.renderLabel(androidRes),
                     tone = badgeTone
                 )
                 TextButton(
                     onClick = { expanded = !expanded },
                     modifier = Modifier.align(Alignment.End).heightIn(min = V2_CONTROL_HEIGHT)
-                        .semantics { stateDescription = if (expanded) "详情已展开" else "详情已收起"; contentDescription = "$providerName 详情" }
+                        .semantics {
+                            stateDescription = if (expanded) {
+                                androidRes.getString(R.string.quota_details_expanded)
+                            } else {
+                                androidRes.getString(R.string.quota_details_collapsed)
+                            }
+                            contentDescription = androidRes.getString(R.string.quota_provider_details_aria, providerName)
+                        }
                 ) {
                     V2StableChoiceText(
-                        listOf("详情", "收起"), if (expanded) "收起" else "详情",
+                        listOf(androidRes.getString(R.string.quota_details_action), androidRes.getString(R.string.quota_collapse_action)),
+                        if (expanded) androidRes.getString(R.string.quota_collapse_action) else androidRes.getString(R.string.quota_details_action),
                         TextStyle(fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center), palette.blue
                     )
                 }
@@ -145,7 +161,7 @@ internal fun V2ProviderCard(
                     )
                     if (showProviderHeadline) V2StatusBadge(
                         palette = palette,
-                        label = presentation.headline,
+                        label = presentation.headline.renderLabel(androidRes),
                         tone = badgeTone
                     )
                 }
@@ -153,10 +169,18 @@ internal fun V2ProviderCard(
                 TextButton(
                     onClick = { expanded = !expanded },
                     modifier = Modifier.width(maxOf(64f, 48f * LocalDensity.current.fontScale).dp).heightIn(min = V2_CONTROL_HEIGHT)
-                        .semantics { stateDescription = if (expanded) "详情已展开" else "详情已收起"; contentDescription = "$providerName 详情" }
+                        .semantics {
+                            stateDescription = if (expanded) {
+                                androidRes.getString(R.string.quota_details_expanded)
+                            } else {
+                                androidRes.getString(R.string.quota_details_collapsed)
+                            }
+                            contentDescription = androidRes.getString(R.string.quota_provider_details_aria, providerName)
+                        }
                 ) {
                     V2StableChoiceText(
-                        listOf("详情", "收起"), if (expanded) "收起" else "详情",
+                        listOf(androidRes.getString(R.string.quota_details_action), androidRes.getString(R.string.quota_collapse_action)),
+                        if (expanded) androidRes.getString(R.string.quota_collapse_action) else androidRes.getString(R.string.quota_details_action),
                         TextStyle(fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center), palette.blue
                     )
                 }
@@ -168,9 +192,9 @@ internal fun V2ProviderCard(
         }
         if (provider.windows.isEmpty() || (provider.status != QuotaProviderStatus.Ok &&
             provider.reasonCode !in setOf(null, "observation_stale", "reset_elapsed"))) {
-            val reason = if (provider.reasonCode == "upstream_unavailable" && provider.scope != QuotaScope.ApiOrganization) "额度来源暂不可用" else v2QuotaReason(provider.reasonCode, provider.scope)
+            val reason = if (provider.reasonCode == "upstream_unavailable" && provider.scope != QuotaScope.ApiOrganization) androidRes.getString(R.string.quota_source_unavailable) else quotaReasonText(provider.reasonCode, provider.scope).render(androidRes)
             Text(reason, color = palette.muted, fontSize = LedgerFont.label)
-            Text(quotaRecoveryGuidance(provider), color = palette.muted, fontSize = LedgerFont.label)
+            Text(quotaRecoveryGuide(provider).render(androidRes), color = palette.muted, fontSize = LedgerFont.label)
         }
         AnimatedVisibility(
             visible = expanded,
@@ -189,6 +213,8 @@ internal fun V2ProviderCard(
 
 @Composable
 internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaProviderEnvelope, available: QuotaUiState.Available) {
+    val androidRes = LocalContext.current.resources
+    val providerName = provider.renderDisplayName(androidRes)
     var diagnosticsExpanded by rememberSaveable(provider.providerId) { mutableStateOf(false) }
     Column(
         Modifier
@@ -201,7 +227,7 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
     ) {
         if (provider.status != QuotaProviderStatus.Ok &&
             provider.reasonCode !in setOf(null, "observation_stale", "reset_elapsed") && provider.windows.isNotEmpty()) {
-            val reason = if (provider.reasonCode == "upstream_unavailable" && provider.scope != QuotaScope.ApiOrganization) "额度来源暂不可用" else v2QuotaReason(provider.reasonCode, provider.scope)
+            val reason = if (provider.reasonCode == "upstream_unavailable" && provider.scope != QuotaScope.ApiOrganization) androidRes.getString(R.string.quota_source_unavailable) else quotaReasonText(provider.reasonCode, provider.scope).render(androidRes)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -212,18 +238,18 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(reason, color = palette.amber, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium)
-                Text(quotaRecoveryGuidance(provider), color = palette.muted, fontSize = LedgerFont.caption)
+                Text(quotaRecoveryGuide(provider).render(androidRes), color = palette.muted, fontSize = LedgerFont.caption)
             }
         }
         provider.reasonCode?.let { reasonCode ->
-            Text("原因：${v2QuotaReason(reasonCode, provider.scope)}", color = palette.amber, fontSize = LedgerFont.caption)
+            Text(androidRes.getString(R.string.quota_reason, quotaReasonText(reasonCode, provider.scope).render(androidRes)), color = palette.amber, fontSize = LedgerFont.caption)
         }
         TextButton(
             onClick = { diagnosticsExpanded = !diagnosticsExpanded },
             modifier = Modifier.heightIn(min = 36.dp)
         ) {
             Text(
-                if (diagnosticsExpanded) "收起诊断信息" else "查看诊断信息",
+                if (diagnosticsExpanded) androidRes.getString(R.string.quota_diagnostics_hide) else androidRes.getString(R.string.quota_diagnostics_show),
                 color = palette.blue,
                 fontSize = LedgerFont.label,
                 fontWeight = FontWeight.Medium
@@ -238,25 +264,26 @@ internal fun V2QuotaProviderDetails(palette: MobileV2Palette, provider: QuotaPro
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("${v2Scope(provider.scope)} · ${v2Capability(provider.capability)}", color = palette.muted, fontSize = LedgerFont.caption)
-                Text("云端投影 ${quotaFullTimestamp(available.snapshot.generatedAt)}", color = palette.muted, fontSize = LedgerFont.caption)
-                Text("本机缓存 ${quotaCacheTimestamp(available.savedAtEpochMillis)}", color = palette.muted, fontSize = LedgerFont.caption)
+                Text("${provider.scope.render(androidRes)} · ${provider.capability.render(androidRes)}", color = palette.muted, fontSize = LedgerFont.caption)
+                Text(androidRes.getString(R.string.quota_cloud_projection, quotaFullTimestamp(available.snapshot.generatedAt) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
+                Text(androidRes.getString(R.string.quota_local_cache, quotaCacheTimestamp(available.savedAtEpochMillis) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
                 provider.windows.forEach { window ->
-                    Text(window.localizedWindowLabel(provider.localizedDisplayName()), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.Medium)
+                    Text(window.renderWindowLabel(androidRes, providerName), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.Medium)
+                    val sourceLabel = when (window.source) {
+                        QuotaSource.OfficialApi -> androidRes.getString(R.string.quota_source_official_api)
+                        QuotaSource.LocalAuthorized -> androidRes.getString(R.string.quota_source_local_authorized)
+                        QuotaSource.Manual -> androidRes.getString(R.string.quota_source_manual)
+                    }
                     Text(
-                        "来源：${when (window.source) {
-                            QuotaSource.OfficialApi -> "官方 API"
-                            QuotaSource.LocalAuthorized -> "本地授权来源"
-                            QuotaSource.Manual -> "手工配置"
-                        }}",
+                        androidRes.getString(R.string.quota_source_prefix, sourceLabel),
                         color = palette.muted,
                         fontSize = LedgerFont.caption
                     )
-                    Text("观测 ${quotaFullTimestamp(window.observedAt)}", color = palette.muted, fontSize = LedgerFont.caption)
-                    Text("抓取／读取 ${quotaFullTimestamp(window.fetchedAt)}", color = palette.muted, fontSize = LedgerFont.caption)
-                    Text("重置 ${quotaFullTimestamp(window.resetsAt)}", color = palette.muted, fontSize = LedgerFont.caption)
+                    Text(androidRes.getString(R.string.quota_observed_at, quotaFullTimestamp(window.observedAt) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
+                    Text(androidRes.getString(R.string.quota_fetched_at, quotaFullTimestamp(window.fetchedAt) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
+                    Text(androidRes.getString(R.string.quota_resets_at, quotaFullTimestamp(window.resetsAt) ?: androidRes.getString(R.string.common_unknown)), color = palette.muted, fontSize = LedgerFont.caption)
                 }
-                if (provider.windows.isEmpty()) Text("来源观测与抓取时间未知", color = palette.muted, fontSize = LedgerFont.caption)
+                if (provider.windows.isEmpty()) Text(androidRes.getString(R.string.quota_times_unknown), color = palette.muted, fontSize = LedgerFont.caption)
             }
         }
     }
@@ -271,10 +298,19 @@ internal fun V2ProviderWindowRow(
 ) {
     val window = presentation.window
     val value = presentation.value
-    val name = window.localizedWindowLabel(provider.localizedDisplayName())
-    val resetText = "${if (value == null) "上次记录重置" else "重置"} ${quotaFullTimestamp(window.resetsAt)}"
-    val compactResetText =
-        "${if (value == null) "上次记录重置" else "重置"} ${v2RelativeReset(window.resetsAt, LocalLedgerNow.current())}"
+    val androidRes = LocalContext.current.resources
+    val providerName = provider.renderDisplayName(androidRes)
+    val name = window.renderWindowLabel(androidRes, providerName)
+    val resetsAt = quotaFullTimestamp(window.resetsAt) ?: androidRes.getString(R.string.common_unknown)
+    val cardLook = ResourceTextLookup(androidRes)
+    val resetPrefixRes = if (value == null) R.string.quota_reset_last_known else R.string.quota_reset_prefix
+    val resetText = cardLook.text(R.string.quota_reset_full, cardLook.text(resetPrefixRes), resetsAt)
+    val compactResetText = cardLook.text(
+        R.string.quota_reset_full,
+        cardLook.text(resetPrefixRes),
+        v2RelativeReset(window.resetsAt, LocalLedgerNow.current(), cardLook)
+            ?: androidRes.getString(R.string.common_unknown)
+    )
     val severity = (value as? QuotaDisplayValue.Progress)
         ?.let { quotaSeverityForFraction(v2QuotaRemainingFraction(it)) }
     val now = LocalLedgerNow.current()
@@ -288,7 +324,7 @@ internal fun V2ProviderWindowRow(
         ?.let { quotaPaceRemainingFraction(window.windowMinutes, window.resetsAt, now) }
     // 匀速线只画在画布上，读屏要靠这里的文字拿到同样的比较（父级 clearAndSetSemantics 会吞掉子节点语义）。
     val paceNote = if (remainingFraction != null && pace != null) {
-        quotaPaceAccessibilityNote(remainingFraction, pace)
+        quotaPaceAccessibilityNote(remainingFraction, pace, ResourceTextLookup(androidRes))
     } else null
     val statusColor = when {
         presentation.status == QuotaWindowStatus.Stale ||
@@ -304,9 +340,11 @@ internal fun V2ProviderWindowRow(
             .padding(vertical = 8.dp)
             .clearAndSetSemantics {
                 contentDescription = quotaWindowAccessibilityDescription(
-                    provider.localizedDisplayName(), name, presentation.status.localizedLabel(),
-                    quotaValueLabel(value)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
-                    resetText, quotaFullTimestamp(window.observedAt)
+                    providerName, name, presentation.status.renderLabel(androidRes),
+                    quotaValueLabel(value, androidRes)?.let { label -> severity?.let { androidRes.getString(R.string.quota_value_with_severity, label, androidRes.getString(it.labelRes)) } ?: label },
+                    resetText,
+                    quotaFullTimestamp(window.observedAt) ?: androidRes.getString(R.string.common_unknown),
+                    res = androidRes
                 ) + paceNote?.let { "，$it" }.orEmpty()
             },
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -351,7 +389,7 @@ internal fun V2ProviderWindowRow(
         ) {
             severity?.let {
                 Text(
-                    it.label,
+                    androidRes.getString(it.labelRes),
                     color = statusColor,
                     style = LedgerType.caption
                 )
@@ -365,9 +403,9 @@ internal fun V2ProviderWindowRow(
                 Text("·", color = palette.faint, style = LedgerType.caption)
                 Text(
                     if (presentation.status == QuotaWindowStatus.Stale) {
-                        "历史数据 · 观测 ${v2ShortDateTime(window.observedAt)}"
+                        androidRes.getString(R.string.quota_history_observed, v2ShortDateTime(window.observedAt, androidRes))
                     } else {
-                        presentation.status.localizedLabel()
+                        presentation.status.renderLabel(androidRes)
                     },
                     color = statusColor,
                     style = LedgerType.caption
@@ -382,17 +420,26 @@ internal data class QuotaHeadlinePresentation(
     val qualifier: String?
 )
 
-/** 把「可用」从真实额度值中拆成次级标签；原始值仍由 quotaValueLabel 统一格式化。 */
+/**
+ * 把「可用」从真实额度值中拆成次级标签（ADR-ARCH-256）。
+ *
+ * 判断只看 `QuotaValueText` 的**语义**，不再对渲染好的中文做 `startsWith("可用 ")` /
+ * `removePrefix("可用 ")`——那种写法在英文界面下（`5 h available`）会整个失效。
+ */
 internal fun quotaHeadlinePresentation(
     value: QuotaDisplayValue?,
-    status: QuotaWindowStatus
+    status: QuotaWindowStatus,
+    statusLabel: String,
+    res: android.content.res.Resources
 ): QuotaHeadlinePresentation {
-    val raw = quotaValueLabel(value) ?: status.localizedLabel()
-    return if (raw.startsWith("可用 ")) {
-        QuotaHeadlinePresentation(primary = raw.removePrefix("可用 "), qualifier = "可用")
-    } else {
-        QuotaHeadlinePresentation(primary = raw, qualifier = null)
+    val text = quotaValueText(value)
+    if (text is QuotaValueText.Available) {
+        return QuotaHeadlinePresentation(
+            primary = text.amount.render(res),
+            qualifier = res.getString(R.string.quota_value_available_word)
+        )
     }
+    return QuotaHeadlinePresentation(primary = text?.render(res) ?: statusLabel, qualifier = null)
 }
 
 @Composable
@@ -402,7 +449,8 @@ private fun V2QuotaHeadlineValue(
     status: QuotaWindowStatus,
     statusColor: Color
 ) {
-    val presentation = quotaHeadlinePresentation(value, status)
+    val res = LocalContext.current.resources
+    val presentation = quotaHeadlinePresentation(value, status, status.renderLabel(res), res)
     when (value) {
         is QuotaDisplayValue.Progress -> {
             V2QuotaHeadlineWithQualifier(palette, presentation, LedgerType.numM)

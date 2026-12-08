@@ -1,15 +1,17 @@
 import { EyeOff, ShieldCheck, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t, useLang } from '../../i18n';
-import type { ToastType } from '../../types';
-import { errorText } from './api';
+import { useVisiblePoll } from '../../hooks/useVisiblePoll';
+import { userFacingErrorText } from '../../utils/errorText';
 import { contentSamplingApi } from './contentSamplingApi';
 import type { ContentSamplingInput, ContentSamplingMode, ContentSamplingStatus } from './types';
 import { useModalFocus } from './useModalFocus';
+import { ModalDialogShell } from '../../components/ModalDialogShell';
 import './contentSampling.css';
+import type { GatewayNotify } from './types';
 
-export const CONTENT_SAMPLING_POLL_MS = 5000;
+const CONTENT_SAMPLING_POLL_MS = 5000;
 
 export interface SamplingController {
   status: ContentSamplingStatus | null;
@@ -35,7 +37,7 @@ export function useContentSamplingStatus(enabled = true): SamplingController {
       setStatus(next);
       setError(next.error);
     } catch (reason) {
-      if (mine === generation.current) setError(errorText(reason));
+      if (mine === generation.current) setError(userFacingErrorText(reason));
     } finally {
       if (mine === generation.current) inFlight.current = false;
     }
@@ -48,14 +50,7 @@ export function useContentSamplingStatus(enabled = true): SamplingController {
     setError(next.error);
   }, []);
 
-  useEffect(() => {
-    if (!enabled) return undefined;
-    void refresh();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') void refresh();
-    }, CONTENT_SAMPLING_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [enabled, refresh]);
+  useVisiblePoll(refresh, { intervalMs: CONTENT_SAMPLING_POLL_MS, enabled, immediate: true });
 
   return { status, error, refresh, replace };
 }
@@ -72,18 +67,21 @@ function Modal({ title, description, busy, onClose, children }: {
   const descriptionId = useId();
   useModalFocus(dialog, onClose);
   return createPortal(
-    <div className="modal-overlay confirm-overlay" data-gateway-modal role="presentation" onClick={(event) => {
-      if (event.target === event.currentTarget && !busy) onClose();
-    }}>
-      <section ref={dialog} tabIndex={-1} className="modal-content confirm-dialog content-sampling-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}>
-        <div className="confirm-dialog-icon" aria-hidden="true"><ShieldCheck className="h-5 w-5" /></div>
-        <div className="confirm-dialog-copy">
-          <h2 id={titleId} className="confirm-dialog-title">{title}</h2>
-          {description && <p id={descriptionId} className="confirm-dialog-description">{description}</p>}
-          {children}
-        </div>
-      </section>
-    </div>,
+    <ModalDialogShell
+      title={title}
+      titleId={titleId}
+      describedBy={description ? descriptionId : undefined}
+      role="alertdialog"
+      variantClass="content-sampling-dialog"
+      icon={<ShieldCheck className="h-5 w-5" />}
+      busy={busy}
+      onClose={onClose}
+      sectionRef={dialog}
+      overlayAttrs={{ 'data-gateway-modal': true }}
+    >
+      {description && <p id={descriptionId} className="confirm-dialog-description">{description}</p>}
+      {children}
+    </ModalDialogShell>,
     document.body,
   );
 }
@@ -93,7 +91,7 @@ type Dialog = 'enable' | 'stop' | 'delete' | null;
 export function ContentSamplingPanel({ compact = false, controller, onNotify }: {
   compact?: boolean;
   controller?: SamplingController;
-  onNotify?: (type: ToastType, text: string) => void;
+  onNotify?: GatewayNotify;
 }) {
   useLang();
   const ownSampling = useContentSamplingStatus(controller == null);
@@ -141,7 +139,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
       setDialog(null);
       onNotify?.('success', success);
     } catch (reason) {
-      setFormError(errorText(reason));
+      setFormError(userFacingErrorText(reason));
     } finally {
       setBusy(false);
     }

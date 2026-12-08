@@ -1,10 +1,11 @@
+import { errorText } from '../../utils/errorText';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocus } from './useModalFocus';
-import { Check, Copy, X } from 'lucide-react';
-import '../../prototypes/model-workspace-prototype.css';
+import { AlertCircle, Check, Copy, X } from 'lucide-react';
+import '../../styles/model-workspace.css';
 import './gateway.css';
-import { BrandIcon } from '../../prototypes/prototypeKit';
+import { BrandIcon } from '../../components/kit';
 import { presetFor } from './presets';
 import { t, useLang } from '../../i18n';
 
@@ -43,23 +44,90 @@ async function writeClipboard(text: string): Promise<boolean> {
 }
 
 export function CopyButton({ text, label, children }: { text: string; label: string; children?: ReactNode }) {
-  const [copied, setCopied] = useState(false);
+  useLang();
+  const [feedback, setFeedback] = useState<{ status: 'idle' | 'copied' | 'failed'; seq: number }>({
+    status: 'idle',
+    seq: 0,
+  });
+  const [announcement, setAnnouncement] = useState('');
+  const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
+  const announceFrameRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1200);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (announceFrameRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(announceFrameRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (feedback.status === 'idle') {
+      setAnnouncement('');
+      return undefined;
+    }
+    const nextMessage = feedback.status === 'copied'
+      ? t('ui.copy.copied')
+      : t('ui.copy.failed', { error: t('ui.copy.clipboardFailed') });
+    // 连续点击产生同状态时先清空再在下帧写入，确保 aria-live 屏幕阅读器重新播报。
+    setAnnouncement('');
+    if (typeof requestAnimationFrame === 'function') {
+      announceFrameRef.current = requestAnimationFrame(() => {
+        announceFrameRef.current = null;
+        if (mountedRef.current) setAnnouncement(nextMessage);
+      });
+    } else {
+      setAnnouncement(nextMessage);
+    }
+    const timer = window.setTimeout(() => {
+      setFeedback((current) => (current.seq === feedback.seq ? { status: 'idle', seq: current.seq } : current));
+    }, feedback.status === 'copied' ? 1200 : 2800);
+    return () => {
+      window.clearTimeout(timer);
+      if (announceFrameRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(announceFrameRef.current);
+        announceFrameRef.current = null;
+      }
+    };
+  }, [feedback]);
+
+  const title = feedback.status === 'copied'
+    ? t('ui.copy.copied')
+    : feedback.status === 'failed'
+      ? t('ui.copy.failed', { error: t('ui.copy.clipboardFailed') })
+      : label;
+
   return (
-    <button
-      type="button"
-      className={children ? 'mw-btn is-ghost' : 'mw-icon-btn'}
-      aria-label={label}
-      title={label}
-      onClick={() => { void writeClipboard(text).then(setCopied); }}
-    >
-      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-      {children}
-    </button>
+    <>
+      <button
+        type="button"
+        className={children ? 'mw-btn is-ghost' : 'mw-icon-btn'}
+        aria-label={label}
+        title={title}
+        data-copy-state={feedback.status}
+        onClick={() => {
+          const requestId = ++requestSeqRef.current;
+          void writeClipboard(text).then((ok) => {
+            if (!mountedRef.current || requestSeqRef.current !== requestId) return;
+            setFeedback((current) => ({
+              status: ok ? 'copied' : 'failed',
+              seq: current.seq + 1,
+            }));
+          });
+        }}
+      >
+        {feedback.status === 'copied'
+          ? <Check className="h-3.5 w-3.5 tl-check-pop" aria-hidden="true" />
+          : feedback.status === 'failed'
+            ? <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+        {children}
+      </button>
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
+    </>
   );
 }
 
@@ -83,7 +151,7 @@ export function RevealCopyButton({ resolve, label, children }: { resolve: () => 
       setError(ok ? '' : t('ui.copy.clipboardFailed'));
       setState(ok ? 'copied' : 'failed');
     } catch (cause) {
-      setError(typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : t('ui.copy.readFailed'));
+      setError(errorText(cause, t('ui.copy.readFailed')));
       setState('failed');
     }
   };

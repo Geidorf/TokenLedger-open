@@ -201,10 +201,15 @@ pub(crate) fn configured_codex_roots(entries: &[String], home: &Path) -> Vec<Pat
     roots
 }
 
-pub(crate) fn discover_codex_log_roots_in(home: &Path) -> Vec<PathBuf> {
+/// `home` 下的全部 Codex 会话根。`extra_app_data_dirs` 是本机 `%APPDATA%` /
+/// `$XDG_CONFIG_HOME` 给出的额外目录：调用方显式传入，按 home 推导的部分才保持纯净。
+pub(crate) fn discover_codex_log_roots_in(
+    home: &Path,
+    extra_app_data_dirs: &[PathBuf],
+) -> Vec<PathBuf> {
     let mut roots = codex_home_session_roots(&home.join(".codex")).to_vec();
     roots.extend(discover_multica_codex_roots_in(home));
-    roots.extend(super::cindy::cindy_codex_roots_in(home));
+    roots.extend(super::cindy::cindy_codex_roots(home, extra_app_data_dirs));
     roots
 }
 
@@ -1219,7 +1224,10 @@ pub(crate) fn scan_codex(
     let home = get_home_dir();
     let mut roots = codex_home_session_roots(&home.join(".codex")).to_vec();
     roots.extend(multica.roots);
-    roots.extend(super::cindy::cindy_codex_roots_in(&home));
+    roots.extend(super::cindy::cindy_codex_roots(
+        &home,
+        &super::cindy::cindy_env_app_data_dirs(),
+    ));
     roots.extend(configured_codex_roots(extra_codex_dirs, &home));
     let machine_id = crate::device_identity::for_db_or_unknown(db_path);
     let conn = crate::db::get_connection(db_path)?;

@@ -29,6 +29,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.observeChoiceBounds
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2IconAction
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2QuotaStateCard(
@@ -64,8 +66,13 @@ internal fun V2QuotaStateCard(
                     .observeChoiceBounds("refresh", onBounds),
                 border = BorderStroke(1.dp, palette.divider)
             ) {
+        val stateRes = LocalContext.current.resources
                 V2StableChoiceText(
-                    listOf("重新读取", "读取中…", actionLabel),
+                    listOf(
+                        stateRes.getString(R.string.quota_refresh_idle),
+                        stateRes.getString(R.string.quota_refresh_reading),
+                        actionLabel
+                    ),
                     actionLabel,
                     TextStyle(fontSize = LedgerFont.body, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center),
                     palette.text
@@ -87,18 +94,22 @@ internal fun V2QuotaTransportLine(
     refreshing: Boolean,
     onRefresh: () -> Unit
 ) {
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：两句话先算好。
+    val transportRes = LocalContext.current.resources
+    val spoken = transportRes.getString(R.string.quota_transport_a11y, label, timestamp)
+    val visible = transportRes.getString(R.string.quota_transport_visible, label, timestamp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = V2_TOUCH_TARGET)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$label，云端投影 $timestamp"
+                contentDescription = spoken
                 liveRegion = LiveRegionMode.Polite
             },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "$label · $timestamp",
+            visible,
             color = palette.faint,
             fontSize = LedgerFont.caption,
             modifier = Modifier.weight(1f),
@@ -108,7 +119,9 @@ internal fun V2QuotaTransportLine(
         V2IconAction(
             palette = palette,
             icon = Icons.Default.Refresh,
-            contentDescription = if (refreshing) "正在重新读取额度" else "重新读取额度",
+            contentDescription = transportRes.getString(
+                if (refreshing) R.string.quota_refresh_action_busy else R.string.quota_refresh_action
+            ),
             onClick = onRefresh,
             enabled = !refreshing
         )

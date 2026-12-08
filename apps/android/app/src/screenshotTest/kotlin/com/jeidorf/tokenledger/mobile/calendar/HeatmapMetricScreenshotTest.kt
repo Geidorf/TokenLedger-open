@@ -18,7 +18,7 @@ import com.jeidorf.tokenledger.mobile.ui.calendar.heatmapMetricPreviewStats
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun CalendarMetricRequestsDarkScreenshot() {
     val stats = heatmapMetricPreviewStats() ?: return
@@ -32,7 +32,7 @@ fun CalendarMetricRequestsDarkScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true,
     backgroundColor = 0xFFF4F5F7
-)
+, locale = "zh-rCN")
 @Composable
 fun CalendarMetricCostLightScreenshot() {
     val stats = heatmapMetricPreviewStats() ?: return
@@ -46,7 +46,7 @@ fun CalendarMetricCostLightScreenshot() {
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF08090C
-)
+, locale = "zh-rCN")
 @Composable
 fun CalendarMetricCostMissingScreenshot() {
     val stats = heatmapMetricPreviewStats(withCost = false) ?: return
@@ -61,7 +61,7 @@ fun CalendarMetricCostMissingScreenshot() {
     showBackground = true,
     backgroundColor = 0xFFF4F5F7,
     fontScale = 2f
-)
+, locale = "zh-rCN")
 @Composable
 fun CalendarMetricNarrowLargeTextScreenshot() {
     val stats = heatmapMetricPreviewStats() ?: return

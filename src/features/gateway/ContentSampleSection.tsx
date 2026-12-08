@@ -1,7 +1,7 @@
 import { Eye, EyeOff, FileText } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
-import { errorText } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { contentSamplingApi, maskSecrets } from './contentSamplingApi';
 import type { ContentSample } from './types';
 import './contentSampling.css';
@@ -42,7 +42,7 @@ export function ContentSampleSection({ id, read = contentSamplingApi.read }: Con
       const next = await read(id);
       if (mine === generation.current && next.id === id) setSample(next);
     } catch (reason) {
-      if (mine === generation.current) setError(errorText(reason));
+      if (mine === generation.current) setError(userFacingErrorText(reason));
     } finally {
       if (mine === generation.current) setLoading(false);
     }

@@ -42,6 +42,12 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalOpenFirstRunGuide
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptyAction
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptySecondaryButton
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /** 「最近调用」最多列几条（快照本身最多 24 条）。 */
 private const val RECENT_ROWS = 12
@@ -67,7 +73,7 @@ private fun V2RoutingPage(palette: MobileV2Palette, feed: RoutingFeed, spread: B
     val scene = remember(feed.result, now / 1_000L) { feed.result?.let { RoutingSnapshots.merge(it, now) } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         V2RoutingEyebrow(palette, feed, scene)
-        val blocker = routingBlocker(feed, scene)
+        val blocker = routingBlocker(feed, scene, LocalContext.current.resources)
         if (blocker != null) {
             // 桌面还没开路由同步时给接入步骤的入口；外壳没提供引导（单独预览）时不画。
             val openGuide = LocalOpenFirstRunGuide.current
@@ -78,7 +84,7 @@ private fun V2RoutingPage(palette: MobileV2Palette, feed: RoutingFeed, spread: B
                 if (openGuide != null) {
                     V2EmptySecondaryButton(
                         palette,
-                        V2EmptyAction("查看接入步骤", onClick = openGuide),
+                        V2EmptyAction(stringResource(R.string.routing_open_guide), onClick = openGuide),
                         modifier = Modifier.padding(top = 12.dp)
                     )
                 }
@@ -106,28 +112,36 @@ private fun V2RoutingPage(palette: MobileV2Palette, feed: RoutingFeed, spread: B
     }
 }
 
-/** 挡住舞台的原因：标题 + 说明。null 表示可以画舞台。 */
-internal fun routingBlocker(feed: RoutingFeed, scene: RoutingScene?): Pair<String, String>? {
-    if (!feed.signedIn) return "登录后显示路由" to "路由页读取的是你登录的云同步账号下，桌面网关发来的实时路由快照。"
+/** 挡住舞台的原因：标题 + 说明。null 表示可以画舞台。句子进资源（ADR-ARCH-294）。 */
+internal fun routingBlocker(feed: RoutingFeed, scene: RoutingScene?, res: Resources): Pair<String, String>? {
+    if (!feed.signedIn) {
+        return res.getString(R.string.routing_blocked_sign_in_title) to
+            res.getString(R.string.routing_blocked_sign_in_body)
+    }
     if (scene == null) {
         return when (feed.failure) {
-            null -> "正在读取路由…" to "第一次读取需要几秒钟。"
-            RoutingReadFailure.NotDeployed -> "云端还没有开通实时路由同步" to
-                "云端数据库部署实时路由快照的读取函数后，这里会显示桌面网关的实时路由。"
-            RoutingReadFailure.Unauthorized -> "登录已过期" to "回到用量页下拉刷新续期后，路由会自动继续读取。"
-            RoutingReadFailure.BadFormat -> "读不懂云端的路由数据" to "云端返回的格式与本应用不一致，可能需要更新应用。"
-            RoutingReadFailure.Unavailable -> "暂时读不到云端" to "网络或云端服务暂时不可用，稍后会自动重试。"
+            null -> res.getString(R.string.routing_blocked_loading_title) to
+                res.getString(R.string.routing_blocked_loading_body)
+            RoutingReadFailure.NotDeployed -> res.getString(R.string.routing_blocked_not_deployed_title) to
+                res.getString(R.string.routing_blocked_not_deployed_body)
+            RoutingReadFailure.Unauthorized -> res.getString(R.string.routing_blocked_unauthorized_title) to
+                res.getString(R.string.routing_blocked_unauthorized_body)
+            RoutingReadFailure.BadFormat -> res.getString(R.string.routing_blocked_bad_format_title) to
+                res.getString(R.string.routing_blocked_bad_format_body)
+            RoutingReadFailure.Unavailable -> res.getString(R.string.routing_blocked_unavailable_title) to
+                res.getString(R.string.routing_blocked_unavailable_body)
         }
     }
     return when (scene.empty) {
-        RoutingEmptyReason.NoSnapshot -> "还没有路由数据" to
-            "在桌面端设置里打开「把实时路由同步到手机」，网关经手的每个请求会在几秒内出现在这里：" +
-            "哪个 Agent 发的、分到哪个账号、哪个在应答、哪个在限流。"
+        RoutingEmptyReason.NoSnapshot -> res.getString(R.string.routing_empty_no_snapshot_title) to
+            res.getString(R.string.routing_empty_no_snapshot_body)
         RoutingEmptyReason.Offline -> {
             val minutes = (scene.liveness as? RoutingLiveness.Offline)?.minutes ?: 1L
-            "桌面已离线 $minutes 分钟" to "桌面重新联网且同步保持打开后，这里会继续显示。"
+            res.getString(R.string.routing_empty_offline_title, minutes) to
+                res.getString(R.string.routing_empty_offline_body)
         }
-        RoutingEmptyReason.Idle -> "网关空闲" to "桌面在线，最近 10 分钟没有经过网关的请求。"
+        RoutingEmptyReason.Idle -> res.getString(R.string.routing_empty_idle_title) to
+            res.getString(R.string.routing_empty_idle_body)
         null -> null
     }
 }
@@ -135,7 +149,7 @@ internal fun routingBlocker(feed: RoutingFeed, scene: RoutingScene?): Pair<Strin
 /** 页首一行：ROUTING · 状态点 · 实时 / 离线 / 读取失败。 */
 @Composable
 private fun V2RoutingEyebrow(palette: MobileV2Palette, feed: RoutingFeed, scene: RoutingScene?) {
-    val (dot, text) = routingStatusLine(palette, feed, scene)
+    val (dot, text) = routingStatusLine(palette, feed, scene, LocalContext.current.resources)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -150,39 +164,52 @@ private fun V2RoutingEyebrow(palette: MobileV2Palette, feed: RoutingFeed, scene:
     }
 }
 
-private fun routingStatusLine(palette: MobileV2Palette, feed: RoutingFeed, scene: RoutingScene?): Pair<Color, String> {
-    val stale = if (feed.failure != null && scene != null) "（读取失败，显示上次结果）" else ""
+private fun routingStatusLine(
+    palette: MobileV2Palette,
+    feed: RoutingFeed,
+    scene: RoutingScene?,
+    res: Resources
+): Pair<Color, String> {
+    val stale = if (feed.failure != null && scene != null) res.getString(R.string.routing_stale_suffix) else ""
     return when (val liveness = scene?.liveness) {
-        is RoutingLiveness.Live -> palette.tokens.success to "实时 · ${ago(liveness.ageMs)}更新$stale"
-        is RoutingLiveness.Offline -> palette.tokens.warning to "桌面已离线 ${liveness.minutes} 分钟$stale"
-        RoutingLiveness.NoSnapshot -> palette.faint to "桌面未开启路由同步"
+        is RoutingLiveness.Live -> palette.tokens.success to
+            res.getString(R.string.routing_status_live, ago(liveness.ageMs, ResourceTextLookup(res)), stale)
+        is RoutingLiveness.Offline -> palette.tokens.warning to
+            res.getString(R.string.routing_status_offline, liveness.minutes, stale)
+        RoutingLiveness.NoSnapshot -> palette.faint to res.getString(R.string.routing_status_never_opened)
         null -> (if (feed.failure != null) palette.tokens.danger else palette.faint) to
-            (if (feed.failure != null) "读取失败" else "读取中")
+            res.getString(
+                if (feed.failure != null) R.string.routing_status_failed else R.string.routing_status_reading
+            )
     }
 }
 
-/** 「N 秒前」：快照有延迟，不把回放说成此刻。 */
-internal fun ago(ageMs: Long): String {
+/** 「N 秒前」：快照有延迟，不把回放说成此刻。句子从资源取（ADR-ARCH-358）。 */
+internal fun ago(ageMs: Long, look: TextLookup): String {
     val seconds = (ageMs / 1_000L).coerceAtLeast(0L)
     return when {
-        seconds < 5 -> "刚刚"
-        seconds < 60 -> "$seconds 秒前"
-        seconds < 3_600 -> "${seconds / 60} 分钟前"
-        else -> "${seconds / 3_600} 小时前"
+        seconds < 5 -> look.text(R.string.routing_ago_just_now)
+        seconds < 60 -> look.text(R.string.routing_ago_seconds, seconds)
+        seconds < 3_600 -> look.text(R.string.routing_ago_minutes, seconds / 60)
+        else -> look.text(R.string.routing_ago_hours, seconds / 3_600)
     }
 }
 
 /** 舞台下方那句说明：最新一条流 + 多久之前；「N 秒前」每秒都变。 */
-internal fun routingFooterCaption(latest: RoutingFlow?, now: Long): String = latest?.let { flow ->
+internal fun routingFooterCaption(latest: RoutingFlow?, now: Long, look: TextLookup): String = latest?.let { flow ->
     val age = now - flow.atServerMs
-    val prefix = if (flow.phase != RoutingFlowPhase.Inflight && age >= RECENT_LIT_MS) "最近：" else ""
-    "$prefix${RoutingSnapshots.describe(flow)}" + if (flow.phase == RoutingFlowPhase.Inflight) "" else " · ${ago(age)}"
+    val prefix = if (flow.phase != RoutingFlowPhase.Inflight && age >= RECENT_LIT_MS) {
+        look.text(R.string.routing_footer_recent_prefix)
+    } else {
+        ""
+    }
+    "$prefix${RoutingSnapshots.describe(flow)}" +
+        if (flow.phase == RoutingFlowPhase.Inflight) "" else " · ${ago(age, look)}"
 }.orEmpty()
 
 /** 读屏礼貌播报区此刻的内容，以及它说的是哪条流。 */
 internal data class RoutingAnnouncement(val flowId: String?, val text: String)
 
-private const val ANNOUNCE_AGAIN = "又一条："
 
 /**
  * 读屏礼貌播报的内容：只说流本身，不带「N 秒前」与「最近：」。
@@ -190,11 +217,16 @@ private const val ANNOUNCE_AGAIN = "又一条："
  * 反过来，换了一条流但说法完全相同（同一 Agent、同一上游、同样结果）时文字不变，就不会念，
  * 所以这时加「又一条：」与上一句区分开。时间仍能在「最近调用」列表里逐行读到。
  */
-internal fun nextRoutingAnnouncement(previous: RoutingAnnouncement?, latest: RoutingFlow?): RoutingAnnouncement {
+internal fun nextRoutingAnnouncement(
+    previous: RoutingAnnouncement?,
+    latest: RoutingFlow?,
+    look: TextLookup
+): RoutingAnnouncement {
     if (latest == null) return RoutingAnnouncement(null, "")
     val base = RoutingSnapshots.describe(latest)
-    if (previous?.flowId == latest.id && previous.text.removePrefix(ANNOUNCE_AGAIN) == base) return previous
-    val text = if (previous?.flowId != latest.id && previous?.text == base) ANNOUNCE_AGAIN + base else base
+    val againPrefix = look.text(R.string.routing_announce_again_prefix)
+    if (previous?.flowId == latest.id && previous.text.removePrefix(againPrefix) == base) return previous
+    val text = if (previous?.flowId != latest.id && previous?.text == base) againPrefix + base else base
     return RoutingAnnouncement(latest.id, text)
 }
 
@@ -205,10 +237,11 @@ private class RoutingAnnouncementHolder(var last: RoutingAnnouncement? = null)
 @Composable
 private fun V2RoutingFooter(palette: MobileV2Palette, scene: RoutingScene, now: Long) {
     val latest = scene.flows.firstOrNull()
-    val caption = routingFooterCaption(latest, now)
+    val footerLook = ResourceTextLookup(LocalContext.current.resources)
+    val caption = routingFooterCaption(latest, now, footerLook)
     val holder = remember { RoutingAnnouncementHolder() }
     val announcement = remember(latest?.id, latest?.let(RoutingSnapshots::describe)) {
-        nextRoutingAnnouncement(holder.last, latest).also { holder.last = it }
+        nextRoutingAnnouncement(holder.last, latest, footerLook).also { holder.last = it }
     }.text
     HorizontalDivider(color = palette.divider, modifier = Modifier.padding(top = 12.dp))
     val captionText = @Composable { modifier: Modifier ->
@@ -223,9 +256,13 @@ private fun V2RoutingFooter(palette: MobileV2Palette, scene: RoutingScene, now: 
         )
     }
     val stats = @Composable {
-        V2RoutingStat(palette, scene.stats.requests + scene.stats.inflight, "请求")
-        V2RoutingStat(palette, scene.stats.rerouted, "转路")
-        V2RoutingStat(palette, scene.stats.failed, "报错")
+        V2RoutingStat(
+            palette,
+            scene.stats.requests + scene.stats.inflight,
+            stringResource(R.string.routing_stat_requests)
+        )
+        V2RoutingStat(palette, scene.stats.rerouted, stringResource(R.string.routing_stat_rerouted))
+        V2RoutingStat(palette, scene.stats.failed, stringResource(R.string.routing_stat_failed))
     }
     if (routingFooterStacks(LocalDensity.current.fontScale)) {
         // 大字号时三个数字会把说明挤成一列窄条（200% 下一句话折成九行），改成说明在上、数字在下。
@@ -267,7 +304,7 @@ private fun V2RoutingRecent(palette: MobileV2Palette, flows: List<RoutingFlow>, 
     if (flows.isEmpty()) return
     V2Card(palette) {
         Text(
-            "最近调用",
+            stringResource(R.string.routing_recent_calls),
             color = palette.text,
             style = LedgerType.titleS,
             modifier = Modifier.semantics { heading() }
@@ -280,24 +317,31 @@ private fun V2RoutingRecent(palette: MobileV2Palette, flows: List<RoutingFlow>, 
 }
 
 /** 调用行的状态词与颜色。 */
-internal fun routingPhaseLabel(flow: RoutingFlow): String = when (flow.phase) {
-    RoutingFlowPhase.Inflight -> "在途"
-    RoutingFlowPhase.Routed -> if (flow.hops.size > 1) "转路接通" else "已接通"
-    RoutingFlowPhase.Done -> if (flow.hops.size > 1) "转路完成" else "完成"
-    RoutingFlowPhase.Failed -> "失败"
-}
+internal fun routingPhaseLabel(flow: RoutingFlow, res: Resources): String = res.getString(
+    when (flow.phase) {
+        RoutingFlowPhase.Inflight -> R.string.routing_phase_inflight
+        RoutingFlowPhase.Routed ->
+            if (flow.hops.size > 1) R.string.routing_phase_rerouted_connected else R.string.routing_phase_connected
+        RoutingFlowPhase.Done ->
+            if (flow.hops.size > 1) R.string.routing_phase_rerouted_done else R.string.routing_phase_done
+        RoutingFlowPhase.Failed -> R.string.routing_phase_failed
+    }
+)
 
 /** 尝试链：openai/gpt-5 429 → deepseek/deepseek-chat。 */
-internal fun routingHopChain(flow: RoutingFlow): String =
+internal fun routingHopChain(flow: RoutingFlow, res: Resources): String =
     flow.hops.joinToString(" → ") { hop ->
         val mark = when (hop.outcome) {
             RoutingHopOutcome.Ok, RoutingHopOutcome.Pending -> ""
-            RoutingHopOutcome.Skipped -> " 跳过"
-            RoutingHopOutcome.Rejected -> hop.status?.let { " $it" } ?: " 拒绝"
-            RoutingHopOutcome.Failed -> hop.status?.let { " $it" } ?: " 失败"
+            // 前导空格由代码给：aapt2 会削掉资源首尾空白（ADR-ARCH-254）。
+            RoutingHopOutcome.Skipped -> " " + res.getString(R.string.routing_hop_skipped)
+            RoutingHopOutcome.Rejected -> hop.status?.let { " $it" }
+                ?: (" " + res.getString(R.string.routing_hop_rejected))
+            RoutingHopOutcome.Failed -> hop.status?.let { " $it" }
+                ?: (" " + res.getString(R.string.routing_hop_failed))
         }
         hop.target + mark
-    }.ifEmpty { "选路中" }
+    }.ifEmpty { res.getString(R.string.routing_hop_choosing) }
 
 @Composable
 private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now: Long) {
@@ -306,11 +350,16 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
         RoutingFlowPhase.Inflight -> palette.text
         else -> palette.green
     }
+    // `clearAndSetSemantics { }` 不是 composable（ADR-ARCH-272）：整句先算好。
+    val rowLook = ResourceTextLookup(LocalContext.current.resources)
+    val rowAgo = ago(now - flow.atServerMs, rowLook)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp)
-            .clearAndSetSemantics { contentDescription = RoutingSnapshots.describe(flow) + "，" + ago(now - flow.atServerMs) },
+            .clearAndSetSemantics {
+                contentDescription = RoutingSnapshots.describe(flow) + "，" + rowAgo
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -326,7 +375,7 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                routingHopChain(flow),
+                routingHopChain(flow, LocalContext.current.resources),
                 color = palette.muted,
                 style = LedgerType.meta,
                 maxLines = 2,
@@ -334,8 +383,8 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
             )
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(routingPhaseLabel(flow), color = phaseColor, style = LedgerType.labelS)
-            Text(ago(now - flow.atServerMs), color = palette.faint, style = LedgerType.caption)
+            Text(routingPhaseLabel(flow, LocalContext.current.resources), color = phaseColor, style = LedgerType.labelS)
+            Text(rowAgo, color = palette.faint, style = LedgerType.caption)
         }
     }
 }

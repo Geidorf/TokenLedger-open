@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
 import type { StatsData } from '../../types';
 import { isEstimatedLogItem } from '../../types';
-import { UsagePage, usageSubForTab, usageSubLabelForTab, type UsageSub } from './UsagePage';
-import { recordSourceLabel, summaryCacheReuse } from './usageSummary';
+import { UsagePage } from './UsagePage';
+import { usageSubForTab, usageSubLabelForTab, type UsageSub } from '../../utils/usageNavigation';
+import { summaryCacheReuse } from '../../types';
+import { recordSourceLabelKey } from './usageSummary';
 
 const stats = {
   summary: {
@@ -98,11 +100,11 @@ describe('UsagePage', () => {
 
 describe('请求明细的来源与估算标记', () => {
   it('来源标签函数遵守契约 §2.5', () => {
-    expect(recordSourceLabel({})).toBe('日志扫描');
-    expect(recordSourceLabel({ source: 'scan' })).toBe('日志扫描');
-    expect(recordSourceLabel({ source: 'gateway' })).toBe('网关');
-    expect(recordSourceLabel({ source: 'imported-magpie' })).toBe('magpie 导入');
-    expect(recordSourceLabel({ source: 'x' })).toBe('未知来源');
+    expect(recordSourceLabelKey({})).toBe('logs.source.scan');
+    expect(recordSourceLabelKey({ source: 'scan' })).toBe('logs.source.scan');
+    expect(recordSourceLabelKey({ source: 'gateway' })).toBe('logs.source.gateway');
+    expect(recordSourceLabelKey({ source: 'imported-magpie' })).toBe('logs.source.imported');
+    expect(recordSourceLabelKey({ source: 'x' })).toBe('logs.source.unknown');
   });
 
   it('按显式来源区分真实与估算行，零缓存真实行也不标约数', () => {

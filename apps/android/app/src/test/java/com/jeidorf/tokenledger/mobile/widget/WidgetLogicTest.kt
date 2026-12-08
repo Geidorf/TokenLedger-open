@@ -12,6 +12,8 @@ import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.widgetFixtures
+import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
 
 /**
  * 小组件纯逻辑单测（T8.7）。仅覆盖脱离 Android 框架的纯函数（切换循环、阈值分档、
@@ -90,8 +92,8 @@ class WidgetLogicTest {
         status = QuotaProviderStatus.Ok,
         primary = null,
         secondary = null,
-        resetText = null,
-        freshnessText = "刚刚",
+        resetAtMillis = null,
+        freshnessAtMillis = System.currentTimeMillis(),
         stale = false
     )
 
@@ -176,7 +178,7 @@ class WidgetLogicTest {
         effectiveTokens = 1L,
         costCny = 0.0,
         requests = 0L,
-        freshnessText = "",
+        freshnessAtMillis = null,
         tokenDelta = null
     )
 
@@ -269,8 +271,8 @@ class WidgetLogicTest {
         assertEquals(null, formatHiddenWindowCount(0))
         assertEquals(null, formatHiddenWindowCount(-1))
         assertEquals("+2", formatHiddenWindowCount(2))
-        assertEquals("每周", formatWidgetWindowLabel("每周", roleSubstitute = false))
-        assertEquals("替代·5 小时", formatWidgetWindowLabel("5 小时", roleSubstitute = true))
+        assertEquals("每周", formatWidgetWindowLabel("每周", roleSubstitute = false, look = widgetFixtures()))
+        assertEquals("替代·5 小时", formatWidgetWindowLabel("5 小时", roleSubstitute = true, look = widgetFixtures()))
     }
 
     @Test
@@ -278,7 +280,7 @@ class WidgetLogicTest {
         fun percent(used: Double) = QuotaDisplayValue.Progress(used, 100.0, 100.0 - used, QuotaUnit.Percent, (used / 100.0).toFloat())
         val window = widgetProgressQuotaWindow("周额度", percent(43.0), QuotaWindowStatus.Ok)
         assertEquals(0.57f, window.availableFraction!!, 0.0001f)
-        assertEquals("57%", window.availableText)
+        assertEquals(WidgetQuotaValue.Percent(57), window.value)
         // 非百分比窗口按 used ÷ limit 折算；超额钳到 0。
         val requests = QuotaDisplayValue.Progress(110.0, 100.0, null, QuotaUnit.Requests, 1f)
         assertEquals(0f, widgetProgressQuotaWindow("请求", requests, QuotaWindowStatus.Ok).availableFraction!!, 0.0001f)
@@ -302,7 +304,7 @@ class WidgetLogicTest {
         )
         for ((used, expected) in cases) {
             val window = widgetProgressQuotaWindow("周额度", percent(used), QuotaWindowStatus.Ok)
-            assertEquals("已用 $used", expected.first, window.availableText)
+            assertEquals("已用 $used", expected.first, window.value.render(widgetFixtures()))
             assertEquals("已用 $used", expected.second, widgetAvailabilityBand(window.availableFraction!!))
         }
     }
@@ -364,15 +366,19 @@ class WidgetLogicTest {
         val primary = snapshot("primary", now.minusSeconds(10 * 60))
         val newerSecondary = snapshot("secondary", now.minusSeconds(60))
 
+        val look = widgetFixtures()
         assertEquals(
             "10 分钟前",
-            primaryWindowFreshnessText(primary, now.toEpochMilli())
+            widgetFreshnessText(primaryWindowFreshnessAtMillis(primary), look, now.toEpochMilli())
         )
         assertEquals(
             "1 分钟前",
-            primaryWindowFreshnessText(newerSecondary, now.toEpochMilli())
+            widgetFreshnessText(primaryWindowFreshnessAtMillis(newerSecondary), look, now.toEpochMilli())
         )
-        assertEquals("时间未知", primaryWindowFreshnessText(null, now.toEpochMilli()))
+        assertEquals(
+            "时间未知",
+            widgetFreshnessText(primaryWindowFreshnessAtMillis(null), look, now.toEpochMilli())
+        )
     }
 
     @Test
@@ -384,7 +390,11 @@ class WidgetLogicTest {
             primary = WidgetQuotaWindow(
                 label = "每周",
                 availableFraction = if (status == QuotaProviderStatus.Error) null else 0.42f,
-                availableText = if (status == QuotaProviderStatus.Error) "不可用" else "42%",
+                value = if (status == QuotaProviderStatus.Error) {
+                    WidgetQuotaValue.Unavailable
+                } else {
+                    WidgetQuotaValue.Percent(42)
+                },
                 status = when (status) {
                     QuotaProviderStatus.Stale -> QuotaWindowStatus.Stale
                     QuotaProviderStatus.Error -> QuotaWindowStatus.Error
@@ -392,23 +402,24 @@ class WidgetLogicTest {
                 }
             ),
             secondary = null,
-            resetText = "2h 后重置",
-            freshnessText = "8 分钟前",
+            resetAtMillis = System.currentTimeMillis() + 2 * 3_600_000L + 90_000L,
+            freshnessAtMillis = System.currentTimeMillis() - 510_000L,
             stale = status == QuotaProviderStatus.Stale
         )
 
-        val fresh = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Ok))
+        val fresh = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Ok), widgetFixtures())
         assertTrue(fresh.contains("Codex · 工作账号"))
         assertTrue(fresh.contains("每周"))
         assertTrue(fresh.contains("42%可用"))
-        assertTrue(fresh.contains("2h 后重置"))
+        // 倒计时在渲染时算（ADR-ARCH-342）：给 90 秒余量，避开分钟边界（2h1m ~ 2h2m）。
+        assertTrue(fresh.contains("h") && fresh.contains("后重置"))
         assertTrue(fresh.contains("更新于8 分钟前"))
 
-        val stale = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Stale))
+        val stale = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Stale), widgetFixtures())
         assertTrue(stale.contains("历史数据"))
         assertTrue(stale.contains("42%可用"))
 
-        val error = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Error))
+        val error = providerAccessibilityDescription(accessibleProvider(QuotaProviderStatus.Error), widgetFixtures())
         assertTrue(error.contains("不可用"))
         assertTrue(!error.contains("42%"))
     }
@@ -419,16 +430,16 @@ class WidgetLogicTest {
 
     @Test
     fun relativeTimeBoundaries() {
-        assertEquals("刚刚", formatRelativeTime(0L))
-        assertEquals("59 分钟前", formatRelativeTime(59L * 60_000L))
-        assertEquals("1 小时前", formatRelativeTime(60L * 60_000L))
-        assertEquals("23 小时前", formatRelativeTime(23L * 3_600_000L + 59L * 60_000L))
-        assertEquals("1 天前", formatRelativeTime(24L * 3_600_000L))
+        assertEquals("刚刚", formatRelativeTime(0L, widgetFixtures()))
+        assertEquals("59 分钟前", formatRelativeTime(59L * 60_000L, widgetFixtures()))
+        assertEquals("1 小时前", formatRelativeTime(60L * 60_000L, widgetFixtures()))
+        assertEquals("23 小时前", formatRelativeTime(23L * 3_600_000L + 59L * 60_000L, widgetFixtures()))
+        assertEquals("1 天前", formatRelativeTime(24L * 3_600_000L, widgetFixtures()))
     }
 
     @Test
     fun relativeTimeClampsNegativeToNow() {
-        assertEquals("刚刚", formatRelativeTime(-5_000L))
+        assertEquals("刚刚", formatRelativeTime(-5_000L, widgetFixtures()))
     }
 
     // endregion
@@ -437,11 +448,11 @@ class WidgetLogicTest {
 
     @Test
     fun resetCountdownBoundaries() {
-        assertEquals("0m 后重置", formatResetCountdown(0L))
-        assertEquals("59m 后重置", formatResetCountdown(59L * 60_000L))
-        assertEquals("1h0m 后重置", formatResetCountdown(60L * 60_000L))
-        assertEquals("23h59m 后重置", formatResetCountdown(23L * 3_600_000L + 59L * 60_000L))
-        assertEquals("1天0h 后重置", formatResetCountdown(24L * 3_600_000L))
+        assertEquals("0m 后重置", formatResetCountdown(0L, widgetFixtures()))
+        assertEquals("59m 后重置", formatResetCountdown(59L * 60_000L, widgetFixtures()))
+        assertEquals("1h0m 后重置", formatResetCountdown(60L * 60_000L, widgetFixtures()))
+        assertEquals("23h59m 后重置", formatResetCountdown(23L * 3_600_000L + 59L * 60_000L, widgetFixtures()))
+        assertEquals("1天0h 后重置", formatResetCountdown(24L * 3_600_000L, widgetFixtures()))
     }
 
     // endregion

@@ -8,6 +8,8 @@
 //! "over" levels into local notifications. Turning the switch off deletes this
 //! computer's row; a marker file carries a pending delete across restarts.
 
+use crate::cloud_snapshot::Published;
+use crate::poisoned_lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -59,17 +61,11 @@ static WAKE: Notify = Notify::const_new();
 static LATEST: Mutex<Option<(BudgetSettings, Vec<BudgetStatus>, Instant)>> = Mutex::new(None);
 
 pub fn status() -> PhoneSyncStatus {
-    STATUS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
-        .unwrap_or_default()
+    poisoned_lock::lock(&STATUS).clone().unwrap_or_default()
 }
 
 fn set_status(update: impl FnOnce(&mut PhoneSyncStatus)) {
-    let mut guard = STATUS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut guard = poisoned_lock::lock(&STATUS);
     update(guard.get_or_insert_with(PhoneSyncStatus::default));
 }
 
@@ -84,10 +80,7 @@ pub(crate) fn hand_over(settings: &BudgetSettings, statuses: &[BudgetStatus]) {
     if !settings.sync_to_phone {
         return;
     }
-    *LATEST
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-        Some((settings.clone(), statuses.to_vec(), Instant::now()));
+    *poisoned_lock::lock(&LATEST) = Some((settings.clone(), statuses.to_vec(), Instant::now()));
     wake();
 }
 
@@ -178,27 +171,12 @@ pub(crate) fn build_snapshot(
             "budgets": budgets,
         });
         if budgets.is_empty()
-            || crate::routing_publish::server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES
+            || crate::cloud_snapshot::server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES
         {
             return snapshot;
         }
         budgets.pop();
     }
-}
-
-fn content_key(snapshot: &Value) -> String {
-    let mut copy = snapshot.clone();
-    if let Some(object) = copy.as_object_mut() {
-        object.remove("generatedAt");
-    }
-    copy.to_string()
-}
-
-struct Published {
-    user: String,
-    device: String,
-    key: String,
-    at: Instant,
 }
 
 /// Everything a pass touches outside its own state, so the pass order can be
@@ -249,10 +227,7 @@ impl PublishIo for AppIo {
     }
 
     async fn statuses(&self, settings: &BudgetSettings) -> Vec<BudgetStatus> {
-        let cached = LATEST
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        let cached = poisoned_lock::lock(&LATEST).clone();
         if let Some((seen, statuses, at)) = cached {
             if &seen == settings && at.elapsed() < FRESH_STATUSES {
                 return statuses;
@@ -458,7 +433,7 @@ impl<I: PublishIo> Publisher<I> {
         let device = device_id(&user, &self.machine);
         let statuses = self.io.statuses(&settings).await;
         let snapshot = build_snapshot(&device, &settings, &statuses, Utc::now());
-        let key = content_key(&snapshot);
+        let key = crate::cloud_snapshot::content_key(&snapshot);
         if self
             .published
             .as_ref()
@@ -681,7 +656,10 @@ mod tests {
         assert_eq!(snapshot["budgets"][0]["percent"], 99_999);
         assert_eq!(snapshot["budgets"][0]["label"], "全部用量");
         let later = build_snapshot("d", &settings, &huge, at() + chrono::Duration::minutes(5));
-        assert_eq!(content_key(&snapshot), content_key(&later));
+        assert_eq!(
+            crate::cloud_snapshot::content_key(&snapshot),
+            crate::cloud_snapshot::content_key(&later)
+        );
         assert_ne!(snapshot, later);
     }
 
@@ -710,7 +688,7 @@ mod tests {
         let snapshot = build_snapshot(&"f".repeat(32), &settings, &statuses, at());
         let kept = snapshot["budgets"].as_array().unwrap().len();
         assert!(kept > 0 && kept < MAX_BUDGETS, "kept {kept}");
-        assert!(crate::routing_publish::server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES);
+        assert!(crate::cloud_snapshot::server_text_len(&snapshot) <= MAX_SNAPSHOT_BYTES);
 
         // Three-byte labels at the same counts fit whole (contract §2.1).
         let mut cjk = settings.clone();

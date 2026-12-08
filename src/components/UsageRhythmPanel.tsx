@@ -3,6 +3,7 @@ import { CalendarDays, Clock } from 'lucide-react';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
 import { describeRhythmDelta, rhythmLevel, type Rhythm, type RhythmCell } from '../utils/insightRules';
 import { InfoTip } from './InfoTip';
+import { useLang, t } from '../i18n';
 
 interface UsageRhythmPanelProps {
   rhythm: Rhythm;
@@ -25,40 +26,40 @@ function percent(share: number): string {
 function RhythmTooltip({ cell, id, mode }: { cell: RhythmCell; id: string; mode: Rhythm['mode'] }) {
   const detail = cell.detail ?? null;
   const delta = detail ? describeRhythmDelta(detail.tokens, detail.previousTokens) : null;
-  const trend = delta === null ? null : delta.startsWith('+') || delta === '新增' ? 'up' : delta.startsWith('−') ? 'down' : 'flat';
+  const trend = delta?.trend ?? null;
   return (
     <div className="rhythm-tooltip" role="tooltip" id={id}>
       <div className="rhythm-tooltip-head">
         <strong>{detail?.range ?? cell.key}</strong>
-        {cell.state === 'in-progress' && <span className="rhythm-tooltip-flag">进行中</span>}
-        {cell.state === 'future' && <span className="rhythm-tooltip-flag is-muted">尚未开始</span>}
+        {cell.state === 'in-progress' && <span className="rhythm-tooltip-flag">{t('rhythmPanel.inProgress')}</span>}
+        {cell.state === 'future' && <span className="rhythm-tooltip-flag is-muted">{t('rhythmPanel.notStarted')}</span>}
       </div>
       {detail ? (
         <>
           <div className="rhythm-tooltip-value">
             <b>{formatTokens(detail.tokens)}</b>
-            <span>{mode === 'hour' ? '有效 Token' : '日均有效 Token'}</span>
+            <span>{t(mode === 'hour' ? 'rhythmPanel.tokens' : 'rhythmPanel.dailyTokens')}</span>
           </div>
           <dl className="rhythm-tooltip-grid">
             {detail.share !== null && (<><dt>{detail.shareLabel}</dt><dd>{percent(detail.share)}</dd></>)}
-            {detail.cost !== null && (<><dt>预估费用</dt><dd>{formatEstimatedUsd(detail.cost)}</dd></>)}
-            {detail.requests !== null && (<><dt>请求</dt><dd>{formatNum(detail.requests)} 次</dd></>)}
+            {detail.cost !== null && (<><dt>{t('rhythmPanel.cost')}</dt><dd>{formatEstimatedUsd(detail.cost)}</dd></>)}
+            {detail.requests !== null && (<><dt>{t('rhythmPanel.requests')}</dt><dd>{t('rhythmPanel.requestsUnit', { count: formatNum(detail.requests) })}</dd></>)}
             {detail.previousTokens !== null && (
               <>
                 <dt>{detail.previousLabel}</dt>
                 <dd>
                   {formatTokens(detail.previousTokens)}
-                  {delta && <em data-trend={trend ?? 'flat'}>{delta}</em>}
+                  {delta && <em data-trend={trend ?? 'flat'}>{delta.text}</em>}
                 </dd>
               </>
             )}
-            {detail.topTool && (<><dt>主要来源</dt><dd>{detail.topTool.name} · {percent(detail.topTool.share)}</dd></>)}
-            {detail.note && (<><dt>观测</dt><dd>{detail.note}</dd></>)}
+            {detail.topTool && (<><dt>{t('rhythmPanel.topTool')}</dt><dd>{detail.topTool.name} · {percent(detail.topTool.share)}</dd></>)}
+            {detail.note && (<><dt>{t('rhythmPanel.note')}</dt><dd>{detail.note}</dd></>)}
           </dl>
         </>
       ) : (
         <p className="rhythm-tooltip-empty">
-          {cell.state === 'future' ? '这个时段还没到，不计入本期总量。' : '观测窗口内没有这个时段的数据。'}
+          {t(cell.state === 'future' ? 'rhythmPanel.futureHint' : 'rhythmPanel.noDataHint')}
         </p>
       )}
     </div>
@@ -66,6 +67,8 @@ function RhythmTooltip({ cell, id, mode }: { cell: RhythmCell; id: string; mode:
 }
 
 function UsageRhythmPanelComponent({ rhythm }: UsageRhythmPanelProps) {
+  // 订阅语言：文案走模块级 `t()`，组件本身要靠这里在切换语言时重渲染。
+  useLang();
   const [active, setActive] = useState<ActiveCell | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const tooltipId = useId();
@@ -93,11 +96,11 @@ function UsageRhythmPanelComponent({ rhythm }: UsageRhythmPanelProps) {
         <span className="panel-icon tone-warning" aria-hidden="true">
           {rhythm.mode === 'hour' ? <Clock className="h-4 w-4" /> : <CalendarDays className="h-4 w-4" />}
         </span>
-        <span>{rhythm.mode === 'hour' ? '今日分时段节奏' : '星期消耗节奏'}</span>
-        <InfoTip label="节奏口径说明">
+        <span>{t(rhythm.mode === 'hour' ? 'rhythmPanel.title.hour' : 'rhythmPanel.title.weekday')}</span>
+        <InfoTip label={t('rhythmPanel.infoLabel')}>
           {rhythm.mode === 'hour'
-            ? '仅今日范围有真实小时桶；当前小时标为进行中，未来小时不计入'
-            : '仅以完整日按星期取日均；今天进行中与未来占位日均不计入'}
+            ? t('rhythmPanel.info.hour')
+            : t('rhythmPanel.info.weekday')}
         </InfoTip>
       </div>
     </div>
@@ -106,7 +109,7 @@ function UsageRhythmPanelComponent({ rhythm }: UsageRhythmPanelProps) {
   if (rhythm.withheld) {
     // 观测不足（某个星期几少于 2 个完整日）：不画色阶，只说明原因（T10.159，审计 Q4）。
     return (
-      <section className="panel usage-rhythm-panel" aria-label={rhythm.mode === 'hour' ? '今日分时段消耗节奏' : '按星期聚合的消耗节奏'}>
+      <section className="panel usage-rhythm-panel" aria-label={t(rhythm.mode === 'hour' ? 'rhythmPanel.aria.hour' : 'rhythmPanel.aria.weekday')}>
         {header}
         <div className="rhythm-foot">
           <div className="rhythm-summary" role="status">{rhythm.summary}</div>
@@ -116,7 +119,7 @@ function UsageRhythmPanelComponent({ rhythm }: UsageRhythmPanelProps) {
   }
 
   return (
-    <section className="panel usage-rhythm-panel" aria-label={rhythm.mode === 'hour' ? '今日分时段消耗节奏' : '按星期聚合的消耗节奏'}>
+    <section className="panel usage-rhythm-panel" aria-label={t(rhythm.mode === 'hour' ? 'rhythmPanel.aria.hour' : 'rhythmPanel.aria.weekday')}>
       {header}
 
       <div className="rhythm-strip-wrap" ref={wrapRef} onMouseLeave={() => setActive(null)}>
@@ -153,10 +156,10 @@ function UsageRhythmPanelComponent({ rhythm }: UsageRhythmPanelProps) {
 
       <div className="rhythm-foot">
         <div className="rhythm-summary" role="status">{rhythm.summary}</div>
-        <div className="rhythm-legend" role="img" aria-label="色阶按本期峰值相对着色，越深消耗越多">
-          <span>少</span>
+        <div className="rhythm-legend" role="img" aria-label={t('rhythmPanel.legendAria')}>
+          <span>{t('rhythmPanel.legendLow')}</span>
           {[1, 2, 3, 4, 5].map((level) => <i key={level} data-level={level} />)}
-          <span>多</span>
+          <span>{t('rhythmPanel.legendHigh')}</span>
         </div>
       </div>
     </section>

@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { QuotaProviderEnvelope, QuotaWindowSnapshot, StatsData } from '../types';
 import { providerDisplayName } from '../utils/quotaOverview';
-import { quotaWindowParts, selectCompanyQuotaWindows } from './QuotaPanel';
+import { quotaWindowParts, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
 import WidgetView, { readWidgetMode } from './WidgetView';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -513,7 +513,7 @@ describe('WidgetView', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('读取失败，请重试');
     expect(container).not.toHaveTextContent('summary.totalCost');
     expect(container).not.toHaveTextContent('$0');
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    expect(container.querySelector('.wl-hero-cost, .wl-combo-cost, .wl-compact-cost')).toHaveTextContent('—');
   });
 
   it('钉住的来源读不到额度时直说读不到，不改显示别人的额度', async () => {
@@ -748,7 +748,7 @@ describe('WidgetView', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('读取失败，请重试');
     expect(document.body).not.toHaveTextContent('数据库忙');
     expect(document.body).not.toHaveTextContent('旧快照');
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    expect(document.querySelector('.wl-hero-cost, .wl-combo-cost, .wl-compact-cost')).toHaveTextContent('—');
     expect(document.body).not.toHaveTextContent('$0');
   });
 
@@ -830,7 +830,7 @@ describe('WidgetView', () => {
     await act(async () => rejectWeek?.(new Error('week failed')));
     expect(screen.getByRole('alert')).toHaveTextContent('读取失败，请重试');
     expect(document.body).not.toHaveTextContent('旧快照');
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    expect(document.querySelector('.wl-hero-cost, .wl-combo-cost, .wl-compact-cost')).toHaveTextContent('—');
     // 回到仍保留的今日快照，也不能因本周错误覆盖了状态而伪装成新鲜。
     returningToday = true;
     fireEvent.click(screen.getByRole('button', { name: '今日' }));

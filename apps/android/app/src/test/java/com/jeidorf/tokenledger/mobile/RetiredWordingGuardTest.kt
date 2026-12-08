@@ -39,9 +39,11 @@ class RetiredWordingGuardTest {
      * 暂不归本任务改的命中（文件相对 `com/jeidorf/tokenledger/mobile/`，值为命中的词）。
      * 不校验「条目已失效」：并行任务先合入改掉后，这里只是多了一条无害的豁免，由 root 顺手删。
      */
-    private val tolerated = mapOf(
+    // 按词条而不是按文件豁免：豁免的理由是语义（下面这条是额度单位），与它住在哪个文件无关。
+    // 之前按文件豁免，一次纯搬家（LedgerUiLogic.kt 拆分）就会让它变成假失败。
+    private val tolerated = setOf(
         // QuotaUnit.Requests：供应商按请求计的额度单位，本来就是请求次数，不是账本记录数。
-        "LedgerUiLogic.kt" to setOf("次请求")
+        "次请求"
     )
 
     private data class Hit(val file: String, val text: String, val term: String, val rule: Int)
@@ -92,15 +94,27 @@ class RetiredWordingGuardTest {
     fun `扫描范围是真实的 main 源集，且读得到新叫法`() {
         val sources = mainKotlinSources()
         assertTrue("main 源集文件数 ${sources.size}", sources.size > 80)
-        val ledger = KotlinStringLiterals.of(sources.getValue("LedgerUiLogic.kt"))
-        listOf("含缓存", "预估费用已隐藏，双击显示", "隐藏预估费用", "不可得", "预估费用不可得", "当前范围暂无费用趋势")
-            .forEach { assertTrue("LedgerUiLogic.kt 应含「$it」", it in ledger) }
+        // 断言整个 main 源集而不是某一个文件：文案会随重构在文件之间移动
+        // （例如格式化与展示文案拆到 LedgerFormatting.kt），钉死文件名会让「拆文件」变成假失败。
+        val allLiterals = sources.values.flatMap { KotlinStringLiterals.of(it) }.toSet()
+        // 「含缓存」已随 `TokenDisplayMode.label` 迁进 strings.xml（ADR-ARCH-269），不再出现在 Kotlin 字面量里。
+        // ADR-ARCH-305 起隐藏费用开关的三句进了 strings.xml，所以「新叫法」要同时扫字面量与资源。
+        val resourceTexts = stringResources().values.flatten().toSet()
+        // ADR-ARCH-369：「当前范围暂无费用趋势」也进了 strings.xml，扫描面要同时覆盖两处。
+        listOf("不可得", "预估费用不可得")
+            .forEach { assertTrue("main 源集应含「$it」", it in allLiterals) }
+        listOf("预估费用已隐藏，双击显示", "隐藏预估费用", "当前范围暂无费用趋势")
+            .forEach { assertTrue("strings.xml 应含「$it」", it in resourceTexts) }
         assertTrue(
             "strings.xml 应含预估费用",
             stringResources().values.flatten().any { it.contains("预估费用") }
         )
         // A-Q8：Token 口径的「全部」改叫「含缓存」；存储值不变，已存偏好照常读回。
-        assertEquals("含缓存", TokenDisplayMode.All.label)
+        // ADR-ARCH-269：枚举上不再有 `label`，口径名在资源里。
+        assertTrue(
+            "strings.xml 应含 A-Q8 改名的「含缓存」",
+            stringResources().values.flatten().any { it == "含缓存" }
+        )
         assertEquals(TokenDisplayMode.All, TokenDisplayMode.fromStored("all"))
     }
 
@@ -109,7 +123,7 @@ class RetiredWordingGuardTest {
         val found = mainKotlinSources().flatMap { (file, source) -> hits(file, KotlinStringLiterals.of(source)) } +
             stringResources().flatMap { (file, texts) -> hits(file, texts) }
         val offending = found
-            .filterNot { hit -> tolerated[hit.file]?.contains(hit.term) == true }
+            .filterNot { hit -> tolerated.contains(hit.term) }
             .map { "${it.file}：「${it.text}」→ 改用 ${rules[it.rule].use}" }
         assertEquals(emptyList<String>(), offending)
     }

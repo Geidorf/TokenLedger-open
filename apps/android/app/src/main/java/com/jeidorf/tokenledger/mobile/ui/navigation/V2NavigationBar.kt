@@ -1,9 +1,11 @@
 package com.jeidorf.tokenledger.mobile.ui.navigation
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +43,10 @@ import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
+import com.jeidorf.tokenledger.mobile.ui.foundation.pressScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /** 悬浮导航胶囊的外圆角与选中胶囊圆角（重构方案 v2：容器 16、选中项 11，同心差 5 = 内边距）。 */
 private val DockRadius = 16.dp
@@ -80,13 +87,18 @@ internal fun V2NavigationBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             destinations.forEach { destination ->
+                // `semantics { }` 不是 composable 上下文（ADR-ARCH-274）。
+                val switchLabel = LocalContext.current.resources.getString(
+                R.string.nav_switch_to,
+                LocalContext.current.resources.getString(destination.labelRes)
+            )
                 V2DockItem(
                     palette = palette,
                     destination = destination,
                     isSelected = selected == destination,
                     onClick = { onSelect(destination) },
                     modifier = Modifier.semantics {
-                        onClick("切换到${destination.label}", null)
+                        onClick(switchLabel, null)
                     }
                 )
             }
@@ -114,6 +126,7 @@ private fun RowScope.V2DockItem(
 ) {
     val tokens = palette.tokens
     val motion = ledgerMotionEnabled(tokens.isEInk)
+    val interactionSource = remember { MutableInteractionSource() }
     val fill by animateColorAsState(
         if (isSelected) v2DockSelectedFill(palette) else Color.Transparent,
         animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
@@ -132,17 +145,23 @@ private fun RowScope.V2DockItem(
         modifier = modifier
             .weight(1f)
             .heightIn(min = 48.dp)
+            .pressScale(interactionSource, motion)
             .clip(RoundedCornerShape(DockItemRadius))
             .background(fill)
             .semantics { selected = isSelected }
-            .clickable(role = Role.Tab, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Tab,
+                onClick = onClick
+            )
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Icon(destination.icon, contentDescription = null, tint = content, modifier = Modifier.size(V2_ICON_INLINE))
         Text(
-            destination.label,
+            LocalContext.current.resources.getString(destination.labelRes),
             color = content,
             fontSize = LedgerFont.caption,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,

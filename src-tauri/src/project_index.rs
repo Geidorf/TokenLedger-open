@@ -27,6 +27,7 @@ mod store;
 mod tests;
 
 use crate::app_paths::AppContext;
+use crate::poisoned_lock;
 use git_probe::{FsGitProbe, GitProbe, NoGitProbe};
 use label::{derive_project, HostEnv, ProjectRef, Resolution, ResolverInput};
 use serde::Serialize;
@@ -430,10 +431,7 @@ struct Slot {
 
 fn slots() -> MutexGuard<'static, HashMap<PathBuf, Slot>> {
     static SLOTS: OnceLock<Mutex<HashMap<PathBuf, Slot>>> = OnceLock::new();
-    SLOTS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(SLOTS.get_or_init(|| Mutex::new(HashMap::new())))
 }
 
 fn current_epoch(db_path: &Path) -> u64 {
@@ -779,9 +777,8 @@ pub(crate) fn rebuild_impl(db_path: &Path) -> Result<ProjectDimensionStatus, Str
 async fn run_blocking<T: Send + 'static>(
     job: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(job)
-        .await
-        .map_err(|_| "project_index_task_failed".to_string())?
+    // 稳定错误码：调用方按码分支（ADR-ARCH-441）。
+    crate::blocking_task::run_blocking(job, |_| "project_index_task_failed".to_string()).await
 }
 
 #[tauri::command]

@@ -12,8 +12,11 @@
 
 pub mod experimental;
 mod plan_vendors;
+#[cfg(test)]
+mod test_support;
 mod vendors;
 
+use crate::poisoned_lock;
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -54,11 +57,6 @@ const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const STALE_AFTER_SECONDS: u64 = 60 * 60;
-const RATE_LIMIT_STATE_SCHEMA_VERSION: u8 = 1;
-const MAX_RATE_LIMIT_STATE_BYTES: usize = 1_024;
-const DEFAULT_RATE_LIMIT_BACKOFF_SECONDS: u64 = 60;
-const MAX_EXPONENTIAL_BACKOFF_SECONDS: u64 = 60 * 60;
-const MAX_RETRY_AFTER_SECONDS: u64 = 24 * 60 * 60;
 static KEYRING_READ_FAILURES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,14 +102,6 @@ pub struct SetBalanceSourceInput {
     pub enabled: bool,
     #[serde(default)]
     pub relay: Option<RelayBalanceConfig>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RateLimitState {
-    schema_version: u8,
-    retry_at: String,
-    consecutive_limits: u8,
 }
 
 /// What one enabled source will request; `request_url_allowed` re-checks the
@@ -182,7 +172,31 @@ fn rate_limit_file_name(provider_id: &str) -> String {
     format!("quota_rate_balance_{}.json", file_slug(provider_id))
 }
 
-fn gateway_dir(app_data_dir: &Path) -> PathBuf {
+/// 本地封装：与自定义额度端点共用 `super` 的限流状态读写（ADR-ARCH-498），
+/// 两条路径唯一的差异是「文件名怎么拼」。
+fn rate_limit_is_active(app_data_dir: &Path, provider_id: &str, now: DateTime<Utc>) -> bool {
+    super::rate_limit_is_active(app_data_dir, &rate_limit_file_name(provider_id), now)
+}
+
+fn register_rate_limit(
+    app_data_dir: &Path,
+    provider_id: &str,
+    retry_after: Option<&str>,
+    now: DateTime<Utc>,
+) {
+    super::register_rate_limit(
+        app_data_dir,
+        &rate_limit_file_name(provider_id),
+        retry_after,
+        now,
+    )
+}
+
+fn clear_rate_limit(app_data_dir: &Path, provider_id: &str) {
+    super::clear_rate_limit(app_data_dir, &rate_limit_file_name(provider_id))
+}
+
+pub(super) fn gateway_dir(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("gateway")
 }
 
@@ -556,82 +570,20 @@ fn parse_plan_response(
     }
 }
 
-fn load_rate_limit_state_unlocked(
-    app_data_dir: &Path,
-    provider_id: &str,
-    now: DateTime<Utc>,
-) -> Option<(RateLimitState, DateTime<Utc>)> {
-    let file_name = rate_limit_file_name(provider_id);
-    let bytes =
-        read_bounded_private_file(app_data_dir, &file_name, MAX_RATE_LIMIT_STATE_BYTES).ok()?;
-    let parsed = serde_json::from_slice::<RateLimitState>(&bytes)
-        .ok()
-        .and_then(|state| {
-            let retry_at = DateTime::parse_from_rfc3339(&state.retry_at)
-                .ok()?
-                .with_timezone(&Utc);
-            let valid = state.schema_version == RATE_LIMIT_STATE_SCHEMA_VERSION
-                && state.consecutive_limits > 0
-                && retry_at <= now + chrono::Duration::seconds(MAX_RETRY_AFTER_SECONDS as i64)
-                && retry_at >= now - chrono::Duration::days(30);
-            valid.then_some((state, retry_at))
-        });
-    if parsed.is_none() {
-        remove_persisted_snapshot(app_data_dir, &file_name);
-    }
-    parsed
-}
-
-fn rate_limit_is_active(app_data_dir: &Path, provider_id: &str, now: DateTime<Utc>) -> bool {
-    let _persistence = persistence_guard();
-    load_rate_limit_state_unlocked(app_data_dir, provider_id, now)
-        .is_some_and(|(_, retry_at)| retry_at > now)
-}
-
-fn retry_after_seconds(value: Option<&str>, now: DateTime<Utc>) -> Option<u64> {
-    let value = value?.trim();
-    if let Ok(seconds) = value.parse::<u64>() {
-        return Some(seconds.min(MAX_RETRY_AFTER_SECONDS));
-    }
-    let retry_at = DateTime::parse_from_rfc2822(value)
-        .ok()?
-        .with_timezone(&Utc);
-    let seconds = retry_at.signed_duration_since(now).num_seconds();
-    (seconds > 0).then_some((seconds as u64).min(MAX_RETRY_AFTER_SECONDS))
-}
-
-fn register_rate_limit(
-    app_data_dir: &Path,
-    provider_id: &str,
-    retry_after: Option<&str>,
-    now: DateTime<Utc>,
-) {
-    let _persistence = persistence_guard();
-    let consecutive = load_rate_limit_state_unlocked(app_data_dir, provider_id, now)
-        .map(|(state, _)| state.consecutive_limits.saturating_add(1))
-        .unwrap_or(1)
-        .min(16);
-    let exponent = u32::from(consecutive.saturating_sub(1).min(6));
-    let delay = DEFAULT_RATE_LIMIT_BACKOFF_SECONDS
-        .saturating_mul(1_u64 << exponent)
-        .min(MAX_EXPONENTIAL_BACKOFF_SECONDS)
-        .max(retry_after_seconds(retry_after, now).unwrap_or(0))
-        .min(MAX_RETRY_AFTER_SECONDS);
-    let state = RateLimitState {
-        schema_version: RATE_LIMIT_STATE_SCHEMA_VERSION,
-        retry_at: format_timestamp(now + chrono::Duration::seconds(delay as i64)),
-        consecutive_limits: consecutive,
-    };
-    if let Ok(bytes) = serde_json::to_vec(&state) {
-        if bytes.len() <= MAX_RATE_LIMIT_STATE_BYTES {
-            let _ = atomic_write_private(app_data_dir, &rate_limit_file_name(provider_id), &bytes);
-        }
-    }
-}
-
-fn clear_rate_limit(app_data_dir: &Path, provider_id: &str) {
-    let _persistence = persistence_guard();
-    remove_persisted_snapshot(app_data_dir, &rate_limit_file_name(provider_id));
+/**
+ * 把余额字段解析成非负有限金额：接受 JSON 数字，也接受去掉首尾空白后能解析的数字字符串；
+ * NaN、无穷与负数一律返回 `None`（不把畸形上游值当成 0）。
+ *
+ * `vendors.rs`（官方余额）与 `plan_vendors.rs`（编码套餐）此前各写一份同样的实现，
+ * 金额口径因此有两个可能漂移的地方。
+ */
+pub(super) fn non_negative_amount(value: &Value) -> Option<f64> {
+    let number = match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text.trim().parse::<f64>().ok(),
+        _ => None,
+    }?;
+    (number.is_finite() && number >= 0.0).then_some(number)
 }
 
 async fn request_plan(
@@ -727,9 +679,7 @@ fn read_key_with_failure_cache<F>(gateway_provider_id: &str, retry: bool, read: 
 where
     F: FnOnce() -> Result<Option<String>, String>,
 {
-    let mut failures = keyring_read_failures()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut failures = poisoned_lock::lock(keyring_read_failures());
     if retry {
         failures.remove(gateway_provider_id);
     } else if failures.contains(gateway_provider_id) {
@@ -843,42 +793,10 @@ async fn collect_vendor_balances(
 
 #[cfg(test)]
 mod tests {
+    use super::test_support::{ok_json, record, serve_once, temporary_dir, write_gateway};
     use super::*;
     use std::fs;
-    use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::thread;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn temporary_dir(name: &str) -> PathBuf {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "tokenledger-balance-{name}-{}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("temp dir");
-        dir
-    }
-
-    fn record(id: &str, base_url: &str) -> ProviderRecord {
-        serde_json::from_value(serde_json::json!({
-            "id": id,
-            "name": format!("{id} 名称"),
-            "baseUrl": base_url,
-            "wire": "chat",
-        }))
-        .expect("provider record")
-    }
-
-    fn write_gateway(dir: &Path, records: &[ProviderRecord]) {
-        let body = serde_json::json!({"schemaVersion": 1, "providers": records});
-        let gateway = gateway_dir(dir);
-        fs::create_dir_all(&gateway).unwrap();
-        fs::write(gateway.join("providers-v1.json"), body.to_string()).unwrap();
-    }
 
     fn relay_plan(base: &str, path: &str) -> RequestPlan {
         let record = record("relay", base);
@@ -892,28 +810,6 @@ mod tests {
             }),
         };
         plan_for(&record, &config).expect("relay plan")
-    }
-
-    /// Serves one canned HTTP response and returns the raw request text.
-    fn serve_once(response: String) -> (String, thread::JoinHandle<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-        let address = listener.local_addr().unwrap();
-        let handle = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept");
-            let mut buffer = vec![0_u8; 8 * 1024];
-            let read = stream.read(&mut buffer).unwrap_or(0);
-            let _ = stream.write_all(response.as_bytes());
-            String::from_utf8_lossy(&buffer[..read]).to_string()
-        });
-        (format!("http://{address}"), handle)
-    }
-
-    fn ok_json(body: &str) -> String {
-        format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(),
-            body
-        )
     }
 
     #[test]
@@ -1006,7 +902,7 @@ mod tests {
 
     #[test]
     fn settings_reuse_gateway_providers_and_require_explicit_relay_config() {
-        let dir = temporary_dir("config");
+        let dir = temporary_dir("balance", "config");
         write_gateway(
             &dir,
             &[
@@ -1122,7 +1018,7 @@ mod tests {
             r#"{"data":{"balance":"12.34","email":"x@example.com","token":"sk-upstream-raw"}}"#,
         ));
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("http");
+        let dir = temporary_dir("balance", "http");
         let envelope =
             tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-test-only", false));
         let request = server.join().unwrap();
@@ -1161,7 +1057,7 @@ mod tests {
         )
         .unwrap();
         plan.url = Url::parse(&format!("{base}/user/balance")).unwrap();
-        let dir = temporary_dir("vendor");
+        let dir = temporary_dir("balance", "vendor");
         let blocked = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         assert_eq!(
             blocked.reason_code.as_deref(),
@@ -1188,7 +1084,7 @@ mod tests {
             "HTTP/1.1 302 Found\r\nLocation: http://{target_address}/api/balance\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         ));
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("redirect");
+        let dir = temporary_dir("balance", "redirect");
         let envelope = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         server.join().unwrap();
         assert_eq!(envelope.status, QuotaStatus::Error);
@@ -1212,7 +1108,7 @@ mod tests {
         );
         let (base, server) = serve_once(ok_json(&body));
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("large");
+        let dir = temporary_dir("balance", "large");
         let envelope = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         let _ = server.join();
         assert_eq!(
@@ -1229,7 +1125,7 @@ mod tests {
             "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 120\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
         );
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("429");
+        let dir = temporary_dir("balance", "429");
         let first = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         server.join().unwrap();
         assert_eq!(first.reason_code.as_deref(), Some("rate_limited"));
@@ -1256,7 +1152,7 @@ mod tests {
             "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
         );
         let plan = relay_plan(&base, "/api/balance");
-        let dir = temporary_dir("auth");
+        let dir = temporary_dir("balance", "auth");
         let denied = tauri::async_runtime::block_on(request_plan(&dir, &plan, "sk-t", false));
         server.join().unwrap();
         assert_eq!(denied.status, QuotaStatus::AuthRequired);
@@ -1329,7 +1225,7 @@ mod tests {
 
     #[test]
     fn failures_keep_the_last_good_balance_as_stale() {
-        let dir = temporary_dir("lkg");
+        let dir = temporary_dir("balance", "lkg");
         let plan = relay_plan("https://relay.example.com", "/api/balance");
         let ok = parse_plan_response(
             &plan,

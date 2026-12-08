@@ -55,9 +55,11 @@ describe('GatewayPage', () => {
 
   it('显示运行状态、3462 地址与 token 尾号', async () => {
     render(<GatewayPage onOpenRouting={vi.fn()} />);
+    // 三处都等：`findAllByText` 只保证**它那一个**元素到了，同一批异步渲染的另外两块完全可能
+    // 还没落地。原先第二、三行是同步 `getByText`，在机器忙的时候会间歇失败（只在全量跑里见过）。
     expect((await screen.findAllByText('http://127.0.0.1:3462/v1')).length).toBeGreaterThan(0);
-    expect(screen.getByText('运行中')).toBeInTheDocument();
-    expect(screen.getByText('tl-…9e1a')).toBeInTheDocument();
+    expect(await screen.findByText('运行中')).toBeInTheDocument();
+    expect(await screen.findByText('tl-…9e1a')).toBeInTheDocument();
   });
 
   it('复制示例代码只含占位符', async () => {

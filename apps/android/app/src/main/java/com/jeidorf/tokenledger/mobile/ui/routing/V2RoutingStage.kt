@@ -1,4 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.routing
+import com.jeidorf.tokenledger.mobile.wallpaper.WallpaperTimeline
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -74,6 +75,11 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.readableOn
 import com.jeidorf.tokenledger.mobile.ui.sources.sourceTileInitials
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * 网关舞台（设计文档 docs/design/routing-animation-v1.md 的手机竖排版）：Agent 一排在上，
@@ -100,12 +106,15 @@ private val TARGET_ROW_GAP = 6.dp
 private val TARGET_INSET = 22.dp
 private val GUTTER_X = 8.dp
 
-private const val SEGMENT_MS = 700
 /** 虚线流动只要 30 帧就看起来连贯；不跟着 90/120 Hz 屏逐帧重画。 */
 internal const val DASH_FRAME_MS = 33L
-private const val SEGMENT_GAP_MS = 250L
-private const val MAX_PLAY_MS = 4_000
 
+// 段落时长、段间隔与总时长上限都取自 [WallpaperTimeline]：那才是这套动画时序的权威定义
+//（它的注释写着「数字与桌面路由舞台一致」）。此前这里自己写了一份 700 / 250 / 4000，
+// 漂开时壁纸与看板的路由动画快慢会不同——而两处都只是数字，没有测试会提醒。
+private val SEGMENT_MS get() = WallpaperTimeline.SEGMENT_MS.toInt()
+private val SEGMENT_GAP_MS get() = WallpaperTimeline.GAP_MS
+private val MAX_PLAY_MS get() = WallpaperTimeline.MAX_PLAY_MS.toInt()
 /** Agent 身份色：图表色 1/2/7/3，不用红绿琥珀，免得和状态混淆（与桌面同序）。 */
 internal fun routingAgentColor(palette: MobileV2Palette, index: Int): Color {
     val slots = intArrayOf(0, 1, 6, 2)
@@ -310,7 +319,7 @@ internal fun V2RoutingStage(
         val agentWidthDp = with(density) { g.agentWidth.toDp() }
         val agentTileHeightDp = with(density) { g.agentTileHeight.toDp() }
         val targetRowHeightDp = with(density) { g.targetRowHeight.toDp() }
-        val summary = stageSummary(scene)
+        val summary = stageSummary(scene, ResourceTextLookup(LocalContext.current.resources))
 
         Box(
             Modifier
@@ -441,17 +450,24 @@ private fun DrawScope.drawDot(dot: PlayingDot, measure: PathMeasure) {
     drawCircle(dot.color.copy(alpha = alpha), radius = 3.5.dp.toPx(), center = point)
 }
 
-private fun stageSummary(scene: RoutingScene): String {
+private fun stageSummary(scene: RoutingScene, look: TextLookup): String {
     val agents = scene.agents.filter { it.more == null }.joinToString("、") { it.label }
     val busy = scene.targets.filter { it.state == RoutingNodeState.Busy }.joinToString("、") { it.label }
     val failed = scene.targets.filter { it.state == RoutingNodeState.Failed }.joinToString("、") { node ->
-        node.label + (node.status?.let { " 返回 $it" } ?: " 失败")
+        node.label + (node.status?.let { look.text(R.string.routing_stage_status_returned, it) }
+            ?: look.text(R.string.routing_stage_status_failed))
     }
     return buildString {
-        append("网关路由：")
-        append(if (agents.isEmpty()) "暂无 Agent" else "Agent $agents")
-        if (busy.isNotEmpty()) append("；正在应答：$busy")
-        if (failed.isNotEmpty()) append("；最近失败：$failed")
+        append(look.text(R.string.routing_stage_title))
+        append(
+            if (agents.isEmpty()) {
+                look.text(R.string.routing_stage_no_agents)
+            } else {
+                look.text(R.string.routing_stage_agents, agents)
+            }
+        )
+        if (busy.isNotEmpty()) append(look.text(R.string.routing_stage_busy_clause, busy))
+        if (failed.isNotEmpty()) append(look.text(R.string.routing_stage_failed_clause, failed))
     }
 }
 
@@ -486,7 +502,7 @@ private fun V2RoutingAgentTile(palette: MobileV2Palette, node: RoutingNode, colo
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!folded) Box(Modifier.size(6.dp).background(color, CircleShape))
             Text(
-                if (folded) "更多" else node.label,
+                if (folded) stringResource(R.string.routing_node_more) else node.label,
                 color = palette.text,
                 style = LedgerType.caption,
                 maxLines = 1,
@@ -508,9 +524,13 @@ private fun V2RoutingHub(palette: MobileV2Palette, scene: RoutingScene, busy: Bo
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
-        Text("网关", color = palette.text, style = LedgerType.titleS, maxLines = 1)
+        Text(stringResource(R.string.routing_hub_gateway), color = palette.text, style = LedgerType.titleS, maxLines = 1)
         Text(
-            if (liveSources.isEmpty()) "未连接" else liveSources.joinToString(" · "),
+            if (liveSources.isEmpty()) {
+                stringResource(R.string.routing_hub_disconnected)
+            } else {
+                liveSources.joinToString(" · ")
+            },
             color = palette.muted,
             style = LedgerType.caption,
             maxLines = 1,
@@ -520,19 +540,21 @@ private fun V2RoutingHub(palette: MobileV2Palette, scene: RoutingScene, busy: Bo
 }
 
 /** 成员行的右侧状态词。 */
-internal fun routingTargetStatus(node: RoutingNode): String = when (node.state) {
-    RoutingNodeState.Busy -> "应答中…"
-    RoutingNodeState.Ok -> "正常"
+internal fun routingTargetStatus(node: RoutingNode, look: TextLookup): String = when (node.state) {
+    RoutingNodeState.Busy -> look.text(R.string.routing_node_busy)
+    RoutingNodeState.Ok -> look.text(R.string.routing_node_ok)
     RoutingNodeState.Failed -> when (node.status) {
-        null -> "失败"
-        429 -> "限流 · 429"
-        else -> "返回 ${node.status}"
+        null -> look.text(R.string.routing_stage_status_failed)
+        429 -> look.text(R.string.routing_node_throttled)
+        else -> look.text(R.string.routing_stage_status_returned, node.status)
     }
-    RoutingNodeState.Idle -> if (node.more != null) "其余成员" else "已跳过"
+    RoutingNodeState.Idle ->
+        if (node.more != null) look.text(R.string.routing_node_others) else look.text(R.string.routing_node_skipped)
 }
 
 @Composable
 private fun V2RoutingTargetRow(palette: MobileV2Palette, node: RoutingNode, lit: Boolean, modifier: Modifier) {
+    val sceneLook = ResourceTextLookup(LocalContext.current.resources)
     val shape = RoundedCornerShape(LedgerRadius.xl)
     val active = node.state == RoutingNodeState.Busy || lit
     val failed = node.state == RoutingNodeState.Failed
@@ -572,7 +594,7 @@ private fun V2RoutingTargetRow(palette: MobileV2Palette, node: RoutingNode, lit:
             modifier = Modifier.weight(1f)
         )
         Text(
-            routingTargetStatus(node),
+            routingTargetStatus(node, sceneLook),
             color = when {
                 failed -> palette.danger
                 active -> palette.text

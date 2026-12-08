@@ -11,6 +11,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::agent_config::transaction::{self, Change};
+use super::agent_config::{
+    AgentApplyResult, AgentBackupView, AgentPreview, AgentRestoreResult, AgentTarget,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use toml_edit::{Document, Item, Table};
@@ -25,24 +28,9 @@ const MISSING: &str = "missing";
 const DIFF_CONTEXT: usize = 2;
 const MAX_DIFF_LINES: usize = 4000;
 
-pub struct CodexTarget<'a> {
-    pub base_url: &'a str,
-    pub token: &'a str,
-    pub model: &'a str,
-}
-
 pub struct CodexConfig {
     path: PathBuf,
     backup_dir: PathBuf,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CodexBackupView {
-    pub created_at: String,
-    pub original_existed: bool,
-    /// The file still matches what TokenLedger wrote, so restoring loses nothing.
-    pub restorable_without_force: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -55,37 +43,8 @@ pub struct CodexInspection {
     pub model_provider: Option<String>,
     pub model: Option<String>,
     pub active_profile: Option<String>,
-    pub backup: Option<CodexBackupView>,
+    pub backup: Option<AgentBackupView>,
     pub warnings: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CodexPreview {
-    pub config_path: String,
-    pub changed: bool,
-    pub before_version: String,
-    /// Line diff with the local token masked; empty when nothing changes.
-    pub diff: String,
-    pub warnings: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CodexApplyResult {
-    pub config_path: String,
-    pub changed: bool,
-    pub version: String,
-    pub backup_created: bool,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CodexRestoreResult {
-    pub config_path: String,
-    /// The original had no config.toml, so the file was removed.
-    pub removed: bool,
-    pub version: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -156,7 +115,7 @@ fn provider_table(document: &Document) -> Option<&Table> {
         .and_then(Item::as_table)
 }
 
-fn render(before: &[u8], target: &CodexTarget<'_>) -> Result<Vec<u8>, String> {
+fn render(before: &[u8], target: &AgentTarget<'_>) -> Result<Vec<u8>, String> {
     let mut document = parse(before)?;
     let root = document.as_table_mut();
     set_str(root, "model_provider", PROVIDER_ID);
@@ -543,11 +502,7 @@ impl CodexConfig {
 
     /// Startup integration may call this without parsing unrelated configs.
     pub(crate) fn recover_pending(&self) -> Result<(), String> {
-        let _lock = transaction::lock();
-        if transaction::pending(&self.backup_dir)? {
-            transaction::recover(&self.backup_dir, &self.transaction_paths())?;
-        }
-        Ok(())
+        transaction::recover_pending(&self.backup_dir, &self.transaction_paths())
     }
 
     pub fn inspect(&self, base_url: &str) -> Result<CodexInspection, String> {
@@ -557,7 +512,7 @@ impl CodexConfig {
         let current = version(before.as_deref());
         let document = parse(before.as_deref().unwrap_or_default())?;
         let (active_profile, warnings) = profile_warnings(&document);
-        let backup = self.load_manifest().map(|manifest| CodexBackupView {
+        let backup = self.load_manifest().map(|manifest| AgentBackupView {
             restorable_without_force: is_owned(&manifest, &current, &document),
             created_at: manifest.created_at,
             original_existed: manifest.original_existed,
@@ -575,7 +530,9 @@ impl CodexConfig {
         })
     }
 
-    pub fn preview(&self, target: &CodexTarget<'_>) -> Result<CodexPreview, String> {
+    /// 预览结果与 `AgentPreview` 是同一个形状（前端 `codexPreview` 也直接用 `AgentPreview` 接收），
+    /// 所以这里不再各定义一份结构。
+    pub fn preview(&self, target: &AgentTarget<'_>) -> Result<AgentPreview, String> {
         let _lock = transaction::lock();
         self.recover()?;
         let before = read_config(&self.path)?;
@@ -625,7 +582,7 @@ impl CodexConfig {
             String::new()
         };
         let (_, warnings) = profile_warnings(&parse(&rendered)?);
-        Ok(CodexPreview {
+        Ok(AgentPreview {
             config_path: self.display_path(),
             changed,
             before_version: version(before.as_deref()),
@@ -636,9 +593,9 @@ impl CodexConfig {
 
     pub fn apply(
         &self,
-        target: &CodexTarget<'_>,
+        target: &AgentTarget<'_>,
         expected_version: Option<&str>,
-    ) -> Result<CodexApplyResult, String> {
+    ) -> Result<AgentApplyResult, String> {
         let _lock = transaction::lock();
         self.recover()?;
         let before = read_config(&self.path)?;
@@ -649,7 +606,7 @@ impl CodexConfig {
         let rendered = render(before.as_deref().unwrap_or_default(), target)?;
         let applied = version(Some(&rendered));
         if before.as_deref() == Some(rendered.as_slice()) {
-            return Ok(CodexApplyResult {
+            return Ok(AgentApplyResult {
                 config_path: self.display_path(),
                 changed: false,
                 version: applied,
@@ -713,7 +670,7 @@ impl CodexConfig {
             Some(body),
         ));
         transaction::execute(&self.backup_dir, changes)?;
-        Ok(CodexApplyResult {
+        Ok(AgentApplyResult {
             config_path: self.display_path(),
             changed: true,
             version: applied,
@@ -721,7 +678,7 @@ impl CodexConfig {
         })
     }
 
-    pub fn restore(&self, force: bool) -> Result<CodexRestoreResult, String> {
+    pub fn restore(&self, force: bool) -> Result<AgentRestoreResult, String> {
         let _lock = transaction::lock();
         self.recover()?;
         let manifest = self
@@ -778,7 +735,7 @@ impl CodexConfig {
             changes.push(Change::new(path.clone(), transaction::read(&path)?, None));
         }
         transaction::execute(&self.backup_dir, changes)?;
-        Ok(CodexRestoreResult {
+        Ok(AgentRestoreResult {
             config_path: self.display_path(),
             removed,
             version: restored_version,
@@ -793,8 +750,8 @@ mod tests {
     const TOKEN: &str = "tl-0123456789abcdef0123456789abcdef0123456789abcd";
     const BASE: &str = "http://127.0.0.1:3462/v1";
 
-    fn target(model: &str) -> CodexTarget<'_> {
-        CodexTarget {
+    fn target(model: &str) -> AgentTarget<'_> {
+        AgentTarget {
             base_url: BASE,
             token: TOKEN,
             model,

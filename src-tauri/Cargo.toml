@@ -39,6 +39,8 @@ ab_glyph = "0.2"
 tauri = { version = "2.12.5", features = ["custom-protocol", "tray-icon", "macos-private-api"] }
 tauri-plugin-single-instance = "2.5.4"
 tauri-plugin-notification = "2.7.0"
+# 日志后端：让 src-tauri 里 193 处 log:: 真正有接收者（默认 warn，滚写到应用日志目录）。
+tauri-plugin-log = "2.10.2"
 keyring = { version = "3.6", features = ["windows-native", "apple-native", "linux-native-sync-persistent", "crypto-rust"] }
 portable-pty = "0.9"
 sha2 = "0.10"

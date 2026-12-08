@@ -247,15 +247,10 @@ mod tests {
             range: "custom".to_string(),
             timezone: "local".to_string(),
             machines: Some(vec![machine]),
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
             token_mode: Some("effective".to_string()),
             start: Some("2026-10-20".to_string()),
             end: Some("2026-10-24".to_string()),
+            ..Default::default()
         };
         let now = Local.with_ymd_and_hms(2026, 10, 24, 12, 0, 0).unwrap();
         let days = local_usage_dimension_days(&app, query.clone(), true, true, now).unwrap();

@@ -12,7 +12,9 @@ import {
   parseStatsDataContract,
   QueryContractError,
   queryEchoMatches,
+  sameCustomRange,
   statsQueryKey,
+  validateCustomRange,
 } from './statsQuery';
 
 const base = { timezone: 'Asia/Shanghai', machines: [], tools: [], models: [], search: null, tokenMode: 'effective' };
@@ -49,6 +51,13 @@ describe('normalizeStatsQuery 自定义日期区间（T10.108）', () => {
     expect(outcome({ start: '2026-08-31', end: '2026-08-01' })).toBe('invalid-custom-range');
     expect(outcome({ start: '2024-01-01', end: '2026-09-05' })).toBe('invalid-custom-range');
     expect(outcome({ start: '2024-09-05', end: '2026-09-05' })).toBe('passed');
+  });
+
+  it('统一校验未来边界：今天与前一天通过，后一天拒绝', () => {
+    const todayIso = '2026-09-05';
+    expect(validateCustomRange({ start: '2026-09-05', end: todayIso, todayIso })).toEqual({ ok: true });
+    expect(validateCustomRange({ start: '2026-09-04', end: todayIso, todayIso })).toEqual({ ok: true });
+    expect(validateCustomRange({ start: '2026-09-06', end: '2026-09-06', todayIso })).toEqual({ ok: false, code: 'future' });
   });
 
   it('日期工具按公历闭区间计数', () => {
@@ -274,7 +283,11 @@ describe('parseStatsDataContract 的 tools/models 逐条目 input/output 校验�
     delete source.tools.codex.output;
     delete source.models['gpt-5'].input;
     delete source.models['gpt-5'].output;
-    expect(() => parseStatsDataContract(source)).not.toThrow();
+    const parsed = parseStatsDataContract(source);
+    expect(parsed.tools.codex).not.toHaveProperty('input');
+    expect(parsed.tools.codex).not.toHaveProperty('output');
+    expect(parsed.models['gpt-5']).not.toHaveProperty('input');
+    expect(parsed.models['gpt-5']).not.toHaveProperty('output');
   });
 
   it.each([-1, NaN, Infinity, -Infinity, '900', null, true, {}])(
@@ -305,5 +318,58 @@ describe('parseStatsDataContract 的 tools/models 逐条目 input/output 校验�
     const source = dailyFixture('complete-v2.json');
     source.models['gpt-5'] = null;
     expect(() => parseStatsDataContract(source)).toThrow(/models\.gpt-5 不是对象/);
+  });
+});
+
+describe('sameCustomRange：范围切换是否复用屏幕上那一帧（T10.200/T10.201）', () => {
+  const a = { start: '2026-10-01', end: '2026-10-07' };
+  const b = { start: '2026-10-01', end: '2026-10-08' };
+
+  it('两端都相同才算同一范围', () => {
+    expect(sameCustomRange(a, { ...a })).toBe(true);
+    expect(sameCustomRange(a, b)).toBe(false);
+    expect(sameCustomRange({ start: '2026-10-02', end: '2026-10-07' }, a)).toBe(false);
+  });
+
+  it('都没选范围时视为相同（自定义 → 预设 的切换不该保留旧帧）', () => {
+    expect(sameCustomRange(null, null)).toBe(true);
+  });
+
+  it('一边有一边没有时视为不同', () => {
+    expect(sameCustomRange(null, a)).toBe(false);
+    expect(sameCustomRange(a, null)).toBe(false);
+  });
+});
+
+describe('normalizeStatsQuery 的省略即中性', () => {
+  // 八处调用点此前把 `tools: []`、`search: null`、`tokenMode: 'effective'` 一遍遍写出来。
+  // 这条用例钉住等价性，才敢让它们只写本次真正变化的维度。
+  it('省略维度与显式给中性值得到同一份查询身份', () => {
+    const explicit = normalizeStatsQuery({
+      range: 'week',
+      timezone: 'Asia/Shanghai',
+      machines: [],
+      tools: [],
+      models: [],
+      search: null,
+      tokenMode: 'effective',
+    });
+    const omitted = normalizeStatsQuery({ range: 'week', timezone: 'Asia/Shanghai' });
+    expect(omitted).toEqual(explicit);
+    expect(statsQueryKey(omitted)).toBe(statsQueryKey(explicit));
+  });
+
+  it('只写变化的维度也不会丢掉其它维度', () => {
+    const query = normalizeStatsQuery({
+      range: 'week',
+      timezone: 'Asia/Shanghai',
+      tools: ['codex'],
+      search: 'abc',
+    });
+    expect(query.tools).toEqual(['codex']);
+    expect(query.search).toBe('abc');
+    expect(query.machines).toEqual([]);
+    expect(query.models).toEqual([]);
+    expect(query.tokenMode).toBe('effective');
   });
 });

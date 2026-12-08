@@ -58,7 +58,7 @@
   font-size: var(--font-size-sm);
   line-height: 1.55;
   transform-origin: top left;
-  animation: tl-pop-in 180ms var(--ease-out-quart) backwards;
+  animation: tl-pop-in var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 .cost-help-popover:focus {

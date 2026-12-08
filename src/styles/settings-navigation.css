@@ -144,17 +144,7 @@
   flex: 1 1 auto;
 }
 .settings-navigation-main > section {
-  animation: settings-section-enter var(--motion-enter) var(--ease-out-expo) backwards;
-}
-@keyframes settings-section-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  animation: tl-enter-subtle var(--motion-enter) var(--ease-out-expo) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-navigation-main > section {

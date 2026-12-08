@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
+import com.jeidorf.tokenledger.mobile.ui.quota.v2SeverityColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -88,6 +89,12 @@ import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.dashboardLoadingAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
+import android.content.res.Resources
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.dashboardErrorText
+import com.jeidorf.tokenledger.mobile.DashboardUiError
 
 internal typealias V2RetainedDataHolder = com.jeidorf.tokenledger.mobile.V2RetainedDataHolder
 
@@ -97,22 +104,55 @@ internal fun dashboardDataForFrame(
     dashboardLoading: Boolean
 ): StatsData? = visibleData ?: retainedData.takeIf { dashboardLoading }
 
-internal fun v2DashboardTopStatusText(
+/**
+ * 顶栏状态文案的**语义**（ADR-ARCH-277）：是哪一种状态、快照时间是什么，措辞在资源里。
+ *
+ * 它以前直接返回中文句子，于是 8 条 JVM 断言都钉在句子上，英文界面下这行也不会变。
+ */
+internal sealed interface V2TopStatus {
+    data object Loading : V2TopStatus
+    data class RefreshingSnapshot(val snapshotAt: String?) : V2TopStatus
+    data object Refreshing : V2TopStatus
+    data class Error(val error: com.jeidorf.tokenledger.mobile.DashboardUiError) : V2TopStatus
+    data class OfflineSnapshot(val snapshotAt: String?) : V2TopStatus
+    data object Stale : V2TopStatus
+    data object Compat : V2TopStatus
+}
+
+internal fun v2TopStatus(
     state: DashboardUiState,
     displayedStats: StatsData? = state.visibleData
-): String? {
+): V2TopStatus? {
     val stats = displayedStats
     return when {
-        state.dashboardLoading && stats == null -> "正在加载数据"
+        state.dashboardLoading && stats == null -> V2TopStatus.Loading
         state.dashboardLoading && state.showingCachedData ->
-            "正在刷新 · 快照截至 ${v2ShortDateTime(stats?.meta?.generatedAt)}"
-        state.dashboardLoading -> "正在刷新数据"
-        state.error != null && stats != null -> state.userVisibleError ?: "刷新失败 · 显示已有数据"
-        state.showingCachedData -> "离线快照 · 截至 ${v2ShortDateTime(stats?.meta?.generatedAt)}"
-        stats?.meta?.stale == true -> "数据已过期 · 保留可验证快照"
-        stats?.legacyRpc == true -> "兼容模式 · 部分洞察不可用"
+            V2TopStatus.RefreshingSnapshot(v2ShortDateTime(stats?.meta?.generatedAt))
+        state.dashboardLoading -> V2TopStatus.Refreshing
+        state.error != null && stats != null ->
+            V2TopStatus.Error(state.error)
+        state.showingCachedData -> V2TopStatus.OfflineSnapshot(v2ShortDateTime(stats?.meta?.generatedAt))
+        stats?.meta?.stale == true -> V2TopStatus.Stale
+        stats?.legacyRpc == true -> V2TopStatus.Compat
         else -> null
     }
+}
+
+internal fun V2TopStatus.render(res: Resources): String = when (this) {
+    V2TopStatus.Loading -> res.getString(R.string.top_status_loading)
+    is V2TopStatus.RefreshingSnapshot -> res.getString(
+        R.string.top_status_refreshing_snapshot,
+        snapshotAt ?: res.getString(R.string.common_unknown)
+    )
+    V2TopStatus.Refreshing -> res.getString(R.string.top_status_refreshing)
+    // 后端原文优先；没有原文时用「刷新失败」那句。
+    is V2TopStatus.Error -> dashboardErrorText(error, res).ifBlank { res.getString(R.string.top_status_refresh_failed) }
+    is V2TopStatus.OfflineSnapshot -> res.getString(
+        R.string.top_status_offline_snapshot,
+        snapshotAt ?: res.getString(R.string.common_unknown)
+    )
+    V2TopStatus.Stale -> res.getString(R.string.top_status_stale)
+    V2TopStatus.Compat -> res.getString(R.string.top_status_compat)
 }
 
 @Composable
@@ -120,7 +160,10 @@ internal fun V2LoadingState(
     palette: MobileV2Palette,
     showingCachedData: Boolean
 ) {
-    val description = dashboardLoadingAccessibilityDescription(showingCachedData)
+    val description = dashboardLoadingAccessibilityDescription(
+        showingCachedData,
+        ResourceTextLookup(LocalContext.current.resources)
+    )
     Box(
         Modifier
             .fillMaxSize()
@@ -278,6 +321,9 @@ internal fun <T> V2SegmentedToggle(
                 label = "segmentIndicator"
             )
             SideEffect { heldSelection = selectedSlot >= 0 }
+            // `semantics { }` 不是 composable 上下文：选中态两个词先算好（ADR-ARCH-272）。
+            val selectedWord = LocalContext.current.resources.getString(R.string.common_selected)
+            val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
             // R-40：外层不再钉死 touchHeight，改为下限，随内容（正常一行 = visibleHeight；
             // 某段被压窄到需要两行文字时）一起长高。背景轨道用 matchParentSize() 跟随最终高度，
             // 不再单独定高、单独居中——那样在外层长高后反而会比内容矮。
@@ -326,7 +372,7 @@ internal fun <T> V2SegmentedToggle(
                                     this.role = role
                                     this.selected = active
                                     contentDescription = option.contentDescription
-                                    stateDescription = if (active) "已选择" else "未选择"
+                                    stateDescription = if (active) selectedWord else unselectedWord
                                 },
                             contentAlignment = Alignment.Center
                         ) {

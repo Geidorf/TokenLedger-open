@@ -115,12 +115,6 @@ export async function enableModelAccess(page: Page) {
   await expect(page.getByRole('navigation', { name: '主要页面导航' })).toBeVisible();
 }
 
-/** 站点内切页：只改 hash，不重新加载 mock 状态。 */
-export async function switchPage(page: Page, hash: string) {
-  await page.evaluate((next) => { window.location.hash = `#${next}`; }, hash);
-  await expect(page.locator('main').first()).toBeVisible();
-}
-
 /**
  * 等懒加载的分区模块都取完再重新加载。WebKit 在动态 import 进行中被 reload 打断时会抛
  * 「Importing a module script failed」，被守卫当成页面异常。

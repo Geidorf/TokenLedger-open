@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { RefreshCw, Settings, Wallet } from 'lucide-react';
-import { useBudgetSettings, useBudgetStatus, type BudgetRule, type BudgetStatus } from '../../hooks/useBudget';
+import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
+import type { BudgetRule, BudgetStatus } from '../../utils/contracts/budget';
 import { useT } from '../../i18n';
-import { budgetReading, budgetRuleTitle } from '../settings/BudgetSection';
+import { budgetReading, budgetRuleTitle } from '../../utils/budgetDisplay';
 
 interface Reading {
   status: BudgetStatus | undefined;
@@ -80,7 +81,7 @@ export function BudgetOverviewCard({ scope, onOpenSettings }: { scope: 'local' |
                       aria-label={t('budget.meterAria', { title })}
                       aria-valuemin={0} aria-valuemax={100}
                       aria-valuenow={capped} aria-valuetext={`${readingText} · ${levelText}`}>
-                      <span style={{ width: `${capped}%` }} />
+                      <span style={{ transform: `scaleX(${capped / 100})` }} />
                     </div>
                   ) : (
                     <div className="budget-overview-unknown" aria-hidden="true" />

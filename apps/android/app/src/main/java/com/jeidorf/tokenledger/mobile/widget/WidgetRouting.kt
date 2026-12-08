@@ -5,6 +5,8 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingReadFailure
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshotsResult
 import org.json.JSONObject
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /**
  * 额度条底部那一行路由（routing-snapshot-v1，桌面 → 云端 → 手机）。小组件不常驻，只在后台刷新时读一次快照，
@@ -84,35 +86,56 @@ internal fun widgetRoutingFailureSummary(
 }
 
 /** 渲染时的一行字。[nowEpochMs] 是渲染时刻的墙钟；墙钟回拨时按 0 处理，不写负数。 */
-internal fun widgetRoutingLine(summary: WidgetRoutingSummary?, nowEpochMs: Long): WidgetRoutingLine {
-    if (summary == null) return WidgetRoutingLine("路由 · 正在读取…", WidgetRoutingTone.Neutral)
+internal fun widgetRoutingLine(
+    summary: WidgetRoutingSummary?,
+    nowEpochMs: Long,
+    look: TextLookup
+): WidgetRoutingLine {
+    if (summary == null) {
+        return WidgetRoutingLine(look.text(R.string.widget_routing_reading), WidgetRoutingTone.Neutral)
+    }
     val elapsed = (nowEpochMs - summary.capturedAtEpochMs).coerceAtLeast(0L)
     return when (summary.state) {
         WidgetRoutingState.NoSnapshot ->
-            WidgetRoutingLine("路由 · 在电脑端「桌面挂件 › 手机动态壁纸」打开同步后显示", WidgetRoutingTone.Neutral)
+            WidgetRoutingLine(look.text(R.string.widget_routing_not_synced), WidgetRoutingTone.Neutral)
         WidgetRoutingState.NotDeployed ->
-            WidgetRoutingLine("路由 · 云端尚未部署实时路由同步", WidgetRoutingTone.Warning)
+            WidgetRoutingLine(look.text(R.string.widget_routing_not_deployed), WidgetRoutingTone.Warning)
         WidgetRoutingState.Unauthorized ->
-            WidgetRoutingLine("路由 · 登录已过期，打开 TokenLedger 重新登录", WidgetRoutingTone.Warning)
+            WidgetRoutingLine(look.text(R.string.widget_routing_unauthorized), WidgetRoutingTone.Warning)
         WidgetRoutingState.Ok -> {
             val agent = summary.latestAgent
             val latestAge = summary.latestAgeMs
             if (agent == null || latestAge == null) {
                 val snapshotAge = (summary.snapshotAgeMs ?: 0L) + elapsed
                 if (snapshotAge > RoutingSnapshots.OFFLINE_AFTER_MS) {
-                    WidgetRoutingLine("路由 · 暂无请求 · 桌面 ${formatRoutingAgo(snapshotAge)}在线", WidgetRoutingTone.Neutral)
+                    WidgetRoutingLine(
+                        look.text(R.string.widget_routing_offline_idle, formatRoutingAgo(snapshotAge, look)),
+                        WidgetRoutingTone.Neutral
+                    )
                 } else {
-                    WidgetRoutingLine("路由 · 桌面在线 · 暂无请求", WidgetRoutingTone.Neutral)
+                    WidgetRoutingLine(look.text(R.string.widget_routing_online_idle), WidgetRoutingTone.Neutral)
                 }
             } else {
-                val who = if (agent == RoutingSnapshots.UNKNOWN_AGENT) "请求" else agent
-                val ago = formatRoutingAgo(latestAge + elapsed)
+                val who = if (agent == RoutingSnapshots.UNKNOWN_AGENT) {
+                    look.text(R.string.widget_routing_request)
+                } else {
+                    agent
+                }
+                val ago = formatRoutingAgo(latestAge + elapsed, look)
+                val target = summary.latestTarget.orEmpty()
                 when {
-                    summary.latestFailed -> WidgetRoutingLine("路由 · $who 失败 · $ago", WidgetRoutingTone.Failed)
-                    summary.latestTarget == null -> WidgetRoutingLine("路由 · $who 已处理 · $ago", WidgetRoutingTone.Ok)
-                    summary.latestRerouted ->
-                        WidgetRoutingLine("路由 · $who → ${summary.latestTarget}（已切换）· $ago", WidgetRoutingTone.Ok)
-                    else -> WidgetRoutingLine("路由 · $who → ${summary.latestTarget} · $ago", WidgetRoutingTone.Ok)
+                    summary.latestFailed ->
+                        WidgetRoutingLine(look.text(R.string.widget_routing_failed, who, ago), WidgetRoutingTone.Failed)
+                    summary.latestTarget == null ->
+                        WidgetRoutingLine(look.text(R.string.widget_routing_handled, who, ago), WidgetRoutingTone.Ok)
+                    summary.latestRerouted -> WidgetRoutingLine(
+                        look.text(R.string.widget_routing_rerouted, who, target, ago),
+                        WidgetRoutingTone.Ok
+                    )
+                    else -> WidgetRoutingLine(
+                        look.text(R.string.widget_routing_normal, who, target, ago),
+                        WidgetRoutingTone.Ok
+                    )
                 }
             }
         }
@@ -120,7 +143,7 @@ internal fun widgetRoutingLine(summary: WidgetRoutingSummary?, nowEpochMs: Long)
 }
 
 /** 「刚刚」「3 分钟前」「2 小时前」「1 天前」。 */
-internal fun formatRoutingAgo(ageMs: Long): String = formatRelativeTime(ageMs)
+internal fun formatRoutingAgo(ageMs: Long, look: TextLookup): String = formatRelativeTime(ageMs, look)
 
 internal fun encodeWidgetRoutingSummary(summary: WidgetRoutingSummary): String = JSONObject().apply {
     put("v", 1)

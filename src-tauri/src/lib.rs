@@ -11,7 +11,6 @@
 // Tauri 2 builder below makes the React UI canonical and removes the
 // eframe dependency from the build.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -21,17 +20,25 @@ use tauri::{Emitter, Manager};
 use app_paths::AppContext;
 use settings::AppSettings;
 
+mod alert_delivery;
+mod alert_state;
+mod alert_throttle;
 mod alert_webhook;
 mod app_paths;
 mod autostart;
+mod blocking_task;
+mod bounded_http;
 mod budget;
 mod budget_publish;
 mod cache;
 mod cli;
+mod cloud_rpc;
+mod cloud_snapshot;
+mod cross_process_lock;
+mod generation;
 mod mcp;
 pub use cli::run_cli;
 mod commands;
-mod cost_profile;
 mod db;
 mod device_identity;
 mod gateway;
@@ -46,12 +53,16 @@ mod peer_live;
 mod peer_sync;
 mod peer_wire;
 mod period_report;
+mod poisoned_lock;
+mod private_app_data;
+mod private_state;
 mod quota_sync;
 mod redact;
 mod routing_publish;
 mod scanner;
 mod session_analysis;
 mod settings;
+mod stable_hash;
 mod stats_query;
 // macOS 把数字写在菜单栏标题位，徽章只在 Windows / Linux 托盘上画；单测在所有平台都跑。
 #[cfg_attr(all(target_os = "macos", not(test)), allow(dead_code))]
@@ -63,22 +74,22 @@ mod wallpaper;
 mod widget_window;
 
 struct TrayWindowState {
-    hide_generation: AtomicU64,
+    hide_generation: crate::generation::Generation,
 }
 
 impl TrayWindowState {
     fn new() -> Self {
         Self {
-            hide_generation: AtomicU64::new(0),
+            hide_generation: crate::generation::Generation::new(),
         }
     }
 
     fn begin_hide(&self) -> u64 {
-        self.hide_generation.fetch_add(1, Ordering::AcqRel) + 1
+        self.hide_generation.begin()
     }
 
     fn cancel_pending_hide(&self) {
-        self.hide_generation.fetch_add(1, Ordering::AcqRel);
+        self.hide_generation.cancel_pending();
     }
 
     // Only macOS defers the hide: leaving fullscreen needs an animation window
@@ -89,7 +100,7 @@ impl TrayWindowState {
     // exercising it everywhere (same idiom as `should_refresh_lockscreen`).
     #[cfg(any(target_os = "macos", test))]
     fn owns_hide(&self, generation: u64) -> bool {
-        self.hide_generation.load(Ordering::Acquire) == generation
+        self.hide_generation.owns(generation)
     }
 }
 
@@ -649,6 +660,44 @@ fn init_local_cache(db_path: &std::path::Path) {
     }
 }
 
+/// 日志后端：`src-tauri` 里有 193 处 `log::`，此前**没有任何接收者**——它们全部写进虚空。
+///
+/// 目标与取舍：
+///
+/// - **写到应用日志目录**（`tokenledger.log`），滚写到 2 MiB 后保留上一份（`.1`），不做无限增长；
+/// - **默认 `warn`**：193 处里 115 条 warn + 17 条 error，已经覆盖「出问题时要知道的」；info/debug 默认
+///   不落盘，避免把扫描细节与路径长期写进磁盘。需要排查时用环境变量临时抬到 `info` / `debug`；
+/// - **不接 webview**：前端不通过这个插件写日志（`console.*` 走 `reportError`），所以不需要
+///   `plugin:log|log` 权限，也不给 webview 多开一条写盘通道。
+///
+/// **写日志的一条纪律**：`log::` 的参数会原样落盘。错误串里可能带本机路径或密钥，新写的日志行要么只
+/// 写稳定标识（工具名、状态码、计数），要么用 `crate::redact` 的掩码；不要把整段 `Debug` 输出丢进来。
+fn log_level_from_env() -> log::LevelFilter {
+    match std::env::var("TOKENLEDGER_LOG").ok().as_deref() {
+        Some("trace") => log::LevelFilter::Trace,
+        Some("debug") => log::LevelFilter::Debug,
+        Some("info") => log::LevelFilter::Info,
+        Some("warn") => log::LevelFilter::Warn,
+        Some("error") => log::LevelFilter::Error,
+        Some("off") => log::LevelFilter::Off,
+        _ => log::LevelFilter::Warn,
+    }
+}
+
+fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri_plugin_log::Builder::new()
+        .level(log_level_from_env())
+        .targets([
+            tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                file_name: Some("tokenledger".to_string()),
+            }),
+            tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+        ])
+        .max_file_size(2 * 1024 * 1024)
+        .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
+        .build()
+}
+
 pub fn run() {
     let app_ctx = Arc::new(AppContext::new());
     let db_path = db::get_db_path(&app_ctx);
@@ -751,6 +800,7 @@ pub fn run() {
         ))
         // Alerts are sent from Rust only; no webview is granted `notification:*`.
         .plugin(tauri_plugin_notification::init())
+        .plugin(log_plugin())
         .manage(app_ctx.clone())
         .manage(gateway_state.clone())
         .manage(settings_state.clone())
@@ -1107,7 +1157,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::autostart_supported,
             commands::get_autostart_status,
             commands::set_autostart_enabled,
             commands::magpie_import::magpie_import_status,
@@ -1115,7 +1164,6 @@ pub fn run() {
             commands::magpie_import::magpie_import_clear,
             peer_sync::peer_sync_get_config,
             peer_sync::peer_sync_save_config,
-            peer_sync::peer_sync_clear_config,
             peer_sync::peer_sync_preview,
             peer_sync::peer_sync_import_providers,
             commands::peer_shared::peer_sync_shared_list,
@@ -1173,7 +1221,6 @@ pub fn run() {
             gateway::gateway_reveal_local_token,
             commands::get_app_version,
             commands::get_device_id,
-            commands::get_claude_statusline_command,
             commands::preview_claude_statusline_setup,
             commands::apply_claude_statusline_setup,
             commands::restore_claude_statusline_setup,
@@ -1186,10 +1233,6 @@ pub fn run() {
             commands::set_quota_experimental_plan,
             commands::get_settings,
             commands::save_settings,
-            cost_profile::get_cost_profile,
-            cost_profile::validate_cost_profile,
-            cost_profile::save_cost_profile,
-            cost_profile::clear_cost_profile,
             quota::get_quota_providers,
             quota::get_local_quota_providers,
             quota::retry_quota_providers,
@@ -1254,9 +1297,7 @@ pub fn run() {
             commands::get_cached_stats,
             commands::cleanup_wallpaper,
             commands::reclaim_db_space,
-            widget_window::show_widget_window,
             widget_window::hide_widget_window,
-            widget_window::toggle_widget_window,
             widget_window::widget_pointer_hover,
             widget_window::set_desktop_widget_enabled,
             tray_panel::tray_panel_status,

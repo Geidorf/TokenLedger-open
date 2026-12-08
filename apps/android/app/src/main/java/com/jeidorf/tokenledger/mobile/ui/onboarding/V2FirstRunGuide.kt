@@ -67,6 +67,8 @@ import com.jeidorf.tokenledger.mobile.ui.me.V2MeDivider
 import com.jeidorf.tokenledger.mobile.ui.me.V2MeEyebrow
 import com.jeidorf.tokenledger.mobile.ui.me.V2MeGroup
 import com.jeidorf.tokenledger.mobile.ui.me.V2MeSystemLinks
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /** 截图夹具钉死系统事实用；正式运行时为 null，照常读系统。 */
 internal val LocalV2DeviceFactsOverride = staticCompositionLocalOf<V2DeviceFacts?> { null }
@@ -107,7 +109,7 @@ internal fun V2FirstRunGuide(
 ) {
     val context = LocalContext.current
     val device = rememberV2DeviceFacts()
-    val steps = v2OnboardingSteps(v2OnboardingFacts(state, stats, device))
+    val steps = v2OnboardingSteps(v2OnboardingFacts(state, stats, device), ResourceTextLookup(LocalContext.current.resources))
     var showWidgetPicker by rememberSaveable { mutableStateOf(false) }
     V2FirstRunGuideContent(
         palette = palette,
@@ -124,7 +126,7 @@ internal fun V2FirstRunGuide(
     )
     if (showWidgetPicker) {
         V2MeChoiceDialog(
-            title = "添加桌面小组件",
+            title = stringResource(R.string.onboarding_widget_title),
             options = V2MeSystemLinks.WidgetKind.entries,
             selected = null,
             label = { stringResource(it.labelRes) },
@@ -163,23 +165,22 @@ internal fun V2FirstRunGuideContent(
             verticalArrangement = Arrangement.spacedBy(LedgerSpace.md)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                V2MeEyebrow(palette, "开始使用 · 已完成 $done/${steps.size}")
+                V2MeEyebrow(palette, stringResource(R.string.guide_eyebrow_progress, done, steps.size))
                 Spacer(Modifier.weight(1f))
                 if (!allDone) {
                     TextButton(onClick = onClose, modifier = Modifier.heightIn(min = V2_TOUCH_TARGET)) {
-                        Text("稍后再说", style = LedgerType.label, color = palette.muted)
+                        Text(stringResource(R.string.guide_later), style = LedgerType.label, color = palette.muted)
                     }
                 }
             }
             Text(
-                "把手机接上桌面账本",
+                stringResource(R.string.guide_title),
                 style = LedgerType.titleL,
                 color = palette.text,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
-                "手机读取桌面端同步到云端的用量与路由，不保存服务商密钥，也不直连 WebDAV。" +
-                    "做完这四步，锁屏和桌面都能看到实时用量。",
+                stringResource(R.string.guide_body),
                 style = LedgerType.body,
                 color = palette.muted
             )
@@ -190,8 +191,14 @@ internal fun V2FirstRunGuideContent(
                     V2OnboardingStepRow(palette, index + 1, step, refreshing, onAction)
                 }
             }
-            V2EmptyPrimaryButton(palette, V2EmptyAction(if (allDone) "完成" else "进入看板", onClick = onClose))
-            V2EmptyFootnote(palette, "以后可以在「我的 › 接入步骤」重新打开。")
+            V2EmptyPrimaryButton(
+                palette,
+                V2EmptyAction(
+                    if (allDone) stringResource(R.string.guide_done_action) else stringResource(R.string.guide_enter_dashboard),
+                    onClick = onClose
+                )
+            )
+            V2EmptyFootnote(palette, stringResource(R.string.guide_footnote))
             Spacer(Modifier.height(LedgerSpace.lg))
         }
     }
@@ -200,7 +207,7 @@ internal fun V2FirstRunGuideContent(
 /** 四段进度条：完成的段填主色，其余发丝线色。 */
 @Composable
 private fun V2OnboardingProgress(palette: MobileV2Palette, steps: List<V2OnboardingStep>) {
-    val description = "已完成 ${steps.doneCount()} 步，共 ${steps.size} 步"
+    val description = stringResource(R.string.guide_progress_a11y, steps.doneCount(), steps.size)
     Row(
         Modifier
             .fillMaxWidth()
@@ -235,10 +242,10 @@ private fun V2OnboardingStepRow(
     onAction: (V2OnboardingAction) -> Unit
 ) {
     val statusText = when (step.status) {
-        V2OnboardingStatus.Done -> "已完成"
-        V2OnboardingStatus.Todo -> "待完成"
-        V2OnboardingStatus.Blocked -> "暂不可用"
-        V2OnboardingStatus.Unknown -> "读取中"
+        V2OnboardingStatus.Done -> stringResource(R.string.guide_status_done)
+        V2OnboardingStatus.Todo -> stringResource(R.string.guide_status_todo)
+        V2OnboardingStatus.Blocked -> stringResource(R.string.guide_status_blocked)
+        V2OnboardingStatus.Unknown -> stringResource(R.string.guide_status_reading)
     }
     Row(
         Modifier
@@ -292,7 +299,11 @@ private fun V2OnboardingStepRow(
                         .padding(top = LedgerSpace.sm)
                         .heightIn(min = V2_TOUCH_TARGET)
                 ) {
-                    Text(if (busy) "检查中…" else step.actionLabel, style = LedgerType.label, color = palette.text)
+                    Text(
+                        if (busy) stringResource(R.string.guide_checking) else step.actionLabel,
+                        style = LedgerType.label,
+                        color = palette.text
+                    )
                 }
             }
         }

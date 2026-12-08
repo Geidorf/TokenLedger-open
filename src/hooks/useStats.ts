@@ -10,6 +10,7 @@ import {
   normalizeStatsQuery,
   parseStatsDataContract,
   queryEchoMatches,
+  sameCustomRange,
   sameStatsSnapshot,
   scopeMachineSelection,
   statsSnapshotKey,
@@ -17,24 +18,28 @@ import {
 import { formatLocalDateTime } from '../utils/format';
 import { createVisibleStatsReconciler, subscribeThenReconcile } from '../utils/statsRefreshSubscription';
 import {
+  projectActiveTools,
+  projectAllModels,
+  projectTopModels,
+  snapshotRangeKey,
+} from '../utils/statsProjections';
+import {
   AppSettings,
   CloudConfig,
   CloudStatus,
   CustomDateRange,
   DataScope,
-  effectiveTokens,
-  ModelStat,
   RangeKey,
   StatsData,
   StatsErrorAction,
   Tab,
-  ToastType,
-  ToolStat,
+  ShowMessage,
 } from '../types';
 import { t } from '../i18n';
+import { reportError } from '../utils/reportError';
 
 export interface UseStatsProps {
-  showMessage: (type: ToastType, text: string) => void;
+  showMessage: ShowMessage;
   activeCloudConfig: CloudConfig;
   cloudStatus: CloudStatus;
   cloudStatusKnown: boolean;
@@ -65,68 +70,6 @@ export interface UseStatsProps {
 
 interface LoadStatsOptions {
   notifyOnError?: boolean;
-}
-
-/**
- * 快照键必须带上时区：同一个“本月”或同一对起止日期，在两个时区下是两段不同的绝对时间，
- * 失败时回落的“最近可信数据”不能拿另一个时区的那段冒充（T10.185 为 custom 加上时区；
- * T10.200 按 T10.185 评审 P3-3 给预设也加上）。自定义区间还没选日期时回退到 custom:unset。
- */
-export function snapshotRangeKey(range: RangeKey, bounds: CustomDateRange | null, timezone: string): string {
-  if (range !== 'custom') return `${range}::${timezone}`;
-  return bounds ? `custom:${bounds.start}..${bounds.end}::${timezone}` : 'custom:unset';
-}
-
-/**
- * 按 Token 口径排好的工具列表：同一份统计换口径只需重新排序，不必重新请求（T10.200）。
- * useStats 与 DashboardTab 保留的旧画面共用这一份算法，两处不会各算各的。
- */
-export function projectActiveTools(stats: StatsData | null, showTotalTokens: boolean): ToolStat[] {
-  if (!stats) return [];
-  const displayed = (tool: ToolStat) => (showTotalTokens
-    ? (tool.input || 0) + (tool.output || 0) + (tool.cached || 0)
-    : effectiveTokens(tool));
-  return Object.values(stats.tools)
-    .filter((tool) => effectiveTokens(tool) > 0 || tool.cached > 0)
-    .sort((a, b) => displayed(b) - displayed(a));
-}
-
-/**
- * 本期全部模型，按当前 Token 口径的显示值排序并写好 displayTotal。金额分布与用量/费用分布
- * 必须看到全部模型（审计 P0-2）：用得少但单价高的模型按 Token 排在哪里都有可能。
- * 自己没有工具归属的模型，归到用它最多的那个工具。
- */
-export function projectAllModels(stats: StatsData | null, showTotalTokens: boolean): ModelStat[] {
-  if (!stats) return [];
-  const toolByModel = new Map<string, string>();
-  Object.values(stats.tools).forEach((tool) => {
-    Object.entries(tool.models || {}).forEach(([model, tokens]) => {
-      const currentTool = toolByModel.get(model);
-      const currentTokens = currentTool ? (stats.tools[currentTool]?.models?.[model] || 0) : -1;
-      if (!currentTool || tokens > currentTokens) {
-        toolByModel.set(model, tool.name);
-      }
-    });
-  });
-  return Object.values(stats.models)
-    .map((m) => {
-      const input = m.input || 0;
-      const output = m.output || 0;
-      const cached = m.cached || 0;
-      const displayTotal = showTotalTokens ? (input + output + cached) : (input + output);
-      return { ...m, displayTotal, tool: m.tool || toolByModel.get(m.name) };
-    })
-    .sort((a, b) => b.displayTotal - a.displayTotal);
-}
-
-/** 只有 Token 排行图限前 8 个模型。 */
-export function projectTopModels(allModels: ModelStat[]): ModelStat[] {
-  return allModels.filter((m) => (m.displayTotal ?? 0) > 0).slice(0, 8);
-}
-
-function sameCustomRange(left: CustomDateRange | null, right: CustomDateRange | null): boolean {
-  if (!left || !right) return left === right;
-  return left.start === right.start && left.end === right.end;
 }
 
 export function useStats({
@@ -216,10 +159,6 @@ export function useStats({
         end: bounds?.end,
         timezone: currentTimezone(),
         machines: scopedMachine.machines,
-        tools: [],
-        models: [],
-        search: null,
-        tokenMode: 'effective',
       });
       const response = await invoke<unknown>('get_cached_stats', {
         scope: dataScope,
@@ -252,10 +191,11 @@ export function useStats({
       });
     } catch (err) {
       if (!isCurrentRequest(statsRequestId, requestId)) return;
+      const { message: causeMessage } = reportError(err, 'stats', String(err));
       const failure = classifyCloudFailure(err);
       const errorMessage = dataScope === 'cloud'
         ? t('cloudMsg.failure', { label: failure.label, message: failure.message || t('cloudMsg.retryLater') })
-        : t('statsMsg.loadLocalFailed', { error: String(err) });
+        : t('statsMsg.loadLocalFailed', { error: causeMessage });
       setStatsError(errorMessage);
       setStatsErrorAction('load');
       if (notifyOnError) showMessage('error', errorMessage);
@@ -298,7 +238,8 @@ export function useStats({
       showMessage('success', t('statsMsg.completedAt', { message: res.message, time: formatLocalDateTime(completedAt) }));
       setRefreshCompletedAt(completedAt.toISOString());
     } catch (err) {
-      const errorMessage = t('statsMsg.scanFailed', { error: String(err) });
+      const { message } = reportError(err, 'stats', String(err));
+      const errorMessage = t('statsMsg.scanFailed', { error: message });
       setStatsError(errorMessage);
       setStatsErrorAction('scan');
       showMessage('error', errorMessage);
@@ -351,6 +292,7 @@ export function useStats({
       await Promise.all([refreshCloudStatus(), loadDbInfo()]);
       await loadQuotaSyncStatus();
     } catch (err) {
+      reportError(err, 'stats');
       const failure = classifyCloudFailure(err);
       const text = t('cloudMsg.failure', { label: failure.label, message: failure.message || t('statsMsg.syncIncomplete') });
       setCloudSetup((previous) => ({ ...previous, lastError: text }));
@@ -379,11 +321,27 @@ export function useStats({
       if (!applied) throw new Error(t('statsMsg.wallpaperNotApplied', { target }));
       showMessage('success', res.message);
     } catch (err) {
-      showMessage('error', t('statsMsg.wallpaperFailed', { error: String(err) }));
+      const { message } = reportError(err, 'stats', String(err));
+      showMessage('error', t('statsMsg.wallpaperFailed', { error: message }));
     } finally {
       setBusy((p: any) => ({ ...p, wallpaper: false }));
     }
   }, [appSettings.wallpaper_consent_version, changeTab, setBusy, setSettingsAnchor, showMessage]);
+
+  /**
+   * 切到一份「可信快照」：把上次成功读到的数据先摆上，并清掉错误与实体选择。
+   *
+   * 四处在切换范围/作用域/设备时都要做这同一件事（否则会停在「没有请求、也没有错误」的空帧上，
+   * 看板只能把它画成失败，T10.200）。`setDetails` 只有部分入口需要，留在调用点。
+   */
+  const applyTrustedSnapshot = useCallback((key: string | null) => {
+    const snapshot = key ? lastTrustedStats.current.get(key) || null : null;
+    setStats(snapshot);
+    setDeviceList(snapshot?.machines || []);
+    setStatsError('');
+    setStatsErrorAction(null);
+    setEntitySelection(null);
+  }, [setDeviceList, setEntitySelection]);
 
   const selectCloudScope = useCallback(() => {
     if (!cloudStatusKnown) {
@@ -399,52 +357,34 @@ export function useStats({
     // 已在「云端汇总 · 全部设备」时再点一次不是切换：查询身份不变就不会发新请求，这时清掉 stats 会停在
     // 没有请求、也没有错误的空帧上，看板只能把它画成失败（T10.200）。
     if (dataScope === 'cloud' && deviceFilter === 'all_cloud') return;
-    const trusted = snapshotKeyFor('cloud', range, 'all_cloud', customRange);
-    const snapshot = trusted ? lastTrustedStats.current.get(trusted) || null : null;
-    setStats(snapshot);
-    setDeviceList(snapshot?.machines || []);
-    setStatsError('');
-    setStatsErrorAction(null);
-    setEntitySelection(null);
+    applyTrustedSnapshot(snapshotKeyFor('cloud', range, 'all_cloud', customRange));
     setDataScope('cloud');
     setDeviceFilter('all_cloud');
     // 账号筛选只在本机有，切到云端时一并清掉。
     setDetailFilters((previous: any) => ({ ...previous, machines: [], providers: [] }));
-  }, [changeTab, cloudStatus.authenticated, cloudStatusKnown, customRange, dataScope, deviceFilter, range, setDetailFilters, setEntitySelection, showMessage, snapshotKeyFor]);
+  }, [applyTrustedSnapshot, changeTab, cloudStatus.authenticated, cloudStatusKnown, customRange, dataScope, deviceFilter, range, setDetailFilters, showMessage, snapshotKeyFor]);
 
   const selectLocalScope = useCallback(() => {
     // 同上：已在本机时再点一次什么都不做，不能清出一个没有请求的空帧。
     if (dataScope === 'local' && deviceFilter === 'all_cloud') return;
-    const trusted = snapshotKeyFor('local', range, 'all_cloud', customRange);
-    const snapshot = trusted ? lastTrustedStats.current.get(trusted) || null : null;
-    setStats(snapshot);
-    setDeviceList(snapshot?.machines || []);
-    setStatsError('');
-    setStatsErrorAction(null);
-    setEntitySelection(null);
+    applyTrustedSnapshot(snapshotKeyFor('local', range, 'all_cloud', customRange));
     setDeviceFilter('all_cloud');
     setDataScope('local');
     setDetailFilters((previous: any) => ({ ...previous, machines: [] }));
-  }, [customRange, dataScope, deviceFilter, range, setDetailFilters, setEntitySelection, snapshotKeyFor]);
+  }, [applyTrustedSnapshot, customRange, dataScope, deviceFilter, range, setDetailFilters, snapshotKeyFor]);
 
   const changeHeaderDevice = useCallback((value: string) => {
     if (value === deviceFilter) return;
-    const trusted = snapshotKeyFor(
+    applyTrustedSnapshot(snapshotKeyFor(
       dataScope,
       range,
       dataScope === 'cloud' ? value : 'all_cloud',
       customRange,
-    );
-    const snapshot = trusted ? lastTrustedStats.current.get(trusted) || null : null;
-    setStats(snapshot);
-    setDeviceList(snapshot?.machines || []);
-    setStatsError('');
-    setStatsErrorAction(null);
+    ));
     setDetails(null);
-    setEntitySelection(null);
     setDeviceFilter(value);
     setDetailFilters((previous: any) => ({ ...previous, machines: [] }));
-  }, [customRange, dataScope, deviceFilter, range, setDetailFilters, setDetails, setEntitySelection, snapshotKeyFor]);
+  }, [applyTrustedSnapshot, customRange, dataScope, deviceFilter, range, setDetailFilters, setDetails, snapshotKeyFor]);
 
   const changeRange = useCallback((value: RangeKey, bounds: CustomDateRange | null = null) => {
     const nextBounds = value === 'custom' ? bounds : null;
@@ -471,29 +411,23 @@ export function useStats({
       }
     }
     if (value === range && sameCustomRange(nextBounds, customRange)) return;
-    const trusted = snapshotKeyFor(
+    applyTrustedSnapshot(snapshotKeyFor(
       dataScope,
       value,
       dataScope === 'cloud' ? deviceFilter : 'all_cloud',
       nextBounds,
-    );
-    const snapshot = trusted ? lastTrustedStats.current.get(trusted) || null : null;
-    setStats(snapshot);
-    setDeviceList(snapshot?.machines || []);
-    setStatsError('');
-    setStatsErrorAction(null);
+    ));
     setDetails(null);
-    setEntitySelection(null);
     setRange(value);
     setCustomRange(nextBounds);
   }, [
+    applyTrustedSnapshot,
     currentTimezone,
     customRange,
     dataScope,
     deviceFilter,
     range,
     setDetails,
-    setEntitySelection,
     showMessage,
     snapshotKeyFor,
   ]);
@@ -553,8 +487,8 @@ export function useStats({
     ).then((unlisten) => {
       if (disposed) unlisten?.();
       else unlistenStats = unlisten;
-    }).catch((error) => {
-      console.error('统计刷新监听注册失败:', error);
+    }).catch((error: unknown) => {
+      reportError(error, 'stats-refresh-listener');
       if (!disposed) void loadStatsRef.current?.({ notifyOnError: false });
     });
     const unlistenWallpaper = listen('wallpaper-updated', () => showMessageRef.current('success', t('statsMsg.wallpaperUpdated')));

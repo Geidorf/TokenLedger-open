@@ -35,12 +35,12 @@ export const MAX_TRACKED_PATH_LENGTH =
 // 一张没人敢动的白名单。
 export const KNOWN_OVER_BUDGET = [
   {
-    path: 'apps/android/app/src/screenshotTestDebug/reference/com/jeidorf/tokenledger/mobile/LedgerDashboardScreenshotTestKt/LowPowerDisplayAmbientConsoleLongQuotaIdentitiesScreenshot_Ambient console long quota identities 1194x834_4013e400_0.png',
+    path: 'apps/android/app/src/screenshotTestDebug/reference/com/jeidorf/tokenledger/mobile/LedgerDashboardScreenshotTestKt/LowPowerDisplayAmbientConsoleLongQuotaIdentitiesScreenshot_Ambient console long quota identities 1194x834_8620a7c8_0.png',
     owner: 'T10.77',
     reason: 'Compose golden 文件名由 Preview 方法名派生，重命名必须在能跑 Gradle 的机器上重生成',
   },
   {
-    path: 'apps/android/app/src/screenshotTestDebug/reference/com/jeidorf/tokenledger/mobile/LedgerDashboardScreenshotTestKt/LowPowerDisplayAmbientLedgerLongQuotaIdentitiesScreenshot_Ambient ledger long quota identities 1194x834_b107c572_0.png',
+    path: 'apps/android/app/src/screenshotTestDebug/reference/com/jeidorf/tokenledger/mobile/LedgerDashboardScreenshotTestKt/LowPowerDisplayAmbientLedgerLongQuotaIdentitiesScreenshot_Ambient ledger long quota identities 1194x834_2b8c2273_0.png',
     owner: 'T10.77',
     reason: 'Compose golden 文件名由 Preview 方法名派生，重命名必须在能跑 Gradle 的机器上重生成',
   },

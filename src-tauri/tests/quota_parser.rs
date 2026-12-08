@@ -1,3 +1,11 @@
+/// 同理：`quota/alerts.rs` 现在通过 `src/alert_state` 存取去重状态，这个测试 crate 也把它
+/// 原样编进来（它只依赖 `private_state` 与 serde，没有 crate 私有模块）。
+#[allow(dead_code)]
+#[path = "../src/alert_state.rs"]
+mod alert_state;
+#[allow(dead_code)]
+#[path = "../src/alert_throttle.rs"]
+mod alert_throttle;
 #[allow(dead_code)]
 #[path = "../src/app_paths.rs"]
 mod app_paths;
@@ -17,8 +25,21 @@ mod agents {
     pub(crate) use crate::gateway_yaml as yaml;
 }
 #[allow(dead_code)]
+#[path = "../src/cross_process_lock.rs"]
+mod cross_process_lock;
+#[allow(dead_code)]
 #[path = "../src/gateway/store.rs"]
 mod gateway_store;
+// 锁解毒：生产模块用 crate::poisoned_lock，这里按路径编进来（与其它模块同一套登记）。
+#[allow(dead_code)]
+#[path = "../src/poisoned_lock.rs"]
+mod poisoned_lock;
+#[allow(dead_code)]
+#[path = "../src/private_app_data.rs"]
+mod private_app_data;
+#[allow(dead_code)]
+#[path = "../src/private_state.rs"]
+mod private_state;
 #[allow(dead_code)]
 #[path = "../src/quota/mod.rs"]
 mod quota;
@@ -29,6 +50,9 @@ mod redact;
 #[path = "../src/settings.rs"]
 mod settings;
 mod gateway {
+    // 备份清单现在只有 `agent_config` 一份定义（ADR-ARCH-496），
+    // 这里跟着补一个导出，不再在测试里重定义一份。
+    pub(crate) use crate::agent_config::AgentBackupView;
     pub(crate) use crate::gateway_codex_config::{atomic_write, line_diff, version};
     pub(crate) use crate::gateway_store::{load_providers_readonly, read_provider_key};
     pub use crate::gateway_store::{KeyringSecrets, ProviderRecord};
@@ -37,6 +61,8 @@ mod gateway {
 /// forwarder is a no-op stand-in for `src/alert_webhook`.
 #[allow(dead_code)]
 mod alert_webhook {
+    // 生产里的 `AlertKind` 是 `Copy`（`deliver_alerts` 每条提醒都要用它）；替身跟着保持一致。
+    #[derive(Clone, Copy)]
     pub(crate) enum AlertKind {
         Quota,
     }
@@ -50,6 +76,12 @@ mod alert_webhook {
     }
 }
 
+/// 额度提醒的投递走 `src/alert_delivery`（三类提醒共用，ADR-ARCH-532）。这个测试 crate
+/// 从不发送：`src/alert_webhook` 是空替身，桌面通知也走 `RecordingNotifier`，所以生产文件
+/// 可以原样编进来——这样 `PlannedAlert` 只有一份定义，替身不会随字段变化漂移。
+#[allow(dead_code)]
+#[path = "../src/alert_delivery.rs"]
+mod alert_delivery;
 use chrono::{DateTime, Utc};
 use quota::{
     codex_envelope_from_root_at_for_test, codex_envelope_from_root_for_test,

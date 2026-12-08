@@ -11,6 +11,7 @@
 //! live only in the app data directory. The notification names the period and
 //! the token change in percent, never an amount, account or path.
 
+use crate::poisoned_lock;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -218,14 +219,8 @@ fn local_tokens(app: &AppContext, start: NaiveDate, end: NaiveDate) -> Option<f6
         start: Some(start.format("%Y-%m-%d").to_string()),
         end: Some(end.format("%Y-%m-%d").to_string()),
         timezone: "local".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
+        ..Default::default()
     };
     crate::commands::get_local_stats_v2_impl(app, query)
         .map_err(|error| log::debug!("period report stats unavailable: {error}"))
@@ -243,7 +238,7 @@ fn load_state(app_data_dir: &Path) -> ReportState {
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(app_data_dir: &Path, file: &str) -> Option<T> {
-    crate::quota::read_private_app_data_file(app_data_dir, file, MAX_FILE_BYTES)
+    crate::private_app_data::read_private_app_data_file(app_data_dir, file, MAX_FILE_BYTES)
         .ok()
         .flatten()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -251,7 +246,7 @@ fn read_json<T: for<'de> Deserialize<'de>>(app_data_dir: &Path, file: &str) -> O
 
 fn write_json<T: Serialize>(app_data_dir: &Path, file: &str, value: &T) -> Result<(), String> {
     let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
-    crate::quota::write_private_app_data_file(app_data_dir, file, &bytes)
+    crate::private_app_data::write_private_app_data_file(app_data_dir, file, &bytes)
 }
 
 /// Announces every due period once. `tokens` reads a period's effective
@@ -264,9 +259,7 @@ pub(crate) fn run_due(
     mut tokens: impl FnMut(NaiveDate, NaiveDate) -> Option<f64>,
     mut forward: impl FnMut(&str, &str),
 ) -> Vec<DuePeriod> {
-    let _guard = CHECK_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&CHECK_LOCK);
     let settings = load_settings(app_data_dir);
     let mut state = load_state(app_data_dir);
     let due = plan_due(&settings, &state, now);
@@ -338,9 +331,7 @@ pub fn set_period_report_settings(
     settings: PeriodReportSettings,
 ) -> Result<PeriodReportSettings, String> {
     let dir = app_state.inner().app_data_dir();
-    let _guard = CHECK_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&CHECK_LOCK);
     let before = load_settings(dir);
     let mut state = load_state(dir);
     let seeded = state.clone();
@@ -417,7 +408,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         write_json(&dir, SETTINGS_FILE, &BOTH).unwrap();
-        let recorder = Recorder(StdMutex::new(Vec::new()));
+        let recorder = crate::quota::alerts::test_support::RecordingNotifier::default();
         let now = at("2026-11-02 09:30");
         let tokens = |start: NaiveDate, _end: NaiveDate| {
             Some(
@@ -438,7 +429,7 @@ mod tests {
         let first = run_due(&dir, now, Some(&recorder), tokens, &mut forward);
         assert_eq!(first.len(), 2);
         assert!(run_due(&dir, now, Some(&recorder), tokens, &mut forward).is_empty());
-        let sent = recorder.0.lock().unwrap().clone();
+        let sent = recorder.notified();
         assert_eq!(sent.len(), 2);
         assert_eq!(sent[0].0, "上周用量周报已生成");
         assert!(sent[0]
@@ -481,7 +472,7 @@ mod tests {
             monthly: false,
         };
 
-        let failing = FailingNotifier;
+        let failing = crate::quota::alerts::test_support::FailingNotifier;
         let cases: [(&str, Option<&dyn AlertNotifier>); 2] =
             [("missing", None), ("failed", Some(&failing))];
         for (name, notifier) in cases {
@@ -593,25 +584,5 @@ mod tests {
         assert_eq!(change_percent(Some(15.0), Some(10.0)), Some(50.0));
         let stats = serde_json::json!({ "summary": { "inputTokens": 3, "outputTokens": 4, "cachedTokens": 100 } });
         assert_eq!(effective_tokens(&stats), Some(7.0));
-    }
-
-    struct Recorder(StdMutex<Vec<(String, String)>>);
-
-    impl AlertNotifier for Recorder {
-        fn notify(&self, title: &str, body: &str) -> Result<(), String> {
-            self.0
-                .lock()
-                .unwrap()
-                .push((title.to_string(), body.to_string()));
-            Ok(())
-        }
-    }
-
-    struct FailingNotifier;
-
-    impl AlertNotifier for FailingNotifier {
-        fn notify(&self, _title: &str, _body: &str) -> Result<(), String> {
-            Err("notification failed".to_string())
-        }
     }
 }

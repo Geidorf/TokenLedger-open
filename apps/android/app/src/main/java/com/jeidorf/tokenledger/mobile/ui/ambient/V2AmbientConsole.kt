@@ -20,6 +20,9 @@ import com.jeidorf.tokenledger.mobile.LowPowerPolicy
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * D3 全息：升级前 `polished` 摆件的原样，加上一条显式的刷新节奏说明。
@@ -67,7 +70,11 @@ internal fun V2AmbientConsole(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (policy.allowMotion) "屏幕常亮 · 低频像素位移" else "屏幕常亮 · 静态绘制",
+            if (policy.allowMotion) {
+                stringResource(R.string.ambient_screen_motion)
+            } else {
+                stringResource(R.string.ambient_screen_static)
+            },
             color = palette.muted,
             fontSize = AmbientFont.small,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)

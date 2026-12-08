@@ -78,26 +78,26 @@ private fun Toke14HeatmapFixture(appearance: LedgerAppearance) {
 }
 
 @PreviewTest
-@Preview(name = "TOKE14 Light 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "TOKE14 Light 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun Toke14Light390Screenshot() { Toke14HeatmapFixture(LedgerAppearance.Light) }
 
 @PreviewTest
-@Preview(name = "TOKE14 Dark 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "TOKE14 Dark 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun Toke14Dark390Screenshot() { Toke14HeatmapFixture(LedgerAppearance.Dark) }
 
 @PreviewTest
-@Preview(name = "TOKE14 EInk 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "TOKE14 EInk 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun Toke14EInk390Screenshot() { Toke14HeatmapFixture(LedgerAppearance.EInk) }
 
 @PreviewTest
-@Preview(name = "TOKE14 Light 320", device = "spec:width=320dp,height=844dp,dpi=160")
+@Preview(name = "TOKE14 Light 320", device = "spec:width=320dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun Toke14Light320Screenshot() { Toke14HeatmapFixture(LedgerAppearance.Light) }
 
 @PreviewTest
-@Preview(name = "TOKE14 EInk 320", device = "spec:width=320dp,height=844dp,dpi=160")
+@Preview(name = "TOKE14 EInk 320", device = "spec:width=320dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun Toke14EInk320Screenshot() { Toke14HeatmapFixture(LedgerAppearance.EInk) }

@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use crate::poisoned_lock;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -32,176 +33,16 @@ static WALLPAPER_UPDATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 #[cfg(target_os = "windows")]
 static EVENT_LOCKSCREEN_REFRESH_PENDING: AtomicBool = AtomicBool::new(false);
 
-fn emit_app_event(app_handle: &tauri::AppHandle, event: &str) {
-    let _ = app_handle.emit(event, json!({ "source": "backend" }));
-}
-
-fn is_missing_rpc_signature(status: reqwest::StatusCode, body: &str, function_name: &str) -> bool {
-    status == reqwest::StatusCode::NOT_FOUND
-        && body
-            .to_ascii_lowercase()
-            .contains(&function_name.to_ascii_lowercase())
-        && (body.contains("PGRST202")
-            || body
-                .to_ascii_lowercase()
-                .contains("could not find the function")
-            || body.to_ascii_lowercase().contains("schema cache"))
-}
-
-/// T10.185: a Stats v2 RPC signature can exist while the specific database has
-/// not yet run migration `20260905162953_android_custom_date_ranges.sql`. On
-/// such a project every v2 RPC still shares `private.tokenledger_normalize_query_v2`,
-/// whose pre-custom form raises this exact, stable diagnostic for any `range`
-/// it does not recognise — `custom` included: HTTP 400, SQLSTATE `22023`, and
-/// the literal message `query-v2: invalid range custom`.
-///
-/// T10.185 review P3-2: matches Android's
-/// `SupabaseHttpException.isLegacyCustomRangeRejection` (`SupabaseGateway.kt`)
-/// field-for-field rather than "22023 and the words somewhere in the body" —
-/// a parsed `code` of exactly `22023` (not merely present as a substring),
-/// plus the `message` field containing both the `query-v2:` prefix and the
-/// contiguous `invalid range custom` phrase. This matters because a
-/// different, equally real `22023` — e.g. `query-v2: custom range exceeds
-/// 731 days` — must not be misread as the migration-not-run signal; Android
-/// has an explicit test for exactly that (`SupabaseGatewayTest.kt`).
-fn is_custom_range_rejected_by_schema(status: reqwest::StatusCode, body: &str) -> bool {
-    if status != reqwest::StatusCode::BAD_REQUEST {
-        return false;
-    }
-    let Ok(parsed) = serde_json::from_str::<Value>(body) else {
-        return false;
-    };
-    if parsed.get("code").and_then(Value::as_str) != Some("22023") {
-        return false;
-    }
-    let message = parsed
-        .get("message")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    message.contains("query-v2:") && message.contains("invalid range custom")
-}
-
-fn supabase_api_error(status: reqwest::StatusCode, _body: String) -> String {
-    format!("Supabase API request failed (HTTP {}).", status.as_u16())
-}
-
-// =============================================================================
-// Bounded retry for cloud HTTP sends
-// =============================================================================
-// T10.18: a transient connect/timeout blip (e.g. proxy egress jitter) used to
-// bubble straight up as a one-shot `error sending request` failure. These
-// helpers classify reqwest send errors and retry only the network-layer kinds
-// that are safe to retry — never an HTTP response, and never a request body
-// error. Each attempt rebuilds the `RequestBuilder` via the supplied closure,
-// because a consumed builder cannot be re-sent.
-
-/// How many times a network-layer send error is retried (so total attempts =
-/// 1 + this value).
-const CLOUD_HTTP_MAX_RETRIES: usize = 3;
-/// Base backoff; attempt `n` waits `base * 2^n` plus a small deterministic
-/// jitter derived from the attempt index (no `rand` dependency needed).
-const CLOUD_HTTP_RETRY_BASE_MILLIS: u64 = 200;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CloudSendErrorKind {
-    Connect,
-    Timeout,
-    /// Network-level failure that is neither connect nor timeout (e.g.
-    /// connection reset mid-request). Still safe to retry.
-    Network,
-    /// Not retryable: request construction, redirect policy, body, or a
-    /// decoded/HTTP-layer error.
-    Other,
-}
-
-fn classify_reqwest_send_error(error: &reqwest::Error) -> CloudSendErrorKind {
-    if error.is_timeout() {
-        CloudSendErrorKind::Timeout
-    } else if error.is_connect() {
-        CloudSendErrorKind::Connect
-    } else if error.is_request() || error.is_body() || error.is_decode() || error.is_redirect() {
-        CloudSendErrorKind::Other
-    } else {
-        // reqwest exposes no finer variant for mid-stream connection resets;
-        // those surface here and are safe to retry.
-        CloudSendErrorKind::Network
-    }
-}
-
-impl CloudSendErrorKind {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Connect => "connect",
-            Self::Timeout => "timeout",
-            Self::Network => "network",
-            Self::Other => "other",
-        }
-    }
-
-    fn is_retryable(self) -> bool {
-        !matches!(self, Self::Other)
-    }
-}
-
-fn cloud_http_retry_backoff(attempt: usize) -> std::time::Duration {
-    let shift = attempt.min(10) as u32;
-    let base = CLOUD_HTTP_RETRY_BASE_MILLIS.saturating_mul(1u64 << shift);
-    // Deterministic jitter (0..=base/2) without a RNG dependency.
-    let jitter = if attempt == 0 {
-        0
-    } else {
-        (base / 2) / (attempt as u64).saturating_add(1)
-    };
-    std::time::Duration::from_millis(base.saturating_add(jitter))
-}
-
-/// Send a cloud request with bounded exponential backoff, retrying only
-/// retryable network-layer errors. `build` must return a fresh
-/// `RequestBuilder` on every call. `context` labels the operation in logs and
-/// the final error message.
-async fn send_cloud_request_with_retry<F>(
-    context: &str,
-    build: F,
-) -> Result<reqwest::Response, String>
-where
-    F: Fn() -> reqwest::RequestBuilder,
-{
-    let mut attempt = 0usize;
-    loop {
-        let result = build().send().await;
-        match result {
-            Ok(response) => return Ok(response),
-            Err(error) => {
-                let kind = classify_reqwest_send_error(&error);
-                if !kind.is_retryable() || attempt >= CLOUD_HTTP_MAX_RETRIES {
-                    return Err(format!("{context} failed [{}]: {error}", kind.label()));
-                }
-                let backoff = cloud_http_retry_backoff(attempt);
-                eprintln!(
-                    "{context} send failed [{}] (attempt {}/{}), retrying in {}ms: {error}",
-                    kind.label(),
-                    attempt + 1,
-                    CLOUD_HTTP_MAX_RETRIES + 1,
-                    backoff.as_millis()
-                );
-                tokio::time::sleep(backoff).await;
-                attempt += 1;
-            }
-        }
-    }
-}
-
 // =============================================================================
 // Tauri command wrappers
 // =============================================================================
-// The original `pub fn xxx(app: &AppContext, ...)` signatures are kept as
-// the canonical internal API (used by the background scheduler and the
-// eframe path during transition). Each command that the React frontend
-// invokes has a sibling `#[tauri::command] xxx_cmd` wrapper that resolves
-// the AppContext from `tauri::State<Arc<AppContext>>` and forwards to the
-// internal version. This keeps the surface to the Tauri runtime tiny
-// while preserving the existing call sites.
+// 每个 `#[tauri::command]` 函数**自己就是薄转发层**：从
+// `tauri::State<Arc<AppContext>>` 取出 `AppContext` 后转给同名的 `xxx_impl`，
+// 真正的实现在 `_impl` 里（后台调度器与 eframe 路径直接调 `_impl`）。
+//
+// 这里没有第二层包装：命令名不带 `_cmd` 后缀。全仓 `fn *_cmd` 为 0 处——
+// 早先这段注释描述的「内部 `xxx` + 兄弟 `xxx_cmd` 包装」两层结构已经不存在了，
+// 留下它只会让读的人去找一个找不到的函数。
 
 #[tauri::command]
 pub fn get_app_version() -> String {
@@ -311,7 +152,7 @@ pub struct ClaudeQuotaSetup {
     /// 内置 `/usage` 探针实际会依次尝试的 CLI。为空即本机找不到 Claude CLI。
     cli_candidates: Vec<String>,
     /// 一键接入留下的备份；为空即没有可恢复的写入。
-    backup: Option<crate::quota::claude_setup::ClaudeStatuslineBackup>,
+    backup: Option<crate::gateway::AgentBackupView>,
     /// 是否有原 status line 由 helper 继续执行。
     chain_present: bool,
 }
@@ -391,13 +232,6 @@ pub fn set_quota_experimental_plan(
     )
 }
 
-#[tauri::command]
-pub fn get_claude_statusline_command() -> Result<String, String> {
-    let executable = std::env::current_exe()
-        .map_err(|_| "Unable to resolve the TokenLedger executable.".to_string())?;
-    statusline_settings_command(&executable)
-}
-
 /// 预览一键接入要对 Claude Code `settings.json` 做的改动（只含 `statusLine`）。
 #[tauri::command]
 pub fn preview_claude_statusline_setup(
@@ -441,72 +275,18 @@ pub fn restore_claude_statusline_setup(
 }
 
 #[cfg(test)]
-mod quota_setup_command_tests {
-    use super::*;
+#[path = "tests/quota_setup_command_tests.rs"]
+mod quota_setup_command_tests;
 
-    #[test]
-    fn claude_settings_path_honours_claude_config_dir() {
-        let home = PathBuf::from(if cfg!(windows) {
-            r"C:\Users\demo"
-        } else {
-            "/home/demo"
-        });
-        let custom = if cfg!(windows) {
-            r"D:\claude-alt"
-        } else {
-            "/opt/claude-alt"
-        };
-        assert_eq!(
-            claude_settings_path_from(Some(custom.into()), Some(home.clone())),
-            Some(PathBuf::from(custom).join("settings.json"))
-        );
-        assert_eq!(
-            claude_settings_path_from(Some("~/alt".into()), Some(home.clone())),
-            Some(home.join("alt").join("settings.json"))
-        );
-        for ignored in ["", "relative/dir"] {
-            assert_eq!(
-                claude_settings_path_from(Some(ignored.into()), Some(home.clone())),
-                Some(home.join(".claude").join("settings.json"))
-            );
-        }
-        assert_eq!(
-            claude_settings_path_from(None, Some(home.clone())),
-            Some(home.join(".claude").join("settings.json"))
-        );
-    }
-
-    #[test]
-    fn statusline_command_quotes_the_complete_executable_path() {
-        let path = if cfg!(windows) {
-            Path::new(r"C:\Program Files\TokenLedger\tokenledger.exe")
-        } else {
-            Path::new("/Applications/Token Ledger's.app/tokenledger")
-        };
-        let property = statusline_settings_command(path).expect("encode command property");
-        let object: Value = serde_json::from_str(&format!("{{{property}}}"))
-            .expect("command property is valid JSON");
-        let command = object["command"].as_str().expect("string command");
-        assert!(command.contains("--claude-statusline"));
-        if cfg!(windows) {
-            assert!(command.contains("TokenLedger"));
-        } else {
-            assert!(command.contains("Token Ledger"));
-        }
-    }
-}
+/// 叠加层三处测试（网关叠加、本机导入、共享的天）共用的夹具。
+#[cfg(test)]
+mod overlay_test_support;
 
 #[tauri::command]
 pub fn get_settings(
     state: tauri::State<'_, Arc<AppContext>>,
 ) -> Result<crate::settings::AppSettings, String> {
     get_settings_impl(state.inner())
-}
-
-/// 设置页据此决定显示「开机自动启动」开关还是「应用内暂不支持」。
-#[tauri::command]
-pub fn autostart_supported() -> bool {
-    crate::autostart::supported()
 }
 
 #[tauri::command]
@@ -1209,13 +989,12 @@ pub async fn get_cached_stats(
             machines,
             machine: device_filter,
             tools,
-            tool: None,
             models,
-            model: None,
             search,
             token_mode,
             start,
             end,
+            ..Default::default()
         },
     )
     .await
@@ -1253,7 +1032,7 @@ const KEYRING_GATE_CLEAR_FAILED: &str =
 static CLOUD_SESSION_GATE_NONCE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
-struct CloudSessionCoordinator {
+pub(crate) struct CloudSessionCoordinator {
     generation: AtomicU64,
     commit: Mutex<()>,
     session_cache: Mutex<Option<CachedCloudSession>>,
@@ -1329,7 +1108,7 @@ struct CloudSessionGateRecord {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CloudSessionGateState {
+pub(crate) enum CloudSessionGateState {
     Ready {
         epoch: u64,
     },
@@ -1339,6 +1118,20 @@ enum CloudSessionGateState {
         blocked_at: Option<i64>,
         lease_expires_at: Option<i64>,
     },
+}
+
+/// 一个「刚被占用」的会话闸门状态。
+///
+/// 三条认领路径（登出、身份切换、阻塞回收）必须写出一模一样的形状：epoch 前进一格、记下占用者、
+/// 并给出同一个租约时长。此前是三份手写的结构体字面量——`Blocked` 加一个字段就要三处同步，
+/// 而这是全应用最不能出错的状态机。
+fn blocked_gate_state(epoch: u64, owner_nonce: u128, now: i64) -> CloudSessionGateState {
+    CloudSessionGateState::Blocked {
+        epoch,
+        owner_nonce: Some(owner_nonce),
+        blocked_at: Some(now),
+        lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
+    }
 }
 
 impl CloudSessionGateState {
@@ -1408,7 +1201,7 @@ impl CloudSessionCoordinator {
     fn load_session_for_ready_epoch(
         &self,
         app: &AppContext,
-        load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
+        load_secure_session: &mut cloud_session_store::LoadSecureSession<'_>,
         retry_keyring_read: bool,
     ) -> Result<Option<CloudSession>, String> {
         let generation = self.current();
@@ -1417,10 +1210,7 @@ impl CloudSessionCoordinator {
         // cloud work. The durable gate epoch is the stable account boundary
         // for this read failure, so it intentionally outlives that fence.
         {
-            let mut failure = self
-                .keyring_read_failure
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut failure = poisoned_lock::lock(&self.keyring_read_failure);
             if retry_keyring_read
                 || failure
                     .as_ref()
@@ -1435,10 +1225,7 @@ impl CloudSessionCoordinator {
             }
         }
         {
-            let cache = self
-                .session_cache
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let cache = poisoned_lock::lock(&self.session_cache);
             if let Some(cached) = cache
                 .as_ref()
                 .filter(|cached| cached.generation == generation && cached.gate_epoch == gate_epoch)
@@ -1465,7 +1252,7 @@ impl CloudSessionCoordinator {
                     // fails (file locked, permissions), silently continuing
                     // would leave the user pressing a retry button that can
                     // never work. Surface it instead.
-                    crate::quota::remove_private_app_data_file_checked(
+                    crate::private_app_data::remove_private_app_data_file_checked(
                         app.app_data_dir(),
                         CLOUD_SESSION_KEYRING_FAILURE_FILE,
                     )
@@ -1478,7 +1265,7 @@ impl CloudSessionCoordinator {
             let session = load_secure_session();
             match &session {
                 Ok(_) => {
-                    crate::quota::remove_private_app_data_file_checked(
+                    crate::private_app_data::remove_private_app_data_file_checked(
                         app.app_data_dir(),
                         CLOUD_SESSION_KEYRING_FAILURE_FILE,
                     )
@@ -1494,26 +1281,18 @@ impl CloudSessionCoordinator {
         let session = match outcome {
             KeyringReadOutcome::Loaded(Ok(session)) => session,
             KeyringReadOutcome::Loaded(Err(error)) => {
-                *self
-                    .keyring_read_failure
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                    Some(CachedKeyringReadFailure {
-                        gate_epoch,
-                        error: error.clone(),
-                    });
+                *poisoned_lock::lock(&self.keyring_read_failure) = Some(CachedKeyringReadFailure {
+                    gate_epoch,
+                    error: error.clone(),
+                });
                 return Err(error);
             }
             KeyringReadOutcome::CachedFailure => {
                 let error = CACHED_KEYRING_READ_FAILURE.to_string();
-                *self
-                    .keyring_read_failure
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                    Some(CachedKeyringReadFailure {
-                        gate_epoch,
-                        error: error.clone(),
-                    });
+                *poisoned_lock::lock(&self.keyring_read_failure) = Some(CachedKeyringReadFailure {
+                    gate_epoch,
+                    error: error.clone(),
+                });
                 return Err(error);
             }
             KeyringReadOutcome::Superseded => return Err(SESSION_OPERATION_SUPERSEDED.to_string()),
@@ -1522,10 +1301,7 @@ impl CloudSessionCoordinator {
         if self.ready_gate_epoch(app)? != gate_epoch {
             return Err(SESSION_OPERATION_SUPERSEDED.to_string());
         }
-        let mut cache = self
-            .session_cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = poisoned_lock::lock(&self.session_cache);
         *cache = Some(CachedCloudSession {
             generation,
             gate_epoch,
@@ -1541,10 +1317,7 @@ impl CloudSessionCoordinator {
     fn begin_auth_change(&self, app: &AppContext) -> Result<AuthChangeClaim, String> {
         // Match session commits: commit lock first, then the durable gate lock.
         // Every explicit auth attempt replaces earlier attempts before HTTP starts.
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         if self.sign_out_in_progress.load(Ordering::SeqCst) {
             return Err(SESSION_OPERATION_SUPERSEDED.to_string());
         }
@@ -1560,10 +1333,7 @@ impl CloudSessionCoordinator {
         let generation = previous_generation.wrapping_add(1);
         // Auth entry does not change the account or durable epoch. Reuse an
         // already-read session without prompting the keyring again.
-        if let Some(cached) = self
-            .session_cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        if let Some(cached) = poisoned_lock::lock(&self.session_cache)
             .as_mut()
             .filter(|cached| {
                 cached.generation == previous_generation && cached.gate_epoch == gate.epoch()
@@ -1718,12 +1488,7 @@ impl CloudSessionCoordinator {
                 let now = cloud_session_gate_now();
                 save_cloud_session_gate_state(
                     app,
-                    CloudSessionGateState::Blocked {
-                        epoch: blocked_epoch,
-                        owner_nonce: Some(attempt.owner_nonce),
-                        blocked_at: Some(now),
-                        lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
-                    },
+                    blocked_gate_state(blocked_epoch, attempt.owner_nonce, now),
                 )
             })
         })
@@ -1752,10 +1517,7 @@ impl CloudSessionCoordinator {
         self.sign_out_attempt.store(attempt_id, Ordering::SeqCst);
         self.session_blocked.store(true, Ordering::SeqCst);
         self.invalidate_claims();
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         let result = persist_blocked_gate(attempt);
         self.generation.fetch_add(1, Ordering::SeqCst);
         if let Err(error) = result {
@@ -1864,12 +1626,7 @@ impl CloudSessionCoordinator {
                 let blocked_epoch = gate.next_epoch()?;
                 save_cloud_session_gate_state(
                     app,
-                    CloudSessionGateState::Blocked {
-                        epoch: blocked_epoch,
-                        owner_nonce: Some(new_cloud_session_gate_nonce()),
-                        blocked_at: Some(now),
-                        lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
-                    },
+                    blocked_gate_state(blocked_epoch, new_cloud_session_gate_nonce(), now),
                 )?;
                 clear_secure_session()?;
                 save_secure_session()?;
@@ -1904,12 +1661,7 @@ impl CloudSessionCoordinator {
                 let blocked_epoch = gate.next_epoch()?;
                 save_cloud_session_gate_state(
                     app,
-                    CloudSessionGateState::Blocked {
-                        epoch: blocked_epoch,
-                        owner_nonce: Some(new_cloud_session_gate_nonce()),
-                        blocked_at: Some(now),
-                        lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
-                    },
+                    blocked_gate_state(blocked_epoch, new_cloud_session_gate_nonce(), now),
                 )?;
                 clear_secure_session()?;
                 let value = persist_new_identity()?;
@@ -1934,10 +1686,7 @@ impl CloudSessionCoordinator {
         attempt: SignOutAttempt,
         local_success: bool,
     ) -> Result<(), String> {
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         self.ensure_sign_out_attempt(attempt)?;
         self.session_blocked.store(!local_success, Ordering::SeqCst);
         self.sign_out_attempt.store(0, Ordering::SeqCst);
@@ -1961,10 +1710,7 @@ impl CloudSessionCoordinator {
         attempt: SignOutAttempt,
         mutation: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         self.ensure_sign_out_attempt(attempt)?;
         let result = mutation();
         self.generation.fetch_add(1, Ordering::SeqCst);
@@ -1978,10 +1724,7 @@ impl CloudSessionCoordinator {
         {
             return Err(SESSION_OPERATION_SUPERSEDED.to_string());
         }
-        let mut state = self
-            .refresh_state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = poisoned_lock::lock(&self.refresh_state);
         if let Some(flight) = state.flights.get_mut(&generation) {
             flight.participants = flight.participants.saturating_add(1);
             return Ok(RefreshClaim {
@@ -2017,10 +1760,7 @@ impl CloudSessionCoordinator {
         flight_id: u64,
         result: Result<CloudConfig, String>,
     ) -> Result<(), String> {
-        let mut state = self
-            .refresh_state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = poisoned_lock::lock(&self.refresh_state);
         let flight = state
             .flights
             .get_mut(&generation)
@@ -2038,10 +1778,7 @@ impl CloudSessionCoordinator {
         generation: u64,
         flight_id: u64,
     ) -> Result<Option<Result<CloudConfig, String>>, String> {
-        let state = self
-            .refresh_state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let state = poisoned_lock::lock(&self.refresh_state);
         let flight = state
             .flights
             .get(&generation)
@@ -2057,10 +1794,7 @@ impl CloudSessionCoordinator {
         leader: bool,
         published: bool,
     ) {
-        let mut state = self
-            .refresh_state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = poisoned_lock::lock(&self.refresh_state);
         let mut remove = false;
         if let Some(flight) = state
             .flights
@@ -2083,10 +1817,7 @@ impl CloudSessionCoordinator {
         expected: u64,
         mutation: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         self.ensure_current(expected)?;
         let result = mutation();
         match self.generation.compare_exchange(
@@ -2105,10 +1836,7 @@ impl CloudSessionCoordinator {
         expected: u64,
         inspection: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         self.ensure_current(expected)?;
         let result = inspection();
         self.ensure_current(expected)?;
@@ -2119,10 +1847,7 @@ impl CloudSessionCoordinator {
         // Advance before waiting for the commit lock so a slow refresh cannot
         // pass its final generation check while sign-out is queued.
         self.generation.fetch_add(1, Ordering::SeqCst);
-        let _guard = self
-            .commit
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.commit);
         let result = mutation();
         self.generation.fetch_add(1, Ordering::SeqCst);
         result
@@ -2296,7 +2021,7 @@ impl std::fmt::Debug for AuthRequest {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalStatsQuery {
     pub range: String,
@@ -2325,7 +2050,7 @@ pub struct LocalStatsQuery {
     pub end: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageDetailsQuery {
     #[serde(default)]
@@ -2362,7 +2087,7 @@ pub struct UsageDetailsQuery {
     pub providers: Option<Vec<String>>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct EntityDashboardQuery {
     #[serde(default)]
@@ -2395,7 +2120,7 @@ pub struct EntityDashboardQuery {
 }
 
 #[derive(Debug, Clone)]
-struct StatRow {
+pub(crate) struct StatRow {
     id: i64,
     tool: String,
     model: String,
@@ -2450,756 +2175,6 @@ fn config_path(app: &AppContext) -> Result<std::path::PathBuf, String> {
     Ok(app_dir.join(CLOUD_CONFIG_FILE))
 }
 
-fn cloud_session_gate_now() -> i64 {
-    Utc::now().timestamp_millis()
-}
-
-fn new_cloud_session_gate_nonce() -> u128 {
-    use sha2::{Digest, Sha256};
-
-    let counter = CLOUD_SESSION_GATE_NONCE_COUNTER
-        .fetch_add(1, Ordering::SeqCst)
-        .wrapping_add(1);
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
-    let mut hasher = Sha256::new();
-    hasher.update(std::process::id().to_be_bytes());
-    hasher.update(counter.to_be_bytes());
-    hasher.update(timestamp.to_be_bytes());
-    hasher.update(format!("{:?}", std::thread::current().id()).as_bytes());
-    let digest = hasher.finalize();
-    let mut nonce = [0_u8; 16];
-    nonce.copy_from_slice(&digest[..16]);
-    u128::from_be_bytes(nonce).max(1)
-}
-
-fn parse_cloud_session_gate_nonce(value: &str) -> Option<u128> {
-    (value.len() == 32)
-        .then(|| u128::from_str_radix(value, 16).ok())
-        .flatten()
-        .filter(|nonce| *nonce != 0)
-}
-
-fn load_cloud_session_gate_state(app: &AppContext) -> Result<CloudSessionGateState, String> {
-    let bytes = match crate::quota::read_private_app_data_file(
-        app.app_data_dir(),
-        CLOUD_SESSION_GATE_FILE,
-        MAX_CLOUD_SESSION_GATE_BYTES,
-    )? {
-        None => return Ok(CloudSessionGateState::Ready { epoch: 0 }),
-        Some(bytes) => bytes,
-    };
-
-    // Existing installations used these exact marker values. A legacy blocked
-    // marker has no live owner and is therefore recoverable only through an
-    // explicit sign-in/sign-out takeover; normal session reads remain blocked.
-    if bytes.as_slice() == b"ready" {
-        return Ok(CloudSessionGateState::Ready { epoch: 0 });
-    }
-    if bytes.as_slice() == b"blocked" {
-        return Ok(CloudSessionGateState::Blocked {
-            epoch: 0,
-            owner_nonce: None,
-            blocked_at: None,
-            lease_expires_at: None,
-        });
-    }
-
-    let record = serde_json::from_slice::<CloudSessionGateRecord>(&bytes)
-        .map_err(|_| "Unable to read cloud session safety state.".to_string())?;
-    if record.schema_version != CLOUD_SESSION_GATE_SCHEMA_VERSION {
-        return Err("Unable to read cloud session safety state.".to_string());
-    }
-    match record.status {
-        CloudSessionGateStatus::Ready
-            if record.owner_nonce.is_none()
-                && record.blocked_at.is_none()
-                && record.lease_expires_at.is_none() =>
-        {
-            Ok(CloudSessionGateState::Ready {
-                epoch: record.epoch,
-            })
-        }
-        CloudSessionGateStatus::Blocked => {
-            let owner_nonce = record
-                .owner_nonce
-                .as_deref()
-                .and_then(parse_cloud_session_gate_nonce)
-                .ok_or_else(|| "Unable to read cloud session safety state.".to_string())?;
-            let blocked_at = record
-                .blocked_at
-                .filter(|value| *value >= 0)
-                .ok_or_else(|| "Unable to read cloud session safety state.".to_string())?;
-            let lease_expires_at = record
-                .lease_expires_at
-                .filter(|value| {
-                    *value > blocked_at
-                        && value.saturating_sub(blocked_at) <= CLOUD_SESSION_GATE_LEASE_MILLIS
-                })
-                .ok_or_else(|| "Unable to read cloud session safety state.".to_string())?;
-            Ok(CloudSessionGateState::Blocked {
-                epoch: record.epoch,
-                owner_nonce: Some(owner_nonce),
-                blocked_at: Some(blocked_at),
-                lease_expires_at: Some(lease_expires_at),
-            })
-        }
-        _ => Err("Unable to read cloud session safety state.".to_string()),
-    }
-}
-
-fn save_cloud_session_gate_state(
-    app: &AppContext,
-    state: CloudSessionGateState,
-) -> Result<(), String> {
-    let record = match state {
-        CloudSessionGateState::Ready { epoch } => CloudSessionGateRecord {
-            schema_version: CLOUD_SESSION_GATE_SCHEMA_VERSION,
-            epoch,
-            status: CloudSessionGateStatus::Ready,
-            owner_nonce: None,
-            blocked_at: None,
-            lease_expires_at: None,
-        },
-        CloudSessionGateState::Blocked {
-            epoch,
-            owner_nonce: Some(owner_nonce),
-            blocked_at: Some(blocked_at),
-            lease_expires_at: Some(lease_expires_at),
-        } if owner_nonce != 0
-            && blocked_at >= 0
-            && lease_expires_at > blocked_at
-            && lease_expires_at.saturating_sub(blocked_at) <= CLOUD_SESSION_GATE_LEASE_MILLIS =>
-        {
-            CloudSessionGateRecord {
-                schema_version: CLOUD_SESSION_GATE_SCHEMA_VERSION,
-                epoch,
-                status: CloudSessionGateStatus::Blocked,
-                owner_nonce: Some(format!("{owner_nonce:032x}")),
-                blocked_at: Some(blocked_at),
-                lease_expires_at: Some(lease_expires_at),
-            }
-        }
-        CloudSessionGateState::Blocked { .. } => {
-            return Err("Unable to save cloud session safety state.".to_string())
-        }
-    };
-    let bytes = serde_json::to_vec(&record)
-        .map_err(|_| "Unable to save cloud session safety state.".to_string())?;
-    crate::quota::write_private_app_data_file(app.app_data_dir(), CLOUD_SESSION_GATE_FILE, &bytes)
-}
-
-fn load_keyring_failure_epoch(app: &AppContext) -> Result<Option<u64>, String> {
-    let Some(bytes) = crate::quota::read_private_app_data_file(
-        app.app_data_dir(),
-        CLOUD_SESSION_KEYRING_FAILURE_FILE,
-        MAX_CLOUD_SESSION_KEYRING_FAILURE_BYTES,
-    )?
-    else {
-        return Ok(None);
-    };
-    let record = serde_json::from_slice::<CloudSessionKeyringFailureRecord>(&bytes)
-        .map_err(|_| "Unable to read cloud session keyring safety state.".to_string())?;
-    if record.schema_version != CLOUD_SESSION_KEYRING_FAILURE_SCHEMA_VERSION {
-        return Err("Unable to read cloud session keyring safety state.".to_string());
-    }
-    Ok(Some(record.gate_epoch))
-}
-
-fn persist_keyring_failure_epoch(app: &AppContext, gate_epoch: u64) -> Result<(), String> {
-    let record = CloudSessionKeyringFailureRecord {
-        schema_version: CLOUD_SESSION_KEYRING_FAILURE_SCHEMA_VERSION,
-        gate_epoch,
-    };
-    let bytes = serde_json::to_vec(&record)
-        .map_err(|_| "Unable to save cloud session keyring safety state.".to_string())?;
-    crate::quota::write_private_app_data_file(
-        app.app_data_dir(),
-        CLOUD_SESSION_KEYRING_FAILURE_FILE,
-        &bytes,
-    )
-    .map_err(|_| "Unable to save cloud session keyring safety state.".to_string())
-}
-
-#[cfg(test)]
-fn load_cloud_session_gate(app: &AppContext) -> Result<bool, String> {
-    load_cloud_session_gate_state(app).map(CloudSessionGateState::is_blocked)
-}
-
-#[cfg(test)]
-fn save_cloud_session_gate(app: &AppContext, blocked: bool) -> Result<(), String> {
-    if blocked {
-        crate::quota::write_private_app_data_file(
-            app.app_data_dir(),
-            CLOUD_SESSION_GATE_FILE,
-            b"blocked",
-        )
-    } else {
-        let epoch = load_cloud_session_gate_state(app)
-            .map(|state| state.epoch())
-            .unwrap_or(0);
-        save_cloud_session_gate_state(app, CloudSessionGateState::Ready { epoch })
-    }
-}
-
-fn with_cloud_session_gate_lock<T>(
-    app: &AppContext,
-    action: impl FnOnce() -> Result<T, String>,
-) -> Result<T, String> {
-    fs::create_dir_all(app.app_data_dir())
-        .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-    let lock_path = app.app_data_dir().join(CLOUD_SESSION_GATE_LOCK_FILE);
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    drop(
-        options
-            .open(&lock_path)
-            .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?,
-    );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        let metadata = fs::symlink_metadata(&lock_path)
-            .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-        if !metadata.file_type().is_file() || metadata.nlink() != 1 {
-            return Err("Unable to acquire cloud session safety lock.".to_string());
-        }
-        fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o600))
-            .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-    }
-
-    let connection = Connection::open(&lock_path)
-        .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-    connection
-        .busy_timeout(std::time::Duration::from_millis(
-            CLOUD_SESSION_GATE_LOCK_TIMEOUT_MILLIS,
-        ))
-        .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-    connection
-        .execute_batch(
-            "BEGIN EXCLUSIVE; CREATE TABLE IF NOT EXISTS gate_lock (id INTEGER PRIMARY KEY);",
-        )
-        .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-
-    match action() {
-        Ok(value) => {
-            connection
-                .execute_batch("COMMIT")
-                .map_err(|_| "Unable to release cloud session safety lock.".to_string())?;
-            Ok(value)
-        }
-        Err(error) => {
-            let _ = connection.execute_batch("ROLLBACK");
-            Err(error)
-        }
-    }
-}
-
-fn session_keyring_entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_SESSION_USER)
-        .map_err(|e| format!("system keyring unavailable: {e}"))
-}
-
-fn validate_stored_cloud_session(session: &CloudSession) -> Result<(), String> {
-    if session.access_token.trim().is_empty()
-        || session.refresh_token.trim().is_empty()
-        || session.user_id.trim().is_empty()
-    {
-        return Err(
-            "stored Supabase session is invalid: required session fields are empty.".to_string(),
-        );
-    }
-    Ok(())
-}
-
-fn parse_stored_cloud_session(raw: &str) -> Result<CloudSession, String> {
-    let session = serde_json::from_str::<CloudSession>(raw).map_err(|_| {
-        "stored Supabase session is invalid: credential encoding or JSON shape is unsupported."
-            .to_string()
-    })?;
-    validate_stored_cloud_session(&session)?;
-    Ok(session)
-}
-
-fn decode_keyring_session_secret(
-    secret: &[u8],
-    windows_password_encoding: bool,
-) -> Result<(CloudSession, bool), String> {
-    if windows_password_encoding && secret.len().is_multiple_of(2) {
-        let utf16 = secret
-            .chunks_exact(2)
-            .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
-            .collect::<Vec<_>>();
-        if let Ok(raw) = String::from_utf16(&utf16) {
-            if let Ok(session) = parse_stored_cloud_session(&raw) {
-                return Ok((session, false));
-            }
-        }
-    }
-
-    if let Ok(raw) = std::str::from_utf8(secret) {
-        if let Ok(session) = parse_stored_cloud_session(raw) {
-            // keyring 3.x stores Windows passwords as UTF-16LE. Some existing
-            // TokenLedger credentials were written as a raw UTF-8 JSON blob;
-            // accept that legacy representation once and rewrite it below.
-            return Ok((session, windows_password_encoding));
-        }
-    }
-
-    Err(
-        "stored Supabase session is invalid: credential encoding or JSON shape is unsupported."
-            .to_string(),
-    )
-}
-
-fn decode_and_migrate_keyring_session(
-    secret: &[u8],
-    windows_password_encoding: bool,
-    migrate_legacy: &mut dyn FnMut(&CloudSession) -> Result<(), String>,
-) -> Result<CloudSession, String> {
-    let (session, needs_migration) =
-        decode_keyring_session_secret(secret, windows_password_encoding)?;
-    if needs_migration {
-        migrate_legacy(&session)?;
-    }
-    Ok(session)
-}
-
-fn load_session_from_keyring() -> Result<Option<CloudSession>, String> {
-    let entry = session_keyring_entry()?;
-    let mut secret = match entry.get_secret() {
-        Ok(secret) => secret,
-        Err(keyring::Error::NoEntry) => return Ok(None),
-        Err(e) => return Err(format!("failed to read Supabase session from keyring: {e}")),
-    };
-    let result =
-        decode_and_migrate_keyring_session(&secret, cfg!(target_os = "windows"), &mut |session| {
-            let raw = serde_json::to_string(session).map_err(|e| e.to_string())?;
-            entry
-                .set_password(&raw)
-                .map_err(|e| format!("failed to migrate legacy Supabase session in keyring: {e}"))
-        })
-        .map(Some);
-    secret.fill(0);
-    result
-}
-
-fn save_session_to_keyring(session: &CloudSession) -> Result<(), String> {
-    validate_stored_cloud_session(session)?;
-    let entry = session_keyring_entry()?;
-    let raw = serde_json::to_string(session).map_err(|e| e.to_string())?;
-    entry
-        .set_password(&raw)
-        .map_err(|e| format!("failed to store Supabase session in keyring: {e}"))
-}
-
-fn clear_session_from_keyring() -> Result<(), String> {
-    let entry = session_keyring_entry()?;
-    match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!(
-            "failed to clear Supabase session from keyring: {e}"
-        )),
-    }
-}
-
-fn decode_base64url(input: &str) -> Option<Vec<u8>> {
-    let mut output = Vec::with_capacity(input.len() * 3 / 4);
-    let mut accumulator = 0u32;
-    let mut sextets = 0u8;
-    for byte in input.bytes() {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'-' => 62,
-            b'_' => 63,
-            b'=' => continue,
-            _ => return None,
-        } as u32;
-        accumulator = (accumulator << 6) | value;
-        sextets += 1;
-        if sextets == 4 {
-            output.push(((accumulator >> 16) & 0xff) as u8);
-            output.push(((accumulator >> 8) & 0xff) as u8);
-            output.push((accumulator & 0xff) as u8);
-            accumulator = 0;
-            sextets = 0;
-        }
-    }
-    match sextets {
-        0 => {}
-        2 => output.push(((accumulator >> 4) & 0xff) as u8),
-        3 => {
-            output.push(((accumulator >> 10) & 0xff) as u8);
-            output.push(((accumulator >> 2) & 0xff) as u8);
-        }
-        _ => return None,
-    }
-    Some(output)
-}
-
-pub(crate) fn is_forbidden_supabase_service_role_key(key: &str) -> bool {
-    let key = key.trim();
-    if key.starts_with("sb_secret_") || key.eq_ignore_ascii_case("service_role") {
-        return true;
-    }
-    let Some(payload) = key.split('.').nth(1).and_then(decode_base64url) else {
-        return false;
-    };
-    serde_json::from_slice::<Value>(&payload)
-        .ok()
-        .and_then(|value| value.get("role").and_then(Value::as_str).map(str::to_owned))
-        .is_some_and(|role| role == "service_role")
-}
-
-fn scrub_forbidden_cloud_config(mut config: CloudConfig) -> Option<CloudConfig> {
-    if !is_forbidden_supabase_service_role_key(&config.supabase_key) {
-        return None;
-    }
-    config.supabase_key.clear();
-    config.session = None;
-    Some(config)
-}
-
-fn normalize_supabase_url(url: &str) -> String {
-    let raw = url.trim().trim_end_matches('/').to_string();
-    if raw.is_empty() {
-        return raw;
-    }
-
-    let parse_target = if raw.starts_with("http://") || raw.starts_with("https://") {
-        raw.clone()
-    } else {
-        format!("https://{}", raw)
-    };
-
-    if let Ok(parsed) = Url::parse(&parse_target) {
-        if let Some(host) = parsed.host_str() {
-            let mut origin = format!("{}://{}", parsed.scheme(), host);
-            if let Some(port) = parsed.port() {
-                origin.push_str(&format!(":{}", port));
-            }
-
-            let path = parsed.path().trim_end_matches('/');
-            let is_supabase_endpoint = path.is_empty()
-                || path == "/"
-                || path == "/rest/v1"
-                || path.starts_with("/rest/v1/")
-                || path == "/auth/v1"
-                || path.starts_with("/auth/v1/")
-                || path == "/functions/v1"
-                || path.starts_with("/functions/v1/");
-
-            if is_supabase_endpoint || host.contains("supabase.co") {
-                return origin;
-            }
-        }
-    }
-
-    raw
-}
-
-fn default_cloud_config() -> CloudConfig {
-    let mut config: CloudConfig =
-        serde_json::from_str(DEFAULT_CLOUD_CONFIG_JSON).unwrap_or_default();
-    config.supabase_url = normalize_supabase_url(&config.supabase_url);
-    config.session = None;
-    config
-}
-
-fn is_legacy_cloud_project(config: &CloudConfig) -> bool {
-    LEGACY_SUPABASE_REFS
-        .iter()
-        .any(|project_ref| config.supabase_url.contains(project_ref))
-}
-
-/// Read only the non-secret cloud connection fields for the initial UI.
-///
-/// The full cloud-config loader intentionally joins this read with the secure
-/// session in Keychain. That is correct for cloud work, but it made a local
-/// dashboard cold start request a system credential prompt before the user
-/// asked to inspect or use cloud features. Keep the startup projection
-/// session-free; the settings surface calls `get_cloud_status` when it needs
-/// the authenticated state.
-fn load_public_cloud_config_file(app: &AppContext) -> Result<CloudConfig, String> {
-    let path = config_path(app)?;
-    if !path.exists() {
-        return Ok(default_cloud_config());
-    }
-
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let mut config: CloudConfig = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-    config.supabase_url = normalize_supabase_url(&config.supabase_url);
-    config.session = None;
-    if let Some(scrubbed) = scrub_forbidden_cloud_config(config.clone()) {
-        return Ok(scrubbed);
-    }
-    if is_legacy_cloud_project(&config) {
-        return Ok(default_cloud_config());
-    }
-    Ok(config)
-}
-
-pub(crate) fn load_cloud_config_file(app: &AppContext) -> Result<CloudConfig, String> {
-    let mut load_secure_session = load_session_from_keyring;
-    let mut save_secure_session = save_session_to_keyring;
-    let mut clear_secure_session = clear_session_from_keyring;
-    load_cloud_config_file_with_keyring_ops(
-        app,
-        cloud_session_coordinator(),
-        &mut load_secure_session,
-        &mut save_secure_session,
-        &mut clear_secure_session,
-    )
-}
-
-fn load_cloud_config_file_for_sign_out(app: &AppContext) -> Result<CloudConfig, String> {
-    let mut load_secure_session = load_session_from_keyring;
-    let mut save_secure_session = save_session_to_keyring;
-    let mut clear_secure_session = clear_session_from_keyring;
-    load_cloud_config_file_with_keyring_ops_mode(
-        app,
-        cloud_session_coordinator(),
-        &mut load_secure_session,
-        &mut save_secure_session,
-        &mut clear_secure_session,
-        true,
-        false,
-    )
-}
-
-fn load_cloud_config_file_for_status_check(app: &AppContext) -> Result<CloudConfig, String> {
-    // This is the explicit settings action. It is the only normal cloud-status
-    // path allowed to clear a cached Keychain failure and try the prompt again.
-    let mut load_secure_session = load_session_from_keyring;
-    let mut save_secure_session = save_session_to_keyring;
-    let mut clear_secure_session = clear_session_from_keyring;
-    load_cloud_config_file_with_keyring_ops_mode(
-        app,
-        cloud_session_coordinator(),
-        &mut load_secure_session,
-        &mut save_secure_session,
-        &mut clear_secure_session,
-        false,
-        true,
-    )
-}
-
-#[cfg(test)]
-fn load_cloud_config_file_with_forbidden_clear(
-    app: &AppContext,
-    forbidden_clear: &mut dyn FnMut() -> Result<(), String>,
-) -> Result<CloudConfig, String> {
-    let mut load_secure_session = load_session_from_keyring;
-    let mut save_secure_session = save_session_to_keyring;
-    load_cloud_config_file_with_keyring_ops(
-        app,
-        cloud_session_coordinator(),
-        &mut load_secure_session,
-        &mut save_secure_session,
-        forbidden_clear,
-    )
-}
-
-fn load_cloud_config_file_with_keyring_ops(
-    app: &AppContext,
-    session_coordinator: &CloudSessionCoordinator,
-    load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
-    save_secure_session: &mut dyn FnMut(&CloudSession) -> Result<(), String>,
-    clear_secure_session: &mut dyn FnMut() -> Result<(), String>,
-) -> Result<CloudConfig, String> {
-    load_cloud_config_file_with_keyring_ops_mode(
-        app,
-        session_coordinator,
-        load_secure_session,
-        save_secure_session,
-        clear_secure_session,
-        false,
-        false,
-    )
-}
-
-fn load_cloud_config_file_with_keyring_ops_mode(
-    app: &AppContext,
-    session_coordinator: &CloudSessionCoordinator,
-    load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
-    save_secure_session: &mut dyn FnMut(&CloudSession) -> Result<(), String>,
-    clear_secure_session: &mut dyn FnMut() -> Result<(), String>,
-    allow_blocked_session: bool,
-    retry_keyring_read: bool,
-) -> Result<CloudConfig, String> {
-    let expected_generation = session_coordinator.current();
-    load_cloud_config_file_with_keyring_ops_at_generation(
-        app,
-        session_coordinator,
-        load_secure_session,
-        save_secure_session,
-        clear_secure_session,
-        allow_blocked_session,
-        retry_keyring_read,
-        expected_generation,
-    )
-}
-
-// Keep generation capture separate so loader races can be scheduled in tests
-// before acquiring the commit lock, without replacing the real loader logic.
-#[allow(clippy::too_many_arguments)]
-fn load_cloud_config_file_with_keyring_ops_at_generation(
-    app: &AppContext,
-    session_coordinator: &CloudSessionCoordinator,
-    load_secure_session: &mut dyn FnMut() -> Result<Option<CloudSession>, String>,
-    save_secure_session: &mut dyn FnMut(&CloudSession) -> Result<(), String>,
-    clear_secure_session: &mut dyn FnMut() -> Result<(), String>,
-    allow_blocked_session: bool,
-    retry_keyring_read: bool,
-    expected_generation: u64,
-) -> Result<CloudConfig, String> {
-    let path = config_path(app)?;
-    if !path.exists() {
-        let mut config = default_cloud_config();
-        if let Some(scrubbed) = scrub_forbidden_cloud_config(config.clone()) {
-            crate::quota_sync::invalidate_session_locally(app);
-            session_coordinator.invalidate(|| {
-                save_cloud_config_file(app, &scrubbed)?;
-                clear_secure_session()
-            })?;
-            return Ok(scrubbed);
-        }
-        if !allow_blocked_session && session_coordinator.is_session_blocked(app) {
-            return Ok(config);
-        }
-        config.session = match session_coordinator.inspect_if_current(expected_generation, || {
-            if allow_blocked_session {
-                load_secure_session()
-            } else {
-                session_coordinator.load_session_for_ready_epoch(
-                    app,
-                    load_secure_session,
-                    retry_keyring_read,
-                )
-            }
-        }) {
-            Ok(session) => session,
-            Err(error) => {
-                fail_closed_cloud_session_after_load_error(
-                    app,
-                    session_coordinator,
-                    expected_generation,
-                    &error,
-                );
-                return Err(error);
-            }
-        };
-        return Ok(config);
-    }
-
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let mut config: CloudConfig = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-    let legacy_session = config.session.take();
-    config.supabase_url = normalize_supabase_url(&config.supabase_url);
-    if let Some(scrubbed) = scrub_forbidden_cloud_config(config.clone()) {
-        crate::quota_sync::invalidate_session_locally(app);
-        session_coordinator.invalidate(|| {
-            save_cloud_config_file(app, &scrubbed)?;
-            clear_secure_session()
-        })?;
-        return Ok(scrubbed);
-    }
-    if is_legacy_cloud_project(&config) {
-        let next = default_cloud_config();
-        crate::quota_sync::invalidate_session_locally(app);
-        session_coordinator.invalidate(|| {
-            clear_secure_session()?;
-            save_cloud_config_file(app, &next)
-        })?;
-        return Ok(next);
-    }
-    if let Some(legacy_session) = legacy_session {
-        // Scrub and migrate under the same generation-checked commit lock.
-        // A sign-out or project switch that starts at any point either runs
-        // afterwards and clears the migrated value, or supersedes this commit.
-        let migrated = session_coordinator.replace_if_current(expected_generation, || {
-            save_cloud_config_file(app, &config)?;
-            if !allow_blocked_session && session_coordinator.is_session_blocked(app) {
-                return Ok(None);
-            }
-            let secure_session = if allow_blocked_session {
-                load_secure_session()?
-            } else {
-                session_coordinator.load_session_for_ready_epoch(
-                    app,
-                    load_secure_session,
-                    retry_keyring_read,
-                )?
-            };
-            match secure_session {
-                Some(session) => Ok(Some(session)),
-                None => {
-                    save_secure_session(&legacy_session)?;
-                    Ok(Some(legacy_session))
-                }
-            }
-        });
-        match migrated {
-            Ok(session) => config.session = session,
-            Err(error) => {
-                fail_closed_cloud_session_after_load_error(
-                    app,
-                    session_coordinator,
-                    expected_generation.wrapping_add(1),
-                    &error,
-                );
-                return Err(error);
-            }
-        }
-        return Ok(config);
-    }
-    if !allow_blocked_session && session_coordinator.is_session_blocked(app) {
-        return Ok(config);
-    }
-    config.session = match session_coordinator.inspect_if_current(expected_generation, || {
-        if allow_blocked_session {
-            load_secure_session()
-        } else {
-            session_coordinator.load_session_for_ready_epoch(
-                app,
-                load_secure_session,
-                retry_keyring_read,
-            )
-        }
-    }) {
-        Ok(session) => session,
-        Err(error) => {
-            fail_closed_cloud_session_after_load_error(
-                app,
-                session_coordinator,
-                expected_generation,
-                &error,
-            );
-            return Err(error);
-        }
-    };
-    Ok(config)
-}
-
-fn save_cloud_config_file(app: &AppContext, config: &CloudConfig) -> Result<(), String> {
-    let content = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
-    crate::quota::write_private_app_data_file(
-        app.app_data_dir(),
-        CLOUD_CONFIG_FILE,
-        content.as_bytes(),
-    )
-}
-
-/// The device id `token_logs` rows carry; other uploads only send it hashed.
 pub(crate) fn local_machine_id(app: &AppContext) -> String {
     fallback_machine_id(&db::get_db_path(app))
 }
@@ -4136,9 +3111,7 @@ fn remove_price_overrides(app_dir: &Path) -> Result<(), String> {
 }
 
 fn lock_price_overrides() -> std::sync::MutexGuard<'static, ()> {
-    PRICE_OVERRIDES_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&PRICE_OVERRIDES_LOCK)
 }
 
 fn load_saved_prices(app: &AppContext) -> Value {
@@ -4191,9 +3164,7 @@ struct PriceOverridesRead {
 static POSTPONED_PRICE_MIGRATIONS: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 
 fn postponed_price_migrations() -> std::sync::MutexGuard<'static, Vec<(PathBuf, String)>> {
-    POSTPONED_PRICE_MIGRATIONS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&POSTPONED_PRICE_MIGRATIONS)
 }
 
 /// Set once a failure to save the migration, the state record or the
@@ -5177,510 +4148,8 @@ mod price_override_tests;
 mod price_override_dry_run;
 
 #[cfg(test)]
-mod estimate_cost_tests {
-    use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    static PRICE_TEST_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-    fn assert_roughly_eq(actual: f64, expected: f64) {
-        assert!(
-            (actual - expected).abs() < 0.000001,
-            "expected {expected}, got {actual}"
-        );
-    }
-
-    #[test]
-    fn price_overrides_are_merged_over_new_defaults() {
-        let defaults = json!({
-            "claude-fable-5": { "input": 10.0, "output": 50.0, "cache_input": 1.0, "cache_write": 12.5 },
-            "new-model": { "input": 2.0, "output": 8.0 },
-            "default": { "input": 1.0, "output": 3.0 }
-        });
-        let legacy_saved_defaults = json!({
-            "claude-fable-5": { "input": 10.0, "output": 50.0 }
-        });
-
-        let merged = merge_price_overrides(&defaults, &legacy_saved_defaults);
-
-        assert_eq!(merged["claude-fable-5"]["input"], json!(10.0));
-        assert_eq!(merged["claude-fable-5"]["cache_input"], json!(1.0));
-        assert_eq!(merged["claude-fable-5"]["cache_write"], json!(12.5));
-        assert_eq!(merged["new-model"]["input"], json!(2.0));
-    }
-
-    #[test]
-    fn unchanged_default_prices_do_not_create_overrides() {
-        let defaults = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "model": { "input": 2.0, "output": 8.0 }
-        });
-
-        assert_eq!(
-            price_overrides_from_edit(&defaults, &defaults, &defaults),
-            Ok(Map::new())
-        );
-        // The editor sends integral prices back as JSON integers.
-        let resent = json!({
-            "default": { "input": 1, "output": 3 },
-            "model": { "input": 2, "output": 8 }
-        });
-        assert_eq!(
-            price_overrides_from_edit(&defaults, &defaults, &resent),
-            Ok(Map::new())
-        );
-
-        let edited = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "model": { "input": 2.25, "output": 8.0 }
-        });
-        assert_eq!(
-            price_overrides_from_edit(&defaults, &defaults, &edited).map(Value::Object),
-            Ok(json!({ "model": { "input": 2.25 } }))
-        );
-    }
-
-    #[test]
-    fn uses_longest_matching_model_key() {
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "gpt-4.1": { "input": 2.0, "output": 8.0, "cache_input": 0.5 },
-            "gpt-4.1-mini": { "input": 0.4, "output": 1.6, "cache_input": 0.1 },
-            "mimo-v2.5": { "input": 0.78, "output": 3.89, "cache_input": 0.16 },
-            "mimo-v2.5-pro": { "input": 1.94, "output": 5.83, "cache_input": 0.39 }
-        });
-
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "other",
-                "gpt-4.1-mini",
-                1_000_000,
-                1_000_000,
-                1_000_000,
-                0,
-            ),
-            2.1,
-        );
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "other",
-                "mimo-v2.5-pro",
-                1_000_000,
-                1_000_000,
-                1_000_000,
-                0,
-            ),
-            8.16,
-        );
-    }
-
-    #[test]
-    fn bundled_prices_cover_recent_frontier_models() {
-        let prices = default_prices();
-
-        // GPT-5.6 于 2026-07-30（Terra/Luna）与 2026-08-21（Sol）降价，T10.168 按官方现价更正。
-        assert_eq!(prices["gpt-5.6"]["input"], json!(4.0));
-        assert_eq!(prices["gpt-5.6-sol"]["cache_write"], json!(5.0));
-        assert_eq!(prices["gpt-5.6-terra"]["output"], json!(12.0));
-        assert_eq!(prices["gpt-5.6-luna"]["cache_input"], json!(0.02));
-        assert_eq!(prices["gpt-5.2"]["input"], json!(1.75));
-        assert_eq!(prices["gpt-5-nano"]["output"], json!(0.4));
-        assert_eq!(prices["claude-fable-5"]["output"], json!(50.0));
-        // 官方已把发布价 2/10 定为标准价，原定 2026-09-01 涨到 3/15 未执行（T10.168 撤回 T10.92 的切换）。
-        assert_eq!(prices["claude-sonnet-5"]["input"], json!(2.0));
-        assert_eq!(prices["claude-sonnet-5"]["output"], json!(10.0));
-        assert_eq!(prices["claude-sonnet-5"]["cache_input"], json!(0.2));
-        assert_eq!(prices["claude-sonnet-5"]["cache_write"], json!(2.5));
-        assert_eq!(prices["claude-mythos-5"]["cache_write"], json!(12.5));
-    }
-
-    #[test]
-    fn normalized_codex_input_bills_fresh_reads_and_writes_once() {
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "gpt-5.6-sol": {
-                "input": 5.0,
-                "output": 30.0,
-                "cache_input": 0.5,
-                "cache_write": 6.25
-            }
-        });
-
-        // Codex scanner stores 100K fresh input separately from 800K reads
-        // and 100K writes, plus 100K output:
-        // $0.50 + $0.40 + $0.625 + $3.00.
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "codex",
-                "gpt-5.6-sol",
-                100_000,
-                100_000,
-                800_000,
-                100_000,
-            ),
-            4.525,
-        );
-        assert_roughly_eq(
-            estimate_cache_savings(&prices, "codex", "gpt-5.6-sol", 1_000_000),
-            4.5,
-        );
-        // T10.183：同一 100K 写入按 (6.25 − 5) 计写入溢价 $0.125，已含在上面的预估费用里。
-        let parts = estimate_cache_savings_parts(&prices, "codex", "gpt-5.6-sol", 800_000, 100_000);
-        assert_roughly_eq(parts.read_saved, 3.6);
-        assert_roughly_eq(parts.write_premium, 0.125);
-        assert_eq!(
-            (parts.fallback_read_tokens, parts.fallback_write_tokens),
-            (0, 0)
-        );
-    }
-
-    #[test]
-    fn falls_back_to_ten_percent_cache_price() {
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "model": { "input": 2.0, "output": 8.0 }
-        });
-
-        assert_roughly_eq(
-            estimate_cost(
-                &prices, "other", "model", 1_000_000, 1_000_000, 1_000_000, 0,
-            ),
-            10.2,
-        );
-    }
-
-    #[test]
-    fn prices_cache_writes_separately_from_reads() {
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "claude-fable-5": { "input": 10.0, "output": 50.0, "cache_input": 1.0, "cache_write": 12.5 }
-        });
-
-        // 1M reads at $1 + 1M writes at $12.5, no fresh input/output.
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "claude",
-                "claude-fable-5",
-                0,
-                0,
-                1_000_000,
-                1_000_000,
-            ),
-            13.5,
-        );
-        // Write price falls back to 1.25x input when not configured.
-        let no_write = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "model": { "input": 2.0, "output": 8.0 }
-        });
-        assert_roughly_eq(
-            estimate_cost(&no_write, "other", "model", 0, 0, 0, 1_000_000),
-            2.5,
-        );
-    }
-
-    #[test]
-    fn cache_savings_use_input_minus_read_price() {
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "claude-fable-5": { "input": 10.0, "output": 50.0, "cache_input": 1.0 }
-        });
-        // 1M cache reads: $10 as fresh input vs $1 as reads → $9 saved.
-        assert_roughly_eq(
-            estimate_cache_savings(&prices, "claude", "claude-fable-5", 1_000_000),
-            9.0,
-        );
-    }
-
-    fn discovered(tool: &str, model: &str) -> DiscoveredModelPrice {
-        DiscoveredModelPrice {
-            model_key: model.to_ascii_lowercase(),
-            model: model.to_string(),
-            tools: vec![tool.to_string()],
-            first_seen_at: "2026-07-10 10:00:00".to_string(),
-            last_seen_at: "2026-07-10 11:00:00".to_string(),
-        }
-    }
-
-    #[test]
-    fn auto_discovery_adds_unmatched_models_without_duplicating_known_families() {
-        let prices = default_prices();
-        let before_cost = estimate_cost(
-            &prices,
-            "codex",
-            "future-model-1",
-            1_000_000,
-            1_000_000,
-            100_000,
-            0,
-        );
-        let merged = merge_discovered_prices(
-            prices,
-            &[
-                discovered("codex", "future-model-1"),
-                discovered("codex", "future-model-10"),
-                discovered("codex", "gpt-5.6-sol-2026-07-09"),
-            ],
-        );
-
-        assert_eq!(
-            merged["future-model-1"]["_meta"]["status"],
-            json!("auto_discovered")
-        );
-        assert_eq!(
-            merged["future-model-1"]["_meta"]["fallback_key"],
-            json!("codex-agent")
-        );
-        assert!(merged.get("future-model-10").is_some());
-        assert!(merged.get("gpt-5.6-sol-2026-07-09").is_none());
-        assert!(merged["future-model-1"].get("cache_input").is_some());
-        assert!(merged["future-model-1"].get("cache_write").is_some());
-
-        let after_cost = estimate_cost(
-            &merged,
-            "codex",
-            "future-model-1",
-            1_000_000,
-            1_000_000,
-            100_000,
-            0,
-        );
-        assert_roughly_eq(after_cost, before_cost);
-    }
-
-    #[test]
-    fn auto_discovery_never_overwrites_an_existing_user_price() {
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "future-model": { "input": 9.0, "output": 99.0 }
-        });
-        let merged = merge_discovered_prices(prices, &[discovered("codex", "future-model")]);
-
-        assert_eq!(merged["future-model"]["input"], json!(9.0));
-        assert!(merged["future-model"].get("_meta").is_none());
-    }
-
-    #[test]
-    fn repricing_change_detection_ignores_discovery_metadata() {
-        let before = json!({
-            "future-model": {
-                "input": 1.0,
-                "output": 3.0,
-                "cache_input": 0.1,
-                "cache_write": 1.25,
-                "_meta": { "status": "auto_discovered", "last_seen_at": "10:00" }
-            }
-        });
-        let after = json!({
-            "future-model": {
-                "input": 1.0,
-                "output": 3.0,
-                "cache_input": 0.1,
-                "cache_write": 1.25,
-                "_meta": { "status": "user_edited", "last_seen_at": "11:00" }
-            }
-        });
-
-        assert_eq!(price_rate_snapshot(&before), price_rate_snapshot(&after));
-    }
-
-    #[test]
-    fn discovered_models_are_merged_into_effective_prices_and_survive_reset() {
-        let app_dir = std::env::temp_dir().join(format!(
-            "tokenledger_discovered_prices_{}_{}",
-            std::process::id(),
-            PRICE_TEST_COUNTER.fetch_add(1, Ordering::SeqCst)
-        ));
-        let _ = fs::remove_dir_all(&app_dir);
-        let app = AppContext::for_test(app_dir.clone());
-        let db_path = db::get_db_path(&app);
-        db::init_db(&db_path).expect("initialize price discovery test db");
-        let conn = Connection::open(&db_path).expect("open price discovery test db");
-        conn.execute(
-            "INSERT INTO discovered_models (tool, model_key, model)
-             VALUES ('codex', 'provider-future-2027', 'Provider-Future-2027')",
-            [],
-        )
-        .expect("insert discovered model");
-        drop(conn);
-
-        let prices = get_prices_impl(&app).expect("load effective prices");
-        assert_eq!(
-            prices["provider-future-2027"]["_meta"]["status"],
-            json!("auto_discovered")
-        );
-        assert_eq!(
-            prices["provider-future-2027"]["_meta"]["fallback_key"],
-            json!("codex-agent")
-        );
-
-        let reset = reset_prices_impl(&app).expect("reset effective prices");
-        assert_eq!(
-            reset["prices"]["provider-future-2027"]["_meta"]["status"],
-            json!("auto_discovered")
-        );
-
-        let _ = fs::remove_dir_all(app_dir);
-    }
-
-    #[test]
-    fn claude_fable_5_1_and_5_are_isolated_and_not_merged_by_substring() {
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "claude-fable-5": { "input": 10.0, "output": 50.0, "cache_input": 1.0, "cache_write": 12.5 },
-            "claude-fable-5-1": { "input": 12.0, "output": 60.0, "cache_input": 1.2, "cache_write": 15.0 },
-            "claude-unknown": { "input": 3.0, "output": 15.0 }
-        });
-
-        // claude-fable-5 matches exact
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "claude",
-                "claude-fable-5",
-                1_000_000,
-                1_000_000,
-                0,
-                0,
-            ),
-            60.0,
-        );
-
-        // claude-fable-5-1 matches its own key, not claude-fable-5
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "claude",
-                "claude-fable-5-1",
-                1_000_000,
-                1_000_000,
-                0,
-                0,
-            ),
-            72.0,
-        );
-
-        // A future version claude-fable-5-2 without explicit key must NOT match claude-fable-5,
-        // but fall back to claude-unknown
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "claude",
-                "claude-fable-5-2",
-                1_000_000,
-                1_000_000,
-                0,
-                0,
-            ),
-            18.0,
-        );
-    }
-
-    #[test]
-    fn auto_discovery_surfaces_claude_fable_5_1_separately_when_not_in_table() {
-        // Table only has claude-fable-5, NOT claude-fable-5-1
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "claude-fable-5": { "input": 10.0, "output": 50.0, "cache_input": 1.0, "cache_write": 12.5 },
-            "claude-unknown": { "input": 3.0, "output": 15.0 }
-        });
-
-        let merged = merge_discovered_prices(prices, &[discovered("claude", "claude-fable-5-1")]);
-
-        // claude-fable-5-1 must be auto-discovered and NOT suppressed by claude-fable-5
-        assert!(merged.get("claude-fable-5-1").is_some());
-        assert_eq!(
-            merged["claude-fable-5-1"]["_meta"]["status"],
-            json!("auto_discovered")
-        );
-    }
-
-    #[test]
-    fn valid_date_and_latest_snapshots_still_resolve_to_base_family() {
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "codex-agent": { "input": 1.5, "output": 2.0 },
-            "claude-3-5-sonnet": { "input": 3.0, "output": 15.0 },
-            "gpt-5.6-sol": { "input": 5.0, "output": 30.0 }
-        });
-
-        // 8-digit date snapshot matches base family
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "claude",
-                "claude-3-5-sonnet-20241022",
-                1_000_000,
-                1_000_000,
-                0,
-                0,
-            ),
-            18.0,
-        );
-
-        // ISO date snapshot matches base family
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "codex",
-                "gpt-5.6-sol-2026-07-09",
-                1_000_000,
-                1_000_000,
-                0,
-                0,
-            ),
-            35.0,
-        );
-
-        // latest snapshot matches base family
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "codex",
-                "gpt-5.6-sol-latest",
-                1_000_000,
-                1_000_000,
-                0,
-                0,
-            ),
-            35.0,
-        );
-
-        // Sub-version or variant does NOT match base family as a snapshot
-        assert_roughly_eq(
-            estimate_cost(
-                &prices,
-                "codex",
-                "gpt-5.6-sol-pro",
-                1_000_000,
-                1_000_000,
-                0,
-                0,
-            ),
-            3.5, // falls back to codex-agent (1.5 + 2.0)
-        );
-    }
-
-    #[test]
-    fn model_1_does_not_suppress_model_10() {
-        let prices = json!({
-            "default": { "input": 1.0, "output": 3.0 },
-            "model-1": { "input": 1.0, "output": 2.0 }
-        });
-
-        let merged = merge_discovered_prices(prices, &[discovered("other", "model-10")]);
-
-        assert!(merged.get("model-10").is_some());
-        assert_eq!(
-            merged["model-10"]["_meta"]["status"],
-            json!("auto_discovered")
-        );
-    }
-}
+#[path = "tests/estimate_cost_tests.rs"]
+mod estimate_cost_tests;
 
 /// The headline token metric is "effective tokens" — input + output, the
 /// volume that actually did work. Cache reads/writes used to be included
@@ -5704,1308 +4173,33 @@ const MAX_CUSTOM_RANGE_DAYS: i64 = 731;
 const CUSTOM_RANGE_CLOUD_UNSUPPORTED: &str =
     "云端汇总暂不支持自定义日期范围；请切换到“本地机器”或选择预设范围。";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StatsRange {
-    Today,
-    Week,
-    Month,
-    Year,
-    All,
-    /// 用户指定的本地日期闭区间（复盘报表，T10.108）；同期对比取紧邻的上一段等长区间。
-    Custom {
-        start: NaiveDate,
-        end: NaiveDate,
-    },
-}
-
-impl StatsRange {
-    fn parse_with_bounds(
-        value: &str,
-        start: Option<&str>,
-        end: Option<&str>,
-    ) -> Result<Self, String> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "today" => Ok(Self::Today),
-            "week" => Ok(Self::Week),
-            "month" => Ok(Self::Month),
-            "year" => Ok(Self::Year),
-            "all" => Ok(Self::All),
-            "custom" => {
-                let parse_date = |label: &str, raw: Option<&str>| -> Result<NaiveDate, String> {
-                    let raw = raw
-                        .map(str::trim)
-                        .filter(|value| !value.is_empty())
-                        .ok_or_else(|| format!("custom range requires {label} as YYYY-MM-DD"))?;
-                    NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| {
-                        format!("invalid custom range {label} '{raw}'; expected YYYY-MM-DD")
-                    })
-                };
-                let start = parse_date("start", start)?;
-                let end = parse_date("end", end)?;
-                if end < start {
-                    return Err(format!("custom range end {end} is before start {start}"));
-                }
-                let span_days = (end - start).num_days() + 1;
-                if span_days > MAX_CUSTOM_RANGE_DAYS {
-                    return Err(format!(
-                        "custom range spans {span_days} days; the maximum is {MAX_CUSTOM_RANGE_DAYS}"
-                    ));
-                }
-                Ok(Self::Custom { start, end })
-            }
-            _ => Err(format!(
-                "invalid range '{}'; expected today, week, month, year, all, or custom",
-                value
-            )),
-        }
-    }
-
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Today => "today",
-            Self::Week => "week",
-            Self::Month => "month",
-            Self::Year => "year",
-            Self::All => "all",
-            Self::Custom { .. } => "custom",
-        }
-    }
-
-    /// 自定义范围的本地日期闭区间；预设范围返回 None。
-    fn custom_bounds(self) -> Option<(NaiveDate, NaiveDate)> {
-        match self {
-            Self::Custom { start, end } => Some((start, end)),
-            _ => None,
-        }
-    }
-
-    /// 单日（今日或自定义单日）用小时桶，其余用日桶或月桶。
-    fn uses_hour_buckets(self) -> bool {
-        match self {
-            Self::Today => true,
-            Self::Custom { start, end } => start == end,
-            _ => false,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-struct NormalizedStatsQuery {
-    range: StatsRange,
-    timezone: String,
-    tz: Tz,
-    machines: Vec<String>,
-    tools: Vec<String>,
-    models: Vec<String>,
-    search: Option<String>,
-    token_mode: String,
-    /// 只有本机明细会设置；空表示不按账号筛选。
-    providers: Vec<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StatsScope {
-    Local,
-    Cloud,
-}
-
-impl StatsScope {
-    fn parse(value: Option<&str>) -> Result<Self, String> {
-        match value
-            .unwrap_or("local")
-            .trim()
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "" | "local" => Ok(Self::Local),
-            "cloud" => Ok(Self::Cloud),
-            value => Err(format!(
-                "invalid stats scope '{value}'; expected local or cloud"
-            )),
-        }
-    }
-
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Local => "local",
-            Self::Cloud => "cloud",
-        }
-    }
-}
-
-impl NormalizedStatsQuery {
-    fn from_query(query: LocalStatsQuery) -> Result<Self, String> {
-        let filters = normalize_filters(
-            query.machines,
-            query.machine,
-            query.tools,
-            query.tool,
-            query.models,
-            query.model,
-            query.search,
-        )?;
-        let token_mode = query
-            .token_mode
-            .unwrap_or_else(|| "effective".to_string())
-            .trim()
-            .to_ascii_lowercase();
-        if token_mode != "effective" {
-            if token_mode == "total" {
-                return Err(
-                    "tokenMode 'total' is not supported by local Stats v2; use 'effective'"
-                        .to_string(),
-                );
-            }
-            return Err(format!(
-                "invalid tokenMode '{}'; expected effective",
-                token_mode
-            ));
-        }
-
-        let requested_timezone = query.timezone.trim();
-        let timezone =
-            if requested_timezone.is_empty() || requested_timezone.eq_ignore_ascii_case("local") {
-                iana_time_zone::get_timezone()
-                    .map_err(|error| format!("cannot detect the local IANA timezone: {error}"))?
-            } else {
-                requested_timezone.to_string()
-            };
-        let tz = timezone
-            .parse::<Tz>()
-            .map_err(|_| format!("invalid IANA timezone '{timezone}'"))?;
-        let timezone = tz.name().to_string();
-
-        let range = StatsRange::parse_with_bounds(
-            &query.range,
-            query.start.as_deref(),
-            query.end.as_deref(),
-        )?;
-        // T10.185 review P3-1: a custom range starting after "today" in the
-        // request's own time zone can never be satisfied — not locally, and
-        // not by any cloud server, migrated or not. Checked here (rather than
-        // inside the timezone-naive `parse_with_bounds`) because `tz` is only
-        // known once the timezone has already been resolved above. Caught
-        // before any cloud RPC is attempted, so the message is always this
-        // clear one, never a network-classified "云端版本不兼容".
-        if let Some((start, _end)) = range.custom_bounds() {
-            let today_in_tz = Utc::now().with_timezone(&tz).date_naive();
-            if start > today_in_tz {
-                return Err(format!(
-                    "custom range start {start} is after today ({today_in_tz}) in time zone {timezone}"
-                ));
-            }
-        }
-
-        Ok(Self {
-            range,
-            timezone,
-            tz,
-            machines: filters.machines,
-            tools: filters.tools,
-            models: filters.models,
-            search: filters.search,
-            token_mode,
-            providers: Vec::new(),
-        })
-    }
-
-    fn request_json(&self) -> Value {
-        let mut request = json!({
-            "range": self.range.as_str(),
-            "timezone": self.timezone,
-            "machines": self.machines,
-            "tools": self.tools,
-            "models": self.models,
-            "search": self.search,
-            "tokenMode": self.token_mode
-        });
-        // 自定义范围的日期是查询身份的一部分：进缓存指纹，也原样回显给客户端比对。
-        if let Some((start, end)) = self.range.custom_bounds() {
-            request["start"] = json!(start.format("%Y-%m-%d").to_string());
-            request["end"] = json!(end.format("%Y-%m-%d").to_string());
-        }
-        // 只在按账号筛选时出现，不按账号的回显与指纹保持原样。
-        if !self.providers.is_empty() {
-            request["providers"] = json!(self.providers);
-        }
-        request
-    }
-
-    fn echo_json(&self) -> Value {
-        let mut echo = self
-            .request_json()
-            .as_object()
-            .cloned()
-            .expect("canonical query is an object");
-        insert_singular_echo(&mut echo, "machine", &self.machines);
-        insert_singular_echo(&mut echo, "tool", &self.tools);
-        insert_singular_echo(&mut echo, "model", &self.models);
-        Value::Object(echo)
-    }
-
-    fn fingerprint(&self, entity: Option<&NormalizedEntitySelector>) -> String {
-        let mut identity = Map::new();
-        identity.insert("query".to_string(), self.request_json());
-        if let Some(entity) = entity {
-            identity.insert("entity".to_string(), entity_json(entity));
-        }
-        fingerprint_json(&Value::Object(identity))
-    }
-
-    fn single_machine(&self) -> Option<&str> {
-        match self.machines.as_slice() {
-            [value] => Some(value),
-            _ => None,
-        }
-    }
-
-    fn single_tool(&self) -> Option<&str> {
-        match self.tools.as_slice() {
-            [value] => Some(value),
-            _ => None,
-        }
-    }
-
-    fn single_model(&self) -> Option<&str> {
-        match self.models.as_slice() {
-            [value] => Some(value),
-            _ => None,
-        }
-    }
-
-    /// T10.185: a legacy (`_v1`/timezone) RPC signature has no `start`/`end`
-    /// parameters at all, so it structurally cannot represent a custom range —
-    /// excluded here regardless of filter cardinality, never just downgraded.
-    fn legacy_dashboard_representable(&self) -> bool {
-        self.range.custom_bounds().is_none()
-            && self.machines.len() <= 1
-            && self.tools.is_empty()
-            && self.models.is_empty()
-            && self.search.is_none()
-    }
-
-    fn legacy_filter_representable(&self) -> bool {
-        self.range.custom_bounds().is_none()
-            && self.machines.len() <= 1
-            && self.tools.len() <= 1
-            && self.models.len() <= 1
-            && self.search.is_none()
-    }
-}
-
-fn insert_singular_echo(target: &mut Map<String, Value>, key: &str, values: &[String]) {
-    match values {
-        [] => {
-            target.insert(key.to_string(), Value::Null);
-        }
-        [value] => {
-            target.insert(key.to_string(), json!(value));
-        }
-        _ => {}
-    }
-}
-
-fn singular_compat_value(values: &[String]) -> Option<Value> {
-    match values {
-        [] => Some(Value::Null),
-        [value] => Some(json!(value)),
-        _ => None,
-    }
-}
-
-fn entity_json(entity: &NormalizedEntitySelector) -> Value {
-    json!({ "kind": entity.kind.as_str(), "id": entity.id })
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ComparisonBucket {
-    Hour,
-    Day,
-}
-
-impl ComparisonBucket {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Hour => "hour",
-            Self::Day => "day",
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-struct ComparisonWindow {
-    kind: &'static str,
-    bucket: ComparisonBucket,
-    aligned_time: NaiveTime,
-    current_start: DateTime<Tz>,
-    current_end: DateTime<Tz>,
-    previous_start: DateTime<Tz>,
-    previous_end: DateTime<Tz>,
-}
-
-#[derive(Debug, Clone)]
-struct QueryBounds {
-    current_start: Option<DateTime<Tz>>,
-    current_end: DateTime<Tz>,
-    comparison: Option<ComparisonWindow>,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum BoundarySide {
-    Start,
-    End,
-}
-
-fn midnight(date: NaiveDate) -> NaiveDateTime {
-    date.and_hms_opt(0, 0, 0).expect("midnight is valid")
-}
-
-fn previous_month(year: i32, month: u32) -> (i32, u32) {
-    if month == 1 {
-        (year - 1, 12)
-    } else {
-        (year, month - 1)
-    }
-}
-
-fn next_month(year: i32, month: u32) -> (i32, u32) {
-    if month == 12 {
-        (year + 1, 1)
-    } else {
-        (year, month + 1)
-    }
-}
-
-fn days_in_month(year: i32, month: u32) -> u32 {
-    let (next_year, next_month) = next_month(year, month);
-    NaiveDate::from_ymd_opt(next_year, next_month, 1)
-        .and_then(|date| date.pred_opt())
-        .expect("calendar month has a final day")
-        .day()
-}
-
-fn resolve_wall_time(
-    timezone: Tz,
-    value: NaiveDateTime,
-    side: BoundarySide,
-) -> Result<DateTime<Tz>, String> {
-    let choose = |result| match result {
-        LocalResult::Single(value) => Some(value),
-        LocalResult::Ambiguous(first, second) => Some(match side {
-            BoundarySide::Start => first,
-            BoundarySide::End => second,
-        }),
-        LocalResult::None => None,
-    };
-
-    if let Some(value) = choose(timezone.from_local_datetime(&value)) {
-        return Ok(value);
-    }
-
-    // A wall-clock time inside a spring-forward gap has no corresponding
-    // instant. Calendar windows advance to the first valid minute, and the
-    // adjusted instant is used consistently for SQL and response metadata.
-    (1..=180)
-        .find_map(|minutes| {
-            let candidate = value + Duration::minutes(minutes);
-            choose(timezone.from_local_datetime(&candidate))
-        })
-        .ok_or_else(|| {
-            format!(
-                "cannot resolve wall-clock boundary {value} in timezone {}",
-                timezone.name()
-            )
-        })
-}
-
-fn query_bounds(range: StatsRange, now: DateTime<Tz>) -> Result<QueryBounds, String> {
-    query_bounds_with_rollover(range, now, 0)
-}
-
-fn query_bounds_with_rollover(
-    range: StatsRange,
-    now: DateTime<Tz>,
-    rollover_hour: u8,
-) -> Result<QueryBounds, String> {
-    let timezone = now.timezone();
-    let rollover = rollover_hour.min(6);
-    let (logical_today, day_start_time) = if rollover == 0 {
-        (now.date_naive(), NaiveTime::MIN)
-    } else {
-        let day_start =
-            NaiveTime::from_hms_opt(u32::from(rollover), 0, 0).expect("valid rollover hour");
-        let date = if now.time().hour() < u32::from(rollover) {
-            now.date_naive() - Duration::days(1)
-        } else {
-            now.date_naive()
-        };
-        (date, day_start)
-    };
-    let today_start = resolve_wall_time(
-        timezone,
-        logical_today.and_time(day_start_time),
-        BoundarySide::Start,
-    )?;
-    let bounds = match range {
-        StatsRange::Today => {
-            let previous_logical_date = logical_today - Duration::days(1);
-            QueryBounds {
-                current_start: Some(today_start),
-                current_end: now,
-                comparison: Some(ComparisonWindow {
-                    kind: "dayOverDay",
-                    bucket: ComparisonBucket::Hour,
-                    aligned_time: now.time(),
-                    current_start: today_start,
-                    current_end: now,
-                    previous_start: resolve_wall_time(
-                        timezone,
-                        previous_logical_date.and_time(day_start_time),
-                        BoundarySide::Start,
-                    )?,
-                    // Calendar-wall-clock alignment deliberately avoids
-                    // subtracting a fixed 24 hours across DST changes.
-                    previous_end: resolve_wall_time(
-                        timezone,
-                        (now.date_naive() - Duration::days(1)).and_time(now.time()),
-                        BoundarySide::End,
-                    )?,
-                }),
-            }
-        }
-        StatsRange::Week => {
-            let days_since_monday = logical_today.weekday().num_days_from_monday() as i64;
-            let current_start = resolve_wall_time(
-                timezone,
-                (logical_today - Duration::days(days_since_monday)).and_time(day_start_time),
-                BoundarySide::Start,
-            )?;
-            let previous_start = resolve_wall_time(
-                timezone,
-                (logical_today - Duration::days(days_since_monday + 7)).and_time(day_start_time),
-                BoundarySide::Start,
-            )?;
-            QueryBounds {
-                current_start: Some(current_start),
-                current_end: now,
-                comparison: Some(ComparisonWindow {
-                    kind: "weekOverWeek",
-                    bucket: ComparisonBucket::Day,
-                    aligned_time: now.time(),
-                    current_start,
-                    current_end: now,
-                    previous_start,
-                    previous_end: resolve_wall_time(
-                        timezone,
-                        (now.date_naive() - Duration::days(7)).and_time(now.time()),
-                        BoundarySide::End,
-                    )?,
-                }),
-            }
-        }
-        StatsRange::Month => {
-            let current_start = resolve_wall_time(
-                timezone,
-                midnight(
-                    NaiveDate::from_ymd_opt(now.year(), now.month(), 1)
-                        .expect("current month start is valid"),
-                ),
-                BoundarySide::Start,
-            )?;
-            let (previous_year, previous_month) = previous_month(now.year(), now.month());
-            let previous_start = resolve_wall_time(
-                timezone,
-                midnight(
-                    NaiveDate::from_ymd_opt(previous_year, previous_month, 1)
-                        .expect("previous month start is valid"),
-                ),
-                BoundarySide::Start,
-            )?;
-            let aligned_day = now.day().min(days_in_month(previous_year, previous_month));
-            let aligned_current_end = resolve_wall_time(
-                timezone,
-                NaiveDate::from_ymd_opt(now.year(), now.month(), aligned_day)
-                    .expect("aligned current date is valid")
-                    .and_time(now.time()),
-                BoundarySide::End,
-            )?;
-            let aligned_previous_end = resolve_wall_time(
-                timezone,
-                NaiveDate::from_ymd_opt(previous_year, previous_month, aligned_day)
-                    .expect("aligned previous date is valid")
-                    .and_time(now.time()),
-                BoundarySide::End,
-            )?;
-            QueryBounds {
-                current_start: Some(current_start),
-                current_end: now,
-                comparison: Some(ComparisonWindow {
-                    kind: "monthOverMonth",
-                    bucket: ComparisonBucket::Day,
-                    aligned_time: now.time(),
-                    current_start,
-                    current_end: aligned_current_end,
-                    previous_start,
-                    previous_end: aligned_previous_end,
-                }),
-            }
-        }
-        StatsRange::Custom { start, end } => {
-            let current_start = resolve_wall_time(timezone, midnight(start), BoundarySide::Start)?;
-            // 闭区间取结束日的最后一秒；跨越“现在”的区间截到现在，沿用预设范围的
-            // 进行中语义，上一区间按同一进度对齐。
-            let end_of_range = resolve_wall_time(
-                timezone,
-                end.and_hms_opt(23, 59, 59).expect("end of day is valid"),
-                BoundarySide::End,
-            )?;
-            let current_end = if end_of_range < now {
-                end_of_range
-            } else {
-                now
-            };
-            let span_days = (end - start).num_days() + 1;
-            let previous_start = resolve_wall_time(
-                timezone,
-                midnight(start - Duration::days(span_days)),
-                BoundarySide::Start,
-            )?;
-            let aligned_time = current_end.time();
-            let previous_end = resolve_wall_time(
-                timezone,
-                (current_end.date_naive() - Duration::days(span_days)).and_time(aligned_time),
-                BoundarySide::End,
-            )?;
-            QueryBounds {
-                current_start: Some(current_start),
-                current_end,
-                comparison: Some(ComparisonWindow {
-                    kind: "periodOverPeriod",
-                    bucket: if span_days == 1 {
-                        ComparisonBucket::Hour
-                    } else {
-                        ComparisonBucket::Day
-                    },
-                    aligned_time,
-                    current_start,
-                    current_end,
-                    previous_start,
-                    previous_end,
-                }),
-            }
-        }
-        StatsRange::Year => QueryBounds {
-            current_start: Some(resolve_wall_time(
-                timezone,
-                midnight(NaiveDate::from_ymd_opt(now.year(), 1, 1).expect("year start is valid")),
-                BoundarySide::Start,
-            )?),
-            current_end: now,
-            comparison: None,
-        },
-        StatsRange::All => QueryBounds {
-            current_start: None,
-            current_end: now,
-            comparison: None,
-        },
-    };
-    Ok(bounds)
-}
-
-fn storage_timestamp(value: NaiveDateTime) -> String {
-    value.format("%Y-%m-%d %H:%M:%S").to_string()
-}
-
-fn storage_boundary(value: &DateTime<Tz>) -> NaiveDateTime {
-    value.with_timezone(&Local).naive_local()
-}
-
-fn resolve_storage_timestamp(value: NaiveDateTime) -> Result<DateTime<Local>, String> {
-    let choose = |result| match result {
-        LocalResult::Single(value) => Some(value),
-        // Legacy storage has no offset and cannot distinguish the repeated
-        // hour. Choose the earlier instant deterministically.
-        LocalResult::Ambiguous(first, _) => Some(first),
-        LocalResult::None => None,
-    };
-    if let Some(value) = choose(Local.from_local_datetime(&value)) {
-        return Ok(value);
-    }
-    (1..=180)
-        .find_map(|minutes| {
-            choose(Local.from_local_datetime(&(value + Duration::minutes(minutes))))
-        })
-        .ok_or_else(|| format!("cannot resolve stored local timestamp {value}"))
-}
-
-fn timestamp_in_timezone(value: &str, timezone: Tz) -> Result<DateTime<Tz>, String> {
-    let naive = NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S")
-        .map_err(|_| format!("invalid stored timestamp '{value}'"))?;
-    Ok(resolve_storage_timestamp(naive)?.with_timezone(&timezone))
-}
-
-fn rows_in_timezone(rows: &[StatRow], timezone: Tz) -> Result<Vec<StatRow>, String> {
-    rows.iter()
-        .map(|row| {
-            let mut row = row.clone();
-            let shifted =
-                storage_timestamp(timestamp_in_timezone(&row.timestamp, timezone)?.naive_local());
-            if row.pricing_timestamp.is_none() {
-                row.pricing_timestamp = Some(std::mem::replace(&mut row.timestamp, shifted));
-            } else {
-                row.timestamp = shifted;
-            }
-            Ok(row)
-        })
-        .collect()
-}
-
-fn initial_trends_at(range: StatsRange, now: NaiveDateTime) -> HashMap<String, Value> {
-    let mut trends_map = HashMap::new();
-
-    match range {
-        StatsRange::Today => {
-            for h in 0..24 {
-                let key = format!("{:02}:00", h);
-                trends_map.insert(key.clone(), json!({ "date": key }));
-            }
-        }
-        StatsRange::Week => {
-            let weekday = now.weekday().number_from_monday() as i64;
-            let monday = now - Duration::days(weekday - 1);
-            for i in 0..7 {
-                let day = monday + Duration::days(i);
-                let key = day.format("%Y-%m-%d").to_string();
-                trends_map.insert(key.clone(), json!({ "date": key }));
-            }
-        }
-        StatsRange::Month => {
-            let last_day = days_in_month(now.year(), now.month());
-            for day in 1..=last_day {
-                let key = format!("{}-{:02}-{:02}", now.year(), now.month(), day);
-                trends_map.insert(key.clone(), json!({ "date": key }));
-            }
-        }
-        StatsRange::Year => {
-            for m in 1..=12 {
-                let key = format!("{}-{:02}", now.year(), m);
-                trends_map.insert(key.clone(), json!({ "date": key }));
-            }
-        }
-        StatsRange::All => {
-            let start = now - Duration::days(30);
-            for i in 0..=30 {
-                let day = start + Duration::days(i);
-                let key = day.format("%Y-%m-%d").to_string();
-                trends_map.insert(key.clone(), json!({ "date": key }));
-            }
-        }
-        StatsRange::Custom { start, end } => {
-            if start == end {
-                for h in 0..24 {
-                    let key = format!("{:02}:00", h);
-                    trends_map.insert(key.clone(), json!({ "date": key }));
-                }
-            } else {
-                let mut day = start;
-                while day <= end {
-                    let key = day.format("%Y-%m-%d").to_string();
-                    trends_map.insert(key.clone(), json!({ "date": key }));
-                    day += Duration::days(1);
-                }
-            }
-        }
-    }
-
-    trends_map
-}
-
-fn trend_key(range: StatsRange, timestamp: &str, clean_date: &str) -> String {
-    if range.uses_hour_buckets() {
-        return timestamp
-            .get(11..13)
-            .map(|h| format!("{}:00", h))
-            .unwrap_or_default();
-    }
-    match range {
-        StatsRange::Year => timestamp.get(0..7).unwrap_or_default().to_string(),
-        _ => clean_date.to_string(),
-    }
-}
-
-/// 工具或模型在统计窗口内的累计。聚合时只做整数/浮点加法，结束后一次性生成与旧实现
-/// 同形的 JSON；此前每行要改写十几个 JSON 字段并为每个字段名分配字符串（T10.167）。
-struct WindowTotals<'a> {
-    input: i64,
-    output: i64,
-    cached: i64,
-    cache_read: i64,
-    cache_write: i64,
-    total: i64,
-    cost: f64,
-    requests: i64,
-    cache_split_proven: bool,
-    heatmap: HashMap<&'a str, i64>,
-    /// 与 `heatmap` 同日期键的逐日记录数与预估费用（契约 §2.6 本机可选扩展）。
-    heatmap_requests: HashMap<&'a str, i64>,
-    heatmap_cost: HashMap<&'a str, f64>,
-    /// 只有工具使用：该工具下各模型的有效 Token。
-    models: HashMap<&'a str, i64>,
-}
-
-impl<'a> WindowTotals<'a> {
-    fn new() -> Self {
-        Self {
-            input: 0,
-            output: 0,
-            cached: 0,
-            cache_read: 0,
-            cache_write: 0,
-            total: 0,
-            cost: 0.0,
-            requests: 0,
-            cache_split_proven: true,
-            heatmap: HashMap::new(),
-            heatmap_requests: HashMap::new(),
-            heatmap_cost: HashMap::new(),
-            models: HashMap::new(),
-        }
-    }
-
-    fn add(
-        &mut self,
-        row: &StatRow,
-        total: i64,
-        cost: f64,
-        cache_split_proven: bool,
-        heatmap_date: Option<&'a str>,
-    ) {
-        self.input += row.input_tokens;
-        self.output += row.output_tokens;
-        self.cached += row.cached_tokens;
-        self.cache_read += row.cache_read_tokens();
-        self.cache_write += row.cache_write_tokens;
-        self.total += total;
-        self.cost += cost;
-        self.requests += 1;
-        self.cache_split_proven &= cache_split_proven;
-        if let Some(date) = heatmap_date {
-            *self.heatmap.entry(date).or_insert(0) += total;
-            *self.heatmap_requests.entry(date).or_insert(0) += 1;
-            *self.heatmap_cost.entry(date).or_insert(0.0) += cost;
-        }
-    }
-
-    /// 读写拆分不能被每一行证明时，不输出 `cacheRead`/`cacheWrite`（与旧实现一致）。
-    fn into_json(self, name: &str, include_models: bool) -> Value {
-        let mut object = Map::new();
-        object.insert("name".to_string(), json!(name));
-        object.insert("input".to_string(), json!(self.input));
-        object.insert("output".to_string(), json!(self.output));
-        object.insert("cached".to_string(), json!(self.cached));
-        if self.cache_split_proven {
-            object.insert("cacheRead".to_string(), json!(self.cache_read));
-            object.insert("cacheWrite".to_string(), json!(self.cache_write));
-        }
-        object.insert("total".to_string(), json!(self.total));
-        object.insert("cost".to_string(), json!(self.cost));
-        object.insert("requests".to_string(), json!(self.requests));
-        object.insert("heatmap".to_string(), json_counts(self.heatmap));
-        object.insert(
-            "heatmapRequests".to_string(),
-            json_counts(self.heatmap_requests),
-        );
-        object.insert("heatmapCost".to_string(), json_amounts(self.heatmap_cost));
-        if include_models {
-            object.insert("models".to_string(), json_counts(self.models));
-        }
-        Value::Object(object)
-    }
-}
-
-fn json_amounts(amounts: HashMap<&str, f64>) -> Value {
-    Value::Object(
-        amounts
-            .into_iter()
-            .map(|(key, value)| (key.to_string(), json!((value * 1e6).round() / 1e6)))
-            .collect(),
-    )
-}
-
-fn json_counts(counts: HashMap<&str, i64>) -> Value {
-    Value::Object(
-        counts
-            .into_iter()
-            .map(|(key, value)| (key.to_string(), json!(value)))
-            .collect(),
-    )
-}
-
-/// 契约 §2.7：按网关供应商（账号）拆分本期用量。只有网关与导入行带供应商，
-/// 扫描行不计入任何账号；口径与 `tools[*]` 相同（逐行估价、同一窗口）。
-fn aggregate_provider_split(
-    rows: &[StatRow],
-    providers: &HashMap<i64, String>,
-    prices: &Value,
-    filter_start: Option<NaiveDateTime>,
-    filter_end: NaiveDateTime,
-) -> Value {
-    let filter_start = filter_start.map(storage_timestamp);
-    let filter_end = storage_timestamp(filter_end);
-    let mut memo = PriceMemo::new(prices);
-    let mut totals: HashMap<&str, WindowTotals> = HashMap::new();
-    for row in rows {
-        let Some(provider) = providers
-            .get(&row.id)
-            .filter(|provider| !provider.is_empty())
-        else {
-            continue;
-        };
-        if filter_start
-            .as_ref()
-            .is_some_and(|start| row.timestamp < *start)
-            || row.timestamp > filter_end
-        {
-            continue;
-        }
-        let clean_date = row.timestamp.split_whitespace().next().unwrap_or("");
-        let price = memo.row_price(row);
-        totals
-            .entry(provider.as_str())
-            .or_insert_with(WindowTotals::new)
-            .add(
-                row,
-                effective_tokens(row.input_tokens, row.output_tokens),
-                price.cost,
-                row.cache_split_is_proven(),
-                (clean_date.len() == 10).then_some(clean_date),
-            );
-    }
-    Value::Object(
-        totals
-            .into_iter()
-            .map(|(name, totals)| (name.to_string(), totals.into_json(name, false)))
-            .collect(),
-    )
-}
-
-/// 契约 §2.8：本期带 Context 构成的网关行的构成合计与输入合计，读者据此求平均构成。
-/// 没有这样的行时为 `None`，不输出空对象。
-fn aggregate_context_composition(
-    rows: &[StatRow],
-    contexts: &HashMap<i64, crate::gateway::ContextSize>,
-    filter_start: Option<NaiveDateTime>,
-    filter_end: NaiveDateTime,
-) -> Option<Value> {
-    let filter_start = filter_start.map(storage_timestamp);
-    let filter_end = storage_timestamp(filter_end);
-    let mut sum = crate::gateway::ContextSize::default();
-    let (mut requests, mut prompt_tokens) = (0_i64, 0_i64);
-    for row in rows {
-        let Some(context) = contexts.get(&row.id) else {
-            continue;
-        };
-        if filter_start
-            .as_ref()
-            .is_some_and(|start| row.timestamp < *start)
-            || row.timestamp > filter_end
-        {
-            continue;
-        }
-        requests += 1;
-        prompt_tokens += row.input_tokens.max(0) + row.cached_tokens.max(0);
-        sum.system_bytes += context.system_bytes;
-        sum.tools_bytes += context.tools_bytes;
-        sum.history_bytes += context.history_bytes;
-        sum.tool_results_bytes += context.tool_results_bytes;
-        sum.attachments_bytes += context.attachments_bytes;
-        sum.messages += context.messages;
-        sum.tool_results += context.tool_results;
-        sum.attachments += context.attachments;
-    }
-    if requests == 0 {
-        return None;
-    }
-    let mut value = json!(sum);
-    value["requests"] = json!(requests);
-    value["promptTokens"] = json!(prompt_tokens);
-    Some(value)
-}
-
-fn aggregate_rows_for_window(
-    rows: &[StatRow],
-    range: StatsRange,
-    prices: &Value,
-    now: NaiveDateTime,
-    filter_start: Option<NaiveDateTime>,
-    filter_end: NaiveDateTime,
-) -> Value {
-    let filter_start = filter_start.map(storage_timestamp);
-    let filter_end = storage_timestamp(filter_end);
-    let mut trends_map = initial_trends_at(range, now);
-    // 与 `trends_map` 同键：每个趋势桶里各工具的有效 Token。
-    let mut trend_tokens: HashMap<String, HashMap<&str, i64>> = trends_map
-        .keys()
-        .map(|key| (key.clone(), HashMap::new()))
-        .collect();
-
-    let mut summary_input = 0;
-    let mut summary_output = 0;
-    let mut summary_cached = 0;
-    let mut summary_cache_read = 0;
-    let mut summary_cache_write = 0;
-    // 缓存读取节省（即 `cacheSavedUsd`）、写入溢价与兜底计数（T10.183）。
-    let mut summary_cache_savings = CacheSavingsParts::default();
-    let mut summary_cache_split_proven = true;
-    let mut summary_cost = 0.0;
-    let mut summary_requests = 0;
-    let mut summary_tokens = 0;
-
-    let mut tools: HashMap<&str, WindowTotals> = HashMap::new();
-    let mut models: HashMap<&str, WindowTotals> = HashMap::new();
-    let mut heatmap_map: HashMap<&str, i64> = HashMap::new();
-    let mut heatmap_requests: HashMap<&str, i64> = HashMap::new();
-    let mut heatmap_cost: HashMap<&str, f64> = HashMap::new();
-    let mut history_list = Vec::new();
-    let mut active_tools: HashSet<&str> = HashSet::new();
-    let mut machine_stats: HashMap<&str, SummaryAccumulator> = HashMap::new();
-    // 每个 (工具, 模型) 只做一次价格匹配；此前每行最多匹配 4 次（T10.167）。
-    let mut memo = PriceMemo::new(prices);
-
-    for row in rows {
-        let row_total = effective_tokens(row.input_tokens, row.output_tokens);
-        let clean_date = row.timestamp.split_whitespace().next().unwrap_or("");
-
-        let passed_filter = filter_start
-            .as_ref()
-            .map(|start| row.timestamp >= *start)
-            .unwrap_or(true)
-            && row.timestamp <= filter_end;
-
-        if !passed_filter {
-            continue;
-        }
-        // 只给窗口内的行估价：窗口外（同期对比的上一期）的行此前也会被估价后丢弃。
-        let price = memo.row_price(row);
-        let row_cost = price.cost;
-        let row_cache_split_proven = row.cache_split_is_proven();
-        let heatmap_date = (clean_date.len() == 10).then_some(clean_date);
-
-        active_tools.insert(row.tool.as_str());
-        if !row.machine_id.is_empty() {
-            machine_stats
-                .entry(row.machine_id.as_str())
-                .or_default()
-                .add_row(row, price);
-        }
-
-        if let Some(date) = heatmap_date {
-            *heatmap_map.entry(date).or_insert(0) += row_total;
-            *heatmap_requests.entry(date).or_insert(0) += 1;
-            *heatmap_cost.entry(date).or_insert(0.0) += row_cost;
-        }
-
-        let tool = tools
-            .entry(row.tool.as_str())
-            .or_insert_with(WindowTotals::new);
-        tool.add(
-            row,
-            row_total,
-            row_cost,
-            row_cache_split_proven,
-            heatmap_date,
-        );
-        // Keep the model distribution in the same period as the tool's
-        // input/output/total values. Previously this ran before the range
-        // filter and silently mixed all-time models into period cards.
-        *tool.models.entry(row.model.as_str()).or_insert(0) += row_total;
-        models
-            .entry(row.model.as_str())
-            .or_insert_with(WindowTotals::new)
-            .add(
-                row,
-                row_total,
-                row_cost,
-                row_cache_split_proven,
-                heatmap_date,
-            );
-
-        summary_input += row.input_tokens;
-        summary_output += row.output_tokens;
-        summary_cached += row.cached_tokens;
-        summary_cache_read += row.cache_read_tokens();
-        summary_cache_write += row.cache_write_tokens;
-        summary_cache_savings.add(price.cache);
-        summary_cache_split_proven &= row_cache_split_proven;
-        summary_cost += row_cost;
-        summary_requests += 1;
-        summary_tokens += row_total;
-
-        let key = trend_key(range, &row.timestamp, clean_date);
-        if let Some(bucket) = trend_tokens.get_mut(&key) {
-            *bucket.entry(row.tool.as_str()).or_insert(0) += row_total;
-        }
-
-        if history_list.len() < 200 {
-            let mut history_item = json!({
-                "id": row.id,
-                "tool": row.tool,
-                "model": row.model,
-                "inputTokens": row.input_tokens,
-                "outputTokens": row.output_tokens,
-                "cachedTokens": row.cached_tokens,
-                "cost": row_cost,
-                "timestamp": row.timestamp,
-                "sessionId": row.session_id,
-                "machineId": row.machine_id
-            });
-            if row_cache_split_proven {
-                let item = history_item
-                    .as_object_mut()
-                    .expect("local history item is an object");
-                item.insert(
-                    "cacheReadTokens".to_string(),
-                    json!(row.cache_read_tokens()),
-                );
-                item.insert(
-                    "cacheWriteTokens".to_string(),
-                    json!(row.cache_write_tokens),
-                );
-            }
-            if let Some(provenance) = &row.usage_provenance {
-                history_item["usageProvenance"] = json!(provenance);
-            }
-            history_list.push(history_item);
-        }
-    }
-
-    let tools_stats: Map<String, Value> = tools
-        .into_iter()
-        .map(|(name, totals)| (name.to_string(), totals.into_json(name, true)))
-        .collect();
-    let models_stats: Map<String, Value> = models
-        .into_iter()
-        .map(|(name, totals)| (name.to_string(), totals.into_json(name, false)))
-        .collect();
-
-    let mut trends_list = Vec::new();
-    let mut sorted_keys: Vec<String> = trends_map.keys().cloned().collect();
-    sorted_keys.sort();
-    for key in sorted_keys {
-        let mut trend_val = trends_map.remove(&key).unwrap();
-        let trend_obj = trend_val.as_object_mut().unwrap();
-        for (tool, tokens) in trend_tokens.remove(&key).unwrap_or_default() {
-            trend_obj.insert(tool.to_string(), json!(tokens));
-        }
-        for tool in &active_tools {
-            if !trend_obj.contains_key(*tool) {
-                trend_obj.insert(tool.to_string(), json!(0));
-            }
-        }
-        trends_list.push(trend_val);
-    }
-
-    let avg_tokens = if summary_requests > 0 {
-        (summary_tokens as f64 / summary_requests as f64).round() as i64
-    } else {
-        0
-    };
-
-    let mut machine_list: Vec<String> = machine_stats
-        .keys()
-        .map(|machine| machine.to_string())
-        .collect();
-    machine_list.sort();
-    let machine_distribution = local_machine_distribution(owned_keys(machine_stats));
-
-    let mut summary = json!({
-        // totalTokens is the effective volume (input + output); cache remains
-        // combined unless every cached row proves the read/write split.
-        "totalTokens": summary_tokens,
-        "inputTokens": summary_input,
-        "outputTokens": summary_output,
-        "cachedTokens": summary_cached,
-        "totalCost": summary_cost,
-        "totalRequests": summary_requests,
-        "avgTokensPerReq": avg_tokens
-    });
-    if summary_cache_split_proven {
-        let object = summary.as_object_mut().expect("local summary is an object");
-        object.insert("cacheReadTokens".to_string(), json!(summary_cache_read));
-        object.insert("cacheWriteTokens".to_string(), json!(summary_cache_write));
-        object.insert(
-            "cacheSavedUsd".to_string(),
-            json!(summary_cache_savings.read_saved),
-        );
-        // 契约 §2.4：与读写拆分同一门槛，缺失即不可得（T10.183）。
-        object.insert(
-            "cacheSavings".to_string(),
-            summary_cache_savings.local_prices_json(),
-        );
-    }
-
-    // 逐个移入，不经 `json!` 宏对大对象再深拷贝一遍。
-    let mut stats = Map::new();
-    stats.insert("summary".to_string(), summary);
-    stats.insert("tools".to_string(), Value::Object(tools_stats));
-    stats.insert("models".to_string(), Value::Object(models_stats));
-    stats.insert("trends".to_string(), Value::Array(trends_list));
-    stats.insert("heatmap".to_string(), json_counts(heatmap_map));
-    stats.insert("heatmapRequests".to_string(), json_counts(heatmap_requests));
-    stats.insert("heatmapCost".to_string(), json_amounts(heatmap_cost));
-    stats.insert("history".to_string(), Value::Array(history_list));
-    stats.insert("machines".to_string(), json!(machine_list));
-    stats.insert(
-        "machineDistribution".to_string(),
-        Value::Array(machine_distribution),
-    );
-    Value::Object(stats)
-}
-
-#[allow(dead_code)]
-fn append_stats_filters(
-    sql: &mut String,
-    values: &mut Vec<SqlValue>,
-    start: Option<&DateTime<Tz>>,
-    end: &DateTime<Tz>,
-    query: &NormalizedStatsQuery,
-) {
-    append_stats_filters_with_entity(sql, values, start, end, query, None);
-}
-
-fn append_dimension_filter(
-    sql: &mut String,
-    values: &mut Vec<SqlValue>,
-    column: &str,
-    selected: &[String],
-) {
-    if selected.is_empty() {
-        return;
-    }
-    sql.push_str(" AND ");
-    sql.push_str(column);
-    sql.push_str(" IN (");
-    sql.push_str(&vec!["?"; selected.len()].join(","));
-    sql.push(')');
-    values.extend(selected.iter().cloned().map(SqlValue::Text));
-}
-
-fn append_search_filter(sql: &mut String, values: &mut Vec<SqlValue>, search: Option<&str>) {
-    let Some(search) = search else {
-        return;
-    };
-    let columns = ["tool", "model", "machine_id", "session_id"];
-    sql.push_str(" AND (");
-    for (index, column) in columns.iter().enumerate() {
-        if index > 0 {
-            sql.push_str(" OR ");
-        }
-        if search.is_ascii() {
-            sql.push_str("instr(lower(");
-            sql.push_str(column);
-            sql.push_str("), lower(?)) > 0");
-        } else {
-            sql.push_str("instr(");
-            sql.push_str(column);
-            sql.push_str(", ?) > 0");
-        }
-        values.push(SqlValue::Text(search.to_string()));
-    }
-    sql.push(')');
-}
-
-fn append_stats_filters_with_entity(
-    sql: &mut String,
-    values: &mut Vec<SqlValue>,
-    start: Option<&DateTime<Tz>>,
-    end: &DateTime<Tz>,
-    query: &NormalizedStatsQuery,
-    entity: Option<&NormalizedEntitySelector>,
-) {
-    if let Some(start) = start {
-        sql.push_str(" AND timestamp >= ?");
-        values.push(SqlValue::Text(storage_timestamp(storage_boundary(start))));
-    }
-    sql.push_str(" AND timestamp <= ?");
-    values.push(SqlValue::Text(storage_timestamp(storage_boundary(end))));
-    append_dimension_filter(sql, values, "machine_id", &query.machines);
-    append_dimension_filter(sql, values, "tool", &query.tools);
-    append_dimension_filter(sql, values, "model", &query.models);
-    if let Some(entity) = entity {
-        match entity.kind {
-            EntityKind::Tool => sql.push_str(" AND tool = ?"),
-            EntityKind::Model => sql.push_str(" AND model = ?"),
-        }
-        values.push(SqlValue::Text(entity.id.clone()));
-    }
-    if !query.providers.is_empty() {
-        // 供应商只记在网关与导入行上，扫描行没有账号，按账号筛选时不出现。
-        sql.push_str(" AND id IN (SELECT id FROM temp.gw_rows WHERE provider IN (");
-        sql.push_str(&vec!["?"; query.providers.len()].join(","));
-        sql.push_str("))");
-        values.extend(query.providers.iter().cloned().map(SqlValue::Text));
-    }
-    append_search_filter(sql, values, query.search.as_deref());
-}
-
-fn map_stat_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StatRow> {
-    Ok(StatRow {
-        pricing_timestamp: None,
-        id: row.get(0)?,
-        tool: row.get(1)?,
-        model: row.get(2)?,
-        input_tokens: row.get(3)?,
-        output_tokens: row.get(4)?,
-        cached_tokens: row.get(5)?,
-        cache_write_tokens: row.get(6)?,
-        cache_write_known: row.get(11)?,
-        usage_provenance: row.get(12)?,
-        timestamp: row.get(7)?,
-        session_id: row.get(8)?,
-        cost_usd: row.get(9)?,
-        machine_id: row.get(10)?,
-    })
-}
-
-fn read_local_rows_filtered(
-    db_path: &Path,
-    query: &NormalizedStatsQuery,
-    start: Option<&DateTime<Tz>>,
-    end: &DateTime<Tz>,
-    entity: Option<&NormalizedEntitySelector>,
-) -> Result<Vec<StatRow>, String> {
-    let conn = gateway_overlay::open_stats_connection(db_path)?;
-    read_local_rows_on(&conn, query, start, end, entity)
-}
-
-fn read_local_rows_on(
-    conn: &Connection,
-    query: &NormalizedStatsQuery,
-    start: Option<&DateTime<Tz>>,
-    end: &DateTime<Tz>,
-    entity: Option<&NormalizedEntitySelector>,
-) -> Result<Vec<StatRow>, String> {
-    let mut sql = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
-                   cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
-                   FROM token_logs WHERE 1 = 1"
-        .to_string();
-    let mut values = Vec::new();
-    append_stats_filters_with_entity(&mut sql, &mut values, start, end, query, entity);
-    sql.push_str(" ORDER BY timestamp DESC, id DESC");
-
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map(params_from_iter(values.iter()), map_stat_row)
-        .map_err(|e| e.to_string())?;
-
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())
-}
-
 pub(crate) mod anomaly_rows;
+mod cloud_http;
+mod cloud_session_store;
+mod ledger_export;
+mod maintenance;
+mod prices;
+mod stats_model;
+mod stats_rows;
+#[allow(unused_imports)]
+pub(crate) use cloud_http::*;
+#[allow(unused_imports)]
+pub(crate) use cloud_session_store::*;
+#[allow(unused_imports)]
+pub(crate) use ledger_export::*;
+#[allow(unused_imports)]
+pub(crate) use maintenance::*;
+#[allow(unused_imports)]
+pub(crate) use prices::*;
+#[allow(unused_imports)]
+pub(crate) use stats_model::*;
+#[allow(unused_imports)]
+pub(crate) use stats_rows::*;
+
 mod device_cloud_move;
 mod gateway_cloud;
 mod gateway_overlay;
+mod import_store;
 
 pub(crate) use gateway_overlay::publish_query_snapshot;
 pub mod gateway_request_log;
@@ -7462,8 +4656,6 @@ fn get_local_stats_v2_snapshot_with_entity_at_mode(
     })
 }
 
-// TODO(T7.3b 跟进)：v1 命令移除后本函数暂无调用方，保留待后续统一清理；allow 防止 clippy -D warnings 门禁误伤。
-#[allow(dead_code)]
 pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Result<Value, String> {
     get_local_stats_v2_impl_at(app, query, Local::now())
 }
@@ -8218,6 +5410,133 @@ fn build_local_behavior_analysis(
     )
 }
 
+/// 逐行累积行为分析的全部计数器。
+///
+/// 这 17 个平行的 map 此前都摊在 `build_local_behavior_analysis_with_limit` 的开头，
+/// 「一行记录要同时更新哪些东西」这条规则因此没有名字，也没有隔开的地方可以单独测。
+struct BehaviorAccumulator<'a> {
+    total_tokens: i64,
+    input_tokens: i64,
+    output_tokens: i64,
+    cached_tokens: i64,
+    unknown_session_records: i64,
+    unknown_session_tokens: i64,
+    total_cost: Option<f64>,
+    tools: HashMap<&'a str, BehaviorTool<'a>>,
+    sessions: HashMap<(&'a str, &'a str), BehaviorSession<'a>>,
+    models: HashSet<String>,
+    active_days: HashSet<String>,
+    day_hours: HashMap<(String, u32), (i64, i64)>,
+    model_hours: HashMap<(u32, String), (i64, i64)>,
+    model_days: HashMap<(String, String), (i64, i64)>,
+    request_sizes: HashMap<String, Vec<i64>>,
+    project_totals: HashMap<usize, BehaviorProjectTotals<'a>>,
+    unattributed: Vec<BehaviorProjectTotals<'a>>,
+}
+
+impl<'a> BehaviorAccumulator<'a> {
+    fn new() -> Self {
+        Self {
+            total_tokens: 0,
+            input_tokens: 0,
+            output_tokens: 0,
+            cached_tokens: 0,
+            unknown_session_records: 0,
+            unknown_session_tokens: 0,
+            total_cost: Some(0.0),
+            tools: HashMap::new(),
+            sessions: HashMap::new(),
+            models: HashSet::new(),
+            active_days: HashSet::new(),
+            day_hours: HashMap::new(),
+            model_hours: HashMap::new(),
+            model_days: HashMap::new(),
+            request_sizes: HashMap::new(),
+            project_totals: HashMap::new(),
+            unattributed: UnattributedReason::ALL
+                .iter()
+                .map(|_| BehaviorProjectTotals::new())
+                .collect(),
+        }
+    }
+
+    /// 一行记录同时喂给十几个计数器。这里是唯一一处「一行算进哪些桶」的规则。
+    fn add_row(
+        &mut self,
+        row: &'a StatRow,
+        pricer: &mut BehaviorPricer<'_, 'a>,
+        project_view: Option<&CollectingView>,
+    ) {
+        let tokens = effective_tokens(row.input_tokens, row.output_tokens);
+        let date = row.timestamp.get(..10).unwrap_or_default().to_string();
+        let hour = row
+            .timestamp
+            .get(11..13)
+            .and_then(|value| value.parse::<u32>().ok())
+            .unwrap_or(0);
+        let cost = pricer.row_cost(row);
+        self.total_tokens += tokens;
+        self.input_tokens += row.input_tokens;
+        self.output_tokens += row.output_tokens;
+        self.cached_tokens += row.cached_tokens;
+        add_behavior_cost(&mut self.total_cost, cost);
+        self.models.insert(row.model.clone());
+        self.active_days.insert(date.clone());
+        let tool = self.tools.entry(row.tool.as_str()).or_default();
+        tool.tokens += tokens;
+        tool.requests += 1;
+        let place = if let Some(session_id) = behavior_session_id(&row.session_id) {
+            tool.session_ids.insert(session_id);
+            let session = self
+                .sessions
+                .entry((row.tool.as_str(), session_id))
+                .or_insert_with(|| {
+                    BehaviorSession::new(
+                        &row.timestamp,
+                        project_view.map(|view| session_place(view, &row.tool, session_id)),
+                    )
+                });
+            session.add(row, tokens, cost);
+            session.place
+        } else {
+            tool.unknown_session_records += 1;
+            self.unknown_session_records += 1;
+            self.unknown_session_tokens += tokens;
+            project_view.map(|_| BehaviorPlace::Unattributed(UnattributedReason::MissingSession))
+        };
+        match place {
+            Some(BehaviorPlace::Project(index)) => self
+                .project_totals
+                .entry(index)
+                .or_insert_with(BehaviorProjectTotals::new)
+                .add(&row.tool, tokens, cost),
+            Some(BehaviorPlace::Unattributed(reason)) => {
+                self.unattributed[reason.index()].add(&row.tool, tokens, cost)
+            }
+            None => {}
+        }
+        let bucket = self.day_hours.entry((date.clone(), hour)).or_insert((0, 0));
+        bucket.0 += tokens;
+        bucket.1 += 1;
+        let bucket = self
+            .model_hours
+            .entry((hour, row.model.clone()))
+            .or_insert((0, 0));
+        bucket.0 += tokens;
+        bucket.1 += 1;
+        let bucket = self
+            .model_days
+            .entry((date, row.model.clone()))
+            .or_insert((0, 0));
+        bucket.0 += tokens;
+        bucket.1 += 1;
+        self.request_sizes
+            .entry(row.model.clone())
+            .or_default()
+            .push(tokens);
+    }
+}
+
 fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
     rows: Vec<StatRow>,
     query: &NormalizedStatsQuery,
@@ -8240,96 +5559,15 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
     let (range_start, range_end) =
         behavior_date_range(query, bounds, window, first_record_at.as_deref(), now);
 
-    let mut total_tokens = 0i64;
-    let mut input_tokens = 0i64;
-    let mut output_tokens = 0i64;
-    let mut cached_tokens = 0i64;
-    let mut unknown_session_records = 0i64;
-    let mut unknown_session_tokens = 0i64;
-    let mut total_cost: Option<f64> = Some(0.0);
-    let mut tools: HashMap<&str, BehaviorTool<'_>> = HashMap::new();
-    let mut sessions: HashMap<(&str, &str), BehaviorSession<'_>> = HashMap::new();
-    let mut models: HashSet<String> = HashSet::new();
-    let mut active_days: HashSet<String> = HashSet::new();
-    let mut day_hours: HashMap<(String, u32), (i64, i64)> = HashMap::new();
-    let mut model_hours: HashMap<(u32, String), (i64, i64)> = HashMap::new();
-    let mut model_days: HashMap<(String, String), (i64, i64)> = HashMap::new();
-    let mut request_sizes: HashMap<String, Vec<i64>> = HashMap::new();
     let mut pricer = BehaviorPricer::new(prices);
     let project_view = projects.view();
-    let mut project_totals: HashMap<usize, BehaviorProjectTotals<'_>> = HashMap::new();
-    let mut unattributed: Vec<BehaviorProjectTotals<'_>> = UnattributedReason::ALL
-        .iter()
-        .map(|_| BehaviorProjectTotals::new())
-        .collect();
-
+    let mut acc = BehaviorAccumulator::new();
     for row in &rows {
-        let tokens = effective_tokens(row.input_tokens, row.output_tokens);
-        let date = row.timestamp.get(..10).unwrap_or_default().to_string();
-        let hour = row
-            .timestamp
-            .get(11..13)
-            .and_then(|value| value.parse::<u32>().ok())
-            .unwrap_or(0);
-        let cost = pricer.row_cost(row);
-        total_tokens += tokens;
-        input_tokens += row.input_tokens;
-        output_tokens += row.output_tokens;
-        cached_tokens += row.cached_tokens;
-        add_behavior_cost(&mut total_cost, cost);
-        models.insert(row.model.clone());
-        active_days.insert(date.clone());
-        let tool = tools.entry(row.tool.as_str()).or_default();
-        tool.tokens += tokens;
-        tool.requests += 1;
-        let place = if let Some(session_id) = behavior_session_id(&row.session_id) {
-            tool.session_ids.insert(session_id);
-            let session = sessions
-                .entry((row.tool.as_str(), session_id))
-                .or_insert_with(|| {
-                    BehaviorSession::new(
-                        &row.timestamp,
-                        project_view.map(|view| session_place(view, &row.tool, session_id)),
-                    )
-                });
-            session.add(row, tokens, cost);
-            session.place
-        } else {
-            tool.unknown_session_records += 1;
-            unknown_session_records += 1;
-            unknown_session_tokens += tokens;
-            project_view.map(|_| BehaviorPlace::Unattributed(UnattributedReason::MissingSession))
-        };
-        match place {
-            Some(BehaviorPlace::Project(index)) => project_totals
-                .entry(index)
-                .or_insert_with(BehaviorProjectTotals::new)
-                .add(&row.tool, tokens, cost),
-            Some(BehaviorPlace::Unattributed(reason)) => {
-                unattributed[reason.index()].add(&row.tool, tokens, cost)
-            }
-            None => {}
-        }
-        let bucket = day_hours.entry((date.clone(), hour)).or_insert((0, 0));
-        bucket.0 += tokens;
-        bucket.1 += 1;
-        let bucket = model_hours
-            .entry((hour, row.model.clone()))
-            .or_insert((0, 0));
-        bucket.0 += tokens;
-        bucket.1 += 1;
-        let bucket = model_days
-            .entry((date, row.model.clone()))
-            .or_insert((0, 0));
-        bucket.0 += tokens;
-        bucket.1 += 1;
-        request_sizes
-            .entry(row.model.clone())
-            .or_default()
-            .push(tokens);
+        acc.add_row(row, &mut pricer, project_view);
     }
 
-    let mut tool_rows: Vec<_> = tools
+    let mut tool_rows: Vec<_> = acc
+        .tools
         .into_iter()
         .map(|(id, tool)| {
             json!({
@@ -8348,23 +5586,23 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             .then_with(|| a["id"].as_str().cmp(&b["id"].as_str()))
     });
 
-    // Every real session belongs to exactly one project or unattributed reason.
-    for session in sessions.values() {
+    // Every real session belongs to exactly one project or acc.unattributed reason.
+    for session in acc.sessions.values() {
         match session.place {
             Some(BehaviorPlace::Project(index)) => {
-                if let Some(totals) = project_totals.get_mut(&index) {
+                if let Some(totals) = acc.project_totals.get_mut(&index) {
                     totals.session_count += 1;
                 }
             }
             Some(BehaviorPlace::Unattributed(reason)) => {
-                unattributed[reason.index()].session_count += 1;
+                acc.unattributed[reason.index()].session_count += 1;
             }
             None => {}
         }
     }
 
     // Rank before serializing, using the limit of the destination.
-    let mut ranked_sessions: Vec<_> = sessions.into_iter().collect();
+    let mut ranked_sessions: Vec<_> = acc.sessions.into_iter().collect();
     ranked_sessions.sort_by(|((a_tool, a_id), a), ((b_tool, b_id), b)| {
         b.tokens
             .cmp(&a.tokens)
@@ -8402,7 +5640,7 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
         })
         .collect();
 
-    let mut day_hour_rows: Vec<_> = day_hours
+    let mut day_hour_rows: Vec<_> = acc.day_hours
         .into_iter()
         .map(|((date, hour), (tokens, requests))| json!({ "date": date, "hour": hour, "tokens": tokens, "requests": requests }))
         .collect();
@@ -8412,7 +5650,7 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             .cmp(&b["date"].as_str())
             .then_with(|| a["hour"].as_u64().cmp(&b["hour"].as_u64()))
     });
-    let mut model_hour_rows: Vec<_> = model_hours
+    let mut model_hour_rows: Vec<_> = acc.model_hours
         .into_iter()
         .map(|((hour, model), (tokens, requests))| json!({ "hour": hour, "model": model, "tokens": tokens, "requests": requests }))
         .collect();
@@ -8422,7 +5660,7 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             .cmp(&b["hour"].as_u64())
             .then_with(|| a["model"].as_str().cmp(&b["model"].as_str()))
     });
-    let mut model_day_rows: Vec<_> = model_days
+    let mut model_day_rows: Vec<_> = acc.model_days
         .into_iter()
         .map(|((date, model), (tokens, requests))| json!({ "date": date, "model": model, "tokens": tokens, "requests": requests }))
         .collect();
@@ -8432,7 +5670,8 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             .cmp(&b["date"].as_str())
             .then_with(|| a["model"].as_str().cmp(&b["model"].as_str()))
     });
-    let mut request_size_rows: Vec<_> = request_sizes
+    let mut request_size_rows: Vec<_> = acc
+        .request_sizes
         .into_iter()
         .map(|(model, mut values)| {
             values.sort_unstable();
@@ -8473,19 +5712,19 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
             "rangeTruncated": window.truncated
         },
         "summary": {
-            "tokens": total_tokens,
-            "inputTokens": input_tokens,
-            "outputTokens": output_tokens,
-            "cachedTokens": cached_tokens,
+            "tokens": acc.total_tokens,
+            "inputTokens": acc.input_tokens,
+            "outputTokens": acc.output_tokens,
+            "cachedTokens": acc.cached_tokens,
             "requests": rows.len(),
-            "activeDays": active_days.len(),
+            "activeDays": acc.active_days.len(),
             "toolCount": tool_rows.len(),
             "sessionCount": session_count,
-            "modelCount": models.len(),
-            "unknownSessionRecords": unknown_session_records,
-            "unknownSessionTokens": unknown_session_tokens,
-            "totalCost": total_cost,
-            "costComplete": total_cost.is_some()
+            "modelCount": acc.models.len(),
+            "unknownSessionRecords": acc.unknown_session_records,
+            "unknownSessionTokens": acc.unknown_session_tokens,
+            "totalCost": acc.total_cost,
+            "costComplete": acc.total_cost.is_some()
         },
         "tools": tool_rows,
         "sessions": session_rows,
@@ -8497,9 +5736,9 @@ fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
     insert_behavior_projects(
         &mut result,
         projects,
-        project_totals,
-        &unattributed,
-        total_tokens,
+        acc.project_totals,
+        &acc.unattributed,
+        acc.total_tokens,
     );
     Ok(result)
 }
@@ -8621,10 +5860,7 @@ fn query_filtered_summary_with_entity(
     // 读量与逐行各自取 max 后相加不相等，明细合计因此会与总览 KPI（逐行相加）
     // 差一点。改成与总览同一逐行函数后不会再分叉，`PriceMemo` 仍按 (工具, 模型)
     // 缓存单价，逐行只多两次哈希查找与乘加，不逐行重新匹配价格表。
-    let mut sql = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
-                   cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
-                   FROM token_logs WHERE 1 = 1"
-        .to_string();
+    let mut sql = STAT_ROW_SELECT.to_string();
     let mut values = Vec::new();
     append_stats_filters_with_entity(
         &mut sql,
@@ -8692,117 +5928,8 @@ fn filtered_summary_json(summary: &SummaryAccumulator, timed: Option<(i64, i64, 
 }
 
 #[cfg(test)]
-mod details_summary_matches_overview_tests {
-    use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    static COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-    fn all_range_query() -> NormalizedStatsQuery {
-        NormalizedStatsQuery::from_query(LocalStatsQuery {
-            range: "all".to_string(),
-            timezone: "UTC".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
-            token_mode: None,
-            start: None,
-            end: None,
-        })
-        .expect("normalize all-range query")
-    }
-
-    /// T10.205（修正 T10.196 评审 O-2）：明细合计（`filteredSummary.totalCost`）与
-    /// 总览 KPI（`summary.totalCost`）在一个小账本上必须相等，账本里有两行缺费用、
-    /// 同一 (工具, 模型)，其中一行缓存写入大于合计（拆分不可证明）——这类行此前在
-    /// 分组估价与逐行估价之间不相等（差 −4.202e-5 一类的小数）。
-    #[test]
-    fn details_total_cost_matches_the_overview_total_with_a_cache_write_exceeding_row() {
-        let root = std::env::temp_dir().join(format!(
-            "tokenledger-details-vs-overview-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&root);
-        let app = AppContext::for_test(root.clone());
-        let db_path = db::get_db_path(&app);
-        db::init_db(&db_path).expect("initialize test database");
-        {
-            let conn = db::get_connection(&db_path).expect("open test database");
-            // (tool, model, input, output, cached, cache_write, cost_usd, unique_key)
-            let fixture = [
-                (
-                    "codex",
-                    "gpt-5",
-                    500_000,
-                    100_000,
-                    0,
-                    0,
-                    Some(2.5),
-                    "priced",
-                ),
-                (
-                    "codex",
-                    "gpt-5",
-                    100_000,
-                    0,
-                    1_000,
-                    200,
-                    None,
-                    "cache-normal",
-                ),
-                // 写入(800) 大于合计(500)：拆分不可证明，触发 O-2。
-                (
-                    "codex",
-                    "gpt-5",
-                    100_000,
-                    0,
-                    500,
-                    800,
-                    None,
-                    "cache-write-exceeds",
-                ),
-            ];
-            for (tool, model, input, output, cached, cache_write, cost, key) in fixture {
-                conn.execute(
-                    "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, \
-                     cached_tokens, cache_write_tokens, timestamp, session_id, unique_key, \
-                     cost_usd, machine_id, sync_status) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, '2026-09-24 10:00:00', 'session', ?7, ?8, \
-                             'machine', 0)",
-                    rusqlite::params![tool, model, input, output, cached, cache_write, key, cost],
-                )
-                .expect("insert test log");
-            }
-        }
-
-        let now = Local::now();
-        let overview =
-            get_local_stats_v2_snapshot_at(&app, all_range_query(), now).expect("overview stats");
-        let overview_total = overview.stats["summary"]["totalCost"]
-            .as_f64()
-            .expect("overview totalCost must be a finite number for this fixture");
-
-        let details = get_usage_details_normalized_at(&app, all_range_query(), None, None, 50, now)
-            .expect("details");
-        let details_total = details["filteredSummary"]["totalCost"]
-            .as_f64()
-            .expect("details totalCost must be a finite number for this fixture");
-
-        assert_eq!(
-            details_total.to_bits(),
-            overview_total.to_bits(),
-            "details filteredSummary.totalCost ({details_total}) must equal the overview \
-             summary.totalCost ({overview_total})"
-        );
-
-        let _ = fs::remove_dir_all(root);
-    }
-}
+#[path = "tests/details_summary_matches_overview_tests.rs"]
+mod details_summary_matches_overview_tests;
 
 #[allow(dead_code)]
 fn query_detail_items(
@@ -8823,10 +5950,7 @@ fn query_detail_items_with_entity(
     limit: usize,
     entity: Option<&NormalizedEntitySelector>,
 ) -> Result<Vec<StatRow>, String> {
-    let mut sql = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
-                   cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
-                   FROM token_logs WHERE 1 = 1"
-        .to_string();
+    let mut sql = STAT_ROW_SELECT.to_string();
     let mut values = Vec::new();
     append_stats_filters_with_entity(
         &mut sql,
@@ -9250,32 +6374,20 @@ fn owned_keys(source: HashMap<&str, SummaryAccumulator>) -> HashMap<String, Summ
         .collect()
 }
 
-fn local_token_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
-    let mut items = source
-        .into_iter()
-        .map(|(value, summary)| {
-            let mut item = json!({
-                "value": value,
-                "tokens": summary.effective_tokens(),
-                "inputTokens": summary.input,
-                "outputTokens": summary.output,
-                "cachedTokens": summary.cached,
-                "requests": summary.requests,
-                "cost": summary.cost
-            });
-            if summary.cache_split_proven {
-                item.as_object_mut()
-                    .expect("local token distribution item is an object")
-                    .insert("cacheWriteTokens".to_string(), json!(summary.cache_write));
-            }
-            item
-        })
-        .collect::<Vec<_>>();
-    sort_entity_distribution(&mut items);
-    items
-}
+/// 一维实体分布（工具 / 模型 / 设备…）的统一形状。
+///
+/// 此前有两个函数 `local_token_distribution` 与 `local_machine_distribution`，
+/// 除了 `.expect()` 里那句 panic 文案外**逐字相同**。分布形状不随维度变化，
+/// 维度只体现在调用方给的键上，所以这里只需要一个实现。
+/// 明细行查询的列清单——也是 SQL 与 `map_stat_row` 之间的契约。
+///
+/// 这份清单此前在两处查询里逐字重复。加一个列而只改一处，另一处会静默少读一个字段，
+/// 而 `map_stat_row` 的索引是按顺序取的，错位不会编译失败。
+const STAT_ROW_SELECT: &str = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
+     cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
+     FROM token_logs WHERE 1 = 1";
 
-fn local_machine_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
+fn local_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
     let mut items = source
         .into_iter()
         .map(|(value, summary)| {
@@ -9288,10 +6400,12 @@ fn local_machine_distribution(source: HashMap<String, SummaryAccumulator>) -> Ve
                 "requests": summary.requests,
                 "cost": summary.cost
             });
+            // 刚构造出来的对象字面量一定是对象：用 `if let` 而不是 `expect`，
+            // 这样这里没有一条「不可能发生但要写文案」的分支。
             if summary.cache_split_proven {
-                item.as_object_mut()
-                    .expect("local machine distribution item is an object")
-                    .insert("cacheWriteTokens".to_string(), json!(summary.cache_write));
+                if let Some(object) = item.as_object_mut() {
+                    object.insert("cacheWriteTokens".to_string(), json!(summary.cache_write));
+                }
             }
             item
         })
@@ -9437,9 +6551,9 @@ fn build_local_entity_metrics(
 
     LocalEntityMetrics {
         composition: json!({
-            "tools": local_token_distribution(owned_keys(tools)),
-            "models": local_token_distribution(owned_keys(models)),
-            "machines": local_machine_distribution(owned_keys(machines))
+            "tools": local_distribution(owned_keys(tools)),
+            "models": local_distribution(owned_keys(models)),
+            "machines": local_distribution(owned_keys(machines))
         }),
         heatmap,
         peak,
@@ -9919,1312 +7033,8 @@ where
 }
 
 #[cfg(test)]
-mod wallpaper_retention_tests {
-    use super::*;
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-    fn temp_root(label: &str) -> PathBuf {
-        let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "tokenledger-{label}-{}-{counter}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&root).unwrap();
-        root
-    }
-
-    fn write_histories(dir: &Path, prefix: &str, count: usize) {
-        fs::create_dir_all(dir).unwrap();
-        fs::write(dir.join(format!("{prefix}current.png")), b"current").unwrap();
-        for index in 0..count {
-            fs::write(
-                dir.join(format!("{prefix}20260715_000000_{index:06}.png")),
-                format!("history-{index}"),
-            )
-            .unwrap();
-        }
-    }
-
-    fn history_names(dir: &Path, prefix: &str) -> Vec<String> {
-        let current_name = format!("{prefix}current.png");
-        let mut names = fs::read_dir(dir)
-            .unwrap()
-            .filter_map(Result::ok)
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter(|name| {
-                name != &current_name && name.starts_with(prefix) && name.ends_with(".png")
-            })
-            .collect::<Vec<_>>();
-        names.sort();
-        names
-    }
-
-    #[test]
-    fn startup_retention_keeps_current_and_only_five_newest_histories() {
-        let root = temp_root("wallpaper-retention");
-        let wallpapers = root.join("wallpapers");
-        let lockscreens = root.join("lockscreens");
-        write_histories(&wallpapers, "wallpaper_", 5);
-        write_histories(&lockscreens, "lockscreen_", 1_000);
-        let app = AppContext::for_test(root.clone());
-
-        assert_eq!(enforce_wallpaper_retention(&app), (0, 995));
-        assert_eq!(history_names(&wallpapers, "wallpaper_").len(), 5);
-        assert_eq!(history_names(&lockscreens, "lockscreen_").len(), 5);
-        assert!(wallpapers.join("wallpaper_current.png").exists());
-        assert!(lockscreens.join("lockscreen_current.png").exists());
-        assert_eq!(
-            history_names(&lockscreens, "lockscreen_").first().unwrap(),
-            "lockscreen_20260715_000000_000995.png"
-        );
-
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn history_cleanup_keeps_current_wallpaper_files() {
-        let root = temp_root("wallpaper-history-cleanup");
-        let wallpapers = root.join("wallpapers");
-        let lockscreens = root.join("lockscreens");
-        write_histories(&wallpapers, "wallpaper_", 3);
-        write_histories(&lockscreens, "lockscreen_", 2);
-
-        assert_eq!(
-            cleanup_history_files_strict(&wallpapers, "wallpaper_").unwrap(),
-            3
-        );
-        assert_eq!(
-            cleanup_history_files_strict(&lockscreens, "lockscreen_").unwrap(),
-            2
-        );
-        assert!(wallpapers.join("wallpaper_current.png").exists());
-        assert!(lockscreens.join("lockscreen_current.png").exists());
-        assert!(history_names(&wallpapers, "wallpaper_").is_empty());
-        assert!(history_names(&lockscreens, "lockscreen_").is_empty());
-
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn history_cleanup_reports_partial_remove_failures() {
-        let root = temp_root("wallpaper-history-partial-failure");
-        let wallpapers = root.join("wallpapers");
-        write_histories(&wallpapers, "wallpaper_", 2);
-        let calls = AtomicUsize::new(0);
-
-        let error = cleanup_history_files_with(&wallpapers, "wallpaper_", |path| {
-            if calls.fetch_add(1, Ordering::Relaxed) == 0 {
-                fs::remove_file(path)
-            } else {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::PermissionDenied,
-                    "fixture failure",
-                ))
-            }
-        })
-        .unwrap_err();
-
-        assert!(error.contains("已删除 1 个"));
-        assert!(error.contains("失败 1 个"));
-        assert!(wallpapers.join("wallpaper_current.png").exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn failed_lockscreen_attempt_restores_previous_current_and_removes_history() {
-        let root = temp_root("lockscreen-restore");
-        let current = root.join("lockscreen_current.png");
-        let history = root.join("lockscreen_attempt.png");
-        fs::write(&current, b"new-attempt").unwrap();
-        fs::write(&history, b"new-attempt").unwrap();
-
-        restore_lockscreen_after_failed_attempt(&current, &history, Some(b"previous")).unwrap();
-
-        assert_eq!(fs::read(&current).unwrap(), b"previous");
-        assert!(!history.exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn failed_first_lockscreen_attempt_leaves_no_generated_file() {
-        let root = temp_root("lockscreen-first-failure");
-        let current = root.join("lockscreen_current.png");
-        let history = root.join("lockscreen_attempt.png");
-        fs::write(&current, b"new-attempt").unwrap();
-        fs::write(&history, b"new-attempt").unwrap();
-
-        restore_lockscreen_after_failed_attempt(&current, &history, None).unwrap();
-
-        assert!(!current.exists());
-        assert!(!history.exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn successful_lockscreen_attempt_applies_a_fresh_history_path() {
-        let root = temp_root("lockscreen-fresh-path");
-        let current = root.join("lockscreen_current.png");
-        let attempted = root.join("lockscreen_20260721_184500_000001.png");
-        fs::write(&current, b"new-image").unwrap();
-
-        let message = apply_lockscreen_setter(
-            &current,
-            &attempted,
-            Some(b"previous-image"),
-            |setter_path| {
-                assert_eq!(setter_path, attempted);
-                assert_ne!(setter_path, current);
-                assert_eq!(fs::read(setter_path).unwrap(), b"new-image");
-                Ok((true, "applied".to_string()))
-            },
-        )
-        .unwrap();
-
-        assert_eq!(message, "applied");
-        assert_eq!(fs::read(&current).unwrap(), b"new-image");
-        assert_eq!(fs::read(&attempted).unwrap(), b"new-image");
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn rejected_lockscreen_attempt_is_an_error_and_rolls_back() {
-        let root = temp_root("lockscreen-rejected");
-        let current = root.join("lockscreen_current.png");
-        let attempted = root.join("lockscreen_20260721_184500_000002.png");
-        fs::write(&current, b"new-image").unwrap();
-
-        let error = apply_lockscreen_setter(&current, &attempted, Some(b"previous-image"), |_| {
-            Ok((false, "policy denied".to_string()))
-        })
-        .unwrap_err();
-
-        assert!(error.contains("not applied"));
-        assert!(error.contains("policy denied"));
-        assert_eq!(fs::read(&current).unwrap(), b"previous-image");
-        assert!(!attempted.exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn lockscreen_rendering_capability_is_compiled_for_windows_only() {
-        assert_eq!(
-            lockscreen_wallpaper_supported(),
-            cfg!(target_os = "windows")
-        );
-    }
-
-    #[test]
-    fn wallpaper_timezone_preserves_the_detected_iana_zone() {
-        assert_eq!(
-            canonical_wallpaper_timezone("Asia/Shanghai").unwrap(),
-            "Asia/Shanghai"
-        );
-    }
-
-    #[test]
-    fn wallpaper_timezone_rejects_non_iana_windows_zone_names() {
-        let error = canonical_wallpaper_timezone("China Standard Time").unwrap_err();
-        assert!(error.contains("invalid local IANA timezone"));
-    }
-
-    #[test]
-    fn wallpaper_timezone_matches_the_current_operating_system() {
-        let detected = iana_time_zone::get_timezone().expect("detect local IANA timezone");
-        assert_eq!(local_wallpaper_timezone().unwrap(), detected);
-    }
-
-    #[test]
-    fn legacy_wallpaper_choices_cannot_reach_native_side_effects_before_consent() {
-        let root = temp_root("legacy-wallpaper-consent");
-        let app = AppContext::for_test(root.clone());
-        let settings = AppSettings {
-            wallpaper_consent_version: 0,
-            wallpaper_desktop_enabled: true,
-            wallpaper_dynamic_bg_enabled: true,
-            ..Default::default()
-        };
-        settings::save_settings_file(&app, &settings).unwrap();
-
-        assert!(!should_show_dynamic_wallpaper(&settings));
-        let error = perform_wallpaper_update(&app, "desktop").unwrap_err();
-        assert!(error.contains("authorization"));
-        assert!(!root.join("wallpapers").exists());
-        assert!(!root.join("lockscreens").exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn confirmed_dynamic_wallpaper_choice_keeps_the_existing_native_path() {
-        let settings = AppSettings {
-            wallpaper_desktop_enabled: true,
-            wallpaper_dynamic_bg_enabled: true,
-            ..Default::default()
-        };
-        assert!(should_show_dynamic_wallpaper(&settings));
-    }
-
-    #[test]
-    fn static_wallpaper_choice_never_requests_dynamic_window() {
-        let settings = AppSettings {
-            wallpaper_desktop_enabled: true,
-            wallpaper_dynamic_bg_enabled: false,
-            ..Default::default()
-        };
-        assert!(!should_show_dynamic_wallpaper(&settings));
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn disabled_desktop_rejects_dynamic_manual_update() {
-        let root = temp_root("disabled-dynamic-wallpaper");
-        let app = AppContext::for_test(root.clone());
-        let settings = AppSettings {
-            wallpaper_desktop_enabled: false,
-            wallpaper_dynamic_bg_enabled: true,
-            ..Default::default()
-        };
-        settings::save_settings_file(&app, &settings).unwrap();
-
-        let error = perform_wallpaper_update(&app, "desktop").unwrap_err();
-        assert!(error.contains("请先启用桌面壁纸"));
-        assert!(!root.join("wallpapers").exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn unrelated_setting_save_does_not_reapply_wallpaper() {
-        let previous = AppSettings {
-            wallpaper_desktop_enabled: true,
-            ..Default::default()
-        };
-        let mut current = previous.clone();
-        current.scan_interval_secs += 60;
-        assert!(!wallpaper_settings_changed(&previous, &current));
-    }
-
-    #[test]
-    fn wallpaper_mode_change_requires_native_reconciliation() {
-        let previous = AppSettings {
-            wallpaper_desktop_enabled: true,
-            ..Default::default()
-        };
-        let mut current = previous.clone();
-        current.wallpaper_dynamic_bg_enabled = true;
-        assert!(wallpaper_settings_changed(&previous, &current));
-    }
-
-    #[test]
-    fn cloud_wallpaper_rejects_malformed_stats_instead_of_rendering_zeroes() {
-        let malformed = json!({
-            "summary": {
-                "totalTokens": 10,
-                "totalRequests": 1
-            },
-            "tools": {},
-            "models": {},
-            "trends": [],
-            "heatmap": {},
-            "history": []
-        });
-
-        let Err(error) = wallstats_from_dashboard_json(&malformed) else {
-            panic!("malformed cloud stats must not be accepted");
-        };
-
-        assert!(error.contains("malformed summary.inputTokens"));
-    }
-
-    #[test]
-    fn cloud_wallpaper_excludes_reserved_trend_metadata_from_token_totals() {
-        let stats = json!({
-            "summary": {
-                "totalTokens": 100,
-                "inputTokens": 60,
-                "outputTokens": 40,
-                "cachedTokens": 0,
-                "totalCost": 0.1,
-                "totalRequests": 40,
-                "avgTokensPerReq": 2.5
-            },
-            "tools": {},
-            "models": {},
-            "trends": [{ "date": "09:00", "codex": 100, "__requests": 40 }],
-            "heatmap": {},
-            "history": []
-        });
-
-        let wall_stats = wallstats_from_dashboard_json(&stats).unwrap();
-        assert_eq!(wall_stats.hourly_trend[9], 100);
-    }
-
-    // ---- Cloud "较昨日同期" (T10.195 review P1-1) ----
-
-    /// Minimal, otherwise-valid cloud dashboard JSON with the given
-    /// `comparison` value spliced in (or omitted entirely when `None`).
-    fn cloud_stats_json_with_comparison(comparison: Option<Value>) -> Value {
-        let mut stats = json!({
-            "summary": {
-                "totalTokens": 100,
-                "inputTokens": 60,
-                "outputTokens": 40,
-                "cachedTokens": 0,
-                "totalCost": 0.1,
-                "totalRequests": 10,
-                "avgTokensPerReq": 10.0
-            },
-            "tools": {},
-            "models": {},
-            "trends": [],
-            "heatmap": {},
-            "history": []
-        });
-        if let Some(comparison) = comparison {
-            stats
-                .as_object_mut()
-                .expect("stats fixture is an object")
-                .insert("comparison".to_string(), comparison);
-        }
-        stats
-    }
-
-    #[test]
-    fn cloud_wallpaper_reads_yesterday_same_period_from_a_present_day_over_day_comparison() {
-        let stats = cloud_stats_json_with_comparison(Some(json!({
-            "window": { "kind": "dayOverDay" },
-            "previous": { "summary": { "totalTokens": 990_451, "totalRequests": 65 } }
-        })));
-        let wall_stats = wallstats_from_dashboard_json(&stats).unwrap();
-        assert_eq!(wall_stats.yesterday_total, 990_451);
-        assert_eq!(wall_stats.yesterday_requests, 65);
-    }
-
-    #[test]
-    fn cloud_wallpaper_treats_a_missing_comparison_as_unknown() {
-        let stats = cloud_stats_json_with_comparison(None);
-        let wall_stats = wallstats_from_dashboard_json(&stats).unwrap();
-        assert_eq!(wall_stats.yesterday_total, wallpaper::STAT_UNKNOWN);
-        assert_eq!(wall_stats.yesterday_requests, wallpaper::STAT_UNKNOWN);
-    }
-
-    #[test]
-    fn cloud_wallpaper_treats_a_wrong_kind_comparison_as_unknown() {
-        // e.g. `range` mapped to a week-over-week comparison instead of the
-        // wallpaper's own always-"today" query -- must not be misread as a
-        // same-time-of-day baseline.
-        let stats = cloud_stats_json_with_comparison(Some(json!({
-            "window": { "kind": "weekOverWeek" },
-            "previous": { "summary": { "totalTokens": 500, "totalRequests": 5 } }
-        })));
-        let wall_stats = wallstats_from_dashboard_json(&stats).unwrap();
-        assert_eq!(wall_stats.yesterday_total, wallpaper::STAT_UNKNOWN);
-        assert_eq!(wall_stats.yesterday_requests, wallpaper::STAT_UNKNOWN);
-    }
-
-    #[test]
-    fn cloud_wallpaper_treats_a_zero_zero_previous_summary_as_an_unprovable_baseline() {
-        // REQUIREMENTS REQ-COMP-01 / the review's P1-1: a cloud previous of
-        // 0/0 means "基线缺失", not a real, successfully-read zero -- unlike
-        // the local SQL path, the cloud RPC gives no way to tell those two
-        // apart.
-        let stats = cloud_stats_json_with_comparison(Some(json!({
-            "window": { "kind": "dayOverDay" },
-            "previous": { "summary": { "totalTokens": 0, "totalRequests": 0 } }
-        })));
-        let wall_stats = wallstats_from_dashboard_json(&stats).unwrap();
-        // T10.210 (review P3-8): this must read back as `STAT_BASELINE_MISSING`,
-        // not `STAT_UNKNOWN` — the change pill shows "基线缺失" here, never
-        // "不可得"/"新增"/"持平" (the two sentinels used to be the same value,
-        // which collapsed both into "不可得").
-        assert_eq!(wall_stats.yesterday_total, wallpaper::STAT_BASELINE_MISSING);
-        assert_eq!(
-            wall_stats.yesterday_requests,
-            wallpaper::STAT_BASELINE_MISSING
-        );
-    }
-
-    #[test]
-    fn cloud_wallpaper_rejects_negative_previous_summary_as_unknown() {
-        for (tokens, requests) in [(-10, 1), (10, -1), (-10, -1)] {
-            let stats = cloud_stats_json_with_comparison(Some(json!({
-                "window": { "kind": "dayOverDay" },
-                "previous": { "summary": { "totalTokens": tokens, "totalRequests": requests } }
-            })));
-            let wall_stats = wallstats_from_dashboard_json(&stats).unwrap();
-            assert_eq!(wall_stats.yesterday_total, wallpaper::STAT_UNKNOWN);
-            assert_eq!(wall_stats.yesterday_requests, wallpaper::STAT_UNKNOWN);
-        }
-    }
-
-    #[test]
-    fn cloud_wallpaper_baseline_missing_is_a_different_sentinel_from_unknown() {
-        // Regression guard (T10.210): a missing/wrong-kind comparison and a
-        // 0/0 comparison must not collapse back into the same value — one is
-        // "the read failed", the other is "the read succeeded but proved
-        // nothing", and the change pill draws different text for each.
-        assert_ne!(wallpaper::STAT_UNKNOWN, wallpaper::STAT_BASELINE_MISSING);
-
-        let missing = cloud_stats_json_with_comparison(None);
-        let missing_stats = wallstats_from_dashboard_json(&missing).unwrap();
-        let zero_zero = cloud_stats_json_with_comparison(Some(json!({
-            "window": { "kind": "dayOverDay" },
-            "previous": { "summary": { "totalTokens": 0, "totalRequests": 0 } }
-        })));
-        let zero_zero_stats = wallstats_from_dashboard_json(&zero_zero).unwrap();
-
-        assert_eq!(missing_stats.yesterday_total, wallpaper::STAT_UNKNOWN);
-        assert_eq!(
-            zero_zero_stats.yesterday_total,
-            wallpaper::STAT_BASELINE_MISSING
-        );
-        assert_ne!(
-            missing_stats.yesterday_total,
-            zero_zero_stats.yesterday_total
-        );
-    }
-
-    #[test]
-    fn cloud_cache_savings_fail_closed_without_a_proven_split() {
-        let root = temp_root("cloud-cache-savings-combined");
-        let app = AppContext::for_test(root.clone());
-        let combined = json!({
-            "summary": {
-                "cachedTokens": 100,
-                "cacheReadTokens": 100,
-                "cacheWriteTokens": 0,
-                "cacheSavedUsd": 99.0,
-                "cacheSavings": {
-                    "readSavedUsd": 99.0,
-                    "writePremiumUsd": 0.0,
-                    "netSavedUsd": 99.0,
-                    "fallbackPricedReadTokens": 0,
-                    "fallbackPricedWriteTokens": 0,
-                    "priceBasis": "uploaded-prices"
-                }
-            },
-            "models": {
-                "gpt-test": { "cached": 100, "cacheWrite": 0, "tool": "codex" }
-            }
-        });
-
-        let processed = post_process_cloud_stats(&app, combined);
-        assert!(processed["summary"].get("cacheReadTokens").is_none());
-        assert!(processed["summary"].get("cacheWriteTokens").is_none());
-        assert!(processed["summary"].get("cacheSavedUsd").is_none());
-        // T10.183：净节省与读写拆分同一门槛，拆分被剥离时对象一并剥离。
-        assert!(processed["summary"].get("cacheSavings").is_none());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn cloud_cache_savings_are_estimated_only_for_a_complete_consistent_split() {
-        let root = temp_root("cloud-cache-savings-split");
-        let app = AppContext::for_test(root.clone());
-        let split = json!({
-            "summary": {
-                "cachedTokens": 100,
-                "cacheReadTokens": 80,
-                "cacheWriteTokens": 20
-            },
-            "models": {
-                "gpt-test": {
-                    "cached": 100,
-                    "cacheRead": 80,
-                    "cacheWrite": 20,
-                    "tool": "codex"
-                }
-            }
-        });
-
-        let processed = post_process_cloud_stats(&app, split);
-        assert!(processed["summary"]["cacheSavedUsd"].is_number());
-        // T10.183：旧云端（未声明 cacheSavings 能力）由本机价格表桥接净节省，
-        // 读取节省与 cacheSavedUsd 逐位相同；gpt-test 不在价格表里，读写都按兜底计数。
-        let savings = &processed["summary"]["cacheSavings"];
-        assert_eq!(savings["priceBasis"], json!("local-prices"));
-        assert_eq!(
-            savings["readSavedUsd"].as_f64().unwrap().to_bits(),
-            processed["summary"]["cacheSavedUsd"]
-                .as_f64()
-                .unwrap()
-                .to_bits()
-        );
-        assert_eq!(savings["fallbackPricedReadTokens"], json!(80));
-        assert_eq!(savings["fallbackPricedWriteTokens"], json!(20));
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn local_year_trends_use_canonical_year_month_keys() {
-        let now = NaiveDate::from_ymd_opt(2026, 9, 1)
-            .unwrap()
-            .and_hms_opt(8, 0, 0)
-            .unwrap();
-        let buckets = initial_trends_at(StatsRange::Year, now);
-        assert!(buckets.contains_key("2026-01"));
-        assert!(buckets.contains_key("2026-12"));
-        assert_eq!(
-            trend_key(StatsRange::Year, "2026-09-01 08:00:00", "2026-09-01"),
-            "2026-09"
-        );
-    }
-
-    #[test]
-    fn custom_range_parses_inclusive_dates_and_rejects_bad_input() {
-        let range = StatsRange::parse_with_bounds("custom", Some("2026-08-01"), Some("2026-08-31"))
-            .unwrap();
-        assert_eq!(
-            range.custom_bounds(),
-            Some((
-                NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
-                NaiveDate::from_ymd_opt(2026, 8, 31).unwrap()
-            ))
-        );
-        assert_eq!(range.as_str(), "custom");
-        assert!(!range.uses_hour_buckets());
-        assert!(
-            StatsRange::parse_with_bounds("custom", Some("2026-08-02"), Some("2026-08-02"))
-                .unwrap()
-                .uses_hour_buckets()
-        );
-        assert!(StatsRange::parse_with_bounds("custom", None, Some("2026-08-02")).is_err());
-        assert!(
-            StatsRange::parse_with_bounds("custom", Some("2026-08-03"), Some("2026-08-02"))
-                .is_err()
-        );
-        assert!(
-            StatsRange::parse_with_bounds("custom", Some("2024-01-01"), Some("2026-09-05"))
-                .is_err()
-        );
-        assert!(
-            StatsRange::parse_with_bounds("custom", Some("2026/08/01"), Some("2026-08-02"))
-                .is_err()
-        );
-        assert!(StatsRange::parse_with_bounds("custom", None, None).is_err());
-        assert_eq!(
-            StatsRange::parse_with_bounds("week", None, None).unwrap(),
-            StatsRange::Week
-        );
-    }
-
-    #[test]
-    fn custom_range_bounds_compare_against_the_preceding_equal_span() {
-        let tz: Tz = "Asia/Shanghai".parse().unwrap();
-        let now = tz.with_ymd_and_hms(2026, 9, 5, 10, 30, 0).unwrap();
-        let range = StatsRange::parse_with_bounds("custom", Some("2026-08-01"), Some("2026-08-31"))
-            .unwrap();
-        let bounds = query_bounds(range, now).unwrap();
-        let window = bounds
-            .comparison
-            .expect("custom ranges always carry a comparison window");
-        assert_eq!(window.kind, "periodOverPeriod");
-        assert_eq!(window.bucket, ComparisonBucket::Day);
-        assert_eq!(
-            bounds.current_start.unwrap().to_rfc3339(),
-            "2026-08-01T00:00:00+08:00"
-        );
-        assert_eq!(bounds.current_end.to_rfc3339(), "2026-08-31T23:59:59+08:00");
-        assert_eq!(
-            window.previous_start.to_rfc3339(),
-            "2026-07-01T00:00:00+08:00"
-        );
-        assert_eq!(
-            window.previous_end.to_rfc3339(),
-            "2026-07-31T23:59:59+08:00"
-        );
-        assert_eq!(
-            comparison_slot_count(
-                window.current_start.naive_local(),
-                window
-                    .current_end
-                    .date_naive()
-                    .and_time(window.aligned_time),
-                window.bucket
-            ),
-            31
-        );
-
-        // 跨越“现在”的区间截到现在，上一区间对齐到同一进度。
-        let open = StatsRange::parse_with_bounds("custom", Some("2026-09-01"), Some("2026-09-07"))
-            .unwrap();
-        let open_bounds = query_bounds(open, now).unwrap();
-        let open_window = open_bounds.comparison.unwrap();
-        assert_eq!(open_bounds.current_end, now);
-        assert_eq!(
-            open_window.previous_start.to_rfc3339(),
-            "2026-08-25T00:00:00+08:00"
-        );
-        assert_eq!(
-            open_window.previous_end.to_rfc3339(),
-            "2026-08-29T10:30:00+08:00"
-        );
-
-        // 单日用小时桶。
-        let day = StatsRange::parse_with_bounds("custom", Some("2026-08-02"), Some("2026-08-02"))
-            .unwrap();
-        let day_bounds = query_bounds(day, now).unwrap();
-        assert_eq!(
-            day_bounds.comparison.unwrap().bucket,
-            ComparisonBucket::Hour
-        );
-    }
-
-    #[test]
-    fn custom_range_trends_prefill_every_day_or_hour_and_echo_bounds() {
-        let now = NaiveDate::from_ymd_opt(2026, 9, 5)
-            .unwrap()
-            .and_hms_opt(8, 0, 0)
-            .unwrap();
-        let range = StatsRange::parse_with_bounds("custom", Some("2026-08-30"), Some("2026-09-02"))
-            .unwrap();
-        let buckets = initial_trends_at(range, now);
-        assert_eq!(buckets.len(), 4);
-        assert!(buckets.contains_key("2026-08-30"));
-        assert!(buckets.contains_key("2026-09-02"));
-        assert_eq!(
-            trend_key(range, "2026-09-01 08:00:00", "2026-09-01"),
-            "2026-09-01"
-        );
-        let day = StatsRange::parse_with_bounds("custom", Some("2026-09-01"), Some("2026-09-01"))
-            .unwrap();
-        assert_eq!(initial_trends_at(day, now).len(), 24);
-        assert_eq!(trend_key(day, "2026-09-01 08:15:00", "2026-09-01"), "08:00");
-
-        let query = NormalizedStatsQuery::from_query(LocalStatsQuery {
-            range: "custom".to_string(),
-            start: Some("2026-08-30".to_string()),
-            end: Some("2026-09-02".to_string()),
-            timezone: "Asia/Shanghai".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
-            token_mode: None,
-        })
-        .unwrap();
-        let echo = query.echo_json();
-        assert_eq!(echo["range"], "custom");
-        assert_eq!(echo["start"], "2026-08-30");
-        assert_eq!(echo["end"], "2026-09-02");
-        assert_ne!(
-            query.fingerprint(None),
-            NormalizedStatsQuery::from_query(LocalStatsQuery {
-                range: "custom".to_string(),
-                start: Some("2026-08-29".to_string()),
-                end: Some("2026-09-02".to_string()),
-                timezone: "Asia/Shanghai".to_string(),
-                machines: None,
-                machine: None,
-                tools: None,
-                tool: None,
-                models: None,
-                model: None,
-                search: None,
-                token_mode: None,
-            })
-            .unwrap()
-            .fingerprint(None)
-        );
-    }
-
-    fn custom_query_fixture(start: &str, end: &str) -> NormalizedStatsQuery {
-        NormalizedStatsQuery::from_query(LocalStatsQuery {
-            range: "custom".to_string(),
-            start: Some(start.to_string()),
-            end: Some(end.to_string()),
-            timezone: "Asia/Shanghai".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
-            token_mode: None,
-        })
-        .unwrap()
-    }
-
-    // T10.185: the v2 payload builders must transparently carry start/end for
-    // a custom range (this is the actual "parameter transmission" the task
-    // unlocks), while the legacy (`_v1`/timezone) signatures never see them —
-    // proof of *why* custom ranges must never fall back to a legacy RPC.
-    #[test]
-    fn cloud_v2_payloads_carry_custom_bounds_and_legacy_payloads_cannot() {
-        let query = custom_query_fixture("2026-07-01", "2026-07-14");
-
-        let dashboard_payload = query_v2_rpc_payload("user-1", &query);
-        assert_eq!(dashboard_payload["p_query"]["range"], "custom");
-        assert_eq!(dashboard_payload["p_query"]["start"], "2026-07-01");
-        assert_eq!(dashboard_payload["p_query"]["end"], "2026-07-14");
-
-        let details_request = CloudDetailsRequest {
-            query: query.clone(),
-            cursor: None,
-            limit: 50,
-        };
-        let details_payload = details_v2_rpc_payload("user-1", &details_request);
-        assert_eq!(details_payload["p_query"]["start"], "2026-07-01");
-        assert_eq!(details_payload["p_query"]["end"], "2026-07-14");
-
-        let entity_request = NormalizedEntityRequest {
-            query: query.clone(),
-            entity: NormalizedEntitySelector {
-                kind: EntityKind::Tool,
-                id: "codex".to_string(),
-            },
-        };
-        let entity_payload = entity_v2_rpc_payload("user-1", &entity_request);
-        assert_eq!(entity_payload["p_query"]["start"], "2026-07-01");
-        assert_eq!(entity_payload["p_query"]["end"], "2026-07-14");
-
-        // The legacy signatures have no start/end parameter at all: sending
-        // "custom" as `p_range` there has nowhere honest to go, which is
-        // exactly why `legacy_*_representable()` refuses it outright instead
-        // of forwarding a query the SQL side cannot execute correctly.
-        let legacy_dashboard = dashboard_legacy_rpc_payload("user-1", &query, true);
-        assert!(legacy_dashboard.get("start").is_none());
-        assert!(legacy_dashboard.get("end").is_none());
-        let legacy_comparison = comparison_legacy_rpc_payload("user-1", &query);
-        assert!(legacy_comparison.get("start").is_none());
-        let legacy_details = details_legacy_rpc_payload("user-1", &details_request);
-        assert!(legacy_details.get("start").is_none());
-        let legacy_entity = entity_legacy_rpc_payload("user-1", &entity_request);
-        assert!(legacy_entity.get("start").is_none());
-    }
-
-    #[test]
-    fn legacy_fallbacks_never_claim_a_custom_range_is_representable() {
-        let custom = custom_query_fixture("2026-07-01", "2026-07-01");
-        // No filters at all: the *only* reason these must say "no" is the
-        // custom range, not filter cardinality (T10.185).
-        assert!(!custom.legacy_dashboard_representable());
-        assert!(!custom.legacy_filter_representable());
-
-        let month = NormalizedStatsQuery::from_query(LocalStatsQuery {
-            range: "month".to_string(),
-            start: None,
-            end: None,
-            timezone: "Asia/Shanghai".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
-            token_mode: None,
-        })
-        .unwrap();
-        assert!(month.legacy_dashboard_representable());
-        assert!(month.legacy_filter_representable());
-
-        let custom_entity = NormalizedEntityRequest {
-            query: custom,
-            entity: NormalizedEntitySelector {
-                kind: EntityKind::Tool,
-                id: "codex".to_string(),
-            },
-        };
-        assert!(!custom_entity.legacy_representable());
-        let month_entity = NormalizedEntityRequest {
-            query: month,
-            entity: NormalizedEntitySelector {
-                kind: EntityKind::Tool,
-                id: "codex".to_string(),
-            },
-        };
-        assert!(month_entity.legacy_representable());
-    }
-
-    #[test]
-    fn schema_rejection_of_custom_range_is_classified_as_range_unsupported() {
-        // The exact, stable diagnostic a v2-capable-but-unmigrated Supabase
-        // project raises from the shared `tokenledger_normalize_query_v2`
-        // (T10.113's migration `20260905162953`): HTTP 400, SQLSTATE 22023,
-        // message `query-v2: invalid range custom`.
-        let body = r#"{"code":"22023","details":null,"hint":null,"message":"query-v2: invalid range custom"}"#;
-        assert!(is_custom_range_rejected_by_schema(
-            reqwest::StatusCode::BAD_REQUEST,
-            body
-        ));
-        // An unrelated 400 must not be misclassified as range-unsupported.
-        assert!(!is_custom_range_rejected_by_schema(
-            reqwest::StatusCode::BAD_REQUEST,
-            r#"{"code":"22P02","message":"invalid input syntax"}"#
-        ));
-        // Same body text under a different status must not match either.
-        assert!(!is_custom_range_rejected_by_schema(
-            reqwest::StatusCode::INTERNAL_SERVER_ERROR,
-            body
-        ));
-        // T10.185 review P3-2 shared test vector: the SAME SQLSTATE 22023 but
-        // a different, equally real Stats v2 rejection (a too-wide custom
-        // range) must not be misread as the migration-not-run signal. Mirrors
-        // Android's `SupabaseGatewayTest.kt` `isLegacyCustomRangeRejection`
-        // negative case exactly (status 400, code 22023, detail
-        // "query-v2: custom range exceeds 731 days").
-        assert!(!is_custom_range_rejected_by_schema(
-            reqwest::StatusCode::BAD_REQUEST,
-            r#"{"code":"22023","message":"query-v2: custom range exceeds 731 days"}"#
-        ));
-        // Mirrors Android's other negative case: same detail text, but a 500
-        // instead of 400 must not match.
-        assert!(!is_custom_range_rejected_by_schema(
-            reqwest::StatusCode::INTERNAL_SERVER_ERROR,
-            r#"{"code":"22023","message":"query-v2: invalid range custom"}"#
-        ));
-        assert_eq!(
-            CloudRpcFailure::new(
-                "get_dashboard_stats_v2",
-                CloudRpcFailureKind::RangeUnsupported
-            )
-            .safe_message(),
-            CUSTOM_RANGE_CLOUD_UNSUPPORTED
-        );
-    }
-
-    /// T10.185 review P2-1/FI-1: the three former `reject_custom_range_for_cloud`
-    /// call sites (stats, details, entity) must no longer refuse `custom`
-    /// before ever reaching cloud code. Unlike the first version of this test
-    /// (review finding: it called the `_impl` functions directly, so it never
-    /// executed the command-level dispatch where two of the three rejections
-    /// actually lived, and a corrupt-config error masked the third), this now
-    /// drives the exact functions the client hits:
-    /// - stats: `get_cloud_stats_for_query_impl` directly — the former
-    ///   rejection sat as the first line of this very function.
-    /// - details/entity: `get_usage_details_for_scope` /
-    ///   `get_entity_dashboard_for_scope`, the scope-dispatch functions the
-    ///   `#[tauri::command]` wrappers now delegate to — the former rejections
-    ///   sat in the `StatsScope::Cloud` arm of exactly this dispatch, which a
-    ///   call to the `_impl` function alone skips entirely.
-    ///
-    /// Still hermetic like `cloud_wallpaper_failure_never_falls_back_to_a_local_system_write`:
-    /// a malformed (not missing) cloud config fails fast and deterministically
-    /// without consulting the real OS keyring, so each assertion is simply
-    /// "the failure is not the old client-side rejection text" — proving the
-    /// request was dispatched toward cloud code rather than rejected first.
-    #[test]
-    fn cloud_scope_no_longer_rejects_custom_ranges_before_reaching_cloud_code() {
-        let root = temp_root("cloud-custom-range-t10185");
-        let app = Arc::new(AppContext::for_test(root.clone()));
-        fs::write(root.join(CLOUD_CONFIG_FILE), b"{not-json").unwrap();
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-
-        let stats_error = rt
-            .block_on(get_cloud_stats_for_query_impl(
-                &app,
-                custom_query_fixture("2026-07-01", "2026-07-14"),
-            ))
-            .unwrap_err();
-        assert!(
-            !stats_error.contains("自定义日期范围"),
-            "cloud custom-range stats must reach real cloud code, not the removed rejection: {stats_error}"
-        );
-
-        let details_error = rt
-            .block_on(get_usage_details_for_scope(
-                app.clone(),
-                UsageDetailsQuery {
-                    scope: Some("cloud".to_string()),
-                    range: "custom".to_string(),
-                    start: Some("2026-07-01".to_string()),
-                    end: Some("2026-07-14".to_string()),
-                    timezone: "Asia/Shanghai".to_string(),
-                    machines: None,
-                    machine: None,
-                    tools: None,
-                    tool: None,
-                    models: None,
-                    model: None,
-                    search: None,
-                    token_mode: None,
-                    cursor: None,
-                    limit: None,
-                    providers: None,
-                },
-            ))
-            .unwrap_err();
-        assert!(
-            !details_error.contains("自定义日期范围"),
-            "cloud custom-range details must reach the scope dispatch's cloud arm, not the removed rejection: {details_error}"
-        );
-
-        let entity_error = rt
-            .block_on(get_entity_dashboard_for_scope(
-                app.clone(),
-                EntityDashboardQuery {
-                    scope: Some("cloud".to_string()),
-                    entity: Some(EntitySelectorInput {
-                        kind: "tool".to_string(),
-                        id: "codex".to_string(),
-                    }),
-                    range: "custom".to_string(),
-                    start: Some("2026-07-01".to_string()),
-                    end: Some("2026-07-14".to_string()),
-                    timezone: "Asia/Shanghai".to_string(),
-                    machines: None,
-                    machine: None,
-                    tools: None,
-                    tool: None,
-                    models: None,
-                    model: None,
-                    search: None,
-                    token_mode: None,
-                },
-            ))
-            .unwrap_err();
-        assert!(
-            !entity_error.contains("自定义日期范围"),
-            "cloud custom-range entity dashboard must reach the scope dispatch's cloud arm, not the removed rejection: {entity_error}"
-        );
-
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    /// T10.185 review P2-1/FI-3a: `classify_cloud_rpc_failure` (the pure
-    /// classification chain extracted from `CloudRpcContext::call`) must keep
-    /// telling apart the two distinct old-server shapes: a v2 RPC that does
-    /// not exist at all (`MissingSignature`) versus one that exists but whose
-    /// shared normalizer schema-rejects `custom` because migration
-    /// `20260905162953` has not run yet (`RangeUnsupported`). Losing the
-    /// latter branch would make an unmigrated server's honest 400/`22023`
-    /// fall through to a generic `Http(400)`, which `safe_message()` would
-    /// render as "Cloud RPC request failed (HTTP 400)." instead of "云端范围受限".
-    #[test]
-    fn classify_cloud_rpc_failure_tells_missing_signature_from_unmigrated_schema_rejection() {
-        let missing_signature_body = r#"{"code":"PGRST202","message":"Could not find the function public.get_dashboard_stats_v2 in the schema cache"}"#;
-        assert_eq!(
-            classify_cloud_rpc_failure(
-                reqwest::StatusCode::NOT_FOUND,
-                missing_signature_body,
-                "get_dashboard_stats_v2",
-            ),
-            CloudRpcFailureKind::MissingSignature
-        );
-
-        let unmigrated_schema_body =
-            r#"{"code":"22023","message":"query-v2: invalid range custom"}"#;
-        assert_eq!(
-            classify_cloud_rpc_failure(
-                reqwest::StatusCode::BAD_REQUEST,
-                unmigrated_schema_body,
-                "get_dashboard_stats_v2",
-            ),
-            CloudRpcFailureKind::RangeUnsupported
-        );
-
-        // An unrelated 400 (not the specific 22023/invalid-range-custom shape)
-        // must not be swept into `RangeUnsupported`.
-        let unrelated_bad_request = r#"{"code":"22P02","message":"invalid input syntax"}"#;
-        assert_eq!(
-            classify_cloud_rpc_failure(
-                reqwest::StatusCode::BAD_REQUEST,
-                unrelated_bad_request,
-                "get_dashboard_stats_v2",
-            ),
-            CloudRpcFailureKind::Http(400)
-        );
-
-        assert_eq!(
-            classify_cloud_rpc_failure(
-                reqwest::StatusCode::FORBIDDEN,
-                "{}",
-                "get_dashboard_stats_v2"
-            ),
-            CloudRpcFailureKind::AuthRequired
-        );
-    }
-
-    fn synthetic_cloud_rpc_context(app: &AppContext) -> CloudRpcContext {
-        // T10.185 review P2-1/FI-3b: a hand-built context for exercising the
-        // `resolve_cloud_*_v2_result` decision functions directly. It is never
-        // used to send a request or to check `session_lease` in the tests
-        // that use it below (both arms under test return before touching
-        // `context` again), so a dummy lease and loopback-only config are
-        // safe — no network call, no real OS keyring, no real coordinator
-        // state is touched.
-        CloudRpcContext {
-            app: app.clone(),
-            config: CloudConfig {
-                supabase_url: "http://127.0.0.1:1".to_string(),
-                supabase_key: "test-key".to_string(),
-                session: None,
-            },
-            session: CloudSession {
-                access_token: "fixture-access".to_string(),
-                refresh_token: "fixture-refresh".to_string(),
-                user_id: "fixture-user".to_string(),
-                email: "fixture@example.invalid".to_string(),
-                expires_at: 9_999_999_999,
-            },
-            client: reqwest::Client::new(),
-            session_lease: CloudSessionUseLease {
-                coordinator: cloud_session_coordinator(),
-                generation: 0,
-                gate_epoch: 0,
-            },
-        }
-    }
-
-    /// T10.185 review P2-1/FI-3b: when the v2 signature is entirely missing
-    /// (old/unmigrated server, not just the migration-not-run schema
-    /// rejection) and the query used a custom range, no legacy dashboard
-    /// signature has ever accepted `start`/`end`, so the result must stay the
-    /// specific `CUSTOM_RANGE_CLOUD_UNSUPPORTED` text — never the generic
-    /// capability-missing `safe_message()`. Drives the real
-    /// `resolve_cloud_dashboard_v2_result` with a synthetic failure; no
-    /// network or keyring involved.
-    #[test]
-    fn missing_signature_with_custom_range_keeps_the_range_message_for_dashboard() {
-        let root = temp_root("cloud-custom-range-t10185-dashboard-resolve");
-        let app = AppContext::for_test(root.clone());
-        let context = synthetic_cloud_rpc_context(&app);
-        let query = custom_query_fixture("2026-07-01", "2026-07-14");
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-
-        let error = rt
-            .block_on(resolve_cloud_dashboard_v2_result(
-                &context,
-                &query,
-                Err(CloudRpcFailure::new(
-                    RPC_DASHBOARD_STATS_V2,
-                    CloudRpcFailureKind::MissingSignature,
-                )),
-            ))
-            .unwrap_err();
-        assert_eq!(error, CUSTOM_RANGE_CLOUD_UNSUPPORTED);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    /// T10.185 review P2-1/FI-3b: same invariant as the dashboard case above,
-    /// for the usage-details RPC.
-    #[test]
-    fn missing_signature_with_custom_range_keeps_the_range_message_for_details() {
-        let root = temp_root("cloud-custom-range-t10185-details-resolve");
-        let app = AppContext::for_test(root.clone());
-        let context = synthetic_cloud_rpc_context(&app);
-        let request = CloudDetailsRequest {
-            query: custom_query_fixture("2026-07-01", "2026-07-14"),
-            cursor: None,
-            limit: 50,
-        };
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-
-        let error = rt
-            .block_on(resolve_cloud_details_v2_result(
-                &context,
-                &request,
-                Err(CloudRpcFailure::new(
-                    RPC_USAGE_DETAILS_V2,
-                    CloudRpcFailureKind::MissingSignature,
-                )),
-            ))
-            .unwrap_err();
-        assert_eq!(error, CUSTOM_RANGE_CLOUD_UNSUPPORTED);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    /// T10.185 review P2-1/FI-3b: same invariant as the dashboard case above,
-    /// for the entity dashboard RPC.
-    #[test]
-    fn missing_signature_with_custom_range_keeps_the_range_message_for_entity() {
-        let root = temp_root("cloud-custom-range-t10185-entity-resolve");
-        let app = AppContext::for_test(root.clone());
-        let context = synthetic_cloud_rpc_context(&app);
-        let normalized = normalize_entity_query(&EntityDashboardQuery {
-            scope: Some("cloud".to_string()),
-            entity: Some(EntitySelectorInput {
-                kind: "tool".to_string(),
-                id: "codex".to_string(),
-            }),
-            range: "custom".to_string(),
-            start: Some("2026-07-01".to_string()),
-            end: Some("2026-07-14".to_string()),
-            timezone: "Asia/Shanghai".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
-            token_mode: None,
-        })
-        .unwrap();
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-
-        let error = rt
-            .block_on(resolve_cloud_entity_v2_result(
-                &context,
-                &normalized,
-                Err(CloudRpcFailure::new(
-                    RPC_ENTITY_DASHBOARD_V2,
-                    CloudRpcFailureKind::MissingSignature,
-                )),
-            ))
-            .unwrap_err();
-        assert_eq!(error, CUSTOM_RANGE_CLOUD_UNSUPPORTED);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    /// T10.185 review P2-1/FI-2R: the persistent stats cache fingerprint must
-    /// key on time zone, not just the wall-clock `start`/`end` dates. Once
-    /// cloud `custom` ranges are live, the same `start`/`end` in two
-    /// different time zones are different absolute windows (a UTC+8 and a
-    /// UTC-8 "2026-07-01..2026-07-14" cover different instants) — without
-    /// this, they would collide in the persistent cache.
-    #[test]
-    fn fingerprint_differs_across_time_zones_for_the_same_custom_range() {
-        let shanghai = custom_query_fixture("2026-07-01", "2026-07-14");
-        let los_angeles = NormalizedStatsQuery::from_query(LocalStatsQuery {
-            range: "custom".to_string(),
-            start: Some("2026-07-01".to_string()),
-            end: Some("2026-07-14".to_string()),
-            timezone: "America/Los_Angeles".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
-            token_mode: None,
-        })
-        .unwrap();
-        assert_ne!(shanghai.timezone, los_angeles.timezone);
-        assert_ne!(shanghai.fingerprint(None), los_angeles.fingerprint(None));
-    }
-
-    /// T10.185 review P3-1: a custom range whose start is after "today" in
-    /// the request's time zone can never be satisfied — reject it locally
-    /// (clear, specific message) rather than let it reach a cloud RPC and
-    /// come back as a network-classified error.
-    #[test]
-    fn custom_range_start_after_today_in_request_timezone_is_rejected() {
-        let far_future_error = NormalizedStatsQuery::from_query(LocalStatsQuery {
-            range: "custom".to_string(),
-            start: Some("2099-06-15".to_string()),
-            end: Some("2099-06-15".to_string()),
-            timezone: "Asia/Shanghai".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
-            token_mode: None,
-        })
-        .unwrap_err();
-        assert!(far_future_error.contains("after today"));
-        assert!(!far_future_error.contains("云端版本不兼容"));
-
-        // "today" itself, in the request's time zone, must still be allowed —
-        // this is a "not after today" rule, not "must be strictly before".
-        let today_in_shanghai = Utc::now().with_timezone(&"Asia/Shanghai".parse::<Tz>().unwrap());
-        let today = today_in_shanghai
-            .date_naive()
-            .format("%Y-%m-%d")
-            .to_string();
-        let allowed = NormalizedStatsQuery::from_query(LocalStatsQuery {
-            range: "custom".to_string(),
-            start: Some(today.clone()),
-            end: Some(today),
-            timezone: "Asia/Shanghai".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
-            token_mode: None,
-        });
-        assert!(
-            allowed.is_ok(),
-            "today itself must be an allowed custom-range start: {allowed:?}"
-        );
-    }
-
-    #[test]
-    fn cloud_wallpaper_failure_never_falls_back_to_a_local_system_write() {
-        let root = temp_root("cloud-wallpaper-fail-closed");
-        let app = AppContext::for_test(root.clone());
-        let settings = AppSettings {
-            wallpaper_desktop_enabled: true,
-            wallpaper_dynamic_bg_enabled: false,
-            wallpaper_use_cloud: true,
-            ..Default::default()
-        };
-        settings::save_settings_file(&app, &settings).unwrap();
-        // Keep this test hermetic: a missing config would otherwise let the
-        // production loader consult (and potentially migrate) the developer's
-        // real operating-system credential store.
-        fs::write(root.join(CLOUD_CONFIG_FILE), b"{not-json").unwrap();
-
-        let error = perform_wallpaper_update(&app, "desktop").unwrap_err();
-
-        assert!(error.contains("Cloud wallpaper update aborted"));
-        assert!(!root.join("wallpapers/wallpaper_current.png").exists());
-        assert!(!root.join("lockscreens/lockscreen_current.png").exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    #[test]
-    fn direct_lockscreen_request_is_rejected_before_rendering() {
-        let root = temp_root("unsupported-lockscreen");
-        let app = AppContext::for_test(root.clone());
-
-        let error = perform_wallpaper_update(&app, "lockscreen").unwrap_err();
-
-        assert!(error.contains("only supported on Windows"));
-        assert!(!root.join("lockscreens/lockscreen_current.png").exists());
-        assert!(!root.join("lockscreens").exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn dynamic_desktop_update_skips_cloud_stats_and_raster_rendering() {
-        let root = temp_root("dynamic-wallpaper-no-stats");
-        let app = AppContext::for_test(root.clone());
-        let settings = AppSettings {
-            wallpaper_desktop_enabled: true,
-            wallpaper_dynamic_bg_enabled: true,
-            wallpaper_use_cloud: true,
-            ..Default::default()
-        };
-        settings::save_settings_file(&app, &settings).unwrap();
-
-        let (desktop, lockscreen, returned_path) =
-            perform_wallpaper_update(&app, "desktop").unwrap();
-
-        assert!(desktop);
-        assert!(!lockscreen);
-        assert!(returned_path.ends_with("wallpapers/wallpaper_current.png"));
-        assert!(!Path::new(&returned_path).exists());
-        fs::remove_dir_all(root).unwrap();
-    }
-}
+#[path = "tests/wallpaper_retention_tests.rs"]
+mod wallpaper_retention_tests;
 
 // ================= NATIVE SETTERS/GETTERS =================
 
@@ -11257,1382 +7067,6 @@ pub fn get_settings_impl(app: &AppContext) -> Result<AppSettings, String> {
     Ok(settings::load_settings(app))
 }
 
-pub fn get_prices_impl(app: &AppContext) -> Result<Value, String> {
-    Ok(load_prices(app))
-}
-
-/// Only what the user changed in the price editor, for a local backup
-/// (`local-backup-v1`): the defaults (online table, else bundled) are left
-/// out so a restore never pins older defaults over newer ones.
-pub(crate) fn price_overrides_for_backup(app: &AppContext) -> Map<String, Value> {
-    let _guard = lock_price_overrides();
-    price_overrides_locked(app)
-}
-
-fn price_overrides_locked(app: &AppContext) -> Map<String, Value> {
-    read_price_overrides(
-        app.app_data_dir(),
-        &price_feed::effective_defaults(app.app_data_dir()),
-    )
-    .0
-    .unwrap_or_default()
-}
-
-/// Replaces the user's price overrides with `merge(current)` through the
-/// editor's save path, so costs are recalculated where rates change. Reading,
-/// merging and saving share the lock an online update takes to install a new
-/// table: the defaults cannot change in between. Returns whether anything
-/// changed.
-pub(crate) fn restore_price_overrides(
-    app: &AppContext,
-    merge: impl FnOnce(&Map<String, Value>) -> Map<String, Value>,
-) -> Result<bool, String> {
-    let _guard = lock_price_overrides();
-    let local = price_overrides_locked(app);
-    let merged = merge(&local);
-    if merged == local {
-        return Ok(false);
-    }
-    let table = merge_discovered_prices(
-        apply_price_overrides(&price_feed::effective_defaults(app.app_data_dir()), &merged),
-        &load_discovered_model_prices(app),
-    );
-    save_prices_locked(app, table)?;
-    Ok(true)
-}
-
-/// Writes `prices` as a downloaded table newer than the bundled one.
-#[cfg(test)]
-pub(crate) fn install_test_price_feed(app: &AppContext, prices: Value) {
-    price_feed::install_for_test(app.app_data_dir(), prices);
-}
-
-fn price_rate_snapshot(prices: &Value) -> Value {
-    let mut snapshot = Map::new();
-    let Some(models) = prices.as_object() else {
-        return Value::Object(snapshot);
-    };
-    for (model, config) in models {
-        let Some(config) = config.as_object() else {
-            continue;
-        };
-        let mut rates = Map::new();
-        for field in ["input", "output", "cache_input", "cache_write"] {
-            if let Some(value) = config.get(field).and_then(Value::as_f64) {
-                rates.insert(field.to_string(), json!(value));
-            }
-        }
-        // Old-price segments and long-context tiers change what a record
-        // costs as much as the rates do (price table schema 2).
-        for field in ["history", "tiers"] {
-            if let Some(value) = config.get(field) {
-                rates.insert(field.to_string(), value.clone());
-            }
-        }
-        snapshot.insert(model.clone(), Value::Object(rates));
-    }
-    Value::Object(snapshot)
-}
-
-/// Why a save or reset left a price file alone whose migration waits for a
-/// backup (`PriceOverridesRead::migration_postponed`). The settings page
-/// shows them after 「保存价格表失败: 」 or 「重置价格表失败: 」.
-const PRICE_SAVE_WAITS_FOR_BACKUP: &str = "价格文件需要按新版规则整理，但原文件没能备份。为了不丢掉你原来的价格，这次没有保存，价格文件也没有改动。请确认应用数据目录可以写入、磁盘还有空间，然后重新启动 TokenLedger：启动时会先备份再整理，之后再改价格。编辑框里还没保存的修改，需要的话先复制下来。";
-const PRICE_RESET_WAITS_FOR_BACKUP: &str = "价格文件需要按新版规则整理，但原文件没能备份。为了不丢掉你原来的价格，这次没有恢复默认，价格文件也没有改动。请确认应用数据目录可以写入、磁盘还有空间，然后重新启动 TokenLedger：启动时会先备份再整理，之后再恢复默认。";
-
-/// Saves the editor's whole table. Only real edits reach the override file
-/// (see `price_overrides_from_edit`); repricing runs when the effective rates
-/// actually change, compared like prices (`price_values_equal`). This entry
-/// checks no editor revision: it is for callers that hand over a whole table
-/// of their own, such as restoring a backup, and for tests. The settings
-/// editor goes through `save_prices_for_editor`.
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn save_prices_impl(app: &AppContext, prices: Value) -> Result<Value, String> {
-    let _guard = lock_price_overrides();
-    save_prices_locked(app, prices)
-}
-
-/// `save_prices_impl` for the editor: the table revision it loaded is checked
-/// under the same lock an online update takes to install a new table, so an
-/// update cannot land between the check and the save.
-pub fn save_prices_for_editor(
-    app: &AppContext,
-    prices: Value,
-    editor_revision: Option<u64>,
-) -> Result<Value, String> {
-    let _guard = lock_price_overrides();
-    price_feed::ensure_editor_revision(app.app_data_dir(), editor_revision)?;
-    save_prices_locked(app, prices)
-}
-
-fn save_prices_locked(app: &AppContext, prices: Value) -> Result<Value, String> {
-    let previous_recovery = price_repricing::recover(app);
-    let defaults = price_feed::effective_defaults(app.app_data_dir());
-    let (previous, read) = load_saved_prices_locked(app);
-    if read.migration_postponed {
-        return Err(PRICE_SAVE_WAITS_FOR_BACKUP.to_string());
-    }
-    let discovered = load_discovered_model_prices(app);
-    let previous_rates =
-        price_rate_snapshot(&merge_discovered_prices(previous.clone(), &discovered));
-    let overrides = price_overrides_from_edit(&defaults, &previous, &prices)?;
-    let next = merge_discovered_prices(apply_price_overrides(&defaults, &overrides), &discovered);
-    // Entries edited in this save pass the same checks as the bundled and
-    // downloaded tables, so a negative multiplier never prices a record. An
-    // older override left unchanged is not re-checked, so it cannot block
-    // saving other models.
-    for (model, entry) in &overrides {
-        let edited_now = !next
-            .get(model)
-            .zip(previous.get(model))
-            .is_some_and(|(next, previous)| price_values_equal(next, previous));
-        if entry.is_object() && edited_now {
-            price_schedule::validate_entry(model, entry)?;
-        }
-    }
-    let prices_changed = !price_values_equal(&previous_rates, &price_rate_snapshot(&next));
-    let bytes = if overrides.is_empty() {
-        None
-    } else {
-        Some(serde_json::to_vec_pretty(&overrides).map_err(|e| e.to_string())?)
-    };
-    if previous_recovery.pending {
-        // An editor can resend 12.0 as 12 or reorder fields. Preserve the
-        // intent's exact digest, but accept an unchanged effective table.
-        if !price_values_equal(&next, &merge_discovered_prices(previous, &discovered)) {
-            return Err("上次价格已经保存，但统计重算尚未完成；请先再次保存相同价格或重启应用重试，再修改价格。".into());
-        }
-        return Ok(price_save_result("价格已保存。", &previous_recovery));
-    }
-    let intent = if prices_changed {
-        Some(price_repricing::prepare(
-            app.app_data_dir(),
-            bytes.as_deref(),
-        )?)
-    } else {
-        None
-    };
-    if let Err(error) = store_price_overrides(app.app_data_dir(), &overrides) {
-        if !intent.as_ref().is_some_and(|i| {
-            price_repricing::matches_current(app.app_data_dir(), i).unwrap_or(false)
-        }) {
-            let _ = price_repricing::recover(app);
-            return Err(error);
-        }
-        // Rename may have succeeded before a durability confirmation failed.
-        let mut recovery = price_repricing::recover(app);
-        recovery.warning = Some(format!(
-            "价格文件已更新，但持久化确认失败；请检查磁盘状态。{}",
-            recovery.warning.unwrap_or_default()
-        ));
-        return Ok(price_save_result("价格文件已更新。", &recovery));
-    }
-    cache::invalidate_all(&db::get_db_path(app));
-    let mut recovery = if intent.is_some() {
-        price_repricing::recover(app)
-    } else {
-        price_repricing::Recovery::default()
-    };
-    recovery.repriced += previous_recovery.repriced;
-    if recovery.warning.is_none() {
-        recovery.warning = previous_recovery.warning;
-    }
-    Ok(price_save_result(
-        if overrides.is_empty() {
-            "Using bundled default prices."
-        } else {
-            "Saved price overrides."
-        },
-        &recovery,
-    ))
-}
-
-fn price_save_result(message: &str, recovery: &price_repricing::Recovery) -> Value {
-    json!({"saved":true,"message":if recovery.repriced>0 {format!("{} 已标记 {} 条估算记录重新计价。",message,recovery.repriced)} else {message.to_string()},
-        "repriced":recovery.repriced,"repricing_pending":recovery.pending,"warning":recovery.warning})
-}
-
-pub fn reset_prices_impl(app: &AppContext) -> Result<Value, String> {
-    let _guard = lock_price_overrides();
-    let previous_recovery = price_repricing::recover(app);
-    let discovered = load_discovered_model_prices(app);
-    let (previous, read) = load_saved_prices_locked(app);
-    if read.migration_postponed {
-        return Err(PRICE_RESET_WAITS_FOR_BACKUP.to_string());
-    }
-    let previous_rates = price_rate_snapshot(&merge_discovered_prices(previous, &discovered));
-    let prices = merge_discovered_prices(
-        price_feed::effective_defaults(app.app_data_dir()),
-        &discovered,
-    );
-    if previous_recovery.pending {
-        if price_repricing::file_digest(app.app_data_dir())?.is_some() {
-            return Err("上次价格已经保存，但统计重算尚未完成；请先再次保存相同价格或重启应用重试，再恢复默认。".into());
-        }
-        let mut result = price_save_result("已恢复默认价格。", &previous_recovery);
-        result["prices"] = prices;
-        return Ok(result);
-    }
-    let changed = !price_values_equal(&previous_rates, &price_rate_snapshot(&prices));
-    let intent = if changed {
-        Some(price_repricing::prepare(app.app_data_dir(), None)?)
-    } else {
-        None
-    };
-    if let Err(error) = remove_price_overrides(app.app_data_dir()) {
-        if !intent.as_ref().is_some_and(|i| {
-            price_repricing::matches_current(app.app_data_dir(), i).unwrap_or(false)
-        }) {
-            let _ = price_repricing::recover(app);
-            return Err(error);
-        }
-        let mut recovery = price_repricing::recover(app);
-        recovery.warning = Some(format!(
-            "默认价格已恢复，但持久化确认失败；请检查磁盘状态。{}",
-            recovery.warning.unwrap_or_default()
-        ));
-        let mut result = price_save_result("已恢复默认价格。", &recovery);
-        result["prices"] = prices;
-        return Ok(result);
-    }
-    cache::invalidate_all(&db::get_db_path(app));
-    let mut recovery = if intent.is_some() {
-        price_repricing::recover(app)
-    } else {
-        price_repricing::Recovery::default()
-    };
-    recovery.repriced += previous_recovery.repriced;
-    if recovery.warning.is_none() {
-        recovery.warning = previous_recovery.warning;
-    }
-    let mut result = price_save_result("已恢复默认价格。", &recovery);
-    result["prices"] = prices;
-    Ok(result)
-}
-
-pub fn get_db_info_impl(app: &AppContext) -> Result<Value, String> {
-    let db_path = db::get_db_path(app);
-    let size_bytes = fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
-
-    let conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
-
-    let total_records: i64 = conn
-        .query_row("SELECT COUNT(*) FROM token_logs", [], |row| row.get(0))
-        .unwrap_or(0);
-
-    let machine_id = fallback_machine_id(&db_path);
-    let unsynced_records: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM token_logs
-             WHERE (sync_status = 0 OR cloud_user_id IS NULL)
-               AND coalesce(nullif(machine_id, ''), ?1) = ?1",
-            params![machine_id],
-            |row| row.get(0),
-        )
-        .unwrap_or(0);
-
-    let earliest: String = conn
-        .query_row("SELECT MIN(timestamp) FROM token_logs", [], |row| {
-            row.get(0)
-        })
-        .unwrap_or(None)
-        .unwrap_or_else(|| "-".to_string());
-
-    let latest: String = conn
-        .query_row("SELECT MAX(timestamp) FROM token_logs", [], |row| {
-            row.get(0)
-        })
-        .unwrap_or(None)
-        .unwrap_or_else(|| "-".to_string());
-
-    // T10.105c：暴露空闲页，让设置页能说明“可回收多少”而不是只报文件大小。
-    let footprint = db::storage_footprint(&conn).ok();
-    let reclaimable_bytes = footprint.map(|f| f.reclaimable_bytes()).unwrap_or(0);
-    let freelist_pages = footprint.map(|f| f.freelist_pages).unwrap_or(0);
-
-    Ok(json!({
-        "path": db_path.to_string_lossy().to_string(),
-        "totalRecords": total_records,
-        "unsyncedRecords": unsynced_records,
-        "sizeBytes": size_bytes,
-        "reclaimableBytes": reclaimable_bytes,
-        "freelistPages": freelist_pages,
-        "earliest": earliest,
-        "latest": latest,
-    }))
-}
-
-pub fn export_db_csv_impl(app: &AppContext) -> Result<Value, String> {
-    let db_path = db::get_db_path(app);
-    let app_dir = app.app_data_dir();
-    let export_path = app_dir.join("tokenledger_export.csv");
-
-    let conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
-    // 与本机看板同一张生效价格表：内置表 + 用户价格覆盖 + 自动发现的待核价项。
-    let (csv_content, count) = ledger_csv(&conn, &load_prices(app))?;
-
-    fs::write(&export_path, csv_content).map_err(|e| e.to_string())?;
-
-    Ok(json!({
-        "message": format!("成功导出 {} 条记录", count),
-        "path": export_path.to_string_lossy().to_string(),
-    }))
-}
-
-/// 请求明细 CSV 的上限：远大于逐页导出的条数上限，只用来挡住异常输入。
-const USAGE_CSV_MAX_BYTES: usize = 64 * 1024 * 1024;
-
-pub fn export_usage_csv_impl(app: &AppContext, content: &str) -> Result<Value, String> {
-    if content.len() > USAGE_CSV_MAX_BYTES {
-        return Err("导出内容过大，请缩小范围或筛选后再导出".to_string());
-    }
-    let rows = content.lines().count().saturating_sub(1);
-    let export_path = app.app_data_dir().join("tokenledger_requests.csv");
-    // 加 BOM，Excel 直接打开时中文模型名与设备名不乱码。
-    let mut body = String::with_capacity(content.len() + 3);
-    body.push('\u{feff}');
-    body.push_str(content);
-    fs::write(&export_path, body).map_err(|e| e.to_string())?;
-    Ok(json!({
-        "message": format!("已导出 {} 条记录", rows),
-        "path": export_path.to_string_lossy().to_string(),
-    }))
-}
-
-#[cfg(test)]
-mod export_usage_csv_tests {
-    use super::*;
-
-    fn temp_app(tag: &str) -> AppContext {
-        let path = std::env::temp_dir().join(format!(
-            "tokenledger_usage_csv_{tag}_{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&path);
-        AppContext::for_test(path)
-    }
-
-    #[test]
-    fn writes_fixed_file_with_bom_and_counts_rows() {
-        let app = temp_app("ok");
-        let result =
-            export_usage_csv_impl(&app, "time,tool\n2026-07-15,codex\n2026-07-15,claude\n")
-                .expect("export");
-        assert_eq!(result["message"], "已导出 2 条记录");
-        let written =
-            fs::read_to_string(app.app_data_dir().join("tokenledger_requests.csv")).expect("read");
-        assert!(written.starts_with('\u{feff}'));
-        assert_eq!(
-            written.trim_start_matches('\u{feff}').lines().next(),
-            Some("time,tool")
-        );
-    }
-
-    #[test]
-    fn rejects_oversized_content() {
-        let app = temp_app("big");
-        let content = "x".repeat(USAGE_CSV_MAX_BYTES + 1);
-        assert!(export_usage_csv_impl(&app, &content).is_err());
-        assert!(!app.app_data_dir().join("tokenledger_requests.csv").exists());
-    }
-}
-
-/// 导出 CSV 的正文与记录数。`prices` 只用于 `estimated_cost_usd`；由调用方传入，
-/// 测试可以换一张查不到价格的表。
-/// 导出 CSV 的单元格。型号、工具、会话 ID 来自别的程序写的日志，以 `=`、`+`、
-/// `-`、`@` 或制表符开头的值在表格软件里会被当成公式执行，所以前面加 `'`。
-fn csv_field(s: &str) -> String {
-    let s = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        format!("'{s}")
-    } else {
-        s.to_string()
-    };
-    if s.contains([',', '"', '\n', '\r', '\'']) {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s
-    }
-}
-
-fn ledger_csv(conn: &Connection, prices: &Value) -> Result<(String, usize), String> {
-    ledger_csv_window(conn, prices, None)
-}
-
-/// 导出列（CSV 表头与 JSON 键同名）。桌面「导出 CSV」与命令行导出共用这一份。
-const LEDGER_EXPORT_COLUMNS: [&str; 16] = [
-    "id",
-    "tool",
-    "model",
-    "input_tokens",
-    "output_tokens",
-    "cached_tokens",
-    "cache_write_tokens",
-    "timestamp",
-    "session_id",
-    "unique_key",
-    "cost_usd",
-    "estimated_cost_usd",
-    "machine_id",
-    "sync_status",
-    "cloud_user_id",
-    "synced_at",
-];
-
-/// 账本导出的一行，CSV 与 JSON 从同一份取值生成。
-struct LedgerExportRow {
-    log: StatRow,
-    unique_key: String,
-    sync_status: i32,
-    cloud_user_id: String,
-    synced_at: String,
-    estimated_cost_usd: Option<f64>,
-}
-
-/// 账本时间闭区间（存储格式的本地时间）；`None` 起点表示不设下限。
-type LedgerWindow = (Option<String>, String);
-
-fn for_each_ledger_row(
-    conn: &Connection,
-    prices: &Value,
-    window: Option<&LedgerWindow>,
-    mut visit: impl FnMut(LedgerExportRow),
-) -> Result<usize, String> {
-    let mut sql = String::from("SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, timestamp, session_id, unique_key, cost_usd, machine_id, sync_status, cloud_user_id, synced_at, cache_write_known, usage_provenance FROM token_logs WHERE 1 = 1");
-    let mut values: Vec<SqlValue> = Vec::new();
-    if let Some((start, end)) = window {
-        if let Some(start) = start {
-            sql.push_str(" AND timestamp >= ?");
-            values.push(SqlValue::Text(start.clone()));
-        }
-        sql.push_str(" AND timestamp <= ?");
-        values.push(SqlValue::Text(end.clone()));
-    }
-    sql.push_str(" ORDER BY timestamp DESC");
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-
-    let mut estimator = CsvCostEstimator::new(prices);
-    let mut rows = stmt
-        .query(rusqlite::params_from_iter(values))
-        .map_err(|e| e.to_string())?;
-    let mut count = 0;
-    while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-        // 看板汇总用的行结构，逐行估价才能直接复用 `PriceMemo::row_price`。
-        let log = StatRow {
-            pricing_timestamp: None,
-            id: row.get(0).unwrap_or(0),
-            tool: row.get(1).unwrap_or_default(),
-            model: row.get(2).unwrap_or_default(),
-            input_tokens: row.get(3).unwrap_or(0),
-            output_tokens: row.get(4).unwrap_or(0),
-            cached_tokens: row.get(5).unwrap_or(0),
-            cache_write_tokens: row.get(6).unwrap_or(0),
-            cache_write_known: row.get(15).unwrap_or(None),
-            usage_provenance: row.get(16).unwrap_or(None),
-            timestamp: row.get(7).unwrap_or_default(),
-            session_id: row.get(8).unwrap_or_default(),
-            // NULL 表示账本没存费用（看板读取时按价格表现算），导出写空而不是 0，
-            // 免得把「没存」读成「免费」（T10.154 D70，GLB-01）。
-            cost_usd: row.get(10).ok().flatten(),
-            machine_id: row.get(11).unwrap_or_default(),
-        };
-        let estimated_cost_usd = estimator.estimate(&log);
-        visit(LedgerExportRow {
-            log,
-            unique_key: row.get(9).unwrap_or_default(),
-            sync_status: row.get(12).unwrap_or(0),
-            cloud_user_id: row.get(13).unwrap_or_default(),
-            synced_at: row.get(14).unwrap_or_default(),
-            estimated_cost_usd,
-        });
-        count += 1;
-    }
-    Ok(count)
-}
-
-fn ledger_csv_window(
-    conn: &Connection,
-    prices: &Value,
-    window: Option<&LedgerWindow>,
-) -> Result<(String, usize), String> {
-    let mut csv_content = LEDGER_EXPORT_COLUMNS.join(",");
-    csv_content.push('\n');
-    let esc = csv_field;
-    // 两个费用列同一数字格式；None 写空。
-    let usd = |cost: Option<f64>| cost.map(|cost| cost.to_string()).unwrap_or_default();
-    let count = for_each_ledger_row(conn, prices, window, |row| {
-        let log = &row.log;
-        csv_content.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-            log.id,
-            esc(&log.tool),
-            esc(&log.model),
-            log.input_tokens,
-            log.output_tokens,
-            log.cached_tokens,
-            log.cache_write_tokens,
-            esc(&log.timestamp),
-            esc(&log.session_id),
-            esc(&row.unique_key),
-            usd(log.cost_usd),
-            usd(row.estimated_cost_usd),
-            esc(&log.machine_id),
-            row.sync_status,
-            esc(&row.cloud_user_id),
-            esc(&row.synced_at)
-        ));
-    })?;
-    Ok((csv_content, count))
-}
-
-/// JSON 导出：与 CSV 同列同值，费用不可得写 `null`；字符串原样输出，不加 CSV 的公式防护前缀。
-fn ledger_json_window(
-    conn: &Connection,
-    prices: &Value,
-    window: Option<&LedgerWindow>,
-) -> Result<(Value, usize), String> {
-    let mut items = Vec::new();
-    let count = for_each_ledger_row(conn, prices, window, |row| {
-        let log = row.log;
-        let values = [
-            json!(log.id),
-            json!(log.tool),
-            json!(log.model),
-            json!(log.input_tokens),
-            json!(log.output_tokens),
-            json!(log.cached_tokens),
-            json!(log.cache_write_tokens),
-            json!(log.timestamp),
-            json!(log.session_id),
-            json!(row.unique_key),
-            json!(log.cost_usd),
-            json!(row.estimated_cost_usd),
-            json!(log.machine_id),
-            json!(row.sync_status),
-            json!(row.cloud_user_id),
-            json!(row.synced_at),
-        ];
-        let item: serde_json::Map<String, Value> = LEDGER_EXPORT_COLUMNS
-            .iter()
-            .map(|column| column.to_string())
-            .zip(values)
-            .collect();
-        items.push(Value::Object(item));
-    })?;
-    Ok((Value::Array(items), count))
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LedgerExportFormat {
-    Csv,
-    Json,
-}
-
-/// 命令行导出：`range` 为空时导出整本账本（与桌面「导出 CSV」相同），否则按看板同一套
-/// 时间窗（同一时区规则与闭区间）筛选。返回正文与记录数，写到哪里由调用方决定。
-pub(crate) fn export_ledger_impl(
-    app: &AppContext,
-    range: Option<LocalStatsQuery>,
-    format: LedgerExportFormat,
-) -> Result<(String, usize), String> {
-    let window = match range {
-        Some(query) => {
-            let query = NormalizedStatsQuery::from_query(query)?;
-            let bounds = query_bounds(query.range, Local::now().with_timezone(&query.tz))?;
-            Some((
-                bounds
-                    .current_start
-                    .as_ref()
-                    .map(|start| storage_timestamp(storage_boundary(start))),
-                storage_timestamp(storage_boundary(&bounds.current_end)),
-            ))
-        }
-        None => None,
-    };
-    let (conn, _, _) = crate::query_snapshot::open(app.app_data_dir())?;
-    let prices = load_prices_read_only(app, &conn);
-    match format {
-        LedgerExportFormat::Csv => ledger_csv_window(&conn, &prices, window.as_ref()),
-        LedgerExportFormat::Json => {
-            let (items, count) = ledger_json_window(&conn, &prices, window.as_ref())?;
-            let text = serde_json::to_string_pretty(&items).map_err(|e| e.to_string())?;
-            Ok((text, count))
-        }
-    }
-}
-
-/// CSV `estimated_cost_usd` 的逐行取值（用户决定 U-11，T10.196）：本机看板汇总逐行计入
-/// 预估费用的同一个数，即 `PriceMemo::row_price(..).cost`。账本存了费用就是该值；否则按
-/// 同一张价格表与同一套兜底现算（最长型号匹配 → 工具兜底键 → `default`；缺缓存读写价按
-/// 输入价 × 0.1 / × 1.25；读取量 = max(缓存合计 − 写入, 0)）。
-///
-/// 价格表里型号、工具兜底键与 `default` 都查不到时价格不可得，返回 `None` 写空，不写 0
-/// （GLB-01）。看板此时仍按代码里的缺省单价（输入 1、输出 3）计；但内置价格表总带
-/// `default`，用户覆盖只能改、不能删，实际账本走不到这一支。
-///
-/// 结果不是有限数时也写空（T10.196 评审 P3-1，root 决定 R-49）：账本存的金额是 ±∞
-/// （畸形来源数据，NaN 写进 SQLite 即成 NULL），或单价大到乘出溢出。总览对这类行和合计
-/// 本来就显示「不可得」，这一列又用于逐行相加，不写 `inf`；`cost_usd` 仍照账本原样。
-/// 账本存的金额为负时同样写空、不计入求和（R-64，T10.205；改前是照抄负数，总览 KPI
-/// 合计把它算进去、明细逐行反而显示不可得，四处口径不一，见 T10.196 评审 O-1）：
-/// 判定统一在 `PriceMemo::row_price` 一处做（见 `stored_cost_or_unavailable`），
-/// 这里与总览、明细合计一样，经同一个 `is_finite()` 过滤自动获得。
-struct CsvCostEstimator<'p> {
-    prices: &'p Value,
-    memo: PriceMemo<'p>,
-    /// 每个 (工具, 模型) 在价格表里能否查到价格，只查一次。
-    priced: HashMap<String, HashMap<String, bool>>,
-}
-
-impl<'p> CsvCostEstimator<'p> {
-    fn new(prices: &'p Value) -> Self {
-        Self {
-            prices,
-            memo: PriceMemo::new(prices),
-            priced: HashMap::new(),
-        }
-    }
-
-    fn estimate(&mut self, row: &StatRow) -> Option<f64> {
-        if row.cost_usd.is_none() && !self.has_price(&row.tool, &row.model) {
-            return None;
-        }
-        Some(self.memo.row_price(row).cost).filter(|cost| cost.is_finite())
-    }
-
-    /// 与 `PriceMemo` 同一个解析函数，只看价格来源，不另算单价。
-    fn has_price(&mut self, tool: &str, model: &str) -> bool {
-        if let Some(priced) = self.priced.get(tool).and_then(|models| models.get(model)) {
-            return *priced;
-        }
-        let (_, source) = lookup_model_price_with_source(self.prices, tool, model);
-        let priced = source != PriceSource::Missing;
-        self.priced
-            .entry(tool.to_string())
-            .or_default()
-            .insert(model.to_string(), priced);
-        priced
-    }
-}
-
-#[cfg(test)]
-mod csv_export_tests {
-    use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    static COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-    #[test]
-    fn csv_export_leaves_unstored_cost_empty_instead_of_zero() {
-        let root = std::env::temp_dir().join(format!(
-            "tokenledger-csv-export-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&root);
-        let app = AppContext::for_test(root.clone());
-        let db_path = db::get_db_path(&app);
-        db::init_db(&db_path).expect("initialize test database");
-        let conn = db::get_connection(&db_path).expect("open test database");
-        for (key, timestamp, cost) in [
-            ("csv-priced", "2026-09-24 10:00:00", Some(0.0125)),
-            ("csv-unpriced", "2026-09-24 09:00:00", None),
-            ("csv-free", "2026-09-24 08:00:00", Some(0.0)),
-        ] {
-            conn.execute(
-                "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, timestamp, session_id, unique_key, cost_usd, machine_id, sync_status) VALUES ('codex', 'gpt-5', 100, 20, 0, 0, ?1, 'session', ?2, ?3, 'machine', 0)",
-                rusqlite::params![timestamp, key, cost],
-            )
-            .expect("insert test log");
-        }
-        drop(conn);
-
-        let result = export_db_csv_impl(&app).expect("export csv");
-        let csv = fs::read_to_string(result["path"].as_str().expect("export path"))
-            .expect("read exported csv");
-        let cost_of = |key: &str| -> String {
-            let line = csv
-                .lines()
-                .find(|line| line.contains(key))
-                .expect("exported row");
-            line.split(',')
-                .nth(10)
-                .expect("cost_usd column")
-                .to_string()
-        };
-        // 列名不变；已知费用照旧写原值，账本没存的写空，真 0 仍写 0。
-        assert!(csv.starts_with(
-            "id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,timestamp,session_id,unique_key,cost_usd,"
-        ));
-        assert_eq!(cost_of("csv-priced"), "0.0125");
-        assert_eq!(cost_of("csv-unpriced"), "");
-        assert_eq!(cost_of("csv-free"), "0");
-
-        let _ = fs::remove_dir_all(root);
-    }
-
-    // ---- `estimated_cost_usd`（用户决定 U-11，T10.196） ----
-
-    /// 一次性的测试账本：临时目录 + 应用自身建库；Drop 时删除。
-    struct TestLedger {
-        app: AppContext,
-    }
-
-    impl Drop for TestLedger {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(self.app.app_data_dir());
-        }
-    }
-
-    fn test_ledger(tag: &str) -> TestLedger {
-        let root = std::env::temp_dir().join(format!(
-            "tokenledger-csv-estimate-{tag}-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&root);
-        let app = AppContext::for_test(root);
-        db::init_db(&db::get_db_path(&app)).expect("initialize test database");
-        TestLedger { app }
-    }
-
-    impl TestLedger {
-        /// 写一条记录；`cache` 是存储口径：（缓存读写合计, 其中写入）。
-        fn log(
-            &self,
-            key: &str,
-            (tool, model): (&str, &str),
-            (input, output): (i64, i64),
-            (cached, cache_write): (i64, i64),
-            cost: Option<f64>,
-        ) -> &Self {
-            let conn = db::get_connection(&db::get_db_path(&self.app)).expect("open test database");
-            conn.execute(
-                "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, cached_tokens,
-                     cache_write_tokens, timestamp, session_id, unique_key, cost_usd, machine_id,
-                     sync_status)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, '2026-09-24 10:00:00', 'session', ?7, ?8,
-                         'machine', 0)",
-                params![tool, model, input, output, cached, cache_write, key, cost],
-            )
-            .expect("insert test log");
-            self
-        }
-
-        fn export(&self) -> String {
-            let result = export_db_csv_impl(&self.app).expect("export csv");
-            fs::read_to_string(result["path"].as_str().expect("export path"))
-                .expect("read exported csv")
-        }
-
-        /// 导出一次，按 `unique_key` 取 (`cost_usd`, `estimated_cost_usd`)。
-        fn exported_costs(&self) -> HashMap<String, (String, String)> {
-            costs_by_key(&self.export())
-        }
-    }
-
-    /// 按 RFC 4180 把导出文件拆成记录（字段可带引号、逗号与换行）；第一条是表头。
-    fn csv_records(text: &str) -> Vec<Vec<String>> {
-        let mut records = Vec::new();
-        let mut record = Vec::new();
-        let mut field = String::new();
-        let mut quoted = false;
-        let mut chars = text.chars().peekable();
-        while let Some(ch) = chars.next() {
-            match (quoted, ch) {
-                (true, '"') if chars.peek() == Some(&'"') => {
-                    field.push('"');
-                    chars.next();
-                }
-                (true, '"') => quoted = false,
-                (true, _) => field.push(ch),
-                (false, '"') => quoted = true,
-                (false, ',') => record.push(std::mem::take(&mut field)),
-                (false, '\n') => {
-                    record.push(std::mem::take(&mut field));
-                    records.push(std::mem::take(&mut record));
-                }
-                (false, _) => field.push(ch),
-            }
-        }
-        assert!(
-            !quoted && field.is_empty() && record.is_empty(),
-            "the export ends with a complete record"
-        );
-        records
-    }
-
-    fn column(header: &[String], name: &str) -> usize {
-        header
-            .iter()
-            .position(|field| field == name)
-            .unwrap_or_else(|| panic!("{name} column"))
-    }
-
-    /// 每条记录的 (`cost_usd`, `estimated_cost_usd`)，按 `unique_key` 取；顺带核对列数。
-    fn costs_by_key(text: &str) -> HashMap<String, (String, String)> {
-        let records = csv_records(text);
-        let header = &records[0];
-        let (key, cost, estimate) = (
-            column(header, "unique_key"),
-            column(header, "cost_usd"),
-            column(header, "estimated_cost_usd"),
-        );
-        records[1..]
-            .iter()
-            .map(|record| {
-                assert_eq!(record.len(), header.len(), "one field per column");
-                (
-                    record[key].clone(),
-                    (record[cost].clone(), record[estimate].clone()),
-                )
-            })
-            .collect()
-    }
-
-    fn pair(cost_usd: &str, estimated_cost_usd: &str) -> (String, String) {
-        (cost_usd.to_string(), estimated_cost_usd.to_string())
-    }
-
-    #[test]
-    fn csv_export_puts_estimated_cost_right_after_cost_usd() {
-        let ledger = test_ledger("header");
-        // 型号带逗号与引号：该字段加引号后，其余各列仍对齐。
-        ledger.log(
-            "csv-quoted",
-            ("codex", "odd,\"model\""),
-            (100, 20),
-            (0, 0),
-            None,
-        );
-        let records = csv_records(&ledger.export());
-        assert_eq!(
-            records[0],
-            [
-                "id",
-                "tool",
-                "model",
-                "input_tokens",
-                "output_tokens",
-                "cached_tokens",
-                "cache_write_tokens",
-                "timestamp",
-                "session_id",
-                "unique_key",
-                "cost_usd",
-                "estimated_cost_usd",
-                "machine_id",
-                "sync_status",
-                "cloud_user_id",
-                "synced_at",
-            ]
-        );
-        assert_eq!(records.len(), 2, "header plus one row");
-        let row = &records[1];
-        assert_eq!(row.len(), records[0].len());
-        assert_eq!(row[2], "odd,\"model\"");
-        assert_eq!(row[9], "csv-quoted");
-        assert_eq!(row[10], "", "cost_usd stays the raw ledger value");
-        assert_eq!(row[12], "machine");
-        // 表外型号按 Codex 的工具兜底键估算，与看板同一兜底，不留空。
-        let prices = load_prices(&ledger.app);
-        assert_eq!(
-            row[11],
-            estimate_cost(&prices, "codex", "odd,\"model\"", 100, 20, 0, 0).to_string()
-        );
-    }
-
-    #[test]
-    fn csv_estimated_cost_takes_the_stored_cost_first() {
-        let ledger = test_ledger("stored");
-        ledger
-            .log(
-                "stored",
-                ("opencode", "claude-sonnet-5"),
-                (1_000_000, 1_000_000),
-                (0, 0),
-                Some(0.5),
-            )
-            // 带缓存读写的行：看板同样照抄存值，缓存只影响缓存节省。
-            .log(
-                "stored-cache",
-                ("minimax", "claude-sonnet-5"),
-                (1_000_000, 0),
-                (300_000, 100_000),
-                Some(0.0125),
-            )
-            .log(
-                "stored-tiny",
-                ("hermes", "gpt-5"),
-                (10, 10),
-                (0, 0),
-                Some(0.000_000_1),
-            );
-        // 价格表对同一行会算出别的数，照抄才有检验意义。
-        let prices = load_prices(&ledger.app);
-        assert_eq!(
-            estimate_cost(
-                &prices,
-                "opencode",
-                "claude-sonnet-5",
-                1_000_000,
-                1_000_000,
-                0,
-                0
-            ),
-            12.0
-        );
-        let costs = ledger.exported_costs();
-        assert_eq!(costs["stored"], pair("0.5", "0.5"));
-        assert_eq!(costs["stored-cache"], pair("0.0125", "0.0125"));
-        // 两列同一数字格式：f64 的 Display，不用科学计数法。
-        assert_eq!(costs["stored-tiny"], pair("0.0000001", "0.0000001"));
-    }
-
-    #[test]
-    fn csv_estimated_cost_keeps_a_known_zero() {
-        let ledger = test_ledger("zero");
-        ledger
-            .log(
-                "stored-zero",
-                ("opencode", "gpt-5"),
-                (100, 20),
-                (0, 0),
-                Some(0.0),
-            )
-            // 价格表里的真 0：嵌入模型的输出单价是 0，只有输出的记录估出 0。
-            .log(
-                "priced-zero",
-                ("codex", "text-embedding-3-small"),
-                (0, 5_000),
-                (0, 0),
-                None,
-            );
-        let costs = ledger.exported_costs();
-        assert_eq!(costs["stored-zero"], pair("0", "0"));
-        assert_eq!(costs["priced-zero"], pair("", "0"));
-    }
-
-    #[test]
-    fn csv_field_neutralizes_formula_prefixes() {
-        assert_eq!(csv_field("gpt-5"), "gpt-5");
-        assert_eq!(csv_field("a,b"), "\"a,b\"");
-        assert_eq!(csv_field("say \"hi\""), "\"say \"\"hi\"\"\"");
-        assert_eq!(csv_field("=HYPERLINK(\"x\")"), "\"'=HYPERLINK(\"\"x\"\")\"");
-        assert_eq!(csv_field("+1"), "\"'+1\"");
-        assert_eq!(csv_field("-2"), "\"'-2\"");
-        assert_eq!(csv_field("@SUM(A1)"), "\"'@SUM(A1)\"");
-        assert_eq!(csv_field("\tx"), "\"'\tx\"");
-    }
-
-    #[test]
-    fn csv_estimated_cost_is_blank_when_no_price_is_found() {
-        let ledger = test_ledger("unknown");
-        ledger
-            .log(
-                "unpriced",
-                ("hermes", "mystery-model"),
-                (100, 20),
-                (0, 0),
-                None,
-            )
-            .log(
-                "unpriced-stored",
-                ("hermes", "mystery-model"),
-                (100, 20),
-                (0, 0),
-                Some(0.02),
-            )
-            .log(
-                "priced",
-                ("codex", "gpt-5"),
-                (1_000_000, 100_000),
-                (0, 0),
-                None,
-            );
-        // 一张没有 `default`、也没有工具兜底键的表：Hermes 的表外型号查不到任何价格。
-        let prices = json!({ "gpt-5": { "input": 1.25, "output": 10.0 } });
-        let conn = db::get_connection(&db::get_db_path(&ledger.app)).expect("open test database");
-        let (text, count) = ledger_csv(&conn, &prices).expect("build csv");
-        assert_eq!(count, 3);
-        let costs = costs_by_key(&text);
-        // 不可得写空，不写 0（GLB-01）；账本存了费用照样照抄。
-        assert_eq!(costs["unpriced"], pair("", ""));
-        assert_eq!(costs["unpriced-stored"], pair("0.02", "0.02"));
-        assert_eq!(costs["priced"], pair("", "2.25"));
-
-        // 同一条记录在内置表下按 `default` 估算，不留空（看板同一兜底）。
-        let bundled = ledger.exported_costs();
-        assert_eq!(
-            bundled["unpriced"],
-            pair(
-                "",
-                &estimate_cost(
-                    &load_prices(&ledger.app),
-                    "hermes",
-                    "mystery-model",
-                    100,
-                    20,
-                    0,
-                    0
-                )
-                .to_string()
-            )
-        );
-    }
-
-    #[test]
-    fn csv_estimated_cost_is_blank_when_the_value_is_not_finite() {
-        let ledger = test_ledger("non-finite");
-        ledger
-            // 畸形来源金额（`scanner::helpers::to_float` 会把 "inf" 解析成 +∞），
-            // SQLite 按 REAL 原样保存。
-            .log(
-                "stored-inf",
-                ("opencode", "gpt-5"),
-                (100, 20),
-                (0, 0),
-                Some(f64::INFINITY),
-            )
-            .log(
-                "stored-negative-inf",
-                ("hermes", "gpt-5"),
-                (100, 20),
-                (0, 0),
-                Some(f64::NEG_INFINITY),
-            )
-            // NaN 写进 SQLite 即成 NULL：按账本没存费用处理，照常按价格表估算。
-            .log(
-                "stored-nan",
-                ("hermes", "mystery-model"),
-                (100, 20),
-                (0, 0),
-                Some(f64::NAN),
-            )
-            // 负数不可得（R-64）：`cost_usd` 仍照账本原样，新列写空、不再照抄。
-            .log(
-                "stored-negative",
-                ("opencode", "gpt-5"),
-                (100, 20),
-                (0, 0),
-                Some(-0.01),
-            );
-        let prices = load_prices(&ledger.app);
-        let costs = ledger.exported_costs();
-        // `cost_usd` 照账本原样（U-11 不改）；新列不写 `inf`，写空。
-        assert_eq!(costs["stored-inf"], pair("inf", ""));
-        assert_eq!(costs["stored-negative-inf"], pair("-inf", ""));
-        assert_eq!(
-            costs["stored-nan"],
-            pair(
-                "",
-                &estimate_cost(&prices, "hermes", "mystery-model", 100, 20, 0, 0).to_string()
-            )
-        );
-        assert_eq!(costs["stored-negative"], pair("-0.01", ""));
-
-        // 不经 SQLite、直接交给估价器的 NaN 同样写空。
-        let mut estimator = CsvCostEstimator::new(&prices);
-        let nan_row = StatRow {
-            pricing_timestamp: None,
-            id: 1,
-            tool: "opencode".to_string(),
-            model: "gpt-5".to_string(),
-            input_tokens: 100,
-            output_tokens: 20,
-            cached_tokens: 0,
-            cache_write_tokens: 0,
-            cache_write_known: None,
-            usage_provenance: None,
-            timestamp: "2026-09-24 10:00:00".to_string(),
-            session_id: "session".to_string(),
-            cost_usd: Some(f64::NAN),
-            machine_id: "machine".to_string(),
-        };
-        assert_eq!(estimator.estimate(&nan_row), None);
-
-        // 有限的单价也可能乘出溢出：总览合计此时同样是不可得，这一列写空。
-        ledger.log(
-            "overflow",
-            ("codex", "gpt-5"),
-            (1_000_000, 1_000_000),
-            (0, 0),
-            None,
-        );
-        let huge = json!({ "gpt-5": { "input": 1e308, "output": 1e308 } });
-        let conn = db::get_connection(&db::get_db_path(&ledger.app)).expect("open test database");
-        let (text, _) = ledger_csv(&conn, &huge).expect("build csv");
-        assert_eq!(costs_by_key(&text)["overflow"], pair("", ""));
-    }
-
-    #[test]
-    fn csv_estimated_cost_follows_the_current_price_overrides() {
-        let ledger = test_ledger("override");
-        ledger.log(
-            "sonnet",
-            ("claude", "claude-sonnet-5"),
-            (1_000_000, 1_000_000),
-            (0, 0),
-            None,
-        );
-        // 内置价：输入 2、输出 10（美元/百万 Token）。
-        assert_eq!(ledger.exported_costs()["sonnet"], pair("", "12"));
-
-        // 设置页把输入单价改成 3，走价格编辑器同一保存路径。
-        let mut editor = get_prices_impl(&ledger.app).expect("load prices");
-        editor["claude-sonnet-5"]["input"] = json!(3.0);
-        save_prices_impl(&ledger.app, editor).expect("save price override");
-        assert_eq!(ledger.exported_costs()["sonnet"], pair("", "13"));
-    }
-
-    #[test]
-    fn csv_estimated_cost_prices_cache_reads_and_writes_like_the_dashboard() {
-        // 存储口径：cached_tokens 是读写合计，cache_write_tokens 是其中的写入；
-        // 读取 = 合计 − 写入，与看板 `StatRow::cache_read_tokens` 同一口径。
-        let cases = [
-            // 列价：输入 2、缓存读 0.2、缓存写 2.5、输出 10 → 2 + 1 + 0.2 + 1.25。
-            (
-                "listed",
-                ("claude", "claude-sonnet-5"),
-                (1_000_000, 100_000),
-                (1_500_000, 500_000),
-                4.45,
-            ),
-            // 缺缓存价：读按输入 0.8 × 0.1、写按 0.8 × 1.25 → 2M × 0.08 + 1M × 1.0。
-            (
-                "fallback",
-                ("claude", "claude-3-5-haiku"),
-                (0, 0),
-                (3_000_000, 1_000_000),
-                1.16,
-            ),
-            // 只有合计、写入为 0（Codex）：全部按读取计 → 1M × 0.5。
-            (
-                "combined",
-                ("codex", "gpt-5.5"),
-                (0, 0),
-                (1_000_000, 0),
-                0.5,
-            ),
-        ];
-        let ledger = test_ledger("cache");
-        for (key, source, tokens, cache, _) in cases {
-            ledger.log(key, source, tokens, cache, None);
-        }
-        let prices = load_prices(&ledger.app);
-        let costs = ledger.exported_costs();
-        for (key, (tool, model), (input, output), (cached, write), expected) in cases {
-            let (cost_usd, estimate) = &costs[key];
-            assert_eq!(cost_usd, "", "{key}: cost_usd stays blank");
-            let value: f64 = estimate.parse().expect("estimated_cost_usd is a number");
-            assert!(
-                (value - expected).abs() <= 1e-9,
-                "{key}: {value} vs {expected}"
-            );
-            // 与看板逐行估价的参考实现逐位一致。
-            assert_eq!(
-                *estimate,
-                estimate_cost(&prices, tool, model, input, output, cached - write, write)
-                    .to_string(),
-                "{key}"
-            );
-        }
-    }
-
-    #[test]
-    fn csv_estimated_costs_sum_to_the_local_dashboard_total() {
-        use super::stats_perf_tests::{
-            bench_stats_query, build_synthetic_ledger, fixed_now, BenchScope,
-        };
-        // T10.167 的合成账本，带异常值：负的来源费用、写入大于合计的缓存拆分、空型号、
-        // 自动发现的待核价型号与只能走工具兜底的型号。
-        let ledger = build_synthetic_ledger("csv_estimate", 1_200, 0x7196, true);
-        // 再加一条用户价格覆盖：两边读的必须是同一张生效价格表。
-        let mut editor = get_prices_impl(&ledger.app).expect("load prices");
-        editor["claude-opus-4-8"]["input"] = json!(4.5);
-        save_prices_impl(&ledger.app, editor).expect("save price override");
-
-        let result = export_db_csv_impl(&ledger.app).expect("export csv");
-        let text = fs::read_to_string(result["path"].as_str().expect("export path"))
-            .expect("read exported csv");
-        let records = csv_records(&text);
-        let (cost, estimate) = (
-            column(&records[0], "cost_usd"),
-            column(&records[0], "estimated_cost_usd"),
-        );
-        let rows = &records[1..];
-        assert_eq!(rows.len(), ledger.rows);
-        let stored = rows.iter().filter(|row| !row[cost].is_empty()).count();
-        assert!(
-            stored > 0 && stored < rows.len(),
-            "the ledger mixes stored and unstored costs"
-        );
-        let mut estimated_sum = 0.0;
-        let mut stored_sum = 0.0;
-        // R-64（T10.205）：账本存的费用为负或非有限时不可得，不回退到价格表估算——
-        // 内置表虽然总有 `default`，这类行的 `estimated_cost_usd` 仍然留空，不是
-        // “每行都有价”。这样的行同时会把总览合计传染成不可得（同一 `row_price`）。
-        let mut unavailable_rows = 0;
-        for row in rows {
-            if row[estimate].is_empty() {
-                assert!(
-                    row[cost].starts_with('-') || row[cost] == "inf" || row[cost] == "-inf",
-                    "blank estimate without a corrupt stored cost (R-64): cost_usd={:?}",
-                    row[cost]
-                );
-                unavailable_rows += 1;
-                continue;
-            }
-            estimated_sum += row[estimate]
-                .parse::<f64>()
-                .expect("estimated_cost_usd is a number");
-            if !row[cost].is_empty() {
-                stored_sum += row[cost].parse::<f64>().expect("cost_usd is a number");
-            }
-        }
-
-        let stats = get_local_stats_v2_impl_at(
-            &ledger.app,
-            bench_stats_query("all", BenchScope::All),
-            fixed_now(),
-        )
-        .expect("local dashboard stats");
-        let summary = &stats["summary"];
-        assert_eq!(
-            summary["totalRequests"].as_u64(),
-            Some(rows.len() as u64),
-            "the dashboard counts the same rows"
-        );
-        if unavailable_rows > 0 {
-            // 至少一行不可得，总览合计（同一 `row_price`）随之整体不可得（R-64）。
-            assert!(
-                summary["totalCost"].is_null(),
-                "a corrupt stored cost must make the dashboard total unavailable too, got {}",
-                summary["totalCost"]
-            );
-            return;
-        }
-        let dashboard_total = summary["totalCost"].as_f64().expect("dashboard total cost");
-        // 本机统计测试对费用用的同一容差（`cache_savings_tests::assert_close`）。
-        assert!(
-            (estimated_sum - dashboard_total).abs() <= 1e-9,
-            "CSV estimated sum {estimated_sum} vs dashboard total {dashboard_total}"
-        );
-        // 只加 `cost_usd` 对不上看板，这正是新列要补的缺口（T10.186 评审 P2-1）。
-        assert!(
-            (stored_sum - dashboard_total).abs() > 1.0,
-            "stored {stored_sum} vs dashboard {dashboard_total}"
-        );
-    }
-}
-
-pub fn cleanup_db_impl(app: &AppContext, date: String) -> Result<Value, String> {
-    if date.len() != 10 || !date.chars().all(|c| c.is_ascii_digit() || c == '-') {
-        return Err("日期格式必须为 YYYY-MM-DD".to_string());
-    }
-
-    let snapshot_writer = crate::query_snapshot::writer();
-    crate::query_snapshot::invalidate(app.app_data_dir())?;
-    let db_path = db::get_db_path(app);
-    let mut conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
-
-    let cutoff = format!("{} 00:00:00", date);
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    let affected = tx
-        .execute(
-            "DELETE FROM token_logs WHERE timestamp < ?",
-            params![cutoff],
-        )
-        .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())?;
-    drop(conn);
-    drop(snapshot_writer);
-    crate::publish_query_snapshot(app);
-
-    let mut message = format!("成功清理了 {} 条在 {} 之前的记录", affected, date);
-    if affected > 0 {
-        cache::invalidate_all(&db_path);
-        // 删除只会把页面挂到空闲链表上，文件不会变小；清理本来就是用户确认过的
-        // 重操作，顺手回收超过一成的空闲页，用户才能看到“清理”真的释放了磁盘。
-        match db::reclaim_space_if_fragmented(&db_path, CLEANUP_RECLAIM_MIN_FREE_RATIO) {
-            Ok(Some(reclaimed)) => {
-                message.push_str(&format!(
-                    "，并回收了 {} 磁盘空间",
-                    format_megabytes(reclaimed.freed_bytes())
-                ));
-            }
-            Ok(None) => {}
-            Err(error) => {
-                log::warn!("post-cleanup vacuum skipped: {error}");
-                message.push_str("；空间回收未完成，可稍后在“数据库概览”手动回收");
-            }
-        }
-    }
-
-    Ok(json!({ "message": message }))
-}
-
-/// 清理后自动回收的空闲页占比门槛。
-const CLEANUP_RECLAIM_MIN_FREE_RATIO: f64 = 0.10;
-
-pub fn format_megabytes(bytes: u64) -> String {
-    format!("{:.1} MB", bytes as f64 / 1_048_576.0)
-}
-
-/// 用户在设置页显式触发的空间回收；不改数据，因此不动统计缓存。
-pub fn reclaim_db_space_impl(app: &AppContext) -> Result<Value, String> {
-    let db_path = db::get_db_path(app);
-    let reclaimed = db::reclaim_space(&db_path)
-        .map_err(|e| format!("空间回收失败：{e}。若正在扫描或同步，请稍后再试"))?;
-    Ok(json!({
-        "message": format!(
-            "已回收 {}，数据库现为 {}",
-            format_megabytes(reclaimed.freed_bytes()),
-            format_megabytes(reclaimed.after_bytes)
-        ),
-        "beforeBytes": reclaimed.before_bytes,
-        "afterBytes": reclaimed.after_bytes,
-        "freedBytes": reclaimed.freed_bytes(),
-    }))
-}
-
-pub fn reset_local_sync_impl(app: &AppContext) -> Result<Value, String> {
-    let db_path = db::get_db_path(app);
-    let conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
-    let machine_id = fallback_machine_id(&db_path);
-
-    // Query all distinct tools to queue a cloud purge
-    let mut stmt = conn
-        .prepare("SELECT DISTINCT tool FROM token_logs")
-        .map_err(|e| e.to_string())?;
-    let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
-    let mut tools = Vec::new();
-    while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-        let tool: String = row.get(0).map_err(|e| e.to_string())?;
-        tools.push(tool);
-    }
-
-    for tool in tools {
-        conn.execute(
-            "INSERT OR IGNORE INTO pending_cloud_purges (tool, machine_id) VALUES (?1, ?2)",
-            params![tool, machine_id],
-        )
-        .map_err(|e| e.to_string())?;
-    }
-
-    let affected = conn
-        .execute(
-            "UPDATE token_logs SET sync_status = 0, cloud_user_id = NULL, synced_at = NULL",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
-    Ok(json!({
-        "message": format!("本地同步状态重置成功，并已加入云端清理队列，共标记 {} 条历史日志为未同步", affected)
-    }))
-}
-
-/// 刷新扫描后的自动上传。托盘面板「后台同步」关着时不上传（设置页的手动同步不受影响）；
-/// 暂停状态在扫描结束后、真正上传前才读，扫描途中关掉同步同样生效。
-/// 返回是否启动了上传线程。
 fn spawn_post_scan_sync(app: &AppContext) -> bool {
     if crate::settings::background_sync_paused_now(app) {
         return false;
@@ -12654,69 +7088,8 @@ fn spawn_post_scan_sync(app: &AppContext) -> bool {
 }
 
 #[cfg(test)]
-mod post_scan_sync_tests {
-    use super::*;
-
-    #[test]
-    fn sync_paused_during_a_scan_stops_the_post_scan_upload() {
-        let dir = std::env::temp_dir().join(format!(
-            "tokenledger-post-scan-sync-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("system clock")
-                .as_nanos()
-        ));
-        let app = AppContext::for_test(dir.clone());
-        // 扫描开始时同步还开着（旧实现在这里就定下了要不要上传）……
-        assert!(!crate::settings::load_settings(&app).background_sync_paused);
-        // ……扫描途中用户在托盘面板关掉同步，扫描结束后不能再启动上传。
-        crate::settings::update_background_pause(
-            &app,
-            crate::settings::BackgroundPause::Sync,
-            true,
-        )
-        .expect("pause sync");
-        assert!(!spawn_post_scan_sync(&app));
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn sync_paused_while_queued_behind_another_upload_starts_no_new_upload() {
-        let dir = std::env::temp_dir().join(format!(
-            "tokenledger-queued-sync-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("system clock")
-                .as_nanos()
-        ));
-        let app = AppContext::for_test(dir.clone());
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        rt.block_on(async {
-            // 前一次上传占着 singleflight，自动上传排队（此时同步还开着）。
-            let held = acquire_cloud_sync_singleflight().await;
-            let queued_app = app.clone();
-            let queued =
-                tokio::spawn(async move { background_sync_to_supabase_impl(&queued_app).await });
-            tokio::task::yield_now().await;
-            // 排队期间用户暂停同步，然后前一次上传结束、释放锁。
-            crate::settings::update_background_pause(
-                &app,
-                crate::settings::BackgroundPause::Sync,
-                true,
-            )
-            .expect("pause sync");
-            drop(held);
-            // 排队的自动上传拿到锁后看到暂停，不新启动上传（也不会去读云端会话）。
-            assert_eq!(queued.await.expect("join"), Ok(None));
-        });
-        let _ = std::fs::remove_dir_all(dir);
-    }
-}
+#[path = "tests/post_scan_sync_tests.rs"]
+mod post_scan_sync_tests;
 
 pub fn refresh_scan_impl(app: &AppContext) -> Result<Value, String> {
     let result = refresh_scan_with(app, true)?;
@@ -12806,29 +7179,23 @@ pub(crate) fn refresh_scan_with(
     }
 }
 
-// TODO(T7.3b 跟进)：v1 命令移除后本函数暂无调用方，保留待后续统一清理；allow 防止 clippy -D warnings 门禁误伤。
-#[allow(dead_code)]
 pub fn get_stats_impl(app: &AppContext, range: String) -> Result<Value, String> {
     get_local_stats_v2_impl(
         app,
         LocalStatsQuery {
             range,
-            start: None,
-            end: None,
             timezone: "local".to_string(),
-            machines: None,
-            machine: None,
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
             token_mode: Some("effective".to_string()),
+            ..Default::default()
         },
     )
 }
 
-fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::WallStats, String> {
+/// 云端总览响应里「必须是这个形状」的那部分，集中在一处校验。
+///
+/// 这段校验此前直接摊在 `wallstats_from_dashboard_json` 开头（四十行），于是「云端总览响应
+/// 长什么样」这条契约只存在于某个壁纸函数的脑内上下文里。
+fn validate_cloud_dashboard(value: &Value) -> Result<(), String> {
     let root = value
         .as_object()
         .ok_or_else(|| "cloud dashboard response is not an object".to_string())?;
@@ -12869,6 +7236,41 @@ fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::WallStats, 
             ));
         }
     }
+    Ok(())
+}
+
+/// 从 `{ id: { name, total } }` 形状的集合里取「名字 → 总量」，按总量降序、同量按名字升序。
+///
+/// 模型排行与工具分布此前各写了一份一模一样的十二行（只差字段名与上限）。排序规则因此有两个
+/// 副本——改一处忘另一处时，两个榜单的顺序会悄悄不一致。
+fn ranked_totals(collection: Option<&Value>, limit: Option<usize>) -> Vec<(String, i64)> {
+    let mut ranked: Vec<(String, i64)> = collection
+        .and_then(Value::as_object)
+        .map(|entries| {
+            entries
+                .values()
+                .map(|entry| {
+                    (
+                        entry
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unknown")
+                            .to_string(),
+                        entry.get("total").and_then(Value::as_i64).unwrap_or(0),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    if let Some(limit) = limit {
+        ranked.truncate(limit);
+    }
+    ranked
+}
+
+fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::WallStats, String> {
+    validate_cloud_dashboard(value)?;
 
     let today_total = value
         .pointer("/summary/totalTokens")
@@ -12883,45 +7285,9 @@ fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::WallStats, 
             "cloud dashboard response has a non-integer summary.totalRequests".to_string()
         })?;
 
-    let mut model_ranking: Vec<(String, i64)> = value
-        .get("models")
-        .and_then(|v| v.as_object())
-        .map(|m| {
-            m.values()
-                .map(|model| {
-                    (
-                        model
-                            .get("name")
-                            .and_then(|n| n.as_str())
-                            .unwrap_or("unknown")
-                            .to_string(),
-                        model.get("total").and_then(|t| t.as_i64()).unwrap_or(0),
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    model_ranking.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    model_ranking.truncate(5);
+    let model_ranking = ranked_totals(value.get("models"), Some(5));
 
-    let mut tool_distribution: Vec<(String, i64)> = value
-        .get("tools")
-        .and_then(|v| v.as_object())
-        .map(|m| {
-            m.values()
-                .map(|tool| {
-                    (
-                        tool.get("name")
-                            .and_then(|n| n.as_str())
-                            .unwrap_or("unknown")
-                            .to_string(),
-                        tool.get("total").and_then(|t| t.as_i64()).unwrap_or(0),
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    tool_distribution.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let tool_distribution = ranked_totals(value.get("tools"), None);
 
     // trends elements use the "HH:00" key (trend_key for range="today"); each
     // element stores per-tool token sums. System-reserved `__*` fields such as
@@ -13120,6 +7486,36 @@ async fn fetch_cloud_yesterday(
     Ok((total, requests, hourly))
 }
 
+/// 向 `get_yesterday_stats` 发一次 POST：带上 apikey / Bearer / JSON 头，并在发出前后各校验一次
+/// 会话租约（发出前若已被抢占就不发，发出后若已被抢占就不采用结果）。
+///
+/// 此前「新签名」与「退回旧签名」两条路径各写一遍逐字相同的八行。
+/// 少写一个 header 或漏掉一次租约校验，只在「同步期间会话刚好失效」时暴露，
+/// 而那正是最难复现的一类。
+async fn post_yesterday_rpc(
+    app: &AppContext,
+    context: &CloudRpcContext,
+    url: &str,
+    payload: &Value,
+) -> Result<reqwest::Response, String> {
+    context.session_lease.ensure_current(app)?;
+    let response = context
+        .client
+        .post(url)
+        .header("apikey", &context.config.supabase_key)
+        .header(
+            "Authorization",
+            format!("Bearer {}", context.session.access_token),
+        )
+        .header("Content-Type", "application/json")
+        .json(payload)
+        .send()
+        .await
+        .map_err(|e| format!("Cloud yesterday request failed: {}", e))?;
+    context.session_lease.ensure_current(app)?;
+    Ok(response)
+}
+
 /// Slow path for `fetch_cloud_yesterday`: one POST to the
 /// `get_yesterday_stats` RPC. Returns the raw jsonb body so the caller can
 /// cache it verbatim.
@@ -13140,21 +7536,7 @@ async fn fetch_cloud_yesterday_uncached(
         "p_timezone": timezone,
     });
 
-    context.session_lease.ensure_current(app)?;
-    let res = context
-        .client
-        .post(&url)
-        .header("apikey", &context.config.supabase_key)
-        .header(
-            "Authorization",
-            format!("Bearer {}", context.session.access_token),
-        )
-        .header("Content-Type", "application/json")
-        .json(&payload)
-        .send()
-        .await
-        .map_err(|e| format!("Cloud yesterday request failed: {}", e))?;
-    context.session_lease.ensure_current(app)?;
+    let res = post_yesterday_rpc(app, &context, &url, &payload).await?;
 
     if !res.status().is_success() {
         let status = res.status();
@@ -13168,21 +7550,7 @@ async fn fetch_cloud_yesterday_uncached(
                 "p_user": context.session.user_id.clone(),
                 "p_machine": device_filter,
             });
-            context.session_lease.ensure_current(app)?;
-            let legacy_res = context
-                .client
-                .post(&url)
-                .header("apikey", &context.config.supabase_key)
-                .header(
-                    "Authorization",
-                    format!("Bearer {}", context.session.access_token),
-                )
-                .header("Content-Type", "application/json")
-                .json(&legacy_payload)
-                .send()
-                .await
-                .map_err(|e| format!("Cloud yesterday request failed: {}", e))?;
-            context.session_lease.ensure_current(app)?;
+            let legacy_res = post_yesterday_rpc(app, &context, &url, &legacy_payload).await?;
 
             if !legacy_res.status().is_success() {
                 let legacy_status = legacy_res.status();
@@ -13420,11 +7788,13 @@ pub fn perform_wallpaper_update(
     Ok((set_bg_ok, set_ls_ok, returned_path))
 }
 
-// Legacy wrapper retained so the eframe path (now removed) could format
-// its own status JSON. The Tauri command goes through
-// `perform_wallpaper_update` directly via `update_wallpaper_cmd`. Not
-// dead per se, just no longer wired.
-#[allow(dead_code)]
+/// 把 [perform_wallpaper_update] 的结果格式化成给前端的状态 JSON。
+///
+/// 调用方是 `save_settings` 里 macOS 分支：用户改了壁纸设置后立刻应用一次。
+/// 此前这里标着 `#[allow(dead_code)]` 并说「eframe 路径已移除、不再接线」——
+/// 与事实不符：macOS 上它有真实调用方，删掉会让保存设置后不再应用壁纸。
+/// 唯一调用方只在 macOS 编译，所以它也只在 macOS 编译（否则 Windows clippy 报 dead_code）。
+#[cfg(target_os = "macos")]
 pub fn update_wallpaper_impl(app: &AppContext, target: String) -> Result<Value, String> {
     match perform_wallpaper_update(app, &target) {
         Ok((set_bg_ok, set_ls_ok, path)) => Ok(json!({
@@ -13469,7 +7839,7 @@ fn persist_cloud_config_change(
     app: &AppContext,
     existing: CloudConfig,
     mut next: CloudConfig,
-    clear_secure_session: &mut dyn FnMut() -> Result<(), String>,
+    clear_secure_session: &mut cloud_session_store::ClearSecureSession<'_>,
 ) -> Result<Value, String> {
     let identity_changes =
         existing.supabase_url != next.supabase_url || existing.supabase_key != next.supabase_key;
@@ -13505,1890 +7875,8 @@ fn persist_cloud_config_change(
 }
 
 #[cfg(test)]
-mod cloud_config_security_tests {
-    use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    static COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-    fn test_app() -> (AppContext, std::path::PathBuf) {
-        let root = std::env::temp_dir().join(format!(
-            "tokenledger-cloud-key-security-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&root);
-        (AppContext::for_test(root.clone()), root)
-    }
-
-    fn keyring_session_fixture() -> CloudSession {
-        CloudSession {
-            access_token: "fixture-access".to_string(),
-            refresh_token: "fixture-refresh".to_string(),
-            user_id: "fixture-user".to_string(),
-            email: "fixture@example.invalid".to_string(),
-            expires_at: 9_999_999_999,
-        }
-    }
-
-    #[test]
-    fn windows_keyring_current_utf16_session_loads_without_rewrite() {
-        let expected = keyring_session_fixture();
-        let json = serde_json::to_string(&expected).expect("serialize session fixture");
-        let secret = json
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect::<Vec<_>>();
-        let writes = AtomicUsize::new(0);
-        let loaded = decode_and_migrate_keyring_session(&secret, true, &mut |_| {
-            writes.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        })
-        .expect("decode current Windows password encoding");
-
-        assert_eq!(loaded.user_id, expected.user_id);
-        assert_eq!(loaded.refresh_token, expected.refresh_token);
-        assert_eq!(writes.load(Ordering::SeqCst), 0);
-    }
-
-    #[test]
-    fn windows_keyring_legacy_utf8_session_is_validated_and_rewritten_once() {
-        let expected = keyring_session_fixture();
-        let secret = serde_json::to_vec(&expected).expect("serialize legacy session fixture");
-        let writes = AtomicUsize::new(0);
-        let mut migrated_user = String::new();
-        let loaded = decode_and_migrate_keyring_session(&secret, true, &mut |session| {
-            writes.fetch_add(1, Ordering::SeqCst);
-            migrated_user = session.user_id.clone();
-            Ok(())
-        })
-        .expect("migrate legacy Windows UTF-8 credential");
-
-        assert_eq!(loaded.access_token, expected.access_token);
-        assert_eq!(migrated_user, expected.user_id);
-        assert_eq!(writes.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn non_windows_utf8_session_remains_native_and_is_not_rewritten() {
-        let expected = keyring_session_fixture();
-        let secret = serde_json::to_vec(&expected).expect("serialize session fixture");
-        let writes = AtomicUsize::new(0);
-        let loaded = decode_and_migrate_keyring_session(&secret, false, &mut |_| {
-            writes.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        })
-        .expect("decode non-Windows native credential");
-
-        assert_eq!(loaded.email, expected.email);
-        assert_eq!(writes.load(Ordering::SeqCst), 0);
-    }
-
-    #[test]
-    fn keyring_migration_failure_and_invalid_secrets_fail_closed_without_token_leaks() {
-        let expected = keyring_session_fixture();
-        let secret = serde_json::to_vec(&expected).expect("serialize legacy session fixture");
-        let migration_error = decode_and_migrate_keyring_session(&secret, true, &mut |_| {
-            Err("injected keyring migration failure".to_string())
-        })
-        .expect_err("failed migration must not return the legacy session");
-        assert_eq!(migration_error, "injected keyring migration failure");
-
-        let invalid_error = decode_and_migrate_keyring_session(
-            br#"{"access_token":"must-not-leak","refresh_token":"","user_id":"u","email":"","expires_at":1}"#,
-            true,
-            &mut |_| panic!("invalid session must not be rewritten"),
-        )
-        .expect_err("invalid session fields must fail closed");
-        assert_eq!(
-            invalid_error,
-            "stored Supabase session is invalid: credential encoding or JSON shape is unsupported."
-        );
-        assert!(!invalid_error.contains("must-not-leak"));
-    }
-
-    fn service_role_jwt() -> &'static str {
-        "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature"
-    }
-
-    #[test]
-    fn detector_rejects_service_role_but_accepts_publishable_and_legacy_anon() {
-        assert!(is_forbidden_supabase_service_role_key("sb_secret_example"));
-        assert!(is_forbidden_supabase_service_role_key(service_role_jwt()));
-        assert!(!is_forbidden_supabase_service_role_key(
-            "sb_publishable_example"
-        ));
-        assert!(!is_forbidden_supabase_service_role_key(
-            "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.signature"
-        ));
-    }
-
-    #[test]
-    fn save_rejects_service_role_before_any_file_write() {
-        let (app, root) = test_app();
-        let error = save_cloud_config_impl(
-            &app,
-            CloudConfig {
-                supabase_url: "https://example.supabase.co".to_string(),
-                supabase_key: "sb_secret_never-persist".to_string(),
-                session: None,
-            },
-        )
-        .expect_err("service role must fail closed");
-        assert!(error.contains("Service-role"));
-        assert!(!root.join(CLOUD_CONFIG_FILE).exists());
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn loaded_secret_is_scrubbed_on_disk_before_public_ipc_projection() {
-        let (app, root) = test_app();
-        let secret = service_role_jwt();
-        fs::write(
-            root.join(CLOUD_CONFIG_FILE),
-            serde_json::to_vec(&json!({
-                "supabase_url": "https://example.supabase.co",
-                "supabase_key": secret,
-                "session": {
-                    "access_token": "access-never-rendered",
-                    "refresh_token": "refresh-never-rendered",
-                    "user_id": "user",
-                    "email": "user@example.invalid",
-                    "expires_at": 1,
-                }
-            }))
-            .expect("malicious fixture"),
-        )
-        .expect("write malicious config");
-        let mut cleared = false;
-        let scrubbed = load_cloud_config_file_with_forbidden_clear(&app, &mut || {
-            cleared = true;
-            Ok(())
-        })
-        .expect("forbidden config must be scrubbed");
-        assert!(cleared);
-        assert!(scrubbed.supabase_key.is_empty());
-        assert!(scrubbed.session.is_none());
-        let persisted = fs::read_to_string(root.join(CLOUD_CONFIG_FILE)).expect("scrubbed file");
-        assert!(!persisted.contains(secret));
-        assert!(!persisted.contains("access-never-rendered"));
-        let ipc = public_cloud_config_value(&scrubbed);
-        let encoded = serde_json::to_string(&ipc).expect("public config");
-        assert!(!encoded.contains(secret));
-        assert!(!encoded.contains("access-never-rendered"));
-        assert!(!encoded.contains("refresh-never-rendered"));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn save_propagates_corrupt_existing_config_instead_of_overwriting_it() {
-        let (app, root) = test_app();
-        fs::write(root.join(CLOUD_CONFIG_FILE), b"{not-json").expect("corrupt config");
-        let error = save_cloud_config_impl(
-            &app,
-            CloudConfig {
-                supabase_url: "https://new.supabase.co".to_string(),
-                supabase_key: "sb_publishable_new".to_string(),
-                session: None,
-            },
-        )
-        .expect_err("corrupt identity must not become default");
-        assert!(!error.is_empty());
-        assert_eq!(
-            fs::read(root.join(CLOUD_CONFIG_FILE)).unwrap(),
-            b"{not-json"
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn identity_change_stops_quota_and_propagates_keyring_clear_failure() {
-        let (app, root) = test_app();
-        let mut settings = settings::load_settings(&app);
-        settings.quota_snapshot_sync_enabled = true;
-        settings::save_settings_file(&app, &settings).expect("enable fixture sync");
-        let error = persist_cloud_config_change(
-            &app,
-            CloudConfig {
-                supabase_url: "https://old.supabase.co".to_string(),
-                supabase_key: "sb_publishable_old".to_string(),
-                session: None,
-            },
-            CloudConfig {
-                supabase_url: "https://new.supabase.co".to_string(),
-                supabase_key: "sb_publishable_new".to_string(),
-                session: None,
-            },
-            &mut || Err("injected keyring clear failure".to_string()),
-        )
-        .expect_err("identity cleanup failure must propagate");
-        assert_eq!(error, "injected keyring clear failure");
-        assert!(!settings::load_settings(&app).quota_snapshot_sync_enabled);
-        assert!(!root.join(CLOUD_CONFIG_FILE).exists());
-        assert!(matches!(
-            load_cloud_session_gate_state(&app).expect("failed transition stays durable"),
-            CloudSessionGateState::Blocked { .. }
-        ));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn keyring_read_failure_is_cached_until_explicit_status_retry() {
-        let (app, root) = test_app();
-        let coordinator = CloudSessionCoordinator::default();
-        let reads = AtomicUsize::new(0);
-        let mut load = || {
-            let attempt = reads.fetch_add(1, Ordering::SeqCst);
-            Err(if attempt == 0 {
-                "injected keyring read failure"
-            } else {
-                "injected explicit retry failure"
-            }
-            .to_string())
-        };
-        let error = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut load,
-            &mut |_| panic!("save must not run"),
-            &mut || panic!("clear must not run"),
-        )
-        .expect_err("secure storage failure must fail closed");
-        assert_eq!(error, "injected keyring read failure");
-        assert!(!settings::load_settings(&app).quota_snapshot_sync_enabled);
-
-        let repeated = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut load,
-            &mut |_| panic!("save must not run after cached failure"),
-            &mut || panic!("clear must not run after cached failure"),
-        )
-        .expect_err("same account epoch must reuse the safe failure");
-        assert_eq!(repeated, "injected keyring read failure");
-        assert_eq!(reads.load(Ordering::SeqCst), 1);
-
-        let retried = load_cloud_config_file_with_keyring_ops_mode(
-            &app,
-            &coordinator,
-            &mut load,
-            &mut |_| panic!("save must not run after explicit retry"),
-            &mut || panic!("clear must not run after explicit retry"),
-            false,
-            true,
-        )
-        .expect_err("explicit status retry should perform one new secure read");
-        assert_eq!(retried, "injected explicit retry failure");
-        assert_eq!(reads.load(Ordering::SeqCst), 2);
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn superseded_config_load_preserves_new_auth_and_quota_state() {
-        for config_kind in ["missing", "public", "legacy-session"] {
-            let (app, root) = test_app();
-            let coordinator = CloudSessionCoordinator::default();
-            let public_config = CloudConfig {
-                supabase_url: "https://fixture.supabase.co".to_string(),
-                supabase_key: "fixture-public-key".to_string(),
-                session: None,
-            };
-            if config_kind == "legacy-session" {
-                fs::write(
-                    root.join(CLOUD_CONFIG_FILE),
-                    serde_json::to_vec(&json!({
-                        "supabase_url": public_config.supabase_url,
-                        "supabase_key": public_config.supabase_key,
-                        "session": keyring_session_fixture(),
-                    }))
-                    .expect("legacy config bytes"),
-                )
-                .expect("legacy config fixture");
-            } else if config_kind == "public" {
-                save_cloud_config_file(&app, &public_config).expect("public config fixture");
-            }
-            settings::update_quota_snapshot_sync_enabled(&app, true).expect("enable sync fixture");
-            let settings_before = fs::read(root.join("app_settings.json")).expect("settings bytes");
-            let stop_path = root.join("quota_local_stop_v1.json");
-            let stop_before = fs::read(&stop_path).ok();
-            let config_before = fs::read(root.join(CLOUD_CONFIG_FILE)).ok();
-
-            // Status/config request S captured G but has not acquired commit.
-            // Explicit auth B wins that lock and captures G+1 before S resumes.
-            let old_generation = coordinator.current();
-            let auth = coordinator.begin_auth_change(&app).expect("new auth B");
-            let error = load_cloud_config_file_with_keyring_ops_at_generation(
-                &app,
-                &coordinator,
-                &mut || panic!("superseded loader must not read keyring"),
-                &mut |_| panic!("superseded loader must not migrate keyring"),
-                &mut || panic!("superseded loader must not clear keyring"),
-                false,
-                false,
-                old_generation,
-            )
-            .expect_err("old loader is superseded");
-            assert_eq!(error, SESSION_OPERATION_SUPERSEDED);
-            assert_eq!(coordinator.current(), auth.generation);
-            assert!(settings::load_settings(&app).quota_snapshot_sync_enabled);
-            assert_eq!(
-                fs::read(root.join("app_settings.json")).unwrap(),
-                settings_before
-            );
-            assert_eq!(fs::read(&stop_path).ok(), stop_before);
-            assert_eq!(fs::read(root.join(CLOUD_CONFIG_FILE)).ok(), config_before);
-
-            let secure_session = Mutex::new(None);
-            let session = keyring_session_fixture();
-            coordinator
-                .commit_new_session_with_keyring_ops(
-                    &app,
-                    auth,
-                    || Ok(()),
-                    || {
-                        *secure_session.lock().expect("fake keyring") = Some(session.clone());
-                        Ok(())
-                    },
-                )
-                .expect("old loader cannot cancel B keyring commit");
-            assert_eq!(
-                secure_session
-                    .lock()
-                    .expect("fake keyring")
-                    .as_ref()
-                    .map(|session| session.user_id.as_str()),
-                Some(session.user_id.as_str())
-            );
-            assert!(settings::load_settings(&app).quota_snapshot_sync_enabled);
-            assert_eq!(fs::read(&stop_path).ok(), stop_before);
-            let _ = fs::remove_dir_all(root);
-        }
-    }
-
-    #[test]
-    fn current_config_load_secure_storage_failure_still_fails_closed() {
-        for config_kind in ["missing", "public", "legacy-session"] {
-            let (app, root) = test_app();
-            let coordinator = CloudSessionCoordinator::default();
-            if config_kind != "missing" {
-                fs::write(
-                    root.join(CLOUD_CONFIG_FILE),
-                    serde_json::to_vec(&json!({
-                        "supabase_url": "https://fixture.supabase.co",
-                        "supabase_key": "fixture-public-key",
-                        "session": if config_kind == "legacy-session" {
-                            serde_json::to_value(keyring_session_fixture()).unwrap()
-                        } else {
-                            Value::Null
-                        },
-                    }))
-                    .expect("config bytes"),
-                )
-                .expect("config fixture");
-            }
-            settings::update_quota_snapshot_sync_enabled(&app, true).expect("enable sync fixture");
-            let generation_before = coordinator.current();
-            let error = load_cloud_config_file_with_keyring_ops(
-                &app,
-                &coordinator,
-                &mut || Err("injected current keyring denial".to_string()),
-                &mut |_| panic!("failed read must not migrate keyring"),
-                &mut || panic!("failed read must not clear keyring"),
-            )
-            .expect_err("current secure-storage failure");
-            assert_eq!(error, "injected current keyring denial");
-            assert!(coordinator.current() > generation_before);
-            assert!(
-                !settings::load_settings_result(&app)
-                    .expect("persisted settings remain readable after stop")
-                    .quota_snapshot_sync_enabled
-            );
-            assert!(!root.join("quota_sync_binding_v2.json").exists());
-            assert!(!root.join("quota_remote_cache_v2.json").exists());
-            let stopped: Value = serde_json::from_slice(
-                &fs::read(root.join("quota_local_stop_v1.json")).expect("durable quota stop"),
-            )
-            .expect("quota stop bytes");
-            // The stop sentinel is cleared only after disabled settings and
-            // absence of the binding have been verified durably.
-            assert_eq!(stopped["schemaVersion"], 1);
-            assert_eq!(stopped["active"], false);
-            let _ = fs::remove_dir_all(root);
-        }
-    }
-
-    #[test]
-    fn delayed_real_load_error_cannot_fail_closed_a_new_auth_generation() {
-        let (app, root) = test_app();
-        let coordinator = CloudSessionCoordinator::default();
-        settings::update_quota_snapshot_sync_enabled(&app, true).expect("enable sync fixture");
-        let old_generation = coordinator.current();
-        let auth = coordinator.begin_auth_change(&app).expect("new auth B");
-        fail_closed_cloud_session_after_load_error(
-            &app,
-            &coordinator,
-            old_generation,
-            "injected earlier keyring denial",
-        );
-        assert_eq!(coordinator.current(), auth.generation);
-        assert!(settings::load_settings(&app).quota_snapshot_sync_enabled);
-        assert!(!root.join("quota_local_stop_v1.json").exists());
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn durable_keyring_failure_blocks_a_new_coordinator_until_explicit_retry() {
-        let (app, root) = test_app();
-        let first_coordinator = CloudSessionCoordinator::default();
-        let first_error = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &first_coordinator,
-            &mut || Err("injected first process keyring failure".to_string()),
-            &mut |_| panic!("save must not run"),
-            &mut || panic!("clear must not run"),
-        )
-        .expect_err("first keyring read must fail closed");
-        assert_eq!(first_error, "injected first process keyring failure");
-        assert!(root.join(CLOUD_SESSION_KEYRING_FAILURE_FILE).exists());
-
-        let second_coordinator = CloudSessionCoordinator::default();
-        let repeated = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &second_coordinator,
-            &mut || panic!("a new coordinator must honor the durable failure"),
-            &mut |_| panic!("save must not run after durable failure"),
-            &mut || panic!("clear must not run after durable failure"),
-        )
-        .expect_err("a new coordinator must not prompt again");
-        assert_eq!(repeated, CACHED_KEYRING_READ_FAILURE);
-
-        let recovered = load_cloud_config_file_with_keyring_ops_mode(
-            &app,
-            &second_coordinator,
-            &mut || Ok(None),
-            &mut |_| panic!("save must not run during recovery"),
-            &mut || panic!("clear must not run during recovery"),
-            false,
-            true,
-        )
-        .expect("explicit retry should clear the durable failure");
-        assert!(recovered.session.is_none());
-        assert!(!root.join(CLOUD_SESSION_KEYRING_FAILURE_FILE).exists());
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn ready_epoch_session_cache_avoids_repeated_keyring_reads() {
-        let (app, root) = test_app();
-        let coordinator = CloudSessionCoordinator::default();
-        let reads = AtomicUsize::new(0);
-        let expected = CloudSession {
-            access_token: "access".to_string(),
-            refresh_token: "refresh".to_string(),
-            user_id: "user".to_string(),
-            email: "user@example.invalid".to_string(),
-            expires_at: 9_999_999_999,
-        };
-        let mut load = || {
-            reads.fetch_add(1, Ordering::SeqCst);
-            Ok(Some(expected.clone()))
-        };
-        let mut save = |_: &CloudSession| panic!("cache test must not save keyring");
-        let mut clear = || panic!("cache test must not clear keyring");
-
-        let first = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut load,
-            &mut save,
-            &mut clear,
-        )
-        .expect("first secure load");
-        let second = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut load,
-            &mut save,
-            &mut clear,
-        )
-        .expect("same epoch cache hit");
-        assert_eq!(
-            first
-                .session
-                .as_ref()
-                .map(|session| session.user_id.as_str()),
-            Some(expected.user_id.as_str())
-        );
-        assert_eq!(
-            second
-                .session
-                .as_ref()
-                .map(|session| session.access_token.as_str()),
-            Some(expected.access_token.as_str())
-        );
-        assert_eq!(reads.load(Ordering::SeqCst), 1);
-
-        save_cloud_session_gate_state(&app, CloudSessionGateState::Ready { epoch: 1 })
-            .expect("advance durable account epoch");
-        let third = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut load,
-            &mut save,
-            &mut clear,
-        )
-        .expect("new epoch secure reload");
-        assert_eq!(
-            third
-                .session
-                .as_ref()
-                .map(|session| session.refresh_token.as_str()),
-            Some(expected.refresh_token.as_str())
-        );
-        assert_eq!(reads.load(Ordering::SeqCst), 2);
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn blocked_session_gate_hides_keyring_state_from_normal_loads() {
-        let (app, root) = test_app();
-        save_cloud_session_gate(&app, true).expect("block session gate");
-        let coordinator = CloudSessionCoordinator::default();
-        let config = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut || panic!("blocked normal load must not read keyring"),
-            &mut |_| panic!("blocked normal load must not save keyring"),
-            &mut || Ok(()),
-        )
-        .expect("blocked config projection");
-        assert!(config.session.is_none());
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn explicit_sign_out_clears_keyring_even_when_config_is_corrupt() {
-        let (app, root) = test_app();
-        fs::write(root.join(CLOUD_CONFIG_FILE), b"{not-json").expect("corrupt config");
-        save_cloud_session_gate(&app, true).expect("block session gate");
-        let coordinator = CloudSessionCoordinator::default();
-        let attempt = coordinator
-            .begin_sign_out(&app)
-            .expect("claim explicit sign-out");
-        let mut cleared = false;
-        coordinator
-            .complete_sign_out_with_clear(&app, attempt, || {
-                cleared = true;
-                Ok(())
-            })
-            .expect("local sign-out cleanup");
-        coordinator
-            .finish_sign_out_attempt(attempt, true)
-            .expect("finish explicit sign-out");
-        assert!(cleared);
-        assert!(!load_cloud_session_gate(&app).expect("ready gate"));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn general_settings_save_preserves_the_locked_quota_sync_value() {
-        let (app, root) = test_app();
-        let latest = settings::AppSettings {
-            quota_snapshot_sync_enabled: true,
-            ..Default::default()
-        };
-        settings::update_quota_snapshot_sync_enabled(&app, true)
-            .expect("persist authoritative quota sync fixture");
-        let state = Arc::new(Mutex::new(latest));
-        let incoming = settings::AppSettings::default();
-        let (_, saved) =
-            persist_general_settings_change(&app, &state, incoming).expect("save general settings");
-        assert!(saved.quota_snapshot_sync_enabled);
-        assert!(settings::load_settings(&app).quota_snapshot_sync_enabled);
-        assert!(
-            state
-                .lock()
-                .expect("settings state")
-                .quota_snapshot_sync_enabled
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn cloud_cache_identity_isolated_by_origin_and_user() {
-        let first = cloud_cache_identity("https://project.supabase.co", "user-a");
-        let second = cloud_cache_identity("https://project.supabase.co", "user-b");
-        let third = cloud_cache_identity("https://other.supabase.co", "user-a");
-        assert_ne!(first, second);
-        assert_ne!(first, third);
-        assert!(!first.contains("user-a"));
-        assert!(!first.contains("supabase"));
-    }
-
-    #[test]
-    fn keyring_read_failure_scrubs_a_legacy_plaintext_session_first() {
-        let (app, root) = test_app();
-        fs::write(
-            root.join(CLOUD_CONFIG_FILE),
-            serde_json::to_vec(&json!({
-                "supabase_url": "https://example.supabase.co",
-                "supabase_key": "sb_publishable_example",
-                "session": {
-                    "access_token": "legacy-access",
-                    "refresh_token": "legacy-refresh",
-                    "user_id": "legacy-user",
-                    "email": "legacy@example.invalid",
-                    "expires_at": 42,
-                }
-            }))
-            .expect("legacy fixture"),
-        )
-        .expect("write legacy fixture");
-        let coordinator = CloudSessionCoordinator::default();
-        let error = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut || Err("injected keyring read failure".to_string()),
-            &mut |_| panic!("save must not run"),
-            &mut || Ok(()),
-        )
-        .expect_err("secure storage failure must fail closed");
-        assert_eq!(error, "injected keyring read failure");
-        let persisted: Value = serde_json::from_slice(
-            &fs::read(root.join(CLOUD_CONFIG_FILE)).expect("scrubbed config"),
-        )
-        .expect("valid scrubbed config");
-        assert!(persisted.get("session").is_none());
-        assert!(!persisted.to_string().contains("legacy-access"));
-        assert!(!persisted.to_string().contains("legacy-refresh"));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn legacy_plaintext_session_is_not_returned_when_keyring_migration_fails() {
-        let (app, root) = test_app();
-        fs::write(
-            root.join(CLOUD_CONFIG_FILE),
-            serde_json::to_vec(&json!({
-                "supabase_url": "https://example.supabase.co",
-                "supabase_key": "sb_publishable_example",
-                "session": {
-                    "access_token": "legacy-access",
-                    "refresh_token": "legacy-refresh",
-                    "user_id": "legacy-user",
-                    "email": "legacy@example.invalid",
-                    "expires_at": 42,
-                }
-            }))
-            .expect("legacy fixture"),
-        )
-        .expect("write legacy fixture");
-        let coordinator = CloudSessionCoordinator::default();
-        let mut save_attempted = false;
-        let error = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut || Ok(None),
-            &mut |_| {
-                save_attempted = true;
-                Err("injected keyring write failure".to_string())
-            },
-            &mut || Ok(()),
-        )
-        .expect_err("plaintext session must never be used as fallback auth");
-        assert!(save_attempted);
-        assert_eq!(error, "injected keyring write failure");
-        let persisted: Value = serde_json::from_slice(
-            &fs::read(root.join(CLOUD_CONFIG_FILE)).expect("scrubbed config"),
-        )
-        .expect("valid scrubbed config");
-        assert!(persisted.get("session").is_none());
-        assert!(!persisted.to_string().contains("legacy-access"));
-        assert!(!persisted.to_string().contains("legacy-refresh"));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn public_cloud_config_projection_ignores_legacy_session_without_keyring_access() {
-        let (app, root) = test_app();
-        fs::write(
-            root.join(CLOUD_CONFIG_FILE),
-            serde_json::to_vec(&json!({
-                "supabase_url": "https://example.supabase.co/",
-                "supabase_key": "sb_publishable_fixture",
-                "session": {
-                    "access_token": "legacy-access-never-read",
-                    "refresh_token": "legacy-refresh-never-read",
-                    "user_id": "fixture-user",
-                    "email": "fixture@example.invalid",
-                    "expires_at": 42,
-                }
-            }))
-            .expect("public config fixture"),
-        )
-        .expect("write public config fixture");
-
-        let public = get_cloud_config_impl(&app).expect("public config must not need keyring");
-        assert_eq!(public["supabase_url"], "https://example.supabase.co");
-        assert_eq!(public["supabase_key"], "sb_publishable_fixture");
-        assert!(!public.to_string().contains("legacy-access-never-read"));
-        assert!(!public.to_string().contains("fixture@example.invalid"));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn public_cloud_config_projection_fail_closes_service_role_key_without_keyring_access() {
-        let (app, root) = test_app();
-        fs::write(
-            root.join(CLOUD_CONFIG_FILE),
-            serde_json::to_vec(&json!({
-                "supabase_url": "https://example.supabase.co",
-                "supabase_key": service_role_jwt()
-            }))
-            .expect("service-role public config fixture"),
-        )
-        .expect("write service-role public config fixture");
-
-        let public = get_cloud_config_impl(&app).expect("service-role projection must fail closed");
-        assert_eq!(public["supabase_url"], "https://example.supabase.co");
-        assert_eq!(public["supabase_key"], "");
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn retired_project_migration_propagates_cleanup_failure_and_stops_quota() {
-        let (app, root) = test_app();
-        fs::write(
-            root.join(CLOUD_CONFIG_FILE),
-            serde_json::to_vec(&json!({
-                "supabase_url": "https://legacyretiredprojectref.supabase.co",
-                "supabase_key": "sb_publishable_legacy"
-            }))
-            .expect("retired project fixture"),
-        )
-        .expect("write retired project fixture");
-        let mut settings = settings::load_settings(&app);
-        settings.quota_snapshot_sync_enabled = true;
-        settings::save_settings_file(&app, &settings).expect("enable fixture sync");
-        let coordinator = CloudSessionCoordinator::default();
-        let error = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut || Ok(None),
-            &mut |_| Ok(()),
-            &mut || Err("injected retired-project clear failure".to_string()),
-        )
-        .expect_err("retired project cleanup must not report success");
-        assert_eq!(error, "injected retired-project clear failure");
-        assert!(!settings::load_settings(&app).quota_snapshot_sync_enabled);
-        let persisted = fs::read_to_string(root.join(CLOUD_CONFIG_FILE)).expect("old config");
-        assert!(persisted.contains("legacyretiredprojectref"));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn invalidation_prevents_a_late_refresh_commit() {
-        let coordinator = CloudSessionCoordinator::default();
-        let refresh_generation = coordinator.current();
-        coordinator
-            .invalidate(|| Ok(()))
-            .expect("sign-out invalidation");
-        let mut committed = false;
-        let error = coordinator
-            .replace_if_current(refresh_generation, || {
-                committed = true;
-                Ok(())
-            })
-            .expect_err("late refresh must be superseded");
-        assert_eq!(error, SESSION_OPERATION_SUPERSEDED);
-        assert!(!committed);
-    }
-
-    #[test]
-    fn sign_out_entry_invalidation_prevents_a_late_refresh_commit() {
-        let coordinator = CloudSessionCoordinator::default();
-        let refresh_generation = coordinator.current();
-        coordinator.invalidate_claims();
-        let mut committed = false;
-        let error = coordinator
-            .replace_if_current(refresh_generation, || {
-                committed = true;
-                Ok(())
-            })
-            .expect_err("sign-out entry must supersede a late refresh");
-        assert_eq!(error, SESSION_OPERATION_SUPERSEDED);
-        assert!(!committed);
-    }
-
-    #[test]
-    fn remote_logout_finishes_before_the_cross_process_gate_reopens() {
-        let source = include_str!("mod.rs");
-        let orchestration = source
-            .split_once("prepare_for_sign_out_with_config(")
-            .expect("sign-out quota cleanup call")
-            .1;
-        let remote_logout = orchestration
-            .find("best_effort_remote_logout(captured_config.as_ref()).await")
-            .expect("bounded remote logout call");
-        let ready_transition = orchestration
-            .find("session_coordinator.complete_sign_out(&app, sign_out_attempt)")
-            .expect("local clear and ready transition");
-        assert!(
-            remote_logout < ready_transition,
-            "the captured-session logout must finish while the durable gate is still blocked"
-        );
-    }
-
-    #[test]
-    fn remote_logout_is_scoped_to_the_captured_session() {
-        let url = supabase_local_logout_url("https://example.supabase.co/")
-            .expect("valid local logout URL");
-        assert_eq!(url.path(), "/auth/v1/logout");
-        assert_eq!(url.query(), Some("scope=local"));
-    }
-
-    #[test]
-    fn sign_out_gate_failure_propagates_without_starting_cleanup() {
-        let coordinator = CloudSessionCoordinator::default();
-        let cleanup_calls = AtomicUsize::new(0);
-        let error = coordinator
-            .begin_sign_out_with_gate(|_| Err("injected durable gate failure".to_string()))
-            .expect_err("missing crash tombstone must reject sign-out entry");
-        assert_eq!(error, "injected durable gate failure");
-        assert!(!coordinator.sign_out_in_progress.load(Ordering::SeqCst));
-        assert_eq!(coordinator.sign_out_attempt.load(Ordering::SeqCst), 0);
-        assert!(coordinator.session_blocked.load(Ordering::SeqCst));
-        assert_eq!(cleanup_calls.load(Ordering::SeqCst), 0);
-
-        let retry = coordinator
-            .begin_sign_out_with_gate(|_| {
-                cleanup_calls.fetch_add(1, Ordering::SeqCst);
-                Ok(())
-            })
-            .expect("a deliberate retry can claim the released flight");
-        assert_eq!(cleanup_calls.load(Ordering::SeqCst), 1);
-        coordinator
-            .finish_sign_out_attempt(retry, false)
-            .expect("finish retry fixture");
-    }
-
-    #[test]
-    fn concurrent_sign_out_entries_are_process_single_flight() {
-        let coordinator = CloudSessionCoordinator::default();
-        let start = std::sync::Barrier::new(2);
-        let gate_writes = AtomicUsize::new(0);
-        let attempts = Mutex::new(Vec::new());
-        let failures = AtomicUsize::new(0);
-        std::thread::scope(|scope| {
-            for _ in 0..2 {
-                scope.spawn(|| {
-                    start.wait();
-                    match coordinator.begin_sign_out_with_gate(|_| {
-                        gate_writes.fetch_add(1, Ordering::SeqCst);
-                        Ok(())
-                    }) {
-                        Ok(attempt) => attempts.lock().expect("attempts").push(attempt),
-                        Err(error) => {
-                            assert_eq!(error, SIGN_OUT_ALREADY_IN_PROGRESS);
-                            failures.fetch_add(1, Ordering::SeqCst);
-                        }
-                    }
-                });
-            }
-        });
-        let attempts = attempts.into_inner().expect("attempts");
-        assert_eq!(attempts.len(), 1);
-        assert_eq!(failures.load(Ordering::SeqCst), 1);
-        assert_eq!(gate_writes.load(Ordering::SeqCst), 1);
-        coordinator
-            .finish_sign_out_attempt(attempts[0], false)
-            .expect("finish winning flight");
-    }
-
-    #[test]
-    fn stale_sign_out_attempt_cannot_clear_a_new_session_commit() {
-        let (app, root) = test_app();
-        let coordinator = CloudSessionCoordinator::default();
-        let attempt = coordinator.begin_sign_out(&app).expect("begin sign-out");
-        coordinator
-            .complete_sign_out_with_clear(&app, attempt, || Ok(()))
-            .expect("clear old session");
-        coordinator
-            .finish_sign_out_attempt(attempt, true)
-            .expect("finish old sign-out");
-
-        let auth_claim = coordinator.begin_auth_change(&app).expect("new auth claim");
-        let mut new_session_present = false;
-        coordinator
-            .replace_if_current(auth_claim.generation, || {
-                new_session_present = true;
-                Ok(())
-            })
-            .expect("commit new session fixture");
-
-        let mut stale_clear_called = false;
-        let error = coordinator
-            .complete_sign_out_with_clear(&app, attempt, || {
-                stale_clear_called = true;
-                Ok(())
-            })
-            .expect_err("old attempt must not clear a newer session");
-        assert_eq!(error, SESSION_OPERATION_SUPERSEDED);
-        assert!(new_session_present);
-        assert!(!stale_clear_called);
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn new_auth_attempt_fences_older_keyring_commits_with_or_without_same_config_save() {
-        for save_same_config in [false, true] {
-            for older_returns_first in [false, true] {
-                let (app, root) = test_app();
-                let coordinator = CloudSessionCoordinator::default();
-                let config = CloudConfig {
-                    supabase_url: "https://fixture.supabase.co".to_string(),
-                    supabase_key: "fixture-public-key".to_string(),
-                    session: None,
-                };
-                save_cloud_config_file(&app, &config).expect("public config fixture");
-                let secure_session = Mutex::new(None::<CloudSession>);
-                let reads = AtomicUsize::new(0);
-                let mut load_secure = || {
-                    reads.fetch_add(1, Ordering::SeqCst);
-                    Ok(secure_session.lock().expect("secure session").clone())
-                };
-                coordinator
-                    .load_session_for_ready_epoch(&app, &mut load_secure, false)
-                    .expect("initial cached empty session");
-                let old = coordinator.begin_auth_change(&app).expect("auth A");
-                if save_same_config {
-                    persist_cloud_config_change(&app, config.clone(), config, &mut || {
-                        panic!("same config must not clear secure storage")
-                    })
-                    .expect("save unchanged config during auth A");
-                }
-                let current = coordinator.begin_auth_change(&app).expect("auth B");
-                assert!(current.generation > old.generation);
-                assert_eq!(current.gate_epoch, old.gate_epoch);
-                coordinator
-                    .load_session_for_ready_epoch(&app, &mut load_secure, false)
-                    .expect("auth entry retains cached session");
-                assert_eq!(reads.load(Ordering::SeqCst), 1);
-
-                let stale_mutations = AtomicUsize::new(0);
-                let reject_old = || {
-                    assert_eq!(
-                        coordinator
-                            .commit_new_session_with_keyring_ops(
-                                &app,
-                                old,
-                                || {
-                                    stale_mutations.fetch_add(1, Ordering::SeqCst);
-                                    Ok(())
-                                },
-                                || {
-                                    stale_mutations.fetch_add(1, Ordering::SeqCst);
-                                    Ok(())
-                                },
-                            )
-                            .expect_err("auth A cannot mutate keyring after auth B starts"),
-                        SESSION_OPERATION_SUPERSEDED
-                    );
-                };
-                if older_returns_first {
-                    reject_old();
-                }
-                let expected = keyring_session_fixture();
-                coordinator
-                    .commit_new_session_with_keyring_ops(
-                        &app,
-                        current,
-                        || {
-                            *secure_session.lock().expect("secure session") = None;
-                            Ok(())
-                        },
-                        || {
-                            *secure_session.lock().expect("secure session") =
-                                Some(expected.clone());
-                            Ok(())
-                        },
-                    )
-                    .expect("auth B commits its session");
-                if !older_returns_first {
-                    reject_old();
-                }
-                assert_eq!(stale_mutations.load(Ordering::SeqCst), 0);
-                let loaded = coordinator
-                    .load_session_for_ready_epoch(&app, &mut load_secure, false)
-                    .expect("read committed B instead of cached empty session")
-                    .expect("B session");
-                assert_eq!(loaded.user_id, expected.user_id);
-                assert_eq!(reads.load(Ordering::SeqCst), 2);
-                let _ = fs::remove_dir_all(root);
-            }
-        }
-    }
-
-    #[test]
-    fn concurrent_auth_entries_have_one_current_generation() {
-        let (app, root) = test_app();
-        let coordinator = CloudSessionCoordinator::default();
-        let start = std::sync::Barrier::new(2);
-        let claims = Mutex::new(Vec::new());
-        std::thread::scope(|scope| {
-            for _ in 0..2 {
-                scope.spawn(|| {
-                    start.wait();
-                    let claim = coordinator.begin_auth_change(&app).expect("auth entry");
-                    claims.lock().expect("claims").push(claim);
-                });
-            }
-        });
-        let claims = claims.into_inner().expect("claims");
-        assert_ne!(claims[0].generation, claims[1].generation);
-        assert_eq!(
-            claims
-                .iter()
-                .filter(|claim| coordinator.ensure_auth_claim_current(&app, **claim).is_ok())
-                .count(),
-            1
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn same_config_save_preserves_inflight_auth_and_cached_session() {
-        let (app, root) = test_app();
-        let coordinator = CloudSessionCoordinator::default();
-        let session = keyring_session_fixture();
-        let config = CloudConfig {
-            supabase_url: "https://fixture.supabase.co".to_string(),
-            supabase_key: "fixture-public-key".to_string(),
-            session: Some(session.clone()),
-        };
-        save_cloud_config_file(&app, &config).expect("public config fixture");
-        let reads = AtomicUsize::new(0);
-        let mut load_secure = || {
-            reads.fetch_add(1, Ordering::SeqCst);
-            Ok(Some(session.clone()))
-        };
-        coordinator
-            .load_session_for_ready_epoch(&app, &mut load_secure, false)
-            .expect("cache existing session");
-        let auth = coordinator.begin_auth_change(&app).expect("auth entry");
-        persist_cloud_config_change(&app, config.clone(), config, &mut || {
-            panic!("same config must not clear secure storage")
-        })
-        .expect("save unchanged config");
-        coordinator
-            .ensure_auth_claim_current(&app, auth)
-            .expect("same config does not cancel auth");
-        let loaded = coordinator
-            .load_session_for_ready_epoch(&app, &mut load_secure, false)
-            .expect("cached session migrates to auth generation")
-            .expect("existing session retained");
-        assert_eq!(loaded.access_token, session.access_token);
-        assert_eq!(reads.load(Ordering::SeqCst), 1);
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn new_auth_attempt_preserves_keyring_failure_suppression_and_fences_signup_confirmation() {
-        let (app, root) = test_app();
-        let coordinator = CloudSessionCoordinator::default();
-        let reads = AtomicUsize::new(0);
-        let mut load_secure = || {
-            reads.fetch_add(1, Ordering::SeqCst);
-            Err("injected keyring denial".to_string())
-        };
-        assert!(coordinator
-            .load_session_for_ready_epoch(&app, &mut load_secure, false)
-            .is_err());
-        let old = coordinator.begin_auth_change(&app).expect("auth A");
-        let current = coordinator.begin_auth_change(&app).expect("auth B");
-        assert_eq!(current.gate_epoch, old.gate_epoch);
-        assert!(coordinator
-            .load_session_for_ready_epoch(&app, &mut load_secure, false)
-            .is_err());
-        assert_eq!(reads.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            finish_sign_up_response(
-                &app,
-                &coordinator,
-                old,
-                &json!({ "user": { "id": "fixture-user" } }),
-                |_| panic!("obsolete confirmation must not persist a session"),
-            )
-            .expect_err("auth B also supersedes auth A email confirmation"),
-            SESSION_OPERATION_SUPERSEDED
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn another_process_durable_gate_supersedes_an_old_session_lease() {
-        let (app_a, root) = test_app();
-        let app_b = AppContext::for_test(root.clone());
-        save_cloud_session_gate(&app_a, false).expect("ready shared gate");
-        let process_a = Box::leak(Box::new(CloudSessionCoordinator::default()));
-        let lease = process_a
-            .begin_session_use(&app_a)
-            .expect("old process lease");
-        let process_b = CloudSessionCoordinator::default();
-        let attempt = process_b
-            .begin_sign_out(&app_b)
-            .expect("other process sign-out");
-
-        // Process A's atomics and generation are unchanged; only the shared
-        // durable tombstone can invalidate this old request.
-        assert!(process_a.ensure_current(lease.generation).is_ok());
-        assert_eq!(
-            lease
-                .ensure_current(&app_a)
-                .expect_err("durable gate must win"),
-            SESSION_OPERATION_SUPERSEDED
-        );
-        process_b
-            .finish_sign_out_attempt(attempt, false)
-            .expect("finish other-process fixture");
-        drop(lease);
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn cross_process_sign_out_blocks_auth_entry_and_late_auth_commit() {
-        let (app_a, root) = test_app();
-        let app_b = AppContext::for_test(root.clone());
-        save_cloud_session_gate(&app_a, false).expect("ready shared gate");
-        let process_a = CloudSessionCoordinator::default();
-        let process_b = CloudSessionCoordinator::default();
-
-        // Simulate an auth request that started while the gate was ready. Its
-        // network request is deliberately outside the cross-process lock.
-        let old_auth_claim = process_b
-            .begin_auth_change(&app_b)
-            .expect("auth starts before sign-out");
-        let sign_out = process_a
-            .begin_sign_out(&app_a)
-            .expect("process A owns sign-out");
-        assert_eq!(
-            process_b
-                .begin_auth_change(&app_b)
-                .expect_err("active sign-out blocks new auth"),
-            SESSION_OPERATION_SUPERSEDED
-        );
-
-        let keyring_mutations = AtomicUsize::new(0);
-        assert_eq!(
-            process_b
-                .commit_new_session_with_keyring_ops(
-                    &app_b,
-                    old_auth_claim,
-                    || {
-                        keyring_mutations.fetch_add(1, Ordering::SeqCst);
-                        Ok(())
-                    },
-                    || {
-                        keyring_mutations.fetch_add(1, Ordering::SeqCst);
-                        Ok(())
-                    },
-                )
-                .expect_err("late auth commit cannot reopen an active sign-out"),
-            SESSION_OPERATION_SUPERSEDED
-        );
-        assert_eq!(keyring_mutations.load(Ordering::SeqCst), 0);
-
-        process_a
-            .complete_sign_out_with_clear(&app_a, sign_out, || Ok(()))
-            .expect("owner completes sign-out");
-        process_a
-            .finish_sign_out_attempt(sign_out, true)
-            .expect("finish sign-out fixture");
-        assert!(!load_cloud_session_gate(&app_a).expect("ready gate"));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn project_identity_change_fences_an_older_cross_process_auth_claim() {
-        let (app_a, root) = test_app();
-        let app_b = AppContext::for_test(root.clone());
-        save_cloud_session_gate(&app_a, false).expect("ready shared gate");
-        let old_config = CloudConfig {
-            supabase_url: "https://old.supabase.co".to_string(),
-            supabase_key: "sb_publishable_old".to_string(),
-            session: None,
-        };
-        let new_config = CloudConfig {
-            supabase_url: "https://new.supabase.co".to_string(),
-            supabase_key: "sb_publishable_new".to_string(),
-            session: None,
-        };
-        save_cloud_config_file(&app_a, &old_config).expect("persist old identity");
-        let process_a = CloudSessionCoordinator::default();
-        let process_b = CloudSessionCoordinator::default();
-        let old_auth_claim = process_a
-            .begin_auth_change(&app_a)
-            .expect("process A auth starts on old project");
-        let secure_session = Arc::new(Mutex::new(Some("old")));
-        let for_clear = secure_session.clone();
-
-        process_b
-            .commit_cloud_identity_change_with_ops(
-                &app_b,
-                move || {
-                    *for_clear.lock().expect("secure session") = None;
-                    Ok(())
-                },
-                || save_cloud_config_file(&app_b, &new_config),
-            )
-            .expect("process B changes project identity");
-
-        let ready = load_cloud_session_gate_state(&app_a).expect("ready changed identity");
-        assert!(matches!(ready, CloudSessionGateState::Ready { .. }));
-        assert!(ready.epoch() > old_auth_claim.gate_epoch);
-        let persisted: CloudConfig = serde_json::from_slice(
-            &fs::read(root.join(CLOUD_CONFIG_FILE)).expect("new identity file"),
-        )
-        .expect("valid new identity");
-        assert_eq!(persisted.supabase_url, new_config.supabase_url);
-        assert_eq!(persisted.supabase_key, new_config.supabase_key);
-        assert_eq!(*secure_session.lock().expect("secure session"), None);
-
-        let stale_mutations = AtomicUsize::new(0);
-        assert_eq!(
-            process_a
-                .commit_new_session_with_keyring_ops(
-                    &app_a,
-                    old_auth_claim,
-                    || {
-                        stale_mutations.fetch_add(1, Ordering::SeqCst);
-                        Ok(())
-                    },
-                    || {
-                        stale_mutations.fetch_add(1, Ordering::SeqCst);
-                        Ok(())
-                    },
-                )
-                .expect_err("old-project auth cannot overwrite the new identity"),
-            SESSION_OPERATION_SUPERSEDED
-        );
-        assert_eq!(stale_mutations.load(Ordering::SeqCst), 0);
-        assert_eq!(*secure_session.lock().expect("secure session"), None);
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn signup_confirmation_response_is_fenced_after_sign_out_or_config_change() {
-        for change_config in [false, true] {
-            let (app, root) = test_app();
-            let coordinator = CloudSessionCoordinator::default();
-            let claim = coordinator.begin_auth_change(&app).expect("signup claim");
-            let confirmation = json!({ "user": { "id": "fixture-user" } });
-            let current = finish_sign_up_response(&app, &coordinator, claim, &confirmation, |_| {
-                panic!("confirmation must not persist a session")
-            })
-            .expect("current email confirmation");
-            assert_eq!(current["success"], true);
-            if change_config {
-                // Another process changes the durable epoch without changing
-                // the first process's atomic generation.
-                let other_process = CloudSessionCoordinator::default();
-                other_process
-                    .commit_cloud_identity_change_with_ops(&app, || Ok(()), || Ok(()))
-                    .expect("new project identity");
-            } else {
-                let attempt = coordinator.begin_sign_out(&app).expect("start sign-out");
-                coordinator
-                    .complete_sign_out_with_clear(&app, attempt, || Ok(()))
-                    .expect("finish local sign-out");
-                coordinator
-                    .finish_sign_out_attempt(attempt, true)
-                    .expect("release sign-out");
-            }
-            let error = finish_sign_up_response(&app, &coordinator, claim, &confirmation, |_| {
-                panic!("obsolete response must not persist a session")
-            })
-            .expect_err("late confirmation is obsolete");
-            assert_eq!(error, SESSION_OPERATION_SUPERSEDED);
-            let _ = fs::remove_dir_all(root);
-        }
-    }
-
-    #[test]
-    fn failed_project_identity_persist_keeps_gate_blocked_and_old_config_intact() {
-        let (app_a, root) = test_app();
-        let app_b = AppContext::for_test(root.clone());
-        save_cloud_session_gate(&app_a, false).expect("ready shared gate");
-        let old_config = CloudConfig {
-            supabase_url: "https://old.supabase.co".to_string(),
-            supabase_key: "sb_publishable_old".to_string(),
-            session: None,
-        };
-        save_cloud_config_file(&app_a, &old_config).expect("persist old identity");
-        let old_bytes = fs::read(root.join(CLOUD_CONFIG_FILE)).expect("old identity bytes");
-        let process_b = CloudSessionCoordinator::default();
-        let secure_session = Arc::new(Mutex::new(Some("old")));
-        let for_clear = secure_session.clone();
-        let persist_calls = AtomicUsize::new(0);
-
-        let error = process_b
-            .commit_cloud_identity_change_with_ops(
-                &app_b,
-                move || {
-                    *for_clear.lock().expect("secure session") = None;
-                    Ok(())
-                },
-                || {
-                    persist_calls.fetch_add(1, Ordering::SeqCst);
-                    Err::<(), _>("injected config persist failure".to_string())
-                },
-            )
-            .expect_err("identity persist failure must propagate");
-
-        assert_eq!(error, "injected config persist failure");
-        assert_eq!(persist_calls.load(Ordering::SeqCst), 1);
-        assert_eq!(*secure_session.lock().expect("secure session"), None);
-        assert_eq!(
-            fs::read(root.join(CLOUD_CONFIG_FILE)).expect("old identity retained"),
-            old_bytes
-        );
-        let gate = load_cloud_session_gate_state(&app_a).expect("durable failure gate");
-        assert!(matches!(
-            gate,
-            CloudSessionGateState::Blocked {
-                owner_nonce: Some(_),
-                ..
-            }
-        ));
-        assert!(gate.has_active_lease(cloud_session_gate_now()));
-        assert!(process_b.session_blocked.load(Ordering::SeqCst));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn completed_cross_process_sign_out_fences_old_auth_refresh_and_cloud_commits() {
-        let (app_a, root) = test_app();
-        let app_b = AppContext::for_test(root.clone());
-        save_cloud_session_gate(&app_a, false).expect("ready shared gate");
-
-        let auth_process = Box::leak(Box::new(CloudSessionCoordinator::default()));
-        let refresh_process = Box::leak(Box::new(CloudSessionCoordinator::default()));
-        let cloud_process = Box::leak(Box::new(CloudSessionCoordinator::default()));
-        let sign_out_process = CloudSessionCoordinator::default();
-        let old_auth_claim = auth_process
-            .begin_auth_change(&app_a)
-            .expect("old auth starts at ready epoch");
-        let old_refresh_lease = refresh_process
-            .begin_session_use(&app_a)
-            .expect("old refresh lease");
-        let old_cloud_lease = cloud_process
-            .begin_session_use(&app_a)
-            .expect("old cloud lease");
-        let old_epoch = old_cloud_lease.gate_epoch;
-        let secure_session = Arc::new(Mutex::new(Some("old")));
-
-        let sign_out = sign_out_process
-            .begin_sign_out(&app_b)
-            .expect("process B begins sign-out");
-        let for_sign_out = secure_session.clone();
-        sign_out_process
-            .complete_sign_out_with_clear(&app_b, sign_out, move || {
-                *for_sign_out.lock().expect("secure session") = None;
-                Ok(())
-            })
-            .expect("process B clears old session");
-        sign_out_process
-            .finish_sign_out_attempt(sign_out, true)
-            .expect("process B finishes sign-out");
-        let ready_epoch = load_cloud_session_gate_state(&app_b)
-            .expect("ready gate after sign-out")
-            .epoch();
-        assert!(ready_epoch > old_epoch);
-        assert_eq!(*secure_session.lock().expect("secure session"), None);
-
-        let auth_mutations = AtomicUsize::new(0);
-        assert_eq!(
-            auth_process
-                .commit_new_session_with_keyring_ops(
-                    &app_a,
-                    old_auth_claim,
-                    || {
-                        auth_mutations.fetch_add(1, Ordering::SeqCst);
-                        Ok(())
-                    },
-                    || {
-                        auth_mutations.fetch_add(1, Ordering::SeqCst);
-                        Ok(())
-                    },
-                )
-                .expect_err("old auth cannot commit after completed sign-out"),
-            SESSION_OPERATION_SUPERSEDED
-        );
-        assert_eq!(auth_mutations.load(Ordering::SeqCst), 0);
-
-        let refresh_mutations = AtomicUsize::new(0);
-        assert_eq!(
-            refresh_process
-                .commit_new_session_with_keyring_ops(
-                    &app_a,
-                    AuthChangeClaim {
-                        generation: old_refresh_lease.generation,
-                        gate_epoch: old_refresh_lease.gate_epoch,
-                    },
-                    || {
-                        refresh_mutations.fetch_add(1, Ordering::SeqCst);
-                        Ok(())
-                    },
-                    || {
-                        refresh_mutations.fetch_add(1, Ordering::SeqCst);
-                        Ok(())
-                    },
-                )
-                .expect_err("old refresh cannot resurrect the cleared session"),
-            SESSION_OPERATION_SUPERSEDED
-        );
-        assert_eq!(refresh_mutations.load(Ordering::SeqCst), 0);
-
-        let cloud_committed = AtomicBool::new(false);
-        assert_eq!(
-            old_cloud_lease
-                .commit_if_current(&app_a, || {
-                    cloud_committed.store(true, Ordering::SeqCst);
-                    Ok(())
-                })
-                .expect_err("old cloud lease cannot commit after gate returns ready"),
-            SESSION_OPERATION_SUPERSEDED
-        );
-        assert!(!cloud_committed.load(Ordering::SeqCst));
-        assert_eq!(*secure_session.lock().expect("secure session"), None);
-
-        let recovery_claim = auth_process
-            .begin_auth_change(&app_a)
-            .expect("new explicit auth captures the new ready epoch");
-        let for_recovery_clear = secure_session.clone();
-        let for_recovery_save = secure_session.clone();
-        auth_process
-            .commit_new_session_with_keyring_ops(
-                &app_a,
-                recovery_claim,
-                move || {
-                    *for_recovery_clear.lock().expect("secure session") = None;
-                    Ok(())
-                },
-                move || {
-                    *for_recovery_save.lock().expect("secure session") = Some("new");
-                    Ok(())
-                },
-            )
-            .expect("new explicit auth may recover after sign-out");
-        assert_eq!(*secure_session.lock().expect("secure session"), Some("new"));
-
-        drop(old_refresh_lease);
-        drop(old_cloud_lease);
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn legacy_blocked_gate_allows_only_explicit_epoch_advancing_recovery() {
-        let (app, root) = test_app();
-        save_cloud_session_gate(&app, true).expect("legacy blocked marker");
-        let coordinator: &'static CloudSessionCoordinator =
-            Box::leak(Box::new(CloudSessionCoordinator::default()));
-        assert!(coordinator.begin_session_use(&app).is_err());
-
-        let claim = coordinator
-            .begin_auth_change(&app)
-            .expect("explicit auth may take over ownerless legacy marker");
-        assert_eq!(claim.gate_epoch, 0);
-        coordinator
-            .commit_new_session_with_keyring_ops(&app, claim, || Ok(()), || Ok(()))
-            .expect("legacy recovery commit");
-        assert!(matches!(
-            load_cloud_session_gate_state(&app).expect("recovered ready gate"),
-            CloudSessionGateState::Ready { epoch } if epoch >= 2
-        ));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn cross_process_double_sign_out_has_one_unexpired_owner() {
-        let (app_a, root) = test_app();
-        let app_b = AppContext::for_test(root.clone());
-        save_cloud_session_gate(&app_a, false).expect("ready shared gate");
-        let process_a = CloudSessionCoordinator::default();
-        let process_b = CloudSessionCoordinator::default();
-
-        let start = std::sync::Barrier::new(2);
-        let winners = Mutex::new(Vec::new());
-        let failures = AtomicUsize::new(0);
-        std::thread::scope(|scope| {
-            for (index, coordinator, app) in [(0, &process_a, &app_a), (1, &process_b, &app_b)] {
-                let start = &start;
-                let winners = &winners;
-                let failures = &failures;
-                scope.spawn(move || {
-                    start.wait();
-                    match coordinator.begin_sign_out(app) {
-                        Ok(attempt) => winners
-                            .lock()
-                            .expect("cross-process winners")
-                            .push((index, attempt)),
-                        Err(error) => {
-                            assert_eq!(error, SIGN_OUT_ALREADY_IN_PROGRESS);
-                            failures.fetch_add(1, Ordering::SeqCst);
-                        }
-                    }
-                });
-            }
-        });
-        let winners = winners.into_inner().expect("cross-process winners");
-        assert_eq!(winners.len(), 1);
-        assert_eq!(failures.load(Ordering::SeqCst), 1);
-        let (winner_index, winner) = winners[0];
-        let (winning_process, winning_app) = if winner_index == 0 {
-            (&process_a, &app_a)
-        } else {
-            (&process_b, &app_b)
-        };
-        let clears = AtomicUsize::new(0);
-        winning_process
-            .complete_sign_out_with_clear(winning_app, winner, || {
-                clears.fetch_add(1, Ordering::SeqCst);
-                Ok(())
-            })
-            .expect("winning owner clears keyring");
-        winning_process
-            .finish_sign_out_attempt(winner, true)
-            .expect("finish winning sign-out");
-        assert_eq!(clears.load(Ordering::SeqCst), 1);
-        assert!(!load_cloud_session_gate(&app_b).expect("ready gate"));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn expired_sign_out_allows_auth_takeover_and_old_owner_cannot_clear_new_session() {
-        let (app_a, root) = test_app();
-        let app_b = AppContext::for_test(root.clone());
-        save_cloud_session_gate(&app_a, false).expect("ready shared gate");
-        let process_a = CloudSessionCoordinator::default();
-        let process_b = CloudSessionCoordinator::default();
-        let old_attempt = process_a
-            .begin_sign_out(&app_a)
-            .expect("old process begins sign-out");
-
-        with_cloud_session_gate_lock(&app_b, || {
-            let gate = load_cloud_session_gate_state(&app_b)?;
-            assert!(gate.is_owned_by(old_attempt.owner_nonce));
-            let now = cloud_session_gate_now();
-            save_cloud_session_gate_state(
-                &app_b,
-                CloudSessionGateState::Blocked {
-                    epoch: gate.epoch(),
-                    owner_nonce: Some(old_attempt.owner_nonce),
-                    blocked_at: Some(now - CLOUD_SESSION_GATE_LEASE_MILLIS),
-                    lease_expires_at: Some(now - 1),
-                },
-            )
-        })
-        .expect("expire abandoned owner lease");
-
-        let auth_claim = process_b
-            .begin_auth_change(&app_b)
-            .expect("expired owner permits explicit auth recovery");
-        let secure_session = Arc::new(Mutex::new(Some("old")));
-        let for_clear = secure_session.clone();
-        let for_save = secure_session.clone();
-        process_b
-            .commit_new_session_with_keyring_ops(
-                &app_b,
-                auth_claim,
-                move || {
-                    *for_clear.lock().expect("secure session") = None;
-                    Ok(())
-                },
-                move || {
-                    *for_save.lock().expect("secure session") = Some("new");
-                    Ok(())
-                },
-            )
-            .expect("explicit auth takes over expired gate");
-
-        let stale_clear_called = AtomicBool::new(false);
-        assert_eq!(
-            process_a
-                .complete_sign_out_with_clear(&app_a, old_attempt, || {
-                    stale_clear_called.store(true, Ordering::SeqCst);
-                    *secure_session.lock().expect("secure session") = None;
-                    Ok(())
-                })
-                .expect_err("old owner cannot clear the new auth session"),
-            SESSION_OPERATION_SUPERSEDED
-        );
-        assert!(!stale_clear_called.load(Ordering::SeqCst));
-        assert_eq!(*secure_session.lock().expect("secure session"), Some("new"));
-        process_a
-            .finish_sign_out_attempt(old_attempt, false)
-            .expect("retire superseded local attempt");
-        assert!(!load_cloud_session_gate(&app_a).expect("auth takeover opens gate"));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn expired_blocked_gate_self_heals_to_ready_without_explicit_auth() {
-        let (app, root) = test_app();
-        let now = cloud_session_gate_now();
-        // A crash/interrupted sign-out two minutes ago left a durable Blocked
-        // record whose lease has since expired (lease window stays within the
-        // 60s validator bound).
-        save_cloud_session_gate_state(
-            &app,
-            CloudSessionGateState::Blocked {
-                epoch: 5,
-                owner_nonce: Some(1),
-                blocked_at: Some(now - 120_000),
-                lease_expires_at: Some(now - 60_000),
-            },
-        )
-        .expect("persist expired blocked gate");
-
-        let coordinator = CloudSessionCoordinator::default();
-        assert!(
-            !coordinator.is_session_blocked(&app),
-            "expired blocked lease must self-heal instead of forcing re-login"
-        );
-        match load_cloud_session_gate_state(&app).expect("healed gate persists") {
-            CloudSessionGateState::Ready { epoch } => {
-                assert_eq!(epoch, 5, "self-heal must not advance the epoch")
-            }
-            other => panic!("expected Ready gate after self-heal, got {other:?}"),
-        }
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn expired_blocked_gate_restores_default_config_and_keyring_session() {
-        let (app, root) = test_app();
-        let now = cloud_session_gate_now();
-        save_cloud_session_gate_state(
-            &app,
-            CloudSessionGateState::Blocked {
-                epoch: 9,
-                owner_nonce: Some(7),
-                blocked_at: Some(now - 120_000),
-                lease_expires_at: Some(now - 60_000),
-            },
-        )
-        .expect("persist expired blocked gate");
-
-        let expected_config = default_cloud_config();
-        let expected_session = CloudSession {
-            access_token: "access".to_string(),
-            refresh_token: "refresh".to_string(),
-            user_id: "user".to_string(),
-            email: "user@example.invalid".to_string(),
-            expires_at: 9_999_999_999,
-        };
-        let reads = AtomicUsize::new(0);
-        let coordinator = CloudSessionCoordinator::default();
-        let config = load_cloud_config_file_with_keyring_ops(
-            &app,
-            &coordinator,
-            &mut || {
-                reads.fetch_add(1, Ordering::SeqCst);
-                Ok(Some(expected_session.clone()))
-            },
-            &mut |_| panic!("restoring an existing session must not rewrite keyring"),
-            &mut || panic!("restoring an existing session must not clear keyring"),
-        )
-        .expect("expired gate restores the configured session");
-
-        assert_eq!(config.supabase_url, expected_config.supabase_url);
-        assert_eq!(config.supabase_key, expected_config.supabase_key);
-        // 开源发行版不内置任何默认云端项目：默认配置为空，用户须显式配置自己的
-        // Supabase 项目。若发行方需要自带默认值，改 cloud.defaults.json 即可。
-        assert!(
-            config.supabase_url.is_empty() && config.supabase_key.is_empty(),
-            "the shipped defaults must not point at any cloud project"
-        );
-        assert!(!is_forbidden_supabase_service_role_key(
-            &config.supabase_key
-        ));
-        assert_eq!(
-            config
-                .session
-                .as_ref()
-                .map(|session| (session.user_id.as_str(), session.email.as_str())),
-            Some((
-                expected_session.user_id.as_str(),
-                expected_session.email.as_str()
-            ))
-        );
-        assert_eq!(reads.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            load_cloud_session_gate_state(&app).expect("healed gate persists"),
-            CloudSessionGateState::Ready { epoch: 9 }
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn active_blocked_gate_stays_blocked_and_is_not_rewritten() {
-        let (app, root) = test_app();
-        let now = cloud_session_gate_now();
-        save_cloud_session_gate_state(
-            &app,
-            CloudSessionGateState::Blocked {
-                epoch: 7,
-                owner_nonce: Some(1),
-                blocked_at: Some(now),
-                lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
-            },
-        )
-        .expect("persist actively leased blocked gate");
-
-        let coordinator = CloudSessionCoordinator::default();
-        assert!(
-            coordinator.is_session_blocked(&app),
-            "an in-progress sign-out lease must still fail closed"
-        );
-        assert!(
-            load_cloud_session_gate_state(&app)
-                .expect("gate unchanged")
-                .is_blocked(),
-            "an active lease must not be overwritten by the check"
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn legacy_ownerless_blocked_marker_stays_fail_closed() {
-        let (app, root) = test_app();
-        save_cloud_session_gate(&app, true).expect("legacy blocked marker");
-        let coordinator = CloudSessionCoordinator::default();
-        assert!(
-            coordinator.is_session_blocked(&app),
-            "ownerless legacy marker must keep normal loads blocked"
-        );
-        assert!(
-            load_cloud_session_gate(&app).expect("marker unchanged"),
-            "legacy marker must not be rewritten by the check"
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn cloud_send_error_kind_retryability_matches_classification_policy() {
-        assert!(CloudSendErrorKind::Connect.is_retryable());
-        assert!(CloudSendErrorKind::Timeout.is_retryable());
-        assert!(CloudSendErrorKind::Network.is_retryable());
-        assert!(!CloudSendErrorKind::Other.is_retryable());
-    }
-
-    #[test]
-    fn cloud_http_retry_backoff_grows_bounded_and_never_overflows() {
-        assert_eq!(
-            cloud_http_retry_backoff(0),
-            std::time::Duration::from_millis(CLOUD_HTTP_RETRY_BASE_MILLIS),
-            "first retry waits exactly the base delay"
-        );
-        let mut previous = cloud_http_retry_backoff(0);
-        for attempt in 1..=8 {
-            let next = cloud_http_retry_backoff(attempt);
-            assert!(
-                next > previous,
-                "backoff must grow monotonically (attempt {attempt})"
-            );
-            previous = next;
-        }
-        let huge = cloud_http_retry_backoff(usize::MAX);
-        assert!(
-            huge.as_millis() > 0,
-            "saturating arithmetic must keep extreme attempts usable"
-        );
-    }
-
-    #[test]
-    fn refresh_rotation_is_single_flight_and_followers_share_success() {
-        let coordinator = CloudSessionCoordinator::default();
-        let generation = coordinator.current();
-        let participants = 8;
-        let claimed = std::sync::Barrier::new(participants);
-        let leaders = AtomicUsize::new(0);
-        let observations = AtomicUsize::new(0);
-        std::thread::scope(|scope| {
-            for _ in 0..participants {
-                scope.spawn(|| {
-                    let mut claim = coordinator
-                        .claim_refresh(generation)
-                        .expect("shared refresh claim");
-                    claimed.wait();
-                    if claim.is_leader() {
-                        leaders.fetch_add(1, Ordering::SeqCst);
-                        claim
-                            .publish(Ok(CloudConfig {
-                                supabase_url: "https://example.supabase.co".to_string(),
-                                supabase_key: "sb_publishable_example".to_string(),
-                                session: Some(CloudSession {
-                                    access_token: "rotated-access".to_string(),
-                                    refresh_token: "rotated-refresh".to_string(),
-                                    user_id: "user-a".to_string(),
-                                    email: "a@example.invalid".to_string(),
-                                    expires_at: 9_999_999_999,
-                                }),
-                            }))
-                            .expect("publish shared rotation");
-                    }
-                    loop {
-                        if let Some(result) = coordinator
-                            .refresh_result(generation, claim.flight_id)
-                            .expect("flight remains while participants hold claims")
-                        {
-                            let config = result.expect("shared refresh success");
-                            assert_eq!(
-                                config.session.expect("rotated session").access_token,
-                                "rotated-access"
-                            );
-                            observations.fetch_add(1, Ordering::SeqCst);
-                            break;
-                        }
-                        std::thread::yield_now();
-                    }
-                });
-            }
-        });
-        assert_eq!(leaders.load(Ordering::SeqCst), 1);
-        assert_eq!(observations.load(Ordering::SeqCst), participants);
-        assert!(coordinator
-            .refresh_state
-            .lock()
-            .expect("refresh state")
-            .flights
-            .is_empty());
-    }
-
-    #[test]
-    fn sign_out_reports_only_local_cleanup_failure_without_cloud_deletion_claims() {
-        let response = merge_supabase_sign_out_result(
-            Some("remote warning".to_string()),
-            true,
-            Err("injected local cleanup failure".to_string()),
-        );
-        assert_eq!(response["signedOut"], false);
-        assert_eq!(response["localSignOutError"], true);
-        assert_eq!(response["quotaCleanupPending"], true);
-        assert!(response["message"]
-            .as_str()
-            .expect("safe message")
-            .contains("额度同步停止状态未能安全保存"));
-        assert!(!response["message"]
-            .as_str()
-            .expect("safe message")
-            .contains("远端"));
-        assert!(!response
-            .to_string()
-            .contains("injected local cleanup failure"));
-    }
-}
+#[path = "tests/cloud_config_security_tests.rs"]
+mod cloud_config_security_tests;
 
 pub async fn get_cloud_status_impl(app: &AppContext) -> Result<Value, String> {
     let config = load_cloud_config_file_for_status_check(app)?;
@@ -15769,224 +8257,260 @@ pub async fn background_sync_to_supabase_impl(app: &AppContext) -> Result<Option
         .map(Some)
 }
 
-async fn sync_to_supabase_locked(
+/// 一次云端同步的完整上下文（草案见 `docs/architecture/sync-session-design.md`）。
+///
+/// 构造它就意味着「已经拿到单飞守卫」；阶段函数接收 `&SyncSession` 即可，不必再各传五六个
+/// 位置参数。`app` 不在里面：它是进程级句柄、按引用传，不属于某一次同步的状态。
+pub struct SyncSession {
+    db_path: std::path::PathBuf,
+    config: CloudConfig,
+    session: CloudSession,
+    session_lease: CloudSessionUseLease,
+    fallback_machine: String,
+    history_guard: sync_history_guard::HistoryGuard,
+    /// 单飞守卫。**声明在最后**：Rust 按声明顺序析构字段，放最后才是最后释放——
+    /// 其它字段（尤其是 `session_lease`）都还活着的时候，别的同步进不来。
+    _flight: tokio::sync::MutexGuard<'static, ()>,
+}
+
+impl SyncSession {
+    /// 取得本次同步的全部上下文。调用方必须先持有单飞守卫。
+    async fn begin(
+        app: &AppContext,
+        flight: tokio::sync::MutexGuard<'static, ()>,
+    ) -> Result<Self, String> {
+        let (config, session_lease) = acquire_current_cloud_session(app).await?;
+        let session = config
+            .session
+            .clone()
+            .ok_or_else(|| "Please sign in to Supabase first.".to_string())?;
+        let db_path = db::get_db_path(app);
+        db::init_db(&db_path).map_err(|e| e.to_string())?;
+        let fallback_machine = fallback_machine_id(&db_path);
+        let history_guard = sync_history_guard::HistoryGuard::load(&db_path)?;
+        Ok(Self {
+            db_path,
+            config,
+            session,
+            session_lease,
+            fallback_machine,
+            history_guard,
+            _flight: flight,
+        })
+    }
+}
+
+/// 一行待上传的原始记录（同步管线内部用）。
+struct RawLog {
+    id: i64,
+    tool: String,
+    model: String,
+    input_tokens: i64,
+    output_tokens: i64,
+    cached_tokens: i64,
+    cache_write_tokens: i64,
+    timestamp: String,
+    cost_usd: Option<f64>,
+    machine_id: String,
+    sync_status: i32,
+    cloud_user_id: Option<String>,
+    sync_revision: i64,
+    cache_write_known: Option<bool>,
+}
+
+/// 把待上传的行分批推上去。
+///
+/// 里面那三层 `if` 不是重试策略，是**版本兼容策略**：旧云端不认识新列（`cache_write_tokens` /
+/// `cache_write_known` / `gateway_requests`），于是把那一列从 payload 里摘掉、整批再试一次。
+/// 降级状态是本次上传内的局部状态——一次同步里它只会单向退化，不会恢复。
+///
+/// 每次网络等待前后都查一次租约：上传中途切了账号就整笔放弃，不能把 A 账号的数据写进 B 账号。
+async fn upload_sync_logs(
     app: &AppContext,
-    _sync_flight: tokio::sync::MutexGuard<'static, ()>,
-) -> Result<Value, String> {
-    let (config, session_lease) = acquire_current_cloud_session(app).await?;
-    let session = config
-        .session
-        .clone()
-        .ok_or_else(|| "Please sign in to Supabase first.".to_string())?;
-    let db_path = db::get_db_path(app);
-    db::init_db(&db_path).map_err(|e| e.to_string())?;
-    let fallback_machine = fallback_machine_id(&db_path);
-    let history_guard = sync_history_guard::HistoryGuard::load(&db_path)?;
-    // Before anything is uploaded under the device id: rows old versions
-    // uploaded under the hostname move to it (once per account).
-    let moved_count =
-        device_cloud_move::move_legacy_cloud_rows(app, &db_path, &config, &session, &session_lease)
-            .await?;
-    let shared = match peer_shared_cloud::sync(
-        app,
-        &db_path,
-        &config,
-        &session,
-        &session_lease,
-        &fallback_machine,
-    )
-    .await
-    {
-        Ok(outcome) => outcome,
-        Err(error) => {
-            session_lease.ensure_current(app)?;
-            peer_shared_cloud::Outcome {
-                changed: 0,
-                warning: Some(error),
+    sync: &SyncSession,
+    client: &reqwest::Client,
+    url: &str,
+    sync_logs: &[Value],
+) -> Result<(), String> {
+    let mut include_cache_write = true;
+    let mut include_cache_provenance = true;
+    let mut include_gateway_requests = true;
+    for chunk in sync_logs.chunks(SYNC_BATCH_SIZE) {
+        loop {
+            sync.session_lease.ensure_current(app)?;
+            let payload: Vec<Value> = chunk
+                .iter()
+                .map(|log| {
+                    let mut cloned = log.clone();
+                    let obj = cloned.as_object_mut().unwrap();
+                    obj.remove("raw_ids");
+                    if !include_cache_write {
+                        obj.remove("cache_write_tokens");
+                    }
+                    if !include_cache_provenance {
+                        obj.remove("cache_write_known");
+                    }
+                    if !include_gateway_requests {
+                        obj.remove("gateway_requests");
+                    }
+                    cloned
+                })
+                .collect();
+
+            let res = client
+                .post(url)
+                .header("apikey", &sync.config.supabase_key)
+                .header(
+                    "Authorization",
+                    format!("Bearer {}", sync.session.access_token),
+                )
+                .header("Content-Type", "application/json")
+                .header("Prefer", "resolution=merge-duplicates,return=minimal")
+                .header(
+                    "x-tokenledger-cache-provenance",
+                    if include_cache_provenance { "1" } else { "0" },
+                )
+                .json(&payload)
+                .send()
+                .await
+                .map_err(|e| format!("Cloud sync failed: {}", e))?;
+            sync.session_lease.ensure_current(app)?;
+
+            if res.status().is_success() {
+                break;
             }
-        }
-    };
-    let has_pending_work = {
-        let conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
-        conn.query_row(
-            PENDING_SYNC_WORK_SQL,
-            params![&session.user_id, &fallback_machine],
-            |row| row.get::<_, bool>(0),
-        )
-        .map_err(|e| e.to_string())?
-    };
-    // dashboard-stats-v2 §2.5: hours touched by the gateway are uploaded from
-    // the merged rows. While a Codex rebuild purge is pending they wait, so a
-    // merged hour never interleaves with the purge and its re-upload.
-    let mut gateway_hours =
-        gateway_cloud::collect_hours(&db_path, &session.user_id, &fallback_machine)?;
-    history_guard.retain_complete_hours(&mut gateway_hours);
-    let gateway_deferred =
-        !gateway_hours.is_empty() && codex_rebuild_pending(&db_path, &fallback_machine)?;
-    let mut gateway_state = gateway_cloud::load_state(&db_path);
-    let gateway_dirty = !gateway_deferred
-        && gateway_cloud::plan(
-            &gateway_hours,
-            &gateway_state,
-            &session.user_id,
-            &fallback_machine,
-            &|_| 0.0,
-        )
-        .has_work();
-    if !has_pending_work && !gateway_dirty && moved_count == 0 && shared.changed == 0 {
-        session_lease.ensure_current(app)?;
-        return Ok(json!({
-            "success": true,
-            "message": if history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
-            "synced_count": 0,
-            "purged_count": 0,
-            "summary_refreshed": false,
-            "history_pending": history_guard.pending(),
-            "warning": history_guard.warning(shared.warning.as_deref())
-        }));
-    }
-    let prices = load_prices(app);
-    backfill_null_costs(&db_path, &prices)?;
-    // One-time cloud purges queued by schema upgrades (e.g. the v2 Claude
-    // dedup rebuild): delete this machine's rows for the tool from the cloud
-    // before re-pushing corrected aggregates, otherwise the stale inflated
-    // rows would remain alongside the rebuilt ones.
-    let purged_count = if history_guard.pending() {
-        // A tool-wide delete could destroy older gateway hours we cannot reconstruct.
-        // Keep its intent queued; complete newer hours can still be upserted below.
-        0
-    } else {
-        process_pending_cloud_purges(
-            app,
-            &db_path,
-            &fallback_machine,
-            &config,
-            &session,
-            &session_lease,
-        )
-        .await?
-    };
-    if purged_count > 0 {
-        // A purge removed rows the state says were uploaded.
-        gateway_state = gateway_cloud::CloudState::default();
-    }
-    // Backfill is a local revision too. Capture gateway receipt revisions only
-    // after it completes, so an ordinary first upload needs no second pass.
-    let mut gateway_hours =
-        gateway_cloud::collect_hours(&db_path, &session.user_id, &fallback_machine)?;
-    history_guard.retain_complete_hours(&mut gateway_hours);
-    let gateway_deferred =
-        !gateway_hours.is_empty() && codex_rebuild_pending(&db_path, &fallback_machine)?;
-
-    struct RawLog {
-        id: i64,
-        tool: String,
-        model: String,
-        input_tokens: i64,
-        output_tokens: i64,
-        cached_tokens: i64,
-        cache_write_tokens: i64,
-        timestamp: String,
-        cost_usd: Option<f64>,
-        machine_id: String,
-        sync_status: i32,
-        cloud_user_id: Option<String>,
-        sync_revision: i64,
-        cache_write_known: Option<bool>,
-    }
-
-    use scanner_sync::Bucket as AggKey;
-
-    let mut raw_logs = Vec::new();
-    let dirty;
-    {
-        let mut conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
-        let tx = conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-            .map_err(|e| e.to_string())?;
-        if !scanner_sync::gateway_snapshot_matches(&tx, &gateway_hours, &fallback_machine)
-            .map_err(|e| e.to_string())?
-        {
-            return Err("扫描数据在同步准备期间发生变化，请重试同步。".to_string());
-        }
-        let mut deferred_hours = history_guard.deferred_hours(&tx)?;
-        if gateway_deferred {
-            deferred_hours.extend(gateway_hours.keys().cloned());
-        }
-        dirty =
-            scanner_sync::dirty_snapshot(&tx, &session.user_id, &fallback_machine, &deferred_hours)
-                .map_err(|e| e.to_string())?;
-        let mut stmt = tx.prepare(RAW_SYNC_LOGS_SQL).map_err(|e| e.to_string())?;
-        let mut rows = stmt
-            .query(params![&session.user_id, &fallback_machine])
-            .map_err(|e| e.to_string())?;
-
-        while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-            let timestamp: String = row.get(7).map_err(|e| e.to_string())?;
-            if !history_guard.allows(&gateway_cloud::hour_bucket(&timestamp)) {
+            let status = res.status();
+            let body = res.text().await.unwrap_or_default();
+            sync.session_lease.ensure_current(app)?;
+            if include_cache_provenance && body.contains("cache_write_known") {
+                include_cache_provenance = false;
                 continue;
             }
-            raw_logs.push(RawLog {
-                id: row.get(0).map_err(|e| e.to_string())?,
-                tool: row.get(1).map_err(|e| e.to_string())?,
-                model: row.get(2).map_err(|e| e.to_string())?,
-                input_tokens: row.get(3).map_err(|e| e.to_string())?,
-                output_tokens: row.get(4).map_err(|e| e.to_string())?,
-                cached_tokens: row.get(5).map_err(|e| e.to_string())?,
-                cache_write_tokens: row.get(6).map_err(|e| e.to_string())?,
-                timestamp,
-                cost_usd: row.get(8).map_err(|e| e.to_string())?,
-                machine_id: row.get(9).map_err(|e| e.to_string())?,
-                sync_status: row.get(10).map_err(|e| e.to_string())?,
-                cloud_user_id: row.get(11).map_err(|e| e.to_string())?,
-                sync_revision: row.get(12).map_err(|e| e.to_string())?,
-                cache_write_known: row.get(13).map_err(|e| e.to_string())?,
-            });
+            if include_cache_write && body.contains("cache_write_tokens") {
+                log::warn!(
+                "Cloud schema predates cache_write_tokens; retrying without the column. Apply the repository migrations (`supabase db push`, see supabase/README.md) to enable split cache sync; supabase/schema.sql is a stale baseline and must not be executed directly."
+            );
+                include_cache_write = false;
+                include_cache_provenance = false;
+                continue;
+            }
+            if include_gateway_requests && body.contains("gateway_requests") {
+                log::warn!(
+                "Cloud schema predates gateway_requests; retrying without the column. Apply the repository migrations (see supabase/README.md) to record gateway provenance."
+            );
+                include_gateway_requests = false;
+                continue;
+            }
+            return Err(supabase_api_error(status, body));
         }
-        drop(rows);
-        drop(stmt);
-        let gateway_ids = gateway_hours
-            .values()
-            .flatten()
-            .filter(|r| !r.gateway && !gateway_deferred)
-            .map(|r| r.id);
-        scanner_sync::remember_sending(
-            &tx,
-            &session.user_id,
-            &fallback_machine,
-            raw_logs
-                .iter()
-                .filter(|r| !deferred_hours.contains(&gateway_cloud::hour_bucket(&r.timestamp)))
-                .map(|r| r.id)
-                .chain(gateway_ids),
-        )
-        .map_err(|e| e.to_string())?;
-        session_lease.commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
     }
+    Ok(())
+}
 
-    let gateway_skip_hours: HashSet<String> = gateway_hours.keys().cloned().collect();
-    let gateway_plan = (!gateway_deferred).then(|| {
-        gateway_cloud::plan(
-            &gateway_hours,
-            &gateway_state,
-            &session.user_id,
-            &fallback_machine,
-            &|row: &gateway_cloud::HourRow| {
-                row.cost_usd.unwrap_or_else(|| {
-                    estimate_cost_at(
-                        &prices,
-                        &row.tool,
-                        &row.model,
-                        &row.timestamp,
-                        row.input_tokens,
-                        row.output_tokens,
-                        (row.cached_tokens - row.cache_write_tokens).max(0),
-                        row.cache_write_tokens,
-                    )
-                })
-            },
-        )
-    });
+/// 在一个 Immediate 事务里取出本次要上传的原始行，并登记「正在发送」。
+///
+/// 事务里做三件事，缺一件都会让「上传后再标记已同步」出现窗口：
+///
+/// 1. **快照一致性检查**：扫描数据在同步准备期间变过就整体失败重试，避免把半新半旧的行传上去；
+/// 2. 算 deferred 小时（历史待核对 + 网关延后）并读 dirty 标记；
+/// 3. 读原始行、`remember_sending` 登记，然后**带租约提交**——提交前用户切了账号就整笔放弃。
+///
+/// 三件事必须同一个事务：拆开就等于放弃「一次同步看到的是同一个快照」这条性质。
+fn collect_raw_sync_logs(
+    app: &AppContext,
+    sync: &SyncSession,
+    gateway_hours: &BTreeMap<String, Vec<gateway_cloud::HourRow>>,
+    gateway_deferred: bool,
+) -> Result<(Vec<RawLog>, scanner_sync::DirtySnapshot), String> {
+    let mut raw_logs = Vec::new();
+    let mut conn = db::get_connection(&sync.db_path).map_err(|e| e.to_string())?;
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    if !scanner_sync::gateway_snapshot_matches(&tx, gateway_hours, &sync.fallback_machine)
+        .map_err(|e| e.to_string())?
+    {
+        return Err("扫描数据在同步准备期间发生变化，请重试同步。".to_string());
+    }
+    let mut deferred_hours = sync.history_guard.deferred_hours(&tx)?;
+    if gateway_deferred {
+        deferred_hours.extend(gateway_hours.keys().cloned());
+    }
+    let dirty = scanner_sync::dirty_snapshot(
+        &tx,
+        &sync.session.user_id,
+        &sync.fallback_machine,
+        &deferred_hours,
+    )
+    .map_err(|e| e.to_string())?;
+    let mut stmt = tx.prepare(RAW_SYNC_LOGS_SQL).map_err(|e| e.to_string())?;
+    let mut rows = stmt
+        .query(params![&sync.session.user_id, &sync.fallback_machine])
+        .map_err(|e| e.to_string())?;
+
+    while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+        let timestamp: String = row.get(7).map_err(|e| e.to_string())?;
+        if !sync
+            .history_guard
+            .allows(&gateway_cloud::hour_bucket(&timestamp))
+        {
+            continue;
+        }
+        raw_logs.push(RawLog {
+            id: row.get(0).map_err(|e| e.to_string())?,
+            tool: row.get(1).map_err(|e| e.to_string())?,
+            model: row.get(2).map_err(|e| e.to_string())?,
+            input_tokens: row.get(3).map_err(|e| e.to_string())?,
+            output_tokens: row.get(4).map_err(|e| e.to_string())?,
+            cached_tokens: row.get(5).map_err(|e| e.to_string())?,
+            cache_write_tokens: row.get(6).map_err(|e| e.to_string())?,
+            timestamp,
+            cost_usd: row.get(8).map_err(|e| e.to_string())?,
+            machine_id: row.get(9).map_err(|e| e.to_string())?,
+            sync_status: row.get(10).map_err(|e| e.to_string())?,
+            cloud_user_id: row.get(11).map_err(|e| e.to_string())?,
+            sync_revision: row.get(12).map_err(|e| e.to_string())?,
+            cache_write_known: row.get(13).map_err(|e| e.to_string())?,
+        });
+    }
+    drop(rows);
+    drop(stmt);
+    let gateway_ids = gateway_hours
+        .values()
+        .flatten()
+        .filter(|r| !r.gateway && !gateway_deferred)
+        .map(|r| r.id);
+    scanner_sync::remember_sending(
+        &tx,
+        &sync.session.user_id,
+        &sync.fallback_machine,
+        raw_logs
+            .iter()
+            .filter(|r| !deferred_hours.contains(&gateway_cloud::hour_bucket(&r.timestamp)))
+            .map(|r| r.id)
+            .chain(gateway_ids),
+    )
+    .map_err(|e| e.to_string())?;
+    sync.session_lease
+        .commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
+    Ok((raw_logs, dirty))
+}
+
+/// 把待上传的原始行聚成按小时的上传主体。
+///
+/// **网关接管的小时整段跳过**（`gateway_skip_hours`）：那些小时由 `gateway_cloud::plan` 的合并行
+/// 负责，同一小时既有合并行又有逐行明细会让云端统计翻倍（dashboard-stats-v2 §2.5）。
+///
+/// 聚合键（工具 / 模型 / 小时 / 机器）与云端 `unique_key` 同源：`Bucket::unique_key()`。
+fn aggregate_sync_payloads(
+    raw_logs: Vec<RawLog>,
+    gateway_skip_hours: &HashSet<String>,
+    fallback_machine: &str,
+    user_id: &str,
+    prices: &Value,
+    dirty_buckets: &HashSet<scanner_sync::Bucket>,
+) -> Vec<Value> {
+    use scanner_sync::Bucket as AggKey;
 
     let mut groups: HashMap<AggKey, Vec<RawLog>> = HashMap::new();
     for raw in raw_logs {
@@ -15996,7 +8520,7 @@ async fn sync_to_supabase_locked(
         }
         let mut machine_id = raw.machine_id.clone();
         if machine_id.is_empty() {
-            machine_id = fallback_machine.clone();
+            machine_id = fallback_machine.to_string();
         }
         let key = AggKey {
             tool: raw.tool.clone(),
@@ -16028,7 +8552,7 @@ async fn sync_to_supabase_locked(
             let row_cost = r.cost_usd.unwrap_or_else(|| {
                 let cache_read = (r.cached_tokens - r.cache_write_tokens).max(0);
                 estimate_cost_at(
-                    &prices,
+                    prices,
                     &r.tool,
                     &r.model,
                     &r.timestamp,
@@ -16040,28 +8564,23 @@ async fn sync_to_supabase_locked(
             });
             cost_usd += row_cost;
 
-            let needs_sync = r.sync_status == 0
-                || r.cloud_user_id.is_none()
-                || r.cloud_user_id.as_ref().unwrap() != &session.user_id;
+            let needs_sync = r.sync_status == 0 || r.cloud_user_id.as_deref() != Some(user_id);
 
             if needs_sync {
                 raw_ids.push((r.id, r.sync_revision));
             }
         }
 
-        if raw_ids.is_empty() && !dirty.buckets.contains(&key) {
+        if raw_ids.is_empty() && !dirty_buckets.contains(&key) {
             continue;
         }
 
         let requests = group_rows.len() as i64;
-        let unique_key = format!(
-            "agg_{}_{}_{}_{}",
-            key.machine_id, key.tool, key.model, key.hour_bucket
-        );
+        let unique_key = key.unique_key();
 
         sync_logs.push(json!({
             "raw_ids": raw_ids,
-            "user_id": session.user_id,
+            "user_id": user_id,
             "tool": key.tool,
             "model": key.model,
             "input_tokens": input_tokens,
@@ -16078,9 +8597,134 @@ async fn sync_to_supabase_locked(
             "gateway_requests": 0
         }));
     }
+    sync_logs
+}
+
+async fn sync_to_supabase_locked(
+    app: &AppContext,
+    flight: tokio::sync::MutexGuard<'static, ()>,
+) -> Result<Value, String> {
+    let sync = SyncSession::begin(app, flight).await?;
+    // Before anything is uploaded under the device id: rows old versions
+    // uploaded under the hostname move to it (once per account).
+    let moved_count = device_cloud_move::move_legacy_cloud_rows(app, &sync).await?;
+    let shared = match peer_shared_cloud::sync(app, &sync).await {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            sync.session_lease.ensure_current(app)?;
+            peer_shared_cloud::Outcome {
+                changed: 0,
+                warning: Some(error),
+            }
+        }
+    };
+    let has_pending_work = {
+        let conn = db::get_connection(&sync.db_path).map_err(|e| e.to_string())?;
+        conn.query_row(
+            PENDING_SYNC_WORK_SQL,
+            params![&sync.session.user_id, &sync.fallback_machine],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(|e| e.to_string())?
+    };
+    // dashboard-stats-v2 §2.5: hours touched by the gateway are uploaded from
+    // the merged rows. While a Codex rebuild purge is pending they wait, so a
+    // merged hour never interleaves with the purge and its re-upload.
+    let first_upload = sync_history_guard::UploadHours::collect(&sync)?;
+    let mut gateway_state = gateway_cloud::load_state(&sync.db_path);
+    let gateway_dirty = !first_upload.deferred
+        && gateway_cloud::plan(
+            &first_upload.hours,
+            &gateway_state,
+            &sync.session.user_id,
+            &sync.fallback_machine,
+            &|_| 0.0,
+        )
+        .has_work();
+    if !has_pending_work && !gateway_dirty && moved_count == 0 && shared.changed == 0 {
+        sync.session_lease.ensure_current(app)?;
+        return Ok(json!({
+            "success": true,
+            "message": if sync.history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
+            "synced_count": 0,
+            "purged_count": 0,
+            "summary_refreshed": false,
+            "history_pending": sync.history_guard.pending(),
+            "warning": sync.history_guard.warning(shared.warning.as_deref())
+        }));
+    }
+    let prices = load_prices(app);
+    backfill_null_costs(&sync.db_path, &prices)?;
+    // One-time cloud purges queued by schema upgrades (e.g. the v2 Claude
+    // dedup rebuild): delete this machine's rows for the tool from the cloud
+    // before re-pushing corrected aggregates, otherwise the stale inflated
+    // rows would remain alongside the rebuilt ones.
+    let purged_count = if sync.history_guard.pending() {
+        // A tool-wide delete could destroy older gateway hours we cannot reconstruct.
+        // Keep its intent queued; complete newer hours can still be upserted below.
+        0
+    } else {
+        process_pending_cloud_purges(
+            app,
+            &sync.db_path,
+            &sync.fallback_machine,
+            &sync.config,
+            &sync.session,
+            &sync.session_lease,
+        )
+        .await?
+    };
+    if purged_count > 0 {
+        // A purge removed rows the state says were uploaded.
+        gateway_state = gateway_cloud::CloudState::default();
+    }
+    // Backfill is a local revision too. Capture gateway receipt revisions only
+    // after it completes, so an ordinary first upload needs no second pass.
+    let gateway_upload = sync_history_guard::UploadHours::collect(&sync)?;
+    let gateway_hours = gateway_upload.hours;
+    let gateway_deferred = gateway_upload.deferred;
+
+    let (raw_logs, dirty) = collect_raw_sync_logs(app, &sync, &gateway_hours, gateway_deferred)?;
+
+    let gateway_skip_hours: HashSet<String> = gateway_hours.keys().cloned().collect();
+    let gateway_plan = (!gateway_deferred).then(|| {
+        gateway_cloud::plan(
+            &gateway_hours,
+            &gateway_state,
+            &sync.session.user_id,
+            &sync.fallback_machine,
+            &|row: &gateway_cloud::HourRow| {
+                row.cost_usd.unwrap_or_else(|| {
+                    estimate_cost_at(
+                        &prices,
+                        &row.tool,
+                        &row.model,
+                        &row.timestamp,
+                        row.input_tokens,
+                        row.output_tokens,
+                        (row.cached_tokens - row.cache_write_tokens).max(0),
+                        row.cache_write_tokens,
+                    )
+                })
+            },
+        )
+    });
+
+    let mut sync_logs = aggregate_sync_payloads(
+        raw_logs,
+        &gateway_skip_hours,
+        &sync.fallback_machine,
+        &sync.session.user_id,
+        &prices,
+        &dirty.buckets,
+    );
     let (mut gateway_deletes, gateway_mark_ids) = match &gateway_plan {
         Some(plan) => {
-            sync_logs.extend(plan.upserts.iter().map(|agg| agg.payload(&session.user_id)));
+            sync_logs.extend(
+                plan.upserts
+                    .iter()
+                    .map(|agg| agg.payload(&sync.session.user_id)),
+            );
             (plan.deletes.clone(), plan.mark_ids.clone())
         }
         None => (Vec::new(), Vec::new()),
@@ -16090,7 +8734,7 @@ async fn sync_to_supabase_locked(
         &dirty,
         &gateway_hours,
         gateway_deferred,
-        &session.user_id,
+        &sync.session.user_id,
         &mut sync_logs,
         &mut gateway_deletes,
         &|row| {
@@ -16117,17 +8761,17 @@ async fn sync_to_supabase_locked(
         && gateway_mark_ids.is_empty()
     {
         if let Some(plan) = &gateway_plan {
-            save_gateway_cloud_state(&db_path, plan);
+            save_gateway_cloud_state(&sync.db_path, plan);
         }
-        session_lease.ensure_current(app)?;
+        sync.session_lease.ensure_current(app)?;
         return Ok(json!({
             "success": true,
-            "message": if history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
+            "message": if sync.history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
             "synced_count": 0,
             "purged_count": 0,
             "summary_refreshed": true,
-            "history_pending": history_guard.pending(),
-            "warning": history_guard.warning(shared.warning.as_deref())
+            "history_pending": sync.history_guard.pending(),
+            "warning": sync.history_guard.warning(shared.warning.as_deref())
         }));
     }
 
@@ -16137,102 +8781,34 @@ async fn sync_to_supabase_locked(
         .map_err(|e| format!("Cloud sync client unavailable: {e}"))?;
     let url = format!(
         "{}/rest/v1/token_logs?on_conflict=user_id,unique_key",
-        config.supabase_url
+        sync.config.supabase_url
     );
 
     // Clouds deployed before schema v2 don't have the cache_write_tokens
     // column yet; PostgREST rejects unknown keys, so drop the field and
     // retry once, then keep it dropped for the remaining chunks.
-    let mut include_cache_write = true;
-    let mut include_cache_provenance = true;
-    let mut include_gateway_requests = true;
-    for chunk in sync_logs.chunks(SYNC_BATCH_SIZE) {
-        loop {
-            session_lease.ensure_current(app)?;
-            let payload: Vec<Value> = chunk
-                .iter()
-                .map(|log| {
-                    let mut cloned = log.clone();
-                    let obj = cloned.as_object_mut().unwrap();
-                    obj.remove("raw_ids");
-                    if !include_cache_write {
-                        obj.remove("cache_write_tokens");
-                    }
-                    if !include_cache_provenance {
-                        obj.remove("cache_write_known");
-                    }
-                    if !include_gateway_requests {
-                        obj.remove("gateway_requests");
-                    }
-                    cloned
-                })
-                .collect();
-
-            let res = client
-                .post(&url)
-                .header("apikey", &config.supabase_key)
-                .header("Authorization", format!("Bearer {}", session.access_token))
-                .header("Content-Type", "application/json")
-                .header("Prefer", "resolution=merge-duplicates,return=minimal")
-                .header(
-                    "x-tokenledger-cache-provenance",
-                    if include_cache_provenance { "1" } else { "0" },
-                )
-                .json(&payload)
-                .send()
-                .await
-                .map_err(|e| format!("Cloud sync failed: {}", e))?;
-            session_lease.ensure_current(app)?;
-
-            if res.status().is_success() {
-                break;
-            }
-            let status = res.status();
-            let body = res.text().await.unwrap_or_default();
-            session_lease.ensure_current(app)?;
-            if include_cache_provenance && body.contains("cache_write_known") {
-                include_cache_provenance = false;
-                continue;
-            }
-            if include_cache_write && body.contains("cache_write_tokens") {
-                log::warn!(
-                    "Cloud schema predates cache_write_tokens; retrying without the column. Apply the repository migrations (`supabase db push`, see supabase/README.md) to enable split cache sync; supabase/schema.sql is a stale baseline and must not be executed directly."
-                );
-                include_cache_write = false;
-                include_cache_provenance = false;
-                continue;
-            }
-            if include_gateway_requests && body.contains("gateway_requests") {
-                log::warn!(
-                    "Cloud schema predates gateway_requests; retrying without the column. Apply the repository migrations (see supabase/README.md) to record gateway provenance."
-                );
-                include_gateway_requests = false;
-                continue;
-            }
-            return Err(supabase_api_error(status, body));
-        }
-    }
+    upload_sync_logs(app, &sync, &client, &url, &sync_logs).await?;
 
     // Aggregates the gateway merge no longer produces. Upserts go first so a
     // failure here leaves extra rows for the retry, never a missing hour.
     for chunk in gateway_deletes.chunks(GATEWAY_DELETE_BATCH_SIZE) {
-        session_lease.ensure_current(app)?;
-        let res =
-            cloud_aggregate_delete_request(&client, &config, &session, &fallback_machine, chunk)
-                .send()
-                .await
-                .map_err(|e| format!("Cloud sync failed: {}", e))?;
-        session_lease.ensure_current(app)?;
-        if !res.status().is_success() {
-            let status = res.status();
-            let body = res.text().await.unwrap_or_default();
-            return Err(supabase_api_error(status, body));
-        }
+        cloud_http::send_with_lease(
+            app,
+            &sync.session_lease,
+            cloud_aggregate_delete_request(
+                &client,
+                &sync.config,
+                &sync.session,
+                &sync.fallback_machine,
+                chunk,
+            ),
+        )
+        .await?;
     }
 
     {
-        session_lease.ensure_current(app)?;
-        let mut conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
+        sync.session_lease.ensure_current(app)?;
+        let mut conn = db::get_connection(&sync.db_path).map_err(|e| e.to_string())?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let synced_at = Utc::now().to_rfc3339();
         let mut uploaded_rows = gateway_mark_ids;
@@ -16243,21 +8819,22 @@ async fn sync_to_supabase_locked(
                 uploaded_rows.extend(snapshots);
             }
         }
-        mark_uploaded_revisions(&tx, &session.user_id, &synced_at, &uploaded_rows)?;
-        scanner_sync::acknowledge_dirty(&tx, &session.user_id, &dirty.ids)
+        mark_uploaded_revisions(&tx, &sync.session.user_id, &synced_at, &uploaded_rows)?;
+        scanner_sync::acknowledge_dirty(&tx, &sync.session.user_id, &dirty.ids)
             .map_err(|e| e.to_string())?;
-        session_lease.commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
-        session_lease.ensure_current(app)?;
+        sync.session_lease
+            .commit_if_current(app, || tx.commit().map_err(|e| e.to_string()))?;
+        sync.session_lease.ensure_current(app)?;
     }
     if let Some(plan) = &gateway_plan {
-        save_gateway_cloud_state(&db_path, plan);
+        save_gateway_cloud_state(&sync.db_path, plan);
     }
 
     // Upload completion and cloud-summary refresh are separate outcomes. Drop
     // every local cloud cache entry as soon as writes are committed so a stale
     // five-minute payload can never make a successful upload look ineffective.
-    session_lease.commit_if_current(app, || {
-        cache::invalidate_cloud(&db_path);
+    sync.session_lease.commit_if_current(app, || {
+        cache::invalidate_cloud(&sync.db_path);
         Ok(())
     })?;
 
@@ -16295,8 +8872,8 @@ async fn sync_to_supabase_locked(
         "purged_count": purged_count,
         "moved_count": moved_count,
         "summary_refreshed": summary_refreshed,
-        "warning": history_guard.warning(warning.as_deref()),
-        "history_pending": history_guard.pending()
+        "warning": sync.history_guard.warning(warning.as_deref()),
+        "history_pending": sync.history_guard.pending()
     }))
 }
 
@@ -16401,291 +8978,8 @@ async fn process_pending_cloud_purges(
 }
 
 #[cfg(test)]
-mod codex_rebuild_sync_gate_tests {
-    use super::*;
-    use std::fs;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::time::Duration;
-
-    static COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-    fn test_db(name: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "tokenledger_{name}_{}_{}.db",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::SeqCst)
-        ));
-        let _ = fs::remove_file(&path);
-        db::init_test_db(&path).expect("initialize sync-gate test database");
-        path
-    }
-
-    #[test]
-    fn cloud_sync_singleflight_blocks_a_second_purge_upload_lifecycle() {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_time()
-            .build()
-            .expect("build sync singleflight runtime");
-        runtime.block_on(async {
-            let first_flight = acquire_cloud_sync_singleflight().await;
-            let second_attempted = Arc::new(tokio::sync::Notify::new());
-            let second_entered = Arc::new(AtomicBool::new(false));
-            let attempted_signal = Arc::clone(&second_attempted);
-            let entered_signal = Arc::clone(&second_entered);
-            let second = tokio::spawn(async move {
-                attempted_signal.notify_one();
-                let _second_flight = acquire_cloud_sync_singleflight().await;
-                entered_signal.store(true, Ordering::SeqCst);
-            });
-
-            second_attempted.notified().await;
-            tokio::time::sleep(Duration::from_millis(25)).await;
-            assert!(
-                !second_entered.load(Ordering::SeqCst),
-                "a second sync must not enter while the first owns purge plus upload"
-            );
-
-            drop(first_flight);
-            tokio::time::timeout(Duration::from_secs(1), second)
-                .await
-                .expect("second sync acquires the released flight")
-                .expect("second sync task completes");
-            assert!(second_entered.load(Ordering::SeqCst));
-        });
-    }
-
-    #[test]
-    fn staged_codex_rows_are_excluded_for_every_unsynced_condition() {
-        let path = test_db("codex_sync_gate");
-        let conn = Connection::open(&path).expect("open test database");
-        conn.execute_batch(
-            "DELETE FROM pending_cloud_purges;
-             INSERT INTO pending_cloud_purges (tool, machine_id, ready)
-                 VALUES ('codex', 'machine-a', 0);
-             INSERT INTO token_logs (
-                 tool, model, input_tokens, output_tokens, cached_tokens,
-                 timestamp, session_id, unique_key, machine_id, sync_status,
-                 cloud_user_id
-             ) VALUES
-                 ('codex', 'gpt-test', 1, 1, 0, '2026-08-01 00:00:00',
-                  's1', 'blocked-status', 'machine-a', 0, 'cloud-user'),
-                 ('codex', 'gpt-test', 1, 1, 0, '2026-08-01 01:00:00',
-                  's2', 'blocked-null-user', '', 1, NULL),
-                 ('codex', 'gpt-test', 1, 1, 0, '2026-08-01 02:00:00',
-                  's3', 'blocked-other-user', 'machine-a', 1, 'other-user');",
-        )
-        .expect("seed all unsynced Codex shapes");
-
-        let pending: bool = conn
-            .query_row(
-                PENDING_SYNC_WORK_SQL,
-                params!["cloud-user", "machine-a"],
-                |row| row.get(0),
-            )
-            .expect("query pending work");
-        assert!(
-            !pending,
-            "ready=0 must block sync_status, NULL owner, and mismatched owner rows"
-        );
-        let blocked_ids = conn
-            .prepare(RAW_SYNC_LOGS_SQL)
-            .expect("prepare gated raw-log query")
-            .query_map(params!["cloud-user", "machine-a"], |row| {
-                row.get::<_, i64>(0)
-            })
-            .expect("query gated raw logs")
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .expect("collect gated raw logs");
-        assert!(blocked_ids.is_empty());
-
-        conn.execute(
-            "UPDATE pending_cloud_purges SET ready = 1
-             WHERE tool = 'codex' AND machine_id = 'machine-a'",
-            [],
-        )
-        .expect("make rebuild purge actionable");
-        let pending_after_swap: bool = conn
-            .query_row(
-                PENDING_SYNC_WORK_SQL,
-                params!["cloud-user", "machine-a"],
-                |row| row.get(0),
-            )
-            .expect("query actionable work");
-        assert!(pending_after_swap);
-        let ready_ids = conn
-            .prepare(RAW_SYNC_LOGS_SQL)
-            .expect("prepare actionable raw-log query")
-            .query_map(params!["cloud-user", "machine-a"], |row| {
-                row.get::<_, i64>(0)
-            })
-            .expect("query actionable raw logs")
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .expect("collect actionable raw logs");
-        assert_eq!(ready_ids.len(), 3);
-
-        drop(conn);
-        let _ = fs::remove_file(path);
-    }
-
-    #[test]
-    fn staged_codex_gate_preserves_local_tools_and_other_device_uploads() {
-        let path = test_db("codex_sync_gate_scope");
-        let conn = Connection::open(&path).expect("open test database");
-        conn.execute_batch(
-            "DELETE FROM pending_cloud_purges;
-             INSERT INTO pending_cloud_purges (tool, machine_id, ready)
-                 VALUES ('codex', 'machine-a', 0);
-             INSERT INTO token_logs (
-                 tool, model, input_tokens, output_tokens, cached_tokens,
-                 timestamp, session_id, unique_key, machine_id, sync_status,
-                 cloud_user_id
-             ) VALUES
-                 ('codex', 'gpt-test', 1, 1, 0, '2026-08-01 00:00:00',
-                  's1', 'blocked-current', 'machine-a', 0, 'cloud-user'),
-                 ('codex', 'gpt-test', 1, 1, 0, '2026-08-01 01:00:00',
-                  's2', 'allowed-other-machine', 'machine-b', 0, 'cloud-user'),
-                 ('opencode', 'provider', 1, 1, 0, '2026-08-01 02:00:00',
-                  's3', 'allowed-other-tool', 'machine-a', 0, 'cloud-user');",
-        )
-        .expect("seed scoped sync gate");
-
-        let mut keys = conn
-            .prepare(RAW_SYNC_LOGS_SQL)
-            .expect("prepare scoped raw-log query")
-            .query_map(params!["cloud-user", "machine-a"], |row| {
-                row.get::<_, i64>(0)
-            })
-            .expect("query scoped raw logs")
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .expect("collect scoped raw logs");
-        keys.sort_unstable();
-        let other_tool_id: i64 = conn
-            .query_row(
-                "SELECT id FROM token_logs WHERE unique_key = 'allowed-other-tool'",
-                [],
-                |row| row.get(0),
-            )
-            .expect("read allowed local tool row id");
-        assert_eq!(keys, vec![other_tool_id]);
-        let blocked_id: i64 = conn
-            .query_row(
-                "SELECT id FROM token_logs WHERE unique_key = 'blocked-current'",
-                [],
-                |row| row.get(0),
-            )
-            .expect("read blocked row id");
-        assert!(!keys.contains(&blocked_id));
-
-        let other_machine_id: i64 = conn
-            .query_row(
-                "SELECT id FROM token_logs WHERE unique_key = 'allowed-other-machine'",
-                [],
-                |row| row.get(0),
-            )
-            .expect("read other device row id");
-        let other_machine_keys = conn
-            .prepare(RAW_SYNC_LOGS_SQL)
-            .expect("prepare other device raw-log query")
-            .query_map(params!["cloud-user", "machine-b"], |row| {
-                row.get::<_, i64>(0)
-            })
-            .expect("query other device raw logs")
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .expect("collect other device raw logs");
-        assert_eq!(other_machine_keys, vec![other_machine_id]);
-
-        conn.execute(
-            "UPDATE token_logs SET sync_status = 1 WHERE id = ?1",
-            [other_tool_id],
-        )
-        .expect("finish allowed local work");
-        for (machine, expected) in [("machine-a", false), ("machine-b", true)] {
-            let pending: bool = conn
-                .query_row(
-                    PENDING_SYNC_WORK_SQL,
-                    params!["cloud-user", machine],
-                    |row| row.get(0),
-                )
-                .expect("read device-scoped pending work");
-            assert_eq!(pending, expected);
-        }
-
-        drop(conn);
-        let _ = fs::remove_file(path);
-    }
-
-    #[test]
-    fn only_ready_purges_run_and_success_clears_all_cloud_cache_scopes() {
-        let path = test_db("codex_ready_purge");
-        let conn = Connection::open(&path).expect("open test database");
-        conn.execute_batch(
-            "DELETE FROM pending_cloud_purges;
-             INSERT INTO pending_cloud_purges (tool, machine_id, ready)
-                 VALUES ('codex', 'machine-a', 0);
-             INSERT INTO pending_cloud_purges (tool, machine_id, ready)
-                 VALUES ('claude', 'machine-a', 1);
-             INSERT INTO local_stats_cache
-                 (scope, range_key, device_filter, data_json, updated_at)
-             VALUES
-                 ('local', 'today', 'all', '{}', 1),
-                 ('cloud', 'today', 'all', '{}', 1),
-                 ('cloud_yesterday', 'today', 'all', '{}', 1);",
-        )
-        .expect("seed purge queue and caches");
-        let staged_id: i64 = conn
-            .query_row(
-                "SELECT id FROM pending_cloud_purges WHERE tool = 'codex'",
-                [],
-                |row| row.get(0),
-            )
-            .expect("read staged purge id");
-        let ready_id: i64 = conn
-            .query_row(
-                "SELECT id FROM pending_cloud_purges WHERE tool = 'claude'",
-                [],
-                |row| row.get(0),
-            )
-            .expect("read ready purge id");
-        drop(conn);
-
-        let ready = load_ready_cloud_purges(&path, "machine-a").expect("load actionable purges");
-        assert_eq!(
-            ready,
-            vec![(ready_id, "claude".to_string(), "machine-a".to_string())]
-        );
-        complete_local_cloud_purge(&path, ready_id).expect("complete local purge state");
-
-        let conn = Connection::open(&path).expect("reopen test database");
-        let staged_ready: i64 = conn
-            .query_row(
-                "SELECT ready FROM pending_cloud_purges WHERE id = ?1",
-                [staged_id],
-                |row| row.get(0),
-            )
-            .expect("read retained staged purge");
-        assert_eq!(staged_ready, 0);
-        let ready_count: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM pending_cloud_purges WHERE id = ?1",
-                [ready_id],
-                |row| row.get(0),
-            )
-            .expect("count completed purge");
-        assert_eq!(ready_count, 0);
-        let scopes = conn
-            .prepare("SELECT scope FROM local_stats_cache ORDER BY scope")
-            .expect("prepare cache scope query")
-            .query_map([], |row| row.get::<_, String>(0))
-            .expect("query cache scopes")
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .expect("collect cache scopes");
-        assert_eq!(scopes, vec!["local".to_string()]);
-
-        drop(conn);
-        let _ = fs::remove_file(path);
-    }
-}
+#[path = "tests/codex_rebuild_sync_gate_tests.rs"]
+mod codex_rebuild_sync_gate_tests;
 
 const RPC_DASHBOARD_STATS_V2: &str = "get_dashboard_stats_v2";
 const RPC_USAGE_COMPARISON_V2: &str = "get_usage_comparison_v2";
@@ -17197,43 +9491,8 @@ fn enrich_cloud_detail_items(response: &mut Value) {
 }
 
 #[cfg(test)]
-mod cloud_detail_cache_semantics_tests {
-    use super::*;
-
-    #[test]
-    fn legacy_combined_cache_is_not_relabelled_as_cache_read() {
-        let mut response = json!({
-            "items": [
-                {
-                    "id": "combined-only",
-                    "cachedTokens": 120
-                },
-                {
-                    "id": "split-source",
-                    "cachedTokens": 120,
-                    "cacheWriteTokens": 20
-                },
-                {
-                    "id": "explicit-read",
-                    "cachedTokens": 120,
-                    "cacheWriteTokens": 20,
-                    "cacheReadTokens": 75
-                }
-            ]
-        });
-
-        enrich_cloud_detail_items(&mut response);
-        let items = response["items"].as_array().expect("detail items");
-        assert!(items[0].get("cacheReadTokens").is_none());
-        assert!(items[0].get("cacheWriteTokens").is_none());
-        assert_eq!(items[1]["cacheReadTokens"], 100);
-        assert_eq!(items[1]["cacheWriteTokens"], 20);
-        assert_eq!(items[2]["cacheReadTokens"], 75);
-        assert!(items
-            .iter()
-            .all(|item| item["granularity"].as_str() == Some("hour")));
-    }
-}
+#[path = "tests/cloud_detail_cache_semantics_tests.rs"]
+mod cloud_detail_cache_semantics_tests;
 
 fn post_process_cloud_details(
     mut response: Value,
@@ -17340,31 +9599,6 @@ fn cloud_entity_unavailable(request: &NormalizedEntityRequest) -> Value {
         "granularity": Value::Null,
         "meta": unavailable_meta(&request.query, Some(&request.entity))
     })
-}
-
-// TODO(T7.3b 跟进)：v1 命令移除后本函数暂无调用方，保留待后续统一清理；allow 防止 clippy -D warnings 门禁误伤。
-#[allow(dead_code)]
-pub async fn get_cloud_stats_impl(
-    app: &AppContext,
-    range: String,
-    device_filter: String,
-    timezone: String,
-) -> Result<Value, String> {
-    let query = NormalizedStatsQuery::from_query(LocalStatsQuery {
-        range,
-        start: None,
-        end: None,
-        timezone,
-        machines: None,
-        machine: Some(device_filter),
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
-        token_mode: Some("effective".to_string()),
-    })?;
-    get_cloud_stats_for_query_impl(app, query).await
 }
 
 async fn get_cloud_stats_for_query_impl(
@@ -17733,17 +9967,10 @@ pub async fn get_cached_stats_impl(
         scope,
         LocalStatsQuery {
             range,
-            start: None,
-            end: None,
             timezone,
-            machines: None,
             machine: Some(device_filter),
-            tools: None,
-            tool: None,
-            models: None,
-            model: None,
-            search: None,
             token_mode: Some("effective".to_string()),
+            ..Default::default()
         },
     )
     .await

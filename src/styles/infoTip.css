@@ -71,7 +71,7 @@
 
 .info-tip-bubble[data-open='true'] {
   visibility: visible;
-  animation: tl-pop-in 160ms var(--ease-out-quart) backwards;
+  animation: tl-pop-in var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 .info-tip-bubble > span {

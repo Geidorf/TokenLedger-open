@@ -1,8 +1,8 @@
 import { useId } from 'react';
 import { Layers, LayoutDashboard, X } from 'lucide-react';
-import type { StatsData } from '../../types';
+import type { EntityKind, StatsData } from '../../types';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
-import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
+import { formatEstimatedUsd, formatNum, formatSharePercent, formatTokens } from '../../utils/format';
 import {
   accountSplitAvailable,
   SPLIT_DIMENSIONS,
@@ -29,7 +29,7 @@ export interface UsageSplitPanelProps {
   onMetricChange: (metric: SplitMetric) => void;
   onFocusChange: (focus: SplitFocus | null) => void;
   /** Agent 与模型行旁的「看板」入口，打开原有专属看板。 */
-  onOpenEntity?: (kind: 'tool' | 'model', id: string) => void;
+  onOpenEntity?: (kind: EntityKind, id: string) => void;
 }
 
 const DIMENSION_LABEL = SPLIT_DIMENSION_LABELS;
@@ -46,7 +46,6 @@ function formatMetric(metric: SplitMetric, value: number | null): string {
   return formatEstimatedUsd(value);
 }
 
-const percent = (value: number | null) => (value === null ? '' : `${(value * 100).toFixed(value >= 0.1 ? 0 : 1)}%`);
 
 /**
  * 用量拆分（按维度拆分，Split by）：同一份数据按 Agent、模型或设备拆，点一行即「只看这一项」，
@@ -72,6 +71,19 @@ export function UsageSplitPanel({
   const accountAvailable = accountSplitAvailable(stats);
   const shownMetric = result.metrics.includes(metric) ? metric : 'tokens';
   const crossFocus = focus && focus.dimension !== dimension ? focus : null;
+  const visibleDimensions = SPLIT_DIMENSIONS.filter(({ id }) => {
+    if (id === 'device') return deviceAvailable || dimension === 'device';
+    if (id === 'account') return accountAvailable || dimension === 'account';
+    return true;
+  });
+  const unavailableDimensions = SPLIT_DIMENSIONS.filter(({ id }) => {
+    if (id === 'device') return !deviceAvailable && dimension !== 'device';
+    if (id === 'account') return !accountAvailable && dimension !== 'account';
+    return false;
+  });
+  const unavailableDimensionSummary = unavailableDimensions
+    .map(({ id }) => UNAVAILABLE_TITLE[id])
+    .filter((text): text is string => Boolean(text));
 
   return (
     <section className="panel usage-split" aria-labelledby={titleId}>
@@ -81,7 +93,7 @@ export function UsageSplitPanel({
           {t('split.title')}
         </div>
         <div ref={dimensionRef} className="segmented tl-seg" role="group" aria-label={t('split.dimAria')}>
-          {SPLIT_DIMENSIONS.map(({ id, label }) => {
+          {visibleDimensions.map(({ id, label }) => {
             const available = id === 'device' ? deviceAvailable : id === 'account' ? accountAvailable : true;
             return (
               <button
@@ -136,6 +148,11 @@ export function UsageSplitPanel({
       {crossFocus && !result.focusIgnored && (
         <p className="usage-split-note">{t('split.crossNote', { id: focus!.id, dim: DIMENSION_LABEL[dimension] })}</p>
       )}
+      {unavailableDimensionSummary.length > 0 && (
+        <p className="usage-split-note usage-split-availability">
+          {unavailableDimensionSummary.join(' · ')}
+        </p>
+      )}
 
       {result.rows.length === 0 ? (
         <p className="usage-split-note">{t('split.empty')}</p>
@@ -144,7 +161,8 @@ export function UsageSplitPanel({
           {result.rows.map((row) => {
             const selected = focus?.dimension === dimension && focus.id === row.id;
             const details = [
-              percent(row.share),
+              // 份额未知时这一项整条不出现（原实现返回空串再被 filter(Boolean) 滤掉）。
+              row.share === null ? '' : formatSharePercent(row.share),
               row.cacheHit !== null ? t('split.cacheHit', { pct: (row.cacheHit * 100).toFixed(0) }) : '',
             ].filter(Boolean).join(' · ');
             return (

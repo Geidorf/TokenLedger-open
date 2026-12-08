@@ -3,6 +3,7 @@
 //! Not merged into the dashboard until dashboard-stats-v2 defines how it
 //! dedupes against scanned logs (T10.264).
 
+use crate::poisoned_lock;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -92,8 +93,8 @@ impl Usage {
     }
 }
 
-pub const MAX_SSE_LINE_BYTES: usize = 1024 * 1024;
-pub const MAX_SSE_EVENT_BYTES: usize = 2 * 1024 * 1024;
+// SSE 上限是网关的统一资源边界，权威定义在 `content_stream`（ADR-ARCH-500）。
+pub(crate) use super::content_stream::{MAX_SSE_EVENT_BYTES, MAX_SSE_LINE_BYTES};
 
 /// Split into complete lines without permitting an unterminated line or
 /// multi-line event to retain unbounded memory. CRLF counts toward the limits.
@@ -204,10 +205,7 @@ impl Ledger {
     /// Keeps a routing decision next to the diagnostic log so the request log
     /// can explain it after a restart. Diagnostic only: a failure is logged.
     pub fn append_decision(&self, decision: &super::RouteDecision) {
-        let _guard = self
-            .decision_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.decision_lock);
         let Some(dir) = self.path.parent() else {
             return;
         };
@@ -223,10 +221,7 @@ impl Ledger {
     pub fn all_records(&self) -> Result<Vec<LedgerRecord>, String> {
         let mut texts = Vec::new();
         {
-            let _guard = self
-                .lock
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let _guard = poisoned_lock::lock(&self.lock);
             for path in [self.path.with_extension("jsonl.1"), self.path.clone()] {
                 match fs::read(&path) {
                     Ok(bytes) => texts.push(bytes),
@@ -247,10 +242,7 @@ impl Ledger {
     }
 
     pub fn append(&self, record: &LedgerRecord) -> Result<(), String> {
-        let _guard = self
-            .lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.lock);
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         }
@@ -286,10 +278,7 @@ impl Ledger {
     }
 
     pub fn recent(&self, limit: usize) -> Result<Vec<LedgerRecord>, String> {
-        let _guard = self
-            .lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.lock);
         let file = match fs::File::open(&self.path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -310,10 +299,7 @@ impl Ledger {
     /// newest first. Cheap enough to poll; may return fewer than `limit`
     /// when records are large.
     pub fn recent_tail(&self, limit: usize) -> Result<Vec<LedgerRecord>, String> {
-        let _guard = self
-            .lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = poisoned_lock::lock(&self.lock);
         let mut file = match fs::File::open(&self.path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -352,10 +338,7 @@ impl Ledger {
     /// and a half-written last line is skipped.
     pub fn since(&self, since: DateTime<Utc>) -> Result<Vec<LedgerRecord>, String> {
         let (current, rotated) = {
-            let _guard = self
-                .lock
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let _guard = poisoned_lock::lock(&self.lock);
             (
                 open_existing(&self.path)?,
                 open_existing(&self.path.with_extension("jsonl.1"))?,

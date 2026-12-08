@@ -70,6 +70,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * 用量概览主区（重构方案 v2，对齐参考设计）：一句变化说明 → 一张分格汇总卡 → 一张 Token 走势卡。
@@ -95,17 +98,17 @@ internal fun V2HeroCard(
     // 半宽格放不下长金额（如 ¥1,234,567.89）时整卡改为上下排，金额不截断。
     val stackValues = shouldStackDashboardHeroValues(LocalDensity.current.fontScale, LocalConfiguration.current.screenWidthDp) ||
         costText.length > HERO_COST_INLINE_MAX_CHARS
-    val baseline = heroBaselineCaption(comparison)
-    val subline = heroTokenSubline(summary, tokenDisplayMode)
+    val baseline = heroBaselineCaption(comparison)?.let { LocalContext.current.resources.getString(it) }
+    val subline = heroTokenSubline(summary, tokenDisplayMode).render(LocalContext.current.resources)
     val peak = todayPeakLabel(stats)
-    val actionLabel = todayTrendActionLabel(peak)
+    val actionLabel = todayTrendAction(peak).render(LocalContext.current.resources)
     val metricSlots = todayMetricStrip(stats)
     Column(verticalArrangement = Arrangement.spacedBy(LedgerSpace.md)) {
         HeroChangeLine(palette, tokenCapsule, baseline)
         V2Card(palette, contentPadding = PaddingValues(0.dp)) {
             val tokenCell: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier.padding(LedgerSpace.lg), verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)) {
-                    Text("${tokenDisplayMode.label} Token", color = palette.muted, style = LedgerType.caption)
+                    Text("${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token", color = palette.muted, style = LedgerType.caption)
                     V2HeroTokenValueRow(
                         palette = palette,
                         displayedTokens = displayedTokens,
@@ -152,7 +155,11 @@ internal fun V2HeroCard(
         }
         V2Card(palette, contentPadding = PaddingValues(start = LedgerSpace.md, end = LedgerSpace.md, top = LedgerSpace.md, bottom = LedgerSpace.xs)) {
             // 桶粒度随范围变化（今日按小时、今年按月），标题不写「每日」。
-            Text("Token 走势", color = palette.muted, style = LedgerType.caption)
+            Text(
+                LocalContext.current.resources.getString(R.string.hero_trend_title),
+                color = palette.muted,
+                style = LedgerType.caption
+            )
             Spacer(Modifier.height(LedgerSpace.sm))
             V2TrendChart(
                 palette = palette,
@@ -209,8 +216,9 @@ internal fun V2HeroTokenValueRow(
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(LedgerRadius.sm))
             .tokenModeToggle(
-                current = tokenDisplayMode,
-                onChange = onTokenDisplayModeChange,
+                tokenDisplayMode,
+                onTokenDisplayModeChange,
+                LocalContext.current.resources,
                 displayedValue = formattedTokens
             ),
         horizontalArrangement = Arrangement.spacedBy(LedgerSpace.sm),
@@ -233,9 +241,9 @@ internal fun V2HeroTokenValueRow(
                 .padding(horizontal = LedgerSpace.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(tokenDisplayMode.label, color = palette.text, style = LedgerType.labelS, fontWeight = FontWeight.SemiBold)
+            Text(tokenDisplayMode.renderLabel(LocalContext.current.resources), color = palette.text, style = LedgerType.labelS, fontWeight = FontWeight.SemiBold)
             Text(" ⇄ ", color = palette.faint, style = LedgerType.labelS)
-            Text(nextMode.label, color = palette.faint, style = LedgerType.labelS)
+            Text(nextMode.renderLabel(LocalContext.current.resources), color = palette.faint, style = LedgerType.labelS)
         }
     }
 }
@@ -248,6 +256,8 @@ internal fun V2HeroCostToggle(
     costCapsule: HeroChangeCapsule? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.End
 ) {
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：先取文本通道。
+    val costMaskLook = ResourceTextLookup(LocalContext.current.resources)
     val context = LocalContext.current
     val isCostMasked = LocalCostMaskEnabled.current
     val onToggleCostMask = LocalToggleCostMask.current
@@ -262,9 +272,9 @@ internal fun V2HeroCostToggle(
             onValueChange = { onToggleCostMask() }
         )
         .semantics {
-            contentDescription = costMaskAccessibilityDescription(isCostMasked)
-            stateDescription = costMaskStateDescription(isCostMasked)
-            onClick(costMaskActionLabel(isCostMasked), null)
+            contentDescription = costMaskAccessibilityDescription(isCostMasked, costMaskLook)
+            stateDescription = costMaskStateDescription(isCostMasked, costMaskLook)
+            onClick(costMaskActionLabel(isCostMasked, costMaskLook), null)
         }
         .padding(horizontal = LedgerSpace.xs, vertical = LedgerSpace.hairline)
     Column(modifier = modifier, horizontalAlignment = horizontalAlignment) {
@@ -285,7 +295,11 @@ internal fun V2HeroCostToggle(
 @Composable
 internal fun V2HeroCostLabel(palette: MobileV2Palette, isCostMasked: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("预估费用", color = palette.muted, style = LedgerType.caption)
+        Text(
+            LocalContext.current.resources.getString(R.string.hero_estimated_cost),
+            color = palette.muted,
+            style = LedgerType.caption
+        )
         Spacer(Modifier.width(LedgerSpace.xs))
         Icon(
             if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -315,7 +329,7 @@ private fun HeroChangeCapsuleView(palette: MobileV2Palette, capsule: HeroChangeC
                 modifier = Modifier.size(V2_ICON_TEXT)
             )
         }
-        Text(capsule.text, color = palette.muted, style = LedgerType.labelS, maxLines = 1, softWrap = false)
+        Text(capsule.render(LocalContext.current.resources), color = palette.muted, style = LedgerType.labelS, maxLines = 1, softWrap = false)
     }
 }
 
@@ -329,16 +343,18 @@ private fun TodayMetricStrip(
     slots: List<TodaySecondaryMetric?>,
     stacked: Boolean
 ) {
+    // 三格标签与单位都在资源里（ADR-ARCH-280）。
+    val metricRes = LocalContext.current.resources
     if (stacked) {
         Column(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             slots.filterNotNull().forEach { metric ->
                 V2MiniMetric(
-                    label = metric.label,
-                    value = metric.value,
+                    label = metric.labelText(metricRes),
+                    value = metric.valueText(metricRes),
                     palette = palette,
                     modifier = Modifier.fillMaxWidth(),
                     stacked = true,
-                    note = metric.note
+                    note = metric.noteText(metricRes)
                 )
             }
         }
@@ -354,11 +370,11 @@ private fun TodayMetricStrip(
                     Spacer(Modifier.weight(1f))
                 } else {
                     V2MiniMetric(
-                        label = metric.label,
-                        value = metric.value,
+                        label = metric.labelText(metricRes),
+                        value = metric.valueText(metricRes),
                         palette = palette,
                         modifier = Modifier.weight(1f),
-                        note = metric.note
+                        note = metric.noteText(metricRes)
                     )
                 }
             }
@@ -368,13 +384,14 @@ private fun TodayMetricStrip(
 
 @Composable
 private fun TodayTrendActionRow(palette: MobileV2Palette, label: String, onClick: () -> Unit) {
+    val res = LocalContext.current.resources
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(LedgerRadius.md))
-            .clickable(role = Role.Button, onClickLabel = "查看趋势", onClick = onClick)
-            .semantics { contentDescription = "$label。双击查看趋势" },
+            .clickable(role = Role.Button, onClickLabel = res.getString(R.string.hero_view_trend), onClick = onClick)
+            .semantics { contentDescription = res.getString(R.string.hero_view_trend_hint, label) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AppSettings, StatsData } from '../types';
-import { snapshotRangeKey, useStats, type UseStatsProps } from './useStats';
+import { useStats, type UseStatsProps } from './useStats';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(() => Promise.reject(new Error('fixture stats unavailable'))),
@@ -11,31 +11,6 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 
-describe('snapshotRangeKey（T10.185：custom 带时区；T10.200：预设也带，评审 P3-3）', () => {
-  it('同一对起止日期在不同时区下产生不同的键，防止互相冒充“最近可信数据”', () => {
-    const bounds = { start: '2026-07-01', end: '2026-07-14' };
-    const shanghai = snapshotRangeKey('custom', bounds, 'Asia/Shanghai');
-    const losAngeles = snapshotRangeKey('custom', bounds, 'America/Los_Angeles');
-    expect(shanghai).not.toBe(losAngeles);
-    expect(shanghai).toBe(snapshotRangeKey('custom', { ...bounds }, 'Asia/Shanghai'));
-  });
-
-  it('起止日期不同则键不同，与已有行为一致', () => {
-    const a = snapshotRangeKey('custom', { start: '2026-07-01', end: '2026-07-14' }, 'Asia/Shanghai');
-    const b = snapshotRangeKey('custom', { start: '2026-07-02', end: '2026-07-14' }, 'Asia/Shanghai');
-    expect(a).not.toBe(b);
-  });
-
-  it('预设范围的键也带时区：同一个“本月”在两个时区下是两段不同的时间（T10.185 评审 P3-3）', () => {
-    expect(snapshotRangeKey('month', null, 'Asia/Shanghai')).toBe('month::Asia/Shanghai');
-    expect(snapshotRangeKey('month', null, 'America/Los_Angeles')).toBe('month::America/Los_Angeles');
-    expect(snapshotRangeKey('today', null, 'Asia/Shanghai')).not.toBe(snapshotRangeKey('today', null, 'UTC'));
-  });
-
-  it('自定义范围尚未选定日期时回退到 custom:unset，不受时区影响', () => {
-    expect(snapshotRangeKey('custom', null, 'Asia/Shanghai')).toBe('custom:unset');
-  });
-});
 
 /** Builds every `useStats` prop with an inert default so each test only overrides what it exercises. */
 function statsPropsFixture(overrides: Partial<UseStatsProps> = {}): UseStatsProps {

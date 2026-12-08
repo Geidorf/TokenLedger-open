@@ -3,6 +3,8 @@
  * 这里只放纯数据与变换，读写本机存储在 useDashboardLayouts.ts。
  */
 
+import { t } from '../i18n';
+
 export const DASHBOARD_CARD_IDS = [
   'metrics',
   'quotaHighlights',
@@ -20,13 +22,13 @@ export const DASHBOARD_CARD_IDS = [
 export type DashboardCardId = typeof DASHBOARD_CARD_IDS[number];
 
 /** 宽度按 6 栏网格计：全宽 6、半宽 3、三分之一 2。窄窗口下一律全宽。 */
-export const DASHBOARD_CARD_WIDTHS = ['full', 'half', 'third'] as const;
+const DASHBOARD_CARD_WIDTHS = ['full', 'half', 'third'] as const;
 export type DashboardCardWidth = typeof DASHBOARD_CARD_WIDTHS[number];
 
 export const DASHBOARD_CARD_WIDTH_LABELS: Record<DashboardCardWidth, string> = {
-  full: '全宽',
-  half: '半宽',
-  third: '三分之一',
+  get full() { return t('layout.width.full'); },
+  get half() { return t('layout.width.half'); },
+  get third() { return t('layout.width.third'); },
 };
 
 export interface DashboardCardDefinition {
@@ -37,18 +39,18 @@ export interface DashboardCardDefinition {
 
 export const DASHBOARD_CARDS: Record<DashboardCardId, DashboardCardDefinition> = {
   // 统计条内部按视口分四栏，放进半宽会挤掉数字，只给全宽。
-  metrics: { label: '统计条', widths: ['full'] },
-  quotaHighlights: { label: '额度要点', widths: ['full', 'half', 'third'] },
-  trend: { label: '趋势', widths: ['full', 'half'] },
-  quota: { label: '额度详情', widths: ['full', 'half'] },
-  split: { label: '用量拆分', widths: ['full', 'half'] },
-  anomaly: { label: '用量异常', widths: ['full', 'half'] },
-  budget: { label: '预算', widths: ['full', 'half', 'third'] },
-  insights: { label: '消费洞察', widths: ['full', 'half'] },
-  context: { label: '平均 Context 构成', widths: ['full', 'half', 'third'] },
-  temporal: { label: '时段规律', widths: ['full', 'half'] },
-  heatmap: { label: '热力图', widths: ['full'] },
-  tools: { label: 'Agent 用量', widths: ['full', 'half'] },
+  metrics: { get label() { return t('layout.card.metrics'); }, widths: ['full'] },
+  quotaHighlights: { get label() { return t('layout.card.quotaHighlights'); }, widths: ['full', 'half', 'third'] },
+  trend: { get label() { return t('layout.card.trend'); }, widths: ['full', 'half'] },
+  quota: { get label() { return t('layout.card.quota'); }, widths: ['full', 'half'] },
+  split: { get label() { return t('layout.card.split'); }, widths: ['full', 'half'] },
+  anomaly: { get label() { return t('layout.card.anomaly'); }, widths: ['full', 'half'] },
+  budget: { get label() { return t('layout.card.budget'); }, widths: ['full', 'half', 'third'] },
+  insights: { get label() { return t('layout.card.insights'); }, widths: ['full', 'half'] },
+  context: { get label() { return t('layout.card.context'); }, widths: ['full', 'half', 'third'] },
+  temporal: { get label() { return t('layout.card.temporal'); }, widths: ['full', 'half'] },
+  heatmap: { get label() { return t('layout.card.heatmap'); }, widths: ['full'] },
+  tools: { get label() { return t('layout.card.tools'); }, widths: ['full', 'half'] },
 };
 
 export interface DashboardLayoutCard {
@@ -57,7 +59,7 @@ export interface DashboardLayoutCard {
   width: DashboardCardWidth;
 }
 
-export const DASHBOARD_LAYOUT_PRESETS = ['daily', 'saver'] as const;
+const DASHBOARD_LAYOUT_PRESETS = ['daily', 'saver'] as const;
 export type DashboardLayoutPreset = typeof DASHBOARD_LAYOUT_PRESETS[number];
 
 export interface DashboardLayout {
@@ -77,18 +79,21 @@ export interface DashboardLayoutState {
 export const MAX_DASHBOARD_LAYOUTS = 6;
 export const MAX_DASHBOARD_LAYOUT_NAME = 12;
 
-const PRESET_NAMES: Record<DashboardLayoutPreset, string> = { daily: '日常', saver: '省钱' };
+const PRESET_NAMES: Record<DashboardLayoutPreset, string> = {
+  get daily() { return t('layout.preset.daily'); },
+  get saver() { return t('layout.preset.saver'); },
+};
 
 function card(id: DashboardCardId, visible = true, width: DashboardCardWidth = DASHBOARD_CARDS[id].widths[0]): DashboardLayoutCard {
   return { id, visible, width };
 }
 
 /** 标准默认：与改版前的概览同序，全部全宽；预算卡片默认收起，在「省钱」里打开。 */
-export function defaultDashboardCards(): DashboardLayoutCard[] {
+function defaultDashboardCards(): DashboardLayoutCard[] {
   return DASHBOARD_CARD_IDS.map(id => card(id, id !== 'budget'));
 }
 
-export function presetDashboardCards(preset: DashboardLayoutPreset | null): DashboardLayoutCard[] {
+function presetDashboardCards(preset: DashboardLayoutPreset | null): DashboardLayoutCard[] {
   if (preset !== 'saver') return defaultDashboardCards();
   // 省钱：先看花了多少、离预算和额度还有多远，再看钱花在哪些模型和缓存上。
   const shown: DashboardLayoutCard[] = [
@@ -104,7 +109,7 @@ export function presetDashboardCards(preset: DashboardLayoutPreset | null): Dash
   return [...shown, ...hidden];
 }
 
-export function presetDashboardLayout(preset: DashboardLayoutPreset): DashboardLayout {
+function presetDashboardLayout(preset: DashboardLayoutPreset): DashboardLayout {
   return { id: preset, name: PRESET_NAMES[preset], preset, cards: presetDashboardCards(preset) };
 }
 
@@ -122,7 +127,7 @@ function normalizeName(value: unknown, fallback: string): string {
 }
 
 /** 去重、丢掉不认识的卡片、补上新增的卡片（按默认位置插入末尾、默认显示），并保证至少一张可见。 */
-export function normalizeDashboardCards(value: unknown, fallback: DashboardLayoutCard[] = defaultDashboardCards()): DashboardLayoutCard[] {
+function normalizeDashboardCards(value: unknown, fallback: DashboardLayoutCard[] = defaultDashboardCards()): DashboardLayoutCard[] {
   if (!Array.isArray(value)) return fallback.map(item => ({ ...item }));
   const seen = new Set<DashboardCardId>();
   const cards: DashboardLayoutCard[] = [];
@@ -160,7 +165,7 @@ export function normalizeDashboardLayoutState(value: unknown, legacy?: { moduleO
     const preset = (DASHBOARD_LAYOUT_PRESETS as readonly string[]).includes(layout.preset as string) ? layout.preset as DashboardLayoutPreset : null;
     layouts.push({
       id: layout.id,
-      name: normalizeName(layout.name, preset ? PRESET_NAMES[preset] : '布局'),
+      name: normalizeName(layout.name, preset ? PRESET_NAMES[preset] : t('layout.name.layout')),
       preset,
       cards: normalizeDashboardCards(layout.cards, presetDashboardCards(preset)),
     });
@@ -249,7 +254,7 @@ export function switchLayout(state: DashboardLayoutState, id: string): Dashboard
 /** 新布局从当前布局复制一份；名字重复时加序号。满了不新增。 */
 export function addLayout(state: DashboardLayoutState, name: string, id: string): DashboardLayoutState {
   if (state.layouts.length >= MAX_DASHBOARD_LAYOUTS) return state;
-  const base = normalizeName(name, '新布局');
+  const base = normalizeName(name, t('layout.name.new'));
   const names = new Set(state.layouts.map(layout => layout.name));
   let unique = base;
   for (let index = 2; names.has(unique); index += 1) unique = `${base.slice(0, MAX_DASHBOARD_LAYOUT_NAME - String(index).length - 1)} ${index}`;
