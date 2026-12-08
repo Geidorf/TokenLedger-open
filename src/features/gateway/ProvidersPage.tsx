@@ -423,12 +423,16 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
       models: parseModels(form.models),
       enabled: existing?.enabled ?? true,
     };
+    // 新增时主体是否已落盘：之后写 key 或尾部刷新失败，表单若仍停在「新增」态，
+    // 名单里已有同 ID 会被自动避让成 `-2`，用户原样重试就会再建一个同名供应商。
+    let created = false;
     try {
       const ok = await run(async () => {
         const next = await upsertProvider(record);
         if (form.key.trim()) {
           // 供应商主体一经落盘即刻推进写入代次并同步快照，避免写 key 或尾部刷新失败时退回旧名单。
           commitProviders(next);
+          created = !existing;
           try {
             await setProviderKey(record.id, form.key.trim());
           } catch (error) {
@@ -448,6 +452,15 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
         if (mounted.current && editSession.current === session) {
           setAdding(null);
           setEditingId(null);
+        }
+      } else if (created) {
+        // 主体已存在：新增草稿作废，表单转为编辑这条记录，重试只会补写同一 ID 的 key。
+        clearProviderDraft(target);
+        onChanged?.();
+        if (mounted.current && editSession.current === session) {
+          editSession.current += 1;
+          setAdding(null);
+          setEditingId(record.id);
         }
       }
     } finally { endProviderSave(target); }

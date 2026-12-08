@@ -348,7 +348,41 @@ describe('ProvidersPage', () => {
     })));
   });
 
-  it('带 Key 新增时主体已落盘但尾部 listProviders 失败：列表保留甲且给出重试，再添中文乙绝不发送同 ID provider', async () => {
+  it('带 Key 新增时主体已落盘但 key 写入失败：表单转为编辑甲，原样重试只补写同一 ID，不新建 provider-2', async () => {
+    clearProviderDraft('new:custom');
+    let stored: ProviderView[] = [];
+    vi.mocked(api.listProviders).mockImplementation(async () => stored);
+    vi.mocked(api.upsertProvider).mockImplementation(async (record) => {
+      stored = [...stored.filter((provider) => provider.id !== record.id), { ...record, hasKey: false }];
+      return stored;
+    });
+    vi.mocked(api.setProviderKey).mockRejectedValueOnce('钥匙串暂不可用').mockResolvedValue(undefined);
+
+    const { notify } = renderPage();
+    await waitFor(() => expect(api.listProviders).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: /添加供应商/ }));
+    fireEvent.click(screen.getByRole('button', { name: /自定义 OpenAI 兼容/ }));
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: '中文供应商甲' } });
+    fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://a.example/v1' } });
+    fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'sk-first-key' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', '供应商已保存，但 key 未写入：钥匙串暂不可用'));
+    // 主体已落盘：新增草稿作废，表单转为编辑同一条记录（不再有新增专属的 ID 高级项）
+    expect(readProviderDraft('new:custom')).toBeUndefined();
+    await waitFor(() => expect(screen.queryByRole('button', { name: '展开或收起供应商 ID 高级设置' })).not.toBeInTheDocument());
+    expect(screen.getByLabelText('名称')).toHaveValue('中文供应商甲');
+
+    // 用户原样重填 key 再保存：只补写 provider，绝不新建 provider-2
+    fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'sk-first-key' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(api.setProviderKey).toHaveBeenCalledTimes(2));
+    expect(api.setProviderKey).toHaveBeenLastCalledWith('provider', 'sk-first-key');
+    expect(vi.mocked(api.upsertProvider).mock.calls.map(([record]) => record.id)).toEqual(['provider', 'provider']);
+    expect(stored.map((provider) => provider.id)).toEqual(['provider']);
+  });
+
+  it('带 Key 新增时主体已落盘但尾部 listProviders 失败：列表保留甲且给出重试，表单转为编辑甲，再添中文乙才得到 provider-2', async () => {
     clearProviderDraft('new:custom');
     const savedA: ProviderView = {
       id: 'provider',
@@ -386,27 +420,33 @@ describe('ProvidersPage', () => {
 
     await waitFor(() => expect(notify).toHaveBeenCalledWith('error', '尾部刷新临时失败'));
     expect(api.setProviderKey).toHaveBeenCalledWith('provider', 'sk-first-key');
-    // 已落盘的甲必须留在列表中，且页面暴露可重试提示
-    expect(screen.getByText('中文供应商甲', { selector: 'strong' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
+    // 已落盘的甲必须留在列表中（编辑面板标题也会显示同名），且页面暴露可重试提示
+    expect(screen.getAllByText('中文供应商甲', { selector: 'strong' }).length).toBeGreaterThan(0);
+    // 页面级重试提示仍在（编辑面板打开时位于被遮罩的底层页面）
+    expect(screen.getByRole('button', { name: '重试', hidden: true })).toBeInTheDocument();
 
-    // 2. 仍在表单中改名为中文供应商乙 -> 自动派生已避让为 provider-2，且在 loadError 恢复前绝不以 provider 误提交
+    // 2. 表单已转为编辑甲：原样再点保存只会重写 provider，不会被自动避让成 provider-2 另建一条
+    await waitFor(() => expect(screen.queryByRole('button', { name: '展开或收起供应商 ID 高级设置' })).not.toBeInTheDocument());
+    expect(screen.getByLabelText('名称')).toHaveValue('中文供应商甲');
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(api.upsertProvider).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.upsertProvider).mock.calls[1][0].id).toBe('provider');
+
+    // 3. 重存成功即带回最新名单、清掉加载错误；关闭编辑后再新增中文供应商乙 -> 才发送 provider-2
+    await waitFor(() => expect(screen.queryByRole('button', { name: '重试', hidden: true })).not.toBeInTheDocument());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: /添加供应商/ }));
+    fireEvent.click(screen.getByRole('button', { name: /自定义 OpenAI 兼容/ }));
     fireEvent.change(screen.getByLabelText('名称'), { target: { value: '中文供应商乙' } });
-    const toggle = screen.getByRole('button', { name: '展开或收起供应商 ID 高级设置' });
-    await waitFor(() => expect(toggle).toHaveTextContent('高级设置 · 标识：provider-2'));
-    fireEvent.submit(screen.getByLabelText('名称').closest('form')!);
-    expect(api.upsertProvider).toHaveBeenCalledTimes(1);
-
-    // 3. 点击重试恢复列表后提交中文供应商乙 -> 仅发送 provider-2，绝不重复发送 provider
-    fireEvent.click(screen.getByRole('button', { name: '重试' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://b.example/v1' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(api.upsertProvider).toHaveBeenCalledWith(expect.objectContaining({
       id: 'provider-2',
       name: '中文供应商乙',
     })));
     const submittedIds = vi.mocked(api.upsertProvider).mock.calls.map(([record]) => record.id);
-    expect(submittedIds).toEqual(['provider', 'provider-2']);
+    expect(submittedIds).toEqual(['provider', 'provider', 'provider-2']);
   });
 });
 
