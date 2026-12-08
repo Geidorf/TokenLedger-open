@@ -7793,6 +7793,8 @@ pub fn perform_wallpaper_update(
 /// 调用方是 `save_settings` 里 macOS 分支：用户改了壁纸设置后立刻应用一次。
 /// 此前这里标着 `#[allow(dead_code)]` 并说「eframe 路径已移除、不再接线」——
 /// 与事实不符：macOS 上它有真实调用方，删掉会让保存设置后不再应用壁纸。
+/// 唯一调用方只在 macOS 编译，所以它也只在 macOS 编译（否则 Windows clippy 报 dead_code）。
+#[cfg(target_os = "macos")]
 pub fn update_wallpaper_impl(app: &AppContext, target: String) -> Result<Value, String> {
     match perform_wallpaper_update(app, &target) {
         Ok((set_bg_ok, set_ls_ok, path)) => Ok(json!({

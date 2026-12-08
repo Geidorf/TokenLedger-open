@@ -1237,7 +1237,7 @@ pub fn refresh_tray_status(
             .as_ref()
             .filter(|_| pixels.is_some())
             .map(|spec| format!("{:?}:{}", spec.tone, spec.candidates.join("|")));
-        let mut last = poisoned_lock::lock(&last_badge());
+        let mut last = poisoned_lock::lock(last_badge());
         if *last == key {
             return;
         }
