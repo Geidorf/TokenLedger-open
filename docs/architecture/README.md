@@ -53,7 +53,7 @@
 
 | 维度 | 现状 |
 |---|---|
-| 最大的 Rust 文件 | `commands/mod.rs` **10,057 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114；同步管线已收出 `SyncSession`，见 `sync-session-design.md`） |
+| 最大的 Rust 文件 | `commands/mod.rs` **10,059 行**（已从 17,832 拆出 8 个模块；文件级拆分到并发边界，见 ADR-ARCH-114；同步管线已收出 `SyncSession`，见 `sync-session-design.md`） |
 | 其次 | `quota_sync/{tests,mod}.rs` 3,289 / 2,244；`gateway/server.rs` 1,900；`quota/antigravity.rs` 1,773 |
 | 前端最大源文件 | `i18n/zh.ts` 4,117（词表，不拆）；`devMockTauri.ts` 2,673（开发 mock）；`types.ts` 1,433 |
 | Android 最大源文件 | `ui/LedgerDashboardV2Screen.kt` 1,189；`SupabaseGateway.kt` 958；逻辑层 `Ledger*.kt` 最大 403 |
