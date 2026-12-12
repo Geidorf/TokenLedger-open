@@ -224,13 +224,14 @@ test.describe('英文界面', () => {
 
     await page.goto('/?lang=en#settings-data');
     await expect(page.getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
-    await expect(page.getByText('Switches and intervals save automatically', { exact: false })).toBeVisible();
+    await expect(page.locator('#settings-data .settings-save-note')).toHaveCount(0);
   });
 
   test('设置：云端账户与壁纸是英文', async ({ page }) => {
     await openEnglish(page, 'settings-cloud');
     await expect(page.getByRole('heading', { name: 'Cloud account' })).toBeVisible();
     await expect(page.getByText('Connection progress')).toBeVisible();
+    await expect(page.locator('#settings-cloud').getByText('After editing, select the corresponding Save button.')).toBeVisible();
     await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
     await openEnglish(page, 'settings-wallpaper');

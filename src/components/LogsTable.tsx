@@ -1,5 +1,6 @@
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
+import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
 import type { DayDrillCopy } from '../hooks/useDayDrill';
 import type { CustomDateRange, DataScope, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
@@ -19,7 +20,9 @@ import { ContextComposition } from './usage/ContextComposition';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
 import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
-import { getLang, t, useLang, type Lang } from '../i18n';
+import { REQUESTS_CSV_MAX_ROWS } from '../utils/requestsCsv';
+import { detailsCopy } from './usage/detailsCopy';
+import { format, getLang, t, useLang, type Lang } from '../i18n';
 
 type SessionCopyState = {
   id: string;
@@ -492,7 +495,8 @@ export function LogsTable({
   onScan,
   scanBusy = false,
 }: LogsTableProps) {
-  useLang();
+  const copy = detailsCopy[useLang()];
+  const exportHintId = useId();
   const { effective } = useTheme();
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [analysisRecord, setAnalysisRecord] = useState<SessionAnalysisRecord | null>(null);
@@ -584,6 +588,16 @@ export function LogsTable({
     event.preventDefault();
     scrollTableColumnsForward();
   };
+  const removeFilter: LogsTableProps['onFilterChange'] = (key, value) => {
+    if (key === 'search') setSearchRevision((revision) => revision + 1);
+    filterPanelRef.current?.focus();
+    onFilterChange(key, value);
+  };
+  const exportCount = details?.totalCount ?? 0;
+  const truncated = exportCount > REQUESTS_CSV_MAX_ROWS;
+  const exportScope = format(truncated ? copy.exportLimit : copy.exportAll, {
+    rows: formatNum(Math.min(exportCount, REQUESTS_CSV_MAX_ROWS)),
+  });
   const accountFilter = filters.providers ?? [];
   const activeFilterCount = filters.tools.length + filters.models.length + filters.machines.length + accountFilter.length + (filters.search ? 1 : 0);
   // Same-view collision-shift for the tool dot: ranked by each tool's summed
@@ -714,6 +728,13 @@ export function LogsTable({
             onFilterChange={onFilterChange}
           />
         </div>
+        {!!details?.items.length && activeFilterCount > accountFilter.length && (
+          <AppliedFilters
+            filters={{ ...filters, providers: [] }}
+            loading={loading}
+            onFilterChange={removeFilter}
+          />
+        )}
         {accountFilter.length > 0 && (
           <div className="detail-account-filter" role="group" aria-label={t('logs.account.aria')}>
             <span className="detail-filter-label">{t('logs.account.label')}</span>
@@ -739,7 +760,7 @@ export function LogsTable({
       {summary && (
         <div className="details-summary" aria-live="polite">
           <div>
-            <span>{t('logs.summary.matched')}</span>
+            <span>{copy.matchedRows}<InfoTip label={t('logs.summary.matched')}>{copy.rowHint}</InfoTip></span>
             <strong>{formatNum(details?.totalCount || 0)}</strong>
           </div>
           <div>
@@ -789,9 +810,14 @@ export function LogsTable({
             {t('logs.table.more')}
           </button>
           {details && (
-            <span className="logs-result-count">
-              {t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}
-            </span>
+            <div className="logs-result-count">
+              <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
+              {onExportCsv && exportCount > 0 && (
+                <span id={exportHintId} className="logs-export-scope" data-truncated={truncated || undefined}>
+                  <strong>{exportScope}</strong> {copy.exportFields}
+                </span>
+              )}
+            </div>
           )}
           {onExportCsv && (
             <button
@@ -800,7 +826,8 @@ export function LogsTable({
               onClick={onExportCsv}
               disabled={!details || details.totalCount === 0 || exporting || loading}
               aria-busy={exporting || undefined}
-              title={t('logs.export.title')}
+              aria-describedby={exportCount > 0 ? exportHintId : undefined}
+              title={truncated ? exportScope : t('logs.export.title')}
             >
               {exporting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
               {exporting ? t('logs.export.busy') : t('logs.export.action')}
@@ -849,11 +876,7 @@ export function LogsTable({
                 <AppliedFilters
                   filters={filters}
                   loading={loading}
-                  onFilterChange={(key, value) => {
-                    if (key === 'search') setSearchRevision((revision) => revision + 1);
-                    filterPanelRef.current?.focus();
-                    onFilterChange(key, value);
-                  }}
+                  onFilterChange={removeFilter}
                 />
                 <button className="secondary-inline" type="button" disabled={loading} onClick={clearFilters}>
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />

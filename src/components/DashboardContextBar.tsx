@@ -89,12 +89,13 @@ export function DashboardContextBar({
       ? t('dctx.uiRefreshedNoData', { time: formatLocalDateTime(operationTimestamp) })
       : t('dctx.noTime');
 
-  // U-102：来源、周期与更新时间顶栏和工具行已显示，常态只留 ⓘ；快照可疑时才露出一个短状态词。
+  // U-102：来源、周期与更新时间顶栏和工具行已显示，常态标清 ⓘ 说明的是来源；快照可疑时才露出一个短状态词。
   return (
     <section className={`dashboard-context-bar is-${snapshot.tone}`} aria-label={t('dctx.aria')}>
       {snapshot.tone === 'warning' && !heldRangeNotice && (
         <span className="dashboard-context-flag" title={snapshot.detail}>{snapshot.label}</span>
       )}
+      <span className="dashboard-source-label" aria-hidden="true">{t('dctx.source')}</span>
       <InfoTip label={t('dctx.info')}>
         <span className="dashboard-context-item">
           {scope === 'cloud' ? <Cloud className="h-3.5 w-3.5" aria-hidden="true" /> : <Database className="h-3.5 w-3.5" aria-hidden="true" />}

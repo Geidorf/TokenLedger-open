@@ -107,13 +107,6 @@
   font-size: 11px;
 }
 
-.app-shell .settings-save-note {
-  margin-top: 8px;
-  padding-top: 10px;
-  font-size: 11.5px;
-  color: var(--color-text-tertiary);
-}
-
 /* ----- Sections and groups -------------------------------------------------
    The section title is the page heading; card titles are quiet group labels
    above a single bordered list, like a system preferences pane. */

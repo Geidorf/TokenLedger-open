@@ -69,7 +69,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
   const actionLocked = busy.wallpaper || busy.settings || activeAction !== null || pendingAction !== null;
 
   return (
-    <SettingsSection id="wallpaper" title={t('wall.title')}>
+    <SettingsSection id="wallpaper" saveMode="wallpaper" title={t('wall.title')}>
       {consentRequired && (
         <div className="wallpaper-consent" role="alert" aria-busy={activeAction !== null || undefined}>
           <ShieldAlert className="h-5 w-5" aria-hidden="true" />

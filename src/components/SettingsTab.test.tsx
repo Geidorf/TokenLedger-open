@@ -240,11 +240,41 @@ describe("SettingsTab", () => {
       target: { value: "不存在的项目" },
     });
     expect(
-      screen.getByText("目录里没有匹配项，右侧仍是全部设置。"),
+      screen.getByText("没找到匹配的分区。当前设置页保持不变。"),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+    fireEvent.click(screen.getByRole("button", { name: "清除设置搜索" }));
     expect(
       screen.getByRole("button", { name: /扫描与启动/ }),
     ).toBeInTheDocument();
   });
+  it("单结果回车直接打开，清空搜索并把焦点交给打开的分区", () => {
+    render(<SettingsTab {...props} />);
+    const search = screen.getByRole("searchbox", { name: "搜索设置" });
+    fireEvent.change(search, { target: { value: "锁屏" } });
+    expect(screen.getByRole("status")).toHaveTextContent("找到 1 个分区");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("");
+    expect(window.location.hash).toBe("#settings-wallpaper");
+    expect(document.activeElement).toBe(screen.getByText("壁纸内容"));
+  });
+
+  it("输入法选词时不跳转，多结果不猜测，Escape 清空并留在搜索框", () => {
+    render(<SettingsTab {...props} />);
+    const search = screen.getByRole("searchbox", { name: "搜索设置" });
+    fireEvent.change(search, { target: { value: "锁屏" } });
+    fireEvent.compositionStart(search);
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(window.location.hash).toBe("#settings-scan");
+    fireEvent.compositionEnd(search);
+    fireEvent.change(search, { target: { value: "费用" } });
+    expect(screen.getByRole("status")).toHaveTextContent(/找到 [2-9] 个/);
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(window.location.hash).toBe("#settings-scan");
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search).toHaveValue("");
+    expect(document.activeElement).toBe(search);
+  });
+
+
+
 });

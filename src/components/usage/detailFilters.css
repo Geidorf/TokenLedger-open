@@ -75,3 +75,39 @@
   overflow-wrap: anywhere;
   text-align: start;
 }
+
+/* Keep the active query visible even when the filter controls are collapsed. */
+.detail-filter-panel .detail-recovery-filters {
+  justify-content: flex-start;
+  max-inline-size: 100%;
+  padding-block: 2px;
+}
+.detail-filter-panel .detail-recovery-chip { font-size: var(--font-size-sm); }
+
+.details-page .logs-panel-head {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.details-page .logs-result-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.logs-export-scope { color: var(--color-text-secondary); }
+.logs-export-scope strong { margin-inline-end: 8px; color: var(--color-text-primary); }
+.logs-export-scope[data-truncated] strong { color: var(--color-warning-text); }
+
+@media (min-width: 1000px) {
+  .details-page .detail-filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(300px, 1.5fr);
+  }
+  .details-page .detail-filter-heading { align-items: center; }
+  .details-page .logs-result-count { margin-inline-start: auto; }
+}
+@media (max-width: 999px) {
+  .details-page .logs-result-count { order: 1; flex-basis: 100%; }
+}

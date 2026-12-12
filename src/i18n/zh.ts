@@ -2872,9 +2872,12 @@ export const zh = {
   'settingsTab.search': '搜索设置',
   'settingsTab.clearSearch': '清除设置搜索',
   'settingsTab.sections': '设置分区',
-  'settingsTab.noMatch': '目录里没有匹配项，右侧仍是全部设置。',
-  'settingsTab.clear': '清除搜索',
-  'settingsTab.saveNote': '开关与间隔自动保存；账户、接口、价格用各自的保存按钮。',
+  'settingsTab.noMatch': '没找到匹配的分区。当前设置页保持不变。',
+  'settingsTab.oneMatch': '找到 1 个分区，按回车打开。',
+  'settingsTab.matchCount': '找到 {count} 个设置分区。',
+  'settingsTab.saveAutomatic': '这里的常用开关和间隔会自动保存。',
+  'settingsTab.saveWallpaper': '壁纸偏好会自动保存；首次应用需要你确认。',
+  'settingsTab.saveExplicit': '编辑完成后，点对应的保存按钮。',
   'settingsTab.modelAccess': '模型接入',
 
   // 旧版配置恢复

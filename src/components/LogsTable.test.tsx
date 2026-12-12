@@ -459,6 +459,27 @@ describe('LogsTable 搜索与无结果恢复', () => {
 
 describe('LogsTable 导出与缓存命中率', () => {
 
+  it('shows the applied query on matching results and removes just one value', () => {
+    const onFilterChange = vi.fn();
+    const filters = { tools: ['codex', 'claude'], machines: ['Studio-PC'], models: [], search: 'foo', providers: ['relay'] };
+    render(<LogsTable {...baseProps} details={details} filters={filters} onFilterChange={onFilterChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /清除筛选.*claude/ }));
+    expect(onFilterChange).toHaveBeenCalledExactlyOnceWith('tools', ['codex']);
+    expect(screen.getByRole('button', { name: /清除筛选.*foo/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /relay/ })).toHaveLength(1);
+  });
+
+  it('describes export scope, truncation and identifiers before downloading', () => {
+    const props = { ...baseProps, onExportCsv: vi.fn() };
+    const view = render(<LogsTable {...props} details={{ ...details, totalCount: 50_000 }} />);
+    const button = screen.getByRole('button', { name: '导出 CSV' });
+    expect(button).toHaveAccessibleDescription(/导出全部 50,000 行.*费用.*会话.*设备/);
+    view.rerender(<LogsTable {...props} details={{ ...details, totalCount: 50_001 }} />);
+    expect(button).toHaveAccessibleDescription(/仅导出前 50,000 行.*缩小范围/);
+    expect(button.title).not.toContain('全部行');
+    expect(props.onExportCsv).not.toHaveBeenCalled();
+  });
+
   it('summarises the cache hit rate from the filtered summary', () => {
     render(<LogsTable {...baseProps} details={details} />);
     const summary = document.querySelector('.details-summary') as HTMLElement;

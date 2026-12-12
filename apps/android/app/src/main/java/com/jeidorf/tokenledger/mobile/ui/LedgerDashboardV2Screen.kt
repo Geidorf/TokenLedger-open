@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -50,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.FilterAltOff
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -126,6 +129,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DashboardTopStatusText
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.hero.V2HeroCard
+import com.jeidorf.tokenledger.mobile.ui.hero.hasEmptyUsageFilter
+import com.jeidorf.tokenledger.mobile.ui.hero.usageStatusCaption
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationBar
@@ -407,6 +412,9 @@ internal fun LedgerDashboardV2Screen(
                     val entityKind = entityDescriptor?.kind ?: state.entity?.kind
                     val entityLabel = entityDescriptor?.label ?: state.entity?.id ?: "来源下钻"
                     val querySummary = dashboardQuerySummary(state.query)
+                    // 用量汇总的旧帧不能被误认为路由或额度的刷新状态。
+                    val showUsageStatus = !showSettings && (entityMode || destination == MobileDestination.Usage)
+                    val usageStatus = if (showUsageStatus) v2DashboardTopStatusText(state, displayedData) else null
                     V2TopBar(
                         palette = palette,
                         title = v2TopBarTitle(
@@ -417,8 +425,13 @@ internal fun LedgerDashboardV2Screen(
                         ),
                         compact = layoutMode == DashboardLayoutMode.Compact,
                         loading = state.dashboardLoading,
-                        statusText = v2DashboardTopStatusText(state, displayedData),
-                        showRefreshProgress = state.dashboardLoading && displayedData != null,
+                        statusText = if (state.dashboardLoading && displayedData != null && usageStatus != null) {
+                            "$usageStatus，仍是上次结果"
+                        } else usageStatus,
+                        statusCaption = usageStatusCaption(
+                            state, displayedData, usageStatus, layoutMode == DashboardLayoutMode.Compact
+                        ),
+                        showRefreshProgress = showUsageStatus && state.dashboardLoading && displayedData != null,
                         showBack = showSettings || entityMode,
                         onBack = { if (showSettings) showSettings = false else onBack() },
                         onRefresh = onRefresh,
@@ -560,7 +573,8 @@ internal fun LedgerDashboardV2Screen(
         }
         if (showSharePoster) {
             SharePosterSheet(
-                stats = displayedData,
+                // 切换查询后可能仍显示旧筛选的结果，不能作为新报表的分享数据。
+                stats = state.visibleData.takeUnless { state.dashboardLoading },
                 range = state.query.range,
                 appearance = appearance,
                 onRangeChange = onRangeChange,
@@ -682,6 +696,12 @@ internal fun V2DestinationContent(
         // 双栏时左栏固定是「我的」根页，待机屏的列表状态归右栏。
         MobileDestination.Me -> if (mePage == V2MePage.Root || twoPane) widgetListState else meStandbyListState
     }
+    // 点具体报表入口直达该内容；普通页签仍保留用户原来的指标和阅读位置。
+    val openSummaryReport: (InsightPane) -> Unit = { pane ->
+        if (pane == InsightPane.Trend) trendMetric = ReportMetricMode.Tokens
+        listStateFor(MobileDestination.Usage, pane).requestScrollToItem(0)
+        onOpenInsights(pane)
+    }
     val revealMotion = ledgerMotionEnabled(palette.isEInk)
     val revealDensity = LocalDensity.current
 
@@ -713,7 +733,7 @@ internal fun V2DestinationContent(
             onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
         ) {
             if (state.hasActiveFilters) {
-                V2FullState(palette, "没有匹配的消耗记录", "当前筛选没有匹配记录。", "清除筛选", onClearFilters)
+                V2FullState(palette, "没有匹配的记录", "清除关键词和筛选，保留当前日期范围。", "清除筛选", onClearFilters)
             } else {
                 Box(Modifier.fillMaxSize().padding(14.dp)) {
                     V2NoDesktopDataState(palette, destination == MobileDestination.Quota, onRefresh, state.dashboardLoading)
@@ -840,7 +860,10 @@ internal fun V2DestinationContent(
                                 onRangeChange,
                                 onTokenDisplayModeChange,
                                 onFilter,
-                                onOpenInsights,
+                                onInsightPaneChange,
+                                openSummaryReport,
+                                onSearchChange,
+                                onClearFilters,
                                 onOpenQuota,
                                 onOpenTool,
                                 onRequestCustomRange,
@@ -920,7 +943,13 @@ internal fun V2DestinationStateShell(
             }
             MobileDestination.Routing, MobileDestination.Quota, MobileDestination.Me -> Unit
         }
-        Box(Modifier.fillMaxWidth().weight(1f)) { content() }
+        // 错误说明和接入步骤可能超过小屏剩余高度，不能把重试和清除按钮裁掉。
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center
+            ) { content() }
+        }
     }
 }
 
@@ -932,7 +961,10 @@ internal fun LazyListScope.v2OverviewItems(
     onRangeChange: (RangeKey) -> Unit,
     onTokenDisplayModeChange: (TokenDisplayMode) -> Unit,
     onFilter: () -> Unit,
+    onInsightPaneChange: (InsightPane) -> Unit,
     onOpenInsights: (InsightPane) -> Unit,
+    onSearchChange: (String?) -> Unit,
+    onClearFilters: () -> Unit,
     onOpenQuota: () -> Unit,
     onOpenTool: (String) -> Unit,
     onRequestCustomRange: () -> Unit,
@@ -940,7 +972,7 @@ internal fun LazyListScope.v2OverviewItems(
     showSources: Boolean = true
 ) {
     item(key = "overview-tabs", contentType = "controls") {
-        V2InsightStrip(palette, InsightPane.Overview, onOpenInsights)
+        V2InsightStrip(palette, InsightPane.Overview, onInsightPaneChange)
     }
     item(key = "overview-range", contentType = "controls") {
         V2GlobalRangeControl(palette, state.query, onRangeChange, onRequestCustomRange)
@@ -953,10 +985,30 @@ internal fun LazyListScope.v2OverviewItems(
         return
     }
 
-    item(key = "overview-hero", contentType = "hero") {
+    val emptyFilter = hasEmptyUsageFilter(state, stats)
+    if (emptyFilter) {
+        item(key = "overview-empty-filter", contentType = "empty") {
+            val hasSearch = !state.query.search.isNullOrBlank()
+            val facets = state.query.machines.isNotEmpty() || state.query.tools.isNotEmpty() ||
+                state.query.models.isNotEmpty()
+            V2EmptyState(
+                palette = palette,
+                icon = Icons.Default.FilterAltOff,
+                title = "没有匹配的记录",
+                body = when {
+                    hasSearch && facets -> "先移除搜索词，保留设备、工具和模型筛选。"
+                    hasSearch -> "试试移除搜索词，或在上方扩大日期范围。"
+                    else -> "试试减少筛选条件，或在上方扩大日期范围。"
+                },
+                primary = if (hasSearch) V2EmptyAction("移除搜索词") { onSearchChange(null) }
+                    else V2EmptyAction("调整筛选", onClick = onFilter),
+                secondary = if (facets) V2EmptyAction("清除全部筛选", onClick = onClearFilters) else null
+            )
+        }
+    } else item(key = "overview-hero", contentType = "hero") {
         V2HeroCard(palette, stats, tokenDisplayMode, onTokenDisplayModeChange, onOpenInsights)
     }
-    if (showSources) item(key = "overview-tools", contentType = "chart") {
+    if (showSources && !emptyFilter) item(key = "overview-tools", contentType = "chart") {
         V2ToolDistributionCard(
             palette = palette,
             stats = stats,

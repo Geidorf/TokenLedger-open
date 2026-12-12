@@ -7,6 +7,7 @@ import { toolDisplayName } from './toolDisplayName';
 import { ensureShareCardAssetsReady, SHARE_FONT_FAMILIES } from './shareCardRenderer';
 import {
   budgetSummary,
+  visibleReportBudgets,
   describeDelta,
   reportFileSlug,
   reportTitle,
@@ -60,10 +61,6 @@ export function budgetPercentText(budget: ReportBudget, hideCosts: boolean): str
   return `${Math.floor(budget.percent)}%`;
 }
 
-function shortSessionId(id: string): string {
-  return id.length > 10 ? `…${id.slice(-6)}` : id;
-}
-
 function breakdownTable(title: string, rows: ReportBreakdownRow[], hideCosts: boolean): string {
   if (rows.length === 0) return '';
   const body = rows.map((row) => `
@@ -105,6 +102,7 @@ function exportBudgetScopeName(budget: ReportBudget): string {
 
 export function generatePeriodReportHtml(report: PeriodReport, options: PeriodReportExportOptions = {}): string {
   const hideCosts = options.hideCosts ?? false;
+  const { budgets, omitted, highlights } = visibleReportBudgets(report, hideCosts);
   const { period, totals, deltas } = report;
   const title = reportTitle(period);
   const scopeName = report.scope === 'cloud' ? '已同步账本' : '本机账本';
@@ -113,7 +111,7 @@ export function generatePeriodReportHtml(report: PeriodReport, options: PeriodRe
   const cachePoints = deltas.cacheReusePoints;
   const sessionRows = (report.sessions || []).map((session, index) => `
         <tr>
-          <td class="name-cell"><span>#${index + 1} ${escapeHtml(session.tool)}</span><span style="color:var(--text-muted);font-size:11px">${escapeHtml(shortSessionId(session.id))}${session.model ? ` · ${escapeHtml(session.model)}` : ''}</span></td>
+          <td class="name-cell"><span>#${index + 1} ${escapeHtml(session.tool)}</span><span style="color:var(--text-muted);font-size:11px">${session.model ? escapeHtml(session.model) : ''}</span></td>
           <td class="num cost-cell">${costText(session.cost, hideCosts)}</td>
           <td class="num">${formatTokens(session.tokens)}</td>
           <td class="num">${formatNum(session.requests)}</td>
@@ -121,12 +119,12 @@ export function generatePeriodReportHtml(report: PeriodReport, options: PeriodRe
         </tr>`).join('');
   const quotaRows = report.quotas.map((quota) => `
         <tr>
-          <td class="name-cell">${escapeHtml(quota.provider)}</td>
-          <td>${escapeHtml(quota.window)}</td>
+          <td class="name-cell">来源 #${quota.sourceNumber}</td>
+          <td>窗口 #${quota.windowNumber}${quota.windowMinutes && Number.isFinite(quota.windowMinutes) ? ` · ${formatNum(quota.windowMinutes)} 分钟` : ''}</td>
           <td class="num">${quota.remaining}%${quota.stale ? '（历史读数）' : ''}</td>
           <td class="num">${escapeHtml(quota.resetsAt ? new Date(quota.resetsAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')}</td>
         </tr>`).join('');
-  const budgetRows = report.budgets.map((budget) => `
+  const budgetRows = budgets.map((budget) => `
         <tr>
           <td class="name-cell">${escapeHtml(exportBudgetScopeName(budget))} · ${escapeHtml(t(budget.rule.metric === 'cost' ? 'budget.metric.cost' : 'budget.metric.tokens', undefined, 'zh'))}</td>
           <td class="num">${budgetAmount(budget, budget.used, hideCosts)}</td>
@@ -177,10 +175,10 @@ ${REPORT_EXTRA_STYLES}</style>
         <div class="kpi-card"><div class="kpi-label">记录数</div><div class="kpi-value">${formatNum(totals.requests)}</div><div class="kpi-delta">与上期比 ${escapeHtml(deltaText(deltas.requests))}</div></div>
         <div class="kpi-card"><div class="kpi-label">缓存复用率</div><div class="kpi-value">${percentText(totals.cacheReuse)}</div><div class="kpi-delta">${cachePoints === null ? '缓存另列，不计入有效 Token' : `${cachePoints >= 0 ? '+' : '−'}${Math.abs(cachePoints).toFixed(1)} 个百分点`}</div></div>
       </div>
-      ${report.highlights.length ? `<ul class="highlights">${report.highlights.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}
+      ${highlights.length ? `<ul class="highlights">${highlights.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}
       <h2 class="section-title">每日有效 Token</h2>
-      <div class="day-bars" aria-hidden="true">${dayBars}</div>
-      <div class="day-labels"><span>${escapeHtml(period.start)}</span><span>${report.peakDay ? `峰值 ${escapeHtml(report.peakDay.date)} · ${escapeHtml(formatTokens(report.peakDay.tokens))}` : '暂无用量'}</span><span>${escapeHtml(period.end)}</span></div>
+      ${report.daysComplete ? `<div class="day-bars" aria-hidden="true">${dayBars}</div>
+      <div class="day-labels"><span>${escapeHtml(period.start)}</span><span>${report.peakDay ? `峰值 ${escapeHtml(report.peakDay.date)} · ${escapeHtml(formatTokens(report.peakDay.tokens))}` : '暂无用量'}</span><span>${escapeHtml(period.end)}</span></div>` : '<p class="note">每日明细与本期合计不一致，暂不展示逐日数据。</p>'}
       ${breakdownTable('按 Agent', report.agents, hideCosts)}
       ${breakdownTable('按模型', report.models, hideCosts)}
       ${report.sessions && report.sessions.length && !hideCosts ? `
@@ -193,7 +191,8 @@ ${REPORT_EXTRA_STYLES}</style>
       </div>` : ''}
       ${report.sessions && report.sessions.length && hideCosts ? '<p class="note">费用已隐藏：按费用排出的会话名单不写入文件。</p>' : ''}
       ${report.sessionsNote ? `<p class="note">${escapeHtml(report.sessionsNote)}</p>` : ''}
-      ${report.budgets.length ? `
+      ${omitted ? '<p class="note">费用预算已隐藏。</p>' : ''}
+      ${budgets.length ? `
       <h2 class="section-title">预算达成</h2>
       <div class="table-container" tabindex="0" role="region" aria-label="预算达成">
         <table>
@@ -202,7 +201,7 @@ ${REPORT_EXTRA_STYLES}</style>
         </table>
       </div>` : ''}
       ${report.quotas.length ? `
-      <h2 class="section-title">额度使用（生成时读数）</h2>
+      <h2 class="section-title">额度使用（生成时读数，来源与窗口已匿名）</h2>
       <div class="table-container" tabindex="0" role="region" aria-label="额度使用">
         <table>
           <thead><tr><th scope="col">来源</th><th scope="col">窗口</th><th scope="col" class="num">可用</th><th scope="col" class="num">重置</th></tr></thead>
@@ -326,6 +325,7 @@ function deltaColor(delta: ReportDelta): string {
 
 export function renderPeriodReportImage(report: PeriodReport, options: PeriodReportExportOptions = {}): HTMLCanvasElement {
   const hideCosts = options.hideCosts ?? true;
+  const { budgets, omitted } = visibleReportBudgets(report, hideCosts);
   const canvas = document.createElement('canvas');
   canvas.width = REPORT_IMAGE_WIDTH;
   canvas.height = REPORT_IMAGE_HEIGHT;
@@ -355,13 +355,15 @@ export function renderPeriodReportImage(report: PeriodReport, options: PeriodRep
     text(ctx, `${tokenDelta}`, W - M - 40, 420, 48, deltaColor(deltas.tokens), 800, 'right', SHARE_FONT_FAMILIES.number);
     text(ctx, `对比${period.previousLabel}`, W - M - 40, 462, 24, p.faint, 500, 'right');
   }
-  text(ctx, `活跃 ${totals.activeDays} 天 · ${formatNum(totals.requests)} 条记录`, M + 40, 496, 24, p.faint, 500);
+  text(ctx, `${report.daysComplete ? `活跃 ${totals.activeDays} 天 · ` : ''}${formatNum(totals.requests)} 条记录`, M + 40, 496, 24, p.faint, 500);
 
   // 三个小格
   const tiles: Array<[string, string, string]> = [
     ['预估费用', costText(totals.cost, hideCosts), hideCosts ? '已隐藏' : deltaText(deltas.cost)],
     ['缓存复用率', percentText(totals.cacheReuse), deltas.cacheReusePoints === null ? '缓存另列' : `${deltas.cacheReusePoints >= 0 ? '+' : '−'}${Math.abs(deltas.cacheReusePoints).toFixed(1)} pt`],
-    ['预算', report.budgets.length === 0 ? '未设置' : `${report.budgets.filter((b) => b.level === 'ok').length}/${report.budgets.length} 达成`, report.budgets.length === 0 ? ' ' : budgetSummary(report.budgets)],
+    [omitted && budgets.length ? 'Token 预算' : '预算',
+      budgets.length ? `${budgets.filter((b) => b.level === 'ok').length}/${budgets.length} 达成` : omitted ? '已隐藏' : '未设置',
+      budgets.length ? budgetSummary(budgets) : ' '],
   ];
   const tileW = (W - M * 2 - 32) / 3;
   tiles.forEach(([label, value, sub], index) => {
@@ -380,7 +382,9 @@ export function renderPeriodReportImage(report: PeriodReport, options: PeriodRep
   const chartW = W - M * 2 - 56;
   const gap = report.days.length > 14 ? 4 : 14;
   const barW = Math.max(4, (chartW - gap * (report.days.length - 1)) / Math.max(1, report.days.length));
-  report.days.forEach((day, index) => {
+  if (!report.daysComplete) text(ctx, '每日明细与本期合计不一致，暂不展示逐日数据。', M + 28, 868, 24, p.muted);
+  else report.days.forEach((day, index) => {
+    if (!day.tokens) return;
     const h = Math.max(3, (day.tokens / maxDay) * 130);
     const isPeak = report.peakDay?.date === day.date;
     roundRect(ctx, chartX + index * (barW + gap), 940 - h, barW, h, Math.min(6, barW / 2), isPeak ? p.accent : p.accentSoft);

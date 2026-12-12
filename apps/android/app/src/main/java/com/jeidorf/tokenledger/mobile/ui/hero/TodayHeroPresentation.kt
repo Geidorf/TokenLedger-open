@@ -35,7 +35,8 @@ internal data class HeroChangeCapsule(
 internal data class TodaySecondaryMetric(
     val label: String,
     val value: String,
-    val note: String
+    val note: String,
+    val opensDetails: Boolean = false
 )
 
 internal const val TODAY_SECONDARY_SLOT_COUNT = 3
@@ -181,7 +182,7 @@ internal fun cacheReuseMetric(summary: Summary): TodaySecondaryMetric? {
 }
 
 private fun recordMetric(stats: StatsData): TodaySecondaryMetric =
-    TodaySecondaryMetric("记录数", v2FormatNumber(stats.summary.totalRequests), recordNote(stats))
+    TodaySecondaryMetric("记录数", v2FormatNumber(stats.summary.totalRequests), recordNote(stats), opensDetails = true)
 
 private fun recordNote(stats: StatsData): String {
     val comparison = stats.comparison ?: return ""

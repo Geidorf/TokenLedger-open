@@ -209,7 +209,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
           const widths = DASHBOARD_CARDS[id].widths;
           const lastVisible = item.visible && content !== null && shownCount <= 1;
           return (
-            <div key={id} className="dashboard-layout-card" data-layout-card={id} data-width={item.width}
+            <div key={id} className="dashboard-layout-card" tabIndex={editing ? undefined : -1} data-layout-card={id} data-width={item.width}
               data-hidden={!item.visible || undefined} data-dragging={draggingId === id || undefined}
               data-grabbed={grabbed?.id === id || undefined}
               data-drop={dropTarget?.id === id ? (dropTarget.after ? 'after' : 'before') : undefined}

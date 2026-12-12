@@ -137,6 +137,31 @@ describe('概览统计条', () => {
     expect(container.querySelector('.metric-io-out')).toHaveStyle({ width: output });
   });
 
+  it('微趋势只取本期同口径的真实时间桶；未知单价、未核实的云端费用和不相符序列回退为图标', () => {
+    const data = comparison();
+    const series = [
+      { bucket: '00:00', tokens: 100, requests: 4, cost: 0.3 },
+      { bucket: '01:00', tokens: 0, requests: 0, cost: 0 },
+      { bucket: '02:00', tokens: 150, requests: 6, cost: 0.9 },
+    ];
+    const props = {
+      summary: summary(0), showTotalTokens: false, onOpenTrend: vi.fn(),
+      comparison: { ...data, current: { ...data.current, series } },
+    };
+    const view = render(<MetricsGrid {...props} scope="local" />);
+    const paths = () => view.container.querySelectorAll('.metric-preview polyline');
+    expect(paths()).toHaveLength(2);
+    expect(paths()[0]).toHaveAttribute('points', '2.0,10.0 36.0,24.0 70.0,3.0');
+    view.rerender(<MetricsGrid {...props} scope="cloud" />);
+    expect(paths()).toHaveLength(1);
+    view.rerender(<MetricsGrid {...props} scope="cloud" showTotalTokens />);
+    expect(paths()).toHaveLength(0);
+    const invalid = [{ ...series[0], tokens: 101, cost: Number.NaN }, ...series.slice(1)];
+    view.rerender(<MetricsGrid {...props} scope="local" comparison={{ ...data, current: { ...data.current, series: invalid } }} />);
+    expect(paths()).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /切换至费用视角/ })).toBeEnabled();
+  });
+
   it('只有可见、同口径且有数据的趋势才提供入口，费用说明保持独立', () => {
     const onOpenTrend = vi.fn();
     const previous = comparison();

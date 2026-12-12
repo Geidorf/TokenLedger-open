@@ -20,6 +20,7 @@ import { QuotaHighlights } from './QuotaHighlights';
 import { providerDisplayName } from '../utils/quotaOverview';
 import { DashboardDisplayPreferencesDialog } from './DashboardDisplayPreferencesDialog';
 import { DashboardContextBar } from './DashboardContextBar';
+import { DashboardJump } from './dashboard/DashboardJump';
 import { DashboardLayoutGrid } from './dashboard/DashboardLayoutGrid';
 import { DashboardLayoutSwitcher, DashboardLayoutToolbar } from './dashboard/DashboardLayoutBar';
 import type { DayDrillUnavailable } from '../hooks/useDayDrill';
@@ -818,7 +819,14 @@ export function DashboardTab({
   return (
     <div className="content-stack dashboard-stack" data-entrance={entrance === 'settled' ? 'settled' : undefined} aria-busy={rangeSwitchPending || undefined}>
       <div className="page-heading">
-        <DashboardLayoutSwitcher layouts={dashboardLayouts.state.layouts} activeId={dashboardLayouts.layout.id} onSwitch={dashboardLayouts.switchLayout} />
+        <div className="dashboard-view-actions">
+          {!editingLayout && <DashboardJump />}
+          <DashboardLayoutSwitcher layouts={dashboardLayouts.state.layouts} activeId={dashboardLayouts.layout.id} onSwitch={dashboardLayouts.switchLayout} />
+          <button className="ghost-inline" type="button" aria-pressed={editingLayout} onClick={() => setEditingLayout(value => !value)}>
+            <LayoutGrid className="h-4 w-4" />{editingLayout ? '完成布局' : '编辑布局'}
+          </button>
+          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />调整显示</button>
+        </div>
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
           {!hasPageTitle && <h1 className="sr-only">Token 使用看板</h1>}
           <DashboardContextBar
@@ -833,12 +841,8 @@ export function DashboardTab({
           {heldRangeStatus}
         </div>
         <div className="dashboard-refresh-status">
-          <button className="ghost-inline" type="button" aria-pressed={editingLayout} onClick={() => setEditingLayout(value => !value)}>
-            <LayoutGrid className="h-4 w-4" />{editingLayout ? '完成布局' : '编辑布局'}
-          </button>
-          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />调整显示</button>
           <button
-            className="secondary-inline"
+            className="primary-inline"
             type="button"
             onClick={scope === 'cloud' ? onSync : onScan}
             disabled={dashboardRefresh.busy || (scope === 'cloud' && cloudSyncDisabled)}

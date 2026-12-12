@@ -790,6 +790,8 @@ function MainApp() {
           {isUsageTab(activeTab) && (
             <UsagePage
               sub={usageSubForTab(activeTab) ?? 'overview'}
+              scope={statsHook.dataScope}
+              onOpenLeadTool={entityDashboard.openEntity}
               stats={statsHook.stats}
               range={statsHook.range}
               customRange={statsHook.customRange}

@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type { StatsData } from '../../types';
 import { isEstimatedLogItem } from '../../types';
-import { UsagePage, usageSubForTab, usageSubLabelForTab, type UsageSub } from './UsagePage';
+import { UsagePage, usageSubForTab, usageSubLabelForTab, type UsageSub, type UsagePageProps } from './UsagePage';
 import { recordSourceLabel, summaryCacheReuse } from './usageSummary';
 
 const stats = {
@@ -22,7 +22,7 @@ const stats = {
   comparison: { delta: { tokens: { absolute: 200, percent: 25, direction: 'up' } } },
 } as unknown as StatsData;
 
-function renderPage(sub: UsageSub, toolbar?: ReactNode) {
+function renderPage(sub: UsageSub, toolbar?: ReactNode, options?: Partial<UsagePageProps>) {
   return render(
     <UsagePage
       sub={sub}
@@ -34,6 +34,7 @@ function renderPage(sub: UsageSub, toolbar?: ReactNode) {
       requests={<div>请求列表</div>}
       sessions={<div>旧行为分析</div>}
       allowances={<div>额度详情</div>}
+      {...options}
     />,
   );
 }
@@ -89,6 +90,46 @@ describe('UsagePage', () => {
     expect(usageSubLabelForTab('allowances')).toBe('额度');
     expect(usageSubLabelForTab('settings')).toBeNull();
     expect(usageSubForTab('gateway')).toBeNull();
+  });
+
+  it('只在本机或明确支持专属看板的云端提供有效 Token 占比第一的 Agent 入口', () => {
+    const open = vi.fn();
+    const local = renderPage('overview', undefined, { scope: 'local', onOpenLeadTool: open });
+    fireEvent.click(screen.getByRole('button', { name: /codex 占 75%.*专属看板/ }));
+    expect(open).toHaveBeenCalledWith('tool', 'codex');
+    local.unmount();
+    const cloud = renderPage('overview', undefined, { scope: 'cloud', onOpenLeadTool: open });
+    expect(screen.queryByRole('button', { name: /专属看板/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId('usage-conclusion')).toHaveTextContent('codex 占 75%');
+    cloud.unmount();
+    renderPage('overview', undefined, {
+      scope: 'cloud', onOpenLeadTool: open,
+      stats: { ...stats, meta: { contractVersion: 2, capabilities: { entityDashboard: true } } } as StatsData,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /codex 占 75%.*专属看板/ }));
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it('旧云端无可核实的上期记录时，摘要与统计卡同样标基线缺失，而非新增或按 0 相比', () => {
+    const comparison = {
+      window: { kind: 'monthOverMonth', bucket: 'hour' },
+      previous: { summary: { totalRequests: 0, totalTokens: 0 } },
+      delta: { tokens: { absolute: 1000, percent: null, direction: 'new' } },
+    } as StatsData['comparison'];
+    renderPage('overview', undefined, { scope: 'cloud', stats: { ...stats, comparison } });
+    const summary = screen.getByTestId('usage-conclusion');
+    expect(summary).toHaveTextContent('较上月同期 基线缺失');
+    expect(summary).not.toHaveTextContent('新增');
+  });
+
+  it('无对比窗口、无缓存拆分时不写虚构涨跌与复用率，保留有效数值', () => {
+    renderPage('overview', undefined, {
+      stats: { ...stats, comparison: null, summary: { ...stats.summary, cacheReadTokens: undefined } },
+    });
+    const summary = screen.getByTestId('usage-conclusion');
+    expect(summary).not.toHaveTextContent('较上期同期');
+    expect(summary).toHaveTextContent('缓存复用率 不可得');
+    expect(summary).toHaveTextContent(/本月有效 Token 1/);
   });
 
   it('读写拆分不可证明时复用率不可得，不显示 0', () => {
