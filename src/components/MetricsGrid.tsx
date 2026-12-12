@@ -1,5 +1,5 @@
 import { formatCacheNetSavedUsd } from '../utils/cacheSavingsDisplay';
-import { Activity, ArrowDownRight, ArrowUpRight, Banknote, MessagesSquare, Minus, Repeat2 } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Banknote, ChartSpline, MessagesSquare, Minus, Repeat2 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { ComparisonDeltaMetric, DataScope, RangeKey, StatsData, Summary, UsageComparison } from '../types';
 import { summaryEffectiveTokens } from '../types';
@@ -12,6 +12,7 @@ import { parseCacheSavings } from '../utils/contracts/statsQuery';
 import { comparisonClip } from '../utils/insightRules';
 import { AnimatedNumber } from './AnimatedNumber';
 import { CostHelpButton } from './CostHelpButton';
+import type { FocusTrendTrack } from '../types/trendFocus';
 
 import { calculateIoRatio } from '../utils/workbuddyAnalytics';
 
@@ -31,6 +32,8 @@ interface MetricsGridProps {
   range?: RangeKey;
   /** 数据作用域：云端上期记录与 Token 均为 0 时无法证明真实为 0，只写“基线缺失”。 */
   scope?: DataScope;
+  /** 只在概览卡片与可见趋势卡使用相同口径时提供。 */
+  onOpenTrend?: FocusTrendTrack;
 }
 
 /** KPI 卡上的同期变化：中性色、箭头加正负号，不用红绿表达好坏（T10.154 / T10.156 草案）。 */
@@ -61,7 +64,7 @@ interface MetricCard {
   /** 副标题的完整说明，放进 title，不占可见行。 */
   subTitle?: string;
   icon: typeof Activity;
-  /** 主 KPI（有效/总 Tokens）叠加品牌软渐变光晕 + primary 图标；其余卡中性底（DESIGN 5.4）。 */
+  /** 主 KPI（有效/总 Tokens）用品牌色轻强调；其余卡中性底。 */
   hero?: boolean;
   compactValue?: boolean;
   change?: MetricChange | null;
@@ -213,7 +216,7 @@ export function MetricsGrid(props: MetricsGridProps) {
   return <MetricsGridView {...props} />;
 }
 
-export function MetricsGridView({ summary, showTotalTokens, comparison, meta, range, scope }: MetricsGridProps) {
+export function MetricsGridView({ summary, showTotalTokens, comparison, meta, range, scope, onOpenTrend }: MetricsGridProps) {
   const effective = summaryEffectiveTokens(summary);
   const total = effective + (summary.cachedTokens || 0);
 
@@ -275,7 +278,11 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
       icon: Activity,
       hero: true,
       change: tokenCardChange,
-      inputSharePct: effective > 0 ? Math.max(4, Math.min(96, Math.round(((summary.inputTokens || 0) / effective) * 100))) : null,
+      // 不给零输入或零输出补出一段可见宽度；真实比例与副标题读数一致。
+      inputSharePct: effective > 0 && Number.isFinite(effective)
+        && Number.isFinite(summary.inputTokens) && summary.inputTokens >= 0
+        && Number.isFinite(summary.outputTokens) && summary.outputTokens >= 0
+        ? (summary.inputTokens / effective) * 100 : null,
     },
     {
       // T10.154 §4.3：总额不可得时主值写「不可得」（不补间、不画 $0），副行给原因；
@@ -321,6 +328,26 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
     },
   ];
 
+  // 趋势只画有效 Token；月末截短时，主值和曲线也不是一个窗口，不把它们连成同一含义。
+  const openTrack = comparison?.current.series.length && !clip ? onOpenTrend : undefined;
+  const renderValue = (card: MetricCard) => {
+    const formatted = card.format(card.rawValue);
+    const className = `metric-value num${metricValueSizeClass(formatted)}`;
+    const number = <AnimatedNumber value={card.rawValue} format={card.format} />;
+    const track = card.id === 'tokens' && !showTotalTokens ? 'tokens'
+      : card.id === 'cost' && costKnown && isKnownCost(comparison?.current.summary.totalCost) ? 'cost' : null;
+    if (!openTrack || !track) return <div className={className} title={formatted}>{number}</div>;
+    const action = t(track === 'tokens' ? 'trend.switchTokens' : 'trend.switchCost');
+    const label = `${card.label} ${formatted} · ${action}`;
+    return (
+      <button type="button" className="metric-trend-link" onClick={() => openTrack(track)}
+        title={label} aria-label={label}>
+        <span className={className}>{number}</span>
+        <ChartSpline aria-hidden="true" />
+      </button>
+    );
+  };
+
   return (
     <div className="metrics-grid" role="region" aria-label={t('metrics.aria')}>
       {cards.map((card, index) => (
@@ -339,9 +366,7 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
                 <CostHelpButton scope={scope} />
               </div>
             ) : <div className="metric-label">{card.label}</div>}
-            <div className={`metric-value num${metricValueSizeClass(card.format(card.rawValue))}`}>
-              <AnimatedNumber value={card.rawValue} format={card.format} />
-            </div>
+            {renderValue(card)}
             {card.change && <ChangeLine change={card.change} showPeriod={!!clip} />}
             {card.sub && (
               <div className="metric-sub" title={card.subTitle ? `${card.sub} · ${card.subTitle}` : card.sub}>

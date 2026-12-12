@@ -5,6 +5,28 @@ const cardOrder = (page: import('@playwright/test').Page) =>
   page.locator('[data-layout-card]').evaluateAll(cards => cards.map(card => (card as HTMLElement).dataset.layoutCard));
 
 test.describe('概览卡片布局', () => {
+  test('从统计条直达对应走势并接续键盘操作，隐藏趋势后不留空入口', async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openPage(page, 'dashboard');
+    const metrics = page.getByRole('region', { name: '核心指标概览' });
+    const chart = page.getByRole('region', { name: '趋势与对比看板' });
+    const cost = metrics.getByRole('button', { name: /切换至费用视角/ });
+    await cost.focus();
+    await page.keyboard.press('Enter');
+    const costTrack = chart.getByRole('button', { name: '切换至费用视角' });
+    await expect(costTrack).toHaveAttribute('aria-pressed', 'true');
+    await expect(costTrack).toBeFocused();
+    await expect(chart.locator('.chart-fill')).toBeInViewport({ ratio: 0.95 });
+    await metrics.getByRole('button', { name: /切换至 Token 视角/ }).click();
+    await expect(chart.getByRole('button', { name: '切换至 Token 视角' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: '编辑布局' }).click();
+    await page.getByRole('button', { name: '隐藏卡片：趋势' }).click();
+    await page.getByRole('button', { name: '完成', exact: true }).click();
+    await expect(chart).toHaveCount(0);
+    await expect(metrics.getByRole('button', { name: /切换至/ })).toHaveCount(0);
+    await expect(metrics.getByRole('button', { name: '预估费用说明' })).toBeVisible();
+  });
+
   test('键盘拿起卡片移动，调宽与隐藏，重开后保留', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openPage(page, 'dashboard');

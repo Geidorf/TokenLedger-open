@@ -132,6 +132,8 @@ export function FilterMultiSelect({
   const [popoverLeft, setPopoverLeft] = useState<number | null>(null);
   const [optionSearch, setOptionSearch] = useState('');
   const [draftValues, setDraftValues] = useState(values);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const composing = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionSearchInputRef = useRef<HTMLInputElement>(null);
@@ -139,7 +141,9 @@ export function FilterMultiSelect({
   const restoreFocusRef = useRef(false);
   const listId = useId();
   const selectionSummaryId = `${listId}-selection-summary`;
+  const selected = useMemo(() => new Set(draftValues), [draftValues]);
   const mergedOptions = useMemo(() => {
+    if (!open) return [];
     const byValue = new Map(options.map((option) => [option.value, option]));
     draftValues.forEach((value) => {
       if (!byValue.has(value)) byValue.set(value, { value, count: 0 });
@@ -148,23 +152,30 @@ export function FilterMultiSelect({
     return [...byValue.values()].filter((option) => (
       !needle || option.value.toLowerCase().includes(needle)
     ));
-  }, [draftValues, optionSearch, options]);
+  }, [open, draftValues, optionSearch, options]);
+
+  // 整个候选区只占一次 Tab；再次 Shift+Tab 回来仍落在刚才操作的项。
+  const enabled = (option: FacetOption) => selected.size < SELECTION_LIMIT || selected.has(option.value);
+  const tabStop = mergedOptions.find((option) => option.value === cursor && enabled(option))
+    ?? mergedOptions.find(enabled);
 
   useEffect(() => {
     if (!open) return undefined;
-    const closeFromOutside = (event: MouseEvent) => {
+    const closeFromOutside = (event: MouseEvent | FocusEvent) => {
       if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false);
     };
     const closeFromEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || composing.current || event.isComposing || event.keyCode === 229) return;
       setOpen(false);
       restoreFocusRef.current = true;
       triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', closeFromOutside);
+    document.addEventListener('focusin', closeFromOutside);
     document.addEventListener('keydown', closeFromEscape);
     return () => {
       document.removeEventListener('mousedown', closeFromOutside);
+      document.removeEventListener('focusin', closeFromOutside);
       document.removeEventListener('keydown', closeFromEscape);
     };
   }, [open]);
@@ -235,6 +246,9 @@ export function FilterMultiSelect({
       : t('multiselect.selected', { count: values.length });
 
   const openPopover = () => {
+    restoreFocusRef.current = false;
+    composing.current = false;
+    setCursor(null);
     setDraftValues(values);
     setOptionSearch('');
     setOpen(true);
@@ -271,7 +285,9 @@ export function FilterMultiSelect({
     trigger?.focus();
   }, [open, disabled]);
 
-  const handleOptionListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleOptionListKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.currentTarget === optionSearchInputRef.current && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     const container = optionListRef.current;
     if (!container) return;
@@ -319,27 +335,49 @@ export function FilterMultiSelect({
             maxHeight: popoverMaxHeight !== null ? `${popoverMaxHeight}px` : undefined,
           }}
         >
-          <label className="detail-option-search">
+          <div className="detail-option-search">
             <Search className="h-4 w-4" aria-hidden="true" />
-            <span className="sr-only">{t('multiselect.search', { label })}</span>
             <input
               ref={optionSearchInputRef}
+              aria-label={t('multiselect.search', { label })}
+              aria-keyshortcuts="ArrowDown ArrowUp"
               value={optionSearch}
+              onCompositionStart={() => { composing.current = true; }}
+              onCompositionEnd={() => { composing.current = false; }}
+              onKeyDown={handleOptionListKeyDown}
               onChange={(event) => setOptionSearch(event.target.value)}
               placeholder={t('multiselect.search', { label })}
             />
+            {!optionSearch && tabStop && (
+              <span className="detail-option-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd></span>
+            )}
             {optionSearch && (
-              <button type="button" onClick={() => setOptionSearch('')} aria-label={t('multiselect.clearSearch', { label })}>
-                <X className="h-3.5 w-3.5" />
+              <button
+                type="button"
+                onClick={() => {
+                  composing.current = false;
+                  setOptionSearch('');
+                  optionSearchInputRef.current?.focus();
+                }}
+                aria-label={t('multiselect.clearSearch', { label })}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
-          </label>
-          <div ref={optionListRef} className="detail-option-list tl-scrollbar" onKeyDown={handleOptionListKeyDown}>
+          </div>
+          <div
+            ref={optionListRef}
+            className="detail-option-list tl-scrollbar"
+            role="group"
+            aria-label={label}
+            aria-keyshortcuts="ArrowUp ArrowDown Home End"
+            onKeyDown={handleOptionListKeyDown}
+          >
             {mergedOptions.length === 0 ? (
               <div className="detail-option-empty" role="status" aria-live="polite">{t('multiselect.empty', { label })}</div>
             ) : mergedOptions.map((option) => {
-              const checked = draftValues.includes(option.value);
-              const selectionLimitReached = !checked && draftValues.length >= SELECTION_LIMIT;
+              const checked = selected.has(option.value);
+              const selectionLimitReached = !enabled(option);
               return (
                 <button
                   key={option.value}
@@ -348,9 +386,15 @@ export function FilterMultiSelect({
                   role="checkbox"
                   aria-checked={checked}
                   disabled={selectionLimitReached}
-                  onClick={() => setDraftValues(checked
-                    ? draftValues.filter((value) => value !== option.value)
-                    : [...draftValues, option.value])}
+                  tabIndex={tabStop === option ? 0 : -1}
+                  onFocus={() => setCursor(option.value)}
+                  onClick={() => {
+                    // 服务端未返回的已选值只在草稿中存在。取消后行会消失，焦点回到搜索框。
+                    if (checked && !options.some((item) => item.value === option.value)) optionSearchInputRef.current?.focus();
+                    setDraftValues(checked
+                      ? draftValues.filter((value) => value !== option.value)
+                      : [...draftValues, option.value]);
+                  }}
                 >
                   <span className="detail-option-check" aria-hidden="true">{checked && <Check className="h-3.5 w-3.5" />}</span>
                   <span className="detail-option-name" title={option.value}>{option.value}</span>

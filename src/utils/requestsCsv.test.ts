@@ -113,10 +113,47 @@ describe('collectAllDetails', () => {
     expect(result.truncated).toBe(true);
   });
 
-  it('stops when the backend repeats a cursor instead of looping', async () => {
-    const fetchPage = vi.fn(async () => page([item()], 'same'));
-    const result = await collectAllDetails(fetchPage);
-    expect(fetchPage).toHaveBeenCalledTimes(2);
-    expect(result.truncated).toBe(false);
+  it('distinguishes a complete final page at the cap from a page with more rows', async () => {
+    const rows = [item(), item({ id: 2 })];
+    await expect(collectAllDetails(async () => page(rows, null), 2)).resolves.toEqual({ items: rows, truncated: false });
+    const fetchPage = vi.fn(async () => page(rows, 'more'));
+    await expect(collectAllDetails(fetchPage, 2)).resolves.toEqual({ items: rows, truncated: true });
+    expect(fetchPage).toHaveBeenCalledOnce();
+  });
+
+  it('keeps only the first 50,000 rows when a terminal page exceeds the default cap', async () => {
+    const rows = Array<LogHistoryItem>(50_000).fill(item());
+    const overflow = item({ id: 2 });
+    rows.push(overflow);
+    const result = await collectAllDetails(async () => page(rows, null));
+    expect(result.items).toHaveLength(50_000);
+    expect(result.items).not.toContain(overflow);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('allows an empty final page with no cursor', async () => {
+    const last = page([], null);
+    delete last.nextCursor;
+    await expect(collectAllDetails(async () => last)).resolves.toEqual({ items: [], truncated: false });
+  });
+
+  it.each([
+    ['missing cursor', { ...page([item()], null), hasMore: true }],
+    ['blank cursor', page([item()], ' ')],
+    ['cursor after the final page', { ...page([item()], 'extra'), hasMore: false }],
+    ['empty continuation page', page([], 'more')],
+    ['missing continuation flag', { ...page([item()], null), hasMore: undefined }],
+  ] as const)('rejects invalid pagination (%s) instead of returning a partial export', async (_, invalid) => {
+    const fetchPage = vi.fn(async (cursor: string | null) => (
+      cursor === null ? invalid as UsageDetailsResponse : page([], null)
+    ));
+    await expect(collectAllDetails(fetchPage)).rejects.toThrow('已取消导出');
+    expect(fetchPage).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a cursor cycle even when the bad page reaches the row cap', async () => {
+    const fetchPage = vi.fn(async (cursor: string | null) => page([item()], cursor === 'c1' ? 'c2' : 'c1'));
+    await expect(collectAllDetails(fetchPage, 3)).rejects.toThrow('已取消导出');
+    expect(fetchPage).toHaveBeenCalledTimes(3);
   });
 });

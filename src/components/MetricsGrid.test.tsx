@@ -126,6 +126,37 @@ describe('MetricsGrid 预估费用卡（T10.154 A1：D01–D03）', () => {
   });
 });
 
+describe('概览统计条', () => {
+  it.each([
+    [0, 50, '0%', '100%'],
+    [50, 0, '100%', '0%'],
+    [1, 99, '1%', '99%'],
+  ])('I/O 为 %s 和 %s 时按实绘制，不抬高小值', (inputTokens, outputTokens, input, output) => {
+    const { container } = render(<MetricsGrid summary={{ ...summary(0), inputTokens, outputTokens }} showTotalTokens={false} />);
+    expect(container.querySelector('.metric-io-in')).toHaveStyle({ width: input });
+    expect(container.querySelector('.metric-io-out')).toHaveStyle({ width: output });
+  });
+
+  it('只有可见、同口径且有数据的趋势才提供入口，费用说明保持独立', () => {
+    const onOpenTrend = vi.fn();
+    const previous = comparison();
+    const mocked = comparison();
+    mocked.current.series = [{ bucket: '2026-09-21', tokens: 250, requests: 10, cost: 1.2 }];
+    const props = { summary: summary(0), showTotalTokens: false, comparison: mocked, onOpenTrend };
+    const view = render(<MetricsGrid {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: /有效 Token 250 · 切换至 Token 视角/ }));
+    fireEvent.click(screen.getByRole('button', { name: /预估费用 ≈\$1.20 · 切换至费用视角/ }));
+    fireEvent.click(screen.getByRole('button', { name: '预估费用说明' }));
+    expect(onOpenTrend.mock.calls).toEqual([['tokens'], ['cost']]);
+    view.rerender(<MetricsGrid {...props} showTotalTokens summary={{ ...summary(0), totalCost: Number.NaN }} />);
+    expect(screen.queryByRole('button', { name: /切换至/ })).not.toBeInTheDocument();
+    view.rerender(<MetricsGrid {...props} comparison={previous} />);
+    expect(screen.queryByRole('button', { name: /切换至/ })).not.toBeInTheDocument();
+    view.rerender(<MetricsGrid {...props} onOpenTrend={undefined} />);
+    expect(screen.queryByRole('button', { name: /切换至/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('MetricsGrid KPI never wraps', () => {
   it('按最终字符串长度降字号而不是换行', () => {
     expect(metricValueSizeClass('≈$3.21')).toBe('');
@@ -274,6 +305,7 @@ describe('MetricsGrid 同期变化（T10.159，审计 Q3）', () => {
 
   it('月末同期截短时变化写明“截至 {对齐日}”，读屏句同样带上；平日不写（T10.159 P2-2）', () => {
     const base = comparison({ kind: 'monthOverMonth' });
+    base.current.series = [{ bucket: '2026-03-28', tokens: 250, requests: 10, cost: 1.2 }];
     // 3/31 14:00 生成：主值统计到现在，同期对比被对齐到 2/28，本期窗口止于 3/28 14:00。
     const march: UsageComparison = { ...base, window: { ...base.window, currentEnd: '2026-03-28T14:00:00+08:00' } };
     const meta = (generatedAt: string) => ({
@@ -290,7 +322,8 @@ describe('MetricsGrid 同期变化（T10.159，审计 Q3）', () => {
       },
     });
     const view = render(<MetricsGrid summary={summary(0)} showTotalTokens={false} scope="local" comparison={march}
-      meta={meta('2026-03-31T14:00:00+08:00')} range="month" />);
+      meta={meta('2026-03-31T14:00:00+08:00')} range="month" onOpenTrend={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /切换至/ })).not.toBeInTheDocument();
     const lines = changeLines();
     expect(lines).toHaveLength(4);
     for (const line of lines) expect(line).toContain('较上月同期（截至 3月28日）');

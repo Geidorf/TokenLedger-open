@@ -2974,6 +2974,7 @@ export const zh = {
   'statsMsg.newPrices': '发现新的模型价格项；请先保存或重置当前未保存的价格修改',
 
   // 明细提示
+  'detailsMsg.exportFailed': '导出失败：{error}',
   'detailsMsg.v2Missing': '云端尚未部署 Stats v2 RPC，请联系部署负责人发布最新迁移。',
   'detailsMsg.detailsMissing': '云端消耗明细 RPC 尚未部署，请联系部署负责人发布最新迁移。',
   'detailsMsg.entityMissing': '云端专属看板 RPC 尚未部署，请联系部署负责人发布最新迁移。',
@@ -2982,6 +2983,7 @@ export const zh = {
   'detailsMsg.legacyCloud': '当前云端仍使用旧版统计契约，完整消耗明细入口已停用。请联系部署负责人发布最新迁移，或切换到本地机器。',
   'detailsMsg.notLoaded': '明细尚未加载，无法导出',
   'detailsMsg.changed': '导出期间数据范围或登录状态已变化，已取消导出',
+  'detailsMsg.invalidPage': '明细分页异常，已取消导出。请刷新后重试。',
   'detailsMsg.truncated': '{message}（已达单次上限 {max} 行，请缩小范围导出其余部分）',
 
   // 额度错误

@@ -43,7 +43,7 @@ internal fun displayedTokenCount(
     cachedTokens: Long
 ): Long = when (mode) {
     TokenDisplayMode.Effective -> effectiveTokens
-    TokenDisplayMode.All -> effectiveTokens + cachedTokens
+    TokenDisplayMode.All -> safeTokenAdd(effectiveTokens, cachedTokens)
 }
 
 // 隐藏费用开关的三句读屏文案（T10.154 §4.11、A02）：动作名、整体描述与状态只在这里写一次。

@@ -367,7 +367,7 @@ fn published_snapshot_keeps_both_ledgers_available_offline() {
             .sqlite_error_code(),
         Some(rusqlite::ErrorCode::ReadOnly)
     );
-    let (providers, _) = query_provider_and_context(&conn).unwrap();
+    let (providers, _) = query_provider_and_context(&conn, None).unwrap();
     assert_eq!(providers.len(), 2);
     assert!(providers
         .values()
@@ -385,6 +385,57 @@ fn published_snapshot_keeps_both_ledgers_available_offline() {
     assert!(!gateway_dir(&db_path).exists());
     drop(conn);
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn snapshot_breakdown_keeps_same_second_and_skips_unselected_history() {
+    // Unindexed v1 snapshots must work without upgrading or rewriting them.
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE gateway_rows(id INTEGER, timestamp TEXT, provider TEXT, context TEXT);
+         INSERT INTO gateway_rows VALUES
+             (-1, '2026-01-01 23:59:59', 'before', NULL),
+             (-2, '2026-01-02 00:00:00', 'first', NULL),
+             (-3, '2026-01-02 00:00:00', 'second', NULL),
+             (-4, '2026-01-02 00:00:01', 'after', NULL);",
+    )
+    .unwrap();
+    let context = ContextSize {
+        messages: 7,
+        ..Default::default()
+    };
+    conn.execute(
+        "UPDATE gateway_rows SET context = ?1 WHERE id = -3",
+        [serde_json::to_string(&context).unwrap()],
+    )
+    .unwrap();
+    let rows = conn
+        .prepare(
+            "SELECT id,'codex','model',1,2,0,0,timestamp,'session',NULL,'machine',NULL,'reported'
+               FROM gateway_rows WHERE id IN (-2,-3) ORDER BY timestamp DESC, id DESC",
+        )
+        .unwrap()
+        .query_map([], super::super::map_stat_row)
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let (providers, contexts) = query_provider_and_context(&conn, Some(&rows)).unwrap();
+    assert_eq!(
+        providers,
+        HashMap::from([(-2, "first".into()), (-3, "second".into())])
+    );
+    assert_eq!(contexts, HashMap::from([(-3, context)]));
+    let (all_providers, all_contexts) = query_provider_and_context(&conn, None).unwrap();
+    assert_eq!(all_providers.len(), 4);
+    assert_eq!(all_contexts, contexts);
+    let mut scan = rows[0].clone();
+    scan.id = 1;
+    for selected in [&[][..], &[scan][..]] {
+        assert_eq!(
+            query_provider_and_context(&conn, Some(selected)).unwrap(),
+            QueryBreakdown::default()
+        );
+    }
 }
 
 #[test]

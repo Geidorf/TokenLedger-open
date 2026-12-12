@@ -25,6 +25,21 @@ interface DashboardLayoutGridProps {
 
 const WIDTH_SHORT: Record<DashboardCardWidth, string> = { full: '全', half: '½', third: '⅓' };
 
+// WebKit 在懒加载的卡片内容后到时不一定会重新计算 :has(:empty)。
+// 只监听单个 body 的直接子节点，不能让一次图表内部重绘触发整屏卡片扫描。
+function observeCardBody(body: HTMLDivElement | null) {
+  const card = body?.parentElement;
+  if (!body || !card) return;
+  const mark = () => card.toggleAttribute('data-empty', body.childElementCount === 0);
+  mark();
+  const observer = new MutationObserver(mark);
+  observer.observe(body, { childList: true });
+  return () => {
+    observer.disconnect();
+    card.removeAttribute('data-empty');
+  };
+}
+
 /**
  * 概览卡片网格。查看时只排卡片；编辑时每张卡片上方多一条工具条：拖动手柄、宽度、显隐。
  * 手柄两种用法：鼠标或触控按住拖动；键盘聚焦后按空格或回车拿起，方向键移动，再按一次放下，Esc 放回原处。
@@ -36,10 +51,15 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
   const [announcement, setAnnouncement] = useState('');
   const handleRefs = useRef(new Map<DashboardCardId, HTMLButtonElement>());
   const refocusRef = useRef<DashboardCardId | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const cancelDrag = useRef<(() => void) | null>(null);
   // 「至少保留一张」按当前真有内容的可见卡片算：热力图在短范围、Context 没有网关构成时都不渲染。
-  const contents = new Map(cards.map(item => [item.id, renderCard(item.id)]));
-  const shownCount = cards.filter(item => item.visible && contents.get(item.id) !== null).length;
+  const contents = new Map<DashboardCardId, ReactNode>();
+  for (const item of cards) {
+    if (!item.visible) continue;
+    const content = renderCard(item.id);
+    if (content != null) contents.set(item.id, content);
+  }
+  const shownCount = contents.size;
 
   const order = cards.map(item => item.id);
 
@@ -52,22 +72,8 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
     if (handle && document.activeElement !== handle) handle.focus();
   });
 
-  // 卡片组件自己判断没内容时什么都不渲染（如时段规律、懒加载中的预算），查看时不留空格子。
-  // 用脚本标记而不用 CSS :has(:empty)：WebKit 在内容后到时不会重新计算 :has。
-  useLayoutEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    const mark = () => {
-      grid.querySelectorAll<HTMLElement>(':scope > [data-layout-card]').forEach(card => {
-        const body = card.querySelector(':scope > .dashboard-layout-card-body');
-        card.toggleAttribute('data-empty', !!body && body.childElementCount === 0);
-      });
-    };
-    mark();
-    const observer = new MutationObserver(mark);
-    observer.observe(grid, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, []);
+  // 退出编辑、切页时没有 pointerup，不能留下会截走 Esc 的窗口监听器。
+  useLayoutEffect(() => () => cancelDrag.current?.(), [editing]);
 
   const labelOf = (id: DashboardCardId) => DASHBOARD_CARDS[id].label;
   const positionText = (id: DashboardCardId, list: readonly DashboardCardId[] = order) => `第 ${list.indexOf(id) + 1} 张，共 ${list.length} 张`;
@@ -124,16 +130,17 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
 
   // 拖动时卡片不动，只在目标卡片边上画落点；松手才重排，命中测试不会被移动中的卡片干扰。
   const startPointerDrag = (event: ReactPointerEvent<HTMLButtonElement>, id: DashboardCardId) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || cancelDrag.current) return;
     event.preventDefault();
     const handle = event.currentTarget;
     handle.setPointerCapture?.(event.pointerId);
     const grid = handle.closest('.dashboard-layout-grid');
+    const elements = Array.from(grid?.querySelectorAll<HTMLElement>('[data-layout-card]') ?? []);
     let target: { id: DashboardCardId; after: boolean; axis: 'x' | 'y' } | null = null;
     setGrabbed(null);
     setDraggingId(id);
     const onPointerMove = (move: PointerEvent) => {
-      const elements = Array.from(grid?.querySelectorAll<HTMLElement>('[data-layout-card]') ?? []);
+      if (move.pointerId !== event.pointerId) return;
       const hit = elements.find(element => {
         const rect = element.getBoundingClientRect();
         return move.clientX >= rect.left && move.clientX <= rect.right && move.clientY >= rect.top && move.clientY <= rect.bottom;
@@ -155,10 +162,14 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
       setDropTarget(next);
     };
     const finish = (commit: boolean) => {
+      cancelDrag.current = null;
       handle.removeEventListener('pointermove', onPointerMove);
       handle.removeEventListener('pointerup', onPointerUp);
       handle.removeEventListener('pointercancel', onPointerCancel);
+      handle.removeEventListener('lostpointercapture', onPointerCancel);
+      window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', onEscape, true);
+      if (handle.hasPointerCapture?.(event.pointerId)) handle.releasePointerCapture(event.pointerId);
       setDropTarget(null);
       setDraggingId(null);
       if (!commit || !target) return;
@@ -169,8 +180,9 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
       onMove(id, to);
       setAnnouncement(`已把${labelOf(id)}移到${positionText(id, rest)}`);
     };
-    const onPointerUp = () => finish(true);
-    const onPointerCancel = () => finish(false);
+    const onPointerUp = (up: PointerEvent) => { if (up.pointerId === event.pointerId) finish(true); };
+    const cancel = () => finish(false);
+    const onPointerCancel = (lost: PointerEvent) => { if (lost.pointerId === event.pointerId) cancel(); };
     const onEscape = (key: KeyboardEvent) => {
       if (key.key !== 'Escape') return;
       key.preventDefault();
@@ -180,13 +192,16 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
     handle.addEventListener('pointermove', onPointerMove);
     handle.addEventListener('pointerup', onPointerUp);
     handle.addEventListener('pointercancel', onPointerCancel);
+    handle.addEventListener('lostpointercapture', onPointerCancel);
+    cancelDrag.current = cancel;
+    window.addEventListener('blur', cancel);
     window.addEventListener('keydown', onEscape, true);
   };
 
   return (
     <div className="dashboard-layout" data-editing={editing || undefined}>
-      <div ref={gridRef} className="dashboard-layout-grid" role={editing ? 'list' : undefined} aria-label={editing ? '概览卡片' : undefined}>
-        {cards.map(item => {
+      <div className="dashboard-layout-grid" role={editing ? 'list' : undefined} aria-label={editing ? '概览卡片' : undefined}>
+        {cards.map((item, index) => {
           const { id } = item;
           const content = contents.get(id) ?? null;
           if (!editing && (!item.visible || content === null)) return null;
@@ -213,6 +228,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                     onBlur={() => handleBlur(id)}
                   >
                     <GripVertical aria-hidden="true" />
+                    <b className="overview-card-position" aria-hidden="true">{index + 1}</b>
                     <span>{label}</span>
                   </button>
                   {item.visible && widths.length > 1 && (
@@ -243,7 +259,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                 ? <p className="dashboard-layout-note">已隐藏</p>
                 : content === null
                   ? <p className="dashboard-layout-note">{emptyNote(id)}</p>
-                  : <div className="dashboard-layout-card-body" inert={editing || undefined}>{content}</div>}
+                  : <div ref={observeCardBody} className="dashboard-layout-card-body" inert={editing || undefined}>{content}</div>}
             </div>
           );
         })}

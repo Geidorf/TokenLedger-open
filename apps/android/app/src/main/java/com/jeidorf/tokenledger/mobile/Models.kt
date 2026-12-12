@@ -180,7 +180,8 @@ data class LogHistoryItem(
     val outputTokens: Long,
     val cachedTokens: Long,
     val cacheWriteTokens: Long = 0,
-    val cost: Double,
+    /** 旧明细可能没有费用；不可得和确实为 0 的记录不能合并。 */
+    val cost: Double?,
     val timestamp: String,
     val sessionId: String,
     val machineId: String,
@@ -753,7 +754,7 @@ object StatsJson {
                         outputTokens = item.longValue("outputTokens"),
                         cachedTokens = item.longValue("cachedTokens"),
                         cacheWriteTokens = item.longValue("cacheWriteTokens"),
-                        cost = item.doubleValue("cost"),
+                        cost = item.optFiniteNonNegativeDoubleOrNull("cost"),
                         timestamp = item.optString("timestamp"),
                         sessionId = item.optString("sessionId"),
                         machineId = item.optString("machineId"),
@@ -1091,7 +1092,7 @@ object StatsJson {
         .put("outputTokens", item.outputTokens)
         .put("cachedTokens", item.cachedTokens)
         .put("cacheWriteTokens", item.cacheWriteTokens)
-        .put("cost", item.cost)
+        .apply { item.cost?.takeIf { it.isFinite() && it >= 0.0 }?.let { put("cost", it) } }
         .put("timestamp", item.timestamp)
         .put("sessionId", item.sessionId)
         .put("machineId", item.machineId)

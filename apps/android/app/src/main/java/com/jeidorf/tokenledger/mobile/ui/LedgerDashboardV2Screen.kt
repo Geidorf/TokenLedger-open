@@ -1066,8 +1066,9 @@ internal fun LazyListScope.v2InsightsItems(
                     )
                 }
             }
+            val detailGranularity = stats.detailsPage?.granularity ?: "hour"
             item(key = "insights-detail-search", contentType = "controls") {
-                V2DetailSearch(palette, state.query.search, onSearchChange)
+                V2DetailSearch(palette, state.query.search, detailGranularity, onSearchChange)
             }
             val details = stats.detailsPage?.items ?: stats.history
             val listSummary = detailListSummary(stats.detailsPage, tokenDisplayMode)
@@ -1099,7 +1100,7 @@ internal fun LazyListScope.v2InsightsItems(
                         palette,
                         detail,
                         tokenDisplayMode,
-                        granularity = stats.detailsPage?.granularity ?: "hour",
+                        granularity = detailGranularity,
                         onFilterSession = { onSearchChange(it) }
                     )
                 }
