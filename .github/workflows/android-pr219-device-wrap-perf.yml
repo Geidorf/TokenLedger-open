@@ -97,8 +97,8 @@ jobs:
             cd "$fixture"
             sha256sum -c <<'SHA'
           ee01c072de1ef0fe896f4d90884579b5470f55635cc0ce14d984aacd7506501a  qa-perf-fixture.diff
-          c5def3af7200ece1fe4cfbd883f8a65f407fbfafaffc7c92a222d8a1f8218788  android-detail-wrap-ab.mjs
-          7984bf0629192d1629d31ebeee8bba5558618899c1f64665058e438a965333e1  android-detail-wrap-ab.test.mjs
+          3f08c3a873018b08266d43242b5d800ac5a1f3420e78365cf9f1d7b79c37494f  android-detail-wrap-ab.mjs
+          f587dc9ed04d655c42dc501f509bd64f5275453432ef855f4ba40ef7d4c2e59a  android-detail-wrap-ab.test.mjs
           SHA
           )
 

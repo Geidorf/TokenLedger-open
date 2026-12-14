@@ -23,11 +23,38 @@ const TIMES = new Map(Array.from({ length: ROWS }, (_, index) => {
   return [pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60), index];
 }));
 
+function visibleNodes(xml) {
+  return Array.from(xml.matchAll(/<node\s[^>]+>/gu), (node) =>
+    Object.fromEntries(Array.from(node[0].matchAll(/([\w-]+)="([^"]*)"/gu), (attr) => [attr[1], attr[2]]))
+  ).filter((a) => a['visible-to-user'] !== 'false');
+}
+function ownsWindow(xml) {
+  return visibleNodes(xml)[0]?.package === PACKAGE;
+}
+
+export function launcherRecoveryPoint(xml, context) {
+  if (!context.smoke || context.font !== 1 || context.fixture !== 'requests' ||
+    context.pair !== 0 || context.label !== 'A') return null;
+  const nodes = visibleNodes(xml);
+  if (nodes.length === 0 || !nodes.every((n) => n.package === 'android')) return null;
+  const title = nodes.filter((n) => n['resource-id'] === 'android:id/alertTitle');
+  if (title.length !== 1 || title[0].class !== 'android.widget.TextView' ||
+    title[0].text?.replace(/&apos;|&#39;/gu, "'") !== "Pixel Launcher isn't responding") return null;
+  const button = (id, label) => nodes.filter((n) => n['resource-id'] === id &&
+    n.class === 'android.widget.Button' && n.text === label && n.clickable === 'true' && n.enabled === 'true');
+  const close = button('android:id/aerr_close', 'Close app');
+  if (close.length !== 1 || button('android:id/aerr_wait', 'Wait').length !== 1) return null;
+  const bounds = close[0].bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/u);
+  if (!bounds) return null;
+  const [x1, y1, x2, y2] = bounds.slice(1).map(Number);
+  if (x1 >= x2 || y1 >= y2 || x2 > 780 || y2 > 1688) return null;
+  return { x: Math.floor((x1 + x2) / 2), y: Math.floor((y1 + y2) / 2) };
+}
+
 export function visibleRows(xml, fixture) {
   const ids = new Set();
-  for (const node of xml.matchAll(/<node\s[^>]+>/gu)) {
-    const a = Object.fromEntries(Array.from(node[0].matchAll(/([\w-]+)="([^"]*)"/gu), (attr) => [attr[1], attr[2]]));
-    if (a.package !== PACKAGE || a['visible-to-user'] === 'false') continue;
+  for (const a of visibleNodes(xml)) {
+    if (a.package !== PACKAGE) continue;
     for (const text of [a.text, a['content-desc']]) {
       if (!text) continue;
       for (const match of text.matchAll(/(?:^|[,\s])(\d{2}:\d{2})\s*·\s*([^,]+)/gu)) {
@@ -118,13 +145,13 @@ async function run([serial, baseApk, candidateApk, outDir, mode = '--full', ...e
   }, null, 2) + '\n');
   // Permanent settings are never touched on a physical device, personal emulator, or production package.
   const swipe = () => shell('input', 'swipe', '390', '1200', '390', '640', '320');
-  const anchor = (name, fixture) => {
+  const readWindow = (name) => {
     const file = '/sdcard/tokenledger-identity-perf-' + name + '.xml';
     shell('rm', '-f', file);
     assert(shell('uiautomator', 'dump', file).includes(file), 'No fresh emulator UI hierarchy');
     const xml = shell('cat', file);
     write(name + '.xml', xml);
-    return visibleRows(xml, fixture);
+    return xml;
   };
 
   for (const font of [1, 2]) {
@@ -144,26 +171,47 @@ async function run([serial, baseApk, candidateApk, outDir, mode = '--full', ...e
         for (const label of order) {
           const name = [font, fixture, pair + 1, label].join('-');
           assert.match(adb(['install', '-r', '-g', apk[label]], 60_000), /Success/u);
-          const start = shell('am', 'start', '-W', '-S', '-n', PACKAGE + '/' + ACTIVITY, '--es', 'screen', fixture);
-          write(name + '-start.txt', start);
-          assert.match(start, /^Status:\s+ok\s*$/mu);
-          assert(start.includes(ACTIVITY));
-          await rest(1100);
-          const pid = shell('pidof', PACKAGE).trim();
-          assert.match(pid, /^\d+$/u);
-          const actual = adb(['logcat', '--pid=' + pid, '-d', '-s', 'LedgerIdentityQa:I']);
-          write(name + '-viewport.txt', actual);
-          assert(actual.includes('screen=' + fixture + ' widthDp=390 fontScale=' + font.toFixed(1)),
-            'Actual Activity did not observe supplied font/viewport/fixture');
-          for (let i = 0; i < 3; i++) { swipe(); await rest(230); }
-          const before = anchor(name + '-before', fixture);
+          const prepare = async (attempt) => {
+            const start = shell('am', 'start', '-W', '-S', '-n', PACKAGE + '/' + ACTIVITY, '--es', 'screen', fixture);
+            write(attempt + '-start.txt', start);
+            assert.match(start, /^Status:\s+ok\s*$/mu);
+            assert(start.includes(ACTIVITY));
+            await rest(1100);
+            const pid = shell('pidof', PACKAGE).trim();
+            assert.match(pid, /^\d+$/u);
+            const actual = adb(['logcat', '--pid=' + pid, '-d', '-s', 'LedgerIdentityQa:I']);
+            write(attempt + '-viewport.txt', actual);
+            assert(actual.includes('screen=' + fixture + ' widthDp=390 fontScale=' + font.toFixed(1)),
+              'Actual Activity did not observe supplied font/viewport/fixture');
+            const launchWindow = readWindow(attempt + '-launch');
+            if (!ownsWindow(launchWindow)) return launchWindow;
+            for (let i = 0; i < 3; i++) { swipe(); await rest(230); }
+            return readWindow(attempt + '-warmed');
+          };
+          let beforeWindow = await prepare(name);
+          const recovery = launcherRecoveryPoint(beforeWindow, { smoke, font, fixture, pair, label });
+          if (recovery) {
+            // One known launcher ANR on this fresh CI AVD, before any frame counter reset.
+            // Never close app under test, unknown windows, or any dialog in measured samples.
+            write(name + '-launcher-recovery.json', JSON.stringify({
+              dialog: 'Pixel Launcher ANR', button: 'android:id/aerr_close', ...recovery
+            }) + '\n');
+            shell('input', 'tap', String(recovery.x), String(recovery.y));
+            await rest(700);
+            beforeWindow = await prepare(name + '-launcher-retry');
+          }
+          assert(ownsWindow(beforeWindow), 'QA Activity window absent before measurement; see preserved launch/warmed XML');
+          write(name + '-before.xml', beforeWindow);
+          const before = visibleRows(beforeWindow, fixture);
           assert(before.length > 0 && before[0] < 40, 'Expected fixture rows before frame collection');
           shell('dumpsys', 'gfxinfo', PACKAGE, 'reset');
           for (let i = 0; i < SWIPES; i++) { swipe(); await rest(230); }
           await rest(650);
           const raw = shell('dumpsys', 'gfxinfo', PACKAGE);
           write(name + '-gfxinfo.txt', raw);
-          const after = anchor(name + '-after', fixture);
+          const afterWindow = readWindow(name + '-after');
+          assert(ownsWindow(afterWindow), 'Foreground left QA Activity during measured scroll; see after XML');
+          const after = visibleRows(afterWindow, fixture);
           sample[label] = checkedStats(raw, before, after);
           sample[label].before = before;
           sample[label].after = after;

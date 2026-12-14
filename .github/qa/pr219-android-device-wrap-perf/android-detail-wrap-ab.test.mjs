@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkedStats, judge, visibleRows } from './android-detail-wrap-ab.mjs';
+import { checkedStats, judge, launcherRecoveryPoint, visibleRows } from './android-detail-wrap-ab.mjs';
 const pkg = 'com.jeidorf.tokenledger.mobile.qa';
 const long = 'MacBook-Pro-remote-build-agent-production';
 const node = (attrs) => '<node ' + Object.entries(attrs).map(([k, v]) => k + '="' + v + '"').join(' ') + '/>';
@@ -45,4 +45,26 @@ test('4 comparable matched pairs: no detected regression, repeatable and noisy c
   assert.equal(judge(pairs(() => metric(), (i) => metric(i > 0 ? 16 : 26))).verdict, 'inconclusive');
   assert.equal(judge(pairs(() => metric(16, 5, 9))).verdict, 'inconclusive');
   assert.throws(() => judge(pairs(() => metric()).slice(0, 3)), /4/u);
+});
+
+test('only the exact system Pixel Launcher ANR is recoverable, once before baseline smoke', () => {
+  const title = node({ text: "Pixel Launcher isn't responding", package: 'android',
+    class: 'android.widget.TextView', 'resource-id': 'android:id/alertTitle' });
+  const close = node({ text: 'Close app', package: 'android', class: 'android.widget.Button',
+    'resource-id': 'android:id/aerr_close', bounds: '[51,818][728,914]', enabled: 'true', clickable: 'true' });
+  const wait = node({ text: 'Wait', package: 'android', class: 'android.widget.Button',
+    'resource-id': 'android:id/aerr_wait', enabled: 'true', clickable: 'true' });
+  const exact = title + close + wait;
+  const baseline = { smoke: true, font: 1, fixture: 'requests', pair: 0, label: 'A' };
+  assert.deepEqual(launcherRecoveryPoint(exact, baseline), { x: 389, y: 866 });
+  assert.deepEqual(launcherRecoveryPoint(exact.replace("isn't", 'isn&apos;t'), baseline), { x: 389, y: 866 });
+  for (const override of [{ smoke: false }, { font: 2 }, { fixture: 'requests-long-identities' }, { pair: 1 }, { label: 'B' }]) {
+    assert.equal(launcherRecoveryPoint(exact, { ...baseline, ...override }), null);
+  }
+  for (const other of [
+    exact.replace('Pixel Launcher', 'TokenLedger QA'), exact.replace('Pixel Launcher', 'System UI'),
+    exact.replace('android:id/alertTitle', 'inapp:id/alertTitle'), title + close,
+    exact + close, exact + node({ package: pkg }), exact.replace('[728,914]', '[781,914]'),
+    exact.replace('[51,818]', '[731,818]'), exact.replace('enabled="true"', 'enabled="false"'),
+  ]) assert.equal(launcherRecoveryPoint(other, baseline), null);
 });
