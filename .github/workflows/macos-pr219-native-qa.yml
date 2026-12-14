@@ -463,8 +463,19 @@ jobs:
                           need(frame["width"] >= 1024 and frame["height"] >= 680, "Captured pixels are too small")
                           need(abs(frame["width"]/frame["height"] - pane["width"]/pane["height"]) < .055,
                                "Captured pixels are not the reported native window aspect ratio")
-                          need(page_proof(frame, mode),
-                               f"Window not proven (blank/loading, unexpected UI or OCR mismatch): {mode}, {len(frame['lines'])} lines")
+                          if not page_proof(frame, mode):
+                              # Last diagnostic frame of this exact isolated process only, never a passing capture.
+                              failed_image = evidence / ("failed-" + name + ".png")
+                              failed_image.write_bytes(candidate.read_bytes())
+                              failed_ocr = evidence / ("failed-" + name + "-ocr.json")
+                              failed_ocr.write_text(json.dumps(frame, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                              report["failedCapture"] = {"mode": mode, "window": pane, "isPassingEvidence": False,
+                                  "imageSha256": hashlib.sha256(failed_image.read_bytes()).hexdigest()}
+                              save()
+                              raise Failure(f"Window not proven (blank/loading, unexpected UI or OCR mismatch): {mode}, {len(frame['lines'])} lines")
+                          (evidence / ("failed-" + name + ".png")).unlink(missing_ok=True)
+                          (evidence / ("failed-" + name + "-ocr.json")).unlink(missing_ok=True)
+                          report.pop("failedCapture", None)
                           image = evidence / (name + ".png")
                           image.write_bytes(candidate.read_bytes())
                           text_path = evidence / (name + "-ocr.json")
