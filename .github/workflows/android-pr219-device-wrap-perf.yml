@@ -1,0 +1,296 @@
+name: PR 219 Android device wrap performance (isolated API 34 QA)
+
+# Dedicated push-only QA branch. Do not copy this workflow or fixture to main or a release.
+on:
+  push:
+    branches: [codex/qa-pr219-android-device-wrap-perf]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr219-android-device-wrap-perf-api34
+  cancel-in-progress: true
+
+jobs:
+  isolated-ab:
+    name: One emulator - verify smoke, then measure paired A/B
+    if: github.event.deleted != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 58
+    env:
+      BASE_SOURCE: abb00261826916cb3ce495da1aaf47d2ab21866f
+      CANDIDATE_SOURCE: 9ca0017851bafd6200247489ba6ccc425efe6129
+      ROW_FILE: apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/details/V2DetailRow.kt
+      QA_FILE: apps/android/app/src/qa/java/com/jeidorf/tokenledger/mobile/PerfProbeActivity.kt
+      APK_REL: apps/android/app/build/outputs/apk/qa/app-qa.apk
+      QA_PACKAGE: com.jeidorf.tokenledger.mobile.qa
+      SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+      ANDROID_SERIAL: emulator-5554
+      TOKENLEDGER_PERF_DISPOSABLE_AVD: perf
+      TOKENLEDGER_SUPABASE_URL: https://tokenledger-qa.invalid
+      TOKENLEDGER_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
+
+    steps:
+      - name: Check out the isolated validation sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: verification
+
+      - name: Fetch exact read-only baseline
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: abb00261826916cb3ce495da1aaf47d2ab21866f
+          fetch-depth: 1
+          persist-credentials: false
+          path: baseline-reference
+
+      - name: Fetch exact read-only measured row SHA
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9ca0017851bafd6200247489ba6ccc425efe6129
+          fetch-depth: 1
+          persist-credentials: false
+          path: candidate-reference
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: Preflight app isolation, exact file hashes, and host tests
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = Geidorf/TokenLedger-open
+          test "$GITHUB_REF" = refs/heads/codex/qa-pr219-android-device-wrap-perf
+
+          verify="$GITHUB_WORKSPACE/verification"
+          a="$GITHUB_WORKSPACE/baseline-reference"
+          b="$GITHUB_WORKSPACE/candidate-reference"
+          fixture="$verify/.github/qa/pr219-android-device-wrap-perf"
+          driver="$RUNNER_TEMP/wrap-perf-driver"
+          old="$RUNNER_TEMP/wrap-perf-a"
+          new="$RUNNER_TEMP/wrap-perf-b"
+          test "$(git -C "$verify" rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C "$a" rev-parse HEAD)" = "$BASE_SOURCE"
+          test "$(git -C "$a" rev-parse HEAD^{tree})" = f94ff449614efcaa9126e0d53634c28107f1902c
+          test "$(git -C "$b" rev-parse HEAD)" = "$CANDIDATE_SOURCE"
+          test "$(git -C "$a" rev-parse "HEAD:$ROW_FILE")" = eb72eb0d14671ba569d275ff04554ff9c44a5fb1
+          test "$(git -C "$b" rev-parse "HEAD:$ROW_FILE")" = e33d06cc946e560c18c8618a26bd45252b702680
+          test "$(git -C "$a" rev-parse "HEAD:$QA_FILE")" = 10500b600315d407ba90d4b22254d2a04a76ea14
+          test "$(git -C "$a" rev-parse HEAD:scripts/android-perf-probe.mjs)" = 600477925c55fbe3cee84e176a55d185cd170e0f
+          test "$(git -C "$a" rev-parse HEAD:apps/android/app/src/qa/AndroidManifest.xml)" = f5acc2af6f85e4ccdb303641f9d1cf95ace956a0
+
+          (
+            cd "$fixture"
+            sha256sum -c <<'SHA'
+          ee01c072de1ef0fe896f4d90884579b5470f55635cc0ce14d984aacd7506501a  qa-perf-fixture.diff
+          c5def3af7200ece1fe4cfbd883f8a65f407fbfafaffc7c92a222d8a1f8218788  android-detail-wrap-ab.mjs
+          7984bf0629192d1629d31ebeee8bba5558618899c1f64665058e438a965333e1  android-detail-wrap-ab.test.mjs
+          SHA
+          )
+
+          git -C "$a" worktree add --detach "$old" "$BASE_SOURCE"
+          git -C "$a" worktree add --detach "$new" "$BASE_SOURCE"
+          git -C "$b" show "HEAD:$ROW_FILE" > "$new/$ROW_FILE"
+          for work in "$old" "$new"; do
+            git -C "$work" apply --check "$fixture/qa-perf-fixture.diff"
+            git -C "$work" apply "$fixture/qa-perf-fixture.diff"
+            test ! -e "$work/apps/android/local.properties"
+            test ! -e "$work/$APK_REL"
+            git -C "$work" diff --check
+          done
+          test "$(git -C "$old" diff --name-only)" = "$QA_FILE"
+          test "$(git -C "$new" diff --name-only | LC_ALL=C sort)" = "$(printf '%s\n' "$QA_FILE" "$ROW_FILE" | LC_ALL=C sort)"
+          test "$(sha256sum "$new/$ROW_FILE" | cut -d' ' -f1)" = e90e1d1c1b61993e1d6627fd37c1a2a19a9153a2c9384977dd33ffcc830a824b
+          cmp "$old/$QA_FILE" "$new/$QA_FILE"
+          test "$(sha256sum "$old/$QA_FILE" | cut -d' ' -f1)" = 4cfa27f9fae8c3194005735822a83f25e1f3ea18fc2ccf88487732d7ee3596d1
+
+          mkdir "$driver"
+          cp "$fixture/android-detail-wrap-ab.mjs" "$fixture/android-detail-wrap-ab.test.mjs" "$driver/"
+          cp "$a/scripts/android-perf-probe.mjs" "$a/scripts/android-perf-probe.test.mjs" "$driver/"
+          node --check "$driver/android-detail-wrap-ab.mjs"
+          node --test "$driver/android-detail-wrap-ab.test.mjs" "$driver/android-perf-probe.test.mjs"
+          mkdir "$RUNNER_TEMP/wrap-perf-proofs"
+          printf 'Baseline %s\nCandidate row source %s\nWorkflow %s\n' "$BASE_SOURCE" "$CANDIDATE_SOURCE" "$GITHUB_SHA" \
+            > "$RUNNER_TEMP/wrap-perf-proofs/source-pins.txt"
+          sha256sum "$old/$ROW_FILE" "$new/$ROW_FILE" "$old/$QA_FILE" "$new/$QA_FILE" \
+            >> "$RUNNER_TEMP/wrap-perf-proofs/source-pins.txt"
+
+      - name: Enable KVM on this hosted runner
+        shell: bash
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Prepare the disposable API 34 Pixel 6 AVD
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wrap-perf-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'ANDROID_AVD_HOME=%s\n' "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$sdkmanager" --licenses > /dev/null
+          set -o pipefail
+          "$sdkmanager" --install emulator platform-tools 'platforms;android-36' "$SYSTEM_IMAGE"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n perf -k "$SYSTEM_IMAGE" -d pixel_6
+          printf '%s\n' "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Assemble only two debug QA APKs before taking timing samples
+        shell: bash
+        timeout-minutes: 19
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          proof="$RUNNER_TEMP/wrap-perf-proofs/apk-manifests.txt"
+          : > "$proof"
+          for variant in a b; do
+            work="$RUNNER_TEMP/wrap-perf-$variant"
+            (
+              cd "$work"
+              node scripts/run-android-gradle.mjs -Ptokenledger.qa=true :app:assembleQa
+            )
+            p="$work/$APK_REL"
+            test -f "$p"
+            test "$("$sdk" manifest application-id "$p")" = "$QA_PACKAGE"
+            test "$("$sdk" manifest debuggable "$p")" = true
+            "$sdk" manifest print "$p" > "$RUNNER_TEMP/wrap-perf-proofs/manifest-$variant.xml"
+            grep -F 'PerfProbeActivity' "$RUNNER_TEMP/wrap-perf-proofs/manifest-$variant.xml"
+            sha256sum "$p" >> "$proof"
+            "$sdk" manifest version-code "$p" >> "$proof"
+          done
+          test "$("$sdk" manifest version-code "$RUNNER_TEMP/wrap-perf-a/$APK_REL")" = \
+            "$("$sdk" manifest version-code "$RUNNER_TEMP/wrap-perf-b/$APK_REL")"
+
+      - name: Boot one idle portrait 390dp API 34 emulator
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          emulator -accel-check
+          nohup emulator -avd perf -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/wrap-perf-proofs/emulator.log" 2>&1 &
+          pid=$!
+          booted=0
+          for ((attempt = 1; attempt <= 92; attempt++)); do
+            kill -0 "$pid" 2>/dev/null || break
+            if [[ "$(timeout 10 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              booted=1
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$booted" != 1 ]]; then
+            tail -80 "$RUNNER_TEMP/wrap-perf-proofs/emulator.log"
+            exit 1
+          fi
+          test "$(adb devices | awk 'NR > 1 && NF {print $1 " " $2}')" = "$ANDROID_SERIAL device"
+          test "$(adb -s "$ANDROID_SERIAL" emu avd name | tr -d '\r' | sed -n '1p')" = perf
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64
+          adb -s "$ANDROID_SERIAL" shell input keyevent 82
+          adb -s "$ANDROID_SERIAL" shell wm size 780x1688
+          adb -s "$ANDROID_SERIAL" shell wm density 320
+          adb -s "$ANDROID_SERIAL" shell wm size >> "$RUNNER_TEMP/wrap-perf-proofs/viewport.txt"
+          adb -s "$ANDROID_SERIAL" shell wm density >> "$RUNNER_TEMP/wrap-perf-proofs/viewport.txt"
+          adb -s "$ANDROID_SERIAL" shell dumpsys thermalservice > "$RUNNER_TEMP/wrap-perf-proofs/thermal-before.txt"
+
+      - name: Smoke - short at 1x and long at 2x, actual movement and raw frames
+        shell: bash
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/wrap-perf-driver/android-detail-wrap-ab.mjs" "$ANDROID_SERIAL" \
+            "$RUNNER_TEMP/wrap-perf-a/$APK_REL" "$RUNNER_TEMP/wrap-perf-b/$APK_REL" \
+            "$RUNNER_TEMP/wrap-perf-proofs/smoke" --smoke
+          python3 - "$RUNNER_TEMP/wrap-perf-proofs/smoke/summary.json" <<'PY'
+          from pathlib import Path
+          import json
+          import sys
+          p = Path(sys.argv[1])
+          d = json.loads(p.read_text())
+          assert d['mode'] == 'smoke' and d['swipes'] == 12 and d['api'] == 34 and d['pairsPerCase'] == 1
+          assert len(d['cases']) == 2
+          assert {(c['font'], c['fixture']) for c in d['cases']} == {(1, 'requests'), (2, 'requests-long-identities')}
+          for c in d['cases']:
+              assert c['settingsFont'] == c['font'] and c['gate']['verdict'] == 'smoke-data-only'
+              assert len(c['pairs']) == 1 and set(c['pairs'][0]) == {'A', 'B'}
+              for label, s in c['pairs'][0].items():
+                  assert s['rowAdvance'] >= 8 and s['totalFrames'] >= 100 and s['before'] and s['after']
+                  base = f"{c['font']}-{c['fixture']}-1-{label}"
+                  for suffix in ('before.xml', 'after.xml', 'gfxinfo.txt', 'viewport.txt'):
+                      assert (p.parent / f"{base}-{suffix}").stat().st_size > 0
+          print('Smoke produced four genuine timings with text/scroll anchors (not a performance verdict).')
+          PY
+
+      - name: Full - four pairs per cell, share the exact emulator, no smoke frames
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/wrap-perf-driver/android-detail-wrap-ab.mjs" "$ANDROID_SERIAL" \
+            "$RUNNER_TEMP/wrap-perf-a/$APK_REL" "$RUNNER_TEMP/wrap-perf-b/$APK_REL" \
+            "$RUNNER_TEMP/wrap-perf-proofs/full" --full
+          python3 - "$RUNNER_TEMP/wrap-perf-proofs" <<'PY'
+          from pathlib import Path
+          import json
+          import sys
+          root = Path(sys.argv[1])
+          smoke = json.loads((root / 'smoke/summary.json').read_text())
+          d = json.loads((root / 'full/summary.json').read_text())
+          assert d['mode'] == 'full' and d['swipes'] == 12 and d['api'] == 34 and d['pairsPerCase'] == 4
+          assert d['sha256'] == smoke['sha256']
+          assert len(d['cases']) == 4
+          assert {(c['font'], c['fixture']) for c in d['cases']} == {
+              (font, fixture) for font in (1, 2) for fixture in ('requests', 'requests-long-identities')
+          }
+          for c in d['cases']:
+              assert c['settingsFont'] == c['font'] and c['gate']['verdict'] == 'no-detected-regression'
+              assert len(c['pairs']) == 4
+              for pair, case in enumerate(c['pairs'], 1):
+                  assert set(case) == {'A', 'B'}
+                  for label, s in case.items():
+                      assert s['rowAdvance'] >= 8 and s['totalFrames'] >= 100 and s['before'] and s['after']
+                      base = f"{c['font']}-{c['fixture']}-{pair}-{label}"
+                      for suffix in ('before.xml', 'after.xml', 'gfxinfo.txt', 'viewport.txt'):
+                          assert (root / 'full' / f"{base}-{suffix}").stat().st_size > 0
+          print('4 matched cells and 32 valid scroll samples; no detected regression on this API 34 runner.')
+          PY
+
+      - name: Upload only QA evidence including failure details
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr219-android-device-wrap-ab-api34
+          path: ${{ runner.temp }}/wrap-perf-proofs/**
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Stop only this disposable emulator
+        if: always()
+        shell: bash
+        run: |
+          if command -v adb >/dev/null 2>&1; then
+            timeout 10 adb -s "$ANDROID_SERIAL" emu kill || true
+          fi

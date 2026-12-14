@@ -1,0 +1,55 @@
+--- a/apps/android/app/src/qa/java/com/jeidorf/tokenledger/mobile/PerfProbeActivity.kt
++++ b/apps/android/app/src/qa/java/com/jeidorf/tokenledger/mobile/PerfProbeActivity.kt
+@@ -1,6 +1,7 @@
+ package com.jeidorf.tokenledger.mobile
+ 
+ import android.os.Bundle
++import android.util.Log
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.setContent
+ import androidx.compose.runtime.CompositionLocalProvider
+@@ -21,6 +22,8 @@
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         val screen = intent.getStringExtra(EXTRA_SCREEN) ?: SCREEN_REQUESTS
++        Log.i("LedgerIdentityQa", "screen=$screen widthDp=${resources.configuration.screenWidthDp} " +
++            "fontScale=${resources.configuration.fontScale}")
+         setContent {
+             when (screen) {
+                 SCREEN_ROUTING -> CompositionLocalProvider(
+@@ -30,7 +33,7 @@
+                 }
+                 else -> LedgerDashboardPreviewHost(
+                     appearance = LedgerAppearance.Dark,
+-                    state = perfProbeRequestsFixture(),
++                    state = perfProbeRequestsFixture(longDeviceNames = screen == SCREEN_LONG_IDENTITIES),
+                     destination = MobileDestination.Usage,
+                     insightPane = InsightPane.Details
+                 )
+@@ -42,19 +45,23 @@
+         const val EXTRA_SCREEN = "screen"
+         const val SCREEN_REQUESTS = "requests"
+         const val SCREEN_ROUTING = "routing"
++        const val SCREEN_LONG_IDENTITIES = "requests-long-identities"
++        const val LONG_DEVICE_NAME = "MacBook-Pro-remote-build-agent-production"
+         const val REQUEST_ROWS = 240
+ 
+         /** 把预览夹具里的 4 条明细按小时往前铺成 [REQUEST_ROWS] 行，键（时间 + ID）各不相同。 */
+-        fun perfProbeRequestsFixture(): DashboardUiState {
++        fun perfProbeRequestsFixture(longDeviceNames: Boolean): DashboardUiState {
+             val base = ledgerSnapshotFixture()
+             val stats = requireNotNull(base.data)
+             val seed = stats.history
+             val start = java.time.OffsetDateTime.parse("2026-07-15T12:42:00+08:00")
+             val rows = List(REQUEST_ROWS) { index ->
+-                seed[index % seed.size].copy(
++                val sample = seed[index % seed.size]
++                sample.copy(
+                     id = 10_000L + index,
+                     timestamp = start.minusMinutes(17L * index).toString(),
+-                    sessionId = "session-${10_000 + index}"
++                    sessionId = "session-${10_000 + index}",
++                    machineId = if (longDeviceNames) LONG_DEVICE_NAME else sample.machineId
+                 )
+             }
+             val page = requireNotNull(stats.detailsPage).copy(items = rows, totalCount = rows.size.toLong())
