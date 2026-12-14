@@ -56,4 +56,19 @@ class DetailListSummaryTest {
         )!!
         assertNull(result.cacheReuse)
     }
+
+    @Test
+    fun verifiedZeroReuseIsNotAnUnknownRate() {
+        val noReads = split.copy(cacheReadTokens = 0, cacheWriteTokens = split.cachedTokens)
+        assertEquals("缓存复用 0%", detailListSummary(page(noReads), TokenDisplayMode.All)?.cacheReuse)
+    }
+
+    @Test
+    fun allModeDoesNotWrapIntoNegativeTokens() {
+        val extreme = split.copy(inputTokens = Long.MAX_VALUE, outputTokens = 0, cachedTokens = 1)
+        assertEquals(
+            "412 条记录 · ${v2FormatTokens(Long.MAX_VALUE)} 含缓存 Token",
+            detailListSummary(page(extreme), TokenDisplayMode.All)?.totals
+        )
+    }
 }

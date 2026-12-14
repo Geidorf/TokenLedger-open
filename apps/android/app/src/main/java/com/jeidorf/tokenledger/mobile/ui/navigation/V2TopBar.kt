@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -155,7 +157,7 @@ internal fun LazyListState.v2ScrolledUnder(): Boolean =
  * `destination != Quota` 时出现的口径一致），此时不渲染第二行，顶栏退回单行标题。
  *
  * [statusText] 的稳定状态（出错/离线/过期/兼容模式）显示在固定高度状态槽，不再顶替副标题
- * （R-67 修复 P1-2）。短暂刷新由顶栏底边进度条表达，状态槽保持空白；正常、刷新与稳定状态
+ * （R-67 修复 P1-2）。保留旧数字时在原槽提示「仍是上次结果」，进度条承担读屏；正常、刷新与稳定状态
  * 都不改变顶栏高度，筛选入口、条件摘要、圆点与箭头也一直保留。
  *
  * [compact]（调用方传 `DashboardLayoutMode.Compact`，即宽度 < 360dp 或字体 ≥ 150%，
@@ -180,7 +182,8 @@ internal fun V2TopBar(
     filtersActive: Boolean = false,
     onOpenFilters: (() -> Unit)? = null,
     identityColor: Color? = null,
-    scrolledUnder: Boolean = false
+    scrolledUnder: Boolean = false,
+    statusCaption: String? = statusText
 ) {
     val titleMaxLines = dashboardTitleMaxLines(LocalDensity.current.fontScale)
     val statusSlotHeight = with(LocalDensity.current) { 16.sp.toDp() }
@@ -188,6 +191,8 @@ internal fun V2TopBar(
     // R-67 修复 P1-2：状态文字不再参与这个判断——任何状态下筛选入口都在。
     val subtitleIsFilterEntry = showSubtitle && onOpenFilters != null
     val subtitleMaxLines = if (compact) Int.MAX_VALUE else 1
+    // 长筛选摘要不应把小屏正文挤出屏幕。保留完整文字与展开筛选操作，多于三行可滚动查看。
+    val subtitleViewport = with(LocalDensity.current) { 14.sp.toDp() * 3 + 4.dp }
     val motion = ledgerMotionEnabled(palette.isEInk)
     val chromeColor by animateColorAsState(
         targetValue = if (scrolledUnder) palette.tokens.chrome else palette.background,
@@ -238,7 +243,12 @@ internal fun V2TopBar(
                 letterSpacing = 0.2.sp,
                 maxLines = subtitleMaxLines,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .then(
+                        if (compact) Modifier.heightIn(max = subtitleViewport).verticalScroll(rememberScrollState())
+                        else Modifier
+                    )
             )
             if (subtitleIsFilterEntry) {
                 Spacer(Modifier.width(2.dp))
@@ -296,7 +306,11 @@ internal fun V2TopBar(
                 if (!showBack) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         onShare?.let {
-                            V2RoundIconButton(palette, Icons.Default.Share, "分享数据战报", it)
+                            V2RoundIconButton(
+                                palette, Icons.Default.Share,
+                                if (loading) "数据更新后可分享" else "分享数据战报",
+                                it, enabled = !loading
+                            )
                             Spacer(Modifier.width(4.dp))
                         }
                         V2RoundIconButton(
@@ -321,8 +335,9 @@ internal fun V2TopBar(
                 )
             }
             // 固定槽避免 normal ↔ loading ↔ offline/error 切换改变顶栏测量高度。
-            // 刷新状态由底边进度条的 live region 朗读，槽内不重复显示「正在刷新数据」。
+            // 刷新提示只读一次：底边进度条朗读完整状态，状态槽只负责视觉提示。
             val stableStatus = statusText.takeUnless { loading }
+            val caption = if (loading && !showRefreshProgress) null else statusCaption
             val statusSemantics = if (stableStatus == null) {
                 Modifier.clearAndSetSemantics { }
             } else {
@@ -332,8 +347,12 @@ internal fun V2TopBar(
                 }
             }
             Text(
-                stableStatus ?: "\u00A0",
-                color = if (stableStatus == null) Color.Transparent else palette.amber,
+                caption ?: "\u00A0",
+                color = when {
+                    caption == null -> Color.Transparent
+                    loading -> palette.muted
+                    else -> palette.amber
+                },
                 fontSize = LedgerFont.caption,
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Medium,

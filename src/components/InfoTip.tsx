@@ -26,14 +26,18 @@ interface InfoTipProps {
  * 提示按视口定位（fixed），不会被卡片的 overflow 裁掉。
  */
 export function InfoTip({ label, children, className }: InfoTipProps) {
-  const [open, setOpen] = useState(false);
+  // 焦点/悬停预览和用户主动点开是两件事。单击之前浏览器可能已先触发预览；
+  // 只有再次主动点按才收起，不能把首次点击当作关闭。
+  const [mode, setMode] = useState<'closed' | 'preview' | 'pressed'>('closed');
+  const open = mode !== 'closed';
+  const touch = useRef(false);
   const [placement, setPlacement] = useState<CSSProperties>();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
   const tipId = useId();
 
-  const show = useCallback(() => setOpen(true), []);
-  const hide = useCallback(() => setOpen(false), []);
+  const show = useCallback(() => setMode(value => value === 'closed' ? 'preview' : value), []);
+  const hide = useCallback(() => setMode('closed'), []);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -68,12 +72,25 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
       event.stopPropagation();
       hide();
     };
+    // 触屏浏览器点击非控件时未必触发 blur。
+    const handleOutside = (event: PointerEvent) => {
+      if (!buttonRef.current?.parentElement?.contains(event.target as Node)) hide();
+    };
     document.addEventListener('keydown', handleKeyDown, true);
-    return () => document.removeEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('pointerdown', handleOutside, true);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('pointerdown', handleOutside, true);
+    };
   }, [open, hide]);
 
   return (
-    <span className={`info-tip${className ? ` ${className}` : ''}`} onMouseEnter={show} onMouseLeave={hide}>
+    <span className={`info-tip${className ? ` ${className}` : ''}`}
+      onPointerEnter={event => { touch.current = event.pointerType === 'touch'; }}
+      onMouseEnter={show}
+      // 触摸浏览器常在一次轻触后合成 mouseleave，不能在同一手势里关掉提示。
+      onMouseLeave={() => { if (!touch.current) hide(); }}
+    >
       <button
         ref={buttonRef}
         type="button"
@@ -82,7 +99,7 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
         aria-describedby={tipId}
         onFocus={show}
         onBlur={hide}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setMode(value => value === 'pressed' ? 'closed' : 'pressed')}
       >
         <Info aria-hidden="true" />
       </button>

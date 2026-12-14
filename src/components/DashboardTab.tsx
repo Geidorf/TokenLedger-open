@@ -14,11 +14,13 @@ import { ModelCostDistributionPanel } from './ModelCostDistributionPanel';
 import { ToolStrip } from './ToolStrip';
 import { TemporalInsightsSection } from './TemporalInsightsSection';
 import { TrendPanel } from './TrendPanel';
+import type { FocusTrendTrack } from '../types/trendFocus';
 import { QuotaPanel } from './QuotaPanel';
 import { QuotaHighlights } from './QuotaHighlights';
 import { providerDisplayName } from '../utils/quotaOverview';
 import { DashboardDisplayPreferencesDialog } from './DashboardDisplayPreferencesDialog';
 import { DashboardContextBar } from './DashboardContextBar';
+import { DashboardJump } from './dashboard/DashboardJump';
 import { DashboardLayoutGrid } from './dashboard/DashboardLayoutGrid';
 import { DashboardLayoutSwitcher, DashboardLayoutToolbar } from './dashboard/DashboardLayoutBar';
 import type { DayDrillUnavailable } from '../hooks/useDayDrill';
@@ -34,6 +36,7 @@ import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, 
 import { DASHBOARD_CARDS, DASHBOARD_CARD_IDS, type DashboardCardId } from '../utils/dashboardLayout';
 import { useDashboardLayouts } from '../utils/useDashboardLayouts';
 import '../styles/dashboardLayout.css';
+import './dashboard/Overview.css';
 
 // 预算卡片读设置页的预算文案，只在卡片可见时才加载那部分代码。
 const BudgetOverviewCard = lazy(() => import('./dashboard/BudgetOverviewCard').then(module => ({ default: module.BudgetOverviewCard })));
@@ -381,6 +384,8 @@ export function DashboardTab({
   onOpenBudgetSettings,
 }: DashboardTabProps) {
   const quotaSectionRef = useRef<HTMLDivElement>(null);
+  const focusTrend = useRef<FocusTrendTrack>(null);
+  const openTrend: FocusTrendTrack = track => focusTrend.current?.(track);
   // 用量拆分（Split by）的维度、指标与焦点：焦点同时决定热力图画哪一项。
   const [splitDimension, setSplitDimension] = useState<SplitDimension>('agent');
   const [splitMetric, setSplitMetric] = useState<SplitMetric>('tokens');
@@ -814,6 +819,14 @@ export function DashboardTab({
   return (
     <div className="content-stack dashboard-stack" data-entrance={entrance === 'settled' ? 'settled' : undefined} aria-busy={rangeSwitchPending || undefined}>
       <div className="page-heading">
+        <div className="dashboard-view-actions">
+          {!editingLayout && <DashboardJump />}
+          <DashboardLayoutSwitcher layouts={dashboardLayouts.state.layouts} activeId={dashboardLayouts.layout.id} onSwitch={dashboardLayouts.switchLayout} />
+          <button className="ghost-inline" type="button" aria-pressed={editingLayout} onClick={() => setEditingLayout(value => !value)}>
+            <LayoutGrid className="h-4 w-4" />{editingLayout ? '完成布局' : '编辑布局'}
+          </button>
+          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />调整显示</button>
+        </div>
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
           {!hasPageTitle && <h1 className="sr-only">Token 使用看板</h1>}
           <DashboardContextBar
@@ -828,13 +841,8 @@ export function DashboardTab({
           {heldRangeStatus}
         </div>
         <div className="dashboard-refresh-status">
-          <DashboardLayoutSwitcher layouts={dashboardLayouts.state.layouts} activeId={dashboardLayouts.layout.id} onSwitch={dashboardLayouts.switchLayout} />
-          <button className="ghost-inline" type="button" aria-pressed={editingLayout} onClick={() => setEditingLayout(value => !value)}>
-            <LayoutGrid className="h-4 w-4" />{editingLayout ? '完成布局' : '编辑布局'}
-          </button>
-          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />调整显示</button>
           <button
-            className="secondary-inline"
+            className="primary-inline"
             type="button"
             onClick={scope === 'cloud' ? onSync : onScan}
             disabled={dashboardRefresh.busy || (scope === 'cloud' && cloudSyncDisabled)}
@@ -915,7 +923,8 @@ export function DashboardTab({
         renderCard={(id) => {
           switch (id) {
             case 'metrics':
-              return <MetricsGrid summary={stats.summary} showTotalTokens={showTotalTokens} comparison={stats.comparison} meta={stats.meta} range={range} scope={scope} />;
+              return <MetricsGrid summary={stats.summary} showTotalTokens={showTotalTokens} comparison={stats.comparison} meta={stats.meta} range={range} scope={scope}
+                onOpenTrend={!rangeSwitchPending && cardVisible('trend') ? openTrend : undefined} />;
             case 'quotaHighlights':
               return <QuotaHighlights
                 providers={quotaProviders.filter(provider => sourceOptions.some(source => source.id === quotaSourceKey(provider) && source.visible))}
@@ -927,7 +936,7 @@ export function DashboardTab({
                 })} />;
             case 'trend':
               return <TrendPanel trends={stats.trends} activeTools={activeToolsList} comparison={stats.comparison} range={range} scope={scope}
-                overviewStats={stats} pendingUploads={unsyncedRecords} />;
+                overviewStats={stats} pendingUploads={unsyncedRecords} focusTrackRef={focusTrend} />;
             case 'quota':
               return <div ref={quotaSectionRef} tabIndex={-1} aria-label="订阅额度详情" className="dashboard-preference-module quota-details-anchor">
                 {quotaError && <QuotaRecoveryCue busy={quotaRecoveryBusy} onRefresh={onRefreshQuotas} onOpenSettings={onOpenQuotaSettings} />}

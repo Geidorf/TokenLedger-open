@@ -109,7 +109,7 @@ internal fun v2DashboardTopStatusText(
         state.dashboardLoading -> "正在刷新数据"
         state.error != null && stats != null -> state.userVisibleError ?: "刷新失败 · 显示已有数据"
         state.showingCachedData -> "离线快照 · 截至 ${v2ShortDateTime(stats?.meta?.generatedAt)}"
-        stats?.meta?.stale == true -> "数据已过期 · 保留可验证快照"
+        stats?.meta?.stale == true -> "云端汇总待刷新 · 当前不是最新数据"
         stats?.legacyRpc == true -> "兼容模式 · 部分洞察不可用"
         else -> null
     }

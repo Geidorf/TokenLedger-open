@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
-import type { CustomDateRange, RangeKey, StatsData, Tab } from '../../types';
+import type { CustomDateRange, DataScope, RangeKey, StatsData, Tab } from '../../types';
 import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { rangeDisplayName } from '../../utils/rangeDisplay';
 import { usageConclusion } from './usageSummary';
 import './usage-page.css';
-import { t } from '../../i18n';
+import { t, useLang } from '../../i18n';
+import { ArrowUpRight, CalendarDays, Repeat2 } from 'lucide-react';
+import { hasCloudCapability } from '../../utils/frontendContracts';
+import { overviewComparison } from '../dashboard/overviewComparison';
 
 export type UsageSub = 'overview' | 'requests' | 'sessions' | 'allowances' | 'reports';
 
@@ -35,21 +38,60 @@ export function usageSubForTab(tab: Tab): UsageSub | null {
   return USAGE_SUB_BY_TAB[tab] ?? null;
 }
 
-const percent = (value: number | null) => (value === null ? '不可得' : `${(value * 100).toFixed(1)}%`);
-
-function Conclusion({ stats, range, customRange }: { stats: StatsData; range: RangeKey; customRange: CustomDateRange | null }) {
-  const conclusion = usageConclusion(stats);
-  const delta = conclusion.deltaPercent;
+/** 比例只作视觉辅助；缺失、越界或来源不可证实时不画成 0%。 */
+function ShareRing({ ratio }: { ratio: number }) {
+  if (!(ratio >= 0 && ratio <= 1)) return null;
   return (
-    <p className="usage-conclusion" data-testid="usage-conclusion">
-      {rangeDisplayName(range, customRange)}有效 Token <b>{formatTokens(conclusion.effectiveTokens)}</b>
-      {conclusion.deltaDirection === 'new' && <>，上期同期无记录</>}
-      {delta !== null && (
-        <>，比上期同期 <b className={delta > 0 ? 'is-up' : ''}>{delta > 0 ? '+' : ''}{delta.toFixed(1)}%</b></>
-      )}
-      {conclusion.leadTool && <>；{conclusion.leadTool.name} 占 <b>{(conclusion.leadTool.share * 100).toFixed(0)}%</b></>}
-      ；缓存复用率 <b>{percent(conclusion.cacheReuse)}</b>（缓存单列，不计入有效 Token）。
-    </p>
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
+      <circle cx="10" cy="10" r="8" strokeOpacity=".18" />
+      <circle cx="10" cy="10" r="8" pathLength="100" strokeDasharray={`${ratio * 100} 100`} transform="rotate(-90 10 10)" />
+    </svg>
+  );
+}
+
+type ConclusionProps = Pick<UsagePageProps, 'range' | 'customRange' | 'scope' | 'onOpenLeadTool'> & { stats: StatsData };
+
+function Conclusion({ stats, range, customRange, scope, onOpenLeadTool }: ConclusionProps) {
+  const en = useLang() === 'en';
+  const { effectiveTokens, deltaPercent, deltaDirection, leadTool, cacheReuse } = usageConclusion(stats);
+  const { period, changesHidden, baselineUnverified } = overviewComparison(stats, range, scope);
+  const change = changesHidden ? null
+    : baselineUnverified ? t('trend.baselineMissing')
+    : deltaDirection === 'new' ? t('metrics.new')
+    : deltaDirection === 'flat' || (deltaPercent !== null && Math.abs(deltaPercent) < 0.05) ? t('metrics.flat')
+    : deltaPercent !== null && Number.isFinite(deltaPercent)
+      ? `${deltaPercent > 0 ? '+' : ''}${deltaPercent.toFixed(1)}%` : null;
+  const lead = leadTool && `${leadTool.name}${en ? ' · ' : ' 占 '}${(leadTool.share * 100).toFixed(0)}%`;
+  const canOpen = scope === 'local' || (scope === 'cloud' && hasCloudCapability(stats, 'entityDashboard'));
+  const leadHint = en ? 'View top Agent dashboard' : '查看用量最高的 Agent 专属看板';
+  const leadContent = leadTool && <><ShareRing ratio={leadTool.share} /><span>{lead}</span></>;
+  return (
+    <div className="usage-summary">
+      <div className="usage-conclusion" data-testid="usage-conclusion">
+        <div className="usage-period">
+          <CalendarDays size={15} aria-hidden="true" />
+          <span>
+            {rangeDisplayName(range, customRange)}{en && ' · '}{t('logs.effectiveTokens')}
+            <b className={change ? 'usage-total' : undefined}> {formatTokens(effectiveTokens)}</b>
+          </span>
+          {change && <span>{period} <b className={baselineUnverified ? 'is-warning' : undefined}>{change}</b></span>}
+        </div>
+        {leadTool && (canOpen && onOpenLeadTool ? (
+          <button type="button" className="usage-open-lead" aria-label={`${lead} · ${leadHint}`} title={leadHint}
+            onClick={() => onOpenLeadTool('tool', leadTool.name)}>
+            {leadContent}<ArrowUpRight size={15} aria-hidden="true" />
+          </button>
+        ) : <b className="usage-lead">{leadContent}</b>)}
+        <div className="usage-reuse">
+          <Repeat2 size={15} aria-hidden="true" />
+          <span>{en ? 'Cache reuse' : '缓存复用率'} <b>{cacheReuse === null ? t('logs.summary.unavailable') : `${(cacheReuse * 100).toFixed(1)}%`}</b></span>
+          <span className="usage-reuse-note">{en ? 'Cache excluded from effective tokens' : '缓存单列，不计入有效 Token'}</span>
+        </div>
+      </div>
+      <span className="usage-cost" title={en ? 'Estimated from the local price list, not a bill' : '按本机价格表估算，未逐笔核价'}>
+        <b>{formatEstimatedUsd(stats.summary.totalCost)}</b>{t('logs.summary.cost')}
+      </span>
+    </div>
   );
 }
 
@@ -61,6 +103,8 @@ export function usageSubLabelForTab(tab: Tab): string | null {
 
 export interface UsagePageProps {
   sub: UsageSub;
+  scope?: DataScope;
+  onOpenLeadTool?: (kind: 'tool', name: string) => void;
   stats: StatsData | null;
   range: RangeKey;
   customRange: CustomDateRange | null;
@@ -78,7 +122,7 @@ export interface UsagePageProps {
  * 子页只由侧栏二级入口切换（U-101），页内没有子标签；内容区以子页名称作可访问名称，
  * 顶栏面包屑的子页部分对读屏隐藏，两处不重复朗读。
  */
-export function UsagePage({ sub, stats, range, customRange, toolbar, overview, requests, sessions, allowances, reports }: UsagePageProps) {
+export function UsagePage({ sub, stats, scope, onOpenLeadTool, range, customRange, toolbar, overview, requests, sessions, allowances, reports }: UsagePageProps) {
   const label = USAGE_SUB_OPTIONS.find((option) => option.id === sub)!.label;
   return (
     <div className="usage-page">
@@ -86,12 +130,7 @@ export function UsagePage({ sub, stats, range, customRange, toolbar, overview, r
       <section id="usage-panel" className="usage-panel" aria-labelledby="usage-panel-title" data-sub={sub}>
         {toolbar}
         {sub === 'overview' && stats && (
-          <div className="usage-summary">
-            <Conclusion stats={stats} range={range} customRange={customRange} />
-            <span className="usage-cost" title="按本机价格表估算，未逐笔核价">
-              <b>{formatEstimatedUsd(stats.summary.totalCost)}</b>预估费用
-            </span>
-          </div>
+          <Conclusion stats={stats} range={range} customRange={customRange} scope={scope} onOpenLeadTool={onOpenLeadTool} />
         )}
         {sub === 'overview' && overview}
         {sub === 'requests' && requests}

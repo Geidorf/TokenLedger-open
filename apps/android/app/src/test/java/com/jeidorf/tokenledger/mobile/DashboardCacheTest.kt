@@ -8,6 +8,32 @@ import org.junit.Test
 
 class DashboardCacheTest {
     @Test
+    fun detailAmountsPreserveMissingAndRealZeroAcrossAllSnapshotPaths() {
+        val key = DashboardCacheKey(
+            userId = "user-1",
+            range = RangeKey.Week,
+            machine = DashboardQuery.ALL_MACHINES,
+            timezoneId = "Asia/Shanghai"
+        )
+        val base = completeStats()
+        val page = requireNotNull(base.detailsPage)
+        val row = page.items.single()
+        val rows = listOf(row.copy(id = 1, cost = null), row.copy(id = 2, cost = 0.0), row)
+        val details = page.copy(items = rows)
+        val stats = base.copy(
+            history = rows,
+            detailsPage = details,
+            entityDashboard = requireNotNull(base.entityDashboard).copy(historyPage = details)
+        )
+        val snapshot = DashboardCachedSnapshot(stats, savedAtEpochMillis = 123L)
+        val encoded = DashboardSnapshotJson.encode(key, snapshot, DashboardCacheWriteMetadata("writer", 1L))
+        val history = JSONObject(encoded).getJSONObject("stats").getJSONArray("history")
+        assertTrue(!history.getJSONObject(0).has("cost"))
+        assertEquals(0.0, history.getJSONObject(1).getDouble("cost"), 0.0)
+        assertEquals(snapshot, DashboardSnapshotJson.decode(encoded, key))
+    }
+
+    @Test
     fun snapshotJsonRoundTripsEveryCurrentDtoField() {
         val key = DashboardCacheKey(
             userId = "user-1",

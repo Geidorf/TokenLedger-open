@@ -431,7 +431,7 @@ internal object DashboardSnapshotJson {
         })
         .put("heatmap", longMapToJson(stats.heatmap))
         .put("history", JSONArray().apply {
-            stats.history.forEach { item -> put(historyToJson(item)) }
+            stats.history.forEach { item -> put(StatsJson.historyToJson(item)) }
         })
         .put("machines", JSONArray().apply {
             stats.machines.forEach { machine -> put(machine) }
@@ -509,20 +509,6 @@ internal object DashboardSnapshotJson {
             point.values.forEach { (key, value) -> put(key, value) }
             put("__requests", point.requests)
         }
-
-    private fun historyToJson(item: LogHistoryItem): JSONObject = JSONObject()
-        .put("id", item.id)
-        .put("tool", item.tool)
-        .put("model", item.model)
-        .put("inputTokens", item.inputTokens)
-        .put("outputTokens", item.outputTokens)
-        .put("cachedTokens", item.cachedTokens)
-        .put("cacheWriteTokens", item.cacheWriteTokens)
-        .put("cost", item.cost)
-        .put("timestamp", item.timestamp)
-        .put("sessionId", item.sessionId)
-        .put("machineId", item.machineId)
-        .put("requests", item.requests)
 
     private fun metaToJson(meta: StatsMeta): JSONObject = JSONObject()
         .putNullable("generatedAt", meta.generatedAt)

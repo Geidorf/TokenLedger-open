@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { FilterMultiSelect, getFilterPopoverPlacement, getFilterPopoverVerticalPlacement } from './FilterMultiSelect';
 
@@ -176,5 +176,96 @@ describe('FilterMultiSelect', () => {
     fireEvent.click(trigger);
     const popover = screen.getByRole('dialog', { name: '工具多选' });
     expect(trigger).toHaveAttribute('aria-controls', popover.id);
+  });
+  it('搜索框上下键进入首尾候选，Tab 只停一次，筛选变化后仍有可键盘进入的选项', () => {
+    render(
+      <FilterMultiSelect
+        label="工具"
+        values={[]}
+        options={[{ value: 'codex', count: 3 }, { value: 'claude', count: 2 }, { value: 'gemini', count: 1 }]}
+        onChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /全部工具/ }));
+    const input = screen.getByRole('textbox', { name: '搜索工具' });
+    const [first, second, last] = screen.getAllByRole('checkbox');
+    expect(input).toHaveFocus();
+    expect(fireEvent.keyDown(input, { key: 'End' })).toBe(true);
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(last, { key: 'Home' });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(second).toHaveFocus();
+    expect(screen.getAllByRole('checkbox').filter((el) => el.tabIndex === 0)).toEqual([second]);
+
+    input.focus();
+    fireEvent.change(input, { target: { value: 'gem' } });
+    expect(screen.getByRole('checkbox')).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(last).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: '清除工具搜索' }));
+    expect(input).toHaveFocus();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+  });
+
+  it('组词时把方向键和 Escape 留给输入法；结束组词后 Escape 取消本次多选', () => {
+    const onChange = vi.fn();
+    render(<FilterMultiSelect label="设备" values={[]} options={[{ value: '本机', count: 1 }]} onChange={onChange} />);
+    const trigger = screen.getByRole('button', { name: /全部设备/ });
+    fireEvent.click(trigger);
+    const input = screen.getByRole('textbox', { name: '搜索设备' });
+    fireEvent.compositionStart(input);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveFocus();
+    fireEvent.compositionEnd(input);
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 });
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('键盘移出弹层会关闭并丢弃草稿，不把焦点抢回来', () => {
+    const onChange = vi.fn();
+    render(
+      <>
+        <FilterMultiSelect label="设备" values={[]} options={[{ value: '本机', count: 1 }]} onChange={onChange} />
+        <button type="button">下一项</button>
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: /全部设备/ });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('checkbox'));
+    const next = screen.getByRole('button', { name: '下一项' });
+    act(() => next.focus());
+    expect(next).toHaveFocus();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+  });
+
+  it('32 项上限跳过禁用项，取消已失效的值后不让焦点丢失', () => {
+    const values = Array.from({ length: 32 }, (_, i) => `agent-${i}`);
+    const onChange = vi.fn();
+    render(<FilterMultiSelect label="工具" values={values} options={[{ value: 'extra', count: 3 }]} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /已选 32 项/ }));
+    const input = screen.getByRole('textbox', { name: '搜索工具' });
+    const extra = screen.getByRole('checkbox', { name: /extra/ });
+    expect(extra).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    const orphan = screen.getByRole('checkbox', { name: 'agent-0' });
+    expect(orphan).toHaveFocus();
+    fireEvent.click(orphan);
+    expect(input).toHaveFocus();
+    expect(extra).toBeEnabled();
+    fireEvent.click(extra);
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    expect(onChange).toHaveBeenCalledWith([...values.slice(1), 'extra']);
   });
 });

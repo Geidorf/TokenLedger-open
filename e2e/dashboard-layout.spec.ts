@@ -5,6 +5,80 @@ const cardOrder = (page: import('@playwright/test').Page) =>
   page.locator('[data-layout-card]').evaluateAll(cards => cards.map(card => (card as HTMLElement).dataset.layoutCard));
 
 test.describe('概览卡片布局', () => {
+  test('从统计条直达对应走势并接续键盘操作，隐藏趋势后不留空入口', async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openPage(page, 'dashboard');
+    const metrics = page.getByRole('region', { name: '核心指标概览' });
+    const chart = page.getByRole('region', { name: '趋势与对比看板' });
+    const cost = metrics.getByRole('button', { name: /切换至费用视角/ });
+    await cost.focus();
+    await page.keyboard.press('Enter');
+    const costTrack = chart.getByRole('button', { name: '切换至费用视角' });
+    await expect(costTrack).toHaveAttribute('aria-pressed', 'true');
+    await expect(costTrack).toBeFocused();
+    await expect(chart.locator('.chart-fill')).toBeInViewport({ ratio: 0.95 });
+    await metrics.getByRole('button', { name: /切换至 Token 视角/ }).click();
+    await expect(chart.getByRole('button', { name: '切换至 Token 视角' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: '编辑布局' }).click();
+    await page.getByRole('button', { name: '隐藏卡片：趋势' }).click();
+    await page.getByRole('button', { name: '完成', exact: true }).click();
+    await expect(chart).toHaveCount(0);
+    await expect(metrics.getByRole('button', { name: /切换至/ })).toHaveCount(0);
+    await expect(metrics.getByRole('button', { name: '预估费用说明' })).toBeVisible();
+  });
+
+  test('概览摘要直达专属看板，含缓存仍按有效口径下钻；隐藏统计条后不丢金额', async ({ page, ipc }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await openPage(page, 'dashboard');
+    const summary = page.locator('.usage-summary');
+    const lead = summary.getByRole('button', { name: /codex.*专属看板/ });
+    await expect(summary.locator('.usage-total')).toBeHidden();
+    await expect(summary.locator('.usage-cost')).toBeHidden();
+    await page.getByRole('button', { name: '概览含缓存' }).click();
+    await expect(summary.locator('.usage-total')).toBeVisible();
+    await lead.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: /codex/i })).toBeVisible();
+    await expect.poll(async () => (await ipc.calls('get_entity_dashboard')).at(-1)?.args).toMatchObject({
+      query: { scope: 'local', range: 'today', tokenMode: 'effective', entity: { kind: 'tool', id: 'codex' } },
+    });
+    await page.keyboard.press('Escape');
+    await expect(lead).toBeFocused();
+    await page.getByRole('button', { name: '编辑布局' }).click();
+    await page.getByRole('button', { name: '隐藏卡片：统计条' }).click();
+    await page.getByRole('button', { name: '完成', exact: true }).click();
+    await expect(summary.locator('.usage-cost')).toBeVisible();
+    await expect(summary.locator('.usage-total')).toBeVisible();
+  });
+
+  test('定位只列出当前可见且有内容的卡片，支持 Esc 退出、键盘跳转并落焦', async ({ page }) => {
+    await page.setViewportSize({ width: 420, height: 860 });
+    await openPage(page, 'dashboard');
+    const toggle = page.getByRole('button', { name: '定位卡片' });
+    const list = page.getByRole('group', { name: '定位卡片' });
+    await toggle.click();
+    await expect(list.getByRole('button', { name: '趋势' })).toBeVisible();
+    await expect(list.getByRole('button', { name: '热力图' })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    await page.keyboard.press('Tab');
+    await expect(list.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+    await expect(list).toHaveCount(0);
+    await page.getByRole('button', { name: '编辑布局' }).click();
+    await expect(toggle).toHaveCount(0);
+    await page.getByRole('button', { name: '隐藏卡片：趋势' }).click();
+    await page.getByRole('button', { name: '完成', exact: true }).click();
+    await toggle.click();
+    await expect(list.getByRole('button', { name: '趋势' })).toHaveCount(0);
+    await list.getByRole('button', { name: '用量拆分' }).focus();
+    await page.keyboard.press('Enter');
+    const split = page.locator('[data-layout-card="split"]');
+    await expect(split).toBeFocused();
+    await expect(split).toBeInViewport();
+    await expect(list).toHaveCount(0);
+  });
+
   test('键盘拿起卡片移动，调宽与隐藏，重开后保留', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openPage(page, 'dashboard');
@@ -126,5 +200,25 @@ test.describe('概览卡片布局', () => {
     await expect(page.locator('[data-drop]')).toHaveCount(0);
     await page.mouse.up();
     expect(await cardOrder(page)).toEqual(before);
+  });
+});
+
+test.describe('看板来源触控提示', () => {
+  test.use({ hasTouch: true });
+
+  test('触屏首次点按不会立即被合成鼠标事件关闭，第二次点按和点到外面可退出', async ({ page }) => {
+    await page.setViewportSize({ width: 420, height: 860 });
+    await openPage(page, 'dashboard');
+    const source = page.getByRole('button', { name: '看板数据来源与快照' });
+    const tip = page.getByRole('region', { name: '当前看板上下文' }).getByRole('tooltip');
+    await source.tap();
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText('本机账本');
+    await source.tap();
+    await expect(tip).toBeHidden();
+    await source.tap();
+    await expect(tip).toBeVisible();
+    await page.locator('.dashboard-layout .metric-label').filter({ hasText: /^记录数$/ }).tap();
+    await expect(tip).toBeHidden();
   });
 });

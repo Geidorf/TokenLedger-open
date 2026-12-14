@@ -43,7 +43,7 @@ internal fun displayedTokenCount(
     cachedTokens: Long
 ): Long = when (mode) {
     TokenDisplayMode.Effective -> effectiveTokens
-    TokenDisplayMode.All -> effectiveTokens + cachedTokens
+    TokenDisplayMode.All -> safeTokenAdd(effectiveTokens, cachedTokens)
 }
 
 // 隐藏费用开关的三句读屏文案（T10.154 §4.11、A02）：动作名、整体描述与状态只在这里写一次。
@@ -1306,15 +1306,27 @@ internal fun trendTableRows(stats: StatsData, mode: ReportMetricMode, limit: Int
     }
 }
 
+internal enum class TrendCoverage { Empty, Current, Compared }
+
+/**
+ * 与 metricSeriesValues 同源：有比较对象时不得拿 fallback 补本期；费用没有 fallback。
+ * 图例和空提示只需看是否有桶，不必为此再遍历所有点、分配两组 Float 列表。
+ */
+internal fun trendCoverage(
+    comparison: UsageComparison?, fallback: List<TrendPoint>, mode: ReportMetricMode
+): TrendCoverage = when {
+    comparison == null && mode == ReportMetricMode.Tokens && fallback.isNotEmpty() -> TrendCoverage.Current
+    comparison == null || comparison.current.series.isEmpty() -> TrendCoverage.Empty
+    comparison.previous.series.isEmpty() -> TrendCoverage.Current
+    else -> TrendCoverage.Compared
+}
+
 internal fun trendAvailabilityMessage(
     comparison: UsageComparison?, fallback: List<TrendPoint>, mode: ReportMetricMode
-): String? {
-    val (current, previous) = metricSeriesValues(comparison, fallback, mode)
-    return when {
-        current.isEmpty() -> if (mode == ReportMetricMode.Cost) "当前范围暂无费用趋势" else "当前范围暂无 Token 趋势"
-        previous.isEmpty() -> "上一周期数据不可得"
-        else -> null
-    }
+): String? = when (trendCoverage(comparison, fallback, mode)) {
+    TrendCoverage.Empty -> if (mode == ReportMetricMode.Cost) "当前范围暂无费用趋势" else "当前范围暂无 Token 趋势"
+    TrendCoverage.Current -> "上一周期数据不可得"
+    TrendCoverage.Compared -> null
 }
 
 internal fun trendTableValue(point: ComparisonSeriesPoint?, mode: ReportMetricMode, currency: CurrencyUnit, masked: Boolean): String =

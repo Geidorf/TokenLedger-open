@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +25,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.TrendCoverage
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 
 @Composable
@@ -96,5 +100,25 @@ internal fun V2LineLegend(color: Color, dashed: Boolean, text: String, palette: 
         )
         Spacer(Modifier.width(4.dp))
         Text(text, color = palette.muted, fontSize = LedgerFont.caption)
+    }
+}
+
+/** 只给确实绘制的序列放图例。实、虚线的区分同样适用于墨水屏。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun V2TrendLegend(
+    palette: MobileV2Palette,
+    coverage: TrendCoverage,
+    activeColor: Color = palette.blue,
+    modifier: Modifier = Modifier
+) {
+    if (coverage == TrendCoverage.Empty) return
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(LedgerSpace.md),
+        verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
+    ) {
+        V2LineLegend(activeColor, false, "本期", palette)
+        if (coverage == TrendCoverage.Compared) V2LineLegend(palette.muted, true, "上期", palette)
     }
 }

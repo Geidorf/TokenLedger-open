@@ -1,15 +1,14 @@
 package com.jeidorf.tokenledger.mobile.ui.details
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.UsageDetailsPage
@@ -36,26 +35,25 @@ internal fun detailListSummary(page: UsageDetailsPage?, mode: TokenDisplayMode):
     return DetailListSummary(totals, rate?.let { "缓存复用 $it" })
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2DetailListHeader(palette: MobileV2Palette, summary: DetailListSummary) {
-    Row(
+    FlowRow(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = LedgerSpace.xs)
             .semantics(mergeDescendants = true) { },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LedgerSpace.sm)
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
     ) {
         Text(
             summary.totals,
-            color = palette.muted,
-            style = LedgerType.meta,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.padding(end = LedgerSpace.sm),
+            color = palette.text,
+            style = LedgerType.labelS
         )
         summary.cacheReuse?.let {
-            Text(it, color = palette.faint, style = LedgerType.meta, maxLines = 1)
+            Text(it, color = palette.muted, style = LedgerType.meta)
         }
     }
 }

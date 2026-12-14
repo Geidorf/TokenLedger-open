@@ -26,54 +26,87 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
-import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+
+internal fun detailSearchHint(granularity: String): String =
+    if (v2DetailIsCloudAggregate(granularity)) "搜索工具、模型或设备" else "搜索工具、模型、设备或会话"
+
+/** 已应用的条件可一键清除。编辑成新词时按钮重新变为「搜索」。 */
+internal fun detailSearchCanClear(current: String?, draft: String): Boolean =
+    !current.isNullOrBlank() && (draft.isBlank() || draft.trim() == current.trim())
 
 @Composable
 internal fun V2DetailSearch(
     palette: MobileV2Palette,
     current: String?,
+    granularity: String,
     onSearchChange: (String?) -> Unit
 ) {
     var draft by remember(current) { mutableStateOf(current.orEmpty()) }
+    val focus = LocalFocusManager.current
+    val hint = detailSearchHint(granularity)
+    val clear = detailSearchCanClear(current, draft)
+    val enabled = clear || draft.isNotBlank()
+    fun submit(query: String?) {
+        focus.clearFocus()
+        draft = query.orEmpty()
+        onSearchChange(query)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .clip(RoundedCornerShape(LedgerRadius.md))
             .background(palette.surface)
-            .padding(start = 12.dp, end = 6.dp),
+            .padding(start = LedgerSpace.md, end = LedgerSpace.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(Icons.Default.Search, contentDescription = null, tint = palette.faint, modifier = Modifier.size(V2_ICON_INLINE))
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f)) {
-            if (draft.isEmpty()) Text("搜索工具、模型、设备或会话", color = palette.faint, fontSize = LedgerFont.caption)
-            BasicTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        contentDescription = "搜索消耗明细，支持工具、模型、设备或会话"
-                    },
-                singleLine = true,
-                textStyle = TextStyle(color = palette.text, fontSize = LedgerFont.label),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = { onSearchChange(draft.trim().ifEmpty { null }) }
-                )
+        Spacer(Modifier.width(LedgerSpace.sm))
+        BasicTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            modifier = Modifier.weight(1f).semantics { contentDescription = hint },
+            singleLine = true,
+            textStyle = LedgerType.body.copy(color = palette.text),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                // 键盘上的「搜索」始终提交当前输入，不能因为和当前筛选相同就清空。
+                onSearch = { submit(draft.trim().ifEmpty { null }) }
+            ),
+            decorationBox = { input ->
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = LedgerSize.touchTarget),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (draft.isEmpty()) {
+                        Text(hint, Modifier.clearAndSetSemantics { }, color = palette.muted, style = LedgerType.meta)
+                    }
+                    input()
+                }
+            }
+        )
+        TextButton(
+            enabled = enabled,
+            onClick = { submit(if (clear) null else draft.trim()) },
+            modifier = Modifier.heightIn(min = LedgerSize.touchTarget)
+        ) {
+            Text(
+                if (clear) "清除" else "搜索",
+                color = if (enabled) palette.blue else palette.faint,
+                style = LedgerType.label
             )
-        }
-        TextButton(onClick = { onSearchChange(draft.trim().ifEmpty { null }) }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("应用", color = palette.blue, fontSize = LedgerFont.caption)
         }
     }
 }

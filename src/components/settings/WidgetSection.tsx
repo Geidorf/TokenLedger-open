@@ -210,7 +210,7 @@ function WidgetContentGroup(props: ContentGroupProps) {
 export function WidgetSection(props: WidgetSectionProps) {
   const { appSettings, busy } = props;
   return (
-    <SettingsSection id="widget" title="桌面挂件">
+    <SettingsSection id="widget" saveMode="automatic" title="桌面挂件">
       <SettingsCard
         title="托盘挂件"
         description="从托盘图标旁弹出的小窗，不占任务栏、不抢焦点。"

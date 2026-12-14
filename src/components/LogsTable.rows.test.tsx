@@ -74,6 +74,20 @@ describe('LogsTable 行渲染开销', () => {
     expect(screen.getAllByRole('button', { name: '收起此记录详情' })).toHaveLength(1);
   });
 
+  it('只编辑草稿时连已加载行的标识都不需要重新遍历', () => {
+    const page = detailsWith(50);
+    const readId = vi.fn((index: number) => index + 1);
+    page.items.forEach((item, index) => Object.defineProperty(item, 'id', { get: () => readId(index) }));
+    renderTable(page);
+    expect(readId).toHaveBeenCalled();
+    readId.mockClear();
+    const input = screen.getByLabelText('搜索工具、模型、设备或 Session');
+    fireEvent.change(input, { target: { value: 'gpt' } });
+    fireEvent.change(input, { target: { value: 'gpt-5' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(readId).not.toHaveBeenCalled();
+  });
+
   it('加载更多只渲染新追加的行', () => {
     const first = detailsWith(50);
     const { rerenderWith } = renderTable(first);

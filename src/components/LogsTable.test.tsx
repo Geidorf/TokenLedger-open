@@ -44,23 +44,22 @@ const details: UsageDetailsResponse = {
   granularity: 'request',
 };
 
+const baseProps = {
+  filters: { tools: [], models: [], machines: [], search: '' },
+  loading: false,
+  loadingMore: false,
+  error: '',
+  scope: 'local' as const,
+  range: 'today' as const,
+  onFilterChange: vi.fn(),
+  onClearFilters: vi.fn(),
+  onRetry: vi.fn(),
+  onLoadMore: vi.fn(),
+  onOpenEntity: vi.fn(),
+};
+
 function renderLogsTable(customDetails: UsageDetailsResponse = details, scope: 'local' | 'cloud' = 'local') {
-  render(
-    <LogsTable
-      details={customDetails}
-      filters={{ tools: [], models: [], machines: [], search: '' }}
-      loading={false}
-      loadingMore={false}
-      error=""
-      scope={scope}
-      range="today"
-      onFilterChange={vi.fn()}
-      onClearFilters={vi.fn()}
-      onRetry={vi.fn()}
-      onLoadMore={vi.fn()}
-      onOpenEntity={vi.fn()}
-    />,
-  );
+  render(<LogsTable {...baseProps} details={customDetails} scope={scope} />);
 }
 
 function mockHorizontalTable() {
@@ -111,6 +110,10 @@ describe('LogsTable', () => {
     renderLogsTable(details, 'cloud');
     fireEvent.click(screen.getByRole('button', { name: '展开此记录详情' }));
     expect(screen.queryByRole('button', { name: '分析整个会话' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /复制 Session ID/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('session-1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Session ID')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).not.toHaveAccessibleName(/Session/);
     expect(screen.getByText(/原始日志所在电脑的本地明细/)).toBeInTheDocument();
   });
 
@@ -348,20 +351,134 @@ describe('LogsTable tool colours (T10.178 review P1-1)', () => {
   });
 });
 
+describe('LogsTable 搜索与无结果恢复', () => {
+  const empty = { ...details, items: [], totalCount: 0 };
+
+  it('中文组词中取消已排队的查询，回车选字和表单提交不提前搜索，组词结束 300ms 才查一次', () => {
+    vi.useFakeTimers();
+    try {
+      const onFilterChange = vi.fn();
+      render(<LogsTable {...baseProps} details={details} onFilterChange={onFilterChange} />);
+      const input = screen.getByRole('textbox');
+      fireEvent.change(input, { target: { value: 'a' } });
+      vi.advanceTimersByTime(250);
+      fireEvent.compositionStart(input);
+      fireEvent.change(input, { target: { value: 'abenji' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.submit(input.closest('form')!);
+      vi.advanceTimersByTime(600);
+      expect(onFilterChange).not.toHaveBeenCalled();
+      fireEvent.change(input, { target: { value: 'a本机' } });
+      fireEvent.compositionEnd(input);
+      fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+      vi.advanceTimersByTime(299);
+      expect(onFilterChange).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(onFilterChange).toHaveBeenCalledExactlyOnceWith('search', 'a本机');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Escape 放弃草稿，清除文本立即生效一次且把焦点留在输入框', () => {
+    vi.useFakeTimers();
+    try {
+      const onFilterChange = vi.fn();
+      render(<LogsTable {...baseProps} details={details} filters={{ ...baseProps.filters, search: 'codex' }} onFilterChange={onFilterChange} />);
+      const input = screen.getByRole('textbox');
+      fireEvent.change(input, { target: { value: 'pasted' } });
+      fireEvent.keyDown(input, { key: 'Escape' });
+      vi.advanceTimersByTime(400);
+      expect(input).toHaveValue('codex');
+      expect(onFilterChange).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: '清除文本搜索' }));
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue('');
+      vi.advanceTimersByTime(400);
+      expect(onFilterChange).toHaveBeenCalledExactlyOnceWith('search', '');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['清除筛选', '清除筛选并恢复'])('%s 不会让尚未生效的搜索在 300ms 后回来', (name) => {
+    vi.useFakeTimers();
+    try {
+      const onFilterChange = vi.fn();
+      const onClearFilters = vi.fn();
+      render(
+        <LogsTable
+          {...baseProps}
+          details={empty}
+          filters={{ ...baseProps.filters, tools: ['codex'] }}
+          onFilterChange={onFilterChange}
+          onClearFilters={onClearFilters}
+        />,
+      );
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'pending' } });
+      fireEvent.click(screen.getByRole('button', { name }));
+      vi.advanceTimersByTime(400);
+      expect(screen.getByRole('textbox')).toHaveValue('');
+      expect(onClearFilters).toHaveBeenCalledTimes(1);
+      expect(onFilterChange).not.toHaveBeenCalled();
+      expect(screen.getByRole('region', { name: '消耗明细筛选' })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('无结果时列出实际生效的每一项，逐项移除只请求对应维度，不清除范围和其他条件', () => {
+    const onFilterChange = vi.fn();
+    const onClearFilters = vi.fn();
+    const filters = { tools: ['codex', 'claude'], machines: ['Laptop'], models: ['gpt-5'], providers: ['relay'], search: 'foo' };
+    render(<LogsTable {...baseProps} details={empty} filters={filters} onFilterChange={onFilterChange} onClearFilters={onClearFilters} />);
+    const applied = within(screen.getByRole('group', { name: '消耗明细筛选' }));
+    expect(applied.getAllByRole('button')).toHaveLength(6);
+    fireEvent.click(applied.getByRole('button', { name: /工具：claude/ }));
+    fireEvent.click(applied.getByRole('button', { name: /文本搜索：foo/ }));
+    fireEvent.click(applied.getByRole('button', { name: /账号：relay/ }));
+    expect(onFilterChange.mock.calls).toEqual([['tools', ['codex']], ['search', ''], ['providers', []]]);
+    expect(onClearFilters).not.toHaveBeenCalled();
+  });
+
+  it('跨本地与云端切换不带入未应用的搜索', () => {
+    vi.useFakeTimers();
+    try {
+      const onFilterChange = vi.fn();
+      const view = render(<LogsTable {...baseProps} details={details} onFilterChange={onFilterChange} />);
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'local-session' } });
+      view.rerender(<LogsTable {...baseProps} scope="cloud" details={details} onFilterChange={onFilterChange} />);
+      vi.advanceTimersByTime(400);
+      expect(screen.getByRole('textbox')).toHaveValue('');
+      expect(onFilterChange).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('LogsTable 导出与缓存命中率', () => {
-  const baseProps = {
-    filters: { tools: [], models: [], machines: [], search: '' },
-    loading: false,
-    loadingMore: false,
-    error: '',
-    scope: 'local' as const,
-    range: 'today' as const,
-    onFilterChange: vi.fn(),
-    onClearFilters: vi.fn(),
-    onRetry: vi.fn(),
-    onLoadMore: vi.fn(),
-    onOpenEntity: vi.fn(),
-  };
+
+  it('shows the applied query on matching results and removes just one value', () => {
+    const onFilterChange = vi.fn();
+    const filters = { tools: ['codex', 'claude'], machines: ['Studio-PC'], models: [], search: 'foo', providers: ['relay'] };
+    render(<LogsTable {...baseProps} details={details} filters={filters} onFilterChange={onFilterChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /清除筛选.*claude/ }));
+    expect(onFilterChange).toHaveBeenCalledExactlyOnceWith('tools', ['codex']);
+    expect(screen.getByRole('button', { name: /清除筛选.*foo/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /relay/ })).toHaveLength(1);
+  });
+
+  it('describes export scope, truncation and identifiers before downloading', () => {
+    const props = { ...baseProps, onExportCsv: vi.fn() };
+    const view = render(<LogsTable {...props} details={{ ...details, totalCount: 50_000 }} />);
+    const button = screen.getByRole('button', { name: '导出 CSV' });
+    expect(button).toHaveAccessibleDescription(/导出全部 50,000 行.*费用.*会话.*设备/);
+    view.rerender(<LogsTable {...props} details={{ ...details, totalCount: 50_001 }} />);
+    expect(button).toHaveAccessibleDescription(/仅导出前 50,000 行.*缩小范围/);
+    expect(button.title).not.toContain('全部行');
+    expect(props.onExportCsv).not.toHaveBeenCalled();
+  });
 
   it('summarises the cache hit rate from the filtered summary', () => {
     render(<LogsTable {...baseProps} details={details} />);

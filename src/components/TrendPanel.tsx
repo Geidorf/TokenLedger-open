@@ -1,3 +1,4 @@
+import type { FocusTrendTrack } from '../types/trendFocus';
 import {
   Activity,
   ArrowDownRight,
@@ -9,7 +10,7 @@ import {
   Minus,
   TrendingUp,
 } from 'lucide-react';
-import { memo, useMemo, useState } from 'react';
+import { memo, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { EChart } from './EChart';
 import { describeMetricChange, type MetricChange } from './MetricsGrid';
 import {
@@ -99,6 +100,7 @@ interface TrendPanelBaseProps {
 export interface TrendPanelEntityProps extends TrendPanelBaseProps {
   overviewStats?: undefined;
   pendingUploads?: undefined;
+  focusTrackRef?: never;
 }
 
 /**
@@ -107,6 +109,8 @@ export interface TrendPanelEntityProps extends TrendPanelBaseProps {
  */
 export interface TrendPanelOverviewProps extends TrendPanelBaseProps {
   overviewStats: StatsData | null;
+  /** 概览统计条跳转到当前卡片；复用卡内视角，不重建图表也不重置逐日/累计选择。 */
+  focusTrackRef?: Ref<FocusTrendTrack>;
   /**
    * 本机待上传记录数，必填、没有缺省值（T10.159 P2-1）。云端预测只在明确为 0 时才把来源当作完整；
    * null 表示未知（数据库信息尚未读取或读取失败），与 > 0 一样按来源不完整处理：不给数字，只说明原因。
@@ -469,6 +473,16 @@ function TrendPanelComponent(props: TrendPanelProps) {
   const pendingUploads = props.pendingUploads ?? null;
   const [track, setTrack] = useState<TrackViewMode>(initialTrack);
   const [viewMode, setViewMode] = useState<TrendViewMode>('daily');
+  const panelRef = useRef<HTMLElement>(null);
+  const tokensRef = useRef<HTMLButtonElement>(null);
+  const costRef = useRef<HTMLButtonElement>(null);
+  useImperativeHandle(props.focusTrackRef, () => (next: 'tokens' | 'cost') => {
+    const button = next === 'tokens' ? tokensRef.current : costRef.current;
+    if (!button) return;
+    setTrack(next);
+    button.focus({ preventScroll: true });
+    panelRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
   const { effective } = useTheme();
   const theme = getChartThemeTokens();
   const reduceMotion = theme.reduceMotion;
@@ -1303,7 +1317,8 @@ function TrendPanelComponent(props: TrendPanelProps) {
   const contextNotesAlert = cloudBaselineUnverified || !!clip;
 
   return (
-    <section className="panel trend-panel comparison-trend-panel" aria-label={t('trend.aria.panel')}>
+    <section ref={panelRef} className="panel trend-panel comparison-trend-panel" aria-label={t('trend.aria.panel')}
+      data-comparison={comparison ? true : undefined}>
       <div className="comparison-panel-head">
         <div>
           <div className="panel-title flex items-center gap-2">
@@ -1334,6 +1349,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
           <div className="segmented tl-seg trend-track-control" role="group" aria-label={t('trend.trackAria')} ref={trackSegRef}>
             <button
               type="button"
+              ref={tokensRef}
               className={track === 'tokens' ? 'active' : ''}
               onClick={() => setTrack('tokens')}
               aria-pressed={track === 'tokens'}
@@ -1344,6 +1360,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
             </button>
             <button
               type="button"
+              ref={costRef}
               className={track === 'cost' ? 'active' : ''}
               onClick={() => setTrack('cost')}
               aria-pressed={track === 'cost'}
