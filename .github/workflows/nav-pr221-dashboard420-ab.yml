@@ -46,8 +46,7 @@ jobs:
           (cd base && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep 'dashboard-420$')
           # Snapshot writes here are temporary on the QA runner only.
           for lane in base candidate; do
-            rm "$lane/$shot"
-            (cd "$lane" && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep 'dashboard-420' --update-snapshots=missing)
+            (cd "$lane" && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep 'dashboard-420$' --update-snapshots=all --workers=1 --retries=0)
             cp "$lane/$shot" "$out/$lane-actual.png"
             git -C "$lane" diff --name-only > "$out/$lane-changes.txt"
             if test -s "$out/$lane-changes.txt"; then
