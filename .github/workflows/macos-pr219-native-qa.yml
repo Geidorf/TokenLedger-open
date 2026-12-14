@@ -607,6 +607,67 @@ jobs:
                   "model_access_enabled": False
               }) + "\n", encoding="utf-8")
 
+          # The AX route and the visual verdict are independent. OCR failures can retain
+          # an observation and continue; no invalid window or failed action is retried as a pass.
+          def run_navigation(press, capture, record):
+              outcomes = {}
+              stages = (
+                  ("year", "year-before-drill", "year", None),
+                  ("day", "history-drill", "drill", "heatmapDayEntry"),
+                  ("return", "year-after-return", "year", "returnToOverview"),
+              )
+              for action, name, mode, field in stages:
+                  if field:
+                      record(field, "pending", f"Attempting the unique native {action} control")
+                  try:
+                      press(action)
+                  except NoInput as error:
+                      if field:
+                          record(field, "not_verified", str(error))
+                      return outcomes, str(error)
+                  passed = capture(name, mode)
+                  outcomes[name] = passed
+                  if field:
+                      record(field, "passed" if passed else "observed",
+                             "Actual AX action and strict window proof" if passed else
+                             "Actual AX action and window PNG retained; OCR did not prove the screen")
+              return outcomes, None
+
+          def navigation_gate(outcomes):
+              return set(outcomes) == {"year-before-drill", "history-drill", "year-after-return"} and all(outcomes.values())
+
+          def navigation_self_test():
+              names = ("year-before-drill", "history-drill", "year-after-return")
+              def fixture(false_at=(), no_input=None, no_window=None):
+                  presses, statuses = [], {}
+                  def click(action):
+                      if action == no_input:
+                          raise NoInput("simulated no input")
+                      presses.append(action)
+                  def collect(name, mode):
+                      if name == no_window:
+                          raise Failure("simulated window identity error")
+                      return name not in false_at
+                  def record(field, status, reason):
+                      statuses[field] = status
+                  try:
+                      verdict, blocked = run_navigation(click, collect, record)
+                      return presses, statuses, navigation_gate(verdict), blocked
+                  except Failure as error:
+                      return presses, statuses, False, str(error)
+              for bad in names:
+                  presses, states, gate, blocked = fixture((bad,))
+                  need(presses == ["year", "day", "return"] and not gate and blocked is None,
+                       f"observation-only {bad} blocked AX evidence or silently passed")
+                  if bad == "history-drill":
+                      need(states["heatmapDayEntry"] == "observed", "unproven history was promoted to passed")
+                  if bad == "year-after-return":
+                      need(states["returnToOverview"] == "observed", "unproven return was promoted to passed")
+              need(fixture()[2], "complete strict evidence was not accepted")
+              need(fixture(no_input="day")[0] == ["year"] and not fixture(no_input="day")[2], "no date target did not block return")
+              need(fixture(no_input="return")[1]["returnToOverview"] == "not_verified", "return without an AX action was promoted")
+              need(fixture(no_window="year-before-drill")[0] == ["year"], "unverified window did not stop collection")
+
           def main(work, evidence, app):
               probe = work / "probe"
               exe = app / "Contents/MacOS/tokenledger"
@@ -623,7 +684,8 @@ jobs:
               report.update(sourceSha=HEAD, workflowSha=os.environ["GITHUB_SHA"], runId=os.environ["GITHUB_RUN_ID"],
                             runAttempt=os.environ["GITHUB_RUN_ATTEMPT"], runnerOS=os.environ.get("RUNNER_OS"),
                             clientVersion="2.0.0", hostDay=now.date().isoformat(), fixtureDay=HISTORY,
-                            timezone=str(now.tzinfo), captures={})
+                            timezone=str(now.tzinfo), captures={}, visualEvidence={}, axActions=[])
+              pinned_window_id = None
               def save():
                   (evidence / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
               def mark(key, status, reason):
@@ -647,64 +709,96 @@ jobs:
                       return json.loads(r.stdout)
                   except json.JSONDecodeError as error:
                       raise Failure(f"{Path(cmd[0]).name} did not return valid JSON") from error
-              def prove_image(name, mode, timeout=50):
-                  # Capture a single known on-screen window of the exact process. Never take a full-screen fallback.
+              def verified_window():
+                  nonlocal pinned_window_id
+                  need(proc.poll() is None, "Native app exited before window observation or input")
+                  pane = json_call([probe, "window", str(proc.pid)])
+                  need(pane.get("pid") == proc.pid and type(pane.get("id")) is int and pane["id"] > 0,
+                       "Native window has the wrong owner or no valid window ID")
+                  if pinned_window_id is None:
+                      pinned_window_id = pane["id"]
+                  need(pane["id"] == pinned_window_id, "Native evidence window changed ID")
+                  return pane
+
+              def prove_image(name, mode, timeout=50, allow_observed=False):
+                  # Keep the same authentic single window. Verify again after taking its pixels.
                   end = time.monotonic() + timeout
                   candidate = work / "candidate.png"
-                  last = "No frame captured"
+                  last = "No valid frame from the identified native window"
+                  observed = False
                   while time.monotonic() < end:
-                      need(proc.poll() is None, "Native app exited before the expected frame")
+                      pane = verified_window()
                       try:
-                          pane = json_call([probe, "window", str(proc.pid)])
                           candidate.unlink(missing_ok=True)
                           shot = call(["/usr/sbin/screencapture", "-x", "-o", "-l", str(pane["id"]), str(candidate)], timeout=10)
-                          need(shot.returncode == 0 and candidate.is_file() and candidate.stat().st_size > 0,
-                               "Window capture failed or produced no image; TCC/GUI may be unavailable")
-                          frame = json_call([probe, "ocr", candidate], timeout=30)
-                          need(frame["width"] >= 1024 and frame["height"] >= 680, "Captured pixels are too small")
-                          need(abs(frame["width"]/frame["height"] - pane["width"]/pane["height"]) < .055,
+                          need(shot.returncode == 0 and candidate.is_file(), "Window capture failed")
+                          png = candidate.read_bytes()
+                          need(len(png) >= 33 and png[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
+                               "Candidate has no authentic PNG header")
+                          width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+                          need(width >= 1024 and height >= 680, "Captured pixels are too small")
+                          need(abs(width/height - pane["width"]/pane["height"]) < .055,
                                "Captured pixels are not the reported native window aspect ratio")
-                          if not page_proof(frame, mode):
-                              # Last diagnostic frame of this exact isolated process only, never a passing capture.
-                              failed_image = evidence / ("failed-" + name + ".png")
-                              failed_image.write_bytes(candidate.read_bytes())
-                              failed_ocr = evidence / ("failed-" + name + "-ocr.json")
-                              failed_ocr.write_text(json.dumps(frame, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                              report["failedCapture"] = {"mode": mode, "window": pane, "isPassingEvidence": False,
-                                  "imageSha256": hashlib.sha256(failed_image.read_bytes()).hexdigest(),
-                                  "compactDashboardChecks": compact_native_dashboard(frame, mode)
-                                  if mode in ("today", "all", "year") else None,
-                                  "compactDrillChecks": compact_native_drill(frame) if mode == "drill" else None}
-                              save()
-                              raise Failure(f"Window not proven (blank/loading, unexpected UI or OCR mismatch): {mode}, {len(frame['lines'])} lines")
-                          (evidence / ("failed-" + name + ".png")).unlink(missing_ok=True)
-                          (evidence / ("failed-" + name + "-ocr.json")).unlink(missing_ok=True)
-                          report.pop("failedCapture", None)
-                          image = evidence / (name + ".png")
-                          image.write_bytes(candidate.read_bytes())
-                          text_path = evidence / (name + "-ocr.json")
-                          text_path.write_text(json.dumps(frame, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                          report["captures"][name] = {
-                              "window": pane, "widthPx": frame["width"], "heightPx": frame["height"],
-                              "imageSha256": hashlib.sha256(image.read_bytes()).hexdigest(),
-                              "compactDashboardChecks": compact_native_dashboard(frame, mode)
-                              if mode in ("today", "all", "year") else None,
-                              "compactDrillChecks": compact_native_drill(frame) if mode == "drill" else None
-                          }
-                          save()
-                          return
                       except Failure as error:
                           last = str(error)
                           time.sleep(1.2)
+                          continue
+                      need(verified_window() == pane, "Native capture window geometry changed while taking its pixels")
+                      frame = None
+                      try:
+                          frame = json_call([probe, "ocr", candidate], timeout=30)
+                          need((frame["width"], frame["height"]) == (width, height), "OCR decoded a different frame extent")
+                          passed = page_proof(frame, mode)
+                          reason = "" if passed else f"Strict OCR predicate did not match: {mode}, {len(frame['lines'])} lines"
+                      except Failure as error:
+                          passed = False
+                          frame = None
+                          reason = str(error)
+                      stem = name if passed else "failed-" + name
+                      image = evidence / (stem + ".png")
+                      image.write_bytes(png)
+                      if frame is not None:
+                          (evidence / (stem + "-ocr.json")).write_text(
+                              json.dumps(frame, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                          )
+                      else:
+                          (evidence / (stem + "-ocr.json")).unlink(missing_ok=True)
+                      entry = {
+                          "stage": name, "mode": mode, "window": pane, "widthPx": width, "heightPx": height,
+                          "imageFile": image.name, "imageSha256": hashlib.sha256(png).hexdigest(),
+                          "isPassingEvidence": passed, "reason": reason,
+                          "compactDashboardChecks": compact_native_dashboard(frame, mode)
+                          if frame is not None and mode in ("today", "all", "year") else None,
+                          "compactDrillChecks": compact_native_drill(frame) if frame is not None and mode == "drill" else None
+                      }
+                      report["visualEvidence"][name] = entry
+                      if passed:
+                          report["captures"][name] = entry
+                          (evidence / ("failed-" + name + ".png")).unlink(missing_ok=True)
+                          (evidence / ("failed-" + name + "-ocr.json")).unlink(missing_ok=True)
+                          if (report.get("failedCapture") or {}).get("stage") == name:
+                              report.pop("failedCapture", None)
+                          save()
+                          return True
+                      observed = True
+                      report["failedCapture"] = entry
+                      save()
+                      last = reason
+                      time.sleep(1.2)
+                  if observed and allow_observed:
+                      verified_window()
+                      return False
                   raise Failure(last)
               def press(action):
-                  need(proc.poll() is None, "Native app exited before an input action")
+                  pane = verified_window()
                   r = call([probe, "press", str(proc.pid), action], timeout=22)
                   if r.returncode == 4:
                       raise NoInput(r.stderr.strip())
                   need(r.returncode == 0, r.stderr.strip() or f"Accessibility press did not complete: {action}")
                   need(json.loads(r.stdout) == {"action": action, "performed": True, "pid": proc.pid},
                        "Unrecognized native input response")
+                  report["axActions"].append({"action": action, "performed": True, "pid": proc.pid, "windowId": pane["id"]})
+                  save()
               proc = None
               active = "nativeToday"
               try:
@@ -773,27 +867,21 @@ jobs:
                   if now.year != 2026:
                       mark("dayDrill", "not_verified", "Fixed date is outside this year's heatmap; no custom range input harness")
                       return
-                  try:
-                      press("year")
-                      prove_image("year-before-drill", "year")
-                      navigation("heatmapDayEntry", "pending", "Attempting the exact date control in the native window")
-                      press("day")
-                  except NoInput as error:
-                      navigation("heatmapDayEntry", "not_verified", str(error))
-                      mark("dayDrill", "not_verified", str(error))
+                  outcomes, blocked = run_navigation(
+                      press, lambda name, mode: prove_image(name, mode, allow_observed=True), navigation
+                  )
+                  report["navigationStrictGate"] = navigation_gate(outcomes)
+                  report["navigationStageProof"] = outcomes
+                  save()
+                  rejected = [name for name, passed in outcomes.items() if not passed]
+                  if rejected:
+                      raise Failure("Native AX path retained observation(s), but strict visual proof is unmet: " + ", ".join(rejected)
+                                    + ("; later AX action unavailable: " + blocked if blocked else ""))
+                  if blocked:
+                      mark("dayDrill", "not_verified", blocked)
                       return
-                  prove_image("history-drill", "drill")
-                  navigation("heatmapDayEntry", "passed", "Native date click and matching request screen: 2026-09-04, 240 effective tokens, 2 records")
-                  try:
-                      navigation("returnToOverview", "pending", "Attempting the native Return to this year control")
-                      press("return")
-                  except NoInput as error:
-                      navigation("returnToOverview", "not_verified", str(error))
-                      mark("dayDrill", "not_verified", "Historical frame was captured; return path was not exercised: " + str(error))
-                      return
-                  prove_image("year-after-return", "year")
-                  navigation("returnToOverview", "passed", "Actual Return action and visible overview totals; preset selection not independently proven")
-                  mark("dayDrill", "passed", "Used exact 2026-09-04 heatmap control; 240 / 2 visible in requests, then the same overview totals were visible; selection state not independently proven")
+                  need(navigation_gate(outcomes), "Native navigation did not prove all three strict visual stages")
+                  mark("dayDrill", "passed", "Real AX click opened 2026-09-04 requests (240 effective Token, 2 records), then real Return restored the view. Preset and scroll restoration not independently asserted.")
               except (Failure, OSError, ValueError, TypeError, KeyError) as error:
                   for key, state in report["navigation"].items():
                       if state["status"] == "pending":
@@ -812,7 +900,8 @@ jobs:
           if __name__ == "__main__":
               if sys.argv[1:] == ["--self-test"]:
                   self_test()
-                  print("11 original, 33 compact dashboard and 20 compact drill OCR cases passed; pure predicate replay, not a new native run")
+                  navigation_self_test()
+                  print("64 visual predicates and AX route counterexamples passed offline; not a new native run")
               else:
                   try:
                       main(*(Path(arg) for arg in sys.argv[1:]))
