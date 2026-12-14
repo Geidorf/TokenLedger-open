@@ -1,6 +1,8 @@
+import { t } from '../i18n';
 import type { DataScope, LogHistoryItem, UsageDetailsResponse } from '../types';
 import { isEstimatedLogItem } from '../types';
 import { resolveCacheBreakdown } from './cacheDisplay';
+import { trimAsciiQueryEdges } from './contracts/statsQuery';
 import { cacheHitRate, outputTokensPerSecond } from './usageSplit';
 
 /**
@@ -96,7 +98,20 @@ export interface CollectedDetails {
   truncated: boolean;
 }
 
-/** 沿游标逐页取完当前筛选下的明细。`fetchPage` 抛错时整个导出失败，不写半份文件。 */
+/** 只有正常末页能结束导出。续页必须同时推进行数与游标，否则可能写出半份文件或无限取空页。 */
+function checkedNextCursor(page: UsageDetailsResponse, seen: ReadonlySet<string>): string | null {
+  const next = page.nextCursor ?? null;
+  if (Array.isArray(page.items)) {
+    if (page.hasMore === false && next === null) return null;
+    if (page.hasMore === true && page.items.length > 0 && typeof next === 'string') {
+      const cursorKey = trimAsciiQueryEdges(next);
+      if (cursorKey !== '' && !seen.has(cursorKey)) return next;
+    }
+  }
+  throw new Error(t('detailsMsg.invalidPage'));
+}
+
+/** 沿游标逐页取完当前筛选下的明细。拉取或分页校验失败时不写文件。 */
 export async function collectAllDetails(
   fetchPage: (cursor: string | null) => Promise<UsageDetailsResponse>,
   maxRows = REQUESTS_CSV_MAX_ROWS,
@@ -106,14 +121,14 @@ export async function collectAllDetails(
   let cursor: string | null = null;
   for (;;) {
     const page = await fetchPage(cursor);
-    items.push(...page.items);
-    if (items.length >= maxRows) {
-      return { items: items.slice(0, maxRows), truncated: items.length > maxRows || page.hasMore };
+    const next = checkedNextCursor(page, seenCursors);
+    const take = Math.min(page.items.length, maxRows - items.length);
+    for (let i = 0; i < take; i++) items.push(page.items[i]);
+    if (next === null || items.length >= maxRows) {
+      return { items, truncated: take < page.items.length || next !== null };
     }
-    const next = page.nextCursor ?? null;
-    // 游标不前进时停下，防止后端异常把导出变成死循环。
-    if (!page.hasMore || !next || seenCursors.has(next)) return { items, truncated: false };
-    seenCursors.add(next);
+    // 本机和云端命令都裁掉游标边缘的 ASCII 空白：用同一身份判重，但仍原样传递游标。
+    seenCursors.add(trimAsciiQueryEdges(next));
     cursor = next;
   }
 }

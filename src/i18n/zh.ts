@@ -2982,6 +2982,7 @@ export const zh = {
   'detailsMsg.legacyCloud': '当前云端仍使用旧版统计契约，完整消耗明细入口已停用。请联系部署负责人发布最新迁移，或切换到本地机器。',
   'detailsMsg.notLoaded': '明细尚未加载，无法导出',
   'detailsMsg.changed': '导出期间数据范围或登录状态已变化，已取消导出',
+  'detailsMsg.invalidPage': '明细分页异常，已取消导出。请刷新后重试。',
   'detailsMsg.truncated': '{message}（已达单次上限 {max} 行，请缩小范围导出其余部分）',
 
   // 额度错误
