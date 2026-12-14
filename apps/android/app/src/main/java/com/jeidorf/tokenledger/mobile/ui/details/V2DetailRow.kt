@@ -205,7 +205,8 @@ internal fun V2DetailRow(
                     "${shortTime(detail.timestamp)} · ${detail.machineId}",
                     color = palette.muted,
                     style = LedgerType.meta,
-                    maxLines = 2,
+                    // 留出长设备名后缀的换行空间；超长标识仍由详情展示全文。
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }

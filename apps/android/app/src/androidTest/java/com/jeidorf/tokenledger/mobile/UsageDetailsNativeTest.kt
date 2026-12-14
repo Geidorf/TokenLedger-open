@@ -1,11 +1,14 @@
 package com.jeidorf.tokenledger.mobile
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
@@ -52,6 +55,41 @@ class UsageDetailsNativeTest {
         compose.onNodeWithText("搜索").performClick()
         compose.onNodeWithText("清除").performClick()
         compose.runOnIdle { assertEquals(listOf("tool", null), changes) }
+    }
+
+    @Test
+    fun normalTypeKeepsTheLongDeviceSuffixVisibleAndOpensTheOriginalIdentity() {
+        val detail = LogHistoryItem(
+            id = 1, tool = "openai-codex-local-production", model = "gpt-5.6-preview-ultra-long-context",
+            machineId = "MacBook-Pro-remote-build-agent-production",
+            inputTokens = 132_000, outputTokens = 52_000, cachedTokens = 44_000,
+            timestamp = "2026-07-15T12:42:00+08:00", sessionId = "agg", cost = 2.84, requests = 18
+        )
+        compose.setContent {
+            val screen = Configuration(LocalConfiguration.current).apply { screenWidthDp = 390 }
+            CompositionLocalProvider(
+                LocalConfiguration provides screen,
+                LocalDensity provides Density(LocalDensity.current.density, 1f),
+                LocalDashboardCurrency provides CurrencyUnit.CNY,
+                LocalCostMaskEnabled provides false
+            ) {
+                // 与 390dp 请求页长标识预览相同：左右各留 14dp。
+                Column(Modifier.requiredWidth(362.dp)) {
+                    V2DetailRow(v2Palette(LedgerAppearance.Dark), detail, TokenDisplayMode.Effective)
+                }
+            }
+        }
+        val label = "${shortTime(detail.timestamp)} · ${detail.machineId}"
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(label, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertFalse(layout.hasVisualOverflow)
+        assertFalse(layout.isLineEllipsized(layout.lineCount - 1))
+        assertEquals(label.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+        compose.onNode(hasClickAction()).performClick()
+        compose.onNodeWithText(detail.machineId, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("关闭").performClick()
     }
 
     @Test

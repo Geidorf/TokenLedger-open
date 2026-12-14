@@ -40,6 +40,10 @@ for (const width of [340, 420, 1280]) {
       const primary = page.getByRole('navigation', { name: en ? 'Main pages' : '主要页面导航' });
       const usage = page.getByRole('navigation', { name: en ? 'Usage pages' : '用量子页' });
       const range = page.locator('[data-range-control]');
+      // Enumerating visible buttons alone cannot catch a missing navigation item.
+      for (const label of [en ? 'Routing' : '路由', en ? 'Usage' : '用量']) {
+        await expectLabelFits(primary.getByRole('button', { name: label, exact: true }));
+      }
       for (const group of [primary, usage, range]) {
         for (const button of await group.getByRole('button').all()) await expectLabelFits(button);
       }
