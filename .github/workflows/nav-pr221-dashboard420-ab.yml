@@ -1,0 +1,100 @@
+name: PR 221 dashboard 420 evidence
+on:
+  push:
+    branches: [codex/qa-pr221-dashboard420-ab]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: base
+          ref: 7357a502afdbac01eca53d2fec2f6eca055d9f24
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: candidate
+          ref: 4e96ae1d22da05fe7ff89c910b1322af502dcf86
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify the checkouts and install the formal CI fonts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C base rev-parse HEAD)" = 7357a502afdbac01eca53d2fec2f6eca055d9f24
+          test "$(git -C candidate rev-parse HEAD)" = 4e96ae1d22da05fe7ff89c910b1322af502dcf86
+          cmp base/package-lock.json candidate/package-lock.json
+          cmp base/e2e/visual.spec.ts candidate/e2e/visual.spec.ts
+          cmp base/scripts/install-e2e-system-deps.sh candidate/scripts/install-e2e-system-deps.sh
+          (cd base && npm ci && npx playwright install chromium && bash scripts/install-e2e-system-deps.sh)
+          (cd candidate && npm ci)
+      - name: Capture the target only on both checkouts, without changing either branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          shot=e2e/__screenshots__/visual.spec.ts/dashboard-420.png
+          out="$RUNNER_TEMP/nav-dashboard-proof"
+          mkdir -p "$out"
+          cp "base/$shot" "$out/main-tracked.png"
+          cmp "base/$shot" "candidate/$shot"
+          # Confirm current base still satisfies the unchanged production tolerance.
+          (cd base && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep 'dashboard-420)
+          # Snapshot writes here are temporary on the QA runner only.
+          for lane in base candidate; do
+            rm "$lane/$shot"
+            (cd "$lane" && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep '^视觉基线 dashboard-420$' --update-snapshots=missing)
+            cp "$lane/$shot" "$out/$lane-actual.png"
+            git -C "$lane" diff --name-only > "$out/$lane-changes.txt"
+            if test -s "$out/$lane-changes.txt"; then
+              test "$(cat "$out/$lane-changes.txt")" = "$shot"
+            fi
+          done
+          (cd "$out" && sha256sum *.png > SHA256SUMS)
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr221-nav-dashboard-ab
+          path: ${{ runner.temp }}/nav-dashboard-proof
+          if-no-files-found: error
+          retention-days: 3
+)
+          # Snapshot writes here are temporary on the QA runner only.
+          for lane in base candidate; do
+            (cd "$lane" && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep 'dashboard-420 --update-snapshots=all)
+            cp "$lane/$shot" "$out/$lane-actual.png"
+            git -C "$lane" diff --name-only > "$out/$lane-changes.txt"
+            if test -s "$out/$lane-changes.txt"; then
+              test "$(cat "$out/$lane-changes.txt")" = "$shot"
+            fi
+          done
+          (cd "$out" && sha256sum *.png > SHA256SUMS)
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr221-nav-dashboard-ab
+          path: ${{ runner.temp }}/nav-dashboard-proof
+          if-no-files-found: error
+          retention-days: 3
+ --update-snapshots=all)
+            cp "$lane/$shot" "$out/$lane-actual.png"
+            git -C "$lane" diff --name-only > "$out/$lane-changes.txt"
+            if test -s "$out/$lane-changes.txt"; then
+              test "$(cat "$out/$lane-changes.txt")" = "$shot"
+            fi
+          done
+          (cd "$out" && sha256sum *.png > SHA256SUMS)
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr221-nav-dashboard-ab
+          path: ${{ runner.temp }}/nav-dashboard-proof
+          if-no-files-found: error
+          retention-days: 3
