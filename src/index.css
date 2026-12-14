@@ -9623,6 +9623,12 @@
 }
 
 @media (max-width: 600px) {
+  /* A selected custom range may need a second row; leave presets unchanged. */
+  .app-shell .range-control:has(> .custom-range-menu > button[aria-pressed='true']) {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
   /* Keep the primary sharing action discoverable while the remaining header
      commands stay in the horizontal command rail. The scroll cue keeps its
      own 44px lane on the far edge. */
