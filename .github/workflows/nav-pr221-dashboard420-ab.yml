@@ -43,46 +43,11 @@ jobs:
           cp "base/$shot" "$out/main-tracked.png"
           cmp "base/$shot" "candidate/$shot"
           # Confirm current base still satisfies the unchanged production tolerance.
-          (cd base && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep 'dashboard-420)
+          (cd base && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep 'dashboard-420$')
           # Snapshot writes here are temporary on the QA runner only.
           for lane in base candidate; do
             rm "$lane/$shot"
-            (cd "$lane" && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep '^视觉基线 dashboard-420$' --update-snapshots=missing)
-            cp "$lane/$shot" "$out/$lane-actual.png"
-            git -C "$lane" diff --name-only > "$out/$lane-changes.txt"
-            if test -s "$out/$lane-changes.txt"; then
-              test "$(cat "$out/$lane-changes.txt")" = "$shot"
-            fi
-          done
-          (cd "$out" && sha256sum *.png > SHA256SUMS)
-      - name: Save evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: pr221-nav-dashboard-ab
-          path: ${{ runner.temp }}/nav-dashboard-proof
-          if-no-files-found: error
-          retention-days: 3
-)
-          # Snapshot writes here are temporary on the QA runner only.
-          for lane in base candidate; do
-            (cd "$lane" && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep 'dashboard-420 --update-snapshots=all)
-            cp "$lane/$shot" "$out/$lane-actual.png"
-            git -C "$lane" diff --name-only > "$out/$lane-changes.txt"
-            if test -s "$out/$lane-changes.txt"; then
-              test "$(cat "$out/$lane-changes.txt")" = "$shot"
-            fi
-          done
-          (cd "$out" && sha256sum *.png > SHA256SUMS)
-      - name: Save evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: pr221-nav-dashboard-ab
-          path: ${{ runner.temp }}/nav-dashboard-proof
-          if-no-files-found: error
-          retention-days: 3
- --update-snapshots=all)
+            (cd "$lane" && npm run test:e2e -- e2e/visual.spec.ts --project=chromium-zh --grep 'dashboard-420' --update-snapshots=missing)
             cp "$lane/$shot" "$out/$lane-actual.png"
             git -C "$lane" diff --name-only > "$out/$lane-changes.txt"
             if test -s "$out/$lane-changes.txt"; then
