@@ -312,7 +312,71 @@ jobs:
           def normalize(s):
               return "".join(c for c in unicodedata.normalize("NFKC", s).casefold() if not c.isspace())
 
+          # Evidence-based parser for the exact 1024px native layout (diagnostic run 49238071799).
+          # Use only the isolated, independently checked window; do not lower the generic floor.
+          def compact_native_dashboard(frame, mode):
+              if frame.get("width") != 1024 or not 680 <= frame.get("height", 0) <= 700:
+                  return None
+              height = frame["height"]
+              rows = []
+              for row in frame["lines"]:
+                  x, y, w, h = (row[k] for k in ("x", "y", "w", "h"))
+                  if not (0 <= x < x+w <= 1 and 0 <= y < y+h <= 1):
+                      continue
+                  rows.append((
+                      " ".join(row["text"].split()), row["confidence"],
+                      x*1024, (1-y-h)*height, (x+w)*1024, (1-y)*height
+                  ))
+
+              def within(box, floor=.50):
+                  left, top, right, bottom = box
+                  return [r for r in rows if r[1] >= floor and
+                          left <= r[2] < r[4] <= right and top <= r[3] < r[5] <= bottom]
+
+              def exact(box, literals, floor=.50):
+                  return sum(r[0] in literals for r in within(box, floor)) == 1
+
+              def metric(label_box, value_box, literals, expected, icon=False):
+                  labels = [r for r in within(label_box) if r[0] in literals]
+                  grammar = r"([0-9]{1,3})(?: I)?" if icon else r"([0-9]{1,3})"
+                  nums = [(parsed.group(1), r) for r in within(value_box, .30 if icon else .50)
+                          if (parsed := re.fullmatch(grammar, r[0], re.ASCII))]
+                  if len(labels) != 1 or len(nums) != 1:
+                      return False
+                  label = labels[0]
+                  digits, number = nums[0]
+                  # Match the full value in its own card, not a nearby axis, legend or delta.
+                  # One separated ASCII I is only allowed in the hero value: Vision read
+                  # its chart icon that way. Never strip arbitrary suffixes or digit 1.
+                  return (digits == str(expected) and abs(number[2] - label[2]) <= 24
+                          and 4 <= number[3] - label[3] <= 49)
+
+              tokens, inp, out, cache, count = TOTALS["today" if mode == "today" else "all"]
+              range_label = {"today": "今日", "all": "总计", "year": "今年"}[mode]
+              checks = {
+                  "brand": exact((68, 3, 245, 50), {"TokenLedger", "L TokenLedger"}, .30),
+                  "usage_surface": exact((555, 3, 701, 51), {"用量"}),
+                  "overview": exact((13, 51, 84, 99), {"概览"}),
+                  "local_switch": exact((19, 112, 136, 158), {"本地机器", "1本地机器"}, .30),
+                  "range_row": exact((11, 159, 288, 207), {range_label, "今日 本周 本月 今年 总计"}, .30),
+                  "effective_mode": exact((742, 157, 853, 206), {"概览有效"}),
+                  "ready_refresh": exact((887, 249, 1008, 312), {"刷新扫描", "• 刷新扫描"}, .30),
+                  "effective": metric((22, 317, 198, 354), (22, 351, 198, 393), {"有效 Token"}, tokens, icon=True),
+                  "records": metric((507, 317, 671, 354), (507, 351, 671, 393), {"记录数"}, count),
+                  "cache": metric((750, 317, 930, 354), (750, 351, 930, 393), {"缓存", "缓存读取"}, cache),
+              }
+              if mode == "today":
+                  # A positive match needs both numbers in the exact input/output grammar.
+                  ios = [m.groups() for r in within((22, 397, 222, 433), .30)
+                         if (m := re.fullmatch(r"输入 ?([0-9]{1,3}) ?[·•] ?输出 ?([0-9]{1,3})", r[0], re.ASCII))]
+                  checks["input_output"] = ios == [(str(inp), str(out))]
+              return checks
+
           def page_proof(result, mode):
+              if mode in ("today", "all", "year"):
+                  compact = compact_native_dashboard(result, mode)
+                  if compact is not None:
+                      return all(compact.values())
               rows = [dict(p, text=normalize(p["text"])) for p in result["lines"] if p["confidence"] >= 0.50]
               def has(text):
                   return any(normalize(text) in p["text"] for p in rows)
@@ -353,7 +417,45 @@ jobs:
                   and (mode != "today" or (has(f"输入 {inputs}") and has(f"输出 {outputs}")))
               )
 
+          def compact_native_self_test():
+              # Real OCR observations (rounded geometry), run 49238071799, window 23.
+              observed = json.loads(r"""{"width":1024,"height":681,"lines":[{"confidence":0.3,"h":0.0265923,"text":"L TokenLedger","w":0.112069,"x":0.0840517,"y":0.9442815},{"confidence":1,"h":0.0234604,"text":"概览","w":0.0280172,"x":0.0344828,"y":0.8768328},{"confidence":0.3,"h":0.0201355,"text":"1本地机器","w":0.0669013,"x":0.0365925,"y":0.789285},{"confidence":0.3,"h":0.0226537,"text":"今日 本周 本月 今年 总计","w":0.2176724,"x":0.0280172,"y":0.7152104},{"confidence":1,"h":0.0194175,"text":"用量","w":0.0258621,"x":0.5991379,"y":0.9514563},{"confidence":0.5,"h":0.0226537,"text":"概览有效","w":0.0517241,"x":0.7478448,"y":0.7119741},{"confidence":0.5,"h":0.0205279,"text":"有效 Token","w":0.0646552,"x":0.0344828,"y":0.4912023},{"confidence":0.3,"h":0.0323625,"text":"720 I","w":0.0689655,"x":0.0323276,"y":0.4368932},{"confidence":0.3,"h":0.0197591,"text":"输入 600•输出120","w":0.0969828,"x":0.0344828,"y":0.3782991},{"confidence":0.5,"h":0.026393,"text":"记录数","w":0.0409483,"x":0.5086207,"y":0.4853372},{"confidence":1,"h":0.0323625,"text":"3","w":0.0150862,"x":0.5107759,"y":0.4368932},{"confidence":0.5,"h":0.0234604,"text":"缓存","w":0.0258621,"x":0.75,"y":0.4882698},{"confidence":1,"h":0.0323625,"text":"36","w":0.0301724,"x":0.75,"y":0.4368932},{"confidence":0.3,"h":0.0266003,"text":"• 刷新扫描","w":0.0733858,"x":0.8857209,"y":0.5692241}]}""")
+              need(page_proof(observed, "today"), "native fixture: actual captured observations did not pass")
+              def replace(f, before, after):
+                  copy = json.loads(json.dumps(f))
+                  matches = [row for row in copy["lines"] if row["text"] == before]
+                  need(len(matches) == 1, "native self-test mutation is not unique")
+                  matches[0]["text"] = after
+                  return copy
+              for before, after in (
+                  ("720 I", "960 I"), ("720 I", "720 1"), ("720 I", "720I"), ("720 I", "1720 I"),
+                  ("720 I", "720 II"), ("720 I", "720.0 I"), ("720 I", "0720 I"), ("720 I", "720 I?"),
+                  ("3", "13"), ("36", "360"), ("缓存", "费用"),
+                  ("输入 600•输出120", "输入 601•输出120"), ("输入 600•输出120", "输入 600•输出121"),
+                  ("1本地机器", "2本地机器"), ("• 刷新扫描", "• 加载中…"),
+                  ("今日 本周 本月 今年 总计", "本周 本月 今年 总计"),
+                  ("概览有效", "概览含缓存"), ("有效 Token", "无效 Token"),
+              ):
+                  need(not page_proof(replace(observed, before, after), "today"),
+                       "native fixture accepted incorrect glyphs/values: " + after)
+              shifted = json.loads(json.dumps(observed))
+              next(row for row in shifted["lines"] if row["text"] == "720 I")["x"] = .28
+              need(not page_proof(shifted, "today"), "native fixture accepted a number in the cost card")
+              swapped = replace(replace(observed, "36", "3"), "记录数", "缓存")
+              need(not page_proof(swapped, "today"), "native fixture accepted different card roles")
+              ambiguous = json.loads(json.dumps(observed))
+              duplicate = dict(next(row for row in ambiguous["lines"] if row["text"] == "720 I"), text="960 I")
+              ambiguous["lines"].append(duplicate)
+              need(not page_proof(ambiguous, "today"), "native fixture accepted conflicting numbers under one label")
+              need(not page_proof({"width": 1024, "height": 681, "lines": []}, "today"), "native fixture: blank accepted")
+              need(not page_proof(observed, "all"), "native fixture accepted Today's 720 as Totals")
+              totals = replace(replace(replace(observed, "720 I", "960 I"), "36", "50"), "3", "5")
+              need(page_proof(totals, "all"), "native fixture rejected correct Totals metrics")
+              need(not page_proof(totals, "drill"), "native fixture accepted Totals as a historical drill")
+
           def self_test():
+              compact_native_self_test()
+
               def row(text, x=.05, y=.78, confidence=.99):
                   return {"text": text, "x": x, "y": y, "confidence": confidence}
               def mock_dashboard(mode, tokens, cached, count):
@@ -470,7 +572,9 @@ jobs:
                               failed_ocr = evidence / ("failed-" + name + "-ocr.json")
                               failed_ocr.write_text(json.dumps(frame, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                               report["failedCapture"] = {"mode": mode, "window": pane, "isPassingEvidence": False,
-                                  "imageSha256": hashlib.sha256(failed_image.read_bytes()).hexdigest()}
+                                  "imageSha256": hashlib.sha256(failed_image.read_bytes()).hexdigest(),
+                                  "compactDashboardChecks": compact_native_dashboard(frame, mode)
+                                  if mode in ("today", "all", "year") else None}
                               save()
                               raise Failure(f"Window not proven (blank/loading, unexpected UI or OCR mismatch): {mode}, {len(frame['lines'])} lines")
                           (evidence / ("failed-" + name + ".png")).unlink(missing_ok=True)
@@ -482,7 +586,9 @@ jobs:
                           text_path.write_text(json.dumps(frame, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                           report["captures"][name] = {
                               "window": pane, "widthPx": frame["width"], "heightPx": frame["height"],
-                              "imageSha256": hashlib.sha256(image.read_bytes()).hexdigest()
+                              "imageSha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+                              "compactDashboardChecks": compact_native_dashboard(frame, mode)
+                              if mode in ("today", "all", "year") else None
                           }
                           save()
                           return
@@ -596,7 +702,7 @@ jobs:
           if __name__ == "__main__":
               if sys.argv[1:] == ["--self-test"]:
                   self_test()
-                  print("11 bounded visual predicate checks passed (synthetic OCR rows, not macOS runtime)")
+                  print("11 original and 26 compact native OCR cases passed; pure predicate replay, not a new native run")
               else:
                   try:
                       main(*(Path(arg) for arg in sys.argv[1:]))
