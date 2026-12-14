@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import type { DataScope, LogHistoryItem, UsageDetailsResponse } from '../types';
 import { isEstimatedLogItem } from '../types';
 import { resolveCacheBreakdown } from './cacheDisplay';
+import { trimAsciiQueryEdges } from './contracts/statsQuery';
 import { cacheHitRate, outputTokensPerSecond } from './usageSplit';
 
 /**
@@ -102,8 +103,10 @@ function checkedNextCursor(page: UsageDetailsResponse, seen: ReadonlySet<string>
   const next = page.nextCursor ?? null;
   if (Array.isArray(page.items)) {
     if (page.hasMore === false && next === null) return null;
-    if (page.hasMore === true && page.items.length > 0
-      && typeof next === 'string' && next.trim() !== '' && !seen.has(next)) return next;
+    if (page.hasMore === true && page.items.length > 0 && typeof next === 'string') {
+      const cursorKey = trimAsciiQueryEdges(next);
+      if (cursorKey !== '' && !seen.has(cursorKey)) return next;
+    }
   }
   throw new Error(t('detailsMsg.invalidPage'));
 }
@@ -124,7 +127,8 @@ export async function collectAllDetails(
     if (next === null || items.length >= maxRows) {
       return { items, truncated: take < page.items.length || next !== null };
     }
-    seenCursors.add(next);
+    // 本机和云端命令都裁掉游标边缘的 ASCII 空白：用同一身份判重，但仍原样传递游标。
+    seenCursors.add(trimAsciiQueryEdges(next));
     cursor = next;
   }
 }

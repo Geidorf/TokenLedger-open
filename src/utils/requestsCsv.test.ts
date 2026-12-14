@@ -131,9 +131,9 @@ describe('collectAllDetails', () => {
     expect(result.truncated).toBe(true);
   });
 
-  it('allows an empty final page with no cursor', async () => {
+  it.each(['null', 'omitted'] as const)('allows an empty final page with %s cursor', async (shape) => {
     const last = page([], null);
-    delete last.nextCursor;
+    if (shape === 'omitted') delete last.nextCursor;
     await expect(collectAllDetails(async () => last)).resolves.toEqual({ items: [], truncated: false });
   });
 
@@ -155,5 +155,54 @@ describe('collectAllDetails', () => {
     const fetchPage = vi.fn(async (cursor: string | null) => page([item()], cursor === 'c1' ? 'c2' : 'c1'));
     await expect(collectAllDetails(fetchPage, 3)).rejects.toThrow('已取消导出');
     expect(fetchPage).toHaveBeenCalledTimes(3);
+  });
+
+  it('checks the default cap using real 100-row page sizes without requesting an extra page', async () => {
+    const fetchPage = vi.fn(async (cursor: string | null) => {
+      const offset = cursor === null ? 0 : Number(cursor);
+      const rows = Array.from({ length: 100 }, (_, index) => item({ id: offset + index + 1 }));
+      return page(rows, String(offset + 100));
+    });
+    const result = await collectAllDetails(fetchPage);
+    expect(result.items).toHaveLength(50_000);
+    expect([result.items[0]?.id, result.items[result.items.length - 1]?.id]).toEqual([1, 50_000]);
+    expect(result.truncated).toBe(true);
+    expect(fetchPage).toHaveBeenCalledTimes(500);
+    expect(fetchPage).toHaveBeenLastCalledWith('49900');
+  });
+
+  it('rejects a transport-equivalent repeated cursor without modifying the opaque token sent back', async () => {
+    const padded = '\t c1 \r\n';
+    const fetchPage = vi.fn(async (cursor: string | null) => {
+      if (cursor === null) return page([item({ id: 1 })], padded);
+      if (cursor === padded) return page([item({ id: 2 })], 'c1');
+      return page([item({ id: 99 })], null);
+    });
+    await expect(collectAllDetails(fetchPage)).rejects.toThrow('已取消导出');
+    expect(fetchPage.mock.calls).toEqual([[null], [padded]]);
+  });
+
+  it.each(['\u00a0', '\u2003', '\uFEFF', '\u000b', '\u000c'])(
+    'preserves non-transport whitespace %j at the cursor boundary for backend validation',
+    async (character) => {
+      const token = character + 'c1';
+      const fetchPage = vi.fn(async (cursor: string | null) => {
+        if (cursor === null) return page([item()], 'c1');
+        if (cursor === 'c1') return page([item({ id: 2 })], token);
+        throw new Error('backend rejected opaque token');
+      });
+      await expect(collectAllDetails(fetchPage)).rejects.toThrow('backend rejected opaque token');
+      expect(fetchPage.mock.calls).toEqual([[null], ['c1'], [token]]);
+    },
+  );
+
+  it('does not treat a NBSP-only opaque token as the backend ASCII empty cursor', async () => {
+    const token = '\u00a0';
+    const fetchPage = vi.fn(async (cursor: string | null) => {
+      if (cursor === null) return page([item()], token);
+      throw new Error('backend rejected opaque token');
+    });
+    await expect(collectAllDetails(fetchPage)).rejects.toThrow('backend rejected opaque token');
+    expect(fetchPage.mock.calls).toEqual([[null], [token]]);
   });
 });
