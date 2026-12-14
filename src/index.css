@@ -10070,6 +10070,29 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
+
+  /* Natively wrap command groups in a narrow split, including a longer custom
+     date. The popup is portalled, so wrapping doesn't clip it. */
+  .app-shell .range-control,
+  .app-shell .behavior-range-segmented {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .range-control > button,
+  .range-control > .custom-range-menu > button,
+  .behavior-range-segmented > button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .range-control > .custom-range-menu,
+  .range-control > .custom-range-menu > button > span {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 /* At the 1200px desktop acceptance width the 212px sidebar still leaves enough
@@ -10245,28 +10268,6 @@
     white-space: nowrap;
   }
 
-  /* Natively wrap command groups in a narrow split, including a longer custom
-     date. The popup is portalled, so wrapping doesn't clip it. */
-  .app-shell .range-control,
-  .app-shell .behavior-range-segmented {
-    min-width: 0;
-    max-width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .range-control > button,
-  .range-control > .custom-range-menu > button,
-  .behavior-range-segmented > button {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .range-control > .custom-range-menu,
-  .range-control > .custom-range-menu > button > span {
-    min-width: 0;
-    max-width: 100%;
-  }
 
 }
 
