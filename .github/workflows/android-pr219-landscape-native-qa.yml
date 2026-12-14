@@ -1,0 +1,470 @@
+name: PR 219 Android two-pane overview reachability (API 34)
+
+# One-off native evidence on the isolated QA branch; never copy this workflow to main.
+on:
+  push:
+    branches: [codex/qa-pr219-android-landscape-native]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr219-android-landscape-native-api34
+  cancel-in-progress: true
+
+jobs:
+  landscape:
+    name: Run two isolated native landscape overview roots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      EXPECTED_SOURCE: 831a9f913c372aa0e34e72701e5f70b4b8d05e94
+      SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+      ANDROID_SERIAL: emulator-5554
+      TEST_CLASS: com.jeidorf.tokenledger.mobile.LandscapeOverviewNativeTest
+      TEST_PATH: apps/android/app/src/androidTest/java/com/jeidorf/tokenledger/mobile/LandscapeOverviewNativeTest.kt
+      QA_PACKAGE: com.jeidorf.tokenledger.mobile.qa
+      # Reserved .invalid DNS name and synthetic client value; no session or production data.
+      TOKENLEDGER_SUPABASE_URL: https://tokenledger-qa.invalid
+      TOKENLEDGER_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
+    steps:
+      - name: Check out the exact reviewed source, not the workflow branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 831a9f913c372aa0e34e72701e5f70b4b8d05e94
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check the branch, clean checkout and test fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = Geidorf/TokenLedger-open
+          test "$GITHUB_REF" = refs/heads/codex/qa-pr219-android-landscape-native
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = a38a89cc7ce9ae1cd956ea6ae3208247ea181c44
+          test "$(git rev-parse HEAD:apps/android)" = 632d5490300f2493db689646841545859401fdc6
+          test -z "$(git status --porcelain)"
+          test ! -e apps/android/local.properties
+          test ! -e apps/android/app/build/outputs/androidTest-results/connected
+          git log -1 --format='QA source %H (tree %T)'
+          test ! -e "$TEST_PATH"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      # The KVM/API-34 AVD path is identical to the successful Android Performance Probe host.
+      - name: Enable KVM on the hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Prepare the API 34 Pixel 6 AVD
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/pr219-android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'ANDROID_AVD_HOME=%s\n' "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # A successful sdkmanager may close stdin early and cause yes to get SIGPIPE.
+          set +o pipefail
+          yes | "$sdkmanager" --licenses > /dev/null
+          set -o pipefail
+          "$sdkmanager" --install emulator platform-tools 'platforms;android-36' "$SYSTEM_IMAGE"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n pr219-qa -k "$SYSTEM_IMAGE" -d pixel_6
+          printf '%s\n' "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Boot and validate one API 34 emulator
+        shell: bash
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          emulator -accel-check
+          nohup emulator -avd pr219-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/pr219-emulator.log" 2>&1 &
+          pid=$!
+          booted=0
+          for ((attempt = 1; attempt <= 120; attempt++)); do
+            kill -0 "$pid" 2>/dev/null || break
+            if [[ "$(timeout 10 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              booted=1
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$booted" != 1 ]]; then
+            tail -80 "$RUNNER_TEMP/pr219-emulator.log"
+            exit 1
+          fi
+          test "$(adb devices | awk 'NR > 1 && NF {print $1 " " $2}')" = "$ANDROID_SERIAL device"
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64
+          adb -s "$ANDROID_SERIAL" shell input keyevent 82
+          adb -s "$ANDROID_SERIAL" shell settings put global window_animation_scale 1
+          adb -s "$ANDROID_SERIAL" shell settings put global transition_animation_scale 1
+          adb -s "$ANDROID_SERIAL" shell settings put global animator_duration_scale 1
+
+      - name: Set and verify a logical landscape display before installing the test app
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/pr219-landscape-native-evidence"
+          mkdir -p "$out"
+          test -z "$(timeout 8 adb -s "$ANDROID_SERIAL" shell pm list packages "$QA_PACKAGE" | tr -d '\r')"
+          qemu="$(timeout 8 adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')"
+          test "$qemu" = 1 || test "$(timeout 8 adb -s "$ANDROID_SERIAL" shell getprop ro.boot.qemu | tr -d '\r')" = 1
+          timeout 12 adb -s "$ANDROID_SERIAL" shell wm size 1780x900
+          timeout 12 adb -s "$ANDROID_SERIAL" shell wm density 320
+          timeout 12 adb -s "$ANDROID_SERIAL" shell settings put system font_scale 1.0
+          timeout 8 adb -s "$ANDROID_SERIAL" shell wm size | tr -d '\r' | tee "$out/before-wm-size.txt" | grep -Fx 'Override size: 1780x900'
+          timeout 8 adb -s "$ANDROID_SERIAL" shell wm density | tr -d '\r' | tee "$out/before-wm-density.txt" | grep -Fx 'Override density: 320'
+          cat > "$RUNNER_TEMP/pr219-config-check.py" <<'PY_CONFIG'
+          import json, re, sys
+          from pathlib import Path
+
+          raw = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+          cfg = [s.partition(":")[2].strip() for s in raw if s.startswith("config:")]
+          if len(cfg) != 1:
+              raise SystemExit("Expected one current Android resource configuration")
+          q = cfg[0].split("-")
+          w = [int(m.group(1)) for item in q if (m := re.fullmatch(r"w([0-9]+)dp", item))]
+          h = [int(m.group(1)) for item in q if (m := re.fullmatch(r"h([0-9]+)dp", item))]
+          if q.count("land") != 1 or "port" in q or len(w) != 1 or len(h) != 1 or w[0] < 840 or h[0] < 390:
+              raise SystemExit(f"Real pre/post launch resource configuration is not sufficiently wide landscape: {cfg[0]}")
+          print(json.dumps({"orientation": "landscape", "widthDp": w[0], "heightDp": h[0]}))
+          PY_CONFIG
+          ready=0
+          for i in $(seq 1 14); do
+            timeout 7 adb -s "$ANDROID_SERIAL" shell am get-config > "$RUNNER_TEMP/before-am-config.txt"
+            grep '^config: ' "$RUNNER_TEMP/before-am-config.txt" > "$out/before-config.txt" || true
+            if python3 -B "$RUNNER_TEMP/pr219-config-check.py" "$out/before-config.txt" > "$out/before-size.json"; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+
+      - name: Add the reviewed test harness only, not application code
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e "$TEST_PATH"
+          cat > "$TEST_PATH" <<'KT_FIXTURE'
+          package com.jeidorf.tokenledger.mobile
+
+          import android.content.res.Configuration
+          import android.graphics.Bitmap
+          import androidx.activity.ComponentActivity
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.runtime.CompositionLocalProvider
+          import androidx.compose.runtime.SideEffect
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.geometry.Rect
+          import androidx.compose.ui.graphics.asAndroidBitmap
+          import androidx.compose.ui.platform.LocalConfiguration
+          import androidx.compose.ui.platform.LocalDensity
+          import androidx.compose.ui.platform.LocalInspectionMode
+          import androidx.compose.ui.platform.testTag
+          import androidx.compose.ui.semantics.SemanticsProperties
+          import androidx.compose.ui.test.SemanticsMatcher
+          import androidx.compose.ui.test.assertIsDisplayed
+          import androidx.compose.ui.test.assertIsSelected
+          import androidx.compose.ui.test.captureToImage
+          import androidx.compose.ui.test.click
+          import androidx.compose.ui.test.hasClickAction
+          import androidx.compose.ui.test.hasContentDescription
+          import androidx.compose.ui.test.hasText
+          import androidx.compose.ui.test.junit4.createAndroidComposeRule
+          import androidx.compose.ui.test.onNodeWithContentDescription
+          import androidx.compose.ui.test.onNodeWithTag
+          import androidx.compose.ui.test.performScrollToNode
+          import androidx.compose.ui.test.performTouchInput
+          import androidx.test.platform.app.InstrumentationRegistry
+          import com.jeidorf.tokenledger.mobile.ui.routing.LocalRoutingFeedOverride
+          import com.jeidorf.tokenledger.mobile.ui.routing.RoutingPreviewKind
+          import com.jeidorf.tokenledger.mobile.ui.routing.routingPreviewFeed
+          import java.io.File
+          import kotlin.math.abs
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import org.junit.Assert.assertEquals
+          import org.junit.Assert.assertTrue
+          import org.junit.Rule
+          import org.junit.Test
+
+          /** Exact production composables, anonymous preview data, and an unmodified real Activity configuration. */
+          class LandscapeOverviewNativeTest {
+              @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+              private val verticalList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+              private val recordAction = hasText("记录数") and hasClickAction()
+              private val splitAction = hasContentDescription("按模型拆分") and hasClickAction()
+              private val requestSearch = "搜索工具、模型或设备"
+
+              @Test
+              fun forcedLandscape070BothPanesReachable() = verify("070", true)
+
+              @Test
+              fun automaticWide190BothPanesReachable() = verify("190", false)
+
+              private fun config(value: Configuration, density: Float, fontScale: Float): JSONObject =
+                  JSONObject().put("orientation", value.orientation)
+                      .put("widthDp", value.screenWidthDp).put("heightDp", value.screenHeightDp)
+                      .put("densityDpi", value.densityDpi).put("density", density.toDouble())
+                      .put("fontScale", fontScale.toDouble())
+
+              private fun assertRealLandscape(label: String, value: JSONObject) {
+                  assertEquals(label, Configuration.ORIENTATION_LANDSCAPE, value.getInt("orientation"))
+                  assertTrue(label, value.getInt("widthDp") >= 840 && value.getInt("heightDp") >= 390)
+                  assertEquals(label, 320, value.getInt("densityDpi"))
+                  assertTrue(label, abs(value.getDouble("density") - 2.0) < .01)
+                  assertTrue(label, abs(value.getDouble("fontScale") - 1.0) < .01)
+              }
+
+              private fun realActivityConfig(): JSONObject {
+                  val activity = compose.activity
+                  return compose.runOnIdle {
+                      val resources = activity.resources
+                      val current = resources.configuration
+                      config(current, resources.displayMetrics.density, current.fontScale)
+                  }
+              }
+
+              private fun box(rect: Rect): JSONArray =
+                  JSONArray().put(rect.left.toDouble()).put(rect.top.toDouble())
+                      .put(rect.right.toDouble()).put(rect.bottom.toDouble())
+
+              private fun contains(pane: Rect, node: Rect): Boolean =
+                  node.width > 0f && node.height > 0f &&
+                      node.left >= pane.left - 1f && node.right <= pane.right + 1f &&
+                      node.top >= pane.top - 1f && node.bottom <= pane.bottom + 1f
+
+              private fun verify(id: String, force: Boolean) {
+                  val before = realActivityConfig()
+                  assertRealLandscape("Activity before setting fixture content", before)
+                  var rendered: JSONObject? = null
+                  compose.setContent {
+                      val configuration = LocalConfiguration.current
+                      val density = LocalDensity.current
+                      SideEffect { rendered = config(configuration, density.density, density.fontScale) }
+                      // Ignore runtime services, not window measurements: no LocalConfiguration or LocalDensity provider.
+                      CompositionLocalProvider(LocalInspectionMode provides true) {
+                          Box(Modifier.fillMaxSize().testTag("native-landscape-root")) {
+                              if (force) {
+                                  // #070 uses the production overview with this flag set; no OS rotation here.
+                                  LedgerDashboardPreviewHost(LedgerAppearance.Dark, forceLandscape = true)
+                              } else {
+                                  // #190 uses the adaptive overview with the routing preview feed.
+                                  CompositionLocalProvider(LocalRoutingFeedOverride provides routingPreviewFeed(RoutingPreviewKind.Live)) {
+                                      LedgerDashboardPreviewHost(LedgerAppearance.Dark, forceLandscape = false)
+                                  }
+                              }
+                          }
+                      }
+                  }
+                  val atMount = compose.runOnIdle { checkNotNull(rendered) }
+                  assertRealLandscape("Compose mount", atMount)
+                  val root = compose.onNodeWithTag("native-landscape-root")
+                  val viewport = root.fetchSemanticsNode().boundsInRoot
+                  assertTrue("Actual Compose root is too small", viewport.width / 2f >= 840f && viewport.height / 2f >= 390f)
+                  val lists = compose.onAllNodes(verticalList)
+                  val identities = lists.fetchSemanticsNodes().mapIndexed { i, node -> i to node.boundsInRoot }.sortedBy { it.second.left }
+                  assertEquals("Overview must have its two actual vertical lists", 2, identities.size)
+                  val (leftId, leftPane) = identities[0]
+                  val (rightId, rightPane) = identities[1]
+                  assertTrue("Overview panes must not overlap and must be within the real viewport",
+                      contains(viewport, leftPane) && contains(viewport, rightPane) && leftPane.right <= rightPane.left + 1f)
+
+                  lists[rightId].performScrollToNode(splitAction)
+                  val model = compose.onNode(splitAction).assertIsDisplayed()
+                  val modelBounds = model.fetchSemanticsNode().boundsInRoot
+                  assertTrue("Model selector must occupy the right pane", contains(rightPane, modelBounds))
+                  model.performTouchInput { click(center) }
+                  model.assertIsSelected()
+
+                  val directory = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "evidence/pr219-landscape")
+                  directory.mkdirs()
+                  File(directory, "$id-overview.png").outputStream().use {
+                      assertTrue(root.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                  }
+
+                  lists[leftId].performScrollToNode(recordAction)
+                  val records = compose.onNode(recordAction).assertIsDisplayed()
+                  val recordBounds = records.fetchSemanticsNode().boundsInRoot
+                  assertTrue("Record action must occupy the left pane", contains(leftPane, recordBounds))
+                  model.assertIsSelected() // The right-hand choice survives a left-side scroll.
+                  records.performTouchInput { click(center) }
+                  compose.onNodeWithContentDescription(requestSearch).assertIsDisplayed()
+
+                  val after = realActivityConfig()
+                  val finalCompose = compose.runOnIdle { checkNotNull(rendered) }
+                  assertRealLandscape("Activity after actual touches", after)
+                  assertRealLandscape("Compose after actual touches", finalCompose)
+                  assertEquals(before.toString(), after.toString())
+                  assertEquals(atMount.toString(), finalCompose.toString())
+                  File(directory, "$id-requests.png").outputStream().use {
+                      assertTrue(root.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                  }
+                  File(directory, "$id.json").writeText(JSONObject().put("fixtureId", id).put("forceLandscape", force)
+                      .put("fixture", true).put("previewPixelEquivalence", false).put("sensorRotationVerified", false)
+                      .put("beforeActivity", before).put("mountedCompose", atMount)
+                      .put("afterActivity", after).put("afterCompose", finalCompose)
+                      .put("viewportPx", box(viewport)).put("leftPanePx", box(leftPane)).put("rightPanePx", box(rightPane))
+                      .put("rightTouch", "按模型拆分").put("rightTouchSelected", true).put("rightTouchPx", box(modelBounds))
+                      .put("leftTouch", "记录数").put("leftTouchPx", box(recordBounds))
+                      .put("nextView", "请求").put("requestSearch", requestSearch).toString(2))
+              }
+          }
+          KT_FIXTURE
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          git diff --exit-code
+          test "$(git status --porcelain --untracked-files=all)" = "?? $TEST_PATH"
+          sha256sum "$TEST_PATH"
+
+      - name: Execute only the two named methods on the single API 34 emulator
+        shell: bash
+        timeout-minutes: 22
+        run: |
+          set -euo pipefail
+          test ! -e apps/android/app/build/outputs/androidTest-results/connected
+          test "$(adb devices | awk 'NR > 1 && NF {print $1 " " $2}')" = "$ANDROID_SERIAL device"
+          node scripts/run-android-gradle.mjs -Ptokenledger.qa=true \
+            ":app:connectedQaAndroidTest" \
+            "-Pandroid.testInstrumentationRunnerArguments.class=${TEST_CLASS}"
+
+      - name: Validate raw results and capture only the requested synthetic evidence
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/pr219-landscape-native-evidence"
+          test "$(adb devices | awk 'NR > 1 && NF {print $1 " " $2}')" = "$ANDROID_SERIAL device"
+          timeout 8 adb -s "$ANDROID_SERIAL" shell am get-config > "$RUNNER_TEMP/after-am-config.txt"
+          grep '^config: ' "$RUNNER_TEMP/after-am-config.txt" > "$out/after-config.txt"
+          python3 -B "$RUNNER_TEMP/pr219-config-check.py" "$out/after-config.txt" > "$out/after-size.json"
+          cmp "$out/before-size.json" "$out/after-size.json"
+          for case in 070 190; do
+            for name in "$case.json" "$case-overview.png" "$case-requests.png"; do
+              timeout 10 adb -s "$ANDROID_SERIAL" exec-out run-as "$QA_PACKAGE" cat "files/evidence/pr219-landscape/$name" > "$out/$name"
+              test -s "$out/$name"
+            done
+          done
+          python3 -B - <<'PY_VALIDATE'
+          import hashlib, json, os, struct
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          def need(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          root = Path("apps/android/app/build/outputs/androidTest-results/connected")
+          results = sorted(root.rglob("TEST-*.xml"))
+          need(len(results) == 1 and results[0].relative_to(root).parts[0] == "qa", "Expected one fresh connected/qa report")
+          raw = results[0].read_bytes()
+          suite = ET.fromstring(raw)
+          need(suite.tag == "testsuite" and suite.get("tests") == "2", "Exactly two tests must execute")
+          need(all(suite.get(k) == "0" for k in ("failures", "errors")), "Errors or failures count missing/nonzero")
+          need(all(suite.get(k, "0") == "0" for k in ("skipped", "disabled", "ignored")), "Unexpected skipped test")
+          cases = list(suite.iter("testcase"))
+          methods = {"forcedLandscape070BothPanesReachable", "automaticWide190BothPanesReachable"}
+          need(len(cases) == 2 and {(c.get("classname"), c.get("name")) for c in cases} ==
+               {(os.environ["TEST_CLASS"], m) for m in methods}, "QA XML names/class do not match both requested methods")
+          need(not any(e.tag in {"failure", "error", "skipped", "disabled", "ignored"} for e in suite.iter()),
+               "QA XML has a nonpassing case node")
+
+          out = Path(os.environ["RUNNER_TEMP"], "pr219-landscape-native-evidence")
+          (out / "native-report.xml").write_bytes(raw)
+          def sha(f):
+              return hashlib.sha256(f.read_bytes()).hexdigest()
+          def box(item, key):
+              r = item[key]
+              need(isinstance(r, list) and len(r) == 4 and 0 <= r[0] < r[2] and 0 <= r[1] < r[3], f"Invalid bounds {key}")
+              return r
+          def inside(a, b):
+              return a[0] - 1 <= b[0] < b[2] <= a[2] + 1 and a[1] - 1 <= b[1] < b[3] <= a[3] + 1
+          def live_shape(c):
+              return (c["orientation"] == 2 and c["widthDp"] >= 840 and c["heightDp"] >= 390
+                      and c["densityDpi"] == 320 and abs(c["density"] - 2) < .01 and abs(c["fontScale"] - 1) < .01)
+
+          proof = {}
+          for case, flag in (("070", True), ("190", False)):
+              file = out / (case + ".json")
+              review = json.loads(file.read_bytes())
+              need(review["fixtureId"] == case and review["forceLandscape"] is flag and review["fixture"] is True,
+                   f"{case}: wrong fixture or flag")
+              need(review["previewPixelEquivalence"] is False and review["sensorRotationVerified"] is False,
+                   f"{case}: test cannot certify preview or sensor")
+              for key in ("beforeActivity", "mountedCompose", "afterActivity", "afterCompose"):
+                  need(live_shape(review[key]), f"{case}: non-landscape or insufficient {key}")
+              need(review["beforeActivity"] == review["afterActivity"] and review["mountedCompose"] == review["afterCompose"],
+                   f"{case}: configuration changed during interactions")
+              viewport, left, right = (box(review, k) for k in ("viewportPx", "leftPanePx", "rightPanePx"))
+              need(viewport[2] - viewport[0] >= 1680 and viewport[3] - viewport[1] >= 780,
+                   f"{case}: actual Compose root is too small")
+              need(inside(viewport, left) and inside(viewport, right) and left[2] <= right[0] + 1,
+                   f"{case}: pane geometry overlaps or exceeds window")
+              need(inside(left, box(review, "leftTouchPx")) and inside(right, box(review, "rightTouchPx")),
+                   f"{case}: input bounds fell outside pane")
+              need(review["rightTouch"] == "按模型拆分" and review["rightTouchSelected"] is True
+                   and review["leftTouch"] == "记录数" and review["nextView"] == "请求"
+                   and review["requestSearch"] == "搜索工具、模型或设备", f"{case}: wrong action/result")
+              images = {}
+              for view in ("overview", "requests"):
+                  image = out / f"{case}-{view}.png"
+                  png = image.read_bytes()
+                  need(len(png) >= 33 and png[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", f"{case}/{view}: not PNG")
+                  w, h = struct.unpack(">II", png[16:24])
+                  need(w >= 1680 and h >= 780, f"{case}/{view}: capture too small")
+                  images[view] = {"widthPx": w, "heightPx": h, "sha256": sha(image)}
+              proof[case] = {"forceLandscape": flag, "evidenceSha256": sha(file), "images": images}
+
+          result = {"sourceSha": os.environ["EXPECTED_SOURCE"], "workflowSha": os.environ["GITHUB_SHA"],
+                    "testFixtureSha256": sha(Path(os.environ["TEST_PATH"])), "workflowRun": os.environ["GITHUB_RUN_ID"],
+                    "testMethods": sorted(methods), "api": 34, "serial": os.environ["ANDROID_SERIAL"],
+                    "displayOverride": "1780x900 @320 (before app launch)", "xmlSha256": sha(out / "native-report.xml"),
+                    "hostConfigBefore": json.loads((out / "before-size.json").read_bytes()),
+                    "hostConfigAfter": json.loads((out / "after-size.json").read_bytes()), "cases": proof,
+                    "previewPixelEquivalence": False, "sensorRotationVerified": False, "releaseUpgradeVerified": False}
+          (out / "landscape-native-proof.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print("Two exact native landscape methods and their independent touches were observed. Not sensor or Preview verification.")
+          PY_VALIDATE
+
+      - name: Upload only the isolated native assessment evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr219-android-landscape-native-api34
+          path: |
+            apps/android/app/build/outputs/androidTest-results/connected/qa/**/TEST-*.xml
+            ${{ runner.temp }}/pr219-landscape-native-evidence/*.json
+            ${{ runner.temp }}/pr219-landscape-native-evidence/*.txt
+            ${{ runner.temp }}/pr219-landscape-native-evidence/*.png
+            ${{ runner.temp }}/pr219-emulator.log
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Stop this emulator
+        if: always()
+        shell: bash
+        run: |
+          if command -v adb >/dev/null 2>&1; then
+            timeout 10 adb -s "$ANDROID_SERIAL" emu kill || true
+          fi
