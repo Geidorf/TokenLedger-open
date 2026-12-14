@@ -250,6 +250,22 @@ jobs:
             -u TAURI_SIGNING_PRIVATE_KEY -u TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
             npm run build -- --target aarch64-apple-darwin --bundles app --config src-tauri/tauri.macos.conf.json --no-sign
           test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          # Tauri synchronizes configured features in its local manifest during build.
+          # Accept and restore only the exact no-feature serialization observed on the first run.
+          python3 -I - <<'MANIFEST'
+          import pathlib
+          import subprocess
+          path = "src-tauri/Cargo.toml"
+          original = subprocess.check_output(["git", "show", "HEAD:" + path])
+          current = pathlib.Path(path).read_bytes()
+          old = b'tauri-build = "2.7.4"\n'
+          expected = b'tauri-build = { version = "2.7.4", features = [] }\n'
+          if current != original:
+              if original.count(old) != 1 or current != original.replace(old, expected, 1):
+                  raise SystemExit("Unexpected tracked Cargo manifest mutation during the Tauri build")
+              print("Tauri normalized one empty feature list; manifest otherwise byte-identical.")
+              pathlib.Path(path).write_bytes(original)
+          MANIFEST
           git diff --exit-code -- .
 
       - name: Prove the authentic native Today window; try bounded historical UI
