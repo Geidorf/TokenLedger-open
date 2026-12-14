@@ -166,6 +166,8 @@ jobs:
           RECORDS = "记录数"
           png_sig = b"\x89PNG\r\n\x1a\n"
           serial_reads = 0
+          DIAGNOSTIC = {"sourceSha": os.environ["EXPECTED_SOURCE"],
+                        "workflowSha": os.environ["GITHUB_SHA"], "failedAttempts": []}
 
           class NotObserved(Exception):
               pass
@@ -198,7 +200,8 @@ jobs:
               def __init__(self, png, xml):
                   need(len(png) > 40 and png[:8] == png_sig and png[12:16] == b"IHDR", "No valid emulator PNG")
                   self.width, self.height = struct.unpack(">II", png[16:24])
-                  need(self.width >= 844 and self.height < self.width, "Expected a real landscape screen")
+                  need(self.width >= 844 and self.height < self.width,
+                       f"Expected landscape width >=844 px, got {self.width}x{self.height}")
                   self.png, self.xml = png, xml
                   root = ET.fromstring(xml)
                   self.rotation = root.get("rotation")
@@ -276,25 +279,102 @@ jobs:
               need(not frame.find(SOURCES, "right"), "The overview Sources companion is still on screen")
               return frame.find(SEARCH, "left")[0][1]
 
+          def read_device(*args):
+              try:
+                  return adb("shell", *args, timeout=5).decode("utf-8", "replace")
+              except (NotObserved, subprocess.TimeoutExpired) as error:
+                  return f"unavailable: {error}"
+
+          def display_state(include_help=False):
+              info = {}
+              for k, args in {
+                  "wmSize": ("wm", "size"), "wmDensity": ("wm", "density"),
+                  "wmUserRotation": ("wm", "user-rotation"),
+                  "wmFixedToUserRotation": ("wm", "fixed-to-user-rotation"),
+                  "settingsUserRotation": ("settings", "get", "system", "user_rotation"),
+                  "settingsAccelerometerRotation": ("settings", "get", "system", "accelerometer_rotation"),
+              }.items():
+                  info[k] = read_device(*args).strip()[:500]
+              display_lines = read_device("dumpsys", "window", "displays").splitlines()
+              info["display"] = [line.strip()[:400] for line in display_lines
+                                 if re.search(r"Display:|DisplayInfo\{|mRotation=|mUserRotation|mFixedToUserRotation|mLastOrientation|mCurrentAppOrientation|mBaseDisplay", line)][:24]
+              window_lines = read_device("dumpsys", "window", "windows").splitlines()
+              info["foreground"] = [line.strip()[:400] for line in window_lines
+                                   if "mCurrentFocus" in line or "mFocusedApp" in line][:4]
+              if include_help:
+                  info["rotationHelp"] = [line.strip()[:300] for line in read_device("wm", "help").splitlines()
+                                          if "rotation" in line.lower()][:8]
+              return info
+
+          def write_diagnostics():
+              (OUT / "landscape-launch-diagnostics.json").write_text(
+                  json.dumps(DIAGNOSTIC, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+          def png_dimensions(png):
+              if len(png or b"") > 40 and png[:8] == png_sig and png[12:16] == b"IHDR":
+                  return list(struct.unpack(">II", png[16:24]))
+              return None
+
+          def save_attempt(name, index, png, xml, receipt, error):
+              label = f"diagnostic-{name}-{serial_reads:02d}"
+              row = {"stage": name, "attempt": index, "failure": str(error)[:400],
+                     "uiautomator": (receipt or "")[:400], "capturePx": png_dimensions(png)}
+              if row["capturePx"] is not None:
+                  target = OUT / (label + ".png")
+                  target.write_bytes(png)
+                  row["png"] = {"file": target.name, "sha256": hashlib.sha256(png).hexdigest()}
+              if xml:
+                  try:
+                      hierarchy = ET.fromstring(xml)
+                      scoped = ET.Element(hierarchy.tag, hierarchy.attrib)
+                      packages = {}
+                      def keep_app_nodes(src, dst):
+                          for child in src:
+                              pkg = child.get("package", "")
+                              if child.tag == "node" and pkg:
+                                  packages[pkg] = packages.get(pkg, 0) + 1
+                              if child.tag == "node" and pkg == PACKAGE:
+                                  copy = ET.SubElement(dst, child.tag, child.attrib)
+                                  keep_app_nodes(child, copy)
+                              else:
+                                  keep_app_nodes(child, dst)
+                      keep_app_nodes(hierarchy, scoped)
+                      scoped_xml = ET.tostring(scoped, encoding="utf-8", xml_declaration=True)
+                      target = OUT / (label + ".app.xml")
+                      target.write_bytes(scoped_xml)
+                      row["appUiTree"] = {"file": target.name, "sha256": hashlib.sha256(scoped_xml).hexdigest(),
+                                          "nodes": packages.get(PACKAGE, 0),
+                                          "topLevelBounds": [n.get("bounds") for n in list(scoped)[:12]]}
+                      row["uiRotation"] = hierarchy.get("rotation")
+                      row["windowPackages"] = packages
+                  except ET.ParseError as parse_error:
+                      row["uiTreeParseError"] = str(parse_error)
+              DIAGNOSTIC["failedAttempts"].append(row)
+              print(f"{name}: {error}; capturePx={row['capturePx']}; "
+                    f"rotation={row.get('uiRotation')}; appNodes={row.get('appUiTree', {}).get('nodes')}", flush=True)
+              write_diagnostics()
+
           def observe(name, condition, attempts=4):
               global serial_reads
-              last = None
-              for _ in range(attempts):
+              for index in range(1, attempts+1):
                   serial_reads += 1
                   remote = f"/data/local/tmp/pr219-landscape-{serial_reads}.xml"
                   time.sleep(0.55)
+                  png = xml = receipt = None
                   try:
-                      adb("shell", "uiautomator", "dump", remote, timeout=15)
+                      receipt = adb("shell", "uiautomator", "dump", remote, timeout=15).decode("utf-8", "replace")
                       xml = adb("exec-out", "cat", remote)
                       png = adb("exec-out", "screencap", "-p")
                       frame = Frame(png, xml)
-                      last = frame
-                      details = condition(frame)
-                      return frame, details
+                      return frame, condition(frame)
                   except (NotObserved, ET.ParseError, subprocess.TimeoutExpired) as error:
-                      print(f"{name}: {error}", flush=True)
-              if last is not None:
-                  last.save("diagnostic-" + name)
+                      # Save raw capture facts even if Frame rejects orientation, bounds or app state.
+                      if png is None:
+                          try:
+                              png = adb("exec-out", "screencap", "-p", timeout=5)
+                          except (NotObserved, subprocess.TimeoutExpired):
+                              pass
+                      save_attempt(name, index, png, xml, receipt, error)
               raise NotObserved(f"{name} was not observed on the emulator")
 
           def tap(box):
@@ -304,8 +384,21 @@ jobs:
               need(os.environ["EXPECTED_SOURCE"] == "555fa542204732be6bc94fd346134341c61c36f7", "Unexpected candidate")
               need(adb("shell","wm","density").decode().strip().splitlines()[-1].endswith(": 160"), "Exact 160dpi override is absent")
               need(float(adb("shell","settings","get","system","font_scale").decode().strip()) == 1.0, "Unexpected emulator font scale")
-              adb("shell", "am", "start", "-W", "-S", "-n",
-                  PACKAGE + "/com.jeidorf.tokenledger.mobile.PerfProbeActivity", "--es", "screen", "requests", timeout=24)
+              DIAGNOSTIC["beforeLaunch"] = display_state(include_help=True)
+              write_diagnostics()
+              try:
+                  launch = adb("shell", "am", "start", "-W", "-S", "-n",
+                               PACKAGE + "/com.jeidorf.tokenledger.mobile.PerfProbeActivity",
+                               "--es", "screen", "requests", timeout=24).decode("utf-8", "replace")
+              except (NotObserved, subprocess.TimeoutExpired) as error:
+                  DIAGNOSTIC["amStartError"] = str(error)
+                  write_diagnostics()
+                  observe("start-failed", lambda _: need(False, "am start failed"), attempts=1)
+                  raise
+              DIAGNOSTIC["amStartW"] = launch.strip()[:1800]
+              print("am start -W:\n" + DIAGNOSTIC["amStartW"], flush=True)
+              DIAGNOSTIC["afterLaunch"] = display_state()
+              write_diagnostics()
               initial_requests, _ = observe("initial-requests", requests)
               tap(initial_requests.control("概览", exact=True))
               before, (left, right) = observe("overview-initial", Frame.overview)
@@ -359,7 +452,13 @@ jobs:
                   step.write(line + "\n\nFixture smoke only. No golden approval or exact forced-landscape reproduction.\n")
 
           if __name__ == "__main__":
-              main()
+              try:
+                  main()
+              except (NotObserved, subprocess.TimeoutExpired) as error:
+                  DIAGNOSTIC["terminalFailure"] = str(error)
+                  DIAGNOSTIC["onFailure"] = display_state()
+                  write_diagnostics()
+                  raise
           PY_SMOKE
 
       - name: Upload only screenshots, UI trees and landscape smoke evidence
@@ -371,6 +470,7 @@ jobs:
             ${{ runner.temp }}/pr219-landscape-evidence/*.png
             ${{ runner.temp }}/pr219-landscape-evidence/*.xml
             ${{ runner.temp }}/pr219-landscape-evidence/landscape-smoke-proof.json
+            ${{ runner.temp }}/pr219-landscape-evidence/landscape-launch-diagnostics.json
             ${{ runner.temp }}/pr219-landscape-emulator.log
           if-no-files-found: warn
           retention-days: 3
