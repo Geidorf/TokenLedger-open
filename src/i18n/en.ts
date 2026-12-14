@@ -2932,6 +2932,7 @@ export const en: Record<MessageKey, string> = {
   'detailsMsg.legacyCloud': 'The cloud still uses the old stats contract, so full usage details are disabled. Ask whoever deploys it to publish the latest migration, or switch to this computer.',
   'detailsMsg.notLoaded': 'Details are not loaded yet, so nothing can be exported',
   'detailsMsg.changed': 'The data range or sign-in changed during export, so the export was cancelled',
+  'detailsMsg.invalidPage': 'The detail pages were inconsistent. Export cancelled. Refresh and try again.',
   'detailsMsg.truncated': '{message} (hit the {max}-row limit; narrow the range to export the rest)',
 
   'quotaErr.schema': 'The source data format is not recognized right now.',
