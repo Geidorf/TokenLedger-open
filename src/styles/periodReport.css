@@ -9,7 +9,7 @@
 .report-export-privacy > [role="status"] { padding-inline-start: 10px; border-inline-start: 1px solid var(--color-border); }
 .report-export-privacy { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 12px 16px; border-radius: var(--radius-lg); background: var(--color-bg-panel); }
 .report-export-privacy > [role="status"] { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
-.report-hide-costs { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; color: var(--color-text-secondary); font-size: var(--font-size-md); }
+.report-hide-costs { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; color: var(--color-text-secondary); font-size: var(--type-body); }
 .report-hide-costs input { accent-color: var(--color-primary); }
 
 .report-hero {
@@ -22,7 +22,7 @@
 }
 .report-kicker { color: var(--color-primary); font-size: var(--font-size-sm); font-weight: 600; letter-spacing: .02em; }
 .report-hero h2 { margin: 6px 0 4px; font-size: 22px; font-weight: 700; color: var(--color-text-primary); letter-spacing: -.01em; }
-.report-compare { color: var(--color-text-tertiary); font-size: var(--font-size-sm); }
+.report-compare { margin-top: 5px; color: var(--color-text-secondary); font-size: var(--type-body); line-height: 1.5; overflow-wrap: anywhere; }
 .report-hero-main { min-width: 0; }
 .report-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 6px 0 -8px -8px; }
 .report-links button, .report-peak {
@@ -46,17 +46,17 @@
   outline-offset: 2px;
 }
 .report-highlights[hidden] { display: none; }
-.report-highlights { display: grid; gap: 4px; overflow-wrap: anywhere; margin-top: 12px; padding: 0; list-style: none; color: var(--color-text-secondary); font-size: 13px; }
+.report-highlights { display: grid; gap: 4px; overflow-wrap: anywhere; margin-top: 12px; padding: 0; list-style: none; color: var(--color-text-secondary); font-size: var(--type-body); }
 .report-highlights li { position: relative; padding-left: 14px; }
 .report-highlights li::before { content: ""; position: absolute; left: 0; top: .6em; width: 6px; height: 6px; border-radius: 50%; background: var(--color-primary); }
 .report-hero-value { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: end; gap: 8px; }
 .report-hero-number { align-self: center; display: grid; align-content: center; justify-items: end; gap: 4px; text-align: right; }
 .report-hero-number strong { font-size: 44px; line-height: 1.05; font-weight: 750; color: var(--color-text-primary); font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
-.report-label { color: var(--color-text-tertiary); font-size: var(--font-size-sm); font-weight: 500; }
+.report-label { color: var(--color-text-tertiary); font-size: var(--type-support); font-weight: 500; }
 .report-sub { display: flex; flex-wrap: wrap; justify-content: end; gap: 4px 10px; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 .report-sub span { white-space: nowrap; }
 
-.report-delta { color: var(--color-text-tertiary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.report-delta { color: var(--color-text-tertiary); font-size: var(--type-support); font-variant-numeric: tabular-nums; }
 .report-delta[data-direction="up"] { color: var(--color-warning-text); }
 .report-delta[data-direction="down"] { color: var(--color-success-text); }
 
@@ -71,7 +71,7 @@
 .report-empty { color: var(--color-text-faint); font-size: var(--font-size-sm); padding: 8px 0; }
 
 .report-days .report-card-header { align-items: center; gap: 4px 10px; }
-.report-day-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-inline-start: auto; color: var(--color-text-secondary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.report-day-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-inline-start: auto; color: var(--color-text-secondary); font-size: var(--type-support); font-variant-numeric: tabular-nums; }
 .report-day-share { padding-inline-start: 8px; border-inline-start: 1px solid var(--color-border); }
 .report-day-reading strong { color: var(--color-text-primary); font-size: 18px; font-weight: 650; }
 .report-day-bars {
@@ -98,7 +98,7 @@
 .report-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .report-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .report-rank, .report-meters, .report-sessions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.report-rank-line { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.report-rank-line { display: flex; justify-content: space-between; gap: 12px; font-size: var(--type-body); }
 .report-rank-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); font-weight: 550; }
 .report-rank-value { flex-shrink: 0; overflow-wrap: anywhere; max-width: 60%; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .report-rank-bar { height: 4px; margin-top: 5px; border-radius: 2px; background: var(--color-bg-elevated-2, var(--color-bg-subtle)); overflow: hidden; }
@@ -113,7 +113,7 @@
 .report-sessions li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .report-session-rank { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--color-primary-soft-bg); color: var(--color-primary); font-size: var(--font-size-xs); font-weight: 700; }
 .report-session-main { display: grid; min-width: 0; }
-.report-session-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); font-size: 13px; font-weight: 550; }
+.report-session-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); font-size: var(--type-body); font-weight: 550; }
 .report-session-main span { color: var(--color-text-faint); font-size: var(--font-size-xs); }
 .report-session-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
 .report-session-hint { margin: 0; color: var(--color-text-faint); font-size: var(--font-size-xs); line-height: 1.45; }

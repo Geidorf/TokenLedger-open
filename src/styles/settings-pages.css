@@ -93,7 +93,7 @@
 }
 
 .app-shell .settings-directory-list strong {
-  font-size: var(--font-size-base);
+  font-size: var(--type-control);
   font-weight: var(--weight-label);
   line-height: 1.35;
 }
@@ -117,7 +117,7 @@
 .app-shell .settings-navigation-main .settings-section-title {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: 15px;
+  font-size: var(--type-section);
   font-weight: var(--weight-title);
   line-height: 1.4;
 }
@@ -129,14 +129,14 @@
 .app-shell .settings-navigation-main .settings-card-title {
   margin: 0 0 0 2px;
   color: var(--color-text-tertiary);
-  font-size: 12px;
+  font-size: var(--type-control);
   font-weight: var(--weight-label);
   line-height: 1.4;
 }
 
 .app-shell .settings-navigation-main .settings-card-description {
   margin-left: 2px;
-  font-size: 12px;
+  font-size: var(--type-support);
 }
 
 .app-shell .settings-navigation-main .settings-group {
@@ -166,12 +166,12 @@
 }
 
 .app-shell .settings-navigation-main .settings-row-label {
-  font-size: var(--font-size-base);
+  font-size: var(--type-control);
 }
 
 .app-shell .settings-navigation-main .settings-row-hint {
   margin-top: 1px;
-  font-size: 12px;
+  font-size: var(--type-support);
   line-height: 1.4;
 }
 
@@ -198,7 +198,7 @@
   background-clip: padding-box;
   background-color: var(--shell-field);
   box-shadow: inset 0 0 0 1px var(--color-border);
-  font-size: var(--font-size-base);
+  font-size: var(--type-control);
 }
 
 /* Multi-line directory list: grows with its rows instead of the 44px field. */

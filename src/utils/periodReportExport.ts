@@ -83,6 +83,8 @@ function breakdownTable(title: string, rows: ReportBreakdownRow[], hideCosts: bo
 }
 
 const REPORT_EXTRA_STYLES = `
+.brand-sub { font-size: 0.875rem; line-height: 1.6; opacity: 1; overflow-wrap: anywhere; }
+
 .highlights { list-style: none; display: grid; gap: 6px; margin: 4px 0 8px; font-size: 14px; }
 .highlights li::before { content: '— '; color: var(--accent); font-weight: 800; }
 .day-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: end; gap: 4px; height: 120px; padding: 16px 18px 0; background: var(--surface); border: 1px solid var(--border); }

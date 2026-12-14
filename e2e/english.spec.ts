@@ -186,8 +186,22 @@ test.describe('英文界面', () => {
     await expect(metrics).toContainText('Estimated cost');
     await expect(metrics).toContainText('Records');
     await expect(page.getByRole('region', { name: 'Trends and comparison' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Switch to cost view' })).toBeVisible();
+    // The KPI has a second, explicitly identified shortcut to this same trend.
+    const trend = page.getByRole('region', { name: 'Trends and comparison' });
+    await expect(trend.getByRole('button', { name: 'Switch to cost view', exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page);
+  });
+
+  test('概览：费用指标快捷入口切换趋势视角', async ({ page }) => {
+    await openEnglish(page, 'dashboard');
+    const metrics = page.getByRole('region', { name: 'Key metrics' });
+    const trend = page.getByRole('region', { name: 'Trends and comparison' });
+    const costTab = trend.getByRole('button', { name: 'Switch to cost view', exact: true });
+    const shortcut = metrics.getByRole('button', { name: /^Estimated cost .*Switch to cost view$/ });
+    await expect(costTab).toHaveAttribute('aria-pressed', 'false');
+    await shortcut.click();
+    await expect(costTab).toHaveAttribute('aria-pressed', 'true');
+    await expect(trend).toBeInViewport();
   });
 
   test('概览：模型费用分布与模型专属看板是英文', async ({ page }) => {

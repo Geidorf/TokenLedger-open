@@ -132,7 +132,7 @@
   background: transparent;
   padding: 0 13px;
   color: var(--shell-control-fg);
-  font-size: var(--font-size-md);
+  font-size: var(--type-control);
   font-weight: var(--weight-regular);
   line-height: 1;
   white-space: nowrap;
@@ -365,4 +365,54 @@
    onto the bar's corner until it is focused. */
 .skip-link:not(:focus-visible) {
   box-shadow: none;
+}
+
+/* Fit the navigation itself, not just the window. A hidden scroll strip
+   can keep the page width correct while clipping an entire active tab. */
+@media (max-width: 860px) {
+  .app-topbar {
+    height: auto;
+    min-height: 52px;
+  }
+
+  .topbar-nav,
+  .usage-subnav {
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .topbar-nav {
+    justify-content: center;
+  }
+
+  .topbar-nav > button,
+  .usage-subnav > button {
+    max-width: 100%;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .usage-subnav > button {
+    padding-inline: 9px;
+  }
+}
+
+@media (max-width: 540px) {
+  /* Give labels the whole width; don't take pixels from the font or the hit area. */
+  :root .app-topbar,
+  :root[data-platform='macos'] .app-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "brand actions" "pages pages";
+    grid-template-rows: minmax(44px, auto) auto;
+    row-gap: 0;
+    padding-inline: 12px;
+  }
+
+  .topbar-brand { grid-area: brand; }
+  .topbar-actions { grid-area: actions; }
+  .topbar-nav { grid-area: pages; justify-self: stretch; }
+
+  :root[data-platform='macos'] .topbar-brand { padding-left: 72px; }
 }

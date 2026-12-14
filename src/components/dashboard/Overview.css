@@ -342,3 +342,8 @@
   .dashboard-jump-panel button:focus-visible { outline-color: Highlight; }
   .dashboard-jump-panel { border-color: ButtonText; }
 }
+
+/* The source is useful context, but stays quieter than the period controls. */
+.dashboard-stack .dashboard-context-bar .dashboard-source-label {
+  font-size: var(--type-support);
+}
