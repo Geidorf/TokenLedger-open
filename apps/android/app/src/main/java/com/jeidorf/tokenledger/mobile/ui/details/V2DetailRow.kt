@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile.ui.details
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,13 +27,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import com.jeidorf.tokenledger.mobile.CostPrecision
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import com.jeidorf.tokenledger.mobile.LedgerType
@@ -54,6 +62,96 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.sources.V2SourceTile
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+
+private const val DetailIdentityMaxLines = 3
+private const val DetailIdentitySeparators = "-_/\\"
+
+private fun Char.isLatinIdentityPart(): Boolean = this in 'A'..'Z' || this in 'a'..'z' || this in '0'..'9'
+
+private fun String.isDeviceIdentityBreak(offset: Int): Boolean =
+    offset > 1 && offset < length && this[offset - 1] in DetailIdentitySeparators &&
+        this[offset - 2].isLatinIdentityPart() && this[offset].isLatinIdentityPart()
+
+// 不重排包含表意字符、emoji、双向控制或其它标点的标识；让系统原样换行。
+private fun String.canMeasureDeviceIdentityBreak(): Boolean =
+    all { it.isLatinIdentityPart() || it in DetailIdentitySeparators } &&
+        (2 until length).any(::isDeviceIdentityBreak)
+
+private fun firstIdentityWordSplit(layout: TextLayoutResult, deviceStart: Int): Int? {
+    val text = layout.layoutInput.text.text
+    return (1 until layout.lineCount).firstNotNullOfOrNull { line ->
+        val offset = layout.getLineStart(line)
+        offset.takeIf {
+            it > deviceStart && it < text.length &&
+                text[it - 1].isLatinIdentityPart() && text[it].isLatinIdentityPart()
+        }
+    }
+}
+
+// 只在真实排版拆词时试一次已有分隔符；不改原标识，超长或无法改善就沿用原排版。
+private fun measuredDeviceIdentity(
+    original: String,
+    deviceStart: Int,
+    measure: (String) -> TextLayoutResult
+): String {
+    val before = measure(original)
+    if (before.hasVisualOverflow) return original
+    val split = firstIdentityWordSplit(before, deviceStart) ?: return original
+    val minimum = maxOf(deviceStart, before.getLineStart(before.getLineForOffset(split - 1)))
+    val breakBefore = (split downTo minimum + 1).firstOrNull(original::isDeviceIdentityBreak)
+        ?: return original
+    val candidate = original.substring(0, breakBefore) + "\n" + original.substring(breakBefore)
+    val after = measure(candidate)
+    if (after.hasVisualOverflow || after.lineCount > before.lineCount ||
+        firstIdentityWordSplit(after, deviceStart) != null) return original
+    val lastLine = after.lineCount - 1
+    val visibleEnd = after.getLineEnd(lastLine, visibleEnd = true)
+    if (visibleEnd != candidate.length || after.isLineEllipsized(lastLine)) return original
+    val tail = candidate.substring(after.getLineStart(lastLine), visibleEnd).trim()
+    return if (tail.length == 1 && tail[0].isLatinIdentityPart()) original else candidate
+}
+
+@Composable
+private fun DetailIdentityMetadata(time: String, machineId: String, color: Color) {
+    val prefix = "$time · "
+    val original = prefix + machineId
+    val style = remember(color) { LedgerType.meta.copy(color = color) }
+    val render: @Composable (String) -> Unit = { displayed ->
+        Text(
+            displayed,
+            modifier = if (displayed == original) Modifier else Modifier.semantics {
+                text = AnnotatedString(original)
+            },
+            style = style,
+            softWrap = true,
+            maxLines = DetailIdentityMaxLines,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    if (!remember(machineId) { machineId.canMeasureDeviceIdentityBreak() }) {
+        render(original)
+    } else {
+        BoxWithConstraints {
+            val measurer = rememberTextMeasurer(cacheSize = 2)
+            // Box 默认不给子元素传递最小约束；Text 与探测同用盒子的可用上限。
+            val bounds = Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)
+            val displayed = remember(original, prefix, style, bounds, measurer) {
+                if (!bounds.hasBoundedWidth || bounds.maxWidth == 0) original
+                else measuredDeviceIdentity(original, prefix.length) { value ->
+                    measurer.measure(
+                        text = value,
+                        style = style,
+                        softWrap = true,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = DetailIdentityMaxLines,
+                        constraints = bounds
+                    )
+                }
+            }
+            render(displayed)
+        }
+    }
+}
 
 internal fun displayedHistoryTokenCount(
     mode: TokenDisplayMode,
@@ -201,14 +299,7 @@ internal fun V2DetailRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    "${shortTime(detail.timestamp)} · ${detail.machineId}",
-                    color = palette.muted,
-                    style = LedgerType.meta,
-                    // 留出长设备名后缀的换行空间；超长标识仍由详情展示全文。
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
+                DetailIdentityMetadata(shortTime(detail.timestamp), detail.machineId, palette.muted)
             }
             if (!stacked) {
                 Spacer(Modifier.width(LedgerSpace.sm))
