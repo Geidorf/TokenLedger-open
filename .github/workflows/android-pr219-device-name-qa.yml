@@ -68,6 +68,16 @@ jobs:
           node scripts/run-android-gradle.mjs -Ptokenledger.qa=true :app:assembleQa
           test -s apps/android/app/build/outputs/apk/qa/app-qa.apk
 
+      - name: Enable KVM on the dedicated hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm
+
       - name: Prepare the API 34 Pixel 6 AVD
         shell: bash
         timeout-minutes: 12
@@ -90,9 +100,9 @@ jobs:
         timeout-minutes: 21
         run: |
           set -euo pipefail
-          # No elevation: use KVM only when already available to the runner, otherwise bounded software emulation.
-          accel=off
-          if test -r /dev/kvm && test -w /dev/kvm && emulator -accel-check; then accel=on; fi
+          test -r /dev/kvm && test -w /dev/kvm
+          emulator -accel-check
+          accel=on
           printf 'EMULATOR_ACCEL=%s\n' "$accel" >> "$GITHUB_ENV"
           nohup emulator -avd pr219-landscape -port 5554 -wipe-data -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel "$accel" -camera-back none > "$RUNNER_TEMP/pr219-landscape-emulator.log" 2>&1 &
           pid=$!
