@@ -304,8 +304,14 @@ jobs:
                   model.performTouchInput { click(center) }
                   model.assertIsSelected()
 
-                  val directory = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "evidence/pr219-landscape")
-                  directory.mkdirs()
+                  // Let the same connected Gradle run collect files before it uninstalls the QA app.
+                  val outputPath = requireNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")) {
+                      "AGP did not supply the additional test output directory"
+                  }
+                  val directory = File(outputPath)
+                  check(directory.isAbsolute && (directory.isDirectory || directory.mkdirs())) {
+                      "Invalid AGP additional test output directory"
+                  }
                   File(directory, "$id-overview.png").outputStream().use {
                       assertTrue(root.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
                   }
@@ -350,7 +356,10 @@ jobs:
           set -euo pipefail
           test ! -e apps/android/app/build/outputs/androidTest-results/connected
           test "$(adb devices | awk 'NR > 1 && NF {print $1 " " $2}')" = "$ANDROID_SERIAL device"
-          node scripts/run-android-gradle.mjs -Ptokenledger.qa=true \
+          extra=apps/android/app/build/outputs/connected_android_test_additional_output
+          test ! -e "$extra"
+          test ! -L "$extra"
+          node scripts/run-android-gradle.mjs -Ptokenledger.qa=true -Pandroid.enableAdditionalTestOutput=true \
             ":app:connectedQaAndroidTest" \
             "-Pandroid.testInstrumentationRunnerArguments.class=${TEST_CLASS}"
 
@@ -365,12 +374,6 @@ jobs:
           grep '^config: ' "$RUNNER_TEMP/after-am-config.txt" > "$out/after-config.txt"
           python3 -B "$RUNNER_TEMP/pr219-config-check.py" "$out/after-config.txt" > "$out/after-size.json"
           cmp "$out/before-size.json" "$out/after-size.json"
-          for case in 070 190; do
-            for name in "$case.json" "$case-overview.png" "$case-requests.png"; do
-              timeout 10 adb -s "$ANDROID_SERIAL" exec-out run-as "$QA_PACKAGE" cat "files/evidence/pr219-landscape/$name" > "$out/$name"
-              test -s "$out/$name"
-            done
-          done
           python3 -B - <<'PY_VALIDATE'
           import hashlib, json, os, struct
           from pathlib import Path
@@ -397,6 +400,21 @@ jobs:
 
           out = Path(os.environ["RUNNER_TEMP"], "pr219-landscape-native-evidence")
           (out / "native-report.xml").write_bytes(raw)
+
+          extra = Path("apps/android/app/build/outputs/connected_android_test_additional_output")
+          need(extra.is_dir() and not extra.is_symlink(), "AGP did not collect fresh native files")
+          expected_names = {f"{case}{suffix}" for case in ("070", "190")
+                            for suffix in (".json", "-overview.png", "-requests.png")}
+          evidence = {}
+          for name in sorted(expected_names):
+              matches = list(extra.rglob(name))
+              need(len(matches) == 1, f"Expected exactly one fresh AGP output for {name}; found {len(matches)}")
+              path = matches[0]
+              need(path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(extra.resolve()),
+                   f"Not a regular AGP output in the expected tree: {name}")
+              evidence[name] = path
+          need(len({p.parent for p in evidence.values()}) == 1, "Native files must come from one AGP device directory")
+
           def sha(f):
               return hashlib.sha256(f.read_bytes()).hexdigest()
           def box(item, key):
@@ -411,8 +429,10 @@ jobs:
 
           proof = {}
           for case, flag in (("070", True), ("190", False)):
-              file = out / (case + ".json")
-              review = json.loads(file.read_bytes())
+              file = evidence[case + ".json"]
+              raw_review = file.read_bytes()
+              need(raw_review.lstrip().startswith(b"{"), f"{case}: expected a JSON object, not transport output")
+              review = json.loads(raw_review)
               need(review["fixtureId"] == case and review["forceLandscape"] is flag and review["fixture"] is True,
                    f"{case}: wrong fixture or flag")
               need(review["previewPixelEquivalence"] is False and review["sensorRotationVerified"] is False,
@@ -433,7 +453,7 @@ jobs:
                    and review["requestSearch"] == "搜索工具、模型或设备", f"{case}: wrong action/result")
               images = {}
               for view in ("overview", "requests"):
-                  image = out / f"{case}-{view}.png"
+                  image = evidence[f"{case}-{view}.png"]
                   png = image.read_bytes()
                   need(len(png) >= 33 and png[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", f"{case}/{view}: not PNG")
                   w, h = struct.unpack(">II", png[16:24])
@@ -441,6 +461,9 @@ jobs:
                   images[view] = {"widthPx": w, "heightPx": h, "sha256": sha(image)}
               proof[case] = {"forceLandscape": flag, "evidenceSha256": sha(file), "images": images}
 
+          # Publish nothing from the additional output tree until all six payloads pass.
+          for name, file in evidence.items():
+              (out / name).write_bytes(file.read_bytes())
           result = {"sourceSha": os.environ["EXPECTED_SOURCE"], "workflowSha": os.environ["GITHUB_SHA"],
                     "testFixtureSha256": sha(Path(os.environ["TEST_PATH"])), "workflowRun": os.environ["GITHUB_RUN_ID"],
                     "testMethods": sorted(methods), "api": 34, "serial": os.environ["ANDROID_SERIAL"],
