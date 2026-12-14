@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import com.jeidorf.tokenledger.mobile.CostPrecision
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
@@ -54,6 +55,11 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.sources.V2SourceTile
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+
+// 让系统统筹副行的换行，减少设备名末尾单字成行；不改标识原文。
+private val detailIdentityStyle = LedgerType.meta.copy(
+    lineBreak = LineBreak.Simple.copy(strategy = LineBreak.Strategy.Balanced)
+)
 
 internal fun displayedHistoryTokenCount(
     mode: TokenDisplayMode,
@@ -204,7 +210,7 @@ internal fun V2DetailRow(
                 Text(
                     "${shortTime(detail.timestamp)} · ${detail.machineId}",
                     color = palette.muted,
-                    style = LedgerType.meta,
+                    style = detailIdentityStyle,
                     // 留出长设备名后缀的换行空间；超长标识仍由详情展示全文。
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
