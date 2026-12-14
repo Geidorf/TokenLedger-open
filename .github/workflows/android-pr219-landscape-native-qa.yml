@@ -184,6 +184,7 @@ jobs:
           import androidx.compose.ui.platform.LocalInspectionMode
           import androidx.compose.ui.platform.testTag
           import androidx.compose.ui.semantics.SemanticsProperties
+          import androidx.compose.ui.semantics.SemanticsActions
           import androidx.compose.ui.test.SemanticsMatcher
           import androidx.compose.ui.test.assertIsDisplayed
           import androidx.compose.ui.test.assertIsSelected
@@ -214,7 +215,11 @@ jobs:
           class LandscapeOverviewNativeTest {
               @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
               private val verticalList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-              private val recordAction = hasText("记录数") and hasClickAction()
+              // The right-hand breakdown also has a 记录数 toggle. Only the left metric opens request details.
+              private val recordAction = hasText("记录数") and SemanticsMatcher("查看记录明细") {
+                  it.config.contains(SemanticsActions.OnClick) &&
+                      it.config[SemanticsActions.OnClick].label == "查看记录明细"
+              }
               private val splitAction = hasContentDescription("按模型拆分") and hasClickAction()
               private val requestSearch = "搜索工具、模型或设备"
 
