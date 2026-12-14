@@ -1,0 +1,104 @@
+# Isolated Android Preview comparison. This workflow never belongs on main.
+name: PR 219 Android semantic device-wrap evidence
+
+on:
+  push:
+    branches: [codex/qa-pr219-android-wrap-measured]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr219-measured-device-label-preview
+  cancel-in-progress: false
+
+env:
+  TESTED_SHA: 9ca0017851bafd6200247489ba6ccc425efe6129
+
+jobs:
+  measured-label-preview:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out the exact Android source candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.TESTED_SHA }}
+          persist-credentials: false
+      - name: Verify candidate and host
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          mkdir -m 700 "$RUNNER_TEMP/pr219-measured-preview"
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: gradle
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Run the official screenshot validation without updating baselines
+        id: validate
+        shell: bash
+        run: |
+          set +e
+          node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest
+          status=$?
+          printf '%s\n' "$status" > "$RUNNER_TEMP/pr219-measured-preview/gradle-exit.txt"
+          exit "$status"
+      - name: Package only the two device-label frames and shape of the full set
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import hashlib, json, os, shutil
+          from pathlib import Path
+
+          out = Path(os.environ["RUNNER_TEMP"]) / "pr219-measured-preview"
+          out.mkdir(exist_ok=True)
+          parts = Path("apps/android/app/build/outputs/screenshotTest-results/preview/debug")
+          targets = {
+              "073": "LedgerDashboardLongDetailIdentitiesScreenshot_Long detail identities 390x1280_beed0b1c_0.png",
+              "072": "LedgerDashboardLongDetailIdentitiesLargeTextScreenshot_Long detail identities large text 390x1280_3215598a_0.png",
+          }
+          status = out / "gradle-exit.txt"
+          report = {
+              "appSourceSha": os.environ["TESTED_SHA"], "workflowSha": os.environ["GITHUB_SHA"],
+              "runId": os.environ["GITHUB_RUN_ID"], "gradleExit": int(status.read_text()) if status.is_file() else None,
+              "rendered": {}, "diffs": {}, "targets": {},
+              "scope": "Android macOS Preview only; baseline not changed, no native interaction or approvals",
+          }
+          for kind in ("rendered", "diffs"):
+              root = parts / kind
+              for p in sorted(root.rglob("*.png")):
+                  key = p.relative_to(root).as_posix()
+                  data = p.read_bytes()
+                  h = hashlib.sha256(data).hexdigest()
+                  report[kind][key] = h
+                  for case, expected in targets.items():
+                      if p.name != expected:
+                          continue
+                      target = report["targets"].setdefault(case, {})
+                      if kind in target:
+                          raise RuntimeError(f"Non-unique target {case} in {kind}")
+                      dest = out / f"{case}-{kind}.png"
+                      shutil.copyfile(p, dest)
+                      target[kind] = {"path": key, "sha256": h, "artifact": dest.name}
+          (out / "result.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          if not all(case in report["targets"] and "rendered" in report["targets"][case] for case in targets):
+              raise RuntimeError("The two expected official English-device-label fixtures were not rendered")
+          PY
+      - name: Upload comparison evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr219-measured-device-label-preview
+          path: ${{ runner.temp }}/pr219-measured-preview
+          if-no-files-found: error
+          retention-days: 3
