@@ -158,6 +158,7 @@ jobs:
           import xml.etree.ElementTree as ET
 
           PACKAGE = os.environ["QA_PACKAGE"]
+          PROBE_COMPONENT = PACKAGE + "/com.jeidorf.tokenledger.mobile.PerfProbeActivity"
           SERIAL = os.environ["ANDROID_SERIAL"]
           OUT = Path(os.environ["RUNNER_TEMP"], "pr219-landscape-evidence")
           OUT.mkdir(exist_ok=False)
@@ -380,6 +381,73 @@ jobs:
           def tap(box):
               adb("shell", "input", "tap", *map(str, center(box)))
 
+          def confirm_foreground_fixture(launch):
+              # No input or display changes until the expected launch and foreground package are observed.
+              need("Status: ok" in launch.splitlines() and f"Activity: {PROBE_COMPONENT}" in launch.splitlines(),
+                   "am start -W did not confirm the exact QA fixture activity")
+              global serial_reads
+              for index in range(1, 4):
+                  serial_reads += 1
+                  path = f"/data/local/tmp/pr219-landscape-{serial_reads}.xml"
+                  xml = receipt = None
+                  try:
+                      receipt = adb("shell", "uiautomator", "dump", path, timeout=15).decode("utf-8", "replace")
+                      xml = adb("exec-out", "cat", path)
+                      root = ET.fromstring(xml)
+                      tops = [node for node in root if node.tag == "node"]
+                      need(root.tag == "hierarchy" and len(tops) == 1 and tops[0].get("package") == PACKAGE,
+                           "The foreground UI root is not the exact QA package")
+                      nodes = list(root.iter("node"))
+                      needed = [node for node in nodes if SEARCH in Frame.labels(node)]
+                      need(len(needed) == 1 and all(node.get("package") == PACKAGE for node in nodes),
+                           "The requested synthetic search screen is absent or an overlay is present")
+                      return {"package": tops[0].get("package"), "bounds": tops[0].get("bounds"),
+                              "rotation": root.get("rotation"), "nodes": len(nodes)}
+                  except (NotObserved, ET.ParseError, subprocess.TimeoutExpired) as error:
+                      png = None
+                      try:
+                          png = adb("exec-out", "screencap", "-p", timeout=5)
+                      except (NotObserved, subprocess.TimeoutExpired):
+                          pass
+                      save_attempt("confirm-foreground", index, png, xml, receipt, error)
+              raise NotObserved("The exact foreground QA request fixture was not confirmed")
+
+          def rotation_readback():
+              return {"fixed": read_device("wm", "fixed-to-user-rotation").strip(),
+                      "user": read_device("wm", "user-rotation").strip()}
+
+          def has_fixture_rotation(modes):
+              return modes == {"fixed": "enabled", "user": "lock 1"}
+
+          def rotate_fixture_after_launch(launch):
+              info = DIAGNOSTIC["fixtureRotation"] = {"afterLaunchReadback": rotation_readback(), "confirmation": None,
+                  "commands": [], "readbacksAfterOverride": []}
+              try:
+                  info["confirmation"] = confirm_foreground_fixture(launch)
+                  write_diagnostics()
+                  for args in (("fixed-to-user-rotation", "enabled"), ("user-rotation", "lock", "1")):
+                      adb("shell", "wm", *args)
+                      info["commands"].append("wm " + " ".join(args))
+                      write_diagnostics()
+                  # Android 14 on the default display updates the lock using a Settings observer.
+                  for _ in range(6):
+                      modes = rotation_readback()
+                      info["readbacksAfterOverride"].append(modes)
+                      write_diagnostics()
+                      if has_fixture_rotation(modes):
+                          return
+                      time.sleep(0.4)
+                  raise NotObserved("Emulator rotation did not confirm enabled and lock 1 after launch")
+              except (NotObserved, subprocess.TimeoutExpired) as error:
+                  info["failure"] = str(error)
+                  write_diagnostics()
+                  # Preserve launch/setup frame facts without treating this observation as passed.
+                  try:
+                      observe("rotation-preparation-failed", lambda _: need(False, str(error)), attempts=1)
+                  except NotObserved:
+                      pass
+                  raise
+
           def main():
               need(os.environ["EXPECTED_SOURCE"] == "555fa542204732be6bc94fd346134341c61c36f7", "Unexpected candidate")
               need(adb("shell","wm","density").decode().strip().splitlines()[-1].endswith(": 160"), "Exact 160dpi override is absent")
@@ -388,8 +456,7 @@ jobs:
               write_diagnostics()
               try:
                   launch = adb("shell", "am", "start", "-W", "-S", "-n",
-                               PACKAGE + "/com.jeidorf.tokenledger.mobile.PerfProbeActivity",
-                               "--es", "screen", "requests", timeout=24).decode("utf-8", "replace")
+                               PROBE_COMPONENT, "--es", "screen", "requests", timeout=24).decode("utf-8", "replace")
               except (NotObserved, subprocess.TimeoutExpired) as error:
                   DIAGNOSTIC["amStartError"] = str(error)
                   write_diagnostics()
@@ -399,7 +466,16 @@ jobs:
               print("am start -W:\n" + DIAGNOSTIC["amStartW"], flush=True)
               DIAGNOSTIC["afterLaunch"] = display_state()
               write_diagnostics()
+              rotate_fixture_after_launch(launch)
               initial_requests, _ = observe("initial-requests", requests)
+              after_frame = rotation_readback()
+              DIAGNOSTIC["fixtureRotation"]["afterFirstAcceptedFrame"] = {
+                  **after_frame, "capturePx": [initial_requests.width, initial_requests.height], "uiRotation": initial_requests.rotation}
+              write_diagnostics()
+              if not has_fixture_rotation(after_frame):
+                  error = NotObserved("Emulator rotation reset before the first test input")
+                  save_attempt("first-landscape-rotation-reset", 1, initial_requests.png, initial_requests.xml, None, error)
+                  raise error
               tap(initial_requests.control("概览", exact=True))
               before, (left, right) = observe("overview-initial", Frame.overview)
               initial = before.save("01-overview-initial")
@@ -433,11 +509,12 @@ jobs:
                   "workflowRunId": os.environ["GITHUB_RUN_ID"],
                   "fixture": "QA PerfProbeActivity requests; synthetic and no login",
                   "emulator": {"api": 34, "abi": "x86_64", "densityDpi": 160, "fontScale": 1.0,
-                               "displayOverrideNaturalPx": [420,900], "accel": os.environ["EMULATOR_ACCEL"]},
+                               "displayOverrideNaturalPx": [420,900], "accel": os.environ["EMULATOR_ACCEL"],
+                               "rotationFixture": DIAGNOSTIC["fixtureRotation"]["afterFirstAcceptedFrame"]},
                   "claim": "Functional landscape scroll/click observed. Not a reference-image approval.",
                   "references": {
                       "070": "Analogous reachability only; forceLandscape=true and the 844x390 Preview were not reproduced.",
-                      "190": "Normal landscape two-pane reachability observed on the QA fixture; exact Preview pixels not compared."
+                      "190": "Two-pane reachability observed with explicit emulator rotation; automatic device rotation and exact Preview pixels were not tested."
                   },
                   "clickPath": ["existing requests fixture", "Overview tab", "scroll left pane", "Record count button", "request search"],
                   "leftPaneInitial": left, "leftPaneScrolled": left_after, "rightAnchorInitial": right, "rightAnchorScrolled": right_after,
