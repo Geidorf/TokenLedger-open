@@ -1,0 +1,210 @@
+name: PR 219 Android device-name QA (API 34)
+
+# One-off native evidence on the isolated QA branch; never copy this workflow to main.
+on:
+  push:
+    branches: [codex/qa-pr219-device-name-555fa54]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr219-android-device-name-api34
+  cancel-in-progress: true
+
+jobs:
+  device-name:
+    name: Run the exact native device-name test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      EXPECTED_SOURCE: 555fa542204732be6bc94fd346134341c61c36f7
+      SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+      ANDROID_SERIAL: emulator-5554
+      TEST_CLASS: com.jeidorf.tokenledger.mobile.UsageDetailsNativeTest
+      TEST_METHOD: normalTypeKeepsTheLongDeviceSuffixVisibleAndOpensTheOriginalIdentity
+      # Reserved .invalid DNS name and synthetic client value; no session or production data.
+      TOKENLEDGER_SUPABASE_URL: https://tokenledger-qa.invalid
+      TOKENLEDGER_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
+    steps:
+      - name: Check out the exact reviewed source, not the workflow branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 555fa542204732be6bc94fd346134341c61c36f7
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check the branch, clean checkout and test fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = Geidorf/TokenLedger-open
+          test "$GITHUB_REF" = refs/heads/codex/qa-pr219-device-name-555fa54
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = 091772e4c620f2a61e47c959553efe6b20de8c4d
+          test -z "$(git status --porcelain)"
+          test ! -e apps/android/local.properties
+          test ! -e apps/android/app/build/outputs/androidTest-results/connected
+          git log -1 --format='QA source %H (tree %T)'
+          grep -F "fun ${TEST_METHOD}()" "apps/android/app/src/androidTest/java/${TEST_CLASS//./\/}.kt"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      # The KVM/API-34 AVD path is identical to the successful Android Performance Probe host.
+      - name: Enable KVM on the hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Prepare the API 34 Pixel 6 AVD
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/pr219-android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'ANDROID_AVD_HOME=%s\n' "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # A successful sdkmanager may close stdin early and cause yes to get SIGPIPE.
+          set +o pipefail
+          yes | "$sdkmanager" --licenses > /dev/null
+          set -o pipefail
+          "$sdkmanager" --install emulator platform-tools 'platforms;android-36' "$SYSTEM_IMAGE"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n pr219-qa -k "$SYSTEM_IMAGE" -d pixel_6
+          printf '%s\n' "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Boot and validate one API 34 emulator
+        shell: bash
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          emulator -accel-check
+          nohup emulator -avd pr219-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/pr219-emulator.log" 2>&1 &
+          pid=$!
+          booted=0
+          for ((attempt = 1; attempt <= 120; attempt++)); do
+            kill -0 "$pid" 2>/dev/null || break
+            if [[ "$(timeout 10 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              booted=1
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$booted" != 1 ]]; then
+            tail -80 "$RUNNER_TEMP/pr219-emulator.log"
+            exit 1
+          fi
+          test "$(adb devices | awk 'NR > 1 && NF {print $1 " " $2}')" = "$ANDROID_SERIAL device"
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64
+          adb -s "$ANDROID_SERIAL" shell input keyevent 82
+          adb -s "$ANDROID_SERIAL" shell settings put global window_animation_scale 1
+          adb -s "$ANDROID_SERIAL" shell settings put global transition_animation_scale 1
+          adb -s "$ANDROID_SERIAL" shell settings put global animator_duration_scale 1
+
+      - name: Execute only the requested QA instrumentation test
+        shell: bash
+        timeout-minutes: 22
+        run: |
+          set -euo pipefail
+          test ! -e apps/android/app/build/outputs/androidTest-results/connected
+          node scripts/run-android-gradle.mjs -Ptokenledger.qa=true \
+            ":app:connectedQaAndroidTest" \
+            "-Pandroid.testInstrumentationRunnerArguments.class=${TEST_CLASS}#${TEST_METHOD}"
+
+      - name: Require exactly one matching passing test in the raw XML
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          root = Path("apps/android/app/build/outputs/androidTest-results/connected")
+          reports = sorted(root.rglob("TEST-*.xml"))
+          require(len(reports) == 1, f"Expected exactly one connected test XML, found {len(reports)}")
+          variant_path = reports[0].relative_to(root).parts
+          require(len(variant_path) >= 2 and variant_path[0] == "qa",
+                  "The only test report did not come from connected/qa")
+          raw = reports[0].read_bytes()
+          suite = ET.fromstring(raw)
+          require(suite.tag == "testsuite" and suite.get("tests") == "1",
+                  "Android did not report one executed test")
+          for key in ("failures", "errors"):
+              require(suite.get(key) == "0", f"Android reported nonzero or missing {key}")
+          for key in ("skipped", "disabled", "ignored"):
+              require(suite.get(key, "0") == "0", f"Android reported nonzero {key}")
+          cases = list(suite.iter("testcase"))
+          require(len(cases) == 1, f"Expected one testcase entry, found {len(cases)}")
+          case = cases[0]
+          class_name = os.environ["TEST_CLASS"]
+          method_name = os.environ["TEST_METHOD"]
+          require((case.get("classname"), case.get("name")) == (class_name, method_name),
+                  "The executed instrumentation method did not match the requested method")
+          require(not any(el.tag in {"failure", "error", "skipped", "disabled", "ignored"}
+                          for el in suite.iter()),
+                  "XML contains a failed, errored or skipped result")
+
+          proof = {
+              "sourceSha": os.environ["EXPECTED_SOURCE"],
+              "workflowSha": os.environ["GITHUB_SHA"],
+              "test": f"{class_name}#{method_name}",
+              "tests": 1,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0,
+              "qaVariant": "qa",
+              "targetApplicationId": "com.jeidorf.tokenledger.mobile.qa",
+              "emulator": {"api": 34, "abi": "x86_64", "serial": os.environ["ANDROID_SERIAL"]},
+              "report": reports[0].as_posix(),
+              "reportSha256": hashlib.sha256(raw).hexdigest(),
+          }
+          Path(os.environ["RUNNER_TEMP"], "pr219-native-device-proof.json").write_text(
+              json.dumps(proof, indent=2) + "\n", encoding="utf-8")
+          line = f"API 34 QA emulator: 1 passed, 0 failed/skipped for `{proof['test']}`"
+          print(line)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write(line + "\n")
+          PY
+
+      - name: Upload only native QA reports and emulator boot log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr219-android-device-name-api34
+          path: |
+            apps/android/app/build/outputs/androidTest-results/connected/**/TEST-*.xml
+            ${{ runner.temp }}/pr219-native-device-proof.json
+            ${{ runner.temp }}/pr219-emulator.log
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Stop this emulator
+        if: always()
+        shell: bash
+        run: |
+          if command -v adb >/dev/null 2>&1; then
+            timeout 10 adb -s "$ANDROID_SERIAL" emu kill || true
+          fi
