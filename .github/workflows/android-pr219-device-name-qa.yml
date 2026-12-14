@@ -1,4 +1,4 @@
-name: PR 219 Android device-name QA (API 34)
+name: PR 219 Android large-text request QA (API 34)
 
 # One-off native evidence on the isolated QA branch; never copy this workflow to main.
 on:
@@ -13,8 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  device-name:
-    name: Run the exact native device-name test
+  large-type:
+    if: ${{ github.event.deleted == false }}
+    name: Run the exact native large-text request test
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -22,7 +23,7 @@ jobs:
       SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
       ANDROID_SERIAL: emulator-5554
       TEST_CLASS: com.jeidorf.tokenledger.mobile.UsageDetailsNativeTest
-      TEST_METHOD: normalTypeKeepsTheLongDeviceSuffixVisibleAndOpensTheOriginalIdentity
+      TEST_METHOD: largeTypeLeavesTotalsUnclippedAndHourlyNumbersReachableWithoutLeakingCost
       # Reserved .invalid DNS name and synthetic client value; no session or production data.
       TOKENLEDGER_SUPABASE_URL: https://tokenledger-qa.invalid
       TOKENLEDGER_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
@@ -94,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           emulator -accel-check
-          nohup emulator -avd pr219-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/pr219-emulator.log" 2>&1 &
+          nohup emulator -avd pr219-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/pr219-large-type-emulator.log" 2>&1 &
           pid=$!
           booted=0
           for ((attempt = 1; attempt <= 120; attempt++)); do
@@ -106,7 +107,7 @@ jobs:
             sleep 5
           done
           if [[ "$booted" != 1 ]]; then
-            tail -80 "$RUNNER_TEMP/pr219-emulator.log"
+            tail -80 "$RUNNER_TEMP/pr219-large-type-emulator.log"
             exit 1
           fi
           test "$(adb devices | awk 'NR > 1 && NF {print $1 " " $2}')" = "$ANDROID_SERIAL device"
@@ -181,7 +182,7 @@ jobs:
               "report": reports[0].as_posix(),
               "reportSha256": hashlib.sha256(raw).hexdigest(),
           }
-          Path(os.environ["RUNNER_TEMP"], "pr219-native-device-proof.json").write_text(
+          Path(os.environ["RUNNER_TEMP"], "pr219-native-large-type-proof.json").write_text(
               json.dumps(proof, indent=2) + "\n", encoding="utf-8")
           line = f"API 34 QA emulator: 1 passed, 0 failed/skipped for `{proof['test']}`"
           print(line)
@@ -193,11 +194,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: pr219-android-device-name-api34
+          name: pr219-android-large-type-api34
           path: |
             apps/android/app/build/outputs/androidTest-results/connected/**/TEST-*.xml
-            ${{ runner.temp }}/pr219-native-device-proof.json
-            ${{ runner.temp }}/pr219-emulator.log
+            ${{ runner.temp }}/pr219-native-large-type-proof.json
+            ${{ runner.temp }}/pr219-large-type-emulator.log
           if-no-files-found: warn
           retention-days: 3
 
