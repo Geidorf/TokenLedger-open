@@ -1,0 +1,616 @@
+# One-run QA proposal for PR #219. No releases, secrets, code or golden changes.
+# The workflow belongs on a disposable branch; the exact app source stays below.
+name: PR 219 macOS native QA (555fa542)
+
+on:
+  push:
+    branches: [codex/qa-pr219-macos-555fa54]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr219-macos-native-qa-555fa54
+  cancel-in-progress: false
+
+env:
+  TESTED_SHA: 555fa542204732be6bc94fd346134341c61c36f7
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  macos-native:
+    name: Native macOS window and seeded Today (555fa542)
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/codex/qa-pr219-macos-555fa54' && !github.event.deleted }}
+    runs-on: macos-15
+    timeout-minutes: 55
+    steps:
+      - name: Checkout only the exact app revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.TESTED_SHA }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Lock the evidence to the verified app revision
+        id: evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          mkdir -m 700 "$RUNNER_TEMP/tokenledger-pr219-smoke" "$RUNNER_TEMP/tokenledger-pr219-evidence"
+          printf 'ready=true\n' >> "$GITHUB_OUTPUT"
+          python3 -I - <<'INIT'
+          import json
+          import os
+          from pathlib import Path
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "tokenledger-pr219-evidence"
+          data = dict(sourceSha=os.environ["TESTED_SHA"], workflowSha=os.environ["GITHUB_SHA"],
+                      runId=os.environ["GITHUB_RUN_ID"], runAttempt=os.environ["GITHUB_RUN_ATTEMPT"],
+                      nativeToday={"status": "not_run", "reason": "GUI/build/runtime prerequisites not finished"},
+                      historical={"status": "not_verified"}, dayDrill={"status": "not_verified"})
+          (evidence / "result.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          INIT
+
+      - name: Check macOS GUI and screen-capture availability without changing permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/tokenledger-pr219-smoke"
+          EVIDENCE="$RUNNER_TEMP/tokenledger-pr219-evidence"
+          cat > "$WORK/probe.swift" <<'SWIFT'
+          import AppKit
+          import ApplicationServices
+          import CoreFoundation
+          import CoreGraphics
+          import Darwin
+          import Foundation
+          import ImageIO
+          import Vision
+
+          func stop(_ reason: String, _ status: Int32 = 1) -> Never {
+              FileHandle.standardError.write(Data((reason + "\n").utf8))
+              exit(status)
+          }
+
+          func encode(_ object: Any) throws {
+              let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+              FileHandle.standardOutput.write(data)
+              FileHandle.standardOutput.write(Data([10]))
+          }
+
+          func checkScreen() {
+              guard CGSessionCopyCurrentDictionary() != nil, CGMainDisplayID() != 0,
+                    CGDisplayPixelsWide(CGMainDisplayID()) >= 1024,
+                    CGDisplayPixelsHigh(CGMainDisplayID()) >= 680 else {
+                  stop("GUI_NOT_AVAILABLE: this runner has no usable macOS desktop session/display")
+              }
+              guard CGPreflightScreenCaptureAccess() else {
+                  stop("SCREEN_RECORDING_NOT_AVAILABLE: macOS TCC did not grant capture; no permissions were changed")
+              }
+          }
+
+          func window(_ pid: pid_t) throws {
+              guard let windows = CGWindowListCopyWindowInfo(
+                  [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+              ) as? [[String: Any]] else {
+                  stop("Could not enumerate on-screen windows")
+              }
+              let candidates = windows.compactMap { entry -> [String: Any]? in
+                  guard (entry[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                        (entry[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                        let id = (entry[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+                        let bounds = entry[kCGWindowBounds as String] as? [String: NSNumber],
+                        let width = bounds["Width"]?.doubleValue, width >= 1024,
+                        let height = bounds["Height"]?.doubleValue, height >= 680 else {
+                      return nil
+                  }
+                  return ["id": id, "width": width, "height": height, "pid": pid]
+              }
+              guard candidates.count == 1 else {
+                  stop("Expected exactly one on-screen main window for the launched PID; got \(candidates.count)")
+              }
+              try encode(candidates[0])
+          }
+
+          func recognize(_ path: String) throws {
+              let url = URL(fileURLWithPath: path)
+              guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                    let page = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                  stop("Captured file is not a decodable image")
+              }
+              let request = VNRecognizeTextRequest()
+              request.recognitionLevel = .accurate
+              let languages = try request.supportedRecognitionLanguages()
+              guard languages.contains("zh-Hans"), languages.contains("en-US") else {
+                  stop("OCR_UNAVAILABLE: this runner lacks the required zh-Hans/en-US Vision OCR models")
+              }
+              request.recognitionLanguages = ["zh-Hans", "en-US"]
+              request.usesLanguageCorrection = false
+              try VNImageRequestHandler(cgImage: page, options: [:]).perform([request])
+              let lines = (request.results ?? []).compactMap { observation -> [String: Any]? in
+                  guard let best = observation.topCandidates(1).first else { return nil }
+                  let bounds = observation.boundingBox
+                  return ["text": best.string, "x": bounds.minX, "y": bounds.minY,
+                          "w": bounds.width, "h": bounds.height, "confidence": best.confidence]
+              }
+              try encode(["width": page.width, "height": page.height, "lines": lines])
+          }
+
+          func attribute(_ item: AXUIElement, _ name: String) -> CFTypeRef? {
+              var value: CFTypeRef?
+              return AXUIElementCopyAttributeValue(item, name as CFString, &value) == .success ? value : nil
+          }
+
+          func namedButton(_ item: AXUIElement, _ action: String) -> Bool {
+              guard let role = attribute(item, kAXRoleAttribute) as? String,
+                    [kAXButtonRole as String, kAXRadioButtonRole as String, kAXCheckBoxRole as String, "AXToggleButton"].contains(role),
+                    (attribute(item, kAXEnabledAttribute) as? Bool) != false else { return false }
+              let names = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute]
+                  .compactMap { attribute(item, $0) as? String }
+                  .map { $0.filter { !$0.isWhitespace } }
+              switch action {
+              case "all": return names.contains("总计")
+              case "year": return names.contains("今年")
+              case "day":
+                  return names.contains { $0.contains("2026-09-04") && $0.contains("点击查看当日明细") }
+              case "return":
+                  return names.contains { $0 == "返回今年" || $0.hasPrefix("返回今年：回到概览") }
+              default: return false
+              }
+          }
+
+          func press(_ pid: pid_t, _ action: String) throws {
+              guard AXIsProcessTrusted() else {
+                  stop("AX_NOT_AVAILABLE: no Accessibility permission; no input attempted", 4)
+              }
+              let app = AXUIElementCreateApplication(pid)
+              _ = AXUIElementSetMessagingTimeout(app, 0.7)
+              guard let value = attribute(app, kAXMainWindowAttribute),
+                    CFGetTypeID(value) == AXUIElementGetTypeID() else {
+                  stop("AX_NOT_AVAILABLE: main window is not exposed to Accessibility", 4)
+              }
+              let root = value as! AXUIElement
+              var stack = [root]
+              var visited = Set<CFHashCode>()
+              var matches: [AXUIElement] = []
+              while let item = stack.popLast() {
+                  guard visited.count < 3600 else {
+                      stop("AX_NOT_AVAILABLE: bounded search cap before proving one target", 4)
+                  }
+                  guard visited.insert(CFHash(item)).inserted else { continue }
+                  if namedButton(item, action) { matches.append(item) }
+                  let children = attribute(item, kAXChildrenAttribute) as? [AXUIElement] ?? []
+                  stack.append(contentsOf: children.reversed())
+              }
+              guard matches.count == 1, let target = matches.first else {
+                  stop("AX_NOT_AVAILABLE: expected one accessible \(action) control; found \(matches.count); no input attempted", 4)
+              }
+              var actions: CFArray?
+              guard AXUIElementCopyActionNames(target, &actions) == .success,
+                    let names = actions as? [String], names.contains(kAXPressAction as String) else {
+                  stop("AX_NOT_AVAILABLE: \(action) does not expose a press action; no input attempted", 4)
+              }
+              let result = AXUIElementPerformAction(target, kAXPressAction as CFString)
+              guard result == .success else {
+                  stop("AX_PRESS_FAILED: \(action) returned \(result.rawValue); no retry was attempted", 5)
+              }
+              try encode(["action": action, "performed": true, "pid": pid])
+          }
+
+          let args = Array(CommandLine.arguments.dropFirst())
+          do {
+              switch args.first {
+              case "preflight":
+                  guard args.count == 1 else { stop("Invalid preflight arguments") }
+                  checkScreen()
+                  try encode(["gui": true, "screenCapture": true, "accessibility": AXIsProcessTrusted()])
+              case "window":
+                  guard args.count == 2, let pid = Int32(args[1]), pid > 0 else { stop("Invalid window PID") }
+                  try window(pid)
+              case "ocr":
+                  guard args.count == 2 else { stop("Invalid OCR arguments") }
+                  try recognize(args[1])
+              case "press":
+                  guard args.count == 3, let pid = Int32(args[1]), pid > 0,
+                        ["all", "year", "day", "return"].contains(args[2]) else { stop("Invalid press arguments") }
+                  try press(pid, args[2])
+              default: stop("Unknown native QA helper command")
+              }
+          } catch {
+              stop("Native QA helper: \(error.localizedDescription)")
+          }
+          SWIFT
+          xcrun swiftc -O "$WORK/probe.swift" -o "$WORK/probe"
+          # This is a preflight only: never call a TCC request API, tccutil, sudo, or a full-screen fallback.
+          if ! "$WORK/probe" preflight > "$EVIDENCE/gui.json" 2> "$EVIDENCE/gui-error.txt"; then
+            cat "$EVIDENCE/gui-error.txt" >&2
+            exit 1
+          fi
+          cat "$EVIDENCE/gui.json"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Select the repository Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.96.0 --profile minimal --target aarch64-apple-darwin
+          rustup override set 1.96.0
+          rustc --version
+
+      - name: Build the same unsigned app bundle shape (no DMG or distribution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          env -u APPLE_SIGNING_IDENTITY -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD \
+            -u TAURI_SIGNING_PRIVATE_KEY -u TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+            npm run build -- --target aarch64-apple-darwin --bundles app --config src-tauri/tauri.macos.conf.json --no-sign
+          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          git diff --exit-code -- .
+
+      - name: Prove the authentic native Today window; try bounded historical UI
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/tokenledger-pr219-smoke"
+          EVIDENCE="$RUNNER_TEMP/tokenledger-pr219-evidence"
+          bundle_root=src-tauri/target/aarch64-apple-darwin/release/bundle/macos
+          apps=("$bundle_root"/*.app)
+          test "${#apps[@]}" -eq 1 && test -d "${apps[0]}" || { echo 'Missing or ambiguous exact app bundle' >&2; exit 1; }
+          APP="$(cd "${apps[0]}" && pwd -P)"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" = com.jeidorf.tokenledger
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = 2.0.0
+          cat > "$WORK/qa.py" <<'PY'
+          import datetime as dt
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess as sp
+          import sys
+          import time
+          import unicodedata
+          from pathlib import Path
+
+          HISTORY = "2026-09-04"
+          HEAD = "555fa542204732be6bc94fd346134341c61c36f7"
+          METRICS = ("totalTokens", "inputTokens", "outputTokens", "cachedTokens", "totalRequests")
+          TOTALS = {"today": (720, 600, 120, 36, 3), "history": (240, 200, 40, 14, 2), "all": (960, 800, 160, 50, 5)}
+          STATUSES = ("nativeToday", "historical", "dayDrill")
+
+          class Failure(Exception):
+              pass
+
+          class NoInput(Exception):
+              pass
+
+          def need(condition, message):
+              if not condition:
+                  raise Failure(message)
+
+          def normalize(s):
+              return "".join(c for c in unicodedata.normalize("NFKC", s).casefold() if not c.isspace())
+
+          def page_proof(result, mode):
+              rows = [dict(p, text=normalize(p["text"])) for p in result["lines"] if p["confidence"] >= 0.50]
+              def has(text):
+                  return any(normalize(text) in p["text"] for p in rows)
+              def metric(labels, value):
+                  value = str(value)
+                  for label in map(normalize, labels):
+                      for p in rows:
+                          if p["text"] == label + value or p["text"] == value + label:
+                              return True
+                          if p["text"] != label:
+                              continue
+                          for q in rows:
+                              if q["text"] != value:
+                                  continue
+                              if abs(p["x"] - q["x"]) < 0.040 and 0.004 < p["y"] - q["y"] < 0.13:
+                                  return True
+                  return False
+
+              if mode == "drill":
+                  # Date and banner show the navigation actually happened; CLI alone cannot prove this.
+                  return (
+                      has("明细记录")
+                      and has("正在查看9月4日")
+                      and has("2026年9月4日")
+                      and metric(("有效 Token",), TOTALS["history"][0])
+                      and metric(("记录数",), TOTALS["history"][4])
+                  )
+              tokens, inputs, outputs, cached, count = TOTALS["all" if mode in ("all", "year") else "today"]
+              return (
+                  has("TokenLedger")
+                  and has("概览")
+                  and has("本地机器")
+                  and (has("刷新扫描") or has("扫描本机日志") or has("扫描本地日志"))
+                  and has("今日" if mode == "today" else ("今年" if mode == "year" else "总计"))
+                  and metric(("有效 Token",), tokens)
+                  and metric(("缓存读取", "缓存", "缓存合计"), cached)
+                  and metric(("记录数",), count)
+                  and (mode != "today" or (has(f"输入 {inputs}") and has(f"输出 {outputs}")))
+              )
+
+          def self_test():
+              def row(text, x=.05, y=.78, confidence=.99):
+                  return {"text": text, "x": x, "y": y, "confidence": confidence}
+              def mock_dashboard(mode, tokens, cached, count):
+                  return {"lines": [
+                      row("TokenLedger"), row("概览"), row("本地机器"), row("刷新扫描"), row(mode),
+                      row("有效 Token", .05, .55), row(str(tokens), .05, .52),
+                      row("缓存读取", .70, .55), row(str(cached), .70, .52),
+                      row("记录数", .48, .55), row(str(count), .48, .52), row("输入 600 · 输出 120", .05, .49)
+                  ]}
+              today = mock_dashboard("今日", 720, 36, 3)
+              need(page_proof(today, "today"), "fixture: correct dashboard rejected")
+              need(not page_proof(mock_dashboard("今日", 960, 50, 5), "today"), "fixture: total accepted as Today")
+              need(not page_proof({"lines": []}, "today"), "fixture: blank accepted")
+              need(not page_proof(mock_dashboard("今日", 7200, 36, 3), "today"), "fixture: wrong numeric substring accepted")
+              wrong_card = json.loads(json.dumps(today))
+              wrong_card["lines"][6]["x"] = .83
+              need(not page_proof(wrong_card, "today"), "fixture: stray number accepted as paired metric")
+              blurry = json.loads(json.dumps(today))
+              blurry["lines"][6]["confidence"] = .25
+              need(not page_proof(blurry, "today"), "fixture: unreliable OCR accepted")
+              need(page_proof(mock_dashboard("总计", 960, 50, 5), "all"), "fixture: correct total rejected")
+              need(not page_proof(today, "year"), "fixture: today accepted as return")
+              day = {"lines": [row("明细记录"), row("正在查看 9 月 4 日"), row("2026年9月4日"),
+                               row("有效 Token", .15, .50), row("240", .15, .47),
+                               row("记录数", .40, .50), row("2", .40, .47)]}
+              need(page_proof(day, "drill"), "fixture: historical drill rejected")
+              need(not page_proof({"lines": day["lines"][1:]}, "drill"), "fixture: no details table accepted")
+              need(not page_proof({"lines": day["lines"][:2] + day["lines"][3:]}, "drill"), "fixture: missing exact date accepted")
+
+          def seed(app_env, now):
+              home = Path(app_env["HOME"])
+              data = Path(app_env["TOKENLEDGER_APPDATA"])
+              data.mkdir(mode=0o700, parents=True)
+              logs = home / ".claude/projects/fixture-project"
+              logs.mkdir(mode=0o700, parents=True)
+              historical = dt.datetime.fromisoformat(HISTORY + "T12:00:00")
+              for name, rows, timestamp, (inp, out, cached) in (
+                  ("pr219-today", 3, now.replace(microsecond=0), (200, 40, 12)),
+                  ("pr219-history", 2, historical.astimezone(), (100, 20, 7)),
+              ):
+                  fixture = [{
+                      "type": "assistant", "uuid": f"{name}-{i}", "requestId": f"{name}-r{i}",
+                      "sessionId": name, "timestamp": timestamp.isoformat(),
+                      "message": {
+                          "id": f"{name}-m{i}", "model": "claude-fixture", "content": [],
+                          "usage": {"input_tokens": inp, "output_tokens": out, "cache_read_input_tokens": cached,
+                                    "cache_creation_input_tokens": 0}
+                      }
+                  } for i in range(rows)]
+                  (logs / f"{name}.jsonl").write_text("".join(json.dumps(e) + "\n" for e in fixture), encoding="utf-8")
+              # All paths below are a fresh trial directory, never the account's Library/agent files.
+              (data / "prices.feed-state.json").write_text('{"auto_update":false}\n', encoding="utf-8")
+              (data / "app_settings.json").write_text(json.dumps({
+                  "scan_interval_secs": 300, "desktop_interval_secs": 60, "lockscreen_interval_secs": 60,
+                  "wallpaper_desktop_enabled": False, "wallpaper_lockscreen_enabled": False,
+                  "autostart_enabled": False, "start_minimized": False, "wallpaper_use_cloud": False,
+                  "cost_tool_billing_modes": {}, "cost_cny_per_usd": None, "background_sync_paused": True,
+                  "model_access_enabled": False
+              }) + "\n", encoding="utf-8")
+
+          def main(work, evidence, app):
+              probe = work / "probe"
+              exe = app / "Contents/MacOS/tokenledger"
+              cli = app / "Contents/MacOS/tokenledger-cli"
+              report = {k: {"status": "not_run"} for k in STATUSES}
+              now = dt.datetime.now().astimezone()
+              for status in ("historical", "dayDrill"):
+                  report[status] = {"status": "not_verified", "reason": "primary Today gate has not passed"}
+              report.update(sourceSha=HEAD, workflowSha=os.environ["GITHUB_SHA"], runId=os.environ["GITHUB_RUN_ID"],
+                            runAttempt=os.environ["GITHUB_RUN_ATTEMPT"], runnerOS=os.environ.get("RUNNER_OS"),
+                            clientVersion="2.0.0", hostDay=now.date().isoformat(), fixtureDay=HISTORY,
+                            timezone=str(now.tzinfo), captures={})
+              def save():
+                  (evidence / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+              def mark(key, status, reason):
+                  report[key] = {"status": status, "reason": reason}
+                  save()
+              def call(cmd, timeout=15, env=None):
+                  try:
+                      r = sp.run([str(x) for x in cmd], env=env, capture_output=True, text=True, timeout=timeout)
+                  except sp.TimeoutExpired as error:
+                      raise Failure(f"Timed out: {Path(cmd[0]).name} {cmd[1] if len(cmd) > 1 else ''}") from error
+                  return r
+              def json_call(cmd, timeout=15, env=None):
+                  r = call(cmd, timeout=timeout, env=env)
+                  if r.returncode:
+                      reason = r.stderr.strip().splitlines()[:1]
+                      raise Failure(f"{Path(cmd[0]).name}: {reason[0] if reason else 'nonzero exit ' + str(r.returncode)}")
+                  try:
+                      return json.loads(r.stdout)
+                  except json.JSONDecodeError as error:
+                      raise Failure(f"{Path(cmd[0]).name} did not return valid JSON") from error
+              def prove_image(name, mode, timeout=50):
+                  # Capture a single known on-screen window of the exact process. Never take a full-screen fallback.
+                  end = time.monotonic() + timeout
+                  candidate = work / "candidate.png"
+                  last = "No frame captured"
+                  while time.monotonic() < end:
+                      need(proc.poll() is None, "Native app exited before the expected frame")
+                      try:
+                          pane = json_call([probe, "window", str(proc.pid)])
+                          candidate.unlink(missing_ok=True)
+                          shot = call(["/usr/sbin/screencapture", "-x", "-o", "-l", str(pane["id"]), str(candidate)], timeout=10)
+                          need(shot.returncode == 0 and candidate.is_file() and candidate.stat().st_size > 0,
+                               "Window capture failed or produced no image; TCC/GUI may be unavailable")
+                          frame = json_call([probe, "ocr", candidate], timeout=30)
+                          need(frame["width"] >= 1024 and frame["height"] >= 680, "Captured pixels are too small")
+                          need(abs(frame["width"]/frame["height"] - pane["width"]/pane["height"]) < .055,
+                               "Captured pixels are not the reported native window aspect ratio")
+                          need(page_proof(frame, mode),
+                               f"Window not proven (blank/loading, unexpected UI or OCR mismatch): {mode}, {len(frame['lines'])} lines")
+                          image = evidence / (name + ".png")
+                          image.write_bytes(candidate.read_bytes())
+                          text_path = evidence / (name + "-ocr.json")
+                          text_path.write_text(json.dumps(frame, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                          report["captures"][name] = {
+                              "window": pane, "widthPx": frame["width"], "heightPx": frame["height"],
+                              "imageSha256": hashlib.sha256(image.read_bytes()).hexdigest()
+                          }
+                          save()
+                          return
+                      except Failure as error:
+                          last = str(error)
+                          time.sleep(1.2)
+                  raise Failure(last)
+              def press(action):
+                  need(proc.poll() is None, "Native app exited before an input action")
+                  r = call([probe, "press", str(proc.pid), action], timeout=22)
+                  if r.returncode == 4:
+                      raise NoInput(r.stderr.strip())
+                  need(r.returncode == 0, r.stderr.strip() or f"Accessibility press did not complete: {action}")
+                  need(json.loads(r.stdout) == {"action": action, "performed": True, "pid": proc.pid},
+                       "Unrecognized native input response")
+              proc = None
+              active = "nativeToday"
+              try:
+                  need(now.date().isoformat() > HISTORY, "Fixed history date must be before the runner's Today")
+                  need(exe.is_file() and os.access(exe, os.X_OK), "TokenLedger macOS executable absent")
+                  need(cli.is_file() and os.access(cli, os.X_OK), "Packaged TokenLedger CLI absent or not executable")
+                  report["gui"] = json_call([probe, "preflight"])
+                  app_env = dict(os.environ)
+                  home = work / "isolated-home"
+                  # Expose only the necessary path overrides to the programs being tested;
+                  # npm, provisioners and terminal startup keep normal runner directories.
+                  app_env.update(HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+                                 XDG_DATA_HOME=str(home / ".local/share"), APPDATA=str(home / "AppData/Roaming"),
+                                 LOCALAPPDATA=str(home / "AppData/Local"), TOKENLEDGER_APPDATA=str(work / "ledger"))
+                  for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
+                              "TOKENLEDGER_SUPABASE_URL", "TOKENLEDGER_SUPABASE_PUBLISHABLE_KEY",
+                              "GITHUB_TOKEN", "GH_TOKEN", "ACTIONS_RUNTIME_TOKEN"):
+                      app_env.pop(key, None)
+                  seed(app_env, now)
+                  scan = json_call([cli, "scan", "--json"], timeout=90, env=app_env)
+                  need(scan.get("schemaVersion") == 1 and scan.get("command") == "scan" and scan.get("inserted") == 5,
+                       "Real bundled scanner did not add exactly five fixture rows")
+                  second = json_call([cli, "scan", "--json"], timeout=90, env=app_env)
+                  need(second.get("schemaVersion") == 1 and second.get("inserted") == 0, "Fixture was not idempotent")
+                  with (work / "app.log").open("wb") as log:
+                      proc = sp.Popen([str(exe), "--show"], env=app_env, stdout=log, stderr=sp.STDOUT, start_new_session=True)
+                  report["appPid"] = proc.pid
+                  reported_stats = {}
+                  # CLI usage reads the genuine snapshot published by the running GUI, not an injected SQLite file.
+                  cutoff = time.monotonic() + 60
+                  last = "App did not publish a real snapshot"
+                  while time.monotonic() < cutoff:
+                      need(proc.poll() is None, "Packaged app exited before publishing its snapshot")
+                      try:
+                          for key, args in (("today", ["today"]), ("history", ["--from", HISTORY, "--to", HISTORY]), ("all", ["all"])):
+                              v = json_call([cli, "usage", *args, "--json"], timeout=8, env=app_env)
+                              need(v.get("schemaVersion") == 1 and v.get("command") == "usage", "Invalid snapshot envelope")
+                              if key == "history":
+                                  need(v.get("start") == HISTORY and v.get("end") == HISTORY, "Snapshot did not honor historic date")
+                              got = tuple(v.get("summary", {}).get(k) for k in METRICS)
+                              need(got == TOTALS[key], f"Real snapshot {key}: expected {TOTALS[key]}, received {got}")
+                              reported_stats[key] = dict(zip(METRICS, got))
+                          break
+                      except Failure as error:
+                          last = str(error)
+                          time.sleep(1)
+                  else:
+                      raise Failure(last)
+                  report["localLedger"] = reported_stats
+                  r = call(["node", "scripts/check-macos-window-launch.mjs", "--app", app, "--attach", "--require-visible",
+                            "--wait-ms", "60000"], timeout=100)
+                  need(r.returncode == 0, "Native attach did not prove a visible main window: " + r.stderr.strip()[:600])
+                  prove_image("today", "today")
+                  need(dt.datetime.now().astimezone().date() == now.date(), "Runner crossed midnight; Today evidence is invalid")
+                  mark("nativeToday", "passed", "Exact bundled process, authentic ledger snapshot and scoped visual Today metrics")
+                  active = "historical"
+                  try:
+                      press("all")
+                  except NoInput as error:
+                      mark("historical", "not_verified", str(error))
+                      mark("dayDrill", "not_verified", "Historical GUI could not be exercised")
+                      return
+                  prove_image("all", "all")
+                  mark("historical", "passed", "Used real Totals control; window now shows 960 effective tokens, 50 cache, 5 rows")
+                  active = "dayDrill"
+                  if now.year != 2026:
+                      mark("dayDrill", "not_verified", "Fixed date is outside this year's heatmap; no custom range input harness")
+                      return
+                  try:
+                      press("year")
+                      prove_image("year-before-drill", "year")
+                      press("day")
+                  except NoInput as error:
+                      mark("dayDrill", "not_verified", str(error))
+                      return
+                  prove_image("history-drill", "drill")
+                  try:
+                      press("return")
+                  except NoInput as error:
+                      mark("dayDrill", "not_verified", "Historical frame was captured; return path was not exercised: " + str(error))
+                      return
+                  prove_image("year-after-return", "year")
+                  mark("dayDrill", "passed", "Used exact 2026-09-04 heatmap control; 240 / 2 visible in requests, then the same overview totals were visible; selection state not independently proven")
+              except (Failure, OSError, ValueError, TypeError, KeyError) as error:
+                  mark(active, "failed", str(error)[:750])
+                  raise
+              finally:
+                  if proc is not None and proc.poll() is None:
+                      proc.terminate()
+                      try:
+                          proc.wait(timeout=8)
+                      except sp.TimeoutExpired:
+                          proc.kill()
+                          proc.wait(timeout=8)
+
+          if __name__ == "__main__":
+              if sys.argv[1:] == ["--self-test"]:
+                  self_test()
+                  print("11 bounded visual predicate checks passed (synthetic OCR rows, not macOS runtime)")
+              else:
+                  try:
+                      main(*(Path(arg) for arg in sys.argv[1:]))
+                  except (Failure, OSError, ValueError, TypeError, KeyError) as error:
+                      print(f"Native QA: {error}", file=sys.stderr)
+                      raise SystemExit(1)
+          PY
+          python3 -I "$WORK/qa.py" --self-test
+          python3 -I "$WORK/qa.py" "$WORK" "$EVIDENCE" "$APP"
+
+      - name: Report each capability distinctly
+        if: ${{ always() && steps.evidence.outputs.ready == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - <<'SUMMARY'
+          import json
+          import os
+          from pathlib import Path
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "tokenledger-pr219-evidence"
+          data = json.loads((evidence / "result.json").read_text(encoding="utf-8"))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## PR #219 macOS native smoke\n\n")
+              summary.write(f"App source: `{data['sourceSha']}`; workflow source: `{data['workflowSha']}`.\n\n")
+              for key in ("nativeToday", "historical", "dayDrill"):
+                  result = data[key]
+                  summary.write(f"- **{key}**: {result['status']}. {result.get('reason', '')}\n")
+              summary.write("\nSynthetic local fixture; no install/upgrade, signing, distribution or real-device claim.\n")
+              gui = evidence / "gui-error.txt"
+              if gui.is_file() and gui.stat().st_size:
+                  summary.write("\nGUI preflight: " + gui.read_text(encoding="utf-8").strip() + "\n")
+          SUMMARY
+
+      - name: Keep only anonymous smoke evidence
+        if: ${{ always() && steps.evidence.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: macos-native-pr219-555fa542
+          path: |
+            ${{ runner.temp }}/tokenledger-pr219-evidence/*.json
+            ${{ runner.temp }}/tokenledger-pr219-evidence/*.png
+            ${{ runner.temp }}/tokenledger-pr219-evidence/gui-error.txt
+          if-no-files-found: error
+          retention-days: 3
