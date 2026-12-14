@@ -1,4 +1,4 @@
-name: PR 219 Android large-text request QA (API 34)
+name: PR 219 Android landscape record smoke (API 34)
 
 # One-off native evidence on the isolated QA branch; never copy this workflow to main.
 on:
@@ -13,17 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  large-type:
+  landscape-record:
     if: ${{ github.event.deleted == false }}
-    name: Run the exact native large-text request test
+    name: Scroll the landscape overview and open request records
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     env:
       EXPECTED_SOURCE: 555fa542204732be6bc94fd346134341c61c36f7
       SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
       ANDROID_SERIAL: emulator-5554
-      TEST_CLASS: com.jeidorf.tokenledger.mobile.UsageDetailsNativeTest
-      TEST_METHOD: largeTypeLeavesTotalsUnclippedAndHourlyNumbersReachableWithoutLeakingCost
+      QA_PACKAGE: com.jeidorf.tokenledger.mobile.qa
       # Reserved .invalid DNS name and synthetic client value; no session or production data.
       TOKENLEDGER_SUPABASE_URL: https://tokenledger-qa.invalid
       TOKENLEDGER_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
@@ -46,9 +45,9 @@ jobs:
           test "$(git rev-parse HEAD^{tree})" = 091772e4c620f2a61e47c959553efe6b20de8c4d
           test -z "$(git status --porcelain)"
           test ! -e apps/android/local.properties
-          test ! -e apps/android/app/build/outputs/androidTest-results/connected
+          test ! -e apps/android/app/build/outputs/apk/qa
           git log -1 --format='QA source %H (tree %T)'
-          grep -F "fun ${TEST_METHOD}()" "apps/android/app/src/androidTest/java/${TEST_CLASS//./\/}.kt"
+          git ls-files --error-unmatch apps/android/app/src/qa/java/com/jeidorf/tokenledger/mobile/PerfProbeActivity.kt >/dev/null
 
       - name: Set up JDK 17
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
@@ -61,23 +60,20 @@ jobs:
         with:
           node-version: '22'
 
-      # The KVM/API-34 AVD path is identical to the successful Android Performance Probe host.
-      - name: Enable KVM on the hosted runner
+      - name: Build the disposable QA fixture app
         shell: bash
+        timeout-minutes: 20
         run: |
           set -euo pipefail
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo udevadm settle
-          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm
+          node scripts/run-android-gradle.mjs -Ptokenledger.qa=true :app:assembleQa
+          test -s apps/android/app/build/outputs/apk/qa/app-qa.apk
 
       - name: Prepare the API 34 Pixel 6 AVD
         shell: bash
         timeout-minutes: 12
         run: |
           set -euo pipefail
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/pr219-android-avd"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/pr219-landscape-avd"
           mkdir -p "$ANDROID_AVD_HOME"
           printf 'ANDROID_AVD_HOME=%s\n' "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -86,119 +82,286 @@ jobs:
           yes | "$sdkmanager" --licenses > /dev/null
           set -o pipefail
           "$sdkmanager" --install emulator platform-tools 'platforms;android-36' "$SYSTEM_IMAGE"
-          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n pr219-qa -k "$SYSTEM_IMAGE" -d pixel_6
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n pr219-landscape -k "$SYSTEM_IMAGE" -d pixel_6
           printf '%s\n' "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Boot and validate one API 34 emulator
+      - name: Boot a fresh unprivileged API 34 emulator
         shell: bash
-        timeout-minutes: 14
+        timeout-minutes: 21
         run: |
           set -euo pipefail
-          emulator -accel-check
-          nohup emulator -avd pr219-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/pr219-large-type-emulator.log" 2>&1 &
+          # No elevation: use KVM only when already available to the runner, otherwise bounded software emulation.
+          accel=off
+          if test -r /dev/kvm && test -w /dev/kvm && emulator -accel-check; then accel=on; fi
+          printf 'EMULATOR_ACCEL=%s\n' "$accel" >> "$GITHUB_ENV"
+          nohup emulator -avd pr219-landscape -port 5554 -wipe-data -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel "$accel" -camera-back none > "$RUNNER_TEMP/pr219-landscape-emulator.log" 2>&1 &
           pid=$!
           booted=0
-          for ((attempt = 1; attempt <= 120; attempt++)); do
+          for ((attempt = 1; attempt <= 180; attempt++)); do
             kill -0 "$pid" 2>/dev/null || break
-            if [[ "$(timeout 10 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+            if [[ "$(timeout 5 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
               booted=1
               break
             fi
             sleep 5
           done
           if [[ "$booted" != 1 ]]; then
-            tail -80 "$RUNNER_TEMP/pr219-large-type-emulator.log"
+            tail -100 "$RUNNER_TEMP/pr219-landscape-emulator.log"
             exit 1
           fi
           test "$(adb devices | awk 'NR > 1 && NF {print $1 " " $2}')" = "$ANDROID_SERIAL device"
+          if [[ "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" != 1 ]]; then
+            test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.boot.qemu | tr -d '\r')" = 1
+          fi
           test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 34
           test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64
+          adb -s "$ANDROID_SERIAL" shell id | grep -q '^uid=2000(shell)'
           adb -s "$ANDROID_SERIAL" shell input keyevent 82
-          adb -s "$ANDROID_SERIAL" shell settings put global window_animation_scale 1
-          adb -s "$ANDROID_SERIAL" shell settings put global transition_animation_scale 1
-          adb -s "$ANDROID_SERIAL" shell settings put global animator_duration_scale 1
 
-      - name: Execute only the requested QA instrumentation test
+      - name: Install the QA fixture without granting permissions
         shell: bash
-        timeout-minutes: 22
+        timeout-minutes: 4
         run: |
           set -euo pipefail
-          test ! -e apps/android/app/build/outputs/androidTest-results/connected
-          node scripts/run-android-gradle.mjs -Ptokenledger.qa=true \
-            ":app:connectedQaAndroidTest" \
-            "-Pandroid.testInstrumentationRunnerArguments.class=${TEST_CLASS}#${TEST_METHOD}"
+          test -z "$(adb -s "$ANDROID_SERIAL" shell pm list packages "$QA_PACKAGE" | tr -d '\r')"
+          adb -s "$ANDROID_SERIAL" install apps/android/app/build/outputs/apk/qa/app-qa.apk
+          test "$(adb -s "$ANDROID_SERIAL" shell pm list packages "$QA_PACKAGE" | tr -d '\r')" = "package:$QA_PACKAGE"
+          adb -s "$ANDROID_SERIAL" shell wm size 420x900
+          adb -s "$ANDROID_SERIAL" shell wm density 160
+          adb -s "$ANDROID_SERIAL" shell wm user-rotation lock 1
+          adb -s "$ANDROID_SERIAL" shell settings put system font_scale 1.0
 
-      - name: Require exactly one matching passing test in the raw XML
+      - name: Observe initial overview, left-only scroll and request navigation
         shell: bash
+        timeout-minutes: 8
         run: |
           set -euo pipefail
-          python3 - <<'PY'
+          python3 - <<'PY_SMOKE'
           import hashlib
           import json
           import os
           from pathlib import Path
+          import re
+          import struct
+          import subprocess
+          import time
           import xml.etree.ElementTree as ET
 
-          def require(condition, message):
+          PACKAGE = os.environ["QA_PACKAGE"]
+          SERIAL = os.environ["ANDROID_SERIAL"]
+          OUT = Path(os.environ["RUNNER_TEMP"], "pr219-landscape-evidence")
+          OUT.mkdir(exist_ok=False)
+          SEARCH = "搜索工具、模型或设备"
+          SOURCES = "用量拆分"
+          RECORDS = "记录数"
+          png_sig = b"\x89PNG\r\n\x1a\n"
+          serial_reads = 0
+
+          class NotObserved(Exception):
+              pass
+
+          def need(condition, message):
               if not condition:
-                  raise SystemExit(message)
+                  raise NotObserved(message)
 
-          root = Path("apps/android/app/build/outputs/androidTest-results/connected")
-          reports = sorted(root.rglob("TEST-*.xml"))
-          require(len(reports) == 1, f"Expected exactly one connected test XML, found {len(reports)}")
-          variant_path = reports[0].relative_to(root).parts
-          require(len(variant_path) >= 2 and variant_path[0] == "qa",
-                  "The only test report did not come from connected/qa")
-          raw = reports[0].read_bytes()
-          suite = ET.fromstring(raw)
-          require(suite.tag == "testsuite" and suite.get("tests") == "1",
-                  "Android did not report one executed test")
-          for key in ("failures", "errors"):
-              require(suite.get(key) == "0", f"Android reported nonzero or missing {key}")
-          for key in ("skipped", "disabled", "ignored"):
-              require(suite.get(key, "0") == "0", f"Android reported nonzero {key}")
-          cases = list(suite.iter("testcase"))
-          require(len(cases) == 1, f"Expected one testcase entry, found {len(cases)}")
-          case = cases[0]
-          class_name = os.environ["TEST_CLASS"]
-          method_name = os.environ["TEST_METHOD"]
-          require((case.get("classname"), case.get("name")) == (class_name, method_name),
-                  "The executed instrumentation method did not match the requested method")
-          require(not any(el.tag in {"failure", "error", "skipped", "disabled", "ignored"}
-                          for el in suite.iter()),
-                  "XML contains a failed, errored or skipped result")
+          def adb(*args, timeout=16):
+              call = subprocess.run(["adb", "-s", SERIAL, *args], capture_output=True, timeout=timeout)
+              if call.returncode:
+                  description = call.stderr.decode("utf-8", errors="replace").strip()[-240:]
+                  raise NotObserved(f"adb {args[0]} failed: {description}")
+              return call.stdout
 
-          proof = {
-              "sourceSha": os.environ["EXPECTED_SOURCE"],
-              "workflowSha": os.environ["GITHUB_SHA"],
-              "test": f"{class_name}#{method_name}",
-              "tests": 1,
-              "failures": 0,
-              "errors": 0,
-              "skipped": 0,
-              "qaVariant": "qa",
-              "targetApplicationId": "com.jeidorf.tokenledger.mobile.qa",
-              "emulator": {"api": 34, "abi": "x86_64", "serial": os.environ["ANDROID_SERIAL"]},
-              "report": reports[0].as_posix(),
-              "reportSha256": hashlib.sha256(raw).hexdigest(),
-          }
-          Path(os.environ["RUNNER_TEMP"], "pr219-native-large-type-proof.json").write_text(
-              json.dumps(proof, indent=2) + "\n", encoding="utf-8")
-          line = f"API 34 QA emulator: 1 passed, 0 failed/skipped for `{proof['test']}`"
-          print(line)
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-              out.write(line + "\n")
-          PY
+          def screen_box(node):
+              match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+              if match is None:
+                  return None
+              x1, y1, x2, y2 = map(int, match.groups())
+              return (x1, y1, x2, y2) if x2 > x1 and y2 > y1 else None
 
-      - name: Upload only native QA reports and emulator boot log
+          def center(b):
+              return ((b[0]+b[2])//2, (b[1]+b[3])//2)
+
+          def contains(outer, inner):
+              return outer[0] <= inner[0] < inner[2] <= outer[2] and outer[1] <= inner[1] < inner[3] <= outer[3]
+
+          class Frame:
+              def __init__(self, png, xml):
+                  need(len(png) > 40 and png[:8] == png_sig and png[12:16] == b"IHDR", "No valid emulator PNG")
+                  self.width, self.height = struct.unpack(">II", png[16:24])
+                  need(self.width >= 844 and self.height < self.width, "Expected a real landscape screen")
+                  self.png, self.xml = png, xml
+                  root = ET.fromstring(xml)
+                  self.rotation = root.get("rotation")
+                  need(root.tag == "hierarchy" and self.rotation in ("1", "3"), "UI hierarchy is not landscape")
+                  self.parents = {child: parent for parent in root.iter() for child in parent}
+                  self.nodes = [(node, screen_box(node)) for node in root.iter("node") if node.get("package") == PACKAGE]
+                  self.nodes = [(n,b) for n,b in self.nodes if b and contains((0,0,self.width,self.height),b)]
+                  need(bool(self.nodes), "QA fixture app hierarchy is absent")
+
+              @staticmethod
+              def labels(node):
+                  return [node.get("text", ""), node.get("content-desc", "")]
+
+              def find(self, label, side, exact=False):
+                  def matches(n):
+                      return any((v.strip() == label) if exact else (label in v) for v in self.labels(n))
+                  return [(n,b) for n,b in self.nodes if matches(n) and ((center(b)[0] < self.width/2) == (side == "left"))]
+
+              def control(self, label, *, exact=False, frame=None, complete=False):
+                  result = set()
+                  for node, b in self.find(label, "left", exact):
+                      # A Compose text child may be published below a clickable semantics container.
+                      n = node
+                      while n is not None and n.get("package") == PACKAGE:
+                          if n.get("clickable") == "true" and n.get("enabled") == "true":
+                              hit = screen_box(n)
+                              if hit and (not frame or contains(frame, hit)):
+                                  if not complete or (hit[2]-hit[0] >= 48 and 48 <= hit[3]-hit[1] <= 120):
+                                      result.add(hit)
+                              break
+                          n = self.parents.get(n)
+                  need(len(result) == 1, f"Expected one reachable left control {label!r}, found {len(result)}")
+                  return next(iter(result))
+
+              def overview(self):
+                  need(not self.find(SEARCH, "left"), "Request search is still present; not on overview")
+                  right = self.find(SOURCES, "right")
+                  need(len(right) == 1, "The right Sources heading was not uniquely found")
+                  rbox = right[0][1]
+                  panes = [b for n,b in self.nodes if n.get("scrollable") == "true"
+                           and center(b)[0] < self.width/2 and b[2] <= rbox[0]+8
+                           and b[2]-b[0] >= 220 and b[3]-b[1] >= 128]
+                  need(len(set(panes)) == 1, "Expected one independently scrollable left overview pane")
+                  left = panes[0]
+                  return left, rbox
+
+              def markers(self, pane):
+                  output = {}
+                  for text in ("预估费用", "活跃时段", "缓存复用率", "查看趋势"):
+                      matches = [b for _,b in self.find(text,"left") if contains(pane,b) and b[3]-b[1] >= 6]
+                      if len(matches) == 1:
+                          output[text] = matches[0]
+                  return output
+
+              def save(self, label):
+                  (OUT / (label + ".png")).write_bytes(self.png)
+                  (OUT / (label + ".xml")).write_bytes(self.xml)
+                  return {"pngSha256": hashlib.sha256(self.png).hexdigest(),
+                          "xmlSha256": hashlib.sha256(self.xml).hexdigest(),
+                          "displayPx": [self.width, self.height], "rotation": self.rotation}
+
+          def changed_left_unchanged_right(before, after):
+              old_left, old_right = before.overview()
+              left, right = after.overview()
+              need(all(abs(x-y) <= 2 for x,y in zip(old_right,right)), "Right companion moved during the left scroll")
+              old_markers, current = before.markers(old_left), after.markers(left)
+              moved = {name: old_markers[name][1]-now[1] for name,now in current.items() if name in old_markers
+                       and old_markers[name][1]-now[1] >= 12}
+              need(bool(moved), "No independently observed left-pane scroll (no matched anchor moved up)")
+              control = after.control(RECORDS, frame=left, complete=True)
+              return left, right, control, moved
+
+          def requests(frame):
+              need(len(frame.find(SEARCH, "left")) == 1, "Request search was not observed on the left")
+              need(not frame.find(SOURCES, "right"), "The overview Sources companion is still on screen")
+              return frame.find(SEARCH, "left")[0][1]
+
+          def observe(name, condition, attempts=4):
+              global serial_reads
+              last = None
+              for _ in range(attempts):
+                  serial_reads += 1
+                  remote = f"/data/local/tmp/pr219-landscape-{serial_reads}.xml"
+                  time.sleep(0.55)
+                  try:
+                      adb("shell", "uiautomator", "dump", remote, timeout=15)
+                      xml = adb("exec-out", "cat", remote)
+                      png = adb("exec-out", "screencap", "-p")
+                      frame = Frame(png, xml)
+                      last = frame
+                      details = condition(frame)
+                      return frame, details
+                  except (NotObserved, ET.ParseError, subprocess.TimeoutExpired) as error:
+                      print(f"{name}: {error}", flush=True)
+              if last is not None:
+                  last.save("diagnostic-" + name)
+              raise NotObserved(f"{name} was not observed on the emulator")
+
+          def tap(box):
+              adb("shell", "input", "tap", *map(str, center(box)))
+
+          def main():
+              need(os.environ["EXPECTED_SOURCE"] == "555fa542204732be6bc94fd346134341c61c36f7", "Unexpected candidate")
+              need(adb("shell","wm","density").decode().strip().splitlines()[-1].endswith(": 160"), "Exact 160dpi override is absent")
+              need(float(adb("shell","settings","get","system","font_scale").decode().strip()) == 1.0, "Unexpected emulator font scale")
+              adb("shell", "am", "start", "-W", "-S", "-n",
+                  PACKAGE + "/com.jeidorf.tokenledger.mobile.PerfProbeActivity", "--es", "screen", "requests", timeout=24)
+              initial_requests, _ = observe("initial-requests", requests)
+              tap(initial_requests.control("概览", exact=True))
+              before, (left, right) = observe("overview-initial", Frame.overview)
+              initial = before.save("01-overview-initial")
+              try:
+                  initially_full = before.control(RECORDS, frame=left, complete=True)
+              except NotObserved:
+                  initially_full = None
+
+              scrolled = outcome = None
+              for _ in range(3):
+                  x = center(left)[0]
+                  bottom = left[3] - 22
+                  top = max(left[1] + 20, bottom - 82)
+                  need(bottom-top >= 45, "Primary pane lacks a safe independent swipe span")
+                  adb("shell", "input", "swipe", str(x), str(bottom), str(x), str(top), "450")
+                  try:
+                      scrolled, outcome = observe("overview-after-scroll", lambda f: changed_left_unchanged_right(before,f), attempts=2)
+                      break
+                  except NotObserved:
+                      continue
+              need(scrolled is not None and outcome is not None, "Could not prove left scroll and a complete Record control")
+              left_after, right_after, record_button, moved = outcome
+              reveal = scrolled.save("02-overview-record-in-view")
+              tap(record_button)  # Never select Requests through its tab for the acceptance step.
+              opened, search_box = observe("requests-after-record-tap", requests)
+              final = opened.save("03-requests-opened-by-record")
+
+              proof = {
+                  "sourceSha": os.environ["EXPECTED_SOURCE"],
+                  "workflowSha": os.environ["GITHUB_SHA"],
+                  "workflowRunId": os.environ["GITHUB_RUN_ID"],
+                  "fixture": "QA PerfProbeActivity requests; synthetic and no login",
+                  "emulator": {"api": 34, "abi": "x86_64", "densityDpi": 160, "fontScale": 1.0,
+                               "displayOverrideNaturalPx": [420,900], "accel": os.environ["EMULATOR_ACCEL"]},
+                  "claim": "Functional landscape scroll/click observed. Not a reference-image approval.",
+                  "references": {
+                      "070": "Analogous reachability only; forceLandscape=true and the 844x390 Preview were not reproduced.",
+                      "190": "Normal landscape two-pane reachability observed on the QA fixture; exact Preview pixels not compared."
+                  },
+                  "clickPath": ["existing requests fixture", "Overview tab", "scroll left pane", "Record count button", "request search"],
+                  "leftPaneInitial": left, "leftPaneScrolled": left_after, "rightAnchorInitial": right, "rightAnchorScrolled": right_after,
+                  "leftMarkerMovedUpPx": moved, "recordInitiallyFullyReachableBounds": initially_full,
+                  "recordVisibleAndTappedBounds": record_button, "requestSearchBounds": search_box,
+                  "frames": {"01-overview-initial": initial, "02-overview-record-in-view": reveal, "03-requests-opened-by-record": final}
+              }
+              (OUT/"landscape-smoke-proof.json").write_text(json.dumps(proof, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+              line = "API 34 emulator: scrolled the left overview, right Sources stayed fixed, tapped Record count, and reached request search."
+              print(line)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as step:
+                  step.write(line + "\n\nFixture smoke only. No golden approval or exact forced-landscape reproduction.\n")
+
+          if __name__ == "__main__":
+              main()
+          PY_SMOKE
+
+      - name: Upload only screenshots, UI trees and landscape smoke evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: pr219-android-large-type-api34
+          name: pr219-android-landscape-record-smoke-api34
           path: |
-            apps/android/app/build/outputs/androidTest-results/connected/**/TEST-*.xml
-            ${{ runner.temp }}/pr219-native-large-type-proof.json
-            ${{ runner.temp }}/pr219-large-type-emulator.log
+            ${{ runner.temp }}/pr219-landscape-evidence/*.png
+            ${{ runner.temp }}/pr219-landscape-evidence/*.xml
+            ${{ runner.temp }}/pr219-landscape-evidence/landscape-smoke-proof.json
+            ${{ runner.temp }}/pr219-landscape-emulator.log
           if-no-files-found: warn
           retention-days: 3
 
