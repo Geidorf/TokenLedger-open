@@ -314,8 +314,8 @@ jobs:
 
           # Evidence-based parser for the exact 1024px native layout (diagnostic run 49238071799).
           # Use only the isolated, independently checked window; do not lower the generic floor.
-          def compact_native_dashboard(frame, mode):
-              if frame.get("width") != 1024 or not 680 <= frame.get("height", 0) <= 700:
+          def compact_window_reader(frame, minimum=680, maximum=700):
+              if frame.get("width") != 1024 or not minimum <= frame.get("height", 0) <= maximum:
                   return None
               height = frame["height"]
               rows = []
@@ -335,6 +335,14 @@ jobs:
 
               def exact(box, literals, floor=.50):
                   return sum(r[0] in literals for r in within(box, floor)) == 1
+
+              return within, exact
+
+          def compact_native_dashboard(frame, mode):
+              reader = compact_window_reader(frame)
+              if reader is None:
+                  return None
+              within, exact = reader
 
               def metric(label_box, value_box, literals, expected, icon=False):
                   labels = [r for r in within(label_box) if r[0] in literals]
@@ -372,7 +380,46 @@ jobs:
                   checks["input_output"] = ios == [(str(inp), str(out))]
               return checks
 
+          # Requests' numbers sit ABOVE their labels in this native window.
+          # Role-specific 0.30 exceptions are exact observed text, never a global floor.
+          def compact_native_drill(frame):
+              reader = compact_window_reader(frame, 681, 681)
+              if reader is None:
+                  return None
+              within, exact = reader
+              tokens, _, _, _, rows = TOTALS["history"]
+
+              def card(left, right, labels, expected, label_floor=.50):
+                  names = [r for r in within((left, 560, right, 598), label_floor) if r[0] in labels]
+                  nums = [r for r in within((left, 524, right, 563)) if re.fullmatch(r"[0-9]{1,3}", r[0], re.ASCII)]
+                  if len(names) != 1 or len(nums) != 1:
+                      return False
+                  label, value = names[0], nums[0]
+                  return (value[0] == str(expected) and abs(value[2] - label[2]) <= 25
+                          and 12 <= label[3] - value[3] <= 48)
+
+              return {
+                  "brand": exact((68, 3, 245, 50), {"TokenLedger", "L TokenLedger", "正 TokenLedger"}, .30),
+                  "requests": exact((79, 51, 130, 99), {"请求"}),
+                  "local_switch": exact((19, 112, 136, 158), {"本地机器", "1本地机器", "目 本地机器"}, .30),
+                  "selected_date": exact((249, 159, 405, 208), {"2026年9月4日", "白2026年9月4日"}, .30),
+                  "context_date": exact((839, 210, 928, 251), {"2026年9月4日"}),
+                  "request_granularity": exact((937, 210, 998, 251), {"逐次请求"}),
+                  "origin_banner": exact((22, 267, 287, 322), {
+                      "正在查看 9月4日 · 来自概览", "正在查看9月4日 来自概览", "前正在查看9月4日 来自概览"
+                  }, .30),
+                  "return_control_visible": exact((897, 269, 993, 320), {"返回今年"}),
+                  "matched_rows": card(25, 195, {"匹配行数", "匹配行数◎"}, rows, .30),
+                  "effective": card(215, 391, {"有效 Token"}, tokens),
+                  "records": card(414, 594, {"记录数"}, rows),
+                  "detail_table": exact((22, 632, 192, 679), {"明细记录"}, .30),
+              }
+
           def page_proof(result, mode):
+              if mode == "drill":
+                  compact = compact_native_drill(result)
+                  if compact is not None:
+                      return all(compact.values())
               if mode in ("today", "all", "year"):
                   compact = compact_native_dashboard(result, mode)
                   if compact is not None:
@@ -463,8 +510,42 @@ jobs:
               next(row for row in displaced["lines"] if row["text"] == "目 本地机器")["x"] = .44
               need(not page_proof(displaced, "year"), "native year fixture accepted local text in another region")
 
+          def compact_drill_self_test():
+              # Exact-role lines from the verified native screenshot of run 49246690103.
+              observed = json.loads(r"""{"width":1024,"height":681,"lines":[{"confidence":0.3,"h":0.021431,"text":"本地机器","w":0.0532062,"x":0.0503958,"y":0.7883716},{"confidence":0.3,"h":0.0265923,"text":"正 TokenLedger","w":0.112069,"x":0.0840517,"y":0.9442815},{"confidence":1,"h":0.0234604,"text":"请求","w":0.0301724,"x":0.0840517,"y":0.8768328},{"confidence":0.3,"h":0.0226537,"text":"白2026年9月4日","w":0.125,"x":0.25,"y":0.7152104},{"confidence":0.3,"h":0.0226537,"text":"前正在查看9月4日 来自概览","w":0.1788793,"x":0.0301724,"y":0.5566343},{"confidence":1,"h":0.0197354,"text":"2026年9月4日","w":0.075431,"x":0.825431,"y":0.643695},{"confidence":1,"h":0.0197354,"text":"逐次请求","w":0.0431034,"x":0.9224138,"y":0.643695},{"confidence":0.5,"h":0.0231321,"text":"返回今年","w":0.0545266,"x":0.9002584,"y":0.556459},{"confidence":1,"h":0.0355987,"text":"2","w":0.0172414,"x":0.0301724,"y":0.1747573},{"confidence":0.3,"h":0.0265306,"text":"匹配行数◎","w":0.0668103,"x":0.0301724,"y":0.1391586},{"confidence":1,"h":0.0366569,"text":"240","w":0.0452586,"x":0.2219828,"y":0.1774194},{"confidence":0.5,"h":0.0274887,"text":"有效 Token","w":0.064931,"x":0.2196897,"y":0.1383592},{"confidence":1,"h":0.0291262,"text":"2","w":0.012931,"x":0.4159483,"y":0.1812298},{"confidence":1,"h":0.0265306,"text":"记录数","w":0.0366379,"x":0.4116379,"y":0.1391586},{"confidence":0.3,"h":0.026393,"text":"明细记录","w":0.0775862,"x":0.0344828,"y":0.016129}]}""")
+              need(compact_native_drill(observed) is not None and page_proof(observed, "drill"),
+                   "native drill fixture: verified screenshot observations did not pass")
+
+              def edit(index, value, field="text"):
+                  frame = json.loads(json.dumps(observed))
+                  frame["lines"][index][field] = value
+                  return frame
+
+              for index, replacement in (
+                  (3, "白2026年9月5日"), (4, "前正在查看9月5日 来自概览"),
+                  (5, "2026年9月14日"), (6, "小时汇总"), (7, "返回总计"),
+                  (8, "3"), (9, "预计行数◎"), (10, "2400"), (10, "720"),
+                  (10, "240 I"), (11, "缓存合计"), (12, "20"), (14, "消费概览"),
+              ):
+                  need(not page_proof(edit(index, replacement), "drill"),
+                       "native drill fixture accepted wrong date, scope, label or KPI: " + replacement)
+              need(not page_proof(edit(10, .416, "x"), "drill"), "native drill accepted number in another card")
+              need(not page_proof(edit(10, .125, "y"), "drill"), "native drill accepted number underneath its label")
+              both = edit(10, "2")
+              both["lines"][12]["text"] = "240"
+              need(not page_proof(both, "drill"), "native drill accepted swapped effective and record counts")
+              duplicate = json.loads(json.dumps(observed))
+              duplicate["lines"].append(dict(duplicate["lines"][10], text="300"))
+              need(not page_proof(duplicate, "drill"), "native drill accepted conflicting in-card numbers")
+              moved_frame = dict(observed, height=700)
+              need(compact_native_drill(moved_frame) is None and not page_proof(moved_frame, "drill"),
+                   "native drill applied a 1024x681 proof outside the measured frame")
+              need(not page_proof({"width": 1024, "height": 681, "lines": []}, "drill"),
+                   "native drill fixture accepted blank screen")
+
           def self_test():
               compact_native_self_test()
+              compact_drill_self_test()
 
               def row(text, x=.05, y=.78, confidence=.99):
                   return {"text": text, "x": x, "y": y, "confidence": confidence}
@@ -531,6 +612,11 @@ jobs:
               exe = app / "Contents/MacOS/tokenledger"
               cli = app / "Contents/MacOS/tokenledger-cli"
               report = {k: {"status": "not_run"} for k in STATUSES}
+              report["navigation"] = {
+                  "heatmapDayEntry": {"status": "not_run", "reason": "No real click and accepted request frame yet"},
+                  "returnToOverview": {"status": "not_run", "reason": "After an accepted drill only"},
+                  "requestToSession": {"status": "not_run", "reason": "The fixture does not open a request row or session"}
+              }
               now = dt.datetime.now().astimezone()
               for status in ("historical", "dayDrill"):
                   report[status] = {"status": "not_verified", "reason": "primary Today gate has not passed"}
@@ -542,6 +628,9 @@ jobs:
                   (evidence / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
               def mark(key, status, reason):
                   report[key] = {"status": status, "reason": reason}
+                  save()
+              def navigation(key, status, reason):
+                  report["navigation"][key] = {"status": status, "reason": reason}
                   save()
               def call(cmd, timeout=15, env=None):
                   try:
@@ -584,7 +673,8 @@ jobs:
                               report["failedCapture"] = {"mode": mode, "window": pane, "isPassingEvidence": False,
                                   "imageSha256": hashlib.sha256(failed_image.read_bytes()).hexdigest(),
                                   "compactDashboardChecks": compact_native_dashboard(frame, mode)
-                                  if mode in ("today", "all", "year") else None}
+                                  if mode in ("today", "all", "year") else None,
+                                  "compactDrillChecks": compact_native_drill(frame) if mode == "drill" else None}
                               save()
                               raise Failure(f"Window not proven (blank/loading, unexpected UI or OCR mismatch): {mode}, {len(frame['lines'])} lines")
                           (evidence / ("failed-" + name + ".png")).unlink(missing_ok=True)
@@ -598,7 +688,8 @@ jobs:
                               "window": pane, "widthPx": frame["width"], "heightPx": frame["height"],
                               "imageSha256": hashlib.sha256(image.read_bytes()).hexdigest(),
                               "compactDashboardChecks": compact_native_dashboard(frame, mode)
-                              if mode in ("today", "all", "year") else None
+                              if mode in ("today", "all", "year") else None,
+                              "compactDrillChecks": compact_native_drill(frame) if mode == "drill" else None
                           }
                           save()
                           return
@@ -685,19 +776,28 @@ jobs:
                   try:
                       press("year")
                       prove_image("year-before-drill", "year")
+                      navigation("heatmapDayEntry", "pending", "Attempting the exact date control in the native window")
                       press("day")
                   except NoInput as error:
+                      navigation("heatmapDayEntry", "not_verified", str(error))
                       mark("dayDrill", "not_verified", str(error))
                       return
                   prove_image("history-drill", "drill")
+                  navigation("heatmapDayEntry", "passed", "Native date click and matching request screen: 2026-09-04, 240 effective tokens, 2 records")
                   try:
+                      navigation("returnToOverview", "pending", "Attempting the native Return to this year control")
                       press("return")
                   except NoInput as error:
+                      navigation("returnToOverview", "not_verified", str(error))
                       mark("dayDrill", "not_verified", "Historical frame was captured; return path was not exercised: " + str(error))
                       return
                   prove_image("year-after-return", "year")
+                  navigation("returnToOverview", "passed", "Actual Return action and visible overview totals; preset selection not independently proven")
                   mark("dayDrill", "passed", "Used exact 2026-09-04 heatmap control; 240 / 2 visible in requests, then the same overview totals were visible; selection state not independently proven")
               except (Failure, OSError, ValueError, TypeError, KeyError) as error:
+                  for key, state in report["navigation"].items():
+                      if state["status"] == "pending":
+                          navigation(key, "failed", str(error)[:750])
                   mark(active, "failed", str(error)[:750])
                   raise
               finally:
@@ -712,7 +812,7 @@ jobs:
           if __name__ == "__main__":
               if sys.argv[1:] == ["--self-test"]:
                   self_test()
-                  print("11 original and 33 compact native OCR cases passed; pure predicate replay, not a new native run")
+                  print("11 original, 33 compact dashboard and 20 compact drill OCR cases passed; pure predicate replay, not a new native run")
               else:
                   try:
                       main(*(Path(arg) for arg in sys.argv[1:]))
@@ -740,6 +840,8 @@ jobs:
               for key in ("nativeToday", "historical", "dayDrill"):
                   result = data[key]
                   summary.write(f"- **{key}**: {result['status']}. {result.get('reason', '')}\n")
+              for action, result in data.get("navigation", {}).items():
+                  summary.write(f"- **{action}**: {result['status']}. {result.get('reason', '')}\n")
               summary.write("\nSynthetic local fixture; no install/upgrade, signing, distribution or real-device claim.\n")
               gui = evidence / "gui-error.txt"
               if gui.is_file() and gui.stat().st_size:
