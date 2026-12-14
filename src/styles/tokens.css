@@ -420,6 +420,7 @@
   /* T10.150：两档常用正文字号收成令牌，替代散落的 13px / 15px 字面量。 */
   --font-size-md: 13px;
   --font-size-title: 14px;
+  --font-size-reading: 14px;
 
   /* Line-heights — tighter on display sizes, roomier on body (SF type ramp) */
   --leading-tight: 1.1;
@@ -440,6 +441,8 @@
   /* SF Pro system stack: native on macOS / iOS, gracefully falls back to
      Segoe UI Variable on Windows, system-ui on Linux/Android. */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI Variable", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  /* Explicit local Simplified Chinese families; no font download. */
+  --font-sans-zh: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", var(--font-sans);
   --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Inter", system-ui, "Helvetica Neue", Arial, sans-serif;
   --weight-regular: 400;
   --weight-medium: 500;
