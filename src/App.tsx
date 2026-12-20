@@ -122,9 +122,9 @@ function MainApp() {
   const [toastPaused, setToastPaused] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null);
   const confirmationResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
-  const showMessage = useCallback((type: ToastType, text: string) => {
+  const showMessage = useCallback((type: ToastType, text: string, options?: { transient?: boolean }) => {
     const id = ++toastSeqRef.current;
-    setToastQueue((current) => enqueueToast(current, { id, type, text }));
+    setToastQueue((current) => enqueueToast(current, { id, type, text, transient: options?.transient }));
   }, []);
   const setToastMessage = useCallback((next: ToastMessage | null) => {
     if (!next) {

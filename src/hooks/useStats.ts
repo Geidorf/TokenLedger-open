@@ -229,7 +229,7 @@ export function useStats({
 
   const triggerScan = useCallback(async () => {
     setBusy((p: any) => ({ ...p, scan: true }));
-    showMessage('info', t('statsMsg.scanning'));
+    showMessage('info', t('statsMsg.scanning'), { transient: true });
     try {
       const res = await invoke<{ message: string }>('refresh_scan');
       const completedAt = new Date();
@@ -250,7 +250,7 @@ export function useStats({
 
   const triggerSync = useCallback(async () => {
     setBusy((p: any) => ({ ...p, sync: true }));
-    showMessage('info', t('statsMsg.syncing'));
+    showMessage('info', t('statsMsg.syncing'), { transient: true });
     try {
       const res = await invoke<unknown>('sync_to_supabase');
       const uploadResult = res && typeof res === 'object'
@@ -310,7 +310,7 @@ export function useStats({
       return;
     }
     setBusy((p: any) => ({ ...p, wallpaper: true }));
-    showMessage('info', t('statsMsg.rendering'));
+    showMessage('info', t('statsMsg.rendering'), { transient: true });
     try {
       const res = await invoke<{ message: string; desktop: boolean; lockscreen: boolean; path: string }>('update_wallpaper', { target });
       const applied = target === 'desktop'

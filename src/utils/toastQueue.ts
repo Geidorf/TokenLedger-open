@@ -2,6 +2,8 @@ import type { ToastMessage, ToastType } from '../types';
 
 export interface QueuedToast extends ToastMessage {
   id: number;
+  /** 进行中的提示。同一操作的结果到达时直接替换，不排到它后面。 */
+  transient?: boolean;
 }
 
 /** 全局通知队列上限：1 条当前展示 + 最多 3 条待播，防止后台通知无限堆积。 */
@@ -30,6 +32,10 @@ export function enqueueToast(
   // 与当前展示的通知完全一致时仅刷新 id（重置计时），不重复排队。
   if (active.type === incoming.type && active.text === incoming.text) {
     return [incoming, ...rest];
+  }
+  // 扫描、同步这类进行中提示结束后，结果应立刻出现，不能再等它自己消失。
+  if (active.transient) {
+    return trimToastQueue([incoming, ...rest], limit);
   }
   // 待播队列里已有完全一致的通知，忽略重复入队。
   if (rest.some((item) => item.type === incoming.type && item.text === incoming.text)) {

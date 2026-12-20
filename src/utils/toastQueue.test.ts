@@ -49,6 +49,13 @@ describe('toastQueue', () => {
     expect(queue.map((item) => item.id)).toEqual([1, 4, 6, 5]);
   });
 
+  it('进行中的提示会被随后的结果直接替换', () => {
+    let queue: QueuedToast[] = [];
+    queue = enqueueToast(queue, { id: 1, type: 'info', text: '正在扫描本地日志', transient: true });
+    queue = enqueueToast(queue, { id: 2, type: 'success', text: '扫描完成，已发现 6 条新记录' });
+    expect(queue).toEqual([{ id: 2, type: 'success', text: '扫描完成，已发现 6 条新记录' }]);
+  });
+
   it('相同通知不重复堆积，旧 id token 不会误关新通知', () => {
     let queue: QueuedToast[] = [{ id: 1, type: 'warning', text: '配置待验证' }];
     queue = enqueueToast(queue, { id: 2, type: 'warning', text: '配置待验证' });
