@@ -132,7 +132,7 @@
   background: transparent;
   padding: 0 13px;
   color: var(--shell-control-fg);
-  font-size: var(--font-size-md);
+  font-size: var(--type-control);
   font-weight: var(--weight-regular);
   line-height: 1;
   white-space: nowrap;

@@ -57,7 +57,10 @@ import com.jeidorf.tokenledger.mobile.costMaskActionLabel
 import com.jeidorf.tokenledger.mobile.costMaskStateDescription
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.shouldStackDashboardHeroValues
+import com.jeidorf.tokenledger.mobile.ReportMetricMode
+import com.jeidorf.tokenledger.mobile.trendCoverage
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
+import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendLegend
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
@@ -81,6 +84,7 @@ import com.jeidorf.tokenledger.mobile.ResourceTextLookup
  * 格间只用发丝线分隔，不再有品牌光晕与盒中盒。主数字仍是唯一的 Token 口径切换入口，
  * 费用格仍是费用隐身开关；走势卡底部保留「查看趋势」行动行。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2HeroCard(
     palette: MobileV2Palette,
@@ -103,8 +107,9 @@ internal fun V2HeroCard(
     val peak = todayPeakLabel(stats)
     val actionLabel = todayTrendAction(peak).render(LocalContext.current.resources)
     val metricSlots = todayMetricStrip(stats)
+    val coverage = trendCoverage(comparison, stats.trends, ReportMetricMode.Tokens)
     Column(verticalArrangement = Arrangement.spacedBy(LedgerSpace.md)) {
-        HeroChangeLine(palette, tokenCapsule, baseline)
+        HeroChangeLine(palette, tokenCapsule, baseline, tokenDisplayMode)
         V2Card(palette, contentPadding = PaddingValues(0.dp)) {
             val tokenCell: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier.padding(LedgerSpace.lg), verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)) {
@@ -150,16 +155,26 @@ internal fun V2HeroCard(
             }
             HeroGridRule(palette)
             Box(Modifier.padding(horizontal = LedgerSpace.sm, vertical = LedgerSpace.xs)) {
-                TodayMetricStrip(palette, metricSlots, stacked = stackValues)
+                TodayMetricStrip(palette, metricSlots, stacked = stackValues) {
+                    onOpenInsights(InsightPane.Details)
+                }
             }
         }
         V2Card(palette, contentPadding = PaddingValues(start = LedgerSpace.md, end = LedgerSpace.md, top = LedgerSpace.md, bottom = LedgerSpace.xs)) {
-            // 桶粒度随范围变化（今日按小时、今年按月），标题不写「每日」。
-            Text(
-                LocalContext.current.resources.getString(R.string.hero_trend_title),
-                color = palette.muted,
-                style = LedgerType.caption
-            )
+            // 口径切到含缓存也没有缓存分桶。趋势单位与实虚线说明在图内即可读到。
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
+            ) {
+                Text(
+                    LocalContext.current.resources.getString(R.string.hero_trend_title),
+                    color = palette.text,
+                    style = LedgerType.titleM,
+                    modifier = Modifier.padding(end = LedgerSpace.sm)
+                )
+                V2TrendLegend(palette, coverage, modifier = Modifier.align(Alignment.CenterVertically))
+            }
             Spacer(Modifier.height(LedgerSpace.sm))
             V2TrendChart(
                 palette = palette,
@@ -185,15 +200,31 @@ private fun HeroGridRule(palette: MobileV2Palette) {
 }
 
 /** 卡片上方的一行变化说明：基线名 + 不带颜色的变化胶囊；无基线时只写「无自动基线」等说法。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HeroChangeLine(palette: MobileV2Palette, capsule: HeroChangeCapsule, baseline: String?) {
-    Row(
+private fun HeroChangeLine(
+    palette: MobileV2Palette,
+    capsule: HeroChangeCapsule,
+    baseline: String?,
+    mode: TokenDisplayMode
+) {
+    FlowRow(
         Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs),
         horizontalArrangement = Arrangement.spacedBy(LedgerSpace.sm)
     ) {
         if (baseline != null) {
-            Text(baseline, color = palette.muted, style = LedgerType.meta)
+            val caption = if (mode == TokenDisplayMode.All) {
+                LocalContext.current.resources.getString(R.string.hero_effective_baseline, baseline)
+            } else {
+                baseline
+            }
+            Text(
+                caption,
+                color = palette.muted,
+                style = LedgerType.meta,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
         }
         HeroChangeCapsuleView(palette, capsule)
     }
@@ -279,14 +310,13 @@ internal fun V2HeroCostToggle(
         .padding(horizontal = LedgerSpace.xs, vertical = LedgerSpace.hairline)
     Column(modifier = modifier, horizontalAlignment = horizontalAlignment) {
         V2HeroCostLabel(palette, isCostMasked)
+        // 保留单个可读的文本节点。字号放大或金额特别长时允许自然换行，不截去末位。
         Text(
             v2FormatMoney(context, totalCost, isCostMasked, currency),
             color = palette.text,
-            style = LedgerType.numM,
-            maxLines = 1,
-            softWrap = false
+            style = LedgerType.numM
         )
-        if (costCapsule != null && costCapsule.kind != HeroBaselineKind.NoAuto && costCapsule.kind != HeroBaselineKind.Missing) {
+        if (!isCostMasked && costCapsule != null && costCapsule.kind != HeroBaselineKind.NoAuto && costCapsule.kind != HeroBaselineKind.Missing) {
             HeroChangeCapsuleView(palette, costCapsule)
         }
     }
@@ -311,7 +341,7 @@ internal fun V2HeroCostLabel(palette: MobileV2Palette, isCostMasked: Boolean) {
 }
 
 @Composable
-private fun HeroChangeCapsuleView(palette: MobileV2Palette, capsule: HeroChangeCapsule) {
+internal fun HeroChangeCapsuleView(palette: MobileV2Palette, capsule: HeroChangeCapsule) {
     Row(
         // 最小高度而非固定高度：200% 字号下数字比 22dp 高，固定高度会把字上下裁掉（视觉审查 A1）。
         modifier = Modifier
@@ -341,10 +371,16 @@ private fun HeroChangeCapsuleView(palette: MobileV2Palette, capsule: HeroChangeC
 private fun TodayMetricStrip(
     palette: MobileV2Palette,
     slots: List<TodaySecondaryMetric?>,
-    stacked: Boolean
+    stacked: Boolean,
+    onOpenDetails: () -> Unit
 ) {
     // 三格标签与单位都在资源里（ADR-ARCH-280）。
     val metricRes = LocalContext.current.resources
+    val openRecords = metricRes.getString(R.string.hero_open_records)
+    fun Modifier.metricAction(metric: TodaySecondaryMetric): Modifier =
+        if (!metric.opensDetails) this else heightIn(min = LedgerSize.button)
+            .clip(RoundedCornerShape(LedgerRadius.sm))
+            .clickable(role = Role.Button, onClickLabel = openRecords, onClick = onOpenDetails)
     if (stacked) {
         Column(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             slots.filterNotNull().forEach { metric ->
@@ -352,8 +388,9 @@ private fun TodayMetricStrip(
                     label = metric.labelText(metricRes),
                     value = metric.valueText(metricRes),
                     palette = palette,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().metricAction(metric),
                     stacked = true,
+                    navigable = metric.opensDetails,
                     note = metric.noteText(metricRes)
                 )
             }
@@ -373,7 +410,8 @@ private fun TodayMetricStrip(
                         label = metric.labelText(metricRes),
                         value = metric.valueText(metricRes),
                         palette = palette,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).metricAction(metric),
+                        navigable = metric.opensDetails,
                         note = metric.noteText(metricRes)
                     )
                 }

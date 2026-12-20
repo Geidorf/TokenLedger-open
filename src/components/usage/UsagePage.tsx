@@ -1,36 +1,80 @@
 import type { ReactNode } from 'react';
-import type { CustomDateRange, RangeKey, StatsData } from '../../types';
+import type { CustomDateRange, DataScope, RangeKey, StatsData } from '../../types';
 import { usageSubLabel, type UsageSub } from '../../utils/usageNavigation';
 import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { rangeDisplayName } from '../../utils/rangeDisplay';
 import { usageConclusion } from './usageSummary';
-import { useT } from '../../i18n';
+import { t, useLang, useT } from '../../i18n';
+import { ArrowUpRight, CalendarDays, Repeat2 } from 'lucide-react';
+import { hasCloudCapability } from '../../utils/frontendContracts';
+import { overviewComparison } from '../dashboard/overviewComparison';
 import './usage-page.css';
 
-const percentOf = (value: number | null, unavailable: string) => (
-  value === null ? unavailable : `${(value * 100).toFixed(1)}%`
-);
-
-function Conclusion({ stats, range, customRange }: { stats: StatsData; range: RangeKey; customRange: CustomDateRange | null }) {
-  const conclusion = usageConclusion(stats);
-  const t = useT();
-  const delta = conclusion.deltaPercent;
-  // 这一行是一整句组合句：连词与句末标点也属于文案，所以每一段（含前导标点）都走词表。
+/** 比例只作视觉辅助；缺失、越界或来源不可证实时不画成 0%。 */
+function ShareRing({ ratio }: { ratio: number }) {
+  if (!(ratio >= 0 && ratio <= 1)) return null;
   return (
-    <p className="usage-conclusion" data-testid="usage-conclusion">
-      {rangeDisplayName(range, customRange)}{t('usage.summary.effectiveTokens')} <b>{formatTokens(conclusion.effectiveTokens)}</b>
-      {conclusion.deltaDirection === 'new' && <>{t('usage.summary.noBaseline')}</>}
-      {delta !== null && (
-        <>{t('usage.summary.vsPrevious')}<b className={delta > 0 ? 'is-up' : ''}>{delta > 0 ? '+' : ''}{delta.toFixed(1)}%</b></>
-      )}
-      {conclusion.leadTool && <>{t('usage.summary.leadShare', { tool: conclusion.leadTool.name })}<b>{(conclusion.leadTool.share * 100).toFixed(0)}%</b></>}
-      {t('usage.summary.cacheReuse')} <b>{percentOf(conclusion.cacheReuse, t('usage.summary.unavailable'))}</b>{t('usage.summary.cacheNote')}
-    </p>
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
+      <circle cx="10" cy="10" r="8" strokeOpacity=".18" />
+      <circle cx="10" cy="10" r="8" pathLength="100" strokeDasharray={`${ratio * 100} 100`} transform="rotate(-90 10 10)" />
+    </svg>
+  );
+}
+
+type ConclusionProps = Pick<UsagePageProps, 'range' | 'customRange' | 'scope' | 'onOpenLeadTool'> & { stats: StatsData };
+
+function Conclusion({ stats, range, customRange, scope, onOpenLeadTool }: ConclusionProps) {
+  const translate = useT();
+  const en = useLang() === 'en';
+  const { effectiveTokens, deltaPercent, deltaDirection, leadTool, cacheReuse } = usageConclusion(stats);
+  const { period, changesHidden, baselineUnverified } = overviewComparison(stats, range, scope);
+  const change = changesHidden ? null
+    : baselineUnverified ? t('trend.baselineMissing')
+    : deltaDirection === 'new' ? t('metrics.new')
+    : deltaDirection === 'flat' || (deltaPercent !== null && Math.abs(deltaPercent) < 0.05) ? t('metrics.flat')
+    : deltaPercent !== null && Number.isFinite(deltaPercent)
+      ? `${deltaPercent > 0 ? '+' : ''}${deltaPercent.toFixed(1)}%` : null;
+  const lead = leadTool && translate('usage.summary.leadCompact', {
+    tool: leadTool.name,
+    pct: (leadTool.share * 100).toFixed(0),
+  });
+  const canOpen = scope === 'local' || (scope === 'cloud' && hasCloudCapability(stats, 'entityDashboard'));
+  const leadHint = translate('usage.summary.openLead');
+  const leadContent = leadTool && <><ShareRing ratio={leadTool.share} /><span>{lead}</span></>;
+  return (
+    <div className="usage-summary">
+      <div className="usage-conclusion" data-testid="usage-conclusion">
+        <div className="usage-period">
+          <CalendarDays size={15} aria-hidden="true" />
+          <span>
+            {rangeDisplayName(range, customRange)}{en ? ' · ' : ''}{translate('logs.effectiveTokens')}
+            <b className={change ? 'usage-total' : undefined}> {formatTokens(effectiveTokens)}</b>
+          </span>
+          {change && <span>{period} <b className={baselineUnverified ? 'is-warning' : undefined}>{change}</b></span>}
+        </div>
+        {leadTool && (canOpen && onOpenLeadTool ? (
+          <button type="button" className="usage-open-lead" aria-label={`${lead} · ${leadHint}`} title={leadHint}
+            onClick={() => onOpenLeadTool('tool', leadTool.name)}>
+            {leadContent}<ArrowUpRight size={15} aria-hidden="true" />
+          </button>
+        ) : <b className="usage-lead">{leadContent}</b>)}
+        <div className="usage-reuse">
+          <Repeat2 size={15} aria-hidden="true" />
+          <span>{translate('usage.summary.cacheReuseLabel')} <b>{cacheReuse === null ? translate('logs.summary.unavailable') : `${(cacheReuse * 100).toFixed(1)}%`}</b></span>
+          <span className="usage-reuse-note">{translate('usage.summary.cacheExcluded')}</span>
+        </div>
+      </div>
+      <span className="usage-cost" title={translate('usage.summary.costNote')}>
+        <b>{formatEstimatedUsd(stats.summary.totalCost)}</b>{translate('logs.summary.cost')}
+      </span>
+    </div>
   );
 }
 
 export interface UsagePageProps {
   sub: UsageSub;
+  scope?: DataScope;
+  onOpenLeadTool?: (kind: 'tool', name: string) => void;
   stats: StatsData | null;
   range: RangeKey;
   customRange: CustomDateRange | null;
@@ -48,8 +92,7 @@ export interface UsagePageProps {
  * 子页只由侧栏二级入口切换（U-101），页内没有子标签；内容区以子页名称作可访问名称，
  * 顶栏面包屑的子页部分对读屏隐藏，两处不重复朗读。
  */
-export function UsagePage({ sub, stats, range, customRange, toolbar, overview, requests, sessions, allowances, reports }: UsagePageProps) {
-  const t = useT();
+export function UsagePage({ sub, stats, scope, onOpenLeadTool, range, customRange, toolbar, overview, requests, sessions, allowances, reports }: UsagePageProps) {
   const label = usageSubLabel(sub);
   return (
     <div className="usage-page">
@@ -57,12 +100,7 @@ export function UsagePage({ sub, stats, range, customRange, toolbar, overview, r
       <section id="usage-panel" className="usage-panel" aria-labelledby="usage-panel-title" data-sub={sub}>
         {toolbar}
         {sub === 'overview' && stats && (
-          <div className="usage-summary">
-            <Conclusion stats={stats} range={range} customRange={customRange} />
-            <span className="usage-cost" title={t('usage.summary.costNote')}>
-              <b>{formatEstimatedUsd(stats.summary.totalCost)}</b>{t('usage.summary.estimatedCost')}
-            </span>
-          </div>
+          <Conclusion stats={stats} range={range} customRange={customRange} scope={scope} onOpenLeadTool={onOpenLeadTool} />
         )}
         {sub === 'overview' && overview}
         {sub === 'requests' && requests}

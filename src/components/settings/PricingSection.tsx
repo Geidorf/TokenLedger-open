@@ -166,7 +166,7 @@ export function PricingSection(props: PricingSectionProps) {
   };
 
   return (
-    <SettingsSection id="pricing" title={t('pricing.section.title')}>
+    <SettingsSection id="pricing" saveMode="explicit" title={t('pricing.section.title')}>
       <PriceMigrationNotice />
       <div className="settings-group">
         <SettingsRow

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -185,7 +187,8 @@ internal fun V2TopBar(
     filtersActive: Boolean = false,
     onOpenFilters: (() -> Unit)? = null,
     identityColor: Color? = null,
-    scrolledUnder: Boolean = false
+    scrolledUnder: Boolean = false,
+    statusCaption: String? = statusText
 ) {
     val titleMaxLines = dashboardTitleMaxLines(LocalDensity.current.fontScale)
     val statusSlotHeight = with(LocalDensity.current) { 16.sp.toDp() }
@@ -193,6 +196,8 @@ internal fun V2TopBar(
     // R-67 修复 P1-2：状态文字不再参与这个判断——任何状态下筛选入口都在。
     val subtitleIsFilterEntry = showSubtitle && onOpenFilters != null
     val subtitleMaxLines = if (compact) Int.MAX_VALUE else 1
+    // 长筛选摘要不应把小屏正文挤出屏幕。保留完整文字与展开筛选操作，多于三行可滚动查看。
+    val subtitleViewport = with(LocalDensity.current) { 14.sp.toDp() * 3 + 4.dp }
     val motion = ledgerMotionEnabled(palette.isEInk)
     val chromeColor by animateColorAsState(
         targetValue = if (scrolledUnder) palette.tokens.chrome else palette.background,
@@ -245,7 +250,12 @@ internal fun V2TopBar(
                 letterSpacing = 0.2.sp,
                 maxLines = subtitleMaxLines,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .then(
+                        if (compact) Modifier.heightIn(max = subtitleViewport).verticalScroll(rememberScrollState())
+                        else Modifier
+                    )
             )
             if (subtitleIsFilterEntry) {
                 Spacer(Modifier.width(2.dp))
@@ -303,7 +313,14 @@ internal fun V2TopBar(
                 if (!showBack) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         onShare?.let {
-                            V2RoundIconButton(palette, Icons.Default.Share, stringResource(R.string.top_action_share_report), it)
+                            V2RoundIconButton(
+                                palette,
+                                Icons.Default.Share,
+                                if (loading) stringResource(R.string.top_action_share_after_update)
+                                else stringResource(R.string.top_action_share_report),
+                                it,
+                                enabled = !loading
+                            )
                             Spacer(Modifier.width(4.dp))
                         }
                         V2RoundIconButton(
@@ -328,8 +345,9 @@ internal fun V2TopBar(
                 )
             }
             // 固定槽避免 normal ↔ loading ↔ offline/error 切换改变顶栏测量高度。
-            // 刷新状态由底边进度条的 live region 朗读，槽内不重复显示「正在刷新数据」。
+            // 刷新提示只读一次：底边进度条朗读完整状态，状态槽只负责视觉提示。
             val stableStatus = statusText.takeUnless { loading }
+            val caption = if (loading && !showRefreshProgress) null else statusCaption
             val statusSemantics = if (stableStatus == null) {
                 Modifier.clearAndSetSemantics { }
             } else {
@@ -339,8 +357,12 @@ internal fun V2TopBar(
                 }
             }
             Text(
-                stableStatus ?: "\u00A0",
-                color = if (stableStatus == null) Color.Transparent else palette.amber,
+                caption ?: "\u00A0",
+                color = when {
+                    caption == null -> Color.Transparent
+                    loading -> palette.muted
+                    else -> palette.amber
+                },
                 fontSize = LedgerFont.caption,
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Medium,

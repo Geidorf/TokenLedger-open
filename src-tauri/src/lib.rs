@@ -63,6 +63,7 @@ mod scanner;
 mod session_analysis;
 mod settings;
 mod stable_hash;
+mod startup_lock;
 mod stats_query;
 // macOS 把数字写在菜单栏标题位，徽章只在 Windows / Linux 托盘上画；单测在所有平台都跑。
 #[cfg_attr(all(target_os = "macos", not(test)), allow(dead_code))]
@@ -701,6 +702,10 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 pub fn run() {
     let app_ctx = Arc::new(AppContext::new());
     let db_path = db::get_db_path(&app_ctx);
+    // 单实例插件要到 Builder 才注册。升级后的首次启动会在 init_db 里做迁移，
+    // 这时第二次启动如果直接打开账本，会在实例门出现之前撞上写锁。
+    let startup_lock =
+        startup_lock::acquire_startup_lock(&db_path, startup_lock::STARTUP_LOCK_WAIT);
     // A ledger too damaged to open is rebuilt from the rows that still read
     // (local-backup-v1 §6), but only in setup: a second launch must not move
     // the files a running instance still has open. Anything else stays fatal.
@@ -717,9 +722,9 @@ pub fn run() {
             true
         }
         Err(e) => {
-            report_fatal(&format!(
-                "数据库初始化失败: {e}\n路径: {db_path}\n\n请确认该文件未被其他程序（如旧版 server.js）占用。",
-                db_path = db_path.display()
+            report_fatal(&startup_lock::database_busy_message(
+                &e.to_string(),
+                &db_path,
             ));
             return;
         }
@@ -856,6 +861,9 @@ pub fn run() {
                     init_local_cache(&db_path);
                 }
             }
+            // 单实例门已经建立，启动期的账本重活也做完了。此后再启动的进程
+            // 会由插件移交，不必继续占着启动锁。
+            drop(startup_lock);
             // macOS: back the transparent window (see tauri.macos.conf.json,
             // which sets transparent + Overlay titlebar) with a native
             // NSVisualEffect material so the chrome reads as frosted glass.

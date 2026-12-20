@@ -211,7 +211,7 @@ function WidgetContentGroup(props: ContentGroupProps) {
 export function WidgetSection(props: WidgetSectionProps) {
   const { appSettings, busy } = props;
   return (
-    <SettingsSection id="widget" title={t('widgetSection.section.title')}>
+    <SettingsSection id="widget" saveMode="automatic" title={t('widgetSection.section.title')}>
       <SettingsCard
         title={t('widgetSection.popover.cardTitle')}
         description={t('widgetSection.popover.cardDescription')}

@@ -61,4 +61,19 @@ class DetailListSummaryTest {
         )!!
         assertNull(result.cacheReuseRate)
     }
+
+    @Test
+    fun verifiedZeroReuseIsNotAnUnknownRate() {
+        val noReads = split.copy(cacheReadTokens = 0, cacheWriteTokens = split.cachedTokens)
+        assertEquals("0%", detailListSummary(page(noReads), TokenDisplayMode.All)?.cacheReuseRate)
+    }
+
+    @Test
+    fun allModeDoesNotWrapIntoNegativeTokens() {
+        val extreme = split.copy(inputTokens = Long.MAX_VALUE, outputTokens = 0, cachedTokens = 1)
+        val result = detailListSummary(page(extreme), TokenDisplayMode.All)!!
+        assertEquals("412", result.recordCount)
+        assertEquals(v2FormatTokens(Long.MAX_VALUE), result.tokenCount)
+        assertEquals(TokenDisplayMode.All, result.tokenMode)
+    }
 }

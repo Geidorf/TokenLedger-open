@@ -6,6 +6,7 @@ import { t, useLang } from '../../i18n';
 interface SettingsSectionProps {
   id: string;
   title: string;
+  saveMode?: "automatic" | "wallpaper" | "explicit";
   children: React.ReactNode;
 }
 
@@ -14,11 +15,19 @@ interface SettingsSectionProps {
  * its own cards/groups so we can mix rows, info cards, disclosures and danger
  * zones without forcing everything through one row container.
  */
-export function SettingsSection({ id, title, children }: SettingsSectionProps) {
+const SETTINGS_SAVE_MESSAGES = {
+  automatic: 'settingsTab.saveAutomatic',
+  wallpaper: 'settingsTab.saveWallpaper',
+  explicit: 'settingsTab.saveExplicit',
+} as const;
+
+export function SettingsSection({ id, title, saveMode, children }: SettingsSectionProps) {
+  useLang();
   const titleId = `settings-${id}-title`;
   return (
     <section className="settings-section" id={`settings-${id}`} tabIndex={-1} aria-labelledby={titleId}>
       <h2 className="settings-section-title" id={titleId}>{title}</h2>
+      {saveMode && <p className="settings-save-note">{t(SETTINGS_SAVE_MESSAGES[saveMode])}</p>}
       {children}
     </section>
   );

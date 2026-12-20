@@ -659,11 +659,35 @@ pub(super) fn open_query_connection(
 
 type QueryBreakdown = (HashMap<i64, String>, HashMap<i64, ContextSize>);
 
-pub(super) fn query_provider_and_context(conn: &Connection) -> Result<QueryBreakdown, String> {
-    let mut stmt = conn
-        .prepare("SELECT id,provider,context FROM main.gateway_rows")
-        .map_err(|error| error.to_string())?;
-    let mut rows = stmt.query([]).map_err(|error| error.to_string())?;
+pub(super) fn query_provider_and_context(
+    conn: &Connection,
+    bounded_rows: Option<&[super::StatRow]>,
+) -> Result<QueryBreakdown, String> {
+    let mut stmt;
+    let mut rows = if let Some(storage_rows) = bounded_rows {
+        // read_local_rows_on orders by stored timestamp DESC, id DESC. Bound
+        // decoding before timezone conversion. Include both ends: multiple
+        // providers can have requests in the same second.
+        let mut gateway = storage_rows.iter().filter(|row| row.id < 0);
+        let Some(latest) = gateway.next() else {
+            return Ok(QueryBreakdown::default());
+        };
+        let earliest = gateway.next_back().unwrap_or(latest);
+        stmt = conn
+            .prepare(
+                "SELECT id,provider,context FROM main.gateway_rows
+                 WHERE timestamp BETWEEN ?1 AND ?2",
+            )
+            .map_err(|error| error.to_string())?;
+        stmt.query([&earliest.timestamp, &latest.timestamp])
+    } else {
+        // All history: avoid evaluating a redundant predicate for every row.
+        stmt = conn
+            .prepare("SELECT id,provider,context FROM main.gateway_rows")
+            .map_err(|error| error.to_string())?;
+        stmt.query([])
+    }
+    .map_err(|error| error.to_string())?;
     let mut providers = HashMap::new();
     let mut contexts = HashMap::new();
     while let Some(row) = rows.next().map_err(|error| error.to_string())? {

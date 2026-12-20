@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -50,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.FilterAltOff
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -127,6 +130,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.hero.V2HeroCard
+import com.jeidorf.tokenledger.mobile.ui.hero.hasEmptyUsageFilter
+import com.jeidorf.tokenledger.mobile.ui.hero.render as renderUsageCaption
+import com.jeidorf.tokenledger.mobile.ui.hero.usageStatusCaption
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationBar
@@ -414,6 +420,14 @@ internal fun LedgerDashboardV2Screen(
                     val entityLabel = entityDescriptor?.label ?: state.entity?.id
                         ?: stringResource(R.string.entity_drill_down)
                     val querySummary = dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources))
+                    // 用量汇总的旧帧不能被误认为路由或额度的刷新状态。
+                    val showUsageStatus = !showSettings && (entityMode || destination == MobileDestination.Usage)
+                    val usageStatus = if (showUsageStatus) {
+                        v2TopStatus(state, displayedData)?.render(LocalContext.current.resources)
+                    } else {
+                        null
+                    }
+                    val statusResources = LocalContext.current.resources
                     V2TopBar(
                         palette = palette,
                         title = v2TopBarTitle(
@@ -428,8 +442,18 @@ internal fun LedgerDashboardV2Screen(
                         ),
                         compact = layoutMode == DashboardLayoutMode.Compact,
                         loading = state.dashboardLoading,
-                        statusText = v2TopStatus(state, displayedData)?.render(LocalContext.current.resources),
-                        showRefreshProgress = state.dashboardLoading && displayedData != null,
+                        statusText = if (state.dashboardLoading && displayedData != null && usageStatus != null) {
+                            statusResources.getString(R.string.top_status_still_previous, usageStatus)
+                        } else {
+                            usageStatus
+                        },
+                        statusCaption = usageStatusCaption(
+                            state,
+                            displayedData,
+                            usageStatus,
+                            layoutMode == DashboardLayoutMode.Compact
+                        )?.renderUsageCaption(statusResources),
+                        showRefreshProgress = showUsageStatus && state.dashboardLoading && displayedData != null,
                         showBack = showSettings || entityMode,
                         onBack = { if (showSettings) showSettings = false else onBack() },
                         onRefresh = onRefresh,
@@ -571,7 +595,8 @@ internal fun LedgerDashboardV2Screen(
         }
         if (showSharePoster) {
             SharePosterSheet(
-                stats = displayedData,
+                // 切换查询后可能仍显示旧筛选的结果，不能作为新报表的分享数据。
+                stats = state.visibleData.takeUnless { state.dashboardLoading },
                 range = state.query.range,
                 appearance = appearance,
                 onRangeChange = onRangeChange,
@@ -864,6 +889,8 @@ internal fun V2DestinationContent(
                                 onOpenQuota,
                                 onOpenTool,
                                 onRequestCustomRange,
+                                onSearchChange,
+                                onClearFilters,
                                 onRefresh,
                                 // 双栏时右栏就是完整的来源，左栏不再重复「主要来源」前几名。
                                 showSources = companionPane != InsightPane.Sources
@@ -940,7 +967,13 @@ internal fun V2DestinationStateShell(
             }
             MobileDestination.Routing, MobileDestination.Quota, MobileDestination.Me -> Unit
         }
-        Box(Modifier.fillMaxWidth().weight(1f)) { content() }
+        // 错误说明和接入步骤可能超过小屏剩余高度，不能把重试和清除按钮裁掉。
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center
+            ) { content() }
+        }
     }
 }
 
@@ -956,6 +989,8 @@ internal fun LazyListScope.v2OverviewItems(
     onOpenQuota: () -> Unit,
     onOpenTool: (String) -> Unit,
     onRequestCustomRange: () -> Unit,
+    onSearchChange: (String?) -> Unit = {},
+    onClearFilters: () -> Unit = {},
     onRefresh: () -> Unit = {},
     showSources: Boolean = true
 ) {
@@ -973,10 +1008,39 @@ internal fun LazyListScope.v2OverviewItems(
         return
     }
 
-    item(key = "overview-hero", contentType = "hero") {
+    val emptyFilter = hasEmptyUsageFilter(state, stats)
+    if (emptyFilter) {
+        item(key = "overview-empty-filter", contentType = "empty") {
+            val hasSearch = !state.query.search.isNullOrBlank()
+            val facets = state.query.machines.isNotEmpty() || state.query.tools.isNotEmpty() ||
+                state.query.models.isNotEmpty()
+            V2EmptyState(
+                palette = palette,
+                icon = Icons.Default.FilterAltOff,
+                title = stringResource(R.string.dashboard_no_match_title),
+                body = stringResource(
+                    when {
+                        hasSearch && facets -> R.string.dashboard_empty_filter_search_and_facets
+                        hasSearch -> R.string.dashboard_empty_filter_search
+                        else -> R.string.dashboard_empty_filter_facets
+                    }
+                ),
+                primary = if (hasSearch) {
+                    V2EmptyAction(stringResource(R.string.dashboard_remove_search)) { onSearchChange(null) }
+                } else {
+                    V2EmptyAction(stringResource(R.string.dashboard_adjust_filters), onClick = onFilter)
+                },
+                secondary = if (facets) {
+                    V2EmptyAction(stringResource(R.string.dashboard_clear_all_filters), onClick = onClearFilters)
+                } else {
+                    null
+                }
+            )
+        }
+    } else item(key = "overview-hero", contentType = "hero") {
         V2HeroCard(palette, stats, tokenDisplayMode, onTokenDisplayModeChange, onOpenInsights)
     }
-    if (showSources) item(key = "overview-tools", contentType = "chart") {
+    if (showSources && !emptyFilter) item(key = "overview-tools", contentType = "chart") {
         V2ToolDistributionCard(
             palette = palette,
             stats = stats,
@@ -1090,7 +1154,7 @@ internal fun LazyListScope.v2InsightsItems(
                 }
             }
             item(key = "insights-detail-search", contentType = "controls") {
-                V2DetailSearch(palette, state.query.search, onSearchChange)
+                V2DetailSearch(palette, state.query.search, stats.detailsPage?.granularity ?: "hour", onSearchChange)
             }
             val details = stats.detailsPage?.items ?: stats.history
             val listSummary = detailListSummary(stats.detailsPage, tokenDisplayMode)

@@ -90,7 +90,8 @@ internal data class TodaySecondaryMetric(
     val slot: HeroMetricSlot,
     val value: String,
     val unit: HeroUnit? = null,
-    val notes: List<HeroMetricNote> = emptyList()
+    val notes: List<HeroMetricNote> = emptyList(),
+    val opensDetails: Boolean = false
 ) {
     fun labelText(res: Resources): String = res.getString(
         when (slot) {
@@ -301,7 +302,8 @@ private fun recordMetric(stats: StatsData): TodaySecondaryMetric =
     TodaySecondaryMetric(
         HeroMetricSlot.Records,
         v2FormatNumber(stats.summary.totalRequests),
-        notes = listOfNotNull(recordNote(stats))
+        notes = listOfNotNull(recordNote(stats)),
+        opensDetails = true
     )
 
 private fun recordNote(stats: StatsData): HeroMetricNote? {

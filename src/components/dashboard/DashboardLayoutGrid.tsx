@@ -32,6 +32,21 @@ const WIDTH_SHORT: Record<DashboardCardWidth, string> = {
   third: '⅓',
 };
 
+// WebKit 在懒加载的卡片内容后到时不一定会重新计算 :has(:empty)。
+// 只监听单个 body 的直接子节点，不能让一次图表内部重绘触发整屏卡片扫描。
+function observeCardBody(body: HTMLDivElement | null) {
+  const card = body?.parentElement;
+  if (!body || !card) return;
+  const mark = () => card.toggleAttribute('data-empty', body.childElementCount === 0);
+  mark();
+  const observer = new MutationObserver(mark);
+  observer.observe(body, { childList: true });
+  return () => {
+    observer.disconnect();
+    card.removeAttribute('data-empty');
+  };
+}
+
 /**
  * 概览卡片网格。查看时只排卡片；编辑时每张卡片上方多一条工具条：拖动手柄、宽度、显隐。
  * 手柄两种用法：鼠标或触控按住拖动；键盘聚焦后按空格或回车拿起，方向键移动，再按一次放下，Esc 放回原处。
@@ -62,8 +77,13 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
     activeDragCleanupRef.current?.();
   }, []);
   // 「至少保留一张」按当前真有内容的可见卡片算：热力图在短范围、Context 没有网关构成时都不渲染。
-  const contents = new Map(cards.map(item => [item.id, renderCard(item.id)]));
-  const shownCount = cards.filter(item => item.visible && contents.get(item.id) !== null).length;
+  const contents = new Map<DashboardCardId, ReactNode>();
+  for (const item of cards) {
+    if (!item.visible) continue;
+    const content = renderCard(item.id);
+    if (content != null) contents.set(item.id, content);
+  }
+  const shownCount = contents.size;
 
   const order = cards.map(item => item.id);
   const orderKey = cards.map(item => `${item.id}:${item.visible ? 1 : 0}:${item.width}`).join('|');
@@ -187,23 +207,6 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
 
     return clearInFlight;
   }, [editing, orderKey]);
-
-  // 卡片组件自己判断没内容时什么都不渲染（如时段规律、懒加载中的预算），查看时不留空格子。
-  // 用脚本标记而不用 CSS :has(:empty)：WebKit 在内容后到时不会重新计算 :has。
-  useLayoutEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    const mark = () => {
-      grid.querySelectorAll<HTMLElement>(':scope > [data-layout-card]').forEach(card => {
-        const body = card.querySelector(':scope > .dashboard-layout-card-body');
-        card.toggleAttribute('data-empty', !!body && body.childElementCount === 0);
-      });
-    };
-    mark();
-    const observer = new MutationObserver(mark);
-    observer.observe(grid, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, []);
 
   const translate = useT();
   const labelOf = (id: DashboardCardId) => DASHBOARD_CARDS[id].label;
@@ -363,7 +366,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
   return (
     <div className="dashboard-layout" data-editing={editing || undefined}>
       <div ref={gridRef} className="dashboard-layout-grid" role={editing ? 'list' : undefined} aria-label={editing ? translate('layoutGrid.gridLabel') : undefined}>
-        {cards.map(item => {
+        {cards.map((item, index) => {
           const { id } = item;
           const content = contents.get(id) ?? null;
           if (!editing && (!item.visible || content === null)) return null;
@@ -371,7 +374,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
           const widths = DASHBOARD_CARDS[id].widths;
           const lastVisible = item.visible && content !== null && shownCount <= 1;
           return (
-            <div key={id} className="dashboard-layout-card" data-layout-card={id} data-width={item.width}
+            <div key={id} className="dashboard-layout-card" tabIndex={editing ? undefined : -1} data-layout-card={id} data-width={item.width}
               data-hidden={!item.visible || undefined} data-dragging={draggingId === id || undefined}
               data-grabbed={grabbed?.id === id || undefined}
               data-drop={dropTarget?.id === id ? (dropTarget.after ? 'after' : 'before') : undefined}
@@ -390,6 +393,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                     onBlur={() => handleBlur(id)}
                   >
                     <GripVertical aria-hidden="true" />
+                    <b className="overview-card-position" aria-hidden="true">{index + 1}</b>
                     <span>{label}</span>
                   </button>
                   {item.visible && widths.length > 1 && (
@@ -422,7 +426,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                 ? <p className="dashboard-layout-note">{translate('layoutGrid.hiddenNote')}</p>
                 : content === null
                   ? <p className="dashboard-layout-note">{emptyNote(id)}</p>
-                  : <div className="dashboard-layout-card-body" inert={editing || undefined}>{content}</div>}
+                  : <div ref={observeCardBody} className="dashboard-layout-card-body" inert={editing || undefined}>{content}</div>}
             </div>
           );
         })}

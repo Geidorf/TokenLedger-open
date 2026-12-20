@@ -1,5 +1,6 @@
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, Undo2, X } from 'lucide-react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
+import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKind, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
 import { colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
@@ -17,6 +18,8 @@ import type { SessionAnalysisRecord } from '../types/sessionAnalysis';
 import { ContextComposition } from './usage/ContextComposition';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
 import '../styles/overviewDrill.css';
+import './usage/detailFilters.css';
+import { REQUESTS_CSV_MAX_ROWS } from '../utils/requestsCsv';
 import { getLang, t, useLang } from '../i18n';
 
 type SessionCopyState = {
@@ -253,7 +256,9 @@ const LogRow = memo(function LogRow({
               <div><span>{t('logs.detail.source')}</span><strong>{t(recordSourceLabelKey(log))}</strong></div>
               {log.provider && <div className="log-detail-wide"><span>{t('logs.detail.provider')}</span><code title={log.provider}>{log.provider}</code></div>}
               <div className="log-detail-wide"><span>{t('logs.detail.modelId')}</span><code title={log.model}>{log.model}</code></div>
-              <div className="log-detail-wide"><span>Session ID</span><code title={log.sessionId || '—'}>{log.sessionId || '—'}</code></div>
+              {scope === 'local' && (
+                <div className="log-detail-wide"><span>Session ID</span><code title={log.sessionId || '—'}>{log.sessionId || '—'}</code></div>
+              )}
               <div className="log-detail-wide"><span>{t('logs.detail.fullTime')}</span><code title={log.timestamp}>{log.timestamp}</code></div>
               <ContextComposition log={log} />
             </div>
@@ -268,7 +273,7 @@ const LogRow = memo(function LogRow({
               </span>
               {scope !== 'local' && log.sessionId && <span className="text-xs text-muted">{t('logs.analyzeElsewhere')}</span>}
               {isEstimatedLogItem(log) && <span className="estimated-badge">{t('logs.estimated')}</span>}
-              {log.sessionId && (
+              {scope === 'local' && log.sessionId && (
                 (() => {
                   const isSessionCopying = sessionCopyStatus === 'copying';
                   const isSessionCopyFailed = sessionCopyStatus === 'failed';
@@ -317,6 +322,139 @@ const LogRow = memo(function LogRow({
   );
 });
 
+// 草稿留在输入组件内，打字、中文组词都不用遍历已加载的明细行。
+function DetailSearch({
+  search, scope, loading, onFilterChange,
+}: Pick<LogsTableProps, 'scope' | 'loading' | 'onFilterChange'> & { search: string }) {
+  const [draft, setDraft] = useState(search);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const composing = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  const detailSearch = detailActionCopy('search', loading);
+  const change = useRef(onFilterChange);
+  change.current = onFilterChange;
+
+  useEffect(() => {
+    setDraft(search);
+    return () => window.clearTimeout(timer.current);
+  }, [search]);
+
+  const apply = (value: string) => {
+    window.clearTimeout(timer.current);
+    if (value !== search) change.current('search', value);
+  };
+
+  const edit = (value: string) => {
+    setDraft(value);
+    window.clearTimeout(timer.current);
+    if (!composing.current && value !== search) {
+      timer.current = window.setTimeout(() => apply(value), 300);
+    }
+  };
+
+  const cloudFields = scope === 'cloud'
+    ? [t('logs.col.tool'), t('logs.col.model'), t('logs.col.machine')].join(t('multiselect.joiner'))
+    : null;
+  return (
+    <form
+      className="detail-search-control"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!composing.current) apply(draft);
+      }}
+    >
+      <span className="detail-filter-label">{t('logs.search.title')}</span>
+      <div className="detail-search-input">
+        <Search className="h-4 w-4" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          value={draft}
+          maxLength={256}
+          placeholder={cloudFields ?? t('logs.search.placeholder')}
+          aria-label={cloudFields
+            ? t('multiselect.triggerAria', { label: t('logs.search.title'), summary: cloudFields })
+            : t('logs.search.inputAria')}
+          onCompositionStart={() => {
+            composing.current = true;
+            window.clearTimeout(timer.current);
+          }}
+          onCompositionEnd={(event) => {
+            composing.current = false;
+            edit(event.currentTarget.value);
+          }}
+          onChange={(event) => edit(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            // 部分 WebView 先结束组词再派发确认键，此时只有 229 能区分选字与提交。
+            if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              apply(draft);
+            } else if (event.key === 'Escape' && draft !== search) {
+              event.preventDefault();
+              event.stopPropagation();
+              edit(search);
+            }
+          }}
+        />
+        {draft && (
+          <button
+            type="button"
+            aria-label={t('logs.search.clear')}
+            onClick={() => {
+              composing.current = false;
+              setDraft('');
+              apply('');
+              inputRef.current?.focus();
+            }}
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
+        <button
+          type="submit"
+          className="detail-search-submit"
+          disabled={loading || draft === search}
+          aria-label={detailSearch.ariaLabel}
+          title={detailSearch.ariaLabel}
+          aria-busy={detailSearch.busy || undefined}
+        >
+          {detailSearch.label}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function AppliedFilters({
+  filters, loading, onFilterChange,
+}: Pick<LogsTableProps, 'filters' | 'loading' | 'onFilterChange'>) {
+  const dimensions = [
+    ['tools', t('logs.col.tool'), filters.tools],
+    ['models', t('logs.col.model'), filters.models],
+    ['machines', t('logs.col.machine'), filters.machines],
+    ['providers', t('logs.account.label'), filters.providers ?? []],
+    ['search', t('logs.search.title'), filters.search ? [filters.search] : []],
+  ] as const;
+  return (
+    <div className="detail-recovery-filters tl-scrollbar" role="group" aria-label={t('logs.filter.aria')}>
+      {dimensions.map(([key, label, values]) => values.map((value) => (
+        <button
+          key={`${key}:${value}`}
+          type="button"
+          className="detail-recovery-chip"
+          aria-label={`${t('logs.filter.clear')} · ${t('multiselect.triggerAria', { label, summary: value })}`}
+          disabled={loading}
+          onClick={() => onFilterChange(key, key === 'search' ? '' : values.filter((item) => item !== value))}
+        >
+          <span>{label}</span>
+          <bdi>{value}</bdi>
+          <X size={14} aria-hidden="true" />
+        </button>
+      )))}
+    </div>
+  );
+}
+
 export function LogsTable({
   details,
   filters,
@@ -341,16 +479,17 @@ export function LogsTable({
   scanBusy = false,
 }: LogsTableProps) {
   useLang();
+  const exportHintId = useId();
   const { effective } = useTheme();
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [analysisRecord, setAnalysisRecord] = useState<SessionAnalysisRecord | null>(null);
   const [sessionCopyState, setSessionCopyState] = useState<SessionCopyState | null>(null);
-  const [searchDraft, setSearchDraft] = useState(filters.search);
+  const [searchRevision, setSearchRevision] = useState(0);
+  const filterPanelRef = useRef<HTMLElement>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const tableScrollCueRef = useRef<HTMLButtonElement>(null);
   const [hasMoreTableColumns, setHasMoreTableColumns] = useState(false);
-  const debounceTimerRef = useRef<number | null>(null);
 
   useEffect(() => { setAnalysisRecord(null); }, [scope]);
 
@@ -377,41 +516,13 @@ export function LogsTable({
     },
   }), []);
 
-  useEffect(() => {
-    setSearchDraft(filters.search);
-  }, [filters.search]);
-
-  useEffect(() => {
-    if (searchDraft === filters.search) {
-      if (debounceTimerRef.current !== null) {
-        window.clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-      return;
-    }
-
-    debounceTimerRef.current = window.setTimeout(() => {
-      onFilterChange('search', searchDraft);
-      debounceTimerRef.current = null;
-    }, 300);
-
-    return () => {
-      if (debounceTimerRef.current !== null) {
-        window.clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-    };
-  }, [searchDraft, filters.search, onFilterChange]);
-
-  const handleImmediateSearch = (value: string) => {
-    if (debounceTimerRef.current !== null) {
-      window.clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-    if (value !== filters.search) {
-      onFilterChange('search', value);
-    }
+  const clearFilters = () => {
+    // 有未提交的草稿时，已应用的 search 可能本来就是空字符串。显式重置输入与计时器。
+    setSearchRevision((revision) => revision + 1);
+    filterPanelRef.current?.focus();
+    onClearFilters();
   };
+
   useEffect(() => {
     const element = tableWrapRef.current;
     if (!element) {
@@ -460,6 +571,16 @@ export function LogsTable({
     event.preventDefault();
     scrollTableColumnsForward();
   };
+  const removeFilter: LogsTableProps['onFilterChange'] = (key, value) => {
+    if (key === 'search') setSearchRevision((revision) => revision + 1);
+    filterPanelRef.current?.focus();
+    onFilterChange(key, value);
+  };
+  const exportCount = details?.totalCount ?? 0;
+  const truncated = exportCount > REQUESTS_CSV_MAX_ROWS;
+  const exportScope = t(truncated ? 'logs.details.exportLimit' : 'logs.details.exportAll', {
+    rows: formatNum(Math.min(exportCount, REQUESTS_CSV_MAX_ROWS)),
+  });
   const accountFilter = filters.providers ?? [];
   const activeFilterCount = filters.tools.length + filters.models.length + filters.machines.length + accountFilter.length + (filters.search ? 1 : 0);
   // Same-view collision-shift for the tool dot: ranked by each tool's summed
@@ -482,7 +603,6 @@ export function LogsTable({
   const summaryOutputSpeed = summary?.timedRequests ? outputTokensPerSecond(summary.timedOutputTokens, summary.timedLatencyMs) : null;
   const granularityLabel = detailGranularityLabel(details);
   const detailRetry = detailActionCopy('retry', loading);
-  const detailSearch = detailActionCopy('search', loading);
   const detailLoadMore = detailActionCopy('loadMore', loadingMore);
 
   return (
@@ -523,7 +643,13 @@ export function LogsTable({
         </div>
       )}
 
-      <section className={`panel detail-filter-panel${mobileFiltersOpen ? ' is-mobile-filters-open' : ''}`} aria-label={t('logs.filter.aria')} aria-busy={loading || undefined}>
+      <section
+        ref={filterPanelRef}
+        tabIndex={-1}
+        className={`panel detail-filter-panel${mobileFiltersOpen ? ' is-mobile-filters-open' : ''}`}
+        aria-label={t('logs.filter.aria')}
+        aria-busy={loading || undefined}
+      >
         <div className="detail-filter-heading">
           <div>
             <div className="panel-title">
@@ -547,7 +673,7 @@ export function LogsTable({
             <button
               className="ghost-inline"
               type="button"
-              onClick={onClearFilters}
+              onClick={clearFilters}
               disabled={activeFilterCount === 0 || loading}
             >
               <RotateCcw className="h-4 w-4" />
@@ -577,54 +703,21 @@ export function LogsTable({
             disabled={loading}
             onChange={(values) => onFilterChange('machines', values)}
           />
-          <form
-            className="detail-search-control"
-            onSubmit={(event) => {
-              event.preventDefault();
-              handleImmediateSearch(searchDraft);
-            }}
-          >
-            <span className="detail-filter-label">{t('logs.search.title')}</span>
-            <div className="detail-search-input">
-              <Search className="h-4 w-4" aria-hidden="true" />
-              <input
-                value={searchDraft}
-                maxLength={256}
-                placeholder={t('logs.search.placeholder')}
-                aria-label={t('logs.search.inputAria')}
-                onChange={(event) => setSearchDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    handleImmediateSearch(searchDraft);
-                  }
-                }}
-              />
-              {searchDraft && (
-                <button
-                  type="button"
-                  aria-label={t('logs.search.clear')}
-                  onClick={() => {
-                    setSearchDraft('');
-                    handleImmediateSearch('');
-                  }}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-              <button
-                type="submit"
-                className="detail-search-submit"
-                disabled={loading || searchDraft === filters.search}
-                aria-label={detailSearch.ariaLabel}
-                title={detailSearch.ariaLabel}
-                aria-busy={detailSearch.busy || undefined}
-              >
-                {detailSearch.label}
-              </button>
-            </div>
-          </form>
+          <DetailSearch
+            key={`${scope}:${searchRevision}`}
+            scope={scope}
+            search={filters.search}
+            loading={loading}
+            onFilterChange={onFilterChange}
+          />
         </div>
+        {!!details?.items.length && activeFilterCount > accountFilter.length && (
+          <AppliedFilters
+            filters={{ ...filters, providers: [] }}
+            loading={loading}
+            onFilterChange={removeFilter}
+          />
+        )}
         {accountFilter.length > 0 && (
           <div className="detail-account-filter" role="group" aria-label={t('logs.account.aria')}>
             <span className="detail-filter-label">{t('logs.account.label')}</span>
@@ -650,7 +743,7 @@ export function LogsTable({
       {summary && (
         <div className="details-summary" aria-live="polite">
           <div>
-            <span>{t('logs.summary.matched')}</span>
+            <span>{t('logs.details.matchedRows')}<InfoTip label={t('logs.summary.matched')}>{t('logs.details.rowHint')}</InfoTip></span>
             <strong>{formatNum(details?.totalCount || 0)}</strong>
           </div>
           <div>
@@ -700,9 +793,14 @@ export function LogsTable({
             {t('logs.table.more')}
           </button>
           {details && (
-            <span className="logs-result-count">
-              {t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}
-            </span>
+            <div className="logs-result-count">
+              <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
+              {onExportCsv && exportCount > 0 && (
+                <span id={exportHintId} className="logs-export-scope" data-truncated={truncated || undefined}>
+                  <strong>{exportScope}</strong> {t('logs.details.exportFields')}
+                </span>
+              )}
+            </div>
           )}
           {onExportCsv && (
             <button
@@ -711,7 +809,8 @@ export function LogsTable({
               onClick={onExportCsv}
               disabled={!details || details.totalCount === 0 || exporting || loading}
               aria-busy={exporting || undefined}
-              title={t('logs.export.title')}
+              aria-describedby={exportCount > 0 ? exportHintId : undefined}
+              title={truncated ? exportScope : t('logs.export.title')}
             >
               {exporting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
               {exporting ? t('logs.export.busy') : t('logs.export.action')}
@@ -751,14 +850,22 @@ export function LogsTable({
             )}
           </EmptyState>
         ) : !details || details.items.length === 0 ? (
-          <div className="details-state">
-            <strong>{t('logs.noMatch.title')}</strong>
+          <div className="details-state detail-recovery">
+            <SearchX className="detail-recovery-icon" aria-hidden="true" />
+            <strong role="status">{t('logs.noMatch.title')}</strong>
             <span>{t('logs.noMatch.hint')}</span>
             {activeFilterCount > 0 && (
-              <button className="secondary-inline" type="button" onClick={onClearFilters}>
-                <RotateCcw className="h-4 w-4" />
-                {t('logs.noMatch.reset')}
-              </button>
+              <>
+                <AppliedFilters
+                  filters={filters}
+                  loading={loading}
+                  onFilterChange={removeFilter}
+                />
+                <button className="secondary-inline" type="button" disabled={loading} onClick={clearFilters}>
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  {t('logs.noMatch.reset')}
+                </button>
+              </>
             )}
           </div>
         ) : (
@@ -801,7 +908,7 @@ export function LogsTable({
                         singleToolFilter={filters.tools.length === 1 ? filters.tools[0] : null}
                         scope={scope}
                         detailsGranularity={details.granularity}
-                        sessionCopyStatus={log.sessionId && sessionCopyState?.id === log.sessionId ? sessionCopyState.status : null}
+                        sessionCopyStatus={scope === 'local' && log.sessionId && sessionCopyState?.id === log.sessionId ? sessionCopyState.status : null}
                         actions={rowActions}
                       />
                     );

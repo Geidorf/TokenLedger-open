@@ -6,11 +6,12 @@ export function TokenLedgerIcon({ className = 'h-4 w-4', ...props }: SVGProps<SV
     <svg
       viewBox={`0 0 ${TOKEN_LEDGER_SIZE} ${TOKEN_LEDGER_SIZE}`}
       fill="none"
+      color="var(--color-primary, currentColor)"
       stroke="currentColor"
       strokeWidth={TOKEN_LEDGER_STROKE_WIDTH}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={className}
+      className={`forced-colors:text-[color:CanvasText] ${className}`}
       aria-hidden="true"
       focusable="false"
       {...props}

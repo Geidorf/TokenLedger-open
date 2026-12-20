@@ -50,7 +50,7 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
         </div>
         <div className="quota-highlight-reading"><strong>{item.remaining}%</strong><span>{t(item.stale ? 'quotaHighlights.staleAvailable' : 'quotaHighlights.available')}</span></div>
         <div className="quota-highlight-meter" aria-hidden="true">
-          <span style={{ transform: `scaleX(${Math.max(4, Math.min(100, item.remaining)) / 100})` }} />
+          <span style={{ width: `${Math.max(0, Math.min(100, item.remaining))}%` }} />
         </div>
         <span className="quota-highlight-reset">{item.stale ? t(refreshFailed ? 'quotaHighlights.refreshFailed' : 'quotaHighlights.staleHint') : formatReset(item.resetsAt, now)}</span>
       </div>)}

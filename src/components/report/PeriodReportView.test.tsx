@@ -3,11 +3,19 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { BehaviorAnalysisResponse, StatsData } from '../../types';
 import { setLangPreference } from '../../i18n';
 import { usePeriodReport, usePeriodReportSettings } from '../../hooks/usePeriodReport';
+import { downloadPeriodReportHtml, downloadPeriodReportImage, printPeriodReport } from '../../utils/periodReportExport';
 import { PeriodReportView } from './PeriodReportView';
 
 vi.mock('../../hooks/usePeriodReport', () => ({
   usePeriodReport: vi.fn(),
   usePeriodReportSettings: vi.fn(),
+}));
+
+vi.mock('../../utils/periodReportExport', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../utils/periodReportExport')>(),
+  downloadPeriodReportHtml: vi.fn(),
+  downloadPeriodReportImage: vi.fn(),
+  printPeriodReport: vi.fn(),
 }));
 
 function stats(): StatsData {
@@ -38,9 +46,9 @@ function behavior(sessions: BehaviorAnalysisResponse['sessions']): BehaviorAnaly
   } as unknown as BehaviorAnalysisResponse;
 }
 
-function mockReport(scope: 'local' | 'cloud', sessions: BehaviorAnalysisResponse['sessions']) {
+function mockReport(scope: 'local' | 'cloud', sessions: BehaviorAnalysisResponse['sessions'], current = stats()) {
   vi.mocked(usePeriodReport).mockReturnValue({
-    data: { current: stats(), previous: null, behavior: behavior(sessions), budgetRules: [] },
+    data: { current, previous: null, behavior: behavior(sessions), budgetRules: [] },
     loading: false,
     error: '',
     reload: vi.fn(),
@@ -73,6 +81,63 @@ describe('PeriodReportView session entries', () => {
   afterEach(() => {
     setLangPreference('zh');
     window.history.replaceState(null, '', '/');
+  });
+
+  it('inspects a whole week with an exact readout, including a quiet day, and resets to peak', () => {
+    mockReport('local', [], { ...stats(), heatmap: { '2026-10-14': 29, '2026-10-18': 271 } });
+    const day = screen.getByRole('slider', { name: '每日有效 Token' });
+    expect(day).toHaveAttribute('max', '7');
+    expect(day).toHaveAttribute('aria-valuetext', '2026-10-18 · 271 Token');
+    fireEvent.change(day, { target: { value: 1 } });
+    expect(day).toHaveAttribute('aria-valuetext', '2026-10-12 · 0 Token');
+    fireEvent.change(day, { target: { value: 3 } });
+    expect(day).toHaveAttribute('aria-valuetext', '2026-10-14 · 29 Token');
+    fireEvent.click(screen.getByRole('button', { name: /峰值/ }));
+    expect(day).toHaveValue('7');
+    expect(vi.mocked(usePeriodReport).mock.results[0].value.reload).not.toHaveBeenCalled();
+  });
+
+  it('does not invent zero-use days when the breakdown is missing', () => {
+    mockReport('local', []);
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.getByText(/每日明细与本期合计不一致/)).toBeInTheDocument();
+  });
+
+  it('resets the day for a new period and keeps the chosen period on reselecting monthly', () => {
+    mockReport('local', [], { ...stats(), heatmap: { '2026-09-28': 300, '2026-10-14': 300 } });
+    const monthly = screen.getByRole('button', { name: '月报' });
+    fireEvent.click(monthly);
+    expect(screen.getByRole('slider')).toHaveAttribute('max', '30');
+    fireEvent.change(screen.getByRole('slider'), { target: { value: 1 } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '0' } });
+    fireEvent.click(monthly);
+    expect(screen.getByRole('combobox')).toHaveValue('0');
+    expect(screen.getByRole('slider')).toHaveAttribute('max', '21');
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '2026-10-14 · 300 Token');
+  });
+
+  it('jumps to a section by keyboard focus without replacing the route', () => {
+    mockReport('local', [{ id: 'demo', tool: 'codex', tokens: 300, requests: 2, cost: 1 }]);
+    fireEvent.click(screen.getByRole('button', { name: '用量排行' }));
+    expect(screen.getByRole('group', { name: '用量排行' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: '最贵的会话' }));
+    expect(screen.getByRole('region', { name: '最贵的会话' })).toHaveFocus();
+    expect(window.location.hash).toBe('');
+  });
+
+  it('uses one cost setting for all three actions and the cost-ranked session preview', async () => {
+    mockReport('local', [{ id: 'demo', tool: 'codex', tokens: 300, requests: 2, cost: 1 }]);
+    const checkbox = screen.getByRole('checkbox', { name: '隐藏费用' });
+    for (const hidden of [false, true, false]) {
+      if ((checkbox as HTMLInputElement).checked !== hidden) fireEvent.click(checkbox);
+      expect(screen.queryByRole('button', { name: '打开会话 demo 的详情' }) !== null).toBe(!hidden);
+      for (const [name, fn] of [['图片', downloadPeriodReportImage], ['HTML', downloadPeriodReportHtml], ['PDF', printPeriodReport]] as const) {
+        const button = screen.getByRole('button', { name });
+        expect(button).toHaveAccessibleDescription(hidden ? '导出不含费用' : '导出含费用');
+        await act(async () => { fireEvent.click(button); });
+        expect(fn).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'local' }), expect.objectContaining({ hideCosts: hidden }));
+      }
+    }
   });
 
   it('opens a local session with its original tool ID and URL-encodes special characters', () => {

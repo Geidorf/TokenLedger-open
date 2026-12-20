@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BehaviorAnalysisResponse, StatsData } from '../types';
 import type { BudgetRule } from './contracts/budget';
 import { budgetSummary, buildPeriodReport, budgetUsed, compareValues, describeDelta, reportPeriod, reportPeriodOptions, weekStart } from './periodReport';
-import { budgetPercentText, generatePeriodReportHtml } from './periodReportExport';
+import { budgetPercentText, generatePeriodReportHtml, printPeriodReport, renderPeriodReportImage } from './periodReportExport';
 
 function stats(input: number, output: number, extra: Partial<StatsData> = {}): StatsData {
   return {
@@ -195,6 +195,58 @@ describe('generatePeriodReportHtml', () => {
     const hidden = generatePeriodReportHtml(report, { hideCosts: true });
     expect(hidden).not.toContain('最贵的会话');
     expect(hidden).not.toContain('123456');
+  });
+
+  it.each([false, true])('protects account labels and short IDs across HTML, print and image (hideCosts=%s)', async (hideCosts) => {
+    const behavior = {
+      meta: { sessionsTruncated: false, sessionLimit: 100 },
+      sessions: [
+        { id: 'short-x', tool: 'codex', tokens: 15, requests: 1, cost: 2 },
+        { id: 'long-session-tail-x', tool: 'codex', tokens: 9, requests: 1, cost: 1 },
+      ],
+    } as unknown as BehaviorAnalysisResponse;
+    const report = buildPeriodReport({
+      period, scope: 'local', current: stats(100, 100), previous: null, behavior,
+      budgetRules: [rule({ id: 'money', limit: 10 }), rule({ id: 'usage', metric: 'tokens', limit: 800 })],
+    });
+    report.quotas = [{
+      key: 'quota-key', provider: 'demo-account', window: 'demo-window', remaining: 47, level: 'warn',
+      stale: false, resetsAt: null, sourceNumber: 1, windowNumber: 2, windowMinutes: 300,
+    }];
+    const html = generatePeriodReportHtml(report, { hideCosts });
+    expect(html).toContain('窗口 #2 · 300 分钟');
+    expect(html).toContain('47%');
+    expect(html).toContain('25%');
+    expect(html).not.toMatch(/short-x|tail-x|demo-account|demo-window|quota-key/);
+    expect(html.includes('$12.50')).toBe(!hideCosts);
+    expect(html.includes('最贵的会话')).toBe(!hideCosts);
+    expect(html.includes('已超出')).toBe(!hideCosts);
+
+    const printing = printPeriodReport(report, { hideCosts });
+    const frame = document.querySelector('iframe')!;
+    const print = vi.fn();
+    Object.assign(frame.contentWindow!, { focus: vi.fn(), print });
+    expect(frame.srcdoc).toBe(html);
+    frame.dispatchEvent(new Event('load'));
+    await printing;
+    frame.remove();
+    expect(print).toHaveBeenCalled();
+
+    const lines: string[] = [];
+    const context = {
+      beginPath: vi.fn(), moveTo: vi.fn(), arcTo: vi.fn(), closePath: vi.fn(), fill: vi.fn(), stroke: vi.fn(),
+      fillRect: vi.fn(), measureText: () => ({ width: 0 }), fillText: (value: string) => lines.push(value),
+    };
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    try {
+      expect(renderPeriodReportImage(report, { hideCosts }).width).toBe(1080);
+      expect(lines.join(' ')).not.toMatch(/short-x|tail-x|demo-account|demo-window|quota-key/);
+      expect(lines.join(' ').includes('$12.50')).toBe(!hideCosts);
+      expect(lines).toContain(hideCosts ? '1/1 达成' : '1/2 达成');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(report.budgets).toHaveLength(2);
   });
 
   it('hides the spent ratio of cost budgets but not of token budgets', () => {

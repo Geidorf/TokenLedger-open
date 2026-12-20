@@ -12,6 +12,24 @@ describe('InfoTip', () => {
     expect(tip).not.toBeVisible();
   });
 
+  it('首次点击不会被前置鼠标悬停和聚焦抵消，再次点按、点到外面或滚动会收起', () => {
+    render(<InfoTip label="说明">内容</InfoTip>);
+    const button = screen.getByRole('button', { name: '说明' });
+    const tip = screen.getByRole('tooltip', { hidden: true });
+    fireEvent.mouseEnter(button.parentElement!);
+    fireEvent.focus(button);
+    fireEvent.click(button);
+    expect(tip).toBeVisible();
+    fireEvent.click(button);
+    expect(tip).not.toBeVisible();
+    fireEvent.click(button);
+    fireEvent.pointerDown(document.body);
+    expect(tip).not.toBeVisible();
+    fireEvent.click(button);
+    fireEvent.scroll(window);
+    expect(tip).not.toBeVisible();
+  });
+
   it('聚焦或悬停时打开，失焦、移出与 Escape 收起', () => {
     render(<InfoTip label="说明">内容</InfoTip>);
     const button = screen.getByRole('button', { name: '说明' });

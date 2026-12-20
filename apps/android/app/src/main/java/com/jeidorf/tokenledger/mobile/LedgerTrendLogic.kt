@@ -137,24 +137,36 @@ internal fun trendTableRows(stats: StatsData, mode: ReportMetricMode, limit: Int
     }
 }
 
+internal enum class TrendCoverage { Empty, Current, Compared }
+
+/**
+ * 与 metricSeriesValues 同源：有比较对象时不得拿 fallback 补本期；费用没有 fallback。
+ * 图例和空提示只需看是否有桶，不必为此再遍历所有点、分配两组 Float 列表。
+ */
+internal fun trendCoverage(
+    comparison: UsageComparison?, fallback: List<TrendPoint>, mode: ReportMetricMode
+): TrendCoverage = when {
+    comparison == null && mode == ReportMetricMode.Tokens && fallback.isNotEmpty() -> TrendCoverage.Current
+    comparison == null || comparison.current.series.isEmpty() -> TrendCoverage.Empty
+    comparison.previous.series.isEmpty() -> TrendCoverage.Current
+    else -> TrendCoverage.Compared
+}
+
 internal fun trendAvailabilityMessage(
     comparison: UsageComparison?,
     fallback: List<TrendPoint>,
     mode: ReportMetricMode,
     look: TextLookup
-): String? {
-    val (current, previous) = metricSeriesValues(comparison, fallback, mode)
-    return when {
-        current.isEmpty() -> look.text(
-            if (mode == ReportMetricMode.Cost) {
-                R.string.trend_empty_cost
-            } else {
-                R.string.trend_empty_tokens
-            }
-        )
-        previous.isEmpty() -> look.text(R.string.trend_previous_unavailable)
-        else -> null
-    }
+): String? = when (trendCoverage(comparison, fallback, mode)) {
+    TrendCoverage.Empty -> look.text(
+        if (mode == ReportMetricMode.Cost) {
+            R.string.trend_empty_cost
+        } else {
+            R.string.trend_empty_tokens
+        }
+    )
+    TrendCoverage.Current -> look.text(R.string.trend_previous_unavailable)
+    TrendCoverage.Compared -> null
 }
 
 internal fun trendTableValue(

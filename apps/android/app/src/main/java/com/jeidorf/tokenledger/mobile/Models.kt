@@ -378,7 +378,7 @@ object StatsJson {
                         outputTokens = item.longValue("outputTokens"),
                         cachedTokens = item.longValue("cachedTokens"),
                         cacheWriteTokens = item.longValue("cacheWriteTokens"),
-                        cost = item.doubleValue("cost"),
+                        cost = item.optFiniteNonNegativeDoubleOrNull("cost"),
                         timestamp = item.optString("timestamp"),
                         sessionId = item.optString("sessionId"),
                         machineId = item.optString("machineId"),
@@ -716,7 +716,7 @@ object StatsJson {
         .put("outputTokens", item.outputTokens)
         .put("cachedTokens", item.cachedTokens)
         .put("cacheWriteTokens", item.cacheWriteTokens)
-        .put("cost", item.cost)
+        .apply { item.cost?.takeIf { it.isFinite() && it >= 0.0 }?.let { put("cost", it) } }
         .put("timestamp", item.timestamp)
         .put("sessionId", item.sessionId)
         .put("machineId", item.machineId)

@@ -125,7 +125,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
   ];
 
   return (
-    <SettingsSection id="cloud" title={t('cloud.title')}>
+    <SettingsSection id="cloud" saveMode="explicit" title={t('cloud.title')}>
       <SettingsCard title={t('cloud.progress')}>
         {!statusKnown && (
           <div

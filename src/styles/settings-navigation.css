@@ -12,12 +12,19 @@
   border-radius: 12px;
   background: transparent;
 }
-/* T10.126 删掉了页内「系统设置」标题块（顶栏已经写着「设置与云端」），只留保存说明。 */
 .settings-save-note {
-  margin: 6px 0 0;
+  margin: -8px 0 0;
+  padding: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--type-support);
+  line-height: 1.5;
+}
+.settings-directory-feedback {
+  margin: 0 0 8px;
+  padding-inline: 2px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
-  line-height: 1.5;
+  line-height: 1.45;
 }
 .settings-directory-search {
   display: flex;
@@ -125,23 +132,10 @@
     grid-row: 1;
   }
 }
-.settings-directory-empty {
-  margin: 12px 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-}
-.settings-directory-empty button {
-  margin-left: 4px;
-  color: var(--color-primary);
-  text-decoration: underline;
-}
-.settings-save-note {
-  padding-top: 16px;
-  border-top: 1px solid var(--color-border-faint);
-}
 .settings-navigation-main {
   min-width: 0;
   flex: 1 1 auto;
+  padding-block-start: 6px;
 }
 .settings-navigation-main > section {
   animation: tl-enter-subtle var(--motion-enter) var(--ease-out-expo) backwards;
@@ -169,9 +163,6 @@
     grid-template-columns: auto minmax(0, 1fr);
   }
   .settings-directory-list em {
-    display: none;
-  }
-  .settings-save-note {
     display: none;
   }
 }

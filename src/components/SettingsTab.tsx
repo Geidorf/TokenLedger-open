@@ -81,6 +81,8 @@ export function SettingsTab(props: SettingsTabProps) {
     typeof window === "undefined" ? DEFAULT_SECTION : hashSection(),
   );
   const [query, setQuery] = useState("");
+  const queryInput = useRef<HTMLInputElement>(null);
+  const composingQuery = useRef(false);
   // The price section's cleanup notice reports whether it is showing, for the
   // 「已整理」 badge on 「模型价格」 (T10.202).
   const [priceMigrationNoticeOpen, setPriceMigrationNoticeOpen] = useState(false);
@@ -154,6 +156,8 @@ export function SettingsTab(props: SettingsTabProps) {
     const frame = window.requestAnimationFrame(() => {
       const target = document.getElementById(activeSection);
       target?.focus({ preventScroll: true });
+      // On compact windows the directory is stacked above the content.
+      if (window.innerWidth <= 760) target?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
       if (pendingExternalAnchor.current === activeSection && target) {
         pendingExternalAnchor.current = null;
         onSettingsAnchorHandledRef.current?.();
@@ -161,17 +165,21 @@ export function SettingsTab(props: SettingsTabProps) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeSection, navigationRequest]);
-  const selectSection = (id: string) => {
+  const selectSection = (id: string, focusContent = false) => {
     if (window.location.hash !== `#${id}`)
       window.history.pushState(null, "", `#${id}`);
-    focusSectionAfterNavigation.current = false;
+    focusSectionAfterNavigation.current = focusContent;
     pendingExternalAnchor.current = null;
     if (id === activeSection) return;
     setActiveSection(id);
     setNavigationRequest((value) => value + 1);
   };
-  const openCloud = () => selectSection("settings-cloud");
-
+  const openCloud = () => selectSection("settings-cloud", true);
+  const clearQuery = () => {
+    setQuery("");
+    queryInput.current?.focus();
+  };
+  const searching = query.trim().length > 0;
   return (
     <div className="settings-page settings-navigation-page">
       <h1 className="sr-only">{t('settingsTab.title')}</h1>
@@ -180,7 +188,22 @@ export function SettingsTab(props: SettingsTabProps) {
           <Search className="h-4 w-4" aria-hidden="true" />
           <span className="sr-only">{t('settingsTab.search')}</span>
           <input
+            ref={queryInput}
             value={query}
+            aria-describedby={searching ? "settings-directory-feedback" : undefined}
+            onCompositionStart={() => { composingQuery.current = true; }}
+            onCompositionEnd={() => { composingQuery.current = false; }}
+            onKeyDown={(event) => {
+              if (composingQuery.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                clearQuery();
+              } else if (event.key === "Enter" && searching && destinations.length === 1) {
+                event.preventDefault();
+                setQuery("");
+                selectSection(destinations[0].id, true);
+              }
+            }}
             onChange={(event) => setQuery(event.target.value)}
             aria-label={t('settingsTab.search')}
             placeholder={t('settingsTab.search')}
@@ -189,13 +212,22 @@ export function SettingsTab(props: SettingsTabProps) {
           {query && (
             <button
               type="button"
-              onClick={() => setQuery("")}
+              onClick={clearQuery}
               aria-label={t('settingsTab.clearSearch')}
             >
               <X className="h-4 w-4" />
             </button>
           )}
         </div>
+        {searching && (
+          <p className="settings-directory-feedback" id="settings-directory-feedback" role="status">
+            {destinations.length === 0
+              ? t('settingsTab.noMatch')
+              : destinations.length === 1
+                ? t('settingsTab.oneMatch')
+                : t('settingsTab.matchCount', { count: destinations.length })}
+          </p>
+        )}
         <nav className="settings-directory-list tl-seg" aria-label={t('settingsTab.sections')} ref={directoryIndicatorRef}>
           {destinations.map((destination) => {
             const Icon = ICONS[destination.icon];
@@ -211,7 +243,10 @@ export function SettingsTab(props: SettingsTabProps) {
                 aria-current={
                   activeSection === destination.id ? "page" : undefined
                 }
-                onClick={() => selectSection(destination.id)}
+                onClick={() => {
+                  if (searching) setQuery("");
+                  selectSection(destination.id, searching);
+                }}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 <span>
@@ -228,20 +263,7 @@ export function SettingsTab(props: SettingsTabProps) {
               </button>
             );
           })}
-          {destinations.length === 0 && (
-            /* 搜索只筛这份目录，右侧照旧渲染全部分区；文案要说清这一点，
-               否则「没有匹配的设置」会和右边满屏的设置直接打架（T10.128 P1）。 */
-            <p className="settings-directory-empty">
-              {t('settingsTab.noMatch')}
-              <button type="button" onClick={() => setQuery("")}>
-                {t('settingsTab.clear')}
-              </button>
-            </p>
-          )}
         </nav>
-        <p className="settings-save-note">
-          {t('settingsTab.saveNote')}
-        </p>
       </div>
       <div className="settings-main settings-navigation-main">
         <section

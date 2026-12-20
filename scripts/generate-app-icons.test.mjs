@@ -73,11 +73,11 @@ function resolveTauriScript() {
 
 test('唯一 SVG 源提供路径、线宽、尺寸并满足 Android 圆形安全区', () => {
   const mark = parseMark(readFileSync(SOURCE, 'utf8'));
-  assert.equal(mark.path, 'M5 5V19H19 M11 5H19 M11 12H17');
-  assert.equal(mark.strokeWidth, 2.8);
+  assert.equal(mark.path, 'M5.5 5.5H18.5 M12 5.5V12 M5.5 12V18.5H18.5 M18.25 12H18.5');
+  assert.equal(mark.strokeWidth, 3.2);
   assert.equal(mark.size, 24);
   assert.ok(mark.inkRadius <= ANDROID_SAFE_RADIUS);
-  assert.ok(Math.abs(mark.inkRadius - 32.77) < 0.01);
+  assert.ok(Math.abs(mark.inkRadius - 31.30) < 0.01);
   assert.throws(
     () => parseMark('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M0 0H24V24"/></svg>'),
     /超出 Android 圆形安全区/,
@@ -97,7 +97,17 @@ test('修改唯一 SVG 源会驱动 TS、Kotlin 与矢量派生产物', () => {
     const ts = readFileSync(join(fixture, 'src/assets/brand/tokenLedgerGeometry.ts'), 'utf8');
     const kotlin = readFileSync(join(fixture, 'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/TokenLedgerBrand.kt'), 'utf8');
     const vector = readFileSync(join(fixture, 'apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml'), 'utf8');
-    for (const content of [ts, kotlin, vector]) {
+    const tile = readFileSync(join(fixture, 'apps/android/app/src/main/res/drawable/ic_quick_tile.xml'), 'utf8');
+    assert.match(tile, /android:width="24dp"/);
+    assert.match(tile, /android:viewportWidth="24"/);
+    assert.match(tile, /android:strokeColor="#FFFFFFFF"/);
+    for (const axis of ['X', 'Y']) {
+      assert.ok(tile.includes(`android:translate${axis}="0"`));
+      assert.ok(tile.includes(`android:scale${axis}="1"`));
+    }
+    const favicon = readFileSync(join(fixture, 'public/tokenledger-icon.svg'), 'utf8');
+    const themed = readFileSync(join(fixture, 'apps/android/app/src/main/res/drawable/ic_launcher_monochrome.xml'), 'utf8');
+    for (const content of [ts, kotlin, vector, themed, tile, favicon]) {
       assert.match(content, /M6 6V18H18 M12 6H18 M12 12H16/);
       assert.match(content, /2\.4/);
     }

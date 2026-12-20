@@ -280,7 +280,7 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
   }
 
   return (
-    <SettingsSection id="scan" title={t("scanStartup.section.title")}>
+    <SettingsSection id="scan" saveMode="automatic" title={t("scanStartup.section.title")}>
       <SettingsCard title={t("scanStartup.scanCard.title")}>
         <SettingsGroup>
           <SettingsRow

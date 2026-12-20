@@ -343,6 +343,14 @@ internal fun V2TrendChart(
                                 previousPath?.let { drawPath(it, color = palette.muted, style = previousStroke) }
                                 areaPath?.let { drawPath(it, brush = areaBrush) }
                                 drawPath(currentPath, color = activeColor, style = currentStroke)
+                                // 一个桶只有 moveTo、没有线段。用空心/实心点标明真实采样，不延长为虚构曲线。
+                                previousPoints.singleOrNull()?.let { point ->
+                                    drawCircle(palette.muted, prevOuterRadius, Offset(point.x, point.y))
+                                    drawCircle(palette.surface, prevInnerRadius, Offset(point.x, point.y))
+                                }
+                                currentPoints.singleOrNull()?.let { point ->
+                                    drawCircle(activeColor, prevInnerRadius, Offset(point.x, point.y))
+                                }
 
                                 val activeScrubIdx = scrubIndex
                                 if (activeScrubIdx != null && activeScrubIdx in currentPoints.indices) {

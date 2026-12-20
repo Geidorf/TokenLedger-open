@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -54,21 +57,37 @@ internal fun V2MiniMetric(
     palette: MobileV2Palette,
     modifier: Modifier = Modifier,
     stacked: Boolean = false,
-    note: String = ""
+    note: String = "",
+    navigable: Boolean = false
 ) {
+    val labelContent: @Composable (Modifier) -> Unit = { labelModifier ->
+        if (!navigable) {
+            Text(
+                label, modifier = labelModifier, style = LedgerType.caption,
+                color = palette.muted, maxLines = if (stacked) 2 else Int.MAX_VALUE
+            )
+        } else Row(labelModifier, verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                modifier = Modifier.weight(1f, fill = false),
+                style = LedgerType.caption,
+                color = palette.blue
+            )
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.blue,
+                modifier = Modifier.size(LedgerSize.iconText)
+            )
+        }
+    }
     if (stacked) {
         Column(modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = LedgerSpace.sm, horizontal = LedgerSpace.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    label,
-                    modifier = Modifier.weight(1f),
-                    style = LedgerType.caption,
-                    color = palette.muted,
-                    maxLines = 2
-                )
+                labelContent(Modifier.weight(1f))
                 Spacer(Modifier.width(LedgerSpace.md))
                 V2FittedValueText(value, style = LedgerType.numS, color = palette.text)
             }
@@ -87,7 +106,7 @@ internal fun V2MiniMetric(
             modifier.padding(vertical = LedgerSpace.sm, horizontal = LedgerSpace.sm),
             verticalArrangement = Arrangement.spacedBy(LedgerSpace.hairline)
         ) {
-            Text(label, style = LedgerType.caption, color = palette.muted)
+            labelContent(Modifier)
             V2FittedValueText(value, style = LedgerType.numS, color = palette.text)
             if (note.isNotEmpty()) {
                 Text(note, style = LedgerType.meta, color = palette.faint, maxLines = 2)

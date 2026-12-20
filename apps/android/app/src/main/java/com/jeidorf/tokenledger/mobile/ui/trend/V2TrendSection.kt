@@ -37,29 +37,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalToggleCostMask
 import com.jeidorf.tokenledger.mobile.ReportMetricMode
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
+import com.jeidorf.tokenledger.mobile.TrendCoverage
 import com.jeidorf.tokenledger.mobile.costMaskActionLabel
 import com.jeidorf.tokenledger.mobile.costMaskStateDescription
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.isLandscapeOrCompactHeight
-import com.jeidorf.tokenledger.mobile.metricSeriesValues
 import com.jeidorf.tokenledger.mobile.trendAvailabilityMessage
-import com.jeidorf.tokenledger.mobile.ui.charts.V2LineLegend
+import com.jeidorf.tokenledger.mobile.trendCoverage
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
+import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendLegend
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
+import com.jeidorf.tokenledger.mobile.ui.hero.HeroChangeCapsuleView
+import com.jeidorf.tokenledger.mobile.ui.hero.heroChangeCapsule
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SignedNumber
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
@@ -90,25 +95,37 @@ internal fun V2TrendInsightCard(
     val displayedTokens = displayedTokenCount(tokenDisplayMode, stats.summary.effectiveTokens, stats.summary.cachedTokens)
     val comparison = stats.comparison
     val delta = if (metricMode == ReportMetricMode.Tokens) comparison?.delta?.tokens else comparison?.delta?.cost
+    val showTokens = metricMode == ReportMetricMode.Tokens
+    val nextMetric = if (showTokens) ReportMetricMode.Cost else ReportMetricMode.Tokens
+    val nextCurrency = if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY
+    val coverage = trendCoverage(comparison, stats.trends, metricMode)
 
     V2Card(palette) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(
-                enabled = controlsEnabled, role = Role.Button, onClickLabel = resources.getString(R.string.trend_switch_metric)
-            ) { onMetricChange(if (metricMode == ReportMetricMode.Tokens) ReportMetricMode.Cost else ReportMetricMode.Tokens) },
-                verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                modifier = Modifier.weight(1f).heightIn(min = V2_TOUCH_TARGET).clickable(
+                    enabled = controlsEnabled,
+                    role = Role.Button,
+                    onClickLabel = resources.getString(R.string.trend_switch_to_metric, nextMetric.renderLabel(resources))
+                ) { onMetricChange(nextMetric) },
+                horizontalArrangement = Arrangement.spacedBy(LedgerSpace.sm),
+                verticalArrangement = Arrangement.Center
+            ) {
                 Text(
-                    if (metricMode == ReportMetricMode.Tokens) {
+                    if (showTokens) {
                         resources.getString(R.string.sources_secondary_tokens, tokenDisplayMode.renderLabel(resources))
                     } else {
                         resources.getString(R.string.trend_estimated_cost)
                     },
                     color = palette.text,
-                    fontSize = LedgerFont.body,
-                    fontWeight = FontWeight.SemiBold
+                    style = LedgerType.titleM,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = palette.muted, modifier = Modifier.size(V2_ICON_INLINE))
+                Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = palette.blue, modifier = Modifier.size(V2_ICON_INLINE))
+                    Spacer(Modifier.width(LedgerSpace.xs))
+                    Text(nextMetric.renderLabel(resources), color = palette.blue, style = LedgerType.labelS)
+                }
             }
             if (metricMode == ReportMetricMode.Cost) {
                 val toggleMask = LocalToggleCostMask.current
@@ -119,7 +136,7 @@ internal fun V2TrendInsightCard(
             }
         }
         if (metricMode == ReportMetricMode.Tokens && tokenDisplayMode == TokenDisplayMode.All) {
-            Text(resources.getString(R.string.trend_incl_cache_note), color = palette.faint, fontSize = LedgerFont.caption)
+            Text(resources.getString(R.string.trend_incl_cache_note), color = palette.muted, fontSize = LedgerFont.caption)
         }
         Spacer(Modifier.height(4.dp))
         val formattedTokens = v2FormatTokens(displayedTokens)
@@ -131,6 +148,7 @@ internal fun V2TrendInsightCard(
         ) {
             Column(
                 modifier = Modifier
+                    .heightIn(min = V2_TOUCH_TARGET)
                     .clip(RoundedCornerShape(8.dp))
                     .then(
                         if (metricMode == ReportMetricMode.Tokens) {
@@ -145,12 +163,10 @@ internal fun V2TrendInsightCard(
                                 role = Role.Button,
                                 onClickLabel = resources.getString(
                                     R.string.trend_switch_currency_to,
-                                    LocalContext.current.resources.getString(
-                                        (if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY).labelRes
-                                    )
+                                    resources.getString(nextCurrency.labelRes)
                                 )
                             ) {
-                                onCurrencyChange(if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY)
+                                onCurrencyChange(nextCurrency)
                             }.semantics {
                                 contentDescription = resources.getString(R.string.trend_cost_a11y, formattedCost)
                             }
@@ -162,13 +178,25 @@ internal fun V2TrendInsightCard(
                 } else {
                     Text(formattedCost, color = palette.text, fontSize = LedgerFont.displaySmall, fontWeight = FontWeight.SemiBold)
                 }
+                Text(
+                    resources.getString(
+                        R.string.trend_switch_to,
+                        if (showTokens) {
+                            resources.getString(
+                                R.string.sources_secondary_tokens,
+                                nextTokenDisplayMode(tokenDisplayMode).renderLabel(resources)
+                            )
+                        } else {
+                            resources.getString(nextCurrency.labelRes)
+                        }
+                    ),
+                    color = palette.blue,
+                    style = LedgerType.labelS
+                )
             }
-            Text(
-                v2FormatPercent(delta?.percent, resources),
-                color = if ((delta?.absolute ?: 0.0) >= 0) palette.amber else palette.green,
-                fontSize = LedgerFont.label,
-                fontWeight = FontWeight.SemiBold
-            )
+            if (comparison != null && (showTokens || !isCostMasked)) {
+                HeroChangeCapsuleView(palette, heroChangeCapsule(comparison, delta))
+            }
         }
         // 「 · 记录数 X」整段进模板，而不是只把后缀成键：**Android 字符串资源会去掉首尾空白**，
         // 以空格开头的后缀会被 aapt 削掉前导空格，逗号前后就贴在一起了（ADR-ARCH-254）。
@@ -195,8 +223,7 @@ internal fun V2TrendInsightCard(
             honestEmptyState = true,
             onOpenBucket = onOpenBucket
         )
-        val series = metricSeriesValues(stats.comparison, stats.trends, metricMode)
-        if (series.first.isNotEmpty()) {
+        if (coverage != TrendCoverage.Empty) {
             trendAvailabilityMessage(
                 stats.comparison, stats.trends, metricMode,
                 ResourceTextLookup(LocalContext.current.resources)
@@ -220,11 +247,12 @@ internal fun V2TrendInsightCard(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 6.dp)) {
-            val activeColor = if (metricMode == ReportMetricMode.Cost && !palette.isEInk) palette.amber else palette.blue
-            V2LineLegend(activeColor, false, resources.getString(R.string.trend_current), palette)
-            V2LineLegend(palette.muted, true, resources.getString(R.string.trend_previous), palette)
-        }
+        V2TrendLegend(
+            palette,
+            coverage,
+            activeColor = if (!showTokens && !palette.isEInk) palette.amber else palette.blue,
+            modifier = Modifier.padding(top = LedgerSpace.sm)
+        )
         if (includeDetails) {
             HorizontalDivider(color = palette.divider, modifier = Modifier.padding(top = 12.dp))
             V2TrendTable(palette, stats, metricMode, currency, collapsible = true, embedded = true)

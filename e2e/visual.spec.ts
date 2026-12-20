@@ -29,8 +29,18 @@ test.describe('视觉基线', () => {
       // 关掉数字滚动与图表入场动画，截图只反映稳定画面。
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await openPage(page, hash, query);
-      await page.evaluate(() => document.fonts.ready);
+      // main is present before its lazily loaded page is ready. A screenshot of
+      // that shell is not a stable baseline for settings or the dashboard.
+      if (hash === 'settings-scan') {
+        await expect(page.locator('#settings-scan .settings-section-title')).toBeVisible();
+      } else if (hash === 'dashboard' && !query) {
+        await expect(page.locator('[data-layout-card="metrics"]')).toBeVisible();
+        await expect(page.locator('.trend-panel canvas').first()).toBeVisible();
+      } else if (hash === 'records') {
+        await expect(page.locator('.logs-panel tbody tr').first()).toBeVisible();
+      }
       await page.waitForLoadState('networkidle');
+      await page.evaluate(() => document.fonts.ready);
       await expect(page).toHaveScreenshot(`${name}.png`);
     });
   }

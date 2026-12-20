@@ -135,3 +135,26 @@ test.describe('设置：其他电脑的共享用量', () => {
     await expect(card.getByRole('checkbox')).toHaveCount(0);
   });
 });
+
+for (const [width, height] of [[1200, 800], [1280, 860]]) {
+  test(`设置搜索可直达分区，保存提示跟随分区（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openPage(page, 'settings-scan');
+    const search = page.getByRole('searchbox', { name: '搜索设置' });
+    await expect(page.locator('#settings-scan').getByText('这里的常用开关和间隔会自动保存。')).toBeVisible();
+    await search.fill('锁屏');
+    await expect(page.locator('#settings-directory-feedback')).toHaveText('找到 1 个分区，按回车打开。');
+    await search.press('Enter');
+    await expect(page).toHaveURL(/#settings-wallpaper$/);
+    await expect(page.locator('#settings-wallpaper')).toBeFocused();
+    await expect(search).toHaveValue('');
+    await expect(page.getByText(/首次应用需要你确认/)).toBeVisible();
+    await search.fill('不存在的测试设置');
+    await expect(page.locator('#settings-directory-feedback')).toContainText('当前设置页保持不变');
+    await expect(page.locator('#settings-wallpaper')).toBeVisible();
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await expectNoHorizontalOverflow(page);
+  });
+}

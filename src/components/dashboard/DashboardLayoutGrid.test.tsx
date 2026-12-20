@@ -30,6 +30,38 @@ function Harness({ editing = true, onWidth = vi.fn(), start = START, onEdit }: {
 const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-layout-card]')).map(element => element.dataset.layoutCard);
 
 describe('DashboardLayoutGrid', () => {
+  it.each([true, false])('不为已隐藏卡片构建内容（编辑模式：%s）', editing => {
+    const renderCard = vi.fn((id: DashboardCardId) => <div>{id}</div>);
+    render(<DashboardLayoutGrid cards={START} editing={editing} renderCard={renderCard}
+      emptyNote={() => ''} onMove={vi.fn()} onVisible={vi.fn()} onWidth={vi.fn()} />);
+    expect(renderCard).not.toHaveBeenCalledWith('tools');
+    expect(renderCard).toHaveBeenCalledWith('trend');
+  });
+
+  it('图表内部更新不重查所有卡片，直接内容卸下时仍正确折叠', async () => {
+    const view = render(<Harness editing={false} />);
+    const trend = screen.getByTestId('card-trend');
+    const card = trend.closest('[data-layout-card]')!;
+    const grid = card.parentElement!;
+    const scan = vi.spyOn(grid, 'querySelectorAll');
+    const mark = vi.spyOn(card, 'toggleAttribute');
+    await act(async () => { trend.append(document.createElement('canvas')); });
+    expect(scan).not.toHaveBeenCalled();
+    expect(mark).not.toHaveBeenCalled();
+    await act(async () => { trend.remove(); });
+    expect(card).toHaveAttribute('data-empty');
+    view.unmount();
+  });
+
+  it('拖动中切走不截获后续页面的 Escape', () => {
+    const view = render(<Harness />);
+    const handle = screen.getByRole('button', { name: /移动卡片：趋势/ });
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 7 });
+    expect(handle.closest('[data-layout-card]')).toHaveAttribute('data-dragging');
+    view.unmount();
+    expect(fireEvent.keyDown(window, { key: 'Escape' })).toBe(true);
+  });
+
   it('shows only visible cards with content when not editing', () => {
     render(<Harness editing={false} />);
     expect(order()).toEqual(['metrics', 'trend']);

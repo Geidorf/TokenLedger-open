@@ -4606,7 +4606,12 @@ fn get_local_stats_v2_snapshot_with_entity_at_mode(
     }
     if snapshot.is_some_and(|snapshot| snapshot.gateway) {
         stats["meta"]["capabilities"]["gatewayLedger"] = json!(true);
-        let (providers, contexts) = gateway_overlay::query_provider_and_context(conn)?;
+        let bounded_rows = bounds
+            .current_start
+            .is_some()
+            .then_some(storage_rows.as_slice());
+        let (providers, contexts) =
+            gateway_overlay::query_provider_and_context(conn, bounded_rows)?;
         stats["providers"] = aggregate_provider_split(
             &rows,
             &providers,

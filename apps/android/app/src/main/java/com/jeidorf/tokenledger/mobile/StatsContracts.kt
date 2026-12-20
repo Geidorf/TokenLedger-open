@@ -145,7 +145,8 @@ data class LogHistoryItem(
     val outputTokens: Long,
     val cachedTokens: Long,
     val cacheWriteTokens: Long = 0,
-    val cost: Double,
+    /** 旧明细可能没有费用；不可得和确实为 0 的记录不能合并。 */
+    val cost: Double?,
     val timestamp: String,
     val sessionId: String,
     val machineId: String,

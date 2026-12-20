@@ -214,6 +214,10 @@ export interface ReportSession {
 
 export interface ReportQuota {
   key: string;
+  /** Stable within one report. Exports must not use the free-form account/window labels. */
+  sourceNumber: number;
+  windowNumber: number;
+  windowMinutes?: number;
   provider: string;
   window: string;
   remaining: number;
@@ -249,6 +253,7 @@ export interface PeriodReport {
     cacheReusePoints: number | null;
   };
   days: ReportDay[];
+  daysComplete: boolean;
   peakDay: ReportDay | null;
   agents: ReportBreakdownRow[];
   models: ReportBreakdownRow[];
@@ -392,13 +397,16 @@ const DEFAULT_QUOTA_LABELS: ReportQuotaLabels = {
 };
 
 function quotaRows(providers: readonly QuotaProviderEnvelope[] | undefined, now: number, labels: ReportQuotaLabels): ReportQuota[] {
-  return (providers || []).flatMap((provider) => {
+  return (providers || []).flatMap((provider, sourceIndex) => {
     if (!validateQuotaProviderEnvelopeStructure(provider) || (provider.status !== 'ok' && provider.status !== 'stale')) return [];
-    return labels.windows(provider).flatMap((window) => {
+    return labels.windows(provider).flatMap((window, windowIndex) => {
       const reading = readQuotaWindow(window, now);
       if (!reading) return [];
       return [{
         key: JSON.stringify([provider.providerId, provider.scope, window.windowId]),
+        sourceNumber: sourceIndex + 1,
+        windowNumber: windowIndex + 1,
+        windowMinutes: window.windowMinutes,
         provider: providerDisplayName(provider),
         window: labels.label(window, provider),
         remaining: reading.remaining,
@@ -502,6 +510,14 @@ function buildHighlights(report: Omit<PeriodReport, 'highlights'>, lang: Lang): 
   return lines;
 }
 
+/** Hiding amounts also hides cost-derived limits, status counts and their prose.
+ * Token budgets stay visible. Never mutate the loaded report when toggling. */
+export function visibleReportBudgets(report: PeriodReport, hideCosts: boolean, lang: Lang = 'zh') {
+  const budgets = hideCosts ? report.budgets.filter((budget) => budget.rule.metric !== 'cost') : report.budgets;
+  const omitted = budgets.length !== report.budgets.length;
+  return { budgets, omitted, highlights: omitted ? buildHighlights({ ...report, budgets }, lang) : report.highlights };
+}
+
 export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
   const { period, scope, current, previous } = input;
   const now = input.now ?? new Date();
@@ -521,7 +537,9 @@ export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
     const tokens = current.heatmap?.[day];
     days.push({ date: day, tokens: finite(tokens) && tokens > 0 ? tokens : 0 });
   }
-  const peakDay = days.reduce<ReportDay | null>((best, day) => (day.tokens > 0 && (!best || day.tokens > best.tokens) ? day : best), null);
+  // Sparse dates imply zero only when the daily series reconciles to the ledger.
+  const daysComplete = days.reduce((sum, day) => sum + day.tokens, 0) === totals.effectiveTokens;
+  const peakDay = !daysComplete ? null : days.reduce<ReportDay | null>((best, day) => (day.tokens > 0 && (!best || day.tokens > best.tokens) ? day : best), null);
   const { sessions, note } = topSessions(scope === 'local' ? input.behavior : null, input.sessionLimit ?? 5, lang);
   const withoutHighlights: Omit<PeriodReport, 'highlights'> = {
     period,
@@ -538,6 +556,7 @@ export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
         : null,
     },
     days,
+    daysComplete,
     peakDay,
     agents: breakdown(current.tools, baseline?.tools, totals.effectiveTokens, toolDisplayName, limit, lang),
     models: breakdown(current.models, baseline?.models, totals.effectiveTokens, (id) => id, limit, lang),

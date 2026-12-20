@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -25,29 +28,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.CostPrecision
-import com.jeidorf.tokenledger.mobile.LedgerFont
-import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.CurrencyUnit
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LogHistoryItem
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
+import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.detailRequestCountLabel
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
+import com.jeidorf.tokenledger.mobile.formatCostForDisplay
+import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.shortTime
-import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
-import com.jeidorf.tokenledger.mobile.ui.sources.V2SourceTile
+import com.jeidorf.tokenledger.mobile.shouldStackDashboardHeroValues
 import com.jeidorf.tokenledger.mobile.toolChartSlot
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
+import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
+import com.jeidorf.tokenledger.mobile.ui.sources.V2SourceTile
+import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
-import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 internal fun displayedHistoryTokenCount(
     mode: TokenDisplayMode,
@@ -109,6 +121,10 @@ internal fun v2DetailRowClickLabel(kind: V2DetailDialogKind, res: Resources): St
 internal fun v2DetailOpenLabel(template: String, title: String): String =
     String.format(java.util.Locale.ROOT, template, title)
 
+// 列表与弹窗共用一份可见文本。隐藏时连读屏树都不构造费用节点。
+internal fun detailCostText(cost: Double?, masked: Boolean, currency: CurrencyUnit): String? =
+    if (masked) null else formatCostForDisplay(cost, currency = currency, precision = CostPrecision.Record)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2DetailRow(
@@ -118,77 +134,66 @@ internal fun V2DetailRow(
     granularity: String = "hour",
     onFilterSession: ((String) -> Unit)? = null
 ) {
-    val context = LocalContext.current
-    val res = context.resources
+    val res = LocalContext.current.resources
     val dialogKind = v2DetailDialogKind(granularity)
     val costMasked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
-    var showSessionDialog by remember { mutableStateOf(false) }
+    val cost = remember(detail.cost, costMasked, currency) { detailCostText(detail.cost, costMasked, currency) }
+    val total = displayedHistoryTokenCount(tokenDisplayMode, detail)
+    val compactTotal = remember(total) { v2FormatTokens(total) }
+    val requestLabel = remember(detail.requests, res) {
+        detailRequestCountLabel(detail.requests, ResourceTextLookup(res))
+    }
+    var showDialog by remember(detail.id, detail.timestamp, granularity) { mutableStateOf(false) }
 
-    if (showSessionDialog) {
+    if (showDialog) {
         AlertDialog(
-            onDismissRequest = { showSessionDialog = false },
-            containerColor = palette.surface,
-            title = {
-                Text(
-                    v2DetailDialogTitle(dialogKind, res),
-                    color = palette.text,
-                    fontSize = LedgerFont.subtitle,
-                    fontWeight = FontWeight.Bold
-                )
-            },
+            onDismissRequest = { showDialog = false },
+            containerColor = palette.tokens.popover,
+            title = { Text(v2DetailDialogTitle(dialogKind, res), color = palette.text, style = LedgerType.titleM) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 只滚动内容。窄屏、横屏或超长标识不应把关闭按钮推到屏幕外。
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(LedgerSpace.sm)
+                ) {
                     if (v2DetailNeedsAggregateNotice(granularity)) {
+                        Text(res.getString(R.string.detail_aggregate_notice), color = palette.muted, style = LedgerType.meta)
+                    }
+                    Column(Modifier.semantics(mergeDescendants = true) { }) {
                         Text(
-                            res.getString(R.string.detail_aggregate_notice),
+                            res.getString(R.string.sources_secondary_tokens, tokenDisplayMode.renderLabel(res)),
                             color = palette.muted,
-                            fontSize = LedgerFont.caption
+                            style = LedgerType.meta
                         )
-                    } else {
-                        Text(
-                            res.getString(
-                                R.string.detail_session_id,
-                                detail.sessionId.ifBlank { res.getString(R.string.detail_session_unknown) }
-                            ),
-                            color = palette.muted,
-                            fontSize = LedgerFont.caption
+                        Text(v2FormatNumber(total), color = palette.text, style = LedgerType.numM)
+                    }
+                    DetailField(palette, res.getString(R.string.detail_field_input), v2FormatNumber(detail.inputTokens))
+                    DetailField(palette, res.getString(R.string.detail_field_output), v2FormatNumber(detail.outputTokens))
+                    if (tokenDisplayMode == TokenDisplayMode.All) {
+                        DetailField(
+                            palette,
+                            res.getString(R.string.detail_field_effective),
+                            v2FormatNumber(detail.effectiveTokens)
                         )
                     }
-                    Text(
-                        res.getString(R.string.detail_tool_model, detail.tool, detail.model),
-                        color = palette.text,
-                        fontSize = LedgerFont.body,
-                        fontWeight = FontWeight.SemiBold
+                    val cacheLabel = res.getString(
+                        if (tokenDisplayMode == TokenDisplayMode.All) R.string.detail_field_cache
+                        else R.string.detail_field_cache_excluded
                     )
-                    Text(
-                        res.getString(R.string.detail_device_time, detail.machineId, shortTime(detail.timestamp, res.getString(R.string.detail_current_progress))),
-                        color = palette.faint,
-                        fontSize = LedgerFont.caption
-                    )
+                    DetailField(palette, cacheLabel, v2FormatNumber(detail.cachedTokens))
+                    cost?.let { DetailField(palette, res.getString(R.string.detail_field_cost), it) }
                     HorizontalDivider(color = palette.divider)
-                    Text(res.getString(R.string.detail_token_composition), color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(res.getString(R.string.detail_token_input_label), color = palette.muted, fontSize = LedgerFont.caption)
-                        Text(v2FormatTokens(detail.inputTokens), color = palette.text, fontSize = LedgerFont.caption)
+                    // 保留原始桶日期和时区；不把云端时间无提示地换算成手机时间。
+                    DetailField(palette, res.getString(R.string.detail_field_time), detail.timestamp)
+                    DetailField(palette, res.getString(R.string.detail_field_tool), detail.tool)
+                    DetailField(palette, res.getString(R.string.detail_field_model), detail.model)
+                    DetailField(palette, res.getString(R.string.detail_field_device), detail.machineId)
+                    requestLabel?.let {
+                        DetailField(palette, res.getString(R.string.detail_field_requests), v2FormatNumber(detail.requests))
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(res.getString(R.string.detail_token_output_label), color = palette.muted, fontSize = LedgerFont.caption)
-                        Text(v2FormatTokens(detail.outputTokens), color = palette.text, fontSize = LedgerFont.caption)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(res.getString(R.string.detail_token_cached_label), color = palette.muted, fontSize = LedgerFont.caption)
-                        Text(v2FormatTokens(detail.cachedTokens), color = palette.text, fontSize = LedgerFont.caption)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(res.getString(R.string.detail_token_effective_label), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.SemiBold)
-                        Text(v2FormatTokens(detail.effectiveTokens), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.Bold)
-                    }
-                    if (!costMasked) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(res.getString(R.string.detail_cost_label), color = palette.text, fontSize = LedgerFont.caption)
-                            Text(v2FormatMoney(context, detail.cost, costMasked, currency, CostPrecision.Record), color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.SemiBold)
-                        }
+                    if (!v2DetailIsCloudAggregate(granularity)) {
+                        DetailField(palette, res.getString(R.string.detail_field_session), detail.sessionId)
                     }
                 }
             },
@@ -196,17 +201,21 @@ internal fun V2DetailRow(
                 if (v2DetailShowSessionFilter(granularity, detail.sessionId, onFilterSession != null)) {
                     TextButton(
                         onClick = {
-                            showSessionDialog = false
+                            showDialog = false
                             onFilterSession?.invoke(detail.sessionId)
-                        }
+                        },
+                        modifier = Modifier.heightIn(min = LedgerSize.touchTarget)
                     ) {
-                        Text(res.getString(R.string.detail_filter_session), color = palette.blue, fontWeight = FontWeight.Bold, fontSize = LedgerFont.label)
+                        Text(res.getString(R.string.detail_filter_session), color = palette.blue, style = LedgerType.label)
                     }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSessionDialog = false }) {
-                    Text(res.getString(R.string.detail_close), color = palette.muted, fontSize = LedgerFont.label)
+                TextButton(
+                    onClick = { showDialog = false },
+                    modifier = Modifier.heightIn(min = LedgerSize.touchTarget)
+                ) {
+                    Text(res.getString(R.string.detail_close), color = palette.text, style = LedgerType.label)
                 }
             }
         )
@@ -218,19 +227,24 @@ internal fun V2DetailRow(
             onClickLabel = v2DetailRowClickLabel(dialogKind, res),
             role = Role.Button
         ) {
-            showSessionDialog = true
+            showDialog = true
         },
-        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp)
+        contentPadding = PaddingValues(LedgerSpace.md)
     ) {
+        val fontScale = LocalDensity.current.fontScale
+        val stacked = shouldStackDashboardHeroValues(fontScale, LocalConfiguration.current.screenWidthDp) ||
+            (cost?.length ?: 0) > 12
         Row(verticalAlignment = Alignment.CenterVertically) {
-            V2SourceTile(palette, detail.tool, palette.tokens.chartSlot(toolChartSlot(detail.tool)))
-            Spacer(Modifier.width(12.dp))
+            // 固定大小的装饰缩写在大字号时容易裁切，优先把宽度让给完整来源名。
+            if (fontScale < 1.5f) {
+                V2SourceTile(palette, detail.tool, palette.tokens.chartSlot(toolChartSlot(detail.tool)))
+                Spacer(Modifier.width(LedgerSpace.md))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     "${detail.tool} · ${detail.model}",
                     color = palette.text,
-                    fontSize = LedgerFont.label,
-                    fontWeight = FontWeight.SemiBold,
+                    style = LedgerType.titleS,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -240,80 +254,83 @@ internal fun V2DetailRow(
                         shortTime(detail.timestamp, res.getString(R.string.detail_current_progress)),
                         detail.machineId
                     ),
-                    color = palette.faint,
-                    fontSize = LedgerFont.caption,
-                    maxLines = 2,
+                    color = palette.muted,
+                    style = LedgerType.meta,
+                    // 留出长设备名后缀的换行空间；超长标识仍由详情展示全文。
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    v2FormatTokens(
-                        displayedHistoryTokenCount(tokenDisplayMode, detail)
-                    ),
-                    color = palette.text,
-                    fontSize = LedgerFont.body,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (!costMasked) {
-                    // 明细一行是一条记录：不足 1 个币种单位时保留 4 位（T10.154 §4.1「单条记录」）。
-                    Text(v2FormatMoney(context, detail.cost, costMasked, currency, CostPrecision.Record), color = palette.muted, fontSize = LedgerFont.caption)
+            if (!stacked) {
+                Spacer(Modifier.width(LedgerSpace.sm))
+                Column(horizontalAlignment = Alignment.End) {
+                    DetailTotals(palette, tokenDisplayMode, compactTotal, cost)
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        if (LocalDensity.current.fontScale >= 1.5f) {
+        if (stacked) {
+            Spacer(Modifier.height(LedgerSpace.sm))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(res.getString(R.string.detail_tokens_input, v2FormatTokens(detail.inputTokens)), color = palette.muted, fontSize = LedgerFont.caption)
-                Text(res.getString(R.string.detail_tokens_output, v2FormatTokens(detail.outputTokens)), color = palette.muted, fontSize = LedgerFont.caption)
-                Text(res.getString(R.string.detail_tokens_cached, v2FormatTokens(detail.cachedTokens)), color = palette.muted, fontSize = LedgerFont.caption)
-                detailRequestCountLabel(detail.requests, ResourceTextLookup(LocalContext.current.resources))
-                    ?.let { requestLabel ->
-                    Text(requestLabel, color = palette.faint, fontSize = LedgerFont.caption)
-                }
-            }
-        } else {
-            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(LedgerSpace.md),
+                verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
             ) {
-                Text(
-                    text = res.getString(R.string.detail_tokens_input, v2FormatTokens(detail.inputTokens)),
-                    color = palette.muted,
-                    fontSize = LedgerFont.caption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = res.getString(R.string.detail_tokens_output, v2FormatTokens(detail.outputTokens)),
-                    color = palette.muted,
-                    fontSize = LedgerFont.caption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = res.getString(R.string.detail_tokens_cached, v2FormatTokens(detail.cachedTokens)),
-                    color = palette.muted,
-                    fontSize = LedgerFont.caption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                detailRequestCountLabel(detail.requests, ResourceTextLookup(LocalContext.current.resources))
-                    ?.let { requestLabel ->
-                    Text(
-                        text = requestLabel,
-                        color = palette.faint,
-                        fontSize = LedgerFont.caption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
+                DetailTotals(palette, tokenDisplayMode, compactTotal, cost)
             }
         }
+        Spacer(Modifier.height(LedgerSpace.sm))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(LedgerSpace.md),
+            verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
+        ) {
+            val input = remember(detail.inputTokens) { v2FormatTokens(detail.inputTokens) }
+            val output = remember(detail.outputTokens) { v2FormatTokens(detail.outputTokens) }
+            val cached = remember(detail.cachedTokens) { v2FormatTokens(detail.cachedTokens) }
+            Text(res.getString(R.string.detail_tokens_input, input), color = palette.muted, style = LedgerType.caption)
+            Text(res.getString(R.string.detail_tokens_output, output), color = palette.muted, style = LedgerType.caption)
+            Text(res.getString(R.string.detail_tokens_cached, cached), color = palette.muted, style = LedgerType.caption)
+            requestLabel?.let { Text(it, color = palette.muted, style = LedgerType.caption) }
+        }
+    }
+}
+
+@Composable
+private fun DetailTotals(
+    palette: MobileV2Palette,
+    mode: TokenDisplayMode,
+    total: String,
+    cost: String?
+) {
+    val res = LocalContext.current.resources
+    Text(
+        total,
+        color = palette.text,
+        style = LedgerType.numS,
+        modifier = Modifier.clearAndSetSemantics {
+            contentDescription = res.getString(R.string.detail_token_total_a11y, mode.renderLabel(res), total)
+        }
+    )
+    if (cost != null) {
+        Text(
+            cost,
+            color = palette.muted,
+            style = LedgerType.meta,
+            modifier = Modifier.clearAndSetSemantics {
+                contentDescription = res.getString(R.string.detail_cost_a11y, cost)
+            }
+        )
+    }
+}
+
+/** 够宽时值右对齐；单行放不下则自然换到下一行，不截断数字或完整标识。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetailField(palette: MobileV2Palette, label: String, value: String) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, modifier = Modifier.padding(end = LedgerSpace.sm), color = palette.muted, style = LedgerType.body)
+        Text(value.ifBlank { VALUE_UNAVAILABLE }, color = palette.text, style = LedgerType.label)
     }
 }

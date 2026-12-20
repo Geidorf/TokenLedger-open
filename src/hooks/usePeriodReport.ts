@@ -82,31 +82,25 @@ export function usePeriodReport({ scope, period, timezone, active }: {
   timezone: string;
   active: boolean;
 }) {
-  const [data, setData] = useState<PeriodReportData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const requestId = useRef(0);
   const key = `${scope}|${period.start}|${period.end}|${period.previousStart}|${period.previousEnd}|${timezone}`;
-  const loadedKey = useRef<string | null>(null);
+  const [snapshot, setSnapshot] = useState<{
+    key: string;
+    data: PeriodReportData | null;
+    error: string;
+  } | null>(null);
+  const requestId = useRef(0);
 
   const reload = useCallback(async () => {
     if (!active) return;
     const id = beginRequest(requestId);
-    if (loadedKey.current !== key) {
-      setData(null);
-      setLoading(true);
-    }
-    setError('');
+    setSnapshot((current) => current?.key === key && !current.error ? current
+      : { key, data: current?.key === key ? current.data : null, error: '' });
     try {
-      const next = await loadPeriodReportData(scope, period, timezone);
-      if (!isCurrentRequest(requestId, id)) return;
-      loadedKey.current = key;
-      setData(next);
+      const data = await loadPeriodReportData(scope, period, timezone);
+      if (isCurrentRequest(requestId, id)) setSnapshot({ key, data, error: '' });
     } catch (cause) {
       if (!isCurrentRequest(requestId, id)) return;
-      setError(errorMessage(cause));
-    } finally {
-      if (isCurrentRequest(requestId, id)) setLoading(false);
+      setSnapshot((current) => ({ key, data: current?.key === key ? current.data : null, error: errorMessage(cause) || t('periodReport.unavailable') }));
     }
     // period 的字段都已在 key 里。
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,7 +143,12 @@ export function usePeriodReport({ scope, period, timezone, active }: {
     };
   }, [active, reload]);
 
-  return { data, loading, error, reload };
+  // Guard during render, not just in an effect: switching ledgers or periods must
+  // never paint the old figures (or enable exporting them) under the new heading.
+  const current = snapshot?.key === key ? snapshot : null;
+  const data = current?.data ?? null;
+  const error = current?.error ?? '';
+  return { data, loading: active && !data && !error, error, reload };
 }
 
 export interface PeriodReportSettings {

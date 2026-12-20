@@ -421,6 +421,11 @@
   --font-size-md: 13px;
   --font-size-title: 14px;
   --font-size-reading: 14px;
+  /* Semantic reading sizes; the compact widget, chart ticks and export canvases are separate. */
+  --type-control: 0.875rem;
+  --type-body: 0.875rem;
+  --type-support: 0.8125rem;
+  --type-section: 1.125rem;
 
   /* Letter-spacing — SF Pro Display tightens optically at large sizes */
   --tracking-tight: -0.01em;
