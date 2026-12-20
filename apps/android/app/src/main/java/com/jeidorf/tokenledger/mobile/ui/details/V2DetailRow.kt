@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui.details
 
+import android.content.res.Resources
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -39,11 +42,14 @@ import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LogHistoryItem
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.detailRequestCountLabel
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.formatCostForDisplay
+import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.shortTime
 import com.jeidorf.tokenledger.mobile.shouldStackDashboardHeroValues
 import com.jeidorf.tokenledger.mobile.toolChartSlot
@@ -70,12 +76,28 @@ internal fun displayedHistoryTokenCount(
 internal fun v2DetailIsCloudAggregate(granularity: String): Boolean =
     granularity.equals("hour", ignoreCase = true)
 
-internal fun v2DetailDialogTitle(granularity: String): String =
-    if (v2DetailIsCloudAggregate(granularity)) "小时聚合记录" else "会话详情"
+/**
+ * 明细弹窗的两种身份（ADR-ARCH-238）：云端小时聚合 vs 真实会话。
+ *
+ * 以前这里是「返回一句中文」，于是标题、读屏提示与说明句各写一遍同一个判断，还各自是中文。
+ * 现在只回答「是哪一种」，措辞由 `values/` 与 `values-en/` 的资源文件决定。
+ */
+internal enum class V2DetailDialogKind { CloudAggregate, Session }
 
-/** 云端小时聚合行没有单次会话概念，用说明句代替会话 ID；本机真实会话保持原样（返回 null）。 */
-internal fun v2DetailAggregateNotice(granularity: String): String? =
-    if (v2DetailIsCloudAggregate(granularity)) "云端按小时聚合，不含单次会话" else null
+internal fun v2DetailDialogKind(granularity: String): V2DetailDialogKind =
+    if (v2DetailIsCloudAggregate(granularity)) V2DetailDialogKind.CloudAggregate else V2DetailDialogKind.Session
+
+/** 身份的标题键：两种身份必须是**不同的键**，否则读屏提示与弹窗标题会各说各话（评审 P1-4）。 */
+internal fun v2DetailDialogTitleRes(kind: V2DetailDialogKind): Int = when (kind) {
+    V2DetailDialogKind.CloudAggregate -> R.string.detail_dialog_aggregate
+    V2DetailDialogKind.Session -> R.string.detail_dialog_session
+}
+
+internal fun v2DetailDialogTitle(kind: V2DetailDialogKind, res: Resources): String =
+    res.getString(v2DetailDialogTitleRes(kind))
+
+/** 云端小时聚合行没有单次会话概念，用说明句代替会话 ID；本机真实会话不需要这句。 */
+internal fun v2DetailNeedsAggregateNotice(granularity: String): Boolean = v2DetailIsCloudAggregate(granularity)
 
 /** 云端聚合行永不提供「按此会话过滤」；本机真实会话仍需要处理器与非空会话 ID。 */
 internal fun v2DetailShowSessionFilter(
@@ -88,8 +110,16 @@ internal fun v2DetailShowSessionFilter(
  * TalkBack 点击提示需要说清楚会打开什么，而不是笼统的“操作”；直接派生自弹窗标题，
  * 保证提示文案与实际打开的弹窗标题不会各说各话。
  */
-internal fun v2DetailRowClickLabel(granularity: String): String =
-    "打开${v2DetailDialogTitle(granularity)}"
+internal fun v2DetailRowClickLabel(kind: V2DetailDialogKind, res: Resources): String =
+    v2DetailOpenLabel(res.getString(R.string.detail_open), v2DetailDialogTitle(kind, res))
+
+/**
+ * 把「打开 %1$s」这类模板套上标题。抽成纯函数是为了能在 JVM 单测里覆盖**渲染后的点击语义**：
+ * `Resources` 在纯 JUnit 里拿不到，而「模板 + 标题 → 一句话」这一步才是唯一可能拼错的地方。
+ * 用 `Locale.ROOT` 而不是 `String.format` 的默认 locale：这里只做 `%1$s` 替换，不该受地区数字格式影响。
+ */
+internal fun v2DetailOpenLabel(template: String, title: String): String =
+    String.format(java.util.Locale.ROOT, template, title)
 
 // 列表与弹窗共用一份可见文本。隐藏时连读屏树都不构造费用节点。
 internal fun detailCostText(cost: Double?, masked: Boolean, currency: CurrencyUnit): String? =
@@ -104,49 +134,66 @@ internal fun V2DetailRow(
     granularity: String = "hour",
     onFilterSession: ((String) -> Unit)? = null
 ) {
+    val res = LocalContext.current.resources
+    val dialogKind = v2DetailDialogKind(granularity)
     val costMasked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val cost = remember(detail.cost, costMasked, currency) { detailCostText(detail.cost, costMasked, currency) }
     val total = displayedHistoryTokenCount(tokenDisplayMode, detail)
     val compactTotal = remember(total) { v2FormatTokens(total) }
-    val requestLabel = remember(detail.requests) { detailRequestCountLabel(detail.requests) }
+    val requestLabel = remember(detail.requests, res) {
+        detailRequestCountLabel(detail.requests, ResourceTextLookup(res))
+    }
     var showDialog by remember(detail.id, detail.timestamp, granularity) { mutableStateOf(false) }
 
     if (showDialog) {
         AlertDialog(
             onDismissRequest = { showDialog = false },
             containerColor = palette.tokens.popover,
-            title = { Text(v2DetailDialogTitle(granularity), color = palette.text, style = LedgerType.titleM) },
+            title = { Text(v2DetailDialogTitle(dialogKind, res), color = palette.text, style = LedgerType.titleM) },
             text = {
                 // 只滚动内容。窄屏、横屏或超长标识不应把关闭按钮推到屏幕外。
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(LedgerSpace.sm)
                 ) {
-                    v2DetailAggregateNotice(granularity)?.let {
-                        Text(it, color = palette.muted, style = LedgerType.meta)
+                    if (v2DetailNeedsAggregateNotice(granularity)) {
+                        Text(res.getString(R.string.detail_aggregate_notice), color = palette.muted, style = LedgerType.meta)
                     }
                     Column(Modifier.semantics(mergeDescendants = true) { }) {
-                        Text("${tokenDisplayMode.label} Token", color = palette.muted, style = LedgerType.meta)
+                        Text(
+                            res.getString(R.string.sources_secondary_tokens, tokenDisplayMode.renderLabel(res)),
+                            color = palette.muted,
+                            style = LedgerType.meta
+                        )
                         Text(v2FormatNumber(total), color = palette.text, style = LedgerType.numM)
                     }
-                    DetailField(palette, "输入", v2FormatNumber(detail.inputTokens))
-                    DetailField(palette, "输出", v2FormatNumber(detail.outputTokens))
+                    DetailField(palette, res.getString(R.string.detail_field_input), v2FormatNumber(detail.inputTokens))
+                    DetailField(palette, res.getString(R.string.detail_field_output), v2FormatNumber(detail.outputTokens))
                     if (tokenDisplayMode == TokenDisplayMode.All) {
-                        DetailField(palette, "有效（输入 + 输出）", v2FormatNumber(detail.effectiveTokens))
+                        DetailField(
+                            palette,
+                            res.getString(R.string.detail_field_effective),
+                            v2FormatNumber(detail.effectiveTokens)
+                        )
                     }
-                    val cacheLabel = if (tokenDisplayMode == TokenDisplayMode.All) "缓存" else "缓存（不计入有效）"
+                    val cacheLabel = res.getString(
+                        if (tokenDisplayMode == TokenDisplayMode.All) R.string.detail_field_cache
+                        else R.string.detail_field_cache_excluded
+                    )
                     DetailField(palette, cacheLabel, v2FormatNumber(detail.cachedTokens))
-                    cost?.let { DetailField(palette, "预估费用", it) }
+                    cost?.let { DetailField(palette, res.getString(R.string.detail_field_cost), it) }
                     HorizontalDivider(color = palette.divider)
                     // 保留原始桶日期和时区；不把云端时间无提示地换算成手机时间。
-                    DetailField(palette, "时间", detail.timestamp)
-                    DetailField(palette, "工具", detail.tool)
-                    DetailField(palette, "模型", detail.model)
-                    DetailField(palette, "设备", detail.machineId)
-                    requestLabel?.let { DetailField(palette, "记录数", v2FormatNumber(detail.requests)) }
+                    DetailField(palette, res.getString(R.string.detail_field_time), detail.timestamp)
+                    DetailField(palette, res.getString(R.string.detail_field_tool), detail.tool)
+                    DetailField(palette, res.getString(R.string.detail_field_model), detail.model)
+                    DetailField(palette, res.getString(R.string.detail_field_device), detail.machineId)
+                    requestLabel?.let {
+                        DetailField(palette, res.getString(R.string.detail_field_requests), v2FormatNumber(detail.requests))
+                    }
                     if (!v2DetailIsCloudAggregate(granularity)) {
-                        DetailField(palette, "会话 ID", detail.sessionId)
+                        DetailField(palette, res.getString(R.string.detail_field_session), detail.sessionId)
                     }
                 }
             },
@@ -159,7 +206,7 @@ internal fun V2DetailRow(
                         },
                         modifier = Modifier.heightIn(min = LedgerSize.touchTarget)
                     ) {
-                        Text("按此会话过滤", color = palette.blue, style = LedgerType.label)
+                        Text(res.getString(R.string.detail_filter_session), color = palette.blue, style = LedgerType.label)
                     }
                 }
             },
@@ -168,7 +215,7 @@ internal fun V2DetailRow(
                     onClick = { showDialog = false },
                     modifier = Modifier.heightIn(min = LedgerSize.touchTarget)
                 ) {
-                    Text("关闭", color = palette.text, style = LedgerType.label)
+                    Text(res.getString(R.string.detail_close), color = palette.text, style = LedgerType.label)
                 }
             }
         )
@@ -177,7 +224,7 @@ internal fun V2DetailRow(
     V2Card(
         palette = palette,
         modifier = Modifier.clickable(
-            onClickLabel = v2DetailRowClickLabel(granularity),
+            onClickLabel = v2DetailRowClickLabel(dialogKind, res),
             role = Role.Button
         ) {
             showDialog = true
@@ -202,7 +249,11 @@ internal fun V2DetailRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "${shortTime(detail.timestamp)} · ${detail.machineId}",
+                    res.getString(
+                        R.string.detail_time_and_device,
+                        shortTime(detail.timestamp, res.getString(R.string.detail_current_progress)),
+                        detail.machineId
+                    ),
                     color = palette.muted,
                     style = LedgerType.meta,
                     // 留出长设备名后缀的换行空间；超长标识仍由详情展示全文。
@@ -235,9 +286,9 @@ internal fun V2DetailRow(
             val input = remember(detail.inputTokens) { v2FormatTokens(detail.inputTokens) }
             val output = remember(detail.outputTokens) { v2FormatTokens(detail.outputTokens) }
             val cached = remember(detail.cachedTokens) { v2FormatTokens(detail.cachedTokens) }
-            Text("输入 $input", color = palette.muted, style = LedgerType.caption)
-            Text("输出 $output", color = palette.muted, style = LedgerType.caption)
-            Text("缓存 $cached", color = palette.muted, style = LedgerType.caption)
+            Text(res.getString(R.string.detail_tokens_input, input), color = palette.muted, style = LedgerType.caption)
+            Text(res.getString(R.string.detail_tokens_output, output), color = palette.muted, style = LedgerType.caption)
+            Text(res.getString(R.string.detail_tokens_cached, cached), color = palette.muted, style = LedgerType.caption)
             requestLabel?.let { Text(it, color = palette.muted, style = LedgerType.caption) }
         }
     }
@@ -250,18 +301,23 @@ private fun DetailTotals(
     total: String,
     cost: String?
 ) {
+    val res = LocalContext.current.resources
     Text(
         total,
         color = palette.text,
         style = LedgerType.numS,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = "${mode.label} Token $total" }
+        modifier = Modifier.clearAndSetSemantics {
+            contentDescription = res.getString(R.string.detail_token_total_a11y, mode.renderLabel(res), total)
+        }
     )
     if (cost != null) {
         Text(
             cost,
             color = palette.muted,
             style = LedgerType.meta,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = "预估费用$cost" }
+            modifier = Modifier.clearAndSetSemantics {
+                contentDescription = res.getString(R.string.detail_cost_a11y, cost)
+            }
         )
     }
 }

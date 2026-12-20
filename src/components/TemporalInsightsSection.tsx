@@ -8,6 +8,7 @@ import {
 } from '../utils/insightRules';
 import { AnomalySpikePanel } from './AnomalySpikePanel';
 import { UsageRhythmPanel } from './UsageRhythmPanel';
+import { t } from '../i18n';
 
 interface TemporalInsightsSectionProps {
   trends: TrendPoint[];
@@ -44,7 +45,7 @@ export function TemporalInsightsSection({
 
   return (
     <section className="temporal-insights-group" aria-labelledby={titleId}>
-      <h2 className="insight-group-title" id={titleId}>消费洞察 · 时段行为</h2>
+      <h2 className="insight-group-title" id={titleId}>{t('insight.temporalTitle')}</h2>
       {rhythm && <UsageRhythmPanel rhythm={rhythm} />}
       {detection && (
         <AnomalySpikePanel detection={detection} onSelectDate={onSelectDate} dateDrillUnavailable={dateDrillUnavailable} />

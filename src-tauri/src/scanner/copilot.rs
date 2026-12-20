@@ -286,22 +286,12 @@ fn copilot_split_input(usage: &CopilotUsage) -> (i64, i64, i64) {
 
 #[cfg(test)]
 mod scanner_copilot_tests {
+    use super::super::test_support::temp_root;
     use super::*;
     use serde_json::json;
     use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     const FIXTURE: &str = include_str!("../../tests/fixtures/copilot-cli/events.jsonl");
-
-    fn temp_root() -> PathBuf {
-        let suffix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("tokenledger_copilot_test_{suffix}"));
-        fs::create_dir_all(&root).expect("create copilot test root");
-        root
-    }
 
     fn write_session(root: &Path, id: &str, content: &str) -> PathBuf {
         let dir = root.join(id);
@@ -319,7 +309,7 @@ mod scanner_copilot_tests {
 
     #[test]
     fn books_shutdown_metrics_and_resume_growth_once() {
-        let root = temp_root();
+        let root = temp_root("copilot");
         write_session(&root, "dir-name-is-fallback", FIXTURE);
         let logs = scan(&root);
         // First run: two models. Resumed run: totals grew for one model only.
@@ -351,7 +341,7 @@ mod scanner_copilot_tests {
 
     #[test]
     fn bom_and_invalid_utf8_do_not_drop_later_usage() {
-        let root = temp_root();
+        let root = temp_root("copilot");
         let path = root.join("directory-fallback").join("events.jsonl");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut bytes = b"\xEF\xBB\xBF".to_vec();
@@ -382,7 +372,7 @@ mod scanner_copilot_tests {
 
     #[test]
     fn counters_that_restart_are_booked_as_is() {
-        let root = temp_root();
+        let root = temp_root("copilot");
         let shutdown = |id: &str, input: i64| {
             json!({
                 "type": "session.shutdown",
@@ -410,7 +400,7 @@ mod scanner_copilot_tests {
 
     #[test]
     fn rejects_incomplete_usage_and_bad_timestamps() {
-        let root = temp_root();
+        let root = temp_root("copilot");
         let content = [
             json!({"type":"session.shutdown","id":"x","timestamp":"2026-10-21T10:00:00Z",
                 "data":{"modelMetrics":{"m":{"usage":{"inputTokens":5,"outputTokens":1,"cacheReadTokens":0}}}}}),
@@ -428,7 +418,7 @@ mod scanner_copilot_tests {
 
     #[test]
     fn session_totals_above_a_per_request_cap_are_kept() {
-        let root = temp_root();
+        let root = temp_root("copilot");
         let event = json!({"type":"session.shutdown","id":"big","timestamp":"2026-10-21T10:00:00Z",
             "data":{"modelMetrics":{"m":{"usage":{"inputTokens":3_500_000_000_i64,"outputTokens":2_000_000,
                 "cacheReadTokens":3_000_000_000_i64,"cacheWriteTokens":0}}}}});
@@ -442,7 +432,7 @@ mod scanner_copilot_tests {
 
     #[test]
     fn rescans_are_idempotent_and_checkpointed() {
-        let root = temp_root();
+        let root = temp_root("copilot");
         write_session(&root, "s", FIXTURE);
         let first = scan(&root);
         let second = scan(&root);
@@ -467,7 +457,7 @@ mod scanner_copilot_tests {
 
     #[test]
     fn malformed_last_line_keeps_checkpoint_pending() {
-        let root = temp_root();
+        let root = temp_root("copilot");
         write_session(
             &root,
             "s",

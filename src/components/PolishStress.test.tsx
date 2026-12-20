@@ -380,7 +380,7 @@ describe('Empirical Stress Test: EntityDashboardModal Multi-Level History Stack 
         scope="local"
         data={claudeData}
         loading={false}
-        error=""
+        error={null}
         onClose={onClose}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -406,7 +406,7 @@ describe('Empirical Stress Test: EntityDashboardModal Multi-Level History Stack 
         scope="local"
         data={sonnetData}
         loading={false}
-        error=""
+        error={null}
         onClose={onClose}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -434,7 +434,7 @@ describe('Empirical Stress Test: EntityDashboardModal Multi-Level History Stack 
         scope="local"
         data={sonnetData}
         loading={false}
-        error=""
+        error={null}
         onClose={onClose}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -459,7 +459,7 @@ describe('Empirical Stress Test: EntityDashboardModal Multi-Level History Stack 
         scope="local"
         data={claudeData}
         loading={false}
-        error=""
+        error={null}
         onClose={onClose}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}

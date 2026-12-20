@@ -1,5 +1,6 @@
 import type { CustomDateRange, DataScope, RangeKey } from '../../types';
 import { CloudDeviceSelect, RangeControl, ShareCardButton, TokenModeToggle } from '../RangeControls';
+import { t } from '../../i18n';
 
 export interface UsageToolbarProps {
   /** 概览带口径与战报；请求只按同一范围与设备取数，不显示这两项。 */
@@ -35,7 +36,7 @@ export function UsageToolbar({
   now,
 }: UsageToolbarProps) {
   return (
-    <div className="usage-toolbar" role="group" aria-label={variant === 'overview' ? '概览范围与口径' : '请求范围'}>
+    <div className="usage-toolbar" role="group" aria-label={variant === 'overview' ? t('usage.toolbar.overviewAria') : t('usage.toolbar.requestsAria')}>
       <RangeControl range={range} customRange={customRange} onRangeChange={onRangeChange} now={now} />
       {dataScope === 'cloud' && (
         <CloudDeviceSelect deviceFilter={deviceFilter} deviceList={deviceList} onDeviceFilterChange={onDeviceFilterChange} />

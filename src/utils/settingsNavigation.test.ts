@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+
+// 工程没装 @types/node；这条用例只需要 cwd，声明一下比引入整套类型便宜。
+declare const process: { cwd(): string };
 import {
   findSettingsDestinations,
   legacySettingsRedirect,
@@ -6,6 +9,7 @@ import {
   SETTINGS_DESTINATIONS,
   type SettingsNavigationState,
 } from "./settingsNavigation";
+import { t } from "../i18n";
 
 function pricingState(pricing: Partial<SettingsNavigationState["pricing"]>): SettingsNavigationState {
   return {
@@ -97,14 +101,47 @@ describe("settings destinations", () => {
   });
 
   it("每个分区都登记了自己的设置项，新增分区不能空着", () => {
-    // items 是手工维护的：漏登记就等于那一节的控件在搜索里不存在。
+    // itemKeys 是手工维护的：漏登记就等于那一节的控件在搜索里不存在。
     for (const destination of SETTINGS_DESTINATIONS) {
-      expect(destination.items.length).toBeGreaterThan(0);
-      for (const item of destination.items) {
-        expect(findSettingsDestinations(item).map((entry) => entry.id))
+      expect(destination.itemKeys.length).toBeGreaterThan(0);
+      for (const key of destination.itemKeys) {
+        expect(findSettingsDestinations(t(key)).map((entry) => entry.id))
           .toContain(destination.id);
       }
     }
+  });
+
+  it("items 里的每一条都还能在界面上找到，改名后不能只改界面", async () => {
+    // items 是设置页标签的**手抄副本**（backlog 1c）。界面改了名、这里没改，搜索就会指向
+    // 一段已经不存在的文字——而且不会有别的测试变红。这条判据把「副本过期」变成红灯：
+    // 每条 item 必须在本文件之外的某个源码/文案表里原样出现。
+    //
+    // 工程没装 @types/node，所以按 heatmapStyles.test.ts 的做法用变量说明符动态导入。
+    const fsModule = "node:fs";
+    const pathModule = "node:path";
+    const { readdirSync, readFileSync } = (await import(/* @vite-ignore */ fsModule)) as {
+      readdirSync(dir: string, options: { withFileTypes: true }): Array<{ name: string; isDirectory(): boolean }>;
+      readFileSync(file: string, encoding: "utf8"): string;
+    };
+    const { join } = (await import(/* @vite-ignore */ pathModule)) as { join(...parts: string[]): string };
+    const root = join(process.cwd(), "src");
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) { walk(full); continue; }
+        if (!/\.(tsx?|css)$/.test(entry.name)) continue;
+        if (full.endsWith("settingsNavigation.ts")) continue;
+        files.push(full);
+      }
+    };
+    walk(root);
+    const corpus = files.map((file) => readFileSync(file, "utf8")).join("\n");
+    // 只有 extraTerms 还是字面量；itemKeys 已经是消息键，不会再过期。
+    const stale = SETTINGS_DESTINATIONS
+      .flatMap((destination) => destination.extraTerms ?? [])
+      .filter((item) => !corpus.includes(item));
+    expect(stale).toEqual([]);
   });
 
   it("菜单栏开关按新叫法「预估费用」检索，旧叫法「成本」不再出现（T10.154 D65）", () => {

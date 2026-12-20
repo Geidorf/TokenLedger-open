@@ -1,4 +1,5 @@
 import type { ModelStat } from '../types';
+import { t } from '../i18n';
 
 /**
  * 计算输入/输出比（I/O Ratio），如 "87:1" 或 "87.2:1"
@@ -7,8 +8,8 @@ export function calculateIoRatio(inputTokens: number, outputTokens: number): str
   const input = Math.max(0, inputTokens || 0);
   const output = Math.max(0, outputTokens || 0);
   if (input === 0 && output === 0) return '—';
-  if (output === 0) return '纯输入';
-  if (input === 0) return '纯输出';
+  if (output === 0) return t('ioRatio.inputOnly');
+  if (input === 0) return t('ioRatio.outputOnly');
 
   const ratio = input / output;
   if (ratio >= 100) {

@@ -16,12 +16,12 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -29,7 +29,6 @@ use super::gateway_overlay::{self, GatewayRow, RowSource};
 use crate::app_paths::AppContext;
 use crate::{cache, db};
 
-const STORE_DIR: &str = "imports";
 const STORE_FILE: &str = "magpie-usage-v1.jsonl";
 const META_FILE: &str = "magpie-import-v1.json";
 const SOURCE_FILE: &str = "usage.jsonl";
@@ -46,30 +45,6 @@ const SYNTHETIC_SESSION_PREFIX: &str = "magpie:";
 /// is not found here.
 pub(crate) fn magpie_config_dir() -> Option<PathBuf> {
     crate::peer_wire::resolve_config_dir(None)
-}
-
-/// One magpie `usage.jsonl` line, only the fields TokenLedger reads.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct MagpieRecord {
-    t: String,
-    agent: String,
-    provider: String,
-    model: String,
-    req: String,
-    served: String,
-    #[serde(rename = "in")]
-    input: i64,
-    out: i64,
-    cache_read: i64,
-    cache_write: i64,
-    ms: i64,
-    status: i64,
-    rejected: bool,
-    session: String,
-    route_id: i64,
-    rid: String,
-    computer: String,
 }
 
 /// One imported call as TokenLedger keeps it.
@@ -104,30 +79,6 @@ pub(crate) struct ParseCounts {
     pub repeated: usize,
 }
 
-/// FNV-1a, hex: the same stable hash the overlay uses for row ids.
-fn fnv_hex(text: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:016x}")
-}
-
-fn model_of(record: &MagpieRecord) -> String {
-    for candidate in [&record.model, &record.served] {
-        let value = candidate.trim();
-        if !value.is_empty() {
-            return value.to_string();
-        }
-    }
-    let requested = record.req.trim();
-    requested
-        .split_once('/')
-        .map_or(requested, |(_, model)| model)
-        .to_string()
-}
-
 enum Parsed {
     Call(ImportedCall),
     Invalid,
@@ -137,19 +88,13 @@ enum Parsed {
 }
 
 fn parse_line(line: &str) -> Parsed {
-    let Ok(record) = serde_json::from_str::<MagpieRecord>(line) else {
+    let Ok(record) = serde_json::from_str::<crate::peer_wire::WireRecord>(line) else {
         return Parsed::Invalid;
     };
-    let Ok(at) = DateTime::parse_from_rfc3339(record.t.trim()) else {
+    let Some(at) = record.ended_at() else {
         return Parsed::Invalid;
     };
-    let tokens = [
-        record.input,
-        record.out,
-        record.cache_read,
-        record.cache_write,
-    ];
-    if tokens.iter().any(|value| *value < 0) {
+    if record.has_negative_tokens() {
         return Parsed::Invalid;
     }
     // A call brought here by magpie's own sync was made on another computer;
@@ -158,27 +103,17 @@ fn parse_line(line: &str) -> Parsed {
         return Parsed::OtherComputer;
     }
     // Refused locally before any vendor was asked (magpie's IsRejected).
-    if record.rejected || (record.provider.trim().is_empty() && record.status >= 400) {
+    if record.is_rejected() {
         return Parsed::Rejected;
     }
-    if tokens.iter().all(|value| *value == 0) {
+    if record.has_no_tokens() {
         return Parsed::ZeroTokens;
     }
     let t = at.with_timezone(&Utc).to_rfc3339();
-    let model = model_of(&record);
-    let identity = format!(
-        "{t}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{model}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
-        record.route_id,
-        record.rid.trim(),
-        record.agent.trim(),
-        record.provider.trim(),
-        record.input,
-        record.out,
-        record.cache_read,
-        record.cache_write,
-    );
+    let model = record.model_name();
+    let identity = record.identity(&t, &model);
     Parsed::Call(ImportedCall {
-        key: fnv_hex(&identity),
+        key: crate::stable_hash::fnv1a_hex(&identity),
         t,
         agent: record.agent.trim().to_string(),
         provider: record.provider.trim().to_string(),
@@ -267,32 +202,20 @@ pub(crate) fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts
     Ok((calls, counts))
 }
 
-pub(super) fn store_dir(db_path: &Path) -> PathBuf {
-    db_path
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(STORE_DIR)
-}
+// store_dir 也要被 gateway_cloud 通过 super::magpie_import::store_dir 取用，所以重新导出。
+pub(super) use super::import_store::store_dir;
+use super::import_store::{store_file, write_atomic as write_atomic_named};
 
 fn store_path(db_path: &Path) -> PathBuf {
-    store_dir(db_path).join(STORE_FILE)
+    store_file(db_path, STORE_FILE)
 }
 
 fn meta_path(db_path: &Path) -> PathBuf {
-    store_dir(db_path).join(META_FILE)
+    store_file(db_path, META_FILE)
 }
 
 fn write_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("创建导入目录失败：{error}"))?;
-    }
-    let tmp = path.with_extension("tmp");
-    let mut file = fs::File::create(&tmp).map_err(|error| format!("写入导入文件失败：{error}"))?;
-    file.write_all(body)
-        .and_then(|_| file.sync_all())
-        .map_err(|error| format!("写入导入文件失败：{error}"))?;
-    drop(file);
-    fs::rename(&tmp, path).map_err(|error| format!("写入导入文件失败：{error}"))
+    write_atomic_named(path, body, "导入文件")
 }
 
 /// Replaces the imported store with `calls`.
@@ -316,16 +239,9 @@ pub(super) fn signature(db_path: &Path) -> Option<String> {
     Some(format!("magpie:{}:{modified}", metadata.len()))
 }
 
-fn local_storage_time(ts: DateTime<Utc>) -> String {
-    ts.with_timezone(&Local)
-        .naive_local()
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string()
-}
-
 pub(super) fn call_to_row(
     call: &ImportedCall,
-    storage_time: &dyn Fn(DateTime<Utc>) -> String,
+    storage_time: &super::stats_model::StorageTime<'_>,
 ) -> Option<GatewayRow> {
     let ts = DateTime::parse_from_rfc3339(&call.t)
         .ok()?
@@ -373,7 +289,7 @@ pub(super) fn read_rows(db_path: &Path) -> Result<Vec<GatewayRow>, String> {
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let call: ImportedCall = serde_json::from_str(line)
             .map_err(|_| "已导入的 magpie 用量文件已损坏，请重新导入。".to_string())?;
-        let row = call_to_row(&call, &local_storage_time)
+        let row = call_to_row(&call, &super::stats_model::local_storage_time)
             .ok_or_else(|| "已导入的 magpie 用量文件已损坏，请重新导入。".to_string())?;
         rows.push(row);
     }

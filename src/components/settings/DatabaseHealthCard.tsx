@@ -1,3 +1,4 @@
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { LogOut, RefreshCw, Stethoscope, Wrench } from 'lucide-react';
@@ -39,9 +40,6 @@ export interface DatabaseRepairOutcome {
 
 type Busy = 'check' | 'repair' | 'quit';
 
-function errorText(cause: unknown, fallback: string) {
-  return typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : fallback;
-}
 
 function megabytes(bytes: number) {
   return `${(bytes / 1_048_576).toFixed(1)} MB`;
@@ -55,21 +53,7 @@ export function DatabaseHealthCard() {
   const t = useT();
   const [report, setReport] = useState<DatabaseHealthReport | null>(null);
   const [outcome, setOutcome] = useState<DatabaseRepairOutcome | null>(null);
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [error, setError] = useState('');
-
-  const run = async (action: Busy, task: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(action);
-    setError('');
-    try {
-      await task();
-    } catch (cause) {
-      setError(errorText(cause, t('backup.error.generic')));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const { busy, error, run } = useBusyAction<Busy>({ withNote: false });
 
   const check = () => run('check', async () => {
     setOutcome(null);

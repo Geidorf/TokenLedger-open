@@ -1,8 +1,10 @@
 package com.jeidorf.tokenledger.mobile.ui.hero
 
+import android.content.res.Resources
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 import com.jeidorf.tokenledger.mobile.DashboardQueryContract
-import com.jeidorf.tokenledger.mobile.DashboardUiError
 import com.jeidorf.tokenledger.mobile.DashboardUiState
+import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.Summary
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
@@ -10,24 +12,51 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 /**
  * 上次结果可以留下来阅读，但不能挂在新范围名下分享。刷新栏只容一行；完整时间和原因由读屏播报。
  * 手机端不会触发云端物化视图重算，云端汇总过期不应被描述成本机断网。
+ *
+ * 这里只回答状态种类。措辞由资源渲染，JVM 测试不断言中文句子。
  */
+internal sealed interface UsageStatusCaption {
+    data object UpdatingPrevious : UsageStatusCaption
+    data class Full(val text: String) : UsageStatusCaption
+    data class OfflineSnapshot(val snapshotAt: String) : UsageStatusCaption
+    data class PreviousResult(val head: String) : UsageStatusCaption
+    data object StaleCloud : UsageStatusCaption
+}
+
 internal fun usageStatusCaption(
     state: DashboardUiState,
     displayedStats: StatsData?,
     fullStatus: String?,
     compact: Boolean
-): String? = when {
+): UsageStatusCaption? = when {
     displayedStats == null || fullStatus == null -> null
-    state.dashboardLoading -> "更新中 · 仍是上次结果"
-    state.error is DashboardUiError.Network -> when {
-        !compact -> fullStatus
-        state.showingCachedData -> "离线快照 ${v2ShortDateTime(displayedStats.meta?.generatedAt)}"
-        else -> "${fullStatus.substringBefore('，')} · 上次结果"
+    state.dashboardLoading -> UsageStatusCaption.UpdatingPrevious
+    state.error?.kind == DashboardErrorKind.Network -> when {
+        !compact -> UsageStatusCaption.Full(fullStatus)
+        state.showingCachedData -> UsageStatusCaption.OfflineSnapshot(
+            v2ShortDateTime(displayedStats.meta?.generatedAt).orEmpty()
+        )
+        else -> UsageStatusCaption.PreviousResult(fullStatus.substringBefore('·').trim())
     }
-    state.error != null -> fullStatus
-    state.showingCachedData -> if (compact) "离线快照 ${v2ShortDateTime(displayedStats.meta?.generatedAt)}" else fullStatus
-    displayedStats.meta?.stale == true -> "云端汇总待刷新"
-    else -> fullStatus
+    state.error != null -> UsageStatusCaption.Full(fullStatus)
+    state.showingCachedData -> if (compact) {
+        UsageStatusCaption.OfflineSnapshot(v2ShortDateTime(displayedStats.meta?.generatedAt).orEmpty())
+    } else {
+        UsageStatusCaption.Full(fullStatus)
+    }
+    displayedStats.meta?.stale == true -> UsageStatusCaption.StaleCloud
+    else -> UsageStatusCaption.Full(fullStatus)
+}
+
+internal fun UsageStatusCaption.render(res: Resources): String = when (this) {
+    UsageStatusCaption.UpdatingPrevious -> res.getString(R.string.top_status_updating_previous)
+    is UsageStatusCaption.Full -> text
+    is UsageStatusCaption.OfflineSnapshot -> res.getString(
+        R.string.top_status_offline_short,
+        snapshotAt.ifBlank { res.getString(R.string.common_unknown) }
+    )
+    is UsageStatusCaption.PreviousResult -> res.getString(R.string.top_status_previous_result, head)
+    UsageStatusCaption.StaleCloud -> res.getString(R.string.top_status_stale_short)
 }
 
 private fun Summary.hasNoUsage(): Boolean =

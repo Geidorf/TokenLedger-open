@@ -8,9 +8,11 @@
 //! Notification text carries the source name, window name, remaining percent
 //! and reset time — never an account, amount or path.
 
+use super::MAX_FUTURE_CLOCK_SKEW_SECONDS;
 use super::{
     QuotaProviderEnvelope, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
 };
+use crate::alert_delivery::PlannedAlert;
 use chrono::{DateTime, Duration, Local, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -23,15 +25,12 @@ const MAX_STATE_BYTES: usize = 256 * 1024;
 pub(crate) const DEFAULT_THRESHOLD: u8 = 20;
 pub(crate) const ALLOWED_THRESHOLDS: [u8; 3] = [50, 20, 5];
 const PER_SOURCE_INTERVAL_SECONDS: i64 = 15 * 60;
-const GLOBAL_WINDOW_SECONDS: i64 = 60 * 60;
 const GLOBAL_LIMIT: usize = 4;
-const MAX_FUTURE_CLOCK_SKEW_SECONDS: i64 = 5 * 60;
 /// Sources such as Codex derive `resetsAt` from "seconds until reset", so the
 /// same cycle can drift by a few seconds between observations.
 const RESET_JITTER_SECONDS: i64 = 10 * 60;
 const FIRED_WITHOUT_RESET_RETENTION_DAYS: i64 = 30;
 const MAX_FIRED_ENTRIES: usize = 512;
-const MAX_LABEL_CHARS: usize = 32;
 
 static EVALUATION_LOCK: Mutex<()> = Mutex::new(());
 static NOTIFIER: OnceLock<Box<dyn AlertNotifier>> = OnceLock::new();
@@ -42,6 +41,46 @@ pub(crate) trait AlertNotifier: Send + Sync {
 }
 
 pub(crate) struct TauriNotifier(pub tauri::AppHandle);
+
+/// 测试替身：告警通知的两种固定行为。
+///
+/// 三套告警（预算、周期报告、额度）的测试各自写了一份「记录通知」的实现，逐字相同。
+/// 通知器的语义只有一条——「拿到标题与正文」——所以替身也只该有一份：改断言方式时
+/// 三处测试一起跟上，而不是各自演化。
+#[cfg(test)]
+pub(crate) mod test_support {
+    use super::AlertNotifier;
+    use std::sync::Mutex;
+
+    /// 记录每次通知的标题与正文；`notified()` 取一份快照用于断言。
+    #[derive(Default)]
+    pub(crate) struct RecordingNotifier(Mutex<Vec<(String, String)>>);
+
+    impl RecordingNotifier {
+        pub(crate) fn notified(&self) -> Vec<(String, String)> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    impl AlertNotifier for RecordingNotifier {
+        fn notify(&self, title: &str, body: &str) -> Result<(), String> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((title.to_string(), body.to_string()));
+            Ok(())
+        }
+    }
+
+    /// 永远失败的通知器：用来验证「发送失败不会推进去重状态」。
+    pub(crate) struct FailingNotifier;
+
+    impl AlertNotifier for FailingNotifier {
+        fn notify(&self, _title: &str, _body: &str) -> Result<(), String> {
+            Err("notification failed".to_string())
+        }
+    }
+}
 
 impl AlertNotifier for TauriNotifier {
     fn notify(&self, title: &str, body: &str) -> Result<(), String> {
@@ -95,18 +134,11 @@ impl QuotaAlertSettings {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AlertState {
-    #[serde(default)]
-    fired: Vec<FiredEntry>,
-    #[serde(default)]
-    sent: Vec<SentEntry>,
-}
+pub(crate) type AlertState = crate::alert_state::AlertState<FiredEntry, SentEntry>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FiredEntry {
+pub(crate) struct FiredEntry {
     provider_id: String,
     scope: String,
     window_id: String,
@@ -118,16 +150,9 @@ struct FiredEntry {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SentEntry {
+pub(crate) struct SentEntry {
     provider_id: String,
     sent_at: DateTime<Utc>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PlannedAlert {
-    pub provider_id: String,
-    pub title: String,
-    pub body: String,
 }
 
 struct Candidate<'a> {
@@ -176,26 +201,6 @@ pub(crate) fn save_settings(
     super::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
 
-fn load_state(app_data_dir: &Path) -> AlertState {
-    super::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<AlertState>(&bytes).ok())
-        .unwrap_or_default()
-}
-
-fn save_state(app_data_dir: &Path, state: &AlertState) {
-    match serde_json::to_vec(state) {
-        Ok(bytes) => {
-            if let Err(error) = super::write_private_app_data_file(app_data_dir, STATE_FILE, &bytes)
-            {
-                log::warn!("quota alert state not saved: {error}");
-            }
-        }
-        Err(error) => log::warn!("quota alert state not serialized: {error}"),
-    }
-}
-
 /// Hook called after every envelope production. No-op until a notifier is
 /// installed by the running app, so unit tests of other modules stay silent.
 pub(crate) fn check_quota_alerts(
@@ -218,27 +223,21 @@ pub(crate) fn run_alerts(
     if !settings.enabled {
         return Vec::new();
     }
-    let _guard = EVALUATION_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = load_state(app_data_dir);
-    let before = state.clone();
-    let planned = plan_alerts(&settings, &mut state, providers, now);
-    if state != before {
-        save_state(app_data_dir, &state);
-    }
-    for alert in &planned {
-        if let Err(error) = notifier.notify(&alert.title, &alert.body) {
-            log::warn!("quota alert notification failed: {error}");
-        }
-        crate::alert_webhook::forward(
-            app_data_dir,
-            crate::alert_webhook::AlertKind::Quota,
-            &alert.title,
-            &alert.body,
-            None,
-        );
-    }
+    let planned = crate::alert_state::run_round(
+        &EVALUATION_LOCK,
+        app_data_dir,
+        STATE_FILE,
+        MAX_STATE_BYTES,
+        "quota alert state",
+        |state| plan_alerts(&settings, state, providers, now),
+    );
+    crate::alert_delivery::deliver_alerts(
+        app_data_dir,
+        crate::alert_webhook::AlertKind::Quota,
+        notifier,
+        "quota alert",
+        &planned,
+    );
     planned
 }
 
@@ -319,7 +318,9 @@ pub(crate) fn plan_alerts(
         let global_recent = state
             .sent
             .iter()
-            .filter(|sent| (now - sent.sent_at).num_seconds() < GLOBAL_WINDOW_SECONDS)
+            .filter(|sent| {
+                (now - sent.sent_at).num_seconds() < crate::alert_throttle::ALERT_WINDOW_SECONDS
+            })
             .count();
         // Rate-limited alerts stay unfired so a later fresh read can deliver them.
         if source_recent || global_recent >= GLOBAL_LIMIT {
@@ -346,9 +347,11 @@ pub(crate) fn plan_alerts(
             candidate.resets_at,
         );
         planned.push(PlannedAlert {
-            provider_id: provider_id.clone(),
+            source_id: provider_id.clone(),
             title,
             body,
+            // 额度提醒没有费用数字：webhook 里不带金额。
+            cost: None,
         });
     }
     if state.fired.len() > MAX_FIRED_ENTRIES {
@@ -362,7 +365,7 @@ pub(crate) fn plan_alerts(
 fn prune(state: &mut AlertState, now: DateTime<Utc>) {
     state.sent.retain(|sent| {
         let age = (now - sent.sent_at).num_seconds();
-        (0..GLOBAL_WINDOW_SECONDS).contains(&age)
+        (0..crate::alert_throttle::ALERT_WINDOW_SECONDS).contains(&age)
     });
     state.fired.retain(|entry| match entry.resets_at {
         Some(resets_at) => resets_at + Duration::seconds(RESET_JITTER_SECONDS) > now,
@@ -456,7 +459,8 @@ pub(crate) fn source_name(provider: &QuotaProviderEnvelope) -> String {
         super::CODEX_PROVIDER_ID => "Codex".to_string(),
         super::CLAUDE_PROVIDER_ID => "Claude".to_string(),
         super::ANTIGRAVITY_PROVIDER_ID => "Antigravity".to_string(),
-        _ => safe_label(&provider.display_name).unwrap_or_else(|| "额度来源".to_string()),
+        _ => crate::redact::notification_label(&provider.display_name)
+            .unwrap_or_else(|| "额度来源".to_string()),
     }
 }
 
@@ -473,22 +477,8 @@ pub(crate) fn window_name(window: &QuotaWindowSnapshot) -> String {
         }
         _ => {}
     }
-    safe_label(&window.window_label).unwrap_or_else(|| "额度窗口".to_string())
-}
-
-/// Free-form labels come from user configuration or upstream sources; reject
-/// anything that could carry a path, URL, account or amount.
-fn safe_label(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > MAX_LABEL_CHARS
-        || trimmed.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '/' | '\\' | '@' | ':' | '$' | '¥' | '€' | '£' | '~')
-        })
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
+    crate::redact::notification_label(&window.window_label)
+        .unwrap_or_else(|| "额度窗口".to_string())
 }
 
 fn reset_text(resets_at: DateTime<Utc>) -> String {
@@ -506,23 +496,9 @@ mod tests {
     use super::super::{QuotaCapability, QuotaMode, QuotaScope, QuotaSource};
     use super::*;
     use chrono::SecondsFormat;
-    use std::sync::Mutex as StdMutex;
 
     fn rfc3339(value: DateTime<Utc>) -> String {
         value.to_rfc3339_opts(SecondsFormat::Secs, true)
-    }
-
-    #[derive(Default)]
-    struct RecordingNotifier(StdMutex<Vec<(String, String)>>);
-
-    impl AlertNotifier for RecordingNotifier {
-        fn notify(&self, title: &str, body: &str) -> Result<(), String> {
-            self.0
-                .lock()
-                .unwrap()
-                .push((title.to_string(), body.to_string()));
-            Ok(())
-        }
     }
 
     fn now() -> DateTime<Utc> {
@@ -845,7 +821,7 @@ mod tests {
         }
         let dir = Cleanup(root);
         let dir = &dir.0;
-        let notifier = RecordingNotifier::default();
+        let notifier = super::test_support::RecordingNotifier::default();
         let providers = vec![provider(CODEX, vec![window(CODEX, "primary", 90.0)])];
 
         // Disabled: nothing is read, written or sent.
@@ -855,14 +831,14 @@ mod tests {
         let bytes = serde_json::to_vec(&enabled(&[20])).unwrap();
         super::super::write_private_app_data_file(dir, SETTINGS_FILE, &bytes).unwrap();
         assert_eq!(run_alerts(dir, &providers, now(), &notifier).len(), 1);
-        assert_eq!(notifier.0.lock().unwrap().len(), 1);
+        assert_eq!(notifier.notified().len(), 1);
 
         // A new process instance reads the persisted dedup state.
         let t1 = now() + Duration::hours(1);
         let mut refreshed = providers.clone();
         refreshed[0].windows[0].observed_at = rfc3339(t1);
         assert!(run_alerts(dir, &refreshed, t1, &notifier).is_empty());
-        assert_eq!(notifier.0.lock().unwrap().len(), 1);
+        assert_eq!(notifier.notified().len(), 1);
         let state = std::fs::read_to_string(dir.join(STATE_FILE)).unwrap();
         assert!(!state.contains("someone"));
     }

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BudgetRule } from './useBudget';
+import type { BudgetRule } from '../utils/contracts/budget';
 import { useBudgetSettings, useBudgetStatus } from './useBudget';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -147,7 +147,19 @@ describe('useBudgetStatus', () => {
     await waitFor(() => expect(result.current.report?.statuses[0]?.used).toBe(5));
   });
 
+  it('reports a failed update subscription while retaining the successfully loaded budget state', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(listen).mockRejectedValue(new Error('event service unavailable'));
+    const revision = { rules: [RULE] };
+    const { result } = renderHook(() => useBudgetStatus(revision));
+
+    await waitFor(() => expect(result.current.report?.statuses[0]?.used).toBe(10));
+    await waitFor(() => expect(warning).toHaveBeenCalledWith('[budget-status-listener]', expect.any(Error)));
+    expect(result.current.error).toBe('');
+  });
+
   it('clears the old report when a refresh fails', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const revision = { rules: [RULE] };
     const { result } = renderHook(() => useBudgetStatus(revision));
     await waitFor(() => expect(result.current.report?.statuses[0]?.used).toBe(10));
@@ -157,6 +169,7 @@ describe('useBudgetStatus', () => {
     expect(result.current.report).toBeNull();
     expect(result.current.error).toBe('预算用量读取失败');
     expect(result.current.loading).toBe(false);
+    expect(warning).toHaveBeenCalledWith('[budget-status]', expect.any(Error));
   });
 
   it('hides the previous report as soon as settings change and ignores its late response', async () => {

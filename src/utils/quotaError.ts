@@ -1,13 +1,9 @@
 import { t } from '../i18n';
-
-function rawQuotaErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
+import { errorMessage } from './errorText';
 
 /** Keep parser/transport details out of the user-facing dashboard alert. */
 export function formatQuotaLoadError(error: unknown): string {
-  const message = rawQuotaErrorMessage(error).toLowerCase();
+  const message = errorMessage(error).toLowerCase();
   if (message.includes('额度 provider 契约无效') || message.includes('source_schema_unsupported')) {
     return t('quotaErr.schema');
   }

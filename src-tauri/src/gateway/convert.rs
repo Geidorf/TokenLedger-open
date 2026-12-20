@@ -637,6 +637,107 @@ struct ToolState {
     opened: bool,
 }
 
+/// 一个上游 Chat Completions 流式 chunk 里「与输出格式无关」的部分。
+///
+/// 三处转换器（Responses / Messages / GenerateContent）都要先把这些字段从同一份
+/// 上游 chunk 里读出来，再各自决定怎么输出。字段口径此前在三处各写一遍
+/// （`reasoning_content` 与 `reasoning` 的回退顺序、`tool_calls` 的 `index` 缺省为 0、
+/// `name` / `arguments` 是**增量累加**而不是覆盖），改一处忘另一处的表现是
+/// 「某个协议下工具调用参数丢了一半」——只在流式分片时出现，测试很难碰巧覆盖。
+///
+/// 纯数据：这里不产生任何事件，输出格式留给调用方。
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ChatChunk {
+    /// 上游给的用量；`None` 表示这个 chunk 没带（Chat 在 `finish_reason` 之后才给）。
+    pub usage: Option<Value>,
+    /// 没有 `/choices/0` 时整个 chunk 无意义。
+    pub choice: Option<Value>,
+    pub delta: Value,
+    /// `reasoning_content` 优先，其次 `reasoning`；空串视为没有。
+    pub reasoning: Option<String>,
+    pub text: Option<String>,
+    /// 这个 chunk 里的工具调用分片（可能为空）。
+    pub tool_calls: Vec<Value>,
+    pub finish_reason: Option<String>,
+}
+
+/// 一条工具调用的跨 chunk 累加状态（Messages 与 GenerateContent 共用）。
+///
+/// `name` 与 `arguments` 是**增量**：上游会把同一次调用拆成多个 chunk，
+/// 只能 `push_str` 累加，`id` 则是后到的分片覆盖先到的。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PendingToolCall {
+    pub id: String,
+    pub name: String,
+    pub arguments: String,
+}
+
+impl PendingToolCall {
+    /// 把一个 chunk 里的工具调用分片累加进来。
+    pub fn absorb(&mut self, call: &Value) {
+        if let Some(id) = call
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+        {
+            self.id = id.to_string();
+        }
+        if let Some(name) = call.pointer("/function/name").and_then(Value::as_str) {
+            self.name.push_str(name);
+        }
+        if let Some(arguments) = call.pointer("/function/arguments").and_then(Value::as_str) {
+            self.arguments.push_str(arguments);
+        }
+    }
+}
+
+/// 工具调用的分片键：上游没给 `index` 时按 0 归组。
+pub fn tool_call_key(call: &Value) -> u64 {
+    call.get("index").and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// 读出一个上游 chunk 的公共部分。
+pub fn chat_chunk(chunk: &Value) -> ChatChunk {
+    let usage = chunk
+        .get("usage")
+        .filter(|usage| usage.is_object())
+        .cloned();
+    let Some(choice) = chunk.pointer("/choices/0").cloned() else {
+        return ChatChunk {
+            usage,
+            ..ChatChunk::default()
+        };
+    };
+    let delta = choice.get("delta").cloned().unwrap_or_default();
+    let reasoning = delta
+        .get("reasoning_content")
+        .or_else(|| delta.get("reasoning"))
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_string);
+    let text = delta
+        .get("content")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_string);
+    let tool_calls = match delta.get("tool_calls") {
+        Some(Value::Array(calls)) => calls.clone(),
+        _ => Vec::new(),
+    };
+    let finish_reason = choice
+        .get("finish_reason")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    ChatChunk {
+        usage,
+        choice: Some(choice),
+        delta,
+        reasoning,
+        text,
+        tool_calls,
+        finish_reason,
+    }
+}
 pub struct StreamConverter {
     response_id: String,
     model: String,
@@ -805,7 +906,7 @@ impl StreamConverter {
     fn on_tool_call(&mut self, call: &Value, out: &mut Vec<String>) {
         self.close_reasoning(out);
         self.close_text(out);
-        let key = call.get("index").and_then(Value::as_u64).unwrap_or(0);
+        let key = tool_call_key(call);
         if !self.tools.contains_key(&key) {
             let index = self.allocate();
             let id = format!("fc_{}_{index}", self.response_id);
@@ -873,35 +974,24 @@ impl StreamConverter {
 
     pub fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
         let mut out = Vec::new();
-        if let Some(usage) = chunk.get("usage").filter(|usage| usage.is_object()) {
-            self.chat_usage = Some(usage.clone());
+        let chunk = chat_chunk(chunk);
+        if let Some(usage) = chunk.usage {
+            self.chat_usage = Some(usage);
         }
-        let Some(choice) = chunk.pointer("/choices/0") else {
+        if chunk.choice.is_none() {
             return out;
-        };
-        let delta = choice.get("delta").cloned().unwrap_or_default();
-        let reasoning = delta
-            .get("reasoning_content")
-            .or_else(|| delta.get("reasoning"))
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        if !reasoning.is_empty() {
-            self.on_reasoning(reasoning, &mut out);
         }
-        if let Some(text) = delta
-            .get("content")
-            .and_then(Value::as_str)
-            .filter(|text| !text.is_empty())
-        {
-            self.on_text(text, &mut out);
+        if let Some(reasoning) = chunk.reasoning {
+            self.on_reasoning(&reasoning, &mut out);
         }
-        if let Some(Value::Array(calls)) = delta.get("tool_calls") {
-            for call in calls {
-                self.on_tool_call(call, &mut out);
-            }
+        if let Some(text) = chunk.text {
+            self.on_text(&text, &mut out);
         }
-        if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
-            self.finish_reason = Some(reason.to_string());
+        for call in &chunk.tool_calls {
+            self.on_tool_call(call, &mut out);
+        }
+        if let Some(reason) = chunk.finish_reason {
+            self.finish_reason = Some(reason);
         }
         out
     }

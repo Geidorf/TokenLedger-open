@@ -1,5 +1,20 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.controls.v2FilterOptions
+import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TopStatus
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
+import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
+import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
+import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
+import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationSelection
+import com.jeidorf.tokenledger.mobile.ui.navigation.dashboardSection
+import com.jeidorf.tokenledger.mobile.ui.quota.QUOTA_HISTORY_DEFAULT_EXPANDED
+import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_QUOTA_LIMIT
+import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_SOURCE_LIMIT
+import com.jeidorf.tokenledger.mobile.ui.quota.groupQuotaProviders
+import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
+import com.jeidorf.tokenledger.mobile.ui.trend.trendDataBarFractions
 import java.text.NumberFormat
 import java.time.Instant
 import java.util.Locale
@@ -10,6 +25,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.QuotaNotice
 
 /**
  * End-to-End Requirement-Driven Test Suite covering F-01 through F-27
@@ -172,7 +189,7 @@ class E2EAndroidRequirementsTest {
         val retained = dashboardDataForFrame(visibleData = null, retainedData = previous, dashboardLoading = true)
         assertEquals(previous, retained)
 
-        val options = v2FilterOptions(retained)
+        val options = v2FilterOptions(retained, allMachinesLabel = "全部设备")
         assertTrue(options.machines.any { it.first == DashboardQuery.ALL_MACHINES })
         assertTrue(options.tools.isNotEmpty())
         assertTrue(options.models.isNotEmpty())
@@ -183,9 +200,9 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier1_f06_precompiledRegexAndFormatterSingletons() {
-        assertEquals("12:41", shortTime("2026-07-15 12:41:00"))
-        assertEquals("09:07", shortTime("2026-07-15T09:07:30+08:00"))
-        assertEquals("2,206 条记录", detailRequestCountLabel(2206L))
+        assertEquals("12:41", shortTime("2026-07-15 12:41:00", "当前进度"))
+        assertEquals("09:07", shortTime("2026-07-15T09:07:30+08:00", "当前进度"))
+        assertEquals("2,206 条记录", detailRequestCountLabel(2206L, formattingFixtures()))
         assertEquals("14:00 - 15:00", formatScrubBucketLabel("14:00"))
         assertEquals("2026-07-15", formatScrubBucketLabel("2026-07-15"))
     }
@@ -205,8 +222,8 @@ class E2EAndroidRequirementsTest {
             machineId = "macbook-pro",
             requests = 10L
         )
-        assertEquals("云端小时聚合", detailGranularityLabel("hour", listOf(logItem)))
-        assertEquals("逐次请求", detailGranularityLabel("request", emptyList()))
+        assertEquals("云端小时聚合", detailGranularityLabel("hour", listOf(logItem), granularityFixtures()))
+        assertEquals("逐次请求", detailGranularityLabel("request", emptyList(), granularityFixtures()))
         assertEquals("工具", entityKindLabel("tool"))
         assertEquals("模型", entityKindLabel("MODEL"))
         assertEquals(2000L, logItem.effectiveTokens)
@@ -214,9 +231,22 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier1_f08_persistentNavigationSelectionAcrossTabs() {
-        assertEquals(listOf("用量", "路由", "额度", "我的"), MobileDestination.entries.map { it.label })
-        assertEquals(listOf("概览", "趋势", "来源", "日历", "请求", "会话"), InsightPane.entries.map { it.label })
-        assertEquals(listOf("查看趋势"), TodayReviewAction.entries.map { it.label })
+        assertEquals(
+            listOf(R.string.dest_usage, R.string.dest_routing, R.string.dest_quota, R.string.dest_me),
+            MobileDestination.entries.map { it.labelRes }
+        )
+        assertEquals(
+            listOf(
+                R.string.pane_overview,
+                R.string.pane_trend,
+                R.string.pane_sources,
+                R.string.pane_calendar,
+                R.string.pane_details,
+                R.string.pane_sessions
+            ),
+            InsightPane.entries.map { it.labelRes }
+        )
+        assertEquals(listOf(R.string.action_view_trend), TodayReviewAction.entries.map { it.labelRes })
         assertEquals(InsightPane.Trend, TodayReviewAction.ExplainChange.targetPane)
         assertEquals(3, TODAY_SOURCE_LIMIT)
         assertEquals(2, TODAY_QUOTA_LIMIT)
@@ -256,7 +286,7 @@ class E2EAndroidRequirementsTest {
         assertTrue(shouldConsumeDashboardBack(entityWithStack))
 
         val idleState = ledgerSnapshotFixture()
-        assertNull(v2DashboardTopStatusText(idleState))
+        assertNull(v2TopStatus(idleState))
     }
 
     @Test
@@ -303,7 +333,7 @@ class E2EAndroidRequirementsTest {
         assertEquals(20.0, readout.tokenDeltaPercent!!, 0.001)
         assertEquals(25.0, readout.costDeltaPercent!!, 0.001)
 
-        val a11yDesc = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens)
+        val a11yDesc = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens, look = trendFixtures())
         assertTrue(a11yDesc.contains("14:00 - 15:00"))
         assertTrue(a11yDesc.contains("120,000"))
         assertTrue(a11yDesc.contains("12 条记录"))
@@ -323,21 +353,21 @@ class E2EAndroidRequirementsTest {
     @Test
     fun tier1_f14_twoColumnKpiGridPresentsCanonicalDeltaComparison() {
         val day = comparisonKindPresentation("dayOverDay")
-        assertEquals("今日 vs 昨日", day.windowLabel)
-        assertEquals("较昨日同期", day.heroBaselineLabel)
+        assertEquals(R.string.comparison_day_window, day.windowLabelRes)
+        assertEquals(R.string.comparison_day_baseline, day.heroBaselineRes)
         assertTrue(day.alignsToDayClock)
 
         val week = comparisonKindPresentation("weekOverWeek")
-        assertEquals("本周 vs 上周", week.windowLabel)
+        assertEquals(R.string.comparison_week_window, week.windowLabelRes)
         assertFalse(week.alignsToDayClock)
 
         // R-11（与桌面 formatChangePercent 同式）：|x| ≥ 10 取整，负号 U+2212。
         val deltaDown = deltaPresentation(MetricDelta(-20.0, -10.0, "down"))
-        assertEquals("−10%", deltaDown.label)
+        assertEquals("−10%", deltaDown.percentText)
         assertEquals(DeltaTone.Positive, deltaDown.tone)
 
         val deltaUp = deltaPresentation(MetricDelta(50.0, 25.0, "up"))
-        assertEquals("+25%", deltaUp.label)
+        assertEquals("+25%", deltaUp.percentText)
         assertEquals(DeltaTone.Warning, deltaUp.tone)
     }
 
@@ -411,14 +441,15 @@ class E2EAndroidRequirementsTest {
         val rate = 7.2
         assertEquals("¥720.00", formatCostForDisplay(costUsd, exchangeRate = rate, masked = false))
         assertEquals("¥***.*", formatCostForDisplay(costUsd, exchangeRate = rate, masked = true))
-        assertEquals("预估费用已显示，双击隐藏", costMaskAccessibilityDescription(masked = false))
-        assertEquals("已隐藏", costMaskStateDescription(masked = true))
+        assertEquals("预估费用已显示，双击隐藏", costMaskAccessibilityDescription(masked = false, look = costMaskFixtures()))
+        assertEquals("已隐藏", costMaskStateDescription(masked = true, look = costMaskFixtures()))
     }
 
     @Test
     fun tier1_f20_dynamicDualModeToggleControlsReflectState() {
-        assertEquals("Token 消耗", ReportMetricMode.Tokens.label)
-        assertEquals("预估费用", ReportMetricMode.Cost.label)
+        // ADR-ARCH-268：措辞在资源里，这里守 storedValue 契约。
+        assertEquals("tokens", ReportMetricMode.Tokens.storedValue)
+        assertEquals("cost", ReportMetricMode.Cost.storedValue)
         assertEquals(ReportMetricMode.Tokens, ReportMetricMode.fromStored(null))
         assertEquals(ReportMetricMode.Tokens, ReportMetricMode.fromStored("unknown"))
     }
@@ -462,12 +493,15 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier1_f24_componentInteractiveStatesDistinguishLoadingAndRecovery() {
-        assertNull(quotaRecoveryActionLabel(QuotaUiState.Loading))
-        assertEquals("重新读取额度", quotaRecoveryActionLabel(QuotaUiState.Unavailable("网络异常")))
-        assertEquals("正在读取额度…", quotaRecoveryActionLabel(QuotaUiState.Unavailable("网络异常"), refreshing = true))
+        assertNull(quotaRecoveryActionRes(QuotaUiState.Loading))
+        assertEquals(R.string.quota_refresh_action, quotaRecoveryActionRes(QuotaUiState.Unavailable(QuotaNotice.NetworkDown)))
+        assertEquals(
+            R.string.quota_refresh_reading_label,
+            quotaRecoveryActionRes(QuotaUiState.Unavailable(QuotaNotice.NetworkDown), refreshing = true)
+        )
 
-        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false))
-        assertEquals("正在刷新看板，当前仍显示上一次可验证快照", dashboardLoadingAccessibilityDescription(showingCachedData = true))
+        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false, look = formattingFixtures()))
+        assertEquals("正在刷新看板，当前仍显示上一次可验证快照", dashboardLoadingAccessibilityDescription(showingCachedData = true, look = formattingFixtures()))
     }
 
     @Test
@@ -575,7 +609,7 @@ class E2EAndroidRequirementsTest {
         val cleared = dashboardDataForFrame(visibleData = null, retainedData = previous, dashboardLoading = false)
         assertNull(cleared)
 
-        val emptyOptions = v2FilterOptions(null)
+        val emptyOptions = v2FilterOptions(null, allMachinesLabel = "全部设备")
         assertEquals(1, emptyOptions.machines.size)
         assertEquals(DashboardQuery.ALL_MACHINES, emptyOptions.machines.single().first)
         assertTrue(emptyOptions.tools.isEmpty())
@@ -584,19 +618,19 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier2_f06_malformedTimestampsAndEmptyRequestsSilentlyFallback() {
-        assertEquals("当前进度", shortTime("malformed-time"))
-        assertEquals("当前进度", shortTime(null))
-        assertEquals("当前进度", shortTime("2026-07-15"))
+        assertEquals("当前进度", shortTime("malformed-time", "当前进度"))
+        assertEquals("当前进度", shortTime(null, "当前进度"))
+        assertEquals("当前进度", shortTime("2026-07-15", "当前进度"))
 
-        assertNull(detailRequestCountLabel(0L))
-        assertNull(detailRequestCountLabel(-10L))
+        assertNull(detailRequestCountLabel(0L, formattingFixtures()))
+        assertNull(detailRequestCountLabel(-10L, formattingFixtures()))
 
         assertEquals("random-bucket", formatScrubBucketLabel("random-bucket"))
     }
 
     @Test
     fun tier2_f07_unknownGranularityAndEntityKindFallbackGracefully() {
-        assertEquals("聚合明细", detailGranularityLabel("unknown_granularity", emptyList()))
+        assertEquals("聚合明细", detailGranularityLabel("unknown_granularity", emptyList(), granularityFixtures()))
         assertEquals("来源", entityKindLabel("unknown_kind"))
     }
 
@@ -656,11 +690,12 @@ class E2EAndroidRequirementsTest {
     fun tier2_f14_zeroBaselineDeltaProducesNewDirectionWithNullPercent() {
         val newDelta = MetricDelta(absolute = 250.0, percent = null, direction = "new")
         val presentation = deltaPresentation(newDelta)
-        assertEquals("本期新增", presentation.label)
+        // ADR-ARCH-287：断种类，句子在资源里。
+        assertEquals(DeltaLabelKind.New, presentation.kind)
         assertEquals(DeltaTone.Warning, presentation.tone)
 
         val nullDeltaPres = deltaPresentation(null)
-        assertEquals("同期不可用", nullDeltaPres.label)
+        assertEquals(DeltaLabelKind.Unavailable, nullDeltaPres.kind)
         assertEquals(DeltaTone.Neutral, nullDeltaPres.tone)
     }
 
@@ -757,11 +792,11 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier2_f24_refreshingUnavailableQuotaShowsLoadingActionLabel() {
-        val refreshingUnavailable = QuotaUiState.Unavailable("网络超时")
-        assertEquals("正在读取额度…", quotaRecoveryActionLabel(refreshingUnavailable, refreshing = true))
+        val refreshingUnavailable = QuotaUiState.Unavailable(QuotaNotice.NetworkDown)
+        assertEquals(R.string.quota_refresh_reading_label, quotaRecoveryActionRes(refreshingUnavailable, refreshing = true))
 
         val refreshingLoading = QuotaUiState.Loading
-        assertNull(quotaRecoveryActionLabel(refreshingLoading, refreshing = true))
+        assertNull(quotaRecoveryActionRes(refreshingLoading, refreshing = true))
     }
 
     @Test
@@ -815,17 +850,17 @@ class E2EAndroidRequirementsTest {
         val readout = scrubReadoutForIndex(comparison, scrubIndex)!!
 
         // 2. Format in Tokens mode
-        val tokenA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens)
+        val tokenA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens, look = trendFixtures())
         assertTrue(tokenA11y.contains("15:00 - 16:00"))
         assertTrue(tokenA11y.contains("有效 Token 250,000"))
 
         // 3. Toggle to Cost mode
-        val costA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = false)
+        val costA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = false, look = trendFixtures())
         assertTrue(costA11y.contains("15:00 - 16:00"))
         assertTrue(costA11y.contains("预估费用 ¥9.00"))
 
         // 4. Mask cost
-        val maskedCostA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = true)
+        val maskedCostA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = true, look = trendFixtures())
         assertTrue(maskedCostA11y.contains("预估费用 ¥***.*"))
     }
 
@@ -1055,18 +1090,19 @@ class E2EAndroidRequirementsTest {
             cachedData = null,
             loadingMode = DashboardLoadingMode.InitialLoad
         )
-        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false))
-        assertEquals("正在加载数据", v2DashboardTopStatusText(initialLoad))
+        assertEquals("正在加载看板", dashboardLoadingAccessibilityDescription(showingCachedData = false, look = formattingFixtures()))
+        assertEquals(V2TopStatus.Loading, v2TopStatus(initialLoad))
 
         val refreshingState = ledgerRefreshingSnapshotFixture()
         withDefaultTimeZone("Asia/Shanghai") {
-            val offlineText = v2DashboardTopStatusText(refreshingState.copy(loadingMode = DashboardLoadingMode.Idle))
-            assertNotNull(offlineText)
-            assertTrue(offlineText?.startsWith("离线快照") == true)
+            // ADR-ARCH-277：断言语义与快照时间，不再断言中文句子。
+            val offline = v2TopStatus(refreshingState.copy(loadingMode = DashboardLoadingMode.Idle))
+            assertTrue(offline is V2TopStatus.OfflineSnapshot)
+            assertEquals("07-15 12:41", (offline as V2TopStatus.OfflineSnapshot).snapshotAt)
 
-            val refreshingText = v2DashboardTopStatusText(refreshingState)
-            assertNotNull(refreshingText)
-            assertTrue(refreshingText?.startsWith("正在刷新") == true)
+            val refreshing = v2TopStatus(refreshingState)
+            assertTrue(refreshing is V2TopStatus.RefreshingSnapshot)
+            assertEquals("07-15 12:41", (refreshing as V2TopStatus.RefreshingSnapshot).snapshotAt)
         }
     }
 }

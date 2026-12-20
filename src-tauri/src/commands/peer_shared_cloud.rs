@@ -1,12 +1,11 @@
 //! Publishes only hourly aggregates, under the device that made the calls.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use serde_json::{json, Value};
 
 use super::gateway_cloud::Aggregate;
-use super::{estimate_cost_at, peer_shared, CloudConfig, CloudSession, CloudSessionUseLease};
+use super::{estimate_cost_at, peer_shared};
 use crate::{app_paths::AppContext, peer_sync};
 
 const RPC: &str = "sync_shared_usage_v1";
@@ -100,14 +99,12 @@ pub(super) struct Outcome {
     pub warning: Option<String>,
 }
 
-pub(super) async fn sync(
-    app: &AppContext,
-    db_path: &Path,
-    config: &CloudConfig,
-    session: &CloudSession,
-    lease: &CloudSessionUseLease,
-    device: &str,
-) -> Result<Outcome, String> {
+pub(super) async fn sync(app: &AppContext, sync: &super::SyncSession) -> Result<Outcome, String> {
+    let db_path = &sync.db_path;
+    let config = &sync.config;
+    let session = &sync.session;
+    let lease = &sync.session_lease;
+    let device = sync.fallback_machine.as_str();
     let local = peer_sync::shared::local_computer().filter(|id| valid_source(id));
     let selected: BTreeSet<_> = peer_sync::shared_selection(app.app_data_dir())
         .into_iter()

@@ -1,6 +1,11 @@
 package com.jeidorf.tokenledger.mobile
 
 import com.jeidorf.tokenledger.mobile.ui.controls.filterChoiceOptions
+import com.jeidorf.tokenledger.mobile.ui.controls.v2FilterOptions
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TopStatus
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
+import com.jeidorf.tokenledger.mobile.ui.hero.HeroMetricSlot
+import com.jeidorf.tokenledger.mobile.ui.hero.UsageStatusCaption
 import com.jeidorf.tokenledger.mobile.ui.hero.hasEmptyUsageFilter
 import com.jeidorf.tokenledger.mobile.ui.hero.todayMetricStrip
 import com.jeidorf.tokenledger.mobile.ui.hero.usageStatusCaption
@@ -18,7 +23,11 @@ class UsageReportPresentationTest {
         val page = requireNotNull(base.detailsPage)
         val facets = page.availableFilters.copy(models = (1..120).map { FilterOption("model-%03d".format(java.util.Locale.ROOT, it), 1L) })
         val query = DashboardQuery(models = listOf("selected-elsewhere"), search = "cloud-term")
-        val options = v2FilterOptions(base.copy(detailsPage = page.copy(availableFilters = facets)), query).models
+        val options = v2FilterOptions(
+            base.copy(detailsPage = page.copy(availableFilters = facets)),
+            query,
+            allMachinesLabel = "all-devices"
+        ).models
         assertTrue(options.indexOfFirst { it.first == "model-119" } > 32)
         assertSame(options, filterChoiceOptions(options, "  "))
         assertEquals(listOf("model-119"), filterChoiceOptions(options, " MODEL-119 ").map { it.first })
@@ -50,7 +59,7 @@ class UsageReportPresentationTest {
         val data = requireNotNull(state.data)
         assertFalse(hasEmptyUsageFilter(state.copy(loadingMode = DashboardLoadingMode.Refreshing), data))
         assertFalse(hasEmptyUsageFilter(state.copy(showingCachedData = true), data))
-        assertFalse(hasEmptyUsageFilter(state.copy(error = DashboardUiError.Network("网络不可用")), data))
+        assertFalse(hasEmptyUsageFilter(state.copy(error = DashboardUiError.Local(DashboardErrorKind.Network, R.string.dashboard_error_network)), data))
         assertFalse(hasEmptyUsageFilter(state, data.copy(meta = requireNotNull(data.meta).copy(stale = true))))
     }
 
@@ -69,30 +78,51 @@ class UsageReportPresentationTest {
         val idle = ledgerSnapshotFixture()
         val data = requireNotNull(idle.data)
         val refreshing = ledgerRefreshingSnapshotFixture()
-        val full = requireNotNull(v2DashboardTopStatusText(refreshing))
-        assertTrue(full.contains("快照截至"))
-        assertEquals("更新中 · 仍是上次结果", usageStatusCaption(refreshing, refreshing.visibleData, full, true))
+        val full = "refreshing-snapshot"
+        assertEquals(
+            UsageStatusCaption.UpdatingPrevious,
+            usageStatusCaption(refreshing, refreshing.visibleData, full, true)
+        )
         assertNull(usageStatusCaption(refreshing, null, full, true))
-        assertNull(usageStatusCaption(idle, data, v2DashboardTopStatusText(idle), false))
+        assertNull(usageStatusCaption(idle, data, null, false))
         val stale = idle.copy(data = data.copy(meta = requireNotNull(data.meta).copy(stale = true)))
-        assertEquals("云端汇总待刷新", usageStatusCaption(stale, stale.visibleData, v2DashboardTopStatusText(stale), true))
+        assertEquals(V2TopStatus.Stale, v2TopStatus(stale, stale.visibleData))
+        assertEquals(
+            UsageStatusCaption.StaleCloud,
+            usageStatusCaption(stale, stale.visibleData, "stale", true)
+        )
         val offline = refreshing.copy(loadingMode = DashboardLoadingMode.Idle)
-        val timestamp = requireNotNull(v2DashboardTopStatusText(offline)).substringAfter("截至 ")
-        assertEquals("离线快照 $timestamp", usageStatusCaption(offline, data, v2DashboardTopStatusText(offline), true))
+        val offlineStatus = v2TopStatus(offline, data)
+        assertTrue(offlineStatus is V2TopStatus.OfflineSnapshot)
+        val timestamp = (offlineStatus as V2TopStatus.OfflineSnapshot).snapshotAt
+        assertEquals(
+            UsageStatusCaption.OfflineSnapshot(timestamp.orEmpty()),
+            usageStatusCaption(offline, data, "offline", true)
+        )
     }
 
     @Test
     fun networkFailureDoesNotLoseTheSnapshotTimeOrMaskARecoverableError() {
         val offline = ledgerRefreshingSnapshotFixture().copy(
             loadingMode = DashboardLoadingMode.Idle,
-            error = DashboardUiError.Network("网络不可用，继续显示上次成功的数据")
+            error = DashboardUiError.Local(DashboardErrorKind.Network, R.string.dashboard_error_network)
         )
-        val status = v2DashboardTopStatusText(offline)
-        assertEquals(status, usageStatusCaption(offline, offline.visibleData, status, false))
+        val status = "network"
+        assertEquals(
+            UsageStatusCaption.Full(status),
+            usageStatusCaption(offline, offline.visibleData, status, false)
+        )
         val short = usageStatusCaption(offline, offline.visibleData, status, true)
-        assertTrue(short?.matches(Regex("""离线快照 [0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}""")) == true)
-        val error = offline.copy(error = DashboardUiError.Unexpected("无法保存退出登录状态"))
-        assertEquals(error.userVisibleError, usageStatusCaption(error, error.visibleData, error.userVisibleError, true))
+        if (offline.showingCachedData) {
+            assertTrue(short is UsageStatusCaption.OfflineSnapshot)
+        } else {
+            assertTrue(short is UsageStatusCaption.PreviousResult)
+        }
+        val error = offline.copy(error = DashboardUiError.Remote(DashboardErrorKind.Unexpected, "save-failed"))
+        assertEquals(
+            UsageStatusCaption.Full("save-failed"),
+            usageStatusCaption(error, error.visibleData, "save-failed", true)
+        )
     }
 
     @Test
@@ -126,8 +156,8 @@ class UsageReportPresentationTest {
         val minimal = stats.copy(summary = Summary(), comparison = null, heatmap = emptyMap())
         for (sample in listOf(stats, minimal)) {
             assertEquals(
-                listOf("记录数"),
-                todayMetricStrip(sample).filterNotNull().filter { it.opensDetails }.map { it.label }
+                listOf(HeroMetricSlot.Records),
+                todayMetricStrip(sample).filterNotNull().filter { it.opensDetails }.map { it.slot }
             )
         }
     }

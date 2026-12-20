@@ -16,6 +16,7 @@ mod payload;
 #[cfg(test)]
 mod tests;
 
+use crate::poisoned_lock;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -244,10 +245,7 @@ fn keyring_entry(id: &str) -> Result<keyring::Entry, String> {
 
 impl CredentialStore for KeyringStore {
     fn load(&self, id: &str) -> Result<Option<StoredCredential>, String> {
-        let mut cache = self
-            .cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = poisoned_lock::lock(&self.cache);
         if let Some(credential) = cache.get(id) {
             return Ok(Some(credential.clone()));
         }
@@ -267,10 +265,7 @@ impl CredentialStore for KeyringStore {
 
     fn save(&self, id: &str, credential: &StoredCredential) -> Result<(), String> {
         let raw = serde_json::to_string(credential).map_err(|error| error.to_string())?;
-        let mut cache = self
-            .cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = poisoned_lock::lock(&self.cache);
         cache.remove(id);
         keyring_entry(id)?
             .set_password(&raw)
@@ -280,10 +275,7 @@ impl CredentialStore for KeyringStore {
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
-        let mut cache = self
-            .cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = poisoned_lock::lock(&self.cache);
         cache.remove(id);
         match keyring_entry(id)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -350,12 +342,14 @@ fn default_name(platform: WebhookPlatform) -> &'static str {
 /// Endpoints are parsed one by one: a row another build cannot read is
 /// dropped without losing the rest.
 pub(crate) fn load_settings(app_data_dir: &Path) -> AlertWebhookSettings {
-    let Some(value) =
-        crate::quota::read_private_app_data_file(app_data_dir, SETTINGS_FILE, MAX_SETTINGS_BYTES)
-            .ok()
-            .flatten()
-            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-    else {
+    let Some(value) = crate::private_app_data::read_private_app_data_file(
+        app_data_dir,
+        SETTINGS_FILE,
+        MAX_SETTINGS_BYTES,
+    )
+    .ok()
+    .flatten()
+    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok()) else {
         return AlertWebhookSettings::default();
     };
     let mut endpoints: Vec<WebhookEndpoint> = value
@@ -400,11 +394,11 @@ fn save_settings(app_data_dir: &Path, settings: &AlertWebhookSettings) -> Result
     if bytes.len() > MAX_SETTINGS_BYTES {
         return Err("Webhook 设置过大。".to_string());
     }
-    crate::quota::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
+    crate::private_app_data::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
 
 fn load_state(app_data_dir: &Path) -> DeliveryState {
-    crate::quota::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
+    crate::private_app_data::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
         .ok()
         .flatten()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -412,9 +406,7 @@ fn load_state(app_data_dir: &Path) -> DeliveryState {
 }
 
 fn record_result(app_data_dir: &Path, id: &str, result: DeliveryResult) {
-    let _guard = STATE_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&STATE_LOCK);
     let settings = load_settings(app_data_dir);
     let mut state = load_state(app_data_dir);
     state.results.retain(|key, _| {
@@ -428,9 +420,11 @@ fn record_result(app_data_dir: &Path, id: &str, result: DeliveryResult) {
     }
     match serde_json::to_vec(&state) {
         Ok(bytes) => {
-            if let Err(error) =
-                crate::quota::write_private_app_data_file(app_data_dir, STATE_FILE, &bytes)
-            {
+            if let Err(error) = crate::private_app_data::write_private_app_data_file(
+                app_data_dir,
+                STATE_FILE,
+                &bytes,
+            ) {
                 log::warn!("alert webhook state not saved: {error}");
             }
         }
@@ -477,9 +471,7 @@ pub(crate) fn upsert_endpoint(
     store: &dyn CredentialStore,
     input: EndpointInput,
 ) -> Result<WebhookEndpoint, String> {
-    let _guard = SETTINGS_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&SETTINGS_LOCK);
     let mut settings = load_settings(app_data_dir);
     let existing = match input.id.as_deref() {
         Some(id) => Some(
@@ -589,9 +581,7 @@ pub(crate) fn remove_endpoint(
     store: &dyn CredentialStore,
     id: &str,
 ) -> Result<(), String> {
-    let _guard = SETTINGS_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&SETTINGS_LOCK);
     let mut settings = load_settings(app_data_dir);
     let before = settings.endpoints.len();
     settings.endpoints.retain(|endpoint| endpoint.id != id);
@@ -604,9 +594,7 @@ pub(crate) fn remove_endpoint(
 }
 
 fn set_enabled(app_data_dir: &Path, enabled: bool) -> Result<(), String> {
-    let _guard = SETTINGS_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&SETTINGS_LOCK);
     let mut settings = load_settings(app_data_dir);
     settings.enabled = enabled;
     save_settings(app_data_dir, &settings)
@@ -683,10 +671,7 @@ pub(crate) fn forward(
         return;
     }
     let planned = {
-        let mut sent = SENT
-            .get_or_init(|| Mutex::new(HashMap::new()))
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut sent = poisoned_lock::lock(SENT.get_or_init(|| Mutex::new(HashMap::new())));
         plan_deliveries(&settings, &mut sent, kind, title, body, cost, Utc::now())
     };
     if planned.is_empty() {
@@ -716,9 +701,7 @@ fn current_credential(
     store: &dyn CredentialStore,
     planned: &WebhookEndpoint,
 ) -> Result<Option<StoredCredential>, String> {
-    let _guard = SETTINGS_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = poisoned_lock::lock(&SETTINGS_LOCK);
     let settings = load_settings(app_data_dir);
     let unchanged = settings.enabled
         && settings
@@ -940,10 +923,7 @@ pub async fn test_alert_webhook(
     }
     let now = Utc::now();
     {
-        let mut last = LAST_TEST
-            .get_or_init(|| Mutex::new(HashMap::new()))
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut last = poisoned_lock::lock(LAST_TEST.get_or_init(|| Mutex::new(HashMap::new())));
         if last
             .get(&id)
             .is_some_and(|at| (now - *at).num_seconds() < TEST_INTERVAL_SECONDS)

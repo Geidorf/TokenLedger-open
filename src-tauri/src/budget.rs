@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
 
+use crate::alert_delivery::PlannedAlert;
 use crate::app_paths::AppContext;
 use crate::quota::alerts::AlertNotifier;
 
@@ -31,11 +32,9 @@ const MAX_STATE_BYTES: usize = 256 * 1024;
 pub(crate) const MAX_RULES: usize = 32;
 const MAX_ID_CHARS: usize = 64;
 const MAX_SCOPE_ID_CHARS: usize = 128;
-const MAX_LABEL_CHARS: usize = 32;
 pub(crate) const DEFAULT_WARN_PERCENT: u8 = 80;
 const MIN_WARN_PERCENT: u8 = 50;
 const MAX_WARN_PERCENT: u8 = 99;
-const GLOBAL_WINDOW_SECONDS: i64 = 60 * 60;
 const GLOBAL_LIMIT: usize = 4;
 const FIRED_RETENTION_DAYS: i64 = 40;
 const MAX_FIRED_ENTRIES: usize = 256;
@@ -233,18 +232,11 @@ fn choices_from(stats: Option<&Value>) -> BudgetChoices {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AlertState {
-    #[serde(default)]
-    fired: Vec<FiredEntry>,
-    #[serde(default)]
-    sent: Vec<DateTime<Utc>>,
-}
+pub(crate) type AlertState = crate::alert_state::AlertState<FiredEntry, DateTime<Utc>>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FiredEntry {
+pub(crate) struct FiredEntry {
     rule_id: String,
     period_start: String,
     level: BudgetLevel,
@@ -252,15 +244,6 @@ struct FiredEntry {
     /// period or limit makes a new budget that re-arms both tiers.
     definition: String,
     fired_at: DateTime<Utc>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PlannedAlert {
-    pub rule_id: String,
-    pub title: String,
-    pub body: String,
-    /// Cost figures for webhooks that opted in; never in the notification.
-    pub cost: Option<String>,
 }
 
 #[tauri::command]
@@ -302,12 +285,16 @@ pub async fn get_budget_status(
 }
 
 pub(crate) fn load_settings(app_data_dir: &Path) -> BudgetSettings {
-    crate::quota::read_private_app_data_file(app_data_dir, SETTINGS_FILE, MAX_SETTINGS_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .map(|value| settings_from_value(&value))
-        .unwrap_or_default()
+    crate::private_app_data::read_private_app_data_file(
+        app_data_dir,
+        SETTINGS_FILE,
+        MAX_SETTINGS_BYTES,
+    )
+    .ok()
+    .flatten()
+    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    .map(|value| settings_from_value(&value))
+    .unwrap_or_default()
 }
 
 /// Each rule is parsed on its own: one row an older or newer build cannot
@@ -342,28 +329,7 @@ pub(crate) fn save_settings(app_data_dir: &Path, settings: &BudgetSettings) -> R
     if bytes.len() > MAX_SETTINGS_BYTES {
         return Err("budget settings are too large".to_string());
     }
-    crate::quota::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
-}
-
-fn load_state(app_data_dir: &Path) -> AlertState {
-    crate::quota::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<AlertState>(&bytes).ok())
-        .unwrap_or_default()
-}
-
-fn save_state(app_data_dir: &Path, state: &AlertState) {
-    match serde_json::to_vec(state) {
-        Ok(bytes) => {
-            if let Err(error) =
-                crate::quota::write_private_app_data_file(app_data_dir, STATE_FILE, &bytes)
-            {
-                log::warn!("budget alert state not saved: {error}");
-            }
-        }
-        Err(error) => log::warn!("budget alert state not serialized: {error}"),
-    }
+    crate::private_app_data::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
 
 pub(crate) fn evaluate_report(app: &AppContext, settings: &BudgetSettings) -> BudgetStatusReport {
@@ -485,27 +451,21 @@ pub(crate) fn run_alerts(
     now: DateTime<Utc>,
     notifier: &dyn AlertNotifier,
 ) -> Vec<PlannedAlert> {
-    let _guard = EVALUATION_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = load_state(app_data_dir);
-    let before = state.clone();
-    let planned = plan_alerts(settings, &mut state, statuses, now);
-    if state != before {
-        save_state(app_data_dir, &state);
-    }
-    for alert in &planned {
-        if let Err(error) = notifier.notify(&alert.title, &alert.body) {
-            log::warn!("budget alert notification failed: {error}");
-        }
-        crate::alert_webhook::forward(
-            app_data_dir,
-            crate::alert_webhook::AlertKind::Budget,
-            &alert.title,
-            &alert.body,
-            alert.cost.as_deref(),
-        );
-    }
+    let planned = crate::alert_state::run_round(
+        &EVALUATION_LOCK,
+        app_data_dir,
+        STATE_FILE,
+        MAX_STATE_BYTES,
+        "budget alert state",
+        |state| plan_alerts(settings, state, statuses, now),
+    );
+    crate::alert_delivery::deliver_alerts(
+        app_data_dir,
+        crate::alert_webhook::AlertKind::Budget,
+        notifier,
+        "budget alert",
+        &planned,
+    );
     planned
 }
 
@@ -515,13 +475,14 @@ pub(crate) fn plan_alerts(
     statuses: &[BudgetStatus],
     now: DateTime<Utc>,
 ) -> Vec<PlannedAlert> {
-    state
-        .sent
-        .retain(|sent| (0..GLOBAL_WINDOW_SECONDS).contains(&(now - *sent).num_seconds()));
-    state
-        .fired
-        .retain(|entry| now - entry.fired_at < Duration::days(FIRED_RETENTION_DAYS));
-    if !settings.notify {
+    // 清理必须先于开关判断：否则关掉通知期间 fired 会一直涨，重新打开时被旧记录挡住。
+    if !crate::alert_throttle::prepare_round(
+        state,
+        |entry| entry.fired_at,
+        now,
+        FIRED_RETENTION_DAYS,
+        settings.notify,
+    ) {
         return Vec::new();
     }
     // An entry expires once its rule is deleted or its evaluated period has
@@ -596,7 +557,7 @@ pub(crate) fn plan_alerts(
         state.sent.push(now);
         let (title, body) = notification_text(rule, status);
         planned.push(PlannedAlert {
-            rule_id: rule.id.clone(),
+            source_id: rule.id.clone(),
             title,
             body,
             cost: cost_text(rule, status),
@@ -656,22 +617,7 @@ pub(crate) fn scope_label(rule: &BudgetRule) -> String {
         BudgetScopeKind::Tool => crate::wallpaper::tool_display_name(&rule.scope_id),
         _ => rule.scope_id.clone(),
     };
-    safe_label(&label).unwrap_or_else(|| fallback.to_string())
-}
-
-/// Scope ids are model names or gateway account names typed by the user;
-/// reject anything that could carry a path, URL, account or amount.
-fn safe_label(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > MAX_LABEL_CHARS
-        || trimmed.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '/' | '\\' | '@' | ':' | '$' | '¥' | '€' | '£' | '~')
-        })
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
+    crate::redact::notification_label(&label).unwrap_or_else(|| fallback.to_string())
 }
 
 /// One extra tooltip line when any budget is near or over, e.g.
@@ -697,7 +643,6 @@ pub(crate) fn tray_summary(statuses: &[BudgetStatus]) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::sync::Mutex as StdMutex;
 
     fn rule(id: &str, period: BudgetPeriod, metric: BudgetMetric, limit: f64) -> BudgetRule {
         BudgetRule {
@@ -1024,7 +969,10 @@ mod tests {
             for hour in 0..4 {
                 let now = start + Duration::days(i64::from(day) - 1) + Duration::hours(hour * 2);
                 let sent = plan_alerts(&settings, &mut state, &statuses, now);
-                monthly_alerts += sent.iter().filter(|alert| alert.rule_id == "month").count();
+                monthly_alerts += sent
+                    .iter()
+                    .filter(|alert| alert.source_id == "month")
+                    .count();
             }
             assert!(state.fired.len() <= rules.len() * 2);
         }
@@ -1115,7 +1063,7 @@ mod tests {
         let mut state = AlertState::default();
         let now = at("2026-10-24T08:00:00Z");
         let first = plan_alerts(&settings, &mut state, &statuses, now);
-        let ids: Vec<_> = first.iter().map(|a| a.rule_id.as_str()).collect();
+        let ids: Vec<_> = first.iter().map(|a| a.source_id.as_str()).collect();
         // Over budgets first (fullest first), then the fullest warning.
         assert_eq!(ids, vec!["r4", "r2", "r0", "r5"]);
         assert!(
@@ -1211,18 +1159,6 @@ mod tests {
         assert_eq!(choices_from(None), BudgetChoices::default());
     }
 
-    struct Recorder(StdMutex<Vec<(String, String)>>);
-
-    impl AlertNotifier for Recorder {
-        fn notify(&self, title: &str, body: &str) -> Result<(), String> {
-            self.0
-                .lock()
-                .unwrap()
-                .push((title.to_string(), body.to_string()));
-            Ok(())
-        }
-    }
-
     #[test]
     fn run_alerts_persists_dedup_state_across_calls() {
         let dir =
@@ -1238,14 +1174,14 @@ mod tests {
         save_settings(&dir, &settings).unwrap();
         assert_eq!(load_settings(&dir), settings);
         let statuses = statuses_for(&[budget], &[10.5], "2026-10-24");
-        let recorder = Recorder(StdMutex::new(Vec::new()));
+        let recorder = crate::quota::alerts::test_support::RecordingNotifier::default();
         let now = at("2026-10-24T08:00:00Z");
         assert_eq!(
             run_alerts(&dir, &settings, &statuses, now, &recorder).len(),
             1
         );
         assert!(run_alerts(&dir, &settings, &statuses, now, &recorder).is_empty());
-        assert_eq!(recorder.0.lock().unwrap().len(), 1);
+        assert_eq!(recorder.notified().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

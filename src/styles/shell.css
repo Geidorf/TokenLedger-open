@@ -182,7 +182,9 @@
   border: 0;
   background: transparent;
   color: var(--shell-control-fg);
-  transition: color var(--motion-hover) var(--easing-standard);
+  transition:
+    color var(--motion-hover) var(--ease-out-quart),
+    transform var(--motion-press) var(--ease-out-quart);
 }
 
 .topbar-icon-btn {

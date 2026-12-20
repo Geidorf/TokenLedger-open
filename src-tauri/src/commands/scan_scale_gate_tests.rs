@@ -97,16 +97,11 @@ fn fixed_query() -> (NormalizedStatsQuery, QueryBounds) {
     let query = NormalizedStatsQuery::from_query(LocalStatsQuery {
         range: "today".to_string(),
         timezone: "UTC".to_string(),
-        machines: None,
         machine: Some("mac".to_string()),
-        tools: None,
         tool: Some("codex".to_string()),
-        models: None,
         model: Some("gpt-scale".to_string()),
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .expect("normalize deterministic scale query");
     let now = Utc

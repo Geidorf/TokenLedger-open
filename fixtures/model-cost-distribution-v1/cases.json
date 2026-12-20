@@ -1,0 +1,254 @@
+{
+  "$schema": "model-cost-distribution-v1",
+  "note": "模型成本分布的跨端黄金用例：桌面 src/utils/modelDistribution.ts 与安卓 ModelDistribution.kt 是同一业务规则的两套实现（过滤、金额占比、三级排序 tiebreak 逐行对应）。这份文件让两端跑同一组输入与期望，规则改动必须两端一起过。",
+  "rules": "全部模型按已知预估成本降序；缺失成本保留为 null 并排在已知行之后，绝不把 unknown 伪装成免费。金额占比优先用同一范围 summary.totalCost 作分母，未分配金额不会被归一掉。有效 Token 恒等于输入+输出；复用率 = cacheRead/(input+cacheRead)，保留 1 位小数。排序三级：成本降序 → 有效 Token 降序 → 模型名升序。",
+  "consumers": [
+    "src/utils/modelDistribution.test.ts：modelCostDistribution(models, summaryTotalCost)",
+    "apps/android/app/src/test/.../ModelDistributionTest.kt：modelCostDistribution(models, summaryTotalCost)"
+  ],
+  "cases": [
+    {
+      "name": "按预估成本降序并计算金额占比",
+      "summaryTotalCost": null,
+      "models": [
+        {
+          "name": "cheap",
+          "cost": 1,
+          "input": 100,
+          "output": 100,
+          "cached": 0,
+          "requests": 10
+        },
+        {
+          "name": "expensive",
+          "cost": 9,
+          "input": 100,
+          "output": 100,
+          "cached": 0,
+          "requests": 10
+        }
+      ],
+      "expectedOrder": [
+        "expensive",
+        "cheap"
+      ],
+      "expected": [
+        {
+          "name": "expensive",
+          "cost": 9,
+          "costSharePercent": 90,
+          "effectiveTokens": 200
+        },
+        {
+          "name": "cheap",
+          "cost": 1,
+          "costSharePercent": 10,
+          "effectiveTokens": 200
+        }
+      ]
+    },
+    {
+      "name": "保留来源明确给出的真实零成本，不与未知成本混淆",
+      "summaryTotalCost": null,
+      "models": [
+        {
+          "name": "empty",
+          "cost": 0,
+          "input": 0,
+          "output": 0,
+          "cached": 0,
+          "requests": 10
+        },
+        {
+          "name": "real",
+          "cost": 2,
+          "input": 10,
+          "output": 20,
+          "cached": 0,
+          "requests": 10
+        }
+      ],
+      "expectedOrder": [
+        "real",
+        "empty"
+      ],
+      "expected": [
+        {
+          "name": "real",
+          "cost": 2,
+          "costSharePercent": 100,
+          "effectiveTokens": 30
+        },
+        {
+          "name": "empty",
+          "cost": 0,
+          "costSharePercent": 0,
+          "effectiveTokens": 0
+        }
+      ]
+    },
+    {
+      "name": "有效/全部口径共用同一份复用率",
+      "summaryTotalCost": null,
+      "models": [
+        {
+          "name": "m",
+          "cost": 1,
+          "input": 200,
+          "output": 50,
+          "cached": 1300,
+          "cacheRead": 800,
+          "cacheWrite": 500,
+          "requests": 10
+        }
+      ],
+      "expectedOrder": [
+        "m"
+      ],
+      "expected": [
+        {
+          "name": "m",
+          "cost": 1,
+          "costSharePercent": 100,
+          "effectiveTokens": 250,
+          "cacheReusePercent": 80
+        }
+      ]
+    },
+    {
+      "name": "保留未知成本并排在已知成本之后，不伪装成免费",
+      "summaryTotalCost": 2,
+      "models": [
+        {
+          "name": "unknown",
+          "cost": null,
+          "input": 400,
+          "output": 100,
+          "cached": 0,
+          "requests": 10
+        },
+        {
+          "name": "free",
+          "cost": 0,
+          "input": 200,
+          "output": 50,
+          "cached": 0,
+          "requests": 10
+        },
+        {
+          "name": "known",
+          "cost": 2,
+          "input": 100,
+          "output": 50,
+          "cached": 0,
+          "requests": 10
+        }
+      ],
+      "expectedOrder": [
+        "known",
+        "free",
+        "unknown"
+      ],
+      "expected": [
+        {
+          "name": "known",
+          "cost": 2,
+          "costSharePercent": 100,
+          "effectiveTokens": 150
+        },
+        {
+          "name": "free",
+          "cost": 0,
+          "costSharePercent": 0,
+          "effectiveTokens": 250
+        },
+        {
+          "name": "unknown",
+          "cost": null,
+          "costSharePercent": null,
+          "effectiveTokens": 500
+        }
+      ]
+    },
+    {
+      "name": "用汇总成本作分母，保留未归属金额而非把已知行重归一到 100%",
+      "summaryTotalCost": 10,
+      "models": [
+        {
+          "name": "known",
+          "cost": 2,
+          "input": 100,
+          "output": 50,
+          "cached": 0,
+          "requests": 10
+        }
+      ],
+      "expectedOrder": [
+        "known"
+      ],
+      "expected": [
+        {
+          "name": "known",
+          "cost": 2,
+          "costSharePercent": 20,
+          "effectiveTokens": 150
+        }
+      ]
+    },
+    {
+      "name": "成本相同时按有效 Token 降序，再按模型名升序",
+      "summaryTotalCost": null,
+      "models": [
+        {
+          "name": "b",
+          "cost": 1,
+          "input": 100,
+          "output": 100,
+          "cached": 0,
+          "requests": 10
+        },
+        {
+          "name": "a",
+          "cost": 1,
+          "input": 100,
+          "output": 100,
+          "cached": 0,
+          "requests": 10
+        },
+        {
+          "name": "c",
+          "cost": 1,
+          "input": 200,
+          "output": 200,
+          "cached": 0,
+          "requests": 10
+        }
+      ],
+      "expectedOrder": [
+        "c",
+        "a",
+        "b"
+      ],
+      "expected": [
+        {
+          "name": "c",
+          "cost": 1,
+          "costSharePercent": 33.3,
+          "effectiveTokens": 400
+        },
+        {
+          "name": "a",
+          "cost": 1,
+          "costSharePercent": 33.3,
+          "effectiveTokens": 200
+        },
+        {
+          "name": "b",
+          "cost": 1,
+          "costSharePercent": 33.3,
+          "effectiveTokens": 200
+        }
+      ]
+    }
+  ]
+}

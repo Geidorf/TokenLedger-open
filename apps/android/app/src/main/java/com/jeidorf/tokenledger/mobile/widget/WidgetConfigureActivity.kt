@@ -41,7 +41,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -52,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -69,12 +67,12 @@ import com.jeidorf.tokenledger.mobile.QuotaCache
 import com.jeidorf.tokenledger.mobile.QuotaCacheKey
 import com.jeidorf.tokenledger.mobile.SessionStore
 import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
-import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
+import com.jeidorf.tokenledger.mobile.renderDisplayName
 
 /**
  * 小组件配置 Activity（T8.5a）。桌面添加实例时由系统 AppWidgetHost 拉起：用户选初始模式、
@@ -116,14 +114,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
             .let { stored -> lockedMode?.let { stored.copy(mode = it) } ?: stored }
 
         setContent {
-            val view = LocalView.current
-            SideEffect {
-                val lightBars = appearance != LedgerAppearance.Dark
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = lightBars
-                    isAppearanceLightNavigationBars = lightBars
-                }
-            }
+            SystemBarsForAppearance(window, appearance)
             TokenLedgerTheme(appearance) {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -294,7 +285,7 @@ private suspend fun loadProviderOptions(context: Context): List<ProviderOption> 
         }.getOrNull() ?: return@withContext emptyList()
         decoded.snapshot.snapshot.providers
             .orderedQuotaProvidersForDisplay()
-            .map { ProviderOption(it.providerId, it.localizedDisplayName()) }
+            .map { ProviderOption(it.providerId, it.renderDisplayName(context.resources)) }
     }
 
 @Composable
@@ -325,23 +316,23 @@ private fun WidgetConfigureScreen(
                 .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
             Text(
-                "配置桌面卡片",
+                stringResource(R.string.widget_config_title),
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 if (lockedMode == null) {
-                    "这是升级前的兼容卡片，可保留原样或改为一种公开样式。"
+                    stringResource(R.string.widget_config_legacy_notice)
                 } else {
-                    "当前卡片固定为「${lockedMode.label}」。"
+                    stringResource(R.string.widget_locked_mode, stringResource(lockedMode.labelRes))
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (lockedMode == null) {
-                SectionLabel("卡片样式")
+                SectionLabel(stringResource(R.string.widget_config_section_style))
                 Column(modifier = Modifier.selectableGroup()) {
                     configurableWidgetModes(initialConfig.mode).forEach { option ->
                         ModeOptionRow(
@@ -354,10 +345,13 @@ private fun WidgetConfigureScreen(
                 }
             }
 
-            SectionLabel("显示来源", "选择全部可用来源，或固定一个来源。")
+            SectionLabel(
+                    stringResource(R.string.widget_config_section_source),
+                    stringResource(R.string.widget_config_section_source_hint)
+                )
             Column(modifier = Modifier.selectableGroup()) {
                 OptionRow(
-                    label = "全部可用来源（推荐）",
+                    label = stringResource(R.string.widget_config_all_sources),
                     selected = providerId == null,
                     onClick = { providerId = null }
                 )
@@ -370,11 +364,14 @@ private fun WidgetConfigureScreen(
                 }
             }
 
-            SectionLabel("统计范围", "影响有效 Token 与预估费用。")
+            SectionLabel(
+                    stringResource(R.string.widget_config_section_range),
+                    stringResource(R.string.widget_config_section_range_hint)
+                )
             Column(modifier = Modifier.selectableGroup()) {
                 WidgetRange.entries.forEach { option ->
                     OptionRow(
-                        label = option.label,
+                        label = stringResource(option.labelRes),
                         selected = range == option,
                         onClick = { range = option }
                     )
@@ -382,21 +379,24 @@ private fun WidgetConfigureScreen(
             }
 
             if ((lockedMode ?: mode) == WidgetMode.QuotaBars) {
-                SectionLabel("实时路由", "数据来自电脑端发布到云端的路由快照，随卡片刷新更新，不是实时画面。")
+                SectionLabel(
+                    stringResource(R.string.widget_config_section_routing),
+                    stringResource(R.string.widget_config_section_routing_hint)
+                )
                 ToggleRow(
-                    label = "底部显示最近一次网关调用",
-                    description = "需要电脑端在「桌面挂件 › 手机动态壁纸」打开同步。",
+                    label = stringResource(R.string.widget_config_show_routing),
+                    description = stringResource(R.string.widget_config_show_routing_hint),
                     checked = showRouting,
                     onCheckedChange = { showRouting = it }
                 )
             }
 
-            SectionLabel("组件主题")
+            SectionLabel(stringResource(R.string.widget_config_section_theme))
             Column(modifier = Modifier.selectableGroup()) {
                 WidgetThemeMode.entries.forEach { option ->
                     OptionRow(
-                        label = option.label,
-                        description = option.description,
+                        label = stringResource(option.labelRes),
+                        description = stringResource(option.descriptionRes),
                         selected = theme == option,
                         onClick = { theme = option }
                     )
@@ -415,7 +415,7 @@ private fun WidgetConfigureScreen(
             OutlinedButton(
                 onClick = onCancel,
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("取消") }
+            ) { Text(stringResource(R.string.widget_config_cancel)) }
             Spacer(Modifier.width(12.dp))
             Button(
                 onClick = {
@@ -430,7 +430,7 @@ private fun WidgetConfigureScreen(
                     )
                 },
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("保存卡片") }
+            ) { Text(stringResource(R.string.widget_config_save)) }
         }
     }
 }
@@ -471,13 +471,13 @@ private fun ModeOptionRow(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    option.label,
+                    stringResource(option.labelRes),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurface,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    option.description,
+                    stringResource(option.descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )

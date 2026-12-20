@@ -1,7 +1,7 @@
 import { escapeHtml } from './frontendContracts';
 import { formatEstimatedUsd, formatNum, formatTokens } from './format';
 import { estimatedCostNote } from './costCopy';
-import { DIGEST_STYLES } from './reportTheme';
+import { reportDocumentOpen } from './reportHtml';
 import { t } from '../i18n';
 import { toolDisplayName } from './toolDisplayName';
 import { ensureShareCardAssetsReady, SHARE_FONT_FAMILIES } from './shareCardRenderer';
@@ -121,8 +121,8 @@ export function generatePeriodReportHtml(report: PeriodReport, options: PeriodRe
         </tr>`).join('');
   const quotaRows = report.quotas.map((quota) => `
         <tr>
-          <td class="name-cell">来源 #${quota.sourceNumber}</td>
-          <td>窗口 #${quota.windowNumber}${quota.windowMinutes && Number.isFinite(quota.windowMinutes) ? ` · ${formatNum(quota.windowMinutes)} 分钟` : ''}</td>
+          <td class="name-cell">${escapeHtml(t('periodReport.export.source', { n: quota.sourceNumber }, 'zh'))}</td>
+          <td>${escapeHtml(t('periodReport.export.window', { n: quota.windowNumber }, 'zh'))}${quota.windowMinutes && Number.isFinite(quota.windowMinutes) ? escapeHtml(t('periodReport.export.windowMinutes', { minutes: formatNum(quota.windowMinutes) }, 'zh')) : ''}</td>
           <td class="num">${quota.remaining}%${quota.stale ? '（历史读数）' : ''}</td>
           <td class="num">${escapeHtml(quota.resetsAt ? new Date(quota.resetsAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')}</td>
         </tr>`).join('');
@@ -135,19 +135,12 @@ export function generatePeriodReportHtml(report: PeriodReport, options: PeriodRe
           <td class="num">${BUDGET_LEVEL_TEXT[budget.level]}</td>
         </tr>`).join('');
 
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TokenLedger ${escapeHtml(title)}</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-  <meta name="color-scheme" content="light">
-  <style>:root { --paper: #f4f4f6; --text: #18181b; --accent: #4f46e5; --cover: #4f46e5; --cover-ink: #ffffff; }
-${DIGEST_STYLES}
-${REPORT_EXTRA_STYLES}</style>
-</head>
-<body data-layout="report">
+  return `${reportDocumentOpen({
+    title: `TokenLedger ${escapeHtml(title)}`,
+    rootVariables: '--paper: #f4f4f6; --text: #18181b; --accent: #4f46e5; --cover: #4f46e5; --cover-ink: #ffffff;',
+    extraStyles: REPORT_EXTRA_STYLES,
+    layout: 'report',
+  })}
   <div class="report-container">
     <div class="file-note"><span>${period.kind === 'week' ? 'WEEKLY' : 'MONTHLY'} REPORT</span><span>单文件报告 · 可离线阅读 · 可打印为 PDF</span></div>
     <header class="report-header">
@@ -180,7 +173,7 @@ ${REPORT_EXTRA_STYLES}</style>
       ${highlights.length ? `<ul class="highlights">${highlights.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}
       <h2 class="section-title">每日有效 Token</h2>
       ${report.daysComplete ? `<div class="day-bars" aria-hidden="true">${dayBars}</div>
-      <div class="day-labels"><span>${escapeHtml(period.start)}</span><span>${report.peakDay ? `峰值 ${escapeHtml(report.peakDay.date)} · ${escapeHtml(formatTokens(report.peakDay.tokens))}` : '暂无用量'}</span><span>${escapeHtml(period.end)}</span></div>` : '<p class="note">每日明细与本期合计不一致，暂不展示逐日数据。</p>'}
+      <div class="day-labels"><span>${escapeHtml(period.start)}</span><span>${report.peakDay ? `峰值 ${escapeHtml(report.peakDay.date)} · ${escapeHtml(formatTokens(report.peakDay.tokens))}` : '暂无用量'}</span><span>${escapeHtml(period.end)}</span></div>` : `<p class="note">${escapeHtml(t('periodReport.export.daysIncomplete', undefined, 'zh'))}</p>`}
       ${breakdownTable('按 Agent', report.agents, hideCosts)}
       ${breakdownTable('按模型', report.models, hideCosts)}
       ${report.sessions && report.sessions.length && !hideCosts ? `
@@ -193,7 +186,7 @@ ${REPORT_EXTRA_STYLES}</style>
       </div>` : ''}
       ${report.sessions && report.sessions.length && hideCosts ? '<p class="note">费用已隐藏：按费用排出的会话名单不写入文件。</p>' : ''}
       ${report.sessionsNote ? `<p class="note">${escapeHtml(report.sessionsNote)}</p>` : ''}
-      ${omitted ? '<p class="note">费用预算已隐藏。</p>' : ''}
+      ${omitted ? `<p class="note">${escapeHtml(t('periodReport.export.budgetsHidden', undefined, 'zh'))}</p>` : ''}
       ${budgets.length ? `
       <h2 class="section-title">预算达成</h2>
       <div class="table-container" tabindex="0" role="region" aria-label="预算达成">
@@ -203,7 +196,7 @@ ${REPORT_EXTRA_STYLES}</style>
         </table>
       </div>` : ''}
       ${report.quotas.length ? `
-      <h2 class="section-title">额度使用（生成时读数，来源与窗口已匿名）</h2>
+      <h2 class="section-title">${escapeHtml(t('periodReport.export.quotaTitle', undefined, 'zh'))}</h2>
       <div class="table-container" tabindex="0" role="region" aria-label="额度使用">
         <table>
           <thead><tr><th scope="col">来源</th><th scope="col">窗口</th><th scope="col" class="num">可用</th><th scope="col" class="num">重置</th></tr></thead>
@@ -233,7 +226,7 @@ function triggerDownload(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-export function periodReportFileName(report: PeriodReport, extension: 'html' | 'png'): string {
+function periodReportFileName(report: PeriodReport, extension: 'html' | 'png'): string {
   return `tokenledger-${reportFileSlug(report.period)}.${extension}`;
 }
 
@@ -273,8 +266,8 @@ export function printPeriodReport(report: PeriodReport, options: PeriodReportExp
 // 分享图片
 // -------------------------------------------------------------
 
-export const REPORT_IMAGE_WIDTH = 1080;
-export const REPORT_IMAGE_HEIGHT = 1350;
+const REPORT_IMAGE_WIDTH = 1080;
+const REPORT_IMAGE_HEIGHT = 1350;
 
 const IMAGE_PALETTE = {
   page: '#f4f4f6',
@@ -357,13 +350,13 @@ export function renderPeriodReportImage(report: PeriodReport, options: PeriodRep
     text(ctx, `${tokenDelta}`, W - M - 40, 420, 48, deltaColor(deltas.tokens), 800, 'right', SHARE_FONT_FAMILIES.number);
     text(ctx, `对比${period.previousLabel}`, W - M - 40, 462, 24, p.faint, 500, 'right');
   }
-  text(ctx, `${report.daysComplete ? `活跃 ${totals.activeDays} 天 · ` : ''}${formatNum(totals.requests)} 条记录`, M + 40, 496, 24, p.faint, 500);
+  text(ctx, `${report.daysComplete ? t('periodReport.export.activeDays', { days: totals.activeDays }, 'zh') : ''}${formatNum(totals.requests)} 条记录`, M + 40, 496, 24, p.faint, 500);
 
   // 三个小格
   const tiles: Array<[string, string, string]> = [
     ['预估费用', costText(totals.cost, hideCosts), hideCosts ? '已隐藏' : deltaText(deltas.cost)],
     ['缓存复用率', percentText(totals.cacheReuse), deltas.cacheReusePoints === null ? '缓存另列' : `${deltas.cacheReusePoints >= 0 ? '+' : '−'}${Math.abs(deltas.cacheReusePoints).toFixed(1)} pt`],
-    [omitted && budgets.length ? 'Token 预算' : '预算',
+    [omitted && budgets.length ? t('periodReport.export.tokenBudget', undefined, 'zh') : '预算',
       budgets.length ? `${budgets.filter((b) => b.level === 'ok').length}/${budgets.length} 达成` : omitted ? '已隐藏' : '未设置',
       budgets.length ? budgetSummary(budgets) : ' '],
   ];
@@ -384,7 +377,7 @@ export function renderPeriodReportImage(report: PeriodReport, options: PeriodRep
   const chartW = W - M * 2 - 56;
   const gap = report.days.length > 14 ? 4 : 14;
   const barW = Math.max(4, (chartW - gap * (report.days.length - 1)) / Math.max(1, report.days.length));
-  if (!report.daysComplete) text(ctx, '每日明细与本期合计不一致，暂不展示逐日数据。', M + 28, 868, 24, p.muted);
+  if (!report.daysComplete) text(ctx, t('periodReport.export.daysIncomplete', undefined, 'zh'), M + 28, 868, 24, p.muted);
   else report.days.forEach((day, index) => {
     if (!day.tokens) return;
     const h = Math.max(3, (day.tokens / maxDay) * 130);

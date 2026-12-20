@@ -13,6 +13,7 @@
 //!   id before it uploads anything (see `commands::device_cloud_move`). The copy
 //!   keeps the cloud history even for hours the local ledger no longer has.
 
+use crate::poisoned_lock;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -97,9 +98,7 @@ fn load_or_create(dir: &Path) -> Result<String, String> {
 /// The device id kept in the app data folder `dir`.
 pub fn for_data_dir(dir: &Path) -> Result<String, String> {
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut cache = cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut cache = poisoned_lock::lock(cache);
     if let Some(id) = cache.get(dir) {
         return Ok(id.clone());
     }

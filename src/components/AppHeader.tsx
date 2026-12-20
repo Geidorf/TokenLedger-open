@@ -8,13 +8,12 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
-import { isUsageTab, type CloudStatus, type DataScope, type Tab } from '../types';
+import { isUsageTab, type CloudStatus, type DataScope, type Tab, type ThemeMode } from '../types';
 import { focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
-import { USAGE_SUB_OPTIONS, usageSubLabelForTab } from './usage/UsagePage';
-import { USAGE_SUB_TABS } from '../utils/usageNavigation';
-import { localized, t, useLang } from '../i18n';
-
-export type ThemeMode = 'auto' | 'light' | 'dark';
+import { USAGE_SUB_OPTIONS, USAGE_SUB_TABS, usageSubLabelForTab } from '../utils/usageNavigation';
+import { reportError } from '../utils/reportError';
+import { getLang, localized, t, useLang } from '../i18n';
+import { localeForLang } from '../utils/format';
 
 const THEME_LABELS: Record<ThemeMode, string> = localized({
   auto: 'header.theme.auto',
@@ -112,7 +111,8 @@ export async function handleWindowDragMouseDown(event: ReactMouseEvent<HTMLEleme
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
     await getCurrentWindow().startDragging();
   } catch (error) {
-    console.error('Failed to start window dragging:', error);
+    // 拖动失败是系统层拒绝，不弹提示：走统一出口即可。
+    reportError(error, 'window-drag');
   }
 }
 
@@ -124,7 +124,7 @@ export async function handleWindowDragDoubleClick(event: ReactMouseEvent<HTMLEle
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
     await getCurrentWindow().toggleMaximize();
   } catch (error) {
-    console.error('Failed to toggle window maximize state:', error);
+    reportError(error, 'window-maximize');
   }
 }
 
@@ -322,7 +322,7 @@ export function AppHeader({
   const refreshedAt = dataStatus.lastRefreshedAt ? new Date(dataStatus.lastRefreshedAt) : null;
   const hasRefreshTimestamp = refreshedAt && !Number.isNaN(refreshedAt.getTime());
   const refreshTime = hasRefreshTimestamp
-    ? refreshedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    ? refreshedAt.toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit' })
     : null;
   const refreshDate = hasRefreshTimestamp
     ? `${refreshedAt.getMonth() + 1}/${refreshedAt.getDate()}`

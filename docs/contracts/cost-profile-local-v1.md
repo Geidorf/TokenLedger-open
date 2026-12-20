@@ -4,9 +4,11 @@
 
 订阅设置记录用户的订阅方案（例如覆盖 Claude Code 的 Claude Max 月付）、各工具的付费方式与美元兑人民币汇率。本契约只规定它在本机的形态、校验、读写命令与 revision 语义；费用拆分与回本计算（B2，`cost-breakdown-local-v1`）、设置页（B4）与跨设备同步（C1，`cost-profile-sync-v1`）各有自己的任务与契约，这里只写它们依赖的部分。方案依据是 `docs/design/cost-naming-subscription-v1.md` §2–§3 与文末「用户决定」。
 
-- 权威实现：Rust `src-tauri/src/cost_profile/`（`model.rs` 声明为 `settings::cost_model`，放模型、校验与设置文件清洗；`mod.rs` 放四个命令；`cycle.rs` 放计费周期）。
-- 前端边界：`src/utils/contracts/costProfile.ts`。四个命令各有类型化封装（`getCostProfile`、`validateCostProfile`、`saveCostProfile`、`clearCostProfile`），设置页只经它们调用（截至 2026-10-17 设置页界面 B4 尚未实现，暂无调用方；`cost-breakdown-local-v1`、`cost-profile-sync-v1` 两份契约也尚未建立）；原生返回值失败即关闭。类型在 `src/types.ts`。
-- 浏览器预览：`src/devMockTauri.ts` 的四个 mock 复用同一个前端校验镜像（`checkCostProfileInput`），规则、错误顺序与提示文案与 Rust 相同，以 Rust 为准；「今天」取其余 mock 统一的固定日期 2026-07-15（`mockNow`）。
+> **状态（2026-12-06，ADR-ARCH-559）**：本契约对应的未接线前后端实现（原 B1）因生产 UI 零调用已整套删除；本文件仅作为历史设计契约存档，当前代码库无活跃实现与调用方。
+
+- 历史 Rust 实现位置（已移除）：原 `cost_profile` 模块及四个命令。
+- 历史前端边界（已移除）：原前端契约封装与 `src/types.ts` 对应类型。
+- 历史浏览器预览（已移除）：原 `src/devMockTauri.ts` 四个命令 mock。
 
 ## 1. 命令
 

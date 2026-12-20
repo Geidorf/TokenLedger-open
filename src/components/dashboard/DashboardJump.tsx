@@ -1,13 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, ListTree } from 'lucide-react';
-import { useLang } from '../../i18n';
+import { t, useLang } from '../../i18n';
 import { DASHBOARD_CARDS, type DashboardCardId } from '../../utils/dashboardLayout';
-
-const english: Record<DashboardCardId, string> = {
-  metrics: 'Metrics', quotaHighlights: 'Quota highlights', trend: 'Trend', quota: 'Quota details',
-  split: 'Breakdown', anomaly: 'Anomalies', budget: 'Budget', insights: 'Spend insights',
-  context: 'Context mix', temporal: 'Time of usage', heatmap: 'Heatmap', tools: 'Agent usage',
-};
 
 // 仅在展开/选择时查询所属看板，不订阅图表更新。DOM 顺序即用户排序，
 // 空卡（含异步载入后返回 null 的卡片）和隐藏卡不应成为目的地。
@@ -19,13 +13,13 @@ function availableCards(root: HTMLElement) {
 }
 
 export function DashboardJump() {
-  const en = useLang() === 'en';
+  useLang();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const [items, setItems] = useState<DashboardCardId[] | null>(null);
   const open = items !== null;
-  const title = en ? 'Jump to card' : '定位卡片';
+  const title = t('dashboard.jump.title');
 
   useEffect(() => {
     if (!open) return;
@@ -65,11 +59,11 @@ export function DashboardJump() {
       </button>
       {items && (
         <div className="dashboard-jump-panel" id={panelId} role="group" aria-label={title}>
-          {!items.length && <span>{en ? 'No visible cards' : '当前没有可定位的卡片'}</span>}
+          {!items.length && <span>{t('dashboard.jump.empty')}</span>}
           {items.map((id, index) => (
             <button key={id} type="button" onClick={() => jump(id)}>
               <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-              {en ? english[id] : DASHBOARD_CARDS[id].label}
+              {DASHBOARD_CARDS[id].label}
             </button>
           ))}
         </div>

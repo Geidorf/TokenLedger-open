@@ -525,15 +525,12 @@ pub(super) fn bench_stats_query(range: &str, scope: BenchScope) -> LocalStatsQue
         range: range.to_string(),
         timezone: host_timezone(),
         machines: matches!(scope, BenchScope::Machine).then(|| vec!["win-desktop".to_string()]),
-        machine: None,
         tools: matches!(scope, BenchScope::Tool).then(|| vec!["codex".to_string()]),
-        tool: None,
-        models: None,
-        model: None,
         search: matches!(scope, BenchScope::Search).then(|| "sonnet".to_string()),
         token_mode: Some("effective".to_string()),
         start,
         end,
+        ..Default::default()
     }
 }
 
@@ -544,18 +541,13 @@ pub(super) fn bench_details_query(range: &str, scope: BenchScope) -> UsageDetail
         range: stats.range,
         timezone: stats.timezone,
         machines: stats.machines,
-        machine: None,
         tools: stats.tools,
-        tool: None,
-        models: None,
-        model: None,
         search: stats.search,
         token_mode: stats.token_mode,
         start: stats.start,
         end: stats.end,
-        cursor: None,
         limit: Some(50),
-        providers: None,
+        ..Default::default()
     }
 }
 
@@ -569,16 +561,10 @@ pub(super) fn bench_entity_query(range: &str, kind: &str, id: &str) -> EntityDas
         }),
         range: stats.range,
         timezone: stats.timezone,
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
         token_mode: stats.token_mode,
         start: stats.start,
         end: stats.end,
+        ..Default::default()
     }
 }
 

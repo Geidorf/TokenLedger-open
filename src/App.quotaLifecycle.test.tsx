@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import ts from 'typescript';
 import appSource from './App.tsx?raw';
 import { useQuota } from './hooks/useQuota';
+import { t } from './i18n';
 import type { AppSettings, CloudConfig } from './types';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -31,8 +32,10 @@ const compiled = ts.transpileModule(`function useAppQuotaEffects(context) {
   const { loadQuotas, loadQuotaSyncStatus } = quota;
   ${appSource.slice(start, end)}
 }`, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.None } }).outputText;
-const useAppQuotaEffects = new Function('useCallback', 'useEffect', 'useRef', 'useState', 'invoke',
-  `${compiled}; return useAppQuotaEffects;`)(useCallback, useEffect, useRef, useState, invoke) as (context: unknown) => void;
+// 注入的标识符 = 被测切片实际用到的那几个。切片里新增外部调用时要同步加到这里，
+// 否则运行期 ReferenceError 会被 promise 链吞掉，表现为「showMessage 一次都没被调用」。
+const useAppQuotaEffects = new Function('useCallback', 'useEffect', 'useRef', 'useState', 'invoke', 't',
+  `${compiled}; return useAppQuotaEffects;`)(useCallback, useEffect, useRef, useState, invoke, t) as (context: unknown) => void;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

@@ -48,6 +48,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.observeChoiceBounds
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.renderLabel
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 用量子页签（重构方案 v2）：对齐参考设计的下划线页签——一整行文字，选中项正文色加粗，
@@ -96,6 +100,9 @@ internal fun V2InsightStrip(
     ) {
         panes.forEach { pane ->
             val active = pane == selected
+            // `semantics { }` 不是 composable 上下文（ADR-ARCH-272）。
+            val selectedWord = LocalContext.current.resources.getString(R.string.common_selected)
+            val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
             val content by animateColorAsState(
                 targetValue = if (active) tokens.text else tokens.muted,
                 animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
@@ -105,17 +112,17 @@ internal fun V2InsightStrip(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = V2_TOUCH_TARGET)
-                    .observeChoiceBounds("pane-${pane.label}", onBounds)
+                    .observeChoiceBounds("pane-${pane.labelRes}", onBounds)
                     .clickable(enabled = enabled, role = Role.Tab) { onSelect(pane) }
                     .semantics {
                         this.selected = active
-                        stateDescription = if (active) "已选择" else "未选择"
+                        stateDescription = if (active) selectedWord else unselectedWord
                     }
                     .padding(horizontal = LedgerSpace.xs, vertical = LedgerSpace.sm),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    pane.label,
+                    stringResource(pane.labelRes),
                     color = content,
                     style = LedgerType.label,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
@@ -144,8 +151,8 @@ internal fun V2MetricModeToggle(
         options = ReportMetricMode.entries.map { mode ->
             V2Segment(
                 value = mode,
-                label = mode.label,
-                contentDescription = "${mode.label}视图",
+                label = mode.renderLabel(LocalContext.current.resources),
+                contentDescription = stringResource(R.string.controls_view_suffix, mode.renderLabel(LocalContext.current.resources)),
                 activeContent = palette.blue,
                 activeContainer = palette.blueSoft
             )
@@ -173,7 +180,10 @@ internal fun V2CurrencyToggle(
             V2Segment(
                 value = unit,
                 label = unit.symbol,
-                contentDescription = "${unit.label}币种",
+                contentDescription = LocalContext.current.resources.getString(
+                    R.string.controls_currency_suffix,
+                    LocalContext.current.resources.getString(unit.labelRes)
+                ),
                 activeContent = palette.blue,
                 activeContainer = palette.blueSoft
             )
@@ -194,10 +204,14 @@ internal fun V2TokenModeToggle(
     onChange: (TokenDisplayMode) -> Unit
 ) {
     androidx.compose.foundation.layout.Row(
-        Modifier.heightIn(min = 48.dp).tokenModeToggle(current, onChange),
+        Modifier.heightIn(min = 48.dp).tokenModeToggle(
+            current,
+            onChange,
+            LocalContext.current.resources
+        ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("${current.label} Token", color = palette.blue, fontSize = LedgerFont.body)
+        Text("${current.renderLabel(LocalContext.current.resources)} Token", color = palette.blue, fontSize = LedgerFont.body)
         Icon(Icons.Default.SwapHoriz, null, tint = palette.blue, modifier = Modifier.size(V2_ICON_INLINE))
     }
 }

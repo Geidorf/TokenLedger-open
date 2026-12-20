@@ -63,38 +63,26 @@ fn details_query() -> UsageDetailsQuery {
         scope: Some("cloud".to_string()),
         range: "week".to_string(),
         timezone: "Asia/Shanghai".to_string(),
-        machines: None,
         machine: Some("all_cloud".to_string()),
-        tools: None,
         tool: Some("codex".to_string()),
-        models: None,
         model: Some("".to_string()),
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
         cursor: Some(format!("v1.{}.9", encode_hex(b"2026-07-15 10:00:00"))),
         limit: Some(1_000),
-        providers: None,
+        ..Default::default()
     }
 }
 
 fn entity_query(tool: Option<&str>, model: Option<&str>) -> EntityDashboardQuery {
     EntityDashboardQuery {
         scope: Some("cloud".to_string()),
-        entity: None,
         range: "month".to_string(),
         timezone: "America/New_York".to_string(),
-        machines: None,
         machine: Some("mac".to_string()),
-        tools: None,
         tool: tool.map(str::to_string),
-        models: None,
         model: model.map(str::to_string),
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     }
 }
 
@@ -287,15 +275,11 @@ fn cloud_endpoint_matrix_only_allows_lossless_legacy_fallbacks() {
         range: "month".to_string(),
         timezone: "UTC".to_string(),
         machines: Some(vec!["mac".into(), "windows".into()]),
-        machine: None,
         tools: Some(vec!["claude".into(), "codex".into()]),
-        tool: None,
         models: Some(vec!["gpt-5".into()]),
-        model: None,
         search: Some("session".to_string()),
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .unwrap();
     assert!(!multi.legacy_dashboard_representable());
@@ -314,15 +298,10 @@ fn cloud_endpoint_matrix_only_allows_lossless_legacy_fallbacks() {
         range: "week".to_string(),
         timezone: "UTC".to_string(),
         machines: Some(vec!["mac".into()]),
-        machine: None,
         tools: Some(vec!["codex".into()]),
-        tool: None,
         models: Some(vec!["gpt-5".into()]),
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .unwrap();
     assert!(!comparison_only.legacy_dashboard_representable());
@@ -337,15 +316,10 @@ fn cloud_endpoint_matrix_only_allows_lossless_legacy_fallbacks() {
         range: "month".to_string(),
         timezone: "UTC".to_string(),
         machines: Some(vec!["mac".into()]),
-        machine: None,
         tools: Some(vec!["codex".into()]),
-        tool: None,
         models: Some(vec![]),
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .unwrap();
     assert!(model_entity.legacy_representable());
@@ -362,16 +336,10 @@ fn cloud_endpoint_matrix_only_allows_lossless_legacy_fallbacks() {
         }),
         range: "month".to_string(),
         timezone: "UTC".to_string(),
-        machines: None,
-        machine: None,
         tools: Some(vec![]),
-        tool: None,
         models: Some(vec!["gpt-5".into()]),
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .unwrap();
     assert!(!tool_with_model_context.legacy_representable());
@@ -466,16 +434,8 @@ fn cloud_bridge_preserves_optional_daily_costs_and_legacy_absence() {
     let query = NormalizedStatsQuery::from_query(LocalStatsQuery {
         range: "month".to_string(),
         timezone: "Asia/Shanghai".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .unwrap();
     for name in ["daily-costs-v2.json", "daily-costs-unavailable-v2.json"] {
@@ -504,15 +464,9 @@ fn cloud_dashboard_merge_marks_v2_and_legacy_capabilities_truthfully() {
         range: "month".to_string(),
         timezone: "America/New_York".to_string(),
         machines: Some(vec!["mac".into()]),
-        machine: None,
         tools: Some(vec!["codex".into()]),
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .unwrap();
     let base = json!({
@@ -712,19 +666,12 @@ fn cloud_detail_success_is_enriched_without_changing_effective_tokens() {
 fn local_entity_merge_reuses_filtered_stats_and_detail_page() {
     let query = normalize_entity_query(&EntityDashboardQuery {
         scope: Some("local".to_string()),
-        entity: None,
         range: "today".to_string(),
         timezone: "Asia/Shanghai".to_string(),
-        machines: None,
         machine: Some("mac".to_string()),
-        tools: None,
         tool: Some("codex".to_string()),
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .unwrap();
     let stats = json!({
@@ -820,19 +767,11 @@ fn local_entity_merge_reuses_filtered_stats_and_detail_page() {
 fn local_entity_metrics_use_full_range_and_cloud_compatible_shapes() {
     let query = normalize_entity_query(&EntityDashboardQuery {
         scope: Some("local".to_string()),
-        entity: None,
         range: "all".to_string(),
         timezone: "UTC".to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
         tool: Some("codex".to_string()),
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
-        start: None,
-        end: None,
+        ..Default::default()
     })
     .unwrap();
     let now = query

@@ -1,9 +1,8 @@
 import { useId, useState, type CSSProperties } from 'react';
 import { LocateFixed } from 'lucide-react';
-import { format, t, useLang } from '../../i18n';
+import { t } from '../../i18n';
 import { formatNum, formatTokens } from '../../utils/format';
 import type { PeriodReport } from '../../utils/periodReport';
-import { reportCopy } from './reportCopy';
 import { InfoTip } from '../InfoTip';
 
 const WEEKDAY_KEYS = [
@@ -22,7 +21,6 @@ function weekday(date: string) {
 }
 
 export function ReportDays({ report }: { report: PeriodReport }) {
-  const copy = reportCopy[useLang()];
   const titleId = useId();
   const [selection, setSelection] = useState<number | null>(null);
   const { days, peakDay, totals, daysComplete } = report;
@@ -37,24 +35,24 @@ export function ReportDays({ report }: { report: PeriodReport }) {
         <h2 id={titleId}>{t('periodReport.dayBars.title')}</h2>
         {daysComplete && selected && peakDay && (
           <>
-            {interactive && <InfoTip label={copy.inspect}>{copy.inspect}</InfoTip>}
+            {interactive && <InfoTip label={t('reportCopy.inspect')}>{t('reportCopy.inspect')}</InfoTip>}
             <div className="report-day-reading">
               <time dateTime={selected.date}>{selected.date.slice(5)}</time>
               <strong>{formatNum(selected.tokens)}</strong>
               <span>Token</span>
-              <span className="report-day-share">{format(copy.share, { value: (100 * selected.tokens / totals.effectiveTokens).toFixed(1) })}</span>
+              <span className="report-day-share">{t('reportCopy.share', { value: (100 * selected.tokens / totals.effectiveTokens).toFixed(1) })}</span>
             </div>
             {interactive && (
               <button type="button" className="report-peak" onClick={() => setSelection(null)} aria-label={t('periodReport.dayBars.peak', { date: peakDay.date.slice(5), tokens: formatTokens(peakDay.tokens) })}>
                 <LocateFixed size={15} aria-hidden="true" />
-                {index === peak ? copy.peak : t('periodReport.dayBars.peak', { date: peakDay.date.slice(5), tokens: formatTokens(peakDay.tokens) })}
+                {index === peak ? t('reportCopy.peak') : t('periodReport.dayBars.peak', { date: peakDay.date.slice(5), tokens: formatTokens(peakDay.tokens) })}
               </button>
             )}
           </>
         )}
       </header>
       {!daysComplete || !selected || !peakDay ? (
-        <p className="report-empty">{!daysComplete ? copy.incomplete : t('periodReport.dayBars.empty')}</p>
+        <p className="report-empty">{!daysComplete ? t('reportCopy.incomplete') : t('periodReport.dayBars.empty')}</p>
       ) : (
         <div className="report-day-bars" data-dense={dense || undefined} style={{ '--day-step': `${100 / days.length}%` } as CSSProperties}>
           {days.map((day, i) => (

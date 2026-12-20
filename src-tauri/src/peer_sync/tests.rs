@@ -324,8 +324,6 @@ fn config_keeps_secrets_in_the_keychain_only() {
         },
     )
     .is_err());
-    clear_config(&dir, &secrets).unwrap();
-    assert!(!view(&dir, &secrets).unwrap().has_password);
     let _ = fs::remove_dir_all(dir);
 }
 

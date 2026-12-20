@@ -58,7 +58,10 @@ pub(crate) fn pi_session_roots(home: &Path) -> Vec<PathBuf> {
     let session_dir = std::env::var_os("PI_CODING_AGENT_SESSION_DIR");
     let agent_dir = std::env::var_os("PI_CODING_AGENT_DIR");
     let mut roots = pi_session_roots_from(home, session_dir.as_deref(), agent_dir.as_deref());
-    roots.extend(super::cindy::cindy_pi_roots_in(home));
+    roots.extend(super::cindy::cindy_pi_roots(
+        home,
+        &super::cindy::cindy_env_app_data_dirs(),
+    ));
     roots
 }
 
@@ -433,28 +436,10 @@ pub(crate) fn scan_pi(
 
 #[cfg(test)]
 mod scanner_pi_tests {
+    use super::super::test_support::temp_root;
     use super::*;
     use std::fs::{self, OpenOptions};
     use std::io::Write;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn temp_root() -> PathBuf {
-        static NEXT_TEMP_ROOT: AtomicU64 = AtomicU64::new(0);
-        let now_nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let sequence = NEXT_TEMP_ROOT.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "tokenledger_pi_test_{}_{}_{}",
-            std::process::id(),
-            now_nanos,
-            sequence
-        ));
-        fs::create_dir_all(&root).unwrap();
-        root
-    }
 
     fn header(id: &str) -> serde_json::Value {
         serde_json::json!({
@@ -525,7 +510,7 @@ mod scanner_pi_tests {
 
     #[test]
     fn parses_net_usage_and_ignores_reasoning_and_total() {
-        let root = temp_root();
+        let root = temp_root("pi");
         let sessions = root.join("sessions");
         let file = sessions.join("20260917T040927.784477700.jsonl");
         let mut usage = usage(9773, 1734, 37504, 0);
@@ -579,7 +564,7 @@ mod scanner_pi_tests {
 
     #[test]
     fn counts_every_branch_and_summary_usage() {
-        let root = temp_root();
+        let root = temp_root("pi");
         let sessions = root.join("sessions");
         let file = sessions.join("session.jsonl");
         write_lines(
@@ -660,7 +645,7 @@ mod scanner_pi_tests {
 
     #[test]
     fn skips_zero_missing_and_negative_usage_and_lock_files() {
-        let root = temp_root();
+        let root = temp_root("pi");
         let sessions = root.join("sessions");
         let file = sessions.join("session.jsonl");
         write_lines(
@@ -703,7 +688,7 @@ mod scanner_pi_tests {
 
     #[test]
     fn counts_appends_and_tolerates_a_half_written_tail() {
-        let root = temp_root();
+        let root = temp_root("pi");
         let sessions = root.join("sessions");
         let file = sessions.join("live.jsonl");
         write_lines(
@@ -783,7 +768,7 @@ mod scanner_pi_tests {
 
     #[test]
     fn unchanged_file_is_checkpoint_skipped_and_persist_is_idempotent() {
-        let root = temp_root();
+        let root = temp_root("pi");
         let sessions = root.join("sessions");
         let file = sessions.join("stable.jsonl");
         write_lines(
@@ -845,7 +830,7 @@ mod scanner_pi_tests {
 
     #[test]
     fn forked_session_copy_does_not_double_count_the_replayed_prefix() {
-        let root = temp_root();
+        let root = temp_root("pi");
         let sessions = root.join("sessions");
         let original = sessions.join("original.jsonl");
         let replayed = assistant(
@@ -949,7 +934,7 @@ mod scanner_pi_tests {
 
     #[test]
     fn non_session_jsonl_and_missing_roots_are_ignored() {
-        let root = temp_root();
+        let root = temp_root("pi");
         let sessions = root.join("sessions");
         write_lines(
             &sessions.join("unrelated.jsonl"),

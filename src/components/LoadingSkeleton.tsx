@@ -13,6 +13,8 @@
 // index.css. Data-loading orchestration lives in App.tsx; this file
 // stays presentation-only.
 
+import { t } from '../i18n';
+
 interface LoadingSkeletonProps {
   className?: string;
 }
@@ -28,7 +30,7 @@ export function LoadingSkeleton({ className = 'h-64' }: LoadingSkeletonProps) {
 
 export function MetricsSkeleton() {
   return (
-    <div className="metrics-grid" aria-busy="true" aria-live="polite" aria-label="正在加载指标概览">
+    <div className="metrics-grid" aria-busy="true" aria-live="polite" aria-label={t('ui.metricsLoading')}>
       {Array.from({ length: 4 }).map((_, idx) => (
         <div key={idx} className="metric-card is-skeleton">
           <div className="metric-icon skeleton-block skeleton-pulse" />

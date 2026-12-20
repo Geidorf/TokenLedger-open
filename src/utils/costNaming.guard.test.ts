@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 type Sources = Readonly<Record<string, string>>;
 
 const SOURCES: Sources = import.meta.glob<string>(
-  ['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}', '!/src/**/*.d.ts', '!/src/prototypes/**'],
+  ['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}', '!/src/**/*.d.ts'],
   { query: '?raw', import: 'default', eager: true },
 );
 
@@ -156,7 +156,6 @@ describe('旧费用叫法守卫本身', () => {
   it('扫描范围是真实的桌面源码，且能读到新叫法', () => {
     const files = Object.keys(SOURCES);
     expect(files.length).toBeGreaterThan(50);
-    expect(files.some((file) => file.startsWith('/src/prototypes/'))).toBe(false);
     for (const file of [
       '/src/components/MetricsGrid.tsx',
       '/src/components/TrendPanel.tsx',

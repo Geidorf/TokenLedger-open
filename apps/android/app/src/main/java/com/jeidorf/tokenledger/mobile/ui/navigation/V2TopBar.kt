@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -72,6 +72,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.pressScale
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * 顶栏标题（§4.1）：设置页固定「设置」；专属看板用实体自己的名字；其余就是一级分区自己的名字
@@ -81,11 +85,12 @@ internal fun v2TopBarTitle(
     showSettings: Boolean,
     entityMode: Boolean,
     destination: MobileDestination,
-    entityLabel: String
+    entityLabel: String,
+    look: TextLookup
 ): String = when {
-    showSettings -> "设置"
+    showSettings -> look.text(R.string.dest_settings)
     entityMode -> entityLabel
-    else -> destination.label
+    else -> look.text(destination.labelRes)
 }
 
 /**
@@ -157,7 +162,7 @@ internal fun LazyListState.v2ScrolledUnder(): Boolean =
  * `destination != Quota` 时出现的口径一致），此时不渲染第二行，顶栏退回单行标题。
  *
  * [statusText] 的稳定状态（出错/离线/过期/兼容模式）显示在固定高度状态槽，不再顶替副标题
- * （R-67 修复 P1-2）。保留旧数字时在原槽提示「仍是上次结果」，进度条承担读屏；正常、刷新与稳定状态
+ * （R-67 修复 P1-2）。短暂刷新由顶栏底边进度条表达，状态槽保持空白；正常、刷新与稳定状态
  * 都不改变顶栏高度，筛选入口、条件摘要、圆点与箭头也一直保留。
  *
  * [compact]（调用方传 `DashboardLayoutMode.Compact`，即宽度 < 360dp 或字体 ≥ 150%，
@@ -205,6 +210,8 @@ internal fun V2TopBar(
         label = "topBarDivider"
     )
     // 唯一的筛选点按：常规模式挂在标题块上，纵排模式挂在独立的副标题行上（R-67 修复 P2-2）。
+    // `onClickLabel` 这一格一动就让 5 张顶栏预览 `initializationError`（ADR-ARCH-354 记录了二分结果），
+    // 暂时保留字面量；其余 6 条已入资源。
     val openFilters = if (subtitleIsFilterEntry) {
         Modifier.clickable(role = Role.Button, onClickLabel = "打开筛选", onClick = { onOpenFilters?.invoke() })
     } else {
@@ -291,7 +298,7 @@ internal fun V2TopBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (showBack) {
-                    V2RoundIconButton(palette, Icons.AutoMirrored.Filled.ArrowBack, "返回上一级", onBack)
+                    V2RoundIconButton(palette, Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.top_action_back), onBack)
                 }
                 Column(
                     Modifier
@@ -307,21 +314,24 @@ internal fun V2TopBar(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         onShare?.let {
                             V2RoundIconButton(
-                                palette, Icons.Default.Share,
-                                if (loading) "数据更新后可分享" else "分享数据战报",
-                                it, enabled = !loading
+                                palette,
+                                Icons.Default.Share,
+                                if (loading) stringResource(R.string.top_action_share_after_update)
+                                else stringResource(R.string.top_action_share_report),
+                                it,
+                                enabled = !loading
                             )
                             Spacer(Modifier.width(4.dp))
                         }
                         V2RoundIconButton(
                             palette,
                             Icons.Default.Refresh,
-                            if (loading) "正在刷新" else "刷新数据",
+                            if (loading) stringResource(R.string.top_status_refreshing_short) else stringResource(R.string.top_action_refresh),
                             onRefresh,
                             enabled = !loading
                         )
                         Spacer(Modifier.width(4.dp))
-                        V2RoundIconButton(palette, Icons.Default.Settings, "打开设置", onSettings)
+                        V2RoundIconButton(palette, Icons.Default.Settings, stringResource(R.string.top_action_settings), onSettings)
                     }
                 }
             }
@@ -367,13 +377,15 @@ internal fun V2TopBar(
             )
         }
         if (showRefreshProgress) {
+            // `semantics { }` 不是 composable（ADR-ARCH-272）：整句先算好再进块。
+            val progressDescription = statusText ?: stringResource(R.string.top_status_refreshing)
             LinearProgressIndicator(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(3.dp)
                     .semantics {
-                        contentDescription = statusText ?: "正在刷新数据"
+                        contentDescription = progressDescription
                         liveRegion = LiveRegionMode.Polite
                     },
                 color = palette.blue,

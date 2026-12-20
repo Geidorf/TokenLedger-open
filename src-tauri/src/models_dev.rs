@@ -164,34 +164,13 @@ async fn fetch_catalog() -> Result<CatalogCache, String> {
         .user_agent(concat!("TokenLedger/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|error| format!("创建网络客户端失败：{error}"))?;
-    let response = client
-        .get(MODELS_DEV_URL)
-        .send()
-        .await
-        .map_err(|error| format!("网络请求失败：{error}"))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!("接口返回 HTTP {status}"));
-    }
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
-    {
-        return Err("接口响应超过允许大小".to_string());
-    }
-    // Counted while streaming: a chunked reply has no length to check above.
-    let mut response = response;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| format!("读取响应失败：{error}"))?
-    {
-        if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-            return Err("接口响应超过允许大小".to_string());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = crate::bounded_http::fetch_bounded_bytes(
+        &client,
+        MODELS_DEV_URL,
+        MAX_RESPONSE_BYTES,
+        "接口",
+    )
+    .await?;
     let providers = serde_json::from_slice::<HashMap<String, Provider>>(&bytes)
         .map_err(|error| format!("目录 JSON 无法解析：{error}"))?;
     if providers.is_empty() {

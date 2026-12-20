@@ -1,5 +1,6 @@
 import type { AppSettings, RangeKey } from '../types';
 import type { QuotaWindowHighlight } from './quotaOverview';
+import { t } from '../i18n';
 
 /**
  * 桌面挂件的内容配置（T10.124）。
@@ -29,12 +30,12 @@ export const WIDGET_LAYOUTS: ReadonlyArray<{
   label: string;
   description: string;
 }> = [
-  { id: 'usage', label: '用量详情', description: '大数字 + 走势 + 构成 + 最紧额度' },
-  { id: 'combo', label: '额度与用量', description: '额度在上，用量在下' },
-  { id: 'quota', label: '额度总览', description: '只看额度，按吃紧程度排列' },
-  { id: 'compact', label: '单行消耗', description: '只有大数字与预估费用' },
-  { id: 'routing', label: '实时路由', description: 'Agent → 网关 → 上游，失败切换实时可见' },
-  { id: 'panel', label: '托盘面板', description: '今日用量、额度条、网关与最近路由、快捷开关' },
+  { id: 'usage', get label() { return t('widgetCfg.layout.usage.label'); }, get description() { return t('widgetCfg.layout.usage.description'); } },
+  { id: 'combo', get label() { return t('widgetCfg.layout.combo.label'); }, get description() { return t('widgetCfg.layout.combo.description'); } },
+  { id: 'quota', get label() { return t('widgetCfg.layout.quota.label'); }, get description() { return t('widgetCfg.layout.quota.description'); } },
+  { id: 'compact', get label() { return t('widgetCfg.layout.compact.label'); }, get description() { return t('widgetCfg.layout.compact.description'); } },
+  { id: 'routing', get label() { return t('widgetCfg.layout.routing.label'); }, get description() { return t('widgetCfg.layout.routing.description'); } },
+  { id: 'panel', get label() { return t('widgetCfg.layout.panel.label'); }, get description() { return t('widgetCfg.layout.panel.description'); } },
 ];
 
 /** 托盘挂件的默认板式（Rust `DEFAULT_POPOVER_LAYOUT`）：一屏看完额度、今日用量与网关，还能直接开关。 */
@@ -43,8 +44,8 @@ export const DEFAULT_POPOVER_LAYOUT: WidgetLayout = 'panel';
 /** 托盘数字显示哪一项（`tray_text_metric`）；Rust `TRAY_TEXT_METRICS` 用同一组字符串。 */
 export type TrayTextMetric = 'cost' | 'quota';
 export const TRAY_TEXT_METRICS: ReadonlyArray<{ id: TrayTextMetric; label: string }> = [
-  { id: 'cost', label: '今日预估费用' },
-  { id: 'quota', label: '最紧额度可用 %' },
+  { id: 'cost', get label() { return t('widgetCfg.metric.cost'); } },
+  { id: 'quota', get label() { return t('widgetCfg.metric.quota'); } },
 ];
 
 export function parseTrayTextMetric(value: unknown): TrayTextMetric {
@@ -54,9 +55,9 @@ export function parseTrayTextMetric(value: unknown): TrayTextMetric {
 // 主题三个取值的名字已经说尽了它们的行为，不再配 description：
 // 下拉框里写着「跟随系统」，旁边再写一行「随系统深浅色切换」只是重复。
 export const WIDGET_THEMES: ReadonlyArray<{ id: WidgetThemeMode; label: string }> = [
-  { id: 'system', label: '跟随系统' },
-  { id: 'light', label: '浅色' },
-  { id: 'dark', label: '深色' },
+  { id: 'system', get label() { return t('widgetCfg.theme.system'); } },
+  { id: 'light', get label() { return t('widgetCfg.theme.light'); } },
+  { id: 'dark', get label() { return t('widgetCfg.theme.dark'); } },
 ];
 
 export const WIDGET_RANGES: ReadonlyArray<{
@@ -64,9 +65,9 @@ export const WIDGET_RANGES: ReadonlyArray<{
   label: string;
   previous: string;
 }> = [
-  { id: 'today', label: '今日', previous: '昨日同期' },
-  { id: 'week', label: '本周', previous: '上周同期' },
-  { id: 'month', label: '本月', previous: '上月同期' },
+  { id: 'today', get label() { return t('range.today'); }, get previous() { return t('widgetCfg.range.todayPrevious'); } },
+  { id: 'week', get label() { return t('range.week'); }, get previous() { return t('widgetCfg.range.weekPrevious'); } },
+  { id: 'month', get label() { return t('range.month'); }, get previous() { return t('widgetCfg.range.monthPrevious'); } },
 ];
 
 /**
@@ -79,10 +80,10 @@ export const TRAY_HOVER_DELAY_CHOICES: ReadonlyArray<{
   label: string;
   hint: string;
 }> = [
-  { ms: 0, label: '立即弹出', hint: '鼠标路过也会弹出' },
-  { ms: 250, label: '轻快（0.25 秒）', hint: '略作停留才弹出' },
-  { ms: 450, label: '标准（0.45 秒）', hint: '路过基本不会误触' },
-  { ms: 900, label: '从容（0.9 秒）', hint: '要明确停住才弹出' },
+  { ms: 0, get label() { return t('widgetCfg.delay.instant.label'); }, get hint() { return t('widgetCfg.delay.instant.hint'); } },
+  { ms: 250, get label() { return t('widgetCfg.delay.quick.label'); }, get hint() { return t('widgetCfg.delay.quick.hint'); } },
+  { ms: 450, get label() { return t('widgetCfg.delay.standard.label'); }, get hint() { return t('widgetCfg.delay.standard.hint'); } },
+  { ms: 900, get label() { return t('widgetCfg.delay.relaxed.label'); }, get hint() { return t('widgetCfg.delay.relaxed.hint'); } },
 ];
 
 export const TRAY_HOVER_DELAY_MAX_MS = 2000;

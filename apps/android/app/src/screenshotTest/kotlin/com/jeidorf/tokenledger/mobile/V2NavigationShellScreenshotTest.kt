@@ -36,6 +36,7 @@ import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationBar
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationRail
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2TopBar
+import androidx.compose.ui.platform.LocalContext
 
 private fun allNodes(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::allNodes)
 
@@ -159,6 +160,10 @@ private fun RangeControlFixture(name: String, query: DashboardQuery, expectScrol
     val palette = v2Palette(LedgerAppearance.Light)
     val root = LocalView.current as ViewRootForTest
     val density = LocalDensity.current
+    // 范围文案进资源后（ADR-ARCH-303），这里用配置里的 Locale 取同一份文案再比对。
+    val rangeRes = LocalContext.current.resources
+    val rangeLabels = RangeKey.entries.filter { it != RangeKey.Custom }.map { rangeRes.getString(it.labelRes) }
+    val selectedRangeLabel = rangeRes.getString(query.range.labelRes)
     Box(
         Modifier
             .fillMaxSize()
@@ -172,7 +177,7 @@ private fun RangeControlFixture(name: String, query: DashboardQuery, expectScrol
                 val scroll = axis.value()
                 val max = axis.maxValue()
                 val viewport = track.boundsInRoot
-                val labels = RangeKey.entries.filter { it != RangeKey.Custom }.map { it.label }
+                val labels = rangeLabels
                 val options = nodes.filter { n ->
                     n.prop(SemanticsProperties.Role) == Role.RadioButton && n.ownTexts().singleOrNull() in labels
                 }
@@ -186,7 +191,7 @@ private fun RangeControlFixture(name: String, query: DashboardQuery, expectScrol
                     check(max == 0f) { "$name：不该溢出，实际 max=$max" }
                 }
                 val selected = options.single { it.prop(SemanticsProperties.Selected) == true }
-                check(selected.ownTexts() == listOf(query.range.label)) { "$name：选中项不对 ${selected.ownTexts()}" }
+                check(selected.ownTexts() == listOf(selectedRangeLabel)) { "$name：选中项不对 ${selected.ownTexts()}" }
                 val fade = 28 * px
                 val start = selected.positionInRoot.x
                 val end = start + selected.size.width
@@ -215,7 +220,7 @@ private fun RangeControlFixture(name: String, query: DashboardQuery, expectScrol
     name = "Range control 430dp all-selected no-scroll-needed",
     device = "spec:width=430dp,height=120dp,dpi=160",
     showBackground = true
-)
+, locale = "zh-rCN")
 @Composable
 fun V2GlobalRangeControl430Screenshot() {
     RangeControlFixture("430", DashboardQuery(range = RangeKey.All), expectScroll = false)
@@ -226,7 +231,7 @@ fun V2GlobalRangeControl430Screenshot() {
     name = "Range control 320dp all-selected scrolls with edge fade",
     device = "spec:width=320dp,height=120dp,dpi=160",
     showBackground = true
-)
+, locale = "zh-rCN")
 @Composable
 fun V2GlobalRangeControl320ScrolledScreenshot() {
     RangeControlFixture("320", DashboardQuery(range = RangeKey.All), expectScroll = true)
@@ -245,15 +250,19 @@ private fun NavigationBarFixture() {
     // LocalDensity.current 是 @Composable 读取，只能在组合阶段取；onGloballyPositioned 的回调
     // 在布局阶段执行、不是组合上下文，必须先在外面把值捕获好，再从回调里读这个捕获的值。
     val density = LocalDensity.current
+    // 目的地名称进资源后（ADR-ARCH-334），回调里用组合阶段捕获好的表来比对。
+    val navRes = LocalContext.current.resources
+    val destinationLabels = MobileDestination.entries.associateWith { navRes.getString(it.labelRes) }
     Box(Modifier.fillMaxSize().onGloballyPositioned {
         val nodes = allNodes(root.semanticsOwner.rootSemanticsNode)
         MobileDestination.entries.forEach { destination ->
+            val label = destinationLabels.getValue(destination)
             val node = nodes.single { n ->
-                n.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.contains(destination.label) ||
-                    n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == destination.label }
+                n.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.contains(label) ||
+                    n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == label }
             }
             val b = node.boundsInRoot
-            check(b.height >= 48 * density.density - .5f) { "${destination.label} nav item below 48dp: $b" }
+            check(b.height >= 48 * density.density - .5f) { "$label nav item below 48dp: $b" }
             println("NAV_BAR|${destination.name}|${b.left},${b.top},${b.width},${b.height}")
         }
     }) {
@@ -275,7 +284,7 @@ private fun NavigationRailFixture() {
     device = "spec:width=390dp,height=100dp,dpi=160",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true
-)
+, locale = "zh-rCN")
 @Composable
 fun V2NavigationBarChromeScreenshot() {
     NavigationBarFixture()
@@ -286,7 +295,7 @@ fun V2NavigationBarChromeScreenshot() {
     name = "Navigation rail chrome container tablet landscape",
     device = "spec:width=800dp,height=390dp,dpi=160",
     showBackground = true
-)
+, locale = "zh-rCN")
 @Composable
 fun V2NavigationRailChromeTabletLandscapeScreenshot() {
     Column(Modifier.fillMaxWidth()) {

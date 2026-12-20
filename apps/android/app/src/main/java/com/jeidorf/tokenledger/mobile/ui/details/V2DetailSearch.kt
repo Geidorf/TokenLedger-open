@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -33,16 +34,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerType
+import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 
-internal fun detailSearchHint(granularity: String): String =
-    if (v2DetailIsCloudAggregate(granularity)) "搜索工具、模型或设备" else "搜索工具、模型、设备或会话"
+internal enum class DetailSearchHintKind { Aggregate, Session }
 
-/** 已应用的条件可一键清除。编辑成新词时按钮重新变为「搜索」。 */
+/** 云端小时聚合没有单次会话，搜索提示不能承诺会话。JVM 单测只断种类，措辞在资源里。 */
+internal fun detailSearchHintKind(granularity: String): DetailSearchHintKind =
+    if (v2DetailIsCloudAggregate(granularity)) DetailSearchHintKind.Aggregate
+    else DetailSearchHintKind.Session
+
+internal fun detailSearchHintRes(granularity: String): Int = when (detailSearchHintKind(granularity)) {
+    DetailSearchHintKind.Aggregate -> R.string.detail_search_hint_aggregate
+    DetailSearchHintKind.Session -> R.string.detail_search_hint
+}
+
+/** 已应用的条件可一键清除。编辑成新词时按钮重新变为搜索。 */
 internal fun detailSearchCanClear(current: String?, draft: String): Boolean =
     !current.isNullOrBlank() && (draft.isBlank() || draft.trim() == current.trim())
 
@@ -55,7 +66,8 @@ internal fun V2DetailSearch(
 ) {
     var draft by remember(current) { mutableStateOf(current.orEmpty()) }
     val focus = LocalFocusManager.current
-    val hint = detailSearchHint(granularity)
+    val res = LocalContext.current.resources
+    val hint = res.getString(detailSearchHintRes(granularity))
     val clear = detailSearchCanClear(current, draft)
     val enabled = clear || draft.isNotBlank()
     fun submit(query: String?) {
@@ -77,12 +89,14 @@ internal fun V2DetailSearch(
         BasicTextField(
             value = draft,
             onValueChange = { draft = it },
-            modifier = Modifier.weight(1f).semantics { contentDescription = hint },
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = res.getString(R.string.detail_search_a11y)
+            },
             singleLine = true,
             textStyle = LedgerType.body.copy(color = palette.text),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(
-                // 键盘上的「搜索」始终提交当前输入，不能因为和当前筛选相同就清空。
+                // 键盘上的搜索始终提交当前输入，不能因为和当前筛选相同就清空。
                 onSearch = { submit(draft.trim().ifEmpty { null }) }
             ),
             decorationBox = { input ->
@@ -103,7 +117,7 @@ internal fun V2DetailSearch(
             modifier = Modifier.heightIn(min = LedgerSize.touchTarget)
         ) {
             Text(
-                if (clear) "清除" else "搜索",
+                res.getString(if (clear) R.string.detail_search_clear else R.string.detail_search_action),
                 color = if (enabled) palette.blue else palette.faint,
                 style = LedgerType.label
             )

@@ -161,11 +161,59 @@ describe('DataHelpSection', () => {
     expect(onReclaimSpace).toHaveBeenCalledTimes(1);
   });
 
-  it('空闲页不足 1 MB 或尚未读取时不鼓励回收，也不渲染没有回调的按钮', () => {
+  it('空闲页不足 1 MB 或尚未读取时不鼓励回收，自动禁用并给出清晰原因说明', () => {
     expect(reclaimableSummary(null)).toEqual({ value: '—', hint: '刷新信息后显示清理留下的空闲页' });
     expect(reclaimableSummary({ path: 'x', totalRecords: 1, unsyncedRecords: 0, sizeBytes: 4_194_304, reclaimableBytes: 4096, earliest: '2026-07-01', latest: '2026-07-15' })).toEqual({ value: '不足 1 MB', hint: '无需回收' });
-    renderSection();
+    const { unmount } = renderSection();
     expect(screen.queryByRole('button', { name: '回收空间' })).not.toBeInTheDocument();
+    unmount();
+
+    const onReclaimSpace = vi.fn();
+    const view = render(
+      <DataHelpSection
+        dbInfo={null}
+        dbInfoError=""
+        cloudSetup={{ configured: true, authenticated: true, capabilityVerified: true, firstSyncCompleted: true }}
+        cleanupDate=""
+        busy={idleBusy()}
+        onExport={vi.fn()}
+        onRefreshDb={vi.fn()}
+        onCleanupDateChange={vi.fn()}
+        onCleanup={vi.fn()}
+        onReclaimSpace={onReclaimSpace}
+        onResetSync={vi.fn()}
+        onOpenCloudSection={vi.fn()}
+      />,
+    );
+    const reclaimUnknown = screen.getByRole('button', { name: '回收空间' });
+    expect(reclaimUnknown).toBeDisabled();
+    expect(reclaimUnknown).toHaveAttribute('aria-describedby', 'data-help-reclaim-reason');
+    expect(screen.getByText('需先刷新数据库信息后才能判断可回收空间')).toBeInTheDocument();
+    expect(screen.getByText('请先选择清理截止日期后再执行清理')).toBeInTheDocument();
+
+    view.rerender(
+      <DataHelpSection
+        dbInfo={{ path: '/tmp/tokenboard.db', totalRecords: 0, unsyncedRecords: 0, sizeBytes: 4_194_304, reclaimableBytes: 4096, earliest: '', latest: '' }}
+        dbInfoError=""
+        cloudSetup={{ configured: true, authenticated: true, capabilityVerified: true, firstSyncCompleted: true }}
+        cleanupDate=""
+        busy={idleBusy()}
+        onExport={vi.fn()}
+        onRefreshDb={vi.fn()}
+        onCleanupDateChange={vi.fn()}
+        onCleanup={vi.fn()}
+        onReclaimSpace={onReclaimSpace}
+        onResetSync={vi.fn()}
+        onOpenCloudSection={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '回收空间' })).toBeDisabled();
+    expect(screen.getByText('空闲页不足 1 MB，当前无需回收空间')).toBeInTheDocument();
+    const resetBtn = screen.getByRole('button', { name: '重置同步' });
+    expect(resetBtn).toBeDisabled();
+    expect(resetBtn).toHaveAttribute('aria-describedby', 'data-help-reset-sync-reason');
+    expect(screen.getByText('本地暂无记录，无需重置同步状态')).toBeInTheDocument();
+    expect(onReclaimSpace).not.toHaveBeenCalled();
   });
 
   it('数据库操作显示当前动作进行中反馈并阻止重复触发', async () => {

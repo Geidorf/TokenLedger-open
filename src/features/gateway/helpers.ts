@@ -1,8 +1,10 @@
-import type { LedgerRecord, ProviderView, RoutingGroup, RuleCondition, RuleKind } from './types';
-import { formatCount, localized, MESSAGES, t } from '../../i18n';
+import type { ProviderView, RoutingGroup, RuleCondition, RuleKind } from './types';
+import { formatCount, getLang, localized, MESSAGES, t } from '../../i18n';
+import { effectiveTokens } from '../../types';
+import { localeForLang } from '../../utils/format';
 import { isRealSessionId, type SessionDetailRef } from '../sessionDetail/sessionDetailRoute';
 
-export const GATEWAY_PORT = 3462;
+const GATEWAY_PORT = 3462;
 export const DEFAULT_BASE_URL = `http://127.0.0.1:${GATEWAY_PORT}/v1`;
 export const GROUP_PREFIX = 'group/';
 /** Placeholder shown wherever a client needs the local token. */
@@ -45,13 +47,17 @@ export function parseModels(text: string): string[] {
   });
 }
 
+/** 后端保留的供应商 ID（见 `src-tauri/src/gateway/store.rs::validate_provider`）。 */
+export const RESERVED_PROVIDER_IDS: readonly string[] = ['group'];
+
 /** Lower-case id the backend accepts: 1–32 of a–z, 0–9 and '-'. */
 export function slugId(text: string, taken: string[] = []): string {
+  const blocked = new Set([...RESERVED_PROVIDER_IDS, ...taken]);
   const base = text.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || 'provider';
-  if (!taken.includes(base)) return base;
+  if (!blocked.has(base)) return base;
   for (let index = 2; index < 100; index += 1) {
     const candidate = `${base}-${index}`;
-    if (!taken.includes(candidate)) return candidate;
+    if (!blocked.has(candidate)) return candidate;
   }
   return `${base}-${Date.now().toString(36)}`.slice(0, 32);
 }
@@ -239,9 +245,9 @@ export function ttlLabel(seconds: number): string {
 }
 
 /** Effective tokens = input + output; cache reads/writes stay separate. */
-export function effectiveTokens(record: Pick<LedgerRecord, 'input' | 'output'>): number {
-  return record.input + record.output;
-}
+
+/** 有效 Token 的口径在 `src/types.ts`，这里只做门牌，避免调用方为了一个加法改 import。 */
+export { effectiveTokens };
 
 export function diffLineClass(line: string): string {
   if (line.startsWith('+++') || line.startsWith('---')) return 'is-ctx';
@@ -253,7 +259,9 @@ export function diffLineClass(line: string): string {
 export function shortTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return date.toLocaleTimeString(localeForLang(getLang()), {
+    hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
 }
 
 /** 与后端 `tool_for_agent` 一致，把网关记录的 agent 映射为会话工具键。 */

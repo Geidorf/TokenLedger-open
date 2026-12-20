@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DashboardTab } from './DashboardTab';
@@ -363,7 +363,7 @@ describe('DashboardTab', () => {
     expect(screen.queryByRole('region', { name: '本地日志扫描诊断与支持目录' })).not.toBeInTheDocument();
   });
 
-  it('opens display controls in an empty dashboard and restores focus on Escape', () => {
+  it('opens display controls in an empty dashboard and restores focus on Escape', async () => {
     render(<DashboardTab stats={EMPTY_STATS} statsLoading={false} statsError="" statsErrorAction={null}
       scanBusy={false} syncBusy={false} activeTools={[]} topModels={[]} showTotalTokens={false} scope="local" range="today"
       cloudAuthenticated cloudCapabilityVerified quotaProviders={[]} quotaLoading={false} quotaError=""
@@ -383,7 +383,10 @@ describe('DashboardTab', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '卡片宽度：趋势' }), { target: { value: 'half' } });
     expect(screen.getByRole('combobox', { name: '卡片宽度：趋势' })).toHaveValue('half');
     fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
-    expect(screen.getByRole('switch', { name: '隐藏卡片：额度详情' })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '确认恢复默认' }));
+    });
+    await waitFor(() => expect(screen.getByRole('switch', { name: '隐藏卡片：额度详情' })).toBeInTheDocument());
     expect(screen.getByRole('combobox', { name: '卡片宽度：趋势' })).toHaveValue('full');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: '调整显示' })).not.toBeInTheDocument();

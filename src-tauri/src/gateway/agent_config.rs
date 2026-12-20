@@ -8,12 +8,17 @@
 //! commas is patched in place (T10.292), never stripped; what cannot be
 //! located safely is refused.
 
+#[path = "agent_config/format.rs"]
+mod format;
+
+pub use format::*;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use toml_edit::{Document, Item, Table};
+use toml_edit::Document;
 
 use super::agents::yaml::YamlDoc;
 use super::codex_config::{line_diff, version};
@@ -79,6 +84,16 @@ pub struct AgentConfig {
     managed: Option<KeyPaths>,
 }
 
+/// 网关接管 Agent 配置时留下的备份清单（线协议）。
+///
+/// 这是后端唯一的定义（ADR-ARCH-496）；前端对应 `AgentBackup`（ADR-ARCH-464）。
+///
+/// 此前 `codex_config.rs` 与 `quota/claude_setup.rs` 各自定义一份字段完全相同的 struct，
+/// 并且两处都各有一个不同的名字。加一个字段要改三处，
+/// 而漏改一处只表现为「某个面板少一个字段」，类型检查不会红。
+///
+/// 两个旧名字（一个按工具命名、一个按用途命名）已删除，而不是留作别名：
+/// 别名不会带来任何语义信息，只会让下一个人以为它们是不同的类型。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentBackupView {
@@ -110,6 +125,11 @@ pub struct AgentPreview {
     pub warnings: Vec<String>,
 }
 
+/// 接入网关后的结果（线协议）。
+///
+/// 与 `AgentBackupView` 同一批收拢（ADR-ARCH-497）：`codex_config.rs` 此前各定义一份
+/// 字段完全相同的 struct，而前端一直只认 `AgentApplyResult`
+/// （`gateway_codex_apply` 返回的也是它）。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentApplyResult {
@@ -119,6 +139,10 @@ pub struct AgentApplyResult {
     pub backup_created: bool,
 }
 
+/// 恢复到接入前的结果（线协议）。
+///
+/// `removed` 为 true 即原来没有这个配置文件，恢复后文件被删除。
+/// 与 `AgentApplyResult` 同一批收拢（ADR-ARCH-497）。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentRestoreResult {
@@ -170,302 +194,6 @@ fn combined(versions: &[String]) -> String {
         return versions[0].clone();
     }
     version(Some(versions.join("\n").as_bytes()))
-}
-
-fn read_file(path: &Path, name: &str) -> Result<Option<Vec<u8>>, String> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("读取 {name} 配置失败：{error}")),
-    };
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err(format!(
-            "{name} 配置是符号链接或不是普通文件，为安全起见不改动。"
-        ));
-    }
-    if metadata.len() > MAX_CONFIG_BYTES as u64 {
-        return Err(format!("{name} 配置超过 256KB，为安全起见不改动。"));
-    }
-    let bytes = fs::read(path).map_err(|error| format!("读取 {name} 配置失败：{error}"))?;
-    if bytes.len() > MAX_CONFIG_BYTES {
-        return Err(format!("{name} 配置超过 256KB，为安全起见不改动。"));
-    }
-    Ok(Some(bytes))
-}
-
-/// A dotenv file (`.env`, `foo.env`) is read as `KEY → string` and rewritten
-/// line by line, so comments, blank lines and other keys stay as they were.
-fn is_env(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name == ".env" || name.ends_with(".env"))
-}
-
-/// `(key, value, has export prefix)` of a `KEY=value` line.
-fn env_assignment(line: &str) -> Option<(&str, String, bool)> {
-    let trimmed = line.trim_start();
-    if trimmed.starts_with('#') {
-        return None;
-    }
-    let (exported, rest) = match trimmed.strip_prefix("export ") {
-        Some(rest) => (true, rest),
-        None => (false, trimmed),
-    };
-    let (key, value) = rest.split_once('=')?;
-    let key = key.trim();
-    if key.is_empty() || key.contains(char::is_whitespace) {
-        return None;
-    }
-    let value = value.trim();
-    let quoted = ['"', '\'', '`'].into_iter().find_map(|quote| {
-        let inner = value.strip_prefix(quote)?;
-        inner.find(quote).map(|end| inner[..end].to_string())
-    });
-    let value = quoted.unwrap_or_else(|| {
-        let bare = value.find(" #").map_or(value, |index| &value[..index]);
-        bare.trim().to_string()
-    });
-    Some((key, value, exported))
-}
-
-fn parse_env(text: &str) -> Map<String, Value> {
-    text.lines()
-        .filter_map(env_assignment)
-        .map(|(key, value, _)| (key.to_string(), Value::from(value)))
-        .collect()
-}
-
-fn env_line(key: &str, value: &Value, exported: bool) -> String {
-    let value = value
-        .as_str()
-        .map(str::to_string)
-        .unwrap_or_else(|| value.to_string());
-    let plain = !value.is_empty()
-        && !value
-            .chars()
-            .any(|c| c.is_whitespace() || matches!(c, '#' | '"' | '\'' | '`' | '\\'));
-    let value = if plain {
-        value
-    } else {
-        format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
-    };
-    format!("{}{key}={value}", if exported { "export " } else { "" })
-}
-
-fn serialize_env(original: Option<&[u8]>, doc: &Map<String, Value>) -> Vec<u8> {
-    let original = original.map(String::from_utf8_lossy).unwrap_or_default();
-    let mut written = std::collections::HashSet::new();
-    let mut lines = Vec::new();
-    for line in original.lines() {
-        let Some((key, value, exported)) = env_assignment(line) else {
-            lines.push(line.to_string());
-            continue;
-        };
-        written.insert(key.to_string());
-        match doc.get(key) {
-            Some(next) if next.as_str() == Some(value.as_str()) => lines.push(line.to_string()),
-            Some(next) => lines.push(env_line(key, next, exported)),
-            None => {}
-        }
-    }
-    for (key, value) in doc {
-        if !written.contains(key) {
-            lines.push(env_line(key, value, false));
-        }
-    }
-    let mut text = lines.join("\n");
-    text.push('\n');
-    text.into_bytes()
-}
-
-fn text<'a>(bytes: &'a [u8], path: &Path, name: &str) -> Result<&'a str, String> {
-    std::str::from_utf8(bytes)
-        .map_err(|_| format!("{name} 配置不是 UTF-8 文本：{}", path.display()))
-}
-
-fn parse_toml(text: &str, path: &Path, name: &str) -> Result<Document, String> {
-    text.parse::<Document>()
-        .map_err(|_| format!("{name} 配置不是有效的 TOML，未做改动：{}", path.display()))
-}
-
-fn parse_yaml(text: &str, path: &Path, name: &str) -> Result<YamlDoc, String> {
-    YamlDoc::parse(text).map_err(|_| {
-        format!(
-            "{name} 配置里有本工具不能安全改写的 YAML，未做改动：{}",
-            path.display()
-        )
-    })
-}
-
-fn toml_value(value: &toml_edit::Value) -> Value {
-    use toml_edit::Value as T;
-    match value {
-        T::String(text) => Value::from(text.value().as_str()),
-        T::Integer(number) => Value::from(*number.value()),
-        T::Float(number) => Value::from(*number.value()),
-        T::Boolean(flag) => Value::from(*flag.value()),
-        T::Datetime(time) => Value::from(time.value().to_string()),
-        T::Array(items) => Value::Array(items.iter().map(toml_value).collect()),
-        T::InlineTable(table) => Value::Object(
-            table
-                .iter()
-                .map(|(key, value)| (key.to_string(), toml_value(value)))
-                .collect(),
-        ),
-    }
-}
-
-fn toml_table(table: &Table) -> Map<String, Value> {
-    table
-        .iter()
-        .map(|(key, item)| (key.to_string(), toml_item(item)))
-        .collect()
-}
-
-fn toml_item(item: &Item) -> Value {
-    match item {
-        Item::None => Value::Null,
-        Item::Value(value) => toml_value(value),
-        Item::Table(table) => Value::Object(toml_table(table)),
-        Item::ArrayOfTables(tables) => Value::Array(
-            tables
-                .iter()
-                .map(|table| Value::Object(toml_table(table)))
-                .collect(),
-        ),
-    }
-}
-
-/// `parent[key]` as a standard `[table]`, created when missing; errors on an
-/// inline table or another type rather than reformatting it.
-pub fn toml_child<'a>(parent: &'a mut Table, key: &str) -> Result<&'a mut Table, String> {
-    if parent.get(key).is_none() {
-        let mut table = Table::new();
-        table.set_implicit(true);
-        parent.insert(key, Item::Table(table));
-    }
-    parent
-        .get_mut(key)
-        .and_then(Item::as_table_mut)
-        .ok_or_else(|| format!("配置里的「{key}」不是标准表格写法，为安全起见未做改动。"))
-}
-
-/// Sets a value, keeping the comments and spacing around an existing one.
-pub fn toml_set(table: &mut Table, key: &str, value: impl Into<toml_edit::Value>) {
-    let mut value = value.into();
-    if let Some(existing) = table.get_mut(key).and_then(Item::as_value_mut) {
-        *value.decor_mut() = existing.decor().clone();
-        *existing = value;
-    } else {
-        table.insert(key, Item::Value(value));
-    }
-}
-
-fn parse(
-    bytes: &[u8],
-    path: &Path,
-    name: &str,
-    render: &Render,
-) -> Result<Map<String, Value>, String> {
-    let text = text(bytes, path, name)?;
-    match render {
-        Render::Toml(_) => return Ok(toml_table(parse_toml(text, path, name)?.as_table())),
-        Render::Yaml(_) => {
-            return parse_yaml(text, path, name)?
-                .to_map()
-                .map_err(|_| format!("{name} YAML 配置结构无法安全读取，未做改动。"))
-        }
-        Render::Json(_) => {}
-    }
-    if is_env(path) {
-        return Ok(parse_env(text));
-    }
-    if text.trim().is_empty() {
-        return Ok(Map::new());
-    }
-    match serde_json::from_str::<Value>(text) {
-        Ok(Value::Object(map)) => Ok(map),
-        Ok(_) => Err(format!(
-            "{name} 配置顶层不是 JSON 对象，未做改动：{}",
-            path.display()
-        )),
-        Err(_) => jsonc::parse(text).ok_or_else(|| {
-            format!(
-                "{name} 配置不是有效的 JSON 或 JSONC 对象，为安全起见未做改动：{}",
-                path.display()
-            )
-        }),
-    }
-}
-
-/// JSONC files (comments or trailing commas) are patched in place so the
-/// comments survive; standard JSON keeps the plain rewrite.
-fn render_jsonc(
-    raw: Option<&[u8]>,
-    doc: &Map<String, Value>,
-    path: &Path,
-    name: &str,
-) -> Option<Result<Vec<u8>, String>> {
-    let text = std::str::from_utf8(raw?).ok()?;
-    if text.trim().is_empty() || serde_json::from_str::<Value>(text).is_ok() {
-        return None;
-    }
-    Some(
-        jsonc::patch(text, doc)
-            .map(String::into_bytes)
-            .map_err(|_| {
-                format!(
-                    "{name} 配置含注释或尾逗号且无法安全定位改动，为安全起见未做改动：{}",
-                    path.display()
-                )
-            }),
-    )
-}
-
-fn serialize(map: &Map<String, Value>) -> Vec<u8> {
-    let mut text = serde_json::to_string_pretty(map).unwrap_or_else(|_| "{}".to_string());
-    text.push('\n');
-    text.into_bytes()
-}
-
-/// `parent[key]` as an object, created when missing; errors on another type.
-pub fn object_at<'a>(
-    parent: &'a mut Map<String, Value>,
-    key: &str,
-) -> Result<&'a mut Map<String, Value>, String> {
-    let entry = parent
-        .entry(key.to_string())
-        .or_insert_with(|| Value::Object(Map::new()));
-    entry
-        .as_object_mut()
-        .ok_or_else(|| format!("配置里的「{key}」不是对象，为安全起见未做改动。"))
-}
-
-/// `parent[key]` as an array, created when missing; errors on another type.
-pub fn array_at<'a>(
-    parent: &'a mut Map<String, Value>,
-    key: &str,
-) -> Result<&'a mut Vec<Value>, String> {
-    let entry = parent
-        .entry(key.to_string())
-        .or_insert_with(|| Value::Array(Vec::new()));
-    entry
-        .as_array_mut()
-        .ok_or_else(|| format!("配置里的「{key}」不是数组，为安全起见未做改动。"))
-}
-
-/// Read-only path lookup through nested objects.
-pub fn lookup<'a>(map: &'a Map<String, Value>, path: &[&str]) -> Option<&'a Value> {
-    let (first, rest) = path.split_first()?;
-    let mut value = map.get(*first)?;
-    for key in rest {
-        value = value.as_object()?.get(*key)?;
-    }
-    Some(value)
-}
-
-pub fn lookup_str<'a>(map: &'a Map<String, Value>, path: &[&str]) -> Option<&'a str> {
-    lookup(map, path).and_then(Value::as_str)
 }
 
 /// The managed keys of one file as a flat object, `null` where absent.
@@ -729,11 +457,7 @@ impl AgentConfig {
 
     /// Startup integration may call this without parsing unrelated configs.
     pub(crate) fn recover_pending(&self) -> Result<(), String> {
-        let _lock = transaction::lock();
-        if transaction::pending(&self.backup_dir)? {
-            transaction::recover(&self.backup_dir, &self.transaction_paths())?;
-        }
-        Ok(())
+        transaction::recover_pending(&self.backup_dir, &self.transaction_paths())
     }
 
     pub fn inspect(&self, base_url: &str) -> Result<AgentInspection, String> {

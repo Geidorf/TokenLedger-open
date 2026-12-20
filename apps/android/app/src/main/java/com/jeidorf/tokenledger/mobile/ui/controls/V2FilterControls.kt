@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +48,7 @@ import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.FilterOption
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
@@ -66,13 +68,16 @@ internal fun V2FilterSheetContent(
     onClearFilters: () -> Unit,
     onDone: () -> Unit
 ) {
-    val options = remember(displayedStats, state.query) { v2FilterOptions(displayedStats, state.query) }
+    val allMachines = stringResource(R.string.nav_all_devices)
+    val resolved = remember(displayedStats, state.query, allMachines) {
+        v2FilterOptions(displayedStats, state.query, allMachines)
+    }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            "筛选看板",
+            stringResource(R.string.filter_title),
             color = palette.text,
             fontSize = LedgerFont.title,
             fontWeight = FontWeight.SemiBold,
@@ -84,30 +89,32 @@ internal fun V2FilterSheetContent(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                if (state.query.search.isNullOrBlank()) "选中即生效，清除筛选会保留日期范围"
-                else "当前还在按关键词搜索。清除会移除关键词和筛选，保留日期范围。",
+                stringResource(
+                    if (state.query.search.isNullOrBlank()) R.string.filter_scope_hint
+                    else R.string.filter_scope_hint_search
+                ),
                 color = palette.muted,
                 fontSize = LedgerFont.caption
             )
             V2ChoiceSection(
                 palette,
-                "设备",
-                options.machines,
+                stringResource(R.string.split_dimension_device),
+                resolved.machines,
                 state.query.machines.toSet(),
                 onSelect = { value -> onMachineChange(value) },
                 allValue = DashboardQuery.ALL_MACHINES
             )
             V2ChoiceSection(
                 palette,
-                "工具",
-                options.tools,
+                stringResource(R.string.filter_tools),
+                resolved.tools,
                 state.query.tools.toSet(),
                 onSelect = { onToolChange(it) }
             )
             V2ChoiceSection(
                 palette,
-                "模型",
-                options.models,
+                stringResource(R.string.split_dimension_model),
+                resolved.models,
                 state.query.models.toSet(),
                 onSelect = { onModelChange(it) }
             )
@@ -117,12 +124,12 @@ internal fun V2FilterSheetContent(
                 onClick = onClearFilters,
                 modifier = Modifier.weight(1f).heightIn(min = V2_CONTROL_HEIGHT),
                 border = BorderStroke(1.dp, palette.outline)
-            ) { Text("清除", color = palette.text) }
+            ) { Text(stringResource(R.string.filter_clear), color = palette.text) }
             Button(
                 onClick = onDone,
                 modifier = Modifier.weight(1f).heightIn(min = V2_CONTROL_HEIGHT),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue)
-            ) { Text("完成") }
+            ) { Text(stringResource(R.string.guide_done_action)) }
         }
     }
 }
@@ -166,12 +173,16 @@ internal data class V2FilterOptions(
     val models: List<Pair<String, String>>
 )
 
-internal fun v2FilterOptions(stats: StatsData?, query: DashboardQuery = DashboardQuery()): V2FilterOptions {
+internal fun v2FilterOptions(
+    stats: StatsData?,
+    query: DashboardQuery = DashboardQuery(),
+    allMachinesLabel: String
+): V2FilterOptions {
     val facets = stats?.detailsPage?.availableFilters
     fun options(facet: List<FilterOption>?, fallback: Collection<String>, selected: List<String>) =
         (facet.orEmpty().map { it.value } + fallback + selected).distinct().sorted().map { it to it }
     return V2FilterOptions(
-        machines = listOf(DashboardQuery.ALL_MACHINES to "全部设备") +
+        machines = listOf(DashboardQuery.ALL_MACHINES to allMachinesLabel) +
             options(facets?.machines, stats?.machines.orEmpty(), query.machines)
                 .filterNot { it.first == DashboardQuery.ALL_MACHINES },
         tools = options(facets?.tools, stats?.tools?.keys.orEmpty(), query.tools),
@@ -209,7 +220,11 @@ internal fun V2ChoiceSection(
             modifier = Modifier.weight(1f).semantics { heading() }
         )
         if (selected.isNotEmpty()) {
-            Text("已选 ${selected.size}", color = palette.muted, fontSize = LedgerFont.caption)
+            Text(
+                stringResource(R.string.filter_selected_count, selected.size),
+                color = palette.muted,
+                fontSize = LedgerFont.caption
+            )
         }
         if (options.size > SHORT_CHOICE_COUNT || finding) {
             TextButton(
@@ -220,13 +235,14 @@ internal fun V2ChoiceSection(
                 modifier = Modifier.heightIn(min = V2_CONTROL_HEIGHT)
             ) {
                 Text(
-                    if (finding) "收起查找" else "查找$title",
+                    if (finding) stringResource(R.string.filter_find_close)
+                    else stringResource(R.string.filter_find, title),
                     color = palette.blue,
                     fontSize = LedgerFont.label
                 )
             }
         } else if (options.size > 2 && selected.isEmpty()) {
-            Text("横向查看更多", color = palette.muted, fontSize = LedgerFont.caption)
+            Text(stringResource(R.string.filter_more), color = palette.muted, fontSize = LedgerFont.caption)
             Icon(
                 Icons.Default.ChevronRight,
                 contentDescription = null,
@@ -239,7 +255,7 @@ internal fun V2ChoiceSection(
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
-            label = { Text("在现有${title}中查找") },
+            label = { Text(stringResource(R.string.filter_find_in, title)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -263,7 +279,8 @@ internal fun V2ChoiceSection(
     key(search) {
         when {
             choices.isEmpty() -> Text(
-                if (search.isBlank()) "暂无可选$title" else "没有匹配的$title",
+                if (search.isBlank()) stringResource(R.string.filter_none, title)
+                else stringResource(R.string.filter_no_match, title),
                 color = palette.muted,
                 fontSize = LedgerFont.caption
             )

@@ -31,6 +31,11 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import kotlin.math.max
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderLabel
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 internal fun V2ToolDistributionCard(
@@ -39,16 +44,18 @@ internal fun V2ToolDistributionCard(
     tokenDisplayMode: TokenDisplayMode,
     onOpenTool: (String) -> Unit,
     limit: Int = 4,
-    title: String = "工具分布",
+    title: String = stringResource(R.string.sources_tool_distribution),
     actionLabelOverride: String? = null,
     onOpenRemainder: (() -> Unit)? = null
 ) {
+    val res = LocalContext.current.resources
+    val otherLabel = ResourceTextLookup(res).text(R.string.dimensions_other)
     val displayedTokens = remember(stats.summary, tokenDisplayMode) {
         displayedTokenCount(tokenDisplayMode, stats.summary.effectiveTokens, stats.summary.cachedTokens)
     }
     val total = remember(displayedTokens) { max(displayedTokens, 1L) }
-    val rows = remember(stats.tools, tokenDisplayMode, total, limit) {
-        todaySourceRows(stats.tools.values, tokenDisplayMode, total, limit)
+    val rows = remember(stats.tools, tokenDisplayMode, total, limit, otherLabel) {
+        todaySourceRows(stats.tools.values, tokenDisplayMode, total, limit, otherLabel)
     }
     val maximum = rows.maxOfOrNull { it.tokens } ?: 0L
 
@@ -60,12 +67,16 @@ internal fun V2ToolDistributionCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = LedgerSize.button)
-                        .clickable(role = Role.Button, onClickLabel = "查看全部来源", onClick = onOpenRemainder),
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = res.getString(R.string.sources_view_all),
+                            onClick = onOpenRemainder
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
                 ) {
                     Text(title, color = palette.text, style = LedgerType.titleM, modifier = Modifier.weight(1f))
-                    Text("全部来源", color = palette.blue, style = LedgerType.label)
+                    Text(res.getString(R.string.sources_all), color = palette.blue, style = LedgerType.label)
                     Icon(
                         Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
@@ -74,7 +85,7 @@ internal fun V2ToolDistributionCard(
                     )
                 }
             } else Text(title, color = palette.text, style = LedgerType.titleM)
-            if (rows.isEmpty()) Text("暂无工具来源", color = palette.muted, fontSize = LedgerFont.label)
+            if (rows.isEmpty()) Text(res.getString(R.string.sources_no_tools), color = palette.muted, fontSize = LedgerFont.label)
             Spacer(Modifier.height(LedgerSpace.sm))
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)) {
                 rows.forEach { item ->
@@ -93,9 +104,13 @@ internal fun V2ToolDistributionCard(
                         actionLabelOverride = when {
                             actionLabelOverride != null && opensEntity -> actionLabelOverride
                             opensEntity -> null
-                            else -> "查看其余来源"
+                            else -> res.getString(R.string.sources_view_other)
                         },
-                        accessibilityValue = "${formatInteger(item.tokens)} ${tokenDisplayMode.label} Token"
+                        accessibilityValue = res.getString(
+                            R.string.sources_tokens_accessibility,
+                            formatInteger(item.tokens),
+                            tokenDisplayMode.renderLabel(res)
+                        )
                     )
                 }
             }

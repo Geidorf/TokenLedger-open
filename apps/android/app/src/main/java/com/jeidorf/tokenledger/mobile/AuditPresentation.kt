@@ -3,12 +3,23 @@ package com.jeidorf.tokenledger.mobile
 import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOTS
 import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOT_OTHER
 
-internal fun dashboardQuerySummary(query: DashboardQuery): String = buildList {
-    add(dashboardRangeLabel(query))
-    add(if (query.machines.isEmpty()) "全部设备" else "设备：${query.machines.joinToString("、")}")
-    if (query.tools.isNotEmpty()) add("工具：${query.tools.joinToString("、")}")
-    if (query.models.isNotEmpty()) add("模型：${query.models.joinToString("、")}")
-    query.search?.takeIf { it.isNotBlank() }?.let { add("搜索：$it") }
+internal fun dashboardQuerySummary(query: DashboardQuery, look: TextLookup): String = buildList {
+    add(dashboardRangeLabel(query, look))
+    val separator = "、"
+    add(
+        if (query.machines.isEmpty()) {
+            look.text(R.string.nav_all_devices)
+        } else {
+            look.text(R.string.audit_filter_machines, query.machines.joinToString(separator))
+        }
+    )
+    if (query.tools.isNotEmpty()) {
+        add(look.text(R.string.audit_filter_tools, query.tools.joinToString(separator)))
+    }
+    if (query.models.isNotEmpty()) {
+        add(look.text(R.string.audit_filter_models, query.models.joinToString(separator)))
+    }
+    query.search?.takeIf { it.isNotBlank() }?.let { add(look.text(R.string.audit_filter_search, it)) }
 }.joinToString(" · ")
 
 /**
@@ -118,11 +129,19 @@ internal fun assignToolChartSlots(namesInRankOrder: List<String>): List<Int> {
 /** 只描述完整且同口径数据的结构，不推断效率或性价比。 */
 internal fun sourceCostStructureLabel(
     name: String, cost: Double?, totalCost: Double, effectiveTokens: Long,
-    totalEffectiveTokens: Long, masked: Boolean, complete: Boolean
+    totalEffectiveTokens: Long, masked: Boolean, complete: Boolean, look: TextLookup
 ): String? {
     if (masked || !complete || cost == null || !cost.isFinite() || cost < 0 ||
         !totalCost.isFinite() || totalCost <= 0 || cost > totalCost + 0.000001 ||
         effectiveTokens < 0 || totalEffectiveTokens <= 0 || effectiveTokens > totalEffectiveTokens) return null
-    return String.format(java.util.Locale.US, "%s：预估费用占比 %.1f%%，有效 Token 占比 %.1f%%", name,
-        cost / totalCost * 100, effectiveTokens.toDouble() / totalEffectiveTokens * 100)
+    // 小数位由调用点格式化（ADR-ARCH-326：数字属于数字、句子只负责摆位置），模板只放 `%N$s`。
+    return look.text(
+        R.string.audit_source_structure,
+        name,
+        oneDecimal(cost / totalCost * 100),
+        oneDecimal(effectiveTokens.toDouble() / totalEffectiveTokens * 100)
+    )
 }
+
+/** 一位小数，固定 US 小数点（占比文案在多语言下都用 `.` 分隔）。 */
+private fun oneDecimal(value: Double): String = String.format(java.util.Locale.US, "%.1f", value)

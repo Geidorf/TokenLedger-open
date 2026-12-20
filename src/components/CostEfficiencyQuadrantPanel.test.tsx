@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { ModelStat } from '../types';
 import { colorsForToolsInView, toolColorMap } from '../types';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { CostEfficiencyQuadrantPanel } from './CostEfficiencyQuadrantPanel';
 
 interface CapturedPoint { itemStyle?: { color?: string; opacity?: number } }
@@ -16,7 +16,7 @@ vi.mock('./EChart', () => ({
   },
 }));
 
-vi.mock('../utils/useTheme', () => ({
+vi.mock('../hooks/useTheme', () => ({
   useTheme: vi.fn(() => ({ effective: 'dark' })),
 }));
 

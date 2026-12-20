@@ -1,41 +1,10 @@
 use super::*;
-use chrono::TimeZone;
-use rusqlite::{params, Connection};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use chrono::Local;
 
-static COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-fn test_app() -> (AppContext, PathBuf) {
-    let path = std::env::temp_dir().join(format!(
-        "tokenledger_magpie_import_{}_{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::SeqCst)
-    ));
-    let _ = fs::remove_dir_all(&path);
-    let app = AppContext::for_test(path.clone());
-    db::init_db(&db::get_db_path(&app)).expect("init test db");
-    (app, path)
-}
-
-fn local_ts(hour: u32, minute: u32, second: u32) -> DateTime<Local> {
-    Local
-        .with_ymd_and_hms(2026, 10, 20, hour, minute, second)
-        .single()
-        .expect("test wall-clock time exists")
-}
+use super::super::overlay_test_support::{insert_scan, local_ts, test_app};
 
 fn storage(at: DateTime<Local>) -> String {
     at.format("%Y-%m-%d %H:%M:%S").to_string()
-}
-
-fn insert_scan(conn: &Connection, key: &str, session: &str, at: &str, input: i64, output: i64) {
-    conn.execute(
-        "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, cached_tokens,
-             cache_write_tokens, timestamp, session_id, unique_key, cost_usd, machine_id, sync_status)
-         VALUES ('claude', 'claude-sonnet-5', ?1, ?2, 0, 0, ?3, ?4, ?5, NULL, 'mac', 0)",
-        params![input, output, at, session, key],
-    )
-    .unwrap();
 }
 
 fn magpie_line(at: DateTime<Local>, session: &str, input: i64, output: i64) -> Value {
@@ -70,7 +39,7 @@ fn merged_totals(db_path: &Path) -> (i64, i64) {
 
 #[test]
 fn parse_keeps_counted_calls_and_drops_identifying_fields() {
-    let (_app, root) = test_app();
+    let (_app, root) = test_app("local_import");
     let at = local_ts(9, 0, 0);
     let mut rejected = magpie_line(at, "s", 1, 1);
     rejected["rejected"] = json!(true);
@@ -132,7 +101,7 @@ fn parse_keeps_counted_calls_and_drops_identifying_fields() {
 
 #[test]
 fn import_supersedes_session_duplicates_and_adds_unseen_calls_without_touching_magpie() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("local_import");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     insert_scan(&conn, "a", "sess-1", &storage(local_ts(10, 0, 1)), 100, 20);
@@ -199,7 +168,7 @@ fn import_supersedes_session_duplicates_and_adds_unseen_calls_without_touching_m
 
 #[test]
 fn ambiguous_fingerprint_match_is_held_instead_of_merged() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("local_import");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     // Two scanned calls with the same tokens, both inside the window, under
@@ -221,7 +190,7 @@ fn ambiguous_fingerprint_match_is_held_instead_of_merged() {
 
 #[test]
 fn tokenledger_gateway_row_wins_over_the_same_call_in_magpie() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("local_import");
     let db_path = db::get_db_path(&app);
     let dir = app.app_data_dir().join("gateway");
     fs::create_dir_all(&dir).unwrap();
@@ -243,7 +212,7 @@ fn tokenledger_gateway_row_wins_over_the_same_call_in_magpie() {
 
 #[test]
 fn corrupt_store_is_an_error_not_a_pure_scan_view() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("local_import");
     let db_path = db::get_db_path(&app);
     fs::create_dir_all(store_dir(&db_path)).unwrap();
     fs::write(store_path(&db_path), "{oops\n").unwrap();
@@ -253,7 +222,7 @@ fn corrupt_store_is_an_error_not_a_pure_scan_view() {
 
 #[test]
 fn status_reports_presence_without_reading_other_magpie_files() {
-    let (app, root) = test_app();
+    let (app, root) = test_app("local_import");
     let db_path = db::get_db_path(&app);
     let missing = status_value(&db_path, Some(&root.join("absent")));
     assert_eq!(missing["magpieFound"], json!(false));
@@ -268,7 +237,7 @@ fn status_reports_presence_without_reading_other_magpie_files() {
 
 #[test]
 fn a_file_past_the_line_cap_is_refused_not_imported_in_part() {
-    let (_app, root) = test_app();
+    let (_app, root) = test_app("local_import");
     let dir = root.join("huge-usage");
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join(SOURCE_FILE);

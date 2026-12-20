@@ -181,7 +181,7 @@ class QuotaViewModelTest {
         val quota = viewModel.uiState.value.quota as QuotaUiState.Available
         assertEquals(current.revision, quota.snapshot.revision)
         assertTrue(quota.showingCachedData)
-        assertTrue(quota.warning?.contains("较旧") == true)
+        assertEquals(QuotaNotice.StaleRevisionKept, quota.warning)
     }
 
     @Test
@@ -196,7 +196,9 @@ class QuotaViewModelTest {
         val quota = viewModel.uiState.value.quota as QuotaUiState.Available
         assertTrue(quota.showingCachedData)
         assertEquals(cached.snapshot, quota.snapshot)
-        assertTrue(quota.warning?.contains("历史快照") == true || quota.warning?.contains("网络") == true)
+        assertTrue(
+            quota.warning == QuotaNotice.CachedSnapshot || quota.warning == QuotaNotice.NetworkDown
+        )
     }
 
     @Test

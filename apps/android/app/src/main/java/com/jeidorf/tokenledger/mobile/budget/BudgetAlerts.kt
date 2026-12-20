@@ -35,6 +35,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
+import com.jeidorf.tokenledger.mobile.budget.BudgetLevel
 
 /**
  * 预算提醒本地通知（budget-snapshot-v1 §5）：开关、去重记录、定时读取与发通知。
@@ -217,10 +218,22 @@ internal object BudgetAlertNotifier {
         if (!canPost(context)) return false
         val manager = NotificationManagerCompat.from(context)
         notifications.forEach { item ->
+            // 标题与正文在这里落字（ADR-ARCH-373）：计划层只决定「哪一条、哪一档、多少百分比」。
+            val title = if (item.level == BudgetLevel.Over) {
+                context.getString(R.string.budget_notification_over, item.providerLabel)
+            } else {
+                context.getString(R.string.budget_notification_used, item.providerLabel, item.percent)
+            }
+            val body = context.getString(
+                R.string.budget_notification_body,
+                context.getString(item.period.labelRes),
+                context.getString(item.metric.labelRes),
+                item.percent
+            )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle(item.title)
-                .setContentText(item.body)
+                .setContentTitle(title)
+                .setContentText(body)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
@@ -246,8 +259,8 @@ internal object BudgetAlertNotifier {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "预算提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "桌面端预算接近或超出上限时提醒"
+            NotificationChannel(CHANNEL_ID, context.getString(R.string.budget_channel_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = context.getString(R.string.budget_channel_description)
             }
         )
     }

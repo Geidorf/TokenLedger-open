@@ -23,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.R
 
 class TodayHeroPresentationTest {
     @Test
@@ -30,33 +31,34 @@ class TodayHeroPresentationTest {
         val comparison = comparison(tokens = MetricDelta(10.0, 8.2, "up"))
         val up = heroChangeCapsule(comparison, comparison.delta.tokens)
         assertEquals(HeroBaselineKind.Percent, up.kind)
-        assertEquals("+8.2%", up.text)
+        assertEquals("+8.2%", up.percentText)
         assertEquals(true, up.arrowUp)
 
         val down = heroChangeCapsule(comparison, MetricDelta(-4.0, -3.2, "down"))
-        assertEquals("−3.2%", down.text)
+        assertEquals("−3.2%", down.percentText)
         assertEquals(false, down.arrowUp)
 
         val flat = heroChangeCapsule(comparison, MetricDelta(0.0, 0.04, "flat"))
-        assertEquals("0.0%", flat.text)
+        assertEquals("0.0%", flat.percentText)
         assertNull(flat.arrowUp)
 
         val fresh = heroChangeCapsule(comparison, MetricDelta(10.0, null, "new"))
         assertEquals(HeroBaselineKind.New, fresh.kind)
-        assertEquals("新增", fresh.text)
+        // ADR-ARCH-279：三种非百分比说法只断语义，句子在资源里。
+        assertNull(fresh.percentText)
         assertNull(fresh.arrowUp)
 
         val missing = heroChangeCapsule(comparison, MetricDelta(0.0, null, "flat"))
         assertEquals(HeroBaselineKind.Missing, missing.kind)
-        assertEquals("基线缺失", missing.text)
+        assertNull(missing.percentText)
         assertNull(missing.arrowUp)
 
         val noAuto = heroChangeCapsule(null, comparison.delta.tokens)
         assertEquals(HeroBaselineKind.NoAuto, noAuto.kind)
-        assertEquals("无自动基线", noAuto.text)
+        assertNull(noAuto.percentText)
         assertNull(noAuto.arrowUp)
         assertNull(heroBaselineCaption(null))
-        assertEquals("较昨日同期", heroBaselineCaption(comparison))
+        assertEquals(R.string.comparison_day_baseline, heroBaselineCaption(comparison))
     }
 
     @Test
@@ -64,22 +66,31 @@ class TodayHeroPresentationTest {
         val withCache = stats(summary = provenSummary(), comparison = hourlyComparison())
         val full = todayMetricStrip(withCache)
         assertEquals(TODAY_SECONDARY_SLOT_COUNT, full.size)
-        assertEquals(listOf("活跃时段", "缓存复用率", "记录数"), full.map { it?.label })
-        assertEquals("2/3 小时", full[0]?.value)
+        // ADR-ARCH-280：断槽位、数值与备注语义，标签与单位在资源里。
+        assertEquals(
+            listOf(HeroMetricSlot.ActiveHours, HeroMetricSlot.CacheReuse, HeroMetricSlot.Records),
+            full.map { it?.slot }
+        )
+        assertEquals("2/3", full[0]?.value)
+        assertEquals(HeroUnit.Hours, full[0]?.unit)
         assertEquals(v2CacheHit(provenSummary()), full[1]?.value)
-        assertEquals("缓存读 ${v2FormatTokens(216_400L)}", full[1]?.note)
+        assertEquals(
+            listOf(HeroMetricNote.CacheRead(v2FormatTokens(216_400L))),
+            full[1]?.notes
+        )
         assertEquals(v2FormatNumber(3_127L), full[2]?.value)
-        assertTrue(full[2]?.note.orEmpty().contains("较昨日同期"))
+        assertTrue(full[2]?.notes?.any { it is HeroMetricNote.Baseline } == true)
 
         val unknownCache = todayMetricStrip(stats(summary = Summary(totalRequests = 4L), comparison = null))
         assertEquals(TODAY_SECONDARY_SLOT_COUNT, unknownCache.size)
         assertNull(unknownCache[0])
         assertNull(unknownCache[1])
-        assertEquals("记录数", unknownCache[2]?.label)
-        assertEquals("", unknownCache[2]?.note)
+        assertEquals(HeroMetricSlot.Records, unknownCache[2]?.slot)
+        assertEquals(emptyList<HeroMetricNote>(), unknownCache[2]?.notes)
 
+        // 不写净节省、不写金额：语义层里根本不存在这两种说法。
         val spoken = full.joinToString(" ") { metric ->
-            listOfNotNull(metric?.label, metric?.value, metric?.note).joinToString(" ")
+            listOfNotNull(metric?.value, metric?.notes?.joinToString(" ")).joinToString(" ")
         }
         assertFalse(spoken.contains("净节省"))
         assertFalse(spoken.contains("12.40"))
@@ -87,17 +98,17 @@ class TodayHeroPresentationTest {
 
     @Test
     fun streakOnlyWhenHeatmapCoverageIsComplete() {
-        assertEquals("≥ 3 天", provenStreakNote(mapOf(
+        assertEquals(HeroMetricNote.Streak(3, openEnded = true), provenStreakNote(mapOf(
             "2026-07-13" to 1L,
             "2026-07-14" to 2L,
             "2026-07-15" to 3L
         )))
-        assertEquals("连续 2 天", provenStreakNote(mapOf(
+        assertEquals(HeroMetricNote.Streak(2, openEnded = false), provenStreakNote(mapOf(
             "2026-07-13" to 0L,
             "2026-07-14" to 2L,
             "2026-07-15" to 3L
         )))
-        assertEquals("", provenStreakNote(mapOf(
+        assertNull(provenStreakNote(mapOf(
             "2026-07-13" to 1L,
             "2026-07-15" to 3L
         )))
@@ -107,16 +118,19 @@ class TodayHeroPresentationTest {
     fun trendActionNamesThePeakWithoutInventingAClock() {
         val stats = stats(comparison = hourlyComparison())
         assertEquals("10:00", todayPeakLabel(stats))
-        assertEquals("查看趋势 · 峰值 10:00", todayTrendActionLabel(todayPeakLabel(stats)))
-        assertEquals("查看趋势", todayTrendActionLabel(null))
+        assertEquals("10:00", todayTrendAction(todayPeakLabel(stats)).peak)
+        assertNull(todayTrendAction(null).peak)
         assertEquals("13:05", peakClockLabel("2026-07-15T13:05:00+08:00"))
         assertEquals("07-15", peakClockLabel("2026-07-15"))
         assertNull(peakClockLabel("25:00"))
-        assertEquals(
-            "输入 ${v2FormatTokens(920_000L)} · 输出 ${v2FormatTokens(360_000L)}",
-            heroTokenSubline(provenSummary(), TokenDisplayMode.Effective)
-        )
-        assertTrue(heroTokenSubline(provenSummary(), TokenDisplayMode.All).startsWith("有效 "))
+        // ADR-ARCH-279：断两个数与口径，不再断句子。
+        val effective = heroTokenSubline(provenSummary(), TokenDisplayMode.Effective)
+        assertEquals(TokenDisplayMode.Effective, effective.mode)
+        assertEquals(v2FormatTokens(920_000L), effective.first)
+        assertEquals(v2FormatTokens(360_000L), effective.second)
+        val all = heroTokenSubline(provenSummary(), TokenDisplayMode.All)
+        assertEquals(TokenDisplayMode.All, all.mode)
+        assertEquals(v2FormatTokens(provenSummary().effectiveTokens), all.first)
     }
 
     @Test
@@ -128,7 +142,7 @@ class TodayHeroPresentationTest {
             tool("antigravity", 200L),
             tool("grok", 100L)
         )
-        val rows = todaySourceRows(tools, TokenDisplayMode.Effective, displayedTotal = 1_500L, limit = 3)
+        val rows = todaySourceRows(tools, TokenDisplayMode.Effective, displayedTotal = 1_500L, limit = 3, otherLabel = "其他")
         assertEquals(listOf("codex", "claude", "pi", "其他"), rows.map { it.name })
         assertEquals(assignToolChartSlots(listOf("codex", "claude", "pi")), rows.take(3).map { it.slot })
         assertEquals(LEDGER_CHART_SLOT_OTHER, rows.last().slot)
@@ -140,7 +154,8 @@ class TodayHeroPresentationTest {
             listOf(tool("codex", 10L), tool("marvis", 9L)),
             TokenDisplayMode.Effective,
             displayedTotal = 19L,
-            limit = 3
+            limit = 3,
+            otherLabel = "其他"
         )
         assertEquals(listOf(2, 3), collided.map { it.slot })
         assertEquals(listOf("codex", "marvis"), collided.map { it.name })

@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 
 internal enum class FilterDimension { Machine, Tool, Model }
 
@@ -78,7 +80,10 @@ internal class FilterAndQueryCoordinator(
             sourceQuery.copy(range = RangeKey.Custom, start = start, end = end)
         )
     } catch (error: DashboardQueryContractException) {
-        onError(DashboardUiError.Unexpected(error.message ?: "自定义日期范围无效"))
+        onError(
+            error.message?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                ?: DashboardUiError.Local(DashboardErrorKind.Unexpected, R.string.filter_error_custom_range)
+        )
         null
     }
 
@@ -123,7 +128,10 @@ internal class FilterAndQueryCoordinator(
         val normalized = try {
             DashboardQueryContract.normalizeSearch(search)
         } catch (error: DashboardQueryContractException) {
-            onError(DashboardUiError.Unexpected(error.message ?: "搜索条件无效"))
+            onError(
+                error.message?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                    ?: DashboardUiError.Local(DashboardErrorKind.Unexpected, R.string.filter_error_search)
+            )
             return
         }
         val current = _query.value
@@ -148,7 +156,10 @@ internal class FilterAndQueryCoordinator(
         val normalized = try {
             DashboardQueryContract.normalize(query)
         } catch (error: DashboardQueryContractException) {
-            onError(DashboardUiError.Unexpected(error.message ?: "筛选条件无效"))
+            onError(
+                error.message?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                    ?: DashboardUiError.Local(DashboardErrorKind.Unexpected, R.string.filter_error_filters)
+            )
             return
         }
         _query.value = normalized
@@ -160,7 +171,10 @@ internal class FilterAndQueryCoordinator(
         val value = try {
             DashboardQueryContract.normalizeItem(dimension.name.lowercase(Locale.ROOT), rawValue)
         } catch (error: DashboardQueryContractException) {
-            onError(DashboardUiError.Unexpected(error.message ?: "筛选条件无效"))
+            onError(
+                error.message?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                    ?: DashboardUiError.Local(DashboardErrorKind.Unexpected, R.string.filter_error_filters)
+            )
             return
         }
         val current = _query.value

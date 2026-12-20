@@ -222,12 +222,18 @@ describe("SettingsTab", () => {
     );
   });
 
-  it("切换长分区后重置应用内容滚动位置", () => {
+  it("切换长分区后重置应用内容滚动位置，同分区刷新或重复点击保持当前滚动位置", () => {
     const content = document.createElement("div");
     content.className = "app-content";
     document.body.append(content);
     const view = render(<SettingsTab {...props} />, { container: content });
     content.scrollTop = 480;
+    // 重复点击当前所在分区或同分区内 props 刷新时，保留浏览滚动位置
+    fireEvent.click(screen.getByRole("button", { name: /扫描与启动/ }));
+    expect(content.scrollTop).toBe(480);
+    view.rerender(<SettingsTab {...props} dataHelp={{ ...props.dataHelp, dbInfoError: "刷新中" }} />);
+    expect(content.scrollTop).toBe(480);
+    // 真正切换到另一分区时才重置到顶部
     fireEvent.click(screen.getByRole("button", { name: /桌面壁纸/ }));
     expect(content.scrollTop).toBe(0);
     view.unmount();

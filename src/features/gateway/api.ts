@@ -77,11 +77,6 @@ export const agentApply = (agent: string, model: string, expectedVersion?: strin
 
 export const agentRestore = (agent: string, force = false) => invoke<AgentRestoreResult>('gateway_agent_restore', { agent, force });
 
-export function errorText(error: unknown): string {
-  if (typeof error === 'string') return error;
-  if (error instanceof Error) return error.message;
-  return '操作失败，请重试。';
-}
 
 export const legacyInspect = () => invoke<import('./types').LegacyInspection>('gateway_legacy_inspect');
 export const legacyRestore = (receiptId: string, expectedVersion: string, keepCurrent = false) =>

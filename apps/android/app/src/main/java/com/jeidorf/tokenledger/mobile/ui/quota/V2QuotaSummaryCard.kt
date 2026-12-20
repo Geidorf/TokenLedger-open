@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -29,13 +30,13 @@ import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.QuotaWindowSnapshot
 import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.effectiveStatus
-import com.jeidorf.tokenledger.mobile.localizedCompactWindowLabel
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
-import com.jeidorf.tokenledger.mobile.localizedLabel
-import com.jeidorf.tokenledger.mobile.localizedWindowLabel
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
 import com.jeidorf.tokenledger.mobile.quotaAvailablePercent
-import com.jeidorf.tokenledger.mobile.quotaHistoryMetadataLabel
+import com.jeidorf.tokenledger.mobile.quotaHistoryMetadata
+import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
+import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderWindowLabel
 import com.jeidorf.tokenledger.mobile.quotaProgressWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.quotaSeverityForAvailablePercent
 import com.jeidorf.tokenledger.mobile.quotaWindowAccessibilityDescription
@@ -45,6 +46,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @Composable
 internal fun V2QuotaSummaryCard(
@@ -53,24 +57,37 @@ internal fun V2QuotaSummaryCard(
     onClick: () -> Unit,
     limit: Int = 3
 ) {
+    val summaryCardLook = LocalContext.current.resources
     V2Card(
         palette = palette,
         modifier = Modifier
             .clickable(
                 role = Role.Button,
-                onClickLabel = "打开额度详情",
+                onClickLabel = summaryCardLook.getString(R.string.quota_summary_open_details),
                 onClick = onClick
             )
             .semantics(mergeDescendants = true) { }
     ) {
         when (quota) {
-            QuotaUiState.Loading -> Text("额度快照读取中…", color = palette.muted)
-            is QuotaUiState.Unsynced -> Text("尚未从桌面同步额度快照", color = palette.muted, fontSize = LedgerFont.label)
-            is QuotaUiState.Unavailable -> Text(quota.message, color = palette.muted, fontSize = LedgerFont.label)
+            QuotaUiState.Loading -> Text(stringResource(R.string.quota_summary_loading), color = palette.muted)
+            is QuotaUiState.Unsynced -> Text(
+                stringResource(quota.notice.messageRes),
+                color = palette.muted,
+                fontSize = LedgerFont.label
+            )
+            is QuotaUiState.Unavailable -> Text(
+                stringResource(quota.notice.messageRes),
+                color = palette.muted,
+                fontSize = LedgerFont.label
+            )
             is QuotaUiState.Available -> {
                 val windows = quotaProgressWindowsForDisplay(quota.snapshot.providers, limit = limit)
                 if (windows.isEmpty()) {
-                    Text("当前快照没有可绘制的百分比窗口", color = palette.muted, fontSize = LedgerFont.label)
+                    Text(
+                        stringResource(R.string.quota_summary_no_progress_windows),
+                        color = palette.muted,
+                        fontSize = LedgerFont.label
+                    )
                 } else {
                     windows.forEachIndexed { index, (provider, window) ->
                         if (index > 0) HorizontalDivider(color = palette.divider)
@@ -98,6 +115,7 @@ internal fun V2QuotaSummaryRow(
     forceStale: Boolean
 ) {
     val now = LocalLedgerNow.current()
+    val res = LocalContext.current.resources
     val providerStatus = provider.effectiveStatus(now, forceStale)
     val windowStatus = window.effectiveStatus(now, forceStale)
     val mayShowValue = providerStatus == QuotaProviderStatus.Ok ||
@@ -108,14 +126,14 @@ internal fun V2QuotaSummaryRow(
     // A-Q2：数字是「100 − round(已用)」的整数，档位按这个数分（与额度页、摆件、小组件、桌面同数同档）。
     // 此前这里截断取整（剩余 19.6% 写「19% 可用」、0.4% 写「0% 可用」），档位又按未取整的比例。
     val availablePercent = progress?.let(::quotaAvailablePercent)
-    val valueText = availablePercent?.let { "$it% 可用" }
-        ?: providerStatus.localizedLabel()
+    val valueText = availablePercent?.let { res.getString(R.string.quota_summary_percent_available, it) }
+        ?: providerStatus.renderLabel(res)
     val severity = availablePercent?.let(::quotaSeverityForAvailablePercent)
-    val providerName = provider.localizedDisplayName()
+    val providerName = provider.renderDisplayName(res)
     val statusText = if (providerStatus == QuotaProviderStatus.Ok) {
-        windowStatus.localizedLabel()
+        windowStatus.renderLabel(res)
     } else {
-        providerStatus.localizedLabel()
+        providerStatus.renderLabel(res)
     }
     Column(
         Modifier
@@ -124,11 +142,12 @@ internal fun V2QuotaSummaryRow(
             .semantics {
                 contentDescription = quotaWindowAccessibilityDescription(
                     providerName = providerName,
-                    windowLabel = window.localizedWindowLabel(providerName),
+                    windowLabel = window.renderWindowLabel(res, providerName),
                     statusLabel = statusText,
-                    valueLabel = availablePercent?.let(::quotaAvailableAccessibilityLabel),
-                    resetLabel = v2ResetLabel(window.resetsAt),
-                    observedLabel = v2ShortDateTime(window.observedAt)
+                    valueLabel = availablePercent?.let { quotaAvailableAccessibilityLabel(it, ResourceTextLookup(res)) },
+                    resetLabel = v2ResetLabel(window.resetsAt, res),
+                    observedLabel = v2ShortDateTime(window.observedAt, res),
+                    res = res
                 )
             },
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -147,7 +166,7 @@ internal fun V2QuotaSummaryRow(
                 // 三行之内出现两次（四种非 Ok 状态都如此），窗口标签反而被挤掉了，
                 // 于是数据一旦转历史，就再也看不出这个百分比说的是 5 小时还是每周。
                 Text(
-                    window.localizedCompactWindowLabel(providerName),
+                    window.renderCompactWindowLabel(res, providerName),
                     color = palette.faint,
                     style = LedgerType.meta,
                     maxLines = 2,
@@ -159,7 +178,7 @@ internal fun V2QuotaSummaryRow(
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("$availablePercent%", color = palette.text, style = LedgerType.numS)
                     Spacer(Modifier.width(LedgerSpace.xs))
-                    Text("可用", color = palette.muted, style = LedgerType.caption)
+                    Text(res.getString(R.string.quota_summary_available), color = palette.muted, style = LedgerType.caption)
                 }
             } else {
                 Text(
@@ -182,7 +201,7 @@ internal fun V2QuotaSummaryRow(
         if (providerStatus == QuotaProviderStatus.Ok && severity != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    severity.label,
+                    res.getString(severity.labelRes),
                     color = when (severity) {
                         QuotaSeverity.Warning -> palette.amber
                         QuotaSeverity.Critical -> palette.danger
@@ -191,18 +210,18 @@ internal fun V2QuotaSummaryRow(
                     style = LedgerType.meta
                 )
                 Text(
-                    " · ${v2ResetLabel(window.resetsAt)}",
+                    " · ${v2ResetLabel(window.resetsAt, res)}",
                     color = palette.faint,
                     style = LedgerType.meta
                 )
             }
         }
-        quotaHistoryMetadataLabel(
+        quotaHistoryMetadata(
             status = providerStatus,
-            observedLabel = v2ShortDateTime(window.observedAt)
+            observedLabel = v2ShortDateTime(window.observedAt, res)
         )?.let { metadata ->
             Text(
-                metadata,
+                metadata.renderLabel(res),
                 color = v2QuotaStatusColor(palette, providerStatus),
                 style = LedgerType.meta
             )

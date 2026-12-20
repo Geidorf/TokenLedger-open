@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
@@ -12,7 +13,7 @@ import {
   validateCloudConnectionConfig,
   validateCloudCredentials,
 } from '../utils/frontendContracts';
-import { CloudConfig, CloudStatus, ToastType } from '../types';
+import { CloudConfig, CloudStatus, ShowMessage } from '../types';
 import { t } from '../i18n';
 
 const INITIAL_CLOUD: CloudStatus = { configured: false, authenticated: false, email: '', userId: '' };
@@ -20,7 +21,7 @@ const INITIAL_CLOUD: CloudStatus = { configured: false, authenticated: false, em
 const CLOUD_SETUP_STORAGE_KEY_PREFIX = 'tokenledger:cloud-setup:';
 
 function safeAuthError(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error ?? '');
+  const text = errorMessage(error);
   if (text === 'Supabase authentication timed out. Please retry.') {
     return t('cloudMsg.timeout');
   }
@@ -68,7 +69,7 @@ export function readPersistedCloudSetup(identity: string | null): PersistedCloud
   }
 }
 
-export function writePersistedCloudSetup(identity: string | null, setup: Partial<PersistedCloudSetup>): void {
+function writePersistedCloudSetup(identity: string | null, setup: Partial<PersistedCloudSetup>): void {
   if (!identity || typeof window === 'undefined') return;
   try {
     const current = readPersistedCloudSetup(identity);
@@ -83,7 +84,7 @@ export function writePersistedCloudSetup(identity: string | null, setup: Partial
 }
 
 export interface UseCloudProps {
-  showMessage: (type: ToastType, text: string) => void;
+  showMessage: ShowMessage;
   onClearCloudScopedState: () => void;
   currentTimezone: () => string;
 }
@@ -329,11 +330,6 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
       const query = normalizeStatsQuery({
         range: 'today',
         timezone: currentTimezone(),
-        machines: [],
-        tools: [],
-        models: [],
-        search: null,
-        tokenMode: 'effective',
       });
       const response = await invoke<unknown>('get_cached_stats', {
         scope: 'cloud',

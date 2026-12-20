@@ -1,4 +1,5 @@
 import type { ModelStat } from '../types';
+import { t } from '../i18n';
 
 /**
  * 模型消耗金额分布的纯计算层（REQ-DRILL-04）。金额来自 `model.cost`；
@@ -50,14 +51,14 @@ export function modelCacheBreakdown(model: Pick<ModelStat, 'input' | 'output' | 
   const hasSplit = cacheRead !== null && cacheWrite !== null;
 
   const segments: ModelCacheSegment[] = [
-    { kind: 'input', label: '未命中输入', tokens: input },
-    { kind: 'output', label: '输出', tokens: output },
+    { kind: 'input', label: t('tokenSplit.input'), tokens: input },
+    { kind: 'output', label: t('tokenSplit.output'), tokens: output },
   ];
   if (hasSplit) {
-    segments.push({ kind: 'cacheRead', label: '命中缓存读', tokens: cacheRead as number });
-    segments.push({ kind: 'cacheWrite', label: '缓存写', tokens: cacheWrite as number });
+    segments.push({ kind: 'cacheRead', label: t('tokenSplit.cacheRead'), tokens: cacheRead as number });
+    segments.push({ kind: 'cacheWrite', label: t('tokenSplit.cacheWrite'), tokens: cacheWrite as number });
   } else {
-    segments.push({ kind: 'cacheCombined', label: '缓存合计', tokens: cached });
+    segments.push({ kind: 'cacheCombined', label: t('tokenSplit.cacheCombined'), tokens: cached });
   }
 
   const reusePercent = hasSplit && input + (cacheRead as number) > 0

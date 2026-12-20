@@ -121,7 +121,7 @@ describe('useBehaviorAnalysis', () => {
     rerender({ range: 'custom' });
     expect(result.current.data).toBeNull();
     expect(result.current.loading).toBe(false);
-    expect(result.current.error).toContain('完整日期区间');
+    expect(result.current.error).toEqual({ key: 'behavior.needDateRange' });
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 
@@ -441,7 +441,7 @@ describe('useBehaviorAnalysis refresh', () => {
     await act(async () => { void result.current.reload(); });
     await act(async () => { pending[1].reject(new Error('database is locked')); });
     expect(result.current.data).toBe(shown);
-    expect(result.current.error).toBe('加载本机行为分析失败：Error: database is locked');
+    expect(result.current.error).toEqual({ key: 'behavior.loadFailed', vars: { message: 'Error: database is locked' } });
     expect(result.current.updatedAt).toBe(firstUpdate);
 
     // Retrying keeps both the old result and the error until the answer lands.
@@ -451,7 +451,7 @@ describe('useBehaviorAnalysis refresh', () => {
     expect(result.current.data).toBe(shown);
     expect(result.current.error).not.toBe('');
     await settle(2, response(3));
-    expect(result.current.error).toBe('');
+    expect(result.current.error).toBeNull();
     expect(result.current.data?.summary.tokens).toBe(3);
     expect(result.current.updatedAt).not.toBe(firstUpdate);
   });
@@ -467,7 +467,7 @@ describe('useBehaviorAnalysis refresh', () => {
     expect(result.current.refreshing).toBe(true);
     await act(async () => { pending[1].reject(new Error('database is locked')); });
     expect(result.current.data).toBe(shown);
-    expect(result.current.error).toContain('加载本机行为分析失败');
+    expect(result.current.error).toEqual({ key: 'behavior.loadFailed', vars: { message: expect.any(String) } });
     expect(result.current.updatedAt).toBe(firstUpdate);
     expect(result.current.refreshing).toBe(false);
     expect(result.current.loading).toBe(false);

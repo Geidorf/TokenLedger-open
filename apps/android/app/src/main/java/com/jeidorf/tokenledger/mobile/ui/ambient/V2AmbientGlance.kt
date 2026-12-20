@@ -35,6 +35,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * D1 一瞥：一个数字、一个涨跌、一条无坐标轴的走势线。
@@ -51,6 +55,7 @@ internal fun V2AmbientGlance(
     profile: AmbientRenderProfile,
     onTokenDisplayModeChange: ((TokenDisplayMode) -> Unit)?
 ) {
+    val tokenModeWord = tokenDisplayMode.renderLabel(LocalContext.current.resources)
     val tokens = displayedTokenCount(
         tokenDisplayMode,
         stats.summary.effectiveTokens,
@@ -58,23 +63,30 @@ internal fun V2AmbientGlance(
     )
     val heroLabel = v2FormatTokens(tokens)
     val delta = deltaPresentation(stats.comparison?.delta?.tokens)
-    val directionalDelta = ambientDirectionalDelta(delta)
-    val series = remember(stats) { ambientRhythmSeries(stats.comparison, stats.trends) }
+    val directionalDelta = ambientDirectionalDelta(delta, LocalContext.current.resources)
+    // `semantics { }` 不是 composable（ADR-ARCH-272）：整句先算好。
+    val glanceRes = LocalContext.current.resources
+    val glanceA11y = glanceRes.getString(
+        R.string.ambient_glance_a11y,
+        glanceRes.getString(state.query.range.labelRes),
+        tokenModeWord,
+        heroLabel,
+        directionalDelta
+    )
+    val rhythmLook = ResourceTextLookup(LocalContext.current.resources)
+    val series = remember(stats, rhythmLook) { ambientRhythmSeries(stats.comparison, stats.trends, rhythmLook) }
     val density = LocalDensity.current
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .then(
                 if (onTokenDisplayModeChange != null) {
-                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                    Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources)
                 } else {
                     Modifier
                 }
             )
-            .semantics {
-                contentDescription =
-                    "一瞥模式。${state.query.range.label}${tokenDisplayMode.label} Token $heroLabel，$directionalDelta"
-            }
+            .semantics { contentDescription = glanceA11y }
     ) {
         val widthBudget = maxWidth.value / max(heroLabel.length, 3) * 1.68f
         val heightBudget = maxHeight.value * 0.42f
@@ -86,7 +98,7 @@ internal fun V2AmbientGlance(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "${state.query.range.label} · ${tokenDisplayMode.label} TOKEN · 更新 ${ambientUpdatedTime(state)}",
+                "${LocalContext.current.resources.getString(state.query.range.labelRes)} · $tokenModeWord TOKEN · 更新 ${ambientUpdatedTime(state, LocalContext.current.resources)}",
                 color = palette.faint,
                 fontSize = (heroDp * 0.085f).coerceIn(10f, 18f).sp,
                 fontWeight = FontWeight.Bold,
@@ -111,7 +123,9 @@ internal fun V2AmbientGlance(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                comparisonKindPresentation(stats.comparison?.window?.kind).heroBaselineLabel,
+                LocalContext.current.resources.getString(
+                    comparisonKindPresentation(stats.comparison?.window?.kind).heroBaselineRes
+                ),
                 color = palette.faint,
                 fontSize = (heroDp * 0.075f).coerceIn(9f, 15f).sp
             )
@@ -130,7 +144,7 @@ internal fun V2AmbientGlance(
             }
         }
         Text(
-            ambientCadenceLabel(profile),
+            ambientCadenceLabel(profile, LocalContext.current.resources),
             color = palette.faint,
             fontSize = AmbientFont.small,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)

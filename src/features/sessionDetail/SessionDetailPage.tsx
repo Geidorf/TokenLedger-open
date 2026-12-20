@@ -4,13 +4,14 @@ import type { LucideIcon } from 'lucide-react';
 import { EChart } from '../../components/EChart';
 import { InfoTip } from '../../components/InfoTip';
 import { t as translate, useLang, useT, type Lang } from '../../i18n';
+import { effectiveTokenTotal } from '../../types';
 import type { SessionAnalysisRecord } from '../../types/sessionAnalysis';
 import { getChartAnimation, getChartGrid, getChartThemeTokens, getChartTooltip, lineAreaGradient, type ChartThemeTokens } from '../../utils/chartTheme';
 import { CONTEXT_SEGMENTS } from '../../utils/contextComposition';
 import { escapeHtml } from '../../utils/frontendContracts';
-import { formatAxisTokens, formatEstimatedUsd, formatNum, formatTokens, isKnownCost } from '../../utils/format';
-import { useTheme } from '../../utils/useTheme';
-import { contextSeries, effectiveTokens, localDay, ratioToAverage, windowTotals, requestCount, topExpensive, type PeerAverage, type SessionSummary, type TimelineEntry } from './sessionDetailData';
+import { formatAxisTokens, formatEstimatedUsd, formatLatency, formatNum, formatSharePercent, formatTokens, isKnownCost } from '../../utils/format';
+import { useTheme } from '../../hooks/useTheme';
+import { contextSeries, localDay, ratioToAverage, windowTotals, requestCount, topExpensive, type PeerAverage, type SessionSummary, type TimelineEntry } from './sessionDetailData';
 import type { SessionDetailRef } from './sessionDetailRoute';
 import { useSessionDetail } from './useSessionDetail';
 import './sessionDetail.css';
@@ -41,11 +42,6 @@ function formatClock(value: string, lang: Lang): string {
   return Number.isNaN(date.getTime()) ? value : CLOCK_FORMAT[lang].format(date);
 }
 
-function formatLatency(ms: number): string {
-  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
-
-const percent = (value: number) => `${(value * 100).toFixed(value >= 0.1 || value === 0 ? 0 : 1)}%`;
 const usd = (value: number) => formatEstimatedUsd(value, 'record');
 
 type Translate = ReturnType<typeof useT>;
@@ -294,7 +290,7 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
             <Stat icon={Coins} label={t('sessionDetail.stat.cost')} value={summary.cost !== null ? usd(summary.cost) : usd(summary.knownCost)} note={summary.unknownCostRows > 0 ? t('sessionDetail.stat.costPartial', { count: formatNum(summary.unknownCostRows) }) : null} />
             <Stat icon={Zap} label={t('sessionDetail.stat.tokens')} value={formatTokens(summary.effectiveTokens)} note={t('sessionDetail.stat.tokensNote', { input: formatTokens(summary.inputTokens), output: formatTokens(summary.outputTokens) })} />
             <Stat icon={Rows3} label={t('sessionDetail.stat.requests')} value={formatNum(summary.rows)} note={summary.requests !== null && summary.requests !== summary.rows ? t('sessionDetail.stat.requestsNote', { count: formatNum(summary.requests) }) : null} />
-            <Stat icon={Database} label={t('sessionDetail.stat.cacheHit')} value={summary.cacheHit === null ? t('sessionDetail.unavailableValue') : percent(summary.cacheHit)} note={summary.cacheHit === null ? t('sessionDetail.stat.cacheUnknown') : t('sessionDetail.stat.cacheNote', { cached: formatTokens(summary.cachedTokens) })} />
+            <Stat icon={Database} label={t('sessionDetail.stat.cacheHit')} value={summary.cacheHit === null ? t('sessionDetail.unavailableValue') : formatSharePercent(summary.cacheHit)} note={summary.cacheHit === null ? t('sessionDetail.stat.cacheUnknown') : t('sessionDetail.stat.cacheNote', { cached: formatTokens(summary.cachedTokens) })} />
             <Stat icon={GitBranch} label={t('sessionDetail.stat.switches')} value={formatNum(summary.modelSwitches)} note={t('sessionDetail.stat.switchesNote', { count: formatNum(summary.models.length) })} />
             <Stat icon={Timer} label={t('sessionDetail.stat.latency')} value={summary.latencyMedianMs === null ? t('sessionDetail.unavailableValue') : formatLatency(summary.latencyMedianMs)} note={summary.latencyTotalMs === null ? t('sessionDetail.stat.latencyNone') : t('sessionDetail.stat.latencyNote', { total: formatDuration(summary.latencyTotalMs, t), count: formatNum(summary.latencyRows) })} />
           </div>
@@ -327,7 +323,7 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
                         </span>
                         <span className="session-detail-top-meta">
                           <span>{entry.item.model}</span>
-                          <small>{formatTokens(effectiveTokens(entry.item))}{summary.knownCost > 0 ? ` · ${t('sessionDetail.top.share', { percent: percent(entry.item.cost / summary.knownCost) })}` : ''}</small>
+                          <small>{formatTokens(effectiveTokenTotal(entry.item.inputTokens, entry.item.outputTokens))}{summary.knownCost > 0 ? ` · ${t('sessionDetail.top.share', { percent: formatSharePercent(entry.item.cost / summary.knownCost) })}` : ''}</small>
                         </span>
                         <i className="session-detail-top-bar" style={{ inlineSize: `${Math.max(2, (entry.item.cost / top[0].item.cost) * 100)}%` }} aria-hidden="true" />
                       </button>
@@ -371,7 +367,7 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
                         <td className="is-num">{formatTokens(item.inputTokens)}</td>
                         <td className="is-num">{formatTokens(item.outputTokens)}</td>
                         <td className="is-num">{formatTokens(item.cachedTokens)}</td>
-                        <td className="is-num">{entry.cacheHit === null ? '—' : percent(entry.cacheHit)}</td>
+                        <td className="is-num">{entry.cacheHit === null ? '—' : formatSharePercent(entry.cacheHit)}</td>
                         <td className="is-num">{isKnownCost(item.cost) ? usd(item.cost) : t('sessionDetail.unavailableValue')}</td>
                         <td className="is-num is-muted">{usd(entry.cumulativeCost)}</td>
                         <td className="is-num">{typeof item.latencyMs === 'number' && item.latencyMs > 0 ? formatLatency(item.latencyMs) : '—'}</td>

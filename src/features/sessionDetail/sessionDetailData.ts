@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { BehaviorAnalysisResponse, LogHistoryItem, UsageDetailsEnvelope } from '../../types';
+import { effectiveTokenTotal, type BehaviorAnalysisResponse, type LogHistoryItem, type UsageDetailsEnvelope } from '../../types';
 import { isUnavailableEnvelope, normalizeStatsQuery } from '../../utils/frontendContracts';
 import { resolveCacheBreakdown } from '../../utils/cacheDisplay';
 import { cacheHitRate } from '../../utils/usageSplit';
@@ -14,12 +14,12 @@ import type { SessionDetailRef } from './sessionDetailRoute';
  */
 
 /** 明细每页上限（后端会把更大的值压到 100）。 */
-export const SESSION_DETAIL_PAGE_SIZE = 100;
+const SESSION_DETAIL_PAGE_SIZE = 100;
 /** 一个会话最多读取的明细页数；超出时只展示最新的这部分并注明。 */
 export const SESSION_DETAIL_MAX_PAGES = 30;
 /** 同类会话对比窗口：截至会话最后一天的最近 30 个本地日历日。 */
-export const PEER_WINDOW_DAYS = 30;
-export const TOP_EXPENSIVE_LIMIT = 5;
+const PEER_WINDOW_DAYS = 30;
+const TOP_EXPENSIVE_LIMIT = 5;
 
 export interface SessionRequestsResult {
   /** 按时间正序（最早在前）。 */
@@ -38,7 +38,7 @@ function timeOf(item: LogHistoryItem): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-export function chronological(items: LogHistoryItem[]): LogHistoryItem[] {
+function chronological(items: LogHistoryItem[]): LogHistoryItem[] {
   return [...items].sort((left, right) => timeOf(left) - timeOf(right) || left.id - right.id);
 }
 
@@ -50,11 +50,8 @@ export async function loadSessionRequests(ref: SessionDetailRef, timezone: strin
   const canonical = normalizeStatsQuery({
     range: 'all',
     timezone,
-    machines: [],
     tools: ref.tool ? [ref.tool] : [],
-    models: [],
     search: ref.sessionId,
-    tokenMode: 'effective',
   });
   const items: LogHistoryItem[] = [];
   let cursor: string | null = null;
@@ -81,12 +78,9 @@ export function requestCount(item: LogHistoryItem): number | null {
   return value > 0 ? Math.round(value) : null;
 }
 
-export function effectiveTokens(item: Pick<LogHistoryItem, 'inputTokens' | 'outputTokens'>): number {
-  return num(item.inputTokens) + num(item.outputTokens);
-}
 
 /** 只在读写拆分可证明时给命中率，与「请求」子页的展开行一致。 */
-export function rowCacheHit(item: LogHistoryItem): number | null {
+function rowCacheHit(item: LogHistoryItem): number | null {
   const split = resolveCacheBreakdown(item);
   return split.kind === 'split' ? cacheHitRate(item.inputTokens, split.read) : null;
 }
@@ -182,7 +176,7 @@ export function summarizeSession(timeline: TimelineEntry[]): SessionSummary {
     inputTokens: items.reduce((sum, item) => sum + num(item.inputTokens), 0),
     outputTokens: items.reduce((sum, item) => sum + num(item.outputTokens), 0),
     cachedTokens: items.reduce((sum, item) => sum + num(item.cachedTokens), 0),
-    effectiveTokens: items.reduce((sum, item) => sum + effectiveTokens(item), 0),
+    effectiveTokens: items.reduce((sum, item) => sum + effectiveTokenTotal(item.inputTokens, item.outputTokens), 0),
     cost: unknownCostRows === 0 ? knownCost : null,
     knownCost,
     unknownCostRows,
@@ -312,7 +306,7 @@ export function windowTotals(timeline: TimelineEntry[], window: { start: string;
       return day !== null && day >= window.start && day <= window.end;
     });
   return {
-    tokens: rows.reduce((sum, item) => sum + effectiveTokens(item), 0),
+    tokens: rows.reduce((sum, item) => sum + effectiveTokenTotal(item.inputTokens, item.outputTokens), 0),
     rows: rows.length,
     cost: rows.every(item => isKnownCost(item.cost)) ? rows.reduce((sum, item) => sum + item.cost, 0) : null,
   };

@@ -230,13 +230,14 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 /* ── 托盘挂件顶栏：范围分段 + 四个图标。视觉 30px，命中区 44×44（GLB-03）。 ── */
 .wl-bar { position: relative; z-index: 1; display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 8px; height: 42px; padding: 12px 18px 0; }
 .wl-seg { display: flex; flex: none; padding: 2px; border-radius: 9px; background: var(--wl-seg); --seg-bg: var(--wl-seg-on); --seg-shadow: var(--wl-seg-on-shadow); --seg-radius: 7px; }
-.wl-seg-btn { position: relative; display: block; min-width: 44px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--wl-text-3); font: inherit; font-size: 12px; font-weight: 500; line-height: 26px; text-align: center; white-space: nowrap; cursor: pointer; transition: color var(--motion-hover, 120ms) ease-out; }
+.wl-seg-btn { position: relative; display: block; min-width: 44px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--wl-text-3); font: inherit; font-size: 12px; font-weight: 500; line-height: 26px; text-align: center; white-space: nowrap; cursor: pointer; transition: color var(--motion-hover) var(--ease-out-quart); }
 /* 命中区向上扩到窗口顶边、向下扩 4px：44 高，不压下面的标题行。 */
 .wl-seg-btn::after { content: ''; position: absolute; top: -14px; right: 0; bottom: -4px; left: 0; }
 .wl-seg-btn[aria-pressed='true'], .wl-seg-btn[data-active='true'] { color: var(--wl-text); }
 .wl-seg:not(.tl-seg) .wl-seg-btn[data-active='true'] { background: var(--wl-seg-on); box-shadow: var(--wl-seg-on-shadow); }
 .wl-icons { display: flex; flex: none; gap: 14px; }
-.wl-icon-btn { position: relative; display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--wl-text-2); cursor: pointer; transition: background-color var(--motion-hover, 120ms) ease-out, color var(--motion-hover, 120ms) ease-out; }
+.wl-icon-btn { position: relative; display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--wl-text-2); cursor: pointer; transition: background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart); }
+.wl-icon-btn:active:not(:disabled) { transform: scale(0.94); }
 .wl-icon-btn::after { content: ''; position: absolute; inset: -7px; }
 .wl-bar .wl-icon-btn::after { top: -12px; bottom: -2px; }
 .wl-icon-btn:hover { background: var(--wl-hover); color: var(--wl-text); }
@@ -244,8 +245,8 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .widget-root button:focus-visible { outline: 2px solid var(--wl-ok); outline-offset: 1px; }
 
 /* ── 桌面小组件悬停工具条（方案 §6.6）：平时隐藏；指针移入 120ms 淡入，盖住“更新于”，不盖大数字。 ── */
-.wl-toolbar { position: absolute; z-index: 2; top: 9px; right: 18px; display: flex; gap: 14px; opacity: 0; visibility: hidden; transition: opacity 120ms ease-out, visibility 0s linear 120ms; }
-.wl-toolbar[data-shown='true'] { opacity: 1; visibility: visible; transition: opacity 120ms ease-out, visibility 0s linear 0s; }
+.wl-toolbar { position: absolute; z-index: 2; top: 9px; right: 18px; display: flex; gap: 14px; opacity: 0; visibility: hidden; transition: opacity var(--motion-hover) var(--ease-out-quart), visibility 0s linear var(--motion-hover); }
+.wl-toolbar[data-shown='true'] { opacity: 1; visibility: visible; transition: opacity var(--motion-hover) var(--ease-out-quart), visibility 0s linear 0s; }
 .wl-toolbar .wl-icon-btn { background: var(--wl-face); box-shadow: inset 0 0 0 1px var(--wl-hair); cursor: pointer; }
 .wl-toolbar .wl-icon-btn:hover { background: var(--wl-hover); }
 .widget-root[data-layout='quota'] .wl-toolbar { top: 7px; }
@@ -253,7 +254,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .widget-root[data-layout='routing'] .wl-toolbar { top: 7px; }
 .widget-root[data-layout='panel'] .wl-toolbar { top: 7px; }
 .wl-toolbar[data-at='bottom'] { top: auto; bottom: 8px; }
-.wl-under-toolbar { transition: opacity 120ms ease-out; }
+.wl-under-toolbar { transition: opacity var(--motion-hover) var(--ease-out-quart); }
 .widget-root[data-toolbar='shown'] .wl-under-toolbar { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .wl-toolbar, .wl-toolbar[data-shown='true'], .wl-under-toolbar, .wl-icon-btn, .wl-seg-btn { transition: none; }
@@ -329,7 +330,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-qbar-name { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--wl-text); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .wl-qbar-value { flex: none; color: var(--wl-text); font-size: 12px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
 .wl-qbar-track { height: 6px; overflow: hidden; border-radius: 3px; background: var(--wl-track); }
-.wl-qbar-track > i { display: block; height: 100%; border-radius: 3px; background: var(--wl-ok); transition: width 180ms ease-out; }
+.wl-qbar-track > i { display: block; height: 100%; border-radius: 3px; background: var(--wl-ok); transition: width var(--motion-enter) var(--ease-out-expo); }
 .wl-qbar[data-level='warn'] .wl-qbar-track > i { background: var(--wl-warn); }
 .wl-qbar[data-level='critical'] .wl-qbar-track > i { background: var(--wl-danger); }
 .wl-qbar[data-level='warn'] .wl-qbar-value { color: var(--wl-warn-text); }
@@ -357,7 +358,8 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-recent .wl-meta { flex: none; }
 
 .wl-toggles { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.wl-toggle { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--wl-seg); color: var(--wl-text-3); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; transition: background-color 120ms ease-out, color 120ms ease-out; }
+.wl-toggle { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--wl-seg); color: var(--wl-text-3); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; transition: background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart); }
+.wl-toggle:active:not(:disabled) { transform: scale(0.97); }
 .wl-toggle:hover:not(:disabled) { background: var(--wl-hover); }
 .wl-toggle[data-on='true'] { background: color-mix(in srgb, var(--wl-ok) 16%, transparent); color: var(--wl-text); }
 .wl-toggle[data-on='true'] svg { color: var(--wl-ok); }

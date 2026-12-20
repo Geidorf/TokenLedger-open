@@ -1,3 +1,5 @@
+import { toggleSetMember } from '../../utils/toggleSetMember';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Monitor, RefreshCw, Trash2 } from 'lucide-react';
@@ -31,9 +33,6 @@ export interface PeerSharedListing {
 
 type Busy = 'list' | 'pull' | 'clear';
 
-function errorText(cause: unknown) {
-  return typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : t('peer.error');
-}
 
 function pulledNote(meta: PeerSharedMeta) {
   if (meta.computers.length === 0) return t('peer.none');
@@ -49,23 +48,7 @@ export function PeerSharedUsageCard() {
   useLang();
   const [listing, setListing] = useState<PeerSharedListing | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
-
-  const run = async (action: Busy, task: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(action);
-    setError('');
-    setNote('');
-    try {
-      await task();
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const { busy, error, note, setNote, run } = useBusyAction<Busy>();
 
   const list = () => run('list', async () => {
     const next = await invoke<PeerSharedListing>('peer_sync_shared_list');
@@ -95,12 +78,7 @@ export function PeerSharedUsageCard() {
   });
 
   const toggle = (id: string) => {
-    setPicked((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setPicked((current) => toggleSetMember(current, id));
   };
 
   return (

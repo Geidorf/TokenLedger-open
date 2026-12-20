@@ -28,6 +28,8 @@ import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.TrendCoverage
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2HeatmapLegend(
@@ -50,7 +52,11 @@ internal fun V2HeatmapLegend(
             Text(highlightLabel, color = palette.muted, fontSize = LedgerFont.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.weight(1f))
         }
-        Text("少", color = palette.muted, fontSize = LedgerFont.caption)
+        Text(
+            LocalContext.current.resources.getString(R.string.chart_legend_less),
+            color = palette.muted,
+            fontSize = LedgerFont.caption
+        )
         Spacer(Modifier.width(4.dp))
         val blocks = listOf(
             palette.raised,
@@ -68,7 +74,11 @@ internal fun V2HeatmapLegend(
             )
         }
         Spacer(Modifier.width(4.dp))
-        Text("多", color = palette.muted, fontSize = LedgerFont.caption)
+        Text(
+            LocalContext.current.resources.getString(R.string.chart_legend_more),
+            color = palette.muted,
+            fontSize = LedgerFont.caption
+        )
     }
 }
 
@@ -118,7 +128,10 @@ internal fun V2TrendLegend(
         horizontalArrangement = Arrangement.spacedBy(LedgerSpace.md),
         verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
     ) {
-        V2LineLegend(activeColor, false, "本期", palette)
-        if (coverage == TrendCoverage.Compared) V2LineLegend(palette.muted, true, "上期", palette)
+        val res = androidx.compose.ui.platform.LocalContext.current.resources
+        V2LineLegend(activeColor, false, res.getString(com.jeidorf.tokenledger.mobile.R.string.trend_current), palette)
+        if (coverage == TrendCoverage.Compared) {
+            V2LineLegend(palette.muted, true, res.getString(com.jeidorf.tokenledger.mobile.R.string.trend_previous), palette)
+        }
     }
 }

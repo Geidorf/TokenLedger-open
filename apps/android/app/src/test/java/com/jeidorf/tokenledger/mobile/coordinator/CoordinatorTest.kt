@@ -26,6 +26,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CoordinatorTest {
@@ -92,7 +93,7 @@ class CoordinatorTest {
 
         val invalid = coordinator.selectCustomRange("2026-07-10", "2026-07-01", hasSession = true)
         assertNull(invalid)
-        assertTrue(lastError is DashboardUiError.Unexpected)
+        assertEquals(DashboardErrorKind.Unexpected, lastError?.kind)
     }
 
     @Test

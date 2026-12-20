@@ -18,6 +18,7 @@ use super::types::{
     AntigravityRecordProvenance, AntigravityUsageProvenance, CheckpointScanStats,
     CoordinatedScanOutcome, DetectedScanAgent, LogRecord, ScanOptions, ScanOutcome,
 };
+use crate::poisoned_lock;
 use chrono::Local;
 use rusqlite::{params, OptionalExtension, Result};
 use std::collections::{HashMap, HashSet};
@@ -43,9 +44,7 @@ where
 {
     let key = db_path.to_path_buf();
     let (flight, is_leader) = {
-        let mut active = active_scan_flights()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut active = poisoned_lock::lock(active_scan_flights());
         if let Some(flight) = active.get(&key) {
             (Arc::clone(flight), false)
         } else {
@@ -56,10 +55,7 @@ where
     };
 
     if !is_leader {
-        let mut result = flight
-            .result
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut result = poisoned_lock::lock(&flight.result);
         while result.is_none() {
             result = flight
                 .ready
@@ -80,17 +76,12 @@ where
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(scan))
         .unwrap_or_else(|_| Err("scanner task panicked".to_string()));
     {
-        let mut shared = flight
-            .result
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut shared = poisoned_lock::lock(&flight.result);
         *shared = Some(result.clone());
         flight.ready.notify_all();
     }
     {
-        let mut active = active_scan_flights()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut active = poisoned_lock::lock(active_scan_flights());
         if active
             .get(&key)
             .is_some_and(|current| Arc::ptr_eq(current, &flight))

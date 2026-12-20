@@ -344,9 +344,6 @@ private fun JSONObject.optionalString(key: String): String? {
     return opt(key) as? String ?: throw DashboardQueryContractException("$key must be a string or null")
 }
 
-private fun JSONObject.putNullable(key: String, value: String?): JSONObject =
-    put(key, value ?: JSONObject.NULL)
-
 private fun String.asciiTrim(): String = trim { character ->
     character == ' ' || character == '\t' || character == '\n' || character == '\r'
 }

@@ -4,7 +4,7 @@
 // - 系统 reduced-motion 关闭全部非必要动画（CSS 层由全局 1ms 覆盖兜底，
 //   JS 层由 prefersReducedMotion() 直接短路）。
 
-export const MOTION_COUNT_UP_MS = 720;
+export const MOTION_COUNT_UP_MS = 420;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;

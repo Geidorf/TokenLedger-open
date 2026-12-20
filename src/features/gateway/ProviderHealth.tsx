@@ -1,27 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { errorText, probeProviders, providerHealth, setHealthProbe } from './api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useVisiblePoll } from '../../hooks/useVisiblePoll';
+import { probeProviders, providerHealth, setHealthProbe } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { traceReasonLabel } from './helpers';
 import type { HealthBucket, HealthReport, HealthStats, HealthStatus, ProbeResult, ProbeSettings, ProviderHealth } from './types';
 import './providerHealth.css';
 import { getLang, localized, t, useLang } from '../../i18n';
+import { localeForLang } from '../../utils/format';
 
-export const HEALTH_LABEL = localized<HealthStatus>({ healthy: 'health.status.healthy', degraded: 'health.status.degraded', down: 'health.status.down', idle: 'health.status.idle' });
+const HEALTH_LABEL = localized<HealthStatus>({ healthy: 'health.status.healthy', degraded: 'health.status.degraded', down: 'health.status.down', idle: 'health.status.idle' });
 const HEALTH_TONE: Record<HealthStatus, string> = { healthy: 'is-success', degraded: 'is-warning', down: 'is-danger', idle: '' };
 const POLL_MS = 30_000;
 
 /** The health report, refreshed every 30 s while the window is visible. */
 export function useHealthReport(): [HealthReport | null, (next: HealthReport) => void] {
   const [report, setReport] = useState<HealthReport | null>(null);
+  // `alive` guards the in-flight read only; the timer and the visibility listener
+  // belong to the hook, which stops issuing reads on unmount.
+  // 必须在挂载时把它**重新置为 true**：StrictMode 下 effect 会「挂载 → 清理 → 再挂载」，
+  // 只写清理不写复位的话，第二次挂载后这个标记永远是 false，读取结果一律被丢掉——
+  // 表现就是「开发模式下永远没有数据」，而生产构建恰好正常。
+  const alive = useRef(true);
   useEffect(() => {
-    let alive = true;
-    // A failed refresh drops the old report instead of showing it as current.
-    const load = () => providerHealth().then((next) => { if (alive) setReport(next); }).catch(() => { if (alive) setReport(null); });
-    void load();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') void load();
-    }, POLL_MS);
-    return () => { alive = false; window.clearInterval(timer); };
+    alive.current = true;
+    return () => { alive.current = false; };
   }, []);
+  // A failed refresh drops the old report instead of showing it as current.
+  const load = () => providerHealth()
+    .then((next) => { if (alive.current) setReport(next); })
+    .catch(() => { if (alive.current) setReport(null); });
+  useVisiblePoll(load, { intervalMs: POLL_MS, immediate: true });
   return [report, setReport];
 }
 
@@ -35,7 +43,7 @@ export function useProviderHealth(): Map<string, ProviderHealth> {
   return useMemo(() => healthByProvider(report), [report]);
 }
 
-export const PROBE_INTERVALS = [5, 15, 30, 60, 120];
+const PROBE_INTERVALS = [5, 15, 30, 60, 120];
 
 /** Optional active probe: off by default; a click probes once even while off. */
 export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSettings | undefined; onReport: (next: HealthReport) => void; onNotify: (type: 'success' | 'error', text: string) => void }) {
@@ -49,7 +57,7 @@ export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSett
       setLocal(await setHealthProbe(next));
       onReport(await providerHealth());
     } catch (error) {
-      onNotify('error', t('health.probe.saveFailed', { error: errorText(error) }));
+      onNotify('error', t('health.probe.saveFailed', { error: userFacingErrorText(error) }));
     } finally {
       setBusy(false);
     }
@@ -60,7 +68,7 @@ export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSett
       onReport(await probeProviders());
       onNotify('success', t('health.probe.done'));
     } catch (error) {
-      onNotify('error', t('health.probe.failed', { error: errorText(error) }));
+      onNotify('error', t('health.probe.failed', { error: userFacingErrorText(error) }));
     } finally {
       setBusy(false);
     }
@@ -157,7 +165,7 @@ function StatGrid({ stats }: { stats: HealthStats }) {
 
 function clock(ts: string): string {
   const date = new Date(ts);
-  return Number.isNaN(date.getTime()) ? ts : date.toLocaleTimeString(getLang() === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(date.getTime()) ? ts : date.toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Full health section for the provider sheet. */

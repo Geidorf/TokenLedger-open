@@ -8,8 +8,6 @@ import com.jeidorf.tokenledger.mobile.QuotaWindowStatus
 import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.effectiveStatus
 import com.jeidorf.tokenledger.mobile.groupedQuotaWindowsForDisplay
-import com.jeidorf.tokenledger.mobile.localizedCompactWindowLabel
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.primaryWindowIsRoleSubstitute
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
@@ -18,6 +16,8 @@ import com.jeidorf.tokenledger.mobile.rankedQuotaWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.selectPrimaryDisplayWindow
 import java.time.Instant
 import kotlin.math.floor
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /**
  * 额度条小组件（[WidgetMode.QuotaBars]）的纯逻辑：一个额度窗口一行，左边是来源与窗口，
@@ -38,29 +38,39 @@ internal data class WidgetQuotaBarRow(
     val availableFraction: Float?,
     /** 可用整数百分比；不能给数时为 null。 */
     val availablePercent: Int?,
-    /** 例如「49 分钟后重置」；没有未来的重置时间时为 null，不臆测。 */
-    val resetText: String?,
-    /** 这个窗口自己的观测时间换成的「N 分钟前」。 */
-    val freshnessText: String,
+    /** 重置时刻（epoch ms）；没有未来的重置时间时为 null，不臆测（ADR-ARCH-338：存时刻，渲染时再落字）。 */
+    val resetAtMillis: Long?,
+    /** 这个窗口自己的观测时刻（epoch 毫秒）；缺失时为 null，渲染时写「时间未知」。 */
+    val freshnessAtMillis: Long?,
     /** 截断时的优先级：先每个来源的主窗口，再次窗口，再其余（与其他受限表面同序）。 */
     val rank: Int,
     /** 展示顺序：同一来源的窗口挨在一起（与完整额度页同序）。 */
     val groupOrder: Int,
     /** 来源偏好的窗口这次没拿到、这一行是替代窗口时为 true，须写「替代」字样。 */
-    val roleSubstitute: Boolean = false
+    val roleSubstitute: Boolean = false,
+    /** 窄宽度标题用的紧凑来源名（ADR-ARCH-249）；完整 `providerName` 留给读屏。 */
+    val compactProviderName: String = providerName
 )
 
 /** 这一行的数值文字。改口径只改这里。 */
-internal fun widgetQuotaBarValueText(row: WidgetQuotaBarRow): String = when (row.status) {
-    QuotaProviderStatus.Ok -> row.availablePercent?.let { "可用 $it%" } ?: "不可用"
-    QuotaProviderStatus.Stale -> row.availablePercent?.let { "历史 $it%" } ?: "历史数据"
-    else -> statusLabel(row.status)
+internal fun widgetQuotaBarValueText(row: WidgetQuotaBarRow, look: TextLookup): String = when (row.status) {
+    QuotaProviderStatus.Ok -> row.availablePercent
+        ?.let { look.text(R.string.tile_available_percent, it) }
+        ?: look.text(R.string.widget_unavailable)
+    QuotaProviderStatus.Stale -> row.availablePercent
+        ?.let { look.text(R.string.tile_stale_percent, it) }
+        ?: look.text(R.string.ambient_quota_history)
+    else -> statusLabel(row.status, look)
 }
 
 /** 行标题：全部来源时写「来源 · 窗口」，钉住单一来源时只写窗口（来源在卡头）。 */
-internal fun widgetQuotaBarTitle(row: WidgetQuotaBarRow, pinnedProvider: Boolean): String {
-    val window = row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute) }
-    val provider = widgetShortProviderName(row.providerName)
+internal fun widgetQuotaBarTitle(
+    row: WidgetQuotaBarRow,
+    pinnedProvider: Boolean,
+    look: TextLookup
+): String {
+    val window = row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute, look) }
+    val provider = row.compactProviderName
     return when {
         window == null -> provider
         pinnedProvider -> window
@@ -69,39 +79,56 @@ internal fun widgetQuotaBarTitle(row: WidgetQuotaBarRow, pinnedProvider: Boolean
 }
 
 /** 读屏一行念完：来源、窗口、可用百分比与档位、重置、观测时间。颜色只是第二编码。 */
-internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow): String = buildList {
-    add(listOfNotNull(row.providerName, row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute) })
+internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow, look: TextLookup): String = buildList {
+    add(listOfNotNull(row.providerName, row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute, look) })
         .joinToString(" "))
     when {
         row.status == QuotaProviderStatus.Ok && row.availablePercent != null ->
-            add(quotaAvailableAccessibilityLabel(row.availablePercent))
+            add(quotaAvailableAccessibilityLabel(row.availablePercent, look))
         row.status == QuotaProviderStatus.Stale && row.availablePercent != null ->
-            add("历史数据，可用 ${row.availablePercent}%")
-        else -> add(statusLabel(row.status))
+            add(look.text(R.string.tile_stale_a11y, row.availablePercent))
+        else -> add(statusLabel(row.status, look))
     }
-    add(row.resetText ?: "重置时间不可用")
-    add("更新于${row.freshnessText}")
-}.joinToString("，")
+    add(
+        row.resetAtMillis?.let { formatQuotaBarReset(it - System.currentTimeMillis(), look) }
+            ?: look.text(R.string.widget_reset_unavailable)
+    )
+    add(look.text(R.string.widget_updated_at, widgetFreshnessText(row.freshnessAtMillis, look)))
+}.joinToString(look.text(R.string.tile_clause_separator))
 
-internal fun widgetShortProviderName(name: String): String =
-    name.replace(" 订阅额度", "").replace(" 额度", "").replace("订阅额度", "").trim()
 
 /**
  * 重置倒计时，写法同截图里的套餐限额：「49 分钟后重置」「6 小时 29 分钟后重置」「2 天 3 小时后重置」。
  * 只用整数分钟；不足 1 分钟写「1 分钟内重置」，不写「0 分钟后」。
  */
-internal fun formatQuotaBarReset(untilMillis: Long): String {
+internal fun formatQuotaBarReset(untilMillis: Long, look: TextLookup): String {
     val totalMinutes = untilMillis.coerceAtLeast(0L) / 60_000L
-    if (totalMinutes < 1L) return "1 分钟内重置"
+    if (totalMinutes < 1L) return look.text(R.string.widget_reset_within_minute)
     val days = totalMinutes / (24L * 60L)
     val hours = (totalMinutes / 60L) % 24L
     val minutes = totalMinutes % 60L
     return when {
-        days > 0L -> if (hours > 0L) "$days 天 $hours 小时后重置" else "$days 天后重置"
-        hours > 0L -> if (minutes > 0L) "$hours 小时 $minutes 分钟后重置" else "$hours 小时后重置"
-        else -> "$minutes 分钟后重置"
+        days > 0L && hours > 0L -> look.text(R.string.widget_reset_days_hours, days, hours)
+        days > 0L -> look.text(R.string.widget_reset_days, days)
+        hours > 0L && minutes > 0L -> look.text(R.string.widget_reset_hours_minutes, hours, minutes)
+        hours > 0L -> look.text(R.string.widget_reset_hours, hours)
+        else -> look.text(R.string.widget_reset_minutes, minutes)
     }
 }
+
+/**
+ * 行的两个标签由调用方渲染：本文件是**纯逻辑**（不 import Android/Glance，JVM 可直接单测），
+ * 而标签文本属于界面语言（ADR-ARCH-235）。默认实现退回上游原文，只在没有资源的地方用。
+ */
+internal data class WidgetQuotaLabels(
+    val providerName: (QuotaProviderEnvelope) -> String = { it.displayName },
+    /**
+     * 窄宽度用的紧凑来源名（ADR-ARCH-249）。默认退回完整名——**不要**再用「削中文后缀」的办法推导，
+     * 那种做法在英文界面下会把 `Codex subscription quota` 整串留在标题里。
+     */
+    val compactProviderName: (QuotaProviderEnvelope) -> String = { it.displayName },
+    val compactWindowLabel: (QuotaWindowSnapshot, String) -> String = { window, _ -> window.windowLabel }
+)
 
 /**
  * 额度快照 → 额度条的行。来源顺序与窗口挑选全部复用既有共用函数（[rankedQuotaWindowsForDisplay]、
@@ -111,7 +138,8 @@ internal fun formatQuotaBarReset(untilMillis: Long): String {
 internal fun widgetQuotaBarRows(
     providers: List<QuotaProviderEnvelope>,
     now: Instant,
-    nowMillis: Long = now.toEpochMilli()
+    nowMillis: Long = now.toEpochMilli(),
+    labels: WidgetQuotaLabels = WidgetQuotaLabels()
 ): List<WidgetQuotaBarRow> {
     val ordered = providers.orderedQuotaProvidersForDisplay()
     if (ordered.isEmpty()) return emptyList()
@@ -128,7 +156,8 @@ internal fun widgetQuotaBarRows(
             now = now,
             nowMillis = nowMillis,
             rank = rankByKey.getValue(window.stableKey),
-            groupOrder = groupByKey[window.stableKey] ?: Int.MAX_VALUE
+            groupOrder = groupByKey[window.stableKey] ?: Int.MAX_VALUE,
+            labels = labels
         )
     }
     val withWindows = ranked.map { it.first.stableKey }.toSet()
@@ -141,13 +170,14 @@ internal fun widgetQuotaBarRows(
             WidgetQuotaBarRow(
                 key = provider.stableKey,
                 providerId = provider.providerId,
-                providerName = provider.localizedDisplayName(),
+                providerName = labels.providerName(provider),
+                compactProviderName = labels.compactProviderName(provider),
                 windowLabel = null,
                 status = status,
                 availableFraction = null,
                 availablePercent = null,
-                resetText = null,
-                freshnessText = "时间未知",
+                resetAtMillis = null,
+                freshnessAtMillis = null,
                 rank = ranked.size + index,
                 // 排在所有窗口行之后，彼此按来源的稳定顺序。
                 groupOrder = ranked.size + (providerOrder[provider.stableKey] ?: index)
@@ -162,9 +192,11 @@ private fun mapQuotaBarRow(
     now: Instant,
     nowMillis: Long,
     rank: Int,
-    groupOrder: Int
+    groupOrder: Int,
+    labels: WidgetQuotaLabels
 ): WidgetQuotaBarRow {
-    val providerName = provider.localizedDisplayName()
+    val providerName = labels.providerName(provider)
+    val compactProviderName = labels.compactProviderName(provider)
     val providerStatus = provider.effectiveStatus(now)
     val windowStatus = window.effectiveStatus(now)
     val status = when {
@@ -179,19 +211,19 @@ private fun mapQuotaBarRow(
     val percent = (window.displayValue() as? QuotaDisplayValue.Progress)
         ?.let(::quotaAvailablePercent)
         ?.takeIf { status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale }
-    val reset = window.resetInstant?.takeIf { it.isAfter(now) }
-        ?.let { formatQuotaBarReset(it.toEpochMilli() - now.toEpochMilli()) }
+    val resetAtMillis = window.resetInstant?.takeIf { it.isAfter(now) }?.toEpochMilli()
     val primary = provider.selectPrimaryDisplayWindow()
     return WidgetQuotaBarRow(
         key = window.stableKey,
         providerId = provider.providerId,
         providerName = providerName,
-        windowLabel = window.localizedCompactWindowLabel(providerName),
+        compactProviderName = compactProviderName,
+        windowLabel = labels.compactWindowLabel(window, providerName),
         status = status,
         availableFraction = percent?.let { it / 100f },
         availablePercent = percent,
-        resetText = reset,
-        freshnessText = primaryWindowFreshnessText(window, nowMillis),
+        resetAtMillis = resetAtMillis,
+        freshnessAtMillis = primaryWindowFreshnessAtMillis(window),
         rank = rank,
         groupOrder = groupOrder,
         // 「替代」只标在来源的主窗口上：那一格本该是偏好角色，次窗口本来就是另一角色。
@@ -272,4 +304,5 @@ internal fun widgetQuotaBarsLayout(
     )
 }
 
-internal fun formatHiddenQuotaWindows(count: Int): String? = count.takeIf { it > 0 }?.let { "+$it 个窗口" }
+internal fun formatHiddenQuotaWindows(count: Int, look: TextLookup): String? =
+    count.takeIf { it > 0 }?.let { look.text(R.string.widget_hidden_windows, it) }

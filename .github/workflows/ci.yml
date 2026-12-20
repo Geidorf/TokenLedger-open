@@ -88,20 +88,94 @@ jobs:
 
       # ESLint（react-hooks/exhaustive-deps=error）、vitest 与路径长度检查此前只在
       # 本地 `npm run check` 里跑：T10.60 那类回归的机器防线在 PR 主路径上并不存在。
-      - name: Verify versions, paths, lint, types, contracts, unit tests and production bundle
+      # 架构分层同理由本地门禁搬到 PR 主路径：反向依赖与依赖环不会让任何测试变红。
+      - name: Verify versions, paths, layering, lint, types, contracts, unit tests and production bundle
         run: |
           npm run version:check
+          npm run test:version-bump
           npm run icons:check
           npm run test:icons
           npm run check:paths
-          npm run typecheck
-          npm run lint
-          npm run test:frontend
-          npm run test:unit
-          npm run test:release-manifest
-          npm run test:release-security
-          npm run build:web
-          node scripts/check-bundle-budget.mjs
+          npm run check:architecture
+          npm run test:architecture
+
+      # 三条棘轮此前只在本地 `npm run check` 里跑。棘轮的全部价值在于「没人能绕过」，
+      # 而合并门槛是 CI：只在本地跑的棘轮，一个 --no-verify 或一台没配 hooks 的机器就绕过了。
+      - name: Verify copy, unused-export and sensitive-term ratchets
+        run: |
+          npm run check:copy
+          npm run test:copy
+          npm run check:exports
+          npm run test:exports
+          npm run check:sensitive
+          npm run check:tokens
+          npm run test:tokens
+          npm run check:tauri-commands
+          npm run test:tauri-commands
+
+      # 判据自己的测试。判据坏掉时不会让任何产品测试变红，只有它自己的测试能发现；
+      # 三条此前只在本机跑，等于「判据会不会静默失效」没人验证。
+      - name: Verify judge tests for paths, workflows and tracked files
+        run: |
+          npm run test:paths
+          npm run test:workflows
+          npm run test:tracked-files
+          npm run test:native:contract
+
+      # 中文提交主题的可执行判据：此前只在 CI 里调用脚本本身，脚本改坏没人拦。
+      - name: Verify commit subject rule
+        run: npm run test:commit-message
+
+      # 版本身份是发布关键路径：六个位置必须与根 package.json 一致，判据本身也要有测试。
+      - name: Verify version consistency rule
+        run: npm run test:version
+
+      # 发布前最后一道核验（凭据/内网地址不得进产物）也要有自己的测试。
+      - name: Verify release artifact scan rule
+        run: npm run test:release-artifact
+
+      # Android 小组件预览图与 targetCell 的对齐规则也要有自己的测试；
+      # 规则本身（预览图存在、尺寸与 targetCell 匹配）也要真的跑一遍。
+      - name: Verify Android widget preview contract
+        run: |
+          npm run test:widget-previews
+          npm run check:android:widget-previews
+
+      # 发布前置判据是阻断性的：tag/干净 checkout/密钥/三平台签名材料，规则本身也要有测试。
+      - name: Verify release readiness rule
+        run: npm run test:release-readiness
+
+      # 以下 8 条曾因 YAML 折叠而**从未执行**：它们被写成了 `run:` 的续行，
+      # 于是全被当成参数传给了上一条 npm 脚本，步骤名与「全绿」结论一起说谎。
+      # 拆成独立步骤后 CI 页面能逐条看到结果；写法本身由下一步守住。
+      - name: Verify release manifest rule
+        run: npm run test:release-manifest
+
+      # 此前这一条只在注释里被提到（「写法本身由 npm run check:workflows 守住」），
+      # 但步骤本身从未存在——注释声称的守卫并不存在，这正是该判据要消灭的东西。
+      - name: Verify workflow run syntax
+        run: npm run check:workflows
+
+      - name: Verify release security rules
+        run: npm run test:release-security
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Frontend contracts
+        run: npm run test:frontend
+
+      - name: Frontend unit tests
+        run: npm run test:unit
+
+      - name: Frontend production build
+        run: npm run build:web
+
+      - name: Chart bundle budget
+        run: node scripts/check-bundle-budget.mjs
 
       # 今日/本周/本月按本地零点切分是本项目的高频事故区（跨时区丢数、月末截断）。
       # 在两个远离 UTC、且带非整点偏移的时区下重跑单测与契约，避免只在 UTC runner
@@ -197,7 +271,7 @@ jobs:
       - name: Reject every Rust warning
         env:
           RUSTFLAGS: '--check-cfg=cfg(feature,values("cargo-clippy"))'
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Run Cargo tests
         run: cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
@@ -246,7 +320,7 @@ jobs:
       - name: Reject every Rust warning on Windows
         env:
           RUSTFLAGS: '--check-cfg=cfg(feature,values("cargo-clippy"))'
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Run Cargo tests on Windows
         run: cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1

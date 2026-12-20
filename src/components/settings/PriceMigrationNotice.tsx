@@ -6,6 +6,7 @@ import type {
   PriceMigrationClearedModel,
   PriceMigrationNotice as PriceMigrationNoticeData,
 } from '../../types';
+import { isRecord } from '../../utils/typeGuards';
 import { formatLocalDateTime } from '../../utils/format';
 import '../../styles/price-migration-notice.css';
 import { localized, t, useLang } from '../../i18n';
@@ -19,10 +20,6 @@ const FIELD_LABELS: Record<string, string> = localized({
 
 /** Price changes listed before 「显示全部」. */
 const VISIBLE_CHANGES = 5;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);

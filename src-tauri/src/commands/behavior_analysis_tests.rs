@@ -159,16 +159,10 @@ fn query(start: &str, end: &str, timezone: &str) -> LocalStatsQuery {
     LocalStatsQuery {
         range: "custom".to_string(),
         timezone: timezone.to_string(),
-        machines: None,
-        machine: None,
-        tools: None,
-        tool: None,
-        models: None,
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
         start: Some(start.to_string()),
         end: Some(end.to_string()),
+        ..Default::default()
     }
 }
 

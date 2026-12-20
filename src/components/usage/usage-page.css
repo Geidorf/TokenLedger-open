@@ -13,7 +13,6 @@
   border: 0;
 }
 .usage-flex { flex: 1; }
-.usage-faint { color: var(--color-text-faint); }
 
 /* 子页面板：首行是统一工具栏，紧随其后是 AI 账本洞察横幅与主视图。 */
 .usage-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -81,10 +80,6 @@
 .usage-conclusion b { color: var(--color-text-primary); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 .usage-conclusion b.is-up { color: var(--color-warning-text); }
 
-.usage-body { display: grid; gap: 12px; }
-.usage-card { border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-bg-panel); box-shadow: var(--shadow-card); }
-.usage-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px; color: var(--color-text-tertiary); font-size: var(--font-size-sm); }
-
 .usage-btn {
   display: inline-flex;
   align-items: center;
@@ -97,21 +92,25 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-medium);
-  transition: all var(--motion-hover) var(--ease-out-quart);
+  transition:
+    background-color var(--motion-hover) var(--ease-out-quart),
+    border-color var(--motion-hover) var(--ease-out-quart),
+    color var(--motion-hover) var(--ease-out-quart),
+    transform var(--motion-press) var(--ease-out-quart);
 }
 .usage-btn:hover:not(:disabled) {
   border-color: var(--color-border-strong);
   background: var(--color-bg-hover-mid);
   color: var(--color-text-primary);
 }
+.usage-btn:active:not(:disabled) { transform: scale(0.97); }
 .usage-btn:disabled { opacity: 0.6; cursor: default; }
-.usage-more { justify-self: center; }
 
 /* 统一按维度拆分（Split by）：维度与指标两组分段、可点选的排行，选中项让其他维度与热力图收窄。 */
 .usage-split { display: grid; gap: 12px; }
 .usage-split-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .usage-split-head .panel-title { margin-right: auto; }
-.usage-split-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.usage-split-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--color-text-secondary); font-size: var(--font-size-sm); animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
 .usage-split-focus b { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
 .usage-split-note { margin: 0; color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 .usage-split-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -130,9 +129,15 @@
   font-size: var(--font-size-md);
   text-align: left;
   font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--motion-hover) var(--ease-out-quart),
+    border-color var(--motion-hover) var(--ease-out-quart),
+    color var(--motion-hover) var(--ease-out-quart),
+    transform var(--motion-press) var(--ease-out-quart);
 }
 .usage-split-pick:hover { background: var(--color-bg-hover-soft); color: var(--color-text-primary); }
-.usage-split-pick[aria-pressed="true"] { border-color: var(--color-primary-soft-border); background: var(--color-primary-soft-bg); color: var(--color-text-primary); }
+.usage-split-pick:active:not(:disabled) { transform: scale(0.99); }
+.usage-split-pick[aria-pressed="true"] { border-color: var(--color-primary-soft-border); background: var(--color-primary-soft-bg); color: var(--color-text-primary); box-shadow: inset 3px 0 0 var(--color-primary); }
 .usage-split-pick:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .usage-split-name { display: inline-flex; min-width: 0; align-items: center; gap: 7px; font-weight: var(--weight-medium); color: var(--color-text-primary); }
 .usage-split-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

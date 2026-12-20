@@ -1,4 +1,5 @@
 import type { CardTools } from './cardModel';
+import { t } from '../../i18n';
 
 /**
  * 8px 工具构成条 + 图例（T10.192，方案 §6.3、§6.4）。颜色只表达工具身份（配色 B，共用槽位表），
@@ -9,13 +10,13 @@ export function ToolComposition({ tools, loading }: { tools: CardTools | null; l
     return (
       <div className="wl-tools is-empty">
         <div className="wl-tools-bar" aria-hidden="true" />
-        <p className="wl-legend-empty">{loading ? '' : '这个范围还没有工具用量'}</p>
+        <p className="wl-legend-empty">{loading ? '' : t('widget.toolEmpty')}</p>
       </div>
     );
   }
   const parts = [
     ...tools.items.map((item) => ({ key: item.id, share: item.share, color: item.color })),
-    ...(tools.other ? [{ key: '其他', share: tools.other.share, color: 'var(--wl-other)' }] : []),
+    ...(tools.other ? [{ key: t('widget.toolOther'), share: tools.other.share, color: 'var(--wl-other)' }] : []),
   ];
   return (
     <div className="wl-tools">
@@ -25,7 +26,7 @@ export function ToolComposition({ tools, loading }: { tools: CardTools | null; l
           <i key={part.key} style={{ flexGrow: part.share * 1000, background: part.color }} />
         ))}
       </div>
-      <ul className="wl-legend" aria-label="工具构成（有效 Token 份额）">
+      <ul className="wl-legend" aria-label={t('widget.toolCompositionAria')}>
         {tools.items.map((item) => (
           <li key={item.id}>
             <i style={{ background: item.color }} aria-hidden="true" />
@@ -36,7 +37,7 @@ export function ToolComposition({ tools, loading }: { tools: CardTools | null; l
         {tools.other && (
           <li>
             <i style={{ background: 'var(--wl-other)' }} aria-hidden="true" />
-            <span className="wl-legend-name">其他</span>
+            <span className="wl-legend-name">{t('widget.toolOther')}</span>
             <span className="wl-legend-share">{` ${tools.other.percent}`}</span>
           </li>
         )}

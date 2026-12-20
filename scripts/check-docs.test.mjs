@@ -10,6 +10,7 @@ import {
   findUnindexedPending,
   parseTaskTable,
   selectLogSha,
+  checkLogs,
 } from './check-docs.mjs';
 
 function row(overrides = {}) {
@@ -36,6 +37,12 @@ function archivableRow(overrides = {}) {
   };
 }
 
+test('日志目录不存在时必须返回 false，不能声称核过', () => {
+  // docs/task-logs/ 已随协作流程归档而不再存在；checkLogs 整项跳过。
+  // 它必须返回 false 让调用方如实说明——ADR-ARCH-517 之前门禁输出仍写「任务日志双向一致」，
+  // 等于声称核了没核的事。
+  assert.equal(checkLogs(new Set(['T99.1'])), false);
+});
 test('archived rows share main-table ID, duplicate and acceptance validation', () => {
   const findings = [];
   const options = {

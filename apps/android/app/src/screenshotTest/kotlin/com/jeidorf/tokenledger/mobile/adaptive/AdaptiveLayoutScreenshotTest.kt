@@ -40,61 +40,65 @@ private fun AdaptivePage(
 }
 
 @PreviewTest
-@Preview(name = "Tablet landscape overview dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Tablet landscape overview dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun TabletLandscapeOverviewDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark)
 
 @PreviewTest
-@Preview(name = "Tablet landscape overview light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Tablet landscape overview light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7, locale = "zh-rCN")
 @Composable
 fun TabletLandscapeOverviewLightScreenshot() = AdaptivePage(LedgerAppearance.Light)
 
 @PreviewTest
-@Preview(name = "Tablet landscape trend light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Tablet landscape trend light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7, locale = "zh-rCN")
 @Composable
 fun TabletLandscapeTrendLightScreenshot() = AdaptivePage(LedgerAppearance.Light, insightPane = InsightPane.Trend)
 
 @PreviewTest
-@Preview(name = "Tablet landscape requests dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Tablet landscape requests dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun TabletLandscapeRequestsDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark, insightPane = InsightPane.Details)
 
 @PreviewTest
-@Preview(name = "Tablet landscape routing dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Tablet landscape routing dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C,
+    locale = "zh-rCN"
+)
 @Composable
 fun TabletLandscapeRoutingDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark, MobileDestination.Routing)
 
 @PreviewTest
-@Preview(name = "Tablet landscape quota light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Tablet landscape quota light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7, locale = "zh-rCN")
 @Composable
 fun TabletLandscapeQuotaLightScreenshot() = AdaptivePage(LedgerAppearance.Light, MobileDestination.Quota)
 
 @PreviewTest
-@Preview(name = "Tablet landscape me dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Tablet landscape me dark", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun TabletLandscapeMeDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark, MobileDestination.Me)
 
 @PreviewTest
-@Preview(name = "Tablet landscape me standby light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Tablet landscape me standby light", device = TABLET_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7, locale = "zh-rCN")
 @Composable
 fun TabletLandscapeMeStandbyLightScreenshot() = AdaptivePage(LedgerAppearance.Light, MobileDestination.Me, mePage = V2MePage.Standby)
 
 @PreviewTest
-@Preview(name = "Tablet portrait overview light", device = TABLET_PORTRAIT, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Tablet portrait overview light", device = TABLET_PORTRAIT, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7, locale = "zh-rCN")
 @Composable
 fun TabletPortraitOverviewLightScreenshot() = AdaptivePage(LedgerAppearance.Light)
 
 @PreviewTest
-@Preview(name = "Foldable inner overview dark", device = FOLDABLE_INNER, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Foldable inner overview dark", device = FOLDABLE_INNER, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun FoldableInnerOverviewDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark)
 
 @PreviewTest
-@Preview(name = "Phone landscape overview dark", device = PHONE_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Phone landscape overview dark", device = PHONE_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun PhoneLandscapeOverviewDarkScreenshot() = AdaptivePage(LedgerAppearance.Dark)
 
 @PreviewTest
-@Preview(name = "Phone landscape routing light", device = PHONE_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Phone landscape routing light", device = PHONE_LANDSCAPE, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7,
+    locale = "zh-rCN"
+)
 @Composable
 fun PhoneLandscapeRoutingLightScreenshot() = AdaptivePage(LedgerAppearance.Light, MobileDestination.Routing)

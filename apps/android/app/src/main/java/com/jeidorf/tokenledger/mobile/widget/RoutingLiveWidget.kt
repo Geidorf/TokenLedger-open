@@ -57,6 +57,8 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingNodeState
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 「实时路由」桌面小组件（4×3，最小 4×2）：上面一帧路由图（Agent → 网关 → 供应商/模型，10 分钟内的
@@ -128,8 +130,10 @@ private fun RoutingLiveBody(state: RoutingLiveWidgetState, theme: WidgetThemeMod
     val colors = rememberWidgetColors(theme)
     val size = LocalSize.current
     val fontScale = LocalContext.current.resources.configuration.fontScale
-    val view = (state as? RoutingLiveWidgetState.Ready)?.let { routingLiveView(it.snapshot, nowEpochMs) }
-    val description = view?.let(::routingLiveAccessibility) ?: "实时路由；需要登录；双击打开 TokenLedger"
+    val liveLook = ResourceTextLookup(LocalContext.current.resources)
+    val view = (state as? RoutingLiveWidgetState.Ready)?.let { routingLiveView(it.snapshot, nowEpochMs, liveLook) }
+    val description = view?.let { routingLiveAccessibility(it, liveLook) }
+        ?: liveLook.text(R.string.routing_live_a11y_signed_out)
     CompositionLocalProvider(LocalWidgetColors provides colors) {
         Box(
             GlanceModifier.fillMaxSize()
@@ -146,8 +150,14 @@ private fun RoutingLiveBody(state: RoutingLiveWidgetState, theme: WidgetThemeMod
         ) {
             val plan = routingLiveLayout(size.width.value, size.height.value, fontScale)
             when {
-                view == null -> LiveCenterMessage("! 需要登录", "打开 TokenLedger 登录后显示实时路由")
-                !plan.sufficient -> LiveCenterMessage("尺寸不足", "请放大以显示实时路由")
+                view == null -> LiveCenterMessage(
+                    liveLook.text(R.string.widget_center_need_login_title),
+                    liveLook.text(R.string.routing_live_empty_signed_out)
+                )
+                !plan.sufficient -> LiveCenterMessage(
+                    liveLook.text(R.string.widget_need_larger),
+                    liveLook.text(R.string.routing_live_empty_too_small)
+                )
                 else -> RoutingLiveCard(view, plan, colors)
             }
         }
@@ -156,6 +166,7 @@ private fun RoutingLiveBody(state: RoutingLiveWidgetState, theme: WidgetThemeMod
 
 @Composable
 private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colors: WidgetColors) {
+    val liveLook = ResourceTextLookup(LocalContext.current.resources)
     val context = LocalContext.current
     val size = LocalSize.current
     Column(GlanceModifier.fillMaxSize()) {
@@ -163,7 +174,7 @@ private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colo
             GlanceModifier.fillMaxWidth().height(plan.headerHeightDp.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LiveText("实时路由", colors.text, 12.sp, FontWeight.Bold)
+            LiveText(liveLook.text(R.string.routing_live_title), colors.text, 12.sp, FontWeight.Bold)
             Spacer(GlanceModifier.width(8.dp))
             Box(GlanceModifier.size(6.dp).cornerRadius(4.dp).background(liveToneColor(colors, view.statusTone))) {}
             Spacer(GlanceModifier.width(4.dp))
@@ -177,8 +188,11 @@ private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colo
         if (plan.showFrame && view.agents != null) {
             val density = context.resources.displayMetrics.density
             val widthDp = WidgetMetrics.innerWidthDp(size.width.value)
-            val bitmap = remember(view, plan.frameHeightDp, widthDp, colors.night, density) {
-                RoutingLiveFrameRenderer.render(view, widthDp, plan.frameHeightDp, density, colors.night)
+            val gatewayLabel = liveLook.text(R.string.routing_hub_gateway)
+            val bitmap = remember(view, plan.frameHeightDp, widthDp, colors.night, density, gatewayLabel) {
+                RoutingLiveFrameRenderer.render(
+                    view, widthDp, plan.frameHeightDp, density, colors.night, gatewayLabel
+                )
             }
             Image(
                 ImageProvider(bitmap), contentDescription = null,
@@ -187,7 +201,7 @@ private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colo
             )
         }
         if (view.rows.isEmpty()) {
-            LiveText(view.emptyText ?: "暂无请求", colors.muted, 11.sp, maxLines = 2,
+            LiveText(view.emptyText ?: liveLook.text(R.string.routing_live_empty_no_requests), colors.muted, 11.sp, maxLines = 2,
                 modifier = GlanceModifier.fillMaxWidth().padding(top = 4.dp))
         } else {
             view.rows.take(plan.rowCount).forEach { row -> RoutingLiveRowLine(row, plan.rowHeightDp, colors) }
@@ -197,6 +211,7 @@ private fun RoutingLiveCard(view: RoutingLiveView, plan: RoutingLiveLayout, colo
 
 @Composable
 private fun RoutingLiveRowLine(row: RoutingLiveRow, heightDp: Float, colors: WidgetColors) {
+    val liveLook = ResourceTextLookup(LocalContext.current.resources)
     Row(
         GlanceModifier.fillMaxWidth().height(heightDp.dp).semantics { contentDescription = row.accessibility },
         verticalAlignment = Alignment.CenterVertically
@@ -209,7 +224,7 @@ private fun RoutingLiveRowLine(row: RoutingLiveRow, heightDp: Float, colors: Wid
             11.sp, FontWeight.Medium, modifier = GlanceModifier.defaultWeight()
         )
         if (row.rerouted) {
-            LiveText("已切换", colors.amber, 10.sp)
+            LiveText(liveLook.text(R.string.routing_rerouted_badge), colors.amber, 10.sp)
             Spacer(GlanceModifier.width(6.dp))
         }
         LiveText(row.ago, colors.muted, 10.sp, align = TextAlign.End)
@@ -261,16 +276,23 @@ private fun liveToneColor(colors: WidgetColors, tone: WidgetRoutingTone): ColorP
  * 位图按实际像素尺寸画，避免 Launcher 拉伸后文字发虚。
  */
 internal object RoutingLiveFrameRenderer {
-    fun render(view: RoutingLiveView, widthDp: Float, heightDp: Float, density: Float, night: Boolean): Bitmap {
+    fun render(
+        view: RoutingLiveView,
+        widthDp: Float,
+        heightDp: Float,
+        density: Float,
+        night: Boolean,
+        gatewayLabel: String
+    ): Bitmap {
         val scale = density.coerceIn(1f, 3f)
         val width = (widthDp * scale).toInt().coerceAtLeast(1)
         val height = (heightDp * scale).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        draw(Canvas(bitmap), view, scale, night)
+        draw(Canvas(bitmap), view, scale, night, gatewayLabel)
         return bitmap
     }
 
-    fun draw(canvas: Canvas, view: RoutingLiveView, scale: Float, night: Boolean) {
+    fun draw(canvas: Canvas, view: RoutingLiveView, scale: Float, night: Boolean, gatewayLabel: String) {
         val tokens = if (night) LedgerPalettes.Dark else LedgerPalettes.Light
         fun dp(value: Float) = value * scale
         val width = canvas.width.toFloat()
@@ -339,7 +361,7 @@ internal object RoutingLiveFrameRenderer {
         text.color = tokens.text.toArgb()
         text.textSize = dp(8f)
         text.isFakeBoldText = true
-        drawCentered(canvas, text, "网关", hubX, hubY, hubRadius * 2f - dp(2f))
+        drawCentered(canvas, text, gatewayLabel, hubX, hubY, hubRadius * 2f - dp(2f))
 
         // 节点。
         val rect = RectF()

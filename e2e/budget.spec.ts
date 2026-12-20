@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, expectNoHorizontalOverflow, openPage, test, type IpcFixture } from './fixtures';
-import type { BudgetRule, BudgetStatus, BudgetStatusReport } from '../src/hooks/useBudget';
+import type { BudgetRule, BudgetStatus, BudgetStatusReport } from '../src/utils/contracts/budget';
 
 // 设置 › 预算提醒：新增一条预算后列表显示用量进度，保存的是规范化后的规则。
 test.describe('设置：预算提醒', () => {
@@ -22,8 +22,27 @@ test.describe('设置：预算提醒', () => {
 
     await page.getByRole('button', { name: '停用' }).click();
     await expect(page.locator('.budget-rule')).toHaveAttribute('data-enabled', 'false');
+    const savesBeforeDelete = (await ipc.calls('set_budget_settings')).length;
+
+    // 首击「删除」只展开行内确认，不触发写入，并将焦点落到「取消」
     await page.getByRole('button', { name: /^删除 / }).click();
+    await expect(page.getByRole('button', { name: /^确认删除 / })).toBeVisible();
+    await expect(page.getByRole('button', { name: '取消' })).toBeFocused();
+    expect((await ipc.calls('set_budget_settings')).length).toBe(savesBeforeDelete);
+
+    // 点击「取消」退出确认，无写入且规则保留、焦点回到「删除」按钮
+    await page.getByRole('button', { name: '取消' }).click();
+    await expect(page.getByRole('button', { name: /^确认删除 / })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^删除 / })).toBeFocused();
+    await expect(page.locator('.budget-rule')).toHaveCount(1);
+    expect((await ipc.calls('set_budget_settings')).length).toBe(savesBeforeDelete);
+
+    // 再次点击「删除」并确认后真正删除（写入次数恰好 +1），列表为空且焦点落在区域内稳定控件
+    await page.getByRole('button', { name: /^删除 / }).click();
+    await page.getByRole('button', { name: /^确认删除 / }).click();
     await expect(page.getByText('还没有预算')).toBeVisible();
+    await expect(page.getByLabel('预算周期')).toBeFocused();
+    expect((await ipc.calls('set_budget_settings')).length).toBe(savesBeforeDelete + 1);
   });
 
   test('按 Agent 设 Token 预算时给出本月出现过的 Agent 作为建议；窄窗不横向滚动', async ({ page }) => {
@@ -78,7 +97,11 @@ async function configureOverview(ipc: IpcFixture, rules = [OVERVIEW_RULE], statu
 
 async function openBudgetOverview(page: Page, lang: 'zh' | 'en' = 'zh') {
   await openPage(page, 'dashboard', `?lang=${lang}`);
-  await page.getByRole('radiogroup', { name: '概览布局' }).getByRole('radio', { name: '省钱', exact: true }).click();
+  // 定位器必须跟着 `?lang=` 走：这里原先写死中文，英文用例在 radiogroup 上等到超时。
+  const labels = lang === 'en'
+    ? { group: 'Overview layout', preset: 'Thrifty' }
+    : { group: '概览布局', preset: '省钱' };
+  await page.getByRole('radiogroup', { name: labels.group }).getByRole('radio', { name: labels.preset, exact: true }).click();
   const card = page.locator('.budget-overview-card');
   await expect(card).toBeVisible();
   return card;

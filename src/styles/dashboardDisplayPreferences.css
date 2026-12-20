@@ -23,6 +23,7 @@
 .dashboard-preference-move button:not(:disabled):hover { color: var(--color-primary); background: var(--color-bg-subtle); border-radius: 8px; }
 .dashboard-preference-move svg { width: 17px; height: 17px; }
 .dashboard-preferences-empty { margin: 0; color: var(--color-text-secondary); font-size: 13px; }
-.dashboard-preferences-footer { display: flex; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--color-border); background: var(--color-bg-panel); }
+.dashboard-preferences-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--color-border); background: var(--color-bg-panel); }
+.dashboard-preferences-reset-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
 .dashboard-preference-module { display: grid; gap: var(--space-6); }
 @media (max-width: 420px) { .dashboard-preferences-dialog { width: calc(100vw - 16px); padding: 16px; } }

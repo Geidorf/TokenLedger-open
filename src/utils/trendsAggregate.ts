@@ -23,6 +23,9 @@ export function trendBucketTokens(point: TrendPoint | null | undefined): number 
 export function trendBucketKind(date: string | null | undefined): TrendBucketKind | null {
   if (typeof date !== 'string' || date === '') return null;
   if (/^(?:[01]\d|2[0-3]):00$/.test(date)) return 'hour';
+  // 历史本地年桶的 `5M` / `5月` 写法：**契约要求读者继续接受**（`dashboard-stats-v2.md`
+  // 的 trends 段，「迁移期读者仍须接受历史本地年桶 M/M月」）。当前没有生产者，但删掉就
+  // 等于把历史快照的月桶判成未知粒度——看起来像死代码，实际是兼容窗口。
   if (/^(?:0?[1-9]|1[0-2])(?:月|M)$/.test(date)) return 'month';
   if (/^\d{4}-(?:0[1-9]|1[0-2])$/.test(date)) return 'month';
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {

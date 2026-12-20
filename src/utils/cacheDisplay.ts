@@ -1,4 +1,5 @@
 import type { MessageKey } from '../i18n';
+import { formatEstimatedUsd } from './format';
 
 export interface CacheMetricSource {
   cachedTokens: number;
@@ -18,17 +19,24 @@ export type CacheBreakdown =
       total: number;
     };
 
+export type CacheMetricKind = 'read' | 'write' | 'total';
+
 export interface CacheDetailMetric {
-  label: '缓存读取' | '缓存写入' | '缓存合计';
+  kind: CacheMetricKind;
   tokens: number;
 }
 
-/** Message keys for `CacheDetailMetric.label`, which stays the stable Chinese id. */
-export const CACHE_METRIC_LABEL_KEY = {
-  '缓存读取': 'logs.cache.read',
-  '缓存写入': 'logs.cache.write',
-  '缓存合计': 'logs.cache.total',
-} as const satisfies Record<CacheDetailMetric['label'], MessageKey>;
+/**
+ * 每个指标种类的词表键。
+ *
+ * 此前这里的中文同时充当**类型值**与**词表键**（`label: '缓存读取'`），于是改措辞就改类型。现在
+ * `kind` 是稳定标识，措辞只在这一张表里。
+ */
+export const CACHE_METRIC_LABEL_KEY: Record<CacheMetricKind, MessageKey> = {
+  read: 'logs.cache.read',
+  write: 'logs.cache.write',
+  total: 'logs.cache.total',
+};
 
 /**
  * Preserve unknown read/write provenance without turning it into an empty UI.
@@ -64,9 +72,20 @@ export function cacheDetailMetrics(source: CacheMetricSource): CacheDetailMetric
   const breakdown = resolveCacheBreakdown(source);
   if (breakdown.kind === 'split') {
     return [
-      { label: '缓存读取', tokens: breakdown.read },
-      { label: '缓存写入', tokens: breakdown.write },
+      { kind: 'read', tokens: breakdown.read },
+      { kind: 'write', tokens: breakdown.write },
     ];
   }
-  return [{ label: '缓存合计', tokens: breakdown.total }];
+  return [{ kind: 'total', tokens: breakdown.total }];
+}
+
+/**
+ * 净节省可为负；费用格式化仍保持只接受非负值的原契约。
+ *
+ * 非有限值时返回调用方给的 [unavailable] 文案——纯格式化函数不该知道界面语言。
+ */
+export function formatCacheNetSavedUsd(value: number, unavailable: string): string {
+  if (!Number.isFinite(value)) return unavailable;
+  if (value >= 0) return formatEstimatedUsd(value);
+  return value > -0.01 ? '−<$0.01' : `≈−${formatEstimatedUsd(-value).slice(1)}`;
 }

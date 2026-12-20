@@ -19,12 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -126,10 +126,12 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RetainedDataHolder
 import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2DashboardTopStatusText
+import com.jeidorf.tokenledger.mobile.ui.foundation.render
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.hero.V2HeroCard
 import com.jeidorf.tokenledger.mobile.ui.hero.hasEmptyUsageFilter
+import com.jeidorf.tokenledger.mobile.ui.hero.render as renderUsageCaption
 import com.jeidorf.tokenledger.mobile.ui.hero.usageStatusCaption
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
@@ -168,6 +170,11 @@ import com.jeidorf.tokenledger.mobile.ui.sources.V2ToolDistributionCard
 import com.jeidorf.tokenledger.mobile.ui.trend.V2TrendInsightCard
 import com.jeidorf.tokenledger.mobile.widget.TokenLedgerWidget
 import kotlinx.coroutines.launch
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.R
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.CalendarNotice
+import com.jeidorf.tokenledger.mobile.calendarNoticeRes
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -410,15 +417,25 @@ internal fun LedgerDashboardV2Screen(
                     // 数据还没到时退回查询里的 DashboardEntity（只有 kind/id，没有 label）。
                     val entityDescriptor = displayedData?.entityDashboard?.entity
                     val entityKind = entityDescriptor?.kind ?: state.entity?.kind
-                    val entityLabel = entityDescriptor?.label ?: state.entity?.id ?: "来源下钻"
-                    val querySummary = dashboardQuerySummary(state.query)
+                    val entityLabel = entityDescriptor?.label ?: state.entity?.id
+                        ?: stringResource(R.string.entity_drill_down)
+                    val querySummary = dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources))
                     // 用量汇总的旧帧不能被误认为路由或额度的刷新状态。
                     val showUsageStatus = !showSettings && (entityMode || destination == MobileDestination.Usage)
-                    val usageStatus = if (showUsageStatus) v2DashboardTopStatusText(state, displayedData) else null
+                    val usageStatus = if (showUsageStatus) {
+                        v2TopStatus(state, displayedData)?.render(LocalContext.current.resources)
+                    } else {
+                        null
+                    }
+                    val statusResources = LocalContext.current.resources
                     V2TopBar(
                         palette = palette,
                         title = v2TopBarTitle(
-                            showSettings, entityMode, destination, entityLabel
+                            showSettings,
+                            entityMode,
+                            destination,
+                            entityLabel,
+                            ResourceTextLookup(LocalContext.current.resources)
                         ),
                         subtitle = v2TopBarSubtitle(
                             showSettings, entityMode, destination, entityKind, entityLabel, querySummary
@@ -426,11 +443,16 @@ internal fun LedgerDashboardV2Screen(
                         compact = layoutMode == DashboardLayoutMode.Compact,
                         loading = state.dashboardLoading,
                         statusText = if (state.dashboardLoading && displayedData != null && usageStatus != null) {
-                            "$usageStatus，仍是上次结果"
-                        } else usageStatus,
+                            statusResources.getString(R.string.top_status_still_previous, usageStatus)
+                        } else {
+                            usageStatus
+                        },
                         statusCaption = usageStatusCaption(
-                            state, displayedData, usageStatus, layoutMode == DashboardLayoutMode.Compact
-                        ),
+                            state,
+                            displayedData,
+                            usageStatus,
+                            layoutMode == DashboardLayoutMode.Compact
+                        )?.renderUsageCaption(statusResources),
                         showRefreshProgress = showUsageStatus && state.dashboardLoading && displayedData != null,
                         showBack = showSettings || entityMode,
                         onBack = { if (showSettings) showSettings = false else onBack() },
@@ -696,12 +718,6 @@ internal fun V2DestinationContent(
         // 双栏时左栏固定是「我的」根页，待机屏的列表状态归右栏。
         MobileDestination.Me -> if (mePage == V2MePage.Root || twoPane) widgetListState else meStandbyListState
     }
-    // 点具体报表入口直达该内容；普通页签仍保留用户原来的指标和阅读位置。
-    val openSummaryReport: (InsightPane) -> Unit = { pane ->
-        if (pane == InsightPane.Trend) trendMetric = ReportMetricMode.Tokens
-        listStateFor(MobileDestination.Usage, pane).requestScrollToItem(0)
-        onOpenInsights(pane)
-    }
     val revealMotion = ledgerMotionEnabled(palette.isEInk)
     val revealDensity = LocalDensity.current
 
@@ -726,14 +742,26 @@ internal fun V2DestinationContent(
             palette, destination, insightPane, state.query, state.dayReviewReturn != null,
             onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
         ) {
-            V2FullState(palette, "看板暂时不可用", state.userVisibleError.orEmpty(), "重试", onRefresh)
+            V2FullState(
+                palette,
+                stringResource(R.string.dashboard_unavailable),
+                state.userVisibleError(LocalContext.current.resources).orEmpty(),
+                stringResource(R.string.common_retry),
+                onRefresh
+            )
         }
         stats == null && !routingIndependent -> V2DestinationStateShell(
             palette, destination, insightPane, state.query, state.dayReviewReturn != null,
             onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
         ) {
             if (state.hasActiveFilters) {
-                V2FullState(palette, "没有匹配的记录", "清除关键词和筛选，保留当前日期范围。", "清除筛选", onClearFilters)
+                V2FullState(
+                    palette,
+                    stringResource(R.string.dashboard_no_match_title),
+                    stringResource(R.string.dashboard_no_match_body),
+                    stringResource(R.string.dashboard_clear_filters),
+                    onClearFilters
+                )
             } else {
                 Box(Modifier.fillMaxSize().padding(14.dp)) {
                     V2NoDesktopDataState(palette, destination == MobileDestination.Quota, onRefresh, state.dashboardLoading)
@@ -753,10 +781,7 @@ internal fun V2DestinationContent(
                 ) + slideInVertically(
                     ledgerTween(LedgerMotion.EMPHASIZED_MILLIS, revealMotion, easing = LedgerEasing.EaseOutExpo)
                 ) { with(revealDensity) { LedgerMotion.ENTER_OFFSET.roundToPx() } }
-                // 90ms 没有单独命名的 LedgerMotion 常量：字面量出自 design §5 同一条 EMPHASIZED
-                // 规则里「旧页 90ms 淡出」那半句，和 ENTER_OFFSET/EMPHASIZED_MILLIS 同一处出处，
-                // 不是另起的数字。
-                val exit = fadeOut(ledgerTween(90, revealMotion))
+                val exit = fadeOut(ledgerTween(LedgerMotion.EXIT_MILLIS, revealMotion))
                 enter togetherWith exit
             },
             label = "destinationReveal"
@@ -795,7 +820,7 @@ internal fun V2DestinationContent(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item(key = "companion-eyebrow", contentType = "eyebrow") {
-                            V2PaneEyebrow(palette, companionPane.label)
+                            V2PaneEyebrow(palette, stringResource(companionPane.labelRes))
                         }
                         v2InsightsItems(
                             palette,
@@ -860,13 +885,12 @@ internal fun V2DestinationContent(
                                 onRangeChange,
                                 onTokenDisplayModeChange,
                                 onFilter,
-                                onInsightPaneChange,
-                                openSummaryReport,
-                                onSearchChange,
-                                onClearFilters,
+                                onOpenInsights,
                                 onOpenQuota,
                                 onOpenTool,
                                 onRequestCustomRange,
+                                onSearchChange,
+                                onClearFilters,
                                 onRefresh,
                                 // 双栏时右栏就是完整的来源，左栏不再重复「主要来源」前几名。
                                 showSources = companionPane != InsightPane.Sources
@@ -937,7 +961,7 @@ internal fun V2DestinationStateShell(
                         TextButton(
                             onClick = onReturnFromDay,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("返回原查询与复盘") }
+                        ) { Text(stringResource(R.string.dashboard_back_to_overview)) }
                     }
                 }
             }
@@ -961,18 +985,17 @@ internal fun LazyListScope.v2OverviewItems(
     onRangeChange: (RangeKey) -> Unit,
     onTokenDisplayModeChange: (TokenDisplayMode) -> Unit,
     onFilter: () -> Unit,
-    onInsightPaneChange: (InsightPane) -> Unit,
     onOpenInsights: (InsightPane) -> Unit,
-    onSearchChange: (String?) -> Unit,
-    onClearFilters: () -> Unit,
     onOpenQuota: () -> Unit,
     onOpenTool: (String) -> Unit,
     onRequestCustomRange: () -> Unit,
+    onSearchChange: (String?) -> Unit = {},
+    onClearFilters: () -> Unit = {},
     onRefresh: () -> Unit = {},
     showSources: Boolean = true
 ) {
     item(key = "overview-tabs", contentType = "controls") {
-        V2InsightStrip(palette, InsightPane.Overview, onInsightPaneChange)
+        V2InsightStrip(palette, InsightPane.Overview, onOpenInsights)
     }
     item(key = "overview-range", contentType = "controls") {
         V2GlobalRangeControl(palette, state.query, onRangeChange, onRequestCustomRange)
@@ -994,15 +1017,24 @@ internal fun LazyListScope.v2OverviewItems(
             V2EmptyState(
                 palette = palette,
                 icon = Icons.Default.FilterAltOff,
-                title = "没有匹配的记录",
-                body = when {
-                    hasSearch && facets -> "先移除搜索词，保留设备、工具和模型筛选。"
-                    hasSearch -> "试试移除搜索词，或在上方扩大日期范围。"
-                    else -> "试试减少筛选条件，或在上方扩大日期范围。"
+                title = stringResource(R.string.dashboard_no_match_title),
+                body = stringResource(
+                    when {
+                        hasSearch && facets -> R.string.dashboard_empty_filter_search_and_facets
+                        hasSearch -> R.string.dashboard_empty_filter_search
+                        else -> R.string.dashboard_empty_filter_facets
+                    }
+                ),
+                primary = if (hasSearch) {
+                    V2EmptyAction(stringResource(R.string.dashboard_remove_search)) { onSearchChange(null) }
+                } else {
+                    V2EmptyAction(stringResource(R.string.dashboard_adjust_filters), onClick = onFilter)
                 },
-                primary = if (hasSearch) V2EmptyAction("移除搜索词") { onSearchChange(null) }
-                    else V2EmptyAction("调整筛选", onClick = onFilter),
-                secondary = if (facets) V2EmptyAction("清除全部筛选", onClick = onClearFilters) else null
+                secondary = if (facets) {
+                    V2EmptyAction(stringResource(R.string.dashboard_clear_all_filters), onClick = onClearFilters)
+                } else {
+                    null
+                }
             )
         }
     } else item(key = "overview-hero", contentType = "hero") {
@@ -1016,7 +1048,7 @@ internal fun LazyListScope.v2OverviewItems(
             onOpenTool = onOpenTool,
             onOpenRemainder = { onOpenInsights(InsightPane.Sources) },
             limit = TODAY_SOURCE_LIMIT,
-            title = "主要来源"
+            title = stringResource(R.string.dashboard_top_source)
         )
     }
     // 重构 R2：额度有了自己的一级分区，概览只在来源之后留一张摘要卡作入口，主区与参考设计同序。
@@ -1080,7 +1112,7 @@ internal fun LazyListScope.v2InsightsItems(
         }
         InsightPane.Sources -> {
             if (state.dayReviewReturn != null) item(key = "source-day-return", contentType = "context") {
-                TextButton(onClick = onReturnFromDay) { Text("返回原查询与复盘") }
+                TextButton(onClick = onReturnFromDay) { Text(stringResource(R.string.dashboard_back_to_overview)) }
             }
             item(key = "insights-sources", contentType = "sources") {
                 V2UsageSplitCard(
@@ -1097,7 +1129,10 @@ internal fun LazyListScope.v2InsightsItems(
                     palette, stats, onOpenDay, state.query, calendarOpenedDate,
                     globalAxis = calendarAxis,
                     calendarNotice = (state.calendarHeatmap as? CalendarHeatmapUiState.Available)?.let {
-                        it.warning ?: if (it.showingCachedData) "当前显示缓存日历" else null
+                        it.warning?.let { notice ->
+                            calendarNoticeRes(notice)?.let { res -> stringResource(res) }
+                                ?: (notice as? CalendarNotice.Remote)?.message
+                        } ?: if (it.showingCachedData) stringResource(R.string.dashboard_cached_calendar) else null
                     },
                     restoreFocusDate = calendarFocusDate,
                     onFocusRestored = onCalendarFocusRestored,
@@ -1118,9 +1153,8 @@ internal fun LazyListScope.v2InsightsItems(
                     )
                 }
             }
-            val detailGranularity = stats.detailsPage?.granularity ?: "hour"
             item(key = "insights-detail-search", contentType = "controls") {
-                V2DetailSearch(palette, state.query.search, detailGranularity, onSearchChange)
+                V2DetailSearch(palette, state.query.search, stats.detailsPage?.granularity ?: "hour", onSearchChange)
             }
             val details = stats.detailsPage?.items ?: stats.history
             val listSummary = detailListSummary(stats.detailsPage, tokenDisplayMode)
@@ -1137,11 +1171,11 @@ internal fun LazyListScope.v2InsightsItems(
                         state.query.models.isNotEmpty()
                     V2Card(palette) {
                         Text(
-                            if (narrowed) "没有匹配明细" else "当前范围没有明细",
+                            if (narrowed) stringResource(R.string.dashboard_no_details) else stringResource(R.string.dashboard_no_details_range),
                             color = palette.text, fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            if (narrowed) "调整筛选或搜索词后再试。" else "换一个时间范围再看。",
+                            if (narrowed) stringResource(R.string.dashboard_no_details_hint) else stringResource(R.string.dashboard_no_details_hint_range),
                             color = palette.muted, fontSize = LedgerFont.label
                         )
                     }
@@ -1152,7 +1186,7 @@ internal fun LazyListScope.v2InsightsItems(
                         palette,
                         detail,
                         tokenDisplayMode,
-                        granularity = detailGranularity,
+                        granularity = stats.detailsPage?.granularity ?: "hour",
                         onFilterSession = { onSearchChange(it) }
                     )
                 }
@@ -1164,7 +1198,14 @@ internal fun LazyListScope.v2InsightsItems(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             border = BorderStroke(1.dp, palette.divider)
                         ) {
-                            Text(if (state.loadingMore) "载入中…" else "加载更多", color = palette.text)
+                            Text(
+                                if (state.loadingMore) {
+                                    stringResource(R.string.common_loading)
+                                } else {
+                                    stringResource(R.string.dashboard_load_more)
+                                },
+                                color = palette.text
+                            )
                         }
                     }
                 }
@@ -1197,13 +1238,16 @@ internal fun V2NoDesktopDataState(
     V2EmptyState(
         palette = palette,
         icon = Icons.Default.CloudSync,
-        title = "还没有收到桌面端的数据",
+        title = stringResource(R.string.dashboard_empty_title),
         body = if (quota) {
-            "额度来自桌面端读取的订阅窗口。在电脑上用同一个账户开启「设置 › 云端同步」后，这里会显示各窗口的剩余额度。"
+            stringResource(R.string.dashboard_empty_quota_body)
         } else {
-            "手机显示的是桌面端同步到云端的用量。在电脑上打开 TokenLedger，到「设置 › 云端同步」" +
-                "登录同一个账户并完成首次同步，这里几分钟内就会出现数据。"
+            stringResource(R.string.dashboard_empty_usage_body)
         },
-        secondary = V2EmptyAction(if (refreshing) "刷新中…" else "刷新", enabled = !refreshing, onClick = onRefresh)
+        secondary = V2EmptyAction(
+            if (refreshing) stringResource(R.string.common_refreshing) else stringResource(R.string.me_refresh),
+            enabled = !refreshing,
+            onClick = onRefresh
+        )
     )
 }

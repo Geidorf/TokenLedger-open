@@ -6,6 +6,7 @@ import {
   formatEstimatedUsd,
   formatSignedPercent,
   formatSignedUsd,
+  formatSharePercent,
   formatTokens,
   formatUsd,
   formatUsdApprox,
@@ -186,5 +187,24 @@ describe('预估费用格式（T10.154 §4.1、§2.8，GLB-01）', () => {
     expect(formatUsdApprox(1234.5)).toBe('≈$1,234.50');
     expect(formatUsdApprox(undefined)).toBe(COST_UNAVAILABLE);
     expect(isKnownCost(0)).toBe(true);
+  });
+});
+
+describe('formatSharePercent', () => {
+  it('不低于 10% 写整数，低于 10% 保留 1 位小数，恰好为 0 写 0%', () => {
+    expect(formatSharePercent(1)).toBe('100%');
+    expect(formatSharePercent(0.5)).toBe('50%');
+    expect(formatSharePercent(0.1)).toBe('10%');
+    expect(formatSharePercent(0.099)).toBe('9.9%');
+    expect(formatSharePercent(0.05)).toBe('5.0%');
+    expect(formatSharePercent(0.001)).toBe('0.1%');
+    // 0 写整数：会话明细页原本单独带 `|| value === 0` 才得到这个结果，
+    // 另两处写的是 `0.0%`——同一个口径在三个界面上曾有两种写法。
+    expect(formatSharePercent(0)).toBe('0%');
+  });
+
+  it('与 formatSignedPercent 是两个概念：份额无符号，也不写「不可得」', () => {
+    expect(formatSharePercent(0.25)).not.toContain('+');
+    expect(formatSharePercent(0.25)).not.toContain('−');
   });
 });

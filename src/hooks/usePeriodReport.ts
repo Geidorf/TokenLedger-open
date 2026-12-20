@@ -4,7 +4,8 @@ import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, DataScope, StatsData } from '../types';
 import { beginRequest, isCurrentRequest, normalizeStatsQuery, parseStatsDataContract, queryEchoMatches } from '../utils/frontendContracts';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
-import { parseBudgetSettings, type BudgetRule } from './useBudget';
+import { errorMessage } from '../utils/errorText';
+import { parseBudgetSettings, type BudgetRule } from '../utils/contracts/budget';
 import type { ReportPeriod } from '../utils/periodReport';
 import { t } from '../i18n';
 
@@ -22,11 +23,6 @@ async function loadRange(scope: DataScope, start: string, end: string, timezone:
     start,
     end,
     timezone,
-    machines: [],
-    tools: [],
-    models: [],
-    search: null,
-    tokenMode: 'effective',
   });
   const response = parseStatsDataContract(await invoke<unknown>('get_cached_stats', {
     scope,
@@ -66,7 +62,7 @@ async function loadBudgetRules(): Promise<BudgetRule[]> {
   }
 }
 
-export async function loadPeriodReportData(scope: DataScope, period: ReportPeriod, timezone: string): Promise<PeriodReportData> {
+async function loadPeriodReportData(scope: DataScope, period: ReportPeriod, timezone: string): Promise<PeriodReportData> {
   const [current, previous, behavior, budgetRules] = await Promise.all([
     loadRange(scope, period.start, period.end, timezone),
     // 上一期读不到只影响「与上期对比」，不让整份报告失败。
@@ -104,8 +100,7 @@ export function usePeriodReport({ scope, period, timezone, active }: {
       if (isCurrentRequest(requestId, id)) setSnapshot({ key, data, error: '' });
     } catch (cause) {
       if (!isCurrentRequest(requestId, id)) return;
-      const error = (cause instanceof Error ? cause.message : String(cause)) || t('periodReport.unavailable');
-      setSnapshot((current) => ({ key, data: current?.key === key ? current.data : null, error }));
+      setSnapshot((current) => ({ key, data: current?.key === key ? current.data : null, error: errorMessage(cause) || t('periodReport.unavailable') }));
     }
     // period 的字段都已在 key 里。
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -161,7 +156,7 @@ export interface PeriodReportSettings {
   monthly: boolean;
 }
 
-export function parsePeriodReportSettings(value: unknown): PeriodReportSettings {
+function parsePeriodReportSettings(value: unknown): PeriodReportSettings {
   const record = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   return { weekly: record.weekly === true, monthly: record.monthly === true };
 }

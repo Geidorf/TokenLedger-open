@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsData, UsageComparison } from '../types';
-import { generateVisualDigestHtml, isCloudComparisonBaselineUnverifiedLocal, resolveEffectiveCustomRange } from './reportExport';
-import { isCloudComparisonBaselineUnverified } from '../components/TrendPanel';
+import { generateVisualDigestHtml, resolveEffectiveCustomRange } from './reportExport';
+import { isCloudComparisonBaselineUnverified } from './comparisonBaseline';
+
+/**
+ * 取 `start` 与 `end` 之间的报告片段。
+ *
+ * 原来这里写的是 `section(html, a, b)`：任一锚点缺失时 `indexOf` 返回 -1，
+ * `slice` 会把它当成「从倒数第一个字符开始」或「切到倒数第一个字符」，片段悄悄变成空串或整份
+ * 报告，后面的 `toContain` 断言就失去了意义。两个锚点都改成硬前提。
+ */
+function section(html: string, start: string, end?: string): string {
+  const from = html.indexOf(start);
+  if (from < 0) throw new Error(`报告片段缺少起点锚点：${start}`);
+  if (end === undefined) return html.slice(from);
+  const to = html.indexOf(end, from);
+  if (to < 0) throw new Error(`报告片段缺少终点锚点：${end}`);
+  return html.slice(from, to);
+}
 
 const baseStats: StatsData = {
   summary: {
@@ -139,7 +155,7 @@ describe('generateVisualDigestHtml', () => {
 
   it('工具排行新增预估费用列，直接读 tools[].cost；缺失或非法费用显示"不可得"，不落回 0（Q11）', () => {
     const html = report();
-    const toolSection = html.slice(html.indexOf('工具消耗排行'), html.indexOf('模型费用分布'));
+    const toolSection = section(html, '工具消耗排行', '模型费用分布');
     expect(toolSection).toContain('<th scope="col" class="num">预估费用</th>');
     expect(toolSection).toMatch(/Codex CLI[\s\S]*≈\$2\.50/);
 
@@ -148,7 +164,7 @@ describe('generateVisualDigestHtml', () => {
       tools: { codex: { ...baseStats.tools.codex, cost: undefined as unknown as number } },
     };
     const html2 = report(noCostStats);
-    const toolSection2 = html2.slice(html2.indexOf('工具消耗排行'), html2.indexOf('模型费用分布'));
+    const toolSection2 = section(html2, '工具消耗排行', '模型费用分布');
     expect(toolSection2).toMatch(/Codex CLI[\s\S]*<td class="num cost-cell">不可得<\/td>/);
   });
 
@@ -206,9 +222,9 @@ describe('generateVisualDigestHtml', () => {
     expect(html).toContain('1.2K');
     expect(html).toContain('较上期 +12.3%');
     expect(html).not.toContain('较上期 +25.0%');
-    const toolSection = html.slice(html.indexOf('工具消耗排行'), html.indexOf('模型费用分布'));
+    const toolSection = section(html, '工具消耗排行', '模型费用分布');
     expect(toolSection).toMatch(/<td class="num cost-cell">已隐藏<\/td>/);
-    const modelSection = html.slice(html.indexOf('模型费用分布'));
+    const modelSection = section(html, '模型费用分布');
     expect(modelSection).toMatch(/<td class="num cost-cell">已隐藏<\/td>/);
   });
 
@@ -232,7 +248,7 @@ describe('generateVisualDigestHtml', () => {
     };
     const html2 = report(withDaily);
     expect(html2).toContain('每日预估费用');
-    const dailySection = html2.slice(html2.indexOf('每日预估费用'));
+    const dailySection = section(html2, '每日预估费用');
     expect(dailySection).toMatch(/2026-08-31[\s\S]*≈\$1\.20/);
     expect(dailySection).toMatch(/2026-09-01[\s\S]*不可得/);
     expect(dailySection).not.toContain('部分日期数据不完整');
@@ -256,7 +272,7 @@ describe('generateVisualDigestHtml', () => {
     const html = generateVisualDigestHtml({
       stats: withPartialDaily, range: 'all', scope: 'local', appVersion: '1.2.3', generatedAt: '2026-09-05 10:00',
     });
-    const dailySection = html.slice(html.indexOf('每日预估费用'));
+    const dailySection = section(html, '每日预估费用');
     expect(dailySection).toMatch(/2026-09-01[\s\S]*不可得/);
     expect(dailySection).toContain('部分日期数据不完整');
     expect(dailySection).toContain('账本最早记录');
@@ -278,7 +294,7 @@ describe('generateVisualDigestHtml', () => {
       },
       range: 'all', scope: 'local', appVersion: '1.2.3', generatedAt: `${days[days.length - 1].date} 10:00`,
     });
-    const dailySection = html.slice(html.indexOf('每日预估费用'));
+    const dailySection = section(html, '每日预估费用');
     const rowCount = (dailySection.match(/class="num cost-cell"/g) || []).length;
     expect(rowCount).toBe(120);
     expect(dailySection).toContain('仅展示最近 120 天');
@@ -306,11 +322,11 @@ describe('generateVisualDigestHtml', () => {
       stats: mixedStats, range: 'week', scope: 'local', appVersion: '1.2.3',
       generatedAt: '2026-09-05 10:00', hideCosts: true,
     });
-    const toolSection = html.slice(html.indexOf('工具消耗排行'), html.indexOf('模型费用分布'));
+    const toolSection = section(html, '工具消耗排行', '模型费用分布');
     expect(toolSection).toMatch(/Codex CLI[\s\S]*<td class="num cost-cell">不可得<\/td>/);
-    const modelSection = html.slice(html.indexOf('模型费用分布'), html.indexOf('每日预估费用'));
+    const modelSection = section(html, '模型费用分布', '每日预估费用');
     expect(modelSection).toMatch(/<td class="num cost-cell">不可得<\/td>/);
-    const dailySection = html.slice(html.indexOf('每日预估费用'));
+    const dailySection = section(html, '每日预估费用');
     expect(dailySection).toMatch(/2026-09-05[\s\S]*不可得/);
     expect(dailySection.split('</table>')[0]).not.toContain('已隐藏');
   });
@@ -328,7 +344,7 @@ describe('generateVisualDigestHtml', () => {
       stats: withDaily, range: 'week', scope: 'local', appVersion: '1.2.3',
       generatedAt: '2026-09-05 10:00', hideCosts: true,
     });
-    const dailySection = html.slice(html.indexOf('每日预估费用'));
+    const dailySection = section(html, '每日预估费用');
     expect(dailySection).toContain('已隐藏');
     expect(dailySection).not.toContain('≈$3.00');
   });
@@ -354,24 +370,16 @@ describe('generateVisualDigestHtml', () => {
       };
     }
 
-    it('本文件的判定函数与 TrendPanel 导出的同名函数在同一组输入下逐项一致（对拍测试）', () => {
+    it('判定只看云端零基线，不看本地（本地零基线是真零）', () => {
       const zeroPrevious = comparisonWithZeroPrevious();
-      const nonZeroPrevious: UsageComparison = {
-        ...zeroPrevious,
-        previous: { summary: baseStats.summary, series: [] },
-      };
-      const cases: Array<['local' | 'cloud', UsageComparison | null | undefined]> = [
-        ['cloud', zeroPrevious],
-        ['cloud', nonZeroPrevious],
-        ['cloud', null],
-        ['cloud', undefined],
-        ['local', zeroPrevious],
-        ['local', nonZeroPrevious],
-      ];
-      for (const [scope, comparison] of cases) {
-        expect(isCloudComparisonBaselineUnverifiedLocal(scope, comparison))
-          .toBe(isCloudComparisonBaselineUnverified(scope, comparison));
-      }
+      const nonZeroPrevious = { ...zeroPrevious, previous: { summary: baseStats.summary, series: [] } };
+      expect(isCloudComparisonBaselineUnverified('cloud', zeroPrevious)).toBe(true);
+      expect(isCloudComparisonBaselineUnverified('cloud', nonZeroPrevious)).toBe(false);
+      // 缺读数不是「基线为 0」：缺 comparison 时判为不可比，交给调用处整行省略。
+      expect(isCloudComparisonBaselineUnverified('cloud', null)).toBe(false);
+      expect(isCloudComparisonBaselineUnverified('cloud', undefined)).toBe(false);
+      expect(isCloudComparisonBaselineUnverified('local', zeroPrevious)).toBe(false);
+      expect(isCloudComparisonBaselineUnverified('local', nonZeroPrevious)).toBe(false);
     });
 
     it('云端零基线：三行同期变化都显示"基线缺失"，不是"新增"（GLB-01，看板/简报口径必须一致）', () => {
@@ -481,12 +489,12 @@ describe('generateVisualDigestHtml', () => {
       },
     };
     const visibleHtml = generateVisualDigestHtml({ stats, range: 'week', scope: 'local', appVersion: '1.2.3', generatedAt: '2026-09-05 10:00' });
-    const visibleSection = visibleHtml.slice(visibleHtml.indexOf('模型费用分布'));
+    const visibleSection = section(visibleHtml, '模型费用分布');
     // 金额可见时维持金额降序：expensive 排最前。
     expect(visibleSection.indexOf('expensive-few-tokens')).toBeLessThan(visibleSection.indexOf('cheap-many-tokens'));
 
     const hiddenHtml = generateVisualDigestHtml({ stats, range: 'week', scope: 'local', appVersion: '1.2.3', generatedAt: '2026-09-05 10:00', hideCosts: true });
-    const hiddenSection = hiddenHtml.slice(hiddenHtml.indexOf('模型费用分布'));
+    const hiddenSection = section(hiddenHtml, '模型费用分布');
     // 金额隐藏时改按有效 Token 降序：cheap-many-tokens（Token 最多）排最前。
     expect(hiddenSection.indexOf('cheap-many-tokens')).toBeLessThan(hiddenSection.indexOf('expensive-few-tokens'));
   });
@@ -536,7 +544,7 @@ describe('generateVisualDigestHtml', () => {
       stats: { ...baseStats, dailyCosts: malformedDailyCosts },
       range: 'week', scope: 'local', appVersion: '1.2.3', generatedAt: '2026-09-05 10:00',
     });
-    const dailySection = html.slice(html.indexOf('每日预估费用'));
+    const dailySection = section(html, '每日预估费用');
     expect(dailySection).not.toContain('≈$0.00');
     expect(dailySection).not.toContain('≈$-5.00');
     expect(dailySection.match(/不可得/g)?.length).toBeGreaterThanOrEqual(2);
@@ -544,7 +552,7 @@ describe('generateVisualDigestHtml', () => {
 
   it('工具排行表头改为"Token 占比"，避免紧邻的"预估费用"列被误读成费用占比（复核修复 P3-4）', () => {
     const html = report();
-    const toolSection = html.slice(html.indexOf('工具消耗排行'), html.indexOf('模型费用分布'));
+    const toolSection = section(html, '工具消耗排行', '模型费用分布');
     expect(toolSection).toContain('<th scope="col" class="num">Token 占比</th>');
   });
 });

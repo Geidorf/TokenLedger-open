@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StatsData } from '../types';
+import { SHARE_DATA_UNAVAILABLE } from '../utils/shareSummary';
 import { ShareCardModal } from './ShareCardModal';
 import { copyShareCardToClipboard, downloadShareCardImage, ensureShareCardAssetsReady, renderShareCardToCanvas } from '../utils/shareCardRenderer';
 import { downloadVisualDigest } from '../utils/reportExport';
@@ -335,7 +336,8 @@ describe('T10.253 HTML 与当前海报同选', () => {
 });
 
 it('T10.253 核心数据畸形时弹窗保留关闭/重试且不导出假0', async () => {
-  vi.mocked(renderShareCardToCanvas).mockImplementationOnce(() => { throw new Error('分享数据不完整，无法生成海报，请刷新后重试'); });
+  // 真实实现抛的是**词表键**，弹窗负责翻；夹具也跟着抛键，否则测的是另一条分支。
+  vi.mocked(renderShareCardToCanvas).mockImplementationOnce(() => { throw new Error(SHARE_DATA_UNAVAILABLE); });
   render(<ShareCardModal isOpen onClose={vi.fn()} stats={{ ...STATS, summary: { ...STATS.summary, inputTokens: Number.NaN } }} range="week" scope="local" />);
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('分享数据不完整'));
   expect(screen.getByRole('button', { name: '复制图片' })).toBeDisabled();

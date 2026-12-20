@@ -14,8 +14,6 @@ use walkdir::WalkDir;
 use super::runner::persist_scan_batch;
 #[cfg(test)]
 use std::fs;
-#[cfg(test)]
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const GEMINI_CLI_CHECKPOINT_SOURCE_KIND: &str = "gemini-cli-chats-v2";
 const GEMINI_MAX_COUNTER: i64 = 1_000_000_000;
@@ -445,23 +443,14 @@ where
 
 #[cfg(test)]
 mod scanner_gemini_tests {
+    use super::super::test_support::temp_root;
     use super::*;
     use chrono::FixedOffset;
     use serde_json::json;
     use std::collections::HashMap as StdHashMap;
 
-    fn temp_root() -> PathBuf {
-        let suffix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("tokenledger_gemini_test_{suffix}"));
-        fs::create_dir_all(&root).expect("create gemini test root");
-        root
-    }
-
     fn write_jsonl_session(project: &str, filename: &str, lines: &[Value]) -> PathBuf {
-        let dir = temp_root().join("tmp").join(project).join("chats");
+        let dir = temp_root("gemini").join("tmp").join(project).join("chats");
         fs::create_dir_all(&dir).expect("create chats dir");
         let path = dir.join(filename);
         let mut content = String::new();
@@ -474,7 +463,7 @@ mod scanner_gemini_tests {
     }
 
     fn write_json_session(project: &str, filename: &str, session: &Value) -> PathBuf {
-        let dir = temp_root().join("tmp").join(project).join("chats");
+        let dir = temp_root("gemini").join("tmp").join(project).join("chats");
         fs::create_dir_all(&dir).expect("create chats dir");
         let path = dir.join(filename);
         fs::write(&path, session.to_string()).expect("write json session");
@@ -547,7 +536,7 @@ mod scanner_gemini_tests {
 
     #[test]
     fn scans_nested_subagent_sessions_and_ignores_non_documents() {
-        let root = temp_root().join("tmp").join("proj");
+        let root = temp_root("gemini").join("tmp").join("proj");
         let chats = root.join("chats").join("parent-session");
         fs::create_dir_all(&chats).expect("create subagent chats dir");
         fs::write(
@@ -696,7 +685,7 @@ mod scanner_gemini_tests {
 
     #[test]
     fn all_zero_tokens_and_noise_files_are_ignored() {
-        let dir = temp_root().join("tmp").join("proj").join("chats");
+        let dir = temp_root("gemini").join("tmp").join("proj").join("chats");
         fs::create_dir_all(&dir).expect("create chats dir");
         fs::write(
             dir.join("session-2026-01-01T00-00-zero.jsonl"),
@@ -797,7 +786,7 @@ mod scanner_gemini_tests {
 
     #[test]
     fn malformed_json_file_does_not_advance_checkpoint() {
-        let dir = temp_root().join("tmp").join("proj").join("chats");
+        let dir = temp_root("gemini").join("tmp").join("proj").join("chats");
         fs::create_dir_all(&dir).expect("create chats dir");
         let path = dir.join("session-2026-08-19T01-00-broken.json");
         fs::write(&path, "{not json").expect("write broken session");
@@ -814,7 +803,7 @@ mod scanner_gemini_tests {
 
     #[test]
     fn malformed_counters_and_timestamps_are_ignored() {
-        let dir = temp_root().join("tmp").join("proj").join("chats");
+        let dir = temp_root("gemini").join("tmp").join("proj").join("chats");
         fs::create_dir_all(&dir).expect("create chats dir");
         let path = dir.join("session-2026-08-19T01-00-invalid.jsonl");
         let negative = gemini_message("negative", "gemini-3.5-flash", -1, 5, 0);
@@ -945,7 +934,7 @@ mod scanner_gemini_tests {
 
     #[test]
     fn missing_root_yields_zero() {
-        let root = temp_root().join("absent");
+        let root = temp_root("gemini").join("absent");
         let mut logs = Vec::new();
         assert_eq!(
             scan_gemini_root(&root, &mut logs, &StdHashMap::new(), &mut Vec::new()),

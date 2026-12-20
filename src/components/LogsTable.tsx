@@ -2,18 +2,17 @@ import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent a
 import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
 import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
-import type { DayDrillCopy } from '../hooks/useDayDrill';
-import type { CustomDateRange, DataScope, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
-import { colorForTool, isEstimatedLogItem, toolColorMap } from '../types';
+import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKind, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
+import { colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
 import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
-import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
+import { formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { cacheHitRate, outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeDisplayName } from '../utils/rangeDisplay';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';
 import { BrandIcon } from './brand/BrandIcon';
-import { recordSourceLabel } from './usage/usageSummary';
+import { recordSourceLabelKey } from './usage/usageSummary';
 import SessionAnalysisDrawer from './SessionAnalysisDrawer';
 import type { SessionAnalysisRecord } from '../types/sessionAnalysis';
 import { ContextComposition } from './usage/ContextComposition';
@@ -21,22 +20,12 @@ import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/se
 import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
 import { REQUESTS_CSV_MAX_ROWS } from '../utils/requestsCsv';
-import { detailsCopy } from './usage/detailsCopy';
-import { format, getLang, t, useLang, type Lang } from '../i18n';
+import { getLang, t, useLang } from '../i18n';
 
 type SessionCopyState = {
   id: string;
   status: 'copying' | 'copied' | 'failed';
 };
-
-export interface DetailFilters {
-  tools: string[];
-  models: string[];
-  machines: string[];
-  search: string;
-  /** 只看这些供应商账号的网关行（契约 §2.7），仅本机；从概览热力图选中账号点日期时设置。 */
-  providers?: string[];
-}
 
 interface LogsTableProps {
   details: UsageDetailsResponse | null;
@@ -51,7 +40,7 @@ interface LogsTableProps {
   onClearFilters: () => void;
   onRetry: () => void;
   onLoadMore: () => void;
-  onOpenEntity: (kind: 'tool' | 'model', name: string, tool?: string) => void;
+  onOpenEntity: (kind: EntityKind, name: string, tool?: string) => void;
   /** 从总览下钻来的单日复盘：显示正在查看的日期与“返回原范围”入口（审计 P0-1）。 */
   dayDrill?: DayDrillCopy | null;
   onReturnFromDayDrill?: () => void;
@@ -88,29 +77,15 @@ export function detailActionCopy(action: 'retry' | 'search' | 'loadMore', busy: 
     : { busy: false, label: t('logs.more.label'), ariaLabel: t('logs.more.aria') };
 }
 
-const TIMESTAMP_OPTIONS: Intl.DateTimeFormatOptions = {
-  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-};
-const TIMESTAMP_FORMATTERS: Record<Lang, Intl.DateTimeFormat> = {
-  zh: new Intl.DateTimeFormat('zh-CN', TIMESTAMP_OPTIONS),
-  en: new Intl.DateTimeFormat('en-US', TIMESTAMP_OPTIONS),
-};
-
+// 解析失败时回显原始串（明细表宁可显示脏数据也不隐藏行）；格式化本身归 format.ts。
 function formatTimestamp(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return TIMESTAMP_FORMATTERS[getLang()].format(date);
-}
-
-/** 耗时：1 秒以内写毫秒，否则保留一位小数的秒。 */
-function formatLatency(ms: number): string {
-  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+  return formatLocalDateTime(value, getLang(), 'compact', value);
 }
 
 /** 每行的回调：父组件里用 ref 取最新值，对象本身一直不变，行组件的 memo 才不会被它打破。 */
 interface LogRowActions {
   toggleExpanded: (rowKey: string) => void;
-  openEntity: (kind: 'tool' | 'model', name: string, tool?: string) => void;
+  openEntity: (kind: EntityKind, name: string, tool?: string) => void;
   toggleMachine: (machine: string) => void;
   analyze: (record: SessionAnalysisRecord) => void;
   copySession: (sessionId: string) => void;
@@ -129,7 +104,7 @@ interface LogRowProps {
   actions: LogRowActions;
 }
 
-export function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>): string {
+function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>): string {
   return `${log.id}-${log.sessionId}-${log.timestamp}`;
 }
 
@@ -137,6 +112,14 @@ export function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timest
  * 一条明细及其展开行。只接收这一行用到的值，搜索框打字、展开别的行、
  * 「加载更多」追加新行时，已画好的行不再重新渲染（行数上千时每次按键原本要重算全部行）。
  */
+const RANGE_LABEL_KEYS: Record<Exclude<RangeKey, 'custom'>, 'range.today' | 'range.week' | 'range.month' | 'range.year' | 'range.all'> = {
+  today: 'range.today',
+  week: 'range.week',
+  month: 'range.month',
+  year: 'range.year',
+  all: 'range.all',
+};
+
 const LogRow = memo(function LogRow({
   log,
   rowKey,
@@ -179,7 +162,7 @@ const LogRow = memo(function LogRow({
             {log.model}
           </button>
           <div className="log-mobile-summary-stats" aria-label={t('logs.row.statsAria')}>
-            <span><strong>{formatNum(log.inputTokens + log.outputTokens)}</strong><small>{t('logs.effectiveTokens')}</small></span>
+            <span><strong>{formatNum(effectiveTokenTotal(log.inputTokens, log.outputTokens))}</strong><small>{t('logs.effectiveTokens')}</small></span>
             <span><strong>{formatEstimatedUsd(log.cost, 'record')}</strong><small>{t('logs.row.cost')}</small></span>
             {log.cachedTokens ? <span><strong>{formatNum(log.cachedTokens)}</strong><small>{t('logs.row.cache')}</small></span> : null}
           </div>
@@ -250,8 +233,8 @@ const LogRow = memo(function LogRow({
               <div><span>{t('logs.detail.input')}</span><strong>{formatNum(log.inputTokens)}</strong></div>
               <div><span>{t('logs.detail.output')}</span><strong>{formatNum(log.outputTokens)}</strong></div>
               {cacheMetrics.map((metric) => (
-                <div key={metric.label}>
-                  <span>{t(CACHE_METRIC_LABEL_KEY[metric.label])}</span>
+                <div key={metric.kind}>
+                  <span>{t(CACHE_METRIC_LABEL_KEY[metric.kind])}</span>
                   <strong>{formatNum(metric.tokens)}</strong>
                 </div>
               ))}
@@ -270,7 +253,7 @@ const LogRow = memo(function LogRow({
               })()}
               <div><span>{t('logs.records')}</span><strong>{formatNum(log.requests || 1)}</strong></div>
               <div><span>{t('logs.detail.granularity')}</span><strong>{rowGranularityLabel(log, { granularity: detailsGranularity })}</strong></div>
-              <div><span>{t('logs.detail.source')}</span><strong>{recordSourceLabel(log)}</strong></div>
+              <div><span>{t('logs.detail.source')}</span><strong>{t(recordSourceLabelKey(log))}</strong></div>
               {log.provider && <div className="log-detail-wide"><span>{t('logs.detail.provider')}</span><code title={log.provider}>{log.provider}</code></div>}
               <div className="log-detail-wide"><span>{t('logs.detail.modelId')}</span><code title={log.model}>{log.model}</code></div>
               {scope === 'local' && (
@@ -495,7 +478,7 @@ export function LogsTable({
   onScan,
   scanBusy = false,
 }: LogsTableProps) {
-  const copy = detailsCopy[useLang()];
+  useLang();
   const exportHintId = useId();
   const { effective } = useTheme();
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -595,7 +578,7 @@ export function LogsTable({
   };
   const exportCount = details?.totalCount ?? 0;
   const truncated = exportCount > REQUESTS_CSV_MAX_ROWS;
-  const exportScope = format(truncated ? copy.exportLimit : copy.exportAll, {
+  const exportScope = t(truncated ? 'logs.details.exportLimit' : 'logs.details.exportAll', {
     rows: formatNum(Math.min(exportCount, REQUESTS_CSV_MAX_ROWS)),
   });
   const accountFilter = filters.providers ?? [];
@@ -635,7 +618,7 @@ export function LogsTable({
         </div>
         <div className="details-context-badges" aria-label={t('logs.scopeAria')}>
           <span>{scope === 'cloud' ? t('logs.scope.cloud') : t('logs.scope.local')}</span>
-          <span>{range === 'custom' ? rangeDisplayName('custom', customRange) : range === 'today' ? t('logs.range.today') : range === 'week' ? t('logs.range.week') : range === 'month' ? t('logs.range.month') : range === 'year' ? t('logs.range.year') : t('logs.range.all')}</span>
+          <span>{range === 'custom' ? rangeDisplayName('custom', customRange) : t(RANGE_LABEL_KEYS[range])}</span>
           <span>{granularityLabel}</span>
         </div>
       </div>
@@ -760,12 +743,12 @@ export function LogsTable({
       {summary && (
         <div className="details-summary" aria-live="polite">
           <div>
-            <span>{copy.matchedRows}<InfoTip label={t('logs.summary.matched')}>{copy.rowHint}</InfoTip></span>
+            <span>{t('logs.details.matchedRows')}<InfoTip label={t('logs.summary.matched')}>{t('logs.details.rowHint')}</InfoTip></span>
             <strong>{formatNum(details?.totalCount || 0)}</strong>
           </div>
           <div>
             <span>{t('logs.effectiveTokens')}</span>
-            <strong>{formatTokens(summary.inputTokens + summary.outputTokens)}</strong>
+            <strong>{formatTokens(effectiveTokenTotal(summary.inputTokens, summary.outputTokens))}</strong>
           </div>
           <div>
             <span>{t('logs.records')}</span>
@@ -814,7 +797,7 @@ export function LogsTable({
               <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
               {onExportCsv && exportCount > 0 && (
                 <span id={exportHintId} className="logs-export-scope" data-truncated={truncated || undefined}>
-                  <strong>{exportScope}</strong> {copy.exportFields}
+                  <strong>{exportScope}</strong> {t('logs.details.exportFields')}
                 </span>
               )}
             </div>

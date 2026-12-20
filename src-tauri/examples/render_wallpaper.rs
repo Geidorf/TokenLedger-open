@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 #[allow(dead_code)]
-#[path = "../src/wallpaper.rs"]
+#[path = "../src/wallpaper/mod.rs"]
 mod wallpaper;
 
 fn main() {
