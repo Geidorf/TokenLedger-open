@@ -164,6 +164,10 @@ pub(crate) fn scan_trae(
                                 }
                             }
                         }
+                        // 记录时间和文件时间都不可用时跳过，不用当前时间兜底。
+                        if timestamp.is_empty() {
+                            continue;
+                        }
 
                         let m_model = re_model.captures(&line);
                         let model = m_model
