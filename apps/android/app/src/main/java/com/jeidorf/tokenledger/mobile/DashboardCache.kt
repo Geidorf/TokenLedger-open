@@ -435,7 +435,7 @@ internal object DashboardSnapshotJson {
         .put("output", tool.output)
         .put("cached", tool.cached)
         .put("total", tool.total)
-        .put("cost", tool.cost)
+        .apply { tool.cost?.let { put("cost", it) } }
         .put("requests", tool.requests)
         .put("models", longMapToJson(tool.models))
         .put("heatmap", longMapToJson(tool.heatmap))

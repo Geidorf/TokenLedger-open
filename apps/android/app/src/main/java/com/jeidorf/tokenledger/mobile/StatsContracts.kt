@@ -94,7 +94,8 @@ data class ToolStat(
     val output: Long,
     val cached: Long,
     val total: Long,
-    val cost: Double,
+    /** 缺失表示费用不可得；真实 0 必须保留为 0.0。 */
+    val cost: Double? = null,
     val requests: Long,
     /** 缺失表示来源无法证明；真实 0 必须保留为 0。 */
     val cacheRead: Long? = null,
