@@ -291,6 +291,56 @@ fn usage_details_mark_gateway_source_and_capability() {
     let _ = fs::remove_dir_all(root);
 }
 
+fn snapshot_layout(dir: &std::path::Path, parked: Option<&std::path::Path>) -> String {
+    fn names(path: &std::path::Path) -> String {
+        match fs::read_dir(path) {
+            Ok(entries) => {
+                let mut names: Vec<String> = entries
+                    .filter_map(|entry| entry.ok())
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .collect();
+                names.sort();
+                names.join(",")
+            }
+            Err(error) => format!("unreadable:{error}"),
+        }
+    }
+    let snapshot = dir.join("query-ledger-v1.sqlite3");
+    let mut layout = format!(
+        "snapshot exists={} len={:?}; app={}",
+        snapshot.exists(),
+        fs::metadata(&snapshot).map(|meta| meta.len()),
+        names(dir)
+    );
+    if let Some(parked) = parked {
+        layout.push_str(&format!("; parked={}", names(parked)));
+        let gateway = parked.join("gateway");
+        if gateway.is_dir() {
+            layout.push_str(&format!("; parked_gateway={}", names(&gateway)));
+        }
+    }
+    layout
+}
+
+fn assert_published_snapshot_readable(
+    app: &AppContext,
+    db_path: &std::path::Path,
+    stage: &str,
+    parked: Option<&std::path::Path>,
+) {
+    let layout = snapshot_layout(app.app_data_dir(), parked);
+    let snapshot = app.app_data_dir().join("query-ledger-v1.sqlite3");
+    assert!(
+        snapshot.is_file(),
+        "published snapshot missing {stage}; {layout}"
+    );
+    let (conn, _, gateway) = open_query_connection(db_path).unwrap_or_else(|error| {
+        panic!("published snapshot open failed {stage}: {error}; {layout}");
+    });
+    assert!(gateway, "published snapshot lost gateway rows {stage}");
+    drop(conn);
+}
+
 #[test]
 fn published_snapshot_keeps_both_ledgers_available_offline() {
     let (app, root) = test_app("gw_overlay");
@@ -318,11 +368,15 @@ fn published_snapshot_keeps_both_ledgers_available_offline() {
     unique.output = 2;
     accounting::append(&gateway_dir(&db_path), &unique).unwrap();
     publish_query_snapshot(&app).unwrap();
+    // 发布成功后先确认快照可读，再挪走源账本。Windows 流水线若在这里失败，
+    // 说明文件在挪走之前就已经不在；若这里通过、挪走之后才失败，再看目录列表。
+    assert_published_snapshot_readable(&app, &db_path, "before parking", None);
 
     // Make the source paths unavailable after publishing, including sidecars.
     let parked = root.join("offline-sources");
     fs::create_dir(&parked).unwrap();
     fs::rename(gateway_dir(&db_path), parked.join("gateway")).unwrap();
+    assert_published_snapshot_readable(&app, &db_path, "after parking gateway", Some(&parked));
     for entry in fs::read_dir(app.app_data_dir()).unwrap() {
         let entry = entry.unwrap();
         if entry
@@ -334,11 +388,9 @@ fn published_snapshot_keeps_both_ledgers_available_offline() {
         }
     }
     let (conn, freshness, gateway) = open_query_connection(&db_path).unwrap_or_else(|error| {
-        let snapshot = app.app_data_dir().join("query-ledger-v1.sqlite3");
         panic!(
-            "offline snapshot open failed: {error}; snapshot exists={} len={:?}",
-            snapshot.exists(),
-            std::fs::metadata(&snapshot).map(|meta| meta.len())
+            "offline snapshot open failed after parking sources: {error}; {}",
+            snapshot_layout(app.app_data_dir(), Some(&parked))
         );
     });
     assert!(!freshness.stale);
