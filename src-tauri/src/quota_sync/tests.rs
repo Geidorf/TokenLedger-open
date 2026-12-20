@@ -2308,7 +2308,8 @@ fn display_merge_uses_source_time_and_keeps_arbitrarily_old_cloud_lkg() {
 #[test]
 fn claude_display_and_upload_prefer_fresh_complete_roles_over_stale_source_priority() {
     let local_native = claude_test_provider("native", 0.0, 0.0, "2026-07-15T00:10:00Z");
-    let mut remote_bridge = claude_test_provider(concat!("codex", "bar"), 0.0, 38.0, "2026-07-15T00:05:00Z");
+    let mut remote_bridge =
+        claude_test_provider(concat!("codex", "bar"), 0.0, 38.0, "2026-07-15T00:05:00Z");
     remote_bridge.status = QuotaStatus::Stale;
     for window in &mut remote_bridge.windows {
         window.status = QuotaWindowStatus::Stale;
