@@ -95,6 +95,12 @@ export function patchPath(raw) {
   return unquoted.startsWith('b/') ? unquoted.slice(2) : unquoted;
 }
 
+/** 一行里真正命中名单的字母数字段。 */
+export function sensitiveRuns(text, digests = DIGEST_SET, lengths = LENGTHS) {
+  const runs = String(text || '').toLowerCase().match(/[a-z0-9]+/gu) || [];
+  return runs.filter((run) => containsSensitiveTerm(run, digests, lengths));
+}
+
 /** 合并基点上已经出现过的敏感行。拆文件、搬文件时，这些行会在新路径上再次出现。 */
 function mergeBaseSensitiveLines(range) {
   const diff = diffRange(range);
@@ -119,6 +125,27 @@ function mergeBaseSensitiveLines(range) {
   return bag;
 }
 
+/** 合并基点里已经出现过的敏感标识。新文档若只是登记这些既有标识，不算引入新名称。 */
+function mergeBaseSensitiveRuns(range) {
+  const diff = diffRange(range);
+  const [left, right] = diff.split('...');
+  const base = git(['merge-base', left, right || left]).trim();
+  const runs = new Set();
+  for (const file of git(['ls-tree', '-r', '--name-only', base]).split('\n')) {
+    if (!file || file === RATCHET_BASELINE) continue;
+    for (const run of sensitiveRuns(file)) runs.add(run);
+    let content;
+    try {
+      content = git(['show', `${base}:${file}`]);
+    } catch {
+      continue;
+    }
+    if (content.includes('\0')) continue;
+    for (const run of sensitiveRuns(content)) runs.add(run);
+  }
+  return runs;
+}
+
 /** 范围内新增的行与新增或改名后的文件路径；删除或原样保留已有内容不算违规。 */
 function checkAddedContent(range) {
   const violations = [];
@@ -131,6 +158,7 @@ function checkAddedContent(range) {
   // 文件拆到新路径时，旧路径的删除行记在另一个文件上，所以还要对照合并基点：
   // 基点里已经有的同一行（忽略空白）按出现次数抵扣，超出的次数仍算新增。
   const existing = mergeBaseSensitiveLines(range);
+  const existingRuns = mergeBaseSensitiveRuns(range);
   const files = new Map();
   let entry = null;
   let line = 0;
@@ -166,6 +194,10 @@ function checkAddedContent(range) {
         existing.set(key, seen - 1);
         continue;
       }
+      // 架构清单和兼容常量必须写出代码里已经存在的标识，否则另一道门禁会红。
+      // 这些片段在合并基点已经出现过，这一行没有引入新的名称。
+      const runs = sensitiveRuns(item.text);
+      if (runs.length > 0 && runs.every((run) => existingRuns.has(run))) continue;
       violations.push(`${redact(file)}:${item.line}`);
     }
   }

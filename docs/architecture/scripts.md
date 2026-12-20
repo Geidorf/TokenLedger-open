@@ -24,7 +24,7 @@
 | `check-workflow-runs.mjs` | `check-workflow-runs.test.mjs` | 7 条 |
 | `check-hardcoded-copy.mjs` | `check-hardcoded-copy.test.mjs` | 14 条 |
 | `check-unused-exports.mjs` | `check-unused-exports.test.mjs` | 8 条 |
-| `check-sensitive-terms.mjs` | `check-sensitive-terms.test.mjs` | 11 条 |
+| `check-sensitive-terms.mjs` | `check-sensitive-terms.test.mjs` | 12 条 |
 | `check-effective-tokens.mjs` | `check-effective-tokens.test.mjs` | 5 条 |
 | `check-tauri-commands.mjs` | `check-tauri-commands.test.mjs` | 9 条 |
 | `check-commit-message.mjs` | `check-commit-message.test.mjs` | 8 条 |

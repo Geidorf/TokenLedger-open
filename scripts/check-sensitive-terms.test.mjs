@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
-import { TERM_DIGESTS, containsSensitiveTerm, diffRange, normalizeSensitiveLine, patchPath, ratchetViolations, redact, validateBaseline } from './check-sensitive-terms.mjs';
+import { TERM_DIGESTS, containsSensitiveTerm, diffRange, normalizeSensitiveLine, patchPath, ratchetViolations, redact, sensitiveRuns, validateBaseline } from './check-sensitive-terms.mjs';
 
 // 名单本身不能以明文出现在仓库里，所以用一个无关的替身词验证匹配规则。
 const word = 'zebrafish';
@@ -46,6 +46,11 @@ test('diffs from the merge base, so a branch behind main is not blamed for main'
 test('treats indentation-only moves as the same existing line', () => {
   assert.equal(normalizeSensitiveLine('    const label = "zebrafish";'), 'const label = "zebrafish";');
   assert.equal(normalizeSensitiveLine('const label = "zebrafish";'), 'const label = "zebrafish";');
+});
+
+test('collects only the runs that hit the term list', () => {
+  assert.deepEqual(sensitiveRuns('use zebrafish_import and plain text', digests, lengths), ['zebrafish']);
+  assert.deepEqual(sensitiveRuns('plain text', digests, lengths), []);
 });
 
 test('reads the new path from a patch header, quoted or not', () => {
