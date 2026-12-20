@@ -4734,7 +4734,9 @@ test('chart bundle budget caps aggregate size even when individual chunks pass',
 
 test('commit policy accepts Chinese subjects and rejects English-only history', () => {
   assert.equal(validateCommitSubject('界面：统一主题与额度仪表盘（T6.1）').valid, true);
+  assert.equal(validateCommitSubject('提升总览和请求明细的文字可读性').valid, true);
   assert.equal(validateCommitSubject('merge: visual polish').valid, false);
+  assert.equal(validateCommitSubject('fix: improve overview and request text readability (#224)').valid, false);
   assert.equal(validateCommitSubject('').valid, false);
 });
 
