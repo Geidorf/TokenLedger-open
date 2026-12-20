@@ -84,8 +84,8 @@ export function fallbackProviderIconKind(name?: string | null): 'globe' | 'netwo
 /**
  * 把来源的原始名（供应商 id、模型名、Agent 名）解析成图标键。
  *
- * 顺序即优先级：先判更具体的写法（`claude-code` 先于 `claude`），避免「claude-codexbar」
- * 这类名字被更宽的规则抢先命中。
+ * 顺序即优先级：先判更具体的写法（`claude-code` 先于 `claude`），避免更具体的连写名
+ * 被更宽的规则抢先命中。
  */
 export function resolveBrandIconKey(rawName?: string | null): BrandIconKey | null {
   if (!rawName) return null;

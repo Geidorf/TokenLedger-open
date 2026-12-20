@@ -981,7 +981,7 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 **证据**：10,123 行；46 个 `#[tauri::command]`；22 个内联 `#[cfg(test)] mod`。
 （2026-11-30 的数字是 17,761 / 49 / 29——本轮八次外迁后主体已降四成，条目仍在是因为剩下的四成
 同样是「一个文件放三种职责」。）
-同目录已经有按域拆出的模块（`anomaly_rows.rs`、`magpie_import.rs`、`price_feed.rs`……），
+同目录已经有按域拆出的模块（`anomaly_rows.rs`、外部账本导入模块、`price_feed.rs`……），
 说明拆分模式是既定的，只是主体没跟上。
 
 **方案**：按域继续外移为 `commands/<domain>.rs`（额度、扫描、统计、明细、设置、云同步、
@@ -1083,13 +1083,13 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 2026-10 实测：两条在途分支（分支名属内部协作材料，见
 [`docs/internal-collaboration-materials.md`](../internal-collaboration-materials.md)）
 都改了 `src-tauri/src/commands/mod.rs`、`commands/gateway_cloud.rs`、
-`commands/peer_shared.rs`、`commands/magpie_import.rs`、`src/i18n/{zh,en}.ts` 与
+`commands/peer_shared.rs`、外部账本导入命令、`src/i18n/{zh,en}.ts` 与
 `components/settings/PeerSharedUsageCard.tsx`。
 
 因此：
 
 - **`commands/mod.rs` 的拆分必须等这两个分支合入**，否则冲突面覆盖整个文件。
-- 本轮的 Rust 归一对 `gateway_cloud.rs`、`peer_shared.rs`、`magpie_import.rs` 只改了
+- 本轮的 Rust 归一对 `gateway_cloud.rs`、`peer_shared.rs`、外部账本导入命令只改了
   FNV 调用点（各 1-2 行），冲突应当可以在合并时手工消解；不要在这三个文件里继续加改动。
 - 结构调整优先选无人占用的路径：`src/utils/**`、`src/hooks/**`、`src/components/**`
   （除 `PeerSharedUsageCard.tsx`）、`src-tauri/src/{scanner,quota,gateway,db,settings}`。

@@ -48,20 +48,20 @@ function day(value: string | null | undefined) {
  * 英文用 `; ` 与 `.`），否则英文界面会得到一长串中文标点。
  */
 export function magpieImportSummary(meta: MagpieImportMeta): string {
-  const parts = [t('magpie.summary.head', {
+  const parts = [t('externalLedger.summary.head', {
     count: formatNum(meta.counts.imported),
     from: day(meta.earliest),
     to: day(meta.latest),
   })];
-  if (meta.matchedScans > 0) parts.push(t('magpie.summary.matched', { count: formatNum(meta.matchedScans) }));
-  if (meta.duplicateOfGateway > 0) parts.push(t('magpie.summary.gateway', { count: formatNum(meta.duplicateOfGateway) }));
-  if (meta.held > 0) parts.push(t('magpie.summary.held', { count: formatNum(meta.held) }));
-  return t('magpie.summary.tail', { parts: parts.join(t('magpie.summary.separator')) });
+  if (meta.matchedScans > 0) parts.push(t('externalLedger.summary.matched', { count: formatNum(meta.matchedScans) }));
+  if (meta.duplicateOfGateway > 0) parts.push(t('externalLedger.summary.gateway', { count: formatNum(meta.duplicateOfGateway) }));
+  if (meta.held > 0) parts.push(t('externalLedger.summary.held', { count: formatNum(meta.held) }));
+  return t('externalLedger.summary.tail', { parts: parts.join(t('externalLedger.summary.separator')) });
 }
 
 /**
- * 「数据与帮助」里的 magpie 用量导入。只读 magpie 的 usage.jsonl，
- * 不写 magpie 的任何文件；再次导入会替换上一次导入。
+ * 「数据与帮助」里的外部账本用量导入。只读该账本的 usage.jsonl，
+ * 不写它的任何文件；再次导入会替换上一次导入。
  */
 export function MagpieImportCard() {
   const translate = useT();
@@ -100,11 +100,11 @@ export function MagpieImportCard() {
   const meta = status?.lastImport ?? null;
   const canImport = status?.usageFound === true;
   return (
-    <SettingsCard title={translate('magpie.title')}>
+    <SettingsCard title={translate('externalLedger.title')}>
       <SettingsGroup>
         {status && !status.usageFound && (
           <p className="settings-project-note" role="status">
-            {status.magpieFound ? translate('magpie.noUsage') : translate('magpie.notFound')}
+            {status.magpieFound ? translate('externalLedger.noUsage') : translate('externalLedger.notFound')}
           </p>
         )}
         {meta && <p className="settings-project-note" role="status">{magpieImportSummary(meta)}</p>}
@@ -118,7 +118,7 @@ export function MagpieImportCard() {
             aria-busy={busy === 'import' || undefined}
           >
             {busy === 'import' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            {busy === 'import' ? translate('magpie.importing') : status?.imported ? translate('magpie.reimport') : translate('magpie.import')}
+            {busy === 'import' ? translate('externalLedger.importing') : status?.imported ? translate('externalLedger.reimport') : translate('externalLedger.import')}
           </button>
           {status?.imported && (
             <button
@@ -129,26 +129,26 @@ export function MagpieImportCard() {
               aria-busy={busy === 'clear' || undefined}
             >
               <Trash2 className="h-4 w-4" />
-              {translate('magpie.remove')}
+              {translate('externalLedger.remove')}
             </button>
           )}
         </SettingsActionRow>
-        <DisclosurePanel title={translate('magpie.details')}>
+        <DisclosurePanel title={translate('externalLedger.details')}>
           <div className="settings-project-copy">
             <ul>
-              <li>{translate('magpie.scope.read')}</li>
-              <li>{translate('magpie.scope.fields')}</li>
-              <li>{translate('magpie.scope.dedup')}</li>
-              <li>{translate('magpie.scope.sync')}</li>
+              <li>{translate('externalLedger.scope.read')}</li>
+              <li>{translate('externalLedger.scope.fields')}</li>
+              <li>{translate('externalLedger.scope.dedup')}</li>
+              <li>{translate('externalLedger.scope.sync')}</li>
             </ul>
           </div>
         </DisclosurePanel>
       </SettingsGroup>
       {confirmClear && (
         <ConfirmDialog
-          title={translate('magpie.clearTitle')}
-          description={translate('magpie.clearDescription')}
-          confirmLabel={translate('magpie.clearConfirm')}
+          title={translate('externalLedger.clearTitle')}
+          description={translate('externalLedger.clearDescription')}
+          confirmLabel={translate('externalLedger.clearConfirm')}
           cancelLabel={translate('ui.cancel')}
           tone="danger"
           onCancel={() => setConfirmClear(false)}

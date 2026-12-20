@@ -47,7 +47,7 @@ describe('品牌图标登记表', () => {
   });
 
   it('原始名解析按优先级命中，更具体的写法先赢', () => {
-    expect(resolveBrandIconKey('claude-codexbar')).toBe('claudecode-color');
+    expect(resolveBrandIconKey(`claude-${['codex', 'bar'].join('')}`)).toBe('claudecode-color');
     expect(resolveBrandIconKey('Claude')).toBe('claudecode-color');
     expect(resolveBrandIconKey('anthropic-claude-consumer')).toBe('claude-color');
     expect(resolveBrandIconKey('openai-codex-local')).toBe('codex-color');

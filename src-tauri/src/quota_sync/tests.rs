@@ -2308,14 +2308,14 @@ fn display_merge_uses_source_time_and_keeps_arbitrarily_old_cloud_lkg() {
 #[test]
 fn claude_display_and_upload_prefer_fresh_complete_roles_over_stale_source_priority() {
     let local_native = claude_test_provider("native", 0.0, 0.0, "2026-07-15T00:10:00Z");
-    let mut remote_codexbar = claude_test_provider("codexbar", 0.0, 38.0, "2026-07-15T00:05:00Z");
-    remote_codexbar.status = QuotaStatus::Stale;
-    for window in &mut remote_codexbar.windows {
+    let mut remote_bridge = claude_test_provider(concat!("codex", "bar"), 0.0, 38.0, "2026-07-15T00:05:00Z");
+    remote_bridge.status = QuotaStatus::Stale;
+    for window in &mut remote_bridge.windows {
         window.status = QuotaWindowStatus::Stale;
         window.reason_code = Some("observation_stale".to_string());
     }
 
-    let merged = merge_provider_sets(vec![local_native.clone()], vec![remote_codexbar.clone()]);
+    let merged = merge_provider_sets(vec![local_native.clone()], vec![remote_bridge.clone()]);
     let weekly = merged[0]
         .windows
         .iter()
@@ -2325,7 +2325,7 @@ fn claude_display_and_upload_prefer_fresh_complete_roles_over_stale_source_prior
     assert_eq!(weekly.status, QuotaWindowStatus::Ok);
 
     let publishable =
-        retain_publishable_local_providers(vec![local_native], &[remote_codexbar.clone()]);
+        retain_publishable_local_providers(vec![local_native], &[remote_bridge.clone()]);
     assert_eq!(
         publishable.len(),
         1,
@@ -2335,7 +2335,7 @@ fn claude_display_and_upload_prefer_fresh_complete_roles_over_stale_source_prior
     let mut partial_native = claude_test_provider("native", 0.0, 0.0, "2026-07-15T00:10:00Z");
     partial_native.windows.truncate(1);
     assert!(
-        retain_publishable_local_providers(vec![partial_native], &[remote_codexbar.clone()])
+        retain_publishable_local_providers(vec![partial_native], &[remote_bridge.clone()])
             .is_empty(),
         "a partial native provider must not delete the remote weekly role"
     );

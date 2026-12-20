@@ -33,7 +33,7 @@
 ## 0. 硬约束（先记住，别踩）
 
 1. **`#[tauri::command]` 函数必须留在 `commands` 顶层可见位置**。`lib.rs` 的
-   `generate_handler![commands::xxx, commands::magpie_import::yyy]` 按路径展开宏；把命令搬进
+   `generate_handler!` 按子模块路径展开宏；把命令搬进
    `commands/stats.rs` 会让 `__cmd__xxx` 变私有而失效（ADR-ARCH-041 同一个坑）。
    做法：命令壳留在 `mod.rs`，把**实现**搬到子模块，命令体只调用。
 2. **`lib.rs` 直接调用了若干 `commands` 内部函数**（`background_sync_to_supabase_impl`、
@@ -92,7 +92,7 @@
 - 命令壳与宏生成的 `__cmd__`：留在 `mod.rs`。
 - 命令名称与参数签名（例如 `get_cached_stats` 的兼容参数，`mod.rs:1181–1200`）。
 - `lib.rs` 的命令注册表与启动调度：本任务不改。
-- 已存在的子模块命令（`magpie_import`、`peer_shared`、`gateway_request_log`、`wallpaper_preview`）
+- 已存在的子模块命令（外部账本导入、`peer_shared`、`gateway_request_log`、`wallpaper_preview`）
   的注册路径：不要为了风格统一搬回 `mod.rs`。
 
 ## 5. 测试文件现状
@@ -101,7 +101,7 @@
 `behavior_analysis_tests`、`local_stats_v2_tests`、`stats_perf_tests`、`scan_scale_gate_tests`、
 `project_dimension_guard_tests`、`behavior_project_tests`、`sync_revision_tests`、
 `scanner_sync_tests`、`price_repricing_tests`、`price_override_tests`、`gateway_overlay_tests`、
-`gateway_cloud_tests`、`peer_shared_tests`、`magpie_import_tests`）由 `mod.rs` 作为子模块引入，
+`gateway_cloud_tests`、`peer_shared_tests`、外部账本导入测试）由 `mod.rs` 作为子模块引入，
 因此天然可访问父模块私有项——搬迁时必须一起搬，不能只让生产代码「看起来更整齐」。
 
 明确依赖私有项的证据：`scanner_sync_tests.rs:2,149,470–480`、`price_repricing_tests.rs:2,132–136`、

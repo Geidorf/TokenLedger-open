@@ -53,6 +53,11 @@ export function findSensitiveLines(text) {
     .flatMap((line, index) => (containsSensitiveTerm(line) ? [index + 1] : []));
 }
 
+/** 搬文件时常只改缩进。比较已有行时忽略空白差异，避免把原样搬移判成新增。 */
+export function normalizeSensitiveLine(text) {
+  return String(text || '').replace(/\s+/gu, ' ').trim();
+}
+
 function git(args) {
   const command = process.platform === 'win32' ? 'git.exe' : 'git';
   const result = spawnSync(command, args, {
@@ -90,6 +95,30 @@ export function patchPath(raw) {
   return unquoted.startsWith('b/') ? unquoted.slice(2) : unquoted;
 }
 
+/** 合并基点上已经出现过的敏感行。拆文件、搬文件时，这些行会在新路径上再次出现。 */
+function mergeBaseSensitiveLines(range) {
+  const diff = diffRange(range);
+  const [left, right] = diff.split('...');
+  const base = git(['merge-base', left, right || left]).trim();
+  const bag = new Map();
+  for (const file of git(['ls-tree', '-r', '--name-only', base]).split('\n')) {
+    if (!file || file === RATCHET_BASELINE) continue;
+    let content;
+    try {
+      content = git(['show', `${base}:${file}`]);
+    } catch {
+      continue;
+    }
+    if (content.includes('\0')) continue;
+    for (const line of content.split(/\r?\n/u)) {
+      if (!containsSensitiveTerm(line)) continue;
+      const key = normalizeSensitiveLine(line);
+      bag.set(key, (bag.get(key) || 0) + 1);
+    }
+  }
+  return bag;
+}
+
 /** 范围内新增的行与新增或改名后的文件路径；删除或原样保留已有内容不算违规。 */
 function checkAddedContent(range) {
   const violations = [];
@@ -99,6 +128,9 @@ function checkAddedContent(range) {
   }
   // 已有的提及不追究：改动一行原本就含名单词的内容（例如改错字）不算新增，
   // 只有某个文件里含名单词的新增行多于删去的含名单词的行时，才把多出来的报出来。
+  // 文件拆到新路径时，旧路径的删除行记在另一个文件上，所以还要对照合并基点：
+  // 基点里已经有的同一行（忽略空白）按出现次数抵扣，超出的次数仍算新增。
+  const existing = mergeBaseSensitiveLines(range);
   const files = new Map();
   let entry = null;
   let line = 0;
@@ -112,21 +144,30 @@ function checkAddedContent(range) {
     } else if (!inHunk && text.startsWith('+++ ')) {
       // 含引号、制表符等的路径仍会被 git 加引号；只用于报位置，取不准也照样扫内容。
       const file = patchPath(text.slice(4));
-      entry = file === null ? null : { file, added: [], removed: 0 };
+      // 基线只登记已经存在的路径，树扫描本来就跳过它，避免基线自己命中。
+      entry = file === null || file === RATCHET_BASELINE ? null : { file, added: [], removed: 0 };
       if (entry) files.set(file, entry);
     } else if (text.startsWith('@@')) {
       inHunk = true;
       const match = /\+(\d+)/u.exec(text);
       line = match ? Number(match[1]) : 0;
     } else if (inHunk && text.startsWith('+')) {
-      if (entry && containsSensitiveTerm(text.slice(1))) entry.added.push(line);
+      if (entry && containsSensitiveTerm(text.slice(1))) entry.added.push({ line, text: text.slice(1) });
       line += 1;
     } else if (inHunk && text.startsWith('-')) {
       if (entry && containsSensitiveTerm(text.slice(1))) entry.removed += 1;
     }
   }
   for (const { file, added, removed } of files.values()) {
-    for (const at of added.slice(removed)) violations.push(`${redact(file)}:${at}`);
+    for (const item of added.slice(removed)) {
+      const key = normalizeSensitiveLine(item.text);
+      const seen = existing.get(key) || 0;
+      if (seen > 0) {
+        existing.set(key, seen - 1);
+        continue;
+      }
+      violations.push(`${redact(file)}:${item.line}`);
+    }
   }
   return violations;
 }

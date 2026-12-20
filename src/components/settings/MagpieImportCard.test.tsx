@@ -32,10 +32,10 @@ describe('MagpieImportCard', () => {
     vi.mocked(invoke).mockReset();
   });
 
-  it('没有找到 magpie 时禁用导入', async () => {
+  it('没有找到外部账本时禁用导入', async () => {
     vi.mocked(invoke).mockResolvedValue(status({ magpieFound: false, usageFound: false }));
     render(<MagpieImportCard />);
-    expect(await screen.findByText('这台电脑上没有找到 magpie。')).toBeInTheDocument();
+    expect(await screen.findByText('这台电脑上没有找到外部账本。')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '一键导入' })).toBeDisabled();
   });
 

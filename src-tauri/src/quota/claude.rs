@@ -1,9 +1,9 @@
-//! Claude 额度来源：statusline 文件、codexbar 兜底 CLI、原生 CLI（PTY 探测）、信封合成。
+//! Claude 额度来源：statusline 文件、第三方状态栏兜底 CLI、原生 CLI（PTY 探测）、信封合成。
 //!
 //! 从 `quota/mod.rs` 搬出的第三块。三条来源各有自己的失败语义与优先级：
 //!
 //! - **statusline**：Claude Code 自己写在本机的一份窗口快照，最便宜也最新；
-//! - **兜底 CLI**（codexbar 风格）：跑一条命令拿文本，解析窗口；
+//! - **兜底 CLI**（第三方状态栏风格）：跑一条命令拿文本，解析窗口；
 //! - **原生 CLI**：在伪终端里启动 `claude` 并等它把用量画出来，最慢、最脆，也最完整。
 //!
 //! 三者都要产出同一种东西——`QuotaProviderEnvelope`——并且要能互相比较、合并、判断
