@@ -273,6 +273,33 @@ describe('useUsageDetails 导出 CSV', () => {
     expect(result.current.detailsExporting).toBe(false);
   });
 
+  it.each(['local', 'cloud'] as const)('%s: a repeated cursor never writes a partial file and retry starts fresh', async (dataScope) => {
+    let repeat = true;
+    invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {
+      if (cmd === 'export_usage_csv') return { message: 'ok', path: 'requests.csv' };
+      const { scope: _scope, cursor, limit: _limit, ...echo } = args.query!;
+      return detailsPage(cursor ? 2 : 1, cursor && !repeat ? null : 'c1', echo);
+    });
+    const { result } = renderHook(() => useUsageDetails({ ...cloudMonthProps, dataScope }));
+    await act(async () => {
+      await result.current.loadDetails();
+    });
+    await act(async () => {
+      await expect(result.current.exportDetailsCsv()).rejects.toThrow('已取消导出');
+    });
+    const writes = () => invokeMock.mock.calls.filter(([cmd]) => cmd === 'export_usage_csv');
+    expect(writes()).toHaveLength(0);
+    expect(result.current.detailsExporting).toBe(false);
+
+    repeat = false;
+    await act(async () => {
+      await expect(result.current.exportDetailsCsv()).resolves.toMatchObject({ path: 'requests.csv' });
+    });
+    expect(writes()).toHaveLength(1);
+    expect((writes()[0][1] as { content: string }).content.trimEnd().split('\n')).toHaveLength(3);
+    expect(result.current.detailsExporting).toBe(false);
+  });
+
   it('abandons the export without writing when sign-out or a new query invalidates it mid-way', async () => {
     let hookRef: { current: ReturnType<typeof useUsageDetails> } | null = null;
     invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {

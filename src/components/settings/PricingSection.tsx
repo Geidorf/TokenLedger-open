@@ -159,7 +159,7 @@ export function PricingSection(props: PricingSectionProps) {
   };
 
   return (
-    <SettingsSection id="pricing" title="模型价格">
+    <SettingsSection id="pricing" saveMode="explicit" title="模型价格">
       <PriceMigrationNotice />
       <div className="settings-group">
         <SettingsRow

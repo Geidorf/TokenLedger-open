@@ -7,7 +7,7 @@ test('selected long custom date remains readable in a narrow window', async ({ p
   await openPage(page, 'dashboard', en ? '?lang=en' : '?lang=zh');
   const range = page.locator('[data-range-control]');
   const custom = range.getByRole('button', { name: dialogName });
-  await expect(range).toHaveCSS('flex-wrap', 'nowrap');
+  await expect(custom).toBeInViewport({ ratio: 0.99 });
   await custom.click();
   const dialog = page.getByRole('dialog', { name: dialogName });
   await dialog.getByLabel(en ? 'Start date' : '开始日期').fill('2025-12-09');
@@ -43,7 +43,9 @@ test('selected long custom date remains readable in a narrow window', async ({ p
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(selected).toBeFocused();
-  await range.getByRole('button', { name: en ? 'Today' : '今日', exact: true }).click();
+  const today = range.getByRole('button', { name: en ? 'Today' : '今日', exact: true });
+  await today.click();
+  await expect(today).toHaveAttribute('aria-pressed', 'true');
   await expect(custom).toHaveAttribute('aria-pressed', 'false');
-  await expect(range).toHaveCSS('flex-wrap', 'nowrap');
+  await expect(custom).toBeInViewport({ ratio: 0.99 });
 });

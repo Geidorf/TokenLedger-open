@@ -278,7 +278,7 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
   }
 
   return (
-    <SettingsSection id="scan" title="扫描与启动">
+    <SettingsSection id="scan" saveMode="automatic" title="扫描与启动">
       <SettingsCard title="扫描">
         <SettingsGroup>
           <SettingsRow

@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.details
 
+import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,6 +14,31 @@ import org.junit.Test
  * 三者都应保持改动前的会话详情行为。
  */
 class V2DetailRowTest {
+    @Test
+    fun costDisplayPreservesUnknownZeroRecordPrecisionAndPrivacy() {
+        assertEquals("不可得", detailCostText(null, false, CurrencyUnit.USD))
+        assertEquals("不可得", detailCostText(Double.NaN, false, CurrencyUnit.USD))
+        assertEquals("$0.00", detailCostText(0.0, false, CurrencyUnit.USD))
+        assertEquals("$0.0025", detailCostText(0.0025, false, CurrencyUnit.USD))
+        assertNull(detailCostText(42.0, true, CurrencyUnit.USD))
+        assertNull(detailCostText(null, true, CurrencyUnit.CNY))
+    }
+
+    @Test
+    fun cloudSearchDoesNotPromiseIndividualSessions() {
+        assertEquals("搜索工具、模型或设备", detailSearchHint("HOUR"))
+        assertEquals("搜索工具、模型、设备或会话", detailSearchHint("request"))
+    }
+
+    @Test
+    fun clearActionRequiresAnAppliedTermAndDoesNotReplaceNewSearches() {
+        assertFalse(detailSearchCanClear(null, ""))
+        assertFalse(detailSearchCanClear(null, "new"))
+        assertTrue(detailSearchCanClear("tool", "tool"))
+        assertTrue(detailSearchCanClear("tool", " tool "))
+        assertTrue(detailSearchCanClear("tool", " "))
+        assertFalse(detailSearchCanClear("tool", "model"))
+    }
 
     @Test
     fun cloudHourlyGranularityRenamesDialogToHourlyAggregateRecord() {

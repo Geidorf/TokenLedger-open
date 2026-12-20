@@ -1,5 +1,5 @@
 import { formatCacheNetSavedUsd } from '../utils/cacheSavingsDisplay';
-import { Activity, ArrowDownRight, ArrowUpRight, Banknote, MessagesSquare, Minus, Repeat2 } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Banknote, ChartSpline, MessagesSquare, Minus, Repeat2 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { ComparisonDeltaMetric, DataScope, RangeKey, StatsData, Summary, UsageComparison } from '../types';
 import { summaryEffectiveTokens } from '../types';
@@ -7,11 +7,12 @@ import { resolveCacheBreakdown, type CacheBreakdown } from '../utils/cacheDispla
 import { calculateCacheEfficiency } from '../utils/frontendContracts';
 import { formatEstimatedUsd, formatNum, formatTokens, formatUsdMagnitude, isKnownCost } from '../utils/format';
 import { estimatedCostLabel, estimatedCostUnavailableReason } from '../utils/costCopy';
-import { localized, t, useLang } from '../i18n';
+import { t, useLang } from '../i18n';
 import { parseCacheSavings } from '../utils/contracts/statsQuery';
-import { comparisonClip } from '../utils/insightRules';
+import { overviewComparison } from './dashboard/overviewComparison';
 import { AnimatedNumber } from './AnimatedNumber';
 import { CostHelpButton } from './CostHelpButton';
+import type { FocusTrendTrack } from '../types/trendFocus';
 
 import { calculateIoRatio } from '../utils/workbuddyAnalytics';
 
@@ -31,6 +32,8 @@ interface MetricsGridProps {
   range?: RangeKey;
   /** 数据作用域：云端上期记录与 Token 均为 0 时无法证明真实为 0，只写“基线缺失”。 */
   scope?: DataScope;
+  /** 只在概览卡片与可见趋势卡使用相同口径时提供。 */
+  onOpenTrend?: FocusTrendTrack;
 }
 
 /** KPI 卡上的同期变化：中性色、箭头加正负号，不用红绿表达好坏（T10.154 / T10.156 草案）。 */
@@ -61,7 +64,7 @@ interface MetricCard {
   /** 副标题的完整说明，放进 title，不占可见行。 */
   subTitle?: string;
   icon: typeof Activity;
-  /** 主 KPI（有效/总 Tokens）叠加品牌软渐变光晕 + primary 图标；其余卡中性底（DESIGN 5.4）。 */
+  /** 主 KPI（有效/总 Tokens）用品牌色轻强调；其余卡中性底。 */
   hero?: boolean;
   compactValue?: boolean;
   change?: MetricChange | null;
@@ -73,13 +76,6 @@ interface MetricCard {
 
 const formatWholeTokens = (value: number) => formatTokens(Math.round(value));
 const formatWholeNumber = (value: number) => formatNum(Math.round(value));
-
-const COMPARISON_PERIOD_LABELS = localized<UsageComparison['window']['kind']>({
-  dayOverDay: 'metrics.vs.yesterday',
-  weekOverWeek: 'metrics.vs.lastWeek',
-  monthOverMonth: 'metrics.vs.lastMonth',
-  periodOverPeriod: 'metrics.vs.previousRange',
-});
 
 /** 差值带符号，负号用 U+2212（T10.154 §4.1：差值带符号、不带 ≈）。 */
 function signed(value: number, format: (absolute: number) => string): string {
@@ -207,13 +203,39 @@ function ChangeLine({ change, showPeriod }: { change: MetricChange; showPeriod: 
   );
 }
 
+/**
+ * 只预览本期的原始小时/日桶，不做平滑、补点、累计或预测。过密、无变化、合计不一致
+ * 或费用无法核验时沿用趋势入口图标；云端费用的逐桶可信度只由完整趋势面板校验。
+ */
+function metricPreview(
+  comparison: UsageComparison, track: 'tokens' | 'cost', scope: DataScope | undefined, total: number,
+) {
+  const series = comparison.current.series;
+  if ((track === 'cost' && scope !== 'local') || series.length < 3 || series.length > 62) return null;
+  const values = series.map(point => point[track]);
+  if (values.some(value => !Number.isFinite(value) || value < 0)) return null;
+  const sum = values.reduce((a, b) => a + b, 0);
+  if (track === 'cost' ? formatEstimatedUsd(sum) !== formatEstimatedUsd(total) : sum !== total) return null;
+  const peak = Math.max(...values);
+  if (peak === Math.min(...values)) return null;
+  const points = values.map((value, index) =>
+    `${(2 + index * 68 / (values.length - 1)).toFixed(1)},${(24 - value / peak * 21).toFixed(1)}`,
+  ).join(' ');
+  return (
+    <svg aria-hidden="true" viewBox="0 0 72 27" className="metric-preview" fill="none">
+      <polygon points={`2,25 ${points} 70,25`} fill="currentColor" opacity="0.10" />
+      <polyline points={points} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function MetricsGrid(props: MetricsGridProps) {
   // 只为在切换界面语言时重绘；卡片内容在 MetricsGridView 里算。
   useLang();
   return <MetricsGridView {...props} />;
 }
 
-export function MetricsGridView({ summary, showTotalTokens, comparison, meta, range, scope }: MetricsGridProps) {
+export function MetricsGridView({ summary, showTotalTokens, comparison, meta, range, scope, onOpenTrend }: MetricsGridProps) {
   const effective = summaryEffectiveTokens(summary);
   const total = effective + (summary.cachedTokens || 0);
 
@@ -232,15 +254,7 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
   // 云端上期记录与 Token 均为 0 无法证明是真实的 0，统一写“基线缺失”。scope 未知且上期
   // 为空时同样不能证明，宁可不显示。
   // 月末同期截短时（P2-2）变化与主值不是同一个窗口：对比口径后写明“截至 {对齐日}”，读屏句同样带上。
-  const clip = comparison && range ? comparisonClip({ comparison, meta }, range) : null;
-  const period = comparison
-    ? `${COMPARISON_PERIOD_LABELS[comparison.window.kind] ?? t('metrics.vs.previous')}${clip ? t('metrics.clipSuffix', { note: clip.note }) : ''}`
-    : '';
-  const previousEmpty = !!comparison
-    && comparison.previous.summary.totalRequests === 0
-    && comparison.previous.summary.totalTokens === 0;
-  const baselineUnverified = previousEmpty && scope === 'cloud';
-  const changesHidden = !comparison || (previousEmpty && scope === undefined);
+  const { clip, period, baselineUnverified, changesHidden } = overviewComparison({ comparison, meta }, range, scope);
   const changeFor = (
     delta: Pick<ComparisonDeltaMetric, 'absolute' | 'percent' | 'direction'> | null | undefined,
     formatAbsolute: (absolute: number) => string,
@@ -275,7 +289,11 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
       icon: Activity,
       hero: true,
       change: tokenCardChange,
-      inputSharePct: effective > 0 ? Math.max(4, Math.min(96, Math.round(((summary.inputTokens || 0) / effective) * 100))) : null,
+      // 不给零输入或零输出补出一段可见宽度；真实比例与副标题读数一致。
+      inputSharePct: effective > 0 && Number.isFinite(effective)
+        && Number.isFinite(summary.inputTokens) && summary.inputTokens >= 0
+        && Number.isFinite(summary.outputTokens) && summary.outputTokens >= 0
+        ? (summary.inputTokens / effective) * 100 : null,
     },
     {
       // T10.154 §4.3：总额不可得时主值写「不可得」（不补间、不画 $0），副行给原因；
@@ -321,8 +339,32 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
     },
   ];
 
+  // 趋势只画有效 Token；月末截短时，主值和曲线也不是一个窗口，不把它们连成同一含义。
+  const openTrack = comparison?.current.series.length && !clip ? onOpenTrend : undefined;
+  const renderValue = (card: MetricCard) => {
+    const formatted = card.format(card.rawValue);
+    const className = `metric-value num${metricValueSizeClass(formatted)}`;
+    const number = <AnimatedNumber value={card.rawValue} format={card.format} />;
+    const track = card.id === 'tokens' && !showTotalTokens ? 'tokens'
+      : card.id === 'cost' && costKnown && isKnownCost(comparison?.current.summary.totalCost) ? 'cost' : null;
+    if (!openTrack || !track) return <div className={className} title={formatted}>{number}</div>;
+    const action = t(track === 'tokens' ? 'trend.switchTokens' : 'trend.switchCost');
+    const label = `${card.label} ${formatted} · ${action}`;
+    const preview = comparison && !metricValueSizeClass(formatted)
+      ? metricPreview(comparison, track, scope, card.rawValue) : null;
+    const shape = t(comparison?.window.bucket === 'hour' ? 'trend.shape.hourly' : 'trend.shape.daily');
+    return (
+      <button type="button" className="metric-trend-link" onClick={() => openTrack(track)}
+        title={preview ? `${label} · ${shape}` : label} aria-label={label}>
+        <span className={className}>{number}</span>
+        {preview}
+        <ChartSpline aria-hidden="true" />
+      </button>
+    );
+  };
+
   return (
-    <div className="metrics-grid" role="region" aria-label={t('metrics.aria')}>
+    <div className="metrics-grid" data-token-mode={showTotalTokens ? 'total' : 'effective'} role="region" aria-label={t('metrics.aria')}>
       {cards.map((card, index) => (
         <div
           key={card.id}
@@ -339,9 +381,7 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
                 <CostHelpButton scope={scope} />
               </div>
             ) : <div className="metric-label">{card.label}</div>}
-            <div className={`metric-value num${metricValueSizeClass(card.format(card.rawValue))}`}>
-              <AnimatedNumber value={card.rawValue} format={card.format} />
-            </div>
+            {renderValue(card)}
             {card.change && <ChangeLine change={card.change} showPeriod={!!clip} />}
             {card.sub && (
               <div className="metric-sub" title={card.subTitle ? `${card.sub} · ${card.subTitle}` : card.sub}>

@@ -1134,7 +1134,8 @@ test('Android source analysis keeps long tool and model identities readable', ()
 test('Android drill-down and ambient quota identities keep long labels readable', () => {
   const detailBlock = androidUiDeclaration('V2DetailRow');
   assert.match(detailBlock, /\$\{detail\.tool\} · \$\{detail\.model\}[\s\S]{0,260}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
-  assert.match(detailBlock, /\$\{shortTime\(detail\.timestamp\)\} · \$\{detail\.machineId\}[\s\S]{0,180}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  // Keep the device identity bounded, with a third line for long suffixes.
+  assert.match(detailBlock, /\$\{shortTime\(detail\.timestamp\)\} · \$\{detail\.machineId\}[\s\S]{0,180}?maxLines = 3,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   const ambientPill = androidUiDeclaration('V2WidgetQuotaPill');
   assert.match(ambientPill, /Text\(\s*providerName,[\s\S]{0,220}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   const ambientQuotaRow = androidUiDeclaration('V2AmbientQuotaRow');

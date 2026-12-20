@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use walkdir::WalkDir;
 
 pub(crate) const CODEX_CHECKPOINT_SOURCE_KIND: &str = "codex-rollout-jsonl-v2";
@@ -753,7 +754,10 @@ pub(crate) struct CodexSourceCandidate {
 }
 
 type CodexRolloutIndex = HashMap<String, Vec<CodexSourceCandidate>>;
-pub(crate) type CodexParseCache = HashMap<PathBuf, std::result::Result<ParsedCodexRollout, String>>;
+// All consumers use the same frozen prefix within one scan. A fork must not
+// copy the parent's entire history (including every model and timestamp).
+pub(crate) type CodexParseCache =
+    HashMap<PathBuf, std::result::Result<Arc<ParsedCodexRollout>, String>>;
 
 fn codex_event_prefix_compatible(
     shorter: &ParsedCodexRollout,
@@ -782,7 +786,7 @@ pub(crate) fn parse_codex_candidate(
     candidate: &CodexSourceCandidate,
     thread_id: &str,
     cache: &mut CodexParseCache,
-) -> std::result::Result<ParsedCodexRollout, String> {
+) -> std::result::Result<Arc<ParsedCodexRollout>, String> {
     if let Some(cached) = cache.get(&candidate.path) {
         return cached.clone();
     }
@@ -801,7 +805,7 @@ pub(crate) fn parse_codex_candidate(
                     candidate.path.display()
                 ));
             }
-            Ok(parsed)
+            Ok(Arc::new(parsed))
         });
     cache.insert(candidate.path.clone(), result.clone());
     result
@@ -811,11 +815,11 @@ fn select_codex_rollout(
     thread_id: &str,
     index: &CodexRolloutIndex,
     cache: &mut CodexParseCache,
-) -> std::result::Result<ParsedCodexRollout, String> {
+) -> std::result::Result<Arc<ParsedCodexRollout>, String> {
     let candidates = index
         .get(thread_id)
         .ok_or_else(|| format!("missing parent Codex rollout {thread_id}"))?;
-    let mut selected: Option<ParsedCodexRollout> = None;
+    let mut selected: Option<Arc<ParsedCodexRollout>> = None;
     for candidate in candidates {
         let parsed = parse_codex_candidate(candidate, thread_id, cache)?;
         selected = Some(match selected {
@@ -832,13 +836,13 @@ fn select_codex_rollout(
     selected.ok_or_else(|| format!("missing Codex rollout candidate {thread_id}"))
 }
 
-fn codex_parent_signatures_before(
+fn codex_parent_replay_prefix(
     parent_id: &str,
     cutoff: DateTime<Utc>,
     child_events: &[ParsedCodexTokenEvent],
     index: &CodexRolloutIndex,
     cache: &mut CodexParseCache,
-) -> std::result::Result<Vec<CodexUsageSignature>, String> {
+) -> std::result::Result<usize, String> {
     let parent = select_codex_rollout(parent_id, index, cache)?;
     if !parent.root_meta_seen || matches!(parent.parent, CodexParentResolution::Deferred(_)) {
         return Err(format!(
@@ -863,32 +867,23 @@ fn codex_parent_signatures_before(
             "parent Codex rollout {parent_id} ends before the child's pre-fork usage"
         ));
     }
-    Ok(parent
-        .token_events
-        .iter()
-        .filter(|event| {
-            event
-                .timestamp_utc
-                .is_some_and(|timestamp| timestamp <= cutoff)
-        })
-        .map(|event| event.signature.clone())
-        .collect())
-}
-
-fn codex_replay_prefix(child: &[ParsedCodexTokenEvent], parent: &[CodexUsageSignature]) -> usize {
-    let mut parent_offset = 0usize;
-    let mut matched = 0usize;
-    for event in child {
-        let Some(relative_match) = parent[parent_offset..]
-            .iter()
-            .position(|signature| signature == &event.signature)
-        else {
+    // Match a subsequence, not necessarily a contiguous parent prefix. Consume
+    // each eligible parent event at most once, in file order (timestamps may
+    // be out of order). Stop on the first unmatched child without collecting
+    // a separate vector of large usage signatures for every fork.
+    let mut eligible = parent.token_events.iter().filter(|event| {
+        event
+            .timestamp_utc
+            .is_some_and(|timestamp| timestamp <= cutoff)
+    });
+    let mut matched = 0;
+    for child in child_events {
+        if !eligible.any(|event| event.signature == child.signature) {
             break;
-        };
-        parent_offset += relative_match + 1;
+        }
         matched += 1;
     }
-    matched
+    Ok(matched)
 }
 
 pub(crate) fn codex_logs_from_rollout(
@@ -1149,14 +1144,14 @@ pub(crate) fn scan_codex_roots_checkpointed(
                     );
                     continue;
                 };
-                match codex_parent_signatures_before(
+                match codex_parent_replay_prefix(
                     parent_id,
                     cutoff,
                     &parsed.token_events,
                     &index,
                     &mut cache,
                 ) {
-                    Ok(parent) => codex_replay_prefix(&parsed.token_events, &parent),
+                    Ok(prefix) => prefix,
                     Err(error) => {
                         batch.defer(codex_deferred_reason(&error), candidates.len());
                         continue;

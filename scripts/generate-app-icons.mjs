@@ -159,10 +159,14 @@ function kotlinGeometry(mark) {
   return `// 由 scripts/generate-app-icons.mjs 从 tokenledger-mark.svg 生成，请勿手改。\npackage com.jeidorf.tokenledger.mobile\n\nobject TokenLedgerBrand {\n    const val PATH_DATA = "${mark.path}"\n    const val STROKE_WIDTH = ${mark.strokeWidth}f\n    const val SIZE = ${mark.size}f\n}\n`;
 }
 
-function vectorDrawable(mark, color) {
-  const translateX = formatNumber(54 - mark.centerX * ANDROID_FOREGROUND_SCALE);
-  const translateY = formatNumber(54 - mark.centerY * ANDROID_FOREGROUND_SCALE);
-  return `<?xml version="1.0" encoding="utf-8"?>\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp"\n    android:height="108dp"\n    android:viewportWidth="108"\n    android:viewportHeight="108">\n    <group\n        android:translateX="${translateX}"\n        android:translateY="${translateY}"\n        android:scaleX="${ANDROID_FOREGROUND_SCALE}"\n        android:scaleY="${ANDROID_FOREGROUND_SCALE}">\n        <path\n            android:pathData="${mark.path}"\n            android:fillColor="@android:color/transparent"\n            android:strokeColor="${color}"\n            android:strokeWidth="${mark.strokeWidth}"\n            android:strokeLineCap="round"\n            android:strokeLineJoin="round" />\n    </group>\n</vector>\n`;
+// 快捷设置直接显示 24dp 字形，不应套用启动图标的 108dp 外部遮罩留白。
+function vectorDrawable(mark, { quickTile = false } = {}) {
+  const size = quickTile ? 24 : 108;
+  const viewport = quickTile ? mark.size : 108;
+  const scale = quickTile ? 1 : ANDROID_FOREGROUND_SCALE;
+  const translateX = formatNumber(viewport / 2 - mark.centerX * scale);
+  const translateY = formatNumber(viewport / 2 - mark.centerY * scale);
+  return `<?xml version="1.0" encoding="utf-8"?>\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="${size}dp"\n    android:height="${size}dp"\n    android:viewportWidth="${viewport}"\n    android:viewportHeight="${viewport}">\n    <group\n        android:translateX="${translateX}"\n        android:translateY="${translateY}"\n        android:scaleX="${scale}"\n        android:scaleY="${scale}">\n        <path\n            android:pathData="${mark.path}"\n            android:fillColor="@android:color/transparent"\n            android:strokeColor="#FFFFFFFF"\n            android:strokeWidth="${mark.strokeWidth}"\n            android:strokeLineCap="round"\n            android:strokeLineJoin="round" />\n    </group>\n</vector>\n`;
 }
 
 function adaptiveIcon(includeMonochrome) {
@@ -273,6 +277,7 @@ export function expectedOutputs() {
     'apps/android/app/src/main/res/values/icon_colors.xml',
     'apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml',
     'apps/android/app/src/main/res/drawable/ic_launcher_monochrome.xml',
+    'apps/android/app/src/main/res/drawable/ic_quick_tile.xml',
     'apps/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
     'apps/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml',
     'apps/android/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml',
@@ -358,8 +363,9 @@ function buildStage(root, tauriCli, stage) {
   writeStage(stage, 'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/TokenLedgerBrand.kt', kotlinGeometry(mark));
   writeStage(stage, 'public/tokenledger-icon.svg', faviconSvg(mark));
   writeStage(stage, 'apps/android/app/src/main/res/values/icon_colors.xml', iconColors());
-  writeStage(stage, 'apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml', vectorDrawable(mark, '#FFFFFFFF'));
-  writeStage(stage, 'apps/android/app/src/main/res/drawable/ic_launcher_monochrome.xml', vectorDrawable(mark, '#FFFFFFFF'));
+  writeStage(stage, 'apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml', vectorDrawable(mark));
+  writeStage(stage, 'apps/android/app/src/main/res/drawable/ic_launcher_monochrome.xml', vectorDrawable(mark));
+  writeStage(stage, 'apps/android/app/src/main/res/drawable/ic_quick_tile.xml', vectorDrawable(mark, { quickTile: true }));
   for (const file of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
     writeStage(stage, `apps/android/app/src/main/res/mipmap-anydpi-v26/${file}`, adaptiveIcon(false));
     writeStage(stage, `apps/android/app/src/main/res/mipmap-anydpi-v33/${file}`, adaptiveIcon(true));

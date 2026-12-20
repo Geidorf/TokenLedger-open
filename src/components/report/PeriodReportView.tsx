@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BellRing, Download, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, BellRing, ChevronDown, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
 import type { DataScope, QuotaProviderEnvelope } from '../../types';
 import { selectedZoneDay } from '../../hooks/useBehaviorAnalysis';
 import { usePeriodReport, usePeriodReportSettings } from '../../hooks/usePeriodReport';
@@ -10,6 +10,7 @@ import { t, useLang, type Lang } from '../../i18n';
 import { isRealSessionId, openSessionDetail } from '../../features/sessionDetail/sessionDetailRoute';
 import {
   budgetSummary,
+  visibleReportBudgets,
   buildPeriodReport,
   DEFAULT_REPORT_OFFSET,
   describeDelta,
@@ -24,6 +25,9 @@ import {
 import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage, printPeriodReport } from '../../utils/periodReportExport';
 import { budgetScopeName } from '../settings/BudgetSection';
 import { companyQuotaWindowLabel, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../QuotaPanel';
+import { InfoTip } from '../InfoTip';
+import { reportCopy } from './reportCopy';
+import { ReportDays } from './ReportDays';
 import '../../styles/periodReport.css';
 
 export interface PeriodReportViewProps {
@@ -70,16 +74,6 @@ const BUDGET_LEVEL_KEYS = {
   unavailable: 'periodReport.unavailable',
 } as const;
 
-const WEEKDAY_KEYS = [
-  'periodReport.dayBars.weekday.1',
-  'periodReport.dayBars.weekday.2',
-  'periodReport.dayBars.weekday.3',
-  'periodReport.dayBars.weekday.4',
-  'periodReport.dayBars.weekday.5',
-  'periodReport.dayBars.weekday.6',
-  'periodReport.dayBars.weekday.7',
-] as const;
-
 function Breakdown({ title, rows, hideCosts, empty }: { title: string; rows: ReportBreakdownRow[] | null; hideCosts: boolean; empty: string }) {
   return (
     <section className="panel report-card report-breakdown" aria-label={title}>
@@ -105,25 +99,9 @@ function Breakdown({ title, rows, hideCosts, empty }: { title: string; rows: Rep
   );
 }
 
-function DayBars({ report }: { report: PeriodReport }) {
-  const max = Math.max(1, ...report.days.map((day) => day.tokens));
-  const dense = report.days.length > 14;
-  return (
-    <section className="panel report-card report-days" aria-label={t('periodReport.dayBars.title')}>
-      <header className="report-card-header">
-        <h2>{t('periodReport.dayBars.title')}</h2>
-        <span>{report.peakDay ? t('periodReport.dayBars.peak', { date: report.peakDay.date.slice(5), tokens: formatTokens(report.peakDay.tokens) }) : t('periodReport.dayBars.empty')}</span>
-      </header>
-      <div className="report-day-bars" data-dense={dense || undefined} role="list">
-        {report.days.map((day) => (
-          <div key={day.date} role="listitem" className="report-day" aria-label={`${day.date} ${formatTokens(day.tokens)}`} data-peak={report.peakDay?.date === day.date || undefined}>
-            <span className="report-day-bar" style={{ height: `${Math.max(2, (day.tokens / max) * 100)}%` }} />
-            {(!dense || day.date.endsWith('01') || day.date.endsWith('15')) && <span className="report-day-label">{dense ? day.date.slice(5) : t(WEEKDAY_KEYS[(new Date(`${day.date}T12:00:00Z`).getUTCDay() + 6) % 7])}</span>}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
+function jumpTo(section: HTMLElement | null) {
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView?.({ block: 'start' });
 }
 
 function pickPeriod(options: ReportPeriod[], offset: number): ReportPeriod {
@@ -156,8 +134,13 @@ function buildViewReport(
  */
 export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, onNotify, today: fixedToday }: PeriodReportViewProps) {
   const lang = useLang();
+  const copy = reportCopy[lang];
+  const rankings = useRef<HTMLDivElement>(null);
+  const sessions = useRef<HTMLElement>(null);
+  const quotas = useRef<HTMLElement>(null);
   const [kind, setKind] = useState<ReportKind>('week');
   const [offset, setOffset] = useState(DEFAULT_REPORT_OFFSET);
+  const [expanded, setExpanded] = useState(false);
   const [hideCosts, setHideCosts] = useState(false);
   const [exporting, setExporting] = useState<'image' | 'html' | 'pdf' | null>(null);
   const today = fixedToday ?? selectedZoneDay(timezone);
@@ -193,6 +176,9 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
     }
   };
 
+  const { budgets, omitted, highlights } = report
+    ? visibleReportBudgets(report, hideCosts, lang)
+    : { budgets: [], omitted: false, highlights: [] };
   const remindOn = kind === 'week' ? reminder.settings.weekly : reminder.settings.monthly;
   const hasOpenableSessions = report?.sessions?.some((session) => isRealSessionId(session.id) && session.toolId.trim().length > 0) ?? false;
 
@@ -201,26 +187,34 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
       <div className="usage-toolbar report-toolbar">
         <div className="segmented tl-seg" role="group" aria-label={t('periodReport.kindAria')} ref={kindRef}>
           {KIND_OPTIONS.map(([id, label]) => (
-            <button key={id} type="button" className={kind === id ? 'active' : ''} aria-pressed={kind === id} onClick={() => { setKind(id); setOffset(DEFAULT_REPORT_OFFSET); }}>{t(label)}</button>
+            <button key={id} type="button" className={kind === id ? 'active' : ''} aria-pressed={kind === id} onClick={() => { if (kind !== id) { setKind(id); setOffset(DEFAULT_REPORT_OFFSET); } }}>{t(label)}</button>
           ))}
         </div>
-        <label className="report-period-select">
-          <span className="sr-only">{t('periodReport.periodAria')}</span>
-          <select className="control-select" value={offset} onChange={(event) => setOffset(Number(event.target.value))}>
-            {options.map((option, index) => (
-              <option key={option.start} value={-index}>{option.shortLabel === option.label ? option.label : `${option.shortLabel} · ${option.label}`}{option.complete ? '' : t('periodReport.runningSuffix')}</option>
-            ))}
-          </select>
-        </label>
+        <div className="report-picker">
+          <label className="report-period-select">
+            <span className="sr-only">{t('periodReport.periodAria')}</span>
+            <select className="control-select" value={offset} onChange={(event) => setOffset(Number(event.target.value))}>
+              {options.map((option, index) => (
+                <option key={option.start} value={-index}>{option.shortLabel === option.label ? option.label : `${option.shortLabel} · ${option.label}`}{option.complete ? '' : t('periodReport.runningSuffix')}</option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="icon-command" aria-label={t('periodReport.refreshAria')} title={t('periodReport.refreshAria')} onClick={() => void reload()} disabled={loading}><RefreshCw size={16} aria-hidden="true" /></button>
+        </div>
         <span className="usage-flex" />
-        <label className="report-hide-costs">
-          <input type="checkbox" checked={hideCosts} onChange={(event) => setHideCosts(event.target.checked)} />
-          {t('periodReport.hideCosts')}
-        </label>
-        <button type="button" className="icon-command" onClick={() => void runExport('image')} disabled={!report || exporting !== null}><ImageIcon size={16} aria-hidden="true" />{t('periodReport.exportImage')}</button>
-        <button type="button" className="icon-command" onClick={() => void runExport('html')} disabled={!report || exporting !== null}><FileText size={16} aria-hidden="true" />HTML</button>
-        <button type="button" className="icon-command" onClick={() => void runExport('pdf')} disabled={!report || exporting !== null}><Printer size={16} aria-hidden="true" />PDF</button>
-        <button type="button" className="icon-command" aria-label={t('periodReport.refreshAria')} title={t('periodReport.refreshAria')} onClick={() => void reload()} disabled={loading}><RefreshCw size={16} aria-hidden="true" /></button>
+        <div className="report-export-privacy">
+          <label className="report-hide-costs">
+            <input type="checkbox" disabled={exporting !== null} aria-label={t('periodReport.hideCosts')} aria-describedby="report-cost-status" checked={hideCosts} onChange={(event) => setHideCosts(event.target.checked)} />
+            {t('periodReport.hideCosts')}
+          </label>
+          <span id="report-cost-status" role="status">{hideCosts ? copy.costsHidden : copy.costsIncluded}</span>
+          <InfoTip label={copy.exportInfo}>{copy.exportHint} {t('periodReport.footnote')}</InfoTip>
+        </div>
+        <div className="report-export-actions">
+          <button type="button" className="icon-command" aria-describedby="report-cost-status" onClick={() => void runExport('image')} disabled={!report || exporting !== null}><ImageIcon size={16} aria-hidden="true" />{t('periodReport.exportImage')}</button>
+          <button type="button" className="icon-command" aria-describedby="report-cost-status" onClick={() => void runExport('html')} disabled={!report || exporting !== null}><FileText size={16} aria-hidden="true" />HTML</button>
+          <button type="button" className="icon-command" aria-describedby="report-cost-status" onClick={() => void runExport('pdf')} disabled={!report || exporting !== null}><Printer size={16} aria-hidden="true" />PDF</button>
+        </div>
       </div>
 
       {error && report && (
@@ -241,25 +235,42 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
         <>
           <section className="panel report-hero" aria-labelledby="report-title">
             <div className="report-hero-main">
-              <span className="report-kicker">{period.shortLabel}{period.complete ? '' : ` · ${t('periodReport.running')}`} · {t(scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local')}</span>
+              <span className="report-kicker" title={timezone}>{period.shortLabel}{period.complete ? '' : ` · ${t('periodReport.running')}`} · {t(scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local')} · {timezone === 'Asia/Shanghai' ? copy.shanghai : timezone}</span>
               <h2 id="report-title">{reportTitle(period, lang)}</h2>
               <p className="report-compare">{t('periodReport.compare', { period: period.previousLabel, start: period.previousStart.slice(5), end: period.previousEnd.slice(5) })}</p>
-              {report.highlights.length > 0 && (
-                <ul className="report-highlights">
-                  {report.highlights.map((line) => <li key={line}>{line}</li>)}
-                </ul>
-              )}
+              <div className="report-links" role="group" aria-label={copy.sections}>
+                {highlights.length > 0 && (
+                  <button type="button" aria-expanded={expanded} aria-controls="report-highlights" onClick={() => setExpanded((open) => !open)}>
+                    {copy.summary}<ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                )}
+                <button type="button" onClick={() => jumpTo(rankings.current)}>{copy.breakdown}<ArrowDown size={14} aria-hidden="true" /></button>
+                {scope === 'local' && !hideCosts && !!report.sessions?.length && (
+                  <button type="button" onClick={() => jumpTo(sessions.current)}>{t('periodReport.topSessions')}<ArrowDown size={14} aria-hidden="true" /></button>
+                )}
+                <button type="button" onClick={() => jumpTo(quotas.current)}>{t('periodReport.quotas.title')}<ArrowDown size={14} aria-hidden="true" /></button>
+              </div>
+              <ul className="report-highlights" id="report-highlights" hidden={!expanded}>
+                {highlights.map((line) => <li key={line}>{line}</li>)}
+              </ul>
             </div>
             <div className="report-hero-number">
               <span className="report-label">{t('periodReport.tokens')}</span>
-              <strong>{formatTokens(report.totals.effectiveTokens)}</strong>
-              <DeltaBadge delta={report.deltas.tokens} />
-              <span className="report-sub">{t('periodReport.activeDays', { days: report.totals.activeDays })} · {t('periodReport.inputTokens', { tokens: formatTokens(report.totals.inputTokens) })} · {t('periodReport.outputTokens', { tokens: formatTokens(report.totals.outputTokens) })}</span>
+              <div className="report-hero-value">
+                <strong title={formatNum(report.totals.effectiveTokens)}>{formatTokens(report.totals.effectiveTokens)}</strong>
+                <DeltaBadge delta={report.deltas.tokens} />
+              </div>
+              <div className="report-sub">
+                {report.daysComplete && <span>{t('periodReport.activeDays', { days: report.totals.activeDays })}</span>}
+                <span>{t('periodReport.inputTokens', { tokens: formatTokens(report.totals.inputTokens) })}</span>
+                <span>{t('periodReport.outputTokens', { tokens: formatTokens(report.totals.outputTokens) })}</span>
+                <span>{t('logs.cache.total')} {formatTokens(report.totals.cachedTokens)}</span>
+              </div>
             </div>
           </section>
 
           <div className="report-kpis">
-            <div className="panel report-kpi"><span className="report-label">{t('periodReport.estimatedCost')}</span><strong>{cost(report.totals.cost, hideCosts)}</strong>{hideCosts ? <span className="report-delta">{t('periodReport.hidden')}</span> : <DeltaBadge delta={report.deltas.cost} />}</div>
+            <div className="panel report-kpi"><span className="report-label">{t('periodReport.estimatedCost')}</span><strong>{cost(report.totals.cost, hideCosts)}</strong>{!hideCosts && <DeltaBadge delta={report.deltas.cost} />}</div>
             <div className="panel report-kpi"><span className="report-label">{t('periodReport.requests')}</span><strong>{formatNum(report.totals.requests)}</strong><DeltaBadge delta={report.deltas.requests} /></div>
             <div className="panel report-kpi">
               <span className="report-label">{t('periodReport.cacheReuse')}</span>
@@ -272,28 +283,29 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
             </div>
             <div className="panel report-kpi">
               <span className="report-label">{t('periodReport.budgetReached')}</span>
-              <strong>{report.budgets.length === 0 ? t('periodReport.budgets.unset') : `${report.budgets.filter((budget) => budget.level === 'ok').length} / ${report.budgets.length}`}</strong>
+              <strong>{budgets.length === 0 ? t(omitted ? 'periodReport.hidden' : 'periodReport.budgets.unset') : `${budgets.filter((budget) => budget.level === 'ok').length} / ${budgets.length}`}</strong>
               <span className="report-delta">
-                {report.budgets.length === 0
+                {omitted ? copy.hiddenBudgets : budgets.length === 0
                   ? (scope === 'cloud' ? t('periodReport.budgets.cloudHint') : t(kind === 'week' ? 'periodReport.budgets.addWeekly' : 'periodReport.budgets.addMonthly'))
-                  : budgetSummary(report.budgets, lang)}
+                  : budgetSummary(budgets, lang)}
               </span>
             </div>
           </div>
 
-          <DayBars report={report} />
+          <ReportDays key={`${scope}:${timezone}:${period.start}:${period.kind}`} report={report} />
 
-          <div className="report-grid">
+          <div className="report-grid" role="group" aria-label={copy.breakdown} ref={rankings} tabIndex={-1}>
             <Breakdown title={t('periodReport.byAgent')} rows={report.agents} hideCosts={hideCosts} empty={t('periodReport.emptyUsage')} />
             <Breakdown title={t('periodReport.byModel')} rows={report.models} hideCosts={hideCosts} empty={t('periodReport.emptyUsage')} />
             <Breakdown title={t('periodReport.byAccount')} rows={report.accounts} hideCosts={hideCosts} empty={t(scope === 'cloud' ? 'periodReport.accounts.cloudEmpty' : 'periodReport.accounts.localEmpty')} />
           </div>
 
           <div className="report-grid report-grid-2">
-            <section className="panel report-card" aria-label={t('periodReport.topSessions')}>
+            <section className="panel report-card" ref={sessions} tabIndex={-1} aria-label={t('periodReport.topSessions')}>
               <header className="report-card-header"><h2>{t('periodReport.topSessions')}</h2>{report.sessionsNote && <span>{report.sessionsNote}</span>}</header>
-              {hasOpenableSessions && <p className="report-session-hint">{t('sessionDetail.fullHistoryHint')}</p>}
+              {hasOpenableSessions && !hideCosts && <p className="report-session-hint">{t('sessionDetail.fullHistoryHint')}</p>}
               {!report.sessions ? <p className="report-empty">{t(scope === 'cloud' ? 'periodReport.sessions.cloudEmpty' : 'periodReport.sessions.unavailable')}</p>
+                : hideCosts && report.sessions.length ? <p className="report-empty">{copy.hiddenSessions}</p>
                 : report.sessions.length === 0 ? <p className="report-empty">{t('periodReport.sessions.empty')}</p> : (
                   <ol className="report-sessions">
                     {report.sessions.map((session, index) => {
@@ -324,12 +336,13 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
                   </ol>
                 )}
             </section>
-            <section className="panel report-card" aria-label={t('periodReport.quotas.title')}>
+            <section className="panel report-card" ref={quotas} tabIndex={-1} aria-label={t('periodReport.quotas.title')}>
               <header className="report-card-header"><h2>{t('periodReport.quotas.title')}</h2><span>{t('periodReport.quotas.currentReading')}</span></header>
-              {report.budgets.length === 0 && report.quotas.length === 0 && <p className="report-empty">{t('periodReport.quotas.empty')}</p>}
-              {report.budgets.length > 0 && (
+              {omitted && <p className="report-empty">{copy.hiddenBudgets}</p>}
+              {!omitted && budgets.length === 0 && report.quotas.length === 0 && <p className="report-empty">{t('periodReport.quotas.empty')}</p>}
+              {budgets.length > 0 && (
                 <ul className="report-meters">
-                  {report.budgets.map((budget) => (
+                  {budgets.map((budget) => (
                     <li key={budget.id} data-level={budget.level}>
                       <div className="report-rank-line">
                         <span className="report-rank-name">{budgetScopeName(budget.rule)} · {BUDGET_METRIC_LABELS[budget.rule.metric]}</span>
@@ -378,7 +391,6 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               onClick={() => void reminder.save(kind === 'week' ? { ...reminder.settings, weekly: !remindOn } : { ...reminder.settings, monthly: !remindOn })}
             />
           </section>
-          <p className="report-footnote"><Download size={12} aria-hidden="true" /> {t('periodReport.footnote')}</p>
         </>
       )}
     </div>

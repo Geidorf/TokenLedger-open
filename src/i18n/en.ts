@@ -2827,9 +2827,12 @@ export const en: Record<MessageKey, string> = {
   'settingsTab.search': 'Search settings',
   'settingsTab.clearSearch': 'Clear settings search',
   'settingsTab.sections': 'Settings sections',
-  'settingsTab.noMatch': 'Nothing in the list matches; all settings are still shown on the right.',
-  'settingsTab.clear': 'Clear search',
-  'settingsTab.saveNote': 'Switches and intervals save automatically; accounts, endpoints and prices have their own Save buttons.',
+  'settingsTab.noMatch': 'No sections match. The current settings section stays open.',
+  'settingsTab.oneMatch': '1 matching section. Press Enter to open it.',
+  'settingsTab.matchCount': '{count} matching settings sections.',
+  'settingsTab.saveAutomatic': 'Common switches and intervals in this section save automatically.',
+  'settingsTab.saveWallpaper': 'Wallpaper preferences save automatically. First-time application needs your confirmation.',
+  'settingsTab.saveExplicit': 'After editing, select the corresponding Save button.',
   'settingsTab.modelAccess': 'Model access',
 
   'legacy.invalid': 'The legacy restore check returned no valid result.',
@@ -2924,6 +2927,7 @@ export const en: Record<MessageKey, string> = {
   'statsMsg.wallpaperUpdated': 'Wallpaper updated',
   'statsMsg.newPrices': 'New model prices found; save or reset your unsaved price changes first',
 
+  'detailsMsg.exportFailed': 'Export failed: {error}',
   'detailsMsg.v2Missing': 'The cloud has no Stats v2 RPC yet; ask whoever deploys it to publish the latest migration.',
   'detailsMsg.detailsMissing': 'The cloud usage details RPC is not deployed yet; ask whoever deploys it to publish the latest migration.',
   'detailsMsg.entityMissing': 'The cloud dashboard RPC is not deployed yet; ask whoever deploys it to publish the latest migration.',

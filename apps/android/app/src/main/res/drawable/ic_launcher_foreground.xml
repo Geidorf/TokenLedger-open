@@ -10,10 +10,10 @@
         android:scaleX="2.9"
         android:scaleY="2.9">
         <path
-            android:pathData="M5 5V19H19 M11 5H19 M11 12H17"
+            android:pathData="M5.5 5.5H18.5 M12 5.5V12 M5.5 12V18.5H18.5 M18.25 12H18.5"
             android:fillColor="@android:color/transparent"
             android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="2.8"
+            android:strokeWidth="3.2"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
     </group>

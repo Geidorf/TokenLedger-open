@@ -46,10 +46,13 @@ import com.jeidorf.tokenledger.mobile.costMaskActionLabel
 import com.jeidorf.tokenledger.mobile.costMaskStateDescription
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.isLandscapeOrCompactHeight
-import com.jeidorf.tokenledger.mobile.metricSeriesValues
+import com.jeidorf.tokenledger.mobile.LedgerType
+import com.jeidorf.tokenledger.mobile.TrendCoverage
+import com.jeidorf.tokenledger.mobile.trendCoverage
 import com.jeidorf.tokenledger.mobile.trendAvailabilityMessage
-import com.jeidorf.tokenledger.mobile.ui.charts.V2LineLegend
+import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendLegend
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
@@ -58,7 +61,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ComparisonLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
+import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
+import com.jeidorf.tokenledger.mobile.ui.hero.HeroChangeCapsuleView
+import com.jeidorf.tokenledger.mobile.ui.hero.heroChangeCapsule
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SignedNumber
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
@@ -84,15 +89,32 @@ internal fun V2TrendInsightCard(
     val comparison = stats.comparison
     val delta = if (metricMode == ReportMetricMode.Tokens) comparison?.delta?.tokens else comparison?.delta?.cost
 
+    val showTokens = metricMode == ReportMetricMode.Tokens
+    val nextMetric = if (showTokens) ReportMetricMode.Cost else ReportMetricMode.Tokens
+    val nextCurrency = if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY
+    val coverage = trendCoverage(comparison, stats.trends, metricMode)
     V2Card(palette) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(
-                enabled = controlsEnabled, role = Role.Button, onClickLabel = "切换趋势指标"
-            ) { onMetricChange(if (metricMode == ReportMetricMode.Tokens) ReportMetricMode.Cost else ReportMetricMode.Tokens) },
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(if (metricMode == ReportMetricMode.Tokens) "${tokenDisplayMode.label} Token" else "预估费用", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = palette.muted, modifier = Modifier.size(V2_ICON_INLINE))
+            FlowRow(
+                modifier = Modifier.weight(1f).heightIn(min = V2_TOUCH_TARGET).clickable(
+                    enabled = controlsEnabled,
+                    role = Role.Button,
+                    onClickLabel = "切换到${nextMetric.label}"
+                ) { onMetricChange(nextMetric) },
+                horizontalArrangement = Arrangement.spacedBy(LedgerSpace.sm),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    if (showTokens) "${tokenDisplayMode.label} Token" else "预估费用",
+                    color = palette.text,
+                    style = LedgerType.titleM,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+                Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = palette.blue, modifier = Modifier.size(V2_ICON_INLINE))
+                    Spacer(Modifier.width(LedgerSpace.xs))
+                    Text(nextMetric.label, color = palette.blue, style = LedgerType.labelS)
+                }
             }
             if (metricMode == ReportMetricMode.Cost) {
                 val toggleMask = LocalToggleCostMask.current
@@ -103,7 +125,7 @@ internal fun V2TrendInsightCard(
             }
         }
         if (metricMode == ReportMetricMode.Tokens && tokenDisplayMode == TokenDisplayMode.All) {
-            Text("含缓存 Token · 曲线仍按有效 Token", color = palette.faint, fontSize = LedgerFont.caption)
+            Text("总量含缓存，走势和变化率按有效 Token 计算", color = palette.muted, fontSize = LedgerFont.caption)
         }
         Spacer(Modifier.height(4.dp))
         val formattedTokens = v2FormatTokens(displayedTokens)
@@ -115,6 +137,7 @@ internal fun V2TrendInsightCard(
         ) {
             Column(
                 modifier = Modifier
+                    .heightIn(min = V2_TOUCH_TARGET)
                     .clip(RoundedCornerShape(8.dp))
                     .then(
                         if (metricMode == ReportMetricMode.Tokens) {
@@ -126,9 +149,9 @@ internal fun V2TrendInsightCard(
                         } else {
                             Modifier.clickable(
                                 role = Role.Button,
-                                onClickLabel = "切换币种为${if (currency == CurrencyUnit.CNY) "美元" else "人民币"}"
+                                onClickLabel = "切换币种为${nextCurrency.label}"
                             ) {
-                                onCurrencyChange(if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY)
+                                onCurrencyChange(nextCurrency)
                             }.semantics {
                                 contentDescription = "当前预估费用 $formattedCost，点击切换币种"
                             }
@@ -140,13 +163,15 @@ internal fun V2TrendInsightCard(
                 } else {
                     Text(formattedCost, color = palette.text, fontSize = LedgerFont.displaySmall, fontWeight = FontWeight.SemiBold)
                 }
+                Text(
+                    if (showTokens) "切换为${nextTokenDisplayMode(tokenDisplayMode).label} Token" else "切换为${nextCurrency.label}",
+                    color = palette.blue,
+                    style = LedgerType.labelS
+                )
             }
-            Text(
-                v2FormatPercent(delta?.percent),
-                color = if ((delta?.absolute ?: 0.0) >= 0) palette.amber else palette.green,
-                fontSize = LedgerFont.label,
-                fontWeight = FontWeight.SemiBold
-            )
+            if (comparison != null && (showTokens || !isCostMasked)) {
+                HeroChangeCapsuleView(palette, heroChangeCapsule(comparison, delta))
+            }
         }
         Text(v2ComparisonLabel(comparison) + (comparison?.delta?.requests?.let {
             " · 记录数 ${v2SignedNumber(it.absolute)}"
@@ -166,8 +191,7 @@ internal fun V2TrendInsightCard(
             honestEmptyState = true,
             onOpenBucket = onOpenBucket
         )
-        val series = metricSeriesValues(stats.comparison, stats.trends, metricMode)
-        if (series.first.isNotEmpty()) {
+        if (coverage != TrendCoverage.Empty) {
             trendAvailabilityMessage(stats.comparison, stats.trends, metricMode)?.let {
                 Text(it, color = palette.muted, fontSize = LedgerFont.label)
             }
@@ -181,11 +205,12 @@ internal fun V2TrendInsightCard(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 6.dp)) {
-            val activeColor = if (metricMode == ReportMetricMode.Cost && !palette.isEInk) palette.amber else palette.blue
-            V2LineLegend(activeColor, false, "本期", palette)
-            V2LineLegend(palette.muted, true, "上期", palette)
-        }
+        V2TrendLegend(
+            palette,
+            coverage,
+            activeColor = if (!showTokens && !palette.isEInk) palette.amber else palette.blue,
+            modifier = Modifier.padding(top = LedgerSpace.sm)
+        )
         if (includeDetails) {
             HorizontalDivider(color = palette.divider, modifier = Modifier.padding(top = 12.dp))
             V2TrendTable(palette, stats, metricMode, currency, collapsible = true, embedded = true)
