@@ -12,6 +12,19 @@ import org.junit.Test
 
 class StatsJsonTest {
     @Test
+    fun detailCostDoesNotTurnMissingOrInvalidValuesIntoZero() {
+        val page = StatsJson.parseDetailsPage(
+            """{"items":[{},{"cost":null},{"cost":-1},{"cost":"NaN"},{"cost":"bad"},
+                {"cost":"1e999"},{"cost":false},{"cost":0},{"cost":"0.0025"},{"cost":2}]}"""
+        )
+        assertEquals(
+            listOf(null, null, null, null, null, null, null, 0.0, 0.0025, 2.0),
+            page.items.map { it.cost }
+        )
+        assertEquals(page, StatsJson.parseDetailsPage(StatsJson.detailsPageToJson(page).toString()))
+    }
+
+    @Test
     fun parsesStatsWithoutMeta() {
         val stats = StatsJson.parse(
             """

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from './utils/useTheme';
 import { invoke } from '@tauri-apps/api/core';
@@ -789,6 +790,8 @@ function MainApp() {
           {isUsageTab(activeTab) && (
             <UsagePage
               sub={usageSubForTab(activeTab) ?? 'overview'}
+              scope={statsHook.dataScope}
+              onOpenLeadTool={entityDashboard.openEntity}
               stats={statsHook.stats}
               range={statsHook.range}
               customRange={statsHook.customRange}
@@ -884,7 +887,7 @@ function MainApp() {
                   onExportCsv={() => {
                     usageDetails.exportDetailsCsv()
                       .then((result) => showMessage('success', `${result.message} → ${result.path}`))
-                      .catch((err) => showMessage('error', `导出失败：${err instanceof Error ? err.message : String(err)}`));
+                      .catch((err) => showMessage('error', t('detailsMsg.exportFailed', { error: err instanceof Error ? err.message : String(err) })));
                   }}
                 />
                 </Suspense>

@@ -1048,6 +1048,93 @@ mod scanner_codex_tests {
     }
 
     #[test]
+    fn forks_share_one_parent_snapshot_and_apply_their_own_replay_cutoffs() {
+        let root = temp_root();
+        let path = rollout_path(&root, PARENT_ID);
+        let start = "2026-07-15T00:00:00Z";
+        let cutoff = "2026-07-15T00:00:03Z";
+        let late = "2026-07-15T00:00:04Z";
+        let first = token_event("2026-07-15T00:00:01Z", 100, 25, 10, 100, 25, 10);
+        let future = token_event(late, 200, 55, 30, 100, 30, 20);
+        let boundary = token_event(cutoff, 300, 75, 60, 100, 20, 30);
+        let last = token_event(cutoff, 400, 85, 100, 100, 10, 40);
+        write_rollout_values(
+            &path,
+            &[
+                session_meta(PARENT_ID, start, None, None, None),
+                first.clone(),
+                future.clone(), // a later timestamp before two eligible events
+                boundary.clone(),
+                last.clone(),
+            ],
+        );
+        let candidate = CodexSourceCandidate {
+            fingerprint: source_fingerprint(&path).unwrap(),
+            path,
+            checkpoint_current: false,
+        };
+        let mut cache = CodexParseCache::new();
+        let snapshot = parse_codex_candidate(&candidate, PARENT_ID, &mut cache).unwrap();
+        let again = parse_codex_candidate(&candidate, PARENT_ID, &mut cache).unwrap();
+        assert!(Arc::ptr_eq(&snapshot, &again));
+
+        write_rollout_values(
+            &rollout_path(&root, ROOT_ID),
+            &[
+                session_meta(ROOT_ID, cutoff, Some(PARENT_ID), None, None),
+                first.clone(),
+                first.clone(), // cannot reuse one parent occurrence twice
+                boundary.clone(),
+            ],
+        );
+        write_rollout_values(
+            &rollout_path(&root, CHILD_ID),
+            &[
+                session_meta(CHILD_ID, cutoff, Some(PARENT_ID), None, None),
+                first,
+                boundary,
+                future.clone(), // first unmatched event ends replay
+                last,           // still billed even though it exists in the parent
+            ],
+        );
+        write_rollout_values(
+            &rollout_path(&root, OTHER_ID),
+            &[
+                session_meta(OTHER_ID, late, Some(PARENT_ID), None, None),
+                future,
+            ],
+        );
+
+        let batch =
+            scan_codex_roots_checkpointed(std::slice::from_ref(&root), &HashMap::new(), false);
+        assert!(batch.complete);
+        assert_eq!(batch.checkpoints.len(), 4);
+        assert_eq!(batch.logs.len(), 7);
+        let child_usage = batch
+            .logs
+            .iter()
+            .filter(|log| log.session_id != PARENT_ID)
+            .map(|log| {
+                (
+                    log.unique_key.clone(),
+                    log.input_tokens,
+                    log.cached_tokens,
+                    log.output_tokens,
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            child_usage,
+            vec![
+                (format!("codex_v2_{ROOT_ID}_2"), 80, 20, 30),
+                (format!("codex_v2_{CHILD_ID}_3"), 70, 30, 20),
+                (format!("codex_v2_{CHILD_ID}_4"), 90, 10, 40),
+            ]
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn parented_rollout_without_replay_keeps_first_usage() {
         let root = temp_root();
         write_rollout_values(

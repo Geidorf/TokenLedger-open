@@ -35,7 +35,7 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
   if (!highlights.length) return null;
   return <section className="quota-highlights" aria-label="首屏额度摘要">
     <div className="quota-highlights-heading">
-      <span>额度速览 · 按剩余比例排序</span>
+      <span><strong>额度速览</strong> · 按剩余比例排序</span>
       <button type="button" onClick={onOpen}>查看全部额度{highlights.length > 3 ? `（${highlights.length} 个窗口）` : ''} →</button>
     </div>
     <div className="quota-highlights-items">
@@ -49,7 +49,7 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
         </div>
         <div className="quota-highlight-reading"><strong>{item.remaining}%</strong><span>{item.stale ? '历史可用' : '可用'}</span></div>
         <div className="quota-highlight-meter" aria-hidden="true">
-          <span style={{ width: `${Math.max(4, Math.min(100, item.remaining))}%` }} />
+          <span style={{ width: `${item.remaining}%` }} />
         </div>
         <span className="quota-highlight-reset">{item.stale ? (refreshFailed ? '更新失败 · 请刷新后确认' : '历史数据 · 请刷新后确认') : formatReset(item.resetsAt, now)}</span>
       </div>)}

@@ -1,0 +1,113 @@
+/* 方向键可直接从搜索框跳到首尾候选，组合输入/清除时给出文本空间。 */
+.detail-option-keys {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.detail-option-keys kbd {
+  min-width: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font: 500 13px/20px system-ui, sans-serif;
+  text-align: center;
+}
+
+@media (pointer: coarse) {
+  .detail-option-keys { display: none; }
+}
+
+/* Only the no-match state: let users remove one constraint without losing the rest. */
+.details-state.detail-recovery {
+  gap: 10px;
+  padding-block: 24px;
+}
+
+.detail-recovery-icon {
+  width: 36px;
+  height: 36px;
+  padding: 7px;
+  border-radius: var(--radius-lg);
+  background: var(--color-primary-soft-bg);
+  color: var(--color-primary);
+}
+
+.detail-recovery-filters {
+  display: flex;
+  max-inline-size: min(100%, 48rem);
+  max-block-size: 160px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  overflow: auto;
+  padding: 4px;
+}
+
+.detail-recovery-chip {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 7px 12px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+}
+
+.detail-recovery-chip:hover:not(:disabled),
+.detail-recovery-chip:focus-visible {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft-bg);
+  color: var(--color-primary);
+}
+
+.detail-recovery-chip :is(span, svg) { flex: none; }
+
+.detail-recovery-chip bdi {
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-weight: var(--weight-label);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+/* Keep the active query visible even when the filter controls are collapsed. */
+.detail-filter-panel .detail-recovery-filters {
+  justify-content: flex-start;
+  max-inline-size: 100%;
+  padding-block: 2px;
+}
+.detail-filter-panel .detail-recovery-chip { font-size: var(--font-size-sm); }
+
+.details-page .logs-panel-head {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.details-page .logs-result-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.logs-export-scope { color: var(--color-text-secondary); }
+.logs-export-scope strong { margin-inline-end: 8px; color: var(--color-text-primary); }
+.logs-export-scope[data-truncated] strong { color: var(--color-warning-text); }
+
+@media (min-width: 1000px) {
+  .details-page .detail-filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(300px, 1.5fr);
+  }
+  .details-page .detail-filter-heading { align-items: center; }
+  .details-page .logs-result-count { margin-inline-start: auto; }
+}
+@media (max-width: 999px) {
+  .details-page .logs-result-count { order: 1; flex-basis: 100%; }
+}
