@@ -13,7 +13,7 @@ import {
   SettingsSection,
 } from './SettingsPrimitives';
 import { ProjectDimensionCard } from './ProjectDimensionCard';
-import { MagpieImportCard } from './MagpieImportCard';
+import { ExternalLedgerImportCard } from './ExternalLedgerImportCard';
 import { LocalBackupCard } from './LocalBackupCard';
 import { DatabaseHealthCard } from './DatabaseHealthCard';
 import { PeerSharedUsageCard } from './PeerSharedUsageCard';
@@ -214,7 +214,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
 
       <DatabaseHealthCard />
 
-      <MagpieImportCard />
+      <ExternalLedgerImportCard />
 
       <PeerSyncCard isActive={props.isActive} />
 

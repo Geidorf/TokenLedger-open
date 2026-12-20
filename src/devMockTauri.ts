@@ -2040,7 +2040,7 @@ function mockPriceMigrationNotice(): PriceMigrationNotice | null {
   return mockDismissedPriceMigrationNotices.has(notice.id) ? null : notice;
 }
 
-const MOCK_MAGPIE_IMPORT = {
+const MOCK_EXTERNAL_LEDGER_IMPORT = {
   importedAt: '2026-10-20T08:00:00Z',
   counts: { lines: 1280, imported: 1204, invalid: 0, zeroTokens: 70, rejected: 6, otherComputer: 0, repeated: 0 },
   earliest: '2026-08-01T02:10:00Z',
@@ -2049,16 +2049,16 @@ const MOCK_MAGPIE_IMPORT = {
   matchedScans: 812,
   held: 3,
 };
-let mockMagpieImport: typeof MOCK_MAGPIE_IMPORT | null = null;
+let mockExternalLedgerImport: typeof MOCK_EXTERNAL_LEDGER_IMPORT | null = null;
 
-function mockMagpieImportStatus() {
+function mockExternalLedgerImportStatus() {
   return {
-    magpieFound: true,
+    sourceFound: true,
     usageFound: true,
     usageBytes: 1_482_000,
     usageModifiedAt: '2026-10-20T07:58:00Z',
-    imported: mockMagpieImport !== null,
-    lastImport: mockMagpieImport,
+    imported: mockExternalLedgerImport !== null,
+    lastImport: mockExternalLedgerImport,
   };
 }
 
@@ -2528,13 +2528,13 @@ export function installDevMockTauri() {
         return { message: '登录成功' };
       case 'supabase_sign_up':
         return { message: '注册成功，请查收验证邮件' };
-      case 'magpie_import_status':
-        return mockMagpieImportStatus();
-      case 'magpie_import_run':
-        mockMagpieImport = MOCK_MAGPIE_IMPORT;
-        return MOCK_MAGPIE_IMPORT;
-      case 'magpie_import_clear':
-        mockMagpieImport = null;
+      case 'external_ledger_import_status':
+        return mockExternalLedgerImportStatus();
+      case 'external_ledger_import_run':
+        mockExternalLedgerImport = MOCK_EXTERNAL_LEDGER_IMPORT;
+        return MOCK_EXTERNAL_LEDGER_IMPORT;
+      case 'external_ledger_import_clear':
+        mockExternalLedgerImport = null;
         return null;
       case 'usage_dimensions_publish_status': {
         const at = new Date(Date.now() - 90_000).toISOString();
