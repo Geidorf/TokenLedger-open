@@ -211,7 +211,9 @@ pub(crate) fn scan_deepseekgui_dir_checkpointed(
                                                 .to_string();
 
                                             let ts = data.get("timestamp").unwrap_or(&Value::Null);
-                                            let timestamp = normalize_timestamp(ts);
+                                            let Some(timestamp) = parse_timestamp(ts) else {
+                                                continue;
+                                            };
 
                                             let session_id = data
                                                 .get("threadId")

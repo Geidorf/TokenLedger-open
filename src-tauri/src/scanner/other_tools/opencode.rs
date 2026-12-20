@@ -162,7 +162,9 @@ pub(crate) fn scan_opencode_like(
                                             Value::Null
                                         };
 
-                                        let timestamp = normalize_timestamp(&ts);
+                                        let Some(timestamp) = parse_timestamp(&ts) else {
+                                            continue;
+                                        };
                                         let unique_key = format!("{}_{}", tool_name, row_id);
                                         let cost_usd =
                                             to_float(data.get("cost").unwrap_or(&Value::Null));

@@ -79,7 +79,7 @@ fn is_pi_session_file(path: &Path) -> bool {
 }
 
 /// Pi timestamps are either Unix milliseconds (`message.timestamp`) or ISO-8601
-/// strings (entry `timestamp`). Unlike `normalize_timestamp`, an unparseable
+/// strings (entry `timestamp`). Unlike a wall-clock fallback, an unparseable
 /// value yields `None` so the row is skipped instead of being stamped "now".
 fn pi_timestamp(value: &Value) -> Option<String> {
     let format = |datetime: DateTime<Local>| datetime.format("%Y-%m-%d %H:%M:%S").to_string();
