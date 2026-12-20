@@ -77,7 +77,7 @@ test('网关与模型入口长按钮在 340px 仍可读', async ({ page }) => {
   await expectNoHorizontalOverflow(page);
 });
 
-test('日期范围在 341–600px 保持自动换行', async ({ page }) => {
+test('日期范围在 341–600px 选中自定义后换行', async ({ page }) => {
   await page.setViewportSize({ width: 341, height: 880 });
   await openPage(page, 'dashboard', '?lang=en');
   const range = page.locator('[data-range-control]');
@@ -85,8 +85,8 @@ test('日期范围在 341–600px 保持自动换行', async ({ page }) => {
   for (const width of [341, 420, 600]) {
     await test.step(`${width}px`, async () => {
       await page.setViewportSize({ width, height: 880 });
-      await expect(range).toHaveCSS('flex-wrap', 'wrap', { timeout: 2500 });
-      await expect(custom).toHaveCSS('white-space', 'normal');
+      await expect(range).toHaveCSS('flex-wrap', 'nowrap', { timeout: 2500 });
+      await expect(custom).toHaveCSS('white-space', 'nowrap');
     });
   }
 
@@ -98,6 +98,8 @@ test('日期范围在 341–600px 保持自动换行', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Apply' }).click();
   const selected = range.getByRole('button', { name: /^Custom range:/ });
   await expect(selected).toHaveText(/Dec 9, 2025.*Jul 5, 2026/);
+  await expect(range).toHaveCSS('flex-wrap', 'wrap');
+  await expect(selected).toHaveCSS('white-space', 'normal');
   for (const width of [375, 390, 420]) {
     await page.setViewportSize({ width, height: 880 });
     await expectLabelFits(selected);

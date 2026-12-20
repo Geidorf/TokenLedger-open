@@ -9650,6 +9650,12 @@
 }
 
 @media (max-width: 600px) {
+  /* A selected custom range may need a second row; leave presets unchanged. */
+  .app-shell .range-control:has(> .custom-range-menu > button[aria-pressed='true']) {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
   /* Keep the primary sharing action discoverable while the remaining header
      commands stay in the horizontal command rail. The scroll cue keeps its
      own 44px lane on the far edge. */
@@ -10086,17 +10092,15 @@
     overflow-wrap: anywhere;
   }
 
-  /* Natively wrap command groups in a narrow split, including a longer custom
-     date. The popup is portalled, so wrapping doesn't clip it. */
-  .app-shell .range-control,
+  /* Behavior presets can wrap in a narrow split. Dashboard presets stay on one
+     row until a custom range is selected. */
   .app-shell .behavior-range-segmented {
     min-width: 0;
     max-width: 100%;
     flex-wrap: wrap;
   }
 
-  .range-control > button,
-  .range-control > .custom-range-menu > button,
+  .range-control > .custom-range-menu > button[aria-pressed='true'],
   .behavior-range-segmented > button {
     max-width: 100%;
     white-space: normal;
@@ -10104,7 +10108,7 @@
   }
 
   .range-control > .custom-range-menu,
-  .range-control > .custom-range-menu > button > span {
+  .range-control > .custom-range-menu > button[aria-pressed='true'] > span {
     min-width: 0;
     max-width: 100%;
   }
