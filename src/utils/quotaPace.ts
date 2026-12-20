@@ -21,6 +21,7 @@
  * 区间不是概率区间：单次观测无法估计波动，这里给出“剩余时间放慢一半到加快一半”的敏感度范围。
  */
 import type { QuotaProviderEnvelope, QuotaWindowSnapshot } from '../types';
+import { parseRfc3339 } from './rfc3339';
 import {
   quotaStatusAllowsValues,
   validateQuotaWindowTimeline,
@@ -108,32 +109,19 @@ const PACE_TRUSTED_CAPABILITIES: ReadonlySet<string> = new Set(['stable', 'plan-
 /** D4 告急线：照此速度重置前会跌破它即为偏紧。 */
 export const PACE_TIGHT_REMAINING_PERCENT = 20;
 /** 至少过去窗口的 10% 才外推。 */
-export const PACE_MIN_ELAPSED_FRACTION = 0.1;
+const PACE_MIN_ELAPSED_FRACTION = 0.1;
 /** 多日窗口至少过去一整天，覆盖一次作息周期。 */
-export const PACE_MULTI_DAY_MIN_ELAPSED_MINUTES = 1_440;
+const PACE_MULTI_DAY_MIN_ELAPSED_MINUTES = 1_440;
 /** 敏感度范围：剩余时间速度为平均的 0.5–1.5 倍。 */
-export const PACE_RATE_BAND = { slower: 0.5, faster: 1.5 } as const;
+const PACE_RATE_BAND = { slower: 0.5, faster: 1.5 } as const;
 /** resetsAt 误差超过窗口时长的 5% 时不预测。 */
-export const PACE_MAX_RESET_PRECISION_FRACTION = 0.05;
+const PACE_MAX_RESET_PRECISION_FRACTION = 0.05;
 /** 推断精度时依次检查的单位（秒）：整天、整小时、整分钟。 */
 const RESET_PRECISION_UNITS_SECONDS = [86_400, 3_600, 60] as const;
 
 const MINUTE_MS = 60_000;
 const TIMELINE_TOLERANCE_MIN_MS = 5 * MINUTE_MS;
 const TIMELINE_TOLERANCE_FRACTION = 0.01;
-
-const RFC3339 = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/i;
-
-/** 与 contracts/quota.ts 相同的规范化：小数秒截到毫秒，保证 V8 与 JavaScriptCore 解析一致。 */
-function parseTimestamp(value: string | undefined): number | null {
-  if (typeof value !== 'string') return null;
-  const match = RFC3339.exec(value);
-  if (!match) return null;
-  const fraction = match[3] ? `.${match[3].slice(0, 3).padEnd(3, '0')}` : '';
-  const zone = match[4].toUpperCase() === 'Z' ? 'Z' : match[4];
-  const timestamp = Date.parse(`${match[1]}T${match[2]}${fraction}${zone}`);
-  return Number.isFinite(timestamp) ? timestamp : null;
-}
 
 /**
  * 从时间戳推断 resetsAt 的最粗可能精度（秒）。相对时间来源按观测（或抓取）时刻加整天 / 整小时 /
@@ -199,7 +187,7 @@ export function computeQuotaPace(
 
   const used = values.used;
   const reading = readQuotaWindow(window, now);
-  const observedAt = parseTimestamp(window.observedAt);
+  const observedAt = parseRfc3339(window.observedAt);
   if (!reading || observedAt === null) return emptyPace('unsupported', 'invalid-timeline');
   const known = {
     usedPercent: used,
@@ -210,13 +198,13 @@ export function computeQuotaPace(
   if (window.windowMinutes === undefined) {
     return { ...emptyPace('unsupported', 'window-length-unknown'), ...known };
   }
-  const resetsAt = parseTimestamp(window.resetsAt);
+  const resetsAt = parseRfc3339(window.resetsAt);
   if (resetsAt === null) return { ...emptyPace('unsupported', 'reset-unknown'), ...known };
 
   const windowMs = window.windowMinutes * MINUTE_MS;
   // 精度未知时不当作精确：按观测与抓取时刻推断最粗的可能精度（相对时间来源的 reset 恰好差整天 / 整小时）。
   const declared = options.resetPrecisionSeconds;
-  const fetchedAt = parseTimestamp(window.fetchedAt);
+  const fetchedAt = parseRfc3339(window.fetchedAt);
   const precision = declared ?? inferResetPrecisionSeconds(resetsAt, fetchedAt === null ? [observedAt] : [observedAt, fetchedAt]);
   if (!Number.isFinite(precision) || precision < 0) {
     return { ...emptyPace('unsupported', 'reset-imprecise'), ...known, resetsAt };

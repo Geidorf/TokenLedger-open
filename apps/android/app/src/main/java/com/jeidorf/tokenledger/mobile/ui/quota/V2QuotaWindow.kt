@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -29,25 +30,39 @@ import com.jeidorf.tokenledger.mobile.QuotaCardWindowPresentation
 import com.jeidorf.tokenledger.mobile.QuotaDisplayValue
 import com.jeidorf.tokenledger.mobile.QuotaProviderEnvelope
 import com.jeidorf.tokenledger.mobile.QuotaWindowStatus
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
-import com.jeidorf.tokenledger.mobile.localizedLabel
-import com.jeidorf.tokenledger.mobile.localizedWindowLabel
 import com.jeidorf.tokenledger.mobile.quotaFullTimestamp
 import com.jeidorf.tokenledger.mobile.quotaSeverityForFraction
 import com.jeidorf.tokenledger.mobile.quotaValueLabel
+import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderWindowLabel
 import com.jeidorf.tokenledger.mobile.quotaWindowAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2QuotaWindow(palette: MobileV2Palette, provider: QuotaProviderEnvelope, presentation: QuotaCardWindowPresentation) {
     val window = presentation.window
     val value = presentation.value
-    val valueText = quotaValueLabel(value) ?: presentation.status.localizedLabel()
-    val name = window.localizedWindowLabel(provider.localizedDisplayName())
-    val resetText = "${if (value == null) "上次记录重置" else "重置"} ${quotaFullTimestamp(window.resetsAt)}"
-    val compactResetText =
-        "${if (value == null) "上次记录重置" else "重置"} ${v2RelativeReset(window.resetsAt, LocalLedgerNow.current())}"
+    val res = LocalContext.current.resources
+    val valueText = quotaValueLabel(value, res) ?: presentation.status.renderLabel(res)
+    val name = window.renderWindowLabel(res, provider.renderDisplayName(res))
+    // 「重置」/「上次记录重置」是句子的前缀，两种语言里词序不同，所以整句入资源（ADR-ARCH-351）。
+    val windowLook = ResourceTextLookup(res)
+    val resetPrefixRes = if (value == null) R.string.quota_reset_last_known else R.string.quota_reset_prefix
+    val resetText = windowLook.text(
+        R.string.quota_reset_full,
+        windowLook.text(resetPrefixRes),
+        quotaFullTimestamp(window.resetsAt) ?: res.getString(R.string.common_unknown)
+    )
+    val compactResetText = windowLook.text(
+        R.string.quota_reset_full,
+        windowLook.text(resetPrefixRes),
+        v2RelativeReset(window.resetsAt, LocalLedgerNow.current(), windowLook)
+            ?: res.getString(R.string.common_unknown)
+    )
     val severity = (value as? QuotaDisplayValue.Progress)
         ?.let { quotaSeverityForFraction(v2QuotaRemainingFraction(it)) }
     val statusColor = when {
@@ -60,10 +75,12 @@ internal fun V2QuotaWindow(palette: MobileV2Palette, provider: QuotaProviderEnve
     Column(
         Modifier.fillMaxWidth().padding(vertical = 8.dp).clearAndSetSemantics {
             contentDescription = quotaWindowAccessibilityDescription(
-                provider.localizedDisplayName(), name, presentation.status.localizedLabel(),
+                provider.renderDisplayName(res), name, presentation.status.renderLabel(res),
                 // 颜色只表达剩余量，读屏必须能听到同一件事，否则色觉障碍与墨水屏都读不出"快用完了"。
-                quotaValueLabel(value)?.let { label -> severity?.let { "$label（${it.label}）" } ?: label },
-                resetText, quotaFullTimestamp(window.observedAt)
+                quotaValueLabel(value, res)?.let { label -> severity?.let { res.getString(R.string.quota_value_with_severity, label, res.getString(it.labelRes)) } ?: label },
+                resetText,
+                quotaFullTimestamp(window.observedAt) ?: res.getString(R.string.common_unknown),
+                res = res
             )
         },
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -124,7 +141,7 @@ internal fun V2QuotaWindow(palette: MobileV2Palette, provider: QuotaProviderEnve
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(
-                        presentation.status.localizedLabel(),
+                        presentation.status.renderLabel(res),
                         color = statusColor,
                         fontSize = LedgerFont.caption,
                         fontWeight = FontWeight.Medium

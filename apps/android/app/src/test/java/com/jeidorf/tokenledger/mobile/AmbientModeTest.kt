@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 /**
  * 摆件模式与渲染策略的性质测试。
@@ -79,10 +80,14 @@ class AmbientModeTest {
                 "$mode 必须有主语：巨型 Token 数字或额度块",
                 AmbientElement.HeroTokens in mode.elements || mode.showsQuota
             )
-            assertTrue("$mode 需要非空文案", mode.label.isNotBlank() && mode.summary.isNotBlank())
-            // 每一档都要有自己的墨水屏说明，否则预览卡打开墨水屏开关时无话可说。
-            assertTrue("$mode 缺少墨水屏摘要", mode.einkSummary.isNotBlank())
-            assertNotEquals("$mode 的墨水屏摘要不应与彩色摘要雷同", mode.summary, mode.einkSummary)
+            // ADR-ARCH-288：文案已进资源（编译期就保证键存在）。
+            // ADR-ARCH-303 起离线 R 桩给每个键不同的 id，所以这里可以真的断言「两句不是同一个键」。
+            assertNotEquals(
+                "$mode 的彩色摘要与墨水屏摘要必须是两个不同的资源键",
+                mode.summaryRes,
+                mode.einkSummaryRes
+            )
+            // 文案本身是否雷同由 `tests/frontend-contracts.test.mjs` 读 XML 文本守着。
         }
         assertTrue(AmbientElement.HeroTokens in AmbientMode.Glance.elements)
         assertFalse("额度墙只讲还剩多少，不该再放 Token 数字", AmbientElement.HeroTokens in AmbientMode.QuotaWall.elements)
@@ -90,7 +95,9 @@ class AmbientModeTest {
 
     @Test
     fun einkSummariesAreDistinctPerMode() {
-        assertEquals(modes.size, modes.map { it.einkSummary }.toSet().size)
+        // 资源键必须两两不同：同键复用会让不同档共用一句话。ADR-ARCH-303 起 id 是真的、互不相同。
+        assertEquals(modes.size, modes.map { it.einkSummaryRes }.toSet().size)
+        assertEquals(modes.size, modes.map { it.labelRes }.toSet().size)
     }
 
     @Test
@@ -324,8 +331,7 @@ class AmbientModeTest {
     fun hourlyBucketsKeepATwentyFourHourAxisEvenWhenTodayIsPartial() {
         val series = ambientRhythmSeries(
             comparison = comparisonFixture(bucket = "hour", currentPoints = 8, previousPoints = 24),
-            fallback = emptyList()
-        )
+            fallback = emptyList(), widgetFixtures())
         assertEquals(23, series.axisSpan)
         assertEquals(8, series.current.size)
         assertEquals(24, series.previous.size)
@@ -339,8 +345,7 @@ class AmbientModeTest {
     fun nonHourlyBucketsSpanTheirOwnLengthAndRelabelThePreviousLine() {
         val series = ambientRhythmSeries(
             comparison = comparisonFixture(bucket = "day", currentPoints = 5, previousPoints = 7),
-            fallback = emptyList()
-        )
+            fallback = emptyList(), widgetFixtures())
         assertEquals(6, series.axisSpan)
         assertFalse(series.isHourly)
         assertEquals("上一周期", series.previousLabel)
@@ -350,11 +355,10 @@ class AmbientModeTest {
     @Test
     fun axisSpanNeverCollapsesToZeroOnDegenerateSeries() {
         listOf(
-            ambientRhythmSeries(comparison = null, fallback = emptyList()),
+            ambientRhythmSeries(comparison = null, fallback = emptyList(), widgetFixtures()),
             ambientRhythmSeries(
                 comparison = comparisonFixture(bucket = "week", currentPoints = 1, previousPoints = 0),
-                fallback = emptyList()
-            )
+                fallback = emptyList(), widgetFixtures())
         ).forEach { series ->
             assertTrue("横轴格数不能为 0，否则除法会炸", series.axisSpan >= 1)
         }
@@ -368,8 +372,7 @@ class AmbientModeTest {
             fallback = listOf(
                 TrendPoint("2026-07-24", mapOf("codex" to 100L, "__requests" to 999L)),
                 TrendPoint("2026-07-25", mapOf("codex" to 40L, "claude" to 60L))
-            )
-        )
+            ), widgetFixtures())
         assertEquals(listOf(100f, 100f), series.current)
         assertTrue(series.previous.isEmpty())
         assertTrue(series.hasData)
@@ -384,8 +387,7 @@ class AmbientModeTest {
                 previousPoints = 3,
                 tokensPerPoint = 0
             ),
-            fallback = emptyList()
-        )
+            fallback = emptyList(), widgetFixtures())
         assertFalse(series.hasData)
     }
 

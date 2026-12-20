@@ -1,14 +1,19 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
+import com.jeidorf.tokenledger.mobile.ui.sources.ModelCostShare
+import com.jeidorf.tokenledger.mobile.ui.sources.modelCostShare
 import com.jeidorf.tokenledger.mobile.widget.formatCny
+import com.jeidorf.tokenledger.mobile.widget.formatCompactNumber as widgetCompactNumber
+import com.jeidorf.tokenledger.mobile.widget.formatCompactTokens as widgetCompactTokens
 import com.jeidorf.tokenledger.mobile.widget.formatDeltaPercent
+import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
+import com.jeidorf.tokenledger.mobile.widget.widgetRemainingValue
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.widget.formatCompactTokens as widgetCompactTokens
-import com.jeidorf.tokenledger.mobile.widget.formatCompactNumber as widgetCompactNumber
-import com.jeidorf.tokenledger.mobile.widget.widgetRemainingQuotaText as widgetRemainingQuota
+import org.junit.Assert.assertNull
 
 /**
  * T10.207（T10.172 C1，并入 T10.154 A3）：应用、摆件、小组件与海报共用一个格式层。
@@ -90,12 +95,13 @@ class FormatLayerBoundaryTest {
     @Test
     fun widgetRemainingQuotaTextNeverTurnsUnknownIntoZero() {
         // T10.207 评审 P2-1（GLB-01）：剩余量缺失时写「—」，不拿已用量顶替、不写「剩 0」。
-        assertEquals("—", widgetRemainingQuota(null))
-        assertEquals("—", widgetRemainingQuota(Double.NaN))
-        assertEquals("—", widgetRemainingQuota(Double.POSITIVE_INFINITY))
-        assertEquals("剩 0", widgetRemainingQuota(0.0))
-        assertEquals("剩 9999", widgetRemainingQuota(9_999.4))
-        assertEquals("剩 1.0M", widgetRemainingQuota(999_950.0))
+        // 值语义化（ADR-ARCH-384）：缺值就是 Unavailable，不再用「—」这种显示文本当断言。
+        assertEquals(WidgetQuotaValue.Unavailable, widgetRemainingValue(null))
+        assertEquals(WidgetQuotaValue.Unavailable, widgetRemainingValue(Double.NaN))
+        assertEquals(WidgetQuotaValue.Unavailable, widgetRemainingValue(Double.POSITIVE_INFINITY))
+        assertEquals(WidgetQuotaValue.Remaining("0"), widgetRemainingValue(0.0))
+        assertEquals(WidgetQuotaValue.Remaining("9999"), widgetRemainingValue(9_999.4))
+        assertEquals(WidgetQuotaValue.Remaining("1.0M"), widgetRemainingValue(999_950.0))
     }
 
     @Test
@@ -113,21 +119,28 @@ class FormatLayerBoundaryTest {
 
     // region 金额（T10.154 §4.1 Android 行：千分位、两位、不带 ≈；<0.01；不可得；已知 0）
 
-    /** estimated-usd-format-v1 的全部用例；Android 不带 ≈，其余逐字相同。null 表示读不到。 */
-    private val desktopUsdCases = listOf(
-        null to "不可得", "NaN" to "不可得", "Infinity" to "不可得", "-Infinity" to "不可得",
-        "-0.5" to "不可得", "-1e-9" to "不可得",
-        "0" to "≈$0.00", "-0" to "≈$0.00",
-        "5e-324" to "<$0.01", "1e-9" to "<$0.01", "0.004" to "<$0.01", "0.005" to "<$0.01", "0.00999" to "<$0.01",
-        "0.01" to "≈$0.01", "0.015" to "≈$0.02", "0.125" to "≈$0.13", "1" to "≈$1.00",
-        "1.004999" to "≈$1.00", "1.005" to "≈$1.01", "2.675" to "≈$2.68", "12.345" to "≈$12.35",
-        "999.994" to "≈$999.99", "999.995" to "≈$1,000.00", "1234.5" to "≈$1,234.50", "1422.78" to "≈$1,422.78",
-        "1e6" to "≈$1,000,000.00", "999999.995" to "≈$1,000,000.00", "123456789.123" to "≈$123,456,789.12",
-        "1e21" to "≈$1,000,000,000,000,000,000,000.00"
-    )
+    /**
+     * estimated-usd-format-v1 的全部用例，从仓库根目录的文件读（与 token 用例同一套找法）。
+     *
+     * 此前这里**逐字内联**了一份 29 条副本。Android 与桌面只差一个 `≈` 前缀（断言里
+     * `expected.replace("≈", "")` 剥掉），所以内联没有任何好处——只会让 fixture 加一条边界值时
+     * 安卓悄悄少测一条，而两边都不会报错。
+     */
+    private val desktopUsdCases: List<Pair<String?, String>> by lazy {
+        val file = generateSequence(File("").absoluteFile) { it.parentFile }
+            .take(8)
+            .map { File(it, "fixtures/estimated-usd-format-v1/cases.json") }
+            .firstOrNull { it.isFile }
+            ?: error("找不到 fixtures/estimated-usd-format-v1/cases.json（当前目录 ${File("").absolutePath}）")
+        // input 是十进制字符串或 null（读不到）；expected 是带 ≈ 的桌面写法。
+        Regex(""""input":\s*(null|"([^"]*)")\s*,\s*"expected":\s*"([^"]*)"""").findAll(file.readText(Charsets.UTF_8))
+            .map { it.groupValues[2].takeIf(String::isNotEmpty) to it.groupValues[3] }
+            .toList()
+    }
 
     @Test
     fun moneyMatchesTheDesktopGoldenCasesWithoutTheApproxSign() {
+        assertTrue("黄金用例条数 ${desktopUsdCases.size}", desktopUsdCases.size >= 29)
         for ((input, expected) in desktopUsdCases) {
             val value = input?.toDouble()
             assertEquals("USD $input", expected.replace("≈", ""), formatCurrencyAmount(value, CurrencyUnit.USD))
@@ -147,7 +160,8 @@ class FormatLayerBoundaryTest {
         assertEquals("不可得", formatCny(null))
         assertEquals("不可得", formatCny(Double.NaN))
         assertEquals("不可得", formatNetSavedCny(Double.NaN))
-        assertEquals("不可得", CurrencyUnit.CNY.format(null))
+        // ADR-ARCH-328 起 `CurrencyUnit.format` 缺值返回 null（渲染交给调用点的资源），仍是「可区分」的。
+        assertNull(CurrencyUnit.CNY.format(null))
     }
 
     @Test
@@ -228,8 +242,8 @@ class FormatLayerBoundaryTest {
         assertEquals("0%", formatSharePercent(0.4))
         assertEquals("33%", formatSharePercent(100.0 / 3))
         assertEquals("不可得", formatSharePercent(Double.NaN))
-        assertEquals("50%", modelCostShareLabel(costMasked = false, sharePercent = 49.5))
-        assertEquals("占比不可得", modelCostShareLabel(costMasked = false, sharePercent = Double.NaN))
+        assertEquals(ModelCostShare.Value("50%"), modelCostShare(costMasked = false, sharePercent = 49.5))
+        assertEquals(ModelCostShare.Unavailable, modelCostShare(costMasked = false, sharePercent = Double.NaN))
     }
 
     // endregion

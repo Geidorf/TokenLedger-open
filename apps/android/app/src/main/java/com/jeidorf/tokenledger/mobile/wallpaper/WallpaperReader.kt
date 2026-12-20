@@ -2,7 +2,6 @@ package com.jeidorf.tokenledger.mobile.wallpaper
 
 import android.content.Context
 import android.os.SystemClock
-import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
 import com.jeidorf.tokenledger.mobile.DashboardRepository
 import com.jeidorf.tokenledger.mobile.SessionRevokedException
 import com.jeidorf.tokenledger.mobile.routing.RoutingReadFailure
@@ -30,9 +29,9 @@ internal class WallpaperReader(
             throw cancelled
         } catch (_: SessionRevokedException) {
             WallpaperRead.SignedOut
-        } catch (_: DashboardAuthExpiredException) {
-            WallpaperRead.Failed(RoutingReadFailure.Unauthorized, account)
         } catch (error: Exception) {
+            // DashboardAuthExpiredException 由 RoutingReadFailure.classify 判为 Unauthorized（ADR-ARCH-499），
+            // 这里不再单独 catch——同一语义只留一处判断。
             WallpaperRead.Failed(RoutingReadFailure.classify(error), account)
         }
     }

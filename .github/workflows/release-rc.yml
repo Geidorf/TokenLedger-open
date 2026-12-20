@@ -185,7 +185,7 @@ jobs:
       - name: Reject every Rust warning before using signing resources
         env:
           RUSTFLAGS: '--check-cfg=cfg(feature,values("cargo-clippy"))'
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Build signed and notarized arm64 DMG
         run: npm run build -- --target aarch64-apple-darwin --bundles dmg --config src-tauri/tauri.macos.conf.json

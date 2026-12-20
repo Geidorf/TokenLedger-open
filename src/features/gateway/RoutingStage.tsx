@@ -138,7 +138,7 @@ const SOURCE_LABEL = localized({ tokenledger: 'stage.source.tokenledger', extern
 const AGENT_SLOTS = [1, 2, 7, 3];
 
 /** Stable colour per agent from the shared chart palette (tokens.css). */
-export function agentColor(agent: string): string {
+function agentColor(agent: string): string {
   let hash = 0;
   for (const char of agent) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return `var(--chart-${AGENT_SLOTS[hash % AGENT_SLOTS.length]})`;

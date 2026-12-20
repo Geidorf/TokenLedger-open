@@ -1,13 +1,6 @@
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
-
-export const FOCUSABLE_SELECTOR = [
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  'a[href]',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',');
+export { FOCUSABLE_SELECTOR, focusablesWithin, trapTabKey } from '../utils/focusTrap';
+import { FOCUSABLE_SELECTOR } from '../utils/focusTrap';
 
 export function focusAfterPopoverTrigger(trigger: HTMLElement) {
   const focusable = [...document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter((element) => (
@@ -25,6 +18,48 @@ export function focusAfterPopoverTrigger(trigger: HTMLElement) {
 
 type AnchoredPopoverStyle = Pick<CSSProperties, 'left' | 'maxHeight' | 'top'>;
 
+/** 弹层的几何输入。两条调用路径的历史边距与水平对齐不同，因此显式传入而不是各写一份算法。 */
+export interface PopoverPlacement {
+  /** 锚点矩形；只需要水平位置与上下沿。 */
+  anchor: { left: number; right: number; top: number; bottom: number };
+  width: number;
+  height: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  /** 与锚点的垂直间距。 */
+  gap: number;
+  /** 与视口边缘的最小留白。 */
+  edge: number;
+  /**
+   * 水平对齐：`end` 让弹层右缘贴锚点右缘；`start` 让弹层左缘贴锚点左缘并加上
+   * `startOffset`（帮助气泡沿用 −12，让箭头落在按钮中间）。
+   */
+  align: { kind: 'start'; offset: number } | { kind: 'end' };
+}
+
+/**
+ * 把弹层放在锚点旁：优先下方，下方放不下且上方够时翻到上方，水平方向夹在视口内。
+ *
+ * 这是弹层定位的**唯一实现**。此前 `CostHelpButton.placeCostHelp` 与
+ * `anchoredPopover.measureAnchoredPopover` 各写一份同样的夹取与翻转逻辑，只有水平对齐
+ * 不同——一旦有人只修其中一处的边界条件，两种弹层就会在窄窗口下表现不一致。
+ */
+export function placeAnchoredPopover(placement: PopoverPlacement): { left: number; top: number } {
+  const { anchor, width, height, viewportWidth, viewportHeight, gap, edge, align } = placement;
+  const preferredLeft = align.kind === 'end' ? anchor.right - width : anchor.left + align.offset;
+  const left = Math.min(
+    Math.max(edge, preferredLeft),
+    Math.max(edge, viewportWidth - edge - width),
+  );
+  const below = anchor.bottom + gap;
+  const above = anchor.top - gap - height;
+  const top = below + height <= viewportHeight - edge || above < edge
+    ? Math.max(edge, Math.min(below, viewportHeight - edge - height))
+    : above;
+  return { left: Math.round(left), top: Math.round(top) };
+}
+
+
 function measureAnchoredPopover(
   anchor: HTMLElement,
   popover: HTMLElement,
@@ -40,19 +75,18 @@ function measureAnchoredPopover(
   // on its first frame, which is exactly when this measurement runs.
   const width = popover.offsetWidth || popoverRect.width || Math.min(fallbackWidth, viewportWidth - edge * 2);
   const height = popover.offsetHeight || popoverRect.height;
-  const left = Math.min(
-    Math.max(edge, anchorRect.right - width),
-    Math.max(edge, viewportWidth - edge - width),
-  );
-  const below = anchorRect.bottom + gap;
-  const above = anchorRect.top - height - gap;
-  const top = below + height <= viewportHeight - edge || above < edge
-    ? Math.max(edge, Math.min(below, viewportHeight - edge - height))
-    : above;
   return {
-    left: Math.round(left),
+    ...placeAnchoredPopover({
+      anchor: { left: anchorRect.left, right: anchorRect.right, top: anchorRect.top, bottom: anchorRect.bottom },
+      width,
+      height,
+      viewportWidth,
+      viewportHeight,
+      gap,
+      edge,
+      align: { kind: 'end' },
+    }),
     maxHeight: Math.max(120, viewportHeight - edge * 2),
-    top: Math.round(top),
   };
 }
 

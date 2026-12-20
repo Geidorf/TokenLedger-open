@@ -44,20 +44,18 @@ describe('UsageSplitPanel', () => {
     expect(rowNames()).toEqual(['gpt-5', 'sonnet']);
   });
 
-  it('指标切到费用后按费用显示；本机数据设备维度禁用并说明', () => {
+  it('指标切到费用后按费用显示；本机数据不可用的设备维度不占分段按钮，以轻提示说明', () => {
     render(<Harness />);
     fireEvent.click(within(screen.getByRole('group', { name: '拆分指标' })).getByRole('button', { name: '费用' }));
     expect(screen.getByRole('list', { name: '按Agent拆分的费用排行' })).toBeInTheDocument();
-    const device = within(screen.getByRole('group', { name: '拆分维度' })).getByRole('button', { name: '设备' });
-    expect(device).toBeDisabled();
-    expect(device).toHaveAttribute('title', expect.stringContaining('云端汇总'));
+    expect(within(screen.getByRole('group', { name: '拆分维度' })).queryByRole('button', { name: '设备' })).not.toBeInTheDocument();
+    expect(screen.getByText(/云端汇总/)).toBeInTheDocument();
   });
 
-  it('账号维度：没有网关供应商时禁用并说明；有时按账号拆分且不带看板入口', () => {
+  it('账号维度：没有网关供应商时收起为可用性说明，有时按账号拆分且不带看板入口', () => {
     const { unmount } = render(<Harness />);
-    const account = within(screen.getByRole('group', { name: '拆分维度' })).getByRole('button', { name: '账号' });
-    expect(account).toBeDisabled();
-    expect(account).toHaveAttribute('title', expect.stringContaining('网关供应商'));
+    expect(within(screen.getByRole('group', { name: '拆分维度' })).queryByRole('button', { name: '账号' })).not.toBeInTheDocument();
+    expect(screen.getByText(/网关供应商/)).toBeInTheDocument();
     unmount();
     const local = {
       ...stats,

@@ -4,7 +4,8 @@ import type {
   QuotaSyncStatus,
   QuotaWindowSnapshot,
 } from '../../types';
-import { isRecord } from './internal';
+import { isRecord } from '../typeGuards';
+import { parseRfc3339 } from '../rfc3339';
 
 type QuotaValueFields = Pick<
   QuotaWindowSnapshot,
@@ -31,51 +32,9 @@ function quotaValuesApproximatelyEqual(left: number, right: number): boolean {
   return Math.abs(left - right) <= Number.EPSILON * scale * 16;
 }
 
-const RFC3339_WITH_TIMEZONE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-](\d{2}):(\d{2}))$/i;
-
-function parseQuotaTimestamp(value: unknown): number | null {
-  if (typeof value !== 'string') return null;
-  const match = RFC3339_WITH_TIMEZONE.exec(value);
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = Number(match[6]);
-  const utcDesignator = match[8].toUpperCase() === 'Z';
-  const offsetHour = utcDesignator ? 0 : Number(match[9]);
-  const offsetMinute = utcDesignator ? 0 : Number(match[10]);
-  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  if (
-    year < 1
-    || month < 1
-    || month > 12
-    || day < 1
-    || day > daysInMonth[month - 1]
-    || hour > 23
-    || minute > 59
-    || second > 59
-    || offsetHour > 23
-    || offsetMinute > 59
-  ) {
-    return null;
-  }
-  // Normalize syntax and sub-millisecond precision before Date.parse so V8
-  // and the JavaScriptCore family used by macOS WKWebView agree on RFC 3339.
-  const fraction = match[7]
-    ? `.${match[7].slice(0, 3).padEnd(3, '0')}`
-    : '';
-  const timezone = utcDesignator ? 'Z' : match[8];
-  const normalized = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}${fraction}${timezone}`;
-  const timestamp = Date.parse(normalized);
-  return Number.isFinite(timestamp) ? timestamp : null;
-}
-
 export function validateQuotaWindowTimeline(window: QuotaTimelineFields): boolean {
-  const observedAt = parseQuotaTimestamp(window.observedAt);
-  const fetchedAt = parseQuotaTimestamp(window.fetchedAt);
+  const observedAt = parseRfc3339(window.observedAt);
+  const fetchedAt = parseRfc3339(window.fetchedAt);
   if (
     observedAt === null
     || fetchedAt === null
@@ -89,7 +48,7 @@ export function validateQuotaWindowTimeline(window: QuotaTimelineFields): boolea
   }
   if (
     window.resetsAt !== undefined
-    && parseQuotaTimestamp(window.resetsAt) === null
+    && parseRfc3339(window.resetsAt) === null
   ) {
     return false;
   }
@@ -114,7 +73,7 @@ export function parseQuotaSyncStatus(value: unknown): QuotaSyncStatus {
     || !QUOTA_SYNC_STATES.has(value.state)
     || (value.lastSyncedAt !== undefined && (
       typeof value.lastSyncedAt !== 'string'
-      || parseQuotaTimestamp(value.lastSyncedAt) === null
+      || parseRfc3339(value.lastSyncedAt) === null
     ))
     || (value.reasonCode !== undefined && typeof value.reasonCode !== 'string')
   ) {

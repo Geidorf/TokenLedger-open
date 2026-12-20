@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile.routing
 
 import com.jeidorf.tokenledger.mobile.BuildConfig
+import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
 import com.jeidorf.tokenledger.mobile.DashboardRepository
 import com.jeidorf.tokenledger.mobile.MobileSession
 import com.jeidorf.tokenledger.mobile.ROUTING_SNAPSHOTS_READ_FUNCTION
@@ -46,6 +47,8 @@ enum class RoutingReadFailure {
     companion object {
         fun classify(error: Throwable): RoutingReadFailure = when {
             error is RoutingSnapshotFormatException -> BadFormat
+            // 续期失败由 readWithStoredSession 抛出；与维度的 DimensionsReadFailure 同一口径（ADR-ARCH-499）。
+            error is DashboardAuthExpiredException -> Unauthorized
             error is SupabaseHttpException && error.isMissingRpcSignature(ROUTING_SNAPSHOTS_READ_FUNCTION) -> NotDeployed
             error is SupabaseHttpException && (error.status == 401 || error.status == 403) -> Unauthorized
             else -> Unavailable

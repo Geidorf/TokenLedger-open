@@ -16,6 +16,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.DashboardUiError
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.R
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrendDrillQueryTest {
@@ -141,7 +144,11 @@ class TrendDrillQueryTest {
 
         assertFalse(viewModel.openTrendBucket("08:00", DashboardSection.Details))
         assertEquals(RangeKey.Week, viewModel.uiState.value.query.range)
-        assertTrue(viewModel.uiState.value.error?.message?.contains("无法从该趋势时段") == true)
+        // 文案已入资源（ADR-ARCH-385）：只断言「是本地原因且就是那一条」。
+        assertEquals(
+            DashboardUiError.Local(DashboardErrorKind.Unexpected, R.string.drill_down_error_no_date),
+            viewModel.uiState.value.error
+        )
     }
 
     @Test
@@ -156,7 +163,10 @@ class TrendDrillQueryTest {
 
         assertFalse(viewModel.openTrendBucket("2026-09-10T08:00:00", DashboardSection.Details))
         assertEquals(RangeKey.Today, viewModel.uiState.value.query.range)
-        assertTrue(viewModel.uiState.value.error?.message?.contains("可信查询范围") == true)
+        assertEquals(
+            DashboardUiError.Local(DashboardErrorKind.Unexpected, R.string.drill_down_error_out_of_range),
+            viewModel.uiState.value.error
+        )
     }
 
     private class TrendRepository : DashboardDataSource {

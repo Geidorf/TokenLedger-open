@@ -54,6 +54,7 @@ import com.jeidorf.tokenledger.mobile.SmoothCurvePoint
 import com.jeidorf.tokenledger.mobile.TrendPoint
 import com.jeidorf.tokenledger.mobile.UsageComparison
 import com.jeidorf.tokenledger.mobile.addSmoothCurve
+import com.jeidorf.tokenledger.mobile.buildSmoothAreaPath
 import com.jeidorf.tokenledger.mobile.formatInteger
 import com.jeidorf.tokenledger.mobile.formatScrubAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.formatScrubBucketLabel
@@ -75,6 +76,10 @@ import com.jeidorf.tokenledger.mobile.ui.trend.trendChartPoints
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
+import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -107,7 +112,9 @@ internal fun V2TrendChart(
     }
     val current = chartData.first
     val previous = chartData.second
-    val emptyMessage = trendAvailabilityMessage(comparison, fallback, metricMode)
+    val emptyMessage = trendAvailabilityMessage(
+        comparison, fallback, metricMode, ResourceTextLookup(LocalContext.current.resources)
+    )
     val slotCount = sharedTrendSlotCount(current.size, previous.size)
     val axisLabels = remember(comparison, fallback, honestEmptyState) {
         if (honestEmptyState && comparison != null) (0 until max(comparison.current.series.size, comparison.previous.series.size)).map {
@@ -128,13 +135,25 @@ internal fun V2TrendChart(
         else palette.blue
     }
 
+    // `remember { }` 里不能调 composable：口径名与取文本通道先算好（ADR-ARCH-263 的坑）。
+    val chartRes = LocalContext.current.resources
+    val metricLabel = metricMode.renderLabel(chartRes)
+    val look = ResourceTextLookup(chartRes)
     val readout = remember(comparison, fallback, scrubIndex, honestEmptyState, metricMode) {
         scrubIndex?.let { index -> scrubReadout(comparison, fallback, index, honestEmptyState, metricMode) }
     }
 
-    val description = remember(comparison, fallback, current, previous, metricMode, readout, isCostMasked, currency, honestEmptyState) {
+    val description = remember(
+        comparison, fallback, current, previous, metricMode, readout, isCostMasked, currency, honestEmptyState, look
+    ) {
         if (readout != null) {
-            formatScrubAccessibilityDescription(readout, metricMode, isCostMasked = isCostMasked, currency = currency)
+            formatScrubAccessibilityDescription(
+                readout,
+                metricMode,
+                isCostMasked = isCostMasked,
+                currency = currency,
+                look = look
+            )
         } else if (honestEmptyState) {
             val peak = comparison?.current?.series?.maxByOrNull {
                 if (metricMode == ReportMetricMode.Tokens) it.tokens.toDouble() else it.cost
@@ -142,22 +161,41 @@ internal fun V2TrendChart(
             val fallbackPeak = if (comparison == null && metricMode == ReportMetricMode.Tokens)
                 fallback.maxByOrNull { it.values.filterKeys { key -> !key.startsWith("__") }.values.sum() } else null
             listOfNotNull(emptyMessage,
-                peak?.let { "当前峰值时段 ${it.bucket}，${trendTableValue(it, metricMode, currency, isCostMasked)}，${formatInteger(it.requests)} 条记录" },
-                fallbackPeak?.let { "当前峰值时段 ${it.date}，有效 Token ${formatInteger(it.values.filterKeys { key -> !key.startsWith("__") }.values.sum())}，${formatInteger(it.requests)} 条记录" }
-            ).joinToString("；")
+                peak?.let {
+                    look.text(
+                        R.string.trend_peak_a11y,
+                        it.bucket,
+                        trendTableValue(it, metricMode, currency, isCostMasked, look),
+                        formatInteger(it.requests)
+                    )
+                },
+                fallbackPeak?.let {
+                    look.text(
+                        R.string.trend_peak_a11y,
+                        it.date,
+                        look.text(
+                            R.string.trend_tokens_value,
+                            formatInteger(it.values.filterKeys { key -> !key.startsWith("__") }.values.sum())
+                        ),
+                        formatInteger(it.requests)
+                    )
+                }
+            ).joinToString(look.text(R.string.trend_clause_separator))
         } else {
             buildString {
-                append("平滑 ${metricMode.label} 曲线图，当前期 ")
+                append(look.text(R.string.trend_smooth_prefix, metricLabel))
                 append(current.size)
-                append(" 个数据点")
-                if (previous.isNotEmpty()) append("，上一期 ${previous.size} 个数据点")
+                append(look.text(R.string.trend_points_suffix))
+                if (previous.isNotEmpty()) {
+                    append(look.text(R.string.trend_previous_points, previous.size))
+                }
                 current.maxOrNull()?.let {
                     val formatted = if (metricMode == ReportMetricMode.Tokens) {
                         v2FormatTokens(it.toLong())
                     } else {
                         v2FormatMoney(context, it.toDouble(), isCostMasked, currency)
                     }
-                    append("，当前峰值 $formatted")
+                    append(look.text(R.string.trend_peak_suffix, formatted))
                 }
             }
         }
@@ -248,14 +286,8 @@ internal fun V2TrendChart(
                                     }
                                 }
                             } else null
-                            val areaPath = if (palette.isEInk || currentPoints.isEmpty()) null else Path().apply {
-                                val first = currentPoints.first()
-                                moveTo(first.x, bottom)
-                                lineTo(first.x, first.y)
-                                addSmoothCurve(currentPoints, minY = top, maxY = bottom)
-                                lineTo(currentPoints.last().x, bottom)
-                                close()
-                            }
+                            val areaPath = if (palette.isEInk || currentPoints.isEmpty()) null
+                            else buildSmoothAreaPath(currentPoints, baselineY = bottom, minY = top, maxY = bottom)
                             val areaBrush = Brush.verticalGradient(
                                 colorStops = arrayOf(
                                     0.0f to activeColor.copy(alpha = if (palette.isEInk) 0f else 0.22f),
@@ -456,15 +488,19 @@ internal fun V2TrendChart(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("整天数据", color = palette.muted, fontSize = LedgerFont.caption)
+                                Text(
+                                    stringResource(R.string.trend_whole_day_data),
+                                    color = palette.muted,
+                                    fontSize = LedgerFont.caption
+                                )
                                 TextButton(
                                     onClick = { onOpenBucket(readout.bucket, InsightPane.Sources) },
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                ) { Text("来源", fontSize = LedgerFont.caption) }
+                                ) { Text(stringResource(R.string.trend_open_sources), fontSize = LedgerFont.caption) }
                                 TextButton(
                                     onClick = { onOpenBucket(readout.bucket, InsightPane.Details) },
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                ) { Text("明细", fontSize = LedgerFont.caption) }
+                                ) { Text(stringResource(R.string.trend_open_details), fontSize = LedgerFont.caption) }
                             }
                         }
                         FlowRow(
@@ -480,14 +516,17 @@ internal fun V2TrendChart(
                             if (deltaPct != null) {
                                 val deltaColor = if (deltaPct >= 0) palette.amber else palette.green
                                 Text(
-                                    "较上期 ${v2FormatPercent(deltaPct)}",
+                                    look.text(
+                                        R.string.trend_vs_previous,
+                                        v2FormatPercent(deltaPct, LocalContext.current.resources)
+                                    ),
                                     color = deltaColor,
                                     fontSize = LedgerFont.caption,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
                             Text(
-                                "${v2FormatNumber(readout.requests)} 条记录",
+                                look.text(R.string.detail_record_count, v2FormatNumber(readout.requests)),
                                 color = palette.muted,
                                 fontSize = LedgerFont.caption
                             )
@@ -495,8 +534,13 @@ internal fun V2TrendChart(
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val tokenLabel = "有效: ${v2FormatTokens(readout.tokens)}"
-                            val costLabel = readout.cost?.let { "费用: ${v2FormatMoney(context, it, isCostMasked, currency)}" }
+                            val tokenLabel = look.text(R.string.trend_token_label, v2FormatTokens(readout.tokens))
+                            val costLabel = readout.cost?.let {
+                                look.text(
+                                    R.string.trend_cost_label,
+                                    v2FormatMoney(context, it, isCostMasked, currency)
+                                )
+                            }
                             val primaryLabel = if (metricMode == ReportMetricMode.Tokens) tokenLabel else costLabel
                             val secondaryLabel = if (metricMode == ReportMetricMode.Tokens) costLabel else tokenLabel
                             if (primaryLabel != null) {

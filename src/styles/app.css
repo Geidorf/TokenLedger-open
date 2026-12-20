@@ -1,0 +1,25 @@
+/* 应用全局样式表的**规范加载顺序**——这是唯一事实。
+ *
+ * 层叠顺序在这里显式写死，而不是由 `src/main.tsx` 的 import 顺序、各组件自己的
+ * `import './x.css'` 与 `index.css` 内部的 `@import` 三者共同决定。此前没人能一眼答出
+ * 「同权重下哪条规则生效」：要同时读入口文件、25 个 `src/styles/*.css` 与散落在组件里的
+ * CSS import 才能推断。
+ *
+ * 顺序的含义（从上到下，后者覆盖前者）：
+ *   1. `../index.css` —— 框架（Tailwind）、设计令牌（tokens.css）、动效（motion.css）、
+ *      @font-face，以及产品主体样式。
+ *   2. `shell.css` —— 应用外壳：窗口、侧栏、顶栏。
+ *   3. `surfaces.css` —— 面板、卡片、表格等表面。
+ *   4. `settings-pages.css` —— 设置页专有版式，必须晚于 surfaces 才能覆盖面板内边距。
+ *   5. `onboarding.css` —— 首次运行引导，覆盖范围要压过外壳与设置页。
+ *
+ * 组件私有的 CSS（`usage-page.css`、`overviewDrill.css` 等）仍由各自组件 import：
+ * 它们只在自己的子树里生效，不参与全局层叠竞争。往这里加新文件之前先问一句
+ * 「它是不是真的要在全局层叠里占一个位置」，否则请留在组件旁边。
+ */
+
+@import '../index.css';
+@import './shell.css';
+@import './surfaces.css';
+@import './settings-pages.css';
+@import './onboarding.css';

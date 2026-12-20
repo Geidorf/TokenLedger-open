@@ -209,7 +209,10 @@ impl SourceRoots {
         let home = scanner::helpers::get_home_dir();
         Self {
             claude_roots: scanner::claude::discover_claude_log_roots(),
-            codex_roots: scanner::codex::discover_codex_log_roots_in(&home),
+            codex_roots: scanner::codex::discover_codex_log_roots_in(
+                &home,
+                &scanner::cindy::cindy_env_app_data_dirs(),
+            ),
             // Same paths as the opencode/kilo calls in `scanner::runner`.
             opencode_db: scanner::helpers::opencode_like_db_path("opencode"),
             kilo_db: scanner::helpers::opencode_like_db_path("kilo"),

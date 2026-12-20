@@ -120,8 +120,23 @@ fn sql_tables(sql: &str) -> Vec<String> {
 
 #[test]
 fn g1_sync_payload_and_aggregation_key_are_fixed() {
-    // 上传主体在拿到 singleflight 之后的 `sync_to_supabase_locked` 里（手动与自动上传共用）。
-    let body = fn_source(COMMANDS_SOURCE, "async fn sync_to_supabase_locked(");
+    // 上传主体的 payload 组装在 `aggregate_sync_payloads` 里（手动与自动上传共用）。
+    let body = fn_source(COMMANDS_SOURCE, "fn aggregate_sync_payloads(");
+    // 同步管线已被拆成几个函数（`SyncSession` 第 3 步）。要断言「发出去的行里带什么、不带什么」，
+    // 就得扫**整条链**，而不是某一个函数——否则下一次拆分又会让这条断言失去意义。
+    let pipeline = [
+        "async fn sync_to_supabase_locked(",
+        "async fn upload_sync_logs(",
+        "fn collect_raw_sync_logs(",
+        "fn aggregate_sync_payloads(",
+    ]
+    .iter()
+    .map(|signature| fn_source(COMMANDS_SOURCE, signature))
+    .collect::<Vec<_>>()
+    .join(
+        "
+",
+    );
     let payload = between(body, "sync_logs.push(json!({", "}));");
     let keys: Vec<&str> = payload
         .lines()
@@ -173,7 +188,7 @@ fn g1_sync_payload_and_aggregation_key_are_fixed() {
         "session ids never leave the machine"
     );
     assert!(
-        body.contains("obj.remove(\"raw_ids\");"),
+        pipeline.contains("obj.remove(\"raw_ids\");"),
         "local row ids are stripped before sending"
     );
     assert!(body.contains("use scanner_sync::Bucket as AggKey;"));
@@ -417,6 +432,8 @@ fn only_the_project_index_and_its_migration_touch_the_project_tables() {
     // deliberately, e.g. the behavior aggregation of PD-6.
     let allowed = |path: &str| {
         path == "db.rs"
+            // db 的测试分片会构造项目表夹具（ADR-ARCH-052 把内联测试搬到 db/tests/）。
+            || path.starts_with("db/tests/")
             || path == "project_index.rs"
             || path.starts_with("project_index/")
             || path == "commands/project_dimension_guard_tests.rs"
@@ -567,4 +584,43 @@ fn g4_identifier_guard_accepts_projection_but_rejects_private_data_references() 
     ] {
         assert!(has_private_dimension_reference(leak), "missed leak: {leak}");
     }
+}
+
+/// 两个同步 SQL 里「本机这台机器上、尚未清理完的 codex 记录不算待同步」这段子句
+/// 必须逐字一致。
+///
+/// 它决定「哪些行还要同步」：两处漂开时，一条记录会在一个查询里算待同步、
+/// 在另一个里算已同步——表现为「同步卡住不前进」或「同一批数据反复上传」，
+/// 而 SQL 文本没有任何类型或测试会提醒。
+#[test]
+fn pending_purge_clause_is_identical_in_both_sync_statements() {
+    // 只取展开写法的那一段：RAW_SYNC_LOGS_SQL 里另有一处紧凑写法，语义相同但格式不同。
+    let clause = |sql: &str| -> String {
+        let start = sql.find("AND NOT (").expect("两个 SQL 都要有这段子句");
+        let rest = &sql[start..];
+        let end = rest
+            .find("AND p.ready = 0")
+            .expect("子句要有 ready = 0 收尾");
+        // 子句以两个右括号收尾，中间有换行与缩进，所以数两个 ')'。
+        let tail = &rest[end..];
+        let mut closes = 0;
+        let mut offset = 0;
+        for (i, ch) in tail.char_indices() {
+            if ch == ')' {
+                closes += 1;
+                if closes == 2 {
+                    offset = i + 1;
+                    break;
+                }
+            }
+        }
+        assert!(offset > 0, "子句要以两个右括号收尾");
+        rest[..end + offset].to_string()
+    };
+    let pending = clause(PENDING_SYNC_WORK_SQL);
+    let raw = clause(RAW_SYNC_LOGS_SQL);
+    assert_eq!(
+        pending, raw,
+        "两个 SQL 的待清理排除子句漂开了：同步会在一个查询里算待同步、另一个里算已同步"
+    );
 }

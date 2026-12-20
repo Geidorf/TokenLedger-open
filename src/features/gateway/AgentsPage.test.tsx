@@ -122,4 +122,41 @@ describe('AgentsPage', () => {
     expect(api.revealLocalToken).toHaveBeenCalledTimes(1);
     expect(sheet).not.toHaveTextContent(token);
   });
+
+  it('模型选择器：重复点击同一触发按钮可关闭，Escape 归还焦点，外点收起不抢焦点', async () => {
+    const adapter = makeAdapter(base);
+    render(
+      <div>
+        <button type="button">外部按钮</button>
+        <AgentsPage onNotify={vi.fn()} onConfirm={vi.fn()} supported={[adapter]} manual={[]} pending={[]} />
+      </div>,
+    );
+    await screen.findByText(/2 个可选模型/);
+    const trigger = screen.getByRole('button', { name: 'Codex 模型' });
+
+    // 打开后再用真实指针序列点击同一触发按钮，必须关闭而非重开
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: '为 Codex 选择模型' })).toBeInTheDocument();
+    fireEvent.pointerDown(trigger);
+    fireEvent.mouseDown(trigger);
+    fireEvent.click(trigger);
+    expect(screen.queryByRole('dialog', { name: '为 Codex 选择模型' })).toBeNull();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    // Escape 关闭并将焦点还回触发按钮
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: '为 Codex 选择模型' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '为 Codex 选择模型' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    // 外点关闭且保留被点外部控件的自然焦点
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: '为 Codex 选择模型' })).toBeInTheDocument();
+    const outside = screen.getByRole('button', { name: '外部按钮' });
+    outside.focus();
+    fireEvent.pointerDown(outside);
+    expect(screen.queryByRole('dialog', { name: '为 Codex 选择模型' })).toBeNull();
+    expect(document.activeElement).toBe(outside);
+  });
 });

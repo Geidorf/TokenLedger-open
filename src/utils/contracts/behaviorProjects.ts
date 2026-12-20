@@ -11,7 +11,7 @@ import type {
   BehaviorUnattributedReason,
   BehaviorUnattributedReasonRow,
 } from '../../types';
-import { isRecord } from './internal';
+import { isRecord } from '../typeGuards';
 
 /** 项目筛选的保留值：全部未归属（行为契约 v1.2）。 */
 export const BEHAVIOR_UNATTRIBUTED_FILTER_KEY = '@unattributed';

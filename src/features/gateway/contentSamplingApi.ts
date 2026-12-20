@@ -1,5 +1,4 @@
 import { deleteContentSamples, readContentSample, setContentSampling, contentSamplingStatus } from './api';
-import type { ContentSample, ContentSamplingInput, ContentSamplingStatus } from './types';
 
 export const contentSamplingApi = {
   status: contentSamplingStatus,
@@ -20,6 +19,3 @@ export function maskSecrets(text: string): string {
     );
 }
 
-export type SamplingStatusLoader = () => Promise<ContentSamplingStatus>;
-export type SamplingStatusSetter = (input: ContentSamplingInput) => Promise<ContentSamplingStatus>;
-export type SampleReader = (id: string) => Promise<ContentSample>;

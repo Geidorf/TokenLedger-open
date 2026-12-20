@@ -35,6 +35,8 @@ import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2DetailSearch(
@@ -43,6 +45,7 @@ internal fun V2DetailSearch(
     onSearchChange: (String?) -> Unit
 ) {
     var draft by remember(current) { mutableStateOf(current.orEmpty()) }
+    val res = LocalContext.current.resources
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -55,14 +58,14 @@ internal fun V2DetailSearch(
         Icon(Icons.Default.Search, contentDescription = null, tint = palette.faint, modifier = Modifier.size(V2_ICON_INLINE))
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
-            if (draft.isEmpty()) Text("搜索工具、模型、设备或会话", color = palette.faint, fontSize = LedgerFont.caption)
+            if (draft.isEmpty()) Text(res.getString(R.string.detail_search_hint), color = palette.faint, fontSize = LedgerFont.caption)
             BasicTextField(
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
-                        contentDescription = "搜索消耗明细，支持工具、模型、设备或会话"
+                        contentDescription = res.getString(R.string.detail_search_a11y)
                     },
                 singleLine = true,
                 textStyle = TextStyle(color = palette.text, fontSize = LedgerFont.label),
@@ -73,7 +76,7 @@ internal fun V2DetailSearch(
             )
         }
         TextButton(onClick = { onSearchChange(draft.trim().ifEmpty { null }) }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("应用", color = palette.blue, fontSize = LedgerFont.caption)
+            Text(res.getString(R.string.detail_search_apply), color = palette.blue, fontSize = LedgerFont.caption)
         }
     }
 }

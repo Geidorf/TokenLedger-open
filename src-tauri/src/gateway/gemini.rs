@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use serde_json::{json, Map, Value};
 
+use super::convert::{chat_chunk, tool_call_key, PendingToolCall};
 use super::ledger::Usage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -877,20 +878,13 @@ pub fn chat_to_gemini(chat: &Value, model: &str, response_id: &str) -> Value {
     )
 }
 
-#[derive(Default)]
-struct ToolState {
-    id: String,
-    name: String,
-    arguments: String,
-}
-
 /// Chat SSE chunks → Gemini SSE chunks. Text and thoughts are forwarded as
 /// they arrive; function calls are sent whole in the final chunk, together
 /// with the finish reason and usage (Chat sends usage after finish_reason).
 pub struct GeminiStream {
     model: String,
     response_id: String,
-    tools: BTreeMap<u64, ToolState>,
+    tools: BTreeMap<u64, PendingToolCall>,
     finish_reason: Option<String>,
     chat_usage: Option<Value>,
 }
@@ -916,51 +910,28 @@ impl GeminiStream {
     }
 
     pub fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
-        if let Some(usage) = chunk.get("usage").filter(|usage| usage.is_object()) {
-            self.chat_usage = Some(usage.clone());
+        let chunk = chat_chunk(chunk);
+        if let Some(usage) = chunk.usage {
+            self.chat_usage = Some(usage);
         }
-        let Some(choice) = chunk.pointer("/choices/0") else {
+        if chunk.choice.is_none() {
             return Vec::new();
-        };
-        let delta = choice.get("delta").cloned().unwrap_or_default();
+        }
         let mut parts = Vec::new();
-        if let Some(reasoning) = delta
-            .get("reasoning_content")
-            .or_else(|| delta.get("reasoning"))
-            .and_then(Value::as_str)
-            .filter(|text| !text.is_empty())
-        {
+        if let Some(reasoning) = chunk.reasoning {
             parts.push(json!({"text": reasoning, "thought": true}));
         }
-        if let Some(text) = delta
-            .get("content")
-            .and_then(Value::as_str)
-            .filter(|text| !text.is_empty())
-        {
+        if let Some(text) = chunk.text {
             parts.push(json!({"text": text}));
         }
-        if let Some(Value::Array(calls)) = delta.get("tool_calls") {
-            for call in calls {
-                let key = call.get("index").and_then(Value::as_u64).unwrap_or(0);
-                let state = self.tools.entry(key).or_default();
-                if let Some(id) = call
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .filter(|id| !id.is_empty())
-                {
-                    state.id = id.to_string();
-                }
-                if let Some(name) = call.pointer("/function/name").and_then(Value::as_str) {
-                    state.name.push_str(name);
-                }
-                if let Some(arguments) = call.pointer("/function/arguments").and_then(Value::as_str)
-                {
-                    state.arguments.push_str(arguments);
-                }
-            }
+        for call in &chunk.tool_calls {
+            self.tools
+                .entry(tool_call_key(call))
+                .or_default()
+                .absorb(call);
         }
-        if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
-            self.finish_reason = Some(reason.to_string());
+        if let Some(reason) = chunk.finish_reason {
+            self.finish_reason = Some(reason);
         }
         if parts.is_empty() {
             Vec::new()

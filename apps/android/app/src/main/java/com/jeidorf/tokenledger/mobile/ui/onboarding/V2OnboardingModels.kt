@@ -3,6 +3,8 @@ package com.jeidorf.tokenledger.mobile.ui.onboarding
 import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.ui.me.V2MeWallpaperState
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
 
 /**
  * 首次启动引导的四步，口径与桌面端引导一致：桌面那边是「扫描 / 网关 / 云端同步 / 手机壁纸」，
@@ -75,74 +77,105 @@ internal fun v2OnboardingFacts(state: DashboardUiState, stats: StatsData?, devic
     canPinWidget = device.canPinWidget
 )
 
-internal fun v2OnboardingSteps(facts: V2OnboardingFacts): List<V2OnboardingStep> =
-    listOf(accountStep(facts), desktopStep(facts), wallpaperStep(facts), widgetStep(facts))
+internal fun v2OnboardingSteps(facts: V2OnboardingFacts, look: TextLookup): List<V2OnboardingStep> =
+    listOf(accountStep(facts, look), desktopStep(facts, look), wallpaperStep(facts, look), widgetStep(facts, look))
 
 internal fun List<V2OnboardingStep>.doneCount(): Int = count { it.status == V2OnboardingStatus.Done }
 
-private fun accountStep(facts: V2OnboardingFacts) = if (facts.signedIn) {
+private fun accountStep(facts: V2OnboardingFacts, look: TextLookup) = if (facts.signedIn) {
     V2OnboardingStep(
-        V2OnboardingStepId.Account, "登录同一个账户", V2OnboardingStatus.Done,
-        "已登录。手机只读云端汇总，不保存服务商密钥，也不直连 WebDAV。"
+        V2OnboardingStepId.Account,
+        look.text(R.string.onboarding_account_title),
+        V2OnboardingStatus.Done,
+        look.text(R.string.onboarding_account_done)
     )
 } else {
     V2OnboardingStep(
-        V2OnboardingStepId.Account, "登录同一个账户", V2OnboardingStatus.Todo,
-        "用电脑上 TokenLedger 云端同步的那个账户登录。"
+        V2OnboardingStepId.Account,
+        look.text(R.string.onboarding_account_title),
+        V2OnboardingStatus.Todo,
+        look.text(R.string.onboarding_account_todo)
     )
 }
 
-private fun desktopStep(facts: V2OnboardingFacts): V2OnboardingStep {
-    val title = "在桌面开启云端同步"
+private fun desktopStep(facts: V2OnboardingFacts, look: TextLookup): V2OnboardingStep {
+    val title = look.text(R.string.onboarding_desktop_title)
     return when (facts.desktopData) {
-        null -> V2OnboardingStep(V2OnboardingStepId.DesktopSync, title, V2OnboardingStatus.Unknown, "正在读取云端数据…")
+        null -> V2OnboardingStep(
+            V2OnboardingStepId.DesktopSync,
+            title,
+            V2OnboardingStatus.Unknown,
+            look.text(R.string.onboarding_desktop_reading)
+        )
         true -> V2OnboardingStep(
-            V2OnboardingStepId.DesktopSync, title, V2OnboardingStatus.Done,
-            if (facts.machineCount > 0) "已收到 ${facts.machineCount} 台设备的用量。" else "已收到桌面端同步的用量。"
+            V2OnboardingStepId.DesktopSync,
+            title,
+            V2OnboardingStatus.Done,
+            if (facts.machineCount > 0) {
+                look.text(R.string.onboarding_desktop_done_machines, facts.machineCount)
+            } else {
+                look.text(R.string.onboarding_desktop_done)
+            }
         )
         false -> V2OnboardingStep(
-            V2OnboardingStepId.DesktopSync, title, V2OnboardingStatus.Todo,
-            "在电脑上打开 TokenLedger，到「设置 › 云端同步」登录同一个账户并完成首次同步，" +
-                "用量就会出现在这里。",
-            V2OnboardingAction.Recheck, "重新检查"
+            V2OnboardingStepId.DesktopSync,
+            title,
+            V2OnboardingStatus.Todo,
+            look.text(R.string.onboarding_desktop_todo),
+            V2OnboardingAction.Recheck,
+            look.text(R.string.onboarding_desktop_recheck)
         )
     }
 }
 
-private fun wallpaperStep(facts: V2OnboardingFacts): V2OnboardingStep {
-    val title = "设置锁屏动态壁纸"
+private fun wallpaperStep(facts: V2OnboardingFacts, look: TextLookup): V2OnboardingStep {
+    val title = look.text(R.string.onboarding_wallpaper_title)
     return when (facts.wallpaper) {
         V2MeWallpaperState.Unavailable -> V2OnboardingStep(
-            V2OnboardingStepId.Wallpaper, title, V2OnboardingStatus.Blocked,
-            "这个版本还没有带锁屏动态壁纸。"
+            V2OnboardingStepId.Wallpaper,
+            title,
+            V2OnboardingStatus.Blocked,
+            look.text(R.string.onboarding_wallpaper_unavailable)
         )
         V2MeWallpaperState.Active -> V2OnboardingStep(
-            V2OnboardingStepId.Wallpaper, title, V2OnboardingStatus.Done,
-            "锁屏正在显示网关路由动画。桌面需在「设置 › 桌面挂件」打开「把实时路由同步到手机」。"
+            V2OnboardingStepId.Wallpaper,
+            title,
+            V2OnboardingStatus.Done,
+            look.text(R.string.onboarding_wallpaper_done)
         )
         V2MeWallpaperState.Available -> V2OnboardingStep(
-            V2OnboardingStepId.Wallpaper, title, V2OnboardingStatus.Todo,
-            "锁屏显示网关的近实时路由动画。桌面还要在「设置 › 桌面挂件」打开「把实时路由同步到手机」。",
-            V2OnboardingAction.SetWallpaper, "设为壁纸"
+            V2OnboardingStepId.Wallpaper,
+            title,
+            V2OnboardingStatus.Todo,
+            look.text(R.string.onboarding_wallpaper_todo),
+            V2OnboardingAction.SetWallpaper,
+            look.text(R.string.onboarding_wallpaper_action)
         )
     }
 }
 
-private fun widgetStep(facts: V2OnboardingFacts): V2OnboardingStep {
-    val title = "添加桌面小组件"
+private fun widgetStep(facts: V2OnboardingFacts, look: TextLookup): V2OnboardingStep {
+    val title = look.text(R.string.onboarding_widget_title)
     return when {
         facts.placedWidgets > 0 -> V2OnboardingStep(
-            V2OnboardingStepId.Widget, title, V2OnboardingStatus.Done,
-            "桌面上已有 ${facts.placedWidgets} 个小组件。"
+            V2OnboardingStepId.Widget,
+            title,
+            V2OnboardingStatus.Done,
+            look.text(R.string.onboarding_widget_done, facts.placedWidgets)
         )
         facts.canPinWidget -> V2OnboardingStep(
-            V2OnboardingStepId.Widget, title, V2OnboardingStatus.Todo,
-            "今日用量、额度、综合看板，不打开应用也能一眼看到。",
-            V2OnboardingAction.AddWidget, "添加"
+            V2OnboardingStepId.Widget,
+            title,
+            V2OnboardingStatus.Todo,
+            look.text(R.string.onboarding_widget_todo),
+            V2OnboardingAction.AddWidget,
+            look.text(R.string.onboarding_widget_action)
         )
         else -> V2OnboardingStep(
-            V2OnboardingStepId.Widget, title, V2OnboardingStatus.Todo,
-            "这台手机的桌面不支持应用内添加：在桌面长按空白处，选「小组件」里的 TokenLedger。"
+            V2OnboardingStepId.Widget,
+            title,
+            V2OnboardingStatus.Todo,
+            look.text(R.string.onboarding_widget_manual)
         )
     }
 }

@@ -35,12 +35,12 @@ async function withAccounts(page: Page, ipc: IpcFixture) {
 test.describe('用量拆分：账号维度', () => {
   test.use({ viewport: { width: 1280, height: 860 } });
 
-  test('没有网关记录时账号按钮禁用并说明原因', async ({ page }) => {
+  test('没有网关记录时账号维度不占分段位，在说明行交代原因', async ({ page }) => {
     await openPage(page, 'dashboard');
     const split = page.locator('section.usage-split');
-    const button = split.getByRole('group', { name: '拆分维度' }).getByRole('button', { name: '账号' });
-    await expect(button).toBeDisabled();
-    await expect(button).toHaveAttribute('title', /账号来自网关供应商/);
+    const dimGroup = split.getByRole('group', { name: '拆分维度' });
+    await expect(dimGroup.getByRole('button', { name: '账号' })).toHaveCount(0);
+    await expect(split.getByText(/账号来自网关供应商/)).toBeVisible();
   });
 
   test('有账号时按账号拆分，三项指标都可选，选中后只看该账号', async ({ page, ipc }) => {

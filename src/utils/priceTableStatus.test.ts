@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeAll } from 'vitest';
+import { setLangPreference } from '../i18n';
 import { describePriceTableCheck, describePriceTableSource, parsePriceTableStatus } from './priceTableStatus';
+
+// 这两个函数返回的是**组合句**：连接号与各片段的措辞都要在中文下核对，所以显式固定语言，
+// 不依赖测试环境的默认语言。
+beforeAll(() => setLangPreference('zh'));
 
 const bundled = {
   source: 'bundled',

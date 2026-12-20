@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { LocalizedText } from '../i18n/localizedText';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, CustomDateRange, DataScope, RangeKey } from '../types';
+import { localDateKey } from '../utils/localDate';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
+import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
+import { reportError } from '../utils/reportError';
 
 /**
  * Debounce for background refreshes. One scan or sync can emit several
@@ -19,7 +23,7 @@ export function selectedZoneDay(timeZone: string, now = new Date()): string {
     }).formatToParts(now).map((part) => [part.type, part.value]));
     return `${parts.year}-${parts.month}-${parts.day}`;
   } catch {
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return localDateKey(now);
   }
 }
 
@@ -64,7 +68,7 @@ export function useBehaviorAnalysis({
   const [data, setData] = useState<BehaviorAnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<LocalizedText | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [projectFilter, setProjectFilterState] = useState<string[]>([]);
   const requestId = useRef(0);
@@ -91,9 +95,9 @@ export function useBehaviorAnalysis({
   }, []);
 
   const reload = useCallback(async () => {
-    const id = ++requestId.current;
+    const id = beginRequest(requestId);
     backgroundRefresh.current?.cancel();
-    const reset = (message: string) => {
+    const reset = (message: LocalizedText | null) => {
       dataQueryKey.current = null;
       loadedDay.current = null;
       inFlight.current = false;
@@ -104,16 +108,16 @@ export function useBehaviorAnalysis({
       setError(message);
     };
     if (!active) {
-      reset('');
+      reset(null);
       return;
     }
     if (scope !== 'local') {
-      reset('行为分析只提供本机账本聚合；云端模式不支持完整行为分析。');
+      reset({ key: 'behavior.localOnly' });
       return;
     }
     const bounds = behaviorRangeBounds(range, customRange);
     if (range === 'custom' && (!bounds.start || !bounds.end)) {
-      reset('请选择完整日期区间。');
+      reset({ key: 'behavior.needDateRange' });
       return;
     }
     const queryKey = JSON.stringify([range, bounds.start ?? null, bounds.end ?? null, timezone, projectFilter]);
@@ -126,11 +130,11 @@ export function useBehaviorAnalysis({
       setUpdatedAt(null);
       setRefreshing(false);
       setLoading(true);
-      setError('');
+      setError(null);
     }
     inFlight.current = true;
     await listenerReady.current;
-    if (id !== requestId.current) return;
+    if (!isCurrentRequest(requestId, id)) return;
     // This read covers every update seen so far.
     ledgerStale.current = false;
     const day = selectedZoneDay(timezone);
@@ -152,16 +156,17 @@ export function useBehaviorAnalysis({
       // 空筛选不带 `projects`，与旧客户端的请求形状相同。
       if (projectFilter.length > 0) request.projects = projectFilter;
       const response = parseBehaviorProjectFields(await invoke<BehaviorAnalysisResponse>('get_local_behavior_analysis', request));
-      if (id !== requestId.current) return;
+      if (!isCurrentRequest(requestId, id)) return;
       dataQueryKey.current = queryKey;
       loadedDay.current = { timezone, day };
       setData((previous) => (sameBehaviorSnapshot(previous, response) ? previous : response));
       setUpdatedAt(new Date().toISOString());
-      setError('');
+      setError(null);
     } catch (cause) {
-      if (id === requestId.current) setError(`加载本机行为分析失败：${String(cause)}`);
+      const { message } = reportError(cause, 'behavior-analysis', String(cause));
+      if (isCurrentRequest(requestId, id)) setError({ key: 'behavior.loadFailed', vars: { message } });
     } finally {
-      if (id === requestId.current) {
+      if (isCurrentRequest(requestId, id)) {
         inFlight.current = false;
         setLoading(false);
         setRefreshing(false);
@@ -234,7 +239,7 @@ export function useBehaviorAnalysis({
       .catch((cause: unknown) => {
         // Without the event, every return to the window reloads instead.
         eventsUnavailable = true;
-        console.warn('行为分析未能监听账本更新，改为窗口重新可见时重新读取：', cause);
+        reportError(cause, 'behavior-analysis-ledger-listener');
       });
     // 关闭或授权过期时先丢掉筛选，避免下一次请求带上 projects 得到 project_dimension_disabled。
     void listen<{ state?: string }>('project-index-updated', (event) => {
@@ -245,7 +250,7 @@ export function useBehaviorAnalysis({
       }
       onStatsUpdated();
     }).then(track).catch((cause: unknown) => {
-      console.warn('行为分析未能监听项目索引更新：', cause);
+      reportError(cause, 'behavior-analysis-project-listener');
     });
     return () => {
       disposed = true;

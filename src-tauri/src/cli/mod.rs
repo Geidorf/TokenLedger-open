@@ -163,16 +163,12 @@ fn stats_query(range: &RangeArg, tools: &[String], models: &[String]) -> LocalSt
     LocalStatsQuery {
         range,
         timezone: "local".to_string(),
-        machines: None,
-        machine: None,
         tools: list(tools),
-        tool: None,
         models: list(models),
-        model: None,
-        search: None,
         token_mode: Some("effective".to_string()),
         start,
         end,
+        ..Default::default()
     }
 }
 

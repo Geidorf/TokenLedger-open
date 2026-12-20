@@ -43,6 +43,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
 
 internal enum class V2FilterSheet { All }
 
@@ -57,22 +59,26 @@ internal fun V2FilterSheetContent(
     onClearFilters: () -> Unit,
     onDone: () -> Unit
 ) {
-    val options = v2FilterOptions(displayedStats, state.query)
+    val options = v2FilterOptions(displayedStats, state.query, stringResource(R.string.nav_all_devices))
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            "筛选看板",
+            stringResource(R.string.filter_title),
             color = palette.text,
             fontSize = LedgerFont.title,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
-        Text("对趋势、明细、日历与下钻同时生效", color = palette.muted, fontSize = LedgerFont.caption)
+        Text(
+            stringResource(R.string.filter_scope_hint),
+            color = palette.muted,
+            fontSize = LedgerFont.caption
+        )
         V2ChoiceSection(
             palette,
-            "设备",
+            stringResource(R.string.split_dimension_device),
             options.machines,
             state.query.machines.toSet(),
             onSelect = { value -> onMachineChange(value) },
@@ -80,14 +86,14 @@ internal fun V2FilterSheetContent(
         )
         V2ChoiceSection(
             palette,
-            "工具",
+            stringResource(R.string.filter_tools),
             options.tools,
             state.query.tools.toSet(),
             onSelect = { onToolChange(it) }
         )
         V2ChoiceSection(
             palette,
-            "模型",
+            stringResource(R.string.split_dimension_model),
             options.models,
             state.query.models.toSet(),
             onSelect = { onModelChange(it) }
@@ -97,12 +103,12 @@ internal fun V2FilterSheetContent(
                 onClick = onClearFilters,
                 modifier = Modifier.weight(1f).heightIn(min = V2_CONTROL_HEIGHT),
                 border = BorderStroke(1.dp, palette.divider)
-            ) { Text("清除", color = palette.text) }
+            ) { Text(stringResource(R.string.filter_clear), color = palette.text) }
             Button(
                 onClick = onDone,
                 modifier = Modifier.weight(1f).heightIn(min = V2_CONTROL_HEIGHT),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue)
-            ) { Text("完成") }
+            ) { Text(stringResource(R.string.guide_done_action)) }
         }
     }
 }
@@ -146,12 +152,16 @@ internal data class V2FilterOptions(
     val models: List<Pair<String, String>>
 )
 
-internal fun v2FilterOptions(stats: StatsData?, query: DashboardQuery = DashboardQuery()): V2FilterOptions {
+internal fun v2FilterOptions(
+    stats: StatsData?,
+    query: DashboardQuery = DashboardQuery(),
+    allMachinesLabel: String
+): V2FilterOptions {
     val facets = stats?.detailsPage?.availableFilters
     fun options(facet: List<FilterOption>?, fallback: Collection<String>, selected: List<String>) =
         (facet.orEmpty().map { it.value } + fallback + selected).distinct().sorted().map { it to it }
     return V2FilterOptions(
-        machines = listOf(DashboardQuery.ALL_MACHINES to "全部设备") +
+        machines = listOf(DashboardQuery.ALL_MACHINES to allMachinesLabel) +
             options(facets?.machines, stats?.machines.orEmpty(), query.machines),
         tools = options(facets?.tools, stats?.tools?.keys.orEmpty(), query.tools),
         models = options(facets?.models, stats?.models?.keys.orEmpty(), query.models)
@@ -176,7 +186,7 @@ internal fun V2ChoiceSection(
             modifier = Modifier.weight(1f).semantics { heading() }
         )
         if (options.size > 2) {
-            Text("横向查看更多", color = palette.muted, fontSize = LedgerFont.caption)
+            Text(stringResource(R.string.filter_more), color = palette.muted, fontSize = LedgerFont.caption)
             Icon(
                 Icons.Default.ChevronRight,
                 contentDescription = null,

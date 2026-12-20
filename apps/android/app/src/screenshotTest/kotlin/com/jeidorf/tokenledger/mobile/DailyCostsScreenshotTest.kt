@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.charts.V2DailyCostsPreviewContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
@@ -28,42 +29,42 @@ private fun dailyCostsPageFixture(partial: Boolean = false, missing: Boolean = f
 }
 
 @PreviewTest
-@Preview(name = "Daily costs light 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs light 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsLight390Screenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Light, dailyCostsPageFixture(), DashboardQuery(range = RangeKey.Month))
 }
 
 @PreviewTest
-@Preview(name = "Daily costs dark 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs dark 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsDark390Screenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Dark, dailyCostsPageFixture(), DashboardQuery(range = RangeKey.Month))
 }
 
 @PreviewTest
-@Preview(name = "Daily costs narrow 320 font2", device = "spec:width=320dp,height=1120dp,dpi=160", fontScale = 2f)
+@Preview(name = "Daily costs narrow 320 font2", device = "spec:width=320dp,height=1120dp,dpi=160", fontScale = 2f, locale = "zh-rCN")
 @Composable
 fun DailyCostsNarrowLargeTextScreenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Light, dailyCostsPageFixture(), DashboardQuery(range = RangeKey.Month))
 }
 
 @PreviewTest
-@Preview(name = "Daily costs masked 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs masked 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsMaskedScreenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Dark, dailyCostsPageFixture(), DashboardQuery(range = RangeKey.Month), masked = true)
 }
 
 @PreviewTest
-@Preview(name = "Daily costs partial 390", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs partial 390", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsPartialScreenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Light, dailyCostsPageFixture(partial = true), DashboardQuery(range = RangeKey.Month))
 }
 
 @PreviewTest
-@Preview(name = "Daily costs old response 320", device = "spec:width=320dp,height=844dp,dpi=160")
+@Preview(name = "Daily costs old response 320", device = "spec:width=320dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun DailyCostsMissingScreenshot() {
     V2DailyCostsPreviewContent(LedgerAppearance.Light, dailyCostsPageFixture(missing = true), DashboardQuery(range = RangeKey.Month))

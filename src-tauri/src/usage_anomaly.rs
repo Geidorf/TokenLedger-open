@@ -24,6 +24,8 @@
 //! most three per hour. Their text carries a rule, a time and a ratio, never
 //! an amount, path or session id.
 
+use crate::alert_delivery::PlannedAlert;
+use crate::poisoned_lock;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -75,11 +77,9 @@ const MAX_SESSION_FINDINGS: usize = 3;
 const MAX_ENTITY_FINDINGS: usize = 6;
 
 const NOTIFY_RECENT_HOURS: i64 = 3;
-const GLOBAL_WINDOW_SECONDS: i64 = 60 * 60;
 const GLOBAL_LIMIT: usize = 3;
 const FIRED_RETENTION_DAYS: i64 = 8;
 const MAX_FIRED_ENTRIES: usize = 256;
-const MAX_LABEL_CHARS: usize = 32;
 /// The scheduler and every scan refresh call in; one evaluation per window.
 const CHECK_INTERVAL_SECONDS: i64 = 5 * 60;
 
@@ -233,29 +233,13 @@ pub struct AnomalySettings {
     pub notify: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AlertState {
-    #[serde(default)]
-    fired: Vec<FiredEntry>,
-    #[serde(default)]
-    sent: Vec<DateTime<Utc>>,
-}
+pub(crate) type AlertState = crate::alert_state::AlertState<FiredEntry, DateTime<Utc>>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FiredEntry {
+pub(crate) struct FiredEntry {
     id: String,
     fired_at: DateTime<Utc>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PlannedAlert {
-    pub id: String,
-    pub title: String,
-    pub body: String,
-    /// Cost figures for webhooks that opted in; never in the notification.
-    pub cost: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -305,37 +289,20 @@ pub async fn set_usage_anomaly_settings(
 }
 
 pub(crate) fn load_settings(app_data_dir: &Path) -> AnomalySettings {
-    crate::quota::read_private_app_data_file(app_data_dir, SETTINGS_FILE, MAX_SETTINGS_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<AnomalySettings>(&bytes).ok())
-        .unwrap_or_default()
+    crate::private_app_data::read_private_app_data_file(
+        app_data_dir,
+        SETTINGS_FILE,
+        MAX_SETTINGS_BYTES,
+    )
+    .ok()
+    .flatten()
+    .and_then(|bytes| serde_json::from_slice::<AnomalySettings>(&bytes).ok())
+    .unwrap_or_default()
 }
 
 fn save_settings(app_data_dir: &Path, settings: &AnomalySettings) -> Result<(), String> {
     let bytes = serde_json::to_vec(settings).map_err(|error| error.to_string())?;
-    crate::quota::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
-}
-
-fn load_state(app_data_dir: &Path) -> AlertState {
-    crate::quota::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<AlertState>(&bytes).ok())
-        .unwrap_or_default()
-}
-
-fn save_state(app_data_dir: &Path, state: &AlertState) {
-    match serde_json::to_vec(state) {
-        Ok(bytes) => {
-            if let Err(error) =
-                crate::quota::write_private_app_data_file(app_data_dir, STATE_FILE, &bytes)
-            {
-                log::warn!("usage anomaly alert state not saved: {error}");
-            }
-        }
-        Err(error) => log::warn!("usage anomaly alert state not serialized: {error}"),
-    }
+    crate::private_app_data::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
 
 /// Start of the read window: the recent days plus their baseline.
@@ -381,9 +348,7 @@ pub(crate) fn check_anomaly_alerts(app: &AppContext) {
     }
     let now = Utc::now();
     {
-        let mut last = LAST_CHECK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut last = poisoned_lock::lock(&LAST_CHECK);
         if last.is_some_and(|last| (now - last).num_seconds() < CHECK_INTERVAL_SECONDS) {
             return;
         }
@@ -415,45 +380,45 @@ pub(crate) fn run_alerts(
     now: DateTime<Utc>,
     notifier: &dyn AlertNotifier,
 ) -> Vec<PlannedAlert> {
-    let _guard = EVALUATION_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = load_state(app_data_dir);
-    let before = state.clone();
-    let planned = plan_alerts(settings, &mut state, findings, local_now, now);
-    if state != before {
-        save_state(app_data_dir, &state);
-    }
-    for alert in &planned {
-        if let Err(error) = notifier.notify(&alert.title, &alert.body) {
-            log::warn!("usage anomaly notification failed: {error}");
-        }
-        crate::alert_webhook::forward(
-            app_data_dir,
-            crate::alert_webhook::AlertKind::Anomaly,
-            &alert.title,
-            &alert.body,
-            alert.cost.as_deref(),
-        );
-    }
+    let planned = crate::alert_state::run_round(
+        &EVALUATION_LOCK,
+        app_data_dir,
+        STATE_FILE,
+        MAX_STATE_BYTES,
+        "usage anomaly alert state",
+        |state| plan_alerts(settings, state, findings, local_now, now),
+    );
+    crate::alert_delivery::deliver_alerts(
+        app_data_dir,
+        crate::alert_webhook::AlertKind::Anomaly,
+        notifier,
+        "usage anomaly",
+        &planned,
+    );
     planned
 }
 
 fn mark_delivered(app_data_dir: &Path, findings: &[AnomalyFinding], now: DateTime<Utc>) {
-    let _guard = EVALUATION_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = load_state(app_data_dir);
-    for finding in findings {
-        if !state.fired.iter().any(|entry| entry.id == finding.id) {
-            state.fired.push(FiredEntry {
-                id: finding.id.clone(),
-                fired_at: now,
-            });
-        }
-    }
-    trim_fired(&mut state);
-    save_state(app_data_dir, &state);
+    // 这条路径没有 plan，只是一次「记账」：`run_round` 的返回值用不上。
+    crate::alert_state::run_round(
+        &EVALUATION_LOCK,
+        app_data_dir,
+        STATE_FILE,
+        MAX_STATE_BYTES,
+        "usage anomaly alert state",
+        |state: &mut AlertState| {
+            for finding in findings {
+                if !state.fired.iter().any(|entry| entry.id == finding.id) {
+                    state.fired.push(FiredEntry {
+                        id: finding.id.clone(),
+                        fired_at: now,
+                    });
+                }
+            }
+            trim_fired(state);
+            Vec::<PlannedAlert>::new()
+        },
+    );
 }
 
 fn trim_fired(state: &mut AlertState) {
@@ -472,13 +437,14 @@ pub(crate) fn plan_alerts(
     local_now: NaiveDateTime,
     now: DateTime<Utc>,
 ) -> Vec<PlannedAlert> {
-    state
-        .sent
-        .retain(|sent| (0..GLOBAL_WINDOW_SECONDS).contains(&(now - *sent).num_seconds()));
-    state
-        .fired
-        .retain(|entry| now - entry.fired_at < Duration::days(FIRED_RETENTION_DAYS));
-    if !settings.notify {
+    // 清理必须先于开关判断：否则关掉通知期间 fired 会一直涨，重新打开时被旧记录挡住。
+    if !crate::alert_throttle::prepare_round(
+        state,
+        |entry| entry.fired_at,
+        now,
+        FIRED_RETENTION_DAYS,
+        settings.notify,
+    ) {
         return Vec::new();
     }
     let mut planned = Vec::new();
@@ -500,7 +466,7 @@ pub(crate) fn plan_alerts(
         state.sent.push(now);
         let (title, body) = notification_text(finding, local_now.date());
         planned.push(PlannedAlert {
-            id: finding.id.clone(),
+            source_id: finding.id.clone(),
             title,
             body,
             cost: cost_text(finding),
@@ -546,7 +512,7 @@ fn notification_text(finding: &AnomalyFinding, today: NaiveDate) -> (String, Str
                 .unwrap_or_default(),
             _ => finding.subject.clone().unwrap_or_default(),
         };
-        safe_label(&raw).unwrap_or_else(|| fallback.to_string())
+        crate::redact::notification_label(&raw).unwrap_or_else(|| fallback.to_string())
     };
     let ratio = ratio.unwrap_or_default();
     match finding.kind {
@@ -608,21 +574,6 @@ fn cost_text(finding: &AnomalyFinding) -> Option<String> {
         )),
         _ => Some(format!("预估费用 ${value:.2}，平时约 ${baseline:.2}")),
     }
-}
-
-/// Model names come from logs; reject anything that could carry a path,
-/// URL, account or amount, like the budget notifications do.
-fn safe_label(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > MAX_LABEL_CHARS
-        || trimmed.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '/' | '\\' | '@' | ':' | '$' | '¥' | '€' | '£' | '~')
-        })
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
 }
 
 // ---------------------------------------------------------------------------

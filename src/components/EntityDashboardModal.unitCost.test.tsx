@@ -75,7 +75,7 @@ function renderModal(data: EntityDashboard, range: 'month' | 'year') {
       scope="local"
       data={data}
       loading={false}
-      error=""
+      error={null}
       onClose={vi.fn()}
       onRetry={vi.fn()}
       onOpenDetails={vi.fn()}

@@ -12,6 +12,7 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingSourceState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.routingLineFixtures
 
 /** 额度条底部路由行：快照摘要、按年龄往后推、失败时的保留规则与存取。 */
 class WidgetRoutingTest {
@@ -42,7 +43,7 @@ class WidgetRoutingTest {
             captured
         )
         assertEquals(WidgetRoutingState.Ok, summary.state)
-        val line = widgetRoutingLine(summary, captured + 10 * 60_000L)
+        val line = widgetRoutingLine(summary, captured + 10 * 60_000L, routingLineFixtures())
         assertEquals("路由 · Claude Code → anthropic/sonnet · 12 分钟前", line.text)
         assertEquals(WidgetRoutingTone.Ok, line.tone)
     }
@@ -60,13 +61,13 @@ class WidgetRoutingTest {
             ),
             captured
         )
-        assertEquals("路由 · Claude Code → p2/m（已切换）· 刚刚", widgetRoutingLine(rerouted, captured).text)
+        assertEquals("路由 · Claude Code → p2/m（已切换）· 刚刚", widgetRoutingLine(rerouted, captured, routingLineFixtures()).text)
         val failed = widgetRoutingSummary(
             "u1",
             result(3_000, flow("a", 30_000L, RoutingFlowPhase.Failed, RoutingHop("p1/m", RoutingHopOutcome.Failed, 500))),
             captured
         )
-        val line = widgetRoutingLine(failed, captured)
+        val line = widgetRoutingLine(failed, captured, routingLineFixtures())
         assertEquals("路由 · Claude Code 失败 · 刚刚", line.text)
         assertEquals(WidgetRoutingTone.Failed, line.tone)
     }
@@ -75,10 +76,10 @@ class WidgetRoutingTest {
     fun emptyAndOfflineStatesSayWhyInsteadOfInventingTraffic() {
         val none = widgetRoutingSummary("u1", RoutingSnapshotsResult(server, emptyList()), captured)
         assertEquals(WidgetRoutingState.NoSnapshot, none.state)
-        assertEquals("路由 · 在电脑端「桌面挂件 › 手机动态壁纸」打开同步后显示", widgetRoutingLine(none, captured).text)
+        assertEquals("路由 · 在电脑端「桌面挂件 › 手机动态壁纸」打开同步后显示", widgetRoutingLine(none, captured, routingLineFixtures()).text)
         val idle = widgetRoutingSummary("u1", result(3_000), captured)
-        assertEquals("路由 · 桌面在线 · 暂无请求", widgetRoutingLine(idle, captured).text)
-        assertEquals("路由 · 暂无请求 · 桌面 5 分钟前在线", widgetRoutingLine(idle, captured + 5 * 60_000L).text)
+        assertEquals("路由 · 桌面在线 · 暂无请求", widgetRoutingLine(idle, captured, routingLineFixtures()).text)
+        assertEquals("路由 · 暂无请求 · 桌面 5 分钟前在线", widgetRoutingLine(idle, captured + 5 * 60_000L, routingLineFixtures()).text)
     }
 
     @Test
@@ -113,6 +114,6 @@ class WidgetRoutingTest {
             result(3_000, flow("a", 60_000L, RoutingFlowPhase.Done, RoutingHop("p/m", RoutingHopOutcome.Ok))),
             captured
         )
-        assertEquals("路由 · Claude Code → p/m · 1 分钟前", widgetRoutingLine(summary, captured - 3_600_000L).text)
+        assertEquals("路由 · Claude Code → p/m · 1 分钟前", widgetRoutingLine(summary, captured - 3_600_000L, routingLineFixtures()).text)
     }
 }

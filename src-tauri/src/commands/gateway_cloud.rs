@@ -151,7 +151,7 @@ pub(super) fn aggregate_hour(
 /// `key_machine` is the machine the keys are hashed under: an hour recorded
 /// before the device id took over keeps matching its unchanged aggregates.
 fn fingerprint(aggregates: &[Aggregate], key_machine: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut text = String::new();
     for agg in aggregates {
         let line = format!(
             "{}|{}|{}|{}|{}|{}|{}|{}\n",
@@ -164,12 +164,9 @@ fn fingerprint(aggregates: &[Aggregate], key_machine: &str) -> String {
             agg.gateway_requests,
             agg.cache_write_known
         );
-        for byte in line.as_bytes() {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
+        text.push_str(&line);
     }
-    format!("{hash:016x}")
+    crate::stable_hash::fnv1a_hex(&text)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

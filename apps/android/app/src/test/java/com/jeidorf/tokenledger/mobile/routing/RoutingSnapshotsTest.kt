@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile.routing
 
+import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
+import com.jeidorf.tokenledger.mobile.SupabaseHttpException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -247,5 +249,33 @@ class RoutingSnapshotsTest {
             )
         )
         assertNull(queue.next(RoutingSnapshots.merge(later), later.serverTimeMs))
+    }
+
+    /**
+     * classify 的五条分支各锁一次；DashboardAuthExpiredException 这条是 ADR-ARCH-499 收进来的
+     * （此前只有 WallpaperReader 在 classify 之外单独 catch 补判，维度则放在 classify 里）。
+     */
+    @Test
+    fun `classify maps each failure kind onto one reason`() {
+        val missing = SupabaseHttpException(
+            status = 404,
+            code = "PGRST202",
+            detail = "Could not find the function public.get_routing_snapshots_v1(p_user) in the schema cache",
+            displayMessage = "not found"
+        )
+        assertEquals(RoutingReadFailure.NotDeployed, RoutingReadFailure.classify(missing))
+        assertEquals(
+            RoutingReadFailure.BadFormat,
+            RoutingReadFailure.classify(RoutingSnapshotFormatException("x"))
+        )
+        assertEquals(
+            RoutingReadFailure.Unauthorized,
+            RoutingReadFailure.classify(DashboardAuthExpiredException())
+        )
+        assertEquals(
+            RoutingReadFailure.Unauthorized,
+            RoutingReadFailure.classify(SupabaseHttpException(401, null, "expired", "expired"))
+        )
+        assertEquals(RoutingReadFailure.Unavailable, RoutingReadFailure.classify(IllegalStateException()))
     }
 }

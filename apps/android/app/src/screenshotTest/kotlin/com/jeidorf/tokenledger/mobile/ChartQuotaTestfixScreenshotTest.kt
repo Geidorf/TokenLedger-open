@@ -1,5 +1,8 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.charts.ChartQuotaControlState
+import com.jeidorf.tokenledger.mobile.ui.charts.ChartQuotaPreviewSurface
+import com.jeidorf.tokenledger.mobile.ui.charts.V2ChartQuotaPreviewContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -9,12 +12,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import java.time.Instant
-import androidx.compose.ui.semantics.SemanticsActions
 
 /** 夹具里的「现在」。窗口重置写在 2026-09-08T08:00+08:00，这里取它前 4 小时。 */
 private val FIXED_NOW: Instant = Instant.parse("2026-09-08T00:00:00Z").minusSeconds(4 * 3600)
@@ -168,82 +171,82 @@ private fun SemanticFixture(kind: String) {
 }
 
 @PreviewTest
-@Preview(name = "Semantics no tools", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics no tools", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsNoToolsScreenshot() { SemanticFixture("notools") }
 
 @PreviewTest
-@Preview(name = "Control Unselected font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Control Unselected font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlUnselected100Screenshot() { ControlStateFixture(ChartQuotaControlState.Unselected) }
 
 @PreviewTest
-@Preview(name = "Control Selected font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Control Selected font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlSelected100Screenshot() { ControlStateFixture(ChartQuotaControlState.Selected) }
 
 @PreviewTest
-@Preview(name = "Control Disabled font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Control Disabled font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlDisabled100Screenshot() { ControlStateFixture(ChartQuotaControlState.Disabled) }
 
 @PreviewTest
-@Preview(name = "Control Loading font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Control Loading font100", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlLoading100Screenshot() { ControlStateFixture(ChartQuotaControlState.Loading) }
 
 @PreviewTest
-@Preview(name = "Control Unselected font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Control Unselected font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlUnselected150Screenshot() { ControlStateFixture(ChartQuotaControlState.Unselected) }
 
 @PreviewTest
-@Preview(name = "Control Selected font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Control Selected font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlSelected150Screenshot() { ControlStateFixture(ChartQuotaControlState.Selected) }
 
 @PreviewTest
-@Preview(name = "Control Disabled font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Control Disabled font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlDisabled150Screenshot() { ControlStateFixture(ChartQuotaControlState.Disabled) }
 
 @PreviewTest
-@Preview(name = "Control Loading font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f)
+@Preview(name = "Control Loading font150", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 1.5f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlLoading150Screenshot() { ControlStateFixture(ChartQuotaControlState.Loading) }
 
 @PreviewTest
-@Preview(name = "Control Unselected font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Control Unselected font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlUnselected200Screenshot() { ControlStateFixture(ChartQuotaControlState.Unselected) }
 
 @PreviewTest
-@Preview(name = "Control Selected font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Control Selected font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlSelected200Screenshot() { ControlStateFixture(ChartQuotaControlState.Selected) }
 
 @PreviewTest
-@Preview(name = "Control Disabled font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Control Disabled font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlDisabled200Screenshot() { ControlStateFixture(ChartQuotaControlState.Disabled) }
 
 @PreviewTest
-@Preview(name = "Control Loading font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Control Loading font200", device = "spec:width=320dp,height=640dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaControlLoading200Screenshot() { ControlStateFixture(ChartQuotaControlState.Loading) }
 
 @PreviewTest
-@Preview(name = "Semantics trend", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Semantics trend", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsTrendScreenshot() { SemanticFixture("trend") }
 
 @PreviewTest
-@Preview(name = "Semantics error", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Semantics error", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsErrorScreenshot() { SemanticFixture("error") }
 
 @PreviewTest
-@Preview(name = "Semantics mixed", device = "spec:width=390dp,height=844dp,dpi=160")
+@Preview(name = "Semantics mixed", device = "spec:width=390dp,height=844dp,dpi=160", locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsMixedScreenshot() { SemanticFixture("mixed") }
 
@@ -379,51 +382,51 @@ private fun quotaWindow(id: String, label: String, observedAt: String, minutes: 
 
 
 @PreviewTest
-@Preview(name = "Semantics normal", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics normal", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsNormalScreenshot() { SemanticFixture("normal") }
 
 @PreviewTest
-@Preview(name = "Semantics empty", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics empty", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsEmptyScreenshot() { SemanticFixture("empty") }
 
 @PreviewTest
-@Preview(name = "Semantics missing", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics missing", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsMissingScreenshot() { SemanticFixture("missing") }
 
 @PreviewTest
-@Preview(name = "Semantics sources", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics sources", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsSourcesScreenshot() { SemanticFixture("sources") }
 
 @PreviewTest
-@Preview(name = "Semantics zero", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics zero", device = "spec:width=390dp,height=844dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsZeroScreenshot() { SemanticFixture("zero") }
 
 @PreviewTest
-@Preview(name = "Semantics allzero", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f)
+@Preview(name = "Semantics allzero", device = "spec:width=390dp,height=1300dp,dpi=160", fontScale = 1.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsAllzeroScreenshot() { SemanticFixture("allzero") }
 
 @PreviewTest
-@Preview(name = "Semantics tools", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Semantics tools", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsToolsScreenshot() { SemanticFixture("tools") }
 
 @PreviewTest
-@Preview(name = "Semantics models", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Semantics models", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsModelsScreenshot() { SemanticFixture("models") }
 
 @PreviewTest
-@Preview(name = "Semantics masked", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Semantics masked", device = "spec:width=320dp,height=1300dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsMaskedScreenshot() { SemanticFixture("masked") }
 
 @PreviewTest
-@Preview(name = "Semantics details", device = "spec:width=320dp,height=1800dp,dpi=160", fontScale = 2.0f)
+@Preview(name = "Semantics details", device = "spec:width=320dp,height=1800dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun ChartQuotaSemanticsDetailsScreenshot() { SemanticFixture("details") }

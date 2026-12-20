@@ -16,25 +16,26 @@ class V2DetailRowTest {
 
     @Test
     fun cloudHourlyGranularityRenamesDialogToHourlyAggregateRecord() {
-        assertEquals("小时聚合记录", v2DetailDialogTitle("hour"))
+        // ADR-ARCH-238：这里只断「是哪一种弹窗」，措辞在 values*/strings.xml。
+        assertEquals(V2DetailDialogKind.CloudAggregate, v2DetailDialogKind("hour"))
         // 详情 v2 RPC 与旧三参回退大小写可能不同，判断需要不区分大小写。
-        assertEquals("小时聚合记录", v2DetailDialogTitle("HOUR"))
+        assertEquals(V2DetailDialogKind.CloudAggregate, v2DetailDialogKind("HOUR"))
     }
 
     @Test
     fun nonCloudGranularityKeepsOriginalSessionDialogTitle() {
-        assertEquals("会话详情", v2DetailDialogTitle("request"))
-        assertEquals("会话详情", v2DetailDialogTitle(""))
+        assertEquals(V2DetailDialogKind.Session, v2DetailDialogKind("request"))
+        assertEquals(V2DetailDialogKind.Session, v2DetailDialogKind(""))
     }
 
     @Test
     fun cloudHourlyGranularityReplacesSessionIdWithAggregateNotice() {
-        assertEquals("云端按小时聚合，不含单次会话", v2DetailAggregateNotice("hour"))
+        assertTrue(v2DetailNeedsAggregateNotice("hour"))
     }
 
     @Test
     fun nonCloudGranularityHasNoAggregateNoticeSoSessionIdStillShows() {
-        assertNull(v2DetailAggregateNotice("request"))
+        assertFalse(v2DetailNeedsAggregateNotice("request"))
     }
 
     @Test
@@ -57,11 +58,23 @@ class V2DetailRowTest {
 
     @Test
     fun rowClickAccessibilityLabelStatesHourlyAggregateRecordForCloudRows() {
-        assertEquals("打开小时聚合记录", v2DetailRowClickLabel("hour"))
+        assertEquals(V2DetailDialogKind.CloudAggregate, v2DetailDialogKind("hour"))
+        // 读屏提示 = 「打开 %1$s」套上**这个身份自己的**标题。以前两条用例都只断身份枚举，
+        // 传错标题或把动作名整个丢掉仍然会绿（每晚评审 P1-4）。
+        assertEquals(
+            "打开小时聚合记录",
+            v2DetailOpenLabel("打开%1\$s", "小时聚合记录")
+        )
+        // 两种身份必须指向不同的标题资源——那条断言在 `test:frontend` 里读源码做
+        // （JVM 单测跑在资源桩上，所有 R.string.* 都是 0，比 id 没有意义）。
     }
 
     @Test
     fun rowClickAccessibilityLabelStatesSessionDetailForNonCloudRows() {
-        assertEquals("打开会话详情", v2DetailRowClickLabel("request"))
+        assertEquals(V2DetailDialogKind.Session, v2DetailDialogKind("request"))
+        assertEquals("打开会话详情", v2DetailOpenLabel("打开%1\$s", "会话详情"))
+        // 英文模板同样要落在「动词 + 标题」上；下标写错（比如 %2$s）这里会直接对不上。
+        assertEquals("Open Hourly aggregate", v2DetailOpenLabel("Open %1\$s", "Hourly aggregate"))
+        assertEquals("Open Session details", v2DetailOpenLabel("Open %1\$s", "Session details"))
     }
 }

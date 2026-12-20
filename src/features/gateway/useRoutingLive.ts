@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { PeerLiveSnapshot } from '../../hooks/usePeerLive';
-import { errorText, gatewayStatus, recentRequests, recentRouteDecisions } from './api';
+import { gatewayStatus, recentRequests, recentRouteDecisions } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import type { RoutingFeed } from './types';
 import { buildRoutingScene, type ExternalLiveSnapshot, type RoutingScene, type SceneInput } from './routingScene';
 
-export const ROUTING_POLL_MS = 1_500;
+const ROUTING_POLL_MS = 1_500;
 /** The ledger is read whole on the Rust side (up to 16 MB before rotation), so it is read less often than decisions. */
-export const LEDGER_POLL_MS = 6_000;
+const LEDGER_POLL_MS = 6_000;
 const DECISION_LIMIT = 30;
 
 export interface RoutingLiveOptions {
@@ -50,7 +51,7 @@ async function readGateway(ledger: { at: number; requests: GatewayInput['request
     ledger.at = Date.now();
     ledger.requests = requests.value;
   }
-  if (decisions.status === 'rejected') return { running: true, decisions: [], requests: [], readError: errorText(decisions.reason) };
+  if (decisions.status === 'rejected') return { running: true, decisions: [], requests: [], readError: userFacingErrorText(decisions.reason) };
   return { running: true, decisions: decisions.value, requests: ledger.requests };
 }
 
@@ -86,11 +87,11 @@ export function useRoutingLive({ enabled = true, intervalMs = ROUTING_POLL_MS, r
       const [gateway, external] = await Promise.allSettled([feed ? feed() : readGateway(ledger), readExt ? readExt() : Promise.resolve(null)]);
       if (cancelled) return;
       const next: Omit<SceneInput, 'now'> = {
-        gateway: gateway.status === 'fulfilled' ? gateway.value : { running: false, decisions: [], requests: [], readError: errorText(gateway.reason) },
+        gateway: gateway.status === 'fulfilled' ? gateway.value : { running: false, decisions: [], requests: [], readError: userFacingErrorText(gateway.reason) },
         external: external.status === 'fulfilled' ? external.value : readExt ? { reachable: false, active: [] } : null,
       };
       setInput(next);
-      setError(gateway.status === 'rejected' ? errorText(gateway.reason) : '');
+      setError(gateway.status === 'rejected' ? userFacingErrorText(gateway.reason) : '');
       setNow(Date.now());
       setLoaded(true);
       timer = setTimeout(tick, intervalMs);

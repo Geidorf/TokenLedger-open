@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Summary, UsageComparison } from '../types';
 import { placeCostHelp } from './CostHelpButton';
 import { parseStatsDataContract } from '../utils/frontendContracts';
-import { describeMetricChange, formatChangePercent, MetricsGrid, metricValueSizeClass } from './MetricsGrid';
+import { MetricsGrid, metricValueSizeClass } from './MetricsGrid';
+import { describeMetricChange, formatChangePercent } from '../utils/metricChange';
 
 function summary(cacheSavedUsd: unknown): Summary {
   return {

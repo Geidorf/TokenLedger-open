@@ -40,7 +40,7 @@
 .report-day-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: end; gap: 10px; height: 140px; padding-bottom: 20px; }
 .report-day-bars[data-dense] { gap: 3px; }
 .report-day { position: relative; display: flex; align-items: flex-end; height: 100%; }
-.report-day-bar { display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--color-primary) 28%, transparent); transition: height var(--dur-base, 160ms) var(--ease-out, ease-out); }
+.report-day-bar { display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--color-primary) 28%, transparent); transition: height var(--motion-pop) var(--ease-out-expo); }
 .report-day[data-peak] .report-day-bar { background: var(--color-primary); }
 .report-day-label { position: absolute; left: 50%; bottom: -20px; transform: translateX(-50%); color: var(--color-text-faint); font-size: var(--font-size-xs); white-space: nowrap; }
 

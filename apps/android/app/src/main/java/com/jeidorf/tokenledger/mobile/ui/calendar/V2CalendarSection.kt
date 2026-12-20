@@ -81,6 +81,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2IconAction
 import java.time.LocalDate
 import java.time.YearMonth
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 internal fun V2InsightCalendarCard(
@@ -100,8 +104,12 @@ internal fun V2InsightCalendarCard(
     val currency = LocalDashboardCurrency.current
     var metric by rememberSaveable { mutableStateOf(initialMetric) }
     // 隐藏费用时连费用色阶也不画：颜色深浅本身就泄露相对金额。
-    val metricOptions = remember(costMasked) {
-        HeatmapMetric.entries.filter { it != HeatmapMetric.Cost || !costMasked }.map { V2Segment(it, it.label, "按${it.label}着色") }
+    val metricRes = LocalContext.current.resources
+    val metricOptions = remember(costMasked, metricRes) {
+        HeatmapMetric.entries.filter { it != HeatmapMetric.Cost || !costMasked }.map {
+            val label = metricRes.getString(it.labelRes)
+            V2Segment(it, label, metricRes.getString(R.string.heatmap_color_by, label))
+        }
     }
     val activeMetric = metric.takeIf { option -> metricOptions.any { it.value == option } } ?: HeatmapMetric.Tokens
     val format = HeatmapValueFormat(activeMetric, currency)
@@ -133,19 +141,23 @@ internal fun V2InsightCalendarCard(
     var openMonth by rememberSaveable { mutableStateOf<String?>(null) }
     V2Card(palette) {
         Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-            Text("全局用量日历", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+            Text(
+                stringResource(R.string.calendar_global_title),
+                color = palette.text,
+                fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
         }
         V2SegmentedToggle(palette, metricOptions, activeMetric, { metric = it }, Modifier.padding(bottom = 8.dp))
         if (!hasMetricCalendar) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    axis.unavailableReason ?: "当前范围没有可信的日期覆盖",
+                    axis.unavailableReasonRes?.let { stringResource(it) }
+                        ?: stringResource(R.string.insight_calendar_untrusted_coverage),
                     color = palette.muted, fontSize = LedgerFont.label,
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
                 )
                 if (canPickDay) {
                     Box(Modifier.focusProperties { canFocus = true }.focusRequester(dateEntryFocusRequester)) {
-                        V2IconAction(palette, Icons.Default.CalendarMonth, "选择日期查看当天复盘", { showDayPicker = true })
+                        V2IconAction(palette, Icons.Default.CalendarMonth, stringResource(R.string.calendar_pick_day_review), { showDayPicker = true })
                     }
                 }
             }
@@ -154,7 +166,7 @@ internal fun V2InsightCalendarCard(
         val covered = axis.cells.filter(InsightCalendarCell::selectable)
         val total = covered.fold(0L) { sum, cell -> safeTokenAdd(sum, cell.tokens) }
         Text(
-            format.format(total),
+            format.format(total, ResourceTextLookup(LocalContext.current.resources)),
             color = palette.text,
             fontSize = LedgerFont.displaySmall,
             fontWeight = FontWeight.SemiBold,
@@ -162,13 +174,20 @@ internal fun V2InsightCalendarCard(
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "年度累计${activeMetric.label} · ${covered.count { it.tokens > 0 }} 天活跃\n${axis.selectableStart} 至 ${axis.selectableEnd} · ${axis.timezone}",
+                stringResource(
+                    R.string.heatmap_year_summary,
+                    stringResource(activeMetric.labelRes),
+                    covered.count { it.tokens > 0 },
+                    axis.selectableStart.toString(),
+                    axis.selectableEnd.toString(),
+                    axis.timezone.orEmpty()
+                ),
                 color = palette.muted,
                 fontSize = LedgerFont.caption,
                 modifier = Modifier.weight(1f)
             )
             if (canPickDay) {
-                V2IconAction(palette, Icons.Default.CalendarMonth, "选择日期查看当天复盘", { showDayPicker = true })
+                V2IconAction(palette, Icons.Default.CalendarMonth, stringResource(R.string.calendar_pick_day_review), { showDayPicker = true })
             }
         }
         HorizontalDivider(color = palette.divider, modifier = Modifier.padding(vertical = 10.dp))
@@ -180,7 +199,10 @@ internal fun V2InsightCalendarCard(
         }
         V2CalendarMonthGrid(palette, axis, focusMonth, onFocusRestored) { month -> openMonth = month.toString() }
         Text(
-            "峰值 ${format.format(covered.maxOfOrNull { it.tokens } ?: 0L)}",
+            stringResource(
+                R.string.heatmap_peak_label,
+                format.format(covered.maxOfOrNull { it.tokens } ?: 0L, ResourceTextLookup(LocalContext.current.resources))
+            ),
             color = palette.muted,
             fontSize = LedgerFont.caption,
             modifier = Modifier.padding(vertical = 10.dp)
@@ -263,7 +285,16 @@ internal fun V2CalendarMonthPanelContent(
             modifier = Modifier.semantics { heading() }.padding(bottom = LedgerSpace.sm)
         )
         Row(Modifier.fillMaxWidth()) {
-            listOf("一", "二", "三", "四", "五", "六", "日").forEach { weekday ->
+            listOf(
+                R.string.rhythm_weekday_mon,
+                R.string.rhythm_weekday_tue,
+                R.string.rhythm_weekday_wed,
+                R.string.rhythm_weekday_thu,
+                R.string.rhythm_weekday_fri,
+                R.string.rhythm_weekday_sat,
+                R.string.rhythm_weekday_sun
+            ).forEach { weekdayRes ->
+                val weekday = stringResource(weekdayRes)
                 Text(
                     weekday,
                     color = palette.faint,
@@ -306,7 +337,8 @@ internal fun V2CalendarDayCell(
     val cell = day.cell
     // 级别由 monthPanelDays 统一给出（全局分位尺子）；这里不再自己分级。未来 / 覆盖外为 null。
     val level = day.level
-    val label = remember(cell, format) { dayAccessibilityLabel(cell, format) }
+    val cellLook = ResourceTextLookup(LocalContext.current.resources)
+    val label = remember(cell, format, cellLook) { dayAccessibilityLabel(cell, cellLook, format) }
     val clickModifier = if (cell.selectable) {
         Modifier.clickable(role = Role.Button) { onSelectDay(cell.date.toString()) }
     } else {

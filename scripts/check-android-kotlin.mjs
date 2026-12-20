@@ -277,8 +277,11 @@ function writeGeneratedStubs(stubDir) {
     if (!byType.has(match[1])) byType.set(match[1], new Set());
     byType.get(match[1]).add(match[2]);
   }
+  // 每个资源键给一个**互不相同**的稳定 id（ADR-ARCH-303）：全 0 时「id → 文案」的测试替身
+  // （`MapTextLookup`）会把所有键压成一条，测试要么假绿要么全错。用序号而不是哈希：
+  // 不同键之间绝不碰撞，同一次生成内稳定（按名字排序后编号）。
   const block = (name, entries) => `    object ${name} {\n${
-    entries.map((id) => `        const val ${id}: Int = 0`).join('\n')
+    entries.map((id, index) => `        const val ${id}: Int = ${index + 1}`).join('\n')
   }\n    }`;
 
   const pkg = 'com.jeidorf.tokenledger.mobile';

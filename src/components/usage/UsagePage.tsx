@@ -1,62 +1,32 @@
 import type { ReactNode } from 'react';
-import type { CustomDateRange, RangeKey, StatsData, Tab } from '../../types';
+import type { CustomDateRange, RangeKey, StatsData } from '../../types';
+import { usageSubLabel, type UsageSub } from '../../utils/usageNavigation';
 import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { rangeDisplayName } from '../../utils/rangeDisplay';
 import { usageConclusion } from './usageSummary';
+import { useT } from '../../i18n';
 import './usage-page.css';
-import { t } from '../../i18n';
 
-export type UsageSub = 'overview' | 'requests' | 'sessions' | 'allowances' | 'reports';
-
-/**
- * 用量子页：概览 / 请求 / 会话，额度单列一页：
- * 原「记录」与一级入口「活动明细」合并为「请求」，原「行为分析」改名「会话」。
- * 逐请求的 Context 构成需要提示词数据，本机与云端都没有，暂不设入口。
- * 侧栏二级入口共用这份定义。
- */
-export const USAGE_SUB_OPTIONS: { id: UsageSub; label: string }[] = [
-  { id: 'overview', get label() { return t('usage.sub.overview'); } },
-  { id: 'requests', get label() { return t('usage.sub.requests'); } },
-  { id: 'sessions', get label() { return t('usage.sub.sessions'); } },
-  { id: 'allowances', get label() { return t('usage.sub.allowances'); } },
-  { id: 'reports', get label() { return t('usage.sub.reports'); } },
-];
-
-const USAGE_SUB_BY_TAB: Partial<Record<Tab, UsageSub>> = {
-  dashboard: 'overview',
-  logs: 'requests',
-  behavior: 'sessions',
-  allowances: 'allowances',
-  reports: 'reports',
-};
-
-/** 用量 Tab → 子页；非用量页返回 null。 */
-export function usageSubForTab(tab: Tab): UsageSub | null {
-  return USAGE_SUB_BY_TAB[tab] ?? null;
-}
-
-const percent = (value: number | null) => (value === null ? '不可得' : `${(value * 100).toFixed(1)}%`);
+const percentOf = (value: number | null, unavailable: string) => (
+  value === null ? unavailable : `${(value * 100).toFixed(1)}%`
+);
 
 function Conclusion({ stats, range, customRange }: { stats: StatsData; range: RangeKey; customRange: CustomDateRange | null }) {
   const conclusion = usageConclusion(stats);
+  const t = useT();
   const delta = conclusion.deltaPercent;
+  // 这一行是一整句组合句：连词与句末标点也属于文案，所以每一段（含前导标点）都走词表。
   return (
     <p className="usage-conclusion" data-testid="usage-conclusion">
-      {rangeDisplayName(range, customRange)}有效 Token <b>{formatTokens(conclusion.effectiveTokens)}</b>
-      {conclusion.deltaDirection === 'new' && <>，上期同期无记录</>}
+      {rangeDisplayName(range, customRange)}{t('usage.summary.effectiveTokens')} <b>{formatTokens(conclusion.effectiveTokens)}</b>
+      {conclusion.deltaDirection === 'new' && <>{t('usage.summary.noBaseline')}</>}
       {delta !== null && (
-        <>，比上期同期 <b className={delta > 0 ? 'is-up' : ''}>{delta > 0 ? '+' : ''}{delta.toFixed(1)}%</b></>
+        <>{t('usage.summary.vsPrevious')}<b className={delta > 0 ? 'is-up' : ''}>{delta > 0 ? '+' : ''}{delta.toFixed(1)}%</b></>
       )}
-      {conclusion.leadTool && <>；{conclusion.leadTool.name} 占 <b>{(conclusion.leadTool.share * 100).toFixed(0)}%</b></>}
-      ；缓存复用率 <b>{percent(conclusion.cacheReuse)}</b>（缓存单列，不计入有效 Token）。
+      {conclusion.leadTool && <>{t('usage.summary.leadShare', { tool: conclusion.leadTool.name })}<b>{(conclusion.leadTool.share * 100).toFixed(0)}%</b></>}
+      {t('usage.summary.cacheReuse')} <b>{percentOf(conclusion.cacheReuse, t('usage.summary.unavailable'))}</b>{t('usage.summary.cacheNote')}
     </p>
   );
-}
-
-/** 顶栏面包屑与内容区可访问名称共用的子页名称（U-101）；非用量页返回 null。 */
-export function usageSubLabelForTab(tab: Tab): string | null {
-  const sub = usageSubForTab(tab);
-  return sub ? USAGE_SUB_OPTIONS.find((option) => option.id === sub)!.label : null;
 }
 
 export interface UsagePageProps {
@@ -79,7 +49,8 @@ export interface UsagePageProps {
  * 顶栏面包屑的子页部分对读屏隐藏，两处不重复朗读。
  */
 export function UsagePage({ sub, stats, range, customRange, toolbar, overview, requests, sessions, allowances, reports }: UsagePageProps) {
-  const label = USAGE_SUB_OPTIONS.find((option) => option.id === sub)!.label;
+  const t = useT();
+  const label = usageSubLabel(sub);
   return (
     <div className="usage-page">
       <h1 id="usage-panel-title" className="usage-page-title">{label}</h1>
@@ -88,8 +59,8 @@ export function UsagePage({ sub, stats, range, customRange, toolbar, overview, r
         {sub === 'overview' && stats && (
           <div className="usage-summary">
             <Conclusion stats={stats} range={range} customRange={customRange} />
-            <span className="usage-cost" title="按本机价格表估算，未逐笔核价">
-              <b>{formatEstimatedUsd(stats.summary.totalCost)}</b>预估费用
+            <span className="usage-cost" title={t('usage.summary.costNote')}>
+              <b>{formatEstimatedUsd(stats.summary.totalCost)}</b>{t('usage.summary.estimatedCost')}
             </span>
           </div>
         )}

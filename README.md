@@ -18,7 +18,7 @@ TokenLedger 是一款基于 **Tauri 2 + React + Rust** 的跨平台 AI 工具 To
 git clone https://github.com/Geidorf/TokenLedger-open.git
 cd TokenLedger
 npm install
-npm run tauri build      # 桌面安装包
+npm run build            # 桌面安装包（先跑版本一致性检查，再调 tauri build）
 ```
 
 详细步骤、平台依赖与常见问题见 [CONTRIBUTING.md](CONTRIBUTING.md)。

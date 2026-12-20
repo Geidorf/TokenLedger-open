@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatMs, formatTps, RequestLogPage, TAIL_INTERVAL_MS, toQuery } from './RequestLogPage';
+import { formatTps, RequestLogPage, TAIL_INTERVAL_MS, toQuery } from './RequestLogPage';
+import { formatLatencyDetailed as formatMs } from '../../utils/format';
 import { groupRecords, mockRequestLog } from './requestLogMock';
 import type { LedgerRecord, RequestLogQuery, RouteDecision } from './types';
 import * as api from './api';
@@ -133,6 +134,18 @@ describe('RequestLogPage', () => {
     expect(vi.mocked(api.requestLog).mock.calls.length).toBe(hidden);
     visibility.mockRestore();
     expect(screen.getByRole('button', { name: '尾随中' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('尾随在页面卸载后不再读取', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { unmount } = render(<RequestLogPage />);
+    await screen.findByRole('table', { name: '网关请求日志' });
+    fireEvent.click(screen.getByRole('button', { name: '实时尾随' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAIL_INTERVAL_MS); });
+    const before = vi.mocked(api.requestLog).mock.calls.length;
+    unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAIL_INTERVAL_MS * 3); });
+    expect(vi.mocked(api.requestLog).mock.calls.length).toBe(before);
   });
 
   it('上一次读取还没返回时，尾随不再发起新的读取', async () => {

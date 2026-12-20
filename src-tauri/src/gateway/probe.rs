@@ -5,6 +5,7 @@
 //! tokens. Results stay in memory and only feed the health report; they are
 //! never written to the usage ledger.
 
+use super::lock;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -20,10 +21,11 @@ const STORE_FILE: &str = "health-probe-v1.json";
 pub const MIN_INTERVAL_MINS: u32 = 5;
 pub const MAX_INTERVAL_MINS: u32 = 120;
 const DEFAULT_INTERVAL_MINS: u32 = 15;
+use super::health::ERROR_CHARS;
+
 /// Probes kept per provider, newest first.
 pub const KEEP: usize = 12;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
-const ERROR_CHARS: usize = 160;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -83,12 +85,6 @@ pub struct Prober {
 struct Results {
     generation: u64,
     by_provider: HashMap<String, VecDeque<ProbeResult>>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl Prober {

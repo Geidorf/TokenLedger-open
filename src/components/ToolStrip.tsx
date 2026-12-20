@@ -2,8 +2,9 @@ import type { ToolStat } from '../types';
 import { colorsForToolsInView, effectiveTokens, ESTIMATED_TOOLS } from '../types';
 import { formatNum, formatTokens } from '../utils/format';
 import { toolDisplayName } from '../utils/toolDisplayName';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { BrandIcon } from './brand/BrandIcon';
+import { t } from '../i18n';
 
 interface ToolStripProps {
   activeTools: ToolStat[];
@@ -30,7 +31,7 @@ export function ToolStrip({ activeTools, showTotalTokens, onToolClick }: ToolStr
             className="tool-chip tl-press"
             type="button"
             onClick={() => onToolClick?.(tool)}
-            aria-label={`打开 ${label} 专属看板`}
+            aria-label={t('toolStrip.openDashboard', { name: label })}
           >
             <div className="tool-chip-name truncate">
               <BrandIcon name={tool.name} color={toolColors[index]} size={18} />
@@ -41,8 +42,8 @@ export function ToolStrip({ activeTools, showTotalTokens, onToolClick }: ToolStr
                   className="ml-1 text-xs text-warning"
                   title={
                     tool.name.toLowerCase() === 'antigravity'
-                      ? '含旧版 App 估算值（CLI 新版为真实上报用量）'
-                      : 'Token 为估算值'
+                      ? t('toolStrip.estimateLegacy')
+                      : t('toolStrip.estimate')
                   }
                 >
                   ≈
@@ -51,7 +52,7 @@ export function ToolStrip({ activeTools, showTotalTokens, onToolClick }: ToolStr
             </div>
             <div className="tool-chip-value num">{formatTokens(val)}</div>
             <div style={{ fontSize: '11px', color: 'var(--color-text-caption)', marginTop: 2 }}>
-              {formatNum(tool.requests)} 条记录
+              {t('toolStrip.recordCount', { count: formatNum(tool.requests) })}
             </div>
           </button>
         );

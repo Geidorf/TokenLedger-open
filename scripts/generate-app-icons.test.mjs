@@ -94,7 +94,7 @@ test('修改唯一 SVG 源会驱动 TS、Kotlin 与矢量派生产物', () => {
     writeSource(fixture, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6V18H18 M12 6H18 M12 12H16"/></svg>\n');
     const result = runGenerator(['--root', fixture, '--tauri-cli', resolveTauriScript()]);
     assert.equal(result.status, 0, result.stderr);
-    const ts = readFileSync(join(fixture, 'src/components/brand/tokenLedgerGeometry.ts'), 'utf8');
+    const ts = readFileSync(join(fixture, 'src/assets/brand/tokenLedgerGeometry.ts'), 'utf8');
     const kotlin = readFileSync(join(fixture, 'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/TokenLedgerBrand.kt'), 'utf8');
     const vector = readFileSync(join(fixture, 'apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml'), 'utf8');
     for (const content of [ts, kotlin, vector]) {

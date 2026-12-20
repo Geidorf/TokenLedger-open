@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { setLangPreference } from '../i18n';
 import { behaviorAnalysisForQuery, mockBehaviorLedger } from '../devMockTauri';
 import type { BehaviorAnalysisResponse } from '../types';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import {
   BehaviorAnalysisView,
   formatBehaviorSessionCost,
@@ -15,7 +15,7 @@ import {
 } from './BehaviorAnalysisView';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
-vi.mock('../utils/useTheme', () => ({ useTheme: vi.fn(() => ({ effective: 'dark' })) }));
+vi.mock('../hooks/useTheme', () => ({ useTheme: vi.fn(() => ({ effective: 'dark' })) }));
 
 // The per-turn drawer has its own tests; here it only has to open with the
 // record the behavior page located.
@@ -113,7 +113,7 @@ describe('BehaviorAnalysisView chart option stability (T10.150 motion-bug regres
       <BehaviorAnalysisView
         data={data}
         loading={false}
-        error=""
+        error={null}
         scope="local"
         range="today"
         customRange={null}
@@ -148,7 +148,7 @@ describe('BehaviorAnalysisView chart option stability (T10.150 motion-bug regres
       <BehaviorAnalysisView
         data={data}
         loading={false}
-        error=""
+        error={null}
         scope="local"
         range="today"
         customRange={null}
@@ -171,7 +171,7 @@ describe('BehaviorAnalysisView chart option stability (T10.150 motion-bug regres
       <BehaviorAnalysisView
         data={data}
         loading={false}
-        error=""
+        error={null}
         scope="local"
         range="today"
         customRange={null}
@@ -227,7 +227,7 @@ function renderView(props: Partial<ViewProps> = {}) {
     <BehaviorAnalysisView
       data={richData()}
       loading={false}
-      error=""
+      error={null}
       scope="local"
       range="week"
       customRange={null}
@@ -377,7 +377,7 @@ describe('BehaviorAnalysisView honesty notes (T10.164)', () => {
       expect(screen.getByRole('button', { name: '近 7 天' })).toHaveAttribute('aria-pressed', 'true');
       vi.setSystemTime(new Date(2026, 8, 25, 0, 10));
       // Any later render of the new day (a refresh, a hover state) re-judges the pick.
-      view.rerender(<BehaviorAnalysisView loading={false} error="" scope="local" onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
+      view.rerender(<BehaviorAnalysisView loading={false} error={null} scope="local" onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
       expect(screen.getByRole('button', { name: '近 7 天' })).toHaveAttribute('aria-pressed', 'false');
       expect(screen.getByText(/^自定义区间 · 2026-09-18 至 2026-09-24/)).toBeInTheDocument();
     } finally {
@@ -440,7 +440,7 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     const at = (hour: number, minute: number) => { const value = new Date(); value.setHours(hour, minute, 0, 0); return value.toISOString(); };
     const view = renderView({ updatedAt: at(9, 5) });
     const live = refreshAnnouncer(view.container);
-    const rerender = (props: Partial<ViewProps>) => view.rerender(<BehaviorAnalysisView data={richData()} loading={false} error="" scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
+    const rerender = (props: Partial<ViewProps>) => view.rerender(<BehaviorAnalysisView data={richData()} loading={false} error={null} scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
     expect(live).toBeEmptyDOMElement();
 
     fireEvent.click(screen.getByRole('button', { name: '刷新' }));
@@ -464,7 +464,7 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     const at = (hour: number, minute: number) => { const value = new Date(); value.setHours(hour, minute, 0, 0); return value.toISOString(); };
     const view = renderView({ updatedAt: at(9, 5) });
     const live = refreshAnnouncer(view.container);
-    const rerender = (props: Partial<ViewProps>) => view.rerender(<BehaviorAnalysisView data={richData()} loading={false} error="" scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
+    const rerender = (props: Partial<ViewProps>) => view.rerender(<BehaviorAnalysisView data={richData()} loading={false} error={null} scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
     fireEvent.click(screen.getByRole('button', { name: '刷新' }));
     rerender({ refreshing: true, updatedAt: at(9, 5) });
     try {
@@ -482,17 +482,17 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     received.setHours(9, 5, 0, 0);
     const view = renderView({ updatedAt: received.toISOString() });
     fireEvent.click(screen.getByRole('button', { name: '刷新' }));
-    view.rerender(<BehaviorAnalysisView data={richData()} loading={false} refreshing error="" scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} updatedAt={received.toISOString()} />);
-    view.rerender(<BehaviorAnalysisView data={richData()} loading={false} error="加载本机行为分析失败：database is locked" scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} updatedAt={received.toISOString()} />);
+    view.rerender(<BehaviorAnalysisView data={richData()} loading={false} refreshing error={null} scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} updatedAt={received.toISOString()} />);
+    view.rerender(<BehaviorAnalysisView data={richData()} loading={false} error={{ text: '加载本机行为分析失败：database is locked' }} scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} updatedAt={received.toISOString()} />);
     expect(refreshAnnouncer(view.container)).toBeEmptyDOMElement();
     expect(screen.getByRole('alert')).toHaveTextContent('下方仍是 09:05 取得的结果，不是最新。');
   });
 
   // T10.164 review N1: the hook keeps `error` until a retry settles, so a retry
   // under the failure banner starts with the error still set.
-  const LOCKED = '加载本机行为分析失败：database is locked';
+  const LOCKED = { text: '加载本机行为分析失败：database is locked' };
   const todayAt = (hour: number, minute: number) => { const value = new Date(); value.setHours(hour, minute, 0, 0); return value.toISOString(); };
-  const rerenderWith = (view: ReturnType<typeof renderView>) => (props: Partial<ViewProps>) => view.rerender(<BehaviorAnalysisView data={richData()} loading={false} error="" scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
+  const rerenderWith = (view: ReturnType<typeof renderView>) => (props: Partial<ViewProps>) => view.rerender(<BehaviorAnalysisView data={richData()} loading={false} error={null} scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
 
   it('announces a retry that succeeds after a failure (review N1)', () => {
     const view = renderView({ error: LOCKED, updatedAt: todayAt(9, 5) });
@@ -504,7 +504,7 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     expect(view.onRetry).toHaveBeenCalledTimes(1);
     rerender({ refreshing: true, error: LOCKED, updatedAt: todayAt(9, 5) });
     expect(live).toHaveTextContent('正在刷新…');
-    rerender({ error: '', updatedAt: todayAt(9, 7) });
+    rerender({ error: null, updatedAt: todayAt(9, 7) });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(live).toHaveTextContent('已刷新，更新于 09:07');
   });
@@ -552,14 +552,14 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     fireEvent.click(screen.getByRole('button', { name: '刷新' }));
     rerender({ refreshing: true, error: LOCKED, updatedAt: todayAt(9, 5) });
     // The range changed before the retry settled: the new query drops the shown result and the error.
-    rerender({ data: null, loading: true, error: '', updatedAt: null });
+    rerender({ data: null, loading: true, error: null, updatedAt: null });
     rerender({ data: null, error: LOCKED, updatedAt: null });
     expect(live).toBeEmptyDOMElement();
     expect(screen.getByRole('alert')).not.toHaveTextContent('仍是');
   });
 
   it('never says a result is still shown when the page comes back from cloud with none, after a retry under the banner (T10.179 review P3-1)', () => {
-    const CLOUD = '行为分析只提供本机账本聚合；云端模式不支持完整行为分析。';
+    const CLOUD = { key: 'behavior.localOnly' } as const;
     const view = renderView({ error: LOCKED, updatedAt: todayAt(9, 5) });
     const rerender = rerenderWith(view);
     fireEvent.click(screen.getByRole('button', { name: '刷新' }));
@@ -576,14 +576,14 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     expect(screen.queryByText('会话数')).not.toBeInTheDocument();
     expect(refreshAnnouncer(view.container)).toBeEmptyDOMElement();
     // The hook then reads the local query again.
-    rerender({ data: null, loading: true, error: '', updatedAt: null });
+    rerender({ data: null, loading: true, error: null, updatedAt: null });
     expect(refreshAnnouncer(view.container)).toBeEmptyDOMElement();
   });
 
   it('says a failed refresh left the previous result on screen', () => {
     const received = new Date();
     received.setHours(9, 5, 0, 0);
-    renderView({ error: '加载本机行为分析失败：database is locked', updatedAt: received.toISOString() });
+    renderView({ error: { text: '加载本机行为分析失败：database is locked' }, updatedAt: received.toISOString() });
     const banner = screen.getByRole('alert');
     expect(banner).toHaveTextContent('读取失败');
     expect(banner).toHaveTextContent('下方仍是 09:05 取得的结果，不是最新。');
@@ -595,7 +595,7 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
   });
 
   it('does not claim an older result when a failure left nothing on screen', () => {
-    renderView({ data: null, error: '加载本机行为分析失败：database is locked' });
+    renderView({ data: null, error: { text: '加载本机行为分析失败：database is locked' } });
     expect(screen.getByRole('alert')).not.toHaveTextContent('仍是');
   });
 
@@ -610,7 +610,7 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     const first = richData();
     const { rerender } = renderView({ data: first });
     fireEvent.change(screen.getByLabelText('选择下钻日期'), { target: { value: '2026-09-23' } });
-    const props = { loading: false, error: '', scope: 'local' as const, range: 'week' as const, customRange: null, onRangeChange: vi.fn(), onRetry: vi.fn(), onViewLocal: vi.fn() };
+    const props = { loading: false, error: null, scope: 'local' as const, range: 'week' as const, customRange: null, onRangeChange: vi.fn(), onRetry: vi.fn(), onViewLocal: vi.fn() };
     rerender(<BehaviorAnalysisView {...props} data={{ ...first, summary: { ...first.summary, tokens: 13_000 } }} />);
     expect(screen.getByLabelText('选择下钻日期')).toHaveValue('2026-09-23');
     rerender(<BehaviorAnalysisView {...props} data={richData({ meta: { start: '2026-09-22' } })} />);
@@ -629,7 +629,7 @@ describe('BehaviorAnalysisView keeps the old range while a new one loads (T10.20
     // The hook clears its result and sets loading before the new range's data
     // arrives (a real query-identity change, not a refresh of the same query).
     view.rerender(
-      <BehaviorAnalysisView data={null} loading error="" scope="local" range="month" customRange={null}
+      <BehaviorAnalysisView data={null} loading error={null} scope="local" range="month" customRange={null}
         onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} />,
     );
     expect(screen.queryByText('正在聚合本机账本…')).not.toBeInTheDocument();
@@ -639,7 +639,7 @@ describe('BehaviorAnalysisView keeps the old range while a new one loads (T10.20
 
     // The new range's result arrives: the notice clears.
     view.rerender(
-      <BehaviorAnalysisView data={richData({ meta: { range: 'month', start: '2026-09-01', end: '2026-09-24' } })} loading={false} error="" scope="local" range="month" customRange={null}
+      <BehaviorAnalysisView data={richData({ meta: { range: 'month', start: '2026-09-01', end: '2026-09-24' } })} loading={false} error={null} scope="local" range="month" customRange={null}
         onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} />,
     );
     expect(screen.queryByText(/正在加载/)).not.toBeInTheDocument();
@@ -649,7 +649,7 @@ describe('BehaviorAnalysisView keeps the old range while a new one loads (T10.20
     const view = renderView({ data: richData(), range: 'week' });
     // A real failure: no held frame, the usual empty/error state applies.
     view.rerender(
-      <BehaviorAnalysisView data={null} loading={false} error="加载本机行为分析失败：database is locked" scope="local" range="month" customRange={null}
+      <BehaviorAnalysisView data={null} loading={false} error={{ text: '加载本机行为分析失败：database is locked' }} scope="local" range="month" customRange={null}
         onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} />,
     );
     expect(screen.queryByText(/正在加载/)).not.toBeInTheDocument();
@@ -666,7 +666,7 @@ describe('BehaviorAnalysisView refresh keeps the charts (T10.150 QA F9)', () => 
   /** Renders the page, then lets a test feed it the hook's next states with the same handlers. */
   function renderRefreshable(initial: ShownProps) {
     const view = renderView(initial);
-    const update = (props: ShownProps) => view.rerender(<BehaviorAnalysisView loading={false} error="" scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
+    const update = (props: ShownProps) => view.rerender(<BehaviorAnalysisView loading={false} error={null} scope="local" range="week" customRange={null} onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
     return { ...view, update };
   }
 
@@ -707,7 +707,7 @@ describe('BehaviorAnalysisView refresh keeps the charts (T10.150 QA F9)', () => 
     const view = renderRefreshable({ updatedAt: received.toISOString(), data: shown });
     const charts = CHARTS.map((label) => screen.getByTestId(`echart-${label}`));
     view.update({ refreshing: true, updatedAt: received.toISOString(), data: shown });
-    view.update({ error: '加载本机行为分析失败：database is locked', updatedAt: received.toISOString(), data: shown });
+    view.update({ error: { text: '加载本机行为分析失败：database is locked' }, updatedAt: received.toISOString(), data: shown });
     CHARTS.forEach((label, index) => expect(screen.getByTestId(`echart-${label}`)).toBe(charts[index]));
     expect(screen.getByRole('alert')).toHaveTextContent('下方仍是 09:05 取得的结果，不是最新。');
     expect(screen.getByText('更新于 09:05')).toBeInTheDocument();
@@ -966,7 +966,7 @@ describe('BehaviorAnalysisView tool colours (T10.178 review P1-1/P2-1)', () => {
       <BehaviorAnalysisView
         data={data}
         loading={false}
-        error=""
+        error={null}
         scope="local"
         range="week"
         customRange={null}
@@ -1101,7 +1101,7 @@ describe('BehaviorAnalysisView axis labels (T10.164 review N3)', () => {
 describe('BehaviorAnalysisView custom range (T10.300e)', () => {
   it('reveals dates only on custom selection and validates form submission', () => {
     const onRangeChange = vi.fn();
-    render(<BehaviorAnalysisView data={buildData()} loading={false} error="" scope="local" range="today" customRange={null} onRangeChange={onRangeChange} onRetry={noop} onViewLocal={noop} />);
+    render(<BehaviorAnalysisView data={buildData()} loading={false} error={null} scope="local" range="today" customRange={null} onRangeChange={onRangeChange} onRetry={noop} onViewLocal={noop} />);
     expect(screen.queryByLabelText('自定义起始日期')).not.toBeInTheDocument();
     expect(screen.getByText('已应用 2026-09-24 至 2026-09-24')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name:'自定义' }));
@@ -1129,7 +1129,7 @@ describe('BehaviorAnalysisView 空状态', () => {
   };
 
   it('只是所选范围没有记录时建议扩大范围，不提示扫描', () => {
-    render(<BehaviorAnalysisView data={empty()} loading={false} error="" scope="local" range="today" customRange={null} onRangeChange={noop} onRetry={noop} onViewLocal={noop} onScan={noop} />);
+    render(<BehaviorAnalysisView data={empty()} loading={false} error={null} scope="local" range="today" customRange={null} onRangeChange={noop} onRetry={noop} onViewLocal={noop} onScan={noop} />);
     expect(screen.getByText('这段时间没有会话')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '看近 30 天' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '扫描本机日志' })).not.toBeInTheDocument();
@@ -1137,7 +1137,7 @@ describe('BehaviorAnalysisView 空状态', () => {
 
   it('本机账本完全为空时给出扫描', () => {
     const onScan = vi.fn();
-    render(<BehaviorAnalysisView data={empty()} loading={false} error="" scope="local" range="today" customRange={null} onRangeChange={noop} onRetry={noop} onViewLocal={noop} ledgerEmpty onScan={onScan} />);
+    render(<BehaviorAnalysisView data={empty()} loading={false} error={null} scope="local" range="today" customRange={null} onRangeChange={noop} onRetry={noop} onViewLocal={noop} ledgerEmpty onScan={onScan} />);
     fireEvent.click(screen.getByRole('button', { name: '扫描本机日志' }));
     expect(onScan).toHaveBeenCalledTimes(1);
   });

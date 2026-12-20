@@ -1,5 +1,5 @@
 import type { QuotaProviderEnvelope, QuotaSyncStatus } from '../../types';
-import { useDashboardDisplayPreferences } from '../../utils/useDashboardDisplayPreferences';
+import { useDashboardDisplayPreferences } from '../../hooks/useDashboardDisplayPreferences';
 import { QuotaPanel } from '../QuotaPanel';
 
 export interface UsageAllowancesViewProps {

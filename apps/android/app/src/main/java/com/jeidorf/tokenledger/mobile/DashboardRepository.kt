@@ -4,6 +4,7 @@ import android.content.Context
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.jeidorf.tokenledger.mobile.R
 
 interface DashboardDataSource {
     val isConfigured: Boolean
@@ -48,7 +49,7 @@ interface DashboardDataSource {
         query: DashboardQuery,
         cursor: String
     ): Pair<MobileSession, UsageDetailsPage> = throw DashboardCapabilityException(
-        "当前数据源不支持详情分页"
+        R.string.capability_details_page_unsupported
     )
 
     suspend fun fetchNextDetails(

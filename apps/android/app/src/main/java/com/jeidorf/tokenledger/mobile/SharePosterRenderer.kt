@@ -15,82 +15,9 @@ import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import java.io.ByteArrayOutputStream
-import kotlin.math.floor
-
-/**
- * 缓存净节省的金额写法（root R-36 P3-2，方案 §3.1；T10.154 A21）：走应用共用的金额格式
- * [formatCurrencyAmount]——千分位、两位小数、不带 ≈；0 < v < ¥0.01 写「<¥0.01」（不会四舍五入成
- * 自相矛盾的「¥0.00」）。呈现门槛已确保这里的净值恒为正。此前这里是不带千分位的 `¥%.2f`。
- *
- * 顶层函数，不是 `SharePosterRenderer` 的成员：Kotlin `object` 的所有非 `lazy` 属性会在对象
- * 第一次被访问时一起初始化，而 `SharePosterRenderer.paint` 在那一刻会真的构造一个
- * `android.graphics.Paint`；离线 JVM 单测用的桩 `android.jar` 没有对应的原生实现，哪怕只是
- * 调用这个和 Paint 无关的纯格式化函数，只要它是该 object 的成员，就会连带触发 `paint` 的
- * 初始化并抛 `UnsatisfiedLinkError`（已实测复现）。放在顶层可以绕开这个初始化，让 JVM 单测
- * 直接验证格式规则。
- */
-internal fun formatNetSavedCny(value: Double): String = formatCurrencyAmount(value, CurrencyUnit.CNY)
-
-/** 极简信号光带下段两段直立字的排位：两段首字的顶边、逐字步长与字号（设计坐标）。 */
-internal data class SignalLowerRibbonLayout(
-    val outputTop: Float,
-    val cacheTop: Float,
-    val advance: Float,
-    val size: Float
-)
-
-/**
- * 极简信号光带下段「输出」「缓存」两段直立字怎么排（T10.207）。
- *
- * 两段都放得进原槽位（输出首字顶边 1116、缓存 1302，步长 28、字号 26）时照旧不动。Token 按桌面规则
- * 写成 K 一位小数以后，常见的「输出360.0K」「缓存248.4K」各有 8 个字，照原槽位画会两段相叠、缓存段
- * 越过光带末端压到事实行的分隔线上。放不下时两段同比收紧：输出仍从 1116 起，隔一个空格位再接缓存；
- * 步长取让最后一字底边不越过 1490（事实行分隔线上沿 1495 之上）的最大整数，最多 28，字号 = 步长 − 2。
- * 两段永不相叠，也不越出光带。纯几何、不碰 Paint，放在顶层便于 JVM 单测（理由同 [formatNetSavedCny]）。
- */
-internal fun signalLowerRibbonLayout(outputGlyphs: Int, cacheGlyphs: Int): SignalLowerRibbonLayout {
-    val top = 1116f
-    val slotCacheTop = 1302f
-    val bottomLimit = 1490f
-    val slotAdvance = 28f
-    val slotSize = 26f
-    val spacing = slotAdvance - slotSize
-    val output = outputGlyphs.coerceAtLeast(1)
-    val cache = cacheGlyphs.coerceAtLeast(1)
-    val outputBottom = top + (output - 1) * slotAdvance + slotSize
-    val cacheBottom = slotCacheTop + (cache - 1) * slotAdvance + slotSize
-    if (outputBottom + 20f <= slotCacheTop && cacheBottom <= bottomLimit) {
-        return SignalLowerRibbonLayout(top, slotCacheTop, slotAdvance, slotSize)
-    }
-    // 输出 n1 格 + 空 1 格 + 缓存 n2 格：最后一字底边 = top + (n1 + n2 + 1) × 步长 − spacing。
-    val advance = minOf(slotAdvance, floor((bottomLimit - top + spacing) / (output + cache + 1)))
-    return SignalLowerRibbonLayout(top, top + (output + 1) * advance, advance, advance - spacing)
-}
-
-/** 直立竖排实际画出的字数：与 `uprightVerticalText` 一样跳过空白。 */
-internal fun uprightGlyphCount(value: String): Int = value.count { !it.isWhitespace() }
-
-/** 小时桶只保留一次时间标签，避免把 `11:00` 同时画进卡片的两个文字轨道。 */
-internal fun isPosterHourPoint(point: SharePoint): Boolean =
-    point.weekdayLabel == null && point.dateLabel.contains(':')
-
-/** 回执卡在小时桶中不重复日期标签；按天桶仍保留星期与日期两层信息。 */
-internal fun receiptPointLabels(point: SharePoint): Pair<String, String?> =
-    if (isPosterHourPoint(point)) point.dateLabel to null else (point.weekdayLabel ?: point.dateLabel) to point.dateLabel
-
-/** 数据海报只展示最近七个桶；曲线、日期和星期必须使用同一组桶。 */
-internal fun scorecardTrendPoints(points: List<SharePoint>): List<SharePoint> = points.takeLast(7)
-
-/** 数据海报趋势点和标签共用的横坐标，留出首尾居中标签的安全边距。 */
-internal fun scorecardTrendXPositions(
-    count: Int,
-    left: Float = 84f,
-    right: Float = 996f
-): List<Float> {
-    if (count <= 0) return emptyList()
-    if (count == 1) return listOf((left + right) / 2f)
-    return List(count) { index -> left + (right - left) * index / (count - 1f) }
-}
+import android.content.res.Resources
+import com.jeidorf.tokenledger.mobile.formatNetSavedCnyOrNull
+import com.jeidorf.tokenledger.mobile.R
 
 internal object SharePosterRenderer {
     const val POSTER_WIDTH = SHARE_POSTER_WIDTH
@@ -149,11 +76,11 @@ internal object SharePosterRenderer {
         canvas.translate(offsetX, offsetY)
         canvas.scale(scale, scale)
         when (layout) {
-            ShareLayoutKey.Scorecard -> drawScorecard(canvas, summary)
-            ShareLayoutKey.Journal -> drawJournal(canvas, summary)
-            ShareLayoutKey.Achievement -> drawAchievement(canvas, summary)
-            ShareLayoutKey.Receipt -> drawReceipt(canvas, summary)
-            ShareLayoutKey.Signal -> drawSignal(canvas, summary)
+            ShareLayoutKey.Scorecard -> drawScorecard(canvas, summary, context.resources)
+            ShareLayoutKey.Journal -> drawJournal(canvas, summary, context.resources)
+            ShareLayoutKey.Achievement -> drawAchievement(canvas, summary, context.resources)
+            ShareLayoutKey.Receipt -> drawReceipt(canvas, summary, context.resources)
+            ShareLayoutKey.Signal -> drawSignal(canvas, summary, context.resources)
         }
         canvas.restore()
         return bitmap
@@ -199,24 +126,33 @@ internal object SharePosterRenderer {
         output.toByteArray()
     }
 
-    private fun drawScorecard(canvas: Canvas, summary: ShareSummary) {
+    private fun drawScorecard(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         canvas.drawColor(Color.rgb(4, 7, 15))
         textFitTop(canvas, summary.title, 570f, 78f, 92f, 82f, WHITE, fonts.sans900, tracking = 1f)
         textFitTop(canvas, summary.periodLabel, 317f, 78f, 187f, 40f, MUTED, fonts.sans500, tracking = 1f)
         // The value starts at x=56, so its actual available width ends at the matching right inset.
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 968f, 56f, 271f, 339f, BLUE, fonts.hero, tracking = -8f, horizontalScale = 1.145f)
-        textTop(canvas, "有效 Token", 78f, 549f, 68f, WHITE, fonts.sans700, tracking = -0.8f)
+        textTop(canvas, resources.getString(R.string.poster_effective_token), 78f, 549f, 68f, WHITE, fonts.sans700, tracking = -0.8f)
         formatShareDelta(summary.deltaPercent)?.let {
-            textTop(canvas, "较上期", 82f, 625f, 48f, MUTED, fonts.sans500)
+            textTop(canvas, resources.getString(R.string.poster_vs_previous), 82f, 625f, 48f, MUTED, fonts.sans500)
             textTop(canvas, it, 255f, 625f, 48f, MINT, fonts.hero, tracking = -0.5f)
         }
-        text(canvas, "本期高光", 36f, 82f, 764f, WHITE, fonts.sans700)
+        text(canvas, resources.getString(R.string.poster_period_highlight), 36f, 82f, 764f, WHITE, fonts.sans700)
         rule(canvas, 240f, 746f, 996f, 746f, Color.rgb(42, 49, 72), 2f)
         val highlights = buildList {
-            summary.activeDays?.let { add("活跃" to "$it 天") }
-            summary.cacheReusePercent?.let { add("缓存复用率" to "$it%") }
-            summary.netSavedCostCny?.let { add("缓存净节省" to formatNetSavedCny(it)) }
-            if (size < 3) add("记录数" to formatInteger(summary.totalRequests))
+            summary.activeDays?.let {
+                add(resources.getString(R.string.poster_active) to resources.getString(R.string.poster_days_value, it))
+            }
+            summary.cacheReusePercent?.let {
+                add(resources.getString(R.string.hero_metric_cache_reuse) to "$it%")
+            }
+            summary.netSavedCostCny?.let {
+                add(
+                    resources.getString(R.string.poster_net_cache_saved) to
+                        (formatNetSavedCnyOrNull(it) ?: resources.getString(R.string.common_unavailable))
+                )
+            }
+            if (size < 3) add(resources.getString(R.string.hero_metric_records) to formatInteger(summary.totalRequests))
         }.take(3)
         highlights.forEachIndexed { index, (label, value) ->
             val x = 84f + index * 310f
@@ -235,31 +171,34 @@ internal object SharePosterRenderer {
             point.weekdayLabel?.let { text(canvas, it, 28f, x, 1362f, MUTED, align = Paint.Align.CENTER) }
         }
         rule(canvas, 78f, 1384f, 1002f, 1384f, Color.rgb(35, 42, 62), 2f)
-        text(canvas, "主力工具", 32f, 82f, 1440f, MUTED, fonts.sans700)
-        textFit(canvas, summary.topTool ?: "暂无可证明数据", 390f, 82f, 1505f, 54f, WHITE, fonts.sans700)
+        text(canvas, resources.getString(R.string.poster_top_tool), 32f, 82f, 1440f, MUTED, fonts.sans700)
+        textFit(
+            canvas,
+            summary.topTool ?: resources.getString(R.string.poster_no_provable_data),
+            390f, 82f, 1505f, 54f, WHITE, fonts.sans700
+        )
         rule(canvas, 535f, 1418f, 535f, 1561f, Color.rgb(51, 57, 76), 2f)
-        text(canvas, "主力模型", 32f, 600f, 1440f, MUTED, fonts.sans700)
-        textFit(canvas, summary.topModel ?: "暂无可证明数据", 390f, 600f, 1505f, 54f, WHITE, fonts.sans700)
-        drawComposition(canvas, summary, RectF(78f, 1645f, 1002f, 1708f), listOf(BLUE, VIOLET, MINT))
-        brandFooter(canvas, summary, dark = true, y = 1855f, brandSize = 38f, startOverride = 81f, brandHorizontalScale = 1.013f)
+        text(canvas, resources.getString(R.string.poster_top_model), 32f, 600f, 1440f, MUTED, fonts.sans700)
+        textFit(
+            canvas,
+            summary.topModel ?: resources.getString(R.string.poster_no_provable_data),
+            390f, 600f, 1505f, 54f, WHITE, fonts.sans700
+        )
+        drawComposition(canvas, summary, RectF(78f, 1645f, 1002f, 1708f), listOf(BLUE, VIOLET, MINT), resources)
+        brandFooter(canvas, summary, dark = true, y = 1855f, brandSize = 38f, startOverride = 81f, brandHorizontalScale = 1.013f, resources = resources)
     }
 
-    private fun drawJournal(canvas: Canvas, summary: ShareSummary) {
+    private fun drawJournal(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         canvas.drawColor(PAPER)
-        val journalTitle = summary.title
-            .replace("周报", "周记")
-            .replace("日报", "日记")
-            .replace("月报", "月记")
-            .replace("年报", "年记")
-        textFitTop(canvas, journalTitle, 949f, 70f, 80f, 132f, INK, fonts.sans900, tracking = -2f)
+        textFitTop(canvas, summary.journalTitle, 949f, 70f, 80f, 132f, INK, fonts.sans900, tracking = -2f)
         textFitTop(canvas, summary.periodLabel, 457f, 540f, 232f, 50f, INDIGO, fonts.sans500, Paint.Align.CENTER, tracking = 2f)
         dashedRule(canvas, 72f, 300f, 1008f, 300f, Color.rgb(80, 80, 80), 2f, 7f)
         val active = summary.activeDays?.toString() ?: "—"
         textFitTop(canvas, active, 300f, 192f, 344f, 198f, INDIGO, fonts.hero, tracking = -5f, horizontalScale = 1.19f)
-        text(canvas, "个活跃日", 42f, 145f, 535f, INDIGO)
+        text(canvas, resources.getString(R.string.poster_active_days_suffix), 42f, 145f, 535f, INDIGO)
         dashedRule(canvas, 455f, 315f, 455f, 555f, Color.rgb(95, 95, 95), 2f, 8f)
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 451f, 543f, 346f, 188f, INDIGO, fonts.hero, tracking = -5f)
-        text(canvas, "有效 Token", 42f, 632f, 535f, INDIGO)
+        text(canvas, resources.getString(R.string.poster_effective_token), 42f, 632f, 535f, INDIGO)
         dashedRule(canvas, 72f, 585f, 1008f, 585f, Color.rgb(80, 80, 80), 2f, 7f)
         textFitTop(canvas, summary.highlight, 640f, 206f, 615f, 78f, INDIGO, fonts.wenKai, tracking = 2f, lineHeight = 1.1f, horizontalScale = 0.678f)
         // The handwritten sentence and its underline share the source's 208×616→881×703 box.
@@ -284,10 +223,24 @@ internal object SharePosterRenderer {
         }
         dashedRule(canvas, 72f, 1415f, 1008f, 1415f, Color.rgb(80, 80, 80), 2f, 7f)
         val facts = buildList {
-            formatShareDelta(summary.deltaPercent)?.let { add("较上期" to it) }
-            summary.longestStreakDays?.let { add("最长连续" to "$it 天") }
-            summary.netSavedCostCny?.let { add("缓存净节省" to formatNetSavedCny(it)) }
-            if (size < 3) add("记录数" to formatInteger(summary.totalRequests))
+            formatShareDelta(summary.deltaPercent)?.let {
+                add(resources.getString(R.string.poster_vs_previous) to it)
+            }
+            summary.longestStreakDays?.let {
+                add(
+                    resources.getString(R.string.poster_longest_streak) to
+                        resources.getString(R.string.poster_days_value, it)
+                )
+            }
+            summary.netSavedCostCny?.let {
+                add(
+                    resources.getString(R.string.poster_net_cache_saved) to
+                        (formatNetSavedCnyOrNull(it) ?: resources.getString(R.string.common_unavailable))
+                )
+            }
+            if (size < 3) {
+                add(resources.getString(R.string.hero_metric_records) to formatInteger(summary.totalRequests))
+            }
         }.take(3)
         facts.forEachIndexed { index, (label, value) ->
             val x = 92f + index * 322f
@@ -296,21 +249,23 @@ internal object SharePosterRenderer {
             if (index < facts.lastIndex) dashedRule(canvas, x + 286f, 1455f, x + 286f, 1595f, Color.rgb(90, 90, 90), 2f, 6f)
         }
         dashedRule(canvas, 72f, 1598f, 1008f, 1598f, Color.rgb(80, 80, 80), 2f, 7f)
-        text(canvas, "主力工具", 31f, 299f, 1666f, INK, align = Paint.Align.CENTER)
+        text(canvas, resources.getString(R.string.poster_top_tool), 31f, 299f, 1666f, INK, align = Paint.Align.CENTER)
         textFit(canvas, summary.topTool ?: "—", 280f, 299f, 1723f, 43f, INDIGO, fonts.sans700, Paint.Align.CENTER, centerX = 299f)
-        text(canvas, "主力模型", 31f, 724f, 1666f, INK, align = Paint.Align.CENTER)
+        text(canvas, resources.getString(R.string.poster_top_model), 31f, 724f, 1666f, INK, align = Paint.Align.CENTER)
         textFit(canvas, summary.topModel ?: "—", 300f, 724f, 1723f, 43f, INDIGO, fonts.sans700, Paint.Align.CENTER, centerX = 724f)
-        brandFooter(canvas, summary, dark = false, y = 1849f, brandSize = 48f, metadataBelow = true, startOverride = 59f, metadataOffset = 40f, brandHorizontalScale = 0.986f)
+        brandFooter(canvas, summary, dark = false, y = 1849f, brandSize = 48f, metadataBelow = true, startOverride = 59f, metadataOffset = 40f, brandHorizontalScale = 0.986f, resources = resources)
     }
 
-    private fun drawAchievement(canvas: Canvas, summary: ShareSummary) {
+    private fun drawAchievement(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         canvas.drawColor(Color.rgb(255, 76, 43))
         textFitTop(canvas, summary.title, 728f, 59f, 77f, 86f, INK, fonts.sans900, tracking = -1f, horizontalScale = 1.14f)
         textTop(canvas, summary.periodLabel, 70f, 190f, 42f, INK, fonts.sans500, tracking = 0.5f)
         val streak = summary.longestStreakDays ?: summary.activeDays
-        textTop(canvas, "连续", 67f, 281f, 164f, PAPER, fonts.sans900, tracking = -4f, lineHeight = 1.02f)
-        textTop(canvas, "协作", 70f, 463f, 164f, PAPER, fonts.sans900, tracking = -4f, lineHeight = 1.02f)
-        if (streak == null) textTop(canvas, "记录", 70f, 664f, 164f, INK, fonts.sans900, tracking = -4f)
+        textTop(canvas, resources.getString(R.string.poster_streak_line_1), 67f, 281f, 164f, PAPER, fonts.sans900, tracking = -4f, lineHeight = 1.02f)
+        textTop(canvas, resources.getString(R.string.poster_streak_line_2), 70f, 463f, 164f, PAPER, fonts.sans900, tracking = -4f, lineHeight = 1.02f)
+        if (streak == null) {
+            textTop(canvas, resources.getString(R.string.poster_streak_line_3), 70f, 664f, 164f, INK, fonts.sans900, tracking = -4f)
+        }
         val blackPanel = Path().apply {
             moveTo(0f, 940f)
             lineTo(1080f, 330f)
@@ -329,16 +284,20 @@ internal object SharePosterRenderer {
             textTop(canvas, giant, 72f, 664f, 230f, INK, fonts.hero, tracking = -6f)
             // The unit shares the left-side number row. Its visual bounds (185..275, 670..760)
             // stay below “协作” and above the diagonal's orange-side edge at that x range.
-            textTop(canvas, "天", 185f, 670f, 90f, INK, fonts.sans900, tracking = -3f)
+            textTop(canvas, resources.getString(R.string.poster_days_unit), 185f, 670f, 90f, INK, fonts.sans900, tracking = -3f)
         }
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 365f, 61f, 1094f, 146f, PAPER, fonts.hero, tracking = -4f)
-        textTop(canvas, "有效 Token", 72f, 1230f, 48f, PAPER, fonts.sans700)
+        textTop(canvas, resources.getString(R.string.poster_effective_token), 72f, 1230f, 48f, PAPER, fonts.sans700)
         formatShareDelta(summary.deltaPercent)?.let {
-            textTop(canvas, "较上期", 72f, 1315f, 36f, PAPER, fonts.sans500)
+            textTop(canvas, resources.getString(R.string.poster_vs_previous), 72f, 1315f, 36f, PAPER, fonts.sans500)
             textTop(canvas, it, 72f, 1360f, 64f, NEON, fonts.hero, tracking = -1f)
         }
-        textTop(canvas, "本期高光", 685f, 1172f, 40f, PAPER, fonts.sans700)
-        textFitTop(canvas, summary.peakLabel ?: "仍在积累", 324f, 693f, 1230f, 70f, NEON, fonts.hero, tracking = -3f)
+        textTop(canvas, resources.getString(R.string.poster_period_highlight), 685f, 1172f, 40f, PAPER, fonts.sans700)
+        textFitTop(
+            canvas,
+            summary.peakLabel ?: resources.getString(R.string.poster_still_accumulating),
+            324f, 693f, 1230f, 70f, NEON, fonts.hero, tracking = -3f
+        )
         rule(canvas, 685f, 1330f, 1005f, 1330f, PAPER, 2f)
         textFitTop(canvas, listOfNotNull(summary.topTool, summary.topModel).joinToString(" · ").ifEmpty { "TokenLedger" }, 320f, 685f, 1380f, 36f, PAPER, fonts.sans700)
         val points = summary.points.takeLast(7)
@@ -358,39 +317,49 @@ internal object SharePosterRenderer {
                 textFitTop(canvas, point.dateLabel.substringAfter('/'), cardWidth - 40f, left + 28f, 1600f, 62f, if (highlighted) INK else Color.rgb(240, 67, 42), fonts.hero, tracking = -1f)
             }
         }
-        brandFooter(canvas, summary, dark = true, y = 1859f, brandSize = 46f, startOverride = 70f, brandHorizontalScale = 1.075f)
+        brandFooter(canvas, summary, dark = true, y = 1859f, brandSize = 46f, startOverride = 70f, brandHorizontalScale = 1.075f, resources = resources)
     }
 
-    private fun drawReceipt(canvas: Canvas, summary: ShareSummary) {
+    private fun drawReceipt(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         canvas.drawColor(PAPER)
         dashedRule(canvas, 38f, 30f, 1042f, 30f, INK, 12f, 22f)
         // The source uses a compressed Latin "AI" next to a black CJK masthead, not one generic run.
         textTop(canvas, "AI", 65f, 95f, 176f, INK, fonts.hero, tracking = -8f, horizontalScale = 1.092f)
-        textFitTop(canvas, "协作结算单", 790f, 221f, 95f, 176f, INK, fonts.sans900, tracking = -5f, horizontalScale = 0.934f)
+        textFitTop(
+            canvas,
+            resources.getString(R.string.poster_receipt_title),
+            790f, 221f, 95f, 176f, INK, fonts.sans900, tracking = -5f, horizontalScale = 0.934f
+        )
         dashedRule(canvas, 66f, 286f, 1014f, 286f, INK, 3f, 9f)
         textFitTop(canvas, summary.periodLabel, 424f, 72f, 312f, 48f, INK, fonts.sans700, tracking = 1f)
         canvas.save()
         canvas.rotate(-7f, 820f, 340f)
         strokeRoundRect(canvas, RectF(675f, 285f, 1005f, 415f), 8f, RED, 7f)
-        textTop(canvas, "已结算", 715f, 310f, 82f, RED, fonts.sans900, tracking = 3f)
+        textTop(canvas, resources.getString(R.string.poster_receipt_settled), 715f, 310f, 82f, RED, fonts.sans900, tracking = 3f)
         canvas.restore()
         roundRect(canvas, RectF(70f, 385f, 318f, 453f), 0f, INK)
-        textTop(canvas, summary.range.label + "总计", 84f, 401f, 48f, PAPER, fonts.sans700)
+        textTop(
+            canvas,
+            resources.getString(R.string.poster_receipt_total_of, resources.getString(summary.range.labelRes)),
+            84f, 401f, 48f, PAPER, fonts.sans700
+        )
         // Receipt masthead: lock the audited visual size and use horizontal expansion instead
         // of width-fitting it back down. The visual top accounts for the Condensed glyph bounds.
         // Paint's advance width includes side bearings beyond the visible 941 px hero box; keep
         // that controlled 1000 px advance cap so 1.28M stays at the audited size while longer
         // values (for example 999.50M) still shrink before reaching the poster edge.
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 1000f, 41f, 480f, 394f, INK, fonts.hero, tracking = -10f, horizontalScale = 1.01f)
-        textTop(canvas, "有效 Token", 78f, 782f, 56f, INK, fonts.sans700, tracking = -1f)
+        textTop(canvas, resources.getString(R.string.poster_effective_token), 78f, 782f, 56f, INK, fonts.sans700, tracking = -1f)
         rule(canvas, 66f, 850f, 1014f, 850f, INK, 8f)
         val rows = buildList {
-            summary.activeDays?.let { add("协作天数" to "$it 天") }
-            summary.peakLabel?.let { add("本期峰值" to it) }
-            summary.topTool?.let { add("主力工具" to it) }
-            summary.topModel?.let { add("主力模型" to it) }
-            formatShareDelta(summary.deltaPercent)?.let { add("较上期" to it) }
-            add("记录数" to formatInteger(summary.totalRequests))
+            summary.activeDays?.let {
+                add(resources.getString(R.string.poster_active_days) to resources.getString(R.string.poster_days_value, it))
+            }
+            summary.peakLabel?.let { add(resources.getString(R.string.poster_period_peak) to it) }
+            summary.topTool?.let { add(resources.getString(R.string.poster_top_tool) to it) }
+            summary.topModel?.let { add(resources.getString(R.string.poster_top_model) to it) }
+            formatShareDelta(summary.deltaPercent)?.let { add(resources.getString(R.string.poster_vs_previous) to it) }
+            add(resources.getString(R.string.hero_metric_records) to formatInteger(summary.totalRequests))
         }.take(5)
         rows.forEachIndexed { index, (label, value) ->
             val rowTop = 888f + index * 103f
@@ -399,11 +368,13 @@ internal object SharePosterRenderer {
             dashedRule(canvas, 72f, rowTop + 70f, 1008f, rowTop + 70f, Color.rgb(75, 75, 75), 2f, 7f)
         }
         roundRect(canvas, RectF(78f, 1389f, 1003f, 1428f), 0f, INK)
-        val recordLabel = if (summary.range == RangeKey.Week && summary.activeDays == 7) {
-            "本期协作打卡"
-        } else {
-            "本期协作记录"
-        }
+        val recordLabel = resources.getString(
+            if (summary.range == RangeKey.Week && summary.activeDays == 7) {
+                R.string.poster_receipt_record_all
+            } else {
+                R.string.poster_receipt_record
+            }
+        )
         text(canvas, recordLabel, 37f, 88f, 1419f, PAPER, fonts.sans700)
         val points = summary.points.takeLast(7)
         val slotWidth = 925f / points.size.coerceAtLeast(1)
@@ -443,11 +414,11 @@ internal object SharePosterRenderer {
         }
         textFitTop(canvas, summary.highlight, 797f, 148f, 1629f, 68f, INK, fonts.zhiMang, tracking = 2f, lineHeight = 1.24f)
         rule(canvas, 220f, 1730f, 860f, 1730f, RED, 5f)
-        brandFooter(canvas, summary, dark = false, y = 1825f, brandSize = 65f, metadataBelow = true, startOverride = 59f, metadataOffset = 39f, brandHorizontalScale = 0.895f)
+        brandFooter(canvas, summary, dark = false, y = 1825f, brandSize = 65f, metadataBelow = true, startOverride = 59f, metadataOffset = 39f, brandHorizontalScale = 0.895f, resources = resources)
         dashedRule(canvas, 38f, 1890f, 1042f, 1890f, INK, 12f, 22f)
     }
 
-    private fun drawSignal(canvas: Canvas, summary: ShareSummary) {
+    private fun drawSignal(canvas: Canvas, summary: ShareSummary, resources: Resources) {
         paint.shader = LinearGradient(0f, 0f, 1080f, 1920f, Color.rgb(26, 22, 190), Color.rgb(2, 20, 102), Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, 1080f, 1920f, paint)
         paint.shader = null
@@ -458,22 +429,34 @@ internal object SharePosterRenderer {
         canvas.drawRect(ribbon, paint)
         paint.shader = null
         repeat(8) { index -> rule(canvas, 510f + index * 8f, 0f, 510f + index * 8f, 1510f, Color.argb(80, 255, 255, 255), 1f) }
-        uprightVerticalText(canvas, "输入${formatCompactTokens(summary.inputTokens)}", 540f, 170f, 26f, WHITE, fonts.sans700, advance = 28f)
+        uprightVerticalText(
+            canvas,
+            resources.getString(R.string.poster_input_run, formatCompactTokens(summary.inputTokens)),
+            540f, 170f, 26f, WHITE, fonts.sans700, advance = 28f
+        )
         // Signal's hero is deliberately taller than a conventional width-fit numeral. Fit the
         // final formatted value, including M/B, inside the audited visual box instead of clipping
         // its unit at the poster edge.
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 986f, 47f, 519f, 663f, WHITE, fonts.hero, tracking = -18f, horizontalScale = 0.607f)
-        textTop(canvas, "有效 Token", 540f, 1058f, 52f, WHITE, fonts.sans700, Paint.Align.CENTER, tracking = -1f)
+        textTop(
+            canvas,
+            resources.getString(R.string.poster_effective_token),
+            540f, 1058f, 52f, WHITE, fonts.sans700, Paint.Align.CENTER, tracking = -1f
+        )
         // Keep the lower upright runs separate from both the centered hero label and the facts.
-        val outputRun = "输出${formatCompactTokens(summary.outputTokens)}"
-        val cacheRun = "缓存${formatCompactTokens(summary.cachedTokens)}"
+        val outputRun = resources.getString(R.string.poster_output_run, formatCompactTokens(summary.outputTokens))
+        val cacheRun = resources.getString(R.string.poster_cache_run, formatCompactTokens(summary.cachedTokens))
         val lower = signalLowerRibbonLayout(uprightGlyphCount(outputRun), uprightGlyphCount(cacheRun))
         uprightVerticalText(canvas, outputRun, 540f, lower.outputTop, lower.size, WHITE, fonts.sans700, advance = lower.advance)
         uprightVerticalText(canvas, cacheRun, 540f, lower.cacheTop, lower.size, WHITE, fonts.sans700, advance = lower.advance)
         val facts = buildList<Pair<String, String?>> {
-            formatShareDelta(summary.deltaPercent)?.let { add(it to "较上期") }
-            summary.activeDays?.let { add("$it 天" to "活跃") }
-            summary.cacheReusePercent?.let { add("$it%" to "缓存复用率") }
+            formatShareDelta(summary.deltaPercent)?.let { add(it to resources.getString(R.string.poster_vs_previous)) }
+            summary.activeDays?.let {
+                add(resources.getString(R.string.poster_days_value, it) to resources.getString(R.string.poster_active))
+            }
+            summary.cacheReusePercent?.let {
+                add("$it%" to resources.getString(R.string.hero_metric_cache_reuse))
+            }
             // Source's fourth cell is an endpoint signature, not a second caption.
             add(listOfNotNull(summary.topTool, summary.topModel).joinToString("\n").ifEmpty { "TokenLedger" } to null)
         }.take(4)
@@ -484,8 +467,17 @@ internal object SharePosterRenderer {
             if (index < facts.lastIndex) rule(canvas, x + 220f, 1495f, x + 220f, 1620f, Color.argb(110, 255, 255, 255), 2f)
         }
         rule(canvas, 58f, 1660f, 1022f, 1660f, Color.argb(140, 255, 255, 255), 2f)
-        textFit(canvas, "输入 ${formatCompactTokens(summary.inputTokens)} · 输出 ${formatCompactTokens(summary.outputTokens)} · 缓存 ${formatCompactTokens(summary.cachedTokens)}", 518f, 540f, 1711f, 38f, WHITE, align = Paint.Align.CENTER, centerX = 540f)
-        brandFooter(canvas, summary, dark = true, y = 1812f, centered = true, brandSize = 57f, startOverride = 336f, brandHorizontalScale = 0.864f)
+        textFit(
+            canvas,
+            resources.getString(
+                R.string.poster_io_cache_line,
+                formatCompactTokens(summary.inputTokens),
+                formatCompactTokens(summary.outputTokens),
+                formatCompactTokens(summary.cachedTokens)
+            ),
+            518f, 540f, 1711f, 38f, WHITE, align = Paint.Align.CENTER, centerX = 540f
+        )
+        brandFooter(canvas, summary, dark = true, y = 1812f, centered = true, brandSize = 57f, startOverride = 336f, brandHorizontalScale = 0.864f, resources = resources)
     }
 
     /**
@@ -575,7 +567,13 @@ internal object SharePosterRenderer {
         paint.style = Paint.Style.FILL
     }
 
-    private fun drawComposition(canvas: Canvas, summary: ShareSummary, bounds: RectF, colors: List<Int>) {
+    private fun drawComposition(
+        canvas: Canvas,
+        summary: ShareSummary,
+        bounds: RectF,
+        colors: List<Int>,
+        resources: Resources
+    ) {
         val values = listOf(summary.inputTokens, summary.outputTokens, summary.cachedTokens)
         val total = values.sum().coerceAtLeast(1L)
         var left = bounds.left
@@ -585,11 +583,20 @@ internal object SharePosterRenderer {
             roundRect(canvas, RectF(left, bounds.top, right, bounds.bottom), 8f, colors[index])
             if (width > 110f) {
                 // 占比与应用同一写法（四舍五入到整数，[formatSharePercent]）；此前这里截断取整。
-                text(canvas, formatSharePercent(value * 100.0 / total), 31f, left + width / 2f, bounds.centerY() + 11f, WHITE, fonts.sans700, Paint.Align.CENTER)
+                text(
+                    canvas,
+                    formatSharePercentOrNull(value * 100.0 / total)
+                        ?: resources.getString(R.string.common_unavailable),
+                    31f, left + width / 2f, bounds.centerY() + 11f, WHITE, fonts.sans700, Paint.Align.CENTER
+                )
             }
             left = right + 3f
         }
-        val labels = listOf("输入", "输出", "缓存")
+        val labels = listOf(
+            resources.getString(R.string.ambient_metric_input),
+            resources.getString(R.string.ambient_metric_output),
+            resources.getString(R.string.poster_cache_word)
+        )
         labels.forEachIndexed { index, label ->
             val x = bounds.left + index * 290f
             circle(canvas, x + 8f, bounds.bottom + 58f, 8f, colors[index])
@@ -634,7 +641,8 @@ internal object SharePosterRenderer {
         metadataBelow: Boolean = false,
         startOverride: Float? = null,
         metadataOffset: Float = 54f,
-        brandHorizontalScale: Float = 1f
+        brandHorizontalScale: Float = 1f,
+        resources: Resources
     ) {
         val foreground = if (dark) WHITE else INK
         val secondary = if (dark) MUTED else Color.rgb(100, 116, 139)
@@ -646,9 +654,9 @@ internal object SharePosterRenderer {
         text(canvas, "TokenLedger", brandSize, start + logoSize + 18f, y + 5f, foreground, fonts.sans700, tracking = -0.8f, horizontalScale = brandHorizontalScale)
         val boundary = buildList {
             add(summary.dataSourceLabel)
-            if (summary.includesEstimates) add("含估算")
-            if (summary.costMasked) add("费用已隐藏")
-            add("生成于 ${summary.generatedDateLabel}")
+            if (summary.includesEstimates) add(resources.getString(R.string.poster_includes_estimates))
+            if (summary.costMasked) add(resources.getString(R.string.poster_cost_hidden))
+            add(resources.getString(R.string.poster_generated_on, summary.generatedDateLabel))
         }.joinToString(" · ")
         if (centered) {
             textFit(canvas, boundary, 780f, 150f, y + 55f, 25f, Color.rgb(141, 160, 244), fonts.sans400, Paint.Align.CENTER, centerX = 540f)
@@ -902,47 +910,4 @@ internal object SharePosterRenderer {
             paint.style = Paint.Style.FILL
         }
     }
-
-    private fun blend(foreground: Int, background: Int, fraction: Float): Int {
-        val t = fraction.coerceIn(0f, 1f)
-        fun channel(a: Int, b: Int) = (a * t + b * (1f - t)).toInt().coerceIn(0, 255)
-        return Color.rgb(
-            channel(Color.red(foreground), Color.red(background)),
-            channel(Color.green(foreground), Color.green(background)),
-            channel(Color.blue(foreground), Color.blue(background))
-        )
-    }
-
-    private const val WHITE = Color.WHITE
-    private const val INK = Color.BLACK
-    private val PAPER = Color.rgb(247, 243, 233)
-    private val MUTED = Color.rgb(166, 169, 184)
-    private val BLUE = Color.rgb(66, 91, 255)
-    private val INDIGO = Color.rgb(42, 48, 205)
-    private val VIOLET = Color.rgb(110, 50, 244)
-    private val MINT = Color.rgb(84, 222, 174)
-    private val NEON = Color.rgb(207, 255, 33)
-    private val RED = Color.rgb(184, 40, 34)
-    private val CYAN = Color.rgb(59, 223, 255)
-    private val MAGENTA = Color.rgb(212, 50, 255)
-    private val LUCIDE_CALENDAR_DAYS_PATHS = listOf(
-        "M8 2v4",
-        "M16 2v4",
-        "M3 10h18",
-        "M8 14h.01",
-        "M12 14h.01",
-        "M16 14h.01",
-        "M8 18h.01",
-        "M12 18h.01",
-        "M16 18h.01"
-    )
-    private val LUCIDE_CHART_PIE_PATHS = listOf(
-        "M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z",
-        "M21.21 15.89A10 10 0 1 1 8 2.83"
-    )
-    private val LUCIDE_PIGGY_BANK_PATHS = listOf(
-        "M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z",
-        "M16 10h.01",
-        "M2 8v1a2 2 0 0 0 2 2h1"
-    )
 }

@@ -5,7 +5,7 @@ import type { ModelStat } from '../types';
 import { toolColorMap } from '../types';
 import { formatAxisTokens, formatEstimatedUsd, formatNum, formatTokens, formatUsd } from '../utils/format';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
-import { useTheme } from '../utils/useTheme';
+import { useTheme } from '../hooks/useTheme';
 import { escapeHtml } from '../utils/frontendContracts';
 import { CHART_FONT_FAMILY, getChartAnimation, getChartGrid, getChartThemeTokens, getChartTooltip } from '../utils/chartTheme';
 import '../styles/overviewDrill.css';
@@ -41,7 +41,7 @@ export interface QuadrantExclusions {
  * 把本期全部模型分成进图的与未纳入的，并按原因计数。调用方必须传入全部模型：
  * 截成 Token 前 8 会让低用量、高费用的模型无声消失（审计 P0-2）。
  */
-export function partitionQuadrantModels(models: ModelStat[]): { plottable: ModelStat[]; excluded: QuadrantExclusions } {
+function partitionQuadrantModels(models: ModelStat[]): { plottable: ModelStat[]; excluded: QuadrantExclusions } {
   const excluded: QuadrantExclusions = { noBreakdown: 0, unknownCost: 0, inactive: 0 };
   const plottable: ModelStat[] = [];
   models.forEach((model) => {
@@ -78,19 +78,19 @@ function exclusionReasons(excluded: QuadrantExclusions): string[] {
 }
 
 /** 脚注：写明本期模型总数、进图数，以及每类未纳入的原因与数量。 */
-export function quadrantCoverageNote(total: number, plotted: number, excluded: QuadrantExclusions): string {
+function quadrantCoverageNote(total: number, plotted: number, excluded: QuadrantExclusions): string {
   const reasons = exclusionReasons(excluded);
   if (reasons.length === 0) return t('quadrant.coverage.all', { total });
   return t('quadrant.coverage.partial', { total, plotted, reasons: reasons.join(t('quadrant.reasonJoin')) });
 }
 
 /** 空态的前提说明：比较至少要两个点。 */
-export function quadrantEmptyRequirement(): string {
+function quadrantEmptyRequirement(): string {
   return t('quadrant.emptyRequirement');
 }
 
 /** 少于 2 个模型可进图时的空态细节：不整卡消失，如实写出数量与未纳入原因（评审 P3-6）。 */
-export function quadrantEmptyNote(total: number, plottable: number, excluded: QuadrantExclusions): string {
+function quadrantEmptyNote(total: number, plottable: number, excluded: QuadrantExclusions): string {
   const reasons = exclusionReasons(excluded);
   const count = plottable === 0
     ? t('quadrant.empty.none', { total })

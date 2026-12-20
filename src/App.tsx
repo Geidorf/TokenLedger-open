@@ -1,16 +1,20 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTheme } from './utils/useTheme';
+import { useTheme } from './hooks/useTheme';
+import { t, useLang } from './i18n';
+import { reportError } from './utils/reportError';
 import { invoke } from '@tauri-apps/api/core';
 
 import { AppHeader } from './components/AppHeader';
 import { DashboardTab, dashboardQueryIdentity } from './components/DashboardTab';
 import { BehaviorAnalysisView } from './components/BehaviorAnalysisView';
-import { UsagePage, usageSubForTab } from './components/usage/UsagePage';
+import { UsagePage } from './components/usage/UsagePage';
+import { usageSubForTab } from './utils/usageNavigation';
 import { UsageAllowancesView } from './components/usage/UsageAllowancesView';
 import { UsageToolbar } from './components/usage/UsageToolbar';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
 import { Sidebar } from './components/Sidebar';
-import { Toast } from './components/Toast';
+import { Toast, toastAutoDismissMs } from './components/Toast';
+import { dismissActiveToast, enqueueToast, type QueuedToast } from './utils/toastQueue';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FirstRunGuide } from './features/onboarding/FirstRunGuide';
 import {
@@ -31,7 +35,7 @@ import {
   UsageDetailsResponse,
   isUsageTab,
 } from './types';
-import type { DetailFilters } from './components/LogsTable';
+import type { DetailFilters } from './types';
 import type { EntitySelection } from './hooks/useEntityDashboard';
 
 import { readPersistedCloudSetup, useCloud } from './hooks/useCloud';
@@ -46,11 +50,11 @@ import { requestProjectDimensionFocus } from './utils/projectDimension';
 import { legacySettingsRedirect } from './utils/settingsNavigation';
 import { directTabFromHash, useHashNavigation } from './hooks/useHashNavigation';
 import { openSessionDetail, useSessionDetailRoute } from './features/sessionDetail/sessionDetailRoute';
+import { errorMessage } from './utils/errorText';
 import { dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
+import { useNativeEvents } from './hooks/useNativeEvents';
 
-const AndroidDashboardPrototype = lazy(() => import('./prototypes/AndroidDashboardPrototype'));
-const ModelWorkspacePrototype = lazy(() => import('./prototypes/ModelWorkspacePrototype'));
 const EntityDashboardModal = lazy(() => import('./components/EntityDashboardModal'));
 const SessionDetailPage = lazy(() => import('./features/sessionDetail/SessionDetailPage'));
 const LiveWallpaperView = lazy(() => import('./components/LiveWallpaperView').then((module) => ({ default: module.LiveWallpaperView })));
@@ -78,39 +82,25 @@ function initialTabFromLocation(): Tab {
 }
 
 function MainApp() {
+  // 订阅界面语言：本组件里既有一次性提示（回调里取当前语言即可），
+  // 也有渲染期文案（aria-label 与壁纸提示），后者需要语言变化时重渲染。
+  useLang();
   const theme = useTheme();
 
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-
-    const installSingleInstanceRestore = async () => {
+  useNativeEvents(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen('single-instance-restore', async () => {
       try {
-        const { listen } = await import('@tauri-apps/api/event');
-        const cleanup = await listen('single-instance-restore', async () => {
-          try {
-            const { getCurrentWindow } = await import('@tauri-apps/api/window');
-            const window = getCurrentWindow();
-            await window.show();
-            await window.unminimize();
-            await window.setFocus();
-          } catch (error) {
-            console.error('Failed to restore TokenLedger from a secondary launch:', error);
-          }
-        });
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      } catch {
-        // Browser fixtures and non-Tauri previews do not expose the native
-        // event bridge; the desktop runtime still installs it above.
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        const window = getCurrentWindow();
+        await window.show();
+        await window.unminimize();
+        await window.setFocus();
+      } catch (error) {
+        // 单次启动恢复失败不影响本次运行：走统一出口，DEV 下留痕，生产不打扰用户。
+        reportError(error, 'secondary-launch-restore');
       }
-    };
-
-    void installSingleInstanceRestore();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+    });
   }, []);
 
   // Tab & Scroll state
@@ -126,17 +116,35 @@ function MainApp() {
     config: false, settings: false, prices: false, db: false,
   });
   const [shareCardOpen, setShareCardOpen] = useState(false);
-  const [message, setMessage] = useState<ToastMessage | null>(null);
+  const toastSeqRef = useRef(0);
+  const [toastQueue, setToastQueue] = useState<QueuedToast[]>([]);
+  const message = toastQueue[0] ?? null;
+  const [toastPaused, setToastPaused] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null);
   const confirmationResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
-  const showMessage = useCallback((type: ToastType, text: string) => setMessage({ type, text }), []);
+  const showMessage = useCallback((type: ToastType, text: string) => {
+    const id = ++toastSeqRef.current;
+    setToastQueue((current) => enqueueToast(current, { id, type, text }));
+  }, []);
+  const setToastMessage = useCallback((next: ToastMessage | null) => {
+    if (!next) {
+      setToastPaused(false);
+      setToastQueue([]);
+    } else {
+      const id = ++toastSeqRef.current;
+      setToastQueue((current) => enqueueToast(current, { id, ...next }));
+    }
+  }, []);
+  const dismissMessage = useCallback((expectedId?: number) => {
+    setToastQueue((current) => dismissActiveToast(current, expectedId));
+  }, []);
   // 每周一 / 每月 1 日后台生成报告提醒时（`period_report.rs`），开着的窗口也提示一次。
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     import('@tauri-apps/api/event')
       .then(({ listen }) => listen<{ kind?: string }>('period-report-ready', (event) => {
-        showMessage('info', `${event.payload?.kind === 'month' ? '上月月报' : '上周周报'}已生成，在「用量 › 报告」查看并导出`);
+        showMessage('info', t(event.payload?.kind === 'month' ? 'app.reportReady.month' : 'app.reportReady.week'));
       }))
       .then((cleanup) => {
         if (cancelled) cleanup();
@@ -182,35 +190,18 @@ function MainApp() {
 
   // 挂件/桌面小组件里的“设置”：原生侧拉起主窗口后广播 `open-settings`，
   // 这里切到设置页并滚到对应分区（T10.110）。
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-
-    const installOpenSettings = async () => {
-      try {
-        const { listen } = await import('@tauri-apps/api/event');
-        const cleanup = await listen<{ anchor?: string }>('open-settings', (event) => {
-          const redirect = legacySettingsRedirect(event.payload?.anchor);
-          if (redirect) {
-            setSettingsAnchor(redirect);
-            changeTab('settings');
-            return;
-          }
-          setSettingsAnchor(event.payload?.anchor || 'settings-scan');
-          changeTab('settings');
-        });
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      } catch {
-        // 非 Tauri 环境没有事件桥；桌面运行时由原生侧发出该事件。
+  useNativeEvents(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<{ anchor?: string }>('open-settings', (event) => {
+      const redirect = legacySettingsRedirect(event.payload?.anchor);
+      if (redirect) {
+        setSettingsAnchor(redirect);
+        changeTab('settings');
+        return;
       }
-    };
-
-    void installOpenSettings();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+      setSettingsAnchor(event.payload?.anchor || 'settings-scan');
+      changeTab('settings');
+    });
   }, [changeTab]);
 
   useHashNavigation(changeTab);
@@ -232,7 +223,7 @@ function MainApp() {
     setStatsErrorState('');
     setStatsErrorActionState(null);
     setDetailsErrorState('');
-    setEntityErrorState('');
+    setEntityErrorState(null);
     // 身份变化时清理统计快照；账户绑定的设置状态由 useCloud 独立恢复。
     // 此回调传给 useCloud，必须保持恒定身份。
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -373,7 +364,7 @@ function MainApp() {
     setDetailFilters: usageDetails.setDetailFilters,
     stats: statsHook.stats,
     currentTimezone,
-    setMessage,
+    setMessage: setToastMessage,
     changeTab,
   });
 
@@ -468,7 +459,7 @@ function MainApp() {
         cloud.setActiveCloudConfig(normalizedConfig);
       })
       .catch((err) => {
-        if (!cancelled) showMessage('error', `读取 Supabase 配置失败: ${err}`);
+        if (!cancelled) showMessage('error', t('app.error.cloudConfigRead', { error: String(err) }));
       })
       .finally(() => {
         if (!cancelled) setInitialCloudConfigSettled(true);
@@ -478,7 +469,7 @@ function MainApp() {
     void settings.loadDbInfo();
     invoke<string>('get_app_version')
       .then(settings.setAppVersion)
-      .catch((err) => console.error('获取应用版本失败:', err));
+      .catch((err) => { reportError(err, 'app-version'); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -559,12 +550,20 @@ function MainApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
-  // Toast message auto-clear
+  // Toast 队列清空时在副作用中复位暂停标记，保持队列 state updater 纯函数
   useEffect(() => {
-    if (!message) return;
-    const t = window.setTimeout(() => setMessage(null), 4200);
-    return () => window.clearTimeout(t);
+    if (!message) setToastPaused(false);
   }, [message]);
+
+  // Toast message auto-clear (bounded queue; pauses on hover/focus; old timer token never closes a newer notice)
+  useEffect(() => {
+    if (!message || toastPaused) return undefined;
+    const activeId = message.id;
+    const timer = window.setTimeout(() => {
+      setToastQueue((current) => dismissActiveToast(current, activeId));
+    }, toastAutoDismissMs(message.type));
+    return () => window.clearTimeout(timer);
+  }, [message, toastPaused]);
 
   const focusMainContent = () => {
     const content = contentRef.current;
@@ -598,7 +597,7 @@ function MainApp() {
     if (statsHook.stats) {
       setShareCardOpen(true);
     } else {
-      showMessage('warning', '当前暂无可用统计数据，请先刷新');
+      showMessage('warning', t('app.info.noStats'));
     }
   }, [showMessage, statsHook.stats]);
 
@@ -660,7 +659,7 @@ function MainApp() {
     }
     if (!currentStatus.authenticated) {
       openCloudSettings();
-      showMessage('info', '请先登录云端账户');
+      showMessage('info', t('app.info.signInFirst'));
       return;
     }
     const capabilityVerified = syncCloudStatusKnown
@@ -668,7 +667,7 @@ function MainApp() {
       : readPersistedCloudSetup(cloudStatsIdentity(syncCloudConfig.supabase_url, currentStatus.userId)).capabilityVerified;
     if (!capabilityVerified) {
       openCloudSettings();
-      showMessage('info', '请先验证 Stats v2');
+      showMessage('info', t('app.info.verifyStats'));
       return;
     }
     void triggerSync();
@@ -704,7 +703,7 @@ function MainApp() {
       cloud.setCloudSetup({ capabilityVerified: false, firstSyncCompleted: false, validating: false, lastError: '' });
       await Promise.all([cloud.refreshCloudStatus(), settings.loadSettings(), quota.loadQuotas(), quota.loadQuotaSyncStatus()]);
     } catch (err) {
-      showMessage('error', `退出失败: ${err}`);
+      showMessage('error', t('app.error.signOut', { error: String(err) }));
     } finally {
       cloud.setAuthForm((previous) => ({ ...previous, password: '' }));
       cloud.setCloudAuthError('');
@@ -783,9 +782,9 @@ function MainApp() {
           }}
         />}
         <div className="toast-region" aria-live="polite" aria-atomic="true">
-          {message && <Toast message={message} />}
+          {message && <Toast message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message.id)} onPauseChange={setToastPaused} />}
         </div>
-        <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label="主要内容">
+        <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
           {isUsageTab(activeTab) && (
             <UsagePage
               sub={usageSubForTab(activeTab) ?? 'overview'}
@@ -846,7 +845,7 @@ function MainApp() {
                   })()}
                   onViewLocal={() => {
                     statsHook.selectLocalScope();
-                    showMessage('info', '已临时切换到本机数据；云端恢复后可手动切回');
+                    showMessage('info', t('app.info.switchedLocal'));
                   }}
                   onRefreshQuotas={() => void quota.loadQuotas(cloud.cloudStatusKnown && cloud.cloudStatus.authenticated, true)}
                   onOpenQuotaSettings={openQuotaSettings}
@@ -884,7 +883,7 @@ function MainApp() {
                   onExportCsv={() => {
                     usageDetails.exportDetailsCsv()
                       .then((result) => showMessage('success', `${result.message} → ${result.path}`))
-                      .catch((err) => showMessage('error', `导出失败：${err instanceof Error ? err.message : String(err)}`));
+                      .catch((err) => showMessage('error', t('app.error.exportCsv', { error: errorMessage(err) })));
                   }}
                 />
                 </Suspense>
@@ -1044,10 +1043,10 @@ function MainApp() {
                     && cloud.cloudSetup.capabilityVerified
                     && cloud.cloudSetup.firstSyncCompleted,
                   cloudWallpaperHint: !cloud.cloudStatus.authenticated
-                    ? '请先检查云端账户并完成首次同步'
+                    ? t('app.wallpaperHint.signIn')
                     : !cloud.cloudSetup.capabilityVerified
-                      ? '请先在云端账户页检查数据连接'
-                      : '先完成首次同步，之后才可启用云端壁纸数据',
+                      ? t('app.wallpaperHint.verify')
+                      : t('app.wallpaperHint.firstSync'),
                   onSettingChange: settings.updateSetting,
                   onSettingChangeDebounced: settings.updateSettingDebounced,
                   onFlushSettingChange: settings.flushSettingsDebounced,
@@ -1206,20 +1205,6 @@ function App() {
     );
   }
   if (window.location.search.includes('view=wallpaper')) return <WallpaperApp />;
-  if (window.location.search.includes('view=android-prototype')) {
-    return (
-      <Suspense fallback={null}>
-        <AndroidDashboardPrototype />
-      </Suspense>
-    );
-  }
-  if (window.location.search.includes('view=model-workspace-prototype')) {
-    return (
-      <Suspense fallback={null}>
-        <ModelWorkspacePrototype />
-      </Suspense>
-    );
-  }
   return <MainApp />;
 }
 

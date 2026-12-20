@@ -236,7 +236,7 @@ Claude 的 5h 与 7d 是两个规范角色，不把某个来源返回任意非�
 
 旧 `get_quota_snapshots_v1()` 在升级后读取同一批持久有效行；旧 `replace_quota_snapshots_v1()` 降级为只对 `ok/stale` 做 additive latest-wins，不再删除遗漏 Provider，也不能跨越 v2 墓碑；旧 `clear_quota_snapshots_v1()` 仍被视为用户主动的全局删除，并通过 epoch 阻止迟到写。`expires_at` 与旧 purge cron 被停用，`private.purge_expired_quota_snapshots_v1()` 仅兼容返回 0。
 
-**本机专用原因码上传（T10.318，2026-10-17；2026-10-22 精确匹配加固）**：§4 已登记的 14 个本机失败码（Claude native 6、Antigravity native 5、Antigravity 第三方桥接 3）可随 LKG `stale` 快照出现，但它们不在云端 wire 枚举里（服务端 `quota_snapshot_reason_valid_v1` 未登记，已发布的读取方遇到未知码会让整条读取失败）。因此本机投影上传前仅将这 14 个精确码换成 `source_temporarily_unavailable`（`src-tauri/src/quota_sync.rs` `cloud_reason_code`），本机显示仍用原码；未登记的同前缀码不得被泛化映射，必须继续被 envelope/window 投影校验拒绝。要让这些码上云，须按 §7 门控枚举例外走新 transport 版本。
+**本机专用原因码上传（T10.318，2026-10-17；2026-10-22 精确匹配加固）**：§4 已登记的 14 个本机失败码（Claude native 6、Antigravity native 5、Antigravity 第三方桥接 3）可随 LKG `stale` 快照出现，但它们不在云端 wire 枚举里（服务端 `quota_snapshot_reason_valid_v1` 未登记，已发布的读取方遇到未知码会让整条读取失败）。因此本机投影上传前仅将这 14 个精确码换成 `source_temporarily_unavailable`（`src-tauri/src/quota_sync/mod.rs` `cloud_reason_code`），本机显示仍用原码；未登记的同前缀码不得被泛化映射，必须继续被 envelope/window 投影校验拒绝。要让这些码上云，须按 §7 门控枚举例外走新 transport 版本。
 
 ### 6.2 传输身份与竞态
 

@@ -39,7 +39,7 @@ function systemLang(): Lang {
   return first.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
-export function resolveLang(preference: LangPreference): Lang {
+function resolveLang(preference: LangPreference): Lang {
   return preference === 'system' ? systemLang() : preference;
 }
 
@@ -56,7 +56,7 @@ export function getLang(): Lang {
   return lang;
 }
 
-export function getLangPreference(): LangPreference {
+function getLangPreference(): LangPreference {
   return preference;
 }
 

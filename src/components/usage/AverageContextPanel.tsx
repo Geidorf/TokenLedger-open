@@ -1,11 +1,11 @@
 import { Layers } from 'lucide-react';
 import type { ContextCompositionTotals, RequestContext } from '../../types';
-import { formatNum } from '../../utils/format';
+import { formatNum, localeForLang } from '../../utils/format';
 import { ContextCompositionBar } from './ContextComposition';
-import { useT } from '../../i18n';
+import { getLang, useT } from '../../i18n';
 
 const average = (value: number, requests: number) => (Number.isFinite(value) && value > 0 ? value / requests : 0);
-const oneDecimal = (value: number) => value.toLocaleString('zh-CN', { maximumFractionDigits: 1 });
+const oneDecimal = (value: number) => value.toLocaleString(localeForLang(getLang()), { maximumFractionDigits: 1 });
 
 /**
  * 概览「平均 Context 构成」（契约 §2.8）：本期带构成的网关请求，平均每次请求的输入由哪些部分组成。

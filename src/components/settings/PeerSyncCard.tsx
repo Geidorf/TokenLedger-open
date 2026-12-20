@@ -1,3 +1,6 @@
+import { toggleSetMember } from '../../utils/toggleSetMember';
+import { useBusyAction } from '../../hooks/useBusyAction';
+import { userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { CloudDownload, RefreshCw, Save } from 'lucide-react';
@@ -45,9 +48,6 @@ const WIRE_LABEL: Record<string, string> = { chat: 'Chat', responses: 'Responses
 
 type Busy = 'save' | 'preview' | 'import';
 
-function errorText(cause: unknown) {
-  return typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : t('peerSync.error');
-}
 
 /**
  * 「数据与帮助」里的外部网关 WebDAV 同步：读取外部网关放在 WebDAV 上的加密备份，
@@ -63,9 +63,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
   const [passphrase, setPassphrase] = useState('');
   const [preview, setPreview] = useState<PeerSyncPreview | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
+  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>({ isActive });
 
   const apply = (next: PeerSyncConfig) => {
     setConfig(next);
@@ -77,9 +75,9 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     try {
       apply(await invoke<PeerSyncConfig>('peer_sync_get_config'));
     } catch (cause) {
-      setError(errorText(cause));
+      setError(userFacingErrorText(cause));
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     void refresh();
@@ -92,20 +90,6 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     }
   }, [isActive]);
 
-  const run = async <T,>(action: Busy, task: () => Promise<T>) => {
-    if (busy || !isActive) return undefined;
-    setBusy(action);
-    setError('');
-    setNote('');
-    try {
-      return await task();
-    } catch (cause) {
-      setError(errorText(cause));
-      return undefined;
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const save = () => run('save', async () => {
     setPassword('');
@@ -145,12 +129,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
   });
 
   const toggle = (id: string) => {
-    setPicked((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setPicked((current) => toggleSetMember(current, id));
   };
 
   const ready = Boolean(config?.url) && config?.hasPassphrase === true;

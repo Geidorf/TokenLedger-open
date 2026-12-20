@@ -13,10 +13,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +35,9 @@ import com.jeidorf.tokenledger.mobile.ui.adaptive.V2PaneArrangement
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2SettingsPage(
@@ -53,7 +62,7 @@ internal fun V2SettingsPage(
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("移动看板偏好", color = palette.text, fontSize = LedgerFont.subtitle, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.settings_mobile_preferences), color = palette.text, fontSize = LedgerFont.subtitle, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 item {
@@ -91,14 +100,60 @@ internal fun V2SettingsPage(
 
 @Composable
 private fun SignOutButton(palette: MobileV2Palette, onSignOut: () -> Unit) {
+    var confirmOpen by rememberSaveable { mutableStateOf(false) }
     OutlinedButton(
-        onClick = onSignOut,
+        onClick = { confirmOpen = true },
         modifier = Modifier.fillMaxWidth().heightIn(min = V2_CONTROL_HEIGHT),
         border = BorderStroke(1.dp, palette.divider),
         shape = RoundedCornerShape(LedgerRadius.xl)
     ) {
         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = palette.danger)
         Spacer(Modifier.width(8.dp))
-        Text("退出登录", color = palette.danger)
+        Text(stringResource(R.string.me_sign_out), color = palette.danger)
     }
+    if (confirmOpen) {
+        V2SignOutConfirmDialog(
+            palette = palette,
+            onDismiss = { confirmOpen = false },
+            onConfirm = {
+                confirmOpen = false
+                onSignOut()
+            }
+        )
+    }
+}
+
+@Composable
+internal fun V2SignOutConfirmDialog(
+    palette: MobileV2Palette,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = {
+            Text(
+                stringResource(R.string.me_sign_out_confirm_title),
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Text(
+                stringResource(R.string.me_sign_out_confirm_body),
+                color = palette.muted
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.me_cancel), color = palette.text)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.me_sign_out), color = palette.danger)
+            }
+        }
+    )
 }

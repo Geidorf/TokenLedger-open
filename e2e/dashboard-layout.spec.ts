@@ -98,8 +98,10 @@ test.describe('概览卡片布局', () => {
     await openPage(page, 'dashboard');
     await page.getByRole('radiogroup', { name: '概览布局' }).getByRole('radio', { name: '省钱' }).click();
     await page.getByRole('button', { name: '编辑布局' }).click();
+    const budgetCard = page.locator('[data-layout-card="budget"]');
+    await expect(budgetCard.locator('.budget-overview-card')).toBeVisible();
     const handle = page.getByRole('button', { name: /^移动卡片：统计条/ });
-    const target = (await page.locator('[data-layout-card="budget"]').boundingBox())!;
+    const target = (await budgetCard.boundingBox())!;
     const from = (await handle.boundingBox())!;
     // 半宽卡片在窄窗口里独占一行：沿左侧竖直拖到它的下半部，应排到它后面。
     await page.mouse.move(from.x + 10, from.y + from.height / 2);

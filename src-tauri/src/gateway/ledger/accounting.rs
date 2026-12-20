@@ -1,7 +1,7 @@
 //! Permanent, minimal accounting; rotating JSONL files are diagnostics only.
 //! Legacy logs are imported once, transactionally, without inventing missing history.
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::time::Duration;
@@ -63,14 +63,7 @@ fn private_file(path: &Path) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
         Err(error) => return Err(format!("检查网关会计账本失败：{error}")),
     }
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    match options.open(path) {
+    match crate::private_app_data::create_private_temp_file(path) {
         Ok(_) => Ok(()),
         // Another writer initialized this database between metadata and create.
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => private_file(path),
@@ -729,7 +722,7 @@ mod tests {
             ledger.append(&record(id, 10)).unwrap();
             if id != "third" {
                 // Force a real diagnostic rotation, twice, so .1 loses "first".
-                OpenOptions::new()
+                std::fs::OpenOptions::new()
                     .append(true)
                     .open(dir.join("usage-v1.jsonl"))
                     .unwrap()
@@ -779,7 +772,7 @@ mod tests {
     fn malformed_legacy_line_is_explicitly_partial_and_boundary_never_advances() {
         let dir = dir("partial");
         write_records(&dir.join(LEGACY_FILES[1]), &[record("valid", 10)]);
-        OpenOptions::new()
+        std::fs::OpenOptions::new()
             .append(true)
             .open(dir.join(LEGACY_FILES[1]))
             .unwrap()

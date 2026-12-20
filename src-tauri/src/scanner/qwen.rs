@@ -253,22 +253,12 @@ fn qwen_record(record: &Value, fallback_session: &str, line_index: usize) -> Opt
 
 #[cfg(test)]
 mod scanner_qwen_tests {
+    use super::super::test_support::temp_root;
     use super::*;
     use serde_json::json;
     use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     const FIXTURE: &str = include_str!("../../tests/fixtures/qwen-code/session.jsonl");
-
-    fn temp_root() -> PathBuf {
-        let suffix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("tokenledger_qwen_test_{suffix}"));
-        fs::create_dir_all(&root).expect("create qwen test root");
-        root
-    }
 
     fn write_chat(root: &Path, project: &str, name: &str, content: &str) -> PathBuf {
         let dir = root.join(project).join("chats");
@@ -292,7 +282,7 @@ mod scanner_qwen_tests {
 
     #[test]
     fn parses_fixture_session_per_provider_shape() {
-        let root = temp_root();
+        let root = temp_root("qwen");
         write_chat(
             &root,
             "-work-demo",
@@ -328,7 +318,7 @@ mod scanner_qwen_tests {
 
     #[test]
     fn same_record_in_two_session_files_counts_once() {
-        let root = temp_root();
+        let root = temp_root("qwen");
         write_chat(&root, "-work-demo", "a.jsonl", FIXTURE);
         write_chat(&root, "-work-other", "b.jsonl", FIXTURE);
         assert_eq!(scan(&root).len(), 3);
@@ -337,7 +327,7 @@ mod scanner_qwen_tests {
 
     #[test]
     fn rejects_bad_counters_and_timestamps() {
-        let root = temp_root();
+        let root = temp_root("qwen");
         let base = |usage: Value, timestamp: &str| {
             json!({
                 "uuid": format!("u-{timestamp}-{usage}"),
@@ -385,7 +375,7 @@ mod scanner_qwen_tests {
 
     #[test]
     fn ignores_files_outside_chats_and_non_jsonl() {
-        let root = temp_root();
+        let root = temp_root("qwen");
         let other = root.join("-p").join("file-history");
         fs::create_dir_all(&other).expect("create other dir");
         fs::write(other.join("x.jsonl"), FIXTURE).expect("write other");
@@ -396,7 +386,7 @@ mod scanner_qwen_tests {
 
     #[test]
     fn malformed_last_line_keeps_checkpoint_pending() {
-        let root = temp_root();
+        let root = temp_root("qwen");
         let content = format!("{FIXTURE}{{\"type\":\"assistant\",\"usageMetadata\":");
         write_chat(&root, "-p", "s.jsonl", &content);
         let mut logs = Vec::new();
@@ -415,7 +405,7 @@ mod scanner_qwen_tests {
 
     #[test]
     fn unchanged_file_is_skipped_by_checkpoint() {
-        let root = temp_root();
+        let root = temp_root("qwen");
         write_chat(&root, "-p", "s.jsonl", FIXTURE);
         let mut pending = Vec::new();
         let mut logs = Vec::new();

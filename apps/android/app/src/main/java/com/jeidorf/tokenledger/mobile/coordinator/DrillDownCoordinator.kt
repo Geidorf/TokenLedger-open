@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 
 internal data class DrillDownState(
     val entity: DashboardEntity? = null,
@@ -46,10 +48,6 @@ internal class DrillDownCoordinator(
     fun currentState(): DrillDownState = _state.value
 
     fun currentDayReviewSource(): DayReviewSourceSnapshot? = dayReviewSourceSnapshot
-
-    fun clearDayReviewSource() {
-        dayReviewSourceSnapshot = null
-    }
 
     fun selectSection(section: DashboardSection, onRestoreFromDayReview: () -> Unit) {
         if (section == DashboardSection.Entity || _state.value.section == section) return
@@ -166,7 +164,12 @@ internal class DrillDownCoordinator(
             responseZone = zone,
             targetSection = targetSection
         ) ?: run {
-            onError(DashboardUiError.Unexpected("无法从该趋势时段确定可查询的日期"))
+            onError(
+                DashboardUiError.Local(
+                    DashboardErrorKind.Unexpected,
+                    R.string.drill_down_error_no_date
+                )
+            )
             return false
         }
         val currentEnd = visibleData?.comparison?.window?.currentEnd
@@ -175,7 +178,12 @@ internal class DrillDownCoordinator(
                 ?.let { TrendDrillContext.dateFromCurrentEnd(it, zone) }
             ?: referenceDate
         if (!TrendDrillContext.isWithinCurrentQuery(context.date, originQuery, currentEnd)) {
-            onError(DashboardUiError.Unexpected("该趋势日期不在当前可信查询范围内"))
+            onError(
+                DashboardUiError.Local(
+                    DashboardErrorKind.Unexpected,
+                    R.string.drill_down_error_out_of_range
+                )
+            )
             return false
         }
         return openDayDetails(
@@ -225,14 +233,18 @@ internal class DrillDownCoordinator(
             InsightCalendarDateEligibility(
                 selectable = coverageStart != null && coverageEnd != null &&
                     selectedDate in coverageStart..coverageEnd,
-                unavailableReason = "日期不在当前可信覆盖范围内"
+                // 原因文案不在这里拼：不可选时走下面那条 `Local(… drill_down_error_date_untrusted)`（ADR-ARCH-385）。
+                unavailableReasonText = null
             )
         } else null
         if (selectedDate == null || (!trustedTrendDate && (eligibility == null || !eligibility.selectable))) {
             onError(
-                DashboardUiError.Unexpected(
-                    eligibility?.unavailableReason ?: "该日期不在当前可信统计范围内"
-                )
+                eligibility?.unavailableReasonText
+                    ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+                    ?: DashboardUiError.Local(
+                        DashboardErrorKind.Unexpected,
+                        R.string.drill_down_error_date_untrusted
+                    )
             )
             return false
         }

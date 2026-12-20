@@ -19,7 +19,7 @@ import { t } from '../../i18n';
 /** How long a finished flow stays lit on the stage (12 s). */
 export const FLOW_LINGER_MS = 12_000;
 /** Most agents / targets drawn; the rest fold into a "+N" node. */
-export const MAX_AGENTS = 4;
+const MAX_AGENTS = 4;
 export const MAX_TARGETS = 5;
 
 export type SceneSourceId = 'tokenledger' | 'external';

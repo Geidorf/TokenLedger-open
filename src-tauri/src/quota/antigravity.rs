@@ -7,6 +7,7 @@ use super::{
     CODEX_MAX_WINDOW_MINUTES, LAST_GOOD_RETENTION, MAX_FUTURE_CLOCK_SKEW_SECONDS,
     RECENT_RESULT_REUSE, STALE_AFTER_SECONDS,
 };
+use crate::poisoned_lock;
 use chrono::{DateTime, Utc};
 use portable_pty::{native_pty_system, CommandBuilder as PtyCommandBuilder, MasterPty, PtySize};
 use serde_json::{json, Value};
@@ -99,13 +100,7 @@ fn prefer_failure(
 }
 
 fn lock_probe_state() -> MutexGuard<'static, AntigravityProbeState> {
-    match PROBE_STATE
-        .get_or_init(|| Mutex::new(AntigravityProbeState::default()))
-        .lock()
-    {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    }
+    poisoned_lock::lock(PROBE_STATE.get_or_init(|| Mutex::new(AntigravityProbeState::default())))
 }
 
 pub(super) fn clear_antigravity_probe_cache() {
@@ -1325,7 +1320,7 @@ fn capture_command_stdout(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    super::configure_app_server_command(command);
+    super::codex_app_server::configure_app_server_command(command);
     let mut child = command
         .spawn()
         .map_err(|_| AntigravityFailure::SourceNotFound)?;
@@ -1351,9 +1346,12 @@ fn capture_command_stdout(
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
             Ok(None) => {
-                super::terminate_process_tree(tree_id);
+                super::codex_app_server::terminate_process_tree(tree_id);
                 let _ = child.kill();
-                let _ = super::wait_for_child_exit(&mut child, Duration::from_millis(250));
+                let _ = super::codex_app_server::wait_for_child_exit(
+                    &mut child,
+                    Duration::from_millis(250),
+                );
                 return Err(AntigravityFailure::Timeout);
             }
             Err(_) => return Err(AntigravityFailure::SourceNotFound),

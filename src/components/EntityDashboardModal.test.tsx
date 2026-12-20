@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EntityDashboard, StatsQueryContext } from '../types';
 import { EntityDashboardModal } from './EntityDashboardModal';
+import { setLangPreference } from '../i18n';
 
 vi.mock('./MetricsGrid', () => ({ MetricsGrid: () => <div>metrics</div> }));
 vi.mock('./TrendPanel', () => ({ TrendPanel: () => <div>trend</div> }));
@@ -52,7 +54,7 @@ function renderModal(customData: EntityDashboard = DATA) {
       scope="local"
       data={customData}
       loading={false}
-      error=""
+      error={null}
       onClose={vi.fn()}
       onRetry={vi.fn()}
       onOpenDetails={vi.fn()}
@@ -142,7 +144,7 @@ describe('EntityDashboardModal model ID copy action', () => {
         scope="local"
         data={DATA}
         loading={false}
-        error="读取实体看板失败"
+        error={{ text: '读取实体看板失败' }}
         onClose={vi.fn()}
         onRetry={onRetry}
         onOpenDetails={vi.fn()}
@@ -159,7 +161,7 @@ describe('EntityDashboardModal model ID copy action', () => {
         scope="local"
         data={DATA}
         loading
-        error="读取实体看板失败"
+        error={{ text: '读取实体看板失败' }}
         onClose={vi.fn()}
         onRetry={onRetry}
         onOpenDetails={vi.fn()}
@@ -201,7 +203,7 @@ describe('EntityDashboardModal model ID copy action', () => {
         scope="local"
         data={toolData}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -271,7 +273,7 @@ describe('EntityDashboardModal model ID copy action', () => {
         scope="local"
         data={toolData}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -306,7 +308,7 @@ describe('EntityDashboardModal model ID copy action', () => {
         scope="local"
         data={modelData}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -380,7 +382,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -400,7 +402,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -421,7 +423,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -441,7 +443,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -491,7 +493,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -512,7 +514,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -532,7 +534,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -556,7 +558,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -580,7 +582,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -600,7 +602,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -623,7 +625,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -649,7 +651,7 @@ describe('Q10：占总预估费用与单位费用（T10.163）', () => {
         scope="local"
         data={data}
         loading={false}
-        error=""
+        error={null}
         onClose={vi.fn()}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -726,7 +728,7 @@ describe('关闭后的焦点去向（T10.164 评审 N2，T10.179）', () => {
         scope="local"
         data={DATA}
         loading={false}
-        error=""
+        error={null}
         onClose={() => setOpen(false)}
         onRetry={vi.fn()}
         onOpenDetails={vi.fn()}
@@ -757,5 +759,30 @@ describe('关闭后的焦点去向（T10.164 评审 N2，T10.179）', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
+  });
+});
+
+describe('错误提示的语言', () => {
+  afterEach(() => act(() => setLangPreference('zh')));
+
+  it('存的是词表键而不是译文：切语言后提示跟着变', () => {
+    render(
+      <EntityDashboardModal
+        selection={{ kind: 'tool', name: 'claude' }}
+        range="today"
+        scope="local"
+        data={null}
+        loading={false}
+        error={{ key: 'entity.unavailable' }}
+        onClose={vi.fn()}
+        onRetry={vi.fn()}
+        onOpenDetails={vi.fn()}
+        onOpenEntity={vi.fn()}
+        globalCostContext={null}
+      />,
+    );
+    expect(screen.getByText('当前数据源不支持专属看板。')).toBeTruthy();
+    act(() => setLangPreference('en'));
+    expect(screen.getByText('The current data source does not support the entity dashboard.')).toBeTruthy();
   });
 });

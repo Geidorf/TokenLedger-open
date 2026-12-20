@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { heatmapCoverageNote, resolveHeatmapWindow, YearHeatmap } from './YearHeatmap';
+import { YearHeatmap } from './YearHeatmap';
+import { heatmapCoverageNote, resolveHeatmapWindow } from '../utils/heatmapWindow';
 
 function todayKey(): string {
   const now = new Date();

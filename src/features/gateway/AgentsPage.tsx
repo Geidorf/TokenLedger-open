@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Check, ChevronDown, ClipboardList, FileDiff, LoaderCircle, Plus, Search, Undo2, Waypoints } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
-import { BrandIcon, GroupIcon } from '../../prototypes/prototypeKit';
-import type { ToastType } from '../../types';
+import { BrandIcon, GroupIcon } from '../../components/kit';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { MANUAL_AGENTS, PENDING_AGENTS, SUPPORTED_AGENTS, type AgentAdapter, type ManualAgent, type ManualField, type PendingAgent } from './agents';
-import { errorText, gatewayStatus, listProviders, listRoutingGroups, revealLocalToken } from './api';
+import { gatewayStatus, listProviders, listRoutingGroups, revealLocalToken } from './api';
+import { userFacingErrorText } from '../../utils/errorText';
 import { diffLineClass, modelOptions, type ModelOption } from './helpers';
 import type { AgentInspection, AgentPreview } from './types';
 import { CopyButton, RevealCopyButton, Sheet } from './ui';
 import { LegacyRestoreCard } from './LegacyRestoreCard';
 import { t, useLang } from '../../i18n';
+import type { GatewayNotify } from './types';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:3462/v1';
 
 interface PageProps {
-  onNotify: (type: ToastType, text: string) => void;
+  onNotify: GatewayNotify;
   onConfirm: RequestConfirmation;
   supported?: AgentAdapter[];
   manual?: ManualAgent[];
@@ -24,24 +25,42 @@ interface PageProps {
   onOpenProviders?: () => void;
 }
 
-function ModelPicker({ agentName, options, current, onPick, onClose }: {
+function ModelPicker({ agentName, options, current, containerRef, onPick, onClose }: {
   agentName: string;
   options: ModelOption[];
   current: string | null;
+  containerRef: RefObject<HTMLElement | null>;
   onPick: (value: string) => void;
-  onClose: () => void;
+  onClose: (reason: 'escape' | 'outside') => void;
 }) {
   const [query, setQuery] = useState('');
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      onClose('escape');
+    };
+    const onOutsidePointer = (event: Event) => {
+      const boundary = containerRef.current ?? rootRef.current;
+      if (event.target instanceof Node && boundary && !boundary.contains(event.target)) {
+        onClose('outside');
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    document.addEventListener('pointerdown', onOutsidePointer);
+    document.addEventListener('mousedown', onOutsidePointer);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onOutsidePointer);
+      document.removeEventListener('mousedown', onOutsidePointer);
+    };
+  }, [containerRef, onClose]);
   const q = query.trim().toLowerCase();
   const filtered = options.filter((option) => `${option.value} ${option.section}`.toLowerCase().includes(q));
   const sections = [...new Set(filtered.map((option) => option.section))];
   return (
-    <div className="mw-popover" role="dialog" aria-label={t('agents.picker.aria', { name: agentName })}>
+    <div ref={rootRef} className="mw-popover" role="dialog" aria-label={t('agents.picker.aria', { name: agentName })}>
       <label className="mw-search is-compact">
         <Search className="h-4 w-4" aria-hidden="true" />
         <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('agents.picker.placeholder')} aria-label={t('agents.picker.searchAria')} />
@@ -99,15 +118,22 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
   const initialPickerOpened = useRef(false);
   const [inspectError, setInspectError] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerContainerRef = useRef<HTMLDivElement>(null);
+  const pickerTriggerRef = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState<{ model: string; preview: AgentPreview } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const closePicker = useCallback((reason: 'escape' | 'outside') => {
+    setPickerOpen(false);
+    if (reason === 'escape') pickerTriggerRef.current?.focus();
+  }, []);
 
   const inspect = useCallback(async () => {
     try {
       setInspection(await agent.inspect());
       setInspectError('');
     } catch (error) {
-      setInspectError(errorText(error));
+      setInspectError(userFacingErrorText(error));
     }
   }, [agent]);
   useEffect(() => { void inspect(); }, [inspect]);
@@ -121,7 +147,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
     try {
       setPending({ model, preview: await agent.preview(model) });
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -136,7 +162,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
       setPending(null);
       await inspect();
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -156,7 +182,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
       onNotify('success', t('agents.toast.restored', { name: agent.name }));
       await inspect();
     } catch (error) {
-      onNotify('error', errorText(error));
+      onNotify('error', userFacingErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -180,13 +206,13 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
           {inspection?.warnings.map((warning) => <span key={warning} className="mw-chip is-warning" title={warning}>{t('agents.warning')}</span>)}
         </span>
       </span>
-      <div className="mw-field-col">
-        <button type="button" className={`mw-value-btn ${pickerOpen ? 'is-open' : ''}`} aria-expanded={pickerOpen} aria-label={t('agents.modelAria', { name: agent.name })} disabled={busy || !inspection} onClick={() => setPickerOpen((open) => !open)}>
+      <div ref={pickerContainerRef} className="mw-field-col">
+        <button ref={pickerTriggerRef} type="button" className={`mw-value-btn ${pickerOpen ? 'is-open' : ''}`} aria-expanded={pickerOpen} aria-label={t('agents.modelAria', { name: agent.name })} disabled={busy || !inspection} onClick={() => setPickerOpen((open) => !open)}>
           {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : currentOption?.isGroup ? <GroupIcon size={18} /> : null}
           <span><strong>{current ? currentOption?.label ?? current : t('agents.pickModel')}</strong><small>{current ?? t('agents.viaGateway')}</small></span>
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
-        {pickerOpen && <ModelPicker agentName={agent.name} options={options} current={current} onPick={(value) => void pick(value)} onClose={() => setPickerOpen(false)} />}
+        {pickerOpen && <ModelPicker agentName={agent.name} options={options} current={current} containerRef={pickerContainerRef} onPick={(value) => void pick(value)} onClose={closePicker} />}
       </div>
       <div className="mw-agent-actions">
         {inspection?.backup && (
@@ -279,7 +305,7 @@ export function AgentsPage({ onNotify, onConfirm, supported = SUPPORTED_AGENTS, 
     let cancelled = false;
     Promise.all([listProviders(), listRoutingGroups()])
       .then(([providers, groups]) => { if (!cancelled) setOptions(modelOptions(providers, groups)); })
-      .catch((error) => { if (!cancelled) setLoadError(errorText(error)); });
+      .catch((error) => { if (!cancelled) setLoadError(userFacingErrorText(error)); });
     if (manual.length > 0) {
       gatewayStatus()
         .then((status) => { if (!cancelled) setBaseUrl(status.baseUrl ?? `http://127.0.0.1:${status.port}/v1`); })

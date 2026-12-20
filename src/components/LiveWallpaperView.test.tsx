@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { DEFAULT_SETTINGS, type AppSettings, type StatsData } from '../types';
+import { setLangPreference } from '../i18n';
 import { LiveWallpaperView } from './LiveWallpaperView';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -119,5 +120,16 @@ describe('LiveWallpaperView', () => {
     await new Promise((resolve) => window.setTimeout(resolve, 180));
     const after = invokeMock.mock.calls.filter(([command]) => command === 'get_cached_stats').length;
     expect(after).toBe(before);
+  });
+
+  it('壁纸文案跟随界面语言切换', async () => {
+    render(<LiveWallpaperView />);
+    await screen.findByText('100');
+    expect(screen.getByText('预估费用')).toBeInTheDocument();
+    act(() => setLangPreference('en'));
+    expect(await screen.findByText('Estimated cost')).toBeInTheDocument();
+    expect(screen.queryByText('预估费用')).not.toBeInTheDocument();
+    act(() => setLangPreference('zh'));
+    expect(await screen.findByText('预估费用')).toBeInTheDocument();
   });
 });

@@ -131,4 +131,132 @@ describe('DashboardLayoutGrid', () => {
     await act(async () => { show!(); });
     expect(card).not.toHaveAttribute('data-empty');
   });
+
+  it('编辑态卡片重排触发轻量 FLIP 过渡，连续快速重排可打断且结束后不残留内联 transform', () => {
+    vi.useFakeTimers();
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const origRaf = window.requestAnimationFrame;
+    const origCancel = window.cancelAnimationFrame;
+    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    window.cancelAnimationFrame = vi.fn();
+
+    const rectById = new Map<string, number>([
+      ['metrics', 0],
+      ['trend', 120],
+      ['heatmap', 240],
+      ['tools', 360],
+    ]);
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
+      const id = this.dataset?.layoutCard;
+      const top = id ? (rectById.get(id) ?? 0) : 0;
+      return { left: 0, top, right: 400, bottom: top + 100, width: 400, height: 100, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    };
+
+    try {
+      render(<Harness />);
+      const trendHandle = screen.getByRole('button', { name: /移动卡片：趋势/ });
+      trendHandle.focus();
+      fireEvent.keyDown(trendHandle, { key: ' ' });
+
+      // 模拟重排后新位置：trend 移到 0，metrics 移到 120
+      rectById.set('trend', 0);
+      rectById.set('metrics', 120);
+      fireEvent.keyDown(trendHandle, { key: 'ArrowUp' });
+
+      const trendCard = document.querySelector<HTMLElement>('[data-layout-card="trend"]')!;
+      // FLIP 初始反向位移已写入
+      expect(trendCard.style.transform).toContain('translate3d(0px, 120px, 0)');
+
+      // 启动归位过渡前立刻再移动一次（连续快速重排打断）
+      rectById.set('trend', 120);
+      rectById.set('metrics', 0);
+      fireEvent.keyDown(screen.getByRole('button', { name: /移动卡片：趋势/ }), { key: 'ArrowDown' });
+
+      // 推进动画帧与兜底清理计时器
+      act(() => {
+        while (rafCallbacks.length) rafCallbacks.shift()!(16);
+        vi.advanceTimersByTime(300);
+      });
+
+      expect(trendCard.style.transform).toBe('');
+      expect(trendCard.style.transition).toBe('');
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect;
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancel;
+      vi.useRealTimers();
+    }
+  });
+
+  it('严格按 pointerId 隔离拖拽，且退出编辑后其他或原指针抬起绝不提交旧拖拽', () => {
+    const onMove = vi.fn();
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+    const rectById = new Map<string, number>([
+      ['metrics', 0],
+      ['trend', 120],
+      ['heatmap', 240],
+      ['tools', 360],
+    ]);
+    HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
+      const id = this.dataset?.layoutCard;
+      const top = id ? (rectById.get(id) ?? 0) : 0;
+      return { left: 0, top, right: 400, bottom: top + 100, width: 400, height: 100, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    };
+
+    try {
+      const { rerender } = render(
+        <DashboardLayoutGrid
+          cards={START}
+          editing
+          renderCard={id => <div data-testid={`card-${id}`}>{id}</div>}
+          emptyNote={() => ''}
+          onMove={onMove}
+          onVisible={vi.fn()}
+          onWidth={vi.fn()}
+        />,
+      );
+      const metricsHandle = screen.getByRole('button', { name: /移动卡片：统计条/ });
+
+      // 指针 1 起拖并移到 trend 下半部
+      fireEvent.pointerDown(metricsHandle, { button: 0, pointerId: 1, clientX: 20, clientY: 20 });
+      const move1 = new Event('pointermove', { bubbles: true });
+      Object.defineProperties(move1, {
+        pointerId: { value: 1 },
+        clientX: { value: 20 },
+        clientY: { value: 200 },
+      });
+      act(() => { window.dispatchEvent(move1); });
+
+      // 非起拖指针 2 抬起 -> 必须忽略，不提交也不结束指针 1
+      const up2WhileEditing = new Event('pointerup', { bubbles: true });
+      Object.defineProperty(up2WhileEditing, 'pointerId', { value: 2 });
+      act(() => { window.dispatchEvent(up2WhileEditing); });
+      expect(onMove).not.toHaveBeenCalled();
+
+      // 切 editing=false 结束编辑 -> 拖拽会话被清理，随后指针 1 或指针 2 抬起都绝不触发 onMove
+      rerender(
+        <DashboardLayoutGrid
+          cards={START}
+          editing={false}
+          renderCard={id => <div data-testid={`card-${id}`}>{id}</div>}
+          emptyNote={() => ''}
+          onMove={onMove}
+          onVisible={vi.fn()}
+          onWidth={vi.fn()}
+        />,
+      );
+      for (const pid of [2, 1]) {
+        const up = new Event('pointerup', { bubbles: true });
+        Object.defineProperty(up, 'pointerId', { value: pid });
+        act(() => { window.dispatchEvent(up); });
+      }
+      expect(onMove).not.toHaveBeenCalled();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect;
+    }
+  });
 });

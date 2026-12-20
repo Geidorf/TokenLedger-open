@@ -8,6 +8,9 @@ import com.jeidorf.tokenledger.mobile.safeTokenAdd
 import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOT_OTHER
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 今日「主要来源」：前 [limit] 名各一行，其余并成「其他」。
@@ -27,7 +30,8 @@ internal fun todaySourceRows(
     tools: Collection<ToolStat>,
     mode: TokenDisplayMode,
     displayedTotal: Long,
-    limit: Int = 3
+    limit: Int = 3,
+    otherLabel: String
 ): List<TodaySourceRowModel> {
     val ranked = tools.sortedByDescending { displayedTokenCount(mode, it.effectiveTokens, it.cached) }
     val topCount = limit.coerceAtLeast(1)
@@ -51,7 +55,7 @@ internal fun todaySourceRows(
         safeTokenAdd(sum, displayedTokenCount(mode, tool.effectiveTokens, tool.cached))
     }
     return rows + TodaySourceRowModel(
-        name = "其他",
+        name = otherLabel,
         tokens = restTokens,
         tokensLabel = v2FormatTokens(restTokens),
         share = v2Share(restTokens, denominator),

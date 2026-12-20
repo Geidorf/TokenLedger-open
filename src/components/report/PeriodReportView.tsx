@@ -1,10 +1,11 @@
+import { errorMessage } from '../../utils/errorText';
 import { useEffect, useMemo, useState } from 'react';
 import { BellRing, Download, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
 import type { DataScope, QuotaProviderEnvelope } from '../../types';
 import { selectedZoneDay } from '../../hooks/useBehaviorAnalysis';
 import { usePeriodReport, usePeriodReportSettings } from '../../hooks/usePeriodReport';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
-import { BUDGET_METRIC_LABELS } from '../../hooks/useBudget';
+import { BUDGET_METRIC_LABELS } from '../../utils/contracts/budget';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
 import { t, useLang, type Lang } from '../../i18n';
 import { isRealSessionId, openSessionDetail } from '../../features/sessionDetail/sessionDetailRoute';
@@ -22,8 +23,8 @@ import {
   type ReportPeriod,
 } from '../../utils/periodReport';
 import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage, printPeriodReport } from '../../utils/periodReportExport';
-import { budgetScopeName } from '../settings/BudgetSection';
-import { companyQuotaWindowLabel, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../QuotaPanel';
+import { budgetScopeName } from '../../utils/budgetDisplay';
+import { companyQuotaWindowLabel, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import '../../styles/periodReport.css';
 
 export interface PeriodReportViewProps {
@@ -187,7 +188,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
       else await printPeriodReport(exported, { hideCosts, appVersion });
       onNotify('success', t(target === 'pdf' ? 'periodReport.export.pdfSuccess' : target === 'image' ? 'periodReport.export.imageSuccess' : 'periodReport.export.htmlSuccess'));
     } catch (cause) {
-      onNotify('error', t('periodReport.export.failed', { error: cause instanceof Error ? cause.message : String(cause) }));
+      onNotify('error', t('periodReport.export.failed', { error: errorMessage(cause) }));
     } finally {
       setExporting(null);
     }

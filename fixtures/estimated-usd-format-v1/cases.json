@@ -3,7 +3,8 @@
   "title": "汇总级预估费用的写法（T10.154 §4.1）：前端看板与 Rust 托盘共用的黄金用例（T10.191）",
   "consumers": [
     "src/utils/format.test.ts：formatEstimatedUsd(value, 'summary')",
-    "src-tauri/src/widget_window.rs 的测试：format_estimated_usd（托盘悬停提示与 macOS 菜单栏标题）"
+    "src-tauri/src/widget_window.rs 的测试：format_estimated_usd（托盘悬停提示与 macOS 菜单栏标题）",
+    "apps/android/app/src/test/.../FormatLayerBoundaryTest.kt：formatCurrencyAmount(value, USD)（断言剥掉 ≈ 前缀）"
   ],
   "rules": "≈$ + 千分位 + 两位小数；0 < v < 0.01 写 <$0.01（不带 ≈）；已知 0（含 -0）写 ≈$0.00；读不到、非有限或为负写「不可得」（GLB-01）。舍入与 Intl.NumberFormat 相同：取最短往返十进制串，在第三位小数上四舍五入（半数远离 0），不按二进制精确值舍入。",
   "inputEncoding": "input 是十进制字符串，两端各用语言内建的正确舍入解析（JS Number()、Rust str::parse::<f64>()），不经过两套 JSON 数字解析器，也能写出 NaN、Infinity 与 -0；null 表示读不到（字段缺失或为 null）。",

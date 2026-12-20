@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { ChevronDown, ShieldCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { t, useLang } from '../../i18n';
@@ -211,4 +211,223 @@ export function useFirstEnableSignal(enabled: boolean): number {
     previous.current = enabled;
   }, [enabled]);
   return signal;
+}
+
+function tryFocus(element: HTMLElement | null | undefined, options?: FocusOptions): boolean {
+  if (!element || !element.isConnected) return false;
+  element.focus(options);
+  return document.activeElement === element;
+}
+
+function focusFirstAvailable(candidates: Array<HTMLElement | null | undefined>): boolean {
+  for (const candidate of candidates) {
+    if (tryFocus(candidate)) return true;
+  }
+  return false;
+}
+
+interface AsyncFocusGuard {
+  rowContainer: HTMLElement | null;
+  sectionContainer: HTMLElement | null;
+}
+
+function shouldRestoreFocusAfterAsync(
+  guard: AsyncFocusGuard,
+  group: HTMLElement | null,
+): boolean {
+  const active = document.activeElement;
+  if (!active || active === document.body || active === document.documentElement) return true;
+  if (group && group.contains(active)) return true;
+  if (guard.rowContainer && guard.rowContainer.contains(active)) return true;
+  // WebKit/WKWebView 鼠标点击按钮时可能把焦点落到包含当前行的祖先 <section tabIndex={-1}>
+  if (guard.sectionContainer && active === guard.sectionContainer) return true;
+  return false;
+}
+
+/**
+ * 行内两步删除确认的焦点与状态管理：
+ * - 点击删除进入确认态时，焦点移至「取消」按钮（防连续回车误删）；
+ * - 点击取消或按 Escape 时，焦点归还该行原「删除」按钮；
+ * - 焦点离开确认组或执行其他操作时，自动收起待确认态而不抢走新焦点；
+ * - 异步删除结束时先校验当前焦点未移到外部控件，再逐个校验可聚焦性并降级至稳定控件。
+ */
+export function useInlineDeleteConfirm(
+  itemIds: readonly string[],
+  fallbackFocusRef: RefObject<HTMLElement | null>,
+) {
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const groupRef = useRef<HTMLSpanElement | null>(null);
+  const triggerRefs = useRef(new Map<string, HTMLButtonElement>());
+  const rowRefs = useRef(new Map<string, HTMLButtonElement>());
+  const deletingIdRef = useRef<string | null>(null);
+  const pointerInsideRef = useRef(false);
+  const pendingFocusRef = useRef<
+    | { kind: 'cancel'; id: string }
+    | { kind: 'trigger'; id: string; asyncGuard?: AsyncFocusGuard }
+    | { kind: 'after-delete'; deletedId: string; candidateIds: string[]; asyncGuard: AsyncFocusGuard }
+    | null
+  >(null);
+
+  const dismiss = useCallback(() => {
+    if (deletingIdRef.current !== null) return;
+    pendingFocusRef.current = null;
+    setConfirmId(null);
+  }, []);
+
+  useEffect(() => {
+    if (confirmId !== null && deletingIdRef.current !== confirmId && !itemIds.includes(confirmId)) {
+      setConfirmId(null);
+    }
+  }, [confirmId, itemIds]);
+
+  // 用 document 的 pointerdown / mousedown + focusin 收起待确认态：
+  // WebKit/WKWebView 鼠标点击组内 <button> 时不聚焦按钮本身，反而会把 focusin 派发到
+  // 祖先 <section tabIndex={-1}>。命中组内按下时短时抑制 focusin 收起，避免抢在 click 前卸载确认组。
+  useEffect(() => {
+    if (confirmId === null) return undefined;
+    let resetTimer: number | null = null;
+    const clearInsideFlag = () => {
+      if (resetTimer !== null) {
+        window.clearTimeout(resetTimer);
+        resetTimer = null;
+      }
+      pointerInsideRef.current = false;
+    };
+    const onPointerDown = (event: Event) => {
+      if (deletingIdRef.current !== null) return;
+      const group = groupRef.current;
+      if (!(event.target instanceof Node) || !group) return;
+      if (group.contains(event.target)) {
+        pointerInsideRef.current = true;
+        if (resetTimer !== null) window.clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(clearInsideFlag, 0);
+      } else {
+        clearInsideFlag();
+        dismiss();
+      }
+    };
+    const onFocusIn = (event: Event) => {
+      if (deletingIdRef.current !== null || pointerInsideRef.current) return;
+      const group = groupRef.current;
+      if (event.target instanceof Node && group && !group.contains(event.target)) {
+        dismiss();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('focusin', onFocusIn);
+    return () => {
+      clearInsideFlag();
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('mousedown', onPointerDown, true);
+      document.removeEventListener('focusin', onFocusIn);
+    };
+  }, [confirmId, dismiss]);
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    if (pending.kind === 'cancel' && confirmId === pending.id) {
+      pendingFocusRef.current = null;
+      focusFirstAvailable([cancelRef.current]);
+    } else if (pending.kind === 'trigger' && confirmId === null) {
+      pendingFocusRef.current = null;
+      if (pending.asyncGuard !== undefined && !shouldRestoreFocusAfterAsync(pending.asyncGuard, groupRef.current)) {
+        return;
+      }
+      focusFirstAvailable([
+        triggerRefs.current.get(pending.id),
+        rowRefs.current.get(pending.id),
+        fallbackFocusRef.current,
+        document.getElementById('main-content'),
+      ]);
+    } else if (pending.kind === 'after-delete' && !itemIds.includes(pending.deletedId)) {
+      pendingFocusRef.current = null;
+      if (!shouldRestoreFocusAfterAsync(pending.asyncGuard, groupRef.current)) {
+        return;
+      }
+      const neighborButtons = pending.candidateIds
+        .filter((candidate) => itemIds.includes(candidate))
+        .map((candidate) => rowRefs.current.get(candidate));
+      focusFirstAvailable([
+        ...neighborButtons,
+        fallbackFocusRef.current,
+        document.getElementById('main-content'),
+      ]);
+    }
+  }, [confirmId, itemIds, fallbackFocusRef]);
+
+  const request = useCallback((id: string) => {
+    pendingFocusRef.current = { kind: 'cancel', id };
+    setConfirmId(id);
+  }, []);
+
+  const cancel = useCallback((id: string) => {
+    pendingFocusRef.current = { kind: 'trigger', id };
+    setConfirmId(null);
+  }, []);
+
+  const confirm = useCallback(async (id: string, action: () => Promise<boolean>) => {
+    const index = itemIds.indexOf(id);
+    const candidateIds = [itemIds[index + 1], itemIds[index - 1]].filter((v): v is string => Boolean(v));
+    const rowContainer = groupRef.current?.closest<HTMLElement>('.budget-rule, .alert-webhook-endpoint, .settings-row')
+      ?? groupRef.current;
+    const asyncGuard: AsyncFocusGuard = {
+      rowContainer,
+      sectionContainer: rowContainer?.closest<HTMLElement>('section[tabindex="-1"]') ?? null,
+    };
+    deletingIdRef.current = id;
+    try {
+      const ok = await action();
+      deletingIdRef.current = null;
+      const mayRestore = shouldRestoreFocusAfterAsync(asyncGuard, groupRef.current);
+      if (ok) {
+        pendingFocusRef.current = mayRestore
+          ? { kind: 'after-delete', deletedId: id, candidateIds, asyncGuard }
+          : null;
+        setConfirmId(null);
+      } else {
+        pendingFocusRef.current = mayRestore ? { kind: 'trigger', id, asyncGuard } : null;
+        setConfirmId(null);
+      }
+    } catch {
+      deletingIdRef.current = null;
+      const mayRestore = shouldRestoreFocusAfterAsync(asyncGuard, groupRef.current);
+      pendingFocusRef.current = mayRestore ? { kind: 'trigger', id, asyncGuard } : null;
+      setConfirmId(null);
+    }
+  }, [itemIds]);
+
+  const bindTrigger = useCallback((id: string) => (element: HTMLButtonElement | null) => {
+    if (element) triggerRefs.current.set(id, element);
+    else triggerRefs.current.delete(id);
+  }, []);
+
+  const bindRowFocus = useCallback((id: string) => (element: HTMLButtonElement | null) => {
+    if (element) rowRefs.current.set(id, element);
+    else rowRefs.current.delete(id);
+  }, []);
+
+  const confirmGroupProps = useCallback((id: string) => ({
+    ref: groupRef,
+    onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel(id);
+    },
+  }), [cancel]);
+
+  return {
+    confirmId,
+    cancelRef,
+    request,
+    cancel,
+    dismiss,
+    confirm,
+    bindTrigger,
+    bindRowFocus,
+    confirmGroupProps,
+  };
 }

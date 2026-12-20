@@ -310,28 +310,10 @@ pub(crate) fn scan_kimi_desktop(
 
 #[cfg(test)]
 mod scanner_kimi_tests {
+    use super::super::test_support::temp_root;
     use super::*;
     use std::fs::{self, File};
     use std::io::Write;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn temp_root() -> PathBuf {
-        static NEXT_TEMP_ROOT: AtomicU64 = AtomicU64::new(0);
-        let now_nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let sequence = NEXT_TEMP_ROOT.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "tokenledger_kimi_test_{}_{}_{}",
-            std::process::id(),
-            now_nanos,
-            sequence
-        ));
-        fs::create_dir_all(&root).unwrap();
-        root
-    }
 
     fn write_wire(path: &Path, lines: &[serde_json::Value]) {
         if let Some(parent) = path.parent() {
@@ -370,7 +352,7 @@ mod scanner_kimi_tests {
 
     #[test]
     fn parses_each_supported_scope_and_rejects_invalid_usage() {
-        let root = temp_root();
+        let root = temp_root("kimi");
         let sessions = root.join(".kimi-code/sessions");
         let main_wire = sessions.join("wd_a/session_s1/agents/main/wire.jsonl");
         let sub_wire = sessions.join("wd_a/session_s1/agents/agent-0/wire.jsonl");
@@ -495,7 +477,7 @@ mod scanner_kimi_tests {
 
     #[test]
     fn v1_checkpoint_does_not_block_v2_backfill() {
-        let root = temp_root();
+        let root = temp_root("kimi");
         let sessions = root.join(".kimi-code/sessions");
         let main_wire = sessions.join("wd_a/session_s1/agents/main/wire.jsonl");
         write_wire(
@@ -534,7 +516,7 @@ mod scanner_kimi_tests {
 
     #[test]
     fn checkpoint_skips_unchanged_wire_and_persist_is_idempotent() {
-        let root = temp_root();
+        let root = temp_root("kimi");
         let sessions = root.join(".kimi-code/sessions");
         let main_wire = sessions.join("wd_a/session_s1/agents/main/wire.jsonl");
         write_wire(
@@ -621,7 +603,7 @@ mod scanner_kimi_tests {
 
     #[test]
     fn kimidesktop_uses_own_keyspace_and_tool() {
-        let root = temp_root();
+        let root = temp_root("kimi");
         // Desktop sessions also use conv-*/ctitle-* directory shapes; only the
         // agents/<agent>/wire.jsonl tail is enforced.
         let sessions = root.join("kimi-desktop/sessions");

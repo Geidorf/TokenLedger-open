@@ -11,7 +11,7 @@ class DailyActivityCostsTest {
     private val query = DashboardQuery(range = RangeKey.Month)
     private fun fixture(): StatsData = StatsJson.parse(File("../../../fixtures/dashboard-stats-v2/daily-costs-v2.json").readText())
     private fun rows(stats: StatsData = fixture(), selected: DashboardQuery = query, masked: Boolean = false) =
-        recentDailyActivityRows(stats, selected, masked, exchangeRate = 7.2)
+        recentDailyActivityRows(stats, selected, masked, exchangeRate = 7.2, look = formattingFixtures())
 
     @Test fun todayDoesNotBorrowYearActivityOutsideDailyCostCoverage() {
         val base = fixture()
@@ -94,33 +94,33 @@ class DailyActivityCostsTest {
     }
 
     @Test fun positiveSmallValuesNeverRoundToZeroInEitherCurrency() {
-        assertEquals("<¥0.01", dailyAmountLabel(0.0001, false, exchangeRate = 7.2).text)
-        assertEquals("预估费用不足0.01元", dailyAmountLabel(0.0001, false, exchangeRate = 7.2).accessibility)
-        assertEquals("预估费用8,888.83元", dailyAmountLabel(1234.56, false, exchangeRate = 7.2).accessibility)
-        assertEquals("<$0.01", dailyAmountLabel(0.009, false, CurrencyUnit.USD).text)
-        assertEquals("$0.01", dailyAmountLabel(0.01, false, CurrencyUnit.USD).text)
-        assertEquals("¥8,888.83", dailyAmountLabel(1234.56, false, exchangeRate = 7.2).text)
+        assertEquals("<¥0.01", dailyAmountLabel(0.0001, false, exchangeRate = 7.2, look = formattingFixtures()).text)
+        assertEquals("预估费用不足0.01元", dailyAmountLabel(0.0001, false, exchangeRate = 7.2, look = formattingFixtures()).accessibility)
+        assertEquals("预估费用8,888.83元", dailyAmountLabel(1234.56, false, exchangeRate = 7.2, look = formattingFixtures()).accessibility)
+        assertEquals("<$0.01", dailyAmountLabel(0.009, false, CurrencyUnit.USD, look = formattingFixtures()).text)
+        assertEquals("$0.01", dailyAmountLabel(0.01, false, CurrencyUnit.USD, look = formattingFixtures()).text)
+        assertEquals("¥8,888.83", dailyAmountLabel(1234.56, false, exchangeRate = 7.2, look = formattingFixtures()).text)
     }
 
     @Test fun invalidOrLegacyZeroAndInvalidConversionStayUnavailable() {
         listOf(null, 0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY).forEach {
-            assertEquals("不可得", dailyAmountLabel(it, false).text)
+            assertEquals("不可得", dailyAmountLabel(it, false, look = formattingFixtures()).text)
             // 读屏念全称（T10.154 §4.1 末行）。
-            assertEquals("预估费用不可得", dailyAmountLabel(it, false).accessibility)
+            assertEquals("预估费用不可得", dailyAmountLabel(it, false, look = formattingFixtures()).accessibility)
         }
         listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY).forEach {
-            assertEquals("不可得", dailyAmountLabel(1.0, false, exchangeRate = it).text)
+            assertEquals("不可得", dailyAmountLabel(1.0, false, exchangeRate = it, look = formattingFixtures()).text)
         }
-        assertEquals("不可得", dailyAmountLabel(Double.MAX_VALUE, false, exchangeRate = 7.2).text)
-        assertEquals("$1.00", dailyAmountLabel(1.0, false, CurrencyUnit.USD, Double.NaN).text)
+        assertEquals("不可得", dailyAmountLabel(Double.MAX_VALUE, false, exchangeRate = 7.2, look = formattingFixtures()).text)
+        assertEquals("$1.00", dailyAmountLabel(1.0, false, CurrencyUnit.USD, Double.NaN, look = formattingFixtures()).text)
     }
 
     @Test fun maskingProjectsAwayAllRawAmountsBeforeRendering() {
         listOf(null, 0.0, 0.0001, 123456.78, Double.NaN).forEach { amount ->
-            val label = dailyAmountLabel(amount, true, exchangeRate = Double.NaN)
+            val label = dailyAmountLabel(amount, true, exchangeRate = Double.NaN, look = formattingFixtures())
             assertEquals(DailyAmountLabel("¥***.*", "预估费用已隐藏"), label)
         }
         assertTrue(rows(masked = true).all { it.amount == DailyAmountLabel("¥***.*", "预估费用已隐藏") })
-        assertEquals("$***.*", dailyAmountLabel(0.8, true, CurrencyUnit.USD).text)
+        assertEquals("$***.*", dailyAmountLabel(0.8, true, CurrencyUnit.USD, look = formattingFixtures()).text)
     }
 }

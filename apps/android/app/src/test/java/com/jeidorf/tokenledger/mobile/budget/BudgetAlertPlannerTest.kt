@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.budget.BudgetPeriod
+import com.jeidorf.tokenledger.mobile.budget.BudgetMetric
 
 class BudgetAlertPlannerTest {
     private val device = "a".repeat(32)
@@ -45,8 +47,13 @@ class BudgetAlertPlannerTest {
             body(budget("1111111111111111", "warn", 85), budget("2222222222222222", "over", 120, label = "gpt-5"))
         )
         val first = BudgetAlertPlanner.plan(snapshots, emptyMap(), now, prime = false)
-        assertEquals(listOf("gpt-5 已超出预算", "Codex 预算已用 85%"), first.notifications.map { it.title })
-        assertEquals("本月费用预算已用 120%", first.notifications[0].body)
+        assertEquals(
+            listOf(BudgetLevel.Over to "gpt-5", BudgetLevel.Warn to "Codex"),
+            first.notifications.map { it.level to it.providerLabel }
+        )
+        assertEquals(listOf(120, 85), first.notifications.map { it.percent })
+        assertEquals(BudgetPeriod.Month, first.notifications[0].period)
+        assertEquals(BudgetMetric.Cost, first.notifications[0].metric)
         assertTrue(first.ledger.keys.any { it.endsWith("2222222222222222|2026-10-01|warn") })
 
         val again = BudgetAlertPlanner.plan(snapshots, first.ledger, now + 60_000, prime = false)
@@ -55,7 +62,7 @@ class BudgetAlertPlannerTest {
         // 同一预算从接近升到超出：只推超出一次。
         val climbed = BudgetSnapshots.parse(body(budget("1111111111111111", "over", 101)))
         val third = BudgetAlertPlanner.plan(climbed, again.ledger, now + 120_000, prime = false)
-        assertEquals(listOf("Codex 已超出预算"), third.notifications.map { it.title })
+        assertEquals(listOf(BudgetLevel.Over to "Codex"), third.notifications.map { it.level to it.providerLabel })
 
         // 下个周期重新计数。
         val nextMonth = BudgetSnapshots.parse(body(budget("1111111111111111", "warn", 81, start = "2026-11-01")))
@@ -81,7 +88,8 @@ class BudgetAlertPlannerTest {
         val snapshots = BudgetSnapshots.parse(body(*ids.mapIndexed { i, id -> budget(id, "warn", 80 + i) }.toTypedArray()))
         val first = BudgetAlertPlanner.plan(snapshots, emptyMap(), now, prime = false)
         assertEquals(BudgetAlertPlanner.MAX_PER_READ, first.notifications.size)
-        assertEquals("Codex 预算已用 84%", first.notifications[0].title)
+        assertEquals(84, first.notifications[0].percent)
+        assertEquals(BudgetLevel.Warn, first.notifications[0].level)
         val second = BudgetAlertPlanner.plan(snapshots, first.ledger, now + 1_000, prime = false)
         assertEquals(2, second.notifications.size)
     }

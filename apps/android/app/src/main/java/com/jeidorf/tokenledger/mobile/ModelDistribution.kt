@@ -1,5 +1,8 @@
 package com.jeidorf.tokenledger.mobile
 
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
+
 /**
  * 模型金额分布与缓存拆分的纯计算层（REQ-DRILL-04）。模型费用缺失与真实 0
  * 是两种不同事实；缓存读写也只接受服务端同时给出且与合计严格一致的拆分。
@@ -16,7 +19,8 @@ data class ModelCostRow(
 
 data class ModelCacheSegment(
     val kind: String,
-    val label: String,
+    /** 片子名。**存资源 id、不存句子**：这套分段目前只被测试夹具消费，但文案照样不该硬编码（ADR-ARCH-372）。 */
+    @param:StringRes val labelRes: Int,
     val tokens: Long
 )
 
@@ -119,14 +123,14 @@ fun modelCostDistribution(
 fun modelCacheBreakdown(model: ModelStat): ModelCacheBreakdown {
     val split = model.provenCacheSplit()
     val segments = mutableListOf(
-        ModelCacheSegment("input", "未命中输入", model.input),
-        ModelCacheSegment("output", "输出", model.output)
+        ModelCacheSegment("input", R.string.model_segment_input_miss, model.input),
+        ModelCacheSegment("output", R.string.model_segment_output, model.output)
     )
     if (split != null) {
-        segments.add(ModelCacheSegment("cacheRead", "命中缓存读", split.read))
-        segments.add(ModelCacheSegment("cacheWrite", "缓存写", split.write))
+        segments.add(ModelCacheSegment("cacheRead", R.string.model_segment_cache_read, split.read))
+        segments.add(ModelCacheSegment("cacheWrite", R.string.model_segment_cache_write, split.write))
     } else {
-        segments.add(ModelCacheSegment("cacheCombined", "缓存合计", model.cached))
+        segments.add(ModelCacheSegment("cacheCombined", R.string.model_segment_cache_combined, model.cached))
     }
 
     val reuse = split?.read?.let { read ->

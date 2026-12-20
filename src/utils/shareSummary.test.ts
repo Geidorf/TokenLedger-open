@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsData, UsageComparison } from '../types';
-import { buildShareSummary, rankItems } from './shareSummary';
+import { buildShareSummary, rankItems, SHARE_DATA_UNAVAILABLE } from './shareSummary';
 
 function comparison(kind: UsageComparison['window']['kind'] = 'weekOverWeek'): UsageComparison {
   return {
@@ -558,7 +558,7 @@ describe('T10.253 分享数据边界', () => {
     for (const value of [undefined, null, Number.NaN, Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
       const fixture = stats();
       Object.assign(fixture.summary, { [field]: value });
-      expect(() => buildShareSummary({ stats: fixture, range: 'week', scope: 'local' })).toThrow('分享数据不完整');
+      expect(() => buildShareSummary({ stats: fixture, range: 'week', scope: 'local' })).toThrow(SHARE_DATA_UNAVAILABLE);
     }
   });
 
@@ -566,7 +566,7 @@ describe('T10.253 分享数据边界', () => {
     const fixture = stats();
     fixture.summary.inputTokens = Number.MAX_SAFE_INTEGER;
     fixture.summary.outputTokens = 1;
-    expect(() => buildShareSummary({ stats: fixture, range: 'week', scope: 'local' })).toThrow('分享数据不完整');
+    expect(() => buildShareSummary({ stats: fixture, range: 'week', scope: 'local' })).toThrow(SHARE_DATA_UNAVAILABLE);
   });
 
   it('缺失一半输入输出的模型不以部分已知值冒充榜首', () => {

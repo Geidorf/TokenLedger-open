@@ -18,8 +18,6 @@ import com.jeidorf.tokenledger.mobile.SessionStore
 import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.effectiveStatus
 import com.jeidorf.tokenledger.mobile.hiddenDrawableWindowCount
-import com.jeidorf.tokenledger.mobile.localizedCompactWindowLabel
-import com.jeidorf.tokenledger.mobile.localizedDisplayName
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.primaryWindowIsRoleSubstitute
 import com.jeidorf.tokenledger.mobile.selectPrimaryDisplayWindow
@@ -30,6 +28,9 @@ import java.util.TimeZone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.jeidorf.tokenledger.mobile.renderDisplayName
+import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
+import com.jeidorf.tokenledger.mobile.renderCompactName
 
 /**
  * 数据桥（T8.3）：复用既有仓库层的加密 last-known-good 缓存（[QuotaCache]/[DashboardCache]）
@@ -77,7 +78,10 @@ internal class WidgetStateRepository(context: Context) {
             val providers = snapshot.providers
                 .orderedQuotaProvidersForDisplay()
                 .map { mapProvider(it, now, nowMillis) }
-            WidgetQuota(providers = providers, rows = widgetQuotaBarRows(snapshot.providers, now, nowMillis))
+            WidgetQuota(
+                providers = providers,
+                rows = widgetQuotaBarRows(snapshot.providers, now, nowMillis, widgetQuotaLabels(appContext.resources))
+            )
         }.getOrNull()
     }
 
@@ -87,7 +91,8 @@ internal class WidgetStateRepository(context: Context) {
         nowMillis: Long
     ): WidgetQuotaProvider {
         val primarySource = envelope.selectPrimaryDisplayWindow()
-        val providerName = envelope.localizedDisplayName()
+        val providerName = envelope.renderDisplayName(appContext.resources)
+        val compactName = envelope.renderCompactName(appContext.resources)
         val primaryStatus = primarySource?.effectiveStatus(now)
         val effectiveStatus = envelope.effectiveStatus(now)
         val primary = primarySource?.let {
@@ -108,20 +113,19 @@ internal class WidgetStateRepository(context: Context) {
             )
         }
 
-        val nextReset = primarySource?.resetInstant?.takeIf { it.isAfter(now) }
-        val resetText = nextReset?.let {
-            formatResetCountdown(it.toEpochMilli() - now.toEpochMilli())
-        }
+        // 缓存层只存时刻，倒计时由渲染侧算（ADR-ARCH-338 / ADR-ARCH-342）。
+        val resetAtMillis = primarySource?.resetInstant?.takeIf { it.isAfter(now) }?.toEpochMilli()
 
         val windowStale = effectiveStatus == QuotaProviderStatus.Stale
         return WidgetQuotaProvider(
             id = envelope.providerId,
             name = providerName,
+            compactName = compactName,
             status = effectiveStatus,
             primary = primary,
             secondary = secondary,
-            resetText = resetText,
-            freshnessText = primaryWindowFreshnessText(primarySource, nowMillis),
+            resetAtMillis = resetAtMillis,
+            freshnessAtMillis = primaryWindowFreshnessAtMillis(primarySource),
             stale = windowStale,
             hiddenWindowCount = envelope.hiddenDrawableWindowCount(
                 shown = listOfNotNull(primary, secondary).size
@@ -136,7 +140,7 @@ internal class WidgetStateRepository(context: Context) {
         providerName: String,
         providerStatus: QuotaProviderStatus
     ): WidgetQuotaWindow {
-        val label = window.localizedCompactWindowLabel(providerName)
+        val label = window.renderCompactWindowLabel(appContext.resources, providerName)
         if (
             status == QuotaWindowStatus.Error ||
             status == QuotaWindowStatus.AuthRequired ||
@@ -147,11 +151,13 @@ internal class WidgetStateRepository(context: Context) {
             return WidgetQuotaWindow(
                 label = label,
                 availableFraction = null,
-                availableText = when {
+                value = when {
                     providerStatus == QuotaProviderStatus.AuthRequired ||
-                        status == QuotaWindowStatus.AuthRequired -> "需授权"
-                    providerStatus == QuotaProviderStatus.Unsupported -> "不支持"
-                    else -> "不可用"
+                        status == QuotaWindowStatus.AuthRequired ->
+                        WidgetQuotaValue.Status(QuotaProviderStatus.AuthRequired)
+                    providerStatus == QuotaProviderStatus.Unsupported ->
+                        WidgetQuotaValue.Status(QuotaProviderStatus.Unsupported)
+                    else -> WidgetQuotaValue.Unavailable
                 },
                 status = status
             )
@@ -161,25 +167,25 @@ internal class WidgetStateRepository(context: Context) {
             is QuotaDisplayValue.Absolute -> WidgetQuotaWindow(
                 label = label,
                 availableFraction = null,
-                availableText = absoluteText(value),
+                value = widgetRemainingValue(value.remaining),
                 status = status
             )
             QuotaDisplayValue.UnlimitedCredits -> WidgetQuotaWindow(
                 label = label,
                 availableFraction = null,
-                availableText = "不限额",
+                value = WidgetQuotaValue.Unlimited,
                 status = status
             )
             null -> WidgetQuotaWindow(
                 label = label,
                 availableFraction = null,
-                availableText = "不可用",
+                value = WidgetQuotaValue.Unavailable,
                 status = status
             )
         }
     }
 
-    private fun absoluteText(value: QuotaDisplayValue.Absolute): String = widgetRemainingQuotaText(value.remaining)
+
 
     private suspend fun loadUsage(
         session: MobileSession,
@@ -212,7 +218,7 @@ internal class WidgetStateRepository(context: Context) {
             // 与主看板同一换算：费用或汇率非有限时是 null（不可得），不再乘出 NaN 或 ¥0.00（T10.154 A19）。
             costCny = CurrencyUnit.CNY.convertFromUsd(summary.totalCost, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE),
             requests = summary.totalRequests,
-            freshnessText = formatRelativeTime(nowMillis - cached.savedAtEpochMillis),
+            freshnessAtMillis = cached.savedAtEpochMillis,
             tokenDelta = delta,
             savedAtEpochMillis = cached.savedAtEpochMillis
         )

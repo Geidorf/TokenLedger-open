@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Sheet } from './ui';
+import { CopyButton, Sheet } from './ui';
 
 function Harness({ title }: { title: string }) {
   const [open, setOpen] = useState(false);
@@ -54,4 +54,93 @@ it('共享 Sheet 中的现有删除确认可取得焦点，Escape 只关闭顶�
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   await waitFor(() => expect(screen.getByRole('dialog', { name: '编辑' })).toBeInTheDocument());
   expect(trigger).toHaveFocus();
+});
+
+describe('CopyButton', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('复制失败时给出明确反馈，连续点击同状态时重启计时与 aria-live 播报', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(16);
+      return 1;
+    });
+
+    render(<CopyButton text="http://127.0.0.1:3462/v1" label="复制地址" />);
+    const btn = screen.getByRole('button', { name: '复制地址' });
+
+    // 1. 剪贴板写入失败 -> 显示 failed 状态与播报
+    await act(async () => {
+      fireEvent.click(btn);
+      await Promise.resolve();
+    });
+    expect(btn).toHaveAttribute('data-copy-state', 'failed');
+    expect(btn).toHaveAttribute('title', expect.stringContaining('复制失败'));
+    expect(screen.getByRole('status')).toHaveTextContent(/复制失败/);
+
+    // 2. 成功复制 -> 进入 copied 状态
+    await act(async () => {
+      fireEvent.click(btn);
+      await Promise.resolve();
+    });
+    expect(btn).toHaveAttribute('data-copy-state', 'copied');
+    expect(screen.getByRole('status')).toHaveTextContent('已复制');
+
+    // 3. 900ms 后再次点击同状态 -> 重启 1200ms 计时，原本 1200ms 到点不会提前回落 idle
+    act(() => { vi.advanceTimersByTime(900); });
+    await act(async () => {
+      fireEvent.click(btn);
+      await Promise.resolve();
+    });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(btn).toHaveAttribute('data-copy-state', 'copied');
+    expect(screen.getByRole('status')).toHaveTextContent('已复制');
+
+    // 超过新一轮 1200ms 后正常归位
+    act(() => { vi.advanceTimersByTime(800); });
+    expect(btn).toHaveAttribute('data-copy-state', 'idle');
+  });
+
+  it('连续点击时乱序返回的旧剪贴板 Promise 不覆盖最新一次结果', async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    let resolveSecond!: () => void;
+    const writeText = vi.fn<() => Promise<void>>()
+      .mockImplementationOnce(() => new Promise<void>((_res, rej) => { rejectFirst = rej; }))
+      .mockImplementationOnce(() => new Promise<void>((res) => { resolveSecond = res; }));
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(<CopyButton text="abc" label="复制" />);
+    const btn = screen.getByRole('button', { name: '复制' });
+
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+
+    // 第二次先成功
+    await act(async () => {
+      resolveSecond();
+      await Promise.resolve();
+    });
+    expect(btn).toHaveAttribute('data-copy-state', 'copied');
+
+    // 第一次迟到失败 -> 必须忽略，不覆盖已成功的 copied 状态
+    await act(async () => {
+      rejectFirst(new Error('late failure'));
+      await Promise.resolve();
+    });
+    expect(btn).toHaveAttribute('data-copy-state', 'copied');
+  });
 });

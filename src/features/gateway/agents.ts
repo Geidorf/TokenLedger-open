@@ -1,4 +1,4 @@
-import type { BrandIconId } from '../../prototypes/prototypeKit';
+import type { BrandIconId } from '../../components/kit';
 import { agentApply, agentInspect, agentPreview, agentRestore, codexApply, codexInspect, codexPreview, codexRestore } from './api';
 import type { AgentApplyResult, AgentInspection, AgentPreview, AgentRestoreResult } from './types';
 import { t } from '../../i18n';

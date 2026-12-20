@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_STROKE_WIDTH } from '../components/brand/tokenLedgerGeometry';
+import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_STROKE_WIDTH } from '../assets/brand/tokenLedgerGeometry';
 import type { StatsData } from '../types';
 import {
   SHARE_BACKGROUND_ASSETS,
@@ -10,9 +10,11 @@ import {
   SHARE_FOOTER_ANCHORS,
   SHARE_HERO_RENDERING,
   SHARE_LAYOUTS,
+  shareLayoutText,
   SHARE_TEXT_BOXES,
   SHARE_TYPOGRAPHY,
   buildShareCardScene,
+  copyShareCardToClipboard,
   ensureShareCardAssetsReady,
   exportShareCardBlob,
   renderShareCardToCanvas,
@@ -125,6 +127,25 @@ function renderedText(options: Parameters<typeof renderShareCardToCanvas>[0]) {
 }
 
 describe('shareCardRenderer scene contract', () => {
+  it('复制渲染失败仍返回失败结果并统一记录开发诊断', async () => {
+    const OriginalImage = globalThis.Image;
+    class ImmediateImage {
+      complete = false;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) { this.complete = true; queueMicrotask(() => this.onload?.()); }
+    }
+    vi.stubGlobal('Image', ImmediateImage);
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    try {
+      await expect(copyShareCardToClipboard({ stats: MOCK_STATS, range: 'week', scope: 'local' })).resolves.toBe(false);
+      expect(warning).toHaveBeenCalledWith('[share-card-clipboard]', expect.any(Error));
+    } finally {
+      getContext.mockRestore();
+      vi.stubGlobal('Image', OriginalImage);
+    }
+  });
   it.each(LAYOUT_KEYS)('%s 的页脚使用统一矢量，并跟随海报文字前景色', (layout) => {
     const context = renderRecordingContext({ stats: MOCK_STATS, range: 'week', scope: 'local', layout });
     const wordmark = context.draws.find(({ text }) => text === 'TokenLedger');
@@ -141,7 +162,7 @@ describe('shareCardRenderer scene contract', () => {
 
   it('保留五个历史 ID，同时把选择器映射到五套新视觉', () => {
     expect(LAYOUT_KEYS).toEqual(['scorecard', 'journal', 'achievement', 'receipt', 'signal']);
-    expect(LAYOUT_KEYS.map((key) => SHARE_LAYOUTS[key].name)).toEqual(['编辑宣言', 'AI 搭子', '流光档案', '月度通行证', '像素存档']);
+    expect(LAYOUT_KEYS.map((key) => shareLayoutText(key).name)).toEqual(['编辑宣言', 'AI 搭子', '流光档案', '月度通行证', '像素存档']);
     for (const layout of LAYOUT_KEYS) {
       const scene = buildShareCardScene({ stats: MOCK_STATS, range: 'week', scope: 'local', layout });
       expect(scene).toMatchObject({ width: 1080, height: 1920, layout });

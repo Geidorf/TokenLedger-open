@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QuotaProviderEnvelope, QuotaWindowSnapshot } from '../../types';
-import { quotaWindowParts, selectCompanyQuotaWindows } from '../QuotaPanel';
+import { quotaWindowParts, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import { TIER_WORDS, buildCardQuota } from './cardModel';
 import { readWidgetQuota } from './quotaRead';
 

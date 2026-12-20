@@ -15,6 +15,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.quotaBarFixtures
+import org.junit.Assert.assertNotNull
 
 /** 额度条小组件（[WidgetMode.QuotaBars]）的行映射、截断与版面预算。 */
 class WidgetQuotaBarsTest {
@@ -89,13 +91,13 @@ class WidgetQuotaBarsTest {
 
     @Test
     fun resetCountdownMatchesPlanLimitWording() {
-        assertEquals("49 分钟后重置", formatQuotaBarReset(49 * 60_000L + 59_000L))
-        assertEquals("6 小时 29 分钟后重置", formatQuotaBarReset((6 * 60 + 29) * 60_000L))
-        assertEquals("3 小时后重置", formatQuotaBarReset(3 * 60 * 60_000L))
-        assertEquals("2 天 3 小时后重置", formatQuotaBarReset((51 * 60 + 10) * 60_000L))
-        assertEquals("4 天后重置", formatQuotaBarReset(4 * 24 * 60 * 60_000L))
-        assertEquals("1 分钟内重置", formatQuotaBarReset(20_000L))
-        assertEquals("1 分钟内重置", formatQuotaBarReset(-5_000L))
+        assertEquals("49 分钟后重置", formatQuotaBarReset(49 * 60_000L + 59_000L, quotaBarFixtures()))
+        assertEquals("6 小时 29 分钟后重置", formatQuotaBarReset((6 * 60 + 29) * 60_000L, quotaBarFixtures()))
+        assertEquals("3 小时后重置", formatQuotaBarReset(3 * 60 * 60_000L, quotaBarFixtures()))
+        assertEquals("2 天 3 小时后重置", formatQuotaBarReset((51 * 60 + 10) * 60_000L, quotaBarFixtures()))
+        assertEquals("4 天后重置", formatQuotaBarReset(4 * 24 * 60 * 60_000L, quotaBarFixtures()))
+        assertEquals("1 分钟内重置", formatQuotaBarReset(20_000L, quotaBarFixtures()))
+        assertEquals("1 分钟内重置", formatQuotaBarReset(-5_000L, quotaBarFixtures()))
     }
 
     @Test
@@ -105,8 +107,8 @@ class WidgetQuotaBarsTest {
         val session = rows.single { it.key.contains("session") }
         assertEquals(28, session.availablePercent)
         assertEquals(0.28f, session.availableFraction!!, 1e-6f)
-        assertEquals("49 分钟后重置", session.resetText)
-        assertEquals("可用 28%", widgetQuotaBarValueText(session))
+        assertNotNull(session.resetAtMillis)
+        assertEquals("可用 28%", widgetQuotaBarValueText(session, quotaBarFixtures()))
         assertEquals(QuotaProviderStatus.Ok, session.status)
     }
 
@@ -122,7 +124,7 @@ class WidgetQuotaBarsTest {
         assertEquals(2, plan.visible.size)
         assertEquals(listOf("openai-codex-local", "anthropic-claude-consumer"), plan.visible.map { it.providerId })
         assertEquals(3, plan.hiddenCount)
-        assertEquals("+3 个窗口", formatHiddenQuotaWindows(plan.hiddenCount))
+        assertEquals("+3 个窗口", formatHiddenQuotaWindows(plan.hiddenCount, quotaBarFixtures()))
     }
 
     @Test
@@ -133,9 +135,9 @@ class WidgetQuotaBarsTest {
         )
         val row = widgetQuotaBarRows(listOf(old), now).single()
         assertEquals(QuotaProviderStatus.Stale, row.status)
-        assertEquals("历史 60%", widgetQuotaBarValueText(row))
-        assertNull(row.resetText)
-        assertTrue(widgetQuotaBarAccessibility(row).contains("历史数据"))
+        assertEquals("历史 60%", widgetQuotaBarValueText(row, quotaBarFixtures()))
+        assertNull(row.resetAtMillis)
+        assertTrue(widgetQuotaBarAccessibility(row, quotaBarFixtures()).contains("历史数据"))
     }
 
     @Test
@@ -145,8 +147,8 @@ class WidgetQuotaBarsTest {
         val pending = rows.single { it.providerId == "openai-codex-local" }
         assertEquals(QuotaProviderStatus.AuthRequired, pending.status)
         assertNull(pending.availableFraction)
-        assertEquals("需授权", widgetQuotaBarValueText(pending))
-        assertEquals("Codex", widgetQuotaBarTitle(pending, pinnedProvider = false))
+        assertEquals("需授权", widgetQuotaBarValueText(pending, quotaBarFixtures()))
+        assertEquals("Codex", widgetQuotaBarTitle(pending, pinnedProvider = false, look = quotaBarFixtures()))
         // 待处理来源排在所有窗口行之后，不挤掉能给数的窗口。
         assertEquals(rows.maxOf { it.rank }, pending.rank)
     }
@@ -165,7 +167,7 @@ class WidgetQuotaBarsTest {
         val rows = widgetQuotaBarRows(listOf(claude, codex), now)
         val pinned = widgetQuotaBarRowsFor(rows, "anthropic-claude-consumer")
         assertEquals(3, pinned.size)
-        assertTrue(pinned.none { widgetQuotaBarTitle(it, pinnedProvider = true).startsWith("Claude") })
+        assertTrue(pinned.none { widgetQuotaBarTitle(it, pinnedProvider = true, look = quotaBarFixtures()).startsWith("Claude") })
         assertTrue(widgetQuotaBarRowsFor(rows, "missing").isEmpty())
     }
 

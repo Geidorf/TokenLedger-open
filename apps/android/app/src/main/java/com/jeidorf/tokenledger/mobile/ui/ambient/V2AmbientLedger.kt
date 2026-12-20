@@ -48,6 +48,12 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.renderLabel
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * D5 墨水日报：等宽排版的全文本版面，无实心色块、无环形进度。
@@ -68,10 +74,14 @@ internal fun V2AmbientLedger(
         stats.summary.effectiveTokens,
         stats.summary.cachedTokens
     )
-    val series = remember(stats) { ambientRhythmSeries(stats.comparison, stats.trends) }
+    val rhythmLook = ResourceTextLookup(LocalContext.current.resources)
+    val series = remember(stats, rhythmLook) { ambientRhythmSeries(stats.comparison, stats.trends, rhythmLook) }
     val today = state.dailyQuote?.date ?: LocalDate.now()
-    val dateLabel = remember(today) {
-        today.format(DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日 EEEE", Locale.SIMPLIFIED_CHINESE))
+    // 模式串进资源、按配置 Locale 格式化（ADR-ARCH-286 的同一条做法）。
+    val datePattern = LocalContext.current.resources.getString(R.string.ambient_ledger_date_pattern)
+    val dateLocale = LocalConfiguration.current.locales[0]
+    val dateLabel = remember(today, datePattern, dateLocale) {
+        today.format(DateTimeFormatter.ofPattern(datePattern, dateLocale))
     }
     if (viewport.landscape) {
         V2AmbientLedgerLandscape(
@@ -96,7 +106,7 @@ internal fun V2AmbientLedger(
         // 报头
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "TOKENLEDGER 日报",
+                stringResource(R.string.ambient_ledger_title),
                 color = palette.text,
                 fontSize = AmbientFont.titleLarge,
                 fontWeight = FontWeight.Bold,
@@ -107,7 +117,7 @@ internal fun V2AmbientLedger(
             V2JeidorfWordmark(palette, compact = true)
         }
         Text(
-            "$dateLabel · ${state.query.range.label} · ${ambientCadenceLabel(profile)}",
+            "$dateLabel · ${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
             color = palette.muted,
             fontSize = AmbientFont.body,
             fontFamily = FontFamily.Monospace
@@ -120,7 +130,7 @@ internal fun V2AmbientLedger(
                 .fillMaxWidth()
                 .then(
                     if (onTokenDisplayModeChange != null) {
-                        Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                        Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources)
                     } else {
                         Modifier
                     }
@@ -138,7 +148,7 @@ internal fun V2AmbientLedger(
                 maxLines = 1
             )
             Text(
-                "${tokenDisplayMode.label} TOKEN",
+                "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} TOKEN",
                 color = palette.muted,
                 fontSize = AmbientFont.body,
                 fontFamily = FontFamily.Monospace,
@@ -148,7 +158,7 @@ internal fun V2AmbientLedger(
         V2AmbientMetricTriple(palette, stats, profile, Modifier.fillMaxWidth())
         V2LedgerRule(palette)
 
-        V2LedgerSectionTitle(palette, "同期对比")
+        V2LedgerSectionTitle(palette, stringResource(R.string.ambient_comparison_title))
         V2AmbientComparisonTable(palette, stats, Modifier.fillMaxWidth())
         V2LedgerRule(palette)
 
@@ -165,7 +175,7 @@ internal fun V2AmbientLedger(
             V2LedgerRule(palette)
         }
 
-        V2LedgerSectionTitle(palette, "额度")
+        V2LedgerSectionTitle(palette, stringResource(R.string.ambient_quota_label))
         V2AmbientQuotaBoard(
             palette = palette,
             state = state,
@@ -176,13 +186,19 @@ internal fun V2AmbientLedger(
         )
         V2LedgerRule(palette)
 
-        V2LedgerSectionTitle(palette, "12 周活跃度")
+        V2LedgerSectionTitle(palette, stringResource(R.string.ambient_activity_weeks_12))
         V2HeatmapChart(palette, stats.heatmap, Modifier.fillMaxWidth().height(78.dp), weeks = 12)
         V2LedgerRule(palette)
 
         V2AmbientFreshnessFooter(palette, state, profile, Modifier.fillMaxWidth())
 
         state.dailyQuote?.quote?.let { quote ->
+            // `semantics { }` 不是 composable（ADR-ARCH-272）。
+            val quoteA11y = LocalContext.current.resources.getString(
+                R.string.ambient_quote_a11y,
+                quote.text,
+                quote.source
+            )
             V2LedgerRule(palette)
             Text(
                 "「${quote.text}」",
@@ -192,10 +208,10 @@ internal fun V2AmbientLedger(
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "今日一句：${quote.text}，${quote.source}" }
+                    .semantics { contentDescription = quoteA11y }
             )
             Text(
-                "— ${quote.source}",
+                stringResource(R.string.ambient_quote_source_line, quote.source),
                 color = palette.muted,
                 fontSize = AmbientFont.body,
                 style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),
@@ -233,7 +249,7 @@ internal fun V2AmbientLedgerLandscape(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "TOKENLEDGER 日报",
+                stringResource(R.string.ambient_ledger_title),
                 color = palette.text,
                 fontSize = if (compact) AmbientFont.title else AmbientFont.titleLarge,
                 fontWeight = FontWeight.Bold,
@@ -242,7 +258,7 @@ internal fun V2AmbientLedgerLandscape(
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
             Text(
-                "$dateLabel · ${state.query.range.label} · ${ambientCadenceLabel(profile)}",
+                "$dateLabel · ${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
                 color = palette.muted,
                 fontSize = AmbientFont.small,
                 fontFamily = FontFamily.Monospace
@@ -264,7 +280,7 @@ internal fun V2AmbientLedgerLandscape(
                         .fillMaxWidth()
                         .then(
                             if (onTokenDisplayModeChange != null) {
-                                Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange)
+                                Modifier.tokenModeToggle(tokenDisplayMode, onTokenDisplayModeChange, LocalContext.current.resources)
                             } else {
                                 Modifier
                             }
@@ -282,7 +298,7 @@ internal fun V2AmbientLedgerLandscape(
                         maxLines = 1
                     )
                     Text(
-                        "${tokenDisplayMode.label} TOKEN",
+                        "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} TOKEN",
                         color = palette.muted,
                         fontSize = AmbientFont.small,
                         fontFamily = FontFamily.Monospace,
@@ -291,7 +307,7 @@ internal fun V2AmbientLedgerLandscape(
                 }
                 V2AmbientMetricTriple(palette, stats, profile, Modifier.fillMaxWidth())
                 V2LedgerRule(palette)
-                V2LedgerSectionTitle(palette, "同期对比")
+                V2LedgerSectionTitle(palette, stringResource(R.string.ambient_comparison_title))
                 V2AmbientComparisonTable(palette, stats, Modifier.fillMaxWidth())
                 if (series.hasData) {
                     V2LedgerRule(palette)
@@ -313,7 +329,7 @@ internal fun V2AmbientLedgerLandscape(
                 Modifier.fillMaxHeight().weight(1.05f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                V2LedgerSectionTitle(palette, "额度")
+                V2LedgerSectionTitle(palette, stringResource(R.string.ambient_quota_label))
                 V2AmbientQuotaBoard(
                     palette = palette,
                     state = state,
@@ -330,7 +346,7 @@ internal fun V2AmbientLedgerLandscape(
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)
         ) {
             Column(Modifier.fillMaxHeight().weight(1.15f)) {
-                V2LedgerSectionTitle(palette, "12 周活跃度")
+                V2LedgerSectionTitle(palette, stringResource(R.string.ambient_activity_weeks_12))
                 Spacer(Modifier.height(4.dp))
                 V2HeatmapChart(
                     palette,
@@ -340,11 +356,17 @@ internal fun V2AmbientLedgerLandscape(
                 )
             }
             Spacer(Modifier.width(1.dp).fillMaxHeight().background(palette.divider))
+            // `semantics { }` 不是 composable（ADR-ARCH-272）。
+            val quoteA11y = LocalContext.current.resources.getString(
+                R.string.ambient_quote_a11y,
+                quote.text,
+                quote.source
+            )
             Column(
                 Modifier.fillMaxHeight().weight(1.05f)
-                    .semantics { contentDescription = "今日一句：${quote.text}，${quote.source}" }
+                    .semantics { contentDescription = quoteA11y }
             ) {
-                V2LedgerSectionTitle(palette, "今日一句")
+                V2LedgerSectionTitle(palette, stringResource(R.string.ambient_quote_title))
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "「${quote.text}」",
@@ -357,7 +379,7 @@ internal fun V2AmbientLedgerLandscape(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    "— ${quote.source}",
+                    stringResource(R.string.ambient_quote_source_line, quote.source),
                     color = palette.muted,
                     fontSize = AmbientFont.small,
                     fontFamily = FontFamily.Monospace,

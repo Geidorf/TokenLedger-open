@@ -17,14 +17,27 @@
      need no guard of their own.
 
    Durations and curves come from tokens.css:
-     --motion-press 90ms · --motion-hover 160ms · --motion-indicator 360ms ·
-     --motion-enter 420ms · --motion-stagger 40ms · --ease-out-expo/quart.
+     --motion-press 90ms · --motion-hover 120ms · --motion-pop 150ms ·
+     --motion-indicator/enter 200ms · --motion-modal 220ms ·
+     --motion-stagger 20ms · --ease-out-expo/quart.
    ========================================================================== */
 
 @keyframes tl-enter-up {
   from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0);
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Lighter entrance for nested panels, disclosures and inline feedback. */
+@keyframes tl-enter-subtle {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
   }
   to {
     opacity: 1;
@@ -38,6 +51,18 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+/* Confirmation icon settle (copy check, saved tick): subtle, no overshoot. */
+@keyframes tl-check-pop {
+  from {
+    opacity: 0.4;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -88,12 +113,6 @@
   }
 }
 
-@keyframes tl-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes tl-shimmer {
   from {
     background-position: 180% 0;
@@ -137,6 +156,7 @@
     box-shadow: var(--seg-shadow, var(--shadow-sm));
     opacity: var(--seg-opacity, 0);
     transform: translate3d(var(--seg-x, 0px), var(--seg-y, 0px), 0);
+    will-change: transform;
     pointer-events: none;
     transition:
       transform var(--motion-indicator) var(--ease-out-expo),
@@ -160,12 +180,13 @@
   }
 
   .tl-live-dot {
-    animation: tl-pulse-ring 1.8s var(--ease-out-quart) infinite;
+    animation: tl-pulse-ring var(--motion-live) var(--ease-out-quart) infinite;
   }
 
-  .tl-spin {
-    animation: tl-spin 0.9s linear infinite;
+  .tl-check-pop {
+    animation: tl-check-pop var(--motion-enter) var(--ease-out-expo) backwards;
   }
+
 }
 
 /* The one-time reveal (KPI rise, bar growth) belongs to page switches. A scope,

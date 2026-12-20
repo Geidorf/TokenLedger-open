@@ -5,6 +5,7 @@
 //! - 托盘面板：网关（模型接入总开关，面板里只能打开；关闭要去主窗口检查 Agent）、后台同步、后台扫描三个开关。挂件窗口只拿到这两条命令，
 //!   拿不到通用 `save_settings`，也读不到任何密钥、地址或账号。
 
+use crate::poisoned_lock;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use chrono::{DateTime, Utc};
@@ -44,9 +45,7 @@ pub(crate) fn install_tray_refresher(app: tauri::AppHandle) {
 pub(crate) fn record_local_quota(providers: &[QuotaProviderEnvelope]) {
     let now = Utc::now();
     let changed = {
-        let mut guard = quota_cache()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = poisoned_lock::lock(quota_cache());
         let before = tightest_quota(&guard, now);
         *guard = providers.to_vec();
         before != tightest_quota(&guard, now)
@@ -117,9 +116,7 @@ pub fn tightest_quota(
 }
 
 pub(crate) fn current_tightest_quota() -> Option<TightestQuota> {
-    let guard = quota_cache()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let guard = poisoned_lock::lock(quota_cache());
     tightest_quota(&guard, Utc::now())
 }
 
@@ -192,9 +189,7 @@ impl PanelToggle {
 }
 
 fn store_settings(state: &Mutex<AppSettings>, saved: &AppSettings) {
-    let mut guard = state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut guard = poisoned_lock::lock(state);
     guard.model_access_enabled = saved.model_access_enabled;
     guard.background_scan_paused = saved.background_scan_paused;
     guard.background_sync_paused = saved.background_sync_paused;

@@ -17,7 +17,7 @@
 .session-analysis-drawer[open] {
   display: flex;
   flex-direction: column;
-  animation: tl-session-enter 260ms var(--ease-out-expo) backwards;
+  animation: tl-session-enter var(--motion-modal) var(--ease-out-expo) backwards;
 }
 .session-analysis-drawer::backdrop {
   background: var(--color-bg-scrim);

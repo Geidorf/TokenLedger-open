@@ -4,6 +4,7 @@
 //! the passphrase only in the keychain. Off by default. Only files this
 //! schedule wrote (`TokenLedger-auto-*.tlbackup`) are ever pruned.
 
+use crate::poisoned_lock;
 use std::fs;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
@@ -27,9 +28,7 @@ const MAX_KEEP: u32 = 60;
 static CONFIG_LOCK: Mutex<()> = Mutex::new(());
 
 fn config_lock() -> MutexGuard<'static, ()> {
-    CONFIG_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    poisoned_lock::lock(&CONFIG_LOCK)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -100,7 +99,7 @@ pub fn load(app: &AppContext) -> AutoConfig {
 
 fn store(app: &AppContext, config: &AutoConfig) -> Result<(), String> {
     let body = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
-    crate::quota::write_private_app_data_file(app.app_data_dir(), CONFIG_FILE, &body)
+    crate::private_app_data::write_private_app_data_file(app.app_data_dir(), CONFIG_FILE, &body)
 }
 
 fn due_at(config: &AutoConfig) -> Option<DateTime<Utc>> {

@@ -143,7 +143,6 @@ pub fn write(db_path: &std::path::Path, key: &CacheKey, data: &Value) {
 /// Part of the public cache API; reserved for the next sync pipeline that
 /// will wire it to `sync_to_supabase`. Not yet referenced from the call
 /// site, hence the allow attribute.
-#[allow(dead_code)]
 pub fn invalidate_all(db_path: &std::path::Path) {
     if let Ok(conn) = open(db_path) {
         let _ = conn.execute("DELETE FROM local_stats_cache", []);

@@ -1,4 +1,4 @@
-import { formatCacheNetSavedUsd } from '../utils/cacheSavingsDisplay';
+import { formatCacheNetSavedUsd } from '../utils/cacheDisplay';
 import { Activity, ArrowDownRight, ArrowUpRight, Banknote, MessagesSquare, Minus, Repeat2 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { ComparisonDeltaMetric, DataScope, RangeKey, StatsData, Summary, UsageComparison } from '../types';
@@ -14,6 +14,12 @@ import { AnimatedNumber } from './AnimatedNumber';
 import { CostHelpButton } from './CostHelpButton';
 
 import { calculateIoRatio } from '../utils/workbuddyAnalytics';
+import {
+  baselineMissing,
+  describeMetricChange,
+  incomparableChange,
+  type MetricChange,
+} from '../utils/metricChange';
 
 interface MetricsGridProps {
   summary: Summary;
@@ -31,19 +37,6 @@ interface MetricsGridProps {
   range?: RangeKey;
   /** 数据作用域：云端上期记录与 Token 均为 0 时无法证明真实为 0，只写“基线缺失”。 */
   scope?: DataScope;
-}
-
-/** KPI 卡上的同期变化：中性色、箭头加正负号，不用红绿表达好坏（T10.154 / T10.156 草案）。 */
-export interface MetricChange {
-  direction: 'up' | 'down' | 'flat' | null;
-  /** 主文字：`+12%`、`新增`、`持平`、`基线缺失`。 */
-  headline: string;
-  /** 绝对变化：`+1.2M`、`−$3.20`；没有意义时为 null。 */
-  absolute: string | null;
-  /** 对比口径：`较上周同期` 等。 */
-  period: string;
-  /** 读屏与悬停用的完整句子。 */
-  description: string;
 }
 
 interface MetricCard {
@@ -80,77 +73,6 @@ const COMPARISON_PERIOD_LABELS = localized<UsageComparison['window']['kind']>({
   monthOverMonth: 'metrics.vs.lastMonth',
   periodOverPeriod: 'metrics.vs.previousRange',
 });
-
-/** 差值带符号，负号用 U+2212（T10.154 §4.1：差值带符号、不带 ≈）。 */
-function signed(value: number, format: (absolute: number) => string): string {
-  return `${value > 0 ? '+' : '−'}${format(Math.abs(value))}`;
-}
-
-/** |百分比| ≥ 10 取整，否则保留 1 位小数；正负号总是显示。 */
-export function formatChangePercent(percent: number): string {
-  const magnitude = Math.abs(percent);
-  const text = magnitude >= 10 ? String(Math.round(magnitude)) : magnitude.toFixed(1);
-  return `${percent > 0 ? '+' : '−'}${text}%`;
-}
-
-/**
- * 把一项同期差值变成 KPI 文案。上期为 0 时只写“新增”或“持平”，从不给百分比
- * （既不写 0%，也不写 ∞）；变化小于 0.05% 时写“持平”。
- */
-export function describeMetricChange(
-  delta: Pick<ComparisonDeltaMetric, 'absolute' | 'percent' | 'direction'>,
-  formatAbsolute: (absolute: number) => string,
-  period: string,
-  subject: string,
-): MetricChange {
-  // Runtime comparison fields can be unavailable even when the main total is
-  // known. Never turn a missing/non-finite difference into a proven zero.
-  if (!Number.isFinite(delta.absolute) || !['up', 'down', 'flat', 'new'].includes(delta.direction)) {
-    return incomparableChange(period, subject, t('metrics.changeUnavailable'));
-  }
-  const absolute = delta.absolute;
-  if (delta.direction === 'new') {
-    const text = absolute > 0 ? signed(absolute, formatAbsolute) : null;
-    return {
-      direction: 'up',
-      headline: t('metrics.new'),
-      absolute: text,
-      period,
-      description: text ? t('metrics.newDescAmount', { subject, period, amount: text }) : t('metrics.newDesc', { subject, period }),
-    };
-  }
-  const percent = typeof delta.percent === 'number' && Number.isFinite(delta.percent) ? delta.percent : null;
-  if (delta.direction === 'flat' || absolute === 0 || (percent !== null && Math.abs(percent) < 0.05)) {
-    return { direction: 'flat', headline: t('metrics.flat'), absolute: null, period, description: t('metrics.flatDesc', { subject, period }) };
-  }
-  const direction = absolute > 0 ? 'up' : 'down';
-  const absoluteText = signed(absolute, formatAbsolute);
-  if (percent === null) {
-    return { direction, headline: absoluteText, absolute: null, period, description: t('metrics.absoluteDesc', { subject, period, amount: absoluteText }) };
-  }
-  const percentText = formatChangePercent(percent);
-  return {
-    direction,
-    headline: percentText,
-    absolute: absoluteText,
-    period,
-    description: t(direction === 'up' ? 'metrics.upDesc' : 'metrics.downDesc', { subject, period, pct: percentText.slice(1), amount: absoluteText }),
-  };
-}
-
-function incomparableChange(period: string, subject: string, reason: string): MetricChange {
-  return { direction: null, headline: t('metrics.notComparable'), absolute: null, period, description: t('metrics.notComparableDesc', { subject, period, reason }) };
-}
-
-function baselineMissing(period: string, subject: string): MetricChange {
-  return {
-    direction: null,
-    headline: t('trend.baselineMissing'),
-    absolute: null,
-    period,
-    description: t('metrics.baselineMissingDesc', { subject }),
-  };
-}
 
 /** 上期缓存必须与卡片主值同一种口径（读取量或合计量）才可比较。 */
 function cacheDelta(
@@ -310,7 +232,7 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
       format: formatWholeTokens,
       sub: cache.kind === 'split'
         ? (provenCacheSavings !== null
-          ? `${t('metrics.cacheNetSaved', { amount: formatCacheNetSavedUsd(provenCacheSavings) })}${cacheSavings && (cacheSavings.fallbackPricedReadTokens > 0 || cacheSavings.fallbackPricedWriteTokens > 0) ? t('metrics.fallbackPriced') : ''}`
+          ? `${t('metrics.cacheNetSaved', { amount: formatCacheNetSavedUsd(provenCacheSavings, t('logs.summary.unavailable')) })}${cacheSavings && (cacheSavings.fallbackPricedReadTokens > 0 || cacheSavings.fallbackPricedWriteTokens > 0) ? t('metrics.fallbackPriced') : ''}`
           : t('metrics.cacheNetSavedUnavailable'))
         : t('metrics.cacheTotalOnly'),
       subTitle: cache.kind === 'split' && provenCacheSavings !== null

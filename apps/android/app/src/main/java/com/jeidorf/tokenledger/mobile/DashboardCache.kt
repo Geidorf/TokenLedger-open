@@ -2,21 +2,33 @@ package com.jeidorf.tokenledger.mobile
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.KeyStore
 import java.security.MessageDigest
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * 由「谁 + 查什么 + 哪个时区 + 哪个实体」四元组构造缓存键。
+ *
+ * `CalendarHeatmapRequestKey.cacheKey()` 与 `DashboardRequestKey.cacheKey()` 此前各写一份
+ * 逐字相同的五参数调用。两个请求键是不同的类型（前者多一个 `sourceQuery`），
+ * 但「缓存键由这四个字段决定」是同一件事——缓存键一旦漂开，
+ * 同一个响应会被当成两份（或读不到），而读不到只会表现为「偶发重新加载」。
+ */
+internal fun dashboardCacheKeyOf(
+    userId: String,
+    query: DashboardQuery,
+    timezoneId: String,
+    entity: DashboardEntity?
+): DashboardCacheKey = DashboardCacheKey.from(
+    userId = userId,
+    query = query,
+    timezoneId = timezoneId,
+    entity = entity
+)
 
 internal data class DashboardCacheKey(
     val userId: String,
@@ -226,29 +238,11 @@ internal class DashboardCache internal constructor(
         return ENTRY_PREFIX + digest
     }
 
-    private fun encrypt(preferenceKey: String, plaintext: String): String {
-        testCipher?.let { return it.encrypt(preferenceKey, plaintext) }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-        cipher.updateAAD(preferenceKey.toByteArray(Charsets.UTF_8))
-        val payload = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
-        return Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "." +
-            Base64.encodeToString(payload, Base64.NO_WRAP)
-    }
+    private fun encrypt(preferenceKey: String, plaintext: String): String =
+        testCipher?.encrypt(preferenceKey, plaintext) ?: envelope.encrypt(preferenceKey, plaintext)
 
-    private fun decrypt(preferenceKey: String, encrypted: String): String {
-        testCipher?.let { return it.decrypt(preferenceKey, encrypted) }
-        val parts = encrypted.split('.', limit = 2)
-        require(parts.size == 2) { "Invalid dashboard cache envelope" }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            getOrCreateSecretKey(),
-            GCMParameterSpec(GCM_TAG_BITS, Base64.decode(parts[0], Base64.NO_WRAP))
-        )
-        cipher.updateAAD(preferenceKey.toByteArray(Charsets.UTF_8))
-        return String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
-    }
+    private fun decrypt(preferenceKey: String, encrypted: String): String =
+        testCipher?.decrypt(preferenceKey, encrypted) ?: envelope.decrypt(preferenceKey, encrypted)
 
     private fun pruneOldEntries() {
         val entries = prefs.all.mapNotNull { (preferenceKey, value) ->
@@ -267,33 +261,13 @@ internal class DashboardCache internal constructor(
         editor.commit()
     }
 
-    private fun getOrCreateSecretKey(): SecretKey = synchronized(KEY_LOCK) {
-        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-        if (existing != null) return@synchronized existing.secretKey
-
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setRandomizedEncryptionRequired(true)
-            .build()
-        generator.init(spec)
-        generator.generateKey()
-    }
+    private val envelope = AesGcmPreferenceCipher(KEY_ALIAS, "dashboard cache")
 
     private companion object {
         const val PREFS_NAME = "tokenledger_dashboard_cache"
         const val ENTRY_PREFIX = "snapshot_"
         const val MAX_ENTRIES = 24
-        const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "tokenledger_dashboard_cache_key"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val GCM_TAG_BITS = 128
-        val KEY_LOCK = Any()
         val OPERATION_MUTEX = Mutex()
     }
 }
@@ -419,7 +393,7 @@ internal object DashboardSnapshotJson {
     }
 
     private fun statsToJson(stats: StatsData): JSONObject = JSONObject()
-        .put("summary", summaryToJson(stats.summary))
+        .put("summary", StatsJson.summaryToJson(stats.summary))
         .put("tools", JSONObject().apply {
             stats.tools.forEach { (key, value) -> put(key, toolToJson(value)) }
         })
@@ -431,7 +405,7 @@ internal object DashboardSnapshotJson {
         })
         .put("heatmap", longMapToJson(stats.heatmap))
         .put("history", JSONArray().apply {
-            stats.history.forEach { item -> put(historyToJson(item)) }
+            stats.history.forEach { item -> put(StatsJson.historyToJson(item)) }
         })
         .put("machines", JSONArray().apply {
             stats.machines.forEach { machine -> put(machine) }
@@ -454,25 +428,6 @@ internal object DashboardSnapshotJson {
             stats.entityDashboard?.let(StatsJson::entityDashboardToJson) ?: JSONObject.NULL
         )
         .put("capabilities", StatsJson.capabilitiesToJson(stats.capabilities))
-
-    private fun summaryToJson(summary: Summary): JSONObject = JSONObject()
-        .put("totalTokens", summary.totalTokens)
-        .put("inputTokens", summary.inputTokens)
-        .put("outputTokens", summary.outputTokens)
-        .put("cachedTokens", summary.cachedTokens)
-        .put("totalCost", summary.totalCost)
-        .put("totalRequests", summary.totalRequests)
-        .put("avgTokensPerReq", summary.avgTokensPerReq)
-        .apply {
-            // 未知一律不写键，而不是写 JSON null 或 0（修 D2：GLB-01 不可得不得存成 0）。
-            summary.cacheSavedUsd?.let { put("cacheSavedUsd", it) }
-            if (summary.cacheSplitKnown) {
-                put("cacheReadTokens", summary.cacheReadTokens)
-                put("cacheWriteTokens", summary.cacheWriteTokens)
-                // 与解析侧对称：只有拆分成立时才可能写出 cacheSavings。
-                summary.cacheSavings?.let { put("cacheSavings", StatsJson.cacheSavingsToJson(it)) }
-            }
-        }
 
     private fun toolToJson(tool: ToolStat): JSONObject = JSONObject()
         .put("name", tool.name)
@@ -510,20 +465,6 @@ internal object DashboardSnapshotJson {
             put("__requests", point.requests)
         }
 
-    private fun historyToJson(item: LogHistoryItem): JSONObject = JSONObject()
-        .put("id", item.id)
-        .put("tool", item.tool)
-        .put("model", item.model)
-        .put("inputTokens", item.inputTokens)
-        .put("outputTokens", item.outputTokens)
-        .put("cachedTokens", item.cachedTokens)
-        .put("cacheWriteTokens", item.cacheWriteTokens)
-        .put("cost", item.cost)
-        .put("timestamp", item.timestamp)
-        .put("sessionId", item.sessionId)
-        .put("machineId", item.machineId)
-        .put("requests", item.requests)
-
     private fun metaToJson(meta: StatsMeta): JSONObject = JSONObject()
         .putNullable("generatedAt", meta.generatedAt)
         .putNullable("lastRefreshedAt", meta.lastRefreshedAt)
@@ -552,9 +493,6 @@ internal object DashboardSnapshotJson {
     private fun longMapToJson(values: Map<String, Long>): JSONObject = JSONObject().apply {
         values.forEach { (key, value) -> put(key, value) }
     }
-
-    private fun JSONObject.putNullable(key: String, value: String?): JSONObject =
-        put(key, value ?: JSONObject.NULL)
 
     private fun JSONObject.putCompatibilityEcho(
         key: String,

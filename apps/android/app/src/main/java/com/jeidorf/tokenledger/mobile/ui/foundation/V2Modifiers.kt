@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import android.content.res.Resources
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,8 +29,12 @@ import androidx.compose.ui.semantics.stateDescription
 import com.jeidorf.tokenledger.mobile.LedgerEasing
 import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
+import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 离散对象（按钮、卡片、分段、图标按钮）的按压反馈：缩到 97%（§3.9 `PRESS`，桌面 `.tl-press`）。
@@ -142,12 +147,30 @@ internal fun nextTokenDisplayMode(current: TokenDisplayMode): TokenDisplayMode =
     TokenDisplayMode.All -> TokenDisplayMode.Effective
 }
 
+/**
+ * 口径切换开关：向 TalkBack 暴露 Switch 状态，点击即在两个口径间切换。
+ *
+ * 两个标签与 [TextLookup] 都由 `current` 与 `resources` 在这里推出——它们此前在 11 个调用点各写一遍
+ * （`LocalContext.current.resources`、`renderLabel(res)`、`nextTokenDisplayMode(current).renderLabel(res)`、
+ * `ResourceTextLookup(res)`）。少写或写错一处不会有任何测试红，只会在读屏时念错当前口径；
+ * 而这个开关存在的意义正是让读屏念对口径。
+ *
+ * 为什么是 `@Composable` 而不是纯 Modifier 扩展：ADR-ARCH-269 当初让它保持「拿不到 Resources」，
+ * 是为了不让写死的中文进到英文界面。现在资源由调用方以参数传入、文案全在 strings.xml，
+ * 那条约束已经由「文案不写死」满足，不需要再靠「扩展拿不到资源」来保证。
+ * 合成一个声明后，语义逻辑与取资源在同一处，改动只看一个函数。
+ */
+@Composable
 internal fun Modifier.tokenModeToggle(
     current: TokenDisplayMode,
     onChange: (TokenDisplayMode) -> Unit,
+    resources: Resources,
     displayedValue: String? = null
 ): Modifier {
     val next = nextTokenDisplayMode(current)
+    val look = ResourceTextLookup(resources)
+    val currentLabel = current.renderLabel(resources)
+    val nextLabel = next.renderLabel(resources)
     return toggleable(
         value = current == TokenDisplayMode.All,
         role = Role.Switch,
@@ -156,11 +179,11 @@ internal fun Modifier.tokenModeToggle(
         }
     ).semantics(mergeDescendants = displayedValue != null) {
         contentDescription = if (displayedValue == null) {
-            "${current.label} Token，双击切换为${next.label} Token"
+            look.text(R.string.token_toggle_hint, currentLabel, nextLabel)
         } else {
-            "${current.label} Token $displayedValue，双击切换为${next.label} Token"
+            look.text(R.string.token_toggle_hint_value, currentLabel, displayedValue, nextLabel)
         }
-        stateDescription = "当前为${current.label} Token"
-        onClick("切换为${next.label} Token", null)
+        stateDescription = look.text(R.string.token_toggle_state, currentLabel)
+        onClick(look.text(R.string.token_toggle_action, nextLabel), null)
     }
 }

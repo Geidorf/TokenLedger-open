@@ -1,6 +1,7 @@
-import { formatCacheNetSavedUsd } from './cacheSavingsDisplay';
+import { formatCacheNetSavedUsd } from './cacheDisplay';
+import { isCloudComparisonBaselineUnverified } from './comparisonBaseline';
 import type { ComparisonDeltaMetric, CustomDateRange, DataScope, ModelStat, RangeKey, StatsData, ToolStat, UsageComparison } from '../types';
-import { summaryEffectiveTokens } from '../types';
+import { effectiveTokenTotal, summaryEffectiveTokens } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens } from './format';
 import { estimatedCostNote } from './costCopy';
 import { buildRhythm, deriveInsightTimeContext, detectSpikes } from './insightRules';
@@ -9,7 +10,8 @@ import { resolveCacheBreakdown } from './cacheDisplay';
 import { modelCostDistribution, splitModelCacheRead } from './modelDistribution';
 import { rangeDisplayName } from './rangeDisplay';
 import { buildShareSummary, type ShareLayoutKey } from './shareSummary';
-import { DIGEST_STYLES, DIGEST_THEMES } from './reportTheme';
+import { DIGEST_THEMES } from './reportTheme';
+import { reportDocumentOpen } from './reportHtml';
 import { parseCacheSavings } from './contracts/statsQuery';
 
 export interface VisualDigestOptions {
@@ -44,22 +46,6 @@ function isNonNegativeFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
-/**
- * 云端基线未验证时的判定必须与看板逐位一致（复核修复 P1-2）：不能把「没有可信
- * 基线」当成「基线为 0」显示「新增」。本文件坚持零 React 依赖，不从
- * TrendPanel.tsx 导入，原样复刻同一条件；reportExport.test.ts 有一条对拍测试，
- * 用 TrendPanel 导出的同名函数核对两处结果不会静默分叉。本地 scope 的零基线是
- * 真零，不受此判定影响，继续显示「新增」。
- */
-export function isCloudComparisonBaselineUnverifiedLocal(
-  scope: DataScope,
-  comparison?: UsageComparison | null,
-): boolean {
-  return scope === 'cloud'
-    && !!comparison
-    && comparison.previous.summary.totalRequests === 0
-    && comparison.previous.summary.totalTokens === 0;
-}
 
 /**
  * 同期变化文案：只在有可信百分比或 new/flat 语义时给出结论，其余一律返回
@@ -113,7 +99,7 @@ function assertExportableSummary(stats: StatsData): void {
       throw new Error(`统计数据不完整：summary.${key} 不可用于导出`);
     }
   }
-  if (!Number.isFinite(summary.inputTokens + summary.outputTokens + summary.cachedTokens)) {
+  if (!Number.isFinite(effectiveTokenTotal(summary.inputTokens, summary.outputTokens) + summary.cachedTokens)) {
     throw new Error('统计数据不完整：Token 合计超出可导出范围');
   }
 }
@@ -140,7 +126,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   const cacheSavedUsd = cacheEfficiency.kind === 'split' ? cacheEfficiency.totalSavedUsd : null;
   const cacheSavings = parseCacheSavings(summary.cacheSavings, summary);
   const cacheNetText = cacheSavings
-    ? (hideCosts ? '费用已隐藏' : `缓存净节省 ${formatCacheNetSavedUsd(cacheSavings.netSavedUsd)}${cacheSavings.netSavedUsd < 0 ? '（写入溢价高于读取节省）' : ''}`)
+    ? (hideCosts ? '费用已隐藏' : `缓存净节省 ${formatCacheNetSavedUsd(cacheSavings.netSavedUsd, '不可得')}${cacheSavings.netSavedUsd < 0 ? '（写入溢价高于读取节省）' : ''}`)
     : '缓存净节省不可得';
   const cacheBreakdownText = cacheSavings
     ? (hideCosts ? '费用已隐藏' : `缓存读取节省 ${formatEstimatedUsd(cacheSavings.readSavedUsd)} · 缓存写入溢价 ${formatEstimatedUsd(cacheSavings.writePremiumUsd)} · ${cacheNetText}（各项分别四舍五入，合计可能相差 $0.01）${cacheSavings.fallbackPricedReadTokens + cacheSavings.fallbackPricedWriteTokens > 0 ? `（含兜底单价 · 读取 ${formatTokens(cacheSavings.fallbackPricedReadTokens)} / 写入 ${formatTokens(cacheSavings.fallbackPricedWriteTokens)} Token）` : ''}`)
@@ -153,7 +139,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   const expectedKinds: Partial<Record<RangeKey, UsageComparison['window']['kind']>> = { today: 'dayOverDay', week: 'weekOverWeek', month: 'monthOverMonth', custom: 'periodOverPeriod' };
   const expectedKind = expectedKinds[range];
   const comparison = stats.comparison?.window.kind === expectedKind ? stats.comparison : null;
-  const baselineUnverified = isCloudComparisonBaselineUnverifiedLocal(scope, comparison);
+  const baselineUnverified = isCloudComparisonBaselineUnverified(scope, comparison);
   const tokenDeltaText = describePeriodDelta(comparison?.delta.tokens, baselineUnverified);
   const requestDeltaText = describePeriodDelta(comparison?.delta.requests, baselineUnverified);
   const costKnown = comparison && isNonNegativeFinite(comparison.current.summary.totalCost) && isNonNegativeFinite(comparison.previous.summary.totalCost);
@@ -181,7 +167,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   ).join('；');
 
   const toolRows = topTools.map((tool) => {
-    const eff = isNonNegativeFinite(tool.input) && isNonNegativeFinite(tool.output) && Number.isFinite(tool.input + tool.output) ? tool.input + tool.output : null;
+    const eff = isNonNegativeFinite(tool.input) && isNonNegativeFinite(tool.output) && Number.isFinite(effectiveTokenTotal(tool.input, tool.output)) ? effectiveTokenTotal(tool.input, tool.output) : null;
     const sharePercent = effective > 0 && eff !== null ? Math.min(100, Math.round((eff / effective) * 1000) / 10) : null;
     const barWidth = sharePercent === null ? 0 : Math.min(100, Math.max(0, sharePercent));
     // 工具费用列（审计 Q11）：直接读 tools[].cost，不重算。已知金额受“隐藏金额”
@@ -261,18 +247,11 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
     `;
   }).join('');
 
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TokenLedger 消耗分析简报 - ${escapeHtml(rangeName)}</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-  <meta name="color-scheme" content="light">
-  <style>:root { --paper: ${theme.paper}; --text: ${theme.ink}; --accent: ${theme.accent}; --cover: ${theme.cover}; --cover-ink: ${theme.coverInk}; }
-${DIGEST_STYLES}</style>
-</head>
-<body data-layout="${layout}">
+  return `${reportDocumentOpen({
+    title: `TokenLedger 消耗分析简报 - ${escapeHtml(rangeName)}`,
+    rootVariables: `--paper: ${theme.paper}; --text: ${theme.ink}; --accent: ${theme.accent}; --cover: ${theme.cover}; --cover-ink: ${theme.coverInk};`,
+    layout,
+  })}
   <div class="report-container">
     <div class="file-note"><span>OFFLINE EDITION / ${theme.name}</span><span>单文件简报 · 可离线阅读</span></div>
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Bell, Pencil, Plus, Smartphone, Trash2, Wallet } from 'lucide-react';
 import {
   BUDGET_METRICS,
@@ -12,17 +12,15 @@ import {
   MAX_BUDGET_RULES,
   newBudgetRuleId,
   OFF_PHONE_SYNC,
-  useBudgetSettings,
-  useBudgetStatus,
   type BudgetMetric,
   type BudgetPeriod,
   type BudgetRule,
   type BudgetScopeKind,
   type BudgetStatus,
-  type PhoneSyncStatus,
-} from '../../hooks/useBudget';
-import { formatEstimatedUsd, formatTokens } from '../../utils/format';
+} from '../../utils/contracts/budget';
+import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
 import { toolDisplayName } from '../../utils/toolDisplayName';
+import { budgetReading, budgetRuleTitle, phoneSyncHint } from '../../utils/budgetDisplay';
 import {
   SettingsActionRow,
   SettingsCard,
@@ -30,10 +28,11 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsToggleRow,
+  useInlineDeleteConfirm,
 } from './SettingsPrimitives';
 import { AlertWebhookCard } from './AlertWebhookCard';
 import '../../styles/budget.css';
-import { getLang, localized, t, useLang } from '../../i18n';
+import { localized, t, useLang } from '../../i18n';
 
 interface Draft {
   id: string | null;
@@ -54,55 +53,6 @@ const EMPTY_DRAFT: Draft = {
   limit: '',
   warnPercent: 80,
 };
-
-export function budgetScopeName(rule: Pick<BudgetRule, 'scopeKind' | 'scopeId'>): string {
-  if (rule.scopeKind === 'all') return BUDGET_SCOPE_LABELS.all;
-  const name = rule.scopeKind === 'tool' ? toolDisplayName(rule.scopeId) : rule.scopeId;
-  return `${BUDGET_SCOPE_LABELS[rule.scopeKind]} · ${name}`;
-}
-
-/** 「同步到手机」开关下面的说明：开着时说清现在有没有送到云端。 */
-export function phoneSyncHint(enabled: boolean, status: PhoneSyncStatus): string {
-  const base = t('budget.phone.base');
-  if (!enabled) return base;
-  switch (status.state) {
-    case 'ok':
-      return status.lastPublishedAt
-        ? t('budget.phone.okAt', { time: new Date(status.lastPublishedAt).toLocaleTimeString(getLang() === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' }) })
-        : t('budget.phone.ok');
-    case 'signed-out':
-      return t('budget.phone.signedOut');
-    case 'not-deployed':
-      return t('budget.phone.notDeployed');
-    case 'error':
-      return t('budget.phone.error', { error: status.error ?? t('budget.phone.errorUnknown') });
-    default:
-      return t('budget.phone.pending');
-  }
-}
-
-export function budgetRuleTitle(rule: BudgetRule): string {
-  return `${BUDGET_PERIOD_LABELS[rule.period]} · ${budgetScopeName(rule)} · ${BUDGET_METRIC_LABELS[rule.metric]}`;
-}
-
-function formatAmount(metric: BudgetMetric, value: number | null): string {
-  return metric === 'cost' ? formatEstimatedUsd(value) : formatTokens(value);
-}
-
-/** 读数文案：已用 / 上限 · 百分比；读不到时说明原因，不当成 0。 */
-export function budgetReading(rule: BudgetRule, status: BudgetStatus | undefined, uncappedPercent = false): string {
-  if (!rule.enabled) return t('budget.reading.disabled', { limit: formatAmount(rule.metric, rule.limit) });
-  if (!status) return t('budget.reading.loading', { limit: formatAmount(rule.metric, rule.limit) });
-  if (status.level === 'unavailable' || status.used === null) {
-    const reason = rule.scopeKind === 'provider'
-      ? t('budget.reason.provider')
-      : rule.metric === 'cost' ? t('budget.reason.unpriced') : t('budget.reason.unreadable');
-    return t('budget.reading.unavailable', { limit: formatAmount(rule.metric, rule.limit), reason });
-  }
-  const percent = Math.floor(status.percent ?? 0);
-  const shown = percent > 999 && !uncappedPercent ? '>999%' : `${percent}%`;
-  return t('budget.reading.used', { used: formatAmount(rule.metric, status.used), limit: formatAmount(rule.metric, rule.limit), percent: shown });
-}
 
 const LEVEL_LABELS = localized<BudgetStatus['level']>({
   ok: 'budget.level.ok',
@@ -136,6 +86,9 @@ export function BudgetSection() {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [formError, setFormError] = useState('');
   const listId = useId();
+  const fallbackFocusRef = useRef<HTMLSelectElement | null>(null);
+  const ruleIds = useMemo(() => settings.rules.map((rule) => rule.id), [settings.rules]);
+  const deleteConfirm = useInlineDeleteConfirm(ruleIds, fallbackFocusRef);
   const disabled = !loaded || saving;
   const choices = report?.choices ?? EMPTY_BUDGET_CHOICES;
   const statusById = useMemo(
@@ -151,6 +104,7 @@ export function BudgetSection() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    deleteConfirm.dismiss();
     const limit = parseLimit(draft.metric, draft.limit);
     if (limit === null) {
       setFormError(draft.metric === 'tokens' ? t('budget.form.minTokens') : t('budget.form.positive'));
@@ -202,7 +156,7 @@ export function BudgetSection() {
             checked={settings.notify}
             disabled={disabled}
             busy={saving}
-            onChange={(notify) => void save({ ...settings, notify })}
+            onChange={(notify) => { deleteConfirm.dismiss(); void save({ ...settings, notify }); }}
           />
           <SettingsToggleRow
             label={t('budget.phone.label')}
@@ -211,7 +165,7 @@ export function BudgetSection() {
             checked={settings.syncToPhone}
             disabled={disabled}
             busy={saving}
-            onChange={(syncToPhone) => void save({ ...settings, syncToPhone })}
+            onChange={(syncToPhone) => { deleteConfirm.dismiss(); void save({ ...settings, syncToPhone }); }}
           />
           {error && <p className="settings-error" role="alert">{error}</p>}
         </SettingsGroup>
@@ -240,33 +194,64 @@ export function BudgetSection() {
                   {rule.enabled && status && <strong className="budget-rule-level">{LEVEL_LABELS[status.level]}</strong>}
                   <div className="settings-inline-actions">
                     <button
+                      ref={deleteConfirm.bindRowFocus(rule.id)}
                       type="button"
                       className="secondary-inline"
                       aria-pressed={rule.enabled}
                       disabled={disabled}
-                      onClick={() => void save({
-                        ...settings,
-                        rules: settings.rules.map((item) => (item.id === rule.id ? { ...item, enabled: !item.enabled } : item)),
-                      })}
+                      onClick={() => {
+                        deleteConfirm.dismiss();
+                        void save({
+                          ...settings,
+                          rules: settings.rules.map((item) => (item.id === rule.id ? { ...item, enabled: !item.enabled } : item)),
+                        });
+                      }}
                     >
                       {rule.enabled ? t('budget.disable') : t('budget.enable')}
                     </button>
-                    <button type="button" className="secondary-inline" disabled={disabled} onClick={() => edit(rule)} aria-label={t('budget.editAria', { title })} title={t('budget.edit')}>
+                    <button type="button" className="secondary-inline" disabled={disabled} onClick={() => { deleteConfirm.dismiss(); edit(rule); }} aria-label={t('budget.editAria', { title })} title={t('budget.edit')}>
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      className="secondary-inline"
-                      disabled={disabled}
-                      aria-label={t('budget.deleteAria', { title })}
-                      title={t('budget.delete')}
-                      onClick={() => {
-                        if (draft.id === rule.id) setDraft(EMPTY_DRAFT);
-                        void save({ ...settings, rules: settings.rules.filter((item) => item.id !== rule.id) });
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                    {deleteConfirm.confirmId === rule.id ? (
+                      <span className="settings-inline-confirm" {...deleteConfirm.confirmGroupProps(rule.id)}>
+                        <button
+                          type="button"
+                          className="danger-inline"
+                          disabled={disabled}
+                          aria-label={t('budget.deleteConfirmAria', { title })}
+                          onClick={() => {
+                            if (draft.id === rule.id) setDraft(EMPTY_DRAFT);
+                            void deleteConfirm.confirm(rule.id, () => save({
+                              ...settings,
+                              rules: settings.rules.filter((item) => item.id !== rule.id),
+                            }));
+                          }}
+                        >
+                          {t('budget.deleteConfirm')}
+                        </button>
+                        <button
+                          ref={deleteConfirm.cancelRef}
+                          type="button"
+                          className="ghost-inline"
+                          disabled={disabled}
+                          onClick={() => deleteConfirm.cancel(rule.id)}
+                        >
+                          {t('ui.cancel')}
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        ref={deleteConfirm.bindTrigger(rule.id)}
+                        type="button"
+                        className="secondary-inline"
+                        disabled={disabled}
+                        aria-label={t('budget.deleteAria', { title })}
+                        title={t('budget.delete')}
+                        onClick={() => deleteConfirm.request(rule.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 </SettingsRow>
                 <div
@@ -277,7 +262,7 @@ export function BudgetSection() {
                   aria-valuemax={100}
                   aria-valuenow={Math.round(percent)}
                 >
-                  <span style={{ width: `${percent}%` }} />
+                  <span style={{ transform: `scaleX(${percent / 100})` }} />
                 </div>
               </div>
             );
@@ -292,6 +277,7 @@ export function BudgetSection() {
             <SettingsRow label={t('budget.form.scopeLabel')} hint={t('budget.form.scopeHint')} icon={Plus} wideControl>
               <div className="budget-form-fields">
                 <select
+                  ref={fallbackFocusRef}
                   className="settings-select"
                   aria-label={t('budget.form.periodAria')}
                   value={draft.period}

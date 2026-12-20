@@ -1,11 +1,11 @@
 import type { BehaviorAnalysisResponse, DataScope, QuotaProviderEnvelope, QuotaWindowSnapshot, StatsData, ToolStat } from '../types';
-import { summaryEffectiveTokens } from '../types';
-import type { BudgetRule, BudgetLevel } from '../hooks/useBudget';
-import { summaryCacheReuse } from '../components/usage/usageSummary';
+import { effectiveTokenTotal, summaryCacheReuse, summaryEffectiveTokens } from '../types';
+import type { BudgetRule, BudgetLevel } from './contracts/budget';
 import { toolDisplayName } from './toolDisplayName';
 import { validateQuotaProviderEnvelopeStructure } from './contracts/quota';
 import { providerDisplayName, quotaLevel, readQuotaWindow, type QuotaLevel } from './quotaOverview';
 import { t, type Lang } from '../i18n';
+import { finite } from './contracts/numeric';
 
 /**
  * 周报 / 月报：把一个已经结束（或进行中）的日历周、日历月和紧挨着的上一期并排汇总。
@@ -157,9 +157,6 @@ export type ReportDelta =
   | { kind: 'missing' }
   | { kind: 'unavailable' };
 
-function finite(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
 
 export function compareValues(current: number | null, previous: number | null): ReportDelta {
   if (current === null || previous === null) return { kind: 'unavailable' };
@@ -308,7 +305,7 @@ function totalsFor(stats: StatsData, start: string, end: string): ReportTotals {
 type BreakdownSource = Pick<ToolStat, 'name' | 'requests'> & { input?: number; output?: number; cost?: number };
 
 function rowTokens(row: { input?: number; output?: number }): number | null {
-  return finite(row.input) && row.input >= 0 && finite(row.output) && row.output >= 0 ? row.input + row.output : null;
+  return finite(row.input) && row.input >= 0 && finite(row.output) && row.output >= 0 ? effectiveTokenTotal(row.input, row.output) : null;
 }
 
 function breakdown(

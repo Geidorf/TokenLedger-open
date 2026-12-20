@@ -10,6 +10,7 @@ import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaRemainingFraction
 import com.jeidorf.tokenledger.mobile.ui.quota.v2RelativeReset
 import com.jeidorf.tokenledger.mobile.ui.quota.v2SeverityColor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -19,6 +20,7 @@ import java.time.Instant
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 /**
  * Adversarial Challenger Stress Test Suite for Milestone 3:
@@ -141,32 +143,28 @@ class Milestone3DenoisingChallengerStressTest {
     fun verifyMissingAndCorruptResetDatesResilience() {
         val now = Instant.parse("2026-09-16T12:00:00Z")
 
-        // Null reset date -> returns "未知"
-        assertEquals("未知", v2RelativeReset(null, now))
-
-        // Empty reset date -> returns "未知"
-        assertEquals("未知", v2RelativeReset("", now))
-        assertEquals("未知", v2RelativeReset("   ", now))
-
-        // Malformed reset date -> returns "未知"
-        assertEquals("未知", v2RelativeReset("not-a-timestamp", now))
-        assertEquals("未知", v2RelativeReset("2026-99-99T99:99:99Z", now))
+        // ADR-ARCH-258：解析不出来时返回 null（「未知」由调用点从资源取），与 0 分钟区分开。
+        assertNull(v2RelativeReset(null, now, widgetFixtures()))
+        assertNull(v2RelativeReset("", now, widgetFixtures()))
+        assertNull(v2RelativeReset("   ", now, widgetFixtures()))
+        assertNull(v2RelativeReset("not-a-timestamp", now, widgetFixtures()))
+        assertNull(v2RelativeReset("2026-99-99T99:99:99Z", now, widgetFixtures()))
 
         // Elapsed reset date -> "已到期"
         val past = now.minus(Duration.ofMinutes(15)).toString()
-        assertEquals("已到期", v2RelativeReset(past, now))
+        assertEquals("已到期", v2RelativeReset(past, now, widgetFixtures()))
 
         // Minutes scale
         val in45m = now.plus(Duration.ofMinutes(45)).toString()
-        assertEquals("45 分钟后", v2RelativeReset(in45m, now))
+        assertEquals("45 分钟后", v2RelativeReset(in45m, now, widgetFixtures()))
 
         // Hours scale
         val in4h = now.plus(Duration.ofHours(4)).toString()
-        assertEquals("4 小时后", v2RelativeReset(in4h, now))
+        assertEquals("4 小时后", v2RelativeReset(in4h, now, widgetFixtures()))
 
         // Days scale
         val in3d = now.plus(Duration.ofDays(3)).toString()
-        assertEquals("3 天后", v2RelativeReset(in3d, now))
+        assertEquals("3 天后", v2RelativeReset(in3d, now, widgetFixtures()))
     }
 
     @Test
@@ -209,7 +207,7 @@ class Milestone3DenoisingChallengerStressTest {
 
         val presentation = quotaCardPresentation(envelope, Instant.parse("2026-09-16T12:00:00Z"), false)
         assertNotNull(presentation)
-        assertEquals("已更新", presentation.headline)
+        assertEquals(QuotaProviderHeadline.Updated, presentation.headline)
 
         // Verify model distribution handles extreme long model names
         val modelStat = ModelStat(

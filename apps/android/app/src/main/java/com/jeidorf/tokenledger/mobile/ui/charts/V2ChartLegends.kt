@@ -24,6 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.R
 
 @Composable
 internal fun V2HeatmapLegend(
@@ -46,7 +48,11 @@ internal fun V2HeatmapLegend(
             Text(highlightLabel, color = palette.muted, fontSize = LedgerFont.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.weight(1f))
         }
-        Text("少", color = palette.muted, fontSize = LedgerFont.caption)
+        Text(
+            LocalContext.current.resources.getString(R.string.chart_legend_less),
+            color = palette.muted,
+            fontSize = LedgerFont.caption
+        )
         Spacer(Modifier.width(4.dp))
         val blocks = listOf(
             palette.raised,
@@ -64,7 +70,11 @@ internal fun V2HeatmapLegend(
             )
         }
         Spacer(Modifier.width(4.dp))
-        Text("多", color = palette.muted, fontSize = LedgerFont.caption)
+        Text(
+            LocalContext.current.resources.getString(R.string.chart_legend_more),
+            color = palette.muted,
+            fontSize = LedgerFont.caption
+        )
     }
 }
 

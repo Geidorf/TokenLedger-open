@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.shareFixtures
 
 class SharePosterTest {
     private val generatedAt = Instant.parse("2026-07-15T04:41:00Z")
@@ -102,7 +103,7 @@ class SharePosterTest {
     fun summaryUsesEffectiveTokensAndOnlyShowsProvenComparison() {
         listOf(RangeKey.Today, RangeKey.Week, RangeKey.Month).forEach { range ->
             val stats = requireNotNull(ledgerSnapshotFixture(range).data)
-            val result = buildShareSummary(stats, range, costMasked = false, generatedAt)
+            val result = buildShareSummary(stats, range, costMasked = false, generatedAt, look = shareFixtures())
 
             assertEquals(stats.summary.inputTokens + stats.summary.outputTokens, result.effectiveTokens)
             assertEquals(stats.comparison?.delta?.tokens?.percent, result.deltaPercent)
@@ -112,7 +113,7 @@ class SharePosterTest {
 
         listOf(RangeKey.Year, RangeKey.All).forEach { range ->
             val stats = requireNotNull(ledgerSnapshotFixture(range).data)
-            val result = buildShareSummary(stats, range, costMasked = false, generatedAt)
+            val result = buildShareSummary(stats, range, costMasked = false, generatedAt, look = shareFixtures())
             assertNull(result.deltaPercent)
         }
     }
@@ -124,7 +125,7 @@ class SharePosterTest {
         // The fixture deliberately keeps the broad calendar independent from the comparison
         // window: the comparison has three active days while the heatmap has only two. A share
         // summary must follow the already-filtered window series instead of erasing one day.
-        val result = buildShareSummary(stats, RangeKey.Week, costMasked = false, generatedAt)
+        val result = buildShareSummary(stats, RangeKey.Week, costMasked = false, generatedAt, look = shareFixtures())
 
         assertEquals(3, result.activeDays)
         assertEquals(3, result.longestStreakDays)
@@ -205,7 +206,7 @@ class SharePosterTest {
             )
         )
 
-        val summary = buildShareSummary(custom, RangeKey.Custom, costMasked = false, generatedAt)
+        val summary = buildShareSummary(custom, RangeKey.Custom, costMasked = false, generatedAt, look = shareFixtures())
 
         assertEquals(listOf("22:00", "23:00"), summary.points.map { it.bucket })
         assertFalse(summary.points.last().inProgress)
@@ -215,8 +216,8 @@ class SharePosterTest {
     @Test
     fun allRangeUsesMilestoneCopyAndPrivacyProjectionHidesMoney() {
         val stats = requireNotNull(ledgerSnapshotFixture(RangeKey.All).data)
-        val publicSummary = buildShareSummary(stats, RangeKey.All, costMasked = false, generatedAt)
-        val maskedSummary = buildShareSummary(stats, RangeKey.All, costMasked = true, generatedAt)
+        val publicSummary = buildShareSummary(stats, RangeKey.All, costMasked = false, generatedAt, look = shareFixtures())
+        val maskedSummary = buildShareSummary(stats, RangeKey.All, costMasked = true, generatedAt, look = shareFixtures())
 
         assertEquals("AI 协作里程碑", maskedSummary.title)
         assertTrue(publicSummary.costCny != null)
@@ -253,7 +254,7 @@ class SharePosterTest {
         val source = requireNotNull(ledgerSnapshotFixture(RangeKey.Month).data)
         val stats = source.withDeclaredCacheSavings(source.summary.copy(cacheSavings = cacheSavingsFixture(3.5)))
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2)
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
 
         assertEquals(3.5 * 7.2, requireNotNull(result.netSavedCostCny), 1e-9)
     }
@@ -263,7 +264,7 @@ class SharePosterTest {
         val source = requireNotNull(ledgerSnapshotFixture(RangeKey.Month).data)
         val stats = source.withDeclaredCacheSavings(source.summary.copy(cacheSavings = cacheSavingsFixture(-1.2)))
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2)
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
 
         assertNull(result.netSavedCostCny)
     }
@@ -278,7 +279,7 @@ class SharePosterTest {
             source.summary.copy(cacheSavedUsd = 42.0, cacheSavings = null)
         )
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2)
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
 
         assertNull(result.netSavedCostCny)
     }
@@ -288,7 +289,7 @@ class SharePosterTest {
         val source = requireNotNull(ledgerSnapshotFixture(RangeKey.Month).data)
         val stats = source.withDeclaredCacheSavings(source.summary.copy(cacheSavings = cacheSavingsFixture(3.5)))
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = true, generatedAt, cnyExchangeRate = 7.2)
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = true, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
 
         assertNull(result.netSavedCostCny)
     }
@@ -301,7 +302,7 @@ class SharePosterTest {
         val source = requireNotNull(ledgerSnapshotFixture(RangeKey.Month).data)
         val stats = source.withDeclaredCacheSavings(source.summary.copy(cacheSavings = cacheSavingsFixture(0.0)))
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2)
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
 
         assertNull(result.netSavedCostCny)
     }
@@ -318,7 +319,7 @@ class SharePosterTest {
             )
         )
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2)
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
 
         assertNull(result.netSavedCostCny)
     }
@@ -333,7 +334,7 @@ class SharePosterTest {
             )
         )
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2)
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
 
         assertNull(result.netSavedCostCny)
     }
@@ -357,7 +358,7 @@ class SharePosterTest {
             capabilities = source.capabilities.copy(cacheSavings = false)
         )
 
-        val result = buildShareSummary(objectOnly, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2)
+        val result = buildShareSummary(objectOnly, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
 
         assertNull(result.netSavedCostCny)
     }
@@ -436,7 +437,7 @@ class SharePosterTest {
             trends = emptyList(),
             heatmap = emptyMap()
         )
-        val result = buildShareSummary(legacy, RangeKey.Month, costMasked = false, generatedAt)
+        val result = buildShareSummary(legacy, RangeKey.Month, costMasked = false, generatedAt, look = shareFixtures())
 
         assertNull(result.deltaPercent)
         assertNull(result.activeDays)
@@ -474,7 +475,7 @@ class SharePosterTest {
             comparison = comparison
         )
 
-        val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt)
+        val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt, look = shareFixtures())
 
         assertEquals("2026.07.14", result.generatedDateLabel)
         assertEquals("2026年8月31日", result.periodLabel)
@@ -501,7 +502,7 @@ class SharePosterTest {
             heatmap = mapOf("2026-09-01" to 10L, "2026-09-02" to 999L)
         )
 
-        val result = buildShareSummary(stats, RangeKey.All, costMasked = false, generatedAt)
+        val result = buildShareSummary(stats, RangeKey.All, costMasked = false, generatedAt, look = shareFixtures())
 
         assertEquals(listOf("2026-09-01"), result.points.map { it.bucket })
         assertEquals(1, result.activeDays)
@@ -544,7 +545,7 @@ class SharePosterTest {
         )
 
         listOf(queryConflict, windowConflict, invalidIanaZone).forEach { stats ->
-            val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt)
+            val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt, look = shareFixtures())
             assertNull(result.activeDays)
             assertNull(result.longestStreakDays)
             assertNull(result.peakTokens)
@@ -580,7 +581,7 @@ class SharePosterTest {
             comparison = comparison
         )
 
-        val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt)
+        val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt, look = shareFixtures())
 
         assertEquals(listOf("16:00"), result.points.map { it.bucket })
         assertTrue(result.points.single().inProgress)
@@ -605,7 +606,7 @@ class SharePosterTest {
             )
         )
 
-        val result = buildShareSummary(stats, RangeKey.Year, costMasked = false, generatedAt)
+        val result = buildShareSummary(stats, RangeKey.Year, costMasked = false, generatedAt, look = shareFixtures())
 
         assertEquals(listOf("2026-09"), result.points.map { it.bucket })
     }
@@ -634,7 +635,7 @@ class SharePosterTest {
                     )
                 )
             )
-            val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt)
+            val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt, look = shareFixtures())
             assertTrue(result.points.isEmpty())
             assertNull(result.peakTokens)
             assertNull(result.activeDays)
@@ -658,7 +659,7 @@ class SharePosterTest {
             )
         )
 
-        val result = buildShareSummary(stats, RangeKey.All, costMasked = false, generatedAt)
+        val result = buildShareSummary(stats, RangeKey.All, costMasked = false, generatedAt, look = shareFixtures())
 
         assertEquals(listOf("2026-09-01"), result.points.map { it.bucket })
     }
@@ -679,7 +680,7 @@ class SharePosterTest {
             heatmap = mapOf("2026-08-31" to 9_999L, "2026-09-01" to 999L)
         )
 
-        val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt)
+        val result = buildShareSummary(stats, RangeKey.Today, costMasked = false, generatedAt, look = shareFixtures())
 
         assertTrue(result.points.isEmpty())
         assertNull(result.peakLabel)
@@ -710,15 +711,15 @@ class SharePosterTest {
     fun shareFailuresKeepTheRecoveryActionSpecific() {
         assertEquals(
             "暂时没有可用的分享应用，请安装或启用一个支持图片分享的应用后重试。",
-            sharePosterFailureMessage(ActivityNotFoundException())
+            sharePosterFailureMessage(ActivityNotFoundException(), shareFixtures())
         )
         assertEquals(
             "系统暂时拒绝了图片分享授权，请返回后重试。",
-            sharePosterFailureMessage(SecurityException())
+            sharePosterFailureMessage(SecurityException(), shareFixtures())
         )
         assertEquals(
             "图片生成失败，请保留当前选择后重试。",
-            sharePosterFailureMessage(IllegalStateException())
+            sharePosterFailureMessage(IllegalStateException(), shareFixtures())
         )
     }
 
@@ -794,4 +795,29 @@ class SharePosterTest {
             writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47))
             assertTrue(setLastModified(modifiedAt))
         }
+
+    /**
+     * 复用率保留 1 位小数，与桌面 `shareSummary` 及 `ModelDistribution` 同一口径。
+     *
+     * 这条钉的是精度本身：此前安卓这里是整数、桌面是一位小数，而两端测试都只断言 null 情况，
+     * 精度漂移没有任何守卫——同一份数据桌面海报印 80.5%、安卓海报印 81%。
+     */
+    @Test
+    fun cacheReusePercentKeepsOneDecimalLikeTheDesktop() {
+        // 读 805、输入 195：805 / (195 + 805) = 80.5%。整数口径会写成 81%。
+        val summary = Summary(
+            totalTokens = 1_000,
+            inputTokens = 195,
+            outputTokens = 0,
+            cachedTokens = 805,
+            cacheReadTokens = 805,
+            cacheWriteTokens = 0,
+            cacheSplitKnown = true,
+            totalRequests = 1,
+            totalCost = 0.0
+        )
+        val stats = ledgerSnapshotFixture(RangeKey.Month).data!!.copy(summary = summary)
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, look = shareFixtures())
+        assertEquals(80.5, requireNotNull(result.cacheReusePercent), 1e-9)
+    }
 }

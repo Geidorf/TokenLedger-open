@@ -1,4 +1,5 @@
 use super::codex::CODEX_CHECKPOINT_SOURCE_KIND;
+use crate::poisoned_lock;
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
 // `File` is only touched by the Windows identity-cache branch below; a top-level
@@ -206,9 +207,7 @@ pub(crate) fn cached_source_fingerprint(
             .map_err(|error| format!("failed to read mtime for {}: {error}", path.display()))?,
     )?;
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(cached) = cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    if let Some(cached) = poisoned_lock::lock(cache)
         .get(&cache_key)
         .filter(|cached| cached.size_bytes == size_bytes && cached.modified_ns == modified_ns)
         .cloned()
@@ -216,10 +215,7 @@ pub(crate) fn cached_source_fingerprint(
         return Ok(cached);
     }
     let fingerprint = source_fingerprint(path)?;
-    cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(cache_key, fingerprint.clone());
+    poisoned_lock::lock(cache).insert(cache_key, fingerprint.clone());
     Ok(fingerprint)
 }
 

@@ -60,6 +60,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderLabel
 
 @Composable
 internal fun V2ToolSourceRows(
@@ -74,6 +76,7 @@ internal fun V2ToolSourceRows(
     selectedIndex: Int? = null,
     onSelectTool: ((Int?) -> Unit)? = null
 ) {
+    val res = LocalContext.current.resources
     val currency = LocalDashboardCurrency.current
     val isCostMasked = LocalCostMaskEnabled.current
     val context = LocalContext.current
@@ -108,10 +111,18 @@ internal fun V2ToolSourceRows(
                         }
                     },
                     actionLabelOverride = if (onSelectTool != null) {
-                        if (isSelected) "取消筛选工具 ${tool.name}" else "筛选工具 ${tool.name}"
+                        if (isSelected) {
+                            res.getString(R.string.sources_clear_tool_filter, tool.name)
+                        } else {
+                            res.getString(R.string.sources_filter_tool, tool.name)
+                        }
                     } else null,
                     selectionState = if (onSelectTool != null) isSelected else null,
-                    accessibilityValue = "${formatInteger(toolTokens)} ${tokenDisplayMode.label} Token"
+                    accessibilityValue = res.getString(
+                        R.string.sources_tokens_accessibility,
+                        formatInteger(toolTokens),
+                        tokenDisplayMode.renderLabel(res)
+                    )
                 )
             }
         }
@@ -134,10 +145,11 @@ internal fun V2SourceRow(
     accessibilityValue: String = value,
     accessibilityNote: String = note
 ) {
+    val res = LocalContext.current.resources
     val actionLabel = actionLabelOverride ?: if (isExpanded != null) {
-        if (isExpanded) "收起明细" else "展开明细"
+        res.getString(if (isExpanded) R.string.sources_collapse_details else R.string.sources_expand_details)
     } else {
-        "打开 $label 专属看板"
+        res.getString(R.string.sources_open_tool_dashboard, label)
     }
     BoxWithConstraints(
         modifier = Modifier

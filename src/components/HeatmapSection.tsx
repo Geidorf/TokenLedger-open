@@ -2,7 +2,8 @@ import { Activity } from 'lucide-react';
 import type { CustomDateRange, RangeKey } from '../types';
 import { formatEstimatedUsd, formatNum } from '../utils/format';
 import type { SplitMetric } from '../utils/usageSplit';
-import { heatmapCoverageNote, resolveHeatmapWindow, YearHeatmap, type HeatmapSnapshotCutoff } from './YearHeatmap';
+import { YearHeatmap } from './YearHeatmap';
+import { heatmapCoverageNote, resolveHeatmapWindow, type HeatmapSnapshotCutoff } from '../utils/heatmapWindow';
 import { t, useLang, type MessageKey } from '../i18n';
 
 export interface HeatmapSectionProps {

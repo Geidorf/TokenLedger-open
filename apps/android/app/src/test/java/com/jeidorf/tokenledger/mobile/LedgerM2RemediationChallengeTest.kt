@@ -30,19 +30,6 @@ import kotlin.system.measureTimeMillis
  */
 class LedgerM2RemediationChallengeTest {
 
-    // =========================================================================
-    // Reflection Helper for Private Regex Constants in LedgerUiLogicKt
-    // =========================================================================
-
-    private fun getPrivateRegex(fieldName: String): Regex {
-        val clazz = Class.forName("com.jeidorf.tokenledger.mobile.LedgerUiLogicKt")
-        val field = clazz.getDeclaredField(fieldName)
-        field.isAccessible = true
-        val obj = field.get(null)
-        assertNotNull("Field $fieldName should not be null", obj)
-        return obj as Regex
-    }
-
     private fun createModel(name: String, total: Long = 100L, requests: Long = 1L): ModelStat =
         ModelStat(
             name = name,
@@ -312,10 +299,10 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun regexConstants_existViaReflectionAndMatchExpectedPatterns() {
-        val scrubHourRegex = getPrivateRegex("SCRUB_HOUR_REGEX")
-        val trendDateRegex = getPrivateRegex("TREND_DATE_REGEX")
-        val trendMonthRegex = getPrivateRegex("TREND_MONTH_REGEX")
-        val trendIsoRegex = getPrivateRegex("TREND_ISO_REGEX")
+        val scrubHourRegex = SCRUB_HOUR_REGEX
+        val trendDateRegex = TREND_DATE_REGEX
+        val trendMonthRegex = TREND_MONTH_REGEX
+        val trendIsoRegex = TREND_ISO_REGEX
 
         assertEquals("^\\d{1,2}:00$", scrubHourRegex.pattern)
         assertEquals("^\\d{4}-\\d{2}-\\d{2}$", trendDateRegex.pattern)
@@ -327,7 +314,7 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun trendDateRegex_andFormatTrendAnchorLabel_year0000And9999() {
-        val dateRegex = getPrivateRegex("TREND_DATE_REGEX")
+        val dateRegex = TREND_DATE_REGEX
 
         // Year 0000 boundary
         assertTrue(dateRegex.matches("0000-01-01"))
@@ -350,7 +337,7 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun trendDateRegex_andFormatTrendAnchorLabel_invalidMonthsAndDays() {
-        val dateRegex = getPrivateRegex("TREND_DATE_REGEX")
+        val dateRegex = TREND_DATE_REGEX
 
         // Month 00, Day 00 (syntactically 2 digits, semantically invalid)
         assertTrue(dateRegex.matches("2026-00-00"))
@@ -373,7 +360,7 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun trendDateRegex_andFormatTrendAnchorLabel_extraWhitespace() {
-        val dateRegex = getPrivateRegex("TREND_DATE_REGEX")
+        val dateRegex = TREND_DATE_REGEX
 
         // Raw string with whitespace does NOT match raw regex (anchored)
         assertFalse(dateRegex.matches("  2026-09-04  "))
@@ -395,7 +382,7 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun trendMonthRegex_andFormatTrendAnchorLabel_year0000And9999() {
-        val monthRegex = getPrivateRegex("TREND_MONTH_REGEX")
+        val monthRegex = TREND_MONTH_REGEX
 
         assertTrue(monthRegex.matches("0000-01"))
         assertTrue(monthRegex.matches("0000-12"))
@@ -413,7 +400,7 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun trendMonthRegex_andFormatTrendAnchorLabel_invalidMonths() {
-        val monthRegex = getPrivateRegex("TREND_MONTH_REGEX")
+        val monthRegex = TREND_MONTH_REGEX
 
         // 2-digit invalid months
         assertTrue(monthRegex.matches("2026-00"))
@@ -440,7 +427,7 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun trendIsoRegex_andFormatTrendAnchorLabel_year0000And9999() {
-        val isoRegex = getPrivateRegex("TREND_ISO_REGEX")
+        val isoRegex = TREND_ISO_REGEX
 
         assertTrue(isoRegex.containsMatchIn("0000-01-01T00:00:00Z"))
         assertEquals("01-01 00:00", formatTrendAnchorLabel("0000-01-01T00:00:00Z"))
@@ -455,7 +442,7 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun trendIsoRegex_andFormatTrendAnchorLabel_invalidMonthsAndHours() {
-        val isoRegex = getPrivateRegex("TREND_ISO_REGEX")
+        val isoRegex = TREND_ISO_REGEX
 
         assertTrue(isoRegex.containsMatchIn("2026-00-00T00:00:00Z"))
         assertEquals("00-00 00:00", formatTrendAnchorLabel("2026-00-00T00:00:00Z"))
@@ -482,7 +469,7 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun scrubHourRegex_andFormatScrubBucketLabel_validHours0To23() {
-        val hourRegex = getPrivateRegex("SCRUB_HOUR_REGEX")
+        val hourRegex = SCRUB_HOUR_REGEX
 
         // Test single-digit hours: "0:00" through "9:00"
         for (h in 0..9) {
@@ -508,7 +495,7 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun scrubHourRegex_andFormatScrubBucketLabel_boundaryAndInvalidHours() {
-        val hourRegex = getPrivateRegex("SCRUB_HOUR_REGEX")
+        val hourRegex = SCRUB_HOUR_REGEX
 
         // Hour 24 matches regex ^\d{1,2}:00$, but 24 is NOT in 0..23
         assertTrue(hourRegex.matches("24:00"))
@@ -557,10 +544,10 @@ class LedgerM2RemediationChallengeTest {
 
     @Test
     fun regexMatchers_reDosImmunityStressTest() {
-        val scrubHourRegex = getPrivateRegex("SCRUB_HOUR_REGEX")
-        val trendDateRegex = getPrivateRegex("TREND_DATE_REGEX")
-        val trendMonthRegex = getPrivateRegex("TREND_MONTH_REGEX")
-        val trendIsoRegex = getPrivateRegex("TREND_ISO_REGEX")
+        val scrubHourRegex = SCRUB_HOUR_REGEX
+        val trendDateRegex = TREND_DATE_REGEX
+        val trendMonthRegex = TREND_MONTH_REGEX
+        val trendIsoRegex = TREND_ISO_REGEX
 
         val pathologicalHour = "9".repeat(10000) + ":00"
         val pathologicalDate = "2026-".repeat(2000) + "09-04"
