@@ -27,6 +27,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+async function waitForReady(group: HTMLElement) {
+  const started = Date.now();
+  while (!group.hasAttribute('data-seg-ready')) {
+    if (Date.now() - started > 1000) throw new Error('segment indicator did not become ready');
+    await new Promise((resolve) => setTimeout(resolve, 16));
+  }
+}
+
 describe('placeSegmentIndicator', () => {
   it('writes the active option box and shows the pill', () => {
     const container = document.createElement('div');
@@ -88,7 +96,7 @@ describe('useSegmentedIndicator', () => {
     // Re-measure with the mocked layout (jsdom has no layout engine).
     await act(async () => {
       getByRole('button', { name: 'c' }).click();
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await waitForReady(group);
     });
     expect(group.style.getPropertyValue('--seg-x')).toBe('100px');
     expect(group.style.getPropertyValue('--seg-opacity')).toBe('1');
@@ -119,7 +127,7 @@ describe('useSegmentedIndicator', () => {
     buttons.forEach((button, index) => mockLayout(button, { left: index * 60, top: 2, width: 58, height: 32 }, group));
     await act(async () => {
       window.dispatchEvent(new Event('resize'));
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await waitForReady(group);
     });
     expect(group.style.getPropertyValue('--seg-x')).toBe('60px');
     expect(group.style.getPropertyValue('--seg-w')).toBe('58px');
