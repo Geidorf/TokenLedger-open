@@ -216,7 +216,18 @@ impl Freshness {
 }
 
 pub(crate) fn open(dir: &Path) -> Result<(Connection, Freshness, bool), String> {
-    open_checked(dir).map_err(|_| UNAVAILABLE.to_string())
+    open_checked(dir).map_err(|error| {
+        // 测试里保留底层原因，避免 Windows 流水线只看到统一文案、无法判断快照为何打不开。
+        #[cfg(test)]
+        {
+            format!("{UNAVAILABLE} ({error})")
+        }
+        #[cfg(not(test))]
+        {
+            let _ = error;
+            UNAVAILABLE.to_string()
+        }
+    })
 }
 
 fn open_checked(dir: &Path) -> Result<(Connection, Freshness, bool), Box<dyn std::error::Error>> {

@@ -333,7 +333,14 @@ fn published_snapshot_keeps_both_ledgers_available_offline() {
             fs::rename(entry.path(), parked.join(entry.file_name())).unwrap();
         }
     }
-    let (conn, freshness, gateway) = open_query_connection(&db_path).unwrap();
+    let (conn, freshness, gateway) = open_query_connection(&db_path).unwrap_or_else(|error| {
+        let snapshot = app.app_data_dir().join("query-ledger-v1.sqlite3");
+        panic!(
+            "offline snapshot open failed: {error}; snapshot exists={} len={:?}",
+            snapshot.exists(),
+            std::fs::metadata(&snapshot).map(|meta| meta.len())
+        );
+    });
     assert!(!freshness.stale);
     assert!(gateway);
     let totals: (i64, i64) = conn
