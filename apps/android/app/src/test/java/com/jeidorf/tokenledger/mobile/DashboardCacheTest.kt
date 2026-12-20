@@ -133,8 +133,93 @@ class DashboardCacheTest {
             )
         ).put("schemaVersion", 2).toString()
 
-        assertEquals(4, CACHE_SCHEMA_VERSION)
+        assertEquals(5, CACHE_SCHEMA_VERSION)
         assertNull(DashboardSnapshotJson.decode(raw, key))
+    }
+
+    @Test
+    fun legacySchemaThreeAndFourTreatCollapsedZeroToolAndHistoryCostAsUnknown() {
+        val key = DashboardCacheKey(
+            userId = "user-1",
+            range = RangeKey.Month,
+            machine = DashboardQuery.ALL_MACHINES,
+            timezoneId = "UTC"
+        )
+        val encoded = DashboardSnapshotJson.encode(
+            key,
+            DashboardCachedSnapshot(completeStats(), savedAtEpochMillis = 123L),
+            DashboardCacheWriteMetadata("process-1", requestId = 1L)
+        )
+        for (schemaVersion in listOf(3, 4)) {
+            val root = JSONObject(encoded).put("schemaVersion", schemaVersion)
+            val stats = root.getJSONObject("stats")
+            stats.getJSONObject("tools").getJSONObject("codex").put("cost", 0.0)
+            stats.getJSONArray("history").getJSONObject(0).put("cost", 0.0)
+            stats.getJSONObject("detailsPage").getJSONArray("items").getJSONObject(0).put("cost", 0.0)
+            stats.getJSONObject("entityDashboard")
+                .getJSONObject("historyPage")
+                .getJSONArray("items")
+                .getJSONObject(0)
+                .put("cost", 0.0)
+            stats.getJSONObject("models").getJSONObject("gpt-5").put("cost", 0.0)
+
+            val decoded = requireNotNull(DashboardSnapshotJson.decode(root.toString(), key))
+            assertNull(decoded.stats.tools.getValue("codex").cost)
+            assertNull(decoded.stats.history.single().cost)
+            assertNull(requireNotNull(decoded.stats.detailsPage).items.single().cost)
+            assertNull(requireNotNull(decoded.stats.entityDashboard).historyPage.items.single().cost)
+            assertEquals(0.0, decoded.stats.models.getValue("gpt-5").cost)
+        }
+    }
+
+    @Test
+    fun currentSchemaKeepsARealZeroToolAndHistoryCost() {
+        val key = DashboardCacheKey(
+            userId = "user-1",
+            range = RangeKey.Month,
+            machine = DashboardQuery.ALL_MACHINES,
+            timezoneId = "UTC"
+        )
+        val base = completeStats()
+        val stats = base.copy(
+            tools = mapOf("free" to base.tools.getValue("codex").copy(name = "free", cost = 0.0)),
+            history = listOf(base.history.single().copy(cost = 0.0))
+        )
+        val decoded = requireNotNull(
+            DashboardSnapshotJson.decode(
+                DashboardSnapshotJson.encode(
+                    key,
+                    DashboardCachedSnapshot(stats, savedAtEpochMillis = 123L),
+                    DashboardCacheWriteMetadata("process-1", requestId = 1L)
+                ),
+                key
+            )
+        )
+        assertEquals(0.0, decoded.stats.tools.getValue("free").cost)
+        assertEquals(0.0, decoded.stats.history.single().cost)
+    }
+
+    @Test
+    fun legacySchemaFourKeepsAKnownNonZeroToolCost() {
+        val key = DashboardCacheKey(
+            userId = "user-1",
+            range = RangeKey.Week,
+            machine = "macbook|studio",
+            timezoneId = "Asia/Shanghai",
+            tool = "codex",
+            model = "gpt-5"
+        )
+        val encoded = JSONObject(
+            DashboardSnapshotJson.encode(
+                key,
+                DashboardCachedSnapshot(completeStats(), savedAtEpochMillis = 123L),
+                DashboardCacheWriteMetadata("process-1", requestId = 1L)
+            )
+        ).put("schemaVersion", 4).toString()
+
+        val decoded = requireNotNull(DashboardSnapshotJson.decode(encoded, key))
+        assertEquals(1.25, requireNotNull(decoded.stats.tools.getValue("codex").cost), 0.0)
+        assertEquals(1.25, requireNotNull(decoded.stats.history.single().cost), 0.0)
     }
 
     @Test

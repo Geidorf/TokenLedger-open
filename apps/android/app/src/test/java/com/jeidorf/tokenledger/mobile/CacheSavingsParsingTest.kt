@@ -297,12 +297,17 @@ class CacheSavingsParsingTest {
             """.trimIndent()
         )
 
-        assertEquals(4, CACHE_SCHEMA_VERSION)
+        assertEquals(5, CACHE_SCHEMA_VERSION)
         val decoded = requireNotNull(
             DashboardSnapshotJson.decode(legacyCacheJson(key, schemaVersion = CACHE_SCHEMA_VERSION, statsJson), key)
         )
 
         assertEquals(0.42, requireNotNull(decoded.stats.summary.cacheSavedUsd), 1e-9)
+
+        val schemaFour = requireNotNull(
+            DashboardSnapshotJson.decode(legacyCacheJson(key, schemaVersion = 4, statsJson), key)
+        )
+        assertEquals(0.42, requireNotNull(schemaFour.stats.summary.cacheSavedUsd), 1e-9)
     }
 
     @Test
