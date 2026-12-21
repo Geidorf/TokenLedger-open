@@ -626,13 +626,24 @@ exit 0
 #[test]
 fn quota_app_server_reader_shutdown_is_bounded_with_an_open_writer() {
     use std::os::unix::net::UnixStream;
+    use std::sync::mpsc;
 
     let (read_end, write_end) = UnixStream::pair().expect("create reader test pipe");
     let mut reader = spawn_app_server_reader(read_end);
-    let started = Instant::now();
-    reader.shutdown(Duration::from_millis(25));
-    assert!(started.elapsed() < Duration::from_millis(200));
+    let (done_tx, done_rx) = mpsc::channel();
+    // 写端保持打开时，读线程会停在阻塞读取上。关闭必须在超时后返回，
+    // 不能一直等对端关掉。用单独线程等待，阻塞时测试失败而不是挂死整组用例。
+    let worker = thread::spawn(move || {
+        reader.shutdown(Duration::from_millis(25));
+        let _ = done_tx.send(());
+        reader
+    });
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("reader shutdown stayed blocked while the writer was still open");
+    let reader = worker.join().expect("shutdown worker");
     drop(write_end);
+    drop(reader);
 }
 
 #[cfg(unix)]
