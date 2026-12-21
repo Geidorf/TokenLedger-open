@@ -306,6 +306,77 @@ fn legacy_migration_rolls_back_an_import_failure() {
     fs::remove_dir_all(root).unwrap();
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn legacy_migration_from_fresh_production_init_preserves_imported_rows() {
+    if std::env::var_os("TOKENLEDGER_LEGACY_MIGRATION_TEST_CHILD").is_some() {
+        init_db_with_legacy_migration(Path::new("ledger.db"), true).unwrap();
+        return;
+    }
+
+    let root = std::env::temp_dir().join(format!(
+        "tokenledger_fresh_migration_{}_{}",
+        std::process::id(),
+        TEST_COUNTER.fetch_add(1, Ordering::SeqCst)
+    ));
+    let source = root.join("Desktop/tokenboard/tokenboard.db");
+    let target = root.join("ledger.db");
+    fs::create_dir_all(source.parent().unwrap()).unwrap();
+    insert_legacy_fixture_row(&legacy_migration_source(&source), "fresh-gemini-entry");
+
+    run_legacy_migration_test_child(
+        "db::tests::schema_upgrade::legacy_migration_from_fresh_production_init_preserves_imported_rows",
+        &root,
+        Some(&root),
+    );
+
+    let conn = get_connection(&target).unwrap();
+    assert_eq!(table_rows(&conn, "token_logs"), 1);
+    let key: String = conn
+        .query_row("SELECT unique_key FROM token_logs", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(key, "fresh-gemini-entry");
+    assert_eq!(user_version(&conn), LATEST_SCHEMA_VERSION);
+    drop(conn);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn legacy_migration_ignores_clean_wal_and_non_hot_journal_files() {
+    let (root, source, target) = legacy_migration_fixture();
+    let old_conn = legacy_migration_source(&source);
+    insert_legacy_fixture_row(&old_conn, "empty-wal-entry");
+    drop(old_conn);
+    // Some SQLite builds leave an empty WAL and a stale SHM after a clean close.
+    fs::write(source.with_file_name("tokenboard.db-wal"), b"").unwrap();
+    fs::write(source.with_file_name("tokenboard.db-shm"), vec![0u8; 32768]).unwrap();
+    let before = legacy_migration_source_files(&source);
+    migrate_legacy_db_for_home(&target, Some(&root)).unwrap();
+    let conn = get_connection(&target).unwrap();
+    assert_eq!(table_rows(&conn, "token_logs"), 1);
+    assert_eq!(legacy_migration_source_files(&source), before);
+    drop(conn);
+    fs::remove_dir_all(root).unwrap();
+
+    let (root, source, target) = legacy_migration_fixture();
+    let old_conn = legacy_migration_source(&source);
+    insert_legacy_fixture_row(&old_conn, "stale-journal-entry");
+    drop(old_conn);
+    // A recovered rollback journal keeps its file with a reset (non-hot) header.
+    fs::write(
+        source.with_file_name("tokenboard.db-journal"),
+        vec![0u8; 512],
+    )
+    .unwrap();
+    let before = legacy_migration_source_files(&source);
+    migrate_legacy_db_for_home(&target, Some(&root)).unwrap();
+    let conn = get_connection(&target).unwrap();
+    assert_eq!(table_rows(&conn, "token_logs"), 1);
+    assert_eq!(legacy_migration_source_files(&source), before);
+    drop(conn);
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn v15_preserves_cumulative_baseline_and_rolls_back_failed_schema() {
     for inject_failure in [false, true] {

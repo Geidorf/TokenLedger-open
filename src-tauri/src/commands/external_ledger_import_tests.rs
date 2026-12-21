@@ -147,7 +147,7 @@ fn import_supersedes_session_duplicates_and_adds_unseen_calls_without_touching_s
     assert_eq!(
         gateway_overlay::gateway_detail(&conn, id),
         Some(gateway_overlay::GatewayDetail {
-            source: "imported-magpie".to_string(),
+            source: "imported-external-ledger".to_string(),
             provider: "anthropic".to_string(),
             latency_ms: Some(2000),
             context: None,
@@ -368,6 +368,55 @@ fn legacy_store_stays_readable_when_rename_fails() {
     assert!(!legacy_meta.exists());
 
     clear(&db_path).unwrap();
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn calls_without_agent_or_session_use_neutral_defaults() {
+    let (_app, root) = test_app("local_import");
+    let call = ImportedCall {
+        key: "neutral-1".to_string(),
+        t: "2026-10-20T00:00:00Z".to_string(),
+        agent: String::new(),
+        provider: "anthropic".to_string(),
+        model: "claude-sonnet-5".to_string(),
+        input: 4,
+        out: 2,
+        cache_read: 0,
+        cache_write: 0,
+        ms: 10,
+        session: String::new(),
+    };
+    let row = call_to_row(&call, &super::super::stats_model::local_storage_time).unwrap();
+    assert_eq!(row.tool, "external-ledger");
+    assert_eq!(row.request_id, "external-ledger:neutral-1");
+    assert_eq!(row.session_id, "external-ledger:neutral-1");
+    assert_eq!(row.id, gateway_overlay::row_id("external-ledger:neutral-1"));
+    assert!(!row.real_session);
+    let _ = fs::remove_dir_all(root);
+}
+
+/// 旧版落盘记录（含旧来源字段、空 agent、无 session）升级后仍可读，
+/// 统计按新的中性缺省工具名与会话前缀生成，口径不变。
+#[test]
+fn legacy_persisted_record_with_old_source_value_stays_readable() {
+    let (app, root) = test_app("local_import");
+    let db_path = db::get_db_path(&app);
+    let dir = store_dir(&db_path);
+    fs::create_dir_all(&dir).unwrap();
+    let legacy_source = concat!("imported-", "mag", "pie");
+    let line = format!(
+        "{{\"key\":\"legacy-key\",\"t\":\"2026-10-20T00:00:00Z\",\"agent\":\"\",\"provider\":\"anthropic\",\"model\":\"claude-sonnet-5\",\"in\":4,\"out\":2,\"cache_read\":0,\"cache_write\":0,\"ms\":10,\"source\":\"{legacy_source}\"}}\n"
+    );
+    fs::write(dir.join(LEGACY_STORE_FILE), line).unwrap();
+    let rows = read_rows(&db_path).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].source, RowSource::ImportedExternalLedger);
+    assert_eq!(rows[0].tool, "external-ledger");
+    assert_eq!(rows[0].session_id, "external-ledger:legacy-key");
+    assert_eq!(rows[0].input_tokens, 4);
+    assert_eq!(rows[0].output_tokens, 2);
+    assert_eq!(merged_totals(&db_path), (1, 6));
     let _ = fs::remove_dir_all(root);
 }
 

@@ -208,11 +208,24 @@ export function customRangeSpanDays(start: unknown, end: unknown): number | null
   return Math.round((endValue - startValue) / 86_400_000) + 1;
 }
 
-function normalizeCustomBounds(value: Record<string, unknown>): { start: string; end: string } {
+function todayInRequestTimezone(timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return localDateKey(new Date());
+  }
+}
+
+function normalizeCustomBounds(value: Record<string, unknown>, timezone: string): { start: string; end: string } {
   const start = typeof value.start === 'string' ? trimAsciiQueryEdges(value.start) : '';
   const end = typeof value.end === 'string' ? trimAsciiQueryEdges(value.end) : '';
-  // 主机本地日历日只有一个实现（`localDateKey`）：拼错一处就会让「未来日期」判定错一天。
-  const validation = validateCustomRange({ start, end, todayIso: localDateKey(new Date()) });
+  // 契约按请求时区的今天判断未来日期；与 useStats 的提前校验保持一致，避免主机时区跨日时误拒。
+  const validation = validateCustomRange({ start, end, todayIso: todayInRequestTimezone(timezone) });
   if (!validation.ok) {
     const message: Record<CustomRangeErrorCode, string> = {
       missing: '自定义范围需要开始与结束日期',
@@ -336,10 +349,11 @@ export function normalizeStatsQuery(value: unknown): StatsQueryContext {
   }
   // 自定义区间的日期是查询身份的一部分：进入 canonical 上下文、statsQueryKey 与 echo 比对；
   // 预设范围即使带了 start/end 也一律丢弃，避免同一预设生成两个缓存键。
-  const customBounds = value.range === 'custom' ? normalizeCustomBounds(value) : null;
+  const timezone = trimAsciiQueryEdges(value.timezone);
+  const customBounds = value.range === 'custom' ? normalizeCustomBounds(value, timezone) : null;
   return {
     range: value.range as StatsQueryContext['range'],
-    timezone: trimAsciiQueryEdges(value.timezone),
+    timezone,
     machines: normalizeDimension(value, 'machines', 'machine'),
     tools: normalizeDimension(value, 'tools', 'tool'),
     models: normalizeDimension(value, 'models', 'model'),
