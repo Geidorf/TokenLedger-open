@@ -1872,21 +1872,41 @@ export function findUnmappedQuotaReasons(
   } catch {
     return [];
   }
-  const migrationTexts = [];
-  try {
-    const migrationNames = [...readdir(path.join(root, QUOTA_REASON_MIGRATIONS))]
-      .filter((name) => name.endsWith('.sql'))
-      .sort();
-    let latestDefinition = null;
-    for (const name of migrationNames) {
-      const text = readFile(path.join(root, QUOTA_REASON_MIGRATIONS, name));
-      if (/create\s+or\s+replace\s+function\s+private\.quota_snapshot_reason_valid_v1\b/iu.test(text)) {
-        latestDefinition = text;
+  const migrationNames = (() => {
+    try {
+      return [...readdir(path.join(root, QUOTA_REASON_MIGRATIONS))]
+        .filter((name) => name.endsWith('.sql'))
+        .sort();
+    } catch {
+      return null;
+    }
+  })();
+  if (migrationNames === null) return [];
+  let latestDefinitionText = null;
+  let latestFallbackText = null;
+  let latestExplicitCodes = null;
+  let latestBaseCodes = null;
+  for (const name of migrationNames) {
+    let text;
+    try {
+      text = readFile(path.join(root, QUOTA_REASON_MIGRATIONS, name));
+    } catch {
+      return [];
+    }
+    if (/create\s+or\s+replace\s+function\s+private\.quota_snapshot_reason_valid_v1\b/iu.test(text)) {
+      latestDefinitionText = text;
+      const isFallback = /quota_snapshot_reason_base_v1/iu.test(text);
+      latestFallbackText = isFallback ? text : null;
+      // 只有完整列出白名单的入口迁移才算历史码基线；回落型入口只列新增码，不能顶替它。
+      if (!isFallback) {
+        const codes = cloudReasonCodes([text]);
+        if (codes.size > 0) latestExplicitCodes = codes;
       }
     }
-    if (latestDefinition) migrationTexts.push(latestDefinition);
-  } catch {
-    return [];
+    if (/create\s+or\s+replace\s+function\s+private\.quota_snapshot_reason_base_v1\b/iu.test(text)) {
+      const codes = cloudReasonCodes([text]);
+      if (codes.size > 0) latestBaseCodes = codes;
+    }
   }
   const kotlinTexts = [];
   for (const relative of QUOTA_REASON_KOTLIN_FILES) {
@@ -1897,7 +1917,16 @@ export function findUnmappedQuotaReasons(
     }
   }
 
-  const cloud = cloudReasonCodes(migrationTexts);
+  const cloud = new Set();
+  if (latestDefinitionText !== null) {
+    for (const code of cloudReasonCodes([latestDefinitionText])) cloud.add(code);
+  }
+  // 回落型入口（引用了 base）的历史码不在迁移文本里，而是首次复制时从旧入口取得：
+  // 用最近一份显式重建的 base，否则回退到最近一份完整列出历史码的入口迁移。
+  if (latestFallbackText !== null) {
+    const historical = latestBaseCodes ?? latestExplicitCodes;
+    if (historical !== null) for (const code of historical) cloud.add(code);
+  }
   const reachable = [...contractReasonCodes(contractText)]
     .filter((code) => cloud.has(code))
     .filter((code) => !QUOTA_REASON_NOISE.has(code));

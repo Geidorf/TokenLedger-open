@@ -4,7 +4,7 @@
 
 ## 迁移清单
 
-`supabase/migrations/` 共 32 条，按文件名顺序重放；下表是索引，细节见各节与迁移文件头注释。旧版“Schema vN”标题保留为历史章节名，不再代表当前版本。
+`supabase/migrations/` 按文件名顺序重放（条数以目录为准，不在文档里写死）；下表是索引，细节见各节与迁移文件头注释。旧版“Schema vN”标题保留为历史章节名，不再代表当前版本。
 
 | 迁移 | 内容 |
 |---|---|
@@ -45,7 +45,7 @@
 
 迁移 `migrations/20261221150617_quota_fallback_cli_reason_codes.sql`：
 - 首次执行用 `pg_get_functiondef` 把当前 `private.quota_snapshot_reason_valid_v1(text)` 原样复制为 `private.quota_snapshot_reason_base_v1(text)`（不重列历史原因码），再用 `create or replace` 重建原入口，在三个兜底 CLI 新原因码之外回落到 base。原入口保留 OID、`immutable`、`parallel safe` 与空 `search_path`；两个函数都从 `public`、`anon`、`authenticated`、`service_role` 撤销 `execute`。
-- 新增 `claude_fallback_cli_unavailable`、`claude_fallback_cli_timeout`、`claude_fallback_cli_response_invalid`。重复执行时只跳过 base 复制并校验 base 不引用自身与原入口，避免把入口的回落逻辑复制成自递归 base；原入口的 `create or replace`、撤销与注释都可重放。
+- 新增 `claude_fallback_cli_unavailable`、`claude_fallback_cli_timeout`、`claude_fallback_cli_response_invalid`。这三个码当前没有生产者发出（桌面端仍发契约 §4 登记的历史桥接 wire 键，桌面与安卓读取映射也只认历史键），且 `docs/contracts/quota-provider-v1.md` §4 尚未登记；在完成契约登记、桌面与安卓读取映射及旧端兼容验证之前，不得让任何客户端上传新码，否则旧桌面读取会整条失败、安卓显示「未知」。重复执行时只跳过 base 复制并校验 base 不引用自身与原入口，避免把入口的回落逻辑复制成自递归 base；原入口的 `create or replace`、撤销与注释都可重放。
 - 回归：`tests/quota_balance_reason_regression.sql`（需 `balance_fixture`）覆盖新旧原因码、未知原因码拒绝、base 非递归与由 base 定义枚举的全部历史码、两个函数的属性与四角色权限，已接入 `supabase:verify:release`。
 - 部署：先执行 `supabase db push`，再允许客户端上传新原因码；未取得生产部署证据前，桌面端上传保持旧码。生产 push 前须按受控变更流程完成数据库备份、回滚演练与 Advisor 复核，并在部署记录写明部署前后 `supabase migration list --linked` 的 migration head、备份恢复校验方式与演练结果；这些生产步骤与证据不随本迁移提交，未完成前不得标记生产验收。
 - 回滚：先让客户端停止上传新原因码，再 `create or replace` 恢复上一版 `private.quota_snapshot_reason_valid_v1(text)` 白名单函数体（保留 OID 与权限），确认入口不再引用 base 后执行 `drop function private.quota_snapshot_reason_base_v1(text);`。不能先删 base，否则原入口在运行时会因缺少回落函数报错；回滚后新原因码会重新被 `upsert_quota_snapshots_v3` 以 `quota_snapshot_invalid_payload` 拒绝。

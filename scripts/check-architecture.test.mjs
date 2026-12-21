@@ -467,6 +467,46 @@ test('新增云端原因码而 Kotlin 映射表没跟必须报出来（基线为
   assert.deepEqual(drift.map((entry) => entry.signature), ['quota-reason:gap_reason_0']);
 });
 
+test('回落 base 的白名单迁移不能让历史原因码覆盖悄悄丢失', () => {
+  const root = fixture({
+    'docs/contracts/quota-provider-v1.md': [
+      '## 4. Reason code',
+      '',
+      '| Code | 载体 | 含义 | 呈现 | 阶段 |',
+      '|---|---|---|---|---|',
+      '| `rate_limited` | envelope | 限流 | 显示 LKG | 已实现 |',
+      '| `gap_reason_0` | envelope | 新增 | 待定 | 已实现 |',
+      '| `legacy_prefix_timeout` | envelope | 桥接超时 | 显示 LKG | 已实现 |',
+      '',
+      '## 5. Provider 映射',
+    ].join(String.fromCharCode(10)),
+    // 较早迁移完整列出历史白名单。
+    'supabase/migrations/001_init.sql': [
+      'create or replace function private.quota_snapshot_reason_valid_v1(p_reason text)',
+      "  select p_reason in ('rate_limited', 'legacy_prefix_timeout');",
+    ].join(String.fromCharCode(10)),
+    // 最新迁移改为回落：只在入口列出新增码，历史码交给动态复制的 base。
+    'supabase/migrations/002_fallback.sql': [
+      'create or replace function private.quota_snapshot_reason_valid_v1(p_reason text)',
+      "  select p_reason in ('gap_reason_0') or private.quota_snapshot_reason_base_v1(p_reason);",
+    ].join(String.fromCharCode(10)),
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui/foundation/V2Formatters.kt': [
+      'internal fun quotaReasonText(reason: String?) = when (reason) {',
+      '    "rate_limited" -> QuotaReasonText.RateLimited',
+      '    else -> QuotaReasonText.Unknown',
+      '}',
+    ].join(String.fromCharCode(10)),
+    'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerQuotaCardLogic.kt':
+      'internal fun quotaRecoveryGuide(p: QuotaProviderEnvelope) = when (p.reasonCode) { else -> QuotaRecoveryGuide.Default }',
+  });
+  const drift = findUnmappedQuotaReasons(root);
+  // 新增码与回落前完整列出的历史码都要被核对，不能只看入口里的三个新码。
+  assert.deepEqual(drift.map((entry) => entry.signature), [
+    'quota-reason:gap_reason_0',
+    'quota-reason:legacy_prefix_timeout',
+  ]);
+});
+
 test('全部云端原因码都已映射时不报', () => {
   const root = fixture({
     'docs/contracts/quota-provider-v1.md': [
