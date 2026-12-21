@@ -300,16 +300,20 @@ internal object DashboardSnapshotJson {
         .toString()
 
     /**
-     * 唯一允许读取的旧 schema：T10.184 之前写入，cacheSavedUsd 全部是已知 0（见
-     * CACHE_SCHEMA_VERSION 的注释）。比这更旧的 schema 仍然整体拒收（原 v2→v3 先例）。
+     * 唯一允许读取的旧 schema：
+     * - 3：T10.184 之前写入，cacheSavedUsd 全部是已知 0（见 CACHE_SCHEMA_VERSION 的注释）。
+     * - 4：工具费用与明细费用仍是非空 Double，缺失会被写成 0.0。
+     * 比这更旧的 schema 仍然整体拒收（原 v2→v3 先例）。
      */
     private const val LEGACY_CACHE_SCHEMA_VERSION_UNKNOWN_GROSS = 3
+    private const val LEGACY_CACHE_SCHEMA_VERSION_COLLAPSED_COST = 4
 
     fun decode(raw: String, expectedKey: DashboardCacheKey): DashboardCachedSnapshot? {
         val root = JSONObject(raw)
         val schemaVersion = root.optInt("schemaVersion")
         if (schemaVersion != CACHE_SCHEMA_VERSION &&
-            schemaVersion != LEGACY_CACHE_SCHEMA_VERSION_UNKNOWN_GROSS
+            schemaVersion != LEGACY_CACHE_SCHEMA_VERSION_UNKNOWN_GROSS &&
+            schemaVersion != LEGACY_CACHE_SCHEMA_VERSION_COLLAPSED_COST
         ) {
             return null
         }
@@ -349,6 +353,11 @@ internal object DashboardSnapshotJson {
         if (schemaVersion == LEGACY_CACHE_SCHEMA_VERSION_UNKNOWN_GROSS) {
             stats = stats.withUnknownLegacyGrossCacheSavings()
         }
+        if (schemaVersion == LEGACY_CACHE_SCHEMA_VERSION_UNKNOWN_GROSS ||
+            schemaVersion == LEGACY_CACHE_SCHEMA_VERSION_COLLAPSED_COST
+        ) {
+            stats = stats.withUnknownLegacyCollapsedCosts()
+        }
         return DashboardCachedSnapshot(stats = stats, savedAtEpochMillis = savedAt)
     }
 
@@ -374,6 +383,24 @@ internal object DashboardSnapshotJson {
             comparison = comparison?.unknownGross(),
             detailsPage = detailsPage?.unknownGross(),
             entityDashboard = entityDashboard?.unknownGross()
+        )
+    }
+
+    /**
+     * schema 3/4 的工具费用和明细费用由非空 Double 写入：缺失即 0.0，无法区分真实 0。
+     * 读出时把这些位置的 0.0 视为不可得；模型费用当时已经按缺失省略键，真实 0 保留。
+     */
+    private fun StatsData.withUnknownLegacyCollapsedCosts(): StatsData {
+        fun Double?.unknownIfZero(): Double? = if (this == 0.0) null else this
+        fun LogHistoryItem.unknownCost(): LogHistoryItem = copy(cost = cost.unknownIfZero())
+        fun UsageDetailsPage.unknownCost(): UsageDetailsPage = copy(items = items.map { it.unknownCost() })
+        return copy(
+            tools = tools.mapValues { (_, tool) -> tool.copy(cost = tool.cost.unknownIfZero()) },
+            history = history.map { it.unknownCost() },
+            detailsPage = detailsPage?.unknownCost(),
+            entityDashboard = entityDashboard?.copy(
+                historyPage = entityDashboard.historyPage.unknownCost()
+            )
         )
     }
 
@@ -435,7 +462,7 @@ internal object DashboardSnapshotJson {
         .put("output", tool.output)
         .put("cached", tool.cached)
         .put("total", tool.total)
-        .put("cost", tool.cost)
+        .apply { tool.cost?.let { put("cost", it) } }
         .put("requests", tool.requests)
         .put("models", longMapToJson(tool.models))
         .put("heatmap", longMapToJson(tool.heatmap))
@@ -514,11 +541,10 @@ private fun JSONObject.stringArray(key: String): List<String>? {
 }
 
 /**
- * schema 4（root R-36 P3-1）：写入端不再有任何路径会把「毛值不可得」存成 0.0——
- * cacheSavedUsd 现在本来就是 Double?，缺失就是 null。schema 3（T10.184 之前写入）
- * 里的 cacheSavedUsd 全部是旧 doubleValue（缺失即 0.0）留下的已知 0，不是验证过的
- * 净节省；schema 3 仍然可读、不失效，只是 DashboardSnapshotJson.decode 读出时把
- * 每个 summary 位置的 cacheSavedUsd 强制视为不可得（见该函数与
- * LEGACY_CACHE_SCHEMA_VERSION_UNKNOWN_GROSS）。
+ * schema 5：工具费用与明细费用改为可空，未知费用不再写成 0.0。
+ * schema 4（root R-36 P3-1）已经不再把毛值不可得存成 0.0，但工具费用和明细费用
+ * 仍由非空 Double 写出，缺失会落成 0.0。schema 3（T10.184 之前写入）里的
+ * cacheSavedUsd 全部是旧 doubleValue 留下的已知 0。schema 3/4 仍然可读、不失效，
+ * 只是 DashboardSnapshotJson.decode 读出时把无法区分的 0.0 强制视为不可得。
  */
-internal const val CACHE_SCHEMA_VERSION = 4
+internal const val CACHE_SCHEMA_VERSION = 5

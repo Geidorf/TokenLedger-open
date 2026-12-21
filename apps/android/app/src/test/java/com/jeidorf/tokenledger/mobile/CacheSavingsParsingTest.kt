@@ -212,10 +212,9 @@ class CacheSavingsParsingTest {
         assertFalse(stats.summary.cacheSplitKnown)
         assertNull(stats.summary.cacheSavedUsd)
         assertNull(stats.summary.cacheSavings)
-        // 每个工具各自上报的读取量字段不受牵连（该字段独立解析，不做跨字段证明）；
-        // 真正被判定为不可得的是汇总层的缓存净节省，即上面三个 assertNull。
+        // 工具拆分也必须双侧显式且与 combined 一致；单侧上报保持 combined。
         assertEquals(8_000_000L, stats.tools.getValue("claude").cacheRead)
-        assertEquals(800_000L, stats.tools.getValue("codex").cacheRead)
+        assertNull(stats.tools.getValue("codex").cacheRead)
         assertNull(stats.tools.getValue("codex").cacheWrite)
     }
 
@@ -298,12 +297,17 @@ class CacheSavingsParsingTest {
             """.trimIndent()
         )
 
-        assertEquals(4, CACHE_SCHEMA_VERSION)
+        assertEquals(5, CACHE_SCHEMA_VERSION)
         val decoded = requireNotNull(
             DashboardSnapshotJson.decode(legacyCacheJson(key, schemaVersion = CACHE_SCHEMA_VERSION, statsJson), key)
         )
 
         assertEquals(0.42, requireNotNull(decoded.stats.summary.cacheSavedUsd), 1e-9)
+
+        val schemaFour = requireNotNull(
+            DashboardSnapshotJson.decode(legacyCacheJson(key, schemaVersion = 4, statsJson), key)
+        )
+        assertEquals(0.42, requireNotNull(schemaFour.stats.summary.cacheSavedUsd), 1e-9)
     }
 
     @Test

@@ -64,15 +64,20 @@ private fun JSONObject.strictSafeIntegerOrNull(name: String): Long? {
     return exact.takeIf { it in 0L..MAX_SAFE_INTEGER }
 }
 
+internal fun provenCacheSplit(cached: Long, read: Long?, write: Long?): Pair<Long, Long>? {
+    if (read == null || write == null || cached < 0L || read < 0L || write < 0L) return null
+    return if (runCatching { Math.addExact(read, write) }.getOrNull() == cached) read to write else null
+}
+
 object StatsJson {
     fun parse(raw: String): StatsData {
         val root = JSONObject(raw)
         val summary = parseSummary(requireCoreSummary(root.optJSONObject("summary")))
-        val tools = parseTools(root.optJSONObject("tools"))
-        val models = parseModels(root.optJSONObject("models"))
-        val trends = parseTrends(root.optJSONArray("trends"))
-        val heatmap = parseLongMap(root.optJSONObject("heatmap"))
-        val history = parseHistory(root.optJSONArray("history"))
+        val tools = parseTools(requireObject(root, "tools"))
+        val models = parseModels(requireObject(root, "models"))
+        val trends = parseTrends(requireArray(root, "trends"))
+        val heatmap = parseLongMap(requireObject(root, "heatmap"))
+        val history = parseHistory(requireArray(root, "history"), strict = true)
         val machines = parseStringList(root.optJSONArray("machines"))
         val metaObject = root.optJSONObject("meta")
         val meta = metaObject?.let(::parseMeta)
@@ -286,6 +291,18 @@ object StatsJson {
         )
     }
 
+    private fun requireObject(parent: JSONObject, key: String): JSONObject =
+        requireNotNull(parent.optJSONObject(key)) { "StatsData is missing required object $key" }
+
+    private fun requireArray(parent: JSONObject, key: String): JSONArray =
+        requireNotNull(parent.optJSONArray(key)) { "StatsData is missing required array $key" }
+
+    private fun requireNumber(obj: JSONObject, key: String): Long {
+        val value = obj.strictSafeIntegerOrNull(key)
+        require(value != null) { "StatsData $key is invalid" }
+        return value
+    }
+
     private fun requireCoreSummary(obj: JSONObject?): JSONObject {
         requireNotNull(obj) { "StatsData is missing required summary" }
         listOf(
@@ -305,20 +322,28 @@ object StatsJson {
         return obj
     }
 
-    private fun parseTools(obj: JSONObject?): Map<String, ToolStat> {
-        if (obj == null) return emptyMap()
+    private fun parseTools(obj: JSONObject): Map<String, ToolStat> {
         val result = linkedMapOf<String, ToolStat>()
-        for ((key, item) in obj.objectEntries()) {
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val item = requireObject(obj, key)
+            listOf("input", "output", "cached", "total", "requests").forEach { requireNumber(item, it) }
+            val split = provenCacheSplit(
+                item.longValue("cached"),
+                item.optLongOrNull("cacheRead"),
+                item.optLongOrNull("cacheWrite")
+            )
             result[key] = ToolStat(
                 name = item.optString("name", key),
                 input = item.longValue("input"),
                 output = item.longValue("output"),
                 cached = item.longValue("cached"),
                 total = item.longValue("total"),
-                cost = item.doubleValue("cost"),
+                cost = item.optFiniteNonNegativeDoubleOrNull("cost"),
                 requests = item.longValue("requests"),
-                cacheRead = item.optLongOrNull("cacheRead"),
-                cacheWrite = item.optLongOrNull("cacheWrite"),
+                cacheRead = split?.first,
+                cacheWrite = split?.second,
                 models = parseLongMap(item.optJSONObject("models")),
                 heatmap = parseLongMap(item.optJSONObject("heatmap"))
             )
@@ -326,10 +351,20 @@ object StatsJson {
         return result
     }
 
-    private fun parseModels(obj: JSONObject?): Map<String, ModelStat> {
-        if (obj == null) return emptyMap()
+    private fun parseModels(obj: JSONObject): Map<String, ModelStat> {
         val result = linkedMapOf<String, ModelStat>()
-        for ((key, item) in obj.objectEntries()) {
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val item = requireObject(obj, key)
+            listOf("total", "requests").forEach { requireNumber(item, it) }
+            // 旧云端模型项可只带 total/requests；显式提供的拆分数值仍须有效。
+            listOf("input", "output", "cached").filter(item::has).forEach { requireNumber(item, it) }
+            val split = provenCacheSplit(
+                item.longValue("cached"),
+                item.optLongOrNull("cacheRead"),
+                item.optLongOrNull("cacheWrite")
+            )
             result[key] = ModelStat(
                 name = item.optString("name", key),
                 total = item.longValue("total"),
@@ -339,36 +374,49 @@ object StatsJson {
                 cached = item.longValue("cached"),
                 cost = item.optFiniteNonNegativeDoubleOrNull("cost"),
                 heatmap = parseLongMap(item.optJSONObject("heatmap")),
-                cacheRead = item.optLongOrNull("cacheRead"),
-                cacheWrite = item.optLongOrNull("cacheWrite")
+                cacheRead = split?.first,
+                cacheWrite = split?.second
             )
         }
         return result
     }
 
-    private fun parseTrends(array: JSONArray?): List<TrendPoint> {
-        if (array == null) return emptyList()
+    private fun parseTrends(array: JSONArray): List<TrendPoint> {
         return buildList {
             for (i in 0 until array.length()) {
-                val item = array.optJSONObject(i) ?: continue
+                val item = requireNotNull(array.optJSONObject(i)) { "StatsData item $i must be object" }
                 val date = item.optString("date")
                 val values = linkedMapOf<String, Long>()
                 val keys = item.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
                     // "date" 与 "__" 前缀是保留键（如 __requests），不属于工具序列。
-                    if (key != "date" && !key.startsWith("__")) values[key] = item.longValue(key)
+                    if (key != "date" && !key.startsWith("__")) values[key] = requireNumber(item, key)
                 }
-                add(TrendPoint(date, values, requests = item.longValue("__requests")))
+                val requests = if (item.has("__requests")) requireNumber(item, "__requests") else 0L
+                add(TrendPoint(date, values, requests = requests))
             }
         }
     }
 
-    private fun parseHistory(array: JSONArray?): List<LogHistoryItem> {
+    private fun parseHistory(array: JSONArray?, strict: Boolean): List<LogHistoryItem> {
         if (array == null) return emptyList()
         return buildList {
             for (i in 0 until array.length()) {
-                val item = array.optJSONObject(i) ?: continue
+                val item = if (strict) {
+                    requireNotNull(array.optJSONObject(i)) { "StatsData item $i must be object" }
+                } else {
+                    array.optJSONObject(i) ?: continue
+                }
+                if (strict) {
+                    listOf("inputTokens", "outputTokens", "cachedTokens").forEach { requireNumber(item, it) }
+                    requireNumber(item, "id")
+                    listOf("cacheWriteTokens", "requests").filter(item::has).forEach { requireNumber(item, it) }
+                    if (item.has("cost") && !item.isNull("cost")) {
+                        val cost = item.optFiniteNonNegativeDoubleOrNull("cost")
+                        require(cost != null) { "StatsData history.cost is invalid" }
+                    }
+                }
                 add(
                     LogHistoryItem(
                         id = item.longValue("id"),
@@ -532,7 +580,7 @@ object StatsJson {
     )
 
     private fun parseDetailsPage(obj: JSONObject): UsageDetailsPage = UsageDetailsPage(
-        items = parseHistory(obj.optJSONArray("items")),
+        items = parseHistory(obj.optJSONArray("items"), strict = false),
         nextCursor = obj.optNullableString("nextCursor"),
         hasMore = obj.optBoolean("hasMore", false),
         totalCount = obj.longValue("totalCount"),
@@ -738,7 +786,7 @@ object StatsJson {
         val keys = obj.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            result[key] = obj.longValue(key)
+            result[key] = requireNumber(obj, key)
         }
         return result
     }
