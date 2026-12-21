@@ -31,7 +31,7 @@
 | `check-version.mjs` | `check-version.test.mjs` | 7 条 |
 | `check-widget-preview-assets.mjs` | `check-widget-preview-assets.test.mjs` | 9 条 |
 | `check-public-rc-readiness.mjs` | `check-public-rc-readiness.test.mjs` | 12 条 |
-| `verify-release-artifact-clean.mjs` | `verify-release-artifact-clean.test.mjs` | 11 条 |
+| `verify-release-artifact-clean.mjs` | `verify-release-artifact-clean.test.mjs` | 12 条 |
 | `check-docs.mjs` | `check-docs.test.mjs` | 22 条 |
 | `check-macos-window-launch.mjs` | `check-macos-window-launch.test.mjs` | 31 条 |
 | `check-path-length.mjs` | `check-path-length.test.mjs` | 5 条 |

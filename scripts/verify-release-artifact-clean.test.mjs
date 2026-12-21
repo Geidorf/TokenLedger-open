@@ -134,6 +134,31 @@ test('本机用户路径规则认得盘符路径，但放过 Administrator 占�
   }
 });
 
+test('只精确放行产品兜底常量 C:\\Users\\default 与 /home/default，不放宽用户路径规则', () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    // 二进制里 Rust 会把相邻字面量紧挨着排列（实测 `C:\\Users\\default` 后紧跟 `XDG_DATA_HOME...`），
+    // 所以白名单必须覆盖这种相邻形态；该常量来自 helpers.rs:10，不是本机用户目录。
+    const winFallback = writeArtifact(dir, 'win-fallback.bin', 'C:\\Users\\defaultXDG_DATA_HOME.local');
+    const nixFallback = writeArtifact(dir, 'nix-fallback.bin', 'prefix /home/default suffix');
+    const runner = writeArtifact(dir, 'runner.bin', 'C:\\Users\\runneradmin\\.cargo\\registry\\src\\x.rs');
+
+    const run = (file, env = {}) => evaluateArtifacts([file], {
+      env,
+      defaultListFile: path.join(dir, 'none.json'),
+      warn: () => {},
+    });
+    assert.equal(run(winFallback).failed, false);
+    assert.equal(
+      run(nixFallback, { TOKENLEDGER_FORBIDDEN_JSON: JSON.stringify([{ value: '/home/default', label: '兜底路径' }]) }).failed,
+      false,
+    );
+    assert.equal(run(runner).failed, true, 'runneradmin 等构建机用户路径不得放行');
+  } finally {
+    cleanup();
+  }
+});
+
 test('压缩格式被判为"无法检查"，绝不放行', () => {
   const msi = Buffer.alloc(64);
   msi.writeUInt32BE(0xd0cf11e0, 0);
