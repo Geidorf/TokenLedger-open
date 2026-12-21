@@ -1904,7 +1904,9 @@ export function findUnmappedQuotaReasons(
       }
     }
     if (/create\s+or\s+replace\s+function\s+private\.quota_snapshot_reason_base_v1\b/iu.test(text)) {
-      const codes = cloudReasonCodes([text]);
+      const start = text.indexOf('quota_snapshot_reason_base_v1');
+      const block = start >= 0 ? text.slice(start, start + 4000) : text;
+      const codes = new Set([...block.matchAll(/'([a-z][a-z0-9_]+)'/gu)].map((match) => match[1]));
       if (codes.size > 0) latestBaseCodes = codes;
     }
   }
