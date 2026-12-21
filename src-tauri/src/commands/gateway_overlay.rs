@@ -39,7 +39,7 @@ impl RowSource {
     pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Gateway => "gateway",
-            Self::ImportedExternalLedger => "imported-magpie",
+            Self::ImportedExternalLedger => "imported-external-ledger",
             Self::SharedPeer => "shared-peer",
         }
     }

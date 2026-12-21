@@ -764,3 +764,59 @@ fn removed_import_hours_are_reuploaded_as_scan_only_and_then_released() {
     assert!(collect_hours(&db_path, "user-a", "mac").unwrap().is_empty());
     let _ = fs::remove_dir_all(root);
 }
+
+/// 缺省工具名从旧名称改为中性名称后，旧版已上传的聚合键要在下一次同步被删除，
+/// 并换成中性工具名的键，避免云端同一小时留下两份聚合。
+#[test]
+fn renamed_default_tool_replaces_legacy_cloud_aggregate_key() {
+    let (app, root) = test_app();
+    let db_path = db::get_db_path(&app);
+    let source_dir = root.join("external-ledger");
+    fs::create_dir_all(&source_dir).unwrap();
+    let source = source_dir.join("usage.jsonl");
+    let noon = "2026-10-04 12:00:00";
+    let at = Local
+        .with_ymd_and_hms(2026, 10, 4, 12, 0, 0)
+        .single()
+        .unwrap()
+        .with_timezone(&Utc)
+        .to_rfc3339();
+    let line = json!({
+        "t": at, "provider": "openai", "model": "gpt-5.5",
+        "in": 7, "out": 1, "cache_read": 0, "cache_write": 0, "ms": 100, "status": 200
+    });
+    fs::write(&source, format!("{line}\n")).unwrap();
+    super::super::external_ledger_import::import_from(&db_path, &source).unwrap();
+
+    let hours = collect_hours(&db_path, "user-a", "mac").unwrap();
+    let legacy_tool = concat!("mag", "pie");
+    let legacy_key = format!("agg_mac_{legacy_tool}_gpt-5.5_{noon}");
+    let neutral_key = format!("agg_mac_external-ledger_gpt-5.5_{noon}");
+    let old_state = CloudState {
+        version: STATE_VERSION,
+        user_id: "user-a".to_string(),
+        machine_id: "mac".to_string(),
+        hours: BTreeMap::from([(
+            noon.to_string(),
+            HourState {
+                fingerprint: "uploaded-by-old-version".to_string(),
+                keys: vec![legacy_key.clone()],
+                key_machine: None,
+            },
+        )]),
+    };
+    let plan = plan(&hours, &old_state, "user-a", "mac", &cost);
+    assert!(
+        plan.upserts
+            .iter()
+            .any(|agg| agg.unique_key() == neutral_key && agg.tool == "external-ledger"),
+        "the hour is re-uploaded under the neutral tool name"
+    );
+    assert!(
+        plan.deletes.contains(&legacy_key),
+        "the aggregate uploaded under the legacy tool name is deleted"
+    );
+    assert!(!plan.deletes.contains(&neutral_key));
+    assert_eq!(plan.next_state.hours[noon].keys, vec![neutral_key]);
+    let _ = fs::remove_dir_all(root);
+}

@@ -6,7 +6,7 @@
 //! again whenever they like: TokenLedger reads it read-only, keeps the counted
 //! fields of each call in its own `imports/external-ledger-usage-v1.jsonl`
 //! beside the database, and merges those rows into stats through the gateway
-//! overlay, tagged with the existing imported-source value, so a call an agent
+//! overlay, tagged as an imported external-ledger source, so a call an agent
 //! also logged locally is counted once. The source files are never written, and
 //! no other source file is opened here: not providers, logins, settings or backups.
 //!
@@ -41,7 +41,9 @@ const MAX_LINE_BYTES: usize = 256 * 1024;
 /// Non-empty lines read from one file; past this the file is refused rather
 /// than imported in part, so a runaway file can't exhaust memory.
 pub(crate) const MAX_LINES: usize = 2_000_000;
-const SYNTHETIC_SESSION_PREFIX: &str = "magpie:";
+const SYNTHETIC_SESSION_PREFIX: &str = "external-ledger:";
+/// Tool name used when an imported call has no agent.
+const DEFAULT_TOOL: &str = "external-ledger";
 
 /// The source ledger's config folder, resolved the same way the peer sync
 /// protocol finds it. A portable install that keeps its folder beside the
@@ -270,7 +272,7 @@ pub(super) fn call_to_row(
         source: RowSource::ImportedExternalLedger,
         request_id: format!("{SYNTHETIC_SESSION_PREFIX}{}", call.key),
         tool: if agent.is_none() {
-            "magpie".to_string()
+            DEFAULT_TOOL.to_string()
         } else {
             gateway_overlay::tool_for_agent(agent.as_deref())
         },
