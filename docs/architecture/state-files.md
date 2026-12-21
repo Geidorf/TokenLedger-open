@@ -28,9 +28,11 @@
 | `budget_settings.json` | `src-tauri\src\budget.rs` | 预算规则与通知开关 |  |
 | `cloud-sync-v1.json` | `src-tauri\src\commands\gateway_cloud.rs` | 网关云同步的本地状态 |  |
 | `tokenledger_gateway_requests.csv` | `src-tauri\src\commands\gateway_request_log.rs` | 网关请求日志的导出文件（用户触发） |  |
-| `magpie-import-v1.json` | `src-tauri\src\commands\magpie_import.rs` | 外部账本导入的元信息 |  |
-| `magpie-usage-v1.jsonl` | `src-tauri\src\commands\magpie_import.rs` | 外部账本导入后的本机记录 |  |
-| `usage.jsonl` | `src-tauri\src\commands\magpie_import.rs` | 被导入的源账本（只读） |  |
+| `external-ledger-import-v1.json` | `src-tauri\src\commands\external_ledger_import.rs` | 外部账本导入的元信息 |  |
+| `external-ledger-usage-v1.jsonl` | `src-tauri\src\commands\external_ledger_import.rs` | 外部账本导入后的本机记录 |  |
+| `magpie-import-v1.json` | `src-tauri\src\commands\external_ledger_import.rs` | 旧版导入元信息，读到后改名为新文件 | 一次性迁移 |
+| `magpie-usage-v1.jsonl` | `src-tauri\src\commands\external_ledger_import.rs` | 旧版导入记录，读到后改名为新文件 | 一次性迁移 |
+| `usage.jsonl` | `src-tauri\src\commands\external_ledger_import.rs` | 被导入的源账本（只读） |  |
 | `cloud_config.json` | `src-tauri\src\commands\mod.rs` | 云端账户配置（不含令牌） |  |
 | `cloud_session_gate.json` | `src-tauri\src\commands\mod.rs` | 云端会话闸门（读云端前的授权状态） |  |
 | `cloud_session_gate.lock.sqlite3` | `src-tauri\src\commands\mod.rs` | 云端会话闸门的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
@@ -111,6 +113,8 @@
 - `device-id`
 - `health-probe-v1.json`
 - `local-backup-v1.json`
+- `external-ledger-import-v1.json`
+- `external-ledger-usage-v1.jsonl`
 - `magpie-import-v1.json`
 - `magpie-usage-v1.jsonl`
 - `manifest.json`

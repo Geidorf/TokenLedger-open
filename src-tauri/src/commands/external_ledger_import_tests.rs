@@ -7,7 +7,7 @@ fn storage(at: DateTime<Local>) -> String {
     at.format("%Y-%m-%d %H:%M:%S").to_string()
 }
 
-fn magpie_line(at: DateTime<Local>, session: &str, input: i64, output: i64) -> Value {
+fn external_ledger_line(at: DateTime<Local>, session: &str, input: i64, output: i64) -> Value {
     json!({
         "t": at.with_timezone(&Utc).to_rfc3339(), "agent": "claude", "provider": "anthropic",
         "host": "api.example.com", "providerKeyName": "work key", "providerKeyId": "fp",
@@ -18,8 +18,8 @@ fn magpie_line(at: DateTime<Local>, session: &str, input: i64, output: i64) -> V
     })
 }
 
-fn write_magpie(root: &Path, lines: &[Value]) -> PathBuf {
-    let dir = root.join("magpie-home");
+fn write_external_ledger(root: &Path, lines: &[Value]) -> PathBuf {
+    let dir = root.join("external-ledger-home");
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join(SOURCE_FILE);
     let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
@@ -41,22 +41,22 @@ fn merged_totals(db_path: &Path) -> (i64, i64) {
 fn parse_keeps_counted_calls_and_drops_identifying_fields() {
     let (_app, root) = test_app("local_import");
     let at = local_ts(9, 0, 0);
-    let mut rejected = magpie_line(at, "s", 1, 1);
+    let mut rejected = external_ledger_line(at, "s", 1, 1);
     rejected["rejected"] = json!(true);
-    let mut legacy_rejected = magpie_line(at, "s", 2, 1);
+    let mut legacy_rejected = external_ledger_line(at, "s", 2, 1);
     legacy_rejected["provider"] = json!("");
     legacy_rejected["status"] = json!(429);
-    let mut other = magpie_line(at, "s", 3, 1);
+    let mut other = external_ledger_line(at, "s", 3, 1);
     other["computer"] = json!("abcdef0123456789");
-    let mut routed = magpie_line(at, "", 7, 8);
+    let mut routed = external_ledger_line(at, "", 7, 8);
     routed["model"] = json!("");
     routed["req"] = json!("openrouter/vendor-model");
-    let source = write_magpie(
+    let source = write_external_ledger(
         &root,
         &[
-            magpie_line(at, "s1", 100, 20),
-            magpie_line(at, "s1", 100, 20), // the same line twice counts once
-            magpie_line(at, "s1", 0, 0),
+            external_ledger_line(at, "s1", 100, 20),
+            external_ledger_line(at, "s1", 100, 20), // the same line twice counts once
+            external_ledger_line(at, "s1", 0, 0),
             rejected,
             legacy_rejected,
             other,
@@ -100,7 +100,7 @@ fn parse_keeps_counted_calls_and_drops_identifying_fields() {
 }
 
 #[test]
-fn import_supersedes_session_duplicates_and_adds_unseen_calls_without_touching_magpie() {
+fn import_supersedes_session_duplicates_and_adds_unseen_calls_without_touching_source() {
     let (app, root) = test_app("local_import");
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
@@ -109,11 +109,11 @@ fn import_supersedes_session_duplicates_and_adds_unseen_calls_without_touching_m
     drop(conn);
     assert_eq!(merged_totals(&db_path), (2, 130));
 
-    let source = write_magpie(
+    let source = write_external_ledger(
         &root,
         &[
-            magpie_line(local_ts(10, 0, 2), "sess-1", 100, 20),
-            magpie_line(local_ts(11, 0, 0), "", 40, 2),
+            external_ledger_line(local_ts(10, 0, 2), "sess-1", 100, 20),
+            external_ledger_line(local_ts(11, 0, 0), "", 40, 2),
         ],
     );
     let before = (
@@ -131,7 +131,7 @@ fn import_supersedes_session_duplicates_and_adds_unseen_calls_without_touching_m
             fs::read(&source).unwrap(),
             fs::metadata(&source).unwrap().modified().unwrap()
         ),
-        "magpie's own file is never written"
+        "the source ledger file is never written"
     );
 
     // The scanned duplicate is replaced; the unseen call is added once.
@@ -172,11 +172,14 @@ fn ambiguous_fingerprint_match_is_held_instead_of_merged() {
     let db_path = db::get_db_path(&app);
     let conn = db::get_connection(&db_path).unwrap();
     // Two scanned calls with the same tokens, both inside the window, under
-    // sessions magpie didn't see: which one magpie's call is can't be told.
+    // sessions the source ledger didn't see: which scanned call it is can't be told.
     insert_scan(&conn, "a", "x", &storage(local_ts(10, 0, 0)), 50, 5);
     insert_scan(&conn, "b", "y", &storage(local_ts(10, 0, 1)), 50, 5);
     drop(conn);
-    let source = write_magpie(&root, &[magpie_line(local_ts(10, 0, 1), "", 50, 5)]);
+    let source = write_external_ledger(
+        &root,
+        &[external_ledger_line(local_ts(10, 0, 1), "", 50, 5)],
+    );
     let meta = import_from(&db_path, &source).unwrap();
     assert_eq!(meta.held, 1);
     assert_eq!(meta.matched_scans, 0);
@@ -189,7 +192,7 @@ fn ambiguous_fingerprint_match_is_held_instead_of_merged() {
 }
 
 #[test]
-fn tokenledger_gateway_row_wins_over_the_same_call_in_magpie() {
+fn tokenledger_gateway_row_wins_over_the_same_imported_call() {
     let (app, root) = test_app("local_import");
     let db_path = db::get_db_path(&app);
     let dir = app.app_data_dir().join("gateway");
@@ -203,7 +206,7 @@ fn tokenledger_gateway_row_wins_over_the_same_call_in_magpie() {
         "output": 7, "cacheRead": 0, "cacheWrite": 0, "latencyMs": 1500, "error": null
     });
     fs::write(dir.join("usage-v1.jsonl"), format!("{line}\n")).unwrap();
-    let source = write_magpie(&root, &[magpie_line(at, "sess-9", 70, 7)]);
+    let source = write_external_ledger(&root, &[external_ledger_line(at, "sess-9", 70, 7)]);
     let meta = import_from(&db_path, &source).unwrap();
     assert_eq!(meta.duplicate_of_gateway, 1);
     assert_eq!(merged_totals(&db_path), (1, 77));
@@ -221,16 +224,17 @@ fn corrupt_store_is_an_error_not_a_pure_scan_view() {
 }
 
 #[test]
-fn status_reports_presence_without_reading_other_magpie_files() {
+fn status_reports_presence_without_reading_other_source_files() {
     let (app, root) = test_app("local_import");
     let db_path = db::get_db_path(&app);
     let missing = status_value(&db_path, Some(&root.join("absent")));
-    assert_eq!(missing["magpieFound"], json!(false));
+    assert_eq!(missing["sourceFound"], json!(false));
     assert_eq!(missing["usageFound"], json!(false));
     assert_eq!(missing["imported"], json!(false));
-    let source = write_magpie(&root, &[magpie_line(local_ts(8, 0, 0), "s", 1, 1)]);
+    let source =
+        write_external_ledger(&root, &[external_ledger_line(local_ts(8, 0, 0), "s", 1, 1)]);
     let found = status_value(&db_path, source.parent());
-    assert_eq!(found["magpieFound"], json!(true));
+    assert_eq!(found["sourceFound"], json!(true));
     assert_eq!(found["usageFound"], json!(true));
     let _ = fs::remove_dir_all(root);
 }
@@ -266,4 +270,152 @@ fn an_overlong_line_is_skipped_without_holding_it_whole() {
     assert_eq!(buffer, b"z\n");
     buffer.clear();
     assert_eq!(read_line_capped(&mut reader, &mut buffer).unwrap(), 0);
+}
+
+#[test]
+fn legacy_store_files_are_renamed_and_still_readable() {
+    let (app, root) = test_app("local_import");
+    let db_path = db::get_db_path(&app);
+    let dir = store_dir(&db_path);
+    fs::create_dir_all(&dir).unwrap();
+    let call = ImportedCall {
+        key: "legacy-1".to_string(),
+        t: "2026-10-20T00:00:00Z".to_string(),
+        agent: "claude".to_string(),
+        provider: "anthropic".to_string(),
+        model: "claude-sonnet-5".to_string(),
+        input: 4,
+        out: 2,
+        cache_read: 0,
+        cache_write: 0,
+        ms: 10,
+        session: "s".to_string(),
+    };
+    fs::write(
+        dir.join(LEGACY_STORE_FILE),
+        format!("{}\n", serde_json::to_string(&call).unwrap()),
+    )
+    .unwrap();
+    fs::write(dir.join(LEGACY_META_FILE), b"{}").unwrap();
+
+    let rows = read_rows(&db_path).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(dir.join(STORE_FILE).exists());
+    assert!(!dir.join(LEGACY_STORE_FILE).exists());
+    assert!(signature(&db_path).is_some());
+    let _ = read_meta(&db_path);
+    assert!(dir.join(META_FILE).exists());
+    assert!(!dir.join(LEGACY_META_FILE).exists());
+
+    clear(&db_path).unwrap();
+    assert!(!dir.join(STORE_FILE).exists());
+    assert!(!dir.join(LEGACY_STORE_FILE).exists());
+    let _ = fs::remove_dir_all(root);
+}
+
+/// 升级时旧文件改名失败，已导入用量仍要能读到，不能当成没导入。
+#[test]
+fn legacy_store_stays_readable_when_rename_fails() {
+    let (app, root) = test_app("local_import");
+    let db_path = db::get_db_path(&app);
+    let dir = store_dir(&db_path);
+    fs::create_dir_all(&dir).unwrap();
+    let call = ImportedCall {
+        key: "legacy-blocked".to_string(),
+        t: "2026-10-20T00:00:00Z".to_string(),
+        agent: "claude".to_string(),
+        provider: "anthropic".to_string(),
+        model: "claude-sonnet-5".to_string(),
+        input: 4,
+        out: 2,
+        cache_read: 0,
+        cache_write: 0,
+        ms: 10,
+        session: "s".to_string(),
+    };
+    let legacy_store = dir.join(LEGACY_STORE_FILE);
+    let legacy_meta = dir.join(LEGACY_META_FILE);
+    fs::write(
+        &legacy_store,
+        format!("{}\n", serde_json::to_string(&call).unwrap()),
+    )
+    .unwrap();
+    fs::write(
+        &legacy_meta,
+        br#"{"importedAt":"2026-10-20T00:00:00Z","counts":{"lines":1,"imported":1,"invalid":0,"zeroTokens":0,"rejected":0,"otherComputer":0,"repeated":0},"earliest":null,"latest":null,"duplicateOfGateway":0,"matchedScans":0,"held":0}"#,
+    )
+    .unwrap();
+
+    let blocker = RenameBlocker::hold(&dir, &legacy_store, &legacy_meta);
+    let rows = read_rows(&db_path).expect("rename failure must still read the legacy store");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].input_tokens, 4);
+    assert_eq!(rows[0].output_tokens, 2);
+    assert!(legacy_store.exists());
+    assert!(legacy_meta.exists());
+    assert!(!dir.join(STORE_FILE).exists());
+    assert!(!dir.join(META_FILE).exists());
+    assert!(signature(&db_path).is_some());
+    assert!(read_meta(&db_path).is_some());
+
+    drop(blocker);
+    let rows = read_rows(&db_path).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(dir.join(STORE_FILE).exists());
+    assert!(!legacy_store.exists());
+    let _ = read_meta(&db_path);
+    assert!(dir.join(META_FILE).exists());
+    assert!(!legacy_meta.exists());
+
+    clear(&db_path).unwrap();
+    let _ = fs::remove_dir_all(root);
+}
+
+struct RenameBlocker {
+    #[cfg(unix)]
+    dir: PathBuf,
+    #[cfg(unix)]
+    mode: u32,
+    #[cfg(windows)]
+    _holds: Vec<fs::File>,
+}
+
+impl RenameBlocker {
+    fn hold(dir: &Path, legacy_store: &Path, legacy_meta: &Path) -> Self {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = (legacy_store, legacy_meta);
+            let mode = fs::metadata(dir).unwrap().permissions().mode();
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).unwrap();
+            Self {
+                dir: dir.to_path_buf(),
+                mode,
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _ = dir;
+            // Share read only, so rename cannot take delete access on the legacy files.
+            let open = |path: &Path| {
+                fs::OpenOptions::new()
+                    .read(true)
+                    .share_mode(0x1)
+                    .open(path)
+                    .unwrap()
+            };
+            Self {
+                _holds: vec![open(legacy_store), open(legacy_meta)],
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for RenameBlocker {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.dir, fs::Permissions::from_mode(self.mode));
+    }
 }

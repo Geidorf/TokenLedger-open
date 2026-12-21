@@ -1,14 +1,14 @@
-//! One-click import of magpie's local usage ledger (dashboard-stats-v2 §2.5,
-//! 「magpie 用量导入」).
+//! One-click import of the external ledger's local usage file
+//! (dashboard-stats-v2 §2.5).
 //!
-//! magpie (an open-source local AI gateway) appends one JSON line per call it
-//! serves to `usage.jsonl` in its config folder. The user can import that file
-//! once, and again whenever they like: TokenLedger reads it read-only, keeps
-//! the counted fields of each call in its own `imports/magpie-usage-v1.jsonl`
+//! The external ledger appends one JSON line per call it serves to
+//! `usage.jsonl` in its config folder. The user can import that file once, and
+//! again whenever they like: TokenLedger reads it read-only, keeps the counted
+//! fields of each call in its own `imports/external-ledger-usage-v1.jsonl`
 //! beside the database, and merges those rows into stats through the gateway
-//! overlay, tagged `source = imported-magpie`, so a call an agent also logged
-//! locally is counted once. magpie's files are never written, and no other
-//! magpie file is opened here: not its providers, logins, settings or backups.
+//! overlay, tagged with the existing imported-source value, so a call an agent
+//! also logged locally is counted once. The source files are never written, and
+//! no other source file is opened here: not providers, logins, settings or backups.
 //!
 //! What is kept of a call is what stats need: time, agent, provider id, model,
 //! the four token counts, latency and session id. Hosts, key names and
@@ -29,8 +29,12 @@ use super::gateway_overlay::{self, GatewayRow, RowSource};
 use crate::app_paths::AppContext;
 use crate::{cache, db};
 
-const STORE_FILE: &str = "magpie-usage-v1.jsonl";
-const META_FILE: &str = "magpie-import-v1.json";
+const STORE_FILE: &str = "external-ledger-usage-v1.jsonl";
+const META_FILE: &str = "external-ledger-import-v1.json";
+/// Previous on-disk names. Read once and renamed so an upgrade keeps an import
+/// the user already made.
+const LEGACY_STORE_FILE: &str = "magpie-usage-v1.jsonl";
+const LEGACY_META_FILE: &str = "magpie-import-v1.json";
 const SOURCE_FILE: &str = "usage.jsonl";
 /// A line longer than this is not a usage record (bodies are never in it).
 const MAX_LINE_BYTES: usize = 256 * 1024;
@@ -39,18 +43,17 @@ const MAX_LINE_BYTES: usize = 256 * 1024;
 pub(crate) const MAX_LINES: usize = 2_000_000;
 const SYNTHETIC_SESSION_PREFIX: &str = "magpie:";
 
-/// magpie's config folder: `$XDG_CONFIG_HOME/magpie` when that is an absolute
-/// path, otherwise `~/.config/magpie` on every platform (magpie's own
-/// `appdir.Config`). A portable magpie keeps its folder beside its binary and
-/// is not found here.
-pub(crate) fn magpie_config_dir() -> Option<PathBuf> {
+/// The source ledger's config folder, resolved the same way the peer sync
+/// protocol finds it. A portable install that keeps its folder beside the
+/// binary is not found here.
+pub(crate) fn external_ledger_config_dir() -> Option<PathBuf> {
     crate::peer_wire::resolve_config_dir(None)
 }
 
 /// One imported call as TokenLedger keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ImportedCall {
-    /// Stable identity of the call, from its magpie fields.
+    /// Stable identity of the call, from the source ledger fields.
     pub key: String,
     /// UTC RFC 3339, when the call ended.
     pub t: String,
@@ -97,12 +100,12 @@ fn parse_line(line: &str) -> Parsed {
     if record.has_negative_tokens() {
         return Parsed::Invalid;
     }
-    // A call brought here by magpie's own sync was made on another computer;
+    // A call brought here by the source ledger's own sync was made on another computer;
     // that computer's TokenLedger counts it.
     if !record.computer.trim().is_empty() {
         return Parsed::OtherComputer;
     }
-    // Refused locally before any vendor was asked (magpie's IsRejected).
+    // Refused locally before any vendor was asked (the source ledger's rejection rule).
     if record.is_rejected() {
         return Parsed::Rejected;
     }
@@ -151,11 +154,11 @@ fn read_line_capped(reader: &mut impl BufRead, buffer: &mut Vec<u8>) -> std::io:
     }
 }
 
-/// Reads a magpie `usage.jsonl`; a line that doesn't parse is counted and
-/// skipped, as magpie itself does.
+/// Reads the source `usage.jsonl`; a line that doesn't parse is counted and
+/// skipped, as the source ledger itself does.
 pub(crate) fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts), String> {
     let file =
-        fs::File::open(path).map_err(|error| format!("读取 magpie 用量文件失败：{error}"))?;
+        fs::File::open(path).map_err(|error| format!("读取外部账本用量文件失败：{error}"))?;
     let mut reader = BufReader::new(file);
     let mut counts = ParseCounts::default();
     let mut calls = Vec::new();
@@ -164,7 +167,7 @@ pub(crate) fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts
     loop {
         buffer.clear();
         let read = read_line_capped(&mut reader, &mut buffer)
-            .map_err(|error| format!("读取 magpie 用量文件失败：{error}"))?;
+            .map_err(|error| format!("读取外部账本用量文件失败：{error}"))?;
         if read == 0 {
             break;
         }
@@ -202,16 +205,28 @@ pub(crate) fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts
     Ok((calls, counts))
 }
 
-// store_dir 也要被 gateway_cloud 通过 super::magpie_import::store_dir 取用，所以重新导出。
+// store_dir 也要被 gateway_cloud 通过 super::external_ledger_import::store_dir 取用，所以重新导出。
 pub(super) use super::import_store::store_dir;
 use super::import_store::{store_file, write_atomic as write_atomic_named};
 
+fn resolve_store_file(db_path: &Path, current: &str, legacy: &str) -> PathBuf {
+    let path = store_file(db_path, current);
+    if path.exists() {
+        return path;
+    }
+    let legacy_path = store_file(db_path, legacy);
+    if legacy_path.exists() && fs::rename(&legacy_path, &path).is_err() {
+        return legacy_path;
+    }
+    path
+}
+
 fn store_path(db_path: &Path) -> PathBuf {
-    store_file(db_path, STORE_FILE)
+    resolve_store_file(db_path, STORE_FILE, LEGACY_STORE_FILE)
 }
 
 fn meta_path(db_path: &Path) -> PathBuf {
-    store_file(db_path, META_FILE)
+    resolve_store_file(db_path, META_FILE, LEGACY_META_FILE)
 }
 
 fn write_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
@@ -225,7 +240,9 @@ pub(crate) fn write_store(db_path: &Path, calls: &[ImportedCall]) -> Result<(), 
         serde_json::to_writer(&mut body, call).map_err(|error| error.to_string())?;
         body.push(b'\n');
     }
-    write_atomic(&store_path(db_path), &body)
+    write_atomic(&store_file(db_path, STORE_FILE), &body)?;
+    let _ = fs::remove_file(store_file(db_path, LEGACY_STORE_FILE));
+    Ok(())
 }
 
 /// Cache signature of the imported store; `None` when nothing was imported.
@@ -236,7 +253,7 @@ pub(super) fn signature(db_path: &Path) -> Option<String> {
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |duration| duration.as_nanos());
-    Some(format!("magpie:{}:{modified}", metadata.len()))
+    Some(format!("external-ledger:{}:{modified}", metadata.len()))
 }
 
 pub(super) fn call_to_row(
@@ -250,7 +267,7 @@ pub(super) fn call_to_row(
     let agent = Some(call.agent.to_ascii_lowercase()).filter(|value| !value.is_empty());
     Some(GatewayRow {
         id: gateway_overlay::row_id(&format!("{SYNTHETIC_SESSION_PREFIX}{}", call.key)),
-        source: RowSource::ImportedMagpie,
+        source: RowSource::ImportedExternalLedger,
         request_id: format!("{SYNTHETIC_SESSION_PREFIX}{}", call.key),
         tool: if agent.is_none() {
             "magpie".to_string()
@@ -283,14 +300,14 @@ pub(super) fn read_rows(db_path: &Path) -> Result<Vec<GatewayRow>, String> {
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("读取已导入的 magpie 用量失败：{error}")),
+        Err(error) => return Err(format!("读取已导入的外部账本用量失败：{error}")),
     };
     let mut rows = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let call: ImportedCall = serde_json::from_str(line)
-            .map_err(|_| "已导入的 magpie 用量文件已损坏，请重新导入。".to_string())?;
+            .map_err(|_| "已导入的外部账本用量文件已损坏，请重新导入。".to_string())?;
         let row = call_to_row(&call, &super::stats_model::local_storage_time)
-            .ok_or_else(|| "已导入的 magpie 用量文件已损坏，请重新导入。".to_string())?;
+            .ok_or_else(|| "已导入的外部账本用量文件已损坏，请重新导入。".to_string())?;
         rows.push(row);
     }
     Ok(rows)
@@ -342,13 +359,13 @@ fn merge_report(db_path: &Path) -> Result<(usize, usize, usize), String> {
     let merged = gateway_overlay::gateway_rows_cached(db_path, &signature)?;
     let kept: BTreeSet<i64> = merged
         .iter()
-        .filter(|row| row.source == RowSource::ImportedMagpie)
+        .filter(|row| row.source == RowSource::ImportedExternalLedger)
         .map(|row| row.id)
         .collect();
     let duplicate_of_gateway = imported.len().saturating_sub(kept.len());
     let imported_only: Vec<GatewayRow> = merged
         .iter()
-        .filter(|row| row.source == RowSource::ImportedMagpie)
+        .filter(|row| row.source == RowSource::ImportedExternalLedger)
         .cloned()
         .collect();
     let conn = db::get_connection(db_path).map_err(|error| error.to_string())?;
@@ -385,35 +402,41 @@ pub(crate) fn import_from(db_path: &Path, source: &Path) -> Result<ImportMeta, S
         source_mtime_ms,
     };
     let body = serde_json::to_vec_pretty(&meta).map_err(|error| error.to_string())?;
-    write_atomic(&meta_path(db_path), &body)?;
+    write_atomic(&store_file(db_path, META_FILE), &body)?;
+    let _ = fs::remove_file(store_file(db_path, LEGACY_META_FILE));
     Ok(meta)
 }
 
-/// Removes the imported store; magpie's own file is untouched.
+/// Removes the imported store; the source ledger file is untouched.
 pub(crate) fn clear(db_path: &Path) -> Result<(), String> {
     let _snapshot_writer = crate::query_snapshot::writer();
     if let Some(dir) = db_path.parent() {
         crate::query_snapshot::invalidate(dir)?;
     }
-    for path in [store_path(db_path), meta_path(db_path)] {
+    for path in [
+        store_file(db_path, STORE_FILE),
+        store_file(db_path, META_FILE),
+        store_file(db_path, LEGACY_STORE_FILE),
+        store_file(db_path, LEGACY_META_FILE),
+    ] {
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("删除已导入的 magpie 用量失败：{error}")),
+            Err(error) => return Err(format!("删除已导入的外部账本用量失败：{error}")),
         }
     }
     Ok(())
 }
 
-fn status_value(db_path: &Path, magpie_dir: Option<&Path>) -> Value {
-    let source = magpie_dir.map(|dir| dir.join(SOURCE_FILE));
+fn status_value(db_path: &Path, source_dir: Option<&Path>) -> Value {
+    let source = source_dir.map(|dir| dir.join(SOURCE_FILE));
     let source_meta = source.as_ref().and_then(|path| fs::metadata(path).ok());
     let source_modified = source_meta
         .as_ref()
         .and_then(|meta| meta.modified().ok())
         .map(|time| DateTime::<Utc>::from(time).to_rfc3339());
     json!({
-        "magpieFound": magpie_dir.is_some_and(Path::is_dir),
+        "sourceFound": source_dir.is_some_and(Path::is_dir),
         "usageFound": source_meta.as_ref().is_some_and(fs::Metadata::is_file),
         "usageBytes": source_meta.as_ref().map(fs::Metadata::len),
         "usageModifiedAt": source_modified,
@@ -427,23 +450,26 @@ fn emit_stats_updated(app_handle: &tauri::AppHandle) {
     let _ = app_handle.emit("stats-updated", json!({ "source": "backend" }));
 }
 
-/// Whether magpie's usage file is present here, and the last import.
+/// Whether the source usage file is present here, and the last import.
 #[tauri::command]
-pub async fn magpie_import_status(
+pub async fn external_ledger_import_status(
     state: tauri::State<'_, Arc<AppContext>>,
 ) -> Result<Value, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let db_path = db::get_db_path(&app);
-        Ok(status_value(&db_path, magpie_config_dir().as_deref()))
+        Ok(status_value(
+            &db_path,
+            external_ledger_config_dir().as_deref(),
+        ))
     })
     .await
-    .map_err(|error| format!("magpie_import_status task panicked: {error}"))?
+    .map_err(|error| format!("external_ledger_import_status task panicked: {error}"))?
 }
 
-/// Imports (or re-imports) magpie's `usage.jsonl`.
+/// Imports (or re-imports) the source `usage.jsonl`.
 #[tauri::command]
-pub async fn magpie_import_run(
+pub async fn external_ledger_import_run(
     app_handle: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppContext>>,
 ) -> Result<Value, String> {
@@ -451,24 +477,24 @@ pub async fn magpie_import_run(
     let result = tauri::async_runtime::spawn_blocking(move || {
         let db_path = db::get_db_path(&app);
         db::init_db(&db_path).map_err(|error| error.to_string())?;
-        let dir = magpie_config_dir().ok_or_else(|| "找不到用户主目录。".to_string())?;
+        let dir = external_ledger_config_dir().ok_or_else(|| "找不到用户主目录。".to_string())?;
         let source = dir.join(SOURCE_FILE);
         if !source.is_file() {
-            return Err("没有找到 magpie 的用量文件，请先在这台电脑上使用 magpie。".to_string());
+            return Err("没有找到外部账本的用量文件，请先在这台电脑上使用外部账本。".to_string());
         }
         let meta = import_from(&db_path, &source)?;
         cache::invalidate_all(&db_path);
         serde_json::to_value(meta).map_err(|error| error.to_string())
     })
     .await
-    .map_err(|error| format!("magpie_import_run task panicked: {error}"))??;
+    .map_err(|error| format!("external_ledger_import_run task panicked: {error}"))??;
     emit_stats_updated(&app_handle);
     Ok(result)
 }
 
-/// Removes imported magpie usage from TokenLedger.
+/// Removes imported external-ledger usage from TokenLedger.
 #[tauri::command]
-pub async fn magpie_import_clear(
+pub async fn external_ledger_import_clear(
     app_handle: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppContext>>,
 ) -> Result<(), String> {
@@ -481,11 +507,11 @@ pub async fn magpie_import_clear(
         Ok::<(), String>(())
     })
     .await
-    .map_err(|error| format!("magpie_import_clear task panicked: {error}"))??;
+    .map_err(|error| format!("external_ledger_import_clear task panicked: {error}"))??;
     emit_stats_updated(&app_handle);
     Ok(())
 }
 
 #[cfg(test)]
-#[path = "magpie_import_tests.rs"]
+#[path = "external_ledger_import_tests.rs"]
 mod tests;

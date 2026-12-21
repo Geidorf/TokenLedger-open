@@ -7,7 +7,7 @@ import { formatNum } from '../../utils/format';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { t, useT } from '../../i18n';
 
-export interface MagpieImportCounts {
+export interface ExternalLedgerImportCounts {
   lines: number;
   imported: number;
   invalid: number;
@@ -17,9 +17,9 @@ export interface MagpieImportCounts {
   repeated: number;
 }
 
-export interface MagpieImportMeta {
+export interface ExternalLedgerImportMeta {
   importedAt: string;
-  counts: MagpieImportCounts;
+  counts: ExternalLedgerImportCounts;
   earliest: string | null;
   latest: string | null;
   duplicateOfGateway: number;
@@ -27,13 +27,13 @@ export interface MagpieImportMeta {
   held: number;
 }
 
-export interface MagpieImportStatus {
-  magpieFound: boolean;
+export interface ExternalLedgerImportStatus {
+  sourceFound: boolean;
   usageFound: boolean;
   usageBytes: number | null;
   usageModifiedAt: string | null;
   imported: boolean;
-  lastImport: MagpieImportMeta | null;
+  lastImport: ExternalLedgerImportMeta | null;
 }
 
 function day(value: string | null | undefined) {
@@ -47,7 +47,7 @@ function day(value: string | null | undefined) {
  * 分句在词表里各占一条，由这里拼装；连词与句末标点也走词表（中文用 `；` 与 `。`，
  * 英文用 `; ` 与 `.`），否则英文界面会得到一长串中文标点。
  */
-export function magpieImportSummary(meta: MagpieImportMeta): string {
+export function externalLedgerImportSummary(meta: ExternalLedgerImportMeta): string {
   const parts = [t('externalLedger.summary.head', {
     count: formatNum(meta.counts.imported),
     from: day(meta.earliest),
@@ -63,16 +63,16 @@ export function magpieImportSummary(meta: MagpieImportMeta): string {
  * 「数据与帮助」里的外部账本用量导入。只读该账本的 usage.jsonl，
  * 不写它的任何文件；再次导入会替换上一次导入。
  */
-export function MagpieImportCard() {
+export function ExternalLedgerImportCard() {
   const translate = useT();
-  const [status, setStatus] = useState<MagpieImportStatus | null>(null);
+  const [status, setStatus] = useState<ExternalLedgerImportStatus | null>(null);
   const [busy, setBusy] = useState<'import' | 'clear' | null>(null);
   const [error, setError] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      setStatus(await invoke<MagpieImportStatus>('magpie_import_status'));
+      setStatus(await invoke<ExternalLedgerImportStatus>('external_ledger_import_status'));
       setError('');
     } catch (cause) {
       setError(userFacingErrorText(cause));
@@ -88,7 +88,7 @@ export function MagpieImportCard() {
     setBusy(action);
     setError('');
     try {
-      await invoke(action === 'import' ? 'magpie_import_run' : 'magpie_import_clear');
+      await invoke(action === 'import' ? 'external_ledger_import_run' : 'external_ledger_import_clear');
     } catch (cause) {
       setError(userFacingErrorText(cause));
     } finally {
@@ -104,10 +104,10 @@ export function MagpieImportCard() {
       <SettingsGroup>
         {status && !status.usageFound && (
           <p className="settings-project-note" role="status">
-            {status.magpieFound ? translate('externalLedger.noUsage') : translate('externalLedger.notFound')}
+            {status.sourceFound ? translate('externalLedger.noUsage') : translate('externalLedger.notFound')}
           </p>
         )}
-        {meta && <p className="settings-project-note" role="status">{magpieImportSummary(meta)}</p>}
+        {meta && <p className="settings-project-note" role="status">{externalLedgerImportSummary(meta)}</p>}
         {error && <p className="settings-project-note" role="alert">{error}</p>}
         <SettingsActionRow busy={busy !== null}>
           <button

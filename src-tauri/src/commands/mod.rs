@@ -4202,8 +4202,8 @@ mod gateway_overlay;
 mod import_store;
 
 pub(crate) use gateway_overlay::publish_query_snapshot;
+pub mod external_ledger_import;
 pub mod gateway_request_log;
-pub mod magpie_import;
 pub mod peer_shared;
 mod peer_shared_cloud;
 mod price_feed;
