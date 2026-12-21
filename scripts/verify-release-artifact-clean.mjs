@@ -73,6 +73,21 @@ export const ALLOWED_PLACEHOLDERS = [
   'placeholder-project-ref.supabase.co',
 ];
 
+// 产品源码里的固定兜底路径，不是构建机上的用户目录：
+//   - src-tauri/src/scanner/helpers.rs:10：USERPROFILE 缺失时的 `C:\Users\default`
+//   - src-tauri/src/scanner/helpers.rs:14：HOME 缺失时的 `/home/default`
+// 只精确移除这两个字面量；不放宽「本机用户路径」规则本身，runneradmin 等构建机用户路径
+// 仍必须命中并阻止上传。Rust 会把相邻字符串字面量紧挨着排进二进制（实测常量后紧跟
+// 无关的 `XDG_DATA_HOME...` 字面量），所以按字面拆分移除，不能加「后面必须是分隔符」的断言。
+export const ALLOWED_PRODUCT_FALLBACKS = [
+  'C:\\Users\\default',
+  '/home/default',
+];
+
+function scrubAllowedProductFallbacks(text) {
+  return ALLOWED_PRODUCT_FALLBACKS.reduce((acc, literal) => acc.split(literal).join(''), text);
+}
+
 
 // MSI、NSIS 与 DMG 的内容在压缩层里，按字节直接扫会「看起来干净」。认出这些格式并判为无法检查。
 export function opaqueFormat(buf) {
@@ -179,7 +194,8 @@ export function evaluateArtifacts(files, { requireList = false, env = process.en
       failed = true;
       continue;
     }
-    const scrubbed = ALLOWED_PLACEHOLDERS.reduce((acc, placeholder) => acc.split(placeholder).join(''), text);
+    const withoutPlaceholders = ALLOWED_PLACEHOLDERS.reduce((acc, placeholder) => acc.split(placeholder).join(''), text);
+    const scrubbed = scrubAllowedProductFallbacks(withoutPlaceholders);
     const hits = GENERIC_RULES.filter((rule) => rule.pattern.test(scrubbed)).map((rule) => rule.label);
     if (local) {
       const lowered = scrubbed.toLowerCase();

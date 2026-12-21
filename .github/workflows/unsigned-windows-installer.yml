@@ -61,7 +61,14 @@ jobs:
       - run: npm ci
 
       - name: Build unsigned NSIS and MSI installers
-        run: npm run build -- --bundles nsis,msi --ci
+        shell: pwsh
+        run: |
+          # Rust 会把 Cargo 注册表源码路径（含构建机用户名）编进二进制的 panic 位置，
+          # 清洁扫描会把其中单反斜杠路径判为「本机用户路径」；构建时用编码形式传
+          # --remap-path-prefix（反斜杠不会被空白拆分），把构建机路径重映射掉。
+          $sep = [char]31
+          $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE\.cargo=/cargo$($sep)--remap-path-prefix=$env:USERPROFILE\.rustup=/rustup"
+          npm run build -- --bundles nsis,msi --ci
 
       - name: Stage the installers and record hashes
         shell: bash
