@@ -139,10 +139,12 @@ fn replace_snapshot(source_path: &Path, target: &Path) -> Result<(), String> {
     let name: Vec<u16> = target.as_os_str().encode_wide().collect();
     let name_offset = std::mem::offset_of!(RenameInfo, name);
     let bytes = std::mem::size_of_val(name.as_slice());
-    let size = name_offset + bytes;
+    // FileRenameInfoEx may read FileName as NUL-terminated past FileNameLength.
+    // Keep the terminator in the buffer, but do not count it in the length.
+    let size = name_offset + bytes + std::mem::size_of::<u16>();
     let mut buffer = vec![0_u64; size.div_ceil(size_of::<u64>())];
     // The allocation has native alignment, a zeroed RootDirectory and space
-    // for the UTF-16 path. The API borrows it only during this call.
+    // for the UTF-16 path plus its terminator. The API borrows it only during this call.
     let result = unsafe {
         let info = buffer.as_mut_ptr().cast::<RenameInfo>();
         (*info).flags = REPLACE_EXISTING | POSIX_RENAME;
@@ -192,6 +194,56 @@ fn replace_during_read_keeps_each_generation_consistent() {
     drop(current);
     fs::remove_file(target).unwrap();
     fs::remove_dir(root).unwrap();
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn rename_keeps_the_exact_target_name_when_the_path_has_no_padding_nul() {
+    use std::os::windows::ffi::OsStrExt;
+
+    // u64 rounding leaves no trailing zero wchar when the UTF-16 path length is 2 mod 4.
+    // FileRenameInfoEx then reads past the name unless the buffer itself ends with NUL.
+    let base = std::env::temp_dir().join(format!(
+        "tokenledger-query-rename-nul-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).unwrap();
+    let base = base.canonicalize().unwrap();
+    let target_name = "query.sqlite3";
+    let mut leaf = String::from("r");
+    let root = loop {
+        let candidate = base.join(&leaf);
+        if candidate
+            .join(target_name)
+            .as_os_str()
+            .encode_wide()
+            .count()
+            % 4
+            == 2
+        {
+            break candidate;
+        }
+        leaf.push('x');
+    };
+    fs::create_dir(&root).unwrap();
+    let target = root.join(target_name);
+    assert_eq!(target.as_os_str().encode_wide().count() % 4, 2);
+    let next = root.join("query-next.sqlite3");
+    fs::write(&next, b"published").unwrap();
+    replace_snapshot(&next, &target).unwrap();
+    let names: Vec<String> = fs::read_dir(&root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        names.iter().any(|name| name == target_name),
+        "renamed snapshot lost its exact name: {names:?}"
+    );
+    assert_eq!(fs::read(&target).unwrap(), b"published");
+    fs::remove_file(target).unwrap();
+    fs::remove_dir(&root).unwrap();
+    fs::remove_dir(&base).unwrap();
 }
 
 #[derive(Clone, serde::Serialize)]
