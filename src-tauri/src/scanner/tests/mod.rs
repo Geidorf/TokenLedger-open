@@ -32,6 +32,7 @@ mod model_discovery;
 mod reasonix;
 mod scale_gate;
 mod singleflight;
+mod timestamp;
 
 #[test]
 fn scan_lock_excludes_another_holder_until_released() {

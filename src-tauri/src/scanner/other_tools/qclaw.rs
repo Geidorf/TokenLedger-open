@@ -76,7 +76,9 @@ pub(crate) fn scan_qclaw(logs: &mut Vec<LogRecord>) -> usize {
                                         .or_else(|| message.get("timestamp"))
                                         .unwrap_or(&Value::Null);
 
-                                    let timestamp = normalize_timestamp(ts);
+                                    let Some(timestamp) = parse_timestamp(ts) else {
+                                        continue;
+                                    };
                                     let msg_id = data
                                         .get("id")
                                         .and_then(|v| v.as_str())
@@ -158,8 +160,11 @@ pub(crate) fn scan_qclaw(logs: &mut Vec<LogRecord>) -> usize {
                                         .unwrap_or("hermes-model")
                                         .to_string();
 
-                                    let timestamp =
-                                        normalize_timestamp(&Value::String(accessed_at));
+                                    let Some(timestamp) =
+                                        parse_timestamp(&Value::String(accessed_at))
+                                    else {
+                                        continue;
+                                    };
                                     let unique_key = format!("hermes_{}", response_id);
 
                                     logs.push(LogRecord {

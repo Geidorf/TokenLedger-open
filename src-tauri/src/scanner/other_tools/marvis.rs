@@ -133,7 +133,9 @@ pub(crate) fn scan_tencent_marvis(
                                 serde_json::Value::String(String::from_utf8_lossy(&b).to_string())
                             }
                         };
-                        let timestamp = normalize_timestamp(&ts_json);
+                        let Some(timestamp) = parse_timestamp(&ts_json) else {
+                            continue;
+                        };
                         let unique_key = format!("marvis_tencent_{}_{}", user_id, id);
 
                         logs.push(LogRecord {

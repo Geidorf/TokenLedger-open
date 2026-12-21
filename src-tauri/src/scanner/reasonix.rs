@@ -371,8 +371,10 @@ pub(crate) fn scan_reasonix_from(
                                 }
                             }
                         }
+                        // 侧车、会话号与文件时间都给不出时间戳时跳过该行，
+                        // 不用当前时间兜底，避免把损坏记录记进当天。
                         if timestamp.is_empty() {
-                            timestamp = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+                            continue;
                         }
 
                         // Crash-recovery forks re-report their ancestors'

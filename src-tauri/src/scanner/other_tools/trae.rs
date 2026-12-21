@@ -95,7 +95,11 @@ pub(crate) fn scan_trae(
                             && line.chars().nth(10) == Some('T')
                         {
                             if let Some(raw_ts) = line.split_whitespace().next() {
-                                timestamp = normalize_timestamp(&Value::String(raw_ts.to_string()));
+                                if let Some(parsed) =
+                                    parse_timestamp(&Value::String(raw_ts.to_string()))
+                                {
+                                    timestamp = parsed;
+                                }
                             }
                         }
 
@@ -145,7 +149,11 @@ pub(crate) fn scan_trae(
                                 .get(1)
                                 .and_then(|x| x.as_str().parse::<i64>().ok())
                                 .unwrap_or(0);
-                            timestamp = normalize_timestamp(&Value::Number(created_millis.into()));
+                            if let Some(parsed) =
+                                parse_timestamp(&Value::Number(created_millis.into()))
+                            {
+                                timestamp = parsed;
+                            }
                         }
 
                         if timestamp.is_empty() {
@@ -155,6 +163,10 @@ pub(crate) fn scan_trae(
                                     timestamp = dt.format("%Y-%m-%d %H:%M:%S").to_string();
                                 }
                             }
+                        }
+                        // 记录时间和文件时间都不可用时跳过，不用当前时间兜底。
+                        if timestamp.is_empty() {
+                            continue;
                         }
 
                         let m_model = re_model.captures(&line);

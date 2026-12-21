@@ -94,9 +94,12 @@ pub(crate) fn scan_zcode_db(db_path: &std::path::Path, logs: &mut Vec<LogRecord>
                             continue;
                         }
 
-                        // started_at is a 13-digit ms epoch; normalize_timestamp
+                        // started_at is a 13-digit ms epoch; parse_timestamp
                         // scales it down via its >1e11 rule.
-                        let timestamp = normalize_timestamp(&serde_json::json!(started_at));
+                        let Some(timestamp) = parse_timestamp(&serde_json::json!(started_at))
+                        else {
+                            continue;
+                        };
                         let unique_key = format!("zcode_{}", id);
 
                         logs.push(LogRecord {

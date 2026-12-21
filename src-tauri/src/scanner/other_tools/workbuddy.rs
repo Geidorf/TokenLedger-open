@@ -210,7 +210,9 @@ pub(crate) fn scan_workbuddy_project_logs(
                                     .or_else(|| provider.get("timestamp"))
                                     .unwrap_or(&Value::Null);
 
-                                let timestamp = normalize_timestamp(ts);
+                                let Some(timestamp) = parse_timestamp(ts) else {
+                                    continue;
+                                };
                                 let session_id = data
                                     .get("sessionId")
                                     .and_then(|v| v.as_str())
@@ -329,7 +331,10 @@ pub(crate) fn scan_workbuddy_agent_logs(logs: &mut Vec<LogRecord>) -> usize {
                             .unwrap_or_else(|| "workbuddy-agent".to_string());
                         let model = format!("workbuddy-{}", agent_name);
 
-                        let timestamp = normalize_timestamp(&Value::String(ts_str.to_string()));
+                        let Some(timestamp) = parse_timestamp(&Value::String(ts_str.to_string()))
+                        else {
+                            continue;
+                        };
                         let unique_key = format!("workbuddy_{}", req_id);
 
                         logs.push(LogRecord {

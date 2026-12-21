@@ -68,7 +68,10 @@ pub(crate) fn scan_hermes(logs: &mut Vec<LogRecord>) -> usize {
                             continue;
                         }
 
-                        let timestamp = normalize_timestamp(&serde_json::json!(started_at));
+                        let Some(timestamp) = parse_timestamp(&serde_json::json!(started_at))
+                        else {
+                            continue;
+                        };
                         let unique_key = format!("hermes_{}", id);
                         let cached = c_read.saturating_add(c_write);
 
