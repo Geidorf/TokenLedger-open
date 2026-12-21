@@ -113,7 +113,7 @@ test('a row meeting all three archive conditions with a milestone has no finding
   assert.deepEqual(evaluateArchiveRow(archivableRow()), []);
 });
 
-test('an archived row failing the three conditions is flagged archive-criteria', () => {
+test('an archived row failing the archive conditions is flagged archive-criteria', () => {
   const rules = evaluateArchiveRow(archivableRow({ integration: 'merged-local' })).map((f) => f.rule);
   assert.deepEqual(rules, ['archive-criteria']);
 
@@ -122,7 +122,7 @@ test('an archived row failing the three conditions is flagged archive-criteria',
     ['archive-criteria'],
   );
   assert.deepEqual(
-    evaluateArchiveRow(archivableRow({ validation: 'local-passed' })).map((f) => f.rule),
+    evaluateArchiveRow(archivableRow({ validation: 'bogus' })).map((f) => f.rule),
     ['archive-criteria'],
   );
   assert.deepEqual(
@@ -134,6 +134,45 @@ test('an archived row failing the three conditions is flagged archive-criteria',
     evaluateArchiveRow(archivableRow({ overall: '[v]', validation: 'not-run' })).map((f) => f.rule),
     ['archive-criteria'],
   );
+});
+
+test('a merged [x] row with a truthful platform-pending validation may be archived (ADR-019)', () => {
+  for (const validation of ['platform-pending', 'external-pending', 'local-passed']) {
+    assert.deepEqual(evaluateArchiveRow(archivableRow({ validation })), [], validation);
+  }
+});
+
+test('[x] only requires a merged integration; platform-pending validation no longer blocks it', () => {
+  const findings = [];
+  const options = {
+    reportFail: (rule, at) => findings.push({ rule, at }),
+    reportWarn: () => {},
+    checkMilestone: false,
+  };
+  checkTaskRows([
+    archivableRow({ id: 'T99.2', validation: 'platform-pending', lineNo: 10 }),
+    archivableRow({ id: 'T99.3', validation: 'external-pending', lineNo: 11 }),
+    archivableRow({ id: 'T99.4', integration: 'merged-local', validation: 'local-passed', lineNo: 12 }),
+  ], 'docs/TASKS.md', options);
+  assert.deepEqual(findings, []);
+});
+
+test('[x] on an unmerged row is still flagged dod; historical [v] merged rows are not forced to [x]', () => {
+  const findings = [];
+  const options = {
+    reportFail: (rule, at) => findings.push({ rule, at }),
+    reportWarn: () => {},
+    checkMilestone: false,
+  };
+  checkTaskRows([
+    archivableRow({ id: 'T99.2', integration: 'committed', validation: 'local-passed', lineNo: 10 }),
+    archivableRow({ id: 'T99.3', overall: '[v]', validation: 'platform-pending', lineNo: 11 }),
+    archivableRow({ id: 'T99.4', overall: '[~]', integration: 'merged-remote', validation: 'platform-pending', lineNo: 12 }),
+  ], 'docs/TASKS.md', options);
+  assert.deepEqual(findings, [
+    { rule: 'dod', at: 'docs/TASKS.md:10' },
+    { rule: 'dod', at: 'docs/TASKS.md:12' },
+  ]);
 });
 
 test('a pushed [v] row awaiting platform validation may be archived', () => {

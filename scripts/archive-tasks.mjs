@@ -6,13 +6,14 @@
 //                                   [--pending-ids <file>] [--release-claims <file>]
 //                                   [--tasks <path>] [--archive <path>]
 //
-// 把 §3 中同时满足「[x]、integration=merged-remote、validation=complete」的行，
-// 连同 §2 里同 ID 的活跃认领，移到 docs/TASKS-archive.md（不存在就新建，表头与
-// 主台账逐字节相同）。给出 --before 时，§4 集成日志里日期早于该参数的条目也
-// 移入归档的同名一节，合并后仍保持最新在上；§4 既可以是 `### YYYY-MM-DD …` 小节，
-// 也可以是 `- YYYY-MM-DD：…` 列表项，列表项移入归档时包成 `### YYYY-MM-DD` 小节。
+// 把 §3 中满足「[x]、integration=merged-remote」的行（ADR-019：合入 main 即完成，
+// validation 如实记录即可），连同 §2 里同 ID 的活跃认领，移到 docs/TASKS-archive.md
+// （不存在就新建，表头与主台账逐字节相同）。给出 --before 时，§4 集成日志里日期早于
+// 该参数的条目也移入归档的同名一节，合并后仍保持最新在上；§4 既可以是
+// `### YYYY-MM-DD …` 小节，也可以是 `- YYYY-MM-DD：…` 列表项，列表项移入归档时包成
+// `### YYYY-MM-DD` 小节。
 //
-// --pending-ids 指向一个每行一个任务 ID 的文件：其中 [v]、merged-remote 的平台待验行
+// --pending-ids 指向一个每行一个任务 ID 的文件：其中 [v]、merged-remote 的历史待验行
 // 也一并移入归档（docs/PROJECT.md §4.2），不满足条件的 ID 报错退出。
 // §2 认领在任务已合入（integration=merged-local/merged-remote）且总状态不是 [~]/[r]
 // 时自动释放并移入归档；--release-claims 文件里列出的 ID 无论状态都释放。
@@ -42,12 +43,13 @@ const ARCHIVE_LABEL = 'docs/TASKS-archive.md';
 const ARCHIVE_INTRO = [
   '# TokenLedger · 任务台账归档',
   '',
-  '> 由 `scripts/archive-tasks.mjs` 生成与维护：已推送且验收完成（`[x]`、`merged-remote`、`complete`）的',
-  '> 任务行、已推送且只差平台验收的 `[v]`/`merged-remote` 行（主台账「平台待验清单」留索引）、',
-  '> 已释放的活跃认领与较早的集成日志从 `docs/TASKS.md` 移入此处，主台账只留进行中的工作。',
+  '> 由 `scripts/archive-tasks.mjs` 生成与维护：已推送且完成（`[x]`、`merged-remote`；按 ADR-019',
+  '> 合入 main 即视为完成，`validation` 如实记录）的任务行、历史上已推送且只差平台验收的',
+  '> `[v]`/`merged-remote` 行（主台账「平台待验清单」留索引）、已释放的活跃认领与较早的集成日志',
+  '> 从 `docs/TASKS.md` 移入此处，主台账只留进行中的工作。',
   '> `npm run check:docs` 把这里的 §3 行当作已知任务一并校验依赖、日志目录与里程碑，并禁止同一 ID',
-  '> 同时出现在两个文件。请勿手工编辑表格行——重复运行归档脚本是幂等的；唯一例外是待验行验收闭合时，',
-  '> 协调者就地改为 `[x]`/`complete`（docs/PROJECT.md §4.2）。',
+  '> 同时出现在两个文件。请勿手工编辑表格行——重复运行归档脚本是幂等的；历史待验行要回到主台账时，',
+  '> 协调者就地改为 `[x]`（validation 保持如实记录，docs/PROJECT.md §4.2 / ADR-019）。',
 ];
 
 // ---------------------------------------------------------------- CLI
@@ -341,7 +343,7 @@ function run(args) {
     }
   }
   const qualifying = allTaskRows.filter(
-    (r) => (r.overall === '[x]' && r.integration === 'merged-remote' && r.validation === 'complete')
+    (r) => (r.overall === '[x]' && r.integration === 'merged-remote')
       || pendingIds.has(r.id),
   );
   const qualifyingIds = new Set(qualifying.map((r) => r.id));

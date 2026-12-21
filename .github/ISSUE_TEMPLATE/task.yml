@@ -20,7 +20,7 @@ body:
     id: acceptance
     attributes:
       label: 验收
-      description: 逐条可核对的完成标准，以及需要哪些门禁（含真机门禁）。
+      description: 逐条可核对的完成标准，以及需要哪些门禁（真机门禁可选，不作为关闭前提；CI 全绿并合入 main 即视为完成，Issue 随之关闭）。
     validations:
       required: true
 

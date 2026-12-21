@@ -134,6 +134,20 @@ test('rejects a pending id missing from the §6 platform index', () => {
   assert.throws(() => runArchive(dir, ['--pending-ids', path.join(dir, 'pending.txt')]), /§6/u);
 });
 
+test('archives a merged [x] row whose validation stays platform-pending (ADR-019)', () => {
+  const dir = tempDir();
+  const tasks = path.join(dir, 'TASKS.md');
+  const original = fs.readFileSync(tasks, 'utf8').replace(
+    taskRow('T1.5', '[r]', 'committed', 'local-passed'),
+    `${taskRow('T1.5', '[r]', 'committed', 'local-passed')}\n${taskRow('T1.6', '[x]', 'merged-remote', 'platform-pending')}`,
+  );
+  fs.writeFileSync(tasks, original);
+  const { tasks: after, archive } = runArchive(dir);
+  assert.ok(!after.includes('| T1.6 | 任务'), 'T1.6 row should leave TASKS');
+  assert.ok(archive.includes('| T1.6 | 任务'), 'T1.6 row should be archived');
+  assert.ok(archive.includes('`platform-pending`'), 'validation must stay truthful in the archive');
+});
+
 test('keeps each archived table separator and fixes widths that do not match the header', () => {
   const dir = tempDir();
   const archive = path.join(dir, 'TASKS-archive.md');

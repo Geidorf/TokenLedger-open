@@ -47,7 +47,9 @@ export const VALIDATION_VALUES = [
 // 日志 status 额外允许两个仅日志适用的终态。
 const LOG_STATUS_VALUES = [...INTEGRATION_VALUES, 'historical', 'superseded'];
 
-// `[x]` 的充分必要条件（docs/PROJECT.md §3.2 / §5 DoD 第 8 条）。
+// `[x]` 的充分必要条件（docs/PROJECT.md §3.2 / §5 DoD 第 8 条，ADR-019）：
+// CI 全绿并合入 main 即视为完成，只要求 integration 已合入；validation 如实记录，
+// 未做真机或外部服务验收时保留 platform-pending / external-pending 也允许标 [x]。
 const DONE_INTEGRATION = new Set(['merged-local', 'merged-remote']);
 
 const OVERALL_STATUS = ['[ ]', '[~]', '[r]', '[v]', '[x]', '[!]', '[?]'];
@@ -145,7 +147,8 @@ function warn(rule, where, message) {
   warnings.push({ rule, where, message });
 }
 
-// [v] = 已合入、待平台/外部验收：只表达"仅缺真实平台/外部服务"。
+// [v] = 历史保留的「已合入、待平台/外部验收」。按 ADR-019 它不再作为关闭前提，
+// 仅对历史上仍停在 [v] 的行保留一致性校验与文案，避免旧台账静默漂移。
 const V_INTEGRATION = new Set(['merged-local', 'merged-remote']);
 const V_VALIDATION = new Set(['platform-pending', 'external-pending', 'target-device-passed']);
 
@@ -155,7 +158,7 @@ export function evaluateOverallConsistency(row) {
   if (!V_INTEGRATION.has(row.integration)) {
     findings.push({
       rule: 'v-integration',
-      message: `${row.id} 标记 [v]（已合入、待平台/外部验收），但 integration=\`${row.integration}\`；未合入应写 [r] 或 [~]`,
+      message: `${row.id} 标记 [v]（历史保留：已合入、待平台/外部验收），但 integration=\`${row.integration}\`；未合入应写 [r] 或 [~]`,
     });
   }
   if (!V_VALIDATION.has(row.validation)) {
@@ -167,16 +170,16 @@ export function evaluateOverallConsistency(row) {
   return findings;
 }
 
-// T10.211：归档行必须满足「可归档」条件与里程碑归属。可归档有两类（docs/PROJECT.md §4.2）：
-// 已完成（[x]、merged-remote、complete），或代码已推送、只差平台验收的待验行（[v]、merged-remote，
-// validation 不是 complete/not-run）；后者在主台账「平台待验清单」留 ID 索引。
+// T10.211：归档行必须满足「可归档」条件与里程碑归属。可归档有两类（docs/PROJECT.md §4.2 / ADR-019）：
+// 已完成（[x]、merged-remote，validation 如实记录即可，未做真机或外部服务验收时允许 platform-pending /
+// external-pending），或历史保留的待验行（[v]、merged-remote）；后者在主台账「平台待验清单」留 ID 索引。
 // 纯函数、只返回发现，不直接写共享 problems 数组，方便单测。
 // 归档待验行与主台账 [v] 同一口径，避免归档里出现主台账判为不一致的行。
 const ARCHIVED_PENDING_VALIDATION = V_VALIDATION;
 
 export function isArchivableRow(row) {
   if (row.integration !== 'merged-remote') return false;
-  if (row.overall === '[x]') return row.validation === 'complete';
+  if (row.overall === '[x]') return VALIDATION_VALUES.includes(row.validation);
   if (row.overall === '[v]') return ARCHIVED_PENDING_VALIDATION.has(row.validation);
   return false;
 }
@@ -187,8 +190,8 @@ export function evaluateArchiveRow(row) {
     findings.push({
       rule: 'archive-criteria',
       message: `${row.id} 在归档中，但总状态=\`${row.overall}\` integration=\`${row.integration}\` `
-        + `validation=\`${row.validation}\`；归档行只能是 [x]/merged-remote/complete，`
-        + '或 [v]/merged-remote 的平台待验行',
+        + `validation=\`${row.validation}\`；归档行只能是 [x]/merged-remote（validation 为合法枚举值），`
+        + '或 [v]/merged-remote 的历史待验行',
     });
   }
   if (!row.milestone) {
@@ -349,17 +352,18 @@ export function checkTaskRows(rows, label = 'docs/TASKS.md', {
         `${row.id} validation=\`${row.validation}\` 不在枚举内。合法值：${VALIDATION_VALUES.join(' | ')}`);
     }
 
-    // DoD：`[x]` 的充分必要条件。
+    // DoD：`[x]` 的充分必要条件（ADR-019：合入 main 即完成，不再要求 validation=complete）。
+    // [v] 是历史保留状态，已合入但停在 [v] 的行不强制升级，避免旧台账被一刀切成失败。
     const claimsDone = row.overall === '[x]';
-    const meetsDone = DONE_INTEGRATION.has(row.integration) && row.validation === 'complete';
+    const meetsDone = DONE_INTEGRATION.has(row.integration);
     if (claimsDone && !meetsDone) {
       reportFail('dod', at,
-        `${row.id} 标记 [x]，但 integration=\`${row.integration}\` validation=\`${row.validation}\`；` +
-        `[x] 要求 integration ∈ {merged-local, merged-remote} 且 validation=complete`);
+        `${row.id} 标记 [x]，但 integration=\`${row.integration}\`；` +
+        `[x] 要求 integration ∈ {merged-local, merged-remote}`);
     }
-    if (!claimsDone && meetsDone) {
+    if (!claimsDone && row.overall !== '[v]' && meetsDone) {
       reportFail('dod', at,
-        `${row.id} 已满足 [x] 出口条件（${row.integration} / complete），但总状态仍是 ${row.overall}；` +
+        `${row.id} 已满足 [x] 出口条件（${row.integration}），但总状态仍是 ${row.overall}；` +
         `请升级为 [x] 或说明为何不满足`);
     }
 
