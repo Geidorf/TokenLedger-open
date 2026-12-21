@@ -1,6 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension, Result, Transaction};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -301,13 +302,16 @@ fn init_db_with_legacy_migration(db_path: &Path, migrate_legacy: bool) -> Result
     init_indexes(&conn)?;
     init_discovered_models(&conn)?;
 
-    // Idempotently backfill legacy data even when the new DB already has rows.
+    run_schema_upgrades(&conn)?;
+
+    // Import legacy rows after the target schema reaches the current version:
+    // older upgrades (for example v12) delete historical rows by tool, and
+    // running them after the import would drop freshly migrated records.
     // 测试默认跳过迁移，避免读取开发机上真实的旧账本。
     if migrate_legacy && migrate_legacy_db(db_path).is_err() {
         log::warn!("旧账本迁移失败，继续启动");
     }
 
-    run_schema_upgrades(&conn)?;
     // After the upgrades: they queue cloud purges under the hostname the
     // rows were uploaded with, and this moves those rows to the device id.
     let device_id = crate::device_identity::for_db(db_path)
@@ -1400,6 +1404,41 @@ fn migrate_legacy_db_for_home(
     Ok(())
 }
 
+/// A non-empty WAL may still contain uncheckpointed frames. An empty WAL or a
+/// non-hot rollback journal left behind by a clean close does not carry a
+/// pending transaction and must not block the retry forever.
+fn has_pending_sqlite_log(old_db_path: &Path) -> Result<bool, Box<dyn std::error::Error>> {
+    let sidecar = |suffix: &str| {
+        let mut path = old_db_path.as_os_str().to_os_string();
+        path.push(suffix);
+        PathBuf::from(path)
+    };
+    match fs::symlink_metadata(sidecar("-wal")) {
+        Ok(metadata) if metadata.is_file() && metadata.len() == 0 => {}
+        Ok(_) => return Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let journal = sidecar("-journal");
+    match fs::symlink_metadata(&journal) {
+        Ok(metadata) if metadata.is_file() => {
+            if metadata.len() == 0 {
+                return Ok(false);
+            }
+            let mut header = [0u8; 8];
+            let mut file = fs::File::open(&journal)?;
+            if file.read_exact(&mut header).is_err() {
+                return Ok(false);
+            }
+            const HOT_JOURNAL_MAGIC: [u8; 8] = [0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
+            Ok(header == HOT_JOURNAL_MAGIC)
+        }
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
 fn migrate_legacy_db_from(
     new_db_path: &Path,
     old_db_path: &Path,
@@ -1434,14 +1473,8 @@ fn migrate_legacy_db_from(
 
     // Immutable SQLite reads do not lock, recover journals, or write sidecars.
     // Retry after the old application has closed and checkpointed its ledger.
-    for suffix in ["-journal", "-wal"] {
-        let mut sidecar = old_db_path.as_os_str().to_os_string();
-        sidecar.push(suffix);
-        match fs::symlink_metadata(sidecar) {
-            Ok(_) => return Err("旧账本有未清理的 SQLite 日志".into()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
+    if has_pending_sqlite_log(&old_db_path)? {
+        return Err("旧账本有未清理的 SQLite 日志".into());
     }
     let source_url =
         reqwest::Url::from_file_path(&old_db_path).map_err(|()| "旧账本路径无法编码")?;
