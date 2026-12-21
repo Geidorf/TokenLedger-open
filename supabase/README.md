@@ -4,7 +4,7 @@
 
 ## 迁移清单
 
-`supabase/migrations/` 共 30 条，按文件名顺序重放；下表是索引，细节见各节与迁移文件头注释。旧版“Schema vN”标题保留为历史章节名，不再代表当前版本。
+`supabase/migrations/` 共 32 条，按文件名顺序重放；下表是索引，细节见各节与迁移文件头注释。旧版“Schema vN”标题保留为历史章节名，不再代表当前版本。
 
 | 迁移 | 内容 |
 |---|---|
@@ -38,6 +38,17 @@
 | `20261024060000_usage_dimensions_cloud_v1` | 云端用量维度：会话、账号白名单、Context 构成（保留 90 天） |
 | `20261118010000_shared_usage_cloud` | WebDAV 共享用量代传、设备归属和小时汇总接管 |
 | `20261118020000_shared_usage_day_takeover` | WebDAV 共享用量按源设备自然日整日接管去重 |
+| `20261124090000_preserve_cache_write_provenance_v2` | 保留缓存写入来源（旧客户端覆盖时清除无法证明的拆分） |
+| `20261221150617_quota_fallback_cli_reason_codes` | 额度快照原因码白名单追加兜底 CLI 新码（历史码保留，可重复执行） |
+
+## 2026-12-21 额度快照原因码白名单追加兜底 CLI 新码（quota-fallback-cli-reason-codes）
+
+迁移 `migrations/20261221150617_quota_fallback_cli_reason_codes.sql`：
+- 首次执行用 `pg_get_functiondef` 把当前 `private.quota_snapshot_reason_valid_v1(text)` 原样复制为 `private.quota_snapshot_reason_base_v1(text)`（不重列历史原因码），再用 `create or replace` 重建原入口，在三个兜底 CLI 新原因码之外回落到 base。原入口保留 OID、`immutable`、`parallel safe` 与空 `search_path`；两个函数都从 `public`、`anon`、`authenticated`、`service_role` 撤销 `execute`。
+- 新增 `claude_fallback_cli_unavailable`、`claude_fallback_cli_timeout`、`claude_fallback_cli_response_invalid`。重复执行时只跳过 base 复制并校验 base 不引用自身与原入口，避免把入口的回落逻辑复制成自递归 base；原入口的 `create or replace`、撤销与注释都可重放。
+- 回归：`tests/quota_balance_reason_regression.sql`（需 `balance_fixture`）覆盖新旧原因码、未知原因码拒绝、base 非递归与由 base 定义枚举的全部历史码、两个函数的属性与四角色权限，已接入 `supabase:verify:release`。
+- 部署：先执行 `supabase db push`，再允许客户端上传新原因码；未取得生产部署证据前，桌面端上传保持旧码。生产 push 前须按受控变更流程完成数据库备份、回滚演练与 Advisor 复核，并在部署记录写明部署前后 `supabase migration list --linked` 的 migration head、备份恢复校验方式与演练结果；这些生产步骤与证据不随本迁移提交，未完成前不得标记生产验收。
+- 回滚：先让客户端停止上传新原因码，再 `create or replace` 恢复上一版 `private.quota_snapshot_reason_valid_v1(text)` 白名单函数体（保留 OID 与权限），确认入口不再引用 base 后执行 `drop function private.quota_snapshot_reason_base_v1(text);`。不能先删 base，否则原入口在运行时会因缺少回落函数报错；回滚后新原因码会重新被 `upsert_quota_snapshots_v3` 以 `quota_snapshot_invalid_payload` 拒绝。
 
 ## 2026-10-24 云端用量维度：会话、账号、Context 构成（usage-dimensions-cloud-v1）
 
