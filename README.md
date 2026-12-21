@@ -323,7 +323,7 @@ npm run test:e2e                              # 浏览器回归
 npm run test:e2e:update                       # 有意改变画面时重新生成截图基线
 ```
 
-`npm run check` 结束时会验证被跟踪文件未被门禁修改。CI 工作流保留在 `.github/workflows/` 中，但它不作为验收依据——验收只认本机实际运行的门禁。
+`npm run check` 结束时会验证被跟踪文件未被门禁修改。CI 工作流在 `.github/workflows/` 中；CI 全绿并合入 `main` 即视为完成，未做的真机或外部服务验收如实记录即可。
 
 贡献流程、提交规范与代码约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

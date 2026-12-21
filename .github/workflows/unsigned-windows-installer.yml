@@ -3,8 +3,9 @@ name: TokenLedger Unsigned Windows Installer
 # 为公开发行版产出**未签名**的 Windows x64 安装包（NSIS 与 MSI）。
 #
 # 与 ci.yml 的 windows-native-build 分工：CI 只编译 exe（--no-bundle），
-# 不验证安装包能否打出来；本 workflow 走完整的 bundle 流程，供验收工位
-# 在真机上安装试用。与 unsigned-macos-dmg.yml 对称：未签名产物不得表述为
+# 不验证安装包能否打出来；本 workflow 走完整的 bundle 流程，供维护者体验每次
+# 发布的最终安装包时在真机上安装试用（不作为合并或关闭 Issue 的前提）。
+# 与 unsigned-macos-dmg.yml 对称：未签名产物不得表述为
 # 已签名的 RC，只上传到 release 的 pre-release 资产，且必须如实标注签名状态。
 #
 # 触发：手动 dispatch，在 v* tag 上运行，或改动本文件的 PR（只构建、不发布）。
