@@ -208,7 +208,7 @@ export interface LogHistoryItem {
   granularity?: 'request' | 'hour';
   requests?: number;
   /** Local detail rows only (contract §2.5); absent means scanned. Unknown values stay displayable. */
-  source?: 'scan' | 'gateway' | 'imported-magpie' | (string & {});
+  source?: 'scan' | 'gateway' | 'imported-external-ledger' | (string & {});
   /** Gateway provider id; present only on gateway rows. */
   provider?: string;
   /** Whole-request duration in ms (contract §2.5); present only on gateway/imported rows that recorded one. */

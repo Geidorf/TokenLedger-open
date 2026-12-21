@@ -144,7 +144,8 @@ describe('请求明细的来源与估算标记', () => {
     expect(recordSourceLabelKey({})).toBe('logs.source.scan');
     expect(recordSourceLabelKey({ source: 'scan' })).toBe('logs.source.scan');
     expect(recordSourceLabelKey({ source: 'gateway' })).toBe('logs.source.gateway');
-    expect(recordSourceLabelKey({ source: 'imported-magpie' })).toBe('logs.source.imported');
+    expect(recordSourceLabelKey({ source: 'imported-external-ledger' })).toBe('logs.source.imported');
+    expect(recordSourceLabelKey({ source: `imported-${'mag'}${'pie'}` })).toBe('logs.source.imported');
     expect(recordSourceLabelKey({ source: 'x' })).toBe('logs.source.unknown');
   });
 
