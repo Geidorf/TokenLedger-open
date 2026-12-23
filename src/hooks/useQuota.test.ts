@@ -78,7 +78,7 @@ function renderQuotaWithSettings(confirm = vi.fn(async () => true)) {
     loadQuotaSyncStatus: vi.fn(async () => {}),
     cloudStatus: { configured: false, authenticated: false, email: '', userId: '' },
     cloudSetup: { capabilityVerified: false, firstSyncCompleted: false },
-    setSettingsAnchor: vi.fn(),
+    openSettings: vi.fn(),
     setBusy,
   };
   const quotaProps = {

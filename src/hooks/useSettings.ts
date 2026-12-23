@@ -79,7 +79,7 @@ export interface UseSettingsProps {
     capabilityVerified: boolean;
     firstSyncCompleted: boolean;
   };
-  setSettingsAnchor: (anchor: string | null) => void;
+  openSettings: (anchor: string) => void;
   setBusy: Dispatch<SetStateAction<BusyState>>;
 }
 
@@ -96,7 +96,7 @@ export function useSettings({
   loadQuotaSyncStatus,
   cloudStatus,
   cloudSetup,
-  setSettingsAnchor,
+  openSettings,
   setBusy,
 }: UseSettingsProps) {
   const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -584,7 +584,7 @@ export function useSettings({
       cloudWallpaperReady,
     );
     if (resolution.kind === 'blocked') {
-      setSettingsAnchor('settings-cloud');
+      openSettings('settings-cloud');
       showMessage('warning', resolution.message);
       return;
     }
@@ -597,7 +597,7 @@ export function useSettings({
         restoreHistoricalChoices ? t('settingsHook.wallpaper.consentRestored') : t('settingsHook.wallpaper.consentAllOff'),
       );
     }
-  }, [appSettings, clearPendingSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveAppSettings, setSettingsAnchor, showMessage]);
+  }, [appSettings, clearPendingSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveAppSettings, openSettings, showMessage]);
 
   return {
     appSettings,

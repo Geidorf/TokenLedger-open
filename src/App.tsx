@@ -178,21 +178,21 @@ function MainApp() {
     });
   }, []);
 
+  /** 打开设置页并滚到指定分区。 */
+  const openSettings = useCallback((anchor: string) => {
+    setSettingsAnchor(anchor);
+    changeTab('settings');
+  }, [changeTab]);
+
   // 挂件/桌面小组件里的“设置”：原生侧拉起主窗口后广播 `open-settings`，
   // 这里切到设置页并滚到对应分区（T10.110）。
   useNativeEvents(async () => {
     const { listen } = await import('@tauri-apps/api/event');
     return listen<{ anchor?: string }>('open-settings', (event) => {
-      const redirect = legacySettingsRedirect(event.payload?.anchor);
-      if (redirect) {
-        setSettingsAnchor(redirect);
-        changeTab('settings');
-        return;
-      }
-      setSettingsAnchor(event.payload?.anchor || 'settings-scan');
-      changeTab('settings');
+      const anchor = event.payload?.anchor;
+      openSettings(legacySettingsRedirect(anchor) || anchor || 'settings-scan');
     });
-  }, [changeTab]);
+  }, [openSettings]);
 
   useHashNavigation(changeTab);
   const sessionDetail = useSessionDetailRoute(activeTab, changeTab);
@@ -234,7 +234,7 @@ function MainApp() {
     loadQuotaSyncStatus: () => quota.loadQuotaSyncStatus(),
     cloudStatus: cloud.cloudStatus,
     cloudSetup: cloud.cloudSetup,
-    setSettingsAnchor,
+    openSettings,
     setBusy,
   });
 
@@ -291,7 +291,7 @@ function MainApp() {
     setEntitySelection: forwardSetEntitySelection,
     showTotalTokens: settings.showTotalTokens,
     changeTab,
-    setSettingsAnchor,
+    openSettings,
     setBusy,
     currentTimezone,
   });
@@ -507,10 +507,9 @@ function MainApp() {
   ]);
 
   const checkCloudStatusAndOpenSettings = useCallback(() => {
-    setSettingsAnchor('settings-cloud');
-    changeTab('settings');
+    openSettings('settings-cloud');
     void refreshCloudStatus();
-  }, [changeTab, refreshCloudStatus, setSettingsAnchor]);
+  }, [openSettings, refreshCloudStatus]);
 
   // Tab-dependent loaders. Details reload whenever the query identity changes
   // (scope/range/device/filters/cloud capability); keyed on the capability bit
@@ -573,15 +572,9 @@ function MainApp() {
     focusMainContent();
   };
 
-  const openQuotaSettings = useCallback(() => {
-    setSettingsAnchor('settings-quota');
-    changeTab('settings');
-  }, [changeTab]);
-
-  const openBudgetSettings = useCallback(() => {
-    setSettingsAnchor('settings-budget');
-    changeTab('settings');
-  }, [changeTab]);
+  const openQuotaSettings = useCallback(() => openSettings('settings-quota'), [openSettings]);
+  const openBudgetSettings = useCallback(() => openSettings('settings-budget'), [openSettings]);
+  const openCloudSettings = useCallback(() => openSettings('settings-cloud'), [openSettings]);
 
   const handleOpenShareCard = useCallback(() => {
     if (statsHook.stats) {
@@ -590,11 +583,6 @@ function MainApp() {
       showMessage('warning', t('app.info.noStats'));
     }
   }, [showMessage, statsHook.stats]);
-
-  const openCloudSettings = useCallback(() => {
-    setSettingsAnchor('settings-cloud');
-    changeTab('settings');
-  }, [changeTab, setSettingsAnchor]);
 
   // 行为页排行下钻（T10.164，审计 Q9）：工具行打开该工具的专属看板；会话行进入明细，筛选由
   // 行为页给出（按会话 ID 搜索并限定该工具——同一会话 ID 在不同工具下是不同会话）。两者默认
@@ -826,8 +814,7 @@ function MainApp() {
                   onRetryStats={() => void statsHook.loadStats()}
                   onRelogin={() => void (async () => {
                     await signOut();
-                    setSettingsAnchor('settings-cloud');
-                    changeTab('settings');
+                    openCloudSettings();
                   })()}
                   onViewLocal={() => {
                     statsHook.selectLocalScope();
@@ -903,8 +890,7 @@ function MainApp() {
                   onProjectFilterChange={behaviorAnalysis.setProjectFilter}
                   onOpenProjectSettings={() => {
                     requestProjectDimensionFocus();
-                    setSettingsAnchor('settings-data');
-                    changeTab('settings');
+                    openSettings('settings-data');
                   }}
                   onRebuildProjectIndex={() => { void projectDimension.rebuild(); }}
                   projectBackfill={projectDimension.status?.backfill ?? null}

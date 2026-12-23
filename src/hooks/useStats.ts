@@ -67,7 +67,7 @@ export interface UseStatsProps {
   setEntitySelection: (selection: null) => void;
   showTotalTokens: boolean;
   changeTab: (tab: Tab) => void;
-  setSettingsAnchor: (anchor: string | null) => void;
+  openSettings: (anchor: string) => void;
   setBusy: Dispatch<SetStateAction<BusyState>>;
   currentTimezone: () => string;
 }
@@ -96,7 +96,7 @@ export function useStats({
   setEntitySelection,
   showTotalTokens,
   changeTab,
-  setSettingsAnchor,
+  openSettings,
   setBusy,
   currentTimezone,
 }: UseStatsProps) {
@@ -308,8 +308,7 @@ export function useStats({
 
   const triggerWallpaper = useCallback(async (target: 'desktop' | 'lockscreen' | 'both') => {
     if (appSettings.wallpaper_consent_version < 1) {
-      setSettingsAnchor('settings-wallpaper');
-      changeTab('settings');
+      openSettings('settings-wallpaper');
       showMessage('warning', t('statsMsg.wallpaperConsent'));
       return;
     }
@@ -330,7 +329,7 @@ export function useStats({
     } finally {
       setBusy((p) => ({ ...p, wallpaper: false }));
     }
-  }, [appSettings.wallpaper_consent_version, changeTab, setBusy, setSettingsAnchor, showMessage]);
+  }, [appSettings.wallpaper_consent_version, openSettings, setBusy, showMessage]);
 
   /**
    * 切到一份「可信快照」：把上次成功读到的数据先摆上，并清掉错误与实体选择。
