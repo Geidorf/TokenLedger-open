@@ -58,8 +58,6 @@ export interface UseStatsProps {
   loadDbInfo: () => Promise<void>;
   loadQuotaSyncStatus: () => Promise<void>;
   loadSettings: () => Promise<void>;
-  loadPrices: () => Promise<void>;
-  pricesDirty: boolean;
   activeTab: Tab;
   loadDetails: () => Promise<void>;
   setDetailFilters: Dispatch<SetStateAction<DetailFilters>>;
@@ -87,8 +85,6 @@ export function useStats({
   loadDbInfo,
   loadQuotaSyncStatus,
   loadSettings,
-  loadPrices,
-  pricesDirty,
   activeTab,
   loadDetails,
   setDetailFilters,
@@ -506,13 +502,6 @@ export function useStats({
       Promise.resolve().then(() => loadQuotaSyncStatusRef.current()),
     ]);
   }), []);
-  useNativeEvents(() => listen('prices-updated', () => {
-    if (pricesDirty) {
-      showMessage('info', t('statsMsg.newPrices'));
-      return;
-    }
-    loadPrices();
-  }), [loadPrices, pricesDirty, showMessage]);
 
   return {
     stats,

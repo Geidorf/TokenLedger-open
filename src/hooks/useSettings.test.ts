@@ -364,7 +364,7 @@ describe('useSettings 价格表外部更新', () => {
     });
     let table = backendPrices();
     invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_prices' ? table : null));
-    const { result } = renderSettings();
+    const { result, props } = renderSettings();
     await act(async () => {
       await result.current.loadPrices();
     });
@@ -375,6 +375,8 @@ describe('useSettings 价格表外部更新', () => {
       handlers['prices-updated']();
     });
     await vi.waitFor(() => expect(result.current.pricesText).toContain('restored-model'));
+    expect(getPricesCalls()).toBe(2);
+    expect(props.showMessage).not.toHaveBeenCalled();
 
     act(() => {
       result.current.setPricesText('{"edited": {}}');
@@ -385,6 +387,8 @@ describe('useSettings 价格表外部更新', () => {
       handlers['prices-updated']();
     });
     expect(result.current.pricesText).toBe('{"edited": {}}');
+    expect(getPricesCalls()).toBe(2);
+    expect(props.showMessage).toHaveBeenCalledExactlyOnceWith('info', '发现新的模型价格项；请先保存或重置当前未保存的价格修改');
     listenMock.mockImplementation(async () => () => {});
   });
 });

@@ -25,8 +25,6 @@ function statsPropsFixture(overrides: Partial<UseStatsProps> = {}): UseStatsProp
     loadDbInfo: vi.fn(async () => {}),
     loadQuotaSyncStatus: vi.fn(async () => {}),
     loadSettings: vi.fn(async () => {}),
-    loadPrices: vi.fn(async () => {}),
-    pricesDirty: false,
     activeTab: 'dashboard',
     loadDetails: vi.fn(async () => {}),
     setDetailFilters: vi.fn(),
@@ -180,7 +178,7 @@ describe('useStats 失败与后台重试', () => {
 
     await act(async () => { settleListen?.(); });
     handlers.set('stats-updated', () => {});
-    expect([...handlers.keys()].sort()).toEqual(['prices-updated', 'quota-sync-updated', 'stats-updated', 'wallpaper-updated']);
+    expect([...handlers.keys()].sort()).toEqual(['quota-sync-updated', 'stats-updated', 'wallpaper-updated']);
     unmount();
     await waitFor(() => expect([...handlers.keys()]).toEqual([]));
     vi.mocked(invoke).mockImplementation(() => Promise.reject(new Error('fixture stats unavailable')));
@@ -202,7 +200,6 @@ describe('useStats quota-sync-updated', () => {
     const setCloudSetup = vi.fn();
     const refreshCloudStatus = vi.fn(async () => ({ configured: false, authenticated: false, email: '', userId: '' }));
     const loadDbInfo = vi.fn(async () => {});
-    const loadPrices = vi.fn(async () => {});
     const loadDetails = vi.fn(async () => {});
     const setDetailFilters = vi.fn();
     const setDetails = vi.fn();
@@ -224,8 +221,6 @@ describe('useStats quota-sync-updated', () => {
       loadDbInfo,
       loadQuotaSyncStatus,
       loadSettings,
-      loadPrices,
-      pricesDirty: false,
       activeTab: 'dashboard',
       loadDetails,
       setDetailFilters,
@@ -272,8 +267,6 @@ describe('useStats stats-updated（T10.159 P2-1）', () => {
       loadDbInfo,
       loadQuotaSyncStatus: vi.fn(async () => {}),
       loadSettings: vi.fn(async () => {}),
-      loadPrices: vi.fn(async () => {}),
-      pricesDirty: false,
       activeTab: 'dashboard',
       loadDetails: vi.fn(async () => {}),
       setDetailFilters: vi.fn(),

@@ -279,8 +279,6 @@ function MainApp() {
     loadDbInfo: settings.loadDbInfo,
     loadQuotaSyncStatus: quota.loadQuotaSyncStatus,
     loadSettings: async () => { await settings.loadSettings(); },
-    loadPrices: settings.loadPrices,
-    pricesDirty: settings.pricesDirty,
     activeTab,
     loadDetails: forwardLoadDetails,
     setDetailFilters: forwardSetDetailFilters,

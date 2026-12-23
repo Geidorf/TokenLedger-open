@@ -167,17 +167,18 @@ export function useSettings({
   }, [showMessage]);
 
   // 价格表在别处被改（本机备份恢复、扫描发现新模型）后，没有未保存修改的
-  // 价格编辑器跟着重读，免得下一次保存把旧整表写回去。
+  // 价格编辑器跟着重读，免得下一次保存把旧整表写回去；有修改就保留并提示。
   const pricesDirtyRef = useRef(pricesDirty);
   pricesDirtyRef.current = pricesDirty;
-  const reloadCleanPrices = useCallback(() => {
-    if (!pricesDirtyRef.current) void loadPrices();
-  }, [loadPrices]);
+  const followPriceUpdate = useCallback(() => {
+    if (pricesDirtyRef.current) showMessage('info', t('statsMsg.newPrices'));
+    else void loadPrices();
+  }, [loadPrices, showMessage]);
 
   // 托盘菜单勾选“桌面小组件”、关闭小组件窗口等原生入口改了设置后，
   // 设置页的开关要跟着刷新，不能停在旧值（T10.110）。价格表同理（见上）。
   useNativeEvents(() => listen('settings-updated', () => void reloadAfterExternalChange()), [reloadAfterExternalChange]);
-  useNativeEvents(() => listen('prices-updated', reloadCleanPrices), [reloadCleanPrices]);
+  useNativeEvents(() => listen('prices-updated', followPriceUpdate), [followPriceUpdate]);
 
   const loadDbInfo = useCallback(async () => {
     setDbInfoError('');
