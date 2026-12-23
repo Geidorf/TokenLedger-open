@@ -547,9 +547,16 @@ struct Call {
     group: Option<String>,
     context: Option<ContextSize>,
     first_token_ms: Option<u64>,
+    /// 发给上游的密钥，只用来从上游的错误文字里抹掉它。
+    key: String,
 }
 
 impl Call {
+    /// 流里上报的错误，已抹掉密钥：它会进账本、请求日志和返回给客户端的错误事件。
+    fn stream_error(&self, event: &Value) -> Option<String> {
+        upstream_stream_error(event).map(|message| redact_key(&message, &self.key))
+    }
+
     /// Notes the first upstream event that carries output for this attempt.
     fn saw_event(&mut self, wire: WireApi, event: &Value) {
         if self.first_token_ms.is_none() && carries_output(wire, event) {
@@ -1054,7 +1061,7 @@ async fn attempt(
             }
         }
     };
-    let call = Call {
+    let mut call = Call {
         shared: shared.clone(),
         started: Instant::now(),
         health_ticket,
@@ -1071,6 +1078,7 @@ async fn attempt(
         group: ctx.group.clone(),
         context: ctx.context,
         first_token_ms: None,
+        key: String::new(),
     };
 
     let mut payload = original.clone();
@@ -1163,6 +1171,7 @@ async fn attempt(
     let headers_timeout = UPSTREAM_HEADERS_TIMEOUT;
     #[cfg(test)]
     let headers_timeout = ctx.upstream_headers_timeout;
+    call.key = key;
     let sent = tokio::time::timeout(headers_timeout, async {
         let url = protocol::request_url(&provider)?;
         let client = upstream::client(&url).await?;
@@ -1173,12 +1182,17 @@ async fn attempt(
         {
             return Err(format!("网关已停止，{GATEWAY_STOPPED}。"));
         }
-        protocol::authorize(client.post(url), &provider, &key, &ctx.anthropic_headers)
-            .header(CONTENT_TYPE, "application/json")
-            .body(payload.to_string())
-            .send()
-            .await
-            .map_err(|error| format!("{CONNECT_FAILED}：{}", error.without_url()))
+        protocol::authorize(
+            client.post(url),
+            &provider,
+            &call.key,
+            &ctx.anthropic_headers,
+        )
+        .header(CONTENT_TYPE, "application/json")
+        .body(payload.to_string())
+        .send()
+        .await
+        .map_err(|error| format!("{CONNECT_FAILED}：{}", error.without_url()))
     })
     .await
     .unwrap_or_else(|_| Err(format!("{HEADERS_TIMEOUT}超过 60 秒。")));
@@ -1197,7 +1211,7 @@ async fn attempt(
 
     let status = upstream.status();
     if !status.is_success() {
-        let text = redact_key(&read_limited(upstream).await, &key);
+        let text = redact_key(&read_limited(upstream).await, &call.key);
         let message = format!(
             "{UPSTREAM_REPLY} {status}：{}",
             text.chars().take(200).collect::<String>()
@@ -1437,7 +1451,7 @@ fn passthrough_stream(mut call: Call, upstream: reqwest::Response) -> Response<B
                     if let Ok(value) = serde_json::from_str::<Value>(data) {
                         call.saw_event(call.wire, &value);
                         usage = usage_of(call.wire, &value, usage);
-                        if let Some(message) = upstream_stream_error(&value) {
+                        if let Some(message) = call.stream_error(&value) {
                             error = Some(message);
                         }
                     }
@@ -1457,7 +1471,7 @@ fn passthrough_stream(mut call: Call, upstream: reqwest::Response) -> Response<B
                     terminal |= stream_terminal(call.wire, data);
                     if let Ok(value) = serde_json::from_str::<Value>(data) {
                         usage = usage_of(call.wire, &value, usage);
-                        error = upstream_stream_error(&value);
+                        error = call.stream_error(&value);
                     }
                 }
             }
@@ -1566,7 +1580,7 @@ fn convert_stream(
                 };
                 call.saw_event(WireApi::Chat, &value);
                 observed_usage = usage_of(WireApi::Chat, &value, observed_usage);
-                if let Some(message) = upstream_stream_error(&value) {
+                if let Some(message) = call.stream_error(&value) {
                     error = Some(message);
                     break;
                 }
@@ -1584,7 +1598,7 @@ fn convert_stream(
                         terminal = true;
                     } else if let Ok(value) = serde_json::from_str::<Value>(data) {
                         observed_usage = usage_of(WireApi::Chat, &value, observed_usage);
-                        if let Some(message) = upstream_stream_error(&value) {
+                        if let Some(message) = call.stream_error(&value) {
                             error = Some(message);
                         } else {
                             let events = converter.push_chunk(&value);

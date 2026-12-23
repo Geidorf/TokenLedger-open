@@ -1698,3 +1698,51 @@ fn real_http_gemini_replies_and_failures_keep_their_shape() {
         assert_eq!(record.error.as_deref(), Some("fixture failure"));
     });
 }
+
+/// 上游把密钥回显在流事件里时，账本与网关自己发出的错误事件都不得带着它。
+#[test]
+fn real_http_stream_errors_never_carry_the_key_into_the_ledger() {
+    run(async {
+        // `make_shared` 存的密钥，加一段形似凭据的文字。
+        let echoed = "Incorrect key fixture-key, sk-proj-AbCdEf0123456789xyz";
+        for (endpoint, wire) in [
+            (Endpoint::Responses, WireApi::Chat),
+            (Endpoint::Messages, WireApi::Chat),
+            (Endpoint::Gemini, WireApi::Chat),
+            (Endpoint::Chat, WireApi::Chat),
+            (Endpoint::Responses, WireApi::Responses),
+        ] {
+            let upstream = Upstream::raw(sse_packets(
+                vec![(
+                    Duration::ZERO,
+                    format!("data: {}\n\n", json!({"error":{"message":echoed}})).into_bytes(),
+                )],
+                true,
+            ));
+            let (shared, dir) = make_shared(&[("a", upstream.url.clone(), wire)]);
+            let payload = if endpoint == Endpoint::Responses {
+                json!({"input":"hi"})
+            } else {
+                json!({"messages":[{"role":"user","content":"hi"}]})
+            };
+            let response = route(
+                request_ctx(&HeaderMap::new(), endpoint, "a/m".into(), true),
+                &shared,
+                &payload,
+            )
+            .await;
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            let text = String::from_utf8_lossy(&bytes);
+            // 原样转发的流先送出上游自己的字节，网关补的错误事件排在后面。
+            let own = text.split("\n\n").filter(|part| part.contains("已隐去"));
+            assert!(own.clone().count() > 0, "{text}");
+            let record = shared.ledger.recent(1).unwrap().remove(0);
+            let error = record.error.unwrap();
+            for part in own.chain([error.as_str()]) {
+                assert!(!part.contains("fixture-key"), "{part}");
+                assert!(!part.contains("AbCdEf0123456789"), "{part}");
+            }
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    });
+}

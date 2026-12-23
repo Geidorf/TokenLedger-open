@@ -68,9 +68,9 @@ async fn read_key_holding(
 pub(super) async fn client(url: &Url) -> Result<reqwest::Client, String> {
     let upstream = policy::resolve(url).await?;
     if upstream.fake_ip {
+        // 不记主机名：日志会被导出，而它可能是用户的内网或私人中转地址。
         log::warn!(
-            "gateway: {} resolved to proxy fake-ip {}",
-            url.host_str().unwrap_or_default(),
+            "gateway: upstream resolved to proxy fake-ip {}",
             upstream.addr.ip()
         );
     }
