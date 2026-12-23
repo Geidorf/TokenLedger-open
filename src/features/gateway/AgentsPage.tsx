@@ -7,14 +7,12 @@ import type { RequestConfirmation } from '../../utils/confirmation';
 import { MANUAL_AGENTS, PENDING_AGENTS, SUPPORTED_AGENTS, type AgentAdapter, type ManualAgent, type ManualField, type PendingAgent } from './agents';
 import { gatewayStatus, listProviders, listRoutingGroups, revealLocalToken } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
-import { diffLineClass, modelOptions, type ModelOption } from './helpers';
+import { DEFAULT_BASE_URL, diffLineClass, modelOptions, type ModelOption } from './helpers';
 import type { AgentInspection, AgentPreview } from './types';
 import { CopyButton, RevealCopyButton, Sheet } from './ui';
 import { LegacyRestoreCard } from './LegacyRestoreCard';
 import { t, useLang } from '../../i18n';
 import type { GatewayNotify } from './types';
-
-const DEFAULT_BASE_URL = 'http://127.0.0.1:3462/v1';
 
 interface PageProps {
   onNotify: GatewayNotify;

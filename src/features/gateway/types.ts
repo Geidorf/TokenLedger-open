@@ -15,7 +15,10 @@ import type { AgentBackup, RequestContext, ShowMessage } from '../../types';
 /** 网关工作区用的提示回调；权威定义在 `src/types.ts` 的 [ShowMessage]（hooks 也要用它）。 */
 export type GatewayNotify = ShowMessage;
 
+/** 供应商上游协议；与 `src-tauri/src/gateway/store.rs::WireApi` 逐个对应，`helpers.test.ts` 校验。 */
 export type WireApi = 'responses' | 'chat' | 'anthropic';
+/** 供应商鉴权方式；与 `store.rs::AuthMode` 对应，同样由 `helpers.test.ts` 校验。 */
+export type AuthMode = 'key' | 'none';
 
 export interface GatewayStatus {
   running: boolean;
@@ -34,7 +37,7 @@ export interface ProviderRecord {
   name: string;
   baseUrl: string;
   wire: WireApi;
-  authMode?: 'key' | 'none';
+  authMode?: AuthMode;
   models: string[];
   enabled: boolean;
 }

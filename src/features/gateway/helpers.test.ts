@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import providerStore from '../../../src-tauri/src/gateway/store.rs?raw';
 import traceRegistry from '../../../fixtures/routing-trace-codes-v1/codes.json';
 import {
   codeSample,
@@ -9,14 +10,36 @@ import {
   modelOptions,
   parseModels,
   requestLogSessionRef,
+  RESERVED_PROVIDER_IDS,
   ruleSummary,
   slugId,
   TOKEN_PLACEHOLDER,
   TRACE_VERDICT_LABEL,
   traceReasonLabel,
+  WIRE_SHORT_LABEL,
 } from './helpers';
-import { presetFor } from './presets';
-import type { ProviderView, RoutingGroup } from './types';
+import { presetFor, PROVIDER_PRESET_GROUPS } from './presets';
+import type { AuthMode, ProviderView, RoutingGroup } from './types';
+
+/** Rust 枚举（`rename_all = "snake_case"`，这里都是单词）在 IPC 里的取值。 */
+function rustEnumValues(name: string): string[] {
+  const body = new RegExp(`pub enum ${name} \\{([^}]*)\\}`).exec(providerStore)?.[1] ?? '';
+  return [...body.matchAll(/^\s*([A-Z]\w*),/gm)].map((match) => match[1].toLowerCase()).sort();
+}
+
+describe('供应商枚举与后端一致', () => {
+  it('上游协议与鉴权方式和 store.rs 逐个对应', () => {
+    const authModes: Record<AuthMode, true> = { key: true, none: true };
+    expect(Object.keys(WIRE_SHORT_LABEL).sort()).toEqual(rustEnumValues('WireApi'));
+    expect(Object.keys(authModes).sort()).toEqual(rustEnumValues('AuthMode'));
+  });
+
+  it('预设 ID 不重复，也不占用后端保留的 ID', () => {
+    const ids = PROVIDER_PRESET_GROUPS.flatMap((group) => group.presets.map((preset) => preset.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter((id) => RESERVED_PROVIDER_IDS.includes(id))).toEqual([]);
+  });
+});
 
 const providers: ProviderView[] = [
   { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', wire: 'chat', models: ['deepseek-chat'], enabled: true, hasKey: true },

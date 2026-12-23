@@ -6,6 +6,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { CloudDownload, RefreshCw, Save } from 'lucide-react';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
+import { WIRE_SHORT_LABEL } from '../../features/gateway/helpers';
+import type { WireApi } from '../../features/gateway/types';
 
 export interface PeerSyncConfig {
   url: string;
@@ -19,7 +21,7 @@ export interface PeerSyncCandidate {
   id: string;
   name: string;
   baseUrl: string;
-  wire: 'chat' | 'responses' | 'anthropic' | null;
+  wire: WireApi | null;
   models: number;
   hasKey: boolean;
   enabled: boolean;
@@ -43,8 +45,6 @@ export interface PeerSyncImportResult {
   keysCleared?: number;
   skipped: string[];
 }
-
-const WIRE_LABEL: Record<string, string> = { chat: 'Chat', responses: 'Responses', anthropic: 'Anthropic' };
 
 type Busy = 'save' | 'preview' | 'import';
 
@@ -202,7 +202,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
                       <span className="settings-peer-meta">{p.unsupported}</span>
                     ) : (
                       <span className="settings-peer-meta">
-                        {WIRE_LABEL[p.wire ?? ''] ?? ''} · {t('peerSync.models', { count: p.models })} · {p.hasKey ? t('peerSync.hasKey') : t('peerSync.noKey')}
+                        {p.wire ? WIRE_SHORT_LABEL[p.wire] : ''} · {t('peerSync.models', { count: p.models })} · {p.hasKey ? t('peerSync.hasKey') : t('peerSync.noKey')}
                         {p.exists ? t('peerSync.overwrite') : ''}
                       </span>
                     )}
