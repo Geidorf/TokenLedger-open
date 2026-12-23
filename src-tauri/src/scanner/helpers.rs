@@ -1,6 +1,6 @@
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Helper to get the home directory on Windows and macOS.
 pub fn get_home_dir() -> PathBuf {
@@ -40,6 +40,13 @@ pub fn opencode_like_db_path(tool_name: &str) -> PathBuf {
     xdg_data_home()
         .join(tool_name)
         .join(format!("{tool_name}.db"))
+}
+
+pub(crate) fn codex_home_session_roots(codex_home: &Path) -> [PathBuf; 2] {
+    [
+        codex_home.join("sessions"),
+        codex_home.join("archived_sessions"),
+    ]
 }
 
 /// Parses a timestamp into "YYYY-MM-DD HH:MM:SS" local time.

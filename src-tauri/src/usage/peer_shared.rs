@@ -17,8 +17,9 @@ use std::time::UNIX_EPOCH;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::usage::gateway_overlay;
-use crate::usage::gateway_overlay::{GatewayRow, RowSource};
+use crate::usage::overlay_row::{
+    row_id, tool_for_agent, GatewayRow, RowSource, SYNTHETIC_SESSION_PREFIX,
+};
 
 pub(super) const STORE_FILE: &str = "peer-shared-v1.jsonl";
 pub(super) const META_FILE: &str = "peer-shared-v1.json";
@@ -185,14 +186,14 @@ pub(super) fn call_to_row(
     let request_id = format!("{ID_PREFIX}{}:{}", call.computer, call.key);
     let agent = Some(call.agent.to_ascii_lowercase()).filter(|value| !value.is_empty());
     Some(GatewayRow {
-        id: gateway_overlay::row_id(&request_id),
+        id: row_id(&request_id),
         source: RowSource::SharedPeer,
-        tool: gateway_overlay::tool_for_agent(agent.as_deref()),
+        tool: tool_for_agent(agent.as_deref()),
         model: call.model.clone(),
         provider: call.provider.clone(),
         // No session: a synthetic one, left out of session statistics.
         session_id: if call.session.is_empty() {
-            format!("{}{request_id}", gateway_overlay::SYNTHETIC_SESSION_PREFIX)
+            format!("{}{request_id}", SYNTHETIC_SESSION_PREFIX)
         } else {
             call.session.clone()
         },

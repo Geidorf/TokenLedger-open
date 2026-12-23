@@ -1,4 +1,3 @@
-use super::codex::CODEX_CHECKPOINT_SOURCE_KIND;
 use super::types::LogRecord;
 use crate::poisoned_lock;
 use std::collections::HashMap;
@@ -32,10 +31,6 @@ impl SourceFingerprint {
             // zero. The completed file size is the equivalent processed cursor.
             processed_offset: self.size_bytes,
         }
-    }
-
-    pub(crate) fn checkpoint(&self) -> crate::db::ScanCheckpoint {
-        self.checkpoint_for(CODEX_CHECKPOINT_SOURCE_KIND)
     }
 
     pub(crate) fn source_cursor(
@@ -223,13 +218,6 @@ pub(crate) fn cached_source_fingerprint(
 pub(crate) fn checkpoint_is_current(
     checkpoint: &crate::db::ScanCheckpoint,
     fingerprint: &SourceFingerprint,
-) -> bool {
-    checkpoint_is_current_for(checkpoint, fingerprint, CODEX_CHECKPOINT_SOURCE_KIND)
-}
-
-pub(crate) fn checkpoint_is_current_for(
-    checkpoint: &crate::db::ScanCheckpoint,
-    fingerprint: &SourceFingerprint,
     source_kind: &str,
 ) -> bool {
     checkpoint.source_kind == source_kind
@@ -254,7 +242,7 @@ pub(crate) fn checkpointed_file_before(
     };
     if checkpoints
         .get(&fingerprint.normalized_path)
-        .is_some_and(|checkpoint| checkpoint_is_current_for(checkpoint, &fingerprint, source_kind))
+        .is_some_and(|checkpoint| checkpoint_is_current(checkpoint, &fingerprint, source_kind))
     {
         return None;
     }

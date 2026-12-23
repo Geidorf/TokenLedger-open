@@ -9,7 +9,7 @@
 //! (config, HEAD, refs, objects), never runs git or a shell, never goes above
 //! the user's home, and skips UNC, WSL, network and removable volumes.
 
-use super::label::{HostEnv, HostStyle, NormPath, PathPrefix, Resolution};
+use super::label::{GitProbe, GitProbeHit, HostEnv, HostStyle, NormPath, PathPrefix, Resolution};
 use crate::poisoned_lock;
 use std::collections::HashMap;
 use std::fs;
@@ -20,17 +20,6 @@ use std::sync::Mutex;
 /// Session directory plus at most 23 ancestors.
 pub(crate) const MAX_LEVELS: usize = 24;
 pub(crate) const MAX_SMALL_FILE_BYTES: u64 = 4 * 1024;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct GitProbeHit {
-    /// Raw (unsanitized) folder name; the caller sanitizes it.
-    pub(crate) name: String,
-    pub(crate) resolution: Resolution,
-}
-
-pub(crate) trait GitProbe: Send + Sync {
-    fn probe(&self, path: &NormPath, env: &HostEnv) -> Option<GitProbeHit>;
-}
 
 /// The default probe: string rules only, no file-system access at all.
 pub(crate) struct NoGitProbe;

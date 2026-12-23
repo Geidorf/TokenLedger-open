@@ -1,5 +1,5 @@
 use super::{
-    reader::{read_candidate, Budget, Snapshot},
+    reader::{canonical_candidate, read_candidate, Budget, Candidate, Snapshot},
     types::*,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
@@ -38,41 +38,6 @@ pub(super) fn record(db_path: &Path, id: i64) -> Result<Record, Failure> {
     .optional()
     .map_err(|_| "source_unreadable")?
     .ok_or("record_not_found")
-}
-
-#[derive(Debug, Clone)]
-pub(super) struct Candidate {
-    pub path: PathBuf,
-    pub roots: Vec<PathBuf>,
-    pub fingerprint: crate::scanner::checkpoints::SourceFingerprint,
-}
-
-pub(super) fn canonical_candidate(path: &Path, roots: &[PathBuf]) -> Result<Candidate, Failure> {
-    let meta = fs::symlink_metadata(path).map_err(|_| "source_missing")?;
-    if !meta.is_file() || meta.file_type().is_symlink() {
-        return Err("source_unreadable");
-    }
-    let canonical = fs::canonicalize(path).map_err(|_| "source_unreadable")?;
-    if !roots
-        .iter()
-        .any(|root| canonical.starts_with(root) && canonical != *root)
-    {
-        return Err("source_unreadable");
-    }
-    let fingerprint = crate::scanner::checkpoints::source_fingerprint(&canonical)
-        .map_err(|_| "source_unreadable")?;
-    if Path::new(&fingerprint.normalized_path) != canonical
-        || !roots
-            .iter()
-            .any(|r| Path::new(&fingerprint.normalized_path).starts_with(r))
-    {
-        return Err("source_changed");
-    }
-    Ok(Candidate {
-        path: canonical,
-        roots: roots.to_vec(),
-        fingerprint,
-    })
 }
 
 fn matches_session(path: &Path, record: &Record) -> bool {

@@ -1,6 +1,8 @@
 use chrono::Local;
 
 use super::*;
+use crate::usage::import_store::store_dir;
+use crate::usage::imported_ledger::{call_to_row, store_path};
 use crate::usage::overlay_test_support::{insert_scan, local_ts, test_app};
 
 pub(super) fn storage(at: DateTime<Local>) -> String {
@@ -391,7 +393,10 @@ fn calls_without_agent_or_session_use_neutral_defaults() {
     assert_eq!(row.tool, "external-ledger");
     assert_eq!(row.request_id, "external-ledger:neutral-1");
     assert_eq!(row.session_id, "external-ledger:neutral-1");
-    assert_eq!(row.id, gateway_overlay::row_id("external-ledger:neutral-1"));
+    assert_eq!(
+        row.id,
+        crate::usage::overlay_row::row_id("external-ledger:neutral-1")
+    );
     assert!(!row.real_session);
     let _ = fs::remove_dir_all(root);
 }

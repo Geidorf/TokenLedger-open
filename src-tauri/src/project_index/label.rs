@@ -8,11 +8,9 @@
 //! Everything here is host-independent: [`HostEnv`] carries the host's path
 //! style, case rules and well-known directories, so Windows, macOS and Linux
 //! path matrices are testable on any machine. Derivation touches the file
-//! system only through the injected [`super::git_probe::GitProbe`], which is
+//! system only through the injected [`GitProbe`], which is
 //! disabled by default (see `GIT_PROBE_ENABLED`); [`HostEnv::detect`] only
 //! asks the OS for spellings of the host's own directories.
-
-use super::git_probe::GitProbe;
 
 /// Maximum grapheme clusters of a stored label, including the ellipsis.
 pub(crate) const LABEL_MAX_GRAPHEMES: usize = 64;
@@ -798,6 +796,17 @@ fn normalize_parts<'a>(pieces: impl Iterator<Item = &'a str>) -> Vec<String> {
 // ---------------------------------------------------------------------------
 // Rules
 // ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitProbeHit {
+    /// Raw (unsanitized) folder name; the caller sanitizes it.
+    pub(crate) name: String,
+    pub(crate) resolution: Resolution,
+}
+
+pub(crate) trait GitProbe: Send + Sync {
+    fn probe(&self, path: &NormPath, env: &HostEnv) -> Option<GitProbeHit>;
+}
 
 /// Everything a source may provide for one session.
 #[derive(Clone, Debug, Default)]

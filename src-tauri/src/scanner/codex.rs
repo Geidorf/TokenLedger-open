@@ -138,13 +138,6 @@ fn find_multica_codex_homes(workspace_root: &Path) -> MulticaCodexRootDiscovery 
     discovery
 }
 
-pub(crate) fn codex_home_session_roots(codex_home: &Path) -> [PathBuf; 2] {
-    [
-        codex_home.join("sessions"),
-        codex_home.join("archived_sessions"),
-    ]
-}
-
 /// Expands a leading `~` and `%NAME%` environment placeholders in a
 /// user-configured directory. Unknown placeholders are left untouched so the
 /// path simply does not exist instead of pointing somewhere unexpected.
@@ -1092,7 +1085,13 @@ pub(crate) fn scan_codex_roots_checkpointed(
             let checkpoint_current = !force_full_scan
                 && checkpoints
                     .get(&fingerprint.normalized_path)
-                    .is_some_and(|checkpoint| checkpoint_is_current(checkpoint, &fingerprint));
+                    .is_some_and(|checkpoint| {
+                        checkpoint_is_current(
+                            checkpoint,
+                            &fingerprint,
+                            CODEX_CHECKPOINT_SOURCE_KIND,
+                        )
+                    });
             index
                 .entry(thread_id)
                 .or_default()
@@ -1172,7 +1171,11 @@ pub(crate) fn scan_codex_roots_checkpointed(
         batch.logs.extend(file_logs);
         for candidate in candidates {
             if !candidate.checkpoint_current {
-                batch.checkpoints.push(candidate.fingerprint.checkpoint());
+                batch.checkpoints.push(
+                    candidate
+                        .fingerprint
+                        .checkpoint_for(CODEX_CHECKPOINT_SOURCE_KIND),
+                );
                 batch.stats.parsed_files += 1;
             }
         }
