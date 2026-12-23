@@ -836,7 +836,7 @@ fn sign_out_entry_invalidation_prevents_a_late_refresh_commit() {
 
 #[test]
 fn remote_logout_finishes_before_the_cross_process_gate_reopens() {
-    let source = include_str!("../../commands/mod.rs");
+    let source = include_str!("../../account_sign_out.rs");
     let orchestration = source
         .split_once("prepare_for_sign_out_with_config(")
         .expect("sign-out quota cleanup call")
@@ -845,7 +845,7 @@ fn remote_logout_finishes_before_the_cross_process_gate_reopens() {
         .find("best_effort_remote_logout(captured_config.as_ref()).await")
         .expect("bounded remote logout call");
     let ready_transition = orchestration
-        .find("session_coordinator.complete_sign_out(&app, sign_out_attempt)")
+        .find("session_coordinator.complete_sign_out(app, sign_out_attempt)")
         .expect("local clear and ready transition");
     assert!(
         remote_logout < ready_transition,
