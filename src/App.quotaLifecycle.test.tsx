@@ -20,7 +20,7 @@ const stableCloud = {
   forgetCloudSetup: vi.fn(), clearAuthPassword: vi.fn(), setCloudAuthError: vi.fn(),
 };
 const lifecycle = {
-  stats: { statsLoading: false, loadStats: vi.fn(async () => {}), invalidateStatsReads: vi.fn(), returnToLocalScope: vi.fn() },
+  stats: { dataScope: 'local' as const, statsLoading: false, loadStats: vi.fn(async () => {}), invalidateStatsReads: vi.fn(), returnToLocalScope: vi.fn() },
   details: { detailsLoading: false, detailsLoadingMore: false, loadDetails: vi.fn(async () => {}), invalidateDetails: vi.fn(), setDetailFilters: vi.fn() },
   entity: { entityLoading: false, setEntityRetryNonce: vi.fn(), invalidateEntity: vi.fn() },
   resetCloudViews: vi.fn(), loadSettings: vi.fn(async () => true), loadPrices: vi.fn(async () => {}), loadDbInfo: vi.fn(async () => {}),
