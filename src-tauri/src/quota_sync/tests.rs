@@ -11,7 +11,6 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use super::rpc::{append_bounded, content_length_exceeds_cap};
 use super::*;
 use crate::quota::QuotaUnit;
 use crate::quota::{QuotaCapability, QuotaMode, QuotaSource, QuotaWindowSnapshot};
@@ -3210,42 +3209,4 @@ fn tombstones_prevent_late_enable_and_replace_commits() {
     assert!(blocked_claim.is_none());
     assert!(blocked);
     let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn response_accumulator_rejects_content_past_each_hard_cap() {
-    assert!(!content_length_exceeds_cap(
-        Some(MAX_RPC_RESPONSE_BYTES as u64),
-        MAX_RPC_RESPONSE_BYTES
-    ));
-    assert!(content_length_exceeds_cap(
-        Some(MAX_RPC_RESPONSE_BYTES as u64 + 1),
-        MAX_RPC_RESPONSE_BYTES
-    ));
-    assert!(!content_length_exceeds_cap(None, MAX_RPC_RESPONSE_BYTES));
-    let mut success = Vec::new();
-    append_bounded(
-        &mut success,
-        &vec![b'a'; MAX_RPC_RESPONSE_BYTES],
-        MAX_RPC_RESPONSE_BYTES,
-    )
-    .expect("exact success cap");
-    assert_eq!(success.len(), MAX_RPC_RESPONSE_BYTES);
-    assert_eq!(
-        append_bounded(&mut success, b"x", MAX_RPC_RESPONSE_BYTES),
-        Err(BoundedReadError::TooLarge)
-    );
-
-    let mut error = Vec::new();
-    append_bounded(
-        &mut error,
-        &vec![b'a'; MAX_ERROR_RESPONSE_BYTES - 1],
-        MAX_ERROR_RESPONSE_BYTES,
-    )
-    .expect("first error chunk");
-    append_bounded(&mut error, b"x", MAX_ERROR_RESPONSE_BYTES).expect("exact error cap");
-    assert_eq!(
-        append_bounded(&mut error, b"x", MAX_ERROR_RESPONSE_BYTES),
-        Err(BoundedReadError::TooLarge)
-    );
 }

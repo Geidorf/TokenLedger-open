@@ -15,6 +15,7 @@ use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
+use crate::quota::http::{read_body, BodyError};
 use crate::quota::{QuotaProviderEnvelope, QuotaScope, QuotaStatus, QuotaWindowStatus};
 use crate::settings::AppSettings;
 use crate::{quota, settings};
@@ -22,8 +23,8 @@ use crate::{quota, settings};
 mod rpc;
 
 use rpc::{
-    read_response_bounded, BoundedReadError, QuotaRpcContext, QuotaRpcSessionFence,
-    MAX_CLEAR_METADATA_BYTES, MAX_ERROR_RESPONSE_BYTES, MAX_RPC_RESPONSE_BYTES,
+    QuotaRpcContext, QuotaRpcSessionFence, MAX_CLEAR_METADATA_BYTES, MAX_ERROR_RESPONSE_BYTES,
+    MAX_RPC_RESPONSE_BYTES,
 };
 
 use crate::quota_sync_state::{
@@ -365,19 +366,20 @@ impl QuotaRpcContext {
             return Err(QuotaRpcError::RateLimited);
         }
         if status.is_success() {
-            let bytes = read_response_bounded(response, response_budget)
-                .await
-                .map_err(|error| match error {
-                    BoundedReadError::Transport => QuotaRpcError::Transport,
-                    BoundedReadError::TooLarge => QuotaRpcError::InvalidResponse,
-                })?;
+            let bytes =
+                read_body(response, response_budget)
+                    .await
+                    .map_err(|error| match error {
+                        BodyError::Transport => QuotaRpcError::Transport,
+                        BodyError::TooLarge => QuotaRpcError::InvalidResponse,
+                    })?;
             self.ensure_session_current()?;
             return serde_json::from_slice(&bytes).map_err(|_| QuotaRpcError::InvalidResponse);
         }
-        let bytes = match read_response_bounded(response, MAX_ERROR_RESPONSE_BYTES).await {
+        let bytes = match read_body(response, MAX_ERROR_RESPONSE_BYTES).await {
             Ok(bytes) => bytes,
-            Err(BoundedReadError::Transport) => return Err(QuotaRpcError::Transport),
-            Err(BoundedReadError::TooLarge) => return Err(QuotaRpcError::Http(status.as_u16())),
+            Err(BodyError::Transport) => return Err(QuotaRpcError::Transport),
+            Err(BodyError::TooLarge) => return Err(QuotaRpcError::Http(status.as_u16())),
         };
         self.ensure_session_current()?;
         if let Ok(error) = serde_json::from_slice::<PostgrestErrorBody>(&bytes) {

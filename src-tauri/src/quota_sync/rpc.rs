@@ -37,47 +37,6 @@ pub(super) struct QuotaRpcContext {
     pub(super) before_clear_authorization: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum BoundedReadError {
-    Transport,
-    TooLarge,
-}
-
-pub(super) fn append_bounded(
-    buffer: &mut Vec<u8>,
-    chunk: &[u8],
-    cap: usize,
-) -> Result<(), BoundedReadError> {
-    if chunk.len() > cap.saturating_sub(buffer.len()) {
-        return Err(BoundedReadError::TooLarge);
-    }
-    buffer.extend_from_slice(chunk);
-    Ok(())
-}
-
-pub(super) fn content_length_exceeds_cap(content_length: Option<u64>, cap: usize) -> bool {
-    content_length.is_some_and(|length| length > cap as u64)
-}
-
-pub(super) async fn read_response_bounded(
-    mut response: reqwest::Response,
-    cap: usize,
-) -> Result<Vec<u8>, BoundedReadError> {
-    if content_length_exceeds_cap(response.content_length(), cap) {
-        return Err(BoundedReadError::TooLarge);
-    }
-    let mut body =
-        Vec::with_capacity(response.content_length().unwrap_or(0).min(cap as u64) as usize);
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| BoundedReadError::Transport)?
-    {
-        append_bounded(&mut body, &chunk, cap)?;
-    }
-    Ok(body)
-}
-
 impl QuotaRpcSessionFence {
     fn ensure_current(&self) -> Result<(), QuotaRpcError> {
         self.lease

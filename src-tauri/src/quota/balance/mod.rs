@@ -21,11 +21,9 @@ use std::collections::HashSet;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use reqwest::header::{ACCEPT, RETRY_AFTER};
-use reqwest::{redirect, StatusCode, Url};
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -38,6 +36,7 @@ use vendors::{
     vendor_url_allowed, BalanceAmount, VendorEndpoint,
 };
 
+use super::http::{get_json, RateLimitSignal};
 use super::{
     atomic_write_private, finalize_with_persisted_last_good, format_timestamp, persistence_guard,
     read_bounded_private_file, remove_persisted_snapshot, valid_currency_code, QuotaCapability,
@@ -53,9 +52,6 @@ const MAX_CONFIG_BYTES: usize = 64 * 1024;
 const MAX_SOURCES: usize = 64;
 const MAX_URL_BYTES: usize = 2_048;
 const MAX_API_KEY_BYTES: usize = 8 * 1_024;
-const MAX_RESPONSE_BYTES: usize = 256 * 1024;
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const STALE_AFTER_SECONDS: u64 = 60 * 60;
 static KEYRING_READ_FAILURES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
@@ -599,68 +595,20 @@ async fn request_plan(
     if rate_limit_is_active(app_data_dir, &plan.provider_id, now) {
         return plan_error(plan, QuotaStatus::Error, "rate_limited");
     }
-    let Ok(client) = reqwest::Client::builder()
-        .redirect(redirect::Policy::none())
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(REQUEST_TIMEOUT)
-        .build()
-    else {
-        return plan_error(plan, QuotaStatus::Error, "upstream_unavailable");
-    };
-    let Ok(mut response) = client
-        .get(plan.url.clone())
-        .header(ACCEPT, "application/json")
-        .bearer_auth(api_key)
-        .send()
-        .await
-    else {
-        return plan_error(plan, QuotaStatus::Error, "upstream_unavailable");
-    };
-    let status = response.status();
-    if status == StatusCode::TOO_MANY_REQUESTS {
-        let retry_after = response
-            .headers()
-            .get(RETRY_AFTER)
-            .and_then(|value| value.to_str().ok());
-        register_rate_limit(app_data_dir, &plan.provider_id, retry_after, Utc::now());
-        return plan_error(plan, QuotaStatus::Error, "rate_limited");
-    }
-    clear_rate_limit(app_data_dir, &plan.provider_id);
-    match status {
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            return plan_error(plan, QuotaStatus::AuthRequired, "api_key_required");
+    let result = get_json(plan.url.as_str(), api_key, |signal| match signal {
+        RateLimitSignal::Limited { retry_after } => {
+            register_rate_limit(app_data_dir, &plan.provider_id, retry_after, Utc::now())
         }
-        status if status.is_server_error() => {
-            return plan_error(plan, QuotaStatus::Error, "upstream_unavailable");
-        }
-        status if !status.is_success() => {
-            return plan_error(plan, QuotaStatus::Error, "source_temporarily_unavailable");
-        }
-        _ => {}
-    }
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
-    {
-        return plan_error(plan, QuotaStatus::Error, "source_schema_unsupported");
-    }
-    let mut bytes = Vec::new();
-    loop {
-        match response.chunk().await {
-            Ok(Some(chunk)) => {
-                if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-                    return plan_error(plan, QuotaStatus::Error, "source_schema_unsupported");
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            Ok(None) => break,
-            Err(_) => return plan_error(plan, QuotaStatus::Error, "upstream_unavailable"),
+        RateLimitSignal::Clear => clear_rate_limit(app_data_dir, &plan.provider_id),
+    })
+    .await;
+    match result {
+        Ok(value) => parse_plan_response(plan, &value, now),
+        Err(error) => {
+            let (status, reason) = error.status_and_reason();
+            plan_error(plan, status, reason)
         }
     }
-    let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
-        return plan_error(plan, QuotaStatus::Error, "source_schema_unsupported");
-    };
-    parse_plan_response(plan, &value, now)
 }
 
 fn keyring_read_failures() -> &'static Mutex<HashSet<String>> {
@@ -793,6 +741,7 @@ async fn collect_vendor_balances(
 
 #[cfg(test)]
 mod tests {
+    use super::super::http::MAX_RESPONSE_BYTES;
     use super::test_support::{ok_json, record, serve_once, temporary_dir, write_gateway};
     use super::*;
     use std::fs;

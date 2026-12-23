@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
 use reqwest::Url;
@@ -31,9 +31,6 @@ pub(super) const MAX_ENDPOINTS: usize = 5;
 pub(super) const MAX_DISPLAY_NAME_BYTES: usize = 80;
 pub(super) const MAX_URL_BYTES: usize = 2_048;
 pub(super) const MAX_API_KEY_BYTES: usize = 8 * 1_024;
-pub(super) const MAX_RESPONSE_BYTES: usize = 256 * 1_024;
-pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
-pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) const STALE_AFTER_SECONDS: u64 = 5 * 60;
 pub(super) static KEYRING_READ_FAILURES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 pub(super) static ENDPOINT_MUTATIONS: OnceLock<Mutex<()>> = OnceLock::new();
@@ -672,6 +669,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::thread;
+    use std::time::Duration;
 
     fn config() -> CustomQuotaEndpointConfig {
         CustomQuotaEndpointConfig {
