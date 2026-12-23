@@ -324,14 +324,16 @@ test('Rust 同目录子模块成环要报，存量名单只许缩小', () => {
   assert.deepEqual(run([['quota::a', 'quota::b']]), []);
   assert.deepEqual(run([['quota::a', 'quota::b', 'quota::c']]), [`rust-submodule-cycle-stale ${cycle} -> quota::c`]);
   // 经父模块转发、或 use super::* 拿到的名字，要追到真正定义它的文件。
-  const hidden = (a, b) => findRustSubmoduleCycles(fixture({
-    'src-tauri/src/quota/mod.rs': 'mod a;\nmod b;\nuse a::*;\npub(crate) use self::b::{read as load, Kind};\n',
+  // a.rs 自己私下引进来的名字不会经 `pub use a::*` 露出去，别把它当成定义处。
+  const hidden = (a, b, exported = '') => findRustSubmoduleCycles(fixture({
+    'src-tauri/src/quota/mod.rs': `mod a;\nmod b;\npub(crate) use a::*;\npub(crate) use self::b::{read as load, Kind};\n${exported}`,
     'src-tauri/src/quota/a.rs': `${a}\npub fn write() {}\n`,
     'src-tauri/src/quota/b.rs': `${b}\npub fn read() {}\npub enum Kind { One }\n`,
   }), []).map((entry) => entry.signature);
   assert.deepEqual(hidden('use super::load;', 'use crate::quota::write;'), [cycle]);
   assert.deepEqual(hidden('use super::*;\nfn f() -> Kind { Kind::One }', 'use super::*;\nfn f() { write(); }'), [cycle]);
   assert.deepEqual(hidden('use super::*;\nfn f() { let read = 1; }', 'use super::write;'), []);
+  assert.deepEqual(hidden('use crate::quota::Extra;', 'use super::write;\npub struct Extra;', 'pub(crate) use b::*;\n'), [cycle]);
   assert.deepEqual(findRustSubmoduleCycles(), []);
 });
 

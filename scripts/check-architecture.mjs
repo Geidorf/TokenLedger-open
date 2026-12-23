@@ -1959,8 +1959,8 @@ function rustUseEntries(tree) {
 
 const RUST_TOKENS = new RegExp([
   String.raw`\bmod\s+(?<inline>\w+)\s*\{`,
-  String.raw`\buse\s+(?<use>[^;]+);`,
-  String.raw`\b(?:fn|struct|enum|trait|type|union|const(?!\s+(?:fn|unsafe|async)\b)|static(?:\s+mut)?)\s+(?<item>\w+)`,
+  String.raw`(?<usePub>\bpub(?:\([^)]*\))?\s+)?\buse\s+(?<use>[^;]+);`,
+  String.raw`(?<itemPub>\bpub(?:\([^)]*\))?\s+)?\b(?:(?:const|async|unsafe|extern(?:\s+"[^"]*")?)\s+)*(?:fn|struct|enum|trait|type|union|const|static(?:\s+mut)?)\s+(?<item>\w+)`,
   String.raw`(?<![\w:.])(?<path>\w+(?:\s*::\s*\w+)*)(?<call>\s*\()?`,
   String.raw`(?<brace>[{}])`,
 ].join('|'), 'gu');
@@ -1985,7 +1985,7 @@ function rustReferences(root, readFile) {
   const modules = new Map();
   const moduleAt = (segments) => {
     const key = segments.join('::');
-    if (!modules.has(key)) modules.set(key, { items: new Set(), uses: new Map(), globs: [] });
+    if (!modules.has(key)) modules.set(key, { items: new Map(), uses: new Map(), globs: [] });
     return modules.get(key);
   };
   const found = files.map(({ relative, text }) => {
@@ -2007,12 +2007,15 @@ function rustReferences(root, readFile) {
       } else if (groups.use) {
         for (const entry of rustUseEntries(groups.use)) {
           const isGlob = entry.path.at(-1) === '*';
-          const target = { scope, path: isGlob ? entry.path.slice(0, -1) : entry.path };
+          const target = { scope, path: isGlob ? entry.path.slice(0, -1) : entry.path, isPub: groups.usePub !== undefined };
           if (isGlob) moduleAt(scope).globs.push(target);
           else moduleAt(scope).uses.set(entry.name, target);
           names.push({ ...target, imported: true });
         }
-      } else if (groups.item) moduleAt(scope).items.add(groups.item);
+      } else if (groups.item) {
+        const { items } = moduleAt(scope);
+        items.set(groups.item, items.get(groups.item) || groups.itemPub !== undefined);
+      }
       else if (groups.path) {
         const segments = groups.path.split('::').map((part) => part.trim());
         // 单独一个小写名字多半是变量；跟着括号的才可能是函数，大写开头的是类型或常量。
@@ -2022,8 +2025,9 @@ function rustReferences(root, readFile) {
     return { relative, module, names };
   });
 
-  /** 名字在模块里指向哪条绝对路径；找不到返回 null。 */
-  const lookup = (scope, name, seen = new Set()) => {
+  /** 名字在模块里指向哪条绝对路径；找不到返回 null。`viewer` 是从外面看进来的模块：私有的名字只有它自己和下级看得见。 */
+  const lookup = (scope, name, seen = new Set(), viewer = scope) => {
+    const inside = viewer.slice(0, scope.length).join('::') === scope.join('::');
     const key = scope.join('::');
     if (seen.has(`${key} ${name}`)) return null;
     seen.add(`${key} ${name}`);
@@ -2031,11 +2035,13 @@ function rustReferences(root, readFile) {
     if (modules.has(own.join('::'))) return own;
     const table = modules.get(key);
     if (!table) return null;
-    if (table.items.has(name)) return own;
-    if (table.uses.has(name)) return absolute(table.uses.get(name), seen);
+    if (inside ? table.items.has(name) : table.items.get(name)) return own;
+    const used = table.uses.get(name);
+    if (used && (inside || used.isPub)) return absolute(used, seen);
     for (const glob of table.globs) {
+      if (!inside && !glob.isPub) continue;
       const base = absolute(glob, seen);
-      const hit = base && lookup(base, name, seen);
+      const hit = base && lookup(base, name, seen, scope);
       if (hit) return hit;
     }
     return null;
@@ -2053,11 +2059,11 @@ function rustReferences(root, readFile) {
     return [...at, ...segments.slice(index)];
   };
   /** 转发链走到底：`super::Reading` 其实由哪个模块定义。 */
-  const owner = (target) => {
+  const owner = (target, module) => {
     let at = [];
     let steps = 0;
     for (let index = 0; index < target.length; index += 1) {
-      const next = lookup(at, target[index]);
+      const next = lookup(at, target[index], new Set(), module);
       if (!next || (steps += 1) > 50) return at;
       if (next.join('::') === [...at, target[index]].join('::')) {
         if (!modules.has(next.join('::'))) return at;
@@ -2071,14 +2077,14 @@ function rustReferences(root, readFile) {
     return at;
   };
   return {
-    lib: modules.get('') ?? { items: new Set() },
+    lib: modules.get('') ?? { items: new Map() },
     files: found.map(({ relative, module, names }) => {
       const refs = new Map();
       for (const name of names) {
         const target = absolute(name);
         if (target?.length) refs.set(target.join('::'), target);
       }
-      return { relative, module, refs: [...refs.values()].map((target) => ({ target, owner: owner(target) })) };
+      return { relative, module, refs: [...refs.values()].map((target) => ({ target, owner: owner(target, module) })) };
     }),
   };
 }
@@ -2107,13 +2113,16 @@ export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSyn
  */
 export const KNOWN_RUST_SUBMODULE_CYCLES = [
   ['project_index::git_probe', 'project_index::label'],
-  // 下面两组一直都在，只是经 quota/mod.rs 转发或 use super::* 引用，追到定义处才看得见。
-  // 拆法：信封的构造从 envelopes 分出去，「last-good 落盘」不再自己判断 provider 类别；ScanFailure 与归一化窗口单独成文件。
+  // quota 这两组与 usage 的前两组一直都在，只是经 mod.rs 转发或 use super::* 引用，追到定义处才看得见。
+  // quota 的拆法：信封的构造从 envelopes 分出去，「last-good 落盘」不再自己判断 provider 类别；ScanFailure 与归一化窗口单独成文件。
   ['quota::antigravity', 'quota::balance', 'quota::claude', 'quota::custom', 'quota::envelopes', 'quota::local_providers', 'quota::persisted_envelope'],
   ['quota::codex_app_server', 'quota::codex_launch', 'quota::codex_sessions'],
   ['quota_sync_state::coordinator', 'quota_sync_state::stop'],
   ['scanner::checkpoints', 'scanner::cindy', 'scanner::codex'],
   ['session_analysis::aggregate', 'session_analysis::claude', 'session_analysis::codex', 'session_analysis::reader', 'session_analysis::resolver'],
+  // usage 的拆法：StatsRange 与 midnight 归 day_start；SummaryAccumulator 与行的筛选条件归 stats_rows，stats 只调用它。
+  ['usage::day_start', 'usage::stats_model'],
+  ['usage::details', 'usage::entity', 'usage::ledger', 'usage::stats', 'usage::stats_rows'],
   ['usage::external_ledger_import', 'usage::gateway_overlay', 'usage::peer_shared'],
 ];
 
