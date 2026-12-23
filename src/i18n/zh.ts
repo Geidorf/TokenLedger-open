@@ -920,7 +920,7 @@ export const zh = {
   'dayRollover.select.aria': '每天的起始时刻',
   'dayRollover.option.zero': '0 点（自然日）',
   'dayRollover.option.hour': '{hour} 点',
-  'dayRollover.note': '改动只影响看板与明细的日期归属，不修改任何已存记录。',
+  'dayRollover.note': '看板、明细、日/周预算、按范围导出、命令行和本机壁纸的「今日」「本周」都按它算；本月、今年、热力图和行为分析仍按自然日。历史记录不会改写。',
   // 设置 › 数据与帮助 › 界面语言
   'language.card.title': '界面语言',
   'language.card.hint': '英文界面正在逐页补齐，尚未覆盖的页面暂时显示中文。',
