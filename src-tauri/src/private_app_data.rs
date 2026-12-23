@@ -148,8 +148,7 @@ fn create_sibling_temp(
 /// 目录须已存在。
 ///
 /// 临时文件名唯一：固定名字会让两个同时进行的写互相截断，还会让只差扩展名的两个文件抢同一个
-/// 临时文件。替换用 `fs::rename` 而不是 [`atomic_replace`]：后者在 Windows 上只要有人正打开
-/// 目标文件就失败（见 `pricing::overrides::replace_price_file`）。
+/// 临时文件。
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_through_sibling(path, bytes, |temp| {
         OpenOptions::new().write(true).create_new(true).open(temp)
@@ -171,7 +170,7 @@ fn write_through_sibling(
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     // Windows 不能改名一个还开着的文件。
     drop(file);
-    let result = written.and_then(|()| fs::rename(&temp, path));
+    let result = written.and_then(|()| rename_over(&temp, path));
     if result.is_err() {
         let _ = fs::remove_file(&temp);
     }
@@ -267,13 +266,44 @@ pub(crate) fn remove_private_app_data_file_checked(
     }
 }
 
+/// 改名覆盖 `target`。
+///
+/// Windows 上 `fs::rename` 先走 POSIX 语义的改名，目标正被别人打开着读也能换；旧系统与部分
+/// 文件系统没有这种改名，会在读者还没关文件时被拒绝，所以短暂重试几次（合计约 15 毫秒）。
 #[cfg(not(windows))]
-pub(crate) fn atomic_replace(source: &Path, target: &Path) -> Result<(), SnapshotFailure> {
-    fs::rename(source, target).map_err(|_| SnapshotFailure::Invalid)
+fn rename_over(source: &Path, target: &Path) -> io::Result<()> {
+    fs::rename(source, target)
 }
 
 #[cfg(windows)]
+fn rename_over(source: &Path, target: &Path) -> io::Result<()> {
+    retry_briefly(|| fs::rename(source, target))
+}
+
+#[cfg(any(windows, test))]
+fn retry_briefly(mut attempt: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    for wait_millis in [1, 2, 4, 8] {
+        if attempt().is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(wait_millis));
+    }
+    attempt()
+}
+
+#[cfg(not(windows))]
 pub(crate) fn atomic_replace(source: &Path, target: &Path) -> Result<(), SnapshotFailure> {
+    rename_over(source, target).map_err(|_| SnapshotFailure::Invalid)
+}
+
+/// 先用带 `WRITE_THROUGH` 的 `MoveFileExW`：返回时改名已经落盘。但只要有人正打开目标文件，
+/// 它就直接拒绝，用户看到的是「设置没保存」，告警状态则悄悄丢掉这次更新。这时退到
+/// [`rename_over`]：宁可少一次落盘保证，也不丢这次写入。
+#[cfg(windows)]
+pub(crate) fn atomic_replace(
+    source_path: &Path,
+    target_path: &Path,
+) -> Result<(), SnapshotFailure> {
     use std::os::windows::ffi::OsStrExt;
 
     const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
@@ -283,12 +313,12 @@ pub(crate) fn atomic_replace(source: &Path, target: &Path) -> Result<(), Snapsho
         fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
     }
 
-    let source = source
+    let source = source_path
         .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect::<Vec<_>>();
-    let target = target
+    let target = target_path
         .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
@@ -300,9 +330,10 @@ pub(crate) fn atomic_replace(source: &Path, target: &Path) -> Result<(), Snapsho
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
         )
     };
-    (replaced != 0)
-        .then_some(())
-        .ok_or(SnapshotFailure::Invalid)
+    if replaced != 0 {
+        return Ok(());
+    }
+    rename_over(source_path, target_path).map_err(|_| SnapshotFailure::Invalid)
 }
 
 pub(crate) fn remove_persisted_snapshot(app_data_dir: &Path, file_name: &str) {
@@ -440,6 +471,54 @@ mod write_atomic_tests {
         fs::write(&plain, b"").unwrap();
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&path), mode(&plain));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_refused_replace_is_retried_and_the_last_error_is_kept() {
+        let calls = std::cell::Cell::new(0);
+        let refuse_until = |success_at: usize| {
+            calls.set(0);
+            retry_briefly(|| {
+                calls.set(calls.get() + 1);
+                if calls.get() == success_at {
+                    Ok(())
+                } else {
+                    Err(io::ErrorKind::PermissionDenied.into())
+                }
+            })
+        };
+        assert!(refuse_until(1).is_ok());
+        assert_eq!(calls.get(), 1);
+        assert!(refuse_until(5).is_ok());
+        assert_eq!(calls.get(), 5);
+        assert_eq!(
+            refuse_until(6).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(calls.get(), 5);
+    }
+
+    /// 别的进程正开着设置文件读，保存也必须成功；读者手里的旧内容不受影响。
+    /// 这条在 Windows 上才有意义：那里 `MoveFileExW` 会直接拒绝。
+    #[test]
+    fn an_open_reader_never_loses_a_private_or_plain_write() {
+        let dir = temp_dir("open-reader");
+        for private in [true, false] {
+            let path = dir.join("settings.json");
+            fs::write(&path, b"old").unwrap();
+            let mut reader = File::open(&path).unwrap();
+            if private {
+                atomic_write_private(&dir, "settings.json", b"new").unwrap();
+            } else {
+                write_atomic(&path, b"new").unwrap();
+            }
+            assert_eq!(fs::read(&path).unwrap(), b"new");
+            let mut held = Vec::new();
+            reader.read_to_end(&mut held).unwrap();
+            assert_eq!(held, b"old");
+        }
+        assert_eq!(names(&dir), ["settings.json"]);
         let _ = fs::remove_dir_all(&dir);
     }
 }
