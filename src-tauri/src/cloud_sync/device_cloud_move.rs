@@ -17,18 +17,19 @@ use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
-use crate::cloud_session::http::send_with_lease;
-use crate::cloud_session::{CloudConfig, CloudSession, CloudSessionUseLease};
+use crate::cloud_session::{
+    authorized, send_with_lease, CloudConfig, CloudSession, CloudSessionUseLease,
+};
 use crate::cloud_sync::gateway_cloud;
 use crate::{cache, db, device_identity};
 
-pub(crate) const PAGE_SIZE: usize = 500;
+const PAGE_SIZE: usize = 500;
 
 /// Columns the server fills in; the copy gets its own.
 const SERVER_COLUMNS: [&str; 3] = ["id", "created_at", "updated_at"];
 
 /// The copy of one cloud row under the device id.
-pub(super) fn moved_row(row: &Value, legacy: &str, device_id: &str) -> Option<Value> {
+fn moved_row(row: &Value, legacy: &str, device_id: &str) -> Option<Value> {
     let mut copy = row.as_object()?.clone();
     for column in SERVER_COLUMNS {
         copy.remove(column);
@@ -42,11 +43,11 @@ pub(super) fn moved_row(row: &Value, legacy: &str, device_id: &str) -> Option<Va
 
 /// The latest `updated_at` among copied rows. Rows changed after they were
 /// read carry a later one, so a delete fenced by it keeps them.
-pub(super) fn newest_update(rows: &[Value]) -> Option<DateTime<FixedOffset>> {
+fn newest_update(rows: &[Value]) -> Option<DateTime<FixedOffset>> {
     rows.iter().filter_map(updated_at).max()
 }
 
-pub(crate) fn updated_at(row: &Value) -> Option<DateTime<FixedOffset>> {
+pub(super) fn updated_at(row: &Value) -> Option<DateTime<FixedOffset>> {
     DateTime::parse_from_rfc3339(row.get("updated_at")?.as_str()?).ok()
 }
 
@@ -55,7 +56,7 @@ pub(crate) fn updated_at(row: &Value) -> Option<DateTime<FixedOffset>> {
 /// computer uploaded from its own ledger since the switch is kept, while a
 /// copy an earlier, interrupted move made is replaced when an old client
 /// has updated the source since.
-pub(super) fn copy_wins(source: &Value, existing: Option<DateTime<FixedOffset>>) -> bool {
+fn copy_wins(source: &Value, existing: Option<DateTime<FixedOffset>>) -> bool {
     match existing {
         None => true,
         Some(existing) => updated_at(source).is_some_and(|source| source > existing),
@@ -67,7 +68,7 @@ const LOOKUP_SIZE: usize = 100;
 /// Returns how many cloud rows were moved for the signed-in account.
 pub(super) async fn move_legacy_cloud_rows(
     app: &AppContext,
-    sync: &crate::cloud_sync::SyncSession,
+    sync: &crate::cloud_sync::session::SyncSession,
 ) -> Result<usize, String> {
     let db_path = &sync.db_path;
     let config = &sync.config;
@@ -81,8 +82,7 @@ pub(super) async fn move_legacy_cloud_rows(
     if pending.is_empty() {
         return Ok(0);
     }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
+    let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| format!("Cloud sync client unavailable: {e}"))?;
     let mut moved = 0;
@@ -138,18 +138,19 @@ async fn move_one(
         let res = send_with_lease(
             app,
             session_lease,
-            client
-                .get(&url)
-                .query(&[
-                    ("select", "*".to_string()),
-                    ("user_id", owner.clone()),
-                    ("machine_id", machine.clone()),
-                    ("id", format!("gt.{after}")),
-                    ("order", "id.asc".to_string()),
-                    ("limit", PAGE_SIZE.to_string()),
-                ])
-                .header("apikey", &config.supabase_key)
-                .header("Authorization", format!("Bearer {}", session.access_token)),
+            authorized(
+                client.get(&url),
+                &config.supabase_key,
+                &session.access_token,
+            )
+            .query(&[
+                ("select", "*".to_string()),
+                ("user_id", owner.clone()),
+                ("machine_id", machine.clone()),
+                ("id", format!("gt.{after}")),
+                ("order", "id.asc".to_string()),
+                ("limit", PAGE_SIZE.to_string()),
+            ]),
         )
         .await?;
         let rows: Vec<Value> = res
@@ -184,15 +185,16 @@ async fn move_one(
             let res = send_with_lease(
                 app,
                 session_lease,
-                client
-                    .get(&url)
-                    .query(&[
-                        ("select", "unique_key,updated_at".to_string()),
-                        ("user_id", owner.clone()),
-                        ("unique_key", gateway_cloud::postgrest_in_filter(keys)),
-                    ])
-                    .header("apikey", &config.supabase_key)
-                    .header("Authorization", format!("Bearer {}", session.access_token)),
+                authorized(
+                    client.get(&url),
+                    &config.supabase_key,
+                    &session.access_token,
+                )
+                .query(&[
+                    ("select", "unique_key,updated_at".to_string()),
+                    ("user_id", owner.clone()),
+                    ("unique_key", gateway_cloud::postgrest_in_filter(keys)),
+                ]),
             )
             .await?;
             let found: Vec<Value> = res
@@ -220,13 +222,14 @@ async fn move_one(
             send_with_lease(
                 app,
                 session_lease,
-                client
-                    .post(format!("{url}?on_conflict=user_id,unique_key"))
-                    .header("apikey", &config.supabase_key)
-                    .header("Authorization", format!("Bearer {}", session.access_token))
-                    .header("Content-Type", "application/json")
-                    .header("Prefer", "resolution=merge-duplicates,return=minimal")
-                    .json(&writes),
+                authorized(
+                    client.post(format!("{url}?on_conflict=user_id,unique_key")),
+                    &config.supabase_key,
+                    &session.access_token,
+                )
+                .header("Content-Type", "application/json")
+                .header("Prefer", "resolution=merge-duplicates,return=minimal")
+                .json(&writes),
             )
             .await?;
         }
@@ -249,12 +252,13 @@ async fn move_one(
     send_with_lease(
         app,
         session_lease,
-        client
-            .delete(&url)
-            .query(&filter)
-            .header("apikey", &config.supabase_key)
-            .header("Authorization", format!("Bearer {}", session.access_token))
-            .header("Prefer", "return=minimal"),
+        authorized(
+            client.delete(&url),
+            &config.supabase_key,
+            &session.access_token,
+        )
+        .query(&filter)
+        .header("Prefer", "return=minimal"),
     )
     .await?;
     Ok(moved)

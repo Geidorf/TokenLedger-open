@@ -11,21 +11,32 @@ use rusqlite::{params, Connection};
 use serde_json::{json, Map, Value};
 
 use crate::app_paths::AppContext;
-use crate::pricing::{
-    apply_price_overrides, default_prices, discovered_fallback_rates,
-    dismiss_price_migration_notice_impl, get_price_migration_notice_impl, get_prices_impl,
-    has_legacy_override_traits, load_discovered_model_prices, load_prices,
-    lookup_model_price_with_source, merge_discovered_prices, merge_price_overrides,
-    migrate_legacy_price_overrides, persist_price_bytes, persist_price_override_migration,
-    price_migration_notice, price_number_in, price_numbers_equal, price_overrides_digest,
-    price_overrides_from_edit, price_values_equal, read_price_migration_notice_record,
-    recorded_price_overrides_digest, replace_price_file, reset_prices_impl, save_prices_impl,
-    schedule, store_price_overrides, tool_fallback_price_key, write_price_file,
-    DiscoveredModelPrice, PriceFilePersist, PriceMigrationChange, PriceMigrationClearedModel,
-    PriceMigrationNotSaved, PriceSource, PRICE_MIGRATION_NOTICE_FILE,
-    PRICE_MIGRATION_NOTICE_FORMAT, PRICE_OVERRIDES_FILE, PRICE_OVERRIDES_STATE_FILE,
-    PRICE_RATE_FIELDS, PRICE_RESET_WAITS_FOR_BACKUP, PRICE_SAVE_WAITS_FOR_BACKUP,
+use crate::pricing::editor::{
+    get_price_migration_notice_impl, get_prices_impl, reset_prices_impl, save_prices_impl,
+    PRICE_RESET_WAITS_FOR_BACKUP, PRICE_SAVE_WAITS_FOR_BACKUP,
 };
+use crate::pricing::legacy::{
+    has_legacy_override_traits, price_number_in, price_numbers_equal, price_values_equal,
+};
+use crate::pricing::migration::{
+    dismiss_price_migration_notice_impl, persist_price_override_migration, price_migration_notice,
+    read_price_migration_notice_record, PriceMigrationChange, PriceMigrationClearedModel,
+    PriceMigrationNotSaved,
+};
+use crate::pricing::overrides::{
+    apply_price_overrides, discovered_fallback_rates, merge_price_overrides,
+    migrate_legacy_price_overrides, persist_price_bytes, price_overrides_digest,
+    price_overrides_from_edit, recorded_price_overrides_digest, replace_price_file,
+    store_price_overrides, write_price_file, PriceFilePersist, PRICE_MIGRATION_NOTICE_FILE,
+    PRICE_MIGRATION_NOTICE_FORMAT, PRICE_OVERRIDES_FILE, PRICE_OVERRIDES_STATE_FILE,
+};
+use crate::pricing::rates::{
+    default_prices, lookup_model_price_with_source, merge_discovered_prices,
+    tool_fallback_price_key, DiscoveredModelPrice, PriceSource,
+};
+use crate::pricing::saved::{load_discovered_model_prices, load_prices};
+use crate::pricing::schedule;
+use crate::pricing::schedule::PRICE_RATE_FIELDS;
 use crate::{cache, db};
 
 static TEST_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -1781,7 +1792,8 @@ fn a_migration_without_a_backup_leaves_no_notice() {
 /// What the app does on its next start: try the migrations this run
 /// postponed again.
 fn restart(app: &AppContext) {
-    crate::pricing::postponed_price_migrations().retain(|(dir, _)| dir != app.app_data_dir());
+    crate::pricing::migration::postponed_price_migrations()
+        .retain(|(dir, _)| dir != app.app_data_dir());
 }
 
 #[test]

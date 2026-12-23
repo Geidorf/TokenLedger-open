@@ -17,16 +17,16 @@ use serde_json::{Map, Value};
 
 use crate::app_paths::AppContext;
 use crate::poisoned_lock;
-use crate::pricing::{
-    apply_price_overrides, discovered_fallback_rates, estimate_cost_with_price,
-    has_legacy_override_traits, is_discovered_price_override, load_saved_prices,
-    lock_price_overrides, matching_model_price, migrate_legacy_price_overrides,
-    price_numbers_equal, price_override_fallback_key, price_overrides_digest,
-    record_price_overrides_digest, recorded_price_overrides_digest, store_price_overrides,
-    write_price_file, PriceOverridesRead, PRICE_MIGRATION_DISMISSED_LIMIT,
+use crate::pricing::legacy::{has_legacy_override_traits, price_numbers_equal};
+use crate::pricing::overrides::{
+    apply_price_overrides, discovered_fallback_rates, is_discovered_price_override,
+    lock_price_overrides, migrate_legacy_price_overrides, price_override_fallback_key,
+    price_overrides_digest, record_price_overrides_digest, recorded_price_overrides_digest,
+    store_price_overrides, write_price_file, PriceOverridesRead, PRICE_MIGRATION_DISMISSED_LIMIT,
     PRICE_MIGRATION_NOTICE_FILE, PRICE_MIGRATION_NOTICE_FORMAT, PRICE_OVERRIDES_FILE,
-    PRICE_RATE_FIELDS,
 };
+use crate::pricing::rates::{estimate_cost_with_price, matching_model_price};
+use crate::pricing::schedule::PRICE_RATE_FIELDS;
 
 /// The override files whose migration this run postponed because their
 /// original could not be backed up, by app data directory and SHA-256. The
@@ -489,23 +489,17 @@ fn record_price_migration_notice(
     }
 }
 
-/// The last migration's notice unless the user dismissed it. A migration no
-/// price read has run yet runs first, so the notice never lags behind the
-/// prices.
-pub fn get_price_migration_notice_impl(
-    app: &AppContext,
-) -> Result<Option<PriceMigrationNoticeView>, String> {
-    load_saved_prices(app);
-    let _guard = lock_price_overrides();
-    let app_dir = app.app_data_dir();
+pub(super) fn undismissed_price_migration_notice(
+    app_dir: &Path,
+) -> Option<PriceMigrationNoticeView> {
     let record = read_price_migration_notice_record(app_dir);
-    Ok(record
+    record
         .notice
         .filter(|notice| !record.dismissed_ids.contains(&notice.id))
         .map(|notice| PriceMigrationNoticeView {
             notice,
             backup_dir: app_dir.to_string_lossy().into_owned(),
-        }))
+        })
 }
 
 /// Dismisses the notice of migration `id` for good. The last

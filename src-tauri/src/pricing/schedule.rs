@@ -20,17 +20,19 @@ use std::borrow::Cow;
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use serde_json::{Map, Value};
 
-use crate::pricing::PRICE_RATE_FIELDS;
 use crate::scanner::catalog::ledger_tool;
+
+/// 一条价格里的四个单价字段。
+pub(super) const PRICE_RATE_FIELDS: [&str; 4] = ["input", "output", "cache_input", "cache_write"];
 
 /// 分档倍率的上限；超过就当作写错的表，不接受。
 const MAX_TIER_MULTIPLIER: f64 = 100.0;
 /// 单价上限（美元 / 百万 Token）；超过就当作写错的表，不接受。
-pub(super) const MAX_RATE: f64 = 10_000.0;
+const MAX_RATE: f64 = 10_000.0;
 
 /// 记录时间：账本存本机时区的 `YYYY-MM-DD HH:MM:SS`，也接受 RFC 3339。解析不了时为
 /// `None`，这条记录按现价计。
-pub(super) fn record_instant(timestamp: &str) -> Option<DateTime<Utc>> {
+fn record_instant(timestamp: &str) -> Option<DateTime<Utc>> {
     let trimmed = timestamp.trim();
     if let Ok(parsed) = DateTime::parse_from_rfc3339(trimmed) {
         return Some(parsed.with_timezone(&Utc));
@@ -60,12 +62,12 @@ pub(super) fn history(entry: &Value) -> &[Value] {
 }
 
 /// 条目有没有可用的旧价段：没有时不必解析记录时间。
-pub(super) fn has_history(entry: &Value) -> bool {
+fn has_history(entry: &Value) -> bool {
     !history(entry).is_empty()
 }
 
 /// 记录落在哪一段：0 是现价，`i + 1` 是 `history[i]`。时间未知时取现价。
-pub(super) fn segment_index(entry: &Value, at: Option<DateTime<Utc>>) -> usize {
+fn segment_index(entry: &Value, at: Option<DateTime<Utc>>) -> usize {
     let Some(at) = at else {
         return 0;
     };
@@ -92,7 +94,7 @@ fn tier_threshold(tier: &Value) -> Option<i64> {
 }
 
 /// 提示长度命中哪一档：0 是标准档，`i + 1` 是 `tiers[i]`。
-pub(super) fn tier_index(entry: &Value, segment: usize, prompt_tokens: i64) -> usize {
+fn tier_index(entry: &Value, segment: usize, prompt_tokens: i64) -> usize {
     tiers_of(entry, segment)
         .iter()
         .enumerate()
@@ -414,12 +416,12 @@ mod tests {
     /// 内置表接入计价链路：逐行估算、Stats v2 的记忆化与用户覆盖同一规则。
     mod pricing_chain {
         use super::super::entry_for_record;
-        use crate::pricing::apply_price_overrides;
-        use crate::pricing::default_prices;
-        use crate::pricing::estimate_cost;
-        use crate::pricing::estimate_cost_at;
-        use crate::pricing::price_rate_snapshot;
-        use crate::pricing::price_values_equal;
+        use crate::pricing::editor::price_rate_snapshot;
+        use crate::pricing::legacy::price_values_equal;
+        use crate::pricing::overrides::apply_price_overrides;
+        use crate::pricing::rates::default_prices;
+        use crate::pricing::rates::estimate_cost;
+        use crate::pricing::rates::estimate_cost_at;
         use crate::usage::price_memo::PriceMemo;
         use crate::usage::StatRow;
         use serde_json::{json, Value};

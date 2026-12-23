@@ -11,9 +11,9 @@ use rusqlite::params;
 
 use crate::app_paths::AppContext;
 use crate::cloud_session::{CloudConfig, CloudSession};
-use crate::cloud_sync::{
-    cloud_aggregate_delete_request, gateway_cloud, load_ready_cloud_purges, PENDING_SYNC_WORK_SQL,
-};
+use crate::cloud_sync::gateway_cloud;
+use crate::cloud_sync::pipeline::{cloud_aggregate_delete_request, PENDING_SYNC_WORK_SQL};
+use crate::cloud_sync::purge::load_ready_cloud_purges;
 use crate::db;
 use crate::device_identity::for_db_or_unknown;
 use crate::usage::get_db_info_impl;

@@ -2,12 +2,18 @@ use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
 use crate::cache;
-use crate::cloud_session::{
-    auth_http, clear_session_from_keyring, cloud_session_coordinator,
+use crate::cloud_session::auth_http;
+use crate::cloud_session::coordinator::{
+    cloud_session_coordinator, AuthChangeClaim, CloudSessionCoordinator,
+};
+use crate::cloud_session::http::{authorized, cloud_client_builder};
+use crate::cloud_session::model::{AuthRequest, CloudConfig, CloudSession};
+use crate::cloud_session::refresh::parse_auth_session;
+use crate::cloud_session::session_keyring::{clear_session_from_keyring, save_session_to_keyring};
+use crate::cloud_session::store::{
     is_forbidden_supabase_service_role_key, load_cloud_config_file,
     load_cloud_config_file_for_status_check, load_public_cloud_config_file, normalize_supabase_url,
-    parse_auth_session, save_cloud_config_file, save_session_to_keyring, AuthChangeClaim,
-    AuthRequest, CloudConfig, CloudSession, CloudSessionCoordinator,
+    save_cloud_config_file,
 };
 
 pub(crate) async fn best_effort_remote_logout(config: Option<&CloudConfig>) {
@@ -17,21 +23,19 @@ pub(crate) async fn best_effort_remote_logout(config: Option<&CloudConfig>) {
     let Some(session) = config.session.as_ref() else {
         return;
     };
-    let Ok(client) = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()
-    else {
+    let Ok(client) = cloud_client_builder(std::time::Duration::from_secs(5)).build() else {
         return;
     };
     let Some(url) = supabase_local_logout_url(&config.supabase_url) else {
         return;
     };
-    let _ = client
-        .post(url)
-        .header("apikey", &config.supabase_key)
-        .header("Authorization", format!("Bearer {}", session.access_token))
-        .send()
-        .await;
+    let _ = authorized(
+        client.post(url),
+        &config.supabase_key,
+        &session.access_token,
+    )
+    .send()
+    .await;
 }
 
 pub(super) fn supabase_local_logout_url(origin: &str) -> Option<reqwest::Url> {
@@ -111,7 +115,7 @@ pub(super) fn persist_cloud_config_change(
     app: &AppContext,
     existing: CloudConfig,
     mut next: CloudConfig,
-    clear_secure_session: &mut crate::cloud_session::ClearSecureSession<'_>,
+    clear_secure_session: &mut crate::cloud_session::session_keyring::ClearSecureSession<'_>,
 ) -> Result<Value, String> {
     let identity_changes =
         existing.supabase_url != next.supabase_url || existing.supabase_key != next.supabase_key;

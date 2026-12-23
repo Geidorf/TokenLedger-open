@@ -2,11 +2,15 @@ use chrono::Utc;
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::cloud_session::{
-    clear_session_from_keyring, cloud_session_coordinator, load_cloud_config_file,
-    save_session_to_keyring, send_cloud_request_with_retry, supabase_api_error, AuthChangeClaim,
-    CloudConfig, CloudSession, CloudSessionUseLease,
+use crate::cloud_session::coordinator::{
+    cloud_session_coordinator, AuthChangeClaim, CloudSessionUseLease,
 };
+use crate::cloud_session::http::{
+    cloud_client_builder, send_cloud_request_with_retry, supabase_api_error,
+};
+use crate::cloud_session::model::{CloudConfig, CloudSession};
+use crate::cloud_session::session_keyring::{clear_session_from_keyring, save_session_to_keyring};
+use crate::cloud_session::store::load_cloud_config_file;
 
 pub(super) fn parse_auth_session(body: &Value) -> Option<CloudSession> {
     let source = body
@@ -110,11 +114,12 @@ async fn perform_session_refresh(
         "{}/auth/v1/token?grant_type=refresh_token",
         config.supabase_url
     );
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+    let client = cloud_client_builder(std::time::Duration::from_secs(10))
         .build()
         .map_err(|error| format!("Supabase session refresh client unavailable: {error}"))?;
     lease.ensure_current(app)?;
+    // 超时后重发同一个 refresh token 不会让用户掉线：Supabase 允许 10 秒内重复使用；更晚的话，
+    // 只要它是当前令牌的上一个，仍会拿回当前令牌。不重发反而把同一次重试拖到下次同步。
     let res = send_cloud_request_with_retry("Supabase session refresh", || {
         client
             .post(&url)

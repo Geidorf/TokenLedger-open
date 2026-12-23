@@ -2,7 +2,8 @@ use std::path::PathBuf;
 
 use rusqlite::{params, Connection};
 
-use crate::cloud_sync::{gateway_cloud, mark_uploaded_revisions, RAW_SYNC_LOGS_SQL};
+use crate::cloud_sync::gateway_cloud;
+use crate::cloud_sync::pipeline::{mark_uploaded_revisions, RAW_SYNC_LOGS_SQL};
 use crate::db;
 
 struct TestDir(PathBuf);

@@ -7,7 +7,7 @@ use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::app_paths::AppContext;
-use crate::pricing::{price_overrides_digest, write_price_file, PRICE_OVERRIDES_FILE};
+use crate::pricing::overrides::{price_overrides_digest, write_price_file, PRICE_OVERRIDES_FILE};
 use crate::scanner::catalog::ledger_tools;
 use crate::{cache, db};
 const INTENT_FILE: &str = "prices.repricing-intent-v1.json";
@@ -34,7 +34,7 @@ pub(super) struct Intent {
     next_digest: Option<String>,
 }
 #[derive(Default, Debug)]
-pub(crate) struct Recovery {
+pub(super) struct Recovery {
     pub repriced: usize,
     pub pending: bool,
     pub warning: Option<String>,
@@ -137,7 +137,7 @@ fn reprice_once(app: &AppContext, intent: &Intent) -> Result<usize, String> {
 
 /// Caller owns PRICE_OVERRIDES_LOCK. No price load is performed here, avoiding
 /// lock re-entry and database initialization recursion.
-pub(crate) fn recover(app: &AppContext) -> Recovery {
+pub(super) fn recover(app: &AppContext) -> Recovery {
     recover_with_cleanup(app, &remove_intent)
 }
 fn recover_with_cleanup(

@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::cloud_stats::enrich_cloud_detail_items;
+use crate::cloud_stats::response::enrich_cloud_detail_items;
 
 #[test]
 fn legacy_combined_cache_is_not_relabelled_as_cache_read() {

@@ -1,365 +1,33 @@
-//! 云会话与云配置的**存储层**：门禁状态、钥匙串里的会话、配置文件读写。
+//! 云配置文件的读写，以及把钥匙串里的会话并回配置。
 //!
-//! 协调器（登录代次、刷新互斥、退出 drain）在 `coordinator.rs`，
-//! 这里只负责「东西放在哪、怎么原子地读回来」：
+//! 协调器（登录代次、刷新互斥、退出 drain）在 `coordinator.rs`，门禁文件在 `gate.rs`，
+//! 钥匙串在 `session_keyring.rs`：
 //!
-//! - **门禁状态与钥匙串失败纪元**是两份文件，前者是布尔开关、后者是「哪一代被判定失败」，
-//!   合在一起才能区分「用户主动退出」与「钥匙串读不出来」；
 //! - **会话只进系统钥匙串**，配置文件里只留可公开的部分（origin、邮箱、能力标记）；
 //! - 读配置的三条路径（登录态、退出、状态检查）**刻意分开**：退出与状态检查必须在
 //!   「会话已坏」时仍然读得出来，否则用户会卡在退不出去的状态。
 
 use std::fs;
-use std::sync::atomic::Ordering;
 
-use chrono::Utc;
 use reqwest::Url;
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
-use crate::cloud_session::{
-    cloud_session_coordinator, fail_closed_cloud_session_after_load_error, CloudConfig,
-    CloudSession, CloudSessionCoordinator, CloudSessionGateRecord, CloudSessionGateState,
-    CloudSessionGateStatus, CloudSessionKeyringFailureRecord, CLOUD_CONFIG_FILE,
-    CLOUD_SESSION_GATE_FILE, CLOUD_SESSION_GATE_LEASE_MILLIS, CLOUD_SESSION_GATE_LOCK_FILE,
-    CLOUD_SESSION_GATE_LOCK_TIMEOUT_MILLIS, CLOUD_SESSION_GATE_NONCE_COUNTER,
-    CLOUD_SESSION_GATE_SCHEMA_VERSION, CLOUD_SESSION_KEYRING_FAILURE_FILE,
-    CLOUD_SESSION_KEYRING_FAILURE_SCHEMA_VERSION, DEFAULT_CLOUD_CONFIG_JSON, KEYRING_SERVICE,
-    KEYRING_SESSION_USER, LEGACY_SUPABASE_REFS, MAX_CLOUD_SESSION_GATE_BYTES,
-    MAX_CLOUD_SESSION_KEYRING_FAILURE_BYTES,
+use crate::cloud_session::coordinator::{
+    cloud_session_coordinator, fail_closed_cloud_session_after_load_error, CloudSessionCoordinator,
+};
+use crate::cloud_session::model::{CloudConfig, CloudSession};
+use crate::cloud_session::session_keyring::{
+    clear_session_from_keyring, load_session_from_keyring, save_session_to_keyring,
+    ClearSecureSession, LoadSecureSession, SaveSecureSession,
 };
 
-/// 钥匙串三操作的签名别名（带生命周期，避免 `dyn` 默认的 `'static`）。
-pub(super) type LoadSecureSession<'a> = dyn FnMut() -> Result<Option<CloudSession>, String> + 'a;
-type SaveSecureSession<'a> = dyn FnMut(&CloudSession) -> Result<(), String> + 'a;
-pub(super) type ClearSecureSession<'a> = dyn FnMut() -> Result<(), String> + 'a;
-pub(super) fn cloud_session_gate_now() -> i64 {
-    Utc::now().timestamp_millis()
-}
+const DEFAULT_CLOUD_CONFIG_JSON: &str = include_str!("../../cloud.defaults.json");
 
-pub(super) fn new_cloud_session_gate_nonce() -> u128 {
-    use sha2::{Digest, Sha256};
+pub(crate) const CLOUD_CONFIG_FILE: &str = "cloud_config.json";
 
-    let counter = CLOUD_SESSION_GATE_NONCE_COUNTER
-        .fetch_add(1, Ordering::SeqCst)
-        .wrapping_add(1);
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
-    let mut hasher = Sha256::new();
-    hasher.update(std::process::id().to_be_bytes());
-    hasher.update(counter.to_be_bytes());
-    hasher.update(timestamp.to_be_bytes());
-    hasher.update(format!("{:?}", std::thread::current().id()).as_bytes());
-    let digest = hasher.finalize();
-    let mut nonce = [0_u8; 16];
-    nonce.copy_from_slice(&digest[..16]);
-    u128::from_be_bytes(nonce).max(1)
-}
-
-fn parse_cloud_session_gate_nonce(value: &str) -> Option<u128> {
-    (value.len() == 32)
-        .then(|| u128::from_str_radix(value, 16).ok())
-        .flatten()
-        .filter(|nonce| *nonce != 0)
-}
-
-pub(super) fn load_cloud_session_gate_state(
-    app: &AppContext,
-) -> Result<CloudSessionGateState, String> {
-    let bytes = match crate::private_app_data::read_private_app_data_file(
-        app.app_data_dir(),
-        CLOUD_SESSION_GATE_FILE,
-        MAX_CLOUD_SESSION_GATE_BYTES,
-    )? {
-        None => return Ok(CloudSessionGateState::Ready { epoch: 0 }),
-        Some(bytes) => bytes,
-    };
-
-    // Existing installations used these exact marker values. A legacy blocked
-    // marker has no live owner and is therefore recoverable only through an
-    // explicit sign-in/sign-out takeover; normal session reads remain blocked.
-    if bytes.as_slice() == b"ready" {
-        return Ok(CloudSessionGateState::Ready { epoch: 0 });
-    }
-    if bytes.as_slice() == b"blocked" {
-        return Ok(CloudSessionGateState::Blocked {
-            epoch: 0,
-            owner_nonce: None,
-            blocked_at: None,
-            lease_expires_at: None,
-        });
-    }
-
-    let record = serde_json::from_slice::<CloudSessionGateRecord>(&bytes)
-        .map_err(|_| "Unable to read cloud session safety state.".to_string())?;
-    if record.schema_version != CLOUD_SESSION_GATE_SCHEMA_VERSION {
-        return Err("Unable to read cloud session safety state.".to_string());
-    }
-    match record.status {
-        CloudSessionGateStatus::Ready
-            if record.owner_nonce.is_none()
-                && record.blocked_at.is_none()
-                && record.lease_expires_at.is_none() =>
-        {
-            Ok(CloudSessionGateState::Ready {
-                epoch: record.epoch,
-            })
-        }
-        CloudSessionGateStatus::Blocked => {
-            let owner_nonce = record
-                .owner_nonce
-                .as_deref()
-                .and_then(parse_cloud_session_gate_nonce)
-                .ok_or_else(|| "Unable to read cloud session safety state.".to_string())?;
-            let blocked_at = record
-                .blocked_at
-                .filter(|value| *value >= 0)
-                .ok_or_else(|| "Unable to read cloud session safety state.".to_string())?;
-            let lease_expires_at = record
-                .lease_expires_at
-                .filter(|value| {
-                    *value > blocked_at
-                        && value.saturating_sub(blocked_at) <= CLOUD_SESSION_GATE_LEASE_MILLIS
-                })
-                .ok_or_else(|| "Unable to read cloud session safety state.".to_string())?;
-            Ok(CloudSessionGateState::Blocked {
-                epoch: record.epoch,
-                owner_nonce: Some(owner_nonce),
-                blocked_at: Some(blocked_at),
-                lease_expires_at: Some(lease_expires_at),
-            })
-        }
-        _ => Err("Unable to read cloud session safety state.".to_string()),
-    }
-}
-
-pub(super) fn save_cloud_session_gate_state(
-    app: &AppContext,
-    state: CloudSessionGateState,
-) -> Result<(), String> {
-    let record = match state {
-        CloudSessionGateState::Ready { epoch } => CloudSessionGateRecord {
-            schema_version: CLOUD_SESSION_GATE_SCHEMA_VERSION,
-            epoch,
-            status: CloudSessionGateStatus::Ready,
-            owner_nonce: None,
-            blocked_at: None,
-            lease_expires_at: None,
-        },
-        CloudSessionGateState::Blocked {
-            epoch,
-            owner_nonce: Some(owner_nonce),
-            blocked_at: Some(blocked_at),
-            lease_expires_at: Some(lease_expires_at),
-        } if owner_nonce != 0
-            && blocked_at >= 0
-            && lease_expires_at > blocked_at
-            && lease_expires_at.saturating_sub(blocked_at) <= CLOUD_SESSION_GATE_LEASE_MILLIS =>
-        {
-            CloudSessionGateRecord {
-                schema_version: CLOUD_SESSION_GATE_SCHEMA_VERSION,
-                epoch,
-                status: CloudSessionGateStatus::Blocked,
-                owner_nonce: Some(format!("{owner_nonce:032x}")),
-                blocked_at: Some(blocked_at),
-                lease_expires_at: Some(lease_expires_at),
-            }
-        }
-        CloudSessionGateState::Blocked { .. } => {
-            return Err("Unable to save cloud session safety state.".to_string())
-        }
-    };
-    let bytes = serde_json::to_vec(&record)
-        .map_err(|_| "Unable to save cloud session safety state.".to_string())?;
-    crate::private_app_data::write_private_app_data_file(
-        app.app_data_dir(),
-        CLOUD_SESSION_GATE_FILE,
-        &bytes,
-    )
-}
-
-pub(super) fn load_keyring_failure_epoch(app: &AppContext) -> Result<Option<u64>, String> {
-    let Some(bytes) = crate::private_app_data::read_private_app_data_file(
-        app.app_data_dir(),
-        CLOUD_SESSION_KEYRING_FAILURE_FILE,
-        MAX_CLOUD_SESSION_KEYRING_FAILURE_BYTES,
-    )?
-    else {
-        return Ok(None);
-    };
-    let record = serde_json::from_slice::<CloudSessionKeyringFailureRecord>(&bytes)
-        .map_err(|_| "Unable to read cloud session keyring safety state.".to_string())?;
-    if record.schema_version != CLOUD_SESSION_KEYRING_FAILURE_SCHEMA_VERSION {
-        return Err("Unable to read cloud session keyring safety state.".to_string());
-    }
-    Ok(Some(record.gate_epoch))
-}
-
-pub(super) fn persist_keyring_failure_epoch(
-    app: &AppContext,
-    gate_epoch: u64,
-) -> Result<(), String> {
-    let record = CloudSessionKeyringFailureRecord {
-        schema_version: CLOUD_SESSION_KEYRING_FAILURE_SCHEMA_VERSION,
-        gate_epoch,
-    };
-    let bytes = serde_json::to_vec(&record)
-        .map_err(|_| "Unable to save cloud session keyring safety state.".to_string())?;
-    crate::private_app_data::write_private_app_data_file(
-        app.app_data_dir(),
-        CLOUD_SESSION_KEYRING_FAILURE_FILE,
-        &bytes,
-    )
-    .map_err(|_| "Unable to save cloud session keyring safety state.".to_string())
-}
-
-#[cfg(test)]
-pub(super) fn load_cloud_session_gate(app: &AppContext) -> Result<bool, String> {
-    load_cloud_session_gate_state(app).map(CloudSessionGateState::is_blocked)
-}
-
-#[cfg(test)]
-pub(super) fn save_cloud_session_gate(app: &AppContext, blocked: bool) -> Result<(), String> {
-    if blocked {
-        crate::private_app_data::write_private_app_data_file(
-            app.app_data_dir(),
-            CLOUD_SESSION_GATE_FILE,
-            b"blocked",
-        )
-    } else {
-        let epoch = load_cloud_session_gate_state(app)
-            .map(|state| state.epoch())
-            .unwrap_or(0);
-        save_cloud_session_gate_state(app, CloudSessionGateState::Ready { epoch })
-    }
-}
-
-pub(super) fn with_cloud_session_gate_lock<T>(
-    app: &AppContext,
-    action: impl FnOnce() -> Result<T, String>,
-) -> Result<T, String> {
-    crate::cross_process_lock::with_cross_process_lock(
-        app,
-        crate::cross_process_lock::CrossProcessLockSpec {
-            file_name: CLOUD_SESSION_GATE_LOCK_FILE,
-            table: "gate_lock",
-            timeout_millis: CLOUD_SESSION_GATE_LOCK_TIMEOUT_MILLIS,
-            acquire_error: "Unable to acquire cloud session safety lock.",
-            release_error: "Unable to release cloud session safety lock.",
-        },
-        action,
-    )
-}
-
-fn session_keyring_entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_SESSION_USER)
-        .map_err(|e| format!("system keyring unavailable: {e}"))
-}
-
-fn validate_stored_cloud_session(session: &CloudSession) -> Result<(), String> {
-    if session.access_token.trim().is_empty()
-        || session.refresh_token.trim().is_empty()
-        || session.user_id.trim().is_empty()
-    {
-        return Err(
-            "stored Supabase session is invalid: required session fields are empty.".to_string(),
-        );
-    }
-    Ok(())
-}
-
-fn parse_stored_cloud_session(raw: &str) -> Result<CloudSession, String> {
-    let session = serde_json::from_str::<CloudSession>(raw).map_err(|_| {
-        "stored Supabase session is invalid: credential encoding or JSON shape is unsupported."
-            .to_string()
-    })?;
-    validate_stored_cloud_session(&session)?;
-    Ok(session)
-}
-
-fn decode_keyring_session_secret(
-    secret: &[u8],
-    windows_password_encoding: bool,
-) -> Result<(CloudSession, bool), String> {
-    if windows_password_encoding && secret.len().is_multiple_of(2) {
-        let utf16 = secret
-            .chunks_exact(2)
-            .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
-            .collect::<Vec<_>>();
-        if let Ok(raw) = String::from_utf16(&utf16) {
-            if let Ok(session) = parse_stored_cloud_session(&raw) {
-                return Ok((session, false));
-            }
-        }
-    }
-
-    if let Ok(raw) = std::str::from_utf8(secret) {
-        if let Ok(session) = parse_stored_cloud_session(raw) {
-            // keyring 3.x stores Windows passwords as UTF-16LE. Some existing
-            // TokenLedger credentials were written as a raw UTF-8 JSON blob;
-            // accept that legacy representation once and rewrite it below.
-            return Ok((session, windows_password_encoding));
-        }
-    }
-
-    Err(
-        "stored Supabase session is invalid: credential encoding or JSON shape is unsupported."
-            .to_string(),
-    )
-}
-
-pub(super) fn decode_and_migrate_keyring_session(
-    secret: &[u8],
-    windows_password_encoding: bool,
-    migrate_legacy: &mut dyn FnMut(&CloudSession) -> Result<(), String>,
-) -> Result<CloudSession, String> {
-    let (session, needs_migration) =
-        decode_keyring_session_secret(secret, windows_password_encoding)?;
-    if needs_migration {
-        migrate_legacy(&session)?;
-    }
-    Ok(session)
-}
-
-fn load_session_from_keyring() -> Result<Option<CloudSession>, String> {
-    let entry = session_keyring_entry()?;
-    let mut secret = match entry.get_secret() {
-        Ok(secret) => secret,
-        Err(keyring::Error::NoEntry) => return Ok(None),
-        Err(e) => return Err(format!("failed to read Supabase session from keyring: {e}")),
-    };
-    let result =
-        decode_and_migrate_keyring_session(&secret, cfg!(target_os = "windows"), &mut |session| {
-            let raw = serde_json::to_string(session).map_err(|e| e.to_string())?;
-            entry
-                .set_password(&raw)
-                .map_err(|e| format!("failed to migrate legacy Supabase session in keyring: {e}"))
-        })
-        .map(Some);
-    secret.fill(0);
-    result
-}
-
-pub(super) fn save_session_to_keyring(session: &CloudSession) -> Result<(), String> {
-    validate_stored_cloud_session(session)?;
-    let entry = session_keyring_entry()?;
-    let raw = serde_json::to_string(session).map_err(|e| e.to_string())?;
-    entry
-        .set_password(&raw)
-        .map_err(|e| format!("failed to store Supabase session in keyring: {e}"))
-}
-
-pub(super) fn clear_session_from_keyring() -> Result<(), String> {
-    let entry = session_keyring_entry()?;
-    match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!(
-            "failed to clear Supabase session from keyring: {e}"
-        )),
-    }
-}
+// Automatically migrate installs that still point at the retired cloud project.
+const LEGACY_SUPABASE_REFS: [&str; 1] = ["legacyretiredprojectref"];
 
 fn decode_base64url(input: &str) -> Option<Vec<u8>> {
     let mut output = Vec::with_capacity(input.len() * 3 / 4);
@@ -759,7 +427,7 @@ pub(super) fn save_cloud_config_file(app: &AppContext, config: &CloudConfig) -> 
     )
 }
 
-pub(crate) fn config_path(app: &AppContext) -> Result<std::path::PathBuf, String> {
+fn config_path(app: &AppContext) -> Result<std::path::PathBuf, String> {
     let app_dir = app.app_data_dir();
     fs::create_dir_all(app_dir).map_err(|e| e.to_string())?;
     Ok(app_dir.join(CLOUD_CONFIG_FILE))

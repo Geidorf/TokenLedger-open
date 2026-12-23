@@ -71,25 +71,25 @@ pub(super) async fn process_pending_cloud_purges(
     }
 
     let purge_count = purges.len();
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+    let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("Cloud purge client unavailable: {e}"))?;
     for (purge_id, tool, machine_id) in purges {
         session_lease.ensure_current(app)?;
         let url = format!("{}/rest/v1/token_logs", config.supabase_url);
-        let res = client
-            .delete(&url)
-            .query(&[
-                ("tool", format!("eq.{}", tool)),
-                ("machine_id", format!("eq.{}", machine_id)),
-            ])
-            .header("apikey", &config.supabase_key)
-            .header("Authorization", format!("Bearer {}", session.access_token))
-            .header("Prefer", "return=minimal")
-            .send()
-            .await
-            .map_err(|e| format!("Cloud purge failed: {}", e.without_url()))?;
+        let res = crate::cloud_session::authorized(
+            client.delete(&url),
+            &config.supabase_key,
+            &session.access_token,
+        )
+        .query(&[
+            ("tool", format!("eq.{}", tool)),
+            ("machine_id", format!("eq.{}", machine_id)),
+        ])
+        .header("Prefer", "return=minimal")
+        .send()
+        .await
+        .map_err(|e| format!("Cloud purge failed: {}", e.without_url()))?;
 
         session_lease.ensure_current(app)?;
 
@@ -107,4 +107,18 @@ pub(super) async fn process_pending_cloud_purges(
         log::info!("cloud purge done: tool={tool}, machine_id={machine_id}");
     }
     Ok(purge_count)
+}
+
+pub(super) fn codex_rebuild_pending(
+    db_path: &std::path::Path,
+    machine_id: &str,
+) -> Result<bool, String> {
+    let conn = db::get_connection(db_path).map_err(|e| e.to_string())?;
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pending_cloud_purges
+                        WHERE tool = 'codex' AND machine_id = ?1 AND ready = 0)",
+        params![machine_id],
+        |row| row.get::<_, bool>(0),
+    )
+    .map_err(|e| e.to_string())
 }

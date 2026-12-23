@@ -86,7 +86,7 @@ pub(super) fn aggregates(
     by_source
 }
 
-pub(crate) fn payload(row: &Aggregate) -> Value {
+pub(super) fn payload(row: &Aggregate) -> Value {
     json!({
         "tool": row.tool, "model": row.model, "timestamp": row.hour,
         "input_tokens": row.input_tokens, "output_tokens": row.output_tokens,
@@ -96,14 +96,14 @@ pub(crate) fn payload(row: &Aggregate) -> Value {
 }
 
 #[derive(Default)]
-pub(crate) struct Outcome {
+pub(super) struct Outcome {
     pub changed: usize,
     pub warning: Option<String>,
 }
 
-pub(crate) async fn sync(
+pub(super) async fn sync(
     app: &AppContext,
-    sync: &crate::cloud_sync::SyncSession,
+    sync: &crate::cloud_sync::session::SyncSession,
 ) -> Result<Outcome, String> {
     let db_path = &sync.db_path;
     let config = &sync.config;
@@ -132,17 +132,17 @@ pub(crate) async fn sync(
     if !crate::device_identity::is_valid(device) {
         return Err("本机设备 ID 不可用，暂时无法同步共享用量。".into());
     }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+    let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(10))
         .build()
         .map_err(|_| "无法初始化共享用量同步。")?;
     let url = format!("{}/rest/v1/rpc/{RPC}", config.supabase_url);
     let transmit = |body: Value| {
-        let req = client
-            .post(&url)
-            .header("apikey", &config.supabase_key)
-            .bearer_auth(&session.access_token)
-            .json(&body);
+        let req = crate::cloud_session::authorized(
+            client.post(&url),
+            &config.supabase_key,
+            &session.access_token,
+        )
+        .json(&body);
         async move {
             lease.ensure_current(app)?;
             let response = req

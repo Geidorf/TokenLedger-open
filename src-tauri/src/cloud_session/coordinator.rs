@@ -2,46 +2,18 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use serde::{Deserialize, Serialize};
-
 use crate::app_paths::AppContext;
-use crate::cloud_session::{
-    clear_session_from_keyring, cloud_session_gate_now, load_cloud_session_gate_state,
+use crate::cloud_session::gate::{
+    blocked_gate_state, cloud_session_gate_now, load_cloud_session_gate_state,
     load_keyring_failure_epoch, new_cloud_session_gate_nonce, persist_keyring_failure_epoch,
-    save_cloud_session_gate_state, with_cloud_session_gate_lock, CloudConfig, CloudSession,
+    save_cloud_session_gate_state, with_cloud_session_gate_lock, CloudSessionGateState,
+    CLOUD_SESSION_KEYRING_FAILURE_FILE,
 };
+use crate::cloud_session::model::{CloudConfig, CloudSession};
+use crate::cloud_session::session_keyring::clear_session_from_keyring;
 use crate::poisoned_lock;
 
-pub(super) const DEFAULT_CLOUD_CONFIG_JSON: &str = include_str!("../../cloud.defaults.json");
-
-pub(crate) const CLOUD_CONFIG_FILE: &str = "cloud_config.json";
-
-pub(crate) const KEYRING_SERVICE: &str = "com.jeidorf.tokenledger";
-
-pub(super) const KEYRING_SESSION_USER: &str = "supabase_session";
-
-// Automatically migrate installs that still point at the retired cloud project.
-pub(super) const LEGACY_SUPABASE_REFS: [&str; 1] = ["legacyretiredprojectref"];
-
 pub(super) const SESSION_OPERATION_SUPERSEDED: &str = "Supabase session operation was superseded.";
-
-pub(super) const CLOUD_SESSION_GATE_FILE: &str = "cloud_session_gate.json";
-
-pub(super) const CLOUD_SESSION_GATE_LOCK_FILE: &str = "cloud_session_gate.lock.sqlite3";
-
-pub(super) const CLOUD_SESSION_KEYRING_FAILURE_FILE: &str = "cloud_session_keyring_failure.json";
-
-pub(super) const CLOUD_SESSION_GATE_SCHEMA_VERSION: u8 = 1;
-
-pub(super) const CLOUD_SESSION_KEYRING_FAILURE_SCHEMA_VERSION: u8 = 1;
-
-pub(super) const MAX_CLOUD_SESSION_GATE_BYTES: usize = 512;
-
-pub(super) const MAX_CLOUD_SESSION_KEYRING_FAILURE_BYTES: usize = 256;
-
-pub(super) const CLOUD_SESSION_GATE_LEASE_MILLIS: i64 = 60_000;
-
-pub(super) const CLOUD_SESSION_GATE_LOCK_TIMEOUT_MILLIS: u64 = 2_000;
 
 const SESSION_DRAIN_TIMEOUT_SECS: u64 = 15;
 
@@ -56,8 +28,6 @@ pub(super) const CACHED_KEYRING_READ_FAILURE: &str =
 // 否则界面表现就是「点了重试，什么都没发生」。
 const KEYRING_GATE_CLEAR_FAILED: &str =
     "系统安全存储的重试标记清除失败，本次重试未生效；请关闭其他 TokenLedger 窗口后重试，或重启应用";
-
-pub(super) static CLOUD_SESSION_GATE_NONCE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
 pub(crate) struct CloudSessionCoordinator {
@@ -88,13 +58,6 @@ struct CachedKeyringReadFailure {
     error: String,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct CloudSessionKeyringFailureRecord {
-    pub(super) schema_version: u8,
-    pub(super) gate_epoch: u64,
-}
-
 enum KeyringReadOutcome {
     Loaded(Result<Option<CloudSession>, String>),
     CachedFailure,
@@ -111,94 +74,6 @@ pub(crate) struct SignOutAttempt {
 pub(super) struct AuthChangeClaim {
     pub(super) generation: u64,
     pub(super) gate_epoch: u64,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(super) enum CloudSessionGateStatus {
-    Ready,
-    Blocked,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct CloudSessionGateRecord {
-    pub(super) schema_version: u8,
-    #[serde(default)]
-    pub(super) epoch: u64,
-    pub(super) status: CloudSessionGateStatus,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) owner_nonce: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) blocked_at: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) lease_expires_at: Option<i64>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum CloudSessionGateState {
-    Ready {
-        epoch: u64,
-    },
-    Blocked {
-        epoch: u64,
-        owner_nonce: Option<u128>,
-        blocked_at: Option<i64>,
-        lease_expires_at: Option<i64>,
-    },
-}
-
-/// 一个「刚被占用」的会话闸门状态。
-///
-/// 三条认领路径（登出、身份切换、阻塞回收）必须写出一模一样的形状：epoch 前进一格、记下占用者、
-/// 并给出同一个租约时长。此前是三份手写的结构体字面量——`Blocked` 加一个字段就要三处同步，
-/// 而这是全应用最不能出错的状态机。
-fn blocked_gate_state(epoch: u64, owner_nonce: u128, now: i64) -> CloudSessionGateState {
-    CloudSessionGateState::Blocked {
-        epoch,
-        owner_nonce: Some(owner_nonce),
-        blocked_at: Some(now),
-        lease_expires_at: Some(now + CLOUD_SESSION_GATE_LEASE_MILLIS),
-    }
-}
-
-impl CloudSessionGateState {
-    #[cfg(test)]
-    pub(super) fn is_blocked(self) -> bool {
-        matches!(self, Self::Blocked { .. })
-    }
-
-    pub(super) fn epoch(self) -> u64 {
-        match self {
-            Self::Ready { epoch } | Self::Blocked { epoch, .. } => epoch,
-        }
-    }
-
-    fn next_epoch(self) -> Result<u64, String> {
-        self.epoch()
-            .checked_add(1)
-            .ok_or_else(|| "Cloud session safety epoch is exhausted.".to_string())
-    }
-
-    pub(super) fn has_active_lease(self, now: i64) -> bool {
-        matches!(
-            self,
-            Self::Blocked {
-                lease_expires_at: Some(expires_at),
-                ..
-            } if expires_at > now
-        )
-    }
-
-    pub(super) fn is_owned_by(self, owner_nonce: u128) -> bool {
-        matches!(
-            self,
-            Self::Blocked {
-                owner_nonce: Some(current),
-                ..
-            } if current == owner_nonce
-        )
-    }
 }
 
 #[derive(Default)]
@@ -229,7 +104,7 @@ impl CloudSessionCoordinator {
     pub(super) fn load_session_for_ready_epoch(
         &self,
         app: &AppContext,
-        load_secure_session: &mut crate::cloud_session::LoadSecureSession<'_>,
+        load_secure_session: &mut crate::cloud_session::session_keyring::LoadSecureSession<'_>,
         retry_keyring_read: bool,
     ) -> Result<Option<CloudSession>, String> {
         let generation = self.current();

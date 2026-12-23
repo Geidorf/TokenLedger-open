@@ -15,12 +15,19 @@ use serde_json::{json, Map, Value};
 
 use crate::app_paths::AppContext;
 use crate::cache;
-use crate::pricing::{
-    apply_price_overrides, feed, load_discovered_model_prices, load_prices,
-    load_saved_prices_locked, lock_price_overrides, merge_discovered_prices,
-    price_overrides_from_edit, price_values_equal, read_price_overrides, remove_price_overrides,
-    repricing, schedule, store_price_overrides,
+use crate::pricing::legacy::price_values_equal;
+use crate::pricing::migration::{
+    read_price_overrides, undismissed_price_migration_notice, PriceMigrationNoticeView,
 };
+use crate::pricing::overrides::{
+    apply_price_overrides, lock_price_overrides, price_overrides_from_edit, remove_price_overrides,
+    store_price_overrides,
+};
+use crate::pricing::rates::merge_discovered_prices;
+use crate::pricing::saved::{
+    load_discovered_model_prices, load_prices, load_saved_prices, load_saved_prices_locked,
+};
+use crate::pricing::{feed, repricing, schedule};
 
 pub fn get_prices_impl(app: &AppContext) -> Result<Value, String> {
     Ok(load_prices(app))
@@ -269,4 +276,15 @@ pub fn reset_prices_impl(app: &AppContext) -> Result<Value, String> {
     let mut result = price_save_result("已恢复默认价格。", &recovery);
     result["prices"] = prices;
     Ok(result)
+}
+
+/// The last migration's notice unless the user dismissed it. A migration no
+/// price read has run yet runs first, so the notice never lags behind the
+/// prices.
+pub fn get_price_migration_notice_impl(
+    app: &AppContext,
+) -> Result<Option<PriceMigrationNoticeView>, String> {
+    load_saved_prices(app);
+    let _guard = lock_price_overrides();
+    Ok(undismissed_price_migration_notice(app.app_data_dir()))
 }

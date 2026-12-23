@@ -21,7 +21,7 @@ use crate::db;
 use crate::gateway::accounting::Coverage;
 use crate::usage::gateway_overlay;
 
-pub(crate) const STATE_FILE: &str = "cloud-sync-v1.json";
+const STATE_FILE: &str = "cloud-sync-v1.json";
 const STATE_VERSION: u32 = 1;
 const HOURS_PER_QUERY: usize = 500;
 
@@ -50,7 +50,7 @@ pub(crate) struct HourRow {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Aggregate {
+pub(super) struct Aggregate {
     pub tool: String,
     pub model: String,
     pub hour: String,
@@ -99,7 +99,7 @@ pub(super) fn hour_bucket(timestamp: &str) -> String {
     }
 }
 
-pub(crate) fn unique_key(machine_id: &str, tool: &str, model: &str, hour: &str) -> String {
+pub(super) fn unique_key(machine_id: &str, tool: &str, model: &str, hour: &str) -> String {
     format!("agg_{machine_id}_{tool}_{model}_{hour}")
 }
 
@@ -155,7 +155,7 @@ pub(super) fn aggregate_hour(
 /// change does not re-upload hours whose usage did not change.
 /// `key_machine` is the machine the keys are hashed under: an hour recorded
 /// before the device id took over keeps matching its unchanged aggregates.
-pub(crate) fn fingerprint(aggregates: &[Aggregate], key_machine: &str) -> String {
+pub(super) fn fingerprint(aggregates: &[Aggregate], key_machine: &str) -> String {
     let mut text = String::new();
     for agg in aggregates {
         let line = format!(
@@ -176,7 +176,7 @@ pub(crate) fn fingerprint(aggregates: &[Aggregate], key_machine: &str) -> String
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct HourState {
+pub(super) struct HourState {
     pub fingerprint: String,
     pub keys: Vec<String>,
     /// Set on hours moved off the hostname: the machine `fingerprint` was
@@ -188,7 +188,7 @@ pub(crate) struct HourState {
 /// What was last uploaded for each gateway-touched hour of one user/machine.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CloudState {
+pub(super) struct CloudState {
     pub version: u32,
     pub user_id: String,
     pub machine_id: String,
@@ -196,7 +196,7 @@ pub(crate) struct CloudState {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct GatewayPlan {
+pub(super) struct GatewayPlan {
     /// Every gateway-touched hour; the scan-only aggregation must skip them.
     pub hours: BTreeSet<String>,
     pub upserts: Vec<Aggregate>,
@@ -216,7 +216,7 @@ impl GatewayPlan {
 /// its merged fingerprint differs from the last upload or it has pending
 /// scanned rows; stale keys are those uploaded before (or produced by the
 /// scan-only aggregation) that the merge no longer produces.
-pub(crate) fn plan(
+pub(super) fn plan(
     hours: &BTreeMap<String, Vec<HourRow>>,
     state: &CloudState,
     user_id: &str,
@@ -287,7 +287,7 @@ pub(crate) fn plan(
 
 /// The sync coordinator protects incomplete legacy hours across every write path.
 /// This is quality metadata only; it neither clears history nor invents missing rows.
-pub(crate) fn accounting_coverage(db_path: &Path) -> Result<Option<Coverage>, String> {
+pub(super) fn accounting_coverage(db_path: &Path) -> Result<Option<Coverage>, String> {
     gateway_overlay::accounting_coverage(db_path)
 }
 
@@ -468,7 +468,7 @@ fn state_path(db_path: &Path) -> PathBuf {
 }
 
 /// A missing or unreadable state only costs one extra upload.
-pub(crate) fn load_state(db_path: &Path) -> CloudState {
+pub(super) fn load_state(db_path: &Path) -> CloudState {
     let read = |path: PathBuf| {
         fs::read(path)
             .ok()
@@ -479,7 +479,7 @@ pub(crate) fn load_state(db_path: &Path) -> CloudState {
         .unwrap_or_default()
 }
 
-pub(crate) fn save_state(db_path: &Path, state: &CloudState) -> Result<(), String> {
+pub(super) fn save_state(db_path: &Path, state: &CloudState) -> Result<(), String> {
     let path = state_path(db_path);
     if state.hours.is_empty() && !path.exists() {
         return Ok(());

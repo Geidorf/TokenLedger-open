@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use rusqlite::{params, Connection};
 
-use crate::cloud_sync::{
-    acquire_cloud_sync_singleflight, complete_local_cloud_purge, load_ready_cloud_purges,
-    PENDING_SYNC_WORK_SQL, RAW_SYNC_LOGS_SQL,
+use crate::cloud_sync::pipeline::{
+    acquire_cloud_sync_singleflight, PENDING_SYNC_WORK_SQL, RAW_SYNC_LOGS_SQL,
 };
+use crate::cloud_sync::purge::{complete_local_cloud_purge, load_ready_cloud_purges};
 use crate::db;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
