@@ -18,9 +18,9 @@ use tokio::sync::Notify;
 
 use crate::app_paths::AppContext;
 use crate::budget::{BudgetLevel, BudgetMetric, BudgetPeriod, BudgetSettings, BudgetStatus};
+use crate::cloud_rpc::{call_rpc, stored_user, RpcError};
 use crate::cloud_snapshot::Published;
 use crate::poisoned_lock;
-use crate::routing_publish::{call_rpc, stored_user, RpcError};
 use crate::stable_hash::sha256_hex_prefix;
 
 /// Fallback cadence; budget checks and settings saves wake the loop sooner.
@@ -181,6 +181,11 @@ pub(crate) fn build_snapshot(
     }
 }
 
+/// The server errors this publisher may show as they are; anything else reads `HTTP {status}`.
+fn known_error(message: &str) -> bool {
+    message.starts_with("budget_snapshot_")
+}
+
 /// Everything a pass touches outside its own state, so the pass order can be
 /// tested without a cloud session or an app data directory.
 trait PublishIo {
@@ -255,7 +260,7 @@ impl PublishIo for AppIo {
         // switch must still be where this pass found it.
         let dir = self.app.app_data_dir().to_path_buf();
         let still = move || crate::budget::load_settings(&dir).sync_to_phone == switch_on;
-        call_rpc(&self.app, user, function, body, &still).await
+        call_rpc(&self.app, user, function, body, &still, known_error).await
     }
 
     fn set_status(&self, update: impl FnOnce(&mut PhoneSyncStatus)) {

@@ -653,13 +653,7 @@ impl PublishIo for AppIo {
     }
 
     fn stored_user(&self) -> Option<String> {
-        let config = crate::cloud_session::load_cloud_config_file(&self.app).ok()?;
-        Some(
-            config
-                .session
-                .map(|session| session.user_id)
-                .unwrap_or_default(),
-        )
+        crate::cloud_rpc::stored_user(&self.app)
     }
 
     fn owners(&self, dimension: Dimension) -> Result<BTreeSet<String>, String> {

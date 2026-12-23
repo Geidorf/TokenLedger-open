@@ -21,9 +21,11 @@ use crate::poisoned_lock;
 
 mod snapshot;
 
-pub(crate) use snapshot::*;
+pub(crate) use snapshot::device_id;
+use snapshot::{build_snapshot, set_status, stamp, status_cell, FeedRead, RoutingPublishStatus};
 
 use crate::app_paths::AppContext;
+use crate::cloud_rpc::RpcError;
 use crate::gateway::Gateway;
 use crate::settings::AppSettings;
 
@@ -35,7 +37,6 @@ const MAX_BACKOFF: Duration = Duration::from_secs(300);
 const MAX_FLOWS: usize = 24;
 const MAX_HOPS: usize = 8;
 const MAX_SNAPSHOT_BYTES: usize = 16 * 1024;
-const MAX_RESPONSE_BYTES: usize = 8 * 1024;
 /// Present while a snapshot may sit in the cloud, so a clear can resume after a restart.
 const CLEAR_MARKER: &str = "routing-publish-clear-pending";
 const FLOW_WINDOW_SECS: i64 = 600;
@@ -52,71 +53,9 @@ pub fn routing_publish_status(
     Ok(poisoned_lock::lock(status_cell()).clone())
 }
 
-pub(crate) use crate::cloud_rpc::RpcError;
-
-/// 本模块认得的服务端错误码前缀；别的文本一律折叠成 `HTTP {status}`。
-fn classify_failure(status: u16, body: &[u8]) -> RpcError {
-    crate::cloud_rpc::classify_failure(status, body, |message| {
-        message.starts_with("routing_snapshot_") || message.starts_with("budget_snapshot_")
-    })
-}
-
-/// Device and flow IDs are salted with the user, so a request only goes out under the
-/// account it was built for.
-pub(crate) async fn call_rpc(
-    app: &AppContext,
-    expected_user: &str,
-    function: &str,
-    body: Value,
-    still_wanted: &(dyn Fn() -> bool + Send + Sync),
-) -> Result<Value, RpcError> {
-    let (config, lease) = crate::cloud_session::acquire_current_cloud_session(app)
-        .await
-        .map_err(RpcError::Failed)?;
-    let session = config
-        .session
-        .as_ref()
-        .filter(|session| session.user_id == expected_user)
-        .ok_or(RpcError::AccountChanged)?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|error| RpcError::Failed(error.to_string()))?;
-    lease.ensure_current(app).map_err(RpcError::Failed)?;
-    if !still_wanted() {
-        return Err(RpcError::Cancelled);
-    }
-    let response = client
-        .post(format!(
-            "{}/rest/v1/rpc/{function}",
-            config.supabase_url.trim_end_matches('/')
-        ))
-        .header("apikey", &config.supabase_key)
-        .bearer_auth(&session.access_token)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|error| RpcError::Failed(format!("连接云端失败：{}", error.without_url())))?;
-    let status = response.status().as_u16();
-    let bytes = crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await?;
-    lease.ensure_current(app).map_err(RpcError::Failed)?;
-    if !(200..300).contains(&status) {
-        return Err(classify_failure(status, &bytes));
-    }
-    Ok(serde_json::from_slice(&bytes).unwrap_or(Value::Null))
-}
-
-/// The account in the local cloud config, without touching the network. `None` only when
-/// the file cannot be read; signed out reads as an empty user.
-pub(crate) fn stored_user(app: &AppContext) -> Option<String> {
-    let config = crate::cloud_session::load_cloud_config_file(app).ok()?;
-    Some(
-        config
-            .session
-            .map(|session| session.user_id)
-            .unwrap_or_default(),
-    )
+/// 本模块认得的服务端错误码；别的文本一律折叠成 `HTTP {status}`。
+fn known_error(message: &str) -> bool {
+    message.starts_with("routing_snapshot_")
 }
 
 fn enabled(settings: &Arc<Mutex<AppSettings>>) -> bool {
@@ -130,7 +69,7 @@ fn enabled(settings: &Arc<Mutex<AppSettings>>) -> bool {
 /// be driven by a fake in tests.
 trait PublishIo: Sync {
     fn enabled(&self) -> bool;
-    /// See [`stored_user`].
+    /// See [`crate::cloud_rpc::stored_user`].
     fn stored_user(&self) -> Option<String>;
     fn marker_exists(&self) -> bool;
     fn set_marker(&self, present: bool);
@@ -159,7 +98,7 @@ impl PublishIo for AppIo {
     }
 
     fn stored_user(&self) -> Option<String> {
-        stored_user(&self.app)
+        crate::cloud_rpc::stored_user(&self.app)
     }
 
     fn marker_exists(&self) -> bool {
@@ -193,7 +132,7 @@ impl PublishIo for AppIo {
         body: Value,
         still_wanted: &(dyn Fn() -> bool + Send + Sync),
     ) -> Result<Value, RpcError> {
-        call_rpc(&self.app, user, function, body, still_wanted).await
+        crate::cloud_rpc::call_rpc(&self.app, user, function, body, still_wanted, known_error).await
     }
 
     async fn sleep(&self, duration: Duration) {
@@ -519,7 +458,9 @@ pub fn start(app: Arc<AppContext>, settings: Arc<Mutex<AppSettings>>, gateway: A
 
 #[cfg(test)]
 mod tests {
+    use super::snapshot::{flow_id, parse_time};
     use super::*;
+    use crate::cloud_rpc::classify_failure;
     use crate::gateway::{
         LedgerRecord, MemberTrace, RouteDecision, RouteDecisionAttempt, RoutingFeed,
         RoutingFeedRequest,
@@ -852,14 +793,17 @@ mod tests {
     #[test]
     fn missing_rpc_is_reported_as_not_deployed() {
         let body = br#"{"code":"PGRST202","message":"Could not find the function public.publish_routing_snapshot_v1"}"#;
-        assert_eq!(classify_failure(404, body), RpcError::NotDeployed);
+        assert_eq!(
+            classify_failure(404, body, known_error),
+            RpcError::NotDeployed
+        );
         let body = br#"{"code":"22023","message":"routing_snapshot_payload_too_large"}"#;
         assert_eq!(
-            classify_failure(400, body),
+            classify_failure(400, body, known_error),
             RpcError::Failed("routing_snapshot_payload_too_large".to_string())
         );
         assert_eq!(
-            classify_failure(502, b"<html>bad gateway</html>"),
+            classify_failure(502, b"<html>bad gateway</html>", known_error),
             RpcError::Failed("HTTP 502".to_string())
         );
     }
