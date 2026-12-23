@@ -152,6 +152,9 @@ function QuotaDeleteHarness({ onDeleteOperation, onClearOperation }: QuotaDelete
   );
 }
 
+/** Claude 的「立即读取」按钮只在实验来源也打开时出现。 */
+const CLAUDE_READ_SETTINGS = { ...DEFAULT_SETTINGS, quota_claude_enabled: true, quota_claude_codexbar_enabled: true };
+
 describe('quotaOverviewSummary', () => {
   it('counts one capability per local provider and separates company enablement', () => {
     const summary = quotaOverviewSummary(
@@ -251,7 +254,7 @@ describe('quotaOverviewSummary', () => {
     const onAuthorizeClaudeNativeQuota = vi.fn();
     const view = render(
       <QuotaSection
-        appSettings={{ ...DEFAULT_SETTINGS, quota_claude_enabled: true, quota_claude_codexbar_enabled: true }}
+        appSettings={CLAUDE_READ_SETTINGS}
         cloudStatus={cloudStatus}
         quotaProviders={[claudeProvider()]}
         quotaSyncStatus={quotaSyncStatus}
@@ -278,7 +281,7 @@ describe('quotaOverviewSummary', () => {
     expect(setupReads()).toBe(before + 1);
     view.rerender(
       <QuotaSection
-        appSettings={{ ...DEFAULT_SETTINGS, quota_claude_enabled: true, quota_claude_codexbar_enabled: true }}
+        appSettings={CLAUDE_READ_SETTINGS}
         cloudStatus={cloudStatus}
         quotaProviders={[claudeProvider()]}
         quotaSyncStatus={quotaSyncStatus}
@@ -309,7 +312,7 @@ describe('quotaOverviewSummary', () => {
     const onAuthorizeAntigravityQuota = vi.fn();
     const section = (settingsBusy: boolean) => (
       <QuotaSection
-        appSettings={{ ...DEFAULT_SETTINGS, quota_claude_enabled: true, quota_claude_codexbar_enabled: true, quota_antigravity_local_enabled: true }}
+        appSettings={{ ...CLAUDE_READ_SETTINGS, quota_antigravity_local_enabled: true }}
         cloudStatus={cloudStatus}
         quotaProviders={[claudeProvider(), sourceProvider('google-antigravity-consumer')]}
         quotaSyncStatus={quotaSyncStatus}
