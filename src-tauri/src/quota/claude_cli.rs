@@ -3,7 +3,7 @@
 //! 从 `claude.rs` 切出。这里是**与操作系统打交道的那一半**：候选路径（PATH、桌面端自带、
 //! Windows 的 `\?\` 前缀）、版本排序（同目录多个版本取新的）、PTY 启动与超时、探针目录。
 //!
-//! 另一半（`claude.rs`）只做「给定一段文本，解析出额度窗口」——纯函数。分开的理由：
+//! 另一半（`claude_usage_text.rs`）只做「给定一段文本，解析出额度窗口」——纯函数。分开的理由：
 //! 这一半的错误表现是「找不到 / 起不来 / 卡住」，那一半的错误表现是「读出来的数不对」，
 //! 排查路径完全不同。
 
@@ -21,7 +21,7 @@ use chrono::Utc;
 use portable_pty::{native_pty_system, CommandBuilder as PtyCommandBuilder, PtySize};
 use serde_json::Value;
 
-use super::claude::{
+use super::claude_usage_text::{
     classify_claude_cli_output, claude_cli_plain_text, parse_claude_cli_usage, ClaudeNativeFailure,
 };
 #[cfg(all(test, unix))]

@@ -1787,11 +1787,7 @@ fn quota_final_authorization_gate_wins_writes_released_after_revocation() {
     let mut providers = vec![codex, claude];
     enforce_current_authorization(
         &directory.path,
-        false,
-        false,
-        false,
-        false,
-        false,
+        &LocalQuotaSwitches::from_settings(&crate::settings::AppSettings::default()),
         &mut providers,
     );
 

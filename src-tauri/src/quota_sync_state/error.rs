@@ -1,5 +1,7 @@
 //! 额度同步的失败分类：原因码、给用户看的说法。
 
+pub(crate) const REMOTE_CLEAR_INCOMPLETE: &str = "quota_sync_remote_clear_incomplete";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum QuotaRpcError {
     AuthRequired,

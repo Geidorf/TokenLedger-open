@@ -18,16 +18,24 @@ use crate::quota::{
 };
 use crate::settings::AppSettings;
 
+use super::error::QuotaRpcError;
 use super::model::*;
-use super::QuotaRpcError;
-use super::{
+use super::validation::{
     cloud_reason_code, reason_code_registered, scope_key, strip_currency_providers,
     supported_transport, valid_rfc3339, valid_string, validate_window_values,
-    window_currency_allowed, CURRENCY_TRANSPORT_VERSION, MAX_PROVIDERS, MAX_SAFE_INTEGER,
-    MAX_STABLE_ID_BYTES, MAX_STRING_BYTES, MAX_TIMELINE_INTEGER, MAX_WINDOWS_PER_PROVIDER,
-    PRODUCER_MAX_BYTES,
+    window_currency_allowed, CURRENCY_TRANSPORT_VERSION, MAX_SAFE_INTEGER, MAX_STABLE_ID_BYTES,
+    MAX_STRING_BYTES,
 };
 
+pub(crate) const PRODUCER_MAX_BYTES: usize = 60 * 1024;
+pub(crate) const MAX_PROVIDERS: usize = 8;
+pub(crate) const MAX_WINDOWS_PER_PROVIDER: usize = 16;
+const MAX_TIMELINE_INTEGER: u64 = i32::MAX as u64;
+
+/// Contract §2.2 rule 5 for v3 readers: a window whose `unit` this build does
+/// not recognize is dropped on its own. The envelope survives while it still
+/// satisfies the status invariants (an `ok` envelope that lost its only fresh
+/// window degrades to `stale`); otherwise it is omitted like an unsynced one.
 pub(crate) fn prune_unknown_unit_windows(value: &mut Value) {
     let Some(providers) = value.get_mut("providers").and_then(Value::as_array_mut) else {
         return;
@@ -242,15 +250,13 @@ pub(crate) fn provider_is_authorized(
     settings: &AppSettings,
     enabled_balances: &HashSet<String>,
 ) -> bool {
-    match provider_id {
-        quota::CODEX_PROVIDER_ID => settings.quota_codex_local_enabled,
-        quota::CLAUDE_PROVIDER_ID => claude_provider_enabled(settings),
-        quota::ANTIGRAVITY_PROVIDER_ID => antigravity_provider_enabled(settings),
-        _ if quota::balance::is_balance_provider_id(provider_id) => {
-            enabled_balances.contains(provider_id)
-        }
-        _ => quota::custom::is_sync_enabled_provider(provider_id, &settings.quota_custom_endpoints),
+    if let Some(enabled) = quota::local_provider_enabled(provider_id, settings) {
+        return enabled;
     }
+    if quota::balance::is_balance_provider_id(provider_id) {
+        return enabled_balances.contains(provider_id);
+    }
+    quota::custom::is_sync_enabled_provider(provider_id, &settings.quota_custom_endpoints)
 }
 
 pub(crate) fn build_projection(
@@ -296,7 +302,7 @@ pub(crate) fn provider_key(provider_id: &str, scope: QuotaScope) -> String {
     format!("{provider_id}:{}", scope_key(scope))
 }
 
-pub(crate) fn provider_source_observed_at(provider: &SyncedQuotaProvider) -> Option<DateTime<Utc>> {
+fn provider_source_observed_at(provider: &SyncedQuotaProvider) -> Option<DateTime<Utc>> {
     provider
         .windows
         .iter()
@@ -406,12 +412,4 @@ pub(crate) fn build_upsert_entries(
         return Err(QuotaRpcError::PayloadTooLarge);
     }
     Ok(entries)
-}
-
-pub(crate) fn claude_provider_enabled(settings: &AppSettings) -> bool {
-    settings.quota_claude_statusline_enabled || settings.quota_claude_codexbar_enabled
-}
-
-pub(crate) fn antigravity_provider_enabled(settings: &AppSettings) -> bool {
-    settings.quota_antigravity_local_enabled
 }

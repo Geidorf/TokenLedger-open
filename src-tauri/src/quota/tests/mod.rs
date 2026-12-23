@@ -5,6 +5,8 @@
 
 use super::*;
 
+use super::claude_cli::*;
+use super::claude_usage_text::*;
 use super::codex_app_server::{
     app_server_initialize_message, app_server_initialized_message, app_server_rate_limits_message,
     classify_app_server_error, parse_app_server_observation, AppServerFailure,
@@ -25,3 +27,4 @@ use std::thread;
 mod claude_statusline_chain;
 mod codex_envelope_contract;
 mod coordinator;
+mod local_providers;

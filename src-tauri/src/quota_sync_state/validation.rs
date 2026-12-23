@@ -1,6 +1,26 @@
 //! 额度快照的取值规则：哪些原因码能上云、窗口数值是否自洽、绑定是否属于当前账号。
 
-use super::*;
+use super::model::{CloudIdentity, QuotaSyncBinding, SyncedQuotaProvider, SyncedQuotaWindow};
+use crate::quota::{self, QuotaScope, QuotaUnit};
+use chrono::DateTime;
+
+/// Epoch/generation stream shared by every transport. Binding, delete and
+/// global clear always use the v2 functions (contract §6.1).
+pub(crate) const TRANSPORT_VERSION: u8 = 2;
+/// Read/write transport that additionally carries `unit='currency'`. Clouds
+/// without it answer PGRST202/404 and the client falls back to v2.
+pub(crate) const CURRENCY_TRANSPORT_VERSION: u8 = 3;
+pub(crate) const MAX_STRING_BYTES: usize = 512;
+pub(crate) const MAX_STABLE_ID_BYTES: usize = 128;
+pub(crate) const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+
+pub(crate) fn valid_rfc3339(value: &str) -> bool {
+    DateTime::parse_from_rfc3339(value).is_ok()
+}
+
+pub(crate) fn valid_string(value: &str, max_bytes: usize, allow_empty: bool) -> bool {
+    (allow_empty || !value.is_empty()) && value.len() <= max_bytes
+}
 
 pub(crate) fn reason_code_registered(value: &str) -> bool {
     if quota::BALANCE_REASON_CODES.contains(&value) {
@@ -71,12 +91,12 @@ pub(crate) fn cloud_reason_code(reason: &Option<String>) -> Option<String> {
     })
 }
 
-pub(crate) fn approximately_equal(left: f64, right: f64) -> bool {
+fn approximately_equal(left: f64, right: f64) -> bool {
     let scale = left.abs().max(right.abs()).max(1.0);
     (left - right).abs() <= f64::EPSILON * scale * 16.0
 }
 
-pub(crate) fn validate_window_values(window: &SyncedQuotaWindow) -> bool {
+pub(super) fn validate_window_values(window: &SyncedQuotaWindow) -> bool {
     let values = [window.used, window.limit, window.remaining];
     if values
         .iter()
@@ -129,11 +149,11 @@ pub(crate) fn scope_key(scope: QuotaScope) -> &'static str {
     }
 }
 
-pub(crate) fn supported_transport(transport_version: u8) -> bool {
+pub(super) fn supported_transport(transport_version: u8) -> bool {
     transport_version == TRANSPORT_VERSION || transport_version == CURRENCY_TRANSPORT_VERSION
 }
 
-pub(crate) fn window_currency_allowed(window: &SyncedQuotaWindow, transport_version: u8) -> bool {
+pub(super) fn window_currency_allowed(window: &SyncedQuotaWindow, transport_version: u8) -> bool {
     (window.unit != QuotaUnit::Currency || transport_version >= CURRENCY_TRANSPORT_VERSION)
         && quota::currency_fields_valid(
             window.unit,
@@ -168,15 +188,9 @@ pub(crate) fn binding_matches(binding: &QuotaSyncBinding, identity: &CloudIdenti
         && binding.user_id == identity.user_id
 }
 
-pub(crate) fn binding_identity(binding: &QuotaSyncBinding) -> CloudIdentity {
+pub(super) fn binding_identity(binding: &QuotaSyncBinding) -> CloudIdentity {
     CloudIdentity {
         origin: binding.supabase_origin.clone(),
         user_id: binding.user_id.clone(),
     }
-}
-
-#[cfg(test)]
-pub(crate) fn same_cloud_identity(left: &CloudIdentity, right: &CloudIdentity) -> bool {
-    normalize_pending_identity(left)
-        .is_some_and(|left| normalize_pending_identity(right).is_some_and(|right| left == right))
 }

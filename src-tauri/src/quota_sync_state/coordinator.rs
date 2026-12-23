@@ -1,6 +1,22 @@
 //! 额度同步的协调器：同一时刻只有一次操作，停止与重新授权都让在途的旧操作失效。
 
-use super::*;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
+
+use super::error::{QuotaRpcError, REMOTE_CLEAR_INCOMPLETE};
+#[cfg(test)]
+use super::local_state::remove_remote_clear_pending_at;
+use super::local_state::{
+    normalize_pending_identity, persist_remote_clear_pending_at, set_local_stop_active,
+    REMOTE_CLEAR_PENDING_TTL_HOURS,
+};
+use super::model::CloudIdentity;
+use super::stop::rollback_enable_failure;
+use crate::app_paths::AppContext;
+use crate::poisoned_lock;
+use crate::settings::AppSettings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct OperationClaim {
@@ -334,7 +350,7 @@ impl QuotaSyncCoordinator {
         Err(failure.error)
     }
 
-    pub(crate) fn record_reauthorization_failure(
+    fn record_reauthorization_failure(
         state: &mut CoordinatorState,
         app: &AppContext,
         failure: ReauthorizationFailure,
@@ -375,7 +391,7 @@ impl QuotaSyncCoordinator {
     }
 }
 
-pub(crate) static QUOTA_SYNC_COORDINATOR: OnceLock<QuotaSyncCoordinator> = OnceLock::new();
+static QUOTA_SYNC_COORDINATOR: OnceLock<QuotaSyncCoordinator> = OnceLock::new();
 
 pub(crate) fn coordinator() -> &'static QuotaSyncCoordinator {
     QUOTA_SYNC_COORDINATOR.get_or_init(QuotaSyncCoordinator::default)

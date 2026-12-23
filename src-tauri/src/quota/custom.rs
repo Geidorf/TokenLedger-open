@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
 use reqwest::Url;
@@ -18,10 +18,6 @@ use sha2::{Digest, Sha256};
 
 use crate::app_paths::AppContext;
 use crate::settings::{self, CustomQuotaEndpointConfig};
-
-// `custom_response` 是从本模块切出的「解析别人接口」那一半；外部按 `custom::*` 取用，
-// 所以在这里再导出一次，保持模块表面不变。
-pub(crate) use super::custom_response::*;
 
 use super::{remove_persisted_snapshot, QuotaCapability, QuotaProviderEnvelope, QuotaStatus};
 
@@ -35,9 +31,6 @@ pub(super) const MAX_ENDPOINTS: usize = 5;
 pub(super) const MAX_DISPLAY_NAME_BYTES: usize = 80;
 pub(super) const MAX_URL_BYTES: usize = 2_048;
 pub(super) const MAX_API_KEY_BYTES: usize = 8 * 1_024;
-pub(super) const MAX_RESPONSE_BYTES: usize = 256 * 1_024;
-pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
-pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) const STALE_AFTER_SECONDS: u64 = 5 * 60;
 pub(super) static KEYRING_READ_FAILURES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 pub(super) static ENDPOINT_MUTATIONS: OnceLock<Mutex<()>> = OnceLock::new();
@@ -664,6 +657,9 @@ pub(crate) fn remove_disabled_last_good(
 
 #[cfg(test)]
 mod tests {
+    use super::super::custom_response::{
+        collect_custom_providers_with_reader, number_at, parse_quota_response, request_provider,
+    };
     use super::*;
     use crate::quota::QuotaScope;
     use std::fs;
@@ -673,6 +669,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::thread;
+    use std::time::Duration;
 
     fn config() -> CustomQuotaEndpointConfig {
         CustomQuotaEndpointConfig {

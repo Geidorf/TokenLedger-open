@@ -1,6 +1,20 @@
 //! 在本机停掉额度同步：先写停止标记，再清绑定与镜像；任何一步没落盘都保持封锁。
 
-use super::*;
+use std::sync::{Arc, Mutex};
+
+use chrono::{DateTime, Utc};
+
+use super::coordinator::{coordinator, ReauthorizationFailure};
+use super::error::QuotaRpcError;
+use super::local_state::{
+    persist_remote_clear_pending_at_under_local_state, with_local_state_lock,
+    write_local_stop_store_unlocked,
+};
+use super::model::CloudIdentity;
+use super::persistence::{clear_binding_checked, clear_remote_cache, load_binding_result};
+use super::validation::binding_identity;
+use crate::app_paths::AppContext;
+use crate::settings::{self, AppSettings};
 
 #[derive(Debug)]
 pub(crate) struct StopPreparation {
@@ -9,9 +23,7 @@ pub(crate) struct StopPreparation {
     pub(crate) local_cleanup_pending: bool,
 }
 
-pub(crate) fn verify_local_stop_and_clear_sentinel_unlocked(
-    app: &AppContext,
-) -> Result<(), String> {
+fn verify_local_stop_and_clear_sentinel_unlocked(app: &AppContext) -> Result<(), String> {
     let settings = settings::load_settings_result(app)?;
     if settings.quota_snapshot_sync_enabled || load_binding_result(app)?.is_some() {
         return Err("quota_sync_local_stop_unconfirmed".to_string());
@@ -158,10 +170,7 @@ pub(crate) fn invalidate_session_locally(app: &AppContext) {
     let _ = stop_sync_locally_fail_closed(app, "quota_sync_auth_required");
 }
 
-pub(crate) fn rollback_enable_fail_closed(
-    app: &AppContext,
-    settings_state: &Arc<Mutex<AppSettings>>,
-) -> bool {
+fn rollback_enable_fail_closed(app: &AppContext, settings_state: &Arc<Mutex<AppSettings>>) -> bool {
     with_local_state_lock(app, || {
         if write_local_stop_store_unlocked(app, true).is_err() {
             return false;

@@ -14,9 +14,15 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 mod antigravity;
-use antigravity::{
-    antigravity_authorization_required, antigravity_envelope, antigravity_failure_user_message,
-    clear_antigravity_probe_cache,
+pub(crate) mod http;
+mod local_providers;
+#[cfg(test)]
+use antigravity::antigravity_authorization_required;
+use antigravity::{antigravity_envelope, antigravity_failure_user_message};
+pub(crate) use local_providers::{clear_disabled_provider_data, local_provider_enabled};
+use local_providers::{
+    enforce_current_authorization, local_provider, provider_envelopes, LocalQuotaSwitches,
+    ANTIGRAVITY, CLAUDE, LOCAL_PROVIDERS,
 };
 
 pub(crate) const CODEX_PROVIDER_ID: &str = "openai-codex-local";
@@ -266,28 +272,14 @@ pub(crate) fn get_local_quota_snapshots_only(
     };
     let now = Utc::now();
     let mut providers = Vec::new();
-    let builtins = [
-        (
-            CODEX_PROVIDER_ID,
-            CODEX_LAST_GOOD_FILE,
-            settings.quota_codex_local_enabled,
-        ),
-        (
-            CLAUDE_PROVIDER_ID,
-            CLAUDE_LAST_GOOD_FILE,
-            settings.quota_claude_enabled,
-        ),
-        (
-            ANTIGRAVITY_PROVIDER_ID,
-            ANTIGRAVITY_LAST_GOOD_FILE,
-            settings.quota_antigravity_local_enabled,
-        ),
-    ];
-    for (provider_id, file_name, enabled) in builtins {
-        if !enabled {
+    let switches = LocalQuotaSwitches::from_settings(&settings);
+    for provider in LOCAL_PROVIDERS {
+        if !(provider.enabled)(&switches) {
             continue;
         }
-        if let Ok(snapshot) = read_persisted_last_good(app_data_dir, file_name, provider_id, now) {
+        if let Ok(snapshot) =
+            read_persisted_last_good(app_data_dir, provider.last_good_file, provider.id, now)
+        {
             providers.push(snapshot);
         }
     }
@@ -354,55 +346,21 @@ pub(crate) async fn get_local_quota_providers_impl_with_retry_flag(
     // processes. A stale process-local State must never recreate snapshots
     // after another process has revoked authorization.
     let settings = crate::settings::load_settings(app);
-    let (
-        codex_enabled,
-        claude_statusline_enabled,
-        claude_experimental_enabled,
-        antigravity_local_enabled,
-        antigravity_fallback_cli_enabled,
-        custom_endpoints,
-    ) = (
-        settings.quota_codex_local_enabled,
-        settings.quota_claude_statusline_enabled,
-        settings.quota_claude_codexbar_enabled,
-        settings.quota_antigravity_local_enabled,
-        settings.quota_antigravity_codexbar_enabled,
-        settings.quota_custom_endpoints,
-    );
     let mut providers = provider_envelopes(
-        codex_enabled,
-        claude_statusline_enabled,
-        claude_experimental_enabled,
-        antigravity_local_enabled,
-        antigravity_fallback_cli_enabled,
+        LocalQuotaSwitches::from_settings(&settings),
         app.app_data_dir().to_path_buf(),
     )
     .await;
+    let custom_endpoints = settings.quota_custom_endpoints;
     custom::remove_disabled_last_good(app.app_data_dir(), &custom_endpoints);
-    providers
-        .extend(custom::collect_custom_providers(app, &custom_endpoints, retry_keyring_read).await);
+    providers.extend(
+        custom_response::collect_custom_providers(app, &custom_endpoints, retry_keyring_read).await,
+    );
     providers.extend(balance::collect_balance_providers(app, retry_keyring_read).await);
     let current = crate::settings::load_settings(app);
-    let (
-        current_codex_enabled,
-        current_claude_statusline_enabled,
-        current_claude_experimental_enabled,
-        current_antigravity_local_enabled,
-        current_antigravity_fallback_cli_enabled,
-    ) = (
-        current.quota_codex_local_enabled,
-        current.quota_claude_statusline_enabled,
-        current.quota_claude_codexbar_enabled,
-        current.quota_antigravity_local_enabled,
-        current.quota_antigravity_codexbar_enabled,
-    );
     enforce_current_authorization(
         app.app_data_dir(),
-        current_codex_enabled,
-        current_claude_statusline_enabled,
-        current_claude_experimental_enabled,
-        current_antigravity_local_enabled,
-        current_antigravity_fallback_cli_enabled,
+        &LocalQuotaSwitches::from_settings(&current),
         &mut providers,
     );
     providers.retain(|provider| {
@@ -424,190 +382,8 @@ pub(crate) async fn get_local_quota_providers_impl_with_retry_flag(
     providers
 }
 
-async fn provider_envelopes(
-    codex_enabled: bool,
-    claude_statusline_enabled: bool,
-    claude_experimental_enabled: bool,
-    antigravity_local_enabled: bool,
-    antigravity_fallback_cli_enabled: bool,
-    app_data_dir: PathBuf,
-) -> Vec<QuotaProviderEnvelope> {
-    clear_disabled_provider_data(
-        &app_data_dir,
-        codex_enabled,
-        claude_statusline_enabled,
-        claude_experimental_enabled,
-        antigravity_local_enabled,
-        antigravity_fallback_cli_enabled,
-    );
-    let codex = if !codex_enabled {
-        codex_authorization_required()
-    } else if let Some(root) = configured_codex_home() {
-        let fallback_root = root.clone();
-        let app_data_for_worker = app_data_dir.clone();
-        match tauri::async_runtime::spawn_blocking(move || {
-            let envelope = quota_coordinator().refresh_root(root);
-            finalize_with_persisted_last_good(
-                &app_data_for_worker,
-                CODEX_LAST_GOOD_FILE,
-                CODEX_PROVIDER_ID,
-                envelope,
-                Utc::now(),
-            )
-        })
-        .await
-        {
-            Ok(envelope) => envelope,
-            Err(_) => {
-                let now = Utc::now();
-                let envelope = quota_coordinator().failure_for_root(
-                    &fallback_root,
-                    ScanFailure::ProviderWorkerFailed,
-                    now,
-                );
-                finalize_with_persisted_last_good(
-                    &app_data_dir,
-                    CODEX_LAST_GOOD_FILE,
-                    CODEX_PROVIDER_ID,
-                    envelope,
-                    now,
-                )
-            }
-        }
-    } else {
-        codex_error("source_not_found")
-    };
-
-    let claude = if !claude_statusline_enabled && !claude_experimental_enabled {
-        claude_authorization_required()
-    } else {
-        let fetched_at = Utc::now();
-        let envelope = if claude_experimental_enabled {
-            let app_data_for_worker = app_data_dir.clone();
-            let enhanced = match tauri::async_runtime::spawn_blocking(move || {
-                claude_native_envelope(&app_data_for_worker, fetched_at)
-            })
-            .await
-            {
-                Ok(envelope) => envelope,
-                Err(_) => claude_native_error(ClaudeNativeFailure::UsageUnavailable),
-            };
-            let mut sources = vec![enhanced.clone()];
-            if claude_statusline_enabled {
-                sources.push(claude_envelope_from_app_data(&app_data_dir, fetched_at));
-            }
-            merge_claude_provider_envelopes(&sources).unwrap_or(enhanced)
-        } else {
-            claude_envelope_from_app_data(&app_data_dir, fetched_at)
-        };
-        finalize_with_persisted_last_good(
-            &app_data_dir,
-            CLAUDE_LAST_GOOD_FILE,
-            CLAUDE_PROVIDER_ID,
-            envelope,
-            fetched_at,
-        )
-    };
-
-    let antigravity = if !antigravity_local_enabled {
-        antigravity_authorization_required()
-    } else {
-        let fetched_at = Utc::now();
-        let envelope =
-            antigravity_envelope(&app_data_dir, fetched_at, antigravity_fallback_cli_enabled).await;
-        finalize_with_persisted_last_good(
-            &app_data_dir,
-            ANTIGRAVITY_LAST_GOOD_FILE,
-            ANTIGRAVITY_PROVIDER_ID,
-            envelope,
-            fetched_at,
-        )
-    };
-
-    vec![codex, claude, antigravity]
-}
-
-pub(crate) fn clear_codex_local_cache() {
-    quota_coordinator().clear();
-}
-
 fn persistence_guard() -> MutexGuard<'static, ()> {
     poisoned_lock::lock(QUOTA_PERSISTENCE_LOCK.get_or_init(|| Mutex::new(())))
-}
-
-pub(crate) fn clear_disabled_provider_data(
-    app_data_dir: &Path,
-    codex_enabled: bool,
-    claude_statusline_enabled: bool,
-    claude_experimental_enabled: bool,
-    antigravity_local_enabled: bool,
-    antigravity_fallback_cli_enabled: bool,
-) {
-    let _persistence = persistence_guard();
-    if !codex_enabled {
-        clear_codex_local_cache();
-        remove_persisted_snapshot(app_data_dir, CODEX_LAST_GOOD_FILE);
-    }
-    if !claude_statusline_enabled {
-        remove_persisted_snapshot(app_data_dir, CLAUDE_STATUSLINE_FILE);
-    }
-    if !claude_experimental_enabled {
-        clear_claude_native_probe_cache();
-    }
-    if !claude_statusline_enabled && !claude_experimental_enabled {
-        remove_persisted_snapshot(app_data_dir, CLAUDE_LAST_GOOD_FILE);
-    }
-    if !antigravity_local_enabled {
-        clear_antigravity_probe_cache();
-        remove_persisted_snapshot(app_data_dir, ANTIGRAVITY_LAST_GOOD_FILE);
-    } else if !antigravity_fallback_cli_enabled {
-        // The built-in probe remains enabled; only cached bridge-derived
-        // results are discarded by starting the next refresh from scratch.
-        clear_antigravity_probe_cache();
-    }
-}
-
-fn enforce_current_authorization(
-    app_data_dir: &Path,
-    codex_enabled: bool,
-    claude_statusline_enabled: bool,
-    claude_experimental_enabled: bool,
-    antigravity_local_enabled: bool,
-    antigravity_fallback_cli_enabled: bool,
-    providers: &mut [QuotaProviderEnvelope],
-) {
-    clear_disabled_provider_data(
-        app_data_dir,
-        codex_enabled,
-        claude_statusline_enabled,
-        claude_experimental_enabled,
-        antigravity_local_enabled,
-        antigravity_fallback_cli_enabled,
-    );
-    if !codex_enabled {
-        if let Some(codex) = providers
-            .iter_mut()
-            .find(|provider| provider.provider_id == CODEX_PROVIDER_ID)
-        {
-            *codex = codex_authorization_required();
-        }
-    }
-    if !claude_statusline_enabled && !claude_experimental_enabled {
-        if let Some(claude) = providers
-            .iter_mut()
-            .find(|provider| provider.provider_id == CLAUDE_PROVIDER_ID)
-        {
-            *claude = claude_authorization_required();
-        }
-    }
-    if !antigravity_local_enabled {
-        if let Some(antigravity) = providers
-            .iter_mut()
-            .find(|provider| provider.provider_id == ANTIGRAVITY_PROVIDER_ID)
-        {
-            *antigravity = antigravity_authorization_required();
-        }
-    }
 }
 
 #[tauri::command]
@@ -636,13 +412,7 @@ pub async fn authorize_claude_native_quota(
     if !crate::settings::load_settings(app).quota_claude_codexbar_enabled {
         return Err("Claude 内置额度读取已被关闭".to_string());
     }
-    let _ = finalize_with_persisted_last_good(
-        app.app_data_dir(),
-        CLAUDE_LAST_GOOD_FILE,
-        CLAUDE_PROVIDER_ID,
-        envelope,
-        now,
-    );
+    let _ = CLAUDE.finalize(app.app_data_dir(), envelope, now);
     Ok("Claude 额度读取已启用：内置 /usage 优先，CodexBar 仅在本地读取失败时兜底".to_string())
 }
 
@@ -672,13 +442,7 @@ pub async fn authorize_antigravity_quota(
         return Err("Antigravity 本地额度读取已被关闭".to_string());
     }
     let window_count = envelope.windows.len();
-    let _ = finalize_with_persisted_last_good(
-        app.app_data_dir(),
-        ANTIGRAVITY_LAST_GOOD_FILE,
-        ANTIGRAVITY_PROVIDER_ID,
-        envelope,
-        now,
-    );
+    let _ = ANTIGRAVITY.finalize(app.app_data_dir(), envelope, now);
     Ok(format!(
         "Antigravity 本地额度读取成功，共识别 {window_count} 个额度窗口"
     ))
@@ -702,7 +466,7 @@ mod codex_launch;
 
 // 启动计划只在额度模块内部使用：`quota::detect` 与 `quota::antigravity` 经 `super::` 取用，
 // 因此这里保持私有导入，不对外暴露。
-use codex_launch::{canonical_executable, configured_codex_home, resolve_codex_launch_plans};
+use codex_launch::{canonical_executable, resolve_codex_launch_plans};
 // 以下四个入口只被「测试 + Unix」下的夹具引用（Unix shell 脚本假可执行文件），
 // 与它们的调用点保持同一 cfg，避免在其它平台上变成未使用导入。
 #[cfg(all(test, unix))]
@@ -922,17 +686,19 @@ fn format_timestamp(timestamp: DateTime<Utc>) -> String {
 
 mod claude;
 mod claude_cli;
+mod claude_usage_text;
 mod custom_response;
 
 // Claude 族现在住在 `quota/claude.rs`。本模块内部（含本文件庞大的测试模块）大量引用其中的
 // 私有细节，用 glob 引入；对外只转发真正跨模块使用的入口，见下方 `pub(crate) use`。
 use claude::*;
 pub(crate) use claude::{
-    capture_fallback_cli_provider_output, claude_cli_candidate_paths,
-    claude_local_envelope_may_replace_remote, merge_claude_provider_envelopes,
-    resolve_fallback_cli_executables, sanitize_fallback_cli_identifier,
-    sanitize_fallback_cli_label, FallbackCliFailure,
+    capture_fallback_cli_provider_output, claude_local_envelope_may_replace_remote,
+    merge_claude_provider_envelopes, resolve_fallback_cli_executables,
+    sanitize_fallback_cli_identifier, sanitize_fallback_cli_label, FallbackCliFailure,
 };
+pub(crate) use claude_cli::claude_cli_candidate_paths;
+use claude_usage_text::{claude_native_failure_from_reason, ClaudeNativeFailure};
 // statusline 子命令从 `main.rs` 直接调用，因此这一项必须真正公开。
 pub use claude::run_claude_statusline_helper;
 

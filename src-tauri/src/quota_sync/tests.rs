@@ -9,11 +9,19 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Duration as ChronoDuration};
+use serde_json::Value;
+
+use super::display::*;
+use super::rpc::*;
 use super::*;
 use crate::quota::QuotaUnit;
-use crate::quota::{QuotaCapability, QuotaMode, QuotaSource, QuotaWindowSnapshot};
+use crate::quota::{
+    QuotaCapability, QuotaMode, QuotaSource, QuotaStatus, QuotaWindowSnapshot, QuotaWindowStatus,
+};
+use crate::quota_sync_state::*;
 
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 const PENDING_LOCK_WORKER_ROOT: &str = "TOKENLEDGER_PENDING_LOCK_WORKER_ROOT";
@@ -2755,26 +2763,6 @@ fn failed_remote_intent_prevents_local_stop_mutation() {
 }
 
 #[test]
-fn tombstone_captured_binding_preserves_clear_monotonicity_check() {
-    let fixture: Value = serde_json::from_str(TRANSPORT).expect("transport fixture");
-    let identity = test_identity("captured-binding");
-    let previous = test_binding(&identity, 12);
-    let selected = select_clear_previous_binding(None, Some(&previous))
-        .expect("captured binding selected after local clear");
-    assert_eq!(selected.as_ref(), Some(&previous));
-
-    parse_clear_response(fixture["clearResponse"].clone(), selected.as_ref())
-        .expect("newer clear response");
-    let mut stale = fixture["clearResponse"].clone();
-    stale["epoch"] = json!(previous.epoch);
-    stale["revision"] = json!(previous.revision);
-    assert!(matches!(
-        parse_clear_response(stale, selected.as_ref()),
-        Err(QuotaRpcError::InvalidResponse)
-    ));
-}
-
-#[test]
 fn unconfirmed_binding_deletion_is_detected() {
     let (app, root) = test_app();
     fs::create_dir_all(root.join(BINDING_FILE)).expect("blocking binding directory");
@@ -2786,47 +2774,20 @@ fn unconfirmed_binding_deletion_is_detected() {
 }
 
 #[test]
-fn corrupt_binding_blocks_stop_mutation_and_clear_transport() {
+fn corrupt_binding_blocks_stop_mutation() {
     let (app, root) = test_app();
     let identity = test_identity("corrupt-binding");
     let binding_path = root.join(BINDING_FILE);
     fs::write(&binding_path, b"{corrupt-binding").expect("corrupt binding");
     let mut mutation_started = false;
-    let preparation = prepare_and_apply_stop_with_observer(
-        &app,
-        None,
-        Some(identity.clone()),
-        true,
-        test_now(),
-        || mutation_started = true,
-    );
+    let preparation =
+        prepare_and_apply_stop_with_observer(&app, None, Some(identity), true, test_now(), || {
+            mutation_started = true
+        });
     assert!(preparation.intent_error.is_some());
     assert!(!mutation_started);
     assert_eq!(fs::read(&binding_path).unwrap(), b"{corrupt-binding");
     assert!(has_local_stop_pending(&app));
-
-    let context = QuotaRpcContext {
-        identity: identity.clone(),
-        supabase_key: "sb_publishable_test".to_string(),
-        access_token: "test-access-token".to_string(),
-        client: reqwest::Client::builder().build().expect("client"),
-        session_fence: None,
-        test_session_generation: None,
-        before_clear_authorization: None,
-    };
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("test runtime");
-    assert!(matches!(
-        runtime.block_on(clear_remote_with_context(
-            &app,
-            context,
-            Some(&identity),
-            None
-        )),
-        Err(QuotaRpcError::InvalidResponse)
-    ));
     let _ = fs::remove_dir_all(root);
 }
 
@@ -2846,8 +2807,11 @@ fn provider_revocation_preserves_cloud_binding_without_delete_intent() {
         ..AppSettings::default()
     };
 
-    prepare_provider_authorization_change(&app, &previous, &current)
+    settings::save_settings_file(&app, &previous).expect("save authorized settings");
+    let managed = Arc::new(Mutex::new(previous));
+    let (_, saved) = crate::commands::persist_general_settings_change(&app, &managed, current)
         .expect("provider revocation is local-only");
+    assert!(!saved.quota_codex_local_enabled);
     let restarted = QuotaSyncCoordinator::default();
     assert!(!has_remote_clear_pending_at(&app, &restarted, Utc::now()));
     assert_eq!(load_binding(&app), Some(test_binding(&identity, 12)));
@@ -3252,42 +3216,4 @@ fn tombstones_prevent_late_enable_and_replace_commits() {
     assert!(blocked_claim.is_none());
     assert!(blocked);
     let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn response_accumulator_rejects_content_past_each_hard_cap() {
-    assert!(!content_length_exceeds_cap(
-        Some(MAX_RPC_RESPONSE_BYTES as u64),
-        MAX_RPC_RESPONSE_BYTES
-    ));
-    assert!(content_length_exceeds_cap(
-        Some(MAX_RPC_RESPONSE_BYTES as u64 + 1),
-        MAX_RPC_RESPONSE_BYTES
-    ));
-    assert!(!content_length_exceeds_cap(None, MAX_RPC_RESPONSE_BYTES));
-    let mut success = Vec::new();
-    append_bounded(
-        &mut success,
-        &vec![b'a'; MAX_RPC_RESPONSE_BYTES],
-        MAX_RPC_RESPONSE_BYTES,
-    )
-    .expect("exact success cap");
-    assert_eq!(success.len(), MAX_RPC_RESPONSE_BYTES);
-    assert_eq!(
-        append_bounded(&mut success, b"x", MAX_RPC_RESPONSE_BYTES),
-        Err(BoundedReadError::TooLarge)
-    );
-
-    let mut error = Vec::new();
-    append_bounded(
-        &mut error,
-        &vec![b'a'; MAX_ERROR_RESPONSE_BYTES - 1],
-        MAX_ERROR_RESPONSE_BYTES,
-    )
-    .expect("first error chunk");
-    append_bounded(&mut error, b"x", MAX_ERROR_RESPONSE_BYTES).expect("exact error cap");
-    assert_eq!(
-        append_bounded(&mut error, b"x", MAX_ERROR_RESPONSE_BYTES),
-        Err(BoundedReadError::TooLarge)
-    );
 }
