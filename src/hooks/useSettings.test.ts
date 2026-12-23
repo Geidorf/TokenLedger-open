@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { DEFAULT_SETTINGS, type ModelsDevCandidate } from '../types';
@@ -388,5 +388,34 @@ describe('useSettings 价格表外部更新', () => {
     });
     expect(result.current.pricesText).toBe('{"edited": {}}');
     listenMock.mockImplementation(async () => () => {});
+  });
+});
+
+describe('useSettings 设置外部更新', () => {
+  let handlers: Record<string, () => void>;
+
+  beforeEach(() => {
+    handlers = {};
+    invokeMock.mockReset();
+  });
+
+  afterEach(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    (listen as unknown as Mock).mockImplementation(async () => () => {});
+  });
+
+  it('价格监听装不上时，设置监听照常生效，卸载时也会摘掉', async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    const stop = vi.fn();
+    (listen as unknown as Mock).mockImplementation(async (event: string, handler: () => void) => {
+      if (event === 'prices-updated') throw new Error('bridge lost');
+      handlers[event] = handler;
+      return stop;
+    });
+    const { unmount } = renderSettings();
+    await waitFor(() => expect(handlers['settings-updated']).toBeTypeOf('function'));
+    await act(async () => {});
+    unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 });

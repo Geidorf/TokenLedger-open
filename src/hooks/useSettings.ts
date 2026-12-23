@@ -3,6 +3,7 @@ import { readPriceTableStatus } from '../utils/priceTableStatus';
 import { isRecord } from '../utils/typeGuards';
 import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import {
   resolveWallpaperConsentSettings,
 } from '../utils/frontendContracts';
@@ -186,14 +187,8 @@ export function useSettings({
 
   // 托盘菜单勾选“桌面小组件”、关闭小组件窗口等原生入口改了设置后，
   // 设置页的开关要跟着刷新，不能停在旧值（T10.110）。价格表同理（见上）。
-  useNativeEvents(async () => {
-    const { listen } = await import('@tauri-apps/api/event');
-    const cleanups = [
-      await listen('settings-updated', () => void loadSettings(true)),
-      await listen('prices-updated', reloadCleanPrices),
-    ];
-    return () => cleanups.forEach((stop) => stop());
-  }, [loadSettings, reloadCleanPrices]);
+  useNativeEvents(() => listen('settings-updated', () => void loadSettings(true)), [loadSettings]);
+  useNativeEvents(() => listen('prices-updated', reloadCleanPrices), [reloadCleanPrices]);
 
   const loadDbInfo = useCallback(async () => {
     setDbInfoError('');
