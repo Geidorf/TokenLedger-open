@@ -3099,8 +3099,6 @@ export const zh = {
   'qs.overview.noCompany': '尚未配置来源',
   'qs.sync.title': '跨设备同步',
   'qs.overview.syncNote': '独立授权，默认关闭',
-  'qs.codex.readNow': '立即读取 Codex 额度',
-  'qs.codex.readBusy': '正在读取 Codex 额度',
   'qs.codex.toggle': '读取 Codex 额度',
   'qs.codex.toggleHint': '走 Codex 官方本地接口，不读取 OAuth Token。',
   'qs.codex.boundary': 'Codex：权限与数据边界',

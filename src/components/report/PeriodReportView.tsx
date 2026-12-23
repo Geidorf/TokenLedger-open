@@ -25,7 +25,8 @@ import {
 } from '../../utils/periodReport';
 import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage, printPeriodReport } from '../../utils/periodReportExport';
 import { budgetScopeName } from '../../utils/budgetDisplay';
-import { companyQuotaWindowLabel, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
+import { companyQuotaWindowLabel, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
+import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
 import { InfoTip } from '../InfoTip';
 import { ReportDays } from './ReportDays';
 import '../../styles/periodReport.css';

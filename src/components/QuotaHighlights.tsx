@@ -1,8 +1,9 @@
 import type { QuotaProviderEnvelope } from '../types';
 import { useNowTick } from '../hooks/useNowTick';
 import { validateQuotaProviderEnvelopeStructure } from '../utils/contracts/quota';
-import { providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
-import { companyQuotaWindowLabel, formatReset, isCompanyQuotaProvider, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
+import { isCompanyQuotaProvider } from '../utils/quotaProviders';
+import { compareQuotaReadings, providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
+import { companyQuotaWindowLabel, formatReset, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
 import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
 import { t, useLang } from '../i18n';
@@ -29,7 +30,7 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
         stale: refreshFailed || provider.status === 'stale' || reading.status === 'stale',
       }];
     });
-  }).sort((a, b) => a.remaining - b.remaining || ((a.resetsAt ? Date.parse(a.resetsAt) : Infinity) - (b.resetsAt ? Date.parse(b.resetsAt) : Infinity)) || a.key.localeCompare(b.key));
+  }).sort((a, b) => compareQuotaReadings(a, b) || a.key.localeCompare(b.key));
   if (!highlights.length) return null;
   const viewAllText = highlights.length > 3
     ? t('quotaHighlights.viewAllCount', { count: highlights.length })

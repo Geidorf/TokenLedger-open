@@ -18,9 +18,11 @@ function pricingState(pricing: Partial<SettingsNavigationState["pricing"]>): Set
     quotaProviders: [],
     appSettings: {
       quota_codex_local_enabled: false,
+      quota_claude_enabled: false,
       quota_claude_statusline_enabled: false,
       quota_claude_codexbar_enabled: false,
       quota_antigravity_local_enabled: false,
+      quota_antigravity_codexbar_enabled: false,
       wallpaper_consent_version: 1,
       wallpaper_desktop_enabled: false,
       wallpaper_lockscreen_enabled: false,

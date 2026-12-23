@@ -39,12 +39,13 @@ import { MetricsGridView } from '../src/components/MetricsGrid.tsx';
 import { YearHeatmap } from '../src/components/YearHeatmap.tsx';
 import {
   companyQuotaWindowLabel,
-  isCompanyQuotaProvider,
   providerEmptyStateLabel,
   quotaProviderHasRenderableWindows,
   quotaWindowDisplayLabel,
+  quotaWindowState,
   selectCompanyQuotaWindows,
 } from '../src/utils/quotaDisplay.ts';
+import { isCompanyQuotaProvider } from '../src/utils/quotaProviders.ts';
 import { providerDisplayName } from '../src/utils/quotaOverview.ts';
 import { orphanedCustomQuotaProviders } from '../src/utils/quotaSourceView.ts';
 import {
@@ -184,7 +185,7 @@ function readQuotaSectionWithCopy() {
   const settingsDir = path.join(process.cwd(), 'src', 'components', 'settings');
   const hooksDir = path.join(process.cwd(), 'src', 'hooks');
   return [
-    ...['QuotaSection.tsx', 'QuotaSourceStatus.tsx', 'QuotaBalanceCard.tsx', 'QuotaExperimentalPlansCard.tsx']
+    ...['QuotaSection.tsx', 'QuotaLocalSourceCard.tsx', 'QuotaSourceStatus.tsx', 'QuotaBalanceCard.tsx', 'QuotaExperimentalPlansCard.tsx']
       .map((name) => readSource(path.join(settingsDir, name))),
     // 额度设置的状态已按资源拆进 hooks（ADR-ARCH-099）。这里断言的是「界面会怎样」，
     // 而实现可能落在组件里也可能落在 hook 里，所以读整个语义集合而不是一份清单。
@@ -414,8 +415,7 @@ test('设置目录只从真实状态生成可执行的分区徽标', () => {
     quotaProviders: [],
     appSettings: {
       quota_codex_local_enabled: false,
-      quota_claude_statusline_enabled: false,
-      quota_claude_codexbar_enabled: false,
+      quota_claude_enabled: false,
       quota_antigravity_local_enabled: false,
       wallpaper_consent_version: 1,
       wallpaper_desktop_enabled: false,
@@ -3364,13 +3364,21 @@ test('quota presentation localizes known provider and window machine labels with
 });
 
 test('quota snapshots become stale in an open window and refresh on a bounded cadence', () => {
-  const panel = readQuotaPanelWithDisplay();
+  const observedAt = '2026-07-15T06:00:00Z';
+  const observedMs = Date.parse(observedAt);
+  const window = {
+    providerId: 'openai-codex-local', windowId: 'codex:primary', windowLabel: '5 小时窗口', scope: 'consumer-subscription',
+    source: 'local-authorized', status: 'ok', used: 38, unit: 'percent', observedAt, fetchedAt: observedAt, staleAfterSeconds: 900,
+  };
+  const statusAt = (value, elapsedMs) => quotaWindowState(value, observedMs + elapsedMs).effectiveStatus;
+  assert.equal(statusAt(window, 899_999), 'ok');
+  assert.equal(statusAt(window, 900_000), 'stale');
+  assert.equal(statusAt({ ...window, resetsAt: '2026-07-15T06:01:00Z' }, 60_000), 'stale');
+  assert.equal(statusAt({ ...window, status: 'error' }, 900_000), 'error');
   const app = [
     readSource(path.join(process.cwd(), 'src', 'App.tsx')),
     readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts')),
   ].join('\n');
-  assert.match(panel, /now >= observedAt \+ window\.staleAfterSeconds \* 1_000/);
-  assert.match(panel, /window\.status === 'ok' && \(staleByAge \|\| staleByReset\)/);
   assert.match(app, /window\.setInterval\(refreshVisibleQuotas, QUOTA_AUTO_REFRESH_INTERVAL_MS\)/);
   assert.match(app, /document\.addEventListener\('visibilitychange', refreshVisibleQuotas\)/);
   assert.match(app, /quotaLastRequestedAt\.current = Date\.now\(\)/);

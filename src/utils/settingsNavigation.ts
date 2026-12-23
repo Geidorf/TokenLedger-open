@@ -5,6 +5,12 @@ import type {
   QuotaSyncStatus,
 } from "../types";
 import { t, type MessageKey } from "../i18n";
+import {
+  enabledLocalQuotaProviderCount,
+  isCompanyQuotaProvider,
+  LOCAL_QUOTA_PROVIDERS,
+  type LocalQuotaSettings,
+} from "./quotaProviders";
 
 export type SettingsNavigationStatusTone = "attention" | "ready" | "neutral";
 
@@ -92,7 +98,7 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     extraTerms: ["允许读取 Claude Code 额度快照", "授权读取 Claude 订阅额度"],
     labelKey: 'settingsNav.quota.label',
     descriptionKey: 'settingsNav.quota.description',
-    keywords: ["账户", "codex", "claude", "antigravity"],
+    keywords: ["账户", ...LOCAL_QUOTA_PROVIDERS.map((provider) => provider.name.toLowerCase())],
     icon: "CircleGauge",
   },
   {
@@ -183,10 +189,6 @@ export interface SettingsNavigationState {
   quotaProviders: Array<Pick<QuotaProviderEnvelope, "providerId" | "status">>;
   appSettings: Pick<
     AppSettings,
-    | "quota_codex_local_enabled"
-    | "quota_claude_statusline_enabled"
-    | "quota_claude_codexbar_enabled"
-    | "quota_antigravity_local_enabled"
     | "wallpaper_consent_version"
     | "wallpaper_desktop_enabled"
     | "wallpaper_lockscreen_enabled"
@@ -196,7 +198,7 @@ export interface SettingsNavigationState {
     | "widget_open_at_startup"
     | "desktop_widget_enabled"
     | "model_access_enabled"
-  >;
+  > & LocalQuotaSettings;
   pricing: {
     error: string;
     dirty: boolean;
@@ -244,12 +246,7 @@ export function settingsNavigationStatus(
         return { label: "待同步", tone: "attention" };
       return { label: "已就绪", tone: "ready" };
     case "settings-quota": {
-      const localEnabledCount = [
-        state.appSettings.quota_codex_local_enabled,
-        state.appSettings.quota_claude_statusline_enabled ||
-          state.appSettings.quota_claude_codexbar_enabled,
-        state.appSettings.quota_antigravity_local_enabled,
-      ].filter(Boolean).length;
+      const localEnabledCount = enabledLocalQuotaProviderCount(state.appSettings);
       if (state.quotaSyncStatus.state === "error")
         return { label: "需处理", tone: "attention" };
       if (state.quotaSyncStatus.state === "auth-required")
@@ -263,7 +260,7 @@ export function settingsNavigationStatus(
         return { label: "已同步", tone: "ready" };
       const companySnapshotCount = state.quotaProviders.filter(
         (provider) =>
-          provider.providerId.startsWith("company-openapi-") &&
+          isCompanyQuotaProvider(provider.providerId) &&
           (provider.status === "ok" || provider.status === "stale"),
       ).length;
       if (companySnapshotCount > 0)

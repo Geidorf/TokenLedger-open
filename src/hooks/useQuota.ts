@@ -13,6 +13,7 @@ import {
 } from '../utils/frontendContracts';
 import { AppSettings, BusyState, QuotaProviderEnvelope, QuotaSyncStatus, ShowMessage } from '../types';
 import { formatQuotaLoadError } from '../utils/quotaError';
+import { LOCAL_QUOTA_PROVIDER, type LocalQuotaProviderId } from '../utils/quotaProviders';
 import { nextQuotaResetTimerDelay, quotaResetSchedules } from '../utils/quotaReset';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
@@ -137,52 +138,34 @@ export function useQuota({
     }
   }, []);
 
-  const authorizeClaudeNativeQuota = useCallback(async () => {
+  /** 立即读取一个内置来源；没有手动读取入口的来源不会走到这里。 */
+  const readLocalQuota = useCallback(async (providerId: LocalQuotaProviderId) => {
+    const { name, manualRead } = LOCAL_QUOTA_PROVIDER[providerId];
+    if (!manualRead) return;
     setBusy((p) => ({ ...p, settings: true }));
     try {
-      const message = await invoke<string>('authorize_claude_native_quota');
+      const message = await invoke<string>(manualRead.command);
       showMessage('success', message);
       await Promise.all([loadQuotas(), loadQuotaSyncStatus()]);
     } catch (err) {
-      showMessage('error', t('quotaSync.readFailed', { provider: 'Claude', error: String(err) }));
+      showMessage('error', t('quotaSync.readFailed', { provider: name, error: String(err) }));
       await loadQuotas();
     } finally {
       setBusy((p) => ({ ...p, settings: false }));
     }
   }, [loadQuotaSyncStatus, loadQuotas, setBusy, showMessage]);
 
-  const changeClaudeNativeQuota = useCallback(async (enabled: boolean) => {
+  /** 切换「手动读取」所依赖的开关：保存成功且是打开时立即读一次；关掉来源本身时一并关掉它的兜底。 */
+  const changeLocalQuotaReading = useCallback(async (providerId: LocalQuotaProviderId, enabled: boolean) => {
+    const { enabledKey, manualRead, fallbackCli } = LOCAL_QUOTA_PROVIDER[providerId];
+    if (!manualRead) return;
     clearPendingSettings();
-    const next = { ...appSettings, quota_claude_codexbar_enabled: enabled };
+    const next = { ...appSettings, [manualRead.settingKey]: enabled };
+    if (!enabled && fallbackCli && manualRead.settingKey === enabledKey) next[fallbackCli.settingKey] = false;
     setAppSettings(next);
     const saved = await saveAppSettings(next);
-    if (saved && enabled) await authorizeClaudeNativeQuota();
-  }, [appSettings, authorizeClaudeNativeQuota, clearPendingSettings, saveAppSettings, setAppSettings]);
-
-  const authorizeAntigravityQuota = useCallback(async () => {
-    setBusy((p) => ({ ...p, settings: true }));
-    try {
-      const message = await invoke<string>('authorize_antigravity_quota');
-      showMessage('success', message);
-      await Promise.all([loadQuotas(), loadQuotaSyncStatus()]);
-    } catch (err) {
-      showMessage('error', t('quotaSync.readFailed', { provider: 'Antigravity', error: String(err) }));
-      await loadQuotas();
-    } finally {
-      setBusy((p) => ({ ...p, settings: false }));
-    }
-  }, [loadQuotaSyncStatus, loadQuotas, setBusy, showMessage]);
-
-  const changeAntigravityLocalQuota = useCallback(async (enabled: boolean) => {
-    clearPendingSettings();
-    const next = { ...appSettings, quota_antigravity_local_enabled: enabled };
-    if (!enabled && appSettings.quota_antigravity_codexbar_enabled) {
-      next.quota_antigravity_codexbar_enabled = false;
-    }
-    setAppSettings(next);
-    const saved = await saveAppSettings(next);
-    if (saved && enabled) await authorizeAntigravityQuota();
-  }, [appSettings, authorizeAntigravityQuota, clearPendingSettings, saveAppSettings, setAppSettings]);
+    if (saved && enabled) await readLocalQuota(providerId);
+  }, [appSettings, clearPendingSettings, readLocalQuota, saveAppSettings, setAppSettings]);
 
   /**
    * 领取一次云端变更：绑定世代 + 变更世代 + 忙碌状态，返回可判「还算不算数」的句柄。
@@ -462,10 +445,8 @@ export function useQuota({
     resetQuotaBinding,
     loadQuotas,
     loadQuotaSyncStatus,
-    authorizeClaudeNativeQuota,
-    changeClaudeNativeQuota,
-    authorizeAntigravityQuota,
-    changeAntigravityLocalQuota,
+    readLocalQuota,
+    changeLocalQuotaReading,
     toggleQuotaSnapshotSync,
     syncQuotaSnapshotsNow,
     deleteQuotaSnapshotProvider,

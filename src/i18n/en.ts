@@ -3043,8 +3043,6 @@ export const en: Record<MessageKey, string> = {
   'qs.overview.noCompany': 'No sources set up yet',
   'qs.sync.title': 'Cross-device sync',
   'qs.overview.syncNote': 'Separate consent, off by default',
-  'qs.codex.readNow': 'Read Codex quota now',
-  'qs.codex.readBusy': 'Reading Codex quota',
   'qs.codex.toggle': 'Read Codex quota',
   'qs.codex.toggleHint': 'Uses the official Codex local interface and never reads the OAuth token.',
   'qs.codex.boundary': 'Codex: permissions and data limits',
