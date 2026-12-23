@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::fs;
 
-use chrono::Local;
+use chrono::{DateTime, Local};
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
@@ -354,13 +354,22 @@ pub(crate) fn export_ledger_impl(
     range: Option<LocalStatsQuery>,
     format: LedgerExportFormat,
 ) -> Result<(String, usize), String> {
+    export_ledger_at(app, range, format, Local::now())
+}
+
+pub(super) fn export_ledger_at(
+    app: &AppContext,
+    range: Option<LocalStatsQuery>,
+    format: LedgerExportFormat,
+    now: DateTime<Local>,
+) -> Result<(String, usize), String> {
     let window = match range {
         Some(query) => {
             let query = NormalizedStatsQuery::from_query(query)?;
             let bounds = query_bounds(
                 query.range,
-                Local::now().with_timezone(&query.tz),
-                DayStart::CALENDAR,
+                now.with_timezone(&query.tz),
+                DayStart::from_settings(app),
             )?;
             Some((
                 bounds

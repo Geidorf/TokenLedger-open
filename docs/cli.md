@@ -56,7 +56,7 @@ tokenledger-cli <命令> [选项] [--json]
 | `mcp` | 以 stdio 运行只读 MCP 服务，给 Claude Code、Codex 等 Agent 调用，见 [MCP 文档](mcp.md) |
 | `help`、`version` | 帮助与版本 |
 
-范围：`today`、`week`、`month`、`year`、`all`，或 `--from YYYY-MM-DD --to YYYY-MM-DD`（本地日期闭区间）。周从周一开始，与看板一致。
+范围：`today`、`week`、`month`、`year`、`all`，或 `--from YYYY-MM-DD --to YYYY-MM-DD`（本地日期闭区间）。周从周一开始；`today` 与 `week` 从桌面设置的「每天的起始时刻」算起，都与看板一致。
 
 数据目录与桌面端相同；环境变量 `TOKENLEDGER_APPDATA` 可指向别的目录（例如测试数据）。
 

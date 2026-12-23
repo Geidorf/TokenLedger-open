@@ -6,10 +6,11 @@ use serde_json::Value;
 
 use crate::app_paths::AppContext;
 use crate::settings::{save_settings_file, AppSettings};
+use crate::usage::ledger_export::export_ledger_at;
 use crate::usage::overlay_test_support::{insert_scan, test_app};
 use crate::usage::{
     get_stats_impl_at, get_usage_details_impl_at, local_behavior_analysis_at, query_bounds,
-    DayStart, LocalStatsQuery, StatsRange, UsageDetailsQuery,
+    DayStart, LedgerExportFormat, LocalStatsQuery, StatsRange, UsageDetailsQuery,
 };
 
 fn at(year: i32, month: u32, day: u32, hour: u32) -> DateTime<Local> {
@@ -67,6 +68,19 @@ fn details_list_the_same_day_as_the_overview() {
     .unwrap();
     assert_eq!(details["totalCount"], 2);
     assert_eq!(details["filteredSummary"]["totalTokens"], 200);
+}
+
+#[test]
+fn export_by_range_uses_the_same_window_as_the_overview() {
+    let app = app_starting_at_four("day_start_export", &AROUND_MIDNIGHT);
+    crate::usage::gateway_overlay::publish_query_snapshot(&app).expect("publish snapshot");
+    let export = |range| {
+        export_ledger_at(&app, range, LedgerExportFormat::Json, at(2026, 10, 20, 2))
+            .unwrap()
+            .1
+    };
+    assert_eq!(export(Some(query("today"))), 2);
+    assert_eq!(export(None), 3, "整本导出没有范围，不受起始时刻影响");
 }
 
 /// 契约写明行为分析的今日从零点起；是否改为跟随起始时刻是产品问题。
