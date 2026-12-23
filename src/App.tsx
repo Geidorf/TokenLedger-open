@@ -12,7 +12,7 @@ import { UsageAllowancesView } from './components/usage/UsageAllowancesView';
 import { UsageToolbar } from './components/usage/UsageToolbar';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
 import { Sidebar } from './components/Sidebar';
-import { Toast, toastAutoDismissMs } from './components/Toast';
+import { ToastRegion, toastAutoDismissMs } from './components/Toast';
 import { dismissActiveToast, enqueueToast, type QueuedToast } from './utils/toastQueue';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FirstRunGuide } from './features/onboarding/FirstRunGuide';
@@ -603,9 +603,7 @@ function MainApp() {
             cloudFirstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
           }}
         />}
-        <div className="toast-region" aria-live="polite" aria-atomic="true">
-          {message && <Toast message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message.id)} onPauseChange={setToastPaused} />}
-        </div>
+        <ToastRegion message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message?.id)} onPauseChange={setToastPaused} />
         <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
           {isUsageTab(activeTab) && (
             <UsagePage

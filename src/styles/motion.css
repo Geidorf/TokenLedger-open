@@ -88,11 +88,11 @@
   }
 }
 
-/* Toasts drop from the header. */
+/* Toasts slide in from the edge they sit on. */
 @keyframes tl-enter-toast {
   from {
     opacity: 0;
-    transform: translate3d(0, -8px, 0) scale(0.98);
+    transform: translate3d(0, var(--toast-enter-offset, -8px), 0) scale(0.98);
   }
   to {
     opacity: 1;
