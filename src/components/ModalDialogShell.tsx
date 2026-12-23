@@ -9,8 +9,8 @@
 // 这里收成一份，各调用方只提供自己的差异部分。
 //
 // **不在这里做的事**（各调用方仍然自己负责，因为它们确实不同）：
-// - 焦点生命周期：`useModalDialogFocus`（带 `cancelRef` 与初始聚焦）与 `useModalFocus`（带触发器恢复）
-//   是两套有意不同的策略，壳只接收 `sectionRef`；
+// - 焦点生命周期：两个 hook 都管初始聚焦、Escape、Tab 环绕与还回焦点；模型接入的弹窗用 `useModalFocus`，
+//   因为它们还要让背景 inert、支持弹层叠放，其余用 `useModalDialogFocus`。壳只接收 `sectionRef`；
 // - Portal：五个调用方各自 `createPortal(dialog, document.body)`，壳不代劳；
 // - 文案与页脚按钮：都是各对话框自己的业务内容。
 
