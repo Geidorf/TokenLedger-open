@@ -240,7 +240,7 @@ function checkAddedContent(range) {
     }
     violations.push(`${redact(file)}:${line}`);
   }
-  return violations;
+  return [...violations, ...checkBaselineSlack(base, head)];
 }
 
 /**
@@ -265,6 +265,35 @@ export function countTree() {
     if (hits.length > 0) bump(file, hits.length);
   }
   return counts;
+}
+
+/**
+ * 范围内减少的存量必须同时从基线里扣掉，否则留下的余量会让下一个 PR 悄悄加回来。
+ * 只比较「上限与实际的差额」有没有变大，已有的差额不会算到后来的人头上。
+ */
+function checkBaselineSlack(base, head) {
+  // 推送到 main 时改动已经合并：两个 PR 各扣同一个数，合起来会少扣，这不是后一个 PR 的错。
+  if (process.env.GITHUB_EVENT_NAME === 'push') return [];
+  const total = (revision) => {
+    if (git(['ls-tree', revision, '--', RATCHET_BASELINE]).trim() === '') return null;
+    const value = JSON.parse(git(['show', `${revision}:${RATCHET_BASELINE}`])).total;
+    return Number.isInteger(value) ? value : null;
+  };
+  const before = total(base);
+  const after = total(head);
+  // 旧版基线按文件记录，没有总数可比。
+  if (before === null || after === null) return [];
+  const count = (revision, file) => {
+    if (git(['ls-tree', revision, '--', file]).trim() === '') return 0;
+    const text = git(['show', `${revision}:${file}`]);
+    const lines = text.includes('\0') || !containsSensitiveTerm(text) ? 0 : findSensitiveLines(text).length;
+    return lines + (containsSensitiveTerm(file) ? 1 : 0);
+  };
+  const files = git(['diff', '--no-renames', '--name-only', '-z', base, head]).split('\0').filter(Boolean);
+  const delta = files.reduce((sum, file) => sum + count(head, file) - count(base, file), 0);
+  const slack = after - before - delta;
+  if (slack <= 0) return [];
+  return [`${RATCHET_BASELINE}：本范围净减少 ${-delta} 处，total 只调了 ${after - before}；请改成 ${after - slack}，不要留下可以加回来的余量`];
 }
 
 /** 全部受版本控制的文件路径与内容（二进制文件跳过）。 */
@@ -295,8 +324,8 @@ const TOP_FILES = 10;
  * （沿用的标识、登记过的契约名称）可以改高基线，但要在提交消息里写明原因。
  *
  * 清理存量要改名并迁移已落库的标识符，需要先拍板。
- * 变少只提醒收紧基线，不失败：两个 PR 各自减少存量，合到一起后总数会低于任何一份基线，
- * 那时让 main 变红没有意义；真正新增的行由 `--range` 逐行拦，不靠总数。
+ * 变少在这里只提醒：两个 PR 各自减少存量，合到一起后总数会低于任何一份基线，那时让 main 变红
+ * 没有意义。每个 PR 自己减少的部分由 `--range` 要求同步扣掉（见 `checkBaselineSlack`）。
  * 只记总数、不按文件记：搬文件、拆文件时总数不变，不该让人去同步基线。
  * 「删一处、别处加一处」总数看不出来，由 CI 对每个 PR 跑的 `--range` 拦。
  *

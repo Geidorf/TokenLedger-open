@@ -283,3 +283,15 @@ test('removing a mention warns with exit code 0', { skip }, () => {
   assert.match(ratchet.output, /提醒：存量从 2 降到 1/u);
   assert.equal(range.status, 0, range.output);
 });
+
+test('a cleanup that keeps the old total fails the range, so the next change cannot add it back', { skip }, () => {
+  const baselinePath = 'docs/architecture/sensitive-terms-baseline.json';
+  const total = (value) => JSON.stringify({ total: value });
+  const before = { 'a.md': `${mention}\n${mention}\n`, [baselinePath]: total(2) };
+  const loose = compare(before, { 'a.md': `${mention}\n` });
+  assert.equal(loose.range.status, 1);
+  assert.match(loose.range.output, /净减少 1 处.*请改成 1/u);
+  assert.equal(compare(before, { 'a.md': `${mention}\n`, [baselinePath]: total(1) }).range.status, 0);
+  // 前一个 PR 合并留下的差额，不算到没有减少存量的人头上。
+  assert.equal(compare({ ...before, [baselinePath]: total(3) }, { 'b.md': 'x\n' }).range.status, 0);
+});
