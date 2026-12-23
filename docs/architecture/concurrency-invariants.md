@@ -38,9 +38,12 @@ purge 与其后的聚合上传构成**一次逻辑上的云端变更**。用 `st
 
 | 锁文件 | 保护什么 | 超时 | 归属 |
 |---|---|---|---|
-| `CLOUD_SESSION_GATE_LOCK_FILE` | 「登录态是否被判定为不可用」的门禁状态与钥匙串失败纪元 | `CLOUD_SESSION_GATE_LOCK_TIMEOUT_MILLIS` | `cloud_session_store.rs` |
+| `CLOUD_SESSION_GATE_LOCK_FILE` | 「登录态是否被判定为不可用」的门禁状态与钥匙串失败纪元 | 2 秒 | `cloud_session/store.rs` |
+| `SETTINGS_LOCK_FILE` | 设置文件的读改写 | 2 秒 | `settings.rs` |
+| `REMOTE_CLEAR_PENDING_LOCK_FILE` | 云端清除待办 | 2 秒 | `quota_sync_state/local_state.rs` |
+| `LOCAL_STATE_LOCK_FILE` | 本机停止标记，以及它与清除待办的先后 | 2 秒 | `quota_sync_state/local_state.rs` |
 
-实现是**打开文件 + 在它上面起一个 SQLite 连接**（`busy_timeout` 即锁等待）。因此：
+实现只有一份 `cross_process_lock.rs`，是**打开文件 + 在它上面起一个 SQLite 连接**（`busy_timeout` 即锁等待）。因此：
 
 - 锁的语义完全由 SQLite 提供，不依赖 OS 文件锁的可移植性；
 - Unix 上额外校验 `nlink == 1` 且权限 `0600`，防止符号链接替换；
@@ -97,7 +100,7 @@ CLOUD_SESSION_COORDINATOR.commit  →  with_cloud_session_gate_lock（跨进程�
 4. 跨进程门禁锁的持有区间里没有新增网络调用。
 5. 单飞语义（`CLOUD_SYNC_SINGLEFLIGHT` 覆盖整个同步生命周期）在切分后仍然成立——
    即**不能出现两条都能进入同步流程的路径**。
-6. 该块里每个云端请求都走 `cloud_http::send_with_lease`（或明确说明为什么不能，例如要读响应体
+6. 该块里每个云端请求都走 `cloud_session/http.rs::send_with_lease`（或明确说明为什么不能，例如要读响应体
    做 schema 降级），**租约前后的两次检查一次都不少**。
 7. 扫源码的契约测试要跟着搬：`project_dimension_guard_tests` 断言的是「整条管线的签名列表」，
    切出一块就**往那个列表里加一个签名**，否则被搬走的那一半再也没人看（ADR-ARCH-197）。

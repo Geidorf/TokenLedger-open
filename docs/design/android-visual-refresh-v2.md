@@ -4,6 +4,8 @@
 # Android 视觉焕新 v2（T10.173）
 
 > **实施状态（2026-10-17 按代码核对）**：部分实现。首批已在 main（T10.177、T10.208、T10.209、T10.217，`LedgerTokens.kt`）；A2–A10、C2–C8 按用户决定 U-20 留到下一轮（见 BACKLOG）。
+>
+> **路径核对（2026-12-23）**：下文是当时的派单，路径按当时记录。Web 原型 `src/prototypes/` 已删除，字阶以 `ui/foundation/LedgerTokens.kt` 与 `LedgerTheme.kt` 为准；`ChartFormatters.kt`、`V2DeltaGrid.kt`、`V2TrendConclusion.kt`、`V2ModelCostDistribution.kt` 已删除；`SharePoster*.kt` 在 `share/`，`LowPowerDisplayScreen.kt` 在 `ui/ambient/`，`TrendMath.kt` 在根包。
 
 - 适用：Android 应用（今日、复盘四页、专属看板、额度、展示、全屏摆件、分享海报、设置、登录）与 Launcher 小组件；深色、浅色、墨水屏三套主题；320–430dp 手机、横屏与平板。
 - 不适用：桌面 React 看板（见 [桌面视觉与动效焕新 v2](desktop-visual-refresh-v2.md)）；功能、报表口径与信息架构的取舍（T10.172 评审，候选任务 C1–C10 与用户问题 Q1–Q8）；费用叫法（T10.154，`cost-naming-subscription-v1.md`，尚在规格分支）；报表信息架构（T10.156，`analytics-ia-v2.md`，尚在规格分支）；预测与速度的算法（T10.153，[forecast-and-pace-v1](forecast-and-pace-v1.md)）。

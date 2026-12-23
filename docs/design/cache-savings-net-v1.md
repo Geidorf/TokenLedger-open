@@ -4,6 +4,8 @@
 # 缓存净节省口径 v1（T10.162）
 
 > **实施状态（2026-10-17 按代码核对）**：部分实现。A 期本机生产与 Android 未知值修正已实现（T10.183、T10.184）；B 期云端迁移未做。
+>
+> **路径核对（2026-12-23）**：`estimate_cost` 在 `src-tauri/src/pricing/rates.rs`，本机与云端统计在 `src-tauri/src/usage/`、`src-tauri/src/cloud_stats/`；安卓 `ShareSummary.kt` 在 `share/`；下文行号是当时的。
 
 - 适用范围：
   - 桌面：本机与云端看板里的缓存 KPI 卡、缓存流向面板（T10.156 合入后是 K4 卡及其帮助弹层）、专属看板 KPI、分享海报、HTML 简报。托盘挂件、桌面小组件与动态桌面也核对过，结论是无需改动。

@@ -62,7 +62,7 @@
 
 1. 统计口径：有效 Token = 输入 + 输出，缓存读写单列（`docs/PROJECT.md` 与 scanner 为准）。
 2. 跨端契约：`StatsData` / `quota-provider-v1` 的字段在 React、Rust、Supabase、Kotlin 同步演进。
-3. 依赖方向：`utils` 不含 React；生产代码不引用 `prototypes/`；模块无环（判据 1–5 守）。
+3. 依赖方向：`utils` 不含 React；前端模块、Rust 顶层模块、安卓包都不成环；安卓根包不依赖子包。
 4. 状态与配置：新状态文件与新环境变量必须同时登记进两份权威清单，否则门禁失败。
 5. 测试卫生：判据必须有配套测试（缺测试要在 `scripts.md` 逐条说明原因）。
 
@@ -79,4 +79,3 @@
 | `history.md` | **已完成项的留档**（做过什么、为什么；开放事项在 `backlog.md`） |
 | `concurrency-invariants.md` | **锁、世代与获取顺序的对照表**（切分云端同步与登录协调器前必须先读） |
 | `sync-session-design.md` | **`SyncSession` 契约设计草案**：把「一次同步」变成值，分三步迁移（未实施） |
-| `android-split-plan.md` | 安卓剩余三个大文件的拆分方案（同包切分、调用点 0 改动、不可拆清单） |

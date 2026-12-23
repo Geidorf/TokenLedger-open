@@ -4,6 +4,8 @@
 # Android 视觉与动效系统（T10.79 规格）
 
 > **实施状态（2026-10-17 按代码核对）**：部分被取代。与 `android-visual-refresh-v2.md` 冲突的条目以后者为准；Compose 翻译任务 T10.80 仍受阻。
+>
+> **路径核对（2026-12-23）**：Web 原型 `src/prototypes/` 与 `LedgerDashboardV2Ui.kt` 已不在仓库；令牌以 `ui/foundation/LedgerTokens.kt` 为准，下面的用量统计是 2026-08-23 的快照。
 
 > 本文是 Compose 侧的翻译规格，不是当前实现状态。当前实现状态以源码与 `docs/DESIGN.md`、`docs/contracts/**` 为准（任务台账在维护方私有仓库，本仓库不发布）。
 >

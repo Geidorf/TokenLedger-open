@@ -1,6 +1,8 @@
 # 费用叫法统一与订阅回本 v1（T10.154）
 
 > **实施状态（2026-10-17 按代码核对）**：部分实现。命名与 B1 订阅设置（`src-tauri/src/cost_profile/`）已实现；B2 回本、B4 设置页、C1 云同步未实现。
+>
+> **路径核对（2026-12-23）**：`src-tauri/src/cost_profile/` 已整套删除（ADR-ARCH-559）。Web 原型 `src/prototypes/`、`ui/trend/V2DeltaGrid.kt` 与 `ui/sources/V2ModelCostDistribution.kt` 已删除，对应的 D71、A10、A13 不用再做；CSV 导出在 `src-tauri/src/usage/ledger_export.rs`；下文行号是当时的。
 
 - 适用：桌面（总览、趋势、排行与金额分布、专属看板、明细、托盘挂件与桌面小组件、托盘提示与菜单栏、动态桌面、分享海报、HTML 简报、设置）与 Android（概览、复盘趋势、来源、实体、日历、明细、摆件、Launcher 小组件、分享海报）上所有金额文案；订阅设置模型与回本口径。
 - 不适用：Token、记录数、时间范围、下钻等非费用术语（由 T10.156 `docs/design/analytics-ia-v2.md` 定义）；预测类指标（D2，由 T10.153 定义）；预算（D3 暂不做）。
