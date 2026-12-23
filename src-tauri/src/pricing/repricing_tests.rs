@@ -278,6 +278,13 @@ fn repricing_clears_exactly_the_estimated_tools() {
         "cursor",
         "",
     ];
+    for tool in ledger_tools() {
+        assert!(
+            ESTIMATED.contains(&tool.id) || KEPT.contains(&tool.id),
+            "{} 要先决定能不能重算",
+            tool.id
+        );
+    }
     let (_dir, app, path) = ledger();
     let conn = db::get_connection(&path).unwrap();
     conn.execute("DELETE FROM token_logs", []).unwrap();
