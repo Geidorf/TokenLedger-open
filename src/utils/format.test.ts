@@ -13,7 +13,7 @@ import {
   isKnownCost,
 } from './format';
 
-// 与 Rust 托盘（src-tauri/src/widget_window.rs 的 format_estimated_usd、format_tokens）共用的黄金用例（T10.191）：
+// 与 Rust 托盘（src-tauri/src/number_format.rs 的 format_estimated_usd、format_tokens）共用的黄金用例（T10.191）：
 // 同一输入两端必须写出同一串。用例描述的是这里的现行输出，改格式化规则要两端一起改、用例一起改。
 describe('与 Rust 托盘共用的黄金用例（fixtures/estimated-usd-format-v1、fixtures/token-format-v1）', () => {
   it('用例覆盖方案点名的边界，删掉任何一条都会在这里红', () => {
