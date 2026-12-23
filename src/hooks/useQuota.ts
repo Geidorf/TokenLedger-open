@@ -11,7 +11,7 @@ import {
   quotaSyncNowFeedback,
   shouldRefreshVisibleQuotas,
 } from '../utils/frontendContracts';
-import { AppSettings, BusyState, QuotaProviderEnvelope, QuotaSyncStatus, ShowMessage } from '../types';
+import { BusyState, QuotaProviderEnvelope, QuotaSyncStatus, SettingsChanges, ShowMessage } from '../types';
 import { formatQuotaLoadError } from '../utils/quotaError';
 import { LOCAL_QUOTA_PROVIDER, type LocalQuotaProviderId } from '../utils/quotaProviders';
 import { nextQuotaResetTimerDelay, quotaResetSchedules } from '../utils/quotaReset';
@@ -27,7 +27,7 @@ export interface UseQuotaProps {
   showMessage: ShowMessage;
   confirm: RequestConfirmation;
   loadSettings: (silent?: boolean) => Promise<boolean | void>;
-  saveSettings: (fields: Partial<AppSettings>) => Promise<boolean>;
+  saveSettings: (changes: SettingsChanges) => Promise<boolean>;
   setBusy: Dispatch<SetStateAction<BusyState>>;
 }
 
@@ -153,7 +153,7 @@ export function useQuota({
   const changeLocalQuotaReading = useCallback(async (providerId: LocalQuotaProviderId, enabled: boolean) => {
     const { enabledKey, manualRead, fallbackCli } = LOCAL_QUOTA_PROVIDER[providerId];
     if (!manualRead) return;
-    const fields: Partial<AppSettings> = { [manualRead.settingKey]: enabled };
+    const fields: SettingsChanges = { [manualRead.settingKey]: enabled };
     if (!enabled && fallbackCli && manualRead.settingKey === enabledKey) fields[fallbackCli.settingKey] = false;
     const saved = await saveSettings(fields);
     if (saved && enabled) await readLocalQuota(providerId);

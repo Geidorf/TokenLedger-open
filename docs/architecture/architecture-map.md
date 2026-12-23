@@ -66,7 +66,7 @@
 | 明细筛选契约 | `src/types.ts`（`DetailFilters`、`EMPTY_DETAIL_FILTERS`） | |
 | 统计查询的纯投影（工具/模型排序、快照键） | `src/utils/statsProjections.ts` | hook 与组件共用同一份 |
 | 读一份统计（请求形状、响应校验、回显核对） | `src/utils/readStats.ts` | 五个调用方共用，各自只说明「回显对不上怎么办」 |
-| 设置的读取与保存 | `src/hooks/useSettingsEdits.ts` | 只记改过的字段，保存前重读再叠加；`useSettings` 负责保存之后的提示与连带刷新 |
+| 设置的读取与保存 | `src/hooks/useSettingsEdits.ts` | 只记、只交改过的字段，后端叠到磁盘上的最新设置（`settings.rs` 的 `save_general_settings`）；`useSettings` 负责保存之后的提示与连带刷新 |
 | 启动读取、换云端账号、退出登录的先后 | `src/hooks/useCloudLifecycle.ts` | 怎么清由各 hook 自己决定，这里只排次序 |
 | 忙碌、防重复点击与报错 | 单张卡片用 `src/hooks/useBusyAction.ts`；设置页「确认 → 整窗忙碌 → 执行 → 提示」用 `src/hooks/useBusyTask.ts` | 两者的区别是忙碌态归谁：卡片自己，还是整窗共享的 `BusyState` |
 | 可见时才轮询 | `src/hooks/useVisiblePoll.ts` | 固定间隔用 `useVisiblePoll`；要按上次读取时间去重或跨日强制重读，用同文件的 `useVisibleReconcile` |
@@ -213,7 +213,7 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 | Tauri 命令 | 写在拥有它的领域模块；登记 `lib.rs` 的 `generate_handler!`、`src-tauri/build.rs`、`src-tauri/capabilities/`；`src/devMockTauri.ts` 加分支 | `check:tauri-commands`、命令登记判据 |
 | 可接管的 Agent | `gateway/agents/<名字>.rs` 写配置位置、受管键与客户端自称；`gateway/agents.rs` 声明并加进 `AGENTS`；`src/features/gateway/agents.ts` 的 `SUPPORTED_AGENTS` 加一行；`src/features/gateway/devMock.ts` 加示例路径。有图标：SVG 放 `src/assets/brand/icons/`，名字加进 `src/components/brand/brandIcons.ts`。网关里的名字与扫描工具名不同，再改 `usage/overlay_row.rs` 与 `src/features/gateway/helpers.ts` 两处换名。读了新环境变量就登记 `environment.md` | 网关 Agent 测试、环境变量清单 |
 | 统计指标 | 契约 `dashboard-stats-v2.md`。本机：`usage/stats_rows.rs` 与 `usage/stats.rs`，明细与实体看板也要显示时再加 `usage/details.rs`、`usage/entity.rs`。云端：一份迁移与 `cloud_stats/response.rs`。前端：`src/types.ts` 与 `src/utils/contracts/statsQuery.ts`。安卓：`StatsContracts.kt`（声明）、`Models.kt`（编解码，缓存也用它）。样本：`fixtures/dashboard-stats-v2/` | `check:gates`、各端契约夹具 |
-| 设置项 | `src-tauri/src/settings.rs` 四处：字段、默认值、清洗、`merge_changed_field!`；`fixtures/settings-defaults-v1/defaults.json`；`src/types.ts`（类型、默认值）；设置分区组件；`src/i18n/zh.ts`、`src/i18n/en.ts`；`src/utils/settingsNavigation.ts` 检索词。前端不用写合并规则，`useSettingsEdits` 对所有字段一视同仁 | `AppSettings` 字段一致测试、默认值样本；漏写 `merge_changed_field!` 时界面改了却存不住 |
+| 设置项 | `src-tauri/src/settings.rs` 三处：字段、默认值、清洗；只能由专用命令改的再加进 `DEDICATED_SETTING_KEYS` 与 `src/types.ts` 的 `DedicatedSettingKey`；`fixtures/settings-defaults-v1/defaults.json`；`src/types.ts`（类型、默认值）；设置分区组件；`src/i18n/zh.ts`、`src/i18n/en.ts`；`src/utils/settingsNavigation.ts` 检索词。两端都不用写合并规则 | `AppSettings` 字段一致测试、默认值样本；`settings_tests.rs` 要求每个字段归为「通用」或「专用」，漏了就报错 |
 | 安卓页面 | 云端读取的 RPC 加在 `SupabaseGateway.kt`，解析放 `<领域>/`；界面新建 `ui/<页面>/`，一个 `…Feed.kt` 管读取与重试，一个 `V2…Section.kt` 只画，共用控件进 `ui/controls`；接进 `ui/LedgerDashboardV2Screen.kt`，是新的一级或二级入口才改 `ui/navigation/V2NavigationModels.kt`；中英 `strings.xml`；截图用例放 `screenshotTest`，示例数据放 `debug` | 包环、资源成对、文案与截图门禁 |
 
 ## 5. 跨端契约的所有权

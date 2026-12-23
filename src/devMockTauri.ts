@@ -28,6 +28,8 @@ import {
   type Summary,
   type UsageComparison,
   type UsageDetailsResponse,
+  type DedicatedSettingKey,
+  type SettingsChanges,
 } from './types';
 import { LOCAL_QUOTA_PROVIDERS, type LocalQuotaProviderId } from './utils/quotaProviders';
 import {
@@ -1536,6 +1538,11 @@ function mockQuotaSourceScenario(): MockQuotaSourceScenario {
 }
 
 /** 与 Rust `AppSettings::sanitized` 一致：两个旧 Claude 字段由总开关派生。 */
+const MOCK_DEDICATED_SETTINGS: readonly DedicatedSettingKey[] = [
+  'scan_policy_version', 'autostart_enabled', 'background_scan_paused', 'background_sync_paused',
+  'quota_custom_endpoints', 'quota_snapshot_sync_enabled', 'model_access_enabled', 'model_access_version',
+];
+
 function normalizeMockClaudeToggles(settings: AppSettings): AppSettings {
   return {
     ...settings,
@@ -2121,16 +2128,13 @@ export function installDevMockTauri() {
         if (typeof payload.enabled !== 'boolean') throw new Error('登录启动设置无效');
         mockSettings = { ...mockSettings, autostart_enabled: payload.enabled };
         return mockSettings;
-      case 'save_settings':
-        mockSettings = normalizeMockClaudeToggles({
-          ...mockSettings,
-          ...((payload.settings || {}) as Partial<AppSettings>),
-          autostart_enabled: mockSettings.autostart_enabled,
-          quota_custom_endpoints: mockSettings.quota_custom_endpoints,
-          quota_snapshot_sync_enabled: mockSettings.quota_snapshot_sync_enabled,
-          model_access_enabled: mockSettings.model_access_enabled,
-        });
+      case 'save_settings': {
+        const changes = payload.changes as SettingsChanges;
+        const refused = MOCK_DEDICATED_SETTINGS.find((key) => key in changes);
+        if (refused) throw new Error(`设置项 ${refused} 不能经通用保存修改`);
+        mockSettings = normalizeMockClaudeToggles({ ...mockSettings, ...changes });
         return { message: '设置已保存', settings: mockSettings };
+      }
       case 'gateway_set_model_access':
         mockSettings = { ...mockSettings, model_access_enabled: Boolean(payload.enabled), model_access_version: 1 };
         return mockSettings;

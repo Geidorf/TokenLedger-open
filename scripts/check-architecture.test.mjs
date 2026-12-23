@@ -1642,7 +1642,7 @@ const PLACEMENT_SAMPLES = {
   'ts-react-in-utils': { bad: ['src/utils/a.ts', "import { useState } from 'react';"], good: ['src/hooks/useA.ts', "import { useState } from 'react';"] },
   'ts-memo-language': { bad: ['src/a.tsx', "const A = memo(function A() { return <b>{t('a')}</b>; });"], good: ['src/a.tsx', "const A = memo(function A() { useLang(); return <b>{t('a')}</b>; });"] },
   'ts-stats-read': { bad: ['src/hooks/useA.ts', "invoke('get_cached_stats', {})"], good: ['src/devMockE2e.ts', "case 'get_cached_stats':"] },
-  'ts-settings-save': { bad: ['src/a.tsx', "invoke<Result>('save_settings', { settings })"], good: ['src/a.tsx', 'edits.submit(patch) // `save_settings`'] },
+  'ts-settings-save': { bad: ['src/a.tsx', "invoke<Result>('save_settings', { changes })"], good: ['src/a.tsx', 'edits.submit(patch) // `save_settings`'] },
   'ts-prices-updated': { bad: ['src/hooks/useSettings.ts', "useNativeEvents(() => listen('prices-updated', reload), []);"], good: ['src/hooks/usePriceEditor.ts', "useNativeEvents(() => listen('prices-updated', reload), []);"] },
   'ts-own-busy': { bad: ['src/components/settings/A.tsx', 'setBusy(true)'], good: ['src/hooks/useBusyAction.ts', 'setBusy(action)'] },
   'ts-own-interval': { bad: ['src/features/gateway/A.tsx', 'window.setInterval(read, 5_000)'], good: ['src/hooks/useVisiblePoll.ts', 'window.setInterval(tick, ms)'] },

@@ -20,11 +20,7 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 1280, height: 860
       await expect(toggles.first()).toHaveAttribute('aria-checked', 'true');
       await expect(card).toContainText(lang === 'zh' ? '已同步' : 'Synced');
       const saves = await ipc.calls('save_settings');
-      expect((saves.at(-1)!.args as { settings: Record<string, unknown> }).settings).toMatchObject({
-        usage_dimension_sessions_enabled: true,
-        usage_dimension_providers_enabled: false,
-        usage_dimension_context_enabled: false,
-      });
+      expect(saves.at(-1)!.args).toEqual({ changes: { usage_dimension_sessions_enabled: true } });
 
       await ipc.override('usage_dimensions_publish_status', {
         value: { sessions: { ...off, state: 'clearing' }, providers: off, context: off },

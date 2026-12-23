@@ -6,6 +6,7 @@ import {
   AppSettings,
   BusyState,
   CloudStatus,
+  type GeneralSettingKey,
   ShowMessage,
 } from '../types';
 import { localQuotaSettingsFingerprint } from '../utils/quotaProviders';
@@ -53,10 +54,10 @@ export function useSettings({
   } = useSettingsEdits({
     showMessage,
     onSavingChange: (saving) => setBusy((p) => ({ ...p, settings: saving })),
-    onSaved: async (result, before, sent) => {
+    onSaved: async (result, before) => {
       setWallpaperError(result.wallpaperWarning || '');
       showMessage(result.wallpaperWarning ? 'warning' : result.quotaCleanupPending ? 'info' : 'success', result.wallpaperWarning || result.message);
-      if (localQuotaSettingsFingerprint(sent) !== localQuotaSettingsFingerprint(before)) {
+      if (localQuotaSettingsFingerprint(result.settings) !== localQuotaSettingsFingerprint(before)) {
         await loadQuotas();
         await loadQuotaSyncStatus();
       }
@@ -71,7 +72,6 @@ export function useSettings({
   const setAutostartEnabled = useCallback(async (enabled: boolean): Promise<boolean> => {
     if (autostartMutationRef.current) return false;
     autostartMutationRef.current = true;
-    setBusy((p) => ({ ...p, settings: true }));
     try {
       await writeSettings(
         { autostart_enabled: enabled },
@@ -85,11 +85,10 @@ export function useSettings({
       return false;
     } finally {
       autostartMutationRef.current = false;
-      setBusy((p) => ({ ...p, settings: false }));
     }
-  }, [loadSettings, setBusy, showMessage, writeSettings]);
+  }, [loadSettings, showMessage, writeSettings]);
 
-  const updateSetting = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
+  const updateSetting = useCallback(<K extends GeneralSettingKey | 'autostart_enabled'>(key: K, value: AppSettings[K]) => {
     if (key === 'autostart_enabled') {
       return setAutostartEnabled(value as boolean);
     }
@@ -104,7 +103,7 @@ export function useSettings({
     return saveSettings({ [key]: value });
   }, [cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveSettings, setAutostartEnabled, showMessage]);
 
-  const updateSettingDebounced = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
+  const updateSettingDebounced = useCallback(<K extends GeneralSettingKey>(key: K, value: AppSettings[K]) => {
     saveSettingsLater({ [key]: value });
   }, [saveSettingsLater]);
 

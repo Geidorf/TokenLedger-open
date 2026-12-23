@@ -2808,15 +2808,12 @@ fn provider_revocation_preserves_cloud_binding_without_delete_intent() {
         quota_snapshot_sync_enabled: true,
         ..AppSettings::default()
     };
-    let current = AppSettings {
-        quota_codex_local_enabled: false,
-        quota_snapshot_sync_enabled: true,
-        ..AppSettings::default()
-    };
 
     settings::save_settings_file(&app, &previous).expect("save authorized settings");
+    let changes =
+        settings::SettingsChanges::from_iter([("quota_codex_local_enabled".into(), false.into())]);
     let managed = Arc::new(Mutex::new(previous));
-    let (_, saved) = settings::persist_general_settings_change(&app, &managed, current)
+    let (_, saved) = settings::persist_general_settings_change(&app, &managed, changes)
         .expect("provider revocation is local-only");
     assert!(!saved.quota_codex_local_enabled);
     let restarted = QuotaSyncCoordinator::default();

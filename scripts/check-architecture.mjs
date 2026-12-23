@@ -2557,7 +2557,7 @@ export const PLACEMENT_RULES = [
   {
     id: 'ts-settings-save', scope: /^src\/(?!devMock).*\.tsx?$/u, pattern: /['"`]save_settings['"`]/gu,
     allowed: ['src/hooks/useSettingsEdits.ts'],
-    use: '保存设置用 useSettingsEdits：整份提交旧快照会盖掉别处刚改的开关',
+    use: '保存设置用 useSettingsEdits：排队、延迟提交与失败回退只在那里',
   },
   {
     id: 'ts-prices-updated', scope: /^src\/(?!devMock).*\.tsx?$/u, pattern: /['"`]prices-updated['"`]/gu,
