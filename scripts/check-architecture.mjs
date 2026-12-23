@@ -27,7 +27,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
  * 分层。依赖只允许从「上层」指向「下层」，同层之间允许互相依赖（UI 是一个宽带）。
  *
  * shell       src/App.tsx 与 src/main.tsx：应用装配，可以依赖任何层
- * prototypes  设计验证页，允许依赖 UI 与 utils，但生产代码不得依赖它
  * components / features  两个 UI 层：组件库与具体业务页面，互有依赖，视为同层
  * hooks       React 状态与副作用
  * utils       纯逻辑与契约解析
@@ -116,7 +115,6 @@ export function layerOf(repoPath) {
   if (top === 'utils') return 'utils';
   if (top === 'hooks') return 'hooks';
   if (top === 'components' || top === 'features') return 'ui';
-  if (top === 'prototypes') return 'prototypes';
   return null;
 }
 
@@ -146,24 +144,6 @@ export function findLayerViolations(root, graph) {
     }
   }
   return violations;
-}
-
-/** 生产代码不得依赖设计验证页：只有 prototypes 内部与 App.tsx 的懒加载路由可以引用。 */
-export const PROTOTYPE_IMPORTERS_ALLOWED = new Set(['src/App.tsx']);
-
-export function findPrototypeLeaks(root, graph) {
-  const leaks = [];
-  for (const [file, deps] of graph) {
-    const from = toRepoPath(root, file);
-    if (layerOf(from) === 'prototypes') continue;
-    if (PROTOTYPE_IMPORTERS_ALLOWED.has(from)) continue;
-    for (const dep of deps) {
-      const to = toRepoPath(root, dep);
-      if (layerOf(to) !== 'prototypes') continue;
-      leaks.push({ from, to });
-    }
-  }
-  return leaks;
 }
 
 /**
@@ -686,7 +666,7 @@ function listFiles(root, relative, pattern) {
  */
 const ANDROID_PREFS_PATTERNS = [
   /getSharedPreferences\("([a-z_]+)"/gu,
-  /PREFS_NAME = "([a-z_]+)"/gu,
+  /PREF(?:ERENCE)?S_NAME = "([a-z_]+)"/gu,
   /PREFS = "([a-z_]+)"/gu,
 ];
 
@@ -2950,7 +2930,6 @@ export function findUnwiredGates(
  */
 export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exemptions = KNOWN_EXEMPTIONS) {
   const layerViolations = findLayerViolations(root, graph);
-  const prototypeLeaks = findPrototypeLeaks(root, graph);
   const devMockLeaks = findDevMockLeaks(root, graph);
   const reactInUtils = findReactInUtils(root, graph);
   const cycles = findCycles(root, graph);
@@ -3009,11 +2988,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
       kind: 'layer',
       signature: `${violation.from} -> ${violation.to}`,
       detail: `${violation.fromLayer} 不得依赖 ${violation.toLayer}`,
-    })),
-    ...prototypeLeaks.map((leak) => ({
-      kind: 'prototype-leak',
-      signature: `${leak.from} -> ${leak.to}`,
-      detail: '生产代码不得依赖 src/prototypes/**',
     })),
     ...devMockLeaks.map((leak) => ({
       kind: 'dev-mock-leak',

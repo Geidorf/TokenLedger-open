@@ -69,7 +69,6 @@ import {
   findDevMockLeaks,
   findLayerViolations,
   findReactInUtils,
-  findPrototypeLeaks,
   layerOf,
   resolveLocalImports,
   stripComments,
@@ -164,7 +163,6 @@ test('层归属按目录判定，types.ts 与 types/ 都是契约层', () => {
   assert.equal(layerOf('src/hooks/useStats.ts'), 'hooks');
   assert.equal(layerOf('src/components/DashboardTab.tsx'), 'ui');
   assert.equal(layerOf('src/features/gateway/ui.tsx'), 'ui');
-  assert.equal(layerOf('src/prototypes/UsagePrototype.tsx'), 'prototypes');
   assert.equal(layerOf('src/i18n/zh.ts'), 'i18n');
   assert.equal(layerOf('src/App.tsx'), 'shell');
   assert.equal(layerOf('src/main.tsx'), 'shell');
@@ -195,19 +193,6 @@ test('契约层与 i18n 不得反向依赖实现层', () => {
   const signatures = findLayerViolations(root, graphOf(root)).map((violation) => `${violation.from} -> ${violation.to}`);
   assert.ok(signatures.includes('src/types.ts -> src/utils/helper.ts'));
   assert.ok(signatures.includes('src/i18n/index.ts -> src/utils/format.ts'));
-});
-
-test('生产代码依赖 src/prototypes 必须报出来，App.tsx 的懒加载路由例外', () => {
-  const root = fixture({
-    'src/features/gateway/Page.tsx': `import { Seg } from '../../prototypes/prototypeKit';\nexport const Page = () => Seg;\n`,
-    'src/App.tsx': `const Usage = lazy(() => import('./prototypes/UsagePrototype'));\nexport default Usage;\n`,
-    'src/prototypes/prototypeKit.tsx': 'export const Seg = () => null;\n',
-    'src/prototypes/UsagePrototype.tsx': 'export const Usage = () => null;\n',
-  });
-  const leaks = findPrototypeLeaks(root, graphOf(root));
-  assert.deepEqual(leaks.map((leak) => `${leak.from} -> ${leak.to}`), [
-    'src/features/gateway/Page.tsx -> src/prototypes/prototypeKit.tsx',
-  ]);
 });
 
 test('utils 里不得出现 React hook：hook 一律住 src/hooks', () => {
@@ -1106,6 +1091,7 @@ test('安卓偏好文件没登记进 state-files.md 要报出来', () => {
     'internal object Store {',
     '    private const val PREFS_NAME = "tokenledger_known"',
     '    private const val PREFS = "tokenledger_unknown"',
+    '    const val PREFERENCES_NAME = "tokenledger_spelled_out"',
     '    private val raw = ctx.getSharedPreferences("tokenledger_session", 0)',
     '}',
     '',
@@ -1118,6 +1104,7 @@ test('安卓偏好文件没登记进 state-files.md 要报出来', () => {
   const drift = findAndroidStateDrift(root).map((entry) => entry.detail);
   assert.equal(drift.length, 1);
   assert.match(drift[0], /tokenledger_unknown/u);
+  assert.match(drift[0], /tokenledger_spelled_out/u);
   assert.doesNotMatch(drift[0], /tokenledger_known/u);
 });
 
