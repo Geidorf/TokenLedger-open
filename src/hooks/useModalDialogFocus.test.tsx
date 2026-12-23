@@ -7,8 +7,9 @@ import { useModalDialogFocus } from './useModalDialogFocus';
 /**
  * 模态框焦点生命周期的唯一实现。
  *
- * 这四条断言对应三条只在边角上出错的规则：初始焦点落在取消按钮、Escape 调用**最新的**回调、
- * 卸载时**恰好恢复一次**原焦点。它们此前在四处各写一遍，任何一处漏掉都不会有测试变红。
+ * 这些断言对应只在边角上出错的规则：初始焦点落在取消按钮、Escape 调用**最新的**回调、
+ * 卸载时**恰好恢复一次**原焦点、原元素不在时退回主内容区。各弹窗接线后的行为见
+ * `components/modalDialogFocus.test.tsx`。
  */
 
 function Dialog({ onEscape, tabScope }: { onEscape: () => void; tabScope?: string }) {
@@ -78,6 +79,21 @@ describe('useModalDialogFocus', () => {
     act(() => root.render(<div />));
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it('打开它的元素已脱离文档时，卸载后焦点退回主内容区', () => {
+    const main = document.createElement('section');
+    main.id = 'main-content';
+    main.tabIndex = -1;
+    const opener = document.createElement('button');
+    main.append(opener);
+    document.body.append(main);
+    opener.focus();
+    render(<Dialog onEscape={() => {}} />);
+    opener.remove();
+    act(() => root.render(<div />));
+    expect(document.activeElement).toBe(main);
+    main.remove();
   });
 
   it('Tab 在 tabScope 指定的元素之间环绕，不会跑到背后页面', () => {
