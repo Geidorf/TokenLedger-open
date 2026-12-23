@@ -58,7 +58,6 @@ import com.jeidorf.tokenledger.mobile.DeltaTone
 import com.jeidorf.tokenledger.mobile.FillPolicy
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
-import com.jeidorf.tokenledger.mobile.LowPowerPolicy
 import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.RefreshCadence
 import com.jeidorf.tokenledger.mobile.SmoothCurvePoint

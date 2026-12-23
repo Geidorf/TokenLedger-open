@@ -1,7 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 
 /** Lifecycle-owned authentication state. Auth expiry is intentionally distinct from a network error. */
 sealed interface DashboardSessionState {
@@ -232,6 +231,22 @@ sealed interface CalendarHeatmapUiState {
         val query: DashboardQuery,
         val notice: CalendarNotice
     ) : CalendarHeatmapUiState
+}
+
+/** 分页失败的原因。**存原因、不存句子**：详情文案由渲染侧取（ADR-ARCH-374）。 */
+sealed interface PaginationFailure {
+    /** 服务端自己给的说明，直接展示。 */
+    data class Remote(val message: String) : PaginationFailure
+
+    /** 我们自己的判断（例如云端能力不足）：文案取资源，不在协调器里拼（ADR-ARCH-391）。 */
+    data class Local(
+        @param:StringRes val messageRes: Int,
+        val args: List<Any> = emptyList()
+    ) : PaginationFailure
+    /** 会话身份变了，要求重新登录。 */
+    data object SessionChanged : PaginationFailure
+    /** 兜底：这一页没加载出来。 */
+    data object LoadMoreFailed : PaginationFailure
 }
 
 data class DashboardUiState(

@@ -1,11 +1,11 @@
 package com.jeidorf.tokenledger.mobile.ui.sources
 
+import com.jeidorf.tokenledger.mobile.LEDGER_CHART_SLOT_OTHER
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ToolStat
 import com.jeidorf.tokenledger.mobile.assignToolChartSlots
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.safeTokenAdd
-import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOT_OTHER
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 

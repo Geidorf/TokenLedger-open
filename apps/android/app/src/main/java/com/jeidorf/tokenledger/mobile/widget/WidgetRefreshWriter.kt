@@ -66,9 +66,9 @@ internal object WidgetRefreshWriter {
             repository = DashboardRepository(appContext),
             quotaCache = QuotaCache(appContext),
             cache = DashboardCache(appContext),
-            ranges = com.jeidorf.tokenledger.mobile.tile.widgetRefreshRanges(
+            ranges = widgetRefreshRanges(
                 WidgetConfigStore.activeRanges(appContext),
-                tileAdded = com.jeidorf.tokenledger.mobile.tile.QuickTileStore.isAdded(appContext)
+                tileAdded = QuickTileStore.isAdded(appContext)
             ),
             quotaIdentity = nextQuotaWriteIdentity(appContext, lease.generation),
             timezoneId = TimeZone.getDefault().id.ifBlank { "UTC" }

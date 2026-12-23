@@ -17,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.ui.calendar.V2CalendarMonthPanelContent
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import java.time.LocalDate
 import java.time.YearMonth
@@ -55,7 +56,7 @@ private fun MonthPanelFixture(appearance: LedgerAppearance, requireScroll: Boole
     val root = LocalView.current as ViewRootForTest
     val axis = remember { monthPanelFixtureAxis() }
     val palette = remember(appearance) { v2Palette(appearance) }
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             Box(
                 Modifier

@@ -19,6 +19,7 @@ import com.jeidorf.tokenledger.mobile.ui.calendar.V2CalendarMonthGrid
 import com.jeidorf.tokenledger.mobile.ui.calendar.V2CalendarMonthPanelContent
 import com.jeidorf.tokenledger.mobile.ui.charts.V2HeatmapChart
 import com.jeidorf.tokenledger.mobile.ui.charts.V2HeatmapScaleLegend
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import java.time.LocalDate
 import java.time.YearMonth
@@ -50,7 +51,7 @@ private fun Toke14HeatmapFixture(appearance: LedgerAppearance) {
         (5..11).associate { day -> "2026-07-${day.toString().padStart(2, '0')}" to
             if (day == 5 || day == 7) 0L else day * 1_000L }
     }
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             Column(
                 Modifier.fillMaxSize().background(palette.background).padding(12.dp),

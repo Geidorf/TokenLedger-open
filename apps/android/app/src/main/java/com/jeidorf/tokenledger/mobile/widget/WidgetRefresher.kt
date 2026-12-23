@@ -18,7 +18,7 @@ internal object WidgetRefresher {
         val appContext = context.applicationContext
         redrawQuotaWidgets(appContext)
         RoutingLiveWidgets.redraw(appContext)
-        runCatching { com.jeidorf.tokenledger.mobile.tile.LedgerQuickTileService.requestUpdate(appContext) }
+        runCatching { requestQuickTileUpdate(appContext) }
     }
 
     /** 只重绘额度/用量小组件。 */

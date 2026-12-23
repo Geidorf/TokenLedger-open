@@ -1,6 +1,5 @@
-package com.jeidorf.tokenledger.mobile
+package com.jeidorf.tokenledger.mobile.ui.ambient
 
-import com.jeidorf.tokenledger.mobile.ui.ambient.FullScreenWidgetV2
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -35,6 +34,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
+import com.jeidorf.tokenledger.mobile.AmbientElement
+import com.jeidorf.tokenledger.mobile.AmbientMode
+import com.jeidorf.tokenledger.mobile.DashboardUiState
+import com.jeidorf.tokenledger.mobile.LedgerAppearance
+import com.jeidorf.tokenledger.mobile.TokenDisplayMode
+import com.jeidorf.tokenledger.mobile.ambientPixelShift
+import com.jeidorf.tokenledger.mobile.systemAnimationsEnabled
 
 internal const val LOW_POWER_THERMAL_MODERATE = 2
 

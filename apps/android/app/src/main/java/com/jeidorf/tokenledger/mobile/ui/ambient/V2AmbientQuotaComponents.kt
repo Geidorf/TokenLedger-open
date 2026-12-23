@@ -48,7 +48,6 @@ import com.jeidorf.tokenledger.mobile.AmbientFont
 import com.jeidorf.tokenledger.mobile.AmbientRenderProfile
 import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.LocalLedgerNow
-import com.jeidorf.tokenledger.mobile.LowPowerPolicy
 import com.jeidorf.tokenledger.mobile.ProgressStyle
 import com.jeidorf.tokenledger.mobile.QuotaProviderEnvelope
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus

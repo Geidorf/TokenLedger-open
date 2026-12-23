@@ -1,4 +1,4 @@
-package com.jeidorf.tokenledger.mobile
+package com.jeidorf.tokenledger.mobile.share
 
 import android.graphics.Color
 

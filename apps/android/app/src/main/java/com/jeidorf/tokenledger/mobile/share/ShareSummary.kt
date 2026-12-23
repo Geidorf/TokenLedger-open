@@ -1,4 +1,4 @@
-package com.jeidorf.tokenledger.mobile
+package com.jeidorf.tokenledger.mobile.share
 
 import java.time.Instant
 import java.time.LocalDate
@@ -11,6 +11,17 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.BuildConfig
+import com.jeidorf.tokenledger.mobile.ESTIMATED_TOOLS
+import com.jeidorf.tokenledger.mobile.ModelStat
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.RangeKey
+import com.jeidorf.tokenledger.mobile.StatsData
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.ToolStat
+import com.jeidorf.tokenledger.mobile.UsageComparison
+import com.jeidorf.tokenledger.mobile.formatChangePercent
+import com.jeidorf.tokenledger.mobile.v2FormatTokens
 
 internal enum class ShareLayoutKey(
     val stableKey: String,

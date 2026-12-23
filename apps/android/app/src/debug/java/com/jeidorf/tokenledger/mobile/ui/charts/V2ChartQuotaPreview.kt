@@ -22,11 +22,11 @@ import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.ReportMetricMode
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
 import com.jeidorf.tokenledger.mobile.ui.calendar.V2CalendarTable
 import com.jeidorf.tokenledger.mobile.ui.controls.V2CurrencyToggle
 import com.jeidorf.tokenledger.mobile.ui.controls.V2InsightStrip
 import com.jeidorf.tokenledger.mobile.ui.controls.V2MetricModeToggle
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.hero.V2CompositionCard
@@ -60,7 +60,7 @@ internal fun V2ChartQuotaPreviewContent(
     onOpenTrendBucket: ((String, InsightPane) -> Unit)? = null
 ) {
     val palette = remember(appearance) { v2Palette(appearance) }
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             CompositionLocalProvider(LocalCostMaskEnabled provides masked) {
                 Column(Modifier.fillMaxSize().background(palette.background).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -136,7 +136,7 @@ internal fun V2DailyCostsPreviewContent(
     masked: Boolean = false
 ) {
     val palette = remember(appearance) { v2Palette(appearance) }
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             CompositionLocalProvider(LocalCostMaskEnabled provides masked) {
                 Column(Modifier.fillMaxSize().background(palette.background).padding(14.dp)) {

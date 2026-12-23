@@ -1,67 +1,44 @@
-package com.jeidorf.tokenledger.mobile
+package com.jeidorf.tokenledger.mobile.coordinator
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.jeidorf.tokenledger.mobile.coordinator.CalendarHeatmapCoordinator
-import com.jeidorf.tokenledger.mobile.coordinator.DashboardStatsCoordinator
-import com.jeidorf.tokenledger.mobile.coordinator.DrillDownCoordinator
-import com.jeidorf.tokenledger.mobile.coordinator.FilterAndQueryCoordinator
-import com.jeidorf.tokenledger.mobile.coordinator.QuotaSyncCoordinator
-import com.jeidorf.tokenledger.mobile.coordinator.SessionCoordinator
-import com.jeidorf.tokenledger.mobile.coordinator.StandbyDisplayCoordinator
-import com.jeidorf.tokenledger.mobile.coordinator.StandbySubState
-import java.time.Duration
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/**
- * Process-wide request identities keep cache writes ordered even when an old ViewModel outlives a
- * replacement. A new process gets a new writer ID, so reset counters never compare against an
- * identity from a previous process lifetime.
- */
-internal object DashboardRequestIdentity {
-    val writerId: String = UUID.randomUUID().toString()
-    private val requestCounter = AtomicLong(0L)
-    private val sessionGenerationCounter = AtomicLong(0L)
-
-    fun nextId(): Long = requestCounter.incrementAndGet()
-
-    fun nextSessionGeneration(): Long = sessionGenerationCounter.incrementAndGet()
-}
-
-internal interface DashboardTimeProvider {
-    fun nowEpochMillis(): Long
-
-    fun currentDate(): LocalDate
-
-    fun timezoneId(): String
-
-    fun millisUntilNextMidnight(): Long
-}
-
-internal object SystemDashboardTimeProvider : DashboardTimeProvider {
-    override fun nowEpochMillis(): Long = System.currentTimeMillis()
-
-    override fun currentDate(): LocalDate = LocalDate.now()
-
-    override fun timezoneId(): String = ZoneId.systemDefault().id.ifBlank { "UTC" }
-
-    override fun millisUntilNextMidnight(): Long {
-        val now = ZonedDateTime.now()
-        val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
-        return Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
-    }
-}
+import com.jeidorf.tokenledger.mobile.CalendarHeatmapUiState
+import com.jeidorf.tokenledger.mobile.ContributionMode
+import com.jeidorf.tokenledger.mobile.DailyQuoteDataSource
+import com.jeidorf.tokenledger.mobile.DailyQuoteRepository
+import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
+import com.jeidorf.tokenledger.mobile.DashboardCache
+import com.jeidorf.tokenledger.mobile.DashboardDataSource
+import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.DashboardLoadingMode
+import com.jeidorf.tokenledger.mobile.DashboardQuery
+import com.jeidorf.tokenledger.mobile.DashboardRepository
+import com.jeidorf.tokenledger.mobile.DashboardSection
+import com.jeidorf.tokenledger.mobile.DashboardSessionState
+import com.jeidorf.tokenledger.mobile.DashboardSnapshotStore
+import com.jeidorf.tokenledger.mobile.DashboardTimeProvider
+import com.jeidorf.tokenledger.mobile.DashboardUiError
+import com.jeidorf.tokenledger.mobile.DashboardUiState
+import com.jeidorf.tokenledger.mobile.DisabledQuotaDataSource
+import com.jeidorf.tokenledger.mobile.LocalDailyQuoteDataSource
+import com.jeidorf.tokenledger.mobile.MobileSession
+import com.jeidorf.tokenledger.mobile.NoopQuotaSnapshotStore
+import com.jeidorf.tokenledger.mobile.QuotaCache
+import com.jeidorf.tokenledger.mobile.QuotaDataSource
+import com.jeidorf.tokenledger.mobile.QuotaRepository
+import com.jeidorf.tokenledger.mobile.QuotaSnapshotStore
+import com.jeidorf.tokenledger.mobile.QuotaUiState
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.RangeKey
+import com.jeidorf.tokenledger.mobile.SystemDashboardTimeProvider
+import com.jeidorf.tokenledger.mobile.loadingModeForNewRequest
 
 class DashboardViewModel internal constructor(
     private val repository: DashboardDataSource,
@@ -394,7 +371,7 @@ class DashboardViewModel internal constructor(
             statsCoordinator.setStatsStateFor(
                 query = destination.query,
                 entity = destination.entity,
-                state = com.jeidorf.tokenledger.mobile.coordinator.StatsSubState(
+                state = StatsSubState(
                     data = sourceData,
                     cachedData = sourceCached,
                     loadingMode = mode,

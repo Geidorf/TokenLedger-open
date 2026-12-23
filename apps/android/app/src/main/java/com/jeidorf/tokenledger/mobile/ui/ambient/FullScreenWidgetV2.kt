@@ -25,7 +25,6 @@ import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
-import com.jeidorf.tokenledger.mobile.LowPowerPolicy
 import com.jeidorf.tokenledger.mobile.PrivacyStore
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.dashboardQuerySummary

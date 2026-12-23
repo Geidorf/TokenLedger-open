@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.coordinator.DashboardViewModel
 import com.jeidorf.tokenledger.mobile.ui.LedgerDashboardV2Screen
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -70,6 +71,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.budget.BudgetAlertScheduler
+import com.jeidorf.tokenledger.mobile.ui.ambient.LowPowerDisplayScreen
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2LoginIntro
@@ -152,7 +154,7 @@ class MainActivity : ComponentActivity() {
                     requestedOrientation = targetOrientation
                 }
             }
-            TokenLedgerTheme(appearance) {
+            LedgerMaterialTheme(appearance) {
                 ProvideLedgerPalette(appearance) {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -244,18 +246,6 @@ class MainActivity : ComponentActivity() {
         const val TOKEN_DISPLAY_MODE_KEY = "token_display_mode"
         const val WIDGET_PRESENTATION_KEY = "widget_presentation"
     }
-}
-
-/**
- * 应用主题入口。颜色、形状与字阶已移到 `ui/foundation/LedgerMaterialTheme.kt`（T10.173 §3.2，
- * T10.177）；这里只保留原名，供 Activity、预览与夹具继续调用。
- */
-@Composable
-internal fun TokenLedgerTheme(
-    appearance: LedgerAppearance,
-    content: @Composable () -> Unit
-) {
-    LedgerMaterialTheme(appearance, content)
 }
 
 @Composable

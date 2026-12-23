@@ -58,6 +58,7 @@ import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LocalToggleCostMask
+import com.jeidorf.tokenledger.mobile.PaginationFailure
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.buildInsightCalendarAxis
@@ -99,7 +100,6 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
-import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 
 /**
  * 占比的三种结果（ADR-ARCH-243）：有值 / 被脱敏 / 不可得。

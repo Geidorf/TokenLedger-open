@@ -46,6 +46,7 @@ import com.jeidorf.tokenledger.mobile.rhythm.RhythmDayHour
 import com.jeidorf.tokenledger.mobile.rhythm.RhythmModelHour
 import com.jeidorf.tokenledger.mobile.rhythm.RhythmSummary
 import com.jeidorf.tokenledger.mobile.rhythm.RhythmTool
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.rhythm.LocalRhythmFeedOverride
@@ -330,7 +331,7 @@ class WideDashboardNativeTest {
         onSignOut: () -> Unit = {},
         onBack: () -> Unit = {}
     ) {
-        TokenLedgerTheme(appearance) {
+        LedgerMaterialTheme(appearance) {
             ProvideLedgerPalette(appearance) {
                 CompositionLocalProvider(LocalRhythmFeedOverride provides RhythmFeed(signedIn = true, rhythm = rhythmFixture())) {
                     LedgerDashboardV2Screen(

@@ -67,10 +67,10 @@ import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.QuotaCache
 import com.jeidorf.tokenledger.mobile.QuotaCacheKey
 import com.jeidorf.tokenledger.mobile.SessionStore
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
 import com.jeidorf.tokenledger.mobile.renderDisplayName
@@ -79,7 +79,7 @@ import com.jeidorf.tokenledger.mobile.renderDisplayName
  * 小组件配置 Activity（T8.5a）。桌面添加实例时由系统 AppWidgetHost 拉起：用户选初始模式、
  * 额度 provider、统计范围 → 写 [WidgetConfigStore] → setResult(RESULT_OK) 并首次渲染。
  * 实时路由实例只提供逐实例主题选择，并在保存后主动刷新当前 Glance 实例。
- * 视觉沿用应用 [TokenLedgerTheme]，深浅色跟随应用外观设置。中途退出（返回键）保持初始
+ * 视觉沿用应用 [LedgerMaterialTheme]，深浅色跟随应用外观设置。中途退出（返回键）保持初始
  * setResult(RESULT_CANCELED)，系统不落地实例。
  */
 internal class WidgetConfigureActivity : ComponentActivity() {
@@ -113,7 +113,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
 
         setContent {
             SystemBarsForAppearance(window, appearance)
-            TokenLedgerTheme(appearance) {
+            LedgerMaterialTheme(appearance) {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = MaterialTheme.colorScheme.background,

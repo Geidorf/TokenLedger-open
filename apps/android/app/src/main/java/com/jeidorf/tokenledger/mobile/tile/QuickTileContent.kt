@@ -1,7 +1,6 @@
 package com.jeidorf.tokenledger.mobile.tile
 
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
-import com.jeidorf.tokenledger.mobile.RangeKey
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
 import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaBarRow
 import com.jeidorf.tokenledger.mobile.widget.WidgetState
@@ -135,9 +134,3 @@ private fun noData(look: TextLookup) = QuickTileContent(
     active = false,
     stateDescription = look.text(R.string.tile_no_data_a11y)
 )
-
-/** 后台要预取的统计范围：各小组件实例的范围；磁贴写「今日」费用，加进通知栏后就带上今日。 */
-internal fun widgetRefreshRanges(active: Set<RangeKey>, tileAdded: Boolean): Set<RangeKey> {
-    val ranges = if (tileAdded) active + RangeKey.Today else active
-    return ranges.ifEmpty { setOf(RangeKey.Today) }
-}

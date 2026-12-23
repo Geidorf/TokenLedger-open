@@ -1,4 +1,4 @@
-package com.jeidorf.tokenledger.mobile
+package com.jeidorf.tokenledger.mobile.share
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -86,6 +86,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.jeidorf.tokenledger.mobile.LedgerAppearance
+import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.PrivacyStore
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.RangeKey
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.StatsData
+import com.jeidorf.tokenledger.mobile.shouldWrapSharePeriodSelector
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
 import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import java.time.Instant

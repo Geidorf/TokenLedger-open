@@ -34,7 +34,6 @@ import com.jeidorf.tokenledger.mobile.AmbientRhythmSeries
 import com.jeidorf.tokenledger.mobile.AmbientViewportKind
 import com.jeidorf.tokenledger.mobile.AmbientViewportPolicy
 import com.jeidorf.tokenledger.mobile.DashboardUiState
-import com.jeidorf.tokenledger.mobile.LowPowerPolicy
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TABULAR_NUMERALS
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode

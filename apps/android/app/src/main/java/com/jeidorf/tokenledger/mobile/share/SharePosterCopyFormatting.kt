@@ -1,4 +1,8 @@
-package com.jeidorf.tokenledger.mobile
+package com.jeidorf.tokenledger.mobile.share
+
+import com.jeidorf.tokenledger.mobile.CurrencyUnit
+import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
+import com.jeidorf.tokenledger.mobile.formatCurrencyAmountOrNull
 
 // 海报的文案与数值格式化：缓存净节省金额、小时桶/按天桶的点位标签取舍。
 // 全部是纯函数，放在顶层（不是 SharePosterRenderer 的成员）是为了让离线 JVM 单测

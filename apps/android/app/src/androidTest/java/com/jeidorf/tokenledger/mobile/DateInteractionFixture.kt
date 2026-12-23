@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.coordinator.DashboardViewModel
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.navigation.dashboardSection
@@ -91,7 +93,7 @@ internal object DateInteractionFixture {
         val density = LocalDensity.current
         val testDensity = fontScale?.let { Density(density.density, it) } ?: density
         CompositionLocalProvider(LocalDensity provides testDensity) {
-            TokenLedgerTheme(appearance) {
+            LedgerMaterialTheme(appearance) {
                 ProvideLedgerPalette(appearance) {
                     LedgerDashboardV2Screen(
                         state = state,

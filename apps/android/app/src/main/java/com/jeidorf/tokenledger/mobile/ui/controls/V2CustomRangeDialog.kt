@@ -25,7 +25,7 @@ import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.RangeKey
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import java.time.Instant
@@ -160,7 +160,7 @@ internal fun V2CustomRangeDialog(
 
 @Composable
 internal fun V2CustomRangeDialogPreviewContent(appearance: LedgerAppearance) {
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         V2CustomRangeDialog(
             palette = v2Palette(appearance),
             query = DashboardQuery(

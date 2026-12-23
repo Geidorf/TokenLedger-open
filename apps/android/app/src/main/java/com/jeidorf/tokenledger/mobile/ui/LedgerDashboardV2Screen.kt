@@ -80,7 +80,6 @@ import com.jeidorf.tokenledger.mobile.LocalToggleCostMask
 import com.jeidorf.tokenledger.mobile.PrivacyStore
 import com.jeidorf.tokenledger.mobile.RangeKey
 import com.jeidorf.tokenledger.mobile.ReportMetricMode
-import com.jeidorf.tokenledger.mobile.SharePosterSheet
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.buildInsightCalendarAxis
@@ -89,6 +88,7 @@ import com.jeidorf.tokenledger.mobile.dashboardLayoutMode
 import com.jeidorf.tokenledger.mobile.dashboardQuerySummary
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
+import com.jeidorf.tokenledger.mobile.share.SharePosterSheet
 import com.jeidorf.tokenledger.mobile.ui.dimensions.DimensionsFeed
 import com.jeidorf.tokenledger.mobile.ui.dimensions.rememberDimensionsFeed
 import com.jeidorf.tokenledger.mobile.ui.dimensions.v2DimensionItems

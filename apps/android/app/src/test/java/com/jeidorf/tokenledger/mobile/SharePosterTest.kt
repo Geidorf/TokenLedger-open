@@ -11,6 +11,28 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.share.SHARE_PERIOD_RANGES
+import com.jeidorf.tokenledger.mobile.share.SHARE_POSTER_HEIGHT
+import com.jeidorf.tokenledger.mobile.share.SHARE_POSTER_WIDTH
+import com.jeidorf.tokenledger.mobile.share.ShareLayoutKey
+import com.jeidorf.tokenledger.mobile.share.SharePoint
+import com.jeidorf.tokenledger.mobile.share.SharePosterFileStore
+import com.jeidorf.tokenledger.mobile.share.SignalLowerRibbonLayout
+import com.jeidorf.tokenledger.mobile.share.buildShareSummary
+import com.jeidorf.tokenledger.mobile.share.formatCompactTokens
+import com.jeidorf.tokenledger.mobile.share.formatNetSavedCny
+import com.jeidorf.tokenledger.mobile.share.formatShareDelta
+import com.jeidorf.tokenledger.mobile.share.isPosterHourPoint
+import com.jeidorf.tokenledger.mobile.share.matchesShareRange
+import com.jeidorf.tokenledger.mobile.share.receiptPointLabels
+import com.jeidorf.tokenledger.mobile.share.resolveShareExportDimensions
+import com.jeidorf.tokenledger.mobile.share.scorecardTrendPoints
+import com.jeidorf.tokenledger.mobile.share.scorecardTrendXPositions
+import com.jeidorf.tokenledger.mobile.share.shareExportAspectLabel
+import com.jeidorf.tokenledger.mobile.share.shareLayoutSignature
+import com.jeidorf.tokenledger.mobile.share.sharePosterFailureMessage
+import com.jeidorf.tokenledger.mobile.share.signalLowerRibbonLayout
+import com.jeidorf.tokenledger.mobile.share.uprightGlyphCount
 
 class SharePosterTest {
     private val generatedAt = Instant.parse("2026-07-15T04:41:00Z")
@@ -49,7 +71,7 @@ class SharePosterTest {
 
     @Test
     fun posterBrandUsesSharedVectorPathWithoutLauncherBitmapLoading() {
-        val source = sourceFile("src/main/java/com/jeidorf/tokenledger/mobile/SharePosterRenderer.kt").readText()
+        val source = sourceFile("src/main/java/com/jeidorf/tokenledger/mobile/share/SharePosterRenderer.kt").readText()
 
         assertTrue(source.contains("PathParser.createPathFromPathData(TokenLedgerBrand.PATH_DATA)"))
         assertTrue(source.contains("TokenLedgerBrand.STROKE_WIDTH"))
