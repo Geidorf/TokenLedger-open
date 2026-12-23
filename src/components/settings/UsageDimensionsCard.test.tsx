@@ -105,6 +105,31 @@ describe('UsageDimensionsCard', () => {
     expect(usageDimensionHint(spec, paused, false)).not.toContain('后台同步已暂停');
   });
 
+  it('切换开关立刻重读；窗口隐藏时停，回到窗口立刻补读一次', async () => {
+    vi.useFakeTimers();
+    const setVisibility = (state: 'visible' | 'hidden') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    invokeMock.mockResolvedValue({ sessions: off, providers: off, context: off });
+    const card = (enabled: boolean) => (
+      <UsageDimensionsCard appSettings={{ ...DEFAULT_SETTINGS, usage_dimension_sessions_enabled: enabled }} busy={idleBusy()} onSettingChange={vi.fn()} />
+    );
+    try {
+      const view = render(card(false));
+      expect(invokeMock).toHaveBeenCalledTimes(1);
+      view.rerender(card(true));
+      expect(invokeMock).toHaveBeenCalledTimes(2);
+      setVisibility('hidden');
+      await act(async () => { vi.advanceTimersByTime(20_000); });
+      expect(invokeMock).toHaveBeenCalledTimes(2);
+      await act(async () => { setVisibility('visible'); });
+      expect(invokeMock).toHaveBeenCalledTimes(3);
+    } finally {
+      setVisibility('visible');
+    }
+  });
+
   it.each(['resolve', 'reject'] as const)('忽略晚到的旧轮询 %s，保留最新清理状态', async (outcome) => {
     vi.useFakeTimers();
     let resolveOld!: (value: unknown) => void;

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Pencil, Plus, Split, Trash2 } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
 import { useBusyAction } from '../../hooks/useBusyAction';
+import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteRoutingGroup, listProviders, listRoutingGroups, recentRouteDecisions, routingCooldowns, upsertRoutingGroup } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
@@ -330,14 +331,10 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
   }, []);
   useEffect(() => { void load(); }, [load]);
   // Members start and stop cooling without any page action, so keep polling
-  // (faster while some are shown) and skip ticks while the window is hidden.
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
-      routingCooldowns().then(setCooling).catch(() => undefined);
-    }, cooling.length > 0 ? 10_000 : 30_000);
-    return () => window.clearInterval(timer);
-  }, [cooling.length]);
+  // (faster while some are shown), but only while the window is visible.
+  useVisiblePoll(() => {
+    routingCooldowns().then(setCooling).catch(() => undefined);
+  }, { intervalMs: cooling.length > 0 ? 10_000 : 30_000 });
   const health = useProviderHealth();
   const coolingByMember = useMemo(() => new Map(cooling.map((item) => [item.member, item])), [cooling]);
 

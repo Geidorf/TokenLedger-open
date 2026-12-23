@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Gauge, Layers, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import type { AppSettings, BusyState, SettingChange } from '../../types';
 import { t, useT } from '../../i18n';
+import { useVisiblePoll } from '../../hooks/useVisiblePoll';
+import { beginRequest, invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
 import { DisclosurePanel, SettingsCard, SettingsGroup, SettingsToggleRow } from './SettingsPrimitives';
 
 /** Mirrors `usage_dimensions_publish::DimensionStatus` (usage-dimensions-cloud-v1 §5). */
@@ -100,35 +102,32 @@ export function UsageDimensionsCard({ appSettings, busy, onSettingChange }: Usag
   const translate = useT();
   const [status, setStatus] = useState<UsageDimensionsStatus | null>(null);
 
-  // Keep polling while off: cleanup can still be pending after a switch flips.
+  const generation = useRef(0);
+  const read = useCallback(() => {
+    const requestId = beginRequest(generation);
+    invoke<UsageDimensionsStatus>('usage_dimensions_publish_status')
+      .then((next) => {
+        if (isCurrentRequest(generation, requestId)) setStatus(next);
+      })
+      .catch(() => {
+        if (!isCurrentRequest(generation, requestId)) return;
+        const failed: UsageDimensionStatus = { state: 'error', lastUploadedAt: null, error: null };
+        setStatus({ sessions: failed, providers: failed, context: failed });
+      });
+  }, []);
+
+  // A flipped switch reads at once; the read also retires the one still in flight.
   useEffect(() => {
-    let cancelled = false;
-    let requestId = 0;
-    const read = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      const currentRequest = ++requestId;
-      invoke<UsageDimensionsStatus>('usage_dimensions_publish_status')
-        .then((next) => {
-          if (!cancelled && currentRequest === requestId) setStatus(next);
-        })
-        .catch(() => {
-          if (!cancelled && currentRequest === requestId) {
-            const failed: UsageDimensionStatus = { state: 'error', lastUploadedAt: null, error: null };
-            setStatus({ sessions: failed, providers: failed, context: failed });
-          }
-        });
-    };
     read();
-    const timer = setInterval(read, STATUS_POLL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
+    return () => invalidateRequest(generation);
   }, [
+    read,
     appSettings.usage_dimension_sessions_enabled,
     appSettings.usage_dimension_providers_enabled,
     appSettings.usage_dimension_context_enabled,
   ]);
+  // Keep polling while off: cleanup can still be pending after a switch flips.
+  useVisiblePoll(read, { intervalMs: STATUS_POLL_MS });
 
   return (
     <SettingsCard title={translate('usageDimensions.title')} description={translate('usageDimensions.description')}>
