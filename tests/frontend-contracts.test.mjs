@@ -2402,7 +2402,7 @@ test('development details apply multi-select, self-excluding facets, search and 
           limit: 1,
         },
       }),
-      /cursor query mismatch/,
+      /detail cursor query fingerprint does not match/,
     );
 
     const entityQuery = normalizeStatsQuery({

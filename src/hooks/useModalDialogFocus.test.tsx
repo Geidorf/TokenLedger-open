@@ -96,6 +96,28 @@ describe('useModalDialogFocus', () => {
     main.remove();
   });
 
+  it.each([['内层在后', false], ['内层在前', true]])('两层对话框一起关（%s）：焦点还给最初的按钮，不被内层带去主内容区', (_name, innerFirst) => {
+    const page = (outer: boolean, inner: boolean) => {
+      const confirm = inner && <Dialog key="inner" onEscape={() => {}} />;
+      return (
+        <>
+          <section id="main-content" tabIndex={-1} />
+          <button type="button" data-testid="opener">导入</button>
+          {innerFirst && confirm}
+          {outer && <Dialog key="outer" onEscape={() => {}} />}
+          {!innerFirst && confirm}
+        </>
+      );
+    };
+    render(page(false, false));
+    const opener = host.querySelector<HTMLButtonElement>('[data-testid="opener"]')!;
+    opener.focus();
+    render(page(true, false));
+    render(page(true, true));
+    render(page(false, false));
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('打开它的按钮暂时禁用时先退回主内容区，恢复可用后还给按钮', () => {
     let nextFrame: FrameRequestCallback = () => {};
     const page = (open: boolean, disabled: boolean) => (

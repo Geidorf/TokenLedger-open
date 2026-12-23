@@ -162,6 +162,22 @@ describe('App 云端身份变化与退出登录', () => {
     expect(view.current.logs.filters).toMatchObject(emptyFilters);
   });
 
+  it('在本机口径退出成功但登录状态没读到：本机统计照样重读，不留空白', async () => {
+    await signedInOnCloudScope();
+    await goTo('dashboard');
+    await act(async () => { view.current.dashboard.onViewLocal(); });
+    await settle();
+    expect(view.current.dashboard.stats.summary.totalTokens).toBe(100);
+    await goTo('settings');
+    answers.get_cloud_status = () => { throw new Error('network offline'); };
+    const before = calls('get_cached_stats').length;
+    await signOut();
+    await settle();
+    expect(calls('get_cached_stats').slice(before).map(([, payload]) => (payload as Props).scope)).toEqual(['local']);
+    await goTo('dashboard');
+    expect(view.current.dashboard.stats?.summary.totalTokens).toBe(100);
+  });
+
   it.each([
     ['后端说本机没退干净', () => ({ message: '钥匙串删除失败', localSignOutError: true }), '钥匙串删除失败', true],
     ['命令抛错', () => { throw new Error('bridge lost'); }, '退出失败: Error: bridge lost', false],

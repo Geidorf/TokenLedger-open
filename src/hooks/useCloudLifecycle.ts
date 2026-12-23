@@ -14,7 +14,7 @@ export interface UseCloudLifecycleProps {
     | 'activeCloudConfig' | 'cloudIdentity' | 'cloudStatus' | 'cloudStatusKnown' | 'setCloudConfig' | 'setActiveCloudConfig'
     | 'invalidateCloudRequests' | 'refreshCloudStatus' | 'forgetCloudSetup' | 'clearAuthPassword' | 'setCloudAuthError'>;
   quota: Pick<ReturnType<typeof useQuota>, 'loadQuotas' | 'loadQuotaSyncStatus' | 'invalidateQuotaRequests' | 'resetQuotaBinding'>;
-  stats: Pick<ReturnType<typeof useStats>, 'statsLoading' | 'loadStats' | 'invalidateStatsReads' | 'returnToLocalScope'>;
+  stats: Pick<ReturnType<typeof useStats>, 'dataScope' | 'statsLoading' | 'loadStats' | 'invalidateStatsReads' | 'returnToLocalScope'>;
   details: Pick<ReturnType<typeof useUsageDetails>, 'detailsLoading' | 'detailsLoadingMore' | 'loadDetails' | 'invalidateDetails' | 'setDetailFilters'>;
   entity: Pick<ReturnType<typeof useEntityDashboard>, 'entityLoading' | 'setEntityRetryNonce' | 'invalidateEntity'>;
   /** 清掉统计、明细与实体看板里属于旧云端身份的数据；`useCloud` 用的是同一个。 */
@@ -175,6 +175,8 @@ export function useCloudLifecycle({
       showMessage(result.quotaCleanupPending ? 'info' : 'success', result.message);
       resetQuotaBinding();
       resetCloudViews();
+      // 本来就在本机口径时查询身份不变，没有别的地方会补读刚清掉的统计；不能等登录状态，它可能读不到。
+      if (reads.current.stats.dataScope === 'local') void reads.current.stats.loadStats();
       returnToLocalScope();
       setDetailFilters(EMPTY_DETAIL_FILTERS);
       forgetCloudSetup();

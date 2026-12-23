@@ -66,7 +66,8 @@ export function useModalDialogFocus<T extends HTMLElement = HTMLElement>({
       document.removeEventListener('keydown', handleKeyDown);
       const opener = previous?.isConnected && previous !== document.body ? previous : null;
       opener?.focus({ preventScroll: true });
-      if (opener && document.activeElement === opener) return;
+      // 几层对话框一起关时，另一层可能已经放好焦点；只有焦点落空才兜底。
+      if (document.activeElement && document.activeElement !== document.body) return;
       const main = document.getElementById('main-content');
       main?.focus({ preventScroll: true });
       // 等确认期间按钮常被置为忙碌；取消后下一帧就恢复可用，焦点仍该还给它。

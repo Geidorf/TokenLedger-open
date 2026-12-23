@@ -5,6 +5,7 @@ import {
   hasCloudCapability,
   invalidateRequest,
   isCurrentRequest,
+  isDeadDetailCursor,
   isUnavailableEnvelope,
   mergeUsageDetails,
   normalizeStatsQuery,
@@ -151,9 +152,15 @@ export function useUsageDetails({
       setDetails(null);
     }
     try {
-      const response = await fetchDetailsPage(cursor, 50);
+      let continued = append;
+      const response = await fetchDetailsPage(cursor, 50).catch((err: unknown) => {
+        // 游标作废后再试多少次都一样：从第一页重读，读到再整份换掉。
+        if (!append || !isDeadDetailCursor(err) || !isCurrentRequest(detailRequestId, requestId)) throw err;
+        continued = false;
+        return fetchDetailsPage(null, 50);
+      });
       if (!isCurrentRequest(detailRequestId, requestId)) return;
-      setDetails((previous) => mergeUsageDetails(previous, response, append));
+      setDetails((previous) => mergeUsageDetails(previous, response, continued));
       setDetailsError('');
     } catch (err) {
       if (!isCurrentRequest(detailRequestId, requestId)) return;
@@ -183,7 +190,9 @@ export function useUsageDetails({
     try {
       const { items, truncated } = await collectAllDetails(async (cursor) => {
         assertCurrent();
-        const page = await fetchDetailsPage(cursor, 100);
+        const page = await fetchDetailsPage(cursor, 100).catch((err: unknown) => {
+          throw isDeadDetailCursor(err) ? new Error(t('detailsMsg.changed')) : err;
+        });
         assertCurrent();
         return page;
       });

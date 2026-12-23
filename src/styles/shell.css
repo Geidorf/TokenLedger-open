@@ -292,6 +292,24 @@
   }
 }
 
+/* Longer English names wrap before the phone layout starts; the recovery
+   link goes first (the cloud button keeps the reason), then the quick tools. */
+@media (max-width: 750px) {
+  :root:lang(en) .topbar-text-btn {
+    display: none;
+  }
+
+  :root:lang(en) .topbar-nav > button {
+    padding: 0 7px;
+  }
+}
+
+@media (max-width: 624px) {
+  .topbar-tools {
+    display: none;
+  }
+}
+
 @media (max-width: 600px) {
   /* Phone widths keep every page in the switch: the status words, the
      recovery link and the quick tools step aside (the cloud button keeps its
