@@ -5791,6 +5791,9 @@
   }
 
   .table-entity-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+  /* 窄窗口里表格可以横向滚动，模型名不必挤成一两个字一行。 */
+  .log-desktop-context .table-model-link { min-width: 128px; }
+
   .table-model-link {
     display: -webkit-box;
     -webkit-box-orient: vertical;
