@@ -14,6 +14,7 @@ use serde_json::{json, Map, Value};
 
 use crate::app_paths::AppContext;
 use crate::machine_report::{GatewayArgs, RangeArg, UsageArgs, UsageGroup};
+use crate::quota::QuotaProviderEnvelope;
 
 /// 支持的 MCP 协议版本，新的在前；客户端要的版本不在其中时回最新的。
 const PROTOCOL_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -74,7 +75,7 @@ pub(crate) struct Server<'a> {
 
 /// 会访问外部的数据来源：额度（只走设置里已授权的来源）与网关探活（只连 127.0.0.1）。
 pub(crate) struct Sources {
-    pub quota: fn(&AppContext) -> Value,
+    pub quota: fn(&AppContext) -> Vec<QuotaProviderEnvelope>,
     pub probe_gateway: fn(u16) -> bool,
     pub anomalies: fn(&AppContext) -> Result<Value, String>,
 }
@@ -82,7 +83,7 @@ pub(crate) struct Sources {
 impl Default for Sources {
     fn default() -> Self {
         Self {
-            quota: crate::machine_report::quota_json,
+            quota: crate::quota::get_local_quota_snapshots_only,
             probe_gateway: crate::machine_report::probe_gateway,
             anomalies: anomalies_report,
         }
@@ -204,7 +205,7 @@ impl<'a> Server<'a> {
     fn status(&self, arguments: &Map<String, Value>) -> Result<Value, String> {
         let include_quota = optional_bool(arguments, "includeQuota")?.unwrap_or(true);
         let quota = include_quota.then(|| (self.sources.quota)(self.app));
-        crate::machine_report::status_from(self.app, quota.as_ref())
+        crate::machine_report::status_from(self.app, quota.as_deref())
     }
 
     fn usage(&self, arguments: &Map<String, Value>) -> Result<Value, String> {
@@ -505,8 +506,9 @@ fn parse_date(text: &str, key: &str) -> Result<chrono::NaiveDate, String> {
 // ---------------------------------------------------------------- 额度
 
 /// 额度的对外视图：只留数字、单位、重置时间与状态。
-/// 去掉账号标签（可能是邮箱）与动作（可能是命令或链接）；最紧的窗口与状态栏摘要同一算法。
-pub(crate) fn quota_view(quota: &Value) -> Value {
+/// 去掉账号标签（可能是邮箱）与动作（可能是命令或链接）；最紧的窗口与托盘、状态栏摘要是同一条。
+pub(crate) fn quota_view(envelopes: &[QuotaProviderEnvelope]) -> Value {
+    let quota = crate::machine_report::quota_json(envelopes);
     const WINDOW_KEYS: [&str; 12] = [
         "windowId",
         "windowLabel",
@@ -560,7 +562,7 @@ pub(crate) fn quota_view(quota: &Value) -> Value {
         "schemaVersion": crate::machine_report::SCHEMA_VERSION,
         "command": "quota",
         "providers": providers,
-        "tightest": crate::machine_report::tightest_quota_window(quota),
+        "tightest": crate::machine_report::tightest_quota_window(envelopes, chrono::Utc::now()),
         "message": quota.get("message"),
     })
 }

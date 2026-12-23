@@ -6,9 +6,11 @@
 use std::io::Write;
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 
 use crate::app_paths::AppContext;
+use crate::quota::QuotaProviderEnvelope;
 use crate::usage::LocalStatsQuery;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,17 +172,22 @@ pub(crate) fn usage_json(app: &AppContext, usage: &UsageArgs) -> Result<Value, S
     Ok(out)
 }
 
-pub(crate) fn quota_json(app: &AppContext) -> Value {
-    let providers = crate::quota::get_local_quota_snapshots_only(app);
+pub(crate) fn quota_json(providers: &[QuotaProviderEnvelope]) -> Value {
     let mut value = json!({
         "schemaVersion": SCHEMA_VERSION,
         "command": "quota",
         "providers": providers,
     });
-    if providers.is_empty() {
-        value["message"] = json!("没有可读的本机额度快照。请先启动桌面端并刷新额度。");
+    if let Some(message) = quota_message(providers) {
+        value["message"] = json!(message);
     }
     value
+}
+
+fn quota_message(providers: &[QuotaProviderEnvelope]) -> Option<&'static str> {
+    providers
+        .is_empty()
+        .then_some("没有可读的本机额度快照。请先启动桌面端并刷新额度。")
 }
 
 /// 百分比窗口的剩余百分比；其他单位返回 `None`。
@@ -333,47 +340,32 @@ pub(crate) fn gateway_json(
     }))
 }
 
-/// 剩余百分比最低的正常额度窗口（状态栏摘要、MCP 节制提示共用）。
-pub(crate) fn tightest_quota_window(quota: &Value) -> Option<Value> {
-    quota["providers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|provider| {
-            let name = provider["displayName"].clone();
-            provider["windows"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|window| window["status"] == json!("ok"))
-                .filter_map(move |window| {
-                    window_remaining_percent(&window).map(|remaining| {
-                        json!({
-                            "provider": name.clone(),
-                            "window": window["windowLabel"].clone(),
-                            "remainingPercent": remaining,
-                            "resetsAt": window.get("resetsAt").cloned().unwrap_or(Value::Null),
-                        })
-                    })
-                })
-        })
-        .min_by(|a, b| {
-            a["remainingPercent"]
-                .as_f64()
-                .partial_cmp(&b["remainingPercent"].as_f64())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })
+/// 最紧的额度窗口（状态栏摘要、MCP 节制提示共用），与托盘挑的是同一条。
+pub(crate) fn tightest_quota_window(
+    providers: &[QuotaProviderEnvelope],
+    now: DateTime<Utc>,
+) -> Option<Value> {
+    let (provider, window, _) = crate::quota::tightest::tightest_window(providers, now)?;
+    let remaining = window_remaining_percent(&json!(window))?;
+    Some(json!({
+        "provider": provider.display_name,
+        "window": window.window_label,
+        "remainingPercent": remaining,
+        "resetsAt": window.resets_at,
+    }))
 }
 
 /// 一行摘要，给状态栏插件：今日 Token 与费用、最紧的预算、最紧的额度窗口。
 pub(crate) fn status_json(app: &AppContext, with_quota: bool) -> Result<Value, String> {
-    let quota = with_quota.then(|| quota_json(app));
-    status_from(app, quota.as_ref())
+    let quota = with_quota.then(|| crate::quota::get_local_quota_snapshots_only(app));
+    status_from(app, quota.as_deref())
 }
 
 /// 同 `status_json`，额度由调用方给（`None` 表示不看额度）；MCP 服务借此替换额度来源。
-pub(crate) fn status_from(app: &AppContext, quota: Option<&Value>) -> Result<Value, String> {
+pub(crate) fn status_from(
+    app: &AppContext,
+    quota_providers: Option<&[QuotaProviderEnvelope]>,
+) -> Result<Value, String> {
     let ledger = crate::usage::QueryLedger::open(app)?;
     let now = chrono::Local::now();
     let today = ledger.stats(
@@ -396,7 +388,9 @@ pub(crate) fn status_from(app: &AppContext, quota: Option<&Value>) -> Result<Val
         })
         .cloned();
 
-    let tightest_quota = quota.and_then(tightest_quota_window);
+    let tightest_quota =
+        quota_providers.and_then(|providers| tightest_quota_window(providers, Utc::now()));
+    let quota_message = quota_providers.and_then(quota_message);
 
     let mut parts = vec![format!(
         "今日 {} · {}",
@@ -417,7 +411,7 @@ pub(crate) fn status_from(app: &AppContext, quota: Option<&Value>) -> Result<Val
             fmt_percent(window["remainingPercent"].as_f64().unwrap_or(0.0))
         ));
     }
-    if let Some(message) = quota.and_then(|value| value["message"].as_str()) {
+    if let Some(message) = quota_message {
         parts.push(message.to_string());
     }
     if let Some(message) = today["meta"]["snapshotMessage"].as_str() {
@@ -432,7 +426,7 @@ pub(crate) fn status_from(app: &AppContext, quota: Option<&Value>) -> Result<Val
         "snapshotMessage": today["meta"]["snapshotMessage"],
         "budget": tightest_budget,
         "quota": tightest_quota,
-        "quotaMessage": quota.and_then(|value| value.get("message")),
+        "quotaMessage": quota_message,
     }))
 }
 

@@ -1,7 +1,7 @@
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use chrono::Local;
+use chrono::{Local, Utc};
 use serde_json::{json, Value};
 
 use super::*;
@@ -36,34 +36,41 @@ fn seed_today(app: &AppContext) {
 }
 
 /// 额度：一个百分比窗口带账号标签和动作，用来确认脱敏。
-fn fake_quota(_app: &AppContext) -> Value {
-    json!({
-        "providers": [{
-            "providerId": "codex",
-            "displayName": "Codex",
-            "status": "ok",
-            "action": { "kind": "show-command", "labelKey": "x", "value": "codex login" },
-            "windows": [
-                {
-                    "providerId": "codex", "windowId": "5h", "windowLabel": "5 小时",
-                    "accountLabel": "someone@example.com", "status": "ok", "unit": "percent",
-                    "used": 85.0, "remaining": 15.0, "resetsAt": "2026-10-24T10:00:00Z",
-                    "observedAt": "2026-10-24T05:00:00Z", "fetchedAt": "x", "staleAfterSeconds": 60,
-                    "scope": "consumer-subscription", "source": "local-authorized"
-                },
-                {
-                    "providerId": "codex", "windowId": "credits", "windowLabel": "Credits",
-                    "status": "ok", "unit": "credits", "reasonCode": "credits_unlimited",
-                    "observedAt": "2026-10-24T05:00:00Z"
-                },
-                {
-                    "providerId": "codex", "windowId": "7d", "windowLabel": "7 天",
-                    "status": "ok", "unit": "percent", "used": 40.0, "remaining": 60.0,
-                    "observedAt": "2026-10-24T05:00:00Z"
-                }
-            ]
-        }]
-    })
+fn fake_quota(_app: &AppContext) -> Vec<QuotaProviderEnvelope> {
+    let now = Utc::now();
+    let window = |id: &str, label: &str, fields: Value| {
+        let mut window = json!({
+            "providerId": "codex", "windowId": id, "windowLabel": label, "status": "ok",
+            "scope": "consumer-subscription", "source": "local-authorized",
+            "observedAt": now.to_rfc3339(), "fetchedAt": now.to_rfc3339(), "staleAfterSeconds": 900
+        });
+        for (key, value) in fields.as_object().unwrap() {
+            window[key] = value.clone();
+        }
+        window
+    };
+    let resets_at = (now + chrono::Duration::hours(3)).to_rfc3339();
+    serde_json::from_value(json!([{
+        "schemaVersion": 1,
+        "providerId": "codex",
+        "displayName": "Codex",
+        "scope": "consumer-subscription",
+        "mode": "automatic",
+        "capability": "stable",
+        "status": "ok",
+        "action": { "kind": "show-command", "labelKey": "x", "value": "codex login" },
+        "windows": [
+            window("5h", "5 小时", json!({
+                "accountLabel": "someone@example.com", "unit": "percent",
+                "used": 85.0, "remaining": 15.0, "resetsAt": resets_at
+            })),
+            window("credits", "Credits", json!({
+                "unit": "credits", "reasonCode": "credits_unlimited"
+            })),
+            window("7d", "7 天", json!({ "unit": "percent", "used": 40.0, "remaining": 60.0 })),
+        ]
+    }]))
+    .unwrap()
 }
 
 fn no_gateway(_port: u16) -> bool {

@@ -6,7 +6,7 @@ use std::sync::{Mutex, OnceLock};
 use chrono::{DateTime, Utc};
 
 use super::alerts::{fresh_percent_reading, source_name, window_name};
-use super::{QuotaProviderEnvelope, QuotaStatus};
+use super::{QuotaProviderEnvelope, QuotaStatus, QuotaWindowSnapshot};
 use crate::poisoned_lock;
 
 /// 公司额度来源只看「今日」「本月」两条，与看板和挂件同一组（Key 日额度不在桌面展示）。
@@ -53,50 +53,46 @@ pub(crate) struct TightestQuota {
 }
 
 /// 按「可用比例升序、同比例重置更早者优先」挑第一条，与 `collectQuotaHighlights` 同一排序。
+/// 托盘、命令行与 MCP 都从这里挑，所以说的总是同一条窗口。
+pub(crate) fn tightest_window(
+    providers: &[QuotaProviderEnvelope],
+    now: DateTime<Utc>,
+) -> Option<(&QuotaProviderEnvelope, &QuotaWindowSnapshot, u8)> {
+    providers
+        .iter()
+        // 与 `collectQuotaHighlights` 一致：部分窗口过期时整条来源标 Stale，但新鲜窗口仍要算，逐窗口交给 fresh_percent_reading 过滤。
+        .filter(|provider| matches!(provider.status, QuotaStatus::Ok | QuotaStatus::Stale))
+        .flat_map(|provider| {
+            let company = provider.provider_id.starts_with(COMPANY_PROVIDER_PREFIX);
+            provider
+                .windows
+                .iter()
+                .filter(move |window| {
+                    !company || COMPANY_WINDOWS.contains(&window.window_id.as_str())
+                })
+                .map(move |window| (provider, window))
+        })
+        .filter_map(|(provider, window)| {
+            let (remaining, resets_at) = fresh_percent_reading(window, now)?;
+            let resets_at = resets_at.unwrap_or(DateTime::<Utc>::MAX_UTC);
+            Some((provider, window, remaining, resets_at))
+        })
+        .min_by_key(|(provider, window, remaining, resets_at)| {
+            let key = format!("{}:{}", provider.provider_id, window.window_id);
+            (*remaining, *resets_at, key)
+        })
+        .map(|(provider, window, remaining, _)| (provider, window, remaining))
+}
+
 fn tightest_quota(
     providers: &[QuotaProviderEnvelope],
     now: DateTime<Utc>,
 ) -> Option<TightestQuota> {
-    let mut best: Option<(u8, Option<DateTime<Utc>>, String, TightestQuota)> = None;
-    for provider in providers {
-        // 与 `collectQuotaHighlights` 一致：部分窗口过期时整条来源标 Stale，但新鲜窗口仍要算，逐窗口交给 fresh_percent_reading 过滤。
-        if !matches!(provider.status, QuotaStatus::Ok | QuotaStatus::Stale) {
-            continue;
-        }
-        let company = provider.provider_id.starts_with(COMPANY_PROVIDER_PREFIX);
-        for window in &provider.windows {
-            if company && !COMPANY_WINDOWS.contains(&window.window_id.as_str()) {
-                continue;
-            }
-            let Some((remaining, resets_at)) = fresh_percent_reading(window, now) else {
-                continue;
-            };
-            let key = format!("{}:{}", provider.provider_id, window.window_id);
-            let better = match &best {
-                None => true,
-                Some((best_remaining, best_reset, best_key, _)) => {
-                    (
-                        remaining,
-                        resets_at.unwrap_or(DateTime::<Utc>::MAX_UTC),
-                        &key,
-                    ) < (
-                        *best_remaining,
-                        best_reset.unwrap_or(DateTime::<Utc>::MAX_UTC),
-                        best_key,
-                    )
-                }
-            };
-            if better {
-                let reading = TightestQuota {
-                    remaining,
-                    source: source_name(provider),
-                    window: window_name(window),
-                };
-                best = Some((remaining, resets_at, key, reading));
-            }
-        }
-    }
-    best.map(|(_, _, _, reading)| reading)
+    tightest_window(providers, now).map(|(provider, window, remaining)| TightestQuota {
+        remaining,
+        source: source_name(provider),
+        window: window_name(window),
+    })
 }
 
 pub(crate) fn current_tightest_quota() -> Option<TightestQuota> {
@@ -108,8 +104,7 @@ pub(crate) fn current_tightest_quota() -> Option<TightestQuota> {
 mod tests {
     use super::*;
     use crate::quota::{
-        QuotaCapability, QuotaMode, QuotaScope, QuotaSource, QuotaUnit, QuotaWindowSnapshot,
-        QuotaWindowStatus,
+        QuotaCapability, QuotaMode, QuotaScope, QuotaSource, QuotaUnit, QuotaWindowStatus,
     };
 
     fn now() -> DateTime<Utc> {
@@ -229,6 +224,50 @@ mod tests {
             Some(70)
         );
     }
+
+    #[test]
+    fn tray_and_machine_report_name_the_same_window() {
+        let company = "company-openapi-abcdefgh12";
+        let mut failed = provider("failed", vec![window("failed", "error-3", 97.0, 60)]);
+        failed.status = QuotaStatus::Error;
+        let mut providers = vec![
+            provider("a", vec![window("a", "passed-1", 99.0, -5)]),
+            provider(
+                company,
+                vec![
+                    window(company, "key-daily", 98.0, 60),
+                    window(company, "user-daily", 60.0, 60),
+                ],
+            ),
+            failed,
+            provider(
+                "b",
+                vec![
+                    window("b", "later-37", 63.0, 120),
+                    window("b", "sooner-37", 63.0, 30),
+                ],
+            ),
+        ];
+        for item in &mut providers {
+            for window in &mut item.windows {
+                window.window_minutes = None;
+            }
+        }
+        let tray = tightest_quota(&providers, now()).unwrap();
+        let report = crate::machine_report::tightest_quota_window(&providers, now()).unwrap();
+        assert_eq!(tray.window, "sooner-37");
+        assert_eq!(report["window"], tray.window);
+        assert_eq!(report["provider"], tray.source);
+        assert_eq!(report["remainingPercent"], f64::from(tray.remaining));
+
+        providers.truncate(1);
+        assert_eq!(tightest_quota(&providers, now()), None);
+        assert_eq!(
+            crate::machine_report::tightest_quota_window(&providers, now()),
+            None
+        );
+    }
+
     #[test]
     fn readings_tones_and_names_match_the_shared_fixture() {
         use crate::tray_badge::{quota_badge, BadgeTone};
