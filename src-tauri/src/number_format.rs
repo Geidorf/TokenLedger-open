@@ -1,4 +1,4 @@
-//! 用户界面上的 Token 与预估费用写法（DESIGN §4.4）。托盘与菜单栏标题共用，
+//! 用户界面上的 Token 与预估费用写法（DESIGN §4.4）。托盘、菜单栏标题与壁纸共用，
 //! 与前端、Android 对同一份黄金用例。
 //!
 //! 命令行与 MCP 的数字写法是另一种格式，在 `machine_report`。
@@ -39,6 +39,17 @@ pub(crate) fn format_tokens(value: Option<i64>) -> String {
     }
     let sign = if value < 0 { "-" } else { "" };
     format!("{sign}{text}{}", UNITS[unit].2)
+}
+
+/// 图表刻度，与前端 `formatAxisTokens` 同一套单位与进位，去掉末尾的 0：`1.5M`、`2B`（不写 `2000M`）。
+pub(crate) fn format_axis_tokens(value: i64) -> String {
+    let text = format_tokens(Some(value));
+    let number = text.trim_end_matches(['K', 'M', 'B']);
+    if !number.contains('.') {
+        return text;
+    }
+    let trimmed = number.trim_end_matches('0').trim_end_matches('.');
+    format!("{trimmed}{}", &text[number.len()..])
 }
 
 /// `magnitude / base` 舍入到 `digits` 位小数、按十进制半数远离 0（T10.204，取代原先复刻 JS
@@ -159,6 +170,22 @@ mod tests {
         serde_json::from_str::<GoldenCases<T>>(json)
             .expect("黄金用例是合法 JSON")
             .cases
+    }
+
+    #[test]
+    fn axis_ticks_match_the_dashboard_ladder() {
+        for (value, expected) in [
+            (0, "0"),
+            (100, "100"),
+            (800_000, "800K"),
+            (999_950, "1M"),
+            (1_500_000, "1.5M"),
+            (100_000_000, "100M"),
+            (2_000_000_000, "2B"),
+            (8_000_000_000, "8B"),
+        ] {
+            assert_eq!(format_axis_tokens(value), expected);
+        }
     }
 
     #[test]
