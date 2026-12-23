@@ -494,6 +494,13 @@ export function LogsTable({
 
   useEffect(() => { setAnalysisRecord(null); }, [scope]);
 
+  // 「已复制」1.6 秒后自动消失；换行再复制时随状态一起换掉计时器，不会误清后一行。
+  useEffect(() => {
+    if (sessionCopyState?.status !== 'copied') return undefined;
+    const timer = window.setTimeout(() => setSessionCopyState(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [sessionCopyState]);
+
   const latest = useRef({ onOpenEntity, onFilterChange, machines: filters.machines });
   latest.current = { onOpenEntity, onFilterChange, machines: filters.machines };
   const rowActions = useMemo<LogRowActions>(() => ({
@@ -510,7 +517,6 @@ export function LogsTable({
         if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
         await navigator.clipboard.writeText(sessionId);
         setSessionCopyState({ id: sessionId, status: 'copied' });
-        window.setTimeout(() => setSessionCopyState(null), 1600);
       } catch {
         setSessionCopyState({ id: sessionId, status: 'failed' });
       }

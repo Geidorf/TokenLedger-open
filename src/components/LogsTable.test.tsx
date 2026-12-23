@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { LogHistoryItem, UsageDetailsResponse } from '../types';
 import { colorsForToolsInView } from '../types';
@@ -195,6 +195,29 @@ describe('LogsTable', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: '复制失败，点击重试 Session ID' })).toBeInTheDocument());
       expect(screen.getByText('剪贴板不可用，可选择上方完整 ID 后手动复制。')).toBeInTheDocument();
     } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: originalClipboard });
+    }
+  });
+
+  it('先后复制两行：第一行的计时器不会提前清掉第二行的“已复制”，卸载后不留计时器', async () => {
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    vi.useFakeTimers();
+    try {
+      const two = { ...details, items: [details.items[0], { ...details.items[0], id: 2, sessionId: 'session-2' }], totalCount: 2 };
+      const { unmount } = render(<LogsTable {...baseProps} details={two} />);
+      const idle = vi.getTimerCount();
+      fireEvent.click(screen.getAllByRole('button', { name: '展开此记录详情' })[0]);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '复制 Session ID' })); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      fireEvent.click(screen.getByRole('button', { name: '展开此记录详情' }));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '复制 Session ID' })); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByRole('button', { name: '已复制 Session ID' })).toBeInTheDocument();
+      unmount();
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(idle);
+    } finally {
+      vi.useRealTimers();
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: originalClipboard });
     }
   });
