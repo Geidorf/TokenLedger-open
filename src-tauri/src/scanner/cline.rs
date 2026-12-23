@@ -5,7 +5,6 @@ use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use chrono::TimeZone;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -81,13 +80,6 @@ pub(crate) fn cline_family_task_roots(home: &Path) -> Vec<(&'static str, PathBuf
     }
     roots.push(("cline", home.join(".cline").join("data").join("tasks")));
     roots
-}
-
-fn cline_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 pub(crate) fn scan_cline_family(
@@ -269,7 +261,7 @@ fn cline_request_record(
         cache_write_tokens: cache_writes,
         timestamp,
         session_id: task_id.to_string(),
-        unique_key: format!("{tool}_{}_{ts}", cline_hash(task_id)),
+        unique_key: format!("{tool}_{}_{ts}", sha256_hex_prefix(task_id)),
         cost_usd,
         cumulative: false,
     })

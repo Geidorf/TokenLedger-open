@@ -5,7 +5,6 @@ use super::jsonl::bounded_lines;
 use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::BufReader;
@@ -33,13 +32,6 @@ fn copilot_session_state_dir_from(
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join(".copilot"))
         .join("session-state")
-}
-
-fn copilot_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 pub(crate) fn scan_copilot(
@@ -235,9 +227,9 @@ fn copilot_shutdown_records(
             session_id: session_id.to_string(),
             unique_key: format!(
                 "copilot_{}_{}_{}",
-                copilot_hash(session_id),
-                copilot_hash(&event_id),
-                copilot_hash(model_key)
+                sha256_hex_prefix(session_id),
+                sha256_hex_prefix(&event_id),
+                sha256_hex_prefix(model_key)
             ),
             cost_usd: None,
             cumulative: false,

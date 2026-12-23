@@ -4,7 +4,6 @@ use super::jsonl::{bounded_lines, read_text_capped, MAX_JSON_DOCUMENT_BYTES};
 use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::BufReader;
@@ -39,13 +38,6 @@ fn gemini_home_dir_from(value: Option<std::ffi::OsString>, default_home: PathBuf
         .map(PathBuf::from)
         .unwrap_or(default_home);
     base.join(".gemini")
-}
-
-fn gemini_record_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 pub(crate) fn scan_gemini(
@@ -303,8 +295,8 @@ fn gemini_record_with_usage(
         .unwrap_or_else(|| format!("line-{fallback_position}"));
     let unique_key = format!(
         "gemini_cli_{}_{}",
-        gemini_record_hash(session_id),
-        gemini_record_hash(&message_id)
+        sha256_hex_prefix(session_id),
+        sha256_hex_prefix(&message_id)
     );
     Some(LogRecord {
         tool: "gemini".to_string(),

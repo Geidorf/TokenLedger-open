@@ -5,7 +5,6 @@ use super::jsonl::bounded_lines;
 use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
@@ -47,13 +46,6 @@ fn qwen_projects_roots_from(
         }
     }
     roots
-}
-
-fn qwen_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 pub(crate) fn scan_qwen(
@@ -245,7 +237,11 @@ fn qwen_record(record: &Value, fallback_session: &str, line_index: usize) -> Opt
         cached_tokens: cached,
         cache_write_tokens: 0,
         timestamp,
-        unique_key: format!("qwen_{}_{}", qwen_hash(&session_id), qwen_hash(&record_id)),
+        unique_key: format!(
+            "qwen_{}_{}",
+            sha256_hex_prefix(&session_id),
+            sha256_hex_prefix(&record_id)
+        ),
         session_id,
         cost_usd: None,
         cumulative: false,

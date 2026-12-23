@@ -5,7 +5,6 @@ use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs::File;
@@ -64,13 +63,6 @@ pub(crate) fn pi_session_roots(home: &Path) -> Vec<PathBuf> {
         &super::cindy::cindy_env_app_data_dirs(),
     ));
     roots
-}
-
-fn pi_hash_prefix(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 /// Session files are `*.jsonl`. The zero-byte `<name>.jsonl.lock` sibling that
@@ -170,13 +162,13 @@ fn pi_entry_usage(entry: &Value) -> Option<&Value> {
 /// copy) keeps different sessions' entries apart without exposing any local
 /// path. Malformed entries without an id fall back to their line number.
 fn pi_record_key(entry: &Value, raw_timestamp: &Value, line_index: usize) -> String {
-    let timestamp_hash = pi_hash_prefix(&raw_timestamp.to_string());
+    let timestamp_hash = sha256_hex_prefix(raw_timestamp.to_string());
     match entry
         .get("id")
         .and_then(Value::as_str)
         .filter(|id| !id.is_empty())
     {
-        Some(id) => format!("pi_{}_{}", pi_hash_prefix(id), timestamp_hash),
+        Some(id) => format!("pi_{}_{}", sha256_hex_prefix(id), timestamp_hash),
         None => format!("pi_L{}_{}", line_index + 1, timestamp_hash),
     }
 }
