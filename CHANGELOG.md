@@ -45,10 +45,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local schema v14 introduces a row revision so that a late-arriving upload acknowledgement can no longer swallow a newer change. Schema v16 adds usage provenance columns.
 - A quota credential is now bound to the endpoint it was issued for, so a key cannot be replayed against a different host. Local Antigravity requests refuse redirects.
 - Android session revocation and shared-refresh coordination are now persisted, so a revoked session stays revoked across restarts.
+- Desktop animations now use one set of speeds, so panels, dialogs, switches and progress bars move alike. Turning on "reduce motion" in the system settings applies everywhere, including the jump to the cloud sign-in form.
+- The static wallpaper writes token counts the same way as the dashboard: billions are shown as B, and 999,999 reads 1.00M instead of 1000.0K. Chart axis labels follow the same rule.
 
 ### Fixed
 
-- A day that starts later than midnight (Settings › Data › Start of day) is now applied the same way to usage details, CLI exports by range, budget periods and alerts, the weekly trend and the static wallpaper. The wallpaper also counts gateway requests, so its totals match the dashboard.
+- A day that starts later than midnight (Settings › Data › Start of day) is now applied the same way to usage details, CLI exports by range, budget periods and alerts, the weekly trend and the static wallpaper. The wallpaper also counts gateway requests, so its totals match the dashboard. The tray's "today" figure rolls over at that hour too.
+- Changing a setting or dragging a slider no longer switches back something you just changed from the tray, the widget or another window. If the current settings cannot be read, your change is kept and retried instead of being saved over them.
+- On Windows, settings and alert state are saved even while another program has the file open.
+- The cloud overview is no longer marked as an old snapshot when the numbers on screen are current (desktop and Android).
+- Your cloud key, sign-in tokens and synced data are no longer passed on when a cloud address redirects elsewhere. If your own cloud sits behind a redirect, enter the final address.
+- Cloud and gateway error messages no longer show server addresses, and provider keys echoed back by an upstream error are removed before they reach the request log.
+- `tokenledger-cli` and the MCP server now report the same tightest quota window as the tray. Windows whose reset time has passed no longer count.
+- The VS Code extension shows the same whole-number remaining percentage and the same warning level as the desktop app.
+- The English interface no longer shows Chinese-style dates or leftover Chinese words. Chinese reports exported from the English interface stay fully in Chinese, and weekday names follow a language switch right away.
+- The share card and display preferences dialogs keep keyboard focus where it is while the app refreshes in the background. Closing a dialog whose opening button is gone returns focus to the page content.
+- Notifications float above the page instead of pushing the content down.
+- The content sampling confirmation is no longer squeezed into two columns.
+- Copying a second session ID no longer clears or replaces its "copied" mark because of the first one.
+- Routing and usage-dimension status refresh as soon as you return to the window.
+- Android: signing in without a network shows a plain network message instead of a technical error.
+- Android: on e-ink devices, the widget settings page starts with the e-ink look like the app does.
 - A stale local row can no longer be overwritten by a late upload acknowledgement, which previously caused locally corrected usage to be lost.
 - Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window.
 - Settings deep links no longer land on the wrong tab.

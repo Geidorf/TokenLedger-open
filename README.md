@@ -521,7 +521,7 @@ start_tokenledger.bat --show
 
 ## Supabase 云端部署
 
-云端部署唯一事实源位于 `supabase/migrations/`，部署和回滚说明见 `supabase/README.md`。`supabase/schema.sql` 只保留为基线/灾难恢复资料，普通用户和常规生产部署不得手工执行它。当前 schema 通过受认证 RPC 暴露数据，不直接向客户端开放聚合物化视图，避免绕过 RLS。
+云端部署唯一事实源位于 `supabase/migrations/`，部署和回滚说明见 `supabase/README.md`。`supabase/schema.sql` 是停留在 2026-06 的历史快照，**禁止执行，灾难恢复也不例外**：恢复结构从头重放迁移，恢复数据用备份。当前 schema 通过受认证 RPC 暴露数据，不直接向客户端开放聚合物化视图，避免绕过 RLS。
 
 ---
 
