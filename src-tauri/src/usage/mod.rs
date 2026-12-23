@@ -1,7 +1,7 @@
 //! 本机用量口径：账本行怎么读、怎么归并、怎么算成看板、明细、行为与实体。
 //!
 //! 界面、命令行、MCP、报表、提醒与壁纸都从这里取数，不各自查账本。
-//! - `day_start`：某一刻属于哪一天、哪个周期；
+//! - `day_start`：统计范围，以及某一刻属于哪一天、哪个周期；
 //! - `query` / `stats_model` / `stats_rows`：查询条件与账本行；
 //! - `overlay_row`：并入的一行用量；`gateway_overlay`：它们与扫描账本怎么合成一份；
 //! - `stats` / `behavior` / `details` / `entity`：四种视图；
@@ -30,13 +30,13 @@ pub(crate) use behavior::{
     behavior_session_id, build_local_behavior_analysis_with_limit,
     get_local_behavior_analysis_impl, BehaviorPricer, BehaviorProjectScope, BehaviorWindow,
 };
-pub(crate) use day_start::DayStart;
+use day_start::midnight;
+pub(crate) use day_start::{DayStart, StatsRange};
 use details::get_usage_details_normalized_at;
 pub(crate) use details::{get_usage_details_impl, is_legacy_detail_cursor};
 pub(crate) use entity::{
     get_local_entity_dashboard_impl, normalize_entity_query, NormalizedEntityRequest,
 };
-use entity::{local_distribution, owned_keys, STAT_ROW_SELECT};
 pub(crate) use gateway_overlay::refresh_query_snapshot;
 pub(crate) use ledger::QueryLedger;
 pub(crate) use ledger_export::{
@@ -48,26 +48,26 @@ pub(crate) use query::{
     cache_split_is_proven, effective_tokens, EntityDashboardQuery, LocalStatsQuery, StatRow,
     UsageDetailsQuery, CUSTOM_RANGE_CLOUD_UNSUPPORTED,
 };
+use stats::get_local_stats_v2_snapshot_with_entity_at;
 pub(crate) use stats::{
     get_local_stats_v2_impl, get_local_stats_v2_snapshot_at, get_stats_impl, get_stats_impl_at,
 };
-use stats::{
-    get_local_stats_v2_snapshot_with_entity_at, get_local_stats_v2_snapshot_with_entity_at_mode,
-    SummaryAccumulator,
-};
 use stats_model::{
-    days_in_month, local_storage_time, midnight, resolve_wall_time, storage_boundary,
-    storage_timestamp, timestamp_in_timezone, BoundarySide,
+    days_in_month, local_storage_time, resolve_wall_time, storage_boundary, storage_timestamp,
+    timestamp_in_timezone, BoundarySide,
 };
 pub(crate) use stats_model::{
     entity_json, query_bounds, rows_in_timezone, singular_compat_value, ComparisonBucket,
-    ComparisonWindow, NormalizedStatsQuery, QueryBounds, StatsRange, StatsScope,
+    ComparisonWindow, NormalizedStatsQuery, QueryBounds, StatsScope,
 };
 pub(crate) use stats_rows::{
     aggregate_context_composition, aggregate_provider_split, append_stats_filters_with_entity,
     local_token_history, map_stat_row, read_local_rows_on,
 };
-use stats_rows::{aggregate_rows_for_window, read_local_rows_filtered};
+use stats_rows::{
+    aggregate_rows_for_window, local_distribution, read_local_rows_filtered, SummaryAccumulator,
+    STAT_ROW_SELECT,
+};
 
 #[cfg(test)]
 use behavior::{

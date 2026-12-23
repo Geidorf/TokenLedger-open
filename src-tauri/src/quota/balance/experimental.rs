@@ -449,11 +449,7 @@ fn finalize_with_last_good(
         .as_deref()
         .unwrap_or("source_temporarily_unavailable");
     match read_last_good(app_data_dir, &file_name, &envelope.provider_id, now) {
-        Some(last_good) => {
-            let mut stale = stale_from_last_good(&last_good, reason, now);
-            stale.action = None;
-            stale
-        }
+        Some(last_good) => stale_from_last_good(&last_good, reason, None, now),
         None => envelope,
     }
 }

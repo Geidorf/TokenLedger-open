@@ -5,100 +5,14 @@ use serde_json::{json, Value};
 use crate::app_paths::AppContext;
 use crate::db;
 use crate::pricing::load_prices;
-use crate::pricing::CacheSavingsParts;
 use crate::stats_query::NormalizedEntitySelector;
-use crate::usage::price_memo::{PriceMemo, RowPrice};
+use crate::usage::price_memo::PriceMemo;
 use crate::usage::{
     aggregate_context_composition, aggregate_provider_split, aggregate_rows_for_window,
-    effective_tokens, entity_json, gateway_overlay, query_bounds, read_local_rows_on,
-    rows_in_timezone, singular_compat_value, storage_timestamp, ComparisonBucket, ComparisonWindow,
-    DayStart, LocalStatsQuery, NormalizedStatsQuery, QueryBounds, QueryLedger, StatRow,
+    entity_json, gateway_overlay, query_bounds, read_local_rows_on, rows_in_timezone,
+    singular_compat_value, storage_timestamp, ComparisonBucket, ComparisonWindow, DayStart,
+    LocalStatsQuery, NormalizedStatsQuery, QueryBounds, QueryLedger, StatRow, SummaryAccumulator,
 };
-
-#[derive(Debug, Clone)]
-pub(super) struct SummaryAccumulator {
-    pub(super) input: i64,
-    pub(super) output: i64,
-    pub(super) cached: i64,
-    pub(super) cache_read: i64,
-    pub(super) cache_write: i64,
-    /// 缓存读取节省（即 `cacheSavedUsd`）、写入溢价与兜底计数（T10.183）。
-    cache_savings: CacheSavingsParts,
-    pub(super) cost: f64,
-    pub(super) requests: i64,
-    pub(super) cache_split_proven: bool,
-}
-
-impl Default for SummaryAccumulator {
-    fn default() -> Self {
-        Self {
-            input: 0,
-            output: 0,
-            cached: 0,
-            cache_read: 0,
-            cache_write: 0,
-            cache_savings: CacheSavingsParts::default(),
-            cost: 0.0,
-            requests: 0,
-            cache_split_proven: true,
-        }
-    }
-}
-
-impl SummaryAccumulator {
-    /// `price` 来自本次调用的 `PriceMemo::row_price`，与逐行 `estimate_cost` /
-    /// `estimate_cache_savings_parts` 结果逐位一致（T10.167、T10.183）。
-    pub(super) fn add_row(&mut self, row: &StatRow, price: RowPrice) {
-        self.input += row.input_tokens;
-        self.output += row.output_tokens;
-        self.cached += row.cached_tokens;
-        self.cache_read += row.cache_read_tokens();
-        self.cache_write += row.cache_write_tokens;
-        self.cache_savings.add(price.cache);
-        self.cache_split_proven &= row.cache_split_is_proven();
-        self.cost += price.cost;
-        self.requests += 1;
-    }
-
-    pub(super) fn effective_tokens(&self) -> i64 {
-        effective_tokens(self.input, self.output)
-    }
-
-    pub(super) fn as_json(&self) -> Value {
-        let effective = self.effective_tokens();
-        let average = if self.requests > 0 {
-            (effective as f64 / self.requests as f64).round() as i64
-        } else {
-            0
-        };
-        let mut summary = json!({
-            "totalTokens": effective,
-            "inputTokens": self.input,
-            "outputTokens": self.output,
-            "cachedTokens": self.cached,
-            "totalCost": self.cost,
-            "totalRequests": self.requests,
-            "avgTokensPerReq": average
-        });
-        if self.cache_split_proven {
-            let object = summary
-                .as_object_mut()
-                .expect("summary accumulator JSON is an object");
-            object.insert("cacheReadTokens".to_string(), json!(self.cache_read));
-            object.insert("cacheWriteTokens".to_string(), json!(self.cache_write));
-            object.insert(
-                "cacheSavedUsd".to_string(),
-                json!(self.cache_savings.read_saved),
-            );
-            // 契约 §2.4：与读写拆分同一门槛，缺失即不可得（T10.183）。
-            object.insert(
-                "cacheSavings".to_string(),
-                self.cache_savings.local_prices_json(),
-            );
-        }
-        summary
-    }
-}
 
 pub(super) fn comparison_period(
     rows: &[StatRow],
@@ -448,6 +362,21 @@ pub(super) fn get_local_stats_v2_snapshot_with_entity_at_mode(
         prices,
         zoned_now,
     })
+}
+
+impl QueryLedger {
+    pub(crate) fn stats(
+        &self,
+        app: &AppContext,
+        query: LocalStatsQuery,
+        now: DateTime<Local>,
+    ) -> Result<Value, String> {
+        let query = NormalizedStatsQuery::from_query(query)?;
+        Ok(
+            get_local_stats_v2_snapshot_with_entity_at_mode(app, query, None, now, Some(self))?
+                .stats,
+        )
+    }
 }
 
 pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Result<Value, String> {

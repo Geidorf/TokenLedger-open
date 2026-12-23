@@ -18,13 +18,19 @@ use super::custom::{
     remove_legacy_endpoint_snapshots, same_endpoint_origin, RESPONSE_SCHEMA_VERIFIED,
     STALE_AFTER_SECONDS,
 };
+use super::envelopes::codex_error;
 use super::http::{get_json, RateLimitSignal};
 use super::types::{
-    QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope, QuotaSource, QuotaStatus,
-    QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
+    QuotaAction, QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope, QuotaSource,
+    QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
 };
 use super::{finalize_with_persisted_last_good, format_timestamp, remove_persisted_snapshot};
 use crate::settings::CustomQuotaEndpointConfig;
+
+/// 公司端点没有自己的动作，沿用 Codex 的「检查设置」。
+pub(super) fn custom_stale_action(reason_code: &str) -> Option<QuotaAction> {
+    codex_error(reason_code).action
+}
 
 fn error_envelope(
     config: &CustomQuotaEndpointConfig,
@@ -339,6 +345,7 @@ where
                     &last_good_file_name(&config),
                     &provider,
                     envelope,
+                    custom_stale_action,
                     Utc::now(),
                 )
             } else {

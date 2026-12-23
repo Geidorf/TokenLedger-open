@@ -1672,7 +1672,7 @@ const PLACEMENT_SAMPLES = {
   'rust-scan-tool-switch': { bad: [`${RS}/scanner/runner.rs`, 'if is_tool_enabled("codex") {}'], good: [`${RS}/scanner/runner.rs`, 'if is_tool_enabled(tool.id) {}'] },
   'rust-pricing-tool-list': { bad: [`${RS}/pricing/feed.rs`, '"WHERE tool IN (\'codex\')"'], good: [`${RS}/pricing/feed.rs`, 'format!("WHERE tool IN ({list})")'] },
   'rust-quota-provider-arm': { bad: [`${RS}/quota/mod.rs`, 'match id { CODEX_PROVIDER_ID | CLAUDE_PROVIDER_ID => 1, _ => 2 }'], good: [`${RS}/quota/mod.rs`, 'provider_id: CODEX_PROVIDER_ID,'] },
-  'rust-glob-reexport-quota': { bad: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::*;'], good: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::run;'] },
+  'rust-glob-reexport': { bad: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::*;'], good: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::run;'] },
   'rust-cloud-client': { bad: [`${RS}/quota_sync/upload.rs`, 'reqwest::Client::new()'], good: [`${RS}/pricing/feed.rs`, 'reqwest::Client::builder()'] },
   'rust-cloud-apikey': { bad: [`${RS}/budget/publish.rs`, '.header("apikey", key)'], good: [`${RS}/gateway/agent_config/preview.rs`, '["apikey"]'] },
   'rust-day-rollover': { bad: [`${RS}/budget.rs`, 'let hour = load_settings(app).day_rollover_hour;'], good: [`${RS}/budget.rs`, 'DayStart::from_hour(cfg.day_rollover_hour);\nmod x {\n    #[cfg(test)]\n    fn t() { AppSettings { day_rollover_hour: 4 } }\n}'] },

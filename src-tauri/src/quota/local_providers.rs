@@ -18,15 +18,15 @@ use super::claude::{
     merge_claude_provider_envelopes,
 };
 use super::claude_usage_text::ClaudeNativeFailure;
+use super::codex_common::ScanFailure;
 use super::codex_launch::configured_codex_home;
-use super::codex_sessions::ScanFailure;
 use super::envelopes::{codex_authorization_required, codex_error};
 use super::persisted_envelope::finalize_with_persisted_last_good;
-use super::types::{QuotaAction, QuotaProviderEnvelope, QuotaStatus, QuotaWindowStatus};
+use super::types::{QuotaAction, QuotaProviderEnvelope};
 use super::{
-    balance, format_timestamp, persistence_guard, quota_coordinator, remove_persisted_snapshot,
-    ANTIGRAVITY_LAST_GOOD_FILE, ANTIGRAVITY_PROVIDER_ID, CLAUDE_LAST_GOOD_FILE, CLAUDE_PROVIDER_ID,
-    CLAUDE_STATUSLINE_FILE, CODEX_LAST_GOOD_FILE, CODEX_PROVIDER_ID,
+    persistence_guard, quota_coordinator, remove_persisted_snapshot, ANTIGRAVITY_LAST_GOOD_FILE,
+    ANTIGRAVITY_PROVIDER_ID, CLAUDE_LAST_GOOD_FILE, CLAUDE_PROVIDER_ID, CLAUDE_STATUSLINE_FILE,
+    CODEX_LAST_GOOD_FILE, CODEX_PROVIDER_ID,
 };
 use crate::settings::AppSettings;
 
@@ -71,7 +71,14 @@ impl LocalProvider {
         envelope: QuotaProviderEnvelope,
         now: DateTime<Utc>,
     ) -> QuotaProviderEnvelope {
-        finalize_with_persisted_last_good(app_data_dir, self.last_good_file, self.id, envelope, now)
+        finalize_with_persisted_last_good(
+            app_data_dir,
+            self.last_good_file,
+            self.id,
+            envelope,
+            self.stale_action,
+            now,
+        )
     }
 }
 
@@ -128,29 +135,6 @@ pub(super) fn local_provider(provider_id: &str) -> Option<&'static LocalProvider
     LOCAL_PROVIDERS
         .into_iter()
         .find(|provider| provider.id == provider_id)
-}
-
-/// 刚读取失败时改用上一次的好观测：窗口原样保留，状态、原因与动作换成「陈旧」。
-pub(super) fn stale_from_last_good(
-    last_good: &QuotaProviderEnvelope,
-    reason_code: &str,
-    fetched_at: DateTime<Utc>,
-) -> QuotaProviderEnvelope {
-    let mut envelope = last_good.clone();
-    let fetched_at = format_timestamp(fetched_at);
-    envelope.status = QuotaStatus::Stale;
-    envelope.reason_code = Some(reason_code.to_string());
-    envelope.action = match local_provider(&envelope.provider_id) {
-        Some(provider) => (provider.stale_action)(reason_code),
-        None if balance::is_balance_provider_id(&envelope.provider_id) => None,
-        None => codex_error(reason_code).action,
-    };
-    for window in &mut envelope.windows {
-        window.status = QuotaWindowStatus::Stale;
-        window.fetched_at.clone_from(&fetched_at);
-        window.reason_code = Some(reason_code.to_string());
-    }
-    envelope
 }
 
 /// 该来源是否被用户授权；不是内置本机来源时返回 `None`。

@@ -6,7 +6,9 @@ use serde_json::{json, Value};
 use crate::app_paths::AppContext;
 use crate::db;
 use crate::pricing::load_prices;
-use crate::stats_query::{ascii_trim, NormalizedEntitySelector, MAX_CURSOR_BYTES};
+use crate::stats_query::{
+    ascii_trim, fingerprint_json, NormalizedEntitySelector, MAX_CURSOR_BYTES,
+};
 use crate::usage::price_memo::PriceMemo;
 use crate::usage::{
     append_stats_filters_with_entity, entity_json, gateway_overlay, map_stat_row, query_bounds,
@@ -43,14 +45,30 @@ fn decode_hex(value: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
+/// 游标只在同一个时间窗里有效：起始时刻被改、或翻页途中跨过零点，窗口起点会移动，
+/// 接着翻就会把两天的记录混在一起或提前结束。所以指纹除查询条件外还包含窗口起点；
+/// 终点是「现在」，每页都在变，新增的行只会出现在已翻过的前面，不参与。
+fn cursor_fingerprint(
+    query: &NormalizedStatsQuery,
+    entity: Option<&NormalizedEntitySelector>,
+    bounds: &QueryBounds,
+) -> String {
+    let query_fingerprint = query.fingerprint(entity);
+    match &bounds.current_start {
+        Some(start) => fingerprint_json(&json!([query_fingerprint, start.to_rfc3339()])),
+        None => query_fingerprint,
+    }
+}
+
 pub(super) fn encode_detail_cursor(
     row: &StatRow,
     query: &NormalizedStatsQuery,
     entity: Option<&NormalizedEntitySelector>,
+    bounds: &QueryBounds,
 ) -> String {
     format!(
         "v2.{}.{}.{}",
-        query.fingerprint(entity),
+        cursor_fingerprint(query, entity, bounds),
         crate::stable_hash::hex(row.timestamp.as_bytes()),
         row.id
     )
@@ -60,6 +78,7 @@ pub(super) fn decode_detail_cursor(
     value: &str,
     query: &NormalizedStatsQuery,
     entity: Option<&NormalizedEntitySelector>,
+    bounds: &QueryBounds,
 ) -> Result<DetailCursor, String> {
     if value.len() > MAX_CURSOR_BYTES {
         return Err("detail cursor is too long".to_string());
@@ -71,7 +90,7 @@ pub(super) fn decode_detail_cursor(
     let fingerprint = parts
         .next()
         .ok_or_else(|| "detail cursor is missing query fingerprint".to_string())?;
-    if fingerprint != query.fingerprint(entity) {
+    if fingerprint != cursor_fingerprint(query, entity, bounds) {
         return Err("detail cursor query fingerprint does not match".to_string());
     }
     let timestamp_hex = parts
@@ -343,13 +362,13 @@ pub(super) fn get_usage_details_normalized_at(
     now: DateTime<Local>,
 ) -> Result<Value, String> {
     let limit = requested_limit.clamp(1, 100);
+    let zoned_now = now.with_timezone(&query.tz);
+    let bounds = query_bounds(query.range, zoned_now, DayStart::from_settings(app))?;
     let cursor = raw_cursor
         .map(ascii_trim)
         .filter(|value| !value.is_empty())
-        .map(|value| decode_detail_cursor(value, &query, entity))
+        .map(|value| decode_detail_cursor(value, &query, entity, &bounds))
         .transpose()?;
-    let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now, DayStart::from_settings(app))?;
     let db_path = app.db_path();
     db::init_db(&db_path).map_err(|e| e.to_string())?;
     let prices = load_prices(app);
@@ -397,7 +416,7 @@ pub(super) fn get_usage_details_normalized_at(
     let next_cursor = has_more
         .then(|| {
             rows.last()
-                .map(|row| encode_detail_cursor(row, &query, entity))
+                .map(|row| encode_detail_cursor(row, &query, entity, &bounds))
         })
         .flatten();
     let mut memo = PriceMemo::new(&prices);

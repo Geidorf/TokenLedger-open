@@ -860,13 +860,13 @@ fn get_usage_details_normalized_at(
     now: DateTime<Local>,
 ) -> Result<Value, String> {
     let limit = requested_limit.clamp(1, 100);
+    let zoned_now = now.with_timezone(&query.tz);
+    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
     let cursor = raw_cursor
         .map(ascii_trim)
         .filter(|value| !value.is_empty())
-        .map(|value| decode_detail_cursor(value, &query, entity))
+        .map(|value| decode_detail_cursor(value, &query, entity, &bounds))
         .transpose()?;
-    let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
     let db_path = app.db_path();
     db::init_db(&db_path).map_err(|e| e.to_string())?;
     let prices = load_prices(app);
@@ -901,7 +901,7 @@ fn get_usage_details_normalized_at(
     let next_cursor = has_more
         .then(|| {
             rows.last()
-                .map(|row| encode_detail_cursor(row, &query, entity))
+                .map(|row| encode_detail_cursor(row, &query, entity, &bounds))
         })
         .flatten();
     let items: Vec<Value> = rows

@@ -10,10 +10,10 @@ use crate::stats_query::{normalize_filters, EntityKind, NormalizedEntitySelector
 use crate::usage::price_memo::PriceMemo;
 use crate::usage::{
     append_stats_filters_with_entity, effective_tokens, gateway_overlay,
-    get_local_stats_v2_snapshot_with_entity_at, get_usage_details_normalized_at, midnight,
-    resolve_wall_time, storage_timestamp, timestamp_in_timezone, BoundarySide,
-    EntityDashboardQuery, LocalStatsQuery, NormalizedStatsQuery, QueryBounds, StatRow, StatsScope,
-    SummaryAccumulator,
+    get_local_stats_v2_snapshot_with_entity_at, get_usage_details_normalized_at,
+    local_distribution, midnight, resolve_wall_time, storage_timestamp, timestamp_in_timezone,
+    BoundarySide, EntityDashboardQuery, LocalStatsQuery, NormalizedStatsQuery, QueryBounds,
+    StatRow, StatsScope, SummaryAccumulator,
 };
 
 #[derive(Debug, Clone)]
@@ -123,68 +123,6 @@ pub(crate) struct LocalEntityMetrics {
     pub(crate) heatmap: Value,
     pub(crate) peak: Value,
     pub(crate) activity: Value,
-}
-
-pub(super) fn sort_entity_distribution(items: &mut [Value]) {
-    items.sort_by(|left, right| {
-        let left_tokens = left.get("tokens").and_then(Value::as_i64).unwrap_or(0);
-        let right_tokens = right.get("tokens").and_then(Value::as_i64).unwrap_or(0);
-        right_tokens.cmp(&left_tokens).then_with(|| {
-            left.get("value")
-                .and_then(Value::as_str)
-                .cmp(&right.get("value").and_then(Value::as_str))
-        })
-    });
-}
-
-/// 聚合时用借用的键，出结果前再转成分布函数需要的 `String` 键（条目数很少）。
-pub(super) fn owned_keys(
-    source: HashMap<&str, SummaryAccumulator>,
-) -> HashMap<String, SummaryAccumulator> {
-    source
-        .into_iter()
-        .map(|(key, summary)| (key.to_string(), summary))
-        .collect()
-}
-
-/// 一维实体分布（工具 / 模型 / 设备…）的统一形状。
-///
-/// 此前有两个函数 `local_token_distribution` 与 `local_machine_distribution`，
-/// 除了 `.expect()` 里那句 panic 文案外**逐字相同**。分布形状不随维度变化，
-/// 维度只体现在调用方给的键上，所以这里只需要一个实现。
-/// 明细行查询的列清单——也是 SQL 与 `map_stat_row` 之间的契约。
-///
-/// 这份清单此前在两处查询里逐字重复。加一个列而只改一处，另一处会静默少读一个字段，
-/// 而 `map_stat_row` 的索引是按顺序取的，错位不会编译失败。
-pub(super) const STAT_ROW_SELECT: &str = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
-     cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
-     FROM token_logs WHERE 1 = 1";
-
-pub(super) fn local_distribution(source: HashMap<String, SummaryAccumulator>) -> Vec<Value> {
-    let mut items = source
-        .into_iter()
-        .map(|(value, summary)| {
-            let mut item = json!({
-                "value": value,
-                "tokens": summary.effective_tokens(),
-                "inputTokens": summary.input,
-                "outputTokens": summary.output,
-                "cachedTokens": summary.cached,
-                "requests": summary.requests,
-                "cost": summary.cost
-            });
-            // 刚构造出来的对象字面量一定是对象：用 `if let` 而不是 `expect`，
-            // 这样这里没有一条「不可能发生但要写文案」的分支。
-            if summary.cache_split_proven {
-                if let Some(object) = item.as_object_mut() {
-                    object.insert("cacheWriteTokens".to_string(), json!(summary.cache_write));
-                }
-            }
-            item
-        })
-        .collect::<Vec<_>>();
-    sort_entity_distribution(&mut items);
-    items
 }
 
 pub(super) fn query_local_entity_heatmap(
@@ -324,9 +262,9 @@ pub(crate) fn build_local_entity_metrics(
 
     LocalEntityMetrics {
         composition: json!({
-            "tools": local_distribution(owned_keys(tools)),
-            "models": local_distribution(owned_keys(models)),
-            "machines": local_distribution(owned_keys(machines))
+            "tools": local_distribution(tools),
+            "models": local_distribution(models),
+            "machines": local_distribution(machines)
         }),
         heatmap,
         peak,

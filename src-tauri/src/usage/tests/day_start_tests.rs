@@ -70,6 +70,78 @@ fn details_list_the_same_day_as_the_overview() {
     assert_eq!(details["filteredSummary"]["totalTokens"], 200);
 }
 
+fn details_page(
+    app: &AppContext,
+    range: &str,
+    cursor: Option<&str>,
+    now: DateTime<Local>,
+) -> Result<Value, String> {
+    get_usage_details_impl_at(
+        app,
+        UsageDetailsQuery {
+            range: range.into(),
+            timezone: "local".into(),
+            cursor: cursor.map(str::to_string),
+            limit: Some(1),
+            ..Default::default()
+        },
+        now,
+    )
+}
+
+fn next_cursor(page: &Value) -> &str {
+    page["nextCursor"].as_str().expect("page has a next cursor")
+}
+
+fn save_day_start(app: &AppContext, hour: u8) {
+    let settings = AppSettings {
+        day_rollover_hour: hour,
+        ..Default::default()
+    };
+    save_settings_file(app, &settings).expect("save settings");
+}
+
+#[test]
+fn changing_the_day_start_between_pages_invalidates_the_cursor() {
+    let app = app_starting_at_four("day_start_cursor_setting", &AROUND_MIDNIGHT);
+    let now = at(2026, 10, 20, 2);
+    for range in ["today", "week"] {
+        save_day_start(&app, 4);
+        let first = details_page(&app, range, None, now).unwrap();
+        let second = details_page(&app, range, Some(next_cursor(&first)), now).unwrap();
+        assert_eq!(second["items"].as_array().unwrap().len(), 1);
+        save_day_start(&app, 0);
+        let error = details_page(&app, range, Some(next_cursor(&first)), now).unwrap_err();
+        assert!(error.contains("does not match"), "{range}: {error}");
+    }
+}
+
+#[test]
+fn a_new_day_between_pages_invalidates_todays_cursor() {
+    let app = app_starting_at_four("day_start_cursor_midnight", &AROUND_MIDNIGHT);
+    save_day_start(&app, 0);
+    let evening = at(2026, 10, 19, 23);
+    let first = details_page(&app, "today", None, evening).unwrap();
+    let cursor = next_cursor(&first);
+    assert!(details_page(&app, "today", Some(cursor), evening).is_ok());
+    assert!(details_page(&app, "today", Some(cursor), at(2026, 10, 20, 0)).is_err());
+}
+
+#[test]
+fn month_cursor_survives_a_day_start_change_and_a_new_day() {
+    let app = app_starting_at_four("day_start_cursor_month", &AROUND_MIDNIGHT);
+    let first = details_page(&app, "month", None, at(2026, 10, 20, 2)).unwrap();
+    save_day_start(&app, 0);
+    let second = details_page(
+        &app,
+        "month",
+        Some(next_cursor(&first)),
+        at(2026, 10, 21, 1),
+    )
+    .unwrap();
+    assert_eq!(second["items"].as_array().unwrap().len(), 1);
+}
+
 #[test]
 fn export_by_range_uses_the_same_window_as_the_overview() {
     let app = app_starting_at_four("day_start_export", &AROUND_MIDNIGHT);

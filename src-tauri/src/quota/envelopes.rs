@@ -13,7 +13,8 @@
 use chrono::{DateTime, Utc};
 
 use super::codex_app_server::AppServerObservation;
-use super::codex_sessions::{valid_codex_reset_time, NormalizedEvent, NormalizedWindow};
+use super::codex_common::NormalizedWindow;
+use super::codex_sessions::{valid_codex_reset_time, NormalizedEvent};
 use super::types::{
     QuotaAction, QuotaActionKind, QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope,
     QuotaSource, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,

@@ -11,7 +11,96 @@
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 
 use crate::app_paths::AppContext;
-use crate::usage::{midnight, StatsRange};
+use crate::usage::MAX_CUSTOM_RANGE_DAYS;
+
+pub(super) fn midnight(date: NaiveDate) -> NaiveDateTime {
+    date.and_hms_opt(0, 0, 0).expect("midnight is valid")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StatsRange {
+    Today,
+    Week,
+    Month,
+    Year,
+    All,
+    /// 用户指定的本地日期闭区间（复盘报表，T10.108）；同期对比取紧邻的上一段等长区间。
+    Custom {
+        start: NaiveDate,
+        end: NaiveDate,
+    },
+}
+
+impl StatsRange {
+    pub(crate) fn parse_with_bounds(
+        value: &str,
+        start: Option<&str>,
+        end: Option<&str>,
+    ) -> Result<Self, String> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "today" => Ok(Self::Today),
+            "week" => Ok(Self::Week),
+            "month" => Ok(Self::Month),
+            "year" => Ok(Self::Year),
+            "all" => Ok(Self::All),
+            "custom" => {
+                let parse_date = |label: &str, raw: Option<&str>| -> Result<NaiveDate, String> {
+                    let raw = raw
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .ok_or_else(|| format!("custom range requires {label} as YYYY-MM-DD"))?;
+                    NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| {
+                        format!("invalid custom range {label} '{raw}'; expected YYYY-MM-DD")
+                    })
+                };
+                let start = parse_date("start", start)?;
+                let end = parse_date("end", end)?;
+                if end < start {
+                    return Err(format!("custom range end {end} is before start {start}"));
+                }
+                let span_days = (end - start).num_days() + 1;
+                if span_days > MAX_CUSTOM_RANGE_DAYS {
+                    return Err(format!(
+                        "custom range spans {span_days} days; the maximum is {MAX_CUSTOM_RANGE_DAYS}"
+                    ));
+                }
+                Ok(Self::Custom { start, end })
+            }
+            _ => Err(format!(
+                "invalid range '{}'; expected today, week, month, year, all, or custom",
+                value
+            )),
+        }
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Today => "today",
+            Self::Week => "week",
+            Self::Month => "month",
+            Self::Year => "year",
+            Self::All => "all",
+            Self::Custom { .. } => "custom",
+        }
+    }
+
+    /// 自定义范围的本地日期闭区间；预设范围返回 None。
+    pub(crate) fn custom_bounds(self) -> Option<(NaiveDate, NaiveDate)> {
+        match self {
+            Self::Custom { start, end } => Some((start, end)),
+            _ => None,
+        }
+    }
+
+    /// 单日（今日或自定义单日）用小时桶，其余用日桶或月桶。
+    pub(crate) fn uses_hour_buckets(self) -> bool {
+        match self {
+            Self::Today => true,
+            Self::Custom { start, end } => start == end,
+            _ => false,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct DayStart {

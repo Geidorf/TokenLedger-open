@@ -70,10 +70,14 @@ pub(crate) async fn get_cloud_stats_for_query_impl(
 }
 
 /// v2 RPC 直接汇总 `token_logs`，读到的就是当前数据；服务端却把物化视图的全局刷新进度写进
-/// `meta.stale`，别的账号上传也会让它变成 true。只有 v1 真的读物化视图，才沿用服务端的值。
+/// `meta.stale` 与 `meta.lastRefreshedAt`，别的账号上传也会影响它们。只有 v1 真的读物化视图，才沿用
+/// 服务端的值；v2 与本机统计一样把刷新时间留空，读者自会改用 `generatedAt`。
 fn mark_live_aggregate(dashboard: &mut Value) {
     if let Some(stale) = dashboard.pointer_mut("/meta/stale") {
         *stale = Value::Bool(false);
+    }
+    if let Some(refreshed_at) = dashboard.pointer_mut("/meta/lastRefreshedAt") {
+        *refreshed_at = Value::Null;
     }
 }
 

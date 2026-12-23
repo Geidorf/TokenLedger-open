@@ -72,17 +72,9 @@ fn stale_action_follows_the_source_of_the_envelope() {
             "antigravity_native_timeout",
             Some(("quota.action.reviewAntigravityLocal", "antigravity-local")),
         ),
-        ("balance-deepseek", "rate_limited", None),
-        // 公司端点没有自己的动作，沿用 Codex 的「检查设置」。
-        (
-            "company-openapi-demo",
-            "rate_limited",
-            Some(("quota.action.reviewCodexLocal", "codex-local")),
-        ),
     ] {
-        let mut last_good = codex_error("source_not_found");
-        last_good.provider_id = provider_id.to_string();
-        let action = stale_from_last_good(&last_good, reason_code, Utc::now()).action;
+        let provider = local_provider(provider_id).expect("local provider");
+        let action = (provider.stale_action)(reason_code);
         assert_eq!(
             action
                 .as_ref()
@@ -93,12 +85,17 @@ fn stale_action_follows_the_source_of_the_envelope() {
         assert!(action.is_none_or(|action| action.kind == QuotaActionKind::OpenSettings));
     }
     let bridge_reason = FallbackCliFailure::Timeout.reason_code();
-    let mut last_good = codex_error("source_not_found");
-    last_good.provider_id = CLAUDE_PROVIDER_ID.to_string();
     assert_eq!(
-        stale_from_last_good(&last_good, bridge_reason, Utc::now()).action,
+        (CLAUDE.stale_action)(bridge_reason),
         claude_fallback_cli_error(bridge_reason).action
     );
+}
+
+#[test]
+fn company_endpoint_falls_back_to_the_codex_settings_action() {
+    let action = custom_response::custom_stale_action("rate_limited").expect("settings action");
+    assert_eq!(action.label_key, "quota.action.reviewCodexLocal");
+    assert_eq!(action.value, "codex-local");
 }
 
 #[test]

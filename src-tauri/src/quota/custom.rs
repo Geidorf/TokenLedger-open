@@ -19,9 +19,9 @@ use sha2::{Digest, Sha256};
 use crate::app_paths::AppContext;
 use crate::settings::{self, CustomQuotaEndpointConfig};
 
+use super::provider_ids::{config_id_from_provider_id, valid_config_id, CUSTOM_PROVIDER_PREFIX};
 use super::{remove_persisted_snapshot, QuotaCapability, QuotaProviderEnvelope, QuotaStatus};
 
-pub(crate) const PROVIDER_PREFIX: &str = "company-openapi-";
 pub(super) const KEYRING_SERVICE: &str = "com.jeidorf.tokenledger.custom-quota";
 pub(super) const KEYRING_ACCOUNT_PREFIX: &str = "api-key:";
 pub(super) const BOUND_KEY_PREFIX: &str = "tokenledger-custom-quota-key:v1:";
@@ -92,19 +92,7 @@ pub(super) fn default_enabled() -> bool {
 }
 
 pub(crate) fn provider_id(config_id: &str) -> String {
-    format!("{PROVIDER_PREFIX}{config_id}")
-}
-
-pub(crate) fn config_id_from_provider_id(value: &str) -> Option<&str> {
-    let id = value.strip_prefix(PROVIDER_PREFIX)?;
-    valid_config_id(id).then_some(id)
-}
-
-pub(super) fn valid_config_id(value: &str) -> bool {
-    (8..=32).contains(&value.len())
-        && value
-            .chars()
-            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit())
+    format!("{CUSTOM_PROVIDER_PREFIX}{config_id}")
 }
 
 pub(super) fn generate_config_id(name: &str, url: &str) -> String {
