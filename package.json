@@ -66,7 +66,7 @@
     "check": "node scripts/run-checks.mjs",
     "check:release": "node scripts/run-release-checks.mjs",
     "test:release-manifest": "node --test scripts/release-manifest.test.mjs",
-    "test:release-security": "node --test scripts/supabase-client-key.test.mjs scripts/production-migration-evidence.test.mjs scripts/find-private-android-release-run.test.mjs scripts/verify-android-upgrade-artifacts.test.mjs scripts/m10-public-rc-exit.test.mjs scripts/release-lineage.test.mjs scripts/run-supabase-release-gate.test.mjs scripts/check-docs.test.mjs scripts/archive-tasks.test.mjs scripts/check-required-gates.test.mjs",
+    "test:release-security": "node --test scripts/find-jdk.test.mjs scripts/parse-flag-pairs.test.mjs scripts/supabase-project.test.mjs scripts/supabase-client-key.test.mjs scripts/production-migration-evidence.test.mjs scripts/find-private-android-release-run.test.mjs scripts/verify-android-upgrade-artifacts.test.mjs scripts/m10-public-rc-exit.test.mjs scripts/release-lineage.test.mjs scripts/run-supabase-release-gate.test.mjs scripts/check-docs.test.mjs scripts/archive-tasks.test.mjs scripts/check-required-gates.test.mjs",
     "supabase:verify:release": "node scripts/run-supabase-release-gate.mjs",
     "release:manifest": "node scripts/release-manifest.mjs",
     "release:preflight": "node scripts/check-public-rc-readiness.mjs",

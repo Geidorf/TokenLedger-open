@@ -66,7 +66,7 @@ function prefersLightScheme(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: light)').matches;
 }
 
-export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
+function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   const [mode] = useState<WidgetMode>(() => modeProp ?? readWidgetMode());
   const [config, setConfig] = useState<WidgetConfig>(() => ({ ...DEFAULT_WIDGET_CONFIG }));
   const [configReady, setConfigReady] = useState(false);

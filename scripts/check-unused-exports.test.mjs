@@ -116,6 +116,57 @@ test('经 export * 转手的导出，调用方照样算数', () => {
   assert.deepEqual(unused, [{ file: 'src/contracts/cloud.ts', name: 'idle' }]);
 });
 
+test('两个目录里的同名文件各算各的，不互相顶替', () => {
+  const sources = {
+    'src/a/Card.tsx': 'export function Card() {}\nexport default Card;\n',
+    'src/b/Card.tsx': 'export function Card() {}\nexport default Card;\n',
+    'src/App.tsx': "import Page, { Card } from './a/Card';\nPage(Card);\n",
+  };
+  assert.deepEqual(findUnusedExports(sources), [{ file: 'src/b/Card.tsx', name: 'Card' }]);
+  assert.deepEqual(findUnusedDefaultExports(sources), ['src/b/Card.tsx']);
+});
+
+test('引用了这个文件、又有同名局部变量或注释，仍不算用到', () => {
+  const unused = findUnusedExports({
+    'src/a.ts': 'export function used() {}\nexport const total = 1;\n',
+    'src/b.ts': "import { used } from './a';\n// total 见 a.ts\nconst total = used();\nvoid total;\n",
+  });
+  assert.deepEqual(unused, [{ file: 'src/a.ts', name: 'total' }]);
+});
+
+test('经 index 具名转手、改名转手、先导入再导出，都由最终引用者决定', () => {
+  const unused = findUnusedExports({
+    'src/ui/Button.ts': 'export function Button() {}\nexport function Icon() {}\nexport function Link() {}\nexport function Menu() {}\n',
+    'src/ui/index.ts': "import { Link, Menu } from './Button';\nexport { Button, Icon as Glyph } from './Button';\nexport { Link, Menu };\n",
+    'src/App.ts': "import { Glyph, Link } from './ui';\nGlyph(Link);\n",
+  });
+  assert.deepEqual(unused, [
+    { file: 'src/ui/Button.ts', name: 'Button' },
+    { file: 'src/ui/Button.ts', name: 'Menu' },
+    { file: 'src/ui/index.ts', name: 'Button' },
+    { file: 'src/ui/index.ts', name: 'Menu' },
+  ]);
+});
+
+test('命名空间与动态导入只算真正读到的成员，整个传走按全部用到算', () => {
+  const source = 'export function a() {}\nexport function b() {}\n';
+  const unused = findUnusedExports({
+    'src/ns.ts': source,
+    'src/passed.ts': source,
+    'src/awaited.ts': source,
+    'src/then.ts': source,
+    'src/direct.ts': source,
+    'src/App.ts': [
+      "import * as ns from './ns';",
+      "import * as passed from './passed';",
+      'ns.a(passed);',
+      "const load = async () => { const { a } = await import('./awaited'); a(); (await import('./direct')).a(); };",
+      "import('./then').then(({ a }) => a(load));",
+    ].join('\n'),
+  });
+  assert.deepEqual(unused, ['ns', 'awaited', 'then', 'direct'].map((name) => ({ file: `src/${name}.ts`, name: 'b' })));
+});
+
 test('没有组件使用的样式类会被报出来，拼接出来的类名放行', () => {
   const unused = findUnusedClasses({
     'src/index.css': '/* .old-note */\n.card, .gone { width: 1.5px; }\n@media (width > 1px) { .chip-warm { color: red; } }',

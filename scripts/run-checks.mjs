@@ -6,9 +6,9 @@
 // 新增门禁在下面 `checks` 里加一行即可，三处同时生效。
 
 import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { regressionCommand, supabaseRegressions } from './supabase-regressions.mjs';
 import { changedTrackedFiles, snapshot } from './tracked-files.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,56 +18,6 @@ const git = process.platform === 'win32' ? 'git.exe' : 'git';
 // Supabase 本地容器名前缀，与 supabase/README.md「本地验证」章节保持一致
 // （docker exec -i supabase_db_tokenledger psql ...）。
 const SUPABASE_CONTAINER_PREFIX = 'supabase_db_';
-
-// 仅收录 supabase/README.md「本地验证」实际执行的回归文件：
-// - stats_v2_regression.sql：文件内自带 `\set ON_ERROR_STOP on`，无需额外 -v fixture。
-// - custom_date_range_regression.sql：同样自带 ON_ERROR_STOP，无需 fixture。它覆盖
-//   custom 起止边界、DST、跨年以及 T10.119 新增的 dailyCosts 当地日键与可信空集。
-//   该文件随 dailyCosts 一起进仓库，却一直只在 README 里写「需单独执行」，等于
-//   contracts/dashboard-stats-v2.md 的新扩展没有任何自动门禁把关——本轮接进来。
-// - quota_snapshot_v2_regression.sql：需要 -v transport_v2_fixture，取自
-//   fixtures/quota-provider-v1/transport-v2.json（README 用 jq -c 压缩后传入）。
-// supabase/tests/quota_snapshot_regression.sql（v6 历史语义回归）不收录：
-// README 明确注明它「检测到 transport v2 时主动跳过，不作为当前数据库门禁」，
-// 且不在「本地验证」命令列表内；强行把它当失败门禁与文档描述不一致。
-const SUPABASE_REGRESSIONS = [
-  {
-    file: path.join('supabase', 'tests', 'quota_recovery_regression.sql'),
-    fixtureArgs: () => {
-      const fixturePath = path.join(root, 'fixtures', 'quota-provider-v1', 'transport-capacity-v1.json');
-      return ['-v', `capacity_fixture=${JSON.stringify(JSON.parse(fs.readFileSync(fixturePath, 'utf8')))}`];
-    },
-  },
-  {
-    file: path.join('supabase', 'tests', 'quota_snapshot_capacity_regression.sql'),
-    fixtureArgs: () => {
-      const fixturePath = path.join(root, 'fixtures', 'quota-provider-v1', 'transport-capacity-v1.json');
-      return ['-v', `capacity_fixture=${JSON.stringify(JSON.parse(fs.readFileSync(fixturePath, 'utf8')))}`];
-    },
-  },
-  { file: path.join('supabase', 'tests', 'stats_v2_regression.sql') },
-  { file: path.join('supabase', 'tests', 'custom_date_range_regression.sql') },
-  {
-    file: path.join('supabase', 'tests', 'quota_snapshot_v2_regression.sql'),
-    fixtureArgs: () => {
-      const fixturePath = path.join(root, 'fixtures', 'quota-provider-v1', 'transport-v2.json');
-      const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
-      return ['-v', `transport_v2_fixture=${JSON.stringify(fixture)}`];
-    },
-  },
-  {
-    file: path.join('supabase', 'tests', 'quota_snapshot_v3_regression.sql'),
-    fixtureArgs: () => {
-      const read = (name) => JSON.stringify(JSON.parse(
-        fs.readFileSync(path.join(root, 'fixtures', 'quota-provider-v1', name), 'utf8'),
-      ));
-      return [
-        '-v', `transport_v3_fixture=${read('transport-v3.json')}`,
-        '-v', `currency_fixture=${read('currency-v1.json')}`,
-      ];
-    },
-  },
-];
 
 export function selectSupabaseContainer(names, requested) {
   const candidates = names.filter((name) => name.startsWith(SUPABASE_CONTAINER_PREFIX));
@@ -98,21 +48,10 @@ export function detectSupabaseContainer() {
 // 冒烟测试专用：不做 docker 检测，直接返回给定容器名，便于验证执行逻辑本身。
 export function runSupabaseRegressionAgainst(container) {
   console.log(`  容器: ${container}`);
-  for (const regression of SUPABASE_REGRESSIONS) {
-    const absolutePath = path.join(root, regression.file);
-    const sql = fs.readFileSync(absolutePath, 'utf8');
-    const extraArgs = regression.fixtureArgs ? regression.fixtureArgs() : [];
+  for (const regression of supabaseRegressions) {
     console.log(`  -> ${regression.file}`);
-    const result = spawnSync(
-      'docker',
-      ['exec', '-i', container, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', ...extraArgs],
-      {
-        cwd: root,
-        env: process.env,
-        input: sql,
-        stdio: ['pipe', 'inherit', 'inherit'],
-      },
-    );
+    const { args, input } = regressionCommand(root, container, regression);
+    const result = spawnSync('docker', args, { cwd: root, env: process.env, input, stdio: ['pipe', 'inherit', 'inherit'] });
     if (result.error || result.status !== 0) {
       return result;
     }
@@ -172,6 +111,8 @@ export const checks = [
   npmStep('web', 'architecture layering tests', 'test:architecture'),
   npmStep('web', 'workflow run syntax', 'check:workflows'),
   npmStep('web', 'workflow run syntax tests', 'test:workflows'),
+  npmStep('web', 'Android perf probe tests', 'test:android-perf-probe'),
+  nodeStep('web', 'user guide site tests', '--test', 'scripts/build-guide-site.test.mjs'),
   nodeStep('web', 'gate list and SQL container selection tests', '--test', 'scripts/run-checks.test.mjs'),
   npmStep('web', 'hardcoded copy ratchet', 'check:copy'),
   npmStep('web', 'hardcoded copy ratchet tests', 'test:copy'),
@@ -193,6 +134,7 @@ export const checks = [
   npmStep('web', 'release artifact scan tests', 'test:release-artifact'),
   npmStep('web', 'release manifest tests', 'test:release-manifest'),
   npmStep('web', 'release security tests', 'test:release-security'),
+  nodeStep('web', 'unsigned asset upload tests', '--test', 'scripts/upload-unsigned-assets.test.mjs'),
   npmStep('web', 'TypeScript', 'typecheck'),
   // e2e 规格也 import 应用代码：组件签名一变，只有这一步会红。
   npmStep('web', 'e2e TypeScript', 'typecheck:e2e'),

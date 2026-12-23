@@ -106,5 +106,3 @@ export function EChart({ option, className = 'h-full w-full', onEvents, ariaLabe
 
   return <div ref={ref} className={className} role="img" aria-label={ariaLabel} tabIndex={-1} />;
 }
-
-export default EChart;

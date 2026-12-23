@@ -5,6 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { compareReleaseVersions, parseReleaseVersion } from './release-lineage.mjs';
+import { collectFiles } from './collect-files.mjs';
+import { SUPABASE_CLI_VERSION, repositoryMigrationNames } from './supabase-project.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHANNELS = new Set(['internal', 'private-signed', 'public-rc']);
@@ -100,16 +102,6 @@ function sourceSha() {
     cwd: root,
     encoding: 'utf8',
   }).trim();
-}
-
-function migrationHead() {
-  const migrationsDir = path.join(root, 'supabase', 'migrations');
-  const migrations = fs
-    .readdirSync(migrationsDir)
-    .filter((file) => /^[0-9]{14}_[a-z0-9_]+\.sql$/.test(file))
-    .sort();
-  assert(migrations.length > 0, 'No Supabase migrations were found');
-  return migrations.at(-1).replace(/\.sql$/, '');
 }
 
 function normalizeDate(value) {
@@ -425,7 +417,7 @@ function buildManifest({
     ...(previousRelease === undefined ? {} : { previousRelease }),
     sourceSha: commit ?? sourceSha(),
     builtAt: normalizeDate(builtAt),
-    supabaseMigrationHead: migration ?? migrationHead(),
+    supabaseMigrationHead: migration ?? repositoryMigrationNames().at(-1),
     artifacts,
     evidence,
     validationRefs,
@@ -465,35 +457,17 @@ function writeJson(file, value) {
   return absolutePath;
 }
 
-function collectDescriptorFiles(directory) {
-  const result = [];
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    const absolutePath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      result.push(...collectDescriptorFiles(absolutePath));
-    } else if (entry.isFile() && entry.name.endsWith('.artifact.json')) {
-      result.push(absolutePath);
-    }
-  }
-  return result.sort();
-}
+const filesUnder = (directory, accept) => collectFiles(directory, { accept, skipDir: () => false, tolerant: false }).sort();
 
-function collectNamedEvidenceFiles(directory) {
-  const known = new Map([
-    ['production-migration-evidence.json', 'production-migration-history'],
-    ['android-upgrade-evidence.json', 'android-upgrade'],
-  ]);
-  const result = [];
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    const absolutePath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      result.push(...collectNamedEvidenceFiles(absolutePath));
-    } else if (entry.isFile() && known.has(entry.name)) {
-      result.push({ file: absolutePath, kind: known.get(entry.name) });
-    }
-  }
-  return result.sort((left, right) => left.file.localeCompare(right.file));
-}
+const collectDescriptorFiles = (directory) => filesUnder(directory, (name) => name.endsWith('.artifact.json'));
+
+const NAMED_EVIDENCE = new Map([
+  ['production-migration-evidence.json', 'production-migration-history'],
+  ['android-upgrade-evidence.json', 'android-upgrade'],
+]);
+
+const collectNamedEvidenceFiles = (directory) => filesUnder(directory, (name) => NAMED_EVIDENCE.has(name))
+  .map((file) => ({ file, kind: NAMED_EVIDENCE.get(path.basename(file)) }));
 
 function migrationFromProductionEvidence(file, expectedSourceSha, expectedVersion) {
   const value = readJson(file);
@@ -506,7 +480,7 @@ function migrationFromProductionEvidence(file, expectedSourceSha, expectedVersio
   assert(value.exactHistoryMatch === true, 'production migration history was not an exact match');
   assert(value.sourceSha === expectedSourceSha, 'production migration evidence source SHA differs');
   assert(
-    value.supabaseCliVersion === '2.109.1',
+    value.supabaseCliVersion === SUPABASE_CLI_VERSION,
     'production migration evidence was not created by the pinned Supabase CLI',
   );
   assert(

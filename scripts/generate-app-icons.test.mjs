@@ -200,12 +200,11 @@ test('在临时目录重复生成字节稳定且 --check 通过', () => {
     const first = runGenerator(args);
     assert.equal(first.status, 0, first.stderr);
     const once = outputHashes(fixture);
-    const second = runGenerator(args);
-    assert.equal(second.status, 0, second.stderr);
-    assert.deepEqual(outputHashes(fixture), once);
+    // --check 会从头再渲染一遍并逐字节比对，等于第二次生成。
     const check = runGenerator(['--check', ...args]);
     assert.equal(check.status, 0, check.stderr);
     assert.match(check.stdout, /品牌资源与唯一 SVG 源一致/);
+    assert.deepEqual(outputHashes(fixture), once);
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }

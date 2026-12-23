@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
+import { findJdkHome, javaMajorVersion } from './find-jdk.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const androidRoot = path.join(repoRoot, 'apps', 'android');
@@ -16,47 +17,15 @@ if (tasks.length === 0) {
 /** Gradle 8.13 + AGP 支持到 JDK 21；再新的（本机 JAVA_HOME 指着 JDK 24）截图插件会直接拒绝。 */
 const MAX_SUPPORTED_JDK = 21;
 
-/** 读 `release` 文件里的 JAVA_VERSION，拿主版本号；读不到就返回 undefined（当作可用）。 */
-function javaMajorVersion(home) {
-  try {
-    const release = fs.readFileSync(path.join(home, 'release'), 'utf8');
-    const match = /^JAVA_VERSION="?(\d+)/mu.exec(release);
-    return match ? Number(match[1]) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function resolveJavaHome() {
-  if (process.env.JAVA_HOME && fs.existsSync(process.env.JAVA_HOME)) {
-    const major = javaMajorVersion(process.env.JAVA_HOME);
-    if (major === undefined || major <= MAX_SUPPORTED_JDK) {
-      return process.env.JAVA_HOME;
-    }
-    console.warn(
-      `JAVA_HOME 指向 JDK ${major}，Gradle 8.13 与 AGP 只支持到 JDK ${MAX_SUPPORTED_JDK}` +
-        `（截图插件会直接报错）。改用下面探测到的 JDK；要用别的请把 JAVA_HOME 指到 ≤ ${MAX_SUPPORTED_JDK} 的版本。`,
-    );
-  }
-  const candidates = [
-    '/opt/homebrew/opt/openjdk@17',
-    '/opt/homebrew/opt/openjdk',
-    '/usr/local/opt/openjdk@17',
-    '/usr/local/opt/openjdk',
-    // Windows 上系统默认的 java 可能是 JDK 24，Gradle 8.13 + AGP 只支持到 21；
-    // Android Studio 自带的 JBR 版本正好。
-    'C:/Program Files/Android/Android Studio/jbr',
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return undefined;
-}
-
 const env = { ...process.env };
-const javaHome = resolveJavaHome();
+const configuredMajor = process.env.JAVA_HOME && javaMajorVersion(process.env.JAVA_HOME);
+if (configuredMajor > MAX_SUPPORTED_JDK) {
+  console.warn(
+    `JAVA_HOME 指向 JDK ${configuredMajor}，Gradle 8.13 与 AGP 只支持到 JDK ${MAX_SUPPORTED_JDK}` +
+      `（截图插件会直接报错）。改用下面探测到的 JDK；要用别的请把 JAVA_HOME 指到 ≤ ${MAX_SUPPORTED_JDK} 的版本。`,
+  );
+}
+const javaHome = findJdkHome({ max: MAX_SUPPORTED_JDK });
 if (javaHome) {
   env.JAVA_HOME = javaHome;
 }

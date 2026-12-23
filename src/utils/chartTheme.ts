@@ -8,7 +8,7 @@ import { MOTION_CHART_ENTER_MS, MOTION_CHART_UPDATE_MS, prefersReducedMotion } f
  * 色值全部来自 tokens.css 的语义令牌；fallback 只在无 DOM（测试/SSR）时生效。
  */
 
-export function getCssToken(name: string, fallback: string): string {
+function getCssToken(name: string, fallback: string): string {
   if (typeof document === 'undefined') return fallback;
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }

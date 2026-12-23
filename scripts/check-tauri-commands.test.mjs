@@ -7,6 +7,8 @@ import {
   compareCommands,
   declaredCommands,
   KNOWN_UNREGISTERED,
+  readFrontendSources,
+  readRustSources,
   registeredCommands,
   requiredParams,
   missingInvokeParams,
@@ -78,19 +80,9 @@ test('已知例外放行，但例外一旦失效（已注册或不再声明）�
   assert.deepEqual(result.staleExceptions, ['gone', 'later_registered']);
 });
 
-test('真实仓库的声明与注册一一对应（已知例外除外）', async () => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
+test('真实仓库的声明与注册一一对应（已知例外除外）', () => {
   const root = process.cwd();
-  const sources = {};
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const relative = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) { walk(relative); continue; }
-      if (entry.name.endsWith('.rs')) sources[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
-    }
-  };
-  walk('src-tauri/src');
+  const sources = readRustSources(root);
   const result = compareCommands(
     declaredCommands(sources),
     registeredCommands(fs.readFileSync(path.join(root, 'src-tauri/src/lib.rs'), 'utf8')),
@@ -158,25 +150,5 @@ test('invoke 漏传必填参数要报出来；简写属性与可选参数不算�
 
 test('真实仓库的前端 invoke 都传齐了必填参数', () => {
   const root = process.cwd();
-  const rust = {};
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const relative = dir + "/" + entry.name;
-      if (entry.isDirectory()) { walk(relative); continue; }
-      if (!entry.name.endsWith('.rs')) continue;
-      rust[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
-    }
-  };
-  walk('src-tauri/src');
-  const frontend = {};
-  const walkFrontend = (dir) => {
-    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const relative = dir + "/" + entry.name;
-      if (entry.isDirectory()) { walkFrontend(relative); continue; }
-      if (!/\.(ts|tsx)$/u.test(entry.name) || /\.test\./u.test(entry.name)) continue;
-      frontend[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
-    }
-  };
-  walkFrontend('src');
-  assert.deepEqual(missingInvokeParams(frontend, requiredParams(rust)), []);
+  assert.deepEqual(missingInvokeParams(readFrontendSources(root), requiredParams(readRustSources(root))), []);
 });

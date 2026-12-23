@@ -356,9 +356,7 @@ jobs:
           node-version: 22
 
       - name: Install pinned Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: 2.109.1
+        uses: ./.github/actions/setup-supabase
 
       # 门禁只认 checkout 之外的专用项目与端口（见脚本头注释），不能直接 `supabase start`。
       - name: Start isolated Supabase services

@@ -76,25 +76,8 @@ test('同名门禁出现多次时，失败不会被后一次成功掩盖', () =>
   }
 });
 
-test('仓库里的 stats 回归 SQL 必须真的被门禁脚本执行，不能只躺在目录里', () => {
-  // T10.119 随 dailyCosts 一起加了 custom_date_range_regression.sql，却只在
-  // supabase/README.md 里写「需单独执行」：改动路径推导出 supabase-regression，
-  // 但那一步当时并不会跑这个文件，等于新契约扩展没有任何自动门禁把关。
-  const runners = [
-    fs.readFileSync('scripts/run-checks.mjs', 'utf8'),
-    fs.readFileSync('scripts/run-supabase-release-gate.mjs', 'utf8'),
-  ];
-  const wired = [
-    'stats_v2_regression.sql',
-    'custom_date_range_regression.sql',
-    'quota_snapshot_v2_regression.sql',
-    'quota_snapshot_v3_regression.sql',
-  ];
-  for (const runner of runners) {
-    for (const file of wired) {
-      assert.ok(runner.includes(file), `门禁脚本没有执行 ${file}`);
-    }
-  }
+test('改数据库回归 SQL 必须跑数据库门禁', () => {
+  // 每份 SQL 都登记进执行清单由 run-supabase-release-gate.test.mjs 核对。
   assert.ok(gatesOf(['supabase/tests/custom_date_range_regression.sql']).includes('supabase-regression'));
 });
 

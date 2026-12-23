@@ -63,9 +63,7 @@ jobs:
         run: npm ci
 
       - name: Install pinned Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: 2.109.1
+        uses: ./.github/actions/setup-supabase
 
       # 门禁只认 checkout 之外的专用项目与端口（见脚本头注释），不能直接 `supabase start`。
       - name: Start isolated Supabase services
@@ -109,9 +107,7 @@ jobs:
         run: npm ci
 
       - name: Install pinned Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: 2.109.1
+        uses: ./.github/actions/setup-supabase
 
       # 上一正式发布由 git tag 推导（TOKENLEDGER_PREVIOUS_RELEASE_TAG 可覆盖，
       # `none` 表示首个公开发布）；后续 Android 升级证据与 manifest 都以此为准，

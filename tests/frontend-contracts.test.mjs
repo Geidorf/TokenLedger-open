@@ -6477,7 +6477,7 @@ test('两块挂件各存一份内容配置，取值与 Rust 侧的闭合集合�
   assert.ok(rust.includes('pub const WIDGET_LAYOUTS: [&str; 6] = ["usage", "combo", "quota", "compact", "routing", "panel"];'));
   // 托盘挂件默认「托盘面板」，两端同一个值；托盘数字的两种取值同样逐字对齐。
   assert.ok(rust.includes('pub const DEFAULT_POPOVER_LAYOUT: &str = "panel";'));
-  assert.ok(config.includes("export const DEFAULT_POPOVER_LAYOUT: WidgetLayout = 'panel';"));
+  assert.ok(config.includes("const DEFAULT_POPOVER_LAYOUT: WidgetLayout = 'panel';"));
   assert.ok(rust.includes('pub const TRAY_TEXT_METRICS: [&str; 2] = ["cost", "quota"];'));
   assert.ok(rust.includes('pub const WIDGET_THEMES: [&str; 3] = ["system", "light", "dark"];'));
   assert.ok(rust.includes('pub const WIDGET_RANGES: [&str; 3] = ["today", "week", "month"];'));
@@ -7224,4 +7224,10 @@ test('usage-dimension-providers-v1：服务端表约束与写入校验都是同�
   const found = migrationMatches(/provider(?:'\))? (?:not )?in \(([^)]*'anthropic'[^)]*)\)/gu).at(-1) ?? [];
   assert.equal(found.length, 2);
   for (const match of found) assert.deepEqual(sqlLiterals(match[1]).sort(), [...names].sort());
+});
+
+test('前端构建只编入 VITE_ 开头的环境变量，更新签名私钥进不了安装包', () => {
+  const config = readSource(path.join(process.cwd(), 'vite.config.ts'));
+  assert.deepEqual([...config.matchAll(/envPrefix: (.+),$/gmu)].map((match) => match[1]), ["['VITE_']"]);
+  assert.doesNotMatch(config, /process\.env\.TAURI_(?!ENV_)/u, 'Tauri 2 只设置 TAURI_ENV_ 开头的变量');
 });
