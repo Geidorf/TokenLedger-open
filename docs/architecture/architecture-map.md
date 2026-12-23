@@ -168,6 +168,8 @@
 | `quota/codex_launch.rs` | 找 Codex 可执行文件（PATH / npm / 打包布局 / 可信路径） |
 | `quota/codex_app_server.rs` | Codex app-server 子进程协议与进程管理 |
 | `quota/codex_sessions.rs` | 本地会话文件的安全扫描（有界尾巴、身份校验、字节预筛） |
+| `quota/codex_common.rs` | 上面两条路径共用的失败原因、归一化窗口与取值函数；两条路径互不依赖 |
+| `quota/provider_ids.rs` | 余额来源与公司端点的编号写法、凭编号认出它们 |
 | `quota/claude.rs` | Claude 三条来源（statusline / 兜底 CLI / 原生 PTY）与合并判断 |
 | `quota/antigravity.rs`、`quota/custom.rs`、`quota/balance/`、`quota/detect.rs`、`quota/types.rs` | 其余 provider 与契约类型 |
 
@@ -342,6 +344,6 @@ node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹�
 | 测试质量 | 测试里 `x.slice(x.indexOf(...))` 这类无锚点定位；每条判据的测试必须**构造违规样本**（只跑真实仓库不算） |
 | 三份权威清单 | 环境变量（`environment.md`）、持久化文件（`state-files.md`）、脚本索引（`scripts.md`），均**双向**核对：漏登记与过期都报 |
 | 文档与代码同源 | 架构地图分层表、`DESIGN.md` 的 schema 版本、顶层模块清单、ADR 索引与引用、当前事实类文档的路径与相对链接、文档里点名的 npm 脚本、工具链版本四处一致 |
-| 契约 | 每份契约都必须被代码或文档引用 |
+| 契约 | 每份契约都必须被代码或文档引用；两端以上在读的 `fixtures/` 样本必须写明谁在读 |
 | 安卓 | 加密信封只允许白名单两处、偏好文件必须登记、资源必须被引用、只走 RPC 不得直连表 |
 | 门禁自身 | 判据脚本必须有测试、测试必须跑在 PR 主路径、CI、本机与发布门禁共用 `scripts/run-checks.mjs` 一份清单、`cargo test` 必须串行 |

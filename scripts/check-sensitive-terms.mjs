@@ -291,9 +291,10 @@ export function validateBaseline(baseline) {
 const TOP_FILES = 10;
 
 /**
- * 棘轮：存量不追究，只核全仓库的总数。
+ * 棘轮：存量不追究，只核全仓库的总数。变多了先看 `--range`：它不放行的行必须改掉；它放行的
+ * （沿用的标识、登记过的契约名称）可以改高基线，但要在提交消息里写明原因。
  *
- * 清理存量要改名并迁移已落库的标识符，需要先拍板；在那之前总数不许变多。
+ * 清理存量要改名并迁移已落库的标识符，需要先拍板。
  * 变少只提醒收紧基线，不失败：两个 PR 各自减少存量，合到一起后总数会低于任何一份基线，
  * 那时让 main 变红没有意义；真正新增的行由 `--range` 逐行拦，不靠总数。
  * 只记总数、不按文件记：搬文件、拆文件时总数不变，不该让人去同步基线。
@@ -314,8 +315,9 @@ export function ratchetResult(counts, baseline) {
   return {
     violations: [
       `总数从 ${baseline.total} 升到 ${total}，多了 ${total - baseline.total} 处；` +
-      '要看是哪几行新增的，提交后跑 node scripts/check-sensitive-terms.mjs --range origin/main..HEAD' +
-      '（它放行重构里沿用的标识与契约名称；没有输出时对照下面的文件看 git diff）',
+      '提交后跑 node scripts/check-sensitive-terms.mjs --range origin/main..HEAD：' +
+      '列出来的行要换成中性说法；没有列出任何行，说明多出来的是沿用的标识或登记过的契约名称，' +
+      `能不多写就不多写，确实需要就把 ${RATCHET_BASELINE} 的 total 改成 ${total}，并在提交消息里写明原因`,
       `命中最多的文件：${top.map(([file, count]) => `${redact(file)}（${count}）`).join('、')}`,
     ],
   };
