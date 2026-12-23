@@ -11,10 +11,40 @@
 //! 两份状态各有自己的跨进程锁（`crate::cross_process_lock`），并且都遵循同一条锁序：
 //! 进程内 mutex → 跨进程 SQLite 锁，action 里只做本地文件读写。
 
-use crate::poisoned_lock;
-use std::sync::MutexGuard;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use super::*;
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
+
+use crate::app_paths::AppContext;
+use crate::poisoned_lock;
+
+#[cfg(test)]
+use super::coordinator::QuotaSyncCoordinator;
+use super::model::{
+    CloudIdentity, LocalStopStore, RemoteClearPendingEntry, RemoteClearPendingStore,
+};
+use super::validation::{valid_string, MAX_STRING_BYTES};
+
+pub(crate) const REMOTE_CLEAR_PENDING_FILE: &str = "quota_remote_clear_pending_v1.json";
+pub(crate) const REMOTE_CLEAR_PENDING_LOCK_FILE: &str =
+    "quota_remote_clear_pending_v1.lock.sqlite3";
+pub(crate) const REMOTE_CLEAR_PENDING_SCHEMA_VERSION: u8 = 1;
+const MAX_REMOTE_CLEAR_PENDING_BYTES: usize = 32 * 1024;
+const MAX_REMOTE_CLEAR_PENDING_ENTRIES: usize = 64;
+const MAX_REMOTE_CLEAR_INTENT_ID_BYTES: usize = 128;
+pub(super) const REMOTE_CLEAR_PENDING_TTL_HOURS: i64 = 25;
+const REMOTE_CLEAR_PENDING_LOCK_TIMEOUT_MILLIS: u64 = 2_000;
+pub(crate) const LOCAL_STOP_FILE: &str = "quota_local_stop_v1.json";
+pub(crate) const LOCAL_STATE_LOCK_FILE: &str = "quota_local_state.lock.sqlite3";
+const LOCAL_STATE_LOCK_TIMEOUT_MILLIS: u64 = 2_000;
+const LOCAL_STOP_SCHEMA_VERSION: u8 = 1;
+const MAX_LOCAL_STOP_BYTES: usize = 1024;
+
+pub(crate) static REMOTE_CLEAR_PENDING_STORE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+static LOCAL_STATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+static REMOTE_CLEAR_INTENT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn remote_clear_pending_store_lock() -> MutexGuard<'static, ()> {
     poisoned_lock::lock(REMOTE_CLEAR_PENDING_STORE_LOCK.get_or_init(|| Mutex::new(())))
@@ -37,7 +67,7 @@ pub(crate) fn with_remote_clear_pending_cross_process_lock<T>(
     )
 }
 
-pub(crate) fn with_remote_clear_pending_store_lock<T>(
+fn with_remote_clear_pending_store_lock<T>(
     app: &AppContext,
     action: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
@@ -49,11 +79,11 @@ pub(crate) fn with_remote_clear_pending_store_lock<T>(
     with_remote_clear_pending_cross_process_lock(app, action)
 }
 
-pub(crate) fn local_state_process_lock() -> MutexGuard<'static, ()> {
+fn local_state_process_lock() -> MutexGuard<'static, ()> {
     poisoned_lock::lock(LOCAL_STATE_LOCK.get_or_init(|| Mutex::new(())))
 }
 
-pub(crate) fn with_local_state_cross_process_lock<T>(
+fn with_local_state_cross_process_lock<T>(
     app: &AppContext,
     action: impl FnOnce() -> T,
 ) -> Result<T, String> {
@@ -83,15 +113,7 @@ pub(crate) fn with_local_state_lock<T>(
     with_local_state_cross_process_lock(app, action)
 }
 
-pub(crate) fn valid_rfc3339(value: &str) -> bool {
-    DateTime::parse_from_rfc3339(value).is_ok()
-}
-
-pub(crate) fn valid_string(value: &str, max_bytes: usize, allow_empty: bool) -> bool {
-    (allow_empty || !value.is_empty()) && value.len() <= max_bytes
-}
-
-pub(crate) fn next_remote_clear_intent_id() -> String {
+fn next_remote_clear_intent_id() -> String {
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
@@ -127,7 +149,7 @@ pub(crate) fn normalize_pending_identity(identity: &CloudIdentity) -> Option<Clo
     })
 }
 
-pub(crate) fn write_remote_clear_pending_store_unlocked(
+fn write_remote_clear_pending_store_unlocked(
     app: &AppContext,
     entries: Vec<RemoteClearPendingEntry>,
 ) -> Result<(), String> {
@@ -146,7 +168,7 @@ pub(crate) fn write_remote_clear_pending_store_unlocked(
     )
 }
 
-pub(crate) fn load_remote_clear_pending_at_unlocked(
+fn load_remote_clear_pending_at_unlocked(
     app: &AppContext,
     now: DateTime<Utc>,
 ) -> Result<Vec<RemoteClearPendingEntry>, String> {
@@ -245,7 +267,7 @@ pub(crate) fn load_remote_clear_pending_at(
     with_remote_clear_pending_store_lock(app, || load_remote_clear_pending_at_unlocked(app, now))
 }
 
-pub(crate) fn persist_remote_clear_pending_at_under_local_state(
+pub(super) fn persist_remote_clear_pending_at_under_local_state(
     app: &AppContext,
     identity: &CloudIdentity,
     now: DateTime<Utc>,
@@ -283,7 +305,7 @@ pub(crate) fn persist_remote_clear_pending_at(
 }
 
 #[cfg(test)]
-pub(crate) fn remove_remote_clear_pending_at_under_local_state(
+fn remove_remote_clear_pending_at_under_local_state(
     app: &AppContext,
     identity: &CloudIdentity,
     now: DateTime<Utc>,
@@ -425,9 +447,3 @@ pub(crate) fn has_any_cleanup_pending_at(
 ) -> bool {
     has_local_stop_pending(app) || has_remote_clear_pending_at(app, sync_coordinator, now)
 }
-
-pub(crate) static REMOTE_CLEAR_PENDING_STORE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-
-pub(crate) static LOCAL_STATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-
-pub(crate) static REMOTE_CLEAR_INTENT_COUNTER: AtomicU64 = AtomicU64::new(0);

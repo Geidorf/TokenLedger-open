@@ -14,14 +14,19 @@ use crate::app_paths::AppContext;
 
 use super::model::*;
 use super::projection::{provider_key, validate_provider_states, validate_synced_providers};
-use super::{
-    provider_has_currency, supported_transport, valid_rfc3339, valid_string, BINDING_FILE,
-    BINDING_SCHEMA_VERSION, CURRENCY_TRANSPORT_VERSION, MAX_BINDING_BYTES, MAX_REMOTE_CACHE_BYTES,
-    MAX_SAFE_INTEGER, MAX_STRING_BYTES, REMOTE_CACHE_FILE, REMOTE_CACHE_SCHEMA_VERSION,
-    TRANSPORT_VERSION,
+use super::validation::{
+    provider_has_currency, supported_transport, valid_rfc3339, valid_string,
+    CURRENCY_TRANSPORT_VERSION, MAX_SAFE_INTEGER, MAX_STRING_BYTES, TRANSPORT_VERSION,
 };
 
-pub(crate) fn validate_binding(binding: &QuotaSyncBinding) -> bool {
+pub(crate) const BINDING_SCHEMA_VERSION: u8 = 2;
+pub(crate) const BINDING_FILE: &str = "quota_sync_binding_v2.json";
+const MAX_BINDING_BYTES: usize = 8 * 1024;
+const REMOTE_CACHE_SCHEMA_VERSION: u8 = 2;
+pub(crate) const REMOTE_CACHE_FILE: &str = "quota_remote_cache_v2.json";
+pub(crate) const MAX_REMOTE_CACHE_BYTES: usize = 128 * 1024;
+
+fn validate_binding(binding: &QuotaSyncBinding) -> bool {
     binding.schema_version == BINDING_SCHEMA_VERSION
         && binding.transport_version == TRANSPORT_VERSION
         && valid_string(&binding.supabase_origin, MAX_STRING_BYTES, false)
@@ -129,7 +134,7 @@ pub(crate) fn load_remote_cache(app: &AppContext) -> Result<Option<RemoteQuotaCa
     Ok(Some(cache))
 }
 
-pub(crate) fn clear_remote_cache(app: &AppContext) {
+pub(super) fn clear_remote_cache(app: &AppContext) {
     crate::private_app_data::remove_private_app_data_file(app.app_data_dir(), REMOTE_CACHE_FILE);
 }
 

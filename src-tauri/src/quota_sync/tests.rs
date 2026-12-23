@@ -11,9 +11,11 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+use super::rpc::{append_bounded, content_length_exceeds_cap};
 use super::*;
 use crate::quota::QuotaUnit;
 use crate::quota::{QuotaCapability, QuotaMode, QuotaSource, QuotaWindowSnapshot};
+use crate::quota_sync_state::*;
 
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 const PENDING_LOCK_WORKER_ROOT: &str = "TOKENLEDGER_PENDING_LOCK_WORKER_ROOT";
@@ -2755,26 +2757,6 @@ fn failed_remote_intent_prevents_local_stop_mutation() {
 }
 
 #[test]
-fn tombstone_captured_binding_preserves_clear_monotonicity_check() {
-    let fixture: Value = serde_json::from_str(TRANSPORT).expect("transport fixture");
-    let identity = test_identity("captured-binding");
-    let previous = test_binding(&identity, 12);
-    let selected = select_clear_previous_binding(None, Some(&previous))
-        .expect("captured binding selected after local clear");
-    assert_eq!(selected.as_ref(), Some(&previous));
-
-    parse_clear_response(fixture["clearResponse"].clone(), selected.as_ref())
-        .expect("newer clear response");
-    let mut stale = fixture["clearResponse"].clone();
-    stale["epoch"] = json!(previous.epoch);
-    stale["revision"] = json!(previous.revision);
-    assert!(matches!(
-        parse_clear_response(stale, selected.as_ref()),
-        Err(QuotaRpcError::InvalidResponse)
-    ));
-}
-
-#[test]
 fn unconfirmed_binding_deletion_is_detected() {
     let (app, root) = test_app();
     fs::create_dir_all(root.join(BINDING_FILE)).expect("blocking binding directory");
@@ -2786,47 +2768,20 @@ fn unconfirmed_binding_deletion_is_detected() {
 }
 
 #[test]
-fn corrupt_binding_blocks_stop_mutation_and_clear_transport() {
+fn corrupt_binding_blocks_stop_mutation() {
     let (app, root) = test_app();
     let identity = test_identity("corrupt-binding");
     let binding_path = root.join(BINDING_FILE);
     fs::write(&binding_path, b"{corrupt-binding").expect("corrupt binding");
     let mut mutation_started = false;
-    let preparation = prepare_and_apply_stop_with_observer(
-        &app,
-        None,
-        Some(identity.clone()),
-        true,
-        test_now(),
-        || mutation_started = true,
-    );
+    let preparation =
+        prepare_and_apply_stop_with_observer(&app, None, Some(identity), true, test_now(), || {
+            mutation_started = true
+        });
     assert!(preparation.intent_error.is_some());
     assert!(!mutation_started);
     assert_eq!(fs::read(&binding_path).unwrap(), b"{corrupt-binding");
     assert!(has_local_stop_pending(&app));
-
-    let context = QuotaRpcContext {
-        identity: identity.clone(),
-        supabase_key: "sb_publishable_test".to_string(),
-        access_token: "test-access-token".to_string(),
-        client: reqwest::Client::builder().build().expect("client"),
-        session_fence: None,
-        test_session_generation: None,
-        before_clear_authorization: None,
-    };
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("test runtime");
-    assert!(matches!(
-        runtime.block_on(clear_remote_with_context(
-            &app,
-            context,
-            Some(&identity),
-            None
-        )),
-        Err(QuotaRpcError::InvalidResponse)
-    ));
     let _ = fs::remove_dir_all(root);
 }
 

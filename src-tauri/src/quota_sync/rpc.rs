@@ -8,7 +8,17 @@
 //! - **错误分类**（`QuotaRpcError`）：把「网络失败 / 未授权 / 服务端拒绝 / 响应损坏」分开，
 //!   上层据此决定重试、重新授权还是标记为不可得。
 
-use super::*;
+#[cfg(test)]
+use std::sync::atomic::Ordering;
+#[cfg(test)]
+use std::sync::Arc;
+
+use crate::app_paths::AppContext;
+use crate::quota_sync_state::{CloudIdentity, QuotaRpcError};
+
+pub(super) const MAX_RPC_RESPONSE_BYTES: usize = 128 * 1024;
+pub(super) const MAX_ERROR_RESPONSE_BYTES: usize = 8 * 1024;
+pub(super) const MAX_CLEAR_METADATA_BYTES: usize = 1024;
 
 pub(super) struct QuotaRpcSessionFence {
     pub(super) app: AppContext,

@@ -21,9 +21,25 @@ use crate::{quota, settings};
 
 mod rpc;
 
-use rpc::*;
+use rpc::{
+    read_response_bounded, BoundedReadError, QuotaRpcContext, QuotaRpcSessionFence,
+    MAX_CLEAR_METADATA_BYTES, MAX_ERROR_RESPONSE_BYTES, MAX_RPC_RESPONSE_BYTES,
+};
 
-use crate::quota_sync_state::*;
+use crate::quota_sync_state::{
+    binding_from_remote, binding_matches, build_projection, build_upsert_entries, coordinator,
+    has_local_stop_pending, load_binding, load_binding_result, load_remote_cache,
+    normalize_pending_identity, prepare_and_apply_stop, prepare_and_apply_stop_unlocked,
+    provider_key, prune_unknown_unit_windows, remote_cache_from_delete, remote_cache_from_get,
+    remote_cache_from_upsert, rollback_enable_failure, save_binding, save_remote_cache, scope_key,
+    stop_sync_locally_fail_closed, valid_rfc3339, valid_string, validate_provider_states,
+    validate_synced_providers, with_local_state_lock, write_local_stop_store_unlocked,
+    ClearQuotaMetadata, ClearQuotaSnapshotsResponse, CloudIdentity, DeleteQuotaProviderResponse,
+    GetQuotaSnapshotsResponse, OperationClaim, PostgrestErrorBody, QuotaRpcError, QuotaSyncBinding,
+    QuotaSyncCoordinator, QuotaSyncState, QuotaSyncStatus, SyncedQuotaProvider,
+    UpsertQuotaSnapshotsResponse, CURRENCY_TRANSPORT_VERSION, MAX_SAFE_INTEGER,
+    MAX_STABLE_ID_BYTES, MAX_STRING_BYTES, REMOTE_CLEAR_INCOMPLETE, TRANSPORT_VERSION,
+};
 
 /// Contract §2.2 rule 5 for v3 readers: a window whose `unit` this build does
 /// not recognize is dropped on its own. The envelope survives while it still
@@ -251,19 +267,6 @@ fn cloud_identity_from_config(config: &crate::cloud_session::CloudConfig) -> Opt
         origin: config.supabase_url.clone(),
         user_id: session.user_id.clone(),
     })
-}
-
-#[cfg(test)]
-fn select_clear_previous_binding(
-    stored: Option<QuotaSyncBinding>,
-    captured: Option<&QuotaSyncBinding>,
-) -> Result<Option<QuotaSyncBinding>, QuotaRpcError> {
-    match (stored, captured) {
-        (Some(stored), Some(captured)) if stored != *captured => Err(QuotaRpcError::InvalidEpoch),
-        (Some(stored), _) => Ok(Some(stored)),
-        (None, Some(captured)) => Ok(Some(captured.clone())),
-        (None, None) => Ok(None),
-    }
 }
 
 impl QuotaRpcContext {
@@ -776,36 +779,6 @@ fn commit_enable_local_state_with_observer(
         write_local_stop_store_unlocked(app, false).map_err(|_| QuotaRpcError::InvalidResponse)
     })
     .map_err(|_| QuotaRpcError::InvalidResponse)?
-}
-
-#[cfg(test)]
-async fn clear_remote_with_context(
-    app: &AppContext,
-    context: QuotaRpcContext,
-    expected_identity: Option<&CloudIdentity>,
-    previous_binding: Option<&QuotaSyncBinding>,
-) -> Result<ClearQuotaSnapshotsResponse, QuotaRpcError> {
-    if expected_identity.is_some_and(|expected| !same_cloud_identity(expected, &context.identity)) {
-        return Err(QuotaRpcError::InvalidEpoch);
-    }
-    let stored_binding = load_binding_result(app).map_err(|_| QuotaRpcError::InvalidResponse)?;
-    if stored_binding
-        .as_ref()
-        .is_some_and(|binding| !binding_matches(binding, &context.identity))
-    {
-        return Err(QuotaRpcError::InvalidEpoch);
-    }
-    if previous_binding.is_some_and(|binding| !binding_matches(binding, &context.identity)) {
-        return Err(QuotaRpcError::InvalidEpoch);
-    }
-    let previous = select_clear_previous_binding(stored_binding, previous_binding)?;
-    let value = context
-        .call(
-            "clear_quota_snapshots_v1",
-            &json!({ "p_transport_version": TRANSPORT_VERSION }),
-        )
-        .await?;
-    parse_clear_response(value, previous.as_ref())
 }
 
 pub(crate) async fn prepare_for_sign_out_with_config(

@@ -18,15 +18,19 @@ use crate::quota::{
 };
 use crate::settings::AppSettings;
 
+use super::error::QuotaRpcError;
 use super::model::*;
-use super::QuotaRpcError;
-use super::{
+use super::validation::{
     cloud_reason_code, reason_code_registered, scope_key, strip_currency_providers,
     supported_transport, valid_rfc3339, valid_string, validate_window_values,
-    window_currency_allowed, CURRENCY_TRANSPORT_VERSION, MAX_PROVIDERS, MAX_SAFE_INTEGER,
-    MAX_STABLE_ID_BYTES, MAX_STRING_BYTES, MAX_TIMELINE_INTEGER, MAX_WINDOWS_PER_PROVIDER,
-    PRODUCER_MAX_BYTES,
+    window_currency_allowed, CURRENCY_TRANSPORT_VERSION, MAX_SAFE_INTEGER, MAX_STABLE_ID_BYTES,
+    MAX_STRING_BYTES,
 };
+
+pub(crate) const PRODUCER_MAX_BYTES: usize = 60 * 1024;
+pub(crate) const MAX_PROVIDERS: usize = 8;
+pub(crate) const MAX_WINDOWS_PER_PROVIDER: usize = 16;
+const MAX_TIMELINE_INTEGER: u64 = i32::MAX as u64;
 
 pub(crate) fn prune_unknown_unit_windows(value: &mut Value) {
     let Some(providers) = value.get_mut("providers").and_then(Value::as_array_mut) else {
@@ -294,7 +298,7 @@ pub(crate) fn provider_key(provider_id: &str, scope: QuotaScope) -> String {
     format!("{provider_id}:{}", scope_key(scope))
 }
 
-pub(crate) fn provider_source_observed_at(provider: &SyncedQuotaProvider) -> Option<DateTime<Utc>> {
+fn provider_source_observed_at(provider: &SyncedQuotaProvider) -> Option<DateTime<Utc>> {
     provider
         .windows
         .iter()
