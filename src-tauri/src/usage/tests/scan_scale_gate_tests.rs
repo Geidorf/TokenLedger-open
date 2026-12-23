@@ -166,9 +166,10 @@ fn run_scale_case(case: ScaleCase) {
     }));
 
     let cursor = decode_detail_cursor(
-        &encode_detail_cursor(&first_page[DETAIL_PAGE_SIZE - 1], &query, None),
+        &encode_detail_cursor(&first_page[DETAIL_PAGE_SIZE - 1], &query, None, &bounds),
         &query,
         None,
+        &bounds,
     )
     .expect("round-trip production detail cursor");
     let second_page = query_detail_items(&conn, &query, &bounds, Some(&cursor), DETAIL_PAGE_SIZE)

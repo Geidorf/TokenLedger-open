@@ -1455,9 +1455,13 @@ fn entity_dashboard_keeps_ytd_heatmap_and_full_current_metrics() {
 #[test]
 fn malformed_detail_cursor_is_rejected() {
     let query = comparison_query("today", &local_timezone());
-    assert!(decode_detail_cursor("v1.not-hex.12", &query, None).is_err());
-    assert!(decode_detail_cursor("v2.00.1", &query, None).is_err());
-    assert!(decode_detail_cursor(&"x".repeat(MAX_CURSOR_BYTES + 1), &query, None).is_err());
+    let now = local_now(2026, 7, 15, 12, 0).with_timezone(&query.tz);
+    let bounds = query_bounds(query.range, now, DayStart::CALENDAR).unwrap();
+    assert!(decode_detail_cursor("v1.not-hex.12", &query, None, &bounds).is_err());
+    assert!(decode_detail_cursor("v2.00.1", &query, None, &bounds).is_err());
+    assert!(
+        decode_detail_cursor(&"x".repeat(MAX_CURSOR_BYTES + 1), &query, None, &bounds).is_err()
+    );
 }
 
 #[test]
