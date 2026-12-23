@@ -11,15 +11,6 @@ import { focusWhenMounted } from '../utils/focusWhenMounted';
  * （dashboard-stats-v2 §4.1），把日期塞进搜索永远是 0 条。正确做法与行为页一致：
  * 切到该日的单日自定义范围并清空筛选；同时记住原范围、筛选与来源页，明细页
  * 据此给出“返回”，恢复后回到来源页。用户自己改了范围或筛选，记忆立即作废。
- *
- * 作用域（T10.185）：桌面云端自 T10.113 起已接通自定义范围（含单日），两个作用域
- * 都能表达单日复盘，`dayDrillUnavailable` 因此不再按作用域拦截，恒为 null。
- * `leaveForScope` 保留导出（`App.tsx` 仍在切换作用域前调用），但退出某次复盘的
- * 内部实现（评审 P3-4 之前的 `leave`/`stranded`/`dayDrillScopeExitNotice`）已删除：
- * 两个作用域都表达得了单日，这条路径从未被真实触发过。`leaveForScope` 因此恒为
- * 空操作、恒返回 false；接口不变，调用方无需跟着改。旧服务器仍拒绝 custom 时，
- * 走的是加载失败的诚实降级（`classifyCloudFailure` 的 `range-unsupported`／
- * 「云端范围受限」），不是这里的预检。
  */
 
 export interface DayDrillOrigin {
@@ -39,23 +30,6 @@ export interface DayDrill {
   origin: DayDrillOrigin;
   /** 从只看某个 Agent / 模型 / 账号的热力图点进来时带上的筛选；只要筛选还是它，复盘就仍有效。 */
   entity?: DayDrillEntity;
-}
-
-/** 下钻入口不可用时的说明：`label` 就地显示，`description` 用于悬停提示与读屏。 */
-export interface DayDrillUnavailable {
-  label: string;
-  description: string;
-}
-
-/**
- * T10.185: no desktop scope refuses a single day any more (cloud custom
- * ranges, single-day included, have worked since T10.113's migration). Kept
- * as a function — rather than inlining `null` at each call site — so a
- * future scope that genuinely cannot express a day has one place to report
- * that from; it always returns null today.
- */
-function dayDrillUnavailable(_scope: DataScope): DayDrillUnavailable | null {
-  return null;
 }
 
 /** 当前查询是否仍是这次下钻设下的单日范围与空筛选；任何偏离都视为用户改了条件。 */
@@ -128,8 +102,6 @@ export interface UseDayDrillProps {
   changeRange: (range: RangeKey, bounds?: CustomDateRange | null) => void;
   setFilters: (filters: DetailFilters) => void;
   changeTab: (tab: Tab, reset?: boolean) => void;
-  /** 复盘因作用域容不下单日范围而退出时的提示，App 用 toast 显示。 */
-  onScopeExit?: (notice: string) => void;
 }
 
 export function useDayDrill({
@@ -152,13 +124,9 @@ export function useDayDrill({
     if (drill && !matching) setDrill(null);
   }, [drill, matching]);
 
-  const unavailable = dayDrillUnavailable(scope);
-
   /** `entity`：从只看某个 Agent、模型或账号的热力图点进来时，明细同时按它筛选，结果与格子一致。 */
   const drillIntoDay = useCallback((date: string, entity?: DayDrillEntity) => {
-    // Never navigate to a result the scope cannot produce; the entry points
-    // are rendered disabled with the reason instead.
-    if (unavailable || isoCalendarDayValue(date) === null) return false;
+    if (isoCalendarDayValue(date) === null) return false;
     // A second drill keeps the first origin, so "back" still leads home.
     const origin = active?.origin ?? { scope, tab: activeTab, range, customRange, filters };
     setDrill(entity ? { date, origin, entity } : { date, origin });
@@ -169,17 +137,7 @@ export function useDayDrill({
     changeTab('logs', true);
     focusWhenMounted('details-page-title');
     return true;
-  }, [active, activeTab, changeRange, changeTab, customRange, filters, range, scope, setFilters, unavailable]);
-
-  /**
-   * T10.185 review P3-4: kept exported because `App.tsx` still calls this
-   * right before switching scope. No desktop scope has refused a single day
-   * since T10.113, so this is now a stable no-op (always `false`, the review
-   * is never ended here) — the removed fallback (`leave`/`stranded`/
-   * `dayDrillScopeExitNotice`) handled "the new scope can't express this
-   * day", which can no longer happen. See the module doc comment.
-   */
-  const leaveForScope = useCallback((_nextScope: DataScope) => false, []);
+  }, [active, activeTab, changeRange, changeTab, customRange, filters, range, scope, setFilters]);
 
   const returnFromDayDrill = useCallback(() => {
     if (!active) return;
@@ -195,9 +153,7 @@ export function useDayDrill({
 
   return {
     dayDrill: active,
-    dayDrillUnavailable: unavailable,
     drillIntoDay,
-    leaveForScope,
     returnFromDayDrill,
   };
 }

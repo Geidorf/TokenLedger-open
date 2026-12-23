@@ -3797,7 +3797,6 @@ export const zh = {
   'anomaly.cardAria': '{date} 消耗 {tokens} Tokens，为中位数的 {ratio} 倍，点击查看当日明细',
   'anomaly.ratio': '中位数的 {ratio}×',
   'anomaly.viewDay': '查看当日调用明细',
-  'anomaly.descSep': '：',
   'anomaly.more': '另有 {n} 个突增时段',
 
   // 用量拆分

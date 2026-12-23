@@ -3729,7 +3729,6 @@ export const en: Record<MessageKey, string> = {
   'anomaly.cardAria': '{date}: {tokens} tokens, {ratio}× the median; click for that day\'s details',
   'anomaly.ratio': '{ratio}× median',
   'anomaly.viewDay': 'View that day\'s requests',
-  'anomaly.descSep': ': ',
   'anomaly.more': '{n} more spike periods',
 
   'split.dim.agent': 'Agent',

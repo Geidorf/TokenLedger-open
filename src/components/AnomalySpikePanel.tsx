@@ -1,6 +1,5 @@
 import { memo } from 'react';
-import { Activity, AlertTriangle, ArrowRight, CalendarOff, CheckCircle2 } from 'lucide-react';
-import type { DayDrillUnavailable } from '../hooks/useDayDrill';
+import { Activity, AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { formatTokens } from '../utils/format';
 import type { Detection } from '../utils/insightRules';
 import { InfoTip } from './InfoTip';
@@ -10,11 +9,9 @@ import { t, useLang } from '../i18n';
 interface AnomalySpikePanelProps {
   detection: Detection;
   onSelectDate?: (date: string) => void;
-  /** 当前作用域做不了单日复盘（如桌面云端）：日桶卡片不可点，就地写明原因，绝不跳到空结果。 */
-  dateDrillUnavailable?: DayDrillUnavailable | null;
 }
 
-function AnomalySpikePanelComponent({ detection, onSelectDate, dateDrillUnavailable = null }: AnomalySpikePanelProps) {
+function AnomalySpikePanelComponent({ detection, onSelectDate }: AnomalySpikePanelProps) {
   useLang();
   if (detection.state === 'empty') {
     return (
@@ -60,15 +57,13 @@ function AnomalySpikePanelComponent({ detection, onSelectDate, dateDrillUnavaila
 
       <div className="anomaly-items-grid">
         {visible.map((spike) => {
-          const drillBlocked = Boolean(spike.drillable && onSelectDate && dateDrillUnavailable);
-          const isClickable = Boolean(spike.drillable && onSelectDate && !drillBlocked);
+          const isClickable = Boolean(spike.drillable && onSelectDate);
           const CardTag = isClickable ? 'button' : 'div';
           return (
             <CardTag
               key={spike.date}
               type={isClickable ? 'button' : undefined}
               className="anomaly-item-card"
-              title={drillBlocked ? dateDrillUnavailable?.description : undefined}
               aria-label={isClickable
                 ? t('anomaly.cardAria', { date: spike.date, tokens: formatTokens(spike.value), ratio: spike.ratio })
                 : undefined}
@@ -94,13 +89,6 @@ function AnomalySpikePanelComponent({ detection, onSelectDate, dateDrillUnavaila
                 <div className="anomaly-item-action font-medium" aria-hidden="true">
                   {t('anomaly.viewDay')}
                   <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                </div>
-              )}
-              {drillBlocked && dateDrillUnavailable && (
-                <div className="anomaly-item-action is-unavailable">
-                  <CalendarOff className="h-3.5 w-3.5 mr-1 flex-none" aria-hidden="true" />
-                  <span>{dateDrillUnavailable.label}</span>
-                  <span className="sr-only">{t('anomaly.descSep')}{dateDrillUnavailable.description}</span>
                 </div>
               )}
             </CardTag>

@@ -1953,12 +1953,11 @@ test('dashboard defaults keep KPI then comparison trend while allowing stored mo
 test('overview day drill opens a single-day review and model cost reports use every model (T10.158)', () => {
   // Audit P0-1: search only covers tool/model/machine/session, so writing the
   // date into it always returned zero rows. The drill goes through the
-  // single-day hook, which is disabled under cloud scope.
+  // single-day hook.
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const dashboardProps = between(app, '<DashboardTab', '<BehaviorAnalysisView');
   assert.doesNotMatch(app, /search: date/);
   assert.match(dashboardProps, /onSelectDate=\{dayDrill\.drillIntoDay\}/);
-  assert.match(dashboardProps, /dateDrillUnavailable=\{dayDrill\.dayDrillUnavailable\}/);
   assert.match(app, /onReturnFromDayDrill=\{dayDrill\.returnFromDayDrill\}/);
   const drill = readSource(path.join(process.cwd(), 'src', 'hooks', 'useDayDrill.ts'));
   // 整体日历清空筛选；只看某个 Agent / 模型的日历只带上这一项（用量拆分焦点）。

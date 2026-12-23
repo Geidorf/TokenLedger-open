@@ -122,29 +122,4 @@ describe('AnomalySpikePanel detection contract', () => {
     fireEvent.click(screen.getByRole('button', { name: /查看当日明细/ }));
     expect(onSelectDate).toHaveBeenCalledWith('2026-06-05');
   });
-
-  it('disables the day drill with a visible reason when the prop is set', () => {
-    const onSelectDate = vi.fn();
-    const detection = requiredDetection(detectSpikes(daySeries({
-      '2026-06-01': 100_000,
-      '2026-06-02': 110_000,
-      '2026-06-03': 90_000,
-      '2026-06-04': 105_000,
-      '2026-06-05': 1_000_000,
-    }), context));
-    // T10.185 review P3-4: no real scope produces this any more (`useDayDrill`'s
-    // `dayDrillUnavailable` always returns null since T10.113/T10.185). Kept as
-    // a synthetic fixture purely to exercise the component's own rendering of
-    // a non-null `dateDrillUnavailable` — generic copy on purpose, not a claim
-    // about any real scope today.
-    const unavailable = { label: '当日明细暂不可用', description: '当前范围或来源暂不支持单日下钻。' };
-
-    render(<AnomalySpikePanel detection={detection} onSelectDate={onSelectDate} dateDrillUnavailable={unavailable} />);
-    expect(screen.queryByRole('button', { name: /查看当日明细/ })).not.toBeInTheDocument();
-    expect(screen.queryByText('查看当日调用明细')).not.toBeInTheDocument();
-    const label = screen.getByText('当日明细暂不可用');
-    expect(label.closest('.anomaly-item-card')).toHaveAttribute('title', unavailable.description);
-    fireEvent.click(label);
-    expect(onSelectDate).not.toHaveBeenCalled();
-  });
 });
