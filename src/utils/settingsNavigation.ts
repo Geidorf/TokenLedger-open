@@ -220,15 +220,14 @@ export interface SettingsNavigationState {
 }
 
 function pendingDataStatusLabel(
-  unsyncedRecords: number,
+  count: number,
   cloud: SettingsNavigationState["cloud"],
 ): string {
-  const countLabel = `${unsyncedRecords}条`;
-  if (!cloud.configured) return `先配置 · ${countLabel}`;
-  if (!cloud.authenticated) return `先登录 · ${countLabel}`;
-  if (!cloud.capabilityVerified) return `先验证 · ${countLabel}`;
-  if (!cloud.firstSyncCompleted) return `首次同步 · ${countLabel}`;
-  return `${unsyncedRecords} 条待同步`;
+  if (!cloud.configured) return t('settingsNav.status.pendingConfigure', { count });
+  if (!cloud.authenticated) return t('settingsNav.status.pendingSignIn', { count });
+  if (!cloud.capabilityVerified) return t('settingsNav.status.pendingVerify', { count });
+  if (!cloud.firstSyncCompleted) return t('settingsNav.status.pendingFirstSync', { count });
+  return t('settingsNav.status.pending', { count });
 }
 
 export function settingsNavigationStatus(
@@ -238,73 +237,73 @@ export function settingsNavigationStatus(
   switch (id) {
     case "settings-cloud":
       if (!state.cloud.configured)
-        return { label: "未配置", tone: "attention" };
+        return { label: t('settingsNav.status.notConfigured'), tone: "attention" };
       if (!state.cloud.authenticated)
-        return { label: "未登录", tone: "attention" };
+        return { label: t('settingsNav.status.signedOut'), tone: "attention" };
       if (!state.cloud.capabilityVerified)
-        return { label: "待验证", tone: "attention" };
+        return { label: t('settingsNav.status.needsVerify'), tone: "attention" };
       if (!state.cloud.firstSyncCompleted)
-        return { label: "待同步", tone: "attention" };
-      return { label: "已就绪", tone: "ready" };
+        return { label: t('settingsNav.status.needsSync'), tone: "attention" };
+      return { label: t('settingsNav.status.ready'), tone: "ready" };
     case "settings-quota": {
       const localEnabledCount = enabledLocalQuotaProviderCount(state.appSettings);
       if (state.quotaSyncStatus.state === "error")
-        return { label: "需处理", tone: "attention" };
+        return { label: t('settingsNav.status.needsAttention'), tone: "attention" };
       if (state.quotaSyncStatus.state === "auth-required")
-        return { label: "待登录", tone: "attention" };
+        return { label: t('settingsNav.status.needsSignIn'), tone: "attention" };
       if (state.quotaSyncStatus.state === "syncing")
-        return { label: "同步中", tone: "neutral" };
+        return { label: t('settingsNav.status.syncing'), tone: "neutral" };
       if (
         state.quotaSyncStatus.enabled &&
         state.quotaSyncStatus.state === "active"
       )
-        return { label: "已同步", tone: "ready" };
+        return { label: t('settingsNav.status.synced'), tone: "ready" };
       const companySnapshotCount = state.quotaProviders.filter(
         (provider) =>
           isCompanyQuotaProvider(provider.providerId) &&
           (provider.status === "ok" || provider.status === "stale"),
       ).length;
       if (companySnapshotCount > 0)
-        return { label: `${companySnapshotCount} 个来源`, tone: "ready" };
+        return { label: t('settingsNav.status.sourceCount', { count: companySnapshotCount }), tone: "ready" };
       return localEnabledCount > 0
-        ? { label: `${localEnabledCount} 个启用`, tone: "ready" }
-        : { label: "待授权", tone: "neutral" };
+        ? { label: t('settingsNav.status.enabledCount', { count: localEnabledCount }), tone: "ready" }
+        : { label: t('settingsNav.status.needsAuthorize'), tone: "neutral" };
     }
     case "settings-scan":
       return state.appSettings.start_minimized
-        ? { label: "已配置", tone: "ready" }
-        : { label: "默认", tone: "neutral" };
+        ? { label: t('settingsNav.status.configured'), tone: "ready" }
+        : { label: t('settingsNav.status.default'), tone: "neutral" };
     case "settings-model-access":
       return state.appSettings.model_access_enabled === true
-        ? { label: "已开启", tone: "ready" }
-        : { label: "已关闭", tone: "neutral" };
+        ? { label: t('settingsNav.status.on'), tone: "ready" }
+        : { label: t('settingsNav.status.off'), tone: "neutral" };
     case "settings-widget": {
       // 徽章要能一眼看出「现在到底有几块挂件会出现」，所以按两块分别报，
       // 而不是把开关数加起来——启动时钉住只是托盘挂件的一个附加行为。
       const tray = state.appSettings.tray_hover_widget_enabled ||
         state.appSettings.widget_open_at_startup;
       const desktop = state.appSettings.desktop_widget_enabled;
-      if (tray && desktop) return { label: "托盘+桌面", tone: "ready" };
-      if (tray) return { label: "仅托盘", tone: "ready" };
-      if (desktop) return { label: "仅桌面", tone: "ready" };
-      return { label: "已关闭", tone: "neutral" };
+      if (tray && desktop) return { label: t('settingsNav.status.trayAndDesktop'), tone: "ready" };
+      if (tray) return { label: t('settingsNav.status.trayOnly'), tone: "ready" };
+      if (desktop) return { label: t('settingsNav.status.desktopOnly'), tone: "ready" };
+      return { label: t('settingsNav.status.off'), tone: "neutral" };
     }
     case "settings-wallpaper":
       if (state.appSettings.wallpaper_consent_version < 1)
-        return { label: "需确认", tone: "attention" };
+        return { label: t('settingsNav.status.needsConsent'), tone: "attention" };
       return state.appSettings.wallpaper_desktop_enabled ||
         state.appSettings.wallpaper_lockscreen_enabled
-        ? { label: "已启用", tone: "ready" }
-        : { label: "已暂停", tone: "neutral" };
+        ? { label: t('settingsNav.status.enabled'), tone: "ready" }
+        : { label: t('settingsNav.status.paused'), tone: "neutral" };
     case "settings-pricing":
-      if (state.pricing.error) return { label: "需修复", tone: "attention" };
-      if (state.pricing.dirty) return { label: "未保存", tone: "attention" };
+      if (state.pricing.error) return { label: t('settingsNav.status.needsRepair'), tone: "attention" };
+      if (state.pricing.dirty) return { label: t('settingsNav.status.unsaved'), tone: "attention" };
       if (state.pricing.migrationNoticeOpen)
-        return { label: "已整理", tone: "attention" };
-      return { label: "已加载", tone: "ready" };
+        return { label: t('settingsNav.status.tidied'), tone: "attention" };
+      return { label: t('settingsNav.status.loaded'), tone: "ready" };
     case "settings-data":
-      if (state.dbInfoError) return { label: "读取失败", tone: "attention" };
-      if (!state.dbInfo) return { label: "读取中", tone: "neutral" };
+      if (state.dbInfoError) return { label: t('settingsNav.status.readFailed'), tone: "attention" };
+      if (!state.dbInfo) return { label: t('settingsNav.status.reading'), tone: "neutral" };
       return state.dbInfo.unsyncedRecords > 0
         ? {
             label: pendingDataStatusLabel(
@@ -313,7 +312,7 @@ export function settingsNavigationStatus(
             ),
             tone: "attention",
           }
-        : { label: "无待同步", tone: "ready" };
+        : { label: t('settingsNav.status.nothingToSync'), tone: "ready" };
     default:
       return null;
   }

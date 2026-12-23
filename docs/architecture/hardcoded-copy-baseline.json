@@ -13,6 +13,6 @@
   "src/utils/rangeDisplay.ts": 5,
   "src/utils/reportExport.ts": 108,
   "src/utils/reportTheme.ts": 5,
-  "src/utils/settingsNavigation.ts": 81,
+  "src/utils/settingsNavigation.ts": 45,
   "src/utils/shareCardRenderer.ts": 6
 }
