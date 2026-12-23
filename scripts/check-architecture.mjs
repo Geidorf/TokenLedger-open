@@ -1877,54 +1877,223 @@ export function findCrossEndUnionDrift(root = ROOT, readFile = (file) => fs.read
 
 /** 测试代码不算依赖：它可以随意引用被测模块。 */
 const RUST_TEST_FILE = /(?:^|\/)(?:tests?|\w+_tests?|test_support|\w+_oracle)(?:\/|\.rs$)/u;
-const RUST_INLINE_TEST = /^#\[cfg\((?:all\()?test\b[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod \w+;|mod \w+\s*\{[\s\S]*?^\}|use [^;]*;|(?:async )?fn [\s\S]*?^\})/gmu;
+const RUST_TEST_ATTRIBUTE = /#\[cfg\((?:all\()?\s*test\b[^\]]*\]/gu;
 
-/** 生产代码的 Rust 文件：路径相对 `src-tauri/src`，注释、字符串与测试已去掉。 */
+/** 从 `open` 处的左括号走到配对的右括号之后；没配上就到文末。 */
+function closeBracket(text, open) {
+  let depth = 0;
+  for (let index = open; index < text.length; index += 1) {
+    if ('([{'.includes(text[index])) depth += 1;
+    else if (')]}'.includes(text[index]) && (depth -= 1) === 0) return index + 1;
+  }
+  return text.length;
+}
+
+/**
+ * 把 `#[cfg(test)]` 管着的那一条（模块、函数、use、字段、语句）换成等长空白，任何缩进、任何嵌套都认。
+ * `code` 必须已经去掉注释与字符串，括号才配得上；`text` 与它等长，是真正要清理的那份。
+ */
+function blankRustTests(text, code = text) {
+  let out = '';
+  let done = 0;
+  for (const match of code.matchAll(RUST_TEST_ATTRIBUTE)) {
+    if (match.index < done) continue;
+    let end = match.index + match[0].length;
+    for (let next; (next = /^\s*#\[/u.exec(code.slice(end, end + 400))); end = closeBracket(code, end + next[0].length - 1));
+    const isUse = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\b/u.test(code.slice(end, end + 80));
+    const isItem = /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async|const|enum|extern|fn|impl|let|mod|static|struct|trait|type|unsafe|macro_rules)\b/u.test(code.slice(end, end + 80));
+    while (end < code.length) {
+      const char = code[end];
+      if (')]}'.includes(char)) break;
+      if ('([{'.includes(char)) {
+        end = closeBracket(code, end);
+        if (char === '{' && !isUse) break;
+        continue;
+      }
+      end += 1;
+      if (char === ';' || (char === ',' && !isUse && !isItem)) break;
+    }
+    out += text.slice(done, match.index) + text.slice(match.index, end).replace(/[^\n]/g, ' ');
+    done = end;
+  }
+  return out + text.slice(done);
+}
+
+/** 生产代码的 Rust 文件：路径相对 `src-tauri/src`，注释、字符串与测试已去掉；`raw` 只去了注释。 */
 function rustProductionSources(root, readFile) {
   const source = path.join(root, 'src-tauri', 'src');
   return collectRustFiles(root)
     .map((file) => ({ file, relative: path.relative(source, file).split(path.sep).join('/') }))
     .filter(({ relative }) => !relative.startsWith('..') && !RUST_TEST_FILE.test(relative))
-    .map(({ file, relative }) => ({
-      relative,
-      text: maskSource(readFile(file), 'rs', { strings: true }).replace(RUST_INLINE_TEST, ''),
-    }));
+    .map(({ file, relative }) => {
+      const original = readFile(file);
+      const code = maskSource(original, 'rs', { strings: true });
+      return { relative, text: blankRustTests(code), raw: blankRustTests(maskSource(original, 'rs'), code) };
+    });
 }
 
-/** `前缀::名字` 与 `前缀::{名字, 名字::{…}}` 里紧跟前缀的那一层名字。 */
-function rustNamesAfter(text, prefix) {
-  const start = `(?<![\\w:])${prefix}`;
-  const names = [...text.matchAll(new RegExp(`${start}(\\w+)`, 'gu'))].map((match) => match[1]);
-  for (const group of text.matchAll(new RegExp(`${start}\\{([\\s\\S]*?)\\};`, 'gu'))) {
-    // 只取最外层的名字：`{a, b::{c, d}}` 里 c、d 属于 b。
-    let depth = 0;
-    let outer = '';
-    for (const char of group[1]) {
-      if (char === '{') depth += 1;
-      if (depth === 0) outer += char;
-      if (char === '}') depth -= 1;
-    }
-    names.push(...outer.split(',').map((item) => item.trim().split(/\W/u)[0]));
+/** `a::{b, c::{self, d as e}}` 展开成一条条 `{ path, name }`；`name` 是引入后在本模块里的叫法。 */
+function rustUseEntries(tree) {
+  const open = tree.indexOf('{');
+  if (open < 0) {
+    const [full, alias] = tree.split(/\bas\b/u);
+    const segments = full.split('::').map((part) => part.trim());
+    if (segments.length > 1 && segments.at(-1) === 'self') segments.pop();
+    return segments.at(-1) ? [{ path: segments, name: alias?.trim() ?? segments.at(-1) }] : [];
   }
-  return names;
+  const entries = [];
+  let depth = 0;
+  let item = '';
+  for (const char of `${tree.slice(open + 1, tree.lastIndexOf('}'))},`) {
+    if (char === ',' && depth === 0) {
+      if (item.trim()) entries.push(...rustUseEntries(tree.slice(0, open) + item.trim()));
+      item = '';
+      continue;
+    }
+    if (char === '{') depth += 1;
+    if (char === '}') depth -= 1;
+    item += char;
+  }
+  return entries;
+}
+
+const RUST_TOKENS = new RegExp([
+  String.raw`\bmod\s+(?<inline>\w+)\s*\{`,
+  String.raw`\buse\s+(?<use>[^;]+);`,
+  String.raw`\b(?:fn|struct|enum|trait|type|union|const(?!\s+(?:fn|unsafe|async)\b)|static(?:\s+mut)?)\s+(?<item>\w+)`,
+  String.raw`(?<![\w:.])(?<path>\w+(?:\s*::\s*\w+)*)(?<call>\s*\()?`,
+  String.raw`(?<brace>[{}])`,
+].join('|'), 'gu');
+
+/**
+ * 每个生产文件引用了哪些模块：`[{ module, refs }]`，`refs` 是从 crate 根算起的路径。
+ *
+ * 同一个引用有很多写法——`crate::a`、按深度数的 `super::`、`self::`、分组导入、表达式里的全路径、
+ * `use super::*` 之后的裸名字——只认其中几种，换个写法就绕过了门禁，所以先统一还原成绝对路径。
+ * 目标模块由真实文件位置、`#[path]` 与行内 `mod x { … }` 共同决定。
+ */
+function rustReferences(root, readFile) {
+  const files = rustProductionSources(root, readFile);
+  const relocated = new Map();
+  const moduleOf = (relative) => relocated.get(relative)
+    ?? (/^(?:lib|main)\.rs$|^bin\//u.test(relative) ? [] : relative.replace(/(?:\/mod)?\.rs$/u, '').split('/'));
+  for (const { relative, raw } of files) {
+    for (const [, target, name] of raw.matchAll(/#\[path\s*=\s*"([^"]+)"\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/gu)) {
+      relocated.set(path.posix.join(path.posix.dirname(relative), target), [...moduleOf(relative), name]);
+    }
+  }
+  const modules = new Map();
+  const moduleAt = (segments) => {
+    const key = segments.join('::');
+    if (!modules.has(key)) modules.set(key, { items: new Set(), uses: new Map(), globs: [] });
+    return modules.get(key);
+  };
+  const found = files.map(({ relative, text }) => {
+    const module = moduleOf(relative);
+    const names = [];
+    const scopes = [{ scope: module, depth: 0 }];
+    let depth = 0;
+    moduleAt(module);
+    for (const { groups } of text.matchAll(RUST_TOKENS)) {
+      const { scope } = scopes.at(-1);
+      if (groups.brace === '{') depth += 1;
+      else if (groups.brace === '}') {
+        depth -= 1;
+        if (scopes.length > 1 && depth < scopes.at(-1).depth) scopes.pop();
+      } else if (groups.inline) {
+        depth += 1;
+        scopes.push({ scope: [...scope, groups.inline], depth });
+        moduleAt([...scope, groups.inline]);
+      } else if (groups.use) {
+        for (const entry of rustUseEntries(groups.use)) {
+          const isGlob = entry.path.at(-1) === '*';
+          const target = { scope, path: isGlob ? entry.path.slice(0, -1) : entry.path };
+          if (isGlob) moduleAt(scope).globs.push(target);
+          else moduleAt(scope).uses.set(entry.name, target);
+          names.push({ ...target, imported: true });
+        }
+      } else if (groups.item) moduleAt(scope).items.add(groups.item);
+      else if (groups.path) {
+        const segments = groups.path.split('::').map((part) => part.trim());
+        // 单独一个小写名字多半是变量；跟着括号的才可能是函数，大写开头的是类型或常量。
+        if (segments.length > 1 || groups.call || /^[A-Z]/u.test(segments[0])) names.push({ scope, path: segments });
+      }
+    }
+    return { relative, module, names };
+  });
+
+  /** 名字在模块里指向哪条绝对路径；找不到返回 null。 */
+  const lookup = (scope, name, seen = new Set()) => {
+    const key = scope.join('::');
+    if (seen.has(`${key} ${name}`)) return null;
+    seen.add(`${key} ${name}`);
+    const own = [...scope, name];
+    if (modules.has(own.join('::'))) return own;
+    const table = modules.get(key);
+    if (!table) return null;
+    if (table.items.has(name)) return own;
+    if (table.uses.has(name)) return absolute(table.uses.get(name), seen);
+    for (const glob of table.globs) {
+      const base = absolute(glob, seen);
+      const hit = base && lookup(base, name, seen);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const absolute = ({ scope, path: segments }, seen = new Set()) => {
+    let at = scope;
+    let index = 0;
+    if (segments[0] === 'crate') { at = []; index = 1; }
+    else if (segments[0] === 'self') index = 1;
+    else if (segments[0] !== 'super') {
+      const base = segments[0] && lookup(scope, segments[0], seen);
+      return base ? [...base, ...segments.slice(1)] : null;
+    }
+    for (; segments[index] === 'super'; index += 1) at = at.slice(0, -1);
+    return [...at, ...segments.slice(index)];
+  };
+  /** 转发链走到底：`super::Reading` 其实由哪个模块定义。 */
+  const owner = (target) => {
+    let at = [];
+    let steps = 0;
+    for (let index = 0; index < target.length; index += 1) {
+      const next = lookup(at, target[index]);
+      if (!next || (steps += 1) > 50) return at;
+      if (next.join('::') === [...at, target[index]].join('::')) {
+        if (!modules.has(next.join('::'))) return at;
+        at = next;
+      } else {
+        target = [...next, ...target.slice(index + 1)];
+        at = [];
+        index = -1;
+      }
+    }
+    return at;
+  };
+  return {
+    lib: modules.get('') ?? { items: new Set() },
+    files: found.map(({ relative, module, names }) => {
+      const refs = new Map();
+      for (const name of names) {
+        const target = absolute(name);
+        if (target?.length) refs.set(target.join('::'), target);
+      }
+      return { relative, module, refs: [...refs.values()].map((target) => ({ target, owner: owner(target) })) };
+    }),
+  };
 }
 
 /** Rust 顶层模块之间的依赖图：节点是 `src-tauri/src` 下的一级模块，根文件记作 `lib`。 */
 export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const moduleOf = (relative) => {
-    const name = relative.split('/')[0].replace(/\.rs$/u, '');
-    return name === 'main' || name === 'bin' ? 'lib' : name;
-  };
-  const files = rustProductionSources(root, readFile);
-  const graph = new Map(files.map(({ relative }) => [moduleOf(relative), new Set()]));
-  const rootSource = files.find(({ relative }) => relative === 'lib.rs')?.text ?? '';
-  for (const { relative, text } of files) {
-    const from = moduleOf(relative);
-    for (const name of rustNamesAfter(text, 'crate::')) {
+  const { files, lib } = rustReferences(root, readFile);
+  const graph = new Map(files.map(({ module }) => [module[0] ?? 'lib', new Set()]));
+  for (const { module, refs } of files) {
+    const from = module[0] ?? 'lib';
+    for (const { target: [name] } of refs) {
       if (name === from) continue;
-      // `crate::函数()` 是在反过来依赖根文件：根只负责组装，谁都不该依赖它。
       if (graph.has(name)) graph.get(from).add(name);
-      else if (/^[a-z]\w*$/u.test(name) && from !== 'lib' && new RegExp(`\\bfn ${name}\\b`, 'u').test(rootSource)) graph.get(from).add('lib');
+      // `crate::函数()` 是在反过来依赖根文件：根只负责组装，谁都不该依赖它。
+      else if (from !== 'lib' && lib.items.has(name)) graph.get(from).add('lib');
     }
   }
   return graph;
@@ -1934,11 +2103,14 @@ export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSyn
  * 同一个顶层目录里子模块互相依赖的存量，只许减少。
  *
  * 目录里的兄弟文件成环比顶层成环轻，但一样会让「只改这个文件」变成「这几个一起改」。经 `use super::*`
- * 或父模块转发拿到的名字看不出来自哪个文件，这里不猜，所以名单是下限。
+ * 或父模块转发拿到的名字会追到真正定义它的文件，所以转发藏不住依赖。
  */
 export const KNOWN_RUST_SUBMODULE_CYCLES = [
   ['project_index::git_probe', 'project_index::label'],
-  ['quota::claude', 'quota::envelopes', 'quota::local_providers'],
+  // 下面两组一直都在，只是经 quota/mod.rs 转发或 use super::* 引用，追到定义处才看得见。
+  // 拆法：信封的构造从 envelopes 分出去，「last-good 落盘」不再自己判断 provider 类别；ScanFailure 与归一化窗口单独成文件。
+  ['quota::antigravity', 'quota::balance', 'quota::claude', 'quota::custom', 'quota::envelopes', 'quota::local_providers', 'quota::persisted_envelope'],
+  ['quota::codex_app_server', 'quota::codex_launch', 'quota::codex_sessions'],
   ['quota_sync_state::coordinator', 'quota_sync_state::stop'],
   ['scanner::checkpoints', 'scanner::cindy', 'scanner::codex'],
   ['session_analysis::aggregate', 'session_analysis::claude', 'session_analysis::codex', 'session_analysis::reader', 'session_analysis::resolver'],
@@ -1951,17 +2123,14 @@ export function findRustSubmoduleCycles(
   readFile = (file) => fs.readFileSync(file, 'utf8'),
 ) {
   if (!fs.existsSync(path.join(root, 'src-tauri', 'src'))) return [];
-  const files = rustProductionSources(root, readFile)
-    .map(({ relative, text }) => ({ parts: relative.replace(/(?:\/mod)?\.rs$/u, '').split('/'), text }))
-    .filter(({ parts }) => parts.length > 1);
-  const nodeOf = (parts) => parts.slice(0, 2).join('::');
-  const graph = new Map(files.map(({ parts }) => [nodeOf(parts), new Set()]));
-  for (const { parts, text } of files) {
-    for (const prefix of [`crate::${parts[0]}::`, 'super::'.repeat(parts.length - 1)]) {
-      for (const name of rustNamesAfter(text, prefix)) {
-        const to = `${parts[0]}::${name}`;
-        if (to !== nodeOf(parts) && graph.has(to)) graph.get(nodeOf(parts)).add(to);
-      }
+  const files = rustReferences(root, readFile).files.filter(({ module }) => module.length > 1);
+  const nodeOf = (segments) => segments.slice(0, 2).join('::');
+  const graph = new Map(files.map(({ module }) => [nodeOf(module), new Set()]));
+  for (const { module, refs } of files) {
+    const from = nodeOf(module);
+    // 写在代码里的那个模块与真正定义它的模块都算：转发不能藏住依赖。
+    for (const to of refs.flatMap(({ target, owner }) => [nodeOf(target), nodeOf(owner)])) {
+      if (to !== from && to.startsWith(`${module[0]}::`) && graph.has(to)) graph.get(from).add(to);
     }
   }
   const cycles = graphCycles(graph, (name) => name);
@@ -2021,19 +2190,19 @@ const KOTLIN_ENTRY = 'MainActivity';
 const KOTLIN_DECLARATION = /^(?:@[\w.]+(?:\([^)\n]*\))?\s+)*(?:(?:public|internal|private|data|sealed|enum|abstract|open|value|annotation|inline|const|suspend|operator|infix|tailrec|fun|lateinit)\s+)*(?:(?:class|object|interface|typealias)\s+(\w+)|(?:val|var|fun)\s+(?:<[^>\n]*>\s*)?(?:[\w<>?, *]+\.)*(\w+))/gmu;
 
 /**
- * 安卓包之间的依赖图。节点是 `mobile/` 下的包，根包记作 `(root)`，`MainActivity.kt` 单独一个节点。
+ * 安卓包之间的依赖图，覆盖整个 main 源码树。节点是 package 声明的包，根包记作 `(root)`，`MainActivity.kt` 单独一个节点。
  *
  * 边来自 import 与写全名的引用，归到真正声明这个名字的那个包；同包互用不需要 import，
  * 所以入口与根包其它文件之间按名字找。清单里登记的组件只被当成跳转目标
  * （`X::class`、`actionStartActivity<X>`）时不算依赖：那是告诉系统打开哪一页。
  */
 export function androidPackageGraph(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const base = `${ANDROID_MAIN}/java/${KOTLIN_BASE.replaceAll('.', '/')}/`;
-  const files = listFiles(root, base.slice(0, -1), /\.kt$/u).map((file) => {
-    const segments = file.slice(base.length).split('/');
-    const name = segments.pop();
-    const pkg = segments.join('.');
+  const files = ['java', 'kotlin'].flatMap((sources) => listFiles(root, `${ANDROID_MAIN}/${sources}`, /\.kt$/u)).map((file) => {
     const code = maskSource(readFile(path.join(root, file)), 'kt', { strings: true });
+    // 包名以 package 声明为准：Kotlin 不要求它与目录一致，按目录猜会把文件算到别的包里。
+    const declared = /^package\s+([\w.]+)/mu.exec(code)?.[1] ?? '';
+    const pkg = declared === KOTLIN_BASE ? '' : declared.replace(`${KOTLIN_BASE}.`, '');
+    const name = path.posix.basename(file);
     return {
       pkg,
       node: pkg === '' && name === `${KOTLIN_ENTRY}.kt` ? KOTLIN_ENTRY : pkg || '(root)',
@@ -2126,7 +2295,7 @@ export function maskSource(text, language, { strings = false } = {}) {
   let out = '';
   let index = 0;
   const blank = (length) => {
-    out += text.slice(index, index + length).replace(/[^\n]/gu, ' ');
+    out += text.slice(index, index + length).replace(/[^\n]/g, ' ');
     index += length;
   };
   const keep = (length) => {
@@ -2337,7 +2506,7 @@ export function findMisplacedPatterns(
       const strings = rule.code === true;
       if (!masked.has(strings)) {
         const text = maskSource(raw, language, { strings });
-        masked.set(strings, language === 'rs' ? text.replace(RUST_INLINE_TEST, (block) => block.replace(/[^\n]/gu, ' ')) : text);
+        masked.set(strings, language === 'rs' ? blankRustTests(text, strings ? text : maskSource(raw, language, { strings: true })) : text);
       }
       const text = masked.get(strings);
       if (rule.unless?.test(text)) continue;

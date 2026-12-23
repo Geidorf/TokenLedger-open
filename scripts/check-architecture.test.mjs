@@ -244,6 +244,67 @@ test('Rust 顶层模块成环、领域依赖命令层或根文件都要报；测
   ]);
 });
 
+test('Rust 引用换任何写法都认得：super 按真实深度、self、分组、全路径、通配引入、#[path]、行内模块', () => {
+  const lib = 'mod commands;\nmod pricing;\nmod usage;\nuse std::fmt;\npub const LIMIT: u8 = 1;\n';
+  const deps = (file, source, extra = {}) => {
+    const root = fixture({
+      'src-tauri/src/lib.rs': lib,
+      'src-tauri/src/commands/mod.rs': 'pub mod deep;\npub fn helper() {}\n',
+      'src-tauri/src/pricing/mod.rs': '',
+      'src-tauri/src/usage/mod.rs': '',
+      ...extra,
+      [`src-tauri/src/${file}`]: source,
+    });
+    return [...rustModuleGraph(root).get(file.split('/')[0].replace('.rs', ''))].sort();
+  };
+  // 顶层：同一条依赖的各种写法。
+  for (const source of [
+    'use crate::commands;',
+    'use super::commands;',
+    'use super::{usage, commands::deep};',
+    'use self::super::commands as api;',
+    'fn f() { super::commands::helper(); }',
+    'fn f() { let x = crate :: commands :: helper(); }',
+    'use super::*;\nfn f() { commands::helper(); }',
+    'mod inner {\n    use super::super::commands;\n}',
+    'mod inner {\n    use super::*;\n}\nfn f() { crate::commands::helper(); }',
+  ]) assert.ok(deps('pricing/mod.rs', source).includes('commands'), source);
+  // 嵌套文件与行内模块里 super 少一层，指的是自己人。
+  assert.deepEqual(deps('pricing/feed.rs', 'use super::commands;'), []);
+  assert.deepEqual(deps('pricing/feed.rs', 'use super::super::{usage, commands};'), ['commands', 'usage']);
+  assert.deepEqual(deps('pricing/feed/deep.rs', 'fn f() { super::super::super::commands::helper(); }'), ['commands']);
+  assert.deepEqual(deps('pricing/mod.rs', 'mod inner {\n    fn f() { super::commands(); }\n}\nfn commands() {}'), []);
+  // 行内模块结束后，深度要退回来。
+  assert.deepEqual(deps('pricing/mod.rs', 'mod inner {\n    fn f() { if a { b } }\n}\nuse super::usage;'), ['usage']);
+  // #[path] 换了文件位置，模块深度跟着声明走。
+  assert.deepEqual(
+    deps('pricing/mod.rs', '#[path = "other/place.rs"]\nmod moved;\n', { 'src-tauri/src/pricing/other/place.rs': 'use super::super::commands;' }),
+    ['commands'],
+  );
+  // 根文件里的条目也算依赖根；根文件自己引进来的外部名字不算。
+  assert.deepEqual(deps('pricing/mod.rs', 'fn f() { super::LIMIT; }\nuse super::fmt;'), ['lib']);
+  // 测试、注释、字符串与外部 crate 的同名路径不算；缩进的测试模块、测试 use 与测试语句也不算。
+  for (const source of [
+    '#[cfg(test)]\nmod tests {\n    use super::super::commands;\n}',
+    'mod inner {\n    #[cfg(test)]\n    mod tests {\n        use crate::commands;\n    }\n}',
+    'mod inner {\n    #[cfg(all(test, unix))]\n    #[allow(dead_code)]\n    use crate::commands::{deep, helper};\n}',
+    'fn f() {\n    #[cfg(test)]\n    crate::commands::helper();\n}',
+    'struct S {\n    #[cfg(test)]\n    hook: crate::commands::Hook,\n    size: u8,\n}',
+    '// super::commands\nconst A: &str = "crate::commands";',
+    'use other::commands;\nfn f() { value.commands(); }',
+  ]) assert.deepEqual(deps('pricing/mod.rs', source), [], source);
+  // 测试条目后面的生产代码还要继续看。
+  assert.deepEqual(deps('pricing/mod.rs', '#[cfg(test)]\nuse crate::usage::{a, b};\nfn f(#[cfg(test)] x: u8) { crate::commands::helper(); }'), ['commands']);
+  assert.deepEqual(
+    findRustModuleCycles(fixture({
+      'src-tauri/src/lib.rs': lib,
+      'src-tauri/src/pricing/mod.rs': 'use super::usage;',
+      'src-tauri/src/usage/mod.rs': 'use super::*;\nfn f() { pricing::cost(); }',
+    })).map((entry) => entry.signature),
+    ['rust-cycle:pricing -> usage'],
+  );
+});
+
 test('真实仓库的 Rust 顶层模块没有环，也没有谁依赖命令层', () => {
   assert.deepEqual(findRustModuleCycles(), []);
 });
@@ -261,6 +322,15 @@ test('Rust 同目录子模块成环要报，存量名单只许缩小', () => {
   assert.deepEqual(run([]), [`rust-submodule-cycle ${cycle}`]);
   assert.deepEqual(run([['quota::a', 'quota::b']]), []);
   assert.deepEqual(run([['quota::a', 'quota::b', 'quota::c']]), [`rust-submodule-cycle-stale ${cycle} -> quota::c`]);
+  // 经父模块转发、或 use super::* 拿到的名字，要追到真正定义它的文件。
+  const hidden = (a, b) => findRustSubmoduleCycles(fixture({
+    'src-tauri/src/quota/mod.rs': 'mod a;\nmod b;\nuse a::*;\npub(crate) use self::b::{read as load, Kind};\n',
+    'src-tauri/src/quota/a.rs': `${a}\npub fn write() {}\n`,
+    'src-tauri/src/quota/b.rs': `${b}\npub fn read() {}\npub enum Kind { One }\n`,
+  }), []).map((entry) => entry.signature);
+  assert.deepEqual(hidden('use super::load;', 'use crate::quota::write;'), [cycle]);
+  assert.deepEqual(hidden('use super::*;\nfn f() -> Kind { Kind::One }', 'use super::*;\nfn f() { write(); }'), [cycle]);
+  assert.deepEqual(hidden('use super::*;\nfn f() { let read = 1; }', 'use super::write;'), []);
   assert.deepEqual(findRustSubmoduleCycles(), []);
 });
 
@@ -291,6 +361,22 @@ test('安卓包成环、根包依赖子包都要报；只当跳转目标的组�
   assert.deepEqual(
     run({ [`${base}/widget/Back.kt`]: kotlin('.widget', `import ${pkg}.ui.Screen\n`) }),
     ['android-cycle:ui -> widget'],
+  );
+  // 根包 ↔ 编排 ↔ 小组件的环，断点在根包那条边。
+  const triangle = {
+    [`${base}/Sync.kt`]: kotlin('', `import ${pkg}.coordinator.Coordinator\nclass Sync(val owner: Coordinator)\n`),
+    [`${base}/coordinator/Coordinator.kt`]: kotlin('.coordinator', `import ${pkg}.widget.Widget\nclass Coordinator(val widget: Widget)\n`),
+    [`${base}/widget/Widget.kt`]: kotlin('.widget', `import ${pkg}.Sync\nclass Widget(val sync: Sync)\n`),
+  };
+  assert.deepEqual(run(triangle), ['android-root -> coordinator']);
+  assert.deepEqual(
+    run({ ...triangle, [`${base}/Sync.kt`]: kotlin('', 'class Sync\n'), [`${base}/widget/Back.kt`]: kotlin('.widget', `import ${pkg}.coordinator.Coordinator\n`) }),
+    ['android-cycle:coordinator -> widget'],
+  );
+  // 文件放在别的目录里也按 package 声明归属：挪目录藏不住环。
+  assert.deepEqual(
+    run({ ...triangle, [`${base}/Sync.kt`]: kotlin('', 'class Sync\n'), [`${base}/ui/Misfiled.kt`]: kotlin('.widget', `import ${pkg}.coordinator.Coordinator\n`) }),
+    ['android-cycle:coordinator -> widget'],
   );
   assert.deepEqual(findAndroidPackageCycles(), []);
 });
