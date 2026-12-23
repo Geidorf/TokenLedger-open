@@ -151,9 +151,23 @@ fn create_sibling_temp(
 /// 临时文件。替换用 `fs::rename` 而不是 [`atomic_replace`]：后者在 Windows 上只要有人正打开
 /// 目标文件就失败（见 `pricing::overrides::replace_price_file`）。
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let (temp, mut file) = create_sibling_temp(path, |temp| {
+    write_through_sibling(path, bytes, |temp| {
         OpenOptions::new().write(true).create_new(true).open(temp)
-    })?;
+    })
+}
+
+/// 同 [`write_atomic`]，但文件只有当前用户可读写。用于放在用户自选目录里的机密文件：别人能写
+/// 的目录里，事先埋好的同名路径（比如符号链接）也绝不会被打开。
+pub(crate) fn write_atomic_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_through_sibling(path, bytes, create_private_temp_file)
+}
+
+fn write_through_sibling(
+    path: &Path,
+    bytes: &[u8],
+    create: impl Fn(&Path) -> io::Result<File>,
+) -> io::Result<()> {
+    let (temp, mut file) = create_sibling_temp(path, create)?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     // Windows 不能改名一个还开着的文件。
     drop(file);
