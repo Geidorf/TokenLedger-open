@@ -108,9 +108,8 @@ class MainActivity : ComponentActivity() {
             }
             var appearance by remember {
                 mutableStateOf(
-                    LedgerAppearance.fromStored(
-                        getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
-                            .getString(APPEARANCE_KEY, null),
+                    AppearanceStore.load(
+                        applicationContext,
                         fallback = if (eInkDisplay) LedgerAppearance.EInk else LedgerAppearance.Dark
                     )
                 )
@@ -197,10 +196,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onAppearanceChange = { selected ->
                                     appearance = selected
-                                    getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
-                                        .edit()
-                                        .putString(APPEARANCE_KEY, selected.storedValue)
-                                        .apply()
+                                    AppearanceStore.save(applicationContext, selected)
                                 }
                             )
                         }
@@ -243,8 +239,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val APPEARANCE_PREFS = "tokenledger_appearance"
-        const val APPEARANCE_KEY = "ledger_appearance"
         const val DISPLAY_PREFS = "tokenledger_display"
         const val FORCE_LANDSCAPE_KEY = "force_landscape"
         const val TOKEN_DISPLAY_MODE_KEY = "token_display_mode"

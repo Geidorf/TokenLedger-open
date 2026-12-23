@@ -59,7 +59,6 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jeidorf.tokenledger.mobile.AmbientMode
 import com.jeidorf.tokenledger.mobile.CalendarHeatmapUiState
@@ -167,13 +166,13 @@ import com.jeidorf.tokenledger.mobile.ui.sources.V2PaginationErrorCard
 import com.jeidorf.tokenledger.mobile.ui.split.V2UsageSplitCard
 import com.jeidorf.tokenledger.mobile.ui.sources.V2ToolDistributionCard
 import com.jeidorf.tokenledger.mobile.ui.trend.V2TrendInsightCard
-import com.jeidorf.tokenledger.mobile.widget.TokenLedgerWidget
 import kotlinx.coroutines.launch
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.CalendarNotice
 import com.jeidorf.tokenledger.mobile.calendarNoticeRes
+import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -358,7 +357,7 @@ internal fun LedgerDashboardV2Screen(
         LocalCostMaskEnabled provides costMasked,
         LocalToggleCostMask provides {
             costMasked = PrivacyStore.toggleCostMaskEnabled(context)
-            scope.launch { runCatching { TokenLedgerWidget().updateAll(context.applicationContext) } }
+            scope.launch { WidgetRefresher.redrawQuotaWidgets(context) }
         },
         LocalDashboardCurrency provides preferredCurrency,
         LocalSetDashboardCurrency provides { unit ->

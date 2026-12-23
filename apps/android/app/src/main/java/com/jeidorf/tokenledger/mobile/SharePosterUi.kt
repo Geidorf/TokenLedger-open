@@ -87,8 +87,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
-import com.jeidorf.tokenledger.mobile.widget.TokenLedgerWidget
-import androidx.glance.appwidget.updateAll
+import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -199,7 +198,7 @@ internal fun SharePosterSheet(
             onCostMaskedChange = { next ->
                 costMasked = next
                 PrivacyStore.setCostMaskEnabled(context, next)
-                scope.launch { runCatching { TokenLedgerWidget().updateAll(context.applicationContext) } }
+                scope.launch { WidgetRefresher.redrawQuotaWidgets(context) }
             },
             onShare = { selectedSummary, layout ->
                 if (!generating) {

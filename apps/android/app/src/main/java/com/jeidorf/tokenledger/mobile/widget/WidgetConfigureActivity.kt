@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.jeidorf.tokenledger.mobile.AppearanceStore
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.QuotaCache
@@ -99,10 +100,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
         }
 
         enableEdgeToEdge()
-        val appearance = LedgerAppearance.fromStored(
-            getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE).getString(APPEARANCE_KEY, null),
-            fallback = LedgerAppearance.Dark
-        )
+        val appearance = AppearanceStore.load(applicationContext, fallback = LedgerAppearance.Dark)
         val provider = AppWidgetManager.getInstance(applicationContext)
             .getAppWidgetInfo(appWidgetId)
             ?.provider
@@ -189,12 +187,6 @@ internal class WidgetConfigureActivity : ComponentActivity() {
 
     private fun resultIntent(appWidgetId: Int): Intent =
         Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-
-    private companion object {
-        // 与 MainActivity 同源（其常量为 private），此处复用同一 prefs 读取应用外观。
-        const val APPEARANCE_PREFS = "tokenledger_appearance"
-        const val APPEARANCE_KEY = "ledger_appearance"
-    }
 }
 
 @Composable

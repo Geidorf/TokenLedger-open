@@ -132,7 +132,7 @@ internal class RoutingLiveRefreshWorker(
         }
         RoutingLiveWidgets.redraw(context)
         if (runCatching { WidgetConfigStore.quotaRoutingRequested(context) }.getOrDefault(false)) {
-            runCatching { TokenLedgerWidget().updateAll(context) }
+            WidgetRefresher.redrawQuotaWidgets(context)
         }
         routingLiveNextDelayMs(RoutingLiveStore.load(context, session.userId), System.currentTimeMillis())?.let { delay ->
             runCatching { RoutingLiveScheduler.scheduleNext(context, delay) }
