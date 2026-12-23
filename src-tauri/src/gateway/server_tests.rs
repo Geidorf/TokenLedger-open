@@ -1746,3 +1746,12 @@ fn real_http_stream_errors_never_carry_the_key_into_the_ledger() {
         }
     });
 }
+
+#[test]
+fn ids_without_the_system_random_source_stay_unique_and_keep_every_request() {
+    let ids: std::collections::HashSet<String> = (0..1000).map(|_| sequential_id()).collect();
+    assert_eq!(ids.len(), 1000);
+    assert!(ids
+        .iter()
+        .all(|id| id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_hexdigit())));
+}

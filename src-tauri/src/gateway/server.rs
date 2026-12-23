@@ -327,8 +327,21 @@ fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
 
 fn random_id() -> String {
     let mut raw = [0u8; 8];
-    let _ = getrandom::fill(&mut raw);
-    crate::stable_hash::hex(&raw)
+    match getrandom::fill(&mut raw) {
+        Ok(()) => crate::stable_hash::hex(&raw),
+        Err(_) => sequential_id(),
+    }
+}
+
+/// 系统随机源不可用时的 ID。它只需要不重复：记账按 ID 去重，固定值会让后面的用量全部丢掉。
+fn sequential_id() -> String {
+    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let seed = format!("{nanos}-{}-{sequence}", std::process::id());
+    crate::stable_hash::sha256_hex_prefix(seed.as_bytes(), 8)
 }
 
 async fn handle(
