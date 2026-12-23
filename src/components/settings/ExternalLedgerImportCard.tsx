@@ -70,10 +70,10 @@ export function ExternalLedgerImportCard() {
   const { busy, error, setError, run: runBusy } = useBusyAction<'import' | 'clear'>({ withNote: false });
   const [confirmClear, setConfirmClear] = useState(false);
 
+  // 成功时不清错误：导入或移除失败后也会重读状态，清掉就看不到刚才为什么失败。
   const refresh = useCallback(async () => {
     try {
       setStatus(await invoke<ExternalLedgerImportStatus>('external_ledger_import_status'));
-      setError('');
     } catch (cause) {
       setError(userFacingErrorText(cause));
     }
