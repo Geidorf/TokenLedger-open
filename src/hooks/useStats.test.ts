@@ -34,7 +34,7 @@ function statsPropsFixture(overrides: Partial<UseStatsProps> = {}): UseStatsProp
     setEntitySelection: vi.fn(),
     showTotalTokens: false,
     changeTab: vi.fn(),
-    setSettingsAnchor: vi.fn(),
+    openSettings: vi.fn(),
     setBusy: vi.fn(),
     currentTimezone: () => 'Asia/Shanghai',
     ...overrides,
@@ -208,7 +208,7 @@ describe('useStats quota-sync-updated', () => {
     const setDetails = vi.fn();
     const setEntitySelection = vi.fn();
     const changeTab = vi.fn();
-    const setSettingsAnchor = vi.fn();
+    const openSettings = vi.fn();
     const setBusy = vi.fn();
     const currentTimezone = () => 'Asia/Shanghai';
     const appSettings = {} as AppSettings;
@@ -233,7 +233,7 @@ describe('useStats quota-sync-updated', () => {
       setEntitySelection,
       showTotalTokens: false,
       changeTab,
-      setSettingsAnchor,
+      openSettings,
       setBusy,
       currentTimezone,
     }));
@@ -281,7 +281,7 @@ describe('useStats stats-updated（T10.159 P2-1）', () => {
       setEntitySelection: vi.fn(),
       showTotalTokens: false,
       changeTab: vi.fn(),
-      setSettingsAnchor: vi.fn(),
+      openSettings: vi.fn(),
       setBusy: vi.fn(),
       currentTimezone: () => 'Asia/Shanghai',
     };

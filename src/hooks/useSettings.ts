@@ -1,13 +1,15 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { readPriceTableStatus } from '../utils/priceTableStatus';
 import { isRecord } from '../utils/typeGuards';
 import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import {
   resolveWallpaperConsentSettings,
 } from '../utils/frontendContracts';
 import {
   AppSettings,
+  BusyState,
   CloudStatus,
   DbInfo,
   DEFAULT_SETTINGS,
@@ -78,8 +80,8 @@ export interface UseSettingsProps {
     capabilityVerified: boolean;
     firstSyncCompleted: boolean;
   };
-  setSettingsAnchor: (anchor: string | null) => void;
-  setBusy: (fn: (p: any) => any) => void;
+  openSettings: (anchor: string) => void;
+  setBusy: Dispatch<SetStateAction<BusyState>>;
 }
 
 /** 后端 `ensure_editor_revision` 的拒收：编辑器里的表比当前默认价旧。 */
@@ -95,7 +97,7 @@ export function useSettings({
   loadQuotaSyncStatus,
   cloudStatus,
   cloudSetup,
-  setSettingsAnchor,
+  openSettings,
   setBusy,
 }: UseSettingsProps) {
   const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -114,6 +116,7 @@ export function useSettings({
   const settingsDebounceTimer = useRef<number | null>(null);
   const pendingSettingsRef = useRef<AppSettings | null>(null);
   const pendingSettingsBaseRef = useRef<AppSettings | null>(null);
+  const settingsReadRef = useRef<Promise<AppSettings> | null>(null);
   /** 编辑器载入价格表时默认价格表的修订号；保存时交给后端核对，防止把旧默认价当成自定义价格。 */
   const pricesRevisionRef = useRef<number | null>(null);
   const pricesRequestId = useRef(0);
@@ -126,20 +129,32 @@ export function useSettings({
     });
   }, []);
 
-  const loadSettings = useCallback(async (silent = false, preservePending = false): Promise<boolean> => {
+  /**
+   * 采用后端给出的整份设置。还没保存的滑块改动叠在上面，并以这份设置为新的起点：
+   * 随后保存的是整份对象，不换起点就会把别处（托盘、自启开关）刚改的值写回旧值。
+   */
+  const applyLoadedSettings = useCallback((loaded: AppSettings) => {
+    const next = mergePendingSettings(loaded, pendingSettingsRef.current, pendingSettingsBaseRef.current);
+    if (pendingSettingsRef.current) {
+      pendingSettingsRef.current = next;
+      pendingSettingsBaseRef.current = loaded;
+    }
+    setAppSettings(next);
+  }, []);
+
+  const loadSettings = useCallback(async (silent = false): Promise<boolean> => {
+    const read = invoke<AppSettings>('get_settings');
+    settingsReadRef.current = read;
     try {
-      const loaded = await invoke<AppSettings>('get_settings');
-      setAppSettings(
-        preservePending
-          ? mergePendingSettings(loaded, pendingSettingsRef.current, pendingSettingsBaseRef.current)
-          : loaded,
-      );
+      applyLoadedSettings(await read);
       return true;
     } catch (err) {
       if (!silent) showMessage('error', t('settingsHook.read.settingsFailed', { error: String(err) }));
       return false;
+    } finally {
+      if (settingsReadRef.current === read) settingsReadRef.current = null;
     }
-  }, [showMessage]);
+  }, [applyLoadedSettings, showMessage]);
 
   const loadPrices = useCallback(async () => {
     const requestId = beginRequest(pricesRequestId);
@@ -185,14 +200,8 @@ export function useSettings({
 
   // 托盘菜单勾选“桌面小组件”、关闭小组件窗口等原生入口改了设置后，
   // 设置页的开关要跟着刷新，不能停在旧值（T10.110）。价格表同理（见上）。
-  useNativeEvents(async () => {
-    const { listen } = await import('@tauri-apps/api/event');
-    const cleanups = [
-      await listen('settings-updated', () => void loadSettings(true)),
-      await listen('prices-updated', reloadCleanPrices),
-    ];
-    return () => cleanups.forEach((stop) => stop());
-  }, [loadSettings, reloadCleanPrices]);
+  useNativeEvents(() => listen('settings-updated', () => void loadSettings(true)), [loadSettings]);
+  useNativeEvents(() => listen('prices-updated', reloadCleanPrices), [reloadCleanPrices]);
 
   const loadDbInfo = useCallback(async () => {
     setDbInfoError('');
@@ -206,10 +215,10 @@ export function useSettings({
   }, [showMessage]);
 
   const saveAppSettings = useCallback(async (next: AppSettings): Promise<boolean> => {
-    setBusy((p: any) => ({ ...p, settings: true }));
+    setBusy((p) => ({ ...p, settings: true }));
     try {
       const res = await invoke<{ message: string; settings: AppSettings; quotaCleanupPending?: boolean; wallpaperWarning?: string }>('save_settings', { settings: next });
-      setAppSettings(res.settings);
+      applyLoadedSettings(res.settings);
       setWallpaperError(res.wallpaperWarning || '');
       showMessage(res.wallpaperWarning ? 'warning' : res.quotaCleanupPending ? 'info' : 'success', res.wallpaperWarning || res.message);
       if (
@@ -229,9 +238,9 @@ export function useSettings({
       await loadSettings();
       return false;
     } finally {
-      setBusy((p: any) => ({ ...p, settings: false }));
+      setBusy((p) => ({ ...p, settings: false }));
     }
-  }, [appSettings.quota_antigravity_codexbar_enabled, appSettings.quota_antigravity_local_enabled, appSettings.quota_claude_codexbar_enabled, appSettings.quota_claude_enabled, appSettings.quota_claude_statusline_enabled, appSettings.quota_codex_local_enabled, loadQuotaSyncStatus, loadQuotas, loadSettings, setBusy, showMessage]);
+  }, [applyLoadedSettings, appSettings.quota_antigravity_codexbar_enabled, appSettings.quota_antigravity_local_enabled, appSettings.quota_claude_codexbar_enabled, appSettings.quota_claude_enabled, appSettings.quota_claude_statusline_enabled, appSettings.quota_codex_local_enabled, loadQuotaSyncStatus, loadQuotas, loadSettings, setBusy, showMessage]);
 
   const clearPendingSettings = useCallback(() => {
     if (settingsDebounceTimer.current !== null) {
@@ -246,23 +255,21 @@ export function useSettings({
   const setAutostartEnabled = useCallback(async (enabled: boolean): Promise<boolean> => {
     if (autostartMutationRef.current) return false;
     autostartMutationRef.current = true;
-    setBusy((p: any) => ({ ...p, settings: true }));
+    setBusy((p) => ({ ...p, settings: true }));
     try {
       const saved = await invoke<AppSettings>('set_autostart_enabled', { enabled });
-      setAppSettings(
-        mergePendingSettings(saved, pendingSettingsRef.current, pendingSettingsBaseRef.current),
-      );
+      applyLoadedSettings(saved);
       showMessage('success', enabled ? t('settingsHook.autostart.on') : t('settingsHook.autostart.off'));
       return true;
     } catch (err) {
       showMessage('error', t('settingsHook.autostart.failed', { error: String(err) }));
-      await loadSettings(true, true);
+      await loadSettings(true);
       return false;
     } finally {
       autostartMutationRef.current = false;
-      setBusy((p: any) => ({ ...p, settings: false }));
+      setBusy((p) => ({ ...p, settings: false }));
     }
-  }, [loadSettings, setBusy, showMessage]);
+  }, [applyLoadedSettings, loadSettings, setBusy, showMessage]);
 
   const updateSetting = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     if (key === 'autostart_enabled') {
@@ -282,6 +289,17 @@ export function useSettings({
     return saveAppSettings(next);
   }, [appSettings, clearPendingSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveAppSettings, setAutostartEnabled, showMessage]);
 
+  const savePendingSettings = useCallback(() => {
+    // 正在重读设置：等它回来、把改动叠到新设置上再保存。
+    if (settingsReadRef.current) {
+      void settingsReadRef.current.catch(() => undefined).then(savePendingSettings);
+      return;
+    }
+    const pending = pendingSettingsRef.current;
+    pendingSettingsRef.current = null;
+    if (pending) void saveAppSettings(pending);
+  }, [saveAppSettings]);
+
   const updateSettingDebounced = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     const next = { ...appSettings, [key]: value };
     setAppSettings(next);
@@ -292,23 +310,19 @@ export function useSettings({
     if (settingsDebounceTimer.current !== null) window.clearTimeout(settingsDebounceTimer.current);
     settingsDebounceTimer.current = window.setTimeout(() => {
       settingsDebounceTimer.current = null;
-      const pending = pendingSettingsRef.current;
-      pendingSettingsRef.current = null;
-      if (pending) void saveAppSettings(pending);
+      savePendingSettings();
     }, 600);
-  }, [appSettings, saveAppSettings]);
+  }, [appSettings, savePendingSettings]);
 
   const flushSettingsDebounced = useCallback(() => {
     if (settingsDebounceTimer.current === null) return;
     window.clearTimeout(settingsDebounceTimer.current);
     settingsDebounceTimer.current = null;
-    const pending = pendingSettingsRef.current;
-    pendingSettingsRef.current = null;
-    if (pending) void saveAppSettings(pending);
-  }, [saveAppSettings]);
+    savePendingSettings();
+  }, [savePendingSettings]);
 
   const savePrices = useCallback(async () => {
-    setBusy((p: any) => ({ ...p, prices: true }));
+    setBusy((p) => ({ ...p, prices: true }));
     try {
       let parsed: unknown;
       try {
@@ -334,7 +348,7 @@ export function useSettings({
       if (isStalePriceTableError(err)) setPricesLoadError(message);
       showMessage('error', message);
     } finally {
-      setBusy((p: any) => ({ ...p, prices: false }));
+      setBusy((p) => ({ ...p, prices: false }));
     }
   }, [loadPrices, loadStats, pricesText, setBusy, showMessage]);
 
@@ -351,7 +365,7 @@ export function useSettings({
       return false;
     }
 
-    setBusy((previous: any) => ({ ...previous, prices: true }));
+    setBusy((previous) => ({ ...previous, prices: true }));
     try {
       const parsed = JSON.parse(pricesText) as unknown;
       if (!isRecord(parsed)) throw new Error(t('settingsHook.price.formatInvalid'));
@@ -417,7 +431,7 @@ export function useSettings({
       showMessage('error', t('settingsHook.price.importFailed', { error: String(error) }));
       return false;
     } finally {
-      setBusy((previous: any) => ({ ...previous, prices: false }));
+      setBusy((previous) => ({ ...previous, prices: false }));
     }
   }, [confirm, loadPrices, loadStats, pricesDirty, pricesText, setBusy, showMessage]);
 
@@ -432,7 +446,7 @@ export function useSettings({
       showMessage('info', t('settingsHook.reset.cancelled'));
       return;
     }
-    setBusy((p: any) => ({ ...p, prices: true }));
+    setBusy((p) => ({ ...p, prices: true }));
     try {
       const res = await invoke<PriceSaveResult & { prices: Record<string, unknown> }>('reset_prices');
       setPricesText(JSON.stringify(res.prices, null, 2));
@@ -443,19 +457,19 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.reset.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, prices: false }));
+      setBusy((p) => ({ ...p, prices: false }));
     }
   }, [confirm, loadPrices, loadStats, setBusy, showMessage]);
 
   const exportCsv = useCallback(async () => {
-    setBusy((p: any) => ({ ...p, db: true }));
+    setBusy((p) => ({ ...p, db: true }));
     try {
       const res = await invoke<{ message: string; path: string }>('export_db_csv');
       showMessage('success', `${res.message} → ${res.path}`);
     } catch (err) {
       showMessage('error', t('settingsHook.export.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, db: false }));
+      setBusy((p) => ({ ...p, db: false }));
     }
   }, [setBusy, showMessage]);
 
@@ -470,7 +484,7 @@ export function useSettings({
       showMessage('info', t('settingsHook.syncReset.cancelled'));
       return;
     }
-    setBusy((p: any) => ({ ...p, db: true }));
+    setBusy((p) => ({ ...p, db: true }));
     try {
       const res = await invoke<{ message: string }>('reset_local_sync');
       showMessage('success', res.message);
@@ -478,7 +492,7 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.syncReset.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, db: false }));
+      setBusy((p) => ({ ...p, db: false }));
     }
   }, [confirm, loadDbInfo, setBusy, showMessage]);
 
@@ -499,7 +513,7 @@ export function useSettings({
       showMessage('info', t('settingsHook.cleanup.cancelled'));
       return;
     }
-    setBusy((p: any) => ({ ...p, db: true }));
+    setBusy((p) => ({ ...p, db: true }));
     try {
       const res = await invoke<{ message: string }>('cleanup_db', { beforeDate: cleanupDate });
       showMessage('success', res.message);
@@ -508,7 +522,7 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.cleanup.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, db: false }));
+      setBusy((p) => ({ ...p, db: false }));
     }
   }, [cleanupDate, confirm, dbInfo?.earliest, dbInfo?.latest, loadDbInfo, loadStats, setBusy, showMessage]);
 
@@ -521,7 +535,7 @@ export function useSettings({
       tone: 'primary',
     });
     if (!confirmed) return;
-    setBusy((p: any) => ({ ...p, db: true }));
+    setBusy((p) => ({ ...p, db: true }));
     try {
       const res = await invoke<{ message: string; freedBytes: number }>('reclaim_db_space');
       showMessage('success', res.message);
@@ -529,12 +543,12 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.reclaim.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, db: false }));
+      setBusy((p) => ({ ...p, db: false }));
     }
   }, [confirm, dbInfo?.reclaimableBytes, loadDbInfo, setBusy, showMessage]);
 
   const refreshWallpaper = useCallback(async () => {
-    setBusy((previous: any) => ({ ...previous, wallpaper: true }));
+    setBusy((previous) => ({ ...previous, wallpaper: true }));
     try {
       const result = await invoke<{ desktop: boolean; message: string }>('update_wallpaper', { target: 'desktop' });
       if (!result.desktop) throw new Error(t('settingsHook.wallpaper.notApplied'));
@@ -545,7 +559,7 @@ export function useSettings({
       setWallpaperError(message);
       showMessage('error', message);
     } finally {
-      setBusy((previous: any) => ({ ...previous, wallpaper: false }));
+      setBusy((previous) => ({ ...previous, wallpaper: false }));
     }
   }, [setBusy, showMessage]);
 
@@ -560,7 +574,7 @@ export function useSettings({
       showMessage('info', t('settingsHook.wallpaper.cleanupCancelled'));
       return;
     }
-    setBusy((p: any) => ({ ...p, settings: true }));
+    setBusy((p) => ({ ...p, settings: true }));
     try {
       const res = await invoke<{ message: string }>('cleanup_wallpaper');
       showMessage('success', res.message);
@@ -568,7 +582,7 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.wallpaper.cleanupFailed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, settings: false }));
+      setBusy((p) => ({ ...p, settings: false }));
     }
   }, [confirm, loadSettings, setBusy, showMessage]);
 
@@ -583,7 +597,7 @@ export function useSettings({
       cloudWallpaperReady,
     );
     if (resolution.kind === 'blocked') {
-      setSettingsAnchor('settings-cloud');
+      openSettings('settings-cloud');
       showMessage('warning', resolution.message);
       return;
     }
@@ -596,7 +610,7 @@ export function useSettings({
         restoreHistoricalChoices ? t('settingsHook.wallpaper.consentRestored') : t('settingsHook.wallpaper.consentAllOff'),
       );
     }
-  }, [appSettings, clearPendingSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveAppSettings, setSettingsAnchor, showMessage]);
+  }, [appSettings, clearPendingSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveAppSettings, openSettings, showMessage]);
 
   return {
     appSettings,

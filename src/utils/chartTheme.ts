@@ -1,4 +1,5 @@
 import type { EffectiveTheme } from '../types';
+import { prefersReducedMotion } from './motion';
 
 /**
  * ECharts 统一主题语言（T10.86）。
@@ -63,9 +64,7 @@ let cachedCombined: ChartThemeTokens | null = null;
 let cachedCombinedReduceMotion: boolean | null = null;
 
 export function getChartThemeTokens(themeIdentity?: EffectiveTheme): ChartThemeTokens {
-  const reduceMotion = typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = prefersReducedMotion();
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return buildTokens(reduceMotion);
   }

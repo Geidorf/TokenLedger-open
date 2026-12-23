@@ -72,8 +72,14 @@ function importersOf(file, sources, seen = new Set()) {
   });
 }
 
+/** 测试代码：`*.test.*`、`tests/`、`e2e/`。 */
+const isTestCode = (file) => /\.test\.|^(?:tests|e2e)\//u.test(file);
+
 /**
  * 找出没有外部调用方的导出函数/常量：引用了这个文件、又提到这个名字的，才算调用方。
+ *
+ * `src/hooks/**` 更严：产品代码（含本文件的其他地方）都没提到、只有测试在引用的也算没人用——
+ * 产品不再调用的 Hook 会被自己的测试一直养着。本文件里还用着、为测试才导出的不报。
  *
  * 只按名字找会漏：`matches`、`signed` 这类常用词总能在别处碰到一个同名的东西。
  *
@@ -85,9 +91,17 @@ export function findUnusedExports(sources) {
   for (const [file, source] of Object.entries(sources)) {
     if (!file.startsWith('src/') || /\.test\./u.test(file)) continue;
     const importers = importersOf(file, sources);
+    const isHook = file.startsWith('src/hooks/');
+    const productImporters = isHook
+      ? importersOf(file, Object.fromEntries(Object.entries(sources).filter(([other]) => !isTestCode(other))))
+      : importers;
+    const code = isHook ? source.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gmu, '') : '';
     for (const [, name] of source.matchAll(EXPORTED)) {
-      const mention = new RegExp(`\\b${name}\\b`, 'u');
-      if (!importers.some((text) => mention.test(text))) unused.push({ file, name });
+      // 导入路径里的文件名（`./hooks/useOld`）不算提到这个名字。
+      const mention = new RegExp(`(?<!/)\\b${name}\\b`, 'u');
+      const mentioned = (text) => mention.test(text);
+      const usedHere = isHook && importers.some(mentioned) && code.split(mention).length > 2;
+      if (!usedHere && !productImporters.some(mentioned)) unused.push({ file, name });
     }
   }
   return unused;

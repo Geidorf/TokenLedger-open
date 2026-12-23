@@ -6,6 +6,7 @@ import { AlertTriangle, Check, Database, RefreshCw, Search, X } from 'lucide-rea
 import type { ModelsDevCandidate, ModelsDevSearchResponse } from '../types';
 import { trapTabKey } from './anchoredPopover';
 import { t } from '../i18n';
+import { formatLocalDateTime } from '../utils/format';
 
 type CurrentPrice = Record<'input' | 'output' | 'cache_input' | 'cache_write', number>;
 type SearchAction = 'initial' | 'search' | 'refresh' | null;
@@ -298,7 +299,7 @@ export function ModelsDevImportDialog({
         <footer className="models-dev-footer">
           <div className="models-dev-cache-state">
             <Database className="h-4 w-4" />
-            {result ? `${t('modelsDev.catalogAt', { at: new Date(result.fetchedAt).toLocaleString() })}${result.cacheStatus === 'stale' ? t('modelsDev.catalogStale') : ''}` : t('modelsDev.catalogMissing')}
+            {result ? `${t('modelsDev.catalogAt', { at: formatLocalDateTime(result.fetchedAt) })}${result.cacheStatus === 'stale' ? t('modelsDev.catalogStale') : ''}` : t('modelsDev.catalogMissing')}
           </div>
           <div className="models-dev-footer-actions">
             <button className="ghost-inline" type="button" onClick={onClose} disabled={saving}>{t('modelsDev.cancel')}</button>

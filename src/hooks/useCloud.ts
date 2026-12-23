@@ -1,5 +1,5 @@
 import { errorMessage } from '../utils/errorText';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
   beginRequest,
@@ -13,7 +13,7 @@ import {
   validateCloudConnectionConfig,
   validateCloudCredentials,
 } from '../utils/frontendContracts';
-import { CloudConfig, CloudStatus, ShowMessage } from '../types';
+import { BusyState, CloudConfig, CloudStatus, ShowMessage } from '../types';
 import { t } from '../i18n';
 
 const INITIAL_CLOUD: CloudStatus = { configured: false, authenticated: false, email: '', userId: '' };
@@ -237,7 +237,7 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
     }
   }, [activeCloudConfig.supabase_url, cloudIdentity, cloudStatus, onClearCloudScopedState, showMessage]);
 
-  const saveConfig = useCallback(async (event: React.FormEvent, setBusy: (fn: (p: any) => any) => void) => {
+  const saveConfig = useCallback(async (event: React.FormEvent, setBusy: Dispatch<SetStateAction<BusyState>>) => {
     event.preventDefault();
     const validationError = validateCloudConnectionConfig(cloudConfig);
     setCloudConfigError(validationError || '');
@@ -257,7 +257,7 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
     // busy state until it settles, including when configuration saving fails.
     if (bindingChanged) invalidateCloudRequests();
     else invalidateCloudReads();
-    setBusy((p: any) => ({ ...p, config: true }));
+    setBusy((p) => ({ ...p, config: true }));
     try {
       const res = await invoke<{ message: string }>('save_cloud_config', { config: normalized });
       if (
@@ -276,11 +276,11 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
       setCloudConfigError(failure.message || failure.label);
       showMessage('error', t('cloudMsg.saveFailed', { message: failure.message || failure.label }));
     } finally {
-      setBusy((p: any) => ({ ...p, config: false }));
+      setBusy((p) => ({ ...p, config: false }));
     }
   }, [activeCloudConfig.supabase_key, activeCloudConfig.supabase_url, cloudConfig, invalidateCloudReads, invalidateCloudRequests, onClearCloudScopedState, refreshCloudStatus, setActiveCloudConfig, showMessage]);
 
-  const submitAuth = useCallback(async (mode: 'signIn' | 'signUp', setBusy: (fn: (p: any) => any) => void, onQuotaSyncStatusReload: () => Promise<void>) => {
+  const submitAuth = useCallback(async (mode: 'signIn' | 'signUp', setBusy: Dispatch<SetStateAction<BusyState>>, onQuotaSyncStatusReload: () => Promise<void>) => {
     const validationError = validateCloudCredentials(authForm.email, authForm.password);
     setCloudAuthError(validationError || '');
     if (validationError) {
@@ -290,8 +290,8 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
     }
     invalidateCloudRequests();
     const requestId = beginRequest(authRequestId);
-    setBusy((p: any) => ({ ...p, auth: true }));
-    releaseAuthBusy.current = () => setBusy((p: any) => ({ ...p, auth: false }));
+    setBusy((p) => ({ ...p, auth: true }));
+    releaseAuthBusy.current = () => setBusy((p) => ({ ...p, auth: false }));
     try {
       const cmd = mode === 'signIn' ? 'supabase_sign_in' : 'supabase_sign_up';
       const credentials = { email: authForm.email.trim(), password: authForm.password };

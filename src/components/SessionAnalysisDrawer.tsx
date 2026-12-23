@@ -91,7 +91,7 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
   }, [record.id, record.sessionId, record.tool, revision]);
 
   const turns = analysis?.turns || [];
-  const totals = turns.reduce((sum, turn) => ({ tokens: sum.tokens + turn.inputTokens + turn.outputTokens, requests: sum.requests + turn.requestCount }), { tokens: 0, requests: 0 });
+  const totals = turns.reduce((sum, turn) => ({ tokens: sum.tokens + effectiveTokenTotal(turn.inputTokens, turn.outputTokens), requests: sum.requests + turn.requestCount }), { tokens: 0, requests: 0 });
   const ready = analysis && analysis.status !== 'unavailable';
   return <dialog ref={dialog} className="session-analysis-drawer" aria-labelledby="session-analysis-title">
     <header className="session-analysis-header">

@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { PeerLiveSnapshot } from '../../hooks/usePeerLive';
 import { gatewayStatus, recentRequests, recentRouteDecisions } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
-import type { RoutingFeed } from './types';
+import type { PeerLiveSnapshot, RoutingFeed } from './types';
 import { buildRoutingScene, type ExternalLiveSnapshot, type RoutingScene, type SceneInput } from './routingScene';
 
 const ROUTING_POLL_MS = 1_500;

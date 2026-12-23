@@ -1,8 +1,9 @@
+import type { SetStateAction } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import type { AppSettings, QuotaProviderEnvelope } from '../types';
+import type { AppSettings, BusyState, QuotaProviderEnvelope } from '../types';
 import { useQuota } from './useQuota';
 import { useSettings } from './useSettings';
 
@@ -77,7 +78,7 @@ function renderQuotaWithSettings(confirm = vi.fn(async () => true)) {
     loadQuotaSyncStatus: vi.fn(async () => {}),
     cloudStatus: { configured: false, authenticated: false, email: '', userId: '' },
     cloudSetup: { capabilityVerified: false, firstSyncCompleted: false },
-    setSettingsAnchor: vi.fn(),
+    openSettings: vi.fn(),
     setBusy,
   };
   const quotaProps = {
@@ -675,8 +676,8 @@ describe('额度同步异步收尾（T10.134）', () => {
     const deletion = deferred<unknown>();
     const syncing = deferred<unknown>();
     invokeMock.mockImplementation((command) => command === 'delete_quota_snapshot_provider' ? deletion.promise : syncing.promise);
-    let busy = { settings: false };
-    const props = { ...hookProps, confirm: vi.fn(async () => true), setBusy: (update: (value: typeof busy) => typeof busy) => { busy = update(busy); } };
+    let busy = { settings: false } as BusyState;
+    const props = { ...hookProps, confirm: vi.fn(async () => true), setBusy: (update: SetStateAction<BusyState>) => { busy = typeof update === 'function' ? update(busy) : update; } };
     const { result } = renderHook(() => useQuota(props));
     let old!: Promise<boolean>;
     let current!: Promise<void>;

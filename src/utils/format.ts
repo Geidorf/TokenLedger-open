@@ -1,8 +1,9 @@
 // Shared formatting helpers. These are intentionally tiny and side-effect
 // free so they can be imported from any component without dragging in
-// React or chart code.
+// chart code. Words and dates follow the UI language by themselves; callers
+// that write Chinese-only files (report exports) check for unknown values first.
 
-import type { Lang } from '../i18n';
+import { getLang, t, type Lang } from '../i18n';
 
 const ZH_NUMBER = new Intl.NumberFormat('zh-CN');
 
@@ -30,7 +31,7 @@ export function formatUsd(value: number): string {
 
 // 预估费用的通用格式（T10.154 §4.1、§2.8；GLB-01）：输入可以是 number | null | undefined。
 // 缺失、非有限或为负都是「不可得」，绝不画成 $0.00；真实 0 显示 ≈$0.00。
-export const COST_UNAVAILABLE = '不可得';
+const costUnavailable = () => t('format.unavailable');
 
 const USD_RECORD = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 4,
@@ -48,7 +49,7 @@ export function isKnownCost(value: unknown): value is number {
  * 已知为 0 都写 `≈$0.00`；未知写「不可得」。
  */
 export function formatEstimatedUsd(value: number | null | undefined, kind: 'summary' | 'record' = 'summary'): string {
-  if (!isKnownCost(value)) return COST_UNAVAILABLE;
+  if (!isKnownCost(value)) return costUnavailable();
   if (value === 0) return '≈$0.00';
   if (kind === 'record' && value < 1) {
     if (value < 0.00005) return '<$0.0001';
@@ -62,14 +63,14 @@ export function formatEstimatedUsd(value: number | null | undefined, kind: 'summ
 
 /** 差值的绝对值部分，正负号由调用方加（`describeMetricChange`）：`$3.20`、`<$0.01`，不带 ≈。 */
 export function formatUsdMagnitude(value: number | null | undefined): string {
-  if (!isKnownCost(value)) return COST_UNAVAILABLE;
+  if (!isKnownCost(value)) return costUnavailable();
   if (value === 0) return '$0.00';
   return value < 0.01 ? '<$0.01' : `$${USD.format(value)}`;
 }
 
 /** 差值：带正负号、不带 ≈，负号用 U+2212（`+$3.20`、`−$1.05`）；0 写 `$0.00`，未知写「不可得」。 */
 export function formatSignedUsd(value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return COST_UNAVAILABLE;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return costUnavailable();
   if (value === 0) return '$0.00';
   return `${value > 0 ? '+' : '−'}${formatUsdMagnitude(Math.abs(value))}`;
 }
@@ -82,7 +83,7 @@ export function formatSignedUsd(value: number | null | undefined): string {
  * 不按原始值的符号位（T10.197 评审 P3-5，对应 T10.186 复查 N-2 的姊妹缺口）。
  */
 export function formatSignedPercent(value: number | null | undefined, digits = 1): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return COST_UNAVAILABLE;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return costUnavailable();
   const text = `${Math.abs(value).toFixed(digits)}%`;
   if (Number(Math.abs(value).toFixed(digits)) === 0) return text;
   return `${value > 0 ? '+' : '−'}${text}`;
@@ -100,14 +101,6 @@ export function formatSignedPercent(value: number | null | undefined, digits = 1
  */
 export function formatSharePercent(share: number): string {
   return `${(share * 100).toFixed(share >= 0.1 || share === 0 ? 0 : 1)}%`;
-}
-
-/**
- * @deprecated 用 `formatEstimatedUsd(value)`。保留旧名给尚未迁移的调用方，行为与汇总格式一致：
- * 未知写「不可得」而不是旧版的 `≈$0.00`（GLB-01）。
- */
-export function formatUsdApprox(value: number | null | undefined): string {
-  return formatEstimatedUsd(value, 'summary');
 }
 
 // Token magnitudes: K keeps one decimal, M and B keep two (T10.161 added B, so
@@ -245,16 +238,15 @@ function dateTimeFormatter(locale: string, options: Intl.DateTimeFormatOptions):
 /**
  * 本地化时间戳，全前端唯一实现（此前有六份各自 new Intl.DateTimeFormat）。
  *
- * `lang` 缺省 `'zh'`：既有调用方（设置页、简报、价目表、统计完成时间）一直硬编码
- * zh-CN，保持它们逐字不变。`preset` 缺省 `'full'` 同样是为兼容旧签名。
- * `fallback` 是解析失败时的返回值，缺省沿用旧的「时间未知」；明细表与额度来源卡片
+ * `lang` 缺省跟随界面语言：曾经缺省 `'zh'`，漏传的页面在英文界面里就显示中式日期。
+ * `fallback` 是解析失败时的返回值，缺省「时间未知」；明细表与额度来源卡片
  * 要回显原始串，就把它自己传进来。
  */
 export function formatLocalDateTime(
   value: string | Date,
-  lang: Lang = 'zh',
+  lang: Lang = getLang(),
   preset: LocalDateTimePreset = 'full',
-  fallback = '时间未知',
+  fallback = t('format.timeUnknown', undefined, lang),
 ): string {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return fallback;
@@ -281,18 +273,4 @@ export function formatLatencyDetailed(ms: number | null | undefined): string {
   if (ms == null || !Number.isFinite(ms)) return '—';
   if (ms < 1000) return `${Math.round(ms)} ms`;
   return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
-}
-
-/**
- * 会话 / 项目费用的近似写法：0 写 `≈$0.00`，小于 1 分写 `<$0.01`，其余走 `formatUsdApprox`；
- * 缺失、非有限或负数用调用方给的「不可得」文案。
- *
- * 行为分析页与项目面板此前各写一份同样的函数（只有「不可得」的文案键不同），
- * 一处改了 0 的写法另一处不会跟着变。文案仍由调用方决定——两处的措辞不同是有意的。
- */
-export function formatApproxCost(cost: number | null | undefined, unavailable: string): string {
-  if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) return unavailable;
-  if (cost === 0) return '≈$0.00';
-  if (cost < 0.01) return '<$0.01';
-  return formatUsdApprox(cost);
 }

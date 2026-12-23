@@ -1,5 +1,5 @@
 import type { StatsData } from '../types';
-import { effectiveTokens } from '../types';
+import { cacheHitRate, effectiveTokenTotal, effectiveTokens } from '../types';
 import { splitModelCacheRead } from './modelDistribution';
 import { localized } from '../i18n';
 
@@ -62,12 +62,6 @@ export const SPLIT_METRICS: { id: SplitMetric; readonly label: string }[] = (['t
 
 const ALL_METRICS: SplitMetric[] = ['tokens', 'requests', 'cost'];
 
-export function cacheHitRate(input: number | undefined, cacheRead: number | undefined): number | null {
-  if (typeof cacheRead !== 'number' || !Number.isFinite(cacheRead)) return null;
-  const denominator = (input || 0) + cacheRead;
-  return denominator > 0 ? cacheRead / denominator : null;
-}
-
 /**
  * 输出速度（tok/s）：输出 Token ÷ 整次请求耗时。耗时只有网关记录带（含首字等待），
  * 所以这是偏保守的整体速度；没有耗时或没有输出时不可得。
@@ -122,7 +116,7 @@ function agentRows(stats: StatsData, withCache: boolean) {
 function modelRows(stats: StatsData, withCache: boolean) {
   return Object.values(stats.models || {}).map((model) => ({
     id: model.name,
-    tokens: (model.input || 0) + (model.output || 0) + (withCache ? model.cached || 0 : 0),
+    tokens: effectiveTokenTotal(model.input, model.output) + (withCache ? model.cached || 0 : 0),
     requests: model.requests,
     cost: typeof model.cost === 'number' ? model.cost : null,
     cacheHit: provenCacheHit(model),

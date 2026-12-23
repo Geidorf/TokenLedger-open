@@ -54,6 +54,7 @@ import { errorMessage } from './utils/errorText';
 import { dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
 import { useNativeEvents } from './hooks/useNativeEvents';
+import { focusWhenMounted } from './utils/focusWhenMounted';
 
 const EntityDashboardModal = lazy(() => import('./components/EntityDashboardModal'));
 const SessionDetailPage = lazy(() => import('./features/sessionDetail/SessionDetailPage'));
@@ -139,22 +140,11 @@ function MainApp() {
     setToastQueue((current) => dismissActiveToast(current, expectedId));
   }, []);
   // 每周一 / 每月 1 日后台生成报告提醒时（`period_report.rs`），开着的窗口也提示一次。
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-    import('@tauri-apps/api/event')
-      .then(({ listen }) => listen<{ kind?: string }>('period-report-ready', (event) => {
-        showMessage('info', t(event.payload?.kind === 'month' ? 'app.reportReady.month' : 'app.reportReady.week'));
-      }))
-      .then((cleanup) => {
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+  useNativeEvents(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<{ kind?: string }>('period-report-ready', (event) => {
+      showMessage('info', t(event.payload?.kind === 'month' ? 'app.reportReady.month' : 'app.reportReady.week'));
+    });
   }, [showMessage]);
   const requestConfirmation = useCallback<RequestConfirmation>((request) => new Promise((resolve) => {
     confirmationResolverRef.current?.(false);
@@ -188,21 +178,21 @@ function MainApp() {
     });
   }, []);
 
+  /** 打开设置页并滚到指定分区。 */
+  const openSettings = useCallback((anchor: string) => {
+    setSettingsAnchor(anchor);
+    changeTab('settings');
+  }, [changeTab]);
+
   // 挂件/桌面小组件里的“设置”：原生侧拉起主窗口后广播 `open-settings`，
   // 这里切到设置页并滚到对应分区（T10.110）。
   useNativeEvents(async () => {
     const { listen } = await import('@tauri-apps/api/event');
     return listen<{ anchor?: string }>('open-settings', (event) => {
-      const redirect = legacySettingsRedirect(event.payload?.anchor);
-      if (redirect) {
-        setSettingsAnchor(redirect);
-        changeTab('settings');
-        return;
-      }
-      setSettingsAnchor(event.payload?.anchor || 'settings-scan');
-      changeTab('settings');
+      const anchor = event.payload?.anchor;
+      openSettings(legacySettingsRedirect(anchor) || anchor || 'settings-scan');
     });
-  }, [changeTab]);
+  }, [openSettings]);
 
   useHashNavigation(changeTab);
   const sessionDetail = useSessionDetailRoute(activeTab, changeTab);
@@ -244,7 +234,7 @@ function MainApp() {
     loadQuotaSyncStatus: () => quota.loadQuotaSyncStatus(),
     cloudStatus: cloud.cloudStatus,
     cloudSetup: cloud.cloudSetup,
-    setSettingsAnchor,
+    openSettings,
     setBusy,
   });
 
@@ -301,7 +291,7 @@ function MainApp() {
     setEntitySelection: forwardSetEntitySelection,
     showTotalTokens: settings.showTotalTokens,
     changeTab,
-    setSettingsAnchor,
+    openSettings,
     setBusy,
     currentTimezone,
   });
@@ -517,10 +507,9 @@ function MainApp() {
   ]);
 
   const checkCloudStatusAndOpenSettings = useCallback(() => {
-    setSettingsAnchor('settings-cloud');
-    changeTab('settings');
+    openSettings('settings-cloud');
     void refreshCloudStatus();
-  }, [changeTab, refreshCloudStatus, setSettingsAnchor]);
+  }, [openSettings, refreshCloudStatus]);
 
   // Tab-dependent loaders. Details reload whenever the query identity changes
   // (scope/range/device/filters/cloud capability); keyed on the capability bit
@@ -583,15 +572,9 @@ function MainApp() {
     focusMainContent();
   };
 
-  const openQuotaSettings = useCallback(() => {
-    setSettingsAnchor('settings-quota');
-    changeTab('settings');
-  }, [changeTab]);
-
-  const openBudgetSettings = useCallback(() => {
-    setSettingsAnchor('settings-budget');
-    changeTab('settings');
-  }, [changeTab]);
+  const openQuotaSettings = useCallback(() => openSettings('settings-quota'), [openSettings]);
+  const openBudgetSettings = useCallback(() => openSettings('settings-budget'), [openSettings]);
+  const openCloudSettings = useCallback(() => openSettings('settings-cloud'), [openSettings]);
 
   const handleOpenShareCard = useCallback(() => {
     if (statsHook.stats) {
@@ -600,11 +583,6 @@ function MainApp() {
       showMessage('warning', t('app.info.noStats'));
     }
   }, [showMessage, statsHook.stats]);
-
-  const openCloudSettings = useCallback(() => {
-    setSettingsAnchor('settings-cloud');
-    changeTab('settings');
-  }, [changeTab, setSettingsAnchor]);
 
   // 行为页排行下钻（T10.164，审计 Q9）：工具行打开该工具的专属看板；会话行进入明细，筛选由
   // 行为页给出（按会话 ID 搜索并限定该工具——同一会话 ID 在不同工具下是不同会话）。两者默认
@@ -624,13 +602,7 @@ function MainApp() {
     changeTab('logs', true);
     // The pressed row unmounts with the behavior page; move focus to the details
     // heading once the lazy page mounts so keyboard users keep their place.
-    let attempts = 0;
-    const focusDetailsHeading = () => {
-      const heading = document.getElementById('details-page-title');
-      if (heading instanceof HTMLElement) heading.focus({ preventScroll: true });
-      else if (attempts++ < 60) window.requestAnimationFrame(focusDetailsHeading);
-    };
-    window.requestAnimationFrame(focusDetailsHeading);
+    focusWhenMounted('details-page-title');
   }, [changeRange, changeTab, setDetailFilters]);
 
   // 会话排行的行打开会话详情；详情里的「在请求明细中查看」再按会话筛选明细。
@@ -738,7 +710,7 @@ function MainApp() {
         onClick={handleSkipToMainContent}
         onKeyDown={handleSkipToMainContentKeyDown}
       >
-        跳转到主要内容
+        {t('app.skipToMain')}
       </a>
       <Sidebar
         activeTab={activeTab}
@@ -842,8 +814,7 @@ function MainApp() {
                   onRetryStats={() => void statsHook.loadStats()}
                   onRelogin={() => void (async () => {
                     await signOut();
-                    setSettingsAnchor('settings-cloud');
-                    changeTab('settings');
+                    openCloudSettings();
                   })()}
                   onViewLocal={() => {
                     statsHook.selectLocalScope();
@@ -919,8 +890,7 @@ function MainApp() {
                   onProjectFilterChange={behaviorAnalysis.setProjectFilter}
                   onOpenProjectSettings={() => {
                     requestProjectDimensionFocus();
-                    setSettingsAnchor('settings-data');
-                    changeTab('settings');
+                    openSettings('settings-data');
                   }}
                   onRebuildProjectIndex={() => { void projectDimension.rebuild(); }}
                   projectBackfill={projectDimension.status?.backfill ?? null}

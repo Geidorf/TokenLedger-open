@@ -1,6 +1,6 @@
 import type { MessageKey } from '../../i18n';
 import type { LogHistoryItem, StatsData } from '../../types';
-import { summaryCacheReuse, summaryEffectiveTokens } from '../../types';
+import { effectiveTokens, summaryCacheReuse, summaryEffectiveTokens } from '../../types';
 import { projectActiveTools } from '../../utils/statsProjections';
 
 export interface UsageConclusion {
@@ -16,7 +16,7 @@ export function usageConclusion(stats: StatsData): UsageConclusion {
   const effective = summaryEffectiveTokens(stats.summary);
   const delta = stats.comparison?.delta.tokens ?? null;
   const [lead] = projectActiveTools(stats, false);
-  const leadEffective = lead ? (lead.input || 0) + (lead.output || 0) : 0;
+  const leadEffective = lead ? effectiveTokens(lead) : 0;
   return {
     effectiveTokens: effective,
     deltaPercent: delta?.percent ?? null,

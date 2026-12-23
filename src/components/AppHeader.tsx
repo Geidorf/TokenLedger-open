@@ -14,6 +14,7 @@ import { USAGE_SUB_OPTIONS, USAGE_SUB_TABS, usageSubLabelForTab } from '../utils
 import { reportError } from '../utils/reportError';
 import { getLang, localized, t, useLang } from '../i18n';
 import { localeForLang } from '../utils/format';
+import { prefersReducedMotion } from '../utils/motion';
 
 const THEME_LABELS: Record<ThemeMode, string> = localized({
   auto: 'header.theme.auto',
@@ -277,9 +278,7 @@ export function AppHeader({
     scrollHeaderElement(
       controls,
       nextScrollLeft,
-      typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'auto'
-        : 'smooth',
+      prefersReducedMotion() ? 'auto' : 'smooth',
     );
   };
 

@@ -30,7 +30,21 @@ export default tseslint.config(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
+      // 不带语言的 toLocaleString() 跟随操作系统而不是界面语言：英文界面里会冒出中式日期。
+      // 时间用 formatLocalDateTime，数字用 formatNum。
+      'no-restricted-syntax': ['error', {
+        selector: 'CallExpression[arguments.length=0][callee.property.name=/^toLocale(Date|Time)?String$/]',
+        message: '传入界面语言（localeForLang(getLang())），或改用 formatLocalDateTime / formatNum。',
+      }],
     },
+  },
+  {
+    // Hook 之间靠回调类型对接（`setBusy`、`setDetailFilters`）。写成 any 之后，字段改名、
+    // 传错状态都编译得过，页面上才看得出来。
+    files: ['src/hooks/**/*.{ts,tsx}'],
+    ignores: ['src/hooks/**/*.test.{ts,tsx}'],
+    plugins: { '@typescript-eslint': tseslint.plugin },
+    rules: { '@typescript-eslint/no-explicit-any': 'error' },
   },
   {
     // 两个非 React 模块里恰好存在名字以 use 开头的普通函数：echarts/core 的

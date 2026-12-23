@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
   beginRequest,
@@ -11,7 +11,7 @@ import {
   quotaSyncNowFeedback,
   shouldRefreshVisibleQuotas,
 } from '../utils/frontendContracts';
-import { AppSettings, QuotaProviderEnvelope, QuotaSyncStatus, ShowMessage } from '../types';
+import { AppSettings, BusyState, QuotaProviderEnvelope, QuotaSyncStatus, ShowMessage } from '../types';
 import { formatQuotaLoadError } from '../utils/quotaError';
 import { nextQuotaResetTimerDelay, quotaResetSchedules } from '../utils/quotaReset';
 import type { RequestConfirmation } from '../utils/confirmation';
@@ -30,7 +30,7 @@ export interface UseQuotaProps {
   appSettings: AppSettings;
   setAppSettings: (settings: AppSettings | ((prev: AppSettings) => AppSettings)) => void;
   clearPendingSettings: () => void;
-  setBusy: (fn: (p: any) => any) => void;
+  setBusy: Dispatch<SetStateAction<BusyState>>;
 }
 
 export function useQuota({
@@ -138,7 +138,7 @@ export function useQuota({
   }, []);
 
   const authorizeClaudeNativeQuota = useCallback(async () => {
-    setBusy((p: any) => ({ ...p, settings: true }));
+    setBusy((p) => ({ ...p, settings: true }));
     try {
       const message = await invoke<string>('authorize_claude_native_quota');
       showMessage('success', message);
@@ -147,7 +147,7 @@ export function useQuota({
       showMessage('error', t('quotaSync.readFailed', { provider: 'Claude', error: String(err) }));
       await loadQuotas();
     } finally {
-      setBusy((p: any) => ({ ...p, settings: false }));
+      setBusy((p) => ({ ...p, settings: false }));
     }
   }, [loadQuotaSyncStatus, loadQuotas, setBusy, showMessage]);
 
@@ -160,7 +160,7 @@ export function useQuota({
   }, [appSettings, authorizeClaudeNativeQuota, clearPendingSettings, saveAppSettings, setAppSettings]);
 
   const authorizeAntigravityQuota = useCallback(async () => {
-    setBusy((p: any) => ({ ...p, settings: true }));
+    setBusy((p) => ({ ...p, settings: true }));
     try {
       const message = await invoke<string>('authorize_antigravity_quota');
       showMessage('success', message);
@@ -169,7 +169,7 @@ export function useQuota({
       showMessage('error', t('quotaSync.readFailed', { provider: 'Antigravity', error: String(err) }));
       await loadQuotas();
     } finally {
-      setBusy((p: any) => ({ ...p, settings: false }));
+      setBusy((p) => ({ ...p, settings: false }));
     }
   }, [loadQuotaSyncStatus, loadQuotas, setBusy, showMessage]);
 
@@ -195,7 +195,7 @@ export function useQuota({
     const bindingId = quotaBindingId.current;
     invalidateRequest(quotaSyncRequestId);
     const mutationId = beginRequest(quotaMutationId);
-    setBusy((previous: any) => ({ ...previous, settings: true }));
+    setBusy((previous) => ({ ...previous, settings: true }));
     return {
       /** 这次变更是否仍属于当前绑定与世代。每次 `await` 之后都该问一次。 */
       isCurrent: () => isCurrentRequest(quotaBindingId, bindingId)
@@ -203,7 +203,7 @@ export function useQuota({
       /** 收尾时解除忙碌——但只在这次变更仍是当前世代时才动状态。 */
       release: () => {
         if (isCurrentRequest(quotaMutationId, mutationId)) {
-          setBusy((previous: any) => ({ ...previous, settings: false }));
+          setBusy((previous) => ({ ...previous, settings: false }));
         }
       },
       /** 记录一次成功响应：作废在飞的读取，解析状态并写回。 */
@@ -532,21 +532,15 @@ export function useQuotaAlertSettings() {
   }, []);
 
   // 本机备份恢复了额度提醒（或别处改了设置）后重读，免得下一次修改把旧整份写回去。
-  useNativeEvents(async () => {
-    // 这个监听自己还需要「组件还在不在」的判断，所以守卫由它自己持有。
-    let mounted = true;
+  useNativeEvents(async (isActive) => {
     const { listen } = await import('@tauri-apps/api/event');
-    const cleanup = await listen('settings-updated', () => {
+    return listen('settings-updated', () => {
       invoke<unknown>('get_quota_alert_settings')
         .then((value) => {
-          if (mounted) setSettings(parseQuotaAlertSettings(value));
+          if (isActive()) setSettings(parseQuotaAlertSettings(value));
         })
         .catch(() => {});
     });
-    return () => {
-      mounted = false;
-      cleanup();
-    };
   }, []);
 
   const save = useOptimisticSave<QuotaAlertSettings>({

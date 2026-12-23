@@ -4,8 +4,10 @@
 // `types.ts` 两份、网关一份、会话明细一份、请求明细里一份内联。任何一份改了，另四份不会
 // 跟着变，而这种漂移不会让任何测试变红：多算一点缓存量，看起来只是「数字有点大」。
 //
-// 判据只看**同一条表达式里同时出现 input 侧与 output 侧**的加法，所以
-// `cachedTokens + inputTokens`、`a + b` 这类都不报。
+// 判据把一整条 `a + b + c` 摊平来看：同时出现 input 侧与 output 侧就报，括号、类型断言、
+// `?? 0`、单参数的取值函数（`finiteNonNegative(x)`）都先剥掉——套一层壳就躲开判据，等于没有判据。
+// 同一条加法里还有缓存量的是「含缓存合计」，另一个口径，不报；`cachedTokens + inputTokens`、
+// `a + b` 这类也不报。
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,6 +20,7 @@ export const ALLOWED_FILE = 'src/types.ts';
 
 const INPUT_SIDE = /^input/i;
 const OUTPUT_SIDE = /^output/i;
+const CACHE_SIDE = /cache/i;
 
 /**
  * 不参与统计的路径，理由与文案门禁一致：
@@ -29,6 +32,36 @@ const SKIP = [
   /^src\/prototypes\//u,
 ];
 
+const isPlus = (node) => ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken;
+
+/** 剥掉不改变「加的是哪个字段」的外壳。 */
+function unwrap(node) {
+  if (
+    ts.isParenthesizedExpression(node)
+    || ts.isAsExpression(node)
+    || ts.isTypeAssertionExpression(node)
+    || ts.isNonNullExpression(node)
+    || ts.isSatisfiesExpression(node)
+  ) return unwrap(node.expression);
+  if (
+    ts.isBinaryExpression(node)
+    && (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+  ) return unwrap(node.left);
+  if (ts.isCallExpression(node) && node.arguments.length === 1) return unwrap(node.arguments[0]);
+  return node;
+}
+
+/** 一整条加法里的各项；中间的括号也算同一条。 */
+function addends(node) {
+  const inner = ts.isParenthesizedExpression(node) ? unwrap(node) : node;
+  return isPlus(inner) ? [...addends(inner.left), ...addends(inner.right)] : [unwrap(node)];
+}
+
+function fieldName(node) {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  return ts.isIdentifier(node) ? node.text : '';
+}
+
 /**
  * 找出源码里内联的「输入 + 输出」。
  *
@@ -39,24 +72,23 @@ const SKIP = [
 export function inlineEffectiveTokenSums(source, fileName = 'x.tsx') {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const hits = [];
-  const visit = (node) => {
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-      const left = ts.isPropertyAccessExpression(node.left) ? node.left.name.text : null;
-      const right = ts.isPropertyAccessExpression(node.right) ? node.right.name.text : null;
-      if (left && right) {
-        const paired = (INPUT_SIDE.test(left) && OUTPUT_SIDE.test(right))
-          || (OUTPUT_SIDE.test(left) && INPUT_SIDE.test(right));
-        if (paired) {
-          hits.push({
-            line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1,
-            text: node.getText(file),
-          });
-        }
+  const visit = (node, insideSum) => {
+    const sum = isPlus(node);
+    if (sum && !insideSum) {
+      const names = addends(node).map(fieldName);
+      const paired = names.some((name) => INPUT_SIDE.test(name)) && names.some((name) => OUTPUT_SIDE.test(name));
+      if (paired && !names.some((name) => CACHE_SIDE.test(name))) {
+        hits.push({
+          line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1,
+          text: node.getText(file),
+        });
       }
     }
-    ts.forEachChild(node, visit);
+    // 只有「加法里的加法」（含括号）属于同一条；走进函数参数等别处就重新算。
+    const continues = sum || (insideSum && ts.isParenthesizedExpression(node));
+    ts.forEachChild(node, (child) => visit(child, continues));
   };
-  visit(file);
+  visit(file, false);
   return hits;
 }
 

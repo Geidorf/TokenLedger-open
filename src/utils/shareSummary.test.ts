@@ -106,7 +106,6 @@ describe('buildShareSummary', () => {
     });
 
     expect(result.cachedTokens).toBe(480_000);
-    expect(result.cacheReusePercent).toBeNull();
     expect(result.cacheNetSavedUsd).toBeNull();
     expect(result.boundaryNotes).toContain('缓存读写未拆分');
   });

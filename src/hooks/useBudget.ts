@@ -13,6 +13,7 @@ import { t } from '../i18n';
 import { reportError } from '../utils/reportError';
 import { useVisibleReconcile } from './useVisiblePoll';
 import { useOptimisticSave } from './useOptimisticSave';
+import { useNativeEvents } from './useNativeEvents';
 
 /**
  * 预算与超支提醒的 React 侧：读设置、存设置、按周期重读当前用量。
@@ -115,23 +116,12 @@ export function useBudgetStatus(revision: unknown) {
     };
   }, [reload]);
 
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    listen('stats-updated', () => { if (!disposed) reload(); })
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch((cause: unknown) => {
-        // The status refresh has polling and visibility fallbacks, but a missing event subscription must remain diagnosable.
-        reportError(cause, 'budget-status-listener');
-      });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, [reload]);
+  useNativeEvents(
+    (isActive) => listen('stats-updated', () => { if (isActive()) reload(); }),
+    [reload],
+    // The status refresh has polling and visibility fallbacks, but a missing event subscription must remain diagnosable.
+    (cause) => { reportError(cause, 'budget-status-listener'); },
+  );
 
   // 周期按本地日历走：窗口重新可见、跨日、或每 5 分钟（网关用量不发 stats-updated）重读一次，
   // 页面不会停在昨天的读数上，与托盘一致。

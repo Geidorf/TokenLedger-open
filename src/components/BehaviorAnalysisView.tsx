@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type React
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
-import { formatApproxCost, formatAxisTokens, formatNum, formatTokens, localeForLang } from '../utils/format';
+import { formatAxisTokens, formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from '../utils/format';
 import { getChartThemeTokens, getChartTooltip, getChartGrid, getChartAnimation, barSeriesStyle, type ChartThemeTokens } from '../utils/chartTheme';
 import { useTheme } from '../hooks/useTheme';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
@@ -126,15 +126,6 @@ export function formatBehaviorSessionSpan(firstAt: string | null | undefined, la
   const day = (part: NonNullable<typeof first>) => (withYear ? `${part.year}/${part.month}/${part.day}` : `${part.month}/${part.day}`);
   if (first.date === last.date) return first.time === last.time ? `${day(first)} ${first.time}` : `${day(first)} ${first.time}–${last.time}`;
   return `${day(first)} ${first.time} – ${day(last)} ${last.time}`;
-}
-
-/**
- * 会话预估费用: a price-table estimate, never a bill. Unknown (null, missing
- * or not a finite non-negative number) is 「不可得」 and never `$0`; a real
- * zero stays ≈$0.00 (GLB-01, T10.154 §4.1).
- */
-export function formatBehaviorSessionCost(cost: number | null | undefined): string {
-  return formatApproxCost(cost, t('behavior.unavailable'));
 }
 
 /** When the shown result was received: `HH:mm` today, `M/D HH:mm` on an earlier day. */
@@ -430,7 +421,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     ? [
       rangeTruncated ? t('behavior.coverage.truncated', { name: rangeName, days: formatNum(rangeDayLimit) }) : rangeName,
       data.meta.start === data.meta.end ? data.meta.start : t('behavior.rangeSpan', { start: data.meta.start, end: data.meta.end }),
-      t('behavior.coverage.records', { count: data.meta.recordCount.toLocaleString() }),
+      t('behavior.coverage.records', { count: formatNum(data.meta.recordCount) }),
     ].join(' · ')
     : t('behavior.coverage.default', { name: rangeName });
   // Records whose source carries no session ID are real usage but not a
@@ -635,14 +626,14 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
               : <ol className={`behavior-rank-list tl-scrollbar${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{data.sessions.map(session => {
                 const key = behaviorSessionKey(session);
                 const span = formatBehaviorSessionSpan(session.firstAt, session.lastAt, referenceYear);
-                const cost = formatBehaviorSessionCost(session.cost);
+                const cost = formatEstimatedUsd(session.cost);
                 const locating = sessionAnalysis.locatingKey === key;
                 return <li className="behavior-rank-row" key={key}>
                   <RankRowMain onActivate={openSession ? () => openSession({ id: session.id, tool: session.tool }) : undefined} title={session.id} action={t('behavior.viewSession')}>
                     <span className="behavior-rank-name"><span className="entity-dot" style={{ color: toolColorAssignment.get(session.tool.toLowerCase()) ?? colorForTool(session.tool, 0, effective) }} aria-hidden="true" /><span>{session.id}</span></span>
                     <strong className="behavior-rank-value">{formatTokens(session.tokens)}<span className="sr-only">{t('behavior.tokensSr')}</span></strong>
                     <span className="behavior-rank-meta">{[session.tool, formatBehaviorTopModel(session.topModel), span, t('behavior.recordCount', { count: formatNum(session.requests) })].filter(Boolean).join(' · ')}</span>
-                    <span className={`behavior-rank-aside${cost === t('behavior.unavailable') ? ' is-unavailable' : ''}`}><span className="sr-only">{t('behavior.sessionCostSr')}</span>{cost}</span>
+                    <span className={`behavior-rank-aside${!isKnownCost(session.cost) ? ' is-unavailable' : ''}`}><span className="sr-only">{t('behavior.sessionCostSr')}</span>{cost}</span>
                   </RankRowMain>
                   {showSessionProject && (
                     <SessionProjectChip

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsData } from '../types';
-import { accountSplitAvailable, cacheHitRate, effectiveSplitMetric, outputTokensPerSecond, splitHeatmapView, splitUsage } from './usageSplit';
+import { accountSplitAvailable, effectiveSplitMetric, outputTokensPerSecond, splitHeatmapView, splitUsage } from './usageSplit';
 
 const stats = {
   summary: { totalTokens: 1000, inputTokens: 800, outputTokens: 200, cachedTokens: 0, totalCost: 3, totalRequests: 10, avgTokensPerReq: 100 },
@@ -128,14 +128,6 @@ describe('effectiveSplitMetric', () => {
     expect(effectiveSplitMetric(stats, 'model', 'cost', { dimension: 'agent', id: 'codex' })).toBe('tokens');
     expect(effectiveSplitMetric(stats, 'model', 'cost', null)).toBe('cost');
     expect(effectiveSplitMetric(stats, 'agent', 'requests', { dimension: 'agent', id: 'codex' })).toBe('requests');
-  });
-});
-
-describe('cacheHitRate', () => {
-  it('读写拆分不可证明时不可得', () => {
-    expect(cacheHitRate(100, undefined)).toBeNull();
-    expect(cacheHitRate(0, 0)).toBeNull();
-    expect(cacheHitRate(100, 300)).toBe(0.75);
   });
 });
 

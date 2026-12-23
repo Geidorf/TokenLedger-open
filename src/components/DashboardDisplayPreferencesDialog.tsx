@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, RotateCcw, SlidersHorizontal, X } from 'lucide-reac
 import { DASHBOARD_CARD_WIDTH_LABELS, type DashboardCardId, type DashboardCardWidth } from '../utils/dashboardLayout';
 import '../styles/dashboardDisplayPreferences.css';
 import { t } from '../i18n';
+import { watchOutsidePress } from '../utils/outsidePress';
 
 export interface DisplayPreferenceItem {
   id: string;
@@ -88,7 +89,6 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
   const resetConfirmGroupRef = useRef<HTMLSpanElement>(null);
   const confirmingResetRef = useRef(false);
   const resettingRef = useRef(false);
-  const pointerInsideResetRef = useRef(false);
   const pendingResetFocusRef = useRef<'cancel' | 'trigger' | 'trigger-async' | 'restore-if-lost' | null>(null);
   const tabRefs = useRef<Record<'modules' | 'sources', HTMLButtonElement | null>>({ modules: null, sources: null });
 
@@ -185,53 +185,24 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
 
   useEffect(() => {
     if (!open || !confirmingReset) return undefined;
-    let resetTimer: number | null = null;
-    const clearInsideFlag = () => {
-      if (resetTimer !== null) {
-        window.clearTimeout(resetTimer);
-        resetTimer = null;
-      }
-      pointerInsideResetRef.current = false;
-    };
-    const onPointerDown = (event: Event) => {
-      if (resettingRef.current) return;
-      const group = resetConfirmGroupRef.current;
-      const dialog = dialogRef.current;
-      if (!(event.target instanceof Node) || !group) return;
-      if (group.contains(event.target)) {
-        pointerInsideResetRef.current = true;
-        if (resetTimer !== null) window.clearTimeout(resetTimer);
-        resetTimer = window.setTimeout(clearInsideFlag, 0);
-      } else {
-        clearInsideFlag();
+    return watchOutsidePress({
+      group: () => resetConfirmGroupRef.current,
+      isBusy: () => resettingRef.current,
+      onPress: (target) => {
+        const dialog = dialogRef.current;
         // 点击遮罩外层会走 onClose；点击弹窗内不可聚焦目标（空白区/禁用控件）时，
         // 原按钮卸载会让焦点掉到 BODY，须显式归还到弹窗内稳定控件；点击可聚焦目标时
         // 仅在浏览器未交接焦点时兜底救回，不抢合法控件的焦点。
-        if (!dialog || !dialog.contains(event.target)) {
+        if (!dialog || !dialog.contains(target)) {
           dismissResetConfirm('none');
-        } else if (isPointerTargetFocusable(event.target, dialog)) {
+        } else if (isPointerTargetFocusable(target, dialog)) {
           dismissResetConfirm('restore-if-lost');
         } else {
           dismissResetConfirm('trigger');
         }
-      }
-    };
-    const onFocusIn = (event: Event) => {
-      if (resettingRef.current || pointerInsideResetRef.current) return;
-      const group = resetConfirmGroupRef.current;
-      if (event.target instanceof Node && group && !group.contains(event.target)) {
-        dismissResetConfirm('none');
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('mousedown', onPointerDown, true);
-    document.addEventListener('focusin', onFocusIn);
-    return () => {
-      clearInsideFlag();
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('mousedown', onPointerDown, true);
-      document.removeEventListener('focusin', onFocusIn);
-    };
+      },
+      onFocus: () => dismissResetConfirm('none'),
+    });
   }, [open, confirmingReset, dismissResetConfirm]);
 
   useEffect(() => {

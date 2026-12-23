@@ -14,26 +14,34 @@ import { useEffect, useRef } from 'react';
  * ```
  *
  * 漏掉它，监听会挂在一个已卸载的组件上，事件到来时对着旧状态写东西。
- * 这段守卫此前在五个地方各写一遍（`App.tsx` 两处、价格状态行、额度提醒设置、设置页），
- * 而它不会有任何测试变红——只有「切页太快」时才泄漏。
+ * 而它不会有任何测试变红——只有「切页太快」时才泄漏。所以不要在组件里手写，都走这里；
+ * 需要「先订阅、再补读」顺序的（统计主监听、行为分析、动态壁纸）除外。
+ *
+ * - `install` 返回 `undefined` 表示现在不需要监听；
+ * - `isActive()` 供事件回调判断监听是否还有效：已经在途的事件可能在卸载后才送到；
+ * - 一次装两个监听时分两次调用本 Hook，一个失败不影响另一个，也不会漏摘先装好的那个。
  */
 export function useNativeEvents(
-  install: () => Promise<() => void>,
+  install: (isActive: () => boolean) => Promise<() => void> | undefined,
   deps: readonly unknown[],
+  onError?: (cause: unknown) => void,
 ): void {
   const installRef = useRef(install);
   installRef.current = install;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     const start = async () => {
       try {
-        const cleanup = await installRef.current();
-        if (cancelled) cleanup();
+        const cleanup = await installRef.current(() => !cancelled);
+        if (cancelled) cleanup?.();
         else unlisten = cleanup;
-      } catch {
-        // 非 Tauri 环境没有事件桥。
+      } catch (cause) {
+        // 非 Tauri 环境没有事件桥；默认静默，要留痕的调用方传 `onError`。
+        onErrorRef.current?.(cause);
       }
     };
     void start();

@@ -44,6 +44,26 @@ describe('useNativeEvents', () => {
     await waitFor(() => expect(install).toHaveBeenCalledTimes(1));
   });
 
+  it('装载失败时把原因交给 onError', async () => {
+    const cause = new Error('no bridge');
+    const onError = vi.fn();
+    renderHook(() => useNativeEvents(async () => { throw cause; }, [], onError));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(cause));
+  });
+
+  it('不需要监听时可以不装；isActive 在卸载后为 false', async () => {
+    renderHook(() => useNativeEvents(() => undefined, []));
+
+    let isActive = () => false;
+    const { unmount } = renderHook(() => useNativeEvents(async (active) => {
+      isActive = active;
+      return () => {};
+    }, []));
+    expect(isActive()).toBe(true);
+    unmount();
+    expect(isActive()).toBe(false);
+  });
+
   it('依赖变化时先摘掉旧监听再装新的', async () => {
     const stops = [vi.fn(), vi.fn()];
     let call = 0;

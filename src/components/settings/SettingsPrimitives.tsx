@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as 
 import { ChevronDown, ShieldCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { t, useLang } from '../../i18n';
+import { watchOutsidePress } from '../../utils/outsidePress';
 
 interface SettingsSectionProps {
   id: string;
@@ -270,7 +271,6 @@ export function useInlineDeleteConfirm(
   const triggerRefs = useRef(new Map<string, HTMLButtonElement>());
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const deletingIdRef = useRef<string | null>(null);
-  const pointerInsideRef = useRef(false);
   const pendingFocusRef = useRef<
     | { kind: 'cancel'; id: string }
     | { kind: 'trigger'; id: string; asyncGuard?: AsyncFocusGuard }
@@ -290,48 +290,14 @@ export function useInlineDeleteConfirm(
     }
   }, [confirmId, itemIds]);
 
-  // 用 document 的 pointerdown / mousedown + focusin 收起待确认态：
-  // WebKit/WKWebView 鼠标点击组内 <button> 时不聚焦按钮本身，反而会把 focusin 派发到
-  // 祖先 <section tabIndex={-1}>。命中组内按下时短时抑制 focusin 收起，避免抢在 click 前卸载确认组。
   useEffect(() => {
     if (confirmId === null) return undefined;
-    let resetTimer: number | null = null;
-    const clearInsideFlag = () => {
-      if (resetTimer !== null) {
-        window.clearTimeout(resetTimer);
-        resetTimer = null;
-      }
-      pointerInsideRef.current = false;
-    };
-    const onPointerDown = (event: Event) => {
-      if (deletingIdRef.current !== null) return;
-      const group = groupRef.current;
-      if (!(event.target instanceof Node) || !group) return;
-      if (group.contains(event.target)) {
-        pointerInsideRef.current = true;
-        if (resetTimer !== null) window.clearTimeout(resetTimer);
-        resetTimer = window.setTimeout(clearInsideFlag, 0);
-      } else {
-        clearInsideFlag();
-        dismiss();
-      }
-    };
-    const onFocusIn = (event: Event) => {
-      if (deletingIdRef.current !== null || pointerInsideRef.current) return;
-      const group = groupRef.current;
-      if (event.target instanceof Node && group && !group.contains(event.target)) {
-        dismiss();
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('mousedown', onPointerDown, true);
-    document.addEventListener('focusin', onFocusIn);
-    return () => {
-      clearInsideFlag();
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('mousedown', onPointerDown, true);
-      document.removeEventListener('focusin', onFocusIn);
-    };
+    return watchOutsidePress({
+      group: () => groupRef.current,
+      isBusy: () => deletingIdRef.current !== null,
+      onPress: () => dismiss(),
+      onFocus: () => dismiss(),
+    });
   }, [confirmId, dismiss]);
 
   useEffect(() => {
