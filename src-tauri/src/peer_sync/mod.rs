@@ -540,11 +540,7 @@ pub fn shared_source(
 
 /// SHA-256 of a sealed backup, lowercase hex.
 pub fn backup_digest(sealed: &[u8]) -> String {
-    ring::digest::digest(&ring::digest::SHA256, sealed)
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::sha256_hex(sealed)
 }
 
 /// Whether the backup read for importing is the one the user previewed.

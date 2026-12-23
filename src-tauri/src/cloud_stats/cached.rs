@@ -18,13 +18,7 @@ use crate::{cache, settings};
 /// `(scope="cloud_yesterday", range="today", device_filter)` 进 5min 缓存，
 /// 高频壁纸更新不再每次都打 Supabase。
 pub(crate) fn cloud_cache_identity(origin: &str, user_id: &str) -> String {
-    use sha2::{Digest, Sha256};
-
-    let mut hasher = Sha256::new();
-    hasher.update(origin.as_bytes());
-    hasher.update([0]);
-    hasher.update(user_id.as_bytes());
-    format!("{:x}", hasher.finalize())
+    crate::stable_hash::sha256_hex(format!("{origin}\0{user_id}").as_bytes())
 }
 
 pub(crate) async fn cloud_cache_partition(

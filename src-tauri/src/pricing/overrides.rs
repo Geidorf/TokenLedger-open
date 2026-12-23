@@ -421,11 +421,7 @@ fn keep_user_price_fields(
 }
 
 pub(super) fn price_overrides_digest(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::sha256_hex(bytes)
 }
 
 pub(super) fn recorded_price_overrides_digest(app_dir: &Path) -> Option<String> {

@@ -255,12 +255,7 @@ pub fn ensure_local_token(secrets: &dyn SecretStore) -> Result<String, String> {
     }
     let mut raw = [0u8; 24];
     getrandom::fill(&mut raw).map_err(|error| format!("生成本地 token 失败：{error}"))?;
-    let token = format!(
-        "tl-{}",
-        raw.iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    );
+    let token = format!("tl-{}", crate::stable_hash::hex(&raw));
     secrets.set(LOCAL_TOKEN_ACCOUNT, &token)?;
     Ok(token)
 }

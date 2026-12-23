@@ -303,8 +303,7 @@ pub(crate) fn valid_id(id: &str) -> bool {
 fn new_id() -> String {
     let mut raw = [0_u8; 8];
     let _ = getrandom::fill(&mut raw);
-    let hex: String = raw.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("wh-{hex}")
+    format!("wh-{}", crate::stable_hash::hex(&raw))
 }
 
 fn sanitize_kinds(kinds: &[AlertKind]) -> Vec<AlertKind> {

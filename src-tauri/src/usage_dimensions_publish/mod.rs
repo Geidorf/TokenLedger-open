@@ -380,11 +380,7 @@ pub fn due_dates(
 
 fn day_fingerprint(day: &DayParts) -> String {
     let bytes = serde_json::to_vec(&day.entries).expect("JSON usage aggregates are serializable");
-    ring::digest::digest(&ring::digest::SHA256, &bytes)
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::sha256_hex(&bytes)
 }
 
 // ---------------------------------------------------------------------------
@@ -409,8 +405,7 @@ pub fn load_or_create_session_secret(store: &dyn SecretStore) -> Result<[u8; 32]
     }
     let mut secret = [0u8; 32];
     getrandom::fill(&mut secret).map_err(|error| format!("生成会话密钥失败：{error}"))?;
-    let hex: String = secret.iter().map(|byte| format!("{byte:02x}")).collect();
-    store.set(SESSION_SECRET_ACCOUNT, &hex)?;
+    store.set(SESSION_SECRET_ACCOUNT, &crate::stable_hash::hex(&secret))?;
     Ok(secret)
 }
 

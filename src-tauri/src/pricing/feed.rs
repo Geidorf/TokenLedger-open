@@ -24,6 +24,7 @@ use crate::app_paths::AppContext;
 use crate::pricing::{
     default_prices, lock_price_overrides, schedule, PRICE_OVERRIDES_FILE, PRICE_RATE_FIELDS,
 };
+use crate::stable_hash::sha256_hex;
 use crate::{cache, poisoned_lock};
 
 const FEED_PRICES_URL: &str =
@@ -154,14 +155,6 @@ fn validate_meta(meta: &TableMeta) -> Result<(), String> {
         return Err("在线价格表的版本信息缺少 prices_sha256".to_string());
     }
     Ok(())
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {

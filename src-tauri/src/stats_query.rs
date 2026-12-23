@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 pub(crate) const MAX_FILTER_ITEMS: usize = 32;
 pub(crate) const MAX_FILTER_BYTES: usize = 256;
@@ -185,9 +184,7 @@ pub(crate) fn normalize_search(value: Option<String>) -> Result<Option<String>, 
 pub(crate) fn fingerprint_json(value: &Value) -> String {
     let encoded =
         serde_json::to_vec(&sorted_keys(value)).expect("canonical query JSON must serialize");
-    let mut hasher = Sha256::new();
-    hasher.update(encoded);
-    format!("{:x}", hasher.finalize())
+    crate::stable_hash::sha256_hex(&encoded)
 }
 
 fn sorted_keys(value: &Value) -> Value {

@@ -175,12 +175,10 @@ pub fn save(
 /// (a synced drive) each keep and prune only their own files: another
 /// computer's backups are the only ones that carry its gateway history.
 pub fn computer_prefix(app: &AppContext) -> String {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(crate::device_identity::local_machine_id(app).as_bytes());
-    let tag: String = digest[..4]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let tag = crate::stable_hash::sha256_hex_prefix(
+        crate::device_identity::local_machine_id(app).as_bytes(),
+        4,
+    );
     format!("{AUTO_PREFIX}{tag}-")
 }
 

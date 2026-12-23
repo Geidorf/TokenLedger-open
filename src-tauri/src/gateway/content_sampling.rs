@@ -551,7 +551,7 @@ impl ContentSampling {
             {
                 let mut bytes = [0u8; 32];
                 getrandom::fill(&mut bytes).map_err(|_| KEY_CREATE_ERROR.to_string())?;
-                let value: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+                let value = crate::stable_hash::hex(&bytes);
                 bytes.fill(0);
                 self.secrets
                     .set(KEY_ACCOUNT, &value)

@@ -15,7 +15,6 @@ use super::agent_config::{
     AgentApplyResult, AgentBackupView, AgentPreview, AgentRestoreResult, AgentTarget,
 };
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use toml_edit::{Document, Item, Table};
 
 pub const PROVIDER_ID: &str = "tokenledger";
@@ -62,10 +61,7 @@ struct Manifest {
 
 pub(crate) fn version(bytes: Option<&[u8]>) -> String {
     match bytes {
-        Some(bytes) => Sha256::digest(bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect(),
+        Some(bytes) => crate::stable_hash::sha256_hex(bytes),
         None => MISSING.to_string(),
     }
 }
@@ -351,7 +347,7 @@ fn read_config(path: &Path) -> Result<Option<Vec<u8>>, String> {
 fn random_suffix() -> String {
     let mut raw = [0u8; 6];
     let _ = getrandom::fill(&mut raw);
-    raw.iter().map(|byte| format!("{byte:02x}")).collect()
+    crate::stable_hash::hex(&raw)
 }
 
 pub(crate) fn sync_dir(dir: &Path) -> Result<(), String> {

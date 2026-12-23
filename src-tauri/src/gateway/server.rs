@@ -329,7 +329,7 @@ fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
 fn random_id() -> String {
     let mut raw = [0u8; 8];
     let _ = getrandom::fill(&mut raw);
-    raw.iter().map(|byte| format!("{byte:02x}")).collect()
+    crate::stable_hash::hex(&raw)
 }
 
 async fn handle(

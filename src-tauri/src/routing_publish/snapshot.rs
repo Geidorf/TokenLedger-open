@@ -17,10 +17,10 @@ use std::sync::{Mutex, OnceLock};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use crate::gateway::RoutingFeed;
 use crate::peer_live::LiveSnapshot;
+use crate::stable_hash::sha256_hex_prefix;
 
 use super::{
     FLOW_WINDOW_SECS, GROUP_PREFIX, MAX_FLOWS, MAX_HOPS, MAX_SNAPSHOT_BYTES, UNKNOWN_AGENT,
@@ -51,32 +51,19 @@ pub(crate) fn set_status(update: impl FnOnce(&mut RoutingPublishStatus)) {
     update(&mut guard);
 }
 
-pub(crate) fn hex_prefix(input: &str, chars: usize) -> String {
-    let digest = Sha256::digest(input.as_bytes());
-    let mut out = String::with_capacity(chars);
-    for byte in digest.iter() {
-        if out.len() >= chars {
-            break;
-        }
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out.truncate(chars);
-    out
-}
-
 /// Contract §3.1: the machine name only leaves this computer hashed.
 pub fn device_id(user_id: &str, machine: &str) -> String {
-    hex_prefix(
-        &format!("tokenledger-routing-device-v1\n{user_id}\n{machine}"),
-        32,
+    sha256_hex_prefix(
+        format!("tokenledger-routing-device-v1\n{user_id}\n{machine}").as_bytes(),
+        16,
     )
 }
 
 /// Contract §3.2.
 pub(crate) fn flow_id(device: &str, source: &str, raw: &str) -> String {
-    hex_prefix(
-        &format!("tokenledger-routing-flow-v1\n{device}\n{source}\n{raw}"),
-        16,
+    sha256_hex_prefix(
+        format!("tokenledger-routing-flow-v1\n{device}\n{source}\n{raw}").as_bytes(),
+        8,
     )
 }
 

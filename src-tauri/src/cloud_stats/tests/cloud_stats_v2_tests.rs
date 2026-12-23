@@ -12,9 +12,9 @@ use crate::cloud_stats::{
 };
 use crate::stats_query::EntitySelectorInput;
 use crate::usage::{
-    build_local_entity_dashboard, build_local_entity_metrics, encode_hex, entity_json,
-    is_legacy_detail_cursor, normalize_entity_query, query_bounds, EntityDashboardQuery,
-    LocalStatsQuery, NormalizedStatsQuery, StatRow, StatsScope, UsageDetailsQuery,
+    build_local_entity_dashboard, build_local_entity_metrics, entity_json, is_legacy_detail_cursor,
+    normalize_entity_query, query_bounds, EntityDashboardQuery, LocalStatsQuery,
+    NormalizedStatsQuery, StatRow, StatsScope, UsageDetailsQuery,
 };
 
 fn dashboard_fixture(name: &str) -> Value {
@@ -84,7 +84,10 @@ fn details_query() -> UsageDetailsQuery {
         tool: Some("codex".to_string()),
         model: Some("".to_string()),
         token_mode: Some("effective".to_string()),
-        cursor: Some(format!("v1.{}.9", encode_hex(b"2026-07-15 10:00:00"))),
+        cursor: Some(format!(
+            "v1.{}.9",
+            crate::stable_hash::hex(b"2026-07-15 10:00:00")
+        )),
         limit: Some(1_000),
         ..Default::default()
     }

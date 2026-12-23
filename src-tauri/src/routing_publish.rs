@@ -843,6 +843,10 @@ mod tests {
         assert_eq!(id.len(), 32);
         assert!(!id.contains("LAPTOP"));
         assert_ne!(id, device_id("user-b", "MY-LAPTOP"));
+        // 这两个 ID 落在云端，换算法等于多出一台设备。
+        let pinned = device_id("user-1", "m");
+        assert_eq!(pinned, "dbbc235d37911a7ecff90fe8ef49db4c");
+        assert_eq!(flow_id(&pinned, "tokenledger", "req-1"), "87c56555bc89014b");
     }
 
     #[test]
