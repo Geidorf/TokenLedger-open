@@ -6,7 +6,7 @@ use crate::cloud_sync::sync_history_guard::HistoryGuard;
 use crate::db;
 use crate::device_identity::for_db_or_unknown;
 
-/// 一次云端同步的完整上下文（草案见 `docs/architecture/sync-session-design.md`）。
+/// 一次云端同步的完整上下文（设计见 `docs/architecture/sync-session-design.md`）。
 ///
 /// 构造它就意味着「已经拿到单飞守卫」；阶段函数接收 `&SyncSession` 即可，不必再各传五六个
 /// 位置参数。`app` 不在里面：它是进程级句柄、按引用传，不属于某一次同步的状态。
