@@ -243,10 +243,7 @@ function MainApp() {
     showMessage,
     confirm: requestConfirmation,
     loadSettings: settings.loadSettings,
-    saveAppSettings: settings.saveAppSettings,
-    appSettings: settings.appSettings,
-    setAppSettings: settings.setAppSettings,
-    clearPendingSettings: settings.clearPendingSettings,
+    saveSettings: settings.saveSettings,
     setBusy,
   });
 
@@ -693,14 +690,13 @@ function MainApp() {
   const modelAccessEnabled = settings.appSettings.model_access_enabled;
   // 一级入口常驻：这四个页面始终可进入，页内自己说明「模型接入已关闭」。
   // 曾经在总开关关闭时把 tab 重定向回概览，导致深链失效、也让这些功能无法被发现。
-  const { setAppSettings } = settings;
+  const { noteSavedFields } = settings;
   const handleModelAccessChanged = useCallback((next: AppSettings) => {
-    setAppSettings((current) => ({
-      ...current,
+    noteSavedFields({
       model_access_enabled: next.model_access_enabled,
       model_access_version: next.model_access_version,
-    }));
-  }, [setAppSettings]);
+    });
+  }, [noteSavedFields]);
 
   return (
     <div className="app-shell">
@@ -1019,7 +1015,7 @@ function MainApp() {
                       : t('app.wallpaperHint.firstSync'),
                   onSettingChange: settings.updateSetting,
                   onSettingChangeDebounced: settings.updateSettingDebounced,
-                  onFlushSettingChange: settings.flushSettingsDebounced,
+                  onFlushSettingChange: settings.flushSettings,
                   onConsentDecision: (restoreHistoricalChoices) => void settings.resolveWallpaperConsent(restoreHistoricalChoices),
                   onCleanupWallpaper: settings.cleanupWallpaper,
                   wallpaperError: settings.wallpaperError,
@@ -1031,7 +1027,7 @@ function MainApp() {
                   busy,
                   onSettingChange: settings.updateSetting,
                   onSettingChangeDebounced: settings.updateSettingDebounced,
-                  onFlushSettingChange: settings.flushSettingsDebounced,
+                  onFlushSettingChange: settings.flushSettings,
                 }}
                 dayRollover={{
                   value: settings.appSettings.day_rollover_hour,

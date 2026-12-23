@@ -12,7 +12,6 @@ import {
   BusyState,
   CloudStatus,
   DbInfo,
-  DEFAULT_SETTINGS,
   ModelsDevCandidate,
   ShowMessage,
 } from '../types';
@@ -20,6 +19,7 @@ import { localQuotaSettingsFingerprint } from '../utils/quotaProviders';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
 import { useNativeEvents } from './useNativeEvents';
+import { useSettingsEdits } from './useSettingsEdits';
 
 interface PriceSaveResult {
   message: string;
@@ -29,21 +29,6 @@ interface PriceSaveResult {
 }
 
 const PRICE_FIELDS = ['input', 'output', 'cache_input', 'cache_write'] as const;
-
-function mergePendingSettings(
-  loaded: AppSettings,
-  pending: AppSettings | null,
-  base: AppSettings | null,
-) {
-  if (!pending) return loaded;
-  const merged = { ...loaded };
-  for (const key of Object.keys(pending) as (keyof AppSettings)[]) {
-    if (pending[key] !== base?.[key]) {
-      Object.assign(merged, { [key]: pending[key] });
-    }
-  }
-  return merged;
-}
 
 function validatePricesConfig(value: unknown): string | null {
   if (!isRecord(value)) return t('settingsHook.invalid.notObject');
@@ -101,7 +86,6 @@ export function useSettings({
   openSettings,
   setBusy,
 }: UseSettingsProps) {
-  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [wallpaperError, setWallpaperError] = useState('');
   const [pricesText, setPricesText] = useState('');
   const [pricesError, setPricesError] = useState('');
@@ -114,10 +98,6 @@ export function useSettings({
   const [appVersion, setAppVersion] = useState('');
   const [showTotalTokens, setShowTotalTokens] = useState(() => localStorage.getItem('show_total_tokens') === 'true');
 
-  const settingsDebounceTimer = useRef<number | null>(null);
-  const pendingSettingsRef = useRef<AppSettings | null>(null);
-  const pendingSettingsBaseRef = useRef<AppSettings | null>(null);
-  const settingsReadRef = useRef<Promise<AppSettings> | null>(null);
   /** 编辑器载入价格表时默认价格表的修订号；保存时交给后端核对，防止把旧默认价当成自定义价格。 */
   const pricesRevisionRef = useRef<number | null>(null);
   const pricesRequestId = useRef(0);
@@ -130,32 +110,27 @@ export function useSettings({
     });
   }, []);
 
-  /**
-   * 采用后端给出的整份设置。还没保存的滑块改动叠在上面，并以这份设置为新的起点：
-   * 随后保存的是整份对象，不换起点就会把别处（托盘、自启开关）刚改的值写回旧值。
-   */
-  const applyLoadedSettings = useCallback((loaded: AppSettings) => {
-    const next = mergePendingSettings(loaded, pendingSettingsRef.current, pendingSettingsBaseRef.current);
-    if (pendingSettingsRef.current) {
-      pendingSettingsRef.current = next;
-      pendingSettingsBaseRef.current = loaded;
-    }
-    setAppSettings(next);
-  }, []);
-
-  const loadSettings = useCallback(async (silent = false): Promise<boolean> => {
-    const read = invoke<AppSettings>('get_settings');
-    settingsReadRef.current = read;
-    try {
-      applyLoadedSettings(await read);
-      return true;
-    } catch (err) {
-      if (!silent) showMessage('error', t('settingsHook.read.settingsFailed', { error: String(err) }));
-      return false;
-    } finally {
-      if (settingsReadRef.current === read) settingsReadRef.current = null;
-    }
-  }, [applyLoadedSettings, showMessage]);
+  const {
+    appSettings,
+    loadSettings,
+    reloadAfterExternalChange,
+    saveSettings,
+    saveSettingsLater,
+    flushSettings,
+    writeSettings,
+    noteSavedFields,
+  } = useSettingsEdits({
+    showMessage,
+    onSavingChange: (saving) => setBusy((p) => ({ ...p, settings: saving })),
+    onSaved: async (result, before, sent) => {
+      setWallpaperError(result.wallpaperWarning || '');
+      showMessage(result.wallpaperWarning ? 'warning' : result.quotaCleanupPending ? 'info' : 'success', result.wallpaperWarning || result.message);
+      if (localQuotaSettingsFingerprint(sent) !== localQuotaSettingsFingerprint(before)) {
+        await loadQuotas();
+        await loadQuotaSyncStatus();
+      }
+    },
+  });
 
   const loadPrices = useCallback(async () => {
     const requestId = beginRequest(pricesRequestId);
@@ -201,7 +176,7 @@ export function useSettings({
 
   // 托盘菜单勾选“桌面小组件”、关闭小组件窗口等原生入口改了设置后，
   // 设置页的开关要跟着刷新，不能停在旧值（T10.110）。价格表同理（见上）。
-  useNativeEvents(() => listen('settings-updated', () => void loadSettings(true)), [loadSettings]);
+  useNativeEvents(() => listen('settings-updated', () => void reloadAfterExternalChange()), [reloadAfterExternalChange]);
   useNativeEvents(() => listen('prices-updated', reloadCleanPrices), [reloadCleanPrices]);
 
   const loadDbInfo = useCallback(async () => {
@@ -215,45 +190,16 @@ export function useSettings({
     }
   }, [showMessage]);
 
-  const savedQuotaSettings = localQuotaSettingsFingerprint(appSettings);
-  const saveAppSettings = useCallback(async (next: AppSettings): Promise<boolean> => {
-    setBusy((p) => ({ ...p, settings: true }));
-    try {
-      const res = await invoke<{ message: string; settings: AppSettings; quotaCleanupPending?: boolean; wallpaperWarning?: string }>('save_settings', { settings: next });
-      applyLoadedSettings(res.settings);
-      setWallpaperError(res.wallpaperWarning || '');
-      showMessage(res.wallpaperWarning ? 'warning' : res.quotaCleanupPending ? 'info' : 'success', res.wallpaperWarning || res.message);
-      if (localQuotaSettingsFingerprint(next) !== savedQuotaSettings) {
-        await loadQuotas();
-        await loadQuotaSyncStatus();
-      }
-      return true;
-    } catch (err) {
-      showMessage('error', t('settingsHook.save.settingsFailed', { error: String(err) }));
-      await loadSettings();
-      return false;
-    } finally {
-      setBusy((p) => ({ ...p, settings: false }));
-    }
-  }, [applyLoadedSettings, loadQuotaSyncStatus, loadQuotas, loadSettings, savedQuotaSettings, setBusy, showMessage]);
-
-  const clearPendingSettings = useCallback(() => {
-    if (settingsDebounceTimer.current !== null) {
-      window.clearTimeout(settingsDebounceTimer.current);
-      settingsDebounceTimer.current = null;
-    }
-    pendingSettingsRef.current = null;
-    pendingSettingsBaseRef.current = null;
-  }, []);
-
   const autostartMutationRef = useRef(false);
   const setAutostartEnabled = useCallback(async (enabled: boolean): Promise<boolean> => {
     if (autostartMutationRef.current) return false;
     autostartMutationRef.current = true;
     setBusy((p) => ({ ...p, settings: true }));
     try {
-      const saved = await invoke<AppSettings>('set_autostart_enabled', { enabled });
-      applyLoadedSettings(saved);
+      await writeSettings(
+        { autostart_enabled: enabled },
+        () => invoke<AppSettings>('set_autostart_enabled', { enabled }),
+      );
       showMessage('success', enabled ? t('settingsHook.autostart.on') : t('settingsHook.autostart.off'));
       return true;
     } catch (err) {
@@ -264,7 +210,7 @@ export function useSettings({
       autostartMutationRef.current = false;
       setBusy((p) => ({ ...p, settings: false }));
     }
-  }, [applyLoadedSettings, loadSettings, setBusy, showMessage]);
+  }, [loadSettings, setBusy, showMessage, writeSettings]);
 
   const updateSetting = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     if (key === 'autostart_enabled') {
@@ -278,43 +224,12 @@ export function useSettings({
       showMessage('warning', t('settingsHook.sync.notReady'));
       return false;
     }
-    clearPendingSettings();
-    const next = { ...appSettings, [key]: value };
-    setAppSettings(next);
-    return saveAppSettings(next);
-  }, [appSettings, clearPendingSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveAppSettings, setAutostartEnabled, showMessage]);
-
-  const savePendingSettings = useCallback(() => {
-    // 正在重读设置：等它回来、把改动叠到新设置上再保存。
-    if (settingsReadRef.current) {
-      void settingsReadRef.current.catch(() => undefined).then(savePendingSettings);
-      return;
-    }
-    const pending = pendingSettingsRef.current;
-    pendingSettingsRef.current = null;
-    if (pending) void saveAppSettings(pending);
-  }, [saveAppSettings]);
+    return saveSettings({ [key]: value });
+  }, [cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveSettings, setAutostartEnabled, showMessage]);
 
   const updateSettingDebounced = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
-    const next = { ...appSettings, [key]: value };
-    setAppSettings(next);
-    if (pendingSettingsRef.current === null) {
-      pendingSettingsBaseRef.current = appSettings;
-    }
-    pendingSettingsRef.current = next;
-    if (settingsDebounceTimer.current !== null) window.clearTimeout(settingsDebounceTimer.current);
-    settingsDebounceTimer.current = window.setTimeout(() => {
-      settingsDebounceTimer.current = null;
-      savePendingSettings();
-    }, 600);
-  }, [appSettings, savePendingSettings]);
-
-  const flushSettingsDebounced = useCallback(() => {
-    if (settingsDebounceTimer.current === null) return;
-    window.clearTimeout(settingsDebounceTimer.current);
-    settingsDebounceTimer.current = null;
-    savePendingSettings();
-  }, [savePendingSettings]);
+    saveSettingsLater({ [key]: value });
+  }, [saveSettingsLater]);
 
   const savePrices = useCallback(async () => {
     setBusy((p) => ({ ...p, prices: true }));
@@ -582,7 +497,6 @@ export function useSettings({
   }, [confirm, loadSettings, setBusy, showMessage]);
 
   const resolveWallpaperConsent = useCallback(async (restoreHistoricalChoices: boolean) => {
-    clearPendingSettings();
     const cloudWallpaperReady = cloudStatus.authenticated
       && cloudSetup.capabilityVerified
       && cloudSetup.firstSyncCompleted;
@@ -596,20 +510,24 @@ export function useSettings({
       showMessage('warning', resolution.message);
       return;
     }
-    const next = resolution.settings;
-    setAppSettings(next);
-    const saved = await saveAppSettings(next);
+    const { settings: decided } = resolution;
+    const saved = await saveSettings({
+      wallpaper_consent_version: decided.wallpaper_consent_version,
+      wallpaper_desktop_enabled: decided.wallpaper_desktop_enabled,
+      wallpaper_lockscreen_enabled: decided.wallpaper_lockscreen_enabled,
+      wallpaper_dynamic_bg_enabled: decided.wallpaper_dynamic_bg_enabled,
+      wallpaper_use_cloud: decided.wallpaper_use_cloud,
+    });
     if (saved) {
       showMessage(
         'success',
         restoreHistoricalChoices ? t('settingsHook.wallpaper.consentRestored') : t('settingsHook.wallpaper.consentAllOff'),
       );
     }
-  }, [appSettings, clearPendingSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveAppSettings, openSettings, showMessage]);
+  }, [appSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveSettings, openSettings, showMessage]);
 
   return {
     appSettings,
-    setAppSettings,
     pricesText,
     setPricesText,
     pricesError,
@@ -630,12 +548,11 @@ export function useSettings({
     loadSettings,
     loadPrices,
     loadDbInfo,
-    saveAppSettings,
-    clearPendingSettings,
-    setAutostartEnabled,
+    saveSettings,
+    noteSavedFields,
     updateSetting,
     updateSettingDebounced,
-    flushSettingsDebounced,
+    flushSettings,
     savePrices,
     importModelsDevPrice,
     resetPrices,

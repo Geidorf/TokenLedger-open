@@ -6,7 +6,7 @@ import ts from 'typescript';
 import appSource from './App.tsx?raw';
 import { useQuota } from './hooks/useQuota';
 import { t } from './i18n';
-import type { AppSettings, CloudConfig } from './types';
+import type { CloudConfig } from './types';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -14,8 +14,7 @@ const emptyConfig = { supabase_url: '', supabase_key: '' };
 const savedConfig = { supabase_url: 'https://example.invalid', supabase_key: 'public-test-key' };
 const props = {
   showMessage: vi.fn(), confirm: vi.fn(async () => false),
-  loadSettings: vi.fn(async () => {}), saveAppSettings: vi.fn(async () => true),
-  appSettings: {} as AppSettings, setAppSettings: vi.fn(), clearPendingSettings: vi.fn(), setBusy: vi.fn(),
+  loadSettings: vi.fn(async () => {}), saveSettings: vi.fn(async () => true), setBusy: vi.fn(),
 };
 const settings = { loadSettings: vi.fn(), loadPrices: vi.fn(), loadDbInfo: vi.fn(), setAppVersion: vi.fn() };
 const clearCloudScopedState = vi.fn();

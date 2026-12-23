@@ -156,7 +156,6 @@ describe('useSettings 系统登录自启', () => {
     expect(result.current.appSettings.scan_interval_secs).toBe(60);
     expect(result.current.appSettings.start_minimized).toBe(true);
     expect(invokeMock.mock.calls.some(([command]) => command === 'save_settings')).toBe(false);
-    act(() => result.current.clearPendingSettings());
     unmount();
   });
 
@@ -180,7 +179,6 @@ describe('useSettings 系统登录自启', () => {
       });
     });
     expect(invokeMock.mock.calls.some(([command]) => command === 'set_autostart_enabled')).toBe(false);
-    act(() => result.current.clearPendingSettings());
     unmount();
   });
 });
@@ -458,32 +456,212 @@ describe('useSettings 设置外部更新', () => {
       expect(saved[0]).toMatchObject({ scan_interval_secs: 60, start_minimized: true });
     });
 
-    it('定时器在重读返回之前到点：等读到新设置再保存', async () => {
-      const { result } = renderSettings();
-      await act(async () => { await result.current.loadSettings(true); });
-      act(() => result.current.updateSettingDebounced('scan_interval_secs', 60));
-
-      let release = () => {};
-      const toggled = { ...backend, start_minimized: true };
-      invokeMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(toggled); }));
-      await act(async () => {
-        handlers['settings-updated']();
-        await vi.advanceTimersByTimeAsync(600);
-      });
-      expect(saved).toHaveLength(0);
-      await act(async () => { release(); });
-      expect(saved).toHaveLength(1);
-      expect(saved[0]).toMatchObject({ scan_interval_secs: 60, start_minimized: true });
-    });
-
     it('自启开关保存成功后，随后保存的滑块不会把它改回去', async () => {
       const { result } = renderSettings();
       await act(async () => { await result.current.loadSettings(true); });
       act(() => result.current.updateSettingDebounced('scan_interval_secs', 60));
-      invokeMock.mockResolvedValueOnce({ ...backend, autostart_enabled: true });
+      invokeMock.mockImplementationOnce(async () => {
+        backend = { ...backend, autostart_enabled: true };
+        return backend;
+      });
       await act(async () => { await result.current.updateSetting('autostart_enabled', true); });
       await act(async () => { await vi.advanceTimersByTimeAsync(600); });
       expect(saved[0]).toMatchObject({ scan_interval_secs: 60, autostart_enabled: true });
+    });
+  });
+
+  describe('托盘打开桌面小组件时，手上的改动只写自己那一项', () => {
+    interface Pending { resolve: () => void; reject: (reason: unknown) => void }
+    let backend: AppSettings;
+    let saved: AppSettings[];
+    /** 设为 true 后，新的读取由测试逐个放行；放行的内容是发出读取那一刻的后端设置。 */
+    let holdReads: boolean;
+    let reads: Pending[];
+
+    const scan = 'scan_interval_secs' as const;
+    const readFailed = '没有读到最新设置';
+    const errors = (showMessage: Mock) => showMessage.mock.calls.filter(([type]) => type === 'error').map(([, text]) => String(text));
+
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      backend = { ...DEFAULT_SETTINGS, scan_interval_secs: 300, desktop_widget_enabled: false, start_minimized: false };
+      saved = [];
+      holdReads = false;
+      reads = [];
+      const { listen } = await import('@tauri-apps/api/event');
+      (listen as unknown as Mock).mockImplementation(async (event: string, handler: () => void) => {
+        handlers[event] = handler;
+        return () => {};
+      });
+      invokeMock.mockImplementation((command: string, args?: { settings: AppSettings }) => {
+        if (command === 'get_settings') {
+          const value = { ...backend };
+          if (!holdReads) return Promise.resolve(value);
+          return new Promise((resolve, reject) => { reads.push({ resolve: () => resolve(value), reject }); });
+        }
+        if (command === 'save_settings') {
+          saved.push(args!.settings);
+          backend = { ...args!.settings };
+          return Promise.resolve({ message: '设置已保存', settings: backend });
+        }
+        return Promise.resolve(undefined);
+      });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    async function start() {
+      const view = renderSettings();
+      await act(async () => { await view.result.current.loadSettings(true); });
+      act(() => { view.result.current.updateSettingDebounced(scan, 60); });
+      return view;
+    }
+    const trayTurnsWidgetOn = async () => {
+      backend = { ...backend, desktop_widget_enabled: true };
+      await act(async () => { handlers['settings-updated'](); });
+    };
+    const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const settle = (index: number) => act(async () => { reads[index].resolve(); });
+
+    it.each([['先旧后新', [0, 1]], ['先新后旧', [1, 0]]])('重读还没回来就改另一个开关（%s）：等到设置再保存', async (_name, order) => {
+      const { result } = await start();
+      holdReads = true;
+      await trayTurnsWidgetOn();
+      await act(async () => { void result.current.updateSetting('start_minimized', true); });
+      expect(result.current.appSettings).toMatchObject({ scan_interval_secs: 60, start_minimized: true });
+      expect(saved).toHaveLength(0);
+      for (const index of order) await settle(index);
+
+      const expected = { scan_interval_secs: 60, start_minimized: true, desktop_widget_enabled: true };
+      expect(saved).toHaveLength(1);
+      expect(backend).toMatchObject(expected);
+      expect(result.current.appSettings).toMatchObject(expected);
+      await wait(5000);
+      expect(saved).toHaveLength(1);
+    });
+
+    it('重读还没回来定时器就到点：等到设置再保存', async () => {
+      const { result } = await start();
+      holdReads = true;
+      await trayTurnsWidgetOn();
+      await wait(600);
+      expect(saved).toHaveLength(0);
+      await settle(0);
+      await settle(1);
+      expect(backend).toMatchObject({ scan_interval_secs: 60, desktop_widget_enabled: true });
+      expect(result.current.appSettings).toMatchObject({ scan_interval_secs: 60, desktop_widget_enabled: true });
+    });
+
+    it.each([['重读先失败', true], ['定时器先到点', false]])('重读失败（%s）：不提交旧设置，保留改动并提示，再改一项时一起保存', async (_name, rejectFirst) => {
+      const { result, props } = await start();
+      holdReads = true;
+      await trayTurnsWidgetOn();
+      if (rejectFirst) await act(async () => { reads[0].reject(new Error('locked')); });
+      await wait(600);
+      if (!rejectFirst) await act(async () => { reads[0].reject(new Error('locked')); });
+      await act(async () => { reads[1].reject(new Error('locked')); });
+
+      expect(saved).toHaveLength(0);
+      expect(result.current.appSettings[scan]).toBe(60);
+      expect(errors(props.showMessage)).toEqual([expect.stringContaining(readFailed)]);
+
+      holdReads = false;
+      await act(async () => { await result.current.updateSetting('start_minimized', true); });
+      const expected = { scan_interval_secs: 60, start_minimized: true, desktop_widget_enabled: true };
+      expect(saved).toHaveLength(1);
+      expect(backend).toMatchObject(expected);
+      expect(result.current.appSettings).toMatchObject(expected);
+    });
+
+    it('留下的改动在离开设置页、或下一次外部更新读到设置时重试', async () => {
+      for (const retry of ['flush', 'event'] as const) {
+        const { result, unmount } = await start();
+        holdReads = true;
+        await wait(600);
+        await act(async () => { reads[reads.length - 1].reject(new Error('locked')); });
+        expect(saved).toHaveLength(0);
+        holdReads = false;
+        if (retry === 'flush') await act(async () => { result.current.flushSettings(); });
+        else await trayTurnsWidgetOn();
+        expect(saved.map((settings) => settings[scan])).toEqual([60]);
+        expect(result.current.appSettings[scan]).toBe(60);
+        saved = [];
+        backend = { ...backend, [scan]: 300 };
+        unmount();
+      }
+    });
+
+    it('旧读取晚于新读取返回：丢掉旧的', async () => {
+      const { result } = await start();
+      holdReads = true;
+      act(() => { void result.current.loadSettings(true); });
+      await trayTurnsWidgetOn();
+      await settle(1);
+      expect(result.current.appSettings.desktop_widget_enabled).toBe(true);
+      await settle(0);
+      expect(result.current.appSettings).toMatchObject({ scan_interval_secs: 60, desktop_widget_enabled: true });
+
+      holdReads = false;
+      await wait(600);
+      expect(backend).toMatchObject({ scan_interval_secs: 60, desktop_widget_enabled: true });
+    });
+
+    it('读取一直不返回：2 秒后提示并放开忙碌，之后仍能保存', async () => {
+      const { result, props } = await start();
+      holdReads = true;
+      await trayTurnsWidgetOn();
+      await wait(600);
+      await wait(1999);
+      expect(errors(props.showMessage)).toEqual([]);
+      await wait(1);
+      expect(errors(props.showMessage)).toEqual([expect.stringContaining(readFailed)]);
+      expect(props.setBusy.mock.lastCall![0]({ settings: true }).settings).toBe(false);
+      expect(saved).toHaveLength(0);
+
+      holdReads = false;
+      await act(async () => { result.current.flushSettings(); });
+      expect(backend).toMatchObject({ scan_interval_secs: 60, desktop_widget_enabled: true });
+    });
+
+    it('保存前的旧读取在保存之后才返回：界面不跳回', async () => {
+      const { result } = await start();
+      holdReads = true;
+      act(() => { void result.current.loadSettings(true); });
+      holdReads = false;
+      await wait(600);
+      expect(backend[scan]).toBe(60);
+      await settle(0);
+      expect(result.current.appSettings[scan]).toBe(60);
+    });
+
+    it('保存还没返回时托盘又改了设置：两边都显示，下一次保存也不写回旧值', async () => {
+      const { result } = await start();
+      let answer = () => {};
+      const passThrough = invokeMock.getMockImplementation()!;
+      invokeMock.mockImplementation((command: string, args?: { settings: AppSettings }) => {
+        if (command !== 'save_settings') return passThrough(command, args);
+        const response = passThrough(command, args);
+        return new Promise((resolve) => { answer = () => resolve(response); });
+      });
+      await wait(600);
+      expect(saved).toHaveLength(1);
+      await trayTurnsWidgetOn();
+      await act(async () => { void result.current.updateSetting('start_minimized', true); });
+      await act(async () => { answer(); });
+      expect(result.current.appSettings).toMatchObject({ scan_interval_secs: 60, start_minimized: true, desktop_widget_enabled: true });
+      await act(async () => { answer(); });
+      expect(saved).toHaveLength(2);
+      expect(backend).toMatchObject({ scan_interval_secs: 60, start_minimized: true, desktop_widget_enabled: true });
+    });
+
+    it('保存失败：回到后端的设置，不留下半份改动', async () => {
+      const { result, props } = await start();
+      const passThrough = invokeMock.getMockImplementation()!;
+      invokeMock.mockImplementation((command: string, args?: unknown) => (
+        command === 'save_settings' ? Promise.reject(new Error('disk full')) : passThrough(command, args)
+      ));
+      await wait(600);
+      expect(errors(props.showMessage)).toEqual([expect.stringContaining('disk full')]);
+      expect(result.current.appSettings[scan]).toBe(300);
     });
   });
 });
