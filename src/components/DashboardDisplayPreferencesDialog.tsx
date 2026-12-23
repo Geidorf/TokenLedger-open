@@ -87,6 +87,7 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
   const resetTriggerRef = useRef<HTMLButtonElement>(null);
   const resetCancelRef = useRef<HTMLButtonElement>(null);
   const resetConfirmGroupRef = useRef<HTMLSpanElement>(null);
+  const onCloseRef = useRef(onClose);
   const confirmingResetRef = useRef(false);
   const resettingRef = useRef(false);
   const pendingResetFocusRef = useRef<'cancel' | 'trigger' | 'trigger-async' | 'restore-if-lost' | null>(null);
@@ -144,6 +145,10 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
   }, [onReset]);
 
   useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
     if (!open) {
       confirmingResetRef.current = false;
       resettingRef.current = false;
@@ -162,7 +167,7 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
           cancelResetConfirm();
           return;
         }
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -181,7 +186,7 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
     };
     window.addEventListener('keydown', onKeyDown);
     return () => { window.removeEventListener('keydown', onKeyDown); previous?.focus(); };
-  }, [open, onClose, cancelResetConfirm]);
+  }, [open, cancelResetConfirm]);
 
   useEffect(() => {
     if (!open || !confirmingReset) return undefined;

@@ -81,6 +81,11 @@ export function ShareCardModal({
   const layoutButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -94,7 +99,7 @@ export function ShareCardModal({
     closeButtonRef.current?.focus();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === 'Tab') {
@@ -134,7 +139,7 @@ export function ShareCardModal({
       window.removeEventListener('keydown', handleKeyDown);
       previouslyFocused?.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   // Preview and export share the exact same Canvas renderer.
   useEffect(() => {
