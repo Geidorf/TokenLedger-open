@@ -4,6 +4,7 @@ import {
   validateQuotaWindowTimeline,
   validateQuotaWindowValues,
 } from './contracts/quota';
+import { localQuotaProvider } from './quotaProviders';
 import { t } from '../i18n';
 
 /**
@@ -12,12 +13,6 @@ import { t } from '../i18n';
  */
 export type QuotaLevel = 'ok' | 'warn' | 'critical';
 
-const PROVIDER_DISPLAY_LABELS: Record<string, string> = {
-  'openai-codex-local': 'Codex',
-  'anthropic-claude-consumer': 'Claude',
-  'google-antigravity-consumer': 'Antigravity',
-};
-
 /**
  * 来源在界面上的短名。看板、挂件与设置页必须叫同一个名字——用户在设置里钉住
  * 「Claude」，挂件上就得写「Claude」。
@@ -25,12 +20,15 @@ const PROVIDER_DISPLAY_LABELS: Record<string, string> = {
 export function providerDisplayName(
   provider: Pick<QuotaProviderEnvelope, 'providerId' | 'displayName'> & Partial<Pick<QuotaProviderEnvelope, 'scope'>>,
 ): string {
-  return PROVIDER_DISPLAY_LABELS[provider.providerId]
+  return localQuotaProvider(provider.providerId)?.name
     || (provider.scope === 'manual-budget' ? t('quota.manualBudget') : provider.displayName);
 }
 
+/** 可用低于这个百分比算告急；速度预测的「会偏紧」用同一条线。 */
+export const CRITICAL_REMAINING_PERCENT = 20;
+
 export function quotaLevel(remainingPercent: number): QuotaLevel {
-  if (!Number.isFinite(remainingPercent) || remainingPercent < 20) return 'critical';
+  if (!Number.isFinite(remainingPercent) || remainingPercent < CRITICAL_REMAINING_PERCENT) return 'critical';
   if (remainingPercent < 50) return 'warn';
   return 'ok';
 }
@@ -43,6 +41,20 @@ export interface QuotaWindowReading {
   resetsAt?: string;
 }
 
+/** 观测超龄或重置时间已过，`ok` 的窗口也按过期看。调用方先确认时间线合法。 */
+export function quotaWindowOutdated(
+  window: Pick<QuotaWindowSnapshot, 'observedAt' | 'staleAfterSeconds' | 'resetsAt'>,
+  now: number,
+): boolean {
+  const resetsAt = window.resetsAt ? new Date(window.resetsAt).getTime() : Number.NaN;
+  return now >= new Date(window.observedAt).getTime() + window.staleAfterSeconds * 1_000 || resetsAt <= now;
+}
+
+/** 界面上的可用百分比：先对已用取整再取差，已用与可用两个数因此总能凑成 100。 */
+export function remainingPercent(used: number): number {
+  return 100 - Math.round(used);
+}
+
 /**
  * 只对来源直接给出百分比、且时间线可信的窗口给出读数；绝对余额、unlimited、
  * 错误与需授权的窗口返回 null——摘要与仪表一样不构造虚假进度。
@@ -51,14 +63,9 @@ export function readQuotaWindow(window: QuotaWindowSnapshot, now: number): Quota
   if (!quotaStatusAllowsValues(window.status)) return null;
   const values = validateQuotaWindowValues(window);
   if (!values || values.kind !== 'percent' || !validateQuotaWindowTimeline(window)) return null;
-  const observedAt = new Date(window.observedAt).getTime();
-  const resetsAt = window.resetsAt ? new Date(window.resetsAt).getTime() : Number.NaN;
-  const staleByAge = now >= observedAt + window.staleAfterSeconds * 1_000;
-  const staleByReset = Number.isFinite(resetsAt) && resetsAt <= now;
-  const status: 'ok' | 'stale' = window.status === 'stale' || staleByAge || staleByReset ? 'stale' : 'ok';
   return {
-    remaining: Math.max(0, Math.min(100, 100 - Math.round(values.used))),
-    status,
+    remaining: remainingPercent(values.used),
+    status: window.status === 'stale' || quotaWindowOutdated(window, now) ? 'stale' : 'ok',
     resetsAt: window.resetsAt,
   };
 }
@@ -74,6 +81,14 @@ export interface QuotaWindowHighlight extends QuotaWindowReading {
 interface HighlightLabels {
   providerName: (provider: QuotaProviderEnvelope) => string;
   windowLabel: (window: QuotaWindowSnapshot, provider: QuotaProviderEnvelope) => string | null;
+}
+
+/** 可用比例低的在前，同比例时重置更早的在前；还相同时由调用方决定。 */
+export function compareQuotaReadings(left: QuotaWindowReading, right: QuotaWindowReading): number {
+  if (left.remaining !== right.remaining) return left.remaining - right.remaining;
+  const leftReset = left.resetsAt ? new Date(left.resetsAt).getTime() : Number.POSITIVE_INFINITY;
+  const rightReset = right.resetsAt ? new Date(right.resetsAt).getTime() : Number.POSITIVE_INFINITY;
+  return leftReset === rightReset ? 0 : leftReset - rightReset;
 }
 
 /**
@@ -103,13 +118,8 @@ export function collectQuotaHighlights(
       });
     }
   }
-  return highlights.sort((left, right) => {
-    if (left.remaining !== right.remaining) return left.remaining - right.remaining;
-    const leftReset = left.resetsAt ? new Date(left.resetsAt).getTime() : Number.POSITIVE_INFINITY;
-    const rightReset = right.resetsAt ? new Date(right.resetsAt).getTime() : Number.POSITIVE_INFINITY;
-    if (leftReset !== rightReset) return leftReset - rightReset;
-    return `${left.providerId}:${left.windowId}`.localeCompare(`${right.providerId}:${right.windowId}`);
-  });
+  return highlights.sort((left, right) => compareQuotaReadings(left, right)
+    || `${left.providerId}:${left.windowId}`.localeCompare(`${right.providerId}:${right.windowId}`));
 }
 
 export interface QuotaHighlightSummary {

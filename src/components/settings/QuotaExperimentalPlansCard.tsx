@@ -137,15 +137,7 @@ export function QuotaExperimentalPlansCard({ quotaProviders, now, disabled, onCh
                   }}
                 />
                 {plan.enabled && (
-                  <QuotaSourceStatus
-                    providerId={plan.providerId}
-                    name={plan.displayName}
-                    view={view}
-                    readLabel=""
-                    readBusyLabel=""
-                    readBusy={false}
-                    readDisabled
-                  />
+                  <QuotaSourceStatus name={plan.displayName} view={view} />
                 )}
               </div>
             );

@@ -16,6 +16,7 @@ import {
   ModelsDevCandidate,
   ShowMessage,
 } from '../types';
+import { localQuotaSettingsFingerprint } from '../utils/quotaProviders';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
 import { useNativeEvents } from './useNativeEvents';
@@ -214,6 +215,7 @@ export function useSettings({
     }
   }, [showMessage]);
 
+  const savedQuotaSettings = localQuotaSettingsFingerprint(appSettings);
   const saveAppSettings = useCallback(async (next: AppSettings): Promise<boolean> => {
     setBusy((p) => ({ ...p, settings: true }));
     try {
@@ -221,14 +223,7 @@ export function useSettings({
       applyLoadedSettings(res.settings);
       setWallpaperError(res.wallpaperWarning || '');
       showMessage(res.wallpaperWarning ? 'warning' : res.quotaCleanupPending ? 'info' : 'success', res.wallpaperWarning || res.message);
-      if (
-        next.quota_codex_local_enabled !== appSettings.quota_codex_local_enabled
-        || next.quota_claude_enabled !== appSettings.quota_claude_enabled
-        || next.quota_claude_statusline_enabled !== appSettings.quota_claude_statusline_enabled
-        || next.quota_claude_codexbar_enabled !== appSettings.quota_claude_codexbar_enabled
-        || next.quota_antigravity_local_enabled !== appSettings.quota_antigravity_local_enabled
-        || next.quota_antigravity_codexbar_enabled !== appSettings.quota_antigravity_codexbar_enabled
-      ) {
+      if (localQuotaSettingsFingerprint(next) !== savedQuotaSettings) {
         await loadQuotas();
         await loadQuotaSyncStatus();
       }
@@ -240,7 +235,7 @@ export function useSettings({
     } finally {
       setBusy((p) => ({ ...p, settings: false }));
     }
-  }, [applyLoadedSettings, appSettings.quota_antigravity_codexbar_enabled, appSettings.quota_antigravity_local_enabled, appSettings.quota_claude_codexbar_enabled, appSettings.quota_claude_enabled, appSettings.quota_claude_statusline_enabled, appSettings.quota_codex_local_enabled, loadQuotaSyncStatus, loadQuotas, loadSettings, setBusy, showMessage]);
+  }, [applyLoadedSettings, loadQuotaSyncStatus, loadQuotas, loadSettings, savedQuotaSettings, setBusy, showMessage]);
 
   const clearPendingSettings = useCallback(() => {
     if (settingsDebounceTimer.current !== null) {

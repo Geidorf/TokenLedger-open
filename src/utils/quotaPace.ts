@@ -27,7 +27,7 @@ import {
   validateQuotaWindowTimeline,
   validateQuotaWindowValues,
 } from './contracts/quota';
-import { quotaLevel, readQuotaWindow, type QuotaLevel } from './quotaOverview';
+import { CRITICAL_REMAINING_PERCENT, quotaLevel, readQuotaWindow, type QuotaLevel } from './quotaOverview';
 import { t } from '../i18n';
 
 export type QuotaPaceStatus = 'ok' | 'tight' | 'critical' | 'insufficient' | 'stale' | 'unsupported';
@@ -106,8 +106,6 @@ export interface QuotaPaceOptions {
 /** 可以计算速度的来源能力：manual 预算窗口不是百分比，会先被 not-percent 拦下。 */
 const PACE_TRUSTED_CAPABILITIES: ReadonlySet<string> = new Set(['stable', 'plan-dependent', 'manual']);
 
-/** D4 告急线：照此速度重置前会跌破它即为偏紧。 */
-export const PACE_TIGHT_REMAINING_PERCENT = 20;
 /** 至少过去窗口的 10% 才外推。 */
 const PACE_MIN_ELAPSED_FRACTION = 0.1;
 /** 多日窗口至少过去一整天，覆盖一次作息周期。 */
@@ -267,7 +265,7 @@ export function computeQuotaPace(
 
   let status: QuotaPaceStatus = 'ok';
   if (willExhaust) status = 'critical';
-  else if (100 - demand < PACE_TIGHT_REMAINING_PERCENT) status = 'tight';
+  else if (100 - demand < CRITICAL_REMAINING_PERCENT) status = 'tight';
 
   return {
     ...emptyPace(status, null),

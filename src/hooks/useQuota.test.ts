@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import type { AppSettings, BusyState, QuotaProviderEnvelope } from '../types';
+import { DEFAULT_SETTINGS, type AppSettings, type BusyState, type QuotaProviderEnvelope } from '../types';
 import { useQuota } from './useQuota';
 import { useSettings } from './useSettings';
 
@@ -757,5 +757,48 @@ describe('quota alert settings helpers (T10.287)', () => {
     expect(toggleQuotaAlertThreshold([20, 5], 50)).toEqual([50, 20, 5]);
     expect(toggleQuotaAlertThreshold([50, 20], 50)).toEqual([20]);
     expect(toggleQuotaAlertThreshold([20], 20)).toEqual([20]);
+  });
+});
+
+describe('内置来源的手动读取', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue([]);
+  });
+
+  function renderWith(appSettings: AppSettings) {
+    const saveAppSettings = vi.fn(async (_next: AppSettings) => true);
+    const showMessage = vi.fn();
+    const { result } = renderHook(() => useQuota({ ...hookProps, appSettings, saveAppSettings, showMessage }));
+    return { result, saveAppSettings, showMessage };
+  }
+
+  it.each([
+    ['anthropic-claude-consumer', 'quota_claude_codexbar_enabled', 'authorize_claude_native_quota'],
+    ['google-antigravity-consumer', 'quota_antigravity_local_enabled', 'authorize_antigravity_quota'],
+  ] as const)('%s 打开读取开关并保存成功后立即读一次', async (providerId, settingKey, command) => {
+    const { result, saveAppSettings } = renderWith(DEFAULT_SETTINGS);
+    await act(() => result.current.changeLocalQuotaReading(providerId, true));
+    expect(saveAppSettings).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, [settingKey]: true });
+    expect(invokeMock.mock.calls.filter(([name]) => name === command)).toHaveLength(1);
+  });
+
+  it('关掉 Antigravity 时一并关掉它的兜底，且不再读取', async () => {
+    const { result, saveAppSettings } = renderWith({
+      ...DEFAULT_SETTINGS, quota_antigravity_local_enabled: true, quota_antigravity_codexbar_enabled: true,
+    });
+    await act(() => result.current.changeLocalQuotaReading('google-antigravity-consumer', false));
+    expect(saveAppSettings).toHaveBeenCalledWith(DEFAULT_SETTINGS);
+    expect(invokeMock).not.toHaveBeenCalledWith('authorize_antigravity_quota');
+  });
+
+  it('读取失败的提示用来源短名', async () => {
+    const { result, showMessage } = renderWith(DEFAULT_SETTINGS);
+    invokeMock.mockImplementation(async (name: string) => {
+      if (name === 'authorize_claude_native_quota') throw new Error('超时');
+      return [];
+    });
+    await act(() => result.current.readLocalQuota('anthropic-claude-consumer'));
+    expect(showMessage).toHaveBeenCalledWith('error', 'Claude 额度读取失败：Error: 超时');
   });
 });

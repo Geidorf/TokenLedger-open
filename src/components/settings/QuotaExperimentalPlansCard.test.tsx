@@ -5,7 +5,8 @@ import planFixture from '../../../fixtures/quota-provider-v1/experimental-plans-
 import type { QuotaExperimentalPlanView, QuotaProviderEnvelope } from '../../types';
 import { parseQuotaProviderEnvelopes } from '../../utils/contracts/quota';
 import { QuotaExperimentalPlansCard } from './QuotaExperimentalPlansCard';
-import { experimentalPlanCardView, experimentalPlanReasonSentence } from '../../utils/quotaSourceView';
+import { experimentalPlanReasonSentence } from '../../utils/quotaDisplay';
+import { experimentalPlanCardView } from '../../utils/quotaSourceView';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),

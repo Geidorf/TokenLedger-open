@@ -130,10 +130,8 @@ function QuotaDeleteHarness({ onDeleteOperation, onClearOperation }: QuotaDelete
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState(settingsBusy)}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={() => runConfirmedDelete(onDeleteOperation)}
@@ -158,11 +156,7 @@ const CLAUDE_READ_SETTINGS = { ...DEFAULT_SETTINGS, quota_claude_enabled: true, 
 describe('quotaOverviewSummary', () => {
   it('counts one capability per local provider and separates company enablement', () => {
     const summary = quotaOverviewSummary(
-      {
-        quota_codex_local_enabled: true,
-        quota_claude_enabled: true,
-        quota_antigravity_local_enabled: false,
-      },
+      { ...DEFAULT_SETTINGS, quota_codex_local_enabled: true, quota_claude_enabled: true },
       [
         { id: 'one', providerId: 'company-openapi-one', displayName: '研发', url: 'https://example.com', enabled: true, hasApiKey: true, schemaVerified: true },
         { id: 'two', providerId: 'company-openapi-two', displayName: '生产', url: 'https://example.com', enabled: false, hasApiKey: true, schemaVerified: false },
@@ -183,11 +177,7 @@ describe('quotaOverviewSummary', () => {
 
   it('does not treat an unconfigured company source as enabled', () => {
     expect(quotaOverviewSummary(
-      {
-        quota_codex_local_enabled: false,
-        quota_claude_enabled: false,
-        quota_antigravity_local_enabled: false,
-      },
+      DEFAULT_SETTINGS,
       [],
       '未启用',
     ).companyEnabledCount).toBe(0);
@@ -198,9 +188,7 @@ describe('quotaOverviewSummary', () => {
       appSettings={{ ...DEFAULT_SETTINGS, quota_snapshot_sync_enabled: true }}
       cloudStatus={cloudStatus} quotaProviders={[]}
       quotaSyncStatus={{ enabled: true, state: 'error', reasonCode: 'quota_sync_invalid_provider_count' }}
-      busy={busyState()} onSettingChange={vi.fn()} onClaudeNativeQuotaChange={vi.fn()}
-      onAntigravityLocalQuotaChange={vi.fn()} onAuthorizeClaudeNativeQuota={vi.fn()}
-      onAuthorizeAntigravityQuota={vi.fn()} onQuotaSyncToggle={vi.fn()} onQuotaSyncNow={vi.fn()}
+      busy={busyState()} onSettingChange={vi.fn()} onLocalQuotaReadingChange={vi.fn()} onReadLocalQuota={vi.fn()} onQuotaSyncToggle={vi.fn()} onQuotaSyncNow={vi.fn()}
       onDeleteQuotaProvider={vi.fn()} onClearQuotaSnapshots={vi.fn()}
       onConfirm={vi.fn(async () => true)} onCustomQuotaChanged={vi.fn()}
     />);
@@ -215,9 +203,7 @@ describe('quotaOverviewSummary', () => {
       appSettings={{ ...DEFAULT_SETTINGS, quota_snapshot_sync_enabled: true }}
       cloudStatus={cloudStatus} quotaProviders={[]}
       quotaSyncStatus={{ enabled: true, state: 'error', reasonCode: 'quota_sync_capacity_exceeded' }}
-      busy={busyState()} onSettingChange={vi.fn()} onClaudeNativeQuotaChange={vi.fn()}
-      onAntigravityLocalQuotaChange={vi.fn()} onAuthorizeClaudeNativeQuota={vi.fn()}
-      onAuthorizeAntigravityQuota={vi.fn()} onQuotaSyncToggle={vi.fn()} onQuotaSyncNow={onSync}
+      busy={busyState()} onSettingChange={vi.fn()} onLocalQuotaReadingChange={vi.fn()} onReadLocalQuota={vi.fn()} onQuotaSyncToggle={vi.fn()} onQuotaSyncNow={onSync}
       onDeleteQuotaProvider={vi.fn()} onClearQuotaSnapshots={onClear}
       onConfirm={vi.fn(async () => true)} onCustomQuotaChanged={vi.fn()}
     />);
@@ -239,9 +225,7 @@ describe('quotaOverviewSummary', () => {
       appSettings={DEFAULT_SETTINGS}
       cloudStatus={cloudStatus} quotaProviders={[]}
       quotaSyncStatus={{ enabled: false, state: 'error', reasonCode: 'quota_sync_clear_outcome_unknown' }}
-      busy={busyState()} onSettingChange={vi.fn()} onClaudeNativeQuotaChange={vi.fn()}
-      onAntigravityLocalQuotaChange={vi.fn()} onAuthorizeClaudeNativeQuota={vi.fn()}
-      onAuthorizeAntigravityQuota={vi.fn()} onQuotaSyncToggle={vi.fn()} onQuotaSyncNow={vi.fn()}
+      busy={busyState()} onSettingChange={vi.fn()} onLocalQuotaReadingChange={vi.fn()} onReadLocalQuota={vi.fn()} onQuotaSyncToggle={vi.fn()} onQuotaSyncNow={vi.fn()}
       onDeleteQuotaProvider={vi.fn()} onClearQuotaSnapshots={onClear}
       onConfirm={vi.fn(async () => true)} onCustomQuotaChanged={vi.fn()}
     />);
@@ -251,7 +235,7 @@ describe('quotaOverviewSummary', () => {
   });
 
   it('额度来源立即读取期间显示动作反馈并锁定重复入口', () => {
-    const onAuthorizeClaudeNativeQuota = vi.fn();
+    const onReadLocalQuota = vi.fn();
     const view = render(
       <QuotaSection
         appSettings={CLAUDE_READ_SETTINGS}
@@ -260,10 +244,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={onAuthorizeClaudeNativeQuota}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={onReadLocalQuota}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -276,7 +258,7 @@ describe('quotaOverviewSummary', () => {
     const setupReads = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'get_claude_quota_setup').length;
     const before = setupReads();
     fireEvent.click(screen.getByRole('button', { name: '立即读取 Claude 订阅额度' }));
-    expect(onAuthorizeClaudeNativeQuota).toHaveBeenCalledTimes(1);
+    expect(onReadLocalQuota.mock.calls).toEqual([['anthropic-claude-consumer']]);
     // 读取的同时重读接入状态，否则用户仍看到「还没收到首个快照」的旧判断（T10.83）。
     expect(setupReads()).toBe(before + 1);
     view.rerender(
@@ -287,10 +269,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState(true)}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={onAuthorizeClaudeNativeQuota}
-        onAuthorizeAntigravityQuota={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={onReadLocalQuota}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -309,7 +289,7 @@ describe('quotaOverviewSummary', () => {
   });
 
   it('Antigravity 立即读取期间显示动作反馈，不连带 Claude 的读取按钮', () => {
-    const onAuthorizeAntigravityQuota = vi.fn();
+    const onReadLocalQuota = vi.fn();
     const section = (settingsBusy: boolean) => (
       <QuotaSection
         appSettings={{ ...CLAUDE_READ_SETTINGS, quota_antigravity_local_enabled: true }}
@@ -318,10 +298,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState(settingsBusy)}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={onAuthorizeAntigravityQuota}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={onReadLocalQuota}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -332,7 +310,7 @@ describe('quotaOverviewSummary', () => {
     );
     const view = render(section(false));
     fireEvent.click(screen.getByRole('button', { name: '立即读取 Antigravity 额度' }));
-    expect(onAuthorizeAntigravityQuota).toHaveBeenCalledTimes(1);
+    expect(onReadLocalQuota.mock.calls).toEqual([['google-antigravity-consumer']]);
     view.rerender(section(true));
     const read = screen.getByRole('button', { name: '正在读取 Antigravity 额度' });
     expect(read).toBeDisabled();
@@ -350,10 +328,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -379,10 +355,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -408,10 +382,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={{ enabled: true, state: 'syncing' }}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -462,10 +434,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -504,10 +474,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -550,10 +518,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -607,10 +573,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -657,10 +621,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -734,10 +696,8 @@ describe('quotaOverviewSummary', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={onDeleteQuotaProvider}
@@ -937,10 +897,8 @@ describe('Claude 一键接入（T10.282）', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -1189,10 +1147,8 @@ describe('额度来源状态卡（T10.283）', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={onSettingChange}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
@@ -1288,10 +1244,8 @@ describe('额度提醒设置（T10.287）', () => {
         quotaSyncStatus={quotaSyncStatus}
         busy={busyState()}
         onSettingChange={vi.fn()}
-        onClaudeNativeQuotaChange={vi.fn()}
-        onAntigravityLocalQuotaChange={vi.fn()}
-        onAuthorizeClaudeNativeQuota={vi.fn()}
-        onAuthorizeAntigravityQuota={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
         onQuotaSyncToggle={vi.fn()}
         onQuotaSyncNow={vi.fn()}
         onDeleteQuotaProvider={vi.fn()}
