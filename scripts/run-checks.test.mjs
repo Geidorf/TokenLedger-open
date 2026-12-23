@@ -32,6 +32,18 @@ test('CI 与发布门禁跑的是这份清单，不需要外部环境的分组�
   assert.deepEqual(checkGroups, ['docs', 'web', 'supabase', 'rust', 'repo']);
 });
 
+test('桌面端到端拆片后，分支保护要求的那个作业在任何一片没通过时都失败', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const job = (id) => new RegExp(`^  ${id}:\\n((?: {4}.*\\n|\\n)+)`, 'mu').exec(ci)?.[1] ?? '';
+  const shards = /shard: \[([\d, ]+)\]/u.exec(job('desktop-e2e-shard'))[1].split(',').length;
+  assert.ok(job('desktop-e2e-shard').includes(`--shard=\${{ matrix.shard }}/${shards}\n`));
+  const gate = job('desktop-e2e');
+  assert.match(gate, /^ {4}name: Desktop Browser E2E \(Playwright\)$/mu);
+  assert.match(gate, /^ {4}needs: desktop-e2e-shard$/mu);
+  assert.match(gate, /^ {4}if: always\(\)$/mu);
+  assert.match(gate, /SHARD_RESULT: \$\{\{ needs\.desktop-e2e-shard\.result \}\}\n\s+run: test "\$SHARD_RESULT" = success/u);
+});
+
 test('SQL门禁只在唯一数据库时自动选择，没有候选保持跳过语义', () => {
   assert.equal(selectSupabaseContainer(['other-database', '']), null);
   assert.equal(selectSupabaseContainer(['other-database', 'supabase_db_test']), 'supabase_db_test');
