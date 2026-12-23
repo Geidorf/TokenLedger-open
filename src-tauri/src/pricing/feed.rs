@@ -166,13 +166,11 @@ fn write_json_atomically<T: Serialize>(path: &Path, value: &T) -> Result<(), Str
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let bytes = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
-    let mut temp = PathBuf::from(path);
-    temp.set_extension("json.tmp");
-    fs::write(&temp, bytes).map_err(|error| error.to_string())?;
-    let renamed = fs::rename(&temp, path).map_err(|error| error.to_string());
+    let written =
+        crate::private_app_data::write_atomic(path, &bytes).map_err(|error| error.to_string());
     // 本进程写的文件可能与上次读取同一修改时间、同一长度，直接作废缓存。
     *poisoned_lock::lock(&USABLE_FEED_CACHE) = None;
-    renamed
+    written
 }
 
 fn read_state(app_dir: &Path) -> FeedState {
