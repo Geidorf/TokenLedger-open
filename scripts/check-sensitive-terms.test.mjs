@@ -162,7 +162,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sensitive-terms-'));
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 /** 在同一个临时仓库里提交 `before`，改成 `after` 再提交，按需跑两种模式。值为 null 表示删除文件。 */
-function compare(before, after) {
+function compare(before, after, event = 'pull_request') {
   const git = (...args) => {
     const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
@@ -182,17 +182,22 @@ function compare(before, after) {
     return { status, output, places: violations.filter((line) => !line.startsWith('提交消息')) };
   };
   const cli = (...args) => {
-    const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } });
+    const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '', GITHUB_EVENT_NAME: event } });
     return report(status, `${stdout}${stderr}`, [...stderr.matchAll(/^ {2}(.+)$/gmu)].map((match) => match[1]));
   };
   const inProcess = (...args) => {
     const previous = process.cwd();
+    const previousEvent = process.env.GITHUB_EVENT_NAME;
     process.chdir(root);
+    // 判据按事件区分 PR 与推送；样本自己指定，不随跑测试的那条流水线变。
+    process.env.GITHUB_EVENT_NAME = event;
     try {
       const violations = runMode(args);
       return report(violations.length > 0 ? 1 : 0, violations.join('\n'), violations);
     } finally {
       process.chdir(previous);
+      if (previousEvent === undefined) delete process.env.GITHUB_EVENT_NAME;
+      else process.env.GITHUB_EVENT_NAME = previousEvent;
     }
   };
   if (!fs.existsSync(path.join(root, '.git'))) git('init', '-q');
@@ -291,6 +296,8 @@ test('a cleanup that keeps the old total fails the range, so the next change can
   const loose = compare(before, { 'a.md': `${mention}\n` });
   assert.equal(loose.range.status, 1);
   assert.match(loose.range.output, /净减少 1 处.*请改成 1/u);
+  // 推送到 main 时改动已经合并，同一份样本不再追究。
+  assert.equal(compare(before, { 'a.md': `${mention}\n` }, 'push').range.status, 0);
   assert.equal(compare(before, { 'a.md': `${mention}\n`, [baselinePath]: total(1) }).range.status, 0);
   // 前一个 PR 合并留下的差额，不算到没有减少存量的人头上。
   assert.equal(compare({ ...before, [baselinePath]: total(3) }, { 'b.md': 'x\n' }).range.status, 0);
