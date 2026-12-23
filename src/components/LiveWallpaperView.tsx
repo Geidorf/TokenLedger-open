@@ -5,8 +5,8 @@ import type { AppSettings, DataScope, StatsData, StatsQueryContext } from '../ty
 import { formatEstimatedUsd, formatNum, formatTokens, localeForLang } from '../utils/format';
 import { getLang, t, useLang, type MessageKey } from '../i18n';
 import { buildWallpaperSnapshot, isHistoricalWallpaperSnapshot } from '../utils/liveWallpaper';
-import { normalizeStatsQuery, parseStatsDataContract, queryEchoMatches, scopeMachineSelection } from '../utils/contracts/statsQuery';
-import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
+import { beginRequest, invalidateRequest, isCurrentRequest, normalizeStatsQuery, scopeMachineSelection } from '../utils/contracts/statsQuery';
+import { readStats } from '../utils/readStats';
 import { createVisibleStatsReconciler } from '../utils/statsRefreshSubscription';
 import '../styles/live-wallpaper.css';
 
@@ -37,7 +37,7 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
   const [snapshot, setSnapshot] = useState<WallpaperStatsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<MessageKey | null>(null);
-  const requests = useRef(new Map<string, Promise<unknown>>());
+  const requests = useRef(new Map<string, Promise<StatsData>>());
   const generation = useRef(0);
 
   const loadStats = useCallback(async ({ resetSnapshot = false } = {}) => {
@@ -56,15 +56,15 @@ export function LiveWallpaperView({ preview = false }: { preview?: boolean } = {
       setSnapshot((previous) => previous && JSON.stringify(previous.identity) !== key ? null : previous);
       let request = requests.current.get(key);
       if (!request) {
-        request = invoke<unknown>('get_cached_stats', { scope, range: 'today', deviceFilter: selection.deviceFilter, timezone, machines: query.machines, tools: query.tools, models: query.models, search: query.search, tokenMode: query.tokenMode });
+        // 报错文字永远被下面的 catch 吞掉，只作排查线索，不进界面——所以用中性技术描述，不进词表。
+        request = readStats({ scope, query, deviceFilter: selection.deviceFilter }, { check: 'required', mismatch: 'stats response does not match the requested scope' });
         requests.current.set(key, request);
         void request.finally(() => { if (requests.current.get(key) === request) requests.current.delete(key); }).catch(() => undefined);
       }
-      const stats = parseStatsDataContract(await request);
+      const stats = await request;
       if (!isCurrentRequest(generation, requestGeneration)) return;
-      if (!stats.meta?.query || !queryEchoMatches(stats.meta.query, query) || (stats.meta.timezone !== undefined && stats.meta.timezone !== timezone)) {
-        // 这句永远被下面的 catch 吞掉，只作排查线索，不进界面——所以用中性技术描述，不进词表。
-        throw new Error('stats response does not match the requested scope or timezone');
+      if (stats.meta?.timezone !== undefined && stats.meta.timezone !== timezone) {
+        throw new Error('stats response does not match the requested timezone');
       }
       setSnapshot({ stats, identity, loadedAt: new Date() });
       setError(null);

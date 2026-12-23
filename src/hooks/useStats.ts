@@ -8,14 +8,13 @@ import {
   isStatsV2Capable,
   isSuccessfulCloudSyncResult,
   normalizeStatsQuery,
-  parseStatsDataContract,
-  queryEchoMatches,
   sameCustomRange,
   sameStatsSnapshot,
   scopeMachineSelection,
   statsSnapshotKey,
 } from '../utils/frontendContracts';
 import { formatLocalDateTime } from '../utils/format';
+import { readStats } from '../utils/readStats';
 import { createVisibleStatsReconciler, subscribeThenReconcile } from '../utils/statsRefreshSubscription';
 import {
   projectActiveTools,
@@ -153,31 +152,18 @@ export function useStats({
     setStatsErrorAction(null);
     try {
       const scopedMachine = scopeMachineSelection(dataScope, deviceFilter);
-      const canonicalQuery = normalizeStatsQuery({
+      const query = normalizeStatsQuery({
         range,
         start: bounds?.start,
         end: bounds?.end,
         timezone: currentTimezone(),
         machines: scopedMachine.machines,
       });
-      const response = await invoke<unknown>('get_cached_stats', {
-        scope: dataScope,
-        range,
-        start: canonicalQuery.start ?? null,
-        end: canonicalQuery.end ?? null,
-        deviceFilter: scopedMachine.deviceFilter,
-        timezone: canonicalQuery.timezone,
-        machines: canonicalQuery.machines,
-        tools: canonicalQuery.tools,
-        models: canonicalQuery.models,
-        search: canonicalQuery.search,
-        tokenMode: canonicalQuery.tokenMode,
-      });
-      const res = parseStatsDataContract(response);
+      const res = await readStats(
+        { scope: dataScope, query, deviceFilter: scopedMachine.deviceFilter },
+        { check: 'ifPresent', mismatch: t('statsMsg.mismatch') },
+      );
       if (!isCurrentRequest(statsRequestId, requestId)) return;
-      if (res.meta?.query && !queryEchoMatches(res.meta.query, canonicalQuery)) {
-        throw new Error(t('statsMsg.mismatch'));
-      }
       setStats((previous) => (sameStatsSnapshot(previous, res) ? previous : res));
       if (statsKey) lastTrustedStats.current.set(statsKey, res);
       if (dataScope === 'cloud' && isStatsV2Capable(res)) {
