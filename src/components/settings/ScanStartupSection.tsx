@@ -46,7 +46,7 @@ export function parseExtraDirs(text: string): string[] {
   return dirs;
 }
 
-interface AutostartStatus {
+export interface AutostartStatus {
   supported: boolean;
   enabled: boolean | null;
   error: string | null;

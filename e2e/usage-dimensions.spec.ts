@@ -1,6 +1,7 @@
+import type { UsageDimensionStatus } from '../src/components/settings/UsageDimensionsCard';
 import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
-const off = { state: 'off', lastUploadedAt: null, error: null };
+const off: UsageDimensionStatus = { state: 'off', lastUploadedAt: null, error: null };
 
 for (const viewport of [{ width: 1200, height: 800 }, { width: 1280, height: 860 }]) {
   for (const lang of ['zh', 'en'] as const) {

@@ -1,5 +1,3 @@
-import type { BehaviorAnalysisResponse } from '../src/types';
-import type { RequestLogPage } from '../src/features/gateway/types';
 import { builtInIpc, expect, expectNoHorizontalOverflow, openPage, reloadSettled, test } from './fixtures';
 
 const SESSION = 'preview-session-refactor';
@@ -18,7 +16,7 @@ for (const layout of layouts) {
   test(`报告会话入口 ${layout.width} ${layout.lang}`, async ({ page, ipc }, testInfo) => {
     await page.setViewportSize(layout);
     await openPage(page, 'reports', `?lang=${layout.lang}`);
-    const behavior = await builtInIpc<BehaviorAnalysisResponse>(page, 'get_local_behavior_analysis');
+    const behavior = await builtInIpc(page, 'get_local_behavior_analysis');
     await ipc.override('get_local_behavior_analysis', {
       value: {
         ...behavior,
@@ -74,7 +72,7 @@ for (const layout of layouts) {
   test(`请求日志会话入口 ${layout.width} ${layout.lang}`, async ({ page, ipc }, testInfo) => {
     await page.setViewportSize(layout);
     await openPage(page, 'gatewaylog', `?lang=${layout.lang}`);
-    const log = await builtInIpc<RequestLogPage>(page, 'gateway_request_log', { query: {} });
+    const log = await builtInIpc(page, 'gateway_request_log', { query: {} });
     await ipc.override('gateway_request_log', {
       value: {
         ...log,

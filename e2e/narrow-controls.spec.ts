@@ -1,35 +1,4 @@
-import type { Locator } from '@playwright/test';
-import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
-
-// A width-only page check misses control text clipped inside a fixed-width
-// flex child or a scroll strip with no visible scrollbar.
-async function expectLabelFits(control: Locator) {
-  await expect(control).toBeVisible();
-  const overflow = await control.evaluate((node) => {
-    const box = node.getBoundingClientRect();
-    let left = Math.max(0, box.left);
-    let right = Math.min(innerWidth, box.right);
-    for (let parent: Element | null = node; parent && parent !== document.body; parent = parent.parentElement) {
-      if (getComputedStyle(parent).overflowX === 'visible') continue;
-      const info = parent.getBoundingClientRect();
-      left = Math.max(left, info.left + parent.clientLeft);
-      right = Math.min(right, info.left + parent.clientLeft + parent.clientWidth);
-    }
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    let worst = 0;
-    while (walker.nextNode()) {
-      if (!walker.currentNode.textContent?.trim()) continue;
-      const range = document.createRange();
-      range.selectNodeContents(walker.currentNode);
-      for (const rect of range.getClientRects()) {
-        if (!rect.width || !rect.height) continue;
-        worst = Math.max(worst, left - rect.left, rect.right - right);
-      }
-    }
-    return worst;
-  });
-  expect(overflow).toBeLessThanOrEqual(1);
-}
+import { expect, expectLabelFits, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
 for (const width of [340, 420, 1280]) {
   for (const language of ['zh', 'en'] as const) {

@@ -50,7 +50,7 @@ Vite 启动时会预热开发 mock 与设置页的模块依赖，减少首次打
 
 地址带 `?fresh=1` 时 mock 扮演一台刚装好的电脑：本机账本、云端账户、模型接入与网关供应商都是空的，第一次「扫描本机日志」后示例账本才出现；`?fresh=gateway` 相同，只是模型接入已打开。用它看首次启动引导与空状态。
 
-单个用例需要不同的后端数据时，用 `ipc` 夹具；只想在内置回包上补几个字段时，先用 `builtInIpc(page, cmd, args)` 取到内置回包再 `override`（统计类回包的 `meta` 要与当前筛选一致，所以 `args` 取自 `ipc.calls(cmd)` 里前端实际发出的那次）：
+单个用例需要不同的后端数据时，用 `ipc` 夹具；只想在内置回包上补几个字段时，先用 `builtInIpc(page, cmd, args)` 取到内置回包再 `override`（统计类回包的 `meta` 要与当前筛选一致，所以 `args` 取自 `ipc.calls(cmd)` 里前端实际发出的那次）。命令名与回包形状由 `e2e/ipcResponses.ts` 检查，要覆盖新命令先在那里加一行类型：
 
 ```ts
 test('取数失败', async ({ page, ipc }) => {

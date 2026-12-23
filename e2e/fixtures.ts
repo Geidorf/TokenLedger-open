@@ -1,6 +1,7 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 // 引入类型同时带入 window.__TOKENLEDGER_E2E__ 的全局声明。
 import type { E2eIpcCall, E2eIpcOverride } from '../src/devMockE2e';
+import type { IpcCommand, IpcResponses } from './ipcResponses';
 
 /**
  * 所有 E2E 用例共用的夹具。
@@ -15,14 +16,14 @@ import type { E2eIpcCall, E2eIpcOverride } from '../src/devMockE2e';
  */
 export const MOCK_NOW = '2026-07-15T14:30:00+08:00';
 
-export type IpcOverride = E2eIpcOverride;
+export type IpcOverride<C extends IpcCommand> = { value: IpcResponses[C] } | { error: string };
 export type IpcCall = E2eIpcCall;
 
 export interface IpcFixture {
   /** 在 page.goto 之前调用对首次加载生效；页面已打开时也会立即改当前页。 */
-  override(cmd: string, override: IpcOverride): Promise<void>;
+  override<C extends IpcCommand>(cmd: C, override: IpcOverride<C>): Promise<void>;
   /** 去掉某命令的覆盖，回到 devMockTauri 的内置回包。 */
-  restore(cmd: string): Promise<void>;
+  restore(cmd: IpcCommand): Promise<void>;
   /** 读回到目前为止的 IPC 调用，可按命令过滤。 */
   calls(cmd?: string): Promise<IpcCall[]>;
   /** 模拟后端推送事件，例如 `stats-updated`。 */
@@ -36,7 +37,7 @@ export const test = base.extend<{ ipc: IpcFixture; guard: void }>({
   ipc: async ({ page }, use) => {
     await use({
       async override(cmd, override) {
-        const install = ([name, value]: readonly [string, IpcOverride]) => {
+        const install = ([name, value]: readonly [string, E2eIpcOverride]) => {
           const harness = (window.__TOKENLEDGER_E2E__ ??= {});
           (harness.overrides ??= {})[name] = value;
         };
@@ -125,6 +126,40 @@ export async function reloadSettled(page: Page) {
   await expect(page.locator('main').first()).toBeVisible();
 }
 
+/**
+ * 断言控件的文字没有被裁掉。
+ *
+ * 只查页面宽度看不出两种情况：文字被定宽的弹性子项截断，或者落在没有可见滚动条的横向滚动区外。
+ * 用软断言：一次运行列出同一画面里所有被裁的控件。
+ */
+export async function expectLabelFits(control: Locator, context = '') {
+  await expect(control).toBeVisible();
+  const { overflow, text } = await control.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    let left = Math.max(0, box.left);
+    let right = Math.min(innerWidth, box.right);
+    for (let parent: Element | null = node; parent && parent !== document.body; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowX === 'visible') continue;
+      const info = parent.getBoundingClientRect();
+      left = Math.max(left, info.left + parent.clientLeft);
+      right = Math.min(right, info.left + parent.clientLeft + parent.clientWidth);
+    }
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    let worst = 0;
+    while (walker.nextNode()) {
+      if (!walker.currentNode.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      for (const rect of range.getClientRects()) {
+        if (!rect.width || !rect.height) continue;
+        worst = Math.max(worst, left - rect.left, rect.right - right);
+      }
+    }
+    return { overflow: worst, text: node.textContent };
+  });
+  expect.soft(overflow, `文字被裁：${text}${context && `（${context}）`}`).toBeLessThanOrEqual(1);
+}
+
 /** 断言页面在当前视口宽度下没有横向滚动。 */
 export async function expectNoHorizontalOverflow(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -135,9 +170,9 @@ export async function expectNoHorizontalOverflow(page: Page) {
  * 读 devMockTauri 对某命令的内置回包（页面已打开、该命令尚未覆盖时调用），
  * 用例在它上面改几个字段再 `ipc.override`，不必手写整份统计。
  */
-export async function builtInIpc<T>(page: Page, cmd: string, args?: Record<string, unknown>): Promise<T> {
+export async function builtInIpc<C extends IpcCommand>(page: Page, cmd: C, args?: Record<string, unknown>): Promise<IpcResponses[C]> {
   return page.evaluate(([name, payload]) => {
     const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
     return internals.invoke(name as string, payload ?? {});
-  }, [cmd, args] as const) as Promise<T>;
+  }, [cmd, args] as const) as Promise<IpcResponses[C]>;
 }
