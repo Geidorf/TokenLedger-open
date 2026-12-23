@@ -2,14 +2,12 @@ import { describe, expect, it } from 'vitest';
 import estimatedUsdCases from '../../fixtures/estimated-usd-format-v1/cases.json';
 import tokenCases from '../../fixtures/token-format-v1/cases.json';
 import {
-  COST_UNAVAILABLE,
   formatEstimatedUsd,
   formatSignedPercent,
   formatSignedUsd,
   formatSharePercent,
   formatTokens,
   formatUsd,
-  formatUsdApprox,
   formatUsdMagnitude,
   isKnownCost,
 } from './format';
@@ -122,6 +120,7 @@ describe('预估费用格式（T10.154 §4.1、§2.8，GLB-01）', () => {
     expect(formatEstimatedUsd(0.01)).toBe('≈$0.01');
     expect(formatEstimatedUsd(0.0099)).toBe('<$0.01');
     expect(formatEstimatedUsd(0.0001)).toBe('<$0.01');
+    expect(isKnownCost(0)).toBe(true);
     expect(formatEstimatedUsd(0)).toBe('≈$0.00');
     expect(formatEstimatedUsd(-0)).toBe('≈$0.00');
   });
@@ -144,7 +143,6 @@ describe('预估费用格式（T10.154 §4.1、§2.8，GLB-01）', () => {
   it.each([null, undefined, Number.NaN, Infinity, -Infinity, -0.5])('未知值 %s 写「不可得」，从不写 $0', (value) => {
     expect(formatEstimatedUsd(value)).toBe('不可得');
     expect(formatEstimatedUsd(value, 'record')).toBe('不可得');
-    expect(formatUsdApprox(value)).toBe('不可得');
     expect(formatUsdMagnitude(value)).toBe('不可得');
     expect(isKnownCost(value)).toBe(false);
   });
@@ -180,13 +178,6 @@ describe('预估费用格式（T10.154 §4.1、§2.8，GLB-01）', () => {
     expect(formatSignedPercent(-0.4, 0)).toBe('0%');
     // 真正舍入后仍非零的负值不受影响，照样带 U+2212（sanity check，不因这次修复被过度纠正）。
     expect(formatSignedPercent(-0.05)).toBe('−0.1%');
-  });
-
-  it('旧名 formatUsdApprox 与汇总格式一致（已弃用，不再把未知画成 ≈$0.00）', () => {
-    expect(formatUsdApprox(20.5)).toBe('≈$20.50');
-    expect(formatUsdApprox(1234.5)).toBe('≈$1,234.50');
-    expect(formatUsdApprox(undefined)).toBe(COST_UNAVAILABLE);
-    expect(isKnownCost(0)).toBe(true);
   });
 });
 

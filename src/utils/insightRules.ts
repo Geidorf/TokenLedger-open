@@ -6,7 +6,7 @@
 import type { ComparisonDeltaMetric, ComparisonSeriesPoint, DataScope, RangeKey, StatsData, TrendPoint, UsageComparison } from '../types';
 import { addCivilDays, civilDayFromValue, DAY_MS, monthBounds, weekBounds } from './civilDate';
 import { isoCalendarDayValue } from './contracts/statsQuery';
-import { formatTokens, formatUsdApprox } from './format';
+import { formatEstimatedUsd, formatSignedPercent, formatTokens } from './format';
 import { isDrillableDateBucket, trendBucketKind, trendBucketTokens, weekdayOfDateBucket } from './trendsAggregate';
 import { localized, t } from '../i18n';
 
@@ -89,7 +89,7 @@ export function describeRhythmDelta(current: number, previous: number | null): R
   if (Math.abs(percent) < 0.05) return { trend: 'flat', text: t('rhythm.delta.flat') };
   return {
     trend: percent > 0 ? 'up' : 'down',
-    text: `${percent > 0 ? '+' : '−'}${Math.abs(percent).toFixed(1)}%`,
+    text: formatSignedPercent(percent),
   };
 }
 
@@ -704,7 +704,7 @@ export function buildRhythm(
           key: usablePeak.key,
           tokens: formatTokens(usablePeak.value),
           percent: Math.round((usablePeak.value / total) * 100),
-        })}${typeof peakCost === 'number' ? ` · ${formatUsdApprox(peakCost)}` : ''}`
+        })}${typeof peakCost === 'number' ? ` · ${formatEstimatedUsd(peakCost)}` : ''}`
         : t('rhythm.empty'),
     };
   }

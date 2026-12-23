@@ -30,7 +30,7 @@ export function formatUsd(value: number): string {
 
 // 预估费用的通用格式（T10.154 §4.1、§2.8；GLB-01）：输入可以是 number | null | undefined。
 // 缺失、非有限或为负都是「不可得」，绝不画成 $0.00；真实 0 显示 ≈$0.00。
-export const COST_UNAVAILABLE = '不可得';
+const COST_UNAVAILABLE = '不可得';
 
 const USD_RECORD = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 4,
@@ -100,14 +100,6 @@ export function formatSignedPercent(value: number | null | undefined, digits = 1
  */
 export function formatSharePercent(share: number): string {
   return `${(share * 100).toFixed(share >= 0.1 || share === 0 ? 0 : 1)}%`;
-}
-
-/**
- * @deprecated 用 `formatEstimatedUsd(value)`。保留旧名给尚未迁移的调用方，行为与汇总格式一致：
- * 未知写「不可得」而不是旧版的 `≈$0.00`（GLB-01）。
- */
-export function formatUsdApprox(value: number | null | undefined): string {
-  return formatEstimatedUsd(value, 'summary');
 }
 
 // Token magnitudes: K keeps one decimal, M and B keep two (T10.161 added B, so
@@ -284,15 +276,11 @@ export function formatLatencyDetailed(ms: number | null | undefined): string {
 }
 
 /**
- * 会话 / 项目费用的近似写法：0 写 `≈$0.00`，小于 1 分写 `<$0.01`，其余走 `formatUsdApprox`；
- * 缺失、非有限或负数用调用方给的「不可得」文案。
+ * 会话 / 项目费用的近似写法：与 `formatEstimatedUsd` 相同，只是缺失、非有限或负数用调用方给的「不可得」文案。
  *
  * 行为分析页与项目面板此前各写一份同样的函数（只有「不可得」的文案键不同），
  * 一处改了 0 的写法另一处不会跟着变。文案仍由调用方决定——两处的措辞不同是有意的。
  */
 export function formatApproxCost(cost: number | null | undefined, unavailable: string): string {
-  if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) return unavailable;
-  if (cost === 0) return '≈$0.00';
-  if (cost < 0.01) return '<$0.01';
-  return formatUsdApprox(cost);
+  return isKnownCost(cost) ? formatEstimatedUsd(cost) : unavailable;
 }

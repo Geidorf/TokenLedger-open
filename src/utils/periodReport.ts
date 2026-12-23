@@ -1,6 +1,7 @@
 import type { BehaviorAnalysisResponse, DataScope, QuotaProviderEnvelope, QuotaWindowSnapshot, StatsData, ToolStat } from '../types';
 import { effectiveTokenTotal, summaryCacheReuse, summaryEffectiveTokens } from '../types';
 import type { BudgetRule, BudgetLevel } from './contracts/budget';
+import { formatSignedPercent } from './format';
 import { toolDisplayName } from './toolDisplayName';
 import { validateQuotaProviderEnvelopeStructure } from './contracts/quota';
 import { providerDisplayName, quotaLevel, readQuotaWindow, type QuotaLevel } from './quotaOverview';
@@ -170,7 +171,7 @@ export function describeDelta(delta: ReportDelta, lang: Lang = 'zh'): string | n
   if (delta.kind === 'flat') return t('periodReport.delta.flat', undefined, lang);
   if (delta.kind === 'missing') return t('periodReport.delta.baselineMissing', undefined, lang);
   if (delta.kind === 'unavailable') return null;
-  return `${delta.percent > 0 ? '+' : '−'}${Math.abs(delta.percent).toFixed(1)}%`;
+  return formatSignedPercent(delta.percent);
 }
 
 export interface ReportTotals {
