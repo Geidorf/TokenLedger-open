@@ -2435,7 +2435,8 @@ export const PLACEMENT_RULES = [
     use: '带密钥的云端请求用 cloud_session/http.rs 组装请求头',
   },
   {
-    id: 'rust-day-rollover', scope: /^src-tauri\/src\//u, pattern: /\bday_rollover_hour\b/gu, code: true,
+    // 手里已经有设置的调用方可以直接 DayStart::from_hour(cfg.day_rollover_hour)，不必再读一次文件。
+    id: 'rust-day-rollover', scope: /^src-tauri\/src\//u, pattern: /(?<!\bDayStart::from_hour\([\w.\s]*)\bday_rollover_hour\b/gu, code: true,
     allowed: [`${RUST}settings.rs`, `${RUST}usage/day_start.rs`, `${RUST}cloud_stats/cached.rs`],
     use: '「一天从几点开始」用 usage/day_start.rs 的 DayStart，不直接读设置',
   },

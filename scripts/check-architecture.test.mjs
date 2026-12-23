@@ -1673,7 +1673,7 @@ const PLACEMENT_SAMPLES = {
   'rust-glob-reexport-quota': { bad: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::*;'], good: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::run;'] },
   'rust-cloud-client': { bad: [`${RS}/quota_sync/upload.rs`, 'reqwest::Client::new()'], good: [`${RS}/pricing/feed.rs`, 'reqwest::Client::builder()'] },
   'rust-cloud-apikey': { bad: [`${RS}/budget/publish.rs`, '.header("apikey", key)'], good: [`${RS}/gateway/agent_config/preview.rs`, '["apikey"]'] },
-  'rust-day-rollover': { bad: [`${RS}/budget.rs`, 'let hour = load_settings(app).day_rollover_hour;'], good: [`${RS}/budget.rs`, 'mod x {\n    #[cfg(test)]\n    fn t() { AppSettings { day_rollover_hour: 4 } }\n}'] },
+  'rust-day-rollover': { bad: [`${RS}/budget.rs`, 'let hour = load_settings(app).day_rollover_hour;'], good: [`${RS}/budget.rs`, 'DayStart::from_hour(cfg.day_rollover_hour);\nmod x {\n    #[cfg(test)]\n    fn t() { AppSettings { day_rollover_hour: 4 } }\n}'] },
   'rust-wallpaper-ledger': { bad: [`${RS}/wallpaper_update/local_board.rs`, '"SELECT 1 from\n  token_logs"'], good: [`${RS}/usage/stats.rs`, '"SELECT 1 FROM token_logs"'] },
   'rust-week-start': { bad: [`${RS}/budget/local_usage.rs`, 'day.weekday().num_days_from_monday()'], good: [`${RS}/period_report.rs`, 'day.weekday().num_days_from_monday()'] },
   'rust-ignored-random': { bad: [`${RS}/a.rs`, 'let _ = getrandom::fill(&mut salt);'], good: [`${RS}/a.rs`, 'getrandom::fill(&mut salt)?;'] },
