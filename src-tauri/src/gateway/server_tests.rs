@@ -1723,3 +1723,67 @@ fn content_sampling_real_http_stop_before_body_consumption_discards_the_late_sam
         std::fs::remove_dir_all(dir).unwrap();
     });
 }
+
+/// Gemini 客户端走 Chat 上游：整段与流式、成功与失败的回包形状和记账都钉住。
+#[test]
+fn real_http_gemini_replies_and_failures_keep_their_shape() {
+    async fn gemini_call(upstream: Upstream, stream: bool) -> (u16, String, LedgerRecord) {
+        let (shared, dir) = make_shared(&[("a", upstream.url.clone(), WireApi::Chat)]);
+        let request = json!({"contents":[{"parts":[{"text":"hi"}]}]});
+        let payload = gemini::gemini_to_chat(&request, "a/m", stream).unwrap();
+        let mut ctx = request_ctx(&HeaderMap::new(), Endpoint::Gemini, "a/m".into(), stream);
+        ctx.upstream_headers_timeout = Duration::from_secs(10);
+        let response = route(ctx, &shared, &payload).await;
+        let status = response.status().as_u16();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let record = shared.ledger.recent(1).unwrap().remove(0);
+        std::fs::remove_dir_all(dir).unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned(), record)
+    }
+    let whole = |body: &str| {
+        Upstream::raw(vec![(
+            Duration::ZERO,
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .into_bytes(),
+        )])
+    };
+    run(async move {
+        let reply = json!({"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}});
+        let (status, text, record) = gemini_call(whole(&reply.to_string()), false).await;
+        let value: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(value["candidates"][0]["content"]["parts"][0]["text"], "ok");
+        assert_eq!(value["responseId"], format!("resp_{}", record.request_id));
+        assert_eq!((record.ok, record.input, record.output), (true, 5, 2));
+
+        let (status, text, record) = gemini_call(whole("not json"), false).await;
+        assert_eq!(status, 502);
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap(),
+            gemini::error_body(502, "上游返回的不是有效 JSON。")
+        );
+        assert_eq!(record.status, 502);
+        assert_eq!(record.error.as_deref(), Some("上游返回的不是有效 JSON。"));
+
+        let failing = Upstream::raw(sse_packets(
+            vec![(
+                Duration::ZERO,
+                b"data: {\"error\":{\"message\":\"fixture failure\"}}\n\n".to_vec(),
+            )],
+            true,
+        ));
+        let (status, text, record) = gemini_call(failing, true).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            text,
+            format!(
+                "data: {}\r\n\r\n",
+                gemini::error_body(502, "fixture failure")
+            )
+        );
+        assert_eq!(record.error.as_deref(), Some("fixture failure"));
+    });
+}

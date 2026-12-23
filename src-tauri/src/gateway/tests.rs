@@ -183,6 +183,39 @@ fn startup_recovery_skips_configs_without_journals() {
 }
 
 #[test]
+fn startup_recovery_covers_every_takeover_agent() {
+    let dir = temp_dir("startup-every-agent");
+    let journal = |agent: &str| {
+        let backup = dir.join("agent-backup-v1").join(agent);
+        std::fs::create_dir_all(&backup).unwrap();
+        std::fs::write(backup.join("transaction-v1.json"), b"invalid journal").unwrap();
+        backup
+    };
+    let gateway = Gateway::new(&dir, Arc::new(MemorySecrets::default()), 0);
+    for agent in [
+        "opencode",
+        "crush",
+        "gemini-cli",
+        "pi",
+        "kimi-cli",
+        "hermes",
+        "goose",
+        "omp",
+        "zed",
+        "claude-code",
+        "oh-my-opencode",
+        "minimax-code",
+    ] {
+        let backup = journal(agent);
+        assert!(gateway.recover_pending_configs().is_err(), "{agent}");
+        std::fs::remove_dir_all(backup).unwrap();
+    }
+    journal("nobody");
+    gateway.recover_pending_configs().unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn damaged_pending_journal_prevents_listener_start() {
     let dir = temp_dir("startup-damaged-journal");
     let backup = dir.join("codex-backup-v1");
