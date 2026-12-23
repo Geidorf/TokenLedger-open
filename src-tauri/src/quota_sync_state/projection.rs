@@ -253,7 +253,7 @@ pub(crate) fn provider_is_authorized(
     if let Some(enabled) = quota::local_provider_enabled(provider_id, settings) {
         return enabled;
     }
-    if quota::balance::is_balance_provider_id(provider_id) {
+    if quota::is_balance_provider_id(provider_id) {
         return enabled_balances.contains(provider_id);
     }
     quota::custom::is_sync_enabled_provider(provider_id, &settings.quota_custom_endpoints)

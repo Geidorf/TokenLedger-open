@@ -16,14 +16,17 @@ use std::time::{Duration, Instant};
 mod antigravity;
 mod http;
 mod local_providers;
+mod provider_ids;
 #[cfg(test)]
 use antigravity::antigravity_authorization_required;
 use antigravity::{antigravity_envelope, antigravity_failure_user_message};
 pub(crate) use local_providers::{clear_disabled_provider_data, local_provider_enabled};
 use local_providers::{
-    enforce_current_authorization, local_provider, provider_envelopes, stale_from_last_good,
-    LocalQuotaSwitches, ANTIGRAVITY, CLAUDE, LOCAL_PROVIDERS,
+    enforce_current_authorization, local_provider, provider_envelopes, LocalQuotaSwitches,
+    ANTIGRAVITY, CLAUDE, LOCAL_PROVIDERS,
 };
+use provider_ids::config_id_from_provider_id;
+pub(crate) use provider_ids::is_balance_provider_id;
 
 pub(crate) const CODEX_PROVIDER_ID: &str = "openai-codex-local";
 pub(crate) const CLAUDE_PROVIDER_ID: &str = "anthropic-claude-consumer";
@@ -98,7 +101,11 @@ const DEFAULT_SCAN_LIMITS: ScanLimits = ScanLimits {
 };
 
 pub mod types;
-pub use types::*;
+pub use types::{
+    currency_fields_valid, valid_currency_code, QuotaAction, QuotaActionKind, QuotaCapability,
+    QuotaMode, QuotaProviderEnvelope, QuotaScope, QuotaSource, QuotaStatus, QuotaUnit,
+    QuotaWindowSnapshot, QuotaWindowStatus, BALANCE_REASON_CODES, QUOTA_KNOWN_UNITS,
+};
 pub mod alerts;
 pub mod balance;
 pub mod claude_setup;
@@ -364,16 +371,16 @@ pub(crate) async fn get_local_quota_providers_impl_with_retry_flag(
         &mut providers,
     );
     providers.retain(|provider| {
-        custom::config_id_from_provider_id(&provider.provider_id).is_none()
+        config_id_from_provider_id(&provider.provider_id).is_none()
             || custom::is_enabled_provider(&provider.provider_id, &current.quota_custom_endpoints)
     });
     if providers
         .iter()
-        .any(|provider| balance::is_balance_provider_id(&provider.provider_id))
+        .any(|provider| is_balance_provider_id(&provider.provider_id))
     {
         let enabled_balances = balance::enabled_provider_ids(app.app_data_dir());
         providers.retain(|provider| {
-            !balance::is_balance_provider_id(&provider.provider_id)
+            !is_balance_provider_id(&provider.provider_id)
                 || enabled_balances.contains(&provider.provider_id)
         });
     }
@@ -522,6 +529,20 @@ struct CachedEnvelope {
     stored_at: Instant,
 }
 
+fn stale_codex(
+    last_good: &QuotaProviderEnvelope,
+    failure: &ScanFailure,
+    fetched_at: DateTime<Utc>,
+) -> QuotaProviderEnvelope {
+    let reason_code = failure.reason_code();
+    stale_from_last_good(
+        last_good,
+        reason_code,
+        codex_error(reason_code).action,
+        fetched_at,
+    )
+}
+
 impl QuotaCoordinator {
     fn refresh_root(&self, root: PathBuf) -> QuotaProviderEnvelope {
         let scan_root = root.clone();
@@ -619,9 +640,7 @@ impl QuotaCoordinator {
             Err(failure) => root_state
                 .last_good
                 .as_ref()
-                .map(|cached| {
-                    stale_from_last_good(&cached.envelope, failure.reason_code(), fetched_at)
-                })
+                .map(|cached| stale_codex(&cached.envelope, &failure, fetched_at))
                 .unwrap_or_else(|| codex_error(failure.reason_code())),
         };
 
@@ -648,7 +667,7 @@ impl QuotaCoordinator {
             .get(root)
             .and_then(|root_state| root_state.last_good.as_ref())
             .filter(|cached| now.saturating_duration_since(cached.stored_at) <= LAST_GOOD_RETENTION)
-            .map(|cached| stale_from_last_good(&cached.envelope, failure.reason_code(), fetched_at))
+            .map(|cached| stale_codex(&cached.envelope, &failure, fetched_at))
             .unwrap_or_else(|| codex_error(failure.reason_code()))
     }
 
@@ -707,9 +726,11 @@ mod persisted_envelope;
 // last-good 持久化族现在住在 `quota/persisted_envelope.rs`。
 use persisted_envelope::*;
 
+mod codex_common;
 mod codex_sessions;
 
-// Codex 会话扫描族现在住在 `quota/codex_sessions.rs`；本文件与其测试模块大量引用其中细节。
+// 本文件与其测试模块大量引用这两个文件里的细节。
+use codex_common::*;
 use codex_sessions::*;
 #[cfg(test)]
 mod tests;

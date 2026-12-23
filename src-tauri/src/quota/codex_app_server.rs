@@ -24,11 +24,13 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::codex_common::{
+    sanitize_plan_type, timestamp_from_seconds, NormalizedCredits, NormalizedWindow, ScanFailure,
+};
 #[cfg(all(test, unix))]
 use super::codex_launch::codex_launch_plan_for_candidate;
 use super::codex_launch::CodexLaunchPlan;
 use super::{
-    sanitize_plan_type, timestamp_from_seconds, NormalizedWindow, ScanFailure,
     APP_SERVER_MAX_BUCKETS, APP_SERVER_MAX_LINE_BYTES, APP_SERVER_MAX_MESSAGES,
     APP_SERVER_MAX_WINDOWS, APP_SERVER_READER_JOIN_TIMEOUT, APP_SERVER_TERMINATION_TIMEOUT,
     CODEX_MAX_WINDOW_MINUTES,
@@ -65,12 +67,6 @@ pub(super) struct AppServerBucket {
     pub(super) primary: Option<NormalizedWindow>,
     pub(super) secondary: Option<NormalizedWindow>,
     pub(super) credits: Option<NormalizedCredits>,
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct NormalizedCredits {
-    pub(super) remaining: Option<f64>,
-    pub(super) unlimited: bool,
 }
 
 #[derive(Deserialize)]

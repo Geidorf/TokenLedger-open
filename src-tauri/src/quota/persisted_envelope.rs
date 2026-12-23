@@ -17,12 +17,14 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::codex_common::sanitize_plan_type;
+use super::provider_ids::is_api_organization;
 use super::types::{
-    QuotaMode, QuotaProviderEnvelope, QuotaScope, QuotaSource, QuotaStatus, QuotaUnit,
+    QuotaAction, QuotaMode, QuotaProviderEnvelope, QuotaScope, QuotaSource, QuotaStatus, QuotaUnit,
+    QuotaWindowStatus,
 };
 use super::{
-    balance, currency_fields_valid, custom, format_timestamp, persistence_guard,
-    sanitize_plan_type, stale_from_last_good, CLAUDE_SEVEN_DAY_MAX_RESET_SECONDS,
+    currency_fields_valid, format_timestamp, persistence_guard, CLAUDE_SEVEN_DAY_MAX_RESET_SECONDS,
     LAST_GOOD_RETENTION, MAX_FUTURE_CLOCK_SKEW_SECONDS, MAX_PERSISTED_ENVELOPE_BYTES,
 };
 use crate::private_app_data::{atomic_write_private, read_bounded_private_file, SnapshotFailure};
@@ -40,6 +42,7 @@ pub(super) fn finalize_with_persisted_last_good(
     file_name: &str,
     provider_id: &str,
     envelope: QuotaProviderEnvelope,
+    stale_action: fn(&str) -> Option<QuotaAction>,
     now: DateTime<Utc>,
 ) -> QuotaProviderEnvelope {
     let _persistence = persistence_guard();
@@ -55,8 +58,30 @@ pub(super) fn finalize_with_persisted_last_good(
         .as_deref()
         .unwrap_or("source_temporarily_unavailable");
     read_persisted_last_good(app_data_dir, file_name, provider_id, now)
-        .map(|last_good| stale_from_last_good(&last_good, reason_code, now))
+        .map(|last_good| {
+            stale_from_last_good(&last_good, reason_code, stale_action(reason_code), now)
+        })
         .unwrap_or(envelope)
+}
+
+/// 刚读取失败时改用上一次的好观测：窗口原样保留，状态与原因换成「陈旧」，动作由来源自己给。
+pub(super) fn stale_from_last_good(
+    last_good: &QuotaProviderEnvelope,
+    reason_code: &str,
+    action: Option<QuotaAction>,
+    fetched_at: DateTime<Utc>,
+) -> QuotaProviderEnvelope {
+    let mut envelope = last_good.clone();
+    let fetched_at = format_timestamp(fetched_at);
+    envelope.status = QuotaStatus::Stale;
+    envelope.reason_code = Some(reason_code.to_string());
+    envelope.action = action;
+    for window in &mut envelope.windows {
+        window.status = QuotaWindowStatus::Stale;
+        window.fetched_at.clone_from(&fetched_at);
+        window.reason_code = Some(reason_code.to_string());
+    }
+    envelope
 }
 
 pub(super) fn is_direct_source_observation(envelope: &QuotaProviderEnvelope) -> bool {
@@ -115,8 +140,7 @@ pub(super) fn validate_persisted_envelope(
     provider_id: &str,
     now: DateTime<Utc>,
 ) -> bool {
-    let is_api_organization = custom::config_id_from_provider_id(provider_id).is_some()
-        || balance::is_balance_provider_id(provider_id);
+    let is_api_organization = is_api_organization(provider_id);
     let expected_scope = if is_api_organization {
         QuotaScope::ApiOrganization
     } else {

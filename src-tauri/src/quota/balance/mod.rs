@@ -37,6 +37,7 @@ use vendors::{
 };
 
 use super::http::{get_json, RateLimitSignal};
+use super::provider_ids::BALANCE_PROVIDER_PREFIX;
 use super::{
     atomic_write_private, finalize_with_persisted_last_good, format_timestamp, persistence_guard,
     read_bounded_private_file, remove_persisted_snapshot, valid_currency_code, QuotaCapability,
@@ -44,7 +45,6 @@ use super::{
     QuotaWindowSnapshot, QuotaWindowStatus,
 };
 
-pub(crate) const PROVIDER_PREFIX: &str = "balance-";
 const RELAY_PROVIDER_PREFIX: &str = "balance-relay-";
 const CONFIG_FILE: &str = "quota_balance_sources_v1.json";
 const CONFIG_SCHEMA_VERSION: u8 = 1;
@@ -123,14 +123,8 @@ enum PlanTarget {
     Experimental(plan_vendors::PlanEndpoint),
 }
 
-pub(crate) fn is_balance_provider_id(provider_id: &str) -> bool {
-    provider_id
-        .strip_prefix(PROVIDER_PREFIX)
-        .is_some_and(|rest| !rest.is_empty())
-}
-
 fn vendor_provider_id(vendor: BalanceVendor) -> String {
-    format!("{PROVIDER_PREFIX}{}", vendor.slug())
+    format!("{BALANCE_PROVIDER_PREFIX}{}", vendor.slug())
 }
 
 fn relay_provider_id(gateway_provider_id: &str) -> String {
@@ -146,7 +140,7 @@ fn provider_id_for(record: &ProviderRecord) -> (BalanceVendor, String) {
 
 fn file_slug(provider_id: &str) -> &str {
     provider_id
-        .strip_prefix(PROVIDER_PREFIX)
+        .strip_prefix(BALANCE_PROVIDER_PREFIX)
         .unwrap_or(provider_id)
 }
 
@@ -729,6 +723,7 @@ async fn collect_vendor_balances(
             &last_good_file_name(&plan.provider_id),
             &plan.provider_id,
             result,
+            |_| None,
             Utc::now(),
         );
         finalized.action = None;
@@ -744,6 +739,7 @@ mod tests {
     use super::super::http::MAX_RESPONSE_BYTES;
     use super::test_support::{ok_json, record, serve_once, temporary_dir, write_gateway};
     use super::*;
+    use crate::quota::is_balance_provider_id;
     use std::fs;
     use std::net::TcpListener;
 
@@ -1182,12 +1178,24 @@ mod tests {
             Utc::now(),
         );
         let file = last_good_file_name(&plan.provider_id);
-        let stored =
-            finalize_with_persisted_last_good(&dir, &file, &plan.provider_id, ok, Utc::now());
+        let stored = finalize_with_persisted_last_good(
+            &dir,
+            &file,
+            &plan.provider_id,
+            ok,
+            |_| None,
+            Utc::now(),
+        );
         assert_eq!(stored.status, QuotaStatus::Ok);
         let failed = plan_error(&plan, QuotaStatus::Error, "balance_unavailable");
-        let stale =
-            finalize_with_persisted_last_good(&dir, &file, &plan.provider_id, failed, Utc::now());
+        let stale = finalize_with_persisted_last_good(
+            &dir,
+            &file,
+            &plan.provider_id,
+            failed,
+            |_| None,
+            Utc::now(),
+        );
         assert_eq!(stale.status, QuotaStatus::Stale);
         assert_eq!(stale.reason_code.as_deref(), Some("balance_unavailable"));
         assert_eq!(stale.windows[0].remaining, Some(8.0));

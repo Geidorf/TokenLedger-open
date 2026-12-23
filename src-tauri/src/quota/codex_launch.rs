@@ -12,7 +12,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use super::contains_bytes;
+use super::codex_common::contains_bytes;
 
 pub(super) fn configured_codex_home() -> Option<PathBuf> {
     env::var_os("CODEX_HOME")
