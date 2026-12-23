@@ -11,6 +11,8 @@ const SETTINGS_FILE: &str = "app_settings.json";
 const SETTINGS_LOCK_FILE: &str = "app_settings.lock.sqlite3";
 const SETTINGS_LOCK_TIMEOUT_MILLIS: u64 = 2_000;
 pub const WALLPAPER_CONSENT_VERSION: u32 = 1;
+/// 每天的起始时刻最晚 6 点：再晚，「今天」会横跨两个工作日。
+pub(crate) const MAX_DAY_ROLLOVER_HOUR: u8 = 6;
 static SETTINGS_FILE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -570,7 +572,7 @@ impl AppSettings {
             &NUMBER_UNIT_STYLES,
             NUMBER_UNIT_STYLES[0],
         );
-        self.day_rollover_hour = self.day_rollover_hour.min(6);
+        self.day_rollover_hour = self.day_rollover_hour.min(MAX_DAY_ROLLOVER_HOUR);
         self.disabled_scan_tools = sanitize_scan_tool_list(&self.disabled_scan_tools);
         self.known_scan_tools = sanitize_scan_tool_list(&self.known_scan_tools);
         self.peer_data_dir = sanitize_peer_data_dir(self.peer_data_dir.take());

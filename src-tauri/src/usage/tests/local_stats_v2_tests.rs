@@ -18,7 +18,7 @@ use crate::usage::{
     build_comparison, decode_detail_cursor, delta_value, entity_json,
     get_local_entity_dashboard_impl_at, get_local_stats_v2_impl_at, get_usage_details_impl_at,
     normalize_entity_query, query_bounds, query_filtered_summary, resolve_wall_time, BoundarySide,
-    EntityDashboardQuery, LocalStatsQuery, NormalizedStatsQuery, StatRow, StatsRange,
+    DayStart, EntityDashboardQuery, LocalStatsQuery, NormalizedStatsQuery, StatRow, StatsRange,
     UsageDetailsQuery,
 };
 use crate::{cache, db};
@@ -761,6 +761,7 @@ fn month_alignment_clamps_to_shorter_previous_month_and_rolls_year() {
     let march = query_bounds(
         StatsRange::Month,
         zoned_now("Asia/Shanghai", 2026, 3, 31, 18, 45),
+        DayStart::CALENDAR,
     )
     .expect("March bounds");
     let comparison = march.comparison.expect("month comparison");
@@ -782,6 +783,7 @@ fn month_alignment_clamps_to_shorter_previous_month_and_rolls_year() {
     let january = query_bounds(
         StatsRange::Month,
         zoned_now("Asia/Shanghai", 2026, 1, 15, 9, 30),
+        DayStart::CALENDAR,
     )
     .expect("January bounds");
     assert_eq!(
@@ -800,6 +802,7 @@ fn calendar_alignment_keeps_wall_clock_across_dst_transition_dates() {
     let bounds = query_bounds(
         StatsRange::Today,
         zoned_now("America/New_York", 2026, 3, 9, 2, 30),
+        DayStart::CALENDAR,
     )
     .expect("DST bounds");
     let previous_end = bounds.comparison.unwrap().previous_end;
@@ -823,6 +826,7 @@ fn day_over_day_spring_gap_keeps_equal_wall_clock_buckets() {
     let bounds = query_bounds(
         query.range,
         zoned_now("America/New_York", 2026, 3, 9, 2, 30),
+        DayStart::CALENDAR,
     )
     .expect("spring-forward bounds");
     let window = bounds.comparison.expect("day comparison");
@@ -860,7 +864,7 @@ fn day_over_day_fall_fold_collapses_repeated_hour_into_one_aligned_bucket() {
         .unwrap();
     let now = resolve_wall_time(timezone, repeated, BoundarySide::End).unwrap();
     let query = comparison_query("today", timezone.name());
-    let window = query_bounds(query.range, now)
+    let window = query_bounds(query.range, now, DayStart::CALENDAR)
         .expect("fall-back bounds")
         .comparison
         .expect("day comparison");
@@ -915,11 +919,13 @@ fn the_same_instant_produces_distinct_cross_timezone_windows() {
     let shanghai = query_bounds(
         StatsRange::Today,
         instant.with_timezone(&"Asia/Shanghai".parse::<Tz>().unwrap()),
+        DayStart::CALENDAR,
     )
     .unwrap();
     let new_york = query_bounds(
         StatsRange::Today,
         instant.with_timezone(&"America/New_York".parse::<Tz>().unwrap()),
+        DayStart::CALENDAR,
     )
     .unwrap();
 
@@ -1015,11 +1021,11 @@ fn unsupported_token_mode_and_invalid_timezone_are_rejected() {
 #[test]
 fn year_and_all_do_not_emit_an_automatic_comparison() {
     let now = zoned_now("Asia/Shanghai", 2026, 7, 15, 12, 0);
-    assert!(query_bounds(StatsRange::Year, now)
+    assert!(query_bounds(StatsRange::Year, now, DayStart::CALENDAR)
         .unwrap()
         .comparison
         .is_none());
-    assert!(query_bounds(StatsRange::All, now)
+    assert!(query_bounds(StatsRange::All, now, DayStart::CALENDAR)
         .unwrap()
         .comparison
         .is_none());
@@ -1028,7 +1034,7 @@ fn year_and_all_do_not_emit_an_automatic_comparison() {
 #[test]
 fn week_alignment_starts_on_monday_and_zero_baseline_is_new_not_infinite() {
     let now = zoned_now("Asia/Shanghai", 2026, 1, 1, 9, 15);
-    let comparison = query_bounds(StatsRange::Week, now)
+    let comparison = query_bounds(StatsRange::Week, now, DayStart::CALENDAR)
         .unwrap()
         .comparison
         .expect("week comparison");
@@ -1183,7 +1189,7 @@ fn wal_detail_snapshot_allows_a_concurrent_writer_to_commit() {
     ))
     .expect("normalize stats query");
     let now = local_now(2026, 7, 15, 12, 0).with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, now).expect("query bounds");
+    let bounds = query_bounds(query.range, now, DayStart::CALENDAR).expect("query bounds");
     let prices = load_prices(&app);
     let mut read_conn = db::get_connection(&db_path).expect("open read connection");
     let transaction = read_conn.transaction().expect("start read transaction");

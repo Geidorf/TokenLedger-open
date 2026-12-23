@@ -49,8 +49,8 @@ use crate::usage::{
     insert_stats_v2_fields, midnight, normalize_entity_query, price_memo, query_bounds,
     query_detail_facet_with_entity, query_detail_items_with_entity,
     query_filtered_summary_with_entity, query_local_entity_heatmap, read_local_rows_filtered,
-    rows_in_timezone, storage_timestamp, DetailFacet, EntityDashboardQuery, LocalStatsQuery,
-    NormalizedStatsQuery, QueryBounds, StatRow, UsageDetailsQuery,
+    rows_in_timezone, storage_timestamp, DayStart, DetailFacet, EntityDashboardQuery,
+    LocalStatsQuery, NormalizedStatsQuery, QueryBounds, StatRow, UsageDetailsQuery,
 };
 use crate::{db, scanner};
 
@@ -979,7 +979,7 @@ fn snapshot_phases(
     now: DateTime<Local>,
 ) -> (Value, Vec<StatRow>, QueryBounds, Value, DateTime<Tz>) {
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now).expect("bench bounds");
+    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR).expect("bench bounds");
     let db_path = app.db_path();
     db::init_db(&db_path).expect("bench init");
     clock.lap("init_db");
@@ -1079,7 +1079,12 @@ fn details_phase_laps(
         end: raw.end,
     })
     .expect("normalize bench details");
-    let bounds = query_bounds(query.range, now.with_timezone(&query.tz)).expect("bench bounds");
+    let bounds = query_bounds(
+        query.range,
+        now.with_timezone(&query.tz),
+        DayStart::CALENDAR,
+    )
+    .expect("bench bounds");
     let db_path = app.db_path();
     db::init_db(&db_path).expect("bench init");
     let prices = load_prices(app);

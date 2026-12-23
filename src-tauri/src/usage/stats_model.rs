@@ -4,20 +4,20 @@
 //! **统计口径的权威定义从这里开始**：
 //!
 //! - 有效 Token = 输入 + 输出；缓存读写单列，不再并入（README 与 Rust scanner 同一口径）；
-//! - 范围边界按**查询时区**的本地零点算，日切小时（`day_rollover_hour`）只影响「今天」的起点；
+//! - 范围边界按**查询时区**的本地零点算，「今天」「本周」从用户设的起始时刻起（见 `day_start`）；
 //! - 库里存的是**不带偏移的本地钟面时间**（`timestamp text`），解析时按 `Local` 时区还原；
 //!   夏令时的重复小时取较早的那个，落空的小时按分钟向前找——宁可确定地选一个，
 //!   也不要让同一行在不同机器上算出不同的日期。
 
 use chrono::{
     DateTime, Datelike, Duration, Local, LocalResult, NaiveDate, NaiveDateTime, NaiveTime,
-    TimeZone, Timelike, Utc,
+    TimeZone, Utc,
 };
 use chrono_tz::Tz;
 use serde_json::{json, Map, Value};
 
 use crate::stats_query::{fingerprint_json, normalize_filters, NormalizedEntitySelector};
-use crate::usage::{LocalStatsQuery, StatRow, MAX_CUSTOM_RANGE_DAYS};
+use crate::usage::{DayStart, LocalStatsQuery, StatRow, MAX_CUSTOM_RANGE_DAYS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StatsRange {
@@ -433,198 +433,87 @@ pub(super) fn resolve_wall_time(
         })
 }
 
-pub(crate) fn query_bounds(range: StatsRange, now: DateTime<Tz>) -> Result<QueryBounds, String> {
-    query_bounds_with_rollover(range, now, 0)
-}
-
-pub(super) fn query_bounds_with_rollover(
+pub(crate) fn query_bounds(
     range: StatsRange,
     now: DateTime<Tz>,
-    rollover_hour: u8,
+    day_start: DayStart,
 ) -> Result<QueryBounds, String> {
     let timezone = now.timezone();
-    let rollover = rollover_hour.min(6);
-    let (logical_today, day_start_time) = if rollover == 0 {
-        (now.date_naive(), NaiveTime::MIN)
-    } else {
-        let day_start =
-            NaiveTime::from_hms_opt(u32::from(rollover), 0, 0).expect("valid rollover hour");
-        let date = if now.time().hour() < u32::from(rollover) {
-            now.date_naive() - Duration::days(1)
-        } else {
-            now.date_naive()
-        };
-        (date, day_start)
-    };
-    let today_start = resolve_wall_time(
-        timezone,
-        logical_today.and_time(day_start_time),
-        BoundarySide::Start,
-    )?;
-    let bounds = match range {
-        StatsRange::Today => {
-            let previous_logical_date = logical_today - Duration::days(1);
-            QueryBounds {
-                current_start: Some(today_start),
-                current_end: now,
-                comparison: Some(ComparisonWindow {
-                    kind: "dayOverDay",
-                    bucket: ComparisonBucket::Hour,
-                    aligned_time: now.time(),
-                    current_start: today_start,
-                    current_end: now,
-                    previous_start: resolve_wall_time(
-                        timezone,
-                        previous_logical_date.and_time(day_start_time),
-                        BoundarySide::Start,
-                    )?,
-                    // Calendar-wall-clock alignment deliberately avoids
-                    // subtracting a fixed 24 hours across DST changes.
-                    previous_end: resolve_wall_time(
-                        timezone,
-                        (now.date_naive() - Duration::days(1)).and_time(now.time()),
-                        BoundarySide::End,
-                    )?,
-                }),
-            }
-        }
-        StatsRange::Week => {
-            let days_since_monday = logical_today.weekday().num_days_from_monday() as i64;
-            let current_start = resolve_wall_time(
-                timezone,
-                (logical_today - Duration::days(days_since_monday)).and_time(day_start_time),
-                BoundarySide::Start,
-            )?;
-            let previous_start = resolve_wall_time(
-                timezone,
-                (logical_today - Duration::days(days_since_monday + 7)).and_time(day_start_time),
-                BoundarySide::Start,
-            )?;
-            QueryBounds {
-                current_start: Some(current_start),
-                current_end: now,
-                comparison: Some(ComparisonWindow {
-                    kind: "weekOverWeek",
-                    bucket: ComparisonBucket::Day,
-                    aligned_time: now.time(),
-                    current_start,
-                    current_end: now,
-                    previous_start,
-                    previous_end: resolve_wall_time(
-                        timezone,
-                        (now.date_naive() - Duration::days(7)).and_time(now.time()),
-                        BoundarySide::End,
-                    )?,
-                }),
-            }
-        }
-        StatsRange::Month => {
-            let current_start = resolve_wall_time(
-                timezone,
-                midnight(
-                    NaiveDate::from_ymd_opt(now.year(), now.month(), 1)
-                        .expect("current month start is valid"),
-                ),
-                BoundarySide::Start,
-            )?;
-            let (previous_year, previous_month) = previous_month(now.year(), now.month());
-            let previous_start = resolve_wall_time(
-                timezone,
-                midnight(
-                    NaiveDate::from_ymd_opt(previous_year, previous_month, 1)
-                        .expect("previous month start is valid"),
-                ),
-                BoundarySide::Start,
-            )?;
-            let aligned_day = now.day().min(days_in_month(previous_year, previous_month));
-            let aligned_current_end = resolve_wall_time(
-                timezone,
-                NaiveDate::from_ymd_opt(now.year(), now.month(), aligned_day)
-                    .expect("aligned current date is valid")
-                    .and_time(now.time()),
-                BoundarySide::End,
-            )?;
-            let aligned_previous_end = resolve_wall_time(
-                timezone,
-                NaiveDate::from_ymd_opt(previous_year, previous_month, aligned_day)
-                    .expect("aligned previous date is valid")
-                    .and_time(now.time()),
-                BoundarySide::End,
-            )?;
-            QueryBounds {
-                current_start: Some(current_start),
-                current_end: now,
-                comparison: Some(ComparisonWindow {
-                    kind: "monthOverMonth",
-                    bucket: ComparisonBucket::Day,
-                    aligned_time: now.time(),
-                    current_start,
-                    current_end: aligned_current_end,
-                    previous_start,
-                    previous_end: aligned_previous_end,
-                }),
-            }
-        }
-        StatsRange::Custom { start, end } => {
-            let current_start = resolve_wall_time(timezone, midnight(start), BoundarySide::Start)?;
-            // 闭区间取结束日的最后一秒；跨越“现在”的区间截到现在，沿用预设范围的
-            // 进行中语义，上一区间按同一进度对齐。
-            let end_of_range = resolve_wall_time(
-                timezone,
-                end.and_hms_opt(23, 59, 59).expect("end of day is valid"),
-                BoundarySide::End,
-            )?;
-            let current_end = if end_of_range < now {
-                end_of_range
-            } else {
-                now
-            };
-            let span_days = (end - start).num_days() + 1;
-            let previous_start = resolve_wall_time(
-                timezone,
-                midnight(start - Duration::days(span_days)),
-                BoundarySide::Start,
-            )?;
-            let aligned_time = current_end.time();
-            let previous_end = resolve_wall_time(
-                timezone,
-                (current_end.date_naive() - Duration::days(span_days)).and_time(aligned_time),
-                BoundarySide::End,
-            )?;
-            QueryBounds {
-                current_start: Some(current_start),
-                current_end,
-                comparison: Some(ComparisonWindow {
-                    kind: "periodOverPeriod",
-                    bucket: if span_days == 1 {
-                        ComparisonBucket::Hour
-                    } else {
-                        ComparisonBucket::Day
-                    },
-                    aligned_time,
-                    current_start,
-                    current_end,
-                    previous_start,
-                    previous_end,
-                }),
-            }
-        }
-        StatsRange::Year => QueryBounds {
-            current_start: Some(resolve_wall_time(
-                timezone,
-                midnight(NaiveDate::from_ymd_opt(now.year(), 1, 1).expect("year start is valid")),
-                BoundarySide::Start,
-            )?),
-            current_end: now,
-            comparison: None,
-        },
-        StatsRange::All => QueryBounds {
+    let start_at = |wall| resolve_wall_time(timezone, wall, BoundarySide::Start);
+    let end_at = |wall| resolve_wall_time(timezone, wall, BoundarySide::End);
+    let Some(period_start) = day_start.period_start(range, now.naive_local()) else {
+        return Ok(QueryBounds {
             current_start: None,
             current_end: now,
             comparison: None,
-        },
+        });
     };
-    Ok(bounds)
+    let current_start = start_at(period_start)?;
+    // 上一周期与本期等长、截到同一进度。按钟面平移整天，不减固定的 24 小时，
+    // 跨夏令时也对得上。
+    let shifted = |kind, bucket, current_end: DateTime<Tz>, days| {
+        let back = Duration::days(days);
+        Ok::<_, String>(ComparisonWindow {
+            kind,
+            bucket,
+            aligned_time: current_end.time(),
+            current_start,
+            current_end,
+            previous_start: start_at(period_start - back)?,
+            previous_end: end_at(current_end.naive_local() - back)?,
+        })
+    };
+    let (current_end, comparison) = match range {
+        StatsRange::Today => (
+            now,
+            Some(shifted("dayOverDay", ComparisonBucket::Hour, now, 1)?),
+        ),
+        StatsRange::Week => (
+            now,
+            Some(shifted("weekOverWeek", ComparisonBucket::Day, now, 7)?),
+        ),
+        StatsRange::Month => {
+            let (previous_year, previous_month) = previous_month(now.year(), now.month());
+            let aligned_day = now.day().min(days_in_month(previous_year, previous_month));
+            let date = |year, month, day| {
+                NaiveDate::from_ymd_opt(year, month, day).expect("aligned month date is valid")
+            };
+            let window = ComparisonWindow {
+                kind: "monthOverMonth",
+                bucket: ComparisonBucket::Day,
+                aligned_time: now.time(),
+                current_start,
+                current_end: end_at(
+                    date(now.year(), now.month(), aligned_day).and_time(now.time()),
+                )?,
+                previous_start: start_at(midnight(date(previous_year, previous_month, 1)))?,
+                previous_end: end_at(
+                    date(previous_year, previous_month, aligned_day).and_time(now.time()),
+                )?,
+            };
+            (now, Some(window))
+        }
+        StatsRange::Custom { start, end } => {
+            // 闭区间取结束日的最后一秒；跨越“现在”的区间截到现在，沿用预设范围的
+            // 进行中语义，上一区间按同一进度对齐。
+            let end_of_range = end_at(end.and_hms_opt(23, 59, 59).expect("end of day is valid"))?;
+            let current_end = end_of_range.min(now);
+            let span_days = (end - start).num_days() + 1;
+            let bucket = if span_days == 1 {
+                ComparisonBucket::Hour
+            } else {
+                ComparisonBucket::Day
+            };
+            let window = shifted("periodOverPeriod", bucket, current_end, span_days)?;
+            (current_end, Some(window))
+        }
+        StatsRange::Year | StatsRange::All => (now, None),
+    };
+    Ok(QueryBounds {
+        current_start: Some(current_start),
+        current_end,
+        comparison,
+    })
 }
 
 pub(super) fn storage_timestamp(value: NaiveDateTime) -> String {

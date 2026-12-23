@@ -12,7 +12,7 @@ use crate::db;
 use crate::pricing::load_prices;
 use crate::usage::{
     behavior_session_id, gateway_overlay, query_bounds, read_local_rows_on, rows_in_timezone,
-    BehaviorPricer, LocalStatsQuery, NormalizedStatsQuery, QueryLedger,
+    BehaviorPricer, DayStart, LocalStatsQuery, NormalizedStatsQuery, QueryLedger,
 };
 use crate::usage_anomaly::{GatewayOutcome, UsageRow};
 
@@ -32,7 +32,7 @@ pub(crate) fn local_usage_rows(
         ..Default::default()
     })?;
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now)?;
+    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
     let desktop_conn;
     let desktop_prices;
     let (conn, prices) = if let Some(snapshot) = snapshot {

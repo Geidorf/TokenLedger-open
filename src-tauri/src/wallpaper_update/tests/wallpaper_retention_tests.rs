@@ -30,7 +30,7 @@ use crate::settings::AppSettings;
 use crate::stats_query::{EntityKind, EntitySelectorInput, NormalizedEntitySelector};
 use crate::usage::{
     comparison_slot_count, initial_trends_at, normalize_entity_query, query_bounds, trend_key,
-    ComparisonBucket, EntityDashboardQuery, LocalStatsQuery, NormalizedEntityRequest,
+    ComparisonBucket, DayStart, EntityDashboardQuery, LocalStatsQuery, NormalizedEntityRequest,
     NormalizedStatsQuery, StatsRange, UsageDetailsQuery, CUSTOM_RANGE_CLOUD_UNSUPPORTED,
 };
 use crate::wallpaper_update::{
@@ -627,7 +627,7 @@ fn custom_range_bounds_compare_against_the_preceding_equal_span() {
     let now = tz.with_ymd_and_hms(2026, 9, 5, 10, 30, 0).unwrap();
     let range =
         StatsRange::parse_with_bounds("custom", Some("2026-08-01"), Some("2026-08-31")).unwrap();
-    let bounds = query_bounds(range, now).unwrap();
+    let bounds = query_bounds(range, now, DayStart::CALENDAR).unwrap();
     let window = bounds
         .comparison
         .expect("custom ranges always carry a comparison window");
@@ -661,7 +661,7 @@ fn custom_range_bounds_compare_against_the_preceding_equal_span() {
     // 跨越“现在”的区间截到现在，上一区间对齐到同一进度。
     let open =
         StatsRange::parse_with_bounds("custom", Some("2026-09-01"), Some("2026-09-07")).unwrap();
-    let open_bounds = query_bounds(open, now).unwrap();
+    let open_bounds = query_bounds(open, now, DayStart::CALENDAR).unwrap();
     let open_window = open_bounds.comparison.unwrap();
     assert_eq!(open_bounds.current_end, now);
     assert_eq!(
@@ -676,7 +676,7 @@ fn custom_range_bounds_compare_against_the_preceding_equal_span() {
     // 单日用小时桶。
     let day =
         StatsRange::parse_with_bounds("custom", Some("2026-08-02"), Some("2026-08-02")).unwrap();
-    let day_bounds = query_bounds(day, now).unwrap();
+    let day_bounds = query_bounds(day, now, DayStart::CALENDAR).unwrap();
     assert_eq!(
         day_bounds.comparison.unwrap().bucket,
         ComparisonBucket::Hour

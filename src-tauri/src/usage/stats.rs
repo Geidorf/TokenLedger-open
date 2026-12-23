@@ -3,17 +3,17 @@ use chrono_tz::Tz;
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
+use crate::db;
 use crate::pricing::load_prices;
 use crate::pricing::CacheSavingsParts;
 use crate::stats_query::NormalizedEntitySelector;
 use crate::usage::price_memo::{PriceMemo, RowPrice};
 use crate::usage::{
     aggregate_context_composition, aggregate_provider_split, aggregate_rows_for_window,
-    effective_tokens, entity_json, gateway_overlay, query_bounds_with_rollover, read_local_rows_on,
+    effective_tokens, entity_json, gateway_overlay, query_bounds, read_local_rows_on,
     rows_in_timezone, singular_compat_value, storage_timestamp, ComparisonBucket, ComparisonWindow,
-    LocalStatsQuery, NormalizedStatsQuery, QueryBounds, QueryLedger, StatRow,
+    DayStart, LocalStatsQuery, NormalizedStatsQuery, QueryBounds, QueryLedger, StatRow,
 };
-use crate::{db, settings};
 
 #[derive(Debug, Clone)]
 pub(super) struct SummaryAccumulator {
@@ -360,13 +360,7 @@ pub(super) fn get_local_stats_v2_snapshot_with_entity_at_mode(
     snapshot: Option<&QueryLedger>,
 ) -> Result<LocalStatsSnapshot, String> {
     let zoned_now = now.with_timezone(&query.tz);
-    // 合并说明：两侧改动互不冲突，只是恰好落在同一段。
-    // - 分支侧引入「日切小时」（用户可配置一天从几点开始），只影响**区间计算**；
-    // - 主线侧引入「查询快照」（复用同一份只读连接与价目表），只影响**怎么读行**。
-    // 两者正交：区间仍按日切小时算，行仍走快照连接。分支侧的 `read_local_rows_filtered`
-    // 是主线 `read_local_rows_on` 重构前的同义内联版本（内部实现逐字相同），故取主线版本。
-    let rollover_hour = settings::load_settings(app).day_rollover_hour;
-    let bounds = query_bounds_with_rollover(query.range, zoned_now, rollover_hour)?;
+    let bounds = query_bounds(query.range, zoned_now, DayStart::from_settings(app))?;
     let db_path = app.existing_db_path();
     let desktop_connection;
     let (conn, prices) = if let Some(snapshot) = snapshot {

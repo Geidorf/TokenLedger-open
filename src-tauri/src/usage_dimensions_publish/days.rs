@@ -11,8 +11,8 @@ use crate::pricing::load_prices;
 use crate::usage::{
     aggregate_context_composition, aggregate_provider_split, append_stats_filters_with_entity,
     build_local_behavior_analysis_with_limit, gateway_overlay, map_stat_row, query_bounds,
-    rows_in_timezone, BehaviorProjectScope, BehaviorWindow, LocalStatsQuery, NormalizedStatsQuery,
-    StatRow,
+    rows_in_timezone, BehaviorProjectScope, BehaviorWindow, DayStart, LocalStatsQuery,
+    NormalizedStatsQuery, StatRow,
 };
 use crate::usage_dimensions_publish::{DayData, MAX_SESSION_ROWS_PER_DAY};
 
@@ -32,7 +32,7 @@ pub(crate) fn local_usage_dimension_days(
         return Err("用量维度只允许读取本机".to_string());
     }
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now)?;
+    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
     let db_path = app.db_path();
     db::init_db(&db_path).map_err(|error| error.to_string())?;
     let signature = gateway_overlay::ledger_signature(&db_path);
@@ -91,7 +91,7 @@ pub(crate) fn local_usage_dimension_days(
             daily.start = Some(date.clone());
             daily.end = Some(date.clone());
             let query = NormalizedStatsQuery::from_query(daily)?;
-            let bounds = query_bounds(query.range, zoned_now)?;
+            let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
             let start = bounds.current_start.as_ref().map(DateTime::naive_local);
             let end = bounds.current_end.naive_local();
             let stats = include_stats.then(|| {

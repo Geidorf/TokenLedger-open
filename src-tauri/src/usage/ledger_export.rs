@@ -25,8 +25,8 @@ use crate::pricing::{
 };
 use crate::usage::price_memo::PriceMemo;
 use crate::usage::{
-    query_bounds, storage_boundary, storage_timestamp, LocalStatsQuery, NormalizedStatsQuery,
-    StatRow,
+    query_bounds, storage_boundary, storage_timestamp, DayStart, LocalStatsQuery,
+    NormalizedStatsQuery, StatRow,
 };
 
 pub fn get_db_info_impl(app: &AppContext) -> Result<Value, String> {
@@ -357,7 +357,11 @@ pub(crate) fn export_ledger_impl(
     let window = match range {
         Some(query) => {
             let query = NormalizedStatsQuery::from_query(query)?;
-            let bounds = query_bounds(query.range, Local::now().with_timezone(&query.tz))?;
+            let bounds = query_bounds(
+                query.range,
+                Local::now().with_timezone(&query.tz),
+                DayStart::CALENDAR,
+            )?;
             Some((
                 bounds
                     .current_start

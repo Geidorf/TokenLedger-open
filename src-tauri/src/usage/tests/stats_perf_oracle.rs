@@ -39,9 +39,9 @@ use crate::usage::{
     map_stat_row, midnight, normalize_entity_query, query_bounds, query_detail_facet_with_entity,
     query_detail_items_with_entity, read_local_rows_filtered, resolve_wall_time,
     singular_compat_value, storage_timestamp, timestamp_in_timezone, trend_key, BoundarySide,
-    ComparisonBucket, ComparisonWindow, DetailFacet, EntityDashboardQuery, LocalStatsQuery,
-    NormalizedEntityRequest, NormalizedStatsQuery, QueryBounds, StatRow, StatsRange, StatsScope,
-    UsageDetailsQuery,
+    ComparisonBucket, ComparisonWindow, DayStart, DetailFacet, EntityDashboardQuery,
+    LocalStatsQuery, NormalizedEntityRequest, NormalizedStatsQuery, QueryBounds, StatRow,
+    StatsRange, StatsScope, UsageDetailsQuery,
 };
 
 /// 旧实现的总览统计（Stats v2 快照里的 `stats`）。
@@ -750,7 +750,7 @@ fn get_local_stats_v2_snapshot_with_entity_at(
     now: DateTime<Local>,
 ) -> Result<LocalStatsSnapshot, String> {
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now)?;
+    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
     let db_path = app.db_path();
     db::init_db(&db_path).map_err(|e| e.to_string())?;
     let prices = load_prices(app);
@@ -866,7 +866,7 @@ fn get_usage_details_normalized_at(
         .map(|value| decode_detail_cursor(value, &query, entity))
         .transpose()?;
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now)?;
+    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
     let db_path = app.db_path();
     db::init_db(&db_path).map_err(|e| e.to_string())?;
     let prices = load_prices(app);

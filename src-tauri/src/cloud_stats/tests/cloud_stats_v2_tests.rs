@@ -13,7 +13,7 @@ use crate::cloud_stats::{
 use crate::stats_query::EntitySelectorInput;
 use crate::usage::{
     build_local_entity_dashboard, build_local_entity_metrics, entity_json, is_legacy_detail_cursor,
-    normalize_entity_query, query_bounds, EntityDashboardQuery, LocalStatsQuery,
+    normalize_entity_query, query_bounds, DayStart, EntityDashboardQuery, LocalStatsQuery,
     NormalizedStatsQuery, StatRow, StatsScope, UsageDetailsQuery,
 };
 
@@ -728,7 +728,7 @@ fn local_entity_merge_reuses_filtered_stats_and_detail_page() {
         .with_ymd_and_hms(2026, 7, 15, 10, 30, 0)
         .single()
         .unwrap();
-    let bounds = query_bounds(query.query.range, now).unwrap();
+    let bounds = query_bounds(query.query.range, now, DayStart::CALENDAR).unwrap();
     let rows = vec![
         local_stat_row(1, "2026-07-15 09:00:00", 7, 3, 0.1),
         local_stat_row(2, "2026-07-15 10:00:00", 13, 7, 0.2),
@@ -800,7 +800,7 @@ fn local_entity_metrics_use_full_range_and_cloud_compatible_shapes() {
         .with_ymd_and_hms(2026, 7, 15, 12, 0, 0)
         .single()
         .unwrap();
-    let bounds = query_bounds(query.query.range, now).unwrap();
+    let bounds = query_bounds(query.query.range, now, DayStart::CALENDAR).unwrap();
     let rows = vec![
         local_stat_row(1, "2024-02-03 08:00:00", 80, 20, 1.0),
         local_stat_row(2, "2026-07-15 10:00:00", 20, 10, 0.3),
