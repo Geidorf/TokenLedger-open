@@ -1,8 +1,8 @@
 {
   "schema": "quota-reason-codes-v1",
   "title": "额度来源原因码的登记表（quota-provider-v1 §4）",
-  "rules": "cloud 能随快照上云：桌面写入校验、服务端白名单 private.quota_snapshot_reason_valid_v1 与手机文案必须认得同一组。uploadedAsGeneric 只在本机显示，上传时换成 source_temporarily_unavailable。localOnly 只出现在没有窗口值的本机状态里，不上传。三组都要有桌面文案。{bridge} 代表历史桥接命令行的 wire 标识，各端用自己的常量替换。",
-  "consumers": ["src/utils/quotaDisplay.test.ts：quotaReasonLabel", "tests/frontend-contracts.test.mjs：服务端白名单的最新定义", "src-tauri/src/quota_sync/tests.rs：reason_code_registered、cloud_reason_code", "apps/android/app/src/test/.../QuotaContractTest.kt：quotaReasonText"],
+  "rules": "cloud 能随快照上云：桌面写入校验、服务端白名单 private.quota_snapshot_reason_valid_v1 与手机文案都按这一组核对。uploadedAsGeneric 只在本机显示，上传时换成 source_temporarily_unavailable。localOnly 只出现在没有窗口值的本机状态里，不上传。前三组都要有桌面文案。serverReserved 是服务端已放行、桌面还没有发出的码，开始发出时移进 cloud 并补齐两端文案。{bridge} 代表历史桥接命令行的 wire 标识，各端用自己的常量替换。",
+  "consumers": ["src/utils/quotaDisplay.test.ts：quotaReasonLabel", "tests/frontend-contracts.test.mjs：服务端白名单", "src-tauri/src/quota_sync/tests.rs：reason_code_registered、cloud_reason_code", "apps/android/app/src/test/.../QuotaContractTest.kt：quotaReasonText"],
   "cloud": [
     "local_authorization_required",
     "app_server_unavailable",
@@ -51,5 +51,10 @@
   "localOnly": [
     "antigravity_local_authorization_required",
     "experimental_consent_required"
+  ],
+  "serverReserved": [
+    "claude_fallback_cli_unavailable",
+    "claude_fallback_cli_timeout",
+    "claude_fallback_cli_response_invalid"
   ]
 }

@@ -7058,31 +7058,34 @@ test('路由权重的上限与未知 Agent 的兜底名在跨端必须一致', (
   assert.equal(rustAgent, kotlinAgent, 'UNKNOWN_AGENT 两端不一致');
 });
 
-/** 迁移按文件名顺序执行；返回最后一个匹配的迁移里的全部匹配。 */
-function lastMigrationMatches(pattern) {
+/** 迁移按文件名顺序执行；返回每个有匹配的迁移各自的全部匹配。 */
+function migrationMatches(pattern) {
   const dir = path.join(process.cwd(), 'supabase', 'migrations');
   return fs.readdirSync(dir)
     .filter((name) => name.endsWith('.sql'))
     .sort()
     .map((name) => [...readSource(path.join(dir, name)).matchAll(pattern)])
-    .findLast((matches) => matches.length > 0) ?? [];
+    .filter((matches) => matches.length > 0);
 }
 
 const sqlLiterals = (text) => [...text.matchAll(/'([^']+)'/gu)].map((match) => match[1]);
 
-test('quota-reason-codes-v1：服务端白名单与登记表的 cloud 一组相同', () => {
+test('quota-reason-codes-v1：服务端白名单等于登记表的 cloud 加 serverReserved', () => {
   const registry = JSON.parse(readSource(path.join(process.cwd(), 'fixtures/quota-reason-codes-v1/codes.json')));
-  const found = lastMigrationMatches(/function private\.quota_snapshot_reason_valid_v1\(p_reason text\)[\s\S]*?array\[([\s\S]*?)\]/gu);
-  assert.equal(found.length, 1);
-  assert.deepEqual(
-    sqlLiterals(found[0][1]).sort(),
-    registry.cloud.map((code) => code.replace('{bridge}', FALLBACK_CLI_NAME.toLowerCase())).sort(),
-  );
+  // 后来的迁移可以整份重写，也可以把旧函数留作 base 再追加。
+  let accepted = [];
+  for (const [, codes, appendsToBase] of migrationMatches(
+    /function private\.quota_snapshot_reason_valid_v1\(p_reason text\)[\s\S]*?array\[([\s\S]*?)\]::text\[\]\)( or private\.quota_snapshot_reason_base_v1)?/gu,
+  ).flat()) {
+    accepted = appendsToBase ? [...accepted, ...sqlLiterals(codes)] : sqlLiterals(codes);
+  }
+  const cloud = registry.cloud.map((code) => code.replace('{bridge}', FALLBACK_CLI_NAME.toLowerCase()));
+  assert.deepEqual(accepted.sort(), [...cloud, ...registry.serverReserved].sort());
 });
 
 test('usage-dimension-providers-v1：服务端表约束与写入校验都是同一份账号名白名单', () => {
   const { names } = JSON.parse(readSource(path.join(process.cwd(), 'fixtures/usage-dimension-providers-v1/names.json')));
-  const found = lastMigrationMatches(/provider(?:'\))? (?:not )?in \(([^)]*'anthropic'[^)]*)\)/gu);
+  const found = migrationMatches(/provider(?:'\))? (?:not )?in \(([^)]*'anthropic'[^)]*)\)/gu).at(-1) ?? [];
   assert.equal(found.length, 2);
   for (const match of found) assert.deepEqual(sqlLiterals(match[1]).sort(), [...names].sort());
 });

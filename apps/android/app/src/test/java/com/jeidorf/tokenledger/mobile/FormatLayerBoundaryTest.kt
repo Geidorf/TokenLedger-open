@@ -21,7 +21,7 @@ import org.junit.Assert.assertNull
  * 任务书列的边界值逐条钉在这里：999,499、999,500、999,999、负值、<0.01、NaN（额度的 49.5、50.4、
  * 79.5、80.4、99.6 见 [QuotaWindowConsistencyTest]）。Token 用例直接读桌面与托盘共用的黄金用例
  * `fixtures/token-format-v1/cases.json`，不再内联副本（T10.207 评审 P3-4；T10.204 改舍入后三端同一份）；
- * 金额用例仍逐字内联 `fixtures/estimated-usd-format-v1/cases.json`，Android 金额按 T10.154 §4.1 不带 ≈。
+ * 金额用例同样读 `fixtures/estimated-usd-format-v1/cases.json`，Android 金额按 T10.154 §4.1 不带 ≈。
  */
 class FormatLayerBoundaryTest {
 
