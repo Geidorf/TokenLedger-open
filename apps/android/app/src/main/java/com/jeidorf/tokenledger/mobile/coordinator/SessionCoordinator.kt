@@ -6,6 +6,7 @@ import com.jeidorf.tokenledger.mobile.DashboardRequestIdentity
 import com.jeidorf.tokenledger.mobile.DashboardSessionState
 import com.jeidorf.tokenledger.mobile.DashboardUiError
 import com.jeidorf.tokenledger.mobile.MobileSession
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -121,7 +122,7 @@ internal class SessionCoordinator(
             } catch (error: Throwable) {
                 if (sessionGeneration == attemptGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
-                    onError(error.toUnexpectedUiError(R.string.session_error_sign_in_failed))
+                    onError(signInError(error))
                 }
                 return@launch
             }
@@ -244,4 +245,12 @@ internal class SessionCoordinator(
         restoreJob?.cancel()
         signInJob?.cancel()
     }
+
+    /** 断网时异常自带的是主机名一类的英文原文，换成看板同一句网络提示。 */
+    private fun signInError(error: Throwable): DashboardUiError =
+        if (error is IOException) {
+            DashboardUiError.Local(DashboardErrorKind.Network, R.string.dashboard_error_network)
+        } else {
+            error.toUnexpectedUiError(R.string.session_error_sign_in_failed)
+        }
 }
