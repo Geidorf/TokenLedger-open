@@ -78,4 +78,4 @@
 | `scripts.md` | **开发脚本索引**（每个 Node 脚本做什么、由谁触发；判据双向核对） |
 | `history.md` | **已完成项的留档**（做过什么、为什么；开放事项在 `backlog.md`） |
 | `concurrency-invariants.md` | **锁、世代与获取顺序的对照表**（切分云端同步与登录协调器前必须先读） |
-| `sync-session-design.md` | **`SyncSession` 契约设计草案**：把「一次同步」变成值，分三步迁移（未实施） |
+| `sync-session-design.md` | **`SyncSession` 契约设计**：把「一次同步」变成值，为什么这样分、哪些函数不该收它 |

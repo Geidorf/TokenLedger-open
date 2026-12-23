@@ -13,6 +13,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
+  GOLDEN_FIXTURES,
   buildGraph,
   collectSourceFiles,
   collectEnvironmentNames,
@@ -244,6 +245,67 @@ test('Rust 顶层模块成环、领域依赖命令层或根文件都要报；测
   ]);
 });
 
+test('Rust 引用换任何写法都认得：super 按真实深度、self、分组、全路径、通配引入、#[path]、行内模块', () => {
+  const lib = 'mod commands;\nmod pricing;\nmod usage;\nuse std::fmt;\npub const LIMIT: u8 = 1;\n';
+  const deps = (file, source, extra = {}) => {
+    const root = fixture({
+      'src-tauri/src/lib.rs': lib,
+      'src-tauri/src/commands/mod.rs': 'pub mod deep;\npub fn helper() {}\n',
+      'src-tauri/src/pricing/mod.rs': '',
+      'src-tauri/src/usage/mod.rs': '',
+      ...extra,
+      [`src-tauri/src/${file}`]: source,
+    });
+    return [...rustModuleGraph(root).get(file.split('/')[0].replace('.rs', ''))].sort();
+  };
+  // 顶层：同一条依赖的各种写法。
+  for (const source of [
+    'use crate::commands;',
+    'use super::commands;',
+    'use super::{usage, commands::deep};',
+    'use self::super::commands as api;',
+    'fn f() { super::commands::helper(); }',
+    'fn f() { let x = crate :: commands :: helper(); }',
+    'use super::*;\nfn f() { commands::helper(); }',
+    'mod inner {\n    use super::super::commands;\n}',
+    'mod inner {\n    use super::*;\n}\nfn f() { crate::commands::helper(); }',
+  ]) assert.ok(deps('pricing/mod.rs', source).includes('commands'), source);
+  // 嵌套文件与行内模块里 super 少一层，指的是自己人。
+  assert.deepEqual(deps('pricing/feed.rs', 'use super::commands;'), []);
+  assert.deepEqual(deps('pricing/feed.rs', 'use super::super::{usage, commands};'), ['commands', 'usage']);
+  assert.deepEqual(deps('pricing/feed/deep.rs', 'fn f() { super::super::super::commands::helper(); }'), ['commands']);
+  assert.deepEqual(deps('pricing/mod.rs', 'mod inner {\n    fn f() { super::commands(); }\n}\nfn commands() {}'), []);
+  // 行内模块结束后，深度要退回来。
+  assert.deepEqual(deps('pricing/mod.rs', 'mod inner {\n    fn f() { if a { b } }\n}\nuse super::usage;'), ['usage']);
+  // #[path] 换了文件位置，模块深度跟着声明走。
+  assert.deepEqual(
+    deps('pricing/mod.rs', '#[path = "other/place.rs"]\nmod moved;\n', { 'src-tauri/src/pricing/other/place.rs': 'use super::super::commands;' }),
+    ['commands'],
+  );
+  // 根文件里的条目也算依赖根；根文件自己引进来的外部名字不算。
+  assert.deepEqual(deps('pricing/mod.rs', 'fn f() { super::LIMIT; }\nuse super::fmt;'), ['lib']);
+  // 测试、注释、字符串与外部 crate 的同名路径不算；缩进的测试模块、测试 use 与测试语句也不算。
+  for (const source of [
+    '#[cfg(test)]\nmod tests {\n    use super::super::commands;\n}',
+    'mod inner {\n    #[cfg(test)]\n    mod tests {\n        use crate::commands;\n    }\n}',
+    'mod inner {\n    #[cfg(all(test, unix))]\n    #[allow(dead_code)]\n    use crate::commands::{deep, helper};\n}',
+    'fn f() {\n    #[cfg(test)]\n    crate::commands::helper();\n}',
+    'struct S {\n    #[cfg(test)]\n    hook: crate::commands::Hook,\n    size: u8,\n}',
+    '// super::commands\nconst A: &str = "crate::commands";',
+    'use other::commands;\nfn f() { value.commands(); }',
+  ]) assert.deepEqual(deps('pricing/mod.rs', source), [], source);
+  // 测试条目后面的生产代码还要继续看。
+  assert.deepEqual(deps('pricing/mod.rs', '#[cfg(test)]\nuse crate::usage::{a, b};\nfn f(#[cfg(test)] x: u8) { crate::commands::helper(); }'), ['commands']);
+  assert.deepEqual(
+    findRustModuleCycles(fixture({
+      'src-tauri/src/lib.rs': lib,
+      'src-tauri/src/pricing/mod.rs': 'use super::usage;',
+      'src-tauri/src/usage/mod.rs': 'use super::*;\nfn f() { pricing::cost(); }',
+    })).map((entry) => entry.signature),
+    ['rust-cycle:pricing -> usage'],
+  );
+});
+
 test('真实仓库的 Rust 顶层模块没有环，也没有谁依赖命令层', () => {
   assert.deepEqual(findRustModuleCycles(), []);
 });
@@ -261,6 +323,17 @@ test('Rust 同目录子模块成环要报，存量名单只许缩小', () => {
   assert.deepEqual(run([]), [`rust-submodule-cycle ${cycle}`]);
   assert.deepEqual(run([['quota::a', 'quota::b']]), []);
   assert.deepEqual(run([['quota::a', 'quota::b', 'quota::c']]), [`rust-submodule-cycle-stale ${cycle} -> quota::c`]);
+  // 经父模块转发、或 use super::* 拿到的名字，要追到真正定义它的文件。
+  // a.rs 自己私下引进来的名字不会经 `pub use a::*` 露出去，别把它当成定义处。
+  const hidden = (a, b, exported = '') => findRustSubmoduleCycles(fixture({
+    'src-tauri/src/quota/mod.rs': `mod a;\nmod b;\npub(crate) use a::*;\npub(crate) use self::b::{read as load, Kind};\n${exported}`,
+    'src-tauri/src/quota/a.rs': `${a}\npub fn write() {}\n`,
+    'src-tauri/src/quota/b.rs': `${b}\npub fn read() {}\npub enum Kind { One }\n`,
+  }), []).map((entry) => entry.signature);
+  assert.deepEqual(hidden('use super::load;', 'use crate::quota::write;'), [cycle]);
+  assert.deepEqual(hidden('use super::*;\nfn f() -> Kind { Kind::One }', 'use super::*;\nfn f() { write(); }'), [cycle]);
+  assert.deepEqual(hidden('use super::*;\nfn f() { let read = 1; }', 'use super::write;'), []);
+  assert.deepEqual(hidden('use crate::quota::Extra;', 'use super::write;\npub struct Extra;', 'pub(crate) use b::*;\n'), [cycle]);
   assert.deepEqual(findRustSubmoduleCycles(), []);
 });
 
@@ -291,6 +364,22 @@ test('安卓包成环、根包依赖子包都要报；只当跳转目标的组�
   assert.deepEqual(
     run({ [`${base}/widget/Back.kt`]: kotlin('.widget', `import ${pkg}.ui.Screen\n`) }),
     ['android-cycle:ui -> widget'],
+  );
+  // 根包 ↔ 编排 ↔ 小组件的环，断点在根包那条边。
+  const triangle = {
+    [`${base}/Sync.kt`]: kotlin('', `import ${pkg}.coordinator.Coordinator\nclass Sync(val owner: Coordinator)\n`),
+    [`${base}/coordinator/Coordinator.kt`]: kotlin('.coordinator', `import ${pkg}.widget.Widget\nclass Coordinator(val widget: Widget)\n`),
+    [`${base}/widget/Widget.kt`]: kotlin('.widget', `import ${pkg}.Sync\nclass Widget(val sync: Sync)\n`),
+  };
+  assert.deepEqual(run(triangle), ['android-root -> coordinator']);
+  assert.deepEqual(
+    run({ ...triangle, [`${base}/Sync.kt`]: kotlin('', 'class Sync\n'), [`${base}/widget/Back.kt`]: kotlin('.widget', `import ${pkg}.coordinator.Coordinator\n`) }),
+    ['android-cycle:coordinator -> widget'],
+  );
+  // 文件放在别的目录里也按 package 声明归属：挪目录藏不住环。
+  assert.deepEqual(
+    run({ ...triangle, [`${base}/Sync.kt`]: kotlin('', 'class Sync\n'), [`${base}/ui/Misfiled.kt`]: kotlin('.widget', `import ${pkg}.coordinator.Coordinator\n`) }),
+    ['android-cycle:coordinator -> widget'],
   );
   assert.deepEqual(findAndroidPackageCycles(), []);
 });
@@ -1454,55 +1543,54 @@ test('真实仓库的当前事实类文档没有重复标题', () => {
 
 
 test('跨端黄金用例缺失、schema 不符、内容为空或某一端不再读它都要报出来', () => {
-  const cases = [{ input: 1, expected: "1" }];
-  const names = { codex: "Codex" };
-  const base = {
-    'fixtures/token-format-v1/cases.json': JSON.stringify({ schema: 'token-format-v1', cases }),
-    'fixtures/estimated-usd-format-v1/cases.json': JSON.stringify({ schema: 'estimated-usd-format-v1', cases }),
-    'fixtures/tool-display-names-v1/names.json': JSON.stringify({ $schema: 'tool-display-names-v1', names }),
-    'fixtures/model-cost-distribution-v1/cases.json': JSON.stringify({ $schema: 'model-cost-distribution-v1', cases }),
-    'fixtures/model-cache-split-v1/cases.json': JSON.stringify({ $schema: 'model-cache-split-v1', cases }),
-    'fixtures/tool-chart-slots-v1/slots.json': JSON.stringify({ $schema: 'tool-chart-slots-v1', registered: { codex: 2 } }),
-    'src/types.ts': 'fixtures/tool-chart-slots-v1/slots.json',
-    'src/utils/format.test.ts': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/tool-display-names-v1/names.json fixtures/model-cost-distribution-v1/cases.json fixtures/model-cache-split-v1/cases.json',
-    'src-tauri/src/widget_window.rs': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/tool-display-names-v1/names.json fixtures/tool-chart-slots-v1/slots.json',
-    'apps/android/app/src/test/FormatLayerBoundaryTest.kt': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/model-cost-distribution-v1/cases.json fixtures/model-cache-split-v1/cases.json fixtures/tool-chart-slots-v1/slots.json',
-    'tests/frontend-contracts.test.mjs': 'fixtures/tool-chart-slots-v1/slots.json',
+  const reader = {
+    src: 'src/utils/format.test.ts',
+    tests: 'tests/frontend-contracts.test.mjs',
+    'src-tauri/src': 'src-tauri/src/widget_window.rs',
+    'apps/android/app/src': 'apps/android/app/src/test/FormatTest.kt',
+    'extensions/vscode': 'extensions/vscode/test/view.test.js',
   };
-  assert.deepEqual(findGoldenFormatFixtureDrift(fixture(base)), []);
+  const base = {};
+  for (const { name, file, casesKey, surfaces } of GOLDEN_FIXTURES) {
+    base[`fixtures/${name}/${file}`] = JSON.stringify({ schema: name, [casesKey]: { sample: 1 } });
+    for (const surface of surfaces) base[reader[surface]] = `${base[reader[surface]] ?? ''} fixtures/${name}/${file}`;
+  }
+  const run = (extra, dropped) => {
+    const files = { ...base, ...extra };
+    delete files[dropped];
+    return findGoldenFormatFixtureDrift(fixture(files)).map((entry) => `${entry.kind} ${entry.signature}`);
+  };
+  assert.deepEqual(run({}), []);
 
-  // 安卓端不再读它（改成内联副本）：五份声明了安卓的 fixture 各报一条
-  // （token、estimated-usd、model-cost-distribution、model-cache-split、tool-chart-slots）。
-  const withoutAndroid = { ...base };
-  delete withoutAndroid['apps/android/app/src/test/FormatLayerBoundaryTest.kt'];
-  const surfaceDrift = findGoldenFormatFixtureDrift(fixture(withoutAndroid));
-  assert.equal(surfaceDrift.filter((entry) => entry.kind === 'golden-fixture-surface').length, 5);
-  assert.match(surfaceDrift[0].detail, /apps\/android\/app\/src/u);
-  // 工具显示名 fixture 只声明桌面与 Rust 两端：安卓不参与，所以删掉安卓文件不该报它。
-  // 工具色槽位 fixture 的桌面读者是 tests/（.mjs），同样不该因删掉安卓文件而报它。
-  assert.equal(surfaceDrift.filter((entry) => entry.signature.includes('tool-display-names')).length, 0);
-
-  // 桌面 types.ts 改成内联槽位表：契约测试还在读，也要报出 src 这一端。
-  const withoutTypes = { ...base };
-  delete withoutTypes['src/types.ts'];
-  assert.deepEqual(
-    findGoldenFormatFixtureDrift(fixture(withoutTypes)).map((entry) => entry.signature),
-    ['golden-fixture:tool-chart-slots-v1:src'],
+  // 某一端改成内联副本（不再读文件）：声明了这一端的每份 fixture 各报一条，没声明的不牵连。
+  for (const [surface, file] of Object.entries(reader)) {
+    assert.deepEqual(
+      run({}, file),
+      GOLDEN_FIXTURES.filter(({ surfaces }) => surfaces.includes(surface)).map(({ name }) => `golden-fixture-surface golden-fixture:${name}:${surface}`),
+    );
+  }
+  // 依赖目录里恰好有同名路径不算在读。
+  assert.equal(
+    run({ 'extensions/vscode/node_modules/x/a.js': base[reader['extensions/vscode']] }, reader['extensions/vscode']).length,
+    GOLDEN_FIXTURES.filter(({ surfaces }) => surfaces.includes('extensions/vscode')).length,
   );
 
-  const wrongSchema = { ...base };
-  wrongSchema['fixtures/token-format-v1/cases.json'] = JSON.stringify({ schema: 'token-format-v2', cases });
-  assert.equal(findGoldenFormatFixtureDrift(fixture(wrongSchema)).filter((entry) => entry.kind === 'golden-fixture-schema').length, 1);
+  const token = 'fixtures/token-format-v1/cases.json';
+  assert.deepEqual(run({ [token]: JSON.stringify({ schema: 'token-format-v2', cases: [1] }) }), ['golden-fixture-schema golden-fixture:token-format-v1']);
+  assert.deepEqual(run({ [token]: JSON.stringify({ $schema: 'token-format-v1', cases: [] }) }), ['golden-fixture-empty golden-fixture:token-format-v1']);
+  assert.deepEqual(run({}, token), ['golden-fixture-missing golden-fixture:token-format-v1']);
 
-  // 内容为空（两份 fixture 的字段名不同：cases 与 names）。
-  const empty = { ...base };
-  empty['fixtures/token-format-v1/cases.json'] = JSON.stringify({ schema: 'token-format-v1', cases: [] });
-  empty['fixtures/tool-display-names-v1/names.json'] = JSON.stringify({ $schema: 'tool-display-names-v1', names: {} });
-  assert.equal(findGoldenFormatFixtureDrift(fixture(empty)).filter((entry) => entry.kind === 'golden-fixture-empty').length, 2);
-
-  const missing = { ...base };
-  delete missing['fixtures/token-format-v1/cases.json'];
-  assert.equal(findGoldenFormatFixtureDrift(fixture(missing)).filter((entry) => entry.kind === 'golden-fixture-missing').length, 1);
+  // consumers 横跨两端以上就必须登记，写到的每一端都要在表里；只有一端自己用的不必。
+  const shared = 'fixtures/shared-v1/cases.json';
+  assert.deepEqual(
+    run({ [shared]: JSON.stringify({ consumers: ['src/a.test.ts：a', 'src-tauri/src/a.rs：b'] }) }),
+    [`golden-fixture-unregistered golden-fixture:${shared}`],
+  );
+  assert.deepEqual(run({ [shared]: JSON.stringify({ consumers: ['src/a.test.ts：a', 'src/b.test.ts：b'] }) }), []);
+  assert.deepEqual(
+    run({ 'fixtures/routing-trace-codes-v1/codes.json': JSON.stringify({ schema: 'routing-trace-codes-v1', codes: [1], consumers: ['src/a.ts：a', 'extensions/vscode/b.js：b'] }) }),
+    ['golden-fixture-unregistered golden-fixture:fixtures/routing-trace-codes-v1/codes.json'],
+  );
 });
 
 test('真实仓库的跨端黄金用例存在且每一端都在读', () => {
@@ -1585,6 +1673,19 @@ const PLACEMENT_SAMPLES = {
   'rust-pricing-tool-list': { bad: [`${RS}/pricing/feed.rs`, '"WHERE tool IN (\'codex\')"'], good: [`${RS}/pricing/feed.rs`, 'format!("WHERE tool IN ({list})")'] },
   'rust-quota-provider-arm': { bad: [`${RS}/quota/mod.rs`, 'match id { CODEX_PROVIDER_ID | CLAUDE_PROVIDER_ID => 1, _ => 2 }'], good: [`${RS}/quota/mod.rs`, 'provider_id: CODEX_PROVIDER_ID,'] },
   'rust-glob-reexport-quota': { bad: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::*;'], good: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::run;'] },
+  'rust-cloud-client': { bad: [`${RS}/quota_sync/upload.rs`, 'reqwest::Client::new()'], good: [`${RS}/pricing/feed.rs`, 'reqwest::Client::builder()'] },
+  'rust-cloud-apikey': { bad: [`${RS}/budget/publish.rs`, '.header("apikey", key)'], good: [`${RS}/gateway/agent_config/preview.rs`, '["apikey"]'] },
+  'rust-day-rollover': { bad: [`${RS}/budget.rs`, 'let hour = load_settings(app).day_rollover_hour;'], good: [`${RS}/budget.rs`, 'DayStart::from_hour(cfg.day_rollover_hour);\nmod x {\n    #[cfg(test)]\n    fn t() { AppSettings { day_rollover_hour: 4 } }\n}'] },
+  'rust-wallpaper-ledger': { bad: [`${RS}/wallpaper_update/local_board.rs`, '"SELECT 1 from\n  token_logs"'], good: [`${RS}/usage/stats.rs`, '"SELECT 1 FROM token_logs"'] },
+  'rust-week-start': { bad: [`${RS}/budget/local_usage.rs`, 'day.weekday().num_days_from_monday()'], good: [`${RS}/period_report.rs`, 'day.weekday().num_days_from_monday()'] },
+  'rust-ignored-random': { bad: [`${RS}/a.rs`, 'let _ = getrandom::fill(&mut salt);'], good: [`${RS}/a.rs`, 'getrandom::fill(&mut salt)?;'] },
+  'rust-gateway-bearer': { bad: [`${RS}/gateway/upstream.rs`, 'request.bearer_auth(key)'], good: [`${RS}/quota/http.rs`, 'request.bearer_auth(key)'] },
+  'rust-gateway-sse-limit': { bad: [`${RS}/gateway/convert.rs`, 'const MAX_SSE_LINE_BYTES: usize = 1;'], good: [`${RS}/gateway/convert.rs`, 'sse::MAX_SSE_LINE_BYTES'] },
+  'rust-commands-storage': { bad: [`${RS}/commands/mod.rs`, 'conn.execute(sql, [])'], good: [`${RS}/commands/mod.rs`, 'ledger_scan::run(app) // conn.execute'] },
+  'rust-lib-tray': { bad: [`${RS}/lib.rs`, 'TrayIconBuilder::with_id("tray")'], good: [`${RS}/tray.rs`, 'TrayIconBuilder::with_id("tray")'] },
+  'ts-quota-provider-id': { bad: ['src/a.tsx', "if (id === 'openai-codex-local') {}"], good: ['src/a.test.tsx', "const id = 'openai-codex-local';"] },
+  'ts-company-quota-prefix': { bad: ['src/a.ts', "id.startsWith('company-openapi-')"], good: ['src/a.ts', 'isCompanyQuotaProvider(id) // company-openapi-'] },
+  'ts-legacy-switch': { bad: ['src/styles/a.css', '.mw-switch { color: red; }'], good: ['src/a.tsx', '<Switch /> // mw-switch'] },
   'android-appearance-prefs': { bad: [`${KT}/Other.kt`, 'prefs("tokenledger_appearance")'], good: [`${KT}/AppearanceStore.kt`, 'prefs("tokenledger_appearance")'] },
   'android-cipher': { bad: [`${KT}/CopyCache.kt`, 'Cipher.getInstance("AES")'], good: [`${KT}/SessionStore.kt`, 'Cipher.getInstance("AES")'] },
   'android-system-bars': { bad: [`${KT}/MainActivity.kt`, 'c.isAppearanceLightStatusBars = light'], good: [`${KT}/MainActivity.kt`, 'if (c.isAppearanceLightStatusBars == light) {}'] },

@@ -1,6 +1,7 @@
-# `SyncSession` 契约设计（草案）
+# `SyncSession` 契约设计
 
-> 状态：**第 1、2 步已实施**（熵治理 160、161）；**第 3 步已开第一刀**（熵治理 188）。
+> 状态：**三步都已实施**。类型在 `cloud_sync/session.rs`（`SyncSession::begin` 是唯一构造点），
+> 编排与各阶段函数在 `cloud_sync/pipeline.rs`。下文的行数与 `commands/mod.rs` 是当时的记录。
 > 相关：ADR-ARCH-114（切分到并发边界就该停手）、`concurrency-invariants.md`。
 
 ## 1. 现状
@@ -31,22 +32,21 @@ gateway_cloud::plan(&gateway_hours, &gateway_state, &session.user_id, &fallback_
 但它现在是**逐个函数传下去**的——任何一处漏传，编译器不会报错，只会让「租约还在不在」这条
 不变量在某条路径上悄悄失效。
 
-## 2. 提议：把「一次同步」变成值
+## 2. 把「一次同步」变成值
 
 ```rust
 /// 一次云端同步的完整上下文。构造它就意味着「已经拿到 singleflight 与租约」，
-/// 之后所有阶段只接收 `&SyncSession`，不再各自接收 app / db / session / lease。
+/// 之后所有阶段只接收 `&SyncSession`，不再各自接收 db / session / lease。
 pub struct SyncSession {
-    /// 单飞守卫：持有到本次同步结束。字段顺序即析构顺序，守卫必须最后释放。
-    _flight: tokio::sync::MutexGuard<'static, ()>,
-    app: AppContext,
     db_path: PathBuf,
     config: CloudConfig,
     session: CloudSession,
     /// 会话租约：每次网络等待后都要 `ensure_current`。
-    lease: CloudSessionUseLease,
+    session_lease: CloudSessionUseLease,
     fallback_machine: String,
     history_guard: HistoryGuard,
+    /// 单飞守卫：持有到本次同步结束。字段顺序即析构顺序，放最后才最后释放。
+    _flight: tokio::sync::MutexGuard<'static, ()>,
 }
 ```
 
@@ -60,6 +60,7 @@ pub struct SyncSession {
 
 | 候选 | 为什么不放进去 |
 |---|---|
+| `app` | 进程级句柄，按引用传，不属于某一次同步 |
 | `prices` | 同步中途会重新 `load_prices`，它不属于「一次同步的身份」，属于「这一步要用的输入」 |
 | `gateway_hours` / `gateway_state` | 阶段 3 派生、阶段 6 消费的中间结果，不是上下文 |
 | `include_cache_write` 等能力开关 | 由后端能力探测得出，属「传输能力」而非「同步身份」；它们是**输出**而不是输入 |

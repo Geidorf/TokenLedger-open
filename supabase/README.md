@@ -263,7 +263,7 @@
 - `tests/release_readiness_regression.sql`：验证 RC 所需的 RLS、权限、Advisor 修复、兼容签名和执行计划。
 - `tests/gateway_aggregate_provenance_regression.sql`：网关合并聚合的来源列、旧客户端兼容、RLS、RPC 合计与删除标脏。
 - `tests/shared_usage_cloud_regression.sql`：代传去重、原机接管、历史保留和跨账号隔离。
-- `schema.sql`：仅保留为 v3.1 基线/灾难恢复资料；它不是当前部署入口，常规部署、多人协作和 CI 均不得以它替代迁移链。
+- `schema.sql`：2026-06 的 v2 历史快照，禁止执行，也不随迁移更新；部署、协作、CI 与灾难恢复都只用迁移链。
 
 ## 本地验证
 
@@ -369,12 +369,8 @@ v5 回归在 PostgreSQL 17.6、100,010 条事务内样本上得到：完全限�
 
 1. 在受控环境完成数据库备份，并确认目标项目引用无误。
 2. 使用 Supabase CLI 查看待执行迁移并完成审查，再通过标准 migration workflow 部署。
-3. 常规部署只允许迁移链；禁止让普通用户在 SQL Editor 执行 `schema.sql`。只有经审批的灾难恢复流程才可使用基线资料，并必须随后校准完整 migration history。
-4. 灾难恢复基线脚本可重复执行：
-   - `create ... if not exists` 保证新项目可直接初始化。
-   - `alter table ... add column if not exists` 会升级旧项目的列。
-   - 聚合物化视图会被重建，确保新统计口径生效。
-5. 基线脚本末尾的 `do $$ ... $$` 会执行一次 `refresh_token_logs_summaries()`，让视图在部署后立即可用。
+3. 部署与灾难恢复都只用迁移链：`schema.sql` 是残缺的历史快照，执行后没有额度、Stats v2 与安全加固。恢复数据用备份，恢复结构用 `migrations/` 从头重放。
+4. 首次重放后物化视图是空的，第一次 `request_refresh()` 会填上。
 
 注意：`get_dashboard_stats` 和 `get_yesterday_stats` 必须在认证用户上下文中调用。SQL Editor 直接调用时没有 `auth.uid()`，被拒绝是预期行为。
 

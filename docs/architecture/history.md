@@ -5,6 +5,18 @@
 
 按批次先后排列，便于回溯「某一类退化是什么时候被清掉的」。
 
+下文的文件名是当时的位置，不回头改。后来又搬过、容易找不到的几处：
+
+| 下文写的 | 现在在 |
+|---|---|
+| 网关上游的地址、凭据头、用量字段（`server.rs`、`probe.rs`、`anthropic.rs` 里各一份） | `gateway/protocol.rs` |
+| `content_stream.rs`、`ledger.rs` 里的流分行与上限 | `gateway/sse.rs` |
+| 转发与探测里的取密钥、建客户端 | `gateway/upstream.rs` |
+| 可接管 Agent 的各处名单 | `gateway/agents.rs` |
+| `lib.rs` 里的托盘与主窗口 | `tray.rs`、`main_window.rs` |
+| 各处按起始时刻算「今天」「本周」 | `usage/day_start.rs` |
+| `commands/gateway_request_log.rs` | `gateway_request_log.rs` |
+
 ## 已完成（留档，避免重复论证）
 
 | 问题 | 结论 | 记录 |
