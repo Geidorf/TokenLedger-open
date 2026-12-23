@@ -779,11 +779,6 @@ function usdDecimals(value: number): number {
   return Math.round(value * 10) / 10 < 10 ? 1 : 0;
 }
 
-/** 预测金额不显示到分：≥$10 取整，<$10 保留一位小数。 */
-export function formatForecastUsd(value: number): string {
-  return `$${USD_FORMATS[usdDecimals(value)].format(value)}`;
-}
-
 /**
  * 点值与上下限同单位、同精度，与 `formatTokenTriple` 同一条规则（T10.153 复评 N-1，T10.186
  * 评审待定点 5 附带）：上下限格式化后相同、或有值显示成 0 时多保留一位，最多两位小数；三个值

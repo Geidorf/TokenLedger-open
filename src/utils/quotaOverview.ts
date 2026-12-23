@@ -121,23 +121,3 @@ export function collectQuotaHighlights(
   return highlights.sort((left, right) => compareQuotaReadings(left, right)
     || `${left.providerId}:${left.windowId}`.localeCompare(`${right.providerId}:${right.windowId}`));
 }
-
-export interface QuotaHighlightSummary {
-  count: number;
-  averageRemaining: number | null;
-  critical: number;
-  stale: number;
-}
-
-export function summarizeQuotaHighlights(highlights: readonly QuotaWindowHighlight[]): QuotaHighlightSummary {
-  if (highlights.length === 0) {
-    return { count: 0, averageRemaining: null, critical: 0, stale: 0 };
-  }
-  const total = highlights.reduce((sum, item) => sum + item.remaining, 0);
-  return {
-    count: highlights.length,
-    averageRemaining: Math.round(total / highlights.length),
-    critical: highlights.filter((item) => item.level === 'critical').length,
-    stale: highlights.filter((item) => item.status === 'stale').length,
-  };
-}

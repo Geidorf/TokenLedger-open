@@ -468,11 +468,6 @@ export function validateQuotaWindowValues(window: QuotaValueFields): ValidatedQu
   return { kind: 'absolute', used, limit, remaining };
 }
 
-export function quotaPercent(window: QuotaValueFields): number | null {
-  const values = validateQuotaWindowValues(window);
-  return values?.kind === 'percent' ? values.used : null;
-}
-
 export function focusWrapTarget(
   direction: 'forward' | 'backward',
   activeAtFirst: boolean,

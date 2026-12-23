@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cubicPointAt,
   monotoneCubicPath,
   monotoneCubicSegments,
   monotoneTangents,
@@ -21,6 +20,19 @@ function seeded(seed: number): () => number {
 }
 
 const at = (values: readonly number[], step = 10): CurvePoint[] => values.map((y, index) => ({ x: index * step, y }));
+
+/** 贝塞尔一段在参数 t（0–1）处的点。 */
+function cubicPointAt(segment: CubicSegment, t: number): CurvePoint {
+  const u = 1 - t;
+  const a = u * u * u;
+  const b = 3 * u * u * t;
+  const c = 3 * u * t * t;
+  const d = t * t * t;
+  return {
+    x: a * segment.from.x + b * segment.c1.x + c * segment.c2.x + d * segment.to.x,
+    y: a * segment.from.y + b * segment.c1.y + c * segment.c2.y + d * segment.to.y,
+  };
+}
 
 /** 每一段在 t ∈ [0, 1] 上取 65 个点，找出越出这一段两端数据的地方。 */
 function overshoots(segments: readonly CubicSegment[], epsilon = 1e-9): string[] {

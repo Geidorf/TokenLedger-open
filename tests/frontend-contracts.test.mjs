@@ -96,7 +96,6 @@ import {
   queryEchoMatches,
   filtersForEntityDrilldown,
   scopeMachineSelection,
-  quotaPercent,
   quotaStatusAllowsValues,
   sameStatsSnapshot,
   statsSnapshotKey,
@@ -2478,15 +2477,14 @@ test('dashboard runtime decoder rejects malformed required fields before renderi
 });
 
 test('quota percentages fail closed instead of clamping invalid provider values', () => {
-  assert.equal(quotaPercent({ unit: 'percent', used: 42 }), 42);
-  assert.equal(quotaPercent({ unit: 'percent', used: 106 }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: -2 }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: Number.NaN }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: Number.POSITIVE_INFINITY }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: 42, limit: 99 }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: 42, remaining: 57 }), null);
-  assert.equal(quotaPercent({ unit: 'tokens', used: 42 }), null);
-  assert.equal(quotaPercent({ unit: 'percent' }), null);
+  assert.deepEqual(validateQuotaWindowValues({ unit: 'percent', used: 42 }), { kind: 'percent', used: 42 });
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: 106 }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: -2 }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: Number.NaN }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: Number.POSITIVE_INFINITY }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: 42, limit: 99 }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: 42, remaining: 57 }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent' }), null);
 });
 
 test('quota absolute values reject invalid arithmetic while preserving valid Credits states', () => {

@@ -159,11 +159,6 @@ export function getChartGrid(overrides?: Partial<{
   };
 }
 
-/** 图表 hover 强调用的柔和阴影，统一数值来源。 */
-export function getChartEmphasisShadow(alpha = 0.35) {
-  return { shadowBlur: 14, shadowColor: `rgba(0, 0, 0, ${alpha})` };
-}
-
 /**
  * 统一动画默认值（5.5 图表规格）：首次渲染 700ms cubicOut，数据更新 450ms；
  * reduceMotion 由调用方传入（每次从 `getChartThemeTokens().reduceMotion`

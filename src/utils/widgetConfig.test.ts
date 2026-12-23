@@ -10,7 +10,6 @@ import {
   WIDGET_THEMES,
   parseTrayHoverDelay,
   parseTrayTextMetric,
-  parseWidgetLayout,
   parseWidgetRange,
   parseWidgetThemeMode,
   resolveWidgetTheme,
@@ -35,9 +34,6 @@ function highlight(providerId: string, remaining: number): QuotaWindowHighlight 
 describe('widgetConfig', () => {
   it('未知取值一律回落到默认，不留空白也不抛错', () => {
     // 设置文件可能来自更新的版本、也可能被手改过；渲染时再兜底就得写四遍。
-    expect(parseWidgetLayout('compact')).toBe('compact');
-    expect(parseWidgetLayout('multi_ring')).toBe(DEFAULT_WIDGET_CONFIG.layout);
-    expect(parseWidgetLayout(undefined)).toBe('usage');
     expect(parseWidgetThemeMode('light')).toBe('light');
     expect(parseWidgetThemeMode(null)).toBe('system');
     expect(parseWidgetRange('month')).toBe('month');
