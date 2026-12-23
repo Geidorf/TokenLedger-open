@@ -118,9 +118,10 @@ pub struct Gateway {
 
 mod model;
 
+#[cfg(test)]
+pub(crate) use model::RoutingFeedRequest;
 pub use model::{
-    AgentApplyInput, CodexApplyInput, GatewayStatus, ProviderView, RoutingFeed, RoutingFeedRequest,
-    SetProviderKeyInput,
+    AgentApplyInput, CodexApplyInput, GatewayStatus, ProviderView, RoutingFeed, SetProviderKeyInput,
 };
 
 impl Gateway {
