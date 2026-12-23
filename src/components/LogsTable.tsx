@@ -501,6 +501,8 @@ export function LogsTable({
     return () => window.clearTimeout(timer);
   }, [sessionCopyState]);
 
+  // 只有最近一次复制能改状态：前一行的写入晚到时不能盖掉后一行。
+  const latestCopy = useRef(0);
   const latest = useRef({ onOpenEntity, onFilterChange, machines: filters.machines });
   latest.current = { onOpenEntity, onFilterChange, machines: filters.machines };
   const rowActions = useMemo<LogRowActions>(() => ({
@@ -512,13 +514,17 @@ export function LogsTable({
     },
     analyze: setAnalysisRecord,
     copySession: async (sessionId) => {
-      setSessionCopyState({ id: sessionId, status: 'copying' });
+      const attempt = ++latestCopy.current;
+      const settle = (status: SessionCopyState['status']) => {
+        if (attempt === latestCopy.current) setSessionCopyState({ id: sessionId, status });
+      };
+      settle('copying');
       try {
         if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
         await navigator.clipboard.writeText(sessionId);
-        setSessionCopyState({ id: sessionId, status: 'copied' });
+        settle('copied');
       } catch {
-        setSessionCopyState({ id: sessionId, status: 'failed' });
+        settle('failed');
       }
     },
   }), []);

@@ -222,6 +222,32 @@ describe('LogsTable', () => {
     }
   });
 
+  it.each(['成功', '失败'])('第一行的复制晚于第二行才%s时，不覆盖第二行的状态', async (outcome) => {
+    const originalClipboard = navigator.clipboard;
+    const pending: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn(() => new Promise<void>((resolve, reject) => { pending.push({ resolve, reject }); })) },
+    });
+    try {
+      const two = { ...details, items: [details.items[0], { ...details.items[0], id: 2, sessionId: 'session-2' }], totalCount: 2 };
+      render(<LogsTable {...baseProps} details={two} />);
+      fireEvent.click(screen.getAllByRole('button', { name: '展开此记录详情' })[0]);
+      fireEvent.click(screen.getByRole('button', { name: '复制 Session ID' }));
+      fireEvent.click(screen.getByRole('button', { name: '展开此记录详情' }));
+      fireEvent.click(screen.getByRole('button', { name: '复制 Session ID' }));
+      await act(async () => {
+        if (outcome === '成功') pending[0].resolve();
+        else pending[0].reject(new Error('clipboard denied'));
+      });
+      expect(screen.getByRole('button', { name: '正在复制 Session ID' })).toBeDisabled();
+      await act(async () => { pending[1].resolve(); });
+      expect(screen.getByRole('button', { name: '已复制 Session ID' })).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: originalClipboard });
+    }
+  });
+
   it('Session ID 复制进行中显示忙碌语义并阻止重复点击', async () => {
     let resolveWriteText: (() => void) | undefined;
     const originalClipboard = navigator.clipboard;
