@@ -10,12 +10,10 @@
 //!   「会话已坏」时仍然读得出来，否则用户会卡在退不出去的状态。
 
 use std::fs;
-use std::fs::OpenOptions;
 use std::sync::atomic::Ordering;
 
 use chrono::Utc;
 use reqwest::Url;
-use rusqlite::Connection;
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
@@ -242,58 +240,17 @@ pub(super) fn with_cloud_session_gate_lock<T>(
     app: &AppContext,
     action: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
-    fs::create_dir_all(app.app_data_dir())
-        .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-    let lock_path = app.app_data_dir().join(CLOUD_SESSION_GATE_LOCK_FILE);
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    drop(
-        options
-            .open(&lock_path)
-            .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?,
-    );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        let metadata = fs::symlink_metadata(&lock_path)
-            .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-        if !metadata.file_type().is_file() || metadata.nlink() != 1 {
-            return Err("Unable to acquire cloud session safety lock.".to_string());
-        }
-        fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o600))
-            .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-    }
-
-    let connection = Connection::open(&lock_path)
-        .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-    connection
-        .busy_timeout(std::time::Duration::from_millis(
-            CLOUD_SESSION_GATE_LOCK_TIMEOUT_MILLIS,
-        ))
-        .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-    connection
-        .execute_batch(
-            "BEGIN EXCLUSIVE; CREATE TABLE IF NOT EXISTS gate_lock (id INTEGER PRIMARY KEY);",
-        )
-        .map_err(|_| "Unable to acquire cloud session safety lock.".to_string())?;
-
-    match action() {
-        Ok(value) => {
-            connection
-                .execute_batch("COMMIT")
-                .map_err(|_| "Unable to release cloud session safety lock.".to_string())?;
-            Ok(value)
-        }
-        Err(error) => {
-            let _ = connection.execute_batch("ROLLBACK");
-            Err(error)
-        }
-    }
+    crate::cross_process_lock::with_cross_process_lock(
+        app,
+        crate::cross_process_lock::CrossProcessLockSpec {
+            file_name: CLOUD_SESSION_GATE_LOCK_FILE,
+            table: "gate_lock",
+            timeout_millis: CLOUD_SESSION_GATE_LOCK_TIMEOUT_MILLIS,
+            acquire_error: "Unable to acquire cloud session safety lock.",
+            release_error: "Unable to release cloud session safety lock.",
+        },
+        action,
+    )
 }
 
 fn session_keyring_entry() -> Result<keyring::Entry, String> {
