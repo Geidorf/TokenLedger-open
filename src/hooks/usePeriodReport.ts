@@ -9,6 +9,7 @@ import { parseBudgetSettings, type BudgetRule } from '../utils/contracts/budget'
 import type { ReportPeriod } from '../utils/periodReport';
 import { t } from '../i18n';
 import { useNativeEvents } from './useNativeEvents';
+import { useOptimisticSave } from './useOptimisticSave';
 
 export interface PeriodReportData {
   current: StatsData;
@@ -155,14 +156,12 @@ export function usePeriodReportSettings() {
   const [error, setError] = useState('');
   // 没读到已存设置前不许保存：后端整份替换，按默认值写会关掉另一个已开的提醒。
   const [loaded, setLoaded] = useState(false);
-  const saveId = useRef(0);
 
   useEffect(() => {
     let active = true;
     invoke<unknown>('get_period_report_settings')
       .then((value) => {
-        // 已经保存过就以保存结果为准，迟到的初读不覆盖。
-        if (!active || saveId.current !== 0) return;
+        if (!active) return;
         setSettings(parsePeriodReportSettings(value));
         setLoaded(true);
       })
@@ -170,24 +169,19 @@ export function usePeriodReportSettings() {
     return () => { active = false; };
   }, []);
 
+  const saveLoaded = useOptimisticSave<PeriodReportSettings>({
+    settings,
+    setSettings,
+    setSaving,
+    setError,
+    run: (next) => invoke<unknown>('set_period_report_settings', { settings: next }),
+    parse: parsePeriodReportSettings,
+    failureMessage: t('periodReport.settings.saveFailed'),
+    context: 'period-report-settings',
+  });
   const save = useCallback(async (next: PeriodReportSettings) => {
-    if (!loaded) return;
-    const id = beginRequest(saveId);
-    const previous = settings;
-    setSettings(next);
-    setSaving(true);
-    setError('');
-    try {
-      const saved = parsePeriodReportSettings(await invoke<unknown>('set_period_report_settings', { settings: next }));
-      if (isCurrentRequest(saveId, id)) setSettings(saved);
-    } catch {
-      if (!isCurrentRequest(saveId, id)) return;
-      setSettings(previous);
-      setError(t('periodReport.settings.saveFailed'));
-    } finally {
-      if (isCurrentRequest(saveId, id)) setSaving(false);
-    }
-  }, [loaded, settings]);
+    if (loaded) await saveLoaded(next);
+  }, [loaded, saveLoaded]);
 
   return { settings, loaded, saving, error, save };
 }
