@@ -121,14 +121,10 @@ impl WallStats {
     }
 }
 
+/// Same text as the dashboard and tray (DESIGN §4.4). For values that can
+/// fail to read use `format_known_tokens`.
 pub(super) fn format_tokens(val: i64) -> String {
-    if val >= 1_000_000 {
-        format!("{:.2}M", val as f32 / 1_000_000.0)
-    } else if val >= 1_000 {
-        format!("{:.1}K", val as f32 / 1000.0)
-    } else {
-        val.to_string()
-    }
+    crate::number_format::format_tokens(Some(val))
 }
 
 /// `format_tokens`, but renders `STAT_UNKNOWN` as `UNKNOWN_TEXT` instead of a

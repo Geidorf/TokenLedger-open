@@ -16,60 +16,16 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection};
 
 use crate::gateway::{accounting, ContextSize, LedgerRecord};
+use crate::usage::overlay_row::{
+    row_id, tool_for_agent, GatewayRow, RowSource, SYNTHETIC_SESSION_PREFIX,
+};
+use crate::usage::{imported_ledger, peer_shared};
 use crate::{db, poisoned_lock};
 
 /// Slack around a gateway request's `[ts − latencyMs, ts]` span: the imported ledger's 2 s
 /// end-time match plus up to 1 s of second truncation on each side, plus 1 s.
 pub(crate) const DEDUPE_WINDOW_SECS: i64 = 5;
 const LEDGER_FILES: [&str; 2] = ["usage-v1.jsonl.1", "usage-v1.jsonl"];
-pub(super) const SYNTHETIC_SESSION_PREFIX: &str = "gateway:";
-
-/// Where a merged row came from: TokenLedger's own gateway, or the external
-/// ledger `usage.jsonl` imported by the user (`external_ledger_import`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum RowSource {
-    #[default]
-    Gateway,
-    ImportedExternalLedger,
-    /// Another computer's call, shared by the peer on WebDAV (`peer_shared`).
-    SharedPeer,
-}
-
-impl RowSource {
-    pub(super) fn as_str(self) -> &'static str {
-        match self {
-            Self::Gateway => "gateway",
-            Self::ImportedExternalLedger => "imported-external-ledger",
-            Self::SharedPeer => "shared-peer",
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct GatewayRow {
-    pub id: i64,
-    pub source: RowSource,
-    pub request_id: String,
-    pub tool: String,
-    pub model: String,
-    pub provider: String,
-    pub session_id: String,
-    pub real_session: bool,
-    /// When the request was recorded (its end), in storage time.
-    pub timestamp: String,
-    /// `ts − latencyMs`, in storage time.
-    pub start_timestamp: String,
-    pub input_tokens: i64,
-    pub output_tokens: i64,
-    pub cached_tokens: i64,
-    pub cache_write_tokens: i64,
-    /// Machine the row is counted under; `None` is this computer.
-    pub machine_id: Option<String>,
-    /// Request duration in milliseconds as the gateway measured it; 0 when unknown.
-    pub latency_ms: i64,
-    /// Prompt composition sizes; only gateway rows recorded after it existed carry one.
-    pub context: Option<ContextSize>,
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct ScanCandidate {
@@ -80,19 +36,6 @@ pub(crate) struct ScanCandidate {
     pub input_tokens: i64,
     pub output_tokens: i64,
     pub cached_tokens: i64,
-}
-
-pub(super) fn is_synthetic_session(session_id: &str) -> bool {
-    session_id.starts_with(SYNTHETIC_SESSION_PREFIX)
-}
-
-pub(crate) fn tool_for_agent(agent: Option<&str>) -> String {
-    match agent.map(str::trim).filter(|value| !value.is_empty()) {
-        None => "gateway".to_string(),
-        Some("claude-code") => "claude".to_string(),
-        Some("gemini-cli") => "gemini".to_string(),
-        Some(other) => other.to_string(),
-    }
 }
 
 fn model_for(record: &LedgerRecord) -> String {
@@ -111,13 +54,6 @@ pub(crate) fn model_name_for(upstream_model: &str, requested_model: &str) -> Str
         .split_once('/')
         .map_or(requested, |(_, model)| model)
         .to_string()
-}
-
-/// Stable negative id so gateway rows never collide with scanned row ids and
-/// detail cursors stay valid across reloads (FNV-1a of the request id).
-pub(super) fn row_id(request_id: &str) -> i64 {
-    let hash = crate::stable_hash::fnv1a(request_id.as_bytes());
-    -((hash & 0x3fff_ffff_ffff_ffff) as i64) - 1
 }
 
 fn to_i64(value: u64) -> i64 {
@@ -359,10 +295,7 @@ fn local_signature(db_path: &Path) -> Option<String> {
             Ok((coverage, through)) => format!("accounting:{}:{through}", coverage.revision),
             Err(_) => "accounting:unreadable".to_string(),
         });
-    match (
-        accounting,
-        crate::usage::external_ledger_import::signature(db_path),
-    ) {
+    match (accounting, imported_ledger::signature(db_path)) {
         (Some(accounting), Some(imported)) => Some(format!("{accounting}|{imported}")),
         (accounting, imported) => accounting.or(imported),
     }
@@ -371,10 +304,7 @@ fn local_signature(db_path: &Path) -> Option<String> {
 /// `local_signature` joined by the shared usage of other computers
 /// (`peer_shared`), so pulling or clearing it invalidates the same caches.
 pub(crate) fn ledger_signature(db_path: &Path) -> Option<String> {
-    match (
-        local_signature(db_path),
-        crate::usage::peer_shared::signature(db_path),
-    ) {
+    match (local_signature(db_path), peer_shared::signature(db_path)) {
         (Some(local), Some(shared)) => Some(format!("{local}|{shared}")),
         (local, shared) => local.or(shared),
     }
@@ -398,7 +328,7 @@ fn read_local_rows(db_path: &Path) -> Result<Vec<GatewayRow>, String> {
 }
 
 fn merge_imported_rows(db_path: &Path, rows: &mut Vec<GatewayRow>) -> Result<(), String> {
-    let imported = crate::usage::external_ledger_import::read_rows(db_path)?;
+    let imported = imported_ledger::read_rows(db_path)?;
     if imported.is_empty() {
         return Ok(());
     }
@@ -427,7 +357,7 @@ fn merge_imported_rows(db_path: &Path, rows: &mut Vec<GatewayRow>) -> Result<(),
 /// different calls by definition, so nothing is deduplicated against them.
 fn read_merged_rows(db_path: &Path) -> Result<Vec<GatewayRow>, String> {
     let mut rows = read_local_rows(db_path)?;
-    rows.extend(crate::usage::peer_shared::read_rows(db_path)?);
+    rows.extend(peer_shared::read_rows(db_path)?);
     Ok(rows)
 }
 

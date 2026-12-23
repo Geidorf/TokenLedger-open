@@ -214,6 +214,14 @@ fn format_known_helpers_treat_a_real_zero_and_a_failed_read_differently() {
     assert_eq!(format_known_count(STAT_UNKNOWN), UNKNOWN_TEXT);
 }
 
+#[test]
+fn wallpaper_tokens_carry_units_like_the_dashboard() {
+    // 旧写法是 1000.0K、1000.00M 与 1.2K（DESIGN §4.4 不允许）。
+    assert_eq!(format_known_tokens(999_999), "1.00M");
+    assert_eq!(format_known_tokens(1_000_000_000), "1.00B");
+    assert_eq!(format_known_tokens(1_250), "1.3K");
+}
+
 // ---- metric_texts (T10.195 review P3-1) ----
 //
 // A minimal `WallStats` builder for these tests: only the four scalar

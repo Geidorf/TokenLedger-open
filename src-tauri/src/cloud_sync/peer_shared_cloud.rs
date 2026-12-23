@@ -42,7 +42,7 @@ pub(super) fn aggregates(
             continue;
         }
         let agent = call.agent.to_ascii_lowercase();
-        let tool = crate::usage::gateway_overlay::tool_for_agent(Some(&agent));
+        let tool = crate::usage::overlay_row::tool_for_agent(Some(&agent));
         let entry = groups
             .entry((&call.computer, tool.clone(), &call.model, &call.source_hour))
             .or_insert_with(|| Aggregate {

@@ -310,7 +310,7 @@ fn draw_reference_trend_panel(
         let label = if i == 5 {
             "0".to_string()
         } else {
-            format_axis_token(value)
+            crate::number_format::format_axis_tokens(value.round() as i64)
         };
         let lw = text_width(font, &label, f_axis);
         draw_text(

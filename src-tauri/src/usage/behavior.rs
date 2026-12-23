@@ -18,9 +18,10 @@ use crate::project_index::behavior_view::{
     CollectingView, ProjectEntry, ProjectIndexView, SessionPlace,
 };
 use crate::usage::{
-    append_stats_filters_with_entity, effective_tokens, gateway_overlay, midnight, query_bounds,
-    read_local_rows_filtered, resolve_wall_time, rows_in_timezone, BoundarySide, DayStart,
-    LocalStatsQuery, NormalizedStatsQuery, QueryBounds, StatRow, StatsRange, MAX_CUSTOM_RANGE_DAYS,
+    append_stats_filters_with_entity, effective_tokens, gateway_overlay, midnight, overlay_row,
+    query_bounds, read_local_rows_filtered, resolve_wall_time, rows_in_timezone, BoundarySide,
+    DayStart, LocalStatsQuery, NormalizedStatsQuery, QueryBounds, StatRow, StatsRange,
+    MAX_CUSTOM_RANGE_DAYS,
 };
 
 /// 聚合本机完整账本的行为分析数据。这里故意不复用 Stats v2 的 `history`
@@ -226,7 +227,7 @@ pub(crate) fn behavior_session_id(raw: &str) -> Option<&str> {
     let trimmed = raw.trim();
     (!trimmed.is_empty()
         && trimmed != BEHAVIOR_UNKNOWN_SESSION_ID
-        && !gateway_overlay::is_synthetic_session(trimmed))
+        && !overlay_row::is_synthetic_session(trimmed))
     .then_some(raw)
 }
 

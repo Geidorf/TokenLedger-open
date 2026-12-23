@@ -6,6 +6,9 @@ use std::path::Path;
 use chrono::{Duration, Local};
 
 #[allow(dead_code)]
+#[path = "../src/number_format.rs"]
+mod number_format;
+#[allow(dead_code)]
 #[path = "../src/wallpaper/mod.rs"]
 mod wallpaper;
 

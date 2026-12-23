@@ -296,7 +296,7 @@ fn append_after_index_uses_frozen_prefix_then_catches_up() {
     let first = persist_scan_batch(
         &fixture.db_path,
         frozen_logs,
-        vec![frozen.checkpoint()],
+        vec![frozen.checkpoint_for(CODEX_CHECKPOINT_SOURCE_KIND)],
         Vec::new(),
         None,
     )
@@ -476,18 +476,22 @@ fn checkpoint_rejects_mtime_rollback_and_incomplete_cursor() {
     let fixture = CheckpointFixture::new("fingerprint");
     write_rollout(&fixture.rollout, 1);
     let fingerprint = source_fingerprint(&fixture.rollout).expect("fingerprint fixture");
-    let mut checkpoint = fingerprint.checkpoint();
-    assert!(checkpoint_is_current(&checkpoint, &fingerprint));
+    let mut checkpoint = fingerprint.checkpoint_for(CODEX_CHECKPOINT_SOURCE_KIND);
+    assert!(checkpoint_is_current(
+        &checkpoint,
+        &fingerprint,
+        CODEX_CHECKPOINT_SOURCE_KIND
+    ));
 
     checkpoint.modified_ns = fingerprint.modified_ns.saturating_add(1);
     assert!(
-        !checkpoint_is_current(&checkpoint, &fingerprint),
+        !checkpoint_is_current(&checkpoint, &fingerprint, CODEX_CHECKPOINT_SOURCE_KIND),
         "an mtime rollback must force a full-file rescan"
     );
     checkpoint.modified_ns = fingerprint.modified_ns;
     checkpoint.processed_offset -= 1;
     assert!(
-        !checkpoint_is_current(&checkpoint, &fingerprint),
+        !checkpoint_is_current(&checkpoint, &fingerprint, CODEX_CHECKPOINT_SOURCE_KIND),
         "a partial cursor must never be treated as a completed file"
     );
 }

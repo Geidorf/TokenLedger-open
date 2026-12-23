@@ -273,9 +273,9 @@ fn machine_scoped_scan_candidates_exclude_external_rows() {
         "other-machine",
     );
     let conn = db::get_connection(&db_path).unwrap();
-    let gateway = vec![gateway_overlay::GatewayRow {
+    let gateway = vec![overlay_row::GatewayRow {
         id: -1,
-        source: gateway_overlay::RowSource::Gateway,
+        source: overlay_row::RowSource::Gateway,
         request_id: "candidate".into(),
         tool: "codex".into(),
         model: "gpt-5.5".into(),

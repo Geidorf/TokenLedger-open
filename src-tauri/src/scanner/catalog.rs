@@ -2,7 +2,9 @@
 //!
 //! 扫描调度、「已安装工具」检测、历史费用重算名单、工具兜底价、长上下文分档和项目索引的
 //! 记录前缀都从这里取。新增一个本机工具：写好扫描函数，在 [`SCAN_TOOLS`] 加一行，再把显示名
-//! 与图表色登记到 `fixtures/`。缺哪一项，`scanner/tests/catalog.rs` 会指出来。
+//! 与图表色登记到 `fixtures/`。`scanner/tests/catalog.rs` 核对清单本身是否登记齐全；
+//! `scanner/fuzz_tests/catalog_rows.rs` 拿假数据跑每个登记的扫描入口，核对账本身份、记录前缀与
+//! 占位名是否真是它写出的；兜底价与分档在 `pricing/tests/price_override_tests.rs` 逐个写死。
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -20,7 +22,11 @@ use super::kimi::{
     scan_kimi, scan_kimi_desktop, KIMI_CHECKPOINT_SOURCE_KIND, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND,
 };
 use super::minimax::scan_minimax_marvis_incremental;
-use super::other_tools::*;
+use super::other_tools::{
+    scan_deepseekgui, scan_hermes, scan_opencode_like, scan_qclaw, scan_tencent_marvis, scan_trae,
+    scan_workbuddy, scan_zcode, DEEPSEEKGUI_CHECKPOINT_SOURCE_KIND, TRAE_CHECKPOINT_SOURCE_KIND,
+    WORKBUDDY_PROJECT_CHECKPOINT_SOURCE_KIND,
+};
 use super::pi::{scan_pi, PI_CHECKPOINT_SOURCE_KIND};
 use super::qwen::{scan_qwen, QWEN_CODE_CHECKPOINT_SOURCE_KIND};
 use super::reasonix::scan_reasonix;

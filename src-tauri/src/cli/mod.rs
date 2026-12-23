@@ -102,7 +102,7 @@ pub(crate) fn execute(app: &AppContext, invocation: &Invocation) -> Result<Strin
             })
         }
         Command::Quota => {
-            let value = quota_json(app);
+            let value = quota_json(&crate::quota::get_local_quota_snapshots_only(app));
             Ok(if json_mode {
                 to_json_text(&value)
             } else {

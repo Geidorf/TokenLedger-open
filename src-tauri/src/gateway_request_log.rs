@@ -12,7 +12,8 @@ use crate::gateway::request_log::{RequestLogEntry, RequestLogPage, RequestLogQue
 use crate::gateway::{request_log, Gateway};
 use crate::pricing::{load_prices, prompt_tokens};
 use crate::usage::csv_field;
-use crate::usage::gateway_overlay::{model_name_for, tool_for_agent};
+use crate::usage::gateway_overlay::model_name_for;
+use crate::usage::overlay_row::tool_for_agent;
 use crate::usage::price_memo::PriceMemo;
 
 const EXPORT_FILE: &str = "tokenledger_gateway_requests.csv";

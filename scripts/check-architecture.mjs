@@ -1937,10 +1937,6 @@ export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSyn
  * 或父模块转发拿到的名字看不出来自哪个文件，这里不猜，所以名单是下限。
  */
 export const KNOWN_RUST_SUBMODULE_CYCLES = [
-  ['project_index::git_probe', 'project_index::label'],
-  ['scanner::checkpoints', 'scanner::cindy', 'scanner::codex'],
-  ['session_analysis::aggregate', 'session_analysis::claude', 'session_analysis::codex', 'session_analysis::reader', 'session_analysis::resolver'],
-  ['usage::external_ledger_import', 'usage::gateway_overlay', 'usage::peer_shared'],
 ];
 
 export function findRustSubmoduleCycles(
@@ -2246,7 +2242,7 @@ export const PLACEMENT_RULES = [
     use: '写出具体名字：通配转发看不出谁在用，也挡住未使用检查',
   },
   {
-    id: 'rust-glob-reexport', scope: /^src-tauri\/src\//u, code: true, allowed: [], max: 21,
+    id: 'rust-glob-reexport', scope: /^src-tauri\/src\//u, code: true, allowed: [], max: 4,
     pattern: /\bpub(?:\([^)]*\))? use [\w:]+::\*/gu,
     use: '写出具体名字：通配转发看不出谁在用，也挡住未使用检查',
   },

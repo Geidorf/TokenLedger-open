@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 
 use crate::db;
 use crate::gateway::accounting::Coverage;
-use crate::usage::gateway_overlay;
+use crate::usage::{gateway_overlay, overlay_row};
 
 const STATE_FILE: &str = "cloud-sync-v1.json";
 const STATE_VERSION: u32 = 1;
@@ -326,9 +326,9 @@ fn collect_hours_with_scan_hook(
         None => std::sync::Arc::new(Vec::new()),
     };
     // Remote records use their own cloud uploader and cannot replace local scans.
-    let gateway: Vec<gateway_overlay::GatewayRow> = gateway
+    let gateway: Vec<overlay_row::GatewayRow> = gateway
         .iter()
-        .filter(|row| row.source != gateway_overlay::RowSource::SharedPeer)
+        .filter(|row| row.source != overlay_row::RowSource::SharedPeer)
         .cloned()
         .collect();
     if gateway.is_empty() && previous.is_empty() {
@@ -468,7 +468,7 @@ fn gateway_state_path(db_path: &Path) -> PathBuf {
 /// keeps its state: a state file in the gateway folder is legacy-history
 /// evidence to the accounting store (§2.5), which must not be faked.
 fn import_state_path(db_path: &Path) -> PathBuf {
-    crate::usage::external_ledger_import::store_dir(db_path).join(STATE_FILE)
+    crate::usage::import_store::store_dir(db_path).join(STATE_FILE)
 }
 
 fn state_path(db_path: &Path) -> PathBuf {

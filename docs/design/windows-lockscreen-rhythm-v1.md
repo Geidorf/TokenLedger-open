@@ -162,7 +162,7 @@ pub yesterday_hourly_trend: Vec<i64>,
 let axis_max = nice_axis_max(&[today[..], yesterday[..]].concat());
 ```
 
-两条曲线必须共享该值。刻度线画在 0 / 50% / 100% 三档，只在 100% 档左侧标一次数值（`format_axis_token`），避免小卡片里堆文字。
+两条曲线必须共享该值。刻度线画在 0 / 50% / 100% 三档，只在 100% 档左侧标一次数值（`format_axis_tokens`），避免小卡片里堆文字。
 
 ### 2.7 空数据与边界
 

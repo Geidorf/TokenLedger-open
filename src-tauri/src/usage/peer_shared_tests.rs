@@ -3,6 +3,7 @@ use chrono::Local;
 use serde_json::json;
 
 use super::*;
+use crate::usage::gateway_overlay;
 use crate::usage::import_store::store_dir;
 use crate::usage::overlay_test_support::{insert_scan, local_ts, test_app};
 
@@ -124,7 +125,9 @@ fn rows_keep_session_tool_and_tokens() {
     assert_eq!(row.source, RowSource::SharedPeer);
     assert_eq!(row.machine_id.as_deref(), Some("peer:aa"));
     assert!(!row.real_session);
-    assert!(gateway_overlay::is_synthetic_session(&row.session_id));
+    assert!(crate::usage::overlay_row::is_synthetic_session(
+        &row.session_id
+    ));
     assert!(row.session_id.ends_with(&row.request_id));
     assert_eq!((row.input_tokens, row.output_tokens), (7, 3));
     assert_eq!(row.timestamp, "2026-10-20 09:30:00");

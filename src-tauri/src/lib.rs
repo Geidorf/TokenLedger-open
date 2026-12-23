@@ -57,6 +57,7 @@ mod local_backup;
 mod machine_report;
 mod main_window;
 mod models_dev;
+mod number_format;
 mod project_index;
 mod query_snapshot;
 mod quota;
