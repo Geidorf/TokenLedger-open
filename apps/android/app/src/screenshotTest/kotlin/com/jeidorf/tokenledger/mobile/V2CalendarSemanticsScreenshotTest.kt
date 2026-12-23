@@ -17,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.ui.calendar.V2CalendarDayCell
 import com.jeidorf.tokenledger.mobile.ui.calendar.V2CalendarMonthGrid
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import java.time.LocalDate
 
@@ -59,7 +60,7 @@ private fun CalendarMonthOrderFixture() {
         )
     }
     val palette = remember { v2Palette(LedgerAppearance.Light) }
-    TokenLedgerTheme(LedgerAppearance.Light) {
+    LedgerMaterialTheme(LedgerAppearance.Light) {
         ProvideLedgerPalette(LedgerAppearance.Light) {
             Box(
                 Modifier
@@ -98,7 +99,7 @@ private fun CalendarDayStatesFixture() {
     val zero = InsightCalendarCell(LocalDate.of(2026, 5, 10), 0L, InsightCalendarCellAvailability.Covered)
     val value = InsightCalendarCell(LocalDate.of(2026, 5, 15), 5_000L, InsightCalendarCellAvailability.Covered)
     val palette = remember { v2Palette(LedgerAppearance.Light) }
-    TokenLedgerTheme(LedgerAppearance.Light) {
+    LedgerMaterialTheme(LedgerAppearance.Light) {
         ProvideLedgerPalette(LedgerAppearance.Light) {
             Box(
                 Modifier

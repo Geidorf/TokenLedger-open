@@ -1,7 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
 import kotlin.math.atan2
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 // 图表交互几何：热力格命中、环形扇区命中、tooltip 贴边、桶切分。

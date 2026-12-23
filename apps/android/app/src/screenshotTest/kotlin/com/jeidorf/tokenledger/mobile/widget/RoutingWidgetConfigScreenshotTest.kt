@@ -9,11 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 
 @Composable
 private fun RoutingConfigPreview(appearance: LedgerAppearance, theme: WidgetThemeMode) {
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             RoutingWidgetConfigureScreen(theme, onConfirm = {}, onCancel = {})
         }

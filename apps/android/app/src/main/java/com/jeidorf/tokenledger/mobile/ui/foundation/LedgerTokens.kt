@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.jeidorf.tokenledger.mobile.LEDGER_CHART_SLOTS
+import com.jeidorf.tokenledger.mobile.LEDGER_CHART_SLOT_OTHER
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 
 /**
@@ -135,9 +137,6 @@ internal data class LedgerColors(
         if (slot == LEDGER_CHART_SLOT_OTHER) chartOther else chart[Math.floorMod(slot - 1, LEDGER_CHART_SLOTS)]
 }
 
-internal const val LEDGER_CHART_SLOTS = 8
-/** 不占系列色的「其他」槽（同一视图第 9 名起，R-8 d）。 */
-internal const val LEDGER_CHART_SLOT_OTHER = 0
 internal const val LEDGER_HEAT_LEVELS = 5
 
 /**

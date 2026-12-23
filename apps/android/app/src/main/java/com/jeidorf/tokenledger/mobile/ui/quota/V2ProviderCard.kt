@@ -8,7 +8,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -127,24 +126,13 @@ internal fun V2ProviderCard(
                     label = presentation.headline.renderLabel(androidRes),
                     tone = badgeTone
                 )
-                TextButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier.align(Alignment.End).heightIn(min = V2_CONTROL_HEIGHT)
-                        .semantics {
-                            stateDescription = if (expanded) {
-                                androidRes.getString(R.string.quota_details_expanded)
-                            } else {
-                                androidRes.getString(R.string.quota_details_collapsed)
-                            }
-                            contentDescription = androidRes.getString(R.string.quota_provider_details_aria, providerName)
-                        }
-                ) {
-                    V2StableChoiceText(
-                        listOf(androidRes.getString(R.string.quota_details_action), androidRes.getString(R.string.quota_collapse_action)),
-                        if (expanded) androidRes.getString(R.string.quota_collapse_action) else androidRes.getString(R.string.quota_details_action),
-                        TextStyle(fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center), palette.blue
-                    )
-                }
+                V2QuotaDetailsToggle(
+                    palette = palette,
+                    providerName = providerName,
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    modifier = Modifier.align(Alignment.End)
+                )
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -166,24 +154,13 @@ internal fun V2ProviderCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                TextButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier.width(maxOf(64f, 48f * LocalDensity.current.fontScale).dp).heightIn(min = V2_CONTROL_HEIGHT)
-                        .semantics {
-                            stateDescription = if (expanded) {
-                                androidRes.getString(R.string.quota_details_expanded)
-                            } else {
-                                androidRes.getString(R.string.quota_details_collapsed)
-                            }
-                            contentDescription = androidRes.getString(R.string.quota_provider_details_aria, providerName)
-                        }
-                ) {
-                    V2StableChoiceText(
-                        listOf(androidRes.getString(R.string.quota_details_action), androidRes.getString(R.string.quota_collapse_action)),
-                        if (expanded) androidRes.getString(R.string.quota_collapse_action) else androidRes.getString(R.string.quota_details_action),
-                        TextStyle(fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center), palette.blue
-                    )
-                }
+                V2QuotaDetailsToggle(
+                    palette = palette,
+                    providerName = providerName,
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    modifier = Modifier.width(maxOf(64f, 48f * LocalDensity.current.fontScale).dp)
+                )
             }
         }
         presentation.windows.forEachIndexed { index, window ->
@@ -208,6 +185,36 @@ internal fun V2ProviderCard(
                 V2QuotaProviderDetails(palette, provider, available)
             }
         }
+    }
+}
+
+/** 展开或收起来源详情的文字按钮；两种字号布局只差尺寸与对齐，由 [modifier] 决定。 */
+@Composable
+private fun V2QuotaDetailsToggle(
+    palette: MobileV2Palette,
+    providerName: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier
+) {
+    val androidRes = LocalContext.current.resources
+    TextButton(
+        onClick = onToggle,
+        modifier = modifier.heightIn(min = V2_CONTROL_HEIGHT)
+            .semantics {
+                stateDescription = if (expanded) {
+                    androidRes.getString(R.string.quota_details_expanded)
+                } else {
+                    androidRes.getString(R.string.quota_details_collapsed)
+                }
+                contentDescription = androidRes.getString(R.string.quota_provider_details_aria, providerName)
+            }
+    ) {
+        V2StableChoiceText(
+            listOf(androidRes.getString(R.string.quota_details_action), androidRes.getString(R.string.quota_collapse_action)),
+            if (expanded) androidRes.getString(R.string.quota_collapse_action) else androidRes.getString(R.string.quota_details_action),
+            TextStyle(fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center), palette.blue
+        )
     }
 }
 

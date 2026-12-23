@@ -1,9 +1,8 @@
-package com.jeidorf.tokenledger.mobile
+package com.jeidorf.tokenledger.mobile.share
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.view.View
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,14 +86,20 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.jeidorf.tokenledger.mobile.LedgerAppearance
+import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.PrivacyStore
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.RangeKey
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.StatsData
+import com.jeidorf.tokenledger.mobile.shouldWrapSharePeriodSelector
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
-import com.jeidorf.tokenledger.mobile.widget.TokenLedgerWidget
-import androidx.glance.appwidget.updateAll
+import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.jeidorf.tokenledger.mobile.R
 
 private data class ShareSheetColors(
     val backdrop: Color,
@@ -201,7 +206,7 @@ internal fun SharePosterSheet(
             onCostMaskedChange = { next ->
                 costMasked = next
                 PrivacyStore.setCostMaskEnabled(context, next)
-                scope.launch { runCatching { TokenLedgerWidget().updateAll(context.applicationContext) } }
+                scope.launch { WidgetRefresher.redrawQuotaWidgets(context) }
             },
             onShare = { selectedSummary, layout ->
                 if (!generating) {
@@ -294,59 +299,15 @@ internal fun SharePosterPanel(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    shareRes.getString(R.string.share_generate_title),
-                    color = colors.text,
-                    fontSize = LedgerFont.title,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Text(shareRes.getString(R.string.share_generate_subtitle), color = colors.muted, fontSize = LedgerFont.label)
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colors.raised
-                ) {
-                    Text(
-                        shareRes.getString(
-                            R.string.share_export_dimensions,
-                            exportDimensions.first,
-                            exportDimensions.second,
-                            shareExportAspectLabel(exportDimensions.first, exportDimensions.second)
-                        ),
-                        color = colors.muted,
-                        fontSize = LedgerFont.caption,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
+                ShareSheetTitle(colors)
+                ShareExportSizePill(colors, exportDimensions)
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        shareRes.getString(R.string.share_generate_title),
-                        color = colors.text,
-                        fontSize = LedgerFont.title,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { heading() }
-                    )
-                    Text(shareRes.getString(R.string.share_generate_subtitle), color = colors.muted, fontSize = LedgerFont.label)
+                    ShareSheetTitle(colors)
                 }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colors.raised
-                ) {
-                    Text(
-                        shareRes.getString(
-                            R.string.share_export_dimensions,
-                            exportDimensions.first,
-                            exportDimensions.second,
-                            shareExportAspectLabel(exportDimensions.first, exportDimensions.second)
-                        ),
-                        color = colors.muted,
-                        fontSize = LedgerFont.caption,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
+                ShareExportSizePill(colors, exportDimensions)
             }
         }
 
@@ -700,6 +661,41 @@ private fun SharePosterFullscreenPreview(
                     .padding(bottom = 20.dp)
             )
         }
+    }
+}
+
+/** 面板标题与副题，直接排进调用方的 Column。 */
+@Composable
+private fun ShareSheetTitle(colors: ShareSheetColors) {
+    val shareRes = LocalContext.current.resources
+    Text(
+        shareRes.getString(R.string.share_generate_title),
+        color = colors.text,
+        fontSize = LedgerFont.title,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.semantics { heading() }
+    )
+    Text(shareRes.getString(R.string.share_generate_subtitle), color = colors.muted, fontSize = LedgerFont.label)
+}
+
+@Composable
+private fun ShareExportSizePill(colors: ShareSheetColors, exportDimensions: Pair<Int, Int>) {
+    val shareRes = LocalContext.current.resources
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = colors.raised
+    ) {
+        Text(
+            shareRes.getString(
+                R.string.share_export_dimensions,
+                exportDimensions.first,
+                exportDimensions.second,
+                shareExportAspectLabel(exportDimensions.first, exportDimensions.second)
+            ),
+            color = colors.muted,
+            fontSize = LedgerFont.caption,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 }
 

@@ -6,18 +6,19 @@ import com.jeidorf.tokenledger.mobile.DashboardRequestIdentity
 import com.jeidorf.tokenledger.mobile.DashboardSessionState
 import com.jeidorf.tokenledger.mobile.DashboardUiError
 import com.jeidorf.tokenledger.mobile.MobileSession
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.toUnexpectedUiError
 
 internal class SessionCoordinator(
     private val repository: DashboardDataSource,
@@ -66,14 +67,7 @@ internal class SessionCoordinator(
             } catch (error: Throwable) {
                 if (sessionGeneration == restoreGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
-                    onError(
-                        error.message?.takeIf(String::isNotBlank)
-                            ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
-                            ?: DashboardUiError.Local(
-                                DashboardErrorKind.Unexpected,
-                                R.string.session_error_restore_failed
-                            )
-                    )
+                    onError(error.toUnexpectedUiError(R.string.session_error_restore_failed))
                 }
                 return@launch
             }
@@ -128,14 +122,7 @@ internal class SessionCoordinator(
             } catch (error: Throwable) {
                 if (sessionGeneration == attemptGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
-                    onError(
-                        error.message?.takeIf(String::isNotBlank)
-                            ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
-                            ?: DashboardUiError.Local(
-                                DashboardErrorKind.Unexpected,
-                                R.string.session_error_sign_in_failed
-                            )
-                    )
+                    onError(signInError(error))
                 }
                 return@launch
             }
@@ -148,14 +135,7 @@ internal class SessionCoordinator(
             } catch (error: Throwable) {
                 if (sessionGeneration == attemptGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
-                    onError(
-                        error.message?.takeIf(String::isNotBlank)
-                            ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
-                            ?: DashboardUiError.Local(
-                                DashboardErrorKind.Unexpected,
-                                R.string.session_error_save_failed
-                            )
-                    )
+                    onError(error.toUnexpectedUiError(R.string.session_error_save_failed))
                 }
                 return@launch
             }
@@ -265,4 +245,12 @@ internal class SessionCoordinator(
         restoreJob?.cancel()
         signInJob?.cancel()
     }
+
+    /** 断网时异常自带的是主机名一类的英文原文，换成看板同一句网络提示。 */
+    private fun signInError(error: Throwable): DashboardUiError =
+        if (error is IOException) {
+            DashboardUiError.Local(DashboardErrorKind.Network, R.string.dashboard_error_network)
+        } else {
+            error.toUnexpectedUiError(R.string.session_error_sign_in_failed)
+        }
 }

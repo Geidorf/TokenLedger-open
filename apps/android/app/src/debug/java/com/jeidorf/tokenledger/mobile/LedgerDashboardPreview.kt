@@ -1,6 +1,9 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.ambient.LowPowerDisplayScreen
+import com.jeidorf.tokenledger.mobile.ui.ambient.resolveLowPowerPolicy
 import com.jeidorf.tokenledger.mobile.ui.controls.V2FilterSheetPreviewContent
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import android.content.res.Configuration
@@ -16,9 +19,6 @@ import com.jeidorf.tokenledger.mobile.ui.me.V2MePage
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.roundToLong
-import com.jeidorf.tokenledger.mobile.QuotaNotice
-import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
-import com.jeidorf.tokenledger.mobile.CalendarNotice
 
 /**
  * 所有预览共用的固定"此刻"。
@@ -68,7 +68,7 @@ internal fun LedgerDashboardPreviewHost(
     guideVisible: Boolean = false,
     dimensionsFeed: DimensionsFeed? = null
 ) {
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             // 预览统一钉一个"此刻"：额度的新鲜/过期与重置倒计时全由 now 裁决，
             // 读墙上时钟会让同一份夹具随日历漂移（见 [LEDGER_PREVIEW_NOW]）。
@@ -128,7 +128,7 @@ internal fun LedgerDashboardFilterSheetPreviewHost(
     state: DashboardUiState = ledgerRefreshingSnapshotFixture(),
     displayedStats: StatsData? = state.visibleData
 ) {
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             V2FilterSheetPreviewContent(
                 appearance = appearance,
@@ -602,7 +602,7 @@ internal fun LowPowerDisplayPreviewHost(
     tokenDisplayMode: TokenDisplayMode = TokenDisplayMode.Effective,
     state: DashboardUiState = ledgerSnapshotFixture().copy(lowPowerDisplayVisible = true)
 ) {
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             // 预览统一钉一个"此刻"：额度的新鲜/过期与重置倒计时全由 now 裁决，
             // 读墙上时钟会让同一份夹具随日历漂移（见 [LEDGER_PREVIEW_NOW]）。

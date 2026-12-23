@@ -1,8 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.TextLookup
 
 // 额度领域：严重度分档、供应商与窗口的排序/选择、可绘制窗口集合。
 //

@@ -1,7 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 模型金额分布与缓存拆分的纯计算层（REQ-DRILL-04）。模型费用缺失与真实 0

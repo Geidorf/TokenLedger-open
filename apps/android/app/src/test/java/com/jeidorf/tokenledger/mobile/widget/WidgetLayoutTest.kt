@@ -4,7 +4,6 @@ import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import org.junit.Assert.*
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.widgetFixtures
-import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
 
 class WidgetLayoutTest {
     private fun provider(id: String) = WidgetQuotaProvider(id, id, QuotaProviderStatus.Ok,

@@ -1,4 +1,4 @@
-package com.jeidorf.tokenledger.mobile
+package com.jeidorf.tokenledger.mobile.share
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -16,8 +16,11 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import java.io.ByteArrayOutputStream
 import android.content.res.Resources
-import com.jeidorf.tokenledger.mobile.formatNetSavedCnyOrNull
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.RangeKey
+import com.jeidorf.tokenledger.mobile.TokenLedgerBrand
+import com.jeidorf.tokenledger.mobile.formatInteger
+import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
 
 internal object SharePosterRenderer {
     const val POSTER_WIDTH = SHARE_POSTER_WIDTH

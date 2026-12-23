@@ -2,7 +2,6 @@ package com.jeidorf.tokenledger.mobile
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.R
 
 /**
  * T10.130：额度条的颜色此前是 `if (status == Ok) blue else amber`——那说的是

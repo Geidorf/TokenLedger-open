@@ -61,15 +61,15 @@ import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.jeidorf.tokenledger.mobile.AppearanceStore
 import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.QuotaCache
 import com.jeidorf.tokenledger.mobile.QuotaCacheKey
 import com.jeidorf.tokenledger.mobile.SessionStore
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
 import com.jeidorf.tokenledger.mobile.renderDisplayName
@@ -78,7 +78,7 @@ import com.jeidorf.tokenledger.mobile.renderDisplayName
  * 小组件配置 Activity（T8.5a）。桌面添加实例时由系统 AppWidgetHost 拉起：用户选初始模式、
  * 额度 provider、统计范围 → 写 [WidgetConfigStore] → setResult(RESULT_OK) 并首次渲染。
  * 实时路由实例只提供逐实例主题选择，并在保存后主动刷新当前 Glance 实例。
- * 视觉沿用应用 [TokenLedgerTheme]，深浅色跟随应用外观设置。中途退出（返回键）保持初始
+ * 视觉沿用应用 [LedgerMaterialTheme]，深浅色跟随应用外观设置。中途退出（返回键）保持初始
  * setResult(RESULT_CANCELED)，系统不落地实例。
  */
 internal class WidgetConfigureActivity : ComponentActivity() {
@@ -99,10 +99,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
         }
 
         enableEdgeToEdge()
-        val appearance = LedgerAppearance.fromStored(
-            getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE).getString(APPEARANCE_KEY, null),
-            fallback = LedgerAppearance.Dark
-        )
+        val appearance = AppearanceStore.load(applicationContext)
         val provider = AppWidgetManager.getInstance(applicationContext)
             .getAppWidgetInfo(appWidgetId)
             ?.provider
@@ -115,7 +112,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
 
         setContent {
             SystemBarsForAppearance(window, appearance)
-            TokenLedgerTheme(appearance) {
+            LedgerMaterialTheme(appearance) {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = MaterialTheme.colorScheme.background,
@@ -189,12 +186,6 @@ internal class WidgetConfigureActivity : ComponentActivity() {
 
     private fun resultIntent(appWidgetId: Int): Intent =
         Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-
-    private companion object {
-        // 与 MainActivity 同源（其常量为 private），此处复用同一 prefs 读取应用外观。
-        const val APPEARANCE_PREFS = "tokenledger_appearance"
-        const val APPEARANCE_KEY = "ledger_appearance"
-    }
 }
 
 @Composable
@@ -252,24 +243,12 @@ internal fun RoutingWidgetConfigureScreen(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .imePadding(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text(stringResource(R.string.routing_widget_config_cancel)) }
-            Spacer(Modifier.width(12.dp))
-            Button(
-                onClick = { onConfirm(theme) },
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text(stringResource(R.string.routing_widget_config_save)) }
-        }
+        WidgetConfigureFooter(
+            cancelLabel = stringResource(R.string.routing_widget_config_cancel),
+            saveLabel = stringResource(R.string.routing_widget_config_save),
+            onCancel = onCancel,
+            onSave = { onConfirm(theme) }
+        )
     }
 }
 
@@ -404,34 +383,50 @@ private fun WidgetConfigureScreen(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .imePadding(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text(stringResource(R.string.widget_config_cancel)) }
-            Spacer(Modifier.width(12.dp))
-            Button(
-                onClick = {
-                    onConfirm(
-                        WidgetConfig(
-                            mode = lockedMode ?: mode,
-                            providerId = providerId,
-                            range = range,
-                            theme = theme,
-                            showRouting = showRouting
-                        )
+        WidgetConfigureFooter(
+            cancelLabel = stringResource(R.string.widget_config_cancel),
+            saveLabel = stringResource(R.string.widget_config_save),
+            onCancel = onCancel,
+            onSave = {
+                onConfirm(
+                    WidgetConfig(
+                        mode = lockedMode ?: mode,
+                        providerId = providerId,
+                        range = range,
+                        theme = theme,
+                        showRouting = showRouting
                     )
-                },
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text(stringResource(R.string.widget_config_save)) }
-        }
+                )
+            }
+        )
+    }
+}
+
+/** 底部固定的取消与保存；两种配置页的文案各自传入。 */
+@Composable
+private fun WidgetConfigureFooter(
+    cancelLabel: String,
+    saveLabel: String,
+    onCancel: () -> Unit,
+    onSave: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .imePadding(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(
+            onClick = onCancel,
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) { Text(cancelLabel) }
+        Spacer(Modifier.width(12.dp))
+        Button(
+            onClick = onSave,
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) { Text(saveLabel) }
     }
 }
 

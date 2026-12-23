@@ -72,7 +72,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.pressScale
-import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.res.stringResource

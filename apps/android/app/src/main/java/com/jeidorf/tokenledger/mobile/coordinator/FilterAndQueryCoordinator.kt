@@ -9,7 +9,6 @@ import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 

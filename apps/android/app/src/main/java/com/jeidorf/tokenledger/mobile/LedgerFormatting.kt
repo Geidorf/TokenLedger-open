@@ -3,9 +3,7 @@ package com.jeidorf.tokenledger.mobile
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.roundToInt
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.R
 
 // 展示层文案与数值格式化：Token 口径、金额、百分比、无障碍描述、标题截断。
 //
@@ -44,9 +42,6 @@ internal fun costMaskActionLabel(masked: Boolean, look: TextLookup): String = lo
  * （GLB-01、T10.154 §2.8；桌面 `COST_UNAVAILABLE`）。
  */
 internal const val VALUE_UNAVAILABLE = "不可得"
-
-/** 费用不可得时读屏念全称（T10.154 §4.1 末行）。 */
-internal const val COST_UNAVAILABLE_SPOKEN = "预估费用不可得"
 
 /** 差值与变化率的负号统一用 U+2212，与桌面 `formatSignedUsd`、`formatChangePercent` 相同。 */
 internal const val MINUS_SIGN = "−"

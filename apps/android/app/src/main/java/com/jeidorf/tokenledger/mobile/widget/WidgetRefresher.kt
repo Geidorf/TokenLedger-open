@@ -16,14 +16,19 @@ internal object WidgetRefresher {
     /** 重绘全部桌面表面：额度/用量小组件、实时路由小组件，并请快捷设置磁贴下次展开时重读缓存。 */
     suspend fun redrawAll(context: Context) {
         val appContext = context.applicationContext
+        redrawQuotaWidgets(appContext)
+        RoutingLiveWidgets.redraw(appContext)
+        runCatching { requestQuickTileUpdate(appContext) }
+    }
+
+    /** 只重绘额度/用量小组件。 */
+    suspend fun redrawQuotaWidgets(context: Context) {
         try {
-            TokenLedgerWidget().updateAll(appContext)
+            TokenLedgerWidget().updateAll(context.applicationContext)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
             // 小组件推送失败不得回灌成应用错误。
         }
-        RoutingLiveWidgets.redraw(appContext)
-        runCatching { com.jeidorf.tokenledger.mobile.tile.LedgerQuickTileService.requestUpdate(appContext) }
     }
 }

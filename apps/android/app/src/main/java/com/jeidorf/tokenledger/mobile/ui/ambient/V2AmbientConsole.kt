@@ -16,12 +16,10 @@ import com.jeidorf.tokenledger.mobile.AmbientFont
 import com.jeidorf.tokenledger.mobile.AmbientRenderProfile
 import com.jeidorf.tokenledger.mobile.AmbientViewportPolicy
 import com.jeidorf.tokenledger.mobile.DashboardUiState
-import com.jeidorf.tokenledger.mobile.LowPowerPolicy
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 
 /**

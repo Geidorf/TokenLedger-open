@@ -41,7 +41,6 @@ import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.ModelStat
 import com.jeidorf.tokenledger.mobile.ProvideLedgerPalette
 import com.jeidorf.tokenledger.mobile.StatsData
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
 import com.jeidorf.tokenledger.mobile.formatInteger
 import com.jeidorf.tokenledger.mobile.isKnownCost
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
@@ -49,6 +48,7 @@ import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.modelCostDistribution
 import com.jeidorf.tokenledger.mobile.normalizedDataBarFraction
 import com.jeidorf.tokenledger.mobile.safeTokenAdd
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
@@ -200,7 +200,7 @@ internal fun V2ModelDistributionPreviewContent(
     costMasked: Boolean = false
 ) {
     val palette = remember(appearance) { v2Palette(appearance) }
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         CompositionLocalProvider(LocalDashboardCurrency provides currency, LocalCostMaskEnabled provides costMasked) {
             ProvideLedgerPalette(appearance) {
                 Box(Modifier.fillMaxSize().background(palette.background).padding(14.dp)) {

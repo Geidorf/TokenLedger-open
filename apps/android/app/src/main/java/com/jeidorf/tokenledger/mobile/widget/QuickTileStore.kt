@@ -1,10 +1,14 @@
-package com.jeidorf.tokenledger.mobile.tile
+package com.jeidorf.tokenledger.mobile.widget
 
+import android.content.ComponentName
 import android.content.Context
+import android.service.quicksettings.TileService
+import com.jeidorf.tokenledger.mobile.RangeKey
+import com.jeidorf.tokenledger.mobile.tile.LedgerQuickTileService
 
 /**
  * 快捷设置磁贴是否已加进通知栏，以及上次因磁贴触发后台刷新的时间。只存这两项，不存任何数据。
- * 共用周期刷新据此判断磁贴还是不是使用者（[com.jeidorf.tokenledger.mobile.widget.WidgetConfigStore.backgroundConsumerCount]）。
+ * 共用周期刷新据此判断磁贴还是不是使用者（[WidgetConfigStore.backgroundConsumerCount]）。
  */
 internal object QuickTileStore {
     private const val PREFS_NAME = "tokenledger_quick_tile"
@@ -35,6 +39,18 @@ internal object QuickTileStore {
     }
 }
 
+/** 数据变了：请系统在磁贴下次可见前重新读缓存。没加磁贴时什么也不做。 */
+internal fun requestQuickTileUpdate(context: Context) {
+    if (!QuickTileStore.isAdded(context)) return
+    TileService.requestListeningState(context, ComponentName(context, LedgerQuickTileService::class.java))
+}
+
 /** 墙钟回拨（上次时间在未来）也算到期，不让磁贴永远不刷新。 */
 internal fun quickTileKickDue(lastKickMillis: Long, nowMillis: Long): Boolean =
     lastKickMillis > nowMillis || nowMillis - lastKickMillis >= QuickTileStore.KICK_INTERVAL_MS
+
+/** 后台要预取的统计范围：各小组件实例的范围；磁贴写「今日」费用，加进通知栏后就带上今日。 */
+internal fun widgetRefreshRanges(active: Set<RangeKey>, tileAdded: Boolean): Set<RangeKey> {
+    val ranges = if (tileAdded) active + RangeKey.Today else active
+    return ranges.ifEmpty { setOf(RangeKey.Today) }
+}

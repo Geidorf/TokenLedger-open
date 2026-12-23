@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile.tile
 
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import com.jeidorf.tokenledger.mobile.RangeKey
+import com.jeidorf.tokenledger.mobile.widget.QuickTileStore
 import com.jeidorf.tokenledger.mobile.widget.WidgetQuota
 import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaBarRow
 import com.jeidorf.tokenledger.mobile.widget.WidgetRange
@@ -13,6 +14,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.tileFixtures
+import com.jeidorf.tokenledger.mobile.widget.quickTileKickDue
+import com.jeidorf.tokenledger.mobile.widget.widgetRefreshRanges
 
 /** 快捷设置磁贴：挑最紧窗口、可用口径、历史与费用回退、隐藏费用与读屏。 */
 class QuickTileContentTest {

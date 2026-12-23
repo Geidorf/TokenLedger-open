@@ -1,13 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
 import java.time.Instant
-import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.max
-import org.json.JSONArray
-import org.json.JSONObject
 
 // 额度展示裁决：窗口该显示成进度、绝对金额还是不计费；状态该降级成什么。
 //

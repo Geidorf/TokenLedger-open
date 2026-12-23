@@ -86,7 +86,7 @@ internal object WidgetConfigStore {
     fun backgroundConsumerCount(context: Context): Int =
         installedWidgetIds(context).size +
             RoutingLiveWidgets.installedIds(context).size +
-            if (com.jeidorf.tokenledger.mobile.tile.QuickTileStore.isAdded(context)) 1 else 0
+            if (QuickTileStore.isAdded(context)) 1 else 0
 
     fun installedWidgetIds(context: Context): IntArray {
         val appContext = context.applicationContext

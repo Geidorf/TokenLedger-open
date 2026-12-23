@@ -22,10 +22,10 @@ import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.ProvideLedgerPalette
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
 import com.jeidorf.tokenledger.mobile.ui.dimensions.DimensionsPreviewKind
 import com.jeidorf.tokenledger.mobile.ui.dimensions.dimensionsPreviewFeed
 import com.jeidorf.tokenledger.mobile.ui.dimensions.v2DimensionItems
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 
 private fun dimensionNodes(node: SemanticsNode): List<SemanticsNode> =
@@ -54,7 +54,7 @@ private fun DimensionsCards(masked: Boolean) {
     val feed = original.copy(
         dimensions = dimensions.copy(sessions = DimensionPart.Ok(sessions.copy(rows = sessions.rows.take(2))))
     )
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             CompositionLocalProvider(LocalCostMaskEnabled provides masked) {
                 Box(Modifier.fillMaxSize().background(palette.background).onGloballyPositioned { coordinates ->

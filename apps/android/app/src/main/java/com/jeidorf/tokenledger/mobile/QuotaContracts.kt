@@ -1,13 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
 import java.time.Instant
-import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.max
-import org.json.JSONArray
-import org.json.JSONObject
 
 // 额度契约类型：七个 wire 枚举、三个快照数据类、传输快照与解析异常。
 //

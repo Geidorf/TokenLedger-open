@@ -111,14 +111,6 @@ internal fun GlanceModifier.widgetContainerCorner(): GlanceModifier =
         this.cornerRadius(WIDGET_CORNER)
     }
 
-@Composable
-internal fun GlanceModifier.widgetInnerCorner(): GlanceModifier =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        this.cornerRadius(android.R.dimen.system_app_widget_inner_radius)
-    } else {
-        this.cornerRadius(12.dp)
-    }
-
 /**
  * 可用额度阈值配色：<20% 危险红、<50% 警示橙、其余主色蓝（严格小于，D4/T10.152）。
  * 分界判定下沉到纯函数 [widgetAvailabilityBand]（WidgetCycling.kt），此处只做「档 → 颜色」映射。

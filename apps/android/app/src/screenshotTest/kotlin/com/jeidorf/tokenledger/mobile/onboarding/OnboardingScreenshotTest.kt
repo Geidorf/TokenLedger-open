@@ -14,8 +14,8 @@ import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerDashboardPreviewHost
 import com.jeidorf.tokenledger.mobile.ProvideLedgerPalette
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
 import com.jeidorf.tokenledger.mobile.ledgerFreshAccountSnapshotFixture
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
@@ -102,7 +102,7 @@ fun FreshAccountMeLightScreenshot() = FreshAccount(LedgerAppearance.Light, desti
 @Preview(name = "Login intro 390", device = "spec:width=390dp,height=360dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun LoginIntroDarkScreenshot() {
-    TokenLedgerTheme(LedgerAppearance.Dark) {
+    LedgerMaterialTheme(LedgerAppearance.Dark) {
         ProvideLedgerPalette(LedgerAppearance.Dark) {
             val palette = v2Palette(LedgerAppearance.Dark)
             Box(Modifier.fillMaxSize().background(palette.background).padding(24.dp)) {

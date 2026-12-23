@@ -13,7 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.widgetFixtures
-import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
 
 /**
  * 小组件纯逻辑单测（T8.7）。仅覆盖脱离 Android 框架的纯函数（切换循环、阈值分档、

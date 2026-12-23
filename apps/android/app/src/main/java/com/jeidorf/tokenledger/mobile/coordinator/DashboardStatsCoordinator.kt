@@ -2,11 +2,13 @@ package com.jeidorf.tokenledger.mobile.coordinator
 
 import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
 import com.jeidorf.tokenledger.mobile.DashboardCacheKey
+import com.jeidorf.tokenledger.mobile.PaginationFailure
 import com.jeidorf.tokenledger.mobile.dashboardCacheKeyOf
 import com.jeidorf.tokenledger.mobile.DashboardCachedSnapshot
 import com.jeidorf.tokenledger.mobile.DashboardDataSource
 import com.jeidorf.tokenledger.mobile.DashboardEntity
 import com.jeidorf.tokenledger.mobile.DashboardLoadingMode
+import com.jeidorf.tokenledger.mobile.isTransient
 import com.jeidorf.tokenledger.mobile.loadingModeForNewRequest
 import com.jeidorf.tokenledger.mobile.DashboardQuery
 import com.jeidorf.tokenledger.mobile.DashboardQueryContract
@@ -31,27 +33,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 import com.jeidorf.tokenledger.mobile.DashboardCapabilityException
-import androidx.annotation.StringRes
-
-/** 分页失败的原因。**存原因、不存句子**：详情文案由渲染侧取（ADR-ARCH-374）。 */
-sealed interface PaginationFailure {
-    /** 服务端自己给的说明，直接展示。 */
-    data class Remote(val message: String) : PaginationFailure
-
-    /** 我们自己的判断（例如云端能力不足）：文案取资源，不在协调器里拼（ADR-ARCH-391）。 */
-    data class Local(
-        @param:StringRes val messageRes: Int,
-        val args: List<Any> = emptyList()
-    ) : PaginationFailure
-    /** 会话身份变了，要求重新登录。 */
-    data object SessionChanged : PaginationFailure
-    /** 兜底：这一页没加载出来。 */
-    data object LoadMoreFailed : PaginationFailure
-}
+import com.jeidorf.tokenledger.mobile.toUnexpectedUiError
 
 internal data class StatsSubState(
     val data: StatsData? = null,
@@ -567,11 +552,9 @@ internal class DashboardStatsCoordinator(
             this is DashboardCapabilityException ->
                 DashboardUiError.Local(DashboardErrorKind.Unexpected, messageRes, args)
             this is IOException -> local(DashboardErrorKind.Network, R.string.dashboard_error_network)
-            this is SupabaseHttpException && (status == 408 || status == 429 || status >= 500) ->
+            this is SupabaseHttpException && isTransient ->
                 local(DashboardErrorKind.Network, R.string.dashboard_error_service)
-            else -> message?.takeIf(String::isNotBlank)
-                ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
-                ?: DashboardUiError.Local(DashboardErrorKind.Unexpected, R.string.dashboard_error_load_failed)
+            else -> toUnexpectedUiError(R.string.dashboard_error_load_failed)
         }
     }
 

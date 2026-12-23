@@ -6,6 +6,7 @@ import com.jeidorf.tokenledger.mobile.ComparisonDelta
 import com.jeidorf.tokenledger.mobile.ComparisonPeriod
 import com.jeidorf.tokenledger.mobile.ComparisonSeriesPoint
 import com.jeidorf.tokenledger.mobile.ComparisonWindow
+import com.jeidorf.tokenledger.mobile.LEDGER_CHART_SLOT_OTHER
 import com.jeidorf.tokenledger.mobile.MetricDelta
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.Summary
@@ -13,7 +14,6 @@ import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ToolStat
 import com.jeidorf.tokenledger.mobile.UsageComparison
 import com.jeidorf.tokenledger.mobile.assignToolChartSlots
-import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOT_OTHER
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
 import com.jeidorf.tokenledger.mobile.ui.sources.todaySourceRows
 import com.jeidorf.tokenledger.mobile.v2FormatNumber

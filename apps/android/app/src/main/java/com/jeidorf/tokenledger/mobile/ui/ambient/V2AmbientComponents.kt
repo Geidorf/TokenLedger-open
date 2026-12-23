@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -61,14 +58,7 @@ import com.jeidorf.tokenledger.mobile.DeltaTone
 import com.jeidorf.tokenledger.mobile.FillPolicy
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
-import com.jeidorf.tokenledger.mobile.LocalLedgerNow
-import com.jeidorf.tokenledger.mobile.LowPowerPolicy
-import com.jeidorf.tokenledger.mobile.MINUS_SIGN
-import com.jeidorf.tokenledger.mobile.ProgressStyle
-import com.jeidorf.tokenledger.mobile.QuotaProviderEnvelope
-import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import com.jeidorf.tokenledger.mobile.QuotaUiState
-import com.jeidorf.tokenledger.mobile.QuotaWindowSnapshot
 import com.jeidorf.tokenledger.mobile.RefreshCadence
 import com.jeidorf.tokenledger.mobile.SmoothCurvePoint
 import com.jeidorf.tokenledger.mobile.StatsData
@@ -80,15 +70,8 @@ import com.jeidorf.tokenledger.mobile.comparisonKindPresentation
 import com.jeidorf.tokenledger.mobile.dailyQuoteFor
 import com.jeidorf.tokenledger.mobile.deltaPresentation
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
-import com.jeidorf.tokenledger.mobile.drawableProgressWindows
-import com.jeidorf.tokenledger.mobile.effectiveQuotaProgressPresentation
-import com.jeidorf.tokenledger.mobile.groupedQuotaWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.paddedChartMaximum
-import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
-import com.jeidorf.tokenledger.mobile.quotaProgressWindowsForDisplay
-import com.jeidorf.tokenledger.mobile.quotaWindowAccessibilityDescription
-import com.jeidorf.tokenledger.mobile.rankedQuotaWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.ui.charts.V2HeatmapChart
 import com.jeidorf.tokenledger.mobile.ui.charts.V2LineLegend
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
@@ -97,21 +80,16 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
-import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MiniMetric
-import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaStatusColor
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.max
 import kotlin.math.min
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
@@ -120,7 +98,6 @@ import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalConfiguration
-import com.jeidorf.tokenledger.mobile.ComparisonKindPresentation
 
 /** 涨跌语义 -> 颜色。E-ink 调色板里 green/amber 本身已是灰阶，无需特判。 */
 internal fun MobileV2Palette.deltaColor(tone: DeltaTone): Color = when (tone) {

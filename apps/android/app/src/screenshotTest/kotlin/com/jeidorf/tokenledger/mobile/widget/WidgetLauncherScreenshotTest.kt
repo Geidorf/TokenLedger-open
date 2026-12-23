@@ -21,8 +21,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
-import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
-import com.jeidorf.tokenledger.mobile.widget.render
 
 /** 主机视觉夹具：复用生产尺寸预算、数值与状态文案。不是实际 Launcher 验收。 */
 @Composable

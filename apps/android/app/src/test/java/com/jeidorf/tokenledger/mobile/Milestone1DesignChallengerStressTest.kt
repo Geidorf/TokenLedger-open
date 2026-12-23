@@ -11,8 +11,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2SegmentTrackHeight
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SegmentedToggleWidth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow

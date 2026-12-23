@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.coordinator.DashboardViewModel
 import com.jeidorf.tokenledger.mobile.ui.LedgerDashboardV2Screen
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -70,6 +71,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.budget.BudgetAlertScheduler
+import com.jeidorf.tokenledger.mobile.ui.ambient.LowPowerDisplayScreen
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2LoginIntro
@@ -82,7 +84,6 @@ import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import com.jeidorf.tokenledger.mobile.widget.WidgetScheduler
 import com.jeidorf.tokenledger.mobile.widget.WidgetConfigStore
 import com.jeidorf.tokenledger.mobile.widget.shouldCancelWidgetRefresh
-import com.jeidorf.tokenledger.mobile.R
 
 class MainActivity : ComponentActivity() {
     private val dashboardViewModel: DashboardViewModel by lazy {
@@ -108,13 +109,7 @@ class MainActivity : ComponentActivity() {
                 isLikelyEInkDisplay(readAndroidDisplayIdentity(applicationContext))
             }
             var appearance by remember {
-                mutableStateOf(
-                    LedgerAppearance.fromStored(
-                        getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
-                            .getString(APPEARANCE_KEY, null),
-                        fallback = if (eInkDisplay) LedgerAppearance.EInk else LedgerAppearance.Dark
-                    )
-                )
+                mutableStateOf(AppearanceStore.load(applicationContext))
             }
             var forceLandscape by remember {
                 mutableStateOf(
@@ -154,7 +149,7 @@ class MainActivity : ComponentActivity() {
                     requestedOrientation = targetOrientation
                 }
             }
-            TokenLedgerTheme(appearance) {
+            LedgerMaterialTheme(appearance) {
                 ProvideLedgerPalette(appearance) {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -198,10 +193,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onAppearanceChange = { selected ->
                                     appearance = selected
-                                    getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
-                                        .edit()
-                                        .putString(APPEARANCE_KEY, selected.storedValue)
-                                        .apply()
+                                    AppearanceStore.save(applicationContext, selected)
                                 }
                             )
                         }
@@ -244,25 +236,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val APPEARANCE_PREFS = "tokenledger_appearance"
-        const val APPEARANCE_KEY = "ledger_appearance"
         const val DISPLAY_PREFS = "tokenledger_display"
         const val FORCE_LANDSCAPE_KEY = "force_landscape"
         const val TOKEN_DISPLAY_MODE_KEY = "token_display_mode"
         const val WIDGET_PRESENTATION_KEY = "widget_presentation"
     }
-}
-
-/**
- * 应用主题入口。颜色、形状与字阶已移到 `ui/foundation/LedgerMaterialTheme.kt`（T10.173 §3.2，
- * T10.177）；这里只保留原名，供 Activity、预览与夹具继续调用。
- */
-@Composable
-internal fun TokenLedgerTheme(
-    appearance: LedgerAppearance,
-    content: @Composable () -> Unit
-) {
-    LedgerMaterialTheme(appearance, content)
 }
 
 @Composable

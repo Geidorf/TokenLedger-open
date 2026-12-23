@@ -7,7 +7,6 @@ import com.jeidorf.tokenledger.mobile.Summary
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.UsageComparison
 import com.jeidorf.tokenledger.mobile.comparisonKindPresentation
-import com.jeidorf.tokenledger.mobile.formatChangePercent
 import com.jeidorf.tokenledger.mobile.formatSignedInteger
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SignedNumber

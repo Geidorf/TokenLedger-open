@@ -1,7 +1,9 @@
 package com.jeidorf.tokenledger.mobile
 
-import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOTS
-import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOT_OTHER
+/** 图表系列色的槽数，槽号取 1…8。 */
+internal const val LEDGER_CHART_SLOTS = 8
+/** 不占系列色的「其他」槽（同一视图第 9 名起，R-8 d）。 */
+internal const val LEDGER_CHART_SLOT_OTHER = 0
 
 internal fun dashboardQuerySummary(query: DashboardQuery, look: TextLookup): String = buildList {
     add(dashboardRangeLabel(query, look))

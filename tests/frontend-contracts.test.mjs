@@ -1170,7 +1170,7 @@ test('Android filter sheet exposes each filter group as a TalkBack heading', () 
 
 test('Android share poster exposes period and layout groups as TalkBack headings', () => {
   const shareUi = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'SharePosterUi.kt'));
+    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'share', 'SharePosterUi.kt'));
   // ADR-ARCH-297 起两句标题进资源，锚点跟着换成 `shareRes.getString(...)`。
   assert.match(shareUi, /Text\(\s*shareRes\.getString\(R\.string\.share_choose_layout\)[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
   const periodSelector = between(shareUi, 'private fun SharePeriodSelector', 'private fun SharePeriodOption');
@@ -1179,7 +1179,7 @@ test('Android share poster exposes period and layout groups as TalkBack headings
 
 test('Android share poster announces generation failures assertively', () => {
   const shareUi = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'SharePosterUi.kt'));
+    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'share', 'SharePosterUi.kt'));
   const errorBlock = between(shareUi, 'generationError?.let', '\n                    Button(');
   // 这条断言原来用 `slice(indexOf(a), indexOf(b))`，而 b 的缩进写错了 4 个空格：`indexOf` 返回 -1，
   // 切片取到倒数第二个字符，等于「整份文件」，`assert.match` 永远能过。现在两端都是硬锚点，
@@ -6066,8 +6066,8 @@ test('Android 挂件与正文共用同一套配色', () => {
   // ADR-ARCH-080 把它的画布原语拆到 SharePosterCanvasPrimitives.kt，豁免要跟着扩。
   const COLOR_SOURCE_EXEMPT = new Set([
     'ui/foundation/LedgerTokens.kt',
-    'SharePosterRenderer.kt',
-    'SharePosterCanvasPrimitives.kt',
+    'share/SharePosterRenderer.kt',
+    'share/SharePosterCanvasPrimitives.kt',
   ]);
   const stripComments = (source) => source
     .replace(/\/\*[\s\S]*?\*\//gu, (block) => block.replace(/[^\n]/gu, ' '))
@@ -6108,8 +6108,8 @@ test('Android 挂件与正文共用同一套配色', () => {
   // 墨水屏分支之外刻意保留的命名色：按声明或按原样代码登记，每条必须恰好命中登记的处数——
   // 多了是新写的色值，少了说明已经修掉，请删除这一条。
   const NAMED_COLOR_ALLOWED = [
-    { file: 'SharePosterUi.kt', declaration: 'SharePosterFullscreenPreview', hits: 5, why: '海报全屏看图：黑底、白字、白图标，是看图器惯例，与外观无关' },
-    { file: 'LowPowerDisplayScreen.kt', code: 'if (appearance == LedgerAppearance.Dark) Color.White else Color.Black', hits: 2, owner: 'A7（息屏刷新闪屏的反色块）' },
+    { file: 'share/SharePosterUi.kt', declaration: 'SharePosterFullscreenPreview', hits: 5, why: '海报全屏看图：黑底、白字、白图标，是看图器惯例，与外观无关' },
+    { file: 'ui/ambient/LowPowerDisplayScreen.kt', code: 'if (appearance == LedgerAppearance.Dark) Color.White else Color.Black', hits: 2, owner: 'A7（息屏刷新闪屏的反色块）' },
     { file: 'ui/charts/TrendChartCanvas.kt', code: 'if (palette.isEInk) Color.Black else Color.White', hits: 1, owner: 'A3（读数点内芯的白色改取令牌）' },
   ];
   const declarationRange = (rel, name) => {
@@ -6496,10 +6496,11 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   );
   // 海报的文案/格式化按 ADR-ARCH-080 拆到 SharePosterCopyFormatting.kt：读 SharePoster*.kt 全集，
   // 免得下次再拆一次就假失败。
-  const poster = fs.readdirSync(ANDROID_MOBILE_DIR)
+  const shareDir = path.join(ANDROID_MOBILE_DIR, 'share');
+  const poster = fs.readdirSync(shareDir)
     .filter((name) => /^SharePoster.*\.kt$/.test(name))
     .sort()
-    .map((name) => readSource(path.join(ANDROID_MOBILE_DIR, name)))
+    .map((name) => readSource(path.join(shareDir, name)))
     .join('\n');
   // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍是同一个 formatCurrencyAmountOrNull。
   assert.match(

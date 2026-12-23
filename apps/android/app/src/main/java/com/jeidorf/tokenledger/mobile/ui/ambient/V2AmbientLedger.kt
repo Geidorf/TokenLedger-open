@@ -34,7 +34,6 @@ import com.jeidorf.tokenledger.mobile.AmbientRhythmSeries
 import com.jeidorf.tokenledger.mobile.AmbientViewportKind
 import com.jeidorf.tokenledger.mobile.AmbientViewportPolicy
 import com.jeidorf.tokenledger.mobile.DashboardUiState
-import com.jeidorf.tokenledger.mobile.LowPowerPolicy
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TABULAR_NUMERALS
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
@@ -47,7 +46,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.renderLabel
 import androidx.compose.ui.platform.LocalConfiguration
