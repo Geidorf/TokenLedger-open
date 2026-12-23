@@ -896,6 +896,9 @@ export const zh = {
   'quota.manualBudget': '手动预算',
   // 应用外壳：顶栏/壁纸提示与各类一次性提示（App.tsx）
   'app.aria.mainContent': '主要内容',
+  'app.skipToMain': '跳转到主要内容',
+  'format.unavailable': '不可得',
+  'format.timeUnknown': '时间未知',
   'app.reportReady.month': '上月月报已生成，在「用量 › 报告」查看并导出',
   'app.reportReady.week': '上周周报已生成，在「用量 › 报告」查看并导出',
   'app.info.noStats': '当前暂无可用统计数据，请先刷新',
@@ -2777,7 +2780,6 @@ export const zh = {
   'projectDim.alias': '项目 {n}',
   'projectDim.hidden': '项目',
   'projectDim.unnamed': '未命名项目',
-  'projectPanel.unavailable': '不可得',
   'projectPanel.consentTitle': '按项目统计需要重新确认。',
   'projectPanel.offTitle': '按项目查看用量，默认关闭。',
   'projectPanel.infoLabel': '项目维度说明',

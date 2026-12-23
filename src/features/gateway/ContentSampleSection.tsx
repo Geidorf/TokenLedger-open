@@ -1,6 +1,7 @@
 import { Eye, EyeOff, FileText } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
+import { formatLocalDateTime } from '../../utils/format';
 import { userFacingErrorText } from '../../utils/errorText';
 import { contentSamplingApi, maskSecrets } from './contentSamplingApi';
 import type { ContentSample } from './types';
@@ -72,7 +73,7 @@ export function ContentSampleSection({ id, read = contentSamplingApi.read }: Con
       ) : (
         <>
           <p className="mw-caption">
-            {new Date(sample.createdAt).toLocaleString()} · HTTP {sample.status} · {sample.stream ? t('requestLog.fact.stream') : t('requestLog.sample.nonStream')}
+            {formatLocalDateTime(sample.createdAt)} · HTTP {sample.status} · {sample.stream ? t('requestLog.fact.stream') : t('requestLog.sample.nonStream')}
             {sample.truncated && <> · {t('requestLog.sample.truncated')}</>}
             {' · '}{revealed ? t('requestLog.sample.raw') : t('requestLog.sample.masked')}
           </p>

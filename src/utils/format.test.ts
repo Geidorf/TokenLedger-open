@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLangPreference } from '../i18n';
 import estimatedUsdCases from '../../fixtures/estimated-usd-format-v1/cases.json';
 import tokenCases from '../../fixtures/token-format-v1/cases.json';
 import {
@@ -178,6 +179,17 @@ describe('预估费用格式（T10.154 §4.1、§2.8，GLB-01）', () => {
     expect(formatSignedPercent(-0.4, 0)).toBe('0%');
     // 真正舍入后仍非零的负值不受影响，照样带 U+2212（sanity check，不因这次修复被过度纠正）。
     expect(formatSignedPercent(-0.05)).toBe('−0.1%');
+  });
+});
+
+describe('费用「不可得」跟随界面语言', () => {
+  afterEach(() => setLangPreference('zh'));
+
+  it('英文界面写 Unavailable', () => {
+    setLangPreference('en');
+    for (const text of [formatEstimatedUsd(null), formatUsdMagnitude(null), formatSignedUsd(null), formatSignedPercent(null)]) {
+      expect(text).toBe('Unavailable');
+    }
   });
 });
 

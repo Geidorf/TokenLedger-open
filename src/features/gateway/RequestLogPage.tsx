@@ -3,7 +3,7 @@ import { Download, Radio, RefreshCw, ScrollText, Search } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { InfoTip } from '../../components/InfoTip';
 import { contextComposition } from '../../utils/contextComposition';
-import { formatEstimatedUsd, formatLatencyDetailed, formatTokens } from '../../utils/format';
+import { formatEstimatedUsd, formatLatencyDetailed, formatLocalDateTime, formatTokens } from '../../utils/format';
 import { t, useLang } from '../../i18n';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { exportRequestLog, requestLog } from './api';
@@ -205,7 +205,7 @@ function EntryDetail({ entry, health, sampling }: { entry: RequestLogEntry; heal
             </dd>
           </div>
           <div><dt>{t('requestLog.fact.endpoint')}</dt><dd>{entry.endpoint}{entry.stream ? ` · ${t('requestLog.fact.stream')}` : ''} → {entry.wire}</dd></div>
-          <div><dt>{t('requestLog.fact.started')}</dt><dd>{new Date(entry.startedAt).toLocaleString()}</dd></div>
+          <div><dt>{t('requestLog.fact.started')}</dt><dd>{formatLocalDateTime(entry.startedAt)}</dd></div>
         </dl>
       </section>
       {hasSample && <ContentSampleSection id={entry.id} />}

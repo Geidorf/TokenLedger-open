@@ -710,7 +710,7 @@ function MainApp() {
         onClick={handleSkipToMainContent}
         onKeyDown={handleSkipToMainContentKeyDown}
       >
-        跳转到主要内容
+        {t('app.skipToMain')}
       </a>
       <Sidebar
         activeTab={activeTab}

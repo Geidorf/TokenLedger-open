@@ -799,7 +799,7 @@ describe('WidgetView', () => {
     vi.setSystemTime(secondRead);
     await act(async () => resolveRetry?.(buildStats('today', 654_321)));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(secondRead);
+    const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' }).format(secondRead);
     expect(container).toHaveTextContent(`更新于 ${clock}`);
     if (initialToken) expect(container.querySelector('.wl-hero-num, .wl-combo-num, .wl-compact-num')).toHaveTextContent('654.3K');
   });

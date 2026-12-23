@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { LogOut, RefreshCw, Stethoscope, Wrench } from 'lucide-react';
 import { useT } from '../../i18n';
-import { formatNum } from '../../utils/format';
+import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 
 export interface DatabaseFileHealth {
@@ -100,7 +100,7 @@ export function DatabaseHealthCard() {
         {last && (
           <p className="settings-project-note">
             {t(last.automatic ? 'dbHealth.lastAutomatic' : 'dbHealth.lastManual', {
-              at: new Date(last.at).toLocaleString(),
+              at: formatLocalDateTime(last.at),
               rows: formatNum(last.rowsRecovered),
               lost: formatNum(last.rowsUnreadable),
               path: last.damagedCopy,
