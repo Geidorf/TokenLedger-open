@@ -70,7 +70,6 @@ function renderQuotaWithSettings(confirm = vi.fn(async () => true)) {
   const settingsProps = {
     showMessage,
     confirm,
-    loadStats: vi.fn(async () => {}),
     loadQuotas: vi.fn(async () => {}),
     loadQuotaSyncStatus: vi.fn(async () => {}),
     cloudStatus: { configured: false, authenticated: false, email: '', userId: '' },

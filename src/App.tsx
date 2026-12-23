@@ -41,6 +41,10 @@ import type { EntitySelection } from './hooks/useEntityDashboard';
 import { readPersistedCloudSetup, useCloud } from './hooks/useCloud';
 import { useQuota } from './hooks/useQuota';
 import { useSettings } from './hooks/useSettings';
+import { usePriceEditor } from './hooks/usePriceEditor';
+import { useDataMaintenance } from './hooks/useDataMaintenance';
+import { useTokenMode } from './hooks/useTokenMode';
+import { useAppVersion } from './hooks/useAppVersion';
 import { EMPTY_DETAIL_FILTERS, useUsageDetails } from './hooks/useUsageDetails';
 import { useEntityDashboard } from './hooks/useEntityDashboard';
 import { useStats } from './hooks/useStats';
@@ -229,7 +233,6 @@ function MainApp() {
   const settings = useSettings({
     showMessage,
     confirm: requestConfirmation,
-    loadStats: () => statsHook.loadStats(),
     loadQuotas: () => quota.loadQuotas(),
     loadQuotaSyncStatus: () => quota.loadQuotaSyncStatus(),
     cloudStatus: cloud.cloudStatus,
@@ -237,6 +240,12 @@ function MainApp() {
     openSettings,
     setBusy,
   });
+
+  const reloadStats = () => statsHook.loadStats();
+  const prices = usePriceEditor({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats });
+  const maintenance = useDataMaintenance({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats });
+  const { showTotalTokens, toggleTokenMode } = useTokenMode();
+  const appVersion = useAppVersion();
 
   // 3. Quota Hook
   const quota = useQuota({
@@ -276,7 +285,7 @@ function MainApp() {
     appSettings: settings.appSettings,
     setCloudSetup: cloud.setCloudSetup,
     refreshCloudStatus: cloud.refreshCloudStatus,
-    loadDbInfo: settings.loadDbInfo,
+    loadDbInfo: maintenance.loadDbInfo,
     loadQuotaSyncStatus: quota.loadQuotaSyncStatus,
     loadSettings: async () => { await settings.loadSettings(); },
     activeTab,
@@ -284,7 +293,7 @@ function MainApp() {
     setDetailFilters: forwardSetDetailFilters,
     setDetails: forwardSetDetails,
     setEntitySelection: forwardSetEntitySelection,
-    showTotalTokens: settings.showTotalTokens,
+    showTotalTokens,
     changeTab,
     openSettings,
     setBusy,
@@ -450,11 +459,8 @@ function MainApp() {
         if (!cancelled) setInitialCloudConfigSettled(true);
       });
     void settings.loadSettings();
-    void settings.loadPrices();
-    void settings.loadDbInfo();
-    invoke<string>('get_app_version')
-      .then(settings.setAppVersion)
-      .catch((err) => { reportError(err, 'app-version'); });
+    void prices.loadPrices();
+    void maintenance.loadDbInfo();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -530,7 +536,7 @@ function MainApp() {
   ]);
 
   useEffect(() => {
-    if (activeTab === 'settings' && !settings.pricesDirty) void settings.loadPrices();
+    if (activeTab === 'settings' && !prices.pricesDirty) void prices.loadPrices();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
@@ -680,9 +686,9 @@ function MainApp() {
 
   // 待上传数：数据库信息未读到或读取失败时为 null（未知），不得写成 0（GLB-01）。
   // 侧栏、顶栏与总览共用同一次计算，避免三处口径分叉（T10.180）。
-  const pendingUploadCount = settings.dbInfo && !settings.dbInfoError ? settings.dbInfo.unsyncedRecords : null;
+  const pendingUploadCount = maintenance.dbInfo && !maintenance.dbInfoError ? maintenance.dbInfo.unsyncedRecords : null;
   // 本机账本行数；未读到或读取失败时为 null，空态与新手引导都不据此下结论。
-  const localRecordCount = settings.dbInfo && !settings.dbInfoError ? settings.dbInfo.totalRecords : null;
+  const localRecordCount = maintenance.dbInfo && !maintenance.dbInfoError ? maintenance.dbInfo.totalRecords : null;
   const localLedgerEmpty = localRecordCount === 0;
   // 模型接入总开关（U-112）；undefined 表示设置还没读到，不据此跳页。
   const modelAccessEnabled = settings.appSettings.model_access_enabled;
@@ -722,7 +728,7 @@ function MainApp() {
         onWallpaper={statsHook.triggerWallpaper}
         onOpenShareCard={handleOpenShareCard}
         wallpaperBusy={busy.wallpaper}
-        appVersion={settings.appVersion}
+        appVersion={appVersion}
       />
       <main className="app-main">
         {isModelTab(activeTab) ? (
@@ -769,8 +775,8 @@ function MainApp() {
                   deviceFilter={statsHook.deviceFilter}
                   deviceList={statsHook.deviceList}
                   onDeviceFilterChange={statsHook.changeHeaderDevice}
-                  showTotalTokens={settings.showTotalTokens}
-                  onToggleTokenMode={settings.toggleTokenMode}
+                  showTotalTokens={showTotalTokens}
+                  onToggleTokenMode={toggleTokenMode}
                   cachedTokens={statsHook.stats?.summary.cachedTokens ?? 0}
                   onOpenShareCard={handleOpenShareCard}
                 />
@@ -787,7 +793,7 @@ function MainApp() {
                   activeTools={statsHook.activeTools}
                   topModels={statsHook.topModels}
                   allModels={statsHook.allModels}
-                  showTotalTokens={settings.showTotalTokens}
+                  showTotalTokens={showTotalTokens}
                   range={statsHook.range}
                   customRange={statsHook.customRange}
                   scope={statsHook.dataScope}
@@ -916,7 +922,7 @@ function MainApp() {
                     scope={statsHook.dataScope}
                     timezone={currentTimezone()}
                     quotaProviders={quota.quotaProviders}
-                    appVersion={settings.appVersion}
+                    appVersion={appVersion}
                     onNotify={showMessage}
                   />
                 </Suspense>
@@ -1039,40 +1045,36 @@ function MainApp() {
                   onSettingChange: settings.updateSetting,
                 }}
                 pricing={{
-                  pricesText: settings.pricesText,
-                  pricesError: settings.pricesError,
-                  pricesLoadError: settings.pricesLoadError,
-                  pricesLoading: settings.pricesLoading,
-                  pricesDirty: settings.pricesDirty,
+                  pricesText: prices.pricesText,
+                  pricesError: prices.pricesError,
+                  pricesLoadError: prices.pricesLoadError,
+                  pricesLoading: prices.pricesLoading,
+                  pricesDirty: prices.pricesDirty,
                   busy,
-                  onPricesChange: (text) => {
-                    settings.setPricesText(text);
-                    settings.setPricesError('');
-                    settings.setPricesDirty(true);
-                  },
-                  onReloadPrices: settings.loadPrices,
-                  onSavePrices: settings.savePrices,
-                  onResetPrices: settings.resetPrices,
-                  onImportModelsDevPrice: settings.importModelsDevPrice,
+                  onPricesChange: prices.editPrices,
+                  onReloadPrices: prices.loadPrices,
+                  onSavePrices: prices.savePrices,
+                  onResetPrices: prices.resetPrices,
+                  onImportModelsDevPrice: prices.importModelsDevPrice,
                 }}
                 dataHelp={{
-                  dbInfo: settings.dbInfo,
-                  dbInfoError: settings.dbInfoError,
+                  dbInfo: maintenance.dbInfo,
+                  dbInfoError: maintenance.dbInfoError,
                   cloudSetup: {
                     configured: cloud.cloudStatus.configured,
                     authenticated: cloud.cloudStatus.authenticated,
                     capabilityVerified: cloud.cloudSetup.capabilityVerified,
                     firstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
                   },
-                  cleanupDate: settings.cleanupDate,
+                  cleanupDate: maintenance.cleanupDate,
                   busy,
-                  onExport: settings.exportCsv,
-                  onReclaimSpace: settings.reclaimDbSpace,
+                  onExport: maintenance.exportCsv,
+                  onReclaimSpace: maintenance.reclaimDbSpace,
                   onOpenShareCard: handleOpenShareCard,
-                  onRefreshDb: settings.loadDbInfo,
-                  onCleanupDateChange: settings.setCleanupDate,
-                  onCleanup: settings.runCleanup,
-                  onResetSync: settings.resetSyncStatus,
+                  onRefreshDb: maintenance.loadDbInfo,
+                  onCleanupDateChange: maintenance.setCleanupDate,
+                  onCleanup: maintenance.runCleanup,
+                  onResetSync: maintenance.resetSyncStatus,
                   appSettings: settings.appSettings,
                   onSettingChange: settings.updateSetting,
                 }}
@@ -1105,7 +1107,7 @@ function MainApp() {
             stats={statsHook.stats}
             range={statsHook.range}
             scope={statsHook.dataScope}
-            appVersion={settings.appVersion}
+            appVersion={appVersion}
             onNotify={showMessage}
           />
         )}

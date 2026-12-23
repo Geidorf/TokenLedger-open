@@ -16,7 +16,9 @@ const props = {
   showMessage: vi.fn(), confirm: vi.fn(async () => false),
   loadSettings: vi.fn(async () => {}), saveSettings: vi.fn(async () => true), setBusy: vi.fn(),
 };
-const settings = { loadSettings: vi.fn(), loadPrices: vi.fn(), loadDbInfo: vi.fn(), setAppVersion: vi.fn() };
+const settings = { loadSettings: vi.fn() };
+const prices = { loadPrices: vi.fn() };
+const maintenance = { loadDbInfo: vi.fn() };
 const clearCloudScopedState = vi.fn();
 const loadStats = vi.fn();
 
@@ -27,7 +29,7 @@ const start = appSource.indexOf('  const quotaCloudLoadMode =');
 const end = appSource.indexOf('  const checkCloudStatusAndOpenSettings =', start);
 if (start < 0 || end < 0) throw new Error('App quota lifecycle boundaries changed; update the integration harness');
 const compiled = ts.transpileModule(`function useAppQuotaEffects(context) {
-  const { cloud, quota, activeTab, settings, clearCloudScopedState, loadStats, showMessage } = context;
+  const { cloud, quota, activeTab, settings, prices, maintenance, clearCloudScopedState, loadStats, showMessage } = context;
   const { loadQuotas, loadQuotaSyncStatus } = quota;
   ${appSource.slice(start, end)}
 }`, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.None } }).outputText;
@@ -50,7 +52,7 @@ function useHarness({ tab = 'dashboard', identity = null as string | null, authe
     activeCloudConfig, setActiveCloudConfig, setCloudConfig: vi.fn(), observedCloudBinding,
     cloudIdentity: identity, cloudStatusKnown: authenticated, cloudStatus: { authenticated },
   };
-  useAppQuotaEffects({ cloud, quota, activeTab: tab, settings, clearCloudScopedState, loadStats, showMessage: props.showMessage });
+  useAppQuotaEffects({ cloud, quota, activeTab: tab, settings, prices, maintenance, clearCloudScopedState, loadStats, showMessage: props.showMessage });
   return { quota, setActiveCloudConfig, activeCloudConfig };
 }
 const quotaCalls = () => invokeMock.mock.calls.filter(([command]) => /^(get|retry)(_local)?_quota_providers$/.test(command));
@@ -76,8 +78,6 @@ describe('App quota lifecycle ordering', () => {
     const staleConfig = deferred<CloudConfig>();
     const currentConfig = deferred<CloudConfig>();
     invokeMock.mockImplementationOnce(() => staleConfig.promise as Promise<never>);
-    // The first effect also invokes get_app_version before StrictMode replays.
-    invokeMock.mockImplementationOnce(() => Promise.resolve('test') as Promise<never>);
     invokeMock.mockImplementationOnce(() => currentConfig.promise as Promise<never>);
     const { result } = renderHook(() => useHarness(), { wrapper: StrictMode });
     expect(invokeMock.mock.calls.filter(([command]) => command === 'get_cloud_config')).toHaveLength(2);
@@ -101,7 +101,6 @@ describe('App quota lifecycle ordering', () => {
     const staleConfig = deferred<CloudConfig>();
     const currentConfig = deferred<CloudConfig>();
     invokeMock.mockImplementationOnce(() => staleConfig.promise as Promise<never>);
-    invokeMock.mockImplementationOnce(() => Promise.resolve('test') as Promise<never>);
     invokeMock.mockImplementationOnce(() => currentConfig.promise as Promise<never>);
     renderHook(() => useHarness(), { wrapper: StrictMode });
     await act(async () => staleConfig.reject(new Error('discarded config read')));

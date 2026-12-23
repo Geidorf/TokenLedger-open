@@ -352,7 +352,7 @@ test('额度刷新失败保留上次来源快照并给出重试语义', () => {
 });
 
 test('数据库信息失败保留上次快照并明确刷新恢复路径', () => {
-  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useSettings.ts'));
+  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useDataMaintenance.ts'));
   const dataHelp = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'DataHelpSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(settings, /const \[dbInfoError, setDbInfoError\] = useState\(''\);/);
@@ -2819,7 +2819,8 @@ test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重�
 
 test('设置危险操作统一使用可访问的确认对话框而不是原生 confirm', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useSettings.ts'));
+  const settings = ['useSettings.ts', 'usePriceEditor.ts', 'useDataMaintenance.ts', 'useBusyTask.ts']
+    .map((name) => readSource(path.join(process.cwd(), 'src', 'hooks', name))).join('\n');
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const quotaSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
   const dialog = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
@@ -4128,7 +4129,7 @@ test('pricing settings default to a compact disclosure and reveal errors', () =>
 });
 
 test('pricing load failures retain the editor snapshot and expose a retry action', () => {
-  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useSettings.ts'));
+  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'usePriceEditor.ts'));
   const pricing = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'PricingSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(settings, /const \[pricesLoadError, setPricesLoadError\] = useState\(''\);/);
@@ -5494,7 +5495,7 @@ test('前端 lint 门禁真实生效且拒绝空转的 eslint-disable', () => {
 
 test('明细页筛选变化必须触发重新拉取，且抑制依赖规则时写明理由', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const logsEffect = between(app, 'const cloudDetailsCapable =', "if (activeTab === 'settings' && !settings.pricesDirty)");
+  const logsEffect = between(app, 'const cloudDetailsCapable =', "if (activeTab === 'settings' && !prices.pricesDirty)");
 
   // T10.60 的用户可感知回归：筛选器显示「已选 1 项」，表格纹丝不动。根因是
   // detailFilters 不在依赖数组里。这条断言比 ESLint 更强——该 effect 因为
