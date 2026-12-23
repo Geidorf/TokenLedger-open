@@ -1,6 +1,5 @@
 package com.jeidorf.tokenledger.mobile.coordinator
 
-import com.jeidorf.tokenledger.mobile.ContributionMode
 import com.jeidorf.tokenledger.mobile.DailyQuoteDataSource
 import com.jeidorf.tokenledger.mobile.DashboardEntity
 import com.jeidorf.tokenledger.mobile.DashboardNavigationSnapshot

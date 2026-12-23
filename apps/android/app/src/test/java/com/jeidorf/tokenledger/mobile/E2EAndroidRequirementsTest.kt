@@ -13,7 +13,6 @@ import com.jeidorf.tokenledger.mobile.ui.quota.QUOTA_HISTORY_DEFAULT_EXPANDED
 import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_QUOTA_LIMIT
 import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_SOURCE_LIMIT
 import com.jeidorf.tokenledger.mobile.ui.quota.groupQuotaProviders
-import java.text.NumberFormat
 import java.time.Instant
 import java.util.Locale
 import java.util.TimeZone
@@ -23,8 +22,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.QuotaNotice
 
 /**
  * End-to-End Requirement-Driven Test Suite covering F-01 through F-27

@@ -4,8 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.budget.BudgetPeriod
-import com.jeidorf.tokenledger.mobile.budget.BudgetMetric
 
 class BudgetAlertPlannerTest {
     private val device = "a".repeat(32)

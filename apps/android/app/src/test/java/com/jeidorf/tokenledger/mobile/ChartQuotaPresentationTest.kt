@@ -3,7 +3,6 @@ package com.jeidorf.tokenledger.mobile
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 class ChartQuotaPresentationTest {
     private fun fixture() = StatsJson.parse(File("../../../fixtures/dashboard-stats-v2/complete-v2.json").readText())

@@ -14,7 +14,6 @@ import com.jeidorf.tokenledger.mobile.widget.TokenLedgerQuotaWidgetReceiver
 import com.jeidorf.tokenledger.mobile.widget.TokenLedgerRingWidgetReceiver
 import com.jeidorf.tokenledger.mobile.widget.TokenLedgerWidget
 import com.jeidorf.tokenledger.mobile.widget.TokenLedgerWidgetReceiver
-import com.jeidorf.tokenledger.mobile.widget.WidgetConfig
 import com.jeidorf.tokenledger.mobile.widget.WidgetConfigStore
 import com.jeidorf.tokenledger.mobile.widget.WidgetMode
 import com.jeidorf.tokenledger.mobile.widget.WidgetRange

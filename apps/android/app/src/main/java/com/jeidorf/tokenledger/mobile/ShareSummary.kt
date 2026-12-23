@@ -10,9 +10,7 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToLong
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.R
 
 internal enum class ShareLayoutKey(
     val stableKey: String,

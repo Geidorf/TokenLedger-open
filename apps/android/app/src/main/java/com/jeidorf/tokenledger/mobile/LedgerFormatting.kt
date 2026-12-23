@@ -3,9 +3,7 @@ package com.jeidorf.tokenledger.mobile
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.roundToInt
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.R
 
 // 展示层文案与数值格式化：Token 口径、金额、百分比、无障碍描述、标题截断。
 //

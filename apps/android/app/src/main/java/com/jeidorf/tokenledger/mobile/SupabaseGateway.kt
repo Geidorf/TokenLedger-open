@@ -10,7 +10,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.R
 
 class SupabaseGateway(
     supabaseUrl: String,

@@ -3,7 +3,6 @@ package com.jeidorf.tokenledger.mobile
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.view.View
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,7 +93,6 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.jeidorf.tokenledger.mobile.R
 
 private data class ShareSheetColors(
     val backdrop: Color,

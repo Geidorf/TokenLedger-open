@@ -82,7 +82,6 @@ import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import com.jeidorf.tokenledger.mobile.widget.WidgetScheduler
 import com.jeidorf.tokenledger.mobile.widget.WidgetConfigStore
 import com.jeidorf.tokenledger.mobile.widget.shouldCancelWidgetRefresh
-import com.jeidorf.tokenledger.mobile.R
 
 class MainActivity : ComponentActivity() {
     private val dashboardViewModel: DashboardViewModel by lazy {

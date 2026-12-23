@@ -20,9 +20,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
-import com.jeidorf.tokenledger.mobile.DashboardErrorKind
-import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.DashboardUiError
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModelTest {

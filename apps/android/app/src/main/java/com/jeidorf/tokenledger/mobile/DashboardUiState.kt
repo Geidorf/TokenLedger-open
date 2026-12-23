@@ -1,6 +1,5 @@
 package com.jeidorf.tokenledger.mobile
 
-import com.jeidorf.tokenledger.mobile.R
 import androidx.annotation.StringRes
 import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 

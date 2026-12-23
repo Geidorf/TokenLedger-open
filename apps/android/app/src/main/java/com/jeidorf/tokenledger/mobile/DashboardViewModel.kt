@@ -23,9 +23,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.DashboardErrorKind
-import com.jeidorf.tokenledger.mobile.DashboardUiError
 
 /**
  * Process-wide request identities keep cache writes ordered even when an old ViewModel outlives a

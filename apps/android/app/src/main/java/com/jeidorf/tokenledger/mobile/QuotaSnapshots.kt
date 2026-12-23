@@ -3,7 +3,6 @@ package com.jeidorf.tokenledger.mobile
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import org.json.JSONArray

@@ -7,8 +7,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.TextLookup
 
 internal data class InsightCalendarMonth(
     val yearMonth: YearMonth,

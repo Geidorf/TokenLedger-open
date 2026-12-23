@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 import com.jeidorf.tokenledger.mobile.DashboardCapabilityException

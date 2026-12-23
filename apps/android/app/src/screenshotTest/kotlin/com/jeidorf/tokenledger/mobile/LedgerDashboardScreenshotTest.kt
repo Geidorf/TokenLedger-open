@@ -18,7 +18,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.ui.me.V2MePage
 import java.time.Instant
-import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
  * A deliberately small visual matrix: the accepted target, two fixed-top-bar refresh states,

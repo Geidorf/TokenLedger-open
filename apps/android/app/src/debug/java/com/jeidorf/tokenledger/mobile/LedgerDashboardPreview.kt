@@ -16,9 +16,7 @@ import com.jeidorf.tokenledger.mobile.ui.me.V2MePage
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.roundToLong
-import com.jeidorf.tokenledger.mobile.QuotaNotice
 import com.jeidorf.tokenledger.mobile.coordinator.PaginationFailure
-import com.jeidorf.tokenledger.mobile.CalendarNotice
 
 /**
  * 所有预览共用的固定"此刻"。

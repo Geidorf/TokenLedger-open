@@ -1,15 +1,12 @@
 package com.jeidorf.tokenledger.mobile.coordinator
 
 import com.jeidorf.tokenledger.mobile.CalendarHeatmapUiState
-import com.jeidorf.tokenledger.mobile.CanonicalDashboardQuery
-import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
 import com.jeidorf.tokenledger.mobile.DashboardCacheKey
 import com.jeidorf.tokenledger.mobile.DashboardCachedSnapshot
 import com.jeidorf.tokenledger.mobile.DashboardDataSource
 import com.jeidorf.tokenledger.mobile.DashboardEntity
 import com.jeidorf.tokenledger.mobile.DashboardLoadingMode
 import com.jeidorf.tokenledger.mobile.DashboardQuery
-import com.jeidorf.tokenledger.mobile.DashboardRequestIdentity
 import com.jeidorf.tokenledger.mobile.DashboardSessionState
 import com.jeidorf.tokenledger.mobile.DashboardSnapshotStore
 import com.jeidorf.tokenledger.mobile.DashboardTimeProvider
@@ -38,18 +35,12 @@ import com.jeidorf.tokenledger.mobile.StatsQueryEcho
 import com.jeidorf.tokenledger.mobile.Summary
 import com.jeidorf.tokenledger.mobile.UsageDetailsPage
 import com.jeidorf.tokenledger.mobile.effectiveStatus
-import com.jeidorf.tokenledger.mobile.nextFreshnessDeadline
-import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -59,7 +50,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before

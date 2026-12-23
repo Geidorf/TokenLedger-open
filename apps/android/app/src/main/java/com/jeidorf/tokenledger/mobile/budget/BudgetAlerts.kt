@@ -35,7 +35,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
-import com.jeidorf.tokenledger.mobile.budget.BudgetLevel
 
 /**
  * 预算提醒本地通知（budget-snapshot-v1 §5）：开关、去重记录、定时读取与发通知。

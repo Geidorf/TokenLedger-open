@@ -7,7 +7,6 @@ import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.R
 
 class InsightCalendarMonthsTest {
     @Test

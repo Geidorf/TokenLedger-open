@@ -21,7 +21,6 @@ import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 
 /**

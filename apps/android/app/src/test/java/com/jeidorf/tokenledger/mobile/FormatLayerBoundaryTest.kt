@@ -1,6 +1,5 @@
 package com.jeidorf.tokenledger.mobile
 
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.sources.ModelCostShare
 import com.jeidorf.tokenledger.mobile.ui.sources.modelCostShare
 import com.jeidorf.tokenledger.mobile.widget.formatCny

@@ -28,7 +28,6 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2CurrencyToggle
 import com.jeidorf.tokenledger.mobile.ui.controls.V2InsightStrip
 import com.jeidorf.tokenledger.mobile.ui.controls.V2MetricModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
-import com.jeidorf.tokenledger.mobile.ui.foundation.observeChoiceBounds
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.hero.V2CompositionCard
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane

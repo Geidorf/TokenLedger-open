@@ -88,7 +88,6 @@ import com.jeidorf.tokenledger.mobile.buildInsightCalendarAxis
 import com.jeidorf.tokenledger.mobile.dashboardContentBottomPaddingDp
 import com.jeidorf.tokenledger.mobile.dashboardLayoutMode
 import com.jeidorf.tokenledger.mobile.dashboardQuerySummary
-import com.jeidorf.tokenledger.mobile.entityKindLabel
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.ui.dimensions.DimensionsFeed

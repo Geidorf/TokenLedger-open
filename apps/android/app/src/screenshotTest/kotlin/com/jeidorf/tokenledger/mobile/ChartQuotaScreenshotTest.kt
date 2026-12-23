@@ -5,7 +5,6 @@ import com.jeidorf.tokenledger.mobile.ui.charts.V2ChartQuotaPreviewContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import java.time.Instant
 
 internal fun chartQuotaStats(kind: String = "normal"): StatsData {
     val base = requireNotNull(ledgerSnapshotFixture().data)

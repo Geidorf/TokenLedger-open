@@ -16,9 +16,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.DashboardUiError
-import com.jeidorf.tokenledger.mobile.DashboardErrorKind
-import com.jeidorf.tokenledger.mobile.R
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrendDrillQueryTest {

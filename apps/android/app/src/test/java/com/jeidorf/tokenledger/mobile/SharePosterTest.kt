@@ -11,7 +11,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.shareFixtures
 
 class SharePosterTest {
     private val generatedAt = Instant.parse("2026-07-15T04:41:00Z")

@@ -1,8 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
 import androidx.compose.ui.graphics.Path
-import kotlin.math.atan2
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 // 图表曲线数学：单调三次插值、Catmull-Rom 平滑、路径构建。

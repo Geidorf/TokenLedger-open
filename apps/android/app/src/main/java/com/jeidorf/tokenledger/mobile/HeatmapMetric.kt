@@ -1,12 +1,8 @@
 package com.jeidorf.tokenledger.mobile
 
 import java.math.BigDecimal
-import java.util.Locale
 import org.json.JSONObject
-import com.jeidorf.tokenledger.mobile.R
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.formatCostForDisplayOrNull
-import com.jeidorf.tokenledger.mobile.TextLookup
 
 /**
  * 日历热力图的着色指标（契约 dashboard-stats-v2 §2.6）。有效 Token 一定有；记录数与费用

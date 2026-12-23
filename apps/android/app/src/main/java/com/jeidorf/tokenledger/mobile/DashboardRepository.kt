@@ -4,7 +4,6 @@ import android.content.Context
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.jeidorf.tokenledger.mobile.R
 
 interface DashboardDataSource {
     val isConfigured: Boolean

@@ -3,9 +3,7 @@ package com.jeidorf.tokenledger.mobile
 import java.util.Locale
 import kotlin.math.roundToInt
 import android.content.res.Resources
-import com.jeidorf.tokenledger.mobile.R
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.TextLookup
 
 // 趋势与对比：口径文案、表格行、缺失态说明、scrub 读数。
 //

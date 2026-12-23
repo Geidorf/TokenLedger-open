@@ -1,7 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.R
 
 /**
  * 全屏摆件的信息密度分档与渲染策略。

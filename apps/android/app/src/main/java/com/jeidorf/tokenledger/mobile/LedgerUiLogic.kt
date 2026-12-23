@@ -1,12 +1,5 @@
 package com.jeidorf.tokenledger.mobile
 
-import androidx.compose.ui.graphics.Path
-import java.time.Instant
-import java.text.NumberFormat
-import java.util.Locale
-import kotlin.math.atan2
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import androidx.annotation.StringRes
 
 /** 外观名称在资源里（ADR-ARCH-310）；枚举保持无 Compose / 无 Resources 依赖。 */

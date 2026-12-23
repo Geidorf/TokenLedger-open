@@ -16,8 +16,6 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import java.io.ByteArrayOutputStream
 import android.content.res.Resources
-import com.jeidorf.tokenledger.mobile.formatNetSavedCnyOrNull
-import com.jeidorf.tokenledger.mobile.R
 
 internal object SharePosterRenderer {
     const val POSTER_WIDTH = SHARE_POSTER_WIDTH

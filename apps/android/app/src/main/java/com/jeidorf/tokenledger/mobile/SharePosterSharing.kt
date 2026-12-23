@@ -11,8 +11,6 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
-import com.jeidorf.tokenledger.mobile.TextLookup
-import com.jeidorf.tokenledger.mobile.R
 
 internal data class PosterShareIntentSpec(
     val action: String,
