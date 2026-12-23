@@ -8,7 +8,7 @@
 // 缓存读写单列，只在「显示总量」口径里叠加，不改变有效 Token 的定义）。
 
 import type { CustomDateRange, ModelStat, RangeKey, StatsData, ToolStat } from '../types';
-import { effectiveTokens } from '../types';
+import { effectiveTokenTotal, effectiveTokens } from '../types';
 
 /**
  * 快照键必须带上时区：同一个“本月”或同一对起止日期，在两个时区下是两段不同的绝对时间，
@@ -56,7 +56,7 @@ export function projectAllModels(stats: StatsData | null, showTotalTokens: boole
       const input = m.input || 0;
       const output = m.output || 0;
       const cached = m.cached || 0;
-      const displayTotal = showTotalTokens ? (input + output + cached) : (input + output);
+      const displayTotal = showTotalTokens ? (input + output + cached) : effectiveTokenTotal(input, output);
       return { ...m, displayTotal, tool: m.tool || toolByModel.get(m.name) };
     })
     .sort((a, b) => b.displayTotal - a.displayTotal);

@@ -434,7 +434,7 @@ export const COSTS_HIDDEN_NOTE = 'share.note.costsHidden';
 export function buildShareSummary({ stats, range, scope, hideCosts = true }: BuildShareSummaryOptions): ShareSummary {
   const inputTokens = requireTokenCount(stats.summary?.inputTokens);
   const outputTokens = requireTokenCount(stats.summary?.outputTokens);
-  const effectiveTokens = requireTokenCount(inputTokens + outputTokens);
+  const effectiveTokens = requireTokenCount(effectiveTokenTotal(inputTokens, outputTokens));
   const cachedTokens = requireTokenCount(stats.summary?.cachedTokens);
   const cache = resolveCacheBreakdown(stats.summary);
   const cacheReadTokens = cache.kind === 'split' ? cache.read : null;

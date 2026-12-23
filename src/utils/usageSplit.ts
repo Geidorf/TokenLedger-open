@@ -1,5 +1,5 @@
 import type { StatsData } from '../types';
-import { effectiveTokens } from '../types';
+import { effectiveTokenTotal, effectiveTokens } from '../types';
 import { splitModelCacheRead } from './modelDistribution';
 import { localized } from '../i18n';
 
@@ -122,7 +122,7 @@ function agentRows(stats: StatsData, withCache: boolean) {
 function modelRows(stats: StatsData, withCache: boolean) {
   return Object.values(stats.models || {}).map((model) => ({
     id: model.name,
-    tokens: (model.input || 0) + (model.output || 0) + (withCache ? model.cached || 0 : 0),
+    tokens: effectiveTokenTotal(model.input, model.output) + (withCache ? model.cached || 0 : 0),
     requests: model.requests,
     cost: typeof model.cost === 'number' ? model.cost : null,
     cacheHit: provenCacheHit(model),

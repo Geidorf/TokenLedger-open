@@ -39,7 +39,7 @@ function normalizeStatList<T extends { name: string; input?: number; output?: nu
     : value && typeof value === 'object'
       ? Object.values(value as Record<string, T>)
       : [];
-  return [...items].sort((a, b) => ((b.input || 0) + (b.output || 0)) - ((a.input || 0) + (a.output || 0)));
+  return [...items].sort((a, b) => effectiveTokenTotal(b.input, b.output) - effectiveTokenTotal(a.input, a.output));
 }
 
 function isNonNegativeFinite(value: unknown): value is number {

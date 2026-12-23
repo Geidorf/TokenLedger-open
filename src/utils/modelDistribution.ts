@@ -1,4 +1,4 @@
-import type { ModelStat } from '../types';
+import { effectiveTokenTotal, type ModelStat } from '../types';
 import { t } from '../i18n';
 
 /**
@@ -93,7 +93,7 @@ export function modelCostDistribution(models: ModelStat[], summaryTotalCost?: nu
       const inputKnown = typeof model.input === 'number' && Number.isFinite(model.input) && model.input >= 0;
       const outputKnown = typeof model.output === 'number' && Number.isFinite(model.output) && model.output >= 0;
       const effectiveTokens = inputKnown && outputKnown
-        ? (model.input as number) + (model.output as number)
+        ? effectiveTokenTotal(model.input, model.output)
         : null;
       const cost = typeof model.cost === 'number' && Number.isFinite(model.cost) && model.cost >= 0
         ? model.cost

@@ -590,7 +590,7 @@ export function LogsTable({
     const totals = new Map<string, number>();
     for (const item of details?.items || []) {
       const key = (item.tool || '').toLowerCase();
-      totals.set(key, (totals.get(key) || 0) + item.inputTokens + item.outputTokens);
+      totals.set(key, (totals.get(key) || 0) + effectiveTokenTotal(item.inputTokens, item.outputTokens));
     }
     const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
     return toolColorMap(ranked, effective);

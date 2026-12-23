@@ -1,4 +1,4 @@
-import type { StatsData } from '../types';
+import { effectiveTokenTotal, type StatsData } from '../types';
 import { trendBucketTokens } from './trendsAggregate';
 
 export interface WallpaperSnapshot { effectiveTokens: number; inputTokens: number; outputTokens: number; cachedTokens: number; cost: number | null; requests: number; trend: number[]; tools: Array<{ name: string; effectiveTokens: number }>; }
@@ -9,12 +9,12 @@ export function buildWallpaperSnapshot(stats: StatsData): WallpaperSnapshot {
   const inputTokens = finiteNonNegative(stats.summary.inputTokens);
   const outputTokens = finiteNonNegative(stats.summary.outputTokens);
   return {
-    effectiveTokens: inputTokens + outputTokens, inputTokens, outputTokens,
+    effectiveTokens: effectiveTokenTotal(inputTokens, outputTokens), inputTokens, outputTokens,
     cachedTokens: finiteNonNegative(stats.summary.cachedTokens),
     cost: typeof stats.summary.totalCost === 'number' && Number.isFinite(stats.summary.totalCost) && stats.summary.totalCost >= 0 ? stats.summary.totalCost : null,
     requests: finiteNonNegative(stats.summary.totalRequests),
     trend: stats.trends.map((point) => Math.max(0, trendBucketTokens(point))),
-    tools: Object.values(stats.tools).map((tool) => ({ name: tool.name, effectiveTokens: finiteNonNegative(tool.input) + finiteNonNegative(tool.output) })).filter((tool) => tool.effectiveTokens > 0).sort((left, right) => right.effectiveTokens - left.effectiveTokens || left.name.localeCompare(right.name, 'zh-CN')).slice(0, 3),
+    tools: Object.values(stats.tools).map((tool) => ({ name: tool.name, effectiveTokens: effectiveTokenTotal(finiteNonNegative(tool.input), finiteNonNegative(tool.output)) })).filter((tool) => tool.effectiveTokens > 0).sort((left, right) => right.effectiveTokens - left.effectiveTokens || left.name.localeCompare(right.name, 'zh-CN')).slice(0, 3),
   };
 }
 
