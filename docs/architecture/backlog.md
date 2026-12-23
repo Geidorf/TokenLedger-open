@@ -1,6 +1,6 @@
 # 结构优化任务池
 
-> 更新：2026-12-06（阶段收口，基线 `043f157a`）｜ 只登记**与产品行为无关、但会持续抬高维护成本**的结构问题。
+> 更新：2026-12-23（架构降熵一轮之后）｜ 只登记**与产品行为无关、但会持续抬高维护成本**的结构问题。
 > 每项都写明证据、方案、风险与「为什么还没做」。做完即从本表删除，结论进 `decisions.md`，
 > 完成项留档到 [`history.md`](history.md)。
 >
@@ -23,7 +23,7 @@
 | **4. (W3)** | 1 个零生产调用命令 `detect_scan_agents` | 原 5 个死命令已删 4 个，仅剩 `detect_scan_agents` 无前端调用（底层 `scanner::detect_local_agents()` 仍存在） | 确认是否预留给未来设置页引导；若无近期计划则连同注册/ACL/mock 一并删除 | 见下文 `(W3)` |
 | **5. (X)** | Android 三份 `*ReadFailure` 枚举与 `classify` | 已消除 `WallpaperReader` 的重复判断；三份枚举结构相同但 `render()` 映射到三套不同资源键 | **推荐维持现状**：仅保留已完成的 `classify` 纠偏，不为省少量样板把三个独立读取面的失败语义硬合为一处 | 见下文 `(X)` |
 | **6. (S)** | Android 剩余未接线 `@Composable` 组件（6+ 个） | 如 `V2ToolSourceRows`(271)、`V2DonutChart`(151)、`V2QuotaWindow`(136) 等，无已生效替代物（已替代的 `V2QueryContext` 已删） | 确认哪些属于待开发屏幕的预留件、哪些已放弃；未明确放弃前保持不动 | 见下文 `(S)` |
-| **7. (F) / (Z) / 指标键** | 低优先编码约定与局部权衡 | `(F)` 样式三种写法（固定值内联仅剩 3 处）；`(Z)` `commands/mod.rs` 9 行 SQL 重复已有单测防漂移；「有效 Token」等指标名多键并存 | **均推荐维持现状**：收益低于引入全局约定或 Rust 宏的复杂度；仅在未来有统一设计规范窗口时再议 | 见下文 `(F)` / `(Z)` /「待办：有效 Token」 |
+| **7. (F) / (Z) / 指标键** | 低优先编码约定与局部权衡 | `(F)` 样式三种写法（固定值内联仅剩 3 处）；`(Z)` `cloud_sync/pipeline.rs` 9 行 SQL 重复已有单测防漂移；「有效 Token」等指标名多键并存 | **均推荐维持现状**：收益低于引入全局约定或 Rust 宏的复杂度；仅在未来有统一设计规范窗口时再议 | 见下文 `(F)` / `(Z)` /「待办：有效 Token」 |
 
 ## 已完成项去哪了
 
@@ -35,124 +35,7 @@
 > 只放**还没做**的。做完的把结论并进 `history.md`，别让「已完成」和「还没做」混在同一张清单里
 > ——那是同一类熵：清单一旦读不出剩余工作，它就不再是任务池。
 
-### (P) 样式表死规则清理（**已收尾**：四批共删 1,000+ 行；余下类名经模板取值域分析全部可达）
-
-**已收尾（ADR-ARCH-389，2026-12-04）**：写了一个「模板 → 类名取值域」的静态分析（不落仓，一次性脚本），
-把 123 个 `className` 模板按三类解析——**三元里的字符串字面量**、**`Record` 常量的取值域**、
-**其余记为通配模式**（如 `` `is-${state}` `` → `is-§`）——再与 1,356 个 CSS 类名求差。
-结果：**可解析展开 90 个类名、通配模式 117 条，差集为 0**，即样式表里**再没有「证明确实没人用」的类名**。
-通配模式那一侧是保守的（`is-§` 会保护所有 `is-*`），所以「0」的含义是「**没有可安全删除的**」，
-而不是「全都活着」。要再往下走只能重构模板（让类名成为字面量），那是写法改造、不是清理。
-
-
-**剩余候选的证明路径（2026-12-04 实测）**：样式表里还剩 60 多个「源码里没有字面量」的类名，
-它们的共同特征是**由模板字符串拼出来**：全仓 `className` 里的模板表达式共 **129 处**，
-典型如 `` `onboarding-step is-${step.status}` ``、`` `mw-health-dot is-${health.status}` ``、
-`` `toast toast-${message.type}` ``。要判断这些类名是死是活，必须先把**每个模板的取值域**列出来：
-
-1. **三元里的字符串字面量**（最容易，约一半）：`` `${enabled ? 'is-on' : 'is-off'}` `` → 直接得出取值集合；
-2. **`Record<K, string>` 常量**（如 `HEALTH_TONE[health.status]`）→ 读常量值域；
-3. **联合类型**（如 `message.type: 'success' | 'error' | 'warning' | 'info'`）→ 读类型定义；
-4. 剩下解析不出的，**一律按「活」处理，不删**。
-
-**产出**应当是一张 `模板 → 类名集合` 的表（放 `docs/architecture/` 下或脚本自测里），
-有了它才能安全地删第四簇；**没有它之前不要凭印象删**（ADR-ARCH-388 的结论）。
-
-**2026-12-04 第二次尝试回滚（重要）**：把「选择器里含死类」的规则块再删一轮时，用「从上一个 `}` 到匹配 `}`」
-的朴素切片脚本删了 14 块，`test:frontend` 立刻红一条——**误删了 `.price-import-button, .data-coverage-banner button`
-这条活规则**。原因是 `src/index.css` 里有大量 `@media` 嵌套块：规则的「上一个 `}`」可能属于内层规则，
-切片就把外层/相邻声明一起吞了。**结论：删 CSS 必须用真正的 CSS 解析（或用 `@media` 感知的扫描），
-不要再用「数括号」的脚本**。这轮已回滚，`index.css` 停在 8,583 行。
-
-**剩余的 `sidebar-*` 候选也都别急着删**：它们大多出现在 `.sidebar-nav.tl-seg` 这类**与活类并列的复合选择器**里
-（`tl-seg` 是活的），「至少一个死类 ⇒ 永不匹配」这个推理在**没有嵌套 `@media`** 时才成立；
-要动就得先确认这些块不在 `@media` 里，或者干脆留着。
-
-
-**2026-12-03 复测（ADR-ARCH-246）：不能一次删完。** 按「选择器含 `.app-sidebar` / `.sidebar-*` /
-`.nav-item*` / `.settings-nav*`（`settings-nav-status*` 例外，它是活的）」重写 `index.css`，脚本算出可删
-**148 条规则 / 1,152 行**，删完 `test:frontend` 立刻红 **11 条**：6 条是**格式敏感**（断言匹配的是多行选择器表
-原文，一旦裁成单行就报「index.css 里不该再有面板样式」），5 条是**真守卫**（规则虽死、但类名只在测试里出现，
-例如侧栏紧凑 44px）。所以正确的做法是**逐簇**：一簇 = 一组同类选择器 + 守它的几条断言 + 一次 Playwright
-双引擎走查，而不是先全删再收拾红灯。
-
-
-
-**2026-12-03 实测与第一批落地（ADR-ARCH-231）**：基于全仓动态前缀（163 个前缀）+ Rust 侧 HTML +
-前端/测试全语料复扫 36 份样式表（1,522 个类名），剔除动态拼接后，**首批确认并删除 768 行真死样式**
-（跨 7 份样式表，含旧版壁纸 210 行及 11 个仅由它读取的 `:root` 响应式变量、`src/prototypes/` 删除后遗留的
-~45 个 `.mw-*` 类、`form-stack`/`toggle-row`/`guide-list`/`donut-center-label`/`tool-distribution-legend`
-等旧类，以及被第 35 条判据顺带暴露的 `--motion-toggle`/`--easing-ease` 两枚孤儿令牌），经 `vite build`、
-`test:frontend` 与 Playwright Chromium/WebKit（1200×800、1280×860 等视口）走查通过。
-
-**已落地（ADR-ARCH-320，2026-12-04）**：旧侧栏/设置导航簇整簇删除——
-`src/index.css` **9,321 → 8,778 行**（删 66 个规则块、约 578 行），涉及 `.app-sidebar`、`.sidebar-top/scroll/
-logo/logo-mark/title/subtitle/status-*/tools/tool-item/wallpaper-btn/surface/footer-version/sync-recovery-hint`、
-`.nav-sub-item`、`.settings-nav-shell*`、`.settings-nav-group*`。**保留了**仍然活着的
-`.sidebar-status-dot`、`.settings-nav`、`.settings-nav-status*`、`.settings-nav-link`
-（`.app-sidebar .sidebar-status-dot` 这类复合选择器随 `.app-sidebar` 一起删）。
-三条守死代码的断言同步处理：删掉 `.settings-nav-shell`、`.sidebar-logo` 两条，把「侧栏紧凑布局」
-那条改成只守**仍然活着**的契约（`sr-only` 恢复说明 + `aria-describedby`）。
-走查：Playwright Chromium/WebKit × 1200×800 / 1280×860 四组，0 页面错误、0 越界控件。
-
-**已落地（ADR-ARCH-386，2026-12-04）**：旧侧栏残余簇整簇删除——`src/index.css` **8,778 → 8,583 行**
-（删 23 个规则块、约 196 行）：`sidebar-brand`、`sidebar-nav`、`sidebar-actions`、`sidebar-compact-btn`、
-`sidebar-wallpaper-actions`、`sidebar-wallpaper-row`、`sidebar-status-recovery`、`settings-nav-group-title`、
-`settings-nav-group-items`、`settings-code-command`、`settings-guide-list`、`tl-skeleton`。
-零断言改动（`grep` 确认没有测试碰这些类名），`test:frontend` 331、`typecheck`、`vite build`、
-**`npm run test:e2e` 616 passed / 108 skipped / 0 failed（Chromium + WebKit × zh/en 双引擎走查）**。
-
-
-
-#### `ui/navigation/V2NavigationModels.kt`（11 条）：三个枚举 + 一个纯函数
-
-2026-12-04 试过把 `MobileDestination` / `InsightPane` / `TodayReviewAction` 的 `label` 换成 `labelRes`，
-编译直接追出四类落点，且都要一起改才成立：
-1. `V2TopBar.v2TopBarTitle(...)` 是**纯函数**（有测试），返回 `String`——换 `labelRes` 就要收 `look`；
-2. `V2EmptyState` 里的 `V2EmptyAction.label` 是**数据类的字段**，不是这三个枚举之一（改错了）；
-3. `V2SegmentedControls` 拿 `pane.label` 当**observeChoiceBounds 的 key**（`"pane-${...}"`）；
-4. 两处导航栏 + 一处看板主屏共 4 个 `stringResource` 落点。
-
-**正确顺序**：先给 `v2TopBarTitle` 收 `look`（含测试），再切三个枚举，最后补 UI 落点——
-与 ADR-ARCH-304（`RangeKey`/`WidgetRange` 同批）同构。本次已整体回滚，未留半成品。
-
-#### `widget/WidgetQuotaBars.kt` 剩下的 6 条：`resetText` 有**两个同名但不同类**的字段
-
-2026-12-04 试过把 `WidgetQuotaBarRow.resetText: String?` 一次性换成 `resetAtMillis: Long?` 并迁移
-`formatQuotaBarReset`，编译阶段发现**同名陷阱**：除了 `WidgetQuotaBarRow.resetText`，
-还有 **`WidgetQuotaProvider.resetText`**（`WidgetModel.kt`，被 `WidgetStateRepository`、
-`WidgetCycling`、`TokenLedgerWidget` 用）。两个字段同名、都在挂件语境里，但一个是「额度条行」、
-一个是「provider 摘要」，只改一个会让另一半的构造点全部报错，而报错信息看起来像「测试的命名参数写错了」。
-
-**下次的做法（2026-12-04 第三次尝试已把主代码改通，只剩测试，照这个清单直接做完）**：
-1. **两个字段同批**换成 `resetAtMillis: Long?`：`WidgetQuotaBarRow`（`WidgetQuotaBars.kt`）与
-   `WidgetQuotaProvider`（`WidgetModel.kt`）；
-2. `WidgetStateRepository` 存 `primarySource.resetInstant?.toEpochMilli()`，不再在缓存层调
-   `formatResetCountdown`；
-3. `formatQuotaBarReset(untilMillis, look)` 收通道（六条模板：不足 1 分钟 / 天+小时 / 天 / 小时+分钟 /
-   小时 / 分钟），渲染点 `WidgetCardRows`、`TokenLedgerWidget.quotaFooterText`、`WidgetCycling.providerAccessibilityDescription`
-   （该函数要加 `look`，调用点在 `WidgetLayout`/`WidgetCardRows`/`WidgetGraphics`）、`QuickTileContent`；
-4. `providerAccessibilityDescription(provider, look)` 也要收通道；
-5. **测试侧唯一要小心的是时间**：构造夹具时别写固定 epoch（写过去会导致倒计时变成「1 分钟内重置」），
-   用 `System.currentTimeMillis() + 49 * 60_000L` 这类**相对现在**的值，断言才稳。
-   涉及 `QuotaCompactNameTest`、`QuotaWindowConsistencyTest`、`WidgetLogicTest`、`WidgetQuotaBarsTest`、
-   `QuickTileContentTest`、两个截图夹具。
-**已完成（ADR-ARCH-338 / ADR-ARCH-342，2026-12-04）**：上面的清单五步全部落地，`WidgetQuotaProvider.resetText` 也换成了 `resetAtMillis`，缓存层不再拼任何倒计时。
-`WidgetQuotaBars.kt` 7 → 1，`WidgetModel.kt` 10 → 7；安卓基线 415/69 → 367/67。
-
-
-
-2026-12-04 试过给 `widgetQuotaBarValueText` / `widgetQuotaBarAccessibility` / `formatQuotaBarReset` /
-`formatHiddenQuotaWindows` / `widgetQuotaBarRows` 都加 `look`，编译一路往下追到 **`WidgetStateRepository`**
-（缓存层）也在调 `widgetQuotaBarRows`——那里**没有 `Resources`**，硬塞通道会把界面语言漏进存储层。
-
-**该文件自己的答案是现成的**：它已经有一个 `WidgetQuotaLabels`（把 `providerName` / `compactProviderName` /
-`compactWindowLabel` 做成**调用方注入的函数**，默认退回上游原文），注释里也写明「本文件是纯逻辑，
-不 import Android/Glance」。所以这批应该**扩这个注入面**：把「数值文字 / 重置倒计时 / 隐藏计数」也做成
-`WidgetQuotaLabels` 的成员，由渲染层（`WidgetCardRows`、`WidgetModeCards`、截图夹具）提供带资源的实现，
-存储层继续用默认值。这样既不动存储层，也不破坏「纯逻辑可 JVM 单测」。
-
-#### `VALUE_UNAVAILABLE` 专项（2026-12-04 实测，**留给专门一轮**）
+### `VALUE_UNAVAILABLE` 专项（2026-12-04 实测，**留给专门一轮**）
 
 目标：让 `LedgerFormatting` 里 `VALUE_UNAVAILABLE = "不可得"` 与 `COST_UNAVAILABLE_SPOKEN = "预估费用不可得"`
 两个 `const val` 消失，改成「格式化器返回 null，调用点从资源取」。
@@ -266,7 +149,7 @@ let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS).map(|_| REQUEST_SLOTS.try_acquire
 `REQUEST_SLOTS` 当时被谁占着——没有那一步之前，改并发代码是盲改。
 
 ## 待确认（需要产品/设计决策，不阻塞其它工作）
-### (Z) `commands/mod.rs` 里 9 行 SQL 子句重复两次——**收拢需要引入宏，收益不抵复杂度**
+### (Z) `cloud_sync/pipeline.rs` 里 9 行 SQL 子句重复两次——**收拢需要引入宏，收益不抵复杂度**
 
 实测（2026-12-06）：`PENDING_SYNC_WORK_SQL` 与 `RAW_SYNC_LOGS_SQL` 两个常量里，
 「本机这台机器上、尚未清理完的 codex 记录不算待同步」这段子句**逐字出现两次**：
@@ -597,53 +480,6 @@ AND NOT (
 Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于它拦下的东西。**「没人调用」与「不该存在」是两个
 判断：前者机器能算，后者要人。**
 
-### (T) 已结案：`:root` 里的死令牌清掉 17 个，剩下的「死 CSS 规则」另算
-
-**2026-12-01 复测**：按上面写的正确顺序做（只对 `:root`、排除 `@theme`、再确认没有工具类消费），
-候选从「约 70 个」降到 **17 个**，逐个核过全仓引用后全部删除（20 行声明）。
-
-差异的来源很清楚：那个 70 是**粗数**（把 `@theme` 一起算、且只看 `var()`），
-而 `@theme` 里的变量消费方式是 `class="text-muted"`，按 `var()` 数必然全判死。
-
-**同时更正上一版的一句判断**：这里原先写着「删错 token 只会在某块界面上变丑，所以要浏览器走查」。
-这句话对**死令牌**不成立——一条没有任何地方读的令牌，删掉它在渲染上不可能有任何变化；
-真正的风险是**测量错**（把被工具类消费的当成死的）。所以死令牌不需要浏览器走查，
-需要的是把测量方法写清楚并固化成判据（第 35 条）。
-
-「死 CSS **规则**」（整条选择器没人命中）是另一件事：它**会**改变渲染，仍需要走查，见下一条。
-
-### (U) 删掉设计验证页后，那 13 条设计断言去哪了
-
-`src/prototypes/` 已删除（2,915 行 / 7 个文件，见 `history.md`）。随之删除的还有
-`tests/frontend-contracts.test.mjs` 里 **13 条读该目录的断言**。逐条核对后的去向：
-
-| 断言守的规则 | 现在还有没有守卫 |
-|---|---|
-| 48dp 触控下限 | **有**：`LedgerTokensTest`（`V2_TOUCH_TARGET`）、`Milestone1DesignChallengerStressTest` |
-| 动效必须走 `ledgerTween`（墨水屏开关） | **有**：同一文件里那两条读 **Compose 源码** 的断言保留了下来 |
-| 字阶 8 个 role、交互面下限 11sp、Typography 15 槽与全仓不留裸 `sp` | **已补回（ADR-ARCH-232）**：`tests/frontend-contracts.test.mjs` 直接断言 Compose 侧 `LedgerFont` 8 档、`LedgerType`、`LedgerTypography` 15 槽及 Android main 源集 0 裸 `fontSize = \d` |
-| 环境屏无表单/按钮控件 | **已补静态断言（ADR-ARCH-232）**：`tests/frontend-contracts.test.mjs` 扫 `ui/ambient/*.kt` 禁止常规按钮/输入/开关控件，仅白名单 `V2AmbientQuotaWall` 的整面切换视图轻点（且必带 `Role.Button` 与读屏说明） |
-| 强制横屏可逆、切页重置滚动、筛选面板接管焦点并归还、选择组的无障碍状态、只有承载结果的控件可交互、来源洞察无死动作、趋势图真实时间刻度 | **没有守卫了**：这些属于 Compose 运行时交互行为，需 Android instrumented test 覆盖 |
-
-**为什么其余 7 条没有立刻补**：上面 7 条要断言的是 **Compose 运行时行为**（焦点、滚动、无障碍状态），
-静态读源码证明不了；正确做法是 Android instrumented test，而本机无真机/模拟器。标 `待平台验收`。
-
-### 截图门禁已全绿（2026-12-03 收尾，ADR-ARCH-237）
-
-`npm run android:screenshot` 曾长期 10 红（「我的 / 摆件 / 挂件」预览在 `f703f5a` 迁到
-`values-*/strings.xml` 后，layoutlib 默认按 `en` 渲染），额度 i18n 迁移（ADR-ARCH-235）把这个数字推到 52 红。
-主人拍板后一次性补齐 **52 个** `@Preview` 的 `locale = "zh-rCN"` 并重录参考金图，现在
-**344 项 0 失败**。
-
-重录的 52 张里，**39 张是纯改名**（`sips --format bmp` + 逐字节比对，像素完全一致），
-6 张只差一个 `≈` 字形（显式 `zh-rCN` 后走中文回退字形，正文一字未变），
-**7 张是真正的陈旧金图**：它们最后一次重录是 2026-10-22/23，而 `2452334`（熵治理 78）之后额度条的
-虚线样式与描边宽度早就变了，一直没人重录——这也是那 10 红里的一部分从没被真正解释过的原因：
-当时归因为「只差 locale」，实际还叠着 5 周的组件漂移。
-
-**仍然没有守卫的**：上表最后一行那 7 条 Compose 运行时交互断言（焦点归还、切页滚动复位、
-选择组无障碍状态等），静态读源码证明不了，需要 instrumented test 与真机，标 `待平台验收`。
-
 ## 已知不稳定用例（不是回归）
 
 | 用例 | 现象 | 判定 |
@@ -653,22 +489,6 @@ Kotlin 语法树加一份「允许未接线组件」的白名单，成本高于�
 
 **遇到时的处理**：先 `cargo test <name>` 单跑；通过即记为抖动，不要为它改业务代码。
 若要根治，需要把该用例的时间断言改成可控时钟或更大的容差——那是独立任务。
-
-## 死代码审计（2026-11-28，第 45 批）
-
-对 `src-tauri/**` 全量扫「定义存在但文件内外都没有引用点」（排除测试文件与 `#[test]` 函数）：
-**15 个命中，逐个核对后全部是有意保留的**，没有发现拆分遗留的孤儿代码。
-
-| 命中 | 判定 |
-|---|---|
-| 8 个 `#[ignore]` 的诊断用例（`reads_authorized_real_*`、`*_diagnostic` 等） | 需要真机/真账号时手工跑，保留 |
-| `cache.rs::age_secs` | 注释写明「诊断辅助，等设置面板接线」，保留 |
-| `project_index/sources.rs::visit_some` | serde visitor 方法，经 trait 调用，扫描误报 |
-| `wallpaper.rs::draw_lockscreen_{main_trend,kpi_panel,tool_distribution_panel}` | **待维护者决定**：336 行未用的锁屏布局，注释写明「留给未来的可选锁屏模式」 |
-| ~~`commands/mod.rs::{append_stats_filters, get_cloud_stats_impl}`~~ | **已过时（2026-12-06 核实）**：`append_stats_filters` 已重命名为 `append_stats_filters_with_entity` 并搬进 `commands/stats_rows.rs`（8 处调用）；`get_cloud_stats_impl` 已不存在（现存的是 `get_cloud_stats_for_query_impl`）。这条 2026-11-28 的审计记录已不适用，不要再去找它们清理 |
-
-审计脚本是临时的（未入库）：这类扫描的启发式误报率高（如 trait 方法与 `#[ignore]` 用例），
-做成门禁会毁掉门禁的可信度，与 ADR-ARCH-009 的结论一致。
 
 ## 验收状态（2026-11-29 复跑，合入 main 之后）
 
@@ -975,6 +795,22 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 
 ## P3 · 规模问题
 
+### (4) 安卓根包同时装着主题、模型、会话与 `MainActivity`（2026-12-23 实测，52 个文件）
+
+`ui/` 子包之间已经单向（ADR-ARCH-565），剩下的是根包与 `ui/foundation`、`coordinator`、`widget`、`budget`
+互相依赖。起因是主题（`LedgerType`、`LedgerFont`、`LedgerAppearance`）与入口 `MainActivity` 住在同一个包。
+**做法**：主题进 `ui/foundation`，会话与仓库进 `data`，根包只留入口。约 500 处 import，机械但面广。
+**为什么还没做**：行为不会更可靠，只是目录更清楚；要在能跑安卓实机验收的窗口里一次做完。
+
+### (5) `quota_sync/mod.rs` 仍有约 1,500 行（2026-12-23 实测）
+
+本机状态与协调器已抽到 `quota_sync_state/`，剩下的是上传、拉取、清除与显示合并四段。它们共用同一个协调器，
+拆成文件不减少耦合；等其中一段要单独改协议时顺手拆。
+
+### (6) `scripts/check-architecture.mjs` 3,500 行（**决定不拆**）
+
+52 个判据各是一个独立函数，彼此不调用，按名字查找即可；拆成多个文件只会多出一层转发与登记。
+
 ### (3) `src/devMockTauri.ts` 2,740 行（**决定不做，理由见下**）
 
 **证据**：开发期 Tauri IPC mock，只在 `DEV` 且非 Tauri 环境加载，不进生产包。
@@ -992,27 +828,6 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
    对下一个人来说后者并不更清楚。
 若将来 dev mock 需要被拆，触发条件应当是「**要给它写单测**」或「**要在生产构建里复用某个 fixture**」，
 而不是行数。
-
-## 在途分支整合（2026-11-29 已完成）
-
-两条分支的真实关系是**一条链**：`gemini-c4/settings-gateway-align` 的历史包含
-`codex-wv/webdav-cloud-usage`。合并 `gemini-c4` 即覆盖两者，`codex-wv` 无需单独处理。
-
-整合结果见 PR #217（2026-11-29 已 squash 合入 `main`），要点：
-
-- 分支是未完成的 WIP：`settings.rs` 里两个函数各定义两次（其中一份调用不存在的函数）、
-  `Gateway::new` 把端口 `0` 夹成固定端口导致 11 条网关用例 EADDRINUSE、4 条新命令没进
-  ACL 清单与 capabilities、clippy 未过、`panel_shortcut` 的用例与实现互相矛盾。
-- `commands/mod.rs` 唯一语义冲突：分支的「日切小时」只改**区间计算**，主线的「查询快照」
-  只改**怎么读行**，两者正交，合并为「区间按日切小时算 + 行走快照连接」。
-- 按拍板结论：删除三个从未被调用的函数；补上日切小时与网关运行时（暂停/端口/恢复）的 UI。
-- 导航**不随总开关隐藏**：Agent / 供应商 / 网关 / 路由 常驻，关闭状态由页内说明。
-
-**留给后续的两件事**：
-
-1. 「外部网关本机共享用量」（本次删除的三个函数所服务的功能）需要产品侧定触发时机。
-2. Supabase 迁移需在有本地栈的机器上跑 `npm run supabase:verify:release` 复核（CI 已跑通，
-   本机没有 Docker）。
 
 ## 待平台验收窗口（本机 Android 门禁：编译/单测/lint/打包/**截图回归都可跑**；真机与 Supabase 容器仍不可）
 
