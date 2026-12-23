@@ -676,7 +676,8 @@ test('stats subscription cleans up a late registration without stale reconciliat
   assert.equal(unlistens, 1);
 });
 
-test('focus and visibility recovery coalesces a visible burst', async () => {
+test('focus and visibility recovery coalesces a visible burst', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let reconciliations = 0;
   let visibility = 'hidden';
   const reconciler = createVisibleStatsReconciler(
@@ -688,11 +689,12 @@ test('focus and visibility recovery coalesces a visible burst', async () => {
   visibility = 'visible';
   assert.equal(reconciler.request(), true);
   assert.equal(reconciler.request(), true);
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  t.mock.timers.tick(5);
   assert.equal(reconciliations, 1);
 });
 
-test('focus recovery cancellation prevents a post-unmount read', async () => {
+test('focus recovery cancellation prevents a post-unmount read', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let reconciliations = 0;
   const reconciler = createVisibleStatsReconciler(
     () => 'visible',
@@ -701,7 +703,7 @@ test('focus recovery cancellation prevents a post-unmount read', async () => {
   );
   reconciler.request();
   reconciler.cancel();
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  t.mock.timers.tick(5);
   assert.equal(reconciliations, 0);
 });
 

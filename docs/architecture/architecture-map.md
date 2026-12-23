@@ -65,6 +65,14 @@
 | 用量子页身份与 Tab 映射 | `src/utils/usageNavigation.ts` | 正向映射、反查、标签同源派生 |
 | 明细筛选契约 | `src/types.ts`（`DetailFilters`、`EMPTY_DETAIL_FILTERS`） | |
 | 统计查询的纯投影（工具/模型排序、快照键） | `src/utils/statsProjections.ts` | hook 与组件共用同一份 |
+| 读一份统计（请求形状、响应校验、回显核对） | `src/utils/readStats.ts` | 五个调用方共用，各自只说明「回显对不上怎么办」 |
+| 设置的读取与保存 | `src/hooks/useSettingsEdits.ts` | 只记改过的字段，保存前重读再叠加；`useSettings` 负责保存之后的提示与连带刷新 |
+| 启动读取、换云端账号、退出登录的先后 | `src/hooks/useCloudLifecycle.ts` | 怎么清由各 hook 自己决定，这里只排次序 |
+| 忙碌、防重复点击与报错 | 单张卡片用 `src/hooks/useBusyAction.ts`；设置页「确认 → 整窗忙碌 → 执行 → 提示」用 `src/hooks/useBusyTask.ts` | 两者的区别是忙碌态归谁：卡片自己，还是整窗共享的 `BusyState` |
+| 可见时才轮询 | `src/hooks/useVisiblePoll.ts` | 固定间隔用 `useVisiblePoll`；要按上次读取时间去重或跨日强制重读，用同文件的 `useVisibleReconcile` |
+| 换范围时留住旧画面 | `src/hooks/useHeldFrame.ts` | 看板与会话页共用；换账号、换设备或读取失败就不留 |
+| 会话页的图表配置与「近 N 天」快选 | `src/utils/behaviorCharts.ts`、`src/utils/behaviorQuickRange.ts` | 组件只取数、记图例选择与下钻 |
+| 时间范围怎么称呼 | `src/utils/rangeDisplay.ts` | 完整名用 `rangeDisplayName`，控件上的短名用 `rangeControlLabel` |
 | 趋势面板的展示语义（口径标签、桶文案、预测叠加层与「为什么没预测」） | `src/utils/trendPresentation.ts` | 组件只负责画；`reportExport` 的判据同层 |
 | 同期变化文案（新增/持平/百分比/基线缺失） | `src/utils/metricChange.ts` | KPI 卡、趋势卡与挂件纯模型共用 |
 | 年热力图的窗口与覆盖率判据 | `src/utils/heatmapWindow.ts` | 画哪一年、哪天算「今天」、覆盖率怎么说；组件只负责画 |
@@ -81,7 +89,7 @@
 | 单文件报告的文档头（doctype/charset/CSP/color-scheme） | `src/utils/reportHtml.ts` | 周期总结与消耗简报共用；CSP 不得有第二份 |
 | 弹层定位（夹视口、上下翻转） | `src/components/anchoredPopover.ts::placeAnchoredPopover` | 对齐方式是参数；帮助气泡与顶栏弹层共用 |
 | 对话框内「可聚焦元素」的定义与 Tab 环绕 | `src/utils/focusTrap.ts`（`FOCUSABLE_SELECTOR`、`focusablesWithin`、`trapTabKey`） | 纯 DOM，组件与 hook 共用；`anchoredPopover` 只是再导出 |
-| 模态框焦点生命周期（初始聚焦 / Escape / 卸载恢复） | `src/hooks/useModalDialogFocus.ts` | 四处逐行重复的骨架收成一份；实体看板、模型导入、显示偏好三个弹窗**有意不并**（见 ADR-ARCH-203） |
+| 模态框焦点生命周期（初始聚焦 / Escape / Tab 环绕 / 关闭后还焦点） | `src/hooks/useModalDialogFocus.ts` | 八个对话框共用，差异只经参数表达（ADR-ARCH-574）；确认框的外壳另用 `src/components/ModalDialogShell.tsx`。模型接入的 `useModalFocus`（背景不可操作、弹层叠放）与原生 `<dialog>` 是另外的策略 |
 | 云端基线可信性判定 | `src/utils/comparisonBaseline.ts` | 单独成文件是为了让导出路径够不到预测模块（导入图不变量） |
 | 契约层的对外导入面 | `src/utils/frontendContracts.ts`（barrel） | 有契约理由的转发层，见 ADR-ARCH-014 |
 | 动效时长与曲线 | `src/styles/tokens.css`（`--motion-*`、`--ease-*`） | 一种状态变化一个时长一条曲线；别处写字面时长会被契约测试拦下。「减少动态效果」由 `src/index.css` 末尾一处统一压到 1ms，组件不各写一份 |
@@ -89,7 +97,7 @@
 | 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |
 | 公历日算术（加减天、月界、自然周从周一开始） | `src/utils/civilDate.ts` | 预测与用量分析共用；`DAY_MS` 也只此一份 |
 | 把异常变成一句话 | `src/utils/errorText.ts` | `errorText` 用兜底句，`errorMessage` 转文本 |
-| 耗时格式化 | `src/utils/format.ts` | 两套已存在的精度规则，见 backlog 待确认 (A) |
+| 耗时格式化 | `src/utils/format.ts` | 两种精度各有用处：网关请求日志用 `formatLatencyDetailed`，其余用 `formatLatency` |
 | 本机存储的可订阅快照 | `src/utils/localStore.ts` | 概览布局/偏好、后续偏好存储共用 |
 | 共享 UI 基础件（分段选择、条形/排行/热力图） | `src/components/kit.tsx` | 生产页与设计页共用 |
 | 品牌图标资源表与「原始名 → 图标」解析 | `src/components/brand/brandIcons.ts` | 两种外观的渲染组件共享这一份数据 |
@@ -113,7 +121,7 @@
 | IPC | `commands/`（声明）与各领域模块里的 `#[tauri::command]` | 命令与它操作的领域状态同处一个模块；**注册统一在 `lib.rs`**；除 `lib.rs` 外谁都不许依赖 `commands`，由 `check:tauri-commands` 双向核对 |
 | 领域 | `scanner/`（含 `other_tools/` 按工具分文件）、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish/`、`budget.rs`、`usage/`、`pricing/`、`cloud_session/`、`cloud_stats/`、`cloud_sync/`、`wallpaper_update/`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs`、`usage_anomaly.rs`（用量异常：每条规则拿近期桶与上一周期中位数比）、`period_report.rs`（周报/月报的**到期判定**，报表本身由前端用同一份 Stats v2 快照生成）、`project_index.rs`（可选的本机项目维度，默认关闭）、`peer_live.rs`（读取对端网关的实时并发状态，供路由动画与 Android 壁纸） | 各自业务规则，不直接处理 UI |
 | 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`device_identity.rs`、`query_snapshot.rs`（把一次查询的结果以只读快照落盘，供明细/导出共用） | 存储、路径、身份 |
-| 共享口径 | `ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`number_format.rs`（token 与美元的显示格式，托盘与壁纸共用，和前端、安卓对同一份样例）、`stable_hash.rs`（FNV-1a、SHA-256 与字节转十六进制：行 id、内容指纹、设备与版本标识）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
+| 共享口径 | `ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`number_format.rs`（界面上的 Token 与预估费用写法，托盘与壁纸共用，和前端、安卓对同一份样例；命令行与 MCP 是另一种写法，在 `machine_report.rs`）、`stable_hash.rs`（FNV-1a、SHA-256 与字节转十六进制：行 id、内容指纹、设备与版本标识）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
 | 共享机制 | `private_app_data.rs`（应用数据文件：路径安全、有界读取、两种原子写，见下）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥，四把锁共用）、`startup_lock.rs`（打开账本前的启动串行锁，避免升级期间第二次启动直接报数据库被占用）、`cloud_rpc.rs`（云端 RPC 的错误类型、有界读、失败归类）、`alert_throttle.rs`（告警一小时窗口与 `retain`）、`alert_state.rs`（三类提醒共用的去重状态与「一轮评估」骨架）、`alert_delivery.rs`（三类提醒共用的投递：系统通知出口与投递策略，通知失败只记日志、webhook 照常转发）、`alert_webhook/`（把提醒发到聊天平台：签名、有界读取、限流）、`app_windows.rs`（窗口标签与「只允许主窗口调用」的唯一判据）、`budget/publish.rs` / `routing_publish.rs`（本机 → 云端的两种小快照发布，各自一份契约）、`peer_wire.rs`（对端网关在磁盘与线上的名字：它是协议，只能有一处拼）、`poisoned_lock.rs`（锁中毒时取里面的数据继续：解毒语义只写一份）、`generation.rs`（延迟动作的世代号：begin 自增并返回、cancel_pending 让已排期的动作失效、owns 比较）、`bounded_http.rs`（带大小上限的 HTTP 响应体读取：先看 Content-Length、再在流式读取里累计，两道检查缺一不可）、`background_thread.rs`（后台线程让出前台）、`app_events.rs`（发给所有窗口的「某类数据变了」）、`blocking_task.rs`（在阻塞线程池跑同步代码并把 JoinError 映射成调用方给的说法） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040/166/177/179） |
 | 外部目录 | `models_dev.rs`（按需拉取模型价格目录，带缓存与超时；只在用户显式搜索时联网） | 外部事实源，失败不得影响本地统计 |
 | 平台适配 | `autostart/`、`autostart.rs`（登录启动的登记与可回滚设置）、`main_window.rs`（主窗口显示、隐藏、启动方式与 macOS 材质）、`tray.rs`（托盘图标与菜单，只公开 `install`）、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
@@ -137,6 +145,7 @@
 | 扫描哪些工具、怎么估价、装没装 | `scanner/catalog.rs` 的 `SCAN_TOOLS` | 在扫描、计价、项目索引里另列工具名 |
 | 「现在属于哪一天、哪个周期」 | `usage/day_start.rs` 的 `DayStart` | 读设置里的小时自己算；有意按日历算的地方显式传 `DayStart::CALENDAR` |
 | 访问用户云端 | `cloud_session/http.rs`：客户端用 `cloud_client_builder`（不跟随重定向），登录后的身份头用 `authorized` | 自己建 `reqwest::Client`、自己拼 `apikey` |
+| 调用云端函数、判断「云端还没部署」 | `cloud_session/http.rs` 的 `rpc_request` 与 `is_function_not_found` | 自己拼 `/rest/v1/rpc/`、自己认错误码 |
 | 网关的地址、凭据头、用量字段、流事件含义 | `gateway/protocol.rs` | 在转发、探测、采样里按协议再判断一次 |
 | 上游流的分行与大小上限 | `gateway/sse.rs` | 各写一份上限 |
 | 取供应商密钥、连上游、抹掉错误里的密钥 | `gateway/upstream.rs` | 在转发与健康探测里各做一遍 |
@@ -153,7 +162,7 @@
 | `quota/mod.rs` | 协调器、`get_*_quota_providers` 命令、`clear_*` 清理入口 |
 | `quota/local_providers.rs` | 三个内置本机来源的描述表：开关、last-good 文件、撤权清理、陈旧动作 |
 | `quota/http.rs` | 一次带密钥的 JSON GET 与失败原因码（余额、公司端点共用） |
-| `quota/tightest.rs` | 最紧的那个额度窗口，托盘与提醒都用它 |
+| `quota/tightest.rs` | 选出最紧的额度窗口：托盘、挂件、命令行与 MCP 用同一条规则 |
 | `quota/envelopes.rs` | 观测 → 信封、失败 → 空信封（三条来源共用） |
 | `quota/persisted_envelope.rs` | last-good 的写入/校验/降级 |
 | `quota/codex_launch.rs` | 找 Codex 可执行文件（PATH / npm / 打包布局 / 可信路径） |
@@ -178,6 +187,8 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 |---|---|
 | `pricing/` | 这条记录值多少钱、价格表现在是什么（内置、用户改价、联网、历史价） |
 | `usage/` | 本机账本怎么读、怎么归并、怎么算成看板 / 明细 / 行为 / 实体；并入的外部用量；导出 |
+| `usage/overlay_row.rs` | 并入统计的一行网关类用量长什么样，行号、会话占位名与工具名怎么写；本机网关、外部账本、别的电脑共享三种来源共用 |
+| `usage/imported_ledger.rs` | 已导入的外部账本在本机的副本：放在哪、怎么写、怎么读成合并用的行；从来源导入与清除在 `usage/external_ledger_import.rs` |
 | `ledger_scan.rs` | 一次完整扫描：入库、清缓存、更新项目索引、找新模型价；手动刷新、命令行、后台三处共用 |
 | `cloud_session/` | 登录、刷新、退出；需要云端的都从这里拿会话凭据 |
 | `cloud_stats/` | 云端总览 / 明细 / 实体的 RPC，与「本机或云端」的统一入口 |
@@ -195,12 +206,13 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 
 | 要加 | 依次改 | 谁会提醒漏了 |
 |---|---|---|
-| 扫描工具 | `scanner/<工具>.rs` 写扫描函数；`scanner/catalog.rs` 加一行；`fixtures/tool-display-names-v1/`、`fixtures/tool-chart-slots-v1/` 登记名字与颜色（安卓 `AuditPresentation.kt` 照抄槽位）；兜底价在 `src-tauri/prices.json` | `scanner/tests/catalog.rs`、三端槽位测试 |
-| 本机额度来源 | 先过 `docs/design/quota-source-compliance.md`；`quota/<来源>.rs` 写适配；`quota/local_providers.rs` 加开关、描述与读取；`settings.rs` 加设置项；前端五个文件：`src/utils/quotaProviders.ts` 加一项，`src/types.ts` 加设置字段，`src/i18n/zh.ts`、`src/i18n/en.ts` 加文案，`src/devMockTauri.ts` 加示例数据；新原因码登记契约并在 `src/utils/quotaDisplay.ts` 配文案 | `tsc`（表写不全就编不过）、`state-files.md` 清单、原因码判据、`AppSettings` 字段一致测试 |
-| 可接管的 Agent | `gateway/agents/<名字>.rs` 写配置位置、受管键与客户端自称；`gateway/agents.rs` 的 `AGENTS` 加一行；`src/features/gateway/agents.ts` 的 `SUPPORTED_AGENTS` 加一行，图标进 `src/assets/brand/`；读了新环境变量就登记 `environment.md` | 网关 Agent 测试、环境变量清单 |
-| 统计指标 | 契约 `dashboard-stats-v2.md`；`usage/stats_rows.rs` 与 `usage/stats.rs`；Supabase 迁移与 `cloud_stats/response.rs`；`src/types.ts` 与 `src/utils/contracts/statsQuery.ts`；安卓 `StatsContracts.kt`、`Models.kt`；`fixtures/dashboard-stats-v2/` | `check:gates`、各端契约夹具 |
-| 设置项 | `src-tauri/src/settings.rs`（字段、默认值、清洗）；`src/types.ts`（类型、默认值）；`src/hooks/useSettings.ts` 合并规则；设置分区组件与 `src/utils/settingsNavigation.ts` 检索词；`src/devMockTauri.ts` | `AppSettings` 字段一致测试 |
-| 安卓页面 | 云端读取放根包或同类领域包；状态进 `coordinator/`；界面新建 `ui/<页面>/`，共用控件进 `ui/controls`；入口在 `ui/navigation/V2NavigationModels.kt` 与 `ui/LedgerDashboardV2Screen.kt`；中英 `strings.xml`；截图预览 | 包环、资源成对、文案与截图门禁 |
+| 扫描工具 | 三个 Rust 文件：`scanner/<工具>.rs` 写扫描函数、`scanner/mod.rs` 声明、`scanner/catalog.rs` 加一行。两份共享表：`fixtures/tool-display-names-v1/names.json`、`fixtures/tool-chart-slots-v1/slots.json`；安卓 `AuditPresentation.kt` 照抄槽位。新的兜底价加在 `src-tauri/prices.json`；要按项目统计再在 `project_index/sources.rs` 写怎么找工作目录。`README.md` 的来源表 | `scanner/tests/catalog.rs`、`scanner/fuzz_tests/catalog_rows.rs`（要补假数据）、三端槽位测试 |
+| 本机额度来源 | 先过 `docs/design/quota-source-compliance.md`。Rust 五个文件：`quota/<来源>.rs` 写适配；`quota/mod.rs` 声明、编号与 last-good 文件名；`quota/local_providers.rs` 加描述；`quota/detect.rs` 写怎么算装了；`settings.rs` 加开关。前端六个文件：`src/utils/quotaProviders.ts` 加一项，`src/types.ts` 加设置字段，`src/i18n/zh.ts`、`src/i18n/en.ts` 加文案，`src/devMockTauri.ts` 加示例数据，`src/components/settings/QuotaSection.tsx` 的「删除云端快照」名单。短名：`fixtures/quota-display-v1/cases.json`、`extensions/vscode/src/view.js`、安卓 `QuotaLabels.kt` 与 `LedgerQuotaLogic.kt`（次序）。设置默认值进 `fixtures/settings-defaults-v1/`，缓存文件登记 `state-files.md`。新原因码登记契约、在 `src/utils/quotaDisplay.ts` 配文案；要上云再加 `quota_sync_state/validation.rs` 与一份迁移。来源要手动读取就多一个命令，见下一行 | `tsc`（表写不全编不过）、`state-files.md` 清单、原因码判据、`AppSettings` 字段一致测试；「删除云端快照」名单与安卓次序没有测试提醒 |
+| Tauri 命令 | 写在拥有它的领域模块；登记 `lib.rs` 的 `generate_handler!`、`src-tauri/build.rs`、`src-tauri/capabilities/`；`src/devMockTauri.ts` 加分支 | `check:tauri-commands`、命令登记判据 |
+| 可接管的 Agent | `gateway/agents/<名字>.rs` 写配置位置、受管键与客户端自称；`gateway/agents.rs` 声明并加进 `AGENTS`；`src/features/gateway/agents.ts` 的 `SUPPORTED_AGENTS` 加一行；`src/features/gateway/devMock.ts` 加示例路径。有图标：SVG 放 `src/assets/brand/icons/`，名字加进 `src/components/brand/brandIcons.ts`。网关里的名字与扫描工具名不同，再改 `usage/overlay_row.rs` 与 `src/features/gateway/helpers.ts` 两处换名。读了新环境变量就登记 `environment.md` | 网关 Agent 测试、环境变量清单 |
+| 统计指标 | 契约 `dashboard-stats-v2.md`。本机：`usage/stats_rows.rs` 与 `usage/stats.rs`，明细与实体看板也要显示时再加 `usage/details.rs`、`usage/entity.rs`。云端：一份迁移与 `cloud_stats/response.rs`。前端：`src/types.ts` 与 `src/utils/contracts/statsQuery.ts`。安卓：`StatsContracts.kt`（声明）、`Models.kt`（编解码，缓存也用它）。样本：`fixtures/dashboard-stats-v2/` | `check:gates`、各端契约夹具 |
+| 设置项 | `src-tauri/src/settings.rs` 四处：字段、默认值、清洗、`merge_changed_field!`；`fixtures/settings-defaults-v1/defaults.json`；`src/types.ts`（类型、默认值）；设置分区组件；`src/i18n/zh.ts`、`src/i18n/en.ts`；`src/utils/settingsNavigation.ts` 检索词。前端不用写合并规则，`useSettingsEdits` 对所有字段一视同仁 | `AppSettings` 字段一致测试、默认值样本；漏写 `merge_changed_field!` 时界面改了却存不住 |
+| 安卓页面 | 云端读取的 RPC 加在 `SupabaseGateway.kt`，解析放 `<领域>/`；界面新建 `ui/<页面>/`，一个 `…Feed.kt` 管读取与重试，一个 `V2…Section.kt` 只画，共用控件进 `ui/controls`；接进 `ui/LedgerDashboardV2Screen.kt`，是新的一级或二级入口才改 `ui/navigation/V2NavigationModels.kt`；中英 `strings.xml`；截图用例放 `screenshotTest`，示例数据放 `debug` | 包环、资源成对、文案与截图门禁 |
 
 ## 5. 跨端契约的所有权
 
@@ -218,6 +230,9 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 审计过一件容易埋雷的事：31 份迁移里**每个函数名只有一种参数签名**——没有出现
 「`create or replace function f(int)` 改成 `f(bigint)` 后变成两个重载、旧的还留着」那类堆积。
 改签名时必须显式 `drop function` 旧的，否则会悄悄多出一个重载。
+
+**数据库回归有哪些**：`scripts/supabase-regressions.mjs` 是唯一清单，本机门禁与发布门禁按它跑。新增 `supabase/tests/*.sql`
+必须登记进去，或写进豁免并说明原因。
 
 **改动规则**：任何字段新增都必须同时改契约文档 + 三个消费端 + 契约测试；跨端契约改动
 由 `scripts/check-required-gates.mjs` 强制跑 `typecheck` / `test:frontend` / `test:unit`。
@@ -321,7 +336,7 @@ node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹�
 
 | 类别 | 拦什么 |
 |---|---|
-| 分层与依赖 | 跨层反向依赖、模块依赖环、Rust 顶层模块环、Rust 子模块环（存量名单只许缩小）、安卓包环、`src/utils/**` 引入 React、`src/hooks/**` 依赖组件 |
+| 分层与依赖 | 跨层反向依赖、模块依赖环、Rust 顶层模块环、Rust 子模块环（存量名单只许缩小）、安卓包环、`src/hooks/**` 依赖组件 |
 | 单一主人 | `PLACEMENT_RULES` 一张表：某种写法只许出现在列出的文件里；注释、测试不算，名单过期也报。加一条只需加一行和一份正反样本 |
 | 泄漏 | 除 `main.tsx` 外引用开发 mock |
 | 测试质量 | 测试里 `x.slice(x.indexOf(...))` 这类无锚点定位；每条判据的测试必须**构造违规样本**（只跑真实仓库不算） |
