@@ -2809,7 +2809,7 @@ fn provider_revocation_preserves_cloud_binding_without_delete_intent() {
 
     settings::save_settings_file(&app, &previous).expect("save authorized settings");
     let managed = Arc::new(Mutex::new(previous));
-    let (_, saved) = crate::commands::persist_general_settings_change(&app, &managed, current)
+    let (_, saved) = settings::persist_general_settings_change(&app, &managed, current)
         .expect("provider revocation is local-only");
     assert!(!saved.quota_codex_local_enabled);
     let restarted = QuotaSyncCoordinator::default();

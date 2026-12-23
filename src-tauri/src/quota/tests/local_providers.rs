@@ -31,7 +31,15 @@ fn clearing_removes_only_the_files_of_revoked_sources() {
             atomic_write_private(&root, file_name, b"{}").expect("write snapshot");
         }
         let [codex, statusline, native, antigravity, fallback] = switches;
-        clear_disabled_provider_data(&root, codex, statusline, native, antigravity, fallback);
+        let settings = crate::settings::AppSettings {
+            quota_codex_local_enabled: codex,
+            quota_claude_statusline_enabled: statusline,
+            quota_claude_codexbar_enabled: native,
+            quota_antigravity_local_enabled: antigravity,
+            quota_antigravity_codexbar_enabled: fallback,
+            ..Default::default()
+        };
+        clear_disabled_provider_data(&root, &settings);
         assert_eq!(
             FILES.map(|file_name| root.join(file_name).exists()),
             kept,

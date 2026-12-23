@@ -4053,11 +4053,13 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   const macosConfig = JSON.parse(
     readSource(path.join(process.cwd(), 'src-tauri', 'tauri.macos.conf.json')),
   );
-  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+  const nativeSource = ['lib.rs', 'main_window.rs', 'tray.rs']
+    .map((file) => readSource(path.join(process.cwd(), 'src-tauri', 'src', file)))
+    .join('\n');
   assert.equal(baseConfig.app.windows[0].visible, false);
   assert.equal(macosConfig.app.windows[0].visible, false);
   assert.ok(macosConfig.app.windows[0].minWidth <= 1024, 'macOS minimum width must preserve the audited 1024px responsive state');
-  assert.match(nativeSource, /if start_minimized \{[\s\S]*?hide_main_window_to_tray\(app\.handle\(\), &tray_state_for_setup\);[\s\S]*?\} else \{[\s\S]*?show_main_window_from_tray\(app\.handle\(\), &tray_state_for_setup\);/);
+  assert.match(nativeSource, /if start_minimized \{[\s\S]*?hide_main_window_to_tray\(app\.handle\(\)\);[\s\S]*?\} else \{[\s\S]*?show_main_window_from_tray\(app\.handle\(\)\);/);
   // T10.105a：托盘单击弹出挂件，菜单仍保留“显示窗口”作为主窗口恢复入口，并与退出隔开。
   assert.match(nativeSource, /TrayIconBuilder::with_id\(widget_window::TRAY_ID\)/);
   assert.match(nativeSource, /tooltip\("TokenLedger · 悬停或单击查看托盘挂件 · 菜单显示窗口或退出"\)/);
@@ -4069,7 +4071,7 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   assert.match(samplingSource, /fn stop_from_tray\([^\n]+\{\s*if let Err\(error\) = self\.configure\(SamplingInput::default\(\)\)/, 'tray sampling stop must use the default stop-and-delete action');
   assert.match(nativeSource, /TrayIconEvent::Click \{[\s\S]*?MouseButtonState::Up,[\s\S]*?widget_window::toggle_on_main_thread\(/);
   assert.match(nativeSource, /TrayIconEvent::DoubleClick \{[\s\S]*?widget_window::dismiss_on_main_thread\([\s\S]*?show_main_window_from_tray\(/);
-  assert.match(nativeSource, /else if should_hide_widget_window_on_close\(window\.label\(\)\) \{[\s\S]*?api\.prevent_close\(\);[\s\S]*?widget_window::release_pin\([\s\S]*?window\.hide\(\)/);
+  assert.match(nativeSource, /else if widget_window::should_hide_widget_window_on_close\(window\.label\(\)\) \{[\s\S]*?api\.prevent_close\(\);[\s\S]*?widget_window::release_pin\([\s\S]*?window\.hide\(\)/);
   // T10.110：指向托盘临时显示（受 tray_hover_widget_enabled 控制）、离开后延时收起、单击钉住；
   // 托盘菜单勾选项“桌面小组件”与设置页开关同源；桌面小组件关闭/拖动分别回写开关与位置。
   assert.match(nativeSource, /TrayIconEvent::Enter \{[\s\S]*?tray_hover_widget_enabled[\s\S]*?widget_window::on_tray_enter\(/);
@@ -6298,7 +6300,7 @@ test('两块桌面挂件有唯一的名字，侧栏不再重复托盘的点击�
     path.join(process.cwd(), 'src', 'components', 'settings', 'WidgetSection.tsx'));
   const scanSection = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'ScanStartupSection.tsx'));
-  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'tray.rs'));
 
   // 侧栏那个按钮只调 show_widget_window，与单击托盘图标完全等价，且方向是反的：
   // 挂件的用处是主窗口没开时扫一眼，从开着的主窗口里召唤它没有意义。
@@ -6411,7 +6413,7 @@ test('两块挂件各存一份内容配置，取值与 Rust 侧的闭合集合�
 test('托盘悬停要先停留才弹出，停留时长两端同源', () => {
   const settingsRs = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'settings.rs'));
   const widgetRs = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'widget_window.rs'));
-  const libRs = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+  const trayRs = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'tray.rs'));
   const types = readSource(path.join(process.cwd(), 'src', 'types.ts'));
   const widgetSection = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'WidgetSection.tsx'));
@@ -6428,7 +6430,7 @@ test('托盘悬停要先停留才弹出，停留时长两端同源', () => {
   assert.ok(settingsRs.includes('pub const DEFAULT_TRAY_HOVER_DELAY_MS: u64 = 450;'));
   assert.ok(settingsRs.includes('pub const TRAY_HOVER_DELAY_MAX_MS: u64 = 2000;'));
   assert.ok(settingsRs.includes('merge_changed_field!(tray_hover_delay_ms);'));
-  assert.ok(libRs.includes('.unwrap_or((true, settings::DEFAULT_TRAY_HOVER_DELAY_MS));'));
+  assert.ok(trayRs.includes('.unwrap_or((true, settings::DEFAULT_TRAY_HOVER_DELAY_MS));'));
   assert.equal(DEFAULT_TRAY_HOVER_DELAY_MS, 450);
   assert.equal(TRAY_HOVER_DELAY_MAX_MS, 2000);
   assert.ok(types.includes('tray_hover_delay_ms: 450,'));

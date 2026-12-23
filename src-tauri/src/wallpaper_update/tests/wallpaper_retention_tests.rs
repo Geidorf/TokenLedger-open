@@ -17,14 +17,11 @@ use crate::cloud_session::{
 use crate::cloud_stats::{
     classify_cloud_rpc_failure, comparison_legacy_rpc_payload, dashboard_legacy_rpc_payload,
     details_legacy_rpc_payload, details_v2_rpc_payload, entity_legacy_rpc_payload,
-    entity_v2_rpc_payload, get_cloud_stats_for_query_impl, post_process_cloud_stats,
-    query_v2_rpc_payload, resolve_cloud_dashboard_v2_result, resolve_cloud_details_v2_result,
+    entity_v2_rpc_payload, get_cloud_stats_for_query_impl, get_entity_dashboard_for_scope,
+    get_usage_details_for_scope, post_process_cloud_stats, query_v2_rpc_payload,
+    resolve_cloud_dashboard_v2_result, resolve_cloud_details_v2_result,
     resolve_cloud_entity_v2_result, CloudDetailsRequest, CloudRpcContext, CloudRpcFailure,
     CloudRpcFailureKind, RPC_DASHBOARD_STATS_V2, RPC_ENTITY_DASHBOARD_V2, RPC_USAGE_DETAILS_V2,
-};
-use crate::commands::{
-    get_entity_dashboard_for_scope, get_usage_details_for_scope, should_show_dynamic_wallpaper,
-    wallpaper_settings_changed,
 };
 use crate::settings::AppSettings;
 use crate::stats_query::{EntityKind, EntitySelectorInput, NormalizedEntitySelector};
@@ -263,7 +260,7 @@ fn legacy_wallpaper_choices_cannot_reach_native_side_effects_before_consent() {
     };
     settings::save_settings_file(&app, &settings).unwrap();
 
-    assert!(!should_show_dynamic_wallpaper(&settings));
+    assert!(!settings.shows_dynamic_wallpaper());
     let error = perform_wallpaper_update(&app, "desktop").unwrap_err();
     assert!(error.contains("authorization"));
     assert!(!root.join("wallpapers").exists());
@@ -278,7 +275,7 @@ fn confirmed_dynamic_wallpaper_choice_keeps_the_existing_native_path() {
         wallpaper_dynamic_bg_enabled: true,
         ..Default::default()
     };
-    assert!(should_show_dynamic_wallpaper(&settings));
+    assert!(settings.shows_dynamic_wallpaper());
 }
 
 #[test]
@@ -288,7 +285,7 @@ fn static_wallpaper_choice_never_requests_dynamic_window() {
         wallpaper_dynamic_bg_enabled: false,
         ..Default::default()
     };
-    assert!(!should_show_dynamic_wallpaper(&settings));
+    assert!(!settings.shows_dynamic_wallpaper());
 }
 
 #[cfg(target_os = "macos")]
@@ -317,7 +314,7 @@ fn unrelated_setting_save_does_not_reapply_wallpaper() {
     };
     let mut current = previous.clone();
     current.scan_interval_secs += 60;
-    assert!(!wallpaper_settings_changed(&previous, &current));
+    assert!(!current.wallpaper_changed_from(&previous));
 }
 
 #[test]
@@ -328,7 +325,7 @@ fn wallpaper_mode_change_requires_native_reconciliation() {
     };
     let mut current = previous.clone();
     current.wallpaper_dynamic_bg_enabled = true;
-    assert!(wallpaper_settings_changed(&previous, &current));
+    assert!(current.wallpaper_changed_from(&previous));
 }
 
 #[test]

@@ -1,22 +1,18 @@
-use std::fs;
-use std::path::{Path, PathBuf};
 #[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::app_events::emit_app_event;
 use crate::app_paths::AppContext;
 use crate::budget;
 use crate::cloud_session::{
-    best_effort_remote_logout, cloud_session_coordinator, get_cloud_config_impl,
-    get_cloud_status_impl, load_cloud_config_file_for_sign_out, merge_supabase_sign_out_result,
-    save_cloud_config_impl, supabase_sign_in_impl, supabase_sign_up_impl, AuthRequest, CloudConfig,
+    get_cloud_config_impl, get_cloud_status_impl, save_cloud_config_impl, supabase_sign_in_impl,
+    supabase_sign_up_impl, AuthRequest, CloudConfig,
 };
 use crate::cloud_stats::{
-    get_cached_stats_query_impl, get_cloud_entity_dashboard_impl, get_cloud_usage_details_impl,
+    get_cached_stats_query_impl, get_entity_dashboard_for_scope, get_usage_details_for_scope,
 };
 use crate::cloud_sync::{background_sync_to_supabase_impl, sync_to_supabase_impl};
 use crate::device_identity::local_machine_id;
@@ -24,19 +20,17 @@ use crate::pricing::{
     dismiss_price_migration_notice_impl, get_price_migration_notice_impl, get_prices_impl,
     reset_prices_impl, save_prices_for_editor, PriceMigrationNoticeView,
 };
+use crate::quota::claude_setup;
 use crate::scanner;
+use crate::settings;
 use crate::usage::{
     export_db_csv_impl, export_usage_csv_impl, get_db_info_impl, get_local_behavior_analysis_impl,
-    get_local_entity_dashboard_impl, get_usage_details_impl, EntityDashboardQuery, LocalStatsQuery,
-    StatsScope, UsageDetailsQuery,
+    EntityDashboardQuery, LocalStatsQuery, UsageDetailsQuery,
 };
 use crate::wallpaper_update::{cleanup_history_files_strict, perform_wallpaper_update};
-use crate::{cache, ledger_scan};
+use crate::{account_sign_out, ledger_maintenance, ledger_scan};
 
 pub mod alert_webhooks;
-pub mod gateway_request_log;
-mod maintenance;
-pub(crate) use maintenance::*;
 
 #[cfg(target_os = "windows")]
 static EVENT_LOCKSCREEN_REFRESH_PENDING: AtomicBool = AtomicBool::new(false);
@@ -57,148 +51,17 @@ pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-fn quote_statusline_executable(path: &Path) -> String {
-    #[cfg(windows)]
-    {
-        format!("\"{}\"", path.to_string_lossy().replace('%', "%%"))
-    }
-    #[cfg(not(windows))]
-    {
-        format!("'{}'", path.to_string_lossy().replace('\'', "'\"'\"'"))
-    }
-}
-
-fn statusline_settings_command(path: &Path) -> Result<String, String> {
-    let shell_command = format!("{} --claude-statusline", quote_statusline_executable(path));
-    let json_value = serde_json::to_string(&shell_command)
-        .map_err(|_| "Unable to encode the Claude status-line command.".to_string())?;
-    Ok(format!("\"command\": {json_value}"))
-}
-
-/// 完整可粘贴的 `statusLine` 对象。
-///
-/// 此前设置页只给 `"command": …` 这一行**片段**，既没有外层 `statusLine` 对象也
-/// 没有 `"type"`，用户复制过去无法直接使用——这是「两个开关都开了却一直读不到
-/// 额度」的直接原因之一。
-fn statusline_settings_block(path: &Path) -> Result<String, String> {
-    let shell_command = format!("{} --claude-statusline", quote_statusline_executable(path));
-    let block = serde_json::json!({
-        "statusLine": { "type": "command", "command": shell_command }
-    });
-    serde_json::to_string_pretty(&block)
-        .map_err(|_| "Unable to encode the Claude status-line settings block.".to_string())
-}
-
-/// Claude Code 全局设置文件路径。两个平台都是 `~/.claude/settings.json`，但要把
-/// 真实展开后的绝对路径显示给用户，而不是让他自己猜 `~` 在哪。设置了
-/// `CLAUDE_CONFIG_DIR` 时以它为准（GUI 进程只能看到自己继承到的环境变量）。
-fn claude_settings_file_path() -> Option<PathBuf> {
-    claude_settings_path_from(std::env::var_os("CLAUDE_CONFIG_DIR"), dirs::home_dir())
-}
-
-fn claude_settings_path_from(
-    config_dir: Option<std::ffi::OsString>,
-    home: Option<PathBuf>,
-) -> Option<PathBuf> {
-    if let Some(dir) = config_dir.filter(|dir| !dir.is_empty()) {
-        let text = dir.to_string_lossy();
-        let expanded = match (text.strip_prefix("~/"), home.as_ref()) {
-            (Some(rest), Some(home)) => Some(home.join(rest)),
-            _ => Some(PathBuf::from(&dir)).filter(|path| path.is_absolute()),
-        };
-        if let Some(dir) = expanded {
-            return Some(dir.join("settings.json"));
-        }
-    }
-    home.map(|home| home.join(".claude").join("settings.json"))
-}
-
-fn claude_helper_command() -> Result<String, String> {
-    let executable =
-        std::env::current_exe().map_err(|_| "无法确定 TokenLedger 可执行文件路径。".to_string())?;
-    Ok(format!(
-        "{} --claude-statusline",
-        quote_statusline_executable(&executable)
-    ))
-}
-
-fn required_claude_settings_path() -> Result<PathBuf, String> {
-    claude_settings_file_path()
-        .ok_or_else(|| "找不到用户主目录，无法定位 Claude Code 配置。".to_string())
-}
-
-/// 读取 Claude Code 设置，判断 statusLine 是否已经指向本应用。
-///
-/// 只解析出一个布尔值，不保留、不回传文件里的任何其他内容。
-fn statusline_is_wired(path: &Path) -> bool {
-    let Ok(text) = fs::read_to_string(path) else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&text) else {
-        return false;
-    };
-    value
-        .get("statusLine")
-        .and_then(|status_line| status_line.get("command"))
-        .and_then(Value::as_str)
-        .is_some_and(|command| command.contains("--claude-statusline"))
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClaudeQuotaSetup {
-    /// 完整的 `statusLine` 对象，可直接合并进设置文件。
-    settings_block: String,
-    /// 兼容旧界面的单行 `"command": …` 片段。
-    command_property: String,
-    /// Claude Code 设置文件的绝对路径；解析不出主目录时为空。
-    settings_path: String,
-    /// statusLine 是否已经指向本应用——没接上时界面要直说，而不是干等。
-    status_line_wired: bool,
-    /// TokenLedger 是否已经收到过至少一次快照。
-    snapshot_present: bool,
-    /// 内置 `/usage` 探针实际会依次尝试的 CLI。为空即本机找不到 Claude CLI。
-    cli_candidates: Vec<String>,
-    /// 一键接入留下的备份；为空即没有可恢复的写入。
-    backup: Option<crate::gateway::AgentBackupView>,
-    /// 是否有原 status line 由 helper 继续执行。
-    chain_present: bool,
-}
-
 #[tauri::command]
 pub fn get_claude_quota_setup(
     app_state: tauri::State<'_, Arc<AppContext>>,
-) -> Result<ClaudeQuotaSetup, String> {
-    let executable =
-        std::env::current_exe().map_err(|_| "Unable to resolve the TokenLedger executable.")?;
-    let settings_path = claude_settings_file_path();
-    let app_data_dir = app_state.inner().app_data_dir();
-    Ok(ClaudeQuotaSetup {
-        settings_block: statusline_settings_block(&executable)?,
-        command_property: statusline_settings_command(&executable)?,
-        status_line_wired: settings_path.as_deref().is_some_and(statusline_is_wired),
-        backup: settings_path
-            .as_deref()
-            .and_then(|path| crate::quota::claude_setup::backup(path, app_data_dir)),
-        chain_present: crate::quota::claude_setup::chain_present(app_data_dir),
-        settings_path: settings_path
-            .map(|path: PathBuf| path.to_string_lossy().to_string())
-            .unwrap_or_default(),
-        snapshot_present: app_state
-            .inner()
-            .app_data_dir()
-            .join("claude_statusline_quota.json")
-            .is_file(),
-        cli_candidates: crate::quota::claude_cli_candidate_paths(),
-    })
+) -> Result<claude_setup::ClaudeQuotaSetup, String> {
+    claude_setup::quota_setup(app_state.inner().app_data_dir())
 }
 
 /// 设置页打开时的本机来源检测：只看路径元数据，不启动进程、不读凭据。
 #[tauri::command]
 pub fn detect_quota_sources() -> Vec<crate::quota::detect::QuotaSourceDetection> {
-    let claude_config_dir = claude_settings_file_path()
-        .and_then(|path| path.parent().map(std::path::Path::to_path_buf));
-    crate::quota::detect::detect_local_quota_sources(claude_config_dir.as_deref())
+    crate::quota::detect::detect_local_quota_sources(claude_setup::claude_config_dir().as_deref())
 }
 
 /// 「供应商」页里的每个供应商能否读官方余额、是否已开启；只读元数据，不读钥匙串。
@@ -242,13 +105,8 @@ pub fn set_quota_experimental_plan(
 
 /// 预览一键接入要对 Claude Code `settings.json` 做的改动（只含 `statusLine`）。
 #[tauri::command]
-pub fn preview_claude_statusline_setup(
-) -> Result<crate::quota::claude_setup::ClaudeStatuslinePreview, String> {
-    crate::quota::claude_setup::preview(
-        &required_claude_settings_path()?,
-        &claude_helper_command()?,
-        dirs::home_dir().as_deref(),
-    )
+pub fn preview_claude_statusline_setup() -> Result<claude_setup::ClaudeStatuslinePreview, String> {
+    claude_setup::preview_this_app()
 }
 
 /// 按预览时的版本写入；预览之后文件被外部改过就拒绝。
@@ -256,17 +114,8 @@ pub fn preview_claude_statusline_setup(
 pub fn apply_claude_statusline_setup(
     app_state: tauri::State<'_, Arc<AppContext>>,
     expected_version: String,
-) -> Result<crate::quota::claude_setup::ClaudeStatuslineApplyResult, String> {
-    let app = app_state.inner();
-    if !settings::load_settings(app).quota_claude_statusline_enabled {
-        return Err("请先打开「读取 Claude 额度」，再一键接入。".to_string());
-    }
-    crate::quota::claude_setup::apply(
-        &required_claude_settings_path()?,
-        app.app_data_dir(),
-        &claude_helper_command()?,
-        &expected_version,
-    )
+) -> Result<claude_setup::ClaudeStatuslineApplyResult, String> {
+    claude_setup::apply_this_app(app_state.inner(), &expected_version)
 }
 
 /// 写回接入前的 `settings.json`；接入后文件被改过时需要 `force`。
@@ -274,19 +123,15 @@ pub fn apply_claude_statusline_setup(
 pub fn restore_claude_statusline_setup(
     app_state: tauri::State<'_, Arc<AppContext>>,
     force: bool,
-) -> Result<crate::quota::claude_setup::ClaudeStatuslineRestoreResult, String> {
-    crate::quota::claude_setup::restore(
-        &required_claude_settings_path()?,
-        app_state.inner().app_data_dir(),
-        force,
-    )
+) -> Result<claude_setup::ClaudeStatuslineRestoreResult, String> {
+    claude_setup::restore_this_app(app_state.inner().app_data_dir(), force)
 }
 
 #[tauri::command]
 pub fn get_settings(
     state: tauri::State<'_, Arc<AppContext>>,
 ) -> Result<crate::settings::AppSettings, String> {
-    get_settings_impl(state.inner())
+    Ok(settings::load_settings(state.inner()))
 }
 
 #[tauri::command]
@@ -327,15 +172,8 @@ pub async fn save_settings(
     settings: crate::settings::AppSettings,
 ) -> Result<Value, String> {
     let (previous, settings) =
-        persist_general_settings_change(state.inner(), settings_state.inner(), settings)?;
-    crate::quota::clear_disabled_provider_data(
-        state.app_data_dir(),
-        settings.quota_codex_local_enabled,
-        settings.quota_claude_statusline_enabled,
-        settings.quota_claude_codexbar_enabled,
-        settings.quota_antigravity_local_enabled,
-        settings.quota_antigravity_codexbar_enabled,
-    );
+        settings::persist_general_settings_change(state.inner(), settings_state.inner(), settings)?;
+    crate::quota::clear_disabled_provider_data(state.app_data_dir(), &settings);
 
     let settings = settings::load_settings(state.inner());
     // 桌面小组件随设置页开关即时创建/移除（T10.110）。
@@ -348,24 +186,24 @@ pub async fn save_settings(
     }
 
     #[cfg(target_os = "macos")]
-    let wallpaper_changed = wallpaper_settings_changed(&previous, &settings);
+    let wallpaper_changed = settings.wallpaper_changed_from(&previous);
     #[cfg(target_os = "macos")]
     let wallpaper_warning = if wallpaper_changed {
         let app_ctx = state.inner().clone();
         let app_handle_for_wallpaper = app_handle.clone();
         let settings_for_wallpaper = settings.clone();
         match tauri::async_runtime::spawn_blocking(move || {
-            if should_show_dynamic_wallpaper(&settings_for_wallpaper) {
-                crate::macos_wallpaper_window::show_wallpaper_window(&app_handle_for_wallpaper)
-            } else {
-                crate::macos_wallpaper_window::hide_wallpaper_window(&app_handle_for_wallpaper)?;
-                if settings_for_wallpaper.wallpaper_automation_authorized()
-                    && settings_for_wallpaper.wallpaper_desktop_enabled
-                {
-                    perform_wallpaper_update(&app_ctx, "desktop")?;
-                }
-                Ok(())
+            crate::macos_wallpaper_window::apply_settings(
+                &app_handle_for_wallpaper,
+                &settings_for_wallpaper,
+            )?;
+            if !settings_for_wallpaper.shows_dynamic_wallpaper()
+                && settings_for_wallpaper.wallpaper_automation_authorized()
+                && settings_for_wallpaper.wallpaper_desktop_enabled
+            {
+                perform_wallpaper_update(&app_ctx, "desktop")?;
             }
+            Ok::<(), String>(())
         })
         .await
         {
@@ -391,39 +229,6 @@ pub async fn save_settings(
         "quotaCleanupPending": false,
         "wallpaperWarning": wallpaper_warning
     }))
-}
-
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn should_show_dynamic_wallpaper(settings: &AppSettings) -> bool {
-    settings.wallpaper_automation_authorized()
-        && settings.wallpaper_desktop_enabled
-        && settings.wallpaper_dynamic_bg_enabled
-}
-
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn wallpaper_settings_changed(previous: &AppSettings, current: &AppSettings) -> bool {
-    previous.wallpaper_consent_version != current.wallpaper_consent_version
-        || previous.wallpaper_desktop_enabled != current.wallpaper_desktop_enabled
-        || previous.wallpaper_dynamic_bg_enabled != current.wallpaper_dynamic_bg_enabled
-        || previous.wallpaper_use_cloud != current.wallpaper_use_cloud
-        || previous.wallpaper_device_filter != current.wallpaper_device_filter
-}
-
-pub(crate) fn persist_general_settings_change(
-    app: &AppContext,
-    settings_state: &Arc<Mutex<crate::settings::AppSettings>>,
-    incoming: crate::settings::AppSettings,
-) -> Result<(crate::settings::AppSettings, crate::settings::AppSettings), String> {
-    let mut guard = settings_state
-        .lock()
-        .map_err(|_| "settings state lock poisoned".to_string())?;
-    let previous = guard.clone();
-    let candidate = incoming.sanitized();
-    // The settings module serializes this whole-file RMW with the dedicated
-    // quota-sync toggle, preserving the latest authoritative opt-in.
-    let next = settings::save_general_settings_preserving_quota_sync(app, &previous, candidate)?;
-    *guard = next.clone();
-    Ok((previous, next))
 }
 
 #[tauri::command]
@@ -508,11 +313,6 @@ pub fn set_price_table_auto_update(
     crate::pricing::feed::set_auto_update(state.inner().app_data_dir(), enabled)
 }
 
-/// Starts the daily online price table check (`price_feed`).
-pub fn start_price_table_updates(app: Arc<AppContext>, handle: tauri::AppHandle) {
-    crate::pricing::feed::start_scheduler(app, handle);
-}
-
 #[tauri::command]
 pub fn dismiss_price_migration_notice(
     state: tauri::State<'_, Arc<AppContext>>,
@@ -556,15 +356,17 @@ pub async fn cleanup_db(
     before_date: String,
 ) -> Result<Value, String> {
     let app = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || cleanup_db_impl(&app, before_date))
-        .await
-        .map_err(|error| format!("cleanup_db task panicked: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        ledger_maintenance::cleanup_db_impl(&app, before_date)
+    })
+    .await
+    .map_err(|error| format!("cleanup_db task panicked: {error}"))?
 }
 
 #[tauri::command]
 pub async fn reclaim_db_space(state: tauri::State<'_, Arc<AppContext>>) -> Result<Value, String> {
     let app = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || reclaim_db_space_impl(&app))
+    tauri::async_runtime::spawn_blocking(move || ledger_maintenance::reclaim_db_space_impl(&app))
         .await
         .map_err(|error| format!("reclaim_db_space task panicked: {error}"))?
 }
@@ -595,7 +397,7 @@ pub fn detect_scan_agents() -> Vec<scanner::DetectedScanAgent> {
 #[tauri::command]
 pub async fn reset_local_sync(state: tauri::State<'_, Arc<AppContext>>) -> Result<Value, String> {
     let app = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || reset_local_sync_impl(&app))
+    tauri::async_runtime::spawn_blocking(move || ledger_maintenance::reset_local_sync_impl(&app))
         .await
         .map_err(|error| format!("reset_local_sync task panicked: {error}"))?
 }
@@ -668,26 +470,6 @@ pub async fn get_usage_details(
     get_usage_details_for_scope(app, query).await
 }
 
-/// T10.185 review P2-1/FI-1: the scope dispatch used to live inline in the
-/// `#[tauri::command]` function, which cannot be called directly from a unit
-/// test (there is no ergonomic way to construct a `tauri::State` outside a
-/// running app). Extracted so a regression — re-adding a client-side
-/// `custom` rejection ahead of the cloud dispatch — is caught by a test that
-/// calls this function directly.
-pub(crate) async fn get_usage_details_for_scope(
-    app: Arc<AppContext>,
-    query: UsageDetailsQuery,
-) -> Result<Value, String> {
-    match StatsScope::parse(query.scope.as_deref())? {
-        StatsScope::Local => {
-            tauri::async_runtime::spawn_blocking(move || get_usage_details_impl(&app, query))
-                .await
-                .map_err(|error| format!("local usage details task panicked: {error}"))?
-        }
-        StatsScope::Cloud => get_cloud_usage_details_impl(&app, query).await,
-    }
-}
-
 /// `projects` 是行为契约 v1.2 新增的可选顶层参数（项目筛选）；只发 `query` 的旧客户端
 /// 照旧得到完整区间聚合。
 #[tauri::command]
@@ -713,23 +495,6 @@ pub async fn get_entity_dashboard(
     get_entity_dashboard_for_scope(app, query).await
 }
 
-/// T10.185 review P2-1/FI-1: see `get_usage_details_for_scope` — same reason
-/// for the extraction (testability of the scope dispatch without a
-/// `tauri::State`).
-pub(crate) async fn get_entity_dashboard_for_scope(
-    app: Arc<AppContext>,
-    query: EntityDashboardQuery,
-) -> Result<Value, String> {
-    match StatsScope::parse(query.scope.as_deref())? {
-        StatsScope::Local => tauri::async_runtime::spawn_blocking(move || {
-            get_local_entity_dashboard_impl(&app, query)
-        })
-        .await
-        .map_err(|error| format!("local entity dashboard task panicked: {error}"))?,
-        StatsScope::Cloud => get_cloud_entity_dashboard_impl(&app, query).await,
-    }
-}
-
 #[tauri::command]
 pub async fn update_wallpaper(
     app_handle: tauri::AppHandle,
@@ -752,15 +517,10 @@ pub async fn update_wallpaper(
                 let settings = settings::load_settings(state.inner());
                 let app_handle_for_wallpaper = app_handle.clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    if should_show_dynamic_wallpaper(&settings) {
-                        crate::macos_wallpaper_window::show_wallpaper_window(
-                            &app_handle_for_wallpaper,
-                        )
-                    } else {
-                        crate::macos_wallpaper_window::hide_wallpaper_window(
-                            &app_handle_for_wallpaper,
-                        )
-                    }
+                    crate::macos_wallpaper_window::apply_settings(
+                        &app_handle_for_wallpaper,
+                        &settings,
+                    )
                 })
                 .await
                 .map_err(|error| format!("wallpaper window task panicked: {error}"))??;
@@ -838,53 +598,7 @@ pub async fn supabase_sign_out(
     state: tauri::State<'_, Arc<AppContext>>,
     settings_state: tauri::State<'_, Arc<Mutex<crate::settings::AppSettings>>>,
 ) -> Result<Value, String> {
-    let app = state.inner().clone();
-    let session_coordinator = cloud_session_coordinator();
-    let sign_out_attempt = match session_coordinator.begin_sign_out(&app) {
-        Ok(attempt) => attempt,
-        Err(error) => {
-            // Do not start quota cleanup, remote logout, or keyring mutation
-            // unless the crash-safe tombstone was durably installed and this
-            // caller owns the process-wide sign-out flight.
-            return Ok(merge_supabase_sign_out_result(None, false, Err(error)));
-        }
-    };
-    cache::invalidate_all(&app.db_path());
-    let captured_config = load_cloud_config_file_for_sign_out(&app).ok();
-    let drained = session_coordinator.wait_for_session_uses_to_drain().await;
-    // Stop this device's quota producer before discarding the authenticated
-    // session. Logout never deletes durable cloud quota history.
-    let (warning, quota_cleanup_pending) = crate::quota_sync::prepare_for_sign_out_with_config(
-        &app,
-        settings_state.inner(),
-        drained.then_some(()).and(captured_config.as_ref()),
-    )
-    .await;
-    // Keep the durable cross-process gate blocked until the old Supabase
-    // refresh session has been revoked. Opening the gate first would let a
-    // second process commit a new session before the captured old session is
-    // revoked. This network call is bounded and does not hold the SQLite lock.
-    best_effort_remote_logout(captured_config.as_ref()).await;
-    let local_result = if drained {
-        session_coordinator.complete_sign_out(&app, sign_out_attempt)
-    } else {
-        session_coordinator.fail_sign_out_after_drain_timeout(&app, sign_out_attempt)
-    };
-    let local_success = local_result.is_ok();
-    let finish_result =
-        session_coordinator.finish_sign_out_attempt(sign_out_attempt, local_success);
-    let local_result = local_result.and(finish_result).map(|_| {
-        json!({
-            "success": true,
-            "signedOut": true,
-            "message": "Signed out from Supabase."
-        })
-    });
-    Ok(merge_supabase_sign_out_result(
-        warning,
-        quota_cleanup_pending,
-        local_result,
-    ))
+    Ok(account_sign_out::sign_out(state.inner(), settings_state.inner()).await)
 }
 
 #[tauri::command]
@@ -939,12 +653,6 @@ pub async fn get_cached_stats(
     .await
 }
 
-use crate::settings::{self, AppSettings};
-
-pub fn get_settings_impl(app: &AppContext) -> Result<AppSettings, String> {
-    Ok(settings::load_settings(app))
-}
-
 fn spawn_post_scan_sync(app: &AppContext) -> bool {
     if crate::settings::background_sync_paused_now(app) {
         return false;
@@ -977,7 +685,3 @@ pub fn refresh_scan_impl(app: &AppContext) -> Result<Value, String> {
 #[cfg(test)]
 #[path = "tests/post_scan_sync_tests.rs"]
 mod post_scan_sync_tests;
-
-#[cfg(test)]
-#[path = "tests/quota_setup_command_tests.rs"]
-mod quota_setup_command_tests;

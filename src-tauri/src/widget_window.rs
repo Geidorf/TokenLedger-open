@@ -539,6 +539,12 @@ pub fn dismiss<R: tauri::Runtime>(
     hide(app)
 }
 
+/// 挂件窗口关闭同样只隐藏：它是常驻进程里按需显示的一层，销毁后再创建会
+/// 重新加载 Webview 并丢掉用户拖到的位置。
+pub fn should_hide_widget_window_on_close(window_label: &str) -> bool {
+    window_label == WIDGET_LABEL
+}
+
 /// 窗口关闭事件只隐藏，但要把钉住状态一起清掉，否则下次悬停不会自动收起。
 pub fn release_pin(state: &WidgetPopoverState) {
     // 隐藏不会可靠地产生 Webview mouseleave，显式结束本次指针会话。

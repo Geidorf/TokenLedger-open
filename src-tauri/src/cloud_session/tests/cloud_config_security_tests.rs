@@ -23,7 +23,6 @@ use crate::cloud_session::{
     CLOUD_SESSION_KEYRING_FAILURE_FILE, SESSION_OPERATION_SUPERSEDED, SIGN_OUT_ALREADY_IN_PROGRESS,
 };
 use crate::cloud_stats::cloud_cache_identity;
-use crate::commands::persist_general_settings_change;
 use crate::settings;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -618,8 +617,8 @@ fn general_settings_save_preserves_the_locked_quota_sync_value() {
         .expect("persist authoritative quota sync fixture");
     let state = Arc::new(Mutex::new(latest));
     let incoming = settings::AppSettings::default();
-    let (_, saved) =
-        persist_general_settings_change(&app, &state, incoming).expect("save general settings");
+    let (_, saved) = settings::persist_general_settings_change(&app, &state, incoming)
+        .expect("save general settings");
     assert!(saved.quota_snapshot_sync_enabled);
     assert!(settings::load_settings(&app).quota_snapshot_sync_enabled);
     assert!(
@@ -837,7 +836,7 @@ fn sign_out_entry_invalidation_prevents_a_late_refresh_commit() {
 
 #[test]
 fn remote_logout_finishes_before_the_cross_process_gate_reopens() {
-    let source = include_str!("../../commands/mod.rs");
+    let source = include_str!("../../account_sign_out.rs");
     let orchestration = source
         .split_once("prepare_for_sign_out_with_config(")
         .expect("sign-out quota cleanup call")
@@ -846,7 +845,7 @@ fn remote_logout_finishes_before_the_cross_process_gate_reopens() {
         .find("best_effort_remote_logout(captured_config.as_ref()).await")
         .expect("bounded remote logout call");
     let ready_transition = orchestration
-        .find("session_coordinator.complete_sign_out(&app, sign_out_attempt)")
+        .find("session_coordinator.complete_sign_out(app, sign_out_attempt)")
         .expect("local clear and ready transition");
     assert!(
         remote_logout < ready_transition,
