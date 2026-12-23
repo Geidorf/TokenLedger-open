@@ -33,6 +33,11 @@ impl DayStart {
         Self::from_hour(crate::settings::load_settings(app).day_rollover_hour)
     }
 
+    /// 起始时刻的钟点，0–6。
+    pub(crate) fn hour(self) -> u32 {
+        self.hour
+    }
+
     /// 本地钟面时刻属于哪一天：起始时刻之前算前一天。按钟面比较，夏令时换挡不影响归属。
     pub(crate) fn day_of(self, wall: NaiveDateTime) -> NaiveDate {
         if wall.hour() < self.hour {

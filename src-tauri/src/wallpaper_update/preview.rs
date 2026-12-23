@@ -44,7 +44,7 @@ fn preview_wallpaper_impl(app: &AppContext) -> Result<WallpaperPreview, String> 
     let settings = settings::load_settings(app);
     let (width, height) = get_screen_size();
     let stats = resolve_wallpaper_stats(app, &settings)?;
-    let image = render_desktop_wallpaper(stats.as_ref(), &app.db_path(), width, height)?;
+    let image = render_desktop_wallpaper(&stats, width, height)?;
     encode_preview(&image)
 }
 
@@ -170,6 +170,7 @@ mod tests {
                 ("composer-2.5".to_string(), 260_000),
             ],
             heatmap: Vec::new(),
+            day_start_hour: 0,
             generated_at: Local
                 .with_ymd_and_hms(2026, 10, 4, 15, 30, 0)
                 .single()
@@ -213,11 +214,9 @@ mod tests {
         }
         let stats = sample_stats();
         let (width, height) = get_screen_size();
-        let real =
-            render_desktop_wallpaper(Some(&stats), Path::new("unused.sqlite"), width, height)
-                .expect("real render");
-        let direct = wallpaper::draw_desktop_wallpaper_image_with_stats(&stats, width, height)
-            .expect("direct render");
+        let real = render_desktop_wallpaper(&stats, width, height).expect("real render");
+        let direct =
+            wallpaper::draw_desktop_wallpaper_image(&stats, width, height).expect("direct render");
         assert_eq!(
             real.as_raw(),
             direct.as_raw(),

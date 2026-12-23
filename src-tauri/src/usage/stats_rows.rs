@@ -20,12 +20,13 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::{params_from_iter, Connection};
 use serde_json::{json, Map, Value};
 
+use crate::app_paths::AppContext;
 use crate::pricing::CacheSavingsParts;
 use crate::stats_query::{EntityKind, NormalizedEntitySelector};
 use crate::usage::price_memo::PriceMemo;
 use crate::usage::{
-    days_in_month, effective_tokens, gateway_overlay, local_distribution, owned_keys,
-    storage_boundary, storage_timestamp, NormalizedStatsQuery, StatRow, StatsRange,
+    days_in_month, effective_tokens, gateway_overlay, local_distribution, midnight, owned_keys,
+    storage_boundary, storage_timestamp, DayStart, NormalizedStatsQuery, StatRow, StatsRange,
     SummaryAccumulator,
 };
 
@@ -667,4 +668,66 @@ pub(crate) fn read_local_rows_on(
 
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())
+}
+
+/// 合并账本里 `[start, end)` 的有效 Token，按存储时间（本机钟面）的一段前缀分组。
+fn sum_tokens_by(
+    conn: &Connection,
+    key: &str,
+    start: NaiveDateTime,
+    end: NaiveDateTime,
+) -> rusqlite::Result<Vec<(String, i64)>> {
+    conn.prepare(&format!(
+        "SELECT {key}, SUM(input_tokens + output_tokens) FROM token_logs \
+         WHERE timestamp >= ?1 AND timestamp < ?2 GROUP BY 1 ORDER BY 1"
+    ))?
+    .query_map([storage_timestamp(start), storage_timestamp(end)], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?
+    .collect()
+}
+
+/// 今日统计之外、画背景要的历史：Stats v2 的今日范围不带这两样。
+pub(crate) struct LocalTokenHistory {
+    /// 前一整天的有效 Token，下标是钟面小时。
+    pub(crate) previous_day_hours: Vec<i64>,
+    /// 最近 52 周逐个日历日的有效 Token（日期键与看板热力图同一口径）。
+    pub(crate) days: Vec<(String, i64)>,
+}
+
+pub(crate) fn local_token_history(
+    app: &AppContext,
+    now: NaiveDateTime,
+    day_start: DayStart,
+) -> Result<LocalTokenHistory, String> {
+    let conn = gateway_overlay::open_stats_connection(&app.db_path())?;
+    let today = day_start.day_of(now);
+    let hours = sum_tokens_by(
+        &conn,
+        "substr(timestamp, 12, 2)",
+        day_start.begins(today - Duration::days(1)),
+        day_start.begins(today),
+    )
+    .map_err(|error| error.to_string())?;
+    let mut previous_day_hours = vec![0; 24];
+    for (hour, tokens) in hours {
+        if let Some(slot) = hour
+            .parse::<usize>()
+            .ok()
+            .and_then(|hour| previous_day_hours.get_mut(hour))
+        {
+            *slot = tokens;
+        }
+    }
+    let days = sum_tokens_by(
+        &conn,
+        "substr(timestamp, 1, 10)",
+        midnight(now.date() - Duration::weeks(52)),
+        now + Duration::seconds(1),
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(LocalTokenHistory {
+        previous_day_hours,
+        days,
+    })
 }

@@ -1,4 +1,4 @@
-use chrono::Local;
+use chrono::{DateTime, Local};
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
@@ -86,7 +86,14 @@ fn ranked_totals(collection: Option<&Value>, limit: Option<usize>) -> Vec<(Strin
 
 pub(super) fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::WallStats, String> {
     validate_cloud_dashboard(value)?;
+    board_from_dashboard(value, Local::now())
+}
 
+/// 今日统计（本机与云端同一个 Stats v2 形状）换成壁纸要画的数字。
+pub(super) fn board_from_dashboard(
+    value: &Value,
+    generated_at: DateTime<Local>,
+) -> Result<wallpaper::WallStats, String> {
     let today_total = value
         .pointer("/summary/totalTokens")
         .and_then(|v| v.as_i64())
@@ -167,7 +174,8 @@ pub(super) fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::
         tool_distribution,
         model_ranking,
         heatmap,
-        generated_at: Local::now(),
+        day_start_hour: 0,
+        generated_at,
     })
 }
 
@@ -188,8 +196,8 @@ pub(super) fn wallstats_from_dashboard_json(value: &Value) -> Result<wallpaper::
 ///
 /// A previous summary of exactly 0 tokens AND 0 requests is treated as an
 /// unprovable baseline, not a real zero (REQUIREMENTS REQ-COMP-01: "云端无法
-/// 证明上期基线时显示"基线缺失"") — unlike the local SQL path (`wallpaper.rs`'s
-/// `fetch_stats_at`), there is no way here to tell "a genuinely quiet
+/// 证明上期基线时显示"基线缺失"") — unlike the local ledger (`local_board`
+/// turns it back into a real zero), there is no way here to tell "a genuinely quiet
 /// previous period" apart from "the RPC could not compute a baseline". This
 /// case now returns `STAT_BASELINE_MISSING`, distinct from `STAT_UNKNOWN`
 /// (comparison missing/malformed — the read itself did not produce an

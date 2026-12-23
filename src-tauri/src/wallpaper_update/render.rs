@@ -1,5 +1,4 @@
 use std::fs;
-use std::path::Path;
 use std::sync::Mutex;
 
 use chrono::Local;
@@ -10,8 +9,8 @@ use crate::cloud_stats::get_cached_stats_impl;
 use crate::settings::AppSettings;
 use crate::wallpaper_update::{
     apply_lockscreen_setter, cleanup_old_files, enforce_wallpaper_retention, fetch_cloud_yesterday,
-    lockscreen_wallpaper_supported, wallstats_from_dashboard_json, WALLPAPER_HISTORY_LIMIT,
-    WALLPAPER_UPDATE_LOCK,
+    local_wallpaper_stats, lockscreen_wallpaper_supported, wallstats_from_dashboard_json,
+    WALLPAPER_HISTORY_LIMIT, WALLPAPER_UPDATE_LOCK,
 };
 use crate::{settings, wallpaper};
 
@@ -51,16 +50,15 @@ pub(super) fn local_wallpaper_timezone() -> Result<String, String> {
     canonical_wallpaper_timezone(&detected)
 }
 
-/// Statistics the raster wallpaper is drawn from: `None` means the local
-/// SQLite path (`draw_*_wallpaper_image` reads it directly), `Some` is the
-/// verified cloud dashboard. Shared by the real update and the settings
+/// Statistics the raster wallpaper is drawn from: the local dashboard query or
+/// the verified cloud dashboard. Shared by the real update and the settings
 /// preview so both draw the same numbers.
 pub(super) fn resolve_wallpaper_stats(
     app: &AppContext,
     settings: &AppSettings,
-) -> Result<Option<wallpaper::WallStats>, String> {
+) -> Result<wallpaper::WallStats, String> {
     if !settings.wallpaper_use_cloud {
-        return Ok(None);
+        return Ok(local_wallpaper_stats(app, Local::now()));
     }
     let device_filter = settings.wallpaper_device_filter.clone();
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -101,20 +99,16 @@ pub(super) fn resolve_wallpaper_stats(
         }
         Err(error) => log::warn!("Failed to fetch cloud yesterday data: {error}"),
     }
-    Ok(Some(cloud_stats))
+    Ok(cloud_stats)
 }
 
 pub(super) fn render_desktop_wallpaper(
-    stats: Option<&wallpaper::WallStats>,
-    db_path: &Path,
+    stats: &wallpaper::WallStats,
     width: u32,
     height: u32,
 ) -> Result<image::RgbaImage, String> {
-    match stats {
-        Some(stats) => wallpaper::draw_desktop_wallpaper_image_with_stats(stats, width, height),
-        None => wallpaper::draw_desktop_wallpaper_image(db_path, width, height),
-    }
-    .ok_or_else(|| "Failed to draw desktop wallpaper.".to_string())
+    wallpaper::draw_desktop_wallpaper_image(stats, width, height)
+        .ok_or_else(|| "Failed to draw desktop wallpaper.".to_string())
 }
 
 pub fn perform_wallpaper_update(
@@ -165,7 +159,6 @@ pub fn perform_wallpaper_update(
         return Ok((true, false, wallpaper_path.to_string_lossy().to_string()));
     }
 
-    let db_path = app.db_path();
     let (width, height) = get_screen_size();
     let stamp = Local::now().format("%Y%m%d_%H%M%S_%f").to_string();
     let mut set_bg_ok = false;
@@ -182,7 +175,7 @@ pub fn perform_wallpaper_update(
                 set_bg_ok = true;
             } else {
                 // Render static PNG and set via AppleScript
-                let img = render_desktop_wallpaper(stats.as_ref(), &db_path, width, height)?;
+                let img = render_desktop_wallpaper(&stats, width, height)?;
 
                 img.save(&wallpaper_path).map_err(|e| e.to_string())?;
                 if let Ok(f) = std::fs::File::open(&wallpaper_path) {
@@ -199,7 +192,7 @@ pub fn perform_wallpaper_update(
 
         #[cfg(not(target_os = "macos"))]
         {
-            let img = render_desktop_wallpaper(stats.as_ref(), &db_path, width, height)?;
+            let img = render_desktop_wallpaper(&stats, width, height)?;
 
             img.save(&wallpaper_path).map_err(|e| e.to_string())?;
             // fsync so the wallpaper agent can never read a half-written file.
@@ -222,12 +215,8 @@ pub fn perform_wallpaper_update(
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => return Err(error.to_string()),
         };
-        let img = if let Some(ref s) = stats {
-            wallpaper::draw_lockscreen_wallpaper_image_with_stats(s, width, height)
-        } else {
-            wallpaper::draw_lockscreen_wallpaper_image(&db_path, width, height)
-        }
-        .ok_or_else(|| "Failed to draw lock screen wallpaper.".to_string())?;
+        let img = wallpaper::draw_lockscreen_wallpaper_image(&stats, width, height)
+            .ok_or_else(|| "Failed to draw lock screen wallpaper.".to_string())?;
 
         img.save(&lockscreen_path).map_err(|e| e.to_string())?;
         if let Ok(f) = std::fs::File::open(&lockscreen_path) {

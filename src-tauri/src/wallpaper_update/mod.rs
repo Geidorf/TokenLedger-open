@@ -3,12 +3,14 @@
 use std::sync::{Mutex, OnceLock};
 
 mod cloud_board;
+mod local_board;
 mod lockscreen;
 pub mod preview;
 mod render;
 mod retention;
 
 use cloud_board::*;
+use local_board::*;
 pub(crate) use lockscreen::*;
 pub(crate) use render::*;
 pub(crate) use retention::*;
