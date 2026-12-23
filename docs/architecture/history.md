@@ -16,6 +16,7 @@
 | `lib.rs` 里的托盘与主窗口 | `tray.rs`、`main_window.rs` |
 | 各处按起始时刻算「今天」「本周」 | `usage/day_start.rs` |
 | `commands/gateway_request_log.rs` | `gateway_request_log.rs` |
+| `commands/import_store.rs`；本机导入模块自己的副本读写 | `usage/import_store.rs`、`usage/imported_ledger.rs` |
 
 ## 已完成（留档，避免重复论证）
 
@@ -195,7 +196,7 @@
 | 有函数看似带 `#[tauri::command]` 却没注册（实为注释里提到该属性） | 新增 `check-tauri-commands`（声明↔注册双向，只认行首属性），6 条自测；接入 check 与 CI | ADR-ARCH-144 的第二次教训 |
 | `append_stats_filters` 被 `..._with_entity` 取代、`get_cloud_stats_impl` 无调用方 | 两处都删掉；「保留待后续统一清理」这类注释不算理由 | 熵治理 183 |
 | 门禁推导规则表被生产代码与它自己的测试同时消费，改规则忘了改期望 | 当时已修；教训是「改 `check-required-gates` 规则必须连它的测试一起跑」 | 见 backlog 历史 |
-| `scripts/render-share-fixtures.mjs` 无人引用、依赖缺失（`@napi-rs/canvas` 不在依赖里） | 删除（194 行）；恢复前需先决定海报模板是否要离线渲染 | 见 backlog 历史 |
+| `scripts/render-share-fixtures.mjs` 无人引用、依赖缺失（`@napi-rs/canvas` 不在依赖里） | 删除（194 行）；恢复前需先决定海报模板是否要离线渲染 | 只在提交历史里 |
 | 索引的触发列只查「脚本存在」，不查「真的跑这份文件」 | 扩展为双向一致（`doc-script-unwired`）；实测 92 行全对，零容忍；`test:architecture` 34 条 | ADR-ARCH-185 的延伸 |
 | 架构地图的分层表与 `LAYER_ORDER` 是两个来源，可能分叉 | 新增判据「层名与顺序必须一致」；`test:architecture` 36 条 | ADR-ARCH-190 |
 | 状态页 `i18n/zh.ts` 3,701 / `types.ts` 1,480 两处行数已漂 | 改准为 3,915 / 1,489，并把这两行纳入「状态页数字」判据 | ADR-ARCH-185 的延伸 |
@@ -736,3 +737,4 @@ ADR-ARCH-094）。**继续切要先做重构，不是继续搬文件**——实�
 | ADR-ARCH-507 实测未接线成本档案约 4,900 行在生产 UI 零调用，登记为任务池 (W2) 待拍板 | 维护者拍板整套删除：移除 `src-tauri/src/cost_profile/`、4 个 Tauri 命令注册与 capability 权限、`settings.rs` 4 个 `cost_*` 字段及专用读写、`src/utils/contracts/costProfile.{ts,test.ts}`、`types.ts` 对应类型与只读镜像、`devMockTauri.ts` 4 个 mock、`frontend-contracts.test.mjs` 对应断言；同步更新 `state-files.md`、`hardcoded-copy-baseline.json`（-53 条）、`architecture-map.md`、`backlog.md` 与 `README.md` | ADR-ARCH-559 |
 | ADR-ARCH-503/504 登记 12 个桌面本机来源 quota 原因码在安卓显示「未知」，且记云端白名单有 1 个死码（任务池 (V)） | 安卓端 12 码统一映射至既有 `QuotaReasonText.UpstreamUnavailable`（`quota_reason_upstream_unavailable`「额度来源暂不可用」），复用 `QuotaLabels.kt` 既有历史桥接前缀常量实现零新增敏感词；第 44 条判据 `KNOWN_UNMAPPED_QUOTA_REASON_COUNT` 从 12 收紧至 0，且改为只取最新一份 `create or replace function private.quota_snapshot_reason_valid_v1` 迁移；核实 `claude_statusline_authorization_required` 已在最新迁移中被移除，线上白名单已无死码，无需新增迁移 | ADR-ARCH-560 |
 | `quota_app_server_child_is_terminated_after_a_successful_snapshot` 复用 3s 生产超时在并发满负载门禁下偶发红灯（任务池 (Y)） | 生产 `APP_SERVER_TIMEOUT` 保持 3s 不变；在 `src-tauri/src/quota/tests/coordinator.rs` 新增测试专用 `APP_SERVER_PROCESS_CLEANUP_TEST_TIMEOUT = 15s`（仍远小于 fake 脚本的 `sleep 30`），用于两个非超时边界的进程回收用例 | ADR-ARCH-561 |
+| `src/devMockTauri.ts` 很长，按命令拆目录 | **不拆**：不进生产包；拆开要把十几个模块级状态改成共享对象，比现状更绕。要给它写单测、或生产构建要复用其中的样例时再拆 | 2026-12-04 结案 |
