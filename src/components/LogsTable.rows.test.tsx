@@ -68,10 +68,11 @@ describe('LogsTable 行渲染开销', () => {
     fireEvent.change(screen.getByLabelText('搜索工具、模型、设备或 Session'), { target: { value: 'cla' } });
     expect(brandRenders.count).toBe(0);
 
-    fireEvent.click(screen.getAllByRole('button', { name: '展开此记录详情' })[5]);
+    // 按标签找：按角色找会给 40 行里的每个按钮算一遍样式与读屏名称，单这两次查询就要好几秒。
+    fireEvent.click(screen.getAllByLabelText('展开此记录详情')[5]);
     // 只有被展开的那一行重画。
     expect(brandRenders.count).toBe(1);
-    expect(screen.getAllByRole('button', { name: '收起此记录详情' })).toHaveLength(1);
+    expect(screen.getAllByLabelText('收起此记录详情')).toHaveLength(1);
   });
 
   it('只编辑草稿时连已加载行的标识都不需要重新遍历', () => {
