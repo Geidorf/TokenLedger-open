@@ -84,6 +84,8 @@
 | 模态框焦点生命周期（初始聚焦 / Escape / 卸载恢复） | `src/hooks/useModalDialogFocus.ts` | 四处逐行重复的骨架收成一份；实体看板、模型导入、显示偏好三个弹窗**有意不并**（见 ADR-ARCH-203） |
 | 云端基线可信性判定 | `src/utils/comparisonBaseline.ts` | 单独成文件是为了让导出路径够不到预测模块（导入图不变量） |
 | 契约层的对外导入面 | `src/utils/frontendContracts.ts`（barrel） | 有契约理由的转发层，见 ADR-ARCH-014 |
+| 动效时长与曲线 | `src/styles/tokens.css`（`--motion-*`、`--ease-*`） | 一种状态变化一个时长一条曲线；别处写字面时长会被契约测试拦下。「减少动态效果」由 `src/index.css` 末尾一处统一压到 1ms，组件不各写一份 |
+| 画布与脚本里的动效、是否减少动态效果 | `src/utils/motion.ts` | 画布读不到 CSS 令牌，时长在这里定；数值补间与 `prefersReducedMotion()` 也在这里 |
 | 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |
 | 公历日算术（加减天、月界、自然周从周一开始） | `src/utils/civilDate.ts` | 预测与用量分析共用；`DAY_MS` 也只此一份 |
 | 把异常变成一句话 | `src/utils/errorText.ts` | `errorText` 用兜底句，`errorMessage` 转文本 |
@@ -133,6 +135,12 @@
 | 改写别的软件的配置文件 | `gateway/config_file.rs`（版本号、遮密钥、差异、保留原权限） | 用上面两种：它们会改掉别人文件的权限 |
 | 跨进程互斥 | `cross_process_lock::CrossProcessLockSpec` | 自己开 `BEGIN EXCLUSIVE`；恢复旧版接管时锁的是旧程序的库，是例外 |
 | 扫描哪些工具、怎么估价、装没装 | `scanner/catalog.rs` 的 `SCAN_TOOLS` | 在扫描、计价、项目索引里另列工具名 |
+| 「现在属于哪一天、哪个周期」 | `usage/day_start.rs` 的 `DayStart` | 读设置里的小时自己算；有意按日历算的地方显式传 `DayStart::CALENDAR` |
+| 访问用户云端 | `cloud_session/http.rs`：客户端用 `cloud_client_builder`（不跟随重定向），登录后的身份头用 `authorized` | 自己建 `reqwest::Client`、自己拼 `apikey` |
+| 网关的地址、凭据头、用量字段、流事件含义 | `gateway/protocol.rs` | 在转发、探测、采样里按协议再判断一次 |
+| 上游流的分行与大小上限 | `gateway/sse.rs` | 各写一份上限 |
+| 取供应商密钥、连上游、抹掉错误里的密钥 | `gateway/upstream.rs` | 在转发与健康探测里各做一遍 |
+| 可接管的 Agent | `gateway/agents.rs` 的 `AGENTS` | 在接管、崩溃恢复、来源识别里各列一份名单 |
 | 本机额度来源的开关、缓存文件、撤权清理 | `quota/local_providers.rs` 的描述表 | 按来源编号写 `match` |
 | 带密钥的额度 JSON 读取 | `quota/http.rs` | 每个来源各写一遍状态码判断 |
 
@@ -188,7 +196,8 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 | 要加 | 依次改 | 谁会提醒漏了 |
 |---|---|---|
 | 扫描工具 | `scanner/<工具>.rs` 写扫描函数；`scanner/catalog.rs` 加一行；`fixtures/tool-display-names-v1/`、`fixtures/tool-chart-slots-v1/` 登记名字与颜色（安卓 `AuditPresentation.kt` 照抄槽位）；兜底价在 `src-tauri/prices.json` | `scanner/tests/catalog.rs`、三端槽位测试 |
-| 本机额度来源 | 先过 `docs/design/quota-source-compliance.md`；`quota/<来源>.rs` 写适配；`quota/local_providers.rs` 加开关、描述与读取；`settings.rs` 加设置项；`src/utils/quotaSourceView.ts` 与 `QuotaSection.tsx` 加设置界面；新原因码登记契约 | `state-files.md` 清单、原因码判据、`AppSettings` 字段一致测试 |
+| 本机额度来源 | 先过 `docs/design/quota-source-compliance.md`；`quota/<来源>.rs` 写适配；`quota/local_providers.rs` 加开关、描述与读取；`settings.rs` 加设置项；前端五个文件：`src/utils/quotaProviders.ts` 加一项，`src/types.ts` 加设置字段，`src/i18n/zh.ts`、`src/i18n/en.ts` 加文案，`src/devMockTauri.ts` 加示例数据；新原因码登记契约并在 `src/utils/quotaDisplay.ts` 配文案 | `tsc`（表写不全就编不过）、`state-files.md` 清单、原因码判据、`AppSettings` 字段一致测试 |
+| 可接管的 Agent | `gateway/agents/<名字>.rs` 写配置位置、受管键与客户端自称；`gateway/agents.rs` 的 `AGENTS` 加一行；`src/features/gateway/agents.ts` 的 `SUPPORTED_AGENTS` 加一行，图标进 `src/assets/brand/`；读了新环境变量就登记 `environment.md` | 网关 Agent 测试、环境变量清单 |
 | 统计指标 | 契约 `dashboard-stats-v2.md`；`usage/stats_rows.rs` 与 `usage/stats.rs`；Supabase 迁移与 `cloud_stats/response.rs`；`src/types.ts` 与 `src/utils/contracts/statsQuery.ts`；安卓 `StatsContracts.kt`、`Models.kt`；`fixtures/dashboard-stats-v2/` | `check:gates`、各端契约夹具 |
 | 设置项 | `src-tauri/src/settings.rs`（字段、默认值、清洗）；`src/types.ts`（类型、默认值）；`src/hooks/useSettings.ts` 合并规则；设置分区组件与 `src/utils/settingsNavigation.ts` 检索词；`src/devMockTauri.ts` | `AppSettings` 字段一致测试 |
 | 安卓页面 | 云端读取放根包或同类领域包；状态进 `coordinator/`；界面新建 `ui/<页面>/`，共用控件进 `ui/controls`；入口在 `ui/navigation/V2NavigationModels.kt` 与 `ui/LedgerDashboardV2Screen.kt`；中英 `strings.xml`；截图预览 | 包环、资源成对、文案与截图门禁 |

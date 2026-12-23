@@ -62,4 +62,4 @@ npm run android:build:debug
 npm run android:verify
 ```
 
-如果修改了 Supabase schema，还需要同步更新 `supabase/schema.sql` 和 `supabase/migrations/` 下的迁移文件，并在文档中记录 RPC 签名变化。
+如果修改了 Supabase schema，只在 `supabase/migrations/` 下新增迁移文件，并在 `supabase/README.md` 记录 RPC 签名变化。`supabase/schema.sql` 是禁止执行的历史快照，不再随迁移更新。

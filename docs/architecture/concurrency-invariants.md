@@ -4,7 +4,7 @@
 > 并发语义上**。切分之前先把「谁保护什么、按什么顺序拿」写成表，切的时候拿它当验收依据：
 > 表里任何一行在切分后说不通，就说明切错了。
 >
-> 更新：2026-11-30（补提醒评估锁、租约配对、`SyncSession` 落地状态）。行号会漂，以符号名为准。
+> 更新：2026-12-23（门禁文件归 `cloud_session/gate.rs`，单飞守卫归 `cloud_sync/session.rs`）。行号会漂，以符号名为准。
 
 ## 0. 一句话总则
 
@@ -15,7 +15,7 @@
 
 | 锁 | 类型 | 保护什么 | 持有范围 | 归属 |
 |---|---|---|---|---|
-| `CLOUD_SYNC_SINGLEFLIGHT` | `tokio::sync::Mutex` | **一次完整的云端同步生命周期**（含 purge 与随后的聚合上传） | 整个 `sync_to_supabase` 流程 | 同步 pipeline |
+| `CLOUD_SYNC_SINGLEFLIGHT` | `tokio::sync::Mutex` | **一次完整的云端同步生命周期**（含 purge 与随后的聚合上传） | 整个 `sync_to_supabase` 流程；守卫是 `SyncSession` 的字段 | `cloud_sync/pipeline.rs` 定义，`cloud_sync/session.rs` 持有 |
 | `CloudSessionCoordinator::commit` | `std::sync::Mutex` | 会话提交（写钥匙串 + 落盘）与代次推进 | 单次提交 | 登录/退出协调器 |
 | `CloudSessionCoordinator::refresh_state` | `std::sync::Mutex` | 刷新单飞与「谁持有刷新权」 | 单次刷新 | 登录/退出协调器 |
 | `PRICE_OVERRIDES_LOCK` | `std::sync::Mutex` | 价格覆盖文件的读改写（含原子替换） | 单次价格读写 | 价格域 |
@@ -38,10 +38,10 @@ purge 与其后的聚合上传构成**一次逻辑上的云端变更**。用 `st
 
 | 锁文件 | 保护什么 | 超时 | 归属 |
 |---|---|---|---|
-| `CLOUD_SESSION_GATE_LOCK_FILE` | 「登录态是否被判定为不可用」的门禁状态与钥匙串失败纪元 | 2 秒 | `cloud_session/store.rs` |
+| `CLOUD_SESSION_GATE_LOCK_FILE` | 「登录态是否被判定为不可用」的门禁状态与钥匙串失败纪元 | 2 秒 | `cloud_session/gate.rs` |
 | `SETTINGS_LOCK_FILE` | 设置文件的读改写 | 2 秒 | `settings.rs` |
-| `REMOTE_CLEAR_PENDING_LOCK_FILE` | 云端清除待办 | 2 秒 | `quota_sync_state/local_state.rs` |
-| `LOCAL_STATE_LOCK_FILE` | 本机停止标记，以及它与清除待办的先后 | 2 秒 | `quota_sync_state/local_state.rs` |
+| `REMOTE_CLEAR_PENDING_LOCK_FILE` | 云端清除没做完的标记 | 2 秒 | `quota_sync_state/local_state.rs` |
+| `LOCAL_STATE_LOCK_FILE` | 本机停止标记，以及它与清除标记的先后 | 2 秒 | `quota_sync_state/local_state.rs` |
 
 实现只有一份 `cross_process_lock.rs`，是**打开文件 + 在它上面起一个 SQLite 连接**（`busy_timeout` 即锁等待）。因此：
 

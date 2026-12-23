@@ -3,9 +3,9 @@
 
 # Windows 锁屏「24 小时节奏」昨日对比与曲线平滑方案 v1
 
-> **实施状态（2026-10-17 按代码核对）**：已实现。锁屏昨日对比与曲线平滑见 `src-tauri/src/wallpaper.rs`；下文“草案”字样是当时的状态。
+> **实施状态（2026-10-17 按代码核对）**：已实现。锁屏昨日对比与曲线平滑见 `src-tauri/src/wallpaper/lockscreen.rs` 与 `src-tauri/src/wallpaper/curve.rs`；下文“草案”字样与行号是当时的状态，那时壁纸还是单个文件。
 
-> 状态：方案草案，待协调员确认后实施。依据：2026-07-25 对 `src-tauri/src/wallpaper.rs`（3451 行）锁屏渲染路径的静态清点。
+> 状态：方案草案，待协调员确认后实施。依据：2026-07-25 对单文件 `wallpaper.rs`（3451 行，现已拆成 `src-tauri/src/wallpaper/`）锁屏渲染路径的静态清点。
 > 范围：只改锁屏卡片的节奏图区域与曲线插值实现。不改统计口径、不改 `fetch_stats` 的 SQL 语义、不改壁纸调度与 setter（T5.2a/T5.2b 的成果保持不动）、不升版。
 > 关联：REQ-COMP-01、NFR-04、PROJECT §6 Windows 行、`docs/archive/audits/recent-changes-20260725.md` §C3/§D1/§D3。
 
@@ -213,7 +213,7 @@ fn draw_hourly_rhythm_chart(
 | 4 | 调整 `card_height` 与节奏图版面，接入昨日层、截断、图例、刻度 | 三档分辨率渲染证据 |
 | 5 | 空数据与边界分支 | fixture 渲染证据 |
 
-每个提交主题含中文与任务 ID，走 `codex/<任务ID>-lockscreen-rhythm` 分支，先在 TASKS 登记 Active Claim（路径：`src-tauri/src/wallpaper.rs`、`docs/task-logs/<任务ID>/**`）。
+每个提交主题含中文与任务 ID，走 `codex/<任务ID>-lockscreen-rhythm` 分支，先在 TASKS 登记 Active Claim（路径：`src-tauri/src/wallpaper/`、`docs/task-logs/<任务ID>/**`）。
 
 ---
 
@@ -264,7 +264,7 @@ P5 是 span 填充方案的守门条件——如果实测超标，说明填充�
 ## 五、需要协调员单写的前置修订
 
 1. **`docs/REQUIREMENTS.md`**：当前没有针对 Windows 锁屏壁纸内容的编号需求（只有 REQ-QUOTA-03 顺带提到"桌面看板与可选壁纸/摆件"）。建议新增 `REQ-WALLPAPER-01`，写明锁屏卡片必须包含今日 vs 昨日的同刻度小时对比、今日曲线截断在当前时刻、空数据不得伪装成 0，以及"平滑只能来自插值，不得来自改写样本值"这条不变量。
-2. **`docs/TASKS.md`**：登记任务与 Active Claim。`src-tauri/src/wallpaper.rs` 是单文件热点，与任何其他壁纸任务并行会冲突，需在 shared_resources 明确。
+2. **`docs/TASKS.md`**：登记任务与 Active Claim。`src-tauri/src/wallpaper/` 是热点，与任何其他壁纸任务并行会冲突，需在 shared_resources 明确。
 3. **ADR**：本方案不改变架构决策，不需要新 ADR。但若采纳 §3.1 的 `draw_hourly_rhythm_chart` 抽象并因此启用其余三个死代码面板（`draw_lockscreen_kpi_panel` 等），那就变成"可选锁屏布局模式"的产品决策，需要单独的 ADR 与需求条目，不能顺带做掉。
 
 ---

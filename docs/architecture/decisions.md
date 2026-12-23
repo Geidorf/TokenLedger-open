@@ -455,7 +455,7 @@
 - [ADR-ARCH-468](#adr-arch-468) 遍历 JSONObject 取对象项只留一处：`objectEntries`
 - [ADR-ARCH-469](#adr-arch-469) `putNullable` 只留一处：新建 `JsonExtensions.kt`
 - [ADR-ARCH-470](#adr-arch-470) 数值判定谓词只留一处：`contracts/numeric.ts`
-- [ADR-ARCH-471](#adr-arch-471) 延迟动作的世代号只留一处：`generation.rs`
+- [ADR-ARCH-471](#adr-arch-471) 延迟动作的世代号只留一处：`generation.rs`（位置更新：`TrayWindowState` 在 `main_window.rs`）
 - [ADR-ARCH-472](#adr-arch-472) 导入类存储的布局只留一处：`commands/import_store.rs`
 - [ADR-ARCH-473](#adr-arch-473) 删掉两处 `read_bounded` 转发包装：Deletion Test 的正例
 - [ADR-ARCH-474](#adr-arch-474) 三类形似重复扫尽后的结论：何时是重复、何时是语义命名
@@ -476,15 +476,15 @@
 - [ADR-ARCH-489](#adr-arch-489) `impl` 块内联常量扫完：4 组全是外部平台 API 常量
 - [ADR-ARCH-490](#adr-arch-490) 任务池里有过时记录：核实两条「待清理/待决定」的现状
 - [ADR-ARCH-491](#adr-arch-491) 有上限的 HTTP 响应体读取只留一处：`bounded_http.rs`
-- [ADR-ARCH-492](#adr-arch-492) 「拆分模型名 + 找启用供应商」只留一处：`resolve_enabled_provider`
-- [ADR-ARCH-493](#adr-arch-493) 三组「模型名/接口地址」重复文案核实：都不合并，理由各不同
+- [ADR-ARCH-492](#adr-arch-492) 「拆分模型名 + 找启用供应商」只留一处：`resolve_enabled_provider`（位置更新：转发侧的请求地址与凭据头已归 `gateway/protocol.rs`）
+- [ADR-ARCH-493](#adr-arch-493) 三组「模型名/接口地址」重复文案核实：都不合并，理由各不同（位置更新：两种地址都在 `gateway/protocol.rs`，仍是两个函数）
 - [ADR-ARCH-494](#adr-arch-494) 23 条重复文案全部核实完 + `map_err` 惯用法不收拢
 - [ADR-ARCH-495](#adr-arch-495) 任务池 (W) 从「等拍板」改为「已核实完」：第二条过时记录
 - [ADR-ARCH-496](#adr-arch-496) 后端备份清单只留一处：三份字段相同的 struct 收进 `AgentBackupView`
 - [ADR-ARCH-497](#adr-arch-497) 后端接入结果与恢复结果也只留一份：同一批收拢的另外两组
 - [ADR-ARCH-498](#adr-arch-498) 限流状态读写只留一处：两条来源共用 quota/mod.rs
 - [ADR-ARCH-499](#adr-arch-499) 续期失败也算 Unauthorized：判断只留在 classify 里
-- [ADR-ARCH-500](#adr-arch-500) 上游 SSE 的两个上限只留一处
+- [ADR-ARCH-500](#adr-arch-500) 上游 SSE 的两个上限只留一处（位置更新：上限与 `SseLines` 都在 `gateway/sse.rs`）
 - [ADR-ARCH-501](#adr-arch-501) 两组影子常量：权威定义已在别处，却另写一份私有副本
 - [ADR-ARCH-502](#adr-arch-502) 「同名 static 跨文件」扫完：9 组全部不收
 - [ADR-ARCH-503](#adr-arch-503) 12 个原因码在安卓会显示「未知」：跨端差集此前无人核
@@ -553,6 +553,10 @@
 - [ADR-ARCH-567](#adr-arch-567) 扫描工具与本机额度来源用静态清单描述，不用 trait
 - [ADR-ARCH-568](#adr-arch-568) 文档不抄能算出来的数字，门禁清单只有一份，棘轮只记总数，行为用测试守而不是比对源码
 - [ADR-ARCH-569](#adr-arch-569) 安卓根包是最底层，整个 mobile 包不成环
+- [ADR-ARCH-570](#adr-arch-570) 「一天从几点开始」只有 `DayStart` 一个参数，壁纸与看板读同一条统计查询
+- [ADR-ARCH-571](#adr-arch-571) 访问用户云端只有一种客户端：不跟随重定向，身份头由一处加
+- [ADR-ARCH-572](#adr-arch-572) 一套动效语言，「减少动态效果」在一处统一关掉
+- [ADR-ARCH-573](#adr-arch-573) 跨端规则与接口用共享样本核对，发布方与解析方各读一次；Windows 替换文件时宁可少一次落盘保证也不丢写入
 
 ---
 
@@ -13454,3 +13458,62 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 - `MainActivity.kt` 留在根包目录（清单与已装快捷方式记着它的类名），但单独算一个节点：它依赖所有人，没有人依赖它。
 - 小组件与磁贴用 `MainActivity::class` 打开应用不算依赖：那是告诉系统打开哪一页，不使用它的任何内容。
 - 判据 `findAndroidPackageCycles` 看整个 `mobile/`，按 import、写全名的引用、同包内的名字找依赖，零豁免；取代只看 `ui/` 的那条。
+
+---
+
+## ADR-ARCH-570 「一天从几点开始」只有 `DayStart` 一个参数，壁纸与看板读同一条统计查询
+
+**背景**：用户可以把每天的起始时刻调到 0–6 点。看板、明细、预算、壁纸、导出各自读设置、各自算起点，
+于是同一时刻在不同页面属于不同的日子；静态壁纸还自己写了一份账本 SQL，合计与看板对不上。
+
+**决定**：
+- 「现在属于哪一天、哪个周期」只由 `usage/day_start.rs` 的 `DayStart` 回答，取数函数把它当参数收，不读设置。
+- 有意按日历算的地方显式传 `DayStart::CALENDAR`：行为分析、异常检测、上传云端的按日分片。看得见才谈得上要不要改。
+- 壁纸不再查账本，调用看板用的那条本机统计查询，只负责画。
+- 判据：设置字段只许 `day_start.rs` 与设置、云端缓存键读取；壁纸目录里不许出现查账本的 SQL。
+
+**代价**：取数函数多一个参数。月、年与热力图仍按日历，是否跟随起始时刻由产品定，见 `backlog.md`。
+
+---
+
+## ADR-ARCH-571 访问用户云端只有一种客户端：不跟随重定向，身份头由一处加
+
+**背景**：登录、看板、同步、额度、快照发布各建各的 HTTP 客户端，超时与重定向规则各不相同。HTTP 库换主机时只摘掉
+`Authorization`，`apikey` 与 307/308 的请求体（含刷新令牌）会原样发给新地址。
+
+**决定**：
+- 客户端一律来自 `cloud_session/http.rs` 的 `cloud_client_builder`，不跟随重定向；调用方只决定总时限。3xx 按失败上报。
+- 登录后的 `apikey` 与令牌由 `authorized` 一起加；登录与刷新还没有令牌，所以 `auth_http.rs`、`refresh.rs` 自己加 `apikey`。
+- 只管「用户的云端」。价格表、模型目录、额度来源、对端同步访问的是别人的服务，各有自己的规则，不并进来。
+
+**代价**：自建云端若放在会重定向的反向代理后面，要填最终地址。
+
+---
+
+## ADR-ARCH-572 一套动效语言，「减少动态效果」在一处统一关掉
+
+**背景**：时长与曲线散在几十处样式里，同一种状态变化有好几种快慢；「减少动态效果」也由各组件各关各的，漏掉一处就仍在动。
+
+**决定**：
+- 一种状态变化对应一个时长、一条曲线，写成 `src/styles/tokens.css` 的令牌，与安卓的分类一致；别处不许写字面值。
+- 画布与脚本读不到样式令牌，它们的时长写在 `src/utils/motion.ts`，同一个文件判断是否减少动态效果。
+- 减少动态效果由 `src/index.css` 末尾一处把所有时长压到 1ms，不设成 0：等 `transitionend` 的代码仍会收到事件。组件不再各写一份；
+  唯一例外是路由动画，它要换成静止画面而不只是变快。
+
+**代价**：想给某处单独调快慢，得先说清它是哪一种状态变化。
+
+---
+
+## ADR-ARCH-573 跨端规则与接口用共享样本核对，发布方与解析方各读一次；Windows 替换文件时宁可少一次落盘保证也不丢写入
+
+**背景**：同一条规则在桌面、Rust、安卓、编辑器扩展各有一份实现，各自的测试只证明「和自己一致」。云端快照更隐蔽：
+发布方与解析方分别用自己写的样本，字段改名时两边测试都绿，真机才读不出来。
+
+**决定**：
+- 跨端规则（格式、显示名、额度档位、原因码、默认值）写成 `fixtures/<名字>-v<N>/` 里的一份样本，每一端的测试都从文件读，不内联副本。
+- 云端快照也一样：样本里的 `response` 由发布方的测试核对生成结果，由解析方的测试拿来解析。
+- 样本的 `consumers` 写明谁在读；横跨两端以上必须登记进 `GOLDEN_FIXTURES`，有一端不再读就报错。
+- 只在一端实现的规则不做样本。
+
+**同一次定下的另一条共用机制**：Windows 上替换文件先用「返回时已落盘」的方式；有人正读着目标文件时它会被直接拒绝，
+这时退到普通改名。宁可断电时少一层保证，也不让用户的设置没保存上。补充 ADR-ARCH-566 里两种原子写的差异：两种现在都能在别人读着时替换。
