@@ -4,6 +4,8 @@ import { listen } from '@tauri-apps/api/event';
 import {
   beginRequest,
   classifyCloudFailure,
+  clearCloudStatsSnapshots,
+  invalidateRequest,
   isCurrentRequest,
   isStatsV2Capable,
   isSuccessfulCloudSyncResult,
@@ -417,6 +419,25 @@ export function useStats({
     snapshotKeyFor,
   ]);
 
+  /** 作废在途读取，已显示的统计不动。 */
+  const invalidateStatsReads = useCallback(() => invalidateRequest(statsRequestId), []);
+
+  /** 云端身份变了：作废在途读取，清掉显示中的统计与云端快照；本机快照留着。 */
+  const resetStats = useCallback(() => {
+    invalidateStatsReads();
+    clearCloudStatsSnapshots(lastTrustedStats.current);
+    setStats(null);
+    setDeviceList([]);
+    setStatsError('');
+    setStatsErrorAction(null);
+  }, [invalidateStatsReads]);
+
+  /** 退出登录后回到本机口径；数据由查询身份变化触发重读。 */
+  const returnToLocalScope = useCallback(() => {
+    setDataScope('local');
+    setDeviceFilter('all_cloud');
+  }, []);
+
   // Focus & visibility reconciler
   useEffect(() => {
     const visibleReconciler = createVisibleStatsReconciler(
@@ -491,25 +512,19 @@ export function useStats({
 
   return {
     stats,
-    setStats,
     statsLoading: statsLoading || statsQueryPending,
     statsError,
     statsErrorAction,
-    setStatsError,
-    setStatsErrorAction,
-    statsRequestId,
     range,
     customRange,
     dataScope,
-    setDataScope,
     deviceFilter,
-    setDeviceFilter,
     deviceList,
-    setDeviceList,
     refreshCompletedAt,
-    lastTrustedStats,
-    snapshotKeyFor,
     loadStats,
+    invalidateStatsReads,
+    resetStats,
+    returnToLocalScope,
     activeTools,
     allModels,
     topModels,

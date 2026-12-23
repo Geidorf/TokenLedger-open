@@ -324,7 +324,8 @@ test('额度失败在长趋势内容前提供可执行恢复入口', () => {
 test('App 把看板重试接到带提示的 loadStats，登出后重新取数', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   assert.match(app, /onRetryStats=\{\(\) => void statsHook\.loadStats\(\)\}/);
-  assert.match(app, /clearCloudScopedState\(\);[\s\S]*void loadStats\(\);/);
+  const lifecycle = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloudLifecycle.ts'));
+  assert.match(lifecycle, /resetCloudViews\(\);[\s\S]*void loadStats\(\);/);
 });
 
 test('窄屏额度连续列表把指标移到来源身份下方，并在最窄宽度改为单列', () => {
@@ -4014,20 +4015,21 @@ test('cold-start scans do not trigger idle cloud sync without local changes', ()
 
 test('cloud status and remote quota reads require an explicit user check', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
+  const lifecycle = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloudLifecycle.ts'));
   const cloud = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloud.ts'));
   const commands = readBackendSources();
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
   const cloudSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
-  assert.doesNotMatch(app, /\.catch\(\(err\) => showMessage\('error', `读取 Supabase 配置失败: \$\{err\}`\)\);\s*void cloud\.refreshCloudStatus\(\);/);
+  assert.doesNotMatch(lifecycle, /\.catch\(\(err\) => showMessage\('error', `读取 Supabase 配置失败: \$\{err\}`\)\);\s*void cloud\.refreshCloudStatus\(\);/);
   assert.doesNotMatch(app, /cloudStatusLoadRequested/);
-  assert.match(app, /const quotaCloudLoadMode = useRef<'none' \| 'local' \| 'remote'>\('none'\);/);
-  assert.match(app, /const canReadRemote = cloud\.cloudStatusKnown && cloud\.cloudStatus\.authenticated;/);
+  assert.match(lifecycle, /const quotaCloudLoadMode = useRef<'none' \| 'local' \| 'remote'>\('none'\);/);
+  assert.match(lifecycle, /const canReadRemote = cloud\.cloudStatusKnown && cloud\.cloudStatus\.authenticated;/);
   // 允许解构后的写法：T10.75 为了让 react-hooks/exhaustive-deps 能静态核对依赖，
   // 把 quota.loadQuotas 等成员解构成了同值的局部绑定。契约守的是「远端读取必须
   // 落在 canReadRemote 分支内」，不是成员访问的书写形式。
-  assert.match(app, /if \(canReadRemote\) \{[\s\S]*loadQuotas\(true\)[\s\S]*loadQuotaSyncStatus\(\)/);
-  assert.match(app, /else \{[\s\S]*void loadQuotas\(false\);/);
+  assert.match(lifecycle, /if \(canReadRemote\) \{[\s\S]*loadQuotas\(true\)[\s\S]*loadQuotaSyncStatus\(\)/);
+  assert.match(lifecycle, /else \{[\s\S]*void loadQuotas\(false\);/);
   assert.match(app, /onCheckCloudStatus=\{checkCloudStatusAndOpenSettings\}/);
   assert.match(app, /cloudStatusKnown=\{cloud\.cloudStatusKnown\}/);
   assert.match(cloud, /const \[cloudStatusKnown, setCloudStatusKnown\] = useState\(false\);/);

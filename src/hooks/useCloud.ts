@@ -138,7 +138,11 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
     });
   }, []);
 
-  const observedCloudBinding = useRef<{ identity: string | null; publicKey: string } | undefined>(undefined);
+  /** 退出登录：这个账户的能力验证与首次同步进度作废（连同本机记住的那份）。 */
+  const forgetCloudSetup = useCallback(() => setCloudSetup({
+    capabilityVerified: false, firstSyncCompleted: false, validating: false, lastError: '',
+  }), [setCloudSetup]);
+
   const cloudRequestId = useRef(0);
   const authRequestId = useRef(0);
   const releaseAuthBusy = useRef<(() => void) | null>(null);
@@ -373,7 +377,7 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
     setCloudAuthError,
     cloudSetup,
     setCloudSetup,
-    observedCloudBinding,
+    forgetCloudSetup,
     cloudIdentity,
     clearAuthPassword,
     invalidateCloudRequests,

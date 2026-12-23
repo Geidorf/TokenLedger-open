@@ -305,8 +305,8 @@ describe('useUsageDetails 导出 CSV', () => {
     invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {
       if (cmd === 'export_usage_csv') return { message: 'x', path: 'x' };
       const { scope: _scope, cursor, limit: _limit, ...echo } = args.query!;
-      // 第二页返回前模拟退出登录：App 会推进 detailRequestId。
-      if (cursor === 'c1') hookRef!.current.detailRequestId.current += 1;
+      // 第二页返回前模拟退出登录：App 会作废在途读取。
+      if (cursor === 'c1') hookRef!.current.invalidateDetails();
       return detailsPage(cursor ? 2 : 1, cursor ? null : 'c1', echo);
     });
     const { result } = renderHook((props) => useUsageDetails(props), {

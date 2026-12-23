@@ -1,11 +1,9 @@
-import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
+import { StrictMode, useState } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import ts from 'typescript';
-import appSource from './App.tsx?raw';
+import { useCloudLifecycle, type UseCloudLifecycleProps } from './hooks/useCloudLifecycle';
 import { useQuota } from './hooks/useQuota';
-import { t } from './i18n';
 import type { CloudConfig } from './types';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -16,27 +14,18 @@ const props = {
   showMessage: vi.fn(), confirm: vi.fn(async () => false),
   loadSettings: vi.fn(async () => {}), saveSettings: vi.fn(async () => true), setBusy: vi.fn(),
 };
-const settings = { loadSettings: vi.fn() };
-const prices = { loadPrices: vi.fn() };
-const maintenance = { loadDbInfo: vi.fn() };
-const clearCloudScopedState = vi.fn();
-const loadStats = vi.fn();
-
-// Execute the actual adjacent App effects, in their source order, with the real
-// useQuota hook. Only unrelated UI/stats/settings and the native IPC are replaced.
-// This guards integration ordering without maintaining a second copy of the effects.
-const start = appSource.indexOf('  const quotaCloudLoadMode =');
-const end = appSource.indexOf('  const checkCloudStatusAndOpenSettings =', start);
-if (start < 0 || end < 0) throw new Error('App quota lifecycle boundaries changed; update the integration harness');
-const compiled = ts.transpileModule(`function useAppQuotaEffects(context) {
-  const { cloud, quota, activeTab, settings, prices, maintenance, clearCloudScopedState, loadStats, showMessage } = context;
-  const { loadQuotas, loadQuotaSyncStatus } = quota;
-  ${appSource.slice(start, end)}
-}`, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.None } }).outputText;
-// 注入的标识符 = 被测切片实际用到的那几个。切片里新增外部调用时要同步加到这里，
-// 否则运行期 ReferenceError 会被 promise 链吞掉，表现为「showMessage 一次都没被调用」。
-const useAppQuotaEffects = new Function('useCallback', 'useEffect', 'useRef', 'useState', 'invoke', 't',
-  `${compiled}; return useAppQuotaEffects;`)(useCallback, useEffect, useRef, useState, invoke, t) as (context: unknown) => void;
+// 真的 useCloudLifecycle 配真的 useQuota，只把云端状态、统计与设置换成可控的桩。
+const stableCloud = {
+  setCloudConfig: vi.fn(), invalidateCloudRequests: vi.fn(), refreshCloudStatus: vi.fn(),
+  forgetCloudSetup: vi.fn(), clearAuthPassword: vi.fn(), setCloudAuthError: vi.fn(),
+};
+const lifecycle = {
+  stats: { loadStats: vi.fn(async () => {}), invalidateStatsReads: vi.fn(), returnToLocalScope: vi.fn() },
+  details: { invalidateDetails: vi.fn(), setDetailFilters: vi.fn() },
+  entity: { invalidateEntity: vi.fn() },
+  resetCloudViews: vi.fn(), loadSettings: vi.fn(async () => true), loadPrices: vi.fn(async () => {}), loadDbInfo: vi.fn(async () => {}),
+  showMessage: props.showMessage, setBusy: props.setBusy,
+};
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -47,12 +36,11 @@ function deferred<T>() {
 function useHarness({ tab = 'dashboard', identity = null as string | null, authenticated = false } = {}) {
   const quota = useQuota(props);
   const [activeCloudConfig, setActiveCloudConfig] = useState<CloudConfig>(emptyConfig);
-  const observedCloudBinding = useRef<{ identity: string | null; publicKey: string } | undefined>(undefined);
   const cloud = {
-    activeCloudConfig, setActiveCloudConfig, setCloudConfig: vi.fn(), observedCloudBinding,
-    cloudIdentity: identity, cloudStatusKnown: authenticated, cloudStatus: { authenticated },
+    ...stableCloud, activeCloudConfig, setActiveCloudConfig, cloudIdentity: identity, cloudStatusKnown: authenticated,
+    cloudStatus: { configured: true, authenticated, email: '', userId: '' },
   };
-  useAppQuotaEffects({ cloud, quota, activeTab: tab, settings, prices, maintenance, clearCloudScopedState, loadStats, showMessage: props.showMessage });
+  useCloudLifecycle({ ...lifecycle, cloud, quota, activeTab: tab as UseCloudLifecycleProps['activeTab'] });
   return { quota, setActiveCloudConfig, activeCloudConfig };
 }
 const quotaCalls = () => invokeMock.mock.calls.filter(([command]) => /^(get|retry)(_local)?_quota_providers$/.test(command));
