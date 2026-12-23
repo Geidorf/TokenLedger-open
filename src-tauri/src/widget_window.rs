@@ -31,14 +31,13 @@ use tauri::menu::CheckMenuItem;
 use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 use crate::app_paths::AppContext;
-use crate::commands;
+use crate::app_windows::{DESKTOP_WIDGET_LABEL, WIDGET_LABEL};
+use crate::number_format::{format_estimated_usd, format_tokens, COST_UNAVAILABLE};
+use crate::quota::tightest::TightestQuota;
 use crate::settings::{self, AppSettings};
 #[cfg(not(target_os = "macos"))]
 use crate::tray_badge;
-use crate::tray_panel::TightestQuota;
 
-pub const WIDGET_LABEL: &str = "widget";
-pub const DESKTOP_WIDGET_LABEL: &str = "desktop-widget";
 pub const TRAY_ID: &str = "main";
 /// 与 `src/components/widget/cardModel.ts` 的 `WIDGET_CARD_WIDTH`/`TRAY_BAR_EXTRA`
 /// （T10.192，方案 §6.4）逐字同步：宽度恒定，托盘挂件比桌面小组件多一段顶栏（U-13）。
@@ -541,6 +540,12 @@ pub fn dismiss<R: tauri::Runtime>(
     hide(app)
 }
 
+/// 挂件窗口关闭同样只隐藏：它是常驻进程里按需显示的一层，销毁后再创建会
+/// 重新加载 Webview 并丢掉用户拖到的位置。
+pub fn should_hide_widget_window_on_close(window_label: &str) -> bool {
+    window_label == WIDGET_LABEL
+}
+
 /// 窗口关闭事件只隐藏，但要把钉住状态一起清掉，否则下次悬停不会自动收起。
 pub fn release_pin(state: &WidgetPopoverState) {
     // 隐藏不会可靠地产生 Webview mouseleave，显式结束本次指针会话。
@@ -988,124 +993,6 @@ pub fn on_desktop_widget_closed(
     state.set_menu_checked(false);
 }
 
-/// 读不到费用时的写法，与前端 `COST_UNAVAILABLE`（`src/utils/format.ts`）同字。
-const COST_UNAVAILABLE: &str = "不可得";
-
-/// Token 量级缩写，与前端 `formatTokens`（`src/utils/format.ts`，DESIGN §4.4）逐字相同，两端共用
-/// `fixtures/token-format-v1/cases.json`（T10.191）：不足 1,000 写整数；K 保留 1 位小数，M、B 保留
-/// 2 位，按绝对值选单位、负数再加 `-`；舍入后达到 1000 就进位到下一单位（999,999 写 `1.00M`，
-/// 不写 `1000.0K`），B 是最高单位；读不到写「—」，不写 0（GLB-01）。小数位按显示值（十进制）
-/// 四舍五入、半数远离 0（T10.204）：输入本来就是整数 Token 数，全程用 i128 整数运算求商与余数，
-/// 不经过浮点数，因此 1,150 → `1.2K`，不是二进制精确值舍入误写的 `1.1K`。
-fn format_tokens(value: Option<i64>) -> String {
-    const UNITS: [(i128, u32, &str); 3] = [
-        (1_000, 1, "K"),
-        (1_000_000, 2, "M"),
-        (1_000_000_000, 2, "B"),
-    ];
-    let Some(value) = value else {
-        return "—".to_string();
-    };
-    let magnitude = i128::from(value.unsigned_abs());
-    if magnitude < 1_000 {
-        return value.to_string();
-    }
-    let mut unit = if magnitude >= 1_000_000_000 {
-        2
-    } else if magnitude >= 1_000_000 {
-        1
-    } else {
-        0
-    };
-    let mut text = format_unit_magnitude(magnitude, UNITS[unit].0, UNITS[unit].1);
-    if unit + 1 < UNITS.len() && text.parse::<f64>().is_ok_and(|shown| shown >= 1_000.0) {
-        unit += 1;
-        text = format_unit_magnitude(magnitude, UNITS[unit].0, UNITS[unit].1);
-    }
-    let sign = if value < 0 { "-" } else { "" };
-    format!("{sign}{text}{}", UNITS[unit].2)
-}
-
-/// `magnitude / base` 舍入到 `digits` 位小数、按十进制半数远离 0（T10.204，取代原先复刻 JS
-/// `toFixed` 二进制舍入的 `js_to_fixed`）：整数乘以 `10^digits` 后做整数除法取商与余数，余数的
-/// 两倍达到 `base` 就进一——不经过浮点数，因此不会遇到 1,150 / 1,000 = 1.15 这类十进制小数在
-/// 二进制下无法精确表示、导致 `{:.1}` 误舍成 1.1 的问题。
-fn format_unit_magnitude(magnitude: i128, base: i128, digits: u32) -> String {
-    let scale = 10_i128.pow(digits);
-    let scaled_numerator = magnitude * scale;
-    let whole = scaled_numerator / base;
-    let remainder = scaled_numerator - whole * base;
-    let scaled = if remainder * 2 >= base {
-        whole + 1
-    } else {
-        whole
-    };
-    let digits = digits as usize;
-    let text = format!("{scaled:0width$}", width = digits + 1);
-    let split = text.len() - digits;
-    format!("{}.{}", &text[..split], &text[split..])
-}
-
-/// 汇总级预估费用（T10.154 §4.1），与前端 `formatEstimatedUsd(value, 'summary')` 逐字相同，两端共用
-/// `fixtures/estimated-usd-format-v1/cases.json`（T10.191）：`≈$` + 千分位 + 两位小数；
-/// 0 < v < 0.01 写 `<$0.01`；已知 0（含 -0）写 `≈$0.00`；读不到、非有限或为负写「不可得」（GLB-01）。
-///
-/// 舍入对齐看板的 `Intl.NumberFormat`：先取 f64 的最短往返十进制串（Rust 的 `{}` 与 JS 的
-/// `Number#toString` 给出同一组数字），再按第三位小数四舍五入（半数远离 0）。所以 1.005 写 `≈$1.01`；
-/// 按二进制精确值舍入的 `{:.2}` 会写成 `≈$1.00`（1.005 实际存成 1.00499…）。
-fn format_estimated_usd(value: Option<f64>) -> String {
-    let Some(value) = value.filter(|value| value.is_finite() && *value >= 0.0) else {
-        return COST_UNAVAILABLE.to_string();
-    };
-    if value == 0.0 {
-        return "≈$0.00".to_string();
-    }
-    if value < 0.01 {
-        return "<$0.01".to_string();
-    }
-    // `{}` 不用科学计数：1e21 也写成 22 位整数。
-    let shortest = value.to_string();
-    let (whole, fraction) = shortest.split_once('.').unwrap_or((shortest.as_str(), ""));
-    let digit = |index: usize| {
-        fraction
-            .as_bytes()
-            .get(index)
-            .map_or(0, |byte| u32::from(byte - b'0'))
-    };
-    let mut cents = digit(0) * 10 + digit(1) + u32::from(digit(2) >= 5);
-    let mut whole = whole.as_bytes().to_vec();
-    if cents == 100 {
-        cents = 0;
-        increment_decimal_digits(&mut whole);
-    }
-    format!("≈${}.{cents:02}", group_thousands(&whole))
-}
-
-/// 给 ASCII 十进制整数串加一（999 → 1000）。
-fn increment_decimal_digits(digits: &mut Vec<u8>) {
-    for digit in digits.iter_mut().rev() {
-        if *digit == b'9' {
-            *digit = b'0';
-        } else {
-            *digit += 1;
-            return;
-        }
-    }
-    digits.insert(0, b'1');
-}
-
-/// 每三位加一个逗号（1234567 → 1,234,567），与 `Intl.NumberFormat('en-US')` 的千分位相同。
-fn group_thousands(digits: &[u8]) -> String {
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, digit) in digits.iter().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(char::from(*digit));
-    }
-    grouped
-}
-
 /// 托盘悬停文案与 macOS 菜单栏标题（T10.154 D67/D68、§4.10）。金额按 §4.1 的汇总写法、Token 按
 /// DESIGN §4.4，都与看板逐字相同（T10.191）；读不到费用时写「今日预估费用不可得」与「不可得」，
 /// 读不到 Token 时写「—」，不把未知画成 0（GLB-01）。
@@ -1184,14 +1071,14 @@ fn last_badge() -> &'static Mutex<Option<String>> {
 }
 
 /// 用本机“今日”统计刷新托盘文字。读取走缓存过的本地统计路径，失败只记日志。
-pub fn refresh_tray_status(
+pub fn show_tray_status(
     ctx: &AppContext,
     app: &tauri::AppHandle,
     tray_text_enabled: bool,
     tray_text_metric: &str,
     budget_line: Option<String>,
 ) {
-    let stats = match commands::get_stats_impl(ctx, "today".to_string()) {
+    let stats = match crate::usage::get_stats_impl(ctx, "today".to_string()) {
         Ok(stats) => stats,
         Err(error) => {
             log::debug!("tray status refresh skipped: {error}");
@@ -1200,7 +1087,7 @@ pub fn refresh_tray_status(
     };
     let (tokens, cost) = summary_numbers(&stats);
     let (tooltip, cost_title) = tray_status_text(tokens, cost);
-    let quota = crate::tray_panel::current_tightest_quota();
+    let quota = crate::quota::tightest::current_tightest_quota();
     let mut tooltip = tray_tooltip(&tooltip, quota.as_ref());
     if let Some(line) = budget_line {
         tooltip = format!("{tooltip}\n{line}");

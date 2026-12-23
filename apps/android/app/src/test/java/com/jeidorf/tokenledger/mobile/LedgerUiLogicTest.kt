@@ -16,12 +16,6 @@ import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_SOURCE_LIMIT
 import com.jeidorf.tokenledger.mobile.ui.quota.groupQuotaProviders
 import com.jeidorf.tokenledger.mobile.ui.quota.latestQuotaObservedAt
 import com.jeidorf.tokenledger.mobile.ui.quota.quotaDisplayGroup
-import com.jeidorf.tokenledger.mobile.ui.trend.TrendDataBarFractions
-import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
-import com.jeidorf.tokenledger.mobile.ui.trend.sharedTrendSlotCount
-import com.jeidorf.tokenledger.mobile.ui.trend.trendChartPoints
-import com.jeidorf.tokenledger.mobile.ui.trend.trendChartX
-import com.jeidorf.tokenledger.mobile.ui.trend.trendDataBarFractions
 import java.time.Instant
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
@@ -29,8 +23,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.QuotaNotice
 
 class LedgerUiLogicTest {
     private fun <T> withDefaultTimeZone(id: String, block: () -> T): T =

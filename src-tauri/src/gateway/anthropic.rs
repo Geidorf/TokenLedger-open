@@ -9,24 +9,12 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 
 use super::convert::{chat_chunk, supported_fields, tool_call_key, ChatStream, PendingToolCall};
-use super::ledger::Usage;
+use super::protocol::Usage;
 
-pub const DEFAULT_VERSION: &str = "2023-06-01";
 /// Client headers passed on to an Anthropic-protocol provider.
 pub const FORWARDED_HEADERS: [&str; 2] = ["anthropic-version", "anthropic-beta"];
 const IMAGE_TOKENS: u64 = 1_600;
 const MAX_ESTIMATE_DEPTH: usize = 64;
-
-/// Accepts both styles users copy from vendor docs: `https://host/anthropic`
-/// (what `ANTHROPIC_BASE_URL` takes) and `https://host/v1`.
-pub fn messages_url(base_url: &str) -> String {
-    let base = base_url.trim_end_matches('/');
-    if base.ends_with("/v1") {
-        format!("{base}/messages")
-    } else {
-        format!("{base}/v1/messages")
-    }
-}
 
 fn kind(block: &Value) -> &str {
     block
@@ -724,18 +712,6 @@ mod tests {
                 (name, serde_json::from_str(data).unwrap())
             })
             .collect()
-    }
-
-    #[test]
-    fn messages_url_accepts_both_base_styles() {
-        assert_eq!(
-            messages_url("https://api.deepseek.com/anthropic"),
-            "https://api.deepseek.com/anthropic/v1/messages"
-        );
-        assert_eq!(
-            messages_url("https://api.anthropic.com/v1/"),
-            "https://api.anthropic.com/v1/messages"
-        );
     }
 
     #[test]

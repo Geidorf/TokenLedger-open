@@ -1,0 +1,50 @@
+{
+  "schema": "routing-trace-codes-v1",
+  "title": "路由决策记录里的原因、结论与原因码",
+  "rules": "decisionReasons 是一次决策的原因 → 首选成员的原因码；codes 是成员原因码全集（健康页与探测共用）；verdicts 是成员的结论。网关能写出的每个码，桌面都要有文案。",
+  "consumers": ["src-tauri/src/gateway/routing_tests.rs：primary_code、attempt_code", "src/features/gateway/helpers.test.ts：DECISION_REASON_LABEL、traceReasonLabel、TRACE_VERDICT_LABEL"],
+  "decisionReasons": {
+    "rule": "rule_match",
+    "affinity": "affinity",
+    "failover": "strategy_first",
+    "rotate": "rotate_turn",
+    "weighted": "weighted_pick",
+    "manual": "manual_pick"
+  },
+  "verdicts": [
+    "chosen",
+    "failed",
+    "rejected",
+    "skipped",
+    "not_reached",
+    "excluded"
+  ],
+  "codes": [
+    "rule_match",
+    "affinity",
+    "strategy_first",
+    "rotate_turn",
+    "weighted_pick",
+    "manual_pick",
+    "fallback",
+    "nested",
+    "answered",
+    "rate_limited",
+    "quota_exhausted",
+    "connect_failed",
+    "upstream_failed",
+    "upstream_rejected",
+    "auth_failed",
+    "provider_missing",
+    "key_missing",
+    "protocol_unsupported",
+    "credential_unavailable",
+    "not_reached",
+    "manual_only",
+    "cooling_down",
+    "unhealthy",
+    "disabled",
+    "not_planned",
+    "probe_unsupported"
+  ]
+}

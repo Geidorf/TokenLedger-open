@@ -7,19 +7,26 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
+use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{ContextSize, LedgerRecord, RouteDecision};
 
-pub const DECISION_FILE: &str = "route-decisions-v1.jsonl";
+const DECISION_FILE: &str = "route-decisions-v1.jsonl";
 const DECISION_ROTATE_BYTES: u64 = 4 * 1024 * 1024;
-pub const MAX_PAGE: usize = 200;
+const MAX_PAGE: usize = 200;
 /// Search text longer than this is cut; it only ever matches metadata.
 const MAX_SEARCH_CHARS: usize = 120;
 
-pub fn append_decision(dir: &Path, decision: &RouteDecision) -> Result<(), String> {
+/// 轮转与追加不能交错，否则刚轮转的文件会被再换一次。
+static DECISION_LOCK: Mutex<()> = Mutex::new(());
+
+/// Keeps a routing decision next to the diagnostic ledger so the request log
+/// can explain it after a restart. Diagnostic only.
+pub(super) fn append_decision(dir: &Path, decision: &RouteDecision) -> Result<(), String> {
+    let _guard = super::lock(&DECISION_LOCK);
     fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     let path = dir.join(DECISION_FILE);
     if fs::metadata(&path)
@@ -98,7 +105,7 @@ impl From<&RouteDecision> for StoredDecision {
 }
 
 /// Decisions on disk keyed by request id; later lines win.
-pub fn read_decisions(dir: &Path) -> HashMap<String, StoredDecision> {
+pub(super) fn read_decisions(dir: &Path) -> HashMap<String, StoredDecision> {
     let mut decisions = HashMap::new();
     let path = dir.join(DECISION_FILE);
     for path in [path.with_extension("jsonl.1"), path] {

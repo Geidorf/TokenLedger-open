@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import completeFixture from '../../fixtures/quota-provider-v1/complete-v1.json';
 import type { QuotaProviderEnvelope, QuotaWindowSnapshot } from '../types';
+import { CRITICAL_REMAINING_PERCENT } from './quotaOverview';
 import {
-  PACE_TIGHT_REMAINING_PERCENT,
   computeQuotaPace,
   describeQuotaPace,
   formatPaceDuration,
@@ -100,7 +100,7 @@ describe('computeQuotaPace：只对可信百分比窗口外推', () => {
   it('照此速度重置前跌进 D4 告急区（剩余 <20%）为 tight；此时不给“加快一半会用完”的时刻', () => {
     const pace = computeQuotaPace(window({ used: 45 }), NOW, STABLE);
     expect(pace.projectedDemandPercent).toBeCloseTo(90, 10);
-    expect(100 - pace.projectedDemandPercent!).toBeLessThan(PACE_TIGHT_REMAINING_PERCENT);
+    expect(100 - pace.projectedDemandPercent!).toBeLessThan(CRITICAL_REMAINING_PERCENT);
     expect(pace.status).toBe('tight');
     expect(pace.currentLevel).toBe('ok');
     // 加快一半时重置时约用 112.5%：只体现在 projectedRange，不给用完时刻，免得与 tight 矛盾。

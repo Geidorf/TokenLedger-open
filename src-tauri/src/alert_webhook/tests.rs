@@ -345,30 +345,8 @@ fn deliveries_follow_switches_kinds_and_cost_choice() {
 }
 
 #[test]
-fn period_report_source_switch_and_endpoint_filter() {
-    let dir = temp_dir("period_report_source");
-    crate::private_app_data::write_private_app_data_file(
-        &dir,
-        "period_report_settings.json",
-        br#"{"weekly":false,"monthly":false}"#,
-    )
-    .unwrap();
-    assert_eq!(source_switches(&dir).period_report, Some(false));
-    crate::private_app_data::write_private_app_data_file(
-        &dir,
-        "period_report_settings.json",
-        br#"{"weekly":true,"monthly":false}"#,
-    )
-    .unwrap();
-    assert_eq!(source_switches(&dir).period_report, Some(true));
-    crate::private_app_data::write_private_app_data_file(
-        &dir,
-        "period_report_settings.json",
-        br#"{"weekly":false,"monthly":true}"#,
-    )
-    .unwrap();
-    assert_eq!(source_switches(&dir).period_report, Some(true));
-
+fn period_report_endpoint_filter() {
+    let dir = temp_dir("period_report_endpoint");
     let mut settings = AlertWebhookSettings {
         enabled: true,
         endpoints: vec![

@@ -313,11 +313,11 @@ fn canonical_path_check_rejects_escape_and_directories() {
     let file = outside.write("session.jsonl", CLAUDE);
     let roots = vec![fs::canonicalize(&inside.0).unwrap()];
     assert_eq!(
-        resolver::canonical_candidate(&file, &roots).unwrap_err(),
+        reader::canonical_candidate(&file, &roots).unwrap_err(),
         "source_unreadable"
     );
     assert_eq!(
-        resolver::canonical_candidate(&inside.0, &roots).unwrap_err(),
+        reader::canonical_candidate(&inside.0, &roots).unwrap_err(),
         "source_unreadable"
     );
 }
@@ -331,7 +331,7 @@ fn symlink_escape_is_rejected() {
     let link = inside.0.join("session.jsonl");
     std::os::unix::fs::symlink(file, &link).unwrap();
     assert_eq!(
-        resolver::canonical_candidate(&link, &[fs::canonicalize(&inside.0).unwrap()]).unwrap_err(),
+        reader::canonical_candidate(&link, &[fs::canonicalize(&inside.0).unwrap()]).unwrap_err(),
         "source_unreadable"
     );
 }
@@ -428,7 +428,7 @@ fn regression_replaced_candidate_must_not_read_new_stable_target() {
     let source = source_dir.join("session.jsonl");
     fs::write(&source, CLAUDE).unwrap();
     let candidate =
-        resolver::canonical_candidate(&source, &[fs::canonicalize(&fixture.0).unwrap()]).unwrap();
+        reader::canonical_candidate(&source, &[fs::canonicalize(&fixture.0).unwrap()]).unwrap();
     fs::rename(&source_dir, fixture.0.join("old-source")).unwrap();
     fs::create_dir(&source_dir).unwrap();
     fs::write(&source, CLAUDE).unwrap();

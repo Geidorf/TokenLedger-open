@@ -23,7 +23,7 @@
   height: 28px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-primary-soft-bg);
   color: var(--color-primary);
 }
@@ -87,17 +87,11 @@
 }
 
 .price-migration-notice-chevron {
-  transition: transform var(--motion-hover) var(--ease-out-quart);
+  transition: transform var(--motion-pop) var(--ease-out-quart);
 }
 
 .price-migration-notice-more[aria-expanded='true'] .price-migration-notice-chevron {
   transform: rotate(180deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .price-migration-notice-chevron {
-    transition: none;
-  }
 }
 
 .price-migration-notice-facts {

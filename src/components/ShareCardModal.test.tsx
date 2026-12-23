@@ -42,7 +42,7 @@ describe('ShareCardModal', () => {
   const getPrivacySwitch = () => screen.getAllByRole('switch', { name: /隐藏费用/ })[0];
 
   it('提供五布局可访问单选和默认开启的「隐藏费用」（T10.154 D54）', async () => {
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
     await waitFor(() => expect(ensureShareCardAssetsReady).toHaveBeenCalledWith('scorecard'));
     expect(vi.mocked(ensureShareCardAssetsReady).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(renderShareCardToCanvas).mock.invocationCallOrder[0]);
     const layouts = screen.getAllByRole('radio');
@@ -59,7 +59,7 @@ describe('ShareCardModal', () => {
   });
 
   it('用方向键在海报布局单选项间移动焦点并同步选择', async () => {
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
     const first = screen.getByRole('radio', { name: /编辑宣言/ });
     first.focus();
 
@@ -76,7 +76,7 @@ describe('ShareCardModal', () => {
   });
 
   it('为动态海报画布提供不泄露金额的可访问摘要（T10.154 D55）', async () => {
-    const { container } = render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
+    const { container } = render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
 
     await waitFor(() => expect(screen.getByRole('img', { name: /编辑宣言.*有效 Token 120.*2 条记录.*费用已隐藏/ })).toBeInTheDocument());
     const getCanvas = () => container.querySelector('canvas');
@@ -93,7 +93,7 @@ describe('ShareCardModal', () => {
       ...STATS,
       summary: { ...STATS.summary, totalCost: Number.NaN },
     };
-    const { container } = render(<ShareCardModal isOpen onClose={vi.fn()} stats={unknownCost} range="week" scope="local" />);
+    const { container } = render(<ShareCardModal onClose={vi.fn()} stats={unknownCost} range="week" scope="local" />);
     fireEvent.click(getPrivacySwitch());
     await waitFor(() => expect(screen.getByRole('img', { name: /预估费用不可得/ })).toBeInTheDocument());
     const canvas = container.querySelector('canvas');
@@ -106,7 +106,7 @@ describe('ShareCardModal', () => {
       ...STATS,
       summary: { ...STATS.summary, cachedTokens: 30, cacheReadTokens: 20, cacheWriteTokens: 10, cacheSavedUsd: 0.5, cacheSavings: { readSavedUsd: 0.5, writePremiumUsd: 0.1, netSavedUsd: 0.4, fallbackPricedReadTokens: 0, fallbackPricedWriteTokens: 0, priceBasis: 'local-prices' } },
     };
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={withSavings} range="week" scope="local" />);
+    render(<ShareCardModal onClose={vi.fn()} stats={withSavings} range="week" scope="local" />);
     const summary = document.getElementById('share-privacy-export-summary') as HTMLElement;
     expect(summary).toHaveTextContent('分享与导出前：费用已隐藏');
     fireEvent.click(getPrivacySwitch());
@@ -118,7 +118,7 @@ describe('ShareCardModal', () => {
   });
 
   it('复制 PNG 使用当前布局和隐私设置，并保留保存图片恢复路径', async () => {
-    const view = render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="month" scope="cloud" />);
+    const view = render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="month" scope="cloud" />);
     expect(view.container.querySelector('.share-modal-footer')).toBeInTheDocument();
     expect(view.container.querySelector('.share-modal-footer .share-modal-actions')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: /像素存档/ }));
@@ -132,7 +132,7 @@ describe('ShareCardModal', () => {
     vi.mocked(copyShareCardToClipboard).mockReturnValueOnce(new Promise<boolean>((resolve) => {
       resolveCopy = resolve;
     }));
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
 
     fireEvent.click(screen.getByRole('button', { name: '复制图片' }));
 
@@ -160,7 +160,7 @@ describe('ShareCardModal', () => {
     vi.mocked(ensureShareCardAssetsReady)
       .mockRejectedValueOnce(new Error('font unavailable'))
       .mockResolvedValueOnce(undefined);
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('海报预览暂不可用'));
     expect(notify).toHaveBeenCalledWith('error', '海报资源加载失败，请重试');
@@ -176,7 +176,7 @@ describe('ShareCardModal', () => {
     vi.mocked(ensureShareCardAssetsReady).mockImplementation(async (layout) => {
       if (layout === 'achievement' && liquidAttempts++ === 0) throw new Error('liquid unavailable');
     });
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="month" scope="local" />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="month" scope="local" />);
     await waitFor(() => expect(renderShareCardToCanvas).toHaveBeenLastCalledWith(expect.objectContaining({ layout: 'scorecard' })));
 
     fireEvent.click(screen.getByRole('radio', { name: /流光档案/ }));
@@ -196,7 +196,7 @@ describe('ShareCardModal', () => {
     ['导出 HTML 简报', '已发起 HTML 简报下载，请在下载文件夹确认'],
   ])('%s 只报告发起下载，不宣称文件已落盘', async (buttonName, message) => {
     const notify = vi.fn();
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
     await waitFor(() => expect(renderShareCardToCanvas).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: buttonName }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith('success', message));
@@ -207,7 +207,7 @@ describe('ShareCardModal', () => {
   it('导出失败后解除忙碌状态并保留布局与隐私选择', async () => {
     const notify = vi.fn();
     vi.mocked(downloadShareCardImage).mockRejectedValueOnce(new Error('canvas failed'));
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="month" scope="cloud" onNotify={notify} />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="month" scope="cloud" onNotify={notify} />);
     fireEvent.click(screen.getByRole('radio', { name: /月度通行证/ }));
     fireEvent.click(getPrivacySwitch());
     const save = screen.getByRole('button', { name: /保存高清图片/ });
@@ -221,7 +221,7 @@ describe('ShareCardModal', () => {
   it('复制抛错后解除忙碌状态并允许原设置直接重试', async () => {
     const notify = vi.fn();
     vi.mocked(copyShareCardToClipboard).mockRejectedValueOnce(new Error('clipboard denied'));
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
     fireEvent.click(screen.getByRole('radio', { name: /流光档案/ }));
     const copy = screen.getByRole('button', { name: '复制图片' });
     fireEvent.click(copy);
@@ -232,7 +232,7 @@ describe('ShareCardModal', () => {
   });
 
   it('日报切换流光档案时把 today 与第三套布局交给同一高清渲染器', async () => {
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="today" scope="local" />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="today" scope="local" />);
     fireEvent.click(screen.getByRole('radio', { name: /流光档案/ }));
     await waitFor(() => expect(renderShareCardToCanvas).toHaveBeenLastCalledWith(expect.objectContaining({
       range: 'today',
@@ -247,11 +247,11 @@ describe('ShareCardModal', () => {
     document.body.appendChild(launcher);
     launcher.focus();
     const onClose = vi.fn();
-    const view = render(<ShareCardModal isOpen onClose={onClose} stats={STATS} range="week" scope="local" />);
+    const view = render(<ShareCardModal onClose={onClose} stats={STATS} range="week" scope="local" />);
     await waitFor(() => expect(screen.getByRole('button', { name: '关闭弹窗' })).toHaveFocus());
-    fireEvent.keyDown(window, { key: 'Tab' });
+    fireEvent.keyDown(document, { key: 'Tab' });
     expect(screen.getByRole('radio', { name: /编辑宣言/ })).toHaveFocus();
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(launcher).toHaveFocus();
@@ -265,7 +265,7 @@ describe('ShareCardModal', () => {
     });
 
     try {
-      render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
+      render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
       const close = screen.getByRole('button', { name: '关闭弹窗' });
       const layout = screen.getByRole('radio', { name: /编辑宣言/ });
       const privacy = getPrivacySwitch();
@@ -273,15 +273,19 @@ describe('ShareCardModal', () => {
       const save = screen.getByRole('button', { name: '保存高清图片' });
 
       close.focus();
-      fireEvent.keyDown(window, { key: 'Tab' });
+      fireEvent.keyDown(document, { key: 'Tab' });
       expect(layout).toHaveFocus();
-      for (let i = 0; i < 5; i += 1) fireEvent.keyDown(window, { key: 'Tab' });
+      for (let i = 0; i < 5; i += 1) fireEvent.keyDown(document, { key: 'Tab' });
       expect(privacy).toHaveFocus();
-      fireEvent.keyDown(window, { key: 'Tab' });
+      fireEvent.keyDown(document, { key: 'Tab' });
       expect(copy).toHaveFocus();
-      fireEvent.keyDown(window, { key: 'Tab' });
+      fireEvent.keyDown(document, { key: 'Tab' });
       expect(save).toHaveFocus();
-      fireEvent.keyDown(window, { key: 'Tab' });
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(screen.getByRole('button', { name: '导出 HTML 简报' })).toHaveFocus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(close).toHaveFocus();
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
       expect(screen.getByRole('button', { name: '导出 HTML 简报' })).toHaveFocus();
     } finally {
       getClientRects.mockRestore();
@@ -289,7 +293,7 @@ describe('ShareCardModal', () => {
   });
 
   it('分享弹窗提供导出 HTML 简报的第二入口，遵循当前 range/scope 与隐藏金额设置（T10.163）', async () => {
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" appVersion="9.9.9" onNotify={vi.fn()} />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" appVersion="9.9.9" onNotify={vi.fn()} />);
     await waitFor(() => expect(ensureShareCardAssetsReady).toHaveBeenCalled());
 
     fireEvent.click(screen.getByRole('button', { name: '导出 HTML 简报' }));
@@ -307,12 +311,12 @@ describe('ShareCardModal', () => {
   });
 
   it('分享弹窗提供”导出 HTML 简报”新入口（旧的”导出可视化简报”设置页入口的移除验证见 DataHelpSection.test.tsx，那个按钮从未存在于本组件，在这里断言它不存在没有约束力——复核修复 P3-6）', () => {
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
     expect(screen.getByRole('button', { name: '导出 HTML 简报' })).toBeInTheDocument();
   });
 
   it('”导出 HTML 简报”按钮关联可见的金额披露摘要，不只依赖 title 提示（复核修复 P2-3）', () => {
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
     const digestButton = screen.getByRole('button', { name: '导出 HTML 简报' });
     expect(digestButton).toHaveAttribute('aria-describedby', 'share-privacy-export-summary');
     const summary = document.getElementById('share-privacy-export-summary');
@@ -322,7 +326,7 @@ describe('ShareCardModal', () => {
 
 describe('T10.253 HTML 与当前海报同选', () => {
   it('五款样式与费用开关逐次传到离线HTML导出', async () => {
-    render(<ShareCardModal isOpen onClose={vi.fn()} stats={STATS} range="custom" customRange={{ start: '2026-09-01', end: '2026-09-30' }} scope="local" />);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="custom" customRange={{ start: '2026-09-01', end: '2026-09-30' }} scope="local" />);
     for (const [name, layout] of [['编辑宣言', 'scorecard'], ['AI 搭子', 'journal'], ['流光档案', 'achievement'], ['月度通行证', 'receipt'], ['像素存档', 'signal']]) {
       fireEvent.click(screen.getByRole('radio', { name: new RegExp(name) }));
       fireEvent.click(screen.getByRole('button', { name: '导出 HTML 简报' }));
@@ -338,7 +342,7 @@ describe('T10.253 HTML 与当前海报同选', () => {
 it('T10.253 核心数据畸形时弹窗保留关闭/重试且不导出假0', async () => {
   // 真实实现抛的是**词表键**，弹窗负责翻；夹具也跟着抛键，否则测的是另一条分支。
   vi.mocked(renderShareCardToCanvas).mockImplementationOnce(() => { throw new Error(SHARE_DATA_UNAVAILABLE); });
-  render(<ShareCardModal isOpen onClose={vi.fn()} stats={{ ...STATS, summary: { ...STATS.summary, inputTokens: Number.NaN } }} range="week" scope="local" />);
+  render(<ShareCardModal onClose={vi.fn()} stats={{ ...STATS, summary: { ...STATS.summary, inputTokens: Number.NaN } }} range="week" scope="local" />);
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('分享数据不完整'));
   expect(screen.getByRole('button', { name: '复制图片' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '保存高清图片' })).toBeDisabled();

@@ -54,7 +54,7 @@ test.describe('实时路由动画', () => {
   });
 
   test('网关没运行时显示空态，不播放任何动画', async ({ page, ipc }) => {
-    await ipc.override('gateway_status', { value: { running: false, port: 3462, providerCount: 0, enabledCount: 0 } });
+    await ipc.override('gateway_status', { value: { running: false, paused: false, port: 3462, providerCount: 0, enabledCount: 0 } });
     await openPage(page, 'routing');
     const empty = page.getByRole('region', { name: '实时路由' }).getByRole('status');
     await expect(empty).toContainText('暂无实时路由数据');
@@ -62,7 +62,7 @@ test.describe('实时路由动画', () => {
     await expect(page.locator('.rs-packet')).toHaveCount(0);
   });
   test('外部本机网关：在途请求流动，最近完成的回退逐跳可见', async ({ page, ipc }) => {
-    await ipc.override('gateway_status', { value: { running: false, port: 3462, providerCount: 0, enabledCount: 0 } });
+    await ipc.override('gateway_status', { value: { running: false, paused: false, port: 3462, providerCount: 0, enabledCount: 0 } });
     await ipc.override('peer_live_snapshot', { value: {
       reachable: true, port: 3425, requests: 1, waiting: 0, tools: 0,
       active: [{ id: 7, agent: 'claude', model: 'claude-opus-5-5', provider: 'anthropic', started: ago(1_200), ms: 1_200, phase: 'upstream' }],

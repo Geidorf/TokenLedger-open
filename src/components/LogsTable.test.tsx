@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { LogHistoryItem, UsageDetailsResponse } from '../types';
 import { colorsForToolsInView } from '../types';
@@ -199,6 +199,55 @@ describe('LogsTable', () => {
     }
   });
 
+  it('先后复制两行：第一行的计时器不会提前清掉第二行的“已复制”，卸载后不留计时器', async () => {
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    vi.useFakeTimers();
+    try {
+      const two = { ...details, items: [details.items[0], { ...details.items[0], id: 2, sessionId: 'session-2' }], totalCount: 2 };
+      const { unmount } = render(<LogsTable {...baseProps} details={two} />);
+      const idle = vi.getTimerCount();
+      fireEvent.click(screen.getAllByRole('button', { name: '展开此记录详情' })[0]);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '复制 Session ID' })); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      fireEvent.click(screen.getByRole('button', { name: '展开此记录详情' }));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '复制 Session ID' })); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByRole('button', { name: '已复制 Session ID' })).toBeInTheDocument();
+      unmount();
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(idle);
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: originalClipboard });
+    }
+  });
+
+  it.each(['成功', '失败'])('第一行的复制晚于第二行才%s时，不覆盖第二行的状态', async (outcome) => {
+    const originalClipboard = navigator.clipboard;
+    const pending: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn(() => new Promise<void>((resolve, reject) => { pending.push({ resolve, reject }); })) },
+    });
+    try {
+      const two = { ...details, items: [details.items[0], { ...details.items[0], id: 2, sessionId: 'session-2' }], totalCount: 2 };
+      render(<LogsTable {...baseProps} details={two} />);
+      fireEvent.click(screen.getAllByRole('button', { name: '展开此记录详情' })[0]);
+      fireEvent.click(screen.getByRole('button', { name: '复制 Session ID' }));
+      fireEvent.click(screen.getByRole('button', { name: '展开此记录详情' }));
+      fireEvent.click(screen.getByRole('button', { name: '复制 Session ID' }));
+      await act(async () => {
+        if (outcome === '成功') pending[0].resolve();
+        else pending[0].reject(new Error('clipboard denied'));
+      });
+      expect(screen.getByRole('button', { name: '正在复制 Session ID' })).toBeDisabled();
+      await act(async () => { pending[1].resolve(); });
+      expect(screen.getByRole('button', { name: '已复制 Session ID' })).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: originalClipboard });
+    }
+  });
+
   it('Session ID 复制进行中显示忙碌语义并阻止重复点击', async () => {
     let resolveWriteText: (() => void) | undefined;
     const originalClipboard = navigator.clipboard;
@@ -298,6 +347,37 @@ describe('LogsTable', () => {
   it('没有下钻来源时不显示返回入口', () => {
     renderLogsTable();
     expect(screen.queryByRole('group', { name: /单日复盘/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
+  const button = (name: string) => screen.getByRole('button', { name });
+  const expectBusy = (name: string, text: string) => {
+    expect(button(name)).toBeDisabled();
+    expect(button(name)).toHaveAttribute('aria-busy', 'true');
+    expect(button(name)).toHaveAttribute('title', name);
+    expect(button(name)).toHaveTextContent(text);
+  };
+
+  it('首次加载失败后重试期间，重试与搜索都显示进行中', () => {
+    const view = render(<LogsTable {...baseProps} details={null} error="读取失败" />);
+    expect(button('重新加载消耗明细')).toBeEnabled();
+    expect(button('重新加载消耗明细')).not.toHaveAttribute('aria-busy');
+    view.rerender(<LogsTable {...baseProps} details={null} error="读取失败" loading />);
+    expectBusy('正在加载消耗明细', '加载中…');
+    expect(button('正在加载消耗明细').querySelector('.animate-spin')).toBeTruthy();
+    expectBusy('正在应用明细搜索', '应用中…');
+  });
+
+  it('加载更多与翻页失败后的重试都显示进行中', () => {
+    const paged = { ...details, hasMore: true, nextCursor: 'next', totalCount: 2 };
+    const view = render(<LogsTable {...baseProps} details={paged} />);
+    expect(button('加载更多消耗明细')).toBeEnabled();
+    view.rerender(<LogsTable {...baseProps} details={paged} loadingMore />);
+    expectBusy('正在加载下一页消耗明细', '正在加载…');
+    expect(button('正在加载下一页消耗明细').querySelector('.animate-spin')).toBeTruthy();
+    view.rerender(<LogsTable {...baseProps} details={paged} error="网络中断" loadingMore />);
+    expectBusy('正在重试加载下一页消耗明细', '加载中…');
   });
 });
 

@@ -8,7 +8,6 @@ import type { BehaviorAnalysisResponse } from '../types';
 import { useTheme } from '../hooks/useTheme';
 import {
   BehaviorAnalysisView,
-  formatBehaviorSessionCost,
   formatBehaviorSessionSpan,
   formatBehaviorToolSessions,
   formatBehaviorTopModel,
@@ -715,16 +714,6 @@ describe('BehaviorAnalysisView refresh keeps the charts (T10.150 QA F9)', () => 
 });
 
 describe('BehaviorAnalysisView session ranking (T10.164, D5①)', () => {
-  it('formats session cost as an estimate and never shows unknown cost as $0', () => {
-    expect(formatBehaviorSessionCost(0.27)).toBe('≈$0.27');
-    expect(formatBehaviorSessionCost(1234.5)).toBe('≈$1,234.50');
-    expect(formatBehaviorSessionCost(0.004)).toBe('<$0.01');
-    expect(formatBehaviorSessionCost(0)).toBe('≈$0.00');
-    for (const unknown of [null, undefined, Number.NaN, -1, Number.POSITIVE_INFINITY]) {
-      expect(formatBehaviorSessionCost(unknown)).toBe('不可得');
-    }
-  });
-
   it('formats the in-range start and end as compact local wall-clock times', () => {
     expect(formatBehaviorSessionSpan('2026-09-24 08:00:00', '2026-09-24 11:15:00', 2026)).toBe('9/24 08:00–11:15');
     expect(formatBehaviorSessionSpan('2026-09-24 08:00:00', '2026-09-24 08:00:59', 2026)).toBe('9/24 08:00');

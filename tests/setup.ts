@@ -1,5 +1,11 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
+
+// findBy / waitFor 默认只等 1 秒。整页组件的首次渲染加一次按角色查询，在满载机器上就会超过它：
+// 用例单独跑全绿、全量跑偶发红。等待只在条件不成立时才耗时，放宽不会拖慢通过的用例；
+// 仍小于 vitest.config.ts 的 testTimeout，真卡住时报的还是「找不到什么」而不是整条超时。
+configure({ asyncUtilTimeout: 8_000 });
 
 /**
  * `@tauri-apps/api/event` 的 `unlisten()` 是异步的：`clearMocks()` 之后才落地的取消订阅会调到

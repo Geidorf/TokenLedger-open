@@ -57,6 +57,30 @@ function renderSection(onOpenShareCard?: () => void) {
 }
 
 describe('DataHelpSection', () => {
+  it('每天的起始时刻排在分区标题之后，和相邻卡片用同一种卡框', () => {
+    render(
+      <DataHelpSection
+        dbInfo={null}
+        dbInfoError=""
+        cloudSetup={{ configured: true, authenticated: true, capabilityVerified: false, firstSyncCompleted: false }}
+        cleanupDate=""
+        busy={idleBusy()}
+        onExport={vi.fn()}
+        onRefreshDb={vi.fn()}
+        onCleanupDateChange={vi.fn()}
+        onCleanup={vi.fn()}
+        onResetSync={vi.fn()}
+        onOpenCloudSection={vi.fn()}
+        dayRollover={{ value: 0, onChange: vi.fn() }}
+      />,
+    );
+    const select = screen.getByRole('combobox', { name: '每天的起始时刻' });
+    const section = document.getElementById('settings-data')!;
+    expect(section).toContainElement(select);
+    expect(section.firstElementChild).toHaveTextContent('数据与帮助');
+    expect(select.closest('.settings-card > .settings-group')).not.toBeNull();
+  });
+
   it('把未同步记录和云端门槛合并为可执行的下一步', () => {
     const onOpenCloudSection = vi.fn();
     render(
@@ -251,6 +275,48 @@ describe('DataHelpSection', () => {
       resolveExport();
     });
     expect(screen.getByRole('button', { name: '导出 CSV' })).toBeEnabled();
+  });
+
+  it.each([
+    ['导出 CSV', '正在导出 CSV', '导出中…'],
+    ['刷新信息', '正在刷新数据库信息', '刷新中…'],
+    ['重置同步', '正在重置同步', '重置中…'],
+    ['回收空间', '正在回收空间', '回收中…'],
+    ['清理旧数据', '正在清理旧数据', '清理中…'],
+  ])('%s 进行中时只有它显示进行中，其余数据库动作一起锁定', async (idle, busyName, busyText) => {
+    let resolve!: () => void;
+    const action = () => new Promise<void>((done) => { resolve = done; });
+    render(
+      <DataHelpSection
+        dbInfo={{ path: '/tmp/tokenboard.db', totalRecords: 12, unsyncedRecords: 0, sizeBytes: 10_485_760, reclaimableBytes: 7_340_032, earliest: '2026-07-01', latest: '2026-07-15' }}
+        dbInfoError=""
+        cloudSetup={{ configured: true, authenticated: true, capabilityVerified: true, firstSyncCompleted: true }}
+        cleanupDate="2026-07-10"
+        busy={idleBusy()}
+        onExport={action}
+        onRefreshDb={action}
+        onCleanupDateChange={vi.fn()}
+        onCleanup={action}
+        onReclaimSpace={action}
+        onResetSync={action}
+        onOpenCloudSection={vi.fn()}
+      />,
+    );
+    const names = ['导出 CSV', '刷新信息', '重置同步', '回收空间', '清理旧数据'];
+    for (const name of names) expect(screen.getByRole('button', { name })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: idle }));
+    const active = await screen.findByRole('button', { name: busyName });
+    expect(active).toHaveAttribute('aria-busy', 'true');
+    expect(active).toHaveTextContent(busyText);
+    expect(active.closest('.settings-action-row')).toHaveAttribute('aria-busy', 'true');
+    for (const name of names.filter((other) => other !== idle)) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+      expect(screen.getByRole('button', { name })).not.toHaveAttribute('aria-busy');
+    }
+
+    await act(async () => { resolve(); });
+    for (const name of names) expect(screen.getByRole('button', { name })).toBeEnabled();
   });
 
   it('数据库信息失败时保留可信快照并给出刷新恢复路径', () => {

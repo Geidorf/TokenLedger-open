@@ -1,11 +1,11 @@
 package com.jeidorf.tokenledger.mobile.budget
 
+import com.jeidorf.tokenledger.mobile.sharedFixture
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.budget.BudgetPeriod
-import com.jeidorf.tokenledger.mobile.budget.BudgetMetric
 
 class BudgetAlertPlannerTest {
     private val device = "a".repeat(32)
@@ -34,6 +34,32 @@ class BudgetAlertPlannerTest {
         assertEquals(600L, parsed[0].ageSeconds)
         assertEquals(listOf("9f2c4e1a7b3d5f60", "fedcba9876543210"), parsed[0].budgets.map { it.id })
         assertEquals(BudgetPeriod.Month, parsed[0].budgets[0].period)
+    }
+
+    /** 样例由桌面发布端的测试生成并核对，手机一条都不能丢。 */
+    @Test
+    fun readsEveryBudgetTheDesktopPublishes() {
+        val response = JSONObject(sharedFixture("fixtures/budget-snapshot-v1/response.json")).getJSONObject("response")
+        val row = response.getJSONArray("snapshots").getJSONObject(0)
+        val written = row.getJSONObject("snapshot").getJSONArray("budgets")
+
+        val snapshot = BudgetSnapshots.parse(response.toString()).single()
+        assertEquals(row.getString("device"), snapshot.device)
+        assertEquals(3L, snapshot.ageSeconds)
+        assertEquals(written.length(), snapshot.budgets.size)
+        for ((index, budget) in snapshot.budgets.withIndex()) {
+            val expected = written.getJSONObject(index)
+            val id = expected.getString("id")
+            assertEquals(id, budget.id)
+            assertEquals(id, expected.getString("label"), budget.label)
+            assertEquals(id, expected.getString("period"), budget.period.wire)
+            assertEquals(id, expected.getString("metric"), budget.metric.wire)
+            assertEquals(id, expected.getString("periodStart"), budget.periodStart)
+            assertEquals(id, expected.getInt("percent"), budget.percent)
+            assertEquals(id, expected.getString("level"), budget.level.wire)
+        }
+        assertEquals(BudgetPeriod.entries.toSet(), snapshot.budgets.map { it.period }.toSet())
+        assertEquals(BudgetLevel.entries.toSet(), snapshot.budgets.map { it.level }.toSet())
     }
 
     @Test(expected = BudgetSnapshotFormatException::class)

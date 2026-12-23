@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { Activity, CheckCircle, TriangleAlert, X } from 'lucide-react';
 import type { ToastMessage, ToastType } from '../types';
 import { t, useLang } from '../i18n';
+import type { QueuedToast } from '../utils/toastQueue';
 
 interface ToastProps {
   message: ToastMessage;
@@ -138,4 +139,54 @@ export function Toast({ message, pendingCount = 0, onDismiss, onPauseChange }: T
   );
 }
 
-export default Toast;
+const CONTROL_SELECTOR = 'button, a, input, select, textarea, summary, [role="button"], [role="switch"]';
+/** 提示与窗口边、与控件之间留出的空隙，同 `.toast` 的外边距。 */
+const EDGE_GAP = 16;
+
+interface ToastRegionProps extends Omit<ComponentProps<typeof Toast>, 'message'> {
+  message: QueuedToast | null;
+}
+
+/**
+ * 提示浮在内容上，不占版面，所以出现和消失都不推动页面。
+ * 平时停在右下角；刚按下或正聚焦的控件就在那里时，这一条改停在顶栏下方，不挡住正在用的控件。
+ */
+export function ToastRegion({ message, ...toastProps }: ToastRegionProps) {
+  const regionRef = useRef<HTMLDivElement>(null);
+  // WebKit 点按钮不给焦点，只看 activeElement 会漏掉鼠标操作，所以另记最后一次按下的控件。
+  const pressedRef = useRef<Element | null>(null);
+  const [edge, setEdge] = useState<'bottom' | 'top'>('bottom');
+
+  useEffect(() => {
+    const remember = (event: PointerEvent) => {
+      const control = event.target instanceof Element ? event.target.closest(CONTROL_SELECTOR) : null;
+      if (!control || !regionRef.current?.contains(control)) pressedRef.current = control;
+    };
+    document.addEventListener('pointerdown', remember, true);
+    return () => document.removeEventListener('pointerdown', remember, true);
+  }, []);
+
+  const messageId = message?.id;
+  useLayoutEffect(() => {
+    const region = regionRef.current;
+    const toast = region?.firstElementChild;
+    const main = region?.parentElement;
+    if (messageId === undefined || !region || !toast || !main) return;
+    const box = toast.getBoundingClientRect();
+    const bottom = main.getBoundingClientRect().bottom;
+    const top = bottom - box.height - EDGE_GAP * 2;
+    const focused = document.activeElement?.closest(CONTROL_SELECTOR) ?? null;
+    const covered = [pressedRef.current, focused].some((control) => {
+      if (!control || region.contains(control)) return false;
+      const rect = control.getBoundingClientRect();
+      return rect.width > 0 && rect.bottom > top && rect.top < bottom && rect.right > box.left - EDGE_GAP && rect.left < box.right + EDGE_GAP;
+    });
+    setEdge(covered ? 'top' : 'bottom');
+  }, [messageId]);
+
+  return (
+    <div ref={regionRef} className="toast-region" data-edge={edge} aria-live="polite" aria-atomic="true">
+      {message && <Toast message={message} {...toastProps} />}
+    </div>
+  );
+}

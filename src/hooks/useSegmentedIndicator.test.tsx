@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { placeSegmentIndicator, useSegmentedIndicator } from './useSegmentedIndicator';
 
 function mockLayout(element: HTMLElement, box: { left: number; top: number; width: number; height: number }, parent: HTMLElement) {
@@ -23,17 +23,8 @@ function Segmented({ initial = 'b' }: { initial?: string }) {
   );
 }
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-async function waitForReady(group: HTMLElement) {
-  const started = Date.now();
-  while (!group.hasAttribute('data-seg-ready')) {
-    if (Date.now() - started > 1000) throw new Error('segment indicator did not become ready');
-    await new Promise((resolve) => setTimeout(resolve, 16));
-  }
-}
+/** 走过几帧：重新测量占一帧，标记就绪再占一帧。 */
+const runFrames = () => vi.advanceTimersByTimeAsync(100);
 
 describe('placeSegmentIndicator', () => {
   it('writes the active option box and shows the pill', () => {
@@ -87,6 +78,9 @@ describe('placeSegmentIndicator', () => {
 });
 
 describe('useSegmentedIndicator', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it('follows selection changes and marks the control ready after the first frame', async () => {
     const { getByTestId, getByRole } = render(<Segmented />);
     const group = getByTestId('group');
@@ -96,7 +90,7 @@ describe('useSegmentedIndicator', () => {
     // Re-measure with the mocked layout (jsdom has no layout engine).
     await act(async () => {
       getByRole('button', { name: 'c' }).click();
-      await waitForReady(group);
+      await runFrames();
     });
     expect(group.style.getPropertyValue('--seg-x')).toBe('100px');
     expect(group.style.getPropertyValue('--seg-opacity')).toBe('1');
@@ -118,7 +112,7 @@ describe('useSegmentedIndicator', () => {
     buttons.forEach((button) => mockLayout(button, { left: 0, top: 0, width: 0, height: 0 }, group));
 
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await runFrames();
     });
     expect(group.hasAttribute('data-seg-ready')).toBe(false);
     expect(group.style.getPropertyValue('--seg-opacity')).toBe('0');
@@ -127,7 +121,7 @@ describe('useSegmentedIndicator', () => {
     buttons.forEach((button, index) => mockLayout(button, { left: index * 60, top: 2, width: 58, height: 32 }, group));
     await act(async () => {
       window.dispatchEvent(new Event('resize'));
-      await waitForReady(group);
+      await runFrames();
     });
     expect(group.style.getPropertyValue('--seg-x')).toBe('60px');
     expect(group.style.getPropertyValue('--seg-w')).toBe('58px');

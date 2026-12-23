@@ -1,7 +1,9 @@
 package com.jeidorf.tokenledger.mobile
 
-import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOTS
-import com.jeidorf.tokenledger.mobile.ui.foundation.LEDGER_CHART_SLOT_OTHER
+/** 图表系列色的槽数，槽号取 1…8。 */
+internal const val LEDGER_CHART_SLOTS = 8
+/** 不占系列色的「其他」槽（同一视图第 9 名起，R-8 d）。 */
+internal const val LEDGER_CHART_SLOT_OTHER = 0
 
 internal fun dashboardQuerySummary(query: DashboardQuery, look: TextLookup): String = buildList {
     add(dashboardRangeLabel(query, look))
@@ -39,6 +41,7 @@ internal fun stableToolColorIndex(name: String): Int = when (name.lowercase(java
  * 工具身份 → 图表槽位 1…8（T10.173 §3.8，用户决定 V-Q6：桌面 `colorForTool` 用同一张表）。
  * 槽位 N 对应 [com.jeidorf.tokenledger.mobile.ui.foundation.LedgerColors.chartSlot] 的第 N 色，
  * 即桌面 `--chart-N`。表里只放本名；别名先经 [TOOL_ALIASES] 归到本名再查表（root 决定 R-8 b）。
+ * 两张表照抄 `fixtures/tool-chart-slots-v1/slots.json`，`LedgerTokensTest` 逐条核对。
  */
 private val TOOL_CHART_SLOTS: Map<String, Int> = mapOf(
     "antigravity" to 1, "gemini" to 1,
@@ -52,7 +55,7 @@ private val TOOL_CHART_SLOTS: Map<String, Int> = mapOf(
 )
 
 /**
- * 同一产品的别名（R-8 b，两端逐字相同，以桌面 T10.178 的别名表为准）。旧 Android 表把
+ * 同一产品的别名（R-8 b）。旧 Android 表把
  * `claude-code` / `claude code` 也算作 claude，桌面没有这两条，按 R-8 不再保留：这两个名字
  * 现在按哈希落槽（4 / 5），要不要进两端共同的别名表由 root 定。
  */

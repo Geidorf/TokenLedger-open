@@ -13,6 +13,7 @@
 
 use super::json_probe::{probe_document, probe_lines, read_small_text, Flow, ProbeError};
 use super::label::Resolution;
+use crate::scanner::catalog::SourceFamily;
 use rusqlite::{types::ValueRef, Connection, OpenFlags, OptionalExtension};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -38,117 +39,6 @@ const SMALL_FILE_MAX_BYTES: u64 = 4 * 1024;
 const SQLITE_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// Upper bound on directory entries visited while building one family index.
 const WALK_ENTRY_LIMIT: usize = 400_000;
-
-/// Source family, decided by the `unique_key` prefix (spec §2.1): the `tool`
-/// column is ambiguous (MiniMax rows may be `opencode`; two Hermes stores).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum SourceFamily {
-    Claude,
-    Codex,
-    OpenCode,
-    Kilo,
-    MiniMax,
-    WorkBuddyProject,
-    Qclaw,
-    Hermes,
-    Reasonix,
-    DeepSeekGui,
-    Dsh,
-    Grok,
-    Gemini,
-    Zcode,
-    Kimi,
-    KimiDesktop,
-    Pi,
-    Antigravity,
-    MarvisTencent,
-    Trae,
-    WorkBuddyAgent,
-    Unknown,
-}
-
-impl SourceFamily {
-    /// Longest prefixes first where one prefix extends another.
-    const PREFIXES: [(&'static str, SourceFamily); 21] = [
-        ("claude_", Self::Claude),
-        ("codex_", Self::Codex),
-        ("opencode_", Self::OpenCode),
-        ("kilo_", Self::Kilo),
-        ("antigravity_", Self::Antigravity),
-        ("marvis_tencent_", Self::MarvisTencent),
-        ("mavis_", Self::MiniMax),
-        ("workbuddy_project_", Self::WorkBuddyProject),
-        ("workbuddy_", Self::WorkBuddyAgent),
-        ("qclaw_jsonl_", Self::Qclaw),
-        ("hermes_", Self::Hermes),
-        ("reasonix_", Self::Reasonix),
-        ("trae_", Self::Trae),
-        ("deepseekgui_", Self::DeepSeekGui),
-        ("dsh_", Self::Dsh),
-        ("grok_", Self::Grok),
-        ("gemini_cli_", Self::Gemini),
-        ("zcode_", Self::Zcode),
-        ("kimidesktop_", Self::KimiDesktop),
-        ("kimi_", Self::Kimi),
-        ("pi_", Self::Pi),
-    ];
-
-    pub(crate) fn from_unique_key(unique_key: &str) -> Self {
-        Self::PREFIXES
-            .iter()
-            .find(|(prefix, _)| unique_key.starts_with(prefix))
-            .map(|(_, family)| *family)
-            .unwrap_or(Self::Unknown)
-    }
-
-    /// Inverse of [`SourceFamily::as_str`], for rows stored in the index.
-    pub(crate) fn parse(value: &str) -> Option<Self> {
-        Self::PREFIXES
-            .iter()
-            .map(|(_, family)| *family)
-            .chain(std::iter::once(Self::Unknown))
-            .find(|family| family.as_str() == value)
-    }
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-            Self::OpenCode => "opencode",
-            Self::Kilo => "kilo",
-            Self::MiniMax => "minimax",
-            Self::WorkBuddyProject => "workbuddy_project",
-            Self::Qclaw => "qclaw",
-            Self::Hermes => "hermes",
-            Self::Reasonix => "reasonix",
-            Self::DeepSeekGui => "deepseekgui",
-            Self::Dsh => "dsh",
-            Self::Grok => "grok",
-            Self::Gemini => "gemini",
-            Self::Zcode => "zcode",
-            Self::Kimi => "kimi",
-            Self::KimiDesktop => "kimidesktop",
-            Self::Pi => "pi",
-            Self::Antigravity => "antigravity",
-            Self::MarvisTencent => "marvis_tencent",
-            Self::Trae => "trae",
-            Self::WorkBuddyAgent => "workbuddy_agent",
-            Self::Unknown => "unknown",
-        }
-    }
-
-    /// Families whose logs record no working directory (spec §2.2 “无”).
-    pub(crate) fn is_supported(self) -> bool {
-        !matches!(
-            self,
-            Self::Antigravity
-                | Self::MarvisTencent
-                | Self::Trae
-                | Self::WorkBuddyAgent
-                | Self::Unknown
-        )
-    }
-}
 
 /// The raw working-directory facts of one session. Lives only until the
 /// caller has derived the project name.
@@ -1386,7 +1276,7 @@ impl ReasonixIndex {
                     continue;
                 };
                 let position = index.entries.len();
-                let root_id = crate::scanner::reasonix_root_session_id(&id);
+                let root_id = crate::ledger_identity::reasonix_root_session_id(&id);
                 index.families.entry(root_id).or_default().push(position);
                 index.by_dir.entry(root.clone()).or_default().push(position);
                 index.entries.push(ReasonixEntry {

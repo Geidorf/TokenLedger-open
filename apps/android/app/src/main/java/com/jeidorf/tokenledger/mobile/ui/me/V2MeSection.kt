@@ -7,11 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,13 +30,9 @@ import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Widgets
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,11 +55,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -90,15 +79,20 @@ import com.jeidorf.tokenledger.mobile.budget.BudgetAlertScheduler
 import com.jeidorf.tokenledger.mobile.budget.BudgetAlertStore
 import com.jeidorf.tokenledger.mobile.budget.BudgetAlertWorker
 import com.jeidorf.tokenledger.mobile.dashboardQuerySummary
+import com.jeidorf.tokenledger.mobile.ui.controls.V2ChoiceDialog
+import com.jeidorf.tokenledger.mobile.ui.controls.V2GroupEyebrow
+import com.jeidorf.tokenledger.mobile.ui.controls.V2RowDivider
+import com.jeidorf.tokenledger.mobile.ui.controls.V2RowGroup
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalOpenFirstRunGuide
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptyState
+import com.jeidorf.tokenledger.mobile.ui.onboarding.V2SystemLinks
+import com.jeidorf.tokenledger.mobile.ui.onboarding.V2WallpaperState
 import com.jeidorf.tokenledger.mobile.ui.onboarding.doneCount
 import com.jeidorf.tokenledger.mobile.ui.onboarding.rememberV2DeviceFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.v2OnboardingFacts
@@ -167,19 +161,19 @@ internal fun LazyListScope.v2MeItems(
         }
         V2MePage.Root -> {
             item(key = "me-account", contentType = "account") { V2MeAccountCard(palette, state) }
-            item(key = "me-sync-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_sync)) }
+            item(key = "me-sync-label", contentType = "eyebrow") { V2GroupEyebrow(palette, stringResource(R.string.me_section_sync)) }
             item(key = "me-sync", contentType = "group") { V2MeSyncCard(palette, state, onRefresh) }
-            item(key = "me-display-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_display)) }
+            item(key = "me-display-label", contentType = "eyebrow") { V2GroupEyebrow(palette, stringResource(R.string.me_section_display)) }
             item(key = "me-display", contentType = "group") {
                 V2MeDisplayCard(palette, appearance, ambientMode) { onPageChange(V2MePage.Standby) }
             }
-            item(key = "me-prefs-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_prefs)) }
+            item(key = "me-prefs-label", contentType = "eyebrow") { V2GroupEyebrow(palette, stringResource(R.string.me_section_prefs)) }
             item(key = "me-prefs", contentType = "group") {
                 V2MePreferencesCard(palette, appearance, tokenDisplayMode, actions, onTokenDisplayModeChange)
             }
-            item(key = "me-data-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_data)) }
+            item(key = "me-data-label", contentType = "eyebrow") { V2GroupEyebrow(palette, stringResource(R.string.me_section_data)) }
             item(key = "me-data", contentType = "group") { V2MeDataCard(palette, state) }
-            item(key = "me-help-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_section_help)) }
+            item(key = "me-help-label", contentType = "eyebrow") { V2GroupEyebrow(palette, stringResource(R.string.me_section_help)) }
             item(key = "me-help", contentType = "group") { V2MeHelpCard(palette, state, stats) }
             if (state.session != null) {
                 item(key = "me-sign-out", contentType = "group") {
@@ -193,7 +187,7 @@ internal fun LazyListScope.v2MeItems(
 @Composable
 private fun V2MeSignOutRow(palette: MobileV2Palette, onSignOut: () -> Unit) {
     var confirmOpen by rememberSaveable { mutableStateOf(false) }
-    V2MeGroup(palette) {
+    V2RowGroup(palette) {
         V2MeRow(
             palette,
             title = stringResource(R.string.me_sign_out),
@@ -211,31 +205,6 @@ private fun V2MeSignOutRow(palette: MobileV2Palette, onSignOut: () -> Unit) {
             }
         )
     }
-}
-
-@Composable
-internal fun V2MeEyebrow(palette: MobileV2Palette, text: String) {
-    Text(
-        text,
-        color = palette.muted,
-        style = LedgerType.caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em),
-        modifier = Modifier
-            .padding(start = 2.dp, top = LedgerSpace.xs)
-            .semantics { heading() }
-    )
-}
-
-/** 一组行：发丝线卡片，行与行之间一条发丝线，不再给每行单独描边。 */
-@Composable
-internal fun V2MeGroup(palette: MobileV2Palette, content: @Composable ColumnScope.() -> Unit) {
-    V2Card(palette, cornerRadius = if (palette.isEInk) LedgerRadius.einkCard else LedgerRadius.xl, contentPadding = PaddingValues(0.dp)) {
-        content()
-    }
-}
-
-@Composable
-internal fun V2MeDivider(palette: MobileV2Palette) {
-    HorizontalDivider(color = palette.divider, thickness = LedgerStroke.hairline)
 }
 
 @Composable
@@ -349,7 +318,7 @@ private fun V2MeSubPageHeader(palette: MobileV2Palette, title: String, subtitle:
 private fun V2MeAccountCard(palette: MobileV2Palette, state: DashboardUiState) {
     val resources = LocalContext.current.resources
     val account = v2MeAccount(state)
-    V2MeGroup(palette) {
+    V2RowGroup(palette) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -397,7 +366,7 @@ private fun V2MeSyncCard(palette: MobileV2Palette, state: DashboardUiState, onRe
         V2MeSyncTone.Stale -> palette.amber
         V2MeSyncTone.Missing -> palette.faint
     }
-    V2MeGroup(palette) {
+    V2RowGroup(palette) {
         V2MeRow(
             palette,
             title = stringResource(R.string.me_cloud_sync),
@@ -407,7 +376,7 @@ private fun V2MeSyncCard(palette: MobileV2Palette, state: DashboardUiState, onRe
             value = if (state.dashboardLoading) stringResource(R.string.me_refreshing) else stringResource(R.string.me_refresh),
             onClick = if (state.dashboardLoading) null else onRefresh
         )
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(
             palette,
             title = stringResource(R.string.me_webdav_backup),
@@ -415,7 +384,7 @@ private fun V2MeSyncCard(palette: MobileV2Palette, state: DashboardUiState, onRe
             meta = stringResource(R.string.me_webdav_meta),
             value = stringResource(R.string.me_desktop)
         )
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(
             palette,
             title = stringResource(R.string.me_provider_keys),
@@ -438,7 +407,7 @@ private fun V2MeDisplayCard(
     // 那个名字会撞上包名 `androidx.compose.ui.res`（编译器报「expression expected, but package name found」）。
     val resources = context.resources
     val inspection = LocalInspectionMode.current
-    var wallpaper by remember { mutableStateOf(V2MeWallpaperState.Unavailable) }
+    var wallpaper by remember { mutableStateOf(V2WallpaperState.Unavailable) }
     var placedWidgets by remember { mutableIntStateOf(0) }
     var canPin by remember { mutableStateOf(false) }
     var showWidgetPicker by rememberSaveable { mutableStateOf(false) }
@@ -447,25 +416,25 @@ private fun V2MeDisplayCard(
         // 从系统壁纸页、桌面添加小组件回来时状态会变，每次回到前台重读一次。
         LaunchedEffect(lifecycleOwner, context) {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                wallpaper = V2MeSystemLinks.wallpaperState(context)
-                placedWidgets = V2MeSystemLinks.placedWidgetCount(context)
-                canPin = V2MeSystemLinks.canPinWidget(context)
+                wallpaper = V2SystemLinks.wallpaperState(context)
+                placedWidgets = V2SystemLinks.placedWidgetCount(context)
+                canPin = V2SystemLinks.canPinWidget(context)
             }
         }
     }
-    V2MeGroup(palette) {
+    V2RowGroup(palette) {
         V2MeRow(
             palette,
             title = stringResource(R.string.me_live_wallpaper),
             icon = Icons.Default.Wallpaper,
             meta = wallpaper.meta(resources),
             value = wallpaper.value(resources),
-            chevron = wallpaper != V2MeWallpaperState.Unavailable,
-            onClick = if (wallpaper == V2MeWallpaperState.Unavailable) null else {
-                { V2MeSystemLinks.openWallpaperPicker(context); Unit }
+            chevron = wallpaper != V2WallpaperState.Unavailable,
+            onClick = if (wallpaper == V2WallpaperState.Unavailable) null else {
+                { V2SystemLinks.openWallpaperPicker(context); Unit }
             }
         )
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(
             palette,
             title = stringResource(R.string.me_widget),
@@ -475,7 +444,7 @@ private fun V2MeDisplayCard(
             chevron = canPin,
             onClick = if (canPin) { { showWidgetPicker = true } } else null
         )
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(
             palette,
             title = stringResource(R.string.me_standby_title),
@@ -486,15 +455,15 @@ private fun V2MeDisplayCard(
         )
     }
     if (showWidgetPicker) {
-        V2MeChoiceDialog(
+        V2ChoiceDialog(
             title = stringResource(R.string.me_widget_picker_title),
-            options = V2MeSystemLinks.WidgetKind.entries,
+            options = V2SystemLinks.WidgetKind.entries,
             selected = null,
             label = { stringResource(it.labelRes) },
             onDismiss = { showWidgetPicker = false },
             onSelect = { kind ->
                 showWidgetPicker = false
-                V2MeSystemLinks.requestPinWidget(context, kind)
+                V2SystemLinks.requestPinWidget(context, kind)
             }
         )
     }
@@ -505,7 +474,7 @@ private fun V2MeDisplayCard(
 private fun V2MeHelpCard(palette: MobileV2Palette, state: DashboardUiState, stats: StatsData?) {
     val openGuide = LocalOpenFirstRunGuide.current
     val steps = v2OnboardingSteps(v2OnboardingFacts(state, stats, rememberV2DeviceFacts()), ResourceTextLookup(LocalContext.current.resources))
-    V2MeGroup(palette) {
+    V2RowGroup(palette) {
         V2MeRow(
             palette,
             title = stringResource(R.string.me_onboarding_steps),
@@ -533,15 +502,15 @@ private fun V2MePreferencesCard(
     val costMasked = LocalCostMaskEnabled.current
     val toggleCostMask = LocalToggleCostMask.current
     var dialog by rememberSaveable { mutableStateOf<V2MePreferenceDialog?>(null) }
-    V2MeGroup(palette) {
+    V2RowGroup(palette) {
         V2MeRow(palette, title = stringResource(R.string.me_appearance), value = stringResource(appearance.labelRes), chevron = true, onClick = { dialog = V2MePreferenceDialog.Appearance })
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(palette, title = stringResource(R.string.me_currency), value = "${currency.code} · ${stringResource(currency.labelRes)}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(palette, title = stringResource(R.string.me_token_mode), value = tokenDisplayMode.renderLabel(LocalContext.current.resources), chevron = true, onClick = { dialog = V2MePreferenceDialog.TokenMode })
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeSwitchRow(palette, stringResource(R.string.me_hide_costs), stringResource(R.string.me_hide_costs_meta), costMasked) { toggleCostMask() }
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeSwitchRow(
             palette,
             stringResource(R.string.me_force_landscape),
@@ -549,21 +518,21 @@ private fun V2MePreferencesCard(
             actions.forceLandscape,
             actions.onForceLandscapeChange
         )
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeBudgetAlertRow(palette)
     }
     when (dialog) {
-        V2MePreferenceDialog.Appearance -> V2MeChoiceDialog(
+        V2MePreferenceDialog.Appearance -> V2ChoiceDialog(
             stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; actions.onAppearanceChange(it) }
         )
-        V2MePreferenceDialog.Currency -> V2MeChoiceDialog(
+        V2MePreferenceDialog.Currency -> V2ChoiceDialog(
             stringResource(R.string.me_currency), CurrencyUnit.entries, currency, { "${it.code} · ${stringResource(it.labelRes)}" },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; setCurrency(it) }
         )
-        V2MePreferenceDialog.TokenMode -> V2MeChoiceDialog(
+        V2MePreferenceDialog.TokenMode -> V2ChoiceDialog(
             stringResource(R.string.me_token_mode), TokenDisplayMode.entries, tokenDisplayMode, {
                 if (it == TokenDisplayMode.Effective) stringResource(R.string.me_token_mode_effective) else stringResource(R.string.me_token_mode_with_cache)
             },
@@ -648,17 +617,17 @@ private fun V2MeSwitchRow(
 
 @Composable
 private fun V2MeDataCard(palette: MobileV2Palette, state: DashboardUiState) {
-    V2MeGroup(palette) {
+    V2RowGroup(palette) {
         V2MeRow(palette, title = stringResource(R.string.me_stats_basis), value = stringResource(R.string.me_stats_basis_value))
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(palette, title = stringResource(R.string.me_cache), value = stringResource(R.string.me_cache_meta))
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(
             palette,
             title = "Stats v2",
             value = if ((state.visibleData?.meta?.contractVersion ?: 1) >= 2) stringResource(R.string.me_contract_enabled) else stringResource(R.string.me_contract_compat)
         )
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(
             palette,
             title = stringResource(R.string.me_quota_snapshot),
@@ -668,40 +637,4 @@ private fun V2MeDataCard(palette: MobileV2Palette, state: DashboardUiState) {
             }
         )
     }
-}
-
-@Composable
-internal fun <T> V2MeChoiceDialog(
-    title: String,
-    options: List<T>,
-    selected: T?,
-    label: @Composable (T) -> String,
-    onDismiss: () -> Unit,
-    onSelect: (T) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                options.forEach { option ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = V2_TOUCH_TARGET)
-                            .selectable(selected = option == selected, role = Role.RadioButton, onClick = { onSelect(option) }),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (selected != null) {
-                            RadioButton(selected = option == selected, onClick = null)
-                            Spacer(Modifier.width(LedgerSpace.sm))
-                        }
-                        Text(label(option), style = LedgerType.body)
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.me_cancel)) } }
-    )
 }

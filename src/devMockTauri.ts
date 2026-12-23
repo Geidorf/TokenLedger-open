@@ -22,12 +22,16 @@ import {
   type QuotaProviderEnvelope,
   type QuotaRelayBalanceConfig,
   type QuotaSyncStatus,
+  type QuotaWindowSnapshot,
   type StatsData,
   type StatsQueryContext,
   type Summary,
   type UsageComparison,
   type UsageDetailsResponse,
+  type DedicatedSettingKey,
+  type SettingsChanges,
 } from './types';
+import { LOCAL_QUOTA_PROVIDERS, type LocalQuotaProviderId } from './utils/quotaProviders';
 import {
   isoCalendarDayValue,
   matchesLiteralQuerySearch,
@@ -1314,7 +1318,7 @@ function parseMockCursor(rawCursor: unknown, expectedFingerprint: string) {
     throw new Error('invalid mock cursor');
   }
   const [, fingerprint, offset] = rawCursor.split(':');
-  if (fingerprint !== expectedFingerprint) throw new Error('mock cursor query mismatch');
+  if (fingerprint !== expectedFingerprint) throw new Error('detail cursor query fingerprint does not match');
   const parsed = Number(offset);
   if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error('invalid mock cursor');
   return parsed;
@@ -1534,6 +1538,12 @@ function mockQuotaSourceScenario(): MockQuotaSourceScenario {
 }
 
 /** 与 Rust `AppSettings::sanitized` 一致：两个旧 Claude 字段由总开关派生。 */
+const MOCK_DEDICATED_SETTINGS: readonly DedicatedSettingKey[] = [
+  'scan_policy_version', 'autostart_enabled', 'background_scan_paused', 'background_sync_paused',
+  'quota_custom_endpoints', 'quota_snapshot_sync_enabled', 'model_access_enabled', 'model_access_version',
+  'gateway_port', 'gateway_paused', 'desktop_widget_position',
+];
+
 function normalizeMockClaudeToggles(settings: AppSettings): AppSettings {
   return {
     ...settings,
@@ -1683,84 +1693,89 @@ function mockCustomQuotaResponse(): QuotaProviderEnvelope[] {
     });
 }
 
-function quotaResponse(): QuotaProviderEnvelope[] {
-  const codex: QuotaProviderEnvelope = mockSettings.quota_codex_local_enabled ? {
-    schemaVersion: 1,
-    providerId: 'openai-codex-local',
+/** 每个内置来源的示例窗口与未授权信封；`Record` 写全，新来源漏了示例过不了 tsc。 */
+const MOCK_LOCAL_QUOTA: Record<LocalQuotaProviderId, {
+  displayName: string;
+  unauthorizedDisplayName?: string;
+  capability: QuotaProviderEnvelope['capability'];
+  unauthorized: { reasonCode: string; labelKey: string; settingsTarget: string };
+  windows: (Pick<QuotaWindowSnapshot, 'windowId' | 'windowLabel'>
+    & Partial<Pick<QuotaWindowSnapshot, 'accountLabel' | 'used' | 'remaining' | 'unit' | 'windowMinutes'>>
+    & { resetAfterMs?: number })[];
+}> = {
+  'openai-codex-local': {
     displayName: 'Codex account usage',
-    scope: 'consumer-subscription',
-    mode: 'automatic',
+    unauthorizedDisplayName: 'Codex local usage',
     capability: 'stable',
-    status: 'ok',
+    unauthorized: { reasonCode: 'local_authorization_required', labelKey: 'quota.action.enableCodexLocal', settingsTarget: 'codex-local' },
     windows: [
-      { providerId: 'openai-codex-local', windowId: 'codex:primary', windowLabel: '5 小时窗口', accountLabel: 'Plus', scope: 'consumer-subscription', source: 'local-authorized', status: 'ok', used: 38, limit: 100, remaining: 62, unit: 'percent', windowMinutes: 300, resetsAt: mockIsoAfter(7_200_000), observedAt: mockTimestamp, fetchedAt: mockTimestamp, staleAfterSeconds: 900 },
-      { providerId: 'openai-codex-local', windowId: 'codex:secondary', windowLabel: '周窗口', accountLabel: 'Plus', scope: 'consumer-subscription', source: 'local-authorized', status: 'ok', used: 64, limit: 100, remaining: 36, unit: 'percent', windowMinutes: 10_080, resetsAt: mockIsoAfter(259_200_000), observedAt: mockTimestamp, fetchedAt: mockTimestamp, staleAfterSeconds: 900 },
-      { providerId: 'openai-codex-local', windowId: 'codex:credits', windowLabel: 'Credits', accountLabel: 'Plus', scope: 'consumer-subscription', source: 'local-authorized', status: 'ok', remaining: 12.5, unit: 'credits', observedAt: mockTimestamp, fetchedAt: mockTimestamp, staleAfterSeconds: 900 },
+      { windowId: 'codex:primary', windowLabel: '5 小时窗口', accountLabel: 'Plus', used: 38, windowMinutes: 300, resetAfterMs: 7_200_000 },
+      { windowId: 'codex:secondary', windowLabel: '周窗口', accountLabel: 'Plus', used: 64, windowMinutes: 10_080, resetAfterMs: 259_200_000 },
+      { windowId: 'codex:credits', windowLabel: 'Credits', accountLabel: 'Plus', remaining: 12.5, unit: 'credits' },
     ],
-  } : {
-    schemaVersion: 1,
-    providerId: 'openai-codex-local',
-    displayName: 'Codex local usage',
-    scope: 'consumer-subscription',
-    mode: 'automatic',
-    capability: 'stable',
-    status: 'auth-required',
-    windows: [],
-    reasonCode: 'local_authorization_required',
-    action: { kind: 'open-settings', labelKey: 'quota.action.enableCodexLocal', value: 'codex-local' },
-  };
-  const claudeEnabled = mockSettings.quota_claude_enabled;
-  const claude: QuotaProviderEnvelope = claudeEnabled ? {
-    schemaVersion: 1,
-    providerId: 'anthropic-claude-consumer',
+  },
+  'anthropic-claude-consumer': {
     displayName: 'Claude consumer usage',
-    scope: 'consumer-subscription',
-    mode: 'automatic',
-    capability: mockSettings.quota_claude_codexbar_enabled ? 'experimental' : 'plan-dependent',
-    status: 'ok',
-    windows: [
-      { providerId: 'anthropic-claude-consumer', windowId: 'five-hour', windowLabel: '5 小时窗口', accountLabel: 'Claude Pro / Max', scope: 'consumer-subscription', source: 'local-authorized', status: 'ok', used: 23.5, limit: 100, remaining: 76.5, unit: 'percent', windowMinutes: 300, resetsAt: mockIsoAfter(5_400_000), observedAt: mockTimestamp, fetchedAt: mockTimestamp, staleAfterSeconds: 900 },
-      { providerId: 'anthropic-claude-consumer', windowId: 'seven-day', windowLabel: '7 天窗口', accountLabel: 'Claude Pro / Max', scope: 'consumer-subscription', source: 'local-authorized', status: 'ok', used: 41.2, limit: 100, remaining: 58.8, unit: 'percent', windowMinutes: 10_080, resetsAt: mockIsoAfter(259_200_000), observedAt: mockTimestamp, fetchedAt: mockTimestamp, staleAfterSeconds: 900 },
-    ],
-  } : {
-    schemaVersion: 1,
-    providerId: 'anthropic-claude-consumer',
-    displayName: 'Claude consumer usage',
-    scope: 'consumer-subscription',
-    mode: 'automatic',
     capability: 'plan-dependent',
-    status: 'auth-required',
-    windows: [],
-    reasonCode: 'claude_local_authorization_required',
-    action: { kind: 'open-settings', labelKey: 'quota.action.enableClaudeLocal', value: 'claude-local' },
-  };
-  const antigravity: QuotaProviderEnvelope = mockSettings.quota_antigravity_local_enabled ? {
-    schemaVersion: 1,
-    providerId: 'google-antigravity-consumer',
-    displayName: 'Antigravity',
-    scope: 'consumer-subscription',
-    mode: 'automatic',
-    capability: 'experimental',
-    status: 'ok',
+    unauthorized: { reasonCode: 'claude_local_authorization_required', labelKey: 'quota.action.enableClaudeLocal', settingsTarget: 'claude-local' },
     windows: [
-      { providerId: 'google-antigravity-consumer', windowId: 'antigravity-gemini-five-hour', windowLabel: 'Gemini 5 小时额度', scope: 'consumer-subscription', source: 'local-authorized', status: 'ok', used: 18, limit: 100, remaining: 82, unit: 'percent', windowMinutes: 300, resetsAt: mockIsoAfter(7_200_000), observedAt: mockTimestamp, fetchedAt: mockTimestamp, staleAfterSeconds: 900 },
-      { providerId: 'google-antigravity-consumer', windowId: 'antigravity-gemini-weekly', windowLabel: 'Gemini 每周额度', scope: 'consumer-subscription', source: 'local-authorized', status: 'ok', used: 32, limit: 100, remaining: 68, unit: 'percent', windowMinutes: 10_080, resetsAt: mockIsoAfter(259_200_000), observedAt: mockTimestamp, fetchedAt: mockTimestamp, staleAfterSeconds: 900 },
-      { providerId: 'google-antigravity-consumer', windowId: 'antigravity-claude-gpt-five-hour', windowLabel: 'Claude / GPT 5 小时额度', scope: 'consumer-subscription', source: 'local-authorized', status: 'ok', used: 27, limit: 100, remaining: 73, unit: 'percent', windowMinutes: 300, resetsAt: mockIsoAfter(7_200_000), observedAt: mockTimestamp, fetchedAt: mockTimestamp, staleAfterSeconds: 900 },
-      { providerId: 'google-antigravity-consumer', windowId: 'antigravity-claude-gpt-weekly', windowLabel: 'Claude / GPT 每周额度', scope: 'consumer-subscription', source: 'local-authorized', status: 'ok', used: 45, limit: 100, remaining: 55, unit: 'percent', windowMinutes: 10_080, resetsAt: mockIsoAfter(259_200_000), observedAt: mockTimestamp, fetchedAt: mockTimestamp, staleAfterSeconds: 900 },
+      { windowId: 'five-hour', windowLabel: '5 小时窗口', accountLabel: 'Claude Pro / Max', used: 23.5, windowMinutes: 300, resetAfterMs: 5_400_000 },
+      { windowId: 'seven-day', windowLabel: '7 天窗口', accountLabel: 'Claude Pro / Max', used: 41.2, windowMinutes: 10_080, resetAfterMs: 259_200_000 },
     ],
-  } : {
-    schemaVersion: 1,
-    providerId: 'google-antigravity-consumer',
+  },
+  'google-antigravity-consumer': {
     displayName: 'Antigravity',
-    scope: 'consumer-subscription',
-    mode: 'automatic',
     capability: 'experimental',
-    status: 'auth-required',
-    windows: [],
-    reasonCode: 'antigravity_local_authorization_required',
-    action: { kind: 'open-settings', labelKey: 'quota.action.enableAntigravityLocal', value: 'antigravity-local' },
-  };
-  return [...applyMockQuotaSourceScenario([codex, claude, antigravity]), ...mockCustomQuotaResponse(), ...mockBalanceResponse(), ...mockExperimentalPlanResponse()];
+    unauthorized: { reasonCode: 'antigravity_local_authorization_required', labelKey: 'quota.action.enableAntigravityLocal', settingsTarget: 'antigravity-local' },
+    windows: [
+      { windowId: 'antigravity-gemini-five-hour', windowLabel: 'Gemini 5 小时额度', used: 18, windowMinutes: 300, resetAfterMs: 7_200_000 },
+      { windowId: 'antigravity-gemini-weekly', windowLabel: 'Gemini 每周额度', used: 32, windowMinutes: 10_080, resetAfterMs: 259_200_000 },
+      { windowId: 'antigravity-claude-gpt-five-hour', windowLabel: 'Claude / GPT 5 小时额度', used: 27, windowMinutes: 300, resetAfterMs: 7_200_000 },
+      { windowId: 'antigravity-claude-gpt-weekly', windowLabel: 'Claude / GPT 每周额度', used: 45, windowMinutes: 10_080, resetAfterMs: 259_200_000 },
+    ],
+  },
+};
+
+function mockLocalQuotaResponse(): QuotaProviderEnvelope[] {
+  return LOCAL_QUOTA_PROVIDERS.map(({ id, enabledKey }): QuotaProviderEnvelope => {
+    const { displayName, unauthorizedDisplayName, capability, unauthorized, windows } = MOCK_LOCAL_QUOTA[id];
+    const base = { schemaVersion: 1, providerId: id, scope: 'consumer-subscription', mode: 'automatic' } as const;
+    if (!mockSettings[enabledKey]) {
+      return {
+        ...base,
+        displayName: unauthorizedDisplayName ?? displayName,
+        capability,
+        status: 'auth-required',
+        windows: [],
+        reasonCode: unauthorized.reasonCode,
+        action: { kind: 'open-settings', labelKey: unauthorized.labelKey, value: unauthorized.settingsTarget },
+      };
+    }
+    return {
+      ...base,
+      displayName,
+      // Claude 的实验读取打开后，信封按 experimental 报。
+      capability: id === 'anthropic-claude-consumer' && mockSettings.quota_claude_codexbar_enabled ? 'experimental' : capability,
+      status: 'ok',
+      windows: windows.map(({ resetAfterMs, used, ...window }) => ({
+        providerId: id,
+        scope: 'consumer-subscription',
+        source: 'local-authorized',
+        status: 'ok',
+        unit: 'percent',
+        ...window,
+        ...(used === undefined ? {} : { used, limit: 100, remaining: 100 - used }),
+        ...(resetAfterMs === undefined ? {} : { resetsAt: mockIsoAfter(resetAfterMs) }),
+        observedAt: mockTimestamp,
+        fetchedAt: mockTimestamp,
+        staleAfterSeconds: 900,
+      })),
+    };
+  });
+}
+
+function quotaResponse(): QuotaProviderEnvelope[] {
+  return [...applyMockQuotaSourceScenario(mockLocalQuotaResponse()), ...mockCustomQuotaResponse(), ...mockBalanceResponse(), ...mockExperimentalPlanResponse()];
 }
 
 // 智谱默认关闭（演示风险弹窗）；MiniMax 已确认风险并开启（演示进度条）；Kimi Code 没有对应供应商。
@@ -1936,13 +1951,18 @@ function applyMockQuotaSourceScenario(providers: QuotaProviderEnvelope[]): Quota
   });
 }
 
+const MOCK_QUOTA_CLIENT_PATHS: Record<LocalQuotaProviderId, string> = {
+  'openai-codex-local': '/opt/homebrew/bin/codex',
+  'anthropic-claude-consumer': '/Users/demo/.local/bin/claude',
+  'google-antigravity-consumer': '/Applications/Antigravity.app',
+};
+
 function mockQuotaSourceDetections() {
   const missing = mockQuotaSourceScenario() === 'missing';
-  return [
-    { providerId: 'openai-codex-local', installed: !missing, candidatePaths: missing ? [] : ['/opt/homebrew/bin/codex'] },
-    { providerId: 'anthropic-claude-consumer', installed: true, candidatePaths: ['/Users/demo/.local/bin/claude'] },
-    { providerId: 'google-antigravity-consumer', installed: !missing, candidatePaths: missing ? [] : ['/Applications/Antigravity.app'] },
-  ];
+  return LOCAL_QUOTA_PROVIDERS.map(({ id }) => {
+    const installed = !missing || id === 'anthropic-claude-consumer';
+    return { providerId: id, installed, candidatePaths: installed ? [MOCK_QUOTA_CLIENT_PATHS[id]] : [] };
+  });
 }
 
 let prices: Record<string, unknown> = {
@@ -2109,16 +2129,13 @@ export function installDevMockTauri() {
         if (typeof payload.enabled !== 'boolean') throw new Error('登录启动设置无效');
         mockSettings = { ...mockSettings, autostart_enabled: payload.enabled };
         return mockSettings;
-      case 'save_settings':
-        mockSettings = normalizeMockClaudeToggles({
-          ...mockSettings,
-          ...((payload.settings || {}) as Partial<AppSettings>),
-          autostart_enabled: mockSettings.autostart_enabled,
-          quota_custom_endpoints: mockSettings.quota_custom_endpoints,
-          quota_snapshot_sync_enabled: mockSettings.quota_snapshot_sync_enabled,
-          model_access_enabled: mockSettings.model_access_enabled,
-        });
+      case 'save_settings': {
+        const changes = payload.changes as SettingsChanges;
+        const refused = MOCK_DEDICATED_SETTINGS.find((key) => key in changes);
+        if (refused) throw new Error(`设置项 ${refused} 不能经通用保存修改`);
+        mockSettings = normalizeMockClaudeToggles({ ...mockSettings, ...changes });
         return { message: '设置已保存', settings: mockSettings };
+      }
       case 'gateway_set_model_access':
         mockSettings = { ...mockSettings, model_access_enabled: Boolean(payload.enabled), model_access_version: 1 };
         return mockSettings;

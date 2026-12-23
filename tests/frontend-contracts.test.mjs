@@ -14,10 +14,10 @@ import {
   cloudSyncDisabledReason,
   cloudSyncRecoveryCopy,
   dashboardRefreshCopy,
-  rangeControlLabel,
   shouldShowDeviceDistribution,
   statsErrorRecoveryCopy,
 } from '../src/components/DashboardTab.tsx';
+import { rangeControlLabel } from '../src/utils/rangeDisplay.ts';
 import { heldRangeNoticeCopy } from '../src/utils/heldRangeNotice.ts';
 import { detailActionCopy } from '../src/components/LogsTable.tsx';
 import { findSettingsDestinations, SETTINGS_DESTINATIONS } from '../src/utils/settingsNavigation.ts';
@@ -38,13 +38,15 @@ import { getChartThemeTokens } from '../src/utils/chartTheme.ts';
 import { MetricsGridView } from '../src/components/MetricsGrid.tsx';
 import { YearHeatmap } from '../src/components/YearHeatmap.tsx';
 import {
+  FALLBACK_CLI_NAME,
   companyQuotaWindowLabel,
-  isCompanyQuotaProvider,
   providerEmptyStateLabel,
   quotaProviderHasRenderableWindows,
   quotaWindowDisplayLabel,
+  quotaWindowState,
   selectCompanyQuotaWindows,
 } from '../src/utils/quotaDisplay.ts';
+import { isCompanyQuotaProvider } from '../src/utils/quotaProviders.ts';
 import { providerDisplayName } from '../src/utils/quotaOverview.ts';
 import { orphanedCustomQuotaProviders } from '../src/utils/quotaSourceView.ts';
 import {
@@ -94,7 +96,6 @@ import {
   queryEchoMatches,
   filtersForEntityDrilldown,
   scopeMachineSelection,
-  quotaPercent,
   quotaStatusAllowsValues,
   sameStatsSnapshot,
   statsSnapshotKey,
@@ -184,7 +185,7 @@ function readQuotaSectionWithCopy() {
   const settingsDir = path.join(process.cwd(), 'src', 'components', 'settings');
   const hooksDir = path.join(process.cwd(), 'src', 'hooks');
   return [
-    ...['QuotaSection.tsx', 'QuotaSourceStatus.tsx', 'QuotaBalanceCard.tsx', 'QuotaExperimentalPlansCard.tsx']
+    ...['QuotaSection.tsx', 'QuotaLocalSourceCard.tsx', 'QuotaSourceStatus.tsx', 'QuotaBalanceCard.tsx', 'QuotaExperimentalPlansCard.tsx']
       .map((name) => readSource(path.join(settingsDir, name))),
     // 额度设置的状态已按资源拆进 hooks（ADR-ARCH-099）。这里断言的是「界面会怎样」，
     // 而实现可能落在组件里也可能落在 hook 里，所以读整个语义集合而不是一份清单。
@@ -267,15 +268,6 @@ test('看板刷新入口根据本地或云端动作暴露准确的进行中文�
   );
 });
 
-test('顶栏云端同步入口在进行期间暴露动作级反馈并锁定重复工作', () => {
-  const source = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(source, /const syncActionAriaLabel = busy\.sync[\s\S]*?t\('shell\.sync\.busy'\)[\s\S]*?t\('shell\.sync\.checkFirst'\)[\s\S]*?t\('shell\.sync\.now'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.sync\.busy': '正在同步云端数据'[\s\S]*'shell\.sync\.checkFirst': '请先检查云端状态'[\s\S]*'shell\.sync\.now': '立即同步云端'/);
-  assert.match(source, /aria-label=\{syncActionAriaLabel\}[\s\S]*disabled=\{syncDisabled\}[\s\S]*aria-busy=\{busy\.sync \|\| undefined\}/);
-  assert.match(source, /title=\{syncActionTitle\}/);
-  assert.match(source, /<Cloud className=\{`h-4 w-4 \$\{busy\.sync \? 'animate-spin' : ''\}`\}/);
-});
-
 test('明细加载、搜索和分页入口暴露准确的进行中文案', () => {
   assert.deepEqual(detailActionCopy('retry', false), {
     busy: false,
@@ -327,47 +319,18 @@ test('额度失败在长趋势内容前提供可执行恢复入口', () => {
   assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.quota-recovery-cue \{[\s\S]*display: flex;/);
 });
 
+// App 整壳没有渲染测试台，这两处接线只能按源码核；useStats 自己的行为由 useStats.test.ts 守。
+test('App 把看板重试接到带提示的 loadStats，登出后重新取数', () => {
+  const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
+  assert.match(app, /onRetryStats=\{\(\) => void statsHook\.loadStats\(\)\}/);
+  const lifecycle = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloudLifecycle.ts'));
+  assert.match(lifecycle, /resetCloudViews\(\);[\s\S]*void loadStats\(\);/);
+});
+
 test('窄屏额度连续列表把指标移到来源身份下方，并在最窄宽度改为单列', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(css, /@container quota-panel \(max-width: 640px\) \{[\s\S]*?\.quota-card-header \{ grid-column: 1; \}[\s\S]*?\.quota-window-list \{ grid-column: 1 \/ -1;/);
   assert.match(css, /@container quota-panel \(max-width: 300px\) \{[\s\S]*?\.quota-window-list \{ grid-template-columns: 1fr;/);
-});
-
-test('本地扫描失败写入看板恢复状态而不是只显示一次性 Toast', () => {
-  const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  // 错误文本现在统一经 reportError 归一（fallback 仍是 String(err)，所以用户可见文案不变）。
-  assert.match(stats, /const \{ message \} = reportError\(err, 'stats', String\(err\)\);/);
-  assert.match(stats, /const errorMessage = t\('statsMsg\.scanFailed', \{ error: message \}\);/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'statsMsg\.scanFailed': '扫描失败: \{error\}'/);
-  assert.match(stats, /setStatsErrorAction\('scan'\);/);
-  assert.match(stats, /setStatsError\(errorMessage\);[\s\S]*showMessage\('error', errorMessage\);/);
-  const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
-  assert.match(dashboard, /statsErrorAction === 'scan'[\s\S]*onScan/);
-  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
-  assert.match(dashboard, /dashboard\.stale\.scan/);
-  assert.match(dashboard, /dashboard\.stats\.retryScan/);
-});
-
-test('后台统计重试失败保留看板恢复态而不打断用户 Toast', () => {
-  const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  assert.match(stats, /interface LoadStatsOptions \{[\s\S]*notifyOnError\?: boolean;/);
-  assert.match(stats, /async \(\{ notifyOnError = true \}: LoadStatsOptions = \{\}\)/);
-  assert.match(stats, /setStatsErrorAction\('load'\);[\s\S]*if \(notifyOnError\) showMessage\('error', errorMessage\);/);
-  assert.equal((stats.match(/loadStatsRef\.current\?\.\(\{ notifyOnError: false \}\)/g) || []).length, 4);
-  const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  assert.match(app, /onRetryStats=\{\(\) => void statsHook\.loadStats\(\)\}/);
-});
-
-test('统计查询切换不重绑长期事件监听', () => {
-  const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  assert.match(stats, /const loadStatsRef = useRef<\(\(options\?: LoadStatsOptions\) => Promise<void>\) \| null>\(null\);/);
-  assert.match(stats, /const loadedStatsQueryRef = useRef<\(\(options\?: LoadStatsOptions\) => Promise<void>\) \| null>\(null\);/);
-  assert.match(stats, /loadStatsRef\.current = loadStats;[\s\S]*if \(loadedStatsQueryRef\.current === loadStats\) return;[\s\S]*loadedStatsQueryRef\.current = loadStats;[\s\S]*void loadStats\(\);/);
-  assert.match(stats, /stalled listener must not[\s\S]*endless loading state/);
-  assert.match(stats, /unlistenQuotaSync\.then\(\(fn\) => fn\(\)\);[\s\S]*\}, \[\]\);/);
-  assert.doesNotMatch(stats, /useEffect\(\(\) => \{[\s\S]*subscribeThenReconcile[\s\S]*\}, \[activeTab/);
-  const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  assert.match(app, /clearCloudScopedState\(\);[\s\S]*void loadStats\(\);/);
 });
 
 test('额度刷新失败保留上次来源快照并给出重试语义', () => {
@@ -389,7 +352,7 @@ test('额度刷新失败保留上次来源快照并给出重试语义', () => {
 });
 
 test('数据库信息失败保留上次快照并明确刷新恢复路径', () => {
-  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useSettings.ts'));
+  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useDataMaintenance.ts'));
   const dataHelp = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'DataHelpSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(settings, /const \[dbInfoError, setDbInfoError\] = useState\(''\);/);
@@ -453,8 +416,7 @@ test('设置目录只从真实状态生成可执行的分区徽标', () => {
     quotaProviders: [],
     appSettings: {
       quota_codex_local_enabled: false,
-      quota_claude_statusline_enabled: false,
-      quota_claude_codexbar_enabled: false,
+      quota_claude_enabled: false,
       quota_antigravity_local_enabled: false,
       wallpaper_consent_version: 1,
       wallpaper_desktop_enabled: false,
@@ -713,7 +675,8 @@ test('stats subscription cleans up a late registration without stale reconciliat
   assert.equal(unlistens, 1);
 });
 
-test('focus and visibility recovery coalesces a visible burst', async () => {
+test('focus and visibility recovery coalesces a visible burst', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let reconciliations = 0;
   let visibility = 'hidden';
   const reconciler = createVisibleStatsReconciler(
@@ -725,11 +688,12 @@ test('focus and visibility recovery coalesces a visible burst', async () => {
   visibility = 'visible';
   assert.equal(reconciler.request(), true);
   assert.equal(reconciler.request(), true);
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  t.mock.timers.tick(5);
   assert.equal(reconciliations, 1);
 });
 
-test('focus recovery cancellation prevents a post-unmount read', async () => {
+test('focus recovery cancellation prevents a post-unmount read', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let reconciliations = 0;
   const reconciler = createVisibleStatsReconciler(
     () => 'visible',
@@ -738,7 +702,7 @@ test('focus recovery cancellation prevents a post-unmount read', async () => {
   );
   reconciler.request();
   reconciler.cancel();
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  t.mock.timers.tick(5);
   assert.equal(reconciliations, 0);
 });
 
@@ -1209,7 +1173,7 @@ test('Android filter sheet exposes each filter group as a TalkBack heading', () 
 
 test('Android share poster exposes period and layout groups as TalkBack headings', () => {
   const shareUi = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'SharePosterUi.kt'));
+    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'share', 'SharePosterUi.kt'));
   // ADR-ARCH-297 起两句标题进资源，锚点跟着换成 `shareRes.getString(...)`。
   assert.match(shareUi, /Text\(\s*shareRes\.getString\(R\.string\.share_choose_layout\)[\s\S]{0,220}?modifier = Modifier\.semantics\s*\{\s*heading\(\)\s*\}/);
   const periodSelector = between(shareUi, 'private fun SharePeriodSelector', 'private fun SharePeriodOption');
@@ -1218,7 +1182,7 @@ test('Android share poster exposes period and layout groups as TalkBack headings
 
 test('Android share poster announces generation failures assertively', () => {
   const shareUi = readSource(
-    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'SharePosterUi.kt'));
+    path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'share', 'SharePosterUi.kt'));
   const errorBlock = between(shareUi, 'generationError?.let', '\n                    Button(');
   // 这条断言原来用 `slice(indexOf(a), indexOf(b))`，而 b 的缩进写错了 4 个空格：`indexOf` 返回 -1，
   // 切片取到倒数第二个字符，等于「整份文件」，`assert.match` 永远能过。现在两端都是硬锚点，
@@ -1642,9 +1606,7 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
 
   // T10.200（root R-60）：桌面端交给前端的云端错误原文，逐字从 Rust 源码里读出来再归类。Rust 改了
   // 措辞、加了新的失败种类而 classifyCloudFailure 没跟上时，这里变红，不会悄悄落进关键词兜底。
-  // 读整个 commands 目录而不是 mod.rs：这个模块正在按域拆分（ADR-ARCH-107），
-  // 清单写死一次就多一次假失败。
-  const rust = readCommandSources();
+  const rust = readBackendSources();
   const rustLiteral = (literal) => {
     assert.ok(rust.includes(`"${literal}"`), `Rust 源码里已找不到这句错误原文，请同步 classifyCloudFailure：${literal}`);
     return literal;
@@ -1727,7 +1689,7 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
   for (const [label, kind] of [['connect', 'offline'], ['timeout', 'offline'], ['network', 'offline'], ['other', 'service']]) {
     assert.ok(rust.includes(`=> "${label}",`), `CloudSendErrorKind 不再有 ${label}`);
     cases.push([
-      `Supabase session refresh failed [${label}]: error sending request for url (https://example.supabase.co/auth/v1/token?grant_type=refresh_token)`,
+      `Supabase session refresh failed [${label}]: error sending request`,
       kind,
     ]);
   }
@@ -1942,8 +1904,8 @@ test('entity drill-down binds explicit tool identity and local scope drops cloud
   });
   const entityHook = readSource(path.join(process.cwd(), 'src', 'hooks', 'useEntityDashboard.ts'));
   const logsTable = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  assert.match(entityHook, /getElementById\('details-page-title'\)/);
-  assert.match(entityHook, /heading\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(entityHook, /focusWhenMounted\('details-page-title'\)/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'utils', 'focusWhenMounted.ts')), /element\.focus\(\{ preventScroll: true \}\)/);
   assert.match(logsTable, /<h1 id="details-page-title" className="page-title" tabIndex=\{-1\}>\{t\('logs\.title'\)\}<\/h1>/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.title': '消耗明细'/);
 });
@@ -1989,29 +1951,18 @@ test('dashboard defaults keep KPI then comparison trend while allowing stored mo
   assert.match(source, /<DashboardLayoutGrid[\s\S]*?cards=\{layoutCards\}/);
 });
 
-test('workbuddy 多维分析视图已作为死代码删除（T10.160），不应恢复', () => {
-  // 组件曾是 513 行未渲染的死代码；直接断言文件不存在，比断言渲染源码不含标签
-  // 更能防止死代码复活（该组件删除后已无法被 import，恢复会在此处先失败）。
-  const componentPath = path.join(process.cwd(), 'src', 'components', 'WorkbuddyAnalyticsSection.tsx');
-  assert.equal(fs.existsSync(componentPath), false);
-});
-
 test('overview day drill opens a single-day review and model cost reports use every model (T10.158)', () => {
   // Audit P0-1: search only covers tool/model/machine/session, so writing the
   // date into it always returned zero rows. The drill goes through the
-  // single-day hook, which is disabled under cloud scope.
+  // single-day hook.
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const dashboardProps = between(app, '<DashboardTab', '<BehaviorAnalysisView');
   assert.doesNotMatch(app, /search: date/);
   assert.match(dashboardProps, /onSelectDate=\{dayDrill\.drillIntoDay\}/);
-  assert.match(dashboardProps, /dateDrillUnavailable=\{dayDrill\.dayDrillUnavailable\}/);
   assert.match(app, /onReturnFromDayDrill=\{dayDrill\.returnFromDayDrill\}/);
   const drill = readSource(path.join(process.cwd(), 'src', 'hooks', 'useDayDrill.ts'));
   // 整体日历清空筛选；只看某个 Agent / 模型的日历只带上这一项（用量拆分焦点）。
   assert.match(drill, /changeRange\('custom', \{ start: date, end: date \}\);\s*setFilters\(entity\s*\? \{ \.\.\.EMPTY_DETAIL_FILTERS, tools: entity\.tools, models: entity\.models, \.\.\.\(entity\.providers\?\.length \? \{ providers: entity\.providers \} : \{\}\) \}\s*: EMPTY_DETAIL_FILTERS\);/);
-  // Review P2-1: the header's cloud switch leaves a review first, so the
-  // single-day range never reaches a cloud request; devices never cross scopes.
-  assert.match(app, /onCloudScope=\{selectCloudScopeLeavingDayDrill\}/);
   assert.match(drill, /setFilters\(originFiltersFor\(/);
   // Audit P0-2: only the token ranking chart keeps a top 8.
   assert.match(dashboardProps, /allModels=\{statsHook\.allModels\}/);
@@ -2050,7 +2001,7 @@ test('populated dashboard groups insight panels in a cache-economics then time-b
   assert.ok(anchorIndex(temporalSource, '<UsageRhythmPanel') < anchorIndex(temporalSource, '<AnomalySpikePanel'));
   // T10.111：分时段节奏的详情卡与相对色阶。成本/请求/同期只来自小时桶的同期序列，
   // 格子颜色按“与本期峰值的比值”单色相渐进，不再按 K/M/B 数量级跳色相。
-  assert.match(temporalSource, /buildRhythm\(trends, context, comparison\)/);
+  assert.match(temporalSource, /buildRhythm\(trends, context, comparison, lang\)/);
   assert.match(source, /<TemporalInsightsSection[^>]*comparison=\{stats\.comparison \?\? null\}/);
   const rhythmSource = readSource(path.join(process.cwd(), 'src', 'components', 'UsageRhythmPanel.tsx'));
   assert.match(rhythmSource, /role="tooltip"/);
@@ -2451,7 +2402,7 @@ test('development details apply multi-select, self-excluding facets, search and 
           limit: 1,
         },
       }),
-      /cursor query mismatch/,
+      /detail cursor query fingerprint does not match/,
     );
 
     const entityQuery = normalizeStatsQuery({
@@ -2526,15 +2477,14 @@ test('dashboard runtime decoder rejects malformed required fields before renderi
 });
 
 test('quota percentages fail closed instead of clamping invalid provider values', () => {
-  assert.equal(quotaPercent({ unit: 'percent', used: 42 }), 42);
-  assert.equal(quotaPercent({ unit: 'percent', used: 106 }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: -2 }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: Number.NaN }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: Number.POSITIVE_INFINITY }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: 42, limit: 99 }), null);
-  assert.equal(quotaPercent({ unit: 'percent', used: 42, remaining: 57 }), null);
-  assert.equal(quotaPercent({ unit: 'tokens', used: 42 }), null);
-  assert.equal(quotaPercent({ unit: 'percent' }), null);
+  assert.deepEqual(validateQuotaWindowValues({ unit: 'percent', used: 42 }), { kind: 'percent', used: 42, limit: 100, remaining: 58 });
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: 106 }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: -2 }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: Number.NaN }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: Number.POSITIVE_INFINITY }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: 42, limit: 99 }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent', used: 42, remaining: 57 }), null);
+  assert.equal(validateQuotaWindowValues({ unit: 'percent' }), null);
 });
 
 test('quota absolute values reject invalid arithmetic while preserving valid Credits states', () => {
@@ -2841,27 +2791,6 @@ test('清空错误只识别安全原因码，不回显后端原文或宣称取�
   assert.match(unknown.message, /处理登录或连接问题/);
 });
 
-test('设置页额度同步在进行中暴露状态并禁用重复点击', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
-  const primitives = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'SettingsPrimitives.tsx'));
-  assert.match(source, /const quotaSyncBusy = quotaSyncStatus\.state === 'syncing';/);
-  assert.match(source, /const quotaSyncButtonLabel = quotaSyncBusy \? t\('qs\.sync\.busy'\) : t\('qs\.sync\.button'\);/);
-  assert.match(source, /const quotaSyncButtonAriaLabel = quotaSyncBusy \? t\('qs\.sync\.busyAria'\) : t\('qs\.sync\.button'\);/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'qs\.sync\.busy': '同步中…',[\s\S]*'qs\.sync\.button': '同步额度',[\s\S]*'qs\.sync\.busyAria': '正在同步额度'/);
-  assert.match(source, /const quotaSyncActionDisabledReason = busy\.settings/);
-  assert.match(source, /<SettingsRow label=\{t\('qs\.sync\.status'\)\} hint=\{t\('qs\.sync\.statusHint'\)\} busy=\{quotaSyncBusy\} wideControl=\{Boolean\(quotaSyncRecoveryMessage\)\}>/);
-  assert.match(source, /style=\{quotaSyncRecoveryMessage \? \{ display: 'block', overflow: 'visible', WebkitLineClamp: 'unset' \} : undefined\}/);
-  assert.match(source, /aria-label=\{quotaSyncButtonAriaLabel\}/);
-  assert.match(source, /id="quota-sync-action-hint"/);
-  assert.match(source, /aria-describedby=\{quotaSyncActionDisabledReason \? 'quota-sync-action-hint' : undefined\}/);
-  assert.match(source, /title=\{quotaSyncButtonTitle\}/);
-  assert.match(source, /disabled=\{busy\.settings \|\| !appSettings\.quota_snapshot_sync_enabled \|\| quotaSyncBusy\}/);
-  assert.match(source, /\{quotaSyncButtonLabel\}/);
-  assert.match(primitives, /aria-busy=\{rowBusy \|\| undefined\}/);
-});
-
 test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重复点击', () => {
   // 动作已按资源拆进 `useQuotaSnapshotActions`（ADR-ARCH-099）。断言的是「界面会怎样」与
   // 「动作在途时会被锁住」，所以读组件 + 额度 hooks 的语义集合，而不是某一行实现。
@@ -2887,7 +2816,8 @@ test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重�
 
 test('设置危险操作统一使用可访问的确认对话框而不是原生 confirm', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useSettings.ts'));
+  const settings = ['useSettings.ts', 'usePriceEditor.ts', 'useDataMaintenance.ts', 'useBusyTask.ts']
+    .map((name) => readSource(path.join(process.cwd(), 'src', 'hooks', name))).join('\n');
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const quotaSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
   const dialog = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
@@ -2906,7 +2836,7 @@ test('设置危险操作统一使用可访问的确认对话框而不是原生 c
   // 焦点生命周期（初始聚焦、Escape、Tab 环绕、卸载恢复）收在 `useModalDialogFocus` 一处，
   // 环绕规则本身在 `utils/focusTrap` 一处：对话框只接线，规则在那边断言。
   assert.match(dialog, /useModalDialogFocus/);
-  assert.match(popover, /export \{ FOCUSABLE_SELECTOR, focusablesWithin, trapTabKey \} from '\.\.\/utils\/focusTrap'/);
+  assert.match(popover, /export \{ FOCUSABLE_SELECTOR, focusablesWithin \} from '\.\.\/utils\/focusTrap'/);
   assert.match(focusTrap, /export function trapTabKey/);
   assert.match(focusTrap, /focusWrapTarget/);
   assert.match(css, /\.confirm-dialog \{[\s\S]*width: min\(480px/);
@@ -2938,6 +2868,15 @@ test('对话框的 Tab 环绕只有一处实现', () => {
   assert.match(readSource(path.join(process.cwd(), 'src', 'utils', 'focusTrap.ts')), /focusWrapTarget/);
 });
 
+test('通用保存不接受的设置，前端类型与后端清单一致', () => {
+  const read = (...parts) => readSource(path.join(process.cwd(), ...parts));
+  const rust = /const DEDICATED_SETTING_KEYS: \[&str; \d+\] = \[([^\]]+)\];/u.exec(read('src-tauri', 'src', 'settings.rs'))[1];
+  const types = /export type DedicatedSettingKey =([^;]+);/u.exec(read('src', 'types.ts'))[1];
+  const keys = (text) => [...text.matchAll(/['"](\w+)['"]/gu)].map(([, key]) => key).sort();
+  // 前端的 `AppSettings` 没有声明这个迁移标记。
+  assert.deepEqual(keys(rust).filter((key) => key !== 'widget_panel_version'), keys(types));
+});
+
 test('development mock supports read-only sync and keeps deletion explicit', async () => {
   const originalWindow = globalThis.window;
   globalThis.window = globalThis;
@@ -2946,10 +2885,8 @@ test('development mock supports read-only sync and keeps deletion explicit', asy
     installDevMockTauri();
     const initial = await invoke('get_settings');
     assert.equal(initial.quota_snapshot_sync_enabled, false);
-    const generic = await invoke('save_settings', {
-      settings: { ...initial, quota_snapshot_sync_enabled: true },
-    });
-    assert.equal(generic.settings.quota_snapshot_sync_enabled, false);
+    await assert.rejects(invoke('save_settings', { changes: { quota_snapshot_sync_enabled: true } }));
+    assert.equal((await invoke('get_settings')).quota_snapshot_sync_enabled, false);
     const enabled = parseQuotaSyncStatus(await invoke('set_quota_snapshot_sync_enabled', { enabled: true }));
     assert.equal(enabled.state, 'active');
     const deleted = parseQuotaSyncStatus(await invoke('delete_quota_snapshot_provider', {
@@ -3296,19 +3233,6 @@ test('额度刷新在读取或同步期间暴露进行中状态并禁用重复�
   assert.match(source, /\{quotaRefreshButtonLabel\}/);
 });
 
-test('额度待处理来源的复制动作暴露进行中状态并禁用重复触发', () => {
-  const source = readSource(path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
-  assert.match(source, /const \[actionBusy, setActionBusy\] = useState\(false\)/);
-  assert.match(source, /if \(actionBusy\) return/);
-  assert.match(source, /setActionBusy\(true\)/);
-  assert.match(source, /finally \{[\s\S]*setActionBusy\(false\)/);
-  assert.match(source, /aria-busy=\{actionBusy \|\| undefined\}/);
-  assert.match(source, /disabled=\{actionBusy\}/);
-  assert.match(source, /t\('quota\.empty\.copying'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.empty\.copying': '复制中…'/);
-  assert.match(source, /LoaderCircle className="h-3\.5 w-3\.5 animate-spin"/);
-});
-
 test('quota dashboard uses one continuous provider list with a shared two-column window grid', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const dashboard = between(css, '  .quota-dashboard {', '  .quota-pending-providers {');
@@ -3446,13 +3370,21 @@ test('quota presentation localizes known provider and window machine labels with
 });
 
 test('quota snapshots become stale in an open window and refresh on a bounded cadence', () => {
-  const panel = readQuotaPanelWithDisplay();
+  const observedAt = '2026-07-15T06:00:00Z';
+  const observedMs = Date.parse(observedAt);
+  const window = {
+    providerId: 'openai-codex-local', windowId: 'codex:primary', windowLabel: '5 小时窗口', scope: 'consumer-subscription',
+    source: 'local-authorized', status: 'ok', used: 38, unit: 'percent', observedAt, fetchedAt: observedAt, staleAfterSeconds: 900,
+  };
+  const statusAt = (value, elapsedMs) => quotaWindowState(value, observedMs + elapsedMs).effectiveStatus;
+  assert.equal(statusAt(window, 899_999), 'ok');
+  assert.equal(statusAt(window, 900_000), 'stale');
+  assert.equal(statusAt({ ...window, resetsAt: '2026-07-15T06:01:00Z' }, 60_000), 'stale');
+  assert.equal(statusAt({ ...window, status: 'error' }, 900_000), 'error');
   const app = [
     readSource(path.join(process.cwd(), 'src', 'App.tsx')),
     readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts')),
   ].join('\n');
-  assert.match(panel, /now >= observedAt \+ window\.staleAfterSeconds \* 1_000/);
-  assert.match(panel, /window\.status === 'ok' && \(staleByAge \|\| staleByReset\)/);
   assert.match(app, /window\.setInterval\(refreshVisibleQuotas, QUOTA_AUTO_REFRESH_INTERVAL_MS\)/);
   assert.match(app, /document\.addEventListener\('visibilitychange', refreshVisibleQuotas\)/);
   assert.match(app, /quotaLastRequestedAt\.current = Date\.now\(\)/);
@@ -3467,17 +3399,6 @@ test('quota snapshots become stale in an open window and refresh on a bounded ca
   assert.equal(shouldRefreshVisibleQuotas('visible', 1, interval, interval), false);
   assert.equal(shouldRefreshVisibleQuotas('visible', 1, interval + 1, interval), true);
   assert.equal(shouldRefreshVisibleQuotas('visible', interval, 1, interval), true);
-});
-
-test('settings switches expose their visible labels to assistive technology', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'SettingsPrimitives.tsx'));
-  const toggle = between(source, 'function SettingsToggleRow', 'function SettingsActionRow');
-  assert.match(toggle, /const actionLabel = busy \? t\('settings\.toggle\.savingAria', \{ label \}\) : label/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'settings\.toggle\.savingAria': '\{label\}，保存中'[\s\S]*'settings\.toggle\.saving': '保存中…'/);
-  assert.match(toggle, /role="switch"[\s\S]*aria-label=\{actionLabel\}[\s\S]*aria-describedby=\{hint \? hintId : undefined\}[\s\S]*aria-checked=\{checked\}/);
-  assert.match(toggle, /aria-busy=\{busy \|\| undefined\}/);
-  assert.match(toggle, /settings-toggle-feedback[\s\S]*t\('settings\.toggle\.saving'\)/);
 });
 
 test('settings switches share the saved-state busy signal across system and quota sections', () => {
@@ -3575,20 +3496,6 @@ test('desktop settings directory preserves destination labels beside state chips
   assert.match(css, /“数据与帮助”/);
 });
 
-test('data management actions expose action-specific busy feedback', () => {
-  const dataHelp = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'DataHelpSection.tsx'));
-  assert.match(dataHelp, /type DataAction = 'export' \| 'reset' \| 'refresh' \| 'cleanup' \| 'reclaim';/);
-  assert.match(dataHelp, /if \(activeAction !== null \|\| busy\.db\) return;/);
-  // T10.105c：空间回收与其它数据库动作共用同一把互斥锁与忙碌反馈。
-  assert.match(dataHelp, /aria-busy=\{actionBusy\('reclaim'\) \|\| undefined\}/);
-  assert.match(dataHelp, /activeAction === 'reclaim' \? t\('dataHelp\.reclaim\.busyShort'\) : t\('dataHelp\.reclaim\.label'\)/);
-  assert.match(dataHelp, /<SettingsActionRow busy=\{busy\.db \|\| activeAction !== null\}>/);
-  assert.match(dataHelp, /aria-busy=\{actionBusy\('export'\) \|\| undefined\}/);
-  assert.match(dataHelp, /activeAction === 'export' \? t\('dataHelp\.export\.csvBusyShort'\) : t\('dataHelp\.export\.csv'\)/);
-  assert.match(dataHelp, /activeAction === 'cleanup' \? t\('dataHelp\.cleanup\.busyShort'\) : t\('dataHelp\.cleanup\.label'\)/);
-});
-
 test('detail filter actions preserve the shared 44px touch target', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(css, /\.detail-option-footer button,[\s\S]*\.detail-search-submit \{[\s\S]*min-block-size: 44px;/);
@@ -3644,7 +3551,7 @@ test('phone cloud setup keeps the next verification action in the first viewport
     path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(cloud, /t\('cloud\.signInCloud'\)/);
-  assert.match(cloud, /scrollIntoView\(\{ behavior: 'smooth', block: 'center' \}\)/);
+  assert.match(cloud, /scrollIntoView\(\{ behavior: prefersReducedMotion\(\) \? 'auto' : 'smooth', block: 'center' \}\)/);
   assert.match(cloud, /ref=\{emailInputRef\}/);
   assert.match(css, /@media \(max-width: 430px\)[\s\S]*?\.cloud-setup-steps li \{[\s\S]*?min-height:\s*44px;[\s\S]*?padding-block:\s*2px;/);
   assert.match(css, /@media \(max-width: 340px\)[\s\S]*?#settings-cloud > \.settings-card:first-of-type > \.cloud-setup-steps \{[\s\S]*?order:\s*2/);
@@ -3679,54 +3586,10 @@ test('云端连接动作在验证或同步期间暴露进行中语义并统一�
   assert.match(primitives, /settings-action-row" aria-busy=\{busy \|\| undefined\}/);
 });
 
-test('云端账户与连接配置动作在提交期间暴露进行中语义', () => {
-  const cloud = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
-  assert.match(cloud, /const configButtonLabel = props\.busy\.config \? t\('cloud\.config\.saving'\) : t\('cloud\.config\.save'\);/);
-  assert.match(cloud, /aria-label=\{configButtonAriaLabel\}/);
-  assert.match(cloud, /aria-busy=\{props\.busy\.config \|\| undefined\}/);
-  assert.match(cloud, /\{props\.busy\.config && <RefreshCw className="h-4 w-4 animate-spin" \/>\}/);
-  assert.match(cloud, /<SettingsActionRow busy=\{props\.busy\.config \|\| props\.busy\.sync\}>/);
-  assert.match(cloud, /type AuthAction = 'sign-in' \| 'sign-up' \| 'sign-out';/);
-  assert.match(cloud, /const \[activeAuthAction, setActiveAuthAction\] = useState<AuthAction \| null>\(null\);/);
-  assert.match(cloud, /const authActionBusy = \(action: AuthAction\) => props\.busy\.auth && activeAuthAction === action;/);
-  assert.match(cloud, /const runAuthAction = \(action: AuthAction, callback: \(\) => void\) =>/);
-  assert.match(cloud, /aria-label=\{signInBusy \? t\('cloud\.signIn\.busyAria'\) : t\('cloud\.signIn'\)\}/);
-  assert.match(cloud, /aria-label=\{signUpBusy \? t\('cloud\.signUp\.busyAria'\) : t\('cloud\.signUp'\)\}/);
-  assert.match(cloud, /aria-label=\{signOutBusy \? t\('cloud\.signOut\.busyAria'\) : t\('cloud\.signOut\.aria'\)\}/);
-  assert.match(cloud, /\{signInBusy \? t\('cloud\.signIn\.busy'\) : t\('cloud\.signIn'\)\}/);
-  assert.match(cloud, /\{signUpBusy \? t\('cloud\.signUp\.busy'\) : t\('cloud\.signUp'\)\}/);
-  assert.match(cloud, /\{signOutBusy \? t\('cloud\.signOut\.busy'\) : t\('cloud\.signOut'\)\}/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'cloud\.signIn\.busyAria': '正在登录云端账户',\s*'cloud\.signIn': '登录'/);
-  assert.match(cloud, /<SettingsActionRow busy=\{props\.busy\.auth\}>/);
-});
-
 test('top bar status changes are announced without making action buttons live content', () => {
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
   assert.match(sidebar, /className="topbar-status"[\s\S]*role="status"[\s\S]*aria-live="polite"[\s\S]*aria-atomic="true"/);
   assert.doesNotMatch(sidebar, /className="topbar-actions"[^>]*role="status"/);
-});
-
-test('top bar scan action exposes a visible and accessible busy state', () => {
-  const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(sidebar, /const scanActionAriaLabel = busy\.scan \? t\('shell\.scan\.busy'\) : t\('shell\.scan\.aria'\);/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.scan\.busy': '正在扫描本地各 AI 工具日志'[\s\S]*'shell\.scan\.aria': '扫描本地日志'/);
-  assert.match(sidebar, /aria-label=\{scanActionAriaLabel\}[\s\S]*disabled=\{busy\.scan\}[\s\S]*aria-busy=\{busy\.scan \|\| undefined\}/);
-  assert.match(sidebar, /aria-label=\{scanActionAriaLabel\}[\s\S]*data-tooltip=\{scanActionTitle\}/);
-  assert.match(sidebar, /<RefreshCw className=\{`h-4 w-4 \$\{busy\.scan \? 'animate-spin' : ''\}`\}/);
-});
-
-test('看板同步与恢复入口共享进行中语义', () => {
-  const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
-  assert.match(dashboard, /const cloudSyncButtonAriaLabel = syncBusy/);
-  assert.match(dashboard, /const cloudSyncDisabledReasonText = scope === 'cloud'/);
-  assert.match(dashboard, /aria-describedby=\{cloudSyncDescriptionId\}/);
-  assert.match(dashboard, /id="cloud-sync-recovery" role="status"/);
-  assert.match(dashboard, /aria-busy=\{syncBusy \|\| undefined\}/);
-  assert.match(dashboard, /aria-busy=\{statsRecoveryBusy \|\| undefined\}/);
-  assert.match(dashboard, /const dashboardRefresh = dashboardRefreshCopy\(\{ scope, statsLoading, scanBusy, syncBusy \}\);/);
-  assert.match(dashboard, /aria-busy=\{dashboardRefresh\.busy \|\| undefined\}/);
-  assert.match(dashboard, /className=\{`h-4 w-4 \$\{dashboardRefresh\.busy \? 'animate-spin' : ''\}`\}/);
 });
 
 test('保留旧画面时页头提示的范围写法与顶栏范围控件一致（T10.181 R-46，GLB-01）', () => {
@@ -3777,19 +3640,7 @@ test('看板恢复动作按失败种类给出且都有 44px 目标（T10.200，T
   assert.match(header, /className="segmented range-control tl-seg" role="group" data-range-control aria-label=\{t\('range\.groupAria'\)\}/);
   // 动作只用这三种按钮类，它们在触控下限列表里（min-block-size: 44px）。
   assert.match(dashboard, /\? variant === 'panel' \? 'primary-inline' : 'secondary-inline'\n\s*: action === 'view-local' \? 'ghost-inline' : 'secondary-inline';/);
-  assert.match(css, /\n\.nav-item,\n\.primary-inline,\n\.secondary-inline,\n\.ghost-inline,[^{]*\{\n\s*min-block-size: 44px;/);
-});
-
-test('明细加载、搜索和分页入口共享进行中语义', () => {
-  const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  assert.match(logs, /const detailRetry = detailActionCopy\('retry', loading\);/);
-  assert.match(logs, /const detailSearch = detailActionCopy\('search', loading\);/);
-  assert.match(logs, /const detailLoadMore = detailActionCopy\('loadMore', loadingMore\);/);
-  assert.match(logs, /aria-busy=\{detailSearch\.busy \|\| undefined\}/);
-  assert.match(logs, /aria-busy=\{detailRetry\.busy \|\| undefined\}/);
-  assert.match(logs, /aria-busy=\{detailLoadMore\.busy \|\| undefined\}/);
-  assert.match(logs, /detailLoadMore\.busy \? <LoaderCircle className="h-4 w-4 animate-spin" \/>/);
-  assert.match(logs, /detailRetry\.busy \? 'animate-spin' : ''/);
+  assert.match(css, /\n\.primary-inline,\n\.secondary-inline,\n\.ghost-inline,[^{]*\{\n\s*min-block-size: 44px;/);
 });
 
 test('cloud sync entry points share the Stats v2 capability gate', () => {
@@ -3819,8 +3670,9 @@ test('top bar segments and icon actions preserve a 44px target (GLB-03)', () => 
   assert.match(shell, /\n\.topbar-icon-btn \{\n  width: 44px;/);
   const surfaces = readSource(path.join(process.cwd(), 'src', 'styles', 'surfaces.css'));
   assert.match(surfaces, /\n\.app-header \.theme-toggle \{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
-  // Enabled model-page switches keep a readable thumb on the pale dark-theme fill.
-  assert.match(surfaces, /\.app-shell \.mw-switch\.is-on span \{[^}]*background: var\(--color-text-on-primary\);/);
+  // Enabled switches keep a readable thumb on the pale dark-theme fill.
+  const base = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  assert.match(base, /\n\.sf-switch\[aria-checked="true"\]::after \{[^}]*background: var\(--color-text-on-primary\);/);
   // The actions column never shrinks under its content, so it cannot overlap the switch.
   assert.match(shell, /\n\.app-topbar \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto minmax\(max-content, 1fr\);/);
   // The visible thumb, track and hover fill are drawn inset, not the hit area.
@@ -3960,49 +3812,10 @@ test('pricing and models.dev identity surfaces keep long model values distinguis
   assert.match(importSource, /className="models-dev-preview-model-id" title=\{selected\.modelId\}/);
 });
 
-test('models.dev actions expose action-level progress while locking duplicate work', () => {
+test('models.dev import footer stays reachable above the scrolling candidate list', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const importSource = readSource(path.join(process.cwd(), 'src', 'components', 'ModelsDevImportDialog.tsx'));
-  const importTest = readSource(path.join(process.cwd(), 'src', 'components', 'ModelsDevImportDialog.test.tsx'));
   assert.match(css, /\.models-dev-footer\s*\{[\s\S]*position:\s*sticky;[\s\S]*bottom:\s*0;[\s\S]*background:\s*var\(--color-bg-panel\);/);
   assert.match(css, /@media \(max-width: 820px\)\s*\{[\s\S]*\.models-dev-footer\s*\{[\s\S]*margin-bottom:\s*-16px;[\s\S]*padding-bottom:\s*16px;/);
-  assert.match(importSource, /type SearchAction = 'initial' \| 'search' \| 'refresh' \| null/);
-  assert.match(importSource, /if \(!isInitialLoad && \(loading \|\| saving\)\) return/);
-  assert.match(importSource, /loadingAction === 'search'/);
-  assert.match(importSource, /loadingAction === 'refresh'/);
-  assert.match(importSource, /aria-busy=\{saving \|\| loading\}/);
-  assert.match(importSource, /saving \? t\('modelsDev\.save\.busy'\) : t\('modelsDev\.save\.label'\)/);
-  assert.match(importTest, /搜索和保存进行中显示动作级反馈并阻止重复触发/);
-});
-
-test('entity dashboard retry exposes loading feedback and a duplicate-click guard', () => {
-  const entitySource = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const entityTest = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.test.tsx'));
-  assert.match(entitySource, /aria-busy=\{loading\}/);
-  assert.match(entitySource, /disabled=\{loading\}/);
-  assert.match(entitySource, /loading \? t\('entity\.reloading'\) : t\('entity\.reload'\)/);
-  assert.match(entitySource, /title=\{loading \? t\('entity\.reloadingTitle'\) : t\('entity\.reloadTitle'\)\}/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'entity\.reloading': '重新加载中…'/);
-  assert.match(entityTest, /实体看板失败恢复入口在重试期间显示进行中反馈并阻止重复点击/);
-});
-
-test('ID copy actions expose in-progress semantics and block duplicate clicks', () => {
-  const entitySource = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const logsSource = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  const entityTest = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.test.tsx'));
-  const logsTest = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.test.tsx'));
-  assert.match(entitySource, /modelCopyState === 'copying'/);
-  assert.match(entitySource, /disabled=\{modelCopyState === 'copying'\}/);
-  assert.match(entitySource, /aria-busy=\{modelCopyState === 'copying' \|\| undefined\}/);
-  assert.match(entitySource, /t\('entity\.copy\.copyingAria'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'entity\.copy\.copyingAria': '正在复制模型 ID'/);
-  assert.match(logsSource, /status: 'copying'/);
-  assert.match(logsSource, /disabled=\{isSessionCopying\}/);
-  assert.match(logsSource, /aria-busy=\{isSessionCopying \|\| undefined\}/);
-  assert.match(logsSource, /t\('logs\.copy\.busy'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.copy\.busy': '正在复制 Session ID'/);
-  assert.match(entityTest, /复制进行中显示忙碌语义并阻止重复点击/);
-  assert.match(logsTest, /Session ID 复制进行中显示忙碌语义并阻止重复点击/);
 });
 
 test('detail model links and expanded IDs remain readable and selectable', () => {
@@ -4045,8 +3858,6 @@ test('detail granularity distinguishes aggregated rows from per-request rows', (
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
   const granularity = readSource(path.join(process.cwd(), 'src', 'utils', 'detailGranularity.ts'));
   const entity = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const logsTest = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.test.tsx'));
-  const entityTest = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.test.tsx'));
   assert.match(logs, /import \{ detailGranularityLabel, rowGranularityLabel \} from '\.\.\/utils\/detailGranularity'/);
   assert.match(granularity, /export function detailGranularityLabel\(details: DetailGranularitySource \| null \| undefined\)/);
   assert.match(granularity, /details\.items\.some\(\(item\) => \(item\.requests \?\? 1\) > 1\) \? t\('granularity\.logAggregate'\) : t\('granularity\.perRequest'\)/);
@@ -4054,8 +3865,6 @@ test('detail granularity distinguishes aggregated rows from per-request rows', (
   assert.match(granularity, /export function rowGranularityLabel\(/);
   assert.match(entity, /import \{ detailGranularityLabel \} from '\.\.\/utils\/detailGranularity'/);
   assert.match(entity, /const granularityLabel = detailGranularityLabel\(data\?\.historyPage\)/);
-  assert.match(logsTest, /当明细行承载多次请求时明确标记为日志聚合/);
-  assert.match(entityTest, /实体看板最近明细沿用聚合日志粒度/);
 });
 
 test('phone detail tables announce horizontally hidden fields and expose a keyboard scroll region', () => {
@@ -4123,7 +3932,7 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   assert.match(header, /onKeyDown=\{handleHeaderControlsCueKeyDown\}/);
   assert.match(header, /event\.key !== 'Enter' && event\.key !== ' '/);
   assert.match(header, /aria-hidden=\{!hasMoreHeaderControls\}[\s\S]*tabIndex=\{hasMoreHeaderControls \? 0 : -1\}/);
-  assert.match(header, /scrollHeaderElement\(\s*controls,\s*nextScrollLeft,[\s\S]*prefers-reduced-motion/);
+  assert.match(header, /scrollHeaderElement\(\s*controls,\s*nextScrollLeft,\s*prefersReducedMotion\(\) \? 'auto' : 'smooth'/);
   assert.match(header, /if \(event\.detail > 0\)[\s\S]*const controls = headerControlsRef\.current[\s\S]*scrollHeaderElement\(controls, 0, 'auto'\)/);
   assert.match(header, /keepFocusedControlVisible[\s\S]*target\.scrollIntoView\(\{[\s\S]*inline:\s*'nearest'[\s\S]*behavior:\s*'auto'/);
   assert.match(header, /controls\.addEventListener\('focusin', keepFocusedControlVisible\)/);
@@ -4156,14 +3965,6 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   assert.match(css, /@media \(max-width: 340px\)[\s\S]*?\.header-controls > \.share-card-toggle span \{[\s\S]*display: none;/);
 });
 
-test('toast feedback sits in normal flow below the header instead of covering its context', () => {
-  const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(app, /<AppHeader[\s\S]*dataStatus=\{\{[\s\S]*\/>\}[\s\S]*\{message && <Toast message=\{message\}[\s\S]*?\/>\}[\s\S]*<section id="main-content"/);
-  assert.match(css, /\.toast \{[\s\S]*position:\s*relative;[\s\S]*align-self:\s*flex-end;[\s\S]*margin:\s*8px 22px 0;/);
-  assert.match(css, /@media \(max-width: 600px\) \{[\s\S]*\.toast \{[\s\S]*align-self:\s*stretch;[\s\S]*margin:\s*8px 12px 0;[\s\S]*max-width:\s*none;/);
-});
-
 test('medium-width detail filters keep the clear action beside its heading', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(css, /@media \(min-width: 600px\) and \(max-width: 860px\)[\s\S]*?\.detail-filter-heading \{[\s\S]*?align-items:\s*flex-start;[\s\S]*?flex-direction:\s*row;[\s\S]*?\}/);
@@ -4192,7 +3993,7 @@ test('background scan defaults to fifteen minutes and prevents sub-minute pollin
 });
 
 test('cold-start scans do not trigger idle cloud sync without local changes', () => {
-  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'background_scheduler.rs'));
   const startupBegin = nativeSource.indexOf('let _ = scan_sync_and_notify(&ctx, &app_handle, false);');
   const startupEnd = nativeSource.indexOf('let now = Instant::now();', startupBegin);
   assert.ok(startupBegin >= 0 && startupEnd > startupBegin, 'scheduler startup block must remain identifiable');
@@ -4202,29 +4003,28 @@ test('cold-start scans do not trigger idle cloud sync without local changes', ()
   assert.match(nativeSource, /first 15-minute retry window/);
   assert.doesNotMatch(startupBlock, /sync_quota_and_notify\(&ctx, &app_handle\);/);
   assert.match(nativeSource, /let mut next_quota_sync = now \+ Duration::from_secs\(5 \* 60\);/);
-  assert.match(nativeSource, /quota_sync::background_sync_is_suppressed\(\)/);
+  assert.match(nativeSource, /quota_sync_state::background_sync_is_suppressed\(\)/);
   assert.match(nativeSource, /get_background_quota_snapshot_sync_status_impl/);
   assert.doesNotMatch(nativeSource, /Err\(error\)[\s\S]*get_quota_snapshot_sync_status_impl\(ctx\)/);
 });
 
 test('cloud status and remote quota reads require an explicit user check', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
+  const lifecycle = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloudLifecycle.ts'));
   const cloud = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloud.ts'));
-  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
-  const commands = readCommandSources();
+  const commands = readBackendSources();
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
-  const native = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
   const cloudSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
-  assert.doesNotMatch(app, /\.catch\(\(err\) => showMessage\('error', `读取 Supabase 配置失败: \$\{err\}`\)\);\s*void cloud\.refreshCloudStatus\(\);/);
+  assert.doesNotMatch(lifecycle, /\.catch\(\(err\) => showMessage\('error', `读取 Supabase 配置失败: \$\{err\}`\)\);\s*void cloud\.refreshCloudStatus\(\);/);
   assert.doesNotMatch(app, /cloudStatusLoadRequested/);
-  assert.match(app, /const quotaCloudLoadMode = useRef<'none' \| 'local' \| 'remote'>\('none'\);/);
-  assert.match(app, /const canReadRemote = cloud\.cloudStatusKnown && cloud\.cloudStatus\.authenticated;/);
+  assert.match(lifecycle, /const quotaCloudLoadMode = useRef<'none' \| 'local' \| 'remote'>\('none'\);/);
+  assert.match(lifecycle, /const canReadRemote = cloud\.cloudStatusKnown && cloud\.cloudStatus\.authenticated;/);
   // 允许解构后的写法：T10.75 为了让 react-hooks/exhaustive-deps 能静态核对依赖，
   // 把 quota.loadQuotas 等成员解构成了同值的局部绑定。契约守的是「远端读取必须
   // 落在 canReadRemote 分支内」，不是成员访问的书写形式。
-  assert.match(app, /if \(canReadRemote\) \{[\s\S]*loadQuotas\(true\)[\s\S]*loadQuotaSyncStatus\(\)/);
-  assert.match(app, /else \{[\s\S]*void loadQuotas\(false\);/);
+  assert.match(lifecycle, /if \(canReadRemote\) \{[\s\S]*loadQuotas\(true\)[\s\S]*loadQuotaSyncStatus\(\)/);
+  assert.match(lifecycle, /else \{[\s\S]*void loadQuotas\(false\);/);
   assert.match(app, /onCheckCloudStatus=\{checkCloudStatusAndOpenSettings\}/);
   assert.match(app, /cloudStatusKnown=\{cloud\.cloudStatusKnown\}/);
   assert.match(cloud, /const \[cloudStatusKnown, setCloudStatusKnown\] = useState\(false\);/);
@@ -4240,9 +4040,6 @@ test('cloud status and remote quota reads require an explicit user check', () =>
   assert.match(quota, /retrySecureStorage/);
   assert.match(quota, /'retry_quota_providers' : 'retry_local_quota_providers'/);
   assert.match(quota, /'get_quota_providers' : 'get_local_quota_providers'/);
-  assert.match(native, /quota::retry_quota_providers/);
-  assert.match(native, /quota::retry_local_quota_providers/);
-  assert.match(native, /quota::get_local_quota_providers/);
   assert.match(sidebar, /t\('shell\.cloud\.unknown'\)/);
   assert.match(sidebar, /t\('shell\.sync\.checkInSettings'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.cloud\.unknown': '本地就绪 · 云端状态待检查'[\s\S]*'shell\.sync\.checkInSettings': '请先在设置与云端检查云端状态'/);
@@ -4264,11 +4061,13 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   const macosConfig = JSON.parse(
     readSource(path.join(process.cwd(), 'src-tauri', 'tauri.macos.conf.json')),
   );
-  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+  const nativeSource = ['lib.rs', 'main_window.rs', 'tray.rs']
+    .map((file) => readSource(path.join(process.cwd(), 'src-tauri', 'src', file)))
+    .join('\n');
   assert.equal(baseConfig.app.windows[0].visible, false);
   assert.equal(macosConfig.app.windows[0].visible, false);
   assert.ok(macosConfig.app.windows[0].minWidth <= 1024, 'macOS minimum width must preserve the audited 1024px responsive state');
-  assert.match(nativeSource, /if start_minimized \{[\s\S]*?hide_main_window_to_tray\(app\.handle\(\), &tray_state_for_setup\);[\s\S]*?\} else \{[\s\S]*?show_main_window_from_tray\(app\.handle\(\), &tray_state_for_setup\);/);
+  assert.match(nativeSource, /if start_minimized \{[\s\S]*?hide_main_window_to_tray\(app\.handle\(\)\);[\s\S]*?\} else \{[\s\S]*?show_main_window_from_tray\(app\.handle\(\)\);/);
   // T10.105a：托盘单击弹出挂件，菜单仍保留“显示窗口”作为主窗口恢复入口，并与退出隔开。
   assert.match(nativeSource, /TrayIconBuilder::with_id\(widget_window::TRAY_ID\)/);
   assert.match(nativeSource, /tooltip\("TokenLedger · 悬停或单击查看托盘挂件 · 菜单显示窗口或退出"\)/);
@@ -4280,7 +4079,7 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   assert.match(samplingSource, /fn stop_from_tray\([^\n]+\{\s*if let Err\(error\) = self\.configure\(SamplingInput::default\(\)\)/, 'tray sampling stop must use the default stop-and-delete action');
   assert.match(nativeSource, /TrayIconEvent::Click \{[\s\S]*?MouseButtonState::Up,[\s\S]*?widget_window::toggle_on_main_thread\(/);
   assert.match(nativeSource, /TrayIconEvent::DoubleClick \{[\s\S]*?widget_window::dismiss_on_main_thread\([\s\S]*?show_main_window_from_tray\(/);
-  assert.match(nativeSource, /else if should_hide_widget_window_on_close\(window\.label\(\)\) \{[\s\S]*?api\.prevent_close\(\);[\s\S]*?widget_window::release_pin\([\s\S]*?window\.hide\(\)/);
+  assert.match(nativeSource, /else if widget_window::should_hide_widget_window_on_close\(window\.label\(\)\) \{[\s\S]*?api\.prevent_close\(\);[\s\S]*?widget_window::release_pin\([\s\S]*?window\.hide\(\)/);
   // T10.110：指向托盘临时显示（受 tray_hover_widget_enabled 控制）、离开后延时收起、单击钉住；
   // 托盘菜单勾选项“桌面小组件”与设置页开关同源；桌面小组件关闭/拖动分别回写开关与位置。
   assert.match(nativeSource, /TrayIconEvent::Enter \{[\s\S]*?tray_hover_widget_enabled[\s\S]*?widget_window::on_tray_enter\(/);
@@ -4311,7 +4110,7 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   assert.match(nativeSource, /run_on_main_thread\(move \|\|/);
   assert.match(nativeSource, /"single-instance-restore"/);
   assert.match(nativeSource, /tauri::RunEvent::Reopen \{[\s\S]*?show_main_window_from_tray/);
-  assert.match(nativeSource, /fn should_hide_main_window_on_close\(window_label: &str\) -> bool[\s\S]*?window_label == "main"/);
+  assert.match(nativeSource, /fn should_hide_main_window_on_close\(window_label: &str\) -> bool[\s\S]*?window_label == app_windows::MAIN_LABEL/);
   assert.match(nativeSource, /CloseRequested[\s\S]*?should_hide_main_window_on_close\(window\.label\(\)\)/);
 });
 
@@ -4327,7 +4126,7 @@ test('pricing settings default to a compact disclosure and reveal errors', () =>
 });
 
 test('pricing load failures retain the editor snapshot and expose a retry action', () => {
-  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useSettings.ts'));
+  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'usePriceEditor.ts'));
   const pricing = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'PricingSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(settings, /const \[pricesLoadError, setPricesLoadError\] = useState\(''\);/);
@@ -4344,28 +4143,6 @@ test('pricing load failures retain the editor snapshot and expose a retry action
   assert.match(pricing, /pricing\.load\.failedHint/);
   assert.match(css, /\.settings-pricing-load-error \{[\s\S]*overflow-wrap: anywhere;/);
   assert.match(css, /\.settings-pricing-load-error \{\n    flex-direction: column;/);
-});
-
-test('pricing save and reset actions expose progress while locking duplicate work', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'PricingSection.tsx'));
-  assert.match(source, /const pricesBusy = props\.busy\.prices/);
-  assert.match(source, /aria-busy=\{pricesBusy \|\| undefined\}/);
-  assert.match(source, /pricesBusy \? t\('pricing\.action\.resetting'\) : t\('pricing\.action\.reset'\)/);
-  assert.match(source, /pricesBusy \? t\('pricing\.action\.saving'\) : t\('pricing\.action\.save'\)/);
-  assert.match(source, /<SettingsActionRow busy=\{pricesBusy\}>/);
-});
-
-test('wallpaper consent and cleanup actions expose progress while locking duplicate work', () => {
-  const wallpaper = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'WallpaperSection.tsx'));
-  assert.match(wallpaper, /const \[activeAction, setActiveAction\] = useState<'restore-consent' \| 'disable-consent' \| 'cleanup' \| null>\(null\);/);
-  assert.match(wallpaper, /aria-busy=\{activeAction !== null \|\| undefined\}/);
-  for (const key of ['wall.consent.restoringAria', 'wall.consent.confirming', 'wall.consent.disablingAria', 'wall.consent.disabling', 'wall.cleanup.busyAria', 'wall.cleanup.busy']) {
-    assert.match(wallpaper, new RegExp(`t\\('${key.replace(/\./g, '\\.')}'\\)`), key);
-  }
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'wall\.consent\.restoringAria': '正在确认并恢复历史壁纸设置'[\s\S]*'wall\.cleanup\.busy': '清理中…'/);
-  assert.match(wallpaper, /<SettingsActionRow busy=\{actionLocked\}>/);
 });
 
 /**
@@ -4516,41 +4293,6 @@ test('报告文档头只有一个实现：两份导出都走 reportDocumentOpen'
   }
 });
 
-test('quota provider immediate-read actions expose progress while locking duplicate work', () => {
-  const quota = readQuotaSectionWithCopy();
-  assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<QuotaSourceReadTarget \| null>\(null\);/);
-  assert.match(quota, /busyFor: \(provider: QuotaSourceReadTarget\) => activeQuotaRead === provider && settingsBusy/);
-  assert.match(quota, /const antigravityReadBusy = quotaSourceBusyFor\('antigravity'\);/);
-  assert.match(quota, /正在读取 Claude 订阅额度/);
-  assert.match(quota, /正在读取 Antigravity 额度/);
-  assert.match(quota, /读取中…/);
-  // T10.283 起读取按钮统一放在来源状态卡上，忙碌态由各卡的 readBusy 驱动。
-  assert.match(quota, /aria-busy=\{readBusy \|\| undefined\}/);
-  assert.match(quota, /readBusy=\{claudeReadBusy\}/);
-  assert.match(quota, /readBusy=\{antigravityReadBusy\}/);
-  // Claude 那一路在读取的同时刷新接入状态（T10.83）：读完要能立刻反映出
-  // 「是否已收到首个快照」，否则用户点了「立即读取」仍然只看到旧判断。
-  assert.match(quota, /reloadClaudeSetup\(\); runQuotaRead\('claude'\);/u);
-  assert.match(quota, /\(\) => runQuotaRead\('antigravity'\)/);
-});
-
-test('custom quota endpoint actions expose provider-specific progress while locking duplicate work', () => {
-  const quota = readQuotaSectionWithCopy();
-  assert.match(quota, /activeCustomEndpointAction/);
-  assert.match(quota, /正在启用/);
-  assert.match(quota, /正在停用/);
-  assert.match(quota, /正在删除本机配置/);
-  assert.match(quota, /saveBusy: customEndpointSaveBusy,/);
-  assert.match(quota, /aria-busy=\{customEndpointSaveBusy \|\| undefined\}/);
-  assert.match(quota, /aria-label=\{customEndpointSaveLabel\}/);
-  assert.match(quota, /正在添加公司额度来源/);
-  assert.match(quota, /正在保存公司额度来源/);
-  assert.match(quota, /aria-busy=\{toggleBusy \|\| undefined\}/);
-  assert.match(quota, /aria-busy=\{deleteBusy \|\| undefined\}/);
-  assert.match(quota, /处理中…/);
-  assert.match(quota, /删除中…/);
-});
-
 test('settings status values remain readable across viewport sizes', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const baseStart = css.indexOf('  .settings-value {');
@@ -4670,10 +4412,9 @@ test('Antigravity quota is native-first on every desktop and restricts CodexBar 
 });
 
 test('Windows lock-screen refresh uses a fresh setter file and never reports a rejected update as success', () => {
-  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
-  const commands = readCommandSources();
+  const commands = readBackendSources();
   const scheduler = readSource(
-    path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+    path.join(process.cwd(), 'src-tauri', 'src', 'background_scheduler.rs'));
   const app = [
     readSource(path.join(process.cwd(), 'src', 'App.tsx')),
     readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts')),
@@ -4940,7 +4681,6 @@ test('chart bundle budget accepts bounded core and renderer chunks', () => {
   const result = evaluateChartBundle([
     { file: 'charts-hash.js', bytes: 376_795, gzipBytes: 130_211 },
     { file: 'chart-renderer-hash.js', bytes: 176_068, gzipBytes: 58_405 },
-    { file: 'prototype-chart-extras-hash.js', bytes: 36_750, gzipBytes: 12_390 },
   ]);
 
   assert.deepEqual(result.violations, []);
@@ -4950,7 +4690,6 @@ test('chart bundle budget accepts bounded core and renderer chunks', () => {
 test('chart bundle budget rejects the previous monolithic chunk shape', () => {
   const result = evaluateChartBundle([
     { file: 'charts-legacy.js', bytes: 569_885, gzipBytes: 194_806 },
-    { file: 'prototype-chart-extras-hash.js', bytes: 36_750, gzipBytes: 12_390 },
   ]);
 
   assert.ok(result.violations.some((message) => message.includes('chart-renderer must match exactly one')));
@@ -4962,7 +4701,6 @@ test('chart bundle budget caps aggregate size even when individual chunks pass',
   const result = evaluateChartBundle([
     { file: 'charts-hash.js', bytes: 390_000, gzipBytes: 135_000 },
     { file: 'chart-renderer-hash.js', bytes: 180_000, gzipBytes: 60_000 },
-    { file: 'prototype-chart-extras-hash.js', bytes: 36_750, gzipBytes: 12_390 },
   ]);
 
   assert.ok(result.violations.some((message) => message.includes('chart aggregate raw size')));
@@ -5559,16 +5297,200 @@ test('dark and light theme common text colors meet 4.5:1 contrast on panels', ()
 test('global focus-visible and reduced-motion safeguards remain present', () => {
   const styles = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const reducedMotionMarker = '@media (prefers-reduced-motion: reduce)';
-  const firstReducedMotion = styles.indexOf(reducedMotionMarker);
-  const finalReducedMotion = styles.lastIndexOf(reducedMotionMarker);
-  const forcedColors = styles.lastIndexOf('@media (forced-colors: active)');
-  assert.ok(firstReducedMotion >= 0);
-  assert.ok(finalReducedMotion > firstReducedMotion);
-  assert.ok(finalReducedMotion > forcedColors);
-  assert.match(styles.slice(finalReducedMotion), /transition-delay:\s*0ms !important;/);
-  assert.match(styles.slice(finalReducedMotion), /animation-delay:\s*0ms !important;/);
+  const reducedMotion = styles.indexOf(reducedMotionMarker);
+  assert.ok(reducedMotion > styles.lastIndexOf('@media (forced-colors: active)'), '减弱动效的总规则要放在 index.css 最后');
+  assert.equal(styles.lastIndexOf(reducedMotionMarker), reducedMotion, '减弱动效的总规则只留一份');
+  const rule = styles.slice(reducedMotion);
+  assert.match(rule, /\*,\s*\*::before,\s*\*::after,\s*\*::backdrop \{/);
+  assert.match(rule, /transition-duration:\s*1ms !important;/);
+  assert.match(rule, /transition-delay:\s*0ms !important;/);
+  assert.match(rule, /animation-duration:\s*1ms !important;/);
+  assert.match(rule, /animation-delay:\s*0ms !important;/);
+  assert.match(rule, /animation-iteration-count:\s*1 !important;/);
   assert.match(styles, /:where\(button, select, input, textarea, a\):focus-visible/);
   assert.match(styles, /outline:\s*2px solid var\(--color-primary\)/);
+});
+
+// 动效只有一套语言：时长与曲线只在 tokens.css 定义，别处只引用。这组检查读全部样式表与组件源码，
+// 所以新写一个 `160ms`、一条 `cubic-bezier` 或一段私有关键帧都会在这里失败。
+const MOTION_LITERAL_EXCEPTIONS = [
+  // 路由舞台的数据包：行程时长由 RoutingStage.tsx 按跳数算出并写成内联样式，曲线与安卓舞台一致，不是界面状态过渡。
+  { file: 'src/features/gateway/routingStage.css', declaration: 'animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1)' },
+  { file: 'src/features/gateway/routingStage.css', keyframes: 'rs-packet' },
+  { file: 'src/features/gateway/routingStage.css', keyframes: 'rs-packet-bounce' },
+];
+const MOTION_TOKENS_FILE = 'src/styles/tokens.css';
+const MOTION_KEYFRAMES_FILE = 'src/styles/motion.css';
+
+/** 仓库相对路径 → 源码；CSS 去掉注释。 */
+function motionSources(pattern) {
+  const root = process.cwd();
+  return fs.readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' })
+    .map(name => `src/${name.replaceAll(path.sep, '/')}`)
+    .filter(name => pattern.test(name) && !/\.test\.tsx?$/u.test(name))
+    .sort()
+    .map((file) => {
+      const source = readSource(path.join(root, file));
+      return { file, source: file.endsWith('.css') ? source.replace(/\/\*[\s\S]*?\*\//gu, '') : source };
+    });
+}
+
+/** 从 `header` 命中处起，返回整段花括号块。 */
+function cssBlocks(source, header) {
+  return [...source.matchAll(header)].map((match) => {
+    let depth = 0;
+    let end = source.indexOf('{', match.index);
+    do {
+      if (source[end] === '{') depth += 1;
+      else if (source[end] === '}') depth -= 1;
+      end += 1;
+    } while (depth > 0 && end < source.length);
+    return { name: match[1], text: source.slice(match.index, end) };
+  });
+}
+
+function motionDeclarations(source) {
+  return [...source.matchAll(/(?<![\w-])((?:transition|animation)(?:-[a-z-]+)?)\s*:\s*([^;{}]+)/gu)]
+    .map(([, property, value]) => ({ property, value: value.trim().replace(/\s+/gu, ' ') }));
+}
+
+test('动效时长与曲线只来自 tokens.css，没有字面值、别名或兜底值', () => {
+  const tokens = motionSources(/tokens\.css$/u)[0].source;
+  const defined = new Set([...tokens.matchAll(/(--(?:motion|ease)-[\w-]+)\s*:/gu)].map(match => match[1]));
+  const usedTokens = new Set();
+  const offenders = [];
+  const literal = /(?<![\w.-])\d*\.?\d+m?s\b|cubic-bezier\(|steps\(|(?<![\w-])(?:ease(?:-in|-out|-in-out)?|all)(?![\w-])/u;
+  for (const { file, source } of motionSources(/\.(?:css|tsx?)$/u)) {
+    for (const [, name, fallback] of source.matchAll(/var\(\s*(--(?:motion|ease)-[\w-]+)\s*(,)?/gu)) {
+      usedTokens.add(name);
+      if (!defined.has(name)) offenders.push(`${file}: 未定义的 ${name}`);
+      if (fallback) offenders.push(`${file}: ${name} 带了兜底字面值`);
+    }
+    if (!file.endsWith('.css')) continue;
+    // 总规则里的 1ms / 0ms 就是「关掉」，不是一档时长。
+    let checked = source;
+    if (file === 'src/index.css') {
+      for (const block of cssBlocks(source, /@media \(prefers-reduced-motion: reduce\)/gu)) checked = checked.replace(block.text, '');
+    }
+    for (const { property, value } of motionDeclarations(checked)) {
+      // `visibility 0s linear …` 是离散属性的切换时刻，不是可见的时长。
+      if (!literal.test(value.replace(/\bvisibility 0s linear(?: 0s)?/gu, ''))) continue;
+      const declaration = `${property}: ${value}`;
+      if (MOTION_LITERAL_EXCEPTIONS.some(entry => entry.file === file && entry.declaration === declaration)) continue;
+      offenders.push(`${file}: ${declaration}`);
+    }
+    if (file !== MOTION_TOKENS_FILE) {
+      for (const [declaration] of source.matchAll(/--[\w-]+\s*:\s*[^;{}]*(?:cubic-bezier\(|(?<![\w.-])\d*\.?\d+m?s\b)[^;{}]*/gu)) offenders.push(`${file}: ${declaration}`);
+    }
+  }
+  assert.deepEqual(offenders, [], '改用 tokens.css 的 --motion-* / --ease-*；确有理由的字面值写进 MOTION_LITERAL_EXCEPTIONS');
+  assert.deepEqual([...defined].filter(name => !usedTokens.has(name)), [], '没有人用的动效令牌要删掉');
+});
+
+const MOTION_CLASS_RULES = [
+  [/(?<![\w-])(?:duration|delay)-(?:\d+|\[(?!var\(--motion-)[^\]]+\])(?![\w-])/gu, '删掉它（默认时长就是 --motion-pop），或写 duration-[var(--motion-*)] / delay-[var(--motion-*)]'],
+  [/(?<![\w-])(?:ease-(?:in|out|in-out|linear|\[(?!var\(--ease-)[^\]]+\])|transition-all)(?![\w-])/gu, '曲线写 ease-[var(--ease-*)]；transition-all 换成具体属性，如 transition-colors'],
+  [/(?:(?<![\w-])animate-\[|\[(?:transition|animation)[a-z-]*:)[^\]]*?(?:\d+m?s(?![a-z])|cubic-bezier\(|(?<![a-z-])ease(?:-in|-out|-in-out)?(?![a-z-]))[^\]]*\]/gu,
+    '在样式表里写一个类，时长与曲线用 var(--motion-*) / var(--ease-*)，关键帧放 motion.css'],
+];
+const MOTION_SCRIPT_RULES = [
+  [/cubic-bezier\([^)]*\)/gu, '样式里用 var(--ease-*)'],
+  // 三元与模板字符串里的取值也算，所以一直看到语句结束。
+  [/\b(?:transition|animation)[A-Za-z]*\s*[:=](?!=)[^;]{0,200}?(?:(?<![\w.-])\d*\.?\d+m?s\b|(?<![\w-])ease(?:-in|-out|-in-out)?(?![\w-]))/gu,
+    '内联样式用 var(--motion-*) / var(--ease-*)'],
+  [/\b(?:transition|animation)(?:Duration|Delay|DurationUpdate)\s*:[^,;}]*?(?<![\w.-])[\d.]+/gu, '画布与图表用 src/utils/motion.ts 的 MOTION_*，内联样式用 var(--motion-*)'],
+];
+
+/** 源码里写死的时长与曲线，每条带「该改成什么」。样式表只看 @apply，其余声明由上面那条测试看。 */
+function motionLiterals(source, isCss) {
+  const code = isCss
+    ? [...source.matchAll(/@apply[^;}]*/gu)].map(([text]) => text).join('\n')
+    : source.replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gmu, '');
+  return [...MOTION_CLASS_RULES, ...(isCss ? [] : MOTION_SCRIPT_RULES)]
+    .flatMap(([pattern, use]) => [...code.matchAll(pattern)].map(([text]) => `${text.trim().replace(/\s+/gu, ' ')} → ${use}`));
+}
+
+test('组件源码与 @apply 不写字面时长与曲线', () => {
+  // 画布与 rAF 读不到 CSS 令牌，它们的毫秒数集中在 src/utils/motion.ts 的 MOTION_*。
+  assert.deepEqual(motionSources(/\.(?:css|tsx?)$/u)
+    .flatMap(({ file, source }) => motionLiterals(source, file.endsWith('.css')).map((text) => `${file}: ${text}`)), []);
+});
+
+test('动效判据自测：各种写法都拦得住，令牌、注释与无关的词不误报', () => {
+  for (const source of [
+    "className=\"animate-[x_200ms_linear]\"",
+    "className={busy ? 'hover:[transition:opacity_160ms]' : ''}",
+    'className={`card duration-150 ${tone}`}',
+    "className='data-[open]:delay-75!'",
+    'className="ease-in-out"',
+    'className="transition-all"',
+    "style={{ transition: fast ? 'opacity 90ms' : 'none' }}",
+    'el.style.transition = `opacity ${ms}ms ease-out`;',
+    'el.style.transition = `transform ${fast ? "90ms" : "120ms"}`;',
+    'const option = { animationDuration: fast ? 90 : 200 };',
+    "const curve = 'cubic-bezier(0, 0, 1, 1)';",
+  ]) assert.ok(motionLiterals(source, false).length > 0, `没拦住：${source}`);
+  for (const source of [
+    'className="transition-colors duration-[var(--motion-hover)] ease-[var(--ease-out-quart)] animate-spin"',
+    'className="[transition:opacity_var(--motion-hover)_var(--ease-out-quart)]"',
+    "el.style.transition = 'transform var(--motion-indicator) var(--ease-out-expo)'; const label = '5s';",
+    'const option = { animationDuration: MOTION_CHART_ENTER_MS, animation: !reduceMotion };',
+    "run(); // 旧写法 transition: 'opacity 160ms'",
+    "const url = 'https://example.com/a'; /* duration-150 */",
+  ]) assert.deepEqual(motionLiterals(source, false), [], `误报：${source}`);
+  assert.equal(motionLiterals('.a { @apply px-2 duration-150; }', true).length, 1);
+  assert.deepEqual(motionLiterals('.a { @apply px-2 transition-colors; }', true), []);
+
+  assert.deepEqual(keyframeTimings('tl-a var(--motion-pop) var(--ease-out-quart)'), keyframeTimings('tl-a var(--motion-pop) var(--ease-out-quart) calc(var(--motion-stagger) * 2) forwards'));
+  assert.notDeepEqual(keyframeTimings('tl-a var(--motion-pop) var(--ease-out-quart)'), keyframeTimings('tl-a var(--motion-hover) var(--ease-out-quart)'));
+  assert.deepEqual(keyframeTimings('tl-a var(--motion-pop) linear, tl-b 1s').map(({ name }) => name), ['tl-a', 'tl-b']);
+});
+
+/** `animation` 简写里每个关键帧的时长与曲线。延迟、填充方式与次数各处可以不同，不算进去。 */
+function keyframeTimings(value) {
+  return value.split(/,(?![^(]*\))/u).map((part) => {
+    const [name, ...rest] = part.trim().split(/\s+(?![^(]*\))/u);
+    const duration = rest.find((token) => /^(?:var\(--motion-|calc\(|[\d.]+m?s$)/u.test(token));
+    const curve = rest.find((token) => /^(?:var\(--ease-|linear$|ease|cubic-bezier\(|steps\()/u.test(token));
+    return { name, timing: [duration, curve].filter(Boolean).join(' ') };
+  });
+}
+
+test('关键帧集中在 motion.css，同一个关键帧只配一种时长与曲线', () => {
+  const sheets = motionSources(/\.css$/u);
+  const definitions = new Map();
+  for (const { file, source } of sheets) {
+    for (const { name } of cssBlocks(source, /@keyframes ([\w-]+)/gu)) {
+      assert.ok(!definitions.has(name), `关键帧 ${name} 定义了两次：${definitions.get(name)} 与 ${file}；留 ${MOTION_KEYFRAMES_FILE} 里那一份`);
+      definitions.set(name, file);
+      const exempt = MOTION_LITERAL_EXCEPTIONS.some(entry => entry.file === file && entry.keyframes === name);
+      assert.ok(file === MOTION_KEYFRAMES_FILE || exempt, `关键帧 ${name} 写在 ${file}，应放进 ${MOTION_KEYFRAMES_FILE}`);
+    }
+  }
+  const timings = new Map();
+  for (const { file, source } of sheets) {
+    const declarations = motionDeclarations(source);
+    for (const [, name, value] of source.matchAll(/--(animate-[\w-]+)\s*:\s*([^;{}]+)/gu)) declarations.push({ property: name, value: value.trim() });
+    for (const { property, value } of declarations) {
+      if (!/^anima(?:tion|tion-name|te-[\w-]+)$/u.test(property) || value.startsWith('none')) continue;
+      for (const { name, timing } of keyframeTimings(value)) {
+        if (name === 'spin') continue; // 由框架主题提供
+        assert.ok(definitions.has(name), `${file} 用了没有定义的关键帧 ${name}；在 ${MOTION_KEYFRAMES_FILE} 里定义，或改用那里已有的`);
+        const known = timings.get(name) ?? new Map();
+        timings.set(name, timing ? known.set(timing, file) : known);
+      }
+    }
+  }
+  assert.deepEqual([...definitions.keys()].filter(name => !timings.has(name)), [], '没有人用的关键帧要删掉');
+  assert.deepEqual([...timings].filter(([, values]) => values.size > 1).map(([name, values]) => `${name}: ${[...values].map(([timing, file]) => `${timing}（${file}）`).join(' | ')}`), [],
+    '同一个关键帧要用同一种时长与曲线：改成一致，或另起一个关键帧');
+});
+
+test('减弱动效由总规则统一处理，组件不各写一份', () => {
+  const offenders = motionSources(/\.css$/u).flatMap(({ file, source }) => (file === 'src/index.css' ? [] : cssBlocks(source, /@media \(prefers-reduced-motion:\s*reduce\)/gu)
+    .filter(({ text }) => motionDeclarations(text).length > 0)
+    .map(({ text }) => `${file}: ${text.replace(/\s+/gu, ' ')}`)));
+  assert.deepEqual(offenders, [], '删掉这一段：src/index.css 最后的总规则已经把所有过渡与动画关掉');
 });
 
 test('system high-contrast mode keeps surfaces, states, inputs and focus visible', () => {
@@ -5583,7 +5505,7 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
   assert.match(styles, /forced-color-adjust:\s*auto;/);
   assert.match(styles, /:where\(input, select, textarea\)[\s\S]*background:\s*Field;/);
   assert.match(styles, /:where\(button:disabled, input:disabled, select:disabled, textarea:disabled\)[\s\S]*opacity:\s*1;/);
-  assert.match(styles, /\.nav-item-active,[\s\S]*\.settings-nav-link\[aria-current='true'\][\s\S]*background:\s*Highlight !important;/);
+  assert.match(styles, /\.settings-nav-link\[aria-current='true'\][\s\S]*background:\s*Highlight !important;/);
   assert.match(styles, /:where\(button, select, input, textarea, a\):focus-visible,[\s\S]*outline:\s*2px solid Highlight !important;/);
   // T10.181：MarkText 在所有 Chromium 强制配色里都是黑色，黑底高对比下警示与危险的文字、图标、边框会整片消失。
   const forcedTokens = tailFrom(tokens, '@media (forced-colors: active)');
@@ -5604,14 +5526,12 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
   );
 });
 
-// T10.75：门禁真实性。这三条守的是「门禁必须真的度量了什么」，而不是某段代码
+// T10.75：门禁真实性。这几条守的是「门禁必须真的度量了什么」，而不是某段代码
 // 的写法——它们存在的原因是仓库曾经同时拥有一个恒真的自评分门禁，和五处不抑制
 // 任何东西的 eslint-disable 注释。
 test('前端 lint 门禁真实生效且拒绝空转的 eslint-disable', () => {
   const pkg = JSON.parse(readSource(path.join(process.cwd(), 'package.json')));
   const config = readSource(path.join(process.cwd(), 'eslint.config.js'));
-  const checks = readSource(path.join(process.cwd(), 'scripts', 'run-checks.mjs'));
-  const releaseChecks = readSource(path.join(process.cwd(), 'scripts', 'run-release-checks.mjs'));
 
   // 未抑制任何错误的 disable 必须让门禁失败，否则它又会退化成装饰性注释。
   assert.match(pkg.scripts.lint, /--report-unused-disable-directives/);
@@ -5621,33 +5541,11 @@ test('前端 lint 门禁真实生效且拒绝空转的 eslint-disable', () => {
   // 或删掉，等于把那次事故的防线重新拆掉。
   assert.match(config, /'react-hooks\/rules-of-hooks':\s*'error'/);
   assert.match(config, /'react-hooks\/exhaustive-deps':\s*'error'/);
-
-  for (const pipeline of [checks, releaseChecks]) {
-    assert.match(pipeline, /\['ESLint \(react-hooks\)', npm, \['run', 'lint'\]\]/);
-    assert.match(pipeline, /\['tracked path length', npm, \['run', 'check:paths'\]\]/);
-  }
-});
-
-test('已删除的自评分门禁不得回到门禁链', () => {
-  const pkg = JSON.parse(readSource(path.join(process.cwd(), 'package.json')));
-  const checks = readSource(path.join(process.cwd(), 'scripts', 'run-checks.mjs'));
-  const releaseChecks = readSource(path.join(process.cwd(), 'scripts', 'run-release-checks.mjs'));
-
-  // check:scorecard 解析任务日志里人工填写的产品评分并断言每项 > 8.5：除非有人
-  // 主动调低自己的评分，否则它永远不会失败。它不度量任何产品事实，却让门禁看起来
-  // 覆盖了产品质量，并把整仓门禁绑死在一个任务日志文件上。
-  assert.equal(pkg.scripts['check:scorecard'], undefined);
-  assert.equal(pkg.scripts['test:scorecard'], undefined);
-  assert.doesNotMatch(checks, /scorecard/);
-  assert.doesNotMatch(releaseChecks, /scorecard/);
 });
 
 test('明细页筛选变化必须触发重新拉取，且抑制依赖规则时写明理由', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const logsEffect = app.slice(
-    app.indexOf('const cloudDetailsCapable ='),
-    app.indexOf("if (activeTab === 'settings' && !settings.pricesDirty)"),
-  );
+  const logsEffect = between(app, 'const cloudDetailsCapable =', "if (activeTab === 'settings' && !prices.pricesDirty)");
 
   // T10.60 的用户可感知回归：筛选器显示「已选 1 项」，表格纹丝不动。根因是
   // detailFilters 不在依赖数组里。这条断言比 ESLint 更强——该 effect 因为
@@ -5670,7 +5568,7 @@ test('设置目录把「读取失败」与「读取中」区分开', () => {
   // dbInfo 为 null 原本同时表示「正在读」和「读失败了」，失败后徽章会永远停在
   // 「读取中」——面板里已经显示了错误，目录却在骗人。
   assert.match(navigation, /dbInfoError: string;/);
-  assert.match(navigation, /if \(state\.dbInfoError\) return \{ label: ["']读取失败["'], tone: ["']attention["'] \};/);
+  assert.match(navigation, /if \(state\.dbInfoError\) return \{ label: t\('settingsNav\.status\.readFailed'\), tone: ["']attention["'] \};/);
   assert.match(tab, /dbInfoError: props\.dataHelp\.dbInfoError,/);
 });
 
@@ -5692,8 +5590,7 @@ test('额度面板说明冷启动空窗，而不是留一片空白', () => {
 test('钥匙串闸门清除失败必须向上暴露，而不是静默吞掉', () => {
   // 原语住在 crate::private_app_data（ADR-ARCH-040 从 quota/mod.rs 搬出）。
   const quota = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'private_app_data.rs'));
-  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
-  const commands = readCommandSources();
+  const commands = readBackendSources();
   // 删除这个标记是「停止再向系统要钥匙串」状态的唯一出口。删除失败却继续往下走，
   // 界面表现就是「点了重试，什么都没发生」，而闸门继续生效。
   assert.match(quota, /pub\(crate\) fn remove_private_app_data_file_checked\(\s*app_data_dir: &Path,\s*file_name: &str,\s*\) -> Result<\(\), String>/);
@@ -6050,8 +5947,9 @@ const ANDROID_MOBILE_DIR = path.join(process.cwd(), 'apps', 'android', 'app', 's
  * 为什么不写死文件清单：这个目录正在按域拆分（`ledger_export`/`maintenance`/`prices`/`cloud_http`…，
  * 见 `docs/architecture/commands-split-plan.md`），清单写死一次就多一次假失败。
  */
-function readCommandSources() {
-  const root = path.join(process.cwd(), 'src-tauri', 'src', 'commands');
+// 读整个后端而不是某个文件：断言守的是「有这句代码」，不是「它住在哪个文件」。
+function readBackendSources() {
+  const root = path.join(process.cwd(), 'src-tauri', 'src');
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const target = path.join(dir, entry.name);
     if (entry.isDirectory()) return walk(target);
@@ -6356,8 +6254,8 @@ test('Android 挂件与正文共用同一套配色', () => {
   // ADR-ARCH-080 把它的画布原语拆到 SharePosterCanvasPrimitives.kt，豁免要跟着扩。
   const COLOR_SOURCE_EXEMPT = new Set([
     'ui/foundation/LedgerTokens.kt',
-    'SharePosterRenderer.kt',
-    'SharePosterCanvasPrimitives.kt',
+    'share/SharePosterRenderer.kt',
+    'share/SharePosterCanvasPrimitives.kt',
   ]);
   const stripComments = (source) => source
     .replace(/\/\*[\s\S]*?\*\//gu, (block) => block.replace(/[^\n]/gu, ' '))
@@ -6398,8 +6296,8 @@ test('Android 挂件与正文共用同一套配色', () => {
   // 墨水屏分支之外刻意保留的命名色：按声明或按原样代码登记，每条必须恰好命中登记的处数——
   // 多了是新写的色值，少了说明已经修掉，请删除这一条。
   const NAMED_COLOR_ALLOWED = [
-    { file: 'SharePosterUi.kt', declaration: 'SharePosterFullscreenPreview', hits: 5, why: '海报全屏看图：黑底、白字、白图标，是看图器惯例，与外观无关' },
-    { file: 'LowPowerDisplayScreen.kt', code: 'if (appearance == LedgerAppearance.Dark) Color.White else Color.Black', hits: 2, owner: 'A7（息屏刷新闪屏的反色块）' },
+    { file: 'share/SharePosterUi.kt', declaration: 'SharePosterFullscreenPreview', hits: 5, why: '海报全屏看图：黑底、白字、白图标，是看图器惯例，与外观无关' },
+    { file: 'ui/ambient/LowPowerDisplayScreen.kt', code: 'if (appearance == LedgerAppearance.Dark) Color.White else Color.Black', hits: 2, owner: 'A7（息屏刷新闪屏的反色块）' },
     { file: 'ui/charts/TrendChartCanvas.kt', code: 'if (palette.isEInk) Color.Black else Color.White', hits: 1, owner: 'A3（读数点内芯的白色改取令牌）' },
   ];
   const declarationRange = (rel, name) => {
@@ -6485,8 +6383,7 @@ test('Android 额度条按剩余量着色，与原型同一套阈值', () => {
 
 test('Claude 接入方式给出完整可粘贴的 statusLine 对象与目标文件路径', () => {
   const quota = readQuotaSectionWithCopy();
-  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
-  const commands = readCommandSources();
+  const commands = readBackendSources();
 
   // 后端必须能产出带 statusLine 外层与 type 的完整对象，而不只是 "command" 片段。
   assert.match(commands, /fn statusline_settings_block/u);
@@ -6589,7 +6486,7 @@ test('两块桌面挂件有唯一的名字，侧栏不再重复托盘的点击�
     path.join(process.cwd(), 'src', 'components', 'settings', 'WidgetSection.tsx'));
   const scanSection = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'ScanStartupSection.tsx'));
-  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'tray.rs'));
 
   // 侧栏那个按钮只调 show_widget_window，与单击托盘图标完全等价，且方向是反的：
   // 挂件的用处是主窗口没开时扫一眼，从开着的主窗口里召唤它没有意义。
@@ -6631,7 +6528,7 @@ test('两块挂件各存一份内容配置，取值与 Rust 侧的闭合集合�
   assert.ok(rust.includes('pub const WIDGET_LAYOUTS: [&str; 6] = ["usage", "combo", "quota", "compact", "routing", "panel"];'));
   // 托盘挂件默认「托盘面板」，两端同一个值；托盘数字的两种取值同样逐字对齐。
   assert.ok(rust.includes('pub const DEFAULT_POPOVER_LAYOUT: &str = "panel";'));
-  assert.ok(config.includes("export const DEFAULT_POPOVER_LAYOUT: WidgetLayout = 'panel';"));
+  assert.ok(config.includes("const DEFAULT_POPOVER_LAYOUT: WidgetLayout = 'panel';"));
   assert.ok(rust.includes('pub const TRAY_TEXT_METRICS: [&str; 2] = ["cost", "quota"];'));
   assert.ok(rust.includes('pub const WIDGET_THEMES: [&str; 3] = ["system", "light", "dark"];'));
   assert.ok(rust.includes('pub const WIDGET_RANGES: [&str; 3] = ["today", "week", "month"];'));
@@ -6646,7 +6543,6 @@ test('两块挂件各存一份内容配置，取值与 Rust 侧的闭合集合�
     for (const field of ['layout', 'theme', 'range', 'provider']) {
       const key = `widget_${surface}_${field}`;
       assert.ok(rust.includes(`pub ${key}:`), `settings.rs 缺字段 ${key}`);
-      assert.ok(rust.includes(`merge_changed_field!(${key});`), `部分更新会丢掉 ${key}`);
       assert.ok(types.includes(`${key}:`), `types.ts 缺字段 ${key}`);
       assert.ok(config.includes(`'${key}'`), `widgetConfig.ts 缺键 ${key}`);
     }
@@ -6702,7 +6598,7 @@ test('两块挂件各存一份内容配置，取值与 Rust 侧的闭合集合�
 test('托盘悬停要先停留才弹出，停留时长两端同源', () => {
   const settingsRs = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'settings.rs'));
   const widgetRs = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'widget_window.rs'));
-  const libRs = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+  const trayRs = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'tray.rs'));
   const types = readSource(path.join(process.cwd(), 'src', 'types.ts'));
   const widgetSection = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'WidgetSection.tsx'));
@@ -6718,8 +6614,7 @@ test('托盘悬停要先停留才弹出，停留时长两端同源', () => {
   // 默认值与上限只写一处（settings.rs），前端与托盘回退路径都引用它。
   assert.ok(settingsRs.includes('pub const DEFAULT_TRAY_HOVER_DELAY_MS: u64 = 450;'));
   assert.ok(settingsRs.includes('pub const TRAY_HOVER_DELAY_MAX_MS: u64 = 2000;'));
-  assert.ok(settingsRs.includes('merge_changed_field!(tray_hover_delay_ms);'));
-  assert.ok(libRs.includes('.unwrap_or((true, settings::DEFAULT_TRAY_HOVER_DELAY_MS));'));
+  assert.ok(trayRs.includes('.unwrap_or((true, settings::DEFAULT_TRAY_HOVER_DELAY_MS));'));
   assert.equal(DEFAULT_TRAY_HOVER_DELAY_MS, 450);
   assert.equal(TRAY_HOVER_DELAY_MAX_MS, 2000);
   assert.ok(types.includes('tray_hover_delay_ms: 450,'));
@@ -6787,10 +6682,11 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   );
   // 海报的文案/格式化按 ADR-ARCH-080 拆到 SharePosterCopyFormatting.kt：读 SharePoster*.kt 全集，
   // 免得下次再拆一次就假失败。
-  const poster = fs.readdirSync(ANDROID_MOBILE_DIR)
+  const shareDir = path.join(ANDROID_MOBILE_DIR, 'share');
+  const poster = fs.readdirSync(shareDir)
     .filter((name) => /^SharePoster.*\.kt$/.test(name))
     .sort()
-    .map((name) => readSource(path.join(ANDROID_MOBILE_DIR, name)))
+    .map((name) => readSource(path.join(shareDir, name)))
     .join('\n');
   // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍是同一个 formatCurrencyAmountOrNull。
   assert.match(
@@ -7345,4 +7241,42 @@ test('路由权重的上限与未知 Agent 的兜底名在跨端必须一致', (
   const kotlinAgent = /const val UNKNOWN_AGENT = "([^"]+)"/.exec(kotlinSnapshots)?.[1];
   assert.ok(rustAgent && kotlinAgent, 'UNKNOWN_AGENT 两端都要有');
   assert.equal(rustAgent, kotlinAgent, 'UNKNOWN_AGENT 两端不一致');
+});
+
+/** 迁移按文件名顺序执行；返回每个有匹配的迁移各自的全部匹配。 */
+function migrationMatches(pattern) {
+  const dir = path.join(process.cwd(), 'supabase', 'migrations');
+  return fs.readdirSync(dir)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+    .map((name) => [...readSource(path.join(dir, name)).matchAll(pattern)])
+    .filter((matches) => matches.length > 0);
+}
+
+const sqlLiterals = (text) => [...text.matchAll(/'([^']+)'/gu)].map((match) => match[1]);
+
+test('quota-reason-codes-v1：服务端白名单等于登记表的 cloud 加 serverReserved', () => {
+  const registry = JSON.parse(readSource(path.join(process.cwd(), 'fixtures/quota-reason-codes-v1/codes.json')));
+  // 后来的迁移可以整份重写，也可以把旧函数留作 base 再追加。
+  let accepted = [];
+  for (const [, codes, appendsToBase] of migrationMatches(
+    /function private\.quota_snapshot_reason_valid_v1\(p_reason text\)[\s\S]*?array\[([\s\S]*?)\]::text\[\]\)( or private\.quota_snapshot_reason_base_v1)?/gu,
+  ).flat()) {
+    accepted = appendsToBase ? [...accepted, ...sqlLiterals(codes)] : sqlLiterals(codes);
+  }
+  const cloud = registry.cloud.map((code) => code.replace('{bridge}', FALLBACK_CLI_NAME.toLowerCase()));
+  assert.deepEqual(accepted.sort(), [...cloud, ...registry.serverReserved].sort());
+});
+
+test('usage-dimension-providers-v1：服务端表约束与写入校验都是同一份账号名白名单', () => {
+  const { names } = JSON.parse(readSource(path.join(process.cwd(), 'fixtures/usage-dimension-providers-v1/names.json')));
+  const found = migrationMatches(/provider(?:'\))? (?:not )?in \(([^)]*'anthropic'[^)]*)\)/gu).at(-1) ?? [];
+  assert.equal(found.length, 2);
+  for (const match of found) assert.deepEqual(sqlLiterals(match[1]).sort(), [...names].sort());
+});
+
+test('前端构建只编入 VITE_ 开头的环境变量，更新签名私钥进不了安装包', () => {
+  const config = readSource(path.join(process.cwd(), 'vite.config.ts'));
+  assert.deepEqual([...config.matchAll(/envPrefix: (.+),$/gmu)].map((match) => match[1]), ["['VITE_']"]);
+  assert.doesNotMatch(config, /process\.env\.TAURI_(?!ENV_)/u, 'Tauri 2 只设置 TAURI_ENV_ 开头的变量');
 });

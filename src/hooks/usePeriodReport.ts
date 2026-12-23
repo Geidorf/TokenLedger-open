@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, DataScope, StatsData } from '../types';
-import { beginRequest, isCurrentRequest, normalizeStatsQuery, parseStatsDataContract, queryEchoMatches } from '../utils/frontendContracts';
+import { beginRequest, isCurrentRequest, normalizeStatsQuery } from '../utils/frontendContracts';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
+import { readStats } from '../utils/readStats';
 import { errorMessage } from '../utils/errorText';
 import { parseBudgetSettings, type BudgetRule } from '../utils/contracts/budget';
 import type { ReportPeriod } from '../utils/periodReport';
 import { t } from '../i18n';
+import { useNativeEvents } from './useNativeEvents';
+import { useOptimisticSave } from './useOptimisticSave';
 
 export interface PeriodReportData {
   current: StatsData;
@@ -18,29 +21,10 @@ export interface PeriodReportData {
 
 /** 与看板同一条命令、同一份查询形状读一段本地日期闭区间。 */
 async function loadRange(scope: DataScope, start: string, end: string, timezone: string): Promise<StatsData> {
-  const query = normalizeStatsQuery({
-    range: 'custom',
-    start,
-    end,
-    timezone,
-  });
-  const response = parseStatsDataContract(await invoke<unknown>('get_cached_stats', {
-    scope,
-    range: 'custom',
-    start,
-    end,
-    deviceFilter: 'all_cloud',
-    timezone,
-    machines: query.machines,
-    tools: query.tools,
-    models: query.models,
-    search: query.search,
-    tokenMode: query.tokenMode,
-  }));
-  if (response.meta?.query && !queryEchoMatches(response.meta.query, query)) {
-    throw new Error(t('periodReport.error.queryMismatch'));
-  }
-  return response;
+  return readStats(
+    { scope, query: normalizeStatsQuery({ range: 'custom', start, end, timezone }) },
+    { check: 'ifPresent', mismatch: t('periodReport.error.queryMismatch') },
+  );
 }
 
 async function loadBehavior(start: string, end: string, timezone: string): Promise<BehaviorAnalysisResponse | null> {
@@ -127,21 +111,7 @@ export function usePeriodReport({ scope, period, timezone, active }: {
     };
   }, [active, running, reload]);
 
-  useEffect(() => {
-    if (!active) return undefined;
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    listen('stats-updated', () => void reload())
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch(() => {});
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, [active, reload]);
+  useNativeEvents(() => (active ? listen('stats-updated', () => void reload()) : undefined), [active, reload]);
 
   // Guard during render, not just in an effect: switching ledgers or periods must
   // never paint the old figures (or enable exporting them) under the new heading.
@@ -168,14 +138,12 @@ export function usePeriodReportSettings() {
   const [error, setError] = useState('');
   // 没读到已存设置前不许保存：后端整份替换，按默认值写会关掉另一个已开的提醒。
   const [loaded, setLoaded] = useState(false);
-  const saveId = useRef(0);
 
   useEffect(() => {
     let active = true;
     invoke<unknown>('get_period_report_settings')
       .then((value) => {
-        // 已经保存过就以保存结果为准，迟到的初读不覆盖。
-        if (!active || saveId.current !== 0) return;
+        if (!active) return;
         setSettings(parsePeriodReportSettings(value));
         setLoaded(true);
       })
@@ -183,24 +151,19 @@ export function usePeriodReportSettings() {
     return () => { active = false; };
   }, []);
 
+  const saveLoaded = useOptimisticSave<PeriodReportSettings>({
+    settings,
+    setSettings,
+    setSaving,
+    setError,
+    run: (next) => invoke<unknown>('set_period_report_settings', { settings: next }),
+    parse: parsePeriodReportSettings,
+    failureMessage: t('periodReport.settings.saveFailed'),
+    context: 'period-report-settings',
+  });
   const save = useCallback(async (next: PeriodReportSettings) => {
-    if (!loaded) return;
-    const id = beginRequest(saveId);
-    const previous = settings;
-    setSettings(next);
-    setSaving(true);
-    setError('');
-    try {
-      const saved = parsePeriodReportSettings(await invoke<unknown>('set_period_report_settings', { settings: next }));
-      if (isCurrentRequest(saveId, id)) setSettings(saved);
-    } catch {
-      if (!isCurrentRequest(saveId, id)) return;
-      setSettings(previous);
-      setError(t('periodReport.settings.saveFailed'));
-    } finally {
-      if (isCurrentRequest(saveId, id)) setSaving(false);
-    }
-  }, [loaded, settings]);
+    if (loaded) await saveLoaded(next);
+  }, [loaded, saveLoaded]);
 
   return { settings, loaded, saving, error, save };
 }

@@ -1,4 +1,4 @@
-import type { StatsData, Summary } from '../../types';
+import { cacheHitRate, type StatsData, type Summary } from '../../types';
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -56,11 +56,9 @@ export function calculateCacheEfficiency(summary: Summary | null | undefined): C
     && cacheRead + cacheWrite === summary.cachedTokens;
   if (!splitIsProven) return { kind: 'unavailable', totalSavedUsd };
 
-  const input = summary.inputTokens || 0;
   // 复用率基于可证明的读缓存：写入缓存是新写入而非“复用”，不得并入复用口径。
   const provenRead = cacheRead as number;
-  const denominator = input + provenRead;
-  const cacheRatioPercent = denominator > 0 ? (provenRead / denominator) * 100 : 0;
+  const cacheRatioPercent = (cacheHitRate(summary.inputTokens, provenRead) ?? 0) * 100;
 
   const roundedRatio = Math.round(cacheRatioPercent * 10) / 10;
 

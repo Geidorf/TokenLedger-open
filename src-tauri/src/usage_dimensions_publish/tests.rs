@@ -11,6 +11,16 @@ const SECRET: [u8; 32] = [7u8; 32];
 
 #[test]
 fn providers_map_to_the_whitelist_and_the_rest_merge_into_other() {
+    let golden: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/usage-dimension-providers-v1/names.json"
+    ))
+    .unwrap();
+    let allowed: Vec<&str> = payload::PROVIDER_WHITELIST
+        .iter()
+        .copied()
+        .chain([OTHER_PROVIDER])
+        .collect();
+    assert_eq!(golden["names"], json!(allowed));
     assert_eq!(provider_bucket("  OpenAI "), "openai");
     assert_eq!(provider_bucket("deepseek"), "deepseek");
     assert_eq!(provider_bucket("openai-work"), OTHER_PROVIDER);
@@ -61,15 +71,7 @@ fn session_keys_are_32_hex_stable_and_keyed() {
     assert_ne!(key, session_key(&SECRET, "claude", "sess-1"));
     assert_ne!(key, session_key(&[8u8; 32], "codex", "sess-1"));
     // Known answer: HMAC-SHA256(key = 32 × 0x07, "codex\nsess-1"), first 16 bytes.
-    let full = ring::hmac::sign(
-        &ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &SECRET),
-        b"codex\nsess-1",
-    );
-    let expected: String = full.as_ref()[..16]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    assert_eq!(key, expected);
+    assert_eq!(key, "a4974143ba568957f96651875c6211bc");
 }
 
 #[test]

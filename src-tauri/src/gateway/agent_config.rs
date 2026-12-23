@@ -11,7 +11,8 @@
 #[path = "agent_config/format.rs"]
 mod format;
 
-pub use format::*;
+pub use format::{array_at, lookup, lookup_str, object_at, toml_child, toml_set};
+use format::{is_env, parse, parse_toml, parse_yaml, render_jsonc, serialize, serialize_env, text};
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,8 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use toml_edit::Document;
 
-use super::agents::yaml::YamlDoc;
-use super::codex_config::{line_diff, version};
+use super::config_file::{line_diff, read_file, version, MAX_CONFIG_BYTES};
 
 #[path = "agent_config/jsonc.rs"]
 pub(crate) mod jsonc;
@@ -29,11 +29,13 @@ pub(crate) mod jsonc;
 pub(crate) mod preview;
 #[path = "agent_config/transaction.rs"]
 pub(crate) mod transaction;
+#[path = "agent_config/yaml.rs"]
+pub(super) mod yaml;
 use transaction::Change;
+use yaml::YamlDoc;
 
 pub const PROVIDER_ID: &str = "tokenledger";
 pub const PROVIDER_NAME: &str = "TokenLedger 网关";
-const MAX_CONFIG_BYTES: usize = 256 * 1024;
 const BACKUP_ROOT: &str = "agent-backup-v1";
 const MANIFEST_FILE: &str = "manifest.json";
 
@@ -66,6 +68,10 @@ pub struct AgentSpec {
     pub id: &'static str,
     pub name: &'static str,
     pub files: Vec<FileSpec>,
+    /// Set for files the user shares with other tools: preview shows only
+    /// these keys, ownership is judged by them alone, and restore puts back
+    /// their original values while keeping every other key as it is now.
+    pub managed: Option<KeyPaths>,
     pub current_model: fn(&Docs) -> Option<String>,
     pub points_to_gateway: fn(&Docs, &str) -> bool,
     /// Notes shown with inspect/preview, e.g. a sibling file that overrides ours.
@@ -78,10 +84,6 @@ pub type KeyPaths = &'static [&'static [&'static str]];
 pub struct AgentConfig {
     spec: AgentSpec,
     backup_dir: PathBuf,
-    /// Set for files the user shares with other tools: preview shows only
-    /// these keys, ownership is judged by them alone, and restore puts back
-    /// their original values while keeping every other key as it is now.
-    managed: Option<KeyPaths>,
 }
 
 /// 网关接管 Agent 配置时留下的备份清单（线协议）。
@@ -253,19 +255,27 @@ fn reset_path(
     Ok(())
 }
 
+/// 某个 Agent 的备份、清单与事务记录所在的目录。
+pub(super) fn backup_dir(gateway_dir: &Path, agent: &str) -> PathBuf {
+    gateway_dir.join(BACKUP_ROOT).join(agent)
+}
+
+/// 留有未恢复备份清单的 Agent。只看本应用的数据目录，不读 Agent 自己的配置。
+pub(super) fn connected(gateway_dir: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(gateway_dir.join(BACKUP_ROOT)) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.path().join(MANIFEST_FILE).is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect()
+}
+
 impl AgentConfig {
     pub fn new(spec: AgentSpec, gateway_dir: &Path) -> Self {
-        let backup_dir = gateway_dir.join(BACKUP_ROOT).join(spec.id);
-        Self {
-            spec,
-            backup_dir,
-            managed: None,
-        }
-    }
-
-    pub fn managed_keys(mut self, paths: KeyPaths) -> Self {
-        self.managed = Some(paths);
-        self
+        let backup_dir = backup_dir(gateway_dir, spec.id);
+        Self { spec, backup_dir }
     }
 
     /// Whether the file still holds what the gateway wrote.
@@ -275,7 +285,7 @@ impl AgentConfig {
         current: &str,
         doc: Option<&Map<String, Value>>,
     ) -> bool {
-        match self.managed {
+        match self.spec.managed {
             Some(paths) => match entry.applied_managed.as_deref() {
                 Some(expected) => expected == managed_version(paths, doc),
                 None => entry.applied_version == current,
@@ -531,7 +541,11 @@ impl AgentConfig {
         let applied: Vec<String> = rendered.iter().map(|bytes| version(Some(bytes))).collect();
         let applied_managed: Vec<Option<String>> = rendered_docs
             .iter()
-            .map(|doc| self.managed.map(|paths| managed_version(paths, Some(doc))))
+            .map(|doc| {
+                self.spec
+                    .managed
+                    .map(|paths| managed_version(paths, Some(doc)))
+            })
             .collect();
         if snapshot
             .raw
@@ -622,7 +636,7 @@ impl AgentConfig {
         let snapshot = self.snapshot()?;
         let versions = snapshot.versions();
         if !self.all_ours(&manifest, &snapshot, &versions) && !force {
-            return Err(match self.managed {
+            return Err(match self.spec.managed {
                 Some(_) => format!(
                     "{} 配置里由网关写入的项在接入后又被修改过，恢复会覆盖这些修改；确认后请选择强制恢复。",
                     self.spec.name
@@ -646,7 +660,7 @@ impl AgentConfig {
                 backups.push(None);
             }
         }
-        if let Some(paths) = self.managed {
+        if let Some(paths) = self.spec.managed {
             return self.restore_managed(paths, &manifest, &snapshot, &versions, &backups);
         }
         let removed = backups
@@ -822,6 +836,13 @@ mod tests {
     use super::test_support::*;
     use super::*;
 
+    impl AgentConfig {
+        fn managed_keys(mut self, paths: KeyPaths) -> Self {
+            self.spec.managed = Some(paths);
+            self
+        }
+    }
+
     fn render_demo(doc: &mut Map<String, Value>, target: &AgentTarget<'_>) -> Result<(), String> {
         let provider = object_at(object_at(doc, "providers")?, PROVIDER_ID)?;
         provider.insert("url".into(), Value::from(target.base_url));
@@ -851,6 +872,7 @@ mod tests {
                 id: "demo",
                 name: "Demo",
                 files,
+                managed: None,
                 current_model: |docs| {
                     docs[0]
                         .as_ref()
@@ -1114,8 +1136,7 @@ mod tests {
 
     #[test]
     fn hard_process_exit_recovers_apply_restore_and_force() {
-        // This module is also included by quota_parser; libtest names omit
-        // the crate prefix, so derive the child's path from this test target.
+        // libtest names omit the crate prefix.
         let child_test = format!(
             "{}::transaction_process_crash_child",
             module_path!().split_once("::").unwrap().1
@@ -1463,7 +1484,7 @@ mod tests {
     #[test]
     fn env_files_are_merged_line_by_line() {
         let text = "# c\nexport A='x y'\nB=1 # n\nB=2\n C = \"q#\" \nbad line\nD=\n";
-        let parsed = parse_env(text);
+        let parsed = format::parse_env(text);
         assert_eq!(parsed["A"], "x y");
         assert_eq!(parsed["B"], "2", "the last duplicate wins");
         assert_eq!(parsed["C"], "q#");

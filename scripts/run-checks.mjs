@@ -1,67 +1,23 @@
+// 门禁清单只有这一份：
+//   npm run check                                本机全量（全部分组）
+//   node scripts/run-checks.mjs --group web      只跑一个分组；CI 的 docs-check 与 frontend-check 就这么调
+//   node scripts/run-checks.mjs --list           只列出步骤，不执行
+//   npm run check:release                        导入同一份清单，再加发布专用的步骤
+// 新增门禁在下面 `checks` 里加一行即可，三处同时生效。
+
 import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { regressionCommand, supabaseRegressions } from './supabase-regressions.mjs';
 import { changedTrackedFiles, snapshot } from './tracked-files.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const git = process.platform === 'win32' ? 'git.exe' : 'git';
 
-
 // Supabase 本地容器名前缀，与 supabase/README.md「本地验证」章节保持一致
 // （docker exec -i supabase_db_tokenledger psql ...）。
 const SUPABASE_CONTAINER_PREFIX = 'supabase_db_';
-
-// 仅收录 supabase/README.md「本地验证」实际执行的回归文件：
-// - stats_v2_regression.sql：文件内自带 `\set ON_ERROR_STOP on`，无需额外 -v fixture。
-// - custom_date_range_regression.sql：同样自带 ON_ERROR_STOP，无需 fixture。它覆盖
-//   custom 起止边界、DST、跨年以及 T10.119 新增的 dailyCosts 当地日键与可信空集。
-//   该文件随 dailyCosts 一起进仓库，却一直只在 README 里写「需单独执行」，等于
-//   contracts/dashboard-stats-v2.md 的新扩展没有任何自动门禁把关——本轮接进来。
-// - quota_snapshot_v2_regression.sql：需要 -v transport_v2_fixture，取自
-//   fixtures/quota-provider-v1/transport-v2.json（README 用 jq -c 压缩后传入）。
-// supabase/tests/quota_snapshot_regression.sql（v6 历史语义回归）不收录：
-// README 明确注明它「检测到 transport v2 时主动跳过，不作为当前数据库门禁」，
-// 且不在「本地验证」命令列表内；强行把它当失败门禁与文档描述不一致。
-const SUPABASE_REGRESSIONS = [
-  {
-    file: path.join('supabase', 'tests', 'quota_recovery_regression.sql'),
-    fixtureArgs: () => {
-      const fixturePath = path.join(root, 'fixtures', 'quota-provider-v1', 'transport-capacity-v1.json');
-      return ['-v', `capacity_fixture=${JSON.stringify(JSON.parse(fs.readFileSync(fixturePath, 'utf8')))}`];
-    },
-  },
-  {
-    file: path.join('supabase', 'tests', 'quota_snapshot_capacity_regression.sql'),
-    fixtureArgs: () => {
-      const fixturePath = path.join(root, 'fixtures', 'quota-provider-v1', 'transport-capacity-v1.json');
-      return ['-v', `capacity_fixture=${JSON.stringify(JSON.parse(fs.readFileSync(fixturePath, 'utf8')))}`];
-    },
-  },
-  { file: path.join('supabase', 'tests', 'stats_v2_regression.sql') },
-  { file: path.join('supabase', 'tests', 'custom_date_range_regression.sql') },
-  {
-    file: path.join('supabase', 'tests', 'quota_snapshot_v2_regression.sql'),
-    fixtureArgs: () => {
-      const fixturePath = path.join(root, 'fixtures', 'quota-provider-v1', 'transport-v2.json');
-      const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
-      return ['-v', `transport_v2_fixture=${JSON.stringify(fixture)}`];
-    },
-  },
-  {
-    file: path.join('supabase', 'tests', 'quota_snapshot_v3_regression.sql'),
-    fixtureArgs: () => {
-      const read = (name) => JSON.stringify(JSON.parse(
-        fs.readFileSync(path.join(root, 'fixtures', 'quota-provider-v1', name), 'utf8'),
-      ));
-      return [
-        '-v', `transport_v3_fixture=${read('transport-v3.json')}`,
-        '-v', `currency_fixture=${read('currency-v1.json')}`,
-      ];
-    },
-  },
-];
 
 export function selectSupabaseContainer(names, requested) {
   const candidates = names.filter((name) => name.startsWith(SUPABASE_CONTAINER_PREFIX));
@@ -92,21 +48,10 @@ export function detectSupabaseContainer() {
 // 冒烟测试专用：不做 docker 检测，直接返回给定容器名，便于验证执行逻辑本身。
 export function runSupabaseRegressionAgainst(container) {
   console.log(`  容器: ${container}`);
-  for (const regression of SUPABASE_REGRESSIONS) {
-    const absolutePath = path.join(root, regression.file);
-    const sql = fs.readFileSync(absolutePath, 'utf8');
-    const extraArgs = regression.fixtureArgs ? regression.fixtureArgs() : [];
+  for (const regression of supabaseRegressions) {
     console.log(`  -> ${regression.file}`);
-    const result = spawnSync(
-      'docker',
-      ['exec', '-i', container, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', ...extraArgs],
-      {
-        cwd: root,
-        env: process.env,
-        input: sql,
-        stdio: ['pipe', 'inherit', 'inherit'],
-      },
-    );
+    const { args, input } = regressionCommand(root, container, regression);
+    const result = spawnSync('docker', args, { cwd: root, env: process.env, input, stdio: ['pipe', 'inherit', 'inherit'] });
     if (result.error || result.status !== 0) {
       return result;
     }
@@ -132,124 +77,164 @@ export function runSupabaseRegressionGate() {
   return runSupabaseRegressionAgainst(container);
 }
 
-const checks = [
-  ['version consistency', npm, ['run', 'version:check']],
-  // 升版是发布关键路径：14 条判据此前没有接进任何门禁（见 tasks pool「工具链遗留」）。
-  ['version bump tests', npm, ['run', 'test:version-bump']],
-  // 排在最前：超长路径会让 Windows runner 在 checkout 阶段就失败，后面的门禁
-  // 一条都跑不到，所以它必须比任何编译型检查更早给出可读的失败原因。
-  ['tracked path length', npm, ['run', 'check:paths']],
-  ['tracked path length tests', npm, ['run', 'test:paths']],
-  // 架构分层：反向依赖与依赖环不会让任何测试变红，只会让下一批改动越来越难；判据见脚本头。
-  ['architecture layering', npm, ['run', 'check:architecture']],
-  // CI 的 `run:` 写成裸多行值时，YAML 会把后续命令折叠进同一条命令——
-  // ci.yml 里曾因此让 8 条门禁从未执行（见 check-workflow-runs.mjs 头）。
-  ['workflow run syntax', npm, ['run', 'check:workflows']],
-  // 界面文案不得继续硬编码：棘轮只拦「超过基线」，迁移后把基线调低（ADR-ARCH-116）。
-  ['hardcoded copy ratchet', npm, ['run', 'check:copy']],
-  // 模块的公开面必须等于它真正对外提供的东西（ADR-ARCH-135）。
-  // 公开仓库红线：存量已归档，只拦新增（见 sensitive-terms-baseline.json）。
-  // 有效 Token 口径：加法只能出现在 src/types.ts（见 ADR-ARCH-148）。
-  // `#[tauri::command]` 声明与 generate_handler! 注册必须一一对应（backlog (D)）。
-  ['tauri command wiring', npm, ['run', 'check:tauri-commands']],
-  ['tauri command wiring tests', npm, ['run', 'test:tauri-commands']],
-  ['effective token rule', npm, ['run', 'check:tokens']],
-  ['effective token rule tests', npm, ['run', 'test:tokens']],
-  ['sensitive terms ratchet', npm, ['run', 'check:sensitive']],
-  ['unused exports', npm, ['run', 'check:exports']],
-  ['unused exports tests', npm, ['run', 'test:exports']],
-  ['hardcoded copy ratchet tests', npm, ['run', 'test:copy']],
-  ['workflow run syntax tests', npm, ['run', 'test:workflows']],
-  ['architecture layering tests', npm, ['run', 'test:architecture']],
-  ['commit subject rule tests', npm, ['run', 'test:commit-message']],
-  ['version consistency tests', npm, ['run', 'test:version']],
-  ['release artifact scan tests', npm, ['run', 'test:release-artifact']],
-  ['Android widget preview contract tests', npm, ['run', 'test:widget-previews']],
-  ['release readiness rule tests', npm, ['run', 'test:release-readiness']],
-  // 两条门禁脚本共用「跑完后受跟踪文件没被改动」的快照助手；它的判据自己也要有个门禁。
-  ['tracked file snapshot helper', npm, ['run', 'test:tracked-files']],
-  // JEID-38：run 挂死 1h43m 以前只能靠人工发现。run 健康探针的契约（状态判定、
-  // 退出码、缺 CLI 退化为 unknown）必须在门禁里跑，否则它自己也会成为盲区。
-  ['run health probe tests', npm, ['run', 'test:run-health']],
-  ['Android widget preview assets', npm, ['run', 'check:android:widget-previews']],
-  ['brand asset consistency', npm, ['run', 'icons:check']],
-  ['brand generator tests', npm, ['run', 'test:icons']],
-  ['TypeScript', npm, ['run', 'typecheck']],
-  // e2e 规格也 import 应用代码：组件签名一变，只有这一步会红。此前它只在 CI 里跑，
-  // 于是「本地全绿、CI 红」成为可能（本轮实测到一次：类型迁走后 e2e 仍在旧路径 import）。
-  ['e2e TypeScript', npm, ['run', 'typecheck:e2e']],
-  ['ESLint (react-hooks)', npm, ['run', 'lint']],
-  ['frontend contracts', npm, ['run', 'test:frontend']],
-  ['frontend unit tests (vitest)', npm, ['run', 'test:unit']],
-  // 与 CI frontend-check 的时区重跑同一组：今日/本周/本月按本地零点切分是高频事故区，
-  // 只在宿主时区（Asia/Shanghai）跑会漏掉 UTC+14 这类日期已翻页的边界（T10.317 发现）。
-  ['frontend unit tests (TZ=Pacific/Kiritimati)', npm, ['run', 'test:unit'], { TZ: 'Pacific/Kiritimati' }],
-  ['frontend contracts (TZ=Asia/Kathmandu)', npm, ['run', 'test:frontend'], { TZ: 'Asia/Kathmandu' }],
-  // CI frontend-check 一直跑这两组；本地门禁此前不含，导致 1.2.73 起主干
-  // 连续红而台账仍记「全链门禁通过」。本地与 CI 必须是同一集合。
-  ['release manifest tests', npm, ['run', 'test:release-manifest']],
-  ['release security tests', npm, ['run', 'test:release-security']],
-  ['frontend production build', npm, ['run', 'build:web']],
-  ['chart bundle budget', process.execPath, ['scripts/check-bundle-budget.mjs']],
-  ['native window probe contract', npm, ['run', 'test:native:contract']],
-  ['SQL test container selection', process.execPath, ['--test', 'scripts/run-checks.test.mjs']],
-  ['Supabase SQL regression', runSupabaseRegressionGate],
-  ['Rust clippy', npm, ['run', 'lint:rust:clippy']],
-  ['Rust fmt check', npm, ['run', 'lint:rust:fmt']],
-  ['Rust tests', npm, ['run', 'test:rust']],
-  // 与 CI rust-test 一致：chrono 的 Local 在 unix 上尊重 TZ，用 +05:45 非整点时区再跑一遍。
-  ['Rust tests (TZ=Asia/Kathmandu)', npm, ['run', 'test:rust'], { TZ: 'Asia/Kathmandu' }],
-  ['unstaged whitespace errors', git, ['diff', '--check']],
-  ['staged whitespace errors', git, ['diff', '--cached', '--check']],
+const npmStep = (group, label, script, env) => ({ group, label, command: npm, args: ['run', script], env });
+const nodeStep = (group, label, ...args) => ({ group, label, command: process.execPath, args });
+
+// objc 0.2 在目标 crate 里展开旧写法 cfg(feature = "cargo-clippy")；声明这个依赖自带的取值，其余警告照样拒绝。
+const CLIPPY_ENV = {
+  RUSTFLAGS: [process.env.RUSTFLAGS, '--check-cfg=cfg(feature,values("cargo-clippy"))'].filter(Boolean).join(' '),
+};
+
+/**
+ * 分组：
+ * - docs：纯 Node、不需要 npm ci；
+ * - web：需要 npm ci，跑在 Linux 上；
+ * - supabase：本机有容器才跑，CI 与发布门禁用 run-supabase-release-gate.mjs；
+ * - rust：CI 在 macOS / Windows 的独立 job 里跑；
+ * - repo：工作区空白错误，CI 的干净 checkout 上没有意义。
+ *
+ * 排序：便宜的在前，一个分组遇到第一条失败就停。
+ */
+export const checks = [
+  nodeStep('docs', 'collaboration documents', 'scripts/check-docs.mjs'),
+  // JEID-38：run 健康探针的契约。CI 上没有 multica CLI 时它退化为 unknown/退出码 2，只有夹具会判 stalled。
+  npmStep('docs', 'run health probe tests', 'test:run-health'),
+  nodeStep('docs', 'sensitive term matcher tests', '--test', 'scripts/check-sensitive-terms.test.mjs'),
+
+  npmStep('web', 'version consistency', 'version:check'),
+  npmStep('web', 'version consistency tests', 'test:version'),
+  npmStep('web', 'version bump tests', 'test:version-bump'),
+  // 超长路径会让 Windows runner 在 checkout 阶段就失败，必须比编译型检查更早给出可读的原因。
+  npmStep('web', 'tracked path length', 'check:paths'),
+  npmStep('web', 'tracked path length tests', 'test:paths'),
+  npmStep('web', 'architecture layering', 'check:architecture'),
+  npmStep('web', 'architecture layering tests', 'test:architecture'),
+  npmStep('web', 'workflow run syntax', 'check:workflows'),
+  npmStep('web', 'workflow run syntax tests', 'test:workflows'),
+  npmStep('web', 'Android perf probe tests', 'test:android-perf-probe'),
+  nodeStep('web', 'user guide site tests', '--test', 'scripts/build-guide-site.test.mjs'),
+  nodeStep('web', 'gate list and SQL container selection tests', '--test', 'scripts/run-checks.test.mjs'),
+  npmStep('web', 'hardcoded copy ratchet', 'check:copy'),
+  npmStep('web', 'hardcoded copy ratchet tests', 'test:copy'),
+  npmStep('web', 'unused exports', 'check:exports'),
+  npmStep('web', 'unused exports tests', 'test:exports'),
+  npmStep('web', 'sensitive terms ratchet', 'check:sensitive'),
+  npmStep('web', 'effective token rule', 'check:tokens'),
+  npmStep('web', 'effective token rule tests', 'test:tokens'),
+  npmStep('web', 'tauri command wiring', 'check:tauri-commands'),
+  npmStep('web', 'tauri command wiring tests', 'test:tauri-commands'),
+  npmStep('web', 'commit subject rule tests', 'test:commit-message'),
+  npmStep('web', 'tracked file snapshot helper', 'test:tracked-files'),
+  npmStep('web', 'native window probe contract', 'test:native:contract'),
+  npmStep('web', 'brand asset consistency', 'icons:check'),
+  npmStep('web', 'brand generator tests', 'test:icons'),
+  npmStep('web', 'Android widget preview assets', 'check:android:widget-previews'),
+  npmStep('web', 'Android widget preview contract tests', 'test:widget-previews'),
+  npmStep('web', 'release readiness rule tests', 'test:release-readiness'),
+  npmStep('web', 'release artifact scan tests', 'test:release-artifact'),
+  npmStep('web', 'release manifest tests', 'test:release-manifest'),
+  npmStep('web', 'release security tests', 'test:release-security'),
+  nodeStep('web', 'unsigned asset upload tests', '--test', 'scripts/upload-unsigned-assets.test.mjs'),
+  npmStep('web', 'TypeScript', 'typecheck'),
+  // e2e 规格也 import 应用代码：组件签名一变，只有这一步会红。
+  npmStep('web', 'e2e TypeScript', 'typecheck:e2e'),
+  npmStep('web', 'ESLint (react-hooks)', 'lint'),
+  npmStep('web', 'frontend contracts', 'test:frontend'),
+  npmStep('web', 'frontend unit tests (vitest)', 'test:unit'),
+  npmStep('web', 'frontend production build', 'build:web'),
+  nodeStep('web', 'chart bundle budget', 'scripts/check-bundle-budget.mjs'),
+  // 今日/本周/本月按本地零点切分是高频事故区：在 UTC+14（日期已翻页）与 +05:45（非整点偏移）下重跑，
+  // 避免只在宿主时区「碰巧正确」（T10.317）。
+  npmStep('web', 'frontend unit tests (TZ=Pacific/Kiritimati)', 'test:unit', { TZ: 'Pacific/Kiritimati' }),
+  npmStep('web', 'frontend contracts (TZ=Asia/Kathmandu)', 'test:frontend', { TZ: 'Asia/Kathmandu' }),
+
+  { group: 'supabase', label: 'Supabase SQL regression', run: runSupabaseRegressionGate },
+
+  npmStep('rust', 'Rust fmt check', 'lint:rust:fmt'),
+  npmStep('rust', 'Rust clippy', 'lint:rust:clippy', CLIPPY_ENV),
+  npmStep('rust', 'Rust tests', 'test:rust'),
+  // chrono 的 Local 在 unix 上尊重 TZ，与 CI rust-test 一致地用非整点时区再跑一遍。
+  npmStep('rust', 'Rust tests (TZ=Asia/Kathmandu)', 'test:rust', { TZ: 'Asia/Kathmandu' }),
+
+  { group: 'repo', label: 'unstaged whitespace errors', command: git, args: ['diff', '--check'] },
+  { group: 'repo', label: 'staged whitespace errors', command: git, args: ['diff', '--cached', '--check'] },
 ];
 
-// 仅在直接执行本脚本（`npm run check` / `node scripts/run-checks.mjs`）时才跑完整门禁；
-// 以模块方式 import（例如对 runSupabaseRegressionGate 之类导出函数做单独冒烟测试）
-// 不会触发整条流水线，避免与并行改动互相干扰。
-const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+export const checkGroups = [...new Set(checks.map((check) => check.group))];
 
-if (isMainModule) {
+/** 按分组名取步骤；名字写错必须报错，否则会变成「一步没跑也算通过」。 */
+export function checksInGroups(groups) {
+  const unknown = groups.filter((group) => !checkGroups.includes(group));
+  if (groups.length === 0 || unknown.length > 0) {
+    throw new Error(`未知的门禁分组：${unknown.join('、') || '（空）'}；可选：${checkGroups.join('、')}`);
+  }
+  return checks.filter((check) => groups.includes(check.group));
+}
+
+function runCheck({ command, args, env, run }) {
+  if (run) return run();
+  return spawnSync(command, args, {
+    cwd: root,
+    env: env ? { ...process.env, ...env } : process.env,
+    stdio: 'inherit',
+    shell: process.platform === 'win32' && command.endsWith('.cmd'),
+  });
+}
+
+/** 依次执行，遇到第一条失败停下；跑完再核对受跟踪文件没被门禁改动。返回进程退出码。 */
+export function runChecks(selected, title) {
+  const inActions = process.env.GITHUB_ACTIONS === 'true';
   const before = snapshot(root);
-  let failedCheck = null;
+  let failure = null;
 
-  for (const check of checks) {
-    const [label, command, args, extraEnv] = check;
-    console.log(`\n==> ${label}`);
-    let result;
-    if (typeof command === 'function') {
-      result = command();
-    } else {
-      const useShell = process.platform === 'win32' && command.endsWith('.cmd');
-      result = spawnSync(command, args, {
-        cwd: root,
-        env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
-        stdio: 'inherit',
-        shell: useShell,
-      });
-    }
+  for (const check of selected) {
+    console.log(inActions ? `::group::${check.label}` : `\n==> ${check.label}`);
+    const startedAt = Date.now();
+    const result = runCheck(check);
+    if (inActions) console.log('::endgroup::');
+    const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
     if (result.error || result.status !== 0) {
-      failedCheck = { label, result };
+      failure = result.error
+        ? `${check.label} could not start: ${result.error.message}`
+        : `${check.label} failed with exit code ${result.status}.`;
+      console.error(`${inActions ? '::error::' : '\n'}${failure}`);
       break;
     }
+    console.log(`ok ${check.label} (${seconds}s)`);
   }
 
   const mutations = changedTrackedFiles(before, snapshot(root));
   if (mutations.length > 0) {
-    console.error('\nCheck pipeline modified tracked files:');
-    for (const file of mutations) {
-      console.error(`  - ${file}`);
-    }
-    process.exit(1);
+    console.error(`\n${title} modified tracked files:\n${mutations.map((file) => `  - ${file}`).join('\n')}`);
+    return 1;
   }
+  if (failure) return 1;
+  console.log(`\n${title}: all ${selected.length} checks passed; tracked files are unchanged.`);
+  return 0;
+}
 
-  if (failedCheck) {
-    if (failedCheck.result.error) {
-      console.error(`\n${failedCheck.label} could not start: ${failedCheck.result.error.message}`);
-    } else {
-      console.error(`\n${failedCheck.label} failed with exit code ${failedCheck.result.status}.`);
-    }
-    process.exit(failedCheck.result.status || 1);
+/** 解析 `--group <名字>`（可重复）与 `--list`。 */
+export function parseCheckArgs(argv) {
+  const groups = [];
+  let list = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    if (argv[index] === '--list') list = true;
+    else if (argv[index] === '--group') groups.push(argv[index += 1] ?? '');
+    else throw new Error(`未知参数：${argv[index]}`);
   }
+  return { list, selected: groups.length > 0 ? checksInGroups(groups) : checks };
+}
 
-  console.log('\nAll checks passed; tracked files are unchanged.');
+// 只在直接执行本脚本时才跑流水线；被测试、判据或发布门禁 import 时不触发。
+const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMainModule) {
+  try {
+    const { list, selected } = parseCheckArgs(process.argv.slice(2));
+    if (list) for (const check of selected) console.log(`${check.group}\t${check.label}`);
+    else process.exitCode = runChecks(selected, 'Check pipeline');
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 2;
+  }
 }

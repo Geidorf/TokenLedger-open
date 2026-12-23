@@ -17,6 +17,13 @@ describe('旧版恢复桥', () => {
     vi.mocked(legacyInspect).mockRejectedValueOnce('权限不足'); mount(); expect(await screen.findByRole('alert')).toHaveTextContent('权限不足');
     fireEvent.click(screen.getByRole('button', { name: '重新检查' })); expect(await screen.findByRole('button', { name: '恢复旧选择（推荐）' })).toBeEnabled();
   });
+  it('重新检查期间保留旧错误，不让只有错误的卡片闪没', async () => {
+    vi.mocked(legacyInspect).mockRejectedValueOnce('权限不足'); mount(); await screen.findByRole('alert');
+    vi.mocked(legacyInspect).mockReturnValueOnce(new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: '重新检查' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('权限不足');
+    expect(screen.getByRole('button', { name: '检查中…' })).toBeDisabled();
+  });
   it('恢复携带当前快照，并刷新Codex行', async () => {
     vi.mocked(legacyRestore).mockResolvedValue({ ...active, state: 'restored', canRestore: false }); mount();
     fireEvent.click(await screen.findByRole('button', { name: '恢复旧选择（推荐）' }));

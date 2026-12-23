@@ -2,8 +2,7 @@
 //!
 //! 从 `wallpaper/mod.rs` 切出的第四块。两块内容：
 //!
-//! 1. **坐标轴**：`format_axis_token`（1.2M 这类刻度文案）、`nice_axis_max`（把峰值抬到
-//!    「好看」的刻度上限）、`bucket_hourly_values`（把逐小时值合并成桶）；
+//! 1. **坐标轴**：`nice_axis_max`（把峰值抬到「好看」的刻度上限）、`bucket_hourly_values`（把逐小时值合并成桶）；
 //! 2. **曲线**：`smooth_series` 的滑动平均、单调三次 Hermite 插值（`monotone_*`，保证曲线
 //!    不越过数据点、不出现假峰）、Catmull-Rom 样条（`smooth_curve_points`）、以及面积填充。
 //!
@@ -13,16 +12,6 @@
 use image::{Rgba, RgbaImage};
 
 use super::canvas::*;
-
-pub(super) fn format_axis_token(value: f64) -> String {
-    if value >= 1_000_000.0 {
-        format!("{:.0}M", value / 1_000_000.0)
-    } else if value >= 1_000.0 {
-        format!("{:.0}K", value / 1_000.0)
-    } else {
-        format!("{:.0}", value)
-    }
-}
 
 pub(super) fn nice_axis_max(values: &[i64]) -> f64 {
     let max_val = values.iter().cloned().max().unwrap_or(0).max(1) as f64;

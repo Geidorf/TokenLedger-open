@@ -1,7 +1,7 @@
 //! Durable multi-file transactions. Before-images include config, backups and
 //! manifest; an uncommitted journal rolls back, a committed journal replays.
 //! Recovery accepts only known before/after bytes and never overwrites drift.
-use super::super::codex_config::{atomic_write, create_dir_durable, sync_dir};
+use super::super::config_file::{atomic_write, create_dir_durable, sync_dir, version};
 use crate::poisoned_lock;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -160,9 +160,7 @@ pub(crate) fn recover(dir: &Path, allowed: &[PathBuf]) -> Result<(), String> {
         return Err("配置事务记录与当前目标不匹配；保留记录和备份。".into());
     }
     let committed = match read(&dir.join(COMMIT))? {
-        Some(marker) if marker == super::super::codex_config::version(Some(&bytes)).as_bytes() => {
-            true
-        }
+        Some(marker) if marker == version(Some(&bytes)).as_bytes() => true,
         Some(_) => return Err("配置事务提交标记损坏；保留记录和备份。".into()),
         None => false,
     };
@@ -262,7 +260,7 @@ pub(crate) fn execute(dir: &Path, changes: Vec<Change>) -> Result<(), String> {
         checkpoint("before-commit")?;
         atomic_write(
             &dir.join(COMMIT),
-            super::super::codex_config::version(Some(&body)).as_bytes(),
+            version(Some(&body)).as_bytes(),
             || Ok(()),
         )?;
         Ok(())

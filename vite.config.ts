@@ -2,6 +2,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+/** `tauri build --debug` 与 `tauri dev` 由 Tauri 2 的命令行设置。 */
+const isTauriDebug = process.env.TAURI_ENV_DEBUG === 'true';
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
@@ -18,11 +21,12 @@ export default defineConfig({
       ignored: ['**/src-tauri/target/**'],
     },
   },
-  envPrefix: ['VITE_', 'TAURI_'],
+  // 只有 VITE_ 开头的变量会编进前端；TAURI_ 开头的包含更新签名私钥，不能放进来。
+  envPrefix: ['VITE_'],
   build: {
-    target: process.env.TAURI_PLATFORM === 'windows' ? 'chrome105' : (process.env.TAURI_PLATFORM === 'macos' ? 'safari15' : 'es2020'),
-    minify: !process.env.TAURI_DEBUG ? 'esbuild' : false,
-    sourcemap: !!process.env.TAURI_DEBUG,
+    target: 'es2020',
+    minify: isTauriDebug ? false : 'esbuild',
+    sourcemap: isTauriDebug,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -31,10 +35,6 @@ export default defineConfig({
           // Keep the chart engine and renderer cacheable as separate lazy chunks.
           // scripts/check-bundle-budget.mjs guards both chunks and their aggregate.
           if (id.includes('zrender')) return 'chart-renderer';
-          if (
-            id.includes('/echarts/lib/chart/heatmap/')
-            || id.includes('/echarts/lib/component/visualMap/')
-          ) return 'prototype-chart-extras';
           if (id.includes('echarts')) return 'charts';
           if (id.includes('lucide-react') || id.includes('lucide')) return 'icons';
           if (id.includes('@tauri-apps')) return 'tauri';

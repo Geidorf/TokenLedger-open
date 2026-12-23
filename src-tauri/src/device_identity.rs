@@ -10,10 +10,9 @@
 //! - `migrate_local` (from `db::init_db`) re-stamps the ledger rows and the
 //!   local sync bookkeeping from the hostname to the id, once per ledger.
 //! - `legacy_machine_ids` tells the cloud sync which old ids to copy to the
-//!   id before it uploads anything (see `commands::device_cloud_move`). The copy
+//!   id before it uploads anything (see `cloud_sync::device_cloud_move`). The copy
 //!   keeps the cloud history even for hours the local ledger no longer has.
 
-use crate::poisoned_lock;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -21,6 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use rusqlite::{params, Connection};
+
+use crate::poisoned_lock;
 
 pub const DEVICE_ID_FILE: &str = "device-id";
 const ID_PREFIX: &str = "tl-";
@@ -51,8 +52,7 @@ pub fn is_valid(id: &str) -> bool {
 fn generate() -> Result<String, String> {
     let mut raw = [0u8; ID_HEX_LEN / 2];
     getrandom::fill(&mut raw).map_err(|error| format!("生成设备 ID 失败：{error}"))?;
-    let hex: String = raw.iter().map(|byte| format!("{byte:02x}")).collect();
-    Ok(format!("{ID_PREFIX}{hex}"))
+    Ok(format!("{ID_PREFIX}{}", crate::stable_hash::hex(&raw)))
 }
 
 fn read_valid(path: &Path) -> Option<String> {
@@ -119,6 +119,11 @@ pub fn for_db_or_unknown(db_path: &Path) -> String {
         log::warn!("{error}");
         UNKNOWN_MACHINE.to_string()
     })
+}
+
+/// 本机账本登记的设备编号；读不到时与 [`for_db_or_unknown`] 同一个占位。
+pub(crate) fn local_machine_id(app: &crate::app_paths::AppContext) -> String {
+    for_db_or_unknown(&app.db_path())
 }
 
 /// The device id of the ledger `conn` has open.

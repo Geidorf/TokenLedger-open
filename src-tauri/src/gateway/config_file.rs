@@ -1,0 +1,222 @@
+//! 改写别人家配置文件的公共原语：版本号、遮住密钥、行级差异、安全读取与带守卫的原子写。
+//!
+//! Codex、其他智能体、旧接管恢复、内容采样与 Claude 状态行都用这一份。这些文件不是我们的：
+//! 符号链接、非普通文件与过大的文件一律不动；写入时沿用原文件权限，新文件是 `0600`。
+
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::Path;
+
+/// 被接管的配置文件最大 256 KB，更大的不读也不写。
+pub(crate) const MAX_CONFIG_BYTES: usize = 256 * 1024;
+/// 文件不存在时的版本号。
+pub(super) const MISSING: &str = "missing";
+const DIFF_CONTEXT: usize = 2;
+const MAX_DIFF_LINES: usize = 4000;
+
+/// 内容的 SHA-256，用来发现预览之后别人改过文件。
+pub(crate) fn version(bytes: Option<&[u8]>) -> String {
+    match bytes {
+        Some(bytes) => crate::stable_hash::sha256_hex(bytes),
+        None => MISSING.to_string(),
+    }
+}
+
+/// 把 `text` 里出现的 `token` 换成只留末四位的样子。
+pub(super) fn mask(text: &str, token: &str) -> String {
+    if token.is_empty() {
+        return text.to_string();
+    }
+    let suffix: String = token
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    let replacement = if token.chars().count() >= 8 {
+        format!("tl-…{suffix}")
+    } else {
+        "[已隐藏]".into()
+    };
+    text.replace(token, &replacement)
+}
+
+/// A unified-style line diff ("- " removed, "+ " added, "  " context) with
+/// hunks separated by "…".
+pub(crate) fn line_diff(before: &str, after: &str) -> String {
+    let old: Vec<&str> = before.lines().collect();
+    let new: Vec<&str> = after.lines().collect();
+    let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let suffix = old[prefix..]
+        .iter()
+        .rev()
+        .zip(new[prefix..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let (old_mid, new_mid) = (
+        &old[prefix..old.len() - suffix],
+        &new[prefix..new.len() - suffix],
+    );
+    let mut ops: Vec<(char, &str)> = old[..prefix].iter().map(|line| (' ', *line)).collect();
+    if old_mid.len() * new_mid.len() > MAX_DIFF_LINES * MAX_DIFF_LINES / 4 {
+        ops.extend(old_mid.iter().map(|line| ('-', *line)));
+        ops.extend(new_mid.iter().map(|line| ('+', *line)));
+    } else {
+        let mut lcs = vec![vec![0u32; new_mid.len() + 1]; old_mid.len() + 1];
+        for i in (0..old_mid.len()).rev() {
+            for j in (0..new_mid.len()).rev() {
+                lcs[i][j] = if old_mid[i] == new_mid[j] {
+                    lcs[i + 1][j + 1] + 1
+                } else {
+                    lcs[i + 1][j].max(lcs[i][j + 1])
+                };
+            }
+        }
+        let (mut i, mut j) = (0, 0);
+        while i < old_mid.len() || j < new_mid.len() {
+            if i < old_mid.len() && j < new_mid.len() && old_mid[i] == new_mid[j] {
+                ops.push((' ', old_mid[i]));
+                i += 1;
+                j += 1;
+            } else if j < new_mid.len() && (i == old_mid.len() || lcs[i][j + 1] >= lcs[i + 1][j]) {
+                ops.push(('+', new_mid[j]));
+                j += 1;
+            } else {
+                ops.push(('-', old_mid[i]));
+                i += 1;
+            }
+        }
+    }
+    ops.extend(old[old.len() - suffix..].iter().map(|line| (' ', *line)));
+
+    let changed: Vec<usize> = (0..ops.len())
+        .filter(|&index| ops[index].0 != ' ')
+        .collect();
+    let mut out = Vec::new();
+    let mut last_shown: Option<usize> = None;
+    for (index, (kind, line)) in ops.iter().enumerate() {
+        let near = changed
+            .iter()
+            .any(|&at| index + DIFF_CONTEXT >= at && index <= at + DIFF_CONTEXT);
+        if !near {
+            continue;
+        }
+        if last_shown.is_some_and(|last| index > last + 1) {
+            out.push("…".to_string());
+        }
+        out.push(format!("{kind} {line}"));
+        last_shown = Some(index);
+    }
+    out.join("\n")
+}
+
+/// 读一份配置；不存在是 `None`。`name` 是错误文案里的产品名。
+pub(crate) fn read_file(path: &Path, name: &str) -> Result<Option<Vec<u8>>, String> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("读取 {name} 配置失败：{error}")),
+    };
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(format!(
+            "{name} 配置是符号链接或不是普通文件，为安全起见不改动。"
+        ));
+    }
+    if metadata.len() > MAX_CONFIG_BYTES as u64 {
+        return Err(format!("{name} 配置超过 256KB，为安全起见不改动。"));
+    }
+    let bytes = fs::read(path).map_err(|error| format!("读取 {name} 配置失败：{error}"))?;
+    if bytes.len() > MAX_CONFIG_BYTES {
+        return Err(format!("{name} 配置超过 256KB，为安全起见不改动。"));
+    }
+    Ok(Some(bytes))
+}
+
+/// 临时文件名的随机部分。取不到随机数就不写：固定名字会撞上别的写入者或崩溃留下的文件。
+fn random_suffix() -> Result<String, String> {
+    let mut raw = [0u8; 6];
+    getrandom::fill(&mut raw).map_err(|error| format!("生成临时文件名失败：{error}"))?;
+    Ok(crate::stable_hash::hex(&raw))
+}
+
+pub(super) fn sync_dir(dir: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        fs::File::open(dir)
+            .and_then(|handle| handle.sync_all())
+            .map_err(|error| format!("同步配置目录失败：{error}"))?;
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
+}
+
+/// Persist newly created directory entries as well as their contents.
+pub(super) fn create_dir_durable(dir: &Path) -> Result<(), String> {
+    let mut missing = Vec::new();
+    let mut cursor = dir;
+    while !cursor.exists() {
+        missing.push(cursor.to_path_buf());
+        cursor = cursor.parent().ok_or("配置目录缺少父路径")?;
+    }
+    fs::create_dir_all(dir).map_err(|e| format!("创建配置目录失败：{e}"))?;
+    for created in missing.iter().rev() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(created, fs::Permissions::from_mode(0o700))
+                .map_err(|e| format!("保护配置目录失败：{e}"))?;
+        }
+        sync_dir(created)?;
+        if let Some(parent) = created.parent() {
+            sync_dir(parent)?;
+        }
+    }
+    Ok(())
+}
+
+/// Writes through a sibling temp file and renames over the target. `guard`
+/// runs right before the rename so callers can detect a concurrent writer.
+pub(crate) fn atomic_write(
+    path: &Path,
+    bytes: &[u8],
+    guard: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| "配置路径缺少父目录。".to_string())?;
+    create_dir_durable(dir)?;
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = dir.join(format!(".{name}.tokenledger-{}.tmp", random_suffix()?));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let mode = fs::metadata(path)
+            .map(|meta| meta.permissions().mode() & 0o777)
+            .unwrap_or(0o600);
+        options.mode(mode);
+    }
+    let result = (|| {
+        let mut file = options
+            .open(&tmp)
+            .map_err(|error| format!("写入临时文件失败：{error}"))?;
+        file.write_all(bytes)
+            .and_then(|_| file.sync_all())
+            .map_err(|error| format!("写入临时文件失败：{error}"))?;
+        guard()?;
+        fs::rename(&tmp, path).map_err(|error| format!("替换配置文件失败：{error}"))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    } else {
+        sync_dir(dir)?;
+    }
+    result
+}

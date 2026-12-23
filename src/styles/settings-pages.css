@@ -48,10 +48,10 @@
   position: absolute;
   z-index: -1;
   inset: 6px 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--shell-track);
   pointer-events: none;
-  transition: box-shadow var(--motion-hover) var(--easing-standard);
+  transition: box-shadow var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-directory-search:focus-within {
@@ -75,7 +75,7 @@
 .app-shell .settings-directory-list > button {
   min-height: 44px;
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 @media (min-width: 761px) {
@@ -141,7 +141,7 @@
 
 .app-shell .settings-navigation-main .settings-group {
   border-color: var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   box-shadow: none;
 }
 
@@ -207,7 +207,7 @@
   min-height: 76px;
   padding: 8px 10px;
   border-width: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-button);
 }
 
 .app-shell .settings-navigation-main :is(.settings-input, .settings-number, .settings-select):focus {
@@ -237,8 +237,8 @@
   position: absolute;
   z-index: -1;
   inset: 6px;
-  border-radius: 7px;
-  transition: background-color var(--motion-hover) var(--easing-standard);
+  border-radius: var(--radius-button);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-navigation-main .settings-input-affix:hover {
@@ -275,9 +275,9 @@
   position: absolute;
   z-index: -1;
   inset: 6px 0;
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   pointer-events: none;
-  transition: background-color var(--motion-hover) var(--easing-standard), box-shadow var(--motion-hover) var(--easing-standard);
+  transition: background-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-navigation-main :is(.primary-inline, .secondary-inline, .ghost-inline, .danger-inline):hover:not(:disabled) {
@@ -333,7 +333,7 @@
   gap: 1px;
   overflow: hidden;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--color-border-faint);
 }
 
@@ -364,7 +364,7 @@
 
 .app-shell .settings-navigation-main .settings-sync-gate {
   padding: 6px 6px 6px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .app-shell .settings-navigation-main .settings-sync-gate-copy strong {
@@ -393,7 +393,7 @@
   overflow: hidden;
   padding: 0;
   border-color: var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--color-bg-panel);
 }
 
@@ -448,7 +448,7 @@
   gap: 12px;
   margin: 0 0 14px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   box-shadow: none;
 }
 
@@ -485,7 +485,7 @@
   min-height: 56px;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .app-shell .settings-navigation-main .wallpaper-mode-options strong {
@@ -504,7 +504,7 @@
 
 .app-shell .settings-navigation-main .wallpaper-preview-frame {
   max-width: 440px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .app-shell .settings-navigation-main .wallpaper-note {

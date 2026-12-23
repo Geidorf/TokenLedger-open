@@ -9,8 +9,8 @@ import androidx.compose.ui.Modifier
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.ProvideLedgerPalette
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
 import com.jeidorf.tokenledger.mobile.ledgerSnapshotFixture
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 
@@ -22,7 +22,7 @@ internal fun UsageSplitPreviewHost(
     metric: SplitMetric = SplitMetric.Tokens
 ) {
     val stats = requireNotNull(ledgerSnapshotFixture().data)
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             val palette = v2Palette(appearance)
             Box(Modifier.fillMaxSize().background(palette.background).padding(LedgerSpace.lg)) {

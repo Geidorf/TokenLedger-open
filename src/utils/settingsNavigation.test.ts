@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 // 工程没装 @types/node；这条用例只需要 cwd，声明一下比引入整套类型便宜。
 declare const process: { cwd(): string };
@@ -9,7 +9,7 @@ import {
   SETTINGS_DESTINATIONS,
   type SettingsNavigationState,
 } from "./settingsNavigation";
-import { t } from "../i18n";
+import { setLangPreference, t } from "../i18n";
 
 function pricingState(pricing: Partial<SettingsNavigationState["pricing"]>): SettingsNavigationState {
   return {
@@ -18,9 +18,11 @@ function pricingState(pricing: Partial<SettingsNavigationState["pricing"]>): Set
     quotaProviders: [],
     appSettings: {
       quota_codex_local_enabled: false,
+      quota_claude_enabled: false,
       quota_claude_statusline_enabled: false,
       quota_claude_codexbar_enabled: false,
       quota_antigravity_local_enabled: false,
+      quota_antigravity_codexbar_enabled: false,
       wallpaper_consent_version: 1,
       wallpaper_desktop_enabled: false,
       wallpaper_lockscreen_enabled: false,
@@ -49,6 +51,34 @@ describe("「模型价格」目录徽章", () => {
       .toEqual({ label: "需修复", tone: "attention" });
     expect(settingsNavigationStatus("settings-pricing", pricingState({ migrationNoticeOpen: true, dirty: true })))
       .toEqual({ label: "未保存", tone: "attention" });
+  });
+});
+
+describe("英文界面的目录徽章", () => {
+  afterEach(() => setLangPreference("zh"));
+
+  it("各种状态下都不出现中文", () => {
+    setLangPreference("en");
+    const base = pricingState({});
+    const states: SettingsNavigationState[] = [
+      base,
+      { ...base, dbInfoError: "failed" },
+      ...["error", "auth-required", "syncing", "active"].map((state) => ({ ...base, quotaSyncStatus: { enabled: true, state } }) as SettingsNavigationState),
+      { ...base, quotaProviders: [{ providerId: "company-openapi-rnd", status: "ok" }] },
+      { ...base, appSettings: { ...base.appSettings, start_minimized: true, quota_codex_local_enabled: true, tray_hover_widget_enabled: true, wallpaper_desktop_enabled: true } },
+      { ...base, appSettings: { ...base.appSettings, desktop_widget_enabled: true, wallpaper_consent_version: 0 } },
+      { ...base, appSettings: { ...base.appSettings, desktop_widget_enabled: true, tray_hover_widget_enabled: true, model_access_enabled: true } },
+      ...[{ error: "x" }, { dirty: true }, { migrationNoticeOpen: true }].map(pricingState),
+      ...[0, 1, 2, 3, 4].map((done) => ({
+        ...base,
+        cloud: { configured: done > 0, authenticated: done > 1, capabilityVerified: done > 2, firstSyncCompleted: done > 3 },
+        dbInfo: { unsyncedRecords: 12 },
+      })),
+      { ...base, dbInfo: { unsyncedRecords: 0 } },
+    ];
+    const labels = states.flatMap((state) => SETTINGS_DESTINATIONS.map(({ id }) => settingsNavigationStatus(id, state)?.label ?? ""));
+    expect(labels.filter((label) => /[\u4e00-\u9fff]/u.test(label))).toEqual([]);
+    expect(labels).toContain("Sign in · 12");
   });
 });
 
@@ -112,7 +142,7 @@ describe("settings destinations", () => {
   });
 
   it("items 里的每一条都还能在界面上找到，改名后不能只改界面", async () => {
-    // items 是设置页标签的**手抄副本**（backlog 1c）。界面改了名、这里没改，搜索就会指向
+    // items 是设置页标签的**手抄副本**。界面改了名、这里没改，搜索就会指向
     // 一段已经不存在的文字——而且不会有别的测试变红。这条判据把「副本过期」变成红灯：
     // 每条 item 必须在本文件之外的某个源码/文案表里原样出现。
     //
@@ -152,7 +182,7 @@ describe("settings destinations", () => {
   });
 
   it("搜「项目」「工作目录」「隐私」落到数据与帮助（TOKE-13）", () => {
-    for (const term of ["项目", "工作目录", "隐私", "按项目统计本机用量", "隐藏项目名"]) {
+    for (const term of ["项目", "工作目录", "隐私", "按项目统计本机用量", "隐藏项目名", "起始时刻"]) {
       expect(findSettingsDestinations(term).map((item) => item.id)).toContain("settings-data");
     }
   });

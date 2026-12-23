@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { useNativeEvents } from '../../hooks/useNativeEvents';
 import { LiveWallpaperView } from '../LiveWallpaperView';
 
 export interface WallpaperPreviewImage {
@@ -65,15 +66,10 @@ export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps)
   const [failed, setFailed] = useState(false);
   const [statsVersion, setStatsVersion] = useState(0);
 
-  useEffect(() => {
-    if (dynamic) return;
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listen('stats-updated', () => setStatsVersion((version) => version + 1))
-      .then((stop) => { if (disposed) stop(); else unlisten = stop; })
-      .catch(() => undefined);
-    return () => { disposed = true; unlisten?.(); };
-  }, [dynamic]);
+  useNativeEvents(
+    () => (dynamic ? undefined : listen('stats-updated', () => setStatsVersion((version) => version + 1))),
+    [dynamic],
+  );
 
   useEffect(() => {
     if (dynamic || !seen) return;
@@ -130,5 +126,3 @@ export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps)
     </figure>
   );
 }
-
-export default WallpaperPreview;

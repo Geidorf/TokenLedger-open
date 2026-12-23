@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoutingPage } from './RoutingPage';
 import * as api from './api';
@@ -191,6 +191,16 @@ describe('RoutingPage', () => {
     render(<RoutingPage onNotify={vi.fn()} onConfirm={confirm} />);
     fireEvent.click(await screen.findByRole('button', { name: '删除 编码主力' }));
     await waitFor(() => expect(api.deleteRoutingGroup).toHaveBeenCalledWith('coding'));
+  });
+
+  it('回到窗口时立刻重读冷却名单', async () => {
+    render(<RoutingPage onNotify={vi.fn()} onConfirm={vi.fn()} />);
+    await screen.findByText('编码主力');
+    expect(api.routingCooldowns).toHaveBeenCalledTimes(1);
+    vi.mocked(api.routingCooldowns).mockResolvedValue([{ member: 'openai/gpt-5', remainingSecs: 60, failures: 2 }]);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(api.routingCooldowns).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('region', { name: '冷却中的成员' })).toHaveTextContent('openai/gpt-5');
   });
 
   it('成员前显示所属供应商的健康圆点', async () => {

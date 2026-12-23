@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Cloud, Eye, EyeOff, KeyRound, LogOut, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { BusyState, CloudConfig, CloudStatus } from '../../types';
 import { isMacPlatform } from '../../utils/contracts/statsQuery';
+import { prefersReducedMotion } from '../../utils/motion';
 import {
   SettingsActionRow,
   SettingsCard,
@@ -107,7 +108,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
     callback();
   };
   const focusLoginField = () => {
-    emailInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    emailInputRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
     emailInputRef.current?.focus({ preventScroll: true });
   };
   // 解构出具体回调：规则无法把 `props.onClearPassword` 收窄成稳定引用，只会
@@ -300,7 +301,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
       <SettingsCard title={t('cloud.account')}>
         <SettingsGroup>
           <SettingsRow label={t('cloud.configStatus')} icon={ShieldCheck}>
-            <span className="settings-value">{props.cloudStatus.configured ? t('cloud.configured') : t('cloud.notConfigured')}</span>
+            <span className="settings-value">{props.setup.configured ? t('cloud.configured') : t('cloud.notConfigured')}</span>
           </SettingsRow>
           <SettingsRow label={t('cloud.signInStatus')} hint={t('cloud.signInStatusHint')} icon={Cloud}>
             <span className="settings-value">
@@ -397,5 +398,3 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
     </SettingsSection>
   );
 }
-
-export default CloudAccountSection;

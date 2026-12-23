@@ -3,7 +3,7 @@ import { resolveCacheBreakdown } from './cacheDisplay';
 import { parseCacheSavings } from './contracts/statsQuery';
 import { deriveInsightTimeContext, type InsightTimeContext } from './insightRules';
 import { trendBucketKind, trendBucketTokens } from './trendsAggregate';
-import { getLang, t } from '../i18n';
+import { getLang, t, type Lang, type MessageKey } from '../i18n';
 import { localeForLang } from './format';
 import { finite } from './contracts/numeric';
 
@@ -37,7 +37,6 @@ export interface ShareSummary {
   cachedTokens: number;
   cacheReadTokens: number | null;
   cacheWriteTokens: number | null;
-  cacheReusePercent: number | null;
   totalRequests: number;
   averageTokensPerRequest: number | null;
   activeDays: number | null;
@@ -62,6 +61,8 @@ export interface BuildShareSummaryOptions {
   scope: DataScope;
   hideCosts?: boolean;
   now?: Date;
+  /** 摘要文字的语言；缺省跟随界面。中文简报传 `zh`。 */
+  lang?: Lang;
 }
 
 const RANGE_TITLE_KEY: Record<RangeKey, string> = {
@@ -133,7 +134,7 @@ function localizedDateParts(value: string, timezone?: string): [number, number, 
   return null;
 }
 
-function localizedDate(value: string, includeYear = false, timezone?: string): string | null {
+function localizedDate(value: string, includeYear: boolean, timezone: string | undefined, lang: Lang): string | null {
   const hasExplicitOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
   const parts = hasExplicitOffset
     ? localizedDateParts(value, timezone)
@@ -144,8 +145,8 @@ function localizedDate(value: string, includeYear = false, timezone?: string): s
   if (!parts) return null;
   const [year, month, day] = parts;
   return includeYear
-    ? t('share.date.full', { year, month, day })
-    : t('share.date.monthDay', { month, day });
+    ? t('share.date.full', { year, month, day }, lang)
+    : t('share.date.monthDay', { month, day }, lang);
 }
 
 function customQueryWindow(stats: StatsData): { start: string; end: string } | null {
@@ -163,35 +164,36 @@ function customQueryWindow(stats: StatsData): { start: string; end: string } | n
   return { start: query.start, end: query.end };
 }
 
-function periodLabel(range: RangeKey, stats: StatsData, context: InsightTimeContext | null): string {
+function periodLabel(range: RangeKey, stats: StatsData, context: InsightTimeContext | null, lang: Lang): string {
+  const say = (key: MessageKey, vars?: Record<string, string | number>) => t(key, vars, lang);
   const comparison = stats.comparison;
   const expected = EXPECTED_COMPARISON[range];
   if (context && expected && comparison?.window.kind === expected) {
     const withYear = range === 'month' || range === 'custom';
-    const start = localizedDate(comparison.window.currentStart, withYear, context.timeZone);
-    const end = localizedDate(comparison.window.currentEnd, withYear, context.timeZone);
-    if (start && end) return range === 'today' || start === end ? end : t('share.period.range', { start, end });
+    const start = localizedDate(comparison.window.currentStart, withYear, context.timeZone, lang);
+    const end = localizedDate(comparison.window.currentEnd, withYear, context.timeZone, lang);
+    if (start && end) return range === 'today' || start === end ? end : say('share.period.range', { start, end });
   }
   if (range === 'custom') {
     const query = customQueryWindow(stats);
-    if (!query) return t('share.period.customMissing');
-    const start = localizedDate(query.start, true);
-    const end = localizedDate(query.end, true);
-    if (!start || !end) return t('share.period.customMissing');
-    return start === end ? start : t('share.period.range', { start, end });
+    if (!query) return say('share.period.customMissing');
+    const start = localizedDate(query.start, true, undefined, lang);
+    const end = localizedDate(query.end, true, undefined, lang);
+    if (!start || !end) return say('share.period.customMissing');
+    return start === end ? start : say('share.period.range', { start, end });
   }
   // An export's wall clock cannot establish which period a snapshot describes.
-  if (!context) return t('share.period.missing');
+  if (!context) return say('share.period.missing');
   const [year, month, day] = context.cutoffDate.split('-').map(Number);
-  if (range === 'today') return t('share.date.monthDay', { month, day });
-  if (range === 'year') return t('share.date.yearOnly', { year });
-  if (range === 'all') return t('share.date.asOf', { year, month, day });
+  if (range === 'today') return say('share.date.monthDay', { month, day });
+  if (range === 'year') return say('share.date.yearOnly', { year });
+  if (range === 'all') return say('share.date.asOf', { year, month, day });
   const startDay = range === 'week' ? isoWeekStart(context.cutoffDate) : `${context.cutoffDate.slice(0, 7)}-01`;
-  const start = startDay ? localizedDate(startDay, true) : null;
-  const end = localizedDate(context.cutoffDate, true);
+  const start = startDay ? localizedDate(startDay, true, undefined, lang) : null;
+  const end = localizedDate(context.cutoffDate, true, undefined, lang);
   return start && end
-    ? (start === end ? end : t('share.period.range', { start, end }))
-    : t('share.period.missing');
+    ? (start === end ? end : say('share.period.range', { start, end }))
+    : say('share.period.missing');
 }
 
 function civilDayInTimeZone(value: string, timezone: string): string | null {
@@ -385,64 +387,62 @@ function deltaFor(stats: StatsData, range: RangeKey, scope: DataScope): Pick<Sha
   return { deltaPercent: Math.abs(Math.round(metric.percent * 10) / 10), deltaDirection: metric.direction };
 }
 
-function buildInsight(summary: Omit<ShareSummary, 'insight'>): string {
-  if (summary.effectiveTokens <= 0) return t('share.insight.empty');
+function buildInsight(summary: Omit<ShareSummary, 'insight'>, lang: Lang): string {
+  const say = (key: MessageKey, vars?: Record<string, string | number>) => t(key, vars, lang);
+  if (summary.effectiveTokens <= 0) return say('share.insight.empty');
   if (summary.range === 'today') {
-    if (summary.peak) return t('share.insight.todayPeak', { when: summary.peak.label });
-    return t('share.insight.todayRecords', { count: summary.totalRequests.toLocaleString(localeForLang(getLang())) });
+    if (summary.peak) return say('share.insight.todayPeak', { when: summary.peak.label });
+    return say('share.insight.todayRecords', { count: summary.totalRequests.toLocaleString(localeForLang(lang)) });
   }
   if (summary.range === 'week') {
-    if (summary.activeDays !== null && summary.activeDays > 0) return t('share.insight.weekDays', { days: summary.activeDays });
-    if (summary.peak) return t('share.insight.weekPeak', { when: summary.peak.label });
+    if (summary.activeDays !== null && summary.activeDays > 0) return say('share.insight.weekDays', { days: summary.activeDays });
+    if (summary.peak) return say('share.insight.weekPeak', { when: summary.peak.label });
   }
   if (summary.range === 'month') {
     if (summary.longestStreakDays !== null && summary.longestStreakDays > 3) {
-      return t('share.insight.monthStreak', { days: summary.longestStreakDays });
+      return say('share.insight.monthStreak', { days: summary.longestStreakDays });
     }
     if (summary.activeDays !== null && summary.activeDays > 0) {
-      return t('share.insight.monthDays', { days: summary.activeDays });
+      return say('share.insight.monthDays', { days: summary.activeDays });
     }
   }
   if (summary.range === 'year') {
     if (summary.longestStreakDays !== null && summary.longestStreakDays > 1) {
-      return t('share.insight.yearStreak', { days: summary.longestStreakDays });
+      return say('share.insight.yearStreak', { days: summary.longestStreakDays });
     }
     if (summary.activeDays !== null && summary.activeDays > 0) {
-      return t('share.insight.yearDays', { days: summary.activeDays });
+      return say('share.insight.yearDays', { days: summary.activeDays });
     }
   }
   if (summary.range === 'all') {
     if (summary.longestStreakDays !== null && summary.longestStreakDays > 1) {
-      return t('share.insight.allStreak', { days: summary.longestStreakDays });
+      return say('share.insight.allStreak', { days: summary.longestStreakDays });
     }
-    return t('share.insight.allDefault');
+    return say('share.insight.allDefault');
   }
   if (summary.range === 'custom') {
     if (summary.longestStreakDays !== null && summary.longestStreakDays > 3) {
-      return t('share.insight.customStreak', { days: summary.longestStreakDays });
+      return say('share.insight.customStreak', { days: summary.longestStreakDays });
     }
     if (summary.activeDays !== null && summary.activeDays > 0) {
-      return t('share.insight.customDays', { days: summary.activeDays });
+      return say('share.insight.customDays', { days: summary.activeDays });
     }
   }
-  return t('share.insight.default');
+  return say('share.insight.default');
 }
 
 /** 「隐藏费用」开启时的状态与边界说明（T10.154 §1、D57）。 */
 export const COSTS_HIDDEN_NOTE = 'share.note.costsHidden';
 
-export function buildShareSummary({ stats, range, scope, hideCosts = true }: BuildShareSummaryOptions): ShareSummary {
+export function buildShareSummary({ stats, range, scope, hideCosts = true, lang = getLang() }: BuildShareSummaryOptions): ShareSummary {
+  const say = (key: MessageKey, vars?: Record<string, string | number>) => t(key, vars, lang);
   const inputTokens = requireTokenCount(stats.summary?.inputTokens);
   const outputTokens = requireTokenCount(stats.summary?.outputTokens);
-  const effectiveTokens = requireTokenCount(inputTokens + outputTokens);
+  const effectiveTokens = requireTokenCount(effectiveTokenTotal(inputTokens, outputTokens));
   const cachedTokens = requireTokenCount(stats.summary?.cachedTokens);
   const cache = resolveCacheBreakdown(stats.summary);
   const cacheReadTokens = cache.kind === 'split' ? cache.read : null;
   const cacheWriteTokens = cache.kind === 'split' ? cache.write : null;
-  const cacheReuseBase = inputTokens + (cacheReadTokens ?? 0);
-  const cacheReusePercent = cache.kind === 'split' && cacheReuseBase > 0
-    ? Math.round(((cacheReadTokens ?? 0) / cacheReuseBase) * 1000) / 10
-    : null;
   const totalRequests = requireTokenCount(stats.summary.totalRequests);
   const averageTokensPerRequest = totalRequests > 0 ? Math.round(effectiveTokens / totalRequests) : null;
   const matchingComparison = EXPECTED_COMPARISON[range] === stats.comparison?.window.kind ? stats.comparison : null;
@@ -463,9 +463,9 @@ export function buildShareSummary({ stats, range, scope, hideCosts = true }: Bui
       : new Set(days.map(([day]) => day)).size;
   const dailyAverageTokens = ((range === 'month' || range === 'custom') && activeDays) ? Math.round(effectiveTokens / activeDays) : null;
   const notes: string[] = [];
-  if (stats.meta?.stale) notes.push(t('share.note.staleSnapshot'));
-  if (cache.kind !== 'split') notes.push(t('share.note.cacheNotSplit'));
-  if (hideCosts) notes.push(t(COSTS_HIDDEN_NOTE));
+  if (stats.meta?.stale) notes.push(say('share.note.staleSnapshot'));
+  if (cache.kind !== 'split') notes.push(say('share.note.cacheNotSplit'));
+  if (hideCosts) notes.push(say(COSTS_HIDDEN_NOTE));
   const delta = timeContext ? deltaFor(stats, range, scope) : { deltaPercent: null, deltaDirection: null };
   const netSavings = !hideCosts ? parseCacheSavings(stats.summary.cacheSavings, stats.summary) : null;
 
@@ -486,13 +486,13 @@ export function buildShareSummary({ stats, range, scope, hideCosts = true }: Bui
   const withoutInsight: Omit<ShareSummary, 'insight'> = {
     range,
     scope,
-    title: t(RANGE_TITLE_KEY[range] as never),
-    periodLabel: periodLabel(range, stats, timeContext),
+    title: say(RANGE_TITLE_KEY[range] as never),
+    periodLabel: periodLabel(range, stats, timeContext, lang),
     periodMonth,
-    sourceLabel: t(scope === 'cloud' ? 'share.source.cloud' : 'share.source.local'),
+    sourceLabel: say(scope === 'cloud' ? 'share.source.cloud' : 'share.source.local'),
     generatedLabel: timeContext
       ? timeContext.cutoffDate.replace(/-/g, '.')
-      : t('share.generatedMissing'),
+      : say('share.generatedMissing'),
     isStale: Boolean(stats.meta?.stale),
     effectiveTokens,
     inputTokens,
@@ -500,7 +500,6 @@ export function buildShareSummary({ stats, range, scope, hideCosts = true }: Bui
     cachedTokens,
     cacheReadTokens,
     cacheWriteTokens,
-    cacheReusePercent,
     totalRequests,
     averageTokensPerRequest,
     activeDays,
@@ -520,5 +519,5 @@ export function buildShareSummary({ stats, range, scope, hideCosts = true }: Bui
     boundaryNotes: notes,
   };
 
-  return { ...withoutInsight, insight: buildInsight(withoutInsight) };
+  return { ...withoutInsight, insight: buildInsight(withoutInsight, lang) };
 }

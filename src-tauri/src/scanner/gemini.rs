@@ -2,8 +2,8 @@ use super::checkpoints::*;
 use super::helpers::*;
 use super::jsonl::{bounded_lines, read_text_capped, MAX_JSON_DOCUMENT_BYTES};
 use super::types::LogRecord;
+use crate::ledger_identity::clean_model_name;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::BufReader;
@@ -16,7 +16,6 @@ use super::runner::persist_scan_batch;
 use std::fs;
 
 pub(crate) const GEMINI_CLI_CHECKPOINT_SOURCE_KIND: &str = "gemini-cli-chats-v2";
-const GEMINI_MAX_COUNTER: i64 = 1_000_000_000;
 
 /// Gemini CLI stores chat transcripts under `~/.gemini/tmp/<project>/chats/`.
 /// Newer builds append one JSON object per line (`session-*.jsonl`, first line
@@ -38,13 +37,6 @@ fn gemini_home_dir_from(value: Option<std::ffi::OsString>, default_home: PathBuf
         .map(PathBuf::from)
         .unwrap_or(default_home);
     base.join(".gemini")
-}
-
-fn gemini_record_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 pub(crate) fn scan_gemini(
@@ -99,38 +91,21 @@ pub(crate) fn scan_gemini_root(
         .collect();
     files.sort();
 
-    let mut count = 0;
-    for filepath in files {
-        let Some(before) =
-            checkpointed_file_before(&filepath, GEMINI_CLI_CHECKPOINT_SOURCE_KIND, checkpoints)
-        else {
-            continue;
-        };
-        let file_logs_before = logs.len();
-        let parse_complete = if filepath.extension().and_then(|ext| ext.to_str()) == Some("jsonl") {
-            gemini_parse_jsonl_file(&filepath, logs)
-        } else {
-            gemini_parse_json_file(&filepath, logs)
-        };
-        let file_count = logs.len() - file_logs_before;
-        // Only checkpoint files that parsed without hard failures; a partially
-        // read or mid-write file resurfaces next scan via the fingerprint.
-        if parse_complete {
-            finish_checkpointed_file(
-                &filepath,
-                before,
-                GEMINI_CLI_CHECKPOINT_SOURCE_KIND,
-                pending_checkpoints,
-            );
-        } else {
-            log::warn!(
-                "gemini: leaving checkpoint unchanged after an incomplete read of {}",
-                filepath.display()
-            );
-        }
-        count += file_count;
-    }
-    count
+    scan_checkpointed_files(
+        "gemini",
+        files,
+        GEMINI_CLI_CHECKPOINT_SOURCE_KIND,
+        logs,
+        checkpoints,
+        pending_checkpoints,
+        |path, logs| {
+            if path.extension().and_then(|ext| ext.to_str()) == Some("jsonl") {
+                gemini_parse_jsonl_file(path, logs)
+            } else {
+                gemini_parse_json_file(path, logs)
+            }
+        },
+    )
 }
 
 /// Newer layout: one JSON object per line. The first line is a session header
@@ -285,7 +260,7 @@ fn gemini_record_with_usage(
     let timestamp = message
         .get("timestamp")
         .or_else(|| message.get("lastUpdated"))
-        .and_then(gemini_timestamp)?;
+        .and_then(strict_timestamp)?;
     let model = message
         .get("model")
         .and_then(Value::as_str)
@@ -302,8 +277,8 @@ fn gemini_record_with_usage(
         .unwrap_or_else(|| format!("line-{fallback_position}"));
     let unique_key = format!(
         "gemini_cli_{}_{}",
-        gemini_record_hash(session_id),
-        gemini_record_hash(&message_id)
+        record_key_hash(session_id),
+        record_key_hash(&message_id)
     );
     Some(LogRecord {
         tool: "gemini".to_string(),
@@ -324,126 +299,20 @@ fn gemini_record_with_usage(
 /// optional fields may be absent but malformed, fractional, negative, or
 /// out-of-range values must not enter the ledger as fabricated zeroes.
 fn gemini_counter(tokens: &Value, name: &str) -> Option<i64> {
-    tokens.get(name).and_then(gemini_counter_value)
+    tokens.get(name).and_then(token_counter)
 }
 
 fn gemini_optional_counter(tokens: &Value, name: &str) -> Option<i64> {
     let Some(value) = tokens.get(name) else {
         return Some(0);
     };
-    gemini_counter_value(value)
-}
-
-pub(crate) fn gemini_counter_value(value: &Value) -> Option<i64> {
-    let parsed = match value {
-        Value::Number(number) => number
-            .as_i64()
-            .or_else(|| number.as_u64().and_then(|value| i64::try_from(value).ok())),
-        Value::String(raw) => raw.trim().parse::<i64>().ok(),
-        _ => None,
-    }?;
-    (0..=GEMINI_MAX_COUNTER).contains(&parsed).then_some(parsed)
-}
-
-/// Gemini must reject malformed timestamps instead of letting a broken message
-/// be assigned a guessed time. Formatting is done here directly so a value
-/// accepted by validation can never be normalized into something else.
-pub(crate) fn gemini_timestamp(value: &Value) -> Option<String> {
-    gemini_timestamp_with_timezone(value, &chrono::Local)
-}
-
-fn gemini_timestamp_with_timezone<Tz>(value: &Value, timezone: &Tz) -> Option<String>
-where
-    Tz: chrono::TimeZone,
-    Tz::Offset: std::fmt::Display,
-{
-    match value {
-        Value::Number(number) => number
-            .as_f64()
-            .and_then(|seconds| gemini_epoch_seconds(seconds, timezone))
-            .and_then(|seconds| gemini_format_epoch(seconds, timezone)),
-        Value::String(raw) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                None
-            } else if let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(trimmed) {
-                Some(
-                    parsed
-                        .with_timezone(timezone)
-                        .format("%Y-%m-%d %H:%M:%S")
-                        .to_string(),
-                )
-            } else {
-                let spaced = trimmed.replace('T', " ");
-                // A trailing `Z` marks UTC; the wall-clock digits must be
-                // converted to local time rather than read as local directly.
-                let (naive_text, is_utc) = match spaced.strip_suffix('Z') {
-                    Some(stripped) => (stripped, true),
-                    None => (spaced.as_str(), false),
-                };
-                let (without_fraction, fraction_valid) = match naive_text.split_once('.') {
-                    Some((base, fraction)) => (
-                        base,
-                        !fraction.is_empty() && fraction.chars().all(|ch| ch.is_ascii_digit()),
-                    ),
-                    None => (naive_text, true),
-                };
-                if fraction_valid {
-                    if let Ok(parsed) =
-                        chrono::NaiveDateTime::parse_from_str(without_fraction, "%Y-%m-%d %H:%M:%S")
-                    {
-                        return Some(if is_utc {
-                            parsed
-                                .and_utc()
-                                .with_timezone(timezone)
-                                .format("%Y-%m-%d %H:%M:%S")
-                                .to_string()
-                        } else {
-                            parsed.format("%Y-%m-%d %H:%M:%S").to_string()
-                        });
-                    }
-                }
-                trimmed
-                    .parse::<f64>()
-                    .ok()
-                    .and_then(|seconds| gemini_epoch_seconds(seconds, timezone))
-                    .and_then(|seconds| gemini_format_epoch(seconds, timezone))
-            }
-        }
-        _ => None,
-    }
-}
-
-fn gemini_epoch_seconds<Tz: chrono::TimeZone>(value: f64, timezone: &Tz) -> Option<f64> {
-    if !value.is_finite() || value < 0.0 {
-        return None;
-    }
-    let seconds = if value > 1e11 { value / 1000.0 } else { value };
-    if seconds < i64::MIN as f64 || seconds > i64::MAX as f64 {
-        return None;
-    }
-    timezone
-        .timestamp_opt(seconds as i64, 0)
-        .single()
-        .map(|_| seconds)
-}
-
-fn gemini_format_epoch<Tz>(seconds: f64, timezone: &Tz) -> Option<String>
-where
-    Tz: chrono::TimeZone,
-    Tz::Offset: std::fmt::Display,
-{
-    timezone
-        .timestamp_opt(seconds as i64, 0)
-        .single()
-        .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
+    token_counter(value)
 }
 
 #[cfg(test)]
 mod scanner_gemini_tests {
     use super::super::test_support::temp_root;
     use super::*;
-    use chrono::FixedOffset;
     use serde_json::json;
     use std::collections::HashMap as StdHashMap;
 
@@ -865,69 +734,6 @@ mod scanner_gemini_tests {
         );
         assert!(logs.is_empty());
         let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn epoch_timestamp_validation_is_fail_closed_and_supports_numeric_strings() {
-        assert!(gemini_timestamp(&json!(-1)).is_none());
-        assert!(gemini_timestamp(&json!("-1")).is_none());
-        assert!(gemini_timestamp(&json!("1e9"))
-            .as_deref()
-            .is_some_and(|timestamp| timestamp.starts_with("2001-09-09 ")));
-    }
-
-    fn fixed_offset(seconds: i32) -> FixedOffset {
-        FixedOffset::east_opt(seconds).expect("valid fixed offset")
-    }
-
-    #[test]
-    fn non_rfc3339_utc_timestamp_uses_explicit_fixed_timezone() {
-        assert_eq!(
-            gemini_timestamp_with_timezone(
-                &json!("2026-8-19 00:40:03.421Z"),
-                &fixed_offset(-8 * 60 * 60),
-            ),
-            Some("2026-08-18 16:40:03".to_string())
-        );
-        assert_eq!(
-            gemini_timestamp_with_timezone(
-                &json!("2026-8-19 00:40:03"),
-                &fixed_offset(14 * 60 * 60),
-            ),
-            Some("2026-08-19 00:40:03".to_string())
-        );
-        assert_eq!(
-            gemini_timestamp_with_timezone(
-                &json!("2026-8-19T00:40:03.421Z"),
-                &fixed_offset(5 * 60 * 60 + 45 * 60),
-            ),
-            Some("2026-08-19 06:25:03".to_string())
-        );
-    }
-
-    #[test]
-    fn utc_timestamp_fixed_offsets_cover_dst_and_calendar_boundaries() {
-        let cases = [
-            ("2026-1-15 12:00:00Z", -8 * 60 * 60, "2026-01-15 04:00:00"),
-            ("2026-7-15 12:00:00Z", -7 * 60 * 60, "2026-07-15 05:00:00"),
-            ("2026-2-1 00:00:00Z", -8 * 60 * 60, "2026-01-31 16:00:00"),
-            ("2028-3-1 00:00:00Z", -8 * 60 * 60, "2028-02-29 16:00:00"),
-            ("2027-1-1 00:00:00Z", -8 * 60 * 60, "2026-12-31 16:00:00"),
-            ("2026-12-31 10:00:00Z", 14 * 60 * 60, "2027-01-01 00:00:00"),
-            (
-                "2026-1-31 18:30:00Z",
-                5 * 60 * 60 + 45 * 60,
-                "2026-02-01 00:15:00",
-            ),
-        ];
-
-        for (input, offset_seconds, expected) in cases {
-            assert_eq!(
-                gemini_timestamp_with_timezone(&json!(input), &fixed_offset(offset_seconds)),
-                Some(expected.to_string()),
-                "failed for {input} at offset {offset_seconds}",
-            );
-        }
     }
 
     #[test]

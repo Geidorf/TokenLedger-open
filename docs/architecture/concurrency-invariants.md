@@ -1,10 +1,10 @@
 # 并发不变量对照表
 
-> 用途：`commands/mod.rs` 剩下的主体是云端同步 pipeline 与登录/退出协调器，**每一刀都落在
+> 用途：`cloud_sync/pipeline.rs` 是云端同步 pipeline，`cloud_session/coordinator.rs` 是登录/退出协调器，**每一刀都落在
 > 并发语义上**。切分之前先把「谁保护什么、按什么顺序拿」写成表，切的时候拿它当验收依据：
 > 表里任何一行在切分后说不通，就说明切错了。
 >
-> 更新：2026-11-30（补提醒评估锁、租约配对、`SyncSession` 落地状态）。行号会漂，以符号名为准。
+> 更新：2026-12-23（门禁文件归 `cloud_session/gate.rs`，单飞守卫归 `cloud_sync/session.rs`）。行号会漂，以符号名为准。
 
 ## 0. 一句话总则
 
@@ -15,7 +15,7 @@
 
 | 锁 | 类型 | 保护什么 | 持有范围 | 归属 |
 |---|---|---|---|---|
-| `CLOUD_SYNC_SINGLEFLIGHT` | `tokio::sync::Mutex` | **一次完整的云端同步生命周期**（含 purge 与随后的聚合上传） | 整个 `sync_to_supabase` 流程 | 同步 pipeline |
+| `CLOUD_SYNC_SINGLEFLIGHT` | `tokio::sync::Mutex` | **一次完整的云端同步生命周期**（含 purge 与随后的聚合上传） | 整个 `sync_to_supabase` 流程；守卫是 `SyncSession` 的字段 | `cloud_sync/pipeline.rs` 定义，`cloud_sync/session.rs` 持有 |
 | `CloudSessionCoordinator::commit` | `std::sync::Mutex` | 会话提交（写钥匙串 + 落盘）与代次推进 | 单次提交 | 登录/退出协调器 |
 | `CloudSessionCoordinator::refresh_state` | `std::sync::Mutex` | 刷新单飞与「谁持有刷新权」 | 单次刷新 | 登录/退出协调器 |
 | `PRICE_OVERRIDES_LOCK` | `std::sync::Mutex` | 价格覆盖文件的读改写（含原子替换） | 单次价格读写 | 价格域 |
@@ -38,9 +38,12 @@ purge 与其后的聚合上传构成**一次逻辑上的云端变更**。用 `st
 
 | 锁文件 | 保护什么 | 超时 | 归属 |
 |---|---|---|---|
-| `CLOUD_SESSION_GATE_LOCK_FILE` | 「登录态是否被判定为不可用」的门禁状态与钥匙串失败纪元 | `CLOUD_SESSION_GATE_LOCK_TIMEOUT_MILLIS` | `cloud_session_store.rs` |
+| `CLOUD_SESSION_GATE_LOCK_FILE` | 「登录态是否被判定为不可用」的门禁状态与钥匙串失败纪元 | 2 秒 | `cloud_session/gate.rs` |
+| `SETTINGS_LOCK_FILE` | 设置文件的读改写 | 2 秒 | `settings.rs` |
+| `REMOTE_CLEAR_PENDING_LOCK_FILE` | 云端清除没做完的标记 | 2 秒 | `quota_sync_state/local_state.rs` |
+| `LOCAL_STATE_LOCK_FILE` | 本机停止标记，以及它与清除标记的先后 | 2 秒 | `quota_sync_state/local_state.rs` |
 
-实现是**打开文件 + 在它上面起一个 SQLite 连接**（`busy_timeout` 即锁等待）。因此：
+实现只有一份 `cross_process_lock.rs`，是**打开文件 + 在它上面起一个 SQLite 连接**（`busy_timeout` 即锁等待）。因此：
 
 - 锁的语义完全由 SQLite 提供，不依赖 OS 文件锁的可移植性；
 - Unix 上额外校验 `nlink == 1` 且权限 `0600`，防止符号链接替换；
@@ -67,7 +70,7 @@ let res = …send().await…;
 ensure_current(app)?;      // 拿到响应后
 ```
 
-这条配对只有一处实现：`commands/cloud_http.rs::send_with_lease(app, lease, request)`。设备 ID
+这条配对只有一处实现：`cloud_session/http.rs::send_with_lease(app, lease, request)`。设备 ID
 迁移的四个请求与同步管线里的聚合删除都走它；原始行上传那个循环例外——它失败时会按后端 schema
 逐列降级重试，所以必须自己读状态码与响应体。
 
@@ -97,7 +100,7 @@ CLOUD_SESSION_COORDINATOR.commit  →  with_cloud_session_gate_lock（跨进程�
 4. 跨进程门禁锁的持有区间里没有新增网络调用。
 5. 单飞语义（`CLOUD_SYNC_SINGLEFLIGHT` 覆盖整个同步生命周期）在切分后仍然成立——
    即**不能出现两条都能进入同步流程的路径**。
-6. 该块里每个云端请求都走 `cloud_http::send_with_lease`（或明确说明为什么不能，例如要读响应体
+6. 该块里每个云端请求都走 `cloud_session/http.rs::send_with_lease`（或明确说明为什么不能，例如要读响应体
    做 schema 降级），**租约前后的两次检查一次都不少**。
 7. 扫源码的契约测试要跟着搬：`project_dimension_guard_tests` 断言的是「整条管线的签名列表」，
    切出一块就**往那个列表里加一个签名**，否则被搬走的那一半再也没人看（ADR-ARCH-197）。

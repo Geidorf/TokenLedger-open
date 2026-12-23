@@ -3,7 +3,7 @@
 
 # 桌面挂件、Mac 小组件与动态桌面：现状排查与视觉方案 v1
 
-> **实施状态（2026-10-17 按代码核对）**：大部分实现。W1–W6 多数已合入；macOS 动态桌面换成账本圆环卡片（T10.194）未做。
+> **实施状态（2026-10-17 按代码核对）**：大部分实现。W1–W6 多数已合入；macOS 动态桌面换成账本圆环卡片（T10.194）未做。文中的行号是排查当时的，文件名已改成现在的位置。
 
 - 任务：T10.190。用户原话（2026-09-25）：「额外的需求，我觉得当前桌面控件太丑了，还有MAC的小组件也是，动态桌面不知道当前是否功能已经废弃了，这些排查一下，然后想想如何优化得带视觉」。
 - 基线：`af19df43`（T10.190 登记提交，产品代码与 `9c6fa334` 相同）。
@@ -43,8 +43,8 @@
 | 桌面控件（弹出来那块） | 托盘挂件：label `widget`，`index.html?view=widget` | Windows、macOS；Linux 只有单击 | 340×440，置顶，不进任务栏 | 指向托盘图标停留 450ms 弹出、单击钉住、托盘菜单“显示 / 隐藏托盘挂件”、`widget_open_at_startup` |
 | 桌面控件（常驻那块）、「MAC 的小组件」 | 桌面小组件：label `desktop-widget`，`index.html?view=widget&mode=desktop` | Windows、macOS | 340×440，置底，可拖动并记住位置 | 设置页「桌面挂件 → 在桌面上常驻小组件」、托盘菜单勾选“桌面小组件（长驻桌面）”、小组件内“从桌面移除” |
 | 动态桌面 | label `wallpaper` 的透明窗口 + `LiveWallpaperView` | 仅 macOS | 主显示器全屏 | 设置页「桌面壁纸 → 呈现方式 → 动态桌面」 |
-| 桌面壁纸（静态图片） | `src-tauri/src/wallpaper.rs` 栅格渲染 PNG 后设为系统壁纸 | Windows、macOS | — | 设置页「桌面壁纸」、侧栏“设置桌面壁纸” |
-| 锁屏 | `wallpaper.rs` 锁屏渲染 | 仅 Windows | — | 设置页「锁屏壁纸」、侧栏“设置锁屏壁纸” |
+| 桌面壁纸（静态图片） | `src-tauri/src/wallpaper/` 栅格渲染 PNG 后设为系统壁纸 | Windows、macOS | — | 设置页「桌面壁纸」、侧栏“设置桌面壁纸” |
+| 锁屏 | `wallpaper/lockscreen.rs` 锁屏渲染 | 仅 Windows | — | 设置页「锁屏壁纸」、侧栏“设置锁屏壁纸” |
 
 仓库里没有 WidgetKit 扩展、没有 Swift 源文件、没有 `.appex`，所以用户说的「MAC 的小组件」在代码里只能是 macOS 上的 `desktop-widget` 窗口，它和 Windows 用的是同一个 React 视图。如果用户指的是 macOS 通知中心或桌面上的原生小组件，那是新能力，需要 Swift 扩展、App Group 数据共享和签名，不在本方案里（§9 Q6）。
 
@@ -84,9 +84,9 @@
 
 ### 2.4 静态壁纸与 Windows 锁屏
 
-**接线。** `perform_wallpaper_update`（`commands/mod.rs:9276`）按设置渲染 PNG，Windows 用系统接口、macOS 用 AppleScript 设为壁纸；调度间隔桌面默认 60 秒（最小 15 秒）、锁屏 300 秒（最小 30 秒）。离线渲染 `examples/render_wallpaper.rs` 用 fixture 账本出了 1920×1080 的两张现状图。
+**接线。** `perform_wallpaper_update`（`wallpaper_update/render.rs`）按设置渲染 PNG，Windows 用系统接口、macOS 用 AppleScript 设为壁纸；调度间隔桌面默认 60 秒（最小 15 秒）、锁屏 300 秒（最小 30 秒）。离线渲染 `examples/render_wallpaper.rs` 用 fixture 账本出了 1920×1080 的两张现状图。
 
-**缺陷（P9）。** 用应用自绘的深色仪表盘整张替换用户自己的壁纸；时钟烘焙进图片，按 60 秒间隔最多慢 1 分钟；变化用红色胶囊（用量下降不是坏事）；颜色是苹果系统色（`APPLE_*`，T10.187 正改为配色 B）；「今日消耗 / 今日使用 … Tokens」「请求次数」是旧叫法；「较昨日 / 对比昨日」拿今天到此刻比昨天全天（`wallpaper.rs:648` 的昨日查询没有按当前时刻截断），与看板的「较昨日同期」不同口径（GLB-01：比较必须用同一桶定义）；读库失败的字段按 0 画（`unwrap_or(0)`）。有效 Token 口径是对的（`input_tokens + output_tokens`，`wallpaper.rs:631`）。
+**缺陷（P9）。** 用应用自绘的深色仪表盘整张替换用户自己的壁纸；时钟烘焙进图片，按 60 秒间隔最多慢 1 分钟；变化用红色胶囊（用量下降不是坏事）；颜色是苹果系统色（`APPLE_*`，T10.187 正改为配色 B）；「今日消耗 / 今日使用 … Tokens」「请求次数」是旧叫法；「较昨日 / 对比昨日」拿今天到此刻比昨天全天（当时壁纸自己的昨日查询没有按当前时刻截断；现在读看板的统计查询，已同口径），与看板的「较昨日同期」不同口径（GLB-01：比较必须用同一桶定义）；读库失败的字段按 0 画（`unwrap_or(0)`）。有效 Token 口径是对的（`input_tokens + output_tokens`）。
 
 ### 2.5 设置页两个分区
 
@@ -100,7 +100,7 @@
 |---|---|---|
 | 设置项 | `settings.rs:190–191, 230–232, 303` | `wallpaper_dynamic_bg_enabled`：新安装默认 `false`；旧设置文件缺这个字段时按 `true` 读入；总开关 `wallpaper_desktop_enabled` 默认 `false`，并受壁纸授权（GLB-06）约束 |
 | 设置页可见性 | `SettingsTab.tsx:74` → `statsQuery.ts:665` `showsMacDynamicBackgroundControls()` = `isMacPlatform(navigator.userAgent)` | 只有 Mac 显示「呈现方式」单选与布局预览；Windows 看不到 |
-| 保存设置 | `commands/mod.rs:338–366, 384–397` | 壁纸相关字段变化时，`should_show_dynamic_wallpaper`（授权 + 总开关 + 动态）为真就显示窗口，否则关窗口并在需要时生成静态图；失败以 `wallpaperWarning` 单独提示 |
+| 保存设置 | `commands/mod.rs:338–366, 384–397` | 壁纸相关字段变化时，`AppSettings::shows_dynamic_wallpaper`（授权 + 总开关 + 动态）为真就显示窗口，否则关窗口并在需要时生成静态图；失败以 `wallpaperWarning` 单独提示 |
 | 启动 | `lib.rs:788–800` | 满足同样条件时启动即显示 |
 | 调度 | `lib.rs:196–201, 329` | 动态模式下调度器跳过桌面栅格，只做锁屏（Windows） |
 | 原生窗口 | `macos_wallpaper_window.rs:28–95` | 主显示器尺寸与位置；透明、无边框、无阴影、不可聚焦；层级 = `CGWindowLevelForKey(kCGDesktopWindowLevelKey) + 1`；`setIgnoresMouseEvents: true`；`collectionBehavior` 加 CanJoinAllSpaces、Stationary、IgnoresCycle；显示/隐藏在主线程执行，5 秒超时 |
@@ -319,7 +319,7 @@
 | W4 | 按板式定窗口尺寸与锚点夹位 | M | `widget_window.rs`（尺寸表、`sync_desktop_widget` 改尺寸、`restore_desktop_position` 用新尺寸）、Rust 单测 | 需先改 DESIGN §4.10 与 REQUIREMENTS（单写，root） | Windows 与 Mac 都要（多显示器） |
 | W5 | 桌面小组件悬停工具条与拖动区 | S | `WidgetView`/新组件、`widget.css` | 依赖 W3 | 建议（拖动手感） |
 | W6 | 动态桌面换成 B 卡片；删 `perform_wallpaper_update` 死分支与 `index.css:5383–5596` 死样式（连同 `9829–9830` 的引用） | M | `LiveWallpaperView.tsx`、`live-wallpaper.css`、`commands/mod.rs`、`index.css` | 先按 §3.3 在 Mac 上验现状；§9 Q3 若选下线则改为删除 | Mac 必须 |
-| W7 | 静态壁纸与锁屏：配色 B、中性变化胶囊、较昨日同期、叫法 | M | `wallpaper.rs`、`examples/render_wallpaper.rs` 对照图 | 排在 T10.187 之后；可选 | Windows 锁屏建议 |
+| W7 | 静态壁纸与锁屏：配色 B、中性变化胶囊、较昨日同期、叫法 | M | `wallpaper/`、`examples/render_wallpaper.rs` 对照图 | 排在 T10.187 之后；可选 | Windows 锁屏建议 |
 
 另建议给设置页「桌面挂件」加一个静态预览（复用 W3 的卡片，P12），规模 S，可并入 W3。
 

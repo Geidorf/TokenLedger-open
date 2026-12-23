@@ -24,6 +24,7 @@ import com.jeidorf.tokenledger.mobile.QuotaTransportSnapshot
 import com.jeidorf.tokenledger.mobile.QuotaRepository
 import com.jeidorf.tokenledger.mobile.RangeKey
 import com.jeidorf.tokenledger.mobile.SupabaseHttpException
+import com.jeidorf.tokenledger.mobile.isTransient
 import com.jeidorf.tokenledger.mobile.routing.RoutingReadFailure
 import com.jeidorf.tokenledger.mobile.routing.RoutingRepository
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshotSource
@@ -65,9 +66,9 @@ internal object WidgetRefreshWriter {
             repository = DashboardRepository(appContext),
             quotaCache = QuotaCache(appContext),
             cache = DashboardCache(appContext),
-            ranges = com.jeidorf.tokenledger.mobile.tile.widgetRefreshRanges(
+            ranges = widgetRefreshRanges(
                 WidgetConfigStore.activeRanges(appContext),
-                tileAdded = com.jeidorf.tokenledger.mobile.tile.QuickTileStore.isAdded(appContext)
+                tileAdded = QuickTileStore.isAdded(appContext)
             ),
             quotaIdentity = nextQuotaWriteIdentity(appContext, lease.generation),
             timezoneId = TimeZone.getDefault().id.ifBlank { "UTC" }
@@ -220,7 +221,7 @@ internal object WidgetRefreshWriter {
 
     private fun isTransient(error: Throwable): Boolean = when (error) {
         is IOException -> true
-        is SupabaseHttpException -> error.status == 408 || error.status == 429 || error.status >= 500
+        is SupabaseHttpException -> error.isTransient
         else -> false
     }
 }

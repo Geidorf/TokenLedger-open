@@ -17,27 +17,11 @@
 .session-analysis-drawer[open] {
   display: flex;
   flex-direction: column;
-  animation: tl-session-enter var(--motion-modal) var(--ease-out-expo) backwards;
+  animation: tl-enter-sheet var(--motion-modal) var(--ease-out-expo) backwards;
 }
 .session-analysis-drawer::backdrop {
   background: var(--color-bg-scrim);
-  animation: tl-session-backdrop-enter var(--motion-base) var(--ease-out-quart) backwards;
-}
-
-@keyframes tl-session-enter {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes tl-session-backdrop-enter {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
 .session-analysis-header { display: flex; align-items: center; justify-content: space-between; padding: 24px 24px 16px; gap: 12px; }
 .session-analysis-eyebrow { font-size: 12px; color: var(--color-text-tertiary); }
@@ -45,7 +29,7 @@
 .session-analysis-drawer button { cursor: pointer; color: inherit; }
 .session-analysis-drawer button:disabled { cursor: default; opacity: .5; }
 .session-analysis-drawer button:focus-visible, .session-turn summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.session-analysis-icon { min-width: 44px; min-height: 44px; display: grid; place-items: center; background: transparent; border: 0; border-radius: 12px; }
+.session-analysis-icon { min-width: 44px; min-height: 44px; display: grid; place-items: center; background: transparent; border: 0; border-radius: var(--radius-card); }
 .session-analysis-icon:hover { background: var(--color-bg-hover-mid); }
 .session-analysis-content { padding: 0 24px 24px; overflow: auto; min-height: 0; flex: 1; overscroll-behavior: contain; }
 .session-analysis-intro { color: var(--color-text-tertiary); font-size: 12px; line-height: 1.7; margin: 0 0 8px; }

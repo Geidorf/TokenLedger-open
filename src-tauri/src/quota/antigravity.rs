@@ -592,7 +592,7 @@ async fn post_local_json(
     {
         request = request.header("X-Codeium-Csrf-Token", token);
     }
-    let mut response = request.send().await.map_err(|error| {
+    let response = request.send().await.map_err(|error| {
         if error.is_timeout() {
             AntigravityFailure::Timeout
         } else {
@@ -605,27 +605,9 @@ async fn post_local_json(
     if !response.status().is_success() {
         return Err(AntigravityFailure::ResponseInvalid);
     }
-    if response
-        .content_length()
-        .is_some_and(|length| length > LOCAL_MAX_OUTPUT_BYTES as u64)
-    {
-        return Err(AntigravityFailure::ResponseInvalid);
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+    let bytes = crate::bounded_http::read_body(response, LOCAL_MAX_OUTPUT_BYTES)
         .await
-        .map_err(|_| AntigravityFailure::ResponseInvalid)?
-    {
-        if bytes
-            .len()
-            .checked_add(chunk.len())
-            .is_none_or(|length| length > LOCAL_MAX_OUTPUT_BYTES)
-        {
-            return Err(AntigravityFailure::ResponseInvalid);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+        .map_err(|_| AntigravityFailure::ResponseInvalid)?;
     serde_json::from_slice(&bytes).map_err(|_| AntigravityFailure::ResponseInvalid)
 }
 

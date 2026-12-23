@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { mentionsByLine } from './sensitive-mentions.mjs';
 
 // 公开仓库红线：提交消息、PR 标题与正文、代码、注释、文档里不得出现竞品信息。
 // 名单只以 SHA-256 摘要入库，脚本与 CI 日志都不会写出明文；命中时只报位置。
@@ -13,8 +14,34 @@ export const TERM_DIGESTS = [
   { length: 8, sha256: 'f39ebf80473271f8697742c53d5549d9d240f54982521a0b1f4616cb894cea17' },
 ];
 
-/** 逐文件棘轮的基线；它自己记录含名单词的路径，扫描时跳过。 */
+/** 存量棘轮的基线。旧版按文件记录含名单词的路径，删掉那些行不能拿去抵扣别处的新增。 */
 const RATCHET_BASELINE = 'docs/architecture/sensitive-terms-baseline.json';
+
+/**
+ * 已经发布、改名就会读不了旧数据的名称（同样只存摘要）。代码里可以随处使用，
+ * 文档与夹具只有 CONTRACT_LOCATIONS 可以写；注释里仍不行。
+ */
+export const CONTRACT_NAMES = [
+  { sha256: 'a667d34ed46c60c85f269fd2e8c643b498b38aac94b074c7afb15d4a61d788b4', reason: '已落盘的设置字段' },
+  { sha256: 'b4f0a61ec80958e9fecf8ea71ea5716ec38295a092bfc19cc9904df98087e449', reason: '已落盘的设置字段' },
+  { sha256: 'd7889b8edd5a351a6011d8528bc26a6abfd75762d8abc6d6700cec8f0309ac18', reason: '已入库的额度原因码' },
+  { sha256: 'a53a8397dc2db540f95febe6d6067464ec24ed634c06d4b73e08533af3b0a660', reason: '已入库的额度原因码' },
+  { sha256: '6d23813a60cb6522ede341a8e7ef2b3b7f3a8cf4e09a483fd88be850d8d8c1dd', reason: '已入库的额度原因码' },
+  { sha256: 'f3d8984725cf8d7693266cb3aef88740853244fc10d8f5a349e248ac2438ca15', reason: '已入库的额度原因码' },
+  { sha256: '925fc555bbda1c1bdf15fa3efb56ab54dfba21553a6fbafa18104443179fcd2a', reason: '已入库的额度原因码' },
+  { sha256: '12fe43fab7ac15c044e6ab9b7d7d7c20ea9b371ab48aa96f0ab1f46bf5136032', reason: '已入库的额度原因码' },
+  { sha256: 'c781f45abccff7d9fa6bbe8905b67ec9688f6aec0ceabaa751003db0794b5dfc', reason: '用户已在使用的环境变量' },
+  { sha256: '9458e3d6fe50a2a1d713d49f562de915e66cff6bd3e55629ff0b7b7c632e570a', reason: '旧版导入记录的文件名' },
+  { sha256: '5473dd5c2875a8ff508218cc169fe56e4f7655b1cd2d77e8691a3bf8ec3a36bb', reason: '旧版导入元信息的文件名' },
+];
+
+/** 必须逐字登记上述名称的非代码文件。 */
+export const CONTRACT_LOCATIONS = [
+  { path: 'docs/architecture/state-files.md', reason: '架构门禁要求登记每个落盘文件名' },
+  { path: 'docs/architecture/environment.md', reason: '架构门禁要求登记每个环境变量' },
+  { path: 'docs/contracts/', reason: '契约要写出线上的原因码与字段名' },
+  { path: 'fixtures/', reason: '跨端夹具要与线上取值一致' },
+];
 
 const DIGEST_SET = new Set(TERM_DIGESTS.map((term) => term.sha256));
 const LENGTHS = [...new Set(TERM_DIGESTS.map((term) => term.length))];
@@ -23,20 +50,29 @@ function sha256(text) {
   return createHash('sha256').update(text).digest('hex');
 }
 
+/** 同一个字母数字段在仓库里反复出现，记住结论后全树扫描快一个数量级。 */
+const knownRuns = new Map();
+
+function runHits(run, digests, lengths) {
+  const cached = digests === DIGEST_SET ? knownRuns.get(run) : undefined;
+  if (cached !== undefined) return cached;
+  const hit = lengths.some((length) => {
+    for (let start = 0; start + length <= run.length; start += 1) {
+      if (digests.has(sha256(run.slice(start, start + length)))) return true;
+    }
+    return false;
+  });
+  if (digests === DIGEST_SET) knownRuns.set(run, hit);
+  return hit;
+}
+
 /**
  * 是否含名单词条。按 [a-z0-9] 连续段切分后逐个子串比对摘要，所以驼峰、
  * 下划线、连字符拼接以及紧贴中文的写法都能命中。
  */
 export function containsSensitiveTerm(text, digests = DIGEST_SET, lengths = LENGTHS) {
   const runs = String(text || '').toLowerCase().match(/[a-z0-9]+/gu) || [];
-  for (const run of runs) {
-    for (const length of lengths) {
-      for (let start = 0; start + length <= run.length; start += 1) {
-        if (digests.has(sha256(run.slice(start, start + length)))) return true;
-      }
-    }
-  }
-  return false;
+  return runs.some((run) => runHits(run, digests, lengths));
 }
 
 /** 报位置用：把路径里含名单词的字母数字段换成 `***`，免得文件名把词带进公开日志。 */
@@ -88,120 +124,123 @@ export function diffRange(range) {
   return range.includes('...') ? range : range.replace('..', '...');
 }
 
-/** diff 文件头里的新路径；`/dev/null`（文件被删）返回 null。 */
-export function patchPath(raw) {
+/** diff 文件头里的路径；`/dev/null`（新增或删除）返回 null。含空格的路径末尾会多一个制表符。 */
+export function patchPath(raw, prefix = 'b/') {
   if (raw === '/dev/null') return null;
-  const unquoted = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
-  return unquoted.startsWith('b/') ? unquoted.slice(2) : unquoted;
+  const unquoted = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw.replace(/\t$/u, '');
+  return unquoted.startsWith(prefix) ? unquoted.slice(prefix.length) : unquoted;
 }
 
 /** 一行里真正命中名单的字母数字段。 */
 export function sensitiveRuns(text, digests = DIGEST_SET, lengths = LENGTHS) {
   const runs = String(text || '').toLowerCase().match(/[a-z0-9]+/gu) || [];
-  return runs.filter((run) => containsSensitiveTerm(run, digests, lengths));
+  return runs.filter((run) => runHits(run, digests, lengths));
 }
 
-/** 合并基点上已经出现过的敏感行。拆文件、搬文件时，这些行会在新路径上再次出现。 */
-function mergeBaseSensitiveLines(range) {
-  const diff = diffRange(range);
-  const [left, right] = diff.split('...');
-  const base = git(['merge-base', left, right || left]).trim();
-  const bag = new Map();
-  for (const file of git(['ls-tree', '-r', '--name-only', base]).split('\n')) {
-    if (!file || file === RATCHET_BASELINE) continue;
-    let content;
-    try {
-      content = git(['show', `${base}:${file}`]);
-    } catch {
-      continue;
-    }
-    if (content.includes('\0')) continue;
-    for (const line of content.split(/\r?\n/u)) {
-      if (!containsSensitiveTerm(line)) continue;
-      const key = normalizeSensitiveLine(line);
-      bag.set(key, (bag.get(key) || 0) + 1);
-    }
-  }
-  return bag;
-}
+const CONTRACT_DIGESTS = new Set(CONTRACT_NAMES.map((name) => name.sha256));
+const isContractName = (value) => CONTRACT_DIGESTS.has(sha256(value));
+const isContractLocation = (file) => CONTRACT_LOCATIONS.some((item) => (item.path.endsWith('/') ? file.startsWith(item.path) : file === item.path));
 
-/** 合并基点里已经出现过的敏感标识。新文档若只是登记这些既有标识，不算引入新名称。 */
-function mergeBaseSensitiveRuns(range) {
-  const diff = diffRange(range);
-  const [left, right] = diff.split('...');
-  const base = git(['merge-base', left, right || left]).trim();
-  const runs = new Set();
-  for (const file of git(['ls-tree', '-r', '--name-only', base]).split('\n')) {
-    if (!file || file === RATCHET_BASELINE) continue;
-    for (const run of sensitiveRuns(file)) runs.add(run);
-    let content;
-    try {
-      content = git(['show', `${base}:${file}`]);
-    } catch {
-      continue;
-    }
-    if (content.includes('\0')) continue;
-    for (const run of sensitiveRuns(content)) runs.add(run);
-  }
-  return runs;
-}
-
-/** 范围内新增的行与新增或改名后的文件路径；删除或原样保留已有内容不算违规。 */
-function checkAddedContent(range) {
-  const violations = [];
-  const diff = diffRange(range);
-  for (const file of git(['diff', '--name-only', '-z', '--diff-filter=AR', diff]).split('\0')) {
-    if (file && containsSensitiveTerm(file)) violations.push(`文件路径 ${redact(file)}`);
-  }
-  // 已有的提及不追究：改动一行原本就含名单词的内容（例如改错字）不算新增，
-  // 只有某个文件里含名单词的新增行多于删去的含名单词的行时，才把多出来的报出来。
-  // 文件拆到新路径时，旧路径的删除行记在另一个文件上，所以还要对照合并基点：
-  // 基点里已经有的同一行（忽略空白）按出现次数抵扣，超出的次数仍算新增。
-  const existing = mergeBaseSensitiveLines(range);
-  const existingRuns = mergeBaseSensitiveRuns(range);
-  const files = new Map();
-  let entry = null;
-  let line = 0;
+/** 范围内含名单词的新增行与删除行，各自带文件与行号。 */
+function changedSensitiveLines(diff) {
+  const added = [];
+  const removed = [];
+  let from = null;
+  let to = null;
+  let oldLine = 0;
+  let newLine = 0;
   let inHunk = false;
-  for (const text of git(['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', '--no-ext-diff', diff]).split('\n')) {
+  for (const text of git(['-c', 'core.quotePath=false', 'diff', '-M', '--unified=0', '--no-color', '--no-ext-diff', diff]).split('\n')) {
     if (text.startsWith('diff --git ')) {
       inHunk = false;
-      entry = null;
+      from = null;
+      to = null;
     } else if (!inHunk && text.startsWith('--- ')) {
-      continue;
+      from = patchPath(text.slice(4), 'a/');
     } else if (!inHunk && text.startsWith('+++ ')) {
-      // 含引号、制表符等的路径仍会被 git 加引号；只用于报位置，取不准也照样扫内容。
-      const file = patchPath(text.slice(4));
-      // 基线只登记已经存在的路径，树扫描本来就跳过它，避免基线自己命中。
-      entry = file === null || file === RATCHET_BASELINE ? null : { file, added: [], removed: 0 };
-      if (entry) files.set(file, entry);
+      to = patchPath(text.slice(4));
     } else if (text.startsWith('@@')) {
       inHunk = true;
-      const match = /\+(\d+)/u.exec(text);
-      line = match ? Number(match[1]) : 0;
+      const match = /-(\d+)(?:,\d+)? \+(\d+)/u.exec(text);
+      oldLine = Number(match?.[1] ?? 0);
+      newLine = Number(match?.[2] ?? 0);
     } else if (inHunk && text.startsWith('+')) {
-      if (entry && containsSensitiveTerm(text.slice(1))) entry.added.push({ line, text: text.slice(1) });
-      line += 1;
+      if (to && containsSensitiveTerm(text)) added.push({ file: to, from, line: newLine, text: text.slice(1) });
+      newLine += 1;
     } else if (inHunk && text.startsWith('-')) {
-      if (entry && containsSensitiveTerm(text.slice(1))) entry.removed += 1;
+      if (from && from !== RATCHET_BASELINE && containsSensitiveTerm(text)) removed.push({ file: from, line: oldLine, text: text.slice(1) });
+      oldLine += 1;
     }
   }
-  for (const { file, added, removed } of files.values()) {
-    for (const item of added.slice(removed)) {
-      const key = normalizeSensitiveLine(item.text);
-      const seen = existing.get(key) || 0;
-      if (seen > 0) {
-        existing.set(key, seen - 1);
-        continue;
-      }
-      // 架构清单和兼容常量必须写出代码里已经存在的标识，否则另一道门禁会红。
-      // 这些片段在合并基点已经出现过，这一行没有引入新的名称。
-      const runs = sensitiveRuns(item.text);
-      if (runs.length > 0 && runs.every((run) => existingRuns.has(run))) continue;
-      violations.push(`${redact(file)}:${item.line}`);
-    }
+  return { added, removed };
+}
+
+/** 取走一份；没有就返回 false。 */
+function take(bag, key) {
+  const left = bag.get(key) || 0;
+  if (left > 0) bag.set(key, left - 1);
+  return left > 0;
+}
+
+/**
+ * 范围内新增的提及与新增或改名后的文件路径。一行新增内容只有以下情况放行：
+ *   1. 原样搬移：与本范围删掉的一行（忽略空白）一一对应，每条删除行只抵扣一次；
+ *   2. 行里每处提及都是登记过的契约名称，且写在代码里或 CONTRACT_LOCATIONS 里；
+ *   3. 正常重构：提及都是代码标识或整段字面量，而且同一个文件原来就有它们，
+ *      或者能与本范围删掉的一行代码一一对应（拆文件时顺手改了可见性、参数）。
+ * 注释、文档、界面正文只认第 1、2 条：改动这样的行就得换成中性说法。
+ */
+function checkAddedContent(range) {
+  const diff = diffRange(range);
+  const [left, right] = diff.split('...');
+  const head = right || 'HEAD';
+  const base = git(['merge-base', left || 'HEAD', head]).trim();
+  const violations = [];
+  const renamed = git(['diff', '-M', '--name-status', '-z', '--diff-filter=AR', diff]).split('\0');
+  for (let index = 0; index < renamed.length - 1; index += 2) {
+    const source = renamed[index].startsWith('R') ? renamed[index += 1] : null;
+    const file = renamed[index + 1];
+    // 只换目录、不改名的文件没有引入新名称。
+    if (source && !containsSensitiveTerm(path.posix.dirname(file)) && path.posix.basename(source) === path.posix.basename(file)) continue;
+    if (containsSensitiveTerm(file)) violations.push(`文件路径 ${redact(file)}`);
   }
-  return violations;
+
+  const { added, removed } = changedSensitiveLines(diff);
+  const parsed = new Map();
+  const mentions = (revision, file) => {
+    const key = `${revision}:${file}`;
+    if (!parsed.has(key)) parsed.set(key, mentionsByLine(git(['show', key]), file, containsSensitiveTerm));
+    return parsed.get(key);
+  };
+  const mentionKey = ({ kind, value }) => `${kind}\0${value}`;
+  const refactorKey = (items) => (items.length > 0 && items.every(({ kind }) => kind !== 'prose') ? items.map(mentionKey).sort().join('\0\0') : null);
+
+  const removedByText = new Map();
+  for (const item of removed) {
+    const key = normalizeSensitiveLine(item.text);
+    removedByText.set(key, [...(removedByText.get(key) ?? []), item]);
+  }
+  const rewritten = added.filter((item) => !removedByText.get(normalizeSensitiveLine(item.text))?.pop());
+  const removedCode = new Map();
+  for (const { file, line } of [...removedByText.values()].flat()) {
+    const key = refactorKey(mentions(base, file).get(line) ?? []);
+    if (key) removedCode.set(key, (removedCode.get(key) || 0) + 1);
+  }
+
+  for (const { file, from, line } of rewritten) {
+    const items = mentions(head, file).get(line) ?? [];
+    const pending = items.filter(({ kind, value }) => !(isContractName(value) && (kind !== 'prose' || isContractLocation(file))));
+    if (items.length > 0 && pending.length === 0) continue;
+    const key = refactorKey(pending);
+    if (key) {
+      const known = new Set(from ? [...mentions(base, from).values()].flat().map(mentionKey) : []);
+      // 本文件原有的标识也要消耗对应的删除行，免得同一条删除行再去放行别的文件。
+      const replaced = take(removedCode, key);
+      if (replaced || pending.every((item) => known.has(mentionKey(item)))) continue;
+    }
+    violations.push(`${redact(file)}:${line}`);
+  }
+  return [...violations, ...checkBaselineSlack(base, head)];
 }
 
 /**
@@ -213,8 +252,6 @@ export function countTree() {
   const counts = new Map();
   const bump = (file, by) => counts.set(file, (counts.get(file) || 0) + by);
   for (const file of git(['ls-files', '-z']).split('\0').filter(Boolean)) {
-    // 基线文件本身记录了含名单词的路径，扫它只会自我命中。
-    if (file === RATCHET_BASELINE) continue;
     if (containsSensitiveTerm(file)) bump(file, 1);
     let content;
     try {
@@ -223,10 +260,40 @@ export function countTree() {
       continue;
     }
     if (content.includes(0)) continue;
-    const hits = findSensitiveLines(content.toString('utf8'));
+    const text = content.toString('utf8');
+    const hits = containsSensitiveTerm(text) ? findSensitiveLines(text) : [];
     if (hits.length > 0) bump(file, hits.length);
   }
   return counts;
+}
+
+/**
+ * 范围内减少的存量必须同时从基线里扣掉，否则留下的余量会让下一个 PR 悄悄加回来。
+ * 只比较「上限与实际的差额」有没有变大，已有的差额不会算到后来的人头上。
+ */
+function checkBaselineSlack(base, head) {
+  // 推送到 main 时改动已经合并：两个 PR 各扣同一个数，合起来会少扣，这不是后一个 PR 的错。
+  if (process.env.GITHUB_EVENT_NAME === 'push') return [];
+  const total = (revision) => {
+    if (git(['ls-tree', revision, '--', RATCHET_BASELINE]).trim() === '') return null;
+    const value = JSON.parse(git(['show', `${revision}:${RATCHET_BASELINE}`])).total;
+    return Number.isInteger(value) ? value : null;
+  };
+  const before = total(base);
+  const after = total(head);
+  // 旧版基线按文件记录，没有总数可比。
+  if (before === null || after === null) return [];
+  const count = (revision, file) => {
+    if (git(['ls-tree', revision, '--', file]).trim() === '') return 0;
+    const text = git(['show', `${revision}:${file}`]);
+    const lines = text.includes('\0') || !containsSensitiveTerm(text) ? 0 : findSensitiveLines(text).length;
+    return lines + (containsSensitiveTerm(file) ? 1 : 0);
+  };
+  const files = git(['diff', '--no-renames', '--name-only', '-z', base, head]).split('\0').filter(Boolean);
+  const delta = files.reduce((sum, file) => sum + count(head, file) - count(base, file), 0);
+  const slack = after - before - delta;
+  if (slack <= 0) return [];
+  return [`${RATCHET_BASELINE}：本范围净减少 ${-delta} 处，total 只调了 ${after - before}；请改成 ${after - slack}，不要留下可以加回来的余量`];
 }
 
 /** 全部受版本控制的文件路径与内容（二进制文件跳过）。 */
@@ -239,67 +306,58 @@ function checkTree() {
 }
 
 /**
- * 棘轮：现有命中不追究，只拦「新增或变多」。
- *
- * 存量分布在 500 多处、横跨文档、迁移与标识符；清理它们要改名并迁移已落库的标识符，
- * 属破坏性变更，需要先拍板。在那之前至少要让「不能更多」变成可执行的约束——
- * 否则这条红线只在提交消息上生效，代码里怎么写都没人管。
- *
- * @param {string} baselinePath 基线文件（相对仓库根）
- */
-/**
- * 校验基线文件本身是否合法。
- *
- * 起因：`scripts/check-hardcoded-copy.mjs` 的同款函数记着一次事故——手误把基线的键写成了
- * `src/App.tsx,1` 这种 `Object.entries(array)` 的产物，值变成 0..7，而棘轮只拦「超过基线」，
- * 于是门禁**照样通过**：基线坏了，棘轮就静默失效，比不装还危险。
- * 敏感词基线此前没有这一环，所以补上（ADR-ARCH-513）。
+ * 校验基线文件本身是否合法：基线坏了而棘轮照样通过，比不装还危险（ADR-ARCH-513）。
  */
 export function validateBaseline(baseline) {
-  const problems = [];
-  if (!baseline || typeof baseline !== 'object' || Array.isArray(baseline)) {
-    return ['基线必须是一个对象'];
-  }
-  for (const [file, count] of Object.entries(baseline)) {
-    if (file.includes(',')) problems.push(`基线里的键不像文件路径（疑似 Object.entries 的产物）：${redact(file)}`);
-    if (!Number.isInteger(count) || count <= 0) {
-      problems.push(`基线里的条数必须是正整数：${redact(file)} = ${count}`);
-    }
-  }
-  return problems;
+  if (!baseline || typeof baseline !== 'object' || Array.isArray(baseline)) return ['基线必须是一个对象'];
+  const extra = Object.keys(baseline).filter((key) => key !== 'total');
+  if (extra.length > 0) return [`基线只允许 total 一个字段，多出了 ${extra.length} 个`];
+  if (!Number.isInteger(baseline.total) || baseline.total < 0) return ['基线的 total 必须是非负整数'];
+  return [];
 }
 
+/** 命中最多的几个文件，给失败信息用；路径里的名单词要打码。 */
+const TOP_FILES = 10;
+
 /**
- * 棘轮违规：新增或变多要报，**变少也要报**（要求收紧基线）。
+ * 棘轮：存量不追究，只核全仓库的总数。变多了先看 `--range`：它不放行的行必须改掉；它放行的
+ * （沿用的标识、登记过的契约名称）可以改高基线，但要在提交消息里写明原因。
  *
- * 变少要报的理由：只拦「变多」时，清理存量后基线不会跟着降——
- * 下次别人把同样数量加回来也不会红，棘轮就失去了持续收紧的能力。
- * `check-hardcoded-copy.mjs` 的 `compareBaseline` 早就返回 `improvements`，
- * 敏感词棘轮此前缺这一环（ADR-ARCH-513）。
+ * 清理存量要改名并迁移已落库的标识符，需要先拍板。
+ * 变少在这里只提醒：两个 PR 各自减少存量，合到一起后总数会低于任何一份基线，那时让 main 变红
+ * 没有意义。每个 PR 自己减少的部分由 `--range` 要求同步扣掉（见 `checkBaselineSlack`）。
+ * 只记总数、不按文件记：搬文件、拆文件时总数不变，不该让人去同步基线。
+ * 「删一处、别处加一处」总数看不出来，由 CI 对每个 PR 跑的 `--range` 拦。
+ *
+ * @param {Map<string, number>} counts `countTree()` 的返回值
+ * @returns {{ violations: string[], warning?: string }}
  */
-export function ratchetViolations(counts, baseline) {
-  const violations = validateBaseline(baseline);
-  // counts 是 Map（countTree 的返回值），必须用 entries() 遍历——
-  // Object.entries(map) 返回空数组，会让「变多」与「变少」两类检查都静默失效。
-  for (const [file, count] of counts) {
-    const allowed = baseline[file] || 0;
-    if (count > allowed) violations.push(`${redact(file)}：${allowed} → ${count}`);
+export function ratchetResult(counts, baseline) {
+  const problems = validateBaseline(baseline);
+  if (problems.length > 0) return { violations: problems };
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  if (total === baseline.total) return { violations: [] };
+  if (total < baseline.total) {
+    return { violations: [], warning: `存量从 ${baseline.total} 降到 ${total}，请顺手把 ${RATCHET_BASELINE} 的 total 改成 ${total}` };
   }
-  for (const [file, allowed] of Object.entries(baseline)) {
-    const count = counts.get(file) || 0;
-    if (count < allowed) {
-      violations.push(
-        `${redact(file)}：存量从 ${allowed} 降到 ${count}，请把基线收紧到 ${count}` +
-        '（否则下次加回同样数量不会红，棘轮就失去约束力）',
-      );
-    }
-  }
-  return violations;
+  const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, TOP_FILES);
+  return {
+    violations: [
+      `总数从 ${baseline.total} 升到 ${total}，多了 ${total - baseline.total} 处；` +
+      '提交后跑 node scripts/check-sensitive-terms.mjs --range origin/main..HEAD：' +
+      '列出来的行要换成中性说法；没有列出任何行，说明多出来的是沿用的标识或登记过的契约名称，' +
+      `能不多写就不多写，确实需要就把 ${RATCHET_BASELINE} 的 total 改成 ${total}，并在提交消息里写明原因`,
+      `命中最多的文件：${top.map(([file, count]) => `${redact(file)}（${count}）`).join('、')}`,
+    ],
+  };
 }
 
 function checkTreeRatchet(baselinePath) {
   const baseline = JSON.parse(fs.readFileSync(path.resolve(baselinePath), 'utf8'));
-  return ratchetViolations(countTree(), baseline);
+  const { violations, warning } = ratchetResult(countTree(), baseline);
+  if (warning) console.warn(process.env.GITHUB_ACTIONS === 'true' ? `::warning::${warning}` : `提醒：${warning}`);
+  else if (violations.length === 0) console.log(`公开仓库红线棘轮通过：存量 ${baseline.total} 处，与基线一致。`);
+  return violations;
 }
 
 function checkPullRequestEvent(eventPath) {
@@ -318,7 +376,7 @@ function usage() {
     '  node scripts/check-sensitive-terms.mjs --range <起点..终点>   # 提交消息与新增内容',
     '  node scripts/check-sensitive-terms.mjs --pr-event <事件 JSON> # PR 标题与正文',
     '  node scripts/check-sensitive-terms.mjs --tree                 # 全部受控文件',
-    '  node scripts/check-sensitive-terms.mjs --tree-ratchet <基线>  # 只拦新增或变多',
+    '  node scripts/check-sensitive-terms.mjs --tree-ratchet <基线>  # 存量总数不许变多，变少只提醒',
   ].join('\n');
 }
 
@@ -346,12 +404,9 @@ if (invokedPath === import.meta.url) {
     const violations = run(process.argv.slice(2));
     if (violations.length > 0) {
       // 只列位置，不回显命中的词，CI 日志是公开的。
-      console.error(`\n公开仓库红线：以下位置含有竞品信息，请改用中性说法：\n${violations.map((v) => `  ${v}`).join('\n')}\n`);
+      const heading = process.argv[2] === '--tree-ratchet' ? '竞品提及比基线多，或基线文件无效' : '以下位置含有竞品信息，请改用中性说法';
+      console.error(`\n公开仓库红线：${heading}：\n${violations.map((v) => `  ${v}`).join('\n')}\n`);
       process.exit(1);
-    }
-    if (process.argv[2] === '--tree-ratchet') {
-      // 文案要与实现一致：棘轮现在也报「变少」（要求收紧基线），不能只说「没有变多」。
-      console.log('公开仓库红线棘轮通过：没有新增、变多或变少的竞品提及（变少时会要求收紧基线）。');
     }
   } catch (error) {
     console.error(`\n竞品信息检查失败：${error instanceof Error ? error.message : String(error)}\n`);

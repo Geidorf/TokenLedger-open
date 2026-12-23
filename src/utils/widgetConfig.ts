@@ -39,7 +39,7 @@ export const WIDGET_LAYOUTS: ReadonlyArray<{
 ];
 
 /** 托盘挂件的默认板式（Rust `DEFAULT_POPOVER_LAYOUT`）：一屏看完额度、今日用量与网关，还能直接开关。 */
-export const DEFAULT_POPOVER_LAYOUT: WidgetLayout = 'panel';
+const DEFAULT_POPOVER_LAYOUT: WidgetLayout = 'panel';
 
 /** 托盘数字显示哪一项（`tray_text_metric`）；Rust `TRAY_TEXT_METRICS` 用同一组字符串。 */
 export type TrayTextMetric = 'cost' | 'quota';
@@ -110,8 +110,6 @@ function parseFrom<T extends string>(
   return options.some((option) => option.id === value) ? (value as T) : fallback;
 }
 
-export const parseWidgetLayout = (value: unknown): WidgetLayout =>
-  parseFrom(WIDGET_LAYOUTS, value, DEFAULT_WIDGET_CONFIG.layout);
 export const parseWidgetThemeMode = (value: unknown): WidgetThemeMode =>
   parseFrom(WIDGET_THEMES, value, DEFAULT_WIDGET_CONFIG.theme);
 export const parseWidgetRange = (value: unknown): WidgetRange =>

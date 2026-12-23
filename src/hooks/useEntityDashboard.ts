@@ -29,6 +29,7 @@ import {
   ToolStat,
 } from '../types';
 import { unavailableMessage } from './useUsageDetails';
+import { focusWhenMounted } from '../utils/focusWhenMounted';
 
 export interface EntitySelection {
   kind: EntityKind;
@@ -130,6 +131,17 @@ export function useEntityDashboard({
       });
   }, [currentTimezone, customRange, dataScope, entityRetryNonce, entitySelection, range]);
 
+  /** 作废在途读取，已显示的看板不动。 */
+  const invalidateEntity = useCallback(() => invalidateRequest(entityRequestId), []);
+
+  /** 云端身份变了：关掉实体看板并清掉它的数据。 */
+  const resetEntity = useCallback(() => {
+    invalidateEntity();
+    setEntitySelection(null);
+    setEntityDashboard(null);
+    setEntityError(null);
+  }, [invalidateEntity]);
+
   const openEntity = useCallback((kind: EntityKind, name: string, tool?: string, machine?: string) => {
     const cloudEntitySupported = hasCloudCapability(stats, 'entityDashboard');
     if (dataScope === 'cloud' && !cloudEntitySupported) {
@@ -183,21 +195,7 @@ export function useEntityDashboard({
     // changes, so the browser would otherwise fall back to BODY. Keep the
     // destination discoverable for keyboard and screen-reader users even
     // while the lazy details surface is still mounting.
-    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-      let attempts = 0;
-      const focusDetailsHeading = () => {
-        const heading = document.getElementById('details-page-title');
-        if (heading instanceof HTMLElement) {
-          heading.focus({ preventScroll: true });
-          return;
-        }
-        if (attempts < 60) {
-          attempts += 1;
-          window.requestAnimationFrame(focusDetailsHeading);
-        }
-      };
-      window.requestAnimationFrame(focusDetailsHeading);
-    }
+    focusWhenMounted('details-page-title');
   }, [changeTab, entitySelection, setDetailFilters]);
 
   const openNestedEntity = useCallback((kind: EntityKind, name: string, tool?: string) => {
@@ -222,13 +220,11 @@ export function useEntityDashboard({
     entitySelection,
     setEntitySelection,
     entityDashboard,
-    setEntityDashboard,
     entityLoading,
     entityError,
-    setEntityError,
-    entityRetryNonce,
     setEntityRetryNonce,
-    entityRequestId,
+    invalidateEntity,
+    resetEntity,
     openEntity,
     openToolEntity,
     openModelEntity,

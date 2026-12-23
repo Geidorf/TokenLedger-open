@@ -2,16 +2,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TOKEN_LEDGER_PATH, TOKEN_LEDGER_STROKE_WIDTH } from '../assets/brand/tokenLedgerGeometry';
 import type { StatsData } from '../types';
 import {
-  SHARE_BACKGROUND_ASSETS,
   SHARE_CARD_HEIGHT,
   SHARE_CARD_WIDTH,
   SHARE_FONT_FAMILIES,
   SHARE_FONT_LOAD_SPECS,
   SHARE_FOOTER_ANCHORS,
-  SHARE_HERO_RENDERING,
   SHARE_LAYOUTS,
   shareLayoutText,
-  SHARE_TEXT_BOXES,
   SHARE_TYPOGRAPHY,
   buildShareCardScene,
   copyShareCardToClipboard,
@@ -201,7 +198,6 @@ describe('shareCardRenderer scene contract', () => {
     };
     const summary = buildShareCardScene({ stats: combinedOnly, range: 'week', scope: 'local', layout: 'scorecard' }).summary;
     expect(summary.cachedTokens).toBe(1_200_000);
-    expect(summary.cacheReusePercent).toBeNull();
     expect(summary.cacheNetSavedUsd).toBeNull();
   });
 
@@ -220,26 +216,16 @@ describe('shareCardRenderer scene contract', () => {
     });
   });
 
-  it('沿用随包授权字体，并登记唯一无字液态底图', () => {
+  it('沿用随包授权字体', () => {
     expect(new Set(Object.values(SHARE_FONT_FAMILIES)).size).toBe(5);
     expect(Object.values(SHARE_FONT_FAMILIES).every((family) => family.includes('TokenLedger Share'))).toBe(true);
     expect(SHARE_FONT_FAMILIES.number).toContain('Noto Sans CJK SC');
     expect(SHARE_FONT_FAMILIES.receiptPixel).toContain('sans-serif');
     expect(SHARE_FONT_LOAD_SPECS).toHaveLength(8);
-    expect(SHARE_BACKGROUND_ASSETS).toHaveLength(1);
-    expect(SHARE_BACKGROUND_ASSETS[0].key).toBe('liquid-archive');
-    expect(SHARE_BACKGROUND_ASSETS[0].url).toMatch(/liquid-archive\.png$/);
     expect(SHARE_TYPOGRAPHY.signal.hero.family).toBe(SHARE_FONT_FAMILIES.receiptPixel);
-    expect(SHARE_HERO_RENDERING.signal).toBe('uniform-fit');
   });
 
-  it('设计框、footer 与主字号留在画布内并保留传播级层次', () => {
-    Object.values(SHARE_TEXT_BOXES).flatMap((roles) => Object.values(roles)).forEach(([x, y, width, height]) => {
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(x + width).toBeLessThanOrEqual(SHARE_CARD_WIDTH);
-      expect(y + height).toBeLessThanOrEqual(SHARE_CARD_HEIGHT);
-    });
+  it('footer 与主字号留在画布内并保留传播级层次', () => {
     expect(SHARE_TYPOGRAPHY.scorecard.hero.size).toBeGreaterThanOrEqual(340);
     expect(SHARE_TYPOGRAPHY.receipt.hero.size).toBeGreaterThanOrEqual(380);
     expect(SHARE_TYPOGRAPHY.signal.hero.size).toBeGreaterThanOrEqual(280);

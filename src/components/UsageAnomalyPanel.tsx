@@ -193,4 +193,3 @@ function UsageAnomalyPanelComponent({ onSelectDate }: UsageAnomalyPanelProps) {
 }
 
 export const UsageAnomalyPanel = memo(UsageAnomalyPanelComponent);
-export default UsageAnomalyPanel;

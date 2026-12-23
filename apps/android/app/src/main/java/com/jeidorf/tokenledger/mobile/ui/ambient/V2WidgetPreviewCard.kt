@@ -90,7 +90,6 @@ import com.jeidorf.tokenledger.mobile.widget.WidgetThresholdBand
 import com.jeidorf.tokenledger.mobile.widget.widgetAvailabilityBand
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel

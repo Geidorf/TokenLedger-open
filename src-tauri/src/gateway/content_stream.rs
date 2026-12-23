@@ -5,37 +5,11 @@
 //! state and whole-body privacy handling independently understandable.
 
 use super::content_sanitize::sanitize_argument;
+use super::protocol::Endpoint;
 use serde_json::{json, Map, Value};
 
-/// 上游 SSE 的资源边界：单行不超过 1MiB、单事件不超过 2MiB。
-///
-/// 这是**网关对上游的统一口径**，不是某个解析器自己的决定（ADR-ARCH-500）：
-/// `ledger::SseLines`（转发主路径，超限返回 Err）与 `content_capture`（内容采样旁路，
-/// 超限丢弃该行/事件并标记 truncated）用同一组上限，但失败策略有意不同。
-/// 上限若各写一份，漂开时两条路径会对同一个上游给出不同结论。
-pub(crate) const MAX_SSE_LINE_BYTES: usize = 1024 * 1024;
-pub(crate) const MAX_SSE_EVENT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_TOOL_CALLS: usize = 128;
 const MAX_IDENTIFIER_BYTES: usize = 256;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Protocol {
-    Chat,
-    Responses,
-    Messages,
-    Gemini,
-}
-
-impl Protocol {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Chat => "chat",
-            Self::Responses => "responses",
-            Self::Messages => "messages",
-            Self::Gemini => "gemini",
-        }
-    }
-}
 
 #[derive(Clone, Default)]
 pub(super) struct ToolCall {
@@ -50,7 +24,7 @@ pub(super) struct ToolCall {
 
 #[derive(Default)]
 pub(super) struct StreamAccumulator {
-    pub(super) protocol: Option<Protocol>,
+    pub(super) protocol: Option<Endpoint>,
     pub(super) text: String,
     pub(super) reasoning: String,
     pub(super) tool_calls: Vec<ToolCall>,
@@ -249,10 +223,10 @@ impl StreamAccumulator {
             self.protocol = Some(protocol);
         }
         match protocol {
-            Some(Protocol::Chat) => self.handle_chat(&value, max_bytes),
-            Some(Protocol::Responses) => self.handle_responses(&value, max_bytes),
-            Some(Protocol::Messages) => self.handle_messages(&value, max_bytes),
-            Some(Protocol::Gemini) => self.handle_gemini(&value, max_bytes),
+            Some(Endpoint::Chat) => self.handle_chat(&value, max_bytes),
+            Some(Endpoint::Responses) => self.handle_responses(&value, max_bytes),
+            Some(Endpoint::Messages) => self.handle_messages(&value, max_bytes),
+            Some(Endpoint::Gemini) => self.handle_gemini(&value, max_bytes),
             None => {}
         }
     }
@@ -643,7 +617,7 @@ enum IdentifierField {
 }
 
 pub(super) fn render_stream(
-    protocol: Option<Protocol>,
+    protocol: Option<Endpoint>,
     text: &str,
     reasoning: &str,
     calls: &[ToolCall],
@@ -737,7 +711,7 @@ pub(super) fn render_stream(
 }
 
 fn stream_value(
-    protocol: Option<Protocol>,
+    protocol: Option<Endpoint>,
     text: &str,
     reasoning: &str,
     calls: &[ToolCall],
@@ -746,7 +720,7 @@ fn stream_value(
     let mut value = Map::new();
     value.insert(
         "protocol".to_string(),
-        json!(protocol.map_or("unknown", Protocol::as_str)),
+        json!(protocol.map_or("unknown", Endpoint::as_str)),
     );
     value.insert("text".to_string(), json!(text));
     value.insert("reasoning".to_string(), json!(reasoning));
@@ -782,18 +756,18 @@ fn stream_value(
     Value::Object(value)
 }
 
-fn detect_protocol(value: &Value) -> Option<Protocol> {
+fn detect_protocol(value: &Value) -> Option<Endpoint> {
     if value.get("choices").and_then(Value::as_array).is_some() {
-        return Some(Protocol::Chat);
+        return Some(Endpoint::Chat);
     }
     if value.get("candidates").and_then(Value::as_array).is_some()
         || value.get("promptFeedback").is_some()
     {
-        return Some(Protocol::Gemini);
+        return Some(Endpoint::Gemini);
     }
     let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
     if kind.starts_with("response.") || value.get("response").is_some() {
-        return Some(Protocol::Responses);
+        return Some(Endpoint::Responses);
     }
     if matches!(
         kind,
@@ -804,7 +778,7 @@ fn detect_protocol(value: &Value) -> Option<Protocol> {
             | "content_block_delta"
             | "content_block_stop"
     ) {
-        return Some(Protocol::Messages);
+        return Some(Endpoint::Messages);
     }
     None
 }

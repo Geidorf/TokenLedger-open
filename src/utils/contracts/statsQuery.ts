@@ -743,6 +743,14 @@ export function hasCloudCapability(
   return stats?.meta?.contractVersion === 2 && stats.meta.capabilities?.[capability] === true;
 }
 
+/**
+ * 本机明细的翻页游标已作废（跨过零点、改了一天的起始时刻等），只能从第一页重读。
+ * 认的是 `usage/details.rs` 的原文；云端只回 HTTP 状态码，认不出，它的游标也不随时间窗失效。
+ */
+export function isDeadDetailCursor(cause: unknown): boolean {
+  return (cause instanceof Error ? cause.message : String(cause ?? '')).includes('detail cursor ');
+}
+
 export function mergeUsageDetails(
   previous: UsageDetailsResponse | null,
   next: UsageDetailsResponse,

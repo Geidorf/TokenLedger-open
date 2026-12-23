@@ -62,14 +62,13 @@ import com.jeidorf.tokenledger.mobile.MonthPanelDay
 import com.jeidorf.tokenledger.mobile.ProvideLedgerPalette
 import com.jeidorf.tokenledger.mobile.RangeKey
 import com.jeidorf.tokenledger.mobile.StatsData
-import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
 import com.jeidorf.tokenledger.mobile.buildInsightCalendarAxis
 import com.jeidorf.tokenledger.mobile.dayAccessibilityLabel
-import com.jeidorf.tokenledger.mobile.monthPanelDayLabelColor
 import com.jeidorf.tokenledger.mobile.monthPanelDays
 import com.jeidorf.tokenledger.mobile.safeTokenAdd
 import com.jeidorf.tokenledger.mobile.ui.charts.V2HeatmapScaleLegend
 import com.jeidorf.tokenledger.mobile.ui.charts.drawUnknownHatchCell
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
@@ -410,7 +409,7 @@ internal fun V2InsightCalendarPreviewContent(
     initialMetric: HeatmapMetric = HeatmapMetric.Tokens
 ) {
     val palette = remember(appearance) { v2Palette(appearance) }
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             Box(Modifier.fillMaxSize().background(palette.background).padding(14.dp)) {
                 V2InsightCalendarCard(
@@ -451,7 +450,7 @@ internal fun V2SingleDayDialogPreviewContent(
             selectableEnd = end
         )
     }
-    TokenLedgerTheme(appearance) {
+    LedgerMaterialTheme(appearance) {
         ProvideLedgerPalette(appearance) {
             Box(Modifier.fillMaxSize().background(palette.background)) {
                 V2SingleDayDialog(palette, axis, initialSelectedDate, onDismiss = {}, onSelect = {})

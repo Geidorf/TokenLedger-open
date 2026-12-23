@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsData, UsageComparison } from '../types';
 import { generateVisualDigestHtml, resolveEffectiveCustomRange } from './reportExport';
+import { setLangPreference } from '../i18n';
 import { isCloudComparisonBaselineUnverified } from './comparisonBaseline';
 
 /**
@@ -75,6 +76,11 @@ describe('generateVisualDigestHtml', () => {
     } as unknown as StatsData;
 
     expect(() => report(stats)).toThrow('summary.inputTokens');
+  });
+
+  it.each([null, Number.NaN, -1])('总费用未知（%s）时拒绝导出，不写出随界面语言变化的占位词', (totalCost) => {
+    const stats = { ...baseStats, summary: { ...baseStats.summary, totalCost } } as unknown as StatsData;
+    expect(() => report(stats)).toThrow('summary.totalCost');
   });
 
   it('转义名称，并为长名称提供响应式换行和排行条', () => {
@@ -615,6 +621,34 @@ describe('T10.253 离线简报交付边界', () => {
     expect(html).toContain('按 29 个完整日聚合的日均消耗峰值');
     expect(html).toContain('已完成基线中的 29 个时段，均未出现超过阈值的单桶突增');
     expect(html).not.toMatch(/趋势明细未提供|本期暂无消耗/);
+  });
+  it('界面切到英文不改变中文简报：期间、节奏、突增与不可得的费用', () => {
+    const day = (index: number) => `2026-09-${String(index + 1).padStart(2, '0')}`;
+    // 30 日是快照当天，仍在进行中：突增写成带说明的时段名。
+    const trends = Array.from({ length: 30 }, (_, index) => ({ date: day(index), codex: index === 29 ? 900 : 100 }));
+    const unknownCost = {
+      tools: { codex: { ...baseStats.tools.codex, cost: Number.NaN } },
+      models: { gpt: { ...baseStats.models.gpt, cost: null } },
+    } as unknown as Pick<StatsData, 'tools' | 'models'>;
+    const cases: Array<[StatsData, 'all' | 'month' | 'week' | 'year']> = [
+      [{ ...baseStats, ...unknownCost }, 'week'],
+      [{ ...monthStats, ...unknownCost, trends }, 'month'],
+      [{ ...monthStats, trends: trends.slice(-6) }, 'month'],
+      [{ ...monthStats, trends }, 'all'],
+      [monthStats, 'week'],
+      [monthStats, 'year'],
+    ];
+    const generate = ([stats, range]: (typeof cases)[number]) => generateVisualDigestHtml({
+      stats, range, scope: 'local', appVersion: 'test', generatedAt: '2026-09-30 10:00',
+    });
+    const chinese = cases.map(generate);
+    expect(chinese[1]).toMatch(/检出 1 个突增时段/);
+    try {
+      setLangPreference('en');
+      expect(cases.map(generate)).toEqual(chinese);
+    } finally {
+      setLangPreference('zh');
+    }
   });
   it('只有记录或缓存的非零汇总也不冒充全零，未知期间和年桶仍不生成节奏', () => {
     for (const summary of [

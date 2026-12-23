@@ -12,51 +12,14 @@
 
 use chrono::{DateTime, Utc};
 
-use super::antigravity::antigravity_error_code;
-use super::balance;
-use super::claude::{claude_error, claude_fallback_cli_error, claude_native_error_code};
 use super::codex_app_server::AppServerObservation;
-use super::codex_sessions::{valid_codex_reset_time, NormalizedEvent, NormalizedWindow};
+use super::codex_common::NormalizedWindow;
+use super::codex_sessions::{valid_codex_reset_time, NormalizedEvent};
 use super::types::{
     QuotaAction, QuotaActionKind, QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope,
     QuotaSource, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
 };
-use super::{
-    format_timestamp, ANTIGRAVITY_PROVIDER_ID, CLAUDE_PROVIDER_ID, CODEX_PROVIDER_ID,
-    STALE_AFTER_SECONDS,
-};
-
-pub(super) fn stale_from_last_good(
-    last_good: &QuotaProviderEnvelope,
-    reason_code: &str,
-    fetched_at: DateTime<Utc>,
-) -> QuotaProviderEnvelope {
-    let mut envelope = last_good.clone();
-    let fetched_at = format_timestamp(fetched_at);
-    envelope.status = QuotaStatus::Stale;
-    envelope.reason_code = Some(reason_code.to_string());
-    envelope.action = if envelope.provider_id == CLAUDE_PROVIDER_ID {
-        if reason_code.starts_with("claude_native_") {
-            claude_native_error_code(reason_code).action
-        } else if reason_code.starts_with("claude_codexbar_") {
-            claude_fallback_cli_error(reason_code).action
-        } else {
-            claude_error(reason_code).action
-        }
-    } else if envelope.provider_id == ANTIGRAVITY_PROVIDER_ID {
-        antigravity_error_code(reason_code).action
-    } else if balance::is_balance_provider_id(&envelope.provider_id) {
-        None
-    } else {
-        codex_error(reason_code).action
-    };
-    for window in &mut envelope.windows {
-        window.status = QuotaWindowStatus::Stale;
-        window.fetched_at.clone_from(&fetched_at);
-        window.reason_code = Some(reason_code.to_string());
-    }
-    envelope
-}
+use super::{format_timestamp, CLAUDE_PROVIDER_ID, CODEX_PROVIDER_ID, STALE_AFTER_SECONDS};
 
 pub(super) fn codex_authorization_required() -> QuotaProviderEnvelope {
     QuotaProviderEnvelope {

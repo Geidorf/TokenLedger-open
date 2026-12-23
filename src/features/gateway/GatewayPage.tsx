@@ -229,5 +229,3 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
     </div>
   );
 }
-
-export default GatewayPage;

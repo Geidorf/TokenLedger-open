@@ -36,7 +36,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 
 @Composable

@@ -18,7 +18,6 @@
 //! upload: the launch backfill, failure retries and nudges from background syncs. A
 //! manual sync still uploads, and pending clears still run (they delete data).
 
-use crate::poisoned_lock;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -30,9 +29,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::app_paths::AppContext;
-use crate::commands::LocalStatsQuery;
 use crate::gateway::SecretStore;
+use crate::poisoned_lock;
 use crate::settings::AppSettings;
+use crate::usage::LocalStatsQuery;
 
 const TICK: Duration = Duration::from_secs(5);
 const SIGNED_OUT_RETRY: Duration = Duration::from_secs(30);
@@ -62,14 +62,12 @@ const MAX_LABEL_CHARS: usize = 128;
 const STATE_FILE: &str = "usage-dimensions-publish-v1.json";
 const SESSION_SECRET_ACCOUNT: &str = "usage-dimensions-session-key-v1";
 
+mod days;
 mod payload;
 
-// 对外契约：隐私规则（白名单、打码、哨兵值）可被命令层与契约测试直接引用。
-#[cfg(test)]
-pub(crate) use payload::hh_mm;
 pub(crate) use payload::{context_day, provider_day, session_day};
-#[allow(unused_imports)]
-pub use payload::{provider_bucket, session_key, OTHER_PROVIDER, PROVIDER_WHITELIST};
+#[cfg(test)]
+pub(crate) use payload::{hh_mm, provider_bucket, session_key, OTHER_PROVIDER};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Dimension {
@@ -202,9 +200,7 @@ fn set_status_for(mask: Mask, update: impl Fn(&mut DimensionStatus)) {
 pub fn usage_dimensions_publish_status(
     window: tauri::WebviewWindow,
 ) -> Result<UsageDimensionsStatus, String> {
-    if window.label() != "main" {
-        return Err("用量维度同步状态只允许主窗口读取。".to_string());
-    }
+    crate::app_windows::require_main(window.label(), "用量维度同步状态只允许主窗口读取。")?;
     Ok(poisoned_lock::lock(status_cell()).clone())
 }
 
@@ -384,11 +380,7 @@ pub fn due_dates(
 
 fn day_fingerprint(day: &DayParts) -> String {
     let bytes = serde_json::to_vec(&day.entries).expect("JSON usage aggregates are serializable");
-    ring::digest::digest(&ring::digest::SHA256, &bytes)
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::sha256_hex(&bytes)
 }
 
 // ---------------------------------------------------------------------------
@@ -413,8 +405,7 @@ pub fn load_or_create_session_secret(store: &dyn SecretStore) -> Result<[u8; 32]
     }
     let mut secret = [0u8; 32];
     getrandom::fill(&mut secret).map_err(|error| format!("生成会话密钥失败：{error}"))?;
-    let hex: String = secret.iter().map(|byte| format!("{byte:02x}")).collect();
-    store.set(SESSION_SECRET_ACCOUNT, &hex)?;
+    store.set(SESSION_SECRET_ACCOUNT, &crate::stable_hash::hex(&secret))?;
     Ok(secret)
 }
 
@@ -491,8 +482,8 @@ async fn call_rpc(
     function: &str,
     body: Value,
     still_wanted: &(dyn Fn() -> bool + Send + Sync),
-) -> Result<RpcReply<crate::commands::CloudSessionUseLease>, RpcError> {
-    let (config, lease) = crate::commands::acquire_current_cloud_session(app)
+) -> Result<RpcReply<crate::cloud_session::CloudSessionUseLease>, RpcError> {
+    let (config, lease) = crate::cloud_session::acquire_current_cloud_session(app)
         .await
         .map_err(|_| RpcError::Failed("读取云端会话失败".to_string()))?;
     let session = config
@@ -500,9 +491,7 @@ async fn call_rpc(
         .as_ref()
         .filter(|session| session.user_id == expected_user)
         .ok_or(RpcError::AccountChanged)?;
-    let client = reqwest::Client::builder()
-        .timeout(RPC_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
+    let client = crate::cloud_session::cloud_client_builder(RPC_TIMEOUT)
         .build()
         .map_err(|_| RpcError::Failed("创建云端连接失败".to_string()))?;
     lease
@@ -511,17 +500,17 @@ async fn call_rpc(
     if !still_wanted() {
         return Err(RpcError::Cancelled);
     }
-    let response = client
-        .post(format!(
-            "{}/rest/v1/rpc/{function}",
-            config.supabase_url.trim_end_matches('/')
-        ))
-        .header("apikey", &config.supabase_key)
-        .bearer_auth(&session.access_token)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|_| RpcError::Failed("连接云端失败".to_string()))?;
+    let response = crate::cloud_session::rpc_request(
+        &client,
+        &config.supabase_url,
+        &config.supabase_key,
+        &session.access_token,
+        function,
+        &body,
+    )
+    .send()
+    .await
+    .map_err(|_| RpcError::Failed("连接云端失败".to_string()))?;
     let status = response.status().as_u16();
     let bytes = crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await?;
     lease
@@ -630,7 +619,7 @@ fn parse_marker_owners(text: &str) -> Result<BTreeSet<String>, String> {
 }
 
 impl PublishIo for AppIo {
-    type Fence = crate::commands::CloudSessionUseLease;
+    type Fence = crate::cloud_session::CloudSessionUseLease;
 
     fn commit(
         &self,
@@ -662,13 +651,7 @@ impl PublishIo for AppIo {
     }
 
     fn stored_user(&self) -> Option<String> {
-        let config = crate::commands::load_cloud_config_file(&self.app).ok()?;
-        Some(
-            config
-                .session
-                .map(|session| session.user_id)
-                .unwrap_or_default(),
-        )
+        crate::cloud_rpc::stored_user(&self.app)
     }
 
     fn owners(&self, dimension: Dimension) -> Result<BTreeSet<String>, String> {
@@ -757,7 +740,7 @@ impl PublishIo for AppIo {
         let app = self.app.clone();
         let query = stats_query(&self.machine, oldest, newest);
         let days = tauri::async_runtime::spawn_blocking(move || {
-            crate::commands::local_usage_dimension_days(
+            crate::usage_dimensions_publish::days::local_usage_dimension_days(
                 &app,
                 query,
                 mask.has(Dimension::Providers) || mask.has(Dimension::Context),

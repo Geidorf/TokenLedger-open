@@ -22,7 +22,7 @@
   background: var(--color-bg-scrim);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  animation: tl-enter-fade var(--motion-base) var(--ease-out-quart) backwards;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 .share-modal-surface {
@@ -149,7 +149,7 @@
   max-height: 100%;
   width: auto;
   height: auto;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
   object-fit: contain;
 }
@@ -200,7 +200,7 @@
 }
 
 .share-layout-btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale-card));
 }
 
 .share-layout-btn:hover {
@@ -222,7 +222,7 @@
   flex: 0 0 auto;
   width: 28px;
   height: 42px;
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-subtle);
   color: var(--color-text-muted);
@@ -514,7 +514,7 @@
   .share-layout-index {
     width: 24px;
     height: 36px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
   }
 
   .share-layout-copy {
@@ -558,7 +558,7 @@
    with the same selection language as the settings directory. */
 .share-modal-surface {
   border-color: var(--color-border);
-  border-radius: 14px;
+  border-radius: var(--radius-modal);
 }
 
 .share-modal-surface .share-modal-header {
@@ -603,7 +603,7 @@
 
 .share-modal-surface .share-modal-preview-wrapper {
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--shell-track);
 }
 
@@ -628,9 +628,8 @@
   min-height: 48px;
   padding: 6px 10px;
   border-color: var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-bg-panel);
-  transition: border-color var(--motion-hover) var(--easing-standard), background-color var(--motion-hover) var(--easing-standard);
 }
 
 .share-modal-surface .share-layout-btn:hover {
@@ -655,7 +654,7 @@
   min-height: 44px;
   padding: 6px 12px;
   border-color: var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-bg-panel);
 }
 
@@ -671,7 +670,7 @@
 .share-modal-surface .share-modal-tip {
   padding: 8px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--shell-track);
   font-size: 12px;
 }

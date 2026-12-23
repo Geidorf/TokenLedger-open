@@ -9,12 +9,6 @@ import { type QuotaSourceCardState, type QuotaSourceCardView } from '../../utils
 import { quotaLevel } from '../../utils/quotaOverview';
 import { QuotaSourceStatusShell } from './QuotaSourceStatusShell';
 
-const QUOTA_SOURCE_INSTALL_URLS: Record<string, string> = {
-  'openai-codex-local': 'https://developers.openai.com/codex/cli',
-  'anthropic-claude-consumer': 'https://docs.anthropic.com/en/docs/claude-code/setup',
-  'google-antigravity-consumer': 'https://antigravity.google/download',
-};
-
 const SOURCE_STATE_TONES: Record<QuotaSourceCardState, 'pending' | 'waiting' | 'ready' | 'blocked'> = {
   'not-installed': 'pending',
   'needs-authorization': 'waiting',
@@ -23,18 +17,13 @@ const SOURCE_STATE_TONES: Record<QuotaSourceCardState, 'pending' | 'waiting' | '
   'read-failed': 'blocked',
 };
 
-export function QuotaSourceStatus({ providerId, name, view, readLabel, readBusyLabel, readBusy, readDisabled, onRead }: {
-  providerId: string;
+export function QuotaSourceStatus({ name, view, installUrl, read }: {
   name: string;
   view: QuotaSourceCardView;
-  readLabel: string;
-  readBusyLabel: string;
-  readBusy: boolean;
-  readDisabled: boolean;
-  /** 来源不支持手动读取时不传，卡上就不出现读取按钮。 */
-  onRead?: () => void;
+  installUrl?: string;
+  /** 来源当前不能手动读取时不传，卡上就不出现读取按钮。 */
+  read?: { label: string; busyLabel: string; busy: boolean; disabled: boolean; onRead: () => void };
 }) {
-  const installUrl = QUOTA_SOURCE_INSTALL_URLS[providerId];
   return (
     <QuotaSourceStatusShell
       state={view.state}
@@ -51,18 +40,18 @@ export function QuotaSourceStatus({ providerId, name, view, readLabel, readBusyL
               {t('qs.installGuide')}
             </a>
           )}
-          {view.action === 'read' && onRead && (
+          {view.action === 'read' && read && (
             <button
               className="secondary-inline"
               type="button"
-              disabled={readDisabled}
-              aria-label={readBusy ? readBusyLabel : readLabel}
-              aria-busy={readBusy || undefined}
-              title={readBusy ? readBusyLabel : readLabel}
-              onClick={onRead}
+              disabled={read.disabled}
+              aria-label={read.busy ? read.busyLabel : read.label}
+              aria-busy={read.busy || undefined}
+              title={read.busy ? read.busyLabel : read.label}
+              onClick={read.onRead}
             >
-              {readBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {readBusy ? t('qs.reading') : t('qs.readNow')}
+              {read.busy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+              {read.busy ? t('qs.reading') : t('qs.readNow')}
             </button>
           )}
         </>

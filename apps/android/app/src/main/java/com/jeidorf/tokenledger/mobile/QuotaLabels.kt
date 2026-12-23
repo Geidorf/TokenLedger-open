@@ -321,7 +321,3 @@ internal fun QuotaWindowSnapshot.stableWindowKind(): String = windowId
     .substringAfterLast(':')
     .removePrefix("${LEGACY_BRIDGE_WIRE_PREFIX}-")
     .lowercase(Locale.ROOT)
-
-
-internal fun renderQuotaDuration(minutes: Int, res: Resources): String = quotaDurationSemantic(minutes).renderFull(res)
-

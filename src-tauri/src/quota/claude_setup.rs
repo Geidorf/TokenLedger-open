@@ -18,11 +18,15 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::gateway::{atomic_write, line_diff, version, AgentBackupView};
+use super::claude::process_claude_statusline_input;
+use super::local_providers::clear_disabled_provider_data;
+use super::MAX_CLAUDE_INPUT_BYTES;
+use crate::app_paths::AppContext;
+use crate::gateway::config_file::{atomic_write, line_diff, read_file, version, MAX_CONFIG_BYTES};
+use crate::gateway::AgentBackupView;
 
 pub const HELPER_FLAG: &str = "--claude-statusline";
 const STATUS_LINE_KEY: &str = "statusLine";
-const MAX_SETTINGS_BYTES: usize = 256 * 1024;
 const MAX_MANIFEST_BYTES: usize = 16 * 1024;
 const BACKUP_DIR: &str = "quota-claude-backup-v1";
 const BACKUP_FILE: &str = "settings.json.bak";
@@ -110,25 +114,6 @@ fn points_to_helper(status_line: &Value) -> bool {
         .is_some_and(is_helper_command)
 }
 
-fn read_settings(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("读取 Claude Code 配置失败：{error}")),
-    };
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err("Claude Code 配置是符号链接或不是普通文件，为安全起见不改动。".to_string());
-    }
-    if metadata.len() > MAX_SETTINGS_BYTES as u64 {
-        return Err("Claude Code 配置超过 256KB，为安全起见不改动。".to_string());
-    }
-    let bytes = fs::read(path).map_err(|error| format!("读取 Claude Code 配置失败：{error}"))?;
-    if bytes.len() > MAX_SETTINGS_BYTES {
-        return Err("Claude Code 配置超过 256KB，为安全起见不改动。".to_string());
-    }
-    Ok(Some(bytes))
-}
-
 fn parse_settings(bytes: &[u8]) -> Result<Map<String, Value>, String> {
     let text =
         std::str::from_utf8(bytes).map_err(|_| "Claude Code 配置不是 UTF-8 文本。".to_string())?;
@@ -172,7 +157,7 @@ fn render_status_line(existing: Option<&Value>, command: &str) -> Result<Value, 
 }
 
 fn plan(settings: &Path, command: &str) -> Result<Plan, String> {
-    let raw = read_settings(settings)?;
+    let raw = read_file(settings, "Claude Code")?;
     let mut doc = match raw.as_deref() {
         Some(bytes) => parse_settings(bytes)?,
         None => Map::new(),
@@ -188,7 +173,7 @@ fn plan(settings: &Path, command: &str) -> Result<Plan, String> {
         .is_some_and(|value| !points_to_helper(value));
     doc.insert(STATUS_LINE_KEY.to_string(), next.clone());
     let rendered = serialize(&doc);
-    if rendered.len() > MAX_SETTINGS_BYTES {
+    if rendered.len() > MAX_CONFIG_BYTES {
         return Err("写入后的 Claude Code 配置超过 256KB，未做改动。".to_string());
     }
     Ok(Plan {
@@ -252,7 +237,7 @@ pub fn preview(
 
 fn unchanged_since(path: &Path, expected: String) -> impl FnOnce() -> Result<(), String> + '_ {
     move || {
-        if version(read_settings(path)?.as_deref()) == expected {
+        if version(read_file(path, "Claude Code")?.as_deref()) == expected {
             Ok(())
         } else {
             Err(CHANGED_DURING_WRITE.to_string())
@@ -408,7 +393,7 @@ fn status_line_is_ours(raw: Option<&[u8]>) -> bool {
 
 pub fn backup(settings: &Path, app_data_dir: &Path) -> Option<AgentBackupView> {
     let manifest = load_manifest(app_data_dir, settings)?;
-    let raw = read_settings(settings).ok()?;
+    let raw = read_file(settings, "Claude Code").ok()?;
     Some(AgentBackupView {
         restorable_without_force: status_line_is_ours(raw.as_deref()),
         original_existed: manifest.original_existed,
@@ -424,7 +409,7 @@ pub fn restore(
     let _lock = setup_lock();
     let manifest = load_manifest(app_data_dir, settings)
         .ok_or_else(|| "没有可恢复的 Claude Code 配置备份。".to_string())?;
-    let raw = read_settings(settings)?;
+    let raw = read_file(settings, "Claude Code")?;
     let current = version(raw.as_deref());
     if !status_line_is_ours(raw.as_deref()) && !force {
         return Err(RESTORE_NEEDS_FORCE.to_string());
@@ -497,6 +482,159 @@ fn remove_settings(settings: &Path) -> Result<bool, String> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(format!("删除 Claude Code 配置失败：{error}")),
     }
+}
+
+/// 设置页「Claude 额度」卡片要的接入信息。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeQuotaSetup {
+    /// 完整的 `statusLine` 对象，可直接合并进设置文件。
+    settings_block: String,
+    /// 兼容旧界面的单行 `"command": …` 片段。
+    command_property: String,
+    /// Claude Code 设置文件的绝对路径；解析不出主目录时为空。
+    settings_path: String,
+    /// statusLine 是否已经指向本应用——没接上时界面要直说，而不是干等。
+    status_line_wired: bool,
+    /// TokenLedger 是否已经收到过至少一次快照。
+    snapshot_present: bool,
+    /// 内置 `/usage` 探针实际会依次尝试的 CLI。为空即本机找不到 Claude CLI。
+    cli_candidates: Vec<String>,
+    /// 一键接入留下的备份；为空即没有可恢复的写入。
+    backup: Option<AgentBackupView>,
+    /// 是否有原 status line 由 helper 继续执行。
+    chain_present: bool,
+}
+
+pub fn quota_setup(app_data_dir: &Path) -> Result<ClaudeQuotaSetup, String> {
+    let executable =
+        std::env::current_exe().map_err(|_| "Unable to resolve the TokenLedger executable.")?;
+    let settings_path = claude_settings_file_path();
+    Ok(ClaudeQuotaSetup {
+        settings_block: statusline_settings_block(&executable)?,
+        command_property: statusline_settings_command(&executable)?,
+        status_line_wired: settings_path.as_deref().is_some_and(statusline_is_wired),
+        backup: settings_path
+            .as_deref()
+            .and_then(|path| backup(path, app_data_dir)),
+        chain_present: chain_present(app_data_dir),
+        settings_path: settings_path
+            .map(|path| path.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        snapshot_present: app_data_dir.join(super::CLAUDE_STATUSLINE_FILE).is_file(),
+        cli_candidates: super::claude_cli_candidate_paths(),
+    })
+}
+
+/// 以下三个入口作用于「本机的 Claude Code 设置」与「当前运行的本应用」。
+pub fn preview_this_app() -> Result<ClaudeStatuslinePreview, String> {
+    preview(
+        &required_settings_path()?,
+        &this_app_helper_command()?,
+        dirs::home_dir().as_deref(),
+    )
+}
+
+pub fn apply_this_app(
+    app: &AppContext,
+    expected_version: &str,
+) -> Result<ClaudeStatuslineApplyResult, String> {
+    if !crate::settings::load_settings(app).quota_claude_statusline_enabled {
+        return Err("请先打开「读取 Claude 额度」，再一键接入。".to_string());
+    }
+    apply(
+        &required_settings_path()?,
+        app.app_data_dir(),
+        &this_app_helper_command()?,
+        expected_version,
+    )
+}
+
+pub fn restore_this_app(
+    app_data_dir: &Path,
+    force: bool,
+) -> Result<ClaudeStatuslineRestoreResult, String> {
+    restore(&required_settings_path()?, app_data_dir, force)
+}
+
+fn helper_command(executable: &Path) -> String {
+    #[cfg(windows)]
+    let quoted = format!("\"{}\"", executable.to_string_lossy().replace('%', "%%"));
+    #[cfg(not(windows))]
+    let quoted = format!(
+        "'{}'",
+        executable.to_string_lossy().replace('\'', "'\"'\"'")
+    );
+    format!("{quoted} {HELPER_FLAG}")
+}
+
+fn this_app_helper_command() -> Result<String, String> {
+    let executable =
+        std::env::current_exe().map_err(|_| "无法确定 TokenLedger 可执行文件路径。".to_string())?;
+    Ok(helper_command(&executable))
+}
+
+fn statusline_settings_command(executable: &Path) -> Result<String, String> {
+    let json_value = serde_json::to_string(&helper_command(executable))
+        .map_err(|_| "Unable to encode the Claude status-line command.".to_string())?;
+    Ok(format!("\"command\": {json_value}"))
+}
+
+/// 完整可粘贴的 `statusLine` 对象。
+///
+/// 此前设置页只给 `"command": …` 这一行**片段**，既没有外层 `statusLine` 对象也
+/// 没有 `"type"`，用户复制过去无法直接使用——这是「两个开关都开了却一直读不到
+/// 额度」的直接原因之一。
+fn statusline_settings_block(executable: &Path) -> Result<String, String> {
+    let shell_command = helper_command(executable);
+    let block = serde_json::json!({
+        "statusLine": { "type": "command", "command": shell_command }
+    });
+    serde_json::to_string_pretty(&block)
+        .map_err(|_| "Unable to encode the Claude status-line settings block.".to_string())
+}
+
+/// Claude Code 全局设置文件路径。两个平台都是 `~/.claude/settings.json`，但要把
+/// 真实展开后的绝对路径显示给用户，而不是让他自己猜 `~` 在哪。设置了
+/// `CLAUDE_CONFIG_DIR` 时以它为准（GUI 进程只能看到自己继承到的环境变量）。
+fn claude_settings_file_path() -> Option<PathBuf> {
+    claude_settings_path_from(std::env::var_os("CLAUDE_CONFIG_DIR"), dirs::home_dir())
+}
+
+pub fn claude_config_dir() -> Option<PathBuf> {
+    claude_settings_file_path().and_then(|path| path.parent().map(Path::to_path_buf))
+}
+
+fn required_settings_path() -> Result<PathBuf, String> {
+    claude_settings_file_path()
+        .ok_or_else(|| "找不到用户主目录，无法定位 Claude Code 配置。".to_string())
+}
+
+fn claude_settings_path_from(
+    config_dir: Option<std::ffi::OsString>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    if let Some(dir) = config_dir.filter(|dir| !dir.is_empty()) {
+        let text = dir.to_string_lossy();
+        let expanded = match (text.strip_prefix("~/"), home.as_ref()) {
+            (Some(rest), Some(home)) => Some(home.join(rest)),
+            _ => Some(PathBuf::from(&dir)).filter(|path| path.is_absolute()),
+        };
+        if let Some(dir) = expanded {
+            return Some(dir.join("settings.json"));
+        }
+    }
+    home.map(|home| home.join(".claude").join("settings.json"))
+}
+
+/// 读取 Claude Code 设置，判断 statusLine 是否已经指向本应用。
+///
+/// 只解析出一个布尔值，不保留、不回传文件里的任何其他内容。
+fn statusline_is_wired(path: &Path) -> bool {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .is_some_and(|value| value.get(STATUS_LINE_KEY).is_some_and(points_to_helper))
 }
 
 /// Hands the command to the platform shell the same way Claude Code does.
@@ -595,6 +733,62 @@ pub fn chained_output(command: &str, input: &[u8]) -> String {
     let text = String::from_utf8_lossy(&bytes);
     let text = text.strip_suffix('\n').unwrap_or(&text);
     text.strip_suffix('\r').unwrap_or(text).to_string()
+}
+
+/// Consume one Claude Code status-line JSON object, retain only the documented
+/// rate-limit fields, and atomically replace TokenLedger's normalized snapshot.
+/// The returned text is safe to print as the user's status line. When the
+/// one-click setup chained an original status line (U-106), that command gets
+/// the same stdin after the snapshot is recorded and its stdout is returned.
+pub fn run_claude_statusline_helper() -> Result<String, &'static str> {
+    let app = AppContext::new();
+    let mut input = Vec::new();
+    let read_ok = io::stdin()
+        .take((MAX_CHAIN_INPUT_BYTES + 1) as u64)
+        .read_to_end(&mut input)
+        .is_ok();
+    claude_statusline_output(app.app_data_dir(), &input, read_ok, |input| {
+        record_claude_statusline(&app, input)
+    })
+}
+
+pub(super) fn claude_statusline_output(
+    app_data_dir: &Path,
+    input: &[u8],
+    read_ok: bool,
+    record: impl FnOnce(&[u8]) -> Result<String, &'static str>,
+) -> Result<String, &'static str> {
+    let recorded = if read_ok {
+        record(input)
+    } else {
+        Err("claude_statusline_input_unavailable")
+    };
+    match chained_command(app_data_dir) {
+        Some(command) if read_ok && input.len() <= MAX_CHAIN_INPUT_BYTES => {
+            Ok(chained_output(&command, input))
+        }
+        Some(_) => Ok(String::new()),
+        None => recorded,
+    }
+}
+
+fn record_claude_statusline(app: &AppContext, input: &[u8]) -> Result<String, &'static str> {
+    let settings = crate::settings::load_settings(app);
+    if !settings.quota_claude_statusline_enabled {
+        clear_disabled_provider_data(app.app_data_dir(), &settings);
+        return Ok("Claude quota disabled".to_string());
+    }
+    if input.len() > MAX_CLAUDE_INPUT_BYTES {
+        return Err("claude_statusline_input_invalid");
+    }
+    let display = process_claude_statusline_input(input, app.app_data_dir(), chrono::Utc::now())
+        .map_err(|_| "claude_statusline_snapshot_not_updated")?;
+    let current = crate::settings::load_settings(app);
+    if !current.quota_claude_statusline_enabled {
+        clear_disabled_provider_data(app.app_data_dir(), &current);
+        return Ok("Claude quota disabled".to_string());
+    }
+    Ok(display)
 }
 
 #[cfg(test)]
@@ -1009,6 +1203,57 @@ mod tests {
                 CHAIN_OUTPUT_LIMIT,
             );
             assert_eq!(out, b"ok");
+        }
+    }
+
+    #[test]
+    fn claude_settings_path_honours_claude_config_dir() {
+        let home = PathBuf::from(if cfg!(windows) {
+            r"C:\Users\demo"
+        } else {
+            "/home/demo"
+        });
+        let custom = if cfg!(windows) {
+            r"D:\claude-alt"
+        } else {
+            "/opt/claude-alt"
+        };
+        assert_eq!(
+            claude_settings_path_from(Some(custom.into()), Some(home.clone())),
+            Some(PathBuf::from(custom).join("settings.json"))
+        );
+        assert_eq!(
+            claude_settings_path_from(Some("~/alt".into()), Some(home.clone())),
+            Some(home.join("alt").join("settings.json"))
+        );
+        for ignored in ["", "relative/dir"] {
+            assert_eq!(
+                claude_settings_path_from(Some(ignored.into()), Some(home.clone())),
+                Some(home.join(".claude").join("settings.json"))
+            );
+        }
+        assert_eq!(
+            claude_settings_path_from(None, Some(home.clone())),
+            Some(home.join(".claude").join("settings.json"))
+        );
+    }
+
+    #[test]
+    fn statusline_command_quotes_the_complete_executable_path() {
+        let path = if cfg!(windows) {
+            Path::new(r"C:\Program Files\TokenLedger\tokenledger.exe")
+        } else {
+            Path::new("/Applications/Token Ledger's.app/tokenledger")
+        };
+        let property = statusline_settings_command(path).expect("encode command property");
+        let object: Value = serde_json::from_str(&format!("{{{property}}}"))
+            .expect("command property is valid JSON");
+        let command = object["command"].as_str().expect("string command");
+        assert!(command.contains("--claude-statusline"));
+        if cfg!(windows) {
+            assert!(command.contains("TokenLedger"));
+        } else {
+            assert!(command.contains("Token Ledger"));
         }
     }
 }

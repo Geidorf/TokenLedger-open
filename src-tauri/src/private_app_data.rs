@@ -9,7 +9,8 @@
 //! 1. **路径安全**：只认 `app_data_dir` 下的普通文件；符号链接、硬链接（`nlink > 1`）、
 //!    读前读后身份不一致（`same_object_identity`）一律拒绝，防止被替换成指向别处的链接。
 //! 2. **有界读取**：超过上限按「读不到」处理，绝不做截断后解析——半个 JSON 比没有更危险。
-//! 3. **原子写**：写临时文件 + 原子替换，崩溃时要么旧内容要么新内容。
+//! 3. **原子写**：写临时文件 + 原子替换，崩溃时要么旧内容要么新内容。机密用
+//!    [`atomic_write_private`]（`0600`、拒绝链接）；普通状态文件用 [`write_atomic`]。
 
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Write};
@@ -120,47 +121,84 @@ pub(crate) fn create_private_temp_file(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
+/// 在 `target` 同目录新建一个名字唯一的临时文件；撞名（别的进程留下的）换个序号重试。
+fn create_sibling_temp(
+    target: &Path,
+    create: impl Fn(&Path) -> io::Result<File>,
+) -> io::Result<(PathBuf, File)> {
+    let name = target
+        .file_name()
+        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+    for _ in 0..8 {
+        let counter = ATOMIC_FILE_COUNTER.fetch_add(1, AtomicOrdering::Relaxed);
+        let mut temp_name = std::ffi::OsString::from(".");
+        temp_name.push(name);
+        temp_name.push(format!(".tmp.{}.{counter}", std::process::id()));
+        let temp = target.with_file_name(temp_name);
+        match create(&temp) {
+            Ok(file) => return Ok((temp, file)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+/// 原子写一个**普通**状态文件：权限按 umask，失败时旧文件原样保留、临时文件删掉。
+/// 目录须已存在。
+///
+/// 临时文件名唯一：固定名字会让两个同时进行的写互相截断，还会让只差扩展名的两个文件抢同一个
+/// 临时文件。
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_through_sibling(path, bytes, |temp| {
+        OpenOptions::new().write(true).create_new(true).open(temp)
+    })
+}
+
+/// 同 [`write_atomic`]，但文件只有当前用户可读写。用于放在用户自选目录里的机密文件：别人能写
+/// 的目录里，事先埋好的同名路径（比如符号链接）也绝不会被打开。
+pub(crate) fn write_atomic_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_through_sibling(path, bytes, create_private_temp_file)
+}
+
+fn write_through_sibling(
+    path: &Path,
+    bytes: &[u8],
+    create: impl Fn(&Path) -> io::Result<File>,
+) -> io::Result<()> {
+    let (temp, mut file) = create_sibling_temp(path, create)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    // Windows 不能改名一个还开着的文件。
+    drop(file);
+    let result = written.and_then(|()| rename_over(&temp, path));
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+
 pub(crate) fn atomic_write_private(
     app_data_dir: &Path,
     file_name: &str,
     bytes: &[u8],
 ) -> Result<(), SnapshotFailure> {
-    let (target, root) = secure_snapshot_path(app_data_dir, file_name, true)?;
+    let (target, _root) = secure_snapshot_path(app_data_dir, file_name, true)?;
     if let Ok(metadata) = fs::symlink_metadata(&target) {
         if metadata.file_type().is_symlink() || !metadata.is_file() {
             return Err(SnapshotFailure::Invalid);
         }
     }
 
-    let mut temp = None;
-    let mut file = None;
-    for _ in 0..8 {
-        let counter = ATOMIC_FILE_COUNTER.fetch_add(1, AtomicOrdering::Relaxed);
-        let candidate = root.join(format!(
-            ".{file_name}.tmp.{}.{}",
-            std::process::id(),
-            counter
-        ));
-        match create_private_temp_file(&candidate) {
-            Ok(opened) => {
-                temp = Some(candidate);
-                file = Some(opened);
-                break;
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(_) => return Err(SnapshotFailure::Invalid),
-        }
-    }
-    let temp = temp.ok_or(SnapshotFailure::Invalid)?;
+    let (temp, mut file) = create_sibling_temp(&target, create_private_temp_file)
+        .map_err(|_| SnapshotFailure::Invalid)?;
     let result = (|| {
-        let mut file = file.ok_or(SnapshotFailure::Invalid)?;
         file.write_all(bytes)
             .and_then(|_| file.sync_all())
             .map_err(|_| SnapshotFailure::Invalid)?;
         drop(file);
         atomic_replace(&temp, &target)?;
         #[cfg(unix)]
-        File::open(&root)
+        File::open(&_root)
             .and_then(|directory| directory.sync_all())
             .map_err(|_| SnapshotFailure::Invalid)?;
         Ok(())
@@ -228,13 +266,44 @@ pub(crate) fn remove_private_app_data_file_checked(
     }
 }
 
+/// 改名覆盖 `target`。
+///
+/// Windows 上 `fs::rename` 先走 POSIX 语义的改名，目标正被别人打开着读也能换；旧系统与部分
+/// 文件系统没有这种改名，会在读者还没关文件时被拒绝，所以短暂重试几次（合计约 15 毫秒）。
 #[cfg(not(windows))]
-pub(crate) fn atomic_replace(source: &Path, target: &Path) -> Result<(), SnapshotFailure> {
-    fs::rename(source, target).map_err(|_| SnapshotFailure::Invalid)
+fn rename_over(source: &Path, target: &Path) -> io::Result<()> {
+    fs::rename(source, target)
 }
 
 #[cfg(windows)]
+fn rename_over(source: &Path, target: &Path) -> io::Result<()> {
+    retry_briefly(|| fs::rename(source, target))
+}
+
+#[cfg(any(windows, test))]
+fn retry_briefly(mut attempt: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    for wait_millis in [1, 2, 4, 8] {
+        if attempt().is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(wait_millis));
+    }
+    attempt()
+}
+
+#[cfg(not(windows))]
 pub(crate) fn atomic_replace(source: &Path, target: &Path) -> Result<(), SnapshotFailure> {
+    rename_over(source, target).map_err(|_| SnapshotFailure::Invalid)
+}
+
+/// 先用带 `WRITE_THROUGH` 的 `MoveFileExW`：返回时改名已经落盘。但只要有人正打开目标文件，
+/// 它就直接拒绝，用户看到的是「设置没保存」，告警状态则悄悄丢掉这次更新。这时退到
+/// [`rename_over`]：宁可少一次落盘保证，也不丢这次写入。
+#[cfg(windows)]
+pub(crate) fn atomic_replace(
+    source_path: &Path,
+    target_path: &Path,
+) -> Result<(), SnapshotFailure> {
     use std::os::windows::ffi::OsStrExt;
 
     const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
@@ -244,12 +313,12 @@ pub(crate) fn atomic_replace(source: &Path, target: &Path) -> Result<(), Snapsho
         fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
     }
 
-    let source = source
+    let source = source_path
         .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect::<Vec<_>>();
-    let target = target
+    let target = target_path
         .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
@@ -261,9 +330,10 @@ pub(crate) fn atomic_replace(source: &Path, target: &Path) -> Result<(), Snapsho
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
         )
     };
-    (replaced != 0)
-        .then_some(())
-        .ok_or(SnapshotFailure::Invalid)
+    if replaced != 0 {
+        return Ok(());
+    }
+    rename_over(source_path, target_path).map_err(|_| SnapshotFailure::Invalid)
 }
 
 pub(crate) fn remove_persisted_snapshot(app_data_dir: &Path, file_name: &str) {
@@ -324,6 +394,148 @@ mod permission_tests {
             "create_new 不得覆盖已有文件"
         );
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod write_atomic_tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "tokenledger-write-atomic-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn overlapping_writers_never_leave_a_mixed_file() {
+        let dir = temp_dir("overlap");
+        // 两个文件只差扩展名：旧写法共用同一个 `.tmp`。
+        let paths = [dir.join("shared-v1.jsonl"), dir.join("shared-v1.json")];
+        std::thread::scope(|scope| {
+            for writer in 0..4_u8 {
+                let path = &paths[usize::from(writer % 2)];
+                scope.spawn(move || {
+                    for _ in 0..20 {
+                        write_atomic(path, &vec![b'a' + writer; 64 * 1024]).unwrap();
+                    }
+                });
+            }
+        });
+        for (index, path) in paths.iter().enumerate() {
+            let body = fs::read(path).unwrap();
+            assert_eq!(body.len(), 64 * 1024);
+            assert!(body.iter().all(|byte| *byte == body[0]));
+            assert_eq!(usize::from(body[0] - b'a') % 2, index);
+        }
+        assert_eq!(names(&dir), ["shared-v1.json", "shared-v1.jsonl"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_replace_keeps_the_old_entry_and_removes_the_temp() {
+        let dir = temp_dir("failure");
+        // 目标是非空目录，改名必然失败，而临时文件已经写好。
+        let target = dir.join("state.json");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("old"), b"old").unwrap();
+        assert!(write_atomic(&target, b"new").is_err());
+        assert_eq!(fs::read(target.join("old")).unwrap(), b"old");
+        assert_eq!(names(&dir), ["state.json"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_interrupted_write_never_reaches_the_target() {
+        let dir = temp_dir("interrupted");
+        // 临时文件建好了却写不进去：只读句柄拒绝写入，等同于写到一半磁盘已满。
+        let refuse_writes = |temp: &Path| {
+            File::create(temp)?;
+            File::open(temp)
+        };
+        let kept = dir.join("kept.json");
+        fs::write(&kept, b"old").unwrap();
+        assert!(write_through_sibling(&kept, b"new", refuse_writes).is_err());
+        assert_eq!(fs::read(&kept).unwrap(), b"old");
+        assert!(write_through_sibling(&dir.join("absent.json"), b"new", refuse_writes).is_err());
+        assert_eq!(names(&dir), ["kept.json"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_mode_follows_the_umask() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = temp_dir("mode");
+        let path = dir.join("state.json");
+        write_atomic(&path, b"{}").unwrap();
+        let plain = dir.join("plain");
+        fs::write(&plain, b"").unwrap();
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&path), mode(&plain));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_refused_replace_is_retried_and_the_last_error_is_kept() {
+        let calls = std::cell::Cell::new(0);
+        let refuse_until = |success_at: usize| {
+            calls.set(0);
+            retry_briefly(|| {
+                calls.set(calls.get() + 1);
+                if calls.get() == success_at {
+                    Ok(())
+                } else {
+                    Err(io::ErrorKind::PermissionDenied.into())
+                }
+            })
+        };
+        assert!(refuse_until(1).is_ok());
+        assert_eq!(calls.get(), 1);
+        assert!(refuse_until(5).is_ok());
+        assert_eq!(calls.get(), 5);
+        assert_eq!(
+            refuse_until(6).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(calls.get(), 5);
+    }
+
+    /// 别的进程正开着设置文件读，保存也必须成功；读者手里的旧内容不受影响。
+    /// 这条在 Windows 上才有意义：那里 `MoveFileExW` 会直接拒绝。
+    #[test]
+    fn an_open_reader_never_loses_a_private_or_plain_write() {
+        let dir = temp_dir("open-reader");
+        for private in [true, false] {
+            let path = dir.join("settings.json");
+            fs::write(&path, b"old").unwrap();
+            let mut reader = File::open(&path).unwrap();
+            if private {
+                atomic_write_private(&dir, "settings.json", b"new").unwrap();
+            } else {
+                write_atomic(&path, b"new").unwrap();
+            }
+            assert_eq!(fs::read(&path).unwrap(), b"new");
+            let mut held = Vec::new();
+            reader.read_to_end(&mut held).unwrap();
+            assert_eq!(held, b"old");
+        }
+        assert_eq!(names(&dir), ["settings.json"]);
         let _ = fs::remove_dir_all(&dir);
     }
 }

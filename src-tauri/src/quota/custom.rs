@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
 use reqwest::Url;
@@ -19,13 +19,9 @@ use sha2::{Digest, Sha256};
 use crate::app_paths::AppContext;
 use crate::settings::{self, CustomQuotaEndpointConfig};
 
-// `custom_response` 是从本模块切出的「解析别人接口」那一半；外部按 `custom::*` 取用，
-// 所以在这里再导出一次，保持模块表面不变。
-pub(crate) use super::custom_response::*;
-
+use super::provider_ids::{config_id_from_provider_id, valid_config_id, CUSTOM_PROVIDER_PREFIX};
 use super::{remove_persisted_snapshot, QuotaCapability, QuotaProviderEnvelope, QuotaStatus};
 
-pub(crate) const PROVIDER_PREFIX: &str = "company-openapi-";
 pub(super) const KEYRING_SERVICE: &str = "com.jeidorf.tokenledger.custom-quota";
 pub(super) const KEYRING_ACCOUNT_PREFIX: &str = "api-key:";
 pub(super) const BOUND_KEY_PREFIX: &str = "tokenledger-custom-quota-key:v1:";
@@ -35,9 +31,6 @@ pub(super) const MAX_ENDPOINTS: usize = 5;
 pub(super) const MAX_DISPLAY_NAME_BYTES: usize = 80;
 pub(super) const MAX_URL_BYTES: usize = 2_048;
 pub(super) const MAX_API_KEY_BYTES: usize = 8 * 1_024;
-pub(super) const MAX_RESPONSE_BYTES: usize = 256 * 1_024;
-pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
-pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) const STALE_AFTER_SECONDS: u64 = 5 * 60;
 pub(super) static KEYRING_READ_FAILURES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 pub(super) static ENDPOINT_MUTATIONS: OnceLock<Mutex<()>> = OnceLock::new();
@@ -99,19 +92,7 @@ pub(super) fn default_enabled() -> bool {
 }
 
 pub(crate) fn provider_id(config_id: &str) -> String {
-    format!("{PROVIDER_PREFIX}{config_id}")
-}
-
-pub(crate) fn config_id_from_provider_id(value: &str) -> Option<&str> {
-    let id = value.strip_prefix(PROVIDER_PREFIX)?;
-    valid_config_id(id).then_some(id)
-}
-
-pub(super) fn valid_config_id(value: &str) -> bool {
-    (8..=32).contains(&value.len())
-        && value
-            .chars()
-            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit())
+    format!("{CUSTOM_PROVIDER_PREFIX}{config_id}")
 }
 
 pub(super) fn generate_config_id(name: &str, url: &str) -> String {
@@ -126,11 +107,7 @@ pub(super) fn generate_config_id(name: &str, url: &str) -> String {
     hasher.update([0]);
     hasher.update(now.to_le_bytes());
     hasher.update(std::process::id().to_le_bytes());
-    let digest = hasher.finalize();
-    digest[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::hex(&hasher.finalize()[..12])
 }
 
 pub(super) fn validate_display_name(value: &str) -> Result<String, String> {
@@ -542,11 +519,7 @@ pub(super) fn delete_custom_quota_endpoint_impl(
 
 pub(super) fn source_file_suffix(config: &CustomQuotaEndpointConfig) -> String {
     let source = endpoint_origin(&config.url).unwrap_or_else(|| config.url.clone());
-    let digest = Sha256::digest(source.as_bytes());
-    digest[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::sha256_hex_prefix(source.as_bytes(), 12)
 }
 
 pub(super) fn last_good_file_name(config: &CustomQuotaEndpointConfig) -> String {
@@ -664,6 +637,9 @@ pub(crate) fn remove_disabled_last_good(
 
 #[cfg(test)]
 mod tests {
+    use super::super::custom_response::{
+        collect_custom_providers_with_reader, number_at, parse_quota_response, request_provider,
+    };
     use super::*;
     use crate::quota::QuotaScope;
     use std::fs;
@@ -673,6 +649,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::thread;
+    use std::time::Duration;
 
     fn config() -> CustomQuotaEndpointConfig {
         CustomQuotaEndpointConfig {

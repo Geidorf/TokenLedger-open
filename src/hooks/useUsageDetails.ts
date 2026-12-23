@@ -3,7 +3,9 @@ import { invoke } from '@tauri-apps/api/core';
 import {
   beginRequest,
   hasCloudCapability,
+  invalidateRequest,
   isCurrentRequest,
+  isDeadDetailCursor,
   isUnavailableEnvelope,
   mergeUsageDetails,
   normalizeStatsQuery,
@@ -150,9 +152,15 @@ export function useUsageDetails({
       setDetails(null);
     }
     try {
-      const response = await fetchDetailsPage(cursor, 50);
+      let continued = append;
+      const response = await fetchDetailsPage(cursor, 50).catch((err: unknown) => {
+        // 游标作废后再试多少次都一样：从第一页重读，读到再整份换掉。
+        if (!append || !isDeadDetailCursor(err) || !isCurrentRequest(detailRequestId, requestId)) throw err;
+        continued = false;
+        return fetchDetailsPage(null, 50);
+      });
       if (!isCurrentRequest(detailRequestId, requestId)) return;
-      setDetails((previous) => mergeUsageDetails(previous, response, append));
+      setDetails((previous) => mergeUsageDetails(previous, response, continued));
       setDetailsError('');
     } catch (err) {
       if (!isCurrentRequest(detailRequestId, requestId)) return;
@@ -182,7 +190,9 @@ export function useUsageDetails({
     try {
       const { items, truncated } = await collectAllDetails(async (cursor) => {
         assertCurrent();
-        const page = await fetchDetailsPage(cursor, 100);
+        const page = await fetchDetailsPage(cursor, 100).catch((err: unknown) => {
+          throw isDeadDetailCursor(err) ? new Error(t('detailsMsg.changed')) : err;
+        });
         assertCurrent();
         return page;
       });
@@ -196,6 +206,16 @@ export function useUsageDetails({
     }
   }, [dataScope, details, fetchDetailsPage]);
 
+  /** 作废在途读取与导出，已显示的明细不动。 */
+  const invalidateDetails = useCallback(() => invalidateRequest(detailRequestId), []);
+
+  /** 云端身份变了：作废在途读取并清掉显示中的明细；筛选留着。 */
+  const resetDetails = useCallback(() => {
+    invalidateDetails();
+    setDetails(null);
+    setDetailsError('');
+  }, [invalidateDetails]);
+
   const updateDetailFilter = useCallback((key: keyof DetailFilters, value: string | string[]) => {
     setDetailFilters((previous) => ({ ...previous, [key]: value }) as DetailFilters);
   }, []);
@@ -208,9 +228,9 @@ export function useUsageDetails({
     detailsLoading,
     detailsLoadingMore,
     detailsError,
-    setDetailsError,
-    detailRequestId,
     loadDetails,
+    invalidateDetails,
+    resetDetails,
     detailsExporting,
     exportDetailsCsv,
     updateDetailFilter,

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.ui.calendar.V2InsightCalendarCard
 import com.jeidorf.tokenledger.mobile.ui.calendar.heatmapMetricPreviewStats
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -115,7 +116,7 @@ class HeatmapMetricNavigationNativeTest {
         compose.setContent {
             val appearance = LedgerAppearance.Light
             val palette = remember(appearance) { v2Palette(appearance) }
-            TokenLedgerTheme(appearance) {
+            LedgerMaterialTheme(appearance) {
                 ProvideLedgerPalette(appearance) {
                     Box(Modifier.fillMaxSize().background(palette.background).padding(14.dp)) {
                         V2InsightCalendarCard(

@@ -7,22 +7,32 @@
 //! 输出统一是 `QuotaProviderEnvelope`，与其它来源同构，所以看板不需要为它写特例。
 
 use chrono::{DateTime, Utc};
-use reqwest::header::{ACCEPT, RETRY_AFTER};
-use reqwest::{redirect, StatusCode};
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
 use crate::settings;
 
-use super::custom::*;
+use super::custom::{
+    clear_rate_limit, decode_bound_key, last_good_file_name, load_api_key_for_read,
+    lock_endpoint_mutations, provider_id, rate_limit_is_active, register_rate_limit,
+    remove_legacy_endpoint_snapshots, same_endpoint_origin, RESPONSE_SCHEMA_VERIFIED,
+    STALE_AFTER_SECONDS,
+};
+use super::envelopes::codex_error;
+use super::http::{get_json, RateLimitSignal};
 use super::types::{
-    QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope, QuotaSource, QuotaStatus,
-    QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
+    QuotaAction, QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope, QuotaSource,
+    QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
 };
 use super::{finalize_with_persisted_last_good, format_timestamp, remove_persisted_snapshot};
 use crate::settings::CustomQuotaEndpointConfig;
 
-pub(super) fn error_envelope(
+/// 公司端点没有自己的动作，沿用 Codex 的「检查设置」。
+pub(super) fn custom_stale_action(reason_code: &str) -> Option<QuotaAction> {
+    codex_error(reason_code).action
+}
+
+fn error_envelope(
     config: &CustomQuotaEndpointConfig,
     status: QuotaStatus,
     reason: &str,
@@ -41,7 +51,7 @@ pub(super) fn error_envelope(
     }
 }
 
-pub(super) fn value_at<'a>(root: &'a Value, path: &[&str]) -> Option<&'a Value> {
+fn value_at<'a>(root: &'a Value, path: &[&str]) -> Option<&'a Value> {
     path.iter().try_fold(root, |value, key| value.get(*key))
 }
 
@@ -76,7 +86,7 @@ pub(super) fn number_at(root: &Value, paths: &[&[&str]]) -> Result<Option<f64>, 
     Ok(selected)
 }
 
-pub(super) fn observed_at(root: &Value, fetched_at: DateTime<Utc>) -> String {
+fn observed_at(root: &Value, fetched_at: DateTime<Utc>) -> String {
     for path in [
         &["observed_at"][..],
         &["observedAt"][..],
@@ -98,7 +108,7 @@ pub(super) fn observed_at(root: &Value, fetched_at: DateTime<Utc>) -> String {
     format_timestamp(fetched_at)
 }
 
-pub(super) struct PercentWindowSpec<'a> {
+struct PercentWindowSpec<'a> {
     id: &'a str,
     label: &'a str,
     window_minutes: Option<u64>,
@@ -106,7 +116,7 @@ pub(super) struct PercentWindowSpec<'a> {
     limit_paths: &'a [&'a [&'a str]],
 }
 
-pub(super) fn percent_window(
+fn percent_window(
     root: &Value,
     provider: &str,
     observed_at: &str,
@@ -210,7 +220,7 @@ pub(super) fn parse_quota_response(
     })
 }
 
-pub(super) fn with_matching_current_config<R>(
+fn with_matching_current_config<R>(
     app: &AppContext,
     config: &CustomQuotaEndpointConfig,
     action: impl FnOnce() -> R,
@@ -224,7 +234,7 @@ pub(super) fn with_matching_current_config<R>(
         .then(action)
 }
 
-pub(super) fn capture_current_key<F>(
+fn capture_current_key<F>(
     app: &AppContext,
     expected: &CustomQuotaEndpointConfig,
     retry: bool,
@@ -260,74 +270,25 @@ pub(super) async fn request_provider(
     if rate_limit_is_active(app_data_dir, config, now) {
         return error_envelope(config, QuotaStatus::Error, "rate_limited");
     }
-    let client = match reqwest::Client::builder()
-        .redirect(redirect::Policy::none())
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(REQUEST_TIMEOUT)
-        .build()
-    {
-        Ok(client) => client,
-        Err(_) => return error_envelope(config, QuotaStatus::Error, "upstream_unavailable"),
-    };
-    let response = match client
-        .get(&config.url)
-        .header(ACCEPT, "application/json")
-        .bearer_auth(api_key)
-        .send()
-        .await
-    {
-        Ok(response) => response,
-        Err(_) => return error_envelope(config, QuotaStatus::Error, "upstream_unavailable"),
-    };
-    let status = response.status();
-    if status == StatusCode::TOO_MANY_REQUESTS {
-        let retry_after = response
-            .headers()
-            .get(RETRY_AFTER)
-            .and_then(|value| value.to_str().ok());
-        let _ = with_matching_current_config(app, config, || {
-            register_rate_limit(app_data_dir, config, retry_after, Utc::now());
-        });
-        return error_envelope(config, QuotaStatus::Error, "rate_limited");
-    }
-    let _ = with_matching_current_config(app, config, || clear_rate_limit(app_data_dir, config));
-    match status {
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            return error_envelope(config, QuotaStatus::AuthRequired, "api_key_required");
-        }
-        status if status.is_server_error() => {
-            return error_envelope(config, QuotaStatus::Error, "upstream_unavailable");
-        }
-        status if !status.is_success() => {
-            return error_envelope(config, QuotaStatus::Error, "source_temporarily_unavailable");
-        }
-        _ => {}
-    }
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
-    {
-        return error_envelope(config, QuotaStatus::Error, "source_schema_unsupported");
-    }
-    let mut response = response;
-    let mut bytes = Vec::new();
-    loop {
-        match response.chunk().await {
-            Ok(Some(chunk)) => {
-                if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-                    return error_envelope(config, QuotaStatus::Error, "source_schema_unsupported");
-                }
-                bytes.extend_from_slice(&chunk);
+    // 等待响应期间用户可能已改掉或关闭这个端点，限流记录只替仍然有效的配置写。
+    let result = get_json(&config.url, api_key, |signal| {
+        let _ = with_matching_current_config(app, config, || match signal {
+            RateLimitSignal::Limited { retry_after } => {
+                register_rate_limit(app_data_dir, config, retry_after, Utc::now())
             }
-            Ok(None) => break,
-            Err(_) => return error_envelope(config, QuotaStatus::Error, "upstream_unavailable"),
+            RateLimitSignal::Clear => clear_rate_limit(app_data_dir, config),
+        });
+    })
+    .await;
+    match result {
+        Ok(value) => parse_quota_response(config, &value, now).unwrap_or_else(|_| {
+            error_envelope(config, QuotaStatus::Error, "source_schema_unsupported")
+        }),
+        Err(error) => {
+            let (status, reason) = error.status_and_reason();
+            error_envelope(config, status, reason)
         }
     }
-    let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
-        return error_envelope(config, QuotaStatus::Error, "source_schema_unsupported");
-    };
-    parse_quota_response(config, &value, now)
-        .unwrap_or_else(|_| error_envelope(config, QuotaStatus::Error, "source_schema_unsupported"))
 }
 
 pub(crate) async fn collect_custom_providers(
@@ -384,6 +345,7 @@ where
                     &last_good_file_name(&config),
                     &provider,
                     envelope,
+                    custom_stale_action,
                     Utc::now(),
                 )
             } else {

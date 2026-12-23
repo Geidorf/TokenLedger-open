@@ -1,6 +1,7 @@
 use super::checkpoints::*;
 use super::helpers::*;
 use super::types::LogRecord;
+use crate::ledger_identity::clean_model_name;
 use rusqlite::{Connection, OpenFlags, Result, TransactionBehavior};
 use serde_json::Value;
 use std::collections::HashMap;

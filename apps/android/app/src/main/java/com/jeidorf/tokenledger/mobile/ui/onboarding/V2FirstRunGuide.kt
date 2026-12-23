@@ -56,17 +56,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.StatsData
+import com.jeidorf.tokenledger.mobile.ui.controls.V2ChoiceDialog
+import com.jeidorf.tokenledger.mobile.ui.controls.V2GroupEyebrow
+import com.jeidorf.tokenledger.mobile.ui.controls.V2RowDivider
+import com.jeidorf.tokenledger.mobile.ui.controls.V2RowGroup
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
-import com.jeidorf.tokenledger.mobile.ui.me.V2MeChoiceDialog
-import com.jeidorf.tokenledger.mobile.ui.me.V2MeDivider
-import com.jeidorf.tokenledger.mobile.ui.me.V2MeEyebrow
-import com.jeidorf.tokenledger.mobile.ui.me.V2MeGroup
-import com.jeidorf.tokenledger.mobile.ui.me.V2MeSystemLinks
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
 
@@ -85,9 +84,9 @@ internal fun rememberV2DeviceFacts(): V2DeviceFacts {
         LaunchedEffect(lifecycleOwner, context) {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 facts = V2DeviceFacts(
-                    wallpaper = V2MeSystemLinks.wallpaperState(context),
-                    placedWidgets = V2MeSystemLinks.placedWidgetCount(context),
-                    canPinWidget = V2MeSystemLinks.canPinWidget(context)
+                    wallpaper = V2SystemLinks.wallpaperState(context),
+                    placedWidgets = V2SystemLinks.placedWidgetCount(context),
+                    canPinWidget = V2SystemLinks.canPinWidget(context)
                 )
             }
         }
@@ -118,22 +117,22 @@ internal fun V2FirstRunGuide(
         onAction = { action ->
             when (action) {
                 V2OnboardingAction.Recheck -> onRefresh()
-                V2OnboardingAction.SetWallpaper -> V2MeSystemLinks.openWallpaperPicker(context)
+                V2OnboardingAction.SetWallpaper -> V2SystemLinks.openWallpaperPicker(context)
                 V2OnboardingAction.AddWidget -> showWidgetPicker = true
             }
         },
         onClose = { onClose(steps.all { it.status == V2OnboardingStatus.Done }) }
     )
     if (showWidgetPicker) {
-        V2MeChoiceDialog(
+        V2ChoiceDialog(
             title = stringResource(R.string.onboarding_widget_title),
-            options = V2MeSystemLinks.WidgetKind.entries,
+            options = V2SystemLinks.WidgetKind.entries,
             selected = null,
             label = { stringResource(it.labelRes) },
             onDismiss = { showWidgetPicker = false },
             onSelect = { kind ->
                 showWidgetPicker = false
-                V2MeSystemLinks.requestPinWidget(context, kind)
+                V2SystemLinks.requestPinWidget(context, kind)
             }
         )
     }
@@ -165,7 +164,7 @@ internal fun V2FirstRunGuideContent(
             verticalArrangement = Arrangement.spacedBy(LedgerSpace.md)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                V2MeEyebrow(palette, stringResource(R.string.guide_eyebrow_progress, done, steps.size))
+                V2GroupEyebrow(palette, stringResource(R.string.guide_eyebrow_progress, done, steps.size))
                 Spacer(Modifier.weight(1f))
                 if (!allDone) {
                     TextButton(onClick = onClose, modifier = Modifier.heightIn(min = V2_TOUCH_TARGET)) {
@@ -185,9 +184,9 @@ internal fun V2FirstRunGuideContent(
                 color = palette.muted
             )
             V2OnboardingProgress(palette, steps)
-            V2MeGroup(palette) {
+            V2RowGroup(palette) {
                 steps.forEachIndexed { index, step ->
-                    if (index > 0) V2MeDivider(palette)
+                    if (index > 0) V2RowDivider(palette)
                     V2OnboardingStepRow(palette, index + 1, step, refreshing, onAction)
                 }
             }

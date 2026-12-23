@@ -1,4 +1,4 @@
-import type { ProviderView, RoutingGroup, RuleCondition, RuleKind } from './types';
+import type { ProviderView, RoutingGroup, RuleCondition, RuleKind, WireApi } from './types';
 import { formatCount, getLang, localized, MESSAGES, t } from '../../i18n';
 import { effectiveTokens } from '../../types';
 import { localeForLang } from '../../utils/format';
@@ -46,6 +46,9 @@ export function parseModels(text: string): string[] {
     return true;
   });
 }
+
+/** 协议短名，用在列表的元信息里；键与 `WireApi` 一一对应。 */
+export const WIRE_SHORT_LABEL: Record<WireApi, string> = { chat: 'Chat', responses: 'Responses', anthropic: 'Anthropic' };
 
 /** 后端保留的供应商 ID（见 `src-tauri/src/gateway/store.rs::validate_provider`）。 */
 export const RESERVED_PROVIDER_IDS: readonly string[] = ['group'];
@@ -183,7 +186,7 @@ export const TRACE_VERDICT_LABEL: Record<string, string> = localized({
 });
 
 /** Reason codes from the gateway's decision trace (routing.rs build_trace). */
-export const TRACE_REASON_LABEL: Record<string, string> = localized({
+const TRACE_REASON_LABEL: Record<string, string> = localized({
   rule_match: 'routing.trace.rule_match',
   affinity: 'routing.reason.affinity',
   strategy_first: 'routing.trace.strategy_first',

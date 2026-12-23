@@ -1,6 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Cloud, FileDiff, FlaskConical, Gauge, KeyRound, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Bell, Cloud, FileDiff, KeyRound, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type {
   AppSettings,
   BusyState,
@@ -9,12 +9,11 @@ import type {
   QuotaSyncStatus,
   SettingChange,
 } from '../../types';
-import { FALLBACK_CLI_NAME } from '../../utils/quotaDisplay';
+import { LOCAL_QUOTA_PROVIDERS, type LocalQuotaProviderId } from '../../utils/quotaProviders';
 import {
   orphanedCustomQuotaProviders,
   quotaOverviewSummary,
   quotaSourceCardView,
-  type QuotaSourceCardView,
 } from '../../utils/quotaSourceView';
 import {
   type ClaudeStatuslinePreview,
@@ -27,7 +26,7 @@ import { useQuotaSourceDetections } from '../../hooks/useQuotaSourceDetections';
 import { useQuotaSourceRead } from '../../hooks/useQuotaSourceRead';
 import { QuotaBalanceCard } from './QuotaBalanceCard';
 import { QuotaExperimentalPlansCard } from './QuotaExperimentalPlansCard';
-import { QuotaSourceStatus } from './QuotaSourceStatus';
+import { QuotaLocalSourceCard } from './QuotaLocalSourceCard';
 import { ModalDialogShell } from '../ModalDialogShell';
 import {
   DangerZone,
@@ -44,6 +43,9 @@ import { quotaClearFeedback, quotaSyncCapacityMessage } from '../../utils/fronte
 import { QUOTA_ALERT_THRESHOLDS, toggleQuotaAlertThreshold, useQuotaAlertSettings } from '../../hooks/useQuota';
 import { t, useLang } from '../../i18n';
 
+/** 只有 Claude 有一键接入与命令行探测，按这个 ID 往它的卡片里加内容。 */
+const CLAUDE_PROVIDER_ID: LocalQuotaProviderId = 'anthropic-claude-consumer';
+
 export interface QuotaSectionProps {
   /** 设置分区是否当前可见；隐藏时清理未提交的密钥草稿。 */
   isActive?: boolean;
@@ -53,10 +55,9 @@ export interface QuotaSectionProps {
   quotaSyncStatus: QuotaSyncStatus;
   busy: BusyState;
   onSettingChange: SettingChange;
-  onClaudeNativeQuotaChange: (enabled: boolean) => void;
-  onAntigravityLocalQuotaChange: (enabled: boolean) => void;
-  onAuthorizeClaudeNativeQuota: () => void;
-  onAuthorizeAntigravityQuota: () => void;
+  /** 切换手动读取所依赖的开关；打开后由上层立即读一次。 */
+  onLocalQuotaReadingChange: (providerId: LocalQuotaProviderId, enabled: boolean) => void;
+  onReadLocalQuota: (providerId: LocalQuotaProviderId) => void;
   onQuotaSyncToggle: (enabled: boolean) => void;
   onQuotaSyncNow: () => void;
   onDeleteQuotaProvider: (providerId: string, scope: string) => Promise<boolean> | void;
@@ -228,8 +229,10 @@ export function QuotaSection(props: QuotaSectionProps) {
 
   const { busyFor: quotaSourceBusyFor, read: runQuotaRead } = useQuotaSourceRead({
     settingsBusy: busy.settings,
-    onReadClaude: props.onAuthorizeClaudeNativeQuota,
-    onReadAntigravity: props.onAuthorizeAntigravityQuota,
+    onRead: (providerId) => {
+      if (providerId === CLAUDE_PROVIDER_ID) reloadClaudeSetup();
+      props.onReadLocalQuota(providerId);
+    },
   });
 
   const { installedById } = useQuotaSourceDetections();
@@ -243,9 +246,6 @@ export function QuotaSection(props: QuotaSectionProps) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const codexSignal = useFirstEnableSignal(appSettings.quota_codex_local_enabled);
-  const claudeSignal = useFirstEnableSignal(appSettings.quota_claude_enabled);
-  const antigravitySignal = useFirstEnableSignal(appSettings.quota_antigravity_local_enabled);
   const syncSignal = useFirstEnableSignal(appSettings.quota_snapshot_sync_enabled);
 
   const quotaSyncRecoveryMessage = quotaSyncCapacityMessage(quotaSyncStatus)
@@ -280,44 +280,26 @@ export function QuotaSection(props: QuotaSectionProps) {
   const quotaSyncButtonTitle = quotaSyncActionDisabledReason
     ? t('qs.sync.ariaWithReason', { label: quotaSyncButtonAriaLabel, reason: quotaSyncActionDisabledReason })
     : t('qs.sync.nowAria');
-  const claudeReadBusy = quotaSourceBusyFor('claude');
-  const antigravityReadBusy = quotaSourceBusyFor('antigravity');
-  const providerById = (providerId: string) => props.quotaProviders.find((provider) => provider.providerId === providerId);
-  const codexInstalled = installedById('openai-codex-local');
-  const claudeInstalled = installedById('anthropic-claude-consumer');
-  const antigravityInstalled = installedById('google-antigravity-consumer');
-  const codexView = quotaSourceCardView({
-    name: 'Codex',
-    enabled: appSettings.quota_codex_local_enabled,
-    installed: codexInstalled,
-    provider: providerById('openai-codex-local'),
-    now,
-  });
-  const claudeBaseView = quotaSourceCardView({
-    name: 'Claude Code',
-    enabled: appSettings.quota_claude_enabled,
-    installed: claudeInstalled,
-    provider: providerById('anthropic-claude-consumer'),
-    now,
-  });
-  const claudeView: QuotaSourceCardView = appSettings.quota_claude_enabled
-    && claudeBaseView.state === 'needs-authorization'
-    && claudeSetup
-    && !claudeSetup.statusLineWired
-    ? { ...claudeBaseView, sentence: t('qs.claude.notWired') }
-    : claudeBaseView;
-  const antigravityView = quotaSourceCardView({
-    name: 'Antigravity',
-    enabled: appSettings.quota_antigravity_local_enabled,
-    installed: antigravityInstalled,
-    provider: providerById('google-antigravity-consumer'),
-    now,
+  const claudeNotWired = appSettings.quota_claude_enabled && claudeSetup && !claudeSetup.statusLineWired;
+  const localSources = LOCAL_QUOTA_PROVIDERS.map((provider) => {
+    const installed = installedById(provider.id);
+    const view = quotaSourceCardView({
+      name: provider.clientName,
+      enabled: appSettings[provider.enabledKey],
+      installed,
+      provider: props.quotaProviders.find((item) => item.providerId === provider.id),
+      now,
+    });
+    if (provider.id === CLAUDE_PROVIDER_ID && claudeNotWired && view.state === 'needs-authorization') {
+      return { provider, installed, view: { ...view, sentence: t('qs.claude.notWired') } };
+    }
+    return { provider, installed, view };
   });
   const overview = quotaOverviewSummary(
     appSettings,
     customEndpoints,
     quotaSyncLabel,
-    [codexView.state, claudeView.state, antigravityView.state],
+    localSources.map(({ view }) => view.state),
   );
 
   const customEndpointSaveLabel = customEndpointSaveBusy
@@ -326,6 +308,79 @@ export function QuotaSection(props: QuotaSectionProps) {
   const customEndpointSaveTitle = customEndpointSaveBusy
     ? t('qs.custom.pleaseWait', { label: customEndpointSaveLabel })
     : customEndpointSaveLabel;
+
+  const claudeSetupRows = (
+    <>
+      <SettingsRow
+        label={t('qs.claude.setup')}
+        hint={claudeSetupNotice || (claudeSetup?.statusLineWired
+          ? claudeSetup.chainPresent ? t('qs.claude.chainKept') : t('qs.claude.wired')
+          : appSettings.quota_claude_enabled
+            ? t('qs.claude.previewFirst')
+            : t('qs.claude.turnOnFirst'))}
+        busy={claudeSetupAction !== null}
+      >
+        <div className="settings-inline-actions">
+          {!claudeSetup?.statusLineWired && (
+            <button
+              className="secondary-inline"
+              type="button"
+              disabled={!claudeSetup || !appSettings.quota_claude_enabled || claudeSetupAction !== null}
+              aria-busy={claudeSetupAction === 'preview' || undefined}
+              onClick={() => void previewClaudeSetup()}
+            >
+              {claudeSetupAction === 'preview' && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+              {claudeSetupAction === 'preview' ? t('qs.reading') : t('qs.claude.setup')}
+            </button>
+          )}
+          {claudeBackup && (
+            <button
+              className="secondary-inline"
+              type="button"
+              disabled={claudeSetupAction !== null}
+              aria-busy={claudeSetupAction === 'restore' || undefined}
+              onClick={() => void restoreClaudeSetup()}
+            >
+              {claudeSetupAction === 'restore' && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+              {claudeSetupAction === 'restore' ? t('qs.claude.restoring') : t('qs.claude.restoreOriginal')}
+            </button>
+          )}
+        </div>
+      </SettingsRow>
+      {claudeSetupError && <p className="settings-error" role="alert">{claudeSetupError}</p>}
+      <DisclosurePanel title={t('qs.claude.manual')} ariaLabel={t('qs.claude.manualAria')} decorative>
+        <p>
+          {claudeSetup?.settingsPath
+            ? t('qs.claude.manualMergeInto', { path: claudeSetup.settingsPath })
+            : t('qs.claude.manualMerge')}
+        </p>
+        <pre className="settings-code settings-code-block" aria-label={t('qs.claude.configAria')}>{claudeStatuslineBlock || claudeStatuslineCommand}</pre>
+        <button
+          className="secondary-inline"
+          type="button"
+          onClick={copyClaudeStatuslineCommand}
+          disabled={!claudeStatuslineReady}
+        >
+          {statuslineCopyState === 'copied' ? t('qs.copied') : statuslineCopyState === 'manual' ? t('qs.copyManually') : t('qs.copyAll')}
+        </button>
+      </DisclosurePanel>
+    </>
+  );
+  const claudeProbeRow = appSettings.quota_claude_codexbar_enabled && (
+    <SettingsRow label={t('qs.claude.probe')} hint={t('qs.claude.probeHint')} wideControl>
+      {claudeSetup && claudeSetup.cliCandidates.length === 0 ? (
+        <span className="settings-value quota-setup-stage quota-setup-stage-blocked">
+          {t('qs.claude.noCli')}
+        </span>
+      ) : (
+        <ul className="quota-cli-candidates">
+          {(claudeSetup?.cliCandidates ?? []).map((candidate) => (
+            <li key={candidate}><code>{candidate}</code></li>
+          ))}
+        </ul>
+      )}
+    </SettingsRow>
+  );
 
   return (
     <SettingsSection id="quota" title={t('qs.title')}>
@@ -345,7 +400,7 @@ export function QuotaSection(props: QuotaSectionProps) {
         <div className="quota-overview-grid">
           <div className="quota-overview-item">
             <span>{t('qs.overview.localConnected')}</span>
-            <strong>{overview.localConnectedCount}/3</strong>
+            <strong>{overview.localConnectedCount}/{LOCAL_QUOTA_PROVIDERS.length}</strong>
             <small>
               {overview.localEnabledCount > 0 ? t('qs.overview.enabledCount', { n: overview.localEnabledCount }) : t('qs.overview.notEnabled')}
               {overview.localAttentionCount > 0 ? t('qs.overview.attentionCount', { n: overview.localAttentionCount }) : ''}
@@ -363,141 +418,21 @@ export function QuotaSection(props: QuotaSectionProps) {
           </div>
         </div>
       </section>
-      <SettingsCard title="Codex">
-        <QuotaSourceStatus
-          providerId="openai-codex-local"
-          name="Codex"
-          view={codexView}
-          readLabel={t('qs.codex.readNow')}
-          readBusyLabel={t('qs.codex.readBusy')}
-          readBusy={false}
-          readDisabled
+      {localSources.map(({ provider, installed, view }) => (
+        <QuotaLocalSourceCard
+          key={provider.id}
+          provider={provider}
+          view={view}
+          installed={installed}
+          appSettings={appSettings}
+          settingsBusy={busy.settings}
+          readBusy={quotaSourceBusyFor(provider.id)}
+          {...(provider.id === CLAUDE_PROVIDER_ID ? { setup: claudeSetupRows, advanced: claudeProbeRow } : {})}
+          onRead={() => runQuotaRead(provider.id)}
+          onReadingChange={props.onLocalQuotaReadingChange}
+          onSettingChange={props.onSettingChange}
         />
-        <SettingsGroup>
-          <SettingsToggleRow
-            label={t('qs.codex.toggle')}
-            hint={t('qs.codex.toggleHint')}
-            icon={Gauge}
-            checked={appSettings.quota_codex_local_enabled}
-            disabled={busy.settings || (codexInstalled === false && !appSettings.quota_codex_local_enabled)}
-            busy={busy.settings}
-            onChange={(checked) => props.onSettingChange('quota_codex_local_enabled', checked)}
-          />
-          <DisclosurePanel ariaLabel={t('qs.codex.boundary')} openSignal={codexSignal}>
-            <p>{t('qs.codex.boundary1')}</p>
-            <p>{t('qs.codex.boundary2')}</p>
-          </DisclosurePanel>
-        </SettingsGroup>
-      </SettingsCard>
-
-      <SettingsCard title="Claude">
-        <QuotaSourceStatus
-          providerId="anthropic-claude-consumer"
-          name="Claude"
-          view={claudeView}
-          readLabel={t('qs.claude.readNow')}
-          readBusyLabel={t('qs.claude.readBusy')}
-          readBusy={claudeReadBusy}
-          readDisabled={busy.settings}
-          onRead={appSettings.quota_claude_codexbar_enabled
-            ? () => { reloadClaudeSetup(); runQuotaRead('claude'); }
-            : undefined}
-        />
-        <SettingsGroup>
-          <SettingsToggleRow
-            label={t('qs.claude.toggle')}
-            hint={t('qs.claude.toggleHint')}
-            icon={Gauge}
-            checked={appSettings.quota_claude_enabled}
-            disabled={busy.settings || (claudeInstalled === false && !appSettings.quota_claude_enabled)}
-            busy={busy.settings}
-            onChange={(checked) => props.onSettingChange('quota_claude_enabled', checked)}
-          />
-          <SettingsRow
-            label={t('qs.claude.setup')}
-            hint={claudeSetupNotice || (claudeSetup?.statusLineWired
-              ? claudeSetup.chainPresent ? t('qs.claude.chainKept') : t('qs.claude.wired')
-              : appSettings.quota_claude_enabled
-                ? t('qs.claude.previewFirst')
-                : t('qs.claude.turnOnFirst'))}
-            busy={claudeSetupAction !== null}
-          >
-            <div className="settings-inline-actions">
-              {!claudeSetup?.statusLineWired && (
-                <button
-                  className="secondary-inline"
-                  type="button"
-                  disabled={!claudeSetup || !appSettings.quota_claude_enabled || claudeSetupAction !== null}
-                  aria-busy={claudeSetupAction === 'preview' || undefined}
-                  onClick={() => void previewClaudeSetup()}
-                >
-                  {claudeSetupAction === 'preview' && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {claudeSetupAction === 'preview' ? t('qs.reading') : t('qs.claude.setup')}
-                </button>
-              )}
-              {claudeBackup && (
-                <button
-                  className="secondary-inline"
-                  type="button"
-                  disabled={claudeSetupAction !== null}
-                  aria-busy={claudeSetupAction === 'restore' || undefined}
-                  onClick={() => void restoreClaudeSetup()}
-                >
-                  {claudeSetupAction === 'restore' && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {claudeSetupAction === 'restore' ? t('qs.claude.restoring') : t('qs.claude.restoreOriginal')}
-                </button>
-              )}
-            </div>
-          </SettingsRow>
-          {claudeSetupError && <p className="settings-error" role="alert">{claudeSetupError}</p>}
-          <DisclosurePanel title={t('qs.claude.manual')} ariaLabel={t('qs.claude.manualAria')} decorative>
-            <p>
-              {claudeSetup?.settingsPath
-                ? t('qs.claude.manualMergeInto', { path: claudeSetup.settingsPath })
-                : t('qs.claude.manualMerge')}
-            </p>
-            <pre className="settings-code settings-code-block" aria-label={t('qs.claude.configAria')}>{claudeStatuslineBlock || claudeStatuslineCommand}</pre>
-            <button
-              className="secondary-inline"
-              type="button"
-              onClick={copyClaudeStatuslineCommand}
-              disabled={!claudeStatuslineReady}
-            >
-              {statuslineCopyState === 'copied' ? t('qs.copied') : statuslineCopyState === 'manual' ? t('qs.copyManually') : t('qs.copyAll')}
-            </button>
-          </DisclosurePanel>
-          <DisclosurePanel title={t('qs.advanced')} ariaLabel={t('qs.claude.advancedAria')} decorative>
-            <SettingsToggleRow
-              label={t('qs.claude.experimental', { cli: FALLBACK_CLI_NAME })}
-              hint={t('qs.claude.experimentalHint')}
-              icon={FlaskConical}
-              checked={appSettings.quota_claude_codexbar_enabled}
-              disabled={busy.settings || !appSettings.quota_claude_enabled}
-              busy={busy.settings}
-              onChange={props.onClaudeNativeQuotaChange}
-            />
-            {appSettings.quota_claude_codexbar_enabled && (
-              <SettingsRow label={t('qs.claude.probe')} hint={t('qs.claude.probeHint')} wideControl>
-                {claudeSetup && claudeSetup.cliCandidates.length === 0 ? (
-                  <span className="settings-value quota-setup-stage quota-setup-stage-blocked">
-                    {t('qs.claude.noCli')}
-                  </span>
-                ) : (
-                  <ul className="quota-cli-candidates">
-                    {(claudeSetup?.cliCandidates ?? []).map((candidate) => (
-                      <li key={candidate}><code>{candidate}</code></li>
-                    ))}
-                  </ul>
-                )}
-              </SettingsRow>
-            )}
-          </DisclosurePanel>
-          <DisclosurePanel ariaLabel={t('qs.claude.boundary')} openSignal={claudeSignal}>
-            <p>{t('qs.claude.boundary1')}</p>
-            <p>{t('qs.claude.boundary2')}</p>
-          </DisclosurePanel>
-        </SettingsGroup>
-      </SettingsCard>
+      ))}
       {claudePreview && (
         <ClaudeSetupPreviewDialog
           preview={claudePreview}
@@ -507,44 +442,6 @@ export function QuotaSection(props: QuotaSectionProps) {
         />
       )}
 
-      <SettingsCard title="Antigravity">
-        <QuotaSourceStatus
-          providerId="google-antigravity-consumer"
-          name="Antigravity"
-          view={antigravityView}
-          readLabel={t('qs.antigravity.readNow')}
-          readBusyLabel={t('qs.antigravity.readBusy')}
-          readBusy={antigravityReadBusy}
-          readDisabled={busy.settings}
-          onRead={appSettings.quota_antigravity_local_enabled ? () => runQuotaRead('antigravity') : undefined}
-        />
-        <SettingsGroup>
-          <SettingsToggleRow
-            label={t('qs.antigravity.toggle')}
-            hint={t('qs.antigravity.toggleHint')}
-            icon={Gauge}
-            checked={appSettings.quota_antigravity_local_enabled}
-            disabled={busy.settings || (antigravityInstalled === false && !appSettings.quota_antigravity_local_enabled)}
-            busy={busy.settings}
-            onChange={props.onAntigravityLocalQuotaChange}
-          />
-          <DisclosurePanel title={t('qs.advanced')} ariaLabel={t('qs.antigravity.advancedAria')} decorative>
-            <SettingsToggleRow
-              label={t('qs.antigravity.fallbackCli', { cli: FALLBACK_CLI_NAME })}
-              hint={t('qs.antigravity.fallbackCliHint', { cli: FALLBACK_CLI_NAME })}
-              icon={FlaskConical}
-              checked={appSettings.quota_antigravity_codexbar_enabled}
-              disabled={busy.settings || !appSettings.quota_antigravity_local_enabled}
-              busy={busy.settings}
-              onChange={(checked) => props.onSettingChange('quota_antigravity_codexbar_enabled', checked)}
-            />
-          </DisclosurePanel>
-          <DisclosurePanel ariaLabel={t('qs.antigravity.boundary')} openSignal={antigravitySignal}>
-            <p>{t('qs.antigravity.boundary1')}</p>
-            <p>{t('qs.antigravity.boundary2', { cli: FALLBACK_CLI_NAME })}</p>
-          </DisclosurePanel>
-        </SettingsGroup>
-      </SettingsCard>
       <QuotaExperimentalPlansCard
         quotaProviders={props.quotaProviders}
         now={now}
@@ -801,11 +698,7 @@ export function QuotaSection(props: QuotaSectionProps) {
               wideControl
             >
               <div className="settings-inline-actions">
-                {[
-                  ['openai-codex-local', 'Codex'],
-                  ['anthropic-claude-consumer', 'Claude'],
-                  ['google-antigravity-consumer', 'Antigravity'],
-                ].map(([providerId, displayName]) => {
+                {LOCAL_QUOTA_PROVIDERS.map(({ id: providerId, name: displayName }) => {
                   const cloudDeleteBusy = quotaSnapshotProviderBusy(providerId);
                   return (
                     <button
@@ -847,5 +740,3 @@ export function QuotaSection(props: QuotaSectionProps) {
     </SettingsSection>
   );
 }
-
-export default QuotaSection;

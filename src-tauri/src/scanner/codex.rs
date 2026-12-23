@@ -2,6 +2,7 @@ use super::checkpoints::*;
 use super::helpers::*;
 use super::jsonl::bounded_lines;
 use super::types::{CheckpointScanStats, LogRecord};
+use crate::ledger_identity::clean_model_name;
 use chrono::{DateTime, Utc};
 use rusqlite::Result;
 use serde_json::Value;
@@ -135,13 +136,6 @@ fn find_multica_codex_homes(workspace_root: &Path) -> MulticaCodexRootDiscovery 
         discovery.roots.push(entry.path().to_path_buf());
     }
     discovery
-}
-
-pub(crate) fn codex_home_session_roots(codex_home: &Path) -> [PathBuf; 2] {
-    [
-        codex_home.join("sessions"),
-        codex_home.join("archived_sessions"),
-    ]
 }
 
 /// Expands a leading `~` and `%NAME%` environment placeholders in a
@@ -1091,7 +1085,13 @@ pub(crate) fn scan_codex_roots_checkpointed(
             let checkpoint_current = !force_full_scan
                 && checkpoints
                     .get(&fingerprint.normalized_path)
-                    .is_some_and(|checkpoint| checkpoint_is_current(checkpoint, &fingerprint));
+                    .is_some_and(|checkpoint| {
+                        checkpoint_is_current(
+                            checkpoint,
+                            &fingerprint,
+                            CODEX_CHECKPOINT_SOURCE_KIND,
+                        )
+                    });
             index
                 .entry(thread_id)
                 .or_default()
@@ -1171,7 +1171,11 @@ pub(crate) fn scan_codex_roots_checkpointed(
         batch.logs.extend(file_logs);
         for candidate in candidates {
             if !candidate.checkpoint_current {
-                batch.checkpoints.push(candidate.fingerprint.checkpoint());
+                batch.checkpoints.push(
+                    candidate
+                        .fingerprint
+                        .checkpoint_for(CODEX_CHECKPOINT_SOURCE_KIND),
+                );
                 batch.stats.parsed_files += 1;
             }
         }

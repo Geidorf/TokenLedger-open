@@ -2,6 +2,7 @@ use super::checkpoints::*;
 use super::helpers::*;
 use super::jsonl::bounded_lines;
 use super::types::{CheckpointScanStats, LogRecord};
+use crate::ledger_identity::clean_model_name;
 use rusqlite::Result;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -349,7 +350,7 @@ where
             if checkpoints
                 .get(&before.normalized_path)
                 .is_some_and(|checkpoint| {
-                    checkpoint_is_current_for(checkpoint, &before, CLAUDE_CHECKPOINT_SOURCE_KIND)
+                    checkpoint_is_current(checkpoint, &before, CLAUDE_CHECKPOINT_SOURCE_KIND)
                 })
             {
                 stats.skipped_files += 1;

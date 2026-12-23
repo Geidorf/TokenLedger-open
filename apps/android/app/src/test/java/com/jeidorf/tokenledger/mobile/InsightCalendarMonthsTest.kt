@@ -1,13 +1,14 @@
 package com.jeidorf.tokenledger.mobile
 
 import androidx.compose.ui.graphics.compositeOver
+import com.jeidorf.tokenledger.mobile.ui.calendar.monthPanelDayLabelColor
+import com.jeidorf.tokenledger.mobile.ui.foundation.contrastRatio
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import java.time.LocalDate
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.R
 
 class InsightCalendarMonthsTest {
     @Test
@@ -222,10 +223,10 @@ class InsightCalendarMonthsTest {
             tokens.heat.indices.forEach { level ->
                 val shown = tokens.heat[level].compositeOver(tokens.popover)
                 assertEquals("$appearance $level 级合成后应为不透明色", 1f, shown.alpha)
-                val ratio = wcagContrastRatio(monthPanelDayLabelColor(tokens, level), shown)
+                val ratio = contrastRatio(monthPanelDayLabelColor(tokens, level), shown)
                 assertTrue("$appearance $level 级日期数字只有 ${"%.2f".format(ratio)}:1", ratio >= 4.5)
             }
-            val future = wcagContrastRatio(tokens.faint, tokens.popover)
+            val future = contrastRatio(tokens.faint, tokens.popover)
             assertTrue("$appearance 未来日数字只有 ${"%.2f".format(future)}:1", future >= 4.5)
         }
     }

@@ -7,8 +7,9 @@ import { useModalDialogFocus } from './useModalDialogFocus';
 /**
  * 模态框焦点生命周期的唯一实现。
  *
- * 这四条断言对应三条只在边角上出错的规则：初始焦点落在取消按钮、Escape 调用**最新的**回调、
- * 卸载时**恰好恢复一次**原焦点。它们此前在四处各写一遍，任何一处漏掉都不会有测试变红。
+ * 这些断言对应只在边角上出错的规则：初始焦点落在取消按钮、Escape 调用**最新的**回调、
+ * 卸载时**恰好恢复一次**原焦点、原元素不在时退回主内容区。各弹窗接线后的行为见
+ * `components/modalDialogFocus.test.tsx`。
  */
 
 function Dialog({ onEscape, tabScope }: { onEscape: () => void; tabScope?: string }) {
@@ -78,6 +79,64 @@ describe('useModalDialogFocus', () => {
     act(() => root.render(<div />));
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it('打开它的元素已脱离文档时，卸载后焦点退回主内容区', () => {
+    const main = document.createElement('section');
+    main.id = 'main-content';
+    main.tabIndex = -1;
+    const opener = document.createElement('button');
+    main.append(opener);
+    document.body.append(main);
+    opener.focus();
+    render(<Dialog onEscape={() => {}} />);
+    opener.remove();
+    act(() => root.render(<div />));
+    expect(document.activeElement).toBe(main);
+    main.remove();
+  });
+
+  it.each([['内层在后', false], ['内层在前', true]])('两层对话框一起关（%s）：焦点还给最初的按钮，不被内层带去主内容区', (_name, innerFirst) => {
+    const page = (outer: boolean, inner: boolean) => {
+      const confirm = inner && <Dialog key="inner" onEscape={() => {}} />;
+      return (
+        <>
+          <section id="main-content" tabIndex={-1} />
+          <button type="button" data-testid="opener">导入</button>
+          {innerFirst && confirm}
+          {outer && <Dialog key="outer" onEscape={() => {}} />}
+          {!innerFirst && confirm}
+        </>
+      );
+    };
+    render(page(false, false));
+    const opener = host.querySelector<HTMLButtonElement>('[data-testid="opener"]')!;
+    opener.focus();
+    render(page(true, false));
+    render(page(true, true));
+    render(page(false, false));
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('打开它的按钮暂时禁用时先退回主内容区，恢复可用后还给按钮', () => {
+    let nextFrame: FrameRequestCallback = () => {};
+    const page = (open: boolean, disabled: boolean) => (
+      <>
+        <section id="main-content" tabIndex={-1} />
+        <button type="button" data-testid="opener" disabled={disabled}>重置</button>
+        {open && <Dialog onEscape={() => {}} />}
+      </>
+    );
+    render(page(false, false));
+    host.querySelector<HTMLButtonElement>('[data-testid="opener"]')!.focus();
+    render(page(true, false));
+    render(page(true, true));
+    vi.mocked(window.requestAnimationFrame).mockImplementation((callback) => { nextFrame = callback; return 0; });
+    render(page(false, true));
+    expect(document.activeElement?.id).toBe('main-content');
+    render(page(false, false));
+    act(() => nextFrame(0));
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('opener');
   });
 
   it('Tab 在 tabScope 指定的元素之间环绕，不会跑到背后页面', () => {

@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 pub(crate) const MAX_FILTER_ITEMS: usize = 32;
 pub(crate) const MAX_FILTER_BYTES: usize = 256;
@@ -180,31 +179,12 @@ pub(crate) fn normalize_search(value: Option<String>) -> Result<Option<String>, 
     Ok(Some(value.to_string()))
 }
 
-#[allow(dead_code)]
-pub(crate) fn literal_search_matches<'a>(
-    search: &str,
-    candidates: impl IntoIterator<Item = &'a str>,
-) -> bool {
-    if search.is_ascii() {
-        let search = search.to_ascii_lowercase();
-        candidates
-            .into_iter()
-            .any(|candidate| candidate.to_ascii_lowercase().contains(&search))
-    } else {
-        candidates
-            .into_iter()
-            .any(|candidate| candidate.contains(search))
-    }
-}
-
 /// Persistent stats cache keys hash this, so object keys are sorted first:
 /// `serde_json` preserves insertion order and the digest must not depend on it.
 pub(crate) fn fingerprint_json(value: &Value) -> String {
     let encoded =
         serde_json::to_vec(&sorted_keys(value)).expect("canonical query JSON must serialize");
-    let mut hasher = Sha256::new();
-    hasher.update(encoded);
-    format!("{:x}", hasher.finalize())
+    crate::stable_hash::sha256_hex(&encoded)
 }
 
 fn sorted_keys(value: &Value) -> Value {

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoHorizontalOverflow, test } from './fixtures';
+import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
 // 英文界面：已迁到文案表（src/i18n）的页面在 English 下整段换成英文，选择记在本机。
 // 地址里的 `?lang=en` 与设置里选 English 等价；`?fresh=1` 的含义见 onboarding.spec.ts。
@@ -12,15 +12,9 @@ async function reportTextWithoutQuotaNames(page: Page): Promise<string> {
   });
 }
 
-async function openEnglish(page: Page, hash: string, fresh?: '1' | 'gateway') {
-  const query = fresh ? `?fresh=${fresh}&lang=en` : '?lang=en';
-  await page.goto(`/${query}#${hash}`);
-  await expect(page.locator('main').first()).toBeVisible();
-}
-
 test.describe('英文界面', () => {
   test('新电脑的首次启动引导整份是英文，扫描后读数按英文格式', async ({ page }) => {
-    await openEnglish(page, 'dashboard', '1');
+    await openPage(page, 'dashboard', '?fresh=1&lang=en');
     const dialog = page.getByRole('dialog', { name: 'Welcome to TokenLedger' });
     await expect(dialog).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
@@ -36,11 +30,26 @@ test.describe('英文界面', () => {
   });
 
   test('引导里切回中文立即生效，刷新后仍是中文', async ({ page }) => {
-    await openEnglish(page, 'dashboard', '1');
+    await openPage(page, 'dashboard', '?fresh=1&lang=en');
     await page.getByRole('combobox', { name: 'Interface language' }).selectOption('zh');
     await expect(page.getByRole('dialog', { name: '欢迎使用 TokenLedger' })).toBeVisible();
     await page.goto('/?fresh=1#dashboard');
     await expect(page.getByRole('dialog', { name: '欢迎使用 TokenLedger' })).toBeVisible();
+  });
+
+  test('设置目录徽章、挂件预览与壁纸来源提示都是完整的英文', async ({ page }) => {
+    await openPage(page, 'settings-widget', '?lang=en');
+    const preview = page.locator('.wl-card').first();
+    await expect(preview).toContainText('5-hour');
+    const cjk = /[\u3001\u3002\uff0c\u4e00-\u9fff]/;
+    for (const area of [page.locator('.settings-directory'), preview]) {
+      const words = await area.evaluate((root) => [root, ...root.querySelectorAll('*')].flatMap((node) => [node.getAttribute('aria-label') ?? '', node.getAttribute('title') ?? '']).concat((root as HTMLElement).innerText));
+      expect(words.filter((text) => cjk.test(text))).toEqual([]);
+    }
+    await openPage(page, 'settings-wallpaper', '?lang=en');
+    await expect(page.locator('#settings-wallpaper')).toContainText('finish the first sync first. You can use');
+    await openPage(page, 'settings-scan', '?lang=en');
+    await expect(page.locator('#settings-scan')).toContainText('Scans about every 15 minutes');
   });
 
   test('设置 › 数据与帮助里选 English，引导卡片跟着换', async ({ page }) => {
@@ -57,16 +66,16 @@ test.describe('英文界面', () => {
     });
 
     test('会话与额度页', async ({ page }) => {
-      await openEnglish(page, 'behavior', '1');
+      await openPage(page, 'behavior', '?fresh=1&lang=en');
       await expect(page.getByText('No local sessions yet')).toBeVisible();
       await expect(page.getByRole('main').getByRole('button', { name: 'Scan local logs' })).toBeVisible();
-      await openEnglish(page, 'allowances', '1');
+      await openPage(page, 'allowances', '?fresh=1&lang=en');
       await expect(page.getByText('No quota data yet')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Authorize in Settings' })).toBeVisible();
     });
 
     test('Agent 与供应商页', async ({ page }) => {
-      await openEnglish(page, 'agents', 'gateway');
+      await openPage(page, 'agents', '?fresh=gateway&lang=en');
       await expect(page.getByText('No models to choose from yet')).toBeVisible();
       await page.getByRole('main').getByRole('button', { name: 'Add a provider' }).click();
       await expect(page.getByText('No providers yet', { exact: true })).toBeVisible();
@@ -76,7 +85,7 @@ test.describe('英文界面', () => {
   });
 
   test('路由页：新建路由组、按权重与会话保持都是英文', async ({ page }) => {
-    await openEnglish(page, 'routing');
+    await openPage(page, 'routing', '?lang=en');
     await expect(page.getByRole('navigation', { name: 'Main pages' })).toContainText('Providers');
     await expect(page.getByRole('heading', { name: 'Routing', level: 1 })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Live routing' })).toBeVisible();
@@ -94,7 +103,7 @@ test.describe('英文界面', () => {
   });
 
   test('供应商页与 Agent 页：列表、编辑表单与健康度是英文', async ({ page }) => {
-    await openEnglish(page, 'providers');
+    await openPage(page, 'providers', '?lang=en');
     await expect(page.getByText(/^3 enabled · 1 without a key/)).toBeVisible();
     await page.getByRole('button', { name: /^DeepSeek/ }).first().click();
     const sheet = page.getByRole('dialog', { name: /DeepSeek/ });
@@ -105,7 +114,7 @@ test.describe('英文界面', () => {
     await page.getByRole('button', { name: 'Add provider' }).click();
     await expect(page.getByText('Pick a preset and paste a key')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'China vendors' })).toBeVisible();
-    await openEnglish(page, 'agents');
+    await openPage(page, 'agents', '?lang=en');
     await expect(page.getByText(/models and routing groups · agent configs get only the gateway URL/)).toBeVisible();
     await page.getByRole('button', { name: 'Setup steps' }).last().click();
     const manual = page.getByRole('dialog', { name: 'Claude Desktop manual setup' });
@@ -115,7 +124,7 @@ test.describe('英文界面', () => {
   });
 
   test('额度页：订阅额度面板、重置时间与待处理来源是英文', async ({ page }) => {
-    await openEnglish(page, 'allowances');
+    await openPage(page, 'allowances', '?lang=en');
     const panel = page.locator('section.quota-panel');
     await expect(panel.getByRole('heading', { name: /Plan quotas/ })).toBeVisible();
     await expect(panel.getByText('Remaining', { exact: true })).toBeVisible();
@@ -127,7 +136,7 @@ test.describe('英文界面', () => {
   });
 
   test('网关页：接入说明、模型目录与最近请求是英文', async ({ page }) => {
-    await openEnglish(page, 'gateway');
+    await openPage(page, 'gateway', '?lang=en');
     await expect(page.getByRole('heading', { name: /^Connect/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Model catalog' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy local token' })).toBeVisible();
@@ -137,14 +146,14 @@ test.describe('英文界面', () => {
   });
 
   test('用量页顶栏：子页、数据范围与主题都是英文', async ({ page }) => {
-    await openEnglish(page, 'dashboard');
+    await openPage(page, 'dashboard', '?lang=en');
     await expect(page.getByRole('navigation', { name: 'Usage pages' })).toContainText('Allowances');
     await expect(page.getByRole('group', { name: 'Data scope' })).toContainText('Cloud total');
     await expect(page.getByRole('button', { name: 'Settings & cloud' }).first()).toBeVisible();
   });
 
   test('请求明细：筛选、汇总与表头是英文', async ({ page }) => {
-    await openEnglish(page, 'records');
+    await openPage(page, 'records', '?lang=en');
     await expect(page.getByRole('region', { name: 'Usage detail filters' })).toContainText('Filters');
     await expect(page.getByRole('group', { name: 'Time range' })).toContainText('Custom');
     await expect(page.getByRole('button', { name: 'Tool: All Tools' })).toBeVisible();
@@ -157,7 +166,7 @@ test.describe('英文界面', () => {
   });
 
   test('行为分析：范围栏、指标、图表与排行是英文', async ({ page }) => {
-    await openEnglish(page, 'behavior');
+    await openPage(page, 'behavior', '?lang=en');
     await expect(page.getByRole('group', { name: 'Behavior analysis time range' })).toContainText('Last 7 days');
     await expect(page.getByText('Effective tokens', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Active days', { exact: true })).toBeVisible();
@@ -169,7 +178,7 @@ test.describe('英文界面', () => {
   });
 
   test('设置：订阅额度整页是英文', async ({ page }) => {
-    await openEnglish(page, 'settings-quota');
+    await openPage(page, 'settings-quota', '?lang=en');
     await expect(page.getByRole('heading', { name: 'Subscription quota' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Quota setup overview' })).toContainText('Local subscriptions connected');
     await expect(page.getByText('Read Codex quota', { exact: true })).toBeVisible();
@@ -180,7 +189,7 @@ test.describe('英文界面', () => {
   });
 
   test('概览：核心指标卡与趋势卡是英文', async ({ page }) => {
-    await openEnglish(page, 'dashboard');
+    await openPage(page, 'dashboard', '?lang=en');
     const metrics = page.getByRole('region', { name: 'Key metrics' });
     await expect(metrics).toContainText('Effective tokens');
     await expect(metrics).toContainText('Estimated cost');
@@ -193,7 +202,7 @@ test.describe('英文界面', () => {
   });
 
   test('概览：费用指标快捷入口切换趋势视角', async ({ page }) => {
-    await openEnglish(page, 'dashboard');
+    await openPage(page, 'dashboard', '?lang=en');
     const metrics = page.getByRole('region', { name: 'Key metrics' });
     const trend = page.getByRole('region', { name: 'Trends and comparison' });
     const costTab = trend.getByRole('button', { name: 'Switch to cost view', exact: true });
@@ -205,7 +214,7 @@ test.describe('英文界面', () => {
   });
 
   test('概览：模型费用分布与模型专属看板是英文', async ({ page }) => {
-    await openEnglish(page, 'dashboard');
+    await openPage(page, 'dashboard', '?lang=en');
     const open = page.locator('.model-cost-drilldown-btn').first();
     await expect(open).toHaveAccessibleName(/^Open the .+ dashboard$/);
     await open.scrollIntoViewIfNeeded();
@@ -223,7 +232,7 @@ test.describe('英文界面', () => {
 
   test('概览：用量拆分与设置目录是英文', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
-    await openEnglish(page, 'dashboard');
+    await openPage(page, 'dashboard', '?lang=en');
     await page.locator('main').getByRole('button', { name: 'Year', exact: true }).click();
     const split = page.locator('section.usage-split');
     await split.scrollIntoViewIfNeeded();
@@ -242,13 +251,13 @@ test.describe('英文界面', () => {
   });
 
   test('设置：云端账户与壁纸是英文', async ({ page }) => {
-    await openEnglish(page, 'settings-cloud');
+    await openPage(page, 'settings-cloud', '?lang=en');
     await expect(page.getByRole('heading', { name: 'Cloud account' })).toBeVisible();
     await expect(page.getByText('Connection progress')).toBeVisible();
     await expect(page.locator('#settings-cloud').getByText('After editing, select the corresponding Save button.')).toBeVisible();
     await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
-    await openEnglish(page, 'settings-wallpaper');
+    await openPage(page, 'settings-wallpaper', '?lang=en');
     await expect(page.getByRole('heading', { name: 'Wallpaper', exact: true })).toBeVisible();
     await expect(page.getByText('Desktop status')).toBeVisible();
     await expect(page.getByText('Wallpaper usage source')).toBeVisible();
@@ -257,7 +266,7 @@ test.describe('英文界面', () => {
   });
 
   test('设置：手机动态壁纸与其他电脑的共享用量卡片是英文', async ({ page }) => {
-    await openEnglish(page, 'settings-data');
+    await openPage(page, 'settings-data', '?lang=en');
     await expect(page.getByText('Shared usage from other computers')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show computers sharing usage' })).toBeVisible();
     // 说明文案在英文下也要保留。旧的「只勾选没装 TokenLedger 的电脑，否则算两遍」警示
@@ -266,10 +275,10 @@ test.describe('英文界面', () => {
   });
 
   test('设置：预算提醒、外部网关同步与按项目统计是英文', async ({ page }) => {
-    await openEnglish(page, 'settings-budget');
+    await openPage(page, 'settings-budget', '?lang=en');
     await expect(page.getByRole('switch', { name: 'Alert when nearing or over budget' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add budget' })).toBeVisible();
-    await openEnglish(page, 'settings-data');
+    await openPage(page, 'settings-data', '?lang=en');
     await expect(page.getByText('External gateway WebDAV sync')).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Count local usage by project' })).toBeVisible();
   });
@@ -280,7 +289,7 @@ const WALKTHROUGH_VIEWPORTS = [{ width: 1200, height: 800 }, { width: 1280, heig
 for (const viewport of WALKTHROUGH_VIEWPORTS) {
   test(`用量异常英文完整呈现与下钻 ${viewport.width}`, async ({ page, ipc }, testInfo) => {
     await page.setViewportSize(viewport);
-    await openEnglish(page, 'dashboard');
+    await openPage(page, 'dashboard', '?lang=en');
     const panel = page.locator('.usage-anomaly-panel');
     await panel.scrollIntoViewIfNeeded();
     await expect(panel.getByText('Usage anomalies', { exact: true })).toBeVisible();
@@ -308,7 +317,7 @@ for (const viewport of WALKTHROUGH_VIEWPORTS) {
 
   test(`周报月报英文完整呈现，导出仍是中文 ${viewport.width}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
-    await openEnglish(page, 'reports');
+    await openPage(page, 'reports', '?lang=en');
     const report = page.locator('.period-report');
     await expect(page.getByRole('heading', { name: 'Weekly usage report · Jul 6—Jul 12' })).toBeVisible();
     await expect(report.getByText('Compared with the previous week (06-29 to 07-05)')).toBeVisible();

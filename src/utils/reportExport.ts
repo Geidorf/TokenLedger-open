@@ -39,7 +39,7 @@ function normalizeStatList<T extends { name: string; input?: number; output?: nu
     : value && typeof value === 'object'
       ? Object.values(value as Record<string, T>)
       : [];
-  return [...items].sort((a, b) => ((b.input || 0) + (b.output || 0)) - ((a.input || 0) + (a.output || 0)));
+  return [...items].sort((a, b) => effectiveTokenTotal(b.input, b.output) - effectiveTokenTotal(a.input, a.output));
 }
 
 function isNonNegativeFinite(value: unknown): value is number {
@@ -113,7 +113,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   const scopeName = scope === 'cloud' ? '已同步账本' : '本机账本';
   const layout = options.layout && Object.prototype.hasOwnProperty.call(DIGEST_THEMES, options.layout) ? options.layout : 'scorecard';
   const theme = DIGEST_THEMES[layout];
-  const share = buildShareSummary({ stats, range, scope, hideCosts });
+  const share = buildShareSummary({ stats, range, scope, hideCosts, lang: 'zh' });
   const period = effectiveCustomRange ? `${effectiveCustomRange.start} 至 ${effectiveCustomRange.end}` : share.periodLabel;
   const sourceTime = stats.meta?.generatedAt || '来源未提供';
   const sourceZone = stats.meta?.timezone || stats.comparison?.window.timezone || '来源未提供';
@@ -154,14 +154,14 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   const trends = Array.isArray(stats.trends) ? stats.trends : [];
   const missingTrends = insightContext && range !== 'year' && trends.length === 0
     && (effective > 0 || summary.cachedTokens > 0 || summary.totalRequests > 0);
-  const rhythm = insightContext && !missingTrends ? buildRhythm(trends, insightContext) : null;
+  const rhythm = insightContext && !missingTrends ? buildRhythm(trends, insightContext, null, 'zh') : null;
   const hourlyRhythm = rhythm?.mode === 'hour' || range === 'today'
     || (range === 'custom' && !insightContext?.windowStart);
   const rhythmLabel = hourlyRhythm ? '分时段峰值' : '星期节奏（日均）';
   const rhythmSummary = missingTrends
     ? `趋势明细未提供，无法生成${hourlyRhythm ? '分时段峰值' : '星期节奏'}`
     : rhythm?.summary;
-  const spikeDetection = insightContext && !missingTrends ? detectSpikes(trends, insightContext) : null;
+  const spikeDetection = insightContext && !missingTrends ? detectSpikes(trends, insightContext, 'zh') : null;
   const spikeSummary = spikeDetection?.spikes.slice(0, 5).map((spike) =>
     `${spike.label} ${formatTokens(spike.value)}（${spike.ratio}×）`,
   ).join('；');

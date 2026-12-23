@@ -4,7 +4,6 @@ use super::jsonl::bounded_lines;
 use super::types::LogRecord;
 use chrono::{Local, TimeZone};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs::File;
@@ -43,13 +42,6 @@ pub(crate) fn kimi_wire_candidates_from(
 pub(crate) fn kimi_wire_candidates(home: &Path) -> Vec<PathBuf> {
     let configured_home = std::env::var_os("KIMI_CODE_HOME");
     kimi_wire_candidates_from(home, configured_home.as_deref())
-}
-
-fn kimi_hash_prefix(value: &[u8]) -> String {
-    Sha256::digest(value)[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 fn kimi_timestamp(value: &Value) -> Option<String> {
@@ -109,7 +101,7 @@ pub(crate) fn scan_kimi_file_as(
     let reader = BufReader::new(file);
     let mut count = 0;
 
-    let source_hash = kimi_hash_prefix(source_identity.as_bytes());
+    let source_hash = record_key_hash(source_identity.as_bytes());
     // kimi keeps its historical keyspace; other flavors (kimidesktop) get
     // isolated prefixes so their records can never alias CLI records.
     let legacy_prefix = tool;
@@ -181,7 +173,7 @@ pub(crate) fn scan_kimi_file_as(
             cache_read,
             cache_write
         );
-        let record_hash = kimi_hash_prefix(trimmed.as_bytes());
+        let record_hash = record_key_hash(trimmed.as_bytes());
         let unique_key = if usage_scope == "turn" && seen_legacy_keys.insert(legacy_key.clone()) {
             legacy_key
         } else {
@@ -276,7 +268,6 @@ pub(crate) fn scan_kimi(
 pub(crate) const KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND: &str = "kimidesktop-wire-jsonl-v2";
 
 pub(crate) fn kimi_desktop_wire_candidates() -> Vec<PathBuf> {
-    #[allow(unused_variables)]
     let home = get_home_dir();
     let suffix = "daimon-share/daimon/runtime/kimi-code/home/sessions";
     let base = if cfg!(target_os = "windows") {

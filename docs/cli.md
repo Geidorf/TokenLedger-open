@@ -56,7 +56,7 @@ tokenledger-cli <命令> [选项] [--json]
 | `mcp` | 以 stdio 运行只读 MCP 服务，给 Claude Code、Codex 等 Agent 调用，见 [MCP 文档](mcp.md) |
 | `help`、`version` | 帮助与版本 |
 
-范围：`today`、`week`、`month`、`year`、`all`，或 `--from YYYY-MM-DD --to YYYY-MM-DD`（本地日期闭区间）。周从周一开始，与看板一致。
+范围：`today`、`week`、`month`、`year`、`all`，或 `--from YYYY-MM-DD --to YYYY-MM-DD`（本地日期闭区间）。周从周一开始；`today` 与 `week` 从桌面设置的「每天的起始时刻」算起，都与看板一致。
 
 数据目录与桌面端相同；环境变量 `TOKENLEDGER_APPDATA` 可指向别的目录（例如测试数据）。
 
@@ -73,7 +73,7 @@ tokenledger-cli status            # 今日 1.23M · $4.56 | 预算 82% | Codex 5
 
 ### 状态栏插件
 
-`status` 输出一行：今日 Token 与预估费用；有启用的预算时加上比例最高的一项；有可用额度时加上剩余百分比最低的窗口。读额度要查各来源，比较慢，刷新频繁时可以加 `--no-quota`。需要自己排版时用 `status --json`。
+`status` 输出一行：今日 Token 与预估费用；有启用的预算时加上比例最高的一项；有可用额度时加上最紧的窗口，与托盘显示的是同一条：只看没过期、还没到重置时间的百分比窗口，剩余最少的优先，相同时取先重置的；公司额度来源只看「今日」和「本月」。读额度要查各来源，比较慢，刷新频繁时可以加 `--no-quota`。需要自己排版时用 `status --json`。
 
 ## 与桌面端同时运行
 

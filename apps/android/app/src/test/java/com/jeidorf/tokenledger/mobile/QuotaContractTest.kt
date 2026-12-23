@@ -415,6 +415,16 @@ class QuotaContractTest {
         assertEquals(0.38f, display.fraction, 0.0001f)
     }
 
+    /** 能上云的原因码与桌面、服务端读同一份登记表；手机不认得的只有下面两个。 */
+    @Test
+    fun cloudReasonsHaveTheirOwnText() {
+        val codes = JSONObject(sharedFixture("fixtures/quota-reason-codes-v1/codes.json")).getJSONArray("cloud")
+        val unknown = (0 until codes.length())
+            .map { codes.getString(it).replace("{bridge}", LEGACY_BRIDGE_WIRE_PREFIX) }
+            .filter { quotaReasonText(it, QuotaScope.ConsumerSubscription) == QuotaReasonText.Unknown }
+        assertEquals(listOf("app_server_auth_required", "claude_statusline_snapshot_missing"), unknown)
+    }
+
     @Test
     fun desktopLocalFailureReasonsMapToUpstreamUnavailableInsteadOfUnknown() {
         val desktopLocalReasons = listOf(

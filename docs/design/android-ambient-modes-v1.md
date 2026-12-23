@@ -4,6 +4,8 @@
 # Android 全屏摆件多模式方案 v1
 
 > **实施状态（2026-10-17 按代码核对）**：已实现。五档摆件模式见 `AmbientMode.kt`（T6.5）；下文“草案”字样是当时的状态。
+>
+> **路径核对（2026-12-23）**：`LedgerDashboardV2Ui.kt` 已拆开：全屏摆件入口在 `ui/ambient/FullScreenWidgetV2.kt`，各档布局是同目录的 `V2Ambient*.kt`，`LowPowerDisplayScreen.kt` 也在这里；下文行号是当时的。
 
 > 状态：方案草案，待协调员确认后实施。依据：2026-07-25 摆件现状清点（`LowPowerDisplayScreen.kt` 233 行 + `FullScreenWidgetV2` 单入口双分支）。
 > 原则：摆件模式只改**信息编排与渲染策略**，不改统计口径、不改 Stats v2 查询契约、不隐式切换主题。沿用 REQ-ANDROID-04 已确立的"主题与摆件样式是两个独立偏好"。

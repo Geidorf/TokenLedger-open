@@ -1,6 +1,7 @@
 //! 手写的参数解析：命令少、选项少，不为此引入解析库。
 
-use crate::commands::LedgerExportFormat;
+use crate::machine_report::{GatewayArgs, RangeArg, UsageArgs, UsageGroup};
+use crate::usage::LedgerExportFormat;
 
 pub(crate) const HELP: &str = "\
 tokenledger-cli —— TokenLedger 命令行
@@ -30,51 +31,6 @@ tokenledger-cli —— TokenLedger 命令行
 数据目录与桌面端相同；设置环境变量 TOKENLEDGER_APPDATA 可指向别的目录。
 退出码：0 成功，1 执行失败，2 参数错误。
 ";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum RangeArg {
-    Named(String),
-    Custom { start: String, end: String },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UsageGroup {
-    Agent,
-    Model,
-    Account,
-}
-
-impl UsageGroup {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Agent => "agent",
-            Self::Model => "model",
-            Self::Account => "account",
-        }
-    }
-
-    /// Stats v2 里对应的顶层分组键。
-    pub(crate) fn stats_key(self) -> &'static str {
-        match self {
-            Self::Agent => "tools",
-            Self::Model => "models",
-            Self::Account => "providers",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct UsageArgs {
-    pub range: RangeArg,
-    pub by: Option<UsageGroup>,
-    pub tools: Vec<String>,
-    pub models: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct GatewayArgs {
-    pub limit: usize,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ExportArgs {

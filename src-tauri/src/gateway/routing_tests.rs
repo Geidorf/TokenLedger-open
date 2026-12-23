@@ -749,3 +749,50 @@ fn unhealthy_rule_primary_uses_the_strategy_reason() {
     assert_eq!(row(&trace, "a/m1"), (None, "excluded", vec!["unhealthy"]));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn trace_codes_match_the_shared_fixture() {
+    let golden: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../fixtures/routing-trace-codes-v1/codes.json"
+    ))
+    .unwrap();
+    // Codes written as literals by the planner, the health snapshot and the probe.
+    let mut codes: std::collections::BTreeSet<&str> = [
+        "fallback",
+        "nested",
+        "not_reached",
+        "manual_only",
+        "not_planned",
+        "cooling_down",
+        "unhealthy",
+        "disabled",
+        "probe_unsupported",
+    ]
+    .into();
+    for (reason, code) in golden["decisionReasons"].as_object().unwrap() {
+        assert_eq!(primary_code(reason), code.as_str().unwrap(), "{reason}");
+        codes.insert(primary_code(reason));
+    }
+    for outcome in ["ok", "failed", "rejected", "skipped"] {
+        for status in [
+            None,
+            Some(400),
+            Some(401),
+            Some(402),
+            Some(403),
+            Some(429),
+            Some(503),
+        ] {
+            for error in [None, Some("insufficient quota")] {
+                codes.insert(attempt_code(&tried("a/m1", outcome, status, error)));
+            }
+        }
+    }
+    let expected: std::collections::BTreeSet<&str> = golden["codes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|code| code.as_str().unwrap())
+        .collect();
+    assert_eq!(codes, expected);
+}

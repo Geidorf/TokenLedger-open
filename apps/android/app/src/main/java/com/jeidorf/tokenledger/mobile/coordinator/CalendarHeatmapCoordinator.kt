@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.jeidorf.tokenledger.mobile.CalendarNotice
+import com.jeidorf.tokenledger.mobile.isTransient
 
 internal data class CalendarHeatmapRequestKey(
     val requestId: Long,
@@ -361,7 +362,7 @@ internal class CalendarHeatmapCoordinator(
         this is com.jeidorf.tokenledger.mobile.DashboardCapabilityException ->
             CalendarNotice.Local(messageRes, args)
         this is IOException -> CalendarNotice.DataUnavailable
-        this is SupabaseHttpException && (status == 408 || status == 429 || status >= 500) ->
+        this is SupabaseHttpException && isTransient ->
             CalendarNotice.DataUnavailable
         else -> message?.takeIf(String::isNotBlank)?.let(CalendarNotice::Remote)
             ?: CalendarNotice.LoadFailed

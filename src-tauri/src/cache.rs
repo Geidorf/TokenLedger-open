@@ -45,7 +45,7 @@ pub struct CacheKey {
 }
 
 impl CacheKey {
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn new(scope: &str, range: &str, device_filter: &str) -> Self {
         Self::with_timezone(scope, range, device_filter, "")
     }
@@ -155,28 +155,6 @@ pub fn invalidate_cloud(db_path: &std::path::Path) {
     if let Ok(conn) = open(db_path) {
         let _ = conn.execute("DELETE FROM local_stats_cache WHERE scope = 'cloud'", []);
     }
-}
-
-/// Read the cache age in seconds for a given key. Useful for debugging
-/// "is the cache actually warm" during dev.
-///
-/// Diagnostic helper — not wired into the dashboard yet, kept available
-/// for the settings panel and ad-hoc log lines.
-#[allow(dead_code)]
-pub fn age_secs(db_path: &std::path::Path, key: &CacheKey) -> Option<i64> {
-    let conn = open(db_path).ok()?;
-    let device_filter = key.encoded_device_filter();
-    let updated_at: i64 = conn
-        .query_row(
-            "SELECT updated_at FROM local_stats_cache
-             WHERE scope = ?1 AND range_key = ?2 AND device_filter = ?3",
-            params![key.scope, key.range, device_filter],
-            |r| r.get(0),
-        )
-        .optional()
-        .ok()
-        .flatten()?;
-    Some(now_secs() - updated_at)
 }
 
 #[cfg(test)]

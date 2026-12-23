@@ -8,6 +8,8 @@
 *.mjs text eol=lf
 *.json text eol=lf
 *.md text eol=lf
+# Windows 上的工作流也会直接运行检出的脚本，换成 CRLF 就跑不起来
+*.sh text eol=lf
 /src-tauri/Cargo.toml text eol=lf
 # run 健康快照要按字节核验（SHA-256 与仓库内容一致），不能随平台换成 CRLF
 scripts/fixtures/run-health-daemon-slice.txt text eol=lf

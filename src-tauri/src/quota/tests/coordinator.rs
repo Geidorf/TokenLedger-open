@@ -1557,9 +1557,11 @@ fn quota_codexbar_last_good_failure_keeps_the_codexbar_settings_action() {
     let live = parse_fallback_cli_claude_output(payload.to_string().as_bytes(), fetched_at)
         .expect("parse CodexBar Claude output");
 
+    let reason_code = "claude_codexbar_timeout";
     let stale = stale_from_last_good(
         &live,
-        "claude_codexbar_timeout",
+        reason_code,
+        (CLAUDE.stale_action)(reason_code),
         fetched_at + chrono::Duration::minutes(1),
     );
 
@@ -1657,6 +1659,7 @@ fn quota_persisted_last_good_recovers_after_restart_without_raw_source() {
         CODEX_LAST_GOOD_FILE,
         CODEX_PROVIDER_ID,
         codex_error("app_server_timeout"),
+        |reason_code| codex_error(reason_code).action,
         now + chrono::Duration::minutes(1),
     );
     assert_eq!(restored.status, QuotaStatus::Stale);
@@ -1691,6 +1694,7 @@ fn quota_persisted_last_good_rejects_expired_entries_and_disable_removes_them() 
         CODEX_LAST_GOOD_FILE,
         CODEX_PROVIDER_ID,
         unavailable.clone(),
+        |_| None,
         now,
     );
     assert_eq!(rejected, unavailable);
@@ -1756,6 +1760,7 @@ fn quota_final_authorization_gate_wins_writes_released_after_revocation() {
             CODEX_LAST_GOOD_FILE,
             CODEX_PROVIDER_ID,
             codex_envelope_from_event(synthetic_event(now, 47.0), now),
+            |_| None,
             now,
         )
     });
@@ -1779,7 +1784,7 @@ fn quota_final_authorization_gate_wins_writes_released_after_revocation() {
     // Model the worst interleaving: revocation clears existing state, then
     // already-authorized workers finish their writes before the command's
     // final persisted-settings authorization check.
-    clear_disabled_provider_data(&directory.path, false, false, false, false, false);
+    clear_disabled_provider_data(&directory.path, &crate::settings::AppSettings::default());
     barrier.wait();
     let codex = codex_writer.join().expect("join late Codex writer");
     claude_writer.join().expect("join late Claude writer");
@@ -1787,11 +1792,7 @@ fn quota_final_authorization_gate_wins_writes_released_after_revocation() {
     let mut providers = vec![codex, claude];
     enforce_current_authorization(
         &directory.path,
-        false,
-        false,
-        false,
-        false,
-        false,
+        &LocalQuotaSwitches::from_settings(&crate::settings::AppSettings::default()),
         &mut providers,
     );
 
@@ -1821,7 +1822,7 @@ fn disabling_providers_removes_every_normalized_quota_snapshot() {
         atomic_write_private(&directory.path, file_name, b"{}").expect("write disposable snapshot");
     }
 
-    clear_disabled_provider_data(&directory.path, false, false, false, false, false);
+    clear_disabled_provider_data(&directory.path, &crate::settings::AppSettings::default());
 
     for file_name in [
         CODEX_LAST_GOOD_FILE,

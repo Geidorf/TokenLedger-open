@@ -16,6 +16,34 @@ function busyState(auth = false): BusyState {
   };
 }
 
+function sectionProps() {
+  return {
+    cloudConfig: { supabase_url: '', supabase_key: '' },
+    cloudStatus: { configured: false, authenticated: false, email: '', userId: '' },
+    authForm: { email: 'user@example.com', password: 'secret' },
+    busy: busyState(),
+    onConfigChange: vi.fn(),
+    onAuthFormChange: vi.fn(),
+    onClearPassword: vi.fn(),
+    onSaveConfig: vi.fn(),
+    onSync: vi.fn(),
+    onSignIn: vi.fn(),
+    onSignUp: vi.fn(),
+    onSignOut: vi.fn(),
+    configError: '',
+    authError: '',
+    setup: {
+      configured: false,
+      authenticated: false,
+      capabilityVerified: false,
+      firstSyncCompleted: false,
+      validating: false,
+      lastError: '',
+    },
+    onValidateCapability: vi.fn(),
+  };
+}
+
 describe('CloudAccountSection', () => {
   it('按平台给出不会误导用户的安全存储授权说明', () => {
     expect(secureStorageAuthorizationHint('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)'))
@@ -30,31 +58,7 @@ describe('CloudAccountSection', () => {
 
   it('只让实际触发的账户动作显示进行中反馈', () => {
     const onSignIn = vi.fn();
-    const props = {
-      cloudConfig: { supabase_url: '', supabase_key: '' },
-      cloudStatus: { configured: false, authenticated: false, email: '', userId: '' },
-      authForm: { email: 'user@example.com', password: 'secret' },
-      busy: busyState(),
-      onConfigChange: vi.fn(),
-      onAuthFormChange: vi.fn(),
-      onClearPassword: vi.fn(),
-      onSaveConfig: vi.fn(),
-      onSync: vi.fn(),
-      onSignIn,
-      onSignUp: vi.fn(),
-      onSignOut: vi.fn(),
-      configError: '',
-      authError: '',
-      setup: {
-        configured: false,
-        authenticated: false,
-        capabilityVerified: false,
-        firstSyncCompleted: false,
-        validating: false,
-        lastError: '',
-      },
-      onValidateCapability: vi.fn(),
-    };
+    const props = { ...sectionProps(), onSignIn };
     const view = render(<CloudAccountSection {...props} />);
 
     fireEvent.click(screen.getByRole('button', { name: '登录' }));
@@ -89,6 +93,78 @@ describe('CloudAccountSection', () => {
     view.rerender(<CloudAccountSection {...props} busy={busyState()} />);
     expect(screen.getByRole('button', { name: '登录' })).toBeEnabled();
     view.unmount();
+  });
+
+  it('还没查过登录状态时，配置状态按本机保存的配置显示，与左侧目录一致', () => {
+    const signedOut = {
+      cloudConfig: { supabase_url: 'https://project.supabase.co', supabase_key: 'publishable-key' },
+      cloudStatus: { configured: false, authenticated: false, email: '', userId: '' },
+      authForm: { email: 'user@example.com', password: 'secret' },
+      busy: busyState(),
+      onConfigChange: vi.fn(),
+      onAuthFormChange: vi.fn(),
+      onClearPassword: vi.fn(),
+      onSaveConfig: vi.fn(),
+      onSync: vi.fn(),
+      onSignIn: vi.fn(),
+      onSignUp: vi.fn(),
+      onSignOut: vi.fn(),
+      configError: '',
+      authError: '',
+      setup: { configured: true, authenticated: false, capabilityVerified: false, firstSyncCompleted: false, validating: false, lastError: '' },
+      onValidateCapability: vi.fn(),
+    };
+    render(<CloudAccountSection {...signedOut} />);
+    expect(screen.getByText('配置状态').closest('.settings-row')).toHaveTextContent('已配置');
+  });
+
+  it('注册、退出与保存配置各自显示进行中，不连带别的动作', () => {
+    const signedOut = {
+      cloudConfig: { supabase_url: 'https://project.supabase.co', supabase_key: 'publishable-key' },
+      cloudStatus: { configured: true, authenticated: false, email: '', userId: '' },
+      authForm: { email: 'user@example.com', password: 'secret' },
+      busy: busyState(),
+      onConfigChange: vi.fn(),
+      onAuthFormChange: vi.fn(),
+      onClearPassword: vi.fn(),
+      onSaveConfig: vi.fn(),
+      onSync: vi.fn(),
+      onSignIn: vi.fn(),
+      onSignUp: vi.fn(),
+      onSignOut: vi.fn(),
+      configError: '',
+      authError: '',
+      setup: { configured: true, authenticated: false, capabilityVerified: false, firstSyncCompleted: false, validating: false, lastError: '' },
+      onValidateCapability: vi.fn(),
+    };
+    const expectBusy = (name: string, text: string) => {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-busy', 'true');
+      expect(button).toHaveAttribute('title', name);
+      expect(button).toHaveTextContent(text);
+      expect(button.querySelector('.animate-spin')).toBeTruthy();
+      expect(button.closest('.settings-action-row')).toHaveAttribute('aria-busy', 'true');
+    };
+
+    const view = render(<CloudAccountSection {...signedOut} />);
+    fireEvent.click(screen.getByRole('button', { name: '注册' }));
+    view.rerender(<CloudAccountSection {...signedOut} busy={busyState(true)} />);
+    expectBusy('正在注册云端账户', '注册中…');
+    expect(screen.getByRole('button', { name: '登录' })).not.toHaveAttribute('aria-busy');
+
+    view.rerender(<CloudAccountSection {...signedOut} busy={{ ...busyState(), config: true }} />);
+    expectBusy('正在保存连接配置', '保存中…');
+
+    const signedIn = {
+      ...signedOut,
+      cloudStatus: { configured: true, authenticated: true, email: 'user@example.com', userId: 'u1' },
+      setup: { ...signedOut.setup, authenticated: true },
+    };
+    view.rerender(<CloudAccountSection {...signedIn} />);
+    fireEvent.click(screen.getByRole('button', { name: '退出云端账户' }));
+    view.rerender(<CloudAccountSection {...signedIn} busy={busyState(true)} />);
+    expectBusy('正在退出云端账户', '退出中…');
   });
 
   it('云端同步期间锁定 Stats v2 验证入口', () => {
@@ -292,5 +368,20 @@ describe('CloudAccountSection', () => {
     expect(screen.getByRole('button', { name: '退出云端账户' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '立即同步云端数据' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '重新验证 Stats v2' })).toBeEnabled();
+  });
+
+  it.each([[true, 'auto'], [false, 'smooth']] as const)('减弱动态效果为 %s 时，跳到登录框的滚动方式是 %s', (reduced, behavior) => {
+    const scrollIntoView = vi.fn();
+    vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      render(<CloudAccountSection {...sectionProps()} />);
+      fireEvent.click(screen.getByRole('button', { name: '登录云端账户' }));
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior, block: 'center' });
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      vi.unstubAllGlobals();
+    }
   });
 });

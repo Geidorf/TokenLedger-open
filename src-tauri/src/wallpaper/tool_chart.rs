@@ -1,7 +1,7 @@
 //! 工具身份 → 配色槽位与显示名。
 //!
 //! 从 `wallpaper/mod.rs` 切出的第二块。壁纸这边要给每个工具一个稳定的颜色与一个可读的名字：
-//! 槽位表必须与 `src/types.ts` 的 `TOOL_CHART_SLOT` 逐条一致（同一份契约的两个实现），
+//! 槽位表走 `fixtures/tool-chart-slots-v1/slots.json`（桌面 `src/types.ts` 读同一份），
 //! 显示名走 `fixtures/tool-display-names-v1/names.json`，超出 8 个工具的一律落到中性色。
 //!
 //! 这里还包含一处容易出错、只能抄的地方：**ECMAScript 的 trim 语义**（桌面端 JS 的
@@ -11,37 +11,24 @@
 use image::Rgba;
 use std::sync::OnceLock;
 
-/// Tool identity -> primary chart slot (1-8). Same 18 entries, same slots, as
-/// `TOOL_CHART_SLOT` in src/types.ts.
-pub(super) const TOOL_CHART_SLOT_TABLE: &[(&str, u32)] = &[
-    ("antigravity", 1),
-    ("gemini", 1),
-    ("codex", 2),
-    ("marvis", 2),
-    ("hermes", 2),
-    ("pi", 3),
-    ("opencode", 4),
-    ("workbuddy", 4),
-    ("reasonix", 5),
-    ("deepseek", 5),
-    ("grok", 5),
-    ("claude", 6),
-    ("qclaw", 6),
-    ("kilo", 7),
-    ("kimi", 7),
-    ("trae", 7),
-    ("minimax", 8),
-    ("zcode", 8),
-];
+/// Tool identity -> primary chart slot (1-8), read from the same fixture as
+/// `TOOL_CHART_SLOT` in src/types.ts. `aliases` are same-product spelling
+/// variants with the slot of their canonical name (R-8(b)).
+#[derive(serde::Deserialize)]
+struct ToolChartSlotTable {
+    registered: std::collections::HashMap<String, u32>,
+    aliases: std::collections::HashMap<String, u32>,
+}
 
-/// Same-product spelling variants, resolved before `TOOL_CHART_SLOT_TABLE` is
-/// consulted (R-8(b)). Identical to `TOOL_ALIASES` in src/types.ts.
-pub(super) const TOOL_CHART_ALIASES: &[(&str, &str)] = &[
-    ("deepseekgui", "deepseek"),
-    ("dsh", "deepseek"),
-    ("kimidesktop", "kimi"),
-    ("mavis", "marvis"),
-];
+fn tool_chart_slot_table() -> &'static ToolChartSlotTable {
+    static TABLE: OnceLock<ToolChartSlotTable> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../fixtures/tool-chart-slots-v1/slots.json"
+        ))
+        .expect("fixtures/tool-chart-slots-v1/slots.json")
+    })
+}
 
 pub(super) const TOOL_CHART_SLOT_COUNT: u32 = 8;
 
@@ -162,7 +149,7 @@ pub(crate) fn tool_display_name(name: &str) -> String {
 }
 
 /// Stable, reproducible slot (1-8) for a tool name absent from
-/// `TOOL_CHART_SLOT_TABLE`. FNV-1a 32-bit over the UTF-16 code units of the
+/// the shared slot table. FNV-1a 32-bit over the UTF-16 code units of the
 /// already-normalised name, folded into range with `mod 8` (R-8(a)): the same
 /// algorithm as `hashToolSlot` in src/types.ts, so an unregistered name lands
 /// on the same slot on the desktop app, Android and this wallpaper.
@@ -179,14 +166,13 @@ pub(super) fn hash_tool_chart_slot(normalized_name: &str) -> u32 {
 /// collision handling (mirrors `toolChartSlot` in src/types.ts).
 pub(super) fn tool_chart_slot(name: &str) -> u32 {
     let normalized = normalize_tool_chart_name(name);
-    let resolved = TOOL_CHART_ALIASES
-        .iter()
-        .find(|(alias, _)| *alias == normalized.as_str())
-        .map_or(normalized.as_str(), |(_, canonical)| *canonical);
-    TOOL_CHART_SLOT_TABLE
-        .iter()
-        .find(|(key, _)| *key == resolved)
-        .map_or_else(|| hash_tool_chart_slot(resolved), |(_, slot)| *slot)
+    let table = tool_chart_slot_table();
+    table
+        .registered
+        .get(&normalized)
+        .or_else(|| table.aliases.get(&normalized))
+        .copied()
+        .unwrap_or_else(|| hash_tool_chart_slot(&normalized))
 }
 
 /// A tool's per-view slot assignment: 1-8, or `Other` past the 8th distinct

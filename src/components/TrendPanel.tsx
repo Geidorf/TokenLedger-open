@@ -1230,5 +1230,3 @@ function TrendPanelComponent(props: TrendPanelProps) {
 }
 
 export const TrendPanel = memo(TrendPanelComponent);
-
-export default TrendPanel;

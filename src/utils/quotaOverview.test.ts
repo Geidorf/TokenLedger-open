@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import golden from '../../fixtures/quota-display-v1/cases.json';
 import type { QuotaProviderEnvelope, QuotaWindowSnapshot } from '../types';
 import {
   collectQuotaHighlights,
+  providerDisplayName,
   quotaLevel,
   readQuotaWindow,
-  summarizeQuotaHighlights,
 } from './quotaOverview';
 
 const NOW = Date.parse('2026-09-04T10:00:00Z');
@@ -49,13 +50,21 @@ const labels = {
   windowLabel: (w: QuotaWindowSnapshot) => w.windowLabel,
 };
 
-describe('quotaLevel', () => {
-  it('把 20% 以下视为紧张、50% 以下视为提醒', () => {
-    expect(quotaLevel(80)).toBe('ok');
-    expect(quotaLevel(50)).toBe('ok');
-    expect(quotaLevel(49)).toBe('warn');
-    expect(quotaLevel(20)).toBe('warn');
-    expect(quotaLevel(19)).toBe('critical');
+describe('quota-display-v1', () => {
+  it.each(golden.cases)('已用 $used → 可用 $available，$level', ({ used, available, level }) => {
+    const reading = readQuotaWindow(window({ used, remaining: 100 - used }), NOW);
+    expect(reading?.remaining).toBe(available);
+    expect(quotaLevel(available)).toBe(level);
+  });
+
+  it('来源短名不取信封里的 displayName', () => {
+    for (const [providerId, name] of Object.entries(golden.providerNames)) {
+      expect(providerDisplayName({ providerId, displayName: '信封名' })).toBe(name);
+    }
+    expect(providerDisplayName({ providerId: 'other', displayName: '信封名' })).toBe('信封名');
+  });
+
+  it('读不到的额度不画成安全', () => {
     expect(quotaLevel(Number.NaN)).toBe('critical');
   });
 });
@@ -121,12 +130,6 @@ describe('collectQuotaHighlights', () => {
       'Codex:62',
     ]);
     expect(highlights[0]).toMatchObject({ level: 'critical', windowLabel: '5 小时额度', status: 'ok' });
-    expect(summarizeQuotaHighlights(highlights)).toEqual({
-      count: 4,
-      averageRemaining: 39,
-      critical: 1,
-      stale: 0,
-    });
   });
 
   it('跳过不可读的 Provider、窗口与没有标签的窗口', () => {
@@ -139,6 +142,5 @@ describe('collectQuotaHighlights', () => {
       }),
     ];
     expect(collectQuotaHighlights(providers, NOW, { ...labels, windowLabel: () => null })).toEqual([]);
-    expect(summarizeQuotaHighlights([])).toEqual({ count: 0, averageRemaining: null, critical: 0, stale: 0 });
   });
 });

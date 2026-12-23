@@ -9,20 +9,18 @@ import com.jeidorf.tokenledger.mobile.widget.widgetProgressQuotaWindow
 import com.jeidorf.tokenledger.mobile.widget.widgetQuotaValue
 import java.io.File
 import java.time.Instant
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.widgetFixtures
-import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.widget.render
 
 /**
  * 同一额度窗口四处同数（T10.207 / T10.172 C1，A-Q2）。
  *
  * 同一个百分比窗口分别喂给今日卡、额度页、摆件、小组件（含应用内预览）与读屏：数字都是
- * 「100 − round(已用)」的整数，档位都按这个整数分（< 20 告急、< 50 偏紧，严格小于），并与桌面
- * `src/utils/quotaOverview.ts` 的 `readQuotaWindow` + `quotaLevel` 逐例相等。
+ * 「100 − round(已用)」的整数，档位都按这个整数分（< 20 告急、< 50 偏紧，严格小于），并与桌面读同一份用例。
  *
  * 此前四处四种取整：今日卡截断（剩 19.6% 写「19% 可用」）、额度页一位小数（「可用 19.6%」）、
  * 小组件四舍五入写「20%」却按 19.6% 的比例画成告急红，桌面写「20%」。
@@ -32,35 +30,28 @@ class QuotaWindowConsistencyTest {
 
     private data class Case(val used: Double, val available: Int, val severity: QuotaSeverity)
 
-    /** 边界取自任务书：49.5 / 50.4 / 79.5 / 80.4 / 99.6，另补两侧与两端。 */
-    private val cases = listOf(
-        Case(0.0, 100, QuotaSeverity.Healthy),
-        Case(0.4, 100, QuotaSeverity.Healthy),
-        Case(0.5, 99, QuotaSeverity.Healthy),
-        Case(12.34567, 88, QuotaSeverity.Healthy),
-        Case(27.5, 72, QuotaSeverity.Healthy),
-        Case(43.0, 57, QuotaSeverity.Healthy),
-        Case(49.5, 50, QuotaSeverity.Healthy),
-        Case(50.4, 50, QuotaSeverity.Healthy),
-        Case(50.5, 49, QuotaSeverity.Warning),
-        Case(79.5, 20, QuotaSeverity.Warning),
-        Case(80.4, 20, QuotaSeverity.Warning),
-        Case(80.5, 19, QuotaSeverity.Critical),
-        Case(99.4, 1, QuotaSeverity.Critical),
-        Case(99.6, 0, QuotaSeverity.Critical),
-        Case(100.0, 0, QuotaSeverity.Critical)
-    )
+    /** 与桌面、托盘、VS Code 插件读同一份 `fixtures/quota-display-v1/cases.json`。 */
+    private val golden = JSONObject(sharedFixture("fixtures/quota-display-v1/cases.json"))
+
+    private val cases: List<Case> = golden.getJSONArray("cases").let { rows ->
+        (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            Case(
+                used = row.getDouble("used"),
+                available = row.getInt("available"),
+                severity = when (val level = row.getString("level")) {
+                    "ok" -> QuotaSeverity.Healthy
+                    "warn" -> QuotaSeverity.Warning
+                    "critical" -> QuotaSeverity.Critical
+                    else -> error("未知档位 $level")
+                }
+            )
+        }
+    }
 
     /** 桌面 `readQuotaWindow`：`Math.max(0, Math.min(100, 100 - Math.round(values.used)))`。 */
     private fun desktopRemaining(used: Double): Int =
         maxOf(0L, minOf(100L, 100L - Math.round(used))).toInt()
-
-    /** 桌面 `quotaLevel`：非有限或 < 20 → critical，< 50 → warn，其余 ok。 */
-    private fun desktopLevel(remaining: Int): QuotaSeverity = when {
-        remaining < 20 -> QuotaSeverity.Critical
-        remaining < 50 -> QuotaSeverity.Warning
-        else -> QuotaSeverity.Healthy
-    }
 
     private fun window(used: Double, withRemaining: Boolean) = QuotaWindowSnapshot(
         providerId = "openai-codex-local",
@@ -109,10 +100,6 @@ class QuotaWindowConsistencyTest {
             val n = case.available
             val look = widgetFixtures()
             val spoken = look.text(R.string.quota_available_a11y, n, look.text(case.severity.labelRes))
-
-            // 桌面 readQuotaWindow + quotaLevel：本表的口径来源。
-            assertEquals("$tag 桌面数字", n, desktopRemaining(case.used))
-            assertEquals("$tag 桌面档位", case.severity, desktopLevel(desktopRemaining(case.used)))
 
             // 今日卡（V2QuotaSummaryCard）：「N% 可用」+ 按整数分档 + 读屏；进度条（V2QuotaProgressBar）按比例分档。
             val today = quotaAvailablePercent(progress)
@@ -193,6 +180,13 @@ class QuotaWindowConsistencyTest {
                 quotaSeverityForFraction(v2QuotaRemainingFraction(progress))
             )
         }
+    }
+
+    @Test
+    fun `来源短名与桌面相同`() {
+        val names = golden.getJSONObject("providerNames")
+        assertTrue(names.length() > 0)
+        for (id in names.keys()) assertEquals(id, names.getString(id), quotaProviderCanonicalName(id))
     }
 
     @Test

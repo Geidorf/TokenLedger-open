@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test';
 import { builtInIpc, expect, openPage, reloadSettled, test, type IpcFixture } from './fixtures';
-import type { StatsData, UsageDetailsResponse } from '../src/types';
 
 // 用量分析今晚新增的两处：拆分的「账号」维度（按网关供应商汇总本机用量）与
 // 请求展开行的「Context 构成」。devMockTauri 默认不带账号与构成，这里在内置回包上补字段。
@@ -23,7 +22,7 @@ async function withAccounts(page: Page, ipc: IpcFixture) {
   await yearButton(page).click();
   await expect.poll(async () => (await ipc.calls('get_cached_stats')).some(call => (call.args as { range?: string }).range === 'year')).toBe(true);
   const call = (await ipc.calls('get_cached_stats')).reverse().find(item => (item.args as { range?: string }).range === 'year')!;
-  const stats = await builtInIpc<StatsData>(page, 'get_cached_stats', call.args as Record<string, unknown>);
+  const stats = await builtInIpc(page, 'get_cached_stats', call.args as Record<string, unknown>);
   await ipc.override('get_cached_stats', { value: {
     ...stats,
     providers: { 'deepseek-main': account('deepseek-main', 90_000, 30_000, 120, 0.42), 'openai-team': account('openai-team', 40_000, 10_000, 30, 1.25) },
@@ -105,7 +104,7 @@ test.describe('请求展开行：Context 构成', () => {
     await openPage(page, 'records');
     await expect.poll(async () => (await ipc.calls('get_usage_details')).length).toBeGreaterThan(0);
     const [call] = await ipc.calls('get_usage_details');
-    const details = await builtInIpc<UsageDetailsResponse>(page, 'get_usage_details', call.args as Record<string, unknown>);
+    const details = await builtInIpc(page, 'get_usage_details', call.args as Record<string, unknown>);
     const [first, ...rest] = details.items;
     await ipc.override('get_usage_details', { value: { ...details, items: [{ ...first, provider: 'deepseek-main', context }, ...rest] } });
     await reloadSettled(page);

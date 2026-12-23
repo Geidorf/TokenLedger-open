@@ -1,3 +1,4 @@
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -66,35 +67,25 @@ export function externalLedgerImportSummary(meta: ExternalLedgerImportMeta): str
 export function ExternalLedgerImportCard() {
   const translate = useT();
   const [status, setStatus] = useState<ExternalLedgerImportStatus | null>(null);
-  const [busy, setBusy] = useState<'import' | 'clear' | null>(null);
-  const [error, setError] = useState('');
+  const { busy, error, setError, run: runBusy } = useBusyAction<'import' | 'clear'>({ withNote: false });
   const [confirmClear, setConfirmClear] = useState(false);
 
+  // 成功时不清错误：导入或移除失败后也会重读状态，清掉就看不到刚才为什么失败。
   const refresh = useCallback(async () => {
     try {
       setStatus(await invoke<ExternalLedgerImportStatus>('external_ledger_import_status'));
-      setError('');
     } catch (cause) {
       setError(userFacingErrorText(cause));
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   const run = async (action: 'import' | 'clear') => {
-    if (busy) return;
-    setBusy(action);
-    setError('');
-    try {
-      await invoke(action === 'import' ? 'external_ledger_import_run' : 'external_ledger_import_clear');
-    } catch (cause) {
-      setError(userFacingErrorText(cause));
-    } finally {
-      setBusy(null);
-      await refresh();
-    }
+    await runBusy(action, () => invoke(action === 'import' ? 'external_ledger_import_run' : 'external_ledger_import_clear'));
+    await refresh();
   };
 
   const meta = status?.lastImport ?? null;

@@ -11,9 +11,8 @@ use super::content_sanitize::{
     empty_or_notice, neutral_json, write_sanitized, JsonSink, NONSTREAM_INVALID, SANITIZE_OVERSIZE,
     STREAM_OVERSIZE,
 };
-use super::content_stream::{
-    render_stream, StreamAccumulator, MAX_SSE_EVENT_BYTES, MAX_SSE_LINE_BYTES,
-};
+use super::content_stream::{render_stream, StreamAccumulator};
+use super::sse::{MAX_SSE_EVENT_BYTES, MAX_SSE_LINE_BYTES};
 #[cfg(test)]
 use serde_json::json;
 use serde_json::Value;

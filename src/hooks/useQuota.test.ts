@@ -1,8 +1,9 @@
+import type { SetStateAction } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import type { AppSettings, QuotaProviderEnvelope } from '../types';
+import { type AppSettings, type BusyState, type QuotaProviderEnvelope } from '../types';
 import { useQuota } from './useQuota';
 import { useSettings } from './useSettings';
 
@@ -55,10 +56,7 @@ const hookProps = {
   showMessage: vi.fn(),
   confirm: vi.fn(async () => false),
   loadSettings: vi.fn(async () => {}),
-  saveAppSettings: vi.fn(async () => true),
-  appSettings: {} as AppSettings,
-  setAppSettings: vi.fn(),
-  clearPendingSettings: vi.fn(),
+  saveSettings: vi.fn(async () => true),
   setBusy: vi.fn(),
 };
 
@@ -72,12 +70,11 @@ function renderQuotaWithSettings(confirm = vi.fn(async () => true)) {
   const settingsProps = {
     showMessage,
     confirm,
-    loadStats: vi.fn(async () => {}),
     loadQuotas: vi.fn(async () => {}),
     loadQuotaSyncStatus: vi.fn(async () => {}),
     cloudStatus: { configured: false, authenticated: false, email: '', userId: '' },
     cloudSetup: { capabilityVerified: false, firstSyncCompleted: false },
-    setSettingsAnchor: vi.fn(),
+    openSettings: vi.fn(),
     setBusy,
   };
   const quotaProps = {
@@ -675,8 +672,8 @@ describe('额度同步异步收尾（T10.134）', () => {
     const deletion = deferred<unknown>();
     const syncing = deferred<unknown>();
     invokeMock.mockImplementation((command) => command === 'delete_quota_snapshot_provider' ? deletion.promise : syncing.promise);
-    let busy = { settings: false };
-    const props = { ...hookProps, confirm: vi.fn(async () => true), setBusy: (update: (value: typeof busy) => typeof busy) => { busy = update(busy); } };
+    let busy = { settings: false } as BusyState;
+    const props = { ...hookProps, confirm: vi.fn(async () => true), setBusy: (update: SetStateAction<BusyState>) => { busy = typeof update === 'function' ? update(busy) : update; } };
     const { result } = renderHook(() => useQuota(props));
     let old!: Promise<boolean>;
     let current!: Promise<void>;
@@ -756,5 +753,48 @@ describe('quota alert settings helpers (T10.287)', () => {
     expect(toggleQuotaAlertThreshold([20, 5], 50)).toEqual([50, 20, 5]);
     expect(toggleQuotaAlertThreshold([50, 20], 50)).toEqual([20]);
     expect(toggleQuotaAlertThreshold([20], 20)).toEqual([20]);
+  });
+});
+
+describe('内置来源的手动读取', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue([]);
+  });
+
+  function renderQuota() {
+    const saveSettings = vi.fn(async (_fields: Partial<AppSettings>) => true);
+    const showMessage = vi.fn();
+    const { result } = renderHook(() => useQuota({ ...hookProps, saveSettings, showMessage }));
+    return { result, saveSettings, showMessage };
+  }
+
+  it.each([
+    ['anthropic-claude-consumer', 'quota_claude_codexbar_enabled', 'authorize_claude_native_quota'],
+    ['google-antigravity-consumer', 'quota_antigravity_local_enabled', 'authorize_antigravity_quota'],
+  ] as const)('%s 打开读取开关并保存成功后立即读一次', async (providerId, settingKey, command) => {
+    const { result, saveSettings } = renderQuota();
+    await act(() => result.current.changeLocalQuotaReading(providerId, true));
+    expect(saveSettings).toHaveBeenCalledWith({ [settingKey]: true });
+    expect(invokeMock.mock.calls.filter(([name]) => name === command)).toHaveLength(1);
+  });
+
+  it('关掉 Antigravity 时一并关掉它的兜底，且不再读取', async () => {
+    const { result, saveSettings } = renderQuota();
+    await act(() => result.current.changeLocalQuotaReading('google-antigravity-consumer', false));
+    expect(saveSettings).toHaveBeenCalledWith({
+      quota_antigravity_local_enabled: false, quota_antigravity_codexbar_enabled: false,
+    });
+    expect(invokeMock).not.toHaveBeenCalledWith('authorize_antigravity_quota');
+  });
+
+  it('读取失败的提示用来源短名', async () => {
+    const { result, showMessage } = renderQuota();
+    invokeMock.mockImplementation(async (name: string) => {
+      if (name === 'authorize_claude_native_quota') throw new Error('超时');
+      return [];
+    });
+    await act(() => result.current.readLocalQuota('anthropic-claude-consumer'));
+    expect(showMessage).toHaveBeenCalledWith('error', 'Claude 额度读取失败：Error: 超时');
   });
 });

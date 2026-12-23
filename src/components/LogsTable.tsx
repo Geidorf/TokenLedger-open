@@ -3,12 +3,12 @@ import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter,
 import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKind, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
-import { colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
+import { cacheHitRate, colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
 import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
 import { formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
-import { cacheHitRate, outputTokensPerSecond } from '../utils/usageSplit';
-import { rangeDisplayName } from '../utils/rangeDisplay';
+import { outputTokensPerSecond } from '../utils/usageSplit';
+import { rangeControlLabel } from '../utils/rangeDisplay';
 import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';
 import { BrandIcon } from './brand/BrandIcon';
@@ -21,6 +21,7 @@ import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
 import { REQUESTS_CSV_MAX_ROWS } from '../utils/requestsCsv';
 import { getLang, t, useLang } from '../i18n';
+import { prefersReducedMotion } from '../utils/motion';
 
 type SessionCopyState = {
   id: string;
@@ -112,14 +113,6 @@ function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>):
  * 一条明细及其展开行。只接收这一行用到的值，搜索框打字、展开别的行、
  * 「加载更多」追加新行时，已画好的行不再重新渲染（行数上千时每次按键原本要重算全部行）。
  */
-const RANGE_LABEL_KEYS: Record<Exclude<RangeKey, 'custom'>, 'range.today' | 'range.week' | 'range.month' | 'range.year' | 'range.all'> = {
-  today: 'range.today',
-  week: 'range.week',
-  month: 'range.month',
-  year: 'range.year',
-  all: 'range.all',
-};
-
 const LogRow = memo(function LogRow({
   log,
   rowKey,
@@ -493,6 +486,15 @@ export function LogsTable({
 
   useEffect(() => { setAnalysisRecord(null); }, [scope]);
 
+  // 「已复制」1.6 秒后自动消失；换行再复制时随状态一起换掉计时器，不会误清后一行。
+  useEffect(() => {
+    if (sessionCopyState?.status !== 'copied') return undefined;
+    const timer = window.setTimeout(() => setSessionCopyState(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [sessionCopyState]);
+
+  // 只有最近一次复制能改状态：前一行的写入晚到时不能盖掉后一行。
+  const latestCopy = useRef(0);
   const latest = useRef({ onOpenEntity, onFilterChange, machines: filters.machines });
   latest.current = { onOpenEntity, onFilterChange, machines: filters.machines };
   const rowActions = useMemo<LogRowActions>(() => ({
@@ -504,14 +506,17 @@ export function LogsTable({
     },
     analyze: setAnalysisRecord,
     copySession: async (sessionId) => {
-      setSessionCopyState({ id: sessionId, status: 'copying' });
+      const attempt = ++latestCopy.current;
+      const settle = (status: SessionCopyState['status']) => {
+        if (attempt === latestCopy.current) setSessionCopyState({ id: sessionId, status });
+      };
+      settle('copying');
       try {
         if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
         await navigator.clipboard.writeText(sessionId);
-        setSessionCopyState({ id: sessionId, status: 'copied' });
-        window.setTimeout(() => setSessionCopyState(null), 1600);
+        settle('copied');
       } catch {
-        setSessionCopyState({ id: sessionId, status: 'failed' });
+        settle('failed');
       }
     },
   }), []);
@@ -560,9 +565,7 @@ export function LogsTable({
     );
     table.scrollTo({
       left: nextScrollLeft,
-      behavior: typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'auto'
-        : 'smooth',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
   };
 
@@ -591,7 +594,7 @@ export function LogsTable({
     const totals = new Map<string, number>();
     for (const item of details?.items || []) {
       const key = (item.tool || '').toLowerCase();
-      totals.set(key, (totals.get(key) || 0) + item.inputTokens + item.outputTokens);
+      totals.set(key, (totals.get(key) || 0) + effectiveTokenTotal(item.inputTokens, item.outputTokens));
     }
     const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
     return toolColorMap(ranked, effective);
@@ -618,7 +621,7 @@ export function LogsTable({
         </div>
         <div className="details-context-badges" aria-label={t('logs.scopeAria')}>
           <span>{scope === 'cloud' ? t('logs.scope.cloud') : t('logs.scope.local')}</span>
-          <span>{range === 'custom' ? rangeDisplayName('custom', customRange) : t(RANGE_LABEL_KEYS[range])}</span>
+          <span>{rangeControlLabel(range, customRange, t('rangeName.custom'))}</span>
           <span>{granularityLabel}</span>
         </div>
       </div>

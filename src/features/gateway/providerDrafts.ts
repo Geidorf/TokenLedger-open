@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import type { WireApi } from './types';
+import type { AuthMode, WireApi } from './types';
 
-export interface ProviderDraft { id: string; name: string; baseUrl: string; wire: WireApi; authMode?: 'key' | 'none'; models: string }
+export interface ProviderDraft { id: string; name: string; baseUrl: string; wire: WireApi; authMode?: AuthMode; models: string }
 // Window memory only: never storage, and the whitelist excludes every secret field.
 const drafts = new Map<string, ProviderDraft>();
 const saves = new Set<string>();

@@ -4,10 +4,9 @@ use super::types::Failure;
 use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Number, Value};
 use std::fmt;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read};
-#[cfg(test)]
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -166,6 +165,41 @@ pub(super) fn project(bytes: &[u8]) -> Result<Value, Failure> {
     Ok(value)
 }
 
+#[derive(Debug, Clone)]
+pub(super) struct Candidate {
+    pub path: PathBuf,
+    pub roots: Vec<PathBuf>,
+    pub fingerprint: crate::scanner::checkpoints::SourceFingerprint,
+}
+
+pub(super) fn canonical_candidate(path: &Path, roots: &[PathBuf]) -> Result<Candidate, Failure> {
+    let meta = fs::symlink_metadata(path).map_err(|_| "source_missing")?;
+    if !meta.is_file() || meta.file_type().is_symlink() {
+        return Err("source_unreadable");
+    }
+    let canonical = fs::canonicalize(path).map_err(|_| "source_unreadable")?;
+    if !roots
+        .iter()
+        .any(|root| canonical.starts_with(root) && canonical != *root)
+    {
+        return Err("source_unreadable");
+    }
+    let fingerprint = crate::scanner::checkpoints::source_fingerprint(&canonical)
+        .map_err(|_| "source_unreadable")?;
+    if Path::new(&fingerprint.normalized_path) != canonical
+        || !roots
+            .iter()
+            .any(|r| Path::new(&fingerprint.normalized_path).starts_with(r))
+    {
+        return Err("source_changed");
+    }
+    Ok(Candidate {
+        path: canonical,
+        roots: roots.to_vec(),
+        fingerprint,
+    })
+}
+
 pub(super) struct Snapshot {
     pub records: Vec<(usize, Value)>,
     pub incomplete_tail: bool,
@@ -173,14 +207,14 @@ pub(super) struct Snapshot {
 
 #[cfg(test)]
 pub(super) fn read_snapshot(path: &Path, budget: &mut Budget) -> Result<Snapshot, Failure> {
-    let parent = std::fs::canonicalize(path.parent().ok_or("source_unreadable")?)
+    let parent = fs::canonicalize(path.parent().ok_or("source_unreadable")?)
         .map_err(|_| "source_unreadable")?;
-    let candidate = super::resolver::canonical_candidate(path, &[parent])?;
+    let candidate = canonical_candidate(path, &[parent])?;
     read_candidate(&candidate, budget)
 }
 
 pub(super) fn read_candidate(
-    candidate: &super::resolver::Candidate,
+    candidate: &Candidate,
     budget: &mut Budget,
 ) -> Result<Snapshot, Failure> {
     let path = &candidate.path;
@@ -251,7 +285,7 @@ pub(super) fn read_candidate(
     })
 }
 
-fn verify_handle(file: &File, candidate: &super::resolver::Candidate) -> Result<(), Failure> {
+fn verify_handle(file: &File, candidate: &Candidate) -> Result<(), Failure> {
     let (identity, handle_path) = super::handle::identity_and_path(file)?;
     if identity != candidate.fingerprint.source_identity
         || handle_path != candidate.path

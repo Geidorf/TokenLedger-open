@@ -88,7 +88,7 @@
 ### 5.6 浮层
 - 菜单/弹层：`--color-bg-popover`、圆角 12、`--shadow-float`、`tl-pop-in` 180ms。
 - 弹窗：遮罩 `--color-bg-scrim` + 6px 模糊淡入；对话框圆角 20、`--shadow-modal`、`tl-enter-scale` 260ms。Portal 到 body 与 z-index 次序不变。
-- Toast：圆角 12、`--shadow-toast`，保持在顶栏下方的文档流中。
+- Toast：圆角 12、`--shadow-toast`，浮在内容之上（`.toast-region`），默认在底部，会挡住正在操作的控件时改到顶部；出现与消失都不推动页面。
 
 ### 5.7 明细表与设置
 - 表头透明 + 底部细线，12/500 tertiary；行 44px、悬停 `--color-bg-hover-soft`、行分隔 `--color-border-row`。数字右对齐主文字色；成本不染黄、缓存不染绿；工具名 = 8px 色点 + 500 字重主文字色。

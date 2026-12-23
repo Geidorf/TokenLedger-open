@@ -1,8 +1,6 @@
 use ab_glyph::FontRef;
-use chrono::{DateTime, Datelike, Duration, Local, Timelike};
+use chrono::{Datelike, Duration, Timelike};
 use image::{ImageBuffer, Rgba, RgbaImage};
-#[cfg(test)]
-use std::fs;
 use std::path::Path;
 
 // ============ COLOR CONFIG ============
@@ -34,8 +32,7 @@ const METRIC_LABEL_RECORD_COUNT: &str = "记录数";
 /// The change pill's caption. Replaces "较昨日"/"对比昨日"/"vs 昨日": all three
 /// named labels compared "today so far" against the whole of yesterday, which
 /// is not a same-bucket comparison (GLB-01). The query behind this label is
-/// cut at the same local time of day as "now" — see
-/// `yesterday_same_time_window`.
+/// cut at the same local time of day as "now" (`usage::query_bounds`).
 const COMPARE_LABEL: &str = "较昨日同期";
 /// Shown in place of a value or a change percentage that cannot be produced
 /// honestly: either the read itself failed, or (for the change pill) there is
@@ -64,12 +61,12 @@ use stats::*;
 // 兄弟模块访问，这里显式再导出。
 pub use stats::WallStats;
 pub(crate) use tool_chart::tool_display_name;
-// `commands` 侧构造云备份的 WallStats 时要用哨兵值；examples 构建不需要，故允许未使用。
+// `wallpaper_update` 构造云备份的 WallStats 时要用哨兵值；examples 构建不需要，故允许未使用。
 #[allow(unused_imports)]
 pub(crate) use stats::{STAT_BASELINE_MISSING, STAT_UNKNOWN};
 
 use canvas::*;
-// 供 `commands::wallpaper_preview` 判断系统字体是否可用：模块内 glob 导入的私有绑定
+// 供 `wallpaper_update::preview` 判断系统字体是否可用：模块内 glob 导入的私有绑定
 // 不能被兄弟模块访问，这里显式再导出一次。
 #[cfg(test)]
 pub(crate) use canvas::system_font_available;
@@ -81,13 +78,10 @@ pub(crate) use canvas::system_font_available;
 // §3.8; palette values are colour-vision palette B, user decision U-4,
 // 2026-09-25) ============
 //
-// Mirrors `TOOL_CHART_SLOT`/`TOOL_ALIASES`/`hashToolSlot`/
-// `assignToolChartSlots`/`colorsForToolsInView` in src/types.ts; keep both in
-// sync by hand (T10.178 review P2-6: no cross-language shared source yet,
-// only the shared test fixtures under `fixtures/tool-chart-slots-v1/`
-// (`slots.json`, `palette-b.json`; moved from `tests/fixtures/` in the
-// T10.187 review P3-3 fix round), read by both suites — see
-// `tool_chart_slot_tests` below. The colour table itself is now also checked
+// Mirrors `hashToolSlot`/`assignToolChartSlots`/`colorsForToolsInView` in
+// src/types.ts; both read the slot table itself from
+// `fixtures/tool-chart-slots-v1/slots.json`, and both suites check the shared
+// vectors there — see `tool_chart_slot_tests` below. The colour table itself is now also checked
 // against `palette-b.json` directly (T10.187 review P2-1), independently of
 // the desktop TS copies, so a drift in either language alone turns a test
 // red.
@@ -316,7 +310,7 @@ fn draw_reference_trend_panel(
         let label = if i == 5 {
             "0".to_string()
         } else {
-            format_axis_token(value)
+            crate::number_format::format_axis_tokens(value.round() as i64)
         };
         let lw = text_width(font, &label, f_axis);
         draw_text(
@@ -331,9 +325,9 @@ fn draw_reference_trend_panel(
     }
 
     // Draw X-axis labels
-    for hour in (0..=24).step_by(2) {
-        let x = cx1 + ((cx2 - cx1) * hour) / 24;
-        let label = format!("{:02}:00", hour);
+    for hour in (0..=24_usize).step_by(2) {
+        let x = cx1 + ((cx2 - cx1) * hour as i32) / 24;
+        let label = format!("{:02}:00", stats.axis_clock_hour(hour));
         let lw = text_width(font, &label, f_axis);
         draw_text(
             img,
@@ -356,7 +350,7 @@ fn draw_reference_trend_panel(
         max_val,
     );
     // Today is drawn only up to the current time, as a smooth spline.
-    let current_pos = (now.hour() as f32 + now.minute() as f32 / 60.0).min(24.0);
+    let current_pos = stats.elapsed_hours() as f32 + now.minute() as f32 / 60.0;
     let today_points = smooth_curve_points(
         &today_values,
         cx1 as f32,
@@ -369,8 +363,8 @@ fn draw_reference_trend_panel(
 
     if stats.today_total == STAT_UNKNOWN {
         // T10.195 review P2-2: a failed read must show one honest "不可得"
-        // line in the plot area, never a curve. `fetch_stats_at`'s failure
-        // path leaves both `hourly_trend` and `yesterday_hourly_trend` at
+        // line in the plot area, never a curve. `WallStats::unavailable`
+        // leaves both `hourly_trend` and `yesterday_hourly_trend` at
         // `vec![0; 24]`, which — before this fix — drew as a flat line
         // pinned to the baseline, indistinguishable from a real, unusually
         // quiet day (the gridlines/axis/legend/clock above stay: they are
@@ -482,7 +476,7 @@ fn draw_reference_trend_panel(
 
 // ============ EXPOSED GENERATOR ENTRY POINTS ============
 
-pub fn draw_desktop_wallpaper_image_with_stats(
+pub fn draw_desktop_wallpaper_image(
     stats: &WallStats,
     width: u32,
     height: u32,
@@ -631,12 +625,7 @@ pub fn draw_desktop_wallpaper_image_with_stats(
     Some(img)
 }
 
-pub fn draw_desktop_wallpaper_image(db_path: &Path, width: u32, height: u32) -> Option<RgbaImage> {
-    let stats = fetch_stats(db_path);
-    draw_desktop_wallpaper_image_with_stats(&stats, width, height)
-}
-
-pub fn draw_lockscreen_wallpaper_image_with_stats(
+pub fn draw_lockscreen_wallpaper_image(
     stats: &WallStats,
     width: u32,
     height: u32,
@@ -672,15 +661,6 @@ pub fn draw_lockscreen_wallpaper_image_with_stats(
     draw_lockscreen_summary_card(&mut img, &font, (x1, y1, x2, y2), stats, ui_sf);
 
     Some(img)
-}
-
-pub fn draw_lockscreen_wallpaper_image(
-    db_path: &Path,
-    width: u32,
-    height: u32,
-) -> Option<RgbaImage> {
-    let stats = fetch_stats(db_path);
-    draw_lockscreen_wallpaper_image_with_stats(&stats, width, height)
 }
 
 // ============ SYSTEM WALLPAPER SETTERS ============

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,16 +28,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -51,73 +46,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jeidorf.tokenledger.mobile.AmbientFont
 import com.jeidorf.tokenledger.mobile.AmbientRenderProfile
-import com.jeidorf.tokenledger.mobile.AmbientRhythmSeries
-import com.jeidorf.tokenledger.mobile.AmbientViewportPolicy
-import com.jeidorf.tokenledger.mobile.ChartStyle
-import com.jeidorf.tokenledger.mobile.DailyQuoteSnapshot
 import com.jeidorf.tokenledger.mobile.DashboardUiState
-import com.jeidorf.tokenledger.mobile.DeltaPresentation
-import com.jeidorf.tokenledger.mobile.DeltaTone
-import com.jeidorf.tokenledger.mobile.FillPolicy
-import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
-import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
+import com.jeidorf.tokenledger.mobile.EffectiveQuotaProgressPresentation
 import com.jeidorf.tokenledger.mobile.LocalLedgerNow
-import com.jeidorf.tokenledger.mobile.LowPowerPolicy
-import com.jeidorf.tokenledger.mobile.MINUS_SIGN
 import com.jeidorf.tokenledger.mobile.ProgressStyle
 import com.jeidorf.tokenledger.mobile.QuotaProviderEnvelope
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.QuotaWindowSnapshot
-import com.jeidorf.tokenledger.mobile.RefreshCadence
-import com.jeidorf.tokenledger.mobile.SmoothCurvePoint
-import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TABULAR_NUMERALS
-import com.jeidorf.tokenledger.mobile.TokenDisplayMode
-import com.jeidorf.tokenledger.mobile.addSmoothCurve
-import com.jeidorf.tokenledger.mobile.comparisonKindPresentation
-import com.jeidorf.tokenledger.mobile.dailyQuoteFor
-import com.jeidorf.tokenledger.mobile.deltaPresentation
-import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.drawableProgressWindows
 import com.jeidorf.tokenledger.mobile.effectiveQuotaProgressPresentation
 import com.jeidorf.tokenledger.mobile.groupedQuotaWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
-import com.jeidorf.tokenledger.mobile.paddedChartMaximum
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
 import com.jeidorf.tokenledger.mobile.quotaProgressWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.quotaWindowAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.rankedQuotaWindowsForDisplay
-import com.jeidorf.tokenledger.mobile.ui.charts.V2HeatmapChart
-import com.jeidorf.tokenledger.mobile.ui.charts.V2LineLegend
-import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
-import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
 import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
-import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
-import com.jeidorf.tokenledger.mobile.ui.hero.V2MiniMetric
 import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaStatusColor
-import com.jeidorf.tokenledger.mobile.v2FormatNumber
-import com.jeidorf.tokenledger.mobile.v2FormatTokens
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.max
-import kotlin.math.min
 import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import android.content.res.Resources
 
 // 环境屏（Ambient）里的额度组件：环形、聚合簇、面板、行、进度轨、新鲜度与条卡。
 //
@@ -484,6 +442,64 @@ internal fun V2AmbientQuotaBoard(
     }
 }
 
+/** 一个额度窗口在摆件上的取值；行与卡片各自排版，共用这一份。 */
+private class AmbientQuotaReading(
+    val presentation: EffectiveQuotaProgressPresentation,
+    val providerName: String,
+    val statusText: String,
+    val accent: Color
+) {
+    val valueText: String = presentation.availablePercent?.let { "$it%" } ?: statusText
+
+    fun footnote(window: QuotaWindowSnapshot, res: Resources): String = when (presentation.status) {
+        QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
+        QuotaProviderStatus.Stale ->
+            res.getString(R.string.ambient_quota_history_updated, v2ShortDateTime(window.observedAt, res))
+        else -> res.getString(
+            R.string.ambient_quota_status_updated,
+            statusText,
+            v2ShortDateTime(window.observedAt, res)
+        )
+    }
+
+    fun spoken(window: QuotaWindowSnapshot, windowLabel: String, res: Resources): String =
+        quotaWindowAccessibilityDescription(
+            providerName = providerName,
+            windowLabel = windowLabel,
+            statusLabel = statusText,
+            valueLabel = presentation.availablePercent?.let { quotaAvailableAccessibilityLabel(it, ResourceTextLookup(res)) },
+            resetLabel = v2ResetLabel(window.resetsAt, res),
+            observedLabel = v2ShortDateTime(window.observedAt, res),
+            res = res
+        )
+}
+
+@Composable
+private fun ambientQuotaReading(
+    palette: MobileV2Palette,
+    provider: QuotaProviderEnvelope,
+    window: QuotaWindowSnapshot,
+    forceStale: Boolean
+): AmbientQuotaReading {
+    val res = LocalContext.current.resources
+    val presentation = effectiveQuotaProgressPresentation(
+        provider = provider,
+        window = window,
+        now = LocalLedgerNow.current(),
+        forceStale = forceStale
+    )
+    return AmbientQuotaReading(
+        presentation = presentation,
+        providerName = provider.renderDisplayName(res),
+        statusText = presentation.status.renderLabel(res),
+        accent = if (presentation.status == QuotaProviderStatus.Ok) {
+            palette.blue
+        } else {
+            v2QuotaStatusColor(palette, presentation.status)
+        }
+    )
+}
+
 @Composable
 internal fun V2AmbientQuotaRow(
     palette: MobileV2Palette,
@@ -494,22 +510,11 @@ internal fun V2AmbientQuotaRow(
     modifier: Modifier = Modifier
 ) {
     val res = LocalContext.current.resources
-    val presentation = effectiveQuotaProgressPresentation(
-        provider = provider,
-        window = window,
-        now = LocalLedgerNow.current(),
-        forceStale = forceStale
-    )
-    val providerName = provider.renderDisplayName(res)
-    val status = presentation.status
-    val statusText = status.renderLabel(res)
-    val remainingFraction = presentation.availableFraction
-    val valueText = presentation.availablePercent?.let { "$it%" } ?: statusText
-    val accent = if (status == QuotaProviderStatus.Ok) {
-        palette.blue
-    } else {
-        v2QuotaStatusColor(palette, status)
-    }
+    val reading = ambientQuotaReading(palette, provider, window, forceStale)
+    val providerName = reading.providerName
+    val status = reading.presentation.status
+    val remainingFraction = reading.presentation.availableFraction
+    val accent = reading.accent
     val windowLabel = remember(
         providerName,
         window.windowId,
@@ -524,15 +529,7 @@ internal fun V2AmbientQuotaRow(
             .ambientContainerFill(profile, palette)
             .padding(10.dp)
             .semantics {
-                contentDescription = quotaWindowAccessibilityDescription(
-                    providerName = providerName,
-                    windowLabel = windowLabel,
-                    statusLabel = statusText,
-                    valueLabel = presentation.availablePercent?.let { quotaAvailableAccessibilityLabel(it, ResourceTextLookup(res)) },
-                    resetLabel = v2ResetLabel(window.resetsAt, res),
-                    observedLabel = v2ShortDateTime(window.observedAt, res),
-                    res = res
-                )
+                contentDescription = reading.spoken(window, windowLabel, res)
             },
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -547,7 +544,7 @@ internal fun V2AmbientQuotaRow(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                valueText,
+                reading.valueText,
                 color = if (status == QuotaProviderStatus.Ok) palette.text else accent,
                 fontSize = AmbientFont.title,
                 fontWeight = FontWeight.Bold,
@@ -564,19 +561,7 @@ internal fun V2AmbientQuotaRow(
             )
         }
         Text(
-            when (status) {
-                QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
-                QuotaProviderStatus.Stale ->
-                    res.getString(
-                        R.string.ambient_quota_history_updated,
-                        v2ShortDateTime(window.observedAt, res)
-                    )
-                else -> res.getString(
-                    R.string.ambient_quota_status_updated,
-                    statusText,
-                    v2ShortDateTime(window.observedAt, res)
-                )
-            },
+            reading.footnote(window, res),
             color = if (status == QuotaProviderStatus.Ok) palette.faint else accent,
             fontSize = AmbientFont.small,
             style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS)
@@ -654,22 +639,11 @@ internal fun V2AmbientQuotaBarCard(
     modifier: Modifier
 ) {
     val res = LocalContext.current.resources
-    val presentation = effectiveQuotaProgressPresentation(
-        provider = provider,
-        window = window,
-        now = LocalLedgerNow.current(),
-        forceStale = forceStale
-    )
-    val providerName = provider.renderDisplayName(res)
-    val status = presentation.status
-    val statusText = status.renderLabel(res)
-    val remainingFraction = presentation.availableFraction
-    val valueText = presentation.availablePercent?.let { "$it%" } ?: statusText
-    val accent = if (status == QuotaProviderStatus.Ok) {
-        palette.blue
-    } else {
-        v2QuotaStatusColor(palette, status)
-    }
+    val reading = ambientQuotaReading(palette, provider, window, forceStale)
+    val providerName = reading.providerName
+    val status = reading.presentation.status
+    val remainingFraction = reading.presentation.availableFraction
+    val accent = reading.accent
     val label = "${providerName.substringBefore(' ')} · ${window.renderCompactWindowLabel(res, providerName)}"
     Column(
         modifier
@@ -678,22 +652,14 @@ internal fun V2AmbientQuotaBarCard(
             .border(profile.strokeWidthDp.dp, palette.divider, RoundedCornerShape(profile.cornerRadiusDp.dp))
             .padding(16.dp)
             .semantics {
-                contentDescription = quotaWindowAccessibilityDescription(
-                    providerName = providerName,
-                    windowLabel = window.renderCompactWindowLabel(res, providerName),
-                    statusLabel = statusText,
-                    valueLabel = presentation.availablePercent?.let { quotaAvailableAccessibilityLabel(it, ResourceTextLookup(res)) },
-                    resetLabel = v2ResetLabel(window.resetsAt, res),
-                    observedLabel = v2ShortDateTime(window.observedAt, res),
-                    res = res
-                )
+                contentDescription = reading.spoken(window, window.renderCompactWindowLabel(res, providerName), res)
             },
         verticalArrangement = Arrangement.Center
     ) {
         Text(label, color = palette.muted, fontSize = AmbientFont.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(8.dp))
         Text(
-            valueText,
+            reading.valueText,
             color = accent,
             fontSize = if (remainingFraction == null) AmbientFont.numeral else AmbientFont.display,
             lineHeight = if (remainingFraction == null) 28.sp else 42.sp,
@@ -710,19 +676,7 @@ internal fun V2AmbientQuotaBarCard(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            when (status) {
-                QuotaProviderStatus.Ok -> v2ResetLabel(window.resetsAt, res)
-                QuotaProviderStatus.Stale ->
-                    res.getString(
-                        R.string.ambient_quota_history_updated,
-                        v2ShortDateTime(window.observedAt, res)
-                    )
-                else -> res.getString(
-                    R.string.ambient_quota_status_updated,
-                    statusText,
-                    v2ShortDateTime(window.observedAt, res)
-                )
-            },
+            reading.footnote(window, res),
             color = if (status == QuotaProviderStatus.Ok) palette.faint else accent,
             fontSize = AmbientFont.body,
             maxLines = 2,

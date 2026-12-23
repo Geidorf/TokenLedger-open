@@ -6,9 +6,9 @@
 import type { ComparisonDeltaMetric, ComparisonSeriesPoint, DataScope, RangeKey, StatsData, TrendPoint, UsageComparison } from '../types';
 import { addCivilDays, civilDayFromValue, DAY_MS, monthBounds, weekBounds } from './civilDate';
 import { isoCalendarDayValue } from './contracts/statsQuery';
-import { formatTokens, formatUsdApprox } from './format';
+import { formatEstimatedUsd, formatSignedPercent, formatTokens } from './format';
 import { isDrillableDateBucket, trendBucketKind, trendBucketTokens, weekdayOfDateBucket } from './trendsAggregate';
-import { localized, t } from '../i18n';
+import { getLang, t, type Lang, type MessageKey } from '../i18n';
 
 /** 单个时段格子的悬浮详情（T10.111）。字段为 null 表示该来源没有数据，UI 不渲染那一行、不写 0。 */
 export interface RhythmCellDetail {
@@ -89,7 +89,7 @@ export function describeRhythmDelta(current: number, previous: number | null): R
   if (Math.abs(percent) < 0.05) return { trend: 'flat', text: t('rhythm.delta.flat') };
   return {
     trend: percent > 0 ? 'up' : 'down',
-    text: `${percent > 0 ? '+' : '−'}${Math.abs(percent).toFixed(1)}%`,
+    text: formatSignedPercent(percent),
   };
 }
 
@@ -120,12 +120,11 @@ export interface Detection {
   thresholdRatio: number;
 }
 
-// 键与取值分开：取值在用到时查，避免模块加载时把语言冻住（ADR-ARCH-145）。
+// 只存键：在模块顶层取值会把语言冻在加载那一刻（ADR-ARCH-145）。
 const WEEKDAY_KEYS = [
   'rhythm.weekday.mon', 'rhythm.weekday.tue', 'rhythm.weekday.wed', 'rhythm.weekday.thu',
   'rhythm.weekday.fri', 'rhythm.weekday.sat', 'rhythm.weekday.sun',
 ] as const;
-const WEEKDAYS = WEEKDAY_KEYS.map((key) => localized({ label: key }).label);
 
 export interface InsightTimeContext {
   range: RangeKey;
@@ -573,26 +572,26 @@ function weekdayObservations(
   return { days, buckets };
 }
 
-function rhythmScopePrefix(context: InsightTimeContext): string {
+function rhythmScopePrefix(context: InsightTimeContext, lang: Lang): string {
   if (context.range !== 'all') return '';
-  if (context.scope === 'local') return t('rhythm.scope.local', { days: LOCAL_ALL_OBSERVATION_DAYS });
-  if (context.scope === 'cloud') return t('rhythm.scope.cloud');
+  if (context.scope === 'local') return t('rhythm.scope.local', { days: LOCAL_ALL_OBSERVATION_DAYS }, lang);
+  if (context.scope === 'cloud') return t('rhythm.scope.cloud', undefined, lang);
   return '';
 }
 
 /** 观测不足时的一句说明：说清还差什么，而不是只说“暂无数据”。 */
-function withheldWeekdayNote(days: number, shortWeekdays: string[]): string {
+function withheldWeekdayNote(days: number, shortWeekdays: string[], lang: Lang): string {
   if (days === 0) {
-    return t('rhythm.withheld.none', { min: RHYTHM_MIN_DAYS_PER_WEEKDAY });
+    return t('rhythm.withheld.none', { min: RHYTHM_MIN_DAYS_PER_WEEKDAY }, lang);
   }
-  if (shortWeekdays.length === WEEKDAYS.length) {
-    return t('rhythm.withheld.all', { days, min: RHYTHM_MIN_DAYS_PER_WEEKDAY });
+  if (shortWeekdays.length === WEEKDAY_KEYS.length) {
+    return t('rhythm.withheld.all', { days, min: RHYTHM_MIN_DAYS_PER_WEEKDAY }, lang);
   }
   return t('rhythm.withheld.some', {
     days,
-    weekdays: shortWeekdays.join(t('rhythm.weekdayJoin')),
+    weekdays: shortWeekdays.join(t('rhythm.weekdayJoin', undefined, lang)),
     min: RHYTHM_MIN_DAYS_PER_WEEKDAY,
-  });
+  }, lang);
 }
 
 /**
@@ -610,8 +609,10 @@ export function buildRhythm(
   trends: TrendPoint[],
   context: InsightTimeContext,
   comparison?: UsageComparison | null,
+  lang: Lang = getLang(),
 ): Rhythm | null {
   if (context.range === 'year') return null;
+  const say = (key: MessageKey, vars?: Record<string, string | number>) => t(key, vars, lang);
   let hourCount = 0;
   let sawDayBucket = false;
   const hourSums = new Map<number, number>();
@@ -660,8 +661,8 @@ export function buildRhythm(
         label: String(hour).padStart(2, '0'),
         value,
         title: state === 'future'
-          ? t('rhythm.cell.notStarted', { label })
-          : t(state === 'in-progress' ? 'rhythm.cell.inProgress' : 'rhythm.cell.value', {
+          ? say('rhythm.cell.notStarted', { label })
+          : say(state === 'in-progress' ? 'rhythm.cell.inProgress' : 'rhythm.cell.value', {
             label,
             tokens: formatTokens(value),
           }),
@@ -681,13 +682,13 @@ export function buildRhythm(
         range: `${cell.key} – ${String((hour + 1) % 24).padStart(2, '0')}:00`,
         tokens: cell.value,
         share: total > 0 ? cell.value / total : null,
-        shareLabel: t(isToday ? 'rhythm.hour.share.today' : 'rhythm.hour.share.day'),
+        shareLabel: say(isToday ? 'rhythm.hour.share.today' : 'rhythm.hour.share.day'),
         requests: current ? current.requests : null,
         cost: current ? current.cost : null,
         previousTokens: previous ? previous.tokens : null,
         previousLabel: hourly?.window.kind === 'dayOverDay'
-          ? t('rhythm.previous.yesterday')
-          : t('rhythm.previous.lastPeriod'),
+          ? say('rhythm.previous.yesterday')
+          : say('rhythm.previous.lastPeriod'),
         topTool: topToolOf(hourTools.get(hour) || new Map(), cell.value),
         note: null,
       };
@@ -700,12 +701,12 @@ export function buildRhythm(
       cells,
       total,
       summary: usablePeak && total > 0
-        ? `${t(isToday ? 'rhythm.hour.summary.today' : 'rhythm.hour.summary.day', {
+        ? `${say(isToday ? 'rhythm.hour.summary.today' : 'rhythm.hour.summary.day', {
           key: usablePeak.key,
           tokens: formatTokens(usablePeak.value),
           percent: Math.round((usablePeak.value / total) * 100),
-        })}${typeof peakCost === 'number' ? ` · ${formatUsdApprox(peakCost)}` : ''}`
-        : t('rhythm.empty'),
+        })}${typeof peakCost === 'number' ? ` · ${formatEstimatedUsd(peakCost)}` : ''}`
+        : say('rhythm.empty'),
     };
   }
 
@@ -715,25 +716,26 @@ export function buildRhythm(
 
   const { days, buckets } = weekdayObservations(dayValues, context);
   const total = buckets.reduce((sum, bucket) => sum + bucket.sum, 0);
-  const shortWeekdays = WEEKDAYS.filter((_, index) => buckets[index].observed < RHYTHM_MIN_DAYS_PER_WEEKDAY);
+  const weekdays = WEEKDAY_KEYS.map((key) => say(key));
+  const shortWeekdays = weekdays.filter((_, index) => buckets[index].observed < RHYTHM_MIN_DAYS_PER_WEEKDAY);
   if (shortWeekdays.length > 0) {
     return {
       mode: 'weekday',
       cells: [],
       total,
-      summary: `${rhythmScopePrefix(context)}${withheldWeekdayNote(days, shortWeekdays)}`,
+      summary: `${rhythmScopePrefix(context, lang)}${withheldWeekdayNote(days, shortWeekdays, lang)}`,
       withheld: true,
     };
   }
 
   const cells: RhythmCell[] = buckets.map((bucket, index) => {
     const value = Math.round(bucket.sum / bucket.observed);
-    const label = WEEKDAYS[index];
+    const label = weekdays[index];
     return {
       key: label,
       label,
       value,
-      title: t('rhythm.weekday.title', {
+      title: say('rhythm.weekday.title', {
         label,
         tokens: formatTokens(value),
         active: bucket.active,
@@ -741,16 +743,16 @@ export function buildRhythm(
       }),
       state: 'complete',
       detail: {
-        range: t('rhythm.weekday.range', { label }),
+        range: say('rhythm.weekday.range', { label }),
         tokens: value,
         share: null,
-        shareLabel: t('rhythm.weekday.share'),
+        shareLabel: say('rhythm.weekday.share'),
         requests: null,
         cost: null,
         previousTokens: null,
         previousLabel: '',
         topTool: null,
-        note: t('rhythm.weekday.note', { active: bucket.active, observed: bucket.observed }),
+        note: say('rhythm.weekday.note', { active: bucket.active, observed: bucket.observed }),
       },
     };
   });
@@ -765,13 +767,13 @@ export function buildRhythm(
     cells,
     total,
     summary: usablePeak
-      ? t('rhythm.weekday.summary', {
-        prefix: rhythmScopePrefix(context),
+      ? say('rhythm.weekday.summary', {
+        prefix: rhythmScopePrefix(context, lang),
         days,
         key: usablePeak.key,
         tokens: formatTokens(usablePeak.value),
       })
-      : t('rhythm.empty'),
+      : say('rhythm.empty'),
   };
 }
 
@@ -782,7 +784,7 @@ export function buildRhythm(
  * - 超过半数时段为零（中位数=0）时没有稳定基线，明确说「不评估」而不是谎报平稳；
  * - 只有完整 `YYYY-MM-DD` 日桶可下钻明细，小时/月桶不提供假链接。
  */
-export function detectSpikes(trends: TrendPoint[], context: InsightTimeContext): Detection | null {
+export function detectSpikes(trends: TrendPoint[], context: InsightTimeContext, lang: Lang = getLang()): Detection | null {
   if (context.range === 'year') return null;
   const observed = trends
     .map((point) => ({
@@ -823,7 +825,7 @@ export function detectSpikes(trends: TrendPoint[], context: InsightTimeContext):
       const value = trendBucketTokens(point);
       return {
         date,
-        label: state === 'in-progress' ? t('rhythm.spike.label', { date }) : date,
+        label: state === 'in-progress' ? t('rhythm.spike.label', { date }, lang) : date,
         value,
         ratio: Math.round((value / base) * 10) / 10,
         drillable: isDrillableDateBucket(date),

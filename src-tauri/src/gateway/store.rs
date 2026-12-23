@@ -4,7 +4,6 @@
 //! copied); no command ever returns one.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use reqwest::Url;
@@ -113,12 +112,7 @@ pub fn write_json_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|error| format!("创建网关目录失败：{error}"))?;
     }
-    let tmp = path.with_extension("json.tmp");
-    let mut file = fs::File::create(&tmp).map_err(|error| error.to_string())?;
-    file.write_all(body)
-        .and_then(|_| file.sync_all())
-        .map_err(|error| error.to_string())?;
-    fs::rename(&tmp, path).map_err(|error| error.to_string())
+    crate::private_app_data::write_atomic(path, body).map_err(|error| error.to_string())
 }
 
 /// Provider and routing-group IDs: 1–32 lowercase letters, digits or `-`.
@@ -255,12 +249,7 @@ pub fn ensure_local_token(secrets: &dyn SecretStore) -> Result<String, String> {
     }
     let mut raw = [0u8; 24];
     getrandom::fill(&mut raw).map_err(|error| format!("生成本地 token 失败：{error}"))?;
-    let token = format!(
-        "tl-{}",
-        raw.iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    );
+    let token = format!("tl-{}", crate::stable_hash::hex(&raw));
     secrets.set(LOCAL_TOKEN_ACCOUNT, &token)?;
     Ok(token)
 }

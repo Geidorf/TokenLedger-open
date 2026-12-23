@@ -5,6 +5,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::protocol::Endpoint;
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextSize {
@@ -17,15 +19,6 @@ pub struct ContextSize {
     pub messages: u64,
     pub tool_results: u64,
     pub attachments: u64,
-}
-
-/// The request API the client used, before any conversion to the upstream wire.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ContextApi {
-    Messages,
-    Chat,
-    Responses,
-    Gemini,
 }
 
 fn size(value: &Value) -> u64 {
@@ -53,14 +46,15 @@ impl ContextSize {
     }
 }
 
-/// `None` when the body has no recognizable prompt parts.
-pub fn measure(api: ContextApi, body: &Value) -> Option<ContextSize> {
+/// `api` is the request API the client used, before any conversion to the
+/// upstream wire. `None` when the body has no recognizable prompt parts.
+pub fn measure(api: Endpoint, body: &Value) -> Option<ContextSize> {
     let mut out = ContextSize::default();
     match api {
-        ContextApi::Messages => messages_api(body, &mut out),
-        ContextApi::Chat => chat_api(body, &mut out),
-        ContextApi::Responses => responses_api(body, &mut out),
-        ContextApi::Gemini => gemini_api(body, &mut out),
+        Endpoint::Messages => messages_api(body, &mut out),
+        Endpoint::Chat => chat_api(body, &mut out),
+        Endpoint::Responses => responses_api(body, &mut out),
+        Endpoint::Gemini => gemini_api(body, &mut out),
     }
     (!out.is_empty()).then_some(out)
 }
@@ -234,7 +228,7 @@ mod tests {
                 ]}
             ]
         });
-        let size = measure(ContextApi::Messages, &body).unwrap();
+        let size = measure(Endpoint::Messages, &body).unwrap();
         assert_eq!(size.system_bytes, "\"be brief\"".len() as u64);
         assert!(size.tools_bytes > 0);
         assert_eq!(size.messages, 3);
@@ -263,7 +257,7 @@ mod tests {
                 {"role": "tool", "tool_call_id": "c1", "content": "result"}
             ]
         });
-        let size = measure(ContextApi::Chat, &body).unwrap();
+        let size = measure(Endpoint::Chat, &body).unwrap();
         assert_eq!(
             size.system_bytes,
             size_of_json(&body["messages"][0]) + size_of_json(&body["messages"][1])
@@ -291,7 +285,7 @@ mod tests {
                 {"type": "reasoning", "summary": []}
             ]
         });
-        let size = measure(ContextApi::Responses, &body).unwrap();
+        let size = measure(Endpoint::Responses, &body).unwrap();
         assert_eq!(
             size.system_bytes,
             size_of_json(&json!("sys")) + size_of_json(&body["input"][0])
@@ -300,7 +294,7 @@ mod tests {
         assert_eq!(size.tool_results, 1);
         assert_eq!(size.attachments, 1);
 
-        let text = measure(ContextApi::Responses, &json!({"input": "hello"})).unwrap();
+        let text = measure(Endpoint::Responses, &json!({"input": "hello"})).unwrap();
         assert_eq!((text.messages, text.history_bytes), (1, 7));
     }
 
@@ -314,7 +308,7 @@ mod tests {
                 {"role": "user", "parts": [{"functionResponse": {"name": "f", "response": {}}}]}
             ]
         });
-        let size = measure(ContextApi::Gemini, &body).unwrap();
+        let size = measure(Endpoint::Gemini, &body).unwrap();
         assert!(size.system_bytes > 0);
         assert_eq!(
             (size.messages, size.tool_results, size.attachments),
@@ -324,7 +318,7 @@ mod tests {
 
     #[test]
     fn empty_or_unknown_bodies_have_no_composition() {
-        assert_eq!(measure(ContextApi::Chat, &json!({"model": "x"})), None);
-        assert_eq!(measure(ContextApi::Responses, &json!({"input": 3})), None);
+        assert_eq!(measure(Endpoint::Chat, &json!({"model": "x"})), None);
+        assert_eq!(measure(Endpoint::Responses, &json!({"input": 3})), None);
     }
 }

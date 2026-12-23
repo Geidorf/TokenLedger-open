@@ -13,7 +13,7 @@
 
 | 字段 | 取值 |
 | --- | --- |
-| `period` | `day` 今日 · `week` 本周（周一起） · `month` 本月；与看板的 `today` / `week` / `month` 范围同一日历边界 |
+| `period` | `day` 今日 · `week` 本周（周一起） · `month` 本月；与看板的 `today` / `week` / `month` 范围同一边界：今日与本周从设置的「每天的起始时刻」算起，本月从 1 日零点算起 |
 | `metric` | `cost` 预估费用（美元，与看板费用同值） · `tokens` 有效 Token（输入 + 输出，缓存不并入） |
 | `scopeKind` / `scopeId` | `all` 全部 · `tool` 某个 Agent · `model` 某个模型 · `provider` 某个账号（网关供应商名） |
 | `limit` | 大于 0；Token 取整且至少 1 |

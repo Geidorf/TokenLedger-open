@@ -370,7 +370,11 @@ describe('QuotaPanel empty provider actions', () => {
 
     const button = screen.getByRole('button', { name: 'Claude：复制 /usage' });
     fireEvent.click(button);
-    expect(screen.getByRole('button', { name: 'Claude：正在复制指令' })).toBeDisabled();
+    const copying = screen.getByRole('button', { name: 'Claude：正在复制指令' });
+    expect(copying).toBeDisabled();
+    expect(copying).toHaveAttribute('aria-busy', 'true');
+    expect(copying).toHaveTextContent('复制中…');
+    expect(copying.querySelector('.animate-spin')).toBeTruthy();
     expect(writeText).toHaveBeenCalledTimes(1);
 
     fireEvent.click(button);

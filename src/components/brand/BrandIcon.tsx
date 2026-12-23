@@ -59,5 +59,3 @@ export function ProviderFallbackIcon({ name, size = 18 }: { name?: string | null
   const Icon = fallbackProviderIconKind(name) === 'globe' ? Globe2 : Network;
   return <Icon size={size} strokeWidth={1.7} aria-hidden="true" />;
 }
-
-export default BrandIcon;

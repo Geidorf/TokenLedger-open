@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseFlagPairs } from './parse-flag-pairs.mjs';
+import { SUPABASE_CLI_VERSION, migrationsDirectory, repositoryMigrationNames } from './supabase-project.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PINNED_CLI_VERSION = '2.109.1';
 
 function fail(message) {
   throw new Error(message);
@@ -19,31 +20,8 @@ function requireValue(name) {
   return value;
 }
 
-function parseArgs(args) {
-  const options = new Map();
-  for (let index = 0; index < args.length; index += 2) {
-    const flag = args[index];
-    const value = args[index + 1];
-    if (!flag?.startsWith('--') || value === undefined || options.has(flag.slice(2))) {
-      fail(`invalid argument ${flag ?? '<missing>'}`);
-    }
-    options.set(flag.slice(2), value);
-  }
-  return options;
-}
-
-export function repositoryMigrations(directory = path.join(root, 'supabase', 'migrations')) {
-  const migrations = fs
-    .readdirSync(directory)
-    .filter((file) => /^[0-9]{14}_[a-z0-9_]+\.sql$/.test(file))
-    .sort()
-    .map((file) => ({
-      version: file.slice(0, 14),
-      migration: file.replace(/\.sql$/, ''),
-    }));
-  if (migrations.length === 0) {
-    fail('repository contains no Supabase migrations');
-  }
+export function repositoryMigrations(directory = migrationsDirectory) {
+  const migrations = repositoryMigrationNames(directory).map((migration) => ({ version: migration.slice(0, 14), migration }));
   if (new Set(migrations.map(({ version }) => version)).size !== migrations.length) {
     fail('repository contains duplicate Supabase migration versions');
   }
@@ -198,7 +176,7 @@ function workflowRun() {
 }
 
 function main() {
-  const options = parseArgs(process.argv.slice(2));
+  const options = parseFlagPairs(process.argv.slice(2));
   const output = options.get('output');
   if (!output) {
     fail('--output is required');
@@ -215,8 +193,8 @@ function main() {
   );
 
   const versionOutput = run('supabase', ['--version']).stdout.trim();
-  if (versionOutput !== PINNED_CLI_VERSION) {
-    fail(`Supabase CLI must be ${PINNED_CLI_VERSION}; got ${versionOutput || '<empty>'}`);
+  if (versionOutput !== SUPABASE_CLI_VERSION) {
+    fail(`Supabase CLI must be ${SUPABASE_CLI_VERSION}; got ${versionOutput || '<empty>'}`);
   }
   const migrations = repositoryMigrations();
   const listed = run(
@@ -241,7 +219,7 @@ function main() {
     databaseProjectBinding: databaseIdentity.projectBinding,
     clientProjectBinding: clientIdentity.projectBinding,
     workflowRun: workflowRun(),
-    supabaseCliVersion: PINNED_CLI_VERSION,
+    supabaseCliVersion: SUPABASE_CLI_VERSION,
     command: ['supabase', 'migration', 'list', '--db-url', '<protected-read-only-db-url>'],
     repositoryMigrations: migrations.map(({ migration }) => migration),
     localVersions: histories.local,

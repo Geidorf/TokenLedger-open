@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -192,18 +192,7 @@ fn write_cache(path: &Path, catalog: &CatalogCache) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let content = serde_json::to_vec(catalog).map_err(|error| error.to_string())?;
-    let temp_path = temporary_cache_path(path);
-    fs::write(&temp_path, content).map_err(|error| error.to_string())?;
-    if path.exists() {
-        fs::remove_file(path).map_err(|error| error.to_string())?;
-    }
-    fs::rename(&temp_path, path).map_err(|error| error.to_string())
-}
-
-fn temporary_cache_path(path: &Path) -> PathBuf {
-    let mut temp = path.to_path_buf();
-    temp.set_extension("json.tmp");
-    temp
+    crate::private_app_data::write_atomic(path, &content).map_err(|error| error.to_string())
 }
 
 fn format_timestamp(timestamp: i64) -> String {

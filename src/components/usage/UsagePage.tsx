@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CustomDateRange, DataScope, RangeKey, StatsData } from '../../types';
 import { usageSubLabel, type UsageSub } from '../../utils/usageNavigation';
-import { formatEstimatedUsd, formatTokens } from '../../utils/format';
+import { formatEstimatedUsd, formatSignedPercent, formatTokens } from '../../utils/format';
 import { rangeDisplayName } from '../../utils/rangeDisplay';
 import { usageConclusion } from './usageSummary';
 import { t, useLang, useT } from '../../i18n';
@@ -33,7 +33,7 @@ function Conclusion({ stats, range, customRange, scope, onOpenLeadTool }: Conclu
     : deltaDirection === 'new' ? t('metrics.new')
     : deltaDirection === 'flat' || (deltaPercent !== null && Math.abs(deltaPercent) < 0.05) ? t('metrics.flat')
     : deltaPercent !== null && Number.isFinite(deltaPercent)
-      ? `${deltaPercent > 0 ? '+' : ''}${deltaPercent.toFixed(1)}%` : null;
+      ? formatSignedPercent(deltaPercent) : null;
   const lead = leadTool && translate('usage.summary.leadCompact', {
     tool: leadTool.name,
     pct: (leadTool.share * 100).toFixed(0),

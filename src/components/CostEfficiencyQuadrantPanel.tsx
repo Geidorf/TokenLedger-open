@@ -2,7 +2,7 @@ import { memo, useEffect, useId, useMemo, useState } from 'react';
 import { ChevronDown, Compass } from 'lucide-react';
 import { EChart } from './EChart';
 import type { ModelStat } from '../types';
-import { toolColorMap } from '../types';
+import { effectiveTokenTotal, toolColorMap } from '../types';
 import { formatAxisTokens, formatEstimatedUsd, formatNum, formatTokens, formatUsd } from '../utils/format';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
 import { useTheme } from '../hooks/useTheme';
@@ -60,7 +60,7 @@ function partitionQuadrantModels(models: ModelStat[]): { plottable: ModelStat[];
       excluded.unknownCost += 1;
       return;
     }
-    if ((model.input as number) + (model.output as number) > 0 || (model.cost as number) > 0) {
+    if (effectiveTokenTotal(model.input, model.output) > 0 || (model.cost as number) > 0) {
       plottable.push(model);
     } else {
       excluded.inactive += 1;
@@ -130,12 +130,12 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
   const distribution = useMemo(() => {
     if (plottable.length < 2) return null;
     const averageTokens = plottable.reduce(
-      (sum, model) => sum + (model.input as number) + (model.output as number),
+      (sum, model) => sum + effectiveTokenTotal(model.input, model.output),
       0,
     ) / plottable.length;
     const averageCost = plottable.reduce((sum, model) => sum + (model.cost as number), 0) / plottable.length;
     const items: DistributionItem[] = plottable.map((model) => {
-      const effective = (model.input as number) + (model.output as number);
+      const effective = effectiveTokenTotal(model.input, model.output);
       const cost = model.cost as number;
       const highTokens = effective >= averageTokens;
       const highCost = cost >= averageCost;
@@ -363,4 +363,3 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
 }
 
 export const CostEfficiencyQuadrantPanel = memo(CostEfficiencyQuadrantComponent);
-export default CostEfficiencyQuadrantPanel;

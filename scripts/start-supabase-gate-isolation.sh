@@ -4,7 +4,8 @@
 # 门禁拒绝直接对仓库里的 supabase/ 动手：它要求一个 checkout 之外的绝对工作目录、
 # 专用的 tokenledger-t*-sql-* 项目名、避开 54320-54329 默认段的端口，以及数据库
 # 容器的完整 64 位 ID。这里把 config.toml 与 migrations 复制到该目录，改项目名、
-# 把 543xx 端口整体平移到 553xx，然后 `supabase start --workdir`。
+# 把 543xx 端口整体平移到 653xx，然后 `supabase start --workdir`。653xx 在 Linux 临时端口段
+# （32768-60999）之外；落在段内时，拉镜像的对外连接会偶尔先占掉端口，数据库就起不来。
 #
 # 用法：scripts/start-supabase-gate-isolation.sh <workdir> <project>
 # 三个 TOKENLEDGER_SUPABASE_GATE_* 变量写入 $GITHUB_ENV（未设置时打印到 stdout）。
@@ -23,7 +24,7 @@ mkdir -p "$WORKDIR/supabase"
 cp -R "$ROOT/supabase/migrations" "$WORKDIR/supabase/migrations"
 sed -E \
   -e "s/^project_id = \"[^\"]*\"/project_id = \"$PROJECT\"/" \
-  -e 's/^([[:space:]]*(port|shadow_port)[[:space:]]*=[[:space:]]*)543([0-9]{2})[[:space:]]*$/\1553\3/' \
+  -e 's/^([[:space:]]*(port|shadow_port)[[:space:]]*=[[:space:]]*)543([0-9]{2})[[:space:]]*$/\1653\3/' \
   "$ROOT/supabase/config.toml" > "$WORKDIR/supabase/config.toml"
 
 if grep -nE '^[[:space:]]*(port|shadow_port)[[:space:]]*=[[:space:]]*5432[0-9]' "$WORKDIR/supabase/config.toml"; then

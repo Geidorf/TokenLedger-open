@@ -1,4 +1,4 @@
-import { formatUsdApprox } from './format';
+import { formatEstimatedUsd } from './format';
 import { t } from '../i18n';
 
 /**
@@ -41,5 +41,5 @@ export function computeUnitCostUsd(
 export function formatUnitCost(valueUsd: number | null | undefined): string {
   if (typeof valueUsd !== 'number' || !Number.isFinite(valueUsd) || valueUsd < 0) return unitCostUnavailable();
   if (valueUsd > 0 && valueUsd < 0.01) return `<$0.01${t('unitCost.perMillion')}`;
-  return `${formatUsdApprox(valueUsd)}${t('unitCost.perMillion')}`;
+  return `${formatEstimatedUsd(valueUsd)}${t('unitCost.perMillion')}`;
 }

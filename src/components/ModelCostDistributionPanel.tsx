@@ -1,7 +1,7 @@
 import { Banknote, ChevronDown, ChevronRight, ChevronUp, LayoutDashboard } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ModelStat } from '../types';
-import { formatEstimatedUsd, formatTokens, formatUsdApprox } from '../utils/format';
+import { formatEstimatedUsd, formatTokens } from '../utils/format';
 import { modelCacheBreakdown, modelCostDistribution, type ModelCostRow } from '../utils/modelDistribution';
 import { InfoTip } from './InfoTip';
 import '../styles/overviewDrill.css';
@@ -75,8 +75,8 @@ function unattributedCostNote(rows: ModelCostRow[], totalCost: number | undefine
   if (remainder < UNATTRIBUTED_MIN_USD) return null;
   const unknownCount = rows.filter((row) => row.cost === null).length;
   return unknownCount === 0
-    ? t('modelCost.unattributed', { amount: formatUsdApprox(remainder) })
-    : t('modelCost.unattributedUnknown', { amount: formatUsdApprox(remainder), n: unknownCount });
+    ? t('modelCost.unattributed', { amount: formatEstimatedUsd(remainder) })
+    : t('modelCost.unattributedUnknown', { amount: formatEstimatedUsd(remainder), n: unknownCount });
 }
 
 // 缓存构成各段的显示名；`modelCacheBreakdown` 自带的中文标签留给导出报告。
@@ -264,5 +264,3 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
     </section>
   );
 }
-
-export default ModelCostDistributionPanel;

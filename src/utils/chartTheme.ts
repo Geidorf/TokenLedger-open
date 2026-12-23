@@ -1,4 +1,5 @@
 import type { EffectiveTheme } from '../types';
+import { MOTION_CHART_ENTER_MS, MOTION_CHART_UPDATE_MS, prefersReducedMotion } from './motion';
 
 /**
  * ECharts 统一主题语言（T10.86）。
@@ -7,7 +8,7 @@ import type { EffectiveTheme } from '../types';
  * 色值全部来自 tokens.css 的语义令牌；fallback 只在无 DOM（测试/SSR）时生效。
  */
 
-export function getCssToken(name: string, fallback: string): string {
+function getCssToken(name: string, fallback: string): string {
   if (typeof document === 'undefined') return fallback;
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
@@ -63,9 +64,7 @@ let cachedCombined: ChartThemeTokens | null = null;
 let cachedCombinedReduceMotion: boolean | null = null;
 
 export function getChartThemeTokens(themeIdentity?: EffectiveTheme): ChartThemeTokens {
-  const reduceMotion = typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = prefersReducedMotion();
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return buildTokens(reduceMotion);
   }
@@ -160,11 +159,6 @@ export function getChartGrid(overrides?: Partial<{
   };
 }
 
-/** 图表 hover 强调用的柔和阴影，统一数值来源。 */
-export function getChartEmphasisShadow(alpha = 0.35) {
-  return { shadowBlur: 14, shadowColor: `rgba(0, 0, 0, ${alpha})` };
-}
-
 /**
  * 统一动画默认值（5.5 图表规格）：首次渲染 700ms cubicOut，数据更新 450ms；
  * reduceMotion 由调用方传入（每次从 `getChartThemeTokens().reduceMotion`
@@ -174,8 +168,8 @@ export function getChartEmphasisShadow(alpha = 0.35) {
 export function getChartAnimation(reduceMotion: boolean) {
   return {
     animation: !reduceMotion,
-    animationDuration: 700,
-    animationDurationUpdate: 450,
+    animationDuration: MOTION_CHART_ENTER_MS,
+    animationDurationUpdate: MOTION_CHART_UPDATE_MS,
     animationEasing: 'cubicOut' as const,
     animationEasingUpdate: 'cubicOut' as const,
   };

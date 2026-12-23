@@ -28,13 +28,11 @@ import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import com.jeidorf.tokenledger.mobile.QuotaSeverity
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
-import com.jeidorf.tokenledger.mobile.quotaFullTimestamp
 import com.jeidorf.tokenledger.mobile.quotaSeverityForFraction
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
-import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.R
 

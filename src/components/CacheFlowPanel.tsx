@@ -170,4 +170,3 @@ function CacheFlowPanelComponent({ summary }: CacheFlowPanelProps) {
 }
 
 export const CacheFlowPanel = memo(CacheFlowPanelComponent);
-export default CacheFlowPanel;

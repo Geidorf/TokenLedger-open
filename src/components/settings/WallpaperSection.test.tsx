@@ -87,6 +87,36 @@ describe('WallpaperSection', () => {
     resolve?.();
   });
 
+  it('授权提示整块在处理期间标为忙碌，结束后复位', async () => {
+    let resolve: (() => void) | undefined;
+    renderSection({ appSettings: appSettings(0), onConsentDecision: () => new Promise<void>((done) => { resolve = done; }) });
+    const consent = screen.getByRole('alert');
+    expect(consent).not.toHaveAttribute('aria-busy');
+
+    fireEvent.click(screen.getByRole('button', { name: '全部保持关闭' }));
+    expect(consent).toHaveAttribute('aria-busy', 'true');
+
+    resolve?.();
+    await waitFor(() => expect(consent).not.toHaveAttribute('aria-busy'));
+  });
+
+  it('选择全部保持关闭时只有这个动作显示处理中，并交出拒绝决定', () => {
+    let resolve: (() => void) | undefined;
+    const onConsentDecision = vi.fn(() => new Promise<void>((done) => { resolve = done; }));
+    renderSection({ appSettings: appSettings(0), onConsentDecision });
+
+    fireEvent.click(screen.getByRole('button', { name: '全部保持关闭' }));
+    expect(onConsentDecision).toHaveBeenCalledExactlyOnceWith(false);
+
+    const action = screen.getByRole('button', { name: '正在关闭历史壁纸自动化' });
+    expect(action).toBeDisabled();
+    expect(action).toHaveAttribute('aria-busy', 'true');
+    expect(action).toHaveTextContent('处理中…');
+    expect(screen.getByRole('button', { name: '确认并保留原设置' })).toBeDisabled();
+
+    resolve?.();
+  });
+
   it('清理壁纸期间显示清理中并保持危险区动作锁定', () => {
     let resolve: (() => void) | undefined;
     const onCleanupWallpaper = vi.fn(() => new Promise<void>((done) => { resolve = done; }));

@@ -4,6 +4,7 @@ import type {
   QuotaSyncStatus,
   QuotaWindowSnapshot,
 } from '../../types';
+import { localQuotaProvider } from '../quotaProviders';
 import { isRecord } from '../typeGuards';
 import { parseRfc3339 } from '../rfc3339';
 
@@ -343,12 +344,6 @@ export function parseQuotaProviderEnvelopes(value: unknown): QuotaProviderEnvelo
   return providers as QuotaProviderEnvelope[];
 }
 
-const QUOTA_SETTINGS_TARGETS: Readonly<Record<string, readonly string[]>> = {
-  'openai-codex-local': ['codex-local'],
-  'anthropic-claude-consumer': ['claude-local', 'claude-statusline'],
-  'google-antigravity-consumer': ['antigravity-local'],
-};
-
 // No provider currently needs an external URL action. Keep the registry empty
 // until a reviewed HTTPS origin + path is added here; arbitrary upstream URLs
 // must fail closed instead of reaching window.open.
@@ -369,12 +364,12 @@ export function validateQuotaAction(
     return null;
   }
   if (action.kind === 'open-settings') {
-    return QUOTA_SETTINGS_TARGETS[providerId]?.includes(action.value) === true
+    return localQuotaProvider(providerId)?.settingsTargets.includes(action.value)
       ? action as unknown as QuotaAction
       : null;
   }
   if (action.kind === 'show-command') {
-    return providerId === 'anthropic-claude-consumer' && action.value === '/usage'
+    return localQuotaProvider(providerId)?.commands.includes(action.value)
       ? action as unknown as QuotaAction
       : null;
   }
@@ -471,11 +466,6 @@ export function validateQuotaWindowValues(window: QuotaValueFields): ValidatedQu
   }
 
   return { kind: 'absolute', used, limit, remaining };
-}
-
-export function quotaPercent(window: QuotaValueFields): number | null {
-  const values = validateQuotaWindowValues(window);
-  return values?.kind === 'percent' ? values.used : null;
 }
 
 export function focusWrapTarget(

@@ -10,7 +10,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.R
 
 class SupabaseGateway(
     supabaseUrl: String,
@@ -319,7 +318,7 @@ class SupabaseGateway(
         }
         DashboardQueryContract.requireResponseEcho(response, query)
         return BaseRpcResult(
-            stats = StatsJson.parse(response).copy(legacyRpc = false),
+            stats = parseV2BaseDashboard(response),
             usedV2 = true
         )
     }
@@ -805,6 +804,15 @@ class DashboardCapabilityException(
 ) : IllegalStateException("capability")
 
 /**
+ * v2 直接汇总 token_logs，读到的就是当前数据；服务端却把物化视图的全局刷新进度写进 `meta.stale` 与
+ * `meta.lastRefreshedAt`，别的账号上传也会影响它们。只有 v1 真的读物化视图，才沿用服务端的值。
+ */
+internal fun parseV2BaseDashboard(raw: String): StatsData {
+    val stats = StatsJson.parse(raw)
+    return stats.copy(meta = stats.meta?.copy(stale = false, lastRefreshedAt = null), legacyRpc = false)
+}
+
+/**
  * PostgREST serializes a SQL NULL result as the literal JSON `null`. Comparison RPCs use that
  * value intentionally for ranges without a meaningful automatic baseline (year/all); every
  * object-shaped Stats v2 response still rejects blank or null envelopes.
@@ -934,6 +942,10 @@ class SupabaseHttpException(
     val detail: String,
     displayMessage: String
 ) : IllegalStateException(displayMessage)
+
+/** 过一会儿再试可能就好的失败：超时、限流与服务端错误。 */
+internal val SupabaseHttpException.isTransient: Boolean
+    get() = status == 408 || status == 429 || status >= 500
 
 fun SupabaseHttpException.isMissingRpcSignature(functionName: String): Boolean =
     status == 404 &&

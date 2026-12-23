@@ -400,6 +400,7 @@ pub(super) fn draw_hourly_rhythm_chart(
     today: &[i64],
     yesterday: &[i64],
     current_hour: usize,
+    axis_clock_hour: impl Fn(usize) -> usize,
     style: &RhythmChartStyle,
     sf: f32,
 ) {
@@ -459,7 +460,7 @@ pub(super) fn draw_hourly_rhythm_chart(
                 let label = if row == style.grid_rows {
                     "0".to_string()
                 } else {
-                    format_axis_token(value)
+                    crate::number_format::format_axis_tokens(value.round() as i64)
                 };
                 let lw = text_width(font, &label, style.label_font);
                 draw_text(
@@ -579,8 +580,8 @@ pub(super) fn draw_hourly_rhythm_chart(
     }
 
     if style.show_hour_labels {
-        for hour in [0_i32, 6, 12, 18, 24] {
-            let label = format!("{hour:02}");
+        for hour in [0_usize, 6, 12, 18, 24] {
+            let label = format!("{:02}", axis_clock_hour(hour));
             let tw = text_width(font, &label, style.label_font);
             let x = x1 as f32 + (hour as f32 / axis_span.max(1.0)) * (x2 - x1) as f32;
             // Keep the first and last label inside the plot band.
@@ -652,16 +653,6 @@ pub(super) fn draw_hourly_rhythm_chart(
             Rgba([174, 196, 224, 170]),
         );
     }
-}
-
-/// Index of the last hourly bucket that has any elapsed time in it.
-///
-/// The current hour is included even though it is only partially over: a
-/// partial bucket is a real reading, whereas hour+1 is a structural zero.
-/// Takes `now` explicitly rather than calling `Local::now()` itself (T10.195
-/// review P3-2): callers pass `stats.generated_at`.
-pub(super) fn current_hour_index(now: DateTime<Local>) -> usize {
-    now.hour() as usize
 }
 
 pub(super) fn draw_lockscreen_summary_card(
@@ -833,12 +824,11 @@ pub(super) fn draw_lockscreen_summary_card(
     // read as a curve; the height is the fix, the interpolation is the polish.
     let rhythm_bounds = (x1 + pad, y1 + px(312.0), x2 - pad, y1 + px(404.0));
     if stats.today_total == STAT_UNKNOWN {
-        // T10.195 review P2-2: a failed read leaves both `hourly_trend` and
-        // `yesterday_hourly_trend` at `vec![0; 24]` (fetch_stats_at's failure
-        // path), which would otherwise hit `draw_hourly_rhythm_chart`'s own
-        // "今日与昨日均无记录" branch — a real, honest message for a genuinely
-        // quiet day, but a false one for a read that never happened. One
-        // "不可得" line in the same plot band instead.
+        // T10.195 review P2-2: a failed read leaves both curves at zero
+        // (`WallStats::unavailable`), which would otherwise hit
+        // `draw_hourly_rhythm_chart`'s own "今日与昨日均无记录" branch — a real,
+        // honest message for a genuinely quiet day, but a false one for a read
+        // that never happened. One "不可得" line in the same plot band instead.
         let (rx1, ry1, rx2, ry2) = rhythm_bounds;
         let tw = text_width(font, UNKNOWN_TEXT, 11.0 * sf);
         draw_text(
@@ -861,7 +851,8 @@ pub(super) fn draw_lockscreen_summary_card(
             ry2,
             &stats.hourly_trend,
             &stats.yesterday_hourly_trend,
-            current_hour_index(stats.generated_at),
+            stats.elapsed_hours(),
+            |hour| stats.axis_clock_hour(hour),
             &RhythmChartStyle::compact(sf),
             sf,
         );
@@ -889,7 +880,8 @@ pub(super) fn draw_lockscreen_main_trend(
         y2,
         &stats.hourly_trend,
         &stats.yesterday_hourly_trend,
-        current_hour_index(stats.generated_at),
+        stats.elapsed_hours(),
+        |hour| stats.axis_clock_hour(hour),
         &RhythmChartStyle::full(sf),
         sf,
     );

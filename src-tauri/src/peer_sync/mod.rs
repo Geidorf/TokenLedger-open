@@ -149,10 +149,7 @@ pub fn save_config(
 fn write_config(app_dir: &Path, config: &SyncConfig) -> Result<(), String> {
     let body = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
     fs::create_dir_all(app_dir).map_err(|error| error.to_string())?;
-    let path = config_path(app_dir);
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, body)
-        .and_then(|_| fs::rename(&tmp, &path))
+    crate::private_app_data::write_atomic(&config_path(app_dir), &body)
         .map_err(|error| format!("保存外部网关同步设置失败：{error}"))
 }
 
@@ -540,11 +537,7 @@ pub fn shared_source(
 
 /// SHA-256 of a sealed backup, lowercase hex.
 pub fn backup_digest(sealed: &[u8]) -> String {
-    ring::digest::digest(&ring::digest::SHA256, sealed)
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::sha256_hex(sealed)
 }
 
 /// Whether the backup read for importing is the one the user previewed.
@@ -578,11 +571,7 @@ async fn fetch_bundle(
 }
 
 pub(crate) fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
-    if window.label() == "main" {
-        Ok(())
-    } else {
-        Err("外部网关同步只允许主窗口调用。".to_string())
-    }
+    crate::app_windows::require_main(window.label(), "外部网关同步只允许主窗口调用。")
 }
 
 pub(crate) fn secrets() -> crate::gateway::KeyringSecrets {

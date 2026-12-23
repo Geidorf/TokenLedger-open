@@ -17,7 +17,6 @@ import {
   forecastFromStats,
   forecastInputFromStats,
   forecastPeriod,
-  formatForecastUsd,
   formatUsdTriple,
   lag1Autocorrelation,
   tQuantile90,
@@ -1192,10 +1191,11 @@ describe('describePeriodForecast：标签、方法与范围同时出现', () => 
   });
 
   it('预测金额按量级取整，先舍入再判断量级', () => {
-    expect(formatForecastUsd(4.26)).toBe('$4.3');
-    expect(formatForecastUsd(9.96)).toBe('$10');
-    expect(formatForecastUsd(26.4)).toBe('$26');
-    expect(formatForecastUsd(1422.78)).toBe('$1,423');
+    const point = (value: number) => formatUsdTriple(value, value / 2, value * 2).point;
+    expect(point(4.26)).toBe('$4.3');
+    expect(point(9.96)).toBe('$10');
+    expect(point(26.4)).toBe('$26');
+    expect(point(1422.78)).toBe('$1,423');
   });
 
   it('金额区间非零下限不显示成 $0.0：两位小数仍是 0 时写 <$0.01，否则多保留一位，与 Token 区间同一保护（T10.153 复评 N-1）', () => {

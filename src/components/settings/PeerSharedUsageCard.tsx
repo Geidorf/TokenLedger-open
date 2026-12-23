@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Monitor, RefreshCw, Trash2 } from 'lucide-react';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
+import { formatLocalDateTime } from '../../utils/format';
 
 export interface PeerSharedComputer {
   id: string;
@@ -37,7 +38,7 @@ type Busy = 'list' | 'pull' | 'clear';
 function pulledNote(meta: PeerSharedMeta) {
   if (meta.computers.length === 0) return t('peer.none');
   const calls = meta.computers.reduce((sum, c) => sum + c.calls, 0);
-  return t('peer.pulled', { computers: meta.computers.length, calls, at: new Date(meta.pulledAt).toLocaleString() });
+  return t('peer.pulled', { computers: meta.computers.length, calls, at: formatLocalDateTime(meta.pulledAt) });
 }
 
 /**

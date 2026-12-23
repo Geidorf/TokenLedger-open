@@ -8,6 +8,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use super::{env_dir, home, Agent};
 use crate::gateway::agent_config::{
     lookup_str, object_at, AgentSpec, AgentTarget, Docs, FileSpec, Render,
 };
@@ -22,9 +23,15 @@ fn gemini_base(base_url: &str) -> &str {
     trimmed.strip_suffix("/v1").unwrap_or(trimmed)
 }
 
-pub fn spec(config_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "gemini-cli",
+    user_agents: &["gemini"],
+    discover: || Ok(spec(&env_dir("GEMINI_CLI_HOME", home)?.join(".gemini"))),
+};
+
+fn spec(config_dir: &Path) -> AgentSpec {
     AgentSpec {
-        id: "gemini-cli",
+        id: AGENT.id,
         name: "Gemini CLI",
         files: vec![
             FileSpec {
@@ -36,6 +43,7 @@ pub fn spec(config_dir: &Path) -> AgentSpec {
                 render: Render::Json(render_env),
             },
         ],
+        managed: None,
         current_model: |docs| {
             docs[0]
                 .as_ref()

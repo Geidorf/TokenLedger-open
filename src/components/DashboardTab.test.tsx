@@ -177,14 +177,6 @@ describe('DashboardTab day drill-down (audit P0-1)', () => {
     ],
     meta: { timezone: 'Asia/Shanghai', generatedAt: '2026-06-06T04:00:00.000Z', range: 'month' },
   };
-  // T10.185 review P3-4: this prop shape is no longer produced by any real
-  // scope (`useDayDrill`'s `dayDrillUnavailable` always returns null since
-  // T10.113/T10.185 — no desktop scope refuses a single day any more). Kept
-  // as a synthetic fixture purely to exercise the component's own rendering
-  // of a non-null `dateDrillUnavailable` (still part of its prop contract,
-  // reserved for a hypothetical future scope that cannot express a day) —
-  // the copy is generic on purpose, not a claim about any real scope today.
-  const cloudUnavailable = { label: '当日明细暂不可用', description: '当前范围或来源暂不支持单日下钻。' };
   // T10.180：日历用例没有 timeContext（POPULATED_STATS 无 meta），YearHeatmap 退回真实时钟判断
   // “今天”；固定日期为 01-15 时，每年 1 月 1–14 日这一天还是未来日期，按钮不存在会导致测试失败
   // （T10.161 复核「对其他分支的顺带发现」）。固定时钟为下方 HEATMAP_NOW，不再依赖真实时钟。
@@ -198,28 +190,18 @@ describe('DashboardTab day drill-down (audit P0-1)', () => {
     expect(onSelectDate).toHaveBeenCalledWith('2026-06-05');
   });
 
-  it('shows the spike drill as unavailable with its reason when the prop is set', () => {
-    const onSelectDate = vi.fn();
-    renderPopulated({ stats: SPIKE_STATS, scope: 'cloud', onSelectDate, dateDrillUnavailable: cloudUnavailable });
-    expect(screen.queryByRole('button', { name: /点击查看当日明细/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('当日明细暂不可用'));
-    expect(onSelectDate).not.toHaveBeenCalled();
-  });
-
-  it('keeps calendar days clickable locally and static under cloud scope', () => {
+  it('opens the day from a calendar cell in both scopes', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(HEATMAP_NOW);
     try {
       const stats = { ...POPULATED_STATS, heatmap: { [heatmapDay]: 5_000 } };
-      const onSelectDate = vi.fn();
-      const { unmount } = renderPopulated({ stats, range: 'year', onSelectDate });
-      fireEvent.click(screen.getByRole('button', { name: new RegExp(`${heatmapDay}.*点击查看当日明细`) }));
-      expect(onSelectDate).toHaveBeenCalledWith(heatmapDay);
-      unmount();
-
-      renderPopulated({ stats, range: 'year', scope: 'cloud', onSelectDate: vi.fn(), dateDrillUnavailable: cloudUnavailable });
-      expect(screen.queryByRole('button', { name: new RegExp(heatmapDay) })).not.toBeInTheDocument();
-      expect(screen.getByLabelText(`${heatmapDay}: 5.0K Tokens`)).toBeInTheDocument();
+      for (const scope of ['local', 'cloud'] as const) {
+        const onSelectDate = vi.fn();
+        const { unmount } = renderPopulated({ stats, range: 'year', scope, onSelectDate });
+        fireEvent.click(screen.getByRole('button', { name: new RegExp(`${heatmapDay}.*点击查看当日明细`) }));
+        expect(onSelectDate).toHaveBeenCalledWith(heatmapDay);
+        unmount();
+      }
     } finally {
       vi.useRealTimers();
     }
@@ -388,7 +370,7 @@ describe('DashboardTab', () => {
     });
     await waitFor(() => expect(screen.getByRole('switch', { name: '隐藏卡片：额度详情' })).toBeInTheDocument());
     expect(screen.getByRole('combobox', { name: '卡片宽度：趋势' })).toHaveValue('full');
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: '调整显示' })).not.toBeInTheDocument();
     expect(launcher).toHaveFocus();
   });
@@ -449,5 +431,51 @@ describe('首屏额度与显示偏好', () => {
     expect(within(summary).queryByText('Codex')).not.toBeInTheDocument();
     expect(within(summary).getByText('Claude')).toBeInTheDocument();
     preferences([]);
+  });
+});
+
+describe('看板同步与恢复入口的进行中语义', () => {
+  it('云端：同步期间主按钮与待上传横幅都显示同步中并锁定', () => {
+    const cloud = { scope: 'cloud' as const, unsyncedRecords: 3 };
+    const view = renderPopulated(cloud);
+    expect(screen.getByRole('button', { name: '同步并刷新云端看板' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '立即同步本机数据到云端' })).toBeEnabled();
+    view.unmount();
+
+    renderPopulated({ ...cloud, syncBusy: true });
+    const refresh = screen.getByRole('button', { name: '正在同步并刷新云端看板' });
+    const upload = screen.getByRole('button', { name: '正在同步本机数据到云端' });
+    for (const button of [refresh, upload]) {
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-busy', 'true');
+      expect(button).toHaveTextContent('同步中…');
+    }
+    expect(refresh.querySelector('.animate-spin')).toBeTruthy();
+  });
+
+  it('云端未验证时同步入口禁用，并关联恢复说明', () => {
+    renderPopulated({ scope: 'cloud', unsyncedRecords: 3, cloudCapabilityVerified: false });
+    const recovery = document.getElementById('cloud-sync-recovery');
+    expect(recovery).toHaveAttribute('role', 'status');
+    for (const name of ['同步并刷新云端看板', '立即同步本机数据到云端']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-describedby', 'cloud-sync-recovery');
+      expect(button).not.toHaveAttribute('aria-busy');
+    }
+  });
+
+  it('本机扫描失败后重试期间，恢复横幅与主按钮都显示扫描中', () => {
+    renderPopulated({ scanBusy: true, statsError: '扫描失败: boom', statsErrorAction: 'scan' });
+    const banner = screen.getByRole('alert');
+    expect(banner).toHaveAttribute('aria-busy', 'true');
+    expect(banner).toHaveTextContent('本地扫描失败，仍在显示最近一次可信数据');
+    const retry = within(banner).getByRole('button', { name: '正在扫描本地日志' });
+    expect(retry).toBeDisabled();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    const refresh = screen.getByRole('button', { name: '正在扫描本地日志并刷新看板' });
+    expect(refresh).toBeDisabled();
+    expect(refresh).toHaveAttribute('aria-busy', 'true');
+    expect(refresh.querySelector('.animate-spin')).toBeTruthy();
   });
 });

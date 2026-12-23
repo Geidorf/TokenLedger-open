@@ -1,7 +1,5 @@
 package com.jeidorf.tokenledger.mobile
 
-import com.jeidorf.tokenledger.mobile.QuotaRecoveryGuide
-import com.jeidorf.tokenledger.mobile.quotaRecoveryGuide
 import com.jeidorf.tokenledger.mobile.ui.foundation.QuotaReasonText
 import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import java.io.File

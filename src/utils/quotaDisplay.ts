@@ -16,12 +16,18 @@ import {
   validateQuotaWindowTimeline,
   validateQuotaWindowValues,
 } from './frontendContracts';
+import { quotaWindowOutdated, remainingPercent } from './quotaOverview';
+import { isCompanyQuotaProvider, localQuotaProvider } from './quotaProviders';
 import { computeQuotaPace, describeQuotaPace, type QuotaPace, type QuotaPaceCopy } from './quotaPace';
 
 /** 用户另行安装的额度桥接 CLI 的展示名：内置主路径失败时代替它被引用。 */
 export const FALLBACK_CLI_NAME = 'CodexBar';
 
-const REASON_LABELS: Record<string, string> = localized({
+// ---- 原因码文案 ----
+// 原因码到文案只在这里登记：看板用一句短说明，设置页按来源种类另有更具体的句子与下一步。
+// 设置页的三张表只收看板表里已有的码；没登记的码各自回落到通用句。
+
+const REASON_LABELS = localized({
   local_authorization_required: 'quota.reason.localAuthorizationRequired',
   claude_local_authorization_required: 'quota.reason.claudeLocalAuthorizationRequired',
   claude_statusline_snapshot_missing: 'quota.reason.claudeStatuslineSnapshotMissing',
@@ -67,6 +73,99 @@ const REASON_LABELS: Record<string, string> = localized({
   experimental_consent_required: 'quota.reason.experimentalConsentRequired',
 });
 
+export type QuotaReasonCode = keyof typeof REASON_LABELS;
+
+/** 未登记的码（例如更新的后端）查不到文案，由调用方回落。 */
+function reasonText(table: Partial<Record<QuotaReasonCode, string>>, reasonCode: string | undefined): string | undefined {
+  return reasonCode ? table[reasonCode as QuotaReasonCode] : undefined;
+}
+
+export function quotaReasonLabel(reasonCode: string | undefined, fallback: string) {
+  const label = reasonText(REASON_LABELS, reasonCode);
+  return label ? format(label, { cli: FALLBACK_CLI_NAME }) : fallback;
+}
+
+export type QuotaSourceAction = 'install' | 'read';
+
+interface ReasonCopy {
+  sentence: string;
+  action: QuotaSourceAction | null;
+  detail: string;
+}
+
+interface ReasonCopyKeys {
+  sentence: MessageKey;
+  action: QuotaSourceAction | null;
+  detail: MessageKey;
+}
+
+const SOURCE_REASON_COPY: Partial<Record<QuotaReasonCode, ReasonCopyKeys>> = {
+  app_server_auth_required: { sentence: 'qs.reason.appServerAuthRequired', action: null, detail: 'qs.reason.appServerAuthRequired.detail' },
+  app_server_unavailable: { sentence: 'qs.reason.appServerUnavailable', action: null, detail: 'qs.reason.appServerUnavailable.detail' },
+  app_server_timeout: { sentence: 'qs.reason.appServerTimeout', action: null, detail: 'qs.reason.appServerTimeout.detail' },
+  claude_statusline_snapshot_missing: { sentence: 'qs.reason.claudeStatuslineSnapshotMissing', action: null, detail: 'qs.reason.claudeStatuslineSnapshotMissing.detail' },
+  claude_statusline_snapshot_invalid: { sentence: 'qs.reason.claudeStatuslineSnapshotInvalid', action: null, detail: 'qs.reason.claudeStatuslineSnapshotInvalid.detail' },
+  claude_native_authorization_required: { sentence: 'qs.reason.claudeNativeAuthorizationRequired', action: 'read', detail: 'qs.reason.claudeNativeAuthorizationRequired.detail' },
+  claude_native_cli_unavailable: { sentence: 'qs.reason.claudeNativeCliUnavailable', action: 'install', detail: 'qs.reason.claudeNativeCliUnavailable.detail' },
+  claude_native_timeout: { sentence: 'qs.reason.claudeNativeTimeout', action: 'read', detail: 'qs.reason.claudeNativeTimeout.detail' },
+  claude_native_usage_unavailable: { sentence: 'qs.reason.claudeNativeUsageUnavailable', action: 'read', detail: 'qs.reason.claudeNativeUsageUnavailable.detail' },
+  claude_native_subscription_unavailable: { sentence: 'qs.reason.claudeNativeSubscriptionUnavailable', action: null, detail: 'qs.reason.claudeNativeSubscriptionUnavailable.detail' },
+  claude_native_response_invalid: { sentence: 'qs.reason.claudeNativeResponseInvalid', action: 'read', detail: 'qs.reason.claudeNativeResponseInvalid.detail' },
+  claude_codexbar_unavailable: { sentence: 'qs.reason.claudeFallbackCliUnavailable', action: 'read', detail: 'qs.reason.claudeFallbackCliUnavailable.detail' },
+  claude_codexbar_timeout: { sentence: 'qs.reason.claudeFallbackCliTimeout', action: 'read', detail: 'qs.reason.claudeFallbackCliTimeout.detail' },
+  claude_codexbar_response_invalid: { sentence: 'qs.reason.claudeFallbackCliResponseInvalid', action: 'read', detail: 'qs.reason.claudeFallbackCliResponseInvalid.detail' },
+  antigravity_native_authorization_required: { sentence: 'qs.reason.antigravityNativeAuthorizationRequired', action: 'read', detail: 'qs.reason.antigravityNativeAuthorizationRequired.detail' },
+  antigravity_native_source_not_found: { sentence: 'qs.reason.antigravityNativeSourceNotFound', action: 'read', detail: 'qs.reason.antigravityNativeSourceNotFound.detail' },
+  antigravity_native_port_unavailable: { sentence: 'qs.reason.antigravityNativePortUnavailable', action: 'read', detail: 'qs.reason.antigravityNativePortUnavailable.detail' },
+  antigravity_native_timeout: { sentence: 'qs.reason.antigravityNativeTimeout', action: 'read', detail: 'qs.reason.antigravityNativeTimeout.detail' },
+  antigravity_native_response_invalid: { sentence: 'qs.reason.antigravityNativeResponseInvalid', action: 'read', detail: 'qs.reason.antigravityNativeResponseInvalid.detail' },
+  antigravity_codexbar_unavailable: { sentence: 'qs.reason.antigravityFallbackCliUnavailable', action: 'read', detail: 'qs.reason.antigravityFallbackCliUnavailable.detail' },
+  antigravity_codexbar_timeout: { sentence: 'qs.reason.antigravityFallbackCliTimeout', action: 'read', detail: 'qs.reason.antigravityFallbackCliTimeout.detail' },
+  antigravity_codexbar_response_invalid: { sentence: 'qs.reason.antigravityFallbackCliResponseInvalid', action: 'read', detail: 'qs.reason.antigravityFallbackCliResponseInvalid.detail' },
+  permission_denied: { sentence: 'qs.reason.permissionDenied', action: null, detail: 'qs.reason.permissionDenied.detail' },
+  source_not_found: { sentence: 'qs.reason.sourceNotFound', action: null, detail: 'qs.reason.sourceNotFound.detail' },
+  observation_stale: { sentence: 'qs.reason.observationStale', action: 'read', detail: 'qs.reason.observationStale.detail' },
+  reset_elapsed: { sentence: 'qs.reason.resetElapsed', action: 'read', detail: 'qs.reason.resetElapsed.detail' },
+};
+
+/** 本机来源状态卡的句子、下一步与 ⓘ 里的原因。 */
+export function sourceReasonCopy(reasonCode: string | undefined): ReasonCopy {
+  const keys = reasonCode ? SOURCE_REASON_COPY[reasonCode as QuotaReasonCode] : undefined;
+  if (!keys) return { sentence: t('qs.readFailedGeneric'), action: 'read', detail: '' };
+  return { sentence: t(keys.sentence, { cli: FALLBACK_CLI_NAME }), action: keys.action, detail: t(keys.detail, { cli: FALLBACK_CLI_NAME }) };
+}
+
+const BALANCE_REASON_SENTENCES = localized({
+  balance_unavailable: 'qs.msg.balanceUnavailable',
+  rate_limited: 'qs.msg.rateLimited',
+  upstream_unavailable: 'qs.msg.upstreamUnavailable',
+  source_temporarily_unavailable: 'qs.msg.sourceTemporarilyUnavailable',
+  source_schema_unsupported: 'qs.msg.balanceSchemaUnsupported',
+  secure_storage_unavailable: 'qs.msg.secureStorageUnavailable',
+  provider_worker_failed: 'qs.msg.balanceWorkerFailed',
+} satisfies Partial<Record<QuotaReasonCode, MessageKey>>);
+
+/** 余额来源的原因码文案。 */
+export function balanceReasonSentence(reasonCode: string | undefined): string {
+  return reasonText(BALANCE_REASON_SENTENCES, reasonCode) || t('qs.balance.readFailedGeneric');
+}
+
+const EXPERIMENTAL_PLAN_REASON_SENTENCES = localized({
+  experimental_consent_required: 'qs.msg.consentRequired',
+  api_key_required: 'qs.msg.apiKeyRequired',
+  secure_storage_unavailable: 'qs.msg.secureStorageUnavailable',
+  source_schema_unsupported: 'qs.msg.planSchemaUnsupported',
+  rate_limited: 'qs.msg.rateLimited',
+  upstream_unavailable: 'qs.msg.upstreamUnavailable',
+  source_temporarily_unavailable: 'qs.msg.sourceTemporarilyUnavailable',
+  provider_worker_failed: 'qs.msg.planWorkerFailed',
+} satisfies Partial<Record<QuotaReasonCode, MessageKey>>);
+
+/** 实验套餐的原因码文案（含 `experimental_consent_required`）；未登记的码统一回落为读取失败。 */
+export function experimentalPlanReasonSentence(reasonCode: string | undefined): string {
+  return reasonText(EXPERIMENTAL_PLAN_REASON_SENTENCES, reasonCode) || t('qs.plan.readFailedGeneric');
+}
+
 const QUOTA_CURRENCY_SYMBOLS: Readonly<Record<string, string>> = {
   CNY: '¥', USD: '$', EUR: '€', GBP: '£', JPY: 'JP¥',
 };
@@ -81,15 +180,10 @@ export function formatQuotaCurrencyAmount(amount: number, currency: string): str
   return symbol ? `${symbol}${text}` : `${text} ${currency}`;
 }
 
-const COMPANY_QUOTA_PROVIDER_PREFIX = 'company-openapi-';
 const COMPANY_QUOTA_WINDOW_LABELS = new Map<string, MessageKey>([
   ['user-daily', 'quota.company.daily'],
   ['user-monthly', 'quota.company.monthly'],
 ]);
-
-export function isCompanyQuotaProvider(providerId: string): boolean {
-  return providerId.startsWith(COMPANY_QUOTA_PROVIDER_PREFIX);
-}
 
 export function companyQuotaWindowLabel(windowId: string): string | null {
   const key = COMPANY_QUOTA_WINDOW_LABELS.get(windowId);
@@ -134,19 +228,13 @@ const GENERIC_QUOTA_WINDOW_LABELS = new Set([
   '5 小时窗口', '7 天窗口', '周窗口', '主要窗口', '次要窗口', '附加窗口',
 ]);
 
-const REDUNDANT_PROVIDER_PREFIXES: Record<string, Set<string>> = {
-  'openai-codex-local': new Set(['codex', 'openai', 'openai codex']),
-  'anthropic-claude-consumer': new Set(['claude', 'anthropic', 'anthropic claude']),
-  'google-antigravity-consumer': new Set(['antigravity', 'google antigravity']),
-};
-
 function compactQuotaPrefix(label: string, providerId: string | undefined): string {
   const compact = label
     .trim()
     .replace(/(?:\s+|-)(?:weekly|week|daily|day|5[\s-]*hour|7[\s-]*day|每周额度|每日额度|5\s*小时额度|7\s*天额度)$/i, '')
     .trim();
   const normalized = compact.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
-  return providerId && REDUNDANT_PROVIDER_PREFIXES[providerId]?.has(normalized) ? '' : compact;
+  return providerId && localQuotaProvider(providerId)?.redundantPrefixes.includes(normalized) ? '' : compact;
 }
 
 export function quotaWindowDisplayLabel(
@@ -188,17 +276,13 @@ export function quotaWindowDisplayLabel(
   return `${rawLabel} · ${semanticLabel}`;
 }
 
-export function quotaReasonLabel(reasonCode: string | undefined, fallback: string) {
-  return reasonCode && REASON_LABELS[reasonCode] ? format(REASON_LABELS[reasonCode], { cli: FALLBACK_CLI_NAME }) : fallback;
-}
-
 export function providerEmptyActionLabel(
   provider: Pick<QuotaProviderEnvelope, 'providerId' | 'displayName'> & Partial<Pick<QuotaProviderEnvelope, 'scope'>>,
   action: Exclude<ReturnType<typeof validateQuotaAction>, null>,
 ): string {
   if (action.kind === 'show-command') return t('quota.action.copy', { value: action.value });
   if (action.kind === 'open-url') return t('quota.action.openUrl');
-  return t(provider.providerId === 'anthropic-claude-consumer' ? 'quota.action.configure' : 'quota.action.authorize');
+  return t(localQuotaProvider(provider.providerId)?.setupActionKey ?? 'quota.action.authorize');
 }
 
 export function providerEmptyStateLabel(
@@ -252,7 +336,7 @@ function intlLocale(): string {
 
 // 读数是 Date（`observedTimeOf` 已经把非法值拦在前面）；非法 Date 现在得到
 // 「时间未知」而不是 Intl 抛的 RangeError——只会发生在上游漏校验时。
-export function observedTime(date: Date): string {
+function observedTime(date: Date): string {
   return formatLocalDateTime(date, getLang(), 'monthDayTime');
 }
 
@@ -279,14 +363,8 @@ export function formatObserved(value: string) {
 export function quotaWindowState(window: QuotaWindowSnapshot, now: number) {
   const rawValues = validateQuotaWindowValues(window);
   const timelineValid = validateQuotaWindowTimeline(window);
-  const observedAt = timelineValid ? new Date(window.observedAt).getTime() : Number.NaN;
-  const resetsAt = timelineValid && window.resetsAt
-    ? new Date(window.resetsAt).getTime()
-    : Number.NaN;
-  const staleByAge = timelineValid && now >= observedAt + window.staleAfterSeconds * 1_000;
-  const staleByReset = timelineValid && Number.isFinite(resetsAt) && resetsAt <= now;
   const freshnessStatus = timelineValid
-    ? window.status === 'ok' && (staleByAge || staleByReset) ? 'stale' : window.status
+    ? window.status === 'ok' && quotaWindowOutdated(window, now) ? 'stale' : window.status
     : 'error';
   const valueContractRejected = (
     rawValues === null || !timelineValid || (isCompanyQuotaProvider(window.providerId) && rawValues.kind !== 'percent')
@@ -294,8 +372,7 @@ export function quotaWindowState(window: QuotaWindowSnapshot, now: number) {
   const effectiveStatus = valueContractRejected ? 'error' : freshnessStatus;
   const values = quotaStatusAllowsValues(effectiveStatus) ? rawValues : null;
   const used = values?.kind === 'percent' ? values.used : null;
-  const usedDisplay = used === null ? null : Math.round(used);
-  const remainingDisplay = usedDisplay === null ? null : 100 - usedDisplay;
+  const remainingDisplay = used === null ? null : remainingPercent(used);
   const effectiveReasonCode = valueContractRejected
     ? 'source_schema_unsupported'
     : window.reasonCode || (effectiveStatus === 'stale' ? 'observation_stale' : undefined);

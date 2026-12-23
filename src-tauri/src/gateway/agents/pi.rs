@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use super::{env_dir, home, Agent};
 use crate::gateway::agent_config::{
     array_at, lookup_str, object_at, AgentSpec, AgentTarget, Docs, FileSpec, Render, PROVIDER_ID,
 };
@@ -14,9 +15,19 @@ use crate::gateway::agent_config::{
 const CONTEXT_WINDOW: u64 = 128_000;
 const MAX_TOKENS: u64 = 8_192;
 
-pub fn spec(agent_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "pi",
+    user_agents: &[],
+    discover: || {
+        Ok(spec(&env_dir("PI_CODING_AGENT_DIR", || {
+            Ok(home()?.join(".pi").join("agent"))
+        })?))
+    },
+};
+
+fn spec(agent_dir: &Path) -> AgentSpec {
     AgentSpec {
-        id: "pi",
+        id: AGENT.id,
         name: "Pi",
         files: vec![
             FileSpec {
@@ -28,6 +39,7 @@ pub fn spec(agent_dir: &Path) -> AgentSpec {
                 render: Render::Json(render_settings),
             },
         ],
+        managed: None,
         current_model: |docs| {
             docs[1]
                 .as_ref()

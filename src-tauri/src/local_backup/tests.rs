@@ -1,7 +1,10 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use rusqlite::params;
+
 use super::*;
 use crate::gateway::{MemorySecrets, SecretStore, WireApi};
-use rusqlite::params;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use crate::peer_sync::backup as seal;
 
 /// The lowest count a sealed file may name; keeps debug-build tests quick.
 const FAST: u32 = 100_000;
@@ -24,7 +27,7 @@ impl Computer {
         ));
         let _ = fs::remove_dir_all(&root);
         let app = AppContext::for_test(root.join("app"));
-        db::init_test_db(&db::get_db_path(&app)).unwrap();
+        db::init_test_db(&app.db_path()).unwrap();
         let gateway = Gateway::new(
             &app.app_data_dir().join("gateway"),
             Arc::new(MemorySecrets::default()),
@@ -34,7 +37,7 @@ impl Computer {
     }
 
     fn conn(&self) -> Connection {
-        db::get_connection(&db::get_db_path(&self.app)).unwrap()
+        db::get_connection(&self.app.db_path()).unwrap()
     }
 
     fn insert(&self, key: &str, input: i64) {
@@ -43,7 +46,7 @@ impl Computer {
                 "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, cached_tokens,
                      cache_write_tokens, timestamp, session_id, unique_key, cost_usd, machine_id, sync_status)
                  VALUES ('claude', 'claude-sonnet-5', ?1, 10, 0, 0, '2026-10-20 10:00:00', 's1', ?2, 0.5, ?3, 1)",
-                params![input, key, crate::commands::local_machine_id(&self.app)],
+                params![input, key, crate::device_identity::local_machine_id(&self.app)],
             )
             .unwrap();
     }
@@ -229,7 +232,7 @@ fn restore_merges_rows_by_unique_key_and_adds_setup() {
 
     let new = Computer::new("new");
     // The same computer after a reinstall that kept its device id.
-    bundle.machine = crate::commands::local_machine_id(&new.app);
+    bundle.machine = crate::device_identity::local_machine_id(&new.app);
     // The new computer already scanned one of the same calls, differently.
     new.insert("k2", 999);
     accounting::import(new.gateway.dir(), &[request("r2", 60)], None).unwrap();
@@ -565,7 +568,7 @@ fn a_damaged_ledger_is_rebuilt_from_readable_rows() {
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
         .unwrap();
     drop(conn);
-    let db_path = db::get_db_path(&pc.app);
+    let db_path = pc.app.db_path();
     corrupt_middle_pages(&db_path);
 
     let gateway_dir = pc.gateway.dir().to_path_buf();
@@ -595,7 +598,7 @@ fn a_damaged_ledger_is_rebuilt_from_readable_rows() {
 #[test]
 fn a_ledger_that_does_not_open_is_rebuilt_at_start() {
     let pc = Computer::new("pc");
-    let db_path = db::get_db_path(&pc.app);
+    let db_path = pc.app.db_path();
     fs::write(&db_path, vec![0x5Au8; 64 * 1024]).unwrap();
     let error = db::init_test_db(&db_path).unwrap_err();
     assert!(health::is_corruption(&error));
@@ -662,7 +665,7 @@ fn salvage_reads_on_when_the_last_rowid_is_unreadable() {
         conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
             .unwrap();
         drop(conn);
-        let db_path = db::get_db_path(&pc.app);
+        let db_path = pc.app.db_path();
         corrupt_rightmost_leaf(&db_path, "token_logs");
         let probe = Connection::open(&db_path).unwrap();
         assert!(probe
@@ -695,7 +698,7 @@ fn a_rebuilt_ledger_queues_no_cloud_purge_the_damaged_one_did_not() {
     pc.conn()
         .execute("DELETE FROM pending_cloud_purges", [])
         .unwrap();
-    let db_path = db::get_db_path(&pc.app);
+    let db_path = pc.app.db_path();
     let target = pc.root.join("rebuilt.db");
     health::salvage(&db_path, &target).unwrap();
     assert_eq!(purges(&target), 0);
@@ -784,7 +787,7 @@ fn gateway_requests_restore_only_onto_the_computer_that_made_them() {
     // Another data folder has another device id.
     let plan = preview(&new.app, &new.gateway, &bundle, "d".into()).unwrap();
     assert!(!plan.same_machine);
-    bundle.machine = crate::commands::local_machine_id(&new.app);
+    bundle.machine = crate::device_identity::local_machine_id(&new.app);
     let plan = preview(&new.app, &new.gateway, &bundle, "d".into()).unwrap();
     assert!(plan.same_machine && plan.gateway_requests_restorable);
     // A backup made before the device id names the host this ledger was
@@ -792,7 +795,7 @@ fn gateway_requests_restore_only_onto_the_computer_that_made_them() {
     crate::device_identity::migrate_local(
         &new.conn(),
         "old-host-name",
-        &crate::commands::local_machine_id(&new.app),
+        &crate::device_identity::local_machine_id(&new.app),
     )
     .unwrap();
     bundle.machine = "old-host-name".to_string();
@@ -837,7 +840,7 @@ fn restored_gateway_hours_never_overwrite_cloud_history() {
     bundle.created = "2026-10-22T00:00:00Z".to_string();
 
     let new = Computer::new("new");
-    bundle.machine = crate::commands::local_machine_id(&new.app);
+    bundle.machine = crate::device_identity::local_machine_id(&new.app);
     apply(
         &new.app,
         &new.gateway,
@@ -902,9 +905,9 @@ fn only_changed_prices_travel_and_merge_by_model() {
         .cloned()
         .collect();
     let edited = |app: &AppContext, model: &str, input: f64| {
-        let mut table = crate::commands::get_prices_impl(app).unwrap();
+        let mut table = crate::pricing::get_prices_impl(app).unwrap();
         table[model]["input"] = serde_json::json!(input);
-        crate::commands::save_prices_impl(app, table).unwrap();
+        crate::pricing::save_prices_impl(app, table).unwrap();
     };
     let old = Computer::new("old");
     edited(&old.app, &models[0], 123.0);
@@ -927,11 +930,11 @@ fn only_changed_prices_travel_and_merge_by_model() {
     )
     .unwrap();
     assert!(result.prices_restored);
-    let table = crate::commands::get_prices_impl(&new.app).unwrap();
+    let table = crate::pricing::get_prices_impl(&new.app).unwrap();
     assert_eq!(table[&models[0]]["input"], serde_json::json!(123.0));
     assert_eq!(table[&models[1]]["input"], serde_json::json!(9.0));
     assert_eq!(
-        crate::commands::price_overrides_for_backup(&new.app).len(),
+        crate::pricing::price_overrides_for_backup(&new.app).len(),
         2
     );
 }
@@ -954,10 +957,10 @@ fn restoring_prices_over_an_online_table_keeps_only_the_backed_up_overrides() {
     online[updated.as_str()]["input"] = serde_json::json!(online_input);
 
     let old = Computer::new("old");
-    crate::commands::install_test_price_feed(&old.app, online.clone());
-    let mut table = crate::commands::get_prices_impl(&old.app).unwrap();
+    crate::pricing::install_test_price_feed(&old.app, online.clone());
+    let mut table = crate::pricing::get_prices_impl(&old.app).unwrap();
     table[edited.as_str()]["input"] = serde_json::json!(321.0);
-    crate::commands::save_prices_impl(&old.app, table).unwrap();
+    crate::pricing::save_prices_impl(&old.app, table).unwrap();
     let bundle = sealed_roundtrip(&old.export());
     let overrides = bundle.price_overrides.clone().unwrap();
     assert_eq!(
@@ -967,7 +970,7 @@ fn restoring_prices_over_an_online_table_keeps_only_the_backed_up_overrides() {
     );
 
     let new = Computer::new("new");
-    crate::commands::install_test_price_feed(&new.app, online);
+    crate::pricing::install_test_price_feed(&new.app, online);
     let result = apply(
         &new.app,
         &new.gateway,
@@ -977,9 +980,9 @@ fn restoring_prices_over_an_online_table_keeps_only_the_backed_up_overrides() {
     )
     .unwrap();
     assert!(result.prices_restored);
-    let saved = crate::commands::price_overrides_for_backup(&new.app);
+    let saved = crate::pricing::price_overrides_for_backup(&new.app);
     assert_eq!(saved.keys().collect::<Vec<_>>(), vec![edited], "{saved:?}");
-    let table = crate::commands::get_prices_impl(&new.app).unwrap();
+    let table = crate::pricing::get_prices_impl(&new.app).unwrap();
     assert_eq!(table[edited.as_str()]["input"], serde_json::json!(321.0));
     assert_eq!(
         table[updated.as_str()]["input"],
@@ -1042,7 +1045,7 @@ fn a_cumulative_source_scanned_on_both_sides_is_not_counted_twice() {
 fn a_rebuild_never_counts_a_cumulative_source_twice() {
     use crate::scanner::{runner::insert_cumulative_delta, types::LogRecord};
     let pc = Computer::new("pc");
-    let machine = crate::commands::local_machine_id(&pc.app);
+    let machine = crate::device_identity::local_machine_id(&pc.app);
     let scan = |total: i64| {
         let mut conn = pc.conn();
         let tx = conn.transaction().unwrap();
@@ -1370,7 +1373,7 @@ fn legacy_local_alias_rows_are_restored_under_the_current_device_id() {
     bundle.machine = alias.to_string();
 
     let new = Computer::new("current");
-    let current = crate::commands::local_machine_id(&new.app);
+    let current = crate::device_identity::local_machine_id(&new.app);
     crate::device_identity::migrate_local(&new.conn(), alias, &current).unwrap();
     // 本机已有行及累计来源不应被备份中的旧别名行覆盖。
     row(

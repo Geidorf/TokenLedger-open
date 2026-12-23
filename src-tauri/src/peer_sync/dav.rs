@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use reqwest::{StatusCode, Url};
 
+use crate::bounded_http::{read_body, BodyError};
+
 pub const FOLDER: &str = crate::peer_wire::DAV_FOLDER;
 pub const BACKUP_FILE: &str = crate::peer_wire::DAV_BACKUP_FILE;
 /// A setup backup is small; anything far larger is not one.
@@ -93,7 +95,7 @@ impl DavClient {
                 // The file as it is, not a compressed copy (the peer #1362).
                 .header(reqwest::header::ACCEPT_ENCODING, "identity"),
         )?;
-        let mut response = request
+        let response = request
             .send()
             .await
             .map_err(|error| format!("连接 WebDAV 服务器失败：{}", error.without_url()))?;
@@ -113,25 +115,15 @@ impl DavClient {
             }
             _ => {}
         }
-        if response
-            .content_length()
-            .is_some_and(|length| length as usize > max)
-        {
-            return Err("服务器上的同步文件过大，不像外部网关的备份。".to_string());
-        }
-        // Counted as it arrives: a server may leave out Content-Length.
-        let mut body = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
+        read_body(response, max)
             .await
-            .map_err(|error| format!("读取 WebDAV 文件失败：{}", error.without_url()))?
-        {
-            if body.len() + chunk.len() > max {
-                return Err("服务器上的同步文件过大，不像外部网关的备份。".to_string());
-            }
-            body.extend_from_slice(&chunk);
-        }
-        Ok(Some(body))
+            .map(Some)
+            .map_err(|error| match error {
+                BodyError::Transport(error) => {
+                    format!("读取 WebDAV 文件失败：{}", error.without_url())
+                }
+                BodyError::TooLarge => "服务器上的同步文件过大，不像外部网关的备份。".to_string(),
+            })
     }
 
     /// The files in `<base>/<parts…>/` with their ETags (empty when the
@@ -147,7 +139,7 @@ impl DavClient {
                 .header("Depth", "1")
                 .header(reqwest::header::CONTENT_TYPE, "application/xml"),
         )?;
-        let mut response = request
+        let response = request
             .send()
             .await
             .map_err(|error| format!("连接 WebDAV 服务器失败：{}", error.without_url()))?;
@@ -166,18 +158,14 @@ impl DavClient {
                 ))
             }
         }
-        // Counted as it arrives, as `get_file` does.
-        let mut body = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
+        let body = read_body(response, MAX_BACKUP_BYTES)
             .await
-            .map_err(|error| format!("读取 WebDAV 文件夹列表失败：{}", error.without_url()))?
-        {
-            if body.len() + chunk.len() > MAX_BACKUP_BYTES {
-                return Err("WebDAV 文件夹列表过大。".to_string());
-            }
-            body.extend_from_slice(&chunk);
-        }
+            .map_err(|error| match error {
+                BodyError::Transport(error) => {
+                    format!("读取 WebDAV 文件夹列表失败：{}", error.without_url())
+                }
+                BodyError::TooLarge => "WebDAV 文件夹列表过大。".to_string(),
+            })?;
         Ok(listed_files(&String::from_utf8_lossy(&body), url.path()))
     }
 }

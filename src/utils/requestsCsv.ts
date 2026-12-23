@@ -1,9 +1,9 @@
 import { t } from '../i18n';
 import type { DataScope, LogHistoryItem, UsageDetailsResponse } from '../types';
-import { isEstimatedLogItem } from '../types';
+import { cacheHitRate, isEstimatedLogItem } from '../types';
 import { resolveCacheBreakdown } from './cacheDisplay';
 import { trimAsciiQueryEdges } from './contracts/statsQuery';
-import { cacheHitRate, outputTokensPerSecond } from './usageSplit';
+import { outputTokensPerSecond } from './usageSplit';
 
 /**
  * 用量 · 请求的「导出 CSV」：导出当前范围与筛选下的全部行，

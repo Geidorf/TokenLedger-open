@@ -60,5 +60,3 @@ export function ToolStrip({ activeTools, showTotalTokens, onToolClick }: ToolStr
     </section>
   );
 }
-
-export default ToolStrip;

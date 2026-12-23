@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from '../src/types';
-import { expect, openPage, test } from './fixtures';
+import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
 for (const viewport of [{ width: 1200, height: 800 }, { width: 1280, height: 860 }]) {
   test.describe(`登录自启 ${viewport.width}`, () => {
@@ -16,7 +16,8 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 1280, height: 860
       const autostart = page.getByRole('switch', { name: '开机自动启动', exact: true });
       await expect(autostart).toHaveAttribute('aria-checked', 'false');
       await page.getByRole('switch', { name: '启动时最小化到托盘', exact: true }).click();
-      await expect.poll(async () => (await ipc.calls('save_settings')).length).toBe(1);
+      await expect.poll(async () => (await ipc.calls('save_settings')).map(call => call.args))
+        .toEqual([{ changes: { start_minimized: true } }]);
       await expect(autostart).toHaveAttribute('aria-checked', 'false');
       expect(await ipc.calls('set_autostart_enabled')).toEqual([]);
     });
@@ -39,7 +40,7 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 1280, height: 860
       expect(await ipc.calls('save_settings')).toEqual([]);
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({ path: testInfo.outputPath('startup-enabled.png'), fullPage: true });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await expectNoHorizontalOverflow(page);
 
       await ipc.override('get_autostart_status', {
         value: { supported: true, enabled: false, error: null },
@@ -67,7 +68,7 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 1280, height: 860
         element.scrollHeight <= element.clientHeight + 1,
       )).toBe(true);
       await page.screenshot({ path: testInfo.outputPath('startup-stale-registration.png'), fullPage: true });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await expectNoHorizontalOverflow(page);
 
       await ipc.override('get_autostart_status', {
         value: { supported: true, enabled: true, error: null },

@@ -30,6 +30,12 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import com.jeidorf.tokenledger.mobile.share.ShareLayoutKey
+import com.jeidorf.tokenledger.mobile.share.SharePoint
+import com.jeidorf.tokenledger.mobile.share.SharePosterRenderer
+import com.jeidorf.tokenledger.mobile.share.ShareSummary
+import com.jeidorf.tokenledger.mobile.share.scorecardTrendXPositions
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.hero.V2HeroCostToggle
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
 import com.jeidorf.tokenledger.mobile.ui.controls.V2CustomRangeDialog
@@ -113,7 +119,7 @@ class VisualReviewNativeTest {
         compose.setContent {
             val system = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(system.density, 2f)) {
-                TokenLedgerTheme(LedgerAppearance.Light) {
+                LedgerMaterialTheme(LedgerAppearance.Light) {
                     Box(Modifier.fillMaxSize().padding(top = 32.dp).testTag("visual-review-provider")) {
                         V2ProviderCard(v2Palette(LedgerAppearance.Light), quota.snapshot.providers.single(), quota)
                     }
@@ -138,7 +144,7 @@ class VisualReviewNativeTest {
         requireQaTarget()
         var applied: Pair<String, String>? = null
         compose.setContent {
-            TokenLedgerTheme(LedgerAppearance.Light) {
+            LedgerMaterialTheme(LedgerAppearance.Light) {
                 V2CustomRangeDialog(v2Palette(LedgerAppearance.Light), DashboardQuery(RangeKey.Custom, start = "2026-07-03", end = "2026-07-09"), {}, { start, end -> applied = start to end })
             }
         }
@@ -161,7 +167,7 @@ class VisualReviewNativeTest {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                TokenLedgerTheme(LedgerAppearance.Light) {
+                LedgerMaterialTheme(LedgerAppearance.Light) {
                     Box(Modifier.padding(top = 32.dp)) {
                         V2TrendChart(v2Palette(LedgerAppearance.Light), null, fallback, Modifier.fillMaxWidth().height(142.dp), compact = false)
                     }
@@ -196,7 +202,7 @@ class VisualReviewNativeTest {
                 LocalDashboardCurrency provides CurrencyUnit.CNY,
                 LocalToggleCostMask provides { toggled = true }
             ) {
-                TokenLedgerTheme(LedgerAppearance.Dark) {
+                LedgerMaterialTheme(LedgerAppearance.Dark) {
                     Surface(color = v2Palette(LedgerAppearance.Dark).background) {
                         Box(Modifier.width(284.dp).padding(12.dp)) {
                             V2HeroCostToggle(v2Palette(LedgerAppearance.Dark), 128_640.34 / BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE, stacked = true)

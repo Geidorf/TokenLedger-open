@@ -18,6 +18,7 @@ import { LocalBackupCard } from './LocalBackupCard';
 import { DatabaseHealthCard } from './DatabaseHealthCard';
 import { PeerSharedUsageCard } from './PeerSharedUsageCard';
 import { PeerSyncCard } from './PeerSyncCard';
+import { DayRolloverCard, type DayRolloverCardProps } from './DayRolloverCard';
 import { LanguageCard } from './LanguageCard';
 import { UsageDimensionsCard } from './UsageDimensionsCard';
 import { t, useT } from '../../i18n';
@@ -43,6 +44,8 @@ export interface DataHelpSectionProps {
   onReclaimSpace?: () => void | Promise<void>;
   onResetSync: () => void | Promise<void>;
   onOpenCloudSection: () => void;
+  /** 每天的起始时刻；不传则不渲染那张卡。 */
+  dayRollover?: DayRolloverCardProps;
   appSettings?: AppSettings;
   onSettingChange?: SettingChange;
 }
@@ -193,6 +196,8 @@ export function DataHelpSection(props: DataHelpSectionProps) {
           </div>
         )}
       </SettingsCard>
+
+      {props.dayRollover && <DayRolloverCard {...props.dayRollover} />}
 
       <LanguageCard />
 
@@ -353,5 +358,3 @@ export function DataHelpSection(props: DataHelpSectionProps) {
     </SettingsSection>
   );
 }
-
-export default DataHelpSection;

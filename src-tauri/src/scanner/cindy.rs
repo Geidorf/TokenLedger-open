@@ -17,6 +17,7 @@
 //! thread id and the Pi scan keys records by entry id, so copies are counted
 //! once.
 
+use super::helpers::codex_home_session_roots;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -97,12 +98,10 @@ fn child_dirs(dir: &Path) -> Vec<PathBuf> {
 pub(crate) fn cindy_codex_roots(home: &Path, extra_app_data_dirs: &[PathBuf]) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     for user_data in cindy_user_data_dirs(home, extra_app_data_dirs) {
-        roots.extend(super::codex::codex_home_session_roots(
-            &user_data.join("codex-home"),
-        ));
+        roots.extend(codex_home_session_roots(&user_data.join("codex-home")));
         for owner in child_dirs(&user_data.join(CINDY_CODEX_ACCOUNTS_DIR)) {
             for account_home in child_dirs(&owner) {
-                roots.extend(super::codex::codex_home_session_roots(&account_home));
+                roots.extend(codex_home_session_roots(&account_home));
             }
         }
     }

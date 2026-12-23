@@ -142,7 +142,7 @@ fn check_file(path: &Path) -> FileHealth {
 }
 
 pub fn check(app: &AppContext, gateway_dir: &Path) -> HealthReport {
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     let ledger = check_file(&db_path);
     let ledger_rows = ledger
         .ok
@@ -182,7 +182,7 @@ fn reindex(path: &Path) -> Result<(), String> {
 /// rebuild for the next start.
 pub fn repair(app: &AppContext, gateway_dir: &Path) -> Result<RepairOutcome, String> {
     let _guard = super::busy_lock();
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     let accounting_path = gateway_dir.join(accounting::FILE);
     let before = check(app, gateway_dir);
     if !before.ledger.ok {

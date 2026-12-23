@@ -13,6 +13,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.share.ShareLayoutKey
+import com.jeidorf.tokenledger.mobile.share.SharePosterRenderer
+import com.jeidorf.tokenledger.mobile.share.ShareSummary
 
 /** T10.222b：QA/Debug 包中的 Launcher 自适应图标与海报真实绘制证据。 */
 class BrandIconNativeTest {

@@ -14,6 +14,7 @@ use chrono::{DateTime, Duration, Utc};
 use super::health::{is_local, row_code, DOWN_STREAK};
 use super::ledger::LedgerRecord;
 use super::probe::ProbeResult;
+use super::routing::HealthSnapshot;
 
 const MAX_MEMBERS: usize = 1024;
 const MAX_ID_BYTES: usize = 512;
@@ -30,36 +31,6 @@ const MAX_COUNTED: usize = 32;
 pub(super) struct ObservationTicket {
     epoch: u64,
     sequence: u64,
-}
-
-/// Immutable view used while planning one request.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct HealthSnapshot {
-    pub(super) members: HashSet<String>,
-    pub(super) providers: HashSet<String>,
-}
-
-impl HealthSnapshot {
-    pub(super) fn is_unhealthy(&self, member: &str) -> bool {
-        if self.members.contains(member) {
-            return true;
-        }
-        let provider = member
-            .split_once('/')
-            .map_or(member, |(provider, _)| provider);
-        self.providers.contains(provider)
-    }
-
-    #[cfg(test)]
-    pub(super) fn for_test(members: &[&str], providers: &[&str]) -> Self {
-        Self {
-            members: members.iter().map(|member| (*member).to_string()).collect(),
-            providers: providers
-                .iter()
-                .map(|provider| (*provider).to_string())
-                .collect(),
-        }
-    }
 }
 
 #[derive(Clone, Debug)]

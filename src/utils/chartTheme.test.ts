@@ -3,7 +3,6 @@ import {
   getChartGrid,
   getChartThemeTokens,
   getChartTooltip,
-  getChartEmphasisShadow,
   getChartAnimation,
   barSeriesStyle,
   lineAreaGradient,
@@ -96,11 +95,6 @@ describe('chartTheme', () => {
     expect(grid.outerBoundsMode).toBe('same');
     expect(grid.outerBoundsContain).toBe('axisLabel');
     expect('containLabel' in grid).toBe(false);
-  });
-
-  it('emphasis shadow is a shared numeric source', () => {
-    expect(getChartEmphasisShadow()).toEqual({ shadowBlur: 14, shadowColor: 'rgba(0, 0, 0, 0.35)' });
-    expect(getChartEmphasisShadow(0.2).shadowColor).toBe('rgba(0, 0, 0, 0.2)');
   });
 
   it('tooltip surface reads the shared shadow token and keeps tabular numerals', () => {

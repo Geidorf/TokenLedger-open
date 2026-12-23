@@ -34,7 +34,7 @@ const URL_PLACEHOLDERS = localized<WebhookPlatform>({
   generic: 'webhook.url.placeholder.generic',
 });
 
-export const KIND_LABELS = localized<AlertKind>({
+const KIND_LABELS = localized<AlertKind>({
   budget: 'webhook.kind.budget',
   quota: 'webhook.kind.quota',
   anomaly: 'webhook.kind.anomaly',

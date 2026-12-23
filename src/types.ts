@@ -5,6 +5,9 @@
 // returns and what the local get_stats() command returns in Rust. They are
 // also what the local cache (local_stats_cache table) stores as JSON.
 
+// 端到端测试由 Node 直接加载本文件，JSON 必须带导入属性、只用默认导入。
+import chartSlots from '../fixtures/tool-chart-slots-v1/slots.json' with { type: 'json' };
+
 export interface Summary {
   /** Effective tokens (input + output). Cache volume is reported separately. */
   totalTokens: number;
@@ -127,16 +130,25 @@ export function summaryEffectiveTokens(summary: Summary): number {
 }
 
 /**
- * 缓存复用率 = 缓存读 ÷（未命中输入 + 缓存读）；来源不能证明读写拆分时不可得，不按 0 显示。
+ * 缓存复用率（命中率）的**唯一算法**：缓存读 ÷（未命中输入 + 缓存读），0–1；没有输入时不可得。
+ *
+ * 写入缓存是新写入而非“复用”，不进分子分母。读写拆分能不能信、不可得时显示什么、
+ * 舍入到几位，由各调用方决定。
+ */
+export function cacheHitRate(input: number | undefined, cacheRead: number | undefined): number | null {
+  if (typeof cacheRead !== 'number' || !Number.isFinite(cacheRead)) return null;
+  const denominator = (input || 0) + cacheRead;
+  return denominator > 0 ? cacheRead / denominator : null;
+}
+
+/**
+ * 汇总的缓存复用率；来源不能证明读写拆分时不可得，不按 0 显示。
  *
  * 与 `summaryEffectiveTokens` 同属 `Summary` 的派生口径，因此放在契约文件里：
  * 看板、周期总结都读这一个实现，不再由某个页面自己推导。
  */
 export function summaryCacheReuse(summary: Summary): number | null {
-  const read = summary.cacheReadTokens;
-  if (typeof read !== 'number' || !Number.isFinite(read)) return null;
-  const denominator = summary.inputTokens + read;
-  return denominator > 0 ? read / denominator : null;
+  return cacheHitRate(summary.inputTokens, summary.cacheReadTokens);
 }
 
 /**
@@ -626,7 +638,7 @@ export interface AppSettings {
   /** 托盘数字显示哪一项：`cost` 今日预估费用、`quota` 最紧额度可用%。旧设置文件没有这一项。 */
   tray_text_metric?: string;
   /**
-   * 托盘面板快捷开关里的后台暂停，只读：只经 `tray_panel_toggle` 写入，通用 `save_settings` 忽略它们。
+   * 托盘面板快捷开关里的后台暂停，只读：只经 `tray_panel_toggle` 写入，通用 `save_settings` 不接受。
    */
   readonly background_scan_paused?: boolean;
   readonly background_sync_paused?: boolean;
@@ -671,7 +683,7 @@ export interface AppSettings {
   quota_snapshot_sync_enabled: boolean;
   /**
    * 模型接入总开关（U-112），只读：只经 `gateway_set_model_access` 写入，通用 `save_settings`
-   * 忽略它。设置未读到前为 undefined（未知）。
+   * 不接受它。设置未读到前为 undefined（未知）。
    */
   readonly model_access_enabled?: boolean;
   readonly model_access_version?: number;
@@ -694,6 +706,25 @@ export interface AppSettings {
   gateway_quit_protection: string;
   gateway_paused: boolean;
 }
+
+/** 有专用命令、或只由后端维护的设置；交给 `save_settings` 会被拒绝（`settings.rs` 的 `DEDICATED_SETTING_KEYS`）。 */
+export type DedicatedSettingKey =
+  | 'scan_policy_version'
+  | 'autostart_enabled'
+  | 'background_scan_paused'
+  | 'background_sync_paused'
+  | 'quota_custom_endpoints'
+  | 'quota_snapshot_sync_enabled'
+  | 'model_access_enabled'
+  | 'model_access_version'
+  | 'gateway_port'
+  | 'gateway_paused'
+  | 'desktop_widget_position';
+
+export type GeneralSettingKey = Exclude<keyof AppSettings, DedicatedSettingKey>;
+
+/** 交给 `save_settings` 的内容：只有用户改过的字段。 */
+export type SettingsChanges = Partial<Pick<AppSettings, GeneralSettingKey>>;
 
 export interface DetectedScanAgent {
   id: string;
@@ -941,8 +972,11 @@ export type ShowMessage = (type: ToastType, text: string, options?: { transient?
  * 泛型签名比普通签名更容易写错——把 `value` 写成 `AppSettings[keyof AppSettings]` 会让
  * 调用方能把任意值塞给任意键，而那正是设置页要防的事。实现侧 `useSettings` 的
  * `updateSetting` / `updateSettingDebounced` 是同签名，这里与它对齐。
+ *
+ * 键限定在通用保存收得下的字段；自启开关由 `updateSetting` 转给专用命令，所以也收。
  */
-export type SettingChange = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+export type SettingChange<Keys extends keyof AppSettings = GeneralSettingKey | 'autostart_enabled'> =
+  <K extends Keys>(key: K, value: AppSettings[K]) => void;
 
 export interface BusyState {
   scan: boolean;
@@ -1077,50 +1111,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   gateway_paused: false,
 };
 
-// Tool -> chart-slot mapping, shared with Android (T10.178, user decision
-// V-Q6 in T10.173 round 3). Every tool identity resolves to one of the 8
-// `--chart-1..8` slots defined in src/styles/tokens.css; several identities
-// legitimately share a slot (e.g. codex/marvis/hermes all draw --chart-2) —
-// that is by design, not a collision, unless they are shown side by side in
-// one view (see `colorsForToolsInView` below). Mapping source:
-// docs/design/android-visual-refresh-v2.md §3.8. Alias spellings of the same
-// product (kimidesktop, mavis, deepseekgui, dsh) are resolved to their
-// canonical name in `TOOL_ALIASES` below, before this table is consulted —
-// they are deliberately not duplicated as keys here (review T10.178 P2-6 #2:
-// a name kept only in this flat table, and not also in the shared alias list,
-// would hash to a different slot on an end that has not registered it).
-const TOOL_CHART_SLOT: Record<string, number> = {
-  antigravity: 1,
-  gemini: 1,
-  codex: 2,
-  marvis: 2,
-  hermes: 2,
-  pi: 3,
-  opencode: 4,
-  workbuddy: 4,
-  reasonix: 5,
-  deepseek: 5,
-  grok: 5,
-  claude: 6,
-  qclaw: 6,
-  kilo: 7,
-  kimi: 7,
-  trae: 7,
-  minimax: 8,
-  zcode: 8,
-};
-
-// Same-product spelling variants, resolved to their canonical name before
-// `TOOL_CHART_SLOT` is consulted (R-8(b), root decision 2026-09-25 ~06:30).
-// This table is the shared reference for both ends: Android copies it
-// verbatim, so a tool spelled only as an alias lands on the same slot on
-// both, instead of each end hashing the unregistered spelling independently.
-const TOOL_ALIASES: Record<string, string> = {
-  deepseekgui: 'deepseek',
-  dsh: 'deepseek',
-  kimidesktop: 'kimi',
-  mavis: 'marvis',
-};
+// Tool -> chart-slot mapping (T10.178, user decision V-Q6 in T10.173 round 3).
+// Every tool identity resolves to one of the 8 `--chart-1..8` slots defined in
+// src/styles/tokens.css; several identities legitimately share a slot (e.g.
+// codex/marvis/hermes all draw --chart-2) — that is by design, not a
+// collision, unless they are shown side by side in one view (see
+// `colorsForToolsInView` below). The table and the alias spellings of the same
+// product (kimidesktop, mavis, deepseekgui, dsh) live in
+// fixtures/tool-chart-slots-v1/slots.json: this file and the desktop wallpaper
+// (src-tauri/src/wallpaper/tool_chart.rs) read it directly, Android keeps a
+// Kotlin copy that its unit test checks against the same file.
+const TOOL_CHART_SLOT: Record<string, number> = { ...chartSlots.registered, ...chartSlots.aliases };
 
 const CHART_SLOT_COUNT = 8;
 
@@ -1134,8 +1135,8 @@ const CHART_SLOT_COUNT = 8;
 // about 10% (10.06% unquantised at the tightest pair; 8.1% for light protan
 // once the simulated colour is rounded to 8-bit — docs/task-logs/T10.187/*).
 // Android uses the same 8 values, in the same order (T10.177). The desktop
-// static wallpaper (src-tauri/src/wallpaper.rs) keeps its own separate copy
-// of the dark half rather than reading this table — a fixture equality test
+// static wallpaper (src-tauri/src/wallpaper/tool_chart.rs) keeps its own
+// copy of the dark half rather than reading this table — a fixture equality test
 // (fixtures/tool-chart-slots-v1/palette-b.json) holds this array, tokens.css,
 // chartTheme.ts's fallback and the wallpaper's copy equal (T10.187 review
 // P2-1, root decision R-39).
@@ -1177,8 +1178,7 @@ function hashToolSlot(normalizedName: string): number {
 /** The chart slot (1-8) a tool identity draws with, before same-view collision handling. */
 export function toolChartSlot(name: string): number {
   const normalized = normalizeToolName(name);
-  const resolved = TOOL_ALIASES[normalized] ?? normalized;
-  return TOOL_CHART_SLOT[resolved] ?? hashToolSlot(resolved);
+  return TOOL_CHART_SLOT[normalized] ?? hashToolSlot(normalized);
 }
 
 // `slot` must already be an integer in [1, CHART_SLOT_COUNT]; both callers
@@ -1294,9 +1294,6 @@ export const PALETTE_LIGHT: readonly string[] = [
   '#be123c',
   '#02689d',
 ];
-
-// Dark rank palette under its historical name (kept for backward compatibility).
-export const PALETTE = PALETTE_DARK;
 
 export function getPalette(theme?: 'light' | 'dark'): readonly string[] {
   const effectiveTheme = theme

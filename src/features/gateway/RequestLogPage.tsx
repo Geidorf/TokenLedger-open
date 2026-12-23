@@ -2,8 +2,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Download, Radio, RefreshCw, ScrollText, Search } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { InfoTip } from '../../components/InfoTip';
+import { Seg } from '../../components/kit';
 import { contextComposition } from '../../utils/contextComposition';
-import { formatEstimatedUsd, formatLatencyDetailed, formatTokens } from '../../utils/format';
+import { formatEstimatedUsd, formatLatencyDetailed, formatLocalDateTime, formatTokens } from '../../utils/format';
 import { t, useLang } from '../../i18n';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { exportRequestLog, requestLog } from './api';
@@ -205,7 +206,7 @@ function EntryDetail({ entry, health, sampling }: { entry: RequestLogEntry; heal
             </dd>
           </div>
           <div><dt>{t('requestLog.fact.endpoint')}</dt><dd>{entry.endpoint}{entry.stream ? ` · ${t('requestLog.fact.stream')}` : ''} → {entry.wire}</dd></div>
-          <div><dt>{t('requestLog.fact.started')}</dt><dd>{new Date(entry.startedAt).toLocaleString()}</dd></div>
+          <div><dt>{t('requestLog.fact.started')}</dt><dd>{formatLocalDateTime(entry.startedAt)}</dd></div>
         </dl>
       </section>
       {hasSample && <ContentSampleSection id={entry.id} />}
@@ -317,11 +318,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
     <div className="mw-page-stack mw-log-page">
       <div className="mw-card mw-panel">
         <div className="mw-log-toolbar" role="search" aria-label={t('requestLog.filter.aria')}>
-          <div className="mw-seg is-sm" role="radiogroup" aria-label={t('requestLog.filter.range')}>
-            {RANGES.map((range) => (
-              <button key={range.id} type="button" role="radio" aria-checked={filters.range === range.id} className={filters.range === range.id ? 'is-on' : ''} onClick={() => update({ range: range.id })}>{range.label}</button>
-            ))}
-          </div>
+          <Seg value={filters.range} options={RANGES} onChange={(range) => update({ range })} label={t('requestLog.filter.range')} size="sm" />
           <select className="mw-native-select is-compact" aria-label={t('requestLog.filter.agent')} value={filters.agent} onChange={(event) => update({ agent: event.target.value })}>
             <option value="">{t('requestLog.filter.agentAll')}</option>
             {facets.agents.map((agent) => <option key={agent} value={agent}>{agent}</option>)}
@@ -422,5 +419,3 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
     </div>
   );
 }
-
-export default RequestLogPage;

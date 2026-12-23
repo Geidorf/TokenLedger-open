@@ -14,6 +14,11 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 1280, height: 860
     const confirmation = page.getByRole('alertdialog', { name: messages['sampling.enable.title'] });
     const enable = confirmation.getByRole('button', { name: messages['sampling.enable.action'], exact: true });
     await expect(enable).toBeDisabled();
+    // 说明、勾选与按钮上下排成一列，各占满表单宽度。
+    // 弹窗入场时在缩放：同一次回调里量布局宽度，两个数才可比。
+    const gap = await confirmation.locator('.content-sampling-form').evaluate((form: HTMLElement) =>
+      form.offsetWidth - form.querySelector<HTMLElement>('.content-sampling-warning')!.offsetWidth);
+    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
     expect(await ipc.calls('gateway_set_content_sampling')).toHaveLength(0);
     await confirmation.getByRole('checkbox', { name: messages['sampling.confirm'] }).check();
     await enable.click();

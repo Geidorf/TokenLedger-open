@@ -255,7 +255,7 @@ export function BudgetSection() {
                   </div>
                 </SettingsRow>
                 <div
-                  className="budget-rule-meter"
+                  className="budget-meter"
                   role="meter"
                   aria-label={t('budget.meterAria', { title })}
                   aria-valuemin={0}
@@ -316,7 +316,7 @@ export function BudgetSection() {
               </div>
             </SettingsRow>
             {draft.scopeKind === 'provider' && report && !choices.providersAvailable && (
-              <p className="settings-hint" role="note">{t('budget.form.noGateway')}</p>
+              <p className="settings-action-hint" role="note">{t('budget.form.noGateway')}</p>
             )}
             <SettingsRow label={t('budget.form.limitLabel')} hint={t('budget.form.limitHint')} wideControl>
               <div className="budget-form-fields">

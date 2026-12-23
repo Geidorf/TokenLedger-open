@@ -7,6 +7,7 @@ mod agent_config;
 mod agents;
 mod anthropic;
 mod codex_config;
+pub(crate) mod config_file;
 mod content_capture;
 mod content_sampling;
 pub(crate) mod content_sampling_commands;
@@ -20,11 +21,14 @@ mod ledger;
 mod legacy_restore;
 mod policy;
 mod probe;
+mod protocol;
 pub mod request_log;
 mod routing;
 mod routing_health;
 mod server;
+mod sse;
 mod store;
+mod upstream;
 
 use crate::poisoned_lock;
 use std::path::{Path, PathBuf};
@@ -35,7 +39,6 @@ pub use agent_config::{
     AgentApplyResult, AgentBackupView, AgentInspection, AgentPreview, AgentRestoreResult,
 };
 use agent_config::{AgentConfig, AgentTarget};
-pub(crate) use codex_config::{atomic_write, line_diff, version};
 pub use codex_config::{CodexConfig, CodexInspection};
 pub(crate) use content_sampling::SamplingActivity;
 #[cfg(test)]
@@ -75,7 +78,7 @@ const MAX_KEY_LENGTH: usize = 4096;
 /// Providers probed at the same time in one round.
 const PROBE_CONCURRENCY: usize = 4;
 
-pub struct Shared {
+struct Shared {
     providers: RwLock<Vec<ProviderRecord>>,
     secrets: Arc<dyn SecretStore>,
     ledger: Ledger,
@@ -115,7 +118,11 @@ pub struct Gateway {
 
 mod model;
 
-pub use model::*;
+#[cfg(test)]
+pub(crate) use model::RoutingFeedRequest;
+pub use model::{
+    AgentApplyInput, CodexApplyInput, GatewayStatus, ProviderView, RoutingFeed, SetProviderKeyInput,
+};
 
 impl Gateway {
     pub fn new(dir: &Path, secrets: Arc<dyn SecretStore>, port: u16) -> Self {
@@ -210,25 +217,13 @@ impl Gateway {
 
     pub fn restore_connected_agents(&self) -> Result<usize, String> {
         let mut restored = 0usize;
-        if self
-            .dir
-            .join("codex-backup-v1")
-            .join("manifest.json")
-            .is_file()
-        {
+        if codex_config::connected(&self.dir) {
             CodexConfig::discover(&self.dir)?.restore(false)?;
             restored += 1;
         }
-        let agent_backup_root = self.dir.join("agent-backup-v1");
-        if let Ok(entries) = std::fs::read_dir(&agent_backup_root) {
-            for entry in entries.flatten() {
-                if entry.path().join("manifest.json").is_file() {
-                    if let Some(agent) = entry.file_name().to_str() {
-                        self.agent_config(agent)?.restore(false)?;
-                        restored += 1;
-                    }
-                }
-            }
+        for agent in agent_config::connected(&self.dir) {
+            self.agent_config(&agent)?.restore(false)?;
+            restored += 1;
         }
         Ok(restored)
     }
@@ -247,13 +242,7 @@ impl Gateway {
     /// 仅导入或启用过供应商但未接管任何 Agent 配置时不算使用中；只看本应用的数据目录，
     /// 不读 Agent 自己的配置文件。
     pub fn was_in_use(&self) -> bool {
-        let manifest = "manifest.json";
-        self.dir.join("codex-backup-v1").join(manifest).is_file()
-            || std::fs::read_dir(self.dir.join("agent-backup-v1")).is_ok_and(|entries| {
-                entries
-                    .flatten()
-                    .any(|entry| entry.path().join(manifest).is_file())
-            })
+        codex_config::connected(&self.dir) || !agent_config::connected(&self.dir).is_empty()
     }
 
     /// 有没有至少一个启用的供应商；没有时 `start_if_needed` 不会启动监听。
@@ -269,24 +258,11 @@ impl Gateway {
     /// never discovers or opens an Agent's configuration.
     pub fn recover_pending_configs(&self) -> Result<(), String> {
         use agent_config::transaction;
-        if transaction::pending(&self.dir.join("codex-backup-v1"))? {
+        if transaction::pending(&codex_config::backup_dir(&self.dir))? {
             CodexConfig::discover(&self.dir)?.recover_pending()?;
         }
-        for agent in [
-            "opencode",
-            "crush",
-            "gemini-cli",
-            "pi",
-            "kimi-cli",
-            "hermes",
-            "goose",
-            "omp",
-            "zed",
-            "claude-code",
-            "oh-my-opencode",
-            "minimax-code",
-        ] {
-            if transaction::pending(&self.dir.join("agent-backup-v1").join(agent))? {
+        for agent in agents::ids() {
+            if transaction::pending(&agent_config::backup_dir(&self.dir, agent))? {
                 self.agent_config(agent)?.recover_pending()?;
             }
         }
@@ -733,16 +709,16 @@ impl Gateway {
             None
         } else {
             let account = provider_account(&provider.id);
-            match server::read_key_bounded(self.shared.secrets.clone(), account).await {
+            match upstream::read_key_in_background(self.shared.secrets.clone(), account).await {
                 Ok(Some(key)) => Some(key),
                 // No key: the passive report already says so; never probe keyless.
                 _ => return (provider.id, None),
             }
         };
-        let Ok(url) = probe::models_url(&provider) else {
+        let Ok(url) = protocol::models_url(&provider) else {
             return (provider.id, None);
         };
-        let client = server::upstream_client(&url);
+        let client = upstream::client(&url);
         let result = probe::probe(&provider, key.as_deref(), client, url.clone()).await;
         (provider.id, Some(result))
     }
@@ -837,11 +813,7 @@ pub(crate) fn resolve_enabled_provider(
 }
 
 fn ensure_main_label(label: &str) -> Result<(), String> {
-    if label == "main" {
-        Ok(())
-    } else {
-        Err("网关设置只允许主窗口调用。".to_string())
-    }
+    crate::app_windows::require_main(label, "网关设置只允许主窗口调用。")
 }
 
 fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
@@ -850,12 +822,7 @@ fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
 
 /// The routing feed is the one gateway read the widget windows may make.
 fn ensure_routing_feed_label(label: &str) -> Result<(), String> {
-    match label {
-        "main"
-        | crate::widget_window::WIDGET_LABEL
-        | crate::widget_window::DESKTOP_WIDGET_LABEL => Ok(()),
-        _ => Err("实时路由只允许主窗口与挂件读取。".to_string()),
-    }
+    crate::app_windows::require_main_or_widget(label, "实时路由只允许主窗口与挂件读取。")
 }
 
 /// The full local token, only for an explicit 「复制」 click in the main

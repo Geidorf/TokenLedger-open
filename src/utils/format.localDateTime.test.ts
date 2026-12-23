@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setLangPreference } from '../i18n';
 import { formatLocalDateTime, localeForLang } from './format';
 
 // 时间戳本地化的「逐字不变」证明：本文件把重构前各调用点的实现原样抄成参照实现
@@ -12,6 +13,8 @@ import { formatLocalDateTime, localeForLang } from './format';
 // quotaSourceView.formatSourceAsOf、format.ts 的旧 formatLocalDateTime。
 
 type Lang = 'zh' | 'en';
+
+afterEach(() => setLangPreference('zh'));
 
 const INSTANTS = [
   '2026-10-06T08:05:07.000Z', // 常规
@@ -100,8 +103,15 @@ describe('formatLocalDateTime 与重构前各调用点逐字相同', () => {
     }
   });
 
-  it('full（设置页 / 简报 / 价目表 / 统计完成时间）：缺省语言仍是 zh-CN', () => {
+  it('full（设置页 / 简报 / 价目表 / 统计完成时间）：中文界面与原来逐字相同', () => {
     for (const iso of INSTANTS) expect(formatLocalDateTime(iso)).toBe(fullOld(iso));
+  });
+
+  it('不传语言时跟随界面语言，英文界面不出现中式日期与「时间未知」', () => {
+    setLangPreference('en');
+    for (const iso of INSTANTS) expect(formatLocalDateTime(iso)).toBe(formatLocalDateTime(iso, 'en'));
+    expect(formatLocalDateTime(INSTANTS[0])).not.toBe(fullOld(INSTANTS[0]));
+    expect(formatLocalDateTime('not-a-date')).toBe('Time unknown');
   });
 
   it('compact（明细表行时间）：两列共用同一个串，含秒', () => {
@@ -150,7 +160,7 @@ describe('formatLocalDateTime 与重构前各调用点逐字相同', () => {
   it('解析失败：缺省「时间未知」，调用方可以要求回显原始串', () => {
     for (const bad of ['not-a-date', '']) {
       expect(formatLocalDateTime(bad)).toBe('时间未知');
-      expect(formatLocalDateTime(bad, 'en', 'compact')).toBe('时间未知');
+      expect(formatLocalDateTime(bad, 'en', 'compact')).toBe('Time unknown');
       expect(formatLocalDateTime(bad, 'zh', 'compact', bad)).toBe(bad);
       expect(formatLocalDateTime(bad, 'zh', 'monthDayTime24', bad)).toBe(bad);
     }

@@ -25,8 +25,6 @@ function statsPropsFixture(overrides: Partial<UseStatsProps> = {}): UseStatsProp
     loadDbInfo: vi.fn(async () => {}),
     loadQuotaSyncStatus: vi.fn(async () => {}),
     loadSettings: vi.fn(async () => {}),
-    loadPrices: vi.fn(async () => {}),
-    pricesDirty: false,
     activeTab: 'dashboard',
     loadDetails: vi.fn(async () => {}),
     setDetailFilters: vi.fn(),
@@ -34,7 +32,7 @@ function statsPropsFixture(overrides: Partial<UseStatsProps> = {}): UseStatsProp
     setEntitySelection: vi.fn(),
     showTotalTokens: false,
     changeTab: vi.fn(),
-    setSettingsAnchor: vi.fn(),
+    openSettings: vi.fn(),
     setBusy: vi.fn(),
     currentTimezone: () => 'Asia/Shanghai',
     ...overrides,
@@ -87,6 +85,106 @@ describe('useStats changeRange（T10.185 评审 P3-1：开始日期不得晚于�
   });
 });
 
+describe('useStats 失败与后台重试', () => {
+  type Handler = () => void;
+  let handlers: Map<string, Handler>;
+  const statsReadCount = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'get_cached_stats').length;
+
+  beforeEach(() => {
+    handlers = new Map();
+    vi.mocked(listen).mockReset();
+    vi.mocked(listen).mockImplementation(async (event, handler) => {
+      handlers.set(event, () => handler({} as never));
+      return () => { handlers.delete(event); };
+    });
+    vi.mocked(invoke).mockClear();
+  });
+
+  it('扫描失败写进看板的恢复状态，而不是只弹一次提示', async () => {
+    vi.mocked(invoke).mockImplementation(((command: string) => command === 'refresh_scan'
+      ? Promise.reject(new Error('permission denied'))
+      : Promise.resolve(statsFixture(1_000))) as typeof invoke);
+    const showMessage = vi.fn();
+    const props = statsPropsFixture({ showMessage });
+    const { result } = renderHook(() => useStats(props));
+    await waitFor(() => expect(statsReadCount()).toBe(2));
+    await waitFor(() => expect(result.current.statsLoading).toBe(false));
+
+    await act(async () => { await result.current.triggerScan(); });
+    expect(result.current.statsError).toBe('扫描失败: Error: permission denied');
+    expect(result.current.statsErrorAction).toBe('scan');
+    expect(result.current.stats?.summary.inputTokens).toBe(1_000);
+    expect(showMessage).toHaveBeenLastCalledWith('error', '扫描失败: Error: permission denied');
+    vi.mocked(invoke).mockImplementation(() => Promise.reject(new Error('fixture stats unavailable')));
+  });
+
+  it('后台重试失败只留在恢复状态里，用户主动重试失败才弹提示', async () => {
+    const showMessage = vi.fn();
+    const props = statsPropsFixture({ showMessage });
+    const { result, unmount } = renderHook(() => useStats(props));
+    // 首读会提示一次；订阅建立后的补偿读取是后台的，不提示。
+    await waitFor(() => expect(statsReadCount()).toBe(2));
+    await waitFor(() => expect(result.current.statsLoading).toBe(false));
+    showMessage.mockClear();
+
+    for (const background of [
+      () => { handlers.get('stats-updated')?.(); },
+      () => { window.dispatchEvent(new Event('focus')); },
+    ]) {
+      const before = statsReadCount();
+      act(background);
+      await waitFor(() => expect(statsReadCount()).toBe(before + 1));
+      await waitFor(() => expect(result.current.statsLoading).toBe(false));
+      expect(result.current.statsErrorAction).toBe('load');
+    }
+    expect(showMessage).not.toHaveBeenCalled();
+
+    await act(async () => { await result.current.loadStats(); });
+    expect(showMessage).toHaveBeenCalledExactlyOnceWith('error', result.current.statsError);
+    unmount();
+  });
+
+  it('订阅建立失败时在后台补读一次，也不弹提示', async () => {
+    vi.mocked(listen).mockImplementation((event) => (event === 'stats-updated'
+      ? Promise.reject(new Error('listener denied'))
+      : Promise.resolve(() => {})));
+    // 首读挂着不回，看到的失败只能来自补读。
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise(() => {}));
+    const showMessage = vi.fn();
+    const props = statsPropsFixture({ showMessage });
+    const { result } = renderHook(() => useStats(props));
+    await waitFor(() => expect(result.current.statsErrorAction).toBe('load'));
+    expect(statsReadCount()).toBe(2);
+    expect(showMessage).not.toHaveBeenCalled();
+  });
+
+  it('监听一直没建立好时首读照常完成；切换查询和子页不重绑监听，卸载时全部解绑', async () => {
+    let settleListen: (() => void) | undefined;
+    vi.mocked(listen).mockImplementation((event) => (event === 'stats-updated'
+      ? new Promise((resolve) => { settleListen = () => resolve(() => { handlers.delete(event); }); })
+      : Promise.resolve().then(() => { handlers.set(event, () => {}); return () => { handlers.delete(event); }; })));
+    vi.mocked(invoke).mockImplementation((() => Promise.resolve(statsFixture(1_000))) as typeof invoke);
+    const props = statsPropsFixture();
+    const { result, rerender, unmount } = renderHook((overrides: Partial<UseStatsProps>) => useStats({ ...props, ...overrides }), { initialProps: {} });
+    await waitFor(() => expect(result.current.stats?.summary.inputTokens).toBe(1_000));
+    expect(statsReadCount()).toBe(1);
+
+    const subscribed = vi.mocked(listen).mock.calls.length;
+    act(() => result.current.changeRange('month'));
+    await waitFor(() => expect(statsReadCount()).toBe(2));
+    rerender({ activeTab: 'logs' });
+    expect(statsReadCount()).toBe(2);
+    expect(vi.mocked(listen).mock.calls).toHaveLength(subscribed);
+
+    await act(async () => { settleListen?.(); });
+    handlers.set('stats-updated', () => {});
+    expect([...handlers.keys()].sort()).toEqual(['quota-sync-updated', 'stats-updated', 'wallpaper-updated']);
+    unmount();
+    await waitFor(() => expect([...handlers.keys()]).toEqual([]));
+    vi.mocked(invoke).mockImplementation(() => Promise.reject(new Error('fixture stats unavailable')));
+  });
+});
+
 describe('useStats quota-sync-updated', () => {
   beforeEach(() => vi.mocked(listen).mockReset());
 
@@ -102,13 +200,12 @@ describe('useStats quota-sync-updated', () => {
     const setCloudSetup = vi.fn();
     const refreshCloudStatus = vi.fn(async () => ({ configured: false, authenticated: false, email: '', userId: '' }));
     const loadDbInfo = vi.fn(async () => {});
-    const loadPrices = vi.fn(async () => {});
     const loadDetails = vi.fn(async () => {});
     const setDetailFilters = vi.fn();
     const setDetails = vi.fn();
     const setEntitySelection = vi.fn();
     const changeTab = vi.fn();
-    const setSettingsAnchor = vi.fn();
+    const openSettings = vi.fn();
     const setBusy = vi.fn();
     const currentTimezone = () => 'Asia/Shanghai';
     const appSettings = {} as AppSettings;
@@ -124,8 +221,6 @@ describe('useStats quota-sync-updated', () => {
       loadDbInfo,
       loadQuotaSyncStatus,
       loadSettings,
-      loadPrices,
-      pricesDirty: false,
       activeTab: 'dashboard',
       loadDetails,
       setDetailFilters,
@@ -133,7 +228,7 @@ describe('useStats quota-sync-updated', () => {
       setEntitySelection,
       showTotalTokens: false,
       changeTab,
-      setSettingsAnchor,
+      openSettings,
       setBusy,
       currentTimezone,
     }));
@@ -172,8 +267,6 @@ describe('useStats stats-updated（T10.159 P2-1）', () => {
       loadDbInfo,
       loadQuotaSyncStatus: vi.fn(async () => {}),
       loadSettings: vi.fn(async () => {}),
-      loadPrices: vi.fn(async () => {}),
-      pricesDirty: false,
       activeTab: 'dashboard',
       loadDetails: vi.fn(async () => {}),
       setDetailFilters: vi.fn(),
@@ -181,7 +274,7 @@ describe('useStats stats-updated（T10.159 P2-1）', () => {
       setEntitySelection: vi.fn(),
       showTotalTokens: false,
       changeTab: vi.fn(),
-      setSettingsAnchor: vi.fn(),
+      openSettings: vi.fn(),
       setBusy: vi.fn(),
       currentTimezone: () => 'Asia/Shanghai',
     };

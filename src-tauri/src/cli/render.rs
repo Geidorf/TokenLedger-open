@@ -1,7 +1,6 @@
 //! 终端表格与数字排版。中文与全角字符按两列宽对齐。
 
 use chrono::{DateTime, Local};
-use serde_json::Value;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Align {
@@ -109,41 +108,6 @@ pub(crate) fn display_width(text: &str) -> usize {
             }
         })
         .sum()
-}
-
-/// Token 与次数：千以下原样，往上用 K / M / B 保留两位小数。缺失显示「—」。
-pub(crate) fn fmt_tokens(value: &Value) -> String {
-    let Some(number) = value.as_f64() else {
-        return "—".to_string();
-    };
-    let abs = number.abs();
-    if abs < 1_000.0 {
-        return format!("{number:.0}");
-    }
-    let (scaled, suffix) = if abs >= 1e9 {
-        (number / 1e9, "B")
-    } else if abs >= 1e6 {
-        (number / 1e6, "M")
-    } else {
-        (number / 1e3, "K")
-    };
-    format!("{scaled:.2}{suffix}")
-}
-
-/// 预估费用（美元）；`null` 表示价格不可得，显示「—」而不是 $0。
-pub(crate) fn fmt_cost(value: &Value) -> String {
-    match value.as_f64() {
-        Some(cost) => format!("${cost:.2}"),
-        None => "—".to_string(),
-    }
-}
-
-pub(crate) fn fmt_percent(value: f64) -> String {
-    if (value - value.round()).abs() < 0.05 {
-        format!("{value:.0}%")
-    } else {
-        format!("{value:.1}%")
-    }
 }
 
 /// RFC 3339 时间换成本地 `MM-DD HH:MM`；解析不了就原样返回。

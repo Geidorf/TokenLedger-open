@@ -77,19 +77,6 @@ export function monotoneCubicSegments(points: readonly CurvePoint[]): CubicSegme
   return segments;
 }
 
-/** 贝塞尔一段在参数 t（0–1）处的点，测试与读屏摘要用。 */
-export function cubicPointAt(segment: CubicSegment, t: number): CurvePoint {
-  const u = 1 - t;
-  const a = u * u * u;
-  const b = 3 * u * u * t;
-  const c = 3 * u * t * t;
-  const d = t * t * t;
-  return {
-    x: a * segment.from.x + b * segment.c1.x + c * segment.c2.x + d * segment.to.x,
-    y: a * segment.from.y + b * segment.c1.y + c * segment.c2.y + d * segment.to.y,
-  };
-}
-
 function round(value: number, digits: number): number {
   const rounded = Number(value.toFixed(digits));
   return Object.is(rounded, -0) ? 0 : rounded;

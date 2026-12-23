@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const golden = require('../../../fixtures/quota-display-v1/cases.json');
 const sample = require('./fixtures/snapshot.json');
 const {
   agentRows,
@@ -87,6 +88,27 @@ test('额度条：百分比窗口给可用%，余额写剩余量，未授权只�
   assert.equal(rows[3].level, 'critical');
   assert.equal(rows[4].note, '出错');
   assert.equal(rows.pending, 1);
+});
+
+test('可用% 与档位跟看板、托盘、手机同一份用例', () => {
+  const quotaOf = (used, extra) => ({ providers: [{ providerId: 'p', displayName: 'P', status: 'ok', windows: [{ windowId: 'w', status: 'ok', unit: 'percent', used, ...extra }] }] });
+  for (const { used, available, level } of golden.cases) {
+    for (const extra of [{}, { remaining: 100 - used }, { used: undefined, remaining: 100 - used }]) {
+      const [row] = quotaRows(quotaOf(used, extra));
+      assert.deepEqual([row.remainingPercent, row.level], [available, level], `已用 ${used}`);
+    }
+    const status = { ...sample.status, budget: null, quota: { ...sample.status.quota, remainingPercent: 100 - used } };
+    const model = statusBarModel(stateFrom({ status }), 'quota');
+    assert.equal(model.text, `$(dashboard) Claude consumer usage ${available}%`, `已用 ${used}`);
+    assert.equal(model.severity, level === 'critical' ? 'warning' : null, `已用 ${used}`);
+  }
+});
+
+test('来源短名与看板、托盘、手机同一份', () => {
+  for (const [providerId, name] of Object.entries(golden.providerNames)) {
+    const [row] = quotaRows({ providers: [{ providerId, displayName: '信封名', status: 'error', windows: [] }] });
+    assert.equal(row.provider, name);
+  }
 });
 
 test('今日拆分：前 5 名，其余并成「其他」，有费用不可得时合计不可得', () => {

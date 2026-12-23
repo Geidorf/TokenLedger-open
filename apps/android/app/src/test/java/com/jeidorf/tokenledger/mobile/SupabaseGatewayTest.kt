@@ -173,4 +173,23 @@ class SupabaseGatewayTest {
             )
         }
     }
+
+    @Test
+    fun v2BaseDashboardIsLiveWhileV1KeepsTheServerFreshness() {
+        val raw = """
+            {
+              "summary": {"totalTokens": 3, "inputTokens": 1, "outputTokens": 2, "cachedTokens": 0,
+                "totalCost": 0, "totalRequests": 1, "avgTokensPerReq": 3},
+              "tools": {}, "models": {}, "trends": [], "heatmap": {}, "history": [], "machines": [],
+              "meta": {"contractVersion": 2, "stale": true, "lastRefreshedAt": "2026-07-13T00:00:00Z"}
+            }
+        """.trimIndent()
+
+        val live = parseV2BaseDashboard(raw)
+        assertEquals(false, live.meta?.stale)
+        assertEquals(null, live.meta?.lastRefreshedAt)
+        val v1 = StatsJson.parse(raw).meta
+        assertEquals(true, v1?.stale)
+        assertEquals("2026-07-13T00:00:00Z", v1?.lastRefreshedAt)
+    }
 }

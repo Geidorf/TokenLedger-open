@@ -1,5 +1,5 @@
 import type { BrandIconId } from '../../components/kit';
-import type { WireApi } from './types';
+import type { AuthMode, WireApi } from './types';
 import { t } from '../../i18n';
 
 export interface ProviderPreset {
@@ -12,7 +12,7 @@ export interface ProviderPreset {
   /** Editable suggestions; the user can change the list before saving. */
   models: string[];
   keyless?: boolean;
-  authMode?: 'key' | 'none';
+  authMode?: AuthMode;
   custom?: boolean;
 }
 

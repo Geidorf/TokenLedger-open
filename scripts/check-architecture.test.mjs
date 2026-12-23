@@ -13,11 +13,11 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
+  GOLDEN_FIXTURES,
   buildGraph,
   collectSourceFiles,
   collectEnvironmentNames,
   collectRustFiles,
-  collectTestFiles,
   collectScriptNames,
   collectStateFileNames,
   documentedEnvironmentNames,
@@ -29,9 +29,6 @@ import {
   findDocScriptRefs,
   findLayerDocDrift,
   LAYER_ORDER,
-  findStatusPageDrift,
-  findStatusPageAnchorDrift,
-  findSchemaVersionAnchorDrift,
   findPhoneSyncStateDrift,
   findCrossEndUnionDrift,
   findAdrDrift,
@@ -40,20 +37,21 @@ import {
   findGoldenFormatFixtureDrift,
   findMigrationNumberDrift,
   findAndroidDuplicateResourceKeys,
-  findTestCountDrift,
   findSchemaVersionDrift,
   findMapModuleDrift,
-  findAndroidCipherDrift,
-  findRawErrorTextDrift,
-  findAndroidSystemBarsDrift,
   findUnreferencedContracts,
-  findDuplicateWireProtocolStructs,
   findUnmappedQuotaReasons,
   findUnmappedFrontendQuotaReasons,
   findCommandRegistryDrift,
+  findAndroidPackageCycles,
+  findMisplacedPatterns,
+  PLACEMENT_RULES,
+  maskSource,
+  findRustModuleCycles,
+  findRustSubmoduleCycles,
+  rustModuleGraph,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
-  findGateParityDrift,
   findRequiredGateDrift,
   findDocScriptDrift,
   findCargoTestInvocationDrift,
@@ -62,19 +60,13 @@ import {
   findAndroidStringLocaleDrift,
   findAndroidStringPlaceholderDrift,
   findDeadDesignTokenDrift,
-  findAndroidDirectTableDrift,
-  findLatencyPrecisionDrift,
-  findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
   findStateFileDrift,
-  findUnanchoredSlices,
   evaluateArchitecture,
   findCycles,
   findDevMockLeaks,
   findLayerViolations,
-  findReactInUtils,
-  findPrototypeLeaks,
   layerOf,
   resolveLocalImports,
   stripComments,
@@ -126,7 +118,7 @@ test('真实仓库的 11 个跨端联合类型两端一致', () => {
 test('PhoneSyncState 在 Rust 与 TS 两端不一致必须报出来', () => {
   const root = fixture({
     // Rust 产出 5 个值；TS 只声明 4 个（少了 not-deployed）、多了 starting。
-    'src-tauri/src/budget_publish.rs': [
+    'src-tauri/src/budget/publish.rs': [
       'pub struct PhoneSyncStatus {',
       '    pub state: &\'static str,',
       '}',
@@ -153,38 +145,6 @@ test('真实仓库的 PhoneSyncState 两端一致', () => {
   assert.deepEqual(findPhoneSyncStateDrift(), []);
 });
 
-test('DESIGN.md 缺 schema 版本声明的锚点必须报出来', () => {
-  const root = fixture({
-    // 有版本号语境但没有「v + 数字」——精确正则匹配不到，判据会静默跳过。
-    'docs/DESIGN.md': '# 设计' + String.fromCharCode(10) + String.fromCharCode(10) + '本文件的 schema 版本见 db.rs。' + String.fromCharCode(10),
-  });
-  const drift = findSchemaVersionAnchorDrift(root);
-  assert.deepEqual(drift.map((entry) => entry.signature), ['docs/DESIGN.md:schema-version-anchor']);
-});
-
-test('真实仓库的 DESIGN.md 有 schema 版本声明', () => {
-  assert.deepEqual(findSchemaVersionAnchorDrift(), []);
-});
-
-test('状态页缺少某项声明的锚点必须报出来', () => {
-  const root = fixture({
-    'docs/architecture/README.md': [
-      '| 结构决策 | **10 条 ADR** |',
-      '| 最大的 Rust 文件 | `commands/mod.rs` **1,234 行** |',
-      '| 全量门禁 | `npm run check` 已整段跑通 47 步 |',
-      '| 机器判据 | `check-architecture.mjs` 内 **46 条**；`scripts/check-*.mjs` 共 **18 个** |',
-      '| 文案棘轮 | → **434 条 / 20 文件** |',
-      // 「门禁步数」与「判据条数」之外的锚点都在；这里故意删掉敏感词存量那一行。
-    ].join(String.fromCharCode(10)),
-  });
-  const drift = findStatusPageAnchorDrift(root);
-  assert.deepEqual(drift.map((entry) => entry.signature), ['status-anchor-sensitive']);
-});
-
-test('真实仓库的状态页七项锚点齐全', () => {
-  assert.deepEqual(findStatusPageAnchorDrift(), []);
-});
-
 test('注释里的 import 文本不算依赖', () => {
   const root = fixture({
     'src/utils/a.ts': `// 曾经 import { X } from './b'，现在不用了\n/* from './b' */\nexport const a = 1;\n`,
@@ -201,7 +161,6 @@ test('层归属按目录判定，types.ts 与 types/ 都是契约层', () => {
   assert.equal(layerOf('src/hooks/useStats.ts'), 'hooks');
   assert.equal(layerOf('src/components/DashboardTab.tsx'), 'ui');
   assert.equal(layerOf('src/features/gateway/ui.tsx'), 'ui');
-  assert.equal(layerOf('src/prototypes/UsagePrototype.tsx'), 'prototypes');
   assert.equal(layerOf('src/i18n/zh.ts'), 'i18n');
   assert.equal(layerOf('src/App.tsx'), 'shell');
   assert.equal(layerOf('src/main.tsx'), 'shell');
@@ -234,30 +193,6 @@ test('契约层与 i18n 不得反向依赖实现层', () => {
   assert.ok(signatures.includes('src/i18n/index.ts -> src/utils/format.ts'));
 });
 
-test('生产代码依赖 src/prototypes 必须报出来，App.tsx 的懒加载路由例外', () => {
-  const root = fixture({
-    'src/features/gateway/Page.tsx': `import { Seg } from '../../prototypes/prototypeKit';\nexport const Page = () => Seg;\n`,
-    'src/App.tsx': `const Usage = lazy(() => import('./prototypes/UsagePrototype'));\nexport default Usage;\n`,
-    'src/prototypes/prototypeKit.tsx': 'export const Seg = () => null;\n',
-    'src/prototypes/UsagePrototype.tsx': 'export const Usage = () => null;\n',
-  });
-  const leaks = findPrototypeLeaks(root, graphOf(root));
-  assert.deepEqual(leaks.map((leak) => `${leak.from} -> ${leak.to}`), [
-    'src/features/gateway/Page.tsx -> src/prototypes/prototypeKit.tsx',
-  ]);
-});
-
-test('utils 里不得出现 React hook：hook 一律住 src/hooks', () => {
-  const root = fixture({
-    'src/utils/themeStore.ts': "import { useState } from 'react';\nexport const useThing = () => useState(0);\n",
-    'src/utils/pure.ts': "import { format } from './format';\nexport const value = format;\n",
-    'src/utils/format.ts': "export const format = (value: string) => value;\n",
-    'src/hooks/useThing.ts': "import { useState } from 'react';\nexport const useThing = () => useState(0);\n",
-  });
-  const offenders = findReactInUtils(root, graphOf(root));
-  assert.deepEqual(offenders.map((offender) => offender.from), ['src/utils/themeStore.ts']);
-});
-
 test('开发 mock 只能被 main.tsx 加载', () => {
   const root = fixture({
     'src/main.tsx': `const mock = () => import('./devMockTauri');\nexport default mock;\n`,
@@ -280,11 +215,185 @@ test('互相 import 的两个模块构成依赖环', () => {
   assert.deepEqual(cycles[0], ['src/components/A.ts', 'src/components/B.ts']);
 });
 
+test('Rust 顶层模块成环、领域依赖命令层或根文件都要报；测试代码不算依赖', () => {
+  const root = fixture({
+    'src-tauri/src/lib.rs': 'mod commands;\nmod quota;\nmod sync;\nmod usage;\npub(crate) fn refresh_all() {}\n',
+    'src-tauri/src/commands/mod.rs': 'use crate::usage::rows;\n',
+    'src-tauri/src/usage/mod.rs': 'pub fn rows() { crate::commands::helper(); }\n',
+    'src-tauri/src/quota.rs': 'use crate::{sync::{self, usage}, other};\nfn f() { crate::refresh_all(); }\n',
+    'src-tauri/src/sync.rs': 'use crate::quota::Reading;\n// crate::usage 只在注释里\n#[cfg(test)]\nmod tests {\n    use crate::usage::rows;\n}\n',
+  });
+  assert.deepEqual([...rustModuleGraph(root).get('sync')], ['quota']);
+  assert.deepEqual(findRustModuleCycles(root).map((entry) => entry.signature).sort(), [
+    'rust-cycle:quota -> sync',
+    'rust-entry:quota -> lib',
+    'rust-entry:usage -> commands',
+  ]);
+});
+
+test('Rust 引用换任何写法都认得：super 按真实深度、self、分组、全路径、通配引入、#[path]、行内模块', () => {
+  const lib = 'mod commands;\nmod pricing;\nmod usage;\nuse std::fmt;\npub const LIMIT: u8 = 1;\n';
+  const deps = (file, source, extra = {}) => {
+    const root = fixture({
+      'src-tauri/src/lib.rs': lib,
+      'src-tauri/src/commands/mod.rs': 'pub mod deep;\npub fn helper() {}\n',
+      'src-tauri/src/pricing/mod.rs': '',
+      'src-tauri/src/usage/mod.rs': '',
+      ...extra,
+      [`src-tauri/src/${file}`]: source,
+    });
+    return [...rustModuleGraph(root).get(file.split('/')[0].replace('.rs', ''))].sort();
+  };
+  // 顶层：同一条依赖的各种写法。
+  for (const source of [
+    'use crate::commands;',
+    'use super::commands;',
+    'use super::{usage, commands::deep};',
+    'use self::super::commands as api;',
+    'fn f() { super::commands::helper(); }',
+    'fn f() { let x = crate :: commands :: helper(); }',
+    'use super::*;\nfn f() { commands::helper(); }',
+    'mod inner {\n    use super::super::commands;\n}',
+    'mod inner {\n    use super::*;\n}\nfn f() { crate::commands::helper(); }',
+  ]) assert.ok(deps('pricing/mod.rs', source).includes('commands'), source);
+  // 嵌套文件与行内模块里 super 少一层，指的是自己人。
+  assert.deepEqual(deps('pricing/feed.rs', 'use super::commands;'), []);
+  assert.deepEqual(deps('pricing/feed.rs', 'use super::super::{usage, commands};'), ['commands', 'usage']);
+  assert.deepEqual(deps('pricing/feed/deep.rs', 'fn f() { super::super::super::commands::helper(); }'), ['commands']);
+  assert.deepEqual(deps('pricing/mod.rs', 'mod inner {\n    fn f() { super::commands(); }\n}\nfn commands() {}'), []);
+  // 行内模块结束后，深度要退回来。
+  assert.deepEqual(deps('pricing/mod.rs', 'mod inner {\n    fn f() { if a { b } }\n}\nuse super::usage;'), ['usage']);
+  // #[path] 换了文件位置，模块深度跟着声明走。
+  assert.deepEqual(
+    deps('pricing/mod.rs', '#[path = "other/place.rs"]\nmod moved;\n', { 'src-tauri/src/pricing/other/place.rs': 'use super::super::commands;' }),
+    ['commands'],
+  );
+  // 根文件里的条目也算依赖根；根文件自己引进来的外部名字不算。
+  assert.deepEqual(deps('pricing/mod.rs', 'fn f() { super::LIMIT; }\nuse super::fmt;'), ['lib']);
+  // 测试、注释、字符串与外部 crate 的同名路径不算；缩进的测试模块、测试 use 与测试语句也不算。
+  for (const source of [
+    '#[cfg(test)]\nmod tests {\n    use super::super::commands;\n}',
+    'mod inner {\n    #[cfg(test)]\n    mod tests {\n        use crate::commands;\n    }\n}',
+    'mod inner {\n    #[cfg(all(test, unix))]\n    #[allow(dead_code)]\n    use crate::commands::{deep, helper};\n}',
+    'fn f() {\n    #[cfg(test)]\n    crate::commands::helper();\n}',
+    'struct S {\n    #[cfg(test)]\n    hook: crate::commands::Hook,\n    size: u8,\n}',
+    '// super::commands\nconst A: &str = "crate::commands";',
+    'use other::commands;\nfn f() { value.commands(); }',
+  ]) assert.deepEqual(deps('pricing/mod.rs', source), [], source);
+  // 借根文件的 use 转一道，依赖的是真正定义它的模块；根文件引进来的外部名字不算。
+  const viaLib = { 'src-tauri/src/lib.rs': `${lib}use usage::Rows;\n`, 'src-tauri/src/usage/mod.rs': 'pub struct Rows;' };
+  assert.deepEqual(deps('pricing/mod.rs', 'fn f(rows: crate::Rows) { crate::fmt::x(); }', viaLib), ['usage']);
+  assert.deepEqual(deps('usage/mod.rs', 'pub struct Rows;\nfn f(rows: crate::Rows) {}', { 'src-tauri/src/lib.rs': viaLib['src-tauri/src/lib.rs'] }), []);
+  // 名字看不出是测试的文件，父模块声明成 #[cfg(test)] 就算；它下面的目录与 #[path] 也跟着算。
+  const helper = 'use crate::commands;';
+  const testFiles = { 'src-tauri/src/pricing/helper.rs': 'mod deep;\n' + helper, 'src-tauri/src/pricing/helper/deep.rs': helper, 'src-tauri/src/pricing/other/dry.rs': helper };
+  assert.deepEqual(deps('pricing/mod.rs', '#[cfg(test)]\nmod helper;\n#[cfg(all(test, unix))]\n#[path = "other/dry.rs"]\npub(crate) mod dry;\n', testFiles), []);
+  assert.deepEqual(deps('pricing/mod.rs', '// #[cfg(test)]\nmod helper;\n', testFiles), ['commands']);
+  // 测试条目后面的生产代码还要继续看。
+  assert.deepEqual(deps('pricing/mod.rs', '#[cfg(test)]\nuse crate::usage::{a, b};\nfn f(#[cfg(test)] x: u8) { crate::commands::helper(); }'), ['commands']);
+  assert.deepEqual(
+    findRustModuleCycles(fixture({
+      'src-tauri/src/lib.rs': lib,
+      'src-tauri/src/pricing/mod.rs': 'use super::usage;',
+      'src-tauri/src/usage/mod.rs': 'use super::*;\nfn f() { pricing::cost(); }',
+    })).map((entry) => entry.signature),
+    ['rust-cycle:pricing -> usage'],
+  );
+});
+
+test('真实仓库的 Rust 顶层模块没有环，也没有谁依赖命令层', () => {
+  assert.deepEqual(findRustModuleCycles(), []);
+});
+
+test('Rust 同目录子模块成环要报，存量名单只许缩小', () => {
+  const root = fixture({
+    'src-tauri/src/quota/mod.rs': 'mod a;\nmod b;\nmod c;\n',
+    'src-tauri/src/quota/a.rs': 'use super::b::read;\n',
+    'src-tauri/src/quota/b/mod.rs': 'mod deep;\n',
+    'src-tauri/src/quota/b/deep.rs': 'use super::super::{a::write, c::{Kind}};\n',
+    'src-tauri/src/quota/c.rs': '// super::a::write 只在注释里\n#[cfg(test)]\nmod tests {\n    use crate::quota::a::write;\n}\n',
+  });
+  const run = (known) => findRustSubmoduleCycles(root, known).map((entry) => `${entry.kind} ${entry.signature}`);
+  const cycle = 'rust-submodule-cycle:quota::a -> quota::b';
+  assert.deepEqual(run([]), [`rust-submodule-cycle ${cycle}`]);
+  assert.deepEqual(run([['quota::a', 'quota::b']]), []);
+  assert.deepEqual(run([['quota::a', 'quota::b', 'quota::c']]), [`rust-submodule-cycle-stale ${cycle} -> quota::c`]);
+  // 经父模块转发、或 use super::* 拿到的名字，要追到真正定义它的文件。
+  // a.rs 自己私下引进来的名字不会经 `pub use a::*` 露出去，别把它当成定义处。
+  const hidden = (a, b, exported = '') => findRustSubmoduleCycles(fixture({
+    'src-tauri/src/quota/mod.rs': `mod a;\nmod b;\npub(crate) use a::*;\npub(crate) use self::b::{read as load, Kind};\n${exported}`,
+    'src-tauri/src/quota/a.rs': `${a}\npub fn write() {}\n`,
+    'src-tauri/src/quota/b.rs': `${b}\npub fn read() {}\npub enum Kind { One }\n`,
+  }), []).map((entry) => entry.signature);
+  assert.deepEqual(hidden('use super::load;', 'use crate::quota::write;'), [cycle]);
+  assert.deepEqual(hidden('use super::*;\nfn f() -> Kind { Kind::One }', 'use super::*;\nfn f() { write(); }'), [cycle]);
+  assert.deepEqual(hidden('use super::*;\nfn f() { let read = 1; }', 'use super::write;'), []);
+  assert.deepEqual(hidden('use crate::quota::Extra;', 'use super::write;\npub struct Extra;', 'pub(crate) use b::*;\n'), [cycle]);
+  assert.deepEqual(findRustSubmoduleCycles(), []);
+});
+
+test('安卓包成环、根包依赖子包都要报；只当跳转目标的组件不算', () => {
+  const main = 'apps/android/app/src/main';
+  const base = `${main}/java/com/jeidorf/tokenledger/mobile`;
+  const pkg = 'com.jeidorf.tokenledger.mobile';
+  const kotlin = (where, body) => `package ${pkg}${where}\n\n${body}`;
+  const clean = {
+    [`${main}/AndroidManifest.xml`]: '<activity android:name=".MainActivity" />',
+    [`${base}/MainActivity.kt`]: kotlin('', `import ${pkg}.ui.Screen\nclass MainActivity { val stats = Stats() }\nfun openFromLink() {}\n`),
+    [`${base}/Models.kt`]: kotlin('', `import ${pkg}.R\n// ${pkg}.widget.Widget 只在注释里\nclass Stats\nval name = "MainActivity"\nfun <T> List<T>.half() = size / 2\n`),
+    [`${base}/ui/Screen.kt`]: kotlin('.ui', `import ${pkg}.half\nimport ${pkg}.widget.*\nfun Screen() {}\n`),
+    [`${base}/widget/Widget.kt`]: kotlin('.widget', `import ${pkg}.MainActivity\nval open = actionStartActivity<MainActivity>()\nval intent = Intent(this, MainActivity::class.java)\nval label = "\${${pkg}.Stats()}"\n`),
+  };
+  const run = (extra) => findAndroidPackageCycles(fixture({ ...clean, ...extra })).map((entry) => entry.signature).sort();
+  assert.deepEqual(run({}), []);
+  // 组件除了跳转还被拿来调用，就是真的依赖。
+  assert.deepEqual(
+    run({ [`${base}/widget/Extra.kt`]: kotlin('.widget', `fun f() = ${pkg}.MainActivity().stats\n`) }),
+    ['android-cycle:MainActivity -> ui -> widget'],
+  );
+  // 写全名、字符串模板里的引用都算；同包用名字就能引用入口文件。
+  assert.deepEqual(
+    run({ [`${base}/Helper.kt`]: kotlin('', `val a = "\${${pkg}.ui.Screen()}"\nfun b() = openFromLink()\n`) }),
+    ['android-root -> MainActivity', 'android-root -> ui'],
+  );
+  assert.deepEqual(
+    run({ [`${base}/widget/Back.kt`]: kotlin('.widget', `import ${pkg}.ui.Screen\n`) }),
+    ['android-cycle:ui -> widget'],
+  );
+  // 根包 ↔ 编排 ↔ 小组件的环，断点在根包那条边。
+  const triangle = {
+    [`${base}/Sync.kt`]: kotlin('', `import ${pkg}.coordinator.Coordinator\nclass Sync(val owner: Coordinator)\n`),
+    [`${base}/coordinator/Coordinator.kt`]: kotlin('.coordinator', `import ${pkg}.widget.Widget\nclass Coordinator(val widget: Widget)\n`),
+    [`${base}/widget/Widget.kt`]: kotlin('.widget', `import ${pkg}.Sync\nclass Widget(val sync: Sync)\n`),
+  };
+  assert.deepEqual(run(triangle), ['android-root -> coordinator']);
+  assert.deepEqual(
+    run({ ...triangle, [`${base}/Sync.kt`]: kotlin('', 'class Sync\n'), [`${base}/widget/Back.kt`]: kotlin('.widget', `import ${pkg}.coordinator.Coordinator\n`) }),
+    ['android-cycle:coordinator -> widget'],
+  );
+  // 文件放在别的目录里也按 package 声明归属：挪目录藏不住环。
+  assert.deepEqual(
+    run({ ...triangle, [`${base}/Sync.kt`]: kotlin('', 'class Sync\n'), [`${base}/ui/Misfiled.kt`]: kotlin('.widget', `import ${pkg}.coordinator.Coordinator\n`) }),
+    ['android-cycle:coordinator -> widget'],
+  );
+  assert.deepEqual(findAndroidPackageCycles(), []);
+});
+
+test('去注释去字符串：行号不变，模板里的代码保留', () => {
+  const mask = (text, lang) => maskSource(text, lang, { strings: true });
+  assert.equal(mask('a("x // y") // z\nb', 'ts'), 'a("      ")     \nb');
+  assert.equal(mask('`a${f("b", `c${g}`)}d`', 'ts'), '` ${f(" ", ` ${g}`)} `');
+  assert.equal(mask("const q = /['\"]/u; go('x');", 'ts'), "const q =       u; go(' ');");
+  assert.equal(mask("fn f<'a>(c: char) { c == '\"' || g(r#\"\"/*\"#) }", 'rs'), "fn f<'a>(c: char) { c ==     || g(        ) }");
+  assert.equal(mask('val s = \"\"\"a "b" ${x("c")}\"\"\" + y', 'kt'), 'val s = \"\"\"      ${x(" ")}\"\"\" + y');
+  assert.equal(maskSource('"/* 留下 */" /* 去掉 */', 'rs'), '"/* 留下 */"            '.slice(0, '"/* 留下 */" /* 去掉 */'.length));
+});
+
 test('合理方向（UI 依赖 hooks/utils/i18n、hooks 依赖 utils）不报违规', () => {
   const root = fixture({
-    'src/components/Panel.tsx': `import { useStats } from '../hooks/useStats';\nimport { format } from '../utils/format';\nimport { t } from '../i18n';\nexport const Panel = [useStats, format, t];\n`,
-    'src/hooks/useStats.ts': `import { format } from '../utils/format';\nexport const useStats = () => format('x');\n`,
-    'src/utils/format.ts': `import { t } from '../i18n';\nexport const format = (value: string) => t(value);\n`,
+    'src/components/Panel.tsx': `import { useStats } from '../hooks/useStats';\nimport { format } from '../utils/label';\nimport { t } from '../i18n';\nexport const Panel = [useStats, format, t];\n`,
+    'src/hooks/useStats.ts': `import { format } from '../utils/label';\nexport const useStats = () => format('x');\n`,
+    'src/utils/label.ts': `import { t } from '../i18n';\nexport const format = (value: string) => t(value);\n`,
     'src/i18n/index.ts': 'export const t = (key: string) => key;\n',
   });
   const result = evaluateArchitecture(root, graphOf(root));
@@ -309,23 +418,6 @@ test('真实仓库满足全部门禁判据', () => {
   const result = evaluateArchitecture();
   assert.deepEqual(result.violations, []);
   assert.deepEqual(result.staleExemptions, []);
-});
-
-test('测试里的「先 indexOf 再 slice」定位一律报出，并按行定位', () => {
-  const root = fixture({});
-  const file = path.join(root, 'tests', 'sample.test.mjs');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, [
-    "const a = css.slice(css.indexOf('.a {'));",
-    "const b = html.slice(html.indexOf('x'), html.indexOf('y'));",
-    "const ok = html.slice(anchored, anchored + 10);",
-  ].join('\n'));
-  const offenders = findUnanchoredSlices(root, collectTestFiles(root));
-  assert.deepEqual(offenders.map((entry) => entry.line), [1, 2]);
-});
-
-test('真实仓库的测试定位不再出现未锚定切片', () => {
-  assert.deepEqual(findUnanchoredSlices(process.cwd(), collectTestFiles(process.cwd())), []);
 });
 
 test('环境变量判据双向比对：漏登记与过期条目都要报', () => {
@@ -375,52 +467,6 @@ test('环境变量清单缺少标记直接报错，而不是静默通过', () =>
   const drift = findEnvironmentDrift(root, []);
   assert.equal(drift.length, 1);
   assert.equal(drift[0].kind, 'env-doc-missing');
-});
-
-test('线协议类型的第二份 struct 必须报出来，权威定义不报', () => {
-  const root = fixture({
-    'src-tauri/src/gateway/agent_config.rs': `pub struct AgentBackupView {
-    pub created_at: String,
-    pub original_existed: bool,
-    pub restorable_without_force: bool,
-}
-`,
-    // 备份清单的第二份。
-    'src-tauri/src/backup_copy.rs': `pub struct SecondBackupView {
-    pub created_at: String,
-    pub original_existed: bool,
-    pub restorable_without_force: bool,
-}
-`,
-    // 接入结果的第二份（四个字段）。
-    'src-tauri/src/apply_copy.rs': `pub struct SecondApplyResult {
-    pub config_path: String,
-    pub changed: bool,
-    pub version: String,
-    pub backup_created: bool,
-}
-`,
-    // 恢复结果的第二份（三个字段）。
-    'src-tauri/src/restore_copy.rs': `pub struct SecondRestoreResult {
-    pub config_path: String,
-    pub removed: bool,
-    pub version: String,
-}
-`,
-    // 字段不全的 struct 不是这三组指纹，不该被误报。
-    'src-tauri/src/unrelated.rs': `pub struct Unrelated {
-    pub created_at: String,
-    pub original_existed: bool,
-    pub other: u8,
-}
-`,
-  });
-  const drift = findDuplicateWireProtocolStructs(root);
-  assert.deepEqual(drift.map((entry) => entry.signature).sort(), [
-    'rust-wire-protocol:src-tauri/src/apply_copy.rs#SecondApplyResult',
-    'rust-wire-protocol:src-tauri/src/backup_copy.rs#SecondBackupView',
-    'rust-wire-protocol:src-tauri/src/restore_copy.rs#SecondRestoreResult',
-  ]);
 });
 
 test('新增云端原因码而 Kotlin 映射表没跟必须报出来（基线为 0）', () => {
@@ -625,10 +671,6 @@ test('真实仓库里云端原因码都有 Kotlin 映射（零缺口）', () => 
   assert.deepEqual(findUnmappedQuotaReasons(), []);
 });
 
-test('真实仓库里三组线协议类型各只有一份定义', () => {
-  assert.deepEqual(findDuplicateWireProtocolStructs(), []);
-});
-
 test('真实仓库的环境变量清单与代码一致', () => {
   assert.deepEqual(findEnvironmentDrift(process.cwd()), []);
 });
@@ -684,7 +726,7 @@ test('真实仓库的持久化文件清单与代码一致', () => {
   assert.deepEqual(findStateFileDrift(process.cwd()), []);
 });
 
-test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚本都要报', () => {
+test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚本、重复的行都要报', () => {
   const root = fixture({});
   const scriptsDir = path.join(root, 'scripts');
   fs.mkdirSync(scriptsDir, { recursive: true });
@@ -695,19 +737,25 @@ test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚�
   fs.mkdirSync(path.dirname(docPath), { recursive: true });
   fs.writeFileSync(docPath, [
     '# 脚本索引',
-    '<!-- scripts:start -->',
-    '- `check-a.mjs`',
-    '- `gone.mjs`',
-    '<!-- scripts:end -->',
+    '| 脚本 | 作用 | 触发 |',
+    '|---|---|---|',
+    '| `check-a.mjs` | 甲，引用 `helper-b.mjs` | 手工执行 |',
+    '| `gone.mjs` | 乙 | 手工执行 |',
+    '| `check-a.mjs` | 又写一遍 | 手工执行 |',
     '',
+    '表外提到 `helper-b.mjs` 不算登记。',
   ].join('\n'));
 
   assert.deepEqual(collectScriptNames(root), ['check-a.mjs', 'helper-b.mjs']);
-  assert.deepEqual([...documentedScriptNames(fs.readFileSync(docPath, 'utf8'))].sort(), ['check-a.mjs', 'gone.mjs']);
+  assert.deepEqual(documentedScriptNames(fs.readFileSync(docPath, 'utf8')), ['check-a.mjs', 'gone.mjs', 'check-a.mjs']);
   assert.deepEqual(findScriptDrift(root).map((entry) => `${entry.kind}:${entry.signature}`).sort(), [
+    'script-duplicate:check-a.mjs',
     'script-stale:gone.mjs',
     'script-undocumented:helper-b.mjs',
   ]);
+
+  fs.writeFileSync(docPath, '# 没有索引表\n');
+  assert.deepEqual(findScriptDrift(root).map((entry) => entry.kind), ['scripts-doc-missing']);
 });
 
 test('真实仓库的脚本索引与目录一致', () => {
@@ -725,14 +773,6 @@ test('判据测试覆盖判据：缺测试且未登记、登记了但已有测�
   fs.mkdirSync(path.dirname(docPath), { recursive: true });
   fs.writeFileSync(docPath, [
     '# 脚本索引',
-    '<!-- scripts:start -->',
-    '- `check-tested.mjs`',
-    '- `check-tested.test.mjs`',
-    '- `check-untested.mjs`',
-    '- `check-exempt.mjs`',
-    '- `run-other.mjs`',
-    '<!-- scripts:end -->',
-    '',
     '<!-- untested-judges:start -->',
     '- `check-exempt.mjs`',
     '- `check-tested.mjs`',
@@ -786,6 +826,23 @@ test('门禁必须跑在 PR 主路径上：CI 没调用就报，调用了就放�
   assert.deepEqual(drift, ['gate-not-in-ci:test:orphan']);
 });
 
+test('门禁清单里的步骤只有在工作流调用了它的分组时才算接入', () => {
+  const scripts = {
+    'check:in-web': 'node scripts/check-in-web.mjs',
+    'test:by-file': 'node --test scripts/check-by-file.test.mjs',
+    'check:in-rust': 'node scripts/check-in-rust.mjs',
+  };
+  const gateList = [
+    { group: 'web', args: ['run', 'check:in-web'] },
+    { group: 'docs', args: ['--test', 'scripts/check-by-file.test.mjs'] },
+    { group: 'rust', args: ['run', 'check:in-rust'] },
+  ];
+  const drift = (workflow) => findUnwiredGates(gateFixture(scripts, workflow), undefined, undefined, gateList)
+    .map((entry) => entry.signature);
+  assert.deepEqual(drift('run: node scripts/run-checks.mjs --group web --group docs\n'), ['check:in-rust']);
+  assert.deepEqual(drift('# run: node scripts/run-checks.mjs --group web\nrun: node scripts/run-checks.mjs --group docs\n'), ['check:in-web', 'check:in-rust']);
+});
+
 test('登记为本地专用的门禁放行，登记了不存在的门禁要报', () => {
   const root = gateFixture({
     'check:local': 'node scripts/check-local.mjs',
@@ -815,30 +872,6 @@ test('真实仓库的门禁都在 PR 主路径上或登记为本地专用', () =
   assert.deepEqual(findUnwiredGates(process.cwd()), []);
 });
 
-test('memo 组件调 t() 却没有语言订阅会被报出来', () => {
-  const root = fixture({});
-  const dir = path.join(root, 'src', 'components');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'Bad.tsx'), [
-    "import { memo } from 'react';",
-    "import { t } from '../../i18n';",
-    "export const Bad = memo(function Bad() { return <b>{t('a')}</b>; });",
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(dir, 'Good.tsx'), [
-    "import { memo } from 'react';",
-    "const Good = memo(function Good() { const translate = useT(); return <b>{translate('a')}</b>; });",
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(dir, 'Plain.tsx'), [
-    "export function Plain() { return <b>{t('a')}</b>; }",
-  ].join(String.fromCharCode(10)));
-
-  assert.deepEqual(findMemoWithoutLanguageSubscription(root), ['src/components/Bad.tsx']);
-});
-
-test('真实仓库里没有「memo 加 t() 却不订阅语言」的组件', () => {
-  assert.deepEqual(findMemoWithoutLanguageSubscription(process.cwd()), []);
-});
-
 test('脚本索引里写的 npm run 必须真的存在', () => {
   const root = fixture({});
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
@@ -859,58 +892,6 @@ test('脚本索引里写的 npm run 必须真的存在', () => {
 
 test('真实仓库的脚本索引没有指向不存在的 npm 脚本', () => {
   assert.deepEqual(findDocScriptRefs(process.cwd()), []);
-});
-
-test('状态页上的数字与实测不一致要报出来', () => {
-  const root = fixture({});
-  const arch = path.join(root, 'docs', 'architecture');
-  fs.mkdirSync(arch, { recursive: true });
-  fs.writeFileSync(path.join(arch, 'decisions.md'), [
-    '## ADR-ARCH-001 甲',
-    '## ADR-ARCH-002 乙',
-    '',
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(arch, 'hardcoded-copy-baseline.json'), JSON.stringify({ 'a.ts': 2, 'b.ts': 3 }));
-  fs.mkdirSync(path.join(root, 'src-tauri/src/commands'), { recursive: true });
-  fs.writeFileSync(
-    path.join(root, 'src-tauri/src/commands/mod.rs'),
-    ['a', 'b', 'c', ''].join(String.fromCharCode(10)),
-  );
-  fs.writeFileSync(path.join(arch, 'README.md'), [
-    '| 结构决策 | **5 条 ADR** |',
-    '| 最大的 Rust 文件 | `commands/mod.rs` **3 行** |',
-    '| 文案棘轮 | 起点 → **5 条 / 2 文件** |',
-    '',
-  ].join(String.fromCharCode(10)));
-
-  const drift = findStatusPageDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
-  // ADR 实测 2 条、mod.rs 实测 3 行（与页面一致）、文案 5 条 / 2 文件（一致）——只有 ADR 那条错。
-  assert.deepEqual(drift, ['status-adr-count:状态页写 5，实测 2']);
-});
-
-test('状态页里每一处「路径 + 行数」都核，而不只是最大的那个', () => {
-  const root = fixture({});
-  const arch = path.join(root, 'docs', 'architecture');
-  fs.mkdirSync(arch, { recursive: true });
-  fs.mkdirSync(path.join(root, 'src-tauri', 'src', 'gateway'), { recursive: true });
-  fs.writeFileSync(path.join(arch, 'decisions.md'), ['## ADR-ARCH-001 甲', ''].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(arch, 'hardcoded-copy-baseline.json'), JSON.stringify({}));
-  fs.writeFileSync(path.join(root, 'src-tauri', 'src', 'commands.rs'), ['a', 'b', ''].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(root, 'src-tauri', 'src', 'gateway', 'server.rs'), ['a', 'b', 'c', ''].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(arch, 'README.md'), [
-    '| 结构决策 | **1 条 ADR** |',
-    '| 最大的 Rust 文件 | `commands.rs` **2 行** |',
-    '| 其次 | `gateway/server.rs` 9 |',
-    '| 通配不算 | `Ledger*.kt` 最大 403 |',
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findStatusPageDrift(root).map((entry) => entry.detail);
-  // 第一条（最大的那个）对；第二条（其次）错——旧判据只核第一条，会漏掉它。
-  assert.deepEqual(drift, ['状态页写 9，实测 3']);
-});
-
-test('真实仓库的状态页数字与实测一致', () => {
-  assert.deepEqual(findStatusPageDrift(process.cwd()), []);
 });
 
 function writeDecisions(root, indexLines, headings) {
@@ -1020,32 +1001,6 @@ test('真实仓库的当前事实类文档没有失效路径', () => {
   assert.deepEqual(findDocPathDrift(process.cwd()), []);
 });
 
-test('索引里写的自测条数与测试文件不符要报出来', () => {
-  const root = fixture({});
-  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'scripts', 'check-a.test.mjs'), [
-    "test('甲', () => {});",
-    "test('乙', () => {});",
-    '',
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'scripts.md'), [
-    '| 判据 | 配套测试 | 状态 |',
-    '| `check-a.mjs` | `check-a.test.mjs` | 3 条 |',
-    '| `check-b.mjs` | `check-b.test.mjs` | 4 条 |',
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findTestCountDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
-  assert.deepEqual(drift, [
-    'test-count-drift:索引写 check-a.mjs 有 3 条自测，check-a.test.mjs 里实际 2 条',
-    'test-count-missing:索引列出 check-b.test.mjs，但文件不存在',
-  ]);
-});
-
-test('真实仓库的脚本索引自测条数与测试文件一致', () => {
-  assert.deepEqual(findTestCountDrift(process.cwd()), []);
-});
-
 test('设计文档写的「当前 schema 版本」与代码不符要报出来', () => {
   const root = fixture({});
   fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
@@ -1061,6 +1016,10 @@ test('设计文档写的「当前 schema 版本」与代码不符要报出来', 
   ].join(String.fromCharCode(10)));
   const drift = findSchemaVersionDrift(root).map((entry) => entry.detail);
   assert.deepEqual(drift, ['DESIGN.md 写「当前 v5」，db.rs 里最大的是 v7']);
+
+  // 换个措辞让声明匹配不到，也必须报，不能静默跳过。
+  fs.writeFileSync(path.join(root, 'docs', 'DESIGN.md'), 'schema 版本见 db.rs。\n');
+  assert.deepEqual(findSchemaVersionDrift(root).map((entry) => entry.kind), ['schema-version-missing']);
 });
 
 test('真实仓库的 schema 版本说法与代码一致', () => {
@@ -1085,26 +1044,6 @@ test('顶层模块没进架构地图要报出来', () => {
 
 test('真实仓库的每个顶层模块都进了架构地图', () => {
   assert.deepEqual(findMapModuleDrift(process.cwd()), []);
-});
-
-test('安卓侧的加密信封不允许出现第三份实现', () => {
-  const root = fixture({});
-  const dir = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'app');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'AesGcmPreferenceCipher.kt'), 'val c = Cipher.getInstance("AES/GCM/NoPadding")\n');
-  fs.writeFileSync(path.join(dir, 'SessionStore.kt'), 'val c = Cipher.getInstance("AES/GCM/NoPadding")\n');
-  fs.writeFileSync(path.join(dir, 'CopyCache.kt'), 'val c = Cipher.getInstance("AES/GCM/NoPadding")\n');
-  fs.writeFileSync(path.join(dir, 'Plain.kt'), 'val x = 1\n');
-  const drift = findAndroidCipherDrift(root).map((entry) => entry.detail);
-  // 共享信封与 SessionStore 是白名单；第三份要报出来。
-  assert.equal(drift.length, 1);
-  assert.match(drift[0], /CopyCache\.kt/u);
-  // 报错正文里会列出白名单两处（说明「哪些是允许的」），所以只断言「违规清单里没有 SessionStore」。
-  assert.doesNotMatch(drift[0].split('又写了一遍：')[1] ?? '', /SessionStore/u);
-});
-
-test('真实仓库的安卓加密信封只在白名单两处', () => {
-  assert.deepEqual(findAndroidCipherDrift(process.cwd()), []);
 });
 
 test('没有被任何代码或文档引用的契约要报出来', () => {
@@ -1162,6 +1101,7 @@ test('安卓偏好文件没登记进 state-files.md 要报出来', () => {
     'internal object Store {',
     '    private const val PREFS_NAME = "tokenledger_known"',
     '    private const val PREFS = "tokenledger_unknown"',
+    '    const val PREFERENCES_NAME = "tokenledger_spelled_out"',
     '    private val raw = ctx.getSharedPreferences("tokenledger_session", 0)',
     '}',
     '',
@@ -1174,47 +1114,12 @@ test('安卓偏好文件没登记进 state-files.md 要报出来', () => {
   const drift = findAndroidStateDrift(root).map((entry) => entry.detail);
   assert.equal(drift.length, 1);
   assert.match(drift[0], /tokenledger_unknown/u);
+  assert.match(drift[0], /tokenledger_spelled_out/u);
   assert.doesNotMatch(drift[0], /tokenledger_known/u);
 });
 
 test('真实仓库的安卓偏好文件都登记在 state-files.md', () => {
   assert.deepEqual(findAndroidStateDrift(process.cwd()), []);
-});
-
-test('CI 跑而本地门禁不跑的步骤要报出来（豁免表里的不算）', () => {
-  const root = fixture({});
-  fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), [
-    'jobs:',
-    '  a:',
-    '    steps:',
-    '      # 注释里提到 npm run check 不算一步',
-    '      - run: npm run typecheck',
-    '      - run: npm run typecheck:e2e',
-    '      - run: npm run test:e2e',
-    '      - run: npm run build',
-    '',
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(root, 'scripts', 'run-checks.mjs'), [
-    "const steps = [",
-    "  ['TypeScript', npm, ['run', 'typecheck']],",
-    "];",
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findGateParityDrift(root).map((entry) => entry.detail);
-  assert.equal(drift.length, 1);
-  // typecheck 本地有；test:e2e 与 build 在豁免表里；只剩 typecheck:e2e。
-  assert.match(drift[0], /typecheck:e2e/u);
-  // 只看「：」后面的清单部分——说明文字里本来就有「npm run check」。
-  // 不排除 `check\b`：它会被 `typecheck:` 里的 `check` 命中。真正的假阳性（YAML 注释里的
-  // `npm run check`）已由剥注释解决，那条由下面「真实仓库」的用例守着。
-  const listed = drift[0].split('步骤：')[1] ?? '';
-  assert.doesNotMatch(listed, /test:e2e|build/u);
-});
-
-test('真实仓库的本地门禁覆盖了 CI 里不需要外部环境的每一步', () => {
-  assert.deepEqual(findGateParityDrift(process.cwd()), []);
 });
 
 test('required-gates 点名了不存在的门禁要报出来（伪门禁除外）', () => {
@@ -1478,50 +1383,6 @@ test('真实仓库的安卓字符串占位符跨语言一致且无插值', () =>
   assert.deepEqual(findAndroidStringPlaceholderDrift(process.cwd()), []);
 });
 
-test('安卓直连 Supabase 表（而不是走 RPC）要报出来', () => {
-  const root = fixture({});
-  const dir = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'Gateway.kt'), [
-    'val a = "/rest/v1/rpc/get_dashboard_stats_v2"',
-    'val b = "/rest/v1/token_logs?select=*"',
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findAndroidDirectTableDrift(root).map((entry) => entry.detail);
-  assert.equal(drift.length, 1);
-  assert.match(drift[0], /token_logs/u);
-  assert.doesNotMatch(drift[0], /rpc\/get_dashboard/u);
-});
-
-test('真实仓库的安卓只走 RPC，没有直连表', () => {
-  assert.deepEqual(findAndroidDirectTableDrift(process.cwd()), []);
-});
-
-test('耗时的两种精度用错了地方要报出来（诊断只进网关页，用户精度不进网关页）', () => {
-  const root = fixture({});
-  fs.mkdirSync(path.join(root, 'src', 'features', 'gateway'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'src', 'components'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'src', 'features', 'gateway', 'Logs.tsx'), [
-    'const a = formatLatencyDetailed(entry.latencyMs);',
-    'const b = formatLatency(entry.latencyMs);',
-    '',
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(root, 'src', 'components', 'Detail.tsx'), [
-    'const c = formatLatency(row.latencyMs);',
-    'const d = formatLatencyDetailed(row.latencyMs);',
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findLatencyPrecisionDrift(root).map((entry) => entry.signature).sort();
-  assert.deepEqual(drift, [
-    'src/components/Detail.tsx:formatLatencyDetailed',
-    'src/features/gateway/Logs.tsx:formatLatency',
-  ]);
-});
-
-test('真实仓库的耗时精度各就各位', () => {
-  assert.deepEqual(findLatencyPrecisionDrift(process.cwd()), []);
-});
-
 test('索引的触发列必须真的调用那一份脚本', () => {
   const root = fixture({});
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
@@ -1603,55 +1464,73 @@ test('真实仓库的当前事实类文档没有重复标题', () => {
 
 
 test('跨端黄金用例缺失、schema 不符、内容为空或某一端不再读它都要报出来', () => {
-  const cases = [{ input: 1, expected: "1" }];
-  const names = { codex: "Codex" };
-  const base = {
-    'fixtures/token-format-v1/cases.json': JSON.stringify({ schema: 'token-format-v1', cases }),
-    'fixtures/estimated-usd-format-v1/cases.json': JSON.stringify({ schema: 'estimated-usd-format-v1', cases }),
-    'fixtures/tool-display-names-v1/names.json': JSON.stringify({ $schema: 'tool-display-names-v1', names }),
-    'fixtures/model-cost-distribution-v1/cases.json': JSON.stringify({ $schema: 'model-cost-distribution-v1', cases }),
-    'fixtures/model-cache-split-v1/cases.json': JSON.stringify({ $schema: 'model-cache-split-v1', cases }),
-    'fixtures/tool-chart-slots-v1/slots.json': JSON.stringify({ $schema: 'tool-chart-slots-v1', registered: { codex: 2 } }),
-    'src/utils/format.test.ts': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/tool-display-names-v1/names.json fixtures/model-cost-distribution-v1/cases.json fixtures/model-cache-split-v1/cases.json',
-    'src-tauri/src/widget_window.rs': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/tool-display-names-v1/names.json fixtures/tool-chart-slots-v1/slots.json',
-    'apps/android/app/src/test/FormatLayerBoundaryTest.kt': 'fixtures/token-format-v1/cases.json fixtures/estimated-usd-format-v1/cases.json fixtures/model-cost-distribution-v1/cases.json fixtures/model-cache-split-v1/cases.json fixtures/tool-chart-slots-v1/slots.json',
-    'tests/frontend-contracts.test.mjs': 'fixtures/tool-chart-slots-v1/slots.json',
+  const reader = {
+    src: 'src/utils/format.test.ts',
+    tests: 'tests/frontend-contracts.test.mjs',
+    'src-tauri/src': 'src-tauri/src/widget_window.rs',
+    'apps/android/app/src': 'apps/android/app/src/test/FormatTest.kt',
+    'extensions/vscode': 'extensions/vscode/test/view.test.js',
   };
-  assert.deepEqual(findGoldenFormatFixtureDrift(fixture(base)), []);
+  const base = {};
+  for (const { name, file, casesKey, surfaces } of GOLDEN_FIXTURES) {
+    base[`fixtures/${name}/${file}`] = JSON.stringify({ schema: name, [casesKey]: { sample: 1 } });
+    for (const surface of surfaces) base[reader[surface]] = `${base[reader[surface]] ?? ''} fixtures/${name}/${file}`;
+  }
+  const run = (extra, dropped) => {
+    const files = { ...base, ...extra };
+    delete files[dropped];
+    return findGoldenFormatFixtureDrift(fixture(files)).map((entry) => `${entry.kind} ${entry.signature}`);
+  };
+  assert.deepEqual(run({}), []);
 
-  // 安卓端不再读它（改成内联副本）：五份声明了安卓的 fixture 各报一条
-  // （token、estimated-usd、model-cost-distribution、model-cache-split、tool-chart-slots）。
-  const withoutAndroid = { ...base };
-  delete withoutAndroid['apps/android/app/src/test/FormatLayerBoundaryTest.kt'];
-  const surfaceDrift = findGoldenFormatFixtureDrift(fixture(withoutAndroid));
-  assert.equal(surfaceDrift.filter((entry) => entry.kind === 'golden-fixture-surface').length, 5);
-  assert.match(surfaceDrift[0].detail, /apps\/android\/app\/src/u);
-  // 工具显示名 fixture 只声明桌面与 Rust 两端：安卓不参与，所以删掉安卓文件不该报它。
-  // 工具色槽位 fixture 的桌面读者是 tests/（.mjs），同样不该因删掉安卓文件而报它。
-  assert.equal(surfaceDrift.filter((entry) => entry.signature.includes('tool-display-names')).length, 0);
+  // 某一端改成内联副本（不再读文件）：声明了这一端的每份 fixture 各报一条，没声明的不牵连。
+  for (const [surface, file] of Object.entries(reader)) {
+    assert.deepEqual(
+      run({}, file),
+      GOLDEN_FIXTURES.filter(({ surfaces }) => surfaces.includes(surface)).map(({ name }) => `golden-fixture-surface golden-fixture:${name}:${surface}`),
+    );
+  }
+  // 依赖目录里恰好有同名路径不算在读。
+  assert.equal(
+    run({ 'extensions/vscode/node_modules/x/a.js': base[reader['extensions/vscode']] }, reader['extensions/vscode']).length,
+    GOLDEN_FIXTURES.filter(({ surfaces }) => surfaces.includes('extensions/vscode')).length,
+  );
 
-  const wrongSchema = { ...base };
-  wrongSchema['fixtures/token-format-v1/cases.json'] = JSON.stringify({ schema: 'token-format-v2', cases });
-  assert.equal(findGoldenFormatFixtureDrift(fixture(wrongSchema)).filter((entry) => entry.kind === 'golden-fixture-schema').length, 1);
+  const token = 'fixtures/token-format-v1/cases.json';
+  assert.deepEqual(run({ [token]: JSON.stringify({ schema: 'token-format-v2', cases: [1] }) }), ['golden-fixture-schema golden-fixture:token-format-v1']);
+  assert.deepEqual(run({ [token]: JSON.stringify({ $schema: 'token-format-v1', cases: [] }) }), ['golden-fixture-empty golden-fixture:token-format-v1']);
+  assert.deepEqual(run({}, token), ['golden-fixture-missing golden-fixture:token-format-v1']);
 
-  // 内容为空（两份 fixture 的字段名不同：cases 与 names）。
-  const empty = { ...base };
-  empty['fixtures/token-format-v1/cases.json'] = JSON.stringify({ schema: 'token-format-v1', cases: [] });
-  empty['fixtures/tool-display-names-v1/names.json'] = JSON.stringify({ $schema: 'tool-display-names-v1', names: {} });
-  assert.equal(findGoldenFormatFixtureDrift(fixture(empty)).filter((entry) => entry.kind === 'golden-fixture-empty').length, 2);
+  // consumers 横跨两端以上就必须登记，写到的每一端都要在表里；只有一端自己用的不必。
+  const shared = 'fixtures/shared-v1/cases.json';
+  assert.deepEqual(
+    run({ [shared]: JSON.stringify({ consumers: ['src/a.test.ts：a', 'src-tauri/src/a.rs：b'] }) }),
+    [`golden-fixture-unregistered golden-fixture:${shared}`],
+  );
+  assert.deepEqual(run({ [shared]: JSON.stringify({ consumers: ['src/a.test.ts：a', 'src/b.test.ts：b'] }) }), []);
+  assert.deepEqual(
+    run({ 'fixtures/routing-trace-codes-v1/codes.json': JSON.stringify({ schema: 'routing-trace-codes-v1', codes: [1], consumers: ['src/a.ts：a', 'extensions/vscode/b.js：b'] }) }),
+    ['golden-fixture-unregistered golden-fixture:fixtures/routing-trace-codes-v1/codes.json'],
+  );
 
-  const missing = { ...base };
-  delete missing['fixtures/token-format-v1/cases.json'];
-  assert.equal(findGoldenFormatFixtureDrift(fixture(missing)).filter((entry) => entry.kind === 'golden-fixture-missing').length, 1);
+  // 注释里写了路径不算在读。
+  const vscode = reader['extensions/vscode'];
+  assert.equal(run({ [vscode]: `// ${base[vscode]}` }).length, run({}, vscode).length);
+
+  // 没写 consumers 却有两端在读：要报；契约文档认领了、或只有一端在读则不必。
+  const undeclared = {
+    'fixtures/loose-v1/cases.json': '{}',
+    'src/a.test.ts': "import a from '../fixtures/loose-v1/cases.json';",
+    'tests/a.test.mjs': "path.join(root, 'fixtures', 'loose-v1', name);",
+  };
+  assert.deepEqual(run(undeclared), ['golden-fixture-undeclared golden-fixture:loose-v1']);
+  assert.deepEqual(run({ ...undeclared, 'docs/contracts/loose.md': '样本在 `fixtures/loose-v1/`' }), []);
+  assert.deepEqual(run({ ...undeclared, 'tests/a.test.mjs': '// fixtures/loose-v1/cases.json' }), []);
 });
 
 test('真实仓库的跨端黄金用例存在且每一端都在读', () => {
   assert.deepEqual(findGoldenFormatFixtureDrift(process.cwd()), []);
 });
-test('真实仓库的跨端黄金用例存在且三端都在读', () => {
-  assert.deepEqual(findGoldenFormatFixtureDrift(process.cwd()), []);
-});
-
 test('迁移编号重复或格式不对要报出来', () => {
   // 建一个带 migrations 目录的合成夹具：判据按目录扫，这样也覆盖「读目录」这条路径。
   const root = fixture({
@@ -1716,59 +1595,90 @@ test('真实仓库的安卓资源键在同语言内唯一', () => {
   assert.deepEqual(findAndroidDuplicateResourceKeys(process.cwd()), []);
 });
 
-test('给用户看的错误文案直接 String(cause) 要报出来', () => {
-  const root = fixture({});
-  const dir = path.join(root, 'src', 'components');
-  fs.mkdirSync(dir, { recursive: true });
-  // 违规：把 catch 到的值裸转后交给会渲染给用户的 setter。
-  fs.writeFileSync(
-    path.join(dir, 'Bad.tsx'),
-    'export function Bad() { const run = () => { try { go(); } catch (cause) { setError(String(cause)); } }; return null; }',
-  );
-  // 合法：String() 用在 key、拼接、日志上都不是「显示给用户」。
-  fs.writeFileSync(
-    path.join(dir, 'Good.tsx'),
-    'export function Good() { const key = String(raw); const label = `id-${String(n)}`; return null; }',
-  );
-  const drift = findRawErrorTextDrift(root);
-  assert.equal(drift.length, 1);
-  assert.match(drift[0].detail, /Bad\.tsx/u);
-  assert.doesNotMatch(drift[0].detail, /Good\.tsx/u);
+const RS = 'src-tauri/src';
+const KT = 'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile';
+/** 每条「只许出现在这里」规则一份违规与一份合法样本：[文件, 内容]。 */
+const PLACEMENT_SAMPLES = {
+  'rust-byte-hex': { bad: [`${RS}/a.rs`, 'write!(out, "{byte:02x}")'], good: [`${RS}/a.rs`, 'hex(bytes) // {:02x}'] },
+  'rust-exclusive-lock': { bad: [`${RS}/a.rs`, 'c.execute("BEGIN EXCLUSIVE")'], good: [`${RS}/cross_process_lock.rs`, 'c.execute("BEGIN EXCLUSIVE")'] },
+  'rust-fixed-temp-name': { bad: [`${RS}/a.rs`, 'path.with_extension("json.tmp")'], good: [`${RS}/a.rs`, 'path.with_extension("json");\ndir.join("tmp");\ndir.join(format!("{name}.tmp"));'], also: ['dir.join("x.json.tmp")', 'path.with_file_name("x.tmp")'] },
+  'rust-unbounded-body': { bad: [`${RS}/a.rs`, 'while let Some(c) = response\n    .chunk().await {}'], good: [`${RS}/bounded_http.rs`, 'response.chunk().await'] },
+  'rust-unbounded-read': { bad: [`${RS}/a.rs`, 'let body: Value = response\n    .json()\n    .await?;'], good: [`${RS}/a.rs`, 'id.bytes().all(ok);\n#[cfg(test)]\nmod tests { async fn f() { r.text().await; } }'], also: ['r.bytes().await', 'r.json::<Vec<Row>>().await'] },
+  'rust-budget-routing': { bad: [`${RS}/budget/publish.rs`, 'crate::routing_publish::device_id()'], good: [`${RS}/budget/publish.rs`, '#[cfg(test)]\nmod tests {\n    use crate::routing_publish::device_id;\n}'] },
+  'rust-scan-tool-switch': { bad: [`${RS}/scanner/runner.rs`, 'if is_tool_enabled("codex") {}'], good: [`${RS}/scanner/runner.rs`, 'if is_tool_enabled(tool.id) {}'] },
+  'rust-pricing-tool-list': { bad: [`${RS}/pricing/feed.rs`, '"WHERE tool IN (\'codex\')"'], good: [`${RS}/pricing/feed.rs`, 'format!("WHERE tool IN ({list})")'] },
+  'rust-quota-provider-arm': { bad: [`${RS}/quota/mod.rs`, 'match id { CODEX_PROVIDER_ID | CLAUDE_PROVIDER_ID => 1, _ => 2 }'], good: [`${RS}/quota/mod.rs`, 'provider_id: CODEX_PROVIDER_ID,'] },
+  'rust-glob-reexport': { bad: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::*;'], good: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::run;\nuse upload::*;'], also: ['pub use upload::{run, *};'] },
+  'rust-cloud-client': { bad: [`${RS}/quota_sync/upload.rs`, 'reqwest::Client::new()'], good: [`${RS}/pricing/feed.rs`, 'reqwest::Client::builder()'], also: ['use reqwest::Client;\nfn f() { Client::new(); }'] },
+  'rust-cloud-apikey': { bad: [`${RS}/budget/publish.rs`, '.header("apikey", key)'], good: [`${RS}/gateway/agent_config/preview.rs`, '["apikey"]'] },
+  'rust-day-rollover': { bad: [`${RS}/budget.rs`, 'let hour = load_settings(app).day_rollover_hour;'], good: [`${RS}/budget.rs`, 'DayStart::from_hour(cfg.day_rollover_hour);\nmod x {\n    #[cfg(test)]\n    fn t() { AppSettings { day_rollover_hour: 4 } }\n}'] },
+  'rust-wallpaper-ledger': { bad: [`${RS}/wallpaper_update/local_board.rs`, '"SELECT 1 from\n  token_logs"'], good: [`${RS}/usage/stats.rs`, '"SELECT 1 FROM token_logs"'] },
+  'rust-week-start': { bad: [`${RS}/budget/local_usage.rs`, 'day.weekday().num_days_from_monday()'], good: [`${RS}/period_report.rs`, 'day.weekday().num_days_from_monday()'] },
+  'rust-ignored-random': { bad: [`${RS}/a.rs`, 'let _ = getrandom::fill(&mut salt);'], good: [`${RS}/a.rs`, 'getrandom::fill(&mut salt)?;'] },
+  'rust-gateway-bearer': { bad: [`${RS}/gateway/upstream.rs`, 'request.bearer_auth(key)'], good: [`${RS}/quota/http.rs`, 'request.bearer_auth(key)'] },
+  'rust-gateway-sse-limit': { bad: [`${RS}/gateway/convert.rs`, 'const MAX_SSE_LINE_BYTES: usize = 1;'], good: [`${RS}/gateway/convert.rs`, 'sse::MAX_SSE_LINE_BYTES'] },
+  'rust-commands-storage': { bad: [`${RS}/commands/mod.rs`, 'conn.execute(sql, [])'], good: [`${RS}/commands/mod.rs`, 'ledger_scan::run(app) // conn.execute'] },
+  'rust-lib-tray': { bad: [`${RS}/lib.rs`, 'TrayIconBuilder::with_id("tray")'], good: [`${RS}/tray.rs`, 'TrayIconBuilder::with_id("tray")'] },
+  'ts-quota-provider-id': { bad: ['src/a.tsx', "if (id === 'openai-codex-local') {}"], good: ['src/a.test.tsx', "const id = 'openai-codex-local';"] },
+  'ts-company-quota-prefix': { bad: ['src/a.ts', "id.startsWith('company-openapi-')"], good: ['src/a.ts', 'isCompanyQuotaProvider(id) // company-openapi-'] },
+  'ts-legacy-switch': { bad: ['src/styles/a.css', '.mw-switch { color: red; }'], good: ['src/a.tsx', '<Switch /> // mw-switch'] },
+  'android-appearance-prefs': { bad: [`${KT}/Other.kt`, 'prefs("tokenledger_appearance")'], good: [`${KT}/AppearanceStore.kt`, 'prefs("tokenledger_appearance")'] },
+  'android-cipher': { bad: [`${KT}/CopyCache.kt`, 'Cipher.getInstance("AES")'], good: [`${KT}/SessionStore.kt`, 'Cipher.getInstance("AES")'] },
+  'android-system-bars': { bad: [`${KT}/MainActivity.kt`, 'c.isAppearanceLightStatusBars = light'], good: [`${KT}/MainActivity.kt`, 'if (c.isAppearanceLightStatusBars == light) {}'] },
+  'android-direct-table': { bad: [`${KT}/Gateway.kt`, '"/rest/v1/token_logs?select=*"'], good: [`${KT}/Gateway.kt`, '"/rest/v1/rpc/get_dashboard_stats_v2"'] },
+  'ts-reduced-motion': { bad: ['src/a.ts', 'matchMedia("(prefers-reduced-motion: reduce)")'], good: ['src/utils/motion.ts', 'matchMedia("(prefers-reduced-motion: reduce)")'] },
+  'ts-bare-listen': { bad: ['src/a.ts', 'return listen<string>("x", run);'], good: ['src/a.ts', 'useNativeEvents(() => listen("x", run), []);\nserver.listen(1);'] },
+  'ts-detached-listen': { bad: ['src/a.ts', "useNativeEvents(() => listen('x', run), []);\nvoid listen<string>('y', run);"], good: ['src/a.ts', "useNativeEvents(() => listen('x', run), []);\nuseNativeEvents(() => { if (on) return listen('y', run); return on ? listen('z', run) : undefined; }, []);"], also: ["useNativeEvents(a);\nconst off = listen('y', run);", "useNativeEvents(a);\nlisten('y', run).then(keep);", "useNativeEvents(a);\nconst off = await listen('y', run);"] },
+  'ts-raw-error-text': { bad: ['src/a.tsx', 'setError(String(cause))'], good: ['src/a.tsx', 'const key = String(raw); setName(String(raw));'], also: ['setSetupError(String(cause))'] },
+  'ts-cjk-separator': { bad: ['src/a.tsx', "names.join('、')"], good: ['src/i18n/zh.ts', "names.join('、')"] },
+  'ts-latency-diagnostic': { bad: ['src/a.tsx', 'formatLatencyDetailed(ms)'], good: ['src/features/gateway/Log.tsx', 'formatLatencyDetailed(ms)'] },
+  'ts-latency-user': { bad: ['src/features/gateway/Log.tsx', 'formatLatency(ms)'], good: ['src/a.tsx', 'formatLatency(ms)'] },
+  'test-unanchored-slice': { bad: ['tests/a.test.mjs', 'const b = html.slice(\n  html.indexOf("x"), 9);'], good: ['tests/a.test.mjs', 'const b = html.slice(anchored, anchored + 10);'] },
+  'contract-reads-tests': { bad: ['tests/frontend-contracts.test.mjs', 'read("src/hooks/useStats.test.ts")'], good: ['tests/frontend-contracts.test.mjs', "names.filter((name) => !name.endsWith('.test.ts')) // useStats.test.ts"] },
+  'rust-short-number': { bad: [`${RS}/widget_window.rs`, 'format!("{:.1}K", n / 1e3)'], good: [`${RS}/widget_window.rs`, 'number_format::tokens(n) // "1.2K"'] },
+  'rust-cloud-rpc-wire': { bad: [`${RS}/cloud_rpc.rs`, 'if code == "PGRST202" {}'], good: [`${RS}/cloud_rpc.rs`, '/// PGRST202\nhttp::is_function_not_found(body)'] },
+  'rust-cache-provenance': { bad: [`${RS}/cloud_sync/pipeline.rs`, '.header("x-tokenledger-cache-provenance", v)'], good: [`${RS}/cloud_sync/pipeline.rs`, '.header(CACHE_PROVENANCE_HEADER, v)'] },
+  'rust-agent-wire-struct': { bad: [`${RS}/gateway/copy.rs`, 'pub struct View {\n    pub restorable_without_force: bool,\n    pub created_at: String,\n    pub original_existed: bool,\n}'], good: [`${RS}/gateway/copy.rs`, 'struct View {\n    created_at: String,\n    original_existed: bool,\n}'] },
+  'ts-react-in-utils': { bad: ['src/utils/a.ts', "import { useState } from 'react';"], good: ['src/hooks/useA.ts', "import { useState } from 'react';"] },
+  'ts-memo-language': { bad: ['src/a.tsx', "const A = memo(function A() { return <b>{t('a')}</b>; });"], good: ['src/a.tsx', "const A = memo(function A() { useLang(); return <b>{t('a')}</b>; });"] },
+  'ts-stats-read': { bad: ['src/hooks/useA.ts', "invoke('get_cached_stats', {})"], good: ['src/devMockE2e.ts', "case 'get_cached_stats':"] },
+  'ts-settings-save': { bad: ['src/a.tsx', "invoke<Result>('save_settings', { changes })"], good: ['src/a.tsx', 'edits.submit(patch) // `save_settings`'] },
+  'ts-prices-updated': { bad: ['src/hooks/useSettings.ts', "useNativeEvents(() => listen('prices-updated', reload), []);"], good: ['src/hooks/usePriceEditor.ts', "useNativeEvents(() => listen('prices-updated', reload), []);"] },
+  'ts-own-busy': { bad: ['src/components/settings/A.tsx', 'setBusy(true)'], good: ['src/hooks/useBusyAction.ts', 'setBusy(action)'] },
+  'ts-own-interval': { bad: ['src/features/gateway/A.tsx', 'window.setInterval(read, 5_000)'], good: ['src/hooks/useVisiblePoll.ts', 'window.setInterval(tick, ms)'] },
+  'ts-auth-mode': { bad: ['src/features/gateway/A.tsx', "let mode: 'key' | 'none';"], good: ['src/features/gateway/A.tsx', "let mode: AuthMode = 'key';"] },
+  'ts-modal-keydown': { bad: ['src/a.tsx', "document.addEventListener('keydown', close);\nreturn <div role=\"dialog\" aria-modal=\"true\" />;"], good: ['src/a.tsx', "document.addEventListener('keydown', close);\nreturn <div role=\"menu\" />;"] },
+  'ts-range-label': { bad: ['src/a.tsx', "t('range.week')"], good: ['src/a.tsx', "rangeControlLabel(range, custom, t('rangeName.custom'))"] },
+  'e2e-own-goto': { bad: ['e2e/a.spec.ts', "await page.goto('/#usage');"], good: ['e2e/a.spec.ts', "await openPage(page, 'usage');"] },
+  'e2e-page-overflow': { bad: ['e2e/a.spec.ts', 'document.documentElement.scrollWidth'], good: ['e2e/a.spec.ts', 'card.evaluate((element) => element.scrollWidth)'] },
+  'test-real-sleep': { bad: ['tests/a.test.mjs', 'new Promise((resolve) => setTimeout(resolve, 15))'], good: ['tests/a.test.mjs', 'new Promise((resolve) => setTimeout(resolve, 0))'] },
+};
+
+test('只许出现在指定文件里的写法：每条规则都能拦下违规、放过合法写法', () => {
+  assert.deepEqual(Object.keys(PLACEMENT_SAMPLES).sort(), PLACEMENT_RULES.map((rule) => rule.id).sort());
+  // 棘轮规则在这里也按零容忍核，看的是写法认不认得。
+  const rules = PLACEMENT_RULES.map((rule) => ({ ...rule, max: undefined }));
+  for (const [id, { bad, good, also = [] }] of Object.entries(PLACEMENT_SAMPLES)) {
+    const kinds = ([file, source]) => findMisplacedPatterns(fixture({ [file]: source }), rules).map((entry) => entry.kind);
+    for (const source of [bad[1], ...also]) assert.deepEqual(kinds([bad[0], source]), [id], `${id} 没拦下违规：${source}`);
+    assert.deepEqual(kinds(good), [], `${id} 误报`);
+  }
 });
 
-test('真实仓库里给用户看的错误文案不裸转 String', () => {
-  assert.deepEqual(findRawErrorTextDrift(process.cwd()), []);
+test('只许出现在指定文件里的写法：按行定位，测试文件不算，名单过期与棘轮两头都报', () => {
+  const rule = { id: 'demo', scope: /^src\//u, pattern: /forbidden\(/gu, allowed: ['src/owner.ts'], use: '用 owner' };
+  const root = fixture({
+    'src/a.ts': 'const x = 1;\nforbidden();\n',
+    'src/a.test.ts': 'forbidden();\n',
+    'src/owner.ts': 'export const nothing = 1;\n',
+  });
+  assert.deepEqual(findMisplacedPatterns(root, [rule]).map((entry) => entry.signature), ['src/a.ts:2', 'demo:src/owner.ts']);
+  const ratchet = (max) => findMisplacedPatterns(root, [{ ...rule, allowed: [], max }]).map((entry) => entry.detail);
+  assert.match(ratchet(0)[0], /存量上限 0 处，现在 1 处；.*src\/a\.ts:2$/u);
+  assert.deepEqual(ratchet(1), []);
+  assert.match(ratchet(2)[0], /改成它/u);
 });
 
-test('安卓系统栏图标深浅在权威实现之外手写要报出来', () => {
-  const root = fixture({});
-  const dir = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile');
-  fs.mkdirSync(dir, { recursive: true });
-  // 违规：Activity 自己赋值。
-  fs.writeFileSync(
-    path.join(dir, 'MainActivity.kt'),
-    'WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }',
-  );
-  // 合法：只读取 controller，不赋值。
-  fs.writeFileSync(
-    path.join(dir, 'LowPowerDisplayScreen.kt'),
-    'val controller = activity?.let { WindowCompat.getInsetsController(it.window, view) }',
-  );
-  // 合法：权威实现本身。
-  fs.writeFileSync(
-    path.join(dir, 'LedgerMaterialTheme.kt'),
-    'isAppearanceLightStatusBars = light',
-  );
-  const drift = findAndroidSystemBarsDrift(root);
-  assert.equal(drift.length, 1);
-  assert.match(drift[0].detail, /MainActivity\.kt/u);
-  // 报错正文前半句是说明（含权威实现的文件名），只有「又手写了一遍：」之后才是违规清单。
-  const offenders = drift[0].detail.split('又手写了一遍：')[1] ?? '';
-  assert.match(offenders, /MainActivity\.kt/u);
-  assert.doesNotMatch(offenders, /LowPowerDisplayScreen/u);
-  assert.doesNotMatch(offenders, /LedgerMaterialTheme/u);
-});
-
-test('真实仓库的系统栏图标深浅只在权威实现里设置', () => {
-  assert.deepEqual(findAndroidSystemBarsDrift(process.cwd()), []);
+test('真实仓库里这些写法都只在指定文件里', () => {
+  assert.deepEqual(findMisplacedPatterns(), []);
 });

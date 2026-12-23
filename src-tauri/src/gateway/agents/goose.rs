@@ -5,21 +5,38 @@
 //! in the system keychain; going through a header leaves the keychain alone.
 //! Legacy flat `GOOSE_PROVIDER`/`GOOSE_MODEL` keys are updated when present.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
+use super::{config_home, Agent};
+use crate::gateway::agent_config::yaml::{render as yaml, YamlDoc};
 use crate::gateway::agent_config::{
     array_at, lookup_str, object_at, AgentSpec, AgentTarget, Docs, FileSpec, Render, PROVIDER_ID,
     PROVIDER_NAME,
 };
-use crate::gateway::agents::yaml::{render as yaml, YamlDoc};
 
 const CONTEXT_LIMIT: u64 = 128_000;
 
-pub fn spec(config_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "goose",
+    user_agents: &["goose"],
+    discover: || Ok(spec(&config_dir()?)),
+};
+
+/// Goose keeps its config under `%APPDATA%\Block\goose\config` on Windows.
+fn config_dir() -> Result<PathBuf, String> {
+    if cfg!(windows) {
+        return dirs::config_dir()
+            .map(|dir| dir.join("Block").join("goose").join("config"))
+            .ok_or_else(|| "找不到 %APPDATA%。".to_string());
+    }
+    Ok(config_home()?.join("goose"))
+}
+
+fn spec(config_dir: &Path) -> AgentSpec {
     AgentSpec {
-        id: "goose",
+        id: AGENT.id,
         name: "Goose",
         files: vec![
             FileSpec {
@@ -33,6 +50,7 @@ pub fn spec(config_dir: &Path) -> AgentSpec {
                 render: Render::Yaml(render_config),
             },
         ],
+        managed: None,
         current_model: |docs| {
             let doc = docs[1].as_ref()?;
             let active = active_provider(doc)?;

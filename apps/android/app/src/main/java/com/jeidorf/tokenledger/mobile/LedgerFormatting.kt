@@ -1,12 +1,9 @@
 package com.jeidorf.tokenledger.mobile
 
-import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.roundToInt
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.R
 
 // 展示层文案与数值格式化：Token 口径、金额、百分比、无障碍描述、标题截断。
 //
@@ -45,9 +42,6 @@ internal fun costMaskActionLabel(masked: Boolean, look: TextLookup): String = lo
  * （GLB-01、T10.154 §2.8；桌面 `COST_UNAVAILABLE`）。
  */
 internal const val VALUE_UNAVAILABLE = "不可得"
-
-/** 费用不可得时读屏念全称（T10.154 §4.1 末行）。 */
-internal const val COST_UNAVAILABLE_SPOKEN = "预估费用不可得"
 
 /** 差值与变化率的负号统一用 U+2212，与桌面 `formatSignedUsd`、`formatChangePercent` 相同。 */
 internal const val MINUS_SIGN = "−"
@@ -349,7 +343,7 @@ private fun toFixedHalfUp(value: Double, digits: Int): String =
 
 /**
  * Token 量级缩写的唯一实现（T10.207），应用、摆件、海报与小组件共用，与桌面
- * `src/utils/format.ts` 的 `formatTokens` 和托盘 `widget_window::format_tokens` 逐字相同
+ * `src/utils/format.ts` 的 `formatTokens` 和托盘 `number_format::format_tokens` 逐字相同
  * （`fixtures/token-format-v1/cases.json`，`FormatLayerBoundaryTest` 直接读这份文件）：
  * 绝对值不足 1,000 写千分位整数；按绝对值选单位，先按该单位的小数位舍入，舍入后达到 1000
  * 就进位到下一单位（999,999 写 `1.00M`，不再是旧版的 `1000K`）；B 是最高单位；负数前加 `-`。

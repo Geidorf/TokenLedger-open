@@ -1,7 +1,7 @@
 //! IPC preview is a projection of changed leaves, never raw source/context.
 //! Keys are retained for review, while credential values (including nested
 //! objects/arrays and existing gateway credentials) are masked before diffing.
-use super::super::codex_config::mask;
+use super::super::config_file::mask;
 use serde_json::{Map, Value};
 
 fn sensitive(key: &str) -> bool {

@@ -73,5 +73,3 @@ export function HeatmapSection({ heatmap, onSelectDate, range, customRange, time
     </section>
   );
 }
-
-export default HeatmapSection;

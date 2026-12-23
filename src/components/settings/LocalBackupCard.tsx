@@ -3,8 +3,8 @@ import { errorText } from '../../utils/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-react';
-import { useT, type MessageKey } from '../../i18n';
-import { formatNum } from '../../utils/format';
+import { getLang, useT, type MessageKey } from '../../i18n';
+import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 
@@ -132,8 +132,7 @@ function prettyBytes(bytes: number) {
 
 function shortTime(value: string | null) {
   if (!value) return '—';
-  const at = new Date(value.includes('T') ? value : value.replace(' ', 'T'));
-  return Number.isNaN(at.getTime()) ? value : at.toLocaleString();
+  return formatLocalDateTime(value.includes('T') ? value : value.replace(' ', 'T'), getLang(), 'full', value);
 }
 
 /** 每块里“有东西可恢复”时默认勾上；全都一样的块默认不勾。 */

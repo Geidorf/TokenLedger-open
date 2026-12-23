@@ -1,7 +1,7 @@
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use chrono::Local;
+use chrono::{Local, Utc};
 use serde_json::{json, Value};
 
 use super::*;
@@ -17,14 +17,14 @@ fn test_app(label: &str) -> AppContext {
     ));
     let _ = fs::remove_dir_all(&path);
     let app = AppContext::for_test(path);
-    db::init_db(&db::get_db_path(&app)).expect("init db");
-    crate::commands::publish_query_snapshot(&app).unwrap();
+    db::init_db(&app.db_path()).expect("init db");
+    crate::usage::gateway_overlay::publish_query_snapshot(&app).unwrap();
     app
 }
 
 fn seed_today(app: &AppContext) {
     let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-    let conn = db::get_connection(&db::get_db_path(app)).unwrap();
+    let conn = db::get_connection(&app.db_path()).unwrap();
     conn.execute_batch(&format!(
         "INSERT INTO token_logs(tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,timestamp,session_id,unique_key,machine_id,cost_usd) VALUES
         ('codex','gpt-5',1000,200,50,0,'{now}','secret-session-1','k1','m',0.5),
@@ -32,38 +32,45 @@ fn seed_today(app: &AppContext) {
     ))
     .unwrap();
     drop(conn);
-    crate::commands::publish_query_snapshot(app).unwrap();
+    crate::usage::gateway_overlay::publish_query_snapshot(app).unwrap();
 }
 
 /// 额度：一个百分比窗口带账号标签和动作，用来确认脱敏。
-fn fake_quota(_app: &AppContext) -> Value {
-    json!({
-        "providers": [{
-            "providerId": "codex",
-            "displayName": "Codex",
-            "status": "ok",
-            "action": { "kind": "show-command", "labelKey": "x", "value": "codex login" },
-            "windows": [
-                {
-                    "providerId": "codex", "windowId": "5h", "windowLabel": "5 小时",
-                    "accountLabel": "someone@example.com", "status": "ok", "unit": "percent",
-                    "used": 85.0, "remaining": 15.0, "resetsAt": "2026-10-24T10:00:00Z",
-                    "observedAt": "2026-10-24T05:00:00Z", "fetchedAt": "x", "staleAfterSeconds": 60,
-                    "scope": "consumer-subscription", "source": "local-authorized"
-                },
-                {
-                    "providerId": "codex", "windowId": "credits", "windowLabel": "Credits",
-                    "status": "ok", "unit": "credits", "reasonCode": "credits_unlimited",
-                    "observedAt": "2026-10-24T05:00:00Z"
-                },
-                {
-                    "providerId": "codex", "windowId": "7d", "windowLabel": "7 天",
-                    "status": "ok", "unit": "percent", "used": 40.0, "remaining": 60.0,
-                    "observedAt": "2026-10-24T05:00:00Z"
-                }
-            ]
-        }]
-    })
+fn fake_quota(_app: &AppContext) -> Vec<QuotaProviderEnvelope> {
+    let now = Utc::now();
+    let window = |id: &str, label: &str, fields: Value| {
+        let mut window = json!({
+            "providerId": "codex", "windowId": id, "windowLabel": label, "status": "ok",
+            "scope": "consumer-subscription", "source": "local-authorized",
+            "observedAt": now.to_rfc3339(), "fetchedAt": now.to_rfc3339(), "staleAfterSeconds": 900
+        });
+        for (key, value) in fields.as_object().unwrap() {
+            window[key] = value.clone();
+        }
+        window
+    };
+    let resets_at = (now + chrono::Duration::hours(3)).to_rfc3339();
+    serde_json::from_value(json!([{
+        "schemaVersion": 1,
+        "providerId": "codex",
+        "displayName": "Codex",
+        "scope": "consumer-subscription",
+        "mode": "automatic",
+        "capability": "stable",
+        "status": "ok",
+        "action": { "kind": "show-command", "labelKey": "x", "value": "codex login" },
+        "windows": [
+            window("5h", "5 小时", json!({
+                "accountLabel": "someone@example.com", "unit": "percent",
+                "used": 85.0, "remaining": 15.0, "resetsAt": resets_at
+            })),
+            window("credits", "Credits", json!({
+                "unit": "credits", "reasonCode": "credits_unlimited"
+            })),
+            window("7d", "7 天", json!({ "unit": "percent", "used": 40.0, "remaining": 60.0 })),
+        ]
+    }]))
+    .unwrap()
 }
 
 fn no_gateway(_port: u16) -> bool {
@@ -221,7 +228,7 @@ fn usage_matches_cli_numbers_and_breakdown() {
     assert_eq!(rows[0]["id"], json!("codex"));
     assert_eq!(rows[0]["totalTokens"], json!(1200));
 
-    let cli = crate::cli::usage_json(
+    let cli = crate::machine_report::usage_json(
         &app,
         &UsageArgs {
             range: RangeArg::Named("today".into()),

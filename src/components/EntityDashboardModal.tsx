@@ -3,15 +3,15 @@ import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, 
 import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type DataScope, type EntityDashboard, type EntityKind, type RangeKey, type StatsQueryContext } from '../types';
 import type { EntitySelection as HookEntitySelection } from '../hooks/useEntityDashboard';
 import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
-import { rangeDisplayName } from '../utils/rangeDisplay';
+import { rangeControlLabel } from '../utils/rangeDisplay';
 import { detailGranularityLabel } from '../utils/detailGranularity';
 import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
 import { MetricsGrid } from './MetricsGrid';
 import { TrendPanel } from './TrendPanel';
 import { YearHeatmap } from './YearHeatmap';
-import { trapTabKey } from './anchoredPopover';
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
+import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { getLang, t, useLang } from '../i18n';
 import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparability';
@@ -74,7 +74,7 @@ function describeCost(value: unknown, kind: 'summary' | 'record' = 'summary'): s
   return formatEstimatedUsd(readableCost(value), kind);
 }
 
-export function describeCompositionItem(item: CompositionItem, metric: CompositionMetric, total: number): string {
+function describeCompositionItem(item: CompositionItem, metric: CompositionMetric, total: number): string {
   const measure = metric === 'cost' ? readableCost(item.cost) : item.tokens;
   const share = measure !== null && total > 0 ? t('entity.share', { pct: Math.round((measure / total) * 100) }) : '';
   return metric === 'cost'
@@ -157,8 +157,10 @@ export function EntityDashboardModal({
   globalCostContext = null,
 }: EntityDashboardModalProps) {
   const lang = useLang();
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
+  const { dialogRef, cancelRef: closeRef } = useModalDialogFocus<HTMLDivElement>({
+    onEscape: onClose,
+    resetKey: JSON.stringify([selection.kind, selection.name, selection.tool]),
+  });
   const [modelCopyState, setModelCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   const [history, setHistory] = useState<EntitySelection[]>([]);
   const copyResetRef = useRef<number | null>(null);
@@ -185,10 +187,6 @@ export function EntityDashboardModal({
   };
 
   useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
     setModelCopyState('idle');
     if (copyResetRef.current !== null) {
       window.clearTimeout(copyResetRef.current);
@@ -200,32 +198,11 @@ export function EntityDashboardModal({
     if (copyResetRef.current !== null) window.clearTimeout(copyResetRef.current);
   }, []);
 
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onCloseRef.current();
-        return;
-      }
-      trapTabKey(event, closeRef.current?.closest('[role="dialog"]') ?? null);
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      // The opener can be gone by now: a behaviour ranking row whose drill-down
-      // changed the range is rebuilt with the list (T10.164 review N2). Focus
-      // then goes to the main region instead of falling back to <body>.
-      if (previous && !previous.isConnected) document.getElementById('main-content')?.focus({ preventScroll: true });
-      else previous?.focus();
-    };
-  }, [selection.kind, selection.name, selection.tool]);
-
   const [compositionMetric, setCompositionMetric] = useState<CompositionMetric>('tokens');
   const compositionToggleRef = useSegmentedIndicator<HTMLDivElement>();
   const recent = data?.historyPage?.items || [];
   const granularityLabel = detailGranularityLabel(data?.historyPage);
-  const rangeLabel = range === 'custom' ? rangeDisplayName('custom', customRange) : t(range === 'today' ? 'range.today' : range === 'week' ? 'range.week' : range === 'month' ? 'range.month' : range === 'year' ? 'range.year' : 'range.all');
+  const rangeLabel = rangeControlLabel(range, customRange, t('rangeName.custom'));
   const peakCopy = useMemo(() => {
     if (!data?.peak?.bucket) return t('entity.noPeak');
     return `${data.peak.bucket} · ${formatTokens(data.peak.tokens || 0)}`;
@@ -285,6 +262,7 @@ export function EntityDashboardModal({
   return (
     <div className="modal-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div
+        ref={dialogRef}
         className="modal-content entity-dashboard-modal tl-scrollbar"
         role="dialog"
         aria-modal="true"

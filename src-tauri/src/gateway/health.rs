@@ -11,17 +11,12 @@ use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 
 use super::ledger::LedgerRecord;
-use super::probe::{ProbeResult, ProbeSettings};
+use super::probe::{ProbeResult, ProbeSettings, ERROR_CHARS};
 use super::routing::{mentions_quota, CoolingMember};
 
 /// Hours covered by a report and by its trend buckets.
 pub const WINDOW_HOURS: i64 = 24;
 const MAX_FAILURES: usize = 5;
-/// 错误文本截断到多少个字符：160。
-///
-/// `health` 与 `probe` 两处的 `clip()` 都用它截断上游错误文本；
-/// 两份实现此前各写一份，漂开时两个面板会截出不同长度的错误（ADR-ARCH-501）。
-pub(crate) const ERROR_CHARS: usize = 160;
 /// Fewer requests than this never make a provider `degraded` by rate alone.
 const MIN_SAMPLES: u64 = 5;
 const DEGRADED_BELOW: f64 = 0.9;

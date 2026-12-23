@@ -167,4 +167,3 @@ function UsageRhythmPanelComponent({ rhythm }: UsageRhythmPanelProps) {
 }
 
 export const UsageRhythmPanel = memo(UsageRhythmPanelComponent);
-export default UsageRhythmPanel;

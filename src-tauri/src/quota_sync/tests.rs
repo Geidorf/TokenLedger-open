@@ -3,14 +3,25 @@
 //! 与生产代码分开，是因为这段测试比被测代码还长：编辑传输层或本地状态机时，不该先滚过
 //! 三千行用例。`use super::*` 仍指向 `quota_sync`（模块层级未变）。
 
-use super::*;
-use crate::quota::{QuotaCapability, QuotaMode, QuotaSource, QuotaWindowSnapshot};
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+use chrono::{DateTime, Duration as ChronoDuration};
+use serde_json::Value;
+
+use super::display::*;
+use super::rpc::*;
+use super::*;
+use crate::quota::QuotaUnit;
+use crate::quota::{
+    QuotaCapability, QuotaMode, QuotaSource, QuotaStatus, QuotaWindowSnapshot, QuotaWindowStatus,
+};
+use crate::quota_sync_state::*;
 
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 const PENDING_LOCK_WORKER_ROOT: &str = "TOKENLEDGER_PENDING_LOCK_WORKER_ROOT";
@@ -2115,22 +2126,29 @@ fn stale_balance_reasons_are_registered_for_sync() {
 // stay off the wire, so older readers keep parsing the cloud snapshot.
 #[test]
 fn native_lkg_stale_reasons_upload_as_generic_code() {
-    for reason in [
-        "claude_native_authorization_required",
-        "claude_native_cli_unavailable",
-        "claude_native_timeout",
-        "claude_native_usage_unavailable",
-        "claude_native_subscription_unavailable",
-        "claude_native_response_invalid",
-        "antigravity_native_authorization_required",
-        "antigravity_native_source_not_found",
-        "antigravity_native_port_unavailable",
-        "antigravity_native_timeout",
-        "antigravity_native_response_invalid",
-        "antigravity_codexbar_unavailable",
-        "antigravity_codexbar_timeout",
-        "antigravity_codexbar_response_invalid",
-    ] {
+    const BRIDGE: &str = "codexbar";
+    let golden: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/quota-reason-codes-v1/codes.json"
+    ))
+    .unwrap();
+    let codes = |group: &str| -> Vec<String> {
+        golden[group]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|code| code.as_str().unwrap().replace("{bridge}", BRIDGE))
+            .collect()
+    };
+    for reason in codes("cloud") {
+        assert!(reason_code_registered(&reason), "{reason}");
+        assert_eq!(cloud_reason_code(&Some(reason.clone())), Some(reason));
+    }
+    for reason in codes("localOnly") {
+        assert!(!reason_code_registered(&reason), "{reason}");
+        assert!(!local_only_stale_reason(&reason), "{reason}");
+    }
+    for reason in codes("uploadedAsGeneric") {
+        let reason = reason.as_str();
         assert!(!reason_code_registered(reason), "{reason}");
         assert_eq!(
             cloud_reason_code(&Some(reason.to_string())).as_deref(),
@@ -2445,15 +2463,15 @@ fn byte_and_count_limits_fail_closed_without_truncation() {
 
 #[test]
 fn service_role_keys_are_rejected_without_new_dependencies() {
-    assert!(commands::is_forbidden_supabase_service_role_key(
-        "sb_secret_example"
-    ));
-    assert!(commands::is_forbidden_supabase_service_role_key(
-        "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature"
-    ));
-    assert!(!commands::is_forbidden_supabase_service_role_key(
-        "sb_publishable_example"
-    ));
+    assert!(crate::cloud_session::is_forbidden_supabase_service_role_key("sb_secret_example"));
+    assert!(
+        crate::cloud_session::is_forbidden_supabase_service_role_key(
+            "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature"
+        )
+    );
+    assert!(
+        !crate::cloud_session::is_forbidden_supabase_service_role_key("sb_publishable_example")
+    );
 }
 
 #[test]
@@ -2752,26 +2770,6 @@ fn failed_remote_intent_prevents_local_stop_mutation() {
 }
 
 #[test]
-fn tombstone_captured_binding_preserves_clear_monotonicity_check() {
-    let fixture: Value = serde_json::from_str(TRANSPORT).expect("transport fixture");
-    let identity = test_identity("captured-binding");
-    let previous = test_binding(&identity, 12);
-    let selected = select_clear_previous_binding(None, Some(&previous))
-        .expect("captured binding selected after local clear");
-    assert_eq!(selected.as_ref(), Some(&previous));
-
-    parse_clear_response(fixture["clearResponse"].clone(), selected.as_ref())
-        .expect("newer clear response");
-    let mut stale = fixture["clearResponse"].clone();
-    stale["epoch"] = json!(previous.epoch);
-    stale["revision"] = json!(previous.revision);
-    assert!(matches!(
-        parse_clear_response(stale, selected.as_ref()),
-        Err(QuotaRpcError::InvalidResponse)
-    ));
-}
-
-#[test]
 fn unconfirmed_binding_deletion_is_detected() {
     let (app, root) = test_app();
     fs::create_dir_all(root.join(BINDING_FILE)).expect("blocking binding directory");
@@ -2783,47 +2781,20 @@ fn unconfirmed_binding_deletion_is_detected() {
 }
 
 #[test]
-fn corrupt_binding_blocks_stop_mutation_and_clear_transport() {
+fn corrupt_binding_blocks_stop_mutation() {
     let (app, root) = test_app();
     let identity = test_identity("corrupt-binding");
     let binding_path = root.join(BINDING_FILE);
     fs::write(&binding_path, b"{corrupt-binding").expect("corrupt binding");
     let mut mutation_started = false;
-    let preparation = prepare_and_apply_stop_with_observer(
-        &app,
-        None,
-        Some(identity.clone()),
-        true,
-        test_now(),
-        || mutation_started = true,
-    );
+    let preparation =
+        prepare_and_apply_stop_with_observer(&app, None, Some(identity), true, test_now(), || {
+            mutation_started = true
+        });
     assert!(preparation.intent_error.is_some());
     assert!(!mutation_started);
     assert_eq!(fs::read(&binding_path).unwrap(), b"{corrupt-binding");
     assert!(has_local_stop_pending(&app));
-
-    let context = QuotaRpcContext {
-        identity: identity.clone(),
-        supabase_key: "sb_publishable_test".to_string(),
-        access_token: "test-access-token".to_string(),
-        client: reqwest::Client::builder().build().expect("client"),
-        session_fence: None,
-        test_session_generation: None,
-        before_clear_authorization: None,
-    };
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("test runtime");
-    assert!(matches!(
-        runtime.block_on(clear_remote_with_context(
-            &app,
-            context,
-            Some(&identity),
-            None
-        )),
-        Err(QuotaRpcError::InvalidResponse)
-    ));
     let _ = fs::remove_dir_all(root);
 }
 
@@ -2837,14 +2808,14 @@ fn provider_revocation_preserves_cloud_binding_without_delete_intent() {
         quota_snapshot_sync_enabled: true,
         ..AppSettings::default()
     };
-    let current = AppSettings {
-        quota_codex_local_enabled: false,
-        quota_snapshot_sync_enabled: true,
-        ..AppSettings::default()
-    };
 
-    prepare_provider_authorization_change(&app, &previous, &current)
+    settings::save_settings_file(&app, &previous).expect("save authorized settings");
+    let changes =
+        settings::SettingsChanges::from_iter([("quota_codex_local_enabled".into(), false.into())]);
+    let managed = Arc::new(Mutex::new(previous));
+    let (_, saved) = settings::persist_general_settings_change(&app, &managed, changes)
         .expect("provider revocation is local-only");
+    assert!(!saved.quota_codex_local_enabled);
     let restarted = QuotaSyncCoordinator::default();
     assert!(!has_remote_clear_pending_at(&app, &restarted, Utc::now()));
     assert_eq!(load_binding(&app), Some(test_binding(&identity, 12)));
@@ -3249,42 +3220,4 @@ fn tombstones_prevent_late_enable_and_replace_commits() {
     assert!(blocked_claim.is_none());
     assert!(blocked);
     let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn response_accumulator_rejects_content_past_each_hard_cap() {
-    assert!(!content_length_exceeds_cap(
-        Some(MAX_RPC_RESPONSE_BYTES as u64),
-        MAX_RPC_RESPONSE_BYTES
-    ));
-    assert!(content_length_exceeds_cap(
-        Some(MAX_RPC_RESPONSE_BYTES as u64 + 1),
-        MAX_RPC_RESPONSE_BYTES
-    ));
-    assert!(!content_length_exceeds_cap(None, MAX_RPC_RESPONSE_BYTES));
-    let mut success = Vec::new();
-    append_bounded(
-        &mut success,
-        &vec![b'a'; MAX_RPC_RESPONSE_BYTES],
-        MAX_RPC_RESPONSE_BYTES,
-    )
-    .expect("exact success cap");
-    assert_eq!(success.len(), MAX_RPC_RESPONSE_BYTES);
-    assert_eq!(
-        append_bounded(&mut success, b"x", MAX_RPC_RESPONSE_BYTES),
-        Err(BoundedReadError::TooLarge)
-    );
-
-    let mut error = Vec::new();
-    append_bounded(
-        &mut error,
-        &vec![b'a'; MAX_ERROR_RESPONSE_BYTES - 1],
-        MAX_ERROR_RESPONSE_BYTES,
-    )
-    .expect("first error chunk");
-    append_bounded(&mut error, b"x", MAX_ERROR_RESPONSE_BYTES).expect("exact error cap");
-    assert_eq!(
-        append_bounded(&mut error, b"x", MAX_ERROR_RESPONSE_BYTES),
-        Err(BoundedReadError::TooLarge)
-    );
 }

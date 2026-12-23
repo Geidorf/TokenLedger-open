@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import type { BehaviorAnalysisResponse, BehaviorProject, BehaviorProjectKind } from '../../types';
-import { formatApproxCost, formatNum, formatTokens } from '../../utils/format';
+import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
 import {
   projectAliasMap,
   projectDisplayName,
@@ -200,7 +200,7 @@ function ProjectRow({
         <span className="behavior-rank-name">{name}</span>
         <strong className="behavior-rank-value">{formatTokens(project.tokens)}<span className="sr-only">{t('projectPanel.tokensSr')}</span></strong>
         <span className="behavior-rank-meta">
-          {share} · {t('projectPanel.sessions', { count: formatNum(project.sessionCount) })}{tool ? ` · ${tool}` : ''} · {t('projectPanel.cost', { cost: formatApproxCost(project.cost, t('projectPanel.unavailable')) })}
+          {share} · {t('projectPanel.sessions', { count: formatNum(project.sessionCount) })}{tool ? ` · ${tool}` : ''} · {t('projectPanel.cost', { cost: formatEstimatedUsd(project.cost) })}
         </span>
         <span className="behavior-project-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.round((project.share ?? 0) * 100))}%` }} /></span>
       </button>

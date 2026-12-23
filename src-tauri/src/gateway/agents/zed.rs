@@ -5,25 +5,48 @@
 //! token is written here; the user pastes the local token into Zed or sets
 //! `TOKENLEDGER_API_KEY`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
+use super::{config_home, env_dir, home, Agent};
 use crate::gateway::agent_config::{
     array_at, lookup_str, object_at, AgentSpec, AgentTarget, Docs, FileSpec, Render, PROVIDER_ID,
 };
 
 const MAX_TOKENS: u64 = 128_000;
-pub const API_KEY_ENV: &str = "TOKENLEDGER_API_KEY";
+const API_KEY_ENV: &str = "TOKENLEDGER_API_KEY";
 
-pub fn spec(config_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "zed",
+    user_agents: &[],
+    discover: || Ok(spec(&config_dir()?)),
+};
+
+/// Zed's `paths::config_dir`: `%APPDATA%\Zed` on Windows, always
+/// `~/.config/zed` on macOS, and `$FLATPAK_XDG_CONFIG_HOME` or the XDG config
+/// home plus `zed` on Linux.
+fn config_dir() -> Result<PathBuf, String> {
+    if cfg!(windows) {
+        return dirs::config_dir()
+            .map(|dir| dir.join("Zed"))
+            .ok_or_else(|| "找不到 %APPDATA%。".to_string());
+    }
+    if cfg!(target_os = "macos") {
+        return Ok(home()?.join(".config").join("zed"));
+    }
+    Ok(env_dir("FLATPAK_XDG_CONFIG_HOME", config_home)?.join("zed"))
+}
+
+fn spec(config_dir: &Path) -> AgentSpec {
     AgentSpec {
-        id: "zed",
+        id: AGENT.id,
         name: "Zed",
         files: vec![FileSpec {
             path: config_dir.join("settings.json"),
             render: Render::Json(render),
         }],
+        managed: None,
         current_model: |docs| {
             docs[0]
                 .as_ref()

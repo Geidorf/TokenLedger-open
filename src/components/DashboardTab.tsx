@@ -7,7 +7,7 @@ import { CostEfficiencyQuadrantPanel } from './CostEfficiencyQuadrantPanel';
 import { HeatmapSection } from './HeatmapSection';
 import { AverageContextPanel } from './usage/AverageContextPanel';
 import { UsageSplitPanel } from './usage/UsageSplitPanel';
-import { accountSplitAvailable, effectiveSplitMetric, splitHeatmapView, type SplitDimension, type SplitFocus, type SplitMetric } from '../utils/usageSplit';
+import { availableSplitSelection, effectiveSplitMetric, splitHeatmapView, type SplitDimension, type SplitFocus, type SplitMetric } from '../utils/usageSplit';
 import { LoadingSkeleton, MetricsSkeleton } from './LoadingSkeleton';
 import { MetricsGrid } from './MetricsGrid';
 import { ModelCostDistributionPanel } from './ModelCostDistributionPanel';
@@ -23,16 +23,17 @@ import { DashboardContextBar } from './DashboardContextBar';
 import { DashboardJump } from './dashboard/DashboardJump';
 import { DashboardLayoutGrid } from './dashboard/DashboardLayoutGrid';
 import { DashboardLayoutSwitcher, DashboardLayoutToolbar } from './dashboard/DashboardLayoutBar';
-import type { DayDrillUnavailable } from '../hooks/useDayDrill';
 import { projectActiveTools, projectAllModels, projectTopModels } from '../utils/statsProjections';
 import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaScope, QuotaSyncStatus, RangeKey, StatsData, StatsErrorAction, ToolStat } from '../types';
 import { summaryEffectiveTokens, toolColorMap } from '../types';
 import { formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { deriveInsightTimeContext } from '../utils/insightRules';
-import { classifyCloudFailure, customRangeSpanDays, sameCustomRange, type CloudFailureKind } from '../utils/frontendContracts';
-import { formatCustomRangeLabel } from '../utils/rangeDisplay';
+import { classifyCloudFailure, type CloudFailureKind } from '../utils/frontendContracts';
+import { showsYearHeatmap } from '../utils/heatmapWindow';
+import { rangeControlLabel } from '../utils/rangeDisplay';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { useTheme } from '../hooks/useTheme';
+import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
 import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, useDashboardDisplayPreferences } from '../hooks/useDashboardDisplayPreferences';
 import { DASHBOARD_CARDS, DASHBOARD_CARD_IDS, type DashboardCardId } from '../utils/dashboardLayout';
 import { useDashboardLayouts } from '../hooks/useDashboardLayouts';
@@ -94,8 +95,6 @@ interface DashboardTabProps {
   /** 日期下钻：进入该日的单日复盘（审计 P0-1）。 */
   /** `entity` 只在热力图只看某个 Agent、模型或账号时传：单日明细同时按它筛选。 */
   onSelectDate?: (date: string, entity?: { tools: string[]; models: string[]; providers?: string[] }) => void;
-  /** 当前作用域做不了单日复盘时（桌面云端）的说明；入口显示为不可用，绝不跳到空结果。 */
-  dateDrillUnavailable?: DayDrillUnavailable | null;
   /**
    * 额度详情在用量 · 额度子页时给出：概览只留额度要点，点开跳过去，
    * 不再在概览里重复渲染完整额度面板与恢复入口。
@@ -265,15 +264,11 @@ export function shouldShowDeviceDistribution(
 }
 
 /** 最近一次真正显示过的看板数据（T10.181：切到未缓存的范围时留着它，标成加载中）。 */
-interface DashboardFrame {
+interface DashboardFrame extends RangeFrame {
   stats: StatsData;
   activeTools: ToolStat[];
   topModels: ModelStat[];
   allModels?: ModelStat[];
-  range: RangeKey;
-  customRange: CustomDateRange | null;
-  scope: 'local' | 'cloud';
-  queryIdentity: string | undefined;
   /**
    * 排行与分布的 displayTotal 是按哪种 Token 口径算的（R-46 P3-2）。口径变了，旧帧用同一份 stats 按新口径
    * 重排后再显示（T10.200），不会拿旧口径的排行配新口径的 KPI。
@@ -281,7 +276,6 @@ interface DashboardFrame {
   showTotalTokens: boolean;
 }
 
-/** 顶栏范围控件上的写法（AppHeader 的 RANGE_OPTIONS 与自定义按钮文字）；frontend-contracts 逐项比对。 */
 // 额度来源三档的显示名。写成 `Record<QuotaScope, MessageKey>` 而不是内联三元链：
 // 内联链的最后一档是「其他」，将来新增第四个 scope 会**静默显示成「手动预算」**。
 const QUOTA_SCOPE_LABELS: Record<QuotaScope, string> = localized({
@@ -289,22 +283,6 @@ const QUOTA_SCOPE_LABELS: Record<QuotaScope, string> = localized({
   'api-organization': 'dashboard.scope.apiOrganization',
   'manual-budget': 'quota.manualBudget',
 });
-
-// 模块级表必须用 `localized`（每次读取才查词表）。直接写 `t(...)` 会在模块加载时
-// 把语言冻住：用户切到英文后这些标签仍是中文，直到整页重载。
-const RANGE_CONTROL_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = localized({
-  today: 'range.today',
-  week: 'range.week',
-  month: 'range.month',
-  year: 'range.year',
-  all: 'range.all',
-});
-
-export function rangeControlLabel(range: RangeKey, customRange: CustomDateRange | null): string {
-  if (range !== 'custom') return RANGE_CONTROL_LABELS[range];
-  return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : t('range.custom');
-}
-
 
 function QuotaRecoveryCue({
   busy,
@@ -383,7 +361,6 @@ export function DashboardTab({
   onQuotaNotify,
   refreshCompletedAt,
   onSelectDate,
-  dateDrillUnavailable = null,
   onOpenAllowances,
   onOpenBudgetSettings,
 }: DashboardTabProps) {
@@ -417,9 +394,8 @@ export function DashboardTab({
   // T10.181：切到未缓存的范围时，useStats 把 stats 清空、开始加载。原来图表实例会全部卸载重建。
   // 现在留住刚才显示的那一帧：页头写明正在加载哪一段、下方仍是哪一段（R-46），整页标 aria-busy，
   // 刷新按钮显示「加载中…」，等新范围的数据或真正的错误到来。旧帧里的数据和范围标签一起留着，不给旧数字
-  // 配新范围的名字。只认同一口径、同一查询身份（设备、账户）下的范围变化；其中任一项变了就丢掉旧帧走骨架，
-  // 不把上一查询的数据标成当前的（R-46 P3-4）。Token 口径不在查询里：持有期间换口径，旧帧按新口径重排后
-  // 继续留着（T10.200），不丢帧、不走骨架。
+  // 配新范围的名字。什么时候留、什么时候丢见 useHeldFrame（R-46 P3-4）。Token 口径不在查询里：
+  // 持有期间换口径，旧帧按新口径重排后继续留着（T10.200），不丢帧、不走骨架。
   const currentFrame = useMemo<DashboardFrame | null>(() => (statsProp ? {
     stats: statsProp,
     activeTools: activeToolsProp,
@@ -427,32 +403,26 @@ export function DashboardTab({
     allModels: allModelsProp,
     range: rangeProp,
     customRange: customRangeProp,
-    scope,
-    queryIdentity,
     showTotalTokens,
-  } : null), [statsProp, activeToolsProp, topModelsProp, allModelsProp, rangeProp, customRangeProp, scope, queryIdentity, showTotalTokens]);
-  const [shownFrame, setShownFrame] = useState<DashboardFrame | null>(null);
-  const rangeSwitchPending = !currentFrame
-    && !statsError
-    && shownFrame !== null
-    && shownFrame.scope === scope
-    && shownFrame.queryIdentity === queryIdentity
-    && (shownFrame.range !== rangeProp || !sameCustomRange(shownFrame.customRange, customRangeProp));
-  const heldFrame = rangeSwitchPending ? shownFrame : null;
+  } : null), [statsProp, activeToolsProp, topModelsProp, allModelsProp, rangeProp, customRangeProp, showTotalTokens]);
+  const { frame: shownFrame, held: rangeSwitchPending } = useHeldFrame(currentFrame, {
+    identity: `${scope}\u001e${queryIdentity ?? ''}`,
+    failed: Boolean(statsError),
+    range: rangeProp,
+    customRange: customRangeProp,
+  });
   // 与 useStats 同一套 project* 算法：同一份旧 stats 按当前 Token 口径重排，排行、分布与 KPI 口径一致。
-  const reprojectedHeldFrame = useMemo<DashboardFrame | null>(() => {
-    if (!heldFrame || heldFrame.showTotalTokens === showTotalTokens) return heldFrame;
-    const allModels = projectAllModels(heldFrame.stats, showTotalTokens);
+  const frame = useMemo<DashboardFrame | null>(() => {
+    if (!shownFrame || shownFrame.showTotalTokens === showTotalTokens) return shownFrame;
+    const allModels = projectAllModels(shownFrame.stats, showTotalTokens);
     return {
-      ...heldFrame,
-      activeTools: projectActiveTools(heldFrame.stats, showTotalTokens),
+      ...shownFrame,
+      activeTools: projectActiveTools(shownFrame.stats, showTotalTokens),
       topModels: projectTopModels(allModels),
       allModels,
       showTotalTokens,
     };
-  }, [heldFrame, showTotalTokens]);
-  const frame = currentFrame ?? reprojectedHeldFrame;
-  if (frame !== shownFrame) setShownFrame(frame);
+  }, [shownFrame, showTotalTokens]);
   const stats = frame ? frame.stats : null;
   const activeTools = frame ? frame.activeTools : activeToolsProp;
   const topModels = frame ? frame.topModels : topModelsProp;
@@ -555,10 +525,7 @@ export function DashboardTab({
     () => (stats ? deriveInsightTimeContext(stats, range, scope) : null),
     [stats, range, scope],
   );
-  // 长自定义区间（> 31 天）也值得看日历热力；短区间用趋势与节奏即可。
-  const showHeatmap = range === 'year'
-    || range === 'all'
-    || (range === 'custom' && (customRangeSpanDays(customRange?.start, customRange?.end) ?? 0) > 31);
+  const showHeatmap = showsYearHeatmap(range, customRange);
   const sourceOptions = useMemo(() => {
     const byKey = new Map(quotaProviders.map(provider => [quotaSourceKey(provider), provider]));
     const orderedKeys = orderQuotaSourceKeys([...byKey.keys()], displayPreferences.preferences);
@@ -644,15 +611,9 @@ export function DashboardTab({
     topModelsList.length === 0 &&
     (stats.history?.length || 0) === 0;
   const showDeviceDistribution = shouldShowDeviceDistribution(scope, stats);
-  // 换了范围或口径后焦点项可能已不在数据里：不存在就当没有焦点，不显示一个空列表。
-  const activeSplitFocus = splitFocus && (
-    splitFocus.dimension === 'agent' ? Boolean(stats.tools?.[splitFocus.id])
-      : splitFocus.dimension === 'model' ? Boolean(stats.models?.[splitFocus.id])
-        : splitFocus.dimension === 'account' ? Boolean(stats.providers?.[splitFocus.id])
-          : showDeviceDistribution && (stats.machineDistribution || []).some((machine) => machine.value === splitFocus.id)
-  ) ? splitFocus : null;
-  const activeSplitDimension: SplitDimension = (splitDimension === 'device' && !showDeviceDistribution)
-    || (splitDimension === 'account' && !accountSplitAvailable(stats)) ? 'agent' : splitDimension;
+  const { dimension: activeSplitDimension, focus: activeSplitFocus } = availableSplitSelection(
+    stats, { dimension: splitDimension, focus: splitFocus }, showDeviceDistribution,
+  );
   // 交叉时拆分面板只能显示 Token；热力图跟面板实际显示的指标走，不跟残留的选择。
   const heatmapView = splitHeatmapView(stats, activeSplitFocus,
     effectiveSplitMetric(stats, activeSplitDimension, splitMetric, activeSplitFocus, showTotalTokens));
@@ -961,7 +922,7 @@ export function DashboardTab({
                 }} />;
             case 'anomaly':
               // 异常只读本机账本，云端口径没有对应数据。
-              return scope === 'local' ? <UsageAnomalyPanel onSelectDate={dateDrillUnavailable ? undefined : onSelectDate} /> : null;
+              return scope === 'local' ? <UsageAnomalyPanel onSelectDate={onSelectDate} /> : null;
             case 'budget':
               return <Suspense fallback={null}><BudgetOverviewCard scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>;
             case 'insights':
@@ -974,14 +935,12 @@ export function DashboardTab({
             case 'context':
               return (stats.contextComposition?.requests ?? 0) > 0 ? <AverageContextPanel totals={stats.contextComposition} /> : null;
             case 'temporal':
-              return <TemporalInsightsSection trends={stats.trends} context={insightTimeContext} comparison={stats.comparison ?? null} onSelectDate={onSelectDate} dateDrillUnavailable={dateDrillUnavailable} />;
+              return <TemporalInsightsSection trends={stats.trends} context={insightTimeContext} comparison={stats.comparison ?? null} onSelectDate={onSelectDate} />;
             case 'heatmap':
-              // Cloud scope cannot open a single day: calendar cells stay static
-              // (the reason text there is still open, see T10.158 log).
               return showHeatmap ? <HeatmapSection heatmap={heatmapView.heatmap} subject={heatmapView.focused && activeSplitFocus ? activeSplitFocus.id : undefined}
                 subjectUnavailable={activeSplitFocus && !heatmapView.focused ? activeSplitFocus.id : undefined}
                 metric={heatmapView.metric} metricFallback={heatmapView.metricFallback}
-                onSelectDate={dateDrillUnavailable || !onSelectDate ? undefined : (date) => (heatmapView.focused && activeSplitFocus
+                onSelectDate={!onSelectDate ? undefined : (date) => (heatmapView.focused && activeSplitFocus
                   ? onSelectDate(date, {
                     tools: activeSplitFocus.dimension === 'agent' ? [activeSplitFocus.id] : [],
                     models: activeSplitFocus.dimension === 'model' ? [activeSplitFocus.id] : [],
@@ -1004,5 +963,3 @@ export function DashboardTab({
     </div>
   );
 }
-
-export default DashboardTab;

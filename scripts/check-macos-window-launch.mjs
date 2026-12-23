@@ -550,7 +550,7 @@ export async function waitForPid(executable, ignoredPids, waitMs, {
 // 附着模式按被附着实例自身的启动参数选择断言语义：`--minimized` 仍断言无上屏主窗口，
 // `--show` 仍断言主窗口 + 尺寸；启动参数取不到时返回 `null`，由 `attachAssertions` 判定
 // 「本次到底有没有生效断言」——没有任何生效断言一律硬失败，不打印 passed。
-// 优先级必须与 app 自身语义一致：`src-tauri/src/lib.rs` 的 `should_start_minimized` 是
+// 优先级必须与 app 自身语义一致：`src-tauri/src/main_window.rs` 的 `should_start_minimized` 是
 // `--show` 胜（Rust 用例 `explicit_show_wins_when_minimized_is_also_present`），两个 flag
 // 同时在场时先判 `--minimized` 会给出与产品语义相反的判定（假失败面）。
 export function attachVisibilityExpectation(command, executablePath = '') {

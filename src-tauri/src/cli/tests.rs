@@ -4,9 +4,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{Duration, Local};
 use serde_json::{json, Value};
 
-use super::args::{parse, Command, GatewayArgs, Invocation, RangeArg, UsageArgs, UsageGroup};
+use super::args::{parse, Command, Invocation};
 use super::*;
 use crate::db;
+use crate::machine_report::{
+    budget_json, gateway_json, stats_query, status_json, usage_json, GatewayArgs, RangeArg,
+    UsageArgs, UsageGroup, SCHEMA_VERSION,
+};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -18,8 +22,8 @@ fn test_app(label: &str) -> (AppContext, std::path::PathBuf) {
     ));
     let _ = fs::remove_dir_all(&path);
     let app = AppContext::for_test(path.clone());
-    db::init_db(&db::get_db_path(&app)).expect("init db");
-    crate::commands::publish_query_snapshot(&app).unwrap();
+    db::init_db(&app.db_path()).expect("init db");
+    crate::usage::gateway_overlay::publish_query_snapshot(&app).unwrap();
     (app, path)
 }
 
@@ -31,7 +35,7 @@ fn storage_time(offset: Duration) -> String {
 
 /// 今天两条（两个 Agent）、一年多前一条。
 fn seed(app: &AppContext) {
-    let conn = db::get_connection(&db::get_db_path(app)).unwrap();
+    let conn = db::get_connection(&app.db_path()).unwrap();
     let now = storage_time(Duration::zero());
     let old = storage_time(Duration::days(400));
     conn.execute_batch(&format!(
@@ -42,7 +46,7 @@ fn seed(app: &AppContext) {
     ))
     .unwrap();
     drop(conn);
-    crate::commands::publish_query_snapshot(app).unwrap();
+    crate::usage::gateway_overlay::publish_query_snapshot(app).unwrap();
 }
 
 fn args(list: &[&str]) -> Vec<String> {
@@ -154,7 +158,7 @@ fn usage_matches_dashboard_stats_and_splits_by_agent() {
     assert!(render_usage(&account_value).contains("不可用"));
 
     // The desktop initializes WAL mode, so compare it after the query fixture.
-    let stats = crate::commands::get_stats_impl(&app, "today".into()).unwrap();
+    let stats = crate::usage::get_stats_impl(&app, "today".into()).unwrap();
     assert_eq!(
         value["summary"]["totalTokens"],
         stats["summary"]["totalTokens"]
@@ -184,14 +188,14 @@ fn export_csv_and_json_share_columns_and_window() {
     let (app, root) = test_app("export");
     seed(&app);
     let (csv, count) =
-        crate::commands::export_ledger_impl(&app, None, LedgerExportFormat::Csv).unwrap();
+        crate::usage::export_ledger_impl(&app, None, LedgerExportFormat::Csv).unwrap();
     assert_eq!(count, 3);
     assert!(csv.starts_with("id,tool,model,input_tokens"));
     assert_eq!(csv.lines().count(), 4);
 
     let today = stats_query(&RangeArg::Named("today".into()), &[], &[]);
     let (json_text, count) =
-        crate::commands::export_ledger_impl(&app, Some(today), LedgerExportFormat::Json).unwrap();
+        crate::usage::export_ledger_impl(&app, Some(today), LedgerExportFormat::Json).unwrap();
     assert_eq!(count, 2);
     let items: Value = serde_json::from_str(&json_text).unwrap();
     let items = items.as_array().unwrap();
@@ -291,6 +295,9 @@ fn table_aligns_wide_characters() {
     let widths: Vec<usize> = text.lines().map(render::display_width).collect();
     assert_eq!(widths[0], widths[2]);
     assert_eq!(widths[2], widths[3]);
-    assert_eq!(render::fmt_tokens(&json!(1_234_567)), "1.23M");
-    assert_eq!(render::fmt_cost(&Value::Null), "—");
+    assert_eq!(
+        crate::machine_report::fmt_tokens(&json!(1_234_567)),
+        "1.23M"
+    );
+    assert_eq!(crate::machine_report::fmt_cost(&Value::Null), "—");
 }

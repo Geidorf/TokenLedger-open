@@ -98,8 +98,3 @@
 .details-day-drill-return {
   flex: none;
 }
-
-/* Spike cards whose day cannot be opened in the current scope. */
-.anomaly-item-action.is-unavailable {
-  color: var(--color-text-tertiary);
-}

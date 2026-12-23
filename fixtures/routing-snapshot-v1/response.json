@@ -1,0 +1,27 @@
+{
+  "schema": "routing-snapshot-v1",
+  "title": "实时路由快照：桌面发布的内容，套上 get_routing_snapshots_v1 的返回外层",
+  "rules": "snapshot 由桌面发布端的测试逐字段核对，response 整段由手机解析；契约见 docs/contracts/routing-snapshot-v1.md。四种阶段与五种跳转结果各至少出现一次。",
+  "consumers": ["src-tauri/src/routing_publish.rs 的测试：build_snapshot", "apps/android/app/src/test/.../routing/RoutingSnapshotsTest.kt：RoutingSnapshots.parse"],
+  "response": {
+    "serverTime": "2026-10-24T07:00:05+00:00",
+    "snapshots": [
+      {
+        "device": "0123456789abcdef0123456789abcdef",
+        "receivedAt": "2026-10-24T07:00:02+00:00",
+        "snapshot": {
+          "v": 1,
+          "generatedAt": "2026-10-24T07:00:00.000Z",
+          "sources": [{"id": "tokenledger", "reachable": true}, {"id": "external", "reachable": true}],
+          "flows": [
+            {"id": "d176da9e16e735e0", "source": "external", "agent": "claude", "via": "claude-sonnet", "phase": "inflight", "at": "2026-10-24T06:59:59.000Z", "waitingOn": "rpm", "hops": [{"target": "anthropic/claude-sonnet", "outcome": "pending"}]},
+            {"id": "0b97efd291cd9bed", "source": "tokenledger", "agent": "codex", "via": "group/coding", "phase": "routed", "at": "2026-10-24T06:59:55.000Z", "hops": [{"target": "openai/gpt-5", "outcome": "failed", "status": 429}, {"target": "deepseek/deepseek-chat", "outcome": "ok", "status": 200}]},
+            {"id": "096e1f033d1a5810", "source": "tokenledger", "agent": "codex", "via": "gpt-5", "phase": "failed", "at": "2026-10-24T06:59:50.000Z", "hops": [{"target": "openai/gpt-5", "outcome": "failed", "status": 429}]},
+            {"id": "409fa203ef727c2b", "source": "tokenledger", "agent": "Agent", "via": "group/coding", "phase": "failed", "at": "2026-10-24T06:59:40.000Z", "hops": [{"target": "openai/gpt-5", "outcome": "skipped"}, {"target": "deepseek/deepseek-chat", "outcome": "rejected", "status": 400}]},
+            {"id": "b15d571b9a5130a4", "source": "external", "agent": "Agent", "via": "gpt-5", "phase": "done", "at": "2026-10-24T06:58:00.000Z", "hops": [{"target": "openai/gpt-5", "outcome": "ok"}]}
+          ]
+        }
+      }
+    ]
+  }
+}

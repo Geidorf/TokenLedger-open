@@ -2,12 +2,13 @@
 
 本文件是**唯一权威清单**：应用往磁盘写了哪些文件、每个文件归哪个模块所有、是不是跨进程敏感。
 新增或删除一个 `const X_FILE: &str = "..."` 必须同步改这里——
-`npm run check:architecture` 的第 8 条判据会比对代码与本节清单，漏改即失败。
+`npm run check:architecture` 会比对代码与本节清单，漏改即失败。
 
 ## 写入规则（所有文件共用）
 
 1. **只经 `crate::private_app_data` 读写**：路径限定在应用数据目录下，拒绝符号链接与硬链接，
-   有字节上限，写入是「临时文件 + 原子替换」。**不要直接 `fs::write` 一个状态文件。**
+   有字节上限，写入是「唯一名字的临时文件 + 原子替换」。含密钥或私人数据的用
+   `write_private_app_data_file`（`0600`），普通状态用 `write_atomic`。**不要直接 `fs::write` 一个状态文件。**
 2. **JSON 状态用 `crate::private_state`**：读不出来就用默认值（状态文件只用来避免重复提醒，
    绝不能因为读失败而让主流程失败），写不进去只记一条警告。
 3. **可能被多个进程/多个窗口同时写的文件必须配一把跨进程锁**：用
@@ -26,25 +27,25 @@
 | `alert_webhook_state.json` | `src-tauri\src\alert_webhook\mod.rs` | 告警 Webhook 的发送状态（限流与去重） |  |
 | `budget_alert_state.json` | `src-tauri\src\budget.rs` | 预算告警的已触发记录与发送时间戳 |  |
 | `budget_settings.json` | `src-tauri\src\budget.rs` | 预算规则与通知开关 |  |
-| `cloud-sync-v1.json` | `src-tauri\src\commands\gateway_cloud.rs` | 网关云同步的本地状态 |  |
-| `tokenledger_gateway_requests.csv` | `src-tauri\src\commands\gateway_request_log.rs` | 网关请求日志的导出文件（用户触发） |  |
-| `external-ledger-import-v1.json` | `src-tauri\src\commands\external_ledger_import.rs` | 外部账本导入的元信息 |  |
-| `external-ledger-usage-v1.jsonl` | `src-tauri\src\commands\external_ledger_import.rs` | 外部账本导入后的本机记录 |  |
-| `magpie-import-v1.json` | `src-tauri\src\commands\external_ledger_import.rs` | 旧版导入元信息，读到后改名为新文件 | 一次性迁移 |
-| `magpie-usage-v1.jsonl` | `src-tauri\src\commands\external_ledger_import.rs` | 旧版导入记录，读到后改名为新文件 | 一次性迁移 |
-| `usage.jsonl` | `src-tauri\src\commands\external_ledger_import.rs` | 被导入的源账本（只读） |  |
-| `cloud_config.json` | `src-tauri\src\commands\mod.rs` | 云端账户配置（不含令牌） |  |
-| `cloud_session_gate.json` | `src-tauri\src\commands\mod.rs` | 云端会话闸门（读云端前的授权状态） |  |
-| `cloud_session_gate.lock.sqlite3` | `src-tauri\src\commands\mod.rs` | 云端会话闸门的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
-| `cloud_session_keyring_failure.json` | `src-tauri\src\commands\mod.rs` | 钥匙串读取失败标记（存在即抑制后台读取） |  |
-| `prices.json` | `src-tauri\src\commands\mod.rs` | 用户覆盖的模型价目 |  |
-| `prices.migration-notice.json` | `src-tauri\src\commands\mod.rs` | 价目迁移提示的已读标记 |  |
-| `prices.overrides-state.json` | `src-tauri\src\commands\mod.rs` | 价目覆盖的校验状态 |  |
-| `peer-shared-v1.json` | `src-tauri\src\commands\peer_shared.rs` | 点对点共享的配置 |  |
-| `peer-shared-v1.jsonl` | `src-tauri\src\commands\peer_shared.rs` | 点对点共享同步的记录 |  |
-| `prices.feed-state.json` | `src-tauri\src\commands\price_feed.rs` | 价目订阅源的抓取状态 |  |
-| `prices.feed.json` | `src-tauri\src\commands\price_feed.rs` | 价目订阅源的缓存 |  |
-| `prices.repricing-intent-v1.json` | `src-tauri\src\commands\price_repricing.rs` | 重新计价的进行中意图 |  |
+| `cloud-sync-v1.json` | `src-tauri\src\cloud_sync\gateway_cloud.rs` | 网关云同步的本地状态 |  |
+| `tokenledger_gateway_requests.csv` | `src-tauri\src\gateway_request_log.rs` | 网关请求日志的导出文件（用户触发） |  |
+| `external-ledger-import-v1.json` | `src-tauri\src\usage\external_ledger_import.rs` | 外部账本导入的元信息 |  |
+| `external-ledger-usage-v1.jsonl` | `src-tauri\src\usage\external_ledger_import.rs` | 外部账本导入后的本机记录 |  |
+| `magpie-import-v1.json` | `src-tauri\src\usage\external_ledger_import.rs` | 旧版导入元信息，读到后改名为新文件 | 一次性迁移 |
+| `magpie-usage-v1.jsonl` | `src-tauri\src\usage\external_ledger_import.rs` | 旧版导入记录，读到后改名为新文件 | 一次性迁移 |
+| `usage.jsonl` | `src-tauri\src\peer_wire.rs` | 被导入的源账本（只读） |  |
+| `cloud_config.json` | `src-tauri\src\cloud_session\store.rs` | 云端账户配置（不含令牌） |  |
+| `cloud_session_gate.json` | `src-tauri\src\cloud_session\gate.rs` | 云端会话闸门（读云端前的授权状态） |  |
+| `cloud_session_gate.lock.sqlite3` | `src-tauri\src\cloud_session\gate.rs` | 云端会话闸门的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `cloud_session_keyring_failure.json` | `src-tauri\src\cloud_session\gate.rs` | 钥匙串读取失败标记（存在即抑制后台读取） |  |
+| `prices.json` | `src-tauri\src\pricing\overrides.rs` | 用户覆盖的模型价目 |  |
+| `prices.migration-notice.json` | `src-tauri\src\pricing\overrides.rs` | 价目迁移提示的已读标记 |  |
+| `prices.overrides-state.json` | `src-tauri\src\pricing\overrides.rs` | 价目覆盖的校验状态 |  |
+| `peer-shared-v1.json` | `src-tauri\src\usage\peer_shared.rs` | 点对点共享的配置 |  |
+| `peer-shared-v1.jsonl` | `src-tauri\src\usage\peer_shared.rs` | 点对点共享同步的记录 |  |
+| `prices.feed-state.json` | `src-tauri\src\pricing\feed.rs` | 价目订阅源的抓取状态 |  |
+| `prices.feed.json` | `src-tauri\src\pricing\feed.rs` | 价目订阅源的缓存 |  |
+| `prices.repricing-intent-v1.json` | `src-tauri\src\pricing\repricing.rs` | 重新计价的进行中意图 |  |
 | `app_settings.json` | `src-tauri\src\settings.rs` | 应用设置（唯一权威，云端账户不含令牌） |  |
 | `app_settings.lock.sqlite3` | `src-tauri\src\settings.rs` | 设置文件的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
 | `device-id` | `src-tauri\src\device_identity.rs` | 本机稳定标识（跨重装保留） |  |
@@ -65,12 +66,12 @@
 | `usage-computer.json` | `src-tauri\src\peer_wire.rs` | 跨设备推送来的用量快照 |  |
 | `period_report_settings.json` | `src-tauri\src\period_report.rs` | 周期报告的订阅设置 |  |
 | `period_report_state.json` | `src-tauri\src\period_report.rs` | 周期报告的发送状态 |  |
-| `quota_local_state.lock.sqlite3` | `src-tauri\src\quota_sync\mod.rs` | 本机停止标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
-| `quota_local_stop_v1.json` | `src-tauri\src\quota_sync\mod.rs` | 本机已停止同步的标记（崩溃后仍需挡住重启） |  |
-| `quota_remote_cache_v2.json` | `src-tauri\src\quota_sync\mod.rs` | 云端额度快照的本地镜像 |  |
-| `quota_remote_clear_pending_v1.json` | `src-tauri\src\quota_sync\mod.rs` | 云端清除待办（25h TTL + intent id） |  |
-| `quota_remote_clear_pending_v1.lock.sqlite3` | `src-tauri\src\quota_sync\mod.rs` | 云端清除待办的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
-| `quota_sync_binding_v2.json` | `src-tauri\src\quota_sync\mod.rs` | 本机与云端 epoch/revision 的绑定 |  |
+| `quota_local_state.lock.sqlite3` | `src-tauri\src\quota_sync_state\local_state.rs` | 本机停止标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `quota_local_stop_v1.json` | `src-tauri\src\quota_sync_state\local_state.rs` | 本机已停止同步的标记（崩溃后仍需挡住重启） |  |
+| `quota_remote_cache_v2.json` | `src-tauri\src\quota_sync_state\persistence.rs` | 云端额度快照的本地镜像 |  |
+| `quota_remote_clear_pending_v1.json` | `src-tauri\src\quota_sync_state\local_state.rs` | 上次云端清除没做完的标记（25h TTL + intent id） | 只写只删：重启后不会据此续做，见 `backlog.md` |
+| `quota_remote_clear_pending_v1.lock.sqlite3` | `src-tauri\src\quota_sync_state\local_state.rs` | 云端清除标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `quota_sync_binding_v2.json` | `src-tauri\src\quota_sync_state\persistence.rs` | 本机与云端 epoch/revision 的绑定 |  |
 | `quota_alert_settings.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的阈值与开关 |  |
 | `quota_alert_state.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的已发送记录 |  |
 | `quota_experimental_plans_v1.json` | `src-tauri\src\quota\balance\experimental.rs` | 实验性套餐来源的开关与风险确认 |  |
@@ -82,11 +83,9 @@
 | `quota_lkg_antigravity.json` | `src-tauri\src\quota\mod.rs` | Antigravity 额度的最后一次好观测 |  |
 | `quota_lkg_claude.json` | `src-tauri\src\quota\mod.rs` | Claude 额度的最后一次好观测 |  |
 | `quota_lkg_codex.json` | `src-tauri\src\quota\mod.rs` | Codex 额度的最后一次好观测 |  |
-| `app_settings.json` | `src-tauri\src\settings.rs` | 应用设置（唯一权威，云端账户不含令牌） |  |
-| `app_settings.lock.sqlite3` | `src-tauri\src\settings.rs` | 设置文件的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
 | `usage_anomaly_alert_state.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的已发送记录 |  |
 | `usage_anomaly_settings.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的阈值与开关 |  |
-| `usage-dimensions-publish-v1.json` | `src-tauri\src\usage_dimensions_publish.rs` | 用量维度发布的本地状态 |  |
+| `usage-dimensions-publish-v1.json` | `src-tauri\src\usage_dimensions_publish\mod.rs` | 用量维度发布的本地状态 |  |
 
 ## 机器校验的清单
 
@@ -167,11 +166,14 @@
 | `tokenledger_mobile_session` | `SessionStore` | 加密会话（`session_iv` / `session_payload` / `session_generation`）与解密失败标记 | **要求重新登录** |
 | `tokenledger_dashboard_cache` | `DashboardCache` | 每个查询键一份加密快照（`snapshot_<sha256>`），最多 24 份 | 只是下次要重新拉取 |
 | `tokenledger_quota_cache` | `QuotaCache` | 额度快照（`snapshot_*`）与删除墓碑（`tombstone_*`） | 只是下次要重新拉取 |
-| `tokenledger_display` / `tokenledger_appearance` | 显示偏好 | 主题、指标模式、外观 | 回到默认值 |
-| `tokenledger_budget_alerts` | 预算提醒 | 已提醒过的水位 | 可能重复提醒一次 |
-| `tokenledger_onboarding` / `tokenledger_privacy` | 引导与隐私 | 引导进度、隐私同意 | 重新走一遍引导 |
-| `tokenledger_quick_tile` | 快捷磁贴 | 磁贴上次的选择 | 回到默认 |
-| `tokenledger_widget_config` / `tokenledger_widget_writer` / `tokenledger_widget_routing` / `tokenledger_widget_routing_live` | 小组件 | 小组件配置、写入者状态、路由快照 | 小组件显示占位 |
+| `tokenledger_display` | `MainActivity` | 待机页模式、指标口径等显示偏好 | 回到默认值 |
+| `tokenledger_appearance` | `AppearanceStore`（唯一读写处） | 外观；主应用与小组件配置页共用 | 回到默认外观，墨水屏设备仍是墨水屏外观 |
+| `tokenledger_daily_quote` | `DailyQuoteRepository` | 当天那句引文 | 重新取一句 |
+| `tokenledger_budget_alerts` | `budget/BudgetAlerts` | 已提醒过的水位 | 可能重复提醒一次 |
+| `tokenledger_onboarding` | `ui/onboarding/V2OnboardingStore` | 引导进度 | 重新走一遍引导 |
+| `tokenledger_privacy` | `PrivacyStore` | 隐藏费用与币种选择，主应用与小组件共用 | 回到默认值 |
+| `tokenledger_quick_tile` | `widget/QuickTileStore` | 磁贴上次的选择 | 回到默认 |
+| `tokenledger_widget_config` / `tokenledger_widget_writer` / `tokenledger_widget_routing` / `tokenledger_widget_routing_live` | 依次为 `widget/` 的 `WidgetConfigStore`、`WidgetRefreshWriter`、`WidgetRoutingStore`、`RoutingLiveWidgetRefresh` | 小组件配置、写入者状态、路由快照 | 小组件显示占位 |
 
 **加密与钥匙**：`AesGcmPreferenceCipher` 用 Android Keystore 里的密钥加密落盘内容，别名
 `tokenledger_dashboard_cache_key` 与 `tokenledger_quota_cache_key`；`SessionStore` 用同一套算法但
@@ -179,5 +181,5 @@
 解不开**——改别名等于清空那份缓存（会话则等于强制重新登录）。
 
 **一条机器约束**：`Cipher.getInstance` 在安卓 main 源集里只允许出现在 `AesGcmPreferenceCipher.kt`
-与 `SessionStore.kt`（第 22 条判据）。
+与 `SessionStore.kt`（由 `check-architecture` 核对）。
 

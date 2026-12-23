@@ -9,6 +9,7 @@
 //! 预览、应用与快照（`mod.rs`）只消费这里产出的 `Bundle`，不关心它是怎么来的。
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Local, Utc};
@@ -16,20 +17,18 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::io::Read;
-
-use crate::app_paths::AppContext;
-use crate::budget::BudgetSettings;
-use crate::gateway::accounting;
-use crate::gateway::{Gateway, LedgerRecord, ProviderRecord, RoutingGroup};
-use crate::peer_sync::backup as seal;
-use crate::quota::alerts::{self, QuotaAlertSettings};
-use crate::{budget, db, settings};
 
 use super::{
     CUMULATIVE_TABLE, EXTENSION, FORMAT, KIND, LEDGER_TABLE, MAX_PASSPHRASE_BYTES, MAX_PLAIN_BYTES,
     MAX_SEALED_BYTES, MIN_PASSPHRASE_CHARS, SCHEMA, SNAPSHOT_DIR,
 };
+use crate::app_paths::AppContext;
+use crate::budget::BudgetSettings;
+use crate::gateway::{accounting, Gateway, LedgerRecord, ProviderRecord, RoutingGroup};
+use crate::peer_sync::backup as seal;
+use crate::quota::alerts;
+use crate::quota::alerts::QuotaAlertSettings;
+use crate::{budget, db, settings};
 
 /// The scanned ledger as columns and rows, so a newer schema's extra columns
 /// travel along and an older build simply leaves them out.
@@ -163,7 +162,7 @@ pub(super) fn read_ledger(db_path: &Path) -> Result<(LedgerTable, LedgerTable), 
 
 /// Everything a backup of this computer holds right now.
 pub fn collect(app: &AppContext, gateway: &Gateway) -> Result<Bundle, String> {
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     let settings = settings::load_settings_result(app)?;
     let (ledger, scan_cumulative) = read_ledger(&db_path)?;
     Ok(Bundle {
@@ -171,7 +170,7 @@ pub fn collect(app: &AppContext, gateway: &Gateway) -> Result<Bundle, String> {
         schema: SCHEMA,
         created: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         app_version: env!("CARGO_PKG_VERSION").to_string(),
-        machine: crate::commands::local_machine_id(app),
+        machine: crate::device_identity::local_machine_id(app),
         ledger,
         scan_cumulative,
         gateway_requests: accounting::read_all(gateway.dir())?,
@@ -191,7 +190,7 @@ pub fn collect(app: &AppContext, gateway: &Gateway) -> Result<Bundle, String> {
             .map(|view| view.record)
             .collect(),
         routing_groups: gateway.list_routing_groups(),
-        price_overrides: Some(crate::commands::price_overrides_for_backup(app)),
+        price_overrides: Some(crate::pricing::price_overrides_for_backup(app)),
         quota_alerts: Some(alerts::load_settings(app.app_data_dir())),
     })
 }
@@ -283,47 +282,10 @@ pub(crate) fn read_sealed(path: &Path) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|error| format!("读取备份文件失败：{error}"))
 }
 
-pub(super) static TMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// Writes `bytes` next to `path` and renames it into place, owner-only. The
-/// temporary file is new and uniquely named: in a folder others can write
-/// to, a path planted beforehand (say a symlink) is never opened.
+/// Writes `bytes` next to `path` and renames it into place, owner-only.
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    use std::io::Write;
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let mut opened = None;
-    for _ in 0..64 {
-        let tmp = dir.join(format!(
-            ".{name}.tmp.{}.{}",
-            std::process::id(),
-            TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        ));
-        match crate::private_app_data::create_private_temp_file(&tmp) {
-            Ok(file) => {
-                opened = Some((tmp, file));
-                break;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(format!("写入备份文件失败：{error}")),
-        }
-    }
-    let (tmp, mut file) =
-        opened.ok_or_else(|| "写入备份文件失败：临时文件名都被占用。".to_string())?;
-    let result = file
-        .write_all(bytes)
-        .and_then(|_| file.sync_all())
-        .and_then(|_| {
-            drop(file);
-            fs::rename(&tmp, path)
-        });
-    if result.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    result.map_err(|error| format!("写入备份文件失败：{error}"))
+    crate::private_app_data::write_atomic_private(path, bytes)
+        .map_err(|error| format!("写入备份文件失败：{error}"))
 }
 
 /// Where backups go unless the user picks a folder.

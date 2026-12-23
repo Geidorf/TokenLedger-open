@@ -1,0 +1,11 @@
+name: Install pinned Supabase CLI
+description: 安装 scripts/supabase-project.mjs 里固定的 Supabase CLI 版本；调用前必须已 checkout 并装好 Node。
+runs:
+  using: composite
+  steps:
+    - id: pin
+      shell: bash
+      run: node -e "import('./scripts/supabase-project.mjs').then((m) => console.log('version=' + m.SUPABASE_CLI_VERSION))" >> "$GITHUB_OUTPUT"
+    - uses: supabase/setup-cli@v1
+      with:
+        version: ${{ steps.pin.outputs.version }}

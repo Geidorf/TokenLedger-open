@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { ArrowDown, ArrowUp, Pencil, Plus, Split, Trash2 } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
+import { useBusyAction } from '../../hooks/useBusyAction';
+import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteRoutingGroup, listProviders, listRoutingGroups, recentRouteDecisions, routingCooldowns, upsertRoutingGroup } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
@@ -211,7 +213,7 @@ function GroupCard({ group, busy, cooling, health, onEdit, onToggle, onDelete }:
         <span className="mw-flex" />
         <button type="button" className="mw-icon-btn" aria-label={t('routing.card.edit', { name: group.name })} onClick={onEdit}><Pencil className="h-3.5 w-3.5" /></button>
         <button type="button" className="mw-icon-btn" aria-label={t('routing.card.delete', { name: group.name })} disabled={busy} onClick={onDelete}><Trash2 className="h-3.5 w-3.5" /></button>
-        <button type="button" role="switch" aria-checked={group.enabled} aria-label={t('routing.card.enable', { name: group.name })} disabled={busy} className={`mw-switch ${group.enabled ? 'is-on' : ''}`} onClick={onToggle}><span /></button>
+        <button type="button" role="switch" aria-checked={group.enabled} aria-label={t('routing.card.enable', { name: group.name })} disabled={busy} className="sf-switch" onClick={onToggle} />
       </div>
       <ol className="mw-members">
         {group.members.map((member, index) => (
@@ -309,7 +311,8 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
   const [decisions, setDecisions] = useState<RouteDecision[]>([]);
   const [cooling, setCooling] = useState<CoolingMember[]>([]);
   const [loadError, setLoadError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy: busyAction, run } = useBusyAction<'save' | 'delete'>({ onError: (message) => onNotify('error', message) });
+  const busy = busyAction !== null;
   const [editing, setEditing] = useState<{ group: RoutingGroup; isNew: boolean } | null>(null);
   // Labels here read the current language directly; subscribing re-renders the page when it changes.
   const lang = useLang();
@@ -328,46 +331,29 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
   }, []);
   useEffect(() => { void load(); }, [load]);
   // Members start and stop cooling without any page action, so keep polling
-  // (faster while some are shown) and skip ticks while the window is hidden.
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
-      routingCooldowns().then(setCooling).catch(() => undefined);
-    }, cooling.length > 0 ? 10_000 : 30_000);
-    return () => window.clearInterval(timer);
-  }, [cooling.length]);
+  // (faster while some are shown), but only while the window is visible.
+  useVisiblePoll(() => {
+    routingCooldowns().then(setCooling).catch(() => undefined);
+  }, { intervalMs: cooling.length > 0 ? 10_000 : 30_000 });
   const health = useProviderHealth();
   const coolingByMember = useMemo(() => new Map(cooling.map((item) => [item.member, item])), [cooling]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `lang` re-derives the translated section labels
   const options = useMemo(() => modelOptions(providers, groups ?? []), [providers, groups, lang]);
 
-  const save = async (group: RoutingGroup, success: string) => {
-    setBusy(true);
-    try {
-      setGroups(await upsertRoutingGroup(group));
-      onNotify('success', success);
-      return true;
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const save = async (group: RoutingGroup, success: string) => (await run('save', async () => {
+    setGroups(await upsertRoutingGroup(group));
+    onNotify('success', success);
+    return true;
+  })) === true;
 
   const remove = async (group: RoutingGroup) => {
     const confirmed = await onConfirm({ title: t('routing.delete.title', { name: group.name }), description: t('routing.delete.description', { id: group.id }), confirmLabel: t('routing.delete.confirm'), tone: 'danger' });
     if (!confirmed) return;
-    setBusy(true);
-    try {
+    await run('delete', async () => {
       setGroups(await deleteRoutingGroup(group.id));
       onNotify('success', t('routing.toast.deleted', { name: group.name }));
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const createNew = () => setEditing({
@@ -442,5 +428,3 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
     </div>
   );
 }
-
-export default RoutingPage;

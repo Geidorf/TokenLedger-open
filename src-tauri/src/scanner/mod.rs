@@ -1,4 +1,5 @@
 pub mod antigravity;
+pub(crate) mod catalog;
 pub mod checkpoints;
 pub mod cindy;
 pub mod claude;
@@ -27,9 +28,7 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 
-pub use helpers::clean_model_name;
-pub(crate) use reasonix::reasonix_root_session_id;
 pub use runner::detect_local_agents;
 pub(crate) use runner::model_discovery_key;
 pub use runner::run_scan_singleflight;
-pub use types::{DetectedScanAgent, ScanOptions};
+pub use types::{DetectedScanAgent, ScanOptions, ScanOutcome};

@@ -13,8 +13,6 @@ export const SHARE_METRIC_ICON_ASSETS = [
   { key: 'piggy-bank', url: new URL('../assets/share-icons/piggy-bank.svg', import.meta.url).href },
 ] as const;
 
-export const SHARE_BACKGROUND_ASSETS = [{ key: 'liquid-archive', url: liquidArchiveBackgroundUrl }] as const;
-
 
 export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1920;
@@ -169,10 +167,6 @@ export const SHARE_TYPOGRAPHY = {
   },
 } satisfies Record<ShareLayoutKey, Record<string, ShareTextRole>>;
 
-export const SHARE_HERO_RENDERING = {
-  scorecard: 'uniform-fit', journal: 'uniform-fit', achievement: 'uniform-fit', receipt: 'uniform-fit', signal: 'uniform-fit',
-} as const satisfies Record<ShareLayoutKey, 'uniform-fit' | 'fit-height-compress-x'>;
-
 export const SHARE_FOOTER_ANCHORS = {
   scorecard: { brand: [158, 1830, 234, 39], iconX: 78, dividerY: 1796, metaTop: 1838, centered: false },
   journal: { brand: [147, 1816, 290, 49], iconX: 78, dividerY: 1780, metaTop: 1825, centered: false },
@@ -182,13 +176,6 @@ export const SHARE_FOOTER_ANCHORS = {
 } as const satisfies Record<ShareLayoutKey, { brand: ShareVisualBox; iconX: number; dividerY: number; metaTop: number; centered: boolean }>;
 
 export type ShareVisualBox = readonly [x: number, y: number, width: number, height: number];
-export const SHARE_TEXT_BOXES = {
-  scorecard: { title: [52, 280, 680, 328], period: [58, 132, 420, 50], hero: [48, 684, 870, 330], heroLabel: [56, 1000, 580, 82] },
-  journal: { title: [48, 218, 790, 118], period: [54, 128, 440, 46], heroLeft: [36, 660, 510, 180], heroRight: [660, 690, 380, 152], insight: [350, 1050, 610, 268] },
-  achievement: { title: [170, 148, 740, 76], stackFirst: [278, 300, 524, 238], stackSecond: [360, 548, 360, 62], giantDay: [278, 300, 524, 238], functionalDay: [360, 548, 360, 62], token: [68, 1408, 430, 142] },
-  receipt: { title: [90, 225, 900, 132], hero: [120, 500, 840, 340], rows: [106, 1518, 868, 240] },
-  signal: { title: [66, 140, 790, 118], period: [650, 50, 360, 46], hero: [54, 368, 974, 250] },
-} satisfies Record<ShareLayoutKey, Record<string, ShareVisualBox>>;
 
 // 字体预热用的**样本字串**：它们不是界面文案，而是「拿这几个字形去触发字体加载并量宽度」的标定物。
 // 所以刻意写死具体字形（含中英混排），不跟界面语言走——换成英文样本就量不到中文宽度了。

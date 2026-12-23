@@ -3,6 +3,7 @@ package com.jeidorf.tokenledger.mobile.ui.me
 import android.content.res.Resources
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.dashboardErrorText
+import com.jeidorf.tokenledger.mobile.ui.onboarding.V2WallpaperState
 
 // 「我的」页展示模型 → 文案（ADR-ARCH-251）。模型层只回答「哪一种」，措辞全在这里。
 
@@ -43,19 +44,19 @@ internal fun V2MeSyncState.render(res: Resources): String = when (this) {
     is V2MeSyncState.Synced -> res.getString(R.string.me_sync_synced, ago.render(res))
 }
 
-internal fun V2MeWallpaperState.meta(res: Resources): String = res.getString(
+internal fun V2WallpaperState.meta(res: Resources): String = res.getString(
     when (this) {
-        V2MeWallpaperState.Unavailable -> R.string.me_wallpaper_meta_unavailable
-        V2MeWallpaperState.Available -> R.string.me_wallpaper_meta_available
-        V2MeWallpaperState.Active -> R.string.me_wallpaper_meta_active
+        V2WallpaperState.Unavailable -> R.string.me_wallpaper_meta_unavailable
+        V2WallpaperState.Available -> R.string.me_wallpaper_meta_available
+        V2WallpaperState.Active -> R.string.me_wallpaper_meta_active
     }
 )
 
-internal fun V2MeWallpaperState.value(res: Resources): String = res.getString(
+internal fun V2WallpaperState.value(res: Resources): String = res.getString(
     when (this) {
-        V2MeWallpaperState.Unavailable -> R.string.me_wallpaper_value_preparing
-        V2MeWallpaperState.Available -> R.string.me_wallpaper_value_setup
-        V2MeWallpaperState.Active -> R.string.me_wallpaper_value_on
+        V2WallpaperState.Unavailable -> R.string.me_wallpaper_value_preparing
+        V2WallpaperState.Available -> R.string.me_wallpaper_value_setup
+        V2WallpaperState.Active -> R.string.me_wallpaper_value_on
     }
 )
 

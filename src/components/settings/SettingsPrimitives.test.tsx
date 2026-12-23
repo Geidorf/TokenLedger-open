@@ -47,6 +47,24 @@ describe('SettingsToggleRow', () => {
     fireEvent.click(toggle);
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('空闲时用可见标签命名、关联说明并如实报告开关状态', () => {
+    const onChange = vi.fn();
+    const row = (checked: boolean, hint?: string) => (
+      <SettingsToggleRow label="开机自动启动" hint={hint} icon={Power} checked={checked} onChange={onChange} />
+    );
+    const view = render(row(false, '保存到当前设备'));
+    const toggle = screen.getByRole('switch', { name: '开机自动启动' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(toggle).toHaveAccessibleDescription('保存到当前设备');
+    expect(toggle).not.toHaveAttribute('aria-busy');
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+
+    view.rerender(row(true));
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(toggle).not.toHaveAttribute('aria-describedby');
+  });
 });
 
 function InlineDeleteHarness({

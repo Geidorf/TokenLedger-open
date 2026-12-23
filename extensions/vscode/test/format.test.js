@@ -2,13 +2,11 @@
 
 // 与看板、托盘共用的黄金用例：插件写出的 Token 与费用必须与它们逐字相同。
 const assert = require('node:assert/strict');
-const path = require('node:path');
 const test = require('node:test');
 const { formatEstimatedUsd, formatPercent, formatResetsAt, formatTokens } = require('../src/format');
 
-const fixtures = path.resolve(__dirname, '..', '..', '..', 'fixtures');
-const tokenCases = require(path.join(fixtures, 'token-format-v1', 'cases.json')).cases;
-const usdCases = require(path.join(fixtures, 'estimated-usd-format-v1', 'cases.json')).cases;
+const tokenCases = require('../../../fixtures/token-format-v1/cases.json').cases;
+const usdCases = require('../../../fixtures/estimated-usd-format-v1/cases.json').cases;
 
 test('Token 缩写与 fixtures/token-format-v1 逐字一致', () => {
   for (const { input, expected } of tokenCases) {

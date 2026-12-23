@@ -48,7 +48,7 @@ Rust 内 `peer_live::read_snapshot(port)` 返回与命令相同的快照，供�
 
 ## 4. 前端
 
-`src/hooks/usePeerLive.ts` 按至少 1 秒的间隔轮询，页面隐藏时暂停，`enabled = false` 时不发请求。停用或换端口时清空旧快照；读取出错时保留上次快照并返回 `stale = true`，调用方不要把它当作当前状态。
+`src/features/gateway/useRoutingLive.ts` 是唯一的轮询者，默认每 1.5 秒读一次，页面隐藏时暂停，`enabled = false` 时不发请求。读取失败时不沿用旧快照，把来源标成 `reachable = false`，避免把旧状态当作当前状态播放。
 
 ## 5. 后续
 
@@ -61,3 +61,4 @@ Rust 内 `peer_live::read_snapshot(port)` 返回与命令相同的快照，供�
 - 2026-10-23：v1，本机快照命令与前端轮询 hook。
 - 2026-10-23：加入 `recent`（最近完成的路由与回退尝试）和可复用的 `read_snapshot`。
 - 2026-10-23：长路由保留最终结果并加 `omitted`；实时接口响应最多读 1 MB；hook 在停用或换端口时清空旧快照，读取出错时保留上次快照并返回 `stale = true`。
+- 2026-12-23：前端轮询只剩 `useRoutingLive`；读取失败改为标记来源不可达，不再返回 `stale`。命令与快照字段不变。

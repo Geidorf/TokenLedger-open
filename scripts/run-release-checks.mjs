@@ -1,63 +1,13 @@
-import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { changedTrackedFiles, snapshot } from './tracked-files.mjs';
+// 发布门禁：`run-checks.mjs` 的同一份清单，加上只有发布前才跑的步骤。
+// 本机可跳过的 Supabase 回归换成必须有容器的严格版本，所以不取 supabase 分组。
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-const git = process.platform === 'win32' ? 'git.exe' : 'git';
-const androidFixtureEnv = {
-  ...process.env,
-  TOKENLEDGER_SUPABASE_URL: 'https://ci-fixture.supabase.co',
-  TOKENLEDGER_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_ci_fixture',
-};
-const strictClippyEnv = {
-  ...process.env,
-  // objc 0.2 expands a legacy cfg(feature = "cargo-clippy") in the destination
-  // crate. Declare that dependency-owned value while keeping every warning at
-  // deny level.
-  RUSTFLAGS: [
-    process.env.RUSTFLAGS,
-    '--check-cfg=cfg(feature,values("cargo-clippy"))',
-  ].filter(Boolean).join(' '),
-};
+import { checksInGroups, runChecks } from './run-checks.mjs';
 
-const checks = [
-  ['collaboration documents', process.execPath, ['scripts/check-docs.mjs']],
-  ['tracked path length', npm, ['run', 'check:paths']],
-  ['tracked path length tests', npm, ['run', 'test:paths']],
-  ['version consistency', npm, ['run', 'version:check']],
-  ['generated brand assets', npm, ['run', 'icons:check']],
-  ['brand generator tests', npm, ['run', 'test:icons']],
-  ['Android widget preview assets', npm, ['run', 'check:android:widget-previews']],
-  ['TypeScript', npm, ['run', 'typecheck']],
-  ['ESLint (react-hooks)', npm, ['run', 'lint']],
-  ['frontend contracts', npm, ['run', 'test:frontend']],
-  ['frontend unit tests', npm, ['run', 'test:unit']],
-  ['frontend unit tests in Pacific/Kiritimati', npm, ['run', 'test:unit'], { ...process.env, TZ: 'Pacific/Kiritimati' }],
-  ['frontend contracts in Asia/Kathmandu', npm, ['run', 'test:frontend'], { ...process.env, TZ: 'Asia/Kathmandu' }],
-  ['frontend production build', npm, ['run', 'build:web']],
-  ['chart bundle budget', process.execPath, ['scripts/check-bundle-budget.mjs']],
-  ['scan scale gate', process.execPath, ['scripts/run-scan-scale-gate.mjs']],
-  ['release manifest tests', process.execPath, ['--test', 'scripts/release-manifest.test.mjs']],
-  [
-    'release trust and parser tests',
-    npm,
-    ['run', 'test:release-security'],
-  ],
-  ['Rust formatting', 'cargo', ['fmt', '--manifest-path', 'src-tauri/Cargo.toml', '--check']],
-  [
-    'Rust clippy with warnings denied',
-    'cargo',
-    ['clippy', '--manifest-path', 'src-tauri/Cargo.toml', '--all-targets', '--', '-D', 'warnings'],
-    strictClippyEnv,
-  ],
-  ['Rust tests', 'cargo', ['test', '--manifest-path', 'src-tauri/Cargo.toml', '--', '--test-threads=1']],
-  [
-    'Android unit, lint, screenshot, debug and unsigned R8 gates',
-    process.execPath,
-    [
+const releaseOnly = [
+  { label: 'scan scale gate', args: ['scripts/run-scan-scale-gate.mjs'] },
+  {
+    label: 'Android unit, lint, screenshot, debug and unsigned R8 gates',
+    args: [
       'scripts/run-android-gradle.mjs',
       'testDebugUnitTest',
       ':app:testSupabaseClientKeyPolicy',
@@ -66,46 +16,18 @@ const checks = [
       'assembleDebug',
       'assembleRelease',
     ],
-    androidFixtureEnv,
-  ],
-  ['Supabase empty-database, SQL, RLS, RPC and EXPLAIN gates', process.execPath, ['scripts/run-supabase-release-gate.mjs']],
-  ['unstaged whitespace errors', git, ['diff', '--check']],
-  ['staged whitespace errors', git, ['diff', '--cached', '--check']],
-];
+    env: {
+      TOKENLEDGER_SUPABASE_URL: 'https://ci-fixture.supabase.co',
+      TOKENLEDGER_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_ci_fixture',
+    },
+  },
+  {
+    label: 'Supabase empty-database, SQL, RLS, RPC and EXPLAIN gates',
+    args: ['scripts/run-supabase-release-gate.mjs'],
+  },
+].map((check) => ({ ...check, command: process.execPath }));
 
-const before = snapshot(root);
-let failure = null;
-
-for (const [label, command, args, env = process.env] of checks) {
-  console.log(`\n==> ${label}`);
-  const result = spawnSync(command, args, {
-    cwd: root,
-    env,
-    stdio: 'inherit',
-    shell: process.platform === 'win32' && command.endsWith('.cmd'),
-  });
-  if (result.error || result.status !== 0) {
-    failure = { label, result };
-    break;
-  }
-}
-
-const mutations = changedTrackedFiles(before, snapshot(root));
-if (mutations.length > 0) {
-  console.error('\nRelease checks modified tracked files:');
-  for (const file of mutations) {
-    console.error(`  - ${file}`);
-  }
-  process.exit(1);
-}
-
-if (failure) {
-  if (failure.result.error) {
-    console.error(`\n${failure.label} could not start: ${failure.result.error.message}`);
-  } else {
-    console.error(`\n${failure.label} failed with exit code ${failure.result.status}.`);
-  }
-  process.exit(failure.result.status || 1);
-}
-
-console.log('\nAll release checks passed; tracked files are unchanged.');
+process.exitCode = runChecks(
+  [...checksInGroups(['docs', 'web', 'rust']), ...releaseOnly, ...checksInGroups(['repo'])],
+  'Release checks',
+);

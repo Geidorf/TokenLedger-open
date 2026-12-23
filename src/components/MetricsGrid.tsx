@@ -322,5 +322,3 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
     </div>
   );
 }
-
-export default MetricsGrid;

@@ -236,5 +236,3 @@ export function PriceMigrationNotice() {
     </section>
   );
 }
-
-export default PriceMigrationNotice;

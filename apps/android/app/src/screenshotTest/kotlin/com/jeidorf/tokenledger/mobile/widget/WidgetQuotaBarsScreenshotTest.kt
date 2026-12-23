@@ -30,7 +30,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
-import com.jeidorf.tokenledger.mobile.widget.formatQuotaBarReset
 
 /**
  * 额度条（[WidgetMode.QuotaBars]）的主机视觉夹具：Glance 不能直接截图，这里用 Compose 按生产代码的

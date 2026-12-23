@@ -1,5 +1,5 @@
 import { escapeHtml } from './frontendContracts';
-import { formatEstimatedUsd, formatNum, formatTokens } from './format';
+import { formatEstimatedUsd, formatNum, formatTokens, isKnownCost } from './format';
 import { estimatedCostNote } from './costCopy';
 import { reportDocumentOpen } from './reportHtml';
 import { t } from '../i18n';
@@ -41,7 +41,7 @@ function percentText(value: number | null, digits = 1): string {
 }
 
 function costText(value: number | null, hideCosts: boolean): string {
-  if (value === null) return '不可得';
+  if (!isKnownCost(value)) return '不可得';
   return hideCosts ? '已隐藏' : formatEstimatedUsd(value);
 }
 

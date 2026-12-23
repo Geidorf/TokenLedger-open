@@ -7,13 +7,12 @@ interface EChartProps {
   className?: string;
   onEvents?: Record<string, (params: any) => void>;
   ariaLabel?: string;
-  runtime?: 'dashboard' | 'prototype';
 }
 
 // Thin ECharts wrapper. Sets the option on mount/update and resizes
 // on window resize. The caller (App.tsx) memoizes the `option` so we
 // only re-set when the data changes.
-export function EChart({ option, className = 'h-full w-full', onEvents, ariaLabel = t('ui.chartAria'), runtime = 'dashboard' }: EChartProps) {
+export function EChart({ option, className = 'h-full w-full', onEvents, ariaLabel = t('ui.chartAria') }: EChartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
   const boundEvents = useRef<Record<string, (params: any) => void> | null>(null);
@@ -53,10 +52,7 @@ export function EChart({ option, className = 'h-full w-full', onEvents, ariaLabe
     if (!ref.current) return;
     let cancelled = false;
 
-    const runtimeModule = runtime === 'prototype'
-      ? import('../echartsPrototypeRuntime')
-      : import('../echartsRuntime');
-    runtimeModule.then(({ init }) => {
+    import('../echartsRuntime').then(({ init }) => {
       if (cancelled || !ref.current) return;
       if (!chart.current) {
         chart.current = init(ref.current);
@@ -75,7 +71,7 @@ export function EChart({ option, className = 'h-full w-full', onEvents, ariaLabe
     return () => {
       cancelled = true;
     };
-  }, [option, runtime, scheduleResize, applyEvents]);
+  }, [option, scheduleResize, applyEvents]);
 
   useEffect(() => {
     onEventsRef.current = onEvents;
@@ -106,5 +102,3 @@ export function EChart({ option, className = 'h-full w-full', onEvents, ariaLabe
 
   return <div ref={ref} className={className} role="img" aria-label={ariaLabel} tabIndex={-1} />;
 }
-
-export default EChart;

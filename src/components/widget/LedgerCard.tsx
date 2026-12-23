@@ -215,7 +215,7 @@ function ComboLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
           {hidden > 0 && (
             <>
               {t('widgetCard.moreWindows', { count: hidden })}
-              <span className="sr-only">{`，${hiddenQuotaHint(hidden + 1)}`}</span>
+              <span className="sr-only">{t('widgetCard.separator')}{hiddenQuotaHint(hidden + 1)}</span>
             </>
           )}
         </p>

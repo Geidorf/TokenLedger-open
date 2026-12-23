@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AppSettings, StatsData } from '../types';
-import { parseStatsDataContract } from '../utils/contracts/statsQuery';
-import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
+import { beginRequest, invalidateRequest, isCurrentRequest, normalizeStatsQuery } from '../utils/contracts/statsQuery';
+import { readStats } from '../utils/readStats';
 import {
   DEFAULT_WIDGET_CONFIG,
   resolveWidgetTheme,
@@ -19,8 +19,8 @@ import { PanelCard, type PanelToggleTarget, type TrayPanelStatus } from './widge
 import { failedWidgetQuota, readWidgetQuota } from './widget/quotaRead';
 import { DesktopToolbar, TrayTopBar, type WidgetActions } from './widget/WidgetChrome';
 import { toExternalSnapshot, useRoutingLive } from '../features/gateway/useRoutingLive';
-import type { PeerLiveSnapshot } from '../hooks/usePeerLive';
-import type { RoutingFeed } from '../features/gateway/types';
+import { useNativeEvents } from '../hooks/useNativeEvents';
+import type { PeerLiveSnapshot, RoutingFeed } from '../features/gateway/types';
 import '../styles/widget.css';
 
 /**
@@ -66,7 +66,7 @@ function prefersLightScheme(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: light)').matches;
 }
 
-export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
+function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   const [mode] = useState<WidgetMode>(() => modeProp ?? readWidgetMode());
   const [config, setConfig] = useState<WidgetConfig>(() => ({ ...DEFAULT_WIDGET_CONFIG }));
   const [configReady, setConfigReady] = useState(false);
@@ -107,19 +107,8 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
           .then((response) => ({ failed: false as const, response }))
           .catch(() => ({ failed: true as const, response: null as unknown }))
         : null;
-      const statsResponse = await invoke<unknown>('get_cached_stats', {
-        scope: 'local',
-        range: nextRange,
-        deviceFilter: 'all_cloud',
-        timezone,
-        machines: [],
-        tools: [],
-        models: [],
-        search: null,
-        tokenMode: 'effective',
-      });
+      const stats = await readStats({ scope: 'local', query: normalizeStatsQuery({ range: nextRange, timezone }) }, 'ignore');
       if (!isCurrentRequest(generation, current)) return;
-      const stats = parseStatsDataContract(statsResponse);
       const loadedAt = new Date();
       lastLoadedAt.current = loadedAt.getTime();
       setSnapshot({ stats, range: nextRange, quota: null, loadedAt });
@@ -156,19 +145,8 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
 
   useEffect(() => {
     void loadConfig();
-    let disposed = false;
-    let dispose: (() => void) | undefined;
-    void listen('settings-updated', () => void loadConfig())
-      .then((unlisten) => {
-        if (disposed) unlisten();
-        else dispose = unlisten;
-      })
-      .catch(() => undefined);
-    return () => {
-      disposed = true;
-      dispose?.();
-    };
   }, [loadConfig]);
+  useNativeEvents(() => listen('settings-updated', () => void loadConfig()), [loadConfig]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -197,15 +175,9 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     void load(range);
   }, [configReady, load, range, needsQuota]);
 
+  useNativeEvents(() => listen('stats-updated', () => void load(rangeRef.current)), [load]);
+  useNativeEvents(() => listen('prices-updated', () => void load(rangeRef.current)), [load]);
   useEffect(() => {
-    let disposed = false;
-    const unlisteners: Array<() => void> = [];
-    for (const event of ['stats-updated', 'prices-updated']) {
-      void listen(event, () => void load(rangeRef.current)).then((unlisten) => {
-        if (disposed) unlisten();
-        else unlisteners.push(unlisten);
-      }).catch(() => undefined);
-    }
     const reconcile = () => {
       if (document.visibilityState !== 'visible') return;
       if (Date.now() - lastLoadedAt.current < VISIBLE_RECONCILE_MS) return;
@@ -215,9 +187,7 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     document.addEventListener('visibilitychange', reconcile);
     const clock = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => {
-      disposed = true;
       invalidateRequest(generation);
-      unlisteners.forEach((unlisten) => unlisten());
       window.clearInterval(timer);
       window.clearInterval(clock);
       document.removeEventListener('visibilitychange', reconcile);
@@ -235,23 +205,15 @@ export function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   useEffect(() => {
     if (!configReady || layout !== 'panel') return undefined;
     void loadPanelStatus();
-    let disposed = false;
-    let dispose: (() => void) | undefined;
-    void listen('settings-updated', () => void loadPanelStatus())
-      .then((unlisten) => {
-        if (disposed) unlisten();
-        else dispose = unlisten;
-      })
-      .catch(() => undefined);
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void loadPanelStatus();
     }, PANEL_STATUS_POLL_MS);
-    return () => {
-      disposed = true;
-      dispose?.();
-      window.clearInterval(timer);
-    };
+    return () => window.clearInterval(timer);
   }, [configReady, layout, loadPanelStatus]);
+  useNativeEvents(
+    () => (configReady && layout === 'panel' ? listen('settings-updated', () => void loadPanelStatus()) : undefined),
+    [configReady, layout, loadPanelStatus],
+  );
 
   const togglePanel = async (target: PanelToggleTarget, enabled: boolean) => {
     if (panelPending) return;

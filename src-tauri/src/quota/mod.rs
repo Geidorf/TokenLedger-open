@@ -14,10 +14,19 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 mod antigravity;
-use antigravity::{
-    antigravity_authorization_required, antigravity_envelope, antigravity_failure_user_message,
-    clear_antigravity_probe_cache,
+mod http;
+mod local_providers;
+mod provider_ids;
+#[cfg(test)]
+use antigravity::antigravity_authorization_required;
+use antigravity::{antigravity_envelope, antigravity_failure_user_message};
+pub(crate) use local_providers::{clear_disabled_provider_data, local_provider_enabled};
+use local_providers::{
+    enforce_current_authorization, local_provider, provider_envelopes, LocalQuotaSwitches,
+    ANTIGRAVITY, CLAUDE, LOCAL_PROVIDERS,
 };
+use provider_ids::config_id_from_provider_id;
+pub(crate) use provider_ids::is_balance_provider_id;
 
 pub(crate) const CODEX_PROVIDER_ID: &str = "openai-codex-local";
 pub(crate) const CLAUDE_PROVIDER_ID: &str = "anthropic-claude-consumer";
@@ -92,33 +101,17 @@ const DEFAULT_SCAN_LIMITS: ScanLimits = ScanLimits {
 };
 
 pub mod types;
-pub use types::*;
+pub use types::{
+    currency_fields_valid, valid_currency_code, QuotaAction, QuotaActionKind, QuotaCapability,
+    QuotaMode, QuotaProviderEnvelope, QuotaScope, QuotaSource, QuotaStatus, QuotaUnit,
+    QuotaWindowSnapshot, QuotaWindowStatus, BALANCE_REASON_CODES, QUOTA_KNOWN_UNITS,
+};
 pub mod alerts;
 pub mod balance;
 pub mod claude_setup;
 pub mod custom;
 pub mod detect;
-
-/// Return all first-release consumer quota providers.
-///
-/// The authorization gate is read only from the persisted Rust settings
-/// state. The IPC caller cannot bypass it with an invoke argument.
-#[tauri::command]
-pub async fn get_quota_providers(
-    app_state: tauri::State<'_, Arc<crate::app_paths::AppContext>>,
-) -> Result<Vec<QuotaProviderEnvelope>, String> {
-    Ok(get_quota_providers_impl(app_state.inner().as_ref()).await)
-}
-
-/// Retry quota reads after an explicit user action. Automatic refreshes use
-/// the non-retrying command so a locked system credential store cannot keep
-/// reopening authorization prompts.
-#[tauri::command]
-pub async fn retry_quota_providers(
-    app_state: tauri::State<'_, Arc<crate::app_paths::AppContext>>,
-) -> Result<Vec<QuotaProviderEnvelope>, String> {
-    Ok(get_quota_providers_impl_with_retry(app_state.inner().as_ref()).await)
-}
+pub(crate) mod tightest;
 
 /// Return only local quota observations without resolving the cloud session.
 ///
@@ -138,35 +131,6 @@ pub async fn retry_local_quota_providers(
     app_state: tauri::State<'_, Arc<crate::app_paths::AppContext>>,
 ) -> Result<Vec<QuotaProviderEnvelope>, String> {
     Ok(get_local_quota_providers_impl_with_retry(app_state.inner().as_ref()).await)
-}
-
-pub(crate) async fn get_quota_providers_impl(
-    app: &crate::app_paths::AppContext,
-) -> Vec<QuotaProviderEnvelope> {
-    get_quota_providers_impl_with_retry_flag(app, false).await
-}
-
-async fn get_quota_providers_impl_with_retry(
-    app: &crate::app_paths::AppContext,
-) -> Vec<QuotaProviderEnvelope> {
-    get_quota_providers_impl_with_retry_flag(app, true).await
-}
-
-async fn get_quota_providers_impl_with_retry_flag(
-    app: &crate::app_paths::AppContext,
-    retry_keyring_read: bool,
-) -> Vec<QuotaProviderEnvelope> {
-    let local = get_local_quota_providers_impl_with_retry_flag(app, retry_keyring_read).await;
-    #[cfg(not(test))]
-    {
-        let merged = crate::quota_sync::merge_remote_providers_for_display(app, local);
-        alerts::check_quota_alerts(app, &merged);
-        merged
-    }
-    #[cfg(test)]
-    {
-        local
-    }
 }
 
 /// Read saved observations using the current local authorization.
@@ -315,28 +279,14 @@ pub(crate) fn get_local_quota_snapshots_only(
     };
     let now = Utc::now();
     let mut providers = Vec::new();
-    let builtins = [
-        (
-            CODEX_PROVIDER_ID,
-            CODEX_LAST_GOOD_FILE,
-            settings.quota_codex_local_enabled,
-        ),
-        (
-            CLAUDE_PROVIDER_ID,
-            CLAUDE_LAST_GOOD_FILE,
-            settings.quota_claude_enabled,
-        ),
-        (
-            ANTIGRAVITY_PROVIDER_ID,
-            ANTIGRAVITY_LAST_GOOD_FILE,
-            settings.quota_antigravity_local_enabled,
-        ),
-    ];
-    for (provider_id, file_name, enabled) in builtins {
-        if !enabled {
+    let switches = LocalQuotaSwitches::from_settings(&settings);
+    for provider in LOCAL_PROVIDERS {
+        if !(provider.enabled)(&switches) {
             continue;
         }
-        if let Ok(snapshot) = read_persisted_last_good(app_data_dir, file_name, provider_id, now) {
+        if let Ok(snapshot) =
+            read_persisted_last_good(app_data_dir, provider.last_good_file, provider.id, now)
+        {
             providers.push(snapshot);
         }
     }
@@ -403,262 +353,44 @@ pub(crate) async fn get_local_quota_providers_impl_with_retry_flag(
     // processes. A stale process-local State must never recreate snapshots
     // after another process has revoked authorization.
     let settings = crate::settings::load_settings(app);
-    let (
-        codex_enabled,
-        claude_statusline_enabled,
-        claude_experimental_enabled,
-        antigravity_local_enabled,
-        antigravity_fallback_cli_enabled,
-        custom_endpoints,
-    ) = (
-        settings.quota_codex_local_enabled,
-        settings.quota_claude_statusline_enabled,
-        settings.quota_claude_codexbar_enabled,
-        settings.quota_antigravity_local_enabled,
-        settings.quota_antigravity_codexbar_enabled,
-        settings.quota_custom_endpoints,
-    );
     let mut providers = provider_envelopes(
-        codex_enabled,
-        claude_statusline_enabled,
-        claude_experimental_enabled,
-        antigravity_local_enabled,
-        antigravity_fallback_cli_enabled,
+        LocalQuotaSwitches::from_settings(&settings),
         app.app_data_dir().to_path_buf(),
     )
     .await;
+    let custom_endpoints = settings.quota_custom_endpoints;
     custom::remove_disabled_last_good(app.app_data_dir(), &custom_endpoints);
-    providers
-        .extend(custom::collect_custom_providers(app, &custom_endpoints, retry_keyring_read).await);
+    providers.extend(
+        custom_response::collect_custom_providers(app, &custom_endpoints, retry_keyring_read).await,
+    );
     providers.extend(balance::collect_balance_providers(app, retry_keyring_read).await);
     let current = crate::settings::load_settings(app);
-    let (
-        current_codex_enabled,
-        current_claude_statusline_enabled,
-        current_claude_experimental_enabled,
-        current_antigravity_local_enabled,
-        current_antigravity_fallback_cli_enabled,
-    ) = (
-        current.quota_codex_local_enabled,
-        current.quota_claude_statusline_enabled,
-        current.quota_claude_codexbar_enabled,
-        current.quota_antigravity_local_enabled,
-        current.quota_antigravity_codexbar_enabled,
-    );
     enforce_current_authorization(
         app.app_data_dir(),
-        current_codex_enabled,
-        current_claude_statusline_enabled,
-        current_claude_experimental_enabled,
-        current_antigravity_local_enabled,
-        current_antigravity_fallback_cli_enabled,
+        &LocalQuotaSwitches::from_settings(&current),
         &mut providers,
     );
     providers.retain(|provider| {
-        custom::config_id_from_provider_id(&provider.provider_id).is_none()
+        config_id_from_provider_id(&provider.provider_id).is_none()
             || custom::is_enabled_provider(&provider.provider_id, &current.quota_custom_endpoints)
     });
     if providers
         .iter()
-        .any(|provider| balance::is_balance_provider_id(&provider.provider_id))
+        .any(|provider| is_balance_provider_id(&provider.provider_id))
     {
         let enabled_balances = balance::enabled_provider_ids(app.app_data_dir());
         providers.retain(|provider| {
-            !balance::is_balance_provider_id(&provider.provider_id)
+            !is_balance_provider_id(&provider.provider_id)
                 || enabled_balances.contains(&provider.provider_id)
         });
     }
     alerts::check_quota_alerts(app, &providers);
-    // 托盘数字的最紧额度缓存；`tests/quota_parser.rs` 单独编译本模块，那里没有托盘。
-    #[cfg(not(test))]
-    crate::tray_panel::record_local_quota(&providers);
+    tightest::record_local_quota(&providers);
     providers
-}
-
-async fn provider_envelopes(
-    codex_enabled: bool,
-    claude_statusline_enabled: bool,
-    claude_experimental_enabled: bool,
-    antigravity_local_enabled: bool,
-    antigravity_fallback_cli_enabled: bool,
-    app_data_dir: PathBuf,
-) -> Vec<QuotaProviderEnvelope> {
-    clear_disabled_provider_data(
-        &app_data_dir,
-        codex_enabled,
-        claude_statusline_enabled,
-        claude_experimental_enabled,
-        antigravity_local_enabled,
-        antigravity_fallback_cli_enabled,
-    );
-    let codex = if !codex_enabled {
-        codex_authorization_required()
-    } else if let Some(root) = configured_codex_home() {
-        let fallback_root = root.clone();
-        let app_data_for_worker = app_data_dir.clone();
-        match tauri::async_runtime::spawn_blocking(move || {
-            let envelope = quota_coordinator().refresh_root(root);
-            finalize_with_persisted_last_good(
-                &app_data_for_worker,
-                CODEX_LAST_GOOD_FILE,
-                CODEX_PROVIDER_ID,
-                envelope,
-                Utc::now(),
-            )
-        })
-        .await
-        {
-            Ok(envelope) => envelope,
-            Err(_) => {
-                let now = Utc::now();
-                let envelope = quota_coordinator().failure_for_root(
-                    &fallback_root,
-                    ScanFailure::ProviderWorkerFailed,
-                    now,
-                );
-                finalize_with_persisted_last_good(
-                    &app_data_dir,
-                    CODEX_LAST_GOOD_FILE,
-                    CODEX_PROVIDER_ID,
-                    envelope,
-                    now,
-                )
-            }
-        }
-    } else {
-        codex_error("source_not_found")
-    };
-
-    let claude = if !claude_statusline_enabled && !claude_experimental_enabled {
-        claude_authorization_required()
-    } else {
-        let fetched_at = Utc::now();
-        let envelope = if claude_experimental_enabled {
-            let app_data_for_worker = app_data_dir.clone();
-            let enhanced = match tauri::async_runtime::spawn_blocking(move || {
-                claude_native_envelope(&app_data_for_worker, fetched_at)
-            })
-            .await
-            {
-                Ok(envelope) => envelope,
-                Err(_) => claude_native_error(ClaudeNativeFailure::UsageUnavailable),
-            };
-            let mut sources = vec![enhanced.clone()];
-            if claude_statusline_enabled {
-                sources.push(claude_envelope_from_app_data(&app_data_dir, fetched_at));
-            }
-            merge_claude_provider_envelopes(&sources).unwrap_or(enhanced)
-        } else {
-            claude_envelope_from_app_data(&app_data_dir, fetched_at)
-        };
-        finalize_with_persisted_last_good(
-            &app_data_dir,
-            CLAUDE_LAST_GOOD_FILE,
-            CLAUDE_PROVIDER_ID,
-            envelope,
-            fetched_at,
-        )
-    };
-
-    let antigravity = if !antigravity_local_enabled {
-        antigravity_authorization_required()
-    } else {
-        let fetched_at = Utc::now();
-        let envelope =
-            antigravity_envelope(&app_data_dir, fetched_at, antigravity_fallback_cli_enabled).await;
-        finalize_with_persisted_last_good(
-            &app_data_dir,
-            ANTIGRAVITY_LAST_GOOD_FILE,
-            ANTIGRAVITY_PROVIDER_ID,
-            envelope,
-            fetched_at,
-        )
-    };
-
-    vec![codex, claude, antigravity]
-}
-
-pub(crate) fn clear_codex_local_cache() {
-    quota_coordinator().clear();
 }
 
 fn persistence_guard() -> MutexGuard<'static, ()> {
     poisoned_lock::lock(QUOTA_PERSISTENCE_LOCK.get_or_init(|| Mutex::new(())))
-}
-
-pub(crate) fn clear_disabled_provider_data(
-    app_data_dir: &Path,
-    codex_enabled: bool,
-    claude_statusline_enabled: bool,
-    claude_experimental_enabled: bool,
-    antigravity_local_enabled: bool,
-    antigravity_fallback_cli_enabled: bool,
-) {
-    let _persistence = persistence_guard();
-    if !codex_enabled {
-        clear_codex_local_cache();
-        remove_persisted_snapshot(app_data_dir, CODEX_LAST_GOOD_FILE);
-    }
-    if !claude_statusline_enabled {
-        remove_persisted_snapshot(app_data_dir, CLAUDE_STATUSLINE_FILE);
-    }
-    if !claude_experimental_enabled {
-        clear_claude_native_probe_cache();
-    }
-    if !claude_statusline_enabled && !claude_experimental_enabled {
-        remove_persisted_snapshot(app_data_dir, CLAUDE_LAST_GOOD_FILE);
-    }
-    if !antigravity_local_enabled {
-        clear_antigravity_probe_cache();
-        remove_persisted_snapshot(app_data_dir, ANTIGRAVITY_LAST_GOOD_FILE);
-    } else if !antigravity_fallback_cli_enabled {
-        // The built-in probe remains enabled; only cached bridge-derived
-        // results are discarded by starting the next refresh from scratch.
-        clear_antigravity_probe_cache();
-    }
-}
-
-fn enforce_current_authorization(
-    app_data_dir: &Path,
-    codex_enabled: bool,
-    claude_statusline_enabled: bool,
-    claude_experimental_enabled: bool,
-    antigravity_local_enabled: bool,
-    antigravity_fallback_cli_enabled: bool,
-    providers: &mut [QuotaProviderEnvelope],
-) {
-    clear_disabled_provider_data(
-        app_data_dir,
-        codex_enabled,
-        claude_statusline_enabled,
-        claude_experimental_enabled,
-        antigravity_local_enabled,
-        antigravity_fallback_cli_enabled,
-    );
-    if !codex_enabled {
-        if let Some(codex) = providers
-            .iter_mut()
-            .find(|provider| provider.provider_id == CODEX_PROVIDER_ID)
-        {
-            *codex = codex_authorization_required();
-        }
-    }
-    if !claude_statusline_enabled && !claude_experimental_enabled {
-        if let Some(claude) = providers
-            .iter_mut()
-            .find(|provider| provider.provider_id == CLAUDE_PROVIDER_ID)
-        {
-            *claude = claude_authorization_required();
-        }
-    }
-    if !antigravity_local_enabled {
-        if let Some(antigravity) = providers
-            .iter_mut()
-            .find(|provider| provider.provider_id == ANTIGRAVITY_PROVIDER_ID)
-        {
-            *antigravity = antigravity_authorization_required();
-        }
-    }
 }
 
 #[tauri::command]
@@ -687,13 +419,7 @@ pub async fn authorize_claude_native_quota(
     if !crate::settings::load_settings(app).quota_claude_codexbar_enabled {
         return Err("Claude 内置额度读取已被关闭".to_string());
     }
-    let _ = finalize_with_persisted_last_good(
-        app.app_data_dir(),
-        CLAUDE_LAST_GOOD_FILE,
-        CLAUDE_PROVIDER_ID,
-        envelope,
-        now,
-    );
+    let _ = CLAUDE.finalize(app.app_data_dir(), envelope, now);
     Ok("Claude 额度读取已启用：内置 /usage 优先，CodexBar 仅在本地读取失败时兜底".to_string())
 }
 
@@ -723,13 +449,7 @@ pub async fn authorize_antigravity_quota(
         return Err("Antigravity 本地额度读取已被关闭".to_string());
     }
     let window_count = envelope.windows.len();
-    let _ = finalize_with_persisted_last_good(
-        app.app_data_dir(),
-        ANTIGRAVITY_LAST_GOOD_FILE,
-        ANTIGRAVITY_PROVIDER_ID,
-        envelope,
-        now,
-    );
+    let _ = ANTIGRAVITY.finalize(app.app_data_dir(), envelope, now);
     Ok(format!(
         "Antigravity 本地额度读取成功，共识别 {window_count} 个额度窗口"
     ))
@@ -753,7 +473,7 @@ mod codex_launch;
 
 // 启动计划只在额度模块内部使用：`quota::detect` 与 `quota::antigravity` 经 `super::` 取用，
 // 因此这里保持私有导入，不对外暴露。
-use codex_launch::{canonical_executable, configured_codex_home, resolve_codex_launch_plans};
+use codex_launch::{canonical_executable, resolve_codex_launch_plans};
 // 以下四个入口只被「测试 + Unix」下的夹具引用（Unix shell 脚本假可执行文件），
 // 与它们的调用点保持同一 cfg，避免在其它平台上变成未使用导入。
 #[cfg(all(test, unix))]
@@ -807,6 +527,20 @@ struct RootCacheState {
 struct CachedEnvelope {
     envelope: QuotaProviderEnvelope,
     stored_at: Instant,
+}
+
+fn stale_codex(
+    last_good: &QuotaProviderEnvelope,
+    failure: &ScanFailure,
+    fetched_at: DateTime<Utc>,
+) -> QuotaProviderEnvelope {
+    let reason_code = failure.reason_code();
+    stale_from_last_good(
+        last_good,
+        reason_code,
+        codex_error(reason_code).action,
+        fetched_at,
+    )
 }
 
 impl QuotaCoordinator {
@@ -906,9 +640,7 @@ impl QuotaCoordinator {
             Err(failure) => root_state
                 .last_good
                 .as_ref()
-                .map(|cached| {
-                    stale_from_last_good(&cached.envelope, failure.reason_code(), fetched_at)
-                })
+                .map(|cached| stale_codex(&cached.envelope, &failure, fetched_at))
                 .unwrap_or_else(|| codex_error(failure.reason_code())),
         };
 
@@ -935,7 +667,7 @@ impl QuotaCoordinator {
             .get(root)
             .and_then(|root_state| root_state.last_good.as_ref())
             .filter(|cached| now.saturating_duration_since(cached.stored_at) <= LAST_GOOD_RETENTION)
-            .map(|cached| stale_from_last_good(&cached.envelope, failure.reason_code(), fetched_at))
+            .map(|cached| stale_codex(&cached.envelope, &failure, fetched_at))
             .unwrap_or_else(|| codex_error(failure.reason_code()))
     }
 
@@ -965,7 +697,6 @@ impl QuotaCoordinator {
 mod envelopes;
 
 // 信封构造与归一化现在住在 `quota/envelopes.rs`。
-#[allow(unused_imports)]
 use envelopes::*;
 
 fn format_timestamp(timestamp: DateTime<Utc>) -> String {
@@ -974,86 +705,32 @@ fn format_timestamp(timestamp: DateTime<Utc>) -> String {
 
 mod claude;
 mod claude_cli;
+mod claude_usage_text;
 mod custom_response;
 
 // Claude 族现在住在 `quota/claude.rs`。本模块内部（含本文件庞大的测试模块）大量引用其中的
 // 私有细节，用 glob 引入；对外只转发真正跨模块使用的入口，见下方 `pub(crate) use`。
-#[allow(unused_imports)]
 use claude::*;
-#[allow(unused_imports)] // 这些入口被 detect/antigravity/quota_sync/commands/lib 使用
 pub(crate) use claude::{
-    capture_fallback_cli_provider_output, claude_cli_candidate_paths,
-    claude_local_envelope_may_replace_remote, merge_claude_provider_envelopes,
-    resolve_fallback_cli_executables, sanitize_fallback_cli_identifier,
-    sanitize_fallback_cli_label, FallbackCliFailure,
+    capture_fallback_cli_provider_output, claude_local_envelope_may_replace_remote,
+    merge_claude_provider_envelopes, resolve_fallback_cli_executables,
+    sanitize_fallback_cli_identifier, sanitize_fallback_cli_label, FallbackCliFailure,
 };
+pub(crate) use claude_cli::claude_cli_candidate_paths;
+use claude_usage_text::{claude_native_failure_from_reason, ClaudeNativeFailure};
 // statusline 子命令从 `main.rs` 直接调用，因此这一项必须真正公开。
-#[allow(unused_imports)]
-pub use claude::run_claude_statusline_helper;
+pub use claude_setup::run_claude_statusline_helper;
 
 mod persisted_envelope;
 
 // last-good 持久化族现在住在 `quota/persisted_envelope.rs`。
-#[allow(unused_imports)]
 use persisted_envelope::*;
 
+mod codex_common;
 mod codex_sessions;
 
-#[cfg(test)]
-#[allow(dead_code)]
-pub fn codex_envelope_from_root_for_test(
-    root: &Path,
-    fetched_at: DateTime<Utc>,
-) -> QuotaProviderEnvelope {
-    codex_envelope_from_root_at_for_test(root, fetched_at, fetched_at)
-}
-
-#[cfg(test)]
-#[allow(dead_code)]
-pub fn codex_envelope_from_root_at_for_test(
-    root: &Path,
-    scan_started_at: DateTime<Utc>,
-    fetched_at: DateTime<Utc>,
-) -> QuotaProviderEnvelope {
-    match scan_latest_rate_limit_event(root, scan_started_at, DEFAULT_SCAN_LIMITS) {
-        Ok(event) => codex_envelope_from_event(event, fetched_at),
-        Err(failure) => codex_error(failure.reason_code()),
-    }
-}
-
-#[cfg(test)]
-#[allow(dead_code)]
-pub fn codex_envelope_with_scan_limits_for_test(
-    root: &Path,
-    scan_started_at: DateTime<Utc>,
-    max_session_files: usize,
-    max_directory_entries: usize,
-    max_total_read_bytes: usize,
-) -> QuotaProviderEnvelope {
-    let limits = ScanLimits {
-        max_session_files,
-        max_directory_entries,
-        max_total_read_bytes,
-        ..DEFAULT_SCAN_LIMITS
-    };
-    match scan_latest_rate_limit_event(root, scan_started_at, limits) {
-        Ok(event) => codex_envelope_from_event(event, scan_started_at),
-        Err(failure) => codex_error(failure.reason_code()),
-    }
-}
-
-#[cfg(test)]
-#[allow(dead_code)]
-pub fn disabled_provider_envelopes_for_test() -> Vec<QuotaProviderEnvelope> {
-    vec![
-        codex_authorization_required(),
-        claude_unsupported(),
-        antigravity_authorization_required(),
-    ]
-}
-
-// Codex 会话扫描族现在住在 `quota/codex_sessions.rs`；本文件与其测试模块大量引用其中细节。
-#[allow(unused_imports)]
+// 本文件与其测试模块大量引用这两个文件里的细节。
+use codex_common::*;
 use codex_sessions::*;
 #[cfg(test)]
 mod tests;

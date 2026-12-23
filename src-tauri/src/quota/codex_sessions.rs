@@ -22,40 +22,14 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use super::codex_app_server::NormalizedCredits;
+use super::codex_common::{
+    contains_bytes, sanitize_plan_type, timestamp_from_seconds, NormalizedCredits,
+    NormalizedWindow, ScanFailure,
+};
 use super::{
     same_object_identity, ScanLimits, CODEX_MAX_RESET_SECONDS, CODEX_MAX_WINDOW_MINUTES,
     MAX_FUTURE_CLOCK_SKEW_SECONDS,
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ScanFailure {
-    AppServerUnavailable,
-    AppServerTimeout,
-    AppServerAuthRequired,
-    SourceNotFound,
-    PermissionDenied,
-    SourceSchemaUnsupported,
-    SourceScanTruncated,
-    SourceTemporarilyUnavailable,
-    ProviderWorkerFailed,
-}
-
-impl ScanFailure {
-    pub(super) fn reason_code(&self) -> &'static str {
-        match self {
-            Self::AppServerUnavailable => "app_server_unavailable",
-            Self::AppServerTimeout => "app_server_timeout",
-            Self::AppServerAuthRequired => "app_server_auth_required",
-            Self::SourceNotFound => "source_not_found",
-            Self::PermissionDenied => "permission_denied",
-            Self::SourceSchemaUnsupported => "source_schema_unsupported",
-            Self::SourceScanTruncated => "source_scan_truncated",
-            Self::SourceTemporarilyUnavailable => "source_temporarily_unavailable",
-            Self::ProviderWorkerFailed => "provider_worker_failed",
-        }
-    }
-}
 
 pub(super) fn root_io_failure(error: &io::Error) -> ScanFailure {
     if error.kind() == io::ErrorKind::PermissionDenied {
@@ -489,20 +463,6 @@ pub(super) fn scan_latest_rate_limit_event(
     })
 }
 
-pub(super) fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
-    !needle.is_empty()
-        && haystack
-            .windows(needle.len())
-            .any(|window| window == needle)
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct NormalizedWindow {
-    pub(super) used_percent: f64,
-    pub(super) window_minutes: Option<u64>,
-    pub(super) resets_at: Option<DateTime<Utc>>,
-}
-
 #[derive(Clone, Debug)]
 pub(super) struct NormalizedEvent {
     pub(super) observed_at: DateTime<Utc>,
@@ -778,19 +738,6 @@ pub(super) fn codex_reset_within_future_bound(
         .is_some_and(|latest| resets_at <= latest)
 }
 
-pub(super) fn sanitize_plan_type(plan_type: Option<&str>) -> Option<String> {
-    let plan_type = plan_type?.trim();
-    if plan_type.is_empty()
-        || plan_type.len() > 32
-        || !plan_type
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || "-_.".contains(character))
-    {
-        return None;
-    }
-    Some(plan_type.to_string())
-}
-
 pub(super) fn parse_timestamp(raw: &RawTimestamp) -> Option<DateTime<Utc>> {
     match raw {
         RawTimestamp::Text(value) => DateTime::parse_from_rfc3339(value)
@@ -810,11 +757,4 @@ pub(super) fn parse_timestamp(raw: &RawTimestamp) -> Option<DateTime<Utc>> {
             DateTime::<Utc>::from_timestamp(seconds, nanos.min(999_999_999))
         }
     }
-}
-
-pub(super) fn timestamp_from_seconds(seconds: i64) -> Option<DateTime<Utc>> {
-    if seconds < 0 {
-        return None;
-    }
-    DateTime::<Utc>::from_timestamp(seconds, 0)
 }

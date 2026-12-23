@@ -136,5 +136,3 @@ export function YearHeatmap({ heatmap, onSelectDate, year: yearProp, coverage, t
     </div>
   );
 }
-
-export default YearHeatmap;

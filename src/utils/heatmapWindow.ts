@@ -8,9 +8,16 @@
 // 依赖方向：`utils` 不得依赖 `components`（架构门禁会拦）。
 
 import type { CustomDateRange, RangeKey } from '../types';
+import { customRangeSpanDays } from './frontendContracts';
 import { localDateKey } from './localDate';
 import { t } from '../i18n';
 import type { InsightTimeContext } from './insightRules';
+/** 概览要不要画日历热力：全年与全部总是画；自定义区间超过 31 天才画，更短的看趋势与节奏即可。 */
+export function showsYearHeatmap(range: RangeKey, customRange: CustomDateRange | null): boolean {
+  if (range === 'custom') return (customRangeSpanDays(customRange?.start, customRange?.end) ?? 0) > 31;
+  return range === 'year' || range === 'all';
+}
+
 /** 日期键形状（`YYYY-MM-DD`）：窗口与覆盖率判定都按它校验，组件渲染也复用同一份。 */
 export const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 

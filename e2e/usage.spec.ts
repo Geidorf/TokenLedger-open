@@ -1,4 +1,3 @@
-import type { UsageDetailsResponse } from '../src/types';
 import { builtInIpc, expect, openPage, test } from './fixtures';
 
 // 用量分析的两处交互：概览的用量拆分（点一行即只看这一项，热力图随之切换）
@@ -42,7 +41,7 @@ test('分页游标重复时不写文件，恢复后可再次导出（英文提�
   await expect(button).toBeEnabled();
   const requests = await ipc.calls('get_usage_details');
   expect(requests.length).toBeGreaterThan(0);
-  const response = await builtInIpc<UsageDetailsResponse>(
+  const response = await builtInIpc(
     page, 'get_usage_details', requests.at(-1)!.args as Record<string, unknown>,
   );
   expect(response.items.length).toBeGreaterThan(0);

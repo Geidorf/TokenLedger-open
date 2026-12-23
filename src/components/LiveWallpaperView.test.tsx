@@ -114,12 +114,24 @@ describe('LiveWallpaperView', () => {
   it('隐藏时收到统计事件不会重复读取', async () => {
     render(<LiveWallpaperView />);
     await screen.findByText('100');
-    const before = invokeMock.mock.calls.filter(([command]) => command === 'get_cached_stats').length;
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-    await act(async () => listeners.get('stats-updated')?.());
-    await new Promise((resolve) => window.setTimeout(resolve, 180));
-    const after = invokeMock.mock.calls.filter(([command]) => command === 'get_cached_stats').length;
-    expect(after).toBe(before);
+    const reads = () => invokeMock.mock.calls.filter(([command]) => command === 'get_cached_stats').length;
+    vi.useFakeTimers();
+    try {
+      const notify = () => act(async () => {
+        listeners.get('stats-updated')?.();
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      const before = reads();
+      await notify();
+      expect(reads()).toBe(before);
+      // 同一事件在可见时确实会读取，上面的「没有读取」才有意义。
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      await notify();
+      expect(reads()).toBeGreaterThan(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('壁纸文案跟随界面语言切换', async () => {

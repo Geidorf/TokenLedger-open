@@ -20,7 +20,7 @@
 .mw-trace-item.is-not_reached .mw-trace-reasons, .mw-trace-item.is-excluded .mw-trace-reasons { color: var(--color-text-tertiary); }
 .mw-trace-toggle { margin-top: 4px; }
 .mw-trace-toggle > summary { cursor: pointer; color: var(--color-text-secondary); font-size: var(--font-size-xs); width: fit-content; }
-.mw-trace-toggle > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+.mw-trace-toggle > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-xs); }
 .mw-table .mw-trace-row > td { padding-top: 0; }
 .mw-trace-open { margin-left: 6px; vertical-align: middle; }
 .mw-trace-row .mw-trace { max-width: 720px; position: sticky; left: 0; }

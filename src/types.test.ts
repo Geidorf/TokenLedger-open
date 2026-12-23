@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cacheHitRate,
   assignToolChartSlots,
   colorForTool,
   colorsForToolsInView,
   effectiveTokens,
   getPalette,
-  PALETTE,
   PALETTE_DARK,
   PALETTE_LIGHT,
   summaryEffectiveTokens,
@@ -511,6 +511,13 @@ describe('types / color palette', () => {
   it('getPalette returns theme-specific palettes', () => {
     expect(getPalette('dark')).toEqual(PALETTE_DARK);
     expect(getPalette('light')).toEqual(PALETTE_LIGHT);
-    expect(PALETTE).toEqual(PALETTE_DARK);
+  });
+});
+
+describe('cacheHitRate', () => {
+  it('读写拆分不可证明时不可得', () => {
+    expect(cacheHitRate(100, undefined)).toBeNull();
+    expect(cacheHitRate(0, 0)).toBeNull();
+    expect(cacheHitRate(100, 300)).toBe(0.75);
   });
 });

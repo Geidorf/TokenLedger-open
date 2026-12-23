@@ -36,6 +36,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+mod catalog_rows;
 mod database_source;
 mod file_sources;
 
@@ -636,14 +637,14 @@ fn targets() -> Vec<Target> {
             write: |root, bytes| {
                 write_file(
                     &root.join(format!(
-                        "app/{ANTIGRAVITY_SESSION}/.system_generated/logs/transcript.jsonl"
+                        "brain/{ANTIGRAVITY_SESSION}/.system_generated/logs/transcript.jsonl"
                     )),
                     bytes,
                 )
             },
             scan: |root| {
                 let batch = scan_antigravity_roots_checkpointed(
-                    &[(root.join("app"), false)],
+                    &[(root.join("brain"), false)],
                     &HashMap::new(),
                 );
                 Scan {

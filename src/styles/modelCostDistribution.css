@@ -249,7 +249,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  animation: tl-pop-in var(--motion-indicator) var(--ease-out-expo) backwards;
+  animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 .model-cache-drawer-header {

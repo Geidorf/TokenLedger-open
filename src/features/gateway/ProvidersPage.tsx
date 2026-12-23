@@ -3,13 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { ChevronDown, ChevronRight, KeyRound, Plug, Plus, Search, Wallet } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon } from '../../components/kit';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteProvider, listProviders, setProviderKey, upsertProvider } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
-import { parseModels, RESERVED_PROVIDER_IDS, slugId } from './helpers';
+import { parseModels, RESERVED_PROVIDER_IDS, slugId, WIRE_SHORT_LABEL } from './helpers';
 import { hostOf, PROVIDER_PRESET_GROUPS, type ProviderPreset } from './presets';
 import { healthByProvider, HealthBadge, HealthDetail, HealthSpark, ProbeBar, useHealthReport } from './ProviderHealth';
-import type { ProviderHealth, ProviderRecord, ProviderView, WireApi } from './types';
+import type { AuthMode, ProviderHealth, ProviderRecord, ProviderView, WireApi } from './types';
 import {
   beginProviderSave,
   bumpProviderMutationEpoch,
@@ -37,8 +38,6 @@ const WIRE_OPTIONS: { value: WireApi; label: string }[] = [
   { value: 'responses', label: 'Responses' },
   { value: 'anthropic', label: 'Anthropic Messages' },
 ];
-
-const WIRE_SHORT: Record<WireApi, string> = { chat: 'Chat', responses: 'Responses', anthropic: 'Anthropic' };
 
 function KeyState({ provider }: { provider: ProviderView }) {
   if (provider.authMode === 'none') return <span className="mw-chip">{t('providers.key.none')}</span>;
@@ -78,7 +77,7 @@ function ProviderRow({ provider, health, onOpen, onToggle, busy }: { provider: P
         <ProviderIcon provider={provider} size={28} />
         <span className="mw-row-title">
           <strong>{provider.name}</strong>
-          <small>{t('providers.row.meta', { host: hostOf(provider.baseUrl), count: provider.models.length, wire: WIRE_SHORT[provider.wire] ?? provider.wire })}</small>
+          <small>{t('providers.row.meta', { host: hostOf(provider.baseUrl), count: provider.models.length, wire: WIRE_SHORT_LABEL[provider.wire] ?? provider.wire })}</small>
         </span>
         <span className="mw-row-meta">
           {health && health.stats.requests > 0 && <HealthSpark buckets={health.buckets} label={provider.name} />}
@@ -86,7 +85,7 @@ function ProviderRow({ provider, health, onOpen, onToggle, busy }: { provider: P
           <KeyState provider={provider} />
         </span>
       </button>
-      <button type="button" role="switch" aria-checked={provider.enabled} aria-label={t('providers.row.enableAria', { name: provider.name })} disabled={busy} className={`mw-switch ${provider.enabled ? 'is-on' : ''}`} onClick={onToggle}><span /></button>
+      <button type="button" role="switch" aria-checked={provider.enabled} aria-label={t('providers.row.enableAria', { name: provider.name })} disabled={busy} className="sf-switch" onClick={onToggle} />
       <ChevronRight className="mw-row-arrow" aria-hidden="true" />
     </div>
   );
@@ -97,7 +96,7 @@ interface FormState {
   name: string;
   baseUrl: string;
   wire: WireApi;
-  authMode?: 'key' | 'none';
+  authMode?: AuthMode;
   models: string;
   key: string;
 }
@@ -205,7 +204,7 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
         </select>
         <small>{t('providers.form.wireHint')}</small>
       </label>
-      <label className="mw-field"><span>{t('providers.form.auth')}</span><select className="mw-native-select" value={form.authMode ?? 'key'} onChange={(event) => set({ authMode: event.target.value as 'key' | 'none' })}><option value="key">API key</option><option value="none">{t('providers.form.authNone')}</option></select><small>{t('providers.form.authHint')}</small></label>
+      <label className="mw-field"><span>{t('providers.form.auth')}</span><select className="mw-native-select" value={form.authMode ?? 'key'} onChange={(event) => set({ authMode: event.target.value as AuthMode })}><option value="key">API key</option><option value="none">{t('providers.form.authNone')}</option></select><small>{t('providers.form.authHint')}</small></label>
       <label className="mw-field"><span>{t('providers.form.models')}</span><textarea rows={3} value={form.models} onChange={(event) => set({ models: event.target.value })} placeholder={t('providers.form.modelsPlaceholder')} /><small>{t('providers.form.modelsHint')}</small></label>
       {form.authMode !== 'none' && (
         <label className="mw-field">
@@ -312,7 +311,8 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   const [providers, setProviders] = useState<ProviderView[] | null>(null);
   const [syncedEpoch, setSyncedEpoch] = useState<number | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy: busyAction, run: runBusy } = useBusyAction<'write'>({ onError: (message) => onNotify('error', message) });
+  const busy = busyAction !== null;
   const saving = useProviderSaving();
   const mutationEpoch = useProviderMutationEpoch();
   const mounted = useRef(false);
@@ -372,25 +372,17 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
     && syncedEpoch !== null
     && syncedEpoch >= mutationEpoch;
 
-  const run = async (action: () => Promise<ProviderView[] | void>, success?: string) => {
-    setBusy(true);
-    try {
-      const next = await action();
-      if (next) commitProviders(next);
-      else {
-        bumpProviderMutationEpoch();
-        await load();
-      }
-      if (success) onNotify('success', success);
-      onChanged?.();
-      return true;
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-      return false;
-    } finally {
-      setBusy(false);
+  const run = async (action: () => Promise<ProviderView[] | void>, success?: string) => (await runBusy('write', async () => {
+    const next = await action();
+    if (next) commitProviders(next);
+    else {
+      bumpProviderMutationEpoch();
+      await load();
     }
-  };
+    if (success) onNotify('success', success);
+    onChanged?.();
+    return true;
+  })) === true;
 
   const save = async (form: FormState, existing: ProviderView | null, target: string) => {
     const targetId = existing?.id ?? form.id.trim();
@@ -563,5 +555,3 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
     </>
   );
 }
-
-export default ProvidersPage;

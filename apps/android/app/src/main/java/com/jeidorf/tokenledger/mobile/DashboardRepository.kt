@@ -4,7 +4,6 @@ import android.content.Context
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.jeidorf.tokenledger.mobile.R
 
 interface DashboardDataSource {
     val isConfigured: Boolean
@@ -129,28 +128,10 @@ class DashboardRepository(context: Context) : DashboardDataSource {
         query: DashboardQuery,
         entity: DashboardEntity?
     ): Pair<MobileSession, StatsData> {
-        val lease = sessionAuthority.lease(session)
-        var freshSession = sessionAuthority.ensureFresh(lease)
         val timezone = TimeZone.getDefault().id.ifBlank { "UTC" }
-        val stats = try {
-            requestStats(freshSession, query, entity, timezone)
-        } catch (error: SupabaseHttpException) {
-            if (error.status != 401) throw error
-
-            // A server-side revocation can invalidate an otherwise unexpired JWT. Refresh once,
-            // then classify a second 401 as authentication expiry instead of a generic outage.
-            freshSession = refreshSession(lease, freshSession)
-            try {
-                requestStats(freshSession, query, entity, timezone)
-            } catch (retryError: SupabaseHttpException) {
-                if (retryError.status == 401) {
-                    throw sessionAuthority.expired(lease, freshSession, retryError)
-                }
-                throw retryError
-            }
+        return withFreshSession(session) { fresh ->
+            gateway.fetchDashboardStats(session = fresh, query = query, timezone = timezone, entity = entity)
         }
-        sessionAuthority.requireCurrent(lease)
-        return freshSession to stats
     }
 
     override suspend fun fetchNextDetails(
@@ -170,25 +151,10 @@ class DashboardRepository(context: Context) : DashboardDataSource {
         entity: DashboardEntity?,
         cursor: String
     ): Pair<MobileSession, UsageDetailsPage> {
-        val lease = sessionAuthority.lease(session)
-        var freshSession = sessionAuthority.ensureFresh(lease)
         val timezone = TimeZone.getDefault().id.ifBlank { "UTC" }
-        val details = try {
-            gateway.fetchUsageDetails(freshSession, query, entity, timezone, cursor)
-        } catch (error: SupabaseHttpException) {
-            if (error.status != 401) throw error
-            freshSession = refreshSession(lease, freshSession)
-            try {
-                gateway.fetchUsageDetails(freshSession, query, entity, timezone, cursor)
-            } catch (retryError: SupabaseHttpException) {
-                if (retryError.status == 401) {
-                    throw sessionAuthority.expired(lease, freshSession, retryError)
-                }
-                throw retryError
-            }
+        return withFreshSession(session) { fresh ->
+            gateway.fetchUsageDetails(fresh, query, entity, timezone, cursor)
         }
-        sessionAuthority.requireCurrent(lease)
-        return freshSession to details
     }
 
     /**
@@ -200,13 +166,24 @@ class DashboardRepository(context: Context) : DashboardDataSource {
     suspend fun <T> readWithStoredSession(onAccount: (String) -> Unit = {}, read: suspend (MobileSession) -> T): T? {
         val session = withContext(Dispatchers.IO) { sessionAuthority.restore() } ?: return null
         onAccount(session.userId)
+        return withFreshSession(session, read).second
+    }
+
+    /**
+     * 用同一份租约读一次云端：临期先换令牌，401 再换一次重试；仍是 401 才判登录过期（服务端撤销会让
+     * 没到期的令牌失效，所以第一次 401 不算过期）。返回实际用到的会话。
+     */
+    private suspend fun <T> withFreshSession(
+        session: MobileSession,
+        read: suspend (MobileSession) -> T
+    ): Pair<MobileSession, T> {
         val lease = sessionAuthority.lease(session)
         var freshSession = sessionAuthority.ensureFresh(lease)
         val result = try {
             read(freshSession)
         } catch (error: SupabaseHttpException) {
             if (error.status != 401) throw error
-            freshSession = refreshSession(lease, freshSession)
+            freshSession = sessionAuthority.rotate(lease, freshSession)
             try {
                 read(freshSession)
             } catch (retryError: SupabaseHttpException) {
@@ -217,11 +194,8 @@ class DashboardRepository(context: Context) : DashboardDataSource {
             }
         }
         sessionAuthority.requireCurrent(lease)
-        return result
+        return freshSession to result
     }
-
-    private suspend fun refreshSession(lease: SessionSnapshot, session: MobileSession): MobileSession =
-        sessionAuthority.rotate(lease, session)
 
     private suspend fun refreshToken(token: String): MobileSession = try {
         gateway.refresh(token)
@@ -229,18 +203,6 @@ class DashboardRepository(context: Context) : DashboardDataSource {
         if (error.status in 400..403) throw DashboardAuthExpiredException(error)
         throw error
     }
-
-    private suspend fun requestStats(
-        session: MobileSession,
-        query: DashboardQuery,
-        entity: DashboardEntity?,
-        timezone: String
-    ): StatsData = gateway.fetchDashboardStats(
-        session = session,
-        query = query,
-        timezone = timezone,
-        entity = entity
-    )
 
     private companion object {
         val AUTHORITY_LOCK = Any()

@@ -8,6 +8,7 @@ import {
   validateQuotaProviderEnvelopeStructure,
 } from '../utils/frontendContracts';
 import { providerDisplayName, quotaLevel } from '../utils/quotaOverview';
+import { isCompanyQuotaProvider } from '../utils/quotaProviders';
 import type { QuotaPaceCopy } from '../utils/quotaPace';
 import {
   CAPABILITY_LABELS,
@@ -16,7 +17,6 @@ import {
   formatObserved,
   formatReset,
   groupQuotaWindows,
-  isCompanyQuotaProvider,
   observedTimeOf,
   providerEmptyActionLabel,
   providerEmptyStateLabel,
@@ -239,8 +239,7 @@ function QuotaProviderCard({ view, group, pending = false, now, onOpenSettings, 
   const ProviderIcon = provider.providerId.includes('claude') ? Sparkles : Terminal;
   return (
     <article className={pending ? 'quota-provider-pending' : 'quota-provider'} aria-labelledby={providerHeadingId}
-      data-provider-kind={companyProvider ? 'company' : 'standard'}
-      data-provider-tone={provider.providerId.includes('claude') ? 'claude' : provider.providerId.includes('antigravity') ? 'antigravity' : 'codex'}>
+      data-provider-kind={companyProvider ? 'company' : 'standard'}>
       <header className="quota-card-header">
         <span className="quota-source-icon" aria-hidden="true">
           {hasBrandLogo
@@ -473,5 +472,3 @@ export function QuotaPanel({
     </section>
   );
 }
-
-export default QuotaPanel;

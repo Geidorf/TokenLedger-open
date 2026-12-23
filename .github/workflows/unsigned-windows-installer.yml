@@ -137,17 +137,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
         shell: bash
-        run: |
-          set -euo pipefail
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # 未签名产物只能挂在 pre-release 上，不能混进正式发行版。
-            IS_PRERELEASE="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)"
-            if [ "$IS_PRERELEASE" != "true" ]; then
-              echo "release $RELEASE_TAG is not a pre-release; refusing to attach unsigned installers" >&2
-              exit 1
-            fi
-            gh release upload --repo "$GITHUB_REPOSITORY" "$RELEASE_TAG" release-stage/windows/*-setup.exe release-stage/windows/*.msi --clobber
-            echo "uploaded to existing release $RELEASE_TAG"
-          else
-            echo "release $RELEASE_TAG does not exist; artifacts stay in this run only" >&2
-          fi
+        run: bash scripts/upload-unsigned-assets.sh "$RELEASE_TAG" release-stage/windows/*-setup.exe release-stage/windows/*.msi

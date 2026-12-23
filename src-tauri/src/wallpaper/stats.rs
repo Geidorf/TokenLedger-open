@@ -1,17 +1,15 @@
-//! 壁纸取数与展示文案：从账本读出当天/昨日同期/趋势，再换算成界面上要画的文字。
+//! 壁纸要画的数字与文案。取数在 `wallpaper_update`（本机与云端都读看板同一份统计）。
 //!
 //! 从 `wallpaper/mod.rs` 切出的第三块。这里回答两件事：
 //!
 //! 1. **读到什么**：`WallStats` 是壁纸唯一的输入结构；读失败用哨兵值
 //!    （`STAT_UNKNOWN` / `STAT_BASELINE_MISSING`）表达，绝不退化成 0——把「读不到」画成
 //!    「今天用了 0」是本项目修过的最贵的显示错误之一。
-//! 2. **怎么读**：`yesterday_same_time_window` 让比较基准是**昨日同一时刻**而不是昨日全天
-//!    （GLB-01：比较必须同口径）；`ChangeBadge` 把差值变成「↑ 12%」这类中性胶囊文案。
+//! 2. **怎么写**：`ChangeBadge` 把今日与昨日同期的差值变成「↑ 12%」这类中性胶囊文案。
 //!
 //! 与绘制无关，也不认识像素——所以它不该和画布原语住在一起。
 
-use chrono::{DateTime, Duration, Local, NaiveDateTime};
-use std::path::Path;
+use chrono::{DateTime, Local, Timelike};
 
 use super::UNKNOWN_TEXT;
 
@@ -25,13 +23,13 @@ use super::UNKNOWN_TEXT;
 ///
 /// `Option<i64>` would be the more idiomatic shape for "may have failed to
 /// read", but these fields must stay plain `i64`:
-/// `commands/mod.rs::wallstats_from_dashboard_json` builds a `WallStats`
+/// `wallpaper_update::wallstats_from_dashboard_json` builds a `WallStats`
 /// struct literal with concrete `i64` values for the cloud-wallpaper path
 /// (narrow claim extension, T10.195 review P1-1 fix round), and changing
 /// these fields' types would ripple well beyond that path. Read these fields
 /// through `format_known_tokens` / `format_known_count` / `ChangeBadge`
 /// rather than comparing to `STAT_UNKNOWN` ad hoc at each call site.
-/// `pub(crate)` (not private) since P1-1 needs it from `commands::mod` to
+/// `pub(crate)` (not private) since P1-1 needs it from `wallpaper_update` to
 /// mark the cloud "yesterday" scalars unknown when the merged dashboard
 /// JSON's `comparison` is missing or has the wrong `window.kind` — the read
 /// itself did not produce a usable answer. A cloud-side 0/0 "unprovable
@@ -47,8 +45,8 @@ pub(crate) const STAT_UNKNOWN: i64 = i64::MIN;
 /// "基线缺失" — not `UNKNOWN_TEXT` ("不可得"), which the dashboard already
 /// keeps separate; the wallpaper conflated the two before T10.210 (T10.195
 /// review P3-8 / root R-58, R-65). Only ever produced by
-/// `commands::cloud_day_over_day_previous_scalars`; the local SQL path
-/// (`fetch_stats_at` below) never returns it.
+/// `wallpaper_update::cloud_day_over_day_previous_scalars`; the local reader
+/// (`wallpaper_update::local_board`) turns it back into a real 0.
 pub(crate) const STAT_BASELINE_MISSING: i64 = i64::MIN + 1;
 
 pub struct WallStats {
@@ -65,245 +63,68 @@ pub struct WallStats {
     pub yesterday_total: i64,
     pub today_requests: i64,
     pub yesterday_requests: i64,
+    /// Effective tokens per hour of the day, counted from `day_start_hour`.
     pub hourly_trend: Vec<i64>,
+    /// The whole previous day on the same axis (a backdrop, not the pill's baseline).
     pub yesterday_hourly_trend: Vec<i64>,
     pub tool_distribution: Vec<(String, i64)>,
     pub model_ranking: Vec<(String, i64)>,
     pub heatmap: Vec<(String, i64)>,
+    /// Clock hour the day starts at (the user's setting; 0 for cloud data).
+    pub day_start_hour: usize,
     /// The wall-clock instant these stats were generated at (T10.195 review
     /// P3-2): every `draw_*` function that needs "now" (the trend panel's
     /// clock/date/current-time marker, the heatmap's "today" cell, the
     /// lock-screen rhythm chart's current-hour cutoff) reads this field
     /// instead of calling `Local::now()` independently. Before this fix a
-    /// wallpaper refresh that crossed midnight between `fetch_stats_at`'s
-    /// query and the drawing pass could show a number computed for one day
+    /// wallpaper refresh that crossed midnight between the query
+    /// and the drawing pass could show a number computed for one day
     /// next to a clock/heatmap-highlight for the next.
     pub generated_at: DateTime<Local>,
 }
 
-/// The half-open `[yesterday 00:00:00, yesterday <cutoff>)` window for the
-/// change pill's "yesterday" side, where `<cutoff>` is `now`'s own
-/// hour:minute:second (GLB-01: comparisons must use the same bucket
-/// definition, so "today so far" is compared against "yesterday, up to the
-/// same time of day" rather than the whole of yesterday — T10.190 plan §4
-/// P9).
-///
-/// Pure function of `now`'s already-local wall-clock date/time fields: no UTC
-/// round-trip, so a DST gap/overlap in the host's timezone cannot shift
-/// either bound (a gap simply means no row can carry the skipped wall-clock
-/// timestamps; an overlap means two instants share one wall-clock string,
-/// same as every other timestamp comparison already in this file).
-/// `token_logs.timestamp` is itself stored as this kind of naive local
-/// string, with no UTC offset, so this matches what is actually on disk.
-pub(super) fn yesterday_same_time_window(now: NaiveDateTime) -> (String, String) {
-    let yesterday_date = (now.date() - Duration::days(1)).format("%Y-%m-%d");
-    let cutoff_time = now.format("%H:%M:%S");
-    (
-        format!("{yesterday_date} 00:00:00"),
-        format!("{yesterday_date} {cutoff_time}"),
-    )
+impl WallStats {
+    /// Every reading failed. The curves stay at zero only as placeholders:
+    /// the panels check `today_total` and draw "不可得" instead of them.
+    pub fn unavailable(generated_at: DateTime<Local>) -> Self {
+        Self {
+            today_total: STAT_UNKNOWN,
+            yesterday_total: STAT_UNKNOWN,
+            today_requests: STAT_UNKNOWN,
+            yesterday_requests: STAT_UNKNOWN,
+            hourly_trend: vec![0; 24],
+            yesterday_hourly_trend: vec![0; 24],
+            tool_distribution: Vec::new(),
+            model_ranking: Vec::new(),
+            heatmap: Vec::new(),
+            day_start_hour: 0,
+            generated_at,
+        }
+    }
+
+    /// Whole hours since the day began: the index of the hourly bucket "now"
+    /// falls in. That bucket is a real, partial reading; the next one is a
+    /// structural zero.
+    pub(super) fn elapsed_hours(&self) -> usize {
+        (self.generated_at.hour() as usize + 24 - self.day_start_hour) % 24
+    }
+
+    /// Clock hour at `offset` (0..=24) hours into the day, for axis labels.
+    /// Stays 24 at the end of a day that starts at midnight.
+    pub(super) fn axis_clock_hour(&self, offset: usize) -> usize {
+        let hour = self.day_start_hour + offset;
+        if hour > 24 {
+            hour - 24
+        } else {
+            hour
+        }
+    }
 }
 
-pub fn fetch_stats(db_path: &Path) -> WallStats {
-    fetch_stats_at(db_path, Local::now())
-}
-
-/// `now`-parameterised core of `fetch_stats`, so tests can pin the clock
-/// instead of depending on the wall clock: the yesterday-vs-today change pill
-/// must compare the same time-of-day bucket (GLB-01), and exercising the
-/// cutoff, midnight and no-baseline edge cases needs deterministic control
-/// over "now".
-// Generic over the timezone (T10.195 review P3-6): every use of `now` below
-// this point goes through `.naive_local()` (plain wall-clock fields, already
-// timezone-erased) or, for `generated_at`, `.with_timezone(&Local)` — so a
-// caller can drive the SQL window/boundary math end-to-end with a real
-// `chrono_tz` instant (see the spring-forward/fall-back test), not just with
-// a hand-built `NaiveDateTime` fed straight to `yesterday_same_time_window`.
-// `fetch_stats`, the public entry point, still always passes `Local::now()`;
-// `generated_at` (what every `draw_*` function reads as "now" for rendering,
-// P3-2) stays `DateTime<Local>` either way, since those functions are not
-// themselves generic and do not need to be — only the query boundaries did.
-pub(super) fn fetch_stats_at<Tz: chrono::TimeZone>(db_path: &Path, now: DateTime<Tz>) -> WallStats {
-    let mut stats = WallStats {
-        today_total: STAT_UNKNOWN,
-        yesterday_total: STAT_UNKNOWN,
-        today_requests: STAT_UNKNOWN,
-        yesterday_requests: STAT_UNKNOWN,
-        hourly_trend: vec![0; 24],
-        yesterday_hourly_trend: vec![0; 24],
-        tool_distribution: Vec::new(),
-        model_ranking: Vec::new(),
-        heatmap: Vec::new(),
-        generated_at: now.with_timezone(&Local),
-    };
-
-    // 本模块还会被 examples/render_wallpaper.rs 以 #[path] 独立编译，
-    // 不能引用 crate::db；这里内联与 db::get_connection 相同的连接参数。
-    let conn = match rusqlite::Connection::open(db_path) {
-        Ok(c) => c,
-        Err(_) => return stats,
-    };
-    if conn
-        .busy_timeout(std::time::Duration::from_secs(5))
-        .is_err()
-    {
-        return stats;
-    }
-    let _ = conn.pragma_update(None, "synchronous", "NORMAL");
-
-    // Naive (offset-free) local wall-clock fields only, derived once from the
-    // injected `now` — every query below binds against these, never against
-    // a fresh call to the wall clock.
-    let now_naive = now.naive_local();
-    let today = now_naive.format("%Y-%m-%d").to_string();
-    // Full wall-clock string for `now`, used as the inclusive upper bound on
-    // every "today" query below (T10.195 review P2-3): without it, "today"
-    // ran open-ended and could pick up a row timestamped later than `now`
-    // (e.g. a clock skew, or a test/fixture row seeded in the future),
-    // showing a bigger number than the dashboard's own `query_bounds`
-    // (`current_end = now` for `StatsRange::Today`, commands/mod.rs) would.
-    let now_full = now_naive.format("%Y-%m-%d %H:%M:%S").to_string();
-    let yesterday_date = (now_naive.date() - Duration::days(1))
-        .format("%Y-%m-%d")
-        .to_string();
-    let (yesterday_from, yesterday_to) = yesterday_same_time_window(now_naive);
-    let token_total_expr = "input_tokens + output_tokens";
-
-    // 1. Today summary. Fields are left at STAT_UNKNOWN (never a fake 0)
-    // unless a row is actually read back (T10.190 plan §4 P9).
-    let today_query = format!(
-        "SELECT COALESCE(SUM({}), 0), COUNT(*) FROM token_logs WHERE timestamp >= ? || ' 00:00:00' AND timestamp <= ?",
-        token_total_expr
-    );
-    if let Ok(mut stmt) = conn.prepare(&today_query) {
-        if let Ok(mut rows) = stmt.query([&today, &now_full]) {
-            if let Ok(Some(row)) = rows.next() {
-                if let Ok(v) = row.get::<_, i64>(0) {
-                    stats.today_total = v;
-                }
-                if let Ok(v) = row.get::<_, i64>(1) {
-                    stats.today_requests = v;
-                }
-            }
-        }
-    }
-
-    // 2. Yesterday summary, cut at the same local time of day as `now`
-    // (GLB-01 same-bucket comparison; T10.190 plan §4 P9 — the old query ran
-    // all the way to yesterday's midnight, comparing "today so far" against
-    // the whole of yesterday). A genuine `0` here — no matching rows in the
-    // window — is a real reading, not a failure; it means the change pill has
-    // no baseline (handled by `ChangeBadge::classify`). The upper bound is
-    // inclusive (T10.195 review P2-3): the dashboard's own `comparison_period`
-    // (commands/mod.rs) only skips a row when its timestamp is strictly
-    // outside `[window_start, window_end]`, so a row landing exactly on the
-    // cutoff instant counts on both sides of the same-time-of-day comparison.
-    let yesterday_query = format!(
-        "SELECT COALESCE(SUM({}), 0), COUNT(*) FROM token_logs WHERE timestamp >= ? AND timestamp <= ?",
-        token_total_expr
-    );
-    if let Ok(mut stmt) = conn.prepare(&yesterday_query) {
-        if let Ok(mut rows) = stmt.query([&yesterday_from, &yesterday_to]) {
-            if let Ok(Some(row)) = rows.next() {
-                if let Ok(v) = row.get::<_, i64>(0) {
-                    stats.yesterday_total = v;
-                }
-                if let Ok(v) = row.get::<_, i64>(1) {
-                    stats.yesterday_requests = v;
-                }
-            }
-        }
-    }
-
-    // 3. Hourly trend (Today) — bound at `now` like the summary above
-    // (T10.195 review P2-3); future hours still read 0 because there are no
-    // rows yet, truncated for display at the current hour by the
-    // trend-drawing code, not here.
-    let hourly_query = format!("SELECT CAST(strftime('%H', timestamp) AS INTEGER), SUM({}) FROM token_logs WHERE timestamp >= ? || ' 00:00:00' AND timestamp <= ? GROUP BY 1", token_total_expr);
-    if let Ok(mut stmt) = conn.prepare(&hourly_query) {
-        if let Ok(rows) = stmt.query_map([&today, &now_full], |r| {
-            let hour: usize = r.get(0)?;
-            let total: i64 = r.get(1)?;
-            Ok((hour, total))
-        }) {
-            for item in rows.flatten() {
-                if item.0 < 24 {
-                    stats.hourly_trend[item.0] = item.1;
-                }
-            }
-        }
-    }
-
-    // 3b. Hourly trend (Yesterday) — unchanged: deliberately the WHOLE of
-    // yesterday (0..24), not cut at the cutoff time. This is the trend
-    // panel's backdrop reference curve, a different comparison from the
-    // change pill's same-time-of-day scalar above (see
-    // docs/design/windows-lockscreen-rhythm-v1.md §2.1/§2.5).
-    let yesterday_hourly_query = format!("SELECT CAST(strftime('%H', timestamp) AS INTEGER), SUM({}) FROM token_logs WHERE timestamp >= ? || ' 00:00:00' AND timestamp < ? || ' 00:00:00' GROUP BY 1", token_total_expr);
-    if let Ok(mut stmt) = conn.prepare(&yesterday_hourly_query) {
-        if let Ok(rows) = stmt.query_map([&yesterday_date, &today], |r| {
-            let hour: usize = r.get(0)?;
-            let total: i64 = r.get(1)?;
-            Ok((hour, total))
-        }) {
-            for item in rows.flatten() {
-                if item.0 < 24 {
-                    stats.yesterday_hourly_trend[item.0] = item.1;
-                }
-            }
-        }
-    }
-
-    // 4. Tool distribution — bound at `now` (T10.195 review P2-3).
-    let tool_query = format!("SELECT tool, SUM({}) as total FROM token_logs WHERE timestamp >= ? || ' 00:00:00' AND timestamp <= ? GROUP BY tool ORDER BY total DESC", token_total_expr);
-    if let Ok(mut stmt) = conn.prepare(&tool_query) {
-        if let Ok(rows) = stmt.query_map([&today, &now_full], |r| {
-            let tool: String = r.get(0)?;
-            let total: i64 = r.get(1)?;
-            Ok((tool, total))
-        }) {
-            stats.tool_distribution = rows.flatten().collect();
-        }
-    }
-
-    // 4b. Model ranking — bound at `now` (T10.195 review P2-3).
-    let model_query = format!("SELECT model, SUM({}) as total FROM token_logs WHERE timestamp >= ? || ' 00:00:00' AND timestamp <= ? GROUP BY model ORDER BY total DESC LIMIT 5", token_total_expr);
-    if let Ok(mut stmt) = conn.prepare(&model_query) {
-        if let Ok(rows) = stmt.query_map([&today, &now_full], |r| {
-            let model: String = r.get(0)?;
-            let total: i64 = r.get(1)?;
-            Ok((model, total))
-        }) {
-            stats.model_ranking = rows.flatten().collect();
-        }
-    }
-
-    // 5. Heatmap (last 52 weeks = 364 days)
-    let heatmap_start = (now_naive.date() - Duration::weeks(52))
-        .format("%Y-%m-%d")
-        .to_string();
-    let heatmap_query = format!("SELECT substr(timestamp, 1, 10) as l_date, SUM({}) FROM token_logs WHERE timestamp >= ? GROUP BY 1", token_total_expr);
-    if let Ok(mut stmt) = conn.prepare(&heatmap_query) {
-        if let Ok(rows) = stmt.query_map([&heatmap_start], |r| {
-            let date: String = r.get(0)?;
-            let total: i64 = r.get(1)?;
-            Ok((date, total))
-        }) {
-            stats.heatmap = rows.flatten().collect();
-        }
-    }
-
-    stats
-}
-
+/// Same text as the dashboard and tray (DESIGN §4.4). For values that can
+/// fail to read use `format_known_tokens`.
 pub(super) fn format_tokens(val: i64) -> String {
-    if val >= 1_000_000 {
-        format!("{:.2}M", val as f32 / 1_000_000.0)
-    } else if val >= 1_000 {
-        format!("{:.1}K", val as f32 / 1000.0)
-    } else {
-        val.to_string()
-    }
+    crate::number_format::format_tokens(Some(val))
 }
 
 /// `format_tokens`, but renders `STAT_UNKNOWN` as `UNKNOWN_TEXT` instead of a

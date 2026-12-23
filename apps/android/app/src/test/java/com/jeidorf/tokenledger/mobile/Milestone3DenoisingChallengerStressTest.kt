@@ -20,7 +20,6 @@ import java.time.Instant
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
-import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 /**
  * Adversarial Challenger Stress Test Suite for Milestone 3:

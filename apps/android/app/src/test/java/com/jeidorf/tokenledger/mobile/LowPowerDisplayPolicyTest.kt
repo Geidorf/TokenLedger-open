@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jeidorf.tokenledger.mobile.ui.ambient.LOW_POWER_THERMAL_MODERATE
+import com.jeidorf.tokenledger.mobile.ui.ambient.resolveLowPowerPolicy
 
 class LowPowerDisplayPolicyTest {
     @Test

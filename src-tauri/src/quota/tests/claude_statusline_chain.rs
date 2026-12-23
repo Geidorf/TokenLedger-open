@@ -1,6 +1,7 @@
 //! Claude statusline 链路的端到端断言（写入 → 读取 → 信封）。
 
 use super::*;
+use crate::quota::claude_setup::claude_statusline_output;
 
 struct TempAppData(PathBuf);
 

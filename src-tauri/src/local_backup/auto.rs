@@ -4,7 +4,6 @@
 //! the passphrase only in the keychain. Off by default. Only files this
 //! schedule wrote (`TokenLedger-auto-*.tlbackup`) are ever pruned.
 
-use crate::poisoned_lock;
 use std::fs;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
@@ -15,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::{backup_dir, check_passphrase, default_dir, export_to, EXTENSION, PASSPHRASE_ACCOUNT};
 use crate::app_paths::AppContext;
 use crate::gateway::{Gateway, SecretStore};
+use crate::poisoned_lock;
 
 const CONFIG_FILE: &str = "local-backup-v1.json";
 pub const AUTO_PREFIX: &str = "TokenLedger-auto-";
@@ -175,12 +175,10 @@ pub fn save(
 /// (a synced drive) each keep and prune only their own files: another
 /// computer's backups are the only ones that carry its gateway history.
 pub fn computer_prefix(app: &AppContext) -> String {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(crate::commands::local_machine_id(app).as_bytes());
-    let tag: String = digest[..4]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let tag = crate::stable_hash::sha256_hex_prefix(
+        crate::device_identity::local_machine_id(app).as_bytes(),
+        4,
+    );
     format!("{AUTO_PREFIX}{tag}-")
 }
 

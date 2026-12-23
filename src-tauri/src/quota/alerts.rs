@@ -12,11 +12,11 @@ use super::MAX_FUTURE_CLOCK_SKEW_SECONDS;
 use super::{
     QuotaProviderEnvelope, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
 };
-use crate::alert_delivery::PlannedAlert;
+use crate::alert_delivery::{AlertNotifier, PlannedAlert};
 use chrono::{DateTime, Duration, Local, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 const SETTINGS_FILE: &str = "quota_alert_settings.json";
 const STATE_FILE: &str = "quota_alert_state.json";
@@ -33,77 +33,6 @@ const FIRED_WITHOUT_RESET_RETENTION_DAYS: i64 = 30;
 const MAX_FIRED_ENTRIES: usize = 512;
 
 static EVALUATION_LOCK: Mutex<()> = Mutex::new(());
-static NOTIFIER: OnceLock<Box<dyn AlertNotifier>> = OnceLock::new();
-
-/// Delivery seam: production uses the Tauri notification plugin, tests record.
-pub(crate) trait AlertNotifier: Send + Sync {
-    fn notify(&self, title: &str, body: &str) -> Result<(), String>;
-}
-
-pub(crate) struct TauriNotifier(pub tauri::AppHandle);
-
-/// 测试替身：告警通知的两种固定行为。
-///
-/// 三套告警（预算、周期报告、额度）的测试各自写了一份「记录通知」的实现，逐字相同。
-/// 通知器的语义只有一条——「拿到标题与正文」——所以替身也只该有一份：改断言方式时
-/// 三处测试一起跟上，而不是各自演化。
-#[cfg(test)]
-pub(crate) mod test_support {
-    use super::AlertNotifier;
-    use std::sync::Mutex;
-
-    /// 记录每次通知的标题与正文；`notified()` 取一份快照用于断言。
-    #[derive(Default)]
-    pub(crate) struct RecordingNotifier(Mutex<Vec<(String, String)>>);
-
-    impl RecordingNotifier {
-        pub(crate) fn notified(&self) -> Vec<(String, String)> {
-            self.0.lock().unwrap().clone()
-        }
-    }
-
-    impl AlertNotifier for RecordingNotifier {
-        fn notify(&self, title: &str, body: &str) -> Result<(), String> {
-            self.0
-                .lock()
-                .unwrap()
-                .push((title.to_string(), body.to_string()));
-            Ok(())
-        }
-    }
-
-    /// 永远失败的通知器：用来验证「发送失败不会推进去重状态」。
-    pub(crate) struct FailingNotifier;
-
-    impl AlertNotifier for FailingNotifier {
-        fn notify(&self, _title: &str, _body: &str) -> Result<(), String> {
-            Err("notification failed".to_string())
-        }
-    }
-}
-
-impl AlertNotifier for TauriNotifier {
-    fn notify(&self, title: &str, body: &str) -> Result<(), String> {
-        use tauri_plugin_notification::NotificationExt;
-        // No sound: alerts stay silent and defer to the system's Do Not Disturb.
-        self.0
-            .notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show()
-            .map_err(|error| error.to_string())
-    }
-}
-
-pub(crate) fn install_notifier(notifier: Box<dyn AlertNotifier>) {
-    let _ = NOTIFIER.set(notifier);
-}
-
-/// The installed notifier, shared with budget alerts (`crate::budget`).
-pub(crate) fn notifier() -> Option<&'static dyn AlertNotifier> {
-    NOTIFIER.get().map(|notifier| notifier.as_ref())
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -207,10 +136,10 @@ pub(crate) fn check_quota_alerts(
     app: &crate::app_paths::AppContext,
     providers: &[QuotaProviderEnvelope],
 ) {
-    let Some(notifier) = NOTIFIER.get() else {
+    let Some(notifier) = crate::alert_delivery::notifier() else {
         return;
     };
-    run_alerts(app.app_data_dir(), providers, Utc::now(), notifier.as_ref());
+    run_alerts(app.app_data_dir(), providers, Utc::now(), notifier);
 }
 
 pub(crate) fn run_alerts(
@@ -455,11 +384,9 @@ fn notification_text(
 }
 
 pub(crate) fn source_name(provider: &QuotaProviderEnvelope) -> String {
-    match provider.provider_id.as_str() {
-        super::CODEX_PROVIDER_ID => "Codex".to_string(),
-        super::CLAUDE_PROVIDER_ID => "Claude".to_string(),
-        super::ANTIGRAVITY_PROVIDER_ID => "Antigravity".to_string(),
-        _ => crate::redact::notification_label(&provider.display_name)
+    match super::local_provider(&provider.provider_id) {
+        Some(local) => local.short_name.to_string(),
+        None => crate::redact::notification_label(&provider.display_name)
             .unwrap_or_else(|| "额度来源".to_string()),
     }
 }
@@ -821,7 +748,7 @@ mod tests {
         }
         let dir = Cleanup(root);
         let dir = &dir.0;
-        let notifier = super::test_support::RecordingNotifier::default();
+        let notifier = crate::alert_delivery::test_support::RecordingNotifier::default();
         let providers = vec![provider(CODEX, vec![window(CODEX, "primary", 90.0)])];
 
         // Disabled: nothing is read, written or sent.

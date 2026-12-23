@@ -20,6 +20,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::bounded_http::{read_body, BodyError};
+
 /// The peer's default gateway address (`gateway.DefaultAddr`).
 pub const DEFAULT_PORT: u16 = 3425;
 /// Attempts kept per recent route.
@@ -318,19 +320,15 @@ pub async fn snapshot(port: u16) -> Result<LiveSnapshot, String> {
             response.status().as_u16()
         ));
     }
-    let mut response = response;
-    // Counted as it arrives: the answer is a few KB, anything far larger is not it.
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+    // The answer is a few KB, anything far larger is not it.
+    let body = read_body(response, MAX_BODY_BYTES)
         .await
-        .map_err(|error| format!("读取外部网关实时状态失败：{}", error.without_url()))?
-    {
-        if body.len() + chunk.len() > MAX_BODY_BYTES {
-            return Err("外部网关的实时状态过大，已停止读取。".to_string());
-        }
-        body.extend_from_slice(&chunk);
-    }
+        .map_err(|error| match error {
+            BodyError::Transport(error) => {
+                format!("读取外部网关实时状态失败：{}", error.without_url())
+            }
+            BodyError::TooLarge => "外部网关的实时状态过大，已停止读取。".to_string(),
+        })?;
     parse(&body, port)
 }
 
@@ -340,9 +338,7 @@ pub async fn peer_live_snapshot(
     window: tauri::WebviewWindow,
     port: Option<u16>,
 ) -> Result<LiveSnapshot, String> {
-    if window.label() != "main" {
-        return Err("外部网关实时状态只允许主窗口读取。".to_string());
-    }
+    crate::app_windows::require_main(window.label(), "外部网关实时状态只允许主窗口读取。")?;
     let port = port.unwrap_or(DEFAULT_PORT);
     if port == 0 {
         return Err("端口无效。".to_string());

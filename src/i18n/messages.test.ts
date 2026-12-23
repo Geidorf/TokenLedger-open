@@ -68,6 +68,8 @@ const FULLY_LOCALIZED = [
   'src/utils/unitCost.ts',
   'src/utils/costCopy.ts',
   'src/components/settings/QuotaSection.tsx',
+  'src/components/settings/QuotaLocalSourceCard.tsx',
+  'src/utils/quotaProviders.ts',
   'src/components/settings/QuotaSourceStatus.tsx',
   'src/components/settings/QuotaSourceStatusShell.tsx',
   'src/components/settings/QuotaBalanceCard.tsx',
@@ -134,10 +136,10 @@ describe('界面文案表', () => {
       .map(([, text]) => text)
       .join('\n');
     // 不限定引号风格：有的组件文件统一用双引号（如 settings 下的几节），
-    // 判据只该关心「这条键有没有被代码用到」。
-    const unused = Object.keys(zh).filter(
-      (key) => !corpus.includes(`'${key}'`) && !corpus.includes(`"${key}"`),
-    );
+    // 判据只该关心「这条键有没有被代码用到」。先一次收齐带引号的词再查表：
+    // 逐键在全部源码里搜一遍要两千多次全文扫描，满载时会超时。
+    const quoted = new Set(Array.from(corpus.matchAll(/(?<=(['"]))[\w.-]+(?=\1)/g), ([word]) => word));
+    const unused = Object.keys(zh).filter((key) => !quoted.has(key));
     expect(unused).toEqual([]);
   });
 

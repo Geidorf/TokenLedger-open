@@ -13,11 +13,11 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::env;
-use std::io::{self, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -26,25 +26,22 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    atomic_write_private, canonical_executable, claude_envelope, clear_disabled_provider_data,
-    configure_app_server_command, format_timestamp, parse_timestamp, persistence_guard,
-    read_bounded_private_file, secure_app_data_root, terminate_process_tree,
-    valid_codex_reset_time, wait_for_child_exit, CachedEnvelope, RawTimestamp, SnapshotFailure,
-    APP_SERVER_TERMINATION_TIMEOUT, CLAUDE_FALLBACK_CLI_MAX_OUTPUT_BYTES,
-    CLAUDE_FALLBACK_CLI_MAX_WINDOWS, CLAUDE_FALLBACK_CLI_READER_JOIN_TIMEOUT,
-    CLAUDE_FALLBACK_CLI_TIMEOUT, CLAUDE_FALLBACK_CLI_TOTAL_TIMEOUT,
-    CLAUDE_FIVE_HOUR_MAX_RESET_SECONDS, CLAUDE_NATIVE_CLI_TIMEOUT, CLAUDE_NATIVE_MAX_OUTPUT_BYTES,
-    CLAUDE_NATIVE_MAX_WINDOWS, CLAUDE_NATIVE_PROBE_STATE, CLAUDE_NATIVE_TOTAL_TIMEOUT,
+    atomic_write_private, canonical_executable, claude_envelope, configure_app_server_command,
+    format_timestamp, parse_timestamp, persistence_guard, read_bounded_private_file,
+    secure_app_data_root, terminate_process_tree, valid_codex_reset_time, wait_for_child_exit,
+    CachedEnvelope, RawTimestamp, SnapshotFailure, APP_SERVER_TERMINATION_TIMEOUT,
+    CLAUDE_FALLBACK_CLI_MAX_OUTPUT_BYTES, CLAUDE_FALLBACK_CLI_MAX_WINDOWS,
+    CLAUDE_FALLBACK_CLI_READER_JOIN_TIMEOUT, CLAUDE_FALLBACK_CLI_TIMEOUT,
+    CLAUDE_FALLBACK_CLI_TOTAL_TIMEOUT, CLAUDE_FIVE_HOUR_MAX_RESET_SECONDS,
+    CLAUDE_NATIVE_CLI_TIMEOUT, CLAUDE_NATIVE_PROBE_STATE, CLAUDE_NATIVE_TOTAL_TIMEOUT,
     CLAUDE_PROVIDER_ID, CLAUDE_SEVEN_DAY_MAX_RESET_SECONDS, CLAUDE_STATUSLINE_FILE,
     CODEX_MAX_WINDOW_MINUTES, LAST_GOOD_RETENTION, MAX_CLAUDE_INPUT_BYTES,
     MAX_CLAUDE_SNAPSHOT_BYTES, MAX_FUTURE_CLOCK_SKEW_SECONDS, RECENT_RESULT_REUSE,
     STALE_AFTER_SECONDS,
 };
 
-// `claude_cli` 是从本模块切出的「与操作系统打交道的那一半」。测试与 `detect` 仍按
-// `claude::*` 取用，所以在这里再导出一次，保持模块表面不变。
-pub(crate) use super::claude_cli::*;
-use super::claude_setup;
+use super::claude_cli::{capture_claude_cli_usage_from_candidates, resolve_claude_cli_executables};
+use super::claude_usage_text::{parse_claude_cli_usage, ClaudeNativeFailure};
 use super::types::{
     QuotaAction, QuotaActionKind, QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope,
     QuotaSource, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
@@ -836,16 +833,6 @@ pub(crate) fn capture_fallback_cli_provider_output(
     Ok(bytes)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ClaudeNativeFailure {
-    AuthorizationRequired,
-    CliUnavailable,
-    Timeout,
-    UsageUnavailable,
-    SubscriptionUnavailable,
-    ResponseInvalid,
-}
-
 #[derive(Default)]
 pub(super) struct ClaudeNativeProbeState {
     pub(super) recent: HashMap<PathBuf, CachedEnvelope>,
@@ -863,36 +850,6 @@ pub(super) fn lock_claude_native_probe_state() -> MutexGuard<'static, ClaudeNati
 
 pub(super) fn clear_claude_native_probe_cache() {
     lock_claude_native_probe_state().recent.clear();
-}
-
-impl ClaudeNativeFailure {
-    pub(super) fn reason_code(self) -> &'static str {
-        match self {
-            Self::AuthorizationRequired => "claude_native_authorization_required",
-            Self::CliUnavailable => "claude_native_cli_unavailable",
-            Self::Timeout => "claude_native_timeout",
-            Self::UsageUnavailable => "claude_native_usage_unavailable",
-            Self::SubscriptionUnavailable => "claude_native_subscription_unavailable",
-            Self::ResponseInvalid => "claude_native_response_invalid",
-        }
-    }
-
-    pub(super) fn user_message(self) -> &'static str {
-        match self {
-            Self::AuthorizationRequired => {
-                "Claude 本地登录已失效，请在 Claude 桌面版或 Claude Code 中重新登录"
-            }
-            Self::CliUnavailable => {
-                "未找到 Claude 桌面版内置代理或 Claude Code，请先安装并登录 Claude"
-            }
-            Self::Timeout => "Claude 本地 /usage 读取超时，请稍后重试",
-            Self::UsageUnavailable => {
-                "Claude Desktop 额度页可能正常，但本机 Claude CLI 的 /usage 通道当前加载失败；请稍后重试或在 Claude Code 中重新登录"
-            }
-            Self::SubscriptionUnavailable => "当前 Claude 订阅没有返回可量化的 5 小时或每周额度",
-            Self::ResponseInvalid => "Claude 本地 /usage 返回了无法验证的额度内容",
-        }
-    }
 }
 
 pub(super) fn claude_native_envelope(
@@ -970,408 +927,15 @@ pub(super) fn claude_native_envelope(
     envelope
 }
 
-pub(super) fn classify_claude_cli_output(bytes: &[u8]) -> ClaudeNativeFailure {
-    let lower = claude_cli_plain_text(bytes).to_ascii_lowercase();
-    if lower.contains("token expired")
-        || lower.contains("authentication")
-        || lower.contains("please run") && lower.contains("login")
-    {
-        ClaudeNativeFailure::AuthorizationRequired
-    } else if lower.contains("currently using your subscription")
-        || lower.contains("subscription notice")
-    {
-        ClaudeNativeFailure::SubscriptionUnavailable
-    } else if lower.contains("failed to load usage data")
-        || lower.contains("could not load usage data")
-    {
-        ClaudeNativeFailure::UsageUnavailable
+/// Claude 的三种读取方式各有自己的设置入口，按原因码前缀区分。
+pub(super) fn claude_stale_action(reason_code: &str) -> Option<QuotaAction> {
+    if reason_code.starts_with("claude_native_") {
+        claude_native_error_code(reason_code).action
+    } else if reason_code.starts_with("claude_codexbar_") {
+        claude_fallback_cli_error(reason_code).action
     } else {
-        ClaudeNativeFailure::ResponseInvalid
+        claude_error(reason_code).action
     }
-}
-
-pub(super) fn claude_cli_plain_text(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    let mut plain = String::with_capacity(text.len());
-    let mut characters = text.chars().peekable();
-    while let Some(character) = characters.next() {
-        if character == '\u{1b}' {
-            match characters.peek().copied() {
-                Some('[') => {
-                    characters.next();
-                    let mut final_character = None;
-                    for control in characters.by_ref() {
-                        if ('@'..='~').contains(&control) {
-                            final_character = Some(control);
-                            break;
-                        }
-                    }
-                    match final_character {
-                        Some('C') | Some('G') => plain.push(' '),
-                        Some('B') => plain.push('\n'),
-                        _ => {}
-                    }
-                }
-                Some(']') => {
-                    characters.next();
-                    while let Some(control) = characters.next() {
-                        if control == '\u{7}' {
-                            break;
-                        }
-                        if control == '\u{1b}' && characters.peek() == Some(&'\\') {
-                            characters.next();
-                            break;
-                        }
-                    }
-                }
-                Some(_) => {
-                    characters.next();
-                }
-                None => {}
-            }
-            continue;
-        }
-        match character {
-            '\r' | '\n' => plain.push('\n'),
-            '\u{8}' => {
-                plain.pop();
-            }
-            character if character.is_control() => {}
-            character => plain.push(character),
-        }
-    }
-    plain
-        .lines()
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-pub(super) fn parse_claude_cli_usage(
-    bytes: &[u8],
-    fetched_at: DateTime<Utc>,
-) -> Result<QuotaProviderEnvelope, ClaudeNativeFailure> {
-    if bytes.is_empty() || bytes.len() > CLAUDE_NATIVE_MAX_OUTPUT_BYTES {
-        return Err(ClaudeNativeFailure::ResponseInvalid);
-    }
-    let plain = claude_cli_plain_text(bytes);
-    let lower = plain.to_ascii_lowercase();
-    if lower.contains("failed to load usage data") || lower.contains("could not load usage data") {
-        return Err(ClaudeNativeFailure::UsageUnavailable);
-    }
-    if lower.contains("token expired") || lower.contains("please run") && lower.contains("login") {
-        return Err(ClaudeNativeFailure::AuthorizationRequired);
-    }
-
-    let mut windows = Vec::new();
-    for (labels, id, label, minutes) in [
-        (
-            &["Current session"][..],
-            "native-cli-five-hour",
-            "5-hour",
-            5 * 60,
-        ),
-        (
-            &["Current week (all models)", "Current week"][..],
-            "native-cli-seven-day",
-            "7-day",
-            7 * 24 * 60,
-        ),
-        (
-            &["Current week (Sonnet only)", "Current week (Sonnet)"][..],
-            "native-cli-seven-day-sonnet",
-            "Sonnet · weekly",
-            7 * 24 * 60,
-        ),
-        (
-            &["Current week (Opus)"][..],
-            "native-cli-seven-day-opus",
-            "Opus · weekly",
-            7 * 24 * 60,
-        ),
-    ] {
-        if let Some((used, reset)) = extract_claude_cli_window(&plain, labels, fetched_at) {
-            windows.push(claude_cli_window(
-                id, label, used, reset, minutes, fetched_at,
-            )?);
-        }
-    }
-    windows.dedup_by(|left, right| left.window_id == right.window_id);
-    if windows.is_empty() {
-        return if lower.contains("currently using your subscription") {
-            Err(ClaudeNativeFailure::SubscriptionUnavailable)
-        } else {
-            Err(ClaudeNativeFailure::ResponseInvalid)
-        };
-    }
-    if windows.len() > CLAUDE_NATIVE_MAX_WINDOWS {
-        return Err(ClaudeNativeFailure::ResponseInvalid);
-    }
-    Ok(QuotaProviderEnvelope {
-        schema_version: 1,
-        provider_id: CLAUDE_PROVIDER_ID.to_string(),
-        display_name: "Claude consumer usage".to_string(),
-        scope: QuotaScope::ConsumerSubscription,
-        mode: QuotaMode::Automatic,
-        capability: QuotaCapability::Experimental,
-        status: QuotaStatus::Ok,
-        windows,
-        reason_code: None,
-        action: None,
-    })
-}
-
-pub(super) fn extract_claude_cli_window(
-    text: &str,
-    labels: &[&str],
-    fetched_at: DateTime<Utc>,
-) -> Option<(f64, Option<String>)> {
-    let lines = text.lines().collect::<Vec<_>>();
-    let headings = lines
-        .iter()
-        .enumerate()
-        .filter_map(|(index, line)| claude_cli_heading(line).map(|heading| (index, heading)))
-        .collect::<Vec<_>>();
-    let wanted = labels
-        .iter()
-        .filter_map(|label| claude_cli_heading(label))
-        .collect::<Vec<_>>();
-
-    // PTY output is an append-only stream of terminal redraws. Start with the
-    // newest matching heading, but never scan beyond the next quota heading.
-    // If the newest redraw is truncated, fall back to the preceding complete
-    // frame instead of borrowing a percentage from the next frame.
-    for (heading_index, heading) in headings.iter().rev() {
-        if !wanted.contains(heading) {
-            continue;
-        }
-        let section_end = headings
-            .iter()
-            .find(|(candidate, _)| candidate > heading_index)
-            .map_or(lines.len(), |(candidate, _)| *candidate);
-        let section = lines[*heading_index..section_end]
-            .join("\n")
-            .chars()
-            .take(800)
-            .collect::<String>();
-        let Some(percent) = claude_cli_percent_regex().captures(&section) else {
-            continue;
-        };
-        let value = percent.get(1)?.as_str().parse::<f64>().ok()?;
-        if !value.is_finite() || !(0.0..=100.0).contains(&value) {
-            continue;
-        }
-        let direction = percent.get(2)?.as_str().to_ascii_lowercase();
-        let used = if direction == "left" {
-            100.0 - value
-        } else {
-            value
-        };
-        return Some((used, claude_cli_relative_reset(&section, fetched_at)));
-    }
-    None
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ClaudeCliHeading {
-    FiveHour,
-    SevenDay,
-    SevenDaySonnet,
-    SevenDayOpus,
-}
-
-pub(super) fn claude_cli_heading(text: &str) -> Option<ClaudeCliHeading> {
-    let compact = text
-        .chars()
-        .filter(|character| character.is_ascii_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect::<String>();
-    if compact.contains("currentsession") {
-        return Some(ClaudeCliHeading::FiveHour);
-    }
-    if !compact.contains("currentweek") {
-        return None;
-    }
-    if compact.contains("sonnet") {
-        Some(ClaudeCliHeading::SevenDaySonnet)
-    } else if compact.contains("opus") {
-        Some(ClaudeCliHeading::SevenDayOpus)
-    } else {
-        Some(ClaudeCliHeading::SevenDay)
-    }
-}
-
-pub(super) fn claude_cli_percent_regex() -> &'static regex::Regex {
-    static PERCENT: OnceLock<regex::Regex> = OnceLock::new();
-    PERCENT.get_or_init(|| {
-        regex::Regex::new(r"(?i)([0-9]{1,3}(?:\.[0-9]+)?)\s*%\s*(left|used)")
-            .expect("fixed Claude CLI percentage regex")
-    })
-}
-
-pub(super) fn claude_cli_relative_reset(
-    section: &str,
-    fetched_at: DateTime<Utc>,
-) -> Option<String> {
-    static RESET: OnceLock<regex::Regex> = OnceLock::new();
-    let captures = RESET
-        .get_or_init(|| {
-            regex::Regex::new(
-                r"(?i)resets?\s+in\s+(?:(\d+)\s*(?:d|day|days))?\s*(?:(\d+)\s*(?:h|hr|hrs|hour|hours))?\s*(?:(\d+)\s*(?:m|min|mins|minute|minutes))?",
-            )
-            .expect("fixed Claude CLI reset regex")
-        })
-        .captures(section)?;
-    let days = captures
-        .get(1)
-        .and_then(|value| value.as_str().parse::<i64>().ok())
-        .unwrap_or_default();
-    let hours = captures
-        .get(2)
-        .and_then(|value| value.as_str().parse::<i64>().ok())
-        .unwrap_or_default();
-    let minutes = captures
-        .get(3)
-        .and_then(|value| value.as_str().parse::<i64>().ok())
-        .unwrap_or_default();
-    let seconds = days
-        .checked_mul(24 * 60 * 60)?
-        .checked_add(hours.checked_mul(60 * 60)?)?
-        .checked_add(minutes.checked_mul(60)?)?;
-    if seconds <= 0 || seconds > CLAUDE_SEVEN_DAY_MAX_RESET_SECONDS {
-        return None;
-    }
-    fetched_at
-        .checked_add_signed(chrono::Duration::seconds(seconds))
-        .map(format_timestamp)
-}
-
-pub(super) fn claude_cli_window(
-    window_id: &str,
-    window_label: &str,
-    used: f64,
-    resets_at: Option<String>,
-    window_minutes: u64,
-    fetched_at: DateTime<Utc>,
-) -> Result<QuotaWindowSnapshot, ClaudeNativeFailure> {
-    if !used.is_finite() || !(0.0..=100.0).contains(&used) {
-        return Err(ClaudeNativeFailure::ResponseInvalid);
-    }
-    if resets_at
-        .as_deref()
-        .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
-        .is_some_and(|reset| !valid_codex_reset_time(reset.with_timezone(&Utc), fetched_at))
-    {
-        return Err(ClaudeNativeFailure::ResponseInvalid);
-    }
-    Ok(QuotaWindowSnapshot {
-        provider_id: CLAUDE_PROVIDER_ID.to_string(),
-        window_id: window_id.to_string(),
-        window_label: window_label.to_string(),
-        account_label: None,
-        scope: QuotaScope::ConsumerSubscription,
-        source: QuotaSource::LocalAuthorized,
-        status: QuotaWindowStatus::Ok,
-        used: Some(used),
-        limit: Some(100.0),
-        remaining: Some(100.0 - used),
-        unit: QuotaUnit::Percent,
-        currency: None,
-        window_minutes: Some(window_minutes),
-        resets_at,
-        observed_at: format_timestamp(fetched_at),
-        fetched_at: format_timestamp(fetched_at),
-        stale_after_seconds: STALE_AFTER_SECONDS as u64,
-        reason_code: None,
-    })
-}
-
-pub(super) fn claude_native_failure_from_reason(reason_code: &str) -> Option<ClaudeNativeFailure> {
-    match reason_code {
-        "claude_native_authorization_required" => Some(ClaudeNativeFailure::AuthorizationRequired),
-        "claude_native_cli_unavailable" => Some(ClaudeNativeFailure::CliUnavailable),
-        "claude_native_timeout" => Some(ClaudeNativeFailure::Timeout),
-        "claude_native_usage_unavailable" => Some(ClaudeNativeFailure::UsageUnavailable),
-        "claude_native_subscription_unavailable" => {
-            Some(ClaudeNativeFailure::SubscriptionUnavailable)
-        }
-        "claude_native_response_invalid" => Some(ClaudeNativeFailure::ResponseInvalid),
-        _ => None,
-    }
-}
-
-/// Consume one Claude Code status-line JSON object, retain only the documented
-/// rate-limit fields, and atomically replace TokenLedger's normalized snapshot.
-/// The returned text is safe to print as the user's status line. When the
-/// one-click setup chained an original status line (U-106), that command gets
-/// the same stdin after the snapshot is recorded and its stdout is returned.
-pub fn run_claude_statusline_helper() -> Result<String, &'static str> {
-    let app = crate::app_paths::AppContext::new();
-    let mut input = Vec::new();
-    let read_ok = io::stdin()
-        .take((claude_setup::MAX_CHAIN_INPUT_BYTES + 1) as u64)
-        .read_to_end(&mut input)
-        .is_ok();
-    claude_statusline_output(app.app_data_dir(), &input, read_ok, |input| {
-        record_claude_statusline(&app, input)
-    })
-}
-
-pub(super) fn claude_statusline_output(
-    app_data_dir: &Path,
-    input: &[u8],
-    read_ok: bool,
-    record: impl FnOnce(&[u8]) -> Result<String, &'static str>,
-) -> Result<String, &'static str> {
-    let recorded = if read_ok {
-        record(input)
-    } else {
-        Err("claude_statusline_input_unavailable")
-    };
-    match claude_setup::chained_command(app_data_dir) {
-        Some(command) if read_ok && input.len() <= claude_setup::MAX_CHAIN_INPUT_BYTES => {
-            Ok(claude_setup::chained_output(&command, input))
-        }
-        Some(_) => Ok(String::new()),
-        None => recorded,
-    }
-}
-
-pub(super) fn record_claude_statusline(
-    app: &crate::app_paths::AppContext,
-    input: &[u8],
-) -> Result<String, &'static str> {
-    let settings = crate::settings::load_settings(app);
-    if !settings.quota_claude_statusline_enabled {
-        clear_disabled_provider_data(
-            app.app_data_dir(),
-            settings.quota_codex_local_enabled,
-            false,
-            settings.quota_claude_codexbar_enabled,
-            settings.quota_antigravity_local_enabled,
-            settings.quota_antigravity_codexbar_enabled,
-        );
-        return Ok("Claude quota disabled".to_string());
-    }
-    if input.len() > MAX_CLAUDE_INPUT_BYTES {
-        return Err("claude_statusline_input_invalid");
-    }
-    let display = process_claude_statusline_input(input, app.app_data_dir(), Utc::now())
-        .map_err(|_| "claude_statusline_snapshot_not_updated")?;
-    let current = crate::settings::load_settings(app);
-    if !current.quota_claude_statusline_enabled {
-        clear_disabled_provider_data(
-            app.app_data_dir(),
-            current.quota_codex_local_enabled,
-            false,
-            current.quota_claude_codexbar_enabled,
-            current.quota_antigravity_local_enabled,
-            current.quota_antigravity_codexbar_enabled,
-        );
-        return Ok("Claude quota disabled".to_string());
-    }
-    Ok(display)
 }
 
 pub(super) fn process_claude_statusline_input(

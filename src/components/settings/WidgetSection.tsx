@@ -7,7 +7,7 @@ import {
   Rocket,
   Timer,
 } from "lucide-react";
-import type { AppSettings, BusyState, QuotaProviderEnvelope } from "../../types";
+import type { AppSettings, BusyState, QuotaProviderEnvelope, SettingChange } from "../../types";
 import { providerDisplayName } from "../../utils/quotaOverview";
 import {
   TRAY_HOVER_DELAY_CHOICES,
@@ -56,10 +56,7 @@ export interface WidgetSectionProps {
   busy: BusyState;
   /** 可钉住的额度来源；空数组时「只看某个来源」这一项只剩「全部来源」。 */
   quotaProviders: QuotaProviderOption[];
-  onSettingChange: <K extends keyof AppSettings>(
-    key: K,
-    value: AppSettings[K],
-  ) => void;
+  onSettingChange: SettingChange;
 }
 
 interface ContentGroupProps extends WidgetSectionProps {
@@ -275,5 +272,3 @@ export function WidgetSection(props: WidgetSectionProps) {
     </SettingsSection>
   );
 }
-
-export default WidgetSection;

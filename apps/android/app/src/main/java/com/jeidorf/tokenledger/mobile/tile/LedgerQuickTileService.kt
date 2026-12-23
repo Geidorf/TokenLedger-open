@@ -2,8 +2,6 @@ package com.jeidorf.tokenledger.mobile.tile
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -11,6 +9,7 @@ import android.service.quicksettings.TileService
 import com.jeidorf.tokenledger.mobile.MainActivity
 import com.jeidorf.tokenledger.mobile.PrivacyStore
 import com.jeidorf.tokenledger.mobile.RangeKey
+import com.jeidorf.tokenledger.mobile.widget.QuickTileStore
 import com.jeidorf.tokenledger.mobile.widget.WidgetConfigStore
 import com.jeidorf.tokenledger.mobile.widget.WidgetScheduler
 import com.jeidorf.tokenledger.mobile.widget.WidgetStateRepository
@@ -113,14 +112,6 @@ class LedgerQuickTileService : TileService() {
             startActivityAndCollapse(pending)
         } else {
             startActivityAndCollapse(intent)
-        }
-    }
-
-    companion object {
-        /** 数据变了：请系统在磁贴下次可见前重新回调 [onStartListening]。没加磁贴时什么也不做。 */
-        fun requestUpdate(context: Context) {
-            if (!QuickTileStore.isAdded(context)) return
-            requestListeningState(context, ComponentName(context, LedgerQuickTileService::class.java))
         }
     }
 }

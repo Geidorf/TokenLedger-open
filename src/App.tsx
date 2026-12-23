@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTheme } from './hooks/useTheme';
 import { t, useLang } from './i18n';
 import { reportError } from './utils/reportError';
-import { invoke } from '@tauri-apps/api/core';
 
 import { AppHeader } from './components/AppHeader';
 import { DashboardTab, dashboardQueryIdentity } from './components/DashboardTab';
@@ -13,21 +12,18 @@ import { UsageAllowancesView } from './components/usage/UsageAllowancesView';
 import { UsageToolbar } from './components/usage/UsageToolbar';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
 import { Sidebar } from './components/Sidebar';
-import { Toast, toastAutoDismissMs } from './components/Toast';
+import { ToastRegion, toastAutoDismissMs } from './components/Toast';
 import { dismissActiveToast, enqueueToast, type QueuedToast } from './utils/toastQueue';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FirstRunGuide } from './features/onboarding/FirstRunGuide';
 import {
   cloudStatsIdentity,
-  clearCloudStatsSnapshots,
   hasCloudCapability,
-  invalidateRequest,
 } from './utils/frontendContracts';
 
 import {
   AppSettings,
   BusyState,
-  CloudConfig,
   isModelTab,
   Tab,
   ToastMessage,
@@ -39,8 +35,13 @@ import type { DetailFilters } from './types';
 import type { EntitySelection } from './hooks/useEntityDashboard';
 
 import { readPersistedCloudSetup, useCloud } from './hooks/useCloud';
+import { useCloudLifecycle } from './hooks/useCloudLifecycle';
 import { useQuota } from './hooks/useQuota';
 import { useSettings } from './hooks/useSettings';
+import { usePriceEditor } from './hooks/usePriceEditor';
+import { useDataMaintenance } from './hooks/useDataMaintenance';
+import { useTokenMode } from './hooks/useTokenMode';
+import { useAppVersion } from './hooks/useAppVersion';
 import { EMPTY_DETAIL_FILTERS, useUsageDetails } from './hooks/useUsageDetails';
 import { useEntityDashboard } from './hooks/useEntityDashboard';
 import { useStats } from './hooks/useStats';
@@ -54,6 +55,7 @@ import { errorMessage } from './utils/errorText';
 import { dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
 import { useNativeEvents } from './hooks/useNativeEvents';
+import { focusWhenMounted } from './utils/focusWhenMounted';
 
 const EntityDashboardModal = lazy(() => import('./components/EntityDashboardModal'));
 const SessionDetailPage = lazy(() => import('./features/sessionDetail/SessionDetailPage'));
@@ -139,22 +141,11 @@ function MainApp() {
     setToastQueue((current) => dismissActiveToast(current, expectedId));
   }, []);
   // 每周一 / 每月 1 日后台生成报告提醒时（`period_report.rs`），开着的窗口也提示一次。
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-    import('@tauri-apps/api/event')
-      .then(({ listen }) => listen<{ kind?: string }>('period-report-ready', (event) => {
-        showMessage('info', t(event.payload?.kind === 'month' ? 'app.reportReady.month' : 'app.reportReady.week'));
-      }))
-      .then((cleanup) => {
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+  useNativeEvents(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<{ kind?: string }>('period-report-ready', (event) => {
+      showMessage('info', t(event.payload?.kind === 'month' ? 'app.reportReady.month' : 'app.reportReady.week'));
+    });
   }, [showMessage]);
   const requestConfirmation = useCallback<RequestConfirmation>((request) => new Promise((resolve) => {
     confirmationResolverRef.current?.(false);
@@ -188,50 +179,33 @@ function MainApp() {
     });
   }, []);
 
+  /** 打开设置页并滚到指定分区。 */
+  const openSettings = useCallback((anchor: string) => {
+    setSettingsAnchor(anchor);
+    changeTab('settings');
+  }, [changeTab]);
+
   // 挂件/桌面小组件里的“设置”：原生侧拉起主窗口后广播 `open-settings`，
   // 这里切到设置页并滚到对应分区（T10.110）。
   useNativeEvents(async () => {
     const { listen } = await import('@tauri-apps/api/event');
     return listen<{ anchor?: string }>('open-settings', (event) => {
-      const redirect = legacySettingsRedirect(event.payload?.anchor);
-      if (redirect) {
-        setSettingsAnchor(redirect);
-        changeTab('settings');
-        return;
-      }
-      setSettingsAnchor(event.payload?.anchor || 'settings-scan');
-      changeTab('settings');
+      const anchor = event.payload?.anchor;
+      openSettings(legacySettingsRedirect(anchor) || anchor || 'settings-scan');
     });
-  }, [changeTab]);
+  }, [openSettings]);
 
   useHashNavigation(changeTab);
   const sessionDetail = useSessionDetailRoute(activeTab, changeTab);
 
   // 1. Cloud Hook
-  const clearCloudScopedState = useCallback(() => {
-    invalidateRequest(statsRequestIdRef);
-    invalidateRequest(detailRequestIdRef);
-    invalidateRequest(entityRequestIdRef);
-    if (lastTrustedStatsRef.current) {
-      clearCloudStatsSnapshots(lastTrustedStatsRef.current);
-    }
-    setStatsState(null);
-    setDeviceListState([]);
-    setDetailsState(null);
-    setEntitySelectionState(null);
-    setEntityDashboardState(null);
-    setStatsErrorState('');
-    setStatsErrorActionState(null);
-    setDetailsErrorState('');
-    setEntityErrorState(null);
-    // 身份变化时清理统计快照；账户绑定的设置状态由 useCloud 独立恢复。
-    // 此回调传给 useCloud，必须保持恒定身份。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // useCloud 要在统计、明细与实体看板之前建立，清理它们的动作因此经 ref 转交（见下方的转交 effect）。
+  const resetCloudViewsRef = useRef<() => void>(() => {});
+  const resetCloudViews = useCallback(() => resetCloudViewsRef.current(), []);
 
   const cloud = useCloud({
     showMessage,
-    onClearCloudScopedState: clearCloudScopedState,
+    onClearCloudScopedState: resetCloudViews,
     currentTimezone,
   });
 
@@ -239,24 +213,26 @@ function MainApp() {
   const settings = useSettings({
     showMessage,
     confirm: requestConfirmation,
-    loadStats: () => statsHook.loadStats(),
     loadQuotas: () => quota.loadQuotas(),
     loadQuotaSyncStatus: () => quota.loadQuotaSyncStatus(),
     cloudStatus: cloud.cloudStatus,
     cloudSetup: cloud.cloudSetup,
-    setSettingsAnchor,
+    openSettings,
     setBusy,
   });
+
+  const reloadStats = () => statsHook.loadStats();
+  const prices = usePriceEditor({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats });
+  const maintenance = useDataMaintenance({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats });
+  const { showTotalTokens, toggleTokenMode } = useTokenMode();
+  const appVersion = useAppVersion();
 
   // 3. Quota Hook
   const quota = useQuota({
     showMessage,
     confirm: requestConfirmation,
     loadSettings: settings.loadSettings,
-    saveAppSettings: settings.saveAppSettings,
-    appSettings: settings.appSettings,
-    setAppSettings: settings.setAppSettings,
-    clearPendingSettings: settings.clearPendingSettings,
+    saveSettings: settings.saveSettings,
     setBusy,
   });
 
@@ -289,19 +265,17 @@ function MainApp() {
     appSettings: settings.appSettings,
     setCloudSetup: cloud.setCloudSetup,
     refreshCloudStatus: cloud.refreshCloudStatus,
-    loadDbInfo: settings.loadDbInfo,
+    loadDbInfo: maintenance.loadDbInfo,
     loadQuotaSyncStatus: quota.loadQuotaSyncStatus,
     loadSettings: async () => { await settings.loadSettings(); },
-    loadPrices: settings.loadPrices,
-    pricesDirty: settings.pricesDirty,
     activeTab,
     loadDetails: forwardLoadDetails,
     setDetailFilters: forwardSetDetailFilters,
     setDetails: forwardSetDetails,
     setEntitySelection: forwardSetEntitySelection,
-    showTotalTokens: settings.showTotalTokens,
+    showTotalTokens,
     changeTab,
-    setSettingsAnchor,
+    openSettings,
     setBusy,
     currentTimezone,
   });
@@ -338,8 +312,7 @@ function MainApp() {
   // 稳定引用，只会要求把整个 statsHook 放进依赖数组——而 hook 每次渲染都返回新
   // 对象，那等于让下面的 effect 每帧重跑。先解构出具体成员，依赖既精确又可被
   // 规则静态验证。
-  const { loadStats, triggerSync } = statsHook;
-  const { loadQuotas, loadQuotaSyncStatus } = quota;
+  const { triggerSync } = statsHook;
   const { refreshCloudStatus } = cloud;
 
   // 5. Usage Details Hook, on the stats hook's real query context.
@@ -370,8 +343,7 @@ function MainApp() {
 
   // 7. Overview day drill-down (audit P0-1): a single-day custom range with
   // cleared filters, plus the remembered origin behind the details page's
-  // "return" chip. Disabled under cloud scope, where custom ranges are refused.
-  const notifyDayDrillExit = useCallback((notice: string) => showMessage('info', notice), [showMessage]);
+  // "return" chip.
   const dayDrill = useDayDrill({
     scope: statsHook.dataScope,
     activeTab,
@@ -381,18 +353,7 @@ function MainApp() {
     changeRange: statsHook.changeRange,
     setFilters: usageDetails.setDetailFilters,
     changeTab,
-    onScopeExit: notifyDayDrillExit,
   });
-  // Review P2-1: the review cannot follow into cloud scope. Leave it in the
-  // same click, before the switch, so the first cloud request already uses the
-  // origin range. Mirrors selectCloudScope's guard: when that only redirects to
-  // settings, the review stays as it is.
-  const { leaveForScope: leaveDayDrillForScope } = dayDrill;
-  const { selectCloudScope: switchToCloudScope } = statsHook;
-  const selectCloudScopeLeavingDayDrill = useCallback(() => {
-    if (cloud.cloudStatusKnown && cloud.cloudStatus.authenticated) leaveDayDrillForScope('cloud');
-    switchToCloudScope();
-  }, [cloud.cloudStatus.authenticated, cloud.cloudStatusKnown, leaveDayDrillForScope, switchToCloudScope]);
 
   // Keep the forwarders pointed at the latest hook instances.
   useEffect(() => {
@@ -400,127 +361,35 @@ function MainApp() {
     setDetailFiltersRef.current = usageDetails.setDetailFilters;
     setDetailsRef.current = usageDetails.setDetails;
     setEntitySelectionRef.current = entityDashboard.setEntitySelection;
+    resetCloudViewsRef.current = () => {
+      statsHook.resetStats();
+      usageDetails.resetDetails();
+      entityDashboard.resetEntity();
+    };
   });
 
-  // Update bridges for hooks referencing stats state
-  const statsRequestIdRef = statsHook.statsRequestId;
-  const detailRequestIdRef = usageDetails.detailRequestId;
-  const entityRequestIdRef = entityDashboard.entityRequestId;
-  const lastTrustedStatsRef = statsHook.lastTrustedStats;
-  const setStatsState = statsHook.setStats;
-  const setDeviceListState = statsHook.setDeviceList;
-  const setDetailsState = usageDetails.setDetails;
-  const setEntitySelectionState = entityDashboard.setEntitySelection;
-  const setEntityDashboardState = entityDashboard.setEntityDashboard;
-  const setStatsErrorState = statsHook.setStatsError;
-  const setStatsErrorActionState = statsHook.setStatsErrorAction;
-  const setDetailsErrorState = usageDetails.setDetailsError;
-  const setEntityErrorState = entityDashboard.setEntityError;
-  const quotaCloudLoadMode = useRef<'none' | 'local' | 'remote'>('none');
-  const [initialCloudConfigSettled, setInitialCloudConfigSettled] = useState(false);
-  const initialQuotaLoadStarted = useRef(false);
-  const resetQuotaBinding = quota.resetQuotaBinding;
-
-  // Cloud binding observation
-  useEffect(() => {
-    const nextBinding = {
-      identity: cloud.cloudIdentity,
-      publicKey: cloud.activeCloudConfig.supabase_key.trim(),
-    };
-    const previousBinding = cloud.observedCloudBinding.current;
-    cloud.observedCloudBinding.current = nextBinding;
-    if (!previousBinding) return;
-    if (
-      previousBinding.identity !== nextBinding.identity
-      || previousBinding.publicKey !== nextBinding.publicKey
-    ) {
-      quotaCloudLoadMode.current = 'none';
-      resetQuotaBinding();
-      // setActiveCloudConfig 已在启动保存后的状态刷新前失效旧请求；状态身份变化
-      // 也只会由共享代次中的当前请求写入。这里再次失效会在 React 批处理中
-      // 取消刚启动的合法 refreshCloudStatus，令新配置继续显示旧登录状态。
-      clearCloudScopedState();
-      void loadStats();
-      if (initialQuotaLoadStarted.current && activeTab !== 'settings') void loadQuotas(false);
-    }
-  }, [activeTab, clearCloudScopedState, cloud.activeCloudConfig.supabase_key, cloud.cloudIdentity, cloud.observedCloudBinding, loadQuotas, loadStats, resetQuotaBinding]);
-
-  // Initial lifecycle load
-  useEffect(() => {
-    let cancelled = false;
-    invoke<CloudConfig>('get_cloud_config')
-      .then((config) => {
-        if (cancelled) return;
-        const normalizedConfig = {
-          supabase_url: config.supabase_url || '',
-          supabase_key: config.supabase_key || '',
-        };
-        cloud.setCloudConfig(normalizedConfig);
-        cloud.setActiveCloudConfig(normalizedConfig);
-      })
-      .catch((err) => {
-        if (!cancelled) showMessage('error', t('app.error.cloudConfigRead', { error: String(err) }));
-      })
-      .finally(() => {
-        if (!cancelled) setInitialCloudConfigSettled(true);
-      });
-    void settings.loadSettings();
-    void settings.loadPrices();
-    void settings.loadDbInfo();
-    invoke<string>('get_app_version')
-      .then(settings.setAppVersion)
-      .catch((err) => { reportError(err, 'app-version'); });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Hydrate the initial binding before the first quota read. Otherwise the
-  // empty -> saved public key transition invalidates and repeats that read.
-  // Settings owns its own initial load in the following effect; a failed config
-  // read must still allow local quotas. Later binding changes keep their reset.
-  useEffect(() => {
-    if (!initialCloudConfigSettled || initialQuotaLoadStarted.current) return;
-    initialQuotaLoadStarted.current = true;
-    if (activeTab !== 'settings') void loadQuotas(false);
-  }, [activeTab, initialCloudConfigSettled, loadQuotas]);
-
-  // A local dashboard and a settings overview do not need a secure-session
-  // read. The user must explicitly ask to inspect the cloud account before
-  // macOS Keychain or remote quota snapshots are touched.
-  useEffect(() => {
-    if (activeTab !== 'settings') {
-      quotaCloudLoadMode.current = 'none';
-      return;
-    }
-    if (!initialCloudConfigSettled) return;
-    const canReadRemote = cloud.cloudStatusKnown && cloud.cloudStatus.authenticated;
-    const nextMode = canReadRemote ? 'remote' : 'local';
-    if (quotaCloudLoadMode.current === nextMode) return;
-    quotaCloudLoadMode.current = nextMode;
-    if (canReadRemote) {
-      void Promise.all([
-        loadQuotas(true),
-        loadQuotaSyncStatus(),
-      ]);
-    } else {
-      void loadQuotas(false);
-    }
-  }, [
+  const { signOut } = useCloudLifecycle({
     activeTab,
-    cloud.activeCloudConfig.supabase_key,
-    cloud.cloudIdentity,
-    cloud.cloudStatus.authenticated,
-    cloud.cloudStatusKnown,
-    initialCloudConfigSettled,
-    loadQuotaSyncStatus,
-    loadQuotas,
-  ]);
+    cloud,
+    quota,
+    stats: statsHook,
+    details: usageDetails,
+    entity: entityDashboard,
+    resetCloudViews,
+    loadSettings: settings.loadSettings,
+    loadPrices: prices.loadPrices,
+    loadDbInfo: maintenance.loadDbInfo,
+    showMessage,
+    setBusy,
+  });
+
+  // 读登录状态要用户主动点；没点之前后端状态里的 configured 还是初值，所以看本机保存的配置。
+  const cloudConfigured = Boolean(cloud.cloudConfig.supabase_url && cloud.cloudConfig.supabase_key);
 
   const checkCloudStatusAndOpenSettings = useCallback(() => {
-    setSettingsAnchor('settings-cloud');
-    changeTab('settings');
+    openSettings('settings-cloud');
     void refreshCloudStatus();
-  }, [changeTab, refreshCloudStatus, setSettingsAnchor]);
+  }, [openSettings, refreshCloudStatus]);
 
   // Tab-dependent loaders. Details reload whenever the query identity changes
   // (scope/range/device/filters/cloud capability); keyed on the capability bit
@@ -546,7 +415,7 @@ function MainApp() {
   ]);
 
   useEffect(() => {
-    if (activeTab === 'settings' && !settings.pricesDirty) void settings.loadPrices();
+    if (activeTab === 'settings' && !prices.pricesDirty) void prices.loadPrices();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
@@ -583,15 +452,9 @@ function MainApp() {
     focusMainContent();
   };
 
-  const openQuotaSettings = useCallback(() => {
-    setSettingsAnchor('settings-quota');
-    changeTab('settings');
-  }, [changeTab]);
-
-  const openBudgetSettings = useCallback(() => {
-    setSettingsAnchor('settings-budget');
-    changeTab('settings');
-  }, [changeTab]);
+  const openQuotaSettings = useCallback(() => openSettings('settings-quota'), [openSettings]);
+  const openBudgetSettings = useCallback(() => openSettings('settings-budget'), [openSettings]);
+  const openCloudSettings = useCallback(() => openSettings('settings-cloud'), [openSettings]);
 
   const handleOpenShareCard = useCallback(() => {
     if (statsHook.stats) {
@@ -600,11 +463,6 @@ function MainApp() {
       showMessage('warning', t('app.info.noStats'));
     }
   }, [showMessage, statsHook.stats]);
-
-  const openCloudSettings = useCallback(() => {
-    setSettingsAnchor('settings-cloud');
-    changeTab('settings');
-  }, [changeTab, setSettingsAnchor]);
 
   // 行为页排行下钻（T10.164，审计 Q9）：工具行打开该工具的专属看板；会话行进入明细，筛选由
   // 行为页给出（按会话 ID 搜索并限定该工具——同一会话 ID 在不同工具下是不同会话）。两者默认
@@ -624,13 +482,7 @@ function MainApp() {
     changeTab('logs', true);
     // The pressed row unmounts with the behavior page; move focus to the details
     // heading once the lazy page mounts so keyboard users keep their place.
-    let attempts = 0;
-    const focusDetailsHeading = () => {
-      const heading = document.getElementById('details-page-title');
-      if (heading instanceof HTMLElement) heading.focus({ preventScroll: true });
-      else if (attempts++ < 60) window.requestAnimationFrame(focusDetailsHeading);
-    };
-    window.requestAnimationFrame(focusDetailsHeading);
+    focusWhenMounted('details-page-title');
   }, [changeRange, changeTab, setDetailFilters]);
 
   // 会话排行的行打开会话详情；详情里的「在请求明细中查看」再按会话筛选明细。
@@ -673,62 +525,23 @@ function MainApp() {
     void triggerSync();
   }, [syncCloudStatus, syncCloudStatusKnown, syncCloudSetup.capabilityVerified, syncCloudConfig.supabase_url, syncRefreshCloudStatus, openCloudSettings, showMessage, triggerSync]);
 
-  const signOut = useCallback(async () => {
-    setBusy((p) => ({ ...p, auth: true }));
-    cloud.invalidateCloudRequests();
-    invalidateRequest(statsHook.statsRequestId);
-    invalidateRequest(usageDetails.detailRequestId);
-    invalidateRequest(entityDashboard.entityRequestId);
-    quota.invalidateQuotaRequests();
-    try {
-      const res = await invoke<{
-        message: string;
-        signedOut?: boolean;
-        localSignOutError?: boolean;
-        quotaCleanupPending?: boolean;
-      }>('supabase_sign_out');
-      if (res.localSignOutError || res.signedOut === false) {
-        await Promise.all([cloud.refreshCloudStatus(true), settings.loadSettings(true), quota.loadQuotas(), quota.loadQuotaSyncStatus()]);
-        showMessage('error', res.message);
-        return;
-      }
-      showMessage(res.quotaCleanupPending ? 'info' : 'success', res.message);
-      quota.resetQuotaBinding();
-      clearCloudScopedState();
-      statsHook.setDataScope('local');
-      statsHook.setDeviceFilter('all_cloud');
-      usageDetails.setDetails(null);
-      usageDetails.setDetailFilters(EMPTY_DETAIL_FILTERS);
-      entityDashboard.setEntitySelection(null);
-      cloud.setCloudSetup({ capabilityVerified: false, firstSyncCompleted: false, validating: false, lastError: '' });
-      await Promise.all([cloud.refreshCloudStatus(), settings.loadSettings(), quota.loadQuotas(), quota.loadQuotaSyncStatus()]);
-    } catch (err) {
-      showMessage('error', t('app.error.signOut', { error: String(err) }));
-    } finally {
-      cloud.setAuthForm((previous) => ({ ...previous, password: '' }));
-      cloud.setCloudAuthError('');
-      setBusy((p) => ({ ...p, auth: false }));
-    }
-  }, [clearCloudScopedState, cloud, entityDashboard, quota, settings, showMessage, statsHook, usageDetails]);
-
   // 待上传数：数据库信息未读到或读取失败时为 null（未知），不得写成 0（GLB-01）。
   // 侧栏、顶栏与总览共用同一次计算，避免三处口径分叉（T10.180）。
-  const pendingUploadCount = settings.dbInfo && !settings.dbInfoError ? settings.dbInfo.unsyncedRecords : null;
+  const pendingUploadCount = maintenance.dbInfo && !maintenance.dbInfoError ? maintenance.dbInfo.unsyncedRecords : null;
   // 本机账本行数；未读到或读取失败时为 null，空态与新手引导都不据此下结论。
-  const localRecordCount = settings.dbInfo && !settings.dbInfoError ? settings.dbInfo.totalRecords : null;
+  const localRecordCount = maintenance.dbInfo && !maintenance.dbInfoError ? maintenance.dbInfo.totalRecords : null;
   const localLedgerEmpty = localRecordCount === 0;
   // 模型接入总开关（U-112）；undefined 表示设置还没读到，不据此跳页。
   const modelAccessEnabled = settings.appSettings.model_access_enabled;
   // 一级入口常驻：这四个页面始终可进入，页内自己说明「模型接入已关闭」。
   // 曾经在总开关关闭时把 tab 重定向回概览，导致深链失效、也让这些功能无法被发现。
-  const { setAppSettings } = settings;
+  const { noteSavedFields } = settings;
   const handleModelAccessChanged = useCallback((next: AppSettings) => {
-    setAppSettings((current) => ({
-      ...current,
+    noteSavedFields({
       model_access_enabled: next.model_access_enabled,
       model_access_version: next.model_access_version,
-    }));
-  }, [setAppSettings]);
+    });
+  }, [noteSavedFields]);
 
   return (
     <div className="app-shell">
@@ -738,7 +551,7 @@ function MainApp() {
         onClick={handleSkipToMainContent}
         onKeyDown={handleSkipToMainContentKeyDown}
       >
-        跳转到主要内容
+        {t('app.skipToMain')}
       </a>
       <Sidebar
         activeTab={activeTab}
@@ -756,7 +569,7 @@ function MainApp() {
         onWallpaper={statsHook.triggerWallpaper}
         onOpenShareCard={handleOpenShareCard}
         wallpaperBusy={busy.wallpaper}
-        appVersion={settings.appVersion}
+        appVersion={appVersion}
       />
       <main className="app-main">
         {isModelTab(activeTab) ? (
@@ -768,7 +581,7 @@ function MainApp() {
           dataScope={statsHook.dataScope}
           cloudStatus={cloud.cloudStatus}
           onScopeChange={statsHook.selectLocalScope}
-          onCloudScope={selectCloudScopeLeavingDayDrill}
+          onCloudScope={statsHook.selectCloudScope}
           themeMode={theme.mode}
           onThemeChange={theme.set}
           onTabChange={changeTab}
@@ -781,9 +594,7 @@ function MainApp() {
             cloudFirstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
           }}
         />}
-        <div className="toast-region" aria-live="polite" aria-atomic="true">
-          {message && <Toast message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message.id)} onPauseChange={setToastPaused} />}
-        </div>
+        <ToastRegion message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message?.id)} onPauseChange={setToastPaused} />
         <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
           {isUsageTab(activeTab) && (
             <UsagePage
@@ -803,8 +614,8 @@ function MainApp() {
                   deviceFilter={statsHook.deviceFilter}
                   deviceList={statsHook.deviceList}
                   onDeviceFilterChange={statsHook.changeHeaderDevice}
-                  showTotalTokens={settings.showTotalTokens}
-                  onToggleTokenMode={settings.toggleTokenMode}
+                  showTotalTokens={showTotalTokens}
+                  onToggleTokenMode={toggleTokenMode}
                   cachedTokens={statsHook.stats?.summary.cachedTokens ?? 0}
                   onOpenShareCard={handleOpenShareCard}
                 />
@@ -821,7 +632,7 @@ function MainApp() {
                   activeTools={statsHook.activeTools}
                   topModels={statsHook.topModels}
                   allModels={statsHook.allModels}
-                  showTotalTokens={settings.showTotalTokens}
+                  showTotalTokens={showTotalTokens}
                   range={statsHook.range}
                   customRange={statsHook.customRange}
                   scope={statsHook.dataScope}
@@ -842,8 +653,7 @@ function MainApp() {
                   onRetryStats={() => void statsHook.loadStats()}
                   onRelogin={() => void (async () => {
                     await signOut();
-                    setSettingsAnchor('settings-cloud');
-                    changeTab('settings');
+                    openCloudSettings();
                   })()}
                   onViewLocal={() => {
                     statsHook.selectLocalScope();
@@ -855,7 +665,6 @@ function MainApp() {
                   onQuotaNotify={(text) => showMessage('info', text)}
                   refreshCompletedAt={statsHook.refreshCompletedAt}
                   onSelectDate={dayDrill.drillIntoDay}
-                  dateDrillUnavailable={dayDrill.dayDrillUnavailable}
                   onOpenAllowances={() => changeTab('allowances')}
                 />
               )}
@@ -919,8 +728,7 @@ function MainApp() {
                   onProjectFilterChange={behaviorAnalysis.setProjectFilter}
                   onOpenProjectSettings={() => {
                     requestProjectDimensionFocus();
-                    setSettingsAnchor('settings-data');
-                    changeTab('settings');
+                    openSettings('settings-data');
                   }}
                   onRebuildProjectIndex={() => { void projectDimension.rebuild(); }}
                   projectBackfill={projectDimension.status?.backfill ?? null}
@@ -952,7 +760,7 @@ function MainApp() {
                     scope={statsHook.dataScope}
                     timezone={currentTimezone()}
                     quotaProviders={quota.quotaProviders}
-                    appVersion={settings.appVersion}
+                    appVersion={appVersion}
                     onNotify={showMessage}
                   />
                 </Suspense>
@@ -1008,7 +816,7 @@ function MainApp() {
                   configError: cloud.cloudConfigError,
                   authError: cloud.cloudAuthError,
                   setup: {
-                    configured: Boolean(cloud.cloudConfig.supabase_url && cloud.cloudConfig.supabase_key),
+                    configured: cloudConfigured,
                     authenticated: cloud.cloudStatus.authenticated,
                     capabilityVerified: cloud.cloudSetup.capabilityVerified,
                     firstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
@@ -1024,10 +832,8 @@ function MainApp() {
                   quotaSyncStatus: quota.quotaSyncStatus,
                   busy,
                   onSettingChange: settings.updateSetting,
-                  onClaudeNativeQuotaChange: (enabled) => void quota.changeClaudeNativeQuota(enabled),
-                  onAntigravityLocalQuotaChange: (enabled) => void quota.changeAntigravityLocalQuota(enabled),
-                  onAuthorizeClaudeNativeQuota: () => void quota.authorizeClaudeNativeQuota(),
-                  onAuthorizeAntigravityQuota: () => void quota.authorizeAntigravityQuota(),
+                  onLocalQuotaReadingChange: (providerId, enabled) => void quota.changeLocalQuotaReading(providerId, enabled),
+                  onReadLocalQuota: (providerId) => void quota.readLocalQuota(providerId),
                   onQuotaSyncToggle: (enabled) => void quota.toggleQuotaSnapshotSync(enabled),
                   onQuotaSyncNow: () => void quota.syncQuotaSnapshotsNow(),
                   onDeleteQuotaProvider: (providerId, scope) => quota.deleteQuotaSnapshotProvider(providerId, scope),
@@ -1051,7 +857,7 @@ function MainApp() {
                       : t('app.wallpaperHint.firstSync'),
                   onSettingChange: settings.updateSetting,
                   onSettingChangeDebounced: settings.updateSettingDebounced,
-                  onFlushSettingChange: settings.flushSettingsDebounced,
+                  onFlushSettingChange: settings.flushSettings,
                   onConsentDecision: (restoreHistoricalChoices) => void settings.resolveWallpaperConsent(restoreHistoricalChoices),
                   onCleanupWallpaper: settings.cleanupWallpaper,
                   wallpaperError: settings.wallpaperError,
@@ -1063,12 +869,7 @@ function MainApp() {
                   busy,
                   onSettingChange: settings.updateSetting,
                   onSettingChangeDebounced: settings.updateSettingDebounced,
-                  onFlushSettingChange: settings.flushSettingsDebounced,
-                }}
-                dayRollover={{
-                  value: settings.appSettings.day_rollover_hour,
-                  disabled: busy.settings,
-                  onChange: (hour) => settings.updateSetting('day_rollover_hour', hour),
+                  onFlushSettingChange: settings.flushSettings,
                 }}
                 widget={{
                   appSettings: settings.appSettings,
@@ -1077,40 +878,41 @@ function MainApp() {
                   onSettingChange: settings.updateSetting,
                 }}
                 pricing={{
-                  pricesText: settings.pricesText,
-                  pricesError: settings.pricesError,
-                  pricesLoadError: settings.pricesLoadError,
-                  pricesLoading: settings.pricesLoading,
-                  pricesDirty: settings.pricesDirty,
+                  pricesText: prices.pricesText,
+                  pricesError: prices.pricesError,
+                  pricesLoadError: prices.pricesLoadError,
+                  pricesLoading: prices.pricesLoading,
+                  pricesDirty: prices.pricesDirty,
                   busy,
-                  onPricesChange: (text) => {
-                    settings.setPricesText(text);
-                    settings.setPricesError('');
-                    settings.setPricesDirty(true);
-                  },
-                  onReloadPrices: settings.loadPrices,
-                  onSavePrices: settings.savePrices,
-                  onResetPrices: settings.resetPrices,
-                  onImportModelsDevPrice: settings.importModelsDevPrice,
+                  onPricesChange: prices.editPrices,
+                  onReloadPrices: prices.loadPrices,
+                  onSavePrices: prices.savePrices,
+                  onResetPrices: prices.resetPrices,
+                  onImportModelsDevPrice: prices.importModelsDevPrice,
                 }}
                 dataHelp={{
-                  dbInfo: settings.dbInfo,
-                  dbInfoError: settings.dbInfoError,
+                  dayRollover: {
+                    value: settings.appSettings.day_rollover_hour,
+                    disabled: busy.settings,
+                    onChange: (hour) => settings.updateSetting('day_rollover_hour', hour),
+                  },
+                  dbInfo: maintenance.dbInfo,
+                  dbInfoError: maintenance.dbInfoError,
                   cloudSetup: {
-                    configured: cloud.cloudStatus.configured,
+                    configured: cloudConfigured,
                     authenticated: cloud.cloudStatus.authenticated,
                     capabilityVerified: cloud.cloudSetup.capabilityVerified,
                     firstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
                   },
-                  cleanupDate: settings.cleanupDate,
+                  cleanupDate: maintenance.cleanupDate,
                   busy,
-                  onExport: settings.exportCsv,
-                  onReclaimSpace: settings.reclaimDbSpace,
+                  onExport: maintenance.exportCsv,
+                  onReclaimSpace: maintenance.reclaimDbSpace,
                   onOpenShareCard: handleOpenShareCard,
-                  onRefreshDb: settings.loadDbInfo,
-                  onCleanupDateChange: settings.setCleanupDate,
-                  onCleanup: settings.runCleanup,
-                  onResetSync: settings.resetSyncStatus,
+                  onRefreshDb: maintenance.loadDbInfo,
+                  onCleanupDateChange: maintenance.setCleanupDate,
+                  onCleanup: maintenance.runCleanup,
+                  onResetSync: maintenance.resetSyncStatus,
                   appSettings: settings.appSettings,
                   onSettingChange: settings.updateSetting,
                 }}
@@ -1138,12 +940,11 @@ function MainApp() {
         )}
         {shareCardOpen && statsHook.stats && (
           <ShareCardModal
-            isOpen={shareCardOpen}
             onClose={() => setShareCardOpen(false)}
             stats={statsHook.stats}
             range={statsHook.range}
             scope={statsHook.dataScope}
-            appVersion={settings.appVersion}
+            appVersion={appVersion}
             onNotify={showMessage}
           />
         )}

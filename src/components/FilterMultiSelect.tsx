@@ -423,5 +423,3 @@ export function FilterMultiSelect({
     </div>
   );
 }
-
-export default FilterMultiSelect;

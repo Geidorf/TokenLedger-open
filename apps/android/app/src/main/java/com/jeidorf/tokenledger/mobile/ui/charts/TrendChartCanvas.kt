@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -63,16 +62,16 @@ import com.jeidorf.tokenledger.mobile.metricSeriesValues
 import com.jeidorf.tokenledger.mobile.paddedChartMaximum
 import com.jeidorf.tokenledger.mobile.scrubIndexForPosition
 import com.jeidorf.tokenledger.mobile.scrubReadout
+import com.jeidorf.tokenledger.mobile.sharedTrendSlotCount
 import com.jeidorf.tokenledger.mobile.shouldAnchorTooltipToRight
 import com.jeidorf.tokenledger.mobile.trendAvailabilityMessage
+import com.jeidorf.tokenledger.mobile.trendChartPoints
 import com.jeidorf.tokenledger.mobile.trendSeriesBuckets
 import com.jeidorf.tokenledger.mobile.trendTableValue
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
-import com.jeidorf.tokenledger.mobile.ui.trend.sharedTrendSlotCount
-import com.jeidorf.tokenledger.mobile.ui.trend.trendChartPoints
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max

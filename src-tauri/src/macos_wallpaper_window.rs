@@ -1,7 +1,5 @@
-#[cfg(target_os = "macos")]
 use tauri::Manager;
 
-#[cfg(target_os = "macos")]
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -10,21 +8,19 @@ use std::{
     time::Duration,
 };
 
-#[cfg(target_os = "macos")]
+use crate::settings::AppSettings;
+
 extern "C" {
     pub fn CGWindowLevelForKey(key: i32) -> i32;
 }
 
-#[cfg(target_os = "macos")]
 const K_CG_DESKTOP_WINDOW_LEVEL_KEY: i32 = 2;
 
-#[cfg(target_os = "macos")]
 fn is_main_thread() -> bool {
     use objc::{class, msg_send, sel, sel_impl};
     unsafe { msg_send![class!(NSThread), isMainThread] }
 }
 
-#[cfg(target_os = "macos")]
 fn show_wallpaper_window_on_main_thread(app_handle: &tauri::AppHandle) -> Result<(), String> {
     let monitor = app_handle
         .primary_monitor()
@@ -94,10 +90,8 @@ fn show_wallpaper_window_on_main_thread(app_handle: &tauri::AppHandle) -> Result
     window.show().map_err(|error| error.to_string())
 }
 
-#[cfg(target_os = "macos")]
 const MAIN_THREAD_DISPATCH_TIMEOUT: Duration = Duration::from_secs(5);
 
-#[cfg(target_os = "macos")]
 fn dispatch_with_timeout<S, F>(
     on_main_thread: bool,
     timeout: Duration,
@@ -130,7 +124,6 @@ where
     }
 }
 
-#[cfg(target_os = "macos")]
 fn run_on_main_thread_with_timeout<F>(
     app_handle: &tauri::AppHandle,
     timeout_context: &str,
@@ -153,7 +146,6 @@ where
     )
 }
 
-#[cfg(target_os = "macos")]
 fn hide_wallpaper_window_on_main_thread(app_handle: &tauri::AppHandle) -> Result<(), String> {
     match app_handle.get_webview_window("wallpaper") {
         Some(window) => window.close().map_err(|error| error.to_string()),
@@ -161,7 +153,6 @@ fn hide_wallpaper_window_on_main_thread(app_handle: &tauri::AppHandle) -> Result
     }
 }
 
-#[cfg(target_os = "macos")]
 pub fn show_wallpaper_window(app_handle: &tauri::AppHandle) -> Result<(), String> {
     run_on_main_thread_with_timeout(
         app_handle,
@@ -170,13 +161,21 @@ pub fn show_wallpaper_window(app_handle: &tauri::AppHandle) -> Result<(), String
     )
 }
 
-#[cfg(target_os = "macos")]
-pub fn hide_wallpaper_window(app_handle: &tauri::AppHandle) -> Result<(), String> {
+fn hide_wallpaper_window(app_handle: &tauri::AppHandle) -> Result<(), String> {
     run_on_main_thread_with_timeout(
         app_handle,
         "timed out closing wallpaper window",
         hide_wallpaper_window_on_main_thread,
     )
+}
+
+/// 让动态桌面窗口与设置一致：该显示就显示，否则关掉。
+pub fn apply_settings(app_handle: &tauri::AppHandle, settings: &AppSettings) -> Result<(), String> {
+    if settings.shows_dynamic_wallpaper() {
+        show_wallpaper_window(app_handle)
+    } else {
+        hide_wallpaper_window(app_handle)
+    }
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -280,17 +279,4 @@ mod tests {
         );
         assert_eq!(result, Err("event loop unavailable".to_string()));
     }
-}
-
-// Stub implementation for non-macOS platforms
-#[cfg(not(target_os = "macos"))]
-#[allow(dead_code)]
-pub fn show_wallpaper_window(_app_handle: &tauri::AppHandle) -> Result<(), String> {
-    Ok(())
-}
-
-#[cfg(not(target_os = "macos"))]
-#[allow(dead_code)]
-pub fn hide_wallpaper_window(_app_handle: &tauri::AppHandle) -> Result<(), String> {
-    Ok(())
 }

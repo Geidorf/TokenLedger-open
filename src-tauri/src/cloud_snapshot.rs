@@ -9,7 +9,7 @@
 //!   服务端拒绝，估大了会把能传的快照降到更细的粒度。
 //!
 //! 两份实现此前分别长在 `routing_publish` 与 `usage_dimensions_publish`（`content_key`
-//! 还在 `budget_publish` 复制了一份），规则由注释维持一致。现在规则只有一份。
+//! 还在 `budget::publish` 复制了一份），规则由注释维持一致。现在规则只有一份。
 
 use std::time::Instant;
 
@@ -17,7 +17,7 @@ use serde_json::Value;
 
 /// 一次成功发布的记账：同一 user + device + key 在心跳窗口内不重传。
 ///
-/// budget_publish 与 routing_publish 此前各定义一份逐字相同的四字段结构。
+/// budget::publish 与 routing_publish 此前各定义一份逐字相同的四字段结构。
 /// 它承载的是**发布去重**这一条语义：两处的 TICK / HEARTBEAT 有意不同
 ///（预算 30 分钟、路由 60 秒），但「记什么」没有区别——
 /// 哪天有人给其中一处加上「账号变了就清空」，另一处不会跟着改，

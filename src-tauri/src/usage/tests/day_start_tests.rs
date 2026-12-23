@@ -1,0 +1,208 @@
+//! 每天的起始时刻调成 4 点后，各读者在零点到四点之间看到的必须是同一个「今天」。
+
+use chrono::{DateTime, Local, TimeZone};
+use chrono_tz::Tz;
+use serde_json::Value;
+
+use crate::app_paths::AppContext;
+use crate::settings::{save_settings_file, AppSettings};
+use crate::usage::ledger_export::export_ledger_at;
+use crate::usage::overlay_test_support::{insert_scan, test_app};
+use crate::usage::{
+    get_stats_impl_at, get_usage_details_impl_at, local_behavior_analysis_at, query_bounds,
+    DayStart, LedgerExportFormat, LocalStatsQuery, StatsRange, UsageDetailsQuery,
+};
+
+fn at(year: i32, month: u32, day: u32, hour: u32) -> DateTime<Local> {
+    Local
+        .with_ymd_and_hms(year, month, day, hour, 0, 0)
+        .single()
+        .expect("test wall-clock time exists")
+}
+
+/// 起始时刻设为 4 点、写入若干条各 100 Token 的记录。
+fn app_starting_at_four(scope: &str, timestamps: &[&str]) -> AppContext {
+    let (app, _) = test_app(scope);
+    let settings = AppSettings {
+        day_rollover_hour: 4,
+        ..Default::default()
+    };
+    save_settings_file(&app, &settings).expect("save settings");
+    let conn = crate::db::get_connection(&app.db_path()).expect("open test db");
+    for (index, timestamp) in timestamps.iter().enumerate() {
+        insert_scan(&conn, &format!("row-{index}"), "s", timestamp, 60, 40);
+    }
+    app
+}
+
+fn query(range: &str) -> LocalStatsQuery {
+    LocalStatsQuery {
+        range: range.to_string(),
+        timezone: "local".to_string(),
+        ..Default::default()
+    }
+}
+
+/// 起始前一条（属于前天）、当天白天一条、过了零点一条。
+const AROUND_MIDNIGHT: [&str; 3] = [
+    "2026-10-19 03:00:00",
+    "2026-10-19 12:00:00",
+    "2026-10-20 01:00:00",
+];
+
+#[test]
+fn details_list_the_same_day_as_the_overview() {
+    let app = app_starting_at_four("day_start_details", &AROUND_MIDNIGHT);
+    let now = at(2026, 10, 20, 2);
+    let overview = get_stats_impl_at(&app, "today".into(), now).unwrap();
+    assert_eq!(overview["summary"]["totalRequests"], 2);
+    let details = get_usage_details_impl_at(
+        &app,
+        UsageDetailsQuery {
+            range: "today".into(),
+            timezone: "local".into(),
+            ..Default::default()
+        },
+        now,
+    )
+    .unwrap();
+    assert_eq!(details["totalCount"], 2);
+    assert_eq!(details["filteredSummary"]["totalTokens"], 200);
+}
+
+fn details_page(
+    app: &AppContext,
+    range: &str,
+    cursor: Option<&str>,
+    now: DateTime<Local>,
+) -> Result<Value, String> {
+    get_usage_details_impl_at(
+        app,
+        UsageDetailsQuery {
+            range: range.into(),
+            timezone: "local".into(),
+            cursor: cursor.map(str::to_string),
+            limit: Some(1),
+            ..Default::default()
+        },
+        now,
+    )
+}
+
+fn next_cursor(page: &Value) -> &str {
+    page["nextCursor"].as_str().expect("page has a next cursor")
+}
+
+fn save_day_start(app: &AppContext, hour: u8) {
+    let settings = AppSettings {
+        day_rollover_hour: hour,
+        ..Default::default()
+    };
+    save_settings_file(app, &settings).expect("save settings");
+}
+
+#[test]
+fn changing_the_day_start_between_pages_invalidates_the_cursor() {
+    let app = app_starting_at_four("day_start_cursor_setting", &AROUND_MIDNIGHT);
+    let now = at(2026, 10, 20, 2);
+    for range in ["today", "week"] {
+        save_day_start(&app, 4);
+        let first = details_page(&app, range, None, now).unwrap();
+        let second = details_page(&app, range, Some(next_cursor(&first)), now).unwrap();
+        assert_eq!(second["items"].as_array().unwrap().len(), 1);
+        save_day_start(&app, 0);
+        let error = details_page(&app, range, Some(next_cursor(&first)), now).unwrap_err();
+        assert!(error.contains("does not match"), "{range}: {error}");
+    }
+}
+
+#[test]
+fn a_new_day_between_pages_invalidates_todays_cursor() {
+    let app = app_starting_at_four("day_start_cursor_midnight", &AROUND_MIDNIGHT);
+    save_day_start(&app, 0);
+    let evening = at(2026, 10, 19, 23);
+    let first = details_page(&app, "today", None, evening).unwrap();
+    let cursor = next_cursor(&first);
+    assert!(details_page(&app, "today", Some(cursor), evening).is_ok());
+    assert!(details_page(&app, "today", Some(cursor), at(2026, 10, 20, 0)).is_err());
+}
+
+#[test]
+fn month_cursor_survives_a_day_start_change_and_a_new_day() {
+    let app = app_starting_at_four("day_start_cursor_month", &AROUND_MIDNIGHT);
+    let first = details_page(&app, "month", None, at(2026, 10, 20, 2)).unwrap();
+    save_day_start(&app, 0);
+    let second = details_page(
+        &app,
+        "month",
+        Some(next_cursor(&first)),
+        at(2026, 10, 21, 1),
+    )
+    .unwrap();
+    assert_eq!(second["items"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn export_by_range_uses_the_same_window_as_the_overview() {
+    let app = app_starting_at_four("day_start_export", &AROUND_MIDNIGHT);
+    crate::usage::gateway_overlay::publish_query_snapshot(&app).expect("publish snapshot");
+    let export = |range| {
+        export_ledger_at(&app, range, LedgerExportFormat::Json, at(2026, 10, 20, 2))
+            .unwrap()
+            .1
+    };
+    assert_eq!(export(Some(query("today"))), 2);
+    assert_eq!(export(None), 3, "整本导出没有范围，不受起始时刻影响");
+}
+
+#[test]
+fn week_trend_covers_the_whole_week_before_mondays_day_start() {
+    // 2026-10-19 是周一：凌晨两点仍属于上一周。
+    let app = app_starting_at_four(
+        "day_start_week_axis",
+        &["2026-10-13 10:00:00", "2026-10-19 01:00:00"],
+    );
+    let stats = get_stats_impl_at(&app, "week".into(), at(2026, 10, 19, 2)).unwrap();
+    assert_eq!(stats["summary"]["totalTokens"], 200);
+    let trends = stats["trends"].as_array().unwrap();
+    let plotted: i64 = trends.iter().filter_map(|day| day["claude"].as_i64()).sum();
+    assert_eq!(plotted, 200, "趋势各日之和要等于合计");
+    assert_eq!(trends[0]["date"], "2026-10-12");
+}
+
+/// 契约写明行为分析的今日从零点起；是否改为跟随起始时刻是产品问题。
+#[test]
+fn behavior_analysis_keeps_the_calendar_day() {
+    let app = app_starting_at_four("day_start_behavior", &AROUND_MIDNIGHT);
+    let behavior: Value =
+        local_behavior_analysis_at(&app, query("today"), None, at(2026, 10, 20, 2)).unwrap();
+    assert_eq!(behavior["meta"]["recordCount"], 1);
+    assert_eq!(behavior["meta"]["start"], "2026-10-20");
+}
+
+#[test]
+fn day_start_inside_a_dst_change_resolves_to_one_instant() {
+    let new_york: Tz = "America/New_York".parse().unwrap();
+    let today = |day_start, now: DateTime<Tz>| {
+        query_bounds(StatsRange::Today, now, DayStart::from_hour(day_start))
+            .unwrap()
+            .comparison
+            .unwrap()
+    };
+    // 春季换挡日没有两点：当天从三点开始，前一天照常从两点开始。
+    let spring = today(2, new_york.with_ymd_and_hms(2026, 3, 8, 3, 30, 0).unwrap());
+    assert_eq!(
+        spring.current_start.to_rfc3339(),
+        "2026-03-08T03:00:00-04:00"
+    );
+    assert_eq!(
+        spring.previous_start.to_rfc3339(),
+        "2026-03-07T02:00:00-05:00"
+    );
+    // 秋季换挡日有两个一点：无论此刻是哪一个，当天都从较早的那个开始。
+    for now in ["2026-11-01T01:30:00-04:00", "2026-11-01T01:30:00-05:00"] {
+        let now = DateTime::parse_from_rfc3339(now).unwrap();
+        let fall = today(1, now.with_timezone(&new_york));
+        assert_eq!(fall.current_start.to_rfc3339(), "2026-11-01T01:00:00-04:00");
+    }
+}

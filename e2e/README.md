@@ -50,7 +50,7 @@ Vite 启动时会预热开发 mock 与设置页的模块依赖，减少首次打
 
 地址带 `?fresh=1` 时 mock 扮演一台刚装好的电脑：本机账本、云端账户、模型接入与网关供应商都是空的，第一次「扫描本机日志」后示例账本才出现；`?fresh=gateway` 相同，只是模型接入已打开。用它看首次启动引导与空状态。
 
-单个用例需要不同的后端数据时，用 `ipc` 夹具；只想在内置回包上补几个字段时，先用 `builtInIpc(page, cmd, args)` 取到内置回包再 `override`（统计类回包的 `meta` 要与当前筛选一致，所以 `args` 取自 `ipc.calls(cmd)` 里前端实际发出的那次）：
+单个用例需要不同的后端数据时，用 `ipc` 夹具；只想在内置回包上补几个字段时，先用 `builtInIpc(page, cmd, args)` 取到内置回包再 `override`（统计类回包的 `meta` 要与当前筛选一致，所以 `args` 取自 `ipc.calls(cmd)` 里前端实际发出的那次）。命令名与回包形状由 `e2e/ipcResponses.ts` 检查，要覆盖新命令先在那里加一行类型：
 
 ```ts
 test('取数失败', async ({ page, ipc }) => {
@@ -77,8 +77,8 @@ npm run test:e2e:update   # 在 Linux 上运行；只重写 chromium-zh 项目�
 
 比对允许 1% 像素差异（`maxDiffPixelRatio: 0.01`），只改几处文字时更新命令会认为没变、不重写文件；这种情况先删掉对应的 PNG 再跑更新。
 
-在 PR 里说明哪些画面有意改变。不是 Linux 的机器可以把这一步交给云端工位，或从 CI 失败时上传的 `playwright-report` 里取实际截图核对。升级 `@playwright/test` 时同时重新生成基线。
+在 PR 里说明哪些画面有意改变。不是 Linux 的机器可以把这一步交给云端工位，或从 CI 失败时上传的 `playwright-report-1`、`playwright-report-2`（两片各一份）里取实际截图核对。升级 `@playwright/test` 时同时重新生成基线。
 
 ## 失败时看什么
 
-CI 失败会上传 `playwright-report`（HTML 报告）和 `test-results`（失败截图、trace）。本机用 `npx playwright show-report` 或 `npx playwright show-trace <trace.zip>` 打开。
+CI 分两片跑，失败的那一片上传 `playwright-report-<片号>`，里面有 `playwright-report/`（HTML 报告）和 `test-results/`（失败截图、trace）。本机用 `npx playwright show-report` 或 `npx playwright show-trace <trace.zip>` 打开。
