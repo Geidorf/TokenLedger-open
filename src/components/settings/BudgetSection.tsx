@@ -255,7 +255,7 @@ export function BudgetSection() {
                   </div>
                 </SettingsRow>
                 <div
-                  className="budget-rule-meter"
+                  className="budget-meter"
                   role="meter"
                   aria-label={t('budget.meterAria', { title })}
                   aria-valuemin={0}

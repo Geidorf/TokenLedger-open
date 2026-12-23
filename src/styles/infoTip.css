@@ -8,9 +8,12 @@
   vertical-align: middle;
 }
 
-.info-tip-button {
+/* ⓘ 按钮与说明气泡的共同外观：悬停提示（InfoTip）与点按说明（CostHelpButton）都用它。
+   按钮只占 18px，不撑高所在行；::before 把可点区扩到 44px。 */
+.tl-info-button {
   position: relative;
   display: inline-grid;
+  flex: none;
   width: 18px;
   height: 18px;
   margin: -2px 0;
@@ -20,48 +23,64 @@
   border-radius: 50%;
   background: transparent;
   color: var(--color-text-tertiary);
-  cursor: help;
+  cursor: pointer;
   transition: color var(--motion-hover) var(--ease-out-quart);
 }
 
-.info-tip-button::before {
+.tl-info-button::before {
   content: '';
   position: absolute;
   inset: -13px;
 }
 
-.info-tip-button svg {
+.tl-info-button svg {
   width: 14px;
   height: 14px;
 }
 
-.info-tip-button:hover,
-.info-tip-button:focus-visible {
+.tl-info-button:hover {
   color: var(--color-text-primary);
 }
 
-.info-tip-button:focus-visible {
+.tl-info-button:focus-visible {
   outline: 2px solid var(--color-primary-focus);
   outline-offset: 1px;
 }
 
-.info-tip-bubble {
+.tl-info-bubble {
   position: fixed;
-  top: 0;
-  left: 0;
   z-index: 1100;
-  width: max-content;
-  max-width: min(320px, calc(100vw - 16px));
-  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg-popover);
   box-shadow: var(--shadow-float);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
+  line-height: 1.55;
+}
+
+@media (forced-colors: active) {
+  .tl-info-bubble {
+    border-color: ButtonText;
+  }
+}
+
+.info-tip-button {
+  cursor: help;
+}
+
+.info-tip-button:focus-visible {
+  color: var(--color-text-primary);
+}
+
+.info-tip-bubble {
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: var(--space-2) var(--space-3);
   font-weight: 400;
   letter-spacing: normal;
-  line-height: 1.55;
   text-align: left;
   text-transform: none;
   white-space: normal;
@@ -80,10 +99,4 @@
 
 .info-tip-bubble > span + span {
   margin-top: var(--space-1);
-}
-
-@media (forced-colors: active) {
-  .info-tip-bubble {
-    border-color: ButtonText;
-  }
 }

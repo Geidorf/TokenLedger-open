@@ -55,20 +55,7 @@
 }
 .mw-page-stack.mw-gateway-stack { gap: var(--space-5); }
 .mw-routing .mw-routing-main { gap: var(--space-4); }
-.mw-field textarea,
-.mw-native-select {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-input);
-  padding: 9px 12px;
-  background: var(--color-bg-input);
-  color: var(--color-text-primary);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
-  outline: none;
-}
 .mw-field textarea { resize: vertical; min-height: 64px; }
-.mw-field textarea:focus,
-.mw-native-select:focus { border-color: var(--color-primary-focus); box-shadow: 0 0 0 3px var(--color-primary-focus-soft); }
 .mw-native-select.is-compact { padding: 5px 8px; font-family: inherit; font-size: var(--font-size-xs); }
 .mw-note.is-danger .mw-btn { margin-left: 8px; }
 .mw-warning-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -99,8 +86,8 @@
 
 .mw-agent-status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .mw-agent-actions { display: flex; gap: 6px; align-items: center; }
-.mw-led.is-off { background: var(--color-text-tertiary); box-shadow: none; animation: none; }
-.mw-led.is-danger { background: var(--color-danger-text); box-shadow: none; animation: none; }
+.mw-led.is-off { background: var(--color-text-tertiary); box-shadow: none; }
+.mw-led.is-danger { background: var(--color-danger-text); box-shadow: none; }
 
 /* T10.300e: identity stays readable, with keyboard focus exposing every character. */
 .mw-routing .mw-decision-top { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:4px 8px; }

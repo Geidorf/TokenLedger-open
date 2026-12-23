@@ -23,7 +23,7 @@
   height: 28px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-primary-soft-bg);
   color: var(--color-primary);
 }

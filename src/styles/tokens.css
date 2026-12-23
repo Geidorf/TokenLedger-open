@@ -479,6 +479,10 @@
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-loop: ease-in-out;
+  /* How far a pressed surface gives way: the larger it is, the less. */
+  --press-scale-icon: 0.94;
+  --press-scale: 0.97;
+  --press-scale-card: 0.98;
 }
 
 /* ==========================================================================
@@ -562,7 +566,6 @@
   --radius-xs: 4px;
   --radius-2xl: 14px;
   --radius-3xl: 16px;
-  --radius-pill: 100px;
 
   /* Tailwind's own motion defaults (`transition-*`, `animate-*`) read the
      motion tokens, so utilities cannot bring back a second timing. */

@@ -86,7 +86,7 @@ function ProviderRow({ provider, health, onOpen, onToggle, busy }: { provider: P
           <KeyState provider={provider} />
         </span>
       </button>
-      <button type="button" role="switch" aria-checked={provider.enabled} aria-label={t('providers.row.enableAria', { name: provider.name })} disabled={busy} className={`mw-switch ${provider.enabled ? 'is-on' : ''}`} onClick={onToggle}><span /></button>
+      <button type="button" role="switch" aria-checked={provider.enabled} aria-label={t('providers.row.enableAria', { name: provider.name })} disabled={busy} className="sf-switch" onClick={onToggle} />
       <ChevronRight className="mw-row-arrow" aria-hidden="true" />
     </div>
   );

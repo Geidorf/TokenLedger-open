@@ -516,7 +516,7 @@
      option paints the same inset pill on its own ::before. Hover uses the
      same inset layer. Both paths read --seg-bg / --seg-shadow. */
   .segmented {
-    --seg-radius: 7px;
+    --seg-radius: var(--radius-button);
     --seg-inset-y: 3px;
     --seg-bg: var(--color-bg-elevated-2);
     --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -588,7 +588,7 @@
   }
 
   .segmented button:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale));
   }
 
   .segmented button.active,
@@ -707,7 +707,7 @@
   }
 
   .custom-range-presets .custom-range-preset:active {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale));
   }
 
   .custom-range-fields {
@@ -797,7 +797,7 @@
   }
 
   .custom-range-actions .custom-range-apply:active {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale));
   }
 
   .control-select {
@@ -898,7 +898,7 @@
   }
 
   .header-controls .icon-command:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale));
   }
 
   /* The cloud device filter sits on the same quiet 44px track as the segments. */
@@ -959,7 +959,7 @@
   .toast-pending {
     flex: none;
     padding: 1px 6px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-full);
     background: var(--color-bg-subtle);
     color: var(--color-text-secondary);
     font-size: var(--font-size-xs);
@@ -999,7 +999,7 @@
   }
 
   .toast-dismiss:active {
-    transform: scale(0.94);
+    transform: scale(var(--press-scale-icon));
   }
 
   .toast-dismiss:focus-visible {
@@ -1552,7 +1552,7 @@
     display: block;
     min-width: 0;
     aspect-ratio: 1;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     transition: transform var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
     border: 0;
     padding: 0;
@@ -1564,26 +1564,15 @@
     cursor: pointer;
   }
 
-  .heatmap-cell[role="button"]:hover {
-    transform: scale(1.18);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-    z-index: 2;
-  }
-
+  .heatmap-cell[role="button"]:hover,
   button.heatmap-cell:hover {
     transform: scale(1.18);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
     z-index: 2;
   }
 
+  button.heatmap-cell:focus-visible,
   .heatmap-cell[role="button"]:focus-visible {
-    position: relative;
-    z-index: 3;
-    outline: 2px solid var(--color-primary-focus);
-    outline-offset: 1px;
-  }
-
-  button.heatmap-cell:focus-visible {
     position: relative;
     z-index: 3;
     outline: 2px solid var(--color-primary-focus);
@@ -1809,7 +1798,7 @@
   .primary-inline:active:not(:disabled),
   .secondary-inline:active:not(:disabled),
   .ghost-inline:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale));
   }
 
   .primary-inline {
@@ -1926,7 +1915,7 @@
   }
 
   .danger-inline:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale));
   }
 
   .danger-inline:disabled {
@@ -2309,53 +2298,6 @@
     background: var(--color-bg-panel);
   }
 
-  .sf-switch {
-    position: relative;
-    width: 40px;
-    height: 24px;
-    flex-shrink: 0;
-    border: none;
-    padding: 0;
-    border-radius: 999px;
-    background: var(--color-toggle-off);
-    cursor: pointer;
-    transition: background-color var(--motion-hover) var(--ease-out-quart);
-  }
-
-  .sf-switch::after {
-    content: "";
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 18px;
-    height: 18px;
-    background: #fff;
-    border-radius: 999px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 1.5px 4px rgba(0, 0, 0, 0.15);
-    transition: transform var(--motion-hover) var(--ease-out-quart);
-  }
-
-  .sf-switch[aria-checked="true"] {
-    background: var(--color-primary-fill);
-  }
-
-  .sf-switch[aria-checked="true"]::after {
-    transform: translateX(16px);
-    /* The on-fill foreground keeps the thumb readable on either theme's fill
-       (white on the light indigo, ink on the pale dark-theme indigo). */
-    background: var(--color-text-on-primary);
-  }
-
-  .sf-switch:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px var(--color-primary-focus-soft);
-  }
-
-  .sf-switch:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
   .settings-toggle-control {
     display: inline-flex;
     align-items: center;
@@ -2404,7 +2346,7 @@
   }
 
   .settings-code {
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: var(--color-code-bg);
     padding: 2px 7px;
     color: var(--color-info);
@@ -2848,13 +2790,13 @@
 
   .settings-mode-toggle {
     min-height: 32px;
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     padding: 3px;
   }
 
   .settings-mode-toggle button {
     min-height: 24px;
-    border-radius: 7px;
+    border-radius: var(--radius-button);
     padding: 0 10px;
     font-size: 12px;
   }
@@ -2950,7 +2892,7 @@
     align-items: center;
     gap: 5px;
     border: 1px solid var(--color-primary-soft-border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--color-primary-soft-bg);
     /* 11px on a primary tint over the tinted pending row: the stronger
        primary step keeps it above 4.5:1 in light (T10.150 QA F6). */
@@ -4190,7 +4132,7 @@
   height: 38px;
   place-items: center;
   border: 1px solid var(--color-primary-soft-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-full);
   background: var(--color-primary-soft-bg);
   color: var(--color-primary);
 }
@@ -4712,7 +4654,7 @@
   .primary-action:active:not(:disabled),
   .secondary-action:active:not(:disabled),
   .icon-command:active:not(:disabled) {
-    transform: scale(0.985);
+    transform: scale(var(--press-scale));
   }
 
   /* Form controls */
@@ -4820,7 +4762,7 @@
     justify-content: center;
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--color-warning-subtle);
     color: var(--color-warning);
   }
@@ -5213,13 +5155,13 @@
   .quota-unavailable-copy { color: var(--color-text-tertiary); font-size: var(--quota-font-label, 12px); }
 
   .quota-details { grid-column: 1 / -1; min-width: 0; font-size: var(--quota-font-label, 12px); line-height: 1.5; }
-  .quota-details > summary { position: absolute; top: 24px; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; list-style: none; color: var(--color-text-tertiary); cursor: pointer; }
+  .quota-details > summary { position: absolute; top: 24px; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-md); list-style: none; color: var(--color-text-tertiary); cursor: pointer; }
   .quota-details > summary::-webkit-details-marker { display: none; }
   .quota-details > summary:hover { background: var(--color-bg-hover); color: var(--color-text-primary); }
   .quota-details > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
   .quota-details > summary > svg { transition: transform var(--motion-pop) var(--ease-out-quart); }
   .quota-details[open] > summary > svg { transform: rotate(180deg); }
-  .quota-details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; margin-top: 16px; border-radius: 8px; padding: 16px; background: var(--color-bg-hover-soft); animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
+  .quota-details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; margin-top: 16px; border-radius: var(--radius-md); padding: 16px; background: var(--color-bg-hover-soft); animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
   .quota-detail-window { display: grid; gap: 4px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
   .quota-detail-window strong { color: var(--color-text-primary); font-size: inherit; font-weight: 600; }
   .quota-detail-window p { margin: 0; }
@@ -5234,11 +5176,11 @@
   .quota-pending-toggle::before { content: ""; position: absolute; inset: -10px 0; }
   .quota-pending-toggle svg { transition: transform var(--motion-pop) var(--ease-out-quart); }
   .quota-pending-providers[data-expanded='true'] .quota-pending-toggle svg { transform: rotate(180deg); }
-  .quota-pending-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 10px 14px; border-radius: 10px; background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: 12px; }
+  .quota-pending-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 10px 14px; border-radius: var(--radius-lg); background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: 12px; }
   .quota-pending-summary-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .quota-pending-summary-actions { display: flex; flex-shrink: 0; gap: 6px; }
   .quota-pending-list { display: grid; grid-template-columns: 1fr; gap: 8px; }
-  .quota-provider-pending { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 1.7fr); align-items: center; gap: 16px; min-width: 0; padding: 12px 16px; border-radius: 10px; background: var(--color-bg-subtle); }
+  .quota-provider-pending { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 1.7fr); align-items: center; gap: 16px; min-width: 0; padding: 12px 16px; border-radius: var(--radius-lg); background: var(--color-bg-subtle); }
   .quota-provider-pending .quota-source-icon { display: none; }
   .quota-provider-pending .quota-provider-title strong { font-size: 12px; font-weight: 500; }
   .quota-provider-pending .quota-provider-empty { min-height: 0; padding: 0; }
@@ -6290,7 +6232,7 @@
     padding: 3px;
     border-radius: 9px;
     background: var(--color-bg-subtle);
-    --seg-radius: 6px;
+    --seg-radius: var(--radius-sm);
     --seg-bg: var(--color-bg-elevated-2);
     --seg-shadow: var(--shadow-sm);
   }
@@ -6301,7 +6243,7 @@
     height: 24px;
     padding: 0 10px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     color: var(--color-text-secondary);
     background: transparent;
     font: inherit;
@@ -6535,11 +6477,18 @@
   min-block-size: 44px;
 }
 
+/* The one on/off switch: a 40×24 track drawn inside its 44px target. State comes
+   from aria-checked, so no page needs a class or a child for the thumb. */
 .sf-switch {
+  position: relative;
   width: 44px;
   height: 44px;
+  flex-shrink: 0;
+  border: none;
+  padding: 0;
   border-radius: var(--radius-button);
   background: transparent;
+  cursor: pointer;
 }
 
 .sf-switch::before {
@@ -6549,22 +6498,43 @@
   left: 2px;
   width: 40px;
   height: 24px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--color-toggle-off);
   transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .sf-switch::after {
+  content: "";
+  position: absolute;
   top: 13px;
   left: 5px;
-}
-
-.sf-switch[aria-checked="true"] {
-  background: transparent;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 1.5px 4px rgba(0, 0, 0, 0.15);
+  transition: transform var(--motion-hover) var(--ease-out-quart);
 }
 
 .sf-switch[aria-checked="true"]::before {
   background: var(--color-primary-fill);
+}
+
+.sf-switch[aria-checked="true"]::after {
+  transform: translateX(16px);
+  /* The on-fill foreground keeps the thumb readable on either theme's fill
+     (white on the light indigo, ink on the pale dark-theme indigo). */
+  background: var(--color-text-on-primary);
+}
+
+.sf-switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-primary-focus-soft);
+}
+
+.sf-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .cloud-setup-steps {

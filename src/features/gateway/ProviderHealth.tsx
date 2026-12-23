@@ -75,7 +75,7 @@ export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSett
   };
   return (
     <div className="mw-probe-bar" role="group" aria-label={t('health.probe.group')}>
-      <button type="button" role="switch" aria-checked={current.enabled} aria-label={t('health.probe.title')} disabled={busy} className={`mw-switch ${current.enabled ? 'is-on' : ''}`} onClick={() => void save({ ...current, enabled: !current.enabled })}><span /></button>
+      <button type="button" role="switch" aria-checked={current.enabled} aria-label={t('health.probe.title')} disabled={busy} className="sf-switch" onClick={() => void save({ ...current, enabled: !current.enabled })} />
       <span className="mw-probe-text">
         <strong>{t('health.probe.title')}</strong>
         <small>{t('health.probe.hint')}</small>

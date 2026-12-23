@@ -15,6 +15,7 @@ import { t } from '../i18n';
 import { placeAnchoredPopover } from './anchoredPopover';
 import type { DataScope, PriceTableStatus } from '../types';
 import { describePriceTableSource, readPriceTableStatus } from '../utils/priceTableStatus';
+import '../styles/infoTip.css';
 import '../styles/costHelp.css';
 
 const EDGE = 8;
@@ -182,7 +183,7 @@ export function CostHelpButton({ scope }: CostHelpButtonProps = {}) {
       <button
         ref={buttonRef}
         type="button"
-        className="cost-help-button"
+        className="tl-info-button cost-help-button"
         aria-label={t('cost.helpAria', { label: estimatedCostLabel() })}
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
@@ -195,7 +196,7 @@ export function CostHelpButton({ scope }: CostHelpButtonProps = {}) {
         <div
           ref={popoverRef}
           id={popoverId}
-          className="cost-help-popover"
+          className="tl-info-bubble cost-help-popover"
           role="dialog"
           aria-label={t('cost.helpAria', { label: estimatedCostLabel() })}
           tabIndex={-1}

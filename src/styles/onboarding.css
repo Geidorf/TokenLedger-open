@@ -34,7 +34,7 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--color-primary-soft-bg);
   color: var(--color-primary);
 }
@@ -70,7 +70,7 @@
   color: var(--color-text-tertiary);
   transition: background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart);
 }
-.onboarding-icon-button:active:not(:disabled) { transform: scale(0.94); }
+.onboarding-icon-button:active:not(:disabled) { transform: scale(var(--press-scale-icon)); }
 
 .onboarding-lang {
   flex: none;
@@ -97,7 +97,7 @@
 
 .onboarding-progress span {
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--shell-track);
   transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
@@ -140,7 +140,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--color-bg-panel);
   color: var(--color-text-secondary);
 }
@@ -265,7 +265,7 @@
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--color-bg-panel);
   box-shadow: var(--shadow-modal);
   animation: tl-enter-scale var(--motion-modal) var(--ease-out-expo) backwards;
@@ -277,13 +277,13 @@
   align-items: center;
   gap: 8px;
   padding: 0 10px 0 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   color: var(--color-text-primary);
   font-size: var(--font-size-md);
   font-weight: var(--weight-label);
   transition: background-color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart);
 }
-.onboarding-chip-open:active:not(:disabled) { transform: scale(0.97); }
+.onboarding-chip-open:active:not(:disabled) { transform: scale(var(--press-scale)); }
 
 .onboarding-chip-open:hover,
 .onboarding-chip-close:hover {
@@ -302,11 +302,11 @@
   height: 28px;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   color: var(--color-text-tertiary);
   transition: background-color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart);
 }
-.onboarding-chip-close:active:not(:disabled) { transform: scale(0.94); }
+.onboarding-chip-close:active:not(:disabled) { transform: scale(var(--press-scale-icon)); }
 
 .onboarding-ring {
   flex: none;
@@ -355,7 +355,7 @@
   height: 40px;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--color-primary-soft-bg);
   color: var(--color-primary);
 }
@@ -363,7 +363,7 @@
 .tl-empty-inset .tl-empty-icon {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .tl-empty-copy {
@@ -437,7 +437,7 @@
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--color-primary-soft-bg);
   color: var(--color-primary);
 }

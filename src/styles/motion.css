@@ -190,7 +190,7 @@
     left: var(--seg-inset-x, 0px);
     width: max(0px, calc(var(--seg-w, 0px) - 2 * var(--seg-inset-x, 0px)));
     height: max(0px, calc(var(--seg-h, 0px) - 2 * var(--seg-inset-y, 0px)));
-    border-radius: var(--seg-radius, 7px);
+    border-radius: var(--seg-radius, var(--radius-button));
     background: var(--seg-bg, var(--color-bg-panel));
     box-shadow: var(--seg-shadow, var(--shadow-sm));
     opacity: var(--seg-opacity, 0);
@@ -215,7 +215,7 @@
   }
 
   .tl-press:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale));
   }
 
   .tl-live-dot {

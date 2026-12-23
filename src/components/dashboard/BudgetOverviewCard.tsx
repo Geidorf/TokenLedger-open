@@ -4,6 +4,7 @@ import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
 import type { BudgetRule, BudgetStatus } from '../../utils/contracts/budget';
 import { useT } from '../../i18n';
 import { budgetReading, budgetRuleTitle } from '../../utils/budgetDisplay';
+import '../../styles/budget.css';
 
 interface Reading {
   status: BudgetStatus | undefined;
@@ -77,7 +78,7 @@ export function BudgetOverviewCard({ scope, onOpenSettings }: { scope: 'local' |
                   </div>
                   <span className="budget-overview-reading">{readingText}</span>
                   {available ? (
-                    <div className="budget-overview-meter" role="meter"
+                    <div className="budget-meter" role="meter"
                       aria-label={t('budget.meterAria', { title })}
                       aria-valuemin={0} aria-valuemax={100}
                       aria-valuenow={capped} aria-valuetext={`${readingText} · ${levelText}`}>

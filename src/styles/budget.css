@@ -11,14 +11,14 @@
 }
 .budget-rule[data-level="warn"] .budget-rule-level { color: var(--color-warning); }
 .budget-rule[data-level="over"] .budget-rule-level { color: var(--color-danger-text); }
-.budget-rule-meter {
-  margin: 0 16px 12px 50px;
+/* 预算用量条：设置页与概览卡片共用；超出 100% 由文字说明，条形到头为止。 */
+.budget-meter {
   height: 4px;
   border-radius: var(--radius-full);
   background: var(--color-bg-hover-strong);
   overflow: hidden;
 }
-.budget-rule-meter > span {
+.budget-meter > span {
   display: block;
   width: 100%;
   height: 100%;
@@ -27,10 +27,11 @@
   transform-origin: left center;
   transition: transform var(--motion-indicator) var(--ease-out-expo);
 }
-.budget-rule[data-level="warn"] .budget-rule-meter > span { background: var(--color-warning); }
-.budget-rule[data-level="over"] .budget-rule-meter > span { background: var(--color-danger); }
-.budget-rule[data-level="unavailable"] .budget-rule-meter > span { background: var(--color-text-tertiary); }
-.budget-rule[data-enabled="false"] .budget-rule-meter,
+[data-level="warn"] > .budget-meter > span { background: var(--color-warning); }
+[data-level="over"] > .budget-meter > span { background: var(--color-danger); }
+[data-level="unavailable"] > .budget-meter > span { background: var(--color-text-tertiary); }
+.budget-rule > .budget-meter { margin: 0 16px 12px 50px; }
+.budget-rule[data-enabled="false"] .budget-meter,
 .budget-rule[data-enabled="false"] .settings-row-hint { opacity: 0.55; }
 .budget-form-fields {
   display: flex;

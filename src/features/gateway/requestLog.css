@@ -9,7 +9,7 @@
   cursor: pointer; text-decoration: underline dotted var(--color-text-tertiary); text-underline-offset: 3px;
   font-variant-numeric: tabular-nums;
 }
-.mw-log-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+.mw-log-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-xs); }
 .mw-log-inline-chip { margin-left: 6px; vertical-align: middle; }
 .mw-log-row.is-open > td { background: var(--color-bg-subtle); }
 .mw-log-row.is-fresh > td { animation: tl-fresh var(--motion-live) var(--ease-out-quart); }
@@ -35,7 +35,7 @@
 .mw-log-facts.is-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mw-log-facts dt { color: var(--color-text-tertiary); }
 .mw-log-facts dd { margin: 0; color: var(--color-text-primary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.mw-log-context-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--color-bg-panel); }
+.mw-log-context-bar { display: flex; height: 8px; border-radius: var(--radius-xs); overflow: hidden; background: var(--color-bg-panel); }
 .mw-log-context-legend { list-style: none; margin: 6px 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .mw-log-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 .mw-log-seg.is-systemBytes, .mw-log-dot.is-systemBytes { background: var(--chart-1); }
