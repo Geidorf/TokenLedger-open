@@ -421,13 +421,13 @@ export function findStateFileDrift(root, files = collectRustFiles(root), readFil
 /**
  * 开发脚本索引必须与 `scripts/` 目录一致。
  *
- * 仓库有 60+ 个 Node 脚本：判据、编排、发布、迁移、一次性手工工具混在一起。没有索引时，
+ * `scripts/` 里判据、编排、发布、迁移、一次性手工工具混在一起。没有索引时，
  * 「这个脚本还有用吗、谁在跑它」只能靠猜——而删错一个发布脚本的代价很高。
- * 权威索引在 `docs/architecture/scripts.md`，判据双向比对目录与清单。
+ * 权威索引在 `docs/architecture/scripts.md`，判据双向比对目录与索引表，
+ * 表里同一个脚本也不许写两行。
  */
 export const SCRIPT_DOC_PATH = 'docs/architecture/scripts.md';
-export const SCRIPT_MARKER_START = '<!-- scripts:start -->';
-export const SCRIPT_MARKER_END = '<!-- scripts:end -->';
+export const SCRIPT_TABLE_HEADER = '| 脚本 | 作用 | 触发 |';
 
 export function collectScriptNames(root = ROOT, readdir = fs.readdirSync) {
   let entries;
@@ -439,22 +439,34 @@ export function collectScriptNames(root = ROOT, readdir = fs.readdirSync) {
   return entries.filter((name) => name.endsWith('.mjs') && !name.startsWith('.')).sort();
 }
 
+/** 索引表第一列的脚本名，按行序返回（保留重复）；找不到表头返回 null。 */
 export function documentedScriptNames(docText) {
-  const start = docText.indexOf(SCRIPT_MARKER_START);
-  const end = docText.indexOf(SCRIPT_MARKER_END);
-  if (start < 0 || end < start) return null;
-  const block = docText.slice(start + SCRIPT_MARKER_START.length, end);
-  return new Set([...block.matchAll(/`([^`]+)`/g)].map((match) => match[1]));
+  const lines = docText.split(/\r?\n/u);
+  const header = lines.indexOf(SCRIPT_TABLE_HEADER);
+  if (header < 0) return null;
+  const names = [];
+  for (const line of lines.slice(header + 2)) {
+    if (!line.startsWith('|')) break;
+    names.push(line.split('|')[1].trim().replace(/^`|`$/gu, ''));
+  }
+  return names;
 }
 
 export function findScriptDrift(root, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const onDisk = collectScriptNames(root);
   if (onDisk.length === 0) return [];
-  const documented = documentedScriptNames(readFile(path.join(root, SCRIPT_DOC_PATH)));
-  if (documented === null) {
-    return [{ kind: 'scripts-doc-missing', signature: SCRIPT_DOC_PATH, detail: `索引缺少 ${SCRIPT_MARKER_START} / ${SCRIPT_MARKER_END} 标记` }];
+  const rows = documentedScriptNames(readFile(path.join(root, SCRIPT_DOC_PATH)));
+  if (rows === null) {
+    return [{ kind: 'scripts-doc-missing', signature: SCRIPT_DOC_PATH, detail: `索引缺少表头「${SCRIPT_TABLE_HEADER}」` }];
   }
+  const documented = new Set(rows);
   const drift = [];
+  for (const name of documented) {
+    const count = rows.filter((row) => row === name).length;
+    if (count > 1) {
+      drift.push({ kind: 'script-duplicate', signature: name, detail: `${name} 在 ${SCRIPT_DOC_PATH} 的索引里写了 ${count} 行，请合并成一行` });
+    }
+  }
   for (const name of onDisk) {
     if (!documented.has(name)) {
       drift.push({ kind: 'script-undocumented', signature: name, detail: `scripts/${name} 不在 ${SCRIPT_DOC_PATH} 的索引里` });

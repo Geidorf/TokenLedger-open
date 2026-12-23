@@ -687,7 +687,7 @@ test('真实仓库的持久化文件清单与代码一致', () => {
   assert.deepEqual(findStateFileDrift(process.cwd()), []);
 });
 
-test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚本都要报', () => {
+test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚本、重复的行都要报', () => {
   const root = fixture({});
   const scriptsDir = path.join(root, 'scripts');
   fs.mkdirSync(scriptsDir, { recursive: true });
@@ -698,19 +698,25 @@ test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚�
   fs.mkdirSync(path.dirname(docPath), { recursive: true });
   fs.writeFileSync(docPath, [
     '# 脚本索引',
-    '<!-- scripts:start -->',
-    '- `check-a.mjs`',
-    '- `gone.mjs`',
-    '<!-- scripts:end -->',
+    '| 脚本 | 作用 | 触发 |',
+    '|---|---|---|',
+    '| `check-a.mjs` | 甲，引用 `helper-b.mjs` | 手工执行 |',
+    '| `gone.mjs` | 乙 | 手工执行 |',
+    '| `check-a.mjs` | 又写一遍 | 手工执行 |',
     '',
+    '表外提到 `helper-b.mjs` 不算登记。',
   ].join('\n'));
 
   assert.deepEqual(collectScriptNames(root), ['check-a.mjs', 'helper-b.mjs']);
-  assert.deepEqual([...documentedScriptNames(fs.readFileSync(docPath, 'utf8'))].sort(), ['check-a.mjs', 'gone.mjs']);
+  assert.deepEqual(documentedScriptNames(fs.readFileSync(docPath, 'utf8')), ['check-a.mjs', 'gone.mjs', 'check-a.mjs']);
   assert.deepEqual(findScriptDrift(root).map((entry) => `${entry.kind}:${entry.signature}`).sort(), [
+    'script-duplicate:check-a.mjs',
     'script-stale:gone.mjs',
     'script-undocumented:helper-b.mjs',
   ]);
+
+  fs.writeFileSync(docPath, '# 没有索引表\n');
+  assert.deepEqual(findScriptDrift(root).map((entry) => entry.kind), ['scripts-doc-missing']);
 });
 
 test('真实仓库的脚本索引与目录一致', () => {
@@ -728,14 +734,6 @@ test('判据测试覆盖判据：缺测试且未登记、登记了但已有测�
   fs.mkdirSync(path.dirname(docPath), { recursive: true });
   fs.writeFileSync(docPath, [
     '# 脚本索引',
-    '<!-- scripts:start -->',
-    '- `check-tested.mjs`',
-    '- `check-tested.test.mjs`',
-    '- `check-untested.mjs`',
-    '- `check-exempt.mjs`',
-    '- `run-other.mjs`',
-    '<!-- scripts:end -->',
-    '',
     '<!-- untested-judges:start -->',
     '- `check-exempt.mjs`',
     '- `check-tested.mjs`',

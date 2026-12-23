@@ -46,6 +46,8 @@
 
 ## 清单
 
+这张表就是判据读取的清单：表头不要改，一个脚本一行，第一列只写反引号包住的文件名。
+
 | 脚本 | 作用 | 触发 |
 |---|---|---|
 | `android-perf-probe.mjs` | 在已开机的模拟器（或真机）上量 Android 性能：冷启动首帧、明细列表滚动掉帧、路由动画帧率。 | CI 工作流、被 android-perf-probe.test.mjs 引用 |
@@ -64,7 +66,7 @@
 | `check-hardcoded-copy.mjs` | 文案门禁三条规则：硬编码文案棘轮（**两个表面各一份基线**——桌面 `hardcoded-copy-baseline.json`、安卓 `android-copy-baseline.json`）、模块级表不得直接调 `t()`、不得自己拼 locale 三元组 | `npm run check:copy` |
 | `check-hardcoded-copy.test.mjs` | 上面那条判据的测试 | `npm run test:copy` |
 | `check-unused-exports.mjs` | 模块公开面判据：多余导出、没人用的默认导出、`utils` 的导出名在别处再导出一份、没有组件使用的样式类 | `npm run check:exports` |
-| `check-sensitive-terms.mjs` | 公开仓库红线：名单只存 SHA-256 摘要；`--file` 查提交消息，`--tree-ratchet` 拦新增与变少（变少要求收紧基线）；基线格式坏了也报） | `npm run check:sensitive` |
+| `check-sensitive-terms.mjs` | 公开仓库红线：名单只存 SHA-256 摘要；`--file` 查提交消息，`--tree-ratchet` 拦新增与变少（变少要求收紧基线）；基线格式坏了也报） | `npm run check:sensitive`、CI 工作流、`.githooks/commit-msg` |
 | `check-effective-tokens.mjs` | 有效 Token 口径：`输入 + 输出` 的加法只能出现在 `src/types.ts` | `npm run check:tokens` |
 | `check-tauri-commands.mjs` | `#[tauri::command]` 声明与 `generate_handler!` 注册必须一一对应；已知例外只许变短 | `npm run check:tauri-commands` |
 | `check-tauri-commands.test.mjs` | 上面那条判据的测试 | `npm run test:tauri-commands` |
@@ -86,12 +88,12 @@
 | `check-required-gates.test.mjs` | `check-required-gates.mjs` 的判据测试 | `npm run test:release-security` |
 | `check-run-health.mjs` | run 健康探针：把「这条 run 是不是已经不再产出」从人工发现变成可执行判定。 | 被 check-run-health.test.mjs 引用 |
 | `check-run-health.test.mjs` | `check-run-health.mjs` 的判据测试 | `npm run test:run-health` |
-| `check-sensitive-terms.mjs` | 竞品与敏感词扫描（提交、文档与产物） | CI 工作流、被 check-sensitive-terms.test.mjs 引用 |
 | `check-sensitive-terms.test.mjs` | `check-sensitive-terms.mjs` 的判据测试 | CI 工作流 |
 | `check-version.mjs` | 跨端版本一致性检查（`npm run version:check`） | `npm run version:check` |
 | `check-version.test.mjs` | `check-version.mjs` 的判据测试：六处一致、预发布号、非语义化版本、单处落后、字段缺失、Cargo.lock 只认本包、Android 三条接线 | `npm run test:version` |
 | `check-widget-preview-assets.mjs` | Android 挂件预览资源与配置的一致性检查 | `npm run check:android:widget-previews` |
 | `check-widget-preview-assets.test.mjs` | `check-widget-preview-assets.mjs` 的判据测试：PNG 比例与 targetCell、布局 src 与 contentDescription、资源引用格式、过期说明 | `npm run test:widget-previews` |
+| `collect-files.mjs` | 判据脚本共用的目录遍历（跳过哪些目录、绝对还是相对路径只在这里决定） | 被 check-effective-tokens.mjs、check-hardcoded-copy.mjs 引用 |
 | `codex-config-rpc-smoke.mjs` | 对真实 codex 可执行文件做一次 JSON-RPC 冒烟（手工，需绝对路径） | 手工执行 |
 | `apk-zip-entries.mjs` | APK（zip）中央目录的只读遍历；`extract-apk-dex` 与 `list-apk-entries` 共用（二进制格式解析只留一份） | 被这两个脚本引用 |
 | `extract-apk-dex.mjs` | 从 APK 提取 dex，用于核对编译进包的实际配置（手工） | 手工执行 |
@@ -104,6 +106,7 @@
 | `list-apk-entries.mjs` | 列出 APK 条目与体积分组，核对产物完整性（手工） | 手工执行 |
 | `m10-public-rc-exit.mjs` | M10 公开发布里程碑的退出判据汇总 | 被 check-public-rc-readiness.mjs、m10-public-rc-exit.test.mjs 引用 |
 | `m10-public-rc-exit.test.mjs` | `m10-public-rc-exit.mjs` 的判据测试 | `npm run test:release-security` |
+| `parse-flag-pairs.mjs` | `--flag value` 成对参数的严格解析，发布流水线的脚本共用 | 被 check-public-rc-readiness.mjs、release-lineage.mjs 引用 |
 | `production-migration-evidence.mjs` | 收集生产迁移证据（哈希与来源提交），供发布记录引用 | `npm run release:production-migration-evidence`、被 production-migration-evidence.test.mjs 引用 |
 | `production-migration-evidence.test.mjs` | 生产迁移证据收集的判据测试 | `npm run test:release-security` |
 | `release-lineage.mjs` | 发布物的血缘：来源提交、构建环境与哈希记录 | CI 工作流、被 release-lineage.test.mjs、release-manifest.mjs 引用 |
@@ -127,92 +130,3 @@
 | `verify-android-upgrade-artifacts.test.mjs` | Android 升级产物校验的判据测试 | `npm run test:release-security` |
 | `verify-release-artifact-clean.mjs` | 扫描构建产物，确认不含发布前禁止外泄的字符串。 | CI 工作流 |
 | `verify-release-artifact-clean.test.mjs` | `verify-release-artifact-clean.mjs` 的判据测试：凭据/用户路径规则、占位符白名单、MSI/DMG/NSIS 判为无法检查、ZIP 解包、清单来源与 --require-list | `npm run test:release-artifact` |
-
-## 机器校验的清单
-
-下面这段是判据读取的权威集合。格式固定为反引号包裹的文件名，**不要改格式**，只增删条目。
-
-<!-- scripts:start -->
-- `apk-zip-entries.mjs`
-- `android-perf-probe.mjs`
-- `android-perf-probe.test.mjs`
-- `archive-tasks.mjs`
-- `archive-tasks.test.mjs`
-- `branch-audit.mjs`
-- `branch-audit.test.mjs`
-- `build-guide-site.mjs`
-- `build-guide-site.test.mjs`
-- `bundle-budget.mjs`
-- `check-android-kotlin.mjs`
-- `check-architecture.mjs`
-- `check-architecture.test.mjs`
-- `check-bundle-budget.mjs`
-- `check-commit-message.mjs`
-- `check-commit-message.test.mjs`
-- `check-docs.mjs`
-- `check-docs.test.mjs`
-- `check-macos-window-launch.mjs`
-- `check-macos-window-launch.test.mjs`
-- `check-path-length.mjs`
-- `check-path-length.test.mjs`
-- `check-public-rc-readiness.mjs`
-- `check-public-rc-readiness.test.mjs`
-- `check-required-gates.mjs`
-- `check-required-gates.test.mjs`
-- `check-run-health.mjs`
-- `check-run-health.test.mjs`
-- `check-effective-tokens.mjs`
-- `check-effective-tokens.test.mjs`
-- `check-tauri-commands.mjs`
-- `check-tauri-commands.test.mjs`
-- `check-sensitive-terms.mjs`
-- `check-sensitive-terms.test.mjs`
-- `check-version.mjs`
-- `check-version.test.mjs`
-- `check-widget-preview-assets.mjs`
-- `check-widget-preview-assets.test.mjs`
-- `check-workflow-runs.mjs`
-- `check-workflow-runs.test.mjs`
-- `check-hardcoded-copy.mjs`
-- `check-hardcoded-copy.test.mjs`
-- `check-sensitive-terms.mjs`
-- `check-sensitive-terms.test.mjs`
-- `check-unused-exports.mjs`
-- `check-unused-exports.test.mjs`
-- `codex-config-rpc-smoke.mjs`
-- `collect-files.mjs`
-- `extract-apk-dex.mjs`
-- `find-private-android-release-run.mjs`
-- `find-private-android-release-run.test.mjs`
-- `generate-app-icons.mjs`
-- `generate-app-icons.test.mjs`
-- `increment-version.mjs`
-- `increment-version.test.mjs`
-- `list-apk-entries.mjs`
-- `m10-public-rc-exit.mjs`
-- `m10-public-rc-exit.test.mjs`
-- `parse-flag-pairs.mjs`
-- `production-migration-evidence.mjs`
-- `production-migration-evidence.test.mjs`
-- `release-lineage.mjs`
-- `release-lineage.test.mjs`
-- `release-manifest.mjs`
-- `release-manifest.test.mjs`
-- `run-android-gradle.mjs`
-- `run-build-all-local.mjs`
-- `run-checks.mjs`
-- `run-checks.test.mjs`
-- `run-frontend-tests.mjs`
-- `run-release-checks.mjs`
-- `run-scan-scale-gate.mjs`
-- `run-supabase-release-gate.mjs`
-- `run-supabase-release-gate.test.mjs`
-- `supabase-client-key.mjs`
-- `supabase-client-key.test.mjs`
-- `tracked-files.mjs`
-- `tracked-files.test.mjs`
-- `verify-android-upgrade-artifacts.mjs`
-- `verify-android-upgrade-artifacts.test.mjs`
-- `verify-release-artifact-clean.mjs`
-- `verify-release-artifact-clean.test.mjs`
-<!-- scripts:end -->
