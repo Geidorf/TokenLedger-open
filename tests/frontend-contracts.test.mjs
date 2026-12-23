@@ -4683,7 +4683,6 @@ test('chart bundle budget accepts bounded core and renderer chunks', () => {
   const result = evaluateChartBundle([
     { file: 'charts-hash.js', bytes: 376_795, gzipBytes: 130_211 },
     { file: 'chart-renderer-hash.js', bytes: 176_068, gzipBytes: 58_405 },
-    { file: 'prototype-chart-extras-hash.js', bytes: 36_750, gzipBytes: 12_390 },
   ]);
 
   assert.deepEqual(result.violations, []);
@@ -4693,7 +4692,6 @@ test('chart bundle budget accepts bounded core and renderer chunks', () => {
 test('chart bundle budget rejects the previous monolithic chunk shape', () => {
   const result = evaluateChartBundle([
     { file: 'charts-legacy.js', bytes: 569_885, gzipBytes: 194_806 },
-    { file: 'prototype-chart-extras-hash.js', bytes: 36_750, gzipBytes: 12_390 },
   ]);
 
   assert.ok(result.violations.some((message) => message.includes('chart-renderer must match exactly one')));
@@ -4705,7 +4703,6 @@ test('chart bundle budget caps aggregate size even when individual chunks pass',
   const result = evaluateChartBundle([
     { file: 'charts-hash.js', bytes: 390_000, gzipBytes: 135_000 },
     { file: 'chart-renderer-hash.js', bytes: 180_000, gzipBytes: 60_000 },
-    { file: 'prototype-chart-extras-hash.js', bytes: 36_750, gzipBytes: 12_390 },
   ]);
 
   assert.ok(result.violations.some((message) => message.includes('chart aggregate raw size')));
