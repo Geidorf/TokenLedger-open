@@ -1,13 +1,9 @@
-use chrono::{DateTime, Local};
 use rusqlite::Connection;
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
 use crate::pricing::load_prices_read_only;
-use crate::usage::{
-    gateway_overlay, get_local_stats_v2_snapshot_with_entity_at_mode, LocalStatsQuery,
-    NormalizedStatsQuery,
-};
+use crate::usage::gateway_overlay;
 
 pub(crate) struct QueryLedger {
     pub(crate) connection: Connection,
@@ -27,18 +23,5 @@ impl QueryLedger {
             freshness,
             gateway,
         })
-    }
-
-    pub(crate) fn stats(
-        &self,
-        app: &AppContext,
-        query: LocalStatsQuery,
-        now: DateTime<Local>,
-    ) -> Result<Value, String> {
-        let query = NormalizedStatsQuery::from_query(query)?;
-        Ok(
-            get_local_stats_v2_snapshot_with_entity_at_mode(app, query, None, now, Some(self))?
-                .stats,
-        )
     }
 }

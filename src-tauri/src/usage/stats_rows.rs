@@ -1,7 +1,5 @@
 //! 统计聚合与读行：把库里的行按窗口汇总成看板要的形状，以及所有 `token_logs` 读取的入口。
 //!
-//!
-//!
 //! 这一层是全仓库**口径最敏感**的地方，三条规则写在这里而不是散在调用方：
 //!
 //! - **有效 Token = 输入 + 输出**；缓存读与缓存写单列，不并入有效 Token（README 与
@@ -23,11 +21,10 @@ use serde_json::{json, Map, Value};
 use crate::app_paths::AppContext;
 use crate::pricing::CacheSavingsParts;
 use crate::stats_query::{EntityKind, NormalizedEntitySelector};
-use crate::usage::price_memo::PriceMemo;
+use crate::usage::price_memo::{PriceMemo, RowPrice};
 use crate::usage::{
-    days_in_month, effective_tokens, gateway_overlay, local_distribution, midnight, owned_keys,
-    storage_boundary, storage_timestamp, DayStart, NormalizedStatsQuery, StatRow, StatsRange,
-    SummaryAccumulator,
+    days_in_month, effective_tokens, gateway_overlay, midnight, storage_boundary,
+    storage_timestamp, DayStart, NormalizedStatsQuery, StatRow, StatsRange,
 };
 
 pub(crate) fn initial_trends_at(
@@ -106,6 +103,131 @@ pub(crate) fn trend_key(range: StatsRange, timestamp: &str, clean_date: &str) ->
         StatsRange::Year => timestamp.get(0..7).unwrap_or_default().to_string(),
         _ => clean_date.to_string(),
     }
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct SummaryAccumulator {
+    pub(super) input: i64,
+    pub(super) output: i64,
+    pub(super) cached: i64,
+    pub(super) cache_read: i64,
+    pub(super) cache_write: i64,
+    /// 缓存读取节省（即 `cacheSavedUsd`）、写入溢价与兜底计数（T10.183）。
+    cache_savings: CacheSavingsParts,
+    pub(super) cost: f64,
+    pub(super) requests: i64,
+    pub(super) cache_split_proven: bool,
+}
+
+impl Default for SummaryAccumulator {
+    fn default() -> Self {
+        Self {
+            input: 0,
+            output: 0,
+            cached: 0,
+            cache_read: 0,
+            cache_write: 0,
+            cache_savings: CacheSavingsParts::default(),
+            cost: 0.0,
+            requests: 0,
+            cache_split_proven: true,
+        }
+    }
+}
+
+impl SummaryAccumulator {
+    /// `price` 来自本次调用的 `PriceMemo::row_price`，与逐行 `estimate_cost` /
+    /// `estimate_cache_savings_parts` 结果逐位一致（T10.167、T10.183）。
+    pub(super) fn add_row(&mut self, row: &StatRow, price: RowPrice) {
+        self.input += row.input_tokens;
+        self.output += row.output_tokens;
+        self.cached += row.cached_tokens;
+        self.cache_read += row.cache_read_tokens();
+        self.cache_write += row.cache_write_tokens;
+        self.cache_savings.add(price.cache);
+        self.cache_split_proven &= row.cache_split_is_proven();
+        self.cost += price.cost;
+        self.requests += 1;
+    }
+
+    pub(super) fn effective_tokens(&self) -> i64 {
+        effective_tokens(self.input, self.output)
+    }
+
+    pub(super) fn as_json(&self) -> Value {
+        let effective = self.effective_tokens();
+        let average = if self.requests > 0 {
+            (effective as f64 / self.requests as f64).round() as i64
+        } else {
+            0
+        };
+        let mut summary = json!({
+            "totalTokens": effective,
+            "inputTokens": self.input,
+            "outputTokens": self.output,
+            "cachedTokens": self.cached,
+            "totalCost": self.cost,
+            "totalRequests": self.requests,
+            "avgTokensPerReq": average
+        });
+        if self.cache_split_proven {
+            let object = summary
+                .as_object_mut()
+                .expect("summary accumulator JSON is an object");
+            object.insert("cacheReadTokens".to_string(), json!(self.cache_read));
+            object.insert("cacheWriteTokens".to_string(), json!(self.cache_write));
+            object.insert(
+                "cacheSavedUsd".to_string(),
+                json!(self.cache_savings.read_saved),
+            );
+            // 契约 §2.4：与读写拆分同一门槛，缺失即不可得（T10.183）。
+            object.insert(
+                "cacheSavings".to_string(),
+                self.cache_savings.local_prices_json(),
+            );
+        }
+        summary
+    }
+}
+
+fn sort_entity_distribution(items: &mut [Value]) {
+    items.sort_by(|left, right| {
+        let left_tokens = left.get("tokens").and_then(Value::as_i64).unwrap_or(0);
+        let right_tokens = right.get("tokens").and_then(Value::as_i64).unwrap_or(0);
+        right_tokens.cmp(&left_tokens).then_with(|| {
+            left.get("value")
+                .and_then(Value::as_str)
+                .cmp(&right.get("value").and_then(Value::as_str))
+        })
+    });
+}
+
+/// 一维实体分布（工具 / 模型 / 设备）的统一形状；维度只体现在调用方给的键上。
+pub(super) fn local_distribution(source: HashMap<&str, SummaryAccumulator>) -> Vec<Value> {
+    let mut items = source
+        .into_iter()
+        .map(|(value, summary)| {
+            let mut item = json!({
+                "value": value,
+                "tokens": summary.effective_tokens(),
+                "inputTokens": summary.input,
+                "outputTokens": summary.output,
+                "cachedTokens": summary.cached,
+                "requests": summary.requests,
+                "cost": summary.cost
+            });
+            // 刚构造出来的对象字面量一定是对象：用 `if let` 而不是 `expect`，
+            // 这样这里没有一条「不可能发生但要写文案」的分支。
+            if summary.cache_split_proven {
+                if let Some(object) = item.as_object_mut() {
+                    object.insert("cacheWriteTokens".to_string(), json!(summary.cache_write));
+                }
+            }
+            item
+        })
+        .collect::<Vec<_>>();
+    sort_entity_distribution(&mut items);
+    items
 }
 
 /// 工具或模型在统计窗口内的累计。聚合时只做整数/浮点加法，结束后一次性生成与旧实现
@@ -491,7 +613,7 @@ pub(super) fn aggregate_rows_for_window(
         .map(|machine| machine.to_string())
         .collect();
     machine_list.sort();
-    let machine_distribution = local_distribution(owned_keys(machine_stats));
+    let machine_distribution = local_distribution(machine_stats);
 
     let mut summary = json!({
         // totalTokens is the effective volume (input + output); cache remains
@@ -616,6 +738,13 @@ pub(crate) fn append_stats_filters_with_entity(
     append_search_filter(sql, values, query.search.as_deref());
 }
 
+/// 明细行查询的列清单——也是 SQL 与 `map_stat_row` 之间的契约。
+///
+/// `map_stat_row` 的索引按这里的顺序取，错位不会编译失败，所以列清单只写这一份。
+pub(super) const STAT_ROW_SELECT: &str = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
+     cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
+     FROM token_logs WHERE 1 = 1";
+
 pub(crate) fn map_stat_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StatRow> {
     Ok(StatRow {
         pricing_timestamp: None,
@@ -653,10 +782,7 @@ pub(crate) fn read_local_rows_on(
     end: &DateTime<Tz>,
     entity: Option<&NormalizedEntitySelector>,
 ) -> Result<Vec<StatRow>, String> {
-    let mut sql = "SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, \
-                   cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance \
-                   FROM token_logs WHERE 1 = 1"
-        .to_string();
+    let mut sql = STAT_ROW_SELECT.to_string();
     let mut values = Vec::new();
     append_stats_filters_with_entity(&mut sql, &mut values, start, end, query, entity);
     sql.push_str(" ORDER BY timestamp DESC, id DESC");
