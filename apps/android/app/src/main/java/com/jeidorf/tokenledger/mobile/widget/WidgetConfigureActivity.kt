@@ -244,24 +244,12 @@ internal fun RoutingWidgetConfigureScreen(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .imePadding(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text(stringResource(R.string.routing_widget_config_cancel)) }
-            Spacer(Modifier.width(12.dp))
-            Button(
-                onClick = { onConfirm(theme) },
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text(stringResource(R.string.routing_widget_config_save)) }
-        }
+        WidgetConfigureFooter(
+            cancelLabel = stringResource(R.string.routing_widget_config_cancel),
+            saveLabel = stringResource(R.string.routing_widget_config_save),
+            onCancel = onCancel,
+            onSave = { onConfirm(theme) }
+        )
     }
 }
 
@@ -396,34 +384,50 @@ private fun WidgetConfigureScreen(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .imePadding(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text(stringResource(R.string.widget_config_cancel)) }
-            Spacer(Modifier.width(12.dp))
-            Button(
-                onClick = {
-                    onConfirm(
-                        WidgetConfig(
-                            mode = lockedMode ?: mode,
-                            providerId = providerId,
-                            range = range,
-                            theme = theme,
-                            showRouting = showRouting
-                        )
+        WidgetConfigureFooter(
+            cancelLabel = stringResource(R.string.widget_config_cancel),
+            saveLabel = stringResource(R.string.widget_config_save),
+            onCancel = onCancel,
+            onSave = {
+                onConfirm(
+                    WidgetConfig(
+                        mode = lockedMode ?: mode,
+                        providerId = providerId,
+                        range = range,
+                        theme = theme,
+                        showRouting = showRouting
                     )
-                },
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text(stringResource(R.string.widget_config_save)) }
-        }
+                )
+            }
+        )
+    }
+}
+
+/** 底部固定的取消与保存；两种配置页的文案各自传入。 */
+@Composable
+private fun WidgetConfigureFooter(
+    cancelLabel: String,
+    saveLabel: String,
+    onCancel: () -> Unit,
+    onSave: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .imePadding(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(
+            onClick = onCancel,
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) { Text(cancelLabel) }
+        Spacer(Modifier.width(12.dp))
+        Button(
+            onClick = onSave,
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) { Text(saveLabel) }
     }
 }
 
