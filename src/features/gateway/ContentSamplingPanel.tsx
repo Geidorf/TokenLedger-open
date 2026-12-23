@@ -2,6 +2,7 @@ import { EyeOff, ShieldCheck, Trash2 } from 'lucide-react';
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t, useLang } from '../../i18n';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { userFacingErrorText } from '../../utils/errorText';
 import { contentSamplingApi } from './contentSamplingApi';
@@ -109,8 +110,8 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
   const [failuresOnly, setFailuresOnly] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [deleteExisting, setDeleteExisting] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState('');
+  const { busy: busyAction, error: formError, setError: setFormError, run: runBusy } = useBusyAction<'write'>({ withNote: false });
+  const busy = busyAction !== null;
 
   const closeDialog = () => {
     if (!busy) {
@@ -132,19 +133,11 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
     setDialog('stop');
   };
 
-  const run = async (task: () => Promise<ContentSamplingStatus>, success: string) => {
-    setBusy(true);
-    setFormError('');
-    try {
-      sampling.replace(await task());
-      setDialog(null);
-      onNotify?.('success', success);
-    } catch (reason) {
-      setFormError(userFacingErrorText(reason));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = (task: () => Promise<ContentSamplingStatus>, success: string) => runBusy('write', async () => {
+    sampling.replace(await task());
+    setDialog(null);
+    onNotify?.('success', success);
+  });
 
   const enable = () => {
     if (!confirmed) {

@@ -29,4 +29,16 @@ describe('usePeriodReportSettings', () => {
     expect(invoke).toHaveBeenLastCalledWith('set_period_report_settings', { settings: { weekly: true, monthly: true } });
     expect(result.current.settings).toEqual({ weekly: true, monthly: true });
   });
+
+  it('rolls back and reports when saving fails', async () => {
+    vi.mocked(invoke)
+      .mockResolvedValueOnce({ weekly: false, monthly: true })
+      .mockRejectedValueOnce(new Error('disk full'));
+    const { result } = renderHook(() => usePeriodReportSettings());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    await act(() => result.current.save({ weekly: true, monthly: true }));
+    expect(result.current.settings).toEqual({ weekly: false, monthly: true });
+    expect(result.current.error).toBe('报告提醒设置未保存，请重试');
+    expect(result.current.saving).toBe(false);
+  });
 });

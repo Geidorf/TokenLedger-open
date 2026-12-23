@@ -1,6 +1,7 @@
 import { Pause, RotateCcw, Router } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gatewayStatus, restoreConnectedAgents, setGatewayPaused, setGatewayPort } from './api';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import type { GatewayStatus } from './types';
 import { SettingsCard, SettingsGroup, SettingsRow, SettingsToggleRow } from '../../components/settings/SettingsPrimitives';
@@ -43,7 +44,8 @@ export function GatewayRuntimeCard({ enabled, onNotify }: GatewayRuntimeCardProp
   useLang();
   const [status, setStatus] = useState<GatewayStatus | null>(null);
   const [portDraft, setPortDraft] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy: busyAction, run: runBusy } = useBusyAction<'write'>({ onError: (message) => onNotify('error', message) });
+  const busy = busyAction !== null;
   const alive = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -66,15 +68,8 @@ export function GatewayRuntimeCard({ enabled, onNotify }: GatewayRuntimeCardProp
   if (!enabled) return null;
 
   const run = async (task: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await task();
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-    } finally {
-      setBusy(false);
-      await refresh();
-    }
+    await runBusy('write', task);
+    await refresh();
   };
 
   const togglePaused = (next: boolean) => void run(async () => { await setGatewayPaused(next); });

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import type { AppSettings } from '../../types';
 import { SettingsCard, SettingsGroup, SettingsToggleRow } from '../../components/settings/SettingsPrimitives';
 import { setModelAccess } from './api';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import { SUPPORTED_AGENTS, type AgentAdapter } from './agents';
 import { t, useLang } from '../../i18n';
@@ -39,23 +40,15 @@ async function inspectCloseAgents(agents: AgentAdapter[]): Promise<AgentCloseSta
 export function ModelAccessCard({ enabled, onChanged, onNotify, onNotifyResult, agents = SUPPORTED_AGENTS }: ModelAccessCardProps) {
   useLang();
   const triggerRef = useRef<HTMLElement>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy: busyAction, run: runBusy } = useBusyAction<'write'>({ onError: onNotify });
+  const busy = busyAction !== null;
   const [pending, setPending] = useState<AgentCloseState[] | null>(null);
 
   const apply = async (next: boolean) => {
     onChanged(await setModelAccess(next));
   };
 
-  const run = async (task: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await task();
-    } catch (error) {
-      onNotify(userFacingErrorText(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = (task: () => Promise<void>) => runBusy('write', task);
 
   const toggle = (next: boolean) => {
     triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;

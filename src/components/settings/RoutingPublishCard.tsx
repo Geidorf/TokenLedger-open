@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Smartphone } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import type { AppSettings, BusyState, SettingChange } from "../../types";
 import { SettingsCard, SettingsGroup, SettingsToggleRow } from "./SettingsPrimitives";
 import { t, useLang } from "../../i18n";
+import { useVisiblePoll } from "../../hooks/useVisiblePoll";
+import { beginRequest, invalidateRequest, isCurrentRequest } from "../../utils/contracts/statsQuery";
 
 /** Mirrors `routing_publish::RoutingPublishStatus` (routing-snapshot-v1 §4). */
 export interface RoutingPublishStatus {
@@ -48,27 +50,21 @@ export function RoutingPublishCard({ appSettings, busy, onSettingChange }: Routi
   const enabled = appSettings.routing_publish_enabled === true;
   const [status, setStatus] = useState<RoutingPublishStatus | null>(null);
 
+  const generation = useRef(0);
+
+  // 关掉或卸载后，在途的读取作废。
   useEffect(() => {
-    if (!enabled) {
-      setStatus(null);
-      return undefined;
-    }
-    let cancelled = false;
-    const read = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      invoke<RoutingPublishStatus>("routing_publish_status")
-        .then((next) => {
-          if (!cancelled) setStatus(next);
-        })
-        .catch(() => undefined);
-    };
-    read();
-    const timer = setInterval(read, STATUS_POLL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
+    if (!enabled) setStatus(null);
+    return () => invalidateRequest(generation);
   }, [enabled]);
+  useVisiblePoll(() => {
+    const requestId = beginRequest(generation);
+    invoke<RoutingPublishStatus>("routing_publish_status")
+      .then((next) => {
+        if (isCurrentRequest(generation, requestId)) setStatus(next);
+      })
+      .catch(() => undefined);
+  }, { intervalMs: STATUS_POLL_MS, enabled, immediate: true });
 
   return (
     <SettingsCard

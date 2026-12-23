@@ -5,7 +5,7 @@ import type { BusyState, ModelsDevCandidate } from '../../types';
 import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
-import { SettingsActionRow, SettingsRow, SettingsSection } from './SettingsPrimitives';
+import { SettingsActionRow, SettingsGroup, SettingsRow, SettingsSection } from './SettingsPrimitives';
 import { localized, t } from '../../i18n';
 
 export interface PricingSectionProps {
@@ -168,7 +168,7 @@ export function PricingSection(props: PricingSectionProps) {
   return (
     <SettingsSection id="pricing" saveMode="explicit" title={t('pricing.section.title')}>
       <PriceMigrationNotice />
-      <div className="settings-group">
+      <SettingsGroup>
         <SettingsRow
           label={t('pricing.label')}
           icon={DollarSign}
@@ -408,7 +408,7 @@ export function PricingSection(props: PricingSectionProps) {
           </SettingsActionRow>
           </div>
         </div>}
-      </div>
+      </SettingsGroup>
       {modelsDevTarget && (
         <ModelsDevImportDialog
           modelKey={modelsDevTarget.modelKey}

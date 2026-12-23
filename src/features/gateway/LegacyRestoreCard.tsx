@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { legacyInspect, legacyRestore } from './api';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import type { LegacyInspection } from './types';
 import { t, useLang } from '../../i18n';
@@ -13,17 +14,15 @@ export function LegacyRestoreCard({ onConfirm, onResolved, allowGatewayChoice = 
   useLang();
   const [view, setView] = useState<LegacyInspection | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  // 重新检查期间保留旧错误，成功了才清：先清空会让只有错误的卡片整张消失再出现。
+  const { busy: busyAction, run } = useBusyAction<'inspect' | 'resolve'>({ onError: setError });
+  const busy = busyAction !== null;
   const [result, setResult] = useState('');
-  const inspect = useCallback(async () => {
-    setBusy(true);
-    try {
-      const next = await legacyInspect();
-      if (!next || typeof next.state !== 'string') throw new Error(t('legacy.invalid'));
-      setView(next); setError('');
-    } catch (e) { setError(userFacingErrorText(e)); }
-    finally { setBusy(false); }
-  }, []);
+  const inspect = useCallback(() => run('inspect', async () => {
+    const next = await legacyInspect();
+    if (!next || typeof next.state !== 'string') throw new Error(t('legacy.invalid'));
+    setView(next); setError('');
+  }), [run]);
   useEffect(() => { void inspect(); }, [inspect]);
   const resolve = async (keep: boolean, choose: boolean) => {
     if (!view?.receiptId || !view.configVersion) return;
@@ -35,20 +34,23 @@ export function LegacyRestoreCard({ onConfirm, onResolved, allowGatewayChoice = 
       confirmLabel: keep ? t('legacy.keepConfirm') : t('legacy.restoreConfirm'),
     });
     if (!confirmed) return;
-    setBusy(true); setError('');
-    try {
-      const next = await legacyRestore(view.receiptId, view.configVersion, keep);
-      setView(next);
-      setResult(keep ? t('legacy.keptResult') : choose
-        ? t('legacy.restoredChoose')
-        : t('legacy.restoredSealed'));
-      onResolved(choose);
-    } catch (e) {
-      setError(userFacingErrorText(e));
-      // The file may be restored even if sealing the receipt failed. A fresh
-      // inspection and explicit retry reconcile that case without reapplying.
-      try { setView(await legacyInspect()); } catch { /* Keep the actionable original failure. */ }
-    } finally { setBusy(false); }
+    const { receiptId, configVersion } = view;
+    await run('resolve', async () => {
+      setError('');
+      try {
+        const next = await legacyRestore(receiptId, configVersion, keep);
+        setView(next);
+        setResult(keep ? t('legacy.keptResult') : choose
+          ? t('legacy.restoredChoose')
+          : t('legacy.restoredSealed'));
+        onResolved(choose);
+      } catch (e) {
+        setError(userFacingErrorText(e));
+        // The file may be restored even if sealing the receipt failed. A fresh
+        // inspection and explicit retry reconcile that case without reapplying.
+        try { setView(await legacyInspect()); } catch { /* Keep the actionable original failure. */ }
+      }
+    });
   };
   const pending = view?.receiptId && !['none', 'restored', 'kept'].includes(view.state);
   if (!pending && !error && !result && (!view || view.profileCount === 0)) return null;
