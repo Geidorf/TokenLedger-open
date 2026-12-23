@@ -175,7 +175,7 @@ class SupabaseGatewayTest {
     }
 
     @Test
-    fun v2BaseDashboardIsLiveWhileV1KeepsTheServerStaleFlag() {
+    fun v2BaseDashboardIsLiveWhileV1KeepsTheServerFreshness() {
         val raw = """
             {
               "summary": {"totalTokens": 3, "inputTokens": 1, "outputTokens": 2, "cachedTokens": 0,
@@ -187,7 +187,9 @@ class SupabaseGatewayTest {
 
         val live = parseV2BaseDashboard(raw)
         assertEquals(false, live.meta?.stale)
-        assertEquals("2026-07-13T00:00:00Z", live.meta?.lastRefreshedAt)
-        assertEquals(true, StatsJson.parse(raw).meta?.stale)
+        assertEquals(null, live.meta?.lastRefreshedAt)
+        val v1 = StatsJson.parse(raw).meta
+        assertEquals(true, v1?.stale)
+        assertEquals("2026-07-13T00:00:00Z", v1?.lastRefreshedAt)
     }
 }

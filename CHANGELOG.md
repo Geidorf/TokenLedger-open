@@ -13,9 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   WebDAV folders are read per source computer, de-duplicated by origin, and uploaded so Android shows
   the same numbers. Re-pulling or re-syncing never counts the same usage twice, and unselecting a
   computer keeps what was already uploaded. See `docs/contracts/peer-sync-v1.md` §6.
-- Settings › Data › Start of day: choose when a day begins (0–6). It only changes which day dashboard
-  and detail rows belong to, which matters when work continues past midnight; no stored record is
-  modified.
+- Settings › Data › Start of day: choose when a day begins (0–6). It decides which day
+  late-night usage counts toward in today and this-week figures, daily and weekly budgets, exports by
+  range and the static wallpaper; no stored record is modified.
 - Weekly and monthly usage reports under Usage › Reports: totals, cache reuse, splits by Agent, model and account, change against the previous period, the most expensive sessions, quota readings and budget results. Reports export as a share image, a single-file HTML page or a PDF via print, and an optional reminder posts a system notification every Monday (or on the 1st) at 09:00.
 - Unsigned Linux x64 packages (AppImage, deb, rpm) built by `unsigned-linux-packages.yml`, with `tokenledger-cli` bundled. Every build installs the deb and runs the AppImage under Xvfb to check the main window, tray registration, start-at-login entry, XDG data folder, first scan and single-instance handoff.
 - Start at login on Linux: the toggle in Settings › Scan & startup writes an XDG autostart entry (for the AppImage it points at the image file and follows it when moved). Windows and macOS still show it as unsupported.
