@@ -2,7 +2,6 @@ use chrono::{DateTime, Local};
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::cloud_session::{is_missing_rpc_signature, supabase_api_error};
 use crate::cloud_stats::{cloud_cache_partition, CloudRpcContext};
 use crate::{cache, wallpaper};
 
@@ -280,37 +279,7 @@ pub(super) async fn fetch_cloud_yesterday(
     Ok((total, requests, hourly))
 }
 
-/// 向 `get_yesterday_stats` 发一次 POST：带上 apikey / Bearer / JSON 头，并在发出前后各校验一次
-/// 会话租约（发出前若已被抢占就不发，发出后若已被抢占就不采用结果）。
-///
-/// 此前「新签名」与「退回旧签名」两条路径各写一遍逐字相同的八行。
-/// 少写一个 header 或漏掉一次租约校验，只在「同步期间会话刚好失效」时暴露，
-/// 而那正是最难复现的一类。
-async fn post_yesterday_rpc(
-    app: &AppContext,
-    context: &CloudRpcContext,
-    url: &str,
-    payload: &Value,
-) -> Result<reqwest::Response, String> {
-    context.session_lease.ensure_current(app)?;
-    let response = context
-        .client
-        .post(url)
-        .header("apikey", &context.config.supabase_key)
-        .header(
-            "Authorization",
-            format!("Bearer {}", context.session.access_token),
-        )
-        .header("Content-Type", "application/json")
-        .json(payload)
-        .send()
-        .await
-        .map_err(|e| format!("Cloud yesterday request failed: {}", e))?;
-    context.session_lease.ensure_current(app)?;
-    Ok(response)
-}
-
-/// Slow path for `fetch_cloud_yesterday`: one POST to the
+/// Slow path for `fetch_cloud_yesterday`: one call to the
 /// `get_yesterday_stats` RPC. Returns the raw jsonb body so the caller can
 /// cache it verbatim.
 async fn fetch_cloud_yesterday_uncached(
@@ -318,49 +287,25 @@ async fn fetch_cloud_yesterday_uncached(
     device_filter: &str,
     timezone: &str,
 ) -> Result<Value, String> {
+    const RPC: &str = "get_yesterday_stats";
     let context = CloudRpcContext::for_app(app).await?;
-
-    let url = format!(
-        "{}/rest/v1/rpc/get_yesterday_stats",
-        context.config.supabase_url
-    );
     let payload = json!({
-        "p_user": context.session.user_id.clone(),
+        "p_user": context.session.user_id,
         "p_machine": device_filter,
         "p_timezone": timezone,
     });
-
-    let res = post_yesterday_rpc(app, &context, &url, &payload).await?;
-
-    if !res.status().is_success() {
-        let status = res.status();
-        let body = res.text().await.unwrap_or_default();
-        context.session_lease.ensure_current(app)?;
-        if is_missing_rpc_signature(status, &body, "get_yesterday_stats") {
+    let result = match context.call(RPC, &payload).await {
+        Err(error) if error.is_missing_signature() => {
             log::warn!(
                 "Supabase get_yesterday_stats timezone signature unavailable; retrying legacy RPC signature."
             );
             let legacy_payload = json!({
-                "p_user": context.session.user_id.clone(),
+                "p_user": context.session.user_id,
                 "p_machine": device_filter,
             });
-            let legacy_res = post_yesterday_rpc(app, &context, &url, &legacy_payload).await?;
-
-            if !legacy_res.status().is_success() {
-                let legacy_status = legacy_res.status();
-                let legacy_body = legacy_res.text().await.unwrap_or_default();
-                context.session_lease.ensure_current(app)?;
-                return Err(supabase_api_error(legacy_status, legacy_body));
-            }
-
-            let value = legacy_res.json().await.map_err(|e| e.to_string())?;
-            context.session_lease.ensure_current(app)?;
-            return Ok(value);
+            context.call(RPC, &legacy_payload).await
         }
-        return Err(supabase_api_error(status, body));
-    }
-
-    let value = res.json().await.map_err(|e| e.to_string())?;
-    context.session_lease.ensure_current(app)?;
-    Ok(value)
+        result => result,
+    };
+    result.map_err(|error| error.safe_message())
 }

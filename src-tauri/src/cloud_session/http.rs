@@ -2,9 +2,10 @@
 //!
 //! **请求并不都从这里出去**：登录走 `auth_http`（有自己的时限），看板查询在 `cloud_stats::rpc`，
 //! 快照发布在 `cloud_rpc`，额度同步在 `quota_sync`，同步上传在 `cloud_sync::pipeline`；
-//! 但客户端都从 [`cloud_client_builder`] 来，登录后的身份头都由 [`authorized`] 加。另外还有：
+//! 但客户端都从 [`cloud_client_builder`] 来，登录后的身份头都由 [`authorized`] 加，
+//! 调用云端函数的请求都由 [`rpc_request`] 拼。另外还有：
 //!
-//! - 404 + 特定消息 = 「这版云端还没部署该函数」，与「函数报错」是两件事，由调用方降级；
+//! - [`is_function_not_found`]：「这版云端还没部署该函数」，与「函数报错」是两件事，由调用方降级；
 //! - [`send_with_lease`]：发送前后各核对一次账号，非 2xx 折叠成 [`supabase_api_error`]，不重试；
 //! - [`send_cloud_request_with_retry`]：只有会话刷新在用，只对网络层失败退避重试，
 //!   收到任何 HTTP 响应都不重试。
@@ -37,20 +38,48 @@ pub(crate) fn authorized(
         .bearer_auth(access_token)
 }
 
+/// 以登录用户的身份调用一个云端函数。超时、租约核对的次序与失败归类留给各业务。
+pub(crate) fn rpc_request(
+    client: &reqwest::Client,
+    supabase_url: &str,
+    supabase_key: &str,
+    access_token: &str,
+    function: &str,
+    payload: &Value,
+) -> reqwest::RequestBuilder {
+    authorized(
+        client.post(format!(
+            "{}/rest/v1/rpc/{function}",
+            supabase_url.trim_end_matches('/')
+        )),
+        supabase_key,
+        access_token,
+    )
+    .json(payload)
+}
+
+/// PostgREST 的标准答复「没有这个函数」：这版云端还没部署它，不是函数报错。
+///
+/// 只认 `code` 字段。各业务另有的判据留在各自那里：看板还认旧版没有错误码的英文提示，
+/// 额度同步按契约把其余函数的任何 404 都当作未部署。
+pub(crate) fn is_function_not_found(body: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(body)
+        .is_ok_and(|parsed| parsed.get("code").and_then(Value::as_str) == Some("PGRST202"))
+}
+
+/// 看板用的判据，与安卓的 `isMissingRpcSignature` 一致：404、点名了这个函数，
+/// 并且是标准错误码或旧版的英文提示。
 pub(crate) fn is_missing_rpc_signature(
     status: reqwest::StatusCode,
     body: &str,
     function_name: &str,
 ) -> bool {
+    let text = body.to_ascii_lowercase();
     status == reqwest::StatusCode::NOT_FOUND
-        && body
-            .to_ascii_lowercase()
-            .contains(&function_name.to_ascii_lowercase())
-        && (body.contains("PGRST202")
-            || body
-                .to_ascii_lowercase()
-                .contains("could not find the function")
-            || body.to_ascii_lowercase().contains("schema cache"))
+        && text.contains(&function_name.to_ascii_lowercase())
+        && (is_function_not_found(body.as_bytes())
+            || text.contains("could not find the function")
+            || text.contains("schema cache"))
 }
 
 /// T10.185: a Stats v2 RPC signature can exist while the specific database has
@@ -136,11 +165,11 @@ pub(super) const CLOUD_HTTP_RETRY_BASE_MILLIS: u64 = 200;
 pub(super) enum CloudSendErrorKind {
     Connect,
     Timeout,
-    /// Network-level failure that is neither connect nor timeout (e.g.
-    /// connection reset mid-request). Still safe to retry.
+    /// Anything reqwest does not classify more precisely, such as a request it
+    /// could not build.
     Network,
-    /// Not retryable: request construction, redirect policy, body, or a
-    /// decoded/HTTP-layer error.
+    /// Not retried: a connection lost after it was established (reqwest reports
+    /// it as a request error), redirect policy, body, or decode error.
     Other,
 }
 
@@ -152,8 +181,6 @@ fn classify_reqwest_send_error(error: &reqwest::Error) -> CloudSendErrorKind {
     } else if error.is_request() || error.is_body() || error.is_decode() || error.is_redirect() {
         CloudSendErrorKind::Other
     } else {
-        // reqwest exposes no finer variant for mid-stream connection resets;
-        // those surface here and are safe to retry.
         CloudSendErrorKind::Network
     }
 }
@@ -293,5 +320,41 @@ mod tests {
         server.join().unwrap();
         assert!(error.starts_with("Refresh failed [other]: "), "{error}");
         assert!(!error.contains("127.0.0.1") && !error.contains("private-project"));
+    }
+
+    #[test]
+    fn a_connection_lost_mid_request_is_not_retried() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0_u8; 1024]);
+            drop(stream);
+            listener.set_nonblocking(true).unwrap();
+            listener
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let error =
+            tauri::async_runtime::block_on(send_cloud_request_with_retry("Refresh", || {
+                client.post(&url).body("fixture-refresh-token")
+            }))
+            .unwrap_err();
+        assert!(error.starts_with("Refresh failed [other]: "), "{error}");
+        let listener = server.join().unwrap();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
+
+    #[test]
+    fn only_the_standard_code_means_the_function_is_not_deployed() {
+        assert!(is_function_not_found(
+            br#"{"code":"PGRST202","message":"Could not find the function"}"#
+        ));
+        assert!(!is_function_not_found(
+            br#"{"code":"PGRST205","message":"PGRST202"}"#
+        ));
+        assert!(!is_function_not_found(b"<html>PGRST202</html>"));
     }
 }

@@ -337,8 +337,8 @@ async fn upload_sync_logs(
             .header("Content-Type", "application/json")
             .header("Prefer", "resolution=merge-duplicates,return=minimal")
             .header(
-                "x-tokenledger-cache-provenance",
-                if include_cache_provenance { "1" } else { "0" },
+                gateway_cloud::CACHE_PROVENANCE_HEADER,
+                gateway_cloud::cache_provenance(include_cache_provenance),
             )
             .json(&payload)
             .send()

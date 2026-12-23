@@ -11,6 +11,7 @@ use tauri::{Emitter, Manager};
 use crate::app_paths::AppContext;
 use crate::ledger_scan::{self, LedgerScanError};
 use crate::settings::{self, AppSettings};
+use crate::usage::DayStart;
 use crate::{
     background_thread, budget, cloud_sync, gateway, local_backup, period_report, quota, quota_sync,
     quota_sync_state, tray_status, usage, usage_anomaly, wallpaper_update,
@@ -101,10 +102,13 @@ fn scan_sync_and_notify(
     stats_changed
 }
 
-/// 跨日检测（R-52）：与上次记录的本地日历日不同就该立即刷新一次托盘文字（“今日”的统计换了
-/// 一天），不必等到下一次到期的扫描/云同步定时器。纯函数，方便单测与故障注入。
-fn day_has_changed(previous: chrono::NaiveDate, current: chrono::NaiveDate) -> bool {
-    previous != current
+/// 托盘文字所属的日子：日历日（本月合计在零点换）与用户设定起始时刻之下的「今日」。
+/// 任一个变了就该立即刷新，不等下一次到期的扫描或同步（R-52）。
+fn tray_days(
+    now: chrono::NaiveDateTime,
+    day_start: DayStart,
+) -> (chrono::NaiveDate, chrono::NaiveDate) {
+    (now.date(), day_start.day_of(now))
 }
 
 fn sync_quota_and_notify(ctx: &AppContext, app_handle: &tauri::AppHandle) {
@@ -200,7 +204,10 @@ pub(crate) fn start_background_scheduler(
         let mut next_query_snapshot = now + Duration::from_secs(5 * 60);
         #[cfg(target_os = "windows")]
         let mut next_lockscreen = now + Duration::from_secs(initial.lockscreen_interval_secs);
-        let mut current_day = chrono::Local::now().date_naive();
+        let mut current_days = tray_days(
+            chrono::Local::now().naive_local(),
+            DayStart::from_hour(initial.day_rollover_hour),
+        );
         let mut next_local_backup = now + Duration::from_secs(10 * 60);
 
         loop {
@@ -221,10 +228,12 @@ pub(crate) fn start_background_scheduler(
                 .map(|guard| guard.clone())
                 .unwrap_or_default();
 
-            // 跨日：不等定时器，当天日历日一变就立即补一次托盘文字（R-52）。
-            let today = chrono::Local::now().date_naive();
-            if day_has_changed(current_day, today) {
-                current_day = today;
+            let days = tray_days(
+                chrono::Local::now().naive_local(),
+                DayStart::from_hour(cfg.day_rollover_hour),
+            );
+            if days != current_days {
+                current_days = days;
                 tray_status::refresh(&ctx, &app_handle);
             }
 
@@ -402,12 +411,31 @@ mod tests {
     }
 
     #[test]
-    fn a_new_local_calendar_day_asks_for_an_immediate_tray_refresh() {
-        // R-52：跨日后不等下一次扫描周期，当天日历日一变就该刷新。
-        let day1 = chrono::NaiveDate::from_ymd_opt(2026, 9, 25).unwrap();
-        let day2 = chrono::NaiveDate::from_ymd_opt(2026, 9, 26).unwrap();
-        assert!(day_has_changed(day1, day2));
-        assert!(!day_has_changed(day1, day1));
+    fn the_tray_refreshes_at_midnight_and_when_the_users_day_starts() {
+        let days = |hour, wall: &str| {
+            let wall = chrono::NaiveDateTime::parse_from_str(wall, "%Y-%m-%d %H:%M:%S").unwrap();
+            tray_days(wall, DayStart::from_hour(hour))
+        };
+        assert_ne!(
+            days(0, "2026-09-25 23:59:59"),
+            days(0, "2026-09-26 00:00:00")
+        );
+        assert_eq!(
+            days(0, "2026-09-26 03:59:59"),
+            days(0, "2026-09-26 04:00:00")
+        );
+        assert_ne!(
+            days(4, "2026-09-25 23:59:59"),
+            days(4, "2026-09-26 00:00:00")
+        );
+        assert_ne!(
+            days(4, "2026-09-26 03:59:59"),
+            days(4, "2026-09-26 04:00:00")
+        );
+        assert_eq!(
+            days(4, "2026-09-26 04:00:00"),
+            days(4, "2026-09-26 23:59:59")
+        );
     }
 
     #[test]

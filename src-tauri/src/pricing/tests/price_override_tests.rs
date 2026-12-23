@@ -25,10 +25,10 @@ use crate::pricing::migration::{
 };
 use crate::pricing::overrides::{
     apply_price_overrides, discovered_fallback_rates, merge_price_overrides,
-    migrate_legacy_price_overrides, persist_price_bytes, price_overrides_digest,
-    price_overrides_from_edit, recorded_price_overrides_digest, replace_price_file,
-    store_price_overrides, write_price_file, PriceFilePersist, PRICE_MIGRATION_NOTICE_FILE,
-    PRICE_MIGRATION_NOTICE_FORMAT, PRICE_OVERRIDES_FILE, PRICE_OVERRIDES_STATE_FILE,
+    migrate_legacy_price_overrides, price_overrides_digest, price_overrides_from_edit,
+    recorded_price_overrides_digest, store_price_overrides, write_price_file,
+    PRICE_MIGRATION_NOTICE_FILE, PRICE_MIGRATION_NOTICE_FORMAT, PRICE_OVERRIDES_FILE,
+    PRICE_OVERRIDES_STATE_FILE,
 };
 use crate::pricing::rates::{
     default_prices, lookup_model_price_with_source, merge_discovered_prices,
@@ -2050,29 +2050,10 @@ fn assert_no_price_temps(dir: &std::path::Path) {
         .filter_map(|entry| {
             let name = entry.expect("entry").file_name();
             let name = name.to_string_lossy().into_owned();
-            name.ends_with(".tmp").then_some(name)
+            name.contains(".tmp").then_some(name)
         })
         .collect();
     assert!(temps.is_empty(), "left temporary price files: {temps:?}");
-}
-
-fn assert_previous_price_file_still_readable(path: &std::path::Path) {
-    let bytes = fs::read(path).expect("prices.json still present");
-    assert_eq!(
-        bytes,
-        PREVIOUS_PRICE_FILE.as_bytes(),
-        "the previous price file was overwritten"
-    );
-    let parsed: Value = serde_json::from_slice(&bytes).expect("previous prices.json still parses");
-    assert_eq!(parsed["claude-sonnet-5"]["input"], json!(3.0));
-    assert_eq!(parsed["claude-sonnet-5"]["output"], json!(15.0));
-}
-
-fn refuse_price_rename(_from: &std::path::Path, _to: &std::path::Path) -> std::io::Result<()> {
-    Err(std::io::Error::new(
-        std::io::ErrorKind::PermissionDenied,
-        "simulated rename refusal",
-    ))
 }
 
 #[test]
@@ -2087,80 +2068,6 @@ fn a_price_file_is_replaced_only_by_a_complete_write() {
     let bytes = fs::read(&path).expect("read prices.json");
     assert_eq!(bytes, next);
     serde_json::from_slice::<Value>(&bytes).expect("replacement still parses");
-    assert_no_price_temps(&dir);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn an_interrupted_price_write_leaves_the_previous_file_readable() {
-    let dir = price_file_sandbox("interrupt");
-    let path = dir.join("prices.json");
-    fs::write(&path, PREVIOUS_PRICE_FILE).expect("seed prices.json");
-    // A prefix of this payload is not valid JSON. Renaming it would make the
-    // next read fail; the interrupted write must not do that.
-    let incoming = b"{\"claude-sonnet-5\":{\"input\":9.0,\"output\":45.0}}";
-
-    let error = persist_price_bytes(
-        &path,
-        incoming,
-        &PriceFilePersist {
-            interrupt_after: Some(8),
-            rename: replace_price_file,
-        },
-    )
-    .expect_err("the write stops before the rename");
-
-    assert!(error.contains("interrupted"), "unexpected error: {error}");
-    assert_previous_price_file_still_readable(&path);
-    assert_no_price_temps(&dir);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_refused_price_rename_leaves_the_previous_file_readable() {
-    let dir = price_file_sandbox("rename");
-    let path = dir.join("prices.json");
-    fs::write(&path, PREVIOUS_PRICE_FILE).expect("seed prices.json");
-    let incoming = b"{\"claude-sonnet-5\":{\"input\":9.0,\"output\":45.0}}";
-
-    let error = persist_price_bytes(
-        &path,
-        incoming,
-        &PriceFilePersist {
-            interrupt_after: None,
-            rename: refuse_price_rename,
-        },
-    )
-    .expect_err("the rename is refused");
-
-    assert!(
-        error.contains("simulated rename refusal"),
-        "unexpected error: {error}"
-    );
-    assert_previous_price_file_still_readable(&path);
-    assert_no_price_temps(&dir);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn an_interrupted_price_write_does_not_create_a_partial_file() {
-    let dir = price_file_sandbox("absent");
-    let path = dir.join("prices.json");
-
-    persist_price_bytes(
-        &path,
-        b"{\"claude-sonnet-5\":{\"input\":9.0}}",
-        &PriceFilePersist {
-            interrupt_after: Some(4),
-            rename: replace_price_file,
-        },
-    )
-    .expect_err("the write stops before the rename");
-
-    assert!(
-        !path.exists(),
-        "a partial prices.json was created where none existed"
-    );
     assert_no_price_temps(&dir);
     let _ = fs::remove_dir_all(&dir);
 }

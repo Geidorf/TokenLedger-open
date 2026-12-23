@@ -13,7 +13,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::env;
-use std::io::{self, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -41,9 +41,7 @@ use super::{
 };
 
 use super::claude_cli::{capture_claude_cli_usage_from_candidates, resolve_claude_cli_executables};
-use super::claude_setup;
 use super::claude_usage_text::{parse_claude_cli_usage, ClaudeNativeFailure};
-use super::local_providers::{clear_disabled, LocalQuotaSwitches};
 use super::types::{
     QuotaAction, QuotaActionKind, QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope,
     QuotaSource, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
@@ -929,69 +927,15 @@ pub(super) fn claude_native_envelope(
     envelope
 }
 
-/// Consume one Claude Code status-line JSON object, retain only the documented
-/// rate-limit fields, and atomically replace TokenLedger's normalized snapshot.
-/// The returned text is safe to print as the user's status line. When the
-/// one-click setup chained an original status line (U-106), that command gets
-/// the same stdin after the snapshot is recorded and its stdout is returned.
-pub fn run_claude_statusline_helper() -> Result<String, &'static str> {
-    let app = crate::app_paths::AppContext::new();
-    let mut input = Vec::new();
-    let read_ok = io::stdin()
-        .take((claude_setup::MAX_CHAIN_INPUT_BYTES + 1) as u64)
-        .read_to_end(&mut input)
-        .is_ok();
-    claude_statusline_output(app.app_data_dir(), &input, read_ok, |input| {
-        record_claude_statusline(&app, input)
-    })
-}
-
-pub(super) fn claude_statusline_output(
-    app_data_dir: &Path,
-    input: &[u8],
-    read_ok: bool,
-    record: impl FnOnce(&[u8]) -> Result<String, &'static str>,
-) -> Result<String, &'static str> {
-    let recorded = if read_ok {
-        record(input)
+/// Claude 的三种读取方式各有自己的设置入口，按原因码前缀区分。
+pub(super) fn claude_stale_action(reason_code: &str) -> Option<QuotaAction> {
+    if reason_code.starts_with("claude_native_") {
+        claude_native_error_code(reason_code).action
+    } else if reason_code.starts_with("claude_codexbar_") {
+        claude_fallback_cli_error(reason_code).action
     } else {
-        Err("claude_statusline_input_unavailable")
-    };
-    match claude_setup::chained_command(app_data_dir) {
-        Some(command) if read_ok && input.len() <= claude_setup::MAX_CHAIN_INPUT_BYTES => {
-            Ok(claude_setup::chained_output(&command, input))
-        }
-        Some(_) => Ok(String::new()),
-        None => recorded,
+        claude_error(reason_code).action
     }
-}
-
-pub(super) fn record_claude_statusline(
-    app: &crate::app_paths::AppContext,
-    input: &[u8],
-) -> Result<String, &'static str> {
-    let settings = crate::settings::load_settings(app);
-    if !settings.quota_claude_statusline_enabled {
-        clear_disabled(
-            app.app_data_dir(),
-            &LocalQuotaSwitches::from_settings(&settings),
-        );
-        return Ok("Claude quota disabled".to_string());
-    }
-    if input.len() > MAX_CLAUDE_INPUT_BYTES {
-        return Err("claude_statusline_input_invalid");
-    }
-    let display = process_claude_statusline_input(input, app.app_data_dir(), Utc::now())
-        .map_err(|_| "claude_statusline_snapshot_not_updated")?;
-    let current = crate::settings::load_settings(app);
-    if !current.quota_claude_statusline_enabled {
-        clear_disabled(
-            app.app_data_dir(),
-            &LocalQuotaSwitches::from_settings(&current),
-        );
-        return Ok("Claude quota disabled".to_string());
-    }
-    Ok(display)
 }
 
 pub(super) fn process_claude_statusline_input(

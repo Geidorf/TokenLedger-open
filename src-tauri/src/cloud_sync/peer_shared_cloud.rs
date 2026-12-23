@@ -135,14 +135,15 @@ pub(super) async fn sync(
     let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(10))
         .build()
         .map_err(|_| "无法初始化共享用量同步。")?;
-    let url = format!("{}/rest/v1/rpc/{RPC}", config.supabase_url);
     let transmit = |body: Value| {
-        let req = crate::cloud_session::authorized(
-            client.post(&url),
+        let req = crate::cloud_session::rpc_request(
+            &client,
+            &config.supabase_url,
             &config.supabase_key,
             &session.access_token,
-        )
-        .json(&body);
+            RPC,
+            &body,
+        );
         async move {
             lease.ensure_current(app)?;
             let response = req

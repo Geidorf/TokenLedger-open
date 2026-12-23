@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 
-use super::error::{QuotaRpcError, REMOTE_CLEAR_INCOMPLETE};
+use super::error::{QuotaRpcError, ReauthorizationFailure, REMOTE_CLEAR_INCOMPLETE};
 #[cfg(test)]
 use super::local_state::remove_remote_clear_pending_at;
 use super::local_state::{
@@ -13,7 +13,7 @@ use super::local_state::{
     REMOTE_CLEAR_PENDING_TTL_HOURS,
 };
 use super::model::CloudIdentity;
-use super::stop::rollback_enable_failure;
+use super::stop::{prepare_and_apply_stop, rollback_enable_failure};
 use crate::app_paths::AppContext;
 use crate::poisoned_lock;
 use crate::settings::AppSettings;
@@ -22,21 +22,6 @@ use crate::settings::AppSettings;
 pub(crate) struct OperationClaim {
     pub(crate) generation: u64,
     pub(crate) request_id: u64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ReauthorizationFailure {
-    pub(crate) error: QuotaRpcError,
-    pub(crate) rollback_failed: bool,
-}
-
-impl From<QuotaRpcError> for ReauthorizationFailure {
-    fn from(error: QuotaRpcError) -> Self {
-        Self {
-            error,
-            rollback_failed: false,
-        }
-    }
 }
 
 #[derive(Default)]
@@ -403,4 +388,24 @@ pub(crate) fn coordinator() -> &'static QuotaSyncCoordinator {
 /// Keychain prompt.
 pub(crate) fn background_sync_is_suppressed() -> bool {
     coordinator().background_sync_is_suppressed()
+}
+
+pub(crate) fn stop_sync_locally_fail_closed(app: &AppContext, reason_code: &str) -> bool {
+    let (claim, preparation) = coordinator().begin_tombstone(reason_code, || {
+        prepare_and_apply_stop(app, None, None, false, Utc::now())
+    });
+    let cleanup_pending = preparation.intent_error.is_some() || preparation.local_cleanup_pending;
+    let _ = coordinator().finish_local_tombstone(
+        app,
+        claim,
+        preparation.identity.as_ref(),
+        cleanup_pending,
+        reason_code,
+        Utc::now(),
+    );
+    cleanup_pending
+}
+
+pub(crate) fn invalidate_session_locally(app: &AppContext) {
+    let _ = stop_sync_locally_fail_closed(app, "quota_sync_auth_required");
 }

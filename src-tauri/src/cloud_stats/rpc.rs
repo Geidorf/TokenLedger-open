@@ -3,7 +3,7 @@ use serde_json::{json, Map, Value};
 use crate::app_paths::AppContext;
 use crate::cloud_session::{
     acquire_current_cloud_session, is_custom_range_rejected_by_schema, is_missing_rpc_signature,
-    CloudConfig, CloudSession, CloudSessionUseLease,
+    rpc_request, CloudConfig, CloudSession, CloudSessionUseLease,
 };
 use crate::stats_query::{
     ascii_trim, EntityKind, EntitySelectorInput, NormalizedEntitySelector, MAX_CURSOR_BYTES,
@@ -56,7 +56,7 @@ impl CloudRpcContext {
         })
     }
 
-    pub(super) async fn call(
+    pub(crate) async fn call(
         &self,
         function_name: &'static str,
         payload: &Value,
@@ -64,14 +64,14 @@ impl CloudRpcContext {
         self.session_lease
             .ensure_current(&self.app)
             .map_err(|_| CloudRpcFailure::new(function_name, CloudRpcFailureKind::Superseded))?;
-        let url = format!("{}/rest/v1/rpc/{function_name}", self.config.supabase_url);
-        let response = crate::cloud_session::authorized(
-            self.client.post(url),
+        let response = rpc_request(
+            &self.client,
+            &self.config.supabase_url,
             &self.config.supabase_key,
             &self.session.access_token,
+            function_name,
+            payload,
         )
-        .header("Content-Type", "application/json")
-        .json(payload)
         .send()
         .await
         .map_err(|_| CloudRpcFailure::new(function_name, CloudRpcFailureKind::Transport))?;
@@ -147,7 +147,7 @@ impl CloudRpcFailure {
         }
     }
 
-    pub(super) fn is_missing_signature(self) -> bool {
+    pub(crate) fn is_missing_signature(self) -> bool {
         self.kind == CloudRpcFailureKind::MissingSignature
     }
 

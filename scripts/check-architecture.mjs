@@ -1938,8 +1938,6 @@ export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSyn
  */
 export const KNOWN_RUST_SUBMODULE_CYCLES = [
   ['project_index::git_probe', 'project_index::label'],
-  ['quota::claude', 'quota::envelopes', 'quota::local_providers'],
-  ['quota_sync_state::coordinator', 'quota_sync_state::stop'],
   ['scanner::checkpoints', 'scanner::cindy', 'scanner::codex'],
   ['session_analysis::aggregate', 'session_analysis::claude', 'session_analysis::codex', 'session_analysis::reader', 'session_analysis::resolver'],
   ['usage::external_ledger_import', 'usage::gateway_overlay', 'usage::peer_shared'],

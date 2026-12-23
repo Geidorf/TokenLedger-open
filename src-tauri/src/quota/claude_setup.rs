@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::claude::process_claude_statusline_input;
+use super::local_providers::clear_disabled_provider_data;
+use super::MAX_CLAUDE_INPUT_BYTES;
 use crate::app_paths::AppContext;
 use crate::gateway::config_file::{atomic_write, line_diff, read_file, version, MAX_CONFIG_BYTES};
 use crate::gateway::AgentBackupView;
@@ -730,6 +733,62 @@ pub fn chained_output(command: &str, input: &[u8]) -> String {
     let text = String::from_utf8_lossy(&bytes);
     let text = text.strip_suffix('\n').unwrap_or(&text);
     text.strip_suffix('\r').unwrap_or(text).to_string()
+}
+
+/// Consume one Claude Code status-line JSON object, retain only the documented
+/// rate-limit fields, and atomically replace TokenLedger's normalized snapshot.
+/// The returned text is safe to print as the user's status line. When the
+/// one-click setup chained an original status line (U-106), that command gets
+/// the same stdin after the snapshot is recorded and its stdout is returned.
+pub fn run_claude_statusline_helper() -> Result<String, &'static str> {
+    let app = AppContext::new();
+    let mut input = Vec::new();
+    let read_ok = io::stdin()
+        .take((MAX_CHAIN_INPUT_BYTES + 1) as u64)
+        .read_to_end(&mut input)
+        .is_ok();
+    claude_statusline_output(app.app_data_dir(), &input, read_ok, |input| {
+        record_claude_statusline(&app, input)
+    })
+}
+
+pub(super) fn claude_statusline_output(
+    app_data_dir: &Path,
+    input: &[u8],
+    read_ok: bool,
+    record: impl FnOnce(&[u8]) -> Result<String, &'static str>,
+) -> Result<String, &'static str> {
+    let recorded = if read_ok {
+        record(input)
+    } else {
+        Err("claude_statusline_input_unavailable")
+    };
+    match chained_command(app_data_dir) {
+        Some(command) if read_ok && input.len() <= MAX_CHAIN_INPUT_BYTES => {
+            Ok(chained_output(&command, input))
+        }
+        Some(_) => Ok(String::new()),
+        None => recorded,
+    }
+}
+
+fn record_claude_statusline(app: &AppContext, input: &[u8]) -> Result<String, &'static str> {
+    let settings = crate::settings::load_settings(app);
+    if !settings.quota_claude_statusline_enabled {
+        clear_disabled_provider_data(app.app_data_dir(), &settings);
+        return Ok("Claude quota disabled".to_string());
+    }
+    if input.len() > MAX_CLAUDE_INPUT_BYTES {
+        return Err("claude_statusline_input_invalid");
+    }
+    let display = process_claude_statusline_input(input, app.app_data_dir(), chrono::Utc::now())
+        .map_err(|_| "claude_statusline_snapshot_not_updated")?;
+    let current = crate::settings::load_settings(app);
+    if !current.quota_claude_statusline_enabled {
+        clear_disabled_provider_data(app.app_data_dir(), &current);
+        return Ok("Claude quota disabled".to_string());
+    }
+    Ok(display)
 }
 
 #[cfg(test)]

@@ -459,6 +459,23 @@ mod write_atomic_tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn an_interrupted_write_never_reaches_the_target() {
+        let dir = temp_dir("interrupted");
+        // 临时文件建好了却写不进去：只读句柄拒绝写入，等同于写到一半磁盘已满。
+        let refuse_writes = |temp: &Path| {
+            File::create(temp)?;
+            File::open(temp)
+        };
+        let kept = dir.join("kept.json");
+        fs::write(&kept, b"old").unwrap();
+        assert!(write_through_sibling(&kept, b"new", refuse_writes).is_err());
+        assert_eq!(fs::read(&kept).unwrap(), b"old");
+        assert!(write_through_sibling(&dir.join("absent.json"), b"new", refuse_writes).is_err());
+        assert_eq!(names(&dir), ["kept.json"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn the_mode_follows_the_umask() {

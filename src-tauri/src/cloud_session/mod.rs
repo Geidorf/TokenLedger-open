@@ -20,8 +20,8 @@ pub(crate) use account::{
 };
 pub(crate) use coordinator::{cloud_session_coordinator, CloudSessionUseLease};
 pub(crate) use http::{
-    authorized, cloud_client_builder, is_custom_range_rejected_by_schema, is_missing_rpc_signature,
-    send_with_lease, supabase_api_error,
+    authorized, cloud_client_builder, is_custom_range_rejected_by_schema, is_function_not_found,
+    is_missing_rpc_signature, rpc_request, send_with_lease, supabase_api_error,
 };
 pub(crate) use model::{AuthRequest, CloudConfig, CloudSession};
 pub(crate) use refresh::acquire_current_cloud_session;

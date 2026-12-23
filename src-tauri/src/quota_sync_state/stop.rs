@@ -4,8 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
 
-use super::coordinator::{coordinator, ReauthorizationFailure};
-use super::error::QuotaRpcError;
+use super::error::{QuotaRpcError, ReauthorizationFailure};
 use super::local_state::{
     persist_remote_clear_pending_at_under_local_state, with_local_state_lock,
     write_local_stop_store_unlocked,
@@ -148,26 +147,6 @@ pub(crate) fn update_sync_setting(
         };
     }
     settings::update_quota_snapshot_sync_enabled(app, enabled)
-}
-
-pub(crate) fn stop_sync_locally_fail_closed(app: &AppContext, reason_code: &str) -> bool {
-    let (claim, preparation) = coordinator().begin_tombstone(reason_code, || {
-        prepare_and_apply_stop(app, None, None, false, Utc::now())
-    });
-    let cleanup_pending = preparation.intent_error.is_some() || preparation.local_cleanup_pending;
-    let _ = coordinator().finish_local_tombstone(
-        app,
-        claim,
-        preparation.identity.as_ref(),
-        cleanup_pending,
-        reason_code,
-        Utc::now(),
-    );
-    cleanup_pending
-}
-
-pub(crate) fn invalidate_session_locally(app: &AppContext) {
-    let _ = stop_sync_locally_fail_closed(app, "quota_sync_auth_required");
 }
 
 fn rollback_enable_fail_closed(app: &AppContext, settings_state: &Arc<Mutex<AppSettings>>) -> bool {

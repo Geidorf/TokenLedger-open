@@ -50,11 +50,10 @@ pub(crate) async fn read_bounded(
 /// `known` 由各 RPC 提供：只有它认得自己那组服务端错误码，别的文本一律折叠成 `HTTP {status}`
 /// ——**不能把任意服务端文本原样透给用户**。
 pub(crate) fn classify_failure(status: u16, body: &[u8], known: impl Fn(&str) -> bool) -> RpcError {
-    let parsed: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-    let code = parsed.get("code").and_then(Value::as_str).unwrap_or("");
-    if code == "PGRST202" {
+    if crate::cloud_session::is_function_not_found(body) {
         return RpcError::NotDeployed;
     }
+    let parsed: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
     let message = parsed
         .get("message")
         .and_then(Value::as_str)
@@ -97,15 +96,14 @@ pub(crate) async fn call_rpc(
     if !still_wanted() {
         return Err(RpcError::Cancelled);
     }
-    let response = crate::cloud_session::authorized(
-        client.post(format!(
-            "{}/rest/v1/rpc/{function}",
-            config.supabase_url.trim_end_matches('/')
-        )),
+    let response = crate::cloud_session::rpc_request(
+        &client,
+        &config.supabase_url,
         &config.supabase_key,
         &session.access_token,
+        function,
+        &body,
     )
-    .json(&body)
     .send()
     .await
     .map_err(|error| RpcError::Failed(format!("连接云端失败：{}", error.without_url())))?;

@@ -90,3 +90,18 @@ impl QuotaRpcError {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ReauthorizationFailure {
+    pub(crate) error: QuotaRpcError,
+    pub(crate) rollback_failed: bool,
+}
+
+impl From<QuotaRpcError> for ReauthorizationFailure {
+    fn from(error: QuotaRpcError) -> Self {
+        Self {
+            error,
+            rollback_failed: false,
+        }
+    }
+}

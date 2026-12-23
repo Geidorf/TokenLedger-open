@@ -500,15 +500,14 @@ async fn call_rpc(
     if !still_wanted() {
         return Err(RpcError::Cancelled);
     }
-    let response = crate::cloud_session::authorized(
-        client.post(format!(
-            "{}/rest/v1/rpc/{function}",
-            config.supabase_url.trim_end_matches('/')
-        )),
+    let response = crate::cloud_session::rpc_request(
+        &client,
+        &config.supabase_url,
         &config.supabase_key,
         &session.access_token,
+        function,
+        &body,
     )
-    .json(&body)
     .send()
     .await
     .map_err(|_| RpcError::Failed("连接云端失败".to_string()))?;

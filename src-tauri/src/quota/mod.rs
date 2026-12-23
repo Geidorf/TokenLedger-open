@@ -21,8 +21,8 @@ use antigravity::antigravity_authorization_required;
 use antigravity::{antigravity_envelope, antigravity_failure_user_message};
 pub(crate) use local_providers::{clear_disabled_provider_data, local_provider_enabled};
 use local_providers::{
-    enforce_current_authorization, local_provider, provider_envelopes, LocalQuotaSwitches,
-    ANTIGRAVITY, CLAUDE, LOCAL_PROVIDERS,
+    enforce_current_authorization, local_provider, provider_envelopes, stale_from_last_good,
+    LocalQuotaSwitches, ANTIGRAVITY, CLAUDE, LOCAL_PROVIDERS,
 };
 
 pub(crate) const CODEX_PROVIDER_ID: &str = "openai-codex-local";
@@ -700,7 +700,7 @@ pub(crate) use claude::{
 pub(crate) use claude_cli::claude_cli_candidate_paths;
 use claude_usage_text::{claude_native_failure_from_reason, ClaudeNativeFailure};
 // statusline 子命令从 `main.rs` 直接调用，因此这一项必须真正公开。
-pub use claude::run_claude_statusline_helper;
+pub use claude_setup::run_claude_statusline_helper;
 
 mod persisted_envelope;
 
