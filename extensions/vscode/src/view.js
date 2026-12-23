@@ -30,11 +30,16 @@ function valueOf(section) {
   return section && section.value ? section.value : null;
 }
 
-/** 百分比窗口的可用百分比（与命令行 `status` 选最紧窗口用的是同一条规则）；其他单位为 null。 */
+/** 显示与分档共用的可用百分比：100 − round(已用)，钳到 0–100，与看板、托盘、手机同一个整数。 */
+function availablePercent(usedPercent) {
+  return Math.max(0, Math.min(100, 100 - Math.round(usedPercent)));
+}
+
+/** 百分比窗口的可用百分比；其他单位为 null。 */
 function windowRemainingPercent(window) {
   if (!window || window.unit !== 'percent') return null;
-  if (typeof window.remaining === 'number' && Number.isFinite(window.remaining)) return window.remaining;
-  if (typeof window.used === 'number' && Number.isFinite(window.used)) return Math.max(0, 100 - window.used);
+  if (typeof window.used === 'number' && Number.isFinite(window.used)) return availablePercent(window.used);
+  if (typeof window.remaining === 'number' && Number.isFinite(window.remaining)) return availablePercent(100 - window.remaining);
   return null;
 }
 
@@ -213,8 +218,9 @@ function statusBarModel(state, metric) {
   }
   const cost = formatEstimatedUsd(status.today ? status.today.totalCost : null);
   const quota = status.quota && typeof status.quota.remainingPercent === 'number' ? status.quota : null;
+  const remaining = quota ? availablePercent(100 - quota.remainingPercent) : null;
   const name = quota ? tightestProviderName(status, valueOf(state.snapshot.quota)) : '';
-  const quotaText = quota ? `${name} ${formatPercent(quota.remainingPercent)}`.trim() : null;
+  const quotaText = quota ? `${name} ${formatPercent(remaining)}`.trim() : null;
   let text;
   if (metric === 'quota' && quotaText) text = `$(dashboard) ${quotaText}`;
   else if (metric === 'both' && quotaText) text = `$(graph) ${cost}  $(dashboard) ${quotaText}`;
@@ -223,10 +229,10 @@ function statusBarModel(state, metric) {
   let severity = null;
   const budgetLevel = status.budget ? status.budget.level : null;
   if (budgetLevel === 'over') severity = 'error';
-  else if (budgetLevel === 'warn' || (quota && quotaLevel(quota.remainingPercent) === 'critical')) severity = 'warning';
+  else if (budgetLevel === 'warn' || (quota && quotaLevel(remaining) === 'critical')) severity = 'warning';
 
   const parts = [`TokenLedger 今日预估费用 ${cost}`];
-  if (quota) parts.push(`${name} ${quota.window || ''} 可用 ${formatPercent(quota.remainingPercent)}`);
+  if (quota) parts.push(`${name} ${quota.window || ''} 可用 ${formatPercent(remaining)}`);
   if (status.budget && typeof status.budget.percent === 'number') parts.push(`预算已用 ${formatPercent(status.budget.percent)}`);
   return { text, severity, accessibility: parts.join('，') };
 }
