@@ -343,7 +343,7 @@ private fun toFixedHalfUp(value: Double, digits: Int): String =
 
 /**
  * Token 量级缩写的唯一实现（T10.207），应用、摆件、海报与小组件共用，与桌面
- * `src/utils/format.ts` 的 `formatTokens` 和托盘 `widget_window::format_tokens` 逐字相同
+ * `src/utils/format.ts` 的 `formatTokens` 和托盘 `number_format::format_tokens` 逐字相同
  * （`fixtures/token-format-v1/cases.json`，`FormatLayerBoundaryTest` 直接读这份文件）：
  * 绝对值不足 1,000 写千分位整数；按绝对值选单位，先按该单位的小数位舍入，舍入后达到 1000
  * 就进位到下一单位（999,999 写 `1.00M`，不再是旧版的 `1000K`）；B 是最高单位；负数前加 `-`。
