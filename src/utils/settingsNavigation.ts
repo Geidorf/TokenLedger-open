@@ -136,6 +136,7 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   {
     id: "settings-data",
     itemKeys: [
+      "dayRollover.card.title",
       "dataHelp.cleanup.dateAria", "dataHelp.db.reclaimable", "dataHelp.db.size", "dataHelp.db.total",
       "dataHelp.db.span", "project.toggle", "project.hide",
     ],

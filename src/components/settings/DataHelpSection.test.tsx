@@ -57,6 +57,30 @@ function renderSection(onOpenShareCard?: () => void) {
 }
 
 describe('DataHelpSection', () => {
+  it('每天的起始时刻排在分区标题之后，和相邻卡片用同一种卡框', () => {
+    render(
+      <DataHelpSection
+        dbInfo={null}
+        dbInfoError=""
+        cloudSetup={{ configured: true, authenticated: true, capabilityVerified: false, firstSyncCompleted: false }}
+        cleanupDate=""
+        busy={idleBusy()}
+        onExport={vi.fn()}
+        onRefreshDb={vi.fn()}
+        onCleanupDateChange={vi.fn()}
+        onCleanup={vi.fn()}
+        onResetSync={vi.fn()}
+        onOpenCloudSection={vi.fn()}
+        dayRollover={{ value: 0, onChange: vi.fn() }}
+      />,
+    );
+    const select = screen.getByRole('combobox', { name: '每天的起始时刻' });
+    const section = document.getElementById('settings-data')!;
+    expect(section).toContainElement(select);
+    expect(section.firstElementChild).toHaveTextContent('数据与帮助');
+    expect(select.closest('.settings-card > .settings-group')).not.toBeNull();
+  });
+
   it('把未同步记录和云端门槛合并为可执行的下一步', () => {
     const onOpenCloudSection = vi.fn();
     render(

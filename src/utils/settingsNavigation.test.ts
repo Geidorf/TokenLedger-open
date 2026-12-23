@@ -154,7 +154,7 @@ describe("settings destinations", () => {
   });
 
   it("搜「项目」「工作目录」「隐私」落到数据与帮助（TOKE-13）", () => {
-    for (const term of ["项目", "工作目录", "隐私", "按项目统计本机用量", "隐藏项目名"]) {
+    for (const term of ["项目", "工作目录", "隐私", "按项目统计本机用量", "隐藏项目名", "起始时刻"]) {
       expect(findSettingsDestinations(term).map((item) => item.id)).toContain("settings-data");
     }
   });

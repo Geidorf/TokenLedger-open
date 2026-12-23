@@ -881,11 +881,6 @@ function MainApp() {
                   onSettingChangeDebounced: settings.updateSettingDebounced,
                   onFlushSettingChange: settings.flushSettings,
                 }}
-                dayRollover={{
-                  value: settings.appSettings.day_rollover_hour,
-                  disabled: busy.settings,
-                  onChange: (hour) => settings.updateSetting('day_rollover_hour', hour),
-                }}
                 widget={{
                   appSettings: settings.appSettings,
                   busy,
@@ -906,6 +901,11 @@ function MainApp() {
                   onImportModelsDevPrice: prices.importModelsDevPrice,
                 }}
                 dataHelp={{
+                  dayRollover: {
+                    value: settings.appSettings.day_rollover_hour,
+                    disabled: busy.settings,
+                    onChange: (hour) => settings.updateSetting('day_rollover_hour', hour),
+                  },
                   dbInfo: maintenance.dbInfo,
                   dbInfoError: maintenance.dbInfoError,
                   cloudSetup: {

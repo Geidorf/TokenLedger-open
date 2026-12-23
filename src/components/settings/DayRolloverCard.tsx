@@ -1,5 +1,5 @@
 import { Sun } from 'lucide-react';
-import { SettingsCard, SettingsRow } from './SettingsPrimitives';
+import { SettingsCard, SettingsGroup, SettingsRow } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 
 /** 日切小时的可选值：后端 `settings.rs` 把 `day_rollover_hour` 夹在 0–6。 */
@@ -25,21 +25,23 @@ export function DayRolloverCard({ value, disabled = false, onChange }: DayRollov
   const current = value ?? 0;
   return (
     <SettingsCard title={t('dayRollover.card.title')} description={t('dayRollover.card.hint')}>
-      <SettingsRow label={t('dayRollover.card.title')} hint={t('dayRollover.note')} icon={Sun}>
-        <select
-          className="settings-select"
-          aria-label={t('dayRollover.select.aria')}
-          value={current}
-          disabled={disabled || value === undefined}
-          onChange={(event) => onChange(Number(event.target.value))}
-        >
-          {DAY_ROLLOVER_HOURS.map((hour) => (
-            <option key={hour} value={hour}>
-              {hour === 0 ? t('dayRollover.option.zero') : t('dayRollover.option.hour', { hour })}
-            </option>
-          ))}
-        </select>
-      </SettingsRow>
+      <SettingsGroup>
+        <SettingsRow label={t('dayRollover.card.title')} hint={t('dayRollover.note')} icon={Sun}>
+          <select
+            className="settings-select"
+            aria-label={t('dayRollover.select.aria')}
+            value={current}
+            disabled={disabled || value === undefined}
+            onChange={(event) => onChange(Number(event.target.value))}
+          >
+            {DAY_ROLLOVER_HOURS.map((hour) => (
+              <option key={hour} value={hour}>
+                {hour === 0 ? t('dayRollover.option.zero') : t('dayRollover.option.hour', { hour })}
+              </option>
+            ))}
+          </select>
+        </SettingsRow>
+      </SettingsGroup>
     </SettingsCard>
   );
 }
