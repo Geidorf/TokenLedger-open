@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsData } from '../types';
-import { accountSplitAvailable, effectiveSplitMetric, outputTokensPerSecond, splitHeatmapView, splitUsage } from './usageSplit';
+import { accountSplitAvailable, availableSplitSelection, effectiveSplitMetric, outputTokensPerSecond, splitHeatmapView, splitUsage } from './usageSplit';
 
 const stats = {
   summary: { totalTokens: 1000, inputTokens: 800, outputTokens: 200, cachedTokens: 0, totalCost: 3, totalRequests: 10, avgTokensPerReq: 100 },
@@ -137,5 +137,25 @@ describe('outputTokensPerSecond', () => {
     expect(outputTokensPerSecond(100, 0)).toBeNull();
     expect(outputTokensPerSecond(0, 1000)).toBeNull();
     expect(outputTokensPerSecond(300, 1500)).toBe(200);
+  });
+});
+
+describe('availableSplitSelection', () => {
+  const withAccount = { ...stats, providers: { relay: { name: 'relay' } } } as unknown as StatsData;
+
+  it.each([
+    ['agent', 'codex'], ['model', 'sonnet'], ['account', 'relay'], ['device', 'mac'],
+  ] as const)('%s 的焦点在数据里就保留，不在就当没有焦点', (dimension, id) => {
+    const focus = { dimension, id };
+    expect(availableSplitSelection(withAccount, { dimension: 'agent', focus }, true).focus).toBe(focus);
+    expect(availableSplitSelection(withAccount, { dimension: 'agent', focus: { dimension, id: 'gone' } }, true).focus).toBeNull();
+  });
+
+  it('设备或账号没有数据时退回按 Agent，设备焦点一并失效', () => {
+    const focus = { dimension: 'device', id: 'mac' } as const;
+    expect(availableSplitSelection(stats, { dimension: 'device', focus }, false)).toEqual({ dimension: 'agent', focus: null });
+    expect(availableSplitSelection(stats, { dimension: 'device', focus }, true)).toEqual({ dimension: 'device', focus });
+    expect(availableSplitSelection(stats, { dimension: 'account', focus: null }, true).dimension).toBe('agent');
+    expect(availableSplitSelection(withAccount, { dimension: 'account', focus: null }, false).dimension).toBe('account');
   });
 });

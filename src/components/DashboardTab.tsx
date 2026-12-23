@@ -7,7 +7,7 @@ import { CostEfficiencyQuadrantPanel } from './CostEfficiencyQuadrantPanel';
 import { HeatmapSection } from './HeatmapSection';
 import { AverageContextPanel } from './usage/AverageContextPanel';
 import { UsageSplitPanel } from './usage/UsageSplitPanel';
-import { accountSplitAvailable, effectiveSplitMetric, splitHeatmapView, type SplitDimension, type SplitFocus, type SplitMetric } from '../utils/usageSplit';
+import { availableSplitSelection, effectiveSplitMetric, splitHeatmapView, type SplitDimension, type SplitFocus, type SplitMetric } from '../utils/usageSplit';
 import { LoadingSkeleton, MetricsSkeleton } from './LoadingSkeleton';
 import { MetricsGrid } from './MetricsGrid';
 import { ModelCostDistributionPanel } from './ModelCostDistributionPanel';
@@ -29,7 +29,8 @@ import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaScope, Quo
 import { summaryEffectiveTokens, toolColorMap } from '../types';
 import { formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { deriveInsightTimeContext } from '../utils/insightRules';
-import { classifyCloudFailure, customRangeSpanDays, type CloudFailureKind } from '../utils/frontendContracts';
+import { classifyCloudFailure, type CloudFailureKind } from '../utils/frontendContracts';
+import { showsYearHeatmap } from '../utils/heatmapWindow';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { useTheme } from '../hooks/useTheme';
@@ -528,10 +529,7 @@ export function DashboardTab({
     () => (stats ? deriveInsightTimeContext(stats, range, scope) : null),
     [stats, range, scope],
   );
-  // 长自定义区间（> 31 天）也值得看日历热力；短区间用趋势与节奏即可。
-  const showHeatmap = range === 'year'
-    || range === 'all'
-    || (range === 'custom' && (customRangeSpanDays(customRange?.start, customRange?.end) ?? 0) > 31);
+  const showHeatmap = showsYearHeatmap(range, customRange);
   const sourceOptions = useMemo(() => {
     const byKey = new Map(quotaProviders.map(provider => [quotaSourceKey(provider), provider]));
     const orderedKeys = orderQuotaSourceKeys([...byKey.keys()], displayPreferences.preferences);
@@ -617,15 +615,9 @@ export function DashboardTab({
     topModelsList.length === 0 &&
     (stats.history?.length || 0) === 0;
   const showDeviceDistribution = shouldShowDeviceDistribution(scope, stats);
-  // 换了范围或口径后焦点项可能已不在数据里：不存在就当没有焦点，不显示一个空列表。
-  const activeSplitFocus = splitFocus && (
-    splitFocus.dimension === 'agent' ? Boolean(stats.tools?.[splitFocus.id])
-      : splitFocus.dimension === 'model' ? Boolean(stats.models?.[splitFocus.id])
-        : splitFocus.dimension === 'account' ? Boolean(stats.providers?.[splitFocus.id])
-          : showDeviceDistribution && (stats.machineDistribution || []).some((machine) => machine.value === splitFocus.id)
-  ) ? splitFocus : null;
-  const activeSplitDimension: SplitDimension = (splitDimension === 'device' && !showDeviceDistribution)
-    || (splitDimension === 'account' && !accountSplitAvailable(stats)) ? 'agent' : splitDimension;
+  const { dimension: activeSplitDimension, focus: activeSplitFocus } = availableSplitSelection(
+    stats, { dimension: splitDimension, focus: splitFocus }, showDeviceDistribution,
+  );
   // 交叉时拆分面板只能显示 Token；热力图跟面板实际显示的指标走，不跟残留的选择。
   const heatmapView = splitHeatmapView(stats, activeSplitFocus,
     effectiveSplitMetric(stats, activeSplitDimension, splitMetric, activeSplitFocus, showTotalTokens));
