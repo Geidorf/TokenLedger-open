@@ -422,5 +422,3 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
     </div>
   );
 }
-
-export default RequestLogPage;

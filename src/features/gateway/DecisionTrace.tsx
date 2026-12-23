@@ -41,5 +41,3 @@ export function DecisionTrace({ decision }: { decision: RouteDecision }) {
     </ol>
   );
 }
-
-export default DecisionTrace;

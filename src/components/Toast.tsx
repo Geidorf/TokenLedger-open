@@ -137,5 +137,3 @@ export function Toast({ message, pendingCount = 0, onDismiss, onPauseChange }: T
     </div>
   );
 }
-
-export default Toast;

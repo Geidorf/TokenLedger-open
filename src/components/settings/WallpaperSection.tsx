@@ -246,5 +246,3 @@ export function WallpaperSection(props: WallpaperSectionProps) {
     </SettingsSection>
   );
 }
-
-export default WallpaperSection;

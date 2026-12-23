@@ -214,24 +214,6 @@
     -webkit-user-select: none;
   }
 
-  /* --color-bg-sidebar is translucent for the macOS vibrancy material; every
-     other surface (browser, Windows, a mac browser tab) gets this opaque fill,
-     a half step between the app and page colours of the active theme
-     (T10.277). The vibrancy bridge below swaps it back for real Tauri windows. */
-  .app-sidebar {
-    --sidebar-fill: var(--color-bg-page);
-    display: flex;
-    width: 240px;
-    min-width: 240px;
-    flex-direction: column;
-    justify-content: space-between;
-    border-right: 1px solid var(--color-border);
-    background: var(--sidebar-fill);
-    padding: 0;
-  }
-
-  @supports (background: color-mix(in srgb, red 50%, blue)) {  }
-
   .app-main {
     display: flex;
     min-width: 0;
@@ -386,7 +368,6 @@
   /* High contrast: the Highlight pill (motion.css) already marks the page. */
 
   /* ----- Generic interactive primitives -------------------------------- */
-  .nav-item,
   .primary-action,
   .secondary-action,
   .icon-command,
@@ -405,90 +386,6 @@
       color var(--motion-hover) var(--ease-out-quart),
       box-shadow var(--motion-hover) var(--ease-out-quart),
       transform var(--motion-press) var(--ease-out-quart);
-  }
-
-  /* Navigation rows (spec §5.1 look, GLB-03 target): each row is a 44px hit
-     target that paints a 40px fill 2px inside it (hover here, the active
-     pill via --seg-inset-y on the nav), 14/500, tertiary 18px icons.
-     Hierarchy comes from tone; the active row never gets heavier. */
-  .nav-item {
-    position: relative;
-    isolation: isolate;
-    width: 100%;
-    min-height: 44px;
-    justify-content: flex-start;
-    gap: 10px;
-    padding: 0 12px;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-base);
-    font-weight: var(--weight-label);
-    line-height: 1.2;
-    border-radius: var(--radius-button);
-    text-align: left;
-    transition:
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
-  }
-
-  .nav-item::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 2px 0;
-    border-radius: var(--radius-button);
-    background: transparent;
-    pointer-events: none;
-    transition: background-color var(--motion-hover) var(--ease-out-quart);
-  }
-
-  .nav-item > svg {
-    color: var(--color-text-tertiary);
-    transition: color var(--motion-hover) var(--ease-out-quart);
-  }
-
-  .nav-item:hover {
-    background: transparent;
-    color: var(--color-text-primary);
-  }
-
-  .nav-item:hover::before {
-    background: var(--color-bg-hover-soft);
-  }
-
-  .nav-item:hover > svg {
-    color: var(--color-text-secondary);
-  }
-
-  .nav-item:active:not(:disabled) {
-    transform: scale(0.98);
-  }
-
-  .nav-item-active {
-    background: transparent;
-    color: var(--color-text-primary);
-  }
-
-  .nav-item-active::before {
-    background: var(--color-primary-soft-bg);
-  }
-
-  /* High contrast paints the whole row (final forced-colors block). */
-  @media (forced-colors: active) {
-    .nav-item::before {
-      display: none;
-    }
-  }
-
-  .nav-item-active > svg,
-  .nav-item-active:hover > svg {
-    color: var(--color-primary);
-  }
-
-  .nav-item:focus-visible {
-    position: relative;
-    z-index: 1;
-    outline: 2px solid var(--color-primary);
-    outline-offset: -2px;
   }
 
   .theme-menu {
@@ -3911,27 +3808,6 @@
   .skeleton-line-sub   { width: 55%; height: 10px; }
   .skeleton-line-title { width: 35%; height: 16px; }
 
-  /* Legacy aliases (kept for backward compatibility) */
-  .tl-skeleton-icon {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-md);
-  }
-
-  .tl-skeleton-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .tl-skeleton-line {
-    height: 12px;
-  }
-
-  .tl-skeleton-line-sm { width: 40%; }
-  .tl-skeleton-line-lg { width: 80%; height: 22px; }
-  .tl-skeleton-line-xs { width: 55%; height: 10px; }
-
   @keyframes tl-skeleton-shimmer {
     0% { background-position: 100% 0; }
     100% { background-position: -100% 0; }
@@ -3969,7 +3845,6 @@
 
 @media (max-width: 860px) {
 
-  .nav-item,
   .primary-action,
   .secondary-action {
     justify-content: center;
@@ -4960,19 +4835,7 @@
   background: var(--color-bg-header);
 }
 
-/* Traffic-light safe area: with titleBarStyle "Overlay" the window controls
-   float over the top-left, exactly where the sidebar brand sits. Push the
-   sidebar content down so it clears the close/minimize/zoom buttons.
-   Frosted vibrancy only where the native material exists: data-vibrancy is
-   set by Sidebar for a real Tauri window, so a mac browser tab keeps the
-   opaque --sidebar-fill instead of a translucent grey-blue slab (T10.277). */
-:root[data-platform='macos'] .app-sidebar {
-  padding-top: 30px;
-  background: var(--sidebar-fill);
-  border-right: 1px solid var(--color-border);
-  position: relative;
-  z-index: 2;
-}/* ==========================================================================
+/* ==========================================================================
    Product insights v2 · comparison, detail filters, entity and quota flows
    ========================================================================== */
 
@@ -6656,14 +6519,6 @@
 
 /* Readable model shortcuts may wrap to several rows; never squeeze out the bars. */
 
-/* Keep the neighboring donut canvas proportional when multi-row model
-   shortcuts stretch the shared grid row; the panel itself stays equal-height. */
-.tool-distribution-panel:not(.is-compact) .chart-fill {
-  flex: 0 1 auto;
-  aspect-ratio: 3 / 2;
-  margin-block: auto;
-}
-
 /* Desktop model IDs often have no spaces and are easy to confuse when the
    drill-down list collapses them to a single ellipsis-truncated line. Keep
    the card height bounded while exposing a useful two-line identity; the
@@ -6672,7 +6527,6 @@
 /* Content actions keep touch-size hit targets; compact toolbar controls share
    the 40px desktop control rhythm defined above. Sidebar rows keep the 44px
    floor too and paint a 40px fill inside it (T10.150). */
-.nav-item,
 .primary-inline,
 .secondary-inline,
 .ghost-inline,
@@ -7460,17 +7314,13 @@
 /* T10.306f：宽侧栏的用量分组与模型接入分组共用14px、图标、44px命中区。
    窄栏保留用量图标及三项菜单，入口依旧只在侧栏，不增加页内标签。 */
 
-/* One icon size and stroke for every sidebar row (nav, tools, wallpaper). */
-.app-sidebar .nav-item > svg {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  stroke-width: 1.75;
-}/* 桌面宽度下快捷工具并排成一行 44px 按钮（T10.275），省出一整行给一级入口。
+/* 桌面宽度下快捷工具并排成一行 44px 按钮（T10.275），省出一整行给一级入口。
    每个按钮等分宽度（壁纸组按自身按钮数占份额），浅底填充读作按钮而非导航行；
    三个按钮（Windows 多一个锁屏壁纸）时只留图标，名称与 title 不变。 */
 
-/* Status card (spec §5.1): one quiet grouped surface, no frame. *//* Static when idle; .tl-live-dot breathes only while a scan or sync runs. */
+/* Status card (spec §5.1): one quiet grouped surface, no frame. */
+
+/* Static when idle; .tl-live-dot breathes only while a scan or sync runs. */
 .sidebar-status-dot {
   --tl-pulse-color: var(--color-primary-glow);
   flex: none;
@@ -7492,18 +7342,9 @@
 
 .sidebar-status-dot.is-offline {
   background: var(--color-text-tertiary);
-}/* 恢复原因只留给读屏（T10.275）：状态行已写明卡在哪一步，下方恢复按钮写明下一步，
-   同步按钮的 title 给出完整原因；这段说明经 aria-describedby 仍随同步按钮朗读。
-   省下的两到三行让 1200×800 首屏放得下整张状态卡。 */
-.app-sidebar .sidebar-sync-recovery-hint {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-}/* ==========================================================================
+}
+
+/* ==========================================================================
    Settings Navigation Groups
    ========================================================================== */
 .settings-nav-group {
@@ -7657,18 +7498,6 @@
 
   /* The chart already exposes every bar; keep its keyboard drill-down list
      equally complete on phones instead of hiding models behind a scrollbar. */
-
-  /* The ECharts legend moves below the donut on narrow phones so the color
-     mapping stays visible instead of requiring a hover tooltip. */
-  .tool-distribution-panel.is-compact {
-    height: auto;
-    min-height: 0;
-  }
-
-  .tool-distribution-panel.is-compact .chart-fill {
-    flex: 0 0 210px;
-    min-height: 210px;
-  }
 
   .entity-composition-row strong {
     display: block;
@@ -7986,7 +7815,6 @@
     white-space: nowrap;
   }
 
-
 }
 
 /* The base sidebar architecture is declared later in this stylesheet than the
@@ -8139,7 +7967,6 @@
     opacity: 1;
   }
 
-  .nav-item-active,
   .settings-nav-link[aria-current='true'],
   .settings-directory-list > button[aria-current='page'],
   .segmented button.active,
@@ -8158,7 +7985,6 @@
     box-shadow: none !important;
   }
 
-  .nav-item:hover,
   .settings-nav-link:hover,
   .settings-directory-list > button:hover,
   .segmented button:hover:not(.active):not([aria-checked='true']),
@@ -8169,7 +7995,6 @@
   }
 
   :is(
-    .nav-item-active,
     .settings-nav-link[aria-current='true'],
     .settings-directory-list > button[aria-current='page'],
     .segmented button.active,
@@ -8179,7 +8004,6 @@
     .mw-seg button[aria-checked='true'],
     .tl-seg > [aria-checked='true'],
     .detail-option-row[aria-selected='true'],
-    .nav-item:hover,
     .settings-nav-link:hover,
     .settings-directory-list > button:hover,
     .segmented button:hover:not(.active):not([aria-checked='true']),

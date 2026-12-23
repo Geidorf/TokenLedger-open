@@ -1,5 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "windows")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
@@ -368,7 +370,7 @@ pub async fn save_settings(
                 if settings_for_wallpaper.wallpaper_automation_authorized()
                     && settings_for_wallpaper.wallpaper_desktop_enabled
                 {
-                    update_wallpaper_impl(&app_ctx, "desktop".to_string())?;
+                    perform_wallpaper_update(&app_ctx, "desktop")?;
                 }
                 Ok(())
             }

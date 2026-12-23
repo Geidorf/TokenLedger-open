@@ -397,5 +397,3 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
     </SettingsSection>
   );
 }
-
-export default CloudAccountSection;

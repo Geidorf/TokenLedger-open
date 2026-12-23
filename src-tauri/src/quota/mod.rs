@@ -914,7 +914,6 @@ impl QuotaCoordinator {
 mod envelopes;
 
 // 信封构造与归一化现在住在 `quota/envelopes.rs`。
-#[allow(unused_imports)]
 use envelopes::*;
 
 fn format_timestamp(timestamp: DateTime<Utc>) -> String {
@@ -927,9 +926,7 @@ mod custom_response;
 
 // Claude 族现在住在 `quota/claude.rs`。本模块内部（含本文件庞大的测试模块）大量引用其中的
 // 私有细节，用 glob 引入；对外只转发真正跨模块使用的入口，见下方 `pub(crate) use`。
-#[allow(unused_imports)]
 use claude::*;
-#[allow(unused_imports)] // 这些入口被 detect/antigravity/quota_sync/commands/lib 使用
 pub(crate) use claude::{
     capture_fallback_cli_provider_output, claude_cli_candidate_paths,
     claude_local_envelope_may_replace_remote, merge_claude_provider_envelopes,
@@ -937,19 +934,16 @@ pub(crate) use claude::{
     sanitize_fallback_cli_label, FallbackCliFailure,
 };
 // statusline 子命令从 `main.rs` 直接调用，因此这一项必须真正公开。
-#[allow(unused_imports)]
 pub use claude::run_claude_statusline_helper;
 
 mod persisted_envelope;
 
 // last-good 持久化族现在住在 `quota/persisted_envelope.rs`。
-#[allow(unused_imports)]
 use persisted_envelope::*;
 
 mod codex_sessions;
 
 // Codex 会话扫描族现在住在 `quota/codex_sessions.rs`；本文件与其测试模块大量引用其中细节。
-#[allow(unused_imports)]
 use codex_sessions::*;
 #[cfg(test)]
 mod tests;

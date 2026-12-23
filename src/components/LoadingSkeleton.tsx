@@ -44,5 +44,3 @@ export function MetricsSkeleton() {
     </div>
   );
 }
-
-export default LoadingSkeleton;

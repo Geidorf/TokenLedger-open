@@ -433,5 +433,3 @@ export function PricingSection(props: PricingSectionProps) {
     </SettingsSection>
   );
 }
-
-export default PricingSection;

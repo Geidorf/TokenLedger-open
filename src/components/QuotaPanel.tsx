@@ -473,5 +473,3 @@ export function QuotaPanel({
     </section>
   );
 }
-
-export default QuotaPanel;

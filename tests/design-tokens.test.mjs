@@ -50,28 +50,6 @@ for (const theme of ['dark', 'light']) {
   });
 }
 
-// T10.251: keep filesystem-based CSS contracts in this Node gate, not src TS tests.
-// This checks source layout rules only; two-size browser pixel QA remains separate.
-// Multi-row model shortcuts can stretch the shared grid row. Keep the donut
-// canvas bounded by its own width so its 30% x-center cannot clip the 78% ring.
-test('相邻模型卡增高时，工具圆环画布按宽度约束并保留 hover 半径空间', async () => {
-  const css = await readFile(path.resolve('src/index.css'), 'utf8');
-  const rule = css.match(/\.tool-distribution-panel:not\(\.is-compact\) \.chart-fill \{([^}]+)\}/)?.[1] ?? '';
-  assert.ok(rule.includes('aspect-ratio: 3 / 2'));
-  assert.ok(rule.includes('flex: 0 1 auto'));
-  assert.ok(rule.includes('margin-block: auto'));
-  // Mac regression: 385x377 canvas had outer radius 147.03, x-center 115.5.
-  assert.ok(Math.min(385, 377) * .78 / 2 > 385 * .30);
-  for (const width of [300, 385, 500]) {
-    for (const availableHeight of [210, 247, 377, 600]) {
-      const height = Math.min(availableHeight, width * 2 / 3);
-      const radius = Math.min(width, height) * .78 / 2 + 5;
-      assert.ok(radius <= width * .30, `left edge fits at ${width}x${height}`);
-      assert.ok(radius <= height * .48, `bottom edge fits at ${width}x${height}`);
-    }
-  }
-});
-
 
 test('实体嵌套导航独占header一行，长标题不与导航和操作挤在同一行', async () => {
   const css = await readFile(path.resolve('src/index.css'), 'utf8');

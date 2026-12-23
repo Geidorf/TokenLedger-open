@@ -117,5 +117,3 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
     </span>
   );
 }
-
-export default InfoTip;

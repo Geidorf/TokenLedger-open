@@ -3775,7 +3775,7 @@ test('看板恢复动作按失败种类给出且都有 44px 目标（T10.200，T
   assert.match(header, /className="segmented range-control tl-seg" role="group" data-range-control aria-label=\{t\('range\.groupAria'\)\}/);
   // 动作只用这三种按钮类，它们在触控下限列表里（min-block-size: 44px）。
   assert.match(dashboard, /\? variant === 'panel' \? 'primary-inline' : 'secondary-inline'\n\s*: action === 'view-local' \? 'ghost-inline' : 'secondary-inline';/);
-  assert.match(css, /\n\.nav-item,\n\.primary-inline,\n\.secondary-inline,\n\.ghost-inline,[^{]*\{\n\s*min-block-size: 44px;/);
+  assert.match(css, /\n\.primary-inline,\n\.secondary-inline,\n\.ghost-inline,[^{]*\{\n\s*min-block-size: 44px;/);
 });
 
 test('明细加载、搜索和分页入口共享进行中语义', () => {
@@ -5575,7 +5575,7 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
   assert.match(styles, /forced-color-adjust:\s*auto;/);
   assert.match(styles, /:where\(input, select, textarea\)[\s\S]*background:\s*Field;/);
   assert.match(styles, /:where\(button:disabled, input:disabled, select:disabled, textarea:disabled\)[\s\S]*opacity:\s*1;/);
-  assert.match(styles, /\.nav-item-active,[\s\S]*\.settings-nav-link\[aria-current='true'\][\s\S]*background:\s*Highlight !important;/);
+  assert.match(styles, /\.settings-nav-link\[aria-current='true'\][\s\S]*background:\s*Highlight !important;/);
   assert.match(styles, /:where\(button, select, input, textarea, a\):focus-visible,[\s\S]*outline:\s*2px solid Highlight !important;/);
   // T10.181：MarkText 在所有 Chromium 强制配色里都是黑色，黑底高对比下警示与危险的文字、图标、边框会整片消失。
   const forcedTokens = tailFrom(tokens, '@media (forced-colors: active)');

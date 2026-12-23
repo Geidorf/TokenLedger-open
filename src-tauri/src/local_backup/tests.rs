@@ -4,6 +4,7 @@ use rusqlite::params;
 
 use super::*;
 use crate::gateway::{MemorySecrets, SecretStore, WireApi};
+use crate::peer_sync::backup as seal;
 
 /// The lowest count a sealed file may name; keeps debug-build tests quick.
 const FAST: u32 = 100_000;

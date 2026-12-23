@@ -163,5 +163,3 @@ export function UsageDimensionsCard({ appSettings, busy, onSettingChange }: Usag
     </SettingsCard>
   );
 }
-
-export default UsageDimensionsCard;

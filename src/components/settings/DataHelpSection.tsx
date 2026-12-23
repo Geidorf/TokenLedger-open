@@ -353,5 +353,3 @@ export function DataHelpSection(props: DataHelpSectionProps) {
     </SettingsSection>
   );
 }
-
-export default DataHelpSection;

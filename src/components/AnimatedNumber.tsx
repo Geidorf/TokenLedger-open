@@ -14,5 +14,3 @@ export function AnimatedNumber({ value, format, className }: AnimatedNumberProps
   const displayed = useCountUp(value);
   return <span className={className}>{format(displayed)}</span>;
 }
-
-export default AnimatedNumber;

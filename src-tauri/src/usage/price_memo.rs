@@ -168,7 +168,7 @@ impl<'p> PriceMemo<'p> {
 
     /// 现价标准档（不看记录时间与提示长度）。逐条记录计价请用 `rates_at` / `rates_for_row`。
     /// 非测试代码暂时没有调用方，留给网关请求日志等在途改动，避免合并后编译失败。
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub(super) fn rates(&mut self, tool: &str, model: &str) -> PriceRates {
         self.entry(tool, model).rates_at((0, 0))
     }

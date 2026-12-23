@@ -121,5 +121,3 @@ export function DashboardContextBar({
     </section>
   );
 }
-
-export default DashboardContextBar;

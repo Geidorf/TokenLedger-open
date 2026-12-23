@@ -341,5 +341,3 @@ export function AgentsPage({ onNotify, onConfirm, supported = SUPPORTED_AGENTS, 
     </>
   );
 }
-
-export default AgentsPage;

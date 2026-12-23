@@ -264,5 +264,3 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
     </section>
   );
 }
-
-export default ModelCostDistributionPanel;

@@ -90,5 +90,3 @@ export function PriceTableStatusRow({ refreshKey = '' }: {
     </>
   );
 }
-
-export default PriceTableStatusRow;

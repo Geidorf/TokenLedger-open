@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { findDuplicatedUtilExports, findUnusedExports } from './check-unused-exports.mjs';
+import {
+  findDuplicatedUtilExports, findUnusedClasses, findUnusedDefaultExports, findUnusedExports,
+} from './check-unused-exports.mjs';
 
 // 判据是零容忍：收干净之后，模块的公开面就等于它真正对外提供的东西。
 // 这里有测试是因为「判据自己也可能坏」——例如把「自己文件里的引用」算成外部引用，
@@ -11,7 +13,7 @@ test('只在本文件里出现的导出函数被判为多余', () => {
   const unused = findUnusedExports({
     'src/a.ts': 'export function helper() {}\nconst caller = () => helper();\n',
   });
-  assert.deepEqual(unused, [{ file: 'src/a.ts', name: 'helper', own: 2 }]);
+  assert.deepEqual(unused, [{ file: 'src/a.ts', name: 'helper' }]);
 });
 
 test('被别的文件 import 的导出函数不算多余', () => {
@@ -69,4 +71,47 @@ test('两处都在 utils 里不算「第二份实现」（同一层内允许拆�
     'src/utils/a.ts': 'export function shared() {}',
     'src/utils/b.ts': 'export function shared() {}',
   }), []);
+});
+
+test('别的文件碰巧有同名的东西，不算调用方', () => {
+  const unused = findUnusedExports({
+    'src/a.ts': 'export function matches() {}\n',
+    'src/b.ts': 'const matches = 1;\n',
+  });
+  assert.deepEqual(unused, [{ file: 'src/a.ts', name: 'matches' }]);
+});
+
+test('默认导出只有被默认导入或整块动态加载才算有用', () => {
+  const component = (name) => `export function ${name}() {}\nexport default ${name};\n`;
+  assert.deepEqual(findUnusedDefaultExports({
+    'src/Named.tsx': component('Named'),
+    'src/Lazy.tsx': component('Lazy'),
+    'src/Picked.tsx': component('Picked'),
+    'src/Direct.tsx': component('Direct'),
+    'src/App.tsx': [
+      "import { Named } from './Named';",
+      "import Direct from './Direct.tsx';",
+      "const Lazy = lazy(() => import('./Lazy'));",
+      "const Picked = lazy(() => import('./Picked').then((module) => ({ default: module.Picked })));",
+    ].join('\n'),
+  }), ['src/Named.tsx', 'src/Picked.tsx']);
+});
+
+test('经 export * 转手的导出，调用方照样算数', () => {
+  const unused = findUnusedExports({
+    'src/contracts/cloud.ts': 'export function used() {}\nexport function idle() {}\n',
+    'src/contracts.ts': "export * from './contracts/cloud';\n",
+    'src/b.ts': "import { used } from './contracts';\nused();\n",
+  });
+  assert.deepEqual(unused, [{ file: 'src/contracts/cloud.ts', name: 'idle' }]);
+});
+
+test('没有组件使用的样式类会被报出来，拼接出来的类名放行', () => {
+  const unused = findUnusedClasses({
+    'src/index.css': '/* .old-note */\n.card, .gone { width: 1.5px; }\n@media (width > 1px) { .chip-warm { color: red; } }',
+  }, {
+    'src/Card.tsx': 'const view = (tone) => <p className={`card chip-${tone}`} />;',
+    'src/Card.test.tsx': "expect(view).toHaveClass('gone');",
+  });
+  assert.deepEqual(unused, [{ file: 'src/index.css', name: 'gone' }]);
 });

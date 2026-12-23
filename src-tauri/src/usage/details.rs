@@ -107,7 +107,7 @@ pub(crate) fn is_legacy_detail_cursor(value: &str) -> bool {
     value.len() <= MAX_CURSOR_BYTES && value.starts_with("v1.")
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 pub(super) fn query_filtered_summary(
     conn: &Connection,
     query: &NormalizedStatsQuery,
@@ -198,7 +198,7 @@ fn filtered_summary_json(summary: &SummaryAccumulator, timed: Option<(i64, i64, 
     value
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 pub(super) fn query_detail_items(
     conn: &Connection,
     query: &NormalizedStatsQuery,
@@ -261,7 +261,7 @@ impl DetailFacet {
     }
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 pub(super) fn query_detail_facet(
     conn: &Connection,
     query: &NormalizedStatsQuery,

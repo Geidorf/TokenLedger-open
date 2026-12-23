@@ -670,5 +670,3 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     {sessionAnalysis.record && <Suspense fallback={null}><SessionAnalysisDrawer record={sessionAnalysis.record} onClose={sessionAnalysis.close} /></Suspense>}
   </section>;
 }
-
-export default BehaviorAnalysisView;

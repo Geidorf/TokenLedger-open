@@ -18,9 +18,6 @@ use serde::{Deserialize, Serialize};
 pub const BACKUP_FORMAT: &str = crate::peer_wire::BACKUP_FORMAT;
 /// Any other file the peer seals, such as shared usage days.
 pub const DATA_FORMAT: &str = crate::peer_wire::DATA_FORMAT;
-/// The peer's own iteration count, for files TokenLedger seals.
-#[allow(dead_code)] // nothing is sealed for the peer yet
-pub const ITERATIONS: u32 = 600_000;
 const KDF: &str = "pbkdf2-sha256";
 const VERSION: u32 = 1;
 /// Iteration counts a sealed file may name. The peer writes 600000; the
@@ -137,7 +134,6 @@ impl Opener {
         Self::with_rounds(passphrase, OPENER_ROUNDS)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // tests shrink the budget
     pub fn with_rounds(passphrase: &str, rounds: u64) -> Self {
         Self {
             passphrase: passphrase.to_string(),
@@ -221,7 +217,6 @@ fn open_with(
 
 /// Seals `plain` as the peer would: a whole backup indented, as the peer's
 /// `Seal` writes it, any other file compact.
-#[cfg_attr(not(test), allow(dead_code))] // only the tests seal for now
 pub fn seal(
     plain: &[u8],
     passphrase: &str,

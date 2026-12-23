@@ -117,4 +117,3 @@ function AnomalySpikePanelComponent({ detection, onSelectDate, dateDrillUnavaila
 }
 
 export const AnomalySpikePanel = memo(AnomalySpikePanelComponent);
-export default AnomalySpikePanel;

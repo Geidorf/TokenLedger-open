@@ -74,7 +74,7 @@ function describeCost(value: unknown, kind: 'summary' | 'record' = 'summary'): s
   return formatEstimatedUsd(readableCost(value), kind);
 }
 
-export function describeCompositionItem(item: CompositionItem, metric: CompositionMetric, total: number): string {
+function describeCompositionItem(item: CompositionItem, metric: CompositionMetric, total: number): string {
   const measure = metric === 'cost' ? readableCost(item.cost) : item.tokens;
   const share = measure !== null && total > 0 ? t('entity.share', { pct: Math.round((measure / total) * 100) }) : '';
   return metric === 'cost'

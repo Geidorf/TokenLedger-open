@@ -55,6 +55,7 @@ mod project_index;
 mod query_snapshot;
 mod quota;
 pub use quota::run_claude_statusline_helper;
+#[cfg(target_os = "macos")]
 mod macos_wallpaper_window;
 mod peer_live;
 mod peer_sync;

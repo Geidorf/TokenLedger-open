@@ -20,5 +20,3 @@ export function TokenLedgerIcon({ className = 'h-4 w-4', ...props }: SVGProps<SV
     </svg>
   );
 }
-
-export default TokenLedgerIcon;

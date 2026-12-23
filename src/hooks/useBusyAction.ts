@@ -57,5 +57,3 @@ export function useBusyAction<Busy extends string>(options: {
 
   return { busy, error, note, setError: setErrorStable, setNote: setNoteStable, run };
 }
-
-export default useBusyAction;

@@ -442,5 +442,3 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
     </div>
   );
 }
-
-export default RoutingPage;

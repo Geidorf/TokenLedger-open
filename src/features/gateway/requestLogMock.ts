@@ -65,7 +65,7 @@ function statusMatches(entry: RequestLogEntry, wanted: string): boolean {
   }
 }
 
-export function matches(entry: RequestLogEntry, query: RequestLogQuery): boolean {
+function matches(entry: RequestLogEntry, query: RequestLogQuery): boolean {
   const ts = Date.parse(entry.ts);
   if (query.since && ts < Date.parse(query.since)) return false;
   if (query.until && ts > Date.parse(query.until)) return false;

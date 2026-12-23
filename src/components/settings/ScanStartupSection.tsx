@@ -368,5 +368,3 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
     </SettingsSection>
   );
 }
-
-export default ScanStartupSection;

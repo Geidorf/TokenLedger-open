@@ -1004,5 +1004,3 @@ export function DashboardTab({
     </div>
   );
 }
-
-export default DashboardTab;

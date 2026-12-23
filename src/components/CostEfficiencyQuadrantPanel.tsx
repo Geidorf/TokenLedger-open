@@ -363,4 +363,3 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
 }
 
 export const CostEfficiencyQuadrantPanel = memo(CostEfficiencyQuadrantComponent);
-export default CostEfficiencyQuadrantPanel;

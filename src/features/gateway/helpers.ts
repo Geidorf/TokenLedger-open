@@ -183,7 +183,7 @@ export const TRACE_VERDICT_LABEL: Record<string, string> = localized({
 });
 
 /** Reason codes from the gateway's decision trace (routing.rs build_trace). */
-export const TRACE_REASON_LABEL: Record<string, string> = localized({
+const TRACE_REASON_LABEL: Record<string, string> = localized({
   rule_match: 'routing.trace.rule_match',
   affinity: 'routing.reason.affinity',
   strategy_first: 'routing.trace.strategy_first',

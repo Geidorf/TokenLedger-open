@@ -5,15 +5,15 @@ use std::{fs, thread};
 
 use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
-use rusqlite::{params, Connection};
+use rusqlite::{params, params_from_iter, Connection};
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
 use crate::pricing::load_prices;
 use crate::stats_query::{
-    literal_search_matches, EntitySelectorInput, MAX_CURSOR_BYTES, MAX_FILTER_BYTES,
-    MAX_FILTER_ITEMS,
+    EntitySelectorInput, MAX_CURSOR_BYTES, MAX_FILTER_BYTES, MAX_FILTER_ITEMS,
 };
+use crate::usage::stats_rows::append_search_filter;
 use crate::usage::{
     build_comparison, decode_detail_cursor, delta_value, entity_json,
     get_local_entity_dashboard_impl_at, get_local_stats_v2_impl_at, get_usage_details_impl_at,
@@ -187,24 +187,38 @@ fn shared_query_fixtures_drive_canonical_normalization_and_literal_search() {
         .expect("search cases must be an array")
     {
         let query = case["query"].as_str().expect("search query string");
-        let matching_ids = case["candidates"]
-            .as_array()
-            .expect("candidate array")
-            .iter()
-            .filter(|candidate| {
-                literal_search_matches(
-                    query,
-                    [
-                        candidate["tool"].as_str().unwrap(),
-                        candidate["model"].as_str().unwrap(),
-                        candidate["machineId"].as_str().unwrap(),
-                        candidate["sessionId"].as_str().unwrap(),
-                    ],
-                )
-            })
-            .map(|candidate| candidate["id"].clone())
-            .collect::<Vec<_>>();
-        assert_eq!(Value::Array(matching_ids), case["matchingIds"]);
+        // 走生产环境那段 SQL，不另写一份匹配规则：否则夹具只证明了测试自己。
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE logs (id TEXT, tool TEXT, model TEXT, machine_id TEXT, session_id TEXT)",
+        )
+        .unwrap();
+        for candidate in case["candidates"].as_array().expect("candidate array") {
+            let field = |name: &str| candidate[name].as_str().unwrap();
+            conn.execute(
+                "INSERT INTO logs VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    field("id"),
+                    field("tool"),
+                    field("model"),
+                    field("machineId"),
+                    field("sessionId")
+                ],
+            )
+            .unwrap();
+        }
+        let mut sql = "SELECT id FROM logs WHERE 1 = 1".to_string();
+        let mut values = Vec::new();
+        append_search_filter(&mut sql, &mut values, Some(query));
+        sql.push_str(" ORDER BY rowid");
+        let matching_ids = conn
+            .prepare(&sql)
+            .unwrap()
+            .query_map(params_from_iter(values), |row| row.get::<_, String>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(json!(matching_ids), case["matchingIds"], "{query}");
     }
 
     for case in multi["invalidCases"]

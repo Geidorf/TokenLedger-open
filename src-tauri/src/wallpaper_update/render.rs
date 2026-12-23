@@ -254,21 +254,3 @@ pub fn perform_wallpaper_update(
     };
     Ok((set_bg_ok, set_ls_ok, returned_path))
 }
-
-/// 把 [perform_wallpaper_update] 的结果格式化成给前端的状态 JSON。
-///
-/// 调用方是 `save_settings` 里 macOS 分支：用户改了壁纸设置后立刻应用一次。
-/// 此前这里标着 `#[allow(dead_code)]` 并说「eframe 路径已移除、不再接线」——
-/// 与事实不符：macOS 上它有真实调用方，删掉会让保存设置后不再应用壁纸。
-/// 唯一调用方只在 macOS 编译，所以它也只在 macOS 编译（否则 Windows clippy 报 dead_code）。
-#[cfg(target_os = "macos")]
-pub fn update_wallpaper_impl(app: &AppContext, target: String) -> Result<Value, String> {
-    match perform_wallpaper_update(app, &target) {
-        Ok((set_bg_ok, set_ls_ok, path)) => Ok(json!({
-            "success": if target == "both" { set_bg_ok || set_ls_ok } else if target == "lockscreen" { set_ls_ok } else { set_bg_ok },
-            "message": format!("Wallpaper update finished. desktop={}, lockscreen={}", set_bg_ok, set_ls_ok),
-            "path": path
-        })),
-        Err(e) => Err(e),
-    }
-}

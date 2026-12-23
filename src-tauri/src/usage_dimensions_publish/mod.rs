@@ -65,12 +65,9 @@ const SESSION_SECRET_ACCOUNT: &str = "usage-dimensions-session-key-v1";
 mod days;
 mod payload;
 
-// 对外契约：隐私规则（白名单、打码、哨兵值）可被命令层与契约测试直接引用。
-#[cfg(test)]
-pub(crate) use payload::hh_mm;
 pub(crate) use payload::{context_day, provider_day, session_day};
-#[allow(unused_imports)]
-pub use payload::{provider_bucket, session_key, OTHER_PROVIDER, PROVIDER_WHITELIST};
+#[cfg(test)]
+pub(crate) use payload::{hh_mm, provider_bucket, session_key, OTHER_PROVIDER};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Dimension {

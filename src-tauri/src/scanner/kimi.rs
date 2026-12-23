@@ -276,7 +276,6 @@ pub(crate) fn scan_kimi(
 pub(crate) const KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND: &str = "kimidesktop-wire-jsonl-v2";
 
 pub(crate) fn kimi_desktop_wire_candidates() -> Vec<PathBuf> {
-    #[allow(unused_variables)]
     let home = get_home_dir();
     let suffix = "daimon-share/daimon/runtime/kimi-code/home/sessions";
     let base = if cfg!(target_os = "windows") {

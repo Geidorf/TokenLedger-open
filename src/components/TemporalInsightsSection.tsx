@@ -53,5 +53,3 @@ export function TemporalInsightsSection({
     </section>
   );
 }
-
-export default TemporalInsightsSection;

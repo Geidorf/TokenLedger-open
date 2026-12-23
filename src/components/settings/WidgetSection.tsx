@@ -275,5 +275,3 @@ export function WidgetSection(props: WidgetSectionProps) {
     </SettingsSection>
   );
 }
-
-export default WidgetSection;

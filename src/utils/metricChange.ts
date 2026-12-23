@@ -22,7 +22,7 @@ export interface MetricChange {
 }
 
 /** 差值带符号，负号用 U+2212（T10.154 §4.1：差值带符号、不带 ≈）。 */
-export function signed(value: number, format: (absolute: number) => string): string {
+function signed(value: number, format: (absolute: number) => string): string {
   return `${value > 0 ? '+' : '−'}${format(Math.abs(value))}`;
 }
 

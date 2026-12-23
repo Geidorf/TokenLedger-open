@@ -563,5 +563,3 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
     </>
   );
 }
-
-export default ProvidersPage;

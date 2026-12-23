@@ -65,7 +65,6 @@ use stats::*;
 pub use stats::WallStats;
 pub(crate) use tool_chart::tool_display_name;
 // `wallpaper_update` 构造云备份的 WallStats 时要用哨兵值；examples 构建不需要，故允许未使用。
-#[allow(unused_imports)]
 pub(crate) use stats::{STAT_BASELINE_MISSING, STAT_UNKNOWN};
 
 use canvas::*;

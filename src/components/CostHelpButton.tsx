@@ -211,5 +211,3 @@ export function CostHelpButton({ scope }: CostHelpButtonProps = {}) {
     </>
   );
 }
-
-export default CostHelpButton;

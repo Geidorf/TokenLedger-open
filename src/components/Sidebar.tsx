@@ -314,5 +314,3 @@ export function Sidebar({
     </header>
   );
 }
-
-export default Sidebar;

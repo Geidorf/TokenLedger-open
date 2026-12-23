@@ -53,7 +53,7 @@ export interface OnboardingStep {
   actionLabel: string;
 }
 
-export function cloudReady(facts: OnboardingFacts) {
+function cloudReady(facts: OnboardingFacts) {
   return facts.cloudAuthenticated && facts.cloudCapabilityVerified && facts.cloudFirstSyncCompleted;
 }
 

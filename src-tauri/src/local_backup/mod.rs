@@ -34,8 +34,6 @@ use serde_json::Value;
 
 mod bundle;
 
-#[allow(unused_imports)]
-pub(crate) use crate::peer_sync::backup as seal;
 use bundle::*;
 pub use bundle::{Bundle, LedgerTable};
 

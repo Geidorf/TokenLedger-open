@@ -548,7 +548,11 @@ fn append_dimension_filter(
     values.extend(selected.iter().cloned().map(SqlValue::Text));
 }
 
-fn append_search_filter(sql: &mut String, values: &mut Vec<SqlValue>, search: Option<&str>) {
+pub(super) fn append_search_filter(
+    sql: &mut String,
+    values: &mut Vec<SqlValue>,
+    search: Option<&str>,
+) {
     let Some(search) = search else {
         return;
     };

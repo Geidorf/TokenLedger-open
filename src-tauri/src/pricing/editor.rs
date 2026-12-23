@@ -111,7 +111,7 @@ pub(super) const PRICE_RESET_WAITS_FOR_BACKUP: &str = "价格文件需要按新�
 /// checks no editor revision: it is for callers that hand over a whole table
 /// of their own, such as restoring a backup, and for tests. The settings
 /// editor goes through `save_prices_for_editor`.
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub fn save_prices_impl(app: &AppContext, prices: Value) -> Result<Value, String> {
     let _guard = lock_price_overrides();
     save_prices_locked(app, prices)

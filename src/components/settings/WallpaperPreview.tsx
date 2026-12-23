@@ -130,5 +130,3 @@ export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps)
     </figure>
   );
 }
-
-export default WallpaperPreview;

@@ -89,5 +89,3 @@ export function RoutingPublishCard({ appSettings, busy, onSettingChange }: Routi
     </SettingsCard>
   );
 }
-
-export default RoutingPublishCard;

@@ -847,5 +847,3 @@ export function QuotaSection(props: QuotaSectionProps) {
     </SettingsSection>
   );
 }
-
-export default QuotaSection;
