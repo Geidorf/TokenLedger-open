@@ -13,7 +13,7 @@ export const TERM_DIGESTS = [
   { length: 8, sha256: 'f39ebf80473271f8697742c53d5549d9d240f54982521a0b1f4616cb894cea17' },
 ];
 
-/** 逐文件棘轮的基线；它自己记录含名单词的路径，扫描时跳过。 */
+/** 存量棘轮的基线。旧版按文件记录含名单词的路径，`--range` 对照旧提交时要跳过它。 */
 const RATCHET_BASELINE = 'docs/architecture/sensitive-terms-baseline.json';
 
 const DIGEST_SET = new Set(TERM_DIGESTS.map((term) => term.sha256));
@@ -213,8 +213,6 @@ export function countTree() {
   const counts = new Map();
   const bump = (file, by) => counts.set(file, (counts.get(file) || 0) + by);
   for (const file of git(['ls-files', '-z']).split('\0').filter(Boolean)) {
-    // 基线文件本身记录了含名单词的路径，扫它只会自我命中。
-    if (file === RATCHET_BASELINE) continue;
     if (containsSensitiveTerm(file)) bump(file, 1);
     let content;
     try {
@@ -239,62 +237,47 @@ function checkTree() {
 }
 
 /**
- * 棘轮：现有命中不追究，只拦「新增或变多」。
- *
- * 存量分布在 500 多处、横跨文档、迁移与标识符；清理它们要改名并迁移已落库的标识符，
- * 属破坏性变更，需要先拍板。在那之前至少要让「不能更多」变成可执行的约束——
- * 否则这条红线只在提交消息上生效，代码里怎么写都没人管。
- *
- * @param {string} baselinePath 基线文件（相对仓库根）
- */
-/**
- * 校验基线文件本身是否合法。
- *
- * 起因：`scripts/check-hardcoded-copy.mjs` 的同款函数记着一次事故——手误把基线的键写成了
- * `src/App.tsx,1` 这种 `Object.entries(array)` 的产物，值变成 0..7，而棘轮只拦「超过基线」，
- * 于是门禁**照样通过**：基线坏了，棘轮就静默失效，比不装还危险。
- * 敏感词基线此前没有这一环，所以补上（ADR-ARCH-513）。
+ * 校验基线文件本身是否合法：基线坏了而棘轮照样通过，比不装还危险（ADR-ARCH-513）。
  */
 export function validateBaseline(baseline) {
-  const problems = [];
-  if (!baseline || typeof baseline !== 'object' || Array.isArray(baseline)) {
-    return ['基线必须是一个对象'];
-  }
-  for (const [file, count] of Object.entries(baseline)) {
-    if (file.includes(',')) problems.push(`基线里的键不像文件路径（疑似 Object.entries 的产物）：${redact(file)}`);
-    if (!Number.isInteger(count) || count <= 0) {
-      problems.push(`基线里的条数必须是正整数：${redact(file)} = ${count}`);
-    }
-  }
-  return problems;
+  if (!baseline || typeof baseline !== 'object' || Array.isArray(baseline)) return ['基线必须是一个对象'];
+  const extra = Object.keys(baseline).filter((key) => key !== 'total');
+  if (extra.length > 0) return [`基线只允许 total 一个字段，多出了 ${extra.length} 个`];
+  if (!Number.isInteger(baseline.total) || baseline.total < 0) return ['基线的 total 必须是非负整数'];
+  return [];
 }
 
+/** 命中最多的几个文件，给失败信息用；路径里的名单词要打码。 */
+const TOP_FILES = 10;
+
 /**
- * 棘轮违规：新增或变多要报，**变少也要报**（要求收紧基线）。
+ * 棘轮：存量不追究，只核全仓库的总数。
  *
- * 变少要报的理由：只拦「变多」时，清理存量后基线不会跟着降——
- * 下次别人把同样数量加回来也不会红，棘轮就失去了持续收紧的能力。
- * `check-hardcoded-copy.mjs` 的 `compareBaseline` 早就返回 `improvements`，
- * 敏感词棘轮此前缺这一环（ADR-ARCH-513）。
+ * 清理存量要改名并迁移已落库的标识符，需要先拍板；在那之前总数不许变多。
+ * 变少也要报，要求收紧基线，否则下次加回同样数量不会红（ADR-ARCH-513）。
+ * 只记总数、不按文件记：搬文件、拆文件时总数不变，不该让人去同步基线。
+ * 「删一处、别处加一处」总数看不出来，由 CI 对每个 PR 跑的 `--range` 拦。
+ *
+ * @param {Map<string, number>} counts `countTree()` 的返回值
  */
 export function ratchetViolations(counts, baseline) {
-  const violations = validateBaseline(baseline);
-  // counts 是 Map（countTree 的返回值），必须用 entries() 遍历——
-  // Object.entries(map) 返回空数组，会让「变多」与「变少」两类检查都静默失效。
-  for (const [file, count] of counts) {
-    const allowed = baseline[file] || 0;
-    if (count > allowed) violations.push(`${redact(file)}：${allowed} → ${count}`);
+  const problems = validateBaseline(baseline);
+  if (problems.length > 0) return problems;
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  if (total === baseline.total) return [];
+  if (total < baseline.total) {
+    return [
+      `存量从 ${baseline.total} 降到 ${total}，请把 ${RATCHET_BASELINE} 的 total 改成 ${total}` +
+      '（否则下次加回同样数量不会红）',
+    ];
   }
-  for (const [file, allowed] of Object.entries(baseline)) {
-    const count = counts.get(file) || 0;
-    if (count < allowed) {
-      violations.push(
-        `${redact(file)}：存量从 ${allowed} 降到 ${count}，请把基线收紧到 ${count}` +
-        '（否则下次加回同样数量不会红，棘轮就失去约束力）',
-      );
-    }
-  }
-  return violations;
+  const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, TOP_FILES);
+  return [
+    `总数从 ${baseline.total} 升到 ${total}，多了 ${total - baseline.total} 处；` +
+    '要看是哪几行新增的，提交后跑 node scripts/check-sensitive-terms.mjs --range origin/main..HEAD' +
+    '（它不报只用到已有标识的行；没有输出时对照下面的文件看 git diff）',
+    `命中最多的文件：${top.map(([file, count]) => `${redact(file)}（${count}）`).join('、')}`,
+  ];
 }
 
 function checkTreeRatchet(baselinePath) {
@@ -318,7 +301,7 @@ function usage() {
     '  node scripts/check-sensitive-terms.mjs --range <起点..终点>   # 提交消息与新增内容',
     '  node scripts/check-sensitive-terms.mjs --pr-event <事件 JSON> # PR 标题与正文',
     '  node scripts/check-sensitive-terms.mjs --tree                 # 全部受控文件',
-    '  node scripts/check-sensitive-terms.mjs --tree-ratchet <基线>  # 只拦新增或变多',
+    '  node scripts/check-sensitive-terms.mjs --tree-ratchet <基线>  # 存量总数不许变多，变少要收紧',
   ].join('\n');
 }
 
@@ -346,12 +329,13 @@ if (invokedPath === import.meta.url) {
     const violations = run(process.argv.slice(2));
     if (violations.length > 0) {
       // 只列位置，不回显命中的词，CI 日志是公开的。
-      console.error(`\n公开仓库红线：以下位置含有竞品信息，请改用中性说法：\n${violations.map((v) => `  ${v}`).join('\n')}\n`);
+      const heading = process.argv[2] === '--tree-ratchet' ? '竞品提及的存量与基线不符' : '以下位置含有竞品信息，请改用中性说法';
+      console.error(`\n公开仓库红线：${heading}：\n${violations.map((v) => `  ${v}`).join('\n')}\n`);
       process.exit(1);
     }
     if (process.argv[2] === '--tree-ratchet') {
-      // 文案要与实现一致：棘轮现在也报「变少」（要求收紧基线），不能只说「没有变多」。
-      console.log('公开仓库红线棘轮通过：没有新增、变多或变少的竞品提及（变少时会要求收紧基线）。');
+      const { total } = JSON.parse(fs.readFileSync(path.resolve(process.argv[3]), 'utf8'));
+      console.log(`公开仓库红线棘轮通过：存量 ${total} 处，与基线一致。`);
     }
   } catch (error) {
     console.error(`\n竞品信息检查失败：${error instanceof Error ? error.message : String(error)}\n`);

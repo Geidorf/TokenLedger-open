@@ -66,7 +66,7 @@
 | `check-hardcoded-copy.mjs` | 文案门禁三条规则：硬编码文案棘轮（**两个表面各一份基线**——桌面 `hardcoded-copy-baseline.json`、安卓 `android-copy-baseline.json`）、模块级表不得直接调 `t()`、不得自己拼 locale 三元组 | `npm run check:copy` |
 | `check-hardcoded-copy.test.mjs` | 上面那条判据的测试 | `npm run test:copy` |
 | `check-unused-exports.mjs` | 模块公开面判据：多余导出、没人用的默认导出、`utils` 的导出名在别处再导出一份、没有组件使用的样式类 | `npm run check:exports` |
-| `check-sensitive-terms.mjs` | 公开仓库红线：名单只存 SHA-256 摘要；`--file` 查提交消息，`--tree-ratchet` 拦新增与变少（变少要求收紧基线）；基线格式坏了也报） | `npm run check:sensitive`、CI 工作流、`.githooks/commit-msg` |
+| `check-sensitive-terms.mjs` | 公开仓库红线：名单只存 SHA-256 摘要；`--file` 查提交消息，`--range` 查一段提交的消息与新增内容，`--tree-ratchet` 核全仓库总数（变多失败、变少要求收紧基线、搬文件不影响），基线格式坏了也报 | `npm run check:sensitive`、CI 工作流、`.githooks/commit-msg` |
 | `check-effective-tokens.mjs` | 有效 Token 口径：`输入 + 输出` 的加法只能出现在 `src/types.ts` | `npm run check:tokens` |
 | `check-tauri-commands.mjs` | `#[tauri::command]` 声明与 `generate_handler!` 注册必须一一对应；已知例外只许变短 | `npm run check:tauri-commands` |
 | `check-tauri-commands.test.mjs` | 上面那条判据的测试 | `npm run test:tauri-commands` |
