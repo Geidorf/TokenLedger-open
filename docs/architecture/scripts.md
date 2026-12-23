@@ -94,10 +94,12 @@
 | `check-version.test.mjs` | `check-version.mjs` 的判据测试：六处一致、预发布号、非语义化版本、单处落后、字段缺失、Cargo.lock 只认本包、Android 三条接线 | `npm run test:version` |
 | `check-widget-preview-assets.mjs` | Android 挂件预览资源与配置的一致性检查 | `npm run check:android:widget-previews` |
 | `check-widget-preview-assets.test.mjs` | `check-widget-preview-assets.mjs` 的判据测试：PNG 比例与 targetCell、布局 src 与 contentDescription、资源引用格式、过期说明 | `npm run test:widget-previews` |
-| `collect-files.mjs` | 判据脚本共用的目录遍历（跳过哪些目录、绝对还是相对路径只在这里决定） | 被 check-effective-tokens.mjs、check-hardcoded-copy.mjs 引用 |
+| `collect-files.mjs` | 判据脚本共用的目录遍历（跳过哪些目录、绝对还是相对路径只在这里决定） | 被 check-effective-tokens.mjs、check-hardcoded-copy.mjs、check-tauri-commands.mjs、check-unused-exports.mjs、check-android-kotlin.mjs、release-manifest.mjs 等引用 |
 | `codex-config-rpc-smoke.mjs` | 对真实 codex 可执行文件做一次 JSON-RPC 冒烟（手工，需绝对路径） | 手工执行 |
 | `apk-zip-entries.mjs` | APK（zip）中央目录的只读遍历；`extract-apk-dex` 与 `list-apk-entries` 共用（二进制格式解析只留一份） | 被这两个脚本引用 |
 | `extract-apk-dex.mjs` | 从 APK 提取 dex，用于核对编译进包的实际配置（手工） | 手工执行 |
+| `find-jdk.mjs` | 按版本上下限找本机 JDK | 被 run-android-gradle.mjs、check-android-kotlin.mjs 引用 |
+| `find-jdk.test.mjs` | 上面那个查找的测试 | `npm run test:release-security` |
 | `find-private-android-release-run.mjs` | 在 CI 运行记录里找回私有 Android 发布产物的来源 | CI 工作流、被 find-private-android-release-run.test.mjs 引用 |
 | `find-private-android-release-run.test.mjs` | find-private-android-release-run 的选择判据测试 | `npm run test:release-security` |
 | `generate-app-icons.mjs` | 品牌图标生成（唯一 SVG 源 → 各平台产物） | `npm run icons:generate`、`npm run icons:check`、被 generate-app-icons.test.mjs 引用 |
@@ -107,7 +109,8 @@
 | `list-apk-entries.mjs` | 列出 APK 条目与体积分组，核对产物完整性（手工） | 手工执行 |
 | `m10-public-rc-exit.mjs` | M10 公开发布里程碑的退出判据汇总 | 被 check-public-rc-readiness.mjs、m10-public-rc-exit.test.mjs 引用 |
 | `m10-public-rc-exit.test.mjs` | `m10-public-rc-exit.mjs` 的判据测试 | `npm run test:release-security` |
-| `parse-flag-pairs.mjs` | `--flag value` 成对参数的严格解析，发布流水线的脚本共用 | 被 check-public-rc-readiness.mjs、release-lineage.mjs 引用 |
+| `parse-flag-pairs.mjs` | `--flag value` 成对参数的严格解析，发布流水线的脚本共用 | 被 check-public-rc-readiness.mjs、release-lineage.mjs、production-migration-evidence.mjs、verify-android-upgrade-artifacts.mjs 引用 |
+| `parse-flag-pairs.test.mjs` | 上面那个解析的测试 | `npm run test:release-security` |
 | `production-migration-evidence.mjs` | 收集生产迁移证据（哈希与来源提交），供发布记录引用 | `npm run release:production-migration-evidence`、被 production-migration-evidence.test.mjs 引用 |
 | `production-migration-evidence.test.mjs` | 生产迁移证据收集的判据测试 | `npm run test:release-security` |
 | `release-lineage.mjs` | 发布物的血缘：来源提交、构建环境与哈希记录 | CI 工作流、被 release-lineage.test.mjs、release-manifest.mjs 引用 |
@@ -125,6 +128,8 @@
 | `run-supabase-release-gate.test.mjs` | `run-supabase-release-gate.mjs` 的判据测试 | `npm run test:release-security` |
 | `supabase-client-key.mjs` | 从 Supabase 配置解出客户端可用的 anon key（只解码，不外发） | 被 check-public-rc-readiness.mjs、supabase-client-key.test.mjs 引用 |
 | `supabase-client-key.test.mjs` | Supabase 客户端密钥解码的判据测试 | `npm run test:release-security` |
+| `supabase-project.mjs` | 固定的 Supabase CLI 版本与迁移文件列法 | `.github/actions/setup-supabase`、被 run-supabase-release-gate.mjs、production-migration-evidence.mjs、release-manifest.mjs 引用 |
+| `supabase-project.test.mjs` | 上面那个模块的测试，并核对版本没有第二处写法 | `npm run test:release-security` |
 | `supabase-regressions.mjs` | 数据库回归 SQL 的唯一清单与豁免 | 被 run-checks.mjs、run-supabase-release-gate.mjs 引用 |
 | `tracked-files.mjs` | 已跟踪文件快照与指纹（供「门禁未改动仓库」校验） | 被 run-checks.mjs、run-release-checks.mjs、tracked-files.test.mjs 引用 |
 | `tracked-files.test.mjs` | `tracked-files.mjs` 的判据测试 | `npm run test:tracked-files` |

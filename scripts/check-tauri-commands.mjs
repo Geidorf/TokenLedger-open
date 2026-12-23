@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collectFiles } from './collect-files.mjs';
 
 /**
  * 已知的「声明了但没注册」，必须逐条写清理由。
@@ -174,33 +175,14 @@ export function missingInvokeParams(sources, required) {
   }
   return problems;
 }
-function readRustSources(root) {
-  const sources = {};
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const relative = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) { walk(relative); continue; }
-      if (!entry.name.endsWith('.rs')) continue;
-      sources[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
-    }
-  };
-  walk('src-tauri/src');
-  return sources;
+/** `directory` 下的源码文本：相对仓库根的路径 → 内容。 */
+function readTree(root, directory, accept) {
+  return Object.fromEntries(collectFiles(path.join(root, directory), { accept, relative: true, relativeBase: root, tolerant: false })
+    .map((file) => [file.split(path.sep).join('/'), fs.readFileSync(path.join(root, file), 'utf8')]));
 }
 
-function readFrontendSources(root) {
-  const sources = {};
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const relative = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) { walk(relative); continue; }
-      if (!/\.(ts|tsx)$/u.test(entry.name) || /\.test\./u.test(entry.name)) continue;
-      sources[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
-    }
-  };
-  walk('src');
-  return sources;
-}
+export const readRustSources = (root) => readTree(root, 'src-tauri/src', (name) => name.endsWith('.rs'));
+export const readFrontendSources = (root) => readTree(root, 'src', (name) => /\.(ts|tsx)$/u.test(name) && !/\.test\./u.test(name));
 
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

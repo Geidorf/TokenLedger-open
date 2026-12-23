@@ -3,22 +3,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseFlagPairs } from './parse-flag-pairs.mjs';
 
 function fail(message) {
   throw new Error(message);
-}
-
-function parseArgs(args) {
-  const options = new Map();
-  for (let index = 0; index < args.length; index += 2) {
-    const flag = args[index];
-    const value = args[index + 1];
-    if (!flag?.startsWith('--') || value === undefined) {
-      fail(`invalid argument ${flag ?? '<missing>'}`);
-    }
-    options.set(flag.slice(2), value);
-  }
-  return options;
 }
 
 function requireFile(options, name) {
@@ -167,7 +155,7 @@ function writeEvidence(file, value) {
 }
 
 function main() {
-  const options = parseArgs(process.argv.slice(2));
+  const options = parseFlagPairs(process.argv.slice(2));
   const privateApk = requireFile(options, 'private-apk');
   const rcApk = requireFile(options, 'rc-apk');
   const apksigner = androidTool(process.platform === 'win32' ? 'apksigner.bat' : 'apksigner');
