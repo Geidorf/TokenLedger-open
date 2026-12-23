@@ -2106,19 +2106,12 @@ export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSyn
 }
 
 /**
- * 同一个顶层目录里子模块互相依赖的存量，只许减少。
+ * 同一个顶层目录里子模块互相依赖的存量：已经清零，不许再加。
  *
  * 目录里的兄弟文件成环比顶层成环轻，但一样会让「只改这个文件」变成「这几个一起改」。经 `use super::*`
  * 或父模块转发拿到的名字会追到真正定义它的文件，所以转发藏不住依赖。
  */
-export const KNOWN_RUST_SUBMODULE_CYCLES = [
-  // quota 这组与 usage 的两组一直都在，只是经 mod.rs 转发或 use super::* 引用，追到定义处才看得见。
-  ['quota::balance', 'quota::custom', 'quota::local_providers', 'quota::persisted_envelope'],
-  ['quota::codex_app_server', 'quota::codex_launch', 'quota::codex_sessions'],
-  // usage 的拆法：StatsRange 与 midnight 归 day_start；SummaryAccumulator 与行的筛选条件归 stats_rows，stats 只调用它。
-  ['usage::day_start', 'usage::stats_model'],
-  ['usage::details', 'usage::entity', 'usage::ledger', 'usage::stats', 'usage::stats_rows'],
-];
+export const KNOWN_RUST_SUBMODULE_CYCLES = [];
 
 export function findRustSubmoduleCycles(
   root = ROOT,
@@ -2416,12 +2409,7 @@ export const PLACEMENT_RULES = [
     use: '本机额度来源的差异写进 quota/local_providers.rs 的描述表，不按编号分支',
   },
   {
-    id: 'rust-glob-reexport-quota', scope: /^src-tauri\/src\/quota(?:_sync|_sync_state)?\//u, code: true, allowed: [],
-    pattern: /pub\(crate\) use [\w:]+::\*/gu,
-    use: '写出具体名字：通配转发看不出谁在用，也挡住未使用检查',
-  },
-  {
-    id: 'rust-glob-reexport', scope: /^src-tauri\/src\//u, code: true, allowed: [], max: 4,
+    id: 'rust-glob-reexport', scope: /^src-tauri\/src\//u, code: true, allowed: [],
     pattern: /\bpub(?:\([^)]*\))? use [\w:]+::\*/gu,
     use: '写出具体名字：通配转发看不出谁在用，也挡住未使用检查',
   },
