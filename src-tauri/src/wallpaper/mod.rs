@@ -1,8 +1,6 @@
 use ab_glyph::FontRef;
-use chrono::{DateTime, Datelike, Duration, Local, Timelike};
+use chrono::{Datelike, Duration, Timelike};
 use image::{ImageBuffer, Rgba, RgbaImage};
-#[cfg(test)]
-use std::fs;
 use std::path::Path;
 
 // ============ COLOR CONFIG ============
@@ -34,8 +32,7 @@ const METRIC_LABEL_RECORD_COUNT: &str = "记录数";
 /// The change pill's caption. Replaces "较昨日"/"对比昨日"/"vs 昨日": all three
 /// named labels compared "today so far" against the whole of yesterday, which
 /// is not a same-bucket comparison (GLB-01). The query behind this label is
-/// cut at the same local time of day as "now" — see
-/// `yesterday_same_time_window`.
+/// cut at the same local time of day as "now" (`usage::query_bounds`).
 const COMPARE_LABEL: &str = "较昨日同期";
 /// Shown in place of a value or a change percentage that cannot be produced
 /// honestly: either the read itself failed, or (for the change pill) there is
@@ -328,9 +325,9 @@ fn draw_reference_trend_panel(
     }
 
     // Draw X-axis labels
-    for hour in (0..=24).step_by(2) {
-        let x = cx1 + ((cx2 - cx1) * hour) / 24;
-        let label = format!("{:02}:00", hour);
+    for hour in (0..=24_usize).step_by(2) {
+        let x = cx1 + ((cx2 - cx1) * hour as i32) / 24;
+        let label = format!("{:02}:00", stats.axis_clock_hour(hour));
         let lw = text_width(font, &label, f_axis);
         draw_text(
             img,
@@ -353,7 +350,7 @@ fn draw_reference_trend_panel(
         max_val,
     );
     // Today is drawn only up to the current time, as a smooth spline.
-    let current_pos = (now.hour() as f32 + now.minute() as f32 / 60.0).min(24.0);
+    let current_pos = stats.elapsed_hours() as f32 + now.minute() as f32 / 60.0;
     let today_points = smooth_curve_points(
         &today_values,
         cx1 as f32,
@@ -366,8 +363,8 @@ fn draw_reference_trend_panel(
 
     if stats.today_total == STAT_UNKNOWN {
         // T10.195 review P2-2: a failed read must show one honest "不可得"
-        // line in the plot area, never a curve. `fetch_stats_at`'s failure
-        // path leaves both `hourly_trend` and `yesterday_hourly_trend` at
+        // line in the plot area, never a curve. `WallStats::unavailable`
+        // leaves both `hourly_trend` and `yesterday_hourly_trend` at
         // `vec![0; 24]`, which — before this fix — drew as a flat line
         // pinned to the baseline, indistinguishable from a real, unusually
         // quiet day (the gridlines/axis/legend/clock above stay: they are
@@ -479,7 +476,7 @@ fn draw_reference_trend_panel(
 
 // ============ EXPOSED GENERATOR ENTRY POINTS ============
 
-pub fn draw_desktop_wallpaper_image_with_stats(
+pub fn draw_desktop_wallpaper_image(
     stats: &WallStats,
     width: u32,
     height: u32,
@@ -628,12 +625,7 @@ pub fn draw_desktop_wallpaper_image_with_stats(
     Some(img)
 }
 
-pub fn draw_desktop_wallpaper_image(db_path: &Path, width: u32, height: u32) -> Option<RgbaImage> {
-    let stats = fetch_stats(db_path);
-    draw_desktop_wallpaper_image_with_stats(&stats, width, height)
-}
-
-pub fn draw_lockscreen_wallpaper_image_with_stats(
+pub fn draw_lockscreen_wallpaper_image(
     stats: &WallStats,
     width: u32,
     height: u32,
@@ -669,15 +661,6 @@ pub fn draw_lockscreen_wallpaper_image_with_stats(
     draw_lockscreen_summary_card(&mut img, &font, (x1, y1, x2, y2), stats, ui_sf);
 
     Some(img)
-}
-
-pub fn draw_lockscreen_wallpaper_image(
-    db_path: &Path,
-    width: u32,
-    height: u32,
-) -> Option<RgbaImage> {
-    let stats = fetch_stats(db_path);
-    draw_lockscreen_wallpaper_image_with_stats(&stats, width, height)
 }
 
 // ============ SYSTEM WALLPAPER SETTERS ============

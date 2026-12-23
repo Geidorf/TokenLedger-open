@@ -16,12 +16,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
 
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::alert_delivery::{AlertNotifier, PlannedAlert};
 use crate::app_paths::AppContext;
+use crate::usage::{DayStart, StatsRange};
 
 pub(crate) mod publish;
 
@@ -52,12 +53,16 @@ pub enum BudgetPeriod {
 }
 
 impl BudgetPeriod {
-    pub(crate) fn stats_range(self) -> &'static str {
+    fn range(self) -> StatsRange {
         match self {
-            Self::Day => "today",
-            Self::Week => "week",
-            Self::Month => "month",
+            Self::Day => StatsRange::Today,
+            Self::Week => StatsRange::Week,
+            Self::Month => StatsRange::Month,
         }
+    }
+
+    pub(crate) fn stats_range(self) -> &'static str {
+        self.range().as_str()
     }
 
     fn label(self) -> &'static str {
@@ -68,14 +73,13 @@ impl BudgetPeriod {
         }
     }
 
-    /// First local calendar day of the period containing `today`; weeks start
-    /// on Monday like the dashboard's `week` range.
-    fn start(self, today: NaiveDate) -> NaiveDate {
-        match self {
-            Self::Day => today,
-            Self::Week => today - Duration::days(today.weekday().num_days_from_monday() as i64),
-            Self::Month => today.with_day(1).unwrap_or(today),
-        }
+    /// First day of the period `now` falls in. Same rule as the stats window
+    /// the usage is read from, so the alert key and the figure never describe
+    /// different days.
+    fn start(self, now: NaiveDateTime, day_start: DayStart) -> NaiveDate {
+        day_start
+            .period_start(self.range(), now)
+            .map_or(now.date(), |start| start.date())
     }
 }
 
@@ -319,16 +323,27 @@ pub(crate) fn save_settings(app_data_dir: &Path, settings: &BudgetSettings) -> R
 }
 
 pub(crate) fn evaluate_report(app: &AppContext, settings: &BudgetSettings) -> BudgetStatusReport {
-    let now = Local::now();
-    let fetch =
-        |period: BudgetPeriod| crate::usage::get_stats_impl(app, period.stats_range().to_string());
+    evaluate_report_at(app, settings, Local::now())
+}
+
+fn evaluate_report_at(
+    app: &AppContext,
+    settings: &BudgetSettings,
+    now: DateTime<Local>,
+) -> BudgetStatusReport {
+    let fetch = |period: BudgetPeriod| {
+        crate::usage::get_stats_impl_at(app, period.stats_range().to_string(), now)
+    };
     let month = fetch(BudgetPeriod::Month).ok();
-    let statuses = evaluate(settings, now.date_naive(), |period| {
-        match (period, &month) {
+    let statuses = evaluate(
+        settings,
+        now.naive_local(),
+        DayStart::from_settings(app),
+        |period| match (period, &month) {
             (BudgetPeriod::Month, Some(stats)) => Ok(stats.clone()),
             _ => fetch(period),
-        }
-    });
+        },
+    );
     BudgetStatusReport {
         generated_at: now.with_timezone(&Utc).to_rfc3339(),
         statuses,
@@ -340,7 +355,8 @@ pub(crate) fn evaluate_report(app: &AppContext, settings: &BudgetSettings) -> Bu
 /// Evaluates every enabled rule. Stats are fetched once per period in use.
 pub(crate) fn evaluate(
     settings: &BudgetSettings,
-    today: NaiveDate,
+    now: NaiveDateTime,
+    day_start: DayStart,
     mut fetch: impl FnMut(BudgetPeriod) -> Result<Value, String>,
 ) -> Vec<BudgetStatus> {
     let mut snapshots: BTreeMap<BudgetPeriod, Option<Value>> = BTreeMap::new();
@@ -355,7 +371,7 @@ pub(crate) fn evaluate(
                     .ok()
             });
             let used = stats.as_ref().and_then(|stats| used_for(rule, stats));
-            status_for(rule, used, rule.period.start(today))
+            status_for(rule, used, rule.period.start(now, day_start))
         })
         .collect()
 }
@@ -627,6 +643,7 @@ pub(crate) fn tray_summary(statuses: &[BudgetStatus]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Duration;
     use serde_json::json;
 
     fn rule(id: &str, period: BudgetPeriod, metric: BudgetMetric, limit: f64) -> BudgetRule {
@@ -718,14 +735,80 @@ mod tests {
     #[test]
     fn period_starts_match_dashboard_calendar_ranges() {
         // 2026-10-24 is a Saturday.
-        let today = day("2026-10-24");
-        assert_eq!(BudgetPeriod::Day.start(today), today);
-        assert_eq!(BudgetPeriod::Week.start(today), day("2026-10-19"));
+        let start = |period: BudgetPeriod, date: &str| {
+            period.start(
+                day(date).and_time(chrono::NaiveTime::MIN),
+                DayStart::CALENDAR,
+            )
+        };
+        assert_eq!(start(BudgetPeriod::Day, "2026-10-24"), day("2026-10-24"));
+        assert_eq!(start(BudgetPeriod::Week, "2026-10-24"), day("2026-10-19"));
+        assert_eq!(start(BudgetPeriod::Week, "2026-10-19"), day("2026-10-19"));
+        assert_eq!(start(BudgetPeriod::Month, "2026-10-24"), day("2026-10-01"));
+    }
+
+    #[test]
+    fn period_key_and_usage_describe_the_same_day_before_the_day_start() {
+        use chrono::TimeZone;
+
+        let (app, _) = crate::usage::overlay_test_support::test_app("budget_day_start");
+        let app_settings = crate::settings::AppSettings {
+            day_rollover_hour: 4,
+            ..Default::default()
+        };
+        crate::settings::save_settings_file(&app, &app_settings).unwrap();
+        let conn = crate::db::get_connection(&app.db_path()).unwrap();
+        for (key, timestamp) in [
+            ("sunday", "2026-05-31 12:00:00"),
+            ("before-four", "2026-06-01 01:00:00"),
+            ("monday", "2026-06-01 09:00:00"),
+        ] {
+            conn.execute(
+                "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, timestamp, \
+                 session_id, unique_key, machine_id) \
+                 VALUES ('codex', 'gpt-5', 60, 40, ?1, 's', ?2, 'machine')",
+                rusqlite::params![timestamp, key],
+            )
+            .unwrap();
+        }
+        let settings = BudgetSettings {
+            notify: true,
+            rules: vec![
+                rule("day", BudgetPeriod::Day, BudgetMetric::Tokens, 100.0),
+                rule("week", BudgetPeriod::Week, BudgetMetric::Tokens, 1e6),
+                rule("month", BudgetPeriod::Month, BudgetMetric::Tokens, 1e6),
+            ],
+            ..Default::default()
+        };
+        // 2026-06-01 is both a Monday and the first of the month.
+        let statuses_at = |hour| {
+            let now = Local.with_ymd_and_hms(2026, 6, 1, hour, 0, 0).unwrap();
+            evaluate_report_at(&app, &settings, now).statuses
+        };
+        let read = |statuses: &[BudgetStatus]| -> Vec<(String, f64)> {
+            statuses
+                .iter()
+                .map(|status| (status.period_start.clone(), status.used.unwrap()))
+                .collect()
+        };
+        let before = statuses_at(2);
         assert_eq!(
-            BudgetPeriod::Week.start(day("2026-10-19")),
-            day("2026-10-19")
+            read(&before),
+            [
+                ("2026-05-31".to_string(), 200.0),
+                ("2026-05-25".to_string(), 200.0),
+                ("2026-06-01".to_string(), 100.0),
+            ]
         );
-        assert_eq!(BudgetPeriod::Month.start(today), day("2026-10-01"));
+        let after = statuses_at(10);
+        assert_eq!(after[0].period_start, "2026-06-01");
+        assert_eq!(after[0].used, Some(100.0));
+
+        // Sunday's overspend must not use up Monday's own alert.
+        let mut state = AlertState::default();
+        let first = plan_alerts(&settings, &mut state, &before, at("2026-06-01T02:00:00Z"));
+        let second = plan_alerts(&settings, &mut state, &after, at("2026-06-01T10:00:00Z"));
+        assert_eq!((first.len(), second.len()), (1, 1));
     }
 
     #[test]
@@ -743,7 +826,8 @@ mod tests {
             ],
         };
         let mut calls = Vec::new();
-        let statuses = evaluate(&settings, day("2026-10-24"), |period| {
+        let now = day("2026-10-24").and_time(chrono::NaiveTime::MIN);
+        let statuses = evaluate(&settings, now, DayStart::CALENDAR, |period| {
             calls.push(period);
             match period {
                 BudgetPeriod::Week => Err("boom".to_string()),

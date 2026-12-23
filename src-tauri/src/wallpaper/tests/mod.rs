@@ -6,6 +6,6 @@
 
 use super::*;
 
-mod fetch_stats;
 mod tool_chart_slots;
 mod tool_display_name;
+mod wall_stats;

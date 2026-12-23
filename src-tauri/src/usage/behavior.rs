@@ -19,8 +19,8 @@ use crate::project_index::behavior_view::{
 };
 use crate::usage::{
     append_stats_filters_with_entity, effective_tokens, gateway_overlay, midnight, query_bounds,
-    read_local_rows_filtered, resolve_wall_time, rows_in_timezone, BoundarySide, LocalStatsQuery,
-    NormalizedStatsQuery, QueryBounds, StatRow, StatsRange, MAX_CUSTOM_RANGE_DAYS,
+    read_local_rows_filtered, resolve_wall_time, rows_in_timezone, BoundarySide, DayStart,
+    LocalStatsQuery, NormalizedStatsQuery, QueryBounds, StatRow, StatsRange, MAX_CUSTOM_RANGE_DAYS,
 };
 
 /// 聚合本机完整账本的行为分析数据。这里故意不复用 Stats v2 的 `history`
@@ -53,7 +53,7 @@ pub(super) fn local_behavior_analysis_at(
 ) -> Result<Value, String> {
     let query = NormalizedStatsQuery::from_query(raw_query)?;
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now)?;
+    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
     let db_path = app.db_path();
     db::init_db(&db_path).map_err(|error| error.to_string())?;
     let filter = BehaviorProjectFilter::from_request(projects);

@@ -10,7 +10,7 @@ use crate::stats_query::{ascii_trim, NormalizedEntitySelector, MAX_CURSOR_BYTES}
 use crate::usage::price_memo::PriceMemo;
 use crate::usage::{
     append_stats_filters_with_entity, entity_json, gateway_overlay, map_stat_row, query_bounds,
-    singular_compat_value, timestamp_in_timezone, LocalStatsQuery, NormalizedStatsQuery,
+    singular_compat_value, timestamp_in_timezone, DayStart, LocalStatsQuery, NormalizedStatsQuery,
     QueryBounds, StatRow, StatsScope, SummaryAccumulator, UsageDetailsQuery, STAT_ROW_SELECT,
 };
 
@@ -349,7 +349,7 @@ pub(super) fn get_usage_details_normalized_at(
         .map(|value| decode_detail_cursor(value, &query, entity))
         .transpose()?;
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now)?;
+    let bounds = query_bounds(query.range, zoned_now, DayStart::from_settings(app))?;
     let db_path = app.db_path();
     db::init_db(&db_path).map_err(|e| e.to_string())?;
     let prices = load_prices(app);

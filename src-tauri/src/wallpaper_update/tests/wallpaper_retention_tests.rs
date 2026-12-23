@@ -27,7 +27,7 @@ use crate::settings::AppSettings;
 use crate::stats_query::{EntityKind, EntitySelectorInput, NormalizedEntitySelector};
 use crate::usage::{
     comparison_slot_count, initial_trends_at, normalize_entity_query, query_bounds, trend_key,
-    ComparisonBucket, EntityDashboardQuery, LocalStatsQuery, NormalizedEntityRequest,
+    ComparisonBucket, DayStart, EntityDashboardQuery, LocalStatsQuery, NormalizedEntityRequest,
     NormalizedStatsQuery, StatsRange, UsageDetailsQuery, CUSTOM_RANGE_CLOUD_UNSUPPORTED,
 };
 use crate::wallpaper_update::{
@@ -574,7 +574,7 @@ fn local_year_trends_use_canonical_year_month_keys() {
         .unwrap()
         .and_hms_opt(8, 0, 0)
         .unwrap();
-    let buckets = initial_trends_at(StatsRange::Year, now);
+    let buckets = initial_trends_at(StatsRange::Year, now, None);
     assert!(buckets.contains_key("2026-01"));
     assert!(buckets.contains_key("2026-12"));
     assert_eq!(
@@ -624,7 +624,7 @@ fn custom_range_bounds_compare_against_the_preceding_equal_span() {
     let now = tz.with_ymd_and_hms(2026, 9, 5, 10, 30, 0).unwrap();
     let range =
         StatsRange::parse_with_bounds("custom", Some("2026-08-01"), Some("2026-08-31")).unwrap();
-    let bounds = query_bounds(range, now).unwrap();
+    let bounds = query_bounds(range, now, DayStart::CALENDAR).unwrap();
     let window = bounds
         .comparison
         .expect("custom ranges always carry a comparison window");
@@ -658,7 +658,7 @@ fn custom_range_bounds_compare_against_the_preceding_equal_span() {
     // 跨越“现在”的区间截到现在，上一区间对齐到同一进度。
     let open =
         StatsRange::parse_with_bounds("custom", Some("2026-09-01"), Some("2026-09-07")).unwrap();
-    let open_bounds = query_bounds(open, now).unwrap();
+    let open_bounds = query_bounds(open, now, DayStart::CALENDAR).unwrap();
     let open_window = open_bounds.comparison.unwrap();
     assert_eq!(open_bounds.current_end, now);
     assert_eq!(
@@ -673,7 +673,7 @@ fn custom_range_bounds_compare_against_the_preceding_equal_span() {
     // 单日用小时桶。
     let day =
         StatsRange::parse_with_bounds("custom", Some("2026-08-02"), Some("2026-08-02")).unwrap();
-    let day_bounds = query_bounds(day, now).unwrap();
+    let day_bounds = query_bounds(day, now, DayStart::CALENDAR).unwrap();
     assert_eq!(
         day_bounds.comparison.unwrap().bucket,
         ComparisonBucket::Hour
@@ -688,7 +688,7 @@ fn custom_range_trends_prefill_every_day_or_hour_and_echo_bounds() {
         .unwrap();
     let range =
         StatsRange::parse_with_bounds("custom", Some("2026-08-30"), Some("2026-09-02")).unwrap();
-    let buckets = initial_trends_at(range, now);
+    let buckets = initial_trends_at(range, now, None);
     assert_eq!(buckets.len(), 4);
     assert!(buckets.contains_key("2026-08-30"));
     assert!(buckets.contains_key("2026-09-02"));
@@ -698,7 +698,7 @@ fn custom_range_trends_prefill_every_day_or_hour_and_echo_bounds() {
     );
     let day =
         StatsRange::parse_with_bounds("custom", Some("2026-09-01"), Some("2026-09-01")).unwrap();
-    assert_eq!(initial_trends_at(day, now).len(), 24);
+    assert_eq!(initial_trends_at(day, now, None).len(), 24);
     assert_eq!(trend_key(day, "2026-09-01 08:15:00", "2026-09-01"), "08:00");
 
     let query = NormalizedStatsQuery::from_query(LocalStatsQuery {

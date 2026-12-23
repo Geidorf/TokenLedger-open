@@ -12,7 +12,7 @@ use crate::usage::{
     add_behavior_cost, build_local_behavior_analysis, build_request_size_bins,
     get_local_behavior_analysis_impl_at, get_local_stats_v2_impl_at, query_bounds,
     storage_boundary, storage_timestamp, BehaviorPricer, BehaviorProjectScope, BehaviorWindow,
-    LocalStatsQuery, NormalizedStatsQuery, StatRow, MAX_CUSTOM_RANGE_DAYS,
+    DayStart, LocalStatsQuery, NormalizedStatsQuery, StatRow, MAX_CUSTOM_RANGE_DAYS,
 };
 
 static TEST_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -1264,7 +1264,7 @@ fn behavior_pricing_benchmark() {
     let query =
         NormalizedStatsQuery::from_query(query("2026-09-01", "2026-09-28", SHANGHAI)).unwrap();
     let now = instant(SHANGHAI, "2026-09-29 12:00:00");
-    let bounds = query_bounds(query.range, now).unwrap();
+    let bounds = query_bounds(query.range, now, DayStart::CALENDAR).unwrap();
     let window = BehaviorWindow {
         start: bounds.current_start,
         truncated: false,

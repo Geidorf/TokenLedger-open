@@ -8,8 +8,8 @@ use serde_json::Value;
 use crate::pricing::default_prices;
 use crate::usage::{
     decode_detail_cursor, encode_detail_cursor, query_bounds, query_detail_facet,
-    query_detail_items, query_filtered_summary, DetailFacet, LocalStatsQuery, NormalizedStatsQuery,
-    QueryBounds,
+    query_detail_items, query_filtered_summary, DayStart, DetailFacet, LocalStatsQuery,
+    NormalizedStatsQuery, QueryBounds,
 };
 
 const DETAIL_PAGE_SIZE: usize = 100;
@@ -119,7 +119,8 @@ fn fixed_query() -> (NormalizedStatsQuery, QueryBounds) {
         .single()
         .expect("fixed UTC instant")
         .with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, now).expect("build fixed query bounds");
+    let bounds =
+        query_bounds(query.range, now, DayStart::CALENDAR).expect("build fixed query bounds");
     (query, bounds)
 }
 
