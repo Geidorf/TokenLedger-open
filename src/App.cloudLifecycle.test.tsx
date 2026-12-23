@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock('./components/AppHeader', () => ({ AppHeader: capture('header') }));
 vi.mock('./components/Sidebar', () => ({ Sidebar: capture('sidebar') }));
-vi.mock('./components/Toast', async (original) => ({ ...await original<object>(), Toast: capture('toast') }));
+vi.mock('./components/Toast', async (original) => ({ ...await original<object>(), ToastRegion: capture('toast') }));
 vi.mock('./components/DashboardTab', () => ({ DashboardTab: capture('dashboard'), dashboardQueryIdentity: () => '' }));
 vi.mock('./components/SettingsTab', () => ({ default: capture('settings') }));
 vi.mock('./components/LogsTable', () => ({ default: capture('logs') }));
@@ -175,7 +175,11 @@ describe('App 云端身份变化与退出登录', () => {
     const before = invokeMock.mock.calls.length;
     await signOut();
     await settle();
-    await release('get_cached_stats', stats(999));
+    // 退出前那次读取已作废，晚到也不落地；补读的那次才写进页面。
+    const reads = pending.filter((item) => item.command === 'get_cached_stats');
+    expect(reads).toHaveLength(2);
+    await act(async () => { reads[1].resolve(stats(200)); });
+    await act(async () => { reads[0].resolve(stats(999)); });
 
     const after = commands().slice(before);
     expect(after.includes('get_cloud_status')).toBe(rereads);

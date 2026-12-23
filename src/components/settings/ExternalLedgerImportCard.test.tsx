@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExternalLedgerImportCard, externalLedgerImportSummary, type ExternalLedgerImportMeta } from './ExternalLedgerImportCard';
@@ -63,6 +63,31 @@ describe('ExternalLedgerImportCard', () => {
     fireEvent.click(await screen.findByRole('button', { name: '移除' }));
     await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith('external_ledger_import_clear'));
     expect(await screen.findByRole('button', { name: '一键导入' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['external_ledger_import_run', '重新导入', null],
+    ['external_ledger_import_clear', '移除导入', '移除'],
+  ])('%s 失败后重读状态成功，错误仍留在卡片上，下次成功才消失', async (command, action, confirm) => {
+    let failing = true;
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === command && failing) throw new Error('账本文件正被占用');
+      return cmd === 'external_ledger_import_status' ? status({ imported: true, lastImport: meta }) : null;
+    });
+    render(<ExternalLedgerImportCard />);
+    const press = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: action }));
+      if (confirm) fireEvent.click(await screen.findByRole('button', { name: confirm }));
+    };
+    const statusReads = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'external_ledger_import_status').length;
+    await press();
+    await waitFor(() => expect(statusReads()).toBe(2));
+    await act(async () => {});
+    expect(screen.getByRole('alert')).toHaveTextContent('账本文件正被占用');
+
+    failing = false;
+    await press();
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 
   it('结果文案说明重合与未合并的数量', () => {

@@ -14,9 +14,9 @@ export interface UseCloudLifecycleProps {
     | 'activeCloudConfig' | 'cloudIdentity' | 'cloudStatus' | 'cloudStatusKnown' | 'setCloudConfig' | 'setActiveCloudConfig'
     | 'invalidateCloudRequests' | 'refreshCloudStatus' | 'forgetCloudSetup' | 'clearAuthPassword' | 'setCloudAuthError'>;
   quota: Pick<ReturnType<typeof useQuota>, 'loadQuotas' | 'loadQuotaSyncStatus' | 'invalidateQuotaRequests' | 'resetQuotaBinding'>;
-  stats: Pick<ReturnType<typeof useStats>, 'loadStats' | 'invalidateStatsReads' | 'returnToLocalScope'>;
-  details: Pick<ReturnType<typeof useUsageDetails>, 'invalidateDetails' | 'setDetailFilters'>;
-  entity: Pick<ReturnType<typeof useEntityDashboard>, 'invalidateEntity'>;
+  stats: Pick<ReturnType<typeof useStats>, 'statsLoading' | 'loadStats' | 'invalidateStatsReads' | 'returnToLocalScope'>;
+  details: Pick<ReturnType<typeof useUsageDetails>, 'detailsLoading' | 'detailsLoadingMore' | 'loadDetails' | 'invalidateDetails' | 'setDetailFilters'>;
+  entity: Pick<ReturnType<typeof useEntityDashboard>, 'entityLoading' | 'setEntityRetryNonce' | 'invalidateEntity'>;
   /** 清掉统计、明细与实体看板里属于旧云端身份的数据；`useCloud` 用的是同一个。 */
   resetCloudViews: () => void;
   loadSettings: (silent?: boolean) => Promise<boolean>;
@@ -139,6 +139,16 @@ export function useCloudLifecycle({
     loadQuotas,
   ]);
 
+  const reads = useRef({ stats, details, entity });
+  reads.current = { stats, details, entity };
+  /** 退出失败时身份没变，不会触发重读；被退出动作作废的读取要补回来，否则一直停在「加载中」。 */
+  const resumeInterruptedReads = useCallback(() => {
+    const current = reads.current;
+    if (current.stats.statsLoading) void current.stats.loadStats({ notifyOnError: false });
+    if (current.details.detailsLoading || current.details.detailsLoadingMore) void current.details.loadDetails();
+    if (current.entity.entityLoading) current.entity.setEntityRetryNonce((nonce) => nonce + 1);
+  }, []);
+
   const signOut = useCallback(async () => {
     setBusy((previous) => ({ ...previous, auth: true }));
     invalidateCloudRequests();
@@ -157,6 +167,7 @@ export function useCloudLifecycle({
         quotaCleanupPending?: boolean;
       }>('supabase_sign_out');
       if (result.localSignOutError || result.signedOut === false) {
+        resumeInterruptedReads();
         await reload(true);
         showMessage('error', result.message);
         return;
@@ -169,6 +180,7 @@ export function useCloudLifecycle({
       forgetCloudSetup();
       await reload(false);
     } catch (err) {
+      resumeInterruptedReads();
       showMessage('error', t('app.error.signOut', { error: String(err) }));
     } finally {
       clearAuthPassword();
@@ -178,7 +190,7 @@ export function useCloudLifecycle({
   }, [
     clearAuthPassword, forgetCloudSetup, invalidateCloudRequests, invalidateDetails, invalidateEntity, invalidateQuotaRequests,
     invalidateStatsReads, loadQuotaSyncStatus, loadQuotas, loadSettings, refreshCloudStatus, resetCloudViews, resetQuotaBinding,
-    returnToLocalScope, setBusy, setCloudAuthError, setDetailFilters, showMessage,
+    resumeInterruptedReads, returnToLocalScope, setBusy, setCloudAuthError, setDetailFilters, showMessage,
   ]);
 
   return { signOut };

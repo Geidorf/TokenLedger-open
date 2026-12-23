@@ -123,6 +123,10 @@
 
   .mw-agent .mw-field-col { width: 100%; }
 
+  /* 选择器独占一行，不再压在名称上。 */
+  .mw-agent { flex-wrap: wrap; }
+  .mw-agent > .mw-row-title { flex-basis: calc(100% - 52px); }
+
   .mw-agent .mw-value-btn :is(strong, small),
   .mw-row-main .mw-row-title :is(strong, small) {
     overflow: visible;

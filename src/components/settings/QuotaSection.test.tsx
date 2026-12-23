@@ -955,18 +955,18 @@ describe('Claude 一键接入（T10.282）', () => {
     await act(async () => resolveInitialSetup(baseSetup));
 
     fireEvent.click(await readySetupButton());
-    const dialog = await screen.findByRole('dialog', { name: '写入 Claude Code 配置？' }, { timeout: 3000 });
+    const dialog = await screen.findByRole('dialog', { name: '写入 Claude Code 配置？' });
     expect(dialog).toHaveTextContent('~/.claude/settings.json');
     expect(within(dialog).getByLabelText('statusLine 改动预览')).toHaveTextContent('--claude-statusline');
     expect(dialog).toHaveTextContent('原有 status line 会保留');
     expect(invoke).not.toHaveBeenCalledWith('apply_claude_statusline_setup', expect.anything());
 
     fireEvent.click(within(dialog).getByRole('button', { name: '确认写入' }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith('apply_claude_statusline_setup', { expectedVersion: 'v-original' }), { timeout: 3000 });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('apply_claude_statusline_setup', { expectedVersion: 'v-original' }));
     expect(await screen.findByText('已写入，新开 Claude Code 会话后生效')).toBeInTheDocument();
     expect(await screen.findByText('正在等待首次读取。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '一键接入' })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('取消预览不写入；预览后文件被改动时显示后端拒绝原因', async () => {
@@ -980,15 +980,15 @@ describe('Claude 一键接入（T10.282）', () => {
     renderClaude();
 
     fireEvent.click(await readySetupButton());
-    const dialog = await screen.findByRole('dialog', { name: '写入 Claude Code 配置？' }, { timeout: 3000 });
+    const dialog = await screen.findByRole('dialog', { name: '写入 Claude Code 配置？' });
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(invoke).not.toHaveBeenCalledWith('apply_claude_statusline_setup', expect.anything());
 
     fireEvent.click(await readySetupButton());
-    const previewDialog = await screen.findByRole('dialog', { name: '写入 Claude Code 配置？' }, { timeout: 3000 });
+    const previewDialog = await screen.findByRole('dialog', { name: '写入 Claude Code 配置？' });
     fireEvent.click(within(previewDialog).getByRole('button', { name: '确认写入' }));
-    expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent('请重新预览');
+    expect(await screen.findByRole('alert')).toHaveTextContent('请重新预览');
   });
 
   it('开关未打开时一键接入不可用，手动配置默认折叠', async () => {

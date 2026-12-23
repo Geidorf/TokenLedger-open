@@ -37,3 +37,6 @@
 @media (max-width: 640px) {
   .mw-probe-bar { flex-wrap: wrap; }
 }
+@media (max-width: 520px) {
+  .mw-probe-text { flex-basis: calc(100% - 60px); }
+}

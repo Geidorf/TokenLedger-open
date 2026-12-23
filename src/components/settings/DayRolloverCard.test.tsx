@@ -27,6 +27,14 @@ describe('每天的起始时刻', () => {
     expect(zero.selectedOptions[0].textContent).toContain('自然日');
   });
 
+  it('说明写清哪些跟随、哪些仍按自然日、历史不改写', () => {
+    render(<DayRolloverCard value={0} onChange={() => {}} />);
+    const note = document.querySelector('.settings-row-hint')!;
+    for (const part of ['预算', '导出', '命令行', '壁纸', '热力图和行为分析仍按自然日', '历史记录不会改写']) {
+      expect(note).toHaveTextContent(part);
+    }
+  });
+
   it('改动会以数字写回，而不是字符串', () => {
     const onChange = vi.fn();
     render(<DayRolloverCard value={0} onChange={onChange} />);

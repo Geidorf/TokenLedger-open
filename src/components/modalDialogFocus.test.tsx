@@ -59,7 +59,7 @@ const CASES: DialogCase[] = [
     close: '关闭弹窗',
     other: () => screen.getByRole('button', { name: '复制图片' }),
     element: (open, onClose) => open ? (
-      <ShareCardModal isOpen onClose={onClose} stats={STATS} range="week" scope="local" />
+      <ShareCardModal onClose={onClose} stats={STATS} range="week" scope="local" />
     ) : null,
   },
   {

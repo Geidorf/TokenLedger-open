@@ -37,7 +37,9 @@
 
 
 .mw-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.mw-toolbar > .mw-btn { flex: none; }
 
+.mw-btn > svg { flex: none; }
 .mw-btn {
   display: inline-flex;
   min-height: 44px;

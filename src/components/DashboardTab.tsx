@@ -23,7 +23,6 @@ import { DashboardContextBar } from './DashboardContextBar';
 import { DashboardJump } from './dashboard/DashboardJump';
 import { DashboardLayoutGrid } from './dashboard/DashboardLayoutGrid';
 import { DashboardLayoutSwitcher, DashboardLayoutToolbar } from './dashboard/DashboardLayoutBar';
-import type { DayDrillUnavailable } from '../hooks/useDayDrill';
 import { projectActiveTools, projectAllModels, projectTopModels } from '../utils/statsProjections';
 import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaScope, QuotaSyncStatus, RangeKey, StatsData, StatsErrorAction, ToolStat } from '../types';
 import { summaryEffectiveTokens, toolColorMap } from '../types';
@@ -96,8 +95,6 @@ interface DashboardTabProps {
   /** 日期下钻：进入该日的单日复盘（审计 P0-1）。 */
   /** `entity` 只在热力图只看某个 Agent、模型或账号时传：单日明细同时按它筛选。 */
   onSelectDate?: (date: string, entity?: { tools: string[]; models: string[]; providers?: string[] }) => void;
-  /** 当前作用域做不了单日复盘时（桌面云端）的说明；入口显示为不可用，绝不跳到空结果。 */
-  dateDrillUnavailable?: DayDrillUnavailable | null;
   /**
    * 额度详情在用量 · 额度子页时给出：概览只留额度要点，点开跳过去，
    * 不再在概览里重复渲染完整额度面板与恢复入口。
@@ -364,7 +361,6 @@ export function DashboardTab({
   onQuotaNotify,
   refreshCompletedAt,
   onSelectDate,
-  dateDrillUnavailable = null,
   onOpenAllowances,
   onOpenBudgetSettings,
 }: DashboardTabProps) {
@@ -926,7 +922,7 @@ export function DashboardTab({
                 }} />;
             case 'anomaly':
               // 异常只读本机账本，云端口径没有对应数据。
-              return scope === 'local' ? <UsageAnomalyPanel onSelectDate={dateDrillUnavailable ? undefined : onSelectDate} /> : null;
+              return scope === 'local' ? <UsageAnomalyPanel onSelectDate={onSelectDate} /> : null;
             case 'budget':
               return <Suspense fallback={null}><BudgetOverviewCard scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>;
             case 'insights':
@@ -939,14 +935,12 @@ export function DashboardTab({
             case 'context':
               return (stats.contextComposition?.requests ?? 0) > 0 ? <AverageContextPanel totals={stats.contextComposition} /> : null;
             case 'temporal':
-              return <TemporalInsightsSection trends={stats.trends} context={insightTimeContext} comparison={stats.comparison ?? null} onSelectDate={onSelectDate} dateDrillUnavailable={dateDrillUnavailable} />;
+              return <TemporalInsightsSection trends={stats.trends} context={insightTimeContext} comparison={stats.comparison ?? null} onSelectDate={onSelectDate} />;
             case 'heatmap':
-              // Cloud scope cannot open a single day: calendar cells stay static
-              // (the reason text there is still open, see T10.158 log).
               return showHeatmap ? <HeatmapSection heatmap={heatmapView.heatmap} subject={heatmapView.focused && activeSplitFocus ? activeSplitFocus.id : undefined}
                 subjectUnavailable={activeSplitFocus && !heatmapView.focused ? activeSplitFocus.id : undefined}
                 metric={heatmapView.metric} metricFallback={heatmapView.metricFallback}
-                onSelectDate={dateDrillUnavailable || !onSelectDate ? undefined : (date) => (heatmapView.focused && activeSplitFocus
+                onSelectDate={!onSelectDate ? undefined : (date) => (heatmapView.focused && activeSplitFocus
                   ? onSelectDate(date, {
                     tools: activeSplitFocus.dimension === 'agent' ? [activeSplitFocus.id] : [],
                     models: activeSplitFocus.dimension === 'model' ? [activeSplitFocus.id] : [],

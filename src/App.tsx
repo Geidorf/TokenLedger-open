@@ -12,7 +12,7 @@ import { UsageAllowancesView } from './components/usage/UsageAllowancesView';
 import { UsageToolbar } from './components/usage/UsageToolbar';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
 import { Sidebar } from './components/Sidebar';
-import { Toast, toastAutoDismissMs } from './components/Toast';
+import { ToastRegion, toastAutoDismissMs } from './components/Toast';
 import { dismissActiveToast, enqueueToast, type QueuedToast } from './utils/toastQueue';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FirstRunGuide } from './features/onboarding/FirstRunGuide';
@@ -343,8 +343,7 @@ function MainApp() {
 
   // 7. Overview day drill-down (audit P0-1): a single-day custom range with
   // cleared filters, plus the remembered origin behind the details page's
-  // "return" chip. Disabled under cloud scope, where custom ranges are refused.
-  const notifyDayDrillExit = useCallback((notice: string) => showMessage('info', notice), [showMessage]);
+  // "return" chip.
   const dayDrill = useDayDrill({
     scope: statsHook.dataScope,
     activeTab,
@@ -354,18 +353,7 @@ function MainApp() {
     changeRange: statsHook.changeRange,
     setFilters: usageDetails.setDetailFilters,
     changeTab,
-    onScopeExit: notifyDayDrillExit,
   });
-  // Review P2-1: the review cannot follow into cloud scope. Leave it in the
-  // same click, before the switch, so the first cloud request already uses the
-  // origin range. Mirrors selectCloudScope's guard: when that only redirects to
-  // settings, the review stays as it is.
-  const { leaveForScope: leaveDayDrillForScope } = dayDrill;
-  const { selectCloudScope: switchToCloudScope } = statsHook;
-  const selectCloudScopeLeavingDayDrill = useCallback(() => {
-    if (cloud.cloudStatusKnown && cloud.cloudStatus.authenticated) leaveDayDrillForScope('cloud');
-    switchToCloudScope();
-  }, [cloud.cloudStatus.authenticated, cloud.cloudStatusKnown, leaveDayDrillForScope, switchToCloudScope]);
 
   // Keep the forwarders pointed at the latest hook instances.
   useEffect(() => {
@@ -394,6 +382,9 @@ function MainApp() {
     showMessage,
     setBusy,
   });
+
+  // 读登录状态要用户主动点；没点之前后端状态里的 configured 还是初值，所以看本机保存的配置。
+  const cloudConfigured = Boolean(cloud.cloudConfig.supabase_url && cloud.cloudConfig.supabase_key);
 
   const checkCloudStatusAndOpenSettings = useCallback(() => {
     openSettings('settings-cloud');
@@ -590,7 +581,7 @@ function MainApp() {
           dataScope={statsHook.dataScope}
           cloudStatus={cloud.cloudStatus}
           onScopeChange={statsHook.selectLocalScope}
-          onCloudScope={selectCloudScopeLeavingDayDrill}
+          onCloudScope={statsHook.selectCloudScope}
           themeMode={theme.mode}
           onThemeChange={theme.set}
           onTabChange={changeTab}
@@ -603,9 +594,7 @@ function MainApp() {
             cloudFirstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
           }}
         />}
-        <div className="toast-region" aria-live="polite" aria-atomic="true">
-          {message && <Toast message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message.id)} onPauseChange={setToastPaused} />}
-        </div>
+        <ToastRegion message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message?.id)} onPauseChange={setToastPaused} />
         <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
           {isUsageTab(activeTab) && (
             <UsagePage
@@ -676,7 +665,6 @@ function MainApp() {
                   onQuotaNotify={(text) => showMessage('info', text)}
                   refreshCompletedAt={statsHook.refreshCompletedAt}
                   onSelectDate={dayDrill.drillIntoDay}
-                  dateDrillUnavailable={dayDrill.dayDrillUnavailable}
                   onOpenAllowances={() => changeTab('allowances')}
                 />
               )}
@@ -828,7 +816,7 @@ function MainApp() {
                   configError: cloud.cloudConfigError,
                   authError: cloud.cloudAuthError,
                   setup: {
-                    configured: Boolean(cloud.cloudConfig.supabase_url && cloud.cloudConfig.supabase_key),
+                    configured: cloudConfigured,
                     authenticated: cloud.cloudStatus.authenticated,
                     capabilityVerified: cloud.cloudSetup.capabilityVerified,
                     firstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
@@ -883,11 +871,6 @@ function MainApp() {
                   onSettingChangeDebounced: settings.updateSettingDebounced,
                   onFlushSettingChange: settings.flushSettings,
                 }}
-                dayRollover={{
-                  value: settings.appSettings.day_rollover_hour,
-                  disabled: busy.settings,
-                  onChange: (hour) => settings.updateSetting('day_rollover_hour', hour),
-                }}
                 widget={{
                   appSettings: settings.appSettings,
                   busy,
@@ -908,10 +891,15 @@ function MainApp() {
                   onImportModelsDevPrice: prices.importModelsDevPrice,
                 }}
                 dataHelp={{
+                  dayRollover: {
+                    value: settings.appSettings.day_rollover_hour,
+                    disabled: busy.settings,
+                    onChange: (hour) => settings.updateSetting('day_rollover_hour', hour),
+                  },
                   dbInfo: maintenance.dbInfo,
                   dbInfoError: maintenance.dbInfoError,
                   cloudSetup: {
-                    configured: cloud.cloudStatus.configured,
+                    configured: cloudConfigured,
                     authenticated: cloud.cloudStatus.authenticated,
                     capabilityVerified: cloud.cloudSetup.capabilityVerified,
                     firstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
@@ -952,7 +940,6 @@ function MainApp() {
         )}
         {shareCardOpen && statsHook.stats && (
           <ShareCardModal
-            isOpen={shareCardOpen}
             onClose={() => setShareCardOpen(false)}
             stats={statsHook.stats}
             range={statsHook.range}

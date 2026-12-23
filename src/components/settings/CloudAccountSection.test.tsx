@@ -95,6 +95,29 @@ describe('CloudAccountSection', () => {
     view.unmount();
   });
 
+  it('还没查过登录状态时，配置状态按本机保存的配置显示，与左侧目录一致', () => {
+    const signedOut = {
+      cloudConfig: { supabase_url: 'https://project.supabase.co', supabase_key: 'publishable-key' },
+      cloudStatus: { configured: false, authenticated: false, email: '', userId: '' },
+      authForm: { email: 'user@example.com', password: 'secret' },
+      busy: busyState(),
+      onConfigChange: vi.fn(),
+      onAuthFormChange: vi.fn(),
+      onClearPassword: vi.fn(),
+      onSaveConfig: vi.fn(),
+      onSync: vi.fn(),
+      onSignIn: vi.fn(),
+      onSignUp: vi.fn(),
+      onSignOut: vi.fn(),
+      configError: '',
+      authError: '',
+      setup: { configured: true, authenticated: false, capabilityVerified: false, firstSyncCompleted: false, validating: false, lastError: '' },
+      onValidateCapability: vi.fn(),
+    };
+    render(<CloudAccountSection {...signedOut} />);
+    expect(screen.getByText('配置状态').closest('.settings-row')).toHaveTextContent('已配置');
+  });
+
   it('注册、退出与保存配置各自显示进行中，不连带别的动作', () => {
     const signedOut = {
       cloudConfig: { supabase_url: 'https://project.supabase.co', supabase_key: 'publishable-key' },

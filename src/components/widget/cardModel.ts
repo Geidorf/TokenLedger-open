@@ -328,7 +328,7 @@ export function describeQuotaItem(item: CardQuotaItem, now: number): string {
     const reset = describeReset(item.resetsAt, now);
     if (reset) parts.push(reset.long);
   }
-  return parts.join('，');
+  return parts.join(t('widgetCard.separator'));
 }
 
 /** 环外档位后面那半句：重置时间的短写法；历史快照写「待刷新」，不给已经过去的倒计时。 */

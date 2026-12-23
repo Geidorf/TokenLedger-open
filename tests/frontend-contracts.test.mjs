@@ -1953,19 +1953,15 @@ test('dashboard defaults keep KPI then comparison trend while allowing stored mo
 test('overview day drill opens a single-day review and model cost reports use every model (T10.158)', () => {
   // Audit P0-1: search only covers tool/model/machine/session, so writing the
   // date into it always returned zero rows. The drill goes through the
-  // single-day hook, which is disabled under cloud scope.
+  // single-day hook.
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const dashboardProps = between(app, '<DashboardTab', '<BehaviorAnalysisView');
   assert.doesNotMatch(app, /search: date/);
   assert.match(dashboardProps, /onSelectDate=\{dayDrill\.drillIntoDay\}/);
-  assert.match(dashboardProps, /dateDrillUnavailable=\{dayDrill\.dayDrillUnavailable\}/);
   assert.match(app, /onReturnFromDayDrill=\{dayDrill\.returnFromDayDrill\}/);
   const drill = readSource(path.join(process.cwd(), 'src', 'hooks', 'useDayDrill.ts'));
   // 整体日历清空筛选；只看某个 Agent / 模型的日历只带上这一项（用量拆分焦点）。
   assert.match(drill, /changeRange\('custom', \{ start: date, end: date \}\);\s*setFilters\(entity\s*\? \{ \.\.\.EMPTY_DETAIL_FILTERS, tools: entity\.tools, models: entity\.models, \.\.\.\(entity\.providers\?\.length \? \{ providers: entity\.providers \} : \{\}\) \}\s*: EMPTY_DETAIL_FILTERS\);/);
-  // Review P2-1: the header's cloud switch leaves a review first, so the
-  // single-day range never reaches a cloud request; devices never cross scopes.
-  assert.match(app, /onCloudScope=\{selectCloudScopeLeavingDayDrill\}/);
   assert.match(drill, /setFilters\(originFiltersFor\(/);
   // Audit P0-2: only the token ranking chart keeps a top 8.
   assert.match(dashboardProps, /allModels=\{statsHook\.allModels\}/);
@@ -3962,14 +3958,6 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   assert.match(css, /@media \(max-width: 340px\)[\s\S]*?\.header-controls > \.share-card-toggle span \{[\s\S]*display: none;/);
 });
 
-test('toast feedback sits in normal flow below the header instead of covering its context', () => {
-  const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(app, /<AppHeader[\s\S]*dataStatus=\{\{[\s\S]*\/>\}[\s\S]*\{message && <Toast message=\{message\}[\s\S]*?\/>\}[\s\S]*<section id="main-content"/);
-  assert.match(css, /\.toast \{[\s\S]*position:\s*relative;[\s\S]*align-self:\s*flex-end;[\s\S]*margin:\s*8px 22px 0;/);
-  assert.match(css, /@media \(max-width: 600px\) \{[\s\S]*\.toast \{[\s\S]*align-self:\s*stretch;[\s\S]*margin:\s*8px 12px 0;[\s\S]*max-width:\s*none;/);
-});
-
 test('medium-width detail filters keep the clear action beside its heading', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(css, /@media \(min-width: 600px\) and \(max-width: 860px\)[\s\S]*?\.detail-filter-heading \{[\s\S]*?align-items:\s*flex-start;[\s\S]*?flex-direction:\s*row;[\s\S]*?\}/);
@@ -5517,7 +5505,7 @@ test('设置目录把「读取失败」与「读取中」区分开', () => {
   // dbInfo 为 null 原本同时表示「正在读」和「读失败了」，失败后徽章会永远停在
   // 「读取中」——面板里已经显示了错误，目录却在骗人。
   assert.match(navigation, /dbInfoError: string;/);
-  assert.match(navigation, /if \(state\.dbInfoError\) return \{ label: ["']读取失败["'], tone: ["']attention["'] \};/);
+  assert.match(navigation, /if \(state\.dbInfoError\) return \{ label: t\('settingsNav\.status\.readFailed'\), tone: ["']attention["'] \};/);
   assert.match(tab, /dbInfoError: props\.dataHelp\.dbInfoError,/);
 });
 

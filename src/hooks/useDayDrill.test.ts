@@ -50,7 +50,6 @@ function useAppSlice(initialScope: DataScope) {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [range, setRange] = useState<RangeKey>('month');
   const [customRange, setCustomRange] = useState<CustomDateRange | null>(null);
-  const notices = useRef<string[]>([]);
   const commits = useRef<Array<{ scope: DataScope; range: RangeKey; reviewing: boolean }>>([]);
   const details = useUsageDetails({
     dataScope: scope,
@@ -66,7 +65,6 @@ function useAppSlice(initialScope: DataScope) {
     setCustomRange(value === 'custom' ? bounds : null);
   }, []);
   const changeTab = useCallback((tab: Tab) => setActiveTab(tab), []);
-  const onScopeExit = useCallback((notice: string) => { notices.current.push(notice); }, []);
   const drill = useDayDrill({
     scope,
     activeTab,
@@ -76,7 +74,6 @@ function useAppSlice(initialScope: DataScope) {
     changeRange,
     setFilters: details.setDetailFilters,
     changeTab,
-    onScopeExit,
   });
   // useStats.selectCloudScope / selectLocalScope: switch and clear the device filter.
   const { setDetailFilters } = details;
@@ -84,12 +81,6 @@ function useAppSlice(initialScope: DataScope) {
     setScope(next);
     setDetailFilters((previous) => ({ ...previous, machines: [] }));
   }, [setDetailFilters]);
-  // App's header handler: leave the review first, in the same click.
-  const { leaveForScope } = drill;
-  const selectScopeFromHeader = useCallback((next: DataScope) => {
-    leaveForScope(next);
-    switchScope(next);
-  }, [leaveForScope, switchScope]);
   // Every committed frame, to prove what the screen and the requests ever saw.
   useEffect(() => {
     commits.current.push({ scope, range, reviewing: drill.dayDrill !== null });
@@ -103,8 +94,6 @@ function useAppSlice(initialScope: DataScope) {
     details,
     drill,
     switchScope,
-    selectScopeFromHeader,
-    notices: notices.current,
     commits: commits.current,
   };
 }
@@ -242,7 +231,6 @@ describe('overview day drill-down (audit P0-1)', () => {
     act(() => { navigated = result.current.drill.drillIntoDay(DRILL_DAY); });
 
     expect(navigated).toBe(true);
-    expect(result.current.drill.dayDrillUnavailable).toBeNull();
     expect(result.current.range).toBe('custom');
     expect(result.current.customRange).toEqual({ start: DRILL_DAY, end: DRILL_DAY });
     expect(result.current.details.detailFilters).toEqual(EMPTY_DETAIL_FILTERS);
@@ -265,7 +253,7 @@ describe('day drill and scope switches (T10.185: cloud can express a day too)', 
   it('keeps the review when the header switches to cloud in the same click', () => {
     const { result } = renderHook(() => useAppSlice('local'));
     act(() => { result.current.drill.drillIntoDay(DRILL_DAY); });
-    act(() => result.current.selectScopeFromHeader('cloud'));
+    act(() => result.current.switchScope('cloud'));
 
     expect(result.current.scope).toBe('cloud');
     // Cloud can express the day now (T10.185): the review is not interrupted.
@@ -273,7 +261,6 @@ describe('day drill and scope switches (T10.185: cloud can express a day too)', 
     expect(result.current.customRange).toEqual({ start: DRILL_DAY, end: DRILL_DAY });
     expect(result.current.activeTab).toBe('logs');
     expect(result.current.drill.dayDrill?.date).toBe(DRILL_DAY);
-    expect(result.current.notices).toHaveLength(0);
     // A committed frame does pair cloud scope with the single-day range now.
     expect(result.current.commits.some((commit) => commit.scope === 'cloud' && commit.range === 'custom' && commit.reviewing)).toBe(true);
   });
@@ -286,19 +273,6 @@ describe('day drill and scope switches (T10.185: cloud can express a day too)', 
     expect(result.current.commits.filter((commit) => commit.scope === 'cloud').every((commit) => commit.reviewing)).toBe(true);
     expect(result.current.range).toBe('custom');
     expect(result.current.drill.dayDrill?.date).toBe(DRILL_DAY);
-    expect(result.current.notices).toHaveLength(0);
-  });
-
-  it('leaveForScope is a no-op for every scope: nothing refuses a single day any more', () => {
-    const { result } = renderHook(() => useAppSlice('local'));
-    act(() => { result.current.drill.drillIntoDay(DRILL_DAY); });
-    let left = true;
-    act(() => { left = result.current.drill.leaveForScope('local'); });
-    expect(left).toBe(false);
-    act(() => { left = result.current.drill.leaveForScope('cloud'); });
-    expect(left).toBe(false);
-    expect(result.current.drill.dayDrill?.date).toBe(DRILL_DAY);
-    expect(result.current.notices).toHaveLength(0);
   });
 
   it('restores a device filter only within the scope it came from', () => {

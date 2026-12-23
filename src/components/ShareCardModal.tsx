@@ -21,7 +21,6 @@ import {
 } from '../utils/shareCardRenderer';
 
 interface ShareCardModalProps {
-  isOpen: boolean;
   onClose: () => void;
   stats: StatsData;
   range: RangeKey;
@@ -52,13 +51,13 @@ function buildSharePreviewAriaLabel({
       : t('shareCard.costLine', { amount: formatEstimatedUsd(summary.totalCostUsd) });
   const boundaryNotes = summary.boundaryNotes.filter((note) => note !== COSTS_HIDDEN_NOTE);
   const parts = [
-    `${layoutName}，${summary.title}`,
-    `${summary.periodLabel}，${summary.sourceLabel}`,
+    t('shareCard.pair', { first: layoutName, second: summary.title }),
+    t('shareCard.pair', { first: summary.periodLabel, second: summary.sourceLabel }),
     t('shareCard.tokenLine', { tokens: formatTokens(summary.effectiveTokens), count: formatNum(summary.totalRequests) }),
     costLabel,
   ];
-  if (boundaryNotes.length > 0) parts.push(t('shareCard.boundaryNote', { notes: boundaryNotes.join('、') }));
-  return `${parts.join('。')}。`;
+  if (boundaryNotes.length > 0) parts.push(t('shareCard.boundaryNote', { notes: boundaryNotes.join(t('shareCard.listSeparator')) }));
+  return t('shareCard.sentences', { parts: parts.join(t('shareCard.sentenceSeparator')) });
 }
 
 /**
@@ -76,11 +75,7 @@ function visibleControls(dialog: HTMLElement): HTMLElement[] {
   return rendered.length > 0 ? rendered : candidates;
 }
 
-export function ShareCardModal({ isOpen, ...props }: ShareCardModalProps) {
-  return isOpen ? <ShareCardDialog {...props} /> : null;
-}
-
-function ShareCardDialog({
+export function ShareCardModal({
   onClose,
   stats,
   range,
@@ -88,7 +83,7 @@ function ShareCardDialog({
   scope,
   appVersion,
   onNotify,
-}: Omit<ShareCardModalProps, 'isOpen'>) {
+}: ShareCardModalProps) {
   const [layout, setLayout] = useState<ShareLayoutKey>('scorecard');
   const [hideCosts, setHideCosts] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -146,7 +141,7 @@ function ShareCardDialog({
   let currentSummary: ReturnType<typeof buildShareSummary> | null = null;
   try { currentSummary = buildShareSummary({ stats, range, scope, hideCosts }); } catch { /* Invalid core values must not crash the dialog. */ }
   const posterCostFacts = hideCosts || !currentSummary ? [] : shareCardCostFacts(layout, currentSummary);
-  const exposedCostNote = t('shareCard.costFacts.html', { base: posterCostFacts.length > 0 ? t('shareCard.costFacts.included', { items: posterCostFacts.join('、') }) : t('shareCard.costFacts.excluded') });
+  const exposedCostNote = t('shareCard.costFacts.html', { base: posterCostFacts.length > 0 ? t('shareCard.costFacts.included', { items: posterCostFacts.join(t('shareCard.listSeparator')) }) : t('shareCard.costFacts.excluded') });
 
   const handleCopy = async () => {
     setExportAction('copy');
