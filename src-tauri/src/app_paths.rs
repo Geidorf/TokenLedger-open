@@ -25,6 +25,17 @@ impl AppContext {
         &self.app_data_dir
     }
 
+    /// 本机账本文件；数据目录还没有时先建出来。
+    pub(crate) fn db_path(&self) -> PathBuf {
+        let _ = fs::create_dir_all(&self.app_data_dir);
+        self.existing_db_path()
+    }
+
+    /// 同上，但不建目录（只读查询用）。
+    pub(crate) fn existing_db_path(&self) -> PathBuf {
+        self.app_data_dir.join("tokenboard.db")
+    }
+
     #[cfg(test)]
     pub(crate) fn for_test(app_data_dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&app_data_dir);

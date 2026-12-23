@@ -71,7 +71,7 @@ pub async fn get_local_session_analysis(
     let app = state.inner().clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let mut budget = Budget::new(cancel);
-        let record = match resolver::record(&crate::db::get_db_path(&app), record_id) {
+        let record = match resolver::record(&app.db_path(), record_id) {
             Ok(record) => record,
             Err(reason) => return Analysis::unavailable(record_id, reason),
         };

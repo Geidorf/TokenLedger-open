@@ -51,6 +51,8 @@ import {
   findUnmappedQuotaReasons,
   findUnmappedFrontendQuotaReasons,
   findCommandRegistryDrift,
+  findRustModuleCycles,
+  rustModuleGraph,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
   findGateParityDrift,
@@ -278,6 +280,26 @@ test('互相 import 的两个模块构成依赖环', () => {
   const cycles = findCycles(root, graphOf(root));
   assert.equal(cycles.length, 1);
   assert.deepEqual(cycles[0], ['src/components/A.ts', 'src/components/B.ts']);
+});
+
+test('Rust 顶层模块成环、领域依赖命令层或根文件都要报；测试代码不算依赖', () => {
+  const root = fixture({
+    'src-tauri/src/lib.rs': 'mod commands;\nmod quota;\nmod sync;\nmod usage;\npub(crate) fn refresh_all() {}\n',
+    'src-tauri/src/commands/mod.rs': 'use crate::usage::rows;\n',
+    'src-tauri/src/usage/mod.rs': 'pub fn rows() { crate::commands::helper(); }\n',
+    'src-tauri/src/quota.rs': 'use crate::{sync::{self, usage}, other};\nfn f() { crate::refresh_all(); }\n',
+    'src-tauri/src/sync.rs': 'use crate::quota::Reading;\n// crate::usage 只在注释里\n#[cfg(test)]\nmod tests {\n    use crate::usage::rows;\n}\n',
+  });
+  assert.deepEqual([...rustModuleGraph(root).get('sync')], ['quota']);
+  assert.deepEqual(findRustModuleCycles(root).map((entry) => entry.signature).sort(), [
+    'rust-cycle:quota -> sync',
+    'rust-entry:quota -> lib',
+    'rust-entry:usage -> commands',
+  ]);
+});
+
+test('真实仓库的 Rust 顶层模块没有环，也没有谁依赖命令层', () => {
+  assert.deepEqual(findRustModuleCycles(), []);
 });
 
 test('合理方向（UI 依赖 hooks/utils/i18n、hooks 依赖 utils）不报违规', () => {

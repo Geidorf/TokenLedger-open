@@ -1,3 +1,10 @@
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+
+use chrono::Local;
+use rusqlite::{params, OptionalExtension, Result};
+
 use super::antigravity::*;
 use super::claude::*;
 use super::cline::*;
@@ -20,11 +27,6 @@ use super::types::{
 };
 use crate::ledger_identity::clean_model_name;
 use crate::poisoned_lock;
-use chrono::Local;
-use rusqlite::{params, OptionalExtension, Result};
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 type SharedScanResult = std::result::Result<ScanOutcome, String>;
 
@@ -484,9 +486,6 @@ pub fn run_scan_with_options(db_path: &Path, options: &ScanOptions) -> Result<Sc
             &antigravity_provenance,
         )
     )?;
-    // Opt-in project index (T10.165): a no-op unless the user enabled it;
-    // resolution runs on its own thread, outside the scan transaction.
-    crate::project_index::notify_scan_persisted(db_path, outcome.inserted > 0);
     outcome.codex_rebuild_deferred = codex_rebuild_deferred;
     outcome.codex_rebuild_failed_files = if codex_rebuild_deferred {
         codex_scan.failed_files

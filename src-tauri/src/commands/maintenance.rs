@@ -1,12 +1,17 @@
 //! 本机数据库的维护：按日期清理、回收空间、清除本地同步状态。
 //!
-//! 从 `commands/mod.rs` 切出。四件事都直接改本机库，**共同前提是先让查询快照失效并拿到
+//! 四件事都直接改本机库，**共同前提是先让查询快照失效并拿到
 //! 写者租约**——否则正在读的快照会看到被删掉的行，或者统计缓存继续按旧修订号命中。
 //!
 //! 清空与回收都不可逆，因此每个入口都先校验输入（日期格式、保留期下限），
 //! 校验失败返回文案而不是静默跳过。
 
-use super::*;
+use rusqlite::params;
+use serde_json::{json, Value};
+
+use crate::app_paths::AppContext;
+use crate::device_identity::for_db_or_unknown;
+use crate::{cache, db};
 
 pub fn cleanup_db_impl(app: &AppContext, date: String) -> Result<Value, String> {
     if date.len() != 10 || !date.chars().all(|c| c.is_ascii_digit() || c == '-') {
@@ -15,7 +20,7 @@ pub fn cleanup_db_impl(app: &AppContext, date: String) -> Result<Value, String> 
 
     let snapshot_writer = crate::query_snapshot::writer();
     crate::query_snapshot::invalidate(app.app_data_dir())?;
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     let mut conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
 
     let cutoff = format!("{} 00:00:00", date);
@@ -29,7 +34,7 @@ pub fn cleanup_db_impl(app: &AppContext, date: String) -> Result<Value, String> 
     tx.commit().map_err(|e| e.to_string())?;
     drop(conn);
     drop(snapshot_writer);
-    crate::publish_query_snapshot(app);
+    crate::usage::refresh_query_snapshot(app);
 
     let mut message = format!("成功清理了 {} 条在 {} 之前的记录", affected, date);
     if affected > 0 {
@@ -63,7 +68,7 @@ pub fn format_megabytes(bytes: u64) -> String {
 
 /// 用户在设置页显式触发的空间回收；不改数据，因此不动统计缓存。
 pub fn reclaim_db_space_impl(app: &AppContext) -> Result<Value, String> {
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     let reclaimed = db::reclaim_space(&db_path)
         .map_err(|e| format!("空间回收失败：{e}。若正在扫描或同步，请稍后再试"))?;
     Ok(json!({
@@ -79,9 +84,9 @@ pub fn reclaim_db_space_impl(app: &AppContext) -> Result<Value, String> {
 }
 
 pub fn reset_local_sync_impl(app: &AppContext) -> Result<Value, String> {
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     let conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
-    let machine_id = fallback_machine_id(&db_path);
+    let machine_id = for_db_or_unknown(&db_path);
 
     // Query all distinct tools to queue a cloud purge
     let mut stmt = conn

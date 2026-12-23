@@ -26,25 +26,25 @@
 | `alert_webhook_state.json` | `src-tauri\src\alert_webhook\mod.rs` | 告警 Webhook 的发送状态（限流与去重） |  |
 | `budget_alert_state.json` | `src-tauri\src\budget.rs` | 预算告警的已触发记录与发送时间戳 |  |
 | `budget_settings.json` | `src-tauri\src\budget.rs` | 预算规则与通知开关 |  |
-| `cloud-sync-v1.json` | `src-tauri\src\commands\gateway_cloud.rs` | 网关云同步的本地状态 |  |
+| `cloud-sync-v1.json` | `src-tauri\src\cloud_sync\gateway_cloud.rs` | 网关云同步的本地状态 |  |
 | `tokenledger_gateway_requests.csv` | `src-tauri\src\commands\gateway_request_log.rs` | 网关请求日志的导出文件（用户触发） |  |
-| `external-ledger-import-v1.json` | `src-tauri\src\commands\external_ledger_import.rs` | 外部账本导入的元信息 |  |
-| `external-ledger-usage-v1.jsonl` | `src-tauri\src\commands\external_ledger_import.rs` | 外部账本导入后的本机记录 |  |
-| `magpie-import-v1.json` | `src-tauri\src\commands\external_ledger_import.rs` | 旧版导入元信息，读到后改名为新文件 | 一次性迁移 |
-| `magpie-usage-v1.jsonl` | `src-tauri\src\commands\external_ledger_import.rs` | 旧版导入记录，读到后改名为新文件 | 一次性迁移 |
-| `usage.jsonl` | `src-tauri\src\commands\external_ledger_import.rs` | 被导入的源账本（只读） |  |
-| `cloud_config.json` | `src-tauri\src\commands\mod.rs` | 云端账户配置（不含令牌） |  |
-| `cloud_session_gate.json` | `src-tauri\src\commands\mod.rs` | 云端会话闸门（读云端前的授权状态） |  |
-| `cloud_session_gate.lock.sqlite3` | `src-tauri\src\commands\mod.rs` | 云端会话闸门的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
-| `cloud_session_keyring_failure.json` | `src-tauri\src\commands\mod.rs` | 钥匙串读取失败标记（存在即抑制后台读取） |  |
-| `prices.json` | `src-tauri\src\commands\mod.rs` | 用户覆盖的模型价目 |  |
-| `prices.migration-notice.json` | `src-tauri\src\commands\mod.rs` | 价目迁移提示的已读标记 |  |
-| `prices.overrides-state.json` | `src-tauri\src\commands\mod.rs` | 价目覆盖的校验状态 |  |
-| `peer-shared-v1.json` | `src-tauri\src\commands\peer_shared.rs` | 点对点共享的配置 |  |
-| `peer-shared-v1.jsonl` | `src-tauri\src\commands\peer_shared.rs` | 点对点共享同步的记录 |  |
-| `prices.feed-state.json` | `src-tauri\src\commands\price_feed.rs` | 价目订阅源的抓取状态 |  |
-| `prices.feed.json` | `src-tauri\src\commands\price_feed.rs` | 价目订阅源的缓存 |  |
-| `prices.repricing-intent-v1.json` | `src-tauri\src\commands\price_repricing.rs` | 重新计价的进行中意图 |  |
+| `external-ledger-import-v1.json` | `src-tauri\src\usage\external_ledger_import.rs` | 外部账本导入的元信息 |  |
+| `external-ledger-usage-v1.jsonl` | `src-tauri\src\usage\external_ledger_import.rs` | 外部账本导入后的本机记录 |  |
+| `magpie-import-v1.json` | `src-tauri\src\usage\external_ledger_import.rs` | 旧版导入元信息，读到后改名为新文件 | 一次性迁移 |
+| `magpie-usage-v1.jsonl` | `src-tauri\src\usage\external_ledger_import.rs` | 旧版导入记录，读到后改名为新文件 | 一次性迁移 |
+| `usage.jsonl` | `src-tauri\src\peer_wire.rs` | 被导入的源账本（只读） |  |
+| `cloud_config.json` | `src-tauri\src\cloud_session\coordinator.rs` | 云端账户配置（不含令牌） |  |
+| `cloud_session_gate.json` | `src-tauri\src\cloud_session\coordinator.rs` | 云端会话闸门（读云端前的授权状态） |  |
+| `cloud_session_gate.lock.sqlite3` | `src-tauri\src\cloud_session\coordinator.rs` | 云端会话闸门的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `cloud_session_keyring_failure.json` | `src-tauri\src\cloud_session\coordinator.rs` | 钥匙串读取失败标记（存在即抑制后台读取） |  |
+| `prices.json` | `src-tauri\src\pricing\overrides.rs` | 用户覆盖的模型价目 |  |
+| `prices.migration-notice.json` | `src-tauri\src\pricing\overrides.rs` | 价目迁移提示的已读标记 |  |
+| `prices.overrides-state.json` | `src-tauri\src\pricing\overrides.rs` | 价目覆盖的校验状态 |  |
+| `peer-shared-v1.json` | `src-tauri\src\usage\peer_shared.rs` | 点对点共享的配置 |  |
+| `peer-shared-v1.jsonl` | `src-tauri\src\usage\peer_shared.rs` | 点对点共享同步的记录 |  |
+| `prices.feed-state.json` | `src-tauri\src\pricing\feed.rs` | 价目订阅源的抓取状态 |  |
+| `prices.feed.json` | `src-tauri\src\pricing\feed.rs` | 价目订阅源的缓存 |  |
+| `prices.repricing-intent-v1.json` | `src-tauri\src\pricing\repricing.rs` | 重新计价的进行中意图 |  |
 | `app_settings.json` | `src-tauri\src\settings.rs` | 应用设置（唯一权威，云端账户不含令牌） |  |
 | `app_settings.lock.sqlite3` | `src-tauri\src\settings.rs` | 设置文件的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
 | `device-id` | `src-tauri\src\device_identity.rs` | 本机稳定标识（跨重装保留） |  |
@@ -65,12 +65,12 @@
 | `usage-computer.json` | `src-tauri\src\peer_wire.rs` | 跨设备推送来的用量快照 |  |
 | `period_report_settings.json` | `src-tauri\src\period_report.rs` | 周期报告的订阅设置 |  |
 | `period_report_state.json` | `src-tauri\src\period_report.rs` | 周期报告的发送状态 |  |
-| `quota_local_state.lock.sqlite3` | `src-tauri\src\quota_sync\mod.rs` | 本机停止标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
-| `quota_local_stop_v1.json` | `src-tauri\src\quota_sync\mod.rs` | 本机已停止同步的标记（崩溃后仍需挡住重启） |  |
-| `quota_remote_cache_v2.json` | `src-tauri\src\quota_sync\mod.rs` | 云端额度快照的本地镜像 |  |
-| `quota_remote_clear_pending_v1.json` | `src-tauri\src\quota_sync\mod.rs` | 云端清除待办（25h TTL + intent id） |  |
-| `quota_remote_clear_pending_v1.lock.sqlite3` | `src-tauri\src\quota_sync\mod.rs` | 云端清除待办的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
-| `quota_sync_binding_v2.json` | `src-tauri\src\quota_sync\mod.rs` | 本机与云端 epoch/revision 的绑定 |  |
+| `quota_local_state.lock.sqlite3` | `src-tauri\src\quota_sync_state\mod.rs` | 本机停止标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `quota_local_stop_v1.json` | `src-tauri\src\quota_sync_state\mod.rs` | 本机已停止同步的标记（崩溃后仍需挡住重启） |  |
+| `quota_remote_cache_v2.json` | `src-tauri\src\quota_sync_state\mod.rs` | 云端额度快照的本地镜像 |  |
+| `quota_remote_clear_pending_v1.json` | `src-tauri\src\quota_sync_state\mod.rs` | 云端清除待办（25h TTL + intent id） |  |
+| `quota_remote_clear_pending_v1.lock.sqlite3` | `src-tauri\src\quota_sync_state\mod.rs` | 云端清除待办的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `quota_sync_binding_v2.json` | `src-tauri\src\quota_sync_state\mod.rs` | 本机与云端 epoch/revision 的绑定 |  |
 | `quota_alert_settings.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的阈值与开关 |  |
 | `quota_alert_state.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的已发送记录 |  |
 | `quota_experimental_plans_v1.json` | `src-tauri\src\quota\balance\experimental.rs` | 实验性套餐来源的开关与风险确认 |  |
@@ -86,7 +86,7 @@
 | `app_settings.lock.sqlite3` | `src-tauri\src\settings.rs` | 设置文件的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
 | `usage_anomaly_alert_state.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的已发送记录 |  |
 | `usage_anomaly_settings.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的阈值与开关 |  |
-| `usage-dimensions-publish-v1.json` | `src-tauri\src\usage_dimensions_publish.rs` | 用量维度发布的本地状态 |  |
+| `usage-dimensions-publish-v1.json` | `src-tauri\src\usage_dimensions_publish\mod.rs` | 用量维度发布的本地状态 |  |
 
 ## 机器校验的清单
 

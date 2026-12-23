@@ -299,7 +299,7 @@ fn fetch_stats_at_includes_the_row_exactly_at_the_cutoff_instant() {
     // T10.195 review P2-3 (the reviewer's S6): the previous revision made
     // this bound exclusive, so a row timestamped exactly at yesterday's
     // cutoff instant did not count -- disagreeing with the dashboard's
-    // own `comparison_period` (commands/mod.rs), which only skips a row
+    // own `comparison_period` (usage/stats.rs), which only skips a row
     // strictly outside `[window_start, window_end]` and so counts it. The
     // bound must be inclusive to match.
     let db_path = make_db(&[("claude", "m", 500, 0, "2026-09-25 09:30:00")]);

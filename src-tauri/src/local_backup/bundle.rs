@@ -9,6 +9,7 @@
 //! 预览、应用与快照（`mod.rs`）只消费这里产出的 `Bundle`，不关心它是怎么来的。
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Local, Utc};
@@ -16,20 +17,18 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::io::Read;
-
-use crate::app_paths::AppContext;
-use crate::budget::BudgetSettings;
-use crate::gateway::accounting;
-use crate::gateway::{Gateway, LedgerRecord, ProviderRecord, RoutingGroup};
-use crate::peer_sync::backup as seal;
-use crate::quota::alerts::{self, QuotaAlertSettings};
-use crate::{budget, db, settings};
 
 use super::{
     CUMULATIVE_TABLE, EXTENSION, FORMAT, KIND, LEDGER_TABLE, MAX_PASSPHRASE_BYTES, MAX_PLAIN_BYTES,
     MAX_SEALED_BYTES, MIN_PASSPHRASE_CHARS, SCHEMA, SNAPSHOT_DIR,
 };
+use crate::app_paths::AppContext;
+use crate::budget::BudgetSettings;
+use crate::gateway::{accounting, Gateway, LedgerRecord, ProviderRecord, RoutingGroup};
+use crate::peer_sync::backup as seal;
+use crate::quota::alerts;
+use crate::quota::alerts::QuotaAlertSettings;
+use crate::{budget, db, settings};
 
 /// The scanned ledger as columns and rows, so a newer schema's extra columns
 /// travel along and an older build simply leaves them out.
@@ -163,7 +162,7 @@ pub(super) fn read_ledger(db_path: &Path) -> Result<(LedgerTable, LedgerTable), 
 
 /// Everything a backup of this computer holds right now.
 pub fn collect(app: &AppContext, gateway: &Gateway) -> Result<Bundle, String> {
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     let settings = settings::load_settings_result(app)?;
     let (ledger, scan_cumulative) = read_ledger(&db_path)?;
     Ok(Bundle {
@@ -171,7 +170,7 @@ pub fn collect(app: &AppContext, gateway: &Gateway) -> Result<Bundle, String> {
         schema: SCHEMA,
         created: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         app_version: env!("CARGO_PKG_VERSION").to_string(),
-        machine: crate::commands::local_machine_id(app),
+        machine: crate::device_identity::local_machine_id(app),
         ledger,
         scan_cumulative,
         gateway_requests: accounting::read_all(gateway.dir())?,
@@ -191,7 +190,7 @@ pub fn collect(app: &AppContext, gateway: &Gateway) -> Result<Bundle, String> {
             .map(|view| view.record)
             .collect(),
         routing_groups: gateway.list_routing_groups(),
-        price_overrides: Some(crate::commands::price_overrides_for_backup(app)),
+        price_overrides: Some(crate::pricing::price_overrides_for_backup(app)),
         quota_alerts: Some(alerts::load_settings(app.app_data_dir())),
     })
 }

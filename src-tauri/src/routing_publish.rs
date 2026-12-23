@@ -10,13 +10,14 @@
 //! Off by default (`routing_publish_enabled`). Turning it off deletes this
 //! device's row; signing out stops publishing.
 
-use crate::cloud_snapshot::Published;
-use crate::poisoned_lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use serde_json::{json, Value};
+
+use crate::cloud_snapshot::Published;
+use crate::poisoned_lock;
 
 mod snapshot;
 
@@ -69,7 +70,7 @@ pub(crate) async fn call_rpc(
     body: Value,
     still_wanted: &(dyn Fn() -> bool + Send + Sync),
 ) -> Result<Value, RpcError> {
-    let (config, lease) = crate::commands::acquire_current_cloud_session(app)
+    let (config, lease) = crate::cloud_session::acquire_current_cloud_session(app)
         .await
         .map_err(RpcError::Failed)?;
     let session = config
@@ -109,7 +110,7 @@ pub(crate) async fn call_rpc(
 /// The account in the local cloud config, without touching the network. `None` only when
 /// the file cannot be read; signed out reads as an empty user.
 pub(crate) fn stored_user(app: &AppContext) -> Option<String> {
-    let config = crate::commands::load_cloud_config_file(app).ok()?;
+    let config = crate::cloud_session::load_cloud_config_file(app).ok()?;
     Some(
         config
             .session
@@ -510,7 +511,7 @@ pub fn start(app: Arc<AppContext>, settings: Arc<Mutex<AppSettings>>, gateway: A
             settings,
             gateway,
         };
-        let publisher = Publisher::new(crate::commands::local_machine_id(&io.app), &io)
+        let publisher = Publisher::new(crate::device_identity::local_machine_id(&io.app), &io)
             .with_legacy(crate::device_identity::legacy_machine_id());
         publisher.run(io).await;
     });

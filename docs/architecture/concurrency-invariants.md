@@ -1,6 +1,6 @@
 # 并发不变量对照表
 
-> 用途：`commands/mod.rs` 剩下的主体是云端同步 pipeline 与登录/退出协调器，**每一刀都落在
+> 用途：`cloud_sync/pipeline.rs` 是云端同步 pipeline，`cloud_session/coordinator.rs` 是登录/退出协调器，**每一刀都落在
 > 并发语义上**。切分之前先把「谁保护什么、按什么顺序拿」写成表，切的时候拿它当验收依据：
 > 表里任何一行在切分后说不通，就说明切错了。
 >
@@ -67,7 +67,7 @@ let res = …send().await…;
 ensure_current(app)?;      // 拿到响应后
 ```
 
-这条配对只有一处实现：`commands/cloud_http.rs::send_with_lease(app, lease, request)`。设备 ID
+这条配对只有一处实现：`cloud_session/http.rs::send_with_lease(app, lease, request)`。设备 ID
 迁移的四个请求与同步管线里的聚合删除都走它；原始行上传那个循环例外——它失败时会按后端 schema
 逐列降级重试，所以必须自己读状态码与响应体。
 

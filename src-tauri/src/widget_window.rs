@@ -32,7 +32,6 @@ use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, Webvie
 
 use crate::app_paths::AppContext;
 use crate::app_windows::{DESKTOP_WIDGET_LABEL, WIDGET_LABEL};
-use crate::commands;
 use crate::quota::tightest::TightestQuota;
 use crate::settings::{self, AppSettings};
 #[cfg(not(target_os = "macos"))]
@@ -1183,14 +1182,14 @@ fn last_badge() -> &'static Mutex<Option<String>> {
 }
 
 /// 用本机“今日”统计刷新托盘文字。读取走缓存过的本地统计路径，失败只记日志。
-pub fn refresh_tray_status(
+pub fn show_tray_status(
     ctx: &AppContext,
     app: &tauri::AppHandle,
     tray_text_enabled: bool,
     tray_text_metric: &str,
     budget_line: Option<String>,
 ) {
-    let stats = match commands::get_stats_impl(ctx, "today".to_string()) {
+    let stats = match crate::usage::get_stats_impl(ctx, "today".to_string()) {
         Ok(stats) => stats,
         Err(error) => {
             log::debug!("tray status refresh skipped: {error}");

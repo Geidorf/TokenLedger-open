@@ -17,14 +17,14 @@ fn test_app(label: &str) -> AppContext {
     ));
     let _ = fs::remove_dir_all(&path);
     let app = AppContext::for_test(path);
-    db::init_db(&db::get_db_path(&app)).expect("init db");
-    crate::commands::publish_query_snapshot(&app).unwrap();
+    db::init_db(&app.db_path()).expect("init db");
+    crate::usage::gateway_overlay::publish_query_snapshot(&app).unwrap();
     app
 }
 
 fn seed_today(app: &AppContext) {
     let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-    let conn = db::get_connection(&db::get_db_path(app)).unwrap();
+    let conn = db::get_connection(&app.db_path()).unwrap();
     conn.execute_batch(&format!(
         "INSERT INTO token_logs(tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,timestamp,session_id,unique_key,machine_id,cost_usd) VALUES
         ('codex','gpt-5',1000,200,50,0,'{now}','secret-session-1','k1','m',0.5),
@@ -32,7 +32,7 @@ fn seed_today(app: &AppContext) {
     ))
     .unwrap();
     drop(conn);
-    crate::commands::publish_query_snapshot(app).unwrap();
+    crate::usage::gateway_overlay::publish_query_snapshot(app).unwrap();
 }
 
 /// 额度：一个百分比窗口带账号标签和动作，用来确认脱敏。

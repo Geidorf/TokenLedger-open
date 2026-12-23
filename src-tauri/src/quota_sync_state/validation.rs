@@ -1,0 +1,182 @@
+//! 额度快照的取值规则：哪些原因码能上云、窗口数值是否自洽、绑定是否属于当前账号。
+
+use super::*;
+
+pub(crate) fn reason_code_registered(value: &str) -> bool {
+    if quota::BALANCE_REASON_CODES.contains(&value) {
+        return true;
+    }
+    matches!(
+        value,
+        "local_authorization_required"
+            | "app_server_unavailable"
+            | "app_server_timeout"
+            | "app_server_auth_required"
+            | "consumer_api_unavailable"
+            | "source_not_found"
+            | "permission_denied"
+            | "secure_storage_unavailable"
+            | "source_schema_unsupported"
+            | "source_scan_truncated"
+            | "source_temporarily_unavailable"
+            | "provider_worker_failed"
+            | "provider_cache_unavailable"
+            | "claude_local_authorization_required"
+            | "claude_statusline_snapshot_missing"
+            | "claude_statusline_snapshot_invalid"
+            | "claude_codexbar_unavailable"
+            | "claude_codexbar_timeout"
+            | "claude_codexbar_response_invalid"
+            | "reset_elapsed"
+            | "observation_stale"
+            | "credits_unlimited"
+            | "admin_key_required"
+            | "rate_limited"
+            | "upstream_unavailable"
+    )
+}
+
+/// Local-only failure codes that quota-provider-v1 §4 lets ride on LKG
+/// `stale` snapshots. They are not part of the cloud wire enum, and released
+/// readers reject unknown codes, so the upload carries the generic
+/// `source_temporarily_unavailable` instead; the local display keeps the
+/// precise code.
+pub(crate) fn local_only_stale_reason(value: &str) -> bool {
+    matches!(
+        value,
+        "claude_native_authorization_required"
+            | "claude_native_cli_unavailable"
+            | "claude_native_timeout"
+            | "claude_native_usage_unavailable"
+            | "claude_native_subscription_unavailable"
+            | "claude_native_response_invalid"
+            | "antigravity_native_authorization_required"
+            | "antigravity_native_source_not_found"
+            | "antigravity_native_port_unavailable"
+            | "antigravity_native_timeout"
+            | "antigravity_native_response_invalid"
+            | "antigravity_codexbar_unavailable"
+            | "antigravity_codexbar_timeout"
+            | "antigravity_codexbar_response_invalid"
+    )
+}
+
+pub(crate) fn cloud_reason_code(reason: &Option<String>) -> Option<String> {
+    reason.as_deref().map(|value| {
+        if !reason_code_registered(value) && local_only_stale_reason(value) {
+            "source_temporarily_unavailable".to_string()
+        } else {
+            value.to_string()
+        }
+    })
+}
+
+pub(crate) fn approximately_equal(left: f64, right: f64) -> bool {
+    let scale = left.abs().max(right.abs()).max(1.0);
+    (left - right).abs() <= f64::EPSILON * scale * 16.0
+}
+
+pub(crate) fn validate_window_values(window: &SyncedQuotaWindow) -> bool {
+    let values = [window.used, window.limit, window.remaining];
+    if values
+        .iter()
+        .flatten()
+        .any(|value| !value.is_finite() || *value < 0.0)
+    {
+        return false;
+    }
+    if window.reason_code.as_deref() == Some("credits_unlimited") {
+        return window.unit == QuotaUnit::Credits
+            && window.used.is_none()
+            && window.limit.is_none()
+            && window.remaining.is_none();
+    }
+    if window.unit == QuotaUnit::Percent {
+        let Some(used) = window.used else {
+            return false;
+        };
+        if used > 100.0 || window.limit.is_some_and(|limit| limit != 100.0) {
+            return false;
+        }
+        return window.remaining.is_none_or(|remaining| {
+            remaining <= 100.0 && approximately_equal(remaining, 100.0 - used)
+        });
+    }
+    if window.used.is_none() && window.limit.is_none() && window.remaining.is_none() {
+        return false;
+    }
+    if let (Some(used), Some(limit)) = (window.used, window.limit) {
+        if used > limit {
+            return false;
+        }
+    }
+    if let (Some(remaining), Some(limit)) = (window.remaining, window.limit) {
+        if remaining > limit {
+            return false;
+        }
+    }
+    match (window.used, window.limit, window.remaining) {
+        (Some(used), Some(limit), Some(remaining)) => approximately_equal(remaining, limit - used),
+        _ => true,
+    }
+}
+
+pub(crate) fn scope_key(scope: QuotaScope) -> &'static str {
+    match scope {
+        QuotaScope::ConsumerSubscription => "consumer-subscription",
+        QuotaScope::ApiOrganization => "api-organization",
+        QuotaScope::ManualBudget => "manual-budget",
+    }
+}
+
+pub(crate) fn supported_transport(transport_version: u8) -> bool {
+    transport_version == TRANSPORT_VERSION || transport_version == CURRENCY_TRANSPORT_VERSION
+}
+
+pub(crate) fn window_currency_allowed(window: &SyncedQuotaWindow, transport_version: u8) -> bool {
+    (window.unit != QuotaUnit::Currency || transport_version >= CURRENCY_TRANSPORT_VERSION)
+        && quota::currency_fields_valid(
+            window.unit,
+            window.currency.as_deref(),
+            window.window_minutes,
+            window.resets_at.as_deref(),
+            window.reason_code.as_deref(),
+        )
+}
+
+pub(crate) fn provider_has_currency(provider: &SyncedQuotaProvider) -> bool {
+    provider
+        .windows
+        .iter()
+        .any(|window| window.unit == QuotaUnit::Currency)
+}
+
+/// Contract §6.1: an old cloud cannot accept currency windows, so the whole
+/// envelope is withheld from the v2 upload while other Providers still sync.
+pub(crate) fn strip_currency_providers(
+    projected: Vec<SyncedQuotaProvider>,
+) -> Vec<SyncedQuotaProvider> {
+    projected
+        .into_iter()
+        .filter(|provider| !provider_has_currency(provider))
+        .collect()
+}
+
+pub(crate) fn binding_matches(binding: &QuotaSyncBinding, identity: &CloudIdentity) -> bool {
+    binding.transport_version == TRANSPORT_VERSION
+        && binding.supabase_origin == identity.origin
+        && binding.user_id == identity.user_id
+}
+
+pub(crate) fn binding_identity(binding: &QuotaSyncBinding) -> CloudIdentity {
+    CloudIdentity {
+        origin: binding.supabase_origin.clone(),
+        user_id: binding.user_id.clone(),
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn same_cloud_identity(left: &CloudIdentity, right: &CloudIdentity) -> bool {
+    normalize_pending_identity(left)
+        .is_some_and(|left| normalize_pending_identity(right).is_some_and(|right| left == right))
+}

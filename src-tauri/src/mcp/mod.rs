@@ -568,7 +568,7 @@ pub(crate) fn quota_view(quota: &Value) -> Value {
 // ---------------------------------------------------------------- 异常
 
 fn anomalies_report(app: &AppContext) -> Result<Value, String> {
-    let snapshot = crate::commands::QueryLedger::open(app)?;
+    let snapshot = crate::usage::QueryLedger::open(app)?;
     let freshness = &snapshot.freshness;
     let report = crate::usage_anomaly::evaluate_local_with_snapshot(
         app,

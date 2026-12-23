@@ -1,9 +1,10 @@
 //! `commands::quota_setup_command_tests` 的测试。
-//!
-//! 从 `commands/mod.rs` 的内联模块外迁（ADR-ARCH-050/051：测试占比过半即外迁）。
-//! 本文件仍是 `commands` 的子模块，`use super::*` 仍可访问该模块的私有项。
 
-use super::*;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::commands::{claude_settings_path_from, statusline_settings_command};
 
 #[test]
 fn claude_settings_path_honours_claude_config_dir() {

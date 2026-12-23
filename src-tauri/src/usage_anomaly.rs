@@ -24,15 +24,18 @@
 //! most three per hour. Their text carries a rule, a time and a ratio, never
 //! an amount, path or session id.
 
-use crate::alert_delivery::{AlertNotifier, PlannedAlert};
-use crate::poisoned_lock;
-use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Timelike, Utc};
-use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Mutex;
 
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Timelike, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::alert_delivery::{AlertNotifier, PlannedAlert};
 use crate::app_paths::AppContext;
+use crate::poisoned_lock;
+
+mod rows;
 
 const SETTINGS_FILE: &str = "usage_anomaly_settings.json";
 const STATE_FILE: &str = "usage_anomaly_alert_state.json";
@@ -319,16 +322,16 @@ pub(crate) fn evaluate_local(
 pub(crate) fn evaluate_local_with_snapshot(
     app: &AppContext,
     now: DateTime<Local>,
-    snapshot: Option<&crate::commands::QueryLedger>,
+    snapshot: Option<&crate::usage::QueryLedger>,
 ) -> Result<AnomalyReport, String> {
     let today = now.date_naive();
     let rows =
-        crate::commands::anomaly_rows::local_usage_rows(app, window_start(today), now, snapshot)?;
+        crate::usage_anomaly::rows::local_usage_rows(app, window_start(today), now, snapshot)?;
     let gateway_since = hour_floor(now.naive_local())
         - Duration::hours(RECENT_HOURS - 1)
         - Duration::days(GATEWAY_BASELINE_DAYS);
     // A broken gateway ledger only disables its own check.
-    let outcomes = crate::commands::anomaly_rows::local_gateway_outcomes(app, gateway_since)
+    let outcomes = crate::usage_anomaly::rows::local_gateway_outcomes(app, gateway_since)
         .unwrap_or_else(|error| {
             log::debug!("usage anomaly gateway outcomes unavailable: {error}");
             None

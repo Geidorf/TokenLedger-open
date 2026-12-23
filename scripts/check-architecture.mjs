@@ -215,6 +215,11 @@ export function findDevMockLeaks(root, graph) {
 
 /** 依赖环：返回每个环的成员路径（升序去重，便于稳定比较）。 */
 export function findCycles(root, graph) {
+  return graphCycles(graph, (file) => toRepoPath(root, file));
+}
+
+/** 任意「节点 → 依赖集合」图里的环；`label` 把节点变成报告里的名字。 */
+function graphCycles(graph, label) {
   const state = new Map();
   const stack = [];
   const cycles = new Map();
@@ -224,7 +229,7 @@ export function findCycles(root, graph) {
     for (const dep of graph.get(file) ?? []) {
       const seen = state.get(dep);
       if (seen === 'active') {
-        const members = stack.slice(stack.indexOf(dep)).map((member) => toRepoPath(root, member)).sort();
+        const members = stack.slice(stack.indexOf(dep)).map(label).sort();
         cycles.set(members.join(' -> '), members);
       } else if (!seen) {
         visit(dep);
@@ -373,7 +378,7 @@ export function findEnvironmentDrift(root, files = collectRustFiles(root), readF
 export const STATE_DOC_PATH = 'docs/architecture/state-files.md';
 export const STATE_MARKER_START = '<!-- state-files:start -->';
 export const STATE_MARKER_END = '<!-- state-files:end -->';
-export const STATE_FILE_PATTERN = /const [A-Z_0-9]+_FILE: &str = "([^"]+)";/g;
+export const STATE_FILE_PATTERN = /const [A-Z_0-9]+_FILE: &str =\s*"([^"]+)";/g;
 
 export function collectStateFileNames(files, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const names = new Set();
@@ -2294,6 +2299,88 @@ export function findCrossEndUnionDrift(root = ROOT, readFile = (file) => fs.read
   return drift;
 }
 
+/** 测试代码不算依赖：它可以随意引用被测模块。 */
+const RUST_TEST_FILE = /(?:^|\/)(?:tests?|\w+_tests?|test_support|\w+_oracle)(?:\/|\.rs$)/u;
+const RUST_INLINE_TEST = /^#\[cfg\((?:all\()?test\b[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod \w+;|mod \w+\s*\{[\s\S]*?^\}|use [^;]*;|(?:async )?fn [\s\S]*?^\})/gmu;
+
+/** Rust 顶层模块之间的依赖图：节点是 `src-tauri/src` 下的一级模块，根文件记作 `lib`。 */
+export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const source = path.join(root, 'src-tauri', 'src');
+  const files = collectRustFiles(root)
+    .map((file) => path.relative(source, file).split(path.sep).join('/'))
+    .filter((relative) => !relative.startsWith('..'));
+  const moduleOf = (relative) => {
+    const name = relative.split('/')[0].replace(/\.rs$/u, '');
+    return name === 'main' || name === 'bin' ? 'lib' : name;
+  };
+  const modules = new Set(files.map(moduleOf));
+  const graph = new Map([...modules].map((name) => [name, new Set()]));
+  for (const relative of files) {
+    if (RUST_TEST_FILE.test(relative)) continue;
+    const from = moduleOf(relative);
+    const text = readFile(path.join(source, relative)).replace(/\/\/.*$/gmu, '').replace(RUST_INLINE_TEST, '');
+    const names = [...text.matchAll(/\bcrate::(\w+)/gu)].map((match) => match[1]);
+    for (const group of text.matchAll(/\bcrate::\{([\s\S]*?)\};/gu)) {
+      // 只取最外层的名字：`{a, b::{c, d}}` 里 c、d 不是顶层模块。
+      let depth = 0;
+      let outer = '';
+      for (const char of group[1]) {
+        if (char === '{') depth += 1;
+        if (depth === 0) outer += char;
+        if (char === '}') depth -= 1;
+      }
+      names.push(...outer.split(',').map((item) => item.trim().split(/\W/u)[0]));
+    }
+    for (const name of names) {
+      if (name === from) continue;
+      // `crate::函数()` 是在反过来依赖根文件：根只负责组装，谁都不该依赖它。
+      if (modules.has(name)) graph.get(from).add(name);
+      else if (/^[a-z]\w*$/u.test(name) && from !== 'lib' && new RegExp(`\\bfn ${name}\\b`, 'u').test(readRootSource(source, readFile))) graph.get(from).add('lib');
+    }
+  }
+  return graph;
+}
+
+function readRootSource(source, readFile) {
+  try {
+    return readFile(path.join(source, 'lib.rs'));
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Rust 顶层模块不得成环，`commands` 与根文件不得被领域模块依赖（ADR-ARCH-563）。
+ *
+ * 为什么要守：Rust 允许同一个 crate 里的模块随意互相引用，编译器不会提醒。治理前有 15 个模块
+ * 连成一个环，起因都是领域模块顺手 `use crate::commands::…`——1 万行的命令文件于是成了公共库。
+ * 需要被两处共用的东西，放进真正拥有它的模块，而不是命令层。
+ */
+export function findRustModuleCycles(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const graph = rustModuleGraph(root, readFile);
+  const drift = [];
+  for (const [from, deps] of graph) {
+    for (const entry of ['commands', 'lib']) {
+      if (from !== 'lib' && deps.has(entry)) {
+        drift.push({
+          kind: 'rust-entry-dependency',
+          signature: `rust-entry:${from} -> ${entry}`,
+          detail: `${from} 反过来依赖${entry === 'lib' ? '根文件 lib.rs' : '命令层 commands'}：把共用的部分搬进拥有它的领域模块`,
+        });
+        deps.delete(entry);
+      }
+    }
+  }
+  for (const members of graphCycles(graph, (name) => name)) {
+    drift.push({
+      kind: 'rust-module-cycle',
+      signature: `rust-cycle:${members.join(' -> ')}`,
+      detail: `Rust 顶层模块互相依赖：${members.join('、')}`,
+    });
+  }
+  return drift;
+}
+
 export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let source;
   let tests;
@@ -2672,9 +2759,9 @@ export function findMapModuleDrift(root = ROOT, readFile = (file) => fs.readFile
     return [];
   }
   const missing = names
-    .filter((name) => name.endsWith('.rs'))
-    .filter((name) => name !== 'main.rs' && !name.endsWith('_tests.rs'))
-    .filter((name) => !map.includes(name))
+    .filter((name) => name !== 'main.rs' && name !== 'bin' && name !== 'tests' && !name.endsWith('_tests.rs'))
+    // 目录写作 `usage/`；同名 .rs 已登记的（`db.rs` 旁边的 `db/`）不重复要求。
+    .filter((name) => (name.endsWith('.rs') ? !map.includes(name) : !map.includes(`${name}/`) && !names.includes(`${name}.rs`)))
     .sort();
   if (missing.length === 0) return [];
   return [{
@@ -3240,6 +3327,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const unmappedQuotaReasonDrift = findUnmappedQuotaReasons(root);
   const unmappedFrontendQuotaReasonDrift = findUnmappedFrontendQuotaReasons(root);
   const commandRegistryDrift = findCommandRegistryDrift(root);
+  const rustModuleCycles = findRustModuleCycles(root);
   const duplicateBackupViewDrift = findDuplicateWireProtocolStructs(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
@@ -3259,6 +3347,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...unmappedQuotaReasonDrift,
     ...unmappedFrontendQuotaReasonDrift,
     ...commandRegistryDrift,
+    ...rustModuleCycles,
     ...duplicateBackupViewDrift,
     ...rawErrorTextDrift,
     ...layerViolations.map((violation) => ({

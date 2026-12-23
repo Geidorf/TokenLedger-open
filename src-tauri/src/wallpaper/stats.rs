@@ -25,13 +25,13 @@ use super::UNKNOWN_TEXT;
 ///
 /// `Option<i64>` would be the more idiomatic shape for "may have failed to
 /// read", but these fields must stay plain `i64`:
-/// `commands/mod.rs::wallstats_from_dashboard_json` builds a `WallStats`
+/// `wallpaper_update::wallstats_from_dashboard_json` builds a `WallStats`
 /// struct literal with concrete `i64` values for the cloud-wallpaper path
 /// (narrow claim extension, T10.195 review P1-1 fix round), and changing
 /// these fields' types would ripple well beyond that path. Read these fields
 /// through `format_known_tokens` / `format_known_count` / `ChangeBadge`
 /// rather than comparing to `STAT_UNKNOWN` ad hoc at each call site.
-/// `pub(crate)` (not private) since P1-1 needs it from `commands::mod` to
+/// `pub(crate)` (not private) since P1-1 needs it from `wallpaper_update` to
 /// mark the cloud "yesterday" scalars unknown when the merged dashboard
 /// JSON's `comparison` is missing or has the wrong `window.kind` — the read
 /// itself did not produce a usable answer. A cloud-side 0/0 "unprovable
@@ -47,7 +47,7 @@ pub(crate) const STAT_UNKNOWN: i64 = i64::MIN;
 /// "基线缺失" — not `UNKNOWN_TEXT` ("不可得"), which the dashboard already
 /// keeps separate; the wallpaper conflated the two before T10.210 (T10.195
 /// review P3-8 / root R-58, R-65). Only ever produced by
-/// `commands::cloud_day_over_day_previous_scalars`; the local SQL path
+/// `wallpaper_update::cloud_day_over_day_previous_scalars`; the local SQL path
 /// (`fetch_stats_at` below) never returns it.
 pub(crate) const STAT_BASELINE_MISSING: i64 = i64::MIN + 1;
 
@@ -161,7 +161,7 @@ pub(super) fn fetch_stats_at<Tz: chrono::TimeZone>(db_path: &Path, now: DateTime
     // ran open-ended and could pick up a row timestamped later than `now`
     // (e.g. a clock skew, or a test/fixture row seeded in the future),
     // showing a bigger number than the dashboard's own `query_bounds`
-    // (`current_end = now` for `StatsRange::Today`, commands/mod.rs) would.
+    // (`current_end = now` for `StatsRange::Today`, usage/stats_model.rs) would.
     let now_full = now_naive.format("%Y-%m-%d %H:%M:%S").to_string();
     let yesterday_date = (now_naive.date() - Duration::days(1))
         .format("%Y-%m-%d")
@@ -195,7 +195,7 @@ pub(super) fn fetch_stats_at<Tz: chrono::TimeZone>(db_path: &Path, now: DateTime
     // window — is a real reading, not a failure; it means the change pill has
     // no baseline (handled by `ChangeBadge::classify`). The upper bound is
     // inclusive (T10.195 review P2-3): the dashboard's own `comparison_period`
-    // (commands/mod.rs) only skips a row when its timestamp is strictly
+    // (usage/stats.rs) only skips a row when its timestamp is strictly
     // outside `[window_start, window_end]`, so a row landing exactly on the
     // cutoff instant counts on both sides of the same-time-of-day comparison.
     let yesterday_query = format!(

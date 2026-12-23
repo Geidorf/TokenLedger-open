@@ -3,12 +3,13 @@
 //! 数字一律取自桌面端同一套查询；这里只决定「报表里有哪些字段」。终端排版在 `cli`，
 //! 协议收发在 `mcp`，两边都不另算一遍。字段说明见 docs/cli.md。
 
-use serde_json::{json, Map, Value};
 use std::io::Write;
 use std::time::Duration;
 
+use serde_json::{json, Map, Value};
+
 use crate::app_paths::AppContext;
-use crate::commands::LocalStatsQuery;
+use crate::usage::LocalStatsQuery;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RangeArg {
@@ -83,7 +84,7 @@ pub(crate) fn stats_query(
 }
 
 fn local_stats(app: &AppContext, query: LocalStatsQuery) -> Result<Value, String> {
-    crate::commands::QueryLedger::open(app)?.stats(app, query, chrono::Local::now())
+    crate::usage::QueryLedger::open(app)?.stats(app, query, chrono::Local::now())
 }
 
 fn summary_json(stats: &Value) -> Value {
@@ -194,13 +195,13 @@ pub(crate) fn window_remaining_percent(window: &Value) -> Option<f64> {
 }
 
 pub(crate) fn budget_json(app: &AppContext) -> Result<Value, String> {
-    let ledger = crate::commands::QueryLedger::open(app)?;
+    let ledger = crate::usage::QueryLedger::open(app)?;
     budget_from(app, &ledger, chrono::Local::now())
 }
 
 fn budget_from(
     app: &AppContext,
-    ledger: &crate::commands::QueryLedger,
+    ledger: &crate::usage::QueryLedger,
     now: chrono::DateTime<chrono::Local>,
 ) -> Result<Value, String> {
     let settings = crate::budget::load_settings(app.app_data_dir());
@@ -372,7 +373,7 @@ pub(crate) fn status_json(app: &AppContext, with_quota: bool) -> Result<Value, S
 
 /// 同 `status_json`，额度由调用方给（`None` 表示不看额度）；MCP 服务借此替换额度来源。
 pub(crate) fn status_from(app: &AppContext, quota: Option<&Value>) -> Result<Value, String> {
-    let ledger = crate::commands::QueryLedger::open(app)?;
+    let ledger = crate::usage::QueryLedger::open(app)?;
     let now = chrono::Local::now();
     let today = ledger.stats(
         app,

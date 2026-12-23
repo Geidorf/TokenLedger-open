@@ -6,21 +6,27 @@
 //! only reads them, and only for the computers the user picked: a computer
 //! that also runs TokenLedger already counts its calls itself.
 
-use crate::poisoned_lock;
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{self, Read};
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::{fs, io};
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use super::backup::{self, Opener};
+use super::backup;
+use super::backup::Opener;
 use super::dav::{DavClient, FOLDER};
-use crate::commands::peer_shared::{parse_call, SharedCall, SharedComputer};
+use crate::app_events::emit_app_event;
+use crate::app_paths::AppContext;
 use crate::peer_wire::{
     resolve_config_dir, DAV_USAGE_FOLDER, LOCAL_COMPUTER_FILE, SHARED_USAGE_CACHE, USAGE_FILE_EXT,
 };
+use crate::usage::peer_shared;
+use crate::usage::peer_shared::{parse_call, SharedCall, SharedComputer, SharedMeta};
+use crate::{cache, db, poisoned_lock};
 
 /// The peer keeps this many days on the server.
 pub const SHARED_DAYS: i64 = 90;
@@ -411,6 +417,106 @@ struct DayRead {
     computer: String,
     name: String,
     calls: Vec<SharedCall>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedListing {
+    pub computers: Vec<RemoteComputer>,
+    pub last: Option<SharedMeta>,
+}
+
+/// The computers sharing usage on the server, and what the last pull kept.
+#[tauri::command]
+pub async fn peer_sync_shared_list(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppContext>>,
+) -> Result<SharedListing, String> {
+    super::ensure_main(&window)?;
+    let app = state.inner().clone();
+    let selected = super::shared_selection(app.app_data_dir());
+    let local_selection = selected.clone();
+    let cached = tauri::async_runtime::spawn_blocking(move || cached_computers(&local_selection))
+        .await
+        .map_err(|error| error.to_string())??;
+    let computers = match cached {
+        Some(computers) => computers,
+        None => {
+            super::shared_source(app.app_data_dir(), &super::secrets())?
+                .computers(&selected)
+                .await?
+        }
+    };
+    Ok(SharedListing {
+        computers,
+        last: peer_shared::read_meta(&app.db_path()),
+    })
+}
+
+/// Counts the picked computers' shared usage (and only theirs) from now on:
+/// remembers the choice, brings their days down and replaces what was kept.
+#[tauri::command]
+pub async fn peer_sync_shared_pull(
+    window: tauri::WebviewWindow,
+    app_handle: tauri::AppHandle,
+    state: tauri::State<'_, Arc<AppContext>>,
+    ids: Vec<String>,
+) -> Result<SharedMeta, String> {
+    super::ensure_main(&window)?;
+    let app = state.inner().clone();
+    let picked = super::save_shared_selection(app.app_data_dir(), &ids)?;
+    let db_path = app.db_path();
+    if picked.is_empty() {
+        peer_shared::clear(&db_path)?;
+        cache::invalidate_all(&db_path);
+        emit_app_event(&app_handle, "stats-updated");
+        return Ok(SharedMeta::default());
+    }
+    let local_selection = picked.clone();
+    let cached = tauri::async_runtime::spawn_blocking(move || pull_cached(&local_selection))
+        .await
+        .map_err(|error| error.to_string())??;
+    let (calls, computers) = match cached {
+        Some(data) => data,
+        None => {
+            super::shared_source(app.app_data_dir(), &super::secrets())?
+                .pull(&picked)
+                .await?
+        }
+    };
+    let meta = tauri::async_runtime::spawn_blocking(move || {
+        db::init_db(&db_path).map_err(|error| error.to_string())?;
+        let meta = peer_shared::write_store(&db_path, &calls, computers)?;
+        cache::invalidate_all(&db_path);
+        Ok::<_, String>(meta)
+    })
+    .await
+    .map_err(|error| format!("peer_sync_shared_pull task panicked: {error}"))??;
+    emit_app_event(&app_handle, "stats-updated");
+    Ok(meta)
+}
+
+/// Stops counting other computers' shared usage and forgets the choice.
+#[tauri::command]
+pub async fn peer_sync_shared_clear(
+    window: tauri::WebviewWindow,
+    app_handle: tauri::AppHandle,
+    state: tauri::State<'_, Arc<AppContext>>,
+) -> Result<(), String> {
+    super::ensure_main(&window)?;
+    let app = state.inner().clone();
+    super::save_shared_selection(app.app_data_dir(), &[])?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let db_path = app.db_path();
+        peer_shared::clear(&db_path)?;
+        cache::invalidate_all(&db_path);
+        crate::usage::refresh_query_snapshot(&app);
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    emit_app_event(&app_handle, "stats-updated");
+    Ok(())
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ use std::io::Write;
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::commands::LedgerExportFormat;
+use crate::usage::LedgerExportFormat;
 use args::{Command, ExportArgs, Invocation};
 use render::{Align, Table};
 
@@ -486,7 +486,9 @@ fn render_gateway(value: &Value) -> String {
 // ---------------------------------------------------------------- scan
 
 fn scan_json(app: &AppContext) -> Result<Value, String> {
-    let result = crate::commands::refresh_scan_with(app, false)?;
+    let result = crate::ledger_scan::scan(app)
+        .map_err(|error| error.to_string())?
+        .to_json();
     let pick = |key: &str| result.get(key).cloned().unwrap_or(Value::Null);
     Ok(json!({
         "schemaVersion": SCHEMA_VERSION,
@@ -524,7 +526,7 @@ fn run_export(app: &AppContext, export: &ExportArgs, json_mode: bool) -> Result<
         .range
         .as_ref()
         .map(|range| stats_query(range, &[], &[]));
-    let (body, count) = crate::commands::export_ledger_impl(app, range, export.format)?;
+    let (body, count) = crate::usage::export_ledger_impl(app, range, export.format)?;
     let Some(path) = &export.output else {
         return Ok(
             if export.format == LedgerExportFormat::Json && !body.ends_with('\n') {

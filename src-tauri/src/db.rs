@@ -5,8 +5,6 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::app_paths::AppContext;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanCheckpoint {
     pub source_kind: String,
@@ -168,18 +166,6 @@ const PROJECT_INDEX_V13_SQL: &str = "
         updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
 ";
-
-/// Get the path to the SQLite database.
-/// Creates the directory if it does not exist.
-pub fn get_db_path(app: &AppContext) -> PathBuf {
-    let app_dir = app.app_data_dir().to_path_buf();
-    fs::create_dir_all(&app_dir).ok();
-    existing_db_path(app)
-}
-
-pub(crate) fn existing_db_path(app: &AppContext) -> PathBuf {
-    app.app_data_dir().join("tokenboard.db")
-}
 
 /// Establish a connection to the database.
 pub fn get_connection(db_path: &Path) -> Result<Connection> {

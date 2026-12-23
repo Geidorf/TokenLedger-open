@@ -11,15 +11,16 @@
 //! live only in the app data directory. The notification names the period and
 //! the token change in percent, never an amount, account or path.
 
-use crate::poisoned_lock;
-use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::path::Path;
 use std::sync::Mutex;
 
+use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
 use crate::alert_delivery::AlertNotifier;
 use crate::app_paths::AppContext;
+use crate::poisoned_lock;
 
 const SETTINGS_FILE: &str = "period_report_settings.json";
 const STATE_FILE: &str = "period_report_state.json";
@@ -214,7 +215,7 @@ fn change_percent(current: Option<f64>, previous: Option<f64>) -> Option<f64> {
 }
 
 fn local_tokens(app: &AppContext, start: NaiveDate, end: NaiveDate) -> Option<f64> {
-    let query = crate::commands::LocalStatsQuery {
+    let query = crate::usage::LocalStatsQuery {
         range: "custom".to_string(),
         start: Some(start.format("%Y-%m-%d").to_string()),
         end: Some(end.format("%Y-%m-%d").to_string()),
@@ -222,7 +223,7 @@ fn local_tokens(app: &AppContext, start: NaiveDate, end: NaiveDate) -> Option<f6
         token_mode: Some("effective".to_string()),
         ..Default::default()
     };
-    crate::commands::get_local_stats_v2_impl(app, query)
+    crate::usage::get_local_stats_v2_impl(app, query)
         .map_err(|error| log::debug!("period report stats unavailable: {error}"))
         .ok()
         .as_ref()

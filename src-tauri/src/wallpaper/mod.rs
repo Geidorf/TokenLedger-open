@@ -64,12 +64,12 @@ use stats::*;
 // 兄弟模块访问，这里显式再导出。
 pub use stats::WallStats;
 pub(crate) use tool_chart::tool_display_name;
-// `commands` 侧构造云备份的 WallStats 时要用哨兵值；examples 构建不需要，故允许未使用。
+// `wallpaper_update` 构造云备份的 WallStats 时要用哨兵值；examples 构建不需要，故允许未使用。
 #[allow(unused_imports)]
 pub(crate) use stats::{STAT_BASELINE_MISSING, STAT_UNKNOWN};
 
 use canvas::*;
-// 供 `commands::wallpaper_preview` 判断系统字体是否可用：模块内 glob 导入的私有绑定
+// 供 `wallpaper_update::preview` 判断系统字体是否可用：模块内 glob 导入的私有绑定
 // 不能被兄弟模块访问，这里显式再导出一次。
 #[cfg(test)]
 pub(crate) use canvas::system_font_available;

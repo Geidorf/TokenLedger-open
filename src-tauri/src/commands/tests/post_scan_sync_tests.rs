@@ -1,9 +1,8 @@
 //! `commands::post_scan_sync_tests` 的测试。
-//!
-//! 从 `commands/mod.rs` 的内联模块外迁（ADR-ARCH-050/051：测试占比过半即外迁）。
-//! 本文件仍是 `commands` 的子模块，`use super::*` 仍可访问该模块的私有项。
 
-use super::*;
+use crate::app_paths::AppContext;
+use crate::cloud_sync::{acquire_cloud_sync_singleflight, background_sync_to_supabase_impl};
+use crate::commands::spawn_post_scan_sync;
 
 #[test]
 fn sync_paused_during_a_scan_stops_the_post_scan_upload() {

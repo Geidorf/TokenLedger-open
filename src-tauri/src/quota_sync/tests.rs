@@ -3,14 +3,17 @@
 //! 与生产代码分开，是因为这段测试比被测代码还长：编辑传输层或本地状态机时，不该先滚过
 //! 三千行用例。`use super::*` 仍指向 `quota_sync`（模块层级未变）。
 
-use super::*;
-use crate::quota::{QuotaCapability, QuotaMode, QuotaSource, QuotaWindowSnapshot};
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
+
+use super::*;
+use crate::quota::QuotaUnit;
+use crate::quota::{QuotaCapability, QuotaMode, QuotaSource, QuotaWindowSnapshot};
 
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 const PENDING_LOCK_WORKER_ROOT: &str = "TOKENLEDGER_PENDING_LOCK_WORKER_ROOT";
@@ -2445,15 +2448,15 @@ fn byte_and_count_limits_fail_closed_without_truncation() {
 
 #[test]
 fn service_role_keys_are_rejected_without_new_dependencies() {
-    assert!(commands::is_forbidden_supabase_service_role_key(
-        "sb_secret_example"
-    ));
-    assert!(commands::is_forbidden_supabase_service_role_key(
-        "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature"
-    ));
-    assert!(!commands::is_forbidden_supabase_service_role_key(
-        "sb_publishable_example"
-    ));
+    assert!(crate::cloud_session::is_forbidden_supabase_service_role_key("sb_secret_example"));
+    assert!(
+        crate::cloud_session::is_forbidden_supabase_service_role_key(
+            "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature"
+        )
+    );
+    assert!(
+        !crate::cloud_session::is_forbidden_supabase_service_role_key("sb_publishable_example")
+    );
 }
 
 #[test]

@@ -526,7 +526,7 @@ fn mark_failed(db_path: &Path, code: &'static str) {
 }
 
 fn worker_loop(db_path: PathBuf) {
-    crate::lower_background_thread_priority();
+    crate::background_thread::lower_priority();
     let _running = RunningGuard(db_path.clone());
     loop {
         let (kind, epoch) = {
@@ -787,7 +787,7 @@ pub async fn get_project_dimension_status(
     state: tauri::State<'_, Arc<AppContext>>,
 ) -> Result<ProjectDimensionStatus, String> {
     install_event_sink(&app_handle);
-    let db_path = crate::db::get_db_path(state.inner());
+    let db_path = state.inner().db_path();
     run_blocking(move || status_impl(&db_path)).await
 }
 
@@ -799,7 +799,7 @@ pub async fn set_project_dimension(
     consent_version: Option<i64>,
 ) -> Result<ProjectDimensionStatus, String> {
     install_event_sink(&app_handle);
-    let db_path = crate::db::get_db_path(state.inner());
+    let db_path = state.inner().db_path();
     let status = run_blocking(move || set_impl(&db_path, enabled, consent_version)).await?;
     let _ = app_handle.emit(EVENT_UPDATED, &status);
     Ok(status)
@@ -811,7 +811,7 @@ pub async fn rebuild_project_index(
     state: tauri::State<'_, Arc<AppContext>>,
 ) -> Result<ProjectDimensionStatus, String> {
     install_event_sink(&app_handle);
-    let db_path = crate::db::get_db_path(state.inner());
+    let db_path = state.inner().db_path();
     let status = run_blocking(move || rebuild_impl(&db_path)).await?;
     let _ = app_handle.emit(EVENT_UPDATED, &status);
     Ok(status)

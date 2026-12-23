@@ -975,69 +975,6 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 
 ## P3 · 规模问题
 
-### (1) `src-tauri/src/commands/mod.rs` 单文件巨型模块（**文件级拆分已到安全上限，结案**）
-
-**证据**：10,123 行；46 个 `#[tauri::command]`；22 个内联 `#[cfg(test)] mod`。
-（2026-11-30 的数字是 17,761 / 49 / 29——本轮八次外迁后主体已降四成，条目仍在是因为剩下的四成
-同样是「一个文件放三种职责」。）
-同目录已经有按域拆出的模块（`anomaly_rows.rs`、外部账本导入模块、`price_feed.rs`……），
-说明拆分模式是既定的，只是主体没跟上。
-
-**方案**：按域继续外移为 `commands/<domain>.rs`（额度、扫描、统计、明细、设置、云同步、
-备份），`mod.rs` 只保留 `pub use` 与 `invoke_handler` 注册表；内联测试随模块一起迁出。
-
-**风险**：中-高。改动面大，必须 `cargo test` 全绿；命令名与签名不得变化（IPC 契约）。
-
-**进度**（2026-11-29）：**计划内 6 批完成 + 内联测试外迁**，`17,832 → 10,043` 行（−43.7%）。
-切出 `ledger_export`(1,027)、`maintenance`(114)、`prices`(267)、`cloud_http`(174)、
-`cloud_session_store`(768)、`stats_model`(655)、`stats_rows`(643)，另把 8 个内联测试模块
-（4,227 行）移到 `commands/tests/`。
-**剩余**：云端同步 pipeline（约 4,000 行）与登录/退出协调器（约 2,000 行），每刀都落在并发语义上，
-需单独一轮并配「并发不变量对照表」。
-剩余批次见 [`commands-split-plan.md`](commands-split-plan.md)。注意合并带入的「日切小时」让
-`get_local_stats_v2_snapshot_with_entity_at_mode` 同时承载「区间按日切小时算」与「行走快照连接」，
-拆分时这两者要一起搬走，不要只搬一半。
-
-
-**结案（2026-12-04，见 [`commands-split-plan.md`](commands-split-plan.md)）**：计划内 6 批 + 内联测试外迁后
-`17,832 → 10,123 行`；剩余两块**经核对不该再搬文件**：
-- `CloudSessionCoordinator`（世代 / 刷新单飞 / 退出 drain 三件事互相引用）——**Deletion Test 的结论是留着**，
-  拆开会让复杂性扩散到每个调用方；
-- 云端同步主体已用**抽象重构**（`SyncSession` 契约）把 380 行切到 276 行，剩下是编排；
-  再往下切的就是控制流本身（两个提前返回分支），风险高于收益。
-**并发不变量对照表**已落在 [`concurrency-invariants.md`](concurrency-invariants.md)。
-### (1b) 云端同步：把「一次同步」显式化为契约（**第 1–3 步已落地**）
-
-**证据**：`commands/mod.rs` 里 `sync_to_supabase` 主体约 4,000 行，与 `gateway_cloud`、
-`usage_dimensions_publish`、`peer_shared_cloud` 共享同一个「一次同步」边界；单飞
-（`CLOUD_SYNC_SINGLEFLIGHT`）覆盖整个生命周期，任何「准备阶段」都不许自己再拿锁
-（见 [`concurrency-invariants.md`](concurrency-invariants.md) 第 5 节第 5 条）。
-
-**方案**：定义 `SyncSession`（持有单飞守卫、当前会话、修订号基线、本次触碰的小时集合），
-把四个域的上传都改成「接收 `&SyncSession`」，主体只剩编排。**这是设计工作，不是搬文件**。
-
-**风险**：高。改的是并发边界，错误不会让测试立刻红，只会在特定时序下丢一次上传。
-
-**为什么还没做**：`commands/mod.rs` 的文件级拆分已到安全上限，继续降熵需要先有这层抽象。
-
-**设计草案已写**：[`sync-session-design.md`](sync-session-design.md)。其中定了三件事：
-
-1. `SyncSession` 的字段边界——**能被两次同步共享的东西才进去**；`prices`、`gateway_hours`、
-   能力开关、累计计数都不进去（它们是某一步的输入或本次的结果，不是「同步身份」）。
-2. 单飞守卫是**字段而不是参数**，于是「只拿到锁没拿到租约」在类型层面不可表达。
-3. 迁移分三步，第 1 步只搬字段不改签名（纯机械、编译器全程盯着），第 3 步才动控制流。
-
-**开工前必须先验证的一件事**（草案 §7 第 2 条）：`HistoryGuard` 在阶段 3 载入、阶段 6 写回，
-中间被 `retain_complete_hours` 修改。放进 `SyncSession` 后需要可变借用，构造函数得允许后续
-`&mut`——这一点如果走不通，第 2 步会卡住，应在第 1 步就先试。
-
-**已落地（2026-12-04 复核）**：`SyncSession` 已在 `commands/mod.rs`（`pub struct SyncSession`，
-「构造它就意味着已拿到单飞守卫」），阶段函数统一接收 `&SyncSession`；
-同步主体经四刀从 380 行降到 **276 行**，剩下的只是编排。
-`project_dimension_guard_tests.rs` 里也留了对应注释（「同步管线已被拆成几个函数」）。
-**再往下切的是控制流本身**（两个提前返回分支），风险高于收益——与 (1) 的结论一致，一并结案。
-
-
 ### (3) `src/devMockTauri.ts` 2,740 行（**决定不做，理由见下**）
 
 **证据**：开发期 Tauri IPC mock，只在 `DEV` 且非 Tauri 环境加载，不进生产包。
@@ -1076,22 +1013,6 @@ B（原生壁纸保持固定中文，与导出模板同一档）——**这是�
 1. 「外部网关本机共享用量」（本次删除的三个函数所服务的功能）需要产品侧定触发时机。
 2. Supabase 迁移需在有本地栈的机器上跑 `npm run supabase:verify:release` 复核（CI 已跑通，
    本机没有 Docker）。
-
-## 并行协调（本仓库同时在跑的分支）
-
-2026-10 实测：两条在途分支（分支名属内部协作材料，见
-[`docs/internal-collaboration-materials.md`](../internal-collaboration-materials.md)）
-都改了 `src-tauri/src/commands/mod.rs`、`commands/gateway_cloud.rs`、
-`commands/peer_shared.rs`、外部账本导入命令、`src/i18n/{zh,en}.ts` 与
-`components/settings/PeerSharedUsageCard.tsx`。
-
-因此：
-
-- **`commands/mod.rs` 的拆分必须等这两个分支合入**，否则冲突面覆盖整个文件。
-- 本轮的 Rust 归一对 `gateway_cloud.rs`、`peer_shared.rs`、外部账本导入命令只改了
-  FNV 调用点（各 1-2 行），冲突应当可以在合并时手工消解；不要在这三个文件里继续加改动。
-- 结构调整优先选无人占用的路径：`src/utils/**`、`src/hooks/**`、`src/components/**`
-  （除 `PeerSharedUsageCard.tsx`）、`src-tauri/src/{scanner,quota,gateway,db,settings}`。
 
 ## 待平台验收窗口（本机 Android 门禁：编译/单测/lint/打包/**截图回归都可跑**；真机与 Supabase 容器仍不可）
 

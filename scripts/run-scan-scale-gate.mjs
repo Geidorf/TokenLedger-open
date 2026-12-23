@@ -17,7 +17,7 @@ if (createdFrontendDist) {
 let result;
 try {
   for (const testName of [
-    'commands::scan_scale_gate_tests::local_detail_queries_meet_100k_and_1m_budgets',
+    'usage::scan_scale_gate_tests::local_detail_queries_meet_100k_and_1m_budgets',
     'scanner::scanner_scale_gate_tests::provider_keyset_queries_stay_indexed_at_scale',
   ]) {
     result = spawnSync(

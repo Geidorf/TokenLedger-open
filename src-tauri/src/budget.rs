@@ -12,12 +12,13 @@
 //! and dedup state live only in the app data directory; the notification text
 //! carries the rule label, period and percent — never an amount or path.
 
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
+
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::alert_delivery::{AlertNotifier, PlannedAlert};
 use crate::app_paths::AppContext;
@@ -254,24 +255,8 @@ pub fn get_budget_settings(
     Ok(load_settings(app_state.inner().app_data_dir()))
 }
 
-// Stats aggregation reads the whole period from the ledger, so both commands
-// run off the UI thread (async + spawn_blocking, like `save_prices`).
-#[tauri::command]
-pub async fn set_budget_settings(
-    app_state: tauri::State<'_, std::sync::Arc<AppContext>>,
-    app_handle: tauri::AppHandle,
-    settings: BudgetSettings,
-) -> Result<BudgetSettings, String> {
-    let settings = settings.sanitized();
-    save_settings(app_state.inner().app_data_dir(), &settings)?;
-    // Apply right away: a lowered limit should show on the tray without
-    // waiting for the next scan. The saved settings do not wait for it.
-    let app = app_state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || crate::refresh_tray_status(&app, &app_handle));
-    publish::wake();
-    Ok(settings)
-}
-
+// Stats aggregation reads the whole period from the ledger, so this
+// runs off the UI thread (async + spawn_blocking, like `save_prices`).
 #[tauri::command]
 pub async fn get_budget_status(
     app_state: tauri::State<'_, std::sync::Arc<AppContext>>,
@@ -335,9 +320,8 @@ pub(crate) fn save_settings(app_data_dir: &Path, settings: &BudgetSettings) -> R
 
 pub(crate) fn evaluate_report(app: &AppContext, settings: &BudgetSettings) -> BudgetStatusReport {
     let now = Local::now();
-    let fetch = |period: BudgetPeriod| {
-        crate::commands::get_stats_impl(app, period.stats_range().to_string())
-    };
+    let fetch =
+        |period: BudgetPeriod| crate::usage::get_stats_impl(app, period.stats_range().to_string());
     let month = fetch(BudgetPeriod::Month).ok();
     let statuses = evaluate(settings, now.date_naive(), |period| {
         match (period, &month) {

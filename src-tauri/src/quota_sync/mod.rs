@@ -7,720 +7,23 @@
 //! the v2 RPCs. Cloud snapshots are cached owner-bound and merged only for
 //! display; they are never echoed back as local observations.
 
-use crate::app_paths::AppContext;
-use crate::commands;
-use crate::poisoned_lock;
-use crate::quota::{
-    self, QuotaProviderEnvelope, QuotaScope, QuotaStatus, QuotaUnit, QuotaWindowStatus,
-};
-use crate::settings::{self, AppSettings};
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
-use serde_json::{json, Value};
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-mod local_state;
-mod model;
-mod persistence;
-mod projection;
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use serde_json::{json, Value};
+
+use crate::app_paths::AppContext;
+use crate::quota::{QuotaProviderEnvelope, QuotaScope, QuotaStatus, QuotaWindowStatus};
+use crate::settings::AppSettings;
+use crate::{quota, settings};
+
 mod rpc;
 
-use local_state::*;
-use model::*;
-use persistence::*;
-use projection::*;
 use rpc::*;
 
-/// Epoch/generation stream shared by every transport. Binding, delete and
-/// global clear always use the v2 functions (contract §6.1).
-const TRANSPORT_VERSION: u8 = 2;
-/// Read/write transport that additionally carries `unit='currency'`. Clouds
-/// without it answer PGRST202/404 and the client falls back to v2.
-const CURRENCY_TRANSPORT_VERSION: u8 = 3;
-const BINDING_SCHEMA_VERSION: u8 = 2;
-const BINDING_FILE: &str = "quota_sync_binding_v2.json";
-const MAX_BINDING_BYTES: usize = 8 * 1024;
-const REMOTE_CACHE_SCHEMA_VERSION: u8 = 2;
-const REMOTE_CACHE_FILE: &str = "quota_remote_cache_v2.json";
-const MAX_REMOTE_CACHE_BYTES: usize = 128 * 1024;
-const REMOTE_CLEAR_PENDING_FILE: &str = "quota_remote_clear_pending_v1.json";
-const REMOTE_CLEAR_PENDING_LOCK_FILE: &str = "quota_remote_clear_pending_v1.lock.sqlite3";
-const REMOTE_CLEAR_PENDING_SCHEMA_VERSION: u8 = 1;
-const MAX_REMOTE_CLEAR_PENDING_BYTES: usize = 32 * 1024;
-const MAX_REMOTE_CLEAR_PENDING_ENTRIES: usize = 64;
-const MAX_REMOTE_CLEAR_INTENT_ID_BYTES: usize = 128;
-const REMOTE_CLEAR_PENDING_TTL_HOURS: i64 = 25;
-const REMOTE_CLEAR_PENDING_LOCK_TIMEOUT_MILLIS: u64 = 2_000;
-const LOCAL_STOP_FILE: &str = "quota_local_stop_v1.json";
-const LOCAL_STATE_LOCK_FILE: &str = "quota_local_state.lock.sqlite3";
-const LOCAL_STATE_LOCK_TIMEOUT_MILLIS: u64 = 2_000;
-const LOCAL_STOP_SCHEMA_VERSION: u8 = 1;
-const MAX_LOCAL_STOP_BYTES: usize = 1024;
-const PRODUCER_MAX_BYTES: usize = 60 * 1024;
-const MAX_RPC_RESPONSE_BYTES: usize = 128 * 1024;
-const MAX_CLEAR_METADATA_BYTES: usize = 1024;
-const MAX_ERROR_RESPONSE_BYTES: usize = 8 * 1024;
-const MAX_PROVIDERS: usize = 8;
-const MAX_WINDOWS_PER_PROVIDER: usize = 16;
-const MAX_STRING_BYTES: usize = 512;
-const MAX_STABLE_ID_BYTES: usize = 128;
-const MAX_TIMELINE_INTEGER: u64 = i32::MAX as u64;
-const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
-const REMOTE_CLEAR_INCOMPLETE: &str = "quota_sync_remote_clear_incomplete";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct OperationClaim {
-    generation: u64,
-    request_id: u64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct ReauthorizationFailure {
-    error: QuotaRpcError,
-    rollback_failed: bool,
-}
-
-impl From<QuotaRpcError> for ReauthorizationFailure {
-    fn from(error: QuotaRpcError) -> Self {
-        Self {
-            error,
-            rollback_failed: false,
-        }
-    }
-}
-
-#[derive(Default)]
-struct CoordinatorState {
-    generation: u64,
-    next_request_id: u64,
-    in_flight: Option<u64>,
-    last_reason_code: Option<String>,
-    sync_blocked: bool,
-    remote_clear_pending: HashMap<CloudIdentity, i64>,
-}
-
-#[derive(Default)]
-struct QuotaSyncCoordinator {
-    state: Mutex<CoordinatorState>,
-}
-
-impl QuotaSyncCoordinator {
-    fn lock(&self) -> MutexGuard<'_, CoordinatorState> {
-        poisoned_lock::lock(&self.state)
-    }
-
-    fn begin(&self) -> Option<OperationClaim> {
-        let mut state = self.lock();
-        if state.in_flight.is_some() {
-            return None;
-        }
-        state.next_request_id = state.next_request_id.wrapping_add(1).max(1);
-        let claim = OperationClaim {
-            generation: state.generation,
-            request_id: state.next_request_id,
-        };
-        state.in_flight = Some(claim.request_id);
-        state.last_reason_code = None;
-        Some(claim)
-    }
-
-    fn begin_sync(&self) -> (Option<OperationClaim>, bool) {
-        let mut state = self.lock();
-        if state.sync_blocked {
-            return (None, true);
-        }
-        if state.in_flight.is_some() {
-            return (None, false);
-        }
-        state.next_request_id = state.next_request_id.wrapping_add(1).max(1);
-        let claim = OperationClaim {
-            generation: state.generation,
-            request_id: state.next_request_id,
-        };
-        state.in_flight = Some(claim.request_id);
-        state.last_reason_code = None;
-        (Some(claim), false)
-    }
-
-    fn begin_tombstone<T>(
-        &self,
-        reason_code: &str,
-        mutation: impl FnOnce() -> T,
-    ) -> (OperationClaim, T) {
-        let mut state = self.lock();
-        state.generation = state.generation.wrapping_add(1);
-        state.next_request_id = state.next_request_id.wrapping_add(1).max(1);
-        let claim = OperationClaim {
-            generation: state.generation,
-            request_id: state.next_request_id,
-        };
-        state.in_flight = Some(claim.request_id);
-        state.last_reason_code = Some(reason_code.to_string());
-        state.sync_blocked = true;
-        let result = mutation();
-        (claim, result)
-    }
-
-    fn is_current(&self, claim: OperationClaim) -> bool {
-        let state = self.lock();
-        state.generation == claim.generation && state.in_flight == Some(claim.request_id)
-    }
-
-    fn finish(&self, claim: OperationClaim, reason_code: Option<&str>) {
-        let mut state = self.lock();
-        if state.generation == claim.generation && state.in_flight == Some(claim.request_id) {
-            state.in_flight = None;
-            state.last_reason_code = reason_code.map(str::to_string);
-        }
-    }
-
-    fn commit_current<T>(
-        &self,
-        claim: OperationClaim,
-        mutation: impl FnOnce() -> Result<T, QuotaRpcError>,
-    ) -> Result<T, QuotaRpcError> {
-        let mut state = self.lock();
-        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
-            return Err(QuotaRpcError::Superseded);
-        }
-        let result = mutation();
-        state.in_flight = None;
-        state.last_reason_code = result
-            .as_ref()
-            .err()
-            .map(|error| error.reason_code().to_string());
-        result
-    }
-
-    #[cfg(test)]
-    fn finish_tombstone<T>(
-        &self,
-        app: &AppContext,
-        claim: OperationClaim,
-        identity: Option<&CloudIdentity>,
-        remote_cleanup_pending: bool,
-        now: DateTime<Utc>,
-        mutation: impl FnOnce() -> (T, bool, bool),
-    ) -> Result<T, QuotaRpcError> {
-        let mut state = self.lock();
-        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
-            return Err(QuotaRpcError::Superseded);
-        }
-        let (result, allow_sync, local_cleanup_pending) = mutation();
-        let cleanup_pending = remote_cleanup_pending || local_cleanup_pending;
-        state.in_flight = None;
-        state.sync_blocked = cleanup_pending || !allow_sync;
-        state.last_reason_code = cleanup_pending.then(|| REMOTE_CLEAR_INCOMPLETE.to_string());
-        let mut durable_store_failed = false;
-        if let Some(identity) = identity.and_then(normalize_pending_identity) {
-            if remote_cleanup_pending {
-                let expires_at = now + ChronoDuration::hours(REMOTE_CLEAR_PENDING_TTL_HOURS);
-                state
-                    .remote_clear_pending
-                    .insert(identity.clone(), expires_at.timestamp());
-                durable_store_failed =
-                    persist_remote_clear_pending_at(app, &identity, now).is_err();
-            } else {
-                match remove_remote_clear_pending_at(app, &identity, now) {
-                    Ok(()) => {
-                        state.remote_clear_pending.remove(&identity);
-                    }
-                    Err(_) => durable_store_failed = true,
-                }
-            }
-        }
-        if durable_store_failed {
-            let _ = set_local_stop_active(app, true);
-            state.sync_blocked = true;
-            state.last_reason_code = Some(REMOTE_CLEAR_INCOMPLETE.to_string());
-            return Err(QuotaRpcError::InvalidResponse);
-        }
-        Ok(result)
-    }
-
-    fn finish_device_stop(
-        &self,
-        claim: OperationClaim,
-        cleanup_pending: bool,
-        reason_code: &str,
-    ) -> Result<(), QuotaRpcError> {
-        let mut state = self.lock();
-        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
-            return Err(QuotaRpcError::Superseded);
-        }
-        state.in_flight = None;
-        state.sync_blocked = true;
-        state.last_reason_code = Some(
-            if cleanup_pending {
-                "quota_sync_local_stop_incomplete"
-            } else {
-                reason_code
-            }
-            .to_string(),
-        );
-        Ok(())
-    }
-
-    fn commit_clear_stop(
-        &self,
-        claim: OperationClaim,
-        context: &QuotaRpcContext,
-        app: &AppContext,
-        settings_state: &Arc<Mutex<AppSettings>>,
-        outcome_unknown: bool,
-    ) -> Result<(), QuotaRpcError> {
-        let mut state = self.lock();
-        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
-            return Err(QuotaRpcError::ClearOutcomeUnknown);
-        }
-        context
-            .commit_if_session_current(|| {
-                let preparation = prepare_and_apply_stop(
-                    app,
-                    Some(settings_state),
-                    Some(context.identity.clone()),
-                    false,
-                    Utc::now(),
-                );
-                state.generation = state.generation.wrapping_add(1);
-                state.in_flight = None;
-                state.sync_blocked = true;
-                let incomplete =
-                    preparation.intent_error.is_some() || preparation.local_cleanup_pending;
-                state.last_reason_code = match (incomplete, outcome_unknown) {
-                    (true, true) => Some(
-                        QuotaRpcError::ClearOutcomeUnknownLocalStopIncomplete
-                            .reason_code()
-                            .to_string(),
-                    ),
-                    (true, false) => Some(
-                        QuotaRpcError::ClearLocalStopIncomplete
-                            .reason_code()
-                            .to_string(),
-                    ),
-                    (false, true) => {
-                        Some(QuotaRpcError::ClearOutcomeUnknown.reason_code().to_string())
-                    }
-                    (false, false) => None,
-                };
-                if incomplete {
-                    Err(QuotaRpcError::ClearLocalStopIncomplete)
-                } else {
-                    Ok(())
-                }
-            })
-            .map_err(|error| {
-                if error == QuotaRpcError::Superseded {
-                    QuotaRpcError::ClearOutcomeUnknown
-                } else {
-                    error
-                }
-            })
-    }
-
-    fn authorize_clear_dispatch(
-        &self,
-        claim: OperationClaim,
-        context: &QuotaRpcContext,
-        app: &AppContext,
-        settings_state: &Arc<Mutex<AppSettings>>,
-        sent: &AtomicBool,
-    ) -> Result<(), QuotaRpcError> {
-        let mut state = self.lock();
-        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
-            return Err(QuotaRpcError::Superseded);
-        }
-        context.commit_if_session_current(|| {
-            let preparation = with_local_state_lock(app, || {
-                let binding = load_binding_result(app)
-                    .map_err(|_| QuotaRpcError::ClearDispatchStopIncomplete)?;
-                if binding
-                    .as_ref()
-                    .is_some_and(|binding| !binding_matches(binding, &context.identity))
-                {
-                    return Err(QuotaRpcError::Superseded);
-                }
-                Ok(prepare_and_apply_stop_unlocked(
-                    app,
-                    Some(settings_state),
-                    Some(context.identity.clone()),
-                    false,
-                    Utc::now(),
-                    || {},
-                ))
-            });
-            let preparation = match preparation {
-                Ok(Ok(preparation)) => preparation,
-                Ok(Err(QuotaRpcError::Superseded)) => return Err(QuotaRpcError::Superseded),
-                _ => {
-                    state.sync_blocked = true;
-                    return Err(QuotaRpcError::ClearDispatchStopIncomplete);
-                }
-            };
-            // Retain this claim for its receipt, but block every producer before
-            // granting dispatch. A crash now cannot rebind and republish.
-            state.sync_blocked = true;
-            if preparation.intent_error.is_some() || preparation.local_cleanup_pending {
-                return Err(QuotaRpcError::ClearDispatchStopIncomplete);
-            }
-            // This is a dispatch-permission linearization point, not proof of
-            // bytes on the wire. Later cancellation cannot revoke permission.
-            sent.store(true, Ordering::SeqCst);
-            Ok(())
-        })
-    }
-
-    fn finish_local_tombstone(
-        &self,
-        app: &AppContext,
-        claim: OperationClaim,
-        identity: Option<&CloudIdentity>,
-        cleanup_pending: bool,
-        reason_code: &str,
-        now: DateTime<Utc>,
-    ) -> Result<(), QuotaRpcError> {
-        let mut state = self.lock();
-        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
-            return Err(QuotaRpcError::Superseded);
-        }
-        state.in_flight = None;
-        state.sync_blocked = true;
-        state.last_reason_code = Some(
-            if cleanup_pending {
-                REMOTE_CLEAR_INCOMPLETE
-            } else {
-                reason_code
-            }
-            .to_string(),
-        );
-        if cleanup_pending {
-            if let Some(identity) = identity.and_then(normalize_pending_identity) {
-                let expires_at = now + ChronoDuration::hours(REMOTE_CLEAR_PENDING_TTL_HOURS);
-                state
-                    .remote_clear_pending
-                    .insert(identity.clone(), expires_at.timestamp());
-                if persist_remote_clear_pending_at(app, &identity, now).is_err() {
-                    let _ = set_local_stop_active(app, true);
-                    return Err(QuotaRpcError::InvalidResponse);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    #[cfg(test)]
-    fn invalidate(&self, reason_code: Option<&str>) {
-        let mut state = self.lock();
-        state.generation = state.generation.wrapping_add(1);
-        state.in_flight = None;
-        state.last_reason_code = reason_code.map(str::to_string);
-    }
-
-    #[cfg(test)]
-    fn record_remote_clear_failure(
-        &self,
-        app: &AppContext,
-        identity: Option<&CloudIdentity>,
-        now: DateTime<Utc>,
-    ) {
-        let mut state = self.lock();
-        state.generation = state.generation.wrapping_add(1);
-        state.in_flight = None;
-        state.last_reason_code = Some(REMOTE_CLEAR_INCOMPLETE.to_string());
-        state.sync_blocked = true;
-        if let Some(identity) = identity.and_then(normalize_pending_identity) {
-            let expires_at = now + ChronoDuration::hours(REMOTE_CLEAR_PENDING_TTL_HOURS);
-            state
-                .remote_clear_pending
-                .insert(identity.clone(), expires_at.timestamp());
-            let _ = persist_remote_clear_pending_at(app, &identity, now);
-        }
-    }
-
-    #[cfg(test)]
-    fn resolve_remote_clear(&self, app: &AppContext, identity: &CloudIdentity, now: DateTime<Utc>) {
-        let mut state = self.lock();
-        state.generation = state.generation.wrapping_add(1);
-        state.in_flight = None;
-        state.last_reason_code = None;
-        let Some(identity) = normalize_pending_identity(identity) else {
-            return;
-        };
-        if remove_remote_clear_pending_at(app, &identity, now).is_ok() {
-            state.remote_clear_pending.remove(&identity);
-        }
-    }
-
-    fn commit_reauthorized<T>(
-        &self,
-        app: &AppContext,
-        claim: OperationClaim,
-        identity: &CloudIdentity,
-        _now: DateTime<Utc>,
-        mutation: impl FnOnce() -> Result<T, ReauthorizationFailure>,
-    ) -> Result<T, QuotaRpcError> {
-        let mut state = self.lock();
-        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
-            return Err(QuotaRpcError::Superseded);
-        }
-        match mutation() {
-            Ok(value) => {
-                state.in_flight = None;
-                state.last_reason_code = None;
-                state.sync_blocked = false;
-                if let Some(identity) = normalize_pending_identity(identity) {
-                    // The disk CAS already ran inside the enable local-state
-                    // critical section. Never perform a second unconditional
-                    // remove here: another process may have written a newer
-                    // stop intent after local enable committed.
-                    state.remote_clear_pending.remove(&identity);
-                }
-                Ok(value)
-            }
-            Err(failure) => {
-                state.in_flight = None;
-                Self::record_reauthorization_failure(&mut state, app, failure);
-                Err(failure.error)
-            }
-        }
-    }
-
-    fn finish_failed_reauthorization(
-        &self,
-        app: &AppContext,
-        settings_state: &Arc<Mutex<AppSettings>>,
-        claim: OperationClaim,
-        error: QuotaRpcError,
-    ) -> Result<(), QuotaRpcError> {
-        let mut state = self.lock();
-        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
-            return Err(QuotaRpcError::Superseded);
-        }
-        // Keep claim validation and rollback atomic against disable and a
-        // newer enable; a late failure must never stop the newer binding.
-        let failure = rollback_enable_failure(app, settings_state, error);
-        state.in_flight = None;
-        Self::record_reauthorization_failure(&mut state, app, failure);
-        Err(failure.error)
-    }
-
-    fn record_reauthorization_failure(
-        state: &mut CoordinatorState,
-        app: &AppContext,
-        failure: ReauthorizationFailure,
-    ) {
-        if failure.rollback_failed {
-            // Retry the durable stop write even though rollback already tried.
-            // If storage is unavailable, the runtime block still prevents this
-            // process from publishing until an explicit successful reauth.
-            let _ = set_local_stop_active(app, true);
-            state.sync_blocked = true;
-            state.last_reason_code = Some(REMOTE_CLEAR_INCOMPLETE.to_string());
-        } else {
-            state.last_reason_code = Some(failure.error.reason_code().to_string());
-        }
-    }
-
-    fn runtime_snapshot(&self) -> (bool, Option<String>) {
-        let state = self.lock();
-        (state.in_flight.is_some(), state.last_reason_code.clone())
-    }
-
-    fn background_sync_is_suppressed(&self) -> bool {
-        let state = self.lock();
-        state.last_reason_code.as_deref() == Some("quota_sync_auth_required")
-    }
-
-    fn sync_is_blocked(&self) -> bool {
-        self.lock().sync_blocked
-    }
-
-    #[cfg(test)]
-    fn has_runtime_remote_clear_pending(&self, now: DateTime<Utc>) -> bool {
-        let mut state = self.lock();
-        state
-            .remote_clear_pending
-            .retain(|_, expires_at| *expires_at > now.timestamp());
-        !state.remote_clear_pending.is_empty()
-    }
-}
-
-static QUOTA_SYNC_COORDINATOR: OnceLock<QuotaSyncCoordinator> = OnceLock::new();
-static REMOTE_CLEAR_PENDING_STORE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-static LOCAL_STATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-static REMOTE_CLEAR_INTENT_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-fn coordinator() -> &'static QuotaSyncCoordinator {
-    QUOTA_SYNC_COORDINATOR.get_or_init(QuotaSyncCoordinator::default)
-}
-
-/// A failed background session read must not be retried by the scheduler on
-/// every five-minute tick. Explicit settings actions call `begin_sync` and
-/// clear this marker before retrying, so the user keeps control over the next
-/// Keychain prompt.
-pub(crate) fn background_sync_is_suppressed() -> bool {
-    coordinator().background_sync_is_suppressed()
-}
-
-fn reason_code_registered(value: &str) -> bool {
-    if quota::BALANCE_REASON_CODES.contains(&value) {
-        return true;
-    }
-    matches!(
-        value,
-        "local_authorization_required"
-            | "app_server_unavailable"
-            | "app_server_timeout"
-            | "app_server_auth_required"
-            | "consumer_api_unavailable"
-            | "source_not_found"
-            | "permission_denied"
-            | "secure_storage_unavailable"
-            | "source_schema_unsupported"
-            | "source_scan_truncated"
-            | "source_temporarily_unavailable"
-            | "provider_worker_failed"
-            | "provider_cache_unavailable"
-            | "claude_local_authorization_required"
-            | "claude_statusline_snapshot_missing"
-            | "claude_statusline_snapshot_invalid"
-            | "claude_codexbar_unavailable"
-            | "claude_codexbar_timeout"
-            | "claude_codexbar_response_invalid"
-            | "reset_elapsed"
-            | "observation_stale"
-            | "credits_unlimited"
-            | "admin_key_required"
-            | "rate_limited"
-            | "upstream_unavailable"
-    )
-}
-
-/// Local-only failure codes that quota-provider-v1 §4 lets ride on LKG
-/// `stale` snapshots. They are not part of the cloud wire enum, and released
-/// readers reject unknown codes, so the upload carries the generic
-/// `source_temporarily_unavailable` instead; the local display keeps the
-/// precise code.
-fn local_only_stale_reason(value: &str) -> bool {
-    matches!(
-        value,
-        "claude_native_authorization_required"
-            | "claude_native_cli_unavailable"
-            | "claude_native_timeout"
-            | "claude_native_usage_unavailable"
-            | "claude_native_subscription_unavailable"
-            | "claude_native_response_invalid"
-            | "antigravity_native_authorization_required"
-            | "antigravity_native_source_not_found"
-            | "antigravity_native_port_unavailable"
-            | "antigravity_native_timeout"
-            | "antigravity_native_response_invalid"
-            | "antigravity_codexbar_unavailable"
-            | "antigravity_codexbar_timeout"
-            | "antigravity_codexbar_response_invalid"
-    )
-}
-
-fn cloud_reason_code(reason: &Option<String>) -> Option<String> {
-    reason.as_deref().map(|value| {
-        if !reason_code_registered(value) && local_only_stale_reason(value) {
-            "source_temporarily_unavailable".to_string()
-        } else {
-            value.to_string()
-        }
-    })
-}
-
-fn approximately_equal(left: f64, right: f64) -> bool {
-    let scale = left.abs().max(right.abs()).max(1.0);
-    (left - right).abs() <= f64::EPSILON * scale * 16.0
-}
-
-fn validate_window_values(window: &SyncedQuotaWindow) -> bool {
-    let values = [window.used, window.limit, window.remaining];
-    if values
-        .iter()
-        .flatten()
-        .any(|value| !value.is_finite() || *value < 0.0)
-    {
-        return false;
-    }
-    if window.reason_code.as_deref() == Some("credits_unlimited") {
-        return window.unit == QuotaUnit::Credits
-            && window.used.is_none()
-            && window.limit.is_none()
-            && window.remaining.is_none();
-    }
-    if window.unit == QuotaUnit::Percent {
-        let Some(used) = window.used else {
-            return false;
-        };
-        if used > 100.0 || window.limit.is_some_and(|limit| limit != 100.0) {
-            return false;
-        }
-        return window.remaining.is_none_or(|remaining| {
-            remaining <= 100.0 && approximately_equal(remaining, 100.0 - used)
-        });
-    }
-    if window.used.is_none() && window.limit.is_none() && window.remaining.is_none() {
-        return false;
-    }
-    if let (Some(used), Some(limit)) = (window.used, window.limit) {
-        if used > limit {
-            return false;
-        }
-    }
-    if let (Some(remaining), Some(limit)) = (window.remaining, window.limit) {
-        if remaining > limit {
-            return false;
-        }
-    }
-    match (window.used, window.limit, window.remaining) {
-        (Some(used), Some(limit), Some(remaining)) => approximately_equal(remaining, limit - used),
-        _ => true,
-    }
-}
-
-fn scope_key(scope: QuotaScope) -> &'static str {
-    match scope {
-        QuotaScope::ConsumerSubscription => "consumer-subscription",
-        QuotaScope::ApiOrganization => "api-organization",
-        QuotaScope::ManualBudget => "manual-budget",
-    }
-}
-
-fn supported_transport(transport_version: u8) -> bool {
-    transport_version == TRANSPORT_VERSION || transport_version == CURRENCY_TRANSPORT_VERSION
-}
-
-fn window_currency_allowed(window: &SyncedQuotaWindow, transport_version: u8) -> bool {
-    (window.unit != QuotaUnit::Currency || transport_version >= CURRENCY_TRANSPORT_VERSION)
-        && quota::currency_fields_valid(
-            window.unit,
-            window.currency.as_deref(),
-            window.window_minutes,
-            window.resets_at.as_deref(),
-            window.reason_code.as_deref(),
-        )
-}
-
-fn provider_has_currency(provider: &SyncedQuotaProvider) -> bool {
-    provider
-        .windows
-        .iter()
-        .any(|window| window.unit == QuotaUnit::Currency)
-}
-
-/// Contract §6.1: an old cloud cannot accept currency windows, so the whole
-/// envelope is withheld from the v2 upload while other Providers still sync.
-fn strip_currency_providers(projected: Vec<SyncedQuotaProvider>) -> Vec<SyncedQuotaProvider> {
-    projected
-        .into_iter()
-        .filter(|provider| !provider_has_currency(provider))
-        .collect()
-}
+use crate::quota_sync_state::*;
 
 /// Contract §2.2 rule 5 for v3 readers: a window whose `unit` this build does
 /// not recognize is dropped on its own. The envelope survives while it still
@@ -888,7 +191,7 @@ fn merge_remote_providers_for_display(
     if !settings.quota_snapshot_sync_enabled {
         return local;
     }
-    let Some(identity) = commands::load_cloud_config_file(app)
+    let Some(identity) = crate::cloud_session::load_cloud_config_file(app)
         .ok()
         .as_ref()
         .and_then(cloud_identity_from_config)
@@ -942,142 +245,12 @@ async fn local_and_remote_providers(
     merged
 }
 
-fn binding_matches(binding: &QuotaSyncBinding, identity: &CloudIdentity) -> bool {
-    binding.transport_version == TRANSPORT_VERSION
-        && binding.supabase_origin == identity.origin
-        && binding.user_id == identity.user_id
-}
-
-fn binding_identity(binding: &QuotaSyncBinding) -> CloudIdentity {
-    CloudIdentity {
-        origin: binding.supabase_origin.clone(),
-        user_id: binding.user_id.clone(),
-    }
-}
-
-#[cfg(test)]
-fn same_cloud_identity(left: &CloudIdentity, right: &CloudIdentity) -> bool {
-    normalize_pending_identity(left)
-        .is_some_and(|left| normalize_pending_identity(right).is_some_and(|right| left == right))
-}
-
-#[derive(Debug)]
-struct StopPreparation {
-    identity: Option<CloudIdentity>,
-    intent_error: Option<String>,
-    local_cleanup_pending: bool,
-}
-
-fn cloud_identity_from_config(config: &commands::CloudConfig) -> Option<CloudIdentity> {
+fn cloud_identity_from_config(config: &crate::cloud_session::CloudConfig) -> Option<CloudIdentity> {
     let session = config.session.as_ref()?;
     normalize_pending_identity(&CloudIdentity {
         origin: config.supabase_url.clone(),
         user_id: session.user_id.clone(),
     })
-}
-
-fn verify_local_stop_and_clear_sentinel_unlocked(app: &AppContext) -> Result<(), String> {
-    let settings = settings::load_settings_result(app)?;
-    if settings.quota_snapshot_sync_enabled || load_binding_result(app)?.is_some() {
-        return Err("quota_sync_local_stop_unconfirmed".to_string());
-    }
-    write_local_stop_store_unlocked(app, false)
-}
-
-fn prepare_and_apply_stop(
-    app: &AppContext,
-    settings_state: Option<&Arc<Mutex<AppSettings>>>,
-    fallback_identity: Option<CloudIdentity>,
-    persist_remote_intent: bool,
-    now: DateTime<Utc>,
-) -> StopPreparation {
-    prepare_and_apply_stop_with_observer(
-        app,
-        settings_state,
-        fallback_identity,
-        persist_remote_intent,
-        now,
-        || {},
-    )
-}
-
-fn prepare_and_apply_stop_with_observer(
-    app: &AppContext,
-    settings_state: Option<&Arc<Mutex<AppSettings>>>,
-    fallback_identity: Option<CloudIdentity>,
-    persist_remote_intent: bool,
-    now: DateTime<Utc>,
-    before_local_mutation: impl FnOnce(),
-) -> StopPreparation {
-    let fallback_after_lock_failure = fallback_identity.clone();
-    match with_local_state_lock(app, || {
-        prepare_and_apply_stop_unlocked(
-            app,
-            settings_state,
-            fallback_identity,
-            persist_remote_intent,
-            now,
-            before_local_mutation,
-        )
-    }) {
-        Ok(preparation) => preparation,
-        Err(error) => StopPreparation {
-            identity: fallback_after_lock_failure,
-            intent_error: Some(error),
-            local_cleanup_pending: true,
-        },
-    }
-}
-
-fn prepare_and_apply_stop_unlocked(
-    app: &AppContext,
-    settings_state: Option<&Arc<Mutex<AppSettings>>>,
-    fallback_identity: Option<CloudIdentity>,
-    persist_remote_intent: bool,
-    now: DateTime<Utc>,
-    before_local_mutation: impl FnOnce(),
-) -> StopPreparation {
-    let old_binding = match load_binding_result(app) {
-        Ok(binding) => binding,
-        Err(error) => {
-            let sentinel_error = write_local_stop_store_unlocked(app, true).err();
-            return StopPreparation {
-                identity: fallback_identity,
-                intent_error: Some(sentinel_error.unwrap_or(error)),
-                local_cleanup_pending: true,
-            };
-        }
-    };
-    let identity = old_binding
-        .as_ref()
-        .map(binding_identity)
-        .or(fallback_identity);
-
-    let mut intent_error = write_local_stop_store_unlocked(app, true).err();
-    if intent_error.is_none() && persist_remote_intent {
-        if let Some(identity) = identity.as_ref() {
-            intent_error =
-                persist_remote_clear_pending_at_under_local_state(app, identity, now).err();
-        }
-    }
-    if intent_error.is_some() {
-        return StopPreparation {
-            identity,
-            intent_error,
-            local_cleanup_pending: true,
-        };
-    }
-
-    before_local_mutation();
-    let _ = clear_binding_checked(app);
-    clear_remote_cache(app);
-    let _ = update_sync_setting(app, settings_state, false);
-    let local_cleanup_pending = verify_local_stop_and_clear_sentinel_unlocked(app).is_err();
-    StopPreparation {
-        identity,
-        intent_error: None,
-        local_cleanup_pending,
-    }
 }
 
 #[cfg(test)]
@@ -1095,19 +268,19 @@ fn select_clear_previous_binding(
 
 impl QuotaRpcContext {
     async fn for_app(app: &AppContext) -> Result<Self, QuotaRpcError> {
-        let before =
-            commands::load_cloud_config_file(app).map_err(|_| QuotaRpcError::AuthRequired)?;
-        if commands::is_forbidden_supabase_service_role_key(&before.supabase_key) {
+        let before = crate::cloud_session::load_cloud_config_file(app)
+            .map_err(|_| QuotaRpcError::AuthRequired)?;
+        if crate::cloud_session::is_forbidden_supabase_service_role_key(&before.supabase_key) {
             return Err(QuotaRpcError::ServiceRoleRejected);
         }
         if before.session.is_none() {
             return Err(QuotaRpcError::AuthRequired);
         }
-        let (config, lease) = commands::acquire_current_cloud_session(app)
+        let (config, lease) = crate::cloud_session::acquire_current_cloud_session(app)
             .await
             .map_err(|_| QuotaRpcError::Transport)?;
         let session = config.session.ok_or(QuotaRpcError::AuthRequired)?;
-        if commands::is_forbidden_supabase_service_role_key(&config.supabase_key) {
+        if crate::cloud_session::is_forbidden_supabase_service_role_key(&config.supabase_key) {
             return Err(QuotaRpcError::ServiceRoleRejected);
         }
         let client = reqwest::Client::builder()
@@ -1557,29 +730,6 @@ fn parse_delete_response(
     Ok(response)
 }
 
-fn update_sync_setting(
-    app: &AppContext,
-    settings_state: Option<&Arc<Mutex<AppSettings>>>,
-    enabled: bool,
-) -> Result<AppSettings, String> {
-    if let Some(settings_state) = settings_state {
-        let mut guard = settings_state
-            .lock()
-            .map_err(|_| "settings state lock poisoned".to_string())?;
-        return match settings::update_quota_snapshot_sync_enabled(app, enabled) {
-            Ok(current) => {
-                *guard = current.clone();
-                Ok(current)
-            }
-            Err(error) => {
-                guard.quota_snapshot_sync_enabled = false;
-                Err(error)
-            }
-        };
-    }
-    settings::update_quota_snapshot_sync_enabled(app, enabled)
-}
-
 fn enable_sync_setting_if_authorized(
     app: &AppContext,
     settings_state: &Arc<Mutex<AppSettings>>,
@@ -1628,35 +778,6 @@ fn commit_enable_local_state_with_observer(
     .map_err(|_| QuotaRpcError::InvalidResponse)?
 }
 
-fn rollback_enable_fail_closed(app: &AppContext, settings_state: &Arc<Mutex<AppSettings>>) -> bool {
-    with_local_state_lock(app, || {
-        if write_local_stop_store_unlocked(app, true).is_err() {
-            return false;
-        }
-        let binding_failed = clear_binding_checked(app).is_err();
-        let settings_failed = update_sync_setting(app, Some(settings_state), false).is_err();
-        let verified = !binding_failed
-            && !settings_failed
-            && verify_local_stop_and_clear_sentinel_unlocked(app).is_ok();
-        if !verified {
-            let _ = write_local_stop_store_unlocked(app, true);
-        }
-        verified
-    })
-    .unwrap_or(false)
-}
-
-fn rollback_enable_failure(
-    app: &AppContext,
-    settings_state: &Arc<Mutex<AppSettings>>,
-    error: QuotaRpcError,
-) -> ReauthorizationFailure {
-    ReauthorizationFailure {
-        error,
-        rollback_failed: !rollback_enable_fail_closed(app, settings_state),
-    }
-}
-
 #[cfg(test)]
 async fn clear_remote_with_context(
     app: &AppContext,
@@ -1687,30 +808,10 @@ async fn clear_remote_with_context(
     parse_clear_response(value, previous.as_ref())
 }
 
-fn stop_sync_locally_fail_closed(app: &AppContext, reason_code: &str) -> bool {
-    let (claim, preparation) = coordinator().begin_tombstone(reason_code, || {
-        prepare_and_apply_stop(app, None, None, false, Utc::now())
-    });
-    let cleanup_pending = preparation.intent_error.is_some() || preparation.local_cleanup_pending;
-    let _ = coordinator().finish_local_tombstone(
-        app,
-        claim,
-        preparation.identity.as_ref(),
-        cleanup_pending,
-        reason_code,
-        Utc::now(),
-    );
-    cleanup_pending
-}
-
-pub(crate) fn invalidate_session_locally(app: &AppContext) {
-    let _ = stop_sync_locally_fail_closed(app, "quota_sync_auth_required");
-}
-
 pub(crate) async fn prepare_for_sign_out_with_config(
     app: &AppContext,
     settings_state: &Arc<Mutex<AppSettings>>,
-    _captured_config: Option<&commands::CloudConfig>,
+    _captured_config: Option<&crate::cloud_session::CloudConfig>,
 ) -> (Option<String>, bool) {
     let (claim, preparation) = coordinator().begin_tombstone("quota_sync_signed_out", || {
         prepare_and_apply_stop(app, Some(settings_state), None, false, Utc::now())
@@ -1738,12 +839,116 @@ fn provider_authorization_revoked(previous: &AppSettings, current: &AppSettings)
         || (antigravity_provider_enabled(previous) && !antigravity_provider_enabled(current))
 }
 
-fn claude_provider_enabled(settings: &AppSettings) -> bool {
-    settings.quota_claude_statusline_enabled || settings.quota_claude_codexbar_enabled
-}
+/// 清空云端要在「登录没变」的围栏里提交，围栏只有发请求的这一侧才有。
+impl QuotaSyncCoordinator {
+    fn commit_clear_stop(
+        &self,
+        claim: OperationClaim,
+        context: &QuotaRpcContext,
+        app: &AppContext,
+        settings_state: &Arc<Mutex<AppSettings>>,
+        outcome_unknown: bool,
+    ) -> Result<(), QuotaRpcError> {
+        let mut state = self.lock();
+        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
+            return Err(QuotaRpcError::ClearOutcomeUnknown);
+        }
+        context
+            .commit_if_session_current(|| {
+                let preparation = prepare_and_apply_stop(
+                    app,
+                    Some(settings_state),
+                    Some(context.identity.clone()),
+                    false,
+                    Utc::now(),
+                );
+                state.generation = state.generation.wrapping_add(1);
+                state.in_flight = None;
+                state.sync_blocked = true;
+                let incomplete =
+                    preparation.intent_error.is_some() || preparation.local_cleanup_pending;
+                state.last_reason_code = match (incomplete, outcome_unknown) {
+                    (true, true) => Some(
+                        QuotaRpcError::ClearOutcomeUnknownLocalStopIncomplete
+                            .reason_code()
+                            .to_string(),
+                    ),
+                    (true, false) => Some(
+                        QuotaRpcError::ClearLocalStopIncomplete
+                            .reason_code()
+                            .to_string(),
+                    ),
+                    (false, true) => {
+                        Some(QuotaRpcError::ClearOutcomeUnknown.reason_code().to_string())
+                    }
+                    (false, false) => None,
+                };
+                if incomplete {
+                    Err(QuotaRpcError::ClearLocalStopIncomplete)
+                } else {
+                    Ok(())
+                }
+            })
+            .map_err(|error| {
+                if error == QuotaRpcError::Superseded {
+                    QuotaRpcError::ClearOutcomeUnknown
+                } else {
+                    error
+                }
+            })
+    }
 
-fn antigravity_provider_enabled(settings: &AppSettings) -> bool {
-    settings.quota_antigravity_local_enabled
+    fn authorize_clear_dispatch(
+        &self,
+        claim: OperationClaim,
+        context: &QuotaRpcContext,
+        app: &AppContext,
+        settings_state: &Arc<Mutex<AppSettings>>,
+        sent: &AtomicBool,
+    ) -> Result<(), QuotaRpcError> {
+        let mut state = self.lock();
+        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
+            return Err(QuotaRpcError::Superseded);
+        }
+        context.commit_if_session_current(|| {
+            let preparation = with_local_state_lock(app, || {
+                let binding = load_binding_result(app)
+                    .map_err(|_| QuotaRpcError::ClearDispatchStopIncomplete)?;
+                if binding
+                    .as_ref()
+                    .is_some_and(|binding| !binding_matches(binding, &context.identity))
+                {
+                    return Err(QuotaRpcError::Superseded);
+                }
+                Ok(prepare_and_apply_stop_unlocked(
+                    app,
+                    Some(settings_state),
+                    Some(context.identity.clone()),
+                    false,
+                    Utc::now(),
+                    || {},
+                ))
+            });
+            let preparation = match preparation {
+                Ok(Ok(preparation)) => preparation,
+                Ok(Err(QuotaRpcError::Superseded)) => return Err(QuotaRpcError::Superseded),
+                _ => {
+                    state.sync_blocked = true;
+                    return Err(QuotaRpcError::ClearDispatchStopIncomplete);
+                }
+            };
+            // Retain this claim for its receipt, but block every producer before
+            // granting dispatch. A crash now cannot rebind and republish.
+            state.sync_blocked = true;
+            if preparation.intent_error.is_some() || preparation.local_cleanup_pending {
+                return Err(QuotaRpcError::ClearDispatchStopIncomplete);
+            }
+            // This is a dispatch-permission linearization point, not proof of
+            // bytes on the wire. Later cancellation cannot revoke permission.
+            sent.store(true, Ordering::SeqCst);
+            Ok(())
+        })
+    }
 }
 
 /// Provider authorization is local producer state. Revocation never implies
@@ -2184,7 +1389,7 @@ pub(crate) fn get_quota_snapshot_sync_status_impl(app: &AppContext) -> QuotaSync
             reason_code: runtime_reason,
         };
     }
-    let config = match commands::load_cloud_config_file(app) {
+    let config = match crate::cloud_session::load_cloud_config_file(app) {
         Ok(config) => config,
         Err(_) => {
             return QuotaSyncStatus {

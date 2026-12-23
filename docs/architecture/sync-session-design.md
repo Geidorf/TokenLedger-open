@@ -5,7 +5,7 @@
 
 ## 1. 现状
 
-`src-tauri/src/commands/mod.rs` 10,042 行，主体是云端同步管线（约 4,000 行）。
+云端同步管线当时还在 `commands/mod.rs` 里（10,042 行，管线约 4,000 行）；现在在 `cloud_sync/pipeline.rs`。
 文件级拆分已经做过（8 个模块外迁），剩下的部分**再切就是双向依赖**，ADR-ARCH-114 已经论证过。
 
 真正的复杂度集中在 `sync_to_supabase_locked`（约 380 行）这一个函数里，它串起六个阶段：

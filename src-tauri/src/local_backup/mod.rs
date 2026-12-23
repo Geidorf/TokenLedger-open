@@ -512,7 +512,7 @@ pub fn preview(
     bundle: &Bundle,
     digest: String,
 ) -> Result<Preview, String> {
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     let local_providers: BTreeMap<String, ProviderRecord> = gateway
         .list_providers()?
         .into_iter()
@@ -548,7 +548,7 @@ pub fn preview(
         .as_ref()
         .filter(|incoming| !incoming.is_empty())
         .map(|incoming| {
-            let local = crate::commands::price_overrides_for_backup(app);
+            let local = crate::pricing::price_overrides_for_backup(app);
             if merged_overrides(&local, incoming, Conflict::UseBackup) == local {
                 ItemStatus::Same
             } else {
@@ -692,7 +692,7 @@ pub fn snapshot(app: &AppContext, gateway_dir: &Path) -> Result<PathBuf, String>
     private_dir(&root)
         .and_then(|_| private_dir(&dir.join("gateway")))
         .map_err(|error| format!("创建恢复前快照失败：{error}"))?;
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     if db_path.exists() {
         vacuum_into(&db_path, &dir.join("tokenboard.db"))
             .map_err(|error| format!("保存恢复前的账本快照失败：{error}"))?;
@@ -1049,7 +1049,7 @@ pub fn apply(
         snapshot: snapshot(app, gateway.dir())?.to_string_lossy().to_string(),
         ..ApplyResult::default()
     };
-    let db_path = db::get_db_path(app);
+    let db_path = app.db_path();
     if sections.ledger {
         result.ledger_added = restore_ledger(
             &db_path,
@@ -1101,7 +1101,7 @@ pub fn apply(
     }
     if sections.prices {
         if let Some(incoming) = &bundle.price_overrides {
-            result.prices_restored = crate::commands::restore_price_overrides(app, |local| {
+            result.prices_restored = crate::pricing::restore_price_overrides(app, |local| {
                 merged_overrides(local, incoming, conflict)
             })?;
         }

@@ -1642,9 +1642,7 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
 
   // T10.200（root R-60）：桌面端交给前端的云端错误原文，逐字从 Rust 源码里读出来再归类。Rust 改了
   // 措辞、加了新的失败种类而 classifyCloudFailure 没跟上时，这里变红，不会悄悄落进关键词兜底。
-  // 读整个 commands 目录而不是 mod.rs：这个模块正在按域拆分（ADR-ARCH-107），
-  // 清单写死一次就多一次假失败。
-  const rust = readCommandSources();
+  const rust = readBackendSources();
   const rustLiteral = (literal) => {
     assert.ok(rust.includes(`"${literal}"`), `Rust 源码里已找不到这句错误原文，请同步 classifyCloudFailure：${literal}`);
     return literal;
@@ -4192,7 +4190,7 @@ test('background scan defaults to fifteen minutes and prevents sub-minute pollin
 });
 
 test('cold-start scans do not trigger idle cloud sync without local changes', () => {
-  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+  const nativeSource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'background_scheduler.rs'));
   const startupBegin = nativeSource.indexOf('let _ = scan_sync_and_notify(&ctx, &app_handle, false);');
   const startupEnd = nativeSource.indexOf('let now = Instant::now();', startupBegin);
   assert.ok(startupBegin >= 0 && startupEnd > startupBegin, 'scheduler startup block must remain identifiable');
@@ -4202,7 +4200,7 @@ test('cold-start scans do not trigger idle cloud sync without local changes', ()
   assert.match(nativeSource, /first 15-minute retry window/);
   assert.doesNotMatch(startupBlock, /sync_quota_and_notify\(&ctx, &app_handle\);/);
   assert.match(nativeSource, /let mut next_quota_sync = now \+ Duration::from_secs\(5 \* 60\);/);
-  assert.match(nativeSource, /quota_sync::background_sync_is_suppressed\(\)/);
+  assert.match(nativeSource, /quota_sync_state::background_sync_is_suppressed\(\)/);
   assert.match(nativeSource, /get_background_quota_snapshot_sync_status_impl/);
   assert.doesNotMatch(nativeSource, /Err\(error\)[\s\S]*get_quota_snapshot_sync_status_impl\(ctx\)/);
 });
@@ -4210,8 +4208,7 @@ test('cold-start scans do not trigger idle cloud sync without local changes', ()
 test('cloud status and remote quota reads require an explicit user check', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const cloud = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloud.ts'));
-  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
-  const commands = readCommandSources();
+  const commands = readBackendSources();
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
   const cloudSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
@@ -4666,10 +4663,9 @@ test('Antigravity quota is native-first on every desktop and restricts CodexBar 
 });
 
 test('Windows lock-screen refresh uses a fresh setter file and never reports a rejected update as success', () => {
-  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
-  const commands = readCommandSources();
+  const commands = readBackendSources();
   const scheduler = readSource(
-    path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
+    path.join(process.cwd(), 'src-tauri', 'src', 'background_scheduler.rs'));
   const app = [
     readSource(path.join(process.cwd(), 'src', 'App.tsx')),
     readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts')),
@@ -5688,8 +5684,7 @@ test('额度面板说明冷启动空窗，而不是留一片空白', () => {
 test('钥匙串闸门清除失败必须向上暴露，而不是静默吞掉', () => {
   // 原语住在 crate::private_app_data（ADR-ARCH-040 从 quota/mod.rs 搬出）。
   const quota = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'private_app_data.rs'));
-  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
-  const commands = readCommandSources();
+  const commands = readBackendSources();
   // 删除这个标记是「停止再向系统要钥匙串」状态的唯一出口。删除失败却继续往下走，
   // 界面表现就是「点了重试，什么都没发生」，而闸门继续生效。
   assert.match(quota, /pub\(crate\) fn remove_private_app_data_file_checked\(\s*app_data_dir: &Path,\s*file_name: &str,\s*\) -> Result<\(\), String>/);
@@ -6046,8 +6041,9 @@ const ANDROID_MOBILE_DIR = path.join(process.cwd(), 'apps', 'android', 'app', 's
  * 为什么不写死文件清单：这个目录正在按域拆分（`ledger_export`/`maintenance`/`prices`/`cloud_http`…，
  * 见 `docs/architecture/commands-split-plan.md`），清单写死一次就多一次假失败。
  */
-function readCommandSources() {
-  const root = path.join(process.cwd(), 'src-tauri', 'src', 'commands');
+// 读整个后端而不是某个文件：断言守的是「有这句代码」，不是「它住在哪个文件」。
+function readBackendSources() {
+  const root = path.join(process.cwd(), 'src-tauri', 'src');
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const target = path.join(dir, entry.name);
     if (entry.isDirectory()) return walk(target);
@@ -6481,8 +6477,7 @@ test('Android 额度条按剩余量着色，与原型同一套阈值', () => {
 
 test('Claude 接入方式给出完整可粘贴的 statusLine 对象与目标文件路径', () => {
   const quota = readQuotaSectionWithCopy();
-  // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
-  const commands = readCommandSources();
+  const commands = readBackendSources();
 
   // 后端必须能产出带 statusLine 外层与 type 的完整对象，而不只是 "command" 片段。
   assert.match(commands, /fn statusline_settings_block/u);

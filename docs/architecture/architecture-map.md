@@ -14,8 +14,8 @@
                             │ IPC（#[tauri::command]）
 ┌───────────────────────────▼─────────────────────────────────────┐
 │ Rust 后端（src-tauri/src/）                                       │
-│   commands ──> 领域模块（scanner / quota / gateway / stats_query…）│
-│              领域模块 ──> db / settings / app_paths              │
+│   lib（装配）──> commands ──> 领域模块 ──> 共享机制 ──> 基础设施  │
+│   单向，顶层模块之间不许成环（机器判据，ADR-ARCH-563）            │
 └───────────────────────────┬─────────────────────────────────────┘
                             │ 可选同步（RLS + RPC）
 ┌───────────────────────────▼─────────────────────────────────────┐
@@ -101,18 +101,19 @@
 （`gateway/` 31、`local_backup/` 10、`quota/` 6、`widget_window.rs` 5、`quota_sync/` 5、
 `alert_webhook/` 5、`peer_sync/` 4……）。这是**有意的**：命令与它操作的领域状态放在同一个模块里，
 参数校验与 DTO 组装都不必跨模块借用私有字段。**唯一的强制约束是注册**——所有命令必须在
-`commands/mod.rs` 的 `generate_handler!` 里登记，`npm run check:tauri-commands` 双向核对声明与注册。
+`lib.rs` 的 `generate_handler!` 里登记，`npm run check:tauri-commands` 双向核对声明与注册。
 
 > 此前这里写着「`commands/` 是唯一的 IPC 边界」——那是拆分早期的形状，早就不成立了；地图写错会
 > 让接手的人去错的地方找命令。
 
 | 层 | 位置 | 职责 |
 |---|---|---|
-| IPC | `commands/`（声明 + 注册）与各领域模块里的 `#[tauri::command]` | 命令与它操作的领域状态同处一个模块；**注册统一在 `commands/mod.rs`**，由 `check:tauri-commands` 双向核对 |
-| 领域 | `scanner/`（含 `other_tools/` 按工具分文件）、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish.rs`、`budget.rs`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs`、`usage_anomaly.rs`（用量异常：每条规则拿近期桶与上一周期中位数比）、`period_report.rs`（周报/月报的**到期判定**，报表本身由前端用同一份 Stats v2 快照生成）、`project_index.rs`（可选的本机项目维度，默认关闭）、`peer_live.rs`（读取对端网关的实时并发状态，供路由动画与 Android 壁纸） | 各自业务规则，不直接处理 UI |
+| 入口 | `cli/`（命令行）、`mcp/`（给 AI 工具的只读接口）与下一行的 IPC；JSON 都出自 `machine_report.rs` | 只做参数解析与输出 |
+| IPC | `commands/`（声明）与各领域模块里的 `#[tauri::command]` | 命令与它操作的领域状态同处一个模块；**注册统一在 `lib.rs`**；除 `lib.rs` 外谁都不许依赖 `commands`，由 `check:tauri-commands` 双向核对 |
+| 领域 | `scanner/`（含 `other_tools/` 按工具分文件）、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish.rs`、`budget.rs`、`usage/`、`pricing/`、`cloud_session/`、`cloud_stats/`、`cloud_sync/`、`wallpaper_update/`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs`、`usage_anomaly.rs`（用量异常：每条规则拿近期桶与上一周期中位数比）、`period_report.rs`（周报/月报的**到期判定**，报表本身由前端用同一份 Stats v2 快照生成）、`project_index.rs`（可选的本机项目维度，默认关闭）、`peer_live.rs`（读取对端网关的实时并发状态，供路由动画与 Android 壁纸） | 各自业务规则，不直接处理 UI |
 | 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`device_identity.rs`、`query_snapshot.rs`（把一次查询的结果以只读快照落盘，供明细/导出共用） | 存储、路径、身份 |
 | 共享口径 | `ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`stable_hash.rs`（FNV-1a：行 id 与内容指纹）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
-| 共享机制 | `private_app_data.rs`（私有文件：路径安全/有界读取/原子写）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥）、`startup_lock.rs`（打开账本前的启动串行锁，避免升级期间第二次启动直接报数据库被占用）、`cloud_rpc.rs`（云端 RPC 的错误类型、有界读、失败归类）、`alert_throttle.rs`（告警一小时窗口与 `retain`）、`alert_state.rs`（三类提醒共用的去重状态与「一轮评估」骨架）、`alert_delivery.rs`（三类提醒共用的投递：系统通知出口与投递策略，通知失败只记日志、webhook 照常转发）、`app_windows.rs`（窗口标签与「只允许主窗口调用」的唯一判据）、`budget/publish.rs` / `routing_publish.rs`（本机 → 云端的两种小快照发布，各自一份契约）、`peer_wire.rs`（对端网关在磁盘与线上的名字：它是协议，只能有一处拼）、`poisoned_lock.rs`（锁中毒时取里面的数据继续：解毒语义只写一份）、`generation.rs`（延迟动作的世代号：begin 自增并返回、cancel_pending 让已排期的动作失效、owns 比较）、`bounded_http.rs`（带大小上限的 HTTP 响应体读取：先看 Content-Length、再在流式读取里累计，两道检查缺一不可）、`blocking_task.rs`（在阻塞线程池跑同步代码并把 JoinError 映射成调用方给的说法） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040/166/177/179） |
+| 共享机制 | `private_app_data.rs`（私有文件：路径安全/有界读取/原子写）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥）、`startup_lock.rs`（打开账本前的启动串行锁，避免升级期间第二次启动直接报数据库被占用）、`cloud_rpc.rs`（云端 RPC 的错误类型、有界读、失败归类）、`alert_throttle.rs`（告警一小时窗口与 `retain`）、`alert_state.rs`（三类提醒共用的去重状态与「一轮评估」骨架）、`alert_delivery.rs`（三类提醒共用的投递：系统通知出口与投递策略，通知失败只记日志、webhook 照常转发）、`app_windows.rs`（窗口标签与「只允许主窗口调用」的唯一判据）、`budget/publish.rs` / `routing_publish.rs`（本机 → 云端的两种小快照发布，各自一份契约）、`peer_wire.rs`（对端网关在磁盘与线上的名字：它是协议，只能有一处拼）、`poisoned_lock.rs`（锁中毒时取里面的数据继续：解毒语义只写一份）、`generation.rs`（延迟动作的世代号：begin 自增并返回、cancel_pending 让已排期的动作失效、owns 比较）、`bounded_http.rs`（带大小上限的 HTTP 响应体读取：先看 Content-Length、再在流式读取里累计，两道检查缺一不可）、`background_thread.rs`（后台线程让出前台）、`app_events.rs`（发给所有窗口的「某类数据变了」）、`blocking_task.rs`（在阻塞线程池跑同步代码并把 JoinError 映射成调用方给的说法） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040/166/177/179） |
 | 外部目录 | `models_dev.rs`（按需拉取模型价格目录，带缓存与超时；只在用户显式搜索时联网） | 外部事实源，失败不得影响本地统计 |
 | 平台适配 | `autostart/`、`autostart.rs`（登录启动的登记与可回滚设置）、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
 
@@ -138,7 +139,28 @@
 **Tauri 命令不出现在子模块里**：`#[tauri::command]` 生成的 `__cmd__` 宏被 `generate_handler!`
 按 `quota::<command>` 引用，搬进子模块会让宏导入变私有、引用失效（ADR-ARCH-041）。
 
-已知结构债：`commands/mod.rs` 是单文件巨型模块（命令 + 大量内联测试），见 `backlog.md`。
+### 用量、计价与云端：谁依赖谁
+
+```text
+wallpaper_update ─> cloud_stats ─> usage ─> pricing
+                    cloud_sync ──> usage、peer_sync、cloud_stats
+                    以上云端模块 ─> cloud_session ─> quota_sync_state
+                    quota_sync ──> cloud_session、quota_sync_state
+```
+
+| 模块 | 回答的问题 |
+|---|---|
+| `pricing/` | 这条记录值多少钱、价格表现在是什么（内置、用户改价、联网、历史价） |
+| `usage/` | 本机账本怎么读、怎么归并、怎么算成看板 / 明细 / 行为 / 实体；并入的外部用量；导出 |
+| `ledger_scan.rs` | 一次完整扫描：入库、清缓存、更新项目索引、找新模型价；手动刷新、命令行、后台三处共用 |
+| `cloud_session/` | 登录、刷新、退出；需要云端的都从这里拿会话凭据 |
+| `cloud_stats/` | 云端总览 / 明细 / 实体的 RPC，与「本机或云端」的统一入口 |
+| `cloud_sync/` | 把本机账本推上云端、清掉该退役的云端行 |
+| `quota_sync_state/` | 额度同步在本机的状态与协调器；登录失效时要在同一步停掉它，所以在 `cloud_session` 之下 |
+| `quota_sync/` | 额度快照的上传、拉取与显示合并 |
+| `wallpaper_update/` | 取数、渲染、设置桌面与锁屏、清理旧图（画面本身在 `wallpaper/`） |
+| `background_scheduler.rs` | 什么时候做上面这些事；怎么做都在各自模块里 |
+| `tray_status.rs` | 托盘文字跟随今日统计，顺带复查预算与异常 |
 
 ## 5. 跨端契约的所有权
 
@@ -168,7 +190,7 @@
 
 | 契约 | 权威文件 | 实现与消费方 |
 |---|---|---|
-| 本机行为分析 | `docs/contracts/behavior-analysis-local-v1.md` | `commands/mod.rs` 的 `build_local_behavior_analysis`、`BehaviorAnalysisView.tsx` |
+| 本机行为分析 | `docs/contracts/behavior-analysis-local-v1.md` | `usage/behavior.rs` 的 `build_local_behavior_analysis`、`BehaviorAnalysisView.tsx` |
 | 本机网关能力与资源边界 | `docs/contracts/gateway-safety-v1.md` | `src-tauri/src/gateway/`（仅监听 127.0.0.1、凭据只在 Rust 侧、费用不由成功状态推断） |
 | 旧版配置只恢复桥 | `docs/contracts/legacy-codex-restore-v1.md` | `gateway_legacy_inspect` / `gateway_legacy_restore` 两条命令 |
 | 会话元数据 | `docs/contracts/session-analysis-v1.md` | `src-tauri/src/session_analysis/`、`fixtures/session-analysis-v1/` |

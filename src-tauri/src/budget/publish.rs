@@ -8,8 +8,6 @@
 //! "over" levels into local notifications. Turning the switch off deletes this
 //! computer's row; a marker file carries a pending delete across restarts.
 
-use crate::cloud_snapshot::Published;
-use crate::poisoned_lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -20,6 +18,8 @@ use tokio::sync::Notify;
 
 use crate::app_paths::AppContext;
 use crate::budget::{BudgetLevel, BudgetMetric, BudgetPeriod, BudgetSettings, BudgetStatus};
+use crate::cloud_snapshot::Published;
+use crate::poisoned_lock;
 use crate::routing_publish::{call_rpc, hex_prefix, stored_user, RpcError};
 
 /// Fallback cadence; budget checks and settings saves wake the loop sooner.
@@ -509,7 +509,7 @@ impl<I: PublishIo> Publisher<I> {
 /// Runs for the life of the process; a pass is a settings read when the switch is off.
 pub fn start(app: Arc<AppContext>) {
     tauri::async_runtime::spawn(async move {
-        let machine = crate::commands::local_machine_id(&app);
+        let machine = crate::device_identity::local_machine_id(&app);
         let mut publisher = Publisher::new(AppIo { app }, machine)
             .with_legacy(crate::device_identity::legacy_machine_id());
         loop {
