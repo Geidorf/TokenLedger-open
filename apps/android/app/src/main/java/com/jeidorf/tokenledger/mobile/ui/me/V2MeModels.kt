@@ -115,9 +115,6 @@ internal fun v2MeAgo(at: Instant, now: Instant, zone: ZoneId = ZoneId.systemDefa
     }
 }
 
-/** 锁屏动态壁纸入口的三种情况：本 App 还没带壁纸服务、带了但没在用、正在用。 */
-internal enum class V2MeWallpaperState { Unavailable, Available, Active }
-
 /** 小组件行右侧：放了几个就写几个，没放就提示去添加。 */
 internal sealed interface V2MeWidgetValue {
     data class Placed(val count: Int) : V2MeWidgetValue

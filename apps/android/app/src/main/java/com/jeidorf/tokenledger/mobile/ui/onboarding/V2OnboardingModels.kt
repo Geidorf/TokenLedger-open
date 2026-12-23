@@ -2,7 +2,6 @@ package com.jeidorf.tokenledger.mobile.ui.onboarding
 
 import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.StatsData
-import com.jeidorf.tokenledger.mobile.ui.me.V2MeWallpaperState
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.TextLookup
 
@@ -41,7 +40,7 @@ internal data class V2OnboardingFacts(
     val desktopData: Boolean?,
     /** 云端看到的设备数，只用来写说明。 */
     val machineCount: Int,
-    val wallpaper: V2MeWallpaperState,
+    val wallpaper: V2WallpaperState,
     val placedWidgets: Int,
     val canPinWidget: Boolean
 )
@@ -58,7 +57,7 @@ internal fun v2HasDesktopData(stats: StatsData?, filtered: Boolean): Boolean? = 
 
 /** 系统那边的事实：壁纸、已放的小组件、桌面能不能应用内固定。每次回到前台重读。 */
 internal data class V2DeviceFacts(
-    val wallpaper: V2MeWallpaperState = V2MeWallpaperState.Unavailable,
+    val wallpaper: V2WallpaperState = V2WallpaperState.Unavailable,
     val placedWidgets: Int = 0,
     val canPinWidget: Boolean = false
 )
@@ -131,19 +130,19 @@ private fun desktopStep(facts: V2OnboardingFacts, look: TextLookup): V2Onboardin
 private fun wallpaperStep(facts: V2OnboardingFacts, look: TextLookup): V2OnboardingStep {
     val title = look.text(R.string.onboarding_wallpaper_title)
     return when (facts.wallpaper) {
-        V2MeWallpaperState.Unavailable -> V2OnboardingStep(
+        V2WallpaperState.Unavailable -> V2OnboardingStep(
             V2OnboardingStepId.Wallpaper,
             title,
             V2OnboardingStatus.Blocked,
             look.text(R.string.onboarding_wallpaper_unavailable)
         )
-        V2MeWallpaperState.Active -> V2OnboardingStep(
+        V2WallpaperState.Active -> V2OnboardingStep(
             V2OnboardingStepId.Wallpaper,
             title,
             V2OnboardingStatus.Done,
             look.text(R.string.onboarding_wallpaper_done)
         )
-        V2MeWallpaperState.Available -> V2OnboardingStep(
+        V2WallpaperState.Available -> V2OnboardingStep(
             V2OnboardingStepId.Wallpaper,
             title,
             V2OnboardingStatus.Todo,

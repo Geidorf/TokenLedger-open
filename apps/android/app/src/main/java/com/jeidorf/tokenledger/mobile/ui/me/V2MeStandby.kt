@@ -49,6 +49,10 @@ import com.jeidorf.tokenledger.mobile.resolveRenderProfile
 import com.jeidorf.tokenledger.mobile.ui.ambient.V2AmbientModePreviewCard
 import com.jeidorf.tokenledger.mobile.ui.ambient.V2EInkPreviewToggle
 import com.jeidorf.tokenledger.mobile.ui.ambient.ambientCadenceLabel
+import com.jeidorf.tokenledger.mobile.ui.controls.V2ChoiceDialog
+import com.jeidorf.tokenledger.mobile.ui.controls.V2GroupEyebrow
+import com.jeidorf.tokenledger.mobile.ui.controls.V2RowDivider
+import com.jeidorf.tokenledger.mobile.ui.controls.V2RowGroup
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
@@ -84,11 +88,11 @@ internal fun LazyListScope.v2MeStandbyItems(
     item(key = "me-standby-launch", contentType = "action") {
         V2MeStandbyLaunchButton(palette, onOpenLowPowerDisplay)
     }
-    item(key = "me-standby-modes-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_standby_display_modes)) }
+    item(key = "me-standby-modes-label", contentType = "eyebrow") { V2GroupEyebrow(palette, stringResource(R.string.me_standby_display_modes)) }
     item(key = "me-standby-modes", contentType = "group") {
         V2MeStandbyModeGroup(palette, appearance, ambientMode, onAmbientModeChange)
     }
-    item(key = "me-standby-screen-label", contentType = "eyebrow") { V2MeEyebrow(palette, stringResource(R.string.me_standby_screen)) }
+    item(key = "me-standby-screen-label", contentType = "eyebrow") { V2GroupEyebrow(palette, stringResource(R.string.me_standby_screen)) }
     item(key = "me-standby-screen", contentType = "group") {
         V2MeStandbyScreenGroup(palette, appearance, ambientMode, actions)
     }
@@ -168,10 +172,10 @@ private fun V2MeStandbyModeGroup(
     selected: AmbientMode,
     onSelect: (AmbientMode) -> Unit
 ) {
-    V2MeGroup(palette) {
+    V2RowGroup(palette) {
         Column(Modifier.selectableGroup()) {
             AmbientMode.orderedForDisplay().forEachIndexed { index, mode ->
-                if (index > 0) V2MeDivider(palette)
+                if (index > 0) V2RowDivider(palette)
                 val isSelected = mode == selected
                 V2MeRow(
                     palette,
@@ -221,7 +225,7 @@ private fun V2MeStandbyScreenGroup(
     val profile = resolveRenderProfile(mode, appearance)
     val eink = appearance == LedgerAppearance.EInk
     var pickAppearance by rememberSaveable { mutableStateOf(false) }
-    V2MeGroup(palette) {
+    V2RowGroup(palette) {
         V2MeRow(
             palette,
             title = stringResource(R.string.me_appearance),
@@ -234,9 +238,9 @@ private fun V2MeStandbyScreenGroup(
             chevron = true,
             onClick = { pickAppearance = true }
         )
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(palette, title = stringResource(R.string.me_refresh), value = ambientCadenceLabel(profile, LocalContext.current.resources))
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         // 只写全屏真正做的事：反色刷新由硬件识别决定（MainActivity 的 forceEInkRefresh），
         // 不随外观或模式开启，所以这里不按 profile.ghostBusting 许诺消影。
         V2MeRow(
@@ -253,7 +257,7 @@ private fun V2MeStandbyScreenGroup(
                 stringResource(R.string.me_standby_ghost_dynamic_value)
             }
         )
-        V2MeDivider(palette)
+        V2RowDivider(palette)
         V2MeRow(
             palette,
             title = stringResource(R.string.me_standby_awake_title),
@@ -262,7 +266,7 @@ private fun V2MeStandbyScreenGroup(
         )
     }
     if (pickAppearance) {
-        V2MeChoiceDialog(
+        V2ChoiceDialog(
             stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { pickAppearance = false },
             onSelect = { pickAppearance = false; actions.onAppearanceChange(it) }

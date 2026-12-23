@@ -18,19 +18,19 @@ import com.jeidorf.tokenledger.mobile.TokenLedgerTheme
 import com.jeidorf.tokenledger.mobile.ledgerFreshAccountSnapshotFixture
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
-import com.jeidorf.tokenledger.mobile.ui.me.V2MeWallpaperState
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalV2DeviceFactsOverride
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2DeviceFacts
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2LoginIntro
+import com.jeidorf.tokenledger.mobile.ui.onboarding.V2WallpaperState
 
 // 首次启动引导与新账户空状态：已登录、桌面还没同步过任何数据的那一帧。
 // 系统事实（壁纸、小组件）用 LocalV2DeviceFactsOverride 钉死，不读真机状态。
 // 新账户的用量页顶栏不带分享：只有接入说明，没有可分享的统计。
 
 private val FRESH_DEVICE = V2DeviceFacts(
-    wallpaper = V2MeWallpaperState.Available,
+    wallpaper = V2WallpaperState.Available,
     placedWidgets = 0,
     canPinWidget = true
 )
@@ -70,7 +70,7 @@ fun FirstRunGuideLightScreenshot() = FreshAccount(LedgerAppearance.Light, guideV
 fun FirstRunGuideProgressedEInkScreenshot() = FreshAccount(
     LedgerAppearance.EInk,
     guideVisible = true,
-    device = FRESH_DEVICE.copy(wallpaper = V2MeWallpaperState.Active, placedWidgets = 2)
+    device = FRESH_DEVICE.copy(wallpaper = V2WallpaperState.Active, placedWidgets = 2)
 )
 
 @PreviewTest

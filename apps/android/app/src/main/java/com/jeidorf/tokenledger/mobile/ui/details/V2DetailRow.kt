@@ -53,11 +53,11 @@ import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.shortTime
 import com.jeidorf.tokenledger.mobile.shouldStackDashboardHeroValues
 import com.jeidorf.tokenledger.mobile.toolChartSlot
+import com.jeidorf.tokenledger.mobile.ui.controls.V2SourceTile
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
-import com.jeidorf.tokenledger.mobile.ui.sources.V2SourceTile
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 

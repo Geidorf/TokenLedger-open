@@ -1,6 +1,5 @@
-package com.jeidorf.tokenledger.mobile.ui.trend
+package com.jeidorf.tokenledger.mobile
 
-import com.jeidorf.tokenledger.mobile.SmoothCurvePoint
 import kotlin.math.max
 
 internal data class TrendDataBarFractions(

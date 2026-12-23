@@ -72,6 +72,7 @@ import com.jeidorf.tokenledger.mobile.entityKindLabel
 import com.jeidorf.tokenledger.mobile.formatInteger
 import com.jeidorf.tokenledger.mobile.formatSharePercent
 import com.jeidorf.tokenledger.mobile.isLandscapeOrCompactHeight
+import com.jeidorf.tokenledger.mobile.normalizedDataBarFraction
 import com.jeidorf.tokenledger.mobile.ui.adaptive.V2AdaptivePanes
 import com.jeidorf.tokenledger.mobile.ui.adaptive.V2PaneArrangement
 import com.jeidorf.tokenledger.mobile.ui.calendar.V2HeatmapCard
@@ -95,7 +96,6 @@ import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MiniMetric
 import com.jeidorf.tokenledger.mobile.ui.navigation.v2ScrolledUnder
 import com.jeidorf.tokenledger.mobile.ui.quota.V2QuotaStateCard
-import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R

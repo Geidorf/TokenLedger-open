@@ -25,11 +25,11 @@ import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.formatInteger
+import com.jeidorf.tokenledger.mobile.normalizedDataBarFraction
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
-import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import kotlin.math.max
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R

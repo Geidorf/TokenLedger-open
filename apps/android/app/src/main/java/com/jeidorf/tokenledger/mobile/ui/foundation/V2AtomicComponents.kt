@@ -1,6 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
-import com.jeidorf.tokenledger.mobile.ui.quota.v2SeverityColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -729,7 +728,7 @@ internal fun V2StatusBadge(
 
 /**
  * 额度三档的图形色（用户决定 V-Q1）：充足 = `primary`（蓝），偏紧 = `warning`，告急 = `danger`；
- * 墨水屏一律 `text`。只定义到原子层：额度条与圆环由 A4 接入，届时取代 `v2SeverityColor` 的绿色取值。
+ * 墨水屏一律 `text`。只定义到原子层：额度条与圆环由 A4 接入，见 `v2SeverityColor`。
  * 档位词的小字色用 `warningText` / `dangerText`，数字本身不染色（§4.9）。
  */
 internal fun v2QuotaBandColor(colors: LedgerColors, severity: QuotaSeverity): Color = when {

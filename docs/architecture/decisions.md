@@ -546,6 +546,7 @@
 - [ADR-ARCH-562](#adr-arch-562) 删掉重复编译二十个模块的影子测试包，把七处互相回调的小环拆开
 - [ADR-ARCH-563](#adr-arch-563) 把计价、用量、云端会话、云端汇总与云端同步从命令层里分出来，Rust 顶层模块不再成环并由门禁守住
 - [ADR-ARCH-564](#adr-arch-564) 模块公开面判据按真实引用统计，默认导出只留给整块加载，样式类没人用就报
+- [ADR-ARCH-565](#adr-arch-565) 安卓界面子包单向依赖：共用控件进 ui/controls，预览页移出正式包
 
 ---
 
@@ -13374,3 +13375,18 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 - 全部零豁免。这三类存量一次清完。
 
 **同批清理的 Rust 死代码**：去掉约 20 处 `allow(dead_code / unused_imports)`，编译器随即指出真正没人用的：`cache::age_secs`、备份模块里重复的 `ITERATIONS`、非 macOS 的壁纸窗口空实现、`update_wallpaper_impl`（返回的 JSON 唯一调用方直接丢弃）。`literal_search_matches` 是只有测试在用的第二份搜索规则，契约夹具因此从没验证过真正的 SQL；现在夹具直接跑生产 SQL，那份实现删除。锁屏里未启用的面板（W4）仍待产品拍板，没有动。
+---
+
+## ADR-ARCH-565 安卓界面子包单向依赖：共用控件进 ui/controls，预览页移出正式包
+
+**背景**：安卓 `ui/` 按页面分子包，但有 6 对子包互相依赖。起因只有四处：来源身份块 `V2SourceTile` 住在「来源」页，额度、明细都来借；「我的」页的分组行与单选弹窗被首次引导借用，而「我的」又依赖引导；趋势计算 `TrendMath` 住在趋势页，图表画布与根包都要用；只给截图测试用的 `V2ChartQuotaPreview` 放在正式源码里，它引用了几乎每个页面。
+
+**决定**：只搬共用的部分，不重排目录。
+- `V2SourceTile` 进 `ui/controls`；分组行与单选弹窗进 `ui/controls/V2RowGroup.kt`，名字去掉 `Me`。
+- 系统入口（壁纸、小组件）与它的状态进 `ui/onboarding/V2SystemLinks.kt`：引导靠它判断接入进度，「我的」单向依赖引导。
+- `TrendMath.kt` 回到根包，与同类的 `LedgerChartGeometry.kt` 放在一起。
+- `V2ChartQuotaPreview` 移到 `src/debug`，与其它预览夹具一致，正式安装包不再带它。
+
+界面、文案、行为都不变。新增判据 `findAndroidUiPackageCycles`，零豁免。
+
+**没做**：根包与 `ui/foundation`、`coordinator`、`widget` 仍互相依赖，因为主题、模型、会话与 `MainActivity` 同在根包。拆开要动约 500 处引用，收益是目录更清楚而不是行为更可靠，记入任务池，等有安卓实机验收时再做。

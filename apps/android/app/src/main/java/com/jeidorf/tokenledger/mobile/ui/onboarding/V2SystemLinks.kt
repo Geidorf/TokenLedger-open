@@ -1,4 +1,4 @@
-package com.jeidorf.tokenledger.mobile.ui.me
+package com.jeidorf.tokenledger.mobile.ui.onboarding
 
 import android.app.ActivityOptions
 import android.app.PendingIntent
@@ -17,25 +17,28 @@ import com.jeidorf.tokenledger.mobile.widget.TokenLedgerRingWidgetReceiver
 import com.jeidorf.tokenledger.mobile.widget.TokenLedgerWidgetReceiver
 import com.jeidorf.tokenledger.mobile.widget.WidgetConfigureActivity
 
+/** 锁屏动态壁纸入口的三种情况：本 App 还没带壁纸服务、带了但没在用、正在用。 */
+internal enum class V2WallpaperState { Unavailable, Available, Active }
+
 /**
- * 「我的」页通往系统的入口：动态壁纸选择器、小组件固定请求。
+ * 通往系统的入口：动态壁纸选择器、小组件固定请求。
  *
  * 壁纸服务由壁纸线程另行提供；这里不写死它的类名，而是按 [WallpaperService.SERVICE_INTERFACE]
  * 在本包里找。没找到就是还没上线，入口照实显示「准备中」。
  */
-internal object V2MeSystemLinks {
+internal object V2SystemLinks {
     fun liveWallpaperComponent(context: Context): ComponentName? = runCatching {
         val intent = Intent(WallpaperService.SERVICE_INTERFACE).setPackage(context.packageName)
         context.packageManager.queryIntentServices(intent, PackageManager.GET_META_DATA)
             .firstOrNull()?.serviceInfo?.let { ComponentName(it.packageName, it.name) }
     }.getOrNull()
 
-    fun wallpaperState(context: Context): V2MeWallpaperState {
-        val component = liveWallpaperComponent(context) ?: return V2MeWallpaperState.Unavailable
+    fun wallpaperState(context: Context): V2WallpaperState {
+        val component = liveWallpaperComponent(context) ?: return V2WallpaperState.Unavailable
         val active = runCatching {
             WallpaperManager.getInstance(context).wallpaperInfo?.component == component
         }.getOrDefault(false)
-        return if (active) V2MeWallpaperState.Active else V2MeWallpaperState.Available
+        return if (active) V2WallpaperState.Active else V2WallpaperState.Available
     }
 
     /** 打开系统的动态壁纸预览页，直接停在本 App 的壁纸上；系统不支持时退回壁纸列表。 */

@@ -2381,6 +2381,46 @@ export function findRustModuleCycles(root = ROOT, readFile = (file) => fs.readFi
   return drift;
 }
 
+/**
+ * 安卓 `ui/` 下的子包不得互相依赖成环（ADR-ARCH-565）。
+ *
+ * 子包按页面分（`ui/quota`、`ui/sources`、`ui/me`…），两页共用的控件若留在其中一页里，另一页就得
+ * 反过来依赖它，改一页会牵动另一页。共用控件放 `ui/controls`，更小的原子放 `ui/foundation`。
+ */
+export function findAndroidUiPackageCycles(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const base = `${ANDROID_MAIN}/java/com/jeidorf/tokenledger/mobile/ui`;
+  const graph = new Map();
+  const walk = (relative) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, base, relative), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const owner = relative ? `ui/${relative}` : 'ui';
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        walk(relative ? `${relative}/${entry.name}` : entry.name);
+        continue;
+      }
+      if (!entry.name.endsWith('.kt')) continue;
+      const deps = graph.get(owner) ?? new Set();
+      graph.set(owner, deps);
+      const source = readFile(path.join(root, base, relative, entry.name));
+      for (const [, packages] of source.matchAll(/^import com\.jeidorf\.tokenledger\.mobile\.ui\.((?:[a-z]\w*\.)*)/gmu)) {
+        const dep = ['ui', ...packages.split('.').filter(Boolean)].join('/');
+        if (dep !== owner) deps.add(dep);
+      }
+    }
+  };
+  walk('');
+  return graphCycles(graph, (name) => name).map((members) => ({
+    kind: 'android-ui-package-cycle',
+    signature: `android-ui-cycle:${members.join(' -> ')}`,
+    detail: `安卓界面子包互相依赖：${members.join('、')}；共用的控件放进 ui/controls 或 ui/foundation`,
+  }));
+}
+
 export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let source;
   let tests;
@@ -3328,6 +3368,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const unmappedFrontendQuotaReasonDrift = findUnmappedFrontendQuotaReasons(root);
   const commandRegistryDrift = findCommandRegistryDrift(root);
   const rustModuleCycles = findRustModuleCycles(root);
+  const androidUiPackageCycles = findAndroidUiPackageCycles(root);
   const duplicateBackupViewDrift = findDuplicateWireProtocolStructs(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
@@ -3348,6 +3389,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...unmappedFrontendQuotaReasonDrift,
     ...commandRegistryDrift,
     ...rustModuleCycles,
+    ...androidUiPackageCycles,
     ...duplicateBackupViewDrift,
     ...rawErrorTextDrift,
     ...layerViolations.map((violation) => ({

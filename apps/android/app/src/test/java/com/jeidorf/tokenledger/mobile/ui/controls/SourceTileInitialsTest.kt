@@ -1,4 +1,4 @@
-package com.jeidorf.tokenledger.mobile.ui.sources
+package com.jeidorf.tokenledger.mobile.ui.controls
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

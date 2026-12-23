@@ -5,7 +5,6 @@ import com.jeidorf.tokenledger.mobile.DashboardUiError
 import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.Summary
-import com.jeidorf.tokenledger.mobile.ui.me.V2MeWallpaperState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,7 +19,7 @@ class V2OnboardingModelsTest {
         signedIn = true,
         desktopData = false,
         machineCount = 0,
-        wallpaper = V2MeWallpaperState.Available,
+        wallpaper = V2WallpaperState.Available,
         placedWidgets = 0,
         canPinWidget = true
     )
@@ -56,9 +55,9 @@ class V2OnboardingModelsTest {
     fun wallpaperFollowsTheSystemState() {
         assertEquals(
             V2OnboardingStatus.Blocked,
-            step(fresh.copy(wallpaper = V2MeWallpaperState.Unavailable), V2OnboardingStepId.Wallpaper).status
+            step(fresh.copy(wallpaper = V2WallpaperState.Unavailable), V2OnboardingStepId.Wallpaper).status
         )
-        val active = step(fresh.copy(wallpaper = V2MeWallpaperState.Active), V2OnboardingStepId.Wallpaper)
+        val active = step(fresh.copy(wallpaper = V2WallpaperState.Active), V2OnboardingStepId.Wallpaper)
         assertEquals(V2OnboardingStatus.Done, active.status)
         assertNull(active.action)
         // 壁纸只是显示端，桌面还得打开路由同步，说明里要讲清去哪开。
@@ -76,7 +75,7 @@ class V2OnboardingModelsTest {
 
     @Test
     fun allDoneCountsFour() {
-        val done = fresh.copy(desktopData = true, wallpaper = V2MeWallpaperState.Active, placedWidgets = 1)
+        val done = fresh.copy(desktopData = true, wallpaper = V2WallpaperState.Active, placedWidgets = 1)
         assertEquals(4, v2OnboardingSteps(done, onboardingFixtures()).doneCount())
     }
 

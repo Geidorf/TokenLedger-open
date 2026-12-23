@@ -1,4 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.routing
+import com.jeidorf.tokenledger.mobile.ui.controls.sourceTileInitials
 import com.jeidorf.tokenledger.mobile.wallpaper.WallpaperTimeline
 
 import androidx.compose.animation.core.Animatable
@@ -72,7 +73,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.readableOn
-import com.jeidorf.tokenledger.mobile.ui.sources.sourceTileInitials
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import com.jeidorf.tokenledger.mobile.R

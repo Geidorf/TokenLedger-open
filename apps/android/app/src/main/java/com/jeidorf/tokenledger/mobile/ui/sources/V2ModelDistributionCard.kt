@@ -47,6 +47,7 @@ import com.jeidorf.tokenledger.mobile.isKnownCost
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.modelCostDistribution
+import com.jeidorf.tokenledger.mobile.normalizedDataBarFraction
 import com.jeidorf.tokenledger.mobile.safeTokenAdd
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
@@ -54,7 +55,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
-import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max

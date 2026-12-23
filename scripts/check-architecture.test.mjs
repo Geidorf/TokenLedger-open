@@ -51,6 +51,7 @@ import {
   findUnmappedQuotaReasons,
   findUnmappedFrontendQuotaReasons,
   findCommandRegistryDrift,
+  findAndroidUiPackageCycles,
   findRustModuleCycles,
   rustModuleGraph,
   findJudgeWithoutViolationFixture,
@@ -300,6 +301,22 @@ test('Rust 顶层模块成环、领域依赖命令层或根文件都要报；测
 
 test('真实仓库的 Rust 顶层模块没有环，也没有谁依赖命令层', () => {
   assert.deepEqual(findRustModuleCycles(), []);
+});
+
+test('安卓界面子包成环要报，单向依赖不报', () => {
+  const ui = 'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/ui';
+  const pkg = 'com.jeidorf.tokenledger.mobile.ui';
+  const root = fixture({
+    [`${ui}/Screen.kt`]: `import ${pkg}.quota.QuotaCard\n`,
+    [`${ui}/quota/QuotaCard.kt`]: `import ${pkg}.sources.Tile\nimport ${pkg}.controls.Toggle\n`,
+    [`${ui}/sources/Tile.kt`]: `import ${pkg}.quota.QuotaCard\n`,
+    [`${ui}/controls/Toggle.kt`]: `import ${pkg}.foundation.Palette\n`,
+  });
+  assert.deepEqual(
+    findAndroidUiPackageCycles(root).map((entry) => entry.signature),
+    ['android-ui-cycle:ui/quota -> ui/sources'],
+  );
+  assert.deepEqual(findAndroidUiPackageCycles(), []);
 });
 
 test('合理方向（UI 依赖 hooks/utils/i18n、hooks 依赖 utils）不报违规', () => {

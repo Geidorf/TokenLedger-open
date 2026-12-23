@@ -13,8 +13,6 @@ import com.jeidorf.tokenledger.mobile.ui.quota.QUOTA_HISTORY_DEFAULT_EXPANDED
 import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_QUOTA_LIMIT
 import com.jeidorf.tokenledger.mobile.ui.quota.TODAY_SOURCE_LIMIT
 import com.jeidorf.tokenledger.mobile.ui.quota.groupQuotaProviders
-import com.jeidorf.tokenledger.mobile.ui.trend.normalizedDataBarFraction
-import com.jeidorf.tokenledger.mobile.ui.trend.trendDataBarFractions
 import java.text.NumberFormat
 import java.time.Instant
 import java.util.Locale

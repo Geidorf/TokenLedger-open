@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.DashboardErrorKind
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ui.onboarding.V2WallpaperState
 
 class V2MeModelsTest {
     private val now = Instant.parse("2026-09-07T04:00:00Z")
@@ -79,10 +80,10 @@ class V2MeModelsTest {
     fun wallpaperEntryIsHonestBeforeTheServiceShips() {
         // 三种状态各自有独立的 meta/value 资源键；这层只保证「状态枚举能被区分」，
         // 具体措辞在 `values*/strings.xml`（渲染见 `V2MeLabels.kt`）。
-        assertEquals(3, V2MeWallpaperState.entries.size)
+        assertEquals(3, V2WallpaperState.entries.size)
         assertEquals(
-            V2MeWallpaperState.entries.toSet(),
-            setOf(V2MeWallpaperState.Unavailable, V2MeWallpaperState.Available, V2MeWallpaperState.Active)
+            V2WallpaperState.entries.toSet(),
+            setOf(V2WallpaperState.Unavailable, V2WallpaperState.Available, V2WallpaperState.Active)
         )
     }
 
