@@ -36,6 +36,7 @@ use super::policy;
 use super::protocol::{
     self, carries_output, stream_terminal, upstream_stream_error, usage_of, Endpoint, Usage,
 };
+use super::request_log;
 use super::routing::{
     body_session, build_trace, Features, RouteAttempt, RouteDecision, GROUP_PREFIX,
 };
@@ -202,12 +203,7 @@ impl ListenerOwner {
 }
 
 #[cfg(test)]
-pub async fn serve(
-    listener: TcpListener,
-    shared: Arc<Shared>,
-    token: Arc<str>,
-    gate: Arc<AtomicBool>,
-) {
+async fn serve(listener: TcpListener, shared: Arc<Shared>, token: Arc<str>, gate: Arc<AtomicBool>) {
     let listener = Arc::new(ListenerOwner {
         socket: std::sync::Mutex::new(Some(ListenerSocket::Ready(listener))),
     });
@@ -1030,7 +1026,11 @@ async fn route_inner(mut ctx: RequestCtx, shared: &Arc<Shared>, payload: &Value)
         attempts,
         trace,
     };
-    shared.ledger.append_decision(&decision);
+    if let Some(dir) = shared.ledger.dir() {
+        if let Err(error) = request_log::append_decision(dir, &decision) {
+            log::warn!("gateway decision log: {error}");
+        }
+    }
     shared.router.record(decision);
     last.unwrap_or_else(|| error_response(StatusCode::SERVICE_UNAVAILABLE, "路由组没有可用成员。"))
 }

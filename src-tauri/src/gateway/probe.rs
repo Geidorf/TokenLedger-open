@@ -21,8 +21,11 @@ const STORE_FILE: &str = "health-probe-v1.json";
 pub const MIN_INTERVAL_MINS: u32 = 5;
 pub const MAX_INTERVAL_MINS: u32 = 120;
 const DEFAULT_INTERVAL_MINS: u32 = 15;
-use super::health::ERROR_CHARS;
-
+/// 错误文本截断到多少个字符：160。
+///
+/// `health` 与 `probe` 两处的 `clip()` 都用它截断上游错误文本；
+/// 两份实现此前各写一份，漂开时两个面板会截出不同长度的错误（ADR-ARCH-501）。
+pub(super) const ERROR_CHARS: usize = 160;
 /// Probes kept per provider, newest first.
 pub const KEEP: usize = 12;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);

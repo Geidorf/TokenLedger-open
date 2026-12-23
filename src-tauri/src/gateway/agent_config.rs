@@ -11,7 +11,8 @@
 #[path = "agent_config/format.rs"]
 mod format;
 
-pub use format::*;
+pub use format::{array_at, lookup, lookup_str, object_at, toml_child, toml_set};
+use format::{is_env, parse, parse_toml, parse_yaml, render_jsonc, serialize, serialize_env, text};
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1483,7 +1484,7 @@ mod tests {
     #[test]
     fn env_files_are_merged_line_by_line() {
         let text = "# c\nexport A='x y'\nB=1 # n\nB=2\n C = \"q#\" \nbad line\nD=\n";
-        let parsed = parse_env(text);
+        let parsed = format::parse_env(text);
         assert_eq!(parsed["A"], "x y");
         assert_eq!(parsed["B"], "2", "the last duplicate wins");
         assert_eq!(parsed["C"], "q#");

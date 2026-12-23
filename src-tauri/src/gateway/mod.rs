@@ -78,7 +78,7 @@ const MAX_KEY_LENGTH: usize = 4096;
 /// Providers probed at the same time in one round.
 const PROBE_CONCURRENCY: usize = 4;
 
-pub struct Shared {
+struct Shared {
     providers: RwLock<Vec<ProviderRecord>>,
     secrets: Arc<dyn SecretStore>,
     ledger: Ledger,
@@ -118,7 +118,10 @@ pub struct Gateway {
 
 mod model;
 
-pub use model::*;
+pub use model::{
+    AgentApplyInput, CodexApplyInput, GatewayStatus, ProviderView, RoutingFeed, RoutingFeedRequest,
+    SetProviderKeyInput,
+};
 
 impl Gateway {
     pub fn new(dir: &Path, secrets: Arc<dyn SecretStore>, port: u16) -> Self {

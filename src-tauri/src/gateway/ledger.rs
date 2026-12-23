@@ -65,7 +65,6 @@ pub struct LedgerRecord {
 pub struct Ledger {
     path: PathBuf,
     lock: Mutex<()>,
-    decision_lock: Mutex<()>,
 }
 
 impl Ledger {
@@ -73,19 +72,6 @@ impl Ledger {
         Self {
             path: dir.join(LEDGER_FILE),
             lock: Mutex::new(()),
-            decision_lock: Mutex::new(()),
-        }
-    }
-
-    /// Keeps a routing decision next to the diagnostic log so the request log
-    /// can explain it after a restart. Diagnostic only: a failure is logged.
-    pub fn append_decision(&self, decision: &super::RouteDecision) {
-        let _guard = poisoned_lock::lock(&self.decision_lock);
-        let Some(dir) = self.path.parent() else {
-            return;
-        };
-        if let Err(error) = super::request_log::append_decision(dir, decision) {
-            log::warn!("gateway decision log: {error}");
         }
     }
 
