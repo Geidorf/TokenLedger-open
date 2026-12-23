@@ -56,7 +56,7 @@ impl CloudRpcContext {
         })
     }
 
-    pub(super) async fn call(
+    pub(crate) async fn call(
         &self,
         function_name: &'static str,
         payload: &Value,
@@ -147,7 +147,7 @@ impl CloudRpcFailure {
         }
     }
 
-    pub(super) fn is_missing_signature(self) -> bool {
+    pub(crate) fn is_missing_signature(self) -> bool {
         self.kind == CloudRpcFailureKind::MissingSignature
     }
 
