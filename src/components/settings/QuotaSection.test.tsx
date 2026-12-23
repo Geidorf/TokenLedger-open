@@ -270,8 +270,12 @@ describe('quotaOverviewSummary', () => {
       />,
     );
 
+    const setupReads = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'get_claude_quota_setup').length;
+    const before = setupReads();
     fireEvent.click(screen.getByRole('button', { name: '立即读取 Claude 订阅额度' }));
     expect(onAuthorizeClaudeNativeQuota).toHaveBeenCalledTimes(1);
+    // 读取的同时重读接入状态，否则用户仍看到「还没收到首个快照」的旧判断（T10.83）。
+    expect(setupReads()).toBe(before + 1);
     view.rerender(
       <QuotaSection
         appSettings={{ ...DEFAULT_SETTINGS, quota_claude_enabled: true, quota_claude_codexbar_enabled: true }}
@@ -299,6 +303,39 @@ describe('quotaOverviewSummary', () => {
     expect(read).toHaveAttribute('title', '正在读取 Claude 订阅额度');
     expect(read).toHaveTextContent('读取中…');
     expect(read.querySelector('.animate-spin')).toBeTruthy();
+  });
+
+  it('Antigravity 立即读取期间显示动作反馈，不连带 Claude 的读取按钮', () => {
+    const onAuthorizeAntigravityQuota = vi.fn();
+    const section = (settingsBusy: boolean) => (
+      <QuotaSection
+        appSettings={{ ...DEFAULT_SETTINGS, quota_claude_enabled: true, quota_claude_codexbar_enabled: true, quota_antigravity_local_enabled: true }}
+        cloudStatus={cloudStatus}
+        quotaProviders={[claudeProvider(), sourceProvider('google-antigravity-consumer')]}
+        quotaSyncStatus={quotaSyncStatus}
+        busy={busyState(settingsBusy)}
+        onSettingChange={vi.fn()}
+        onClaudeNativeQuotaChange={vi.fn()}
+        onAntigravityLocalQuotaChange={vi.fn()}
+        onAuthorizeClaudeNativeQuota={vi.fn()}
+        onAuthorizeAntigravityQuota={onAuthorizeAntigravityQuota}
+        onQuotaSyncToggle={vi.fn()}
+        onQuotaSyncNow={vi.fn()}
+        onDeleteQuotaProvider={vi.fn()}
+        onClearQuotaSnapshots={vi.fn()}
+        onConfirm={vi.fn(async () => true)}
+        onCustomQuotaChanged={vi.fn()}
+      />
+    );
+    const view = render(section(false));
+    fireEvent.click(screen.getByRole('button', { name: '立即读取 Antigravity 额度' }));
+    expect(onAuthorizeAntigravityQuota).toHaveBeenCalledTimes(1);
+    view.rerender(section(true));
+    const read = screen.getByRole('button', { name: '正在读取 Antigravity 额度' });
+    expect(read).toBeDisabled();
+    expect(read).toHaveAttribute('aria-busy', 'true');
+    expect(read).toHaveTextContent('读取中…');
+    expect(screen.getByRole('button', { name: '立即读取 Claude 订阅额度' })).not.toHaveAttribute('aria-busy');
   });
 
   it('额度权限边界折叠入口按来源提供唯一可访问名称', () => {
@@ -357,6 +394,35 @@ describe('quotaOverviewSummary', () => {
     expect(sync).toHaveAttribute('aria-describedby', 'quota-sync-action-hint');
     expect(sync).toHaveAttribute('title', '同步额度：请先启用跨设备同步');
     expect(screen.getByText('请先启用跨设备同步')).toHaveAttribute('id', 'quota-sync-action-hint');
+  });
+
+  it('额度同步进行中：按钮与状态行都显示忙碌，原因可被读屏读到', () => {
+    render(
+      <QuotaSection
+        appSettings={{ ...DEFAULT_SETTINGS, quota_snapshot_sync_enabled: true }}
+        cloudStatus={cloudStatus}
+        quotaProviders={[]}
+        quotaSyncStatus={{ enabled: true, state: 'syncing' }}
+        busy={busyState()}
+        onSettingChange={vi.fn()}
+        onClaudeNativeQuotaChange={vi.fn()}
+        onAntigravityLocalQuotaChange={vi.fn()}
+        onAuthorizeClaudeNativeQuota={vi.fn()}
+        onAuthorizeAntigravityQuota={vi.fn()}
+        onQuotaSyncToggle={vi.fn()}
+        onQuotaSyncNow={vi.fn()}
+        onDeleteQuotaProvider={vi.fn()}
+        onClearQuotaSnapshots={vi.fn()}
+        onConfirm={vi.fn(async () => true)}
+        onCustomQuotaChanged={vi.fn()}
+      />,
+    );
+    const sync = screen.getByRole('button', { name: '正在同步额度' });
+    expect(sync).toBeDisabled();
+    expect(sync).toHaveTextContent('同步中…');
+    expect(sync).toHaveAccessibleDescription('正在同步额度，请稍候');
+    expect(sync.querySelector('.animate-spin')).toBeTruthy();
+    expect(sync.closest('.settings-row')).toHaveAttribute('aria-busy', 'true');
   });
 
   it('公司额度来源编辑入口按来源提供唯一可访问名称', async () => {
@@ -509,6 +575,53 @@ describe('quotaOverviewSummary', () => {
       resolveToggle([{ ...endpoint, enabled: true }]);
     });
     view.unmount();
+  });
+
+  it.each([
+    ['停用', '停用 研发账号额度', '正在停用 研发账号额度', '处理中…', 'upsert_custom_quota_endpoint'],
+    ['删除', '删除本机配置 研发账号额度', '正在删除本机配置 研发账号额度', '删除中…', 'delete_custom_quota_endpoint'],
+  ])('公司额度来源%s期间显示具体动作反馈', async (_action, idle, busyName, busyText, command) => {
+    const endpoint = {
+      id: 'company-1',
+      providerId: 'company-openapi-company-1',
+      displayName: '研发账号额度',
+      url: 'https://quota.example.com/v1/me/quota',
+      enabled: true,
+      hasApiKey: true,
+      schemaVerified: true,
+    };
+    let settle!: (value: unknown) => void;
+    vi.mocked(invoke).mockImplementation((name) => {
+      if (name === 'list_custom_quota_endpoints') return Promise.resolve([endpoint]) as never;
+      if (name === command) return new Promise((resolve) => { settle = resolve; }) as never;
+      return Promise.resolve([]) as never;
+    });
+    render(
+      <QuotaSection
+        appSettings={DEFAULT_SETTINGS}
+        cloudStatus={cloudStatus}
+        quotaProviders={[]}
+        quotaSyncStatus={quotaSyncStatus}
+        busy={busyState()}
+        onSettingChange={vi.fn()}
+        onClaudeNativeQuotaChange={vi.fn()}
+        onAntigravityLocalQuotaChange={vi.fn()}
+        onAuthorizeClaudeNativeQuota={vi.fn()}
+        onAuthorizeAntigravityQuota={vi.fn()}
+        onQuotaSyncToggle={vi.fn()}
+        onQuotaSyncNow={vi.fn()}
+        onDeleteQuotaProvider={vi.fn()}
+        onClearQuotaSnapshots={vi.fn()}
+        onConfirm={vi.fn(async () => true)}
+        onCustomQuotaChanged={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: idle }));
+    const active = await screen.findByRole('button', { name: busyName });
+    expect(active).toBeDisabled();
+    expect(active).toHaveAttribute('aria-busy', 'true');
+    expect(active).toHaveTextContent(busyText);
+    await act(async () => { settle([]); });
   });
 
   it.each(['成功', '失败', '切换分区'])('公司额度草稿按表单生命周期清除（%s）', async (outcome) => {

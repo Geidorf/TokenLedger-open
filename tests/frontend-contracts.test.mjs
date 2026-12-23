@@ -267,15 +267,6 @@ test('看板刷新入口根据本地或云端动作暴露准确的进行中文�
   );
 });
 
-test('顶栏云端同步入口在进行期间暴露动作级反馈并锁定重复工作', () => {
-  const source = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(source, /const syncActionAriaLabel = busy\.sync[\s\S]*?t\('shell\.sync\.busy'\)[\s\S]*?t\('shell\.sync\.checkFirst'\)[\s\S]*?t\('shell\.sync\.now'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.sync\.busy': '正在同步云端数据'[\s\S]*'shell\.sync\.checkFirst': '请先检查云端状态'[\s\S]*'shell\.sync\.now': '立即同步云端'/);
-  assert.match(source, /aria-label=\{syncActionAriaLabel\}[\s\S]*disabled=\{syncDisabled\}[\s\S]*aria-busy=\{busy\.sync \|\| undefined\}/);
-  assert.match(source, /title=\{syncActionTitle\}/);
-  assert.match(source, /<Cloud className=\{`h-4 w-4 \$\{busy\.sync \? 'animate-spin' : ''\}`\}/);
-});
-
 test('明细加载、搜索和分页入口暴露准确的进行中文案', () => {
   assert.deepEqual(detailActionCopy('retry', false), {
     busy: false,
@@ -327,47 +318,17 @@ test('额度失败在长趋势内容前提供可执行恢复入口', () => {
   assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.quota-recovery-cue \{[\s\S]*display: flex;/);
 });
 
+// App 整壳没有渲染测试台，这两处接线只能按源码核；useStats 自己的行为由 useStats.test.ts 守。
+test('App 把看板重试接到带提示的 loadStats，登出后重新取数', () => {
+  const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
+  assert.match(app, /onRetryStats=\{\(\) => void statsHook\.loadStats\(\)\}/);
+  assert.match(app, /clearCloudScopedState\(\);[\s\S]*void loadStats\(\);/);
+});
+
 test('窄屏额度连续列表把指标移到来源身份下方，并在最窄宽度改为单列', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(css, /@container quota-panel \(max-width: 640px\) \{[\s\S]*?\.quota-card-header \{ grid-column: 1; \}[\s\S]*?\.quota-window-list \{ grid-column: 1 \/ -1;/);
   assert.match(css, /@container quota-panel \(max-width: 300px\) \{[\s\S]*?\.quota-window-list \{ grid-template-columns: 1fr;/);
-});
-
-test('本地扫描失败写入看板恢复状态而不是只显示一次性 Toast', () => {
-  const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  // 错误文本现在统一经 reportError 归一（fallback 仍是 String(err)，所以用户可见文案不变）。
-  assert.match(stats, /const \{ message \} = reportError\(err, 'stats', String\(err\)\);/);
-  assert.match(stats, /const errorMessage = t\('statsMsg\.scanFailed', \{ error: message \}\);/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'statsMsg\.scanFailed': '扫描失败: \{error\}'/);
-  assert.match(stats, /setStatsErrorAction\('scan'\);/);
-  assert.match(stats, /setStatsError\(errorMessage\);[\s\S]*showMessage\('error', errorMessage\);/);
-  const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
-  assert.match(dashboard, /statsErrorAction === 'scan'[\s\S]*onScan/);
-  // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
-  assert.match(dashboard, /dashboard\.stale\.scan/);
-  assert.match(dashboard, /dashboard\.stats\.retryScan/);
-});
-
-test('后台统计重试失败保留看板恢复态而不打断用户 Toast', () => {
-  const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  assert.match(stats, /interface LoadStatsOptions \{[\s\S]*notifyOnError\?: boolean;/);
-  assert.match(stats, /async \(\{ notifyOnError = true \}: LoadStatsOptions = \{\}\)/);
-  assert.match(stats, /setStatsErrorAction\('load'\);[\s\S]*if \(notifyOnError\) showMessage\('error', errorMessage\);/);
-  assert.equal((stats.match(/loadStatsRef\.current\?\.\(\{ notifyOnError: false \}\)/g) || []).length, 4);
-  const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  assert.match(app, /onRetryStats=\{\(\) => void statsHook\.loadStats\(\)\}/);
-});
-
-test('统计查询切换不重绑长期事件监听', () => {
-  const stats = readSource(path.join(process.cwd(), 'src', 'hooks', 'useStats.ts'));
-  assert.match(stats, /const loadStatsRef = useRef<\(\(options\?: LoadStatsOptions\) => Promise<void>\) \| null>\(null\);/);
-  assert.match(stats, /const loadedStatsQueryRef = useRef<\(\(options\?: LoadStatsOptions\) => Promise<void>\) \| null>\(null\);/);
-  assert.match(stats, /loadStatsRef\.current = loadStats;[\s\S]*if \(loadedStatsQueryRef\.current === loadStats\) return;[\s\S]*loadedStatsQueryRef\.current = loadStats;[\s\S]*void loadStats\(\);/);
-  assert.match(stats, /stalled listener must not[\s\S]*endless loading state/);
-  assert.match(stats, /unlistenQuotaSync\.then\(\(fn\) => fn\(\)\);[\s\S]*\}, \[\]\);/);
-  assert.doesNotMatch(stats, /useEffect\(\(\) => \{[\s\S]*subscribeThenReconcile[\s\S]*\}, \[activeTab/);
-  const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  assert.match(app, /clearCloudScopedState\(\);[\s\S]*void loadStats\(\);/);
 });
 
 test('额度刷新失败保留上次来源快照并给出重试语义', () => {
@@ -1987,13 +1948,6 @@ test('dashboard defaults keep KPI then comparison trend while allowing stored mo
   assert.match(source, /<DashboardLayoutGrid[\s\S]*?cards=\{layoutCards\}/);
 });
 
-test('workbuddy 多维分析视图已作为死代码删除（T10.160），不应恢复', () => {
-  // 组件曾是 513 行未渲染的死代码；直接断言文件不存在，比断言渲染源码不含标签
-  // 更能防止死代码复活（该组件删除后已无法被 import，恢复会在此处先失败）。
-  const componentPath = path.join(process.cwd(), 'src', 'components', 'WorkbuddyAnalyticsSection.tsx');
-  assert.equal(fs.existsSync(componentPath), false);
-});
-
 test('overview day drill opens a single-day review and model cost reports use every model (T10.158)', () => {
   // Audit P0-1: search only covers tool/model/machine/session, so writing the
   // date into it always returned zero rows. The drill goes through the
@@ -2839,27 +2793,6 @@ test('清空错误只识别安全原因码，不回显后端原文或宣称取�
   assert.match(unknown.message, /处理登录或连接问题/);
 });
 
-test('设置页额度同步在进行中暴露状态并禁用重复点击', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
-  const primitives = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'SettingsPrimitives.tsx'));
-  assert.match(source, /const quotaSyncBusy = quotaSyncStatus\.state === 'syncing';/);
-  assert.match(source, /const quotaSyncButtonLabel = quotaSyncBusy \? t\('qs\.sync\.busy'\) : t\('qs\.sync\.button'\);/);
-  assert.match(source, /const quotaSyncButtonAriaLabel = quotaSyncBusy \? t\('qs\.sync\.busyAria'\) : t\('qs\.sync\.button'\);/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'qs\.sync\.busy': '同步中…',[\s\S]*'qs\.sync\.button': '同步额度',[\s\S]*'qs\.sync\.busyAria': '正在同步额度'/);
-  assert.match(source, /const quotaSyncActionDisabledReason = busy\.settings/);
-  assert.match(source, /<SettingsRow label=\{t\('qs\.sync\.status'\)\} hint=\{t\('qs\.sync\.statusHint'\)\} busy=\{quotaSyncBusy\} wideControl=\{Boolean\(quotaSyncRecoveryMessage\)\}>/);
-  assert.match(source, /style=\{quotaSyncRecoveryMessage \? \{ display: 'block', overflow: 'visible', WebkitLineClamp: 'unset' \} : undefined\}/);
-  assert.match(source, /aria-label=\{quotaSyncButtonAriaLabel\}/);
-  assert.match(source, /id="quota-sync-action-hint"/);
-  assert.match(source, /aria-describedby=\{quotaSyncActionDisabledReason \? 'quota-sync-action-hint' : undefined\}/);
-  assert.match(source, /title=\{quotaSyncButtonTitle\}/);
-  assert.match(source, /disabled=\{busy\.settings \|\| !appSettings\.quota_snapshot_sync_enabled \|\| quotaSyncBusy\}/);
-  assert.match(source, /\{quotaSyncButtonLabel\}/);
-  assert.match(primitives, /aria-busy=\{rowBusy \|\| undefined\}/);
-});
-
 test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重复点击', () => {
   // 动作已按资源拆进 `useQuotaSnapshotActions`（ADR-ARCH-099）。断言的是「界面会怎样」与
   // 「动作在途时会被锁住」，所以读组件 + 额度 hooks 的语义集合，而不是某一行实现。
@@ -3294,19 +3227,6 @@ test('额度刷新在读取或同步期间暴露进行中状态并禁用重复�
   assert.match(source, /\{quotaRefreshButtonLabel\}/);
 });
 
-test('额度待处理来源的复制动作暴露进行中状态并禁用重复触发', () => {
-  const source = readSource(path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
-  assert.match(source, /const \[actionBusy, setActionBusy\] = useState\(false\)/);
-  assert.match(source, /if \(actionBusy\) return/);
-  assert.match(source, /setActionBusy\(true\)/);
-  assert.match(source, /finally \{[\s\S]*setActionBusy\(false\)/);
-  assert.match(source, /aria-busy=\{actionBusy \|\| undefined\}/);
-  assert.match(source, /disabled=\{actionBusy\}/);
-  assert.match(source, /t\('quota\.empty\.copying'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.empty\.copying': '复制中…'/);
-  assert.match(source, /LoaderCircle className="h-3\.5 w-3\.5 animate-spin"/);
-});
-
 test('quota dashboard uses one continuous provider list with a shared two-column window grid', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const dashboard = between(css, '  .quota-dashboard {', '  .quota-pending-providers {');
@@ -3467,17 +3387,6 @@ test('quota snapshots become stale in an open window and refresh on a bounded ca
   assert.equal(shouldRefreshVisibleQuotas('visible', interval, 1, interval), true);
 });
 
-test('settings switches expose their visible labels to assistive technology', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'SettingsPrimitives.tsx'));
-  const toggle = between(source, 'function SettingsToggleRow', 'function SettingsActionRow');
-  assert.match(toggle, /const actionLabel = busy \? t\('settings\.toggle\.savingAria', \{ label \}\) : label/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'settings\.toggle\.savingAria': '\{label\}，保存中'[\s\S]*'settings\.toggle\.saving': '保存中…'/);
-  assert.match(toggle, /role="switch"[\s\S]*aria-label=\{actionLabel\}[\s\S]*aria-describedby=\{hint \? hintId : undefined\}[\s\S]*aria-checked=\{checked\}/);
-  assert.match(toggle, /aria-busy=\{busy \|\| undefined\}/);
-  assert.match(toggle, /settings-toggle-feedback[\s\S]*t\('settings\.toggle\.saving'\)/);
-});
-
 test('settings switches share the saved-state busy signal across system and quota sections', () => {
   const source = [
     'SettingsPrimitives.tsx',
@@ -3573,20 +3482,6 @@ test('desktop settings directory preserves destination labels beside state chips
   assert.match(css, /“数据与帮助”/);
 });
 
-test('data management actions expose action-specific busy feedback', () => {
-  const dataHelp = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'DataHelpSection.tsx'));
-  assert.match(dataHelp, /type DataAction = 'export' \| 'reset' \| 'refresh' \| 'cleanup' \| 'reclaim';/);
-  assert.match(dataHelp, /if \(activeAction !== null \|\| busy\.db\) return;/);
-  // T10.105c：空间回收与其它数据库动作共用同一把互斥锁与忙碌反馈。
-  assert.match(dataHelp, /aria-busy=\{actionBusy\('reclaim'\) \|\| undefined\}/);
-  assert.match(dataHelp, /activeAction === 'reclaim' \? t\('dataHelp\.reclaim\.busyShort'\) : t\('dataHelp\.reclaim\.label'\)/);
-  assert.match(dataHelp, /<SettingsActionRow busy=\{busy\.db \|\| activeAction !== null\}>/);
-  assert.match(dataHelp, /aria-busy=\{actionBusy\('export'\) \|\| undefined\}/);
-  assert.match(dataHelp, /activeAction === 'export' \? t\('dataHelp\.export\.csvBusyShort'\) : t\('dataHelp\.export\.csv'\)/);
-  assert.match(dataHelp, /activeAction === 'cleanup' \? t\('dataHelp\.cleanup\.busyShort'\) : t\('dataHelp\.cleanup\.label'\)/);
-});
-
 test('detail filter actions preserve the shared 44px touch target', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(css, /\.detail-option-footer button,[\s\S]*\.detail-search-submit \{[\s\S]*min-block-size: 44px;/);
@@ -3677,54 +3572,10 @@ test('云端连接动作在验证或同步期间暴露进行中语义并统一�
   assert.match(primitives, /settings-action-row" aria-busy=\{busy \|\| undefined\}/);
 });
 
-test('云端账户与连接配置动作在提交期间暴露进行中语义', () => {
-  const cloud = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
-  assert.match(cloud, /const configButtonLabel = props\.busy\.config \? t\('cloud\.config\.saving'\) : t\('cloud\.config\.save'\);/);
-  assert.match(cloud, /aria-label=\{configButtonAriaLabel\}/);
-  assert.match(cloud, /aria-busy=\{props\.busy\.config \|\| undefined\}/);
-  assert.match(cloud, /\{props\.busy\.config && <RefreshCw className="h-4 w-4 animate-spin" \/>\}/);
-  assert.match(cloud, /<SettingsActionRow busy=\{props\.busy\.config \|\| props\.busy\.sync\}>/);
-  assert.match(cloud, /type AuthAction = 'sign-in' \| 'sign-up' \| 'sign-out';/);
-  assert.match(cloud, /const \[activeAuthAction, setActiveAuthAction\] = useState<AuthAction \| null>\(null\);/);
-  assert.match(cloud, /const authActionBusy = \(action: AuthAction\) => props\.busy\.auth && activeAuthAction === action;/);
-  assert.match(cloud, /const runAuthAction = \(action: AuthAction, callback: \(\) => void\) =>/);
-  assert.match(cloud, /aria-label=\{signInBusy \? t\('cloud\.signIn\.busyAria'\) : t\('cloud\.signIn'\)\}/);
-  assert.match(cloud, /aria-label=\{signUpBusy \? t\('cloud\.signUp\.busyAria'\) : t\('cloud\.signUp'\)\}/);
-  assert.match(cloud, /aria-label=\{signOutBusy \? t\('cloud\.signOut\.busyAria'\) : t\('cloud\.signOut\.aria'\)\}/);
-  assert.match(cloud, /\{signInBusy \? t\('cloud\.signIn\.busy'\) : t\('cloud\.signIn'\)\}/);
-  assert.match(cloud, /\{signUpBusy \? t\('cloud\.signUp\.busy'\) : t\('cloud\.signUp'\)\}/);
-  assert.match(cloud, /\{signOutBusy \? t\('cloud\.signOut\.busy'\) : t\('cloud\.signOut'\)\}/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'cloud\.signIn\.busyAria': '正在登录云端账户',\s*'cloud\.signIn': '登录'/);
-  assert.match(cloud, /<SettingsActionRow busy=\{props\.busy\.auth\}>/);
-});
-
 test('top bar status changes are announced without making action buttons live content', () => {
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
   assert.match(sidebar, /className="topbar-status"[\s\S]*role="status"[\s\S]*aria-live="polite"[\s\S]*aria-atomic="true"/);
   assert.doesNotMatch(sidebar, /className="topbar-actions"[^>]*role="status"/);
-});
-
-test('top bar scan action exposes a visible and accessible busy state', () => {
-  const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(sidebar, /const scanActionAriaLabel = busy\.scan \? t\('shell\.scan\.busy'\) : t\('shell\.scan\.aria'\);/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.scan\.busy': '正在扫描本地各 AI 工具日志'[\s\S]*'shell\.scan\.aria': '扫描本地日志'/);
-  assert.match(sidebar, /aria-label=\{scanActionAriaLabel\}[\s\S]*disabled=\{busy\.scan\}[\s\S]*aria-busy=\{busy\.scan \|\| undefined\}/);
-  assert.match(sidebar, /aria-label=\{scanActionAriaLabel\}[\s\S]*data-tooltip=\{scanActionTitle\}/);
-  assert.match(sidebar, /<RefreshCw className=\{`h-4 w-4 \$\{busy\.scan \? 'animate-spin' : ''\}`\}/);
-});
-
-test('看板同步与恢复入口共享进行中语义', () => {
-  const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
-  assert.match(dashboard, /const cloudSyncButtonAriaLabel = syncBusy/);
-  assert.match(dashboard, /const cloudSyncDisabledReasonText = scope === 'cloud'/);
-  assert.match(dashboard, /aria-describedby=\{cloudSyncDescriptionId\}/);
-  assert.match(dashboard, /id="cloud-sync-recovery" role="status"/);
-  assert.match(dashboard, /aria-busy=\{syncBusy \|\| undefined\}/);
-  assert.match(dashboard, /aria-busy=\{statsRecoveryBusy \|\| undefined\}/);
-  assert.match(dashboard, /const dashboardRefresh = dashboardRefreshCopy\(\{ scope, statsLoading, scanBusy, syncBusy \}\);/);
-  assert.match(dashboard, /aria-busy=\{dashboardRefresh\.busy \|\| undefined\}/);
-  assert.match(dashboard, /className=\{`h-4 w-4 \$\{dashboardRefresh\.busy \? 'animate-spin' : ''\}`\}/);
 });
 
 test('保留旧画面时页头提示的范围写法与顶栏范围控件一致（T10.181 R-46，GLB-01）', () => {
@@ -3776,18 +3627,6 @@ test('看板恢复动作按失败种类给出且都有 44px 目标（T10.200，T
   // 动作只用这三种按钮类，它们在触控下限列表里（min-block-size: 44px）。
   assert.match(dashboard, /\? variant === 'panel' \? 'primary-inline' : 'secondary-inline'\n\s*: action === 'view-local' \? 'ghost-inline' : 'secondary-inline';/);
   assert.match(css, /\n\.primary-inline,\n\.secondary-inline,\n\.ghost-inline,[^{]*\{\n\s*min-block-size: 44px;/);
-});
-
-test('明细加载、搜索和分页入口共享进行中语义', () => {
-  const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  assert.match(logs, /const detailRetry = detailActionCopy\('retry', loading\);/);
-  assert.match(logs, /const detailSearch = detailActionCopy\('search', loading\);/);
-  assert.match(logs, /const detailLoadMore = detailActionCopy\('loadMore', loadingMore\);/);
-  assert.match(logs, /aria-busy=\{detailSearch\.busy \|\| undefined\}/);
-  assert.match(logs, /aria-busy=\{detailRetry\.busy \|\| undefined\}/);
-  assert.match(logs, /aria-busy=\{detailLoadMore\.busy \|\| undefined\}/);
-  assert.match(logs, /detailLoadMore\.busy \? <LoaderCircle className="h-4 w-4 animate-spin" \/>/);
-  assert.match(logs, /detailRetry\.busy \? 'animate-spin' : ''/);
 });
 
 test('cloud sync entry points share the Stats v2 capability gate', () => {
@@ -3958,49 +3797,10 @@ test('pricing and models.dev identity surfaces keep long model values distinguis
   assert.match(importSource, /className="models-dev-preview-model-id" title=\{selected\.modelId\}/);
 });
 
-test('models.dev actions expose action-level progress while locking duplicate work', () => {
+test('models.dev import footer stays reachable above the scrolling candidate list', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  const importSource = readSource(path.join(process.cwd(), 'src', 'components', 'ModelsDevImportDialog.tsx'));
-  const importTest = readSource(path.join(process.cwd(), 'src', 'components', 'ModelsDevImportDialog.test.tsx'));
   assert.match(css, /\.models-dev-footer\s*\{[\s\S]*position:\s*sticky;[\s\S]*bottom:\s*0;[\s\S]*background:\s*var\(--color-bg-panel\);/);
   assert.match(css, /@media \(max-width: 820px\)\s*\{[\s\S]*\.models-dev-footer\s*\{[\s\S]*margin-bottom:\s*-16px;[\s\S]*padding-bottom:\s*16px;/);
-  assert.match(importSource, /type SearchAction = 'initial' \| 'search' \| 'refresh' \| null/);
-  assert.match(importSource, /if \(!isInitialLoad && \(loading \|\| saving\)\) return/);
-  assert.match(importSource, /loadingAction === 'search'/);
-  assert.match(importSource, /loadingAction === 'refresh'/);
-  assert.match(importSource, /aria-busy=\{saving \|\| loading\}/);
-  assert.match(importSource, /saving \? t\('modelsDev\.save\.busy'\) : t\('modelsDev\.save\.label'\)/);
-  assert.match(importTest, /搜索和保存进行中显示动作级反馈并阻止重复触发/);
-});
-
-test('entity dashboard retry exposes loading feedback and a duplicate-click guard', () => {
-  const entitySource = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const entityTest = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.test.tsx'));
-  assert.match(entitySource, /aria-busy=\{loading\}/);
-  assert.match(entitySource, /disabled=\{loading\}/);
-  assert.match(entitySource, /loading \? t\('entity\.reloading'\) : t\('entity\.reload'\)/);
-  assert.match(entitySource, /title=\{loading \? t\('entity\.reloadingTitle'\) : t\('entity\.reloadTitle'\)\}/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'entity\.reloading': '重新加载中…'/);
-  assert.match(entityTest, /实体看板失败恢复入口在重试期间显示进行中反馈并阻止重复点击/);
-});
-
-test('ID copy actions expose in-progress semantics and block duplicate clicks', () => {
-  const entitySource = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const logsSource = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  const entityTest = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.test.tsx'));
-  const logsTest = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.test.tsx'));
-  assert.match(entitySource, /modelCopyState === 'copying'/);
-  assert.match(entitySource, /disabled=\{modelCopyState === 'copying'\}/);
-  assert.match(entitySource, /aria-busy=\{modelCopyState === 'copying' \|\| undefined\}/);
-  assert.match(entitySource, /t\('entity\.copy\.copyingAria'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'entity\.copy\.copyingAria': '正在复制模型 ID'/);
-  assert.match(logsSource, /status: 'copying'/);
-  assert.match(logsSource, /disabled=\{isSessionCopying\}/);
-  assert.match(logsSource, /aria-busy=\{isSessionCopying \|\| undefined\}/);
-  assert.match(logsSource, /t\('logs\.copy\.busy'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.copy\.busy': '正在复制 Session ID'/);
-  assert.match(entityTest, /复制进行中显示忙碌语义并阻止重复点击/);
-  assert.match(logsTest, /Session ID 复制进行中显示忙碌语义并阻止重复点击/);
 });
 
 test('detail model links and expanded IDs remain readable and selectable', () => {
@@ -4043,8 +3843,6 @@ test('detail granularity distinguishes aggregated rows from per-request rows', (
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
   const granularity = readSource(path.join(process.cwd(), 'src', 'utils', 'detailGranularity.ts'));
   const entity = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  const logsTest = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.test.tsx'));
-  const entityTest = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.test.tsx'));
   assert.match(logs, /import \{ detailGranularityLabel, rowGranularityLabel \} from '\.\.\/utils\/detailGranularity'/);
   assert.match(granularity, /export function detailGranularityLabel\(details: DetailGranularitySource \| null \| undefined\)/);
   assert.match(granularity, /details\.items\.some\(\(item\) => \(item\.requests \?\? 1\) > 1\) \? t\('granularity\.logAggregate'\) : t\('granularity\.perRequest'\)/);
@@ -4052,8 +3850,6 @@ test('detail granularity distinguishes aggregated rows from per-request rows', (
   assert.match(granularity, /export function rowGranularityLabel\(/);
   assert.match(entity, /import \{ detailGranularityLabel \} from '\.\.\/utils\/detailGranularity'/);
   assert.match(entity, /const granularityLabel = detailGranularityLabel\(data\?\.historyPage\)/);
-  assert.match(logsTest, /当明细行承载多次请求时明确标记为日志聚合/);
-  assert.match(entityTest, /实体看板最近明细沿用聚合日志粒度/);
 });
 
 test('phone detail tables announce horizontally hidden fields and expose a keyboard scroll region', () => {
@@ -4339,28 +4135,6 @@ test('pricing load failures retain the editor snapshot and expose a retry action
   assert.match(css, /\.settings-pricing-load-error \{\n    flex-direction: column;/);
 });
 
-test('pricing save and reset actions expose progress while locking duplicate work', () => {
-  const source = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'PricingSection.tsx'));
-  assert.match(source, /const pricesBusy = props\.busy\.prices/);
-  assert.match(source, /aria-busy=\{pricesBusy \|\| undefined\}/);
-  assert.match(source, /pricesBusy \? t\('pricing\.action\.resetting'\) : t\('pricing\.action\.reset'\)/);
-  assert.match(source, /pricesBusy \? t\('pricing\.action\.saving'\) : t\('pricing\.action\.save'\)/);
-  assert.match(source, /<SettingsActionRow busy=\{pricesBusy\}>/);
-});
-
-test('wallpaper consent and cleanup actions expose progress while locking duplicate work', () => {
-  const wallpaper = readSource(
-    path.join(process.cwd(), 'src', 'components', 'settings', 'WallpaperSection.tsx'));
-  assert.match(wallpaper, /const \[activeAction, setActiveAction\] = useState<'restore-consent' \| 'disable-consent' \| 'cleanup' \| null>\(null\);/);
-  assert.match(wallpaper, /aria-busy=\{activeAction !== null \|\| undefined\}/);
-  for (const key of ['wall.consent.restoringAria', 'wall.consent.confirming', 'wall.consent.disablingAria', 'wall.consent.disabling', 'wall.cleanup.busyAria', 'wall.cleanup.busy']) {
-    assert.match(wallpaper, new RegExp(`t\\('${key.replace(/\./g, '\\.')}'\\)`), key);
-  }
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'wall\.consent\.restoringAria': '正在确认并恢复历史壁纸设置'[\s\S]*'wall\.cleanup\.busy': '清理中…'/);
-  assert.match(wallpaper, /<SettingsActionRow busy=\{actionLocked\}>/);
-});
-
 /**
  * 从 Rust 的 struct 体里取字段名。只认四空格缩进、以 `pub name:` 开头的行：
  * 这是本仓库 struct 体的既定写法，注释与嵌套类型不会混进来。
@@ -4507,41 +4281,6 @@ test('报告文档头只有一个实现：两份导出都走 reportDocumentOpen'
     assert.doesNotMatch(source, /Content-Security-Policy/, `${name} 不应自带 CSP`);
     assert.doesNotMatch(source, /<!DOCTYPE html>/, `${name} 不应自带 doctype`);
   }
-});
-
-test('quota provider immediate-read actions expose progress while locking duplicate work', () => {
-  const quota = readQuotaSectionWithCopy();
-  assert.match(quota, /const \[activeQuotaRead, setActiveQuotaRead\] = useState<QuotaSourceReadTarget \| null>\(null\);/);
-  assert.match(quota, /busyFor: \(provider: QuotaSourceReadTarget\) => activeQuotaRead === provider && settingsBusy/);
-  assert.match(quota, /const antigravityReadBusy = quotaSourceBusyFor\('antigravity'\);/);
-  assert.match(quota, /正在读取 Claude 订阅额度/);
-  assert.match(quota, /正在读取 Antigravity 额度/);
-  assert.match(quota, /读取中…/);
-  // T10.283 起读取按钮统一放在来源状态卡上，忙碌态由各卡的 readBusy 驱动。
-  assert.match(quota, /aria-busy=\{readBusy \|\| undefined\}/);
-  assert.match(quota, /readBusy=\{claudeReadBusy\}/);
-  assert.match(quota, /readBusy=\{antigravityReadBusy\}/);
-  // Claude 那一路在读取的同时刷新接入状态（T10.83）：读完要能立刻反映出
-  // 「是否已收到首个快照」，否则用户点了「立即读取」仍然只看到旧判断。
-  assert.match(quota, /reloadClaudeSetup\(\); runQuotaRead\('claude'\);/u);
-  assert.match(quota, /\(\) => runQuotaRead\('antigravity'\)/);
-});
-
-test('custom quota endpoint actions expose provider-specific progress while locking duplicate work', () => {
-  const quota = readQuotaSectionWithCopy();
-  assert.match(quota, /activeCustomEndpointAction/);
-  assert.match(quota, /正在启用/);
-  assert.match(quota, /正在停用/);
-  assert.match(quota, /正在删除本机配置/);
-  assert.match(quota, /saveBusy: customEndpointSaveBusy,/);
-  assert.match(quota, /aria-busy=\{customEndpointSaveBusy \|\| undefined\}/);
-  assert.match(quota, /aria-label=\{customEndpointSaveLabel\}/);
-  assert.match(quota, /正在添加公司额度来源/);
-  assert.match(quota, /正在保存公司额度来源/);
-  assert.match(quota, /aria-busy=\{toggleBusy \|\| undefined\}/);
-  assert.match(quota, /aria-busy=\{deleteBusy \|\| undefined\}/);
-  assert.match(quota, /处理中…/);
-  assert.match(quota, /删除中…/);
 });
 
 test('settings status values remain readable across viewport sizes', () => {

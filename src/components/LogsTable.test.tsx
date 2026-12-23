@@ -301,6 +301,37 @@ describe('LogsTable', () => {
   });
 });
 
+describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
+  const button = (name: string) => screen.getByRole('button', { name });
+  const expectBusy = (name: string, text: string) => {
+    expect(button(name)).toBeDisabled();
+    expect(button(name)).toHaveAttribute('aria-busy', 'true');
+    expect(button(name)).toHaveAttribute('title', name);
+    expect(button(name)).toHaveTextContent(text);
+  };
+
+  it('首次加载失败后重试期间，重试与搜索都显示进行中', () => {
+    const view = render(<LogsTable {...baseProps} details={null} error="读取失败" />);
+    expect(button('重新加载消耗明细')).toBeEnabled();
+    expect(button('重新加载消耗明细')).not.toHaveAttribute('aria-busy');
+    view.rerender(<LogsTable {...baseProps} details={null} error="读取失败" loading />);
+    expectBusy('正在加载消耗明细', '加载中…');
+    expect(button('正在加载消耗明细').querySelector('.animate-spin')).toBeTruthy();
+    expectBusy('正在应用明细搜索', '应用中…');
+  });
+
+  it('加载更多与翻页失败后的重试都显示进行中', () => {
+    const paged = { ...details, hasMore: true, nextCursor: 'next', totalCount: 2 };
+    const view = render(<LogsTable {...baseProps} details={paged} />);
+    expect(button('加载更多消耗明细')).toBeEnabled();
+    view.rerender(<LogsTable {...baseProps} details={paged} loadingMore />);
+    expectBusy('正在加载下一页消耗明细', '正在加载…');
+    expect(button('正在加载下一页消耗明细').querySelector('.animate-spin')).toBeTruthy();
+    view.rerender(<LogsTable {...baseProps} details={paged} error="网络中断" loadingMore />);
+    expectBusy('正在重试加载下一页消耗明细', '加载中…');
+  });
+});
+
 describe('LogsTable tool colours (T10.178 review P1-1)', () => {
   function hexToRgbString(hex: string): string {
     const int = parseInt(hex.slice(1), 16);

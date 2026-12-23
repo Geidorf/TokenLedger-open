@@ -168,6 +168,7 @@ describe('Sidebar（顶栏）', () => {
     const onCheckCloudStatus = vi.fn();
     render(<Sidebar {...baseProps} cloudStatusKnown={false} onCheckCloudStatus={onCheckCloudStatus} activeTab="dashboard" onTabChange={vi.fn()} />);
     expect(screen.getByRole('status')).toHaveTextContent('本地就绪 · 云端状态待检查');
+    expect(screen.getByRole('button', { name: '请先检查云端状态' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '去设置与云端检查云端状态' }));
     expect(onCheckCloudStatus).toHaveBeenCalled();
   });

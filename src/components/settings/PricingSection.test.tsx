@@ -146,6 +146,7 @@ describe('PricingSection', () => {
     expect(resetButton).toBeDisabled();
     expect(resetButton).toHaveAttribute('aria-busy', 'true');
     expect(resetButton).toHaveTextContent('恢复中…');
+    expect(saveButton.closest('.settings-action-row')).toHaveAttribute('aria-busy', 'true');
   });
 
   it('价格表读取失败时保留快照并提供显式重试', () => {

@@ -152,6 +152,7 @@ describe('EntityDashboardModal model ID copy action', () => {
       />,
     );
 
+    expect(screen.getByRole('button', { name: '重新加载' })).toHaveAttribute('title', '重新加载专属看板');
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
     view.rerender(
@@ -170,6 +171,7 @@ describe('EntityDashboardModal model ID copy action', () => {
     );
     expect(screen.getByRole('button', { name: '重新加载中…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '重新加载中…' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: '重新加载中…' })).toHaveAttribute('title', '正在重新加载专属看板');
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
     fireEvent.click(screen.getByRole('button', { name: '重新加载中…' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
