@@ -2,7 +2,7 @@
 
 本文件是**唯一权威清单**：应用往磁盘写了哪些文件、每个文件归哪个模块所有、是不是跨进程敏感。
 新增或删除一个 `const X_FILE: &str = "..."` 必须同步改这里——
-`npm run check:architecture` 的第 8 条判据会比对代码与本节清单，漏改即失败。
+`npm run check:architecture` 会比对代码与本节清单，漏改即失败。
 
 ## 写入规则（所有文件共用）
 
@@ -179,5 +179,5 @@
 解不开**——改别名等于清空那份缓存（会话则等于强制重新登录）。
 
 **一条机器约束**：`Cipher.getInstance` 在安卓 main 源集里只允许出现在 `AesGcmPreferenceCipher.kt`
-与 `SessionStore.kt`（第 22 条判据）。
+与 `SessionStore.kt`（由 `check-architecture` 核对）。
 

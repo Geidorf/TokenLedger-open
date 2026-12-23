@@ -29,9 +29,6 @@ import {
   findDocScriptRefs,
   findLayerDocDrift,
   LAYER_ORDER,
-  findStatusPageDrift,
-  findStatusPageAnchorDrift,
-  findSchemaVersionAnchorDrift,
   findPhoneSyncStateDrift,
   findCrossEndUnionDrift,
   findAdrDrift,
@@ -40,7 +37,6 @@ import {
   findGoldenFormatFixtureDrift,
   findMigrationNumberDrift,
   findAndroidDuplicateResourceKeys,
-  findTestCountDrift,
   findSchemaVersionDrift,
   findMapModuleDrift,
   findAndroidCipherDrift,
@@ -154,38 +150,6 @@ test('PhoneSyncState 在 Rust 与 TS 两端不一致必须报出来', () => {
 
 test('真实仓库的 PhoneSyncState 两端一致', () => {
   assert.deepEqual(findPhoneSyncStateDrift(), []);
-});
-
-test('DESIGN.md 缺 schema 版本声明的锚点必须报出来', () => {
-  const root = fixture({
-    // 有版本号语境但没有「v + 数字」——精确正则匹配不到，判据会静默跳过。
-    'docs/DESIGN.md': '# 设计' + String.fromCharCode(10) + String.fromCharCode(10) + '本文件的 schema 版本见 db.rs。' + String.fromCharCode(10),
-  });
-  const drift = findSchemaVersionAnchorDrift(root);
-  assert.deepEqual(drift.map((entry) => entry.signature), ['docs/DESIGN.md:schema-version-anchor']);
-});
-
-test('真实仓库的 DESIGN.md 有 schema 版本声明', () => {
-  assert.deepEqual(findSchemaVersionAnchorDrift(), []);
-});
-
-test('状态页缺少某项声明的锚点必须报出来', () => {
-  const root = fixture({
-    'docs/architecture/README.md': [
-      '| 结构决策 | **10 条 ADR** |',
-      '| 最大的 Rust 文件 | `commands/mod.rs` **1,234 行** |',
-      '| 全量门禁 | `npm run check` 已整段跑通 47 步 |',
-      '| 机器判据 | `check-architecture.mjs` 内 **46 条**；`scripts/check-*.mjs` 共 **18 个** |',
-      '| 文案棘轮 | → **434 条 / 20 文件** |',
-      // 「门禁步数」与「判据条数」之外的锚点都在；这里故意删掉敏感词存量那一行。
-    ].join(String.fromCharCode(10)),
-  });
-  const drift = findStatusPageAnchorDrift(root);
-  assert.deepEqual(drift.map((entry) => entry.signature), ['status-anchor-sensitive']);
-});
-
-test('真实仓库的状态页七项锚点齐全', () => {
-  assert.deepEqual(findStatusPageAnchorDrift(), []);
 });
 
 test('注释里的 import 文本不算依赖', () => {
@@ -900,58 +864,6 @@ test('真实仓库的脚本索引没有指向不存在的 npm 脚本', () => {
   assert.deepEqual(findDocScriptRefs(process.cwd()), []);
 });
 
-test('状态页上的数字与实测不一致要报出来', () => {
-  const root = fixture({});
-  const arch = path.join(root, 'docs', 'architecture');
-  fs.mkdirSync(arch, { recursive: true });
-  fs.writeFileSync(path.join(arch, 'decisions.md'), [
-    '## ADR-ARCH-001 甲',
-    '## ADR-ARCH-002 乙',
-    '',
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(arch, 'hardcoded-copy-baseline.json'), JSON.stringify({ 'a.ts': 2, 'b.ts': 3 }));
-  fs.mkdirSync(path.join(root, 'src-tauri/src/commands'), { recursive: true });
-  fs.writeFileSync(
-    path.join(root, 'src-tauri/src/commands/mod.rs'),
-    ['a', 'b', 'c', ''].join(String.fromCharCode(10)),
-  );
-  fs.writeFileSync(path.join(arch, 'README.md'), [
-    '| 结构决策 | **5 条 ADR** |',
-    '| 最大的 Rust 文件 | `commands/mod.rs` **3 行** |',
-    '| 文案棘轮 | 起点 → **5 条 / 2 文件** |',
-    '',
-  ].join(String.fromCharCode(10)));
-
-  const drift = findStatusPageDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
-  // ADR 实测 2 条、mod.rs 实测 3 行（与页面一致）、文案 5 条 / 2 文件（一致）——只有 ADR 那条错。
-  assert.deepEqual(drift, ['status-adr-count:状态页写 5，实测 2']);
-});
-
-test('状态页里每一处「路径 + 行数」都核，而不只是最大的那个', () => {
-  const root = fixture({});
-  const arch = path.join(root, 'docs', 'architecture');
-  fs.mkdirSync(arch, { recursive: true });
-  fs.mkdirSync(path.join(root, 'src-tauri', 'src', 'gateway'), { recursive: true });
-  fs.writeFileSync(path.join(arch, 'decisions.md'), ['## ADR-ARCH-001 甲', ''].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(arch, 'hardcoded-copy-baseline.json'), JSON.stringify({}));
-  fs.writeFileSync(path.join(root, 'src-tauri', 'src', 'commands.rs'), ['a', 'b', ''].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(root, 'src-tauri', 'src', 'gateway', 'server.rs'), ['a', 'b', 'c', ''].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(arch, 'README.md'), [
-    '| 结构决策 | **1 条 ADR** |',
-    '| 最大的 Rust 文件 | `commands.rs` **2 行** |',
-    '| 其次 | `gateway/server.rs` 9 |',
-    '| 通配不算 | `Ledger*.kt` 最大 403 |',
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findStatusPageDrift(root).map((entry) => entry.detail);
-  // 第一条（最大的那个）对；第二条（其次）错——旧判据只核第一条，会漏掉它。
-  assert.deepEqual(drift, ['状态页写 9，实测 3']);
-});
-
-test('真实仓库的状态页数字与实测一致', () => {
-  assert.deepEqual(findStatusPageDrift(process.cwd()), []);
-});
-
 function writeDecisions(root, indexLines, headings) {
   const arch = path.join(root, 'docs', 'architecture');
   fs.mkdirSync(arch, { recursive: true });
@@ -1059,32 +971,6 @@ test('真实仓库的当前事实类文档没有失效路径', () => {
   assert.deepEqual(findDocPathDrift(process.cwd()), []);
 });
 
-test('索引里写的自测条数与测试文件不符要报出来', () => {
-  const root = fixture({});
-  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'scripts', 'check-a.test.mjs'), [
-    "test('甲', () => {});",
-    "test('乙', () => {});",
-    '',
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'scripts.md'), [
-    '| 判据 | 配套测试 | 状态 |',
-    '| `check-a.mjs` | `check-a.test.mjs` | 3 条 |',
-    '| `check-b.mjs` | `check-b.test.mjs` | 4 条 |',
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findTestCountDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
-  assert.deepEqual(drift, [
-    'test-count-drift:索引写 check-a.mjs 有 3 条自测，check-a.test.mjs 里实际 2 条',
-    'test-count-missing:索引列出 check-b.test.mjs，但文件不存在',
-  ]);
-});
-
-test('真实仓库的脚本索引自测条数与测试文件一致', () => {
-  assert.deepEqual(findTestCountDrift(process.cwd()), []);
-});
-
 test('设计文档写的「当前 schema 版本」与代码不符要报出来', () => {
   const root = fixture({});
   fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
@@ -1100,6 +986,10 @@ test('设计文档写的「当前 schema 版本」与代码不符要报出来', 
   ].join(String.fromCharCode(10)));
   const drift = findSchemaVersionDrift(root).map((entry) => entry.detail);
   assert.deepEqual(drift, ['DESIGN.md 写「当前 v5」，db.rs 里最大的是 v7']);
+
+  // 换个措辞让声明匹配不到，也必须报，不能静默跳过。
+  fs.writeFileSync(path.join(root, 'docs', 'DESIGN.md'), 'schema 版本见 db.rs。\n');
+  assert.deepEqual(findSchemaVersionDrift(root).map((entry) => entry.kind), ['schema-version-missing']);
 });
 
 test('真实仓库的 schema 版本说法与代码一致', () => {

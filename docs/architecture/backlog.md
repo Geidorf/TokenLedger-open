@@ -279,7 +279,7 @@ AND NOT (
 **要拍板的是**：这 1 个（`detect_scan_agents`）是「为未来功能预留的入口」还是「已被替代但替代物还没接上」。
 按 (S) 的判据「没有替代物 → 保留并问人」，本轮不动。
 
-**已加第 46 条判据** `findCommandRegistryDrift`：三份命令注册表（`generate_handler!` /
+**已加判据** `findCommandRegistryDrift`：三份命令注册表（`generate_handler!` /
 `build.rs` 的 `APP_COMMANDS` / 全仓 devMock case）必须一致。它立刻抓到 2 个缺口
 （`peer_sync_import_providers` 与 `peer_sync_preview` 没有 mock，而 `PeerSyncCard.tsx`
 在生产代码里调它们），已补 mock。
@@ -408,7 +408,7 @@ AND NOT (
 记录过，因为桌面的文案讨论只覆盖 `src/`。
 
 **2026-12-01 更新：产品已拍板「跟随」，第一批已完成。** 走原生 `values-*/strings.xml`，
-先立第 34 条判据（`values/` 与语言限定符目录的 `<string>` 键双向成对，`values-night` 这类覆盖目录排除），
+先立判据（`values/` 与语言限定符目录的 `<string>` 键双向成对，`values-night` 这类覆盖目录排除），
 再迁「设置」（`V2MeSection.kt` 57 条 → 56 条资源）。基线 **1,648 / 125 → 1,585 / 124**。
 
 剩下按 **设置 → 额度 → 看板主屏** 分批，每批把该包的基线调到 0 并跑 `npm run android:check:offline`。
