@@ -478,6 +478,8 @@ export const en: Record<MessageKey, string> = {
   'settingsHook.read.settingsFailed': 'Could not read settings: {error}',
   'settingsHook.read.pricesFailed': 'Could not read the price table: {error}',
   'settingsHook.read.dbFailed': 'Could not read database information: {error}',
+  'settingsHook.read.settingsTimeout': 'no answer after 2 seconds',
+  'settingsHook.save.heldForRetry': 'Could not read the latest settings ({error}). This change is kept but not saved yet. Change any setting or leave this page to retry.',
   'settingsHook.save.settingsFailed': 'Could not save settings: {error}',
   'settingsHook.save.pricesFailed': 'Could not save the price table: {error}',
   'settingsHook.autostart.on': 'Start at login is on',

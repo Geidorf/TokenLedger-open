@@ -27,10 +27,7 @@ export interface UseQuotaProps {
   showMessage: ShowMessage;
   confirm: RequestConfirmation;
   loadSettings: (silent?: boolean) => Promise<boolean | void>;
-  saveAppSettings: (next: AppSettings) => Promise<boolean>;
-  appSettings: AppSettings;
-  setAppSettings: (settings: AppSettings | ((prev: AppSettings) => AppSettings)) => void;
-  clearPendingSettings: () => void;
+  saveSettings: (fields: Partial<AppSettings>) => Promise<boolean>;
   setBusy: Dispatch<SetStateAction<BusyState>>;
 }
 
@@ -38,10 +35,7 @@ export function useQuota({
   showMessage,
   confirm,
   loadSettings,
-  saveAppSettings,
-  appSettings,
-  setAppSettings,
-  clearPendingSettings,
+  saveSettings,
   setBusy,
 }: UseQuotaProps) {
   const [quotaProviders, setQuotaProviders] = useState<QuotaProviderEnvelope[]>([]);
@@ -159,13 +153,11 @@ export function useQuota({
   const changeLocalQuotaReading = useCallback(async (providerId: LocalQuotaProviderId, enabled: boolean) => {
     const { enabledKey, manualRead, fallbackCli } = LOCAL_QUOTA_PROVIDER[providerId];
     if (!manualRead) return;
-    clearPendingSettings();
-    const next = { ...appSettings, [manualRead.settingKey]: enabled };
-    if (!enabled && fallbackCli && manualRead.settingKey === enabledKey) next[fallbackCli.settingKey] = false;
-    setAppSettings(next);
-    const saved = await saveAppSettings(next);
+    const fields: Partial<AppSettings> = { [manualRead.settingKey]: enabled };
+    if (!enabled && fallbackCli && manualRead.settingKey === enabledKey) fields[fallbackCli.settingKey] = false;
+    const saved = await saveSettings(fields);
     if (saved && enabled) await readLocalQuota(providerId);
-  }, [appSettings, clearPendingSettings, readLocalQuota, saveAppSettings, setAppSettings]);
+  }, [readLocalQuota, saveSettings]);
 
   /**
    * 领取一次云端变更：绑定世代 + 变更世代 + 忙碌状态，返回可判「还算不算数」的句柄。

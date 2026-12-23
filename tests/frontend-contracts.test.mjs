@@ -324,7 +324,8 @@ test('额度失败在长趋势内容前提供可执行恢复入口', () => {
 test('App 把看板重试接到带提示的 loadStats，登出后重新取数', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   assert.match(app, /onRetryStats=\{\(\) => void statsHook\.loadStats\(\)\}/);
-  assert.match(app, /clearCloudScopedState\(\);[\s\S]*void loadStats\(\);/);
+  const lifecycle = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloudLifecycle.ts'));
+  assert.match(lifecycle, /resetCloudViews\(\);[\s\S]*void loadStats\(\);/);
 });
 
 test('窄屏额度连续列表把指标移到来源身份下方，并在最窄宽度改为单列', () => {
@@ -352,7 +353,7 @@ test('额度刷新失败保留上次来源快照并给出重试语义', () => {
 });
 
 test('数据库信息失败保留上次快照并明确刷新恢复路径', () => {
-  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useSettings.ts'));
+  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useDataMaintenance.ts'));
   const dataHelp = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'DataHelpSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(settings, /const \[dbInfoError, setDbInfoError\] = useState\(''\);/);
@@ -2819,7 +2820,8 @@ test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重�
 
 test('设置危险操作统一使用可访问的确认对话框而不是原生 confirm', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useSettings.ts'));
+  const settings = ['useSettings.ts', 'usePriceEditor.ts', 'useDataMaintenance.ts', 'useBusyTask.ts']
+    .map((name) => readSource(path.join(process.cwd(), 'src', 'hooks', name))).join('\n');
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const quotaSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'QuotaSection.tsx'));
   const dialog = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
@@ -4013,20 +4015,21 @@ test('cold-start scans do not trigger idle cloud sync without local changes', ()
 
 test('cloud status and remote quota reads require an explicit user check', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
+  const lifecycle = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloudLifecycle.ts'));
   const cloud = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloud.ts'));
   const commands = readBackendSources();
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
   const cloudSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
-  assert.doesNotMatch(app, /\.catch\(\(err\) => showMessage\('error', `读取 Supabase 配置失败: \$\{err\}`\)\);\s*void cloud\.refreshCloudStatus\(\);/);
+  assert.doesNotMatch(lifecycle, /\.catch\(\(err\) => showMessage\('error', `读取 Supabase 配置失败: \$\{err\}`\)\);\s*void cloud\.refreshCloudStatus\(\);/);
   assert.doesNotMatch(app, /cloudStatusLoadRequested/);
-  assert.match(app, /const quotaCloudLoadMode = useRef<'none' \| 'local' \| 'remote'>\('none'\);/);
-  assert.match(app, /const canReadRemote = cloud\.cloudStatusKnown && cloud\.cloudStatus\.authenticated;/);
+  assert.match(lifecycle, /const quotaCloudLoadMode = useRef<'none' \| 'local' \| 'remote'>\('none'\);/);
+  assert.match(lifecycle, /const canReadRemote = cloud\.cloudStatusKnown && cloud\.cloudStatus\.authenticated;/);
   // 允许解构后的写法：T10.75 为了让 react-hooks/exhaustive-deps 能静态核对依赖，
   // 把 quota.loadQuotas 等成员解构成了同值的局部绑定。契约守的是「远端读取必须
   // 落在 canReadRemote 分支内」，不是成员访问的书写形式。
-  assert.match(app, /if \(canReadRemote\) \{[\s\S]*loadQuotas\(true\)[\s\S]*loadQuotaSyncStatus\(\)/);
-  assert.match(app, /else \{[\s\S]*void loadQuotas\(false\);/);
+  assert.match(lifecycle, /if \(canReadRemote\) \{[\s\S]*loadQuotas\(true\)[\s\S]*loadQuotaSyncStatus\(\)/);
+  assert.match(lifecycle, /else \{[\s\S]*void loadQuotas\(false\);/);
   assert.match(app, /onCheckCloudStatus=\{checkCloudStatusAndOpenSettings\}/);
   assert.match(app, /cloudStatusKnown=\{cloud\.cloudStatusKnown\}/);
   assert.match(cloud, /const \[cloudStatusKnown, setCloudStatusKnown\] = useState\(false\);/);
@@ -4128,7 +4131,7 @@ test('pricing settings default to a compact disclosure and reveal errors', () =>
 });
 
 test('pricing load failures retain the editor snapshot and expose a retry action', () => {
-  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'useSettings.ts'));
+  const settings = readSource(path.join(process.cwd(), 'src', 'hooks', 'usePriceEditor.ts'));
   const pricing = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'PricingSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(settings, /const \[pricesLoadError, setPricesLoadError\] = useState\(''\);/);
@@ -5491,7 +5494,7 @@ test('前端 lint 门禁真实生效且拒绝空转的 eslint-disable', () => {
 
 test('明细页筛选变化必须触发重新拉取，且抑制依赖规则时写明理由', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const logsEffect = between(app, 'const cloudDetailsCapable =', "if (activeTab === 'settings' && !settings.pricesDirty)");
+  const logsEffect = between(app, 'const cloudDetailsCapable =', "if (activeTab === 'settings' && !prices.pricesDirty)");
 
   // T10.60 的用户可感知回归：筛选器显示「已选 1 项」，表格纹丝不动。根因是
   // detailFilters 不在依赖数组里。这条断言比 ESLint 更强——该 effect 因为

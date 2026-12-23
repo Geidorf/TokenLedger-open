@@ -4,18 +4,19 @@ import { listen } from '@tauri-apps/api/event';
 import {
   beginRequest,
   classifyCloudFailure,
+  clearCloudStatsSnapshots,
+  invalidateRequest,
   isCurrentRequest,
   isStatsV2Capable,
   isSuccessfulCloudSyncResult,
   normalizeStatsQuery,
-  parseStatsDataContract,
-  queryEchoMatches,
   sameCustomRange,
   sameStatsSnapshot,
   scopeMachineSelection,
   statsSnapshotKey,
 } from '../utils/frontendContracts';
 import { formatLocalDateTime } from '../utils/format';
+import { readStats } from '../utils/readStats';
 import { createVisibleStatsReconciler, subscribeThenReconcile } from '../utils/statsRefreshSubscription';
 import {
   projectActiveTools,
@@ -58,8 +59,6 @@ export interface UseStatsProps {
   loadDbInfo: () => Promise<void>;
   loadQuotaSyncStatus: () => Promise<void>;
   loadSettings: () => Promise<void>;
-  loadPrices: () => Promise<void>;
-  pricesDirty: boolean;
   activeTab: Tab;
   loadDetails: () => Promise<void>;
   setDetailFilters: Dispatch<SetStateAction<DetailFilters>>;
@@ -87,8 +86,6 @@ export function useStats({
   loadDbInfo,
   loadQuotaSyncStatus,
   loadSettings,
-  loadPrices,
-  pricesDirty,
   activeTab,
   loadDetails,
   setDetailFilters,
@@ -157,31 +154,18 @@ export function useStats({
     setStatsErrorAction(null);
     try {
       const scopedMachine = scopeMachineSelection(dataScope, deviceFilter);
-      const canonicalQuery = normalizeStatsQuery({
+      const query = normalizeStatsQuery({
         range,
         start: bounds?.start,
         end: bounds?.end,
         timezone: currentTimezone(),
         machines: scopedMachine.machines,
       });
-      const response = await invoke<unknown>('get_cached_stats', {
-        scope: dataScope,
-        range,
-        start: canonicalQuery.start ?? null,
-        end: canonicalQuery.end ?? null,
-        deviceFilter: scopedMachine.deviceFilter,
-        timezone: canonicalQuery.timezone,
-        machines: canonicalQuery.machines,
-        tools: canonicalQuery.tools,
-        models: canonicalQuery.models,
-        search: canonicalQuery.search,
-        tokenMode: canonicalQuery.tokenMode,
-      });
-      const res = parseStatsDataContract(response);
+      const res = await readStats(
+        { scope: dataScope, query, deviceFilter: scopedMachine.deviceFilter },
+        { check: 'ifPresent', mismatch: t('statsMsg.mismatch') },
+      );
       if (!isCurrentRequest(statsRequestId, requestId)) return;
-      if (res.meta?.query && !queryEchoMatches(res.meta.query, canonicalQuery)) {
-        throw new Error(t('statsMsg.mismatch'));
-      }
       setStats((previous) => (sameStatsSnapshot(previous, res) ? previous : res));
       if (statsKey) lastTrustedStats.current.set(statsKey, res);
       if (dataScope === 'cloud' && isStatsV2Capable(res)) {
@@ -435,6 +419,25 @@ export function useStats({
     snapshotKeyFor,
   ]);
 
+  /** 作废在途读取，已显示的统计不动。 */
+  const invalidateStatsReads = useCallback(() => invalidateRequest(statsRequestId), []);
+
+  /** 云端身份变了：作废在途读取，清掉显示中的统计与云端快照；本机快照留着。 */
+  const resetStats = useCallback(() => {
+    invalidateStatsReads();
+    clearCloudStatsSnapshots(lastTrustedStats.current);
+    setStats(null);
+    setDeviceList([]);
+    setStatsError('');
+    setStatsErrorAction(null);
+  }, [invalidateStatsReads]);
+
+  /** 退出登录后回到本机口径；数据由查询身份变化触发重读。 */
+  const returnToLocalScope = useCallback(() => {
+    setDataScope('local');
+    setDeviceFilter('all_cloud');
+  }, []);
+
   // Focus & visibility reconciler
   useEffect(() => {
     const visibleReconciler = createVisibleStatsReconciler(
@@ -506,35 +509,22 @@ export function useStats({
       Promise.resolve().then(() => loadQuotaSyncStatusRef.current()),
     ]);
   }), []);
-  useNativeEvents(() => listen('prices-updated', () => {
-    if (pricesDirty) {
-      showMessage('info', t('statsMsg.newPrices'));
-      return;
-    }
-    loadPrices();
-  }), [loadPrices, pricesDirty, showMessage]);
 
   return {
     stats,
-    setStats,
     statsLoading: statsLoading || statsQueryPending,
     statsError,
     statsErrorAction,
-    setStatsError,
-    setStatsErrorAction,
-    statsRequestId,
     range,
     customRange,
     dataScope,
-    setDataScope,
     deviceFilter,
-    setDeviceFilter,
     deviceList,
-    setDeviceList,
     refreshCompletedAt,
-    lastTrustedStats,
-    snapshotKeyFor,
     loadStats,
+    invalidateStatsReads,
+    resetStats,
+    returnToLocalScope,
     activeTools,
     allModels,
     topModels,

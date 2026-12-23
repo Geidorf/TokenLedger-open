@@ -8,12 +8,12 @@ import {
   invalidateRequest,
   isCurrentRequest,
   normalizeStatsQuery,
-  parseStatsDataContract,
   isStatsV2Capable,
   validateCloudConnectionConfig,
   validateCloudCredentials,
 } from '../utils/frontendContracts';
 import { BusyState, CloudConfig, CloudStatus, ShowMessage } from '../types';
+import { readStats } from '../utils/readStats';
 import { t } from '../i18n';
 
 const INITIAL_CLOUD: CloudStatus = { configured: false, authenticated: false, email: '', userId: '' };
@@ -138,7 +138,11 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
     });
   }, []);
 
-  const observedCloudBinding = useRef<{ identity: string | null; publicKey: string } | undefined>(undefined);
+  /** 退出登录：这个账户的能力验证与首次同步进度作废（连同本机记住的那份）。 */
+  const forgetCloudSetup = useCallback(() => setCloudSetup({
+    capabilityVerified: false, firstSyncCompleted: false, validating: false, lastError: '',
+  }), [setCloudSetup]);
+
   const cloudRequestId = useRef(0);
   const authRequestId = useRef(0);
   const releaseAuthBusy = useRef<(() => void) | null>(null);
@@ -331,20 +335,9 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
         range: 'today',
         timezone: currentTimezone(),
       });
-      const response = await invoke<unknown>('get_cached_stats', {
-        scope: 'cloud',
-        range: 'today',
-        deviceFilter: 'all_cloud',
-        timezone: query.timezone,
-        machines: query.machines,
-        tools: query.tools,
-        models: query.models,
-        search: query.search,
-        tokenMode: query.tokenMode,
-      });
+      const stats = await readStats({ scope: 'cloud', query }, 'ignore');
       if (!isCurrentRequest(cloudRequestId, requestId)) return;
-      const parsed = parseStatsDataContract(response);
-      if (!isStatsV2Capable(parsed)) throw new Error(t('cloudMsg.v2Missing'));
+      if (!isStatsV2Capable(stats)) throw new Error(t('cloudMsg.v2Missing'));
       setCloudSetup((previous) => ({
         ...previous,
         capabilityVerified: true,
@@ -384,7 +377,7 @@ export function useCloud({ showMessage, onClearCloudScopedState, currentTimezone
     setCloudAuthError,
     cloudSetup,
     setCloudSetup,
-    observedCloudBinding,
+    forgetCloudSetup,
     cloudIdentity,
     clearAuthPassword,
     invalidateCloudRequests,

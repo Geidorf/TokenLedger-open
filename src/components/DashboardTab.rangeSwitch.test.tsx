@@ -191,8 +191,6 @@ const HOOK_PROPS: UseStatsProps = {
   loadDbInfo: vi.fn(async () => {}),
   loadQuotaSyncStatus: vi.fn(async () => {}),
   loadSettings: vi.fn(async () => {}),
-  loadPrices: vi.fn(async () => {}),
-  pricesDirty: false,
   activeTab: 'dashboard',
   loadDetails: vi.fn(async () => {}),
   setDetailFilters: vi.fn(),

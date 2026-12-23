@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AppSettings, StatsData } from '../types';
-import { parseStatsDataContract } from '../utils/contracts/statsQuery';
-import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
+import { beginRequest, invalidateRequest, isCurrentRequest, normalizeStatsQuery } from '../utils/contracts/statsQuery';
+import { readStats } from '../utils/readStats';
 import {
   DEFAULT_WIDGET_CONFIG,
   resolveWidgetTheme,
@@ -107,19 +107,8 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
           .then((response) => ({ failed: false as const, response }))
           .catch(() => ({ failed: true as const, response: null as unknown }))
         : null;
-      const statsResponse = await invoke<unknown>('get_cached_stats', {
-        scope: 'local',
-        range: nextRange,
-        deviceFilter: 'all_cloud',
-        timezone,
-        machines: [],
-        tools: [],
-        models: [],
-        search: null,
-        tokenMode: 'effective',
-      });
+      const stats = await readStats({ scope: 'local', query: normalizeStatsQuery({ range: nextRange, timezone }) }, 'ignore');
       if (!isCurrentRequest(generation, current)) return;
-      const stats = parseStatsDataContract(statsResponse);
       const loadedAt = new Date();
       lastLoadedAt.current = loadedAt.getTime();
       setSnapshot({ stats, range: nextRange, quota: null, loadedAt });

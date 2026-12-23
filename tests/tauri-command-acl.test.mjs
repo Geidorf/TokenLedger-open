@@ -216,7 +216,10 @@ test('content samples can only be configured, read or deleted by the main window
 });
 
 function frontendInvocations(file) {
-  return [...read(file).matchAll(/\binvoke(?:<[^;]*?>)?\s*\(\s*['"]([a-z][a-z0-9_]*)['"]/g)].map((match) => match[1]);
+  const source = read(file);
+  const commands = [...source.matchAll(/\binvoke(?:<[^;]*?>)?\s*\(\s*['"]([a-z][a-z0-9_]*)['"]/g)].map((match) => match[1]);
+  // 统计读取统一走 `utils/readStats`，命令名写在那边。
+  return /\breadStats\(/.test(source) ? [...commands, 'get_cached_stats'] : commands;
 }
 
 test('restricted grants cover actual widget and wallpaper callers and actual native labels', () => {

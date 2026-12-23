@@ -131,6 +131,17 @@ export function useEntityDashboard({
       });
   }, [currentTimezone, customRange, dataScope, entityRetryNonce, entitySelection, range]);
 
+  /** 作废在途读取，已显示的看板不动。 */
+  const invalidateEntity = useCallback(() => invalidateRequest(entityRequestId), []);
+
+  /** 云端身份变了：关掉实体看板并清掉它的数据。 */
+  const resetEntity = useCallback(() => {
+    invalidateEntity();
+    setEntitySelection(null);
+    setEntityDashboard(null);
+    setEntityError(null);
+  }, [invalidateEntity]);
+
   const openEntity = useCallback((kind: EntityKind, name: string, tool?: string, machine?: string) => {
     const cloudEntitySupported = hasCloudCapability(stats, 'entityDashboard');
     if (dataScope === 'cloud' && !cloudEntitySupported) {
@@ -209,13 +220,11 @@ export function useEntityDashboard({
     entitySelection,
     setEntitySelection,
     entityDashboard,
-    setEntityDashboard,
     entityLoading,
     entityError,
-    setEntityError,
-    entityRetryNonce,
     setEntityRetryNonce,
-    entityRequestId,
+    invalidateEntity,
+    resetEntity,
     openEntity,
     openToolEntity,
     openModelEntity,

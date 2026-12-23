@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { DEFAULT_SETTINGS, type AppSettings, type BusyState, type QuotaProviderEnvelope } from '../types';
+import { type AppSettings, type BusyState, type QuotaProviderEnvelope } from '../types';
 import { useQuota } from './useQuota';
 import { useSettings } from './useSettings';
 
@@ -56,10 +56,7 @@ const hookProps = {
   showMessage: vi.fn(),
   confirm: vi.fn(async () => false),
   loadSettings: vi.fn(async () => {}),
-  saveAppSettings: vi.fn(async () => true),
-  appSettings: {} as AppSettings,
-  setAppSettings: vi.fn(),
-  clearPendingSettings: vi.fn(),
+  saveSettings: vi.fn(async () => true),
   setBusy: vi.fn(),
 };
 
@@ -73,7 +70,6 @@ function renderQuotaWithSettings(confirm = vi.fn(async () => true)) {
   const settingsProps = {
     showMessage,
     confirm,
-    loadStats: vi.fn(async () => {}),
     loadQuotas: vi.fn(async () => {}),
     loadQuotaSyncStatus: vi.fn(async () => {}),
     cloudStatus: { configured: false, authenticated: false, email: '', userId: '' },
@@ -766,34 +762,34 @@ describe('内置来源的手动读取', () => {
     invokeMock.mockResolvedValue([]);
   });
 
-  function renderWith(appSettings: AppSettings) {
-    const saveAppSettings = vi.fn(async (_next: AppSettings) => true);
+  function renderQuota() {
+    const saveSettings = vi.fn(async (_fields: Partial<AppSettings>) => true);
     const showMessage = vi.fn();
-    const { result } = renderHook(() => useQuota({ ...hookProps, appSettings, saveAppSettings, showMessage }));
-    return { result, saveAppSettings, showMessage };
+    const { result } = renderHook(() => useQuota({ ...hookProps, saveSettings, showMessage }));
+    return { result, saveSettings, showMessage };
   }
 
   it.each([
     ['anthropic-claude-consumer', 'quota_claude_codexbar_enabled', 'authorize_claude_native_quota'],
     ['google-antigravity-consumer', 'quota_antigravity_local_enabled', 'authorize_antigravity_quota'],
   ] as const)('%s 打开读取开关并保存成功后立即读一次', async (providerId, settingKey, command) => {
-    const { result, saveAppSettings } = renderWith(DEFAULT_SETTINGS);
+    const { result, saveSettings } = renderQuota();
     await act(() => result.current.changeLocalQuotaReading(providerId, true));
-    expect(saveAppSettings).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, [settingKey]: true });
+    expect(saveSettings).toHaveBeenCalledWith({ [settingKey]: true });
     expect(invokeMock.mock.calls.filter(([name]) => name === command)).toHaveLength(1);
   });
 
   it('关掉 Antigravity 时一并关掉它的兜底，且不再读取', async () => {
-    const { result, saveAppSettings } = renderWith({
-      ...DEFAULT_SETTINGS, quota_antigravity_local_enabled: true, quota_antigravity_codexbar_enabled: true,
-    });
+    const { result, saveSettings } = renderQuota();
     await act(() => result.current.changeLocalQuotaReading('google-antigravity-consumer', false));
-    expect(saveAppSettings).toHaveBeenCalledWith(DEFAULT_SETTINGS);
+    expect(saveSettings).toHaveBeenCalledWith({
+      quota_antigravity_local_enabled: false, quota_antigravity_codexbar_enabled: false,
+    });
     expect(invokeMock).not.toHaveBeenCalledWith('authorize_antigravity_quota');
   });
 
   it('读取失败的提示用来源短名', async () => {
-    const { result, showMessage } = renderWith(DEFAULT_SETTINGS);
+    const { result, showMessage } = renderQuota();
     invokeMock.mockImplementation(async (name: string) => {
       if (name === 'authorize_claude_native_quota') throw new Error('超时');
       return [];
