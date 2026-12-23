@@ -2,7 +2,7 @@
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/DailyQuote.kt": 25,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/DashboardCache.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/DashboardUiState.kt": 1,
-  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerFormatting.kt": 6,
+  "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/LedgerFormatting.kt": 5,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaCache.kt": 1,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/QuotaLabels.kt": 17,
   "apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/SessionAuthority.kt": 1,

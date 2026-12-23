@@ -43,9 +43,6 @@ internal fun costMaskActionLabel(masked: Boolean, look: TextLookup): String = lo
  */
 internal const val VALUE_UNAVAILABLE = "不可得"
 
-/** 费用不可得时读屏念全称（T10.154 §4.1 末行）。 */
-internal const val COST_UNAVAILABLE_SPOKEN = "预估费用不可得"
-
 /** 差值与变化率的负号统一用 U+2212，与桌面 `formatSignedUsd`、`formatChangePercent` 相同。 */
 internal const val MINUS_SIGN = "−"
 

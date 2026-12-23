@@ -33,10 +33,8 @@ import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LocalSetDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LocalToggleCostMask
-import com.jeidorf.tokenledger.mobile.ModelStat
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
-import com.jeidorf.tokenledger.mobile.ToolStat
 import com.jeidorf.tokenledger.mobile.costMaskActionLabel
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.formatInteger
@@ -56,15 +54,6 @@ import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
-
-internal data class V2SourceAnalysisPreparedData(
-    val tools: List<ToolStat>,
-    val models: List<ModelStat>,
-    val visibleTools: List<ToolStat>,
-    val toolMaximum: Long,
-    val displayedTokens: Long,
-    val toolDonutValues: List<Long>
-)
 
 @Composable
 internal fun V2SourceAnalysis(

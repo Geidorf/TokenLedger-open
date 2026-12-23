@@ -109,8 +109,6 @@ internal enum class ReportMetricMode(val storedValue: String) {
     }
 }
 
-internal typealias MetricDisplayMode = ReportMetricMode
-
 internal data class TrendTableRow(val current: ComparisonSeriesPoint?, val previous: ComparisonSeriesPoint?) {
     val bucket: String get() = current?.bucket ?: previous?.bucket.orEmpty()
 }
