@@ -12,49 +12,13 @@
 
 use chrono::{DateTime, Utc};
 
-use super::balance;
-use super::claude::{claude_error, claude_fallback_cli_error, claude_native_error_code};
 use super::codex_app_server::AppServerObservation;
 use super::codex_sessions::{valid_codex_reset_time, NormalizedEvent, NormalizedWindow};
-use super::local_providers::local_provider;
 use super::types::{
     QuotaAction, QuotaActionKind, QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope,
     QuotaSource, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
 };
 use super::{format_timestamp, CLAUDE_PROVIDER_ID, CODEX_PROVIDER_ID, STALE_AFTER_SECONDS};
-
-pub(super) fn stale_from_last_good(
-    last_good: &QuotaProviderEnvelope,
-    reason_code: &str,
-    fetched_at: DateTime<Utc>,
-) -> QuotaProviderEnvelope {
-    let mut envelope = last_good.clone();
-    let fetched_at = format_timestamp(fetched_at);
-    envelope.status = QuotaStatus::Stale;
-    envelope.reason_code = Some(reason_code.to_string());
-    envelope.action = match local_provider(&envelope.provider_id) {
-        Some(provider) => (provider.stale_action)(reason_code),
-        None if balance::is_balance_provider_id(&envelope.provider_id) => None,
-        None => codex_error(reason_code).action,
-    };
-    for window in &mut envelope.windows {
-        window.status = QuotaWindowStatus::Stale;
-        window.fetched_at.clone_from(&fetched_at);
-        window.reason_code = Some(reason_code.to_string());
-    }
-    envelope
-}
-
-/// Claude 的三种读取方式各有自己的设置入口，按原因码前缀区分。
-pub(super) fn claude_stale_action(reason_code: &str) -> Option<QuotaAction> {
-    if reason_code.starts_with("claude_native_") {
-        claude_native_error_code(reason_code).action
-    } else if reason_code.starts_with("claude_codexbar_") {
-        claude_fallback_cli_error(reason_code).action
-    } else {
-        claude_error(reason_code).action
-    }
-}
 
 pub(super) fn codex_authorization_required() -> QuotaProviderEnvelope {
     QuotaProviderEnvelope {

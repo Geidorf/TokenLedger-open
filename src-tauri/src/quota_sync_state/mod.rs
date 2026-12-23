@@ -13,11 +13,12 @@ mod stop;
 mod validation;
 
 // 登录与后台调度只用这两个入口。
-pub(crate) use coordinator::background_sync_is_suppressed;
-pub(crate) use stop::invalidate_session_locally;
+pub(crate) use coordinator::{background_sync_is_suppressed, invalidate_session_locally};
 
 // 以下只给 `quota_sync` 用。
-pub(crate) use coordinator::{coordinator, OperationClaim, QuotaSyncCoordinator};
+pub(crate) use coordinator::{
+    coordinator, stop_sync_locally_fail_closed, OperationClaim, QuotaSyncCoordinator,
+};
 pub(crate) use error::{QuotaRpcError, REMOTE_CLEAR_INCOMPLETE};
 pub(crate) use local_state::{
     has_local_stop_pending, normalize_pending_identity, with_local_state_lock,
@@ -39,7 +40,6 @@ pub(crate) use projection::{
 };
 pub(crate) use stop::{
     prepare_and_apply_stop, prepare_and_apply_stop_unlocked, rollback_enable_failure,
-    stop_sync_locally_fail_closed,
 };
 pub(crate) use validation::{
     binding_matches, scope_key, valid_rfc3339, valid_string, CURRENCY_TRANSPORT_VERSION,
@@ -48,7 +48,7 @@ pub(crate) use validation::{
 
 // `quota_sync` 的测试直接核对落盘文件、上限与中间步骤。
 #[cfg(test)]
-pub(crate) use coordinator::ReauthorizationFailure;
+pub(crate) use error::ReauthorizationFailure;
 #[cfg(test)]
 pub(crate) use local_state::{
     has_any_cleanup_pending_at, has_remote_clear_pending_at, load_local_stop_active_unlocked,
