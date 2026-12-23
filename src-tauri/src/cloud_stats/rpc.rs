@@ -44,8 +44,7 @@ impl CloudRpcContext {
             .session
             .clone()
             .ok_or_else(|| "Please sign in to Supabase first.".to_string())?;
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
+        let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(10))
             .build()
             .map_err(|error| format!("Cloud client unavailable: {error}"))?;
         Ok(Self {

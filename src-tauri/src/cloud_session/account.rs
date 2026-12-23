@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use crate::app_paths::AppContext;
 use crate::cache;
 use crate::cloud_session::{
-    auth_http, clear_session_from_keyring, cloud_session_coordinator,
+    auth_http, clear_session_from_keyring, cloud_client_builder, cloud_session_coordinator,
     is_forbidden_supabase_service_role_key, load_cloud_config_file,
     load_cloud_config_file_for_status_check, load_public_cloud_config_file, normalize_supabase_url,
     parse_auth_session, save_cloud_config_file, save_session_to_keyring, AuthChangeClaim,
@@ -17,10 +17,7 @@ pub(crate) async fn best_effort_remote_logout(config: Option<&CloudConfig>) {
     let Some(session) = config.session.as_ref() else {
         return;
     };
-    let Ok(client) = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()
-    else {
+    let Ok(client) = cloud_client_builder(std::time::Duration::from_secs(5)).build() else {
         return;
     };
     let Some(url) = supabase_local_logout_url(&config.supabase_url) else {

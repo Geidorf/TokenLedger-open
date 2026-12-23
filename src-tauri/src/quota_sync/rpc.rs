@@ -87,8 +87,7 @@ impl QuotaRpcContext {
         if crate::cloud_session::is_forbidden_supabase_service_role_key(&config.supabase_key) {
             return Err(QuotaRpcError::ServiceRoleRejected);
         }
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
+        let client = crate::cloud_session::cloud_client_builder(Duration::from_secs(10))
             .build()
             .map_err(|_| QuotaRpcError::Transport)?;
         Ok(Self {

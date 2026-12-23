@@ -3,9 +3,9 @@ use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
 use crate::cloud_session::{
-    clear_session_from_keyring, cloud_session_coordinator, load_cloud_config_file,
-    save_session_to_keyring, send_cloud_request_with_retry, supabase_api_error, AuthChangeClaim,
-    CloudConfig, CloudSession, CloudSessionUseLease,
+    clear_session_from_keyring, cloud_client_builder, cloud_session_coordinator,
+    load_cloud_config_file, save_session_to_keyring, send_cloud_request_with_retry,
+    supabase_api_error, AuthChangeClaim, CloudConfig, CloudSession, CloudSessionUseLease,
 };
 
 pub(super) fn parse_auth_session(body: &Value) -> Option<CloudSession> {
@@ -110,8 +110,7 @@ async fn perform_session_refresh(
         "{}/auth/v1/token?grant_type=refresh_token",
         config.supabase_url
     );
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+    let client = cloud_client_builder(std::time::Duration::from_secs(10))
         .build()
         .map_err(|error| format!("Supabase session refresh client unavailable: {error}"))?;
     lease.ensure_current(app)?;

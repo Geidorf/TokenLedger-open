@@ -81,8 +81,7 @@ pub(super) async fn move_legacy_cloud_rows(
     if pending.is_empty() {
         return Ok(0);
     }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
+    let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| format!("Cloud sync client unavailable: {e}"))?;
     let mut moved = 0;

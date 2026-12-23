@@ -71,8 +71,7 @@ pub(super) async fn process_pending_cloud_purges(
     }
 
     let purge_count = purges.len();
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+    let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("Cloud purge client unavailable: {e}"))?;
     for (purge_id, tool, machine_id) in purges {

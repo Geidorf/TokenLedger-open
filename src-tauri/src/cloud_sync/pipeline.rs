@@ -782,8 +782,7 @@ async fn sync_to_supabase_locked(
         }));
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+    let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("Cloud sync client unavailable: {e}"))?;
     let url = format!(

@@ -132,8 +132,7 @@ pub(crate) async fn sync(
     if !crate::device_identity::is_valid(device) {
         return Err("本机设备 ID 不可用，暂时无法同步共享用量。".into());
     }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+    let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(10))
         .build()
         .map_err(|_| "无法初始化共享用量同步。")?;
     let url = format!("{}/rest/v1/rpc/{RPC}", config.supabase_url);

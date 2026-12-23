@@ -8,10 +8,22 @@
 //! - [`send_cloud_request_with_retry`]：只有会话刷新在用，只对网络层失败退避重试，
 //!   收到任何 HTTP 响应都不重试。
 
+use std::time::Duration;
+
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
 use crate::cloud_session::CloudSessionUseLease;
+
+/// 访问用户云端的客户端，调用方只决定总时限。
+///
+/// **不跟随重定向**：reqwest 换主机时只摘掉 `Authorization`，`apikey` 和 307/308 的请求体（含
+/// refresh token）会原样发给新地址。Supabase 的接口本身不用重定向，3xx 按 HTTP 失败上报。
+pub(crate) fn cloud_client_builder(timeout: Duration) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
+}
 
 pub(crate) fn is_missing_rpc_signature(
     status: reqwest::StatusCode,
@@ -203,6 +215,44 @@ where
 mod tests {
     use super::*;
     use std::io::{Read, Write};
+
+    #[test]
+    fn a_redirect_never_leaves_the_configured_cloud() {
+        let elsewhere = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        elsewhere.set_nonblocking(true).unwrap();
+        let cloud = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/auth/v1/token", cloud.local_addr().unwrap());
+        let location = format!("http://{}/", elsewhere.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = cloud.accept().unwrap();
+            let _ = stream.read(&mut [0_u8; 4096]);
+            let _ = stream.write_all(
+                format!(
+                    "HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+                .as_bytes(),
+            );
+        });
+        let client = cloud_client_builder(Duration::from_secs(3))
+            .no_proxy()
+            .build()
+            .unwrap();
+        let response = tauri::async_runtime::block_on(async {
+            client
+                .post(&url)
+                .header("apikey", "fixture-key")
+                .body("fixture-refresh-token")
+                .send()
+                .await
+        })
+        .unwrap();
+        server.join().unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(
+            elsewhere.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
 
     #[test]
     fn a_failed_send_reports_no_address() {
