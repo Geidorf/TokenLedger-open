@@ -2003,7 +2003,7 @@ test('populated dashboard groups insight panels in a cache-economics then time-b
   assert.ok(anchorIndex(temporalSource, '<UsageRhythmPanel') < anchorIndex(temporalSource, '<AnomalySpikePanel'));
   // T10.111：分时段节奏的详情卡与相对色阶。成本/请求/同期只来自小时桶的同期序列，
   // 格子颜色按“与本期峰值的比值”单色相渐进，不再按 K/M/B 数量级跳色相。
-  assert.match(temporalSource, /buildRhythm\(trends, context, comparison\)/);
+  assert.match(temporalSource, /buildRhythm\(trends, context, comparison, lang\)/);
   assert.match(source, /<TemporalInsightsSection[^>]*comparison=\{stats\.comparison \?\? null\}/);
   const rhythmSource = readSource(path.join(process.cwd(), 'src', 'components', 'UsageRhythmPanel.tsx'));
   assert.match(rhythmSource, /role="tooltip"/);

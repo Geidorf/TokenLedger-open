@@ -8,7 +8,7 @@ import {
 } from '../utils/insightRules';
 import { AnomalySpikePanel } from './AnomalySpikePanel';
 import { UsageRhythmPanel } from './UsageRhythmPanel';
-import { t } from '../i18n';
+import { t, useLang } from '../i18n';
 
 interface TemporalInsightsSectionProps {
   trends: TrendPoint[];
@@ -31,14 +31,15 @@ export function TemporalInsightsSection({
   onSelectDate,
   dateDrillUnavailable = null,
 }: TemporalInsightsSectionProps) {
+  const lang = useLang();
   const titleId = useId();
   const rhythm = useMemo(
-    () => (context ? buildRhythm(trends, context, comparison) : null),
-    [trends, context, comparison],
+    () => (context ? buildRhythm(trends, context, comparison, lang) : null),
+    [trends, context, comparison, lang],
   );
   const detection = useMemo(
-    () => (context ? detectSpikes(trends, context) : null),
-    [trends, context],
+    () => (context ? detectSpikes(trends, context, lang) : null),
+    [trends, context, lang],
   );
 
   if (!rhythm && !detection) return null;
