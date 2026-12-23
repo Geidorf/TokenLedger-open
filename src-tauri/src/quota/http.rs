@@ -1,4 +1,4 @@
-//! 额度来源共用的 HTTP 读取：一次带密钥的 JSON GET，以及有上限的响应体读取。
+//! 额度来源共用的 HTTP 读取：一次带密钥的 JSON GET。
 //!
 //! 这里只区分「哪一步失败、对应哪个原因码」，信封仍由各来源自己拼。
 
@@ -9,35 +9,11 @@ use reqwest::{redirect, StatusCode};
 use serde_json::Value;
 
 use super::types::QuotaStatus;
+use crate::bounded_http::{read_body, BodyError};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) const MAX_RESPONSE_BYTES: usize = 256 * 1024;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BodyError {
-    Transport,
-    TooLarge,
-}
-
-/// 读响应体，超过 `cap` 立即停下：先看 `Content-Length`，再按实际收到的字节数核对。
-pub(crate) async fn read_body(
-    mut response: reqwest::Response,
-    cap: usize,
-) -> Result<Vec<u8>, BodyError> {
-    let announced = response.content_length().unwrap_or(0);
-    if announced > cap as u64 {
-        return Err(BodyError::TooLarge);
-    }
-    let mut body = Vec::with_capacity(announced as usize);
-    while let Some(chunk) = response.chunk().await.map_err(|_| BodyError::Transport)? {
-        if chunk.len() > cap - body.len() {
-            return Err(BodyError::TooLarge);
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum GetError {
@@ -110,7 +86,7 @@ pub(super) async fn get_json(
     let bytes = read_body(response, MAX_RESPONSE_BYTES)
         .await
         .map_err(|error| match error {
-            BodyError::Transport => GetError::Upstream,
+            BodyError::Transport(_) => GetError::Upstream,
             BodyError::TooLarge => GetError::Schema,
         })?;
     serde_json::from_slice(&bytes).map_err(|_| GetError::Schema)
@@ -190,26 +166,5 @@ mod tests {
         let url = format!("http://{}/", listener.local_addr().expect("address"));
         drop(listener);
         assert_eq!(get_url(&url), (Err(GetError::Upstream), Vec::new()));
-    }
-
-    #[test]
-    fn body_reader_stops_at_the_cap() {
-        let read = |response: &str, cap: usize| {
-            let url = serve_once(response.as_bytes().to_vec());
-            tauri::async_runtime::block_on(async {
-                let response = reqwest::get(url).await.expect("response headers");
-                read_body(response, cap).await
-            })
-        };
-        let sized = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nbody";
-        assert_eq!(read(sized, 4), Ok(b"body".to_vec()));
-        assert_eq!(read(sized, 3), Err(BodyError::TooLarge));
-        // 没有声明长度时靠实际字节数拦住。
-        let chunked =
-            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nbo\r\n2\r\ndy\r\n0\r\n\r\n";
-        assert_eq!(read(chunked, 4), Ok(b"body".to_vec()));
-        assert_eq!(read(chunked, 3), Err(BodyError::TooLarge));
-        let truncated = "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nbody";
-        assert_eq!(read(truncated, 9), Err(BodyError::Transport));
     }
 }

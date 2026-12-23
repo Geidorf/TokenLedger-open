@@ -194,8 +194,8 @@ pub(crate) fn scan_dsh_file(
         };
         let unique_key = format!(
             "dsh_{}_{}",
-            sha256_hex_prefix(&session_id),
-            sha256_hex_prefix(&message_id)
+            record_key_hash(&session_id),
+            record_key_hash(&message_id)
         );
 
         file_logs.push(LogRecord {

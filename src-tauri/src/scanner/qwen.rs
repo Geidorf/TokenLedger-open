@@ -222,8 +222,8 @@ fn qwen_record(record: &Value, fallback_session: &str, line_index: usize) -> Opt
         timestamp,
         unique_key: format!(
             "qwen_{}_{}",
-            sha256_hex_prefix(&session_id),
-            sha256_hex_prefix(&record_id)
+            record_key_hash(&session_id),
+            record_key_hash(&record_id)
         ),
         session_id,
         cost_usd: None,

@@ -247,7 +247,7 @@ fn cline_request_record(
         cache_write_tokens: cache_writes,
         timestamp,
         session_id: task_id.to_string(),
-        unique_key: format!("{tool}_{}_{ts}", sha256_hex_prefix(task_id)),
+        unique_key: format!("{tool}_{}_{ts}", record_key_hash(task_id)),
         cost_usd,
         cumulative: false,
     })

@@ -194,7 +194,7 @@ pub(crate) fn scan_goose_db(
             cached_tokens: cached,
             cache_write_tokens: cache_write,
             timestamp,
-            unique_key: format!("goose_{}_{id}", sha256_hex_prefix(&session_id)),
+            unique_key: format!("goose_{}_{id}", record_key_hash(&session_id)),
             session_id,
             cost_usd,
             cumulative: false,

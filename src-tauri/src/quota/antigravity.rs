@@ -605,7 +605,7 @@ async fn post_local_json(
     if !response.status().is_success() {
         return Err(AntigravityFailure::ResponseInvalid);
     }
-    let bytes = super::http::read_body(response, LOCAL_MAX_OUTPUT_BYTES)
+    let bytes = crate::bounded_http::read_body(response, LOCAL_MAX_OUTPUT_BYTES)
         .await
         .map_err(|_| AntigravityFailure::ResponseInvalid)?;
     serde_json::from_slice(&bytes).map_err(|_| AntigravityFailure::ResponseInvalid)

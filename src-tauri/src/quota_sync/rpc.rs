@@ -16,7 +16,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::quota::http::{read_body, BodyError};
+use crate::bounded_http::{read_body, BodyError};
 use crate::quota::QuotaScope;
 use crate::quota_sync_state::{
     provider_key, prune_unknown_unit_windows, valid_rfc3339, valid_string,
@@ -174,7 +174,7 @@ impl QuotaRpcContext {
                 read_body(response, response_budget)
                     .await
                     .map_err(|error| match error {
-                        BodyError::Transport => QuotaRpcError::Transport,
+                        BodyError::Transport(_) => QuotaRpcError::Transport,
                         BodyError::TooLarge => QuotaRpcError::InvalidResponse,
                     })?;
             self.ensure_session_current()?;
@@ -182,7 +182,7 @@ impl QuotaRpcContext {
         }
         let bytes = match read_body(response, MAX_ERROR_RESPONSE_BYTES).await {
             Ok(bytes) => bytes,
-            Err(BodyError::Transport) => return Err(QuotaRpcError::Transport),
+            Err(BodyError::Transport(_)) => return Err(QuotaRpcError::Transport),
             Err(BodyError::TooLarge) => return Err(QuotaRpcError::Http(status.as_u16())),
         };
         self.ensure_session_current()?;

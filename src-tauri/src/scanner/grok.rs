@@ -167,8 +167,8 @@ fn grok_parse_unified_log(
         let loop_index = grok_nonnegative(ctx, "loop_index").unwrap_or(0);
         let unique_key = format!(
             "grok_{}_{}",
-            sha256_hex_prefix(session_id),
-            sha256_hex_prefix(format!("{session_id}|{timestamp}|{loop_index}"))
+            record_key_hash(session_id),
+            record_key_hash(format!("{session_id}|{timestamp}|{loop_index}"))
         );
         file_logs.push(LogRecord {
             tool: "grok".to_string(),

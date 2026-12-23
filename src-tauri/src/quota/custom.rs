@@ -119,11 +119,7 @@ pub(super) fn generate_config_id(name: &str, url: &str) -> String {
     hasher.update([0]);
     hasher.update(now.to_le_bytes());
     hasher.update(std::process::id().to_le_bytes());
-    let digest = hasher.finalize();
-    digest[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::hex(&hasher.finalize()[..12])
 }
 
 pub(super) fn validate_display_name(value: &str) -> Result<String, String> {
@@ -535,11 +531,7 @@ pub(super) fn delete_custom_quota_endpoint_impl(
 
 pub(super) fn source_file_suffix(config: &CustomQuotaEndpointConfig) -> String {
     let source = endpoint_origin(&config.url).unwrap_or_else(|| config.url.clone());
-    let digest = Sha256::digest(source.as_bytes());
-    digest[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::sha256_hex_prefix(source.as_bytes(), 12)
 }
 
 pub(super) fn last_good_file_name(config: &CustomQuotaEndpointConfig) -> String {

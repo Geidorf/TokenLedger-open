@@ -14,7 +14,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 mod antigravity;
-pub(crate) mod http;
+mod http;
 mod local_providers;
 #[cfg(test)]
 use antigravity::antigravity_authorization_required;

@@ -1,6 +1,5 @@
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 /// Helper to get the home directory on Windows and macOS.
@@ -117,11 +116,8 @@ pub(crate) fn parse_timestamp(ts_val: &Value) -> Option<String> {
 }
 
 /// SHA-256 的前 12 字节，24 位十六进制。它是 `unique_key` 的一部分，改了算法已入账的记录会重复入账。
-pub(crate) fn sha256_hex_prefix(value: impl AsRef<[u8]>) -> String {
-    Sha256::digest(value)[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+pub(crate) fn record_key_hash(value: impl AsRef<[u8]>) -> String {
+    crate::stable_hash::sha256_hex_prefix(value.as_ref(), 12)
 }
 
 pub(crate) fn to_int(v: &Value) -> i64 {
@@ -280,10 +276,10 @@ mod helper_tests {
 
     #[test]
     fn record_key_hash_is_pinned() {
-        assert_eq!(sha256_hex_prefix(""), "e3b0c44298fc1c149afbf4c8");
-        assert_eq!(sha256_hex_prefix("session-1"), "84097828fc31a8c8d29210df");
+        assert_eq!(record_key_hash(""), "e3b0c44298fc1c149afbf4c8");
+        assert_eq!(record_key_hash("session-1"), "84097828fc31a8c8d29210df");
         assert_eq!(
-            sha256_hex_prefix(b"session-1".as_slice()),
+            record_key_hash(b"session-1".as_slice()),
             "84097828fc31a8c8d29210df"
         );
     }

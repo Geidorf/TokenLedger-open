@@ -277,8 +277,8 @@ fn gemini_record_with_usage(
         .unwrap_or_else(|| format!("line-{fallback_position}"));
     let unique_key = format!(
         "gemini_cli_{}_{}",
-        sha256_hex_prefix(session_id),
-        sha256_hex_prefix(&message_id)
+        record_key_hash(session_id),
+        record_key_hash(&message_id)
     );
     Some(LogRecord {
         tool: "gemini".to_string(),

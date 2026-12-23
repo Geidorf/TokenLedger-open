@@ -210,9 +210,9 @@ fn copilot_shutdown_records(
             session_id: session_id.to_string(),
             unique_key: format!(
                 "copilot_{}_{}_{}",
-                sha256_hex_prefix(session_id),
-                sha256_hex_prefix(&event_id),
-                sha256_hex_prefix(model_key)
+                record_key_hash(session_id),
+                record_key_hash(&event_id),
+                record_key_hash(model_key)
             ),
             cost_usd: None,
             cumulative: false,

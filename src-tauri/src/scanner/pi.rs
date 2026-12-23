@@ -162,13 +162,13 @@ fn pi_entry_usage(entry: &Value) -> Option<&Value> {
 /// copy) keeps different sessions' entries apart without exposing any local
 /// path. Malformed entries without an id fall back to their line number.
 fn pi_record_key(entry: &Value, raw_timestamp: &Value, line_index: usize) -> String {
-    let timestamp_hash = sha256_hex_prefix(raw_timestamp.to_string());
+    let timestamp_hash = record_key_hash(raw_timestamp.to_string());
     match entry
         .get("id")
         .and_then(Value::as_str)
         .filter(|id| !id.is_empty())
     {
-        Some(id) => format!("pi_{}_{}", sha256_hex_prefix(id), timestamp_hash),
+        Some(id) => format!("pi_{}_{}", record_key_hash(id), timestamp_hash),
         None => format!("pi_L{}_{}", line_index + 1, timestamp_hash),
     }
 }
