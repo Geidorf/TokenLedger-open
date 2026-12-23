@@ -96,6 +96,27 @@ describe('useModalDialogFocus', () => {
     main.remove();
   });
 
+  it('打开它的按钮暂时禁用时先退回主内容区，恢复可用后还给按钮', () => {
+    let nextFrame: FrameRequestCallback = () => {};
+    const page = (open: boolean, disabled: boolean) => (
+      <>
+        <section id="main-content" tabIndex={-1} />
+        <button type="button" data-testid="opener" disabled={disabled}>重置</button>
+        {open && <Dialog onEscape={() => {}} />}
+      </>
+    );
+    render(page(false, false));
+    host.querySelector<HTMLButtonElement>('[data-testid="opener"]')!.focus();
+    render(page(true, false));
+    render(page(true, true));
+    vi.mocked(window.requestAnimationFrame).mockImplementation((callback) => { nextFrame = callback; return 0; });
+    render(page(false, true));
+    expect(document.activeElement?.id).toBe('main-content');
+    render(page(false, false));
+    act(() => nextFrame(0));
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('opener');
+  });
+
   it('Tab 在 tabScope 指定的元素之间环绕，不会跑到背后页面', () => {
     render(<Dialog onEscape={() => {}} tabScope="button" />);
     const last = document.querySelector<HTMLButtonElement>('[data-testid="last"]')!;

@@ -10,7 +10,7 @@
 //! 1. 焦点必须在卸载时**恰好恢复一次**——早恢复会让对话框还开着却把焦点丢到背后；
 //! 2. Escape 必须调用**最新的**回调（所以有 `onEscapeRef` 这一层，依赖数组为空也不会调旧闭包）；
 //! 3. 卸载时必须**取消那一帧**，否则焦点会被一个已经消失的对话框抢走；
-//! 4. 打开它的元素可能已经不在文档里（列表重建、行被删掉），这时焦点退回主内容区，不落到 body。
+//! 4. 打开它的元素可能已经不在文档里（列表重建、行被删掉）或暂时禁用，这时焦点退回主内容区，不落到 body。
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { stepTabKey, trapTabKey } from '../utils/focusTrap';
@@ -64,8 +64,15 @@ export function useModalDialogFocus<T extends HTMLElement = HTMLElement>({
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      const target = previous?.isConnected ? previous : document.getElementById('main-content');
-      target?.focus({ preventScroll: true });
+      const opener = previous?.isConnected && previous !== document.body ? previous : null;
+      opener?.focus({ preventScroll: true });
+      if (opener && document.activeElement === opener) return;
+      const main = document.getElementById('main-content');
+      main?.focus({ preventScroll: true });
+      // 等确认期间按钮常被置为忙碌；取消后下一帧就恢复可用，焦点仍该还给它。
+      if (opener) window.requestAnimationFrame(() => {
+        if (document.activeElement === (main ?? document.body)) opener.focus({ preventScroll: true });
+      });
     };
     // 只挂一次：`tabScope` / `tabSequence` 是构造期常量，`onEscape` 走 ref。
     // eslint-disable-next-line react-hooks/exhaustive-deps
