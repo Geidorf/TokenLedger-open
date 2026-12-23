@@ -364,7 +364,7 @@ test('统计查询切换不重绑长期事件监听', () => {
   assert.match(stats, /const loadedStatsQueryRef = useRef<\(\(options\?: LoadStatsOptions\) => Promise<void>\) \| null>\(null\);/);
   assert.match(stats, /loadStatsRef\.current = loadStats;[\s\S]*if \(loadedStatsQueryRef\.current === loadStats\) return;[\s\S]*loadedStatsQueryRef\.current = loadStats;[\s\S]*void loadStats\(\);/);
   assert.match(stats, /stalled listener must not[\s\S]*endless loading state/);
-  assert.match(stats, /unlistenQuotaSync\.then\(\(fn\) => fn\(\)\);[\s\S]*\}, \[\]\);/);
+  assert.match(stats, /useNativeEvents\(\(\) => listen<unknown>\('quota-sync-updated'[\s\S]*?\}\), \[\]\);/);
   assert.doesNotMatch(stats, /useEffect\(\(\) => \{[\s\S]*subscribeThenReconcile[\s\S]*\}, \[activeTab/);
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   assert.match(app, /clearCloudScopedState\(\);[\s\S]*void loadStats\(\);/);
@@ -1940,8 +1940,8 @@ test('entity drill-down binds explicit tool identity and local scope drops cloud
   });
   const entityHook = readSource(path.join(process.cwd(), 'src', 'hooks', 'useEntityDashboard.ts'));
   const logsTable = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
-  assert.match(entityHook, /getElementById\('details-page-title'\)/);
-  assert.match(entityHook, /heading\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(entityHook, /focusWhenMounted\('details-page-title'\)/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'utils', 'focusWhenMounted.ts')), /element\.focus\(\{ preventScroll: true \}\)/);
   assert.match(logsTable, /<h1 id="details-page-title" className="page-title" tabIndex=\{-1\}>\{t\('logs\.title'\)\}<\/h1>/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.title': '消耗明细'/);
 });
@@ -3642,7 +3642,7 @@ test('phone cloud setup keeps the next verification action in the first viewport
     path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(cloud, /t\('cloud\.signInCloud'\)/);
-  assert.match(cloud, /scrollIntoView\(\{ behavior: 'smooth', block: 'center' \}\)/);
+  assert.match(cloud, /scrollIntoView\(\{ behavior: prefersReducedMotion\(\) \? 'auto' : 'smooth', block: 'center' \}\)/);
   assert.match(cloud, /ref=\{emailInputRef\}/);
   assert.match(css, /@media \(max-width: 430px\)[\s\S]*?\.cloud-setup-steps li \{[\s\S]*?min-height:\s*44px;[\s\S]*?padding-block:\s*2px;/);
   assert.match(css, /@media \(max-width: 340px\)[\s\S]*?#settings-cloud > \.settings-card:first-of-type > \.cloud-setup-steps \{[\s\S]*?order:\s*2/);
@@ -4121,7 +4121,7 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   assert.match(header, /onKeyDown=\{handleHeaderControlsCueKeyDown\}/);
   assert.match(header, /event\.key !== 'Enter' && event\.key !== ' '/);
   assert.match(header, /aria-hidden=\{!hasMoreHeaderControls\}[\s\S]*tabIndex=\{hasMoreHeaderControls \? 0 : -1\}/);
-  assert.match(header, /scrollHeaderElement\(\s*controls,\s*nextScrollLeft,[\s\S]*prefers-reduced-motion/);
+  assert.match(header, /scrollHeaderElement\(\s*controls,\s*nextScrollLeft,\s*prefersReducedMotion\(\) \? 'auto' : 'smooth'/);
   assert.match(header, /if \(event\.detail > 0\)[\s\S]*const controls = headerControlsRef\.current[\s\S]*scrollHeaderElement\(controls, 0, 'auto'\)/);
   assert.match(header, /keepFocusedControlVisible[\s\S]*target\.scrollIntoView\(\{[\s\S]*inline:\s*'nearest'[\s\S]*behavior:\s*'auto'/);
   assert.match(header, /controls\.addEventListener\('focusin', keepFocusedControlVisible\)/);
