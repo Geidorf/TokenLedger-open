@@ -206,7 +206,8 @@ fn budget_from(
 ) -> Result<Value, String> {
     let settings = crate::budget::load_settings(app.app_data_dir());
     let snapshot = &ledger.freshness;
-    let statuses = crate::budget::evaluate(&settings, now.date_naive(), |period| {
+    let day_start = crate::usage::DayStart::from_settings(app);
+    let statuses = crate::budget::evaluate(&settings, now.naive_local(), day_start, |period| {
         ledger.stats(
             app,
             stats_query(&RangeArg::Named(period.stats_range().into()), &[], &[]),
@@ -469,5 +470,43 @@ pub(crate) fn fmt_percent(value: f64) -> String {
         format!("{value:.0}%")
     } else {
         format!("{value:.1}%")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{Local, TimeZone};
+
+    #[test]
+    fn budget_report_names_the_day_its_usage_belongs_to() {
+        let (app, _) = crate::usage::overlay_test_support::test_app("report_day_start");
+        let settings = crate::settings::AppSettings {
+            day_rollover_hour: 4,
+            ..Default::default()
+        };
+        crate::settings::save_settings_file(&app, &settings).unwrap();
+        let conn = crate::db::get_connection(&app.db_path()).unwrap();
+        conn.execute(
+            "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, timestamp, \
+             session_id, unique_key, machine_id) \
+             VALUES ('codex', 'gpt-5', 60, 40, '2026-10-19 12:00:00', 's', 'k', 'machine')",
+            [],
+        )
+        .unwrap();
+        crate::usage::gateway_overlay::publish_query_snapshot(&app).unwrap();
+        let budgets: crate::budget::BudgetSettings = serde_json::from_value(json!({
+            "rules": [{
+                "id": "day", "period": "day", "metric": "tokens", "scopeKind": "all", "limit": 100
+            }]
+        }))
+        .unwrap();
+        crate::budget::save_settings(app.app_data_dir(), &budgets).unwrap();
+
+        let ledger = crate::usage::QueryLedger::open(&app).unwrap();
+        let now = Local.with_ymd_and_hms(2026, 10, 20, 2, 0, 0).unwrap();
+        let report = budget_from(&app, &ledger, now).unwrap();
+        assert_eq!(report["statuses"][0]["used"], 100.0);
+        assert_eq!(report["statuses"][0]["periodStart"], "2026-10-19");
     }
 }
