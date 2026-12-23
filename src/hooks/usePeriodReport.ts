@@ -8,6 +8,7 @@ import { errorMessage } from '../utils/errorText';
 import { parseBudgetSettings, type BudgetRule } from '../utils/contracts/budget';
 import type { ReportPeriod } from '../utils/periodReport';
 import { t } from '../i18n';
+import { useNativeEvents } from './useNativeEvents';
 
 export interface PeriodReportData {
   current: StatsData;
@@ -127,21 +128,7 @@ export function usePeriodReport({ scope, period, timezone, active }: {
     };
   }, [active, running, reload]);
 
-  useEffect(() => {
-    if (!active) return undefined;
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    listen('stats-updated', () => void reload())
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch(() => {});
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, [active, reload]);
+  useNativeEvents(() => (active ? listen('stats-updated', () => void reload()) : undefined), [active, reload]);
 
   // Guard during render, not just in an effect: switching ledgers or periods must
   // never paint the old figures (or enable exporting them) under the new heading.

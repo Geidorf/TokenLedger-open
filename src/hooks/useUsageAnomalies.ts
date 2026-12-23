@@ -12,6 +12,7 @@ import {
 } from '../utils/usageAnomaly';
 import { useVisibleReconcile } from './useVisiblePoll';
 import { useOptimisticSave } from './useOptimisticSave';
+import { useNativeEvents } from './useNativeEvents';
 
 /** 网关用量不发 `stats-updated`，窗口可见时每 5 分钟也重读一次，与后台提醒同一节奏。 */
 const ANOMALY_REFRESH_MS = 5 * 60_000;
@@ -42,21 +43,11 @@ export function useUsageAnomalies(enabled: boolean) {
     reload();
   }, [reload]);
 
-  useEffect(() => {
-    if (!enabled) return undefined;
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    listen('stats-updated', () => reload())
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch((cause: unknown) => { reportError(cause, 'usage-anomalies-listener'); });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, [enabled, reload]);
+  useNativeEvents(
+    () => (enabled ? listen('stats-updated', () => reload()) : undefined),
+    [enabled, reload],
+    (cause) => { reportError(cause, 'usage-anomalies-listener'); },
+  );
 
   useVisibleReconcile(reload, { refreshMs: ANOMALY_REFRESH_MS, enabled });
 

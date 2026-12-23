@@ -139,22 +139,11 @@ function MainApp() {
     setToastQueue((current) => dismissActiveToast(current, expectedId));
   }, []);
   // 每周一 / 每月 1 日后台生成报告提醒时（`period_report.rs`），开着的窗口也提示一次。
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-    import('@tauri-apps/api/event')
-      .then(({ listen }) => listen<{ kind?: string }>('period-report-ready', (event) => {
-        showMessage('info', t(event.payload?.kind === 'month' ? 'app.reportReady.month' : 'app.reportReady.week'));
-      }))
-      .then((cleanup) => {
-        if (cancelled) cleanup();
-        else unlisten = cleanup;
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+  useNativeEvents(async () => {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<{ kind?: string }>('period-report-ready', (event) => {
+      showMessage('info', t(event.payload?.kind === 'month' ? 'app.reportReady.month' : 'app.reportReady.week'));
+    });
   }, [showMessage]);
   const requestConfirmation = useCallback<RequestConfirmation>((request) => new Promise((resolve) => {
     confirmationResolverRef.current?.(false);

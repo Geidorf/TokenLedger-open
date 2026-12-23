@@ -532,21 +532,15 @@ export function useQuotaAlertSettings() {
   }, []);
 
   // 本机备份恢复了额度提醒（或别处改了设置）后重读，免得下一次修改把旧整份写回去。
-  useNativeEvents(async () => {
-    // 这个监听自己还需要「组件还在不在」的判断，所以守卫由它自己持有。
-    let mounted = true;
+  useNativeEvents(async (isActive) => {
     const { listen } = await import('@tauri-apps/api/event');
-    const cleanup = await listen('settings-updated', () => {
+    return listen('settings-updated', () => {
       invoke<unknown>('get_quota_alert_settings')
         .then((value) => {
-          if (mounted) setSettings(parseQuotaAlertSettings(value));
+          if (isActive()) setSettings(parseQuotaAlertSettings(value));
         })
         .catch(() => {});
     });
-    return () => {
-      mounted = false;
-      cleanup();
-    };
   }, []);
 
   const save = useOptimisticSave<QuotaAlertSettings>({

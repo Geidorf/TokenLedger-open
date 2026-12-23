@@ -40,6 +40,7 @@ import {
 } from '../types';
 import { t } from '../i18n';
 import { reportError } from '../utils/reportError';
+import { useNativeEvents } from './useNativeEvents';
 
 export interface UseStatsProps {
   showMessage: ShowMessage;
@@ -494,33 +495,25 @@ export function useStats({
       reportError(error, 'stats-refresh-listener');
       if (!disposed) void loadStatsRef.current?.({ notifyOnError: false });
     });
-    const unlistenWallpaper = listen('wallpaper-updated', () => showMessageRef.current('success', t('statsMsg.wallpaperUpdated')));
-    const unlistenQuotaSync = listen<unknown>('quota-sync-updated', () => {
-      void Promise.allSettled([
-        Promise.resolve().then(() => loadSettingsRef.current()),
-        Promise.resolve().then(() => loadQuotaSyncStatusRef.current()),
-      ]);
-    });
     return () => {
       disposed = true;
       unlistenStats?.();
-      unlistenWallpaper.then((fn) => fn());
-      unlistenQuotaSync.then((fn) => fn());
     };
   }, []);
-
-  useEffect(() => {
-    const unlistenPrices = listen('prices-updated', () => {
-      if (pricesDirty) {
-        showMessage('info', t('statsMsg.newPrices'));
-        return;
-      }
-      loadPrices();
-    });
-    return () => {
-      unlistenPrices.then((fn) => fn());
-    };
-  }, [loadPrices, pricesDirty, showMessage]);
+  useNativeEvents(() => listen('wallpaper-updated', () => showMessageRef.current('success', t('statsMsg.wallpaperUpdated'))), []);
+  useNativeEvents(() => listen<unknown>('quota-sync-updated', () => {
+    void Promise.allSettled([
+      Promise.resolve().then(() => loadSettingsRef.current()),
+      Promise.resolve().then(() => loadQuotaSyncStatusRef.current()),
+    ]);
+  }), []);
+  useNativeEvents(() => listen('prices-updated', () => {
+    if (pricesDirty) {
+      showMessage('info', t('statsMsg.newPrices'));
+      return;
+    }
+    loadPrices();
+  }), [loadPrices, pricesDirty, showMessage]);
 
   return {
     stats,
